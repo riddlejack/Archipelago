@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-27T23:23:51Z",
+  "generated_at": "2026-11-27T23:30:44Z",
   "photos": [
     {
       "id": "brussels-20250124-001",
@@ -20020,8 +20020,8 @@
     },
     {
       "id": "rome-first-20250414-001",
-      "file": "By Location/2025 Abroad/Italy - Rome - April 12 to 14/2025-04-14/IMG_1763__69684E18-7371-4AC3-BF15-7112F954DF05.jpg",
-      "sha256": "fdf4eb234084156dd941f3c5c26ff1ac4ecb6fe0d9464319f3a78d5979f77845",
+      "file": "@exports/site-final-2026-11-27/IMG_1763.jpg",
+      "sha256": "63c42a535f108262ff4ee61513436c6e931ba48ed4a6d5a60de9c3fa878d53bc",
       "width": 7911,
       "height": 4309,
       "trip": "rome-first",
@@ -20060,55 +20060,55 @@
       },
       "palette": [
         {
-          "hex": "#a4896c",
+          "hex": "#c49a6b",
           "oklch": [
-            0.6475,
-            0.0525,
-            68.69
+            0.7144,
+            0.0804,
+            69.11
           ],
-          "weight": 0.3334
+          "weight": 0.3027
         },
         {
-          "hex": "#82705c",
+          "hex": "#918d82",
           "oklch": [
-            0.5566,
-            0.0373,
-            69.89
+            0.6436,
+            0.0167,
+            90.3
           ],
-          "weight": 0.3164
+          "weight": 0.2109
         },
         {
-          "hex": "#6f4f38",
+          "hex": "#926743",
           "oklch": [
-            0.4562,
-            0.0556,
-            56.53
+            0.5502,
+            0.0752,
+            60.26
           ],
-          "weight": 0.2219
+          "weight": 0.2066
         },
         {
-          "hex": "#46322b",
+          "hex": "#c5bdb1",
           "oklch": [
-            0.3379,
-            0.0317,
-            40.13
+            0.8016,
+            0.0189,
+            78.22
           ],
-          "weight": 0.0988
+          "weight": 0.1747
         },
         {
-          "hex": "#c7c4bd",
+          "hex": "#5c463c",
           "oklch": [
-            0.8207,
-            0.0102,
-            87.48
+            0.4147,
+            0.0345,
+            45.64
           ],
-          "weight": 0.0295
+          "weight": 0.1051
         }
       ],
       "curation": "candidate",
       "final_confirmed": false,
       "renditions": {
-        "lqip_hex": "#a4896c",
+        "lqip_hex": "#c49a6b",
         "sizes": [
           {
             "w": 480,
@@ -20142,18 +20142,18 @@
           }
         ],
         "sha256": {
-          "/photos/rome-first-20250414-001/480.avif": "af3ddbee2958e60d57ae07f7852de2ef024f3800495a85b2c12e615e8d9f6240",
-          "/photos/rome-first-20250414-001/480.webp": "72b1175654c3ebb09b15b8736be3845bb62f58e57b0e45a1fd8a1045f92fb5eb",
-          "/photos/rome-first-20250414-001/960.avif": "98853d4d5e9253d67d290a1e5c8fd969a8ae85446c0c3a9f3a1e918dd3d451fd",
-          "/photos/rome-first-20250414-001/960.webp": "81c7110d6a88faf0a234494de7887a0878c2eff704096d9f3a395d8033bbc709",
-          "/photos/rome-first-20250414-001/1440.avif": "0e406f73c05236e6e5dd29d4ae91ed7877efd79b5f5af11f04a9b1ffccbf19cc",
-          "/photos/rome-first-20250414-001/1440.webp": "87d0c92c61a57e52597c03607cb8b37d8f5126bfe4ff920cec39ae13f62dc901",
-          "/photos/rome-first-20250414-001/2200.avif": "5943396d995db5adc662bd32399cbd37e89aa60ce9e664161b680d4a70b7384e",
-          "/photos/rome-first-20250414-001/2200.webp": "f0a6aac2df9770919cd80a3c5c0c25840e96d8593dea5cf014f0e54e3f56518d",
-          "/photos/rome-first-20250414-001/3200.avif": "4ed9165c16195a171e8d2be9ace26a840cf898c7665ba4c597ca2cfd4b6bf792",
-          "/photos/rome-first-20250414-001/3200.webp": "29e13d4db9640859dd1d0df8eb027cad7586d0df7c3e6254c585c4c98257fb3a",
-          "/photos/rome-first-20250414-001/3700.avif": "494a38ceccb5be1a5a65e9c0f7f6ca5bc5313cd4910f85efe895e3544212f202",
-          "/photos/rome-first-20250414-001/3700.webp": "bfc811ee5046bfed0ec711aa05d7d06f03b5472f413e8ff3388e2fe964007853"
+          "/photos/rome-first-20250414-001/480.avif": "c7e20ea17e593fe0284a97c2c2098946d3647205f82f4d63786ee58dd817573a",
+          "/photos/rome-first-20250414-001/480.webp": "a71e0c71d434cf1069b83a15a1d516d7436043c2ca379679b7a95757b49ea6d3",
+          "/photos/rome-first-20250414-001/960.avif": "3b5f47b1e13e72fc27874789809094b9db23f34afcf728de7b5f31f21bc33972",
+          "/photos/rome-first-20250414-001/960.webp": "f0ffd8a6e4e8383a8a6db31be70210cf4c865b66b3cfac67323d51d45e4f591d",
+          "/photos/rome-first-20250414-001/1440.avif": "bab4c40e42154c10d5de8ef7d8e02e0595e0669523f6ae2d5cbdfc5ed0bb2545",
+          "/photos/rome-first-20250414-001/1440.webp": "fe428faa3aa6efa59e788bfda8618a869f884e22155e7b42e6f336f275c85f93",
+          "/photos/rome-first-20250414-001/2200.avif": "4251b8e10effc3b4af24bc5d3d501db875affaa22729baee165cc6c23df719e1",
+          "/photos/rome-first-20250414-001/2200.webp": "05334c0f1590b6ccc91ca10b88bb3533b4633228160e67e1a29539027c7b9f79",
+          "/photos/rome-first-20250414-001/3200.avif": "6cc9261b79bf95c26e37a24bb2b255d8dcf7869d09d6c689b1ede9e3f7a2b0b8",
+          "/photos/rome-first-20250414-001/3200.webp": "a5fee599863612dd0e382192947b2ac76bea82ae1aa6ad1f144ce6324e49e4a0",
+          "/photos/rome-first-20250414-001/3700.avif": "f98f0788172baf5e1ab3646fa1f898db4e6ceb8accfe033f269a3e42ad385bc6",
+          "/photos/rome-first-20250414-001/3700.webp": "db1c6e4b024464bd213287eac178e1f77377f5cd8f7cddcd3920c93d0ac713c4"
         }
       },
       "people": "none"
@@ -25566,10 +25566,10 @@
     },
     {
       "id": "wyoming-20250808-001",
-      "file": "By Location/2025 Wyoming/Wyoming - Moosehead Ranch - August 2025/2025-08-08/IMG_2375__EAFAA963-7E77-44C7-9A60-0CC98C877F83_lightroom-2026-11-06_16x9.jpg",
-      "sha256": "d489b31259ad965f8b196c6147132c33c11b1a3e86a3a86dd6336777e22dcf8f",
+      "file": "@exports/site-final-2026-11-27/IMG_2375.jpg",
+      "sha256": "51b741e58a248cab89073fe8041bce6a0f827d94de83867a32abed53437fac5b",
       "width": 8064,
-      "height": 4536,
+      "height": 5376,
       "trip": "wyoming",
       "place": "Below the Tetons, Wyoming",
       "title": "The river bend under the range",
@@ -25606,55 +25606,55 @@
       },
       "palette": [
         {
-          "hex": "#94b1d1",
+          "hex": "#95b2cd",
           "oklch": [
-            0.7498,
-            0.0563,
-            251.1
+            0.7511,
+            0.0504,
+            246.61
           ],
-          "weight": 0.3329
+          "weight": 0.3192
         },
         {
-          "hex": "#cddeee",
+          "hex": "#374d57",
           "oklch": [
-            0.8927,
-            0.0286,
-            246.5
+            0.4061,
+            0.0319,
+            227.73
           ],
-          "weight": 0.2092
+          "weight": 0.2048
         },
         {
-          "hex": "#3c4f55",
+          "hex": "#ccdcee",
           "oklch": [
-            0.4139,
-            0.0257,
-            219.11
+            0.888,
+            0.0302,
+            251.3
           ],
-          "weight": 0.1824
+          "weight": 0.2035
         },
         {
-          "hex": "#678497",
+          "hex": "#66808a",
           "oklch": [
-            0.5979,
-            0.0441,
-            237.19
+            0.5831,
+            0.0336,
+            223.29
           ],
-          "weight": 0.1792
+          "weight": 0.1842
         },
         {
-          "hex": "#1a1c24",
+          "hex": "#191925",
           "oklch": [
-            0.228,
-            0.0158,
-            274.07
+            0.2193,
+            0.0234,
+            284.31
           ],
-          "weight": 0.0963
+          "weight": 0.0883
         }
       ],
       "curation": "candidate",
       "final_confirmed": false,
       "renditions": {
-        "lqip_hex": "#94b1d1",
+        "lqip_hex": "#95b2cd",
         "sizes": [
           {
             "w": 480,
@@ -25688,18 +25688,18 @@
           }
         ],
         "sha256": {
-          "/photos/wyoming-20250808-001/480.avif": "0d66ed68dfa86c97fa3a7ee140f0d7a2cbda05a1d8b34b28b55f1ed2f19e552c",
-          "/photos/wyoming-20250808-001/480.webp": "0e1f1bb76bc926abc9cec96abaa7a91dd3c960af2988085d34b853333b2529e8",
-          "/photos/wyoming-20250808-001/960.avif": "ffd837e3be61e695e8f91121fdfa4ee75ffed2fee2b0b4783f31f153c9fd0dba",
-          "/photos/wyoming-20250808-001/960.webp": "2935f668e9925d0f4f7be963c3301b0733701bed8de49b99a654e3982c3679b5",
-          "/photos/wyoming-20250808-001/1440.avif": "5327338c1db794ef60b6ba7e64276958c8c34e78ef33d1eb604285092db4fe2d",
-          "/photos/wyoming-20250808-001/1440.webp": "8b5e718e2dcee55feaf5370d3a59d6a13d71f001f8eb8bd74c9258ac5ab88983",
-          "/photos/wyoming-20250808-001/2200.avif": "27908eead739e5b0b02a51b173d7d250e34d5aa5db80b3908a7bc763e4d03b1c",
-          "/photos/wyoming-20250808-001/2200.webp": "e449be6df2d6a57be7ce16b78cf40cfb0493a70f6348c8e2bee02f2691f6fb9c",
-          "/photos/wyoming-20250808-001/3200.avif": "01feba42681f3e9762b30bb3153f9f2d4e342c3c1707185c270dc58a6b0cd9c2",
-          "/photos/wyoming-20250808-001/3200.webp": "ea4cef7359d6b7274e0ae0394061e5975406ce4c8566fab1ad22582e747cd074",
-          "/photos/wyoming-20250808-001/4096.avif": "c476728851b1443c7f09312eb64bb087e816330d83ce4141d88e5562d6ccd45d",
-          "/photos/wyoming-20250808-001/4096.webp": "16c76d6ef6d4883bd72020ea143d0aad2a6decc9a641aeb76cc19259860f6412"
+          "/photos/wyoming-20250808-001/480.avif": "f77a410bc0528c91b40b798a49d499fb958775a05c70d8cbd10f9884e9240174",
+          "/photos/wyoming-20250808-001/480.webp": "581469d25458e4dc60508b530ee934bbb2f7dc72b54ccb3a34c8610d9cba6c4e",
+          "/photos/wyoming-20250808-001/960.avif": "adfaa96dc75017a6299f330a60cfb960692bd7e91d52f6aea2fc60592a1f48d7",
+          "/photos/wyoming-20250808-001/960.webp": "fe39bec902a085a9a284e6bd1dc2e12eff022ff86bb2ac059becc973d5b94b52",
+          "/photos/wyoming-20250808-001/1440.avif": "954294dc0ef548bbc89e49ef6d9cf42ac85a1600545a697f55ca8edc1145af07",
+          "/photos/wyoming-20250808-001/1440.webp": "6f872b9b0489af657347308fbfdbfd6a1051fab66f231c4f3f1e21f633e1183d",
+          "/photos/wyoming-20250808-001/2200.avif": "247d7497c8f9a22a922d450d30aa4f3505184f762e47fdc6b212d6c0b998f1a1",
+          "/photos/wyoming-20250808-001/2200.webp": "ffcf00e33bd9f0b9e376a1333a4b1ddb1e54cd118338d18a29add3869e81fdd1",
+          "/photos/wyoming-20250808-001/3200.avif": "f82d5099880c1239d70ce92c7d4f11d57699f3e57359e2dbda9dd3b3679bdc11",
+          "/photos/wyoming-20250808-001/3200.webp": "272cea9043b56c261deea03689db756facb2510012cdac3f824c805c9928547d",
+          "/photos/wyoming-20250808-001/4096.avif": "c38ac19423be542978f9e786baa3cf1b8305d5171bc83781bbc5c40566d5039b",
+          "/photos/wyoming-20250808-001/4096.webp": "3df2cd108768a615e5e9e13eb246ec1953210e9c2f61be755783cb353c316d23"
         }
       },
       "people": "none"

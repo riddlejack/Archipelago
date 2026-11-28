@@ -8,7 +8,7 @@ sky on the whole island behind ?bendsky=his. Both need his sky as directions: th
 that moves a few hundred metres, so each of his sky pixels, laid on its direction through his camera (bend.json
 `pose`, the same camera poseVantage gives the island at his pose), is exact for every direction inside his frame.
 
-THE FRAME (his-sky.webp). The site's 4096 x 2304 rendition (what the room shows at a 2x laptop), its sky rows only:
+THE FRAME (his-sky.webp). The site's 4096 px rendition (4096 x 2731, his 3:2 frame since November 27), its sky rows only:
 rows 0 to ROWS. Over the range's skyline his own pixels; under it a FILL that continues his sky down behind the
 range (each column's sky just over the line, smoothed along it, carried straight down), so where the
 island's camera has moved and the range has sunk under where it stood in his frame, the island shows sky, not his
@@ -50,7 +50,8 @@ RAD = math.pi / 180
 MARGIN = 5.0   # px of 4096 his sky is held above the range's line
 SOFT = 6.0     # px the sky's weight fades over, under the margin
 DARK = 14.0    # levels darker than the sky just above: the range (the per-column refinement)
-ROWS = 1280    # rows of his frame kept: the sky and the fill under the skyline (lowest skyline ~1140)
+ROWS = 1360    # rows of his frame kept: the sky and the fill under the skyline (lowest skyline ~1220 in his 3:2 frame,
+               # ~1140 in the 16:9 crop it was cut from until November 27, whose rows start 78 px of 4096 lower)
 EXT_W, EXT_H = 2048, 512   # the extension: 360 degrees x 90 degrees
 
 
@@ -66,8 +67,12 @@ def axes(h, p, r):
 
 
 def camera(scale):
+    """His camera on the cover as the site shows it: heading, pitch, roll and focal length from bend.json's solved pose,
+    the principal point of `pose.image` (his whole 3:2 frame since November 27: the pose's 16:9 band's, moved down by
+    the band's top), all at `scale` x the 3200 px rendition."""
     b = json.loads(BEND.read_text())
-    h, p, r, f, cx, cy = b["pose"]["camera_x"]
+    h, p, r, f, _cx, _cy = b["pose"]["camera_x"]
+    cx, cy = b["pose"]["image"]["principal_point_px"]
     return dict(h=h, p=p, r=r, f=f * scale, cx=cx * scale, cy=cy * scale, lat=b["pose"]["lat"], lon=b["pose"]["lon"],
                 eye=b["pose"]["eye_navd88_m"])
 
@@ -239,7 +244,7 @@ def main():
 
     meta = {
         "what": "his edit's sky for the river bend (pipeline/wyoming_bend_his_sky.py): his-sky.webp is rows 0 to "
-                f"{ROWS} of the 4096 x 2304 rendition, his pixels over the range's line and a push-pull fill under it; "
+                f"{ROWS} of the {W} x {H} rendition, his pixels over the range's line and a push-pull fill under it; "
                 "his-sky-ext.webp the upper hemisphere (bearing 0 to 360 left to right, elevation 90 at the top to 0 "
                 "at the bottom) with his frame inside and his sky continued outside",
         "frame": {"width": W, "height": H, "rows": ROWS, "f": cam["f"], "cx": cam["cx"], "cy": cam["cy"],

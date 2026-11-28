@@ -1,29 +1,29 @@
 {
- "what": "his edit's sky for the river bend (pipeline/wyoming_bend_his_sky.py): his-sky.webp is rows 0 to 1280 of the 4096 x 2304 rendition, his pixels over the range's line and a push-pull fill under it; his-sky-ext.webp the upper hemisphere (bearing 0 to 360 left to right, elevation 90 at the top to 0 at the bottom) with his frame inside and his sky continued outside",
+ "what": "his edit's sky for the river bend (pipeline/wyoming_bend_his_sky.py): his-sky.webp is rows 0 to 1360 of the 4096 x 2731 rendition, his pixels over the range's line and a push-pull fill under it; his-sky-ext.webp the upper hemisphere (bearing 0 to 360 left to right, elevation 90 at the top to 0 at the bottom) with his frame inside and his sky continued outside",
  "frame": {
   "width": 4096,
-  "height": 2304,
-  "rows": 1280,
+  "height": 2731,
+  "rows": 1360,
   "f": 2890.212668823645,
   "cx": 2048.0,
-  "cy": 1152.0,
+  "cy": 1230.22208,
   "heading": 269.1248480085162,
   "pitch": 0.012896112783363028,
   "roll": -0.7809697609948997
  },
  "line": {
-  "model_vs_photo_px_median": 2.4342858466949906,
-  "lowest_row": 1038.0,
-  "highest_row": 849.8888680231647
+  "model_vs_photo_px_median": 2.42749843105463,
+  "lowest_row": 1116.0,
+  "highest_row": 928.1109480231647
  },
  "ext": {
   "width": 2048,
   "height": 512,
   "bands_deg": [
    2.5,
-   21.5
+   22.5
   ],
-  "his_top_deg": 21.742337328484325,
+  "his_top_deg": 23.067710889242417,
   "his_bearings_deg": [
    233.8059751071605,
    304.4304042234449

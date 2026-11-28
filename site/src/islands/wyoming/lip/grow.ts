@@ -24,7 +24,7 @@ import { PALETTE, PALETTE_OLD } from '../sage/palette';
 
 type V3 = [number, number, number];
 export interface LipInput {
-  /** his solved pose: the eye (east, north, up) and camera_x [heading, pitch, roll, focal px, cx, cy] of the 3200 px rendition */
+  /** his solved pose: the eye (east, north, up) and camera_x [heading, pitch, roll, focal px, cx, cy] of the 3200 px rendition's 16:9 band (bend.json pose.image.band_16x9: rows 61.1 to 1861.1 of his November 24 3:2 edit), which every pixel pick here is in */
   eye: V3;
   camera: number[];
   e0: number;

@@ -70,8 +70,13 @@ FRAMES = {
                  ARCHIVE / _WY / "2025-08-11" / "IMG_3263__50F5DE16-68D1-481B-BAB3-35DB4E8CFF11.JPG"),
     "DSC_8667": ("wyoming-20250811-007", 2200, EXPORTS / "wyoming" / "DSC_8667_camera.jpg"),
     "DSC_8659": ("wyoming-20250811-006", 3200, EXPORTS / "wyoming" / "DSC_8659_camera.jpg"),
-    "IMG_2375": ("wyoming-20250808-001", 3200,
-                 ARCHIVE / _WY / "2025-08-08" / "IMG_2375__EAFAA963-7E77-44C7-9A60-0CC98C877F83_lightroom-2026-11-06_16x9.jpg"),
+    # his 24 November edit, the whole 3:2 frame (8064 x 5376); the November 6 file was its rows 154 to 4690.
+    # NOT RE-CUT YET (November 27, 2026): the committed atlas is still the November 6 cut. A re-cut from this file
+    # lands the same box (4193,1968 to 8064,2580) but needs IMG_2375's key retuned first: his newer greens are limer,
+    # the match then casts strip 3 bluer (1.08, 0.964, 1.122) and the crowns' edges come out teal. IMG_3263's
+    # full-size file is also gone from the archive (November 17), so strips 0 and 4 would fall back to its 2200 px
+    # rendition.
+    "IMG_2375": ("wyoming-20250808-001", 3200, EXPORTS / "site-final-2026-11-27" / "IMG_2375.jpg"),
 }
 
 # The key's numbers, per frame (colours 0..1, display values).
@@ -114,7 +119,7 @@ STRIPS = [
     ("IMG_3263", 0.00, 0.45, 0.02, 0.415, True, 518),
     ("DSC_8667", 0.40, 1.00, 0.36, 0.545, False, 1246),
     ("DSC_8659", 0.00, 1.00, 0.25, 0.485, False, 1636),
-    ("IMG_2375", 0.52, 1.00, 0.40, 0.535, True, 1618),
+    ("IMG_2375", 0.52, 1.00, 0.366146, 0.480052, True, 1618),  # the 16:9 frame's 0.40 to 0.535, now of the 3:2 frame
     ("IMG_3263", 0.55, 0.86, 0.02, 0.415, True, 358),
 ]
 

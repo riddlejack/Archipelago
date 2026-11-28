@@ -116,8 +116,15 @@ const RAD = Math.PI / 180;
 /** The wind at his minute (bend.json `wind.at_1608`, MODELLED). */
 const WIND = { speed: bend.wind.at_1608.speed_ms, fromDeg: bend.wind.at_1608.from_deg };
 
-/** His pose for the cover (bend.json `pose`: camera_x is heading, pitch, roll, focal and principal point in px of the 3200 rendition). */
+/**
+ * His pose for the cover (bend.json `pose`). camera_x is heading, pitch, roll, focal and principal point in px of the
+ * 16:9 band it was solved on (`pose.image.band_16x9`: his November 6 crop, 3200 x 1800); the lip's picks (lip/grow.ts)
+ * are in that band too, so they take CX as it is. The cover is his whole 3:2 edit since November 27 (Jack: "grab the
+ * newer edit"), the band its rows 154 to 4690 at full size: `pose.image` is that 3:2 rendition (3200 x 2133) with the
+ * band's principal point moved down by the band's top (61.111 px), so the cut lands on his whole frame.
+ */
 const CX = bend.pose.camera_x;
+const IMG = bend.pose.image;
 export const BEND_POSE: Pose = {
   name: 'bend',
   photo: 'wyoming-20250808-001',
@@ -129,9 +136,9 @@ export const BEND_POSE: Pose = {
   pitch: CX[1],
   roll: CX[2],
   focalPx: CX[3],
-  width: bend.pose.image.width,
-  height: bend.pose.image.height,
-  principal: [CX[4], CX[5]],
+  width: IMG.width,
+  height: IMG.height,
+  principal: [IMG.principal_point_px[0], IMG.principal_point_px[1]],
   utc: WORLD_UTC,
   source: 'data/bend.json pose (pipeline/wyoming_bend.py pose: the fix refined on the Tetons and the tree row)',
 };
@@ -1087,7 +1094,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       const stand = (): void => {
         const [cw, ch] = css();
         if (view === 'down') vantage = downVantage(num('e', centre[0]), num('n', centre[1]), num('ppm', 8), cut, H, ch, Math.max(300, (ch / num('ppm', 8) / 2) * 12));
-        else if (view === 'bend' || view === 'cover') vantage = poseVantage(BEND_POSE, cut, H, cw, ch);
+        else if (view === 'bend' || view === 'cover') vantage = poseVantage(BEND_POSE, cut, H, cw, ch, true);
         if (!vantage) return;
         ctx.rig.setFree(vantage.position, vantage.target, vantage.fov, view === 'down' ? 0 : BEND_POSE.roll);
       };
