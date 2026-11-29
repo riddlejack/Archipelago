@@ -37,7 +37,6 @@ export const PHOTO = {
   pinkSand: 'australia-20260317-017', // Untitled-12
   gullProcess: 'australia-20260316-006', // IMG_8252, Jack hunched over the camera at the gull (companion's phone)
   // coast: WATER
-  ranks: 'australia-20260317-007', // Untitled-23
   ranksHeadland: 'australia-20260317-006', // Untitled-24
   notch15: 'australia-20260317-014',
   notch16: 'australia-20260317-013',
@@ -46,7 +45,6 @@ export const PHOTO = {
   cove: 'australia-20260317-016', // Untitled-13
   twoStacks: 'australia-20260317-009', // Untitled-20
   haze: 'australia-20260317-004', // Untitled-26
-  arch: 'australia-20260317-019', // Untitled-36
   // coast: THE CLIFFTOP
   stacks: 'australia-20260317-008', // Untitled-21
   heathStacks: 'australia-20260317-010', // Untitled-19
@@ -159,10 +157,10 @@ const COAST_ROWS: RoomItem[] = [
 
   label('Water'),
   full(PHOTO.pinkSand),
-  pair(PHOTO.ranks, PHOTO.ranksHeadland),
+  // the swell and the haze side by side since Jack cut the other swell frame and the arch (November 29)
+  pair(PHOTO.ranksHeadland, PHOTO.haze),
   slot('flipbook'),
   pair(PHOTO.cove, PHOTO.twoStacks),
-  pair(PHOTO.haze, PHOTO.arch),
 
   label('The clifftop'),
   full(PHOTO.lateLight), // Jack, October 1: among his best photographs, so it leads the clifftop

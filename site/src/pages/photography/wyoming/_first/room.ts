@@ -30,9 +30,8 @@ export const PHOTO = {
   riverBend: 'wyoming-20250808-001', // IMG_2375, phone, GPS verified
   wranglerRiver: 'wyoming-20250809-024', // DSC_8263 (IMG_2382, the same frame, until November 29)
   caterpillar: 'wyoming-20250809-005', // IMG_3289 (the cooler grade; IMG_3248 is the warmer one, not ingested)
-  riderBluff: 'wyoming-20250809-006', // IMG_2383
   horse: 'wyoming-20250811-002', // IMG_3278, the cut-out on black
-  horseFrame: 'wyoming-20250811-028', // DSC_8574, the frame it was cut from (process)
+  horseFrame: 'wyoming-20250811-002', // DSC_8574, the frame it was cut from, left the content set (Jack, November 29): the cut-out stands for it here
   rays: 'wyoming-20250811-003', // IMG_3236, 2,160 px wide
   wranglerValley: 'wyoming-20250811-004', // IMG_3276
   stretch: 'wyoming-20250811-005', // IMG_3307
@@ -101,7 +100,7 @@ const OPENING: RoomItem[] = [
 
 const RIVER: RoomItem[] = [
   full(PHOTO.riverBend),
-  row(PHOTO.wranglerRiver, PHOTO.caterpillar, PHOTO.riderBluff),
+  row(PHOTO.wranglerRiver, PHOTO.caterpillar),
   slot(SLOTS.caterpillar),
   slot(SLOTS.afternoon),
 ];

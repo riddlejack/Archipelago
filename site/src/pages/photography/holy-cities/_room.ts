@@ -51,11 +51,9 @@ export const PHOTO = {
   insideDome: 'rome-first-20250414-002', // DSC_7143, camera JPEG
   squareFromTop: 'rome-first-20250414-004', // DSC_7159, camera JPEG
   romeFromTop: 'rome-first-20250414-003', // DSC_7158, camera JPEG
-  porticoCeiling: 'rome-first-20250414-005', // IMG_1765, the phone's DNG read in place (its own rendering)
   domeFromGardens: 'rome-first-20250414-006', // DSC_7194, camera JPEG
   museumStair: 'rome-first-20250414-007', // DSC_7201, camera JPEG
   // Rome and the Vatican: 21 April
-  nunsLeft: 'rome-second-20250421-002', // DSC_7216, camera JPEG
   nunsRight: 'rome-second-20250421-003', // DSC_7217, camera JPEG
   bronzeDoor: 'rome-second-20250421-006', // DSC_7219, Jack's edit, November 29, black and white (4:5)
   altarRelief: 'rome-second-20250421-005', // DSC_7229, camera JPEG; place "the Vatican" only
@@ -70,11 +68,9 @@ export const PHOTO = {
   heartOfRoses: 'jerusalem-20250207-006', // DSC_7175
   greenCart: 'jerusalem-20250207-010', // DSC_7230
   marketChildren: 'jerusalem-20250208-003', // DSC_7397, Jack asked permission (choices page, October 3, 2026)
-  breadSeller: 'jerusalem-20250208-005', // DSC_7426
   outOfGate: 'jerusalem-20250209-001', // DSC_7524
   tealRobe: 'jerusalem-20250208-001', // DSC_7341
   handsRaised: 'jerusalem-20250209-002', // DSC_7537
-  blueScarf: 'jerusalem-20250209-003', // DSC_7538
   policeman: 'jerusalem-20250209-005', // DSC_7572-Enhanced-NR
   // The street: Rome, 13 April
   doorways: 'rome-first-20250413-019', // DSC_7104, Jack's edit, November 27; place "Rome" only
@@ -104,24 +100,22 @@ export const COVER = PHOTO.domeFromBelow;
  *  (site/src/islands/holy-cities/def.ts, descent.photo). */
 export const OPENER = PHOTO.facade;
 
-// Photographs the page leaves out. None since October 29,
-// so the Old City's second row is four again. (The gallery is laid out at build time, so this is no query switch:
-// the list back to ['breadSeller'] leaves it out again.)
+// Photographs the page leaves out until Jack rules: none. (The gallery is laid out at build time, so this is no query
+// switch: a name in the list leaves its photograph out.)
 export const HOLD: readonly PhotoName[] = [];
 
 /**
  * Shown through the camera's own JPEG (the NEFs) or the phone's own rendering (the DNG) until Jack's edit lands
- * (Jack agreed on the choices page, October 3, 2026). The brief's RAW marks, all 21.
+ * (Jack agreed on the choices page, October 3, 2026). The brief's RAW marks, less those since
+ * replaced or cut.
  */
 export const STAND_INS: readonly string[] = [
   PHOTO.squareFull,
   PHOTO.insideDome,
   PHOTO.squareFromTop,
   PHOTO.romeFromTop,
-  PHOTO.porticoCeiling,
   PHOTO.domeFromGardens,
   PHOTO.museumStair,
-  PHOTO.nunsLeft,
   PHOTO.nunsRight,
   PHOTO.altarRelief,
   PHOTO.palmaCathedral,
@@ -169,9 +163,11 @@ export const ROWS: readonly Part[] = [
         label: "APRIL 14, 2025 · ST. PETER'S",
         rows: [
           ['domeFromBelow'], // lead, full width: the dome from below (Jack's finished file)
-          ['insideDome', 'porticoCeiling'],
-          ['squareFromTop'], // alone, at full column width
-          ['domeFromGardens', 'romeFromTop', 'museumStair'], // the two talls either side of the wide
+          // the portico ceiling left the room (Jack, November 29): the two interiors stand together under the dome, then
+          // the square from the top alone at full column width, then the two from outside
+          ['insideDome', 'museumStair'],
+          ['squareFromTop'],
+          ['domeFromGardens', 'romeFromTop'],
         ],
       },
       {
@@ -179,7 +175,7 @@ export const ROWS: readonly Part[] = [
         heading: 'April 21',
         label: 'APRIL 21, 2025, THE DAY POPE FRANCIS DIED',
         rows: [
-          ['nunsLeft', 'nunsRight', 'bronzeDoor', 'altarRelief'], // the two nuns frames next to each other
+          ['nunsRight', 'bronzeDoor', 'altarRelief'], // the nuns' second frame left the room (Jack, November 29)
         ],
       },
       { anchor: 'rome-street', heading: 'Rome', label: null, rows: [['doorways']] }, // 13 April (the bridge at dusk left the room: Jack, November 27)
@@ -236,8 +232,9 @@ export const ROWS: readonly Part[] = [
         label: null,
         rows: [
           ['twoMenAtStall', 'heartOfRoses'], // twoMenAtStall: lead
-          ['greenCart', 'marketChildren', 'breadSeller', 'outOfGate'],
-          ['tealRobe', 'handsRaised', 'blueScarf', 'policeman'],
+          // the bread seller and the blue scarf left the room (Jack, November 29)
+          ['greenCart', 'marketChildren', 'outOfGate'],
+          ['tealRobe', 'handsRaised', 'policeman'],
         ],
       },
     ],

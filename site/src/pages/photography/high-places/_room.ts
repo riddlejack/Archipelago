@@ -42,16 +42,12 @@ export const PHOTO = {
   setup: 'hallstatt-apr-20250428-002', // IMG_1917, inside Story A only
   mistVillage: 'hallstatt-apr-20250428-007', // DSC_7491, Jack's edit, November 27 (a frame beside DSC_7487)
   firstLight: 'hallstatt-apr-20250428-010', // DSC_7637, Jack's export, November 29: the sun on the lake past the dark cliff, 07:16
-  ferry: 'hallstatt-apr-20250428-004', // DSC_7639, stand-in
-  rays: 'hallstatt-apr-20250428-008', // DSC_7654, Jack's edit, November 27
   // #hallstatt-february (the old room's ids)
   cliff: 'hallstatt-feb-20250225-009', // DSC_9137, Jack's edit, November 27
   restaurant: 'hallstatt-feb-20250225-004', // DSC_9301
   slope: 'hallstatt-feb-20250225-003', // DSC_9267
   houses: 'hallstatt-feb-20250224-002', // DSC_8603
   jack: 'hallstatt-feb-20250225-001', // DSCF6687 (1,674 px wide)
-  shoreline: 'hallstatt-feb-20250224-003', // DSC_8712
-  basin: 'hallstatt-feb-20250225-005', // DSC_9392
   dusk: 'hallstatt-feb-20250224-007', // DSC_8891, Jack's edit, November 29
   platform: 'hallstatt-feb-20250224-006', // IMG_1006
   group: 'hallstatt-feb-20250225-007', // IMG_1019
@@ -70,7 +66,6 @@ export const PHOTO = {
   d7251: 'hallstatt-apr-20250427-010', // DSC_7251, Jack's edit, November 27
   d7276: 'hallstatt-apr-20250427-012', // DSC_7276, Jack's edit, November 27
   d7268: 'hallstatt-apr-20250427-011', // DSC_7268, Jack's edit, November 27
-  d7279: 'hallstatt-apr-20250427-006', // DSC_7279, stand-in
   d7287: 'hallstatt-apr-20250427-013', // DSC_7287, Jack's export, November 27: cliffs above the lake, a rowboat below
   d7299: 'hallstatt-apr-20250427-014', // DSC_7299, Jack's edit, November 27
   lakeEvening: 'hallstatt-apr-20250427-015', // 2lakedragdownhallstatt, Jack's export, November 27: the lake between the mountains, 18:50
@@ -120,8 +115,8 @@ const LAKE: Item[] = [
   // ("The lake, drawn in code" and its open water stood here until October 5, 2026: cut by Jack. _WaterCall.astro is
   // kept, unmounted; to bring it back, slot('water-call') here and <WaterCall slot="water-call" /> in _HighPlaces.astro)
   full(PHOTO.mistVillage),
-  full(PHOTO.firstLight), // added November 29, two minutes before the ferry
-  row(PHOTO.ferry, PHOTO.rays),
+  // added November 29; it closes the dawn since Jack cut the ferry in the light and the rays (November 29)
+  full(PHOTO.firstLight),
 ];
 
 // February's frames with water in them, on the same water as the dawn (Jack's split, October 5, 2026; the three warm
@@ -129,7 +124,7 @@ const LAKE: Item[] = [
 const FEBRUARY: Item[] = [
   // the pink dawn of 25 February over the lake (Untitled-10, added November 27), at the width of the rows
   full(PHOTO.pinkDawn),
-  row(PHOTO.shoreline, PHOTO.basin),
+  // (the shoreline and the basin left the room: Jack, November 29)
   row(PHOTO.dusk, PHOTO.houses),
   row(PHOTO.platform, PHOTO.group), // the boat on black water left the room (Jack, November 27)
 ];
@@ -156,12 +151,13 @@ const METEORA: Item[] = [
 // the blue afternoon of 27 April, before Meteora; the sun goes down after it, in SUNSET
 const AFTERNOON: Item[] = [
   slot(SLOTS.eveningPassage),
-  row(PHOTO.d7251, PHOTO.d7276),
-  // Jack's November 27 edits of DSC_7268 and DSC_7299 are 16:9, so the three across would be 219 px tall at 1440: pairs,
-  // with DSC_7287 (added November 27, 17:35) beside DSC_7299 (17:47); the evening lake (18:50, added) closes the part
-  row(PHOTO.d7268, PHOTO.d7279),
+  // since Jack cut the walls across the lake (DSC_7279, November 29): the village from the water and the arch (15:37
+  // and 15:48), the two from above, the cliffs (17:35 and 17:47), and the evening lake (18:50) closing the part at full
+  // width, over the mist that goes up to Meteora
+  row(PHOTO.d7251, PHOTO.d7268),
+  row(PHOTO.d7276, PHOTO.obertraun),
   row(PHOTO.d7287, PHOTO.d7299),
-  row(PHOTO.obertraun, PHOTO.lakeEvening), // the far wall in the evening sun (DSC_7330-HDR) went with Jack's cut mark of November 9
+  full(PHOTO.lakeEvening), // the far wall in the evening sun (DSC_7330-HDR) went with Jack's cut mark of November 9
 ];
 
 // the sun going down: February's warm frames, then the alpenglow on the wall (27 April, 19:51), last

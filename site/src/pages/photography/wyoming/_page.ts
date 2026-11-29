@@ -388,11 +388,12 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
         call.dataset.on = '';
       }
       // (tenth builder; at his third scroll he noted that all his photographs were taken by day) No night on the page. The ground
-      // is full day to the foot of the row that holds "Talking with a wrangler" (the last row before the fire's open
-      // stretch); from there the sun gets lower, and it is sunset a little above the fire and stays so to the foot.
+      // is full day to the ride's foot (its last block, over the fire's open stretch: "Talking with a wrangler" until
+      // Jack cut it, November 29; the gate's range drawn now); from there the sun gets lower, and it is sunset a little
+      // above the fire and stays so to the foot.
       // ?night=full: the evening as first built (low sun, sunset, dusk, night under the moon).
-      const talk = [...scroll.querySelectorAll<HTMLImageElement>('figure.photo img')].filter((i) => /talking with a wrangler/i.test(i.alt)).pop();
-      const from = talk ? talk.getBoundingClientRect().bottom + scrollY : top;
+      const last = [...scroll.querySelectorAll<HTMLElement>('#ride figure.photo img, #ride [data-gatepen]')].map((e) => e.getBoundingClientRect()).filter((b) => b.height > 0).map((b) => b.bottom + scrollY);
+      const from = last.length ? Math.max(...last) : top;
       const to = Math.max(from + 0.4 * H, fire.y - 0.12 * H);
       // (site-u2c, November 6, 2026; TASTE) THE SUNSET UNDER THE FIRE'S PHOTOGRAPHS. The sunset holds to the foot, so
       // the ground beside and between the eight family photographs of the fire was its full, saturated orange. His
@@ -856,7 +857,7 @@ export function mountWyoming(): void {
       let timer = 0;
       // (site-676, November 6, 2026) THE FIRE'S HOUR. Through the fire's open stretch the ground goes to the sunset
       // and the fire is lit (lab/_wyoming-room-night.ts), with no photograph in view, so the rail held the last one
-      // named, the ride's "Talking with a wrangler" (8 August, 3:44 pm, the sun 50° up) over the sunset light. While
+      // named, the ride's last (8 August, the sun 50° up) over the sunset light. While
       // the window's middle is in that stretch the rail shows the hour of the first photograph under it, the fire's
       // (DSC_8480, "Branding a boot": 10 August 2025, 7:31:44 pm MDT by its corrected time), under its own heading;
       // the fire's rows then name their own. Jack: "the sun getting lower and then turning into sunset with that

@@ -17,7 +17,7 @@ import { STREET_WAY, STREET_GAPS, STREET_EDGES, STREET_DATED } from '../photogra
 const byId = new Map(content.photos.map((p) => [p.id, p]));
 const held = new Set<string>(HOLD);
 const places: { id: string; rows: PhotoName[][]; band?: number }[] = [
-  { id: 'old-city', rows: [['twoMenAtStall', 'heartOfRoses'], ['greenCart', 'marketChildren', 'breadSeller', 'outOfGate'], ['tealRobe', 'handsRaised', 'blueScarf', 'policeman']], band: 0 },
+  { id: 'old-city', rows: [['twoMenAtStall', 'heartOfRoses'], ['greenCart', 'marketChildren', 'outOfGate'], ['tealRobe', 'handsRaised', 'policeman']], band: 0 },
   { id: 'rome-street', rows: [['doorways']] },
   { id: 'florence-street', rows: [['twoMenOnGrass', 'redCap'], ['accordion', 'riverWall', 'weddingCouple']], band: 0 },
   { id: 'vienna', rows: [['nunAtBelvedere', 'busker']] },

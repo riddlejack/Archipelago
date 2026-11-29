@@ -64,7 +64,6 @@ export const PHOTO = {
   grass: 'morocco-20250403-032', // DSC_5122, Jack's edit, November 29 (a frame beside DSC_5128)
   d5832: 'morocco-20250404-010', // DSC_5832, Jack's edit, November 29
   d5826: 'morocco-20250404-009', // DSC_5826, Jack's edit, November 27
-  d5801: 'morocco-20250404-007', // DSC_5802, Jack's edit, November 29 (a frame beside DSC_5801)
   d4842: 'morocco-20250403-006', // DSC_4842, stand-in
   d5820: 'morocco-20250404-008', // DSC_5820, Jack's edit, November 27
   d4811: 'morocco-20250403-023', // DSC_4810, Jack's edit, November 27 (a frame beside DSC_4811)
@@ -76,14 +75,11 @@ export const PHOTO = {
   // #mallorca
   village: 'mallorca-20250406-019', // DSC_5918, Jack's edit, November 27
   d6641: 'mallorca-20250407-003', // DSC_6641, stand-in
-  d6656: 'mallorca-20250407-004', // DSC_6656, stand-in
   d6653: 'mallorca-20250407-005', // DSC_6653, Jack's export, November 29: the headland and a sail, a minute before DSC_6656
   d5966: 'mallorca-20250406-004', // DSC_5966, stand-in
   d5958: 'mallorca-20250406-020', // DSC_5958, Jack's edit, November 27
   d6025: 'mallorca-20250406-023', // DSC_6025, Jack's edit, November 29
-  d6046: 'mallorca-20250406-007', // DSC_6046, stand-in
   d6232: 'mallorca-20250406-021', // 2DSC_6231-topaz-sharpen, Jack's edit, November 27 (a frame beside DSC_6232)
-  d5874: 'mallorca-20250405-001', // DSC_5874, stand-in
   d5889: 'mallorca-20250405-005', // DSC_5889, Jack's edit, November 27
   d5892: 'mallorca-20250405-006', // DSC_5895, Jack's edit, November 27 (a frame beside DSC_5892)
   d6302: 'mallorca-20250406-022', // DSC_6302, Jack's edit, November 27
@@ -104,7 +100,6 @@ export const PHOTO = {
   d6802: 'cinque-terre-20250411-013', // DSC_6802, Jack's edit, November 27
   d6785: 'cinque-terre-20250411-005', // DSC_6785
   d6779: 'cinque-terre-20250411-004', // DSC_6779, stand-in
-  d6823: 'cinque-terre-20250411-009', // DSC_6823, stand-in
   lastSunset: 'cinque-terre-20250411-014', // DSC_6824, Jack's edit, November 27; the room's last photograph
 } as const;
 
@@ -143,18 +138,19 @@ export function clipAr(id: string): number {
  * - DSC_5173 · DSC_5220 · IMG_5009: the blue eyes strip (1,549 px) goes under DSC_5173 in that row's first cell, at
  *   622 px wide at 2000 (its own pixels allow about 860), so it is never upscaled; the brief's full-width strip
  *   would show it at half its resolution.
- * - The Atlas: three across of 3:2 frames is 228 px tall at 1440, so two by two: 5826·5820, 5801·4842 (Jack's cut
- *   marks of November 9, applied November 27, took 5832 and 5861; 5832 came back with his edit on November 29, at the
- *   full width between the two pairs).
+ * - The Atlas: three across of 3:2 frames is 228 px tall at 1440, so two by two. Since his cuts of November 29: the two
+ *   views from the kasbah (5826, 5832), the two tables of friends (5820, 1597), and the stop on the way out (4811, 4842,
+ *   eight minutes apart), the green terraces last, over the greening.
  * - DSC_5107 is DSC_5106 again 0.13 s later, so it stands four blocks above it, after the camels (added November 29).
  * - Mallorca: the brief's rows of three and four are 147 to 275 px tall; all are pairs now, in the brief's order
  *   except DSC_6025 and DSC_6255 (portraits) moved up to complete the green hills and the 5994 rows, and DSC_6302 and
  *   DSC_5892 swapped so each pair holds about 300 px at 1440. Jack's November 27 edits made DSC_5889 and DSC_5895 (in
  *   DSC_5892's place) wide sunsets, so those two are full width. Jack's cut marks of November 9 (applied November 27)
- *   took DSC_6589, DSC_5994 and DSC_6255: DSC_6641 pairs with the portrait DSC_6025 and DSC_6656 (2.35:1) is full width.
- *   DSC_6653 (2.35:1, added November 29) is full width too, where the rows come down to the sea.
- * - Cinque Terre: DSC_6742 (3:1) has no partner that keeps a row over 300 px, so it is full width; the 3:2 frames
- *   are pairs, and DSC_6785 (16:9) pairs with DSC_6802 since Jack cut DSC_6795 (November 27).
+ *   took DSC_6589, DSC_5994 and DSC_6255, and his cuts of November 29 DSC_6656, DSC_6046 and DSC_5874: the village and
+ *   its garden, then down the mountain (6641, 6025) to the sea (DSC_6653, 2.35:1, full width), then the light going
+ *   down at Formentor (6232, 6302) into the two sunsets.
+ * - Cinque Terre: DSC_6742 (3:1) has no partner that keeps a row over 300 px, so it is full width; then by the clock
+ *   since Jack cut DSC_6823 (November 29): 6768·6779, 6785·6802, the gold rock (DSC_6817) at full width, the sunset.
  */
 const full = (id: string): RoomItem => ({ kind: 'photo', id });
 const row = (...ids: string[]): RoomItem => ({ kind: 'row', cells: ids.map((id) => ({ id })) });
@@ -185,20 +181,17 @@ const DESERT: RoomItem[] = [
 const ATLAS: RoomItem[] = [
   label('Morocco · the road back from the desert'),
   full(PHOTO.grass),
-  row(PHOTO.d5826, PHOTO.d5820),
-  full(PHOTO.d5832),
-  row(PHOTO.d5801, PHOTO.d4842),
-  row(PHOTO.d4811, PHOTO.i1597),
+  row(PHOTO.d5826, PHOTO.d5832),
+  row(PHOTO.d5820, PHOTO.i1597),
+  row(PHOTO.d4811, PHOTO.d4842),
 ];
 
 const MALLORCA: RoomItem[] = [
   full(PHOTO.village),
-  row(PHOTO.d6641, PHOTO.d6025),
-  full(PHOTO.d6656),
   row(PHOTO.d5966, PHOTO.d5958),
+  row(PHOTO.d6641, PHOTO.d6025),
   full(PHOTO.d6653),
-  row(PHOTO.d6046, PHOTO.d6232),
-  row(PHOTO.d5874, PHOTO.d6302),
+  row(PHOTO.d6232, PHOTO.d6302),
   // Jack's November 27 edits are 2.35:1 and 2:1, which side by side would be 257 px tall at 1440: each full width
   full(PHOTO.d5889),
   full(PHOTO.d5892),
@@ -213,9 +206,9 @@ const MALLORCA: RoomItem[] = [
 const CINQUE_TERRE: RoomItem[] = [
   full(PHOTO.monterosso),
   full(PHOTO.d6742),
-  row(PHOTO.d6768, PHOTO.d6817),
-  row(PHOTO.d6802, PHOTO.d6785),
-  row(PHOTO.d6779, PHOTO.d6823),
+  row(PHOTO.d6768, PHOTO.d6779),
+  row(PHOTO.d6785, PHOTO.d6802),
+  full(PHOTO.d6817),
   full(PHOTO.lastSunset),
   // the ending (_Sea.astro): one screen of the living sea, the last sunset, with its title
   slot('sea'),

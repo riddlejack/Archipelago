@@ -54,7 +54,6 @@ const DOT_NAMES: Record<string, string> = {
   'img-0860': 'australia-20260317-022',
   'untitled-28': 'australia-20260317-002',
   'untitled-12': 'australia-20260317-017',
-  'untitled-23': 'australia-20260317-007',
   'untitled-24': 'australia-20260317-006',
   'img-1268': 'australia-20260317-023',
   'untitled-13': 'australia-20260317-016',
