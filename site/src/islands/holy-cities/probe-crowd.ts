@@ -135,7 +135,7 @@ import { PLATFORM, groundY, standY } from './levels';
 import { ALTAR_A, ALTAR_CAMCORDER, TV_CAMERAS, camcorderPlace, crowdClear, guestSeats, roofSeats } from './square-dress';
 import { OVAL } from './published';
 import { FOUNTAINS } from './square';
-import { MAP_BOLLARDS, MAP_LAMPS } from './square-map';
+import { MAP_LAMPS, SURVEYED_BOLLARDS } from './square-map';
 import { FRONT, GUSTS, windClicks, windTime } from './wind';
 import { addProcession, type ProcessionInfo } from './probe-procession';
 import { MASS_MEN, addMass, type MassInfo } from './mass';
@@ -250,7 +250,9 @@ const obstacles = (() => {
       (grid.get(key) ?? grid.set(key, []).get(key)!).push([a, s, r]);
     }
   };
-  put(MAP_BOLLARDS, 0.45);
+  // (the surveyed bollards: the crowd is dealt clear of those as it always was, so moving the arc before the steps deals
+  // nobody again; where the arc stands now crowdClear keeps the fan's rim clear)
+  put(SURVEYED_BOLLARDS, 0.45);
   put(MAP_LAMPS, 1.3);
   return grid;
 })();
