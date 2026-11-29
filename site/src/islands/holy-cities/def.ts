@@ -288,12 +288,18 @@ export const HOURS: Record<Hour, { utc: string }> = {
  *  (shafts 222,219,213), 88/118/139/151/196 now (shafts 195,193,189; his 194,192,189); DSC_7159 55/106/137/163/204.
  *  The middle half is still narrower than his (33 levels against 57): the light does not give that without a hard
  *  key his frames do not show (at a sun of 3.5 it reaches 50, with p95 at 174 and every shadow crisp); his range is
- *  the materials' (dark setts against white travertine, windows, roofs, the crowd). */
+ *  the materials' (dark setts against white travertine, windows, roofs, the crowd).
+ *  (November 29) His November 22 edit of DSC_6834 is about 20 levels brighter than the one this hour was set on (its
+ *  shafts 217,213,212, walls 170,150,135; the hand-off into the photograph jumped 20 levels at 2000x1200, 24 at
+ *  1920x975) and flatter: each shaft reads 209 to 219 on both sides. The sky's light goes up (0.465 to 0.6) and the key
+ *  down a little (1.7 to 1.55); the exposure, and so the sky, the void and the lamps as shown, stays. The rest of the
+ *  step is the façade's own colour and shelter (materials.ts FACE). One light for the whole island: nothing ramps on
+ *  the way down. docs/photography-run/islands/rome-colour-2026-11-29/LOG.md. */
 const PALM = {
-  sun: { color: 0xfffaf2, intensity: 1.7 },
+  sun: { color: 0xfffaf2, intensity: 1.55 },
   light: { exposure: 0.87, tone: 'neutral', sky: { zenith: 0xf3f5f6, horizon: 0xc4cad0, ground: 0x77756f, intensity: 1, glow: 1.1 } },
   /** the sky's light on the stone against the dome as shown (scene.environmentIntensity) */
-  env: 0.465,
+  env: 0.6,
   // the void as shown until the core's sky lands: the deck's pearl at the window's middle, its grey at the corners
   void: { centre: 0xe2e7ea, corner: 0xb4bcc3 },
   // the sky by bearing, as shown (sampled again from DSC_7086 and DSC_6834: cool, nearly white, clipped in blue).

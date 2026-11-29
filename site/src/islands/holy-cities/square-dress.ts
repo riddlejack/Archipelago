@@ -33,8 +33,8 @@
 // stand's (ROOF_STAND: its reach along the corridor read off DSC_7159 against the saints' bays, about five of them from
 // the façade; its eight rows 0.9 m deep and 0.35 m apart, on a deck 1.2 m over the roof, read off its shadows and tubes), the hanging's (4.1 by 6.2 m, read from -001
 // against the shafts).
-import { BoxGeometry, BufferAttribute, BufferGeometry, DataTexture, DoubleSide, InstancedMesh, LatheGeometry, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh as ThreeMesh, MeshStandardNodeMaterial, PlaneGeometry, RGBAFormat, SRGBColorSpace, UnsignedByteType, Vector2 } from 'three/webgpu';
-import { abs, attribute, color, float, floor, fract, fwidth, hash, max, min, mix, mod, mx_noise_float, positionGeometry, positionWorld, sin, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
+import { BoxGeometry, BufferAttribute, BufferGeometry, DataTexture, DoubleSide, InstancedMesh, LatheGeometry, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh as ThreeMesh, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, PlaneGeometry, RGBAFormat, SRGBColorSpace, UnsignedByteType, Vector2 } from 'three/webgpu';
+import { abs, attribute, color, float, floor, fract, fwidth, hash, max, min, mix, mod, mx_noise_float, normalWorldGeometry, positionGeometry, positionWorld, sin, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
 import { windTime } from './wind';
 import type { IslandContext } from '../types';
 import { mapTrees } from './context';
@@ -404,9 +404,10 @@ function barrier(): Mesh {
  *  4096 rendition) at 288 by 414, its own size; lit as photographed, so its albedo is the photograph in linear light
  *  times HANGING_GAIN, the façade's gain from photographed to albedo (materials.ts PLASTER_GAIN). Its size: 3.9 by
  *  5.6 m (it was 4.1 by 6.2: 7 per cent wider and 13 per cent taller than his on screen at the last frame), its head
- *  0.55 m under the balcony's rail. */
+ *  0.55 m under the balcony's rail. (November 29: the same picture, lifted to his November 22 edit, which is paler by
+ *  a quarter and its reds richer: HANGING_GAIN 1.21 to 1.32, HANGING_RED more on the velvet, its golds and blues paler.) */
 const HANGING = { w: 3.9, h: 5.6, top: 18.45 - 0.55, px: [288, 414] as [number, number] } as const;
-const HANGING_GAIN = 1.21;
+const HANGING_GAIN = 1.32, HANGING_RED = [1.35, 1.14, 1.43] as const;
 function hangingFace(ctx: IslandContext): ThreeMesh {
   const [W, H] = HANGING.px;
   const fallback = hangingFaceDrawn(W, H);
@@ -436,8 +437,12 @@ function hangingFace(ctx: IslandContext): ThreeMesh {
   const out = FACADE_F + FACADE_FWD + 1.32, mid = HANGING.top - HANGING.h / 2, M = new Matrix4().fromArray(FACADE_TO_WORLD);
   const face = new PlaneGeometry(HANGING.w, HANGING.h).rotateY(Math.PI / 2).translate(out + 0.05, mid, 0).applyMatrix4(M);
   const back = new BoxGeometry(0.05, HANGING.h, HANGING.w).translate(out + 0.02, mid, 0).applyMatrix4(M);
-  const mat = new MeshStandardNodeMaterial({ map: tex, roughness: 0.85, metalness: 0 });
-  mat.color.setScalar(HANGING_GAIN);
+  const mat = new MeshPhysicalNodeMaterial({ roughness: 1, metalness: 0, specularIntensity: 0 });
+  const cloth = texture(tex).rgb, pale = smoothstep(0.1, 0.35, cloth.g);
+  mat.colorNode = mix(cloth.mul(vec3(...HANGING_RED)), mix(vec3(cloth.dot(vec3(0.2126, 0.7152, 0.0722))), cloth, 0.3), pale).mul(HANGING_GAIN);
+  // (the key's shadow looked up off the cloth, as the façade's stone does: on the cloth's own face the shadow map's
+  // grain quilted the white field, and by a different amount from one visit to the next)
+  mat.receivedShadowPositionNode = positionWorld.add(normalWorldGeometry.mul(0.3));
   const m = new ThreeMesh(face, mat);
   m.add(new ThreeMesh(back, new MeshStandardNodeMaterial({ color: 0x5a1015, roughness: 0.85, metalness: 0 })));
   m.name = 'dress.hanging';
@@ -504,7 +509,7 @@ class Furnish {
  *  red-brown frontal, the gilt, the wax. */
 const FUR = {
   chair: 0x9a1f2a, chairLeg: 0x2b2522, drape: 0x761620, rail: 0x3a2a22,
-  amboWood: 0x7a4a2c, amboPanel: 0x4a0e12, gilt: 0xb8913f, giltDeep: 0x8a6a34, giltDark: 0x8c7044, board: 0x9a8466, altar: 0x3e1914, cloth: 0xece8de, wax: 0xeee9da,
+  amboWood: 0x603c38, amboPanel: 0x4a0e12, gilt: 0xb8913f, giltDeep: 0x8a6a34, giltDark: 0x8c7044, board: 0x9a8466, altar: 0x3e1914, cloth: 0xece8de, wax: 0xeee9da,
   crossWood: 0x2a1c14, base: 0x18171a, brass: 0xa48a5a, silver: 0xb9bcc0, upholstery: 0x7a5232, garland: 0x2c4424, garlandLight: 0x4b6435, mic: 0x1a1b1d,
 } as const;
 
@@ -595,8 +600,8 @@ function curtain(): ThreeMesh {
   // (the valance to 8.1 m over the floor, its gold fringe under it: his -001 has the fringe 445 px over the curtain's
   // foot at its 540, so 8 m of ours; the valance was 1.2 m)
   const V = 8.1;
-  sheet(V + 0.15, 0, 0, P, AMP, [0.36, 0.022, 0.03], 0);
-  sheet(H, V, 0.14, 0.5, 0.05, [0.3, 0.018, 0.025], 1);
+  sheet(V + 0.15, 0, 0, P, AMP, [0.265, 0.004, 0.0165], 0);
+  sheet(H, V, 0.14, 0.5, 0.05, [0.225, 0.0035, 0.014], 1);
   sheet(V + 0.03, V - 0.13, 0.18, 0.5, 0.05, [0.5, 0.34, 0.1], 0);
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
@@ -605,7 +610,8 @@ function curtain(): ThreeMesh {
   g.setIndex(idx);
   g.applyMatrix4(new Matrix4().fromArray(FACADE_TO_WORLD));
   g.computeBoundingSphere();
-  const m = new ThreeMesh(g, new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, side: DoubleSide }));
+  // (November 29: velvet, no sheen of the sky's on it, which had washed its red to 88,28,35; his 86,8,23)
+  const m = new ThreeMesh(g, new MeshPhysicalNodeMaterial({ vertexColors: true, roughness: 1, metalness: 0, specularIntensity: 0, side: DoubleSide }));
   m.name = 'dress.curtain';
   m.castShadow = true;
   m.receiveShadow = true;
@@ -627,8 +633,9 @@ function grassMaterial(): MeshStandardNodeMaterial {
   const px = max(fwidth(q.x), fwidth(q.z));
   const blades = mx_noise_float(q).mul(float(1).sub(smoothstep(0.6, 1.6, px)));
   const tufts = mx_noise_float(p.mul(1.7)).mul(0.5).add(mx_noise_float(p.mul(5.5)).mul(0.25));
-  // (October 29: the lawn's mean, as the blades over it give it where they are under a pixel: lawnShells)
-  let c = mix(color(0x203015), color(0x384c22), blades.mul(0.6).add(0.5).add(tufts.mul(0.25)).clamp(0, 1));
+  // (October 29: the lawn's mean, as the blades over it give it where they are under a pixel: lawnShells; November 29, his
+  // November 22 edit: 84,101,79 to 100,115,89, so a little paler and bluer than 0x203015, 0x384c22)
+  let c = mix(color(0x2c3824), color(0x495a39), blades.mul(0.6).add(0.5).add(tufts.mul(0.25)).clamp(0, 1));
   c = mix(c, color(0x4e4f30), smoothstep(0.12, -0.03, inside).mul(0.45));
   m.colorNode = c;
   return m;
@@ -636,7 +643,7 @@ function grassMaterial(): MeshStandardNodeMaterial {
 
 /** The steps' paths: pale travertine slabs about 0.9 m down the fall by 1.05 across, breaking joint, each its own
  *  tone, worn, with dark joints (his -001: the paths 199,199,199 at the last frame; the old flat 0xdcd6c8 gave
- *  242,238,225). A little blue in the albedo against the morning's warm key. */
+ *  242,238,225). Neutral (November 29: 215,213,213 in his November 22 edit). */
 function pathMaterial(): MeshStandardNodeMaterial {
   const m = new MeshStandardNodeMaterial({ roughness: 0.78, metalness: 0 });
   const p = positionWorld;
@@ -645,7 +652,7 @@ function pathMaterial(): MeshStandardNodeMaterial {
   const joint = max(smoothstep(0.95, 0.985, abs(fract(u).sub(0.5)).mul(2)), smoothstep(0.965, 0.99, abs(fract(v).sub(0.5)).mul(2))).mul(float(1).sub(smoothstep(0.25, 0.6, fine)));
   const cell = hash(row.mul(17.1).add(floor(v).mul(3.7))).sub(0.5);
   const wear = mx_noise_float(p.mul(0.9)).mul(0.5).add(mx_noise_float(p.mul(7)).mul(0.2));
-  m.colorNode = color(0xababab).mul(cell.mul(0.09).add(1).add(wear.mul(0.06))).mul(float(1).sub(joint.mul(0.5)));
+  m.colorNode = color(0xb3b0b0).mul(cell.mul(0.09).add(1).add(wear.mul(0.06))).mul(float(1).sub(joint.mul(0.5)));
   return m;
 }
 
@@ -664,11 +671,25 @@ function soffitMaterial(): MeshStandardNodeMaterial {
   const ha = positionWorld.z.sub(Z0), hs = float(X0).sub(positionWorld.x);
   const bars = [CANOPY.east - 2.4, CANOPY.east - 5.4].flatMap((a) => [-5.0, -1.7, 1.7, 5.0].map((s) => smoothstep(0.08, 0.05, abs(ha.sub(a))).mul(smoothstep(0.72, 0.68, abs(hs.sub(s))))));
   const heat = bars.reduce((x, y) => x.add(y));
-  // (lit from the square below as his is, a light grey; the lamps and the heaters as they glow at 09:12)
-  m.emissiveNode = color(0x5e5c58).add(color(0xfff4e0).mul(lamp.mul(6))).add(color(0xff6a20).mul(heat.mul(1.6)));
+  // (lit from the square below as his is, 136,119,110 in his November 22 edit, a warm grey; the lamps and the heaters as they glow at 09:12)
+  m.emissiveNode = color(0x85736a).add(color(0xfff4e0).mul(lamp.mul(6))).add(color(0xff6a20).mul(heat.mul(1.6)));
   return m;
 }
-const CUSTOM: Record<string, () => MeshStandardNodeMaterial> = { grass: grassMaterial, path: pathMaterial, soffit: soffitMaterial };
+/** The canopy's white sheet (its tray, its posts and their brackets). The tray's inner faces, which his frame sees at
+ *  the back and on the north side, stand in the roof's own shade and take the light the stone and the red carpet send
+ *  up: 122,104,93 there against the outer fascia's 218,216,217 (his November 22 edit), where the island's read
+ *  204,206,210 (November 29). */
+function whiteMaterial(): MeshStandardNodeMaterial {
+  const C = CANOPY, T = 0.14, k = C.fall / (C.east - C.west), foot = standY((C.east + C.west) / 2, 0) + C.clear;
+  const m = new MeshStandardNodeMaterial({ roughness: 0.62, metalness: 0 });
+  const a = positionWorld.z.sub(Z0), s = abs(float(X0).sub(positionWorld.x));
+  const inside = smoothstep(C.half - T + 0.05, C.half - T + 0.02, s).mul(smoothstep(C.west + T - 0.05, C.west + T - 0.02, a)).mul(smoothstep(C.east - T + 0.05, C.east - T + 0.02, a))
+    .mul(smoothstep(0, 0.02, positionWorld.y.sub(foot).add(float(C.east).sub(a).mul(k))));
+  m.receivedShadowPositionNode = positionWorld.add(normalWorldGeometry.mul(0.3));
+  m.colorNode = mix(vec3(1, 1, 1), vec3(0.33, 0.23, 0.175), inside).mul(color(0xf0eef0));
+  return m;
+}
+const CUSTOM: Record<string, () => MeshStandardNodeMaterial> = { white: whiteMaterial, grass: grassMaterial, path: pathMaterial, soffit: soffitMaterial };
 
 export interface DressInfo {
   triangles: number;
@@ -1067,8 +1088,7 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
   }
 
   const MATS: Record<string, { color: number; roughness: number; metalness?: number; emissive?: number }> = {
-    white: { color: 0xf0eee8, roughness: 0.62 },
-    dais: { color: 0xd9d4c8, roughness: 0.8 },
+    dais: { color: 0xdad6d0, roughness: 0.8 },
     soffit: { color: 0xeeece6, roughness: 0.7, emissive: 0x4a4843 },
     planter: { color: 0xc9c5bd, roughness: 0.85 },
     barrier: { color: 0xe9e8e3, roughness: 0.55, metalness: 0.2 },

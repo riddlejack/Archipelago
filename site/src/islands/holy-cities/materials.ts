@@ -537,7 +537,8 @@ function paved(c: V3, n: V3): V3 {
   const wear = mx_noise_float(p.mul(vec3(0.35, 1, 0.35))).mul(0.5).add(mx_noise_float(p.mul(3.1)).mul(0.25));
   const joint = mix(rj, pj, level);
   // treads washed paler than the risers (his: the treads near white, the risers a step greyer)
-  const face = mix(float(0.92), float(0.97), level);
+  // (November 29: in his November 22 edit the two are one pale tone, 194,190,188 over the flight)
+  const face = mix(float(1.15), float(1.0), level);
   const broad = mx_noise_float(p.mul(0.08)).mul(0.06);
   return c.mul(face.add(slab.mul(0.16)).add(wear.mul(0.06).mul(level)).add(broad)).mul(float(1).sub(joint.mul(0.55)));
 }
@@ -560,7 +561,8 @@ function facadeGlass(): Stone {
   const bars = max(smoothstep(float(1).sub(bw).sub(fw), float(1).sub(bw), abs(fract(gx).sub(0.5)).mul(2)), smoothstep(float(1).sub(bw).sub(fw), float(1).sub(bw), abs(fract(gy).sub(0.5)).mul(2)));
   const barShare = mix(bars, float(0.12), smoothstep(0.3, 0.8, fw));
   // (the panes a grey-blue with the pale curtains behind them, 98,100,104 at his spot; 0x3e464f read 62,70,78)
-  const pane = color(0x5e6670).mul(mx_noise_float(p.mul(vec3(0.7, 0.4, 0.7))).mul(0.12).add(1));
+  // (November 29: 153,154,157 in his November 22 edit, against 89,92,97 as it was)
+  const pane = color(0xaaaaac).mul(mx_noise_float(p.mul(vec3(0.7, 0.4, 0.7))).mul(0.12).add(1));
   // (round 2: the doors' depths and the mezzanine's openings near black, as his are (8 to 20 as photographed): darker,
   // and little of the sky reaches in)
   const colour = mix(color(0x0e0d0c), mix(pane, color(0x22201e), barShare), glazed);
@@ -580,6 +582,18 @@ function facadeGlass(): Stone {
  *  frieze 141,130,117 at 1200,30,300,30 and the architrave 145,133,123 at 1300,120,200,40, against its shafts'
  *  194,192,189). */
 const PATINA = 0x96806c;
+/** (November 29) The façade's colour and shelter, set on his November 22 edit of DSC_6834 (photo, then ours at his spot
+ *  before and after, 2000x1200): shafts 217,213,212 (197,193,188; 216,212,209), their shaded side 214,212,212 (174,171,168;
+ *  207,204,201), walls 171,153,138 (126,107,91; 171,153,138), frieze 193,180,171 (157,144,132; 188,176,166), capitals
+ *  128,114,105 (82,68,60; 127,114,105). In that edit shade is a warm light tone, not a dark one, and the attic and the
+ *  outer bays are nearly as pale as the shafts: so the patina is lighter and pinker (`patina`, the share of it on the
+ *  middle's flat faces `field`, on the outer bays `outer`, on the entablature `above`, on the attic `attic`), and what
+ *  the relief hides is darkened less: `deep` and `openDeep` the colour and the sky's light where the relief occludes
+ *  (`deepPil`, `openDeepPil` on the pilasters and capitals), `hid`, `openHid` and `openHidShaft` where it stands behind
+ *  the front-most stone, `shut` and `pilShut` the patina where the bake finds it set back, `hollow`, `hollowSoot` and
+ *  `hollowOpen` the capitals' hollows, `under` a face turned down, `south` and `southShaft` the light's fall from south
+ *  to north (on a shaft it now runs the other way: his are lit evenly across). */
+const FACE = { patina: 0xb79f8a, field: 0.8, outer: 0.45, above: 0.45, attic: 0, deep: 0.18, deepPil: 0.05, hid: 0.04, openDeep: 0.27, openDeepPil: 0.12, openHid: 0.13, openHidShaft: 0.03, shut: 0.7, south: 0.1, southShaft: -0.1, hollow: 0.3, hollowSoot: 0.2, hollowOpen: 0.25, under: 0.22, pilShut: 0.1 } as const;
 // (round three, b3: at the last frame, his frame's camera, DSC_6834's wall field reads 136,116,99 and 121,105,92 where the
 // island's read 144,132,121 and 152,143,133: the old patina 0x9c8a7c was too blue for his warm tan, the "mauve" the
 // director saw. The patina is now less blue and a little darker; the shafts, which matched, are not touched.)
@@ -695,7 +709,7 @@ function travertine(o: { inscription?: boolean; paving?: boolean; hollows?: bool
   const behind = o.tile && o.tile !== 'shaft' ? behindWall(positionWorld) : null;
   const recess = behind ? smoothstep(0.03, 0.9, behind) : null;
   const deepRecess = behind ? smoothstep(0.9, 3.0, behind) : null;
-  const sheltered = clamp(soot.mul(float(1).sub(top.mul(0.75))).add(under.mul(0.7)), 0, 1);
+  const sheltered = clamp(soot.mul(float(1).sub(top.mul(0.75))).add(under.mul(o.tile ? FACE.under : 0.7)), 0, 1);
   const shelter = recess ? max(sheltered, recess.mul(0.55)) : sheltered;
   const rough = grain ? grain.x.add(grain.y).add(grain.z).div(3).sub(1).mul(-3.5).add(1) : mx_noise_float(positionWorld.div(1.8)).mul(0.4).add(1);
   const crust = clamp(shelter.mul(rough).sub(0.18), 0, 1);
@@ -723,12 +737,12 @@ function travertine(o: { inscription?: boolean; paving?: boolean; hollows?: bool
     const o0 = onFacade(0, 0, 0), oz = onFacade(0, 0, 1, true);
     return positionWorld.x.sub(o0[0]).mul(oz[0]).add(positionWorld.z.sub(o0[2]).mul(oz[2]));
   })();
-  const share = o.tile ? (o.hollows ? float(0) : mix(mix(float(0.25), float(0.8), smoothstep(29.0, 28.0, abs(fv))), float(0.3), smoothstep(ORDER_LEVELS.order - 0.1, ORDER_LEVELS.order + 0.3, positionWorld.y.sub(FLOOR_Y)))) : float(FACADE_FIELD.share);
+  const share = o.tile ? (o.hollows ? float(0) : mix(mix(float(FACE.outer), float(FACE.field), smoothstep(29.0, 28.0, abs(fv))), mix(float(FACE.above), float(FACE.attic), smoothstep(ORDER_LEVELS.atticFoot - 0.9, ORDER_LEVELS.atticFoot, positionWorld.y.sub(FLOOR_Y))), smoothstep(ORDER_LEVELS.order - 0.1, ORDER_LEVELS.order + 0.3, positionWorld.y.sub(FLOOR_Y)))) : float(FACADE_FIELD.share);
   const field = smoothstep(FACADE_FIELD.z0 - 1, FACADE_FIELD.z0, positionWorld.z).mul(float(1).sub(smoothstep(FACADE_FIELD.z1, FACADE_FIELD.z1 + 1, positionWorld.z)))
     .mul(float(1).sub(smoothstep(FACADE_FIELD.half - 1, FACADE_FIELD.half, abs(positionWorld.x)))).mul(smoothstep(FLOOR_Y - 0.5, FLOOR_Y + 0.5, positionWorld.y))
     .mul(smoothstep(0.96, 0.995, n.z)).mul(float(1).sub(curved)).mul(share);
   const shut = o.tile ? smoothstep(0.08, 0.45, shelter) : smoothstep(0.005, 0.12, shelter);
-  c = mix(c, color(PATINA), max(shut.mul(0.85), field).mul(float(1).sub(top)).mul(stepsBelow));
+  c = mix(c, color(o.tile ? FACE.patina : PATINA), max(shut.mul(o.hollows ? FACE.pilShut : o.tile ? FACE.shut : 0.85), field).mul(float(1).sub(top)).mul(stepsBelow));
   c = mix(c, color(0x948a80), drip.mul(0.15));
   c = mix(c, color(0x7a6a5d), smoothstep(0.55, 1, crust).mul(0.5));
   // (the paving below the portico's floor only: the sagrato, the steps, the façade's foot beside them)
@@ -757,14 +771,18 @@ function travertine(o: { inscription?: boolean; paving?: boolean; hollows?: bool
   // column or under the entablature: the darkening starts above the open wall's)
   const faceDeep = faceOcc ? smoothstep(0.1, 0.6, faceOcc) : null;
   if (faceDeep && faceHid) {
-    c = c.mul(float(1).sub(faceDeep.mul(0.5))).mul(float(1).sub(faceHid.mul(0.3)));
+    c = c.mul(float(1).sub(faceDeep.mul(o.hollows ? FACE.deepPil : FACE.deep))).mul(float(1).sub(faceHid.mul(FACE.hid)));
     // (carving round 3: his shade is a warm brown, 110,95,82 beside the fourth column, not a grey: the shift warm, was
     // toward blue 0.92, 0.96, 1)
     c = mix(c, c.mul(vec3(0.97, 0.93, 0.86)), smoothstep(0.3, 0.7, faceOcc!));
   }
   // (carving round 3) the front's stone a little warmer over the whole field: his walls' red over blue 1.14 to 1.23 (the
   // niche bay, the left of the banner, the gate bay) against round 2's 1.06 to 1.23
-  if (fl && o.tile === 'wall') c = c.mul(mix(vec3(1, 1, 1), vec3(1.0, 0.985, 0.955), fl.on));
+  if (fl && o.tile === 'wall' && !o.hollows) c = c.mul(mix(vec3(1, 1, 1), vec3(1.015, 0.985, 0.97), fl.on));
+  // (November 29) the shafts and the pilasters nearly neutral and paler (his 217,213,212), and a soffit's shade a warm
+  // brown (his under the cornice 97,77,65)
+  if (fl && o.hollows) c = c.mul(mix(vec3(1, 1, 1), o.tile === 'shaft' ? vec3(1.16, 1.135, 1.165) : vec3(1.22, 1.195, 1.215), fl.on));
+  if (fl && !o.hollows) c = c.mul(mix(vec3(1, 1, 1), vec3(0.64, 0.42, 0.3), under.mul(fl.on).mul(0.85)));
   c = c.mul(float(1).sub(joint.mul(paving ? mix(float(0.28), float(0.1), paving) : 0.28)));
   if (paving) c = mix(c, paved(c, n), paving);
   const cut = o.inscription ? inscribed(n) : null;
@@ -783,7 +801,8 @@ function travertine(o: { inscription?: boolean; paving?: boolean; hollows?: bool
     const depth = o.tile === 'shaft' ? sqrt(g.x.mul(g.x).add(g.z.mul(g.z))).sub(kal.add(1.385 * 0.86)) : g.x.sub(kal.add(0.45));
     const zone = smoothstep(24.5, 24.62, g.y).mul(float(1).sub(smoothstep(26.86, 26.95, g.y)));
     hollow = zone.mul(float(1).sub(smoothstep(0.02, 0.09, depth)));
-    c = c.mul(float(1).sub(hollow.mul(0.55))).mul(float(1).sub(smoothstep(0.5, 1.0, soot).mul(0.5)));
+    // (November 29: the capital's own warm tone, 128,114,105)
+    c = c.mul(mix(vec3(1, 1, 1), vec3(1.06, 0.89, 0.77), zone)).mul(float(1).sub(hollow.mul(FACE.hollow))).mul(float(1).sub(smoothstep(0.5, 1.0, soot).mul(FACE.hollowSoot)));
   }
   // the sky's light falls off with the shelter; and the key's shadow is looked up a little off the surface, which
   // keeps the shadow map's own grain off the upright faces
@@ -794,9 +813,9 @@ function travertine(o: { inscription?: boolean; paving?: boolean; hollows?: bool
   if (tunnel) open = open.mul(float(1).sub(tunnel.mul(0.6)));
   // (round 2) the relief's occlusion as the sky's light falling off; and the deck brighter on the south (his cover: lit
   // from the left, each shaft turning grey to its right)
-  if (faceDeep) open = open.mul(float(1).sub(faceDeep.mul(0.6)));
-  if (hollow) open = open.mul(float(1).sub(hollow.mul(0.5)));
-  if (fl && faceHid) open = open.mul(float(1).sub(faceHid.mul(o.tile === 'shaft' ? 0.45 : 0.5))).mul(fl.south.mul(0.3).add(1));
+  if (faceDeep) open = open.mul(float(1).sub(faceDeep.mul(o.hollows ? FACE.openDeepPil : FACE.openDeep)));
+  if (hollow) open = open.mul(float(1).sub(hollow.mul(FACE.hollowOpen)));
+  if (fl && faceHid) open = open.mul(float(1).sub(faceHid.mul(o.tile === 'shaft' ? FACE.openHidShaft : FACE.openHid))).mul(fl.south.mul(o.tile === 'shaft' ? FACE.southShaft : FACE.south).add(1));
   m.aoNode = cut ? open.mul(cut.open) : open;
   // the letters' facets, in view space as the material's normal is
   if (cut && !CARVE_OLD) m.normalNode = normalize(cameraViewMatrix.mul(vec4(cut.normal, 0)).xyz);
