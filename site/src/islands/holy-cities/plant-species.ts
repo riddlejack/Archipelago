@@ -122,7 +122,7 @@ export const YOUNG_OLIVE: TreeSpecies = {
   broad: { ...OLIVE.broad!, form: 'sapling' },
   leaf: { unit: 'broad', length: [0.07, 0.11], width: [0.018, 0.028] },
   // (darker than the planters' olives: his -001 has the saplings as a dark run of bushes down each strip, b5)
-  colours: { needle: [[48, 68, 48], [186, 196, 170]], leaf: [[48, 68, 48], [186, 196, 170]] },
+  colours: { needle: [[44, 62, 43], [178, 188, 162]], leaf: [[44, 62, 43], [178, 188, 162]] },
   wood: { ...OLIVE.wood, bark: [[84, 86, 74], [132, 132, 118]], tint: [0.5, 1.15, 1.2] },
   sizes: { height: { from: 0.85, span: 0.4, phase: 0.15, pow: 1 }, reach: [0.38, 0.48], reachPlus: 0.05, base: [0, 0] },
 };
@@ -153,14 +153,15 @@ export const OLIVE_HEAP: TreeSpecies = {
   sizes: { height: { from: 0.95, span: 0.15, phase: 0.6, pow: 1 }, reach: [1.25, 1.4], reachPlus: 0, base: [0, 0] },
 };
 
-/** An olive bush about a metre high and 0.9 across, leafy to the ground (the kit's heap form, small; the young olives'
- *  leaf and colour): the body of the bushes on the fan over the steps (steps-fan.ts bushParts). */
+/** The stems of an olive bush, leafy to the ground (the kit's sapling form, its leaves longer and broader): five or so
+ *  make the body of one on the fan over the steps (steps-fan.ts bushParts). The kit's heap form drew six to nine
+ *  thousand leaves for a bush of any size, and its clipped form is a ball. */
 export const OLIVE_BUSH: TreeSpecies = {
   ...YOUNG_OLIVE,
   name: 'olive-bush',
-  broad: { ...OLIVE.broad!, form: 'heap' },
-  leaf: { unit: 'broad', length: [0.08, 0.13], width: [0.022, 0.034] },
-  sizes: { height: { from: 0.8, span: 0.2, phase: 0.6, pow: 1 }, reach: [0.28, 0.32], reachPlus: 0, base: [0, 0] },
+  leaf: { unit: 'broad', length: [0.11, 0.17], width: [0.03, 0.046] },
+  colours: { needle: [[42, 59, 40], [172, 180, 150]], leaf: [[42, 59, 40], [172, 180, 150]] },
+  sizes: { height: { from: 0.65, span: 0.2, phase: 0.6, pow: 1 }, reach: [0.6, 0.7], reachPlus: 0.05, base: [0, 0] },
 };
 
 /** The island's library: what grows at load in the kit's workers (each placed tree takes the library tree of its

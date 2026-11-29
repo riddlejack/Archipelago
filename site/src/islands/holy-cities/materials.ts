@@ -33,6 +33,8 @@
 import { ClampToEdgeWrapping, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, NearestFilter, RGBAFormat, RepeatWrapping, UnsignedByteType, type Material, type Node } from 'three/webgpu';
 import {
   abs,
+  Fn,
+  If,
   atan,
   attribute,
   clamp,
@@ -58,8 +60,9 @@ import {
   pow,
   select,
   sin,
-  smoothstep, step,
+  smoothstep,
   sqrt,
+  step,
   texture,
   uv,
   vec2,
@@ -521,10 +524,17 @@ function inscribed(n: V3): { tone: F; open: F; normal: V3 } {
 }
 const step01 = (t: F): F => smoothstep(-0.002, 0.0, t).mul(smoothstep(1.002, 1.0, t));
 
+/** `then()` where `on`, else `other`, the pixel's work done only there. */
+export const where = <T>(on: unknown, other: T, then: () => T): T => Fn(() => {
+  const out = (other as unknown as F).toVar();
+  If(on as never, () => { out.assign(then() as never); });
+  return out;
+})() as unknown as T;
 /** A riser's face, `fr` of the way down it: the bed of the stone along it, its pale nose, the warm shade at its foot
  *  (the straight steps' and the fan's, steps-fan.ts). */
 export function bedAndFoot(p: V3, fr: F): V3 {
-  const worn = mx_noise_float(vec3(p.x.mul(1.1), floor(p.y.mul(6.1)), 3.3)).mul(0.5).add(mx_noise_float(vec3(p.x.mul(7), floor(p.y.mul(6.1)), 9.1)).mul(0.3));
+  // (only at its foot and its nose, where it tells: neither reaches past these)
+  const worn = where(fr.greaterThan(0.7).or(fr.lessThan(0.25)), float(0) as F, () => mx_noise_float(vec3(p.x.mul(1.1), floor(p.y.mul(6.1)), 3.3)).mul(0.5).add(mx_noise_float(vec3(p.x.mul(7), floor(p.y.mul(6.1)), 9.1)).mul(0.3)));
   const bed = mx_noise_float(vec3(p.x.mul(0.8), p.y.mul(26), p.z)).mul(0.05).add(mx_noise_float(vec3(p.x.mul(3), p.y.mul(60), p.z)).mul(0.03));
   const pits = smoothstep(0.3, 0.6, mx_noise_float(vec3(p.x.mul(14), p.y.mul(38), p.z))).mul(0.1);
   const foot = smoothstep(0.8, 0.94, fr.add(worn.mul(0.06))).mul(worn.mul(0.5).add(0.55));
@@ -536,7 +546,7 @@ export function bedAndFoot(p: V3, fr: F): V3 {
  *  beside the ambo; at the descent's middle the sagrato read as a blank white plate): level faces in travertine slabs
  *  1.0 m along the axis by 1.6 m across breaking joint, each its own tone, worn paler where feet go; the risers in
  *  blocks about 2 m long, their joints faint, a little greyer than the treads. The joints fade where they are under a pixel or so. */
-function paved(c: V3, n: V3): V3 {
+function paved(c: V3, n: V3, on: F): V3 {
   const p = positionWorld;
   const level = smoothstep(0.6, 0.85, n.y);
   const pz = p.z.div(1.0), prow = floor(pz), px = p.x.div(1.6).add(prow.mul(0.5));
@@ -545,19 +555,20 @@ function paved(c: V3, n: V3): V3 {
   const rq = p.x.div(2.0).add(hash(floor(p.y.div(0.17)).mul(3.1)));
   const rj = smoothstep(0.965, 0.99, abs(fract(rq).sub(0.5)).mul(2)).mul(float(1).sub(smoothstep(0.25, 0.6, fwidth(rq)))).mul(0.14);
   const slab = mix(hash(floor(rq).mul(7.3).add(floor(p.y.div(0.17)).mul(1.7))), hash(prow.mul(13.7).add(floor(px).mul(5.1))), level).sub(0.5);
-  const wear = mx_noise_float(p.mul(vec3(0.35, 1, 0.35))).mul(0.5).add(mx_noise_float(p.mul(3.1)).mul(0.25));
+  // (the front's stone shares this material and is most of the picture: no noise of the paving's on a pixel above it)
+  const wear = where(on.greaterThan(0).and(level.greaterThan(0)), float(0), () => mx_noise_float(p.mul(vec3(0.35, 1, 0.35))).mul(0.5).add(mx_noise_float(p.mul(3.1)).mul(0.25)));
   const joint = mix(rj, pj, level);
   // treads washed paler than the risers (his: the treads near white, the risers a step greyer)
   // (November 29: in his November 22 edit the two are one pale tone, 194,190,188 over the flight)
   const face = mix(float(1.15), float(1.0), level);
-  const broad = mx_noise_float(p.mul(0.08)).mul(0.06);
+  const broad = where(on.greaterThan(0), float(0), () => mx_noise_float(p.mul(0.08)).mul(0.06));
   // (November 29, Jack: "the normal stairs that are kind of going this way parallel lines": his show every step as a line, a
   // pale worn nose over a thin warm shade at each riser's foot, broken along it; ours had only the blocks' ends, as
   // dashes. Over the two long flights (levels.ts PLATFORM), the bed of the stone running along them.)
   const z1 = step(11.3, p.z).mul(step(p.z, 15.1)), z2 = step(16.9, p.z).mul(step(p.z, 21.5));
   const fr = fract(mix(float(5.75).sub(p.y).div(0.165), float(7.17).sub(p.y).div(0.1625), z1));
   const rise = z1.add(z2).mul(float(1).sub(level));
-  const line = mix(vec3(1, 1, 1), bedAndFoot(p, fr), rise);
+  const line = where(rise.greaterThan(0), vec3(1, 1, 1), () => mix(vec3(1, 1, 1), bedAndFoot(p, fr), rise));
   return c.mul(face.add(slab.mul(mix(float(0.16), float(0.05), rise))).add(wear.mul(0.06).mul(level)).add(broad)).mul(float(1).sub(joint.mul(0.55))).mul(line);
 }
 
@@ -719,7 +730,8 @@ function travertine(o: { inscription?: boolean; paving?: boolean; hollows?: bool
   // (the tiled stone: his tile carries the mottling and its own streaks, so of the four only the narrow runs stay,
   // for the dirt that runs down under what projects)
   const patch = o.tile ? float(0.5) : smoothstep(-0.35, 0.5, mx_noise_float(positionWorld.div(11)));
-  const narrow = runs(0.5, 6.5), broad = o.tile ? float(0.5) : runs(2.6, 15);
+  // (the tiled stone's narrow runs only tint its drips: no noise where there is no drip to tint)
+  const narrow = o.tile ? where(soot.greaterThan(0.04).and(upright.greaterThan(0)), float(0) as F, () => runs(0.5, 6.5)) : runs(0.5, 6.5), broad = o.tile ? float(0.5) : runs(2.6, 15);
   const streak = o.tile ? float(0) : narrow.mul(broad).mul(upright);
   // shut in from the sky: the reckoning (less on what lies level: a step's tread is washed), and anything that
   // faces down; the crust's edge is ragged, and below it the dirt runs down in narrow streaks
@@ -802,7 +814,7 @@ function travertine(o: { inscription?: boolean; paving?: boolean; hollows?: bool
   if (fl && o.hollows) c = c.mul(mix(vec3(1, 1, 1), o.tile === 'shaft' ? vec3(1.16, 1.135, 1.165) : vec3(1.22, 1.195, 1.215), fl.on));
   if (fl && !o.hollows) c = c.mul(mix(vec3(1, 1, 1), vec3(0.65, 0.45, 0.34), under.mul(0.85)));
   c = c.mul(float(1).sub(joint.mul(paving ? mix(float(0.28), float(0.1), paving) : 0.28)));
-  if (paving) c = mix(c, paved(c, n), paving);
+  if (paving) c = mix(c, paved(c, n, paving), paving);
   const cut = o.inscription ? inscribed(n) : null;
   if (cut) c = c.mul(cut.tone);
   // (b5) the carved capitals: DSC_6834's leaves are a pale grey on their faces (150 to 180) over hollows near black

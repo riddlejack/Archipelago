@@ -93,6 +93,8 @@ function placementOf(st: Stand, clear: Clearance): Placement {
   let a = st.z - Z0, s = X0 - st.x, y = st.y, h = st.h, up = y;
   const p: Placement = { east: st.x, north: -st.z, species: S.name, height: h, up, yawDeg: (st.yaw * 180) / Math.PI };
   if (st.kind === 'shrub') { p.up = y + POT_RIM; p.height = h * 0.95; return p; }
+  // (the stems of one bush one green: the kit tints each tree it places, by its colour against its kind's mean)
+  if (st.kind === 'bush') p.colour = [98, 111, 93];
   if (st.kind !== 'pine' && st.kind !== 'plane' && st.kind !== 'oak') return p;
   // (the kit stretches a crown to a radius about its middle, sqrt(2) times its leaves' spread; its farthest twigs reach
   // about OUTER times that: the clearance is reckoned on the farthest)

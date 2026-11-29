@@ -18,7 +18,7 @@
 //  ESTIMATED: the lip (2 to 3 cm, from the lines' thickness), the treads below his frame's foot (x over 9 m), the bushes there and on the north half.
 import { BufferAttribute, BufferGeometry, MeshStandardNodeMaterial } from 'three/webgpu';
 import { abs, attribute, color, float, floor, fract, fwidth, hash, max, mix, mx_noise_float, positionWorld, smoothstep, vec3 } from 'three/tsl';
-import { bedAndFoot } from './materials';
+import { bedAndFoot, where } from './materials';
 import { FAN, FAN_LENGTH, FAN_TURN, PLATFORM, fanAxis, fanHalf, fanInside, fanRay, fanSurface } from './levels';
 
 /** The lane's half-width. */
@@ -118,13 +118,15 @@ export function fanMaterial(): MeshStandardNodeMaterial {
   type F1 = ReturnType<typeof float>;
   const f = attribute('fan', 'vec2') as never as { x: F1; y: F1 }, t = attribute('tread', 'vec3') as never as { x: F1; y: F1; z: F1 };
   const half = float(1.0).add(f.x.mul(0.1));
-  const ragged = mx_noise_float(vec3(f.x.mul(1.3), f.y.mul(0.2), 2.5)).mul(0.07).add(mx_noise_float(vec3(f.x.mul(6), f.y, 7.1)).mul(0.03));
-  const grey = smoothstep(0.0, 0.03, half.sub(0.13).sub(abs(f.y)).add(ragged));
+  // (each noise only where what it draws is: the fan is a tenth of his frame and paid for on every pixel of it)
+  const inner = half.sub(0.13).sub(abs(f.y));
+  const ragged = where(abs(inner).lessThan(0.2), float(0), () => mx_noise_float(vec3(f.x.mul(1.3), f.y.mul(0.2), 2.5)).mul(0.07).add(mx_noise_float(vec3(f.x.mul(6), f.y, 7.1)).mul(0.03)));
+  const grey = smoothstep(0.0, 0.03, inner.add(ragged));
   const wear = mx_noise_float(p.mul(0.6)).mul(0.5).add(mx_noise_float(p.mul(3.7)).mul(0.25)).add(mx_noise_float(p.mul(17)).mul(0.12));
   const k = floor(t.x.add(0.5)), tone = hash(k.mul(13.7).add(floor(grey.add(0.5)).mul(91))).sub(0.5);
   // down a lip's face: lit at its nose, a worn dark line along its foot, wandering, gone here and there
   const face = smoothstep(-0.5, -0.4, t.z);
-  const wander = mx_noise_float(vec3(f.y.mul(2.1), k.mul(3.7), 0.4)).mul(0.35).add(mx_noise_float(vec3(f.y.mul(9), k, 5.5)).mul(0.2));
+  const wander = where(face.greaterThan(0).or(t.y.lessThan(0.03)), float(0), () => mx_noise_float(vec3(f.y.mul(2.1), k.mul(3.7), 0.4)).mul(0.35).add(mx_noise_float(vec3(f.y.mul(9), k, 5.5)).mul(0.2)));
   const gone = smoothstep(-0.12, 0.22, wander);
   const up = float(1).sub(t.z).mul(t.y);
   const foot = face.mul(smoothstep(0.018, 0.008, up.add(wander.mul(0.008)))).mul(gone);
@@ -135,11 +137,13 @@ export function fanMaterial(): MeshStandardNodeMaterial {
   const flank = smoothstep(0.4, 2.2, abs(f.y).sub(f.x.mul(0.83).add(2.35)));
   const white = mix(color(0xb0adad), color(0x9c9996), flank).mul(wear.mul(0.16).add(tone.mul(0.05)).add(1));
   // (the lane: rough, worn into hollows, mottled, its treads' lines stronger)
-  const rough = mx_noise_float(p.mul(vec3(2.1, 5, 2.1))).mul(0.24).add(mx_noise_float(p.mul(vec3(9, 22, 9))).mul(0.2)).add(mx_noise_float(p.mul(38)).mul(0.16));
-  const lane = mix(color(0x848281), color(0x5f5f5c), smoothstep(1, 8, f.x)).mul(wear.mul(0.2).add(rough).add(tone.mul(0.24)).add(1)).mul(mix(float(0.86), float(1.1), smoothstep(0, 0.45, t.y.add(mx_noise_float(p.mul(2.7)).mul(0.1)))));
+  const lane = where(grey.greaterThan(0), vec3(0, 0, 0), () => {
+    const rough = mx_noise_float(p.mul(vec3(2.1, 5, 2.1))).mul(0.24).add(mx_noise_float(p.mul(vec3(9, 22, 9))).mul(0.2)).add(mx_noise_float(p.mul(38)).mul(0.16));
+    return mix(color(0x848281), color(0x5f5f5c), smoothstep(1, 8, f.x)).mul(wear.mul(0.2).add(rough).add(tone.mul(0.24)).add(1)).mul(mix(float(0.86), float(1.1), smoothstep(0, 0.45, t.y.add(mx_noise_float(p.mul(2.7)).mul(0.1))))) as unknown as ReturnType<typeof vec3>;
+  });
   // (a tall face, by the fan's edge, is the straight steps' riser: their tone)
   const tall = face.mul(smoothstep(0.022, 0.04, t.y));
-  const riser = color(0xc9c7c3).mul(wear.mul(0.06).add(1)).mul(bedAndFoot(p, t.z));
+  const riser = where(tall.greaterThan(0), vec3(0, 0, 0), () => color(0xc9c7c3).mul(wear.mul(0.06).add(1)).mul(bedAndFoot(p, t.z)) as unknown as ReturnType<typeof vec3>);
   // (a lip's face stands to the light as a riser does: lifted to its tread's own tone, so only its worn foot is drawn)
   m.colorNode = mix(mix(white.mul(face.mul(0.45).add(1)), lane.mul(face.mul(0.12).add(1)), grey), riser, tall).mul(mix(vec3(1, 1, 1), vec3(0.62, 0.52, 0.47), max(foot.mul(grey.mul(0.3).add(0.6)), max(seam, hair.mul(0.45))).mul(float(1).sub(tall))));
   return m;
@@ -242,7 +246,7 @@ export const FAN_BUSHES: readonly (readonly [number, number, number])[] = (() =>
   ];
   const r = (k: number): number => Math.abs(Math.sin(k * 12.9898 + 4.1) * 43758.5453) % 1;
   let n = 0;
-  for (const g of WEDGES) if (!g.x1) for (let x = g.side > 0 ? 12.2 : 8.4; x < FAN_LENGTH - 2; x += 2.5) {
+  for (const g of WEDGES) if (!g.x1) for (let x = g.side > 0 ? 12.6 : 8.6; x < FAN_LENGTH - 2; x += 4.2) {
     const [i, u] = wedgeEdges(g, x);
     n++;
     if (u - i < 0.5) continue;
@@ -250,16 +254,22 @@ export const FAN_BUSHES: readonly (readonly [number, number, number])[] = (() =>
   }
   return out;
 })();
-/** A bush: a mound of olive leaves to the ground, two crossed (trees.ts 'bush'), and young stems standing up out of it, so
- *  it is pointed and leafy to its foot (his: a cone about 0.8 m across there): what to set down for one of height h, as
- *  [kind, east, south, up, height, turn]. */
+/** A bush: olive stems set close, a ring of short ones sunk at its foot and a tall one in the middle of them, so it is
+ *  pointed and leafy to its foot (his: a cone about 0.8 m across there): what to set down for one of height h, as [kind,
+ *  east, south, up, height, turn]. The ones past his frame's nine stand below it, among the rails, and are two young
+ *  olives each. */
+const IN_FRAME = 9;
 export const bushParts = (h: number, k: number): readonly (readonly ['bush' | 'sapling', number, number, number, number, number])[] => {
-  const t = k * 2.399, out: ['bush' | 'sapling', number, number, number, number, number][] = [
-    ['bush', 0, 0, 0, 0.78 * h, t], ['bush', 0.03 * h, 0, 0, 0.62 * h, t + 1.57], ['sapling', 0, 0, -0.12 * h, 1.02 * h, t],
-  ];
-  for (let j = 0; j < 3; j++) {
-    const a = t + j * 2.094, bh = h * (0.74 + 0.08 * ((k * 7 + j * 5) % 3));
-    out.push(['sapling', 0.08 * h * Math.cos(a), 0.08 * h * Math.sin(a), -0.2 * bh, bh, a * 1.7]);
+  const t = k * 2.399, out: ['bush' | 'sapling', number, number, number, number, number][] = [];
+  if (k < IN_FRAME || k >= 50) {
+    out.push(['bush', 0, 0, -0.16 * h, 0.97 * h, t + 1]);
+    for (let j = 0; j < 4; j++) {
+      const a = t + j * 1.5708, rr = (0.23 + 0.035 * ((k + j * 3) % 3)) * h, bh = h * (0.48 + 0.07 * ((k * 5 + j * 7) % 3));
+      out.push(['bush', rr * Math.cos(a), rr * Math.sin(a), -0.36 * bh, bh, a * 2.3]);
+    }
+  } else for (let j = 0; j < 2; j++) {
+    const a = t + j * 3.14, bh = h * (0.8 + 0.1 * ((k * 7 + j * 5) % 3));
+    out.push(['sapling', 0.12 * h * Math.cos(a), 0.12 * h * Math.sin(a), -0.2 * bh, bh, a * 1.7]);
   }
   return out;
 };

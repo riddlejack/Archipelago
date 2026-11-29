@@ -38,7 +38,7 @@ import { windTime } from './wind';
 import type { IslandContext } from '../types';
 import { mapTrees } from './context';
 import { F as FACADE_F, FWD as FACADE_FWD } from './facade';
-import { FACADE_TO_WORLD } from './materials';
+import { FACADE_TO_WORLD, where } from './materials';
 import { FLOOR_Y, SLAB, site } from './frame';
 import { MAP_BOLLARDS } from './square-map';
 import { Mesh, box, lathe, matMul, matRotX, matRotY, matTranslate, tube, type Mat4, type V3 } from './geom';
@@ -615,7 +615,7 @@ function grassMaterial(): MeshPhysicalNodeMaterial {
   const m = new MeshPhysicalNodeMaterial({ roughness: 1, metalness: 0, specularIntensity: 0 });
   const p = positionWorld;
   const inside = attribute('edge', 'float') as unknown as ReturnType<typeof float>;
-  const rag = mx_noise_float(vec3(p.z.mul(9), p.x.mul(9), 0.5)).mul(0.03).add(mx_noise_float(vec3(p.z.mul(43), 1.3, p.x.mul(43))).mul(0.02));
+  const rag = where(inside.lessThan(0.1), float(0), () => mx_noise_float(vec3(p.z.mul(9), p.x.mul(9), 0.5)).mul(0.03).add(mx_noise_float(vec3(p.z.mul(43), 1.3, p.x.mul(43))).mul(0.02)));
   m.maskNode = inside.add(0.02).add(rag).greaterThan(0);
   const q = vec3(p.x.mul(55), p.y.mul(18), p.z.mul(18));
   const px = max(fwidth(q.x), fwidth(q.z));
@@ -876,8 +876,8 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
   const bush = (a: number, s: number, y: number, h: number, k: number) => bushParts(h, k).forEach(([kind, da, ds, dy, bh, t]) => stand(kind, a + da, s + ds, y + dy, bh, t % 6.28));
   FAN_BUSHES.forEach(([x, w, h], k) => bush(FAN.a0 + x, fanAxis(x) + w, fanSurface(x, w) + TURF - 0.04, h, k));
   bush(-135.0, 18.3, st(-135.0, 18.3), 1.2, 50);
-  bush(-135.6, 20.4, st(-135.6, 20.4), 0.75, 51);
-  bush(-135.4, 21.2, st(-135.4, 21.2), 0.65, 52);
+  bush(-135.6, 20.4, st(-135.6, 20.4) - 0.14, 0.85, 51);
+  bush(-135.4, 21.2, st(-135.4, 21.2) - 0.14, 0.75, 52);
   // clipped round bay in pots by the altar's dais, and one either side of the processional way near the sagrato's
   // front, both south of the way (his -001: a ball 1.3 m across behind the usher and behind the grey-haired man,
   // 38 m from him, and one 1.0 m across right of the gilded lectern, placed by their size in his frame; none beside
