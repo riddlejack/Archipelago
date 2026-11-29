@@ -138,6 +138,7 @@ import { FOUNTAINS } from './square';
 import { MAP_BOLLARDS, MAP_LAMPS } from './square-map';
 import { FRONT, GUSTS, windClicks, windTime } from './wind';
 import { addProcession, type ProcessionInfo } from './probe-procession';
+import { MASS_MEN, addMass, type MassInfo } from './mass';
 import { BAGS, BODIES, COATS, HATS, LEGS, POSES, SHIRTS, distantFigure, heldFrond, loadPeople, type Figure, type People, type Pose } from './people';
 
 /** How many people: no fixed number. The seats are taken at SEAT_TAKEN and the standing crowd is as dense as its
@@ -527,6 +528,9 @@ export function layout(people = 0, seed = 413): { who: Who[]; seats: number; sea
   // the whole square's crowd was dealt again and jumped at the film's hand-over, orchestrator-5's gate, November 6)
   let goneSeats = 0;
   for (const w of who) {
+    // (no palm stands up into the foot of his frame from between him and the steps: DSC_6834 has none, and one leaned
+    // into the model's last frame; that sitter has a sprig. November 29)
+    if (w.holds === 1 && w.a < -111.5 && Math.hypot(w.a + 111.5, w.s - 25.2) < 30 && Math.abs(Math.atan2(25.2 - w.s, -111.5 - w.a) - 0.486) < 0.4) w.holds = 2;
     if (w.gone || crowdClear(w.a, w.s, w.pose === 0 ? 0.35 : 0.45)) continue;
     w.gone = true;
     if (w.pose !== 0) goneSeats++;
@@ -573,40 +577,20 @@ export function layout(people = 0, seed = 413): { who: Who[]; seats: number; sea
  *  turns, the colours from his frame.
  *  - The guests (square-dress.ts GUEST_BLOCKS, guestSeats): in the seats taken, in dark coats and a few camel, beige
  *    and pale blue ones, older most of them, two bishops in magenta; facing the axis.
- *  - Before the altar, a row of ten priests in black cassocks, nine of them with red sashes, their backs to him,
- *    facing the altar.
- *  - Men standing: an usher in tails, men in dark suits and coats, a priest in black; where his frame has them. */
+ *  - Before the altar, a row of ten priests in black cassocks, nine of them with sashes, their backs to him, facing the
+ *    altar; and men standing: an usher in tails, men in dark suits and coats, a priest in black; where his frame has
+ *    them. Not the crowd's figures but their own (mass.ts, November 29); only counted here. */
 const SAGRATO_PEOPLE = {
-  /** the row of priests: along, and each one's place south of the axis (the first, the southmost, without a sash) */
-  cassocks: { a: -146.5, s: [9.38, 8.51, 7.9, 7.22, 6.45, 5.76, 5.05, 4.32, 3.68, 2.98] },
-  /** [along, south, facing toward (along, south), body, coat, legs, shirt, hair, skin, flags, scale (1)] (the
-   *  grey-haired man in the long coat is in front of the bay ball in his frame: 35 m from him, scaled to his height
-   *  there) */
-  standing: [
-    [-139.1, 6.2, -130, 25, 2, 0x141416, 0x141416, 0xf0efec, 0.85, 0.15, 0],
-    [-140.43, 4.08, -125, 20, 2, 0x1b1b1e, 0x1b1b1e, 0x1b1b1e, 0.8, 0.2, 2, 0.95],
-    [-140.7, 2.0, -175, -10, 2, 0x121214, 0x121214, 0x121214, 0.85, 0.15, 2],
-    [-146.6, -2.0, -170, -20, 2, 0x1d1e22, 0x1d1e22, 0xe8e8e4, 0.95, 0.15, 0],
-    [-145.0, -2.1, -170, -20, 2, 0x1a1b1f, 0x1a1b1f, 0xe8e8e4, 0.7, 0.2, 0],
-    [-141.3, -3.9, -160, -25, 1, 0x18202f, 0x1a1c22, 0x18202f, 0.1, 0.2, 2],
-    [-144.5, -6.4, -145, 10, 2, 0x1c1c1f, 0x1c1c1f, 0x1c1c1f, 2, 0.2, 2],
-    [-140.9, 20.3, -141, 0, 1, 0x17181b, 0x17181b, 0xeeeeec, 0.4, 0.1, 0],
-    [-140.4, 18.9, -152, 15, 2, 0x1e2433, 0x1a1b20, 0x1e2433, 2, 0.15, 2],
-    [-152.4, 15.4, -120, 25, 1, 0x16171a, 0x16171a, 0xe8e8e4, 0.02, 0.5, 0],
-    [-139.7, 14.9, -125, 25, 2, 0x1f2330, 0x1f2330, 0xe8e8e4, 2, 0.15, 0],
-    [-141.0, 13.0, -163, 0, 2, 0x222b40, 0x1c1d22, 0x222b40, 0.85, 0.2, 0],
-  ] as const,
   coats: [[0x141416, 4], [0x1e2537, 3], [0x2e2f33, 3], [0x5e5f63, 1.5], [0x9a7650, 1.2], [0xc4b394, 1], [0x8ea6c4, 0.8]] as const,
   legs: [[0x161618, 5], [0x26272b, 3], [0x3a4459, 2], [0x8a8278, 1]] as const,
-  /** BODIES' shares among the guests: older, his frame; two bodies only (m60, w55), and the men standing two (m40,
-   *  m60), as each body in each pose is a draw of its own at every level (November 23: all eight seated and four
-   *  standing took the frame at his spot from 379 draws to 403, four seated and two standing to 394) */
+  /** BODIES' shares among the guests: older, his frame; two bodies only (m60, w55), as each body in each pose is a
+   *  draw of its own at every level (November 23: all eight seated and four standing took the frame at his spot from
+   *  379 draws to 403, four seated and two standing to 394) */
   bodies: [0, 0, 0.5, 0, 0, 0, 0.5, 0],
   bishop: 0x8c2a63,
 } as const;
 function sagratoPeople(seed: number): { who: Who[]; seats: number; seated: number; standing: number; clergy: number } {
   const rand = rng(seed + 7), P = SAGRATO_PEOPLE, who: Who[] = [];
-  const toward = (a: number, s: number, ta: number, ts: number) => Math.atan2(wx(ts) - wx(s), wz(ta) - wz(a));
   const base = (a: number, s: number): Pick<Who, 'a' | 's' | 'y' | 'hat' | 'hatKind' | 'bag' | 'bagColour' | 'holds' | 'wave'> => ({
     a, s, y: standY(a, s), hat: 0, hatKind: 0, bag: 0, bagColour: 0, holds: 0, wave: [-1e4, 0, 0, rand() + 2],
   });
@@ -631,21 +615,9 @@ function sagratoPeople(seed: number): { who: Who[]; seats: number; seated: numbe
     seated++;
     if (q.bishop) clergy++;
   }
-  const C = P.cassocks;
-  C.s.forEach((s, k) => {
-    const body = [1, 2, 1, 2, 1, 2, 1, 2, 2, 1][k];
-    who.push({
-      ...base(C.a, s), yaw: toward(C.a, s, ALTAR_A, 0), pose: 0, stance: 'rest', scale: 0.98 + 0.04 * rand(), body,
-      coat: 0x121214, legs: 0x121214, shirt: 0x121214, hair: greying(body % 4, true), skin: 0.1 + 0.6 * Math.pow(rand(), 2), flags: k === 0 ? 2 : 6,
-    });
-    standing++;
-    clergy++;
-  });
-  for (const [a, s, ta, ts, body, coat, legs, shirt, hair, skin, flags, scale = 1] of P.standing as readonly (readonly number[])[]) {
-    who.push({ ...base(a, s), yaw: toward(a, s, ta, ts), pose: 0, stance: 'rest', scale, body, coat, legs, shirt, hair, skin, flags });
-    standing++;
-    if (body === 2 && coat === 0x121214) clergy++;
-  }
+  // the men of mass.ts: ten priests, and one more among the thirteen standing
+  standing += MASS_MEN.priests + MASS_MEN.standing;
+  clergy += MASS_MEN.priests + 1;
   return { who, seats, seated, standing, clergy };
 }
 
@@ -1099,6 +1071,8 @@ export interface CrowdInfo {
   /** the cells at each level now, and instances drawn at each */
   census: () => { distant: number; far: number; low: number; mid: number; near: number; unseen: number; drawn: Record<string, number[]> };
   procession: ProcessionInfo;
+  /** the men of the sagrato (mass.ts), once loaded */
+  mass?: MassInfo;
   /** the camera as it stands (for holding a view still as a free vantage: the orbit's drift stops) */
   pose: () => { position: number[]; target: number[]; fov: number };
   /** Once placed: run fn (a draw from a camera of the island's own: broadcast.ts) with the crowd as the static levels
@@ -1159,8 +1133,13 @@ export function addCrowd(ctx: IslandContext, hour: string, utc: string): CrowdIn
     info.buildMs = Math.round(performance.now() - t0);
   });
   info.ready.catch((e) => console.warn('holy-cities crowd: people.bin did not load', e));
+  // the men of the sagrato, who are not the crowd's (mass.ts): the island waits for them as for the crowd, and does
+  // without them if their file fails
+  const mass = addMass(ctx).then((m) => void (info.mass = m));
+  mass.catch((e) => console.warn('holy-cities crowd: mass-0912.bin did not load', e));
   // the island is revealed with its crowd (the core's mount, ISLANDS 12: no part pops in after the slab)
   ctx.hold(info.ready);
+  ctx.hold(mass.catch(() => undefined));
   // MAX DETAIL (detail.ts): the crowd is owed until its file is in and placed (the reveal holds for it at most 8 s; a
   // capture's frames wait for it whatever it takes)
   if (ctx.detailMax) {

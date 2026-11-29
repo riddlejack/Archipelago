@@ -71,7 +71,7 @@ import type { IslandContext, TslNode } from '../types';
 import { add, cross, mul, sub, unit, type V3 } from './geom';
 
 /** What a planted thing is. */
-export type Kind = 'pine' | 'plane' | 'oak' | 'olive' | 'sapling' | 'shrub' | 'heap';
+export type Kind = 'pine' | 'plane' | 'oak' | 'olive' | 'sapling' | 'shrub' | 'heap' | 'bush';
 /** One planted thing in the world: its foot (world metres), its height (metres) and its turn about up (radians). */
 export interface Stand {
   kind: Kind;
@@ -105,7 +105,7 @@ interface Habit {
 const TILE = 512;
 const TILES = 4;
 
-const HABITS: Record<Exclude<Kind, 'sapling' | 'shrub' | 'heap'>, Habit> = {
+const HABITS: Record<Exclude<Kind, 'sapling' | 'shrub' | 'heap' | 'bush'>, Habit> = {
   pine: {
     H: 15,
     trunk: { h: 8.6, r: 0.38, lean: 0.12, gnarl: 0.12 },
@@ -498,9 +498,9 @@ function leafMaterial(sheet: DataTexture, everyCard = false, reach?: TslNode): M
   return m;
 }
 
-const LEAF: Record<Kind, number> = { pine: HABITS.pine.leaf, plane: HABITS.plane.leaf, oak: HABITS.oak.leaf, olive: HABITS.olive.leaf, sapling: 0x2f3b25, shrub: 0x24391b, heap: 0x56624a };
-const NOMINAL: Record<Kind, number> = { pine: HABITS.pine.H, plane: HABITS.plane.H, oak: HABITS.oak.H, olive: HABITS.olive.H, sapling: 1, shrub: 1, heap: 1 };
-const VARIANTS: Record<Kind, number> = { pine: 3, plane: 3, oak: 3, olive: 3, sapling: 4, shrub: 2, heap: 2 };
+const LEAF: Record<Kind, number> = { pine: HABITS.pine.leaf, plane: HABITS.plane.leaf, oak: HABITS.oak.leaf, olive: HABITS.olive.leaf, sapling: 0x2f3b25, shrub: 0x24391b, heap: 0x56624a, bush: 0x2f3b25 };
+const NOMINAL: Record<Kind, number> = { pine: HABITS.pine.H, plane: HABITS.plane.H, oak: HABITS.oak.H, olive: HABITS.olive.H, sapling: 1, shrub: 1, heap: 1, bush: 1 };
+const VARIANTS: Record<Kind, number> = { pine: 3, plane: 3, oak: 3, olive: 3, sapling: 4, shrub: 2, heap: 2, bush: 2 };
 const srgbToLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
 
 export interface TreesInfo {
@@ -537,7 +537,7 @@ export function addTrees(world: Object3D, stands: Stand[], detail?: Pick<IslandC
     const key = `${st.kind}.${v}`, seed = 1009 + v * 7919 + st.kind.length * 104729;
     let B = grown.get(key);
     if (!B) {
-      B = st.kind === 'sapling' ? growSapling(seed) : st.kind === 'shrub' ? growShrub(seed) : st.kind === 'heap' ? growHeap(seed) : growTree(HABITS[st.kind], seed);
+      B = st.kind === 'sapling' ? growSapling(seed) : st.kind === 'shrub' ? growShrub(seed) : st.kind === 'heap' || st.kind === 'bush' ? growHeap(seed) : growTree(HABITS[st.kind], seed);
       grown.set(key, B);
     }
     const k = st.h / NOMINAL[st.kind], c = Math.cos(st.yaw), sn = Math.sin(st.yaw);

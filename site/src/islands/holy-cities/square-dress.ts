@@ -8,9 +8,9 @@
 //    at 11:44. Size as night one's probe had it: 21 by 9.8 m, 7.5 m clear (estimated from -001 against the giant
 //    order's 2.77 m shafts).
 //  - The ambo: wood with gilt panels, south of the altar at the top of the steps (-001, left).
-//  - The steps: narrow grass strips with wider travertine paths running down them and young olives about 1 m tall in
-//    the grass (-001's foreground); the procession's path up the middle; clipped round shrubs in pots by the altar and
-//    the ambo. The trees, the saplings and the shrubs are trees.ts's (round three, b3).
+//  - The steps: grass in wedges and olive bushes about 1 m tall on the fan over the steps (steps-fan.ts, November 29;
+//    -001's foreground), the grey lane up its middle; clipped round shrubs in pots by the altar and the ambo. The
+//    trees, the bushes and the shrubs are trees.ts's (round three, b3).
 //  - Olive trees: large ones by Peter and Paul at the foot of the sagrato and round the obelisk (the Governorate's
 //    release for the day, in the references file).
 //  - The red hanging with its white field from the central loggia (-001).
@@ -28,8 +28,7 @@
 //    November 6): the cameras the screens' broadcast is filmed from (broadcast.ts).
 //
 // ESTIMATED (not from a source): every placement off the axis (the screens', the scaffold's, the roof stand's, the
-// heaps' and the obelisk's olives), the strips' widths (1.25 m grass, 2.55 m paths, 3 m up the middle), the saplings'
-// spacing (3 m), the potted shrubs' places, the barriers' panel (2.5 by 1.1 m), the screens' size (9 by 5 m on a 3 m stand), the roof
+// heaps' and the obelisk's olives), the potted shrubs' places, the barriers' panel (2.5 by 1.1 m), the screens' size (9 by 5 m on a 3 m stand), the roof
 // stand's (ROOF_STAND: its reach along the corridor read off DSC_7159 against the saints' bays, about five of them from
 // the façade; its eight rows 0.9 m deep and 0.35 m apart, on a deck 1.2 m over the roof, read off its shadows and tubes), the hanging's (4.1 by 6.2 m, read from -001
 // against the shafts).
@@ -43,7 +42,8 @@ import { FACADE_TO_WORLD } from './materials';
 import { FLOOR_Y, SLAB, site } from './frame';
 import { MAP_BOLLARDS } from './square-map';
 import { Mesh, box, lathe, matMul, matRotX, matRotY, matTranslate, tube, type Mat4, type V3 } from './geom';
-import { OVAL_HALF, PLATFORM, groundY, platformProfile, rampY, standY } from './levels';
+import { FAN, OVAL_HALF, PLATFORM, fanAxis, fanSurface, groundY, onFan, platformProfile, rampY, standY } from './levels';
+import { FAN_BUSHES, bushParts, fanGrass, fanMaterial, fanStone } from './steps-fan';
 import HANGING_URL from './data/hanging-dsc6834.webp?url';
 import { addTrees, type Kind, type Stand, type TreesInfo } from './trees';
 import { POT_RIM, addRomeTrees, type RomeTreesInfo } from './plants';
@@ -51,10 +51,8 @@ import { POT_RIM, addRomeTrees, type RomeTreesInfo } from './plants';
 /** Site to world: along (east of the obelisk), south of the axis. */
 const Z0 = -(SLAB.a0 + SLAB.a1) / 2;
 const X0 = (SLAB.s0 + SLAB.s1) / 2;
-/** The steps' strips: one grass strip and one path every STRIP_PERIOD metres out from the middle path (b2's places),
- *  the grass GRASS wide (round three: his -001 has the paths wider than the grass), its plate GRASS_RIM wider each
- *  side for the ragged rim. */
-const STRIP_PERIOD = 3.8, GRASS = 1.25, GRASS_RIM = 0.07;
+/** The fan's turf over its stone, and how far its plate reaches past each wedge for the ragged rim. */
+const TURF = 0.05, GRASS_RIM = 0.06;
 const RAD = Math.PI / 180;
 /** The canopy (round three, b2: triangulated from his -001 with the fitted camera, good to a metre or two): its east
  *  and west faces, half its width, the fascia's foot and top over the sagrato. November 23 (the dressing at his spot):
@@ -209,11 +207,13 @@ const inRects = (rects: readonly { a: number; s: number; yaw: number; hx: number
   }
   return false;
 };
-/** Whether a person (or a seat) at (a, s) keeps clear of the dressing by `pad` metres and of the barriers' lines by
+/** The barriers round the fan's rim (November 29): how far off it, clear of the bollards that stand there (0.45 m off). */
+const FAN_BARRIER = 1.0;
+/** Whether a person (or a seat) at (a, s) keeps clear of the dressing by `pad` metres, of the fan, and of the barriers' lines by
  *  BARRIER_PAD (probe-crowd.ts: those that do not are left out once every lot is drawn). */
 const BARRIER_PAD = 0.22;
 export function crowdClear(a: number, s: number, pad: number): boolean {
-  return dressClear(a, s, pad) && !inRects(BARRIER_CLEAR, a, s, Math.min(pad, BARRIER_PAD));
+  return dressClear(a, s, pad) && !inRects(BARRIER_CLEAR, a, s, Math.min(pad, BARRIER_PAD)) && !onFan(a, s, FAN_BARRIER + 0.4 + Math.min(pad, BARRIER_PAD));
 }
 /** Whether the paving point (a, s) is clear of the dressing by `pad` metres. */
 export function dressClear(a: number, s: number, pad: number): boolean {
@@ -365,20 +365,8 @@ function cameraHead(): BufferGeometry {
   geo.computeBoundingSphere();
   return geo;
 }
-/** A plate lying on one run of the platform (levels.ts PLATFORM) between two souths, `t` thick: over a flight it lies
- *  on the nosings' plane, so no tread shows through. */
-function runPlate(r: (typeof PLATFORM.runs)[number], s0: number, s1: number, t: number): Mesh {
-  const y0 = r.y0 + (r.n ? 0.02 : 0.01), k = (r.y1 - r.y0) / (r.a1 - r.a0);
-  const b = box(X0 - s1, 0, 0, X0 - s0, t, r.a1 - r.a0);
-  return new Mesh().add(b, matMul(matTranslate(0, y0, r.a0 + Z0), [1, 0, 0, 0, 0, 1, 0, 0, 0, k, 1, 0, 0, 0, 0, 1]));
-}
-/** The three flights and their landings down to the square (the runs east of the sagrato). */
-const FLIGHTS = PLATFORM.runs.filter((r) => r.a0 >= -138.7);
-/** The plates' top over a point of the flights. */
-const flightTop = (a: number): number => {
-  const r = FLIGHTS.find((q) => a >= q.a0 && a <= q.a1) ?? FLIGHTS[FLIGHTS.length - 1];
-  return r.y0 + (r.n ? 0.02 : 0.01) + ((a - r.a0) / (r.a1 - r.a0)) * (r.y1 - r.y0);
-};
+/** A point of the site at height y, in the world. */
+const world = (a: number, s: number, y: number): [number, number, number] => [X0 - s, y, a + Z0];
 /** A crowd barrier, 2.5 m along local z, 1.1 m high: posts, rails, the X lattice and two feet. */
 function barrier(): Mesh {
   const m = new Mesh(), L = 2.5, H = 1.1, w = 0.045;
@@ -618,41 +606,27 @@ function curtain(): ThreeMesh {
   return m;
 }
 
-/** The steps' grass (round three, b3; his -001 at 1:1: 60,76,42 against the island's old 109,140,76): blades a couple of
+/** The fan's grass (round three, b3; his -001 at 1:1: 60,76,42 against the island's old 109,140,76): blades a couple of
  *  centimetres across in streaks down the fall, fading where they are under a pixel, darker and lighter tufts, and a
- *  rim that lies a few centimetres over the paths, raggedly, thinner and drier there. Laid in world metres across the
- *  strips' period, so the rim follows each strip's own edges. */
-function grassMaterial(): MeshStandardNodeMaterial {
-  const m = new MeshStandardNodeMaterial({ roughness: 0.96, metalness: 0 });
+ *  rim that lies a few centimetres over the stone, raggedly, thinner and drier there. The distance inside its wedge is
+ *  the geometry's (`edge`, steps-fan.ts), so the rim follows each wedge's own sides. */
+function grassMaterial(): MeshPhysicalNodeMaterial {
+  // (November 29: no sheen of the sky's on it, which had greyed it to 107,120,102; his 60,82,60)
+  const m = new MeshPhysicalNodeMaterial({ roughness: 1, metalness: 0, specularIntensity: 0 });
   const p = positionWorld;
-  const t = mod(abs(float(X0).sub(p.x)).sub(1.5 - 0.5), STRIP_PERIOD).sub(0.5);
-  const inside = min(t, float(GRASS).sub(t));
+  const inside = attribute('edge', 'float') as unknown as ReturnType<typeof float>;
   const rag = mx_noise_float(vec3(p.z.mul(9), p.x.mul(9), 0.5)).mul(0.03).add(mx_noise_float(vec3(p.z.mul(43), 1.3, p.x.mul(43))).mul(0.02));
-  m.maskNode = inside.add(0.035).add(rag).greaterThan(0);
+  m.maskNode = inside.add(0.02).add(rag).greaterThan(0);
   const q = vec3(p.x.mul(55), p.y.mul(18), p.z.mul(18));
   const px = max(fwidth(q.x), fwidth(q.z));
   const blades = mx_noise_float(q).mul(float(1).sub(smoothstep(0.6, 1.6, px)));
   const tufts = mx_noise_float(p.mul(1.7)).mul(0.5).add(mx_noise_float(p.mul(5.5)).mul(0.25));
-  // (October 29: the lawn's mean, as the blades over it give it where they are under a pixel: lawnShells; November 29, his
-  // November 22 edit: 84,101,79 to 100,115,89, so a little paler and bluer than 0x203015, 0x384c22)
-  let c = mix(color(0x2c3824), color(0x495a39), blades.mul(0.6).add(0.5).add(tufts.mul(0.25)).clamp(0, 1));
-  c = mix(c, color(0x4e4f30), smoothstep(0.12, -0.03, inside).mul(0.45));
-  m.colorNode = c;
-  return m;
-}
-
-/** The steps' paths: pale travertine slabs about 0.9 m down the fall by 1.05 across, breaking joint, each its own
- *  tone, worn, with dark joints (his -001: the paths 199,199,199 at the last frame; the old flat 0xdcd6c8 gave
- *  242,238,225). Neutral (November 29: 215,213,213 in his November 22 edit). */
-function pathMaterial(): MeshStandardNodeMaterial {
-  const m = new MeshStandardNodeMaterial({ roughness: 0.78, metalness: 0 });
-  const p = positionWorld;
-  const u = p.z.div(0.9), row = floor(u), v = p.x.div(1.05).add(row.mul(0.5));
-  const fine = max(fwidth(u), fwidth(v));
-  const joint = max(smoothstep(0.95, 0.985, abs(fract(u).sub(0.5)).mul(2)), smoothstep(0.965, 0.99, abs(fract(v).sub(0.5)).mul(2))).mul(float(1).sub(smoothstep(0.25, 0.6, fine)));
-  const cell = hash(row.mul(17.1).add(floor(v).mul(3.7))).sub(0.5);
-  const wear = mx_noise_float(p.mul(0.9)).mul(0.5).add(mx_noise_float(p.mul(7)).mul(0.2));
-  m.colorNode = color(0xb3b0b0).mul(cell.mul(0.09).add(1).add(wear.mul(0.06))).mul(float(1).sub(joint.mul(0.5)));
+  // (seen along the steps the fall is under a pixel long before the width is: streaks across it, his at 28 m)
+  const s1 = p.x.mul(34), streaks = mx_noise_float(vec3(s1, p.y.mul(9), p.z.mul(5))).mul(float(1).sub(smoothstep(0.6, 1.4, fwidth(s1))));
+  // (his: pale at the top of the fan, where its blades are seen end on, 117,135,101, and deep further down, 59,80,58)
+  let c = mix(color(0x6a7758), color(0x424e3c), smoothstep(0.8, 4.5, p.z.sub(FAN.a0 + Z0)));
+  c = c.mul(blades.mul(0.5).add(streaks.mul(0.45)).add(tufts.mul(0.3)).add(1).clamp(0.4, 1.7));
+  m.colorNode = mix(c, color(0x3c3826), smoothstep(0.1, -0.03, inside).mul(0.45));
   return m;
 }
 
@@ -691,7 +665,7 @@ function whiteMaterial(): MeshStandardNodeMaterial {
   m.colorNode = mix(vec3(1, 1, 1), vec3(0.33, 0.23, 0.175).mul(side), inside).mul(color(0xf0eef0));
   return m;
 }
-const CUSTOM: Record<string, () => MeshStandardNodeMaterial> = { white: whiteMaterial, grass: grassMaterial, path: pathMaterial, soffit: soffitMaterial };
+const CUSTOM: Record<string, () => MeshStandardNodeMaterial> = { white: whiteMaterial, soffit: soffitMaterial };
 
 export interface DressInfo {
   triangles: number;
@@ -895,33 +869,15 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
   }
   // the door's garlands
   garlands(fur);
-  // the flights: narrow grass strips and wider travertine paths down them (his -001: the paths about a third wider
-  // than the grass), the procession's path up the middle; the strips' period is the one b2 placed (3.8 m)
-  const strips: [number, number, string][] = [[-1.5, 1.5, 'path']];
-  for (const sg of [1, -1]) {
-    let s = 1.5;
-    for (let k = 0; k < 4; k++) {
-      // the grass a little wider than its place, its rim cut ragged by its material (grassMaterial)
-      strips.push([sg * (s - GRASS_RIM), sg * (s + GRASS + GRASS_RIM), 'grass']);
-      s += GRASS;
-      if (k < 3) strips.push([sg * s, sg * (s + STRIP_PERIOD - GRASS), 'path']);
-      s += STRIP_PERIOD - GRASS;
-    }
-  }
-  const FOOT_A = PLATFORM.east, TOP_A = FLIGHTS[0].a0;
+  // the bushes on the fan (steps-fan.ts), and the three his frame has on the straight steps, before the lectern and at the
+  // ambo's foot
   const stands: Stand[] = [];
   const stand = (kind: Kind, a: number, s: number, y: number, h: number, yaw: number) => stands.push({ kind, x: X0 - s, y, z: a + Z0, h, yaw });
-  for (const [s0, s1, kind] of strips) {
-    for (const r of FLIGHTS) part(kind).add(runPlate(r, Math.min(s0, s1), Math.max(s0, s1), kind === 'grass' ? 0.12 : 0.1));
-    if (kind !== 'grass') continue;
-    // young olives down the strip's middle, every 2 m, about a metre high (his -001: spiky, in the grass; b5: they
-    // stand close in his, a dark run of bushes down each strip, where every 3 m left the strips half bare)
-    const sm = (s0 + s1) / 2;
-    for (let a = FOOT_A - 1.2; a > TOP_A + 0.6; a -= 2) {
-      const j = Math.abs(Math.sin(a * 7.3 + sm * 3.1) * 43758.55) % 1;
-      stand('sapling', a + (j - 0.5) * 0.5, sm + (j - 0.5) * 0.3, flightTop(a) + 0.1, 0.85 + 0.3 * j, j * 6.28);
-    }
-  }
+  const bush = (a: number, s: number, y: number, h: number, k: number) => bushParts(h, k).forEach(([kind, da, ds, dy, bh, t]) => stand(kind, a + da, s + ds, y + dy, bh, t % 6.28));
+  FAN_BUSHES.forEach(([x, w, h], k) => bush(FAN.a0 + x, fanAxis(x) + w, fanSurface(x, w) + TURF - 0.04, h, k));
+  bush(-135.0, 18.3, st(-135.0, 18.3), 1.2, 50);
+  bush(-135.6, 20.4, st(-135.6, 20.4), 0.75, 51);
+  bush(-135.4, 21.2, st(-135.4, 21.2), 0.65, 52);
   // clipped round bay in pots by the altar's dais, and one either side of the processional way near the sagrato's
   // front, both south of the way (his -001: a ball 1.3 m across behind the usher and behind the grey-haired man,
   // 38 m from him, and one 1.0 m across right of the gilded lectern, placed by their size in his frame; none beside
@@ -961,6 +917,7 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
   };
   // the aisle's two lines end together, at the first panel either would set across a post (the arc before the steps)
   for (let a = AISLE_BARRIER_A[1]; a > PLATFORM.east + 2.5 + 2.5; a -= 2.6) {
+    if (onFan(a - 2.5, -AISLE_BARRIER_S, 1.2) || onFan(a - 2.5, AISLE_BARRIER_S, 1.2)) break;
     if (!clearOfPosts(a - 2.5, a, -AISLE_BARRIER_S, -AISLE_BARRIER_S) || !clearOfPosts(a - 2.5, a, AISLE_BARRIER_S, AISLE_BARRIER_S)) break;
     for (const s of [-AISLE_BARRIER_S, AISLE_BARRIER_S]) put(part('barrier'), panel, at(a - 2.5, s, g(a, s)));
   }
@@ -971,8 +928,17 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
     return clearOfPosts(a, a, s0, s1);
   };
   for (const sg of [1, -1]) for (let s = STEPS_BARRIER_S[0]; s < 52; s += 2.6) {
-    if (!panelClear(STEPS_BARRIER_A, sg * s, sg * (s + 2.5))) continue;
+    if (!panelClear(STEPS_BARRIER_A, sg * s, sg * (s + 2.5)) || onFan(STEPS_BARRIER_A, sg * s, FAN_BARRIER + 0.2) || onFan(STEPS_BARRIER_A, sg * (s + 2.5), FAN_BARRIER + 0.2)) continue;
     put(part('barrier'), panel, at(STEPS_BARRIER_A, sg * (s + 2.5), g(STEPS_BARRIER_A, sg * s), sg > 0 ? 90 : -90));
+  }
+  // and round the fan's rim from that line to the lane's foot, five panels a side, off the bollards that stand there
+  for (const sg of [1, -1]) for (let k = 0; k < 5; k++) {
+    const R = FAN.radius + FAN_BARRIER, on = (f: number): [number, number] => {
+      const x = FAN.centre + R * Math.cos(f);
+      return [FAN.a0 + x, fanAxis(x) + sg * R * Math.sin(f)];
+    };
+    const f0 = 1.39 - k * 0.2155, [a0, s0] = on(f0), [a1, s1] = on(f0 - 0.205);
+    put(part('barrier'), panel, at(a0, s0, g((a0 + a1) / 2, s0), Math.atan2(s0 - s1, a1 - a0) / RAD));
   }
   // olive branches heaped behind the barriers near the obelisk, about 1 m high (trees.ts 'heap')
   for (const [a, s] of [[-20, 9], [-20, -9], [-14, 17], [-14, -17], [14, 17], [14, -17], [20, 9], [20, -9]] as [number, number][]) stand('heap', a, s, g(a, s), 1, (a * 0.7 + s) % 6.28);
@@ -1119,7 +1085,7 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
     }
     const mesh = new ThreeMesh(geo, mat);
     mesh.name = `dress.${k}`;
-    mesh.castShadow = k !== 'screen' && k !== 'path' && k !== 'grass';
+    mesh.castShadow = k !== 'screen';
     mesh.receiveShadow = true;
     ctx.world.add(mesh);
     pieces[k] = m.triangles;
@@ -1130,15 +1096,24 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
   ctx.world.add(furnished.mesh);
   pieces.furniture = furnished.triangles;
   triangles += furnished.triangles;
-  // the grass as blades over the strips (October 29: lawnShells)
-  const lawn = lawnShells(ctx, strips.filter((st) => st[2] === 'grass').map(([s0, s1]) => [Math.min(s0, s1), Math.max(s0, s1)] as [number, number]));
+  // the fan over the steps: its stone and its turf (steps-fan.ts)
+  for (const [name, geo, mat] of [['fan', fanStone(world), fanMaterial()], ['grass', fanGrass(world, { lift: TURF, rim: GRASS_RIM, skirt: 0.12 }), grassMaterial()]] as const) {
+    const mesh = new ThreeMesh(geo, mat);
+    mesh.name = `dress.${name}`;
+    mesh.receiveShadow = true;
+    ctx.world.add(mesh);
+    pieces[name] = geo.index!.count / 3;
+    triangles += pieces[name];
+  }
+  // the grass as blades over the turf (October 29: lawnShells)
+  const lawn = lawnShells(ctx);
   ctx.world.add(lawn.mesh);
   pieces.lawn = lawn.triangles;
   ctx.shadows.invalidate();
   return { triangles, pieces, stands, cameras };
 }
 
-/** THE LAWN'S SHELLS (October 29, Jack at holy-cities -10.28,6.60,23.45 h-4.5 p-18.2: redo the lawn and shrubs seen here). The strips were a flat plate with blades painted in streaks, a green felt from
+/** THE LAWN'S SHELLS (October 29, Jack at holy-cities -10.28,6.60,23.45 h-4.5 p-18.2: redo the lawn and shrubs seen here). The lawn was a flat plate with blades painted in streaks, a green felt from
  *  four metres. Over each strip now lie LAWN_SHELLS layers 5 mm apart up to the mown grass's height (about 4.5 cm
  *  in mid April), each cut to the blades that reach it: the lawn as cells 4.5 mm across, each a blade with its own
  *  height, lean and tone, round at its foot and narrowing to its tip, so from the steps the grass stands up off the
@@ -1149,33 +1124,12 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
 const LAWN_SHELLS = 12, LAWN_H = 0.045, LAWN_CELL = 0.0045;
 /** THE DETAIL RUNGS: the lawn's layers at rung 0, 1 and 2 (max detail LAWN_SHELLS) */
 const LAWN_RUNGS = [4, 6, 8];
-function lawnShells(ctx: IslandContext, strips: [number, number][]): { mesh: ThreeMesh; triangles: number } {
+function lawnShells(ctx: IslandContext): { mesh: ThreeMesh; triangles: number } {
   // the layers as geometry, exactly as many as the rung keeps (a layer drawn and discarded costs its fill all the same)
-  const layers = (count: number): BufferGeometry => {
-    const pos: number[] = [], shell: number[] = [], idx: number[] = [];
-    for (const [s0, s1] of strips) for (const r of FLIGHTS) {
-      const y0 = r.y0 + (r.n ? 0.02 : 0.01) + 0.12, k = (r.y1 - r.y0) / (r.a1 - r.a0);
-      const x0 = X0 - s1 - GRASS_RIM, x1 = X0 - s0 + GRASS_RIM;
-      for (let n = 1; n <= count; n++) {
-        const lift = (LAWN_H * n) / count, base = pos.length / 3;
-        for (const [x, a] of [[x0, r.a0], [x1, r.a0], [x1, r.a1], [x0, r.a1]] as [number, number][]) {
-          pos.push(x, y0 + k * (a - r.a0) + lift, a + Z0);
-          shell.push(n / count);
-        }
-        idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
-      }
-    }
-    const geo = new BufferGeometry();
-    geo.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-    geo.setAttribute('normal', new BufferAttribute(new Float32Array(pos.map((_, i) => (i % 3 === 1 ? 1 : 0))), 3));
-    geo.setAttribute('shell', new BufferAttribute(new Float32Array(shell), 1));
-    geo.setIndex(idx);
-    geo.computeBoundingSphere();
-    return geo;
-  };
+  const layers = (count: number): BufferGeometry => fanGrass(world, { lift: TURF, rim: GRASS_RIM, layers: count, height: LAWN_H });
   const countAt = (l: number): number => (ctx.detailMax ? LAWN_SHELLS : LAWN_RUNGS[l] ?? LAWN_RUNGS[0]);
   if (ctx.detailMax) ctx.lifted(`holy cities lawn: ${LAWN_SHELLS} blade layers (was ${LAWN_RUNGS[0]} at rung 0)`);
-  const m = new MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
+  const m = new MeshPhysicalNodeMaterial({ roughness: 1, metalness: 0, specularIntensity: 0 });
   const sh = attribute('shell', 'float');
   // the layer, thinned by the rung: the layers kept are spread over the whole height, so a rung adds blades' detail, not height
   // the blades lean downwind with the square of their height, and sway (the gusts of the fronds' clock)
@@ -1193,10 +1147,9 @@ function lawnShells(ctx: IslandContext, strips: [number, number][]): { mesh: Thr
   // (cells a pixel holds on the less foreshortened axis: on the max a landing seen flat dropped its blades metres before
   // the flight beside it, a line across the lawn where they stopped; the jr pass, October 29)
   const pxCell = min(fwidth(g.x), fwidth(g.y));
-  // the strip's ragged rim, as the plate's (grassMaterial): no blade over the path beyond it
-  const p = positionWorld, t = mod(abs(float(X0).sub(p.x)).sub(1.5 - 0.5), STRIP_PERIOD).sub(0.5);
-  const inside = min(t, float(GRASS).sub(t));
-  const rim = inside.add(0.05).add(hash(id.x.mul(5.1).add(id.y.mul(1.3))).mul(0.03)).greaterThan(0);
+  // the wedge's ragged rim, as the plate's (grassMaterial): no blade over the stone beyond it
+  const inside = attribute('edge', 'float');
+  const rim = inside.add(hash(id.x.mul(5.1).add(id.y.mul(1.3))).mul(0.03)).sub(0.012).greaterThan(0);
   m.maskNode = rise.lessThan(1).and(d.lessThan(half)).and(rim).and(h2.greaterThan(smoothstep(0.7, 1.6, pxCell)));
   // dark in the lawn's depth, lighter and yellower at the tips, each blade its own tone (his -001: 60,76,42 at 1:1)
   const tone = h1.mul(0.35).add(0.82);

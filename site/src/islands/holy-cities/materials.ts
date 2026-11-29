@@ -58,7 +58,7 @@ import {
   pow,
   select,
   sin,
-  smoothstep,
+  smoothstep, step,
   sqrt,
   texture,
   uv,
@@ -521,6 +521,17 @@ function inscribed(n: V3): { tone: F; open: F; normal: V3 } {
 }
 const step01 = (t: F): F => smoothstep(-0.002, 0.0, t).mul(smoothstep(1.002, 1.0, t));
 
+/** A riser's face, `fr` of the way down it: the bed of the stone along it, its pale nose, the warm shade at its foot
+ *  (the straight steps' and the fan's, steps-fan.ts). */
+export function bedAndFoot(p: V3, fr: F): V3 {
+  const worn = mx_noise_float(vec3(p.x.mul(1.1), floor(p.y.mul(6.1)), 3.3)).mul(0.5).add(mx_noise_float(vec3(p.x.mul(7), floor(p.y.mul(6.1)), 9.1)).mul(0.3));
+  const bed = mx_noise_float(vec3(p.x.mul(0.8), p.y.mul(26), p.z)).mul(0.05).add(mx_noise_float(vec3(p.x.mul(3), p.y.mul(60), p.z)).mul(0.03));
+  const pits = smoothstep(0.3, 0.6, mx_noise_float(vec3(p.x.mul(14), p.y.mul(38), p.z))).mul(0.1);
+  const foot = smoothstep(0.8, 0.94, fr.add(worn.mul(0.06))).mul(worn.mul(0.5).add(0.55));
+  const nose = smoothstep(0.16, 0.06, fr.add(worn.mul(0.05))).mul(0.09);
+  return mix(vec3(0.965, 0.96, 0.96), vec3(0.64, 0.565, 0.535), foot).mul(float(1).add(nose).add(bed.mul(1.5)).sub(pits)) as unknown as V3;
+}
+
 /** The sagrato's and the steps' paving (round three, b3: DSC_6834's steps pale and worn with dark joints, 166,164,162
  *  beside the ambo; at the descent's middle the sagrato read as a blank white plate): level faces in travertine slabs
  *  1.0 m along the axis by 1.6 m across breaking joint, each its own tone, worn paler where feet go; the risers in
@@ -532,7 +543,7 @@ function paved(c: V3, n: V3): V3 {
   const pf = max(fwidth(pz), fwidth(px));
   const pj = max(smoothstep(0.95, 0.985, abs(fract(pz).sub(0.5)).mul(2)), smoothstep(0.972, 0.99, abs(fract(px).sub(0.5)).mul(2))).mul(float(1).sub(smoothstep(0.25, 0.6, pf)));
   const rq = p.x.div(2.0).add(hash(floor(p.y.div(0.17)).mul(3.1)));
-  const rj = smoothstep(0.965, 0.99, abs(fract(rq).sub(0.5)).mul(2)).mul(float(1).sub(smoothstep(0.25, 0.6, fwidth(rq)))).mul(0.45);
+  const rj = smoothstep(0.965, 0.99, abs(fract(rq).sub(0.5)).mul(2)).mul(float(1).sub(smoothstep(0.25, 0.6, fwidth(rq)))).mul(0.14);
   const slab = mix(hash(floor(rq).mul(7.3).add(floor(p.y.div(0.17)).mul(1.7))), hash(prow.mul(13.7).add(floor(px).mul(5.1))), level).sub(0.5);
   const wear = mx_noise_float(p.mul(vec3(0.35, 1, 0.35))).mul(0.5).add(mx_noise_float(p.mul(3.1)).mul(0.25));
   const joint = mix(rj, pj, level);
@@ -540,7 +551,14 @@ function paved(c: V3, n: V3): V3 {
   // (November 29: in his November 22 edit the two are one pale tone, 194,190,188 over the flight)
   const face = mix(float(1.15), float(1.0), level);
   const broad = mx_noise_float(p.mul(0.08)).mul(0.06);
-  return c.mul(face.add(slab.mul(0.16)).add(wear.mul(0.06).mul(level)).add(broad)).mul(float(1).sub(joint.mul(0.55)));
+  // (November 29, Jack: "the normal stairs that are kind of going this way parallel lines": his show every step as a line, a
+  // pale worn nose over a thin warm shade at each riser's foot, broken along it; ours had only the blocks' ends, as
+  // dashes. Over the two long flights (levels.ts PLATFORM), the bed of the stone running along them.)
+  const z1 = step(11.3, p.z).mul(step(p.z, 15.1)), z2 = step(16.9, p.z).mul(step(p.z, 21.5));
+  const fr = fract(mix(float(5.75).sub(p.y).div(0.165), float(7.17).sub(p.y).div(0.1625), z1));
+  const rise = z1.add(z2).mul(float(1).sub(level));
+  const line = mix(vec3(1, 1, 1), bedAndFoot(p, fr), rise);
+  return c.mul(face.add(slab.mul(mix(float(0.16), float(0.05), rise))).add(wear.mul(0.06).mul(level)).add(broad)).mul(float(1).sub(joint.mul(0.55))).mul(line);
 }
 
 /** The façade's windows (round three, b3: in DSC_6834 the loggia's windows are glazed, white glazing bars in panes

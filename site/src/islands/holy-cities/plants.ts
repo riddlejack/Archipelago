@@ -20,7 +20,7 @@ import type { IslandContext, TslNode } from '../types';
 import { MAP_MASSES } from './context-map';
 import { AXIS_BEARING, SLAB } from './frame';
 import { groundY } from './levels';
-import { BOX_BALL, HOLM_OAK, OLIVE, OLIVE_HEAP, PLANE, STONE_PINE, YOUNG_OLIVE, romeTreeLibrary } from './plant-species';
+import { BOX_BALL, HOLM_OAK, OLIVE, OLIVE_BUSH, OLIVE_HEAP, PLANE, STONE_PINE, YOUNG_OLIVE, romeTreeLibrary } from './plant-species';
 import type { Kind, Stand } from './trees';
 import { windAt } from '../../pages/photography/holy-cities/_palms-wind';
 
@@ -30,7 +30,7 @@ const UP_BEARING = (AXIS_BEARING + 180) % 360;
 const drawn = new THREE.Vector2();
 
 /** Each kind of stand as a kit species. */
-const SPECIES: Record<Kind, TreeSpecies> = { pine: STONE_PINE, plane: PLANE, oak: HOLM_OAK, olive: OLIVE, sapling: YOUNG_OLIVE, shrub: BOX_BALL, heap: OLIVE_HEAP };
+const SPECIES: Record<Kind, TreeSpecies> = { pine: STONE_PINE, plane: PLANE, oak: HOLM_OAK, olive: OLIVE, sapling: YOUNG_OLIVE, shrub: BOX_BALL, heap: OLIVE_HEAP, bush: OLIVE_BUSH };
 /** a clipped ball's pot (square-dress.ts potMesh): the ball stands on its rim, 0.45 m up */
 export const POT_RIM = 0.45;
 /** THE DETAIL RUNGS (governor.ts): the trees chosen as if the picture were [0] times as tall, within [1] times their

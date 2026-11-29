@@ -108,9 +108,80 @@ export function platformY(along: number, south = 0): number | null {
   if (Math.abs(south) > PLATFORM.half || along < PLATFORM.west || along >= PLATFORM.east) return null;
   return platformProfile(along);
 }
-/** Where a foot is set down: the platform's tread where it stands, else the paving. */
+/** Where a foot is set down: the fan's tread, the platform's, else the paving. */
 export function standY(along: number, south = 0): number {
-  return platformY(along, south) ?? groundY(along, south);
+  return Math.max(platformY(along, south) ?? groundY(along, south), fanY(along, south) ?? -Infinity);
+}
+
+/** THE FAN (November 29; Jack: "an additional layer ... the normal stairs that are kind of going this way parallel lines
+ *  but then the stone on top is kind of going outward like this"). Over the middle of the three flights lies a ramp of
+ *  long low treads (a cordonata) that spreads from the sagrato's edge into a half disc of travertine past the steps'
+ *  foot. THE SOURCES:
+ *   . Its form, from the PST LiDAR (the header): on its axis 6.75 m at along -136, 6.38, 6.16, 5.77, 5.45, 5.17 at
+ *     -126, 4.21 at -120, the paving at -115.5, symmetrical, falling to the steps' own level 12 m out at their foot.
+ *     A ruled surface fits it to 0.07 m: every line of it runs straight from the sagrato's edge (7.17 m) to the disc's
+ *     rim, from an apex `apex` m west of that edge.
+ *   . Its rim, from OpenStreetMap: the arc of seventeen bollards before the steps is a circle of 11.65 m (to 13 mm),
+ *     about a point 11.41 m east of the sagrato's edge, with a gap on its axis; they stand at its rim. The national
+ *     orthophotos (PCN, 1988 to 2012) show the half disc, and the grey lane on its axis as wide as that gap.
+ *   . Its sides and the lines of its dressing, from DSC_6834 through the fitted camera (pipeline/holy_cities_vantage):
+ *     the diagonal where it rises out of the straight steps is the circle's own tangent from the apex, to 4 cm.
+ *  WHERE ITS AXIS LIES is his frame's, as the canopy's and the Mass's are: the island's camera stands about 3.4 m
+ *  further south than he did (its fit to the façade's outer bays), so a thing 27 m off on the true axis (about 1 m
+ *  south here) would fall 900 px from its place in his 4096 px frame. The axis is at `s` at the sagrato's edge, where
+ *  his frame has it, leaves with his frame's own `lean`, and comes round (`bow`) to the aisle at its foot.
+ *  x: metres east of the sagrato's edge; w: metres south of the fan's own axis. */
+export const FAN = { a0: -138.6, y0: 7.17, s: 8.0, lean: 0.12, bow: 0.0055, apex: 4.3, centre: 11.41, radius: 11.2 } as const;
+export const fanAxis = (x: number): number => FAN.s - FAN.lean * x - FAN.bow * x * x;
+const FAN_D = FAN.apex + FAN.centre, FAN_TAN = FAN.radius / Math.sqrt(FAN_D * FAN_D - FAN.radius * FAN.radius);
+const FAN_XT = FAN.centre - (FAN.radius * FAN.radius) / FAN_D;
+/** The fan's length along its axis. */
+export const FAN_LENGTH = FAN.centre + FAN.radius;
+/** How far the fan reaches either side of its axis, x metres east of the sagrato's edge. */
+export function fanHalf(x: number): number {
+  if (x < FAN_XT) return (x + FAN.apex) * FAN_TAN;
+  return Math.sqrt(Math.max(0, FAN.radius * FAN.radius - (x - FAN.centre) * (x - FAN.centre)));
+}
+/** Whether a point of the paving is on the fan, or within `pad` of it. */
+export function onFan(along: number, south: number, pad = 0): boolean {
+  const x = along - FAN.a0, w = Math.abs(south - fanAxis(x));
+  if (x < -pad) return false;
+  return Math.hypot(x - FAN.centre, w) < FAN.radius + pad || (x < FAN_XT && w < (x + FAN.apex) * FAN_TAN + pad);
+}
+/** The steps' nosings as one slope (the platform's runs, straight from edge to edge), then the paving. */
+function nosingY(along: number): number {
+  if (along >= PLATFORM.east) return groundY(along, 0);
+  for (const r of PLATFORM.runs) if (along <= r.a1) return r.y0 + ((along - r.a0) / (r.a1 - r.a0)) * (r.y1 - r.y0);
+  return STEPS_FOOT_Y;
+}
+/** The fan's surface at a point of its own (x, w), its treads' lips left out: the ruled surface, let down over its last
+ *  metre to the steps' own slope at its edge, so that every straight step's nose runs on into it at one level (his frame:
+ *  each riser's line carries on across the fan; read off it, the fan's noses are the steps' own heights, 0.16 m apart). */
+export function fanSurface(x: number, w: number): number {
+  const r = Math.hypot(x + FAN.apex, w), c = (x + FAN.apex) / r, b = -FAN_D * c;
+  const far = -b + Math.sqrt(Math.max(0, b * b - (FAN_D * FAN_D - FAN.radius * FAN.radius))), near = FAN.apex / c;
+  const ruled = FAN.y0 + (nosingY(FAN.a0 - FAN.apex + far * c) - FAN.y0) * ((r - near) / (far - near));
+  const t = Math.min(1, Math.max(0, fanInside(x, w) / 1.1)), e = t * t * (3 - 2 * t);
+  return nosingY(FAN.a0 + Math.max(0, x)) * (1 - e) + ruled * e;
+}
+/** How far inside the fan's edge a point of it is. */
+export function fanInside(x: number, w: number): number {
+  const round = FAN.radius - Math.hypot(x - FAN.centre, w);
+  return x < FAN_XT ? Math.max(round, ((x + FAN.apex) * FAN_TAN - Math.abs(w)) / Math.hypot(1, FAN_TAN)) : round;
+}
+/** The direction (radians from its axis) and the length of the fan's rays from its apex: how far round they go, and where
+ *  one leaves the sagrato's edge and reaches the rim. */
+export const FAN_TURN = Math.atan(FAN_TAN);
+export function fanRay(turn: number): { near: number; far: number } {
+  const c = Math.cos(turn), b = FAN_D * c;
+  return { near: FAN.apex / c, far: b + Math.sqrt(Math.max(0, b * b - (FAN_D * FAN_D - FAN.radius * FAN.radius))) };
+}
+/** The fan's surface at a point of the site, else null. */
+export function fanY(along: number, south: number): number | null {
+  const x = along - FAN.a0;
+  if (x < 0 || x > FAN_LENGTH) return null;
+  const w = south - fanAxis(x);
+  return Math.abs(w) < fanHalf(x) ? fanSurface(x, w) : null;
 }
 
 /** How far the oval's edge is from the obelisk along the unit direction (ua, us). */

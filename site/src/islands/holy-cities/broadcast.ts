@@ -104,6 +104,7 @@ const PLANTED: Partial<Record<Kind2, { colour: number; r: [number, number]; mid:
   shrub: { colour: 0x34502a, r: [0.47, 0.45], mid: 0.48, lift: POT_RIM },
   olive: { colour: 0x6b7656, r: [0.46, 0.27], mid: 0.66, trunk: 0.52 },
   heap: { colour: 0x67714f, r: [1.3, 0.5], mid: 0.2 },
+  bush: { colour: 0x4a5439, r: [0.45, 0.5], mid: 0.4 },
 };
 
 /**
