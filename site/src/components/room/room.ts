@@ -126,6 +126,13 @@ export interface RoomSection {
    * (default 70vh) and a slot the page fills inside it (the Abisko blue hour holds a sky band).
    */
   gap?: { vh?: number; slot?: string; dusk?: RoomDusk };
+  /**
+   * The slot whose passage draws this section's photographs (the Barcelona rows inside the Sand to sea room's greening):
+   * Room renders no section for it and the viewer does not step through it; the page's component reads its items
+   * (arrange.ts, sectionItems). It stands in the layout where it comes in the scroll, before the section whose gap
+   * holds the passage, and holds photographs and rows of photographs only.
+   */
+  drawnIn?: string;
   items: RoomItem[];
 }
 
@@ -280,6 +287,7 @@ export function roomLayout(room: RoomConfig, sets: readonly RoomSet[], guests: r
     seen.add(id);
   };
   for (const sec of room.layout) {
+    if (sec.drawnIn && sec.items.some((it) => (it.kind === 'row' ? it.cells.some((c) => 'slot' in c || c.under) : it.kind !== 'photo'))) throw new RoomConfigError(`room ${room.id}: section ${sec.id} is drawn in ${sec.drawnIn} and holds photographs and rows of photographs only`);
     if (sec.trip && !sets.some((s) => s.trip.id === sec.trip)) throw new RoomConfigError(`room ${room.id}: section ${sec.id} names trip ${sec.trip}, which has nothing to show`);
     for (const it of sec.items) {
       if (it.kind === 'photo') use(it.id);
@@ -302,13 +310,13 @@ export function roomLayout(room: RoomConfig, sets: readonly RoomSet[], guests: r
   return room.layout;
 }
 
-/** Photo ids in scroll order, each once: the viewer's order. */
+/** Photo ids in scroll order, each once: the viewer's order (a section drawn inside a passage is not stepped through). */
 export function scrollOrder(layout: readonly RoomSection[]): string[] {
   const out: string[] = [];
   const add = (id: string) => {
     if (!out.includes(id)) out.push(id);
   };
-  for (const sec of layout)
+  for (const sec of layout.filter((s) => !s.drawnIn))
     for (const it of sec.items) {
       if (it.kind === 'photo') add(it.id);
       else if (it.kind === 'duo') it.ids.forEach(add);

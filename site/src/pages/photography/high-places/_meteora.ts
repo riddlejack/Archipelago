@@ -113,8 +113,8 @@ function start(hosts: LayerHosts): ((st: LayerState) => void) | null {
   const room = hosts.room;
   const section = room.querySelector<HTMLElement>('#meteora');
   const gap = section?.querySelector<HTMLElement>('[data-haze-gap]');
-  // the opening photograph: the first of the part's own
-  const opener = section?.querySelector<HTMLElement>(':scope > figure[data-photo]');
+  // the opening photograph, or row: the first of the part's own
+  const opener = section?.querySelector<HTMLElement>(':scope > :is(figure[data-photo], .row, .row-wrap)');
   if (!section || !gap || !opener) return null;
   const feb = room.querySelector<HTMLElement>('#hallstatt-february');
   const rockSlot = section.querySelector<HTMLElement>('[data-slot="rock"]');

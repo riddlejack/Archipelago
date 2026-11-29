@@ -87,9 +87,9 @@ if (room && slot && stage && host && q.get('dunes') !== 'off') {
     const r = slot.getBoundingClientRect();
     G.top = r.top + Y;
     G.bottom = r.bottom + Y;
-    // the foot of the photograph over the scene's top (DSC_5106, straight before the slot; the slot's top if none)
+    // the foot of the photograph or row over the scene's top (as coded DSC_5106, straight before the slot; the slot's top if none)
     const ph = slot.previousElementSibling;
-    G.photoFoot = ph instanceof HTMLElement && ph.classList.contains('photo') ? ph.getBoundingClientRect().bottom + Y : G.top;
+    G.photoFoot = ph instanceof HTMLElement && ph.matches('.photo, .row, .row-wrap, .duo') ? ph.getBoundingClientRect().bottom + Y : G.top;
     G.vh = window.innerHeight;
     G.vw = document.documentElement.clientWidth;
     G.left = pinnedLayout ? r.left : 0;

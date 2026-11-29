@@ -249,9 +249,6 @@ export const CHAPTERS = [
 export const GREENING_GAP = '[data-ground-gap]:has(.sts-pass--greening)';
 export const BARCELONA_BLOCK = '.sts-bcn';
 
-/** The Barcelona row inside the greening (rendered there by _SandToSea.astro, not a section of its own). */
-export const BARCELONA_ROW = [PHOTO.fog, PHOTO.ships, PHOTO.sunCloud] as const;
-
 export function sandToSeaRoom(): RoomConfig {
   return {
     id: 'sand-to-sea',
@@ -273,6 +270,8 @@ export function sandToSeaRoom(): RoomConfig {
         gap: { slot: SLOTS.nightSky.name },
         items: [...DESERT, ...ATLAS],
       },
+      // inside the greening's passage, which draws them (_Greening.astro): as coded, two rows
+      { id: 'barcelona', label: 'Barcelona · March 8 and 9, 2025', drawnIn: SLOTS.greening.name, items: [{ kind: 'row', maxVh: 1000, cells: [{ id: PHOTO.fog }, { id: PHOTO.ships }] }, full(PHOTO.sunCloud)] },
       {
         id: 'mallorca',
         label: 'Mallorca · April 5 to 7, 2025',

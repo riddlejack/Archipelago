@@ -101,10 +101,9 @@
       }
       d.append(row);
     } else if (it.kind === 'slot') {
-      const m = S.pieces[S.at]?.pieces?.[it.name] ?? { h: 0 }; d = el('div', 'item item--gap'); d.style.width = `${COL * S.z}px`; d.style.marginLeft = `${-PAD * S.z}px`;
-      const p = el('div', 'piece'); p.append(el('span', '', { textContent: words(it.name) }));
-      if (m.h < 40 || it.name === 'colophon') p.classList.add('piece--thin'); else { p.style.height = `${Math.min(m.h, 800) * S.z}px`; if (m.h > 1300) p.firstChild.textContent += `, ${(m.h / WINH).toFixed(1)} screens`; if (m.shot) p.style.backgroundImage = `url(/arrange/pieces/${m.shot})`; }
-      p.title = 'Drawn piece: it stays where it is, photographs move around it'; d.append(p);
+      const m = S.pieces[S.at]?.pieces?.[it.name];
+      if (m && !m.h) d = el('div', 'item item--none'); // nothing of its own in the scroll
+      else { d = el('div', 'item item--gap'); d.style.width = `${COL * S.z}px`; d.style.marginLeft = `${-PAD * S.z}px`; d.append(piece(words(it.name), m)); }
     } else if (it.kind === 'label') { d = el('div', 'item'); d.append(el('div', 'text', { textContent: it.text })); }
     else { d = el('div', 'item'); d.append(el('div', 'text', { textContent: it.kind })); }
     d.dataset.si = si; d.dataset.ii = ii; d.dataset.kind = it.kind;
@@ -116,12 +115,32 @@
     }
     return d;
   };
-  const clip = (c) => { const e = el('div', 'clip', { textContent: words(c.slot) }); e.dataset.slot = c.slot; return e; };
+  // a drawn piece, or the passage between two parts, with a frame or two of it and the photographs that stay in it
+  const piece = (name, m, shots = m?.shots, tall = m?.h) => {
+    const p = el('div', 'piece'), say = el('span', '', { textContent: name }); p.append(say);
+    p.title = 'Drawn: it stays where it is, photographs move around it';
+    if (!m || !m.h) { p.classList.add('piece--thin'); return p; }
+    if (m.h > 1300) say.textContent += `, ${(m.h / WINH).toFixed(1)} screens`;
+    const inside = (m.ids ?? []).filter((id) => S.photos[id] && S.drawn.has(id));
+    if (inside.length) { const t = [...new Set(inside.map((id) => S.photos[id].title).filter(Boolean))]; say.textContent += t.length && t.length < 4 ? ` · ${t.join(', ')}` : ` · ${inside.length} photograph${inside.length > 1 ? 's' : ''}`; p.title += `\nThe photograph${inside.length > 1 ? 's' : ''} inside stay${inside.length > 1 ? '' : 's'} with it`; }
+    if (!shots?.length) { p.classList.add('piece--thin'); return p; }
+    const w = COL / shots.length; p.style.height = `${Math.max(64, Math.min(tall, (w * WINH) / COL)) * S.z}px`;
+    const strip = el('div', 'piece__shots'); for (const f of shots) { const x = el('i'); x.style.backgroundImage = `url(/arrange/pieces/${f})`; strip.append(x); } p.prepend(strip);
+    return p;
+  };
+  const gapName = (s) => (s.gap === true ? `Into ${words(s.id).replace(/^./, (c) => c.toLowerCase())}` : words(s.gap));
+  const clip = (c) => { const e = el('div', 'clip', { textContent: words(c.slot) }); e.dataset.slot = c.slot; const f = S.pieces[S.at]?.clips?.[c.slot]?.shots?.[0]; if (f) { e.style.backgroundImage = `url(/arrange/pieces/${f})`; e.classList.add('clip--seen'); e.replaceChildren(el('span', '', { textContent: words(c.slot) })); } return e; };
   const draw = () => {
     const top = stage.scrollTop;
     col.replaceChildren(); col.style.width = `${COL * S.z}px`; document.documentElement.style.setProperty('--z', S.z);
     const R = S.rooms[S.at]; const ground = S.pieces[S.at]?.ground ?? {};
+    const between = (name, m, shots, tall) => { const d = el('div', 'between'); d.append(piece(name, m, shots, tall)); col.append(d); };
     R.sections.forEach((s, si) => {
+      // the passage before it; one that draws a part of its own (drawnIn) stands above and below that part
+      const gaps = S.pieces[S.at]?.gaps ?? {}, part = R.sections[si - 1]?.drawnIn;
+      if (s.drawnIn) { const host = R.sections.slice(si).find((x) => x.gap === s.drawnIn), m = host && gaps[host.id]; between(words(s.drawnIn), m, m?.shots?.slice(0, 1), 560); }
+      else if (s.gap && part === s.gap) between(`${words(s.gap)}, the rest of it`, { h: 1 }, gaps[s.id]?.shots?.slice(-1), 560);
+      else if (s.gap && (gaps[s.id]?.h ?? 0) >= 200) between(gapName(s), gaps[s.id]);
       const d = el('section', 'sec'); d.dataset.si = si; d.dataset.sec = s.id;
       const g = ground[s.id]; if (g) { d.style.background = g; const n = parseInt(g.slice(1), 16), l = 0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255); if (l < 120) d.dataset.dark = ''; }
       else if (s.ground === 'dark') { d.style.background = '#1d201f'; d.dataset.dark = ''; } else d.style.background = '#ebe7de';
@@ -215,11 +234,11 @@
     if (under.closest('.tray')) { $('[data-tray]').classList.add('over'); drag.to = { tray: true }; return; }
     if (!under.closest('.stage')) return;
     // the item under the pointer, or the nearest above or below it
-    const items = $$('.item', col).map((d) => ({ d, r: d.getBoundingClientRect() })).filter((x) => x.r.bottom > -400 && x.r.top < innerHeight + 400);
+    const items = $$('.item:not(.item--none)', col).map((d) => ({ d, r: d.getBoundingClientRect() })).filter((x) => x.r.bottom > -400 && x.r.top < innerHeight + 400);
     if (!items.length) { const sec = under.closest('.sec'); if (sec) drag.to = { si: +sec.dataset.si, ii: 0 }; return; }
     const near = items.reduce((a, x) => { const g = drag.my < x.r.top ? x.r.top - drag.my : drag.my > x.r.bottom ? drag.my - x.r.bottom : 0; return g < a.g ? { ...x, g } : a; }, { g: 1e9 });
     // an empty part under the pointer takes it
-    const sec = under.closest('.sec'); if (sec && !$('.item', sec)) { drag.to = { si: +sec.dataset.si, ii: 0 }; return; }
+    const sec = under.closest('.sec'); if (sec && !$('.item:not(.item--none)', sec)) { drag.to = { si: +sec.dataset.si, ii: 0 }; return; }
     const { d, r } = near, si = +d.dataset.si, ii = +d.dataset.ii, it = S.rooms[S.at].sections[si].items[ii];
     const edge = Math.min(46, Math.max(16, r.height * 0.22));
     const isPhotos = it.kind === 'photo' || it.kind === 'row';
@@ -256,7 +275,9 @@
     if (d.row) {
       const src = S.rooms[d.row.r].sections[d.row.si].items, it = src[d.row.ii];
       if (d.to.tray) { src.splice(d.row.ii, 1); for (const id of idsOf(it)) if (!S.held.includes(id)) S.held.push(id); S.sel = null; return; }
-      if (d.row.r !== S.at && it.kind === 'row' && it.cells.some((c) => c.slot || (c.under && c.under.slot))) return; // a clip stays in its room
+      const clips = it.kind === 'row' && it.cells.some((c) => c.slot || c.under);
+      if (clips && d.row.r !== S.at) return; // a clip stays in its room
+      if (clips && secs[d.to.si].drawnIn) return; // a passage's rows hold photographs only
       const dst = secs[d.to.si].items, ref = dst[d.to.ii];
       if (ref === it) return;
       src.splice(src.indexOf(it), 1);

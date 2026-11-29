@@ -28,6 +28,23 @@ describe('an arranged room', () => {
     assert.throws(() => arrangeLayout('r', LAYOUT, { sections: { z: [] } }), /does not have/);
   });
 
+  test('may move a clip from one section to another, and is refused without it', () => {
+    const drawing = { kind: 'slot', name: 'drawing' }, clip = { kind: 'row', cells: [{ id: 'p2' }, { slot: 'clip', ar: 0.56 }] };
+    assert.equal(arrangeLayout('r', LAYOUT, { sections: { a: [photo('p1'), drawing], b: [clip, photo('p3')] } })[1].items[0], clip);
+    assert.throws(() => arrangeLayout('r', LAYOUT, { sections: { a: [photo('p1'), drawing] } }), /out of date/);
+    assert.throws(() => arrangeLayout('r', LAYOUT, { sections: { b: [clip] } }), /out of date/);
+  });
+
+  test('keeps a section drawn inside a passage, which an older arrangement does not name and the viewer does not step through', () => {
+    const inside = { id: 'in', drawnIn: 'passage', items: [photo('p4')] }, layout = [LAYOUT[0], inside, LAYOUT[1]];
+    const out = arrangeLayout('r', layout, { sections: { b: [{ ...photo('p3'), w: 0.5 }] } });
+    assert.equal(out[1], inside);
+    assert.deepEqual(scrollOrder(out), ['p1', 'p2', 'p3']);
+    const room = (items) => ({ id: 'r', trips: ['t'], layout: [{ ...inside, items }] }), sets = [{ trip: { id: 't' }, photos: [{ id: 'p4' }, { id: 'p5' }] }];
+    assert.ok(roomLayout(room([photo('p4')]), sets));
+    assert.throws(() => roomLayout(room([{ kind: 'row', cells: [{ id: 'p4' }, { slot: 'clip', ar: 1 }] }]), sets), /photographs and rows of photographs only/);
+  });
+
   test('is read from ARRANGE_DIR, and a room without one is as coded', () => {
     const dir = mkdtempSync(join(tmpdir(), 'arrange-test-')), was = process.env.ARRANGE_DIR;
     process.env.ARRANGE_DIR = dir;

@@ -66,9 +66,11 @@ const sets = roomSets(room, displayable(source), trips);
 if (!sets.length) throw new RoomConfigError(`room ${room.id}: no photograph may be shown, so there is no room`);
 // photographs the arranging page moved in from another room
 const own = new Set(sets.flatMap((s) => s.photos).map((p) => p.id));
-const named = new Set((room.layout ?? []).flatMap((s) => scrollOrder([s])));
+const named = new Set((room.layout ?? []).flatMap((s) => scrollOrder([{ ...s, drawnIn: undefined }])));
 const guests = displayable(content.photos).filter((p) => named.has(p.id) && !own.has(p.id));
-const layout = roomLayout(room, sets, guests);
+const laid = roomLayout(room, sets, guests);
+// (a section drawn inside a passage is the passage's own: RoomSection.drawnIn)
+const layout = laid.filter((s) => !s.drawnIn);
 const all = new Map([...sets.flatMap((s) => s.photos), ...guests].map((p) => [p.id, p]));
 const order = scrollOrder(layout);
 // (RoomConfig.viewerAlso: photographs a slot draws, stepped through after the layout's own)
@@ -251,7 +253,7 @@ const photoProps = (p: Photo, sizes = SIZES) => ({ photo: p, sig: sig.get(p.id)!
 const variants = local ? (room.variants ?? []) : [];
 // The arranging page (tools/arrange) reads the rooms from their built pages: this room's parts as they stand and as
 // coded, and its photographs. Only in a build made for it (ARRANGE_DIR), never in the site's own.
-const slim = (secs: readonly (typeof layout)[number][]) => secs.map((s) => ({ id: s.id, label: s.label, ground: s.ground, gap: s.gap?.vh, items: s.items }));
+const slim = (secs: readonly (typeof layout)[number][]) => secs.map((s) => ({ id: s.id, label: s.label, ground: s.ground, gap: gapBefore.has(s.id) ? (s.gap?.slot ?? true) : undefined, drawnIn: s.drawnIn, items: s.items }));
 const arrangeJson =
   local && process.env.ARRANGE_DIR
     ? JSON.stringify({
@@ -259,8 +261,8 @@ const arrangeJson =
         title: room.title,
         // (the room opens on it, and its island's Enter lands on it: it stays; Wyoming's opener is a slot)
         opener: layout[0].items[0]?.kind === 'photo' ? firstId : null,
-        coded: slim((room as ReturnType<typeof arranged>).coded ?? layout),
-        sections: slim(layout),
+        coded: slim((room as ReturnType<typeof arranged>).coded ?? laid),
+        sections: slim(laid),
         photos: Object.fromEntries(photos.map((p) => [p.id, { w: p.width, h: p.height, title: p.title ?? p.place, place: p.place, file: p.file.split("/").pop(), big: Math.max(...p.renditions.sizes.map((r) => r.w)) }])),
       }).replace(/</g, '\\u003c')
     : null;

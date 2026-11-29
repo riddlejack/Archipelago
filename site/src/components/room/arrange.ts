@@ -11,24 +11,30 @@ export interface Arrangement {
   sections: Record<string, RoomItem[]>;
 }
 
-const fixed = (items: readonly RoomItem[]): string[] =>
-  items.flatMap((it) => (it.kind === 'slot' ? [`slot ${it.name}`] : it.kind === 'row' ? it.cells.flatMap((c) => ('slot' in c ? [`slot ${c.slot}`] : c.under && 'slot' in c.under ? [`slot ${c.under.slot}`] : [])) : [])).sort();
+const drawings = (items: readonly RoomItem[]): string[] => items.flatMap((it) => (it.kind === 'slot' ? [it.name] : [])).sort();
+const clips = (layout: readonly RoomSection[]): string[] =>
+  layout.flatMap((s) => s.items.flatMap((it) => (it.kind === 'row' ? it.cells.flatMap((c) => ('slot' in c ? [c.slot] : c.under && 'slot' in c.under ? [c.under.slot] : [])) : []))).sort();
 
 /**
  * The coded sections with the arrangement's items in them. The sections themselves stay as coded (their order, grounds,
- * labels and gaps), and each must keep its slots, once each: an arrangement made before a drawing was added or taken
- * away is out of date, and is refused.
+ * labels and gaps). Each must keep its drawings (slots), once each, and the room its clips (a row's slots), in any
+ * section: an arrangement made before one was added or taken away is out of date, and is refused. A section the
+ * arrangement does not name is as coded.
  */
 export function arrangeLayout(room: string, layout: readonly RoomSection[], a: Arrangement): RoomSection[] {
   const ids = new Set(layout.map((s) => s.id));
   for (const id of Object.keys(a.sections)) if (!ids.has(id)) throw new RoomConfigError(`room ${room}: the arrangement names section ${id}, which the room does not have`);
-  return layout.map((sec) => {
+  const check = (what: string, want: string, got: string) => {
+    if (want !== got) throw new RoomConfigError(`room ${room}: the arrangement of ${what} is out of date (it has ${got || 'none'}; the room has ${want || 'none'})`);
+  };
+  const out = layout.map((sec) => {
     const items = a.sections[sec.id];
     if (!items) return sec;
-    const want = fixed(sec.items).join(', '), got = fixed(items).join(', ');
-    if (want !== got) throw new RoomConfigError(`room ${room}: the arrangement of ${sec.id} is out of date (it has ${got || 'no slots'}; the room has ${want || 'none'})`);
+    check(sec.id, drawings(sec.items).join(', '), drawings(items).join(', '));
     return { ...sec, items };
   });
+  check('its clips', clips(layout).join(', '), clips(out).join(', '));
+  return out;
 }
 
 /** The room as arranged, or as coded where there is no arrangement. `coded` is the layout before it. */
@@ -39,3 +45,6 @@ export function arranged(room: RoomConfig): RoomConfig & { coded?: RoomSection[]
   if (!existsSync(file)) return { ...room, coded: room.layout };
   return { ...room, coded: room.layout, layout: arrangeLayout(room.id, room.layout, JSON.parse(readFileSync(file, 'utf8')) as Arrangement) };
 }
+
+/** A section's items as arranged, for a component that draws them itself (RoomSection.drawnIn). */
+export const sectionItems = (room: RoomConfig, id: string): RoomItem[] => arranged(room).layout?.find((s) => s.id === id)?.items ?? [];

@@ -42,6 +42,8 @@ button:focus-visible, .ph:focus-visible { outline: 2px solid var(--mark); outlin
 .ph__tag .soft { background: #b86a00; }
 .stack { min-width: 0; display: flex; flex-direction: column; gap: calc(12px * var(--z)); }
 .clip { display: grid; place-items: center; background: #8883; border: 1px dashed #8889; font-size: 12px; text-align: center; padding: 4px; overflow: hidden; }
+.clip--seen { border: 0; background-size: cover; background-position: center; place-items: end start; padding: 0; }
+.clip--seen span { margin: 6px; line-height: 1; padding: 4px 6px; border-radius: 5px; background: #000000a0; color: #fff; }
 .grip { position: absolute; right: 100%; top: 0; height: 100%; width: 22px; display: grid; place-items: center; cursor: grab; color: var(--muted); font-size: 14px; letter-spacing: -2px; opacity: 0; touch-action: none; user-select: none; }
 .item:hover > .grip, .grip.on { opacity: 1; }
 .size { position: absolute; right: -7px; bottom: -7px; width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 2px solid var(--mark); cursor: nwse-resize; opacity: 0; z-index: 5; touch-action: none; }
@@ -49,7 +51,12 @@ button:focus-visible, .ph:focus-visible { outline: 2px solid var(--mark); outlin
 .ph > .size { width: 14px; height: 14px; right: 5px; bottom: 5px; border-radius: 3px; }
 .ph:hover > .size { opacity: 1; }
 .piece { position: relative; overflow: hidden; border-radius: 2px; background: #8882; background-size: cover; background-position: center; display: flex; align-items: flex-end; min-height: 22px; }
-.piece span { margin: 6px; font-size: 12px; line-height: 1; padding: 5px 8px; border-radius: 6px; background: #000000a0; color: #fff; }
+.piece__shots { position: absolute; inset: 0; display: flex; gap: 2px; }
+.piece__shots i { flex: 1; background-size: cover; background-position: center; }
+.item--none { height: 0; margin: 0 !important; overflow: hidden; }
+.item--none + .item { margin-top: 0; }
+.between .piece { border-radius: 0; }
+.piece span { position: relative; margin: 6px; font-size: 12px; line-height: 1; padding: 5px 8px; border-radius: 6px; background: #000000a0; color: #fff; }
 .piece--thin { background: none; border-top: 1px dashed #8889; min-height: 20px; align-items: center; }
 .text { font-size: 12px; padding: 8px 0 4px; opacity: 0.8; }
 .drop { position: absolute; background: var(--mark); z-index: 20; pointer-events: none; border-radius: 3px; }
