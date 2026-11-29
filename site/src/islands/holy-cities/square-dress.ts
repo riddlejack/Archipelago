@@ -509,7 +509,7 @@ class Furnish {
  *  red-brown frontal, the gilt, the wax. */
 const FUR = {
   chair: 0x9a1f2a, chairLeg: 0x2b2522, drape: 0x761620, rail: 0x3a2a22,
-  amboWood: 0x603c38, amboPanel: 0x4a0e12, gilt: 0xb8913f, giltDeep: 0x8a6a34, giltDark: 0x8c7044, board: 0x9a8466, altar: 0x3e1914, cloth: 0xece8de, wax: 0xeee9da,
+  amboWood: 0x7a4a2c, amboPanel: 0x4a0e12, gilt: 0xb8913f, giltDeep: 0x8a6a34, giltDark: 0x8c7044, board: 0x9a8466, altar: 0x3e1914, cloth: 0xece8de, wax: 0xeee9da,
   crossWood: 0x2a1c14, base: 0x18171a, brass: 0xa48a5a, silver: 0xb9bcc0, upholstery: 0x7a5232, garland: 0x2c4424, garlandLight: 0x4b6435, mic: 0x1a1b1d,
 } as const;
 
@@ -686,7 +686,9 @@ function whiteMaterial(): MeshStandardNodeMaterial {
   const inside = smoothstep(C.half - T + 0.05, C.half - T + 0.02, s).mul(smoothstep(C.west + T - 0.05, C.west + T - 0.02, a)).mul(smoothstep(C.east - T + 0.05, C.east - T + 0.02, a))
     .mul(smoothstep(0, 0.02, positionWorld.y.sub(foot).add(float(C.east).sub(a).mul(k))));
   m.receivedShadowPositionNode = positionWorld.add(normalWorldGeometry.mul(0.3));
-  m.colorNode = mix(vec3(1, 1, 1), vec3(0.33, 0.23, 0.175), inside).mul(color(0xf0eef0));
+  // the side valances catch the open front: from the back one's tone at the corner to twice it at the front edge
+  const side = mix(float(1), mix(float(1.25), float(2), smoothstep(C.west, C.east, a)), abs(normalWorldGeometry.x));
+  m.colorNode = mix(vec3(1, 1, 1), vec3(0.33, 0.23, 0.175).mul(side), inside).mul(color(0xf0eef0));
   return m;
 }
 const CUSTOM: Record<string, () => MeshStandardNodeMaterial> = { white: whiteMaterial, grass: grassMaterial, path: pathMaterial, soffit: soffitMaterial };
