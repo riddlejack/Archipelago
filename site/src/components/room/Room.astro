@@ -21,6 +21,7 @@ import RoomBar from '../RoomBar.astro';
 import WordmarkName from '../WordmarkName.astro';
 import { ISLANDS_HREF, ORDER as ISLAND_ORDER, PLACE, WAY_BACK, type IslandId } from '../../islands/page/words';
 import Trip from '../Trip.astro';
+import { arranged } from './arrange';
 import {
   INK,
   INK_MUTED,
@@ -57,11 +58,18 @@ interface Props {
   trips?: Trip[];
 }
 
-const { room, photos: source = content.photos, trips = content.trips } = Astro.props;
+const { room: coded, photos: source = content.photos, trips = content.trips } = Astro.props;
+// (arrange.ts: the order and sizes set on the arranging page, where there are any; a lab page's older version of a room
+// has sections of its own)
+const room = Astro.url.pathname.startsWith('/lab/') ? coded : arranged(coded);
 const sets = roomSets(room, displayable(source), trips);
 if (!sets.length) throw new RoomConfigError(`room ${room.id}: no photograph may be shown, so there is no room`);
-const layout = roomLayout(room, sets);
-const all = new Map(sets.flatMap((s) => s.photos).map((p) => [p.id, p]));
+// photographs the arranging page moved in from another room
+const own = new Set(sets.flatMap((s) => s.photos).map((p) => p.id));
+const named = new Set((room.layout ?? []).flatMap((s) => scrollOrder([s])));
+const guests = displayable(content.photos).filter((p) => named.has(p.id) && !own.has(p.id));
+const layout = roomLayout(room, sets, guests);
+const all = new Map([...sets.flatMap((s) => s.photos), ...guests].map((p) => [p.id, p]));
 const order = scrollOrder(layout);
 // (RoomConfig.viewerAlso: photographs a slot draws, stepped through after the layout's own)
 for (const id of room.viewerAlso ?? []) {
@@ -72,7 +80,7 @@ for (const id of room.viewerAlso ?? []) {
 // the viewer steps through the layout's photos only.
 const photos = [...order.map((id) => all.get(id)!), ...[...all.values()].filter((p) => !order.includes(p.id))];
 const setOf = new Map(sets.map((s) => [s.trip.id, s]));
-const tripOf = (p: Photo) => setOf.get(p.trip)!.trip;
+const tripOf = (p: Photo) => setOf.get(p.trip)?.trip ?? content.trips.find((t) => t.id === p.trip)!;
 const mapKind = room.map ?? (room.basemap ? 'basemap' : 'none');
 const local = buildMode(process.env.PUBLISH) === 'local';
 
@@ -154,12 +162,13 @@ const rowCells = (it: Extract<RoomItem, { kind: 'row' }>) =>
   it.cells.map((c) => {
     const ar = 'id' in c ? all.get(c.id)!.width / all.get(c.id)!.height : c.ar;
     const small = 'id' in c && !!c.small;
+    const scale = c.scale ?? (small ? SMALL_CELL : 1);
     const under = 'id' in c ? c.under : undefined;
     // A cell with a slot under its photo: as wide as the photo and the slot stacked, at one height.
     // (a photograph under it, RowUnderPhoto: its own aspect)
     const underAr = under ? ('id' in under ? all.get(under.id)!.width / all.get(under.id)!.height : under.ar) : 0;
     const k = under ? 1 / (1 / ar + 1 / underAr) : ar;
-    return { c, ar, grow: ar * (small ? SMALL_CELL : 1), small, under, k };
+    return { c, ar, grow: ar * scale, small: scale < 1, under, k };
   });
 const ROW_GAP_PX = 12;
 const slotHtml: Record<string, string> = {};
@@ -240,6 +249,21 @@ const payload: RoomPayload = {
 const json = JSON.stringify(payload).replace(/</g, '\\u003c');
 const photoProps = (p: Photo, sizes = SIZES) => ({ photo: p, sig: sig.get(p.id)!, exposure: expo.get(p.id)!, sizes });
 const variants = local ? (room.variants ?? []) : [];
+// The arranging page (tools/arrange) reads the rooms from their built pages: this room's parts as they stand and as
+// coded, and its photographs. Only in a build made for it (ARRANGE_DIR), never in the site's own.
+const slim = (secs: readonly (typeof layout)[number][]) => secs.map((s) => ({ id: s.id, label: s.label, ground: s.ground, gap: s.gap?.vh, items: s.items }));
+const arrangeJson =
+  local && process.env.ARRANGE_DIR
+    ? JSON.stringify({
+        id: room.id,
+        title: room.title,
+        // (the room opens on it, and its island's Enter lands on it: it stays; Wyoming's opener is a slot)
+        opener: layout[0].items[0]?.kind === 'photo' ? firstId : null,
+        coded: slim((room as ReturnType<typeof arranged>).coded ?? layout),
+        sections: slim(layout),
+        photos: Object.fromEntries(photos.map((p) => [p.id, { w: p.width, h: p.height, title: p.title ?? p.place, place: p.place, file: p.file.split("/").pop(), big: Math.max(...p.renditions.sizes.map((r) => r.w)) }])),
+      }).replace(/</g, '\\u003c')
+    : null;
 ---
 
 {/* ?labels=old: in the kit, the rooms' small labels at the sizes and weights they had before the kit's floor (12 px,
@@ -853,19 +877,21 @@ const variants = local ? (room.variants ?? []) : [];
                   />
                 </RoomPhoto>
               ) : (
-                <RoomPhoto {...photoProps(p)} size={it.size ?? 'full'} arrive={!first} eager={first} />
+                <RoomPhoto {...photoProps(p, it.w ? cellSizes(it.w, 0) : SIZES)} size={it.size ?? 'full'} arrive={!first} eager={first} w={it.w} align={it.align} />
               );
             }
             if (it.kind === 'row') {
               const cells = rowCells(it);
               const sum = cells.reduce((a, x) => a + x.grow, 0);
-              const maxvh = it.maxVh ? `;--maxvh:${it.maxVh}vh` : '';
+              // (a row with a width of its own is held by that, not by the window's height)
+              const maxvh = (it.w ? ';--maxvh:1000vh' : it.maxVh ? `;--maxvh:${it.maxVh}vh` : '') + (it.w ? `;--w:${it.w}` : '');
+              const sh = it.w ?? 1;
               if (cells.some((x) => x.under)) {
                 // Explicit widths from one row height H: H = (W - gaps + gap * sum(k of stacked cells)) / sum(k).
                 const ksum = cells.reduce((a, x) => a + x.k, 0);
                 const gku = cells.reduce((a, x) => a + (x.under ? x.k : 0), 0) * ROW_GAP_PX;
                 return (
-                  <div class="row-wrap" data-arrive-target>
+                  <div class="row-wrap" data-arrive-target data-w={it.w} data-align={it.align} style={it.w ? `--w:${it.w}` : undefined}>
                     <div class="row row--stacked" style={`--ksum:${ksum.toFixed(4)};--gku:${gku.toFixed(2)}px;--gaps:${(cells.length - 1) * ROW_GAP_PX}px${maxvh}`}>
                       {cells.map(({ c, k, under }) => (
                         <div class:list={['row__cell', { 'row__cell--stack': !!under }]} style={`--k:${k.toFixed(4)}`}>
@@ -878,10 +904,10 @@ const variants = local ? (room.variants ?? []) : [];
                 );
               }
               return (
-                <div class="row" data-arrive-target style={`--sum:${sum.toFixed(4)};--n:${cells.length}${maxvh}`}>
+                <div class="row" data-arrive-target data-w={it.w} data-align={it.align} style={`--sum:${sum.toFixed(4)};--n:${cells.length}${maxvh}`}>
                   {cells.map(({ c, ar, grow, small }) => (
                     <div class:list={['row__cell', { 'row__cell--small': small }]} style={`--grow:${grow.toFixed(4)};--ar:${ar.toFixed(4)}`}>
-                      {'id' in c ? <RoomPhoto {...photoProps(all.get(c.id)!, cellSizes(grow / sum, (cells.length - 1) * ROW_GAP_PX))} size="thumb" /> : <Fragment set:html={slotHtml[c.slot]} />}
+                      {'id' in c ? <RoomPhoto {...photoProps(all.get(c.id)!, cellSizes((sh * grow) / sum, (cells.length - 1) * ROW_GAP_PX))} size="thumb" /> : <Fragment set:html={slotHtml[c.slot]} />}
                     </div>
                   ))}
                 </div>
@@ -927,6 +953,8 @@ const variants = local ? (room.variants ?? []) : [];
       ))
     }
   </div>
+
+  {arrangeJson && <script type="application/json" data-arrange is:inline set:html={arrangeJson} />}
 
   <dialog class="viewer" data-viewer aria-label="Photograph viewer">
     <div class="viewer__frame">
@@ -1271,6 +1299,31 @@ const variants = local ? (room.variants ?? []) : [];
   }
   .row__cell--small {
     align-self: flex-end;
+  }
+  /* A photograph or row at a width of its own (room.ts Placed): that share of the column inside its 24 px margins,
+     centred or at its side. The rooms set their photographs to the column by their own rules; these come last. */
+  @media (min-width: 960px) {
+    .visit > :global(:is(.photo, .row, .row-wrap)[data-w]) {
+      box-sizing: border-box;
+      width: calc((100% - 48px) * var(--w) + 48px) !important;
+      padding-left: 24px !important;
+      padding-right: 24px !important;
+      margin-left: auto !important;
+      margin-right: auto !important;
+    }
+    .visit > :global(.row-wrap[data-w]) {
+      padding-left: 0 !important;
+      padding-right: 0 !important;
+    }
+    .visit > :global([data-w][data-align='left']) {
+      margin-left: 0 !important;
+    }
+    .visit > :global([data-w][data-align='right']) {
+      margin-right: 0 !important;
+    }
+    .visit > :global(.photo[data-w] .photo__stage) {
+      width: 100% !important;
+    }
   }
   /* A row with a slot stacked under a photo: one height H for the row, explicit widths. */
   .row-wrap {

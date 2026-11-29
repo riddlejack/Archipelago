@@ -49,11 +49,11 @@ export interface PairConfig {
  * (a story).
  */
 export type RoomItem =
-  | { kind: 'photo'; id: string; size?: 'full' | 'small' | 'sky' }
+  | ({ kind: 'photo'; id: string; size?: 'full' | 'small' | 'sky' } & Placed)
   | { kind: 'toggle'; ids: [string, string]; title: string }
   | { kind: 'duo'; ids: [string, string] }
   /** maxVh: the row's height cap (default 72vh); the Abisko ending uses a taller pair. */
-  | { kind: 'row'; cells: RowCell[]; maxVh?: number }
+  | ({ kind: 'row'; cells: RowCell[]; maxVh?: number } & Placed)
   | { kind: 'slot'; name: string }
   /** A small-caps divider inside a section ("The dogs, 23 March"). */
   | { kind: 'label'; text: string };
@@ -63,7 +63,17 @@ export type RoomItem =
  * row's height, bottom-aligned), or a slot the page fills (a video) with its aspect.
  * The cells of a row share one height: each is as wide as its aspect ratio asks.
  */
-export type RowCell = { id: string; small?: boolean; under?: RowUnder | RowUnderPhoto } | { slot: string; ar: number };
+export type RowCell = { id: string; small?: boolean; scale?: number; under?: RowUnder | RowUnderPhoto } | { slot: string; ar: number; scale?: number };
+
+/**
+ * A photograph or a row at a width of its own (the arranging page, tools/arrange): a share of the column inside its
+ * margins, centred unless it says a side. Desktop only; on a phone it is as wide as any other. A cell's `scale` is its
+ * share of its row's height.
+ */
+export interface Placed {
+  w?: number;
+  align?: 'left' | 'right';
+}
 
 /**
  * A second photograph stacked under a photo in its row cell (the Sand to sea room: the 1,549 px blue eyes strip under
@@ -244,11 +254,12 @@ export function resolvePair(pair: PairConfig, sets: readonly RoomSet[]): [Photo,
 /**
  * The room's layout, checked against what may be shown. Without a layout: one section
  * per visit holding its photos, then each pair as a toggle. With one: every photo it
- * names must be shown in this room (a trip of the room, displayable), and a photo may
- * appear once, except as the second side of a toggle.
+ * names must be shown in this room (a trip of the room, displayable; or a guest, moved in
+ * from another room on the arranging page), and a photo may appear once, except as the
+ * second side of a toggle.
  */
-export function roomLayout(room: RoomConfig, sets: readonly RoomSet[]): RoomSection[] {
-  const shown = new Map(sets.flatMap((s) => s.photos).map((p) => [p.id, p]));
+export function roomLayout(room: RoomConfig, sets: readonly RoomSet[], guests: readonly Photo[] = []): RoomSection[] {
+  const shown = new Map([...sets.flatMap((s) => s.photos), ...guests].map((p) => [p.id, p]));
   if (!room.layout) {
     const out: RoomSection[] = sets.map((s) => ({
       id: `visit-${s.trip.id}`,
@@ -275,7 +286,8 @@ export function roomLayout(room: RoomConfig, sets: readonly RoomSet[]): RoomSect
       else if (it.kind === 'duo') it.ids.forEach((id) => use(id));
       else if (it.kind === 'row') {
         // (six: the Sand to sea headscarves, one series of five portraits, and the worm-walk clip at their size)
-        if (it.cells.length < 2 || it.cells.length > 6) throw new RoomConfigError(`room ${room.id}: a row holds two to six cells`);
+        // (one: a clip left alone by the arranging page)
+        if ((it.cells.length < 2 && !it.cells.some((c) => 'slot' in c)) || !it.cells.length || it.cells.length > 6) throw new RoomConfigError(`room ${room.id}: a row holds two to six cells`);
         for (const c of it.cells) if ('id' in c) {
           use(c.id);
           if (c.under && 'id' in c.under) use(c.under.id);
