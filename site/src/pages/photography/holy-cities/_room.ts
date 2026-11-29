@@ -18,7 +18,7 @@
 import type { RoomConfig, RoomItem, RoomSection } from '../../../components/room/room';
 import type { Oklch } from '../../../lib/ambient';
 
-export const TITLE = 'Holy Cities';
+export const TITLE = 'Psalm'; // the room's name (Jack, November 29; Holy Cities until then)
 
 export const PHOTO = {
   // the dome of St Peter's from below: leads "The dome" (the room's opener until October 9, 2026, and still the old
@@ -258,7 +258,7 @@ export const ROWS: readonly Part[] = [
 export const SLOTS: Readonly<Record<string, string>> = {};
 
 /** The next room after Holy Cities, for the lab pages; the room itself takes it from lib/next-room.ts (Jack's order, review 9). */
-export const NEXT_ROOM_TITLE = 'Wyoming';
+export const NEXT_ROOM_TITLE = 'Sage';
 export const NEXT_ROOM_HREF = '/photography/wyoming/';
 
 /** The note beside a camera frame's time (the brief, "Time and place"): never "confirmed", never "unconfirmed". */

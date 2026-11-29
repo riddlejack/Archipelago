@@ -47,7 +47,7 @@ import { pageChangeScript } from '../../lib/page-change';
 import { DEV_TOOLS } from '../../lib/devtools';
 import '../../styles/page-change.css';
 import { share } from '../../lib/share';
-import { CONTROLS_TOUCH, DOOR, DOOR_LEAD, ENTER, FAULT, GLANCE, KEYS_MORE, LABEL, LABELS, LIVE, ORDER, OWNER, PROMPT, ROOM_CREDIT, ROOM_OF, SOURCES_HREF, SOURCES_LINK, STANDING, WAKING, WHERE } from '../../islands/page/words';
+import { CONTROLS_TOUCH, DOOR, DOOR_LEAD, ENTER, FAULT, GLANCE, KEYS_MORE, LABEL, LABELS, LIVE, ORDER, OWNER, PLACE, PROMPT, ROOM_CREDIT, ROOM_OF, SOURCES_HREF, SOURCES_LINK, STANDING, WAKING, WHERE } from '../../islands/page/words';
 import AboutPanels from '../../islands/page/AboutPanels.astro';
 import Explainer from '../../islands/page/Explainer.astro';
 import { TITLE as HOW } from '../../islands/page/explainer-words';
@@ -296,7 +296,7 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
       </div>
     </div>
 
-    <AboutPanels rooms={rooms.map((r) => ({ id: r.id, name: r.name }))} />
+    <AboutPanels rooms={rooms.map((r) => ({ id: r.id, name: PLACE[r.id] }))} />
     <Explainer />
 
     <PhotoSwitches />

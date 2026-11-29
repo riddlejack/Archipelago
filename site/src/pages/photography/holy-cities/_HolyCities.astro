@@ -16,7 +16,7 @@ import { content } from '../../../lib/content';
 import Colophon from './_Colophon.astro';
 // (The sundial, _Sundial.astro, left the rail on October 5, 2026: Jack could not read it. It stays in the tree with its lab page.)
 import Place from './_Place.astro';
-import { CARD_ABOVE, CARD_ABOVE_INK, CARD_PASSAGES, CHAPTERS, HOLD, OPENER, PHOTO, ROWS, SHOWN, STAND_INS, holyCitiesRoom, type RowGroup } from './_room';
+import { CARD_ABOVE, CARD_ABOVE_INK, CARD_PASSAGES, CHAPTERS, HOLD, OPENER, PHOTO, ROWS, SHOWN, STAND_INS, TITLE, holyCitiesRoom, type RowGroup } from './_room';
 import { nextRoom } from '../../../lib/next-room';
 import { ENDING_HEIGHT, ENDING_LINK_TOP, PASSAGE_HEIGHT as LIGHTS_HEIGHT } from './_candles';
 import { HEAD_TRACK_CSS } from './_rome-head';
@@ -37,7 +37,7 @@ const amb = initialAmbient(room, photos.filter((p) => p.id === OPENER));
 const SKY_HEX = '#dfe5ec';
 const opener = room.layout?.[0]?.groundColor;
 const startHex = opener ? oklchToHex(opener) : room.layout?.[0]?.ground === 'light' ? SKY_HEX : amb.hex;
-const title = 'Holy Cities · Photography · Jack Riddle';
+const title = `${TITLE} · Photography · Jack Riddle`;
 
 // The rail's dates: for each section, the first and last local date of its photographs (a part: of all its
 // sections'), as the other rooms print a visit ("7–9 February 2025"); the colophon's, the whole room's, which is also

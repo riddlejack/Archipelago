@@ -73,13 +73,13 @@ export const PAGES: readonly SitePage[] = [
   { key: 'island:australia', name: 'Australia', group: 'Islands', href: '/lab/islands/?island=australia' },
   { key: 'island:holy-cities', name: 'Vatican', group: 'Islands', href: '/lab/islands/?island=holy-cities' },
   { key: 'island:wyoming', name: 'Wyoming', group: 'Islands', href: '/lab/islands/?island=wyoming' },
-  { key: '/photography/abisko/', name: 'Abisko', group: 'Rooms', href: '/photography/abisko/' },
+  { key: '/photography/abisko/', name: 'Aurora', group: 'Rooms', href: '/photography/abisko/' },
   { key: '/photography/arrakis/', name: 'Arrakis', group: 'Rooms', href: '/photography/arrakis/' },
-  { key: '/photography/elevation/', name: 'Elevation', group: 'Rooms', href: '/photography/elevation/' },
+  { key: '/photography/elevation/', name: 'Summit', group: 'Rooms', href: '/photography/elevation/' },
   { key: '/photography/hallstatt/', name: 'Hallstatt', group: 'Rooms', href: '/photography/hallstatt/' },
-  { key: '/photography/australia/', name: 'Australia', group: 'Rooms', href: '/photography/australia/' },
-  { key: '/photography/holy-cities/', name: 'Holy Cities', group: 'Rooms', href: '/photography/holy-cities/' },
-  { key: '/photography/wyoming/', name: 'Wyoming', group: 'Rooms', href: '/photography/wyoming/' },
+  { key: '/photography/australia/', name: 'Surf', group: 'Rooms', href: '/photography/australia/' },
+  { key: '/photography/holy-cities/', name: 'Psalm', group: 'Rooms', href: '/photography/holy-cities/' },
+  { key: '/photography/wyoming/', name: 'Sage', group: 'Rooms', href: '/photography/wyoming/' },
 ];
 
 /** Old addresses of a room that forward to its page today, so an entry filed under either is found. */

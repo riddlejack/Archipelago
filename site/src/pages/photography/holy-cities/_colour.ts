@@ -92,7 +92,7 @@ const LAST_UP: [number, number] = [0.42, 0.6];
 export const COLOUR_LAST_AT = LAST_UP[0];
 const LAST_HOLD = 0.6;
 /** The next room after Holy Cities in Jack's order (review 9; the room takes it from lib/next-room.ts), for the lab page. */
-export const NEXT_ROOM_TITLE = 'Wyoming';
+export const NEXT_ROOM_TITLE = 'Sage';
 export const NEXT_ROOM_HREF = '/photography/wyoming/';
 /** The two frames of the Sagrada Família, and what share of the openings stay lit behind the other three. */
 export const COLOUR_FRAMES = { 'barcelona-20250310-001': FRAME_UTC.light, 'barcelona-20250310-003': FRAME_UTC.nave } as const;

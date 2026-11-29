@@ -127,13 +127,16 @@ const SIZES = photoSizes(room); // (wide: '100vw')
 const cellSizes = (share: number, gaps: number) =>
   wide ? `calc((100vw - 48px - ${gaps}px) * ${share.toFixed(4)})` : `(min-width: 960px) calc((100vw - 308px - ${gaps}px) * ${share.toFixed(4)}), 100vw`;
 const alt = (p: Photo) => p.title ?? p.place;
-const mapLabel = `Map of ${room.basemap?.water[0]?.name ?? room.title} with the recorded location of the photograph in view`;
 const firstId = order[0];
 // The site bar (../SiteBar.astro) stands in flow over the room's own ground. A room named here draws a scene behind
 // the bar's 56 px on its first screen, so the bar's words take the islands page's light inks and halo there.
 const SCENE_UNDER_BAR: readonly string[] = ['wyoming'];
 // This room's island, where it has one: the band's room names and the rail's way out (.rail__out) lead back to it.
 const island = (ISLAND_ORDER as readonly string[]).includes(room.id) ? (room.id as IslandId) : null;
+// the place the room is of, where a label names the land and not the room (Jack, November 29: the rooms' names are
+// their own, the places keep theirs)
+const placeName = island ? PLACE[island] : room.title;
+const mapLabel = `Map of ${room.basemap?.water[0]?.name ?? placeName} with the recorded location of the photograph in view`;
 const islandHref = island ? `${ISLANDS_HREF}?island=${island}` : ISLANDS_HREF;
 // (r10-wymount) The rooms whose arrival move runs on the compositor (the arrival's comment, below): a room that starts
 // long work on the page's thread at its first frame.
@@ -729,7 +732,10 @@ const variants = local ? (room.variants ?? []) : [];
           {room.titleNote ? (
             <div class="rail__titles">
               <h1 class="rail__title">{room.title}</h1>
-              <p class="rail__alt" lang={room.titleNote.lang}>{room.titleNote.text}</p>
+              <p class="rail__alt">
+                {room.titleNote.place && `${room.titleNote.place} · `}
+                <span lang={room.titleNote.lang}>{room.titleNote.text}</span>
+              </p>
             </div>
           ) : (
             <h1 class="rail__title">{room.title}</h1>
@@ -749,7 +755,7 @@ const variants = local ? (room.variants ?? []) : [];
               points={points}
               active={firstId}
               basemap={room.basemap}
-              label={`Shaded relief of the ${room.title} basin with the recorded location of the photograph in view`}
+              label={`Shaded relief of the ${placeName} basin with the recorded location of the photograph in view`}
               credit={reliefMap.credit}
               line={reliefMap.line}
               profile={reliefMap.profile}

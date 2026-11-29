@@ -76,10 +76,10 @@ export function clipAr(id: string): number {
 export function abiskoRoom(): RoomConfig {
   return {
     id: 'abisko',
-    title: 'Abisko',
+    title: 'Aurora', // the room's name (Jack, November 29); the place is Abisko
     // The Northern Sámi names: Ábeskovvu from the Institute for Language and Folklore (Isof), "Ortnamn på
     // samiska"; Duortnosjávri from Wikidata Q215818's Northern Sámi (se) label. Sources in the colophon.
-    titleNote: { text: 'Ábeskovvu', lang: 'se' },
+    titleNote: { place: 'Abisko', text: 'Ábeskovvu', lang: 'se' },
     mapLabels: [{ lon: 18.79, lat: 68.395, parts: [{ text: 'Torneträsk', lang: 'sv' }, { text: 'Duortnosjávri', lang: 'se' }] }],
     trips: ['abisko'],
     ambient: 'palette-live',

@@ -15,7 +15,7 @@ import type { RoomConfig, RoomItem } from '../../../components/room/room';
 import { content, type Photo } from '../../../lib/content';
 
 // (named Elevation and moved to /photography/elevation/ on October 29, 2026, his choice of the better name; /photography/high-places/ forwards there. The code keeps high-places as the room's id.)
-export const TITLE = 'Elevation';
+export const TITLE = 'Summit'; // the room's name (Jack, November 29; Elevation until then)
 export const SUBLINE = 'Hallstatt · Meteora';
 export const HREF = '/photography/elevation/';
 

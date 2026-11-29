@@ -31,7 +31,7 @@ import { content, type Photo, type Trip } from '../../../lib/content';
 import type { Oklch } from '../../../lib/ambient';
 import { DAY_GROUND } from './_day-ground';
 
-export const TITLE = 'Wyoming';
+export const TITLE = 'Sage'; // the room's name (Jack, November 29); the place is Wyoming
 export const HREF = '/photography/wyoming/';
 /** The rail's line under the title. The page may name the ranch (Jack approved it, October 5). */
 export const SUBLINE = 'Moosehead Ranch, below the Tetons';

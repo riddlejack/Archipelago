@@ -175,7 +175,8 @@ export function australiaRoom(): RoomConfig {
   const pair32 = reg.pairs['library-32'];
   return {
     id: 'australia',
-    title: 'Australia',
+    title: 'Surf', // the room's name (Jack, November 29); the place is Australia
+    titleNote: { text: 'Australia', lang: 'en' }, // the place, under the name as the other rooms say theirs
     trips: ['australia'],
     ambient: 'palette-live',
     night: { maxL: 0.19, maxC: 0.05 },
