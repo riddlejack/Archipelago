@@ -88,7 +88,7 @@ export function lakeDark(): RGB {
   const photos = water.photos as unknown as Record<string, { mid: number[] } | undefined>;
   let a = 0;
   let b = 0;
-  for (const id of ['hallstatt-feb-20250224-005']) {
+  for (const id of ['hallstatt-feb-20250224-007']) {
     const m = photos[id]?.mid;
     if (!m) continue;
     a += m[1] * Math.cos((m[2] * Math.PI) / 180);

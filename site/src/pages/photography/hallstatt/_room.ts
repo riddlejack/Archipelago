@@ -9,7 +9,7 @@ export const PHOTO = {
   setup: 'hallstatt-apr-20250428-002', // IMG_1917, inside Story A only
   houses: 'hallstatt-feb-20250224-002', // 2
   shoreline: 'hallstatt-feb-20250224-003', // 3
-  dusk: 'hallstatt-feb-20250224-005', // 5
+  dusk: 'hallstatt-feb-20250224-007', // 5
   classic: 'hallstatt-feb-20250224-001', // 6, pair with 1
   jack: 'hallstatt-feb-20250225-001', // 7, small
   cliff: 'hallstatt-feb-20250225-009', // DSC_9137, Jack's edit, November 27; beside 11

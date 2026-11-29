@@ -217,7 +217,7 @@ const meanLab = (cs: Lab[], ws?: number[]): Lab => {
 // November 27), a little more of its own blue than the frame's pixels hold at that depth, so it reads as blue-black
 // on a screen.
 const FEB_LAKE: Lab = (() => {
-  const from = ['hallstatt-feb-20250224-005'].map((id) => REC.photos[id]).filter(Boolean);
+  const from = ['hallstatt-feb-20250224-007'].map((id) => REC.photos[id]).filter(Boolean);
   const m = from.length ? meanLab(from.map((r) => lchLab(r.mid))) : lchLab([0.21, 0.017, 211]);
   const c = Math.hypot(m[1], m[2]) || 1;
   const k = 0.03 / c;

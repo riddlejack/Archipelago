@@ -38,7 +38,7 @@ export const SUBLINE = 'Moosehead Ranch, below the Tetons';
 export const TRIP = 'wyoming';
 
 /**
- * The forty, by frame (content ids). Titles are drafts (pipeline/config/selection.csv). Kinds of file:
+ * The forty-two, by frame (content ids). Titles are drafts (pipeline/config/selection.csv). Kinds of file:
  *   finished  Jack's file in the archive, or his Lightroom export in ~/Pictures/Lightroom Exports/wyoming/
  *   lr        STAND-IN: Lightroom's stored preview of his current edit (2,048 px), DSC_xxxx_lr-preview.jpg
  *   camera    STAND-IN: the camera's own JPEG from the NEF (unedited; the frame has no edit), DSC_xxxx_camera.jpg
@@ -57,7 +57,8 @@ export const PHOTO = {
   DSC_8551: 'wyoming-20250811-027', // DSC_8551, Jack's edit, November 27
   DSC_8630: 'wyoming-20250811-020', // finished (export)
   DSC_8454: 'wyoming-20250809-017', // lr
-  DSC_8462: 'wyoming-20250809-018', // lr
+  DSC_8462: 'wyoming-20250809-027', // DSC_8462, Jack's edit, November 29 (16:9)
+  DSC_8475: 'wyoming-20250810-001', // DSC_8475, Jack's export, November 29: the Tetons over a log fence, August 10
   DSC_8440: 'wyoming-20250809-016', // finished (export)
   IMG_3309: 'wyoming-20250811-022', // finished; the pixel-stretch portrait
   DSC_8047: 'wyoming-20250808-004', // finished (export)
@@ -66,15 +67,15 @@ export const PHOTO = {
   IMG_2360: 'wyoming-20250808-002', // finished (phone); the gate
   DSC_8056: 'wyoming-20250808-006', // lr
   IMG_2375: 'wyoming-20250808-001', // finished (phone); the river bend
-  IMG_2382: 'wyoming-20250809-004', // finished
+  DSC_8263: 'wyoming-20250809-024', // DSC_8263, Jack's edit, November 29, black and white (IMG_2382, the same frame, until then)
   IMG_2383: 'wyoming-20250809-006', // finished
   DSC_8259: 'wyoming-20250809-021', // DSC_8259, Jack's export, November 27: the wrangler in a black hat by the water
   DSC_8305: 'wyoming-20250809-022', // DSC_8305, Jack's edit, November 27
   DSC_8188: 'wyoming-20250809-020', // DSC_8188, Jack's edit, November 27
-  jacksonlakefishing2: 'wyoming-20250809-008', // finished (export of his TIF)
+  jacksonlakefishing2: 'wyoming-20250809-023', // jacksonlakefishing2, Jack's edit, November 29 (16:9)
   DSC_8152: 'wyoming-20250809-009', // lr
   IMG_3248: 'wyoming-20250809-011', // finished; the caterpillar, the warmer grade Jack marked (the first version used IMG_3289)
-  busybee: 'wyoming-20250809-014', // tif
+  busybee: 'wyoming-20250809-025', // busybee-luminar, Jack's export, November 29 (the TIF's own render until then)
   DSC_8104: 'wyoming-20250809-007', // camera
   DSC_8480: 'wyoming-20250811-012', // finished (export)
   DSC_8483: 'wyoming-20250811-013', // finished (export)
@@ -85,7 +86,8 @@ export const PHOTO = {
   IMG_2385: 'wyoming-20250811-017', // finished
   IMG_2386: 'wyoming-20250811-018', // finished
   IMG_3278: 'wyoming-20250811-002', // finished; the horse cut out against black
-  DSC_8574: 'wyoming-20250811-001', // finished; the frame the cut-out was made from
+  DSC_8574: 'wyoming-20250811-028', // DSC_8574, Jack's edit, November 29, black and white (3:2); the frame the cut-out was made from
+  DSC_8431: 'wyoming-20250809-026', // DSC_8431, Jack's export, November 29: a rider and the horses at a halt, August 9
 } as const;
 type Frame = keyof typeof PHOTO;
 
@@ -93,14 +95,12 @@ type Frame = keyof typeof PHOTO;
 export const STAND_INS: Readonly<Partial<Record<Frame, 'lr-preview' | 'camera' | 'from-tif'>>> = {
   DSC_8408: 'lr-preview',
   DSC_8454: 'lr-preview',
-  DSC_8462: 'lr-preview',
   DSC_8056: 'lr-preview',
   DSC_8152: 'lr-preview',
   DSC_8680: 'camera',
   DSC_8104: 'camera',
   newflowersfield2: 'from-tif',
   JacksonPixelStretch: 'from-tif',
-  busybee: 'from-tif',
 };
 
 /** The room's cover (the homepage reads it) and its opener: the river bend, the photograph the island's Enter cuts to
@@ -161,9 +161,11 @@ const RIDE: RoomItem[] = [
   row('DSC_8470', 'DSC_8680'),
   full('IMG_3236'),
   row('IMG_3278', 'DSC_8574'), // the horse: the cut-out, and the frame it was cut from, as two photographs
+  full('DSC_8431'), // added November 29: black and white, as his edit of the horse's whole frame above it
   slot(SLOTS.breathB),
   row('DSC_8551', 'DSC_8630'),
   row('DSC_8454', 'DSC_8462'),
+  full('DSC_8475'), // added November 29: the range from the valley floor, before the ranch gate
   // the grove keeps two to its row (Jack, October 5) beside the gate now that the lone tree is cut (his mark of
   // November 9, applied November 27); the four riders close the ride at full width
   row('IMG_3309', 'IMG_2360'),
@@ -176,7 +178,7 @@ const RIDE: RoomItem[] = [
 const WATER: RoomItem[] = [
   // the wrangler beside his portrait (DSC_8259, added November 27); Jack's edit of DSC_8305 is 2.35:1, which beside
   // DSC_8188 would be 284 px tall at 1440, so the range over the river goes full width after the bluff and the meadow
-  row('IMG_2382', 'DSC_8259'),
+  row('DSC_8263', 'DSC_8259'),
   row('IMG_2383', 'DSC_8188'),
   full('DSC_8305'),
   slot(SLOTS.cast),
@@ -275,7 +277,7 @@ const photoOf = (id: string): Photo => {
 export const SHOWN: readonly string[] = Object.values(PHOTO);
 
 /**
- * The photo records the room draws from: only its own forty. The trip holds other rows (the first version's frames,
+ * The photo records the room draws from: only its own. The trip holds other rows (the first version's frames,
  * and two older rows whose titles carry the ranch's name); they never reach this page.
  */
 export function roomPhotos(): Photo[] {

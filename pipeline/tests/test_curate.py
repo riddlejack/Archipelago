@@ -44,7 +44,7 @@ FLOWERS_CROP = "wyoming-20250809-002"  # same frame as -001 in another crop
 # about 300; the page tests run the pipeline on these only, as they did then.
 T3_PHOTOS = (
     "hallstatt-feb-20250224-001", "abisko-20250322-001", "abisko-20250322-002",
-    "morocco-20250403-028", "morocco-20250403-030", "morocco-20250403-003", "morocco-20250403-033",
+    "morocco-20250403-028", "morocco-20250403-030", "morocco-20250403-036", "morocco-20250403-033",
     "mallorca-20250406-001", "hallstatt-apr-20250427-001", "athens-meteora-20250504-001",
     "athens-meteora-20250504-002", "wyoming-20250809-001", "wyoming-20250809-002",
 )

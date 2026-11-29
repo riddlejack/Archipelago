@@ -63,7 +63,7 @@ export const PHOTO = {
   softRock1: 'australia-20260320-004',
   softRock2: 'australia-20260320-007',
   mainFalls: 'australia-20260320-001', // Untitled-34
-  silk: 'australia-20260319-002', // Untitled-8
+  silk: 'australia-20260319-004', // darkupshotwaterfall, Jack's edit, November 29, 16:9 (Untitled-8, the same frame, until then)
   longExposure: 'australia-20260320-003',
   zoomed: 'australia-20260320-008',
   tripod: 'australia-20260319-003', // IMG_4263

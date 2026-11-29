@@ -35,14 +35,14 @@ export const PHOTO = {
   prayerShawl: 'jerusalem-20250209-004', // DSC_7556
   threeMen: 'jerusalem-20250207-003', // DSC_7140
   handOnWall: 'jerusalem-20250207-002', // DSC_7030
-  manOnPhone: 'jerusalem-20250207-011', // DSC_7173, Jack's edit, November 27
+  manOnPhone: 'jerusalem-20250207-011', // DSC_7173, Jack's edit, November 29
   // Rome and the Vatican: Palm Sunday, 13 April
   cardinals: 'rome-first-20250413-017', // DSC_6994, Jack's edit, November 27 (a frame beside DSC_6992)
   facade: 'rome-first-20250413-001', // DSC_6834, Jack's edit of November 27 in the camera JPEG's frame (4 + 3 edge columns padded): the room's opener (OPENER below), not in Palm Sunday's rows
   foldingPalm: 'rome-first-20250413-013', // DSC_6838, Jack's edit, November 27
   cameraman: 'rome-first-20250413-014', // DSC_6917, Jack's edit, November 27
   throughPalms: 'rome-first-20250413-015', // DSC_6943, Jack's edit, November 27
-  crowdWithPalms: 'rome-first-20250413-016', // DSC_6944, Jack's edit, November 27
+  crowdWithPalms: 'rome-first-20250413-016', // DSC_6944, Jack's edit, November 29
   redStoles: 'rome-first-20250413-004', // DSC_6925, the full frame
   popeFrancis: 'rome-first-20250413-008', // DSC_7038-2, the full frame
   squareFull: 'rome-first-20250413-009', // DSC_7086, camera JPEG
@@ -57,14 +57,14 @@ export const PHOTO = {
   // Rome and the Vatican: 21 April
   nunsLeft: 'rome-second-20250421-002', // DSC_7216, camera JPEG
   nunsRight: 'rome-second-20250421-003', // DSC_7217, camera JPEG
-  bronzeDoor: 'rome-second-20250421-004', // DSC_7219, camera JPEG
+  bronzeDoor: 'rome-second-20250421-006', // DSC_7219, Jack's edit, November 29, black and white (4:5)
   altarRelief: 'rome-second-20250421-005', // DSC_7229, camera JPEG; place "the Vatican" only
   // Florence: the Duomo, 15 February
   coupleInCage: 'florence-20250215-009', // DSC_7682, Jack's edit, November 27
-  domeFromAcross: 'florence-20250215-008', // DSC_7666, Jack's edit, November 27
+  domeFromAcross: 'florence-20250215-008', // DSC_7666, Jack's edit, November 29
   lantern: 'florence-20250215-004', // DSC_7672
   flank: 'florence-20250215-006', // DSC_7703 (place "Florence": looks taken from the ground; Jack placed three frames on the bell tower)
-  duomoFacade: 'florence-20250215-007', // DSC_7715 (place "Florence", the same reason)
+  duomoFacade: 'florence-20250215-010', // DSC_7715, Jack's edit, November 29, 4:5 (place "Florence", the same reason)
   // The street: Jerusalem, the Old City
   twoMenAtStall: 'jerusalem-20250207-001', // DSC_6951
   heartOfRoses: 'jerusalem-20250207-006', // DSC_7175
@@ -89,7 +89,7 @@ export const PHOTO = {
   busker: 'vienna-20250203-001', // DSC_6727
   // Elsewhere
   palmaCathedral: 'mallorca-20250407-001', // DSC_6721, camera JPEG
-  sagradaNave: 'barcelona-20250310-002', // IMG_1223
+  sagradaNave: 'barcelona-20250310-003', // IMG_1223, Jack's edit, November 29 (3:2)
   sagradaLight: 'barcelona-20250310-001', // IMG_1191, upright as a browser shows the file
   brusselsSteps: 'brussels-20250124-001', // DSC_6267, the Lightroom edit (412B4247), not the camera copy
   georgiaCliffChurch: 'georgia-20250330-001', // IMG_1510
@@ -123,7 +123,6 @@ export const STAND_INS: readonly string[] = [
   PHOTO.museumStair,
   PHOTO.nunsLeft,
   PHOTO.nunsRight,
-  PHOTO.bronzeDoor,
   PHOTO.altarRelief,
   PHOTO.palmaCathedral,
 ];
