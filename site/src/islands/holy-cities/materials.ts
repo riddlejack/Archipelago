@@ -589,11 +589,11 @@ const PATINA = 0x96806c;
  *  outer bays are nearly as pale as the shafts: so the patina is lighter and pinker (`patina`, the share of it on the
  *  middle's flat faces `field`, on the outer bays `outer`, on the entablature `above`, on the attic `attic`), and what
  *  the relief hides is darkened less: `deep` and `openDeep` the colour and the sky's light where the relief occludes
- *  (`deepPil`, `openDeepPil` on the pilasters and capitals), `hid`, `openHid` and `openHidShaft` where it stands behind
- *  the front-most stone, `shut` and `pilShut` the patina where the bake finds it set back, `hollow`, `hollowSoot` and
+ *  (`deepPil`, `openDeepPil` on the pilasters and capitals), `openHid` where it stands behind the front-most
+ *  stone, `shut` and `pilShut` the patina where the bake finds it set back, `hollow`, `hollowSoot` and
  *  `hollowOpen` the capitals' hollows, `under` a face turned down, `south` and `southShaft` the light's fall from south
  *  to north (on a shaft it now runs the other way: his are lit evenly across). */
-const FACE = { patina: 0xb79f8a, field: 0.8, outer: 0.45, above: 0.45, attic: 0, deep: 0.18, deepPil: 0.05, hid: 0.04, openDeep: 0.27, openDeepPil: 0.12, openHid: 0.13, openHidShaft: 0.03, shut: 0.7, south: 0.1, southShaft: -0.1, hollow: 0.3, hollowSoot: 0.2, hollowOpen: 0.25, under: 0.22, pilShut: 0.1 } as const;
+const FACE = { patina: 0xb79f8a, field: 0.8, outer: 0.45, above: 0.45, attic: 0, deep: 0.18, deepPil: 0.05, openDeep: 0.27, openDeepPil: 0.12, openHid: 0.13, shut: 0.7, south: 0.1, southShaft: -0.1, hollow: 0.3, hollowSoot: 0.2, hollowOpen: 0.25, under: 0.22, pilShut: 0.1 } as const;
 // (round three, b3: at the last frame, his frame's camera, DSC_6834's wall field reads 136,116,99 and 121,105,92 where the
 // island's read 144,132,121 and 152,143,133: the old patina 0x9c8a7c was too blue for his warm tan, the "mauve" the
 // director saw. The patina is now less blue and a little darker; the shafts, which matched, are not touched.)
@@ -766,12 +766,12 @@ function travertine(o: { inscription?: boolean; paving?: boolean; hollows?: bool
   // the wall beside the fourth column 110 against 143 in the open field), and what stands behind the front-most stone
   // darker still
   const faceOcc = fl && o.tile !== 'shaft' ? clamp(fl.occ.mul(fl.on).mul(float(1).sub(top.mul(0.5))), 0, 1) : null;
-  const faceHid = fl ? fl.hidden.mul(fl.on) : null;
+  const faceHid = fl && o.tile !== 'shaft' ? fl.hidden.mul(fl.on) : null;
   // (the field's occlusion is 0.1 to 0.25 in the open wall, from the mouldings round it, and 0.45 to 0.55 beside a
   // column or under the entablature: the darkening starts above the open wall's)
   const faceDeep = faceOcc ? smoothstep(0.1, 0.6, faceOcc) : null;
-  if (faceDeep && faceHid) {
-    c = c.mul(float(1).sub(faceDeep.mul(o.hollows ? FACE.deepPil : FACE.deep))).mul(float(1).sub(faceHid.mul(FACE.hid)));
+  if (faceDeep) {
+    c = c.mul(float(1).sub(faceDeep.mul(o.hollows ? FACE.deepPil : FACE.deep)));
     // (carving round 3: his shade is a warm brown, 110,95,82 beside the fourth column, not a grey: the shift warm, was
     // toward blue 0.92, 0.96, 1)
     c = mix(c, c.mul(vec3(0.97, 0.93, 0.86)), smoothstep(0.3, 0.7, faceOcc!));
@@ -782,7 +782,7 @@ function travertine(o: { inscription?: boolean; paving?: boolean; hollows?: bool
   // (November 29) the shafts and the pilasters nearly neutral and paler (his 217,213,212), and a soffit's shade a warm
   // brown (his under the cornice 97,77,65)
   if (fl && o.hollows) c = c.mul(mix(vec3(1, 1, 1), o.tile === 'shaft' ? vec3(1.16, 1.135, 1.165) : vec3(1.22, 1.195, 1.215), fl.on));
-  if (fl && !o.hollows) c = c.mul(mix(vec3(1, 1, 1), vec3(0.64, 0.42, 0.3), under.mul(fl.on).mul(0.85)));
+  if (fl && !o.hollows) c = c.mul(mix(vec3(1, 1, 1), vec3(0.65, 0.45, 0.34), under.mul(0.85)));
   c = c.mul(float(1).sub(joint.mul(paving ? mix(float(0.28), float(0.1), paving) : 0.28)));
   if (paving) c = mix(c, paved(c, n), paving);
   const cut = o.inscription ? inscribed(n) : null;
@@ -815,7 +815,8 @@ function travertine(o: { inscription?: boolean; paving?: boolean; hollows?: bool
   // from the left, each shaft turning grey to its right)
   if (faceDeep) open = open.mul(float(1).sub(faceDeep.mul(o.hollows ? FACE.openDeepPil : FACE.openDeep)));
   if (hollow) open = open.mul(float(1).sub(hollow.mul(FACE.hollowOpen)));
-  if (fl && faceHid) open = open.mul(float(1).sub(faceHid.mul(o.tile === 'shaft' ? FACE.openHidShaft : FACE.openHid))).mul(fl.south.mul(o.tile === 'shaft' ? FACE.southShaft : FACE.south).add(1));
+  if (faceHid) open = open.mul(float(1).sub(faceHid.mul(FACE.openHid)));
+  if (fl) open = open.mul(fl.south.mul(o.tile === 'shaft' ? FACE.southShaft : FACE.south).add(1));
   m.aoNode = cut ? open.mul(cut.open) : open;
   // the letters' facets, in view space as the material's normal is
   if (cut && !CARVE_OLD) m.normalNode = normalize(cameraViewMatrix.mul(vec4(cut.normal, 0)).xyz);

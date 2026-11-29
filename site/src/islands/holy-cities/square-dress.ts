@@ -672,7 +672,7 @@ function soffitMaterial(): MeshStandardNodeMaterial {
   const bars = [CANOPY.east - 2.4, CANOPY.east - 5.4].flatMap((a) => [-5.0, -1.7, 1.7, 5.0].map((s) => smoothstep(0.08, 0.05, abs(ha.sub(a))).mul(smoothstep(0.72, 0.68, abs(hs.sub(s))))));
   const heat = bars.reduce((x, y) => x.add(y));
   // (lit from the square below as his is, 136,119,110 in his November 22 edit, a warm grey; the lamps and the heaters as they glow at 09:12)
-  m.emissiveNode = color(0x85736a).add(color(0xfff4e0).mul(lamp.mul(6))).add(color(0xff6a20).mul(heat.mul(1.6)));
+  m.emissiveNode = color(0x85736a).mul(float(1).sub(heat)).add(color(0xfff4e0).mul(lamp.mul(6))).add(color(0xff4a08).mul(heat));
   return m;
 }
 /** The canopy's white sheet (its tray, its posts and their brackets). The tray's inner faces, which his frame sees at
