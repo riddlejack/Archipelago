@@ -170,9 +170,9 @@ export function fanMaterial(): MeshStandardNodeMaterial {
  *  far down its inner side keeps to 0.3 m of white from the lawn beside it, less than the broadcast's plan has (his
  *  frame has no stone between the northern two to about 8 m down, where it opens: that much the nearer one's turf hides from
  *  where he stood). */
-export interface Wedge { side: 1 | -1; inner: readonly [number, number]; outer: readonly [number, number]; lap: number; from?: number; joins?: number }
+export interface Wedge { side: 1 | -1; inner: readonly [number, number]; outer: readonly [number, number]; lap: number; from?: number; joins?: number; met?: number }
 export const WEDGES: readonly Wedge[] = ([1, -1] as const).flatMap((side) => [
-  { side, inner: [LANE.out, LANE.rise], outer: [1.56, 0.07], lap: 1.8 },
+  { side, inner: [LANE.out, LANE.rise], outer: [1.56, 0.07], lap: 1.8, ...(side < 0 ? { met: 8.4 } : {}) },
   { side, inner: [1.45, 0.235], outer: [1.8, 0.352], lap: 1.2, ...(side < 0 ? { joins: 8.4 } : {}) },
   { side, inner: [1.85, 0.522], outer: [1.9, 0.665], lap: 1, ...(side < 0 ? { from: 8.3 } : {}) },
 ] as const);
@@ -190,9 +190,10 @@ const innerAt = (g: Wedge, x: number): number => {
   const beside = WEDGES[0].outer[0] + WEDGES[0].outer[1] * x + 0.3, t = Math.min(1, Math.max(0, (x - g.joins) / 3));
   return Math.min(line, beside + (line - beside) * t * t * (3 - 2 * t));
 };
-/** Whether a lawn runs up to the one beside it at x (version 6): its side there is turf like its top, not the dark cut edge,
- *  which drew a line between the northern two that his frame does not have. */
-const meets = (g: Wedge, x: number): boolean => g.joins !== undefined && x < g.joins + 0.6;
+/** Whether a lawn's inner side (j 0) or outer one (j COLS) runs along the lawn beside it at x (version 6; `joins` on the one,
+ *  `met` on the other): its side there is turf like its top, not the dark cut edge, which drew a line between the northern
+ *  two that his frame does not have. */
+const meets = (g: Wedge, x: number, j: number): boolean => { const to = j === 0 ? g.joins : j === COLS ? g.met : undefined; return to !== undefined && x < to + 0.6; };
 /** How far down its tread a point of the fan is: 0 under the nose above it to 1 at its own; and which tread. */
 const treadAt = (x: number, w: number): [number, number] => {
   const y = fanSurface(x, w);
@@ -251,7 +252,8 @@ export function fanGrass(world: ToWorld, o: { lift: number; rim: number; layers?
         const row = lines.map((q, j) => {
           const [x, w] = point(j, r, o.rim), i = innerAt(g, x), u = g.outer[0] + g.outer[1] * x;
           const along = Math.min(r, m - r) * ((q.x1 - q.x0) / m) * 0.8 + 0.04;
-          return at(g, x, w, lift, (j === 0 && !meets(g, x)) || j === COLS ? -o.rim : meets(g, x) ? Math.min(0.12 + w - i, u - w, along) : Math.min(w - i, u - w, along), l / n);
+          const side = j === 0 || j === COLS, turf = (k: number): number => (meets(g, x, k) ? 0.12 : 0);
+          return at(g, x, w, lift, side && !meets(g, x, j) ? -o.rim : Math.min(turf(0) + w - i, turf(COLS) + u - w, along), l / n);
         });
         if (last) for (let j = 0; j < COLS; j++) {
           const q = g.side > 0 ? [last[j], last[j + 1], row[j], row[j], last[j + 1], row[j + 1]] : [last[j], row[j], last[j + 1], row[j], row[j + 1], last[j + 1]];
@@ -263,7 +265,7 @@ export function fanGrass(world: ToWorld, o: { lift: number; rim: number; layers?
     if (o.skirt) {
       // round the lawn: down its inner side, across its foot, up its outer side, across its head
       const loop: [number, number, P3, boolean][] = [];
-      const go = (j: number, r: number, n3: P3): void => { const [x, w] = point(j, r, 0), turf = j === 0 && meets(g, x); loop.push([x, w, turf ? [0, 1, 0] : n3, turf]); };
+      const go = (j: number, r: number, n3: P3): void => { const [x, w] = point(j, r, 0), turf = meets(g, x, j); loop.push([x, w, turf ? [0, 1, 0] : n3, turf]); };
       for (let r = 0; r <= m; r++) go(0, r, [g.side * 0.8, 0.6, 0]);
       for (let j = 1; j < COLS; j++) go(j, m, [0, 0.6, 0.8]);
       for (let r = m; r >= 0; r--) go(COLS, r, [-g.side * 0.8, 0.6, 0]);
