@@ -50,6 +50,8 @@ my position in the crowd is also wrong". Both were so.
    near row of bollards, the fan's wedges and bushes, the canopy's corners and the men's heights in his frame as well as
    the columns: along -110.2, 15.6 m south, y 6.10, 24.09 degrees tall, roll -0.56: 9 m north of the October camera. A
    second solve made apart from it, from the day's broadcast seen from above, gives -110.6 and 14.4 m (its eye 4.7 m up;
-   the one kept is the one the front's heights ask for). What is left over: things near the ground (the guests' heads, the
+   the one kept is the one the front's heights ask for). The optical centre is row 1564: the NEF is the camera's own centred 16:9 crop (Nikon CropHiSpeed 5600x3728 cropped to 5600x3144 at
+   pixel 0,292), not a 525-row cut off the top as step 2 took it (the vanishing points with 1564 give 21.9 degrees right and 11.6 up at
+   29.8 mm). What is left over: things near the ground (the guests' heads, the
    kneelers, the sagrato's edge) come out 13 to 80 px of 5568 too high. The work, with its sources and licences, is in
    `docs/photography-run/islands/rome-colour-2026-11-29/LOG.md`.
