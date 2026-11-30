@@ -573,14 +573,16 @@ function garlands(f: Furnish): void {
 }
 
 /** The red marble on the two pilasters beside the loggia's window (version 6; facade.ts LOGGIA_MARBLE): eight courses
- *  each, deep red at the top and weathered pinker and paler at the foot, the north one paler throughout and bleached to a dull
- *  pink below its middle, with pale flakes along the joints. Each course's colour is DSC_6834's mean there, tuned to the model's
- *  light; the mottling and the flakes are scattered (not his). */
+ *  each, mottled from deep red to orange, with pale joints and white weathering that thickens to the foot, most of it on the
+ *  north one. Each course's mean (its red and its share of white together) is DSC_6834's there, tuned to the model's light;
+ *  where the mottling and the white patches fall is scattered (not his). */
 const MARBLES = {
   // the south (left) and the north (right), top course to foot (sRGB as photographed)
   1: [0x84554d, 0x833b35, 0x8b4037, 0x893a31, 0x8f4137, 0x924439, 0x9a4b3d, 0x9b4d41],
-  [-1]: [0xa55643, 0xa44e3c, 0xa04a3b, 0x9f4c3b, 0xa04e3d, 0xb0715d, 0xac6f5d, 0xaa6653],
+  [-1]: [0xa55643, 0xa44e3c, 0xa04a3b, 0x9f4c3b, 0xa04e3d, 0xac604c, 0xa7624f, 0xa95d48],
 } as const;
+/** the share of each course that has weathered white */
+const MARBLE_WHITE = { 1: [0.1, 0.03, 0.03, 0.04, 0.04, 0.05, 0.06, 0.08], [-1]: [0.05, 0.04, 0.05, 0.05, 0.06, 0.32, 0.36, 0.24] } as const;
 /** from photographed to the model's own light, which is a little stronger on the north one */
 const MARBLE_GAIN = { 1: [1.11, 1.04, 1.03], [-1]: [1.0, 0.97, 0.98] } as const;
 function loggiaMarbles(f: Furnish): void {
@@ -594,29 +596,32 @@ function loggiaMarbles(f: Furnish): void {
   for (const s of [-1, 1] as const) {
     MARBLES[s].forEach((hex, k) => {
       // (a course: a slab on the shaft's face, its front in cells of 3.5 cm whose vertices carry the mottling)
-      const top = y1 - k * h, foot = top - h + 0.012, flake = k === 0 && s > 0 ? 0.6 : s < 0 && k >= 5 ? 0.45 : 0.2;
+      const top = y1 - k * h, foot = top - h + 0.012, white = MARBLE_WHITE[s][k];
       const slab = new Mesh(), shade: number[] = [], pale: number[] = [];
+      // (the patches run down, as his do: the noise is stretched upright)
       for (let j = 0; j <= NY; j++) for (let i = 0; i <= NV; i++) {
         const v = a + 0.004 + ((b - a - 0.004) * i) / NV, y = foot + ((top - foot) * j) / NY;
         slab.vert([x + out, y, s * v], [1, 0, 0], v, y);
         const c1 = noise(v * 3 + s * 17, y * 2.2), c2 = noise(v * 11 + s * 5, y * 8), c3 = noise(v * 26 + s * 31, y * 21);
-        shade.push(0.8 + 0.2 * c1 + 0.14 * c2 + 0.08 * c3);
-        // flaked where two noises meet, more of it near the joints
-        const joint = Math.min(top - y, y - foot) < 0.09 ? 0.22 : 0;
-        pale.push(Math.max(0, Math.min(1, (c2 * 0.55 + c3 * 0.6 + joint + flake * 0.22 - 0.86) * 5)) * (0.25 + 0.75 * flake));
+        shade.push(Math.max(-1, Math.min(1, (c1 * 0.5 + c2 * 0.35 + c3 * 0.35 - 0.6) * 2.6)));
+        const joint = Math.min(top - y, y - foot) < 0.06 ? 0.14 : 0;
+        pale.push(noise(v * 7 + s * 41, y * 3.1) * 0.5 + noise(v * 19 + s * 23, y * 9) * 0.4 + c3 * 0.25 + joint);
       }
       for (let j = 0; j < NY; j++) for (let i = 0; i < NV; i++) {
         const q = j * (NV + 1) + i;
         if (s > 0) slab.quad(q, q + NV + 1, q + NV + 2, q + 1); else slab.quad(q, q + 1, q + NV + 2, q + NV + 1);
       }
-      const n0 = f.m.vertices, g = MARBLE_GAIN[s];
+      const n0 = f.m.vertices, g = MARBLE_GAIN[s], cut = [...pale].sort((p, q) => p - q)[Math.floor(pale.length * (1 - white))];
       f.put(slab, 0xffffff, 1, 0, M);
-      const lin = [16, 8, 0].map((sh, c) => Math.pow((((hex >> sh) & 255) * g[c]) / 255, 2.2)), dust = [0xc8, 0xa2, 0x92].map((c) => Math.pow(c / 255, 2.2));
-      for (let q = 0; q < shade.length; q++) for (let c = 0; c < 3; c++) f.col[(n0 + q) * 3 + c] = lin[c] * shade[q] * (1 - pale[q]) + dust[c] * pale[q];
+      const lin = [16, 8, 0].map((sh, c) => Math.pow((((hex >> sh) & 255) * g[c]) / 255, 2.2)), dust = [0xc2, 0xb4, 0xac].map((c) => Math.pow(c / 255, 2.2));
+      for (let q = 0; q < shade.length; q++) for (let c = 0; c < 3; c++) {
+        const p = Math.max(0, Math.min(0.6, (pale[q] - cut) * 4.5 + 0.22));
+        f.col[(n0 + q) * 3 + c] = lin[c] * (1 + [0.16, 0.46, 0.4][c] * shade[q]) * (1 - p) + dust[c] * p;
+      }
       // its edges, and the joint under it
       const flat = [16, 8, 0].reduce((o, sh, c) => o | (Math.min(255, Math.round(((hex >> sh) & 255) * g[c])) << sh), 0);
       f.put(box(x + out - 0.12, foot, Math.min(s * (a + 0.004), s * b), x + out, top, Math.max(s * (a + 0.004), s * b), ['x-', 'x+']), flat, 1, 0, M);
-      f.put(box(x + out - 0.12, top - h, Math.min(s * (a + 0.01), s * b), x + out - 0.012, foot, Math.max(s * (a + 0.01), s * b), ['x-', 'y-', 'y+']), 0x5c3a32, 1, 0, M);
+      f.put(box(x + out - 0.12, top - h, Math.min(s * (a + 0.01), s * b), x + out - 0.012, foot, Math.max(s * (a + 0.01), s * b), ['x-', 'y-', 'y+']), 0xa8796a, 1, 0, M);
     });
   }
 }
