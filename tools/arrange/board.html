@@ -24,10 +24,17 @@
   <p class="hint">Drop a photograph here to take it out of a room, then drag it into any room. Hold a photograph over a room's name to go there.</p>
   <div class="tray__list" data-held></div>
   <details><summary data-spare-title>Not in any room</summary><div class="tray__list" data-spare></div></details>
+  <details><summary data-inside-title>Drawn into this room</summary><p class="hint">These belong to a drawing, so they don't move.</p><div class="tray__list" data-inside></div></details>
+  <section class="edits">
+    <h2 data-edits-title>Edit still needed</h2>
+    <p class="hint">Click a photograph, then "Edit still needed" at the foot of the page (or press E). Nothing changes in the rooms.</p>
+    <div data-edits></div>
+    <button data-edits-copy hidden>Copy file names</button>
+  </section>
   <div class="keys">
     <p><b>Drag</b> a photograph: onto the left or right half of another to stand beside it, between rows to stand alone.</p>
     <p><b>Drag the corner</b> to resize. <b>⋮⋮</b> moves a whole row.</p>
-    <p><b>Arrows</b> move the chosen one. <b>+ −</b> resize. <b>Delete</b> sets it aside.</p>
+    <p><b>Arrows</b> move the chosen one. <b>+ −</b> resize. <b>Delete</b> sets it aside. <b>E</b> marks it as needing an edit.</p>
   </div>
 </aside>
 <div class="pick" data-pick hidden></div>

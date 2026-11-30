@@ -4,8 +4,8 @@
     arrange.get(handler) / arrange.post(handler)  -> True when it answered
 
 State (state_dir): <room>.json, one per room Jack has arranged ({"sections": {...}}, what site/src/components/room/
-arrange.ts reads through ARRANGE_DIR); log.jsonl, every save ever made; pieces/, the drawn pieces' sizes and pictures
-(measure.mjs). Nothing here writes to the repo.
+arrange.ts reads through ARRANGE_DIR); edits.json, the photographs he marked "edit still needed"; log.jsonl, every save
+and mark ever made; pieces/, the drawn pieces' sizes and pictures (measure.mjs). Nothing here writes to the repo.
 """
 import datetime, json, os, re, shutil, subprocess, tempfile, threading, urllib.parse
 
@@ -79,6 +79,26 @@ class Arrange:
             except FileNotFoundError: pass
         return out
 
+    def edits(self):
+        try: return json.load(open(os.path.join(self.state, 'edits.json')))
+        except FileNotFoundError: return {}
+
+    def write(self, path, d):
+        fd, tmp = tempfile.mkstemp(dir=self.state, prefix='.save-')
+        with os.fdopen(fd, 'w') as f: json.dump(d, f, indent=1, ensure_ascii=False)
+        os.replace(tmp, path)
+
+    def edit(self, m):
+        if not isinstance(m.get('id'), str) or not ID.fullmatch(m['id']) or not isinstance(m.get('on'), bool): raise ValueError('mark')
+        row = {k: str(m.get(k) or '')[:300] for k in ('file', 'title', 'room')}
+        with self.lock:
+            d = self.edits()
+            if m['on']: d.setdefault(m['id'], {**row, 'at': now()})
+            else: d.pop(m['id'], None)
+            self.log({'edit': m['id'], 'on': m['on'], **row})
+            self.write(os.path.join(self.state, 'edits.json'), d)
+        return d
+
     def tied(self):
         """Photographs a room's drawings are placed by: the ids (or the _room.ts names for them) the room's other files use."""
         src = os.path.join(self.wt, 'site/src/pages'); out = {}
@@ -121,7 +141,7 @@ class Arrange:
         if p == '/arrange/api/state':
             try: pieces = json.load(open(os.path.join(self.state, 'pieces/pieces.json')))
             except FileNotFoundError: pieces = {}
-            return self.send(h, {'rooms': {k: v[1] for k, v in ROOMS.items()}, 'saved': self.saved(), 'tied': self.tied(), 'pieces': pieces, 'building': self.building})
+            return self.send(h, {'rooms': {k: v[1] for k, v in ROOMS.items()}, 'saved': self.saved(), 'edits': self.edits(), 'tied': self.tied(), 'pieces': pieces, 'building': self.building})
         if p == '/arrange/api/build': return self.send(h, self.building)
         m = re.fullmatch(r'/arrange/pieces/([a-z0-9-]+\.jpg)', p)
         if m:
@@ -142,6 +162,7 @@ class Arrange:
                         self.building = {'state': 'building', 'at': now()}
                         threading.Thread(target=self.build, daemon=True).start()
                 return self.send(h, self.building)
+            if p == '/arrange/api/edit': return self.send(h, {'edits': self.edit(m)})
             room = m['room']
             if p != '/arrange/api/save' or room not in ROOMS: raise ValueError('room')
             sections = None if m.get('sections') is None else clean(m['sections'])
@@ -151,8 +172,5 @@ class Arrange:
             self.log({'room': room, 'sections': sections})
             if sections is None:
                 if os.path.exists(self.file(room)): os.remove(self.file(room))  # (every save is in log.jsonl)
-            else:
-                fd, tmp = tempfile.mkstemp(dir=self.state, prefix='.save-')
-                with os.fdopen(fd, 'w') as f: json.dump({'room': room, 'at': now(), 'sections': sections}, f, indent=1, ensure_ascii=False)
-                os.replace(tmp, self.file(room))
+            else: self.write(self.file(room), {'room': room, 'at': now(), 'sections': sections})
         return self.send(h, {'ok': True})

@@ -6,9 +6,9 @@
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const el = (tag, cls, props = {}) => Object.assign(document.createElement(tag), { className: cls ?? '', ...props });
   const copy = (x) => JSON.parse(JSON.stringify(x));
-  const S = { rooms: {}, order: [], at: null, photos: {}, held: [], drawn: new Set(), tied: {}, pieces: {}, sel: null, undo: [], redo: [], z: 0.42, dirty: new Set(), built: {} };
+  const S = { rooms: {}, order: [], at: null, photos: {}, held: [], drawn: new Set(), inside: {}, edits: {}, tied: {}, pieces: {}, sel: null, undo: [], redo: [], z: 0.42, dirty: new Set(), built: {} };
   const col = $('[data-col]'), stage = $('[data-stage]'), pick = $('[data-pick]'), status = $('[data-status]');
-  const pic = (id, w = 960) => `/photos/${id}/${w}.webp`;
+  const pic = (id, w = 960) => `/photos/${id}/${Math.min(w, S.photos[id]?.big ?? w)}.webp`;
   const ar = (id) => S.photos[id].w / S.photos[id].h;
 
   // --- the model: S.rooms[room].sections = [{ id, label, items: [...] }] -----------------------------------------------
@@ -20,6 +20,7 @@
     return null;
   };
   const locked = (id) => S.order.some((r) => S.rooms[r].opener === id);
+  const homeOf = (id) => S.order.find((r) => everyId(r).includes(id)) ?? null; // the room whose rows hold it
   const snap = () => ({ rooms: Object.fromEntries(S.order.map((r) => [r, copy(S.rooms[r].sections)])), held: copy(S.held) });
   const put = (s) => { for (const r of S.order) S.rooms[r].sections = copy(s.rooms[r]); S.held = copy(s.held); };
   const change = (fn) => {
@@ -47,6 +48,40 @@
   const stale = () => S.order.some((r) => JSON.stringify(asObj(r)) !== S.built[r]);
   addEventListener('beforeunload', (e) => { if (S.dirty.size) { flush(); e.preventDefault(); } });
 
+  // --- edit still needed: a mark on a photograph, kept apart from the orders (edits.json); it changes nothing in a room ----
+  const drawnIn = (id) => S.order.find((r) => S.inside[r].includes(id)) ?? null;
+  const needs = async (id, on = !S.edits[id]) => {
+    if (!S.photos[id]) return;
+    const before = S.edits, p = S.photos[id];
+    S.edits = { ...before }; if (on) S.edits[id] = { file: p.file, title: p.title }; else delete S.edits[id];
+    draw();
+    try { S.edits = (await post('/arrange/api/edit', { id, on, file: p.file, title: p.title, room: homeOf(id) ?? drawnIn(id) ?? '' })).edits; } catch (e) { S.edits = before; draw(); say(`The mark was not saved: ${e.message}`, true); }
+  };
+  const fileName = (id) => S.photos[id].file.replace(/\.[a-z]+$/i, '').split('__')[0].replace(/_(?:camera|edited|lr-preview|from-tif|lightroom-).*$/, '');
+  const edits = () => {
+    const ids = Object.keys(S.edits).filter((id) => S.photos[id]), box = $('[data-edits]');
+    $('[data-edits-title]').textContent = `Edit still needed (${ids.length})`;
+    $('[data-edits-copy]').hidden = !ids.length;
+    box.replaceChildren();
+    for (const r of [...S.order, null]) {
+      const order = r ? everyId(r) : [], of = ids.filter((id) => (homeOf(id) ?? drawnIn(id)) === r).sort((a, b) => order.indexOf(a) - order.indexOf(b));
+      if (!of.length) continue;
+      box.append(el('h3', '', { textContent: r ? S.rooms[r].title : 'In no room' }));
+      for (const id of of) {
+        const p = S.photos[id], row = el('div', 'need'), b = el('button', 'need__go'), say = el('span', '');
+        say.append(p.title ?? '', el('br'), fileName(id)); b.append(el('img', '', { src: pic(id, 480), alt: '', loading: 'lazy' }), say); b.title = `${p.title ?? ''}\n${p.file}`;
+        b.onclick = () => go(homeOf(id) ?? drawnIn(id) ?? S.at, id);
+        row.append(b, Object.assign(el('button', 'need__off', { textContent: 'Done', title: 'It has its edit: take it off the list' }), { onclick: () => needs(id, false) }));
+        box.append(row);
+      }
+    }
+  };
+  $('[data-edits-copy]').onclick = async (e) => {
+    const names = [...new Set(Object.keys(S.edits).filter((id) => S.photos[id]).map(fileName))].join(', '), b = e.currentTarget;
+    try { await navigator.clipboard.writeText(names); b.textContent = 'Copied'; } catch { prompt('The file names', names); }
+    setTimeout(() => { b.textContent = 'Copy file names'; }, 1600);
+  };
+
   // --- drawing -------------------------------------------------------------------------------------------------------------
   const words = (name) => name.replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
   const inner = () => (COL - 2 * PAD) * S.z;
@@ -70,7 +105,10 @@
     const tag = el('div', 'ph__tag');
     if (locked(id)) { d.classList.add('ph--lock'); tag.append(el('span', '', { textContent: 'Opens the room' })); }
     else if (S.tied[id]) tag.append(Object.assign(el('span', 'tied', { textContent: 'A drawing follows it' }), { title: S.tied[id].join(', ') }));
-    if (tag.children.length && !extra.tray) d.append(tag);
+    if (extra.tray) tag.replaceChildren();
+    if (S.edits[id]) tag.append(el('span', 'needs', { textContent: 'Edit needed' }));
+    if (tag.children.length) d.append(tag);
+    if (extra.inside) d.classList.add('ph--in');
     if (S.sel === id) d.classList.add('on');
     return d;
   };
@@ -123,6 +161,7 @@
     if (m.h > 1300) say.textContent += `, ${(m.h / WINH).toFixed(1)} screens`;
     const inside = (m.ids ?? []).filter((id) => S.photos[id] && S.drawn.has(id));
     if (inside.length) { const t = [...new Set(inside.map((id) => S.photos[id].title).filter(Boolean))]; say.textContent += t.length && t.length < 4 ? ` · ${t.join(', ')}` : ` · ${inside.length} photograph${inside.length > 1 ? 's' : ''}`; p.title += `\nThe photograph${inside.length > 1 ? 's' : ''} inside stay${inside.length > 1 ? '' : 's'} with it`; }
+    if (inside.some((id) => S.edits[id])) p.append(el('span', 'needs', { textContent: 'Edit needed' }));
     if (!shots?.length) { p.classList.add('piece--thin'); return p; }
     const w = COL / shots.length; p.style.height = `${Math.max(64, Math.min(tall, (w * WINH) / COL)) * S.z}px`;
     const strip = el('div', 'piece__shots'); for (const f of shots) { const x = el('i'); x.style.backgroundImage = `url(/arrange/pieces/${f})`; strip.append(x); } p.prepend(strip);
@@ -151,7 +190,7 @@
     });
     stage.scrollTop = top;
     for (const p of $$('.ph', col)) { const w = p.getBoundingClientRect().width / S.z; if (soft(p.dataset.id, w)) { let t = $('.ph__tag', p); if (!t) p.append((t = el('div', 'ph__tag'))); t.append(Object.assign(el('span', 'soft', { textContent: 'Soft at this size' }), { title: `The file is ${S.photos[p.dataset.id].w} px wide; on your laptop this size draws ${Math.round(w * 2)}` })); } }
-    tabs(); tray(); bar();
+    tabs(); tray(); edits(); bar();
     $('[data-undo]').disabled = !S.undo.length; $('[data-redo]').disabled = !S.redo.length; $('[data-reset]').disabled = isCoded(S.at);
   };
   const tabs = () => {
@@ -162,19 +201,31 @@
     const placed = new Set(S.order.flatMap(everyId));
     S.held = S.held.filter((id) => !placed.has(id));
     const spare = Object.keys(S.photos).filter((id) => !placed.has(id) && !S.held.includes(id) && !S.drawn.has(id));
+    const inside = S.inside[S.at].filter((id) => !placed.has(id) && !S.held.includes(id) && !spare.includes(id));
     $('[data-held]').replaceChildren(...S.held.map((id) => photo(id, { tray: true })));
     $('[data-spare]').replaceChildren(...spare.map((id) => photo(id, { tray: true })));
     $('[data-spare-title]').textContent = `Not in any room (${spare.length})`;
+    $('[data-inside]').replaceChildren(...inside.map((id) => photo(id, { tray: true, inside: true })));
+    const box = $('[data-inside]').closest('details'); box.hidden = !inside.length;
+    $('[data-inside-title]').textContent = `Drawn into ${S.rooms[S.at].title} (${inside.length})`;
   };
-  const go = (r, id) => { if (r !== S.at) { S.at = r; stage.scrollTop = 0; S.sel = null; history.replaceState(null, '', `?room=${r}`); draw(); } if (id) { S.sel = id; draw(); $(`.ph[data-id="${CSS.escape(id)}"]`, col)?.scrollIntoView({ block: 'center' }); bar(); } };
+  const go = (r, id) => { if (r !== S.at) { S.at = r; stage.scrollTop = 0; S.sel = null; history.replaceState(null, '', `?room=${r}`); draw(); } if (id) { S.sel = id; draw(); const e = $(`.ph[data-id="${CSS.escape(id)}"]`, col) ?? $(`.tray .ph[data-id="${CSS.escape(id)}"]`), d = e?.closest('details'); if (d) d.open = true; e?.scrollIntoView({ block: 'center' }); bar(); } };
 
   // --- the chosen photograph ------------------------------------------------------------------------------------------------
   const bar = () => {
-    const at = S.sel && where(S.sel), e = S.sel && $(`.ph[data-id="${CSS.escape(S.sel)}"]`, col);
-    if (!at || !e || at.r !== S.at || locked(S.sel) || drag) { pick.hidden = true; return; }
+    if (!S.sel || !S.photos[S.sel] || drag) { pick.hidden = true; return; }
+    const id = S.sel, at = where(id), e = $(`.ph[data-id="${CSS.escape(id)}"]`, col);
+    pick.replaceChildren(el('span', 'pick__name', { textContent: S.photos[id].title ?? S.photos[id].file }), el('i'));
+    const b = (t, fn, on, off) => { const x = el('button', '', { textContent: t, onclick: fn }); if (on !== undefined) x.setAttribute('aria-pressed', String(on)); x.disabled = !!off; pick.append(x); return x; };
+    b('Edit still needed', () => needs(id), !!S.edits[id]).classList.add('needs');
+    if (at && e && at.r === S.at && !locked(id)) { pick.append(el('i')); tools(at, b); }
+    if (homeOf(id) === S.at || S.inside[S.at].includes(id)) b('See it in the room', () => visit(`/photography/${S.paths[S.at]}/?see=${id}`));
+    pick.hidden = false;
+    const sr = stage.getBoundingClientRect(); // at the foot of the page, clear of every corner
+    pick.style.left = `${Math.max(sr.left + 8, sr.left + (sr.width - pick.offsetWidth) / 2)}px`;
+  };
+  const tools = (at, b) => {
     const it = at.it, one = it.kind === 'photo';
-    pick.replaceChildren(el('span', 'pick__name', { textContent: S.photos[S.sel].title ?? S.photos[S.sel].file }), el('i'));
-    const b = (t, fn, on, off) => { const x = el('button', '', { textContent: t, onclick: fn }); if (on !== undefined) x.setAttribute('aria-pressed', String(on)); x.disabled = !!off; pick.append(x); };
     const narrow = widthOf(it) < (COL - 2 * PAD) * 0.995;
     b('Left', () => change(() => { it.align = 'left'; }), it.align === 'left', !narrow);
     b('Centre', () => change(() => { delete it.align; }), !it.align, !narrow);
@@ -187,10 +238,6 @@
     const s = el('select', ''); s.append(el('option', '', { textContent: 'Move to…', value: '' }), ...S.order.filter((r) => r !== S.at).map((r) => el('option', '', { textContent: S.rooms[r].title, value: r })));
     s.onchange = () => { const id = S.sel, r = s.value; if (!r) return; change(() => { take(id); S.held = S.held.filter((x) => x !== id); const secs = S.rooms[r].sections, last = [...secs].reverse().find((x) => x.items.some((y) => idsOf(y).length)); const at2 = last.items.map((x, n) => (idsOf(x).length ? n : -1)).reduce((a, c) => Math.max(a, c), -1); last.items.splice(at2 + 1, 0, { kind: 'photo', id }); }); go(r, id); };
     pick.append(s);
-    b('See it in the room', () => visit(`/photography/${S.paths[S.at]}/?see=${S.sel}`));
-    pick.hidden = false;
-    const sr = stage.getBoundingClientRect(); // at the foot of the page, clear of every corner
-    pick.style.left = `${Math.max(sr.left + 8, sr.left + (sr.width - pick.offsetWidth) / 2)}px`;
   };
   addEventListener('resize', () => bar());
   const take = (id) => { const at = where(id); if (!at) return; const items = at.s.items; if (at.it.kind === 'photo') items.splice(items.indexOf(at.it), 1); else { const c = at.it.cells[at.ci]; if (c.under?.id) S.held.push(c.under.id); at.it.cells.splice(at.ci, 1); } };
@@ -205,7 +252,7 @@
     const size = e.target.closest('.size'), grip = e.target.closest('.grip'), ph = e.target.closest('.ph');
     if (size) return startSize(e, size);
     if (grip) { const it = grip.closest('.item'); drag = { row: { si: +it.dataset.si, ii: +it.dataset.ii, r: S.at }, id: $('.ph', it).dataset.id, x: e.clientX, y: e.clientY, started: false, from: it }; }
-    else if (ph) { const id = ph.dataset.id; if (locked(id)) { S.sel = null; pick.hidden = true; return; } drag = { id, x: e.clientX, y: e.clientY, started: false, from: ph }; }
+    else if (ph) { const id = ph.dataset.id; if (locked(id) || ph.matches('.ph--in')) { S.sel = id; return draw(); } drag = { id, x: e.clientX, y: e.clientY, started: false, from: ph }; }
     else { if (!e.target.closest('.pick, .bar, .tray')) { S.sel = null; $$('.ph.on').forEach((x) => x.classList.remove('on')); pick.hidden = true; } return; }
     e.preventDefault(); document.activeElement?.blur?.();
   });
@@ -341,6 +388,7 @@
     if (e.target.matches('input, select, textarea')) return;
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); return e.shiftKey ? step(S.redo, S.undo) : step(S.undo, S.redo); }
     if (e.key === 'Escape') { if (drag) { drag.ghost?.remove(); mark.remove(); drag = null; draw(); } else { S.sel = null; draw(); } return; }
+    if (S.sel && e.key.toLowerCase() === 'e' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat) { e.preventDefault(); return needs(S.sel); }
     const at = S.sel && where(S.sel); if (!at || at.r !== S.at || locked(S.sel)) return;
     const items = at.s.items, k = e.key;
     if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); change(() => aside(S.sel)); }
@@ -387,19 +435,23 @@
   (async () => {
     say('Reading the rooms');
     const st = await (await fetch('/arrange/api/state')).json();
-    S.tied = st.tied; S.pieces = st.pieces; S.paths = st.rooms; S.held = JSON.parse(localStorage.getItem('arrange-held') ?? '[]');
+    S.tied = st.tied; S.pieces = st.pieces; S.paths = st.rooms; S.held = JSON.parse(localStorage.getItem('arrange-held') ?? '[]'); S.edits = st.edits ?? {};
     for (const [r, path] of Object.entries(st.rooms)) {
-      const doc = new DOMParser().parseFromString(await (await fetch(`/photography/${path}/`, { cache: 'no-store' })).text(), 'text/html');
+      const html = await (await fetch(`/photography/${path}/`, { cache: 'no-store' })).text(), doc = new DOMParser().parseFromString(html, 'text/html');
       const j = JSON.parse($('[data-arrange]', doc).textContent);
       Object.assign(S.photos, j.photos);
-      const layoutIds = new Set(j.sections.flatMap((s) => s.items.flatMap(idsOf)));
-      for (const f of $$('[data-photo], img, source', doc)) { const id = f.dataset.photo ?? (f.getAttribute('srcset') ?? f.getAttribute('src') ?? '').match(/\/photos\/([a-z0-9-]+-\d{8}-\d{3})\//)?.[1]; if (id && !layoutIds.has(id)) S.drawn.add(id); }
+      const layoutIds = new Set([...j.sections, ...j.coded].flatMap((s) => s.items.flatMap(idsOf)));
+      S.inside[r] = [...new Set([...$$('[data-photo]', doc).map((f) => f.dataset.photo), ...[...html.matchAll(/\/photos\/([a-z0-9-]+-\d{8}-\d{3})\//g)].map((m) => m[1])])].filter((id) => !layoutIds.has(id));
+      for (const id of S.inside[r]) S.drawn.add(id);
       S.built[r] = JSON.stringify(Object.fromEntries(j.sections.map((s) => [s.id, s.items])));
       const saved = st.saved[r]?.sections;
       S.rooms[r] = { title: j.title, opener: j.opener, coded: j.coded, sections: copy(j.coded).map((s) => ({ ...s, items: saved?.[s.id] ?? s.items })) };
       S.order.push(r);
     }
     S.held = S.held.filter((id) => S.photos[id]);
+    const arranged = new Set(S.order.flatMap((r) => [...S.rooms[r].coded.flatMap((s) => s.items.flatMap(idsOf)), ...everyId(r)]));
+    for (const r of S.order) S.inside[r] = S.inside[r].filter((id) => S.photos[id] && !arranged.has(id)); // (a card for another room is that room's photograph)
+    for (const id of arranged) S.drawn.delete(id);
     const q = new URLSearchParams(location.search), z = localStorage.getItem('arrange-zoom') ?? '50';
     zoom.value = z; S.z = z / 100; S.at = S.order.includes(q.get('room')) ? q.get('room') : S.order[0];
     draw(); say(stale() ? 'Saved. Not yet in the rooms.' : '');
