@@ -543,7 +543,10 @@ RAISE = dict(pitch=48, fwd=0.3, up=0.15, x=-0.035, unbend=0.2)
 # his eyes are on its screen, up to `look` rad over level (November 7, the proxy review of the Vatican: from his eye
 # view his head read level and turned away under the camera, where a man shooting over a crowd looks up at its screen;
 # the camera and the lens stay where they were)
+# an island's own (OUTFITS `overhead`) goes over these for its build: the Vatican's since November 29, whose lens the
+# photograph puts 1.77 m over the paving (pipeline/holy_cities_vantage step 8): held up before his forehead, not over it
 OVERHEAD = dict(over=0.22, reach=2.19, fwd=0.0, pitch=10, tilt=0.55, shrug=0.8, tiptoe=0.11, toe_pitch=0.8, arch=0.15, look=1.05)
+OVERHEAD_USUAL, POLES_OVER_USUAL = dict(OVERHEAD), dict(POLES["over"])
 # in hand, a lens up to this much under his standing eye is taken at his eye, standing (m); more, and his knees give
 # and he leans in to it (the lead, November 6: the door's eye must be his lens's, to about 2 cm, on every island: at
 # 0.12 he stood 8 cm over Australia's and 21 cm over Wyoming's, the eye in his face as Enter and the visit end there)
@@ -608,7 +611,7 @@ def fit_height(P, kit, laf, ground, log=print):
     stand = eye_at(dict(down=straight_drop(P)) if kit == "tripod" else {})
     if kit == "hand" and target > stand + OVERHEAD["over"]:
         h = min(laf, OVERHEAD["reach"])
-        note = f"held up over his head, the lens at {h:.2f} m" + (f" (clamped from {laf:.2f}: past his reach)" if h < laf else "")
+        note = f"held up in both hands, the lens at {h:.2f} m" + (f" (clamped from {laf:.2f}: past his reach)" if h < laf else "")
         return {}, h + ground, note
     if kit == "hand" and stand - target > SCREEN_HOLD["under"]:
         return dict(down=SCREEN_HOLD["soft"], screen=laf + ground), None, f"framed on the screen: the camera level before his chest, the lens at {laf:.3f} m (his standing eye {stand:.3f})"
@@ -1587,6 +1590,10 @@ OUTFITS = {
               "white sneakers (shoes05)"),
     "holy-cities": dict(
         lens="18-300", kit="hand",
+        # (the camera up in both hands before his forehead, at arm's length, the lens 13 degrees up as the photograph
+        # looks, flat on his feet, his eyes up to its screen)
+        overhead=dict(over=0.0, fwd=0.15, pitch=-13, tilt=0.1, shrug=0.2, tiptoe=0.0, arch=0.04, look=0.5,
+                      poles=dict(r=(-0.75, -0.2, -0.7), l=(0.75, -0.2, -0.7))),
         suit="male_elegantsuit01", shoes="shoes04",
         colours=dict(jacket=("tint", (30, 38, 64)), shirt=("plain", (198, 216, 240)), legs=("tint", (54, 56, 62))),
         words="St Peter's Square, Palm Sunday 09:12, 15 C, before Mass: as in his headshot, a navy jacket over a "
@@ -2394,6 +2401,10 @@ def build_figure(island, styles=("clay",), log=print):
     style0 = styles[0]
     KIT = kit_anchors(of["lens"])
     FEET = of.get("feet", STANCE)
+    ov = dict(of.get("overhead", {}))
+    POLES["over"] = ov.pop("poles", dict(POLES_OVER_USUAL))
+    OVERHEAD.clear()
+    OVERHEAD.update(OVERHEAD_USUAL, **ov)
     spot = spot_of(island)
     GROUND = of.get("ground")
     if GROUND is not None and of.get("ground_for") and spot.get("feet"):

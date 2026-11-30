@@ -251,7 +251,7 @@ export const SITES: Record<string, VisitSite> = {
   // Hallstatt: on the landing behind him and up its steps, never out over the lake.
   // Its houses, churches and boathouses (town.ts, lakefront.ts, heroes.ts, maria.ts, boathouses.ts) hide the label.
   'high-places': { stop: [4.2, 0.9, 0.4], dip: 4, turn: 8, over: 1.6, drop: 1.5, warm: { stand: true, ground: true, r: 2.2, light: 0.6 }, hide: true, ownPath: true, hotR: 4, frameHim: 0.8, tops: /^(town|lakefront|churches|maria am berg|water's edge)$/ },
-  // The Vatican: over the crowd's heads behind him (he stands in the aisle with his camera raised over his head).
+  // The Vatican: over the crowd's heads behind him (he stands in the aisle, his camera held up before his forehead).
   'holy-cities': { stop: [3.2, -0.9, 0.45], dip: 4, turn: 8, over: 2.6, drop: 1.5, warm: { stand: true, ground: true, r: 1.8, light: 0.8 }, hide: true, ownPath: true, hotR: 3, frameHim: 0.5, labelFar: 35 },
   // Wyoming: in the sage on the bluff, behind him and to his right.
   wyoming: { stop: [2.9, -0.8, 0.5], dip: 3, turn: 8, over: 1.6, drop: 1.5, warm: { ground: true, r: 2.4, light: 0.6 }, hide: true, ownPath: true , frameHim: 0.5 },
@@ -286,10 +286,10 @@ export const SHOULDER: Record<string, ShoulderSite> = {
   // Hallstatt: crouched at the landing's edge over the camera at the water (over his shoulder, from above, is all his
   // back); low behind him on the landing to his right, him leaning down to it, the lake and the town beyond.
   'high-places': { at: [2.2, -1.0, 0.95], sx: 0.12, sy: -0.55, ay: 0.4, fov: [26, 46], over: 0.6, hold: 1.4 },
-  // The Vatican: up behind his raised camera over the crowd, its screen with the façade on it, the steps beyond (the
-  // eye 2.35 m over the paving since he stands on it, November 7; 2.8 on ?chair=on's chair: `over` lets both through,
-  // clear of the seated crowd's heads at about 1.3 m).
-  'holy-cities': { at: [1.0, 0, 0.2], sx: 0, sy: -0.65, ay: 0.0, fov: [20, 30], over: 2.2, hold: 1.8 },
+  // The Vatican: over his head from a little to his right, his camera held up before it (November 29: 1.77 m over the paving,
+  // where it was over his head at 2.2), its screen with the façade on it, the steps beyond (`over`: clear of the seated
+  // crowd's heads at about 1.3 m).
+  'holy-cities': { at: [0.9, -0.45, 0.65], sx: 0.12, sy: -0.6, ay: 0.1, fov: [20, 34], over: 2.2, hold: 1.8 },
   // Wyoming: over his right shoulder, the camera before his chest and its screen, the bend and the Tetons beyond.
   wyoming: { at: [1.2, -0.45, 0.35], sx: 0.12, sy: -0.55, ay: 0.4, fov: [24, 36], over: 1.2, hold: 1.8 },
   // (Australia none: his camera before his chest is under his arms and his back from every eye behind him tried; his

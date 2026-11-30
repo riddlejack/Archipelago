@@ -321,8 +321,16 @@ export const SAGRATO = { a0: -174.8, a1: -187.3 } as const;
 /** Where everyone faces: the altar under its canopy on the sagrato, on the door's axis (square-dress.ts ALTAR_A). */
 export const ALTAR: [number, number] = [ALTAR_A, AXIS_S];
 /** Where Jack stood for -001 (def.ts descent): his place is kept empty. */
-export const JACK: [number, number] = [-110.2, 15.63];
+export const JACK: [number, number] = [-110.4, 15.31];
 const awayFromJack = (a: number, s: number): boolean => Math.hypot(a - JACK[0], s - JACK[1]) > 1.2;
+/** Whether a head `y` (world) at a place between him and the steps would come up into the foot of his frame: its lower
+ *  edge looks 1.2 degrees up from a lens 1.8 m over the paving (def.ts descent), and DSC_6834 has nobody in it there. */
+const inHisFrame = (a: number, s: number, y: number): boolean => {
+  if (a < PLATFORM.east || a > JACK[0]) return false;
+  const c = Math.cos(22.53 * (Math.PI / 180)), n = Math.sin(22.53 * (Math.PI / 180));
+  const ahead = (JACK[0] - a) * c + (JACK[1] - s) * n, across = (a - JACK[0]) * n - (s - JACK[1]) * c;
+  return ahead > 0.4 && Math.abs(across) < 0.4 * ahead + 0.3 && y > 5.05 + 0.0145 * ahead;
+};
 
 export interface Who {
   a: number;
@@ -520,7 +528,7 @@ export function layout(people = 0, seed = 413): { who: Who[]; seats: number; sea
     // (no palm stands up into the foot of his frame from between him and the steps: DSC_6834 has none, and one leaned
     // into the model's last frame; that sitter has a sprig. November 29)
     if (w.holds === 1 && w.a < JACK[0] && Math.hypot(w.a - JACK[0], w.s - JACK[1]) < 30 && Math.abs(Math.atan2(JACK[1] - w.s, JACK[0] - w.a) - 0.399) < 0.4) w.holds = 2;
-    if (w.gone || crowdClear(w.a, w.s, w.pose === 0 ? 0.35 : 0.45)) continue;
+    if (w.gone || (crowdClear(w.a, w.s, w.pose === 0 ? 0.35 : 0.45) && !(w.pose !== 2 && inHisFrame(w.a, w.s, w.y + (w.pose === 0 ? 1.84 : 1.4) * w.scale + (w.hatKind ? 0.08 : 0))))) continue;
     w.gone = true;
     if (w.pose !== 0) goneSeats++;
     if (w.pose === 1) seated--;
@@ -625,6 +633,8 @@ function sagratoPeople(seed: number): { who: Who[]; seats: number; seated: numbe
     const s = B.s0 + B.step * r;
     sit(a, s, standY(a, s), B.side < 0 ? -Math.PI / 2 : Math.PI / 2, B.who, lot(a, s) < B.share);
   }
+  // (the man seated behind the white draped table at the left edge of his -001)
+  sit(-153.4, 13.6, standY(-153.4, 13.6), 0, 'guest', true);
   for (const G of SINGERS) {
     const A = SINGERS_AT, dir = Math.sign(G.s1 - G.s0), n = Math.floor(Math.abs(G.s1 - G.s0) / A.pitch);
     for (let j = 0; j < A.tiers; j++) for (let i = 0; i < n; i++) {

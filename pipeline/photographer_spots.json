@@ -81,21 +81,21 @@
     },
     "holy-cities": {
       "kit": "hand",
-      "lensAboveFeet": 2.19,
+      "lensAboveFeet": 1.77,
       "status": "picked",
-      "evidence": "Under the door's eye (pipeline/holy_cities_vantage/fit.py: columns, astragals at 24.23 m and the sagrato's edge, 3.3 px rms), in the Palm Sunday seat sectors at 09:12. Every variant of the fit puts the lens 2.6 to 2.9 m over the surveyed paving (3.29 m there); holding it to 1.75 m costs 20 px on the columns, and the lens's distortion moves those points by about 3 px, so the height is the photograph's, not the fit's error. Nobody reaches 2.6 m from the paving; standing on one of the sectors' chairs (seat 0.455 m: holy-cities/jack-chair.ts adds one under him, only while he is on) with the camera raised over the crowd's heads it is 2.64: the lens 2.19 m over his feet, arms up, looking up at the screen. Fallback if the figure cannot raise it: on the chair, camera at his eye (1.62; the lens 0.55 m under the fit's).",
-      "pose": "overhead",
+      "evidence": "Under the door's eye (pipeline/holy_cities_vantage step 8, November 29), in the Palm Sunday seat sectors at 09:12, standing on the paving. The lens 1.77 m over the surveyed paving (3.28 m there), 1.79 +-0.12 from seven readings of his frame (docs/photography-run/islands/rome-colour-2026-11-29/LOG.md): the front stands on plinths about 0.95 m high, which the model left out, so every older fit (2.6 to 2.9 m) was about a metre too high. His own words (\"walked into the crowd and raised my camera over my head\") fit a camera held up before his forehead at arm's length, the lens 13 degrees up. Standing with the camera at his eye (about 1.7 m) fits as well; seated with the arms up (about 1.75 m) too.",
+      "pose": "held up",
       "feet": [
-        -25.351,
-        3.749,
-        38.641
+        -15.509,
+        3.28,
+        39.99
       ],
-      "heading": 152.14,
-      "on": "jack chair seat",
+      "heading": 157.47,
+      "on": "the paving",
       "doorEye": [
-        -25.217,
-        5.939,
-        38.462
+        -15.308,
+        5.05,
+        39.598
       ]
     },
     "wyoming": {

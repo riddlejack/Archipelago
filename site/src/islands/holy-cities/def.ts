@@ -478,19 +478,20 @@ export function holyCities(search = ''): IslandDef {
       far: 30000,
     },
     // the door (the manual, DESCENT): where Jack stood for "The façade before Mass" (rome-first-20250413-001,
-    // DSC_6834, 09:12, 32 mm on the D7500): along -110.2 from the obelisk, 15.6 m south of the axis, the lens 2.9 m over
-    // the paving. Solved again on November 29 (the log, rome-colour-2026-11-29), with everything on the door's axis and
-    // two frames of the day's broadcast beside it; a second solve by the plan alone gives -110.6, 14.4 m. (It was -111.5,
-    // 25.2 m from October, 9 m too far south: pipeline/holy_cities_vantage/README.md.) The target is through the photograph's centre, the field of view its vertical
+    // DSC_6834, 09:12, 31 mm on the D7500): along -110.4 from the obelisk, 15.3 m south of the axis, the lens 1.77 m over
+    // the paving, looking 13.1 degrees up and 21.2 right of the front's normal. Solved on November 29 (the log,
+    // rome-colour-2026-11-29) with the front's columns on their plinths: without them every fit set the lens 2.6 to 2.9 m
+    // up and the platform's edge, which hides the portico's steps in his frame, did not. (Before: -110.2, 15.6, 2.8 m; from
+    // October -111.5, 25.2 m, 9 m too far south: pipeline/holy_cities_vantage/README.md.) The target is through the photograph's centre, the field of view its vertical
     // one, the roll its own. The hour stays 10:15 (the lead's call): the descent does not change the light.
     // It ends on the core's cut (the manual, THE CUT) to that photograph, named here because the room still opens
     // on its old cover (Jack, October 8, 20:50: the rooms stay as they are for now); the target through the
     // photograph's centre and its vertical field of view are the cut's "fov about the middle".
     descent: {
-      position: [-15.633, 6.104, 39.805],
-      target: [22.49, 25.441, -50.599],
-      fov: 24.092,
-      roll: -0.564,
+      position: [-15.308, 5.05, 39.598],
+      target: [22.014, 27.669, -50.377],
+      fov: 23.708,
+      roll: -0.884,
       seconds: 4,
       arrival: 'cut',
       photo: { id: 'rome-first-20250413-001' },

@@ -274,10 +274,14 @@ export const FAN_BUSHES: readonly (readonly [number, number, number])[] = (() =>
     [6.7, 1.8, 1.0], [11.4, 2.2, 1.1], [15.8, 2.6, 1.0], [19.5, 3.0, 1.05],
   ];
   // (the nine in his frame stand on its own rays, within half a metre of the plan)
-  const his: [number, number, number][] = [[5.65, 5.35, 0.95], [8.4, 7.15, 1.1], [4.9, 3.15, 0.66], [8.4, 4.0, 0.98], [7.0, 1.67, 0.82], [12.8, 5.3, 1.0], [11.5, 1.9, 1.12], [7.6, -2.3, 0.78], [5.6, -3.35, 0.78]];
+  // (version 5, with his lens at its solved height: each within 0.4 m of the plan the broadcast gives, and 0.64 to 0.9 m tall
+  // where the camera a metre too high had made them 0.66 to 1.12)
+  const his: [number, number, number][] = [[6.47, 5.75, 0.93], [9.2, 7.42, 0.86], [5.6, 3.47, 0.68], [9.29, 4.48, 0.83], [7.79, 2.25, 0.78], [13.0, 5.3, 0.8], [11.9, 2.24, 0.84], [7.87, -2.11, 0.86], [5.17, -3.75, 0.78]];
   const south = [0, 1, 3, 4, 7, 5, 8], north = [7, 3], mirror = ([x, w, h]: [number, number, number]): [number, number, number] => [x, -w, h];
   const rest = (seen: number[]): [number, number, number][] => all.filter((_, k) => !seen.includes(k));
-  return [...his, ...rest(south), ...rest(north).map(mirror)];
+  // (and none on the north side where his frame shows bare grass: the outermost's foot and the second's would stand at its
+  // right edge, so the outermost is left out and the second stands a step further out; version 5)
+  return [...his, ...rest(south), ...rest(north).filter((b) => b !== all[0]).map((b) => mirror(b === all[4] ? [b[0], b[1] + 0.6, b[2]] : b))];
 })();
 /** A bush: olive stems set close, a ring of short ones sunk at its foot and a tall one in the middle of them, so it is
  *  pointed and leafy to its foot (his: a cone about 0.8 m across there): what to set down for one of height h, as [kind,

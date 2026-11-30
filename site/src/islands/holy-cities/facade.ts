@@ -18,8 +18,9 @@
 //    loggia's windows round-headed, their balconies' floors at about 17.2 m and their heads just under the
 //    capitals, each under a curved or a pointed pediment in turn; the bay between the last column and the first
 //    pilaster with a niche in a pedimented frame below and a blind round-headed niche above; the tall round arch
-//    at the end, 6.2 m wide and 12.5 m to its crown. Measured on the frame against the column's 27.48 m, by eye
-//    and without a fitted camera: good to about a metre.
+//    at the end. Measured on the frame against the column's 27.48 m, by eye and without a fitted camera: good to about a
+//    metre. (Version 5, November 29, 2026: every level read again through the camera solved with the lens's bend, with
+//    the order on its plinths (basilica-order.ts LEVELS); the numbers above are the old reading.)
 //  - The figures from behind and the two clocks: DSC_7159. The Redeemer's cross stands at his left hand.
 //  - The outer doors (22 m either side) are hidden in his frame by the altar's canopy: square-headed between
 //    columns, as the Vatican's "five entrances" are usually drawn. Not from his photograph.
@@ -70,9 +71,13 @@ export const GATE = (PILASTERS[0] + PILASTERS[1]) / 2;
 export const PASSAGE = 9;
 const CLOCK = 47.9;
 /** The entablature where it rides over the columns. */
-const FRONT_ENT: P2[] = [[0, L.order], [1.95, L.order], [1.95, 28.3], [2.0, 28.3], [2.0, 29.3], [2.05, 29.3], [2.05, 31.2], [2.2, 31.2], [2.4, 31.5], [2.4, 31.75], [3.3, 32.3], [3.5, 32.9], [3.5, L.entablature], [0, L.atticFoot]];
-/** Levels of the storeys behind the order, metres above the floor. */
-const Y = { band: 11.6, mezz: [13.6, 15.6] as [number, number], balcony: 17.2, rail: 18.45, attic: [36.4, 40.6] as [number, number], parapet: 44.3, railFoot: 45.24 };
+const FRONT_ENT: P2[] = [[0, L.order], [1.95, L.order], [1.95, 29.45], [2.0, 29.45], [2.0, 30.5], [2.05, 30.5], [2.05, 32.6], [2.2, 32.6], [2.4, 32.85], [2.4, 33.05], [3.3, 33.4], [3.5, 33.85], [3.5, L.entablature], [0, L.atticFoot]];
+/** Levels of the storeys behind the order, metres above the floor. (Version 5: read off DSC_6834 with the order on its
+ *  plinths, each 0.35 to 1.1 m higher than the November 24 reading, which had the columns on the floor.) */
+const Y = { band: 12.6, mezz: [13.95, 15.75] as [number, number], balcony: 18.0, rail: 19.6, attic: [36.9, 40.6] as [number, number], parapet: 44.3, railFoot: 45.24 };
+
+/** (Version 5) The outer bays' niche: the opening's sill. */
+const NICHE_SILL = 4.1;
 
 interface Bay {
   /** metres from the axis */
@@ -89,11 +94,11 @@ interface Bay {
   attic: number;
 }
 const BAYS: Bay[] = [
-  { v: 0, low: { kind: 'door', half: 2.45, top: 10.7 }, mezz: 0, win: { half: 1.65, crown: 24.2, curved: true }, attic: 0 },
-  { v: 8.9, low: { kind: 'arch', half: 1.7, top: 7.9 }, mezz: 1.4, win: { half: 1.3, crown: 24.0, curved: false, shell: true }, attic: 0 },
-  { v: 21.97, low: { kind: 'door', half: 2.25, top: 10.2 }, mezz: 1.4, win: { half: 1.5, crown: 24.1, curved: true }, attic: 1.35 },
-  { v: (27.08 + 38.7) / 2, low: { kind: 'niche', half: 1.0, top: 8.4 }, mezz: 0, win: { half: 1.15, crown: 23.3, blind: true, curved: false, shell: true }, attic: 1.1 },
-  { v: GATE, low: { kind: 'gate', half: 3.5, top: 14.8 }, mezz: 0, win: { half: 1.45, crown: 24.0, curved: true }, attic: 1.35 },
+  { v: 0, low: { kind: 'door', half: 2.45, top: 11.3 }, mezz: 0, win: { half: 1.65, crown: 25.95, curved: true }, attic: 0 },
+  { v: 8.9, low: { kind: 'arch', half: 1.7, top: 7.4 }, mezz: 1.4, win: { half: 1.3, crown: 25.85, curved: false, shell: true }, attic: 0 },
+  { v: 21.97, low: { kind: 'door', half: 2.25, top: 11.3 }, mezz: 1.4, win: { half: 1.5, crown: 25.95, curved: true }, attic: 1.35 },
+  { v: (27.08 + 38.7) / 2, low: { kind: 'niche', half: 1.0, top: 10.3 }, mezz: 0, win: { half: 1.15, crown: 26.05, blind: true, curved: false, shell: true }, attic: 1.1 },
+  { v: GATE, low: { kind: 'gate', half: 3.5, top: 16.35 }, mezz: 0, win: { half: 1.45, crown: 25.8, curved: true }, attic: 1.35 },
 ];
 
 /** The wall's face at v. */
@@ -397,7 +402,7 @@ function pedimentOver(m: Mesh, c: number, y: number, a: number, h: number, curve
 function holesOf(b: Bay, c: number): { order: Hole[]; attic: Hole[] } {
   const order: Hole[] = [], attic: Hole[] = [];
   const lo = b.low;
-  if (lo.kind === 'niche') order.push({ s0: c - lo.half, s1: c + lo.half, y0: 3, y1: lo.top, depth: 0.9, niche: true });
+  if (lo.kind === 'niche') order.push({ s0: c - lo.half, s1: c + lo.half, y0: NICHE_SILL, y1: lo.top, depth: 0.9, niche: true });
   // the gates at the ends open from the ramps' paving beside the platform (levels.ts), the doors from the floor
   else order.push({ s0: c - lo.half, s1: c + lo.half, y0: lo.kind === 'gate' ? L.ground : 0, y1: lo.top, depth: lo.kind === 'gate' ? PASSAGE : 3.5 });
   if (b.mezz) order.push({ s0: c - b.mezz, s1: c + b.mezz, y0: Y.mezz[0], y1: Y.mezz[1], depth: 0.6 });
@@ -411,12 +416,16 @@ function holesOf(b: Bay, c: number): { order: Hole[]; attic: Hole[] } {
 function dress(b: Bay, c: number, stone: Mesh, dark: Mesh, bal: Mat4[]): void {
   const lo = b.low, w = b.win;
   if (lo.kind === 'door') {
-    // its own two columns, the lintel they carry and the cornice over it
+    // its own two columns, on plinths as high as the giant ones' (version 5), the lintel they carry and the cornice over it
     const d = 0.85, hc = lo.top - 0.1;
-    for (const s of [-1, 1]) stone.add(smallColumn(d, hc), matTranslate(plane(c) + 0.6, 0, c + s * (lo.half + 0.62)));
+    for (const s of [-1, 1]) {
+      const z = c + s * (lo.half + 0.62);
+      stone.add(smallColumn(d, hc - L.base), matTranslate(plane(c) + 0.6, L.base, z));
+      stone.add(box(plane(c), 0, z - 0.64, plane(c) + 1.24, L.base, z + 0.64, ['y-', 'x-']));
+    }
     stone.add(block(c - lo.half - 1.25, c + lo.half + 1.25, hc, Y.band - 0.25, 1.15));
     stone.add(block(c - lo.half - 1.45, c + lo.half + 1.45, Y.band - 0.25, Y.band + 0.2, 1.4));
-    if (b.v === 0) frame(stone, c, 2.5, 12.7, 16.2, 0.3, 0.2);
+    if (b.v === 0) frame(stone, c, 2.5, 13.35, 16.4, 0.3, 0.2);
   } else if (lo.kind === 'gate') gate(stone, dark, c, lo.half, lo.top);
   else if (lo.kind === 'arch') {
     // (round 3) its archivolt moulded down to the floor, the garlands over it, a ledge, and the relief panel
@@ -425,28 +434,28 @@ function dress(b: Bay, c: number, stone: Mesh, dark: Mesh, bal: Mat4[]): void {
     moulding(stone, FRONT(c), [[c - r, 0], ...arc(c, spring, r, 180, 0, 16), [c + r, 0]], scaled(ARCHITRAVE, 1.3, 1.35), [c, spring]);
     for (const s of [-1, 1]) stone.add(block(c + s * (r - 0.05), c + s * (r + band + 0.15), spring - 0.35, spring, 0.34));
     archGarlands(stone, c, r, lo.top);
-    ledge(stone, c, c - 2.3, c + 2.3, 8.72, scaled(CORNICE, 0.34, 0.36));
-    doorRelief(stone, c, 1.75, 9.2, 10.95);
+    ledge(stone, c, c - 2.3, c + 2.3, 8.8, scaled(CORNICE, 0.34, 0.36));
+    doorRelief(stone, c, 1.75, 9.3, 11.25);
   } else {
     // (round 3, marks 1 and 3: the "awning") a niche with a shell in its head, in a moulded frame, between two
     // fluted pilasters with Ionic capitals, their entablature, and over it the hood: a segmental pediment with a deep
     // cornice that stands about a metre out, a winged head and a festoon in its tympanum (DSC_6834; his -001 and -007).
     // Over it at the mezzanine's height, a moulded panel with a blank cartouche.
-    const r = lo.half, spring = lo.top - r, pz = r + 0.62, pt = 8.75;
+    const r = lo.half, spring = lo.top - r, pz = r + 0.62, pt = 10.4;
     roundHead(stone, c, spring, r, 0.9);
     shell(stone, c, spring, r, 0.82);
-    moulding(stone, FRONT(c), [[c - r, 3], ...arc(c, spring, r, 180, 0, 14), [c + r, 3]], scaled(ARCHITRAVE, 0.8, 0.7), [c, spring]);
-    for (const s of [-1, 1]) fluted(stone, c, c + s * pz, 0.5, 2.2, pt, 0.3);
-    stone.add(block(c - pz - 0.4, c + pz + 0.4, 1.6, 2.2, 0.45));
-    stone.add(block(c - r - 0.05, c + r + 0.05, 2.75, 3.0, 0.2));
+    moulding(stone, FRONT(c), [[c - r, NICHE_SILL], ...arc(c, spring, r, 180, 0, 14), [c + r, NICHE_SILL]], scaled(ARCHITRAVE, 0.8, 0.7), [c, spring]);
+    for (const s of [-1, 1]) fluted(stone, c, c + s * pz, 0.5, 3.3, pt, 0.3);
+    stone.add(block(c - pz - 0.4, c + pz + 0.4, 2.7, 3.3, 0.45));
+    stone.add(block(c - r - 0.05, c + r + 0.05, NICHE_SILL - 0.25, NICHE_SILL, 0.2));
     stone.add(block(c - pz - 0.35, c + pz + 0.35, pt + 0.24, pt + 0.84, 0.36));
     ledge(stone, c, c - pz - 0.55, c + pz + 0.55, pt + 0.84, scaled(CORNICE, 0.75, 0.42));
     pedimentMoulded(stone, c, pt + 1.26, pz + 0.75, 1.35, true, 0.3, scaled(CORNICE, 1.0, 0.45));
     cherub(stone, c, pt + 1.8, 0.42, 0.9);
     festoon(stone, c - r - 0.35, c + r + 0.35, pt + 1.85, 0.3, 0.38, 0.75, false);
-    moulding(stone, FRONT(c), [[c - 1.15, 12.5], [c - 1.15, 14.9], [c + 1.15, 14.9], [c + 1.15, 12.5]], scaled(ARCHITRAVE, 1, 0.8), [c, 13.7], true);
-    moulding(stone, FRONT(c), [[c - 0.8, 12.85], [c - 0.8, 14.55], [c + 0.8, 14.55], [c + 0.8, 12.85]], scaled(ARCHITRAVE, 0.6, 0.45), [c, 13.7], true);
-    stone.add(ball(0.32, 0, 10, 5), matMul(matTranslate(plane(c) + 0.02, 13.7, c), matScale(0.25, 1.25, 1)));
+    moulding(stone, FRONT(c), [[c - 1.15, 13.95], [c - 1.15, 16.45], [c + 1.15, 16.45], [c + 1.15, 13.95]], scaled(ARCHITRAVE, 1, 0.8), [c, 15.2], true);
+    moulding(stone, FRONT(c), [[c - 0.8, 14.35], [c - 0.8, 16.1], [c + 0.8, 16.1], [c + 0.8, 14.35]], scaled(ARCHITRAVE, 0.6, 0.45), [c, 15.2], true);
+    stone.add(ball(0.32, 0, 10, 5), matMul(matTranslate(plane(c) + 0.02, 15.2, c), matScale(0.25, 1.25, 1)));
   }
   if (b.mezz) frame(stone, c, b.mezz, Y.mezz[0], Y.mezz[1], 0.26, 0.16, true);
   // the loggia: the window's round head, its two small pilasters and their pediment; the balcony

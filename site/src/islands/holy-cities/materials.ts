@@ -344,8 +344,9 @@ function gustDust(): F {
  *  edge, which a clean V in this stone would not give: the groove holds the dirt (CUT). `?carve=old` the print. */
 // (the stone, November 24; STONE-BRIEF.md step 5) In DSC_6834 the capitals stand about 0.6 of the frieze's height (75
 // of about 120 px at "MAX"), where they stood 0.43 (0.83 m of the frieze's 1.9): the band is now 1.6 m, centred on the
-// frieze, and the letters fill it as his do (caps about 1.1 m); the line's length is unchanged.
-const INSCRIPTION = { text: 'IN·HONOREM·PRINCIPIS·APOST·PAVLVS·V·BVRGHESIVS·ROMANVS·PONT·MAX·AN·MDCXII·PONT·VII', half: 41, y0: FLOOR_Y + 29.55, y1: FLOOR_Y + 31.15 } as const;
+// frieze, and the letters fill it as his do (caps about 1.1 m); the line's length is unchanged. (Version 5, November 29:
+// 1.4 m higher with the raised order: his letters stand from 31.05 to 32.15 m, on a frieze from 30.5 to 32.6.)
+const INSCRIPTION = { text: 'IN·HONOREM·PRINCIPIS·APOST·PAVLVS·V·BVRGHESIVS·ROMANVS·PONT·MAX·AN·MDCXII·PONT·VII', half: 41, y0: FLOOR_Y + 30.93, y1: FLOOR_Y + 32.53 } as const;
 /** The cut: the facets' tilt off the face (a tangent: 1.15 is 49 degrees, a V of 82), the colour's multiplier at the
  *  groove's lip and at its bottom (the dirt the groove holds), and the sky it leaves there (the material's ambient
  *  occlusion: a V of that angle sees about 0.65 of the sky at its bottom). ESTIMATED; the tones set against DSC_6834
@@ -655,7 +656,7 @@ function behindWall(p: V3): F {
   const inside = smoothstep(FACADE_HALF + 0.6, FACADE_HALF + 0.1, abs(v)).mul(smoothstep(ORDER_LEVELS.atticCornice + 0.6, ORDER_LEVELS.atticCornice, y)).mul(smoothstep(ORDER_LEVELS.ground - 1.2, ORDER_LEVELS.ground - 0.6, y));
   const d = plane.sub(x);
   // (carving round 3) the end gates' passages count to their depth (facade.ts PASSAGE), elsewhere 4 m as before
-  const passage = smoothstep(4.6, 4.0, abs(abs(v).sub(FACADE_GATE))).mul(smoothstep(17, 16, y));
+  const passage = smoothstep(4.6, 4.0, abs(abs(v).sub(FACADE_GATE))).mul(smoothstep(18.5, 17.5, y));
   const far = mix(float(4.0), float(FACADE_PASSAGE + 1.5), passage);
   return d.mul(inside).mul(smoothstep(far, far.sub(0.8), d));
 }
@@ -677,6 +678,9 @@ function facadeLight(p: V3, n: V3): { occ: F; hidden: F; on: F; south: F } {
   const hidden = smoothstep(0.2, 1.6, float(x0).add(at.g.mul(xs)).sub(bx));
   return { occ: at.r, hidden, on, south };
 }
+
+/** The foot of the giant order's capital over the order's own foot (basilica-kit.ts orderTemplate y1), metres. */
+const ORDER_BELL = ORDER_LEVELS.order - 3.25 * ((ORDER_LEVELS.order - ORDER_LEVELS.base) / 27.48);
 
 function travertine(o: { inscription?: boolean; paving?: boolean; hollows?: boolean; tile?: 'wall' | 'shaft' } = {}): { stone: Stone; shelter: F } {
   const m = new MeshStandardNodeMaterial({ roughness: 0.86, metalness: 0 });
@@ -709,7 +713,7 @@ function travertine(o: { inscription?: boolean; paving?: boolean; hollows?: bool
   let grain: V3 | null = null, pores: F | null = null;
   // (on a column the bake's shelter lies on its long faces as wedges from ring to ring: DSC_6834's shafts are clean
   // to the astragal, so only the capital and the base keep it; and his astragals are pale rings, where the bake's
-  // shelter under the leaves drew each one as a black band: the capital's from its bell's foot up, 24.45 m)
+  // shelter under the leaves drew each one as a black band: the capital's from its bell's foot up, 0.2 m over ORDER_BELL)
   let soot: F = baked;
   // (round 2) the façade's relief occlusion (facadeLight, above); on the front's flat faces it takes over from the
   // per-vertex shelter, whose 0.8 x 0.5 m cells drew faint blocks on the walls
@@ -727,7 +731,7 @@ function travertine(o: { inscription?: boolean; paving?: boolean; hollows?: bool
       const turn = atan(g.z, g.x);
       grain = stoneRatio(vec2(turn.div(2 * Math.PI).add(axis.mul(0.173)), g.y.div(-STONE_TILE.up).add(axis.mul(0.291))));
       pores = stoneFine(vec2(turn.mul(STONE_TILE.r), g.y));
-      soot = baked.mul(smoothstep(24.55, 24.85, g.y).add(smoothstep(2.0, 1.4, g.y)));
+      soot = baked.mul(smoothstep(ORDER_BELL + 0.32, ORDER_BELL + 0.62, g.y).add(smoothstep(ORDER_LEVELS.base + 1.38, ORDER_LEVELS.base + 0.78, g.y)));
     } else {
       const level = abs(n.y).greaterThan(0.7);
       grain = stoneRatio(select(level, tileUv(south.add(5.3), out.add(2.9)), tileUv(south.add(out).add(3.7), p.y.add(4.1))));
@@ -835,10 +839,10 @@ function travertine(o: { inscription?: boolean; paving?: boolean; hollows?: bool
   // cells drew dark dashes and a hard black ring at the astragal; the bake keeps only the deep undersides
   let hollow: F | null = null;
   if (o.hollows) {
-    const g = positionGeometry, h = g.y.sub(24.23), t = clamp(h.div(2.74), 0, 1);
+    const g = positionGeometry, h = g.y.sub(ORDER_BELL), t = clamp(h.div(2.74), 0, 1);
     const kal = float(0.07).add(t.mul(0.09)).add(pow(t, 5).mul(0.24));
     const depth = o.tile === 'shaft' ? sqrt(g.x.mul(g.x).add(g.z.mul(g.z))).sub(kal.add(1.385 * 0.86)) : g.x.sub(kal.add(0.45));
-    const zone = smoothstep(24.5, 24.62, g.y).mul(float(1).sub(smoothstep(26.86, 26.95, g.y)));
+    const zone = smoothstep(ORDER_BELL + 0.27, ORDER_BELL + 0.39, g.y).mul(float(1).sub(smoothstep(ORDER_BELL + 2.63, ORDER_BELL + 2.72, g.y)));
     hollow = zone.mul(float(1).sub(smoothstep(0.02, 0.09, depth)));
     // (November 29: the capital's own warm tone, 128,114,105)
     c = c.mul(mix(vec3(1, 1, 1), vec3(1.06, 0.89, 0.77), zone)).mul(float(1).sub(hollow.mul(FACE.hollow))).mul(float(1).sub(smoothstep(0.5, 1.0, soot).mul(FACE.hollowSoot)));

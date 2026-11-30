@@ -162,10 +162,11 @@ export const PLACES: Record<string, Place> = {
   // 1.218 m over the deck under his feet, framed on its screen before his chest (the figure's SCREEN_HOLD).
   australia: { kit: 'hand', lens: '30mm' },
   // The Vatican, 13 April 2025, "The façade before Mass" (rome-first-20250413-001, 09:12, Palm Sunday): under the
-  // door's eye (pipeline/holy_cities_vantage, solved again November 29), in the south sector, on the paving among the
-  // seated crowd, the camera raised over his head at full stretch (Jack, November 7: "I didn't drag a chair out into the
-  // middle of the aisle ... I probably walked into the crowd and raised my camera over my head"): the lens 2.19 m over his
-  // feet, where every fit puts it 2.6 to 2.9 m over the paving (the door's eye stays the fit's, 0.6 m over his camera).
+  // door's eye (pipeline/holy_cities_vantage step 8, November 29), in the south sector, standing on the paving among the
+  // seated crowd, the camera held up in both hands before his forehead, the lens 1.77 m over his feet and looking 13 degrees
+  // up, his eyes on its screen (Jack, November 7: "I didn't drag a chair out into the middle of the aisle ... I probably
+  // walked into the crowd and raised my camera over my head", of a lens then solved at 2.6 m; the front stands on plinths
+  // the model left out, and with them his lens is 1.79 +-0.12 m over the paving).
   // ?chair=on: on one of the sectors' chairs as November 6 had it (holy-cities/jack-chair.ts, its seat 0.455 m up).
   'holy-cities': { kit: 'hand', lens: '18-300' },
   // Wyoming, 8 August 2025, the river's bend from the bluff (wyoming-20250808-001, on the phone, heading 267.5 by its
@@ -196,9 +197,8 @@ const LENS_AHEAD = { tripod: 0.47, hand: 0.28 } as const;
 const LENS_FROM_FEET: Record<string, [number, number]> = {
   abisko: [0.856, 0.4], 'high-places': [0.806, 0], 'sand-to-sea': [0.606, 0],
   // (in hand, framing on the screen before his chest where the door's eye is well under his own: Australia's 1.32 m
-  // over the deck, Jack's answer of November 6, and Wyoming's 1.50; the Vatican's up on his toes in the aisle, the
-  // camera over his head)
-  australia: [0.375, -0.02], 'holy-cities': [0.221, -0.035], wyoming: [0.431, -0.02],
+  // over the deck, Jack's answer of November 6, and Wyoming's 1.50; the Vatican's held up before his forehead)
+  australia: [0.375, -0.02], 'holy-cities': [0.439, -0.035], wyoming: [0.431, -0.02],
 };
 /** where PLACES gives his feet, how far the lens may land off the door's eye (in plan) and still be taken onto it: the
  *  spots work's feet were set for the figure of their day (Wyoming's, 0.2 m before his bent stance's lens); farther

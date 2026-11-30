@@ -17,7 +17,7 @@ import { windTime } from './wind';
 /** Beyond this from the camera (times the detail rung's reach, as the crowd's levels) they are the far figures. */
 const FAR = 110;
 /** his photograph's place (along, south), from which FACE is given */
-const HIS = { a: -110.2, s: 15.63 } as const;
+const HIS = { a: -110.4, s: 15.31 } as const;
 /** where the row before the altar looks (along, south) */
 const ROW_LOOKS = [-160, -3] as const;
 
@@ -44,37 +44,39 @@ interface Man {
   skin: number;
 }
 /** THE PLACES (November 29, the second solve of his camera): each along his own ray from the photograph's camera, where
- *  his head is over the photograph's, at the distance his height gives; the ten of the row on the paving at the foot of
- *  the dais's stair (so a tenth under the file's size: their depth by height is 3 m further). */
+ *  his head is over the photograph's, at the distance his height gives. (Version 5, his lens at its solved height: the ten of
+ *  the row, at their own full heights, come out at the foot of the dais's stair by themselves, -142.9 to -143.6; the camera a
+ *  metre too high had put them 3 m further off. The men whose shoes show stand at the sagrato's edge, a few up to a
+ *  twentieth under the file's size.) */
 const MEN: Readonly<Record<string, Man>> = {
   // the priests, from the left of his frame; the first wears a long black coat and no sash, the sixth's is black
-  p0: { at: [-143.45, 4.04], scale: 0.923, coat: BLACK, hair: 0.02, skin: 0.7 },
-  p1: { at: [-143.45, 3.26], scale: 0.916, coat: BLACK, hair: 0.02, skin: 0.2 },
-  p2: { at: [-143.45, 2.74], scale: 0.913, coat: BLACK, hair: 0.02, skin: 0.3 },
-  p3: { at: [-143.45, 2.05], scale: 0.909, coat: BLACK, hair: 0.04, skin: 0.2 },
-  p4: { at: [-143.45, 1.38], scale: 0.909, turn: 8, coat: BLACK, hair: 2, skin: 0.9 },
-  p5: { at: [-143.45, 0.69], scale: 0.904, turn: 26, coat: BLACK, hair: 0.03, skin: 0.15 },
-  p6: { at: [-143.45, 0.05], scale: 0.898, turn: 16, coat: BLACK, hair: 0.75, skin: 0.15 },
-  p7: { at: [-143.45, -0.55], scale: 0.901, turn: -4, coat: BLACK, hair: 0.02, skin: 0.2 },
-  p8: { at: [-143.45, -1.05], scale: 0.899, turn: 20, coat: BLACK, hair: 0, skin: 0.75 },
-  p9: { at: [-143.45, -1.67], scale: 0.898, turn: 14, coat: BLACK, hair: 0.05, skin: 0.5 },
+  p0: { at: [-143.55, 3.98], coat: BLACK, hair: 0.02, skin: 0.7 },
+  p1: { at: [-143.43, 3.28], coat: BLACK, hair: 0.02, skin: 0.2 },
+  p2: { at: [-143.18, 2.85], coat: BLACK, hair: 0.02, skin: 0.3 },
+  p3: { at: [-142.9, 2.33], coat: BLACK, hair: 0.04, skin: 0.2 },
+  p4: { at: [-143.46, 1.39], turn: 8, coat: BLACK, hair: 2, skin: 0.9 },
+  p5: { at: [-143.29, 0.8], turn: 26, coat: BLACK, hair: 0.03, skin: 0.15 },
+  p6: { at: [-143.19, 0.24], turn: 16, coat: BLACK, hair: 0.75, skin: 0.15 },
+  p7: { at: [-143.15, -0.34], turn: -4, coat: BLACK, hair: 0.02, skin: 0.2 },
+  p8: { at: [-143.25, -0.82], turn: 20, coat: BLACK, hair: 0, skin: 0.75 },
+  p9: { at: [-143.41, -1.54], turn: 14, coat: BLACK, hair: 0.05, skin: 0.5 },
   // an usher in white tie and tails, his hands before him, looking along the steps
-  usher: { at: [-139.1, -0.9], face: 160, coat: BLACK, shirt: 0xf0eff0, hair: 0.85, skin: 0.15 },
+  usher: { at: [-139.0, -0.74], face: 160, coat: BLACK, shirt: 0xf0eff0, hair: 0.85, skin: 0.15 },
   // in front of the bay ball in his frame: a grey-haired man in a coat to the calf
-  greyhair: { at: [-140.74, -3.06], face: 60, coat: 0x161d1f, hair: 0.85, skin: 0.2 },
+  greyhair: { at: [-139.88, -2.38], face: 60, coat: 0x161d1f, hair: 0.85, skin: 0.2 },
   // a priest in black piped in magenta
-  priestB: { at: [-141.31, -4.76], face: 0, coat: BLACK, trim: 0x7a2458, hair: 0.85, skin: 0.15 },
-  short: { at: [-148.8, -10.19], scale: 0.954, face: -5, coat: 0x191f22, hair: 0.08, skin: 0.2 },
-  white: { at: [-142.77, -6.72], face: 0, coat: 0x1a2124, hair: 0.97, skin: 0.15 },
+  priestB: { at: [-140.0, -3.72], face: 0, coat: BLACK, trim: 0x7a2458, hair: 0.85, skin: 0.15 },
+  short: { at: [-143.5, -6.39], scale: 0.975, face: -5, coat: 0x191f22, hair: 0.08, skin: 0.2 },
+  white: { at: [-140.0, -4.61], scale: 0.98, face: 0, coat: 0x1a2124, hair: 0.97, skin: 0.15 },
   // in profile beyond the white-haired man, in tails
-  turned: { at: [-143.35, -7.68], face: 80, coat: BLACK, hair: 0.75, skin: 0.2 },
-  navyR: { at: [-141.4, -10.58], face: 90, coat: 0x18242a, shirt: 0xc9c0d2, hair: 0.08, skin: 0.2 },
-  baldR: { at: [-141.0, -9.66], face: 95, coat: 0x151e1f, hair: 2, skin: 0.2 },
-  ambo: { at: [-139.1, 13.14], face: -55, coat: 0x161d20, hair: 0.35, skin: 0.1 },
-  parka: { at: [-139.1, 12.19], scale: 1.01, face: -15, coat: 0x1b2529, hair: 2, skin: 0.15 },
-  young: { at: [-152.49, 9.77], face: 175, coat: 0x141c1e, hair: 0.02, skin: 0.5 },
-  baldL: { at: [-139.1, 8.01], scale: 1.01, face: -90, coat: 0x162022, hair: 2, skin: 0.15 },
-  navyL: { at: [-139.86, 6.44], face: 0, coat: 0x26323a, hair: 2, skin: 0.2 },
+  turned: { at: [-140.25, -5.18], scale: 0.976, face: 80, coat: BLACK, hair: 0.75, skin: 0.2 },
+  navyR: { at: [-139.45, -8.57], scale: 0.995, face: 90, coat: 0x18242a, shirt: 0xc9c0d2, hair: 0.08, skin: 0.2 },
+  baldR: { at: [-139.75, -8.3], scale: 0.995, face: 95, coat: 0x151e1f, hair: 2, skin: 0.2 },
+  ambo: { at: [-139.3, 12.87], scale: 0.957, face: -55, coat: 0x161d20, hair: 0.35, skin: 0.1 },
+  parka: { at: [-139.3, 11.95], scale: 0.961, face: -15, coat: 0x1b2529, hair: 2, skin: 0.15 },
+  young: { at: [-147.73, 10.27], face: 175, coat: 0x141c1e, hair: 0.02, skin: 0.5 },
+  baldL: { at: [-139.2, 7.88], scale: 0.992, face: -90, coat: 0x162022, hair: 2, skin: 0.15 },
+  navyL: { at: [-139.25, 6.5], scale: 0.954, face: 0, coat: 0x26323a, hair: 2, skin: 0.2 },
 };
 
 /** How many: the priests before the altar, the men standing round it (one of them a priest). */

@@ -160,21 +160,22 @@ export function sheet(pts: V3[], toward: V3): Mesh {
  *  surface (metres) at each height, for an order `H` high (the mouldings keep the proportion they have on the
  *  27.48 m order). The base is the Attic one on its plinth (two rounds with a hollow between); the capital is the
  *  bell with its two rows of leaves and the scrolls' flare under the abacus, as turned rings: no leaf is carved. */
-function orderTemplate(H: number): { base: P2[]; y0: number; y1: number; bell: P2[]; abacus: [number, number]; k: number } {
-  const k = H / 27.48;
+/** (`plinth`: the height of the block under the base's rounds, where the order stands on plinths of its own; else the base's own low one.) */
+function orderTemplate(H: number, plinth?: number): { base: P2[]; y0: number; y1: number; bell: P2[]; abacus: [number, number]; k: number; pl: number } {
+  const k = plinth === undefined ? H / 27.48 : (H - plinth) / 27.48, pl = plinth ?? 0.62 * k, up = pl - 0.62 * k;
   const base = new Path2(0.27 * k, 0.62 * k).round(0.14 * k, 0.32 * k, 5).round(-0.07 * k, 0.2 * k, 3).to(0.22 * k, 1.14 * k).round(0.1 * k, 0.22 * k, 4).to(0.09 * k, 1.36 * k).by(0, 0.07 * k).quarter(-0.09 * k, 0.14 * k, 'h', 3);
-  const y0 = 1.57 * k, y1 = H - 3.25 * k;
+  const y0 = 1.57 * k + up, y1 = H - 3.25 * k;
   // (out from the shaft's surface at its head, up from the astragal's foot)
   const bell: P2[] = [[0, 0], [0.09, 0.07], [0.09, 0.15], [0.02, 0.2], [0.05, 0.45], [0.16, 0.8], [0.26, 1.0], [0.3, 1.1], [0.25, 1.2], [0.2, 1.3], [0.27, 1.65], [0.4, 1.93], [0.47, 2.07], [0.41, 2.18], [0.42, 2.4], [0.64, 2.72]];
-  return { base: base.pts, y0, y1, bell: bell.map(([o, y]) => [o * k, y1 + y * k] as P2), abacus: [y1 + 2.74 * k, H], k };
+  return { base: base.pts.map(([o, y]) => [o, y + up] as P2), y0, y1, bell: bell.map(([o, y]) => [o * k, y1 + y * k] as P2), abacus: [y1 + 2.74 * k, H], k, pl };
 }
 
 /** The giant pilaster: a plinth and its Attic base, the shaft standing `proj` off the wall, the capital's bell and
  *  the abacus over it. Built with the wall behind x = 0 and its width along z. */
-export function pilaster(w: number, H: number, proj: number, carved = false): Mesh {
-  const t = orderTemplate(H), k = t.k, hw = w / 2;
+export function pilaster(w: number, H: number, proj: number, carved = false, plinth?: number): Mesh {
+  const t = orderTemplate(H, plinth), k = t.k, hw = w / 2;
   const bell = carved ? carvedBell(t.y1, k) : t.bell;
-  const prof: P2[] = [[0.42 * k, 0], [0.42 * k, 0.62 * k], ...t.base, [0, t.y1], ...bell.slice(1)];
+  const prof: P2[] = [[0.42 * k, 0], [0.42 * k, t.pl], ...t.base, [0, t.y1], ...bell.slice(1)];
   const m = awayFrom(sweepPlan(prof, [[0, -hw], [proj, -hw], [proj, hw], [0, hw]]), [-1, H / 2, 0]);
   const a = 0.74 * k;
   m.add(box(0, t.abacus[0], -hw - a, proj + a, H, hw + a, ['x-', 'y+']));
@@ -190,8 +191,8 @@ function carvedBell(y1: number, k: number): P2[] {
 }
 
 /** A carved capital's vertex, how far out from its bell (NaN off the capital): for capitalSoot. */
-export function capitalDepth(kind: 'column' | 'pilaster', size: number, H: number, proj = 0): (x: number, y: number, z: number) => number {
-  const t = orderTemplate(H), k = t.k;
+export function capitalDepth(kind: 'column' | 'pilaster', size: number, H: number, proj = 0, plinth?: number): (x: number, y: number, z: number) => number {
+  const t = orderTemplate(H, plinth), k = t.k;
   return (x, y, z) => {
     const h = y - t.y1;
     if (h < 0.2 * k || y > t.abacus[0] - 0.02 * k) return NaN;
@@ -203,14 +204,14 @@ export function capitalDepth(kind: 'column' | 'pilaster', size: number, H: numbe
 /** A column of the giant order: the square plinth and the Attic base, the shaft with its entasis (straight for a
  *  third, then drawn in to 0.86 of the foot's diameter), the astragal, the capital's bell and its abacus, whose
  *  four sides bow in between its horns. `d` across at the foot, `H` high over all. */
-export function column(d: number, H: number, segments = 20, carved = false): Mesh {
-  const r = d / 2, t = orderTemplate(H), k = t.k, rTop = r * 0.86;
+export function column(d: number, H: number, segments = 20, carved = false, plinth?: number): Mesh {
+  const r = d / 2, t = orderTemplate(H, plinth), k = t.k, rTop = r * 0.86;
   const prof: P2[] = t.base.map(([o, y]) => [r + o, y] as P2);
   for (let q = 0; q <= 8; q++) { const u = q / 8; prof.push([r - (r - rTop) * Math.pow(Math.max(0, (u - 0.33) / 0.67), 1.8), lerp(t.y0, t.y1, u)]); }
   for (const [o, y] of (carved ? carvedBell(t.y1, k) : t.bell).slice(1)) prof.push([rTop + o, y]);
   const m = lathe(prof, { segments, crease: 40 });
   const pl = r + 0.42 * k;
-  m.add(box(-pl, 0, -pl, pl, 0.62 * k, pl, ['y-']));
+  m.add(box(-pl, 0, -pl, pl, t.pl, pl, ['y-']));
   // the abacus: a square of half-side a whose sides bow in by b, its horns cut short
   const a = rTop + 0.52 * k, b = 0.14 * k, horn = rTop + 0.86 * k, poly: P2[] = [];
   for (let q = 0; q < 40; q++) {

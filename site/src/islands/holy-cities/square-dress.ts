@@ -55,18 +55,22 @@ const RAD = Math.PI / 180;
  *  the fascia and to the roof's eave, the fascia's foot and the roof's top over the sagrato under its middle (11.78 and
  *  12.53 m at the front), and how far it falls toward the façade. Its two posts are slabs 0.25 m across and 0.87 m along,
  *  outside the roof's sides at the middle of its depth. It stands 14 m nearer the square than it did: until November 29 it
- *  was placed through a camera solved 9 m too far south. Good to about 30 cm. */
-export const CANOPY = { east: -145.3, west: -154.6, half: 4.48, eave: 4.73, clear: 4.1, top: 4.85, fall: 0.58, post: [-149.4, -150.27, 4.57, 4.82] } as const;
+ *  was placed through a camera solved 9 m too far south. (Version 5, with his lens at its solved height: seven of its corners
+ *  in DSC_6834 to 9 px of 5568 with its plan as it was and its heights 12.0 m at the front's foot and 12.7 m at its roof;
+ *  it falls 0.22 m to the back, where the camera a metre too high had made that 0.58.) Good to about 30 cm. */
+export const CANOPY = { east: -145.3, west: -154.25, half: 4.46, eave: 4.65, clear: 4.32, top: 5.1, fall: 0.22, post: [-149.4, -150.27, 4.55, 4.8] } as const;
 /** THE DAIS: its floor (world y) and the foot of its stair, the stair's treads (each [its front (along), half its width]
  *  up from the sagrato: the lower ones rounded at their ends), its front and its back and half its width, its
- *  parapet's top. From the same two. */
+ *  parapet's top. From the same two. (Version 5: the six noses' rows in DSC_6834 stand at 7.63, 7.80, 7.98, 8.16, 8.35 and
+ *  8.52 m, at either end of the row of priests alike: risers of 0.18 m from 7.44, which is the LiDAR's sagrato there, 7.41.
+ *  They had been 0.15 m from 7.33, under it. The floor, the parapet and the altar with them.) */
 export const DAIS = {
-  floor: 8.38, foot: 7.33, east: -145.95, west: -155.2, mid: 0.6, half: 5.05, rim: 8.42, apron: 8.0, opening: 3.3,
+  floor: 8.7, foot: 7.44, east: -145.95, west: -155.2, mid: 0.6, half: 5.05, rim: 8.75, apron: 8.33, opening: 3.3,
   stair: [[-143.9, 4.45], [-144.25, 4.3], [-144.6, 4.0], [-144.95, 3.67], [-145.3, 3.3], [-145.65, 3.3]],
 } as const;
 /** The altar under the canopy: its middle, its front, half its width, the footpace it stands on and its top. */
 export const ALTAR_A = -151;
-const ALTAR = { front: -150, back: -152, half: 2.5, pace: 8.52, top: 9.38 } as const;
+const ALTAR = { front: -150, back: -152, half: 2.5, pace: 8.84, top: 9.82 } as const;
 /** A box by site extents. */
 const sbox = (a0: number, a1: number, s0: number, s1: number, y0: number, y1: number): Mesh =>
   box(X0 - Math.max(s0, s1), y0, Math.min(a0, a1) + Z0, X0 - Math.min(s0, s1), y1, Math.max(a0, a1) + Z0);
@@ -264,7 +268,7 @@ export const TV_HEAD = { pivot: 1.3, lens: [0, 0.12, 0.62] as [number, number, n
  *  before each row in `rails`. ESTIMATED: the pitches, the shares, the aisles between runs. */
 export const GUEST_BLOCKS = [
   { side: -1, rows: [-11.7, -12.95], rails: [0], runs: [[-139.8, -146.2], [-147.4, -152.2]] as [number, number][], share: [0.5, 0.42], bishop: [-146.2, -11.7] as [number, number] | null },
-  { side: 1, rows: [13.7, 15.6], rails: [0, 1], runs: [[-140.2, -146.6], [-147.8, -154.2]] as [number, number][], share: [0, 0], bishop: null },
+  { side: 1, rows: [14.7, 16.3], rails: [1], runs: [[-140.2, -146.6], [-147.8, -154.2]] as [number, number][], share: [0, 0], bishop: null },
   { side: 1, rows: [17.5], rails: [0], runs: [[-140.2, -146.6], [-147.8, -154.2], [-155.2, -160.6]] as [number, number][], share: [0], bishop: null },
 ] as const;
 /** The rows behind them (dark chairs, the crowd's own: probe-crowd.ts): `n` rows from `s0`, `step` m apart (signed), along
@@ -399,8 +403,10 @@ function barrier(): Mesh {
  *  times HANGING_GAIN, the façade's gain from photographed to albedo (materials.ts PLASTER_GAIN). Its size: 3.9 by
  *  5.6 m (it was 4.1 by 6.2: 7 per cent wider and 13 per cent taller than his on screen at the last frame), its head
  *  0.55 m under the balcony's rail. (November 29: the same picture, lifted to his November 22 edit, which is paler by
- *  a quarter and its reds richer: HANGING_GAIN 1.21 to 1.32, HANGING_RED more on the velvet, its golds and blues paler.) */
-const HANGING = { w: 3.9, h: 5.6, top: 18.45 - 0.55, px: [288, 414] as [number, number] } as const;
+ *  a quarter and its reds richer: HANGING_GAIN 1.21 to 1.32, HANGING_RED more on the velvet, its golds and blues paler.)
+ *  (Version 5: with the order on its plinths his hanging's corners read 19.65 and 13.75 m at the rail's face: its head on
+ *  the rail, 5.9 m tall.) */
+const HANGING = { w: 3.95, h: 5.9, top: 19.65, px: [288, 414] as [number, number] } as const;
 const HANGING_GAIN = 1.32, HANGING_RED = [1.35, 1.14, 1.43] as const;
 function hangingFace(ctx: IslandContext): ThreeMesh {
   const [W, H] = HANGING.px;
@@ -526,10 +532,10 @@ function candlestick(): { gilt: Mesh; wax: Mesh } {
 /** THE DOOR'S GARLANDS (November 23; his -001: the two small columns either side of the red curtain are wound with a
  *  garland of palm leaves, a dark green band climbing in a spiral, about five turns from the plinth to under the
  *  capital, its leaves standing off it). In the façade's frame (facade.ts dress(): the middle door's columns stand
- *  0.6 m out from the wall at 2.45 + 0.62 m either side, 0.85 m across, 10.6 m high; copied here, so a change there
+ *  0.6 m out from the wall at 2.45 + 0.62 m either side, 0.85 m across, from their plinths at 1.0 m to 11.2 m; copied here, so a change there
  *  wants one here). A cord round the shaft and pairs of leaflets along it. ESTIMATED: the turns, the leaves' size. */
 function garlands(f: Furnish): void {
-  const M = FACADE_TO_WORLD, x0 = FACADE_F + FACADE_FWD + 0.6, R = 0.5, Y0 = 0.75, Y1 = 9.7, TURNS = 5;
+  const M = FACADE_TO_WORLD, x0 = FACADE_F + FACADE_FWD + 0.6, R = 0.5, Y0 = 1.4, Y1 = 10.1, TURNS = 5;
   for (const sg of [-1, 1]) {
     const z0 = sg * (2.45 + 0.62), cord = new Mesh(), leaves = new Mesh(), light = new Mesh();
     const at = (t: number): V3 => {
@@ -566,10 +572,10 @@ function garlands(f: Furnish): void {
 }
 
 /** The red curtain across the central door (his -001: crimson velvet hanging full in deep vertical folds, a valance with
- *  a gold fringe at the head), 4.9 m wide and 10.6 m high, its foot on the portico's floor. */
+ *  a gold fringe at the head), 4.9 m wide and 11.2 m high, its foot on the portico's floor. */
 function curtain(): ThreeMesh {
   const x = FACADE_F + FACADE_FWD - 0.2, y0 = 0;
-  const half = 2.45, H = 10.6, P = 0.34, AMP = 0.08, NX = 72, NY = 8;
+  const half = 2.45, H = 11.2, P = 0.34, AMP = 0.08, NX = 72, NY = 8;
   const pos: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = [];
   const sheet = (top: number, bottom: number, dz: number, period: number, amp: number, rgb: [number, number, number], fringe: number) => {
     const base = pos.length / 3;
@@ -591,9 +597,9 @@ function curtain(): ThreeMesh {
       idx.push(a, a + 1, b, a + 1, b + 1, b);
     }
   };
-  // (the valance to 8.1 m over the floor, its gold fringe under it: his -001 has the fringe 445 px over the curtain's
-  // foot at its 540, so 8 m of ours; the valance was 1.2 m)
-  const V = 8.1;
+  // (the valance to 9.25 m over the floor, its gold fringe under it: DSC_6834's fringe reads 9.1 to 9.3 m and the curtain's
+  // head 11.3, with the order on its plinths, version 5; was 8.1)
+  const V = 9.25;
   sheet(V + 0.15, 0, 0, P, AMP, [0.265, 0.004, 0.0165], 0);
   sheet(H, V, 0.14, 0.5, 0.05, [0.225, 0.0035, 0.014], 1);
   sheet(V + 0.03, V - 0.13, 0.18, 0.5, 0.05, [0.5, 0.34, 0.1], 0);
@@ -825,7 +831,7 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
   // its candlesticks, unlit: three toward its south end and one at its north (his -001 at 09:12: 1.6 m to their tops)
   {
     const cs = candlestick();
-    for (const s of [2.87, 2.59, 2.31, -1.23]) {
+    for (const s of [2.82, 2.55, 2.28, -1.16]) {
       const m = matMul(at(-150.5, s, A0), [0.88, 0, 0, 0, 0, 0.88, 0, 0, 0, 0, 0.88, 0, 0, 0, 0, 1]);
       fur.put(cs.gilt, FUR.gilt, 0.3, 0.85, m);
       fur.put(cs.wax, FUR.wax, 0.7, 0, m);
@@ -834,7 +840,7 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
   // the processional cross at the dais's south-east corner (his -001: a dark staff and cross with a large gilt figure, in a
   // black pedestal banded in gilt about a metre high, on a wooden plinth)
   {
-    const ca = -147.6, cs = 4.6, D = DAIS.floor + 0.12, H = 11.46 - D;
+    const ca = -147.6, cs = 4.72, D = DAIS.floor + 0.12, H = 11.44 - D;
     fur.put(sbox(ca - 0.5, ca + 0.5, cs - 0.5, cs + 0.5, D - 0.12, D + 0.2), FUR.altar, 0.55);
     for (const y of [D - 0.12, D + 0.17]) fur.put(sbox(ca - 0.51, ca + 0.51, cs - 0.51, cs + 0.51, y, y + 0.03), FUR.giltDeep, 0.5, 0.5);
     fur.put(lathe([[0.36, 0.2], [0.36, 0.27], [0.29, 0.31], [0.26, 0.6], [0.2, 0.85], [0.17, 0.92], [0.19, 0.97], [0.001, 0.97]], { segments: 8, crease: 20 }).moved(matTranslate(X0 - cs, D, ca + Z0)), FUR.base, 0.4, 0.1);
@@ -846,11 +852,12 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
     for (const [x0, y0f, x1, y1, r] of lim) fur.put(tube([[xf + x0, yf + y0f, zf], [xf + (x0 + x1) / 2, yf + (y0f + y1) / 2, zf + 0.01], [xf + x1, yf + y1, zf]], () => r, 6, [0, 0, 1]), FUR.gilt, 0.4, 0.75);
     fur.put(sbox(ca + 0.03, ca + 0.12, cs - 0.045, cs + 0.045, D + H - 0.62, D + H - 0.52), FUR.gilt, 0.4, 0.75);
   }
-  // six silver processional lanterns on poles before the altar (his -001, three either side of its middle)
-  for (const s of [1.57, 0.85, 0.04, -3.24, -3.9, -4.4]) {
-    const la = s < -3.3 ? -150.6 : -149, ly = s < -3.3 ? DAIS.floor - 0.3 : DAIS.floor;
-    if (s > -3.3) fur.put(sbox(la - 0.15, la + 0.15, s - 0.15, s + 0.15, ly, ly + 0.06), FUR.base, 0.5, 0.2);
-    fur.put(sbox(la - 0.018, la + 0.018, s - 0.018, s + 0.018, s > -3.3 ? ly + 0.06 : st(la, s), ly + 0.42), FUR.silver, 0.3, 0.9);
+  // six silver processional lanterns on poles before the altar (his -001, three either side of its middle; version 5: all
+  // six at one depth and their tips at one height, 10.0 m)
+  for (const s of [1.56, 0.94, 0.07, -3.12, -3.76, -4.35]) {
+    const la = -149, ly = DAIS.floor + 0.43;
+    fur.put(sbox(la - 0.15, la + 0.15, s - 0.15, s + 0.15, DAIS.floor, DAIS.floor + 0.06), FUR.base, 0.5, 0.2);
+    fur.put(sbox(la - 0.018, la + 0.018, s - 0.018, s + 0.018, DAIS.floor + 0.06, ly + 0.42), FUR.silver, 0.3, 0.9);
     fur.put(sbox(la - 0.1, la + 0.1, s - 0.1, s + 0.1, ly + 0.42, ly + 0.74), FUR.silver, 0.25, 0.9);
     fur.put(sbox(la - 0.104, la + 0.104, s - 0.06, s + 0.06, ly + 0.46, ly + 0.7), FUR.base, 0.3, 0);
     fur.put(sbox(la - 0.06, la + 0.06, s - 0.104, s + 0.104, ly + 0.46, ly + 0.7), FUR.base, 0.3, 0);
@@ -859,26 +866,26 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
   // the presider's chair on the dais before the altar's north end (his -001: a high upholstered back in brown with a gilt
   // edge), facing the square
   {
-    const m = at(-148.8, -2.65, DAIS.floor, 0);
+    const m = at(-148.8, -2.5, DAIS.floor, 0);
     fur.put(box(-0.34, 0.42, -0.3, 0.34, 0.55, 0.3), FUR.upholstery, 0.85, 0, m);
     fur.put(box(-0.36, 0.55, -0.36, 0.36, 1.25, -0.24), FUR.upholstery, 0.85, 0, m);
     fur.put(box(-0.38, 1.25, -0.38, 0.38, 1.33, -0.22), FUR.gilt, 0.35, 0.8, m);
     for (const x of [-0.37, 0.37]) fur.put(box(x - 0.04, 0, -0.32, x + 0.04, 0.78, 0.3), FUR.gilt, 0.35, 0.8, m);
   }
   // a white stand by the south post (his -001, left of the post, a man in a white surplice behind it)
-  part('white').add(sbox(-150.5, -150.9, 5.5, 5.95, st(-150.7, 5.7) - 0.05, st(-150.7, 5.7) + 1.16));
+  part('white').add(sbox(-150.5, -150.9, 5.5, 5.95, st(-150.7, 5.7) - 0.05, st(-150.7, 5.7) + 1.72));
   // the paving's potted box balls: each on a stem over its terracotta pot, one before either end of the stair and one
   // either side of the dais (the broadcast; three of the four in his -001), among olive branches and a strip of turf
   // THE AMBO, on the steps' first landing south of the fan (his -001, far left, and the broadcast from above): a cabinet
   // of mid-brown wood, four red panels on its face toward the square each with a gilt relief, a red band with a gilt
-  // emblem under its desk, the desk, a gooseneck microphone; 1.1 m wide, its desk 7.4 m over the obelisk's paving. A
-  // gilded lectern stands either side of it. ESTIMATED: its depth.
-  const AA = -134.2, AS = 13.92, AY = st(AA - 0.3, AS);
-  fur.put(sbox(AA, AA - 0.6, AS - 0.53, AS + 0.53, AY - 0.4, AY + 1.5), FUR.amboWood, 0.55);
+  // emblem under its desk, the desk, a gooseneck microphone; 1.1 m wide, its top 7.17 and its desk's 7.45 m over the obelisk's
+  // paving (version 5; they were 0.25 m higher). A gilded lectern stands either side of it. ESTIMATED: its depth.
+  const AA = -134.2, AS = 13.65, AY = st(AA - 0.3, AS) - 0.22;
+  fur.put(sbox(AA, AA - 0.6, AS - 0.53, AS + 0.53, AY - 0.2, AY + 1.5), FUR.amboWood, 0.55);
   // (round 2, November 24: his -001 at 1:1 has the panels a deep dark red (48 to 63, 7 to 17, 10 to 18 as photographed)
   // inside a frame of mid-brown wood (97,54,29) a good hand wide, and each relief a figure in gilt (117,101,71 on
   // average, its shadows in it), not a flat square: here a dull gilt plate with a raised figure on it in brighter gilt)
-  for (const ds of [-0.255, 0.255]) for (const y of [0.38, 0.92]) {
+  for (const ds of [-0.255, 0.255]) for (const y of [0.5, 0.98]) {
     fur.put(sbox(AA, AA + 0.02, AS + ds - 0.2, AS + ds + 0.2, AY + y, AY + y + 0.47), FUR.amboPanel, 0.85);
     const cy = AY + y + 0.235;
     fur.put(sbox(AA + 0.02, AA + 0.03, AS + ds - 0.1, AS + ds + 0.1, cy - 0.13, cy + 0.13), FUR.gilt, 0.45, 0.6);
@@ -893,8 +900,8 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
   fur.put(tube([[X0 - (AS - 0.5), AY + 1.55, AA - 0.4 + Z0], [X0 - (AS - 0.48), AY + 1.78, AA - 0.3 + Z0], [X0 - (AS - 0.2), AY + 1.98, AA - 0.2 + Z0], [X0 - (AS - 0.05), AY + 2.08, AA - 0.2 + Z0]], () => 0.011, 5, [1, 0, 0]), FUR.silver, 0.4, 0.5);
   // THE GILDED LECTERNS, one either side of it on the landing (his -001 shows the northern one before the curtain, x 1090 to
   // 1360 of 5568: a gilt frame with ball finials, its board slanted, a microphone; the southern one is the broadcast's)
-  for (const ls of [10.9, 16.4]) {
-    const la = -134.2, ly = platformProfile(la), m = matMul(at(la, ls, ly), [0.92, 0, 0, 0, 0, 1.27, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+  for (const ls of [10.75, 16.55]) {
+    const la = -134.2, ly = platformProfile(la), m = matMul(at(la, ls, ly), [0.92, 0, 0, 0, 0, 1.12, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
     // (round 2, November 24: it read as a yellow wire frame. His -001 at 1:1: posts a hand thick in a dull, shaded gilt
     // (102,62,30 on average as photographed, 209,167,109 on the finials' lights), a rail across the top, a crossbar
     // low down, and the board a solid khaki slab (115,98,75) filling the frame's head. Thicker posts, the gilt browner,
@@ -939,7 +946,10 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
     fur.put(sbox(A.front + 0.5, A.front + 0.32, s0, s1, A.y - 0.3, A.y + A.floor + 0.9), FUR.rose, 0.9);
     for (const s of [s0, s1]) fur.put(sbox(A.front + 0.5, A.front - A.tiers * A.tread, s - 0.08, s + 0.08, A.y - 0.3, A.y + A.floor + 0.9), FUR.rose, 0.9);
   }
-  // a white draped box at the south seats' front corner, and the two cameras on the steps there (STEPS_CAMERAS, below)
+  // a white draped box at the south seats' front corner, and the two cameras on the steps there (STEPS_CAMERAS, below); and
+  // the white draped table at the left edge of his -001, a man seated behind it (probe-crowd.ts), whose empty red chairs
+  // the model had there stood a metre too far north (the broadcast's reading; his frame has none before x 110)
+  fur.put(sbox(-151.6, -152.4, 13.5, 15.1, st(-152, 14) - 0.05, st(-152, 14) + 0.76), FUR.cloth, 0.9);
   fur.put(sbox(-139.9, -140.8, 18.0, 19.4, st(-140.3, 18.7) - 0.05, st(-140.3, 18.7) + 1.0), FUR.cloth, 0.9);
   // the door's garlands
   garlands(fur);
@@ -948,15 +958,15 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
   const stand = (kind: Kind, a: number, s: number, y: number, h: number, yaw: number) => stands.push({ kind, x: X0 - s, y, z: a + Z0, h, yaw });
   const bush = (a: number, s: number, y: number, h: number, k: number) => bushParts(h, k).forEach(([kind, da, ds, dy, bh, t]) => stand(kind, a + da, s + ds, y + dy, bh, t % 6.28));
   FAN_BUSHES.forEach(([x, w, h], k) => bush(FAN.a0 + x, FAN.s + w, fanSurface(x, w) + TURF - 0.04, h, k));
-  for (const [j, ls] of [10.9, 16.4].entries()) bush(-133.4, ls + 0.12, st(-133.4, ls), 1.28, 50 + j);
-  for (let j = 0; j < 5; j++) bush(-133.4 + 0.12 * (j % 2), AS - 0.95 + 0.47 * j, st(-133.4, AS) - 0.1, 0.84, 52 + j);
+  for (const [j, ls] of [10.75, 16.55].entries()) bush(-133.62, ls + 0.1, st(-133.62, ls), 1.12, 50 + j);
+  for (let j = 0; j < 5; j++) bush(-133.55 + 0.12 * (j % 2), AS - 0.95 + 0.47 * j, st(-133.5, AS) - 0.1, 0.72, 52 + j);
   // THE BEDS ROUND THE DAIS (the broadcast; his -001 for the two before the stair's ends): a box ball on a stem in a
   // terracotta pot at each, among olive branches on a strip of turf
   for (const [a, s, h, stem, beds] of [
-    [-145.0, 6.38, 1.12, 0.29, [[-144.3, 5.9], [-144.4, 7.0], [-145.4, 7.2], [-143.9, 6.4]]],
-    [-143.6, -4.57, 1.12, 0.34, [[-143.0, -3.7], [-142.7, -4.3], [-142.8, -5.1], [-143.4, -5.9], [-144.0, -3.9], [-144.6, -5.4], [-145.6, -5.7]]],
-    [-148.0, 7.7, 1.2, 0, [[-148.2, 7.2], [-149.5, 8.0], [-149.2, 6.9], [-147.4, 7.4], [-146.4, 7.6]]],
-    [-149.8, -5.6, 0.75, 0.4, [[-150.3, -6.1], [-151.5, -5.9], [-153.2, -5.9], [-154.4, -5.7]]],
+    [-145.0, 6.28, 1.05, 0.6, [[-144.3, 5.9], [-144.4, 7.0], [-145.4, 7.2], [-143.9, 6.4]]],
+    [-143.6, -4.4, 1.05, 0.6, [[-143.0, -3.7], [-142.7, -4.3], [-142.8, -5.1], [-143.4, -5.9], [-144.0, -3.9], [-144.6, -5.4], [-145.6, -5.7]]],
+    [-148.0, 7.6, 1.1, 0.23, [[-148.2, 7.2], [-149.5, 8.0], [-149.2, 6.9], [-147.4, 7.4], [-146.4, 7.6]]],
+    [-149.8, -5.57, 0.82, 0.83, [[-150.3, -6.1], [-151.5, -5.9], [-153.2, -5.9], [-154.4, -5.7]]],
   ] as [number, number, number, number, [number, number][]][]) {
     const y = st(a, s);
     stands.push({ kind: 'shrub', x: X0 - s, y: y + stem, z: a + Z0, h, yaw: a + s, stem });
@@ -977,7 +987,7 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
     put(part('planter'), box(-0.85, 0, -0.85, 0.85, 0.75, 0.85), at(a, s, y, yaw));
     stand('olive', a, s, y + 0.62, 5.2 + 0.25 * (k % 3), k * 0.65);
   });
-  // the red hanging from the central loggia's balcony rail (facade.ts: 18.45 m, its balcony 1.2 m out), 4.1 by 6.2 m,
+  // the red hanging from the central loggia's balcony rail (facade.ts Y.rail: 19.6 m, its balcony 1.2 m out), HANGING's size,
   // its face drawn (hangingFace); and the red curtain across the central door (his -001). Both in the basilica's own
   // frame (materials.ts FACADE_TO_WORLD: the façade's middle is about 2 m south of the obelisk's axis)
   for (const m of [hangingFace(ctx), curtain()]) ctx.world.add(m);

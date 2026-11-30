@@ -8,13 +8,23 @@ import { FACADE } from './published';
 import type { P2 } from './geom';
 import type { Hole, Run } from './basilica-kit';
 
-/** Metres above the basilica's floor. */
+/** Metres above the basilica's floor.
+ *  (Version 5, November 29, 2026) THE ORDER STANDS ON PLINTHS: `base` is their top, where the bases' lower torus
+ *  begins, and the order's top, its entablature and the attic's foot are 1.2 to 0.7 m higher than they were; the attic is
+ *  that much lower, and the terrace and the balustrade stay (the PST LiDAR has the terrace behind the balustrade at 54.4 m
+ *  over the obelisk's paving, 44.2 over the floor; the Vatican's 45.5 m to the rail). FROM: his DSC_6834 through the camera
+ *  solved with the lens's bend (tools/solve/height of rome-colour-2026-11-29: plinths' top 0.95 m, the capitals' rings 25.65,
+ *  the columns' tops 28.95, the entablature's top 34.6), the CC0 frontal "Fassade des Petersdoms 1" through its own fitted
+ *  camera (1.1, 26.0, 29.4, 35.1), and Ferrabosco's plate XV, 1684, public domain, at the scale its columns stand in the survey
+ *  (1.1, 25.2, 28.5, 34.3). The published 27.48 m is the column from its lower torus to its abacus, without the plinth: here
+ *  27.7, the mean of the four. */
 export const LEVELS = {
   /** the paving round the body */
   ground: BODY_GROUND_Y - FLOOR_Y,
-  order: FACADE.column.height,
-  entablature: 33.6,
-  atticFoot: 33.75,
+  base: 1.0,
+  order: 28.7,
+  entablature: 34.35,
+  atticFoot: 34.5,
   atticCornice: 42.7,
   terrace: 43.9,
   parapet: 44.9,
@@ -54,6 +64,6 @@ export function bays(run: Run): { pil: number[]; order: Hole[]; attic: Hole[] } 
 
 /** The mouldings that run round the body: (out from the wall's face, up). */
 export const PLINTH: P2[] = [[0.9, L.ground - 0.6], [0.9, -0.35], [0.78, 0], [0, 0]];
-export const ENTABLATURE: P2[] = [[0, L.order], [0.55, L.order], [0.55, 29.3], [0.65, 29.3], [0.65, 31.2], [0.8, 31.2], [1.0, 31.5], [1.75, 32.3], [1.9, 32.9], [1.9, L.entablature], [0, L.atticFoot]];
+export const ENTABLATURE: P2[] = [[0, L.order], [0.55, L.order], [0.55, 30.5], [0.65, 30.5], [0.65, 32.6], [0.8, 32.6], [1.0, 32.9], [1.75, 33.4], [1.9, 33.85], [1.9, L.entablature], [0, L.atticFoot]];
 export const atticCornice = (top: number): P2[] => [[0, L.atticCornice], [0.2, L.atticCornice], [0.55, 43.3], [0.7, 43.35], [0.7, L.terrace], [0.2, L.terrace], [0.2, top], [-0.45, top], [-0.45, L.terrace]];
 

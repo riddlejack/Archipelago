@@ -2,21 +2,16 @@
 // ?chair=on (November 6's look). Jack, November 7 (M23): "I wasn't standing on a chair ... it looks ridiculous right now,
 // the fact that there's a chair in the middle of the aisle ... I probably walked into the crowd and raised my camera
 // over my head to take the shot, if we're saying that it had to be elevated. But I didn't drag a chair out into the
-// middle of the aisle". So by default he stands on the paving in the aisle between the seat sectors, the camera raised
-// over his head at full stretch (his figure's own overhead pose: the lens 2.19 m over his feet), and nothing is built
-// here. Of his two readings (seated, or the camera raised over the crowd) the fit below takes the raised one: seated,
-// the lens would be about 1.2 m over the paving, 1.5 m under the fit's; raised, 0.6 m under it (the door's eye stays the
-// fit's, as solved again on November 29, so the visit's step to his eye ends that much over his raised camera).
+// middle of the aisle". So by default he stands on the paving in the aisle between the seat sectors and nothing is built
+// here; his lens 1.77 m over the paving since November 29, the camera held up before his forehead (the figure's own pose).
 //
 // ?chair=on: one of the sectors' dark grey stacking chairs (probe-crowd.ts's chair, its seat 0.455 m up) under his
 // place, as November 6 had it. Built only when he is on this island (photographerOn), so ?photographer=off leaves the
 // island as it was.
 //
-// The evidence (the spots review, November 6; the log's Spots section): every variant of the fit to the model
-// (pipeline/holy_cities_vantage, holy-cities-log.md) puts his lens 2.6 to 2.9 m over the surveyed paving, and holding
-// it to 1.75 m costs 20 px on the columns, where the lens's distortion moves those points by about 3. No one holds a
-// camera 2.6 m up standing on the paving; on a chair in the seat sectors, the camera raised over the crowd's heads
-// (about 2.2 m over the seat for a man of 1.80 m), it is 2.64.
+// November 6's evidence for the chair (the spots review: "every variant of the fit puts his lens 2.6 to 2.9 m over the
+// surveyed paving") was a fault of the model: the front's columns stood on the portico's floor where his stand on plinths
+// about 0.95 m high, so every fit came out about a metre too high (pipeline/holy_cities_vantage step 8).
 import { BoxGeometry, Group, Mesh, MeshStandardNodeMaterial } from 'three/webgpu';
 import { photographerOn, spotOf } from '../touches/photographer';
 import type { IslandContext } from '../types';
