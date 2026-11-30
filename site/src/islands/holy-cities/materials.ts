@@ -588,7 +588,10 @@ function paved(c: V3, n: V3, on: F): V3 {
   const lane = step(side, float(1.15)).mul(level).mul(step(5.8, p.z)).mul(step(p.z, 11.4));
   const ground = mix(mix(vec3(1, 1, 1), vec3(0.6, 0.595, 0.6), sag.mul(float(1).sub(bands))), vec3(0.64, 0.53, 0.46), lane);
   // (his: the flights a step greyer a little way out from the fan, where they are walked on and washed less)
-  const soiled = float(1).sub(smoothstep(8.5, 12, side).mul(rise).mul(0.16));
+  // (version 5, from under its edge: the landing between them 198 and the riser under it 152 as photographed, against 236 and
+  // 193 as it was, which drew a white line across the foot of the frame)
+  const landing = level.mul(step(15.02, p.z)).mul(step(p.z, 17.02));
+  const soiled = float(1).sub(smoothstep(8.5, 12, side).mul(rise).mul(0.16)).mul(float(1).sub(landing.mul(0.3))).mul(float(1).sub(z2.mul(float(1).sub(level)).mul(0.22)));
   return c.mul(ground).mul(soiled).mul(face.add(slab.mul(mix(float(0.16), float(0.05), rise))).add(wear.mul(0.06).mul(level)).add(broad)).mul(float(1).sub(joint.mul(0.55))).mul(line);
 }
 

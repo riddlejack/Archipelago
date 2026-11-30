@@ -132,7 +132,7 @@ import { AXIS_BEARING, AXIS_S, SLAB, site } from './frame';
 import { buildFronds } from './fronds';
 import { Mesh, box, lathe, type V3 } from './geom';
 import { PLATFORM, groundY, standY } from './levels';
-import { ALTAR_A, ALTAR_CAMCORDER, DEEP_BLOCKS, GUEST_PITCH, SINGERS, SINGERS_AT, STEPS_CAMERAS, TV_CAMERAS, camcorderPlace, crowdClear, guestSeats, roofSeats } from './square-dress';
+import { ALTAR_A, ALTAR_CAMCORDER, DAIS, DEEP_BLOCKS, GUEST_PITCH, SINGERS, SINGERS_AT, STEPS_CAMERAS, TV_CAMERAS, camcorderPlace, crowdClear, guestSeats, roofSeats } from './square-dress';
 import { OVAL } from './published';
 import { FOUNTAINS } from './square';
 import { MAP_BOLLARDS, MAP_LAMPS } from './square-map';
@@ -642,12 +642,12 @@ function sagratoPeople(seed: number): { who: Who[]; seats: number; seated: numbe
       sit(a, s, A.y + A.floor + j * A.rise, 0, G.who, lot(a, s) < G.share);
     }
   }
-  // (a man in a surplice by the white stand south of the canopy, at his frame's edge of the post)
+  // (a man in a surplice beyond the white stand, half behind the canopy's south post: square-dress.ts)
   const stand = (a: number, s: number, yaw: number, o: Partial<Who>): void => {
     who.push({ ...base(a, s), yaw, pose: 0, stance: 'rest', scale: 1, body: 1, coat: 0x15171a, legs: 0x15171a, shirt: 0xe8e8e4, hair: greying(1, true), skin: 0.25 * rand(), flags: 0, ...o });
     standing++;
   };
-  stand(-151.3, 5.85, 0.3, { coat: ALB, shirt: 0x5a1a4a, legs: 0x101012, flags: 2 });
+  stand(-153.9, 4.92, 1.3, { y: DAIS.floor, coat: ALB, shirt: 0x5a1a4a, legs: 0x101012, flags: 2 });
   for (const [a, s, yaw] of [[-139.9, 15.4, 2.4], [-140.4, 16.2, -2.6], [-139.6, 16.9, 3.0], [-139.5, 20.6, 2.8]]) stand(a, s, yaw, {});
   for (const [a, s] of STEPS_CAMERAS) {
     const yaw = Math.atan2(s - AXIS_S, ALTAR_A - a);

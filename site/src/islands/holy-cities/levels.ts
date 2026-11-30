@@ -121,8 +121,8 @@ export function standY(along: number, south = 0): number {
  *   . Its form, from the PST LiDAR (the header): on its axis 6.75 m at along -136, 6.38, 6.16, 5.77, 5.45, 5.17 at
  *     -126, 4.21 at -120, the paving at -115.5, symmetrical, falling to the steps' own level 12 m out at their foot.
  *     A ruled surface fits it to 0.07 m: every line of it runs straight from the sagrato's edge (7.17 m) to the disc's
- *     rim, from an apex `apex` m west of that edge. (A hand, LIFT, over it in its upper half, where the orthophoto's and his
- *     frame's lines want it.)
+ *     rim, from an apex `apex` m west of that edge. (5 cm over it in its upper half, LIFT: his frame's lane
+ *     and bushes.)
  *   . Its rim, from OpenStreetMap: the arc of seventeen bollards before the steps is a circle of 11.65 m (to 13 mm),
  *     about a point 11.41 m east of the sagrato's edge, with a gap on its axis; they stand at its rim. The national
  *     orthophotos (PCN, 1988 to 2012) show the half disc, and the grey lane on its axis as wide as that gap.
@@ -154,18 +154,33 @@ function nosingY(along: number): number {
   for (const r of PLATFORM.runs) if (along <= r.a1) return r.y0 + ((along - r.a0) / (r.a1 - r.a0)) * (r.y1 - r.y0);
   return STEPS_FOOT_Y;
 }
-/** The fan's surface at a point of its own (x, w), its treads' lips left out: the ruled surface, let down over its last
- *  metre to the steps' own slope at its edge, so that every straight step's nose runs on into it at one level (his frame:
- *  each riser's line carries on across the fan; read off it, the fan's noses are the steps' own heights, 0.16 m apart). */
-const LIFT = 0.2;
-export function fanSurface(x: number, w: number): number {
+/** The fan's ruled surface (its treads' lips left out) and the steps' slope under it, at a point of its own (x, w). LIFT: a
+ *  hand over the ruled one in its upper half (version 5: 5 cm, where his lane's two edges in DSC_6834 stand 1.24 and 1.29 m
+ *  either side of the axis and four of his bushes on the broadcast's plan to a few decimetres; the LiDAR on the axis wants 0 to 3 cm.
+ *  It had been 20 cm, made to fit a lens taken a metre too high, 15 to 25 cm over the LiDAR). */
+const LIFT = 0.05;
+function fanForms(x: number, w: number): [ruled: number, steps: number] {
   const up = Math.min(1, Math.max(0, x / 3)), down = Math.min(1, Math.max(0, (x - 12) / 9));
   const lift = LIFT * up * up * (3 - 2 * up) * (1 - down * down * (3 - 2 * down));
   const r = Math.hypot(x + FAN.apex, w), c = (x + FAN.apex) / r, b = -FAN_D * c;
   const far = -b + Math.sqrt(Math.max(0, b * b - (FAN_D * FAN_D - FAN.radius * FAN.radius))), near = FAN.apex / c;
-  const ruled = FAN.y0 + (nosingY(FAN.a0 - FAN.apex + far * c) - FAN.y0) * ((r - near) / (far - near)) + lift;
-  const t = Math.min(1, Math.max(0, fanInside(x, w) / 1.1)), e = t * t * (3 - 2 * t);
-  return nosingY(FAN.a0 + Math.max(0, x)) * (1 - e) + ruled * e;
+  return [FAN.y0 + (nosingY(FAN.a0 - FAN.apex + far * c) - FAN.y0) * ((r - near) / (far - near)) + lift, nosingY(FAN.a0 + Math.max(0, x))];
+}
+const ease = (v: number): number => { const t = Math.min(1, Math.max(0, v)); return t * t * (3 - 2 * t); };
+const overOf = (x: number, w: number, h: number): number => ease((fanInside(x, w) - 0.35) / 1.0) * ease((h + 0.02) / 0.16);
+/** How far the fan has risen out of the straight steps there: 0 where the steps themselves show, 1 where it is the fan's own
+ *  smooth treads. It rises half a metre inside its edge down the upper flight, and round the landing, whose steps stand up to
+ *  the ruled surface, 2 m inside it (both as DSC_6834 has them, to 0.2 m, version 5). */
+export function fanOver(x: number, w: number): number {
+  const [ruled, steps] = fanForms(x, w);
+  return overOf(x, w, ruled - steps);
+}
+/** The fan's surface, let down to the steps' own slope where it has not risen out of them, so that every straight step's
+ *  nose runs on into it at one level (his frame: each riser's line carries on across the fan; read off it, the fan's noses are
+ *  the steps' own heights, 0.16 m apart). */
+export function fanSurface(x: number, w: number): number {
+  const [ruled, steps] = fanForms(x, w);
+  return steps + (ruled - steps) * overOf(x, w, ruled - steps);
 }
 /** How far inside the fan's edge a point of it is. */
 export function fanInside(x: number, w: number): number {
@@ -184,7 +199,7 @@ export function fanY(along: number, south: number): number | null {
   const x = along - FAN.a0;
   if (x < 0 || x > FAN_LENGTH) return null;
   const w = south - FAN.s;
-  return Math.abs(w) < fanHalf(x) ? fanSurface(x, w) : null;
+  return Math.abs(w) < fanHalf(x) && (along >= PLATFORM.east || fanOver(x, w) > 0.03) ? fanSurface(x, w) : null;
 }
 
 /** How far the oval's edge is from the obelisk along the unit direction (ua, us). */

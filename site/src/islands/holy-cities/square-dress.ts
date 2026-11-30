@@ -48,8 +48,9 @@ import { POT_RIM, addRomeTrees, type RomeTreesInfo } from './plants';
 /** Site to world: along (east of the obelisk), south of the axis. */
 const Z0 = -(SLAB.a0 + SLAB.a1) / 2;
 const X0 = (SLAB.s0 + SLAB.s1) / 2;
-/** The fan's turf over its stone, and how far its plate reaches past each wedge for the ragged rim. */
-const TURF = 0.05, GRASS_RIM = 0.06;
+/** The fan's turf over its stone (version 5: his is laid in rolls 3 to 4 cm thick, 5 px of 4000 at its cut edge; 5 cm stood
+ *  in slabs from a camera this low), and how far its plate reaches past each wedge for the ragged rim. */
+const TURF = 0.03, GRASS_RIM = 0.06;
 const RAD = Math.PI / 180;
 /** THE CANOPY (November 29: his -001 and the day's broadcast, solved together): its east and west faces, half its width to
  *  the fascia and to the roof's eave, the fascia's foot and the roof's top over the sagrato under its middle (11.78 and
@@ -872,8 +873,14 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
     fur.put(box(-0.38, 1.25, -0.38, 0.38, 1.33, -0.22), FUR.gilt, 0.35, 0.8, m);
     for (const x of [-0.37, 0.37]) fur.put(box(x - 0.04, 0, -0.32, x + 0.04, 0.78, 0.3), FUR.gilt, 0.35, 0.8, m);
   }
-  // a white stand by the south post (his -001, left of the post, a man in a white surplice behind it)
-  part('white').add(sbox(-150.5, -150.9, 5.5, 5.95, st(-150.7, 5.7) - 0.05, st(-150.7, 5.7) + 1.72));
+  // a white stand before the south post (his -001: 0.27 m wide and as deep, 1.6 m tall, a dark slot near its top), and a man
+  // in a white surplice beyond it, half behind the post: on the dais's south-west corner, where his own height puts his head
+  // (probe-crowd.ts; version 5)
+  {
+    const y = st(-149.2, 5.95);
+    part('white').add(sbox(-149.05, -149.33, 5.82, 6.1, y - 0.05, 9.27));
+    fur.put(sbox(-149.04, -149.06, 5.9, 6.04, 8.99, 9.09), FUR.base, 0.6);
+  }
   // the paving's potted box balls: each on a stem over its terracotta pot, one before either end of the stair and one
   // either side of the dais (the broadcast; three of the four in his -001), among olive branches and a strip of turf
   // THE AMBO, on the steps' first landing south of the fan (his -001, far left, and the broadcast from above): a cabinet
@@ -957,9 +964,9 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
   const stands: Stand[] = [];
   const stand = (kind: Kind, a: number, s: number, y: number, h: number, yaw: number) => stands.push({ kind, x: X0 - s, y, z: a + Z0, h, yaw });
   const bush = (a: number, s: number, y: number, h: number, k: number) => bushParts(h, k).forEach(([kind, da, ds, dy, bh, t]) => stand(kind, a + da, s + ds, y + dy, bh, t % 6.28));
-  FAN_BUSHES.forEach(([x, w, h], k) => bush(FAN.a0 + x, FAN.s + w, fanSurface(x, w) + TURF - 0.04, h, k));
-  for (const [j, ls] of [10.75, 16.55].entries()) bush(-133.62, ls + 0.1, st(-133.62, ls), 1.12, 50 + j);
-  for (let j = 0; j < 5; j++) bush(-133.55 + 0.12 * (j % 2), AS - 0.95 + 0.47 * j, st(-133.5, AS) - 0.1, 0.72, 52 + j);
+  FAN_BUSHES.forEach(([x, w, h], k) => bush(FAN.a0 + x, FAN.s + w, fanSurface(x, w) + 0.01, h, k));
+  for (const [j, ls] of [10.75, 16.55].entries()) bush(-133.48, ls + 0.1, st(-133.48, ls), 1.12, 50 + j);
+  for (let j = 0; j < 5; j++) bush(-133.46 + 0.12 * (j % 2), AS - 0.95 + 0.47 * j, st(-133.46, AS) - 0.1, 0.72, 52 + j);
   // THE BEDS ROUND THE DAIS (the broadcast; his -001 for the two before the stair's ends): a box ball on a stem in a
   // terracotta pot at each, among olive branches on a strip of turf
   for (const [a, s, h, stem, beds] of [
@@ -1191,7 +1198,7 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
   pieces.furniture = furnished.triangles;
   triangles += furnished.triangles;
   // the fan over the steps: its stone and its turf (steps-fan.ts)
-  for (const [name, geo, mat] of [['fan', fanStone(world), fanMaterial()], ['grass', fanGrass(world, { lift: TURF, rim: GRASS_RIM, skirt: 0.12 }), grassMaterial()]] as const) {
+  for (const [name, geo, mat] of [['fan', fanStone(world), fanMaterial()], ['grass', fanGrass(world, { lift: TURF, rim: GRASS_RIM, skirt: 0.1 }), grassMaterial()]] as const) {
     const mesh = new ThreeMesh(geo, mat);
     mesh.name = `dress.${name}`;
     mesh.receiveShadow = true;
@@ -1208,14 +1215,14 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
 }
 
 /** THE LAWN'S SHELLS (October 29, Jack at holy-cities -10.28,6.60,23.45 h-4.5 p-18.2: redo the lawn and shrubs seen here). The lawn was a flat plate with blades painted in streaks, a green felt from
- *  four metres. Over each strip now lie LAWN_SHELLS layers 5 mm apart up to the mown grass's height (about 4.5 cm
+ *  four metres. Over each strip now lie LAWN_SHELLS layers 5 mm apart up to the mown grass's height (about 3.5 cm
  *  in mid April), each cut to the blades that reach it: the lawn as cells 4.5 mm across, each a blade with its own
  *  height, lean and tone, round at its foot and narrowing to its tip, so from the steps the grass stands up off the
  *  plate, catches the light at its tips and is dark in its depth, and its edge is a fringe of blades over the path.
  *  The blades lean a little downwind and sway (the fronds' clock, wind.ts). Where a blade is under a pixel the layers
  *  give way to the plate beneath (grassMaterial, which carries the lawn's mean), so a far strip neither shimmers nor
  *  costs. THE DETAIL RUNGS: 4 layers at rung 0, 6 at 1, 8 at 2 (max detail 12), each rung its own geometry. */
-const LAWN_SHELLS = 12, LAWN_H = 0.045, LAWN_CELL = 0.0045;
+const LAWN_SHELLS = 12, LAWN_H = 0.035, LAWN_CELL = 0.0045;
 /** THE DETAIL RUNGS: the lawn's layers at rung 0, 1 and 2 (max detail LAWN_SHELLS) */
 const LAWN_RUNGS = [4, 6, 8];
 function lawnShells(ctx: IslandContext): { mesh: ThreeMesh; triangles: number } {

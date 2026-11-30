@@ -9,7 +9,8 @@
 // two aerial frames of the day's broadcast (looked at, none of it here) rectified by the LiDAR's fan, and off his
 // DSC_6834 through the camera that the two were solved with together (the log, rome-colour-2026-11-29): the two agree to
 // 10 cm over the top half and to 30 cm further down.
-//  - the LANE on the axis, a worn grey stone, 1.2 m either side at the top and a little wider down, a thin pale strip
+//  - the LANE on the axis, a worn grey stone, 1.26 m either side at the top and a little wider down (his frame, version 5:
+//    1.2 to 1.35 m all the way to the foot of it), a thin pale strip
 //    along each edge of it;
 //  - three lawns a side: G2 along the lane from 1.3 + 0.045x to 1.6 + 0.085x, G1 from 1.45 + 0.235x to 1.75 + 0.34x, G0 from
 //    1.75 + 0.51x to 1.9 + 0.665x, white stone between them and from G0 to the fan's edge; they begin on an arc 7.1 m from
@@ -21,10 +22,10 @@
 import { BufferAttribute, BufferGeometry, MeshStandardNodeMaterial } from 'three/webgpu';
 import { abs, attribute, color, float, floor, fract, fwidth, hash, max, mix, mx_noise_float, positionWorld, smoothstep, vec3 } from 'three/tsl';
 import { bedAndFoot, where } from './materials';
-import { FAN, FAN_TURN, PLATFORM, fanInside, fanRay, fanSurface } from './levels';
+import { FAN, FAN_TURN, PLATFORM, fanInside, fanOver, fanRay, fanSurface, platformProfile } from './levels';
 
 /** The lane's half-width: its stone, and the pale strip along its edge (LANE_STRIP wide) to the lawn. */
-export const LANE = { out: 1.26, rise: 0.034, strip: 0.22 } as const;
+export const LANE = { out: 1.26, rise: 0.015, strip: 0.22 } as const;
 export const laneHalf = (x: number): number => LANE.out + LANE.rise * x;
 /** The heights of the treads' noses, down from the sagrato's edge: the straight steps' own (levels.ts PLATFORM), then
  *  on by the same rise to the paving at the rim. */
@@ -50,7 +51,11 @@ type ToWorld = (a: number, s: number, y: number) => P3;
  *  itself (his frame: the scalloped diagonal where the one becomes the other). `fan` carries (x, w), `tread` the tread's
  *  number, metres from its back, and -1; on a lip's face its height and how far down it (0 to 1). */
 export function fanStone(world: ToWorld): BufferGeometry {
-  const pos: number[] = [], fan: number[] = [], tread: number[] = [], idx: number[] = [];
+  const pos: number[] = [], fan: number[] = [], tread: number[] = [], idx: number[] = [], bare: boolean[] = [];
+  // (none where the straight steps are what shows: slivers of it stood out of them there)
+  const tri = (...q: [number, number, number, number, number, number]): void => {
+    for (const v of [q.slice(0, 3), q.slice(3)]) if (!v.every((i) => bare[i])) idx.push(...v);
+  };
   // rays, a little closer together toward the edges
   const N = 56, turns = Array.from({ length: N + 1 }, (_, j) => {
     const u = (j / N) * 2 - 1;
@@ -61,26 +66,32 @@ export function fanStone(world: ToWorld): BufferGeometry {
   const rays = turns.map((turn) => {
     const { near, far } = fanRay(turn), c = Math.cos(turn), sn = Math.sin(turn);
     const at = (r: number): [number, number] => [r * c - FAN.apex, r * sn];
-    const rim = fanSurface(...at(far));
+    const end = at(far), rim = fanSurface(...end), tread = FAN.a0 + end[0] < PLATFORM.east ? Math.min(rim, platformProfile(FAN.a0 + end[0])) : rim;
     const r = NOSES.map((y) => {
       if (y >= FAN.y0) return near;
       if (y <= rim) return far;
       let lo = near, hi = far;
       for (let n = 0; n < 24; n++) { const m = (lo + hi) / 2; if (fanSurface(...at(m)) > y) lo = m; else hi = m; }
       // (worn: the nose wanders a couple of centimetres)
-      return Math.max(near, Math.min(far, (lo + hi) / 2 + 0.03 * Math.sin(turn * 61 + y * 37) * Math.sin(turn * 23 + y * 91) + 0.04 * Math.sin(2.3 * at((lo + hi) / 2)[1] + y * 53) + 0.018 * Math.sin(6.7 * at((lo + hi) / 2)[1] + y * 31)));
+      const mid = (lo + hi) / 2, [x, w] = at(mid), e = FAN.a0 + x < PLATFORM.east ? fanOver(x, w) : 1;
+      const worn = 0.03 * Math.sin(turn * 61 + y * 37) * Math.sin(turn * 23 + y * 91) + 0.04 * Math.sin(2.3 * w + y * 53) + 0.018 * Math.sin(6.7 * w + y * 31);
+      // (where it has not risen out of the steps, 3 cm back under them, so they are what shows)
+      return Math.max(near, Math.min(far, mid + worn * Math.min(1, 2 * e) - 0.03 * (1 - Math.min(1, 8 * e))));
     });
-    return { at, r, y: NOSES.map((y) => Math.max(y, rim)), far };
+    // (past the last nose before its edge, the straight step's own tread: on the slope over it a corner of it stood up through the step)
+    return { at, r, y: NOSES.map((y) => (y > rim ? y : tread)), far };
   });
   const lip = (j: number, k: number): number => {
     const q = rays[j];
     if (q.r[k] >= q.far - 1e-4) return 0;
-    const [x, w] = q.at(q.r[k]), rise = k + 1 < K ? NOSES[k] - NOSES[k + 1] : 0.185, t = Math.min(1, fanInside(x, w) / 1.0), e = t * t * (3 - 2 * t);
+    const [x, w] = q.at(q.r[k]), rise = k + 1 < K ? NOSES[k] - NOSES[k + 1] : 0.185, e = fanOver(x, w);
     return (rise + 0.012) * (1 - e) + (Math.abs(w) < laneHalf(x) ? LANE_LIP : LIP) * e;
   };
   const put = (j: number, r: number, y: number, k: number, back: number, down: number): number => {
     const [x, w] = rays[j].at(r);
-    pos.push(...world(FAN.a0 + x, FAN.s + w, y - 0.012 * Math.max(0, 1 - fanInside(x, w) / 0.1)));
+    const under = FAN.a0 + x < PLATFORM.east ? 0.02 * (1 - Math.min(1, 8 * fanOver(x, w))) : 0;
+    pos.push(...world(FAN.a0 + x, FAN.s + w, y - Math.max(under, 0.012 * Math.max(0, 1 - fanInside(x, w) / 0.1))));
+    bare.push(FAN.a0 + x < PLATFORM.east && fanOver(x, w) < 0.03);
     fan.push(x, w);
     tread.push(k, back, down);
     return pos.length / 3 - 1;
@@ -92,13 +103,13 @@ export function fanStone(world: ToWorld): BufferGeometry {
       const f = m / ROWS;
       const row = rays.map((q, j) => put(j, q.r[k] + (q.r[k + 1] - q.r[k]) * f, (q.y[k] - lip(j, k)) * (1 - f) + q.y[k + 1] * f, k, (q.r[k + 1] - q.r[k]) * f, -1));
       // (the turn grows south, world -x; r grows east, world +z: up-facing as (last j, last j+1, row j))
-      if (m) for (let j = 0; j < N; j++) if (rays[j].r[k] < rays[j].far || rays[j + 1].r[k] < rays[j + 1].far) idx.push(last[j], last[j + 1], row[j], row[j], last[j + 1], row[j + 1]);
+      if (m) for (let j = 0; j < N; j++) if (rays[j].r[k] < rays[j].far || rays[j + 1].r[k] < rays[j + 1].far) tri(last[j], last[j + 1], row[j], row[j], last[j + 1], row[j + 1]);
       last = row;
     }
     // the lip under this tread's nose, looking east
     if (k + 2 < K) {
       const top = rays.map((q, j) => put(j, q.r[k + 1], q.y[k + 1], k, lip(j, k + 1), 0)), foot = rays.map((q, j) => put(j, q.r[k + 1], q.y[k + 1] - lip(j, k + 1), k, lip(j, k + 1), 1));
-      for (let j = 0; j < N; j++) if (lip(j, k + 1) > 0 || lip(j + 1, k + 1) > 0) idx.push(top[j], top[j + 1], foot[j], foot[j], top[j + 1], foot[j + 1]);
+      for (let j = 0; j < N; j++) if (lip(j, k + 1) > 0 || lip(j + 1, k + 1) > 0) tri(top[j], top[j + 1], foot[j], foot[j], top[j + 1], foot[j + 1]);
     }
   }
   const geo = new BufferGeometry();
@@ -144,29 +155,40 @@ export function fanMaterial(): MeshStandardNodeMaterial {
     const rough = mx_noise_float(p.mul(vec3(2.1, 5, 2.1))).mul(0.24).add(mx_noise_float(p.mul(vec3(9, 22, 9))).mul(0.2)).add(mx_noise_float(p.mul(38)).mul(0.16));
     return mix(color(0x8b8986), color(0x656460), smoothstep(1, 8, f.x)).mul(wear.mul(0.2).add(rough).add(tone.mul(0.24)).add(1)).mul(mix(float(0.86), float(1.1), smoothstep(0, 0.45, t.y.add(mx_noise_float(p.mul(2.7)).mul(0.1))))) as unknown as ReturnType<typeof vec3>;
   });
-  // (a tall face, by the fan's edge, is the straight steps' riser: their tone)
+  // (a tall face, by the fan's edge, is the straight steps' riser: their tone, the lower flight's a step greyer: materials.ts paved)
   const tall = face.mul(smoothstep(0.022, 0.04, t.y));
-  const riser = where(tall.greaterThan(0), vec3(0, 0, 0), () => color(0xc9c7c3).mul(wear.mul(0.06).add(1)).mul(bedAndFoot(p, t.z)) as unknown as ReturnType<typeof vec3>);
+  const riser = where(tall.greaterThan(0), vec3(0, 0, 0), () => color(0xc9c7c3).mul(wear.mul(0.06).add(1)).mul(bedAndFoot(p, t.z)).mul(smoothstep(5.72, 5.62, p.y).mul(0.22).oneMinus()) as unknown as ReturnType<typeof vec3>);
   // (a lip's face stands to the light as a riser does: lifted to its tread's own tone, so only its worn foot is drawn)
   m.colorNode = mix(mix(white.mul(face.mul(0.45).add(1)), lane.mul(face.mul(0.12).add(1)), grey), riser, tall).mul(mix(vec3(1, 1, 1), vec3(0.62, 0.52, 0.47), max(foot.mul(grey.mul(0.3).add(0.6)), max(seam, hair.mul(0.45))).mul(float(1).sub(tall))));
   return m;
 }
 
 /** A lawn: between two straight lines, each [out, rise] (metres from the axis at x metres down it: out + rise·x), on one
- *  side (+1 south). `out` is how far its cut edges stand out over each nose, against the 2 cm of overNose (the lane's
- *  lawns, which his frame sees edge on, a little further). */
-export interface Wedge { side: 1 | -1; inner: readonly [number, number]; outer: readonly [number, number]; lap: number }
+ *  side (+1 south). `lap` is how far its cut edges stand out over each nose, against the 2 cm of overNose (the lane's
+ *  lawns, which his frame sees edge on, a little further). `from`: where it begins, if not on LAWN's arc (the northern
+ *  outermost: its head shows over the two before it 1.1 m further down than the southern one's; version 5). `joins`: to how
+ *  far down its inner side lies on the lawn beside it (the northern two beside the lane are one to about 7.6 m down, where his
+ *  frame has white open between them; it has no stone there above that), and `joined` the same for the other's outer side:
+ *  neither is cut along it. */
+export interface Wedge { side: 1 | -1; inner: readonly [number, number]; outer: readonly [number, number]; lap: number; from?: number; joins?: number; joined?: number }
 export const WEDGES: readonly Wedge[] = ([1, -1] as const).flatMap((side) => [
-  { side, inner: [LANE.out, LANE.rise], outer: [1.56, 0.07], lap: 1.8 },
-  { side, inner: [1.45, 0.235], outer: [1.8, 0.352], lap: 1.2 },
-  { side, inner: [1.85, 0.522], outer: [1.9, 0.665], lap: 1 },
+  { side, inner: [LANE.out, LANE.rise], outer: [1.56, 0.07], lap: 1.8, ...(side < 0 ? { joined: 7.6 } : {}) },
+  { side, inner: [1.45, 0.235], outer: [1.8, 0.352], lap: 1.2, ...(side < 0 ? { joins: 7.6 } : {}) },
+  { side, inner: [1.85, 0.522], outer: [1.9, 0.665], lap: 1, ...(side < 0 ? { from: 8.3 } : {}) },
 ] as const);
 /** Where the lawns begin (metres from the fan's apex) and end (from the rim's centre). */
 const LAWN = { from: 7.1, to: 9.95, round: 0.3 } as const;
 /** Where a line of slope [o, k] leaves the arc the lawns begin on and meets the one they end on. */
-const lineEnds = (o: number, k: number): [number, number] => {
+const lineEnds = (o: number, k: number, from: number): [number, number] => {
   const root = (c: number, r: number): number => { const A = 1 + k * k, B = o * k - c, C = c * c + o * o - r * r; return (-B + Math.sqrt(Math.max(0, B * B - A * C))) / A; };
-  return [root(-FAN.apex, LAWN.from), root(FAN.centre, LAWN.to)];
+  return [root(-FAN.apex, from), root(FAN.centre, LAWN.to)];
+};
+/** A lawn's inner side, x metres down: its line, or drawn in to 5 cm onto the lawn beside it (`joins`, eased over 3 m). */
+const innerAt = (g: Wedge, x: number): number => {
+  const line = g.inner[0] + g.inner[1] * x;
+  if (!g.joins) return line;
+  const beside = WEDGES[0].outer[0] + WEDGES[0].outer[1] * x - 0.05, t = Math.min(1, Math.max(0, (x - g.joins) / 3));
+  return Math.min(line, beside + (line - beside) * t * t * (3 - 2 * t));
 };
 /** How far down its tread a point of the fan is: 0 under the nose above it to 1 at its own; and which tread. */
 const treadAt = (x: number, w: number): [number, number] => {
@@ -191,7 +213,7 @@ const SIDE = 0.07;
 interface Line { f: number; o: number; k: number; x0: number; x1: number }
 const lawnLines = (g: Wedge): Line[] => Array.from({ length: COLS + 1 }, (_, j) => {
   const f = (1 - Math.cos((Math.PI * j) / COLS)) / 2, o = g.inner[0] + (g.outer[0] - g.inner[0]) * f, k = g.inner[1] + (g.outer[1] - g.inner[1]) * f;
-  const [x0, x1] = lineEnds(o, k);
+  const [x0, x1] = lineEnds(o, k, g.from ?? LAWN.from);
   const corner = (x: number): number => {
     const wide = g.outer[0] - g.inner[0] + (g.outer[1] - g.inner[1]) * x, r = Math.min(LAWN.round, wide / 2), d = r - Math.min(f, 1 - f) * wide;
     return d > 0 ? r - Math.sqrt(Math.max(0, r * r - d * d)) : 0;
@@ -215,18 +237,21 @@ export function fanGrass(world: ToWorld, o: { lift: number; rim: number; layers?
     const lines = lawnLines(g), m = Math.ceil(Math.max(...lines.map((q) => q.x1 - q.x0)) / ROW);
     // a point of line j, row r; out: past the side by the nose's lap, and by `rim`
     const point = (j: number, r: number, rim: number): [number, number] => {
-      const q = lines[j], x = q.x0 + ((q.x1 - q.x0) * r) / m, w = q.o + q.k * x, side = j === 0 ? -1 : j === COLS ? 1 : 0;
+      const q = lines[j], x = q.x0 + ((q.x1 - q.x0) * r) / m, w = q.o + q.k * x - (1 - q.f) * (g.inner[0] + g.inner[1] * x - innerAt(g, x)), side = j === 0 ? -1 : j === COLS ? 1 : 0;
       return [x, w + side * (g.lap * overNose(x, g.side * w) + rim)];
     };
+    // along the seam of two that are one, neither has a cut edge
+    const sewn = (side: number, x: number): boolean => x < ((side < 0 ? g.joins : g.joined) ?? -1);
     const n = o.layers ?? 1;
     for (let l = 1; l <= n; l++) {
       const lift = o.lift + ((o.height ?? 0) * l) / n;
       let last: number[] | null = null;
       for (let r = 0; r <= m; r++) {
         const row = lines.map((q, j) => {
-          const [x, w] = point(j, r, o.rim), i = g.inner[0] + g.inner[1] * x, u = g.outer[0] + g.outer[1] * x;
+          const [x, w] = point(j, r, o.rim), i = innerAt(g, x), u = g.outer[0] + g.outer[1] * x;
           const along = Math.min(r, m - r) * ((q.x1 - q.x0) / m) * 0.8 + 0.04;
-          return at(g, x, w, lift, j === 0 || j === COLS ? -o.rim : Math.min(w - i, u - w, along), l / n);
+          const inner = sewn(-1, x) ? 1 : j === 0 ? -o.rim : w - i, outer = sewn(1, x) ? 1 : j === COLS ? -o.rim : u - w;
+          return at(g, x, w, lift, Math.min(inner, outer, along), l / n);
         });
         if (last) for (let j = 0; j < COLS; j++) {
           const q = g.side > 0 ? [last[j], last[j + 1], row[j], row[j], last[j + 1], row[j + 1]] : [last[j], row[j], last[j + 1], row[j], row[j + 1], last[j + 1]];
@@ -237,17 +262,17 @@ export function fanGrass(world: ToWorld, o: { lift: number; rim: number; layers?
     }
     if (o.skirt) {
       // round the lawn: down its inner side, across its foot, up its outer side, across its head
-      const loop: [number, number, P3][] = [];
-      const go = (j: number, r: number, n3: P3): void => { const [x, w] = point(j, r, 0); loop.push([x, w, n3]); };
+      const loop: [number, number, P3, boolean][] = [];
+      const go = (j: number, r: number, n3: P3): void => { const [x, w] = point(j, r, 0); loop.push([x, w, n3, sewn(j === 0 ? -1 : j === COLS ? 1 : 0, x)]); };
       for (let r = 0; r <= m; r++) go(0, r, [g.side * 0.8, 0.6, 0]);
       for (let j = 1; j < COLS; j++) go(j, m, [0, 0.6, 0.8]);
       for (let r = m; r >= 0; r--) go(COLS, r, [-g.side * 0.8, 0.6, 0]);
       for (let j = COLS - 1; j >= 0; j--) go(j, 0, [0, 0.6, -0.8]);
       let last: [number, number] | null = null;
-      for (const [x, w, n3] of loop) {
+      for (const [x, w, n3, none] of loop) {
         // (its top a centimetre over the plate, which is flat between its columns: level with it, the stone showed through as dots)
         const now: [number, number] = [at(g, x, w, o.lift + 0.012, SIDE, 2, n3), at(g, x, w, o.lift - o.skirt, SIDE, 4, n3)];
-        if (last) {
+        if (last && !none) {
           // (both faces: the plate's material is single sided and the edge is seen from either way along it)
           idx.push(last[0], last[1], now[0], now[0], last[1], now[1], last[0], now[0], last[1], now[0], now[1], last[1]);
         }
@@ -273,10 +298,10 @@ export const FAN_BUSHES: readonly (readonly [number, number, number])[] = (() =>
     [4.9, 3.1, 0.8], [8.2, 4.0, 1.15], [12.8, 5.3, 1.0], [17.2, 6.6, 1.0],
     [6.7, 1.8, 1.0], [11.4, 2.2, 1.1], [15.8, 2.6, 1.0], [19.5, 3.0, 1.05],
   ];
-  // (the nine in his frame stand on its own rays, within half a metre of the plan)
-  // (version 5, with his lens at its solved height: each within 0.4 m of the plan the broadcast gives, and 0.64 to 0.9 m tall
-  // where the camera a metre too high had made them 0.66 to 1.12)
-  const his: [number, number, number][] = [[6.47, 5.75, 0.93], [9.2, 7.42, 0.86], [5.6, 3.47, 0.68], [9.29, 4.48, 0.83], [7.79, 2.25, 0.78], [13.0, 5.3, 0.8], [11.9, 2.24, 0.84], [7.87, -2.11, 0.86], [5.17, -3.75, 0.78]];
+  // (the nine in his frame stand on its own rays, and 0.67 to 0.95 m tall. Version 5, with his lens at its solved height and the
+  // fan's surface at the LiDAR's: five of the seven southern ones come out within 0.1 to 0.45 m of the plan the broadcast gives by
+  // themselves; the two northern, feet behind the lawns, stand on the lawn their rays cross)
+  const his: [number, number, number][] = [[5.48, 5.36, 0.97], [9.2, 7.42, 1.0], [4.47, 2.93, 0.71], [8.36, 3.99, 0.87], [6.64, 1.6, 0.82], [13.0, 5.31, 0.93], [11.9, 2.25, 1.0], [4.75, -4.58, 0.97], [4.2, -4.45, 0.86]];
   const south = [0, 1, 3, 4, 7, 5, 8], north = [7, 3], mirror = ([x, w, h]: [number, number, number]): [number, number, number] => [x, -w, h];
   const rest = (seen: number[]): [number, number, number][] => all.filter((_, k) => !seen.includes(k));
   // (and none on the north side where his frame shows bare grass: the outermost's foot and the second's would stand at its

@@ -395,6 +395,44 @@ class Poser:
                         best = (dd, a1, a2, c)
         return put(*best[1:])
 
+    def thumb_to(self, s, cam, rest):
+        """the thumb laid along the camera's back, its tip on `rest` (the camera's frame): its base swung about two axes and
+        its joints bent, searched, what would be inside the body counted against it; returns the tip's distance"""
+        nm = [f"thumb_0{j}_{s}" for j in (1, 2, 3)]
+        saved = {n: self.pb[n].matrix_basis.copy() for n in nm}
+        B, FLESH = KIT["body_box"], 0.009
+        target = Vector(rest) - Vector((0, 0, FLESH))
+
+        def in_cam(p):
+            q = p - cam["O"]
+            return Vector((q.dot(cam["x"]), q.dot(cam["y"]), q.dot(cam["z"])))
+
+        def put(a1, a2, a3, c):
+            for n in nm:
+                self.pb[n].matrix_basis = saved[n]
+            self.up()
+            self.turn(nm[0], self.hinge(nm[0]), a1)
+            self.turn(nm[0], (self.M(nm[0]).to_3x3() @ Z).normalized(), a2)
+            self.turn(nm[1], (self.M(nm[1]).to_3x3() @ Z).normalized(), a3)
+            self.turn(nm[1], self.hinge(nm[1]), c)
+            self.turn(nm[2], self.hinge(nm[2]), c * 0.7)
+            cost = (in_cam(self.T(nm[2])) - target).length
+            pts = [self.H(nm[1]), (self.H(nm[1]) + self.H(nm[2])) / 2, self.H(nm[2]), (self.H(nm[2]) + self.T(nm[2])) / 2, self.T(nm[2])]
+            for p in map(in_cam, pts):
+                if B["x"][0] - FLESH < p.x < B["x"][1] and B["y"][0] < p.y < B["y"][1] + FLESH and -FLESH < p.z < B["z"][1]:
+                    cost += 1.5 * min(p.z + FLESH, p.x - (B["x"][0] - FLESH), B["y"][1] + FLESH - p.y)
+            return cost
+        best = None
+        for a1 in np.radians(np.arange(-50, 51, 12.5)):
+            for a2 in np.radians(np.arange(-50, 51, 12.5)):
+                for a3 in np.radians((-20, 0, 20)):
+                    for c in np.radians((-20, 0, 20, 40)):
+                        cost = put(a1, a2, a3, c) + 0.004 * (abs(a1) + abs(a2) + abs(a3) + abs(c))
+                        if best is None or cost < best[0]:
+                            best = (cost, a1, a2, a3, c)
+        put(*best[1:])
+        return (in_cam(self.T(nm[2])) - target).length
+
     def hand_to(self, s, palm, d, n, curls, thumb, pole):
         """the palm's surface on `palm`, the hand along d with its palm facing n, the fingers curled"""
         d = Vector(d).normalized()
@@ -895,6 +933,8 @@ def pose(P, kit, state, bend=None, cam=None, pin=None, arms=True, overhead=None,
         pole = Vector(poles[s])
         errs[s] = P.hand_to(s, on_cam(cam, KIT[anchor]), d, n, hd["curls"], hd["thumb"], pole)
     errs["shutter"] = P.index_to("r", on_cam(cam, KIT["shutter"]))
+    if kit == "hand" and overhead and not rz and OVERHEAD.get("thumb"):
+        errs["thumb"] = P.thumb_to("r", cam, OVERHEAD["thumb"])
     return cam, errs
 
 
@@ -1593,6 +1633,8 @@ OUTFITS = {
         # (the camera up in both hands before his forehead, at arm's length, the lens 13 degrees up as the photograph
         # looks, flat on his feet, his eyes up to its screen)
         overhead=dict(over=0.0, fwd=0.15, pitch=-13, tilt=0.1, shrug=0.2, tiptoe=0.0, arch=0.04, look=0.5,
+                      # (his thumb on the camera's back: over its top plate it went into the prism, and the visit stops by it)
+                      thumb=(-0.045, -0.012, 0.0),
                       poles=dict(r=(-0.75, -0.2, -0.7), l=(0.75, -0.2, -0.7))),
         suit="male_elegantsuit01", shoes="shoes04",
         colours=dict(jacket=("tint", (30, 38, 64)), shirt=("plain", (198, 216, 240)), legs=("tint", (54, 56, 62))),
@@ -2471,6 +2513,8 @@ def build_figure(island, styles=("clay",), log=print):
         cams[name] = cam
         eyes[name] = P.eye()
         sh_ = errs.pop("shutter")
+        if "thumb" in errs:
+            log(f"  pose {name}: thumb tip {errs.pop('thumb') * 1000:.0f} mm off its rest")
         log(f"  pose {name}: eye {tuple(round(v, 3) for v in fig(eyes[name]))}; arm reach off "
             f"{max(e[0] for e in errs.values()) * 1000:.1f} mm, palms off {max(e[1] for e in errs.values()) * 1000:.1f} mm, "
             f"index tip off the shutter {sh_ * 1000:.0f} mm")

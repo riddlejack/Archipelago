@@ -289,7 +289,7 @@ export const SHOULDER: Record<string, ShoulderSite> = {
   // The Vatican: past his head on his right, his camera held up before it (November 29: 1.77 m over the paving, where it was
   // over his head at 2.2), its screen with the façade on it, the steps and the canopy beyond (`over`: clear of the seated
   // crowd's heads at about 1.3 m).
-  'holy-cities': { at: [1.15, -0.35, 0.4], sx: 0.12, sy: -0.62, ay: 0.1, fov: [24, 42], over: 2.0, hold: 1.8 },
+  'holy-cities': { at: [1.15, -0.6, 0.22], sx: -0.45, sy: -0.6, ay: 0.4, fov: [24, 44], over: 1.8, hold: 1.8 },
   // Wyoming: over his right shoulder, the camera before his chest and its screen, the bend and the Tetons beyond.
   wyoming: { at: [1.2, -0.45, 0.35], sx: 0.12, sy: -0.55, ay: 0.4, fov: [24, 36], over: 1.2, hold: 1.8 },
   // (Australia none: his camera before his chest is under his arms and his back from every eye behind him tried; his

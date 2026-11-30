@@ -628,7 +628,8 @@ export function facade(stone: Mesh, dark: Mesh, tile: Mesh, lead: Mesh): FacadeS
   stone.add(awayFrom(sweepPlan(FRONT_ENT.map(([d, y]): P2 => [d - OVER, y]), front), inside));
   for (const s of [-1, 1]) {
     stone.add(sheet([[F - 2.5, L.order, s * HALF], [F - 2.5, L.order, s * (E + 3.5 - OVER)], [F - 2.5, L.entablature, s * (E + 3.5 - OVER)], [F - 2.5, L.entablature, s * HALF]], [-1, 0, 0]));
-    stone.add(sheet([[F - 2.49, L.order, s * HALF], [F - 2.49, L.order, s * (HALF + 0.65)], [F - 2.49, L.entablature, s * (HALF + 0.65)], [F - 2.49, L.entablature, s * HALF]], [1, 0, 0]));
+    // (the side's entablature stands out further than the front's comes round to: its end, closed)
+    stone.add(awayFrom(polygon(ENTABLATURE, [F - 2.49, 0, s * HALF], [0, 0, s], [0, 1, 0]), [F - 4, 33, s * (HALF + 0.3)]));
     const side: P2[] = s < 0 ? [[BACK, -38], [BACK, -HALF], [F - 2.5, -HALF]] : [[F - 2.5, HALF], [BACK, HALF], [BACK, 38]];
     stone.add(awayFrom(sweepPlan(ENTABLATURE, side), inside));
     stone.add(awayFrom(sweepPlan(PLINTH, s < 0 ? [[BACK, -38], [BACK, -HALF], [F, -HALF]] : [[F, HALF], [BACK, HALF], [BACK, 38]]), inside));
