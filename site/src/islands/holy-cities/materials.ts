@@ -346,7 +346,17 @@ function gustDust(): F {
 // of about 120 px at "MAX"), where they stood 0.43 (0.83 m of the frieze's 1.9): the band is now 1.6 m, centred on the
 // frieze, and the letters fill it as his do (caps about 1.1 m); the line's length is unchanged. (Version 5, November 29:
 // 1.4 m higher with the raised order: his letters stand from 31.05 to 32.15 m, on a frieze from 30.5 to 32.6.)
-const INSCRIPTION = { text: 'IN·HONOREM·PRINCIPIS·APOST·PAVLVS·V·BVRGHESIVS·ROMANVS·PONT·MAX·AN·MDCXII·PONT·VII', half: 41, y0: FLOOR_Y + 30.93, y1: FLOOR_Y + 32.53 } as const;
+// (Version 5: each piece laid where his frame has it, metres north of the axis, so no letter straddles a break of the
+// entablature (facade.ts BREAK): from the second PONT to VII read off DSC_6834 (the P of the first 0.27 m north, clear of the
+// model's step); the pieces south of it are not in his frame, set between the breaks at the same size: ESTIMATED.)
+const INSCRIPTION = {
+  pieces: [
+    ['IN', -40.2, -38.4], ['HONOREM', -37.2, -28.9], ['PRINCIPIS·APOST', -27.75, -15.05], ['PAVLVS·V·BVRGHESIVS·ROMANVS', -14.25, 13.95],
+    ['PONT', 14.75, 18.66], ['·', 18.78, 18.78], ['MAX', 18.91, 22.53], ['·', 22.68, 22.68], ['AN', 22.83, 25.04], ['·', 25.26, 25.26], ['MD', 25.49, 28.1],
+    ['C', 28.65, 29.75], ['XII', 30.17, 32.51], ['·', 32.84, 32.84], ['PONT', 33.12, 37.45], ['VII', 38.05, 40.5],
+  ] as readonly (readonly [string, number, number])[],
+  half: 41, y0: FLOOR_Y + 30.93, y1: FLOOR_Y + 32.53,
+} as const;
 /** The cut: the facets' tilt off the face (a tangent: 1.15 is 49 degrees, a V of 82), the colour's multiplier at the
  *  groove's lip and at its bottom (the dirt the groove holds), and the sky it leaves there (the material's ambient
  *  occlusion: a V of that angle sees about 0.65 of the sky at its bottom). ESTIMATED; the tones set against DSC_6834
@@ -369,22 +379,22 @@ function inscriptionSheet(): DataTexture {
   g.fillStyle = '#fff';
   g.font = `${CARVE_WEIGHT} 160px "Times New Roman", Times, serif`;
   g.textBaseline = 'alphabetic';
-  const words = INSCRIPTION.text.split('·');
-  const gap = 34, widths = words.map((w) => g.measureText(w).width), total = widths.reduce((a, b) => a + b, 0) + gap * 2 * (words.length - 1);
-  g.save();
-  g.scale(W / total, 1);
-  let x = 0;
-  words.forEach((w, k) => {
-    g.fillText(w, x, 148);
-    x += widths[k];
-    if (k < words.length - 1) {
-      g.beginPath();
-      g.arc(x + gap, 95, 10, 0, Math.PI * 2);
-      g.fill();
-      x += gap * 2;
-    }
-  });
-  g.restore();
+  const gap = 25, at = (north: number) => ((north + INSCRIPTION.half) / (INSCRIPTION.half * 2)) * W;
+  const dot = (x: number, y: number, r: number, k: number) => { g.beginPath(); g.ellipse(x, y, r * k, r, 0, 0, Math.PI * 2); g.fill(); };
+  for (const [text, n0, n1] of INSCRIPTION.pieces) {
+    if (text === '·') { dot(at(n0), 95, 7, 1); continue; }
+    const words = text.split('·'), widths = words.map((w) => g.measureText(w).width), total = widths.reduce((p, q) => p + q, 0) + gap * 2 * (words.length - 1);
+    g.save();
+    g.translate(at(n0), 0);
+    g.scale((at(n1) - at(n0)) / total, 1);
+    let x = 0;
+    words.forEach((w, k) => {
+      g.fillText(w, x, 148);
+      x += widths[k] + gap * 2;
+      if (k < words.length - 1) dot(x - gap, 95, 8, 1);
+    });
+    g.restore();
+  }
   const px = g.getImageData(0, 0, W, H).data, data = new Uint8Array(W * H * 4);
   if (CARVE_OLD) for (let k = 0; k < W * H; k++) data[k * 4] = data[k * 4 + 1] = data[k * 4 + 2] = data[k * 4 + 3] = px[k * 4];
   else carve(px, W, H, data);

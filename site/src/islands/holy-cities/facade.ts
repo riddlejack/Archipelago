@@ -58,20 +58,28 @@ const FIGURES = [0, 5.41, 12.95, 16.86, 27.08, 38.7, 55.4];
  *  55.4 m), with the gate's bay between them centred at 47.05 m (the rectified elevation read 47; the fitted camera
  *  48.5 and 40.4 for the pilaster, a metre or two either way so far out). Was 35.5, 50.3 and 56.3 with the gate at
  *  42.9: the outer bays 3 to 5 m too narrow. */
-const PILASTERS = [38.7, 55.4];
+// (Version 5: the first at 39.27, where DSC_6834 has both it (39.24) and the entablature's break over it (37.89 to 40.67);
+// the figure over it stays on OpenStreetMap's point and the gate's bay where it was.)
+const PILASTERS = [39.27, 55.4];
 /** (Round three, b5) The pilasters at the outer bays stand on piers 1.55 m deep, their faces 2.0 m out from the wall,
  *  about where the columns' fronts are: in DSC_6834 with b2's fitted camera their capitals' astragals and abaci read
  *  at 2.0 to 2.5 m out (rows 757 to 760 and 490 to 500 at full resolution against 800 and 561 for a pilaster on the
  *  wall), and the gate bay's balcony and window agree within a metre. On the wall they sat about 30 px (of 2000) low
  *  in the last frame, under an architrave that stood 1.5 m in front of them. */
 const PIER = 1.55;
-export const GATE = (PILASTERS[0] + PILASTERS[1]) / 2;
+export const GATE = 47.05;
 /** (Round 3, marks 7 and 8) How deep the passage behind each end gate goes: was 3.5 m, a flat black hole at his spot;
  *  in his cover the right gate is a deep vault going back into shade, a statue's niche in its side wall. */
 export const PASSAGE = 9;
 const CLOCK = 47.9;
-/** The entablature where it rides over the columns. */
+/** The entablature where it rides over the columns; its frieze stands OVER metres out from the wall. */
 const FRONT_ENT: P2[] = [[0, L.order], [1.95, L.order], [1.95, 29.45], [2.0, 29.45], [2.0, 30.5], [2.05, 30.5], [2.05, 32.6], [2.2, 32.6], [2.4, 32.85], [2.4, 33.05], [3.3, 33.4], [3.5, 33.85], [3.5, L.entablature], [0, L.atticFoot]];
+const OVER = 2.05;
+/** WHERE THE ENTABLATURE BREAKS (version 5; Jack's frame: forward over the columns, back after "MD", forward again under
+ *  "VII"): metres from the axis. Forward over the columns to `at` (his 28.16), back to a frieze `back` metres out from the wall
+ *  (ESTIMATED: the shift of its letters and mouldings across the break, 1.3 to 1.6 m), forward over each pilaster for its own
+ *  width and `lap` (his 37.89 to 40.67), the last to the front's end. Straight sweeps; no new part. */
+const BREAK = { at: 28.2, back: 0.6, lap: 0.035 } as const;
 /** Levels of the storeys behind the order, metres above the floor. (Version 5: read off DSC_6834 with the order on its
  *  plinths, each 0.35 to 1.1 m higher than the November 24 reading, which had the columns on the floor.) */
 const Y = { band: 12.6, mezz: [13.95, 15.75] as [number, number], balcony: 18.0, rail: 19.6, attic: [36.9, 40.6] as [number, number], parapet: 44.3, railFoot: 45.24 };
@@ -609,11 +617,18 @@ export function facade(stone: Mesh, dark: Mesh, tile: Mesh, lead: Mesh): FacadeS
   // frieze's 2.05 m and the cornice's 3.5 m north and south of it: in the last frame the forward cornice's corner hid
   // the recessed frieze's first letters, and the step stood about 70 px (of 2000) right of his. The line is drawn in
   // by the frieze's projection, so that the frieze steps where the wall does, as DSC_6834 has it.)
-  const m0 = MID - FRONT_ENT[5][0];
-  const front: P2[] = [[F - 2.5, -HALF], [F, -HALF], [F, -m0], [F + FWD, -m0], [F + FWD, m0], [F, m0], [F, HALF], [F - 2.5, HALF]];
-  stone.add(awayFrom(sweepPlan(FRONT_ENT, front), inside));
+  // (Version 5: the line swept is the frieze's own, OVER out from the wall, so a pilaster's narrow break keeps its width; the
+  // breaks as BREAK has them.)
+  const half = FACADE.column.diameter / 2 + BREAK.lap, E = HALF + 0.1, [fr, md, bk] = [F + OVER, F + FWD + OVER, F + BREAK.back];
+  const [p1, p2] = PILASTERS;
+  const south: P2[] = [
+    [md, MID], [fr, MID], [fr, BREAK.at], [bk, BREAK.at], [bk, p1 - half], [fr, p1 - half], [fr, p1 + half], [bk, p1 + half], [bk, p2 - half], [fr, p2 - half], [fr, E], [F - 2.5, E],
+  ];
+  const front: P2[] = [...south.map(([x, v]): P2 => [x, -v]).reverse(), ...south];
+  stone.add(awayFrom(sweepPlan(FRONT_ENT.map(([d, y]): P2 => [d - OVER, y]), front), inside));
   for (const s of [-1, 1]) {
-    stone.add(sheet([[F - 2.5, L.order, s * HALF], [F - 2.5, L.order, s * (HALF + 3.5)], [F - 2.5, L.entablature, s * (HALF + 3.5)], [F - 2.5, L.entablature, s * HALF]], [-1, 0, 0]));
+    stone.add(sheet([[F - 2.5, L.order, s * HALF], [F - 2.5, L.order, s * (E + 3.5 - OVER)], [F - 2.5, L.entablature, s * (E + 3.5 - OVER)], [F - 2.5, L.entablature, s * HALF]], [-1, 0, 0]));
+    stone.add(sheet([[F - 2.49, L.order, s * HALF], [F - 2.49, L.order, s * (HALF + 0.65)], [F - 2.49, L.entablature, s * (HALF + 0.65)], [F - 2.49, L.entablature, s * HALF]], [1, 0, 0]));
     const side: P2[] = s < 0 ? [[BACK, -38], [BACK, -HALF], [F - 2.5, -HALF]] : [[F - 2.5, HALF], [BACK, HALF], [BACK, 38]];
     stone.add(awayFrom(sweepPlan(ENTABLATURE, side), inside));
     stone.add(awayFrom(sweepPlan(PLINTH, s < 0 ? [[BACK, -38], [BACK, -HALF], [F, -HALF]] : [[F, HALF], [BACK, HALF], [BACK, 38]]), inside));
