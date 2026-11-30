@@ -53,5 +53,10 @@ my position in the crowd is also wrong". Both were so.
    the one kept is the one the front's heights ask for). The optical centre is row 1564: the NEF is the camera's own centred 16:9 crop (Nikon CropHiSpeed 5600x3728 cropped to 5600x3144 at
    pixel 0,292), not a 525-row cut off the top as step 2 took it (the vanishing points with 1564 give 21.9 degrees right and 11.6 up at
    29.8 mm). What is left over: things near the ground (the guests' heads, the
-   kneelers, the sagrato's edge) come out 13 to 80 px of 5568 too high. The work, with its sources and licences, is in
+   kneelers, the sagrato's edge) come out 13 to 80 px of 5568 too high: step 8. The work, with its sources and licences, is in
    `docs/photography-run/islands/rome-colour-2026-11-29/LOG.md`.
+8. (November 29, 2026, later; solved, not built.) **The lens was about 1.8 m over the paving (range 1.5 to 2.2), not 2.6 or 2.8:** y 5.1, along
+   -110.7, 15.2 south, turned 21.2, tilted 12.6 to 13.2, rolled -1.0. Three things had held it up: the model's columns stand on the floor and his on
+   plinths about a metre high; his zoom's pincushion (3.4 percent in the corner) was in no solve; and step 5's astragal rows are the
+   front of each ring. A pitch-free check for any later solve: in his frame nothing of the portico's flight shows over the platform's edge.
+   `docs/photography-run/islands/rome-colour-2026-11-29/LOG.md` and its `tools/solve/height/`.
