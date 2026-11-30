@@ -261,7 +261,7 @@ const codedLayout = (room as ReturnType<typeof arranged>).coded;
 const reordered = !!codedLayout && codedLayout.some((s, i) => s.id !== room.layout![i]?.id);
 // The arranging page (tools/arrange) reads the rooms from their built pages: this room's parts as they stand and as
 // coded, and its photographs. Only in a build made for it (ARRANGE_DIR), never in the site's own.
-const slim = (secs: readonly (typeof layout)[number][]) => secs.map((s) => ({ id: s.id, label: s.label, ground: s.ground, fixed: s.groundColor ? true : undefined, gap: gapBefore.has(s.id) ? (s.gap?.slot ?? true) : undefined, drawnIn: s.drawnIn, follows: s.follows, items: s.items }));
+const slim = (secs: readonly (typeof layout)[number][]) => secs.map((s) => ({ id: s.id, name: s.name, label: s.label, ground: s.ground, fixed: s.groundColor ? true : undefined, gap: gapBefore.has(s.id) ? (s.gap?.slot ?? true) : undefined, drawnIn: s.drawnIn, follows: s.follows, items: s.items }));
 const arrangeJson =
   local && process.env.ARRANGE_DIR
     ? JSON.stringify({

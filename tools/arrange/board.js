@@ -270,7 +270,7 @@
     const free = [-1, 1].some((d) => { const to = nudged(S.at, s.id, d); return to && !canOrder(S.at, to); });
     b.dataset.part = s.id; if (free) b.dataset.free = '';
     b.title = free ? 'Drag to move the whole part' : 'This part stays where it is';
-    b.append(el('span', 'part__grip', { textContent: '⋮⋮' }), el('b', '', { textContent: words(s.id) }), el('span', 'part__n', { textContent: [n && `${n} photograph${n > 1 ? 's' : ''}`, k && `${k} drawn`, ids.length > 1 && s.drawnIn && `goes with ${words(ids[ids.length - 1])}`].filter(Boolean).join(', ') }), el('span', 'part__sp'));
+    b.append(el('span', 'part__grip', { textContent: '⋮⋮' }), el('b', '', { textContent: s.name ?? words(s.id) }), el('span', 'part__n', { textContent: [n && `${n} photograph${n > 1 ? 's' : ''}`, k && `${k} drawn`, ids.length > 1 && s.drawnIn && `goes with ${words(ids[ids.length - 1])}`].filter(Boolean).join(', ') }), el('span', 'part__sp'));
     if (free) b.append(arrow(-1, '↑'), arrow(1, '↓'));
     return b;
   };

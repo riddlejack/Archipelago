@@ -245,7 +245,7 @@ export const CHAPTERS = [
 export function wyomingLayout(): RoomSection[] {
   return [
     { id: 'opener', ground: 'light', items: OPENING },
-    { id: 'water', ground: 'light', items: WATER },
+    { id: 'water', name: 'The Tetons', ground: 'light', items: WATER },
     { id: 'ride', ground: 'light', items: RIDE },
     { id: 'fire', ground: 'light', items: FIRE },
     // (declared light as the others are: no gap or change of ground from the shell; its own ground is _Colophon.astro's)

@@ -106,6 +106,8 @@ export const photoSizes = (room: Pick<RoomConfig, 'map' | 'basemap'>): string =>
 /** A stretch of the scroll. A section with a trip is a visit: it gets the visit's dates as its heading and a rail link. */
 export interface RoomSection {
   id: string;
+  /** the part's name on the arranging page (tools/arrange), where its id no longer says what it holds */
+  name?: string;
   trip?: string;
   /** The section's small-caps divider, when it is not a visit's dates ("20 March 2025", "The lights"). */
   label?: string;
