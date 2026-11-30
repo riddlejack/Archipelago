@@ -52,6 +52,7 @@ import type { IslandContext, TslNode } from '../types';
 import { createBeam } from './lighthouse';
 import type { Pose } from './descent-path';
 import { WARM_PIPES } from '../warm-pipelines';
+import { createTrails2 } from './trails2';
 
 /** The window at progress 1, as shown (sRGB). */
 export const COVER: [number, number, number] = [10, 18, 37];
@@ -80,6 +81,9 @@ const TRAIL_POOL = Number(new URLSearchParams(location.search).get('trailpool') 
 const TRAIL_GLARE = Number(new URLSearchParams(location.search).get('trailglare') ?? 1.4);
 /** how far nearer the eye the glare is drawn, metres (`?trailglarepull=` for looking) */
 const GLARE_PULL = Number(new URLSearchParams(location.search).get('trailglarepull') ?? 60);
+/** round six (Jack's note #348, November 23): the trail car's streaks in two kinds, the road and the rock lit by its
+ *  lamps, building up over the exposure (trails2.ts); the default since November 30 (`?trails2=0` as before) */
+const TRAILS2 = new URLSearchParams(location.search).get('trails2') !== '0';
 
 export const MARKS = {
   lightEnd: 0.86, // the sun is at the record's dusk (it crosses the horizon near 0.6)
@@ -349,8 +353,11 @@ export function createSeam(o: SeamOptions): Seam {
       t.name = 'descent trails: the trail car\'s lamps';
       t.renderOrder = ctx.order.afterWater;
       t.visible = false;
-      ctx.world.add(t);
-      trailMeshes.push(t);
+      // (round six, `?trails2=1`: its streaks, the road and the rock lit by its lamps are trails2.ts's)
+      if (!TRAILS2) {
+        ctx.world.add(t);
+        trailMeshes.push(t);
+      }
       // its glare past the crest: from the descent's end the first stretch below the car park runs behind the crest's
       // lip and its scrub, where his photograph (fifteen seconds) has the light unbroken from the red flare to the
       // first bend, the lamps' glare over the lip; the top 90 m of the lit lane drawn again, softer and wider, each
@@ -382,8 +389,14 @@ export function createSeam(o: SeamOptions): Seam {
       ground.name = 'descent trails, their light on the ground';
       ground.renderOrder = ctx.order.afterWater;
       ground.visible = false;
-      ctx.world.add(ground);
-      trailMeshes.push(ground);
+      if (!TRAILS2) {
+        ctx.world.add(ground);
+        trailMeshes.push(ground);
+      } else {
+        const t2 = createTrails2({ ctx, line: lines[0], glow: trailGlow, head: headU, top: topU, tipK });
+        trailMeshes.push(...t2.meshes);
+        (window as any).__trails2 = { ...t2.stats, set: t2.set };
+      }
     } else {
       const along: TslNode = attribute('run', 'vec2');
       // the white lane runs from the line's start, the red from its end

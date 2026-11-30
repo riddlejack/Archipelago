@@ -36,6 +36,7 @@ import { createRoad, fetchRoadDoc, roadOpenings } from './road';
 import { type CutTiles, createCapeCutFaces } from './cut-faces';
 import { YELLOW_LEGGED, createGulls } from '../touches/gulls';
 import { createJackLedge } from './jack-ledge';
+import { ROCK2_ON, createRock2Shell, fetchRock2, withRock2 } from './rock2';
 import { BRINK_ON, LEDGE_GOATS, LEDGE_ON, SLOPE_LIFE_ON, brinkTufts, createBrinkRubble, createLedgeRocks, ledgeCrowns, ledgeTufts, slopeStones, slopeTufts } from './goats-ledge';
 import { createGoats } from './goats';
 import { addVisit } from '../touches/visit';
@@ -194,11 +195,14 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
     reliefOn ? fetch(`${dir}/cape-heights.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null) : Promise.resolve(null),
     roadMesh ? fetchRoadDoc(dir) : null,
   ])) as [any, SlabMeta, any, Awaited<ReturnType<typeof fetchRoadDoc>>];
+  // (round six, ?rock2=1: the rock at his tripod with depth, rock2.ts; nothing fetched without it)
+  const rock2 = ROCK2_ON ? await fetchRock2(dir) : null;
   const relief: DetailWindow | null = capeWindow
     // (`?wallbank=old`: the window as baked before night of November 6-7, kept beside it as cape-heights-old.bin, whose
     // ground at the garden wall's foot in the east walk stood 0.46 m over the car park's flags, a jagged earth bank;
     // pipeline island_sand_to_sea_cape.reseat_window, seat_complex `under_lower`)
-    ? { name: capeWindow.name, rect: capeWindow.rect, meta: capeWindow.meta, bin: `${dir}/cape-heights${q.get('wallbank') === 'old' ? '-old' : ''}.bin`, near: Number(q.get('reliefnear') ?? capeWindow.near) }
+    // (?rock2=1: cape-heights-rock2.bin, the same window set back under the shell over his outcrop and the cut face, rock2.ts)
+    ? { name: capeWindow.name, rect: capeWindow.rect, meta: capeWindow.meta, bin: `${dir}/cape-heights${q.get('wallbank') === 'old' ? '-old' : rock2 ? '-rock2' : ''}.bin`, near: Number(q.get('reliefnear') ?? capeWindow.near) }
     : null;
   // The cape's stone shaded by its own relief when the window lands (relief-shade.ts, round five s2s-rock from round
   // four's s2s-relief-2): the sun kept under ledges and crags, the sky kept in joints and gullies, on ground gentler than
@@ -808,6 +812,8 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
           };
         }
       }
+      // (?rock2=1: his outcrop and the cut face between the hairpins as a shell of his light and shade, rock2.ts)
+      if (rock2 && faceTiles?.cc0) void createRock2Shell(ctx, dir, { stone: faceTiles.stone, tone: faceTiles.tone });
       // The scree (scree.ts; M9, his review of November 7): broken limestone in aprons at the foot of the crags and the
       // road's cuts and loose over the bare ground, as stones, near the eye. ?scree=0: none, as before
       if (capeOnly && relief && capeSheets && q.get('scree') !== '0') {
@@ -825,7 +831,7 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
           keepOut: [[places.vantage.x, places.vantage.z, 6]],
           // the lichened stones round the goats' ledge and up the slope toward his tripod (goats-ledge.ts; ?slopelife=old
           // as before. The goats' brink's rubble, laid here until the night of November 7, is its own: createBrinkRubble)
-          extra: capeOnly && SLOPE_LIFE_ON ? slopeStones() : undefined,
+          extra: withRock2(capeOnly && SLOPE_LIFE_ON ? slopeStones() : undefined, capeOnly ? rock2 : null),
           keep: (x, z, r) => {
             if ((x - lx) ** 2 + (z - lz) ** 2 > lhR * lhR) return true;
             const [px, pz] = toPlan(x, z);
