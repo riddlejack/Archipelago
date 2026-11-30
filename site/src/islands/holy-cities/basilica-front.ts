@@ -102,7 +102,9 @@ export function buildFront(): Parts {
   const pp = steps(flight);
   const cStone = new Mesh(), cDark = new Mesh(), cTile = new Mesh(), cPil: Mat4[] = [], saints: number[][] = [];
   // north: outer west, outer east, inner east, inner west; south: inner west, inner east, outer east, outer west
-  corridor([[-196, -65.39], [-87.64, -59.91], [-87.83, -49.55], [-196, -54.47]], 2, cStone, cDark, cTile, cPil, saints);
+  // (version 6: the north one's inner wall meets the front 0.8 m past its end (facade.ts END), not 0.55 m inside it: OpenStreetMap's
+  // corner had it at s -54.47 at along -196, its cornice through the front's last pier in DSC_6834's frame; the east end unmoved)
+  corridor([[-196, -65.39], [-87.64, -59.91], [-87.83, -49.55], [-196, -55.95]], 2, cStone, cDark, cTile, cPil, saints);
   corridor([[-196, 61.91], [-86.27, 50.0], [-84.59, 60.55], [-196, 74.98]], 0, cStone, cDark, cTile, cPil, saints);
   // the figures, dealt among the stances: the façade's thirteen made `near` and never mitred (the Redeemer, the first,
   // blesses with his right hand), the corridors' 44 saints `saint` as the colonnade's are; Peter and Paul their own
