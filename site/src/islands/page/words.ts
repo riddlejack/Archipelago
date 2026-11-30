@@ -65,8 +65,9 @@ export const PLACE: Record<IslandId, string> = {
  *                 07:03, the stack's last frame (high-places/light.ts COVER_MIN, def.ts)
  *    australia    the Victorian Coastal DEM 2021 (land and seabed LiDAR); the swell and wind on the 2 pm record and
  *                 the sun at 03:21:33 UTC, 2:21 pm, the cover's minute (australia/water.ts, def.ts)
- *    holy-cities  the 2008 Lazio LiDAR and Letarouilly's plates of 1882; Palm Sunday at 10:15 CEST with its crowd,
- *                 the record's cloud deck and ERA5's wind (holy-cities/def.ts HOURS.palm; the façade cover is 9:12 am)
+ *    holy-cities  the 2008 Lazio LiDAR and Letarouilly's plates of 1882; Palm Sunday with its crowd, the record's cloud
+ *                 deck and ERA5's wind. The label is the cover's own minute, 9:12 am (DSC_6834; Jack, November 30); the
+ *                 island's sun, wind and procession are still 10:15 CEST (holy-cities/def.ts HOURS.palm)
  *    wyoming      the default cut, the river bend (wyoming/bend.ts): USGS 3DEP 1 m lidar; his minute, 8 August 2025,
  *                 4:08 pm MDT; the Snake's measured discharge at that minute, the modelled wind, and cumulus at the
  *                 bases Jackson Hole's airport reported. (GLANCE above is the hill cut's, 11 August, the rays photograph.) */
@@ -93,7 +94,7 @@ export const LABEL: Record<IslandId, { place: string; when: string; modelled: st
   },
   'holy-cities': {
     place: 'St. Peter’s Square, Vatican City',
-    when: 'Palm Sunday, April 13, 2025, 10:15 am',
+    when: 'Palm Sunday, April 13, 2025, 9:12 am',
     modelled: 'Modeled from survey data and the basilica’s plans, with a Palm Sunday crowd under that morning’s cloud and wind.',
   },
   wyoming: {
