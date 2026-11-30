@@ -167,13 +167,13 @@ export function fanMaterial(): MeshStandardNodeMaterial {
  *  side (+1 south). `lap` is how far its cut edges stand out over each nose, against the 2 cm of overNose (the lane's
  *  lawns, which his frame sees edge on, a little further). `from`: where it begins, if not on LAWN's arc (the northern
  *  outermost: its head shows over the two before it 1.1 m further down than the southern one's; version 5). `joins`: to how
- *  far down its inner side lies on the lawn beside it (the northern two beside the lane are one to about 7.6 m down, where his
- *  frame has white open between them; it has no stone there above that), and `joined` the same for the other's outer side:
- *  neither is cut along it. */
-export interface Wedge { side: 1 | -1; inner: readonly [number, number]; outer: readonly [number, number]; lap: number; from?: number; joins?: number; joined?: number }
+ *  far down its inner side keeps to 0.3 m of white from the lawn beside it, less than the broadcast's plan has (his
+ *  frame has no stone between the northern two to about 8 m down, where it opens: that much the nearer one's turf hides from
+ *  where he stood). */
+export interface Wedge { side: 1 | -1; inner: readonly [number, number]; outer: readonly [number, number]; lap: number; from?: number; joins?: number }
 export const WEDGES: readonly Wedge[] = ([1, -1] as const).flatMap((side) => [
-  { side, inner: [LANE.out, LANE.rise], outer: [1.56, 0.07], lap: 1.8, ...(side < 0 ? { joined: 7.6 } : {}) },
-  { side, inner: [1.45, 0.235], outer: [1.8, 0.352], lap: 1.2, ...(side < 0 ? { joins: 7.6 } : {}) },
+  { side, inner: [LANE.out, LANE.rise], outer: [1.56, 0.07], lap: 1.8 },
+  { side, inner: [1.45, 0.235], outer: [1.8, 0.352], lap: 1.2, ...(side < 0 ? { joins: 8.4 } : {}) },
   { side, inner: [1.85, 0.522], outer: [1.9, 0.665], lap: 1, ...(side < 0 ? { from: 8.3 } : {}) },
 ] as const);
 /** Where the lawns begin (metres from the fan's apex) and end (from the rim's centre). */
@@ -183,11 +183,11 @@ const lineEnds = (o: number, k: number, from: number): [number, number] => {
   const root = (c: number, r: number): number => { const A = 1 + k * k, B = o * k - c, C = c * c + o * o - r * r; return (-B + Math.sqrt(Math.max(0, B * B - A * C))) / A; };
   return [root(-FAN.apex, from), root(FAN.centre, LAWN.to)];
 };
-/** A lawn's inner side, x metres down: its line, or drawn in to 5 cm onto the lawn beside it (`joins`, eased over 3 m). */
+/** A lawn's inner side, x metres down: its line, or drawn in toward the lawn beside it (`joins`, eased over 3 m). */
 const innerAt = (g: Wedge, x: number): number => {
   const line = g.inner[0] + g.inner[1] * x;
   if (!g.joins) return line;
-  const beside = WEDGES[0].outer[0] + WEDGES[0].outer[1] * x - 0.05, t = Math.min(1, Math.max(0, (x - g.joins) / 3));
+  const beside = WEDGES[0].outer[0] + WEDGES[0].outer[1] * x + 0.3, t = Math.min(1, Math.max(0, (x - g.joins) / 3));
   return Math.min(line, beside + (line - beside) * t * t * (3 - 2 * t));
 };
 /** How far down its tread a point of the fan is: 0 under the nose above it to 1 at its own; and which tread. */
@@ -240,8 +240,6 @@ export function fanGrass(world: ToWorld, o: { lift: number; rim: number; layers?
       const q = lines[j], x = q.x0 + ((q.x1 - q.x0) * r) / m, w = q.o + q.k * x - (1 - q.f) * (g.inner[0] + g.inner[1] * x - innerAt(g, x)), side = j === 0 ? -1 : j === COLS ? 1 : 0;
       return [x, w + side * (g.lap * overNose(x, g.side * w) + rim)];
     };
-    // along the seam of two that are one, neither has a cut edge
-    const sewn = (side: number, x: number): boolean => x < ((side < 0 ? g.joins : g.joined) ?? -1);
     const n = o.layers ?? 1;
     for (let l = 1; l <= n; l++) {
       const lift = o.lift + ((o.height ?? 0) * l) / n;
@@ -250,8 +248,7 @@ export function fanGrass(world: ToWorld, o: { lift: number; rim: number; layers?
         const row = lines.map((q, j) => {
           const [x, w] = point(j, r, o.rim), i = innerAt(g, x), u = g.outer[0] + g.outer[1] * x;
           const along = Math.min(r, m - r) * ((q.x1 - q.x0) / m) * 0.8 + 0.04;
-          const inner = sewn(-1, x) ? 1 : j === 0 ? -o.rim : w - i, outer = sewn(1, x) ? 1 : j === COLS ? -o.rim : u - w;
-          return at(g, x, w, lift, Math.min(inner, outer, along), l / n);
+          return at(g, x, w, lift, j === 0 || j === COLS ? -o.rim : Math.min(w - i, u - w, along), l / n);
         });
         if (last) for (let j = 0; j < COLS; j++) {
           const q = g.side > 0 ? [last[j], last[j + 1], row[j], row[j], last[j + 1], row[j + 1]] : [last[j], row[j], last[j + 1], row[j], row[j + 1], last[j + 1]];
@@ -262,17 +259,17 @@ export function fanGrass(world: ToWorld, o: { lift: number; rim: number; layers?
     }
     if (o.skirt) {
       // round the lawn: down its inner side, across its foot, up its outer side, across its head
-      const loop: [number, number, P3, boolean][] = [];
-      const go = (j: number, r: number, n3: P3): void => { const [x, w] = point(j, r, 0); loop.push([x, w, n3, sewn(j === 0 ? -1 : j === COLS ? 1 : 0, x)]); };
+      const loop: [number, number, P3][] = [];
+      const go = (j: number, r: number, n3: P3): void => { const [x, w] = point(j, r, 0); loop.push([x, w, n3]); };
       for (let r = 0; r <= m; r++) go(0, r, [g.side * 0.8, 0.6, 0]);
       for (let j = 1; j < COLS; j++) go(j, m, [0, 0.6, 0.8]);
       for (let r = m; r >= 0; r--) go(COLS, r, [-g.side * 0.8, 0.6, 0]);
       for (let j = COLS - 1; j >= 0; j--) go(j, 0, [0, 0.6, -0.8]);
       let last: [number, number] | null = null;
-      for (const [x, w, n3, none] of loop) {
+      for (const [x, w, n3] of loop) {
         // (its top a centimetre over the plate, which is flat between its columns: level with it, the stone showed through as dots)
         const now: [number, number] = [at(g, x, w, o.lift + 0.012, SIDE, 2, n3), at(g, x, w, o.lift - o.skirt, SIDE, 4, n3)];
-        if (last && !none) {
+        if (last) {
           // (both faces: the plate's material is single sided and the edge is seen from either way along it)
           idx.push(last[0], last[1], now[0], now[0], last[1], now[1], last[0], now[0], last[1], now[0], now[1], last[1]);
         }

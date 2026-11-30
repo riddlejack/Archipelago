@@ -50,7 +50,7 @@ const Z0 = -(SLAB.a0 + SLAB.a1) / 2;
 const X0 = (SLAB.s0 + SLAB.s1) / 2;
 /** The fan's turf over its stone (version 5: his is laid in rolls 3 to 4 cm thick, 5 px of 4000 at its cut edge; 5 cm stood
  *  in slabs from a camera this low), and how far its plate reaches past each wedge for the ragged rim. */
-const TURF = 0.03, GRASS_RIM = 0.06;
+const TURF = 0.04, GRASS_RIM = 0.06;
 const RAD = Math.PI / 180;
 /** THE CANOPY (November 29: his -001 and the day's broadcast, solved together): its east and west faces, half its width to
  *  the fascia and to the roof's eave, the fascia's foot and the roof's top over the sagrato under its middle (11.78 and
