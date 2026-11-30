@@ -5,8 +5,8 @@
 // middle of the aisle". So by default he stands on the paving in the aisle between the seat sectors, the camera raised
 // over his head at full stretch (his figure's own overhead pose: the lens 2.19 m over his feet), and nothing is built
 // here. Of his two readings (seated, or the camera raised over the crowd) the fit below takes the raised one: seated,
-// the lens would be about 1.2 m over the paving, 1.4 m under the fit's; raised, 0.46 m under it (the door's eye stays the
-// fit's, so the visit's step to his eye ends that much over his raised camera).
+// the lens would be about 1.2 m over the paving, 1.5 m under the fit's; raised, 0.6 m under it (the door's eye stays the
+// fit's, as solved again on November 29, so the visit's step to his eye ends that much over his raised camera).
 //
 // ?chair=on: one of the sectors' dark grey stacking chairs (probe-crowd.ts's chair, its seat 0.455 m up) under his
 // place, as November 6 had it. Built only when he is on this island (photographerOn), so ?photographer=off leaves the

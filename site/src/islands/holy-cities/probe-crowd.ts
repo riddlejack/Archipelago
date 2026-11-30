@@ -128,14 +128,14 @@ import {
 import { windAt, type WindNow } from '../../pages/photography/holy-cities/_palms-wind';
 import { bearingToWorld } from '../sun';
 import type { IslandContext, TslNode } from '../types';
-import { AXIS_BEARING, SLAB, site } from './frame';
+import { AXIS_BEARING, AXIS_S, SLAB, site } from './frame';
 import { buildFronds } from './fronds';
 import { Mesh, box, lathe, type V3 } from './geom';
 import { PLATFORM, groundY, standY } from './levels';
-import { ALTAR_A, ALTAR_CAMCORDER, TV_CAMERAS, camcorderPlace, crowdClear, guestSeats, roofSeats } from './square-dress';
+import { ALTAR_A, ALTAR_CAMCORDER, DEEP_BLOCKS, GUEST_PITCH, SINGERS, SINGERS_AT, STEPS_CAMERAS, TV_CAMERAS, camcorderPlace, crowdClear, guestSeats, roofSeats } from './square-dress';
 import { OVAL } from './published';
 import { FOUNTAINS } from './square';
-import { MAP_LAMPS, SURVEYED_BOLLARDS } from './square-map';
+import { MAP_BOLLARDS, MAP_LAMPS } from './square-map';
 import { FRONT, GUSTS, windClicks, windTime } from './wind';
 import { addProcession, type ProcessionInfo } from './probe-procession';
 import { MASS_MEN, addMass, type MassInfo } from './mass';
@@ -250,9 +250,7 @@ const obstacles = (() => {
       (grid.get(key) ?? grid.set(key, []).get(key)!).push([a, s, r]);
     }
   };
-  // (the surveyed bollards: the crowd is dealt clear of those as it always was, so moving the arc before the steps deals
-  // nobody again; where the arc stands now crowdClear keeps the fan's rim clear)
-  put(SURVEYED_BOLLARDS, 0.45);
+  put(MAP_BOLLARDS, 0.45);
   put(MAP_LAMPS, 1.3);
   return grid;
 })();
@@ -269,7 +267,7 @@ const awayFromFountains = (a: number, s: number) => Math.hypot(a - FOUNTAINS.mad
  *  the straight square or the oval's western half. */
 const SEAT = { pitch: 0.56, row: 0.95, across: 16, rows: 12, aisle: 2.4, cross: 3.0 } as const;
 function seatOk(a: number, s: number): boolean {
-  if (a > -2.5 || Math.abs(s) < AISLE) return false;
+  if (a > -2.5 || Math.abs(s - AXIS_S) < AISLE) return false;
   const oval = inOval(a, s, MARGIN) && Math.hypot(a, s) > RING && awayFromFountains(a, s);
   // the straight square from the foot of the steps (levels.ts PLATFORM.east, surveyed) to the oval
   const retta = a <= -79 && a >= PLATFORM.east + 1 && s > northFace(a) + 3 && s < southFace(a) - 3;
@@ -291,12 +289,12 @@ const STAND_EDGE = 1.8, STAND_FADE = 3.0;
 const PALM_GROUPS: [number, number, number][] = [[4, -14, 5], [9, 22, 4], [2, 41, 4.5], [18, -36, 3.5], [-12, -58, 3], [-40, 30, 3], [-95, -20, 3], [26, 8, 4], [-60, 70, 3.5], [11, -64, 3]];
 /** The procession's route as probe-procession.ts lays it (its constants, copied): the column waits on the axis east of
  *  the obelisk back to 64 m, rounds the obelisk 13.5 m out on its north side, and walks up the axis to the altar's foot
- *  at -176.2 m, at 1 m/s on its own clock ((30 + t) mod 200 s), 49 ranks 1.6 m apart behind its head. Metres of its
+ *  at -142.9 m, at 1 m/s on its own clock ((30 + t) mod 200 s), 49 ranks 1.6 m apart behind its head. Metres of its
  *  first file's path: the head starts at ROUTE.head and stops at ROUTE.end. */
-const ROUTE = { from: 64, round: 13.5, head: 92.906, end: 255.406, walk: 1.0, column: 49 * 1.6 } as const;
+const ROUTE = { from: 64, round: 13.5, head: 92.906, end: 222.306, walk: 1.0, column: 49 * 1.6 } as const;
 /** Where along the route a person at (a, s) sees the column go by, and how far from it they are. */
 function alongRoute(a: number, s: number): [number, number] {
-  if (a <= -ROUTE.round) return [ROUTE.head - ROUTE.round - a, Math.abs(s)];
+  if (a <= -ROUTE.round) return [ROUTE.head - ROUTE.round - a, Math.abs(s - AXIS_S)];
   if (a >= ROUTE.round) return [ROUTE.from - a, Math.abs(s)];
   if (s < 0) return [ROUTE.from - ROUTE.round + 0.5 + ROUTE.round * Math.atan2(-s, a), Math.abs(Math.hypot(a, s) - ROUTE.round)];
   return [0, 1e4];
@@ -320,10 +318,10 @@ function vnoise(x: number, y: number): number {
 /** The landing before the portico (levels.ts PLATFORM, surveyed in round three): from the top of its flight to the
  *  façade. Heights there are levels.ts standY's. */
 export const SAGRATO = { a0: -174.8, a1: -187.3 } as const;
-/** Where everyone faces: the altar under its canopy on the sagrato, on the axis (square-dress.ts ALTAR_A). */
-export const ALTAR: [number, number] = [ALTAR_A, 0];
-/** Where Jack stood for -001 (round three, b2's fit: pipeline/holy_cities_vantage/fit.py): his place is kept empty. */
-export const JACK: [number, number] = [-111.54, 25.22];
+/** Where everyone faces: the altar under its canopy on the sagrato, on the door's axis (square-dress.ts ALTAR_A). */
+export const ALTAR: [number, number] = [ALTAR_A, AXIS_S];
+/** Where Jack stood for -001 (def.ts descent): his place is kept empty. */
+export const JACK: [number, number] = [-110.2, 15.63];
 const awayFromJack = (a: number, s: number): boolean => Math.hypot(a - JACK[0], s - JACK[1]) > 1.2;
 
 export interface Who {
@@ -448,24 +446,13 @@ export function layout(people = 0, seed = 413): { who: Who[]; seats: number; sea
         for (let j = 0; j < 12; j++) {
           const s0 = AISLE + j * (SEAT.across * SEAT.pitch + SEAT.aisle);
           for (let i = 0; i < SEAT.across; i++) {
-            const s = sg * (s0 + (i + 0.5) * SEAT.pitch);
+            const s = AXIS_S + sg * (s0 + (i + 0.5) * SEAT.pitch);
             if (seatOk(a, s)) seats.push([a, s]);
           }
         }
     }
   }
-  // (the priests in white who sat on the sagrato's two wings facing the square, 544 of them, are gone (Jack, November
-  // 23: "we have like a million people in chairs facing the crowd and they're all dressed in white"): their lots are
-  // still drawn and they are left out (`gone`), so the square's crowd after them is dealt as before; the sagrato's
-  // people are SAGRATO_PEOPLE's, last)
   let clergy = 0;
-  for (let r = 0; r < 8; r++)
-    for (const sg of [-1, 1])
-      for (let i = 0; i < 41; i++) {
-        const a = -176 - r * SEAT.row, s = sg * (17 + i * SEAT.pitch);
-        if (Math.abs(s) > PLATFORM.half - 1) continue;
-        who.push({ ...dress({ a, s, y: standY(a, s), yaw: 0, pose: 1 }, true), gone: true });
-      }
   let seated = 0;
   const seatGrid = new Map<number, [number, number][]>();
   for (const [a, s] of seats) {
@@ -497,7 +484,7 @@ export function layout(people = 0, seed = 413): { who: Who[]; seats: number; sea
       if ((!inO && !retta) || d < RING + 0.3 || !awayFromJack(ja, js)) continue;
       if (Math.hypot(ja - FOUNTAINS.maderno[0], js - FOUNTAINS.maderno[1]) < 8.5 || Math.hypot(ja - FOUNTAINS.bernini[0], js - FOUNTAINS.bernini[1]) < 8.5) continue;
       // the procession's aisle: up the axis to the steps, and east of the ring where the column waits
-      if (Math.abs(js) < (ja < -2.5 ? AISLE : 2.4) && ja < 64) continue;
+      if (Math.abs(js - (ja < -2.5 ? AXIS_S : 0)) < (ja < -2.5 ? AISLE : 2.4) && ja < 64) continue;
       if (!clear(ja, js, 0.3)) continue;
       let f: number;
       if (ja > -2.5) f = EAST(ja);
@@ -532,7 +519,7 @@ export function layout(people = 0, seed = 413): { who: Who[]; seats: number; sea
   for (const w of who) {
     // (no palm stands up into the foot of his frame from between him and the steps: DSC_6834 has none, and one leaned
     // into the model's last frame; that sitter has a sprig. November 29)
-    if (w.holds === 1 && w.a < -111.5 && Math.hypot(w.a + 111.5, w.s - 25.2) < 30 && Math.abs(Math.atan2(25.2 - w.s, -111.5 - w.a) - 0.486) < 0.4) w.holds = 2;
+    if (w.holds === 1 && w.a < JACK[0] && Math.hypot(w.a - JACK[0], w.s - JACK[1]) < 30 && Math.abs(Math.atan2(JACK[1] - w.s, JACK[0] - w.a) - 0.399) < 0.4) w.holds = 2;
     if (w.gone || crowdClear(w.a, w.s, w.pose === 0 ? 0.35 : 0.45)) continue;
     w.gone = true;
     if (w.pose !== 0) goneSeats++;
@@ -579,17 +566,22 @@ export function layout(people = 0, seed = 413): { who: Who[]; seats: number; sea
  *  turns, the colours from his frame.
  *  - The guests (square-dress.ts GUEST_BLOCKS, guestSeats): in the seats taken, in dark coats and a few camel, beige
  *    and pale blue ones, older most of them, two bishops in magenta; facing the axis.
+ *  - Behind them, and south of the canopy, the rows of square-dress.ts DEEP_BLOCKS (the broadcast, 09:47): guests in dark
+ *    coats, and priests in white albs with a red stole at the breast; on the portico's landing the two choirs (SINGERS);
+ *    a few men in suits and the cameras' operators at the south seats' front corner. All out of his frame or low behind
+ *    its front row of guests.
  *  - Before the altar, a row of ten priests in black cassocks, nine of them with sashes, their backs to him, facing the
  *    altar; and men standing: an usher in tails, men in dark suits and coats, a priest in black; where his frame has
  *    them. Not the crowd's figures but their own (mass.ts, November 29); only counted here. */
 const SAGRATO_PEOPLE = {
-  coats: [[0x141416, 4], [0x1e2537, 3], [0x2e2f33, 3], [0x5e5f63, 1.5], [0x9a7650, 1.2], [0xc4b394, 1], [0x8ea6c4, 0.8]] as const,
-  legs: [[0x161618, 5], [0x26272b, 3], [0x3a4459, 2], [0x8a8278, 1]] as const,
+  coats: [[0x141416, 4], [0x1e2537, 3], [0x2e2f33, 3], [0x5e5f63, 0.8], [0x9a7650, 0.7], [0xc4b394, 0.45], [0x8ea6c4, 0.25]] as const,
+  legs: [[0x161618, 5], [0x26272b, 3], [0x3a4459, 2], [0x8a8278, 0.5]] as const,
   /** BODIES' shares among the guests: older, his frame; two bodies only (m60, w55), as each body in each pose is a
    *  draw of its own at every level (November 23: all eight seated and four standing took the frame at his spot from
    *  379 draws to 403, four seated and two standing to 394) */
   bodies: [0, 0, 0.5, 0, 0, 0, 0.5, 0],
-  bishop: 0x8c2a63,
+  bishop: 0x5c2848,
+  stole: 0x9a1420,
 } as const;
 function sagratoPeople(seed: number): { who: Who[]; seats: number; seated: number; standing: number; clergy: number } {
   const rand = rng(seed + 7), P = SAGRATO_PEOPLE, who: Who[] = [];
@@ -616,6 +608,40 @@ function sagratoPeople(seed: number): { who: Who[]; seats: number; seated: numbe
     });
     seated++;
     if (q.bishop) clergy++;
+  }
+  const sit = (a: number, s: number, y: number, yaw: number, who_: 'guest' | 'priest' | 'singer' | 'surplice', taken: boolean): void => {
+    seats++;
+    const white = who_ === 'priest' || who_ === 'surplice', body = white ? (rand() < 0.5 ? 1 : 2) : pickIndex(P.bodies, rand());
+    const coat = white ? ALB : pick(P.coats, rand());
+    who.push({
+      ...base(a, s), y, yaw, pose: taken ? 1 : 2, stance: 'seated', scale: 0.97 + 0.06 * rand(), body, coat, legs: white ? ALB : pick(P.legs, rand()),
+      shirt: who_ === 'priest' ? P.stole : white ? ALB : rand() < 0.5 ? coat : pick(SHIRTS, rand()), hair: greying(body % 4, body < 4), skin: 0.45 * Math.pow(rand(), 1.5), flags: 2,
+    });
+    if (taken) seated++;
+    if (taken && who_ === 'priest') clergy++;
+  };
+  const lot = (a: number, s: number): number => { const h = Math.sin(a * 12.9898 + s * 78.233) * 43758.5453; return h - Math.floor(h); };
+  for (const B of DEEP_BLOCKS) for (let r = 0; r < B.n; r++) for (const [e, w] of B.runs) for (let a = e; a > w; a -= GUEST_PITCH) {
+    const s = B.s0 + B.step * r;
+    sit(a, s, standY(a, s), B.side < 0 ? -Math.PI / 2 : Math.PI / 2, B.who, lot(a, s) < B.share);
+  }
+  for (const G of SINGERS) {
+    const A = SINGERS_AT, dir = Math.sign(G.s1 - G.s0), n = Math.floor(Math.abs(G.s1 - G.s0) / A.pitch);
+    for (let j = 0; j < A.tiers; j++) for (let i = 0; i < n; i++) {
+      const a = A.front - (j + 0.5) * A.tread, s = G.s0 + dir * (i + 0.5) * A.pitch;
+      sit(a, s, A.y + A.floor + j * A.rise, 0, G.who, lot(a, s) < G.share);
+    }
+  }
+  // (a man in a surplice by the white stand south of the canopy, at his frame's edge of the post)
+  const stand = (a: number, s: number, yaw: number, o: Partial<Who>): void => {
+    who.push({ ...base(a, s), yaw, pose: 0, stance: 'rest', scale: 1, body: 1, coat: 0x15171a, legs: 0x15171a, shirt: 0xe8e8e4, hair: greying(1, true), skin: 0.25 * rand(), flags: 0, ...o });
+    standing++;
+  };
+  stand(-151.3, 5.85, 0.3, { coat: ALB, shirt: 0x5a1a4a, legs: 0x101012, flags: 2 });
+  for (const [a, s, yaw] of [[-139.9, 15.4, 2.4], [-140.4, 16.2, -2.6], [-139.6, 16.9, 3.0], [-139.5, 20.6, 2.8]]) stand(a, s, yaw, {});
+  for (const [a, s] of STEPS_CAMERAS) {
+    const yaw = Math.atan2(s - AXIS_S, ALTAR_A - a);
+    stand(a - 0.62 * Math.cos(yaw), s + 0.62 * Math.sin(yaw), yaw, {});
   }
   // the men of mass.ts: ten priests, and one more among the thirteen standing
   standing += MASS_MEN.priests + MASS_MEN.standing;

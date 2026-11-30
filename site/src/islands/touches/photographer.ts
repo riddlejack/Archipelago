@@ -162,10 +162,10 @@ export const PLACES: Record<string, Place> = {
   // 1.218 m over the deck under his feet, framed on its screen before his chest (the figure's SCREEN_HOLD).
   australia: { kit: 'hand', lens: '30mm' },
   // The Vatican, 13 April 2025, "The façade before Mass" (rome-first-20250413-001, 09:12, Palm Sunday): under the
-  // door's eye (pipeline/holy_cities_vantage/fit.py), in the aisle between the seat sectors, on the paving among the
+  // door's eye (pipeline/holy_cities_vantage, solved again November 29), in the south sector, on the paving among the
   // seated crowd, the camera raised over his head at full stretch (Jack, November 7: "I didn't drag a chair out into the
   // middle of the aisle ... I probably walked into the crowd and raised my camera over my head"): the lens 2.19 m over his
-  // feet, where every fit puts it 2.6 to 2.9 m over the paving (the door's eye stays the fit's, 0.46 m over his camera).
+  // feet, where every fit puts it 2.6 to 2.9 m over the paving (the door's eye stays the fit's, 0.6 m over his camera).
   // ?chair=on: on one of the sectors' chairs as November 6 had it (holy-cities/jack-chair.ts, its seat 0.455 m up).
   'holy-cities': { kit: 'hand', lens: '18-300' },
   // Wyoming, 8 August 2025, the river's bend from the bluff (wyoming-20250808-001, on the phone, heading 267.5 by its

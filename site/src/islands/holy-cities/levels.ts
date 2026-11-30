@@ -29,13 +29,14 @@
 //     . THE PLATFORM (PLATFORM, platformY: 37 m either side of the axis, the LiDAR's edges at along -160 and in the
 //       steps' drop) stands on that ground as a solid (basilica-front.ts): the landing before the portico at the
 //       floor (frame.ts FLOOR_Y, 10.2) easing to 9.88 at along -174.8; a flight of 8 risers down to 8.62 at -170.6;
-//       the sagrato falling 4.5 percent to 7.17 at -138.6; then the three flights Bernini's steps are, 8 risers to
-//       5.87 at -135.0, a 2 m landing, 8 risers to 4.43 at -128.6, a 2 m landing, 2 risers to the square at -126.
+//       the sagrato falling 4.5 percent to 7.17 at -138.6; then the three flights Bernini's steps are, 7 risers to
+//       5.87 at -135.0, a 2 m landing, 7 risers to 4.43 at -128.6, a 2 m landing, 2 risers to the square at -126.
 //       Every edge from the DTM's profiles, good to about half a metre along (its cells are 0.83 by 1.11 m);
-//       the risers' count is the rise over a step's usual 0.155 to 0.165 m.
+//       the risers' count is the rise over a step's usual 0.155 to 0.165 m, but for the two long flights, which his
+//       DSC_6834 and the day's broadcast show with seven each (November 29).
 //    So `groundY` is the paving's heightfield (the square, the ramps, and the ramp's level under the platform, which
 //    the solid covers) and `standY` is where a foot is set down (the platform's tread where it stands, else groundY).
-import { FLOOR_Y, site } from './frame';
+import { AXIS_S, FLOOR_Y, site } from './frame';
 import { OVAL, RISE } from './published';
 
 /** The dish: metres of height for each square metre of distance round the obelisk, and the level of the oval's rim.
@@ -83,9 +84,9 @@ export const PLATFORM = {
     { a0: -182, a1: -174.8, y0: FLOOR_Y - 0.02, y1: 9.88, n: 0 },
     { a0: -174.8, a1: -170.6, y0: 9.88, y1: 8.62, n: 8 },
     { a0: -170.6, a1: -138.6, y0: 8.62, y1: 7.17, n: 0 },
-    { a0: -138.6, a1: -135.0, y0: 7.17, y1: 5.87, n: 8 },
+    { a0: -138.6, a1: -135.0, y0: 7.17, y1: 5.87, n: 7 },
     { a0: -135.0, a1: -133.0, y0: 5.87, y1: 5.75, n: 0 },
-    { a0: -133.0, a1: -128.6, y0: 5.75, y1: 4.43, n: 8 },
+    { a0: -133.0, a1: -128.6, y0: 5.75, y1: 4.43, n: 7 },
     { a0: -128.6, a1: -126.6, y0: 4.43, y1: 4.33, n: 0 },
     { a0: -126.6, a1: -126.0, y0: 4.33, y1: 4.02, n: 2 },
   ],
@@ -120,19 +121,18 @@ export function standY(along: number, south = 0): number {
  *   . Its form, from the PST LiDAR (the header): on its axis 6.75 m at along -136, 6.38, 6.16, 5.77, 5.45, 5.17 at
  *     -126, 4.21 at -120, the paving at -115.5, symmetrical, falling to the steps' own level 12 m out at their foot.
  *     A ruled surface fits it to 0.07 m: every line of it runs straight from the sagrato's edge (7.17 m) to the disc's
- *     rim, from an apex `apex` m west of that edge.
+ *     rim, from an apex `apex` m west of that edge. (A hand, LIFT, over it in its upper half, where the orthophoto's and his
+ *     frame's lines want it.)
  *   . Its rim, from OpenStreetMap: the arc of seventeen bollards before the steps is a circle of 11.65 m (to 13 mm),
  *     about a point 11.41 m east of the sagrato's edge, with a gap on its axis; they stand at its rim. The national
  *     orthophotos (PCN, 1988 to 2012) show the half disc, and the grey lane on its axis as wide as that gap.
  *   . Its sides and the lines of its dressing, from DSC_6834 through the fitted camera (pipeline/holy_cities_vantage):
  *     the diagonal where it rises out of the straight steps is the circle's own tangent from the apex, to 4 cm.
- *  WHERE ITS AXIS LIES is his frame's, as the canopy's and the Mass's are: the island's camera stands about 3.4 m
- *  further south than he did (its fit to the façade's outer bays), so a thing 27 m off on the true axis (about 1 m
- *  south here) would fall 900 px from its place in his 4096 px frame. The axis is at `s` at the sagrato's edge, where
- *  his frame has it, leaves with his frame's own `lean`, and comes round (`bow`) to the aisle at its foot.
- *  x: metres east of the sagrato's edge; w: metres south of the fan's own axis. */
-export const FAN = { a0: -138.6, y0: 7.17, s: 8.0, lean: 0.12, bow: 0.0055, apex: 4.3, centre: 11.41, radius: 11.2 } as const;
-export const fanAxis = (x: number): number => FAN.s - FAN.lean * x - FAN.bow * x * x;
+ *  ITS AXIS is the door's (frame.ts AXIS_S), straight up from the crowd's aisle to the canopy (Jack, November 29: "100% this
+ *  gray part heads right up here from the path"; the day's broadcast, from above and up the axis, has it so). It had been
+ *  bent 8 m south at its head to meet his frame through a camera solved 9 m too far south (the log).
+ *  x: metres east of the sagrato's edge; w: metres south of the axis. */
+export const FAN = { a0: -138.6, y0: 7.17, s: AXIS_S, apex: 4.3, centre: 11.41, radius: 11.2 } as const;
 const FAN_D = FAN.apex + FAN.centre, FAN_TAN = FAN.radius / Math.sqrt(FAN_D * FAN_D - FAN.radius * FAN.radius);
 const FAN_XT = FAN.centre - (FAN.radius * FAN.radius) / FAN_D;
 /** The fan's length along its axis. */
@@ -144,7 +144,7 @@ export function fanHalf(x: number): number {
 }
 /** Whether a point of the paving is on the fan, or within `pad` of it. */
 export function onFan(along: number, south: number, pad = 0): boolean {
-  const x = along - FAN.a0, w = Math.abs(south - fanAxis(x));
+  const x = along - FAN.a0, w = Math.abs(south - FAN.s);
   if (x < -pad) return false;
   return Math.hypot(x - FAN.centre, w) < FAN.radius + pad || (x < FAN_XT && w < (x + FAN.apex) * FAN_TAN + pad);
 }
@@ -157,10 +157,13 @@ function nosingY(along: number): number {
 /** The fan's surface at a point of its own (x, w), its treads' lips left out: the ruled surface, let down over its last
  *  metre to the steps' own slope at its edge, so that every straight step's nose runs on into it at one level (his frame:
  *  each riser's line carries on across the fan; read off it, the fan's noses are the steps' own heights, 0.16 m apart). */
+const LIFT = 0.2;
 export function fanSurface(x: number, w: number): number {
+  const up = Math.min(1, Math.max(0, x / 3)), down = Math.min(1, Math.max(0, (x - 12) / 9));
+  const lift = LIFT * up * up * (3 - 2 * up) * (1 - down * down * (3 - 2 * down));
   const r = Math.hypot(x + FAN.apex, w), c = (x + FAN.apex) / r, b = -FAN_D * c;
   const far = -b + Math.sqrt(Math.max(0, b * b - (FAN_D * FAN_D - FAN.radius * FAN.radius))), near = FAN.apex / c;
-  const ruled = FAN.y0 + (nosingY(FAN.a0 - FAN.apex + far * c) - FAN.y0) * ((r - near) / (far - near));
+  const ruled = FAN.y0 + (nosingY(FAN.a0 - FAN.apex + far * c) - FAN.y0) * ((r - near) / (far - near)) + lift;
   const t = Math.min(1, Math.max(0, fanInside(x, w) / 1.1)), e = t * t * (3 - 2 * t);
   return nosingY(FAN.a0 + Math.max(0, x)) * (1 - e) + ruled * e;
 }
@@ -180,7 +183,7 @@ export function fanRay(turn: number): { near: number; far: number } {
 export function fanY(along: number, south: number): number | null {
   const x = along - FAN.a0;
   if (x < 0 || x > FAN_LENGTH) return null;
-  const w = south - fanAxis(x);
+  const w = south - FAN.s;
   return Math.abs(w) < fanHalf(x) ? fanSurface(x, w) : null;
 }
 

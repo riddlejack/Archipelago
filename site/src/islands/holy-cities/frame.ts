@@ -31,9 +31,15 @@ export function bearing(deg: number): [number, number] {
  *  colonnade: 256 m across by 550 m. */
 export const SLAB = { a0: -425, a1: 125, s0: -128, s1: 128 } as const;
 
+/** The middle of the basilica's front and of everything laid out on it (the middle door, the hanging, the altar's canopy,
+ *  the fan over the steps, the crowd's aisle): metres south of the axis. Four openly licensed photographs taken square on
+ *  to it (the log, rome-colour-2026-11-29), the LiDAR's fan and the arc of bollards at its foot (0.95 m by
+ *  OpenStreetMap) all put it here; until November 29 the door stood 3.2 m south, the canopy at 0 and the fan at 8. */
+export const AXIS_S = 0.9;
 /** The dome's axis in x, z: the centroid of OpenStreetMap way 117968816 (Cupola di San Pietro; its lantern, way
- *  117968821, centres within 1.4 m of it). */
-export const DOME_AXIS: [number, number] = [-322.72, 9.34];
+ *  117968821, centres within 1.4 m of it), carried 2.3 m north across the axis with the whole basilica (November 29) so
+ *  its front's middle stands on AXIS_S. */
+export const DOME_AXIS: [number, number] = [-322.787, 7.041];
 /** The floor of the basilica above the paving at the obelisk's foot, metres: the portico's threshold, SURVEYED (round
  *  three, October 8, 2026; levels.ts's header has the survey). The PST LiDAR of 2008 has the landing before the
  *  portico at 10.06 to 10.11 m in the open (first returns at along -180) and 10.18 to 10.32 m at the columns' line

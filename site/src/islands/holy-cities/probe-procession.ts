@@ -22,10 +22,10 @@
 import { BufferAttribute, BufferGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardNodeMaterial, Vector3 } from 'three/webgpu';
 import { attribute, color, mix, select } from 'three/tsl';
 import type { IslandContext, TslNode } from '../types';
-import { SLAB } from './frame';
+import { AXIS_S, SLAB } from './frame';
 import { Mesh, ball, box, lathe, matMul, matRotX, matScale, matTranslate, tube, type P2, type V3 } from './geom';
 import { standY } from './levels';
-import { CANOPY } from './square-dress';
+import { DAIS } from './square-dress';
 
 /** Metres a second, ranks, metres between ranks and between the files. */
 const WALK = 1.0;
@@ -38,8 +38,9 @@ const START = 30;
 const PERIOD = 200;
 /** The obelisk's ring the column walks round, metres. */
 const ROUND = 13.5;
-/** Where the head stops: the foot of the altar's dais (square-dress.ts CANOPY, round three). */
-const END_A = CANOPY.east - 1.2;
+/** Where the head stops: short of the row before the dais's stair (square-dress.ts DAIS, mass.ts). (They then turned north round the dais to
+ *  the seats south of it, the broadcast's 10:19 to 10:22: not drawn yet.) */
+const END_A = DAIS.stair[0][0] + 2.5;
 
 const WORLD_Z0 = -(SLAB.a0 + SLAB.a1) / 2;
 const WORLD_X0 = (SLAB.s0 + SLAB.s1) / 2;
@@ -57,7 +58,8 @@ function path(side: number): { a: number[]; s: number[]; L: number[]; head: numb
     pts.push([ROUND * Math.cos(f), o + side * ROUND * Math.sin(f)]);
   }
   const headAt = pts.length - 1;
-  for (let a = -ROUND - 0.5; a >= END_A; a -= 0.5) pts.push([a, o]);
+  // (the aisle and the fan's lane lie on the door's axis, the obelisk 0.9 m north of it)
+  for (let a = -ROUND - 0.5; a >= END_A; a -= 0.5) pts.push([a, o + AXIS_S * Math.min(1, (-ROUND - a) / 10)]);
   const A = pts.map((p) => p[0]), S = pts.map((p) => p[1]);
   const L = [0];
   for (let k = 1; k < pts.length; k++) L.push(L[k - 1] + Math.hypot(A[k] - A[k - 1], S[k] - S[k - 1]));

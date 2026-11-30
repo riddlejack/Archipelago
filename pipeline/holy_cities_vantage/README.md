@@ -38,3 +38,18 @@ Round three, b2 (October 8, 2026, night): the camera fitted to the model.
    vanishing points) the residual is 3.3 px rms and the camera stands at along -111.5, 25.2 m south, y 5.94 m, which
    is 2.6 m over the surveyed paving: `def.ts` `descent` carries it. Every variant put the lens 2.6 to 2.9 m over the
    paving (the vanishing points' own rotation: 6.18 m); the horizon and the people standing on the sagrato agree.
+
+November 29, 2026: solved again, the October camera was wrong. Jack, of the walk up: "I think there's almost a 100% chance
+that this ramp with the grass on it comes right off the main walkway straight up and is centered", and "it's possible that
+my position in the crowd is also wrong". Both were so.
+7. The October fit held cy at the vanishing points' 1331, took the model's front from one axis (the door 3.2 m south) and
+   the fan from another, and nothing near the ground was in it. Four openly licensed photographs taken square on to the
+   front, the LiDAR's fan and OpenStreetMap's arc of bollards (its middle 0.95 m south) put the door, the hanging, the
+   canopy, the fan and the aisle on one axis, 0.9 m south of the obelisk's (`site/src/islands/holy-cities/frame.ts`
+   AXIS_S; the basilica moved 2.3 m north to stand on it, `cam_model.py` DOME below is the October one). With that, the
+   near row of bollards, the fan's wedges and bushes, the canopy's corners and the men's heights in his frame as well as
+   the columns: along -110.2, 15.6 m south, y 6.10, 24.09 degrees tall, roll -0.56: 9 m north of the October camera. A
+   second solve made apart from it, from the day's broadcast seen from above, gives -110.6 and 14.4 m (its eye 4.7 m up;
+   the one kept is the one the front's heights ask for). What is left over: things near the ground (the guests' heads, the
+   kneelers, the sagrato's edge) come out 13 to 80 px of 5568 too high. The work, with its sources and licences, is in
+   `docs/photography-run/islands/rome-colour-2026-11-29/LOG.md`.

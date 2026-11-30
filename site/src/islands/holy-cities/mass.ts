@@ -12,13 +12,14 @@ import type { IslandContext, TslNode } from '../types';
 import MASS_URL from './data/mass-0912.bin?url';
 import { SLAB } from './frame';
 import { standY } from './levels';
-import { ALTAR_A } from './square-dress';
 import { windTime } from './wind';
 
 /** Beyond this from the camera (times the detail rung's reach, as the crowd's levels) they are the far figures. */
 const FAR = 110;
 /** his photograph's place (along, south), from which FACE is given */
-const HIS = { a: -111.5, s: 25.2 } as const;
+const HIS = { a: -110.2, s: 15.63 } as const;
+/** where the row before the altar looks (along, south) */
+const ROW_LOOKS = [-160, -3] as const;
 
 /** Cloth black as it reads in his frame: 16, 25, 26, a little green in it, as all the dark cloth there is in the shade. */
 const BLACK = 0x0d1314;
@@ -27,8 +28,10 @@ const RED = 0x8f0003;
 interface Man {
   /** metres along and south of the axis */
   at: readonly [number, number];
+  /** his size against the file's */
+  scale?: number;
   /** the way he faces: degrees from his back to the photograph's camera, to its left (90: in profile, facing left; 180:
-   *  facing it); none: facing the altar, `turn` degrees to his left of it */
+   *  facing it); none: facing ROW_LOOKS, `turn` degrees to his left of it */
   face?: number;
   turn?: number;
   coat: number;
@@ -40,39 +43,38 @@ interface Man {
   hair: number;
   skin: number;
 }
-/** THE PLACES: as probe-crowd.ts had them (each by his height in the frame along his own ray, the depths estimated),
- *  moved along their rows to where the island's camera at his spot has each head over the photograph's, and three who
- *  came out over two metres tall (the white-haired man, the bald man and the man in navy at the right) brought nearer
- *  to a man's height. */
+/** THE PLACES (November 29, the second solve of his camera): each along his own ray from the photograph's camera, where
+ *  his head is over the photograph's, at the distance his height gives; the ten of the row on the paving at the foot of
+ *  the dais's stair (so a tenth under the file's size: their depth by height is 3 m further). */
 const MEN: Readonly<Record<string, Man>> = {
   // the priests, from the left of his frame; the first wears a long black coat and no sash, the sixth's is black
-  p0: { at: [-146.5, 9.42], coat: BLACK, hair: 0.02, skin: 0.7 },
-  p1: { at: [-146.5, 8.57], coat: BLACK, hair: 0.02, skin: 0.2 },
-  p2: { at: [-146.5, 8], coat: BLACK, hair: 0.02, skin: 0.3 },
-  p3: { at: [-146.5, 7.24], coat: BLACK, hair: 0.04, skin: 0.2 },
-  p4: { at: [-146.5, 6.5], turn: 8, coat: BLACK, hair: 2, skin: 0.9 },
-  p5: { at: [-146.5, 5.74], turn: 26, coat: BLACK, hair: 0.03, skin: 0.15 },
-  p6: { at: [-146.5, 5.02], turn: 16, coat: BLACK, hair: 0.75, skin: 0.15 },
-  p7: { at: [-146.5, 4.36], turn: -4, coat: BLACK, hair: 0.02, skin: 0.2 },
-  p8: { at: [-146.5, 3.8], turn: 20, coat: BLACK, hair: 0, skin: 0.75 },
-  p9: { at: [-146.5, 3.1], turn: 14, coat: BLACK, hair: 0.05, skin: 0.5 },
+  p0: { at: [-143.45, 4.04], scale: 0.923, coat: BLACK, hair: 0.02, skin: 0.7 },
+  p1: { at: [-143.45, 3.26], scale: 0.916, coat: BLACK, hair: 0.02, skin: 0.2 },
+  p2: { at: [-143.45, 2.74], scale: 0.913, coat: BLACK, hair: 0.02, skin: 0.3 },
+  p3: { at: [-143.45, 2.05], scale: 0.909, coat: BLACK, hair: 0.04, skin: 0.2 },
+  p4: { at: [-143.45, 1.38], scale: 0.909, turn: 8, coat: BLACK, hair: 2, skin: 0.9 },
+  p5: { at: [-143.45, 0.69], scale: 0.904, turn: 26, coat: BLACK, hair: 0.03, skin: 0.15 },
+  p6: { at: [-143.45, 0.05], scale: 0.898, turn: 16, coat: BLACK, hair: 0.75, skin: 0.15 },
+  p7: { at: [-143.45, -0.55], scale: 0.901, turn: -4, coat: BLACK, hair: 0.02, skin: 0.2 },
+  p8: { at: [-143.45, -1.05], scale: 0.899, turn: 20, coat: BLACK, hair: 0, skin: 0.75 },
+  p9: { at: [-143.45, -1.67], scale: 0.898, turn: 14, coat: BLACK, hair: 0.05, skin: 0.5 },
   // an usher in white tie and tails, his hands before him, looking along the steps
-  usher: { at: [-139.1, 6.26], face: 160, coat: BLACK, shirt: 0xf0eff0, hair: 0.85, skin: 0.15 },
+  usher: { at: [-139.1, -0.9], face: 160, coat: BLACK, shirt: 0xf0eff0, hair: 0.85, skin: 0.15 },
   // in front of the bay ball in his frame: a grey-haired man in a coat to the calf
-  greyhair: { at: [-140.43, 4.1], face: 60, coat: 0x161d1f, hair: 0.85, skin: 0.2 },
+  greyhair: { at: [-140.74, -3.06], face: 60, coat: 0x161d1f, hair: 0.85, skin: 0.2 },
   // a priest in black piped in magenta
-  priestB: { at: [-140.7, 2.53], face: 0, coat: BLACK, trim: 0x7a2458, hair: 0.85, skin: 0.15 },
-  short: { at: [-147.6, -3.37], face: -5, coat: 0x191f22, hair: 0.08, skin: 0.2 },
-  white: { at: [-141.73, 0.71], face: 0, coat: 0x1a2124, hair: 0.97, skin: 0.15 },
+  priestB: { at: [-141.31, -4.76], face: 0, coat: BLACK, trim: 0x7a2458, hair: 0.85, skin: 0.15 },
+  short: { at: [-148.8, -10.19], scale: 0.954, face: -5, coat: 0x191f22, hair: 0.08, skin: 0.2 },
+  white: { at: [-142.77, -6.72], face: 0, coat: 0x1a2124, hair: 0.97, skin: 0.15 },
   // in profile beyond the white-haired man, in tails
-  turned: { at: [-142.1, -0.16], face: 80, coat: BLACK, hair: 0.75, skin: 0.2 },
-  navyR: { at: [-140.25, -3.02], face: 90, coat: 0x18242a, shirt: 0xc9c0d2, hair: 0.08, skin: 0.2 },
-  baldR: { at: [-141, -3.1], face: 95, coat: 0x151e1f, hair: 2, skin: 0.2 },
-  ambo: { at: [-140.9, 19.8], face: -55, coat: 0x161d20, hair: 0.35, skin: 0.1 },
-  parka: { at: [-140.4, 18.94], face: -15, coat: 0x1b2529, hair: 2, skin: 0.15 },
-  young: { at: [-152.4, 15.53], face: 175, coat: 0x141c1e, hair: 0.02, skin: 0.5 },
-  baldL: { at: [-139.7, 14.96], face: -90, coat: 0x162022, hair: 2, skin: 0.15 },
-  navyL: { at: [-141, 13.09], face: 0, coat: 0x26323a, hair: 2, skin: 0.2 },
+  turned: { at: [-143.35, -7.68], face: 80, coat: BLACK, hair: 0.75, skin: 0.2 },
+  navyR: { at: [-141.4, -10.58], face: 90, coat: 0x18242a, shirt: 0xc9c0d2, hair: 0.08, skin: 0.2 },
+  baldR: { at: [-141.0, -9.66], face: 95, coat: 0x151e1f, hair: 2, skin: 0.2 },
+  ambo: { at: [-139.1, 13.14], face: -55, coat: 0x161d20, hair: 0.35, skin: 0.1 },
+  parka: { at: [-139.1, 12.19], scale: 1.01, face: -15, coat: 0x1b2529, hair: 2, skin: 0.15 },
+  young: { at: [-152.49, 9.77], face: 175, coat: 0x141c1e, hair: 0.02, skin: 0.5 },
+  baldL: { at: [-139.1, 8.01], scale: 1.01, face: -90, coat: 0x162022, hair: 2, skin: 0.15 },
+  navyL: { at: [-139.86, 6.44], face: 0, coat: 0x26323a, hair: 2, skin: 0.2 },
 };
 
 /** How many: the priests before the altar, the men standing round it (one of them a priest). */
@@ -82,7 +84,7 @@ const wx = (s: number) => (SLAB.s0 + SLAB.s1) / 2 - s;
 const wz = (a: number) => a - (SLAB.a0 + SLAB.a1) / 2;
 function yawOf(m: Man): number {
   const [a, s] = m.at;
-  if (m.face === undefined) return Math.atan2(wx(0) - wx(s), wz(ALTAR_A) - wz(a)) + ((m.turn ?? 0) * Math.PI) / 180;
+  if (m.face === undefined) return Math.atan2(wx(ROW_LOOKS[1]) - wx(s), wz(ROW_LOOKS[0]) - wz(a)) + ((m.turn ?? 0) * Math.PI) / 180;
   const l = Math.hypot(a - HIS.a, s - HIS.s), da = (a - HIS.a) / l, ds = (s - HIS.s) / l, t = (m.face * Math.PI) / 180;
   // (the camera's left is (ds, -da))
   const fa = Math.cos(t) * da + Math.sin(t) * ds, fs = Math.cos(t) * ds - Math.sin(t) * da;
@@ -134,11 +136,11 @@ export async function addMass(ctx: IslandContext): Promise<MassInfo> {
       const r = f.levels[l], m = MEN[f.name], colours = palette(m, head.parts);
       const P = new Int16Array(buf, base + r.position, r.vertices * 3), N = new Int8Array(buf, base + r.normal, r.vertices * 4);
       const T = new Uint8Array(buf, base + r.part, r.vertices), A = new Uint8Array(buf, base + r.ao, r.vertices), I = new Uint16Array(buf, base + r.index, r.triangles * 3);
-      const yaw = yawOf(m), c = Math.cos(yaw), s = Math.sin(yaw);
+      const yaw = yawOf(m), c = Math.cos(yaw), s = Math.sin(yaw), z0 = m.scale ?? 1;
       const X = wx(m.at[1]), Y = standY(m.at[0], m.at[1]), Z = wz(m.at[0]);
       for (let i = 0; i < r.vertices; i++) {
         const v = v0 + i;
-        const x = P[3 * i] * q, y = P[3 * i + 1] * q, z = P[3 * i + 2] * q;
+        const x = P[3 * i] * q * z0, y = P[3 * i + 1] * q * z0, z = P[3 * i + 2] * q * z0;
         pos[3 * v] = X + x * c + z * s;
         pos[3 * v + 1] = Y + y;
         pos[3 * v + 2] = Z + z * c - x * s;

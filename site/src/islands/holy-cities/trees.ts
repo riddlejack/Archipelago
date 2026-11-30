@@ -80,6 +80,8 @@ export interface Stand {
   z: number;
   h: number;
   yaw: number;
+  /** a clipped shrub's bare stem between its pot and its ball (metres, in y) */
+  stem?: number;
 }
 
 type Range = [number, number];

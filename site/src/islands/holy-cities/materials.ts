@@ -73,7 +73,7 @@ import {
 import { SETB } from './basilica-kit';
 import { BAY, C as ARM_C, LEVELS, R as ROW, U_E4 } from './colonnade-plan';
 import { DRUM } from './dome-plates';
-import { AXIS_BEARING, DOME_ALONG, FLOOR_Y, SLAB, bearing } from './frame';
+import { AXIS_BEARING, AXIS_S, DOME_ALONG, FLOOR_Y, SLAB, bearing } from './frame';
 import { F as FACADE_F, FWD as FACADE_FWD, GATE as FACADE_GATE, HALF as FACADE_HALF, MID as FACADE_MID, PASSAGE as FACADE_PASSAGE } from './facade';
 import { LEVELS as ORDER_LEVELS } from './basilica-order';
 import { STONE_TILE, stoneFine, stoneRatio, tileUv } from './stone-tile';
@@ -534,7 +534,7 @@ export const where = <T>(on: unknown, other: T, then: () => T): T => Fn(() => {
  *  (the straight steps' and the fan's, steps-fan.ts). */
 export function bedAndFoot(p: V3, fr: F): V3 {
   // (only at its foot and its nose, where it tells: neither reaches past these)
-  const worn = where(fr.greaterThan(0.7).or(fr.lessThan(0.25)), float(0) as F, () => mx_noise_float(vec3(p.x.mul(1.1), floor(p.y.mul(6.1)), 3.3)).mul(0.5).add(mx_noise_float(vec3(p.x.mul(7), floor(p.y.mul(6.1)), 9.1)).mul(0.3)));
+  const worn = where(fr.greaterThan(0.7).or(fr.lessThan(0.25)), float(0) as F, () => mx_noise_float(vec3(p.x.mul(1.1), floor(p.y.mul(5.35)), 3.3)).mul(0.5).add(mx_noise_float(vec3(p.x.mul(7), floor(p.y.mul(5.35)), 9.1)).mul(0.3)));
   const bed = mx_noise_float(vec3(p.x.mul(0.8), p.y.mul(26), p.z)).mul(0.05).add(mx_noise_float(vec3(p.x.mul(3), p.y.mul(60), p.z)).mul(0.03));
   const pits = smoothstep(0.3, 0.6, mx_noise_float(vec3(p.x.mul(14), p.y.mul(38), p.z))).mul(0.1);
   const foot = smoothstep(0.8, 0.94, fr.add(worn.mul(0.06))).mul(worn.mul(0.5).add(0.55));
@@ -566,10 +566,19 @@ function paved(c: V3, n: V3, on: F): V3 {
   // pale worn nose over a thin warm shade at each riser's foot, broken along it; ours had only the blocks' ends, as
   // dashes. Over the two long flights (levels.ts PLATFORM), the bed of the stone running along them.)
   const z1 = step(11.3, p.z).mul(step(p.z, 15.1)), z2 = step(16.9, p.z).mul(step(p.z, 21.5));
-  const fr = fract(mix(float(5.75).sub(p.y).div(0.165), float(7.17).sub(p.y).div(0.1625), z1));
+  const fr = fract(mix(float(5.75).sub(p.y).div(1.32 / 7), float(7.17).sub(p.y).div(1.3 / 7), z1));
   const rise = z1.add(z2).mul(float(1).sub(level));
   const line = where(rise.greaterThan(0), vec3(1, 1, 1), () => mix(vec3(1, 1, 1), bedAndFoot(p, fr), rise));
-  return c.mul(face.add(slab.mul(mix(float(0.16), float(0.05), rise))).add(wear.mul(0.06).mul(level)).add(broad)).mul(float(1).sub(joint.mul(0.55))).mul(line);
+  // (November 29, the day's broadcast from above: behind a white border along the steps' top the sagrato is grey slabs
+  // between white bands, and a strip of rose-brown stone as wide as the fan's lane carries the lane on to the altar's stair.)
+  const sag = level.mul(step(-20.6, p.z)).mul(step(p.z, 10.2));
+  const side = abs(p.x.add(AXIS_S)), bar = (at: number, half: number): F => step(abs(p.z.sub(at)), float(half)) as unknown as F;
+  const bands = max(max(bar(6.9, 0.5), bar(-5.8, 0.5)), bar(-10, 0.6));
+  const lane = step(side, float(1.15)).mul(level).mul(step(5.8, p.z)).mul(step(p.z, 11.4));
+  const ground = mix(mix(vec3(1, 1, 1), vec3(0.6, 0.595, 0.6), sag.mul(float(1).sub(bands))), vec3(0.64, 0.53, 0.46), lane);
+  // (his: the flights a step greyer a little way out from the fan, where they are walked on and washed less)
+  const soiled = float(1).sub(smoothstep(8.5, 12, side).mul(rise).mul(0.16));
+  return c.mul(ground).mul(soiled).mul(face.add(slab.mul(mix(float(0.16), float(0.05), rise))).add(wear.mul(0.06).mul(level)).add(broad)).mul(float(1).sub(joint.mul(0.55))).mul(line);
 }
 
 /** The façade's windows (round three, b3: in DSC_6834 the loggia's windows are glazed, white glazing bars in panes
@@ -810,9 +819,9 @@ function travertine(o: { inscription?: boolean; paving?: boolean; hollows?: bool
   // niche bay, the left of the banner, the gate bay) against round 2's 1.06 to 1.23
   if (fl && o.tile === 'wall' && !o.hollows) c = c.mul(mix(vec3(1, 1, 1), vec3(1.015, 0.985, 0.97), fl.on));
   // (November 29) the shafts and the pilasters nearly neutral and paler (his 217,213,212), and a soffit's shade a warm
-  // brown (his under the cornice 97,77,65)
+  // brown (his under the cornice 97,77,65; lighter since his camera was put right, which sees the soffits whole)
   if (fl && o.hollows) c = c.mul(mix(vec3(1, 1, 1), o.tile === 'shaft' ? vec3(1.16, 1.135, 1.165) : vec3(1.22, 1.195, 1.215), fl.on));
-  if (fl && !o.hollows) c = c.mul(mix(vec3(1, 1, 1), vec3(0.65, 0.45, 0.34), under.mul(0.85)));
+  if (fl && !o.hollows) c = c.mul(mix(vec3(1, 1, 1), vec3(1, 0.74, 0.58), under.mul(0.85)));
   c = c.mul(float(1).sub(joint.mul(paving ? mix(float(0.28), float(0.1), paving) : 0.28)));
   if (paving) c = mix(c, paved(c, n, paving), paving);
   const cut = o.inscription ? inscribed(n) : null;
