@@ -50,39 +50,59 @@ const RAD = Math.PI / 180;
 /** The façade's wall, metres east of the dome's axis; the middle part stands `FWD` further forward. */
 /** HALF: the published width, 114.69 m (round three; FACADE.width's 116 is the rounded figure). */
 export const F = 135.6, FWD = 0.9, MID = 14.6, HALF = 114.69 / 2, BACK = 118.5;
+/** THE FRONT'S ENDS (version 6; DSC_6834, whose right side the model's end stood 104 px past). The front itself ends at END: in
+ *  his frame the last pilaster's shaft is 52.5 to 55.3 m from the axis and its frieze 52.3 to 55.4, where the model had 54.0 to
+ *  56.8 and 57.4 (the published 114.69 m is then over the cornice: twice 55.4 + 1.45 is 113.7). Behind it the body keeps its
+ *  width (HALF) from SET back, so the corridors and the ramps meet it where they did; his frame has mouldings of it past the end.
+ *  The gate's bay, from the pilaster at STEP out, stands `OUT` forward of the wall beside it (a tower's bay, as it was begun):
+ *  his frame's frieze breaks forward 1.1 m over the pilaster at STEP from the south and only 0.4 m over the last one, its
+ *  pilaster stands 0.35 m off the strip beside it and the strip 0.2 to 0.3 m off the wall, and only a wall 1.2 to 1.5 m out has
+ *  the gate midway between its pilasters. Its attic `ATTIC` forward (his attic's end at 55.4 there). The south end alike
+ *  (ESTIMATED: not in his frame). */
+export const END = 55.3, OUT = 1.35, ATTIC = 1.0;
+const SET = F - 2.5;
 /** The second column 12.95 m out (round three: the fitted camera reads 12.94 to 13.04, the rectified elevation 12.9;
  *  OpenStreetMap's dot made 12.39). */
 const COLUMNS = [5.41, 12.95, 16.86, 27.08];
-const FIGURES = [0, 5.41, 12.95, 16.86, 27.08, 38.7, 55.4];
+const FIGURES = [0, 5.41, 12.95, 16.86, 27.08, 38.7, 53.85];
 /** The pilasters (round three): under the two outer figures, where OpenStreetMap's statue points put them (38.7 and
  *  55.4 m), with the gate's bay between them centred at 47.05 m (the rectified elevation read 47; the fitted camera
  *  48.5 and 40.4 for the pilaster, a metre or two either way so far out). Was 35.5, 50.3 and 56.3 with the gate at
  *  42.9: the outer bays 3 to 5 m too narrow. */
 // (Version 5: the first at 39.27, where DSC_6834 has both it (39.24) and the entablature's break over it (37.89 to 40.67);
 // the figure over it stays on OpenStreetMap's point and the gate's bay where it was.)
-const PILASTERS = [39.27, 55.4];
+// (Version 6: the last at 53.85, where his frame has it, its figure over it.)
+const PILASTERS = [39.27, 53.85];
+export const STEP = PILASTERS[0];
 /** (Round three, b5) The pilasters at the outer bays stand on piers 1.55 m deep, their faces 2.0 m out from the wall,
  *  about where the columns' fronts are: in DSC_6834 with b2's fitted camera their capitals' astragals and abaci read
  *  at 2.0 to 2.5 m out (rows 757 to 760 and 490 to 500 at full resolution against 800 and 561 for a pilaster on the
  *  wall), and the gate bay's balcony and window agree within a metre. On the wall they sat about 30 px (of 2000) low
  *  in the last frame, under an architrave that stood 1.5 m in front of them. */
 const PIER = 1.55;
-export const GATE = 47.05;
+// (Version 6: 46.6, midway between the pilasters and where his arch, window and balcony have it on a wall OUT forward.)
+export const GATE = 46.6;
 /** (Round 3, marks 7 and 8) How deep the passage behind each end gate goes: was 3.5 m, a flat black hole at his spot;
  *  in his cover the right gate is a deep vault going back into shade, a statue's niche in its side wall. */
 export const PASSAGE = 9;
-const CLOCK = 47.9;
+const CLOCK = GATE;
 /** The entablature where it rides over the columns; its frieze stands OVER metres out from the wall. */
 const FRONT_ENT: P2[] = [[0, L.order], [1.95, L.order], [1.95, 29.45], [2.0, 29.45], [2.0, 30.5], [2.05, 30.5], [2.05, 32.6], [2.2, 32.6], [2.4, 32.85], [2.4, 33.05], [3.3, 33.4], [3.5, 33.85], [3.5, L.entablature], [0, L.atticFoot]];
 const OVER = 2.05;
 /** WHERE THE ENTABLATURE BREAKS (version 5; Jack's frame: forward over the columns, back after "MD", forward again under
  *  "VII"): metres from the axis. Forward over the columns to `at` (his 28.16), back to a frieze `back` metres out from the wall
  *  (ESTIMATED: the shift of its letters and mouldings across the break, 1.3 to 1.6 m), forward over each pilaster for its own
- *  width and `lap` (his 37.89 to 40.67), the last to the front's end. Straight sweeps; no new part. */
-const BREAK = { at: 28.2, back: 0.6, lap: 0.035 } as const;
+ *  width and `lap` (his 37.89 to 40.67), the last to the front's end; over the gate's bay its frieze is `gate` metres out
+ *  (version 6: the break over the last pilaster is 0.4 to 0.5 m in his frame). Straight sweeps; no new part. */
+const BREAK = { at: 28.2, back: 0.6, lap: 0.035, gate: 1.5 } as const;
 /** Levels of the storeys behind the order, metres above the floor. (Version 5: read off DSC_6834 with the order on its
  *  plinths, each 0.35 to 1.1 m higher than the November 24 reading, which had the columns on the floor.) */
 const Y = { band: 12.6, mezz: [13.95, 15.75] as [number, number], balcony: 18.0, rail: 19.6, attic: [36.9, 40.6] as [number, number], parapet: 44.3, railFoot: 45.24 };
+
+/** (Version 6) The gate's bay, its own levels on a wall OUT forward (DSC_6834 through the engine's camera): the balcony's
+ *  floor and its rail, the window's columns from their foot to their capitals' top, the top of the entablature they carry,
+ *  their size and place; the impost's foot and top; the wall's two strips beside the pilasters. */
+const GATE_Y = { balcony: 17.35, rail: 18.95, foot: 19.3, cap: 25.0, ent: 26.15, d: 0.67, zc: 2.55, imp: [10.95, 12.62] as [number, number], strip: 1.6 } as const;
 
 /** (Version 5) The outer bays' niche: the opening's sill. */
 const NICHE_SILL = 4.1;
@@ -106,16 +126,16 @@ const BAYS: Bay[] = [
   { v: 8.9, low: { kind: 'arch', half: 1.7, top: 7.4 }, mezz: 1.4, win: { half: 1.3, crown: 25.85, curved: false, shell: true }, attic: 0 },
   { v: 21.97, low: { kind: 'door', half: 2.25, top: 11.3 }, mezz: 1.4, win: { half: 1.5, crown: 25.95, curved: true }, attic: 1.35 },
   { v: (27.08 + 38.7) / 2, low: { kind: 'niche', half: 1.0, top: 10.3 }, mezz: 0, win: { half: 1.15, crown: 26.05, blind: true, curved: false, shell: true }, attic: 1.1 },
-  { v: GATE, low: { kind: 'gate', half: 3.5, top: 16.35 }, mezz: 0, win: { half: 1.45, crown: 25.8, curved: true }, attic: 1.35 },
+  { v: GATE, low: { kind: 'gate', half: 3.8, top: 16.0 }, mezz: 0, win: { half: 1.6, crown: 25.5, curved: true }, attic: 1.35 },
 ];
 
-/** The wall's face at v. */
-const plane = (v: number) => (Math.abs(v) < MID ? F + FWD : F);
+/** The wall's face at v (and, past STEP, at that height: the order's storey or the attic's). */
+const plane = (v: number, y = 0) => (Math.abs(v) < MID ? F + FWD : Math.abs(v) < STEP ? F : F + (y > L.entablature ? ATTIC : OUT));
 /** A flat piece drawn on the front (metres south of the axis, metres above the floor), standing from `back` to
  *  `out` proud of the wall at v. */
 const proud = (poly: P2[], v: number, back: number, out: number): Mesh => prism(poly, [plane(v), 0, 0], [0, 0, 1], [0, 1, 0], [1, 0, 0], back, out);
 /** A block on the wall from v0 to v1 and y0 to y1, `out` proud of it. */
-const block = (v0: number, v1: number, y0: number, y1: number, out: number, back = 0): Mesh => box(plane((v0 + v1) / 2) + back, y0, Math.min(v0, v1), plane((v0 + v1) / 2) + out, y1, Math.max(v0, v1), back === 0 ? ['x-'] : []);
+const block = (v0: number, v1: number, y0: number, y1: number, out: number, back = 0): Mesh => box(plane((v0 + v1) / 2, y0) + back, y0, Math.min(v0, v1), plane((v0 + v1) / 2, y0) + out, y1, Math.max(v0, v1), back === 0 ? ['x-'] : []);
 /** Points round a circle about (c, y): degrees from the south side over the top. */
 function arc(c: number, y: number, r: number, a0: number, a1: number, n = 8): P2[] {
   const out: P2[] = [];
@@ -205,10 +225,9 @@ function fluted(m: Mesh, c: number, z: number, wid: number, y0: number, y1: numb
 function gate(m: Mesh, dark: Mesh, c: number, r: number, top: number): void {
   // (the first LIT metres in the stone, beyond them the openings' dark: the stone's shader over a deep passage cost
   // about 1 ms on the laptop's screen at his spot, and the far part reads near black in his cover anyway)
-  const spring = top - r, x0 = plane(c), y0 = L.ground, D = PASSAGE, LIT = 3.0, im = spring - 0.55, clad = 0.45;
-  const corners: P2[][] = [[...arc(c, spring, r, 0, 90), [c + r, spring + r]], [...arc(c, spring, r, 90, 180), [c - r, spring + r]]];
-  roundHead(m, c, spring, r, LIT);
-  for (const q of corners) dark.add(proud(q, c, -D, -LIT + 0.02));
+  const spring = top - r, x0 = plane(c), y0 = L.ground, D = PASSAGE, LIT = 3.0, [im, it] = GATE_Y.imp, ic = it - 0.6, clad = 0.45;
+  const corners: P2[][] = [[...arc(c, spring, r, 0, 90, 14), [c + r, spring + r]], [...arc(c, spring, r, 90, 180, 14), [c - r, spring + r]]];
+  for (const q of corners) { m.add(proud(q, c, -LIT, 0)); dark.add(proud(q, c, -D, -LIT + 0.02)); }
   const rib = (d: number) => proud([...arc(c, spring, r, 0, 180, 18), ...arc(c, spring, r - 0.17, 180, 0, 18)], c, -(d + 0.22), -d);
   for (let d = 0.9; d < D - 0.5; d += 1.3) (d + 0.22 < LIT ? m : dark).add(rib(d));
   for (const a of [30, 60, 90, 120, 150]) {
@@ -217,20 +236,30 @@ function gate(m: Mesh, dark: Mesh, c: number, r: number, top: number): void {
     m.add(proud(sq, c, -LIT, -0.7));
     dark.add(proud(sq, c, -D + 0.1, -LIT));
   }
-  moulding(m, FRONT(c), arc(c, spring, r, 180, 0, 22), scaled(ARCHITRAVE, 1.5, 2.0), [c, spring]);
-  m.add(proud([[c - 0.32, top + 0.85], [c + 0.32, top + 0.85], [c + 0.2, top - 0.15], [c - 0.2, top - 0.15]], c, 0, 0.42));
-  m.add(block(c - 0.45, c + 0.45, top + 0.85, top + 1.0, 0.5));
+  moulding(m, FRONT(c), arc(c, spring, r, 180, 0, 28), scaled(ARCHITRAVE, 1.5, 3.9), [c, spring]);
+  m.add(proud([[c - 0.42, top + 0.95], [c + 0.42, top + 0.95], [c + 0.26, top - 0.1], [c - 0.26, top - 0.1]], c, 0, 0.5));
+  // (version 6) across the bay between the pilasters: the band the balcony stands on and the ledge under it, as his; the wall's
+  // strips beside the pilasters, over it
+  const [e0, e1] = [STEP + 1.5, PILASTERS[1] - 1.5], sv = Math.sign(c);
+  m.add(block(sv * e0, sv * e1, GATE_Y.balcony - 0.35, GATE_Y.balcony + 0.1, 0.32));
+  ledge(m, c, sv * e0, sv * e1, GATE_Y.balcony - 1.1, scaled(CORNICE, 0.16, 0.26));
+  for (const [a, b] of [[e0, e0 + GATE_Y.strip - 0.1], [e1 - GATE_Y.strip + 0.1, e1]]) m.add(block(sv * a, sv * b, GATE_Y.balcony + 0.1, L.order, 0.25));
   for (const s of [-1, 1]) {
     const zw = c + s * (r - clad), zi = c + s * r, z0 = Math.min(zi, zw), z1 = Math.max(zi, zw);
-    fluted(m, c, c + s * (r + 0.42), 0.8, y0, im - 0.24, 0.3);
-    m.add(block(c + s * (r - clad), c + s * (r + 0.95), im, spring, 0.45));
-    const imp = scaled(CORNICE, 0.3, 0.55).map(([a, b]) => [a, im + b] as P2);
-    m.add(prism(imp, [x0, 0, zw], [0, 0, -s], [0, 1, 0], [1, 0, 0], -LIT, 0, { back: true, crease: 40 }));
+    fluted(m, c, c + s * (r + 0.58), 1.1, y0, im - 0.24, 0.3);
+    // (version 6: the impost as his, a frieze under a cornice, from the opening to the pilaster)
+    const z1i = c + s * (r - clad), z1o = sv * (s * sv < 0 ? e0 : e1);
+    m.add(block(z1i, z1o, im, ic, 0.4));
+    m.add(block(z1i, z1o, ic, it, 0.39));
+    const imp: P2[] = [[0, im], [0.06, im], [0.06, ic], ...scaled(CORNICE, 0.4, 0.6).slice(1, -1).map(([a, b]) => [a, ic + b] as P2), [0, it]];
+    // (its mouldings turned from the passage's side wall round the jamb and along the front)
+    const turn: P2[] = [[x0 - LIT, zw], [x0 + 0.4, zw], [x0 + 0.4, z1o]];
+    m.add(awayFrom(sweepPlan(imp, s > 0 ? turn : turn.reverse(), { crease: 40 }), [x0 - 1, (im + it) / 2, zw + s * 2]));
     dark.add(prism(imp, [x0, 0, zw], [0, 0, -s], [0, 1, 0], [1, 0, 0], -D, -LIT, { crease: 40 }));
     // the side wall faced 0.45 m in from the jamb, a statue's niche in it between two pilasters
     const n0 = -2.6, n1 = -1.0, ny0 = y0 + 1.3, ny1 = y0 + 4.9;
-    for (const [a, b, ya, yb] of [[n1, 0, y0, im], [-LIT, n0, y0, im], [n0, n1, y0, ny0], [n0, n1, ny1, im]]) m.add(box(x0 + a, ya, z0, x0 + b, yb, z1));
-    dark.add(box(x0 - D, y0, z0, x0 - LIT, im, z1));
+    for (const [a, b, ya, yb] of [[n1, 0, y0, im], [-LIT, n0, y0, im], [n0, n1, y0, ny0], [n0, n1, ny1, im]]) m.add(box(x0 + a, ya, z0, x0 + b, yb === im ? it - 0.02 : yb, z1));
+    dark.add(box(x0 - D, y0, z0, x0 - LIT, it - 0.02, z1));
     const side: WallFrame = { o: [0, 0, zw], u: [1, 0, 0], v: [0, 1, 0], n: [0, 0, -s] };
     moulding(m, side, [[x0 + n0, ny0], [x0 + n0, ny1], [x0 + n1, ny1], [x0 + n1, ny0]], scaled(ARCHITRAVE, 0.7, 0.7), [x0 + (n0 + n1) / 2, (ny0 + ny1) / 2], true);
     for (const xa of [n0 - 0.36, n1 + 0.06]) m.add(box(x0 + xa, y0, Math.min(zw, zw - s * 0.14), x0 + xa + 0.3, im, Math.max(zw, zw - s * 0.14)));
@@ -256,22 +285,24 @@ function balustrade(m: Mesh, bal: Mat4[], c: number, half: number, out: number, 
  *  opening and down its jambs, a cherub for the keystone; the columns 0.5 m across, free of the wall on pedestals as
  *  high as the balustrade, a pilaster behind each; the entablature broken forward over them, its cornice right
  *  across; the pediment's arc spanning past the columns with a winged head in its tympanum. */
-function columnedWindow(m: Mesh, c: number, half: number, crown: number): void {
-  const spring = crown - half, y0 = Y.balcony + 0.15, x0 = plane(c), d = 0.5, zc = half + 0.62, xc = x0 + 0.45;
+function columnedWindow(m: Mesh, c: number, half: number, crown: number, gate = false): void {
+  // (version 6: the gate's bay has its own, as his: GATE_Y)
+  const fl = gate ? GATE_Y.balcony : Y.balcony, foot = gate ? GATE_Y.foot : Y.rail;
+  const spring = crown - half, y0 = fl + 0.15, x0 = plane(c), d = gate ? GATE_Y.d : 0.5, zc = gate ? GATE_Y.zc : half + 0.62, xc = x0 + 0.45, k = d / 0.5;
   moulding(m, FRONT(c), [[c - half, y0], ...arc(c, spring, half, 180, 0, 16).map(([u, v]) => [u, v] as P2), [c + half, y0]], scaled(ARCHITRAVE, 1, 0.85), [c, spring]);
   cherub(m, c, crown + 0.12, 0.3, 0.6);
-  const ye0 = crown - 0.3, ye1 = ye0 + 0.6;
+  const ye0 = gate ? GATE_Y.cap : crown - 0.3, ye1 = gate ? GATE_Y.ent : ye0 + 0.6;
   for (const s of [-1, 1]) {
     const z = c + s * zc;
-    m.add(box(xc - 0.36, Y.balcony, z - 0.36, xc + 0.36, Y.rail - 0.12, z + 0.36, ['y-']));
-    m.add(box(xc - 0.42, Y.rail - 0.12, z - 0.42, xc + 0.42, Y.rail, z + 0.42));
-    m.add(smallColumn(d, ye0 - Y.rail), matTranslate(xc, Y.rail, z));
-    m.add(block(z - 0.34, z + 0.34, Y.rail, ye0, 0.14));
+    m.add(box(xc - 0.36 * k, fl, z - 0.36 * k, xc + 0.36 * k, foot - 0.12, z + 0.36 * k, ['y-']));
+    m.add(box(xc - 0.42 * k, foot - 0.12, z - 0.42 * k, xc + 0.42 * k, foot, z + 0.42 * k));
+    m.add(smallColumn(d, ye0 - foot), matTranslate(xc, foot, z));
+    m.add(block(z - 0.34 * k, z + 0.34 * k, foot, ye0, 0.14));
     // the architrave and frieze broken forward over the column
-    m.add(box(x0, ye0, z - 0.4, xc + 0.36, ye1, z + 0.4, ['x-']));
+    m.add(box(x0, ye0, z - 0.4 * k, xc + 0.36 * k, ye1, z + 0.4 * k, ['x-']));
   }
   // the frieze back over the arch, the cornice right across
-  m.add(block(c - zc - 0.4, c + zc + 0.4, ye0 + 0.3, ye1, 0.2));
+  m.add(block(c - zc - 0.4, c + zc + 0.4, Math.max(ye0 + 0.3, crown + 0.1), ye1, 0.2));
   ledge(m, c, c - zc - 0.62, c + zc + 0.62, ye1, scaled(CORNICE, 1.15, 0.45));
   pedimentMoulded(m, c, ye1 + 0.45, zc + 0.55, 1.05, true, 0.22, scaled(CORNICE, 0.95, 0.4));
   cherub(m, c, ye1 + 0.85, 0.3, 0.85);
@@ -437,7 +468,7 @@ function holesOf(b: Bay, c: number): { order: Hole[]; attic: Hole[] } {
   else order.push({ s0: c - lo.half, s1: c + lo.half, y0: lo.kind === 'gate' ? L.ground : 0, y1: lo.top, depth: lo.kind === 'gate' ? PASSAGE : 3.5 });
   if (b.mezz) order.push({ s0: c - b.mezz, s1: c + b.mezz, y0: Y.mezz[0], y1: Y.mezz[1], depth: 0.6 });
   if (b.win.blind) order.push({ s0: c - b.win.half, s1: c + b.win.half, y0: Y.balcony + 0.15, y1: b.win.crown, depth: 0.8, niche: true });
-  else order.push({ s0: c - b.win.half, s1: c + b.win.half, y0: Y.balcony + 0.15, y1: b.win.crown, depth: 0.7 });
+  else order.push({ s0: c - b.win.half, s1: c + b.win.half, y0: (lo.kind === 'gate' ? GATE_Y.balcony : Y.balcony) + 0.15, y1: b.win.crown, depth: lo.kind === 'gate' ? 0.45 : 0.7 });
   if (b.attic) attic.push({ s0: c - b.attic, s1: c + b.attic, y0: Y.attic[0], y1: Y.attic[1], depth: 0.6 });
   return { order, attic };
 }
@@ -490,7 +521,7 @@ function dress(b: Bay, c: number, stone: Mesh, dark: Mesh, bal: Mat4[]): void {
   if (b.mezz) frame(stone, c, b.mezz, Y.mezz[0], Y.mezz[1], 0.26, 0.16, true);
   // the loggia: the window's round head, its two small pilasters and their pediment; the balcony
   const spring = w.crown - w.half, top = w.crown + 0.75;
-  roundHead(stone, c, spring, w.half, w.blind ? 0.8 : 0.7);
+  roundHead(stone, c, spring, w.half, w.blind ? 0.8 : lo.kind === 'gate' ? 0.45 : 0.7);
   // (round 3) the windows' and niches' real surrounds; the middle loggia's as it was (behind the hanging in his frame)
   if (b.v === 0) {
     for (const s of [-1, 1]) stone.add(block(c + s * (w.half + 0.1), c + s * (w.half + 0.55), Y.balcony, top - 0.4, 0.24));
@@ -498,14 +529,14 @@ function dress(b: Bay, c: number, stone: Mesh, dark: Mesh, bal: Mat4[]): void {
     pedimentOver(stone, c, top, w.half + 0.85, 1.45, w.curved, 0.42);
     cherub(stone, c, top + 0.55, 0.52);
     loggiaPilasters(stone);
-  } else if (w.curved) columnedWindow(stone, c, w.half, w.crown);
+  } else if (w.curved) columnedWindow(stone, c, w.half, w.crown, lo.kind === 'gate');
   else framedWindow(stone, c, w.half, w.crown, Y.balcony + 0.15);
   if (w.shell) shell(stone, c, spring, w.half, w.blind ? 0.72 : 0.62);
   // (round 3, marks 2 to 4) the blind niche's balustrade and the gate bay's, shallow between the window's pedestals
   if (w.blind) balustrade(stone, bal, c, w.half + 0.55, 0.5, Y.balcony, Y.rail, 2);
   else if (lo.kind === 'gate') {
-    balustrade(stone, bal, c, w.half + 0.26, 0.85, Y.balcony, Y.rail, 2);
-    stone.add(block(c - w.half - 1.6, c + w.half + 1.6, Y.balcony - 0.3, Y.balcony, 0.95));
+    balustrade(stone, bal, c, w.half + 0.27, 0.75, GATE_Y.balcony, GATE_Y.rail, 2);
+    stone.add(block(c - w.half - 1.63, c + w.half + 1.63, GATE_Y.balcony - 0.35, GATE_Y.balcony, 0.85));
   }
   else {
     const half = w.half + (b.v === 0 ? 1.6 : 0.95), out = 1.2;
@@ -570,7 +601,7 @@ function pediment(stone: Mesh): void {
 /** A clock at one end: its surround on the balustrade with the scrolls at its sides, the curved head, the tiara,
  *  and the dial. */
 function clock(v: number, stone: Mesh, dark: Mesh): void {
-  const T = L.terrace, x0 = F - 1.9, x1 = F + 0.5, w = 2.7, top = 50.3;
+  const T = L.terrace, x0 = F + ATTIC - 1.9, x1 = F + ATTIC + 0.5, w = 2.7, top = 50.3;
   stone.add(box(x0, T + 0.05, v - w, x1, top, v + w, ['y-']));
   for (const s of [-1, 1]) {
     const scroll: P2[] = [[w, 0], [w + 1.5, 0], [w + 1.35, 0.9], [w + 0.7, 1.6], [w + 0.5, 2.9], [w + 0.2, 4.4], [w, 4.6]];
@@ -596,37 +627,51 @@ export interface FacadeSetting { pil: Mat4[]; col: Mat4[]; fig: Mat4[]; bal: Mat
  *  four meshes; where the pilasters, the columns, the figures and the balusters stand comes back as matrices in
  *  the basilica's frame. The first figure is the Redeemer. */
 export function facade(stone: Mesh, dark: Mesh, tile: Mesh, lead: Mesh): FacadeSetting {
-  const pts: P2[] = [[BACK, -38], [BACK, -HALF], [F, -HALF], [F, -MID], [F + FWD, -MID], [F + FWD, MID], [F, MID], [F, HALF], [BACK, HALF], [BACK, 38]];
-  const runs = pts.slice(1).map((p, k) => new Run([pts[k], p]));
-  const pil: Mat4[] = [], bal: Mat4[] = [];
-  runs.forEach((run, k) => {
-    let order: Hole[] = [], attic: Hole[] = [];
-    if (k === 2 || k === 4 || k === 6) {
-      const v0 = run.line[0][1];
+  // (version 6) the outline on plan, the gates' bays `g` forward of the wall beside them: the body's half width from SET back,
+  // the front's ends END
+  const outline = (g: number): P2[] => [[BACK, -38], [BACK, -HALF], [SET, -HALF], [SET, -END], [F + g, -END], [F + g, -STEP], [F, -STEP], [F, -MID], [F + FWD, -MID], [F + FWD, MID], [F, MID], [F, STEP], [F + g, STEP], [F + g, END], [SET, END], [SET, HALF], [BACK, HALF], [BACK, 38]];
+  const pts = outline(ATTIC);
+  const runsOf = (o: P2[]): Run[] => o.slice(1).map((p, k) => new Run([o[k], p]));
+  const faces = (run: Run): boolean => run.line[0][0] === run.line[1][0] && run.line[0][0] > F - 0.01;
+  const runs = runsOf(pts), pil: Mat4[] = [], bal: Mat4[] = [];
+  const halfPil = FACADE.column.diameter / 2;
+  // (the stone, November 24: the front's wall in cells of 0.8 by 0.5 m, for its shelter per vertex)
+  const FINE: [number, number] = [0.8, 0.5], COARSE: [number, number] = [2.4, 1.7];
+  for (const run of runsOf(outline(OUT))) {
+    const front = faces(run), v0 = run.line[0][1], body = run.L > 7 && !front;
+    let order: Hole[] = [];
+    if (front) {
       for (const b of BAYS) for (const s of b.v ? [-1, 1] : [1]) {
         const c = s * b.v - v0;
         if (c < 1 || c > run.L - 1) continue;
-        const h = holesOf(b, c);
-        order.push(...h.order);
-        attic.push(...h.attic);
+        order.push(...holesOf(b, c).order);
         dress(b, s * b.v, stone, dark, bal);
       }
-      if (k !== 4) for (const v of PILASTERS) {
-        const w = k === 2 ? -v : v;
-        pil.push(run.stand(w - v0, 0, -PIER));
-        stone.add(block(w - FACADE.column.diameter / 2 - 0.15, w + FACADE.column.diameter / 2 + 0.15, L.ground - 0.6, L.order, PIER));
-      }
-    } else if (k !== 3 && k !== 5) {
+    } else if (body) {
       const b = bays(run);
-      order = b.order; attic = b.attic;
+      order = b.order;
       for (const s of b.pil) pil.push(run.stand(s));
     }
     // the front comes down to the ramps' paving where it stands beside the platform (levels.ts)
-    // (the stone, November 24: the front's wall in cells of 0.8 by 0.5 m, for its shelter per vertex)
-    const cell: [number, number] = k >= 2 && k <= 6 ? [0.8, 0.5] : [2.4, 1.7];
-    ribbon(run, k === 2 || k === 4 || k === 6 ? L.ground - 0.6 : 0, L.order, order, stone, dark, 0.8, cell);
-    ribbon(run, L.atticFoot, L.atticCornice, attic, stone, dark, 0.8, cell);
-  });
+    const near = run.line.every(([x, v]) => x > SET - 0.01 && Math.abs(v) < END + 0.01);
+    ribbon(run, near ? L.ground - 0.6 : 0, L.order, order, stone, dark, 0.8, near ? FINE : COARSE);
+  }
+  for (const run of runs) {
+    const front = faces(run), v0 = run.line[0][1], body = run.L > 7 && !front;
+    let attic: Hole[] = [];
+    if (front) for (const b of BAYS) for (const s of b.v ? [-1, 1] : [1]) {
+      const c = s * b.v - v0;
+      if (c > 1 && c < run.L - 1) attic.push(...holesOf(b, c).attic);
+    }
+    else if (body) attic = bays(run).attic;
+    ribbon(run, L.atticFoot, L.atticCornice, attic, stone, dark, 0.8, run.line.every(([x, v]) => x > SET - 0.01 && Math.abs(v) < END + 0.01) ? FINE : COARSE);
+  }
+  for (const s of [-1, 1]) for (const v of PILASTERS) {
+    // (the matrix a straight run's `stand` gives: out along +x, its width along z)
+    pil.push(matTranslate(F + PIER, 0, s * v));
+    const o = Math.min(v + halfPil + 0.15, END);
+    stone.add(box(F, L.ground - 0.6, Math.min(s * (v - halfPil - 0.15), s * o), F + PIER, L.order, Math.max(s * (v - halfPil - 0.15), s * o), ['x-']));
+  }
   const inside: [number, number, number] = [127, 30, 0];
   // the band of the doors' own order, between the giant supports (the gates at the ends rise through it)
   const supports = [...COLUMNS, ...PILASTERS].flatMap((v) => [-v, v]).sort((p, q) => p - q);
@@ -642,26 +687,27 @@ export function facade(stone: Mesh, dark: Mesh, tile: Mesh, lead: Mesh): FacadeS
   // by the frieze's projection, so that the frieze steps where the wall does, as DSC_6834 has it.)
   // (Version 5: the line swept is the frieze's own, OVER out from the wall, so a pilaster's narrow break keeps its width; the
   // breaks as BREAK has them.)
-  const half = FACADE.column.diameter / 2 + BREAK.lap, E = HALF + 0.1, [fr, md, bk] = [F + OVER, F + FWD + OVER, F + BREAK.back];
+  const half = halfPil + BREAK.lap, E = END + 0.1, [fr, md, bk, gk] = [F + OVER, F + FWD + OVER, F + BREAK.back, F + BREAK.gate];
   const [p1, p2] = PILASTERS;
   const south: P2[] = [
-    [md, MID], [fr, MID], [fr, BREAK.at], [bk, BREAK.at], [bk, p1 - half], [fr, p1 - half], [fr, p1 + half], [bk, p1 + half], [bk, p2 - half], [fr, p2 - half], [fr, E], [F - 2.5, E],
+    [md, MID], [fr, MID], [fr, BREAK.at], [bk, BREAK.at], [bk, p1 - half], [fr, p1 - half], [fr, p1 + half], [gk, p1 + half], [gk, p2 - half], [fr, p2 - half], [fr, E], [SET, E],
   ];
   const front: P2[] = [...south.map(([x, v]): P2 => [x, -v]).reverse(), ...south];
   stone.add(awayFrom(sweepPlan(FRONT_ENT.map(([d, y]): P2 => [d - OVER, y]), front), inside));
   for (const s of [-1, 1]) {
-    stone.add(sheet([[F - 2.5, L.order, s * HALF], [F - 2.5, L.order, s * (E + 3.5 - OVER)], [F - 2.5, L.entablature, s * (E + 3.5 - OVER)], [F - 2.5, L.entablature, s * HALF]], [-1, 0, 0]));
-    // (the side's entablature stands out further than the front's comes round to: its end, closed)
-    stone.add(awayFrom(polygon(ENTABLATURE, [F - 2.49, 0, s * HALF], [0, 0, s], [0, 1, 0]), [F - 4, 33, s * (HALF + 0.3)]));
-    const side: P2[] = s < 0 ? [[BACK, -38], [BACK, -HALF], [F - 2.5, -HALF]] : [[F - 2.5, HALF], [BACK, HALF], [BACK, 38]];
+    // (version 6: the body's own, round its corner and along the set-back strip into the front's end)
+    const side: P2[] = s < 0 ? [[BACK, -38], [BACK, -HALF], [SET, -HALF], [SET, -END + 1]] : [[SET, END - 1], [SET, HALF], [BACK, HALF], [BACK, 38]];
     stone.add(awayFrom(sweepPlan(ENTABLATURE, side), inside));
-    stone.add(awayFrom(sweepPlan(PLINTH, s < 0 ? [[BACK, -38], [BACK, -HALF], [F, -HALF]] : [[F, HALF], [BACK, HALF], [BACK, 38]]), inside));
+    stone.add(awayFrom(sweepPlan(PLINTH, side), inside));
   }
   // the attic: a strip over every support, its cornice, the balustrade's foot and its rail
   for (const v of supports) if (Math.abs(v) > FACADE.pediment.length / 2 + 1.5) {
-    stone.add(block(v - 1.2, v + 1.2, L.atticFoot + 0.5, L.atticCornice - 0.5, 0.28));
-    stone.add(block(v - 1.35, v + 1.35, L.atticCornice - 0.5, L.atticCornice, 0.4));
-    stone.add(block(v - 1.35, v + 1.35, L.atticFoot, L.atticFoot + 0.5, 0.4));
+    // (version 6: the strip at STEP stands over the attic's own step, back to the wall beside it; the last one's outer edge
+    // the front's end)
+    const back = Math.abs(v) === STEP ? -ATTIC : 0, [a0, a1, b0, b1] = Math.abs(v) > STEP ? (v < 0 ? [-END, v + 1.2, -END - 0.1, v + 1.35] : [v - 1.2, END, v - 1.35, END + 0.1]) : [v - 1.2, v + 1.2, v - 1.35, v + 1.35];
+    stone.add(block(a0, a1, L.atticFoot + 0.5, L.atticCornice - 0.5, 0.28, back));
+    stone.add(block(b0, b1, L.atticCornice - 0.5, L.atticCornice, 0.4, back));
+    stone.add(block(b0, b1, L.atticFoot, L.atticFoot + 0.5, 0.4, back));
   }
   stone.add(awayFrom(sweepPlan(atticCornice(Y.parapet), pts), [127, 44, 0]));
   stone.add(awayFrom(sweepPlan([[-0.45, Y.railFoot], [0.2, Y.railFoot], [0.26, Y.railFoot + 0.08], [0.26, L.balustrade], [-0.51, L.balustrade], [-0.51, Y.railFoot + 0.08], [-0.45, Y.railFoot]], pts), [127, 43, 0]));
@@ -670,7 +716,7 @@ export function facade(stone: Mesh, dark: Mesh, tile: Mesh, lead: Mesh): FacadeS
   const col: Mat4[] = [], fig: Mat4[] = [];
   for (const v of COLUMNS) for (const s of [-1, 1]) col.push(matTranslate(F + 0.95 + (v < MID ? FWD : 0), 0, s * v));
   for (const v of FIGURES) for (const s of v ? [-1, 1] : [1]) {
-    const u = F - 0.12 + (v < MID ? FWD : 0), h = v ? FACADE.statue : FACADE.redeemer;
+    const u = F - 0.12 + (v < MID ? FWD : v > STEP ? ATTIC : 0), h = v ? FACADE.statue : FACADE.redeemer;
     stone.add(box(u - 0.75, L.terrace + 0.05, s * v - 0.8, u + 0.75, 46.2, s * v + 0.8, ['y-']));
     stone.add(box(u - 0.85, 46.2, s * v - 0.9, u + 0.85, 46.4, s * v + 0.9));
     fig.push(matMul(matTranslate(u, 46.4, s * v), matScale(h)));
@@ -680,8 +726,8 @@ export function facade(stone: Mesh, dark: Mesh, tile: Mesh, lead: Mesh): FacadeS
   stone.add(box(cu - 0.1, 50.9, -2.3, cu + 0.1, 51.1, -0.54));
   // the balusters between the pedestals, all the way round the block
   const hb = Y.railFoot - Y.parapet;
-  runs.forEach((run, k) => {
-    const front = k === 2 || k === 4 || k === 6, v0 = run.line[0][1];
+  runs.forEach((run) => {
+    const front = faces(run), v0 = run.line[0][1];
     const n = Math.floor(run.L / 0.34);
     for (let q = 0; q < n; q++) {
       const s = ((q + 0.5) * run.L) / n, v = front ? v0 + s : NaN;
@@ -692,7 +738,9 @@ export function facade(stone: Mesh, dark: Mesh, tile: Mesh, lead: Mesh): FacadeS
   for (const s of [-1, 1]) clock(s * CLOCK, stone, dark);
   // the terrace behind the balustrade and the long hipped roof on it
   const T = L.terrace;
-  tile.add(sheet([[BACK, T, -HALF], [F, T, -HALF], [F, T, HALF], [BACK, T, HALF]], [0, 1, 0]));
+  tile.add(sheet([[BACK, T, -HALF], [SET, T, -HALF], [SET, T, HALF], [BACK, T, HALF]], [0, 1, 0]));
+  tile.add(sheet([[SET, T, -END], [F, T, -END], [F, T, END], [SET, T, END]], [0, 1, 0]));
+  for (const s of [-1, 1]) tile.add(sheet(([[F, T, STEP], [F + ATTIC, T, STEP], [F + ATTIC, T, END], [F, T, END]] as V3[]).map(([x, y, v]) => [x, y, s * v] as V3), [0, 1, 0]));
   tile.add(sheet([[F, T + 0.01, -MID], [F + FWD, T + 0.01, -MID], [F + FWD, T + 0.01, MID], [F, T + 0.01, MID]], [0, 1, 0]));
   const u0 = 121, u1 = 132, um = 126.5, w = 37, wr = 31.5, ye = T + 1.0, yr = T + 4.0;
   stone.add(box(u0, T - 0.1, -w, u1, ye, w, ['y-', 'y+']));

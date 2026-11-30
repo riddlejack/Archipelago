@@ -74,7 +74,7 @@ import { SETB } from './basilica-kit';
 import { BAY, C as ARM_C, LEVELS, R as ROW, U_E4 } from './colonnade-plan';
 import { DRUM } from './dome-plates';
 import { AXIS_BEARING, AXIS_S, DOME_ALONG, FLOOR_Y, SLAB, bearing } from './frame';
-import { F as FACADE_F, FWD as FACADE_FWD, GATE as FACADE_GATE, HALF as FACADE_HALF, MID as FACADE_MID, PASSAGE as FACADE_PASSAGE } from './facade';
+import { ATTIC as FACADE_ATTIC, END as FACADE_END, F as FACADE_F, FWD as FACADE_FWD, GATE as FACADE_GATE, HALF as FACADE_HALF, MID as FACADE_MID, OUT as FACADE_OUT, PASSAGE as FACADE_PASSAGE, STEP as FACADE_STEP } from './facade';
 import { LEVELS as ORDER_LEVELS } from './basilica-order';
 import { STONE_TILE, stoneFine, stoneRatio, tileUv } from './stone-tile';
 import { LIGHT as FACE_LIGHT, facadeLightTexture } from './facade-light';
@@ -664,9 +664,11 @@ function behindWall(p: V3): F {
   const o = onFacade(0, 0, 0), ox = onFacade(1, 0, 0, true), oz = onFacade(0, 0, 1, true);
   const rx = p.x.sub(o[0]), rz = p.z.sub(o[2]);
   const x = rx.mul(ox[0]).add(rz.mul(ox[2])), v = rx.mul(oz[0]).add(rz.mul(oz[2]));
-  const plane = select(abs(v).lessThan(FACADE_MID - 0.05), float(FACADE_F + FACADE_FWD), float(FACADE_F));
   const y = p.y.sub(FLOOR_Y);
-  const inside = smoothstep(FACADE_HALF + 0.6, FACADE_HALF + 0.1, abs(v)).mul(smoothstep(ORDER_LEVELS.atticCornice + 0.6, ORDER_LEVELS.atticCornice, y)).mul(smoothstep(ORDER_LEVELS.ground - 1.2, ORDER_LEVELS.ground - 0.6, y));
+  // (version 6: the gates' bays stand forward of the wall beside them, their attic less)
+  const outer = select(y.lessThan(ORDER_LEVELS.entablature), float(FACADE_F + FACADE_OUT), float(FACADE_F + FACADE_ATTIC));
+  const plane = select(abs(v).lessThan(FACADE_MID - 0.05), float(FACADE_F + FACADE_FWD), select(abs(v).lessThan(FACADE_STEP), float(FACADE_F), outer));
+  const inside = smoothstep(FACADE_END - 0.02, FACADE_END - 0.2, abs(v)).mul(smoothstep(ORDER_LEVELS.atticCornice + 0.6, ORDER_LEVELS.atticCornice, y)).mul(smoothstep(ORDER_LEVELS.ground - 1.2, ORDER_LEVELS.ground - 0.6, y));
   const d = plane.sub(x);
   // (carving round 3) the end gates' passages count to their depth (facade.ts PASSAGE), elsewhere 4 m as before
   const passage = smoothstep(4.6, 4.0, abs(abs(v).sub(FACADE_GATE))).mul(smoothstep(18.5, 17.5, y));
