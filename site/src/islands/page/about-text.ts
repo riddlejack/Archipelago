@@ -352,12 +352,11 @@ const holyCities: AboutPanel = {
   id: 'holy-cities',
   stood: {
     // receipt: 32 mm = holy-cities-island.md:50 (his EXIF and review 2)
-    // receipt: twelve features, 3.3 px = holy-cities-island.md:55, :130 (reported, holy-cities-log.md:86)
-    // receipt: 111.5 m, 25.2 m = holy-cities-island.md:55, :132 (verified in def.ts; reported fit)
+    // receipt: 110.4 m, 15.3 m = holy-cities/def.ts descent (the November 29 fit; rome-colour-2026-11-29/LOG.md, "version 5")
+    // receipt: ten metres = October's 25.2 m against 15.3; a few pixels = that fit's 3.3 px over twelve features (LOG.md, "The camera's numbers")
     text:
-      'I shot the façade hand-held at 32 mm and remembered only that I was on the left side of the square. The lines in the photograph give the façade’s two vanishing points, which flatten it into a measured elevation, and a camera fit to that matches twelve features to 3.3 px. It stands 111.5 m west of the obelisk and 25.2 m left of the square’s axis.',
-    // receipt: 3.3 px, twelve features = holy-cities-island.md:130 (reported)
-    number: '3.3 px over twelve features',
+      'I shot the façade hand-held at 32 mm and remembered only that I was on the left side of the square. The lines in the photograph give the façade’s two vanishing points, which flatten it into a measured elevation. A camera fit to the façade alone matched it to a few pixels and stood ten meters too far left; the bollards, the bushes and the altar’s canopy corrected it. It stands 110.4 m west of the obelisk and 15.3 m left of its axis.',
+    number: '110.4 m from the obelisk, 15.3 m left of its axis',
     picture: {
       src: '/about/holy-cities-island/facade-rectified.jpg',
       width: 1600,
