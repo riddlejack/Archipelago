@@ -592,10 +592,10 @@ function loggiaMarbles(f: Furnish): void {
     const i = Math.floor(u), j = Math.floor(v), e = u - i, g = v - j, p = e * e * (3 - 2 * e), q = g * g * (3 - 2 * g);
     return (h2(i, j) * (1 - p) + h2(i + 1, j) * p) * (1 - q) + (h2(i, j + 1) * (1 - p) + h2(i + 1, j + 1) * p) * q;
   };
-  const NV = 18, NY = 18;
+  const NV = 13, NY = 13;
   for (const s of [-1, 1] as const) {
     MARBLES[s].forEach((hex, k) => {
-      // (a course: a slab on the shaft's face, its front in cells of 3.5 cm whose vertices carry the mottling)
+      // (a course: a slab on the shaft's face, its front in cells of 5 cm whose vertices carry the mottling)
       const top = y1 - k * h, foot = top - h + 0.012, white = MARBLE_WHITE[s][k];
       const slab = new Mesh(), shade: number[] = [], pale: number[] = [];
       // (the patches run down, as his do: the noise is stretched upright)
@@ -647,10 +647,9 @@ function bronzeGates(f: Furnish): void {
     f.put(ball(1, 0, 8, 5), BRONZE.shield, 0.6, 0.4, matMul(M, matMul(matTranslate(x, cy + h * 0.72, c), matScale(0.07, h * 0.2, 0.15))));
     const scrolls = new Mesh(), w = (half - 0.12 - 0.3) / 2;
     const curl = (v: number, y: number, r: number, a0: number, turn: number, turns = 2.6): void => {
-      const line: V3[] = [];
-      for (let k = 0; k <= 20; k++) { const t = k / 20, q = a0 + turn * t * Math.PI * turns, rr = r * (1 - 0.82 * t); line.push([x, y + rr * Math.sin(q), c + v + rr * Math.cos(q)]); }
-      scrolls.add(tube(line, (_, t) => 0.03 - 0.008 * t, 4, [1, 0, 0]));
-      scrolls.add(ball(0.045, 0, 6, 4), matTranslate(line[20][0], line[20][1], line[20][2]));
+      const line: V3[] = [], N = turns > 2 ? 14 : 9;
+      for (let k = 0; k <= N; k++) { const t = k / N, q = a0 + turn * t * Math.PI * turns, rr = r * (1 - 0.82 * t); line.push([x, y + rr * Math.sin(q), c + v + rr * Math.cos(q)]); }
+      scrolls.add(tube(line, (_, t) => 0.032 - 0.004 * t, 3, [1, 0, 0]));
     };
     // (each panel: two large scrolls, four small ones in its corners and a leaf between them)
     for (const s of [-1, 1]) for (const u of [0, 1]) {
