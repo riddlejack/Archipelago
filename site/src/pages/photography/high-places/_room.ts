@@ -133,7 +133,7 @@ const FEBRUARY: Item[] = [
 // large at the left with its drawing beside it, part of the gallery (the `rock` slot holds both: _MeteoraRock.astro);
 // then the figure on the rock, and the rest. No words on the drawing, and none about the haze.
 const METEORA: Item[] = [
-  slot(SLOTS.mist),
+  { kind: 'slot', name: SLOTS.mist, stays: 'first' }, // (the haze behind the whole part is mounted from it: _meteora.ts)
   // the part's label, at the head of its gallery, over the opening photograph (Jack, October 5, 2026: above it, not below); the one Room sets at the section's head would stand above the passage, and is not shown
   // (_MeteoraMist.astro). The pale ground begins at it (_meteora.ts)
   { kind: 'label', text: 'Meteora · May 4, 2025' },

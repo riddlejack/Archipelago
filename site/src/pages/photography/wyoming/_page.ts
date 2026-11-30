@@ -70,6 +70,11 @@ function lateYes(root: HTMLElement, q: URLSearchParams): void {
   });
 }
 
+/** the river's longest reach down the page, windows */
+const RIVER_MOST = 3.6;
+/** and the sage's start past it, windows (as coded, 0.7 at 2000x1200) */
+const SAGE_MOST = 1.2;
+
 /** (site-q7y, November 6, 2026; WOW) HIS FAMILY ON THE RIDE. Jack: "If we could have my family (my sister, my stepmom,
  *  my dad, the people who are prominently featured in the photographs), and then model out our horses and have us kind
  *  of walking through this area, I think that'd be awesome." (2026-10-08-islands-review-2:76). The island's riders ride
@@ -302,11 +307,16 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
   // the river ends where the bank's rows begin: the water's east edge, at the photographs' right edge (it runs
   // obliquely: further left it ends sooner, under the fishing row), arrives just above the caterpillar's slot
   const cat = scroll.querySelector<HTMLElement>('[data-slot="caterpillar"]');
-  const waterEnd = cat && desktop ? { x: col.right - 24, y: cat.getBoundingClientRect().top + scrollY - 24 } : undefined;
+  // (the arranging page, November 29: wherever Jack puts the strip, at most RIVER_MOST windows down the page; the bend's
+  // water is no wider than that)
+  const waterEnd = cat && desktop ? { x: col.right - 24, y: Math.min(cat.getBoundingClientRect().top + scrollY - 24, RIVER_MOST * document.documentElement.clientHeight) } : undefined;
   // the ordinary sage begins under the caterpillar photograph (the frame after the strip), a little past its middle:
   // the open band the drawn caterpillar crosses holds the cleared bank and its few big shrubs, and nothing else
-  const catPhoto = cat?.nextElementSibling?.querySelector<HTMLElement>('img');
-  const sageLine = catPhoto && desktop ? ((r) => (r.height > 0 ? r.top + scrollY + r.height * 0.55 : undefined))(catPhoto.getBoundingClientRect()) : undefined;
+  // (the next photograph down the page, if it stands close under the strip)
+  const catPhoto = cat && [...scroll.querySelectorAll<HTMLElement>('figure.photo img')].find((i) => cat.compareDocumentPosition(i) & Node.DOCUMENT_POSITION_FOLLOWING && i.getBoundingClientRect().top - cat.getBoundingClientRect().bottom < 400);
+  // (at most SAGE_MOST windows past the river's end, or a strip far down the room would leave the rows above it bare)
+  const sageMost = waterEnd ? waterEnd.y + SAGE_MOST * document.documentElement.clientHeight : Infinity;
+  const sageLine = catPhoto && desktop ? ((r) => (r.height > 0 ? Math.min(sageMost, r.top + scrollY + r.height * 0.55) : undefined))(catPhoto.getBoundingClientRect()) : undefined;
   // the ride's title, in the scene: its ink from the painted ground under its words. At its size 3:1 is the measure:
   // the light ink keeps that on ground whose luminance is under 0.287, so light unless the ground's mean is over it
   const titleEl = scroll.querySelector<HTMLElement>('[data-wy-title]');
@@ -392,7 +402,8 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
       // Jack cut it, November 29; the gate's range drawn now); from there the sun gets lower, and it is sunset a little
       // above the fire and stays so to the foot.
       // ?night=full: the evening as first built (low sun, sunset, dusk, night under the moon).
-      const last = [...scroll.querySelectorAll<HTMLElement>('#ride figure.photo img, #ride [data-gatepen]')].map((e) => e.getBoundingClientRect()).filter((b) => b.height > 0).map((b) => b.bottom + scrollY);
+      // (the last photograph or the gate's range above the fire's stretch, in whatever part: the arranging page)
+      const last = [...scroll.querySelectorAll<HTMLElement>('figure.photo img, [data-gatepen]')].map((e) => e.getBoundingClientRect()).filter((b) => b.height > 0 && b.bottom + scrollY <= top + 1).map((b) => b.bottom + scrollY);
       const from = last.length ? Math.max(...last) : top;
       const to = Math.max(from + 0.4 * H, fire.y - 0.12 * H);
       // (site-u2c, November 6, 2026; TASTE) THE SUNSET UNDER THE FIRE'S PHOTOGRAPHS. The sunset holds to the foot, so
@@ -403,7 +414,7 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
       // clearing, and the foot, where the ending's recording is graded to the sunset); ?wysun=open: the low sun under
       // the rows, the sunset only in the open stretches; ?wysun=full: the sunset everywhere, as before. Each change
       // is ramped over a quarter window either side of the rows' edges, by the page's place (no clock).
-      const rows = [...scroll.querySelectorAll<HTMLElement>('#fire figure.photo')].map((f) => f.getBoundingClientRect()).filter((b) => b.height > 0);
+      const rows = [...scroll.querySelectorAll<HTMLElement>('figure.photo')].map((f) => f.getBoundingClientRect()).filter((b) => b.height > 0 && b.top + scrollY >= top - 1);
       const sun = q.get('wysun') ?? 'half';
       const cap = rows.length && (sun === 'half' || sun === 'open')
         ? { y0: Math.min(...rows.map((b) => b.top)) + scrollY, y1: Math.max(...rows.map((b) => b.bottom)) + scrollY, stage: sun === 'open' ? 1 : 1.5, ramp: 0.25 * H }
@@ -864,8 +875,8 @@ export function mountWyoming(): void {
       // illumination on the sagebrush should kind of happen around the time we're getting to the campfire."
       // (2026-10-09-wyoming-room-review:89) ?firehour=0: as before.
       const fireOpen = q.get('firehour') === '0' ? null : root.querySelector<HTMLElement>('[data-slot="open-fire"]');
-      const fireIds = new Set([...root.querySelectorAll<HTMLElement>('#fire figure[data-photo]')].map((f) => f.dataset.photo ?? ''));
-      const fireFirst = root.querySelector<HTMLElement>('#fire figure[data-photo]')?.dataset.photo ?? '';
+      const fireIds = new Set([...root.querySelectorAll<HTMLElement>('figure[data-photo]')].filter((f) => fireOpen && fireOpen.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING).map((f) => f.dataset.photo ?? ''));
+      const fireFirst = [...fireIds][0] ?? '';
       const fireMs = times[fireFirst];
       const inFire = (): boolean => {
         if (!fireOpen || fireMs === undefined || fireIds.has(root.dataset.active ?? '')) return false;

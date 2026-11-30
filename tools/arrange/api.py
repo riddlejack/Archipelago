@@ -4,10 +4,10 @@
     arrange.get(handler) / arrange.post(handler)  -> True when it answered
 
 State (state_dir): <room>.json, one per room Jack has arranged ({"sections": {...}}, what site/src/components/room/
-arrange.ts reads through ARRANGE_DIR); edits.json, the photographs he marked "edit still needed"; log.jsonl, every save
-and mark ever made; pieces/, the drawn pieces' sizes and pictures (measure.mjs). Nothing here writes to the repo.
+arrange.ts reads through ARRANGE_DIR); crops.json, his crops for the rows; edits.json, the photographs he marked "edit
+still needed"; log.jsonl, every save, crop and mark ever made; pieces/, the drawn pieces' sizes and pictures (measure.mjs). Only the crops' files go into the worktree (site/public/photos, not in git).
 """
-import datetime, json, os, re, shutil, subprocess, tempfile, threading, urllib.parse
+import datetime, hashlib, json, os, re, shutil, subprocess, tempfile, threading, urllib.parse
 
 ROOMS = {  # room id: (folder under pages/photography, path)
     'sand-to-sea': ('sand-to-sea', 'arrakis'), 'abisko': ('abisko', 'abisko'), 'high-places': ('high-places', 'elevation'),
@@ -15,6 +15,26 @@ ROOMS = {  # room id: (folder under pages/photography, path)
 }
 ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9._:-]{0,80}')
 now = lambda: datetime.datetime.now().astimezone().isoformat(timespec='seconds')
+
+
+def clean_crop(c):
+    """A crop as saved (arrange.ts Crop), with the key its files are kept under, or ValueError."""
+    n = lambda k, lo, hi, d=None: round(v, 5) if lo <= (v := float(c.get(k, d))) <= hi else (_ for _ in ()).throw(ValueError(k))
+    r = {'cx': n('cx', 0, 1), 'cy': n('cy', 0, 1), 'w': n('w', .01, 2), 'ar': n('ar', .05, 20)}
+    if a := n('a', -45, 45, 0): r['a'] = a
+    if t := int(n('t', 0, 3, 0)): r['t'] = t
+    if c.get('flip'): r['flip'] = True
+    return {**r, 'key': hashlib.sha1(json.dumps(r, sort_keys=True).encode()).hexdigest()[:10]}
+
+
+def clean_aside(items):
+    if not isinstance(items, list) or len(items) > 60: raise ValueError('aside')
+    return [{'kind': 'slot', 'name': str(i['name'])[:80]} if i['kind'] == 'slot' else {'kind': 'label', 'text': str(i['text'])[:200]} for i in items]
+
+
+def clean_order(ids, sections):
+    if not isinstance(ids, list) or any(not isinstance(i, str) for i in ids) or sorted(ids) != sorted(sections): raise ValueError('order')
+    return ids
 
 
 def clean(sections):
@@ -83,6 +103,21 @@ class Arrange:
         try: return json.load(open(os.path.join(self.state, 'edits.json')))
         except FileNotFoundError: return {}
 
+    def crops(self):
+        try: return json.load(open(os.path.join(self.state, 'crops.json')))
+        except FileNotFoundError: return {}
+
+    def crop(self, m):
+        if not isinstance(m.get('id'), str) or not ID.fullmatch(m['id']): raise ValueError('crop')
+        c = clean_crop(m['crop']) if m.get('crop') else None
+        with self.lock:
+            d = self.crops()
+            if c: d[m['id']] = c
+            else: d.pop(m['id'], None)
+            self.log({'crop': m['id'], 'to': c})
+            self.write(os.path.join(self.state, 'crops.json'), d)
+        return c
+
     def write(self, path, d):
         fd, tmp = tempfile.mkstemp(dir=self.state, prefix='.save-')
         with os.fdopen(fd, 'w') as f: json.dump(d, f, indent=1, ensure_ascii=False)
@@ -116,6 +151,8 @@ class Arrange:
     def build(self):
         tmp = tempfile.mkdtemp(prefix='arrange-')
         try:
+            c = subprocess.run([os.path.join(self.wt, 'pipeline/.venv/bin/python'), os.path.join(self.here, 'crops.py'), os.path.join(self.state, 'crops.json'), '--prune'], capture_output=True, text=True, timeout=1800)
+            if c.returncode: raise RuntimeError('the crops: ' + c.stderr[-400:])
             env = {**os.environ, 'ARRANGE_DIR': self.state, 'ASTRO_TELEMETRY_DISABLED': '1'}
             r = subprocess.run(['npx', 'astro', 'build', '--outDir', os.path.join(tmp, 'dist')], cwd=os.path.join(self.wt, 'site'), env=env, capture_output=True, text=True, timeout=300)
             if r.returncode: raise RuntimeError((re.findall(r'room [a-z-]+: [^\n]+', r.stdout + r.stderr) or [(r.stdout + r.stderr)[-600:]])[0])
@@ -136,12 +173,12 @@ class Arrange:
     def get(self, h):
         p = urllib.parse.unquote(h.path.split('?', 1)[0])
         if p in ('/arrange', '/arrange/'): return self.send(h, open(os.path.join(self.here, 'board.html'), 'rb').read(), kind='text/html; charset=utf-8')
-        if p in ('/arrange/board.js', '/arrange/board.css'):
+        if p in ('/arrange/board.js', '/arrange/board.css', '/arrange/crop.js'):
             return self.send(h, open(os.path.join(self.here, p.rsplit('/', 1)[1]), 'rb').read(), kind='text/javascript; charset=utf-8' if p.endswith('js') else 'text/css; charset=utf-8')
         if p == '/arrange/api/state':
             try: pieces = json.load(open(os.path.join(self.state, 'pieces/pieces.json')))
             except FileNotFoundError: pieces = {}
-            return self.send(h, {'rooms': {k: v[1] for k, v in ROOMS.items()}, 'saved': self.saved(), 'edits': self.edits(), 'tied': self.tied(), 'pieces': pieces, 'building': self.building})
+            return self.send(h, {'rooms': {k: v[1] for k, v in ROOMS.items()}, 'saved': self.saved(), 'crops': self.crops(), 'edits': self.edits(), 'tied': self.tied(), 'pieces': pieces, 'building': self.building})
         if p == '/arrange/api/build': return self.send(h, self.building)
         m = re.fullmatch(r'/arrange/pieces/([a-z0-9-]+\.jpg)', p)
         if m:
@@ -163,14 +200,16 @@ class Arrange:
                         threading.Thread(target=self.build, daemon=True).start()
                 return self.send(h, self.building)
             if p == '/arrange/api/edit': return self.send(h, {'edits': self.edit(m)})
+            if p == '/arrange/api/crop': return self.send(h, {'crop': self.crop(m)})
             room = m['room']
             if p != '/arrange/api/save' or room not in ROOMS: raise ValueError('room')
             sections = None if m.get('sections') is None else clean(m['sections'])
+            more = {} if sections is None else {**({'order': clean_order(m['order'], sections)} if m.get('order') else {}), **({'aside': clean_aside(m['aside'])} if m.get('aside') else {})}
         except (ValueError, KeyError, TypeError) as e:
             return self.send(h, {'error': str(e)}, 400)
         with self.lock:
-            self.log({'room': room, 'sections': sections})
+            self.log({'room': room, 'sections': sections, **more})
             if sections is None:
                 if os.path.exists(self.file(room)): os.remove(self.file(room))  # (every save is in log.jsonl)
-            else: self.write(self.file(room), {'room': room, 'at': now(), 'sections': sections})
+            else: self.write(self.file(room), {'room': room, 'at': now(), 'sections': sections, **more})
         return self.send(h, {'ok': True})

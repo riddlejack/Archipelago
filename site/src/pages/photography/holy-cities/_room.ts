@@ -319,7 +319,11 @@ const ground = (id: string): Pick<RoomSection, 'ground' | 'groundColor' | 'gap'>
 export const PASSAGES: Readonly<Record<string, string>> = { vatican: 'palms', florence: 'duomo-pass', jerusalem: 'lights' };
 /** Sections whose label is said by the title of the scene that opens them: no label is printed; the anchors stay. */
 const TITLED_BY_PASSAGE = new Set(['jerusalem', 'holy-sepulchre', 'vatican', 'palm-sunday', 'florence']);
-const passageBefore = (anchor: string): RoomItem[] => (PASSAGES[anchor] ? [{ kind: 'slot', name: PASSAGES[anchor] }] : []);
+// (its scene is laid over its own section: the arranging page moves it only with that)
+const passageBefore = (anchor: string): RoomItem[] => (PASSAGES[anchor] ? [{ kind: 'slot', name: PASSAGES[anchor], stays: 'first' }] : []);
+/** A section the scene before it arrives at: it comes straight after it, in whatever order. */
+const ARRIVED_AT: Readonly<Record<string, string>> = { 'palm-sunday': 'vatican', 'holy-sepulchre': 'jerusalem' };
+const follows = (id: string): Pick<RoomSection, 'follows'> => (ARRIVED_AT[id] ? { follows: ARRIVED_AT[id] } : {});
 
 const slotsAfter = (anchor: string): RoomItem[] =>
   Object.entries(SLOTS)
@@ -339,9 +343,9 @@ export function holyCitiesLayout(): RoomSection[] {
       continue;
     }
     const said = (g: RowGroup) => TITLED_BY_PASSAGE.has(g.anchor);
-    out.push({ id: part.anchor, ...(said(part) ? {} : { label: part.label ?? part.heading }), ...ground(part.anchor), items: [...passageBefore(part.anchor), ...rowItems(part.rows), ...slotsAfter(part.anchor)] });
+    out.push({ id: part.anchor, ...follows(part.anchor), ...(said(part) ? {} : { label: part.label ?? part.heading }), ...ground(part.anchor), items: [...passageBefore(part.anchor), ...rowItems(part.rows), ...slotsAfter(part.anchor)] });
     for (const sec of part.sections) {
-      out.push({ id: sec.anchor, ...ground(sec.anchor), items: [...(said(sec) ? [] : [{ kind: 'label', text: sec.label ?? sec.heading } as RoomItem]), ...rowItems(sec.rows), ...slotsAfter(sec.anchor)] });
+      out.push({ id: sec.anchor, ...follows(sec.anchor), ...ground(sec.anchor), items: [...(said(sec) ? [] : [{ kind: 'label', text: sec.label ?? sec.heading } as RoomItem]), ...rowItems(sec.rows), ...slotsAfter(sec.anchor)] });
     }
   }
   out.push({ id: 'ending', ...ground('ending'), items: [{ kind: 'slot', name: 'ending' }] });

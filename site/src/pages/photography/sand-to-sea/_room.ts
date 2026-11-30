@@ -211,7 +211,7 @@ const CINQUE_TERRE: RoomItem[] = [
   full(PHOTO.d6817),
   full(PHOTO.lastSunset),
   // the ending (_Sea.astro): one screen of the living sea, the last sunset, with its title
-  slot('sea'),
+  { kind: 'slot', name: 'sea', end: true },
 ];
 
 /**

@@ -54,7 +54,9 @@ export type RoomItem =
   | { kind: 'duo'; ids: [string, string] }
   /** maxVh: the row's height cap (default 72vh); the Abisko ending uses a taller pair. */
   | ({ kind: 'row'; cells: RowCell[]; maxVh?: number } & Placed)
-  | { kind: 'slot'; name: string }
+  /** end: the room's ending, always the last thing before its last section; stays: its scene is its section's own, always
+   *  the section's first or last item (arrange.ts) */
+  | { kind: 'slot'; name: string; end?: boolean; stays?: 'first' | 'last' }
   /** A small-caps divider inside a section ("The dogs, 23 March"). */
   | { kind: 'label'; text: string };
 
@@ -126,6 +128,8 @@ export interface RoomSection {
    * (default 70vh) and a slot the page fills inside it (the Abisko blue hour holds a sky band).
    */
   gap?: { vh?: number; slot?: string; dusk?: RoomDusk };
+  /** The section this one's passage is drawn out of: it comes straight after it, whatever the order (arrange.ts). */
+  follows?: string;
   /**
    * The slot whose passage draws this section's photographs (the Barcelona rows inside the Sand to sea room's greening):
    * Room renders no section for it and the viewer does not step through it; the page's component reads its items

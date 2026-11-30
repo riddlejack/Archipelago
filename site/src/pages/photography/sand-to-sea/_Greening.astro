@@ -14,7 +14,7 @@
 import { content } from '../../../lib/content';
 import Pic from './_Pic.astro';
 import { BARCELONA_AT, GREENING_VH, sandToSeaRoom } from './_room';
-import { sectionItems } from '../../../components/room/arrange';
+import { cropped, sectionItems } from '../../../components/room/arrange';
 import { SMALL_CELL, type RoomItem } from '../../../components/room/room';
 import { MARK_LABEL, PASSAGE_SCREENS, PHOTO_ROW_U, TITLE_GAP_U } from '../../lab/_sand-to-sea-greening';
 
@@ -23,7 +23,7 @@ if (Math.abs(BARCELONA_AT * PASSAGE_SCREENS - PHOTO_ROW_U) > 0.005 || GREENING_V
 
 const room = sandToSeaRoom();
 // the lines, as a section's rows are laid out (Room.astro): a photograph, or a row whose cells share one height
-const ar = (id: string) => ((p) => p.width / p.height)(content.photos.find((x) => x.id === id)!);
+const ar = (id: string) => ((p) => p.width / p.height)(cropped(content.photos.find((x) => x.id === id)!));
 const lines = sectionItems(room, 'barcelona').flatMap((it: RoomItem) => {
   const cells = it.kind === 'photo' ? [{ id: it.id, scale: 1 }] : it.kind === 'row' ? it.cells.flatMap((c) => ('id' in c ? [{ id: c.id, scale: c.scale ?? (c.small ? SMALL_CELL : 1) }] : [])) : [];
   if (!cells.length || (it.kind !== 'photo' && it.kind !== 'row')) return [];

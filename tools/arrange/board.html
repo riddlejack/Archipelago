@@ -11,6 +11,7 @@
   <nav class="tabs" data-tabs aria-label="Rooms"></nav>
   <div class="tools">
     <label class="zoom">Size <input type="range" min="20" max="100" value="50" data-zoom aria-label="How large the room is drawn" /></label>
+    <button data-over title="The whole room at once (O)">Overview</button>
     <button data-undo title="Undo (⌘Z)">Undo</button>
     <button data-redo title="Redo (⇧⌘Z)">Redo</button>
     <button data-reset title="Put this room back as it was built">Put back</button>
@@ -21,7 +22,8 @@
 <main class="stage" data-stage><div class="col" data-col></div></main>
 <aside class="tray" data-tray>
   <h2>Set aside</h2>
-  <p class="hint">Drop a photograph here to take it out of a room, then drag it into any room. Hold a photograph over a room's name to go there.</p>
+  <p class="hint">Drop a photograph or a drawn piece here to take it out of a room. Drag a photograph back into any room, a drawn piece into its own. Hold a photograph over a room's name to go there.</p>
+  <div class="chips" data-pieces></div>
   <div class="tray__list" data-held></div>
   <details><summary data-spare-title>Not in any room</summary><div class="tray__list" data-spare></div></details>
   <details><summary data-inside-title>Drawn into this room</summary><p class="hint">These belong to a drawing, so they don't move.</p><div class="tray__list" data-inside></div></details>
@@ -33,11 +35,14 @@
   </section>
   <div class="keys">
     <p><b>Drag</b> a photograph: onto the left or right half of another to stand beside it, between rows to stand alone.</p>
-    <p><b>Drag the corner</b> to resize. <b>⋮⋮</b> moves a whole row.</p>
+    <p><b>Drag a part's name</b> to move the whole part, or a drawn piece (a toy, a passage of sky) to move it alone. <b>Overview</b> (O) shows the whole room at once.</p>
+    <p><b>Double-click</b> a photograph to crop it (or R). The rows show the crop; opening it on the site still shows all of it.</p>
+    <p><b>Drag the corner</b> to resize. <b>⋮⋮</b> beside a row moves the row.</p>
     <p><b>Arrows</b> move the chosen one. <b>+ −</b> resize. <b>Delete</b> sets it aside. <b>E</b> marks it as needing an edit.</p>
   </div>
 </aside>
 <div class="pick" data-pick hidden></div>
+<script src="/arrange/crop.js"></script>
 <script src="/arrange/board.js"></script>
 </body>
 </html>

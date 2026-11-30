@@ -1,10 +1,10 @@
 // Tests for an arranged room (src/components/room/arrange.ts, tools/arrange). Run from site/ with `npm test`.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { arrangeLayout, arranged } from '../src/components/room/arrange.ts';
+import { arrangeLayout, arranged, cropped } from '../src/components/room/arrange.ts';
 import { roomLayout, scrollOrder } from '../src/components/room/room.ts';
 
 const photo = (id) => ({ kind: 'photo', id });
@@ -43,6 +43,82 @@ describe('an arranged room', () => {
     const room = (items) => ({ id: 'r', trips: ['t'], layout: [{ ...inside, items }] }), sets = [{ trip: { id: 't' }, photos: [{ id: 'p4' }, { id: 'p5' }] }];
     assert.ok(roomLayout(room([photo('p4')]), sets));
     assert.throws(() => roomLayout(room([{ kind: 'row', cells: [{ id: 'p4' }, { slot: 'clip', ar: 1 }] }]), sets), /photographs and rows of photographs only/);
+  });
+
+  test('may put its drawings in any section, or set them aside, but not its first and last sections’ own, and its ending stays last', () => {
+    const slot = (name, more = {}) => ({ kind: 'slot', name, ...more });
+    const layout = [
+      { id: 'open', ground: 'light', items: [slot('head')] },
+      { id: 'a', ground: 'light', items: [photo('p1'), slot('toy')] },
+      { id: 'b', ground: 'light', items: [photo('p2'), slot('foot', { end: true })] },
+      { id: 'close', ground: 'light', items: [slot('tail')] },
+    ];
+    const out = arrangeLayout('r', layout, { sections: { a: [photo('p1')], b: [slot('toy'), photo('p2'), slot('foot')] } });
+    assert.deepEqual(out[2].items.map((i) => i.name ?? i.id), ['toy', 'p2', 'foot']);
+    assert.ok(arrangeLayout('r', layout, { sections: { a: [photo('p1')] }, aside: [slot('toy')] }));
+    assert.throws(() => arrangeLayout('r', layout, { sections: { a: [photo('p1')] } }), /out of date/);
+    assert.throws(() => arrangeLayout('r', layout, { sections: { open: [], a: [slot('head'), photo('p1'), slot('toy')] } }), /open is out of date/);
+    assert.throws(() => arrangeLayout('r', layout, { sections: { open: [] }, aside: [slot('head')] }), /open is out of date/);
+    assert.throws(() => arrangeLayout('r', layout, { sections: { b: [slot('foot'), photo('p2')] } }), /foot is its ending/);
+    assert.deepEqual(arrangeLayout('r', layout, { sections: { a: [photo('p1'), slot('toy'), slot('foot')], b: [photo('p2')] }, order: ['open', 'b', 'a', 'close'] }).map((s) => s.id), ['open', 'b', 'a', 'close']);
+    assert.throws(() => arrangeLayout('r', layout, { sections: {}, order: ['open', 'b', 'a', 'close'] }), /foot is its ending/);
+    assert.throws(() => arrangeLayout('r', layout, { sections: {}, order: ['a', 'open', 'b', 'close'] }), /first and last/);
+    assert.throws(() => arrangeLayout('r', layout, { sections: {}, order: ['open', 'a', 'close'] }), /its sections/);
+  });
+
+  test('keeps a scene that is its part’s own at that part’s head or foot', () => {
+    const layout = [
+      { id: 'open', items: [] },
+      { id: 'a', items: [{ kind: 'slot', name: 'mist', stays: 'first' }, photo('p1')] },
+      { id: 'b', items: [photo('p2')] },
+      { id: 'close', items: [] },
+    ];
+    assert.ok(arrangeLayout('r', layout, { sections: { a: [{ kind: 'slot', name: 'mist' }, photo('p2')], b: [photo('p1')] }, order: ['open', 'b', 'a', 'close'] }));
+    assert.throws(() => arrangeLayout('r', layout, { sections: { a: [photo('p1'), { kind: 'slot', name: 'mist' }] } }), /mist is a's own scene/);
+    assert.throws(() => arrangeLayout('r', layout, { sections: { a: [photo('p1')], b: [{ kind: 'slot', name: 'mist' }, photo('p2')] } }), /mist is a's own scene/);
+    assert.throws(() => arrangeLayout('r', layout, { sections: { a: [photo('p1')] }, aside: [{ kind: 'slot', name: 'mist' }] }), /mist is a's own scene/);
+  });
+
+  test('keeps a passage after the ground it starts from, and a section inside it before it', () => {
+    const layout = [
+      { id: 'open', ground: 'dark', items: [] },
+      { id: 'a', ground: 'light', gap: { slot: 'dawn' }, items: [photo('p1')] },
+      { id: 'b', ground: 'light', items: [photo('p2')] },
+      { id: 'in', drawnIn: 'dusk', items: [photo('p3')] },
+      { id: 'c', ground: 'dark', gap: { slot: 'dusk' }, items: [photo('p4')] },
+      { id: 'd', ground: 'light', items: [photo('p6')] },
+      { id: 'close', ground: 'dark', items: [] },
+    ];
+    const order = (...ids) => arrangeLayout('r', layout, { sections: {}, order: ['open', ...ids, 'close'] });
+    assert.ok(order('a', 'b', 'd', 'in', 'c'));
+    assert.throws(() => order('b', 'a', 'in', 'c', 'd'), /dawn starts from a dark/);
+    assert.throws(() => order('a', 'in', 'b', 'c', 'd'), /drawn in the passage dusk/);
+    assert.throws(() => order('in', 'c', 'a', 'b', 'd'), /dusk starts from a light/);
+    layout[2].follows = 'a';
+    assert.ok(order('a', 'b', 'd', 'in', 'c'));
+    assert.throws(() => order('a', 'd', 'b', 'in', 'c'), /drawn out of a/);
+  });
+
+  test('shows a photograph’s crop, once it has been cut, with all else of it', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'arrange-test-')), was = process.env.ARRANGE_DIR, cwd = process.cwd();
+    process.env.ARRANGE_DIR = dir;
+    process.chdir(dir);
+    try {
+      const p = { id: 'p1', title: 'T', width: 6000, height: 4000, renditions: { lqip_hex: '#123456', sizes: [{ w: 480, avif: 'a', webp: 'b' }] } };
+      assert.equal(cropped(p), p);
+      writeFileSync(join(dir, 'crops.json'), JSON.stringify({ p1: { cx: 0.5, cy: 0.5, w: 0.5, ar: 1, key: 'k' } }));
+      assert.throws(() => cropped(p), /has not been cut/);
+      mkdirSync(join(dir, 'public/photos/p1/crop-k'), { recursive: true });
+      writeFileSync(join(dir, 'public/photos/p1/crop-k/crop.json'), JSON.stringify({ width: 3000, height: 3000, widths: [480, 3000] }));
+      const c = cropped(p);
+      assert.deepEqual([c.id, c.title, c.width, c.height, c.renditions.sizes[1].webp], ['p1', 'T', 3000, 3000, '/photos/p1/crop-k/3000.webp']);
+      assert.equal(cropped({ ...p, id: 'p2' }).width, 6000);
+    } finally {
+      process.chdir(cwd);
+      if (was === undefined) delete process.env.ARRANGE_DIR;
+      else process.env.ARRANGE_DIR = was;
+      rmSync(dir, { recursive: true });
+    }
   });
 
   test('is read from ARRANGE_DIR, and a room without one is as coded', () => {

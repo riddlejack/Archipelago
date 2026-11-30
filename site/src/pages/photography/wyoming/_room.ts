@@ -180,7 +180,7 @@ const FIRE: RoomItem[] = [
   full('DSC_8487'),
   row('DSC_8490', 'IMG_2384'),
   row('IMG_2385', 'IMG_2386'),
-  slot(SLOTS.foot),
+  { kind: 'slot', name: SLOTS.foot, end: true },
 ];
 
 /**

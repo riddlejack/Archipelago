@@ -206,7 +206,7 @@ export function australiaRoom(): RoomConfig {
           // the edit with its frame as shot behind a toggle (_SleeperPair.astro), beside its four-fold
           { kind: 'row', cells: [{ slot: 'sleeper-pair', ar: photoOf(PHOTO.sleeper)!.width / photoOf(PHOTO.sleeper)!.height }, { id: PHOTO.sleeperFold }] },
           // the reading room drawn, after the photographs; it leads into the water's iris
-          { kind: 'slot', name: SLOTS.libraryPlan.name },
+          { kind: 'slot', name: SLOTS.libraryPlan.name, stays: 'last' },
         ],
       },
       {
@@ -214,6 +214,7 @@ export function australiaRoom(): RoomConfig {
         label: 'March 17, 2026 · Great Ocean Road',
         ground: 'light',
         gap: { vh: SLOTS.water.gapVh, slot: SLOTS.water.name },
+        follows: 'library', // (the sea opens out of the reading room's plan)
         items: [
           // the coast's lead sentence, on the sand under the divider (_CoastLead.astro)
           { kind: 'slot', name: 'coast-lead' },
@@ -226,7 +227,7 @@ export function australiaRoom(): RoomConfig {
         ground: 'dark',
         gap: { vh: SLOTS.fog.gapVh, slot: SLOTS.fog.name },
         items: [
-          { kind: 'slot', name: SLOTS.valley.name },
+          { kind: 'slot', name: SLOTS.valley.name, stays: 'first' }, // (the part's backdrop: _mountains-valley.ts)
           { kind: 'row', cells: [{ id: PHOTO.fog }, { id: PHOTO.rainbow }] },
           { kind: 'row', cells: [{ id: PHOTO.falls }, { id: PHOTO.softRock1 }] },
           // from here on it rained: the water on these photographs wipes off (_mountains.ts), and the rain note in the
@@ -239,7 +240,7 @@ export function australiaRoom(): RoomConfig {
           { kind: 'row', cells: [{ id: PHOTO.longExposure }, { id: PHOTO.tripod }] },
           { kind: 'photo', id: PHOTO.zoomed },
           // the ending: one screen with no photograph, the valley going to night behind the shoes and Jack's line
-          { kind: 'slot', name: SLOTS.ending.name },
+          { kind: 'slot', name: SLOTS.ending.name, stays: 'last' },
         ],
       },
       { id: 'colophon', ground: 'dark', items: [{ kind: 'slot', name: 'colophon' }] },

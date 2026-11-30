@@ -15,11 +15,12 @@ const cache = new Map<string, string>();
 /** The CSS background for a photograph's frame: its blurred preview over its lqip colour. */
 export async function frameBackground(p: Photo): Promise<string> {
   const flat = p.renditions.lqip_hex;
-  const hit = cache.get(p.id);
+  const smallest = [...p.renditions.sizes].sort((a, b) => a.w - b.w)[0];
+  const key = smallest?.webp ?? p.id; // (a crop of it has files of its own)
+  const hit = cache.get(key);
   if (hit !== undefined) return hit;
   let out = flat;
   try {
-    const smallest = [...p.renditions.sizes].sort((a, b) => a.w - b.w)[0];
     const file = smallest && join(process.cwd(), 'public', smallest.webp);
     if (file && existsSync(file)) {
       const { data, info } = await sharp(readFileSync(file))
@@ -45,6 +46,6 @@ export async function frameBackground(p: Photo): Promise<string> {
   } catch {
     out = flat;
   }
-  cache.set(p.id, out);
+  cache.set(key, out);
   return out;
 }

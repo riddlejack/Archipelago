@@ -1,6 +1,6 @@
 ---
-// One photograph of a room (T4): the picture at its own aspect ratio, never
-// cropped, with the signature line under it and the exposure beside it. The
+// One photograph of a room (T4): the picture at its own aspect ratio, whole unless
+// Jack cropped it for the rows (arrange.ts), with the signature line under it and the exposure beside it. The
 // exposure is always in the DOM (screen readers get it) and becomes visible on
 // hover, on keyboard focus, or after a first tap on touch; its space is reserved,
 // so revealing it moves nothing. The picture is a link to the full-size file,
@@ -14,6 +14,8 @@ import { frameBackground } from './preview';
 
 interface Props {
   photo: Photo;
+  /** The whole photograph, where `photo` is a crop of it (arrange.ts): what opening it shows. */
+  full?: Photo;
   sig: Signature;
   exposure: string;
   sizes: string;
@@ -33,9 +35,10 @@ interface Props {
   align?: 'left' | 'right';
 }
 
-const { photo, sig, exposure, sizes, eager = false, arrive = false, pairItem, shown = true, size = 'full', inDuo = false, w, align } = Astro.props;
+const { photo, full = photo, sig, exposure, sizes, eager = false, arrive = false, pairItem, shown = true, size = 'full', inDuo = false, w, align } = Astro.props;
 const behind = Astro.slots.has('behind');
 const largest = [...photo.renditions.sizes].sort((a, b) => b.w - a.w)[0];
+const whole = [...full.renditions.sizes].sort((a, b) => b.w - a.w)[0];
 const alt = photo.title ?? photo.place;
 const inPair = pairItem !== undefined;
 // its blurred preview until the picture has loaded (preview.ts)
@@ -57,7 +60,7 @@ const frameBg = await frameBackground(photo);
 >
   <div class="photo__stage">
   {behind && <slot name="behind" />}
-  <a class="photo__open" href={largest.webp} data-open={photo.id} aria-label={`${alt}, open full size`}>
+  <a class="photo__open" href={whole.webp} data-open={photo.id} aria-label={`${alt}, open full size`}>
     <span
       class="photo__frame"
       style={`aspect-ratio:${photo.width}/${photo.height};background:${frameBg}`}

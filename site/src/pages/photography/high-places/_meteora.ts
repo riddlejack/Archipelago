@@ -117,7 +117,7 @@ function start(hosts: LayerHosts): ((st: LayerState) => void) | null {
   const opener = section?.querySelector<HTMLElement>(':scope > :is(figure[data-photo], .row, .row-wrap)');
   if (!section || !gap || !opener) return null;
   const feb = room.querySelector<HTMLElement>('#hallstatt-february');
-  const rockSlot = section.querySelector<HTMLElement>('[data-slot="rock"]');
+  const rockSlot = room.querySelector<HTMLElement>('[data-slot="rock"]');
   const rockEl = rockSlot?.querySelector<HTMLElement>('[data-rock]') ?? null;
 
   let rock: RockHandle | null = null;
