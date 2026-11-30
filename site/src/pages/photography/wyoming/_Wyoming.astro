@@ -566,6 +566,11 @@ const hours = Object.fromEntries(
     -webkit-backdrop-filter: blur(5px) brightness(1.4);
     backdrop-filter: blur(5px) brightness(1.4);
   }
+  /* (November 30) over the ground kept clear of sage (_page.ts bare) the dark ink is at 4.3:1 already: 1.4 was a pale plate */
+  html:not([data-wyhalo='ring']) .room[data-room='wyoming'] [data-wy-bare] .wy-cat__title[data-line][data-wy-ink='dark'][data-wy-halo] .wy-cat__say::before {
+    -webkit-backdrop-filter: blur(5px) brightness(1.15);
+    backdrop-filter: blur(5px) brightness(1.15);
+  }
   .room[data-room='wyoming'] .wy-open__call {
     display: none;
     position: absolute;

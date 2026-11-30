@@ -23,7 +23,7 @@ import { setEvening } from '../../lab/_wyoming-room-night';
 import { createInks, DARK, frameRGB, LIGHT, lum, measure } from './_ink';
 import { mountEdge } from './_edge';
 import { mountAir, type Air } from './_air';
-import { BEND_POSE } from '../../../islands/wyoming/bend';
+import { BEND_BAND, BEND_POSE } from '../../../islands/wyoming/bend';
 
 /** (site-jjr) the air over the river under the rail (_air.ts): its blur (px) and its veil (the day's pale, alpha) */
 const AIR_BLUR = 16, AIR_VEIL = 0.3;
@@ -234,11 +234,17 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
   // the rail's ground under its words on the first screen: the plain tone (rgb(111, 106, 85)), then the photograph
   const frame = frameRGB(), frameY = lum(frame[0], frame[1], frame[2]);
   const plain = { top: 0, h: window.innerHeight, lo: frameY, hi: frameY, sl: 1, sd: 0, mean: frame };
+  /** (November 30) the photograph over the whole window: its 16:9 band filling it, the frame the move's films begin on
+   *  (with his whole 3:2 frame filling it instead, the film's first frame was 6.7% larger at 2000 x 1200, and 63 px
+   *  lower at 1920 x 1080, than the photograph dissolving over it). `iw`: the picture's own width, px */
+  const whole = (W: number, H: number, iw: number): { s: number; x0: number; y0: number } => {
+    const r = iw / BEND_BAND.width, s = Math.max(W / (BEND_BAND.width * r), H / (BEND_BAND.height * r));
+    return { s, x0: (W - iw * s) / 2, y0: H / 2 - (BEND_BAND.top + BEND_BAND.height / 2) * r * s };
+  };
   const coverBand = (full: boolean): void => {
     if (!inks) return;
     if (!full || !cover.naturalWidth) return inks.setCover(plain);
-    const W = window.innerWidth, H = window.innerHeight, s = Math.max(W / cover.naturalWidth, H / cover.naturalHeight);
-    const x0 = (W - cover.naturalWidth * s) / 2, y0 = (H - cover.naturalHeight * s) / 2;
+    const W = window.innerWidth, H = window.innerHeight, { s, x0, y0 } = whole(W, H, cover.naturalWidth);
     inks.setCover(measure(cover, -x0 / s, -y0 / s, railW / s, H / s, 0, H) ?? plain);
   };
   coverBand(false);
@@ -252,8 +258,7 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
     // the column the photograph stands in: from the rail's right to the window's, or capped and centred between them
     // on a wide window (call 8c: Room.astro, --col-x)
     const c = scroll.getBoundingClientRect(), colL = c.left, colW = c.width;
-    const s0 = Math.max(W / iw, H / ih), s1 = Math.max(colW / iw, H / ih);
-    const x0 = (W - iw * s0) / 2, y0 = (H - ih * s0) / 2;
+    const { s: s0, x0, y0 } = whole(W, H, iw), s1 = Math.max(colW / iw, H / ih);
     // where the column's block stands in the window (under the site bar, components/SiteBar.astro: 56 px down at the top)
     const top0 = figure.parentElement ? Math.round(figure.parentElement.getBoundingClientRect().top) : 0;
     // over the window, the picture laid out at its whole-window size; `rest` puts both where the column shows them
@@ -319,6 +324,10 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
   // (at most SAGE_MOST windows past the river's end, or a strip far down the room would leave the rows above it bare)
   const sageMost = waterEnd ? waterEnd.y + SAGE_MOST * document.documentElement.clientHeight : Infinity;
   const sageLine = !desktop ? undefined : ((r) => (r && r.height > 0 ? Math.min(sageMost, r.top + scrollY + r.height * 0.55) : Number.isFinite(sageMost) ? sageMost : undefined))(catPhoto?.getBoundingClientRect());
+  // (November 30: past the bank the strip is in the sage itself, and its twig, its words and he were lost in the bushes:
+  // the sage is kept out of the strip there, as it is out of the bank. ?catbare=0: not)
+  const bare = cat && q.get('catbare') !== '0' ? ((r) => (r.height > 0 && r.bottom + scrollY > (sageLine ?? 0) ? { x0: r.left, y0: r.top + scrollY - 6, x1: r.right, y1: r.bottom + scrollY + 6 } : undefined))(cat.getBoundingClientRect()) : undefined;
+  if (bare && cat) cat.dataset.wyBare = '';
   // the ride's title, in the scene: its ink from the painted ground under its words. At its size 3:1 is the measure:
   // the light ink keeps that on ground whose luminance is under 0.287, so light unless the ground's mean is over it
   const titleEl = scroll.querySelector<HTMLElement>('[data-wy-title]');
@@ -445,7 +454,7 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
     const islandEl = document.getElementById('island');
     const LAND_DEG = 4.7;
     const horizon = (): number => {
-      const H = window.innerHeight, f = BEND_POSE.focalPx * Math.max(window.innerWidth / BEND_POSE.width, H / BEND_POSE.height);
+      const H = window.innerHeight, f = BEND_POSE.focalPx * Math.max(window.innerWidth / BEND_BAND.width, H / BEND_BAND.height);
       // (pitch under 0 looks down: the horizon above the middle); then up to where the land begins
       return H / 2 + f * Math.tan((BEND_POSE.pitch * Math.PI) / 180) - f * Math.tan((LAND_DEG * Math.PI) / 180);
     };
@@ -517,6 +526,7 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
     rail: railW > 0 ? words : undefined,
     waterEnd,
     sageLine,
+    bare,
     // (r10-wymount) the room starts while the arrival's move is still running on the compositor (afterLaunch): a
     // scroll kept from the arrival, or made in it, grows the photograph once the overlay has gone, not under it
     grow: arrived ? async (full: boolean) => { await arrived; return grow(full); } : grow,

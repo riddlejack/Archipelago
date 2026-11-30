@@ -231,12 +231,12 @@ export const DUSK: RoomDusk = {
  * scene (RIDE_TITLE); the river's and the fire's follow it. A click on the first screen is the visitor's first
  * scroll: the move plays with the page held, and the glide goes on from where the move lets the page go
  * (lab/_wyoming-room.ts, the card's ask).
- *  - The river: from #water's top, the first row of the water under the bend.
+ *  - The Tetons (November 30; the river until then): from #water's top, the first row of the water under the bend.
  *  - The ride: from #ride's top, the open stretch of sage with its title.
  *  - The fire: from #fire's top, the open stretch with the fire in its clearing.
  */
 export const CHAPTERS = [
-  { id: 'river', label: 'The river', anchor: '#water' },
+  { id: 'river', label: 'The Tetons', anchor: '#water' },
   { id: 'ride', label: RIDE_TITLE, anchor: '#ride' },
   { id: 'fire', label: 'The fire', anchor: '#fire' },
 ];
