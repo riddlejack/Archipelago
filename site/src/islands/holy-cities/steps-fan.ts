@@ -190,6 +190,9 @@ const innerAt = (g: Wedge, x: number): number => {
   const beside = WEDGES[0].outer[0] + WEDGES[0].outer[1] * x + 0.3, t = Math.min(1, Math.max(0, (x - g.joins) / 3));
   return Math.min(line, beside + (line - beside) * t * t * (3 - 2 * t));
 };
+/** Whether a lawn runs up to the one beside it at x (version 6): its side there is turf like its top, not the dark cut edge,
+ *  which drew a line between the northern two that his frame does not have. */
+const meets = (g: Wedge, x: number): boolean => g.joins !== undefined && x < g.joins + 0.6;
 /** How far down its tread a point of the fan is: 0 under the nose above it to 1 at its own; and which tread. */
 const treadAt = (x: number, w: number): [number, number] => {
   const y = fanSurface(x, w);
@@ -248,7 +251,7 @@ export function fanGrass(world: ToWorld, o: { lift: number; rim: number; layers?
         const row = lines.map((q, j) => {
           const [x, w] = point(j, r, o.rim), i = innerAt(g, x), u = g.outer[0] + g.outer[1] * x;
           const along = Math.min(r, m - r) * ((q.x1 - q.x0) / m) * 0.8 + 0.04;
-          return at(g, x, w, lift, j === 0 || j === COLS ? -o.rim : Math.min(w - i, u - w, along), l / n);
+          return at(g, x, w, lift, (j === 0 && !meets(g, x)) || j === COLS ? -o.rim : meets(g, x) ? Math.min(0.12 + w - i, u - w, along) : Math.min(w - i, u - w, along), l / n);
         });
         if (last) for (let j = 0; j < COLS; j++) {
           const q = g.side > 0 ? [last[j], last[j + 1], row[j], row[j], last[j + 1], row[j + 1]] : [last[j], row[j], last[j + 1], row[j], row[j + 1], last[j + 1]];
@@ -259,16 +262,16 @@ export function fanGrass(world: ToWorld, o: { lift: number; rim: number; layers?
     }
     if (o.skirt) {
       // round the lawn: down its inner side, across its foot, up its outer side, across its head
-      const loop: [number, number, P3][] = [];
-      const go = (j: number, r: number, n3: P3): void => { const [x, w] = point(j, r, 0); loop.push([x, w, n3]); };
+      const loop: [number, number, P3, boolean][] = [];
+      const go = (j: number, r: number, n3: P3): void => { const [x, w] = point(j, r, 0), turf = j === 0 && meets(g, x); loop.push([x, w, turf ? [0, 1, 0] : n3, turf]); };
       for (let r = 0; r <= m; r++) go(0, r, [g.side * 0.8, 0.6, 0]);
       for (let j = 1; j < COLS; j++) go(j, m, [0, 0.6, 0.8]);
       for (let r = m; r >= 0; r--) go(COLS, r, [-g.side * 0.8, 0.6, 0]);
       for (let j = COLS - 1; j >= 0; j--) go(j, 0, [0, 0.6, -0.8]);
       let last: [number, number] | null = null;
-      for (const [x, w, n3] of loop) {
+      for (const [x, w, n3, turf] of loop) {
         // (its top a centimetre over the plate, which is flat between its columns: level with it, the stone showed through as dots)
-        const now: [number, number] = [at(g, x, w, o.lift + 0.012, SIDE, 2, n3), at(g, x, w, o.lift - o.skirt, SIDE, 4, n3)];
+        const now: [number, number] = [at(g, x, w, o.lift + 0.012, turf ? 0.2 : SIDE, turf ? 1 : 2, n3), at(g, x, w, o.lift - o.skirt, turf ? 0.2 : SIDE, turf ? 1 : 4, n3)];
         if (last) {
           // (both faces: the plate's material is single sided and the edge is seen from either way along it)
           idx.push(last[0], last[1], now[0], now[0], last[1], now[1], last[0], now[0], last[1], now[0], now[1], last[1]);
