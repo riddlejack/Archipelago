@@ -76,12 +76,12 @@ function ionicColumn(m: Mesh, shaftM: Mesh, v: number): void {
   for (const [y0, y1, c] of [[25.38, 25.49, 0.4], [25.49, C.top, 0.455]]) m.add(prism(hollow(c, c * 0.45), [x, 0, v], [1, 0, 0], [0, 0, 1], [0, 1, 0], y0, y1, { back: true, crease: 20 }));
   for (const [a, b] of [[1, 0], [0, 1], [0, -1]]) m.add(ball(0.06, 0, 7, 5), matTranslate(x + a * 0.36, 25.5, v + b * 0.36));
   // the scrolls: a spiral band on a disc, two to the square and one to each side, a little splayed
-  const spiral = (hand: number): V3[] => Array.from({ length: 19 }, (_, k) => { const t = k / 18, a = Math.PI / 2 + hand * t * Math.PI * 3.6, r = 0.15 * (1 - 0.78 * t); return [0.02 * t, r * Math.sin(a), r * Math.cos(a)] as V3; });
+  const spiral = (hand: number): V3[] => Array.from({ length: 15 }, (_, k) => { const t = k / 14, a = Math.PI / 2 + hand * t * Math.PI * 3.6, r = 0.15 * (1 - 0.78 * t); return [0.02 * t, r * Math.sin(a), r * Math.cos(a)] as V3; });
   for (const [side, u] of [[0, -1], [0, 1], [1, 1], [-1, -1]] as const) {
     // (side 0 the front; 1 the south side's front corner, -1 the north's)
     const turn = side === 0 ? -u * 0.3 : side * (Math.PI / 2) - side * 0.3, off: V3 = side === 0 ? [0.28, 25.22, u * 0.29] : [0.29, 25.22, side * 0.28];
     const put = matMul(at, matTranslate(...off), matRotY(side === 0 ? turn : -turn));
-    m.add(tube(spiral(side === 0 ? -u : side), (k) => 0.036 - 0.0011 * k, 5, [1, 0, 0]), put);
+    m.add(tube(spiral(side === 0 ? -u : side), (k) => 0.036 - 0.0014 * k, 4, [1, 0, 0]), put);
     m.add(lathe([[0.001, -0.06], [0.16, -0.06], [0.165, -0.03], [0.15, -0.005], [0.001, 0]], { segments: 12, crease: 40 }), matMul(put, matRotZ(-Math.PI / 2)));
     m.add(ball(0.035, 0, 6, 4), put);
   }
@@ -114,8 +114,8 @@ function cherubRelief(m: Mesh): void {
     // the wing's leading edge, arched; its feathers hung from it; its second row
     const edge: P2[] = [[0.12, 27.84], [0.35, 27.92], [0.65, 27.97], [0.95, 27.92], [1.18, 27.78], [1.28, 27.6]];
     m.add(tube(edge.map(([d, h]) => [x + 0.1, h, z(d)] as V3), (k) => 0.062 - 0.007 * k, 6, [1, 0, 0]));
-    for (let k = 0; k < 12; k++) { const t = k / 11, d = 0.16 + 1.04 * t, h = 27.9 + 0.06 * Math.sin(Math.PI * t) - 0.2 * t * t; feather(m, x + 0.03 + 0.05 * (1 - t), h, z(d), 0.42 - 0.1 * t, 0.14, 0.06, s * (150 + 18 * t) * RAD); }
-    for (let k = 0; k < 8; k++) { const t = k / 7, d = 0.2 + 0.85 * t; feather(m, x + 0.1, 27.92 + 0.04 * Math.sin(Math.PI * t) - 0.16 * t * t, z(d), 0.2, 0.15, 0.06, s * (146 + 20 * t) * RAD); }
+    for (let k = 0; k < 9; k++) { const t = k / 8, d = 0.16 + 1.04 * t, h = 27.9 + 0.06 * Math.sin(Math.PI * t) - 0.2 * t * t; feather(m, x + 0.03 + 0.05 * (1 - t), h, z(d), 0.44 - 0.1 * t, 0.15, 0.06, s * (148 + 18 * t) * RAD); }
+    for (let k = 0; k < 6; k++) { const t = k / 5, d = 0.2 + 0.85 * t; feather(m, x + 0.1, 27.92 + 0.04 * Math.sin(Math.PI * t) - 0.16 * t * t, z(d), 0.26, 0.1, 0.06, s * (140 + 24 * t) * RAD); }
     for (let k = 0; k < 6; k++) feather(m, x + 0.12 - 0.008 * k, 27.7 - 0.012 * k, z(0.05 + 0.055 * k), 0.36 + 0.035 * k, 0.15, 0.07, s * (174 - 13 * k) * RAD);
     // the fruit
     for (let k = 0; k < 11; k++) { const t = k / 10; m.add(ball(0.045 + 0.022 * Math.sin(Math.PI * t), 0, 6, 4), matTranslate(x + 0.06, 27.52 - 0.2 * t - 0.04 * Math.sin(Math.PI * t * 2), z(1.2 - 0.62 * t))); }
@@ -191,7 +191,7 @@ function scaledConsole(m: Mesh, s: number): void {
   for (const e of [-1, 1]) m.add(prism([...curl(1.92, 16.69, 0.285, 70, -80, 9), ...curl(1.92, 16.69, 0.24, -80, 70, 9)], [x0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], c + e * h - 0.035, c + e * h + 0.035, { back: true, crease: 35 }));
   for (let r = 0; r < 4; r++) for (let k = 0; k < (r % 2 ? 4 : 3); k++) {
     const a = (40 - 33 * r) * RAD, z = c + (k - (r % 2 ? 1.5 : 1)) * 0.155;
-    m.add(ball(1, 0, 7, 5), matMul(matTranslate(x0 + 1.92 + 0.262 * Math.cos(a), 16.69 + 0.262 * Math.sin(a), z), matRotZ(a), matScale(0.035, 0.085, 0.076)));
+    m.add(ball(1, 0, 6, 4), matMul(matTranslate(x0 + 1.92 + 0.262 * Math.cos(a), 16.69 + 0.262 * Math.sin(a), z), matRotZ(a), matScale(0.035, 0.085, 0.076)));
   }
   for (let k = 0; k < 4; k++) m.add(tube([[x0 + 1.86, 16.46, 0], [x0 + 1.6, 16.39, 0], [x0 + 1.36, 16.29, 0], [x0 + 1.2, 16.2, 0]].map(([a, b]) => [a, b, c + (k - 1.5) * 0.145] as V3), () => 0.045, 5, [0, 0, 1]));
   for (let k = 0; k < 4; k++) m.add(ball(0.06, 0, 6, 4), matTranslate(x0 + 1.19, 16.15, c + (k - 1.5) * 0.14));

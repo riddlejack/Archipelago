@@ -77,7 +77,7 @@ const STRIP: Record<1 | -1, [number, RGB][]> = {
 };
 function wallStrips(f: Putter, M: Mat4): void {
   const x = F + FWD + 0.012;
-  for (const s of [1, -1] as const) tinted(f, grid(x, s > 0 ? 2.75 : -3.5, s > 0 ? 3.5 : -2.75, 18.9, 24.1, 0.047, 0.065), M, 0.85, (p) => {
+  for (const s of [1, -1] as const) tinted(f, grid(x, s > 0 ? 2.75 : -3.5, s > 0 ? 3.5 : -2.75, 18.9, 24.1, 0.06, 0.08), M, 0.85, (p) => {
     const v = Math.abs(p[2]), y = p[1], c = ramp(STRIP[s], y), b = noise(v * 8 + s * 6, y * 5.5), d = noise(v * 19 + s * 2, y * 14);
     const pale = Math.max(0, Math.min(1, (b * 0.6 + d * 0.5 - 0.58) * 4.5)), tan = Math.max(0, Math.min(1, (noise(v * 6 + 31 * s, y * 4.2) - 0.6) * 3)) * Math.max(0, Math.min(1, (y - 21) / 2));
     return lerp3(lerp3(c.map((q) => q * (0.84 + 0.24 * d)) as RGB, [178, 179, 171], pale * 0.75), [160, 116, 94], tan * 0.6);
@@ -111,8 +111,8 @@ function timber(f: Putter, M: Mat4): void {
  *  dark of the room. */
 const BARS = [24.4, 23.525, 22.685, 21.85, 21.02, 20.18, 19.34];
 function curtains(f: Putter, M: Mat4): void {
-  const G = LOGGIA, x = F + FWD - G.back - 0.07, R = G.half + 0.04, NV = 168;
-  const ys = [G.floor, ...BARS.slice().reverse().flatMap((y) => [y - 0.3, y - 0.16, y - 0.05, y + 0.02]), 24.6, 24.75, 24.9, 25.05, 25.2, 25.35, 25.5, 25.6, 25.7, 25.8, 25.9, 26.05];
+  const G = LOGGIA, x = F + FWD - G.back - 0.07, R = G.half + 0.04, NV = 108;
+  const ys = [G.floor, ...BARS.slice().reverse().flatMap((y) => [y - 0.26, y - 0.1, y + 0.02]), 24.6, 24.95, 25.2, 25.4, 25.55, 25.7, 25.85, 26.05];
   const m = new Mesh(), fold: number[] = [];
   const at = (v: number, row: number): number => {
     // (each pane has two folds or so, uneven, each row of panes' a little apart from the next's: light where they turn to the
