@@ -35,6 +35,8 @@ import { windTime } from './wind';
 import type { IslandContext } from '../types';
 import { mapTrees } from './context';
 import { F as FACADE_F, FWD as FACADE_FWD, LOGGIA_MARBLE } from './facade';
+import { LOGGIA } from './loggia';
+import { loggiaDress } from './loggia-dress';
 import { FACADE_TO_WORLD, where } from './materials';
 import { AXIS_S, FLOOR_Y, SLAB, site } from './frame';
 import { MAP_BOLLARDS } from './square-map';
@@ -405,9 +407,10 @@ function barrier(): Mesh {
  *  5.6 m (it was 4.1 by 6.2: 7 per cent wider and 13 per cent taller than his on screen at the last frame), its head
  *  0.55 m under the balcony's rail. (November 29: the same picture, lifted to his November 22 edit, which is paler by
  *  a quarter and its reds richer: HANGING_GAIN 1.21 to 1.32, HANGING_RED more on the velvet, its golds and blues paler.)
- *  (Version 5: with the order on its plinths his hanging's corners read 19.65 and 13.75 m at the rail's face: its head on
- *  the rail, 5.9 m tall.) */
-const HANGING = { w: 3.95, h: 5.9, top: 19.65, px: [288, 414] as [number, number] } as const;
+ *  (Version 7: hung from the balcony's rail where his is, 2.46 m out (loggia.ts), not 1.3, over the balcony's cornice and down
+ *  2.72 m out: there its corners read 19.28 at the head and 13.36 m at the foot, 3.95 m wide at the head and 3.67 at the foot,
+ *  its south edge drawn in by its folds.) */
+const HANGING = { w: 3.95, h: 5.85, top: 19.275, px: [288, 414] as [number, number] } as const;
 const HANGING_GAIN = 1.32, HANGING_RED = [1.35, 1.14, 1.43] as const;
 function hangingFace(ctx: IslandContext): ThreeMesh {
   const [W, H] = HANGING.px;
@@ -435,9 +438,21 @@ function hangingFace(ctx: IslandContext): ThreeMesh {
       .catch((e) => console.warn('holy-cities dress: the hanging picture did not load', e)),
   );
   // in the façade's frame: x out toward the square, z south; the cloth just clear of the balcony's front
-  const out = FACADE_F + FACADE_FWD + 1.32, mid = HANGING.top - HANGING.h / 2, M = new Matrix4().fromArray(FACADE_TO_WORLD);
-  const face = new PlaneGeometry(HANGING.w, HANGING.h).rotateY(Math.PI / 2).translate(out + 0.05, mid, 0).applyMatrix4(M);
-  const back = new BoxGeometry(0.05, HANGING.h, HANGING.w).translate(out + 0.02, mid, 0).applyMatrix4(M);
+  const x0 = FACADE_F + FACADE_FWD, M = new Matrix4().fromArray(FACADE_TO_WORLD);
+  const face = new PlaneGeometry(HANGING.w, HANGING.h, 8, 24).rotateY(Math.PI / 2);
+  const back = new BoxGeometry(0.04, HANGING.h, HANGING.w, 1, 24, 8).translate(-0.04, 0, 0);
+  // (down the rail's face, over the cornice, then straight down; its sides where his frame has them, read on the plane 2.5 m
+  // out and carried along its rays to where the cloth is)
+  for (const g of [face, back]) {
+    const p = g.getAttribute('position');
+    for (let k = 0; k < p.count; k++) {
+      const t = 0.5 - p.getY(k) / HANGING.h, u = p.getZ(k) / HANGING.w + 0.5, o = 2.46 + 0.25 * Math.min(1, Math.max(0, t / 0.27)) + 0.02 * t, d = o - 2.5;
+      const left = 1.99 - 0.27 * t + 0.15 * d, right = -1.98 + 0.02 * t + 0.205 * d;
+      p.setXYZ(k, x0 + o + p.getX(k), HANGING.top - (HANGING.top - 13.435) * t - (0.33 - 0.08 * t) * d, right + (left - right) * u);
+    }
+    g.applyMatrix4(M);
+    g.computeVertexNormals();
+  }
   const mat = new MeshPhysicalNodeMaterial({ roughness: 1, metalness: 0, specularIntensity: 0 });
   const cloth = texture(tex).rgb, pale = smoothstep(0.1, 0.35, cloth.g);
   mat.colorNode = mix(cloth.mul(vec3(...HANGING_RED)), mix(vec3(cloth.dot(vec3(0.2126, 0.7152, 0.0722))), cloth, 0.3), pale).mul(HANGING_GAIN);
@@ -1062,6 +1077,7 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
   // the door's garlands
   garlands(fur);
   loggiaMarbles(fur);
+  loggiaDress(fur, FACADE_TO_WORLD);
   bronzeGates(fur);
   // the bushes on the fan (steps-fan.ts), one at the east foot of each lectern, and a low bed along the ambo's foot
   const stands: Stand[] = [];
@@ -1097,7 +1113,7 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
     put(part('planter'), box(-0.85, 0, -0.85, 0.85, 0.75, 0.85), at(a, s, y, yaw));
     stand('olive', a, s, y + 0.62, 5.2 + 0.25 * (k % 3), k * 0.65);
   });
-  // the red hanging from the central loggia's balcony rail (facade.ts Y.rail: 19.6 m, its balcony 1.2 m out), HANGING's size,
+  // the red hanging from the central loggia's balcony rail (loggia.ts LOGGIA.bal), HANGING's size,
   // its face drawn (hangingFace); and the red curtain across the central door (his -001). Both in the basilica's own
   // frame (materials.ts FACADE_TO_WORLD: the façade's middle is about 2 m south of the obelisk's axis)
   for (const m of [hangingFace(ctx), curtain()]) ctx.world.add(m);

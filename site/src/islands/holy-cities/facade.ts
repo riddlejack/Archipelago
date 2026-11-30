@@ -42,8 +42,9 @@
 //  doors' bronze, the Navicella's portico behind the entrances (the openings are dark, 3.5 m deep).
 
 import { FACADE } from './published';
-import { Mesh, add, awayFrom, ball, box, cross, dot, lathe, matMul, matRotX, matRotZ, matScale, matTranslate, mul, polygon, prism, skin, sweep, sweepPlan, type Frame, type Mat4, type P2, type V3 } from './geom';
+import { Mesh, add, awayFrom, ball, box, cross, dot, face, lathe, matMul, matRotX, matRotZ, matScale, matTranslate, mul, polygon, prism, skin, sweep, sweepPlan, type Frame, type Mat4, type P2, type V3 } from './geom';
 import { Run, ribbon, sheet, smallColumn, type Hole } from './basilica-kit';
+import { TONE, middleLoggia, toned } from './loggia';
 import { ENTABLATURE, LEVELS as L, PLINTH, atticCornice, bays } from './basilica-order';
 
 const RAD = Math.PI / 180;
@@ -121,8 +122,10 @@ interface Bay {
   /** half the attic window's width; 0 where the pediment stands in front */
   attic: number;
 }
+/** (Version 7) the middle loggia's window (loggia.ts LOGGIA). */
+const LOGGIA_WIN = { half: 1.71, crown: 26.01 } as const;
 const BAYS: Bay[] = [
-  { v: 0, low: { kind: 'door', half: 2.45, top: 11.3 }, mezz: 0, win: { half: 1.65, crown: 25.95, curved: true }, attic: 0 },
+  { v: 0, low: { kind: 'door', half: 2.45, top: 11.3 }, mezz: 0, win: { half: LOGGIA_WIN.half, crown: LOGGIA_WIN.crown, curved: true }, attic: 0 },
   { v: 8.9, low: { kind: 'arch', half: 1.7, top: 7.4 }, mezz: 1.4, win: { half: 1.3, crown: 25.85, curved: false, shell: true }, attic: 0 },
   { v: 21.97, low: { kind: 'door', half: 2.25, top: 11.3 }, mezz: 1.4, win: { half: 1.5, crown: 25.95, curved: true }, attic: 1.35 },
   { v: (27.08 + 38.7) / 2, low: { kind: 'niche', half: 1.0, top: 10.3 }, mezz: 0, win: { half: 1.15, crown: 26.05, blind: true, curved: false, shell: true }, attic: 1.1 },
@@ -133,17 +136,19 @@ const BAYS: Bay[] = [
 const plane = (v: number, y = 0) => (Math.abs(v) < MID ? F + FWD : Math.abs(v) < STEP ? F : F + (y > L.entablature ? ATTIC : OUT));
 /** A flat piece drawn on the front (metres south of the axis, metres above the floor), standing from `back` to
  *  `out` proud of the wall at v. */
-const proud = (poly: P2[], v: number, back: number, out: number): Mesh => prism(poly, [plane(v), 0, 0], [0, 0, 1], [0, 1, 0], [1, 0, 0], back, out);
+export const proud = (poly: P2[], v: number, back: number, out: number): Mesh => prism(poly, [plane(v), 0, 0], [0, 0, 1], [0, 1, 0], [1, 0, 0], back, out);
 /** A block on the wall from v0 to v1 and y0 to y1, `out` proud of it. */
-const block = (v0: number, v1: number, y0: number, y1: number, out: number, back = 0): Mesh => box(plane((v0 + v1) / 2, y0) + back, y0, Math.min(v0, v1), plane((v0 + v1) / 2, y0) + out, y1, Math.max(v0, v1), back === 0 ? ['x-'] : []);
+export const block = (v0: number, v1: number, y0: number, y1: number, out: number, back = 0): Mesh => box(plane((v0 + v1) / 2, y0) + back, y0, Math.min(v0, v1), plane((v0 + v1) / 2, y0) + out, y1, Math.max(v0, v1), back === 0 ? ['x-'] : []);
+/** A face on the wall from v0 to v1 and y0 to y1, `out` proud of it, in nu by nv cells (for what is reckoned per vertex). */
+export const face2 = (v0: number, v1: number, y0: number, y1: number, out: number, nu: number, nv: number): Mesh => face([plane((v0 + v1) / 2, y0) + out, y0, v0], [0, 0, v1 - v0], [0, y1 - y0, 0], [1, 0, 0], nu, nv);
 /** Points round a circle about (c, y): degrees from the south side over the top. */
-function arc(c: number, y: number, r: number, a0: number, a1: number, n = 8): P2[] {
+export function arc(c: number, y: number, r: number, a0: number, a1: number, n = 8): P2[] {
   const out: P2[] = [];
   for (let k = 0; k <= n; k++) { const a = (a0 + ((a1 - a0) * k) / n) * RAD; out.push([c + r * Math.cos(a), y + r * Math.sin(a)]); }
   return out;
 }
 /** The stone that makes a square hole round-headed: the two corners over the springing, as deep as the opening. */
-function roundHead(m: Mesh, c: number, spring: number, r: number, depth: number): void {
+export function roundHead(m: Mesh, c: number, spring: number, r: number, depth: number): void {
   m.add(proud([...arc(c, spring, r, 0, 90), [c + r, spring + r]], c, -depth, 0));
   m.add(proud([...arc(c, spring, r, 90, 180), [c - r, spring + r]], c, -depth, 0));
 }
@@ -163,17 +168,17 @@ function frame(m: Mesh, c: number, half: number, y0: number, y1: number, w: numb
 
 /** A wall's frame: `o` its origin, `u` along it, `v` up it, `n` out of it. */
 interface WallFrame { o: V3; u: V3; v: V3; n: V3 }
-const FRONT = (c: number): WallFrame => ({ o: [plane(c), 0, 0], u: [0, 0, 1], v: [0, 1, 0], n: [1, 0, 0] });
+export const FRONT = (c: number): WallFrame => ({ o: [plane(c), 0, 0], u: [0, 0, 1], v: [0, 1, 0], n: [1, 0, 0] });
 const onWall = (w: WallFrame, u: number, v: number, out = 0): V3 => [w.o[0] + w.u[0] * u + w.v[0] * v + w.n[0] * out, w.o[1] + w.u[1] * u + w.v[1] * v + w.n[1] * out, w.o[2] + w.u[2] * u + w.v[2] * v + w.n[2] * out];
 /** Profiles, (out, off): `off` away from the opening or up from the line, in units scaled where used. */
 const ARCHITRAVE: P2[] = [[0, 0], [0.07, 0], [0.07, 0.07], [0.1, 0.09], [0.1, 0.19], [0.135, 0.215], [0.15, 0.265], [0.11, 0.3], [0, 0.3]];
 /** A cornice one unit high and about one out: fillet, ovolo, the corona's face, the cyma recta. */
-const CORNICE: P2[] = [[0, 0], [0.1, 0], [0.1, 0.12], [0.2, 0.17], [0.27, 0.28], [0.62, 0.34], [0.62, 0.6], [0.7, 0.64], [0.8, 0.74], [0.9, 0.9], [0.98, 0.94], [1, 1], [0, 1]];
-const scaled = (p: P2[], out: number, off: number): P2[] => p.map(([a, b]) => [a * out, b * off]);
+export const CORNICE: P2[] = [[0, 0], [0.1, 0], [0.1, 0.12], [0.2, 0.17], [0.27, 0.28], [0.62, 0.34], [0.62, 0.6], [0.7, 0.64], [0.8, 0.74], [0.9, 0.9], [0.98, 0.94], [1, 1], [0, 1]];
+export const scaled = (p: P2[], out: number, off: number): P2[] => p.map(([a, b]) => [a * out, b * off]);
 
 /** A moulding's profile carried along a path drawn on a wall (points (u, v) in its frame), `off` away from `centre`;
  *  its corners mitred, its ends capped (or `closed` round). */
-function moulding(m: Mesh, w: WallFrame, path: P2[], profile: P2[], centre: P2, closed = false): void {
+export function moulding(m: Mesh, w: WallFrame, path: P2[], profile: P2[], centre: P2, closed = false): void {
   const pts = closed ? [...path, path[0]] : path;
   const segs = pts.slice(1).map((p, k) => { const du = p[0] - pts[k][0], dv = p[1] - pts[k][1], l = Math.hypot(du, dv) || 1; return { t: [du / l, dv / l] as P2, n: [dv / l, -du / l] as P2 }; });
   const m0: P2 = [(pts[0][0] + pts[1][0]) / 2 - centre[0], (pts[0][1] + pts[1][1]) / 2 - centre[1]];
@@ -196,7 +201,7 @@ function moulding(m: Mesh, w: WallFrame, path: P2[], profile: P2[], centre: P2, 
   }
 }
 /** A straight moulding along the front from u0 to u1, its profile (out, up) from (out0, y). */
-function ledge(m: Mesh, c: number, u0: number, u1: number, y: number, profile: P2[], out0 = 0): void {
+export function ledge(m: Mesh, c: number, u0: number, u1: number, y: number, profile: P2[], out0 = 0): void {
   m.add(prism(profile.map(([a, b]) => [out0 + a, y + b] as P2), [plane(c), 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], Math.min(u0, u1), Math.max(u0, u1), { back: true, crease: 40 }));
 }
 /** A segmental (rise over half-span) or a pointed pediment on the line y from c - a to c + a: its tympanum `tymp`
@@ -365,7 +370,7 @@ function scrollConsole(m: Mesh, c: number, z: number, y0: number, h: number, rea
 /** A feather, or a leaf: a flattened lump `len` long from (x, y, z) in the wall's plane at `a` radians from upright
  *  toward the south, `wid` across and `thick` deep (a flat proud face parallel to the wall is lit as the wall is and
  *  does not read; a rounded one does). */
-function feather(m: Mesh, x: number, y: number, z: number, len: number, wid: number, thick: number, a: number): void {
+export function feather(m: Mesh, x: number, y: number, z: number, len: number, wid: number, thick: number, a: number): void {
   m.add(ball(1, 0, 8, 4), matMul(matTranslate(x, y + (Math.cos(a) * len) / 2, z + (Math.sin(a) * len) / 2), matRotX(a), matScale(thick, len / 2, wid / 2)));
 }
 
@@ -379,7 +384,7 @@ function cherub(m: Mesh, v: number, y: number, out: number, size = 1): void {
 
 /** A festoon of fruit and leaves hung from (v0, y) to (v1, y), sagging `sag`, `out` proud of the wall: a string of
  *  lumps, fullest at the bottom; and the two short drops hung from its ends. */
-function festoon(m: Mesh, v0: number, v1: number, y: number, sag: number, out: number, size = 1, drops = true): void {
+export function festoon(m: Mesh, v0: number, v1: number, y: number, sag: number, out: number, size = 1, drops = true): void {
   const n = Math.max(8, Math.round(Math.abs(v1 - v0) / 0.16)), x = plane((v0 + v1) / 2) + out;
   for (let q = 0; q <= n; q++) {
     const t = q / n, r = (0.085 + 0.075 * Math.sin(Math.PI * t)) * size;
@@ -425,18 +430,6 @@ function archGarlands(m: Mesh, c: number, r: number, top: number): void {
     for (let q = 1; q <= 6; q++) m.add(ball(0.1 - 0.008 * q, 0, 7, 4), matMul(matTranslate(x + 0.07, top + 0.3 - 0.17 * q, v1), matScale(0.75, 1, 1)));
   }
 }
-/** A pediment on a line: pointed, or a segment of a circle. */
-function pedimentOver(m: Mesh, c: number, y: number, a: number, h: number, curved: boolean, out: number): void {
-  const poly: P2[] = [[c + a, y]];
-  if (curved) {
-    const R = (a * a + h * h) / (2 * h);
-    for (let k = 1; k < 10; k++) { const x = a * (1 - k / 5); poly.push([c + x, y + h - R + Math.sqrt(R * R - x * x)]); }
-  } else poly.push([c, y + h]);
-  poly.push([c - a, y]);
-  m.add(proud(poly, c, 0, out));
-  m.add(block(c - a - 0.15, c + a + 0.15, y - 0.28, y, out + 0.15));
-}
-
 /** (Version 6, Jack's frame) The middle loggia's two outer pilasters, between its window and the giant columns: a pedestal
  *  behind the balcony's end, a shaft faced with red marble (square-dress.ts loggiaMarbles; `face` is the stone behind it),
  *  an impost over it and the strip going up behind the giant capital. Measured on DSC_6834 through the engine's camera, the
@@ -468,7 +461,7 @@ function holesOf(b: Bay, c: number): { order: Hole[]; attic: Hole[] } {
   else order.push({ s0: c - lo.half, s1: c + lo.half, y0: lo.kind === 'gate' ? L.ground : 0, y1: lo.top, depth: lo.kind === 'gate' ? PASSAGE : 3.5 });
   if (b.mezz) order.push({ s0: c - b.mezz, s1: c + b.mezz, y0: Y.mezz[0], y1: Y.mezz[1], depth: 0.6 });
   if (b.win.blind) order.push({ s0: c - b.win.half, s1: c + b.win.half, y0: Y.balcony + 0.15, y1: b.win.crown, depth: 0.8, niche: true });
-  else order.push({ s0: c - b.win.half, s1: c + b.win.half, y0: (lo.kind === 'gate' ? GATE_Y.balcony : Y.balcony) + 0.15, y1: b.win.crown, depth: lo.kind === 'gate' ? 0.45 : 0.7 });
+  else order.push({ s0: c - b.win.half, s1: c + b.win.half, y0: (lo.kind === 'gate' ? GATE_Y.balcony : Y.balcony) + 0.15, y1: b.win.crown, depth: lo.kind === 'gate' ? 0.45 : b.v === 0 ? 0.62 : 0.7 });
   if (b.attic) attic.push({ s0: c - b.attic, s1: c + b.attic, y0: Y.attic[0], y1: Y.attic[1], depth: 0.6 });
   return { order, attic };
 }
@@ -486,7 +479,6 @@ function dress(b: Bay, c: number, stone: Mesh, dark: Mesh, bal: Mat4[]): void {
     }
     stone.add(block(c - lo.half - 1.25, c + lo.half + 1.25, hc, Y.band - 0.25, 1.15));
     stone.add(block(c - lo.half - 1.45, c + lo.half + 1.45, Y.band - 0.25, Y.band + 0.2, 1.4));
-    if (b.v === 0) frame(stone, c, 2.5, 13.35, 16.4, 0.3, 0.2);
   } else if (lo.kind === 'gate') gate(stone, dark, c, lo.half, lo.top);
   else if (lo.kind === 'arch') {
     // (round 3) its archivolt moulded down to the floor, the garlands over it, a ledge, and the relief panel
@@ -519,17 +511,17 @@ function dress(b: Bay, c: number, stone: Mesh, dark: Mesh, bal: Mat4[]): void {
     stone.add(ball(0.32, 0, 10, 5), matMul(matTranslate(plane(c) + 0.02, 15.2, c), matScale(0.25, 1.25, 1)));
   }
   if (b.mezz) frame(stone, c, b.mezz, Y.mezz[0], Y.mezz[1], 0.26, 0.16, true);
-  // the loggia: the window's round head, its two small pilasters and their pediment; the balcony
-  const spring = w.crown - w.half, top = w.crown + 0.75;
-  roundHead(stone, c, spring, w.half, w.blind ? 0.8 : lo.kind === 'gate' ? 0.45 : 0.7);
-  // (round 3) the windows' and niches' real surrounds; the middle loggia's as it was (behind the hanging in his frame)
+  // the loggia: the window's round head, its surround and its pediment; the balcony
   if (b.v === 0) {
-    for (const s of [-1, 1]) stone.add(block(c + s * (w.half + 0.1), c + s * (w.half + 0.55), Y.balcony, top - 0.4, 0.24));
-    stone.add(block(c - w.half - 0.7, c + w.half + 0.7, top - 0.4, top, 0.3));
-    pedimentOver(stone, c, top, w.half + 0.85, 1.45, w.curved, 0.42);
-    cherub(stone, c, top + 0.55, 0.52);
-    loggiaPilasters(stone);
-  } else if (w.curved) columnedWindow(stone, c, w.half, w.crown, lo.kind === 'gate');
+    // (version 7) the middle one is its own (loggia.ts)
+    middleLoggia(stone, bal);
+    toned(stone, TONE.pilaster, loggiaPilasters);
+    return;
+  }
+  const spring = w.crown - w.half;
+  roundHead(stone, c, spring, w.half, w.blind ? 0.8 : lo.kind === 'gate' ? 0.45 : 0.7);
+  // (round 3) the windows' and niches' real surrounds
+  if (w.curved) columnedWindow(stone, c, w.half, w.crown, lo.kind === 'gate');
   else framedWindow(stone, c, w.half, w.crown, Y.balcony + 0.15);
   if (w.shell) shell(stone, c, spring, w.half, w.blind ? 0.72 : 0.62);
   // (round 3, marks 2 to 4) the blind niche's balustrade and the gate bay's, shallow between the window's pedestals
@@ -539,7 +531,7 @@ function dress(b: Bay, c: number, stone: Mesh, dark: Mesh, bal: Mat4[]): void {
     stone.add(block(c - w.half - 1.63, c + w.half + 1.63, GATE_Y.balcony - 0.35, GATE_Y.balcony, 0.85));
   }
   else {
-    const half = w.half + (b.v === 0 ? 1.6 : 0.95), out = 1.2;
+    const half = w.half + 0.95, out = 1.2;
     stone.add(block(c - half, c + half, Y.balcony - 0.4, Y.balcony, out));
     // (the stone) its consoles scrolled, as DSC_6834's are (were plain blocks)
     for (const s of [-1, 1]) for (const q of [0.25, 0.75]) scrollConsole(stone, c, c + s * half * q, Y.balcony - 0.4, 0.75, out * 0.78, 0.4);
@@ -552,7 +544,7 @@ function dress(b: Bay, c: number, stone: Mesh, dark: Mesh, bal: Mat4[]): void {
       for (let x = x0 + 0.3; x < xf - 0.3; x += 0.32) bal.push(matMul(matTranslate(x, Y.balcony, c + s * half), matScale(0.82, h, 0.82)));
     }
     // (round 3) the front in groups between posts, as his: two on the second windows' balconies, three on the others'
-    const ng = b.v < 14 && b.v > 0 ? 2 : 3, gl = (2 * half) / ng;
+    const ng = b.v < 14 ? 2 : 3, gl = (2 * half) / ng;
     for (let g = 0; g < ng; g++) {
       const za = c - half + g * gl + 0.2, zb = za + gl - 0.4, n = Math.max(2, Math.round((zb - za) / 0.3));
       if (g) stone.add(box(xf - 0.15, Y.balcony, za - 0.34, xf + 0.15, Y.rail - 0.18, za - 0.06));

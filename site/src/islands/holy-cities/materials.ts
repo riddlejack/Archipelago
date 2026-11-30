@@ -75,6 +75,7 @@ import { BAY, C as ARM_C, LEVELS, R as ROW, U_E4 } from './colonnade-plan';
 import { DRUM } from './dome-plates';
 import { AXIS_BEARING, AXIS_S, DOME_ALONG, FLOOR_Y, SLAB, bearing } from './frame';
 import { ATTIC as FACADE_ATTIC, END as FACADE_END, F as FACADE_F, FWD as FACADE_FWD, GATE as FACADE_GATE, HALF as FACADE_HALF, MID as FACADE_MID, OUT as FACADE_OUT, PASSAGE as FACADE_PASSAGE, STEP as FACADE_STEP } from './facade';
+import { TONE_AT } from './loggia';
 import { LEVELS as ORDER_LEVELS } from './basilica-order';
 import { STONE_TILE, stoneFine, stoneRatio, tileUv } from './stone-tile';
 import { LIGHT as FACE_LIGHT, facadeLightTexture } from './facade-light';
@@ -800,7 +801,10 @@ function travertine(o: { inscription?: boolean; paving?: boolean; hollows?: bool
     .mul(float(1).sub(smoothstep(FACADE_FIELD.half - 1, FACADE_FIELD.half, abs(positionWorld.x)))).mul(smoothstep(FLOOR_Y - 0.5, FLOOR_Y + 0.5, positionWorld.y))
     .mul(smoothstep(0.96, 0.995, n.z)).mul(float(1).sub(curved)).mul(share);
   const shut = o.tile ? smoothstep(0.08, 0.45, shelter) : smoothstep(0.005, 0.12, shelter);
-  c = mix(c, color(o.tile ? FACE.patina : PATINA), max(shut.mul(o.hollows ? FACE.pilShut : o.tile ? FACE.shut : 0.85), field).mul(float(1).sub(top)).mul(stepsBelow));
+  // (version 7: the middle loggia's pieces carry their own tone in their uv, loggia.ts TONE: the patina a quarter, a gain, a warmth)
+  const own = o.tile === 'wall' && !o.hollows ? step(TONE_AT - 1, uv().y) : null;
+  c = mix(c, color(o.tile ? FACE.patina : PATINA), max(shut.mul(o.hollows ? FACE.pilShut : o.tile ? FACE.shut : 0.85), field).mul(float(1).sub(top)).mul(stepsBelow).mul(own ? own.mul(-0.75).add(1) : 1));
+  if (own) c = c.mul(mix(vec3(1, 1, 1), mix(vec3(1, 1, 1), vec3(1, 0.86, 0.75), uv().x).mul(uv().y.sub(TONE_AT)), own));
   c = mix(c, color(0x948a80), drip.mul(0.15));
   c = mix(c, color(0x7a6a5d), smoothstep(0.55, 1, crust).mul(0.5));
   // (the paving below the portico's floor only: the sagrato, the steps, the façade's foot beside them)
@@ -840,7 +844,7 @@ function travertine(o: { inscription?: boolean; paving?: boolean; hollows?: bool
   // (November 29) the shafts and the pilasters nearly neutral and paler (his 217,213,212), and a soffit's shade a warm
   // brown (his under the cornice 97,77,65; lighter since his camera was put right, which sees the soffits whole)
   if (fl && o.hollows) c = c.mul(mix(vec3(1, 1, 1), o.tile === 'shaft' ? vec3(1.16, 1.135, 1.165) : vec3(1.22, 1.195, 1.215), fl.on));
-  if (fl && !o.hollows) c = c.mul(mix(vec3(1, 1, 1), vec3(1, 0.74, 0.58), under.mul(0.85)));
+  if (fl && !o.hollows) c = c.mul(mix(vec3(1, 1, 1), own ? mix(vec3(1, 0.74, 0.58), vec3(1.7, 1.42, 1.22), own) : vec3(1, 0.74, 0.58), under.mul(0.85)));
   c = c.mul(float(1).sub(joint.mul(paving ? mix(float(0.28), float(0.1), paving) : 0.28)));
   if (paving) c = mix(c, paved(c, n, paving), paving);
   const cut = o.inscription ? inscribed(n) : null;
