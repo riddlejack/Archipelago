@@ -635,7 +635,10 @@ function grassMaterial(): MeshPhysicalNodeMaterial {
   // (his: a band across it at every step, lighter up to the nose, darker where it is bent down under it)
   const y = p.y.sub(TURF), tread = mix(float(5.75).sub(y).div(1.32 / 7), float(7.17).sub(y).div(1.3 / 7), step(5.8, y)), fall = fract(tread.add(tufts.mul(0.16)).add(blades.mul(0.05)));
   c = c.mul(smoothstep(0.4, 0.9, fall).mul(0.12).sub(smoothstep(0.45, 0.08, fall).mul(0.22)).mul(float(1).sub(smoothstep(0.3, 0.7, fwidth(tread)))).add(1.02));
-  m.colorNode = mix(c, color(0x3c3826), smoothstep(0.1, -0.03, inside).mul(0.45));
+  // (its cut side: blades over the top of it, dark earth under them)
+  const side = (attribute('shell', 'float') as unknown as ReturnType<typeof float>).sub(2);
+  const cut = step(-0.5, side).mul(smoothstep(-0.1, 0.75, side.add(tufts.mul(0.3)).add(blades.mul(0.12))).mul(0.6).add(0.25));
+  m.colorNode = mix(mix(c, color(0x3c3826), smoothstep(0.1, -0.03, inside).mul(0.45)), color(0x262a1b), cut);
   return m;
 }
 
@@ -933,8 +936,8 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
   for (const G of SINGERS) {
     const A = SINGERS_AT, [s0, s1] = [Math.min(G.s0, G.s1), Math.max(G.s0, G.s1)];
     for (let j = 0; j < A.tiers; j++) part('stand').add(sbox(A.front - j * A.tread, A.front - (j + 1) * A.tread, s0, s1, A.y - 0.4, A.y + A.floor + j * A.rise));
-    fur.put(sbox(A.front + 0.02, A.front - 0.16, s0, s1, A.y - 0.3, A.y + A.floor + 0.9), FUR.rose, 0.9);
-    for (const s of [s0, s1]) fur.put(sbox(A.front, A.front - A.tiers * A.tread, s - 0.08, s + 0.08, A.y - 0.3, A.y + A.floor + 0.9), FUR.rose, 0.9);
+    fur.put(sbox(A.front + 0.5, A.front + 0.32, s0, s1, A.y - 0.3, A.y + A.floor + 0.9), FUR.rose, 0.9);
+    for (const s of [s0, s1]) fur.put(sbox(A.front + 0.5, A.front - A.tiers * A.tread, s - 0.08, s + 0.08, A.y - 0.3, A.y + A.floor + 0.9), FUR.rose, 0.9);
   }
   // a white draped box at the south seats' front corner, and the two cameras on the steps there (STEPS_CAMERAS, below)
   fur.put(sbox(-139.9, -140.8, 18.0, 19.4, st(-140.3, 18.7) - 0.05, st(-140.3, 18.7) + 1.0), FUR.cloth, 0.9);

@@ -200,7 +200,7 @@ const lawnLines = (g: Wedge): Line[] => Array.from({ length: COLS + 1 }, (_, j) 
 });
 /** The lawns as a sheet `lift` over the fan (one, or a stack of `layers` up to `height` over it: the lawn's shells),
  *  each vertex with its distance inside its lawn's edge (`edge`) and, stacked, its share of the height (`shell`); the
- *  plate with a skirt round it (the turf's cut edge, dark in his frame). `rim` metres wider each side than the
+ *  plate with a skirt round it (the turf's cut edge, dark in his frame: `shell` 2 at its top to 4 at its foot). `rim` metres wider each side than the
  *  lawn, for the ragged mask. */
 export function fanGrass(world: ToWorld, o: { lift: number; rim: number; layers?: number; height?: number; skirt?: number }): BufferGeometry {
   const pos: number[] = [], nor: number[] = [], edge: number[] = [], shell: number[] = [], idx: number[] = [];
@@ -246,7 +246,7 @@ export function fanGrass(world: ToWorld, o: { lift: number; rim: number; layers?
       let last: [number, number] | null = null;
       for (const [x, w, n3] of loop) {
         // (its top a centimetre over the plate, which is flat between its columns: level with it, the stone showed through as dots)
-        const now: [number, number] = [at(g, x, w, o.lift + 0.012, SIDE, 1, n3), at(g, x, w, o.lift - o.skirt, SIDE, 1, n3)];
+        const now: [number, number] = [at(g, x, w, o.lift + 0.012, SIDE, 2, n3), at(g, x, w, o.lift - o.skirt, SIDE, 4, n3)];
         if (last) {
           // (both faces: the plate's material is single sided and the edge is seen from either way along it)
           idx.push(last[0], last[1], now[0], now[0], last[1], now[1], last[0], now[0], last[1], now[0], now[1], last[1]);
