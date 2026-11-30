@@ -90,6 +90,10 @@ const EDGE = 0.02;
 const BOX = { a0: SLAB.a0 + EDGE, a1: SLAB.a1 - EDGE, s0: SLAB.s0 + EDGE, s1: SLAB.s1 - EDGE };
 /** The cornice of a mass without a style record (a palace's or a palazzo's is its record's: neighbours-style.ts). */
 const CORNICE = { out: 0.45, deep: 0.7 };
+/** Wings drawn lower than the LiDAR's fit (metres over the obelisk's paving), by outline and eave. The Apostolic Palace's strip
+ *  behind the façade's north end (44 m2, RMS 2.7 m, 55.39 m: the façade's own attic, read into the palace): his -001 has sky
+ *  there, over the cornice, so it stands at its neighbour's 48.83. November 29. */
+const LOWERED: Readonly<Record<string, number>> = { 'relation/49690 55.39': 48.83 };
 /** How far under the paving the walls are carried. */
 const BURY = 1.5;
 
@@ -168,7 +172,7 @@ function mass(b: MapMass, walls: Mesh, roofs: Mesh, terraces: Mesh, fronts: (Fro
   let seed = 0;
   for (let k = 0; k < b.id.length; k++) seed = (seed * 31 + b.id.charCodeAt(k)) % 1000003;
   b.wings.forEach((w, wi) => {
-    const E = w.e ?? ground / count + b.h;
+    const E0 = w.e ?? ground / count + b.h, E = LOWERED[`${b.id} ${w.e}`] ?? E0;
     const st = styleOf(b.id, w.e);
     // the roof's facets: planes, each y = E + c + ga * along + gs * south
     for (const f of w.f) {
@@ -204,7 +208,7 @@ function mass(b: MapMass, walls: Mesh, roofs: Mesh, terraces: Mesh, fronts: (Fro
         return;
       }
       const top = E + (r.y ?? 0);
-      const foot0 = r.b == null ? groundY(a0, s0) - BURY : E + r.b, foot1 = r.b == null ? groundY(a1, s1) - BURY : E + r.b;
+      const foot0 = r.b == null ? groundY(a0, s0) - BURY : Math.min(E, E0 + r.b), foot1 = r.b == null ? groundY(a1, s1) - BURY : Math.min(E, E0 + r.b);
       const flatWing = w.r === 'flat';
       // the cornice: a block's own (its style record), a plain one, or a coping on a terrace's parapet
       const cornice = st ? st.cornice : CORNICE;
@@ -216,7 +220,7 @@ function mass(b: MapMass, walls: Mesh, roofs: Mesh, terraces: Mesh, fronts: (Fro
         const foot = groundY((a0 + a1) / 2, (s0 + s1) / 2);
         fronts.windows += front(st, {
           a0, s0, a1, s1, na, ns, foot, foot0, foot1, free: top - cd,
-          onRoof: r.b != null, blank: r.k === 'party' && top - cd - (E + (r.b ?? 0)) < 6, street: r.b == null, u0, seed: seed + wi * 97 + ri * 13,
+          onRoof: r.b != null, blank: r.k === 'party' && top - cd - Math.min(E, E0 + (r.b ?? 0)) < 6, street: r.b == null, u0, seed: seed + wi * 97 + ri * 13,
         }, fronts);
       } else {
         quad(walls, at(a0, s0, foot0), at(a1, s1, foot1), at(a1, s1, top - cd), at(a0, s0, top - cd), nrm, u0, u1);
