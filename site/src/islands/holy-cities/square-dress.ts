@@ -34,7 +34,7 @@ import { abs, attribute, color, float, floor, fract, fwidth, hash, max, min, mix
 import { windTime } from './wind';
 import type { IslandContext } from '../types';
 import { mapTrees } from './context';
-import { F as FACADE_F, FWD as FACADE_FWD } from './facade';
+import { F as FACADE_F, FWD as FACADE_FWD, LOGGIA_MARBLE } from './facade';
 import { FACADE_TO_WORLD, where } from './materials';
 import { AXIS_S, FLOOR_Y, SLAB, site } from './frame';
 import { MAP_BOLLARDS } from './square-map';
@@ -572,6 +572,55 @@ function garlands(f: Furnish): void {
   }
 }
 
+/** The red marble on the two pilasters beside the loggia's window (version 6; facade.ts LOGGIA_MARBLE): eight courses
+ *  each, deep red at the top and weathered pinker and paler at the foot, the north one paler throughout and bleached to a dull
+ *  pink below its middle, with pale flakes along the joints. Each course's colour is DSC_6834's mean there, tuned to the model's
+ *  light; the mottling and the flakes are scattered (not his). */
+const MARBLES = {
+  // the south (left) and the north (right), top course to foot (sRGB as photographed)
+  1: [0x84554d, 0x833b35, 0x8b4037, 0x893a31, 0x8f4137, 0x924439, 0x9a4b3d, 0x9b4d41],
+  [-1]: [0xa55643, 0xa44e3c, 0xa04a3b, 0x9f4c3b, 0xa04e3d, 0xb0715d, 0xac6f5d, 0xaa6653],
+} as const;
+/** from photographed to the model's own light, which is a little stronger on the north one */
+const MARBLE_GAIN = { 1: [1.11, 1.04, 1.03], [-1]: [1.0, 0.97, 0.98] } as const;
+function loggiaMarbles(f: Furnish): void {
+  const M = FACADE_TO_WORLD, { v: [a, b], y: [y0, y1], out } = LOGGIA_MARBLE, x = FACADE_F + FACADE_FWD, n = 8, h = (y1 - y0) / n;
+  const h2 = (i: number, j: number): number => { const r = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return r - Math.floor(r); };
+  const noise = (u: number, v: number): number => {
+    const i = Math.floor(u), j = Math.floor(v), e = u - i, g = v - j, p = e * e * (3 - 2 * e), q = g * g * (3 - 2 * g);
+    return (h2(i, j) * (1 - p) + h2(i + 1, j) * p) * (1 - q) + (h2(i, j + 1) * (1 - p) + h2(i + 1, j + 1) * p) * q;
+  };
+  const NV = 18, NY = 18;
+  for (const s of [-1, 1] as const) {
+    MARBLES[s].forEach((hex, k) => {
+      // (a course: a slab on the shaft's face, its front in cells of 3.5 cm whose vertices carry the mottling)
+      const top = y1 - k * h, foot = top - h + 0.012, flake = k === 0 && s > 0 ? 0.6 : s < 0 && k >= 5 ? 0.45 : 0.2;
+      const slab = new Mesh(), shade: number[] = [], pale: number[] = [];
+      for (let j = 0; j <= NY; j++) for (let i = 0; i <= NV; i++) {
+        const v = a + 0.004 + ((b - a - 0.004) * i) / NV, y = foot + ((top - foot) * j) / NY;
+        slab.vert([x + out, y, s * v], [1, 0, 0], v, y);
+        const c1 = noise(v * 3 + s * 17, y * 2.2), c2 = noise(v * 11 + s * 5, y * 8), c3 = noise(v * 26 + s * 31, y * 21);
+        shade.push(0.8 + 0.2 * c1 + 0.14 * c2 + 0.08 * c3);
+        // flaked where two noises meet, more of it near the joints
+        const joint = Math.min(top - y, y - foot) < 0.09 ? 0.22 : 0;
+        pale.push(Math.max(0, Math.min(1, (c2 * 0.55 + c3 * 0.6 + joint + flake * 0.22 - 0.86) * 5)) * (0.25 + 0.75 * flake));
+      }
+      for (let j = 0; j < NY; j++) for (let i = 0; i < NV; i++) {
+        const q = j * (NV + 1) + i;
+        if (s > 0) slab.quad(q, q + NV + 1, q + NV + 2, q + 1); else slab.quad(q, q + 1, q + NV + 2, q + NV + 1);
+      }
+      const n0 = f.m.vertices, g = MARBLE_GAIN[s];
+      f.put(slab, 0xffffff, 1, 0, M);
+      const lin = [16, 8, 0].map((sh, c) => Math.pow((((hex >> sh) & 255) * g[c]) / 255, 2.2)), dust = [0xc8, 0xa2, 0x92].map((c) => Math.pow(c / 255, 2.2));
+      for (let q = 0; q < shade.length; q++) for (let c = 0; c < 3; c++) f.col[(n0 + q) * 3 + c] = lin[c] * shade[q] * (1 - pale[q]) + dust[c] * pale[q];
+      // its edges, and the joint under it
+      const flat = [16, 8, 0].reduce((o, sh, c) => o | (Math.min(255, Math.round(((hex >> sh) & 255) * g[c])) << sh), 0);
+      f.put(box(x + out - 0.12, foot, Math.min(s * (a + 0.004), s * b), x + out, top, Math.max(s * (a + 0.004), s * b), ['x-', 'x+']), flat, 1, 0, M);
+      f.put(box(x + out - 0.12, top - h, Math.min(s * (a + 0.01), s * b), x + out - 0.012, foot, Math.max(s * (a + 0.01), s * b), ['x-', 'y-', 'y+']), 0x5c3a32, 1, 0, M);
+    });
+  }
+}
+
 /** The red curtain across the central door (his -001: crimson velvet hanging full in deep vertical folds, a valance with
  *  a gold fringe at the head), 4.9 m wide and 11.2 m high, its foot on the portico's floor. */
 function curtain(): ThreeMesh {
@@ -960,6 +1009,7 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
   fur.put(sbox(-139.9, -140.8, 18.0, 19.4, st(-140.3, 18.7) - 0.05, st(-140.3, 18.7) + 1.0), FUR.cloth, 0.9);
   // the door's garlands
   garlands(fur);
+  loggiaMarbles(fur);
   // the bushes on the fan (steps-fan.ts), one at the east foot of each lectern, and a low bed along the ambo's foot
   const stands: Stand[] = [];
   const stand = (kind: Kind, a: number, s: number, y: number, h: number, yaw: number) => stands.push({ kind, x: X0 - s, y, z: a + Z0, h, yaw });

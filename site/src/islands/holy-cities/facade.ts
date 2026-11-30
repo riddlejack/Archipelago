@@ -406,6 +406,28 @@ function pedimentOver(m: Mesh, c: number, y: number, a: number, h: number, curve
   m.add(block(c - a - 0.15, c + a + 0.15, y - 0.28, y, out + 0.15));
 }
 
+/** (Version 6, Jack's frame) The middle loggia's two outer pilasters, between its window and the giant columns: a pedestal
+ *  behind the balcony's end, a shaft faced with red marble (square-dress.ts loggiaMarbles; `face` is the stone behind it),
+ *  an impost over it and the strip going up behind the giant capital. Measured on DSC_6834 through the engine's camera, the
+ *  two alike to 5 cm: the marble from 3.43 to 4.06 m out and 19.45 to 24.02 m up, about half a metre proud of the wall. Their
+ *  outer sides stand behind the columns. ESTIMATED: how far proud, the mouldings' profiles, the pedestal's foot. */
+export const LOGGIA_MARBLE = { v: [3.43, 4.06], y: [19.45, 24.02], out: 0.5 } as const;
+function loggiaPilasters(m: Mesh): void {
+  const { v: [a, b], y: [y0, y1], out } = LOGGIA_MARBLE, e = b + 0.22;
+  for (const s of [-1, 1]) {
+    const ends = (d: number): [number, number] => (s < 0 ? [-e, -(a - d)] : [a - d, e]);
+    m.add(block(s * (a - 0.1), s * e, Y.balcony - 0.4, y0 - 0.24, out + 0.1));
+    m.add(block(s * (a - 0.16), s * e, Y.balcony - 0.4, Y.balcony + 0.25, out + 0.18));
+    ledge(m, 0, ...ends(0.1), y0 - 0.24, scaled(CORNICE, 0.16, 0.24), out + 0.02);
+    m.add(block(s * a, s * e, y0 - 0.24, y0, out + 0.02));
+    // the shaft's stone core, the marble's slab on its face
+    m.add(block(s * a, s * e, y0, y1, out - 0.06));
+    m.add(block(s * a, s * e, y1, 27.6, out));
+    ledge(m, 0, ...ends(0.14), y1, scaled(CORNICE, 0.2, 0.42), out);
+    ledge(m, 0, ...ends(0.1), y1 + 1.12, scaled(CORNICE, 0.14, 0.34), out);
+  }
+}
+
 /** One bay's openings as holes of the order's storey and of the attic, along a run that starts at v0. */
 function holesOf(b: Bay, c: number): { order: Hole[]; attic: Hole[] } {
   const order: Hole[] = [], attic: Hole[] = [];
@@ -475,6 +497,7 @@ function dress(b: Bay, c: number, stone: Mesh, dark: Mesh, bal: Mat4[]): void {
     stone.add(block(c - w.half - 0.7, c + w.half + 0.7, top - 0.4, top, 0.3));
     pedimentOver(stone, c, top, w.half + 0.85, 1.45, w.curved, 0.42);
     cherub(stone, c, top + 0.55, 0.52);
+    loggiaPilasters(stone);
   } else if (w.curved) columnedWindow(stone, c, w.half, w.crown);
   else framedWindow(stone, c, w.half, w.crown, Y.balcony + 0.15);
   if (w.shell) shell(stone, c, spring, w.half, w.blind ? 0.72 : 0.62);
