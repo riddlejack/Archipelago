@@ -33,7 +33,7 @@
 // the façade; its eight rows 0.9 m deep and 0.35 m apart, on a deck 1.2 m over the roof, read off its shadows and tubes), the hanging's (4.1 by 6.2 m, read from -001
 // against the shafts).
 import { BoxGeometry, BufferAttribute, BufferGeometry, DataTexture, DoubleSide, InstancedMesh, LatheGeometry, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh as ThreeMesh, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, PlaneGeometry, RGBAFormat, SRGBColorSpace, UnsignedByteType, Vector2 } from 'three/webgpu';
-import { abs, attribute, color, float, floor, fract, fwidth, hash, max, min, mix, mod, mx_noise_float, normalWorldGeometry, positionGeometry, positionWorld, sin, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
+import { abs, attribute, color, float, floor, fract, fwidth, hash, max, min, mix, mod, mx_noise_float, normalWorldGeometry, positionGeometry, positionWorld, sin, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl';
 import { windTime } from './wind';
 import type { IslandContext } from '../types';
 import { mapTrees } from './context';
@@ -615,7 +615,7 @@ function grassMaterial(): MeshPhysicalNodeMaterial {
   const m = new MeshPhysicalNodeMaterial({ roughness: 1, metalness: 0, specularIntensity: 0 });
   const p = positionWorld;
   const inside = attribute('edge', 'float') as unknown as ReturnType<typeof float>;
-  const rag = where(inside.lessThan(0.1), float(0), () => mx_noise_float(vec3(p.z.mul(9), p.x.mul(9), 0.5)).mul(0.03).add(mx_noise_float(vec3(p.z.mul(43), 1.3, p.x.mul(43))).mul(0.02)));
+  const rag = where(inside.lessThan(0.1), float(0), () => mx_noise_float(vec3(p.z.mul(9), p.x.mul(9), 0.5)).mul(0.008).add(mx_noise_float(vec3(p.z.mul(43), 1.3, p.x.mul(43))).mul(0.018)));
   m.maskNode = inside.add(0.02).add(rag).greaterThan(0);
   const q = vec3(p.x.mul(55), p.y.mul(18), p.z.mul(18));
   const px = max(fwidth(q.x), fwidth(q.z));
@@ -626,6 +626,9 @@ function grassMaterial(): MeshPhysicalNodeMaterial {
   // (his: pale at the top of the fan, where its blades are seen end on, 117,135,101, and deep further down, 59,80,58)
   let c = mix(color(0x6a7758), color(0x424e3c), smoothstep(0.8, 4.5, p.z.sub(FAN.a0 + Z0)));
   c = c.mul(blades.mul(0.5).add(streaks.mul(0.45)).add(tufts.mul(0.3)).add(1).clamp(0.4, 1.7));
+  // (his: a band across it at every step, lighter up to the nose, darker where it is bent down under it)
+  const y = p.y.sub(TURF), tread = mix(float(5.75).sub(y).div(0.165), float(7.17).sub(y).div(0.1625), step(5.8, y)), fall = fract(tread.add(tufts.mul(0.16)).add(blades.mul(0.05)));
+  c = c.mul(smoothstep(0.4, 0.9, fall).mul(0.12).sub(smoothstep(0.45, 0.08, fall).mul(0.22)).mul(float(1).sub(smoothstep(0.3, 0.7, fwidth(tread)))).add(1.02));
   m.colorNode = mix(c, color(0x3c3826), smoothstep(0.1, -0.03, inside).mul(0.45));
   return m;
 }

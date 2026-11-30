@@ -153,27 +153,42 @@ export function fanMaterial(): MeshStandardNodeMaterial {
 export interface Wedge { side: 1 | -1; x0: number; x1?: number; inner: (x: number) => number; outer: (x: number) => number }
 const g2 = (x: number): number => 1.31 + 0.238 * x;
 const g1 = (x: number): number => 1.1 + 0.422 * x, g1out = (x: number): number => 1.9 + 0.577 * x;
-/** (W2 has its point at x 1.3 south of the axis, and north of it at 4.4, where his first sliver of it shows: above that G2
- *  and G1 are one lawn, an own wedge over the two's beginnings) */
+/** (W2 has its point at x 1.3 south of the axis. North of it his frame, edge on, shows the three lawns as one, from a point
+ *  by the lane at x 1.4: W2 and W1 have theirs at 4.4, where his first sliver of white shows, and above that one wedge
+ *  covers all three's beginnings) */
 const W2_FROM = { south: 1.3, north: 4.4 };
-export const WEDGES: readonly Wedge[] = ([1, -1] as const).flatMap((side) => {
-  const from = side > 0 ? W2_FROM.south : W2_FROM.north;
-  return [
-    { side, x0: 0.85, x1: from + 0.5, inner: laneHalf, outer: g1out },
-    { side, x0: from, inner: laneHalf, outer: g2 },
-    { side, x0: from, inner: (x: number) => g1(x) - (side < 0 ? 0.81 * Math.max(0, 1 - (x - from) / 2) : 0), outer: g1out },
-    { side, x0: 0.85, inner: (x: number) => 2.09 + 0.809 * x, outer: (x: number) => (side > 0 ? 2.61 + 0.85 * x : 3.0 + 1.0 * x) },
-  ];
-});
-/** A wedge's sides at x: its two lines, each wandering a hand either way (turf as it was laid), ending a hand inside the
- *  fan's rim. */
-const wander = (x: number, k: number): number => Math.min(1, Math.max(0, (x - 1) / 1.5)) * (0.085 * Math.sin(1.6 * x + 2.1 * k) + 0.045 * Math.sin(3.9 * x + 5.3 * k));
-const wedgeEdges = (g: Wedge, x: number): [number, number] => {
-  // (a line two wedges share wanders once: the lane's edge, G1's outer)
-  const rim = fanHalf(x) - 0.25, at = (f: (x: number) => number): number => Math.min(f(x) + wander(x, f === laneHalf ? 1 : f === g2 ? 2 : f === g1out ? 3 : f(6) < 5 ? 4 : f(6) < 7.2 ? 5 : 6), rim);
-  return [at(g.inner), at(g.outer)];
+const g0 = (x: number): number => 2.09 + 0.809 * x;
+export const WEDGES: readonly Wedge[] = [
+  { side: 1, x0: 0.85, x1: W2_FROM.south + 0.5, inner: laneHalf, outer: g1out },
+  { side: 1, x0: W2_FROM.south, inner: laneHalf, outer: g2 },
+  { side: 1, x0: W2_FROM.south, inner: g1, outer: g1out },
+  { side: 1, x0: 0.85, inner: g0, outer: (x) => 2.61 + 0.85 * x },
+  { side: -1, x0: 1.4, x1: W2_FROM.north + 0.5, inner: (x) => laneHalf(x) + 0.4 * Math.max(0, 1 - (x - 1.4) / 1.2), outer: (x) => laneHalf(x) + 0.5 + (2.5 + x - laneHalf(x)) * Math.min(1, (x - 1.4) / 1.3) },
+  { side: -1, x0: W2_FROM.north, inner: laneHalf, outer: g2 },
+  { side: -1, x0: W2_FROM.north, inner: (x) => g1(x) - (g1(x) - g2(x)) * Math.max(0, 1 - (x - W2_FROM.north) / 2), outer: g1out },
+  { side: -1, x0: W2_FROM.north, inner: (x) => g0(x) - (g0(x) - g1out(x)) * Math.max(0, 1 - (x - W2_FROM.north) / 2), outer: (x) => 3.0 + 1.0 * x },
+];
+/** How far down its tread a point of the fan is: 0 under the nose above it to 1 at its own; and which tread. */
+const treadAt = (x: number, w: number): [number, number] => {
+  const y = fanSurface(x, w);
+  let k = 0;
+  while (k + 2 < NOSES.length && NOSES[k + 1] >= y) k++;
+  return [Math.min(1, Math.max(0, (NOSES[k] - y) / (NOSES[k] - NOSES[k + 1]))), k];
 };
-const ROW = 0.2, COLS = 4;
+/** The turf's cut edge: a straight line down each tread, and a little out where it is bent over a nose (Jack, November 29,
+ *  on version 2's, which wandered a hand either way: "the grass doesn't jut out this much. It only slightly goes out to
+ *  the side when it's going up or down a step"; his frame: two to five pixels of 4000 at each nose, about 2 cm), each
+ *  nose's its own by a few millimetres. */
+const overNose = (x: number, w: number): number => {
+  const [t, k] = treadAt(x, w), s = (a: number, b: number): number => { const u = Math.min(1, Math.max(0, (t - a) / (b - a))); return u * u * (3 - 2 * u); };
+  return (0.018 + 0.008 * Math.sin(k * 4.7 + (w > 0 ? 1.3 : 0) + Math.abs(w))) * Math.max(s(0.45, 0.95), 1 - s(0.02, 0.3));
+};
+/** A wedge's sides at x: its two lines (the lane's and W2's, which his frame sees edge on, step out further), ending a hand inside the fan's rim. */
+const wedgeEdges = (g: Wedge, x: number): [number, number] => {
+  const rim = fanHalf(x) - 0.25, at = (f: (x: number) => number, out: number): number => { const w = f(x); return Math.min(w + out * (f === laneHalf || f === g2 || f === g1 ? 2.5 : 1) * overNose(x, g.side * w), rim); };
+  return [at(g.inner, -1), at(g.outer, 1)];
+};
+const ROW = 0.13, COLS = 4;
 /** `edge` on the turf's cut sides: inside the mask, so they are whole. */
 const SIDE = 0.07;
 /** The wedges as a sheet `lift` over the fan (one, or a stack of `layers` up to `height` over it: the lawn's shells),
@@ -205,7 +220,7 @@ export function fanGrass(world: ToWorld, o: { lift: number; rim: number; layers?
         const [i, u] = wedgeEdges(g, x), w0 = i - o.rim, w1 = u + o.rim, end = x - xs[0];
         const row = Array.from({ length: COLS + 1 }, (_, j) => {
           const w = w0 + ((w1 - w0) * j) / COLS;
-          return at(g, x, w, lift, Math.min(w - i, u - w, end * 0.8 + 0.02, g.x1 ? 9 : (xs[xs.length - 1] - x) * 0.8 + 0.02), l / n);
+          return at(g, x, w, lift, Math.min(w - i, u - w, end * 0.8 + 0.04, g.x1 ? 9 : (xs[xs.length - 1] - x) * 0.8 + 0.04), l / n);
         });
         if (last) for (let j = 0; j < COLS; j++) {
           const q = g.side > 0 ? [last[j], last[j + 1], row[j], row[j], last[j + 1], row[j + 1]] : [last[j], row[j], last[j + 1], row[j], row[j + 1], last[j + 1]];
@@ -218,7 +233,8 @@ export function fanGrass(world: ToWorld, o: { lift: number; rim: number; layers?
       let last: [number, number] | null = null;
       for (const x of xs) {
         const w = wedgeEdges(g, x)[which], out = which ? 1 : -1, nrm: P3 = [-g.side * out * 0.8, 0.6, 0];
-        const now: [number, number] = [at(g, x, w, o.lift, SIDE, 1, nrm), at(g, x, w, o.lift - o.skirt, SIDE, 1, nrm)];
+        // (its top a centimetre over the plate, which is flat between its columns: level with it, the stone showed through as dots)
+        const now: [number, number] = [at(g, x, w, o.lift + 0.012, SIDE, 1, nrm), at(g, x, w, o.lift - o.skirt, SIDE, 1, nrm)];
         if (last) {
           // (both faces: the plate's material is single sided and the edge is seen from either way along it)
           idx.push(last[0], last[1], now[0], now[0], last[1], now[1], last[0], now[0], last[1], now[0], now[1], last[1]);
