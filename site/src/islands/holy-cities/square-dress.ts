@@ -38,7 +38,7 @@ import { F as FACADE_F, FWD as FACADE_FWD, LOGGIA_MARBLE } from './facade';
 import { FACADE_TO_WORLD, where } from './materials';
 import { AXIS_S, FLOOR_Y, SLAB, site } from './frame';
 import { MAP_BOLLARDS } from './square-map';
-import { Mesh, box, lathe, matMul, matRotX, matRotY, matTranslate, prism, tube, type Mat4, type P2, type V3 } from './geom';
+import { Mesh, ball, box, lathe, matMul, matRotX, matRotY, matScale, matTranslate, prism, tube, type Mat4, type P2, type V3 } from './geom';
 import { FAN, OVAL_HALF, PLATFORM, fanSurface, groundY, onFan, platformProfile, rampY, standY } from './levels';
 import { FAN_BUSHES, bushParts, fanGrass, fanMaterial, fanStone } from './steps-fan';
 import HANGING_URL from './data/hanging-dsc6834.webp?url';
@@ -621,6 +621,54 @@ function loggiaMarbles(f: Furnish): void {
   }
 }
 
+/** The portico's bronze gates (version 6; DSC_6834 shows them in the arch beside the middle door and, under the canopy, in
+ *  the next arch and the door past it): 0.8 m behind the wall's face, two posts, a grille of scrolls with a shield in its
+ *  middle between two rails (4.26 to 5.81 m in the arches, 4.7 to 6.15 in the doors, read in his frame), and beside each post a
+ *  strip of upright bars down to a plain panel; the middle stands open, dark. The scrolls' drawing is ESTIMATED. */
+const BRONZE = { post: 0x1b2425, scroll: 0x56615f, shield: 0x232b2c, bar: 0x151b1c } as const;
+function bronzeGates(f: Furnish): void {
+  const M = FACADE_TO_WORLD;
+  for (const [c, half, foot, top] of [[8.9, 1.7, 4.26, 5.81], [-8.9, 1.7, 4.26, 5.81], [21.97, 2.25, 4.7, 6.15], [-21.97, 2.25, 4.7, 6.15]] as const) {
+    const x = FACADE_F + (Math.abs(c) < 14.6 ? FACADE_FWD : 0) - 0.8;
+    const slab = (v0: number, v1: number, y0: number, y1: number, d: number, hex: number): void => f.put(box(x - d, y0, c + v0, x + d, y1, c + v1), hex, 0.7, 0.3, M);
+    for (const s of [-1, 1]) slab(Math.min(s * half, s * (half - 0.12)), Math.max(s * half, s * (half - 0.12)), 0, top, 0.07, BRONZE.post);
+    slab(-half, half, top - 0.2, top, 0.08, BRONZE.post);
+    slab(-half, half, top - 0.03, top + 0.03, 0.11, BRONZE.post);
+    slab(-half, half, foot, foot + 0.13, 0.07, BRONZE.post);
+    // the grille: the shield and, to each side, two scrolled panels
+    const cy = (foot + 0.13 + top - 0.2) / 2, h = (top - 0.2 - foot - 0.13) / 2;
+    const arms: P2[] = ([[-0.24, 0.5], [-0.12, 0.6], [0, 0.52], [0.12, 0.6], [0.24, 0.5], [0.28, 0], [0.2, -0.5], [0, -0.85], [-0.2, -0.5], [-0.28, 0]] as P2[]).map(([p, q]) => [c + p, cy + q * h]);
+    f.put(prism(arms, [x, 0, 0], [0, 0, 1], [0, 1, 0], [1, 0, 0], -0.06, 0.06), BRONZE.shield, 0.6, 0.4, M);
+    f.put(ball(1, 0, 8, 5), BRONZE.shield, 0.6, 0.4, matMul(M, matMul(matTranslate(x, cy + h * 0.72, c), matScale(0.07, h * 0.2, 0.15))));
+    const scrolls = new Mesh(), w = (half - 0.12 - 0.3) / 2;
+    const curl = (v: number, y: number, r: number, a0: number, turn: number, turns = 2.6): void => {
+      const line: V3[] = [];
+      for (let k = 0; k <= 20; k++) { const t = k / 20, q = a0 + turn * t * Math.PI * turns, rr = r * (1 - 0.82 * t); line.push([x, y + rr * Math.sin(q), c + v + rr * Math.cos(q)]); }
+      scrolls.add(tube(line, (_, t) => 0.03 - 0.008 * t, 4, [1, 0, 0]));
+      scrolls.add(ball(0.045, 0, 6, 4), matTranslate(line[20][0], line[20][1], line[20][2]));
+    };
+    // (each panel: two large scrolls, four small ones in its corners and a leaf between them)
+    for (const s of [-1, 1]) for (const u of [0, 1]) {
+      const v = s * (0.3 + w * (u + 0.5)), r = Math.min(w * 0.4, h * 0.44), o = s * (u ? -1 : 1);
+      curl(v - s * w * 0.04, cy + h * 0.45, r, u ? Math.PI : 0, o);
+      curl(v + s * w * 0.04, cy - h * 0.45, r, u ? 0 : Math.PI, o);
+      for (const [p, q] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) curl(v + p * w * 0.38, cy + q * h * 0.83, h * 0.15, p > 0 ? Math.PI : 0, p * q, 1.8);
+      for (const p of [-1, 1]) curl(v + p * w * 0.36, cy, h * 0.17, (p > 0 ? 0.5 : 1.5) * Math.PI, p, 1.8);
+      scrolls.add(ball(1, 0, 6, 4), matMul(matTranslate(x, cy, c + v), matScale(0.03, h * 0.16, 0.05)));
+      slab(v + s * w * 0.5 - 0.018, v + s * w * 0.5 + 0.018, foot + 0.13, top - 0.2, 0.03, BRONZE.post);
+    }
+    f.put(scrolls, BRONZE.scroll, 0.6, 0.3, M);
+    // the leaves beside the posts
+    for (const s of [-1, 1]) {
+      const at = (a: number, b: number): [number, number] => [Math.min(s * a, s * b), Math.max(s * a, s * b)], e = half - 0.12, i = half - 0.82;
+      for (let v = i; v < e - 0.04; v += 0.11) slab(...at(v, v + 0.035), 1.1, foot, 0.018, BRONZE.bar);
+      slab(...at(i - 0.05, i + 0.03), 0, foot, 0.04, BRONZE.post);
+      slab(...at(i, e), 1.0, 1.1, 0.04, BRONZE.post);
+      slab(...at(i, e), 0, 1.0, 0.025, BRONZE.bar);
+    }
+  }
+}
+
 /** The red curtain across the central door (his -001: crimson velvet hanging full in deep vertical folds, a valance with
  *  a gold fringe at the head), 4.9 m wide and 11.2 m high, its foot on the portico's floor. */
 function curtain(): ThreeMesh {
@@ -1010,6 +1058,7 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
   // the door's garlands
   garlands(fur);
   loggiaMarbles(fur);
+  bronzeGates(fur);
   // the bushes on the fan (steps-fan.ts), one at the east foot of each lectern, and a low bed along the ambo's foot
   const stands: Stand[] = [];
   const stand = (kind: Kind, a: number, s: number, y: number, h: number, yaw: number) => stands.push({ kind, x: X0 - s, y, z: a + Z0, h, yaw });
