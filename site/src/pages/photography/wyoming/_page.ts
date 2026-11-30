@@ -18,7 +18,7 @@
 // in every browser, the stretches left open).
 import { createCaterpillar } from '../../lab/_wyoming-caterpillar';
 import { NO_WEBGPU, roomGpu, roomGpuAnswer, startRoom } from '../../lab/_wyoming-room';
-import { mountFilm } from '../../lab/_wyoming-room-film';
+import { mountFilm, windowGuess } from '../../lab/_wyoming-room-film';
 import { setEvening } from '../../lab/_wyoming-room-night';
 import { createInks, DARK, frameRGB, LIGHT, lum, measure } from './_ink';
 import { mountEdge } from './_edge';
@@ -70,10 +70,8 @@ function lateYes(root: HTMLElement, q: URLSearchParams): void {
   });
 }
 
-/** the river's longest reach down the page, windows */
-const RIVER_MOST = 3.6;
-/** and the sage's start past it, windows (as coded, 0.7 at 2000x1200) */
-const SAGE_MOST = 1.2;
+/** the sage's start past the river's end, windows, at most (0.7 at 2000x1200 with the strip at the river's end) */
+const SAGE_MOST = 0.75;
 
 /** (site-q7y, November 6, 2026; WOW) HIS FAMILY ON THE RIDE. Jack: "If we could have my family (my sister, my stepmom,
  *  my dad, the people who are prominently featured in the photographs), and then model out our horses and have us kind
@@ -307,16 +305,20 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
   // the river ends where the bank's rows begin: the water's east edge, at the photographs' right edge (it runs
   // obliquely: further left it ends sooner, under the fishing row), arrives just above the caterpillar's slot
   const cat = scroll.querySelector<HTMLElement>('[data-slot="caterpillar"]');
-  // (the arranging page, November 29: wherever Jack puts the strip, at most RIVER_MOST windows down the page; the bend's
-  // water is no wider than that)
-  const waterEnd = cat && desktop ? { x: col.right - 24, y: Math.min(cat.getBoundingClientRect().top + scrollY - 24, RIVER_MOST * document.documentElement.clientHeight) } : undefined;
+  // (November 30: at the place the arrival's films were recorded for, whatever the rows above it or wherever Jack puts
+  // the strip. The river's end sets the ground's top, v0, and a film plays only where the window's part of it is inside
+  // its frame: with the strip further down, the move into the river fell back to the live draw. A strip above it ends
+  // the river there, as before: the twig is never over water.)
+  const catTop = ((r) => (r && r.height > 0 ? r.top + scrollY - 24 : Infinity))(cat?.getBoundingClientRect());
+  const recorded = desktop ? windowGuess().waterEnd : undefined;
+  const waterEnd = recorded && { x: col.right - 24, y: Math.min(catTop, recorded.y) };
   // the ordinary sage begins under the caterpillar photograph (the frame after the strip), a little past its middle:
   // the open band the drawn caterpillar crosses holds the cleared bank and its few big shrubs, and nothing else
   // (the next photograph down the page, if it stands close under the strip)
   const catPhoto = cat && [...scroll.querySelectorAll<HTMLElement>('figure.photo img')].find((i) => cat.compareDocumentPosition(i) & Node.DOCUMENT_POSITION_FOLLOWING && i.getBoundingClientRect().top - cat.getBoundingClientRect().bottom < 400);
   // (at most SAGE_MOST windows past the river's end, or a strip far down the room would leave the rows above it bare)
   const sageMost = waterEnd ? waterEnd.y + SAGE_MOST * document.documentElement.clientHeight : Infinity;
-  const sageLine = catPhoto && desktop ? ((r) => (r.height > 0 ? Math.min(sageMost, r.top + scrollY + r.height * 0.55) : undefined))(catPhoto.getBoundingClientRect()) : undefined;
+  const sageLine = !desktop ? undefined : ((r) => (r && r.height > 0 ? Math.min(sageMost, r.top + scrollY + r.height * 0.55) : Number.isFinite(sageMost) ? sageMost : undefined))(catPhoto?.getBoundingClientRect());
   // the ride's title, in the scene: its ink from the painted ground under its words. At its size 3:1 is the measure:
   // the light ink keeps that on ground whose luminance is under 0.287, so light unless the ground's mean is over it
   const titleEl = scroll.querySelector<HTMLElement>('[data-wy-title]');
