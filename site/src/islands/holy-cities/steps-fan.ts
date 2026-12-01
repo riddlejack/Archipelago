@@ -153,11 +153,11 @@ export function fanMaterial(): MeshStandardNodeMaterial {
   // (the lane: rough, worn into hollows, mottled, its treads' lines stronger)
   const lane = where(grey.greaterThan(0), vec3(0, 0, 0), () => {
     const rough = mx_noise_float(p.mul(vec3(2.1, 5, 2.1))).mul(0.24).add(mx_noise_float(p.mul(vec3(9, 22, 9))).mul(0.2)).add(mx_noise_float(p.mul(38)).mul(0.16));
-    return mix(color(0x8b8986), color(0x656460), smoothstep(1, 8, f.x)).mul(wear.mul(0.2).add(rough).add(tone.mul(0.24)).add(1)).mul(mix(float(0.86), float(1.1), smoothstep(0, 0.45, t.y.add(mx_noise_float(p.mul(2.7)).mul(0.1))))) as unknown as ReturnType<typeof vec3>;
+    return mix(color(0x8b8986), color(0x656460), smoothstep(1, 8, f.x)).mul(wear.mul(0.2).add(rough).add(tone.mul(0.24)).add(1)).mul(mix(float(0.86), float(1.1), smoothstep(0, 0.45, t.y.add(mx_noise_float(p.mul(2.7)).mul(0.1))))) as never;
   });
   // (a tall face, by the fan's edge, is the straight steps' riser: their tone, the lower flight's a step greyer: materials.ts paved)
   const tall = face.mul(smoothstep(0.022, 0.04, t.y));
-  const riser = where(tall.greaterThan(0), vec3(0, 0, 0), () => color(0xc9c7c3).mul(wear.mul(0.06).add(1)).mul(bedAndFoot(p, t.z)).mul(smoothstep(5.72, 5.62, p.y).mul(0.22).oneMinus()) as unknown as ReturnType<typeof vec3>);
+  const riser = where(tall.greaterThan(0), vec3(0, 0, 0), () => color(0xc9c7c3).mul(wear.mul(0.06).add(1)).mul(bedAndFoot(p, t.z)).mul(smoothstep(5.72, 5.62, p.y).mul(0.22).oneMinus()) as never);
   // (a lip's face stands to the light as a riser does: lifted to its tread's own tone, so only its worn foot is drawn)
   m.colorNode = mix(mix(white.mul(face.mul(0.45).add(1)), lane.mul(face.mul(0.12).add(1)), grey), riser, tall).mul(mix(vec3(1, 1, 1), vec3(0.62, 0.52, 0.47), max(foot.mul(grey.mul(0.3).add(0.6)), max(seam, hair.mul(0.45))).mul(float(1).sub(tall))));
   return m;

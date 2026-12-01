@@ -118,12 +118,14 @@ describe('the islands’ About panels', () => {
     for (const id of ORDER) {
       const p = ABOUT[id];
       const n = sentences(p.stood.text);
-      assert.ok(n >= 2 && n <= 3, `${id}: stood has ${n} sentences, not two or three`);
+      // (Rome's four sentences and its longer number: Jack's "Approve on your about page wording", November 30)
+      const rome = id === 'holy-cities';
+      assert.ok(n >= 2 && n <= (rome ? 4 : 3), `${id}: stood has ${n} sentences, not two or three`);
       for (const part of ['before', 'after']) {
         const k = sentences(p.hard[part]);
         assert.ok(k >= 1 && k <= 3, `${id}: hard.${part} has ${k} sentences`);
       }
-      assert.ok(p.stood.number.length > 0 && p.stood.number.length <= 40, `${id}: the number is one short line`);
+      assert.ok(p.stood.number.length > 0 && p.stood.number.length <= (rome ? 50 : 40), `${id}: the number is one short line`);
       for (const f of figures(p.stood.number)) assert.ok(figures(p.stood.text).includes(f), `${id}: ${f} is not in the stood text`);
       assert.ok(p.made.length >= 3, `${id}: at least three credits`);
       for (const c of p.made) {
