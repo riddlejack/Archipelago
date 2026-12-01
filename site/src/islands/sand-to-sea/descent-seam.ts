@@ -49,9 +49,11 @@ import * as THREE from 'three/webgpu';
 import { attribute, cameraPosition, exp, float, fract, mix, normalize, positionLocal, positionWorld, sin, smoothstep, uniform, vec3 } from 'three/tsl';
 import { beforeToneMapping } from '../renderer';
 import type { IslandContext, TslNode } from '../types';
+import { EXPOSE, LAMP2 } from './lamp2';
 import { createBeam } from './lighthouse';
 import type { Pose } from './descent-path';
 import { WARM_PIPES } from '../warm-pipelines';
+import { createTrails2 } from './trails2';
 
 /** The window at progress 1, as shown (sRGB). */
 export const COVER: [number, number, number] = [10, 18, 37];
@@ -80,6 +82,9 @@ const TRAIL_POOL = Number(new URLSearchParams(location.search).get('trailpool') 
 const TRAIL_GLARE = Number(new URLSearchParams(location.search).get('trailglare') ?? 1.4);
 /** how far nearer the eye the glare is drawn, metres (`?trailglarepull=` for looking) */
 const GLARE_PULL = Number(new URLSearchParams(location.search).get('trailglarepull') ?? 60);
+/** round six (Jack's note #348, November 23): the trail car's streaks in two kinds, the road and the rock lit by its
+ *  lamps, building up over the exposure (trails2.ts); the default since November 30 (`?trails2=0` as before) */
+const TRAILS2 = new URLSearchParams(location.search).get('trails2') !== '0';
 
 export const MARKS = {
   lightEnd: 0.86, // the sun is at the record's dusk (it crosses the horizon near 0.6)
@@ -93,6 +98,9 @@ export const MARKS = {
   shafts: (BEAM_FADE_OLD ? [0.88, 0.97] : [0.72, 0.84]) as [number, number], // the beams in the air go, through the hold (old: into the dark)
   flare: [0.95, 0.985], // the flare, the last light, goes
 };
+
+/** (`?lamp2=1`, `2`) the beams in the air go, the star builds up, the walls take the dusk's light; (`2`) the exposure gathers */
+const L2 = { shafts: [0.62, 0.76], star: [0.58, 0.8], walls: [0.4, 0.8], glass: 0.03, gather: [0.5, 0.86] } as const;
 
 type RGB = [number, number, number];
 /** The dusk as shown, sRGB 0..255: overhead, 10 degrees up, on the horizon, the sea at the horizon and under the eye,
@@ -124,6 +132,8 @@ export interface SeamOptions {
   lamp: THREE.Vector3;
   /** the lantern's glow, 0..1 (lighthouse.ts) */
   lampGlow: { value: number };
+  /** (`?lamp2=1`) the long exposure's light on the lighthouse, 0..1 (lamp2.ts) */
+  exposed?: { value: number } | null;
   /** the record's dusk: the sun's compass azimuth and elevation, degrees, and the slab's up bearing */
   dusk: { azimuth: number; elevation: number };
   upBearing: number;
@@ -349,8 +359,11 @@ export function createSeam(o: SeamOptions): Seam {
       t.name = 'descent trails: the trail car\'s lamps';
       t.renderOrder = ctx.order.afterWater;
       t.visible = false;
-      ctx.world.add(t);
-      trailMeshes.push(t);
+      // (round six, `?trails2=1`: its streaks, the road and the rock lit by its lamps are trails2.ts's)
+      if (!TRAILS2) {
+        ctx.world.add(t);
+        trailMeshes.push(t);
+      }
       // its glare past the crest: from the descent's end the first stretch below the car park runs behind the crest's
       // lip and its scrub, where his photograph (fifteen seconds) has the light unbroken from the red flare to the
       // first bend, the lamps' glare over the lip; the top 90 m of the lit lane drawn again, softer and wider, each
@@ -382,8 +395,14 @@ export function createSeam(o: SeamOptions): Seam {
       ground.name = 'descent trails, their light on the ground';
       ground.renderOrder = ctx.order.afterWater;
       ground.visible = false;
-      ctx.world.add(ground);
-      trailMeshes.push(ground);
+      if (!TRAILS2) {
+        ctx.world.add(ground);
+        trailMeshes.push(ground);
+      } else {
+        const t2 = createTrails2({ ctx, line: lines[0], glow: trailGlow, head: headU, top: topU, tipK });
+        trailMeshes.push(...t2.meshes);
+        (window as any).__trails2 = { ...t2.stats, set: t2.set };
+      }
     } else {
       const along: TslNode = attribute('run', 'vec2');
       // the white lane runs from the line's start, the red from its end
@@ -528,6 +547,7 @@ export function createSeam(o: SeamOptions): Seam {
     if (day.plumeSun) o.plumes.sun.value.copy(day.plumeSun);
     if (o.plumes?.amount) o.plumes.amount.value = day.veil;
     o.lampGlow.value = 0;
+    if (o.exposed) o.exposed.value = 0;
     dome.visible = seaSheet.visible = veil.visible = beam.visible = false;
     for (const t of trailMeshes) t.visible = false;
     if (o.standInSea) o.standInSea.toBackdrop.value = 0;
@@ -568,7 +588,10 @@ export function createSeam(o: SeamOptions): Seam {
     const tip = ss(0.3, 0.8, w) * 60 * RAD;
     ctx.fill.position.set(Math.sin(a) * Math.sin(tip), Math.cos(tip), -Math.cos(a) * Math.sin(tip));
     const exposure = day.exposure * lerp(1, 1.12, w);
-    ctx.exposure = exposure;
+    // (`?lamp2=2`) the long exposure gathers while the cars go by: the whole frame rises together, the sky and the sea
+    // with the land; what the cars' lamps and the trails add is already as his frame has it, so it is held
+    const gather = lerp(1, EXPOSE, ss(L2.gather[0], L2.gather[1], p));
+    ctx.exposure = exposure * gather;
     // the sand and the veil hold the sun themselves
     sunNow.set(Math.cos(lit) * Math.sin(a), Math.sin(lit), -Math.cos(lit) * Math.cos(a));
     o.sand?.sun?.value.copy(sunNow);
@@ -581,7 +604,7 @@ export function createSeam(o: SeamOptions): Seam {
     const dark = literal ? 0 : ss(M.dark[0], M.dark[1], p);
     const ab = ss(0.25, 0.8, w), bc = ss(0.8, 1, w);
     for (const name of STOPS) set(name, lerp3(lerp3(SKY.A[name], SKY.B[name], ab), SKY.C[name], bc), exposure);
-    set('cover', COVER, exposure);
+    set('cover', COVER, exposure * gather);
     U.domeIn.value = ss(M.dome[0], M.dome[1], p);
     U.seaIn.value = ss(M.sea[0], M.sea[1], p);
     if (o.standInSea) o.standInSea.toBackdrop.value = ss(M.seaOut[0], M.seaOut[1], p);
@@ -607,6 +630,16 @@ export function createSeam(o: SeamOptions): Seam {
     // through the dark the flare holds on a little (the last light), then goes
     beam.beamUniforms.flare.value = on * (0.05 + 0.95 * flash + 0.25 * dark) * flareOut;
     o.lampGlow.value = on * Math.min(1, 0.22 + flash);
+    if (LAMP2) {
+      // as in his long exposure: the beams turn on the way in and are gone before he is at the tripod's hold (held to
+      // the end they leave no shafts in his frame), the lamp builds up into a steady star, and the walls keep the
+      // afterglow the exposure gathers as the sun's own light goes
+      const built = ss(L2.star[0], L2.star[1], p);
+      beam.beamUniforms.power.value = on * 0.075 * (1 - ss(L2.shafts[0], L2.shafts[1], p));
+      beam.beamUniforms.flare.value = (on * lerp(0.1 + 0.4 * flash, 1 + 0.3 * flash, built) * flareOut) / exposure;
+      o.lampGlow.value = on * lerp(Math.min(1, 0.22 + flash), L2.glass, built);
+      if (o.exposed) o.exposed.value = ss(L2.walls[0], L2.walls[1], p);
+    }
     if (one) {
       // THE TRAIL CAR's lamps: lit from its start, its lane from where it came into it down to it
       const c = o.trailCar!.at(p);
@@ -614,9 +647,9 @@ export function createSeam(o: SeamOptions): Seam {
       topU.value = stationU(c.laneS);
       glareU.value = stationU(c.laneS - 90);
       tipK.value = ss(0, 10, (topU.value - headU.value) * lineTotal);
-      trailGlow.value = c.going ? 0.85 : 0;
+      trailGlow.value = c.going ? 0.85 / gather : 0;
     } else {
-      trailGlow.value = ss(M.trails[0], M.trails[0] + 0.08, p) * 0.85;
+      trailGlow.value = (ss(M.trails[0], M.trails[0] + 0.08, p) * 0.85) / gather;
       head.value = smoother((p - M.trails[0]) / (M.trails[1] - M.trails[0])) * 1.05;
       zip.value = Math.max(0, p - M.trails[0]) * SECONDS;
     }

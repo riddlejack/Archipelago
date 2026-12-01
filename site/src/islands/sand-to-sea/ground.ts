@@ -15,6 +15,7 @@ import type { RockTile } from '../rock-detail';
 import { CLIFF2_OLD, CLIFF_OLD, CLIFF_SHADE_OLD, rockSurface } from './rock';
 import { type RippleDirections, SAND_BOUNCE, SAND_SKY_SHARE, SHEEN, noiseTaps, rippleDirectionSheet, sandSurface } from './sand';
 import { ledgeSurface } from './goats-ledge';
+import { ROCK2_GAIN, ROCK2_ON, rock2Night } from './rock2';
 
 /** The cuts: `t` the Tinfou-sized cut (the default), `a` the arc left to right, `b` the arc front to back. */
 export type Layout = 'a' | 'b' | 't';
@@ -350,6 +351,8 @@ export function createGroundMaterial(o: GroundOptions) {
   const m = new THREE.MeshPhysicalNodeMaterial();
   // (KARST: the stone's albedo by day, cape-ground.ts KARST_GAIN; at most 0.9)
   m.colorNode = stoneLightAt && !KX.has('gain') ? color.mul(mix(float(1), karstGainU, stoneLightAt())).min(vec3(0.9)) : color;
+  // (?rock2=1: the stone a little brighter by night, rock2.ts; nothing in the shader without it)
+  if (ROCK2_ON && ROCK2_GAIN) m.colorNode = (m.colorNode as any).mul(rock2Night(stoneMaskAt())).min(vec3(0.9));
   m.normalNode = transformNormalToView(normal);
   m.roughnessNode = mix(ledge ? mix(mix(rockRough, float(sand.roughness), sandK), ledge.roughness, ledge.k) : mix(rockRough, float(sand.roughness), sandK), float(0.42), saturate(wet.mul(0.9))).mul(mix(float(1), float(0.9), road));
   m.metalness = 0;
