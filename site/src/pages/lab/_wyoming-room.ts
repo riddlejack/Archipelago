@@ -40,7 +40,7 @@ import { mountSunset, type Sunset } from './_wyoming-room-sunset';
 import type { Film } from './_wyoming-room-film';
 import { mountIsland } from '../../islands/index';
 import makeDef, { setPoses, setSheetsBase } from '../../islands/wyoming/def';
-import { BEND_POSE, BEND_RECT } from '../../islands/wyoming/bend';
+import { BEND_BAND, BEND_POSE, BEND_RECT } from '../../islands/wyoming/bend';
 import { Batch } from '../../islands/wyoming/sage/batch';
 import { gridIndices, shadeGrid, type Grid } from '../../islands/kit/plants/ground-shade';
 import { axes } from '../../islands/wyoming/views';
@@ -95,6 +95,9 @@ export interface RoomOptions {
   grow?: (full: boolean) => Promise<void>;
   /** the page y (CSS px) where the ordinary sage begins past the cleared bank (default: ?bankY= px past the water's edge) */
   sageLine?: number;
+  /** a page rectangle (CSS px) the sage is kept out of: something drawn in the open stands there (the caterpillar's
+   *  strip, where it is not on the bank, which is bare already) */
+  bare?: { x0: number; y0: number; x1: number; y1: number };
   /** true when a scroll down was made before the room started (the page's arrival hold kept it): the room answers it at once */
   intent?: () => boolean;
   /** a strip's picture, just drawn, still on the engine's canvas (strip k, its top and height on the page in CSS px) */
@@ -581,9 +584,12 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   // the last strip boundary at or above edgeK that lies under a whole row of photographs (their boxes as laid out,
   // covering the column SEAM_PX above and below it), with sage on both sides of it (the first strip past it is ground
   // from below the sage's start and a window). None: edgeK, as before. ?seam=terrain: edgeK.
-  const SEAM_PX = num('seamPx', 32), wrapPx = Math.max(0, total - edgeK * SH);
+  // (November 30: on a page SHORTER than the terrain too. Jack's shorter order ended before the terrain did, so the foot
+  // stood on other ground than the endings were recorded on (2 m up the page at 1920 x 1080, 25 m on a phone) and the
+  // closing tilt fell to another window's film. The ground past the seam then skips ahead instead of back.)
+  const SEAM_PX = num('seamPx', 32), wrapPx = edgeK > 9e8 || WRAP_OLD ? 0 : q.get('wrapshort') === '0' ? Math.max(0, total - edgeK * SH) : total - edgeK * SH;
   const seamK = ((): number => {
-    if (edgeK >= N || WRAP_OLD || q.get('seam') === 'terrain' || !o.covers) return edgeK;
+    if (wrapPx === 0 || (wrapPx > 0 && edgeK >= N) || WRAP_OLD || q.get('seam') === 'terrain' || !o.covers) return edgeK;
     const boxes = o.covers();
     if (!boxes.length) return edgeK;
     const colL = Math.min(...boxes.map((b) => b.x)), colR = Math.max(...boxes.map((b) => b.x + b.w));
@@ -595,9 +601,9 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
       return sum / (colR - colL);
     };
     const floor = (o.sageLine ?? 0) + H;
-    for (let k = edgeK; k > 0; k--) {
+    for (let k = Math.min(edgeK, N - 1); k > 0; k--) {
       const y = k * SH;
-      if (y - wrapPx < floor) break;
+      if (y - Math.max(0, wrapPx) < floor) break;
       if ([y - SEAM_PX, y, y + SEAM_PX].every((r) => covered(r) >= 0.95)) return k;
     }
     return edgeK;
@@ -625,7 +631,10 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   const f0 = fwd(BEND_POSE.heading, BEND_POSE.pitch);
   let d0 = Math.min(300, Math.max(30, (A1[0] - eye0[0]) * f0[0] + (A1[1] - eye0[1]) * f0[1] + (A1[2] - eye0[2]) * f0[2]));
   let A0: V3 = [eye0[0] + f0[0] * d0, eye0[1] + f0[1] * d0, eye0[2] + f0[2] * d0];
-  const focal0 = BEND_POSE.focalPx * Math.max(FW / BEND_POSE.width, FH / BEND_POSE.height);
+  // (November 30: the lens that fills the window with the photograph's 16:9 band, the films' lens, as it was while the
+  // cover was that band. With his whole 3:2 frame the live lens was wider than every recorded ending, and the sundown
+  // endings no longer held the window at 2000 x 1200.)
+  const focal0 = BEND_POSE.focalPx * Math.max(FW / BEND_BAND.width, FH / BEND_BAND.height);
   let m0 = focal0 / d0;
   // (the ending, _wyoming-room-ending.ts: the same move on a second path, from the ride's lens over the page's last
   // window to his pose's heading and lens from an eye east of the page's foot)
@@ -640,7 +649,8 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   /** the foot's path for this window (or, ?footVc=, for the ground's place `vc` of a recorded film's reference window:
    *  tools/ship/wyfilm-capture.mjs --ending; wyfilm2) */
   const footOf = (): { A0: V3; A1: V3; d0: number; m0: number; vc: number } => {
-    const vc = q.has('footVc') ? num('footVc', 0) : v0 + (Math.min(total, edgeK * SH) - H / 2) / ppm, a1: V3 = [xc, yBluff, (vc + yBluff * cosP) / sinP];
+    // (the ground's last row, whichever way the seam shifts it; with no seam, the page's own)
+    const vc = q.has('footVc') ? num('footVc', 0) : v0 + ((WRAP_OLD ? Math.min(total, edgeK * SH) : total - shiftOf(N - 1)) - H / 2) / ppm, a1: V3 = [xc, yBluff, (vc + yBluff * cosP) / sinP];
     // (r9-wyroom) the eye stands on the sage: at most 2 m inside its east end (sageEast), so the last view's lower half
     // is the sage field, not the coarse bare ground past the cut that 45 m east of the foot stood on (the ending's
     // "flat dark lower half"); ?endBack=45 the old eye (and the default under ?wrap=old)
@@ -1148,6 +1158,42 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     bankShade?.done();
     return gone;
   };
+  /** (November 30) After the sage is chosen for a strip: the plants in the page's bare rectangle put out of the picture, by
+   *  the foot and half the crown; over BARE_EDGE px past it they come in by a hash of each plant's place, the same in
+   *  every strip that sees it. */
+  const BARE_EDGE = 130;
+  const bareBand = (k: number): number => {
+    const b = o.bare;
+    if (!b || !sage || (k + 1) * SH < b.y0 - BARE_EDGE - 200 || k * SH > b.y1 + BARE_EDGE + 200) return 0;
+    sage.object.updateWorldMatrix(true, false);
+    const e = sage.object.matrixWorld.elements;
+    const key = (lx: number, lz: number): string => `${Math.round(lx * 40)},${Math.round(lz * 40)}`;
+    const half = new Map<string, number>();
+    const each = (re: RegExp, f: (m: any, a: Float32Array, i: number) => boolean): void => {
+      sage.object.traverse((m: any) => {
+        if (typeof m.name !== 'string' || !re.test(m.name)) return;
+        const at = m.geometry?.getAttribute?.('iPos'), n = m.geometry?.instanceCount ?? 0;
+        if (!at || !n) return;
+        const a = at.data.array as Float32Array, st = at.data.stride as number;
+        let hit = false;
+        for (let p = 0; p < n; p++) { const i = p * st; if (a[i + 1] < -1e4) continue; if (f(m, a, i)) hit = true; }
+        if (hit) at.data.needsUpdate = true;
+      });
+    };
+    each(SHADE_RE, (_m, a, i) => { half.set(key(a[i], a[i + 2]), a[i + 5]); return false; });
+    let gone = 0;
+    each(PLANT_RE, (m, a, i) => {
+      const lx = a[i], ly = a[i + 1], lz = a[i + 2];
+      const xw = e[0] * lx + e[4] * ly + e[8] * lz + e[12], yw = e[1] * lx + e[5] * ly + e[9] * lz + e[13], zw = e[2] * lx + e[6] * ly + e[10] * lz + e[14];
+      const fx = W / 2 + (xw - xc) * ppm, fy = (zw * sinP - yw * cosP - v0) * ppm + stripShift;
+      const past = Math.hypot(Math.max(b.x0 - fx, 0, fx - b.x1), Math.max(b.y0 - fy, 0, fy - b.y1)) - 0.5 * Math.min(1.2, half.get(key(lx, lz)) ?? 0.3) * ppm;
+      if (past > 0 && hash01(lx * 1.37, lz * 0.71) < smooth(clamp01(past / BARE_EDGE))) return false;
+      sink(m, a, i);
+      if (SHADE_RE.test(m.name)) gone++;
+      return true;
+    });
+    return gone;
+  };
   const trailRows = (k: number): Float32Array | null => {
     if (!trailOn || (k + 1) * SH < yTrail) return null;
     const rows = new Float32Array(SHd * 4);
@@ -1366,6 +1412,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     bigSage(b.k0);
     offTrail(b.k1 - 1);
     for (let k = b.k0; k < b.k1; k++) night.clear(k, sage, (xw, yw, zw) => [W / 2 + (xw - xc) * ppm, (zw * sinP - yw * cosP - v0) * ppm + stripShift]);
+    for (let k = b.k0; k < b.k1; k++) bareBand(k);
     await raf();
     // (r10-wypolish) a scroll came while the block was chosen: it is left for later before its draw (a block's draw at
     // the strips' level of detail is 35 to 45 ms of GPU; the move waits on the block in hand)
@@ -1514,6 +1561,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     log.big = bigSage(p.k);
     log.removed = offTrail(p.k);
     log.cleared = night.clear(p.k, sage, (xw, yw, zw) => [W / 2 + (xw - xc) * ppm, (zw * sinP - yw * cosP - v0) * ppm + stripShift]);
+    log.bared = bareBand(p.k);
     const rows = trailRows(p.k);
     log.mapMs = performance.now() - a0;
     const wk = river ? wet(p.k) : 0, waterBack = wk ? hideWater() : null;
@@ -1870,7 +1918,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
         const edge: number[] = [];
         for (let n = -40; n <= 40; n += 0.25) edge.push(+eastEdge(n).toFixed(2));
         return { x0, z0, xc, eyeY: dsc.position[1], yBluff, yWater, barDz, ppm, pitch: PITCH, D, kpow: KPOW, turn, edge: { from: -40, step: 0.25, dz: edge },
-          pose: { heading: BEND_POSE.heading, pitch: BEND_POSE.pitch, roll: BEND_POSE.roll, focalPx: BEND_POSE.focalPx, width: BEND_POSE.width, height: BEND_POSE.height },
+          pose: { heading: BEND_POSE.heading, pitch: BEND_POSE.pitch, roll: BEND_POSE.roll, focalPx: BEND_POSE.focalPx, width: BEND_BAND.width, height: BEND_BAND.height },
           secs: SECS, lead: LEAD, dissolve: DISSOLVE, xf: XF, v0, W: FW, H: FH, A0, A1, d0, m0 };
       },
       cam: () => ({ world: Array.from(cam.matrixWorld.elements as ArrayLike<number>), proj: Array.from(cam.projectionMatrix.elements as ArrayLike<number>) }),

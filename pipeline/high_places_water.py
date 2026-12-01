@@ -52,20 +52,18 @@ HOURS = {
 
 # The lake's rows (site/src/pages/photography/high-places/_room.ts, PHOTO), and where the water is in each
 # frame: [x0, y0, x1, y1] as fractions of the frame, read off the 480 px renditions. None: no water in it.
-# (mistVillage, rays and cliff re-read and pinkDawn added from Jack's November 27 exports)
+# (mistVillage, rays and cliff re-read and pinkDawn added from Jack's November 27 exports; dusk re-read and firstLight
+# added from his album of November 29; the ferry, the rays, the shoreline and the basin left with his cuts that day)
 PHOTOS = {
     "hallstatt-apr-20250428-001": ("stack", [0.0, 0.62, 1.0, 1.0]),
     "hallstatt-apr-20250428-007": ("mistVillage", [0.0, 0.8, 1.0, 1.0]),
-    "hallstatt-apr-20250428-004": ("ferry", [0.0, 0.74, 1.0, 1.0]),
-    "hallstatt-apr-20250428-008": ("rays", [0.0, 0.72, 1.0, 1.0]),
+    "hallstatt-apr-20250428-010": ("firstLight", [0.0, 0.62, 1.0, 1.0]),
     "hallstatt-feb-20250225-009": ("cliff", [0.0, 0.91, 1.0, 1.0]),
     "hallstatt-feb-20250225-004": ("restaurant", None),
     "hallstatt-feb-20250225-003": ("slope", None),
     "hallstatt-feb-20250224-002": ("houses", [0.0, 0.94, 1.0, 1.0]),
     "hallstatt-feb-20250225-001": ("jack", [0.55, 0.72, 1.0, 1.0]),
-    "hallstatt-feb-20250224-003": ("shoreline", [0.0, 0.5, 0.7, 1.0]),
-    "hallstatt-feb-20250225-005": ("basin", [0.0, 0.86, 0.9, 1.0]),
-    "hallstatt-feb-20250224-005": ("dusk", [0.0, 0.58, 1.0, 1.0]),
+    "hallstatt-feb-20250224-007": ("dusk", [0.0, 0.58, 1.0, 1.0]),
     "hallstatt-feb-20250224-006": ("platform", None),
     "hallstatt-feb-20250225-007": ("group", [0.0, 0.34, 1.0, 0.52]),
     "hallstatt-feb-20250225-008": ("pinkDawn", [0.0, 0.69, 1.0, 1.0]),

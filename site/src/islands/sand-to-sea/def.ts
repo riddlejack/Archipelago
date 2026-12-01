@@ -36,6 +36,7 @@ import { createRoad, fetchRoadDoc, roadOpenings } from './road';
 import { type CutTiles, createCapeCutFaces } from './cut-faces';
 import { YELLOW_LEGGED, createGulls } from '../touches/gulls';
 import { createJackLedge } from './jack-ledge';
+import { ROCK2_ON, createRock2Shell, fetchRock2, withRock2 } from './rock2';
 import { BRINK_ON, LEDGE_GOATS, LEDGE_ON, SLOPE_LIFE_ON, brinkTufts, createBrinkRubble, createLedgeRocks, ledgeCrowns, ledgeTufts, slopeStones, slopeTufts } from './goats-ledge';
 import { createGoats } from './goats';
 import { addVisit } from '../touches/visit';
@@ -194,11 +195,14 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
     reliefOn ? fetch(`${dir}/cape-heights.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null) : Promise.resolve(null),
     roadMesh ? fetchRoadDoc(dir) : null,
   ])) as [any, SlabMeta, any, Awaited<ReturnType<typeof fetchRoadDoc>>];
+  // (round six, ?rock2=1: the rock at his tripod with depth, rock2.ts; nothing fetched without it)
+  const rock2 = ROCK2_ON ? await fetchRock2(dir) : null;
   const relief: DetailWindow | null = capeWindow
     // (`?wallbank=old`: the window as baked before night of November 6-7, kept beside it as cape-heights-old.bin, whose
     // ground at the garden wall's foot in the east walk stood 0.46 m over the car park's flags, a jagged earth bank;
     // pipeline island_sand_to_sea_cape.reseat_window, seat_complex `under_lower`)
-    ? { name: capeWindow.name, rect: capeWindow.rect, meta: capeWindow.meta, bin: `${dir}/cape-heights${q.get('wallbank') === 'old' ? '-old' : ''}.bin`, near: Number(q.get('reliefnear') ?? capeWindow.near) }
+    // (?rock2=1: cape-heights-rock2.bin, the same window set back under the shell over his outcrop and the cut face, rock2.ts)
+    ? { name: capeWindow.name, rect: capeWindow.rect, meta: capeWindow.meta, bin: `${dir}/cape-heights${q.get('wallbank') === 'old' ? '-old' : rock2 ? '-rock2' : ''}.bin`, near: Number(q.get('reliefnear') ?? capeWindow.near) }
     : null;
   // The cape's stone shaded by its own relief when the window lands (relief-shade.ts, round five s2s-rock from round
   // four's s2s-relief-2): the sun kept under ledges and crags, the sky kept in joints and gullies, on ground gentler than
@@ -748,7 +752,7 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       const road = roadMesh ? createRoad({ ctx, doc: roadDoc, metaRoads: meta.roads ?? [], toWorld }) : null;
       if (road) ctx.world.add(road.group);
       // the traffic, the cyclist, the parked cars and the people at the lighthouse (life.ts; Jack, November 5)
-      if (capeOnly && road?.trails[0]) life = createCapeLife({ ctx, road: road.trails[0], doc: roadDoc, fromPlan, toPlan, sea: SEA, beds: lh.beds });
+      if (capeOnly && road?.trails[0]) life = createCapeLife({ ctx, road: road.trails[0], doc: roadDoc, fromPlan, toPlan, sea: SEA, beds: lh.beds, exposed: lh.exposed });
       // the gulls on the updraft along the windward cliffs, one over the lighthouse (../touches/gulls.ts; ?gulls=on|<n> until Jack's look);
       // and three more since November 6 (Jack, November 5: "Maybe if we could add a couple more birds"), placed apart
       // from the five so those fly as the intro film recorded them, and dissolving in with the life after its hand-over
@@ -763,7 +767,7 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       }
       // the door: the camera down to the hill as night falls, the dark (arrival.ts); the old lab switch plays the same
       const seam = {
-        ctx, vantage: places.vantage, lamp: places.lamp, lampGlow: lh.lamp, dusk: meta.sun.formentorDusk, upBearing: up,
+        ctx, vantage: places.vantage, lamp: places.lamp, lampGlow: lh.lamp, exposed: lh.exposed, dusk: meta.sun.formentorDusk, upBearing: up,
         sand: sandUniforms, plumes: plumes?.plumeUniforms ?? null, ...(toBackdrop ? { standInSea: { toBackdrop } } : {}),
         dome: domed ? { env: ENV, haze: hazeDay } : null,
         // THE TRAIL CAR (life.ts; Jack's review of November 7): its lamps draw the long exposure (`?trail=old`: as before)
@@ -808,6 +812,8 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
           };
         }
       }
+      // (?rock2=1: his outcrop and the cut face between the hairpins as a shell of his light and shade, rock2.ts)
+      if (rock2 && faceTiles?.cc0) void createRock2Shell(ctx, dir, { stone: faceTiles.stone, tone: faceTiles.tone });
       // The scree (scree.ts; M9, his review of November 7): broken limestone in aprons at the foot of the crags and the
       // road's cuts and loose over the bare ground, as stones, near the eye. ?scree=0: none, as before
       if (capeOnly && relief && capeSheets && q.get('scree') !== '0') {
@@ -825,7 +831,7 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
           keepOut: [[places.vantage.x, places.vantage.z, 6]],
           // the lichened stones round the goats' ledge and up the slope toward his tripod (goats-ledge.ts; ?slopelife=old
           // as before. The goats' brink's rubble, laid here until the night of November 7, is its own: createBrinkRubble)
-          extra: capeOnly && SLOPE_LIFE_ON ? slopeStones() : undefined,
+          extra: withRock2(capeOnly && SLOPE_LIFE_ON ? slopeStones() : undefined, capeOnly ? rock2 : null),
           keep: (x, z, r) => {
             if ((x - lx) ** 2 + (z - lz) ** 2 > lhR * lhR) return true;
             const [px, pz] = toPlan(x, z);

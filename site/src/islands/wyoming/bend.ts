@@ -142,6 +142,9 @@ export const BEND_POSE: Pose = {
   utc: WORLD_UTC,
   source: 'data/bend.json pose (pipeline/wyoming_bend.py pose: the fix refined on the Tetons and the tree row)',
 };
+/** The 16:9 band of his frame the pose was solved on, in px of the 3200 rendition: the room's move and its closing tilt
+ *  are recorded through the lens that fills a window with this band, its principal point in the window's middle. */
+export const BEND_BAND = { top: IMG.band_16x9.top_px, width: IMG.band_16x9.width, height: IMG.band_16x9.height };
 
 /**
  * His meadow behind the bar against the creek's straw sward, as lit (linear, per channel): the 75th percentile of his

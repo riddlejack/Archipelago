@@ -11,6 +11,9 @@
 // ?debug=<n>, ?greening=off (the room's ground alone).
 import { mountGreening, PASSAGE_SCREENS, type GreeningLayout } from '../../lab/_sand-to-sea-greening';
 
+/** The one row the passage was laid out round: three photographs, 3:2 each. */
+const ONE_ROW = 4.5;
+
 /** No title stands in the passage any more (Jack, October 5: no words on screen while it plays): its box is nowhere, so the ground keeps no bar of wet sand for it. */
 const NO_TITLE: [number, number, number, number] = [-9999, -9999, -9, -9];
 
@@ -28,7 +31,7 @@ if (room && host && pass && new URLSearchParams(location.search).get('greening')
   // this width, and that stretch is inserted at the one row's foot (the module's heldU): the rain's ground goes on
   // beside the rows, and the greening begins under them as it did. The page's other modules read the stretch from the
   // passage's box (data-ins: from and length in screens, and px; insertOf in the module).
-  const cells = [...row.children] as HTMLElement[];
+  const cells = [...row.querySelectorAll<HTMLElement>('.sts-bcn__cell')];
   // The water comes up to the photographs' edges (Jack, November 6: "there's now gaps between the water and the
   // photos"): the ground stands clear of it only under the frames and behind the label's words. ?bcnband=wide: the
   // broad band of wet sand round the row and its label, as before.
@@ -60,8 +63,7 @@ if (room && host && pass && new URLSearchParams(location.search).get('greening')
     const rr = row.getBoundingClientRect();
     const cs = getComputedStyle(row);
     const inner = rr.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-    const shapes = cells.reduce((a, c) => a + (parseFloat(c.style.getPropertyValue('--grow')) || 1.5), 0);
-    const oneRow = (inner - 12 * (cells.length - 1)) / shapes;
+    const oneRow = (inner - 2 * 12) / ONE_ROW; // whatever the rows are now (the arranging page: tools/arrange)
     const ex = wide ? Math.max(0, Math.round(rr.height - oneRow)) : 0;
     if (ex !== extra) {
       extra = ex;

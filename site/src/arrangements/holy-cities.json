@@ -1,0 +1,366 @@
+{
+ "room": "holy-cities",
+ "at": "2026-11-29T20:16:58-06:00",
+ "sections": {
+  "opener": [
+   {
+    "kind": "photo",
+    "id": "rome-first-20250413-001"
+   }
+  ],
+  "vatican": [
+   {
+    "kind": "slot",
+    "name": "palms"
+   }
+  ],
+  "palm-sunday": [
+   {
+    "kind": "photo",
+    "id": "rome-first-20250413-017"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "rome-first-20250413-013"
+     },
+     {
+      "id": "rome-first-20250413-018"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "rome-first-20250413-004"
+     },
+     {
+      "id": "rome-first-20250413-015"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "rome-first-20250413-014"
+     },
+     {
+      "id": "rome-first-20250413-009"
+     }
+    ],
+    "maxVh": 1000.0
+   }
+  ],
+  "st-peters-dome": [
+   {
+    "kind": "label",
+    "text": "APRIL 14, 2025 · ST. PETER'S"
+   },
+   {
+    "kind": "photo",
+    "id": "rome-first-20250414-001"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "rome-first-20250414-002"
+     },
+     {
+      "id": "rome-first-20250414-007"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "rome-first-20250414-006"
+     },
+     {
+      "id": "rome-first-20250414-004"
+     },
+     {
+      "id": "rome-first-20250414-003"
+     }
+    ],
+    "maxVh": 1000.0
+   }
+  ],
+  "april-21": [
+   {
+    "kind": "label",
+    "text": "APRIL 21, 2025, THE DAY POPE FRANCIS DIED"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "rome-second-20250421-003"
+     },
+     {
+      "id": "rome-second-20250421-006"
+     },
+     {
+      "id": "rome-second-20250421-005"
+     }
+    ],
+    "maxVh": 1000.0
+   }
+  ],
+  "rome-street": [
+   {
+    "kind": "label",
+    "text": "Rome"
+   },
+   {
+    "kind": "photo",
+    "id": "rome-first-20250413-019"
+   }
+  ],
+  "florence": [
+   {
+    "kind": "slot",
+    "name": "duomo-pass"
+   },
+   {
+    "kind": "photo",
+    "id": "florence-20250215-009"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "florence-20250215-010"
+     },
+     {
+      "id": "florence-20250215-008"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "florence-20250215-004"
+     },
+     {
+      "id": "florence-20250215-006"
+     }
+    ],
+    "maxVh": 1000.0
+   }
+  ],
+  "florence-street": [
+   {
+    "kind": "label",
+    "text": "Florence"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "florence-20250216-003"
+     },
+     {
+      "id": "florence-20250215-001"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "florence-20250215-002"
+     },
+     {
+      "id": "florence-20250216-001"
+     },
+     {
+      "id": "florence-20250217-001"
+     }
+    ],
+    "maxVh": 1000.0
+   }
+  ],
+  "jerusalem": [
+   {
+    "kind": "slot",
+    "name": "lights"
+   }
+  ],
+  "holy-sepulchre": [
+   {
+    "kind": "photo",
+    "id": "jerusalem-20250208-006"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "jerusalem-20250207-009"
+     },
+     {
+      "id": "jerusalem-20250207-008"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "jerusalem-20250207-012"
+     },
+     {
+      "id": "jerusalem-20250208-004"
+     }
+    ],
+    "maxVh": 96.0
+   }
+  ],
+  "western-wall": [
+   {
+    "kind": "label",
+    "text": "The Western Wall"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "jerusalem-20250207-004"
+     },
+     {
+      "id": "jerusalem-20250209-004"
+     },
+     {
+      "id": "jerusalem-20250207-003"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "jerusalem-20250207-002"
+     },
+     {
+      "id": "jerusalem-20250207-011"
+     }
+    ],
+    "maxVh": 1000.0
+   }
+  ],
+  "old-city": [
+   {
+    "kind": "label",
+    "text": "The Old City"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "jerusalem-20250207-001"
+     },
+     {
+      "id": "jerusalem-20250207-006"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "jerusalem-20250207-010"
+     },
+     {
+      "id": "jerusalem-20250208-003"
+     },
+     {
+      "id": "jerusalem-20250209-001"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "jerusalem-20250208-001"
+     },
+     {
+      "id": "jerusalem-20250209-002"
+     },
+     {
+      "id": "jerusalem-20250209-005"
+     }
+    ],
+    "maxVh": 1000.0
+   }
+  ],
+  "elsewhere": [
+   {
+    "kind": "photo",
+    "id": "vienna-20250331-001"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "barcelona-20250310-003"
+     },
+     {
+      "id": "barcelona-20250310-001"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "vienna-20250203-001"
+     },
+     {
+      "id": "mallorca-20250407-001"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "brussels-20250124-001"
+     },
+     {
+      "id": "georgia-20250330-001"
+     }
+    ],
+    "maxVh": 1000.0
+   }
+  ],
+  "ending": [
+   {
+    "kind": "slot",
+    "name": "ending"
+   }
+  ],
+  "colophon": [
+   {
+    "kind": "slot",
+    "name": "colophon"
+   }
+  ]
+ }
+}

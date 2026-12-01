@@ -46,17 +46,6 @@
       }
     },
     {
-      "id": "hallstatt-apr-20250427-006",
-      "file": "DSC_7279_camera.jpg",
-      "utc": "2025-04-27T15:33:05Z",
-      "local": "17:33:05",
-      "sun": {
-        "geometric_alt_deg": 25.43,
-        "apparent_alt_deg": 25.46,
-        "az_deg": 263.0
-      }
-    },
-    {
       "id": "hallstatt-apr-20250427-013",
       "file": "DSC_7287.jpg",
       "utc": "2025-04-27T15:35:24Z",
@@ -142,6 +131,7 @@
         "sha256": "d538ff90de90baf9",
         "local": "17:33:05",
         "sun_geometric_alt_deg": 25.43,
+        "carried": "not in the content set; its instant carried over from the last record",
         "boxes": {
           "high": {
             "box": [0.02,0.02,0.4,0.08],

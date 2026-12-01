@@ -22,7 +22,7 @@ import { CALL_BOTTOM_VH } from './_arrival';
 const room = abiskoRoom();
 const first = displayable().filter((p) => p.id === PHOTO.tree);
 const amb = initialAmbient(room, first);
-const title = 'Abisko · Photography · Jack Riddle';
+const title = `${abiskoRoom().title} · Photography · Jack Riddle`;
 // The aurora's colours, seeded from Jack's aurora photographs' own swatches (content.json): the most
 // saturated green and the most saturated blue-green among them. Pink, red and violet have no swatch in
 // his frames; they come from the emission lines' hues (N2 lower border, 630 nm oxygen tops, N2+ blue
@@ -234,7 +234,7 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.hole,
     transition: opacity 300ms ease;
   }
   /* The ice's title: "Click the ice", a modest note at the top of the white page (Jack, October 2: smaller
-     and higher, in line with the rail's "Abisko" and only slightly larger than it). The same serif as the
+     and higher, in line with the rail's title and only slightly larger than it). The same serif as the
      rail's title, in the day's ink (_day.ts sets the ink: where the bank is still the title can be on white
      before the room's ink has turned).
      - It is in the page (data-still), --call-bottom above the gap's foot, and scrolls with the page as any words do

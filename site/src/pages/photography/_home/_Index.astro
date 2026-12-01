@@ -250,7 +250,7 @@ const countOf = (s: Scene) => ROOMS[s.cover.room].count;
             const [where, dates] = lineParts(s.cover.line);
             return (
               <figure class="idx__cell" data-index={s.cover.id} data-kind={s.cover.kind} data-photo={p.id} style={`grid-column:${i + 1};--accent:${s.accent}`}>
-                <a class="idx__open" href={hrefOf(s)} data-open={door ? undefined : p.id} aria-label={door ? `Enter ${s.cover.title}` : `${s.alt}, open full size`}>
+                <a class="idx__open" href={hrefOf(s)} data-open={door ? undefined : p.id} aria-label={door ? `Enter ${s.cover.roomTitle}` : `${s.alt}, open full size`}>
                   <span class="idx__frame" style={`aspect-ratio:${p.width}/${p.height};background:${p.renditions.lqip_hex}`}>
                     <picture>
                       <source type="image/avif" srcset={srcset(p, 'avif')} sizes={sizesOf(row, c)} />
@@ -263,7 +263,7 @@ const countOf = (s: Scene) => ROOMS[s.cover.room].count;
                   <span class="idx__top">
                     <span class="idx__name">{s.cover.title}</span>
                     {door && countOf(s) !== null && <span class="idx__count">{countOf(s)} photographs</span>}
-                    {door && <a class="idx__enter" href={s.cover.href} aria-label={`Enter ${s.cover.title}`}>Enter</a>}
+                    {door && <a class="idx__enter" href={s.cover.href} aria-label={`Enter ${s.cover.roomTitle}`}>Enter</a>}
                   </span>
                   <span class="idx__line">{where}<span class="nb">{dates}</span></span>
                 </figcaption>

@@ -49,12 +49,14 @@ export interface PairConfig {
  * (a story).
  */
 export type RoomItem =
-  | { kind: 'photo'; id: string; size?: 'full' | 'small' | 'sky' }
+  | ({ kind: 'photo'; id: string; size?: 'full' | 'small' | 'sky' } & Placed)
   | { kind: 'toggle'; ids: [string, string]; title: string }
   | { kind: 'duo'; ids: [string, string] }
   /** maxVh: the row's height cap (default 72vh); the Abisko ending uses a taller pair. */
-  | { kind: 'row'; cells: RowCell[]; maxVh?: number }
-  | { kind: 'slot'; name: string }
+  | ({ kind: 'row'; cells: RowCell[]; maxVh?: number } & Placed)
+  /** end: the room's ending, always the last thing before its last section; stays: its scene is its section's own, always
+   *  the section's first or last item (arrange.ts) */
+  | { kind: 'slot'; name: string; end?: boolean; stays?: 'first' | 'last' }
   /** A small-caps divider inside a section ("The dogs, 23 March"). */
   | { kind: 'label'; text: string };
 
@@ -63,7 +65,17 @@ export type RoomItem =
  * row's height, bottom-aligned), or a slot the page fills (a video) with its aspect.
  * The cells of a row share one height: each is as wide as its aspect ratio asks.
  */
-export type RowCell = { id: string; small?: boolean; under?: RowUnder | RowUnderPhoto } | { slot: string; ar: number };
+export type RowCell = { id: string; small?: boolean; scale?: number; under?: RowUnder | RowUnderPhoto } | { slot: string; ar: number; scale?: number };
+
+/**
+ * A photograph or a row at a width of its own (the arranging page, tools/arrange): a share of the column inside its
+ * margins, centred unless it says a side. Desktop only; on a phone it is as wide as any other. A cell's `scale` is its
+ * share of its row's height.
+ */
+export interface Placed {
+  w?: number;
+  align?: 'left' | 'right';
+}
 
 /**
  * A second photograph stacked under a photo in its row cell (the Sand to sea room: the 1,549 px blue eyes strip under
@@ -94,6 +106,8 @@ export const photoSizes = (room: Pick<RoomConfig, 'map' | 'basemap'>): string =>
 /** A stretch of the scroll. A section with a trip is a visit: it gets the visit's dates as its heading and a rail link. */
 export interface RoomSection {
   id: string;
+  /** the part's name on the arranging page (tools/arrange), where its id no longer says what it holds */
+  name?: string;
   trip?: string;
   /** The section's small-caps divider, when it is not a visit's dates ("20 March 2025", "The lights"). */
   label?: string;
@@ -116,6 +130,15 @@ export interface RoomSection {
    * (default 70vh) and a slot the page fills inside it (the Abisko blue hour holds a sky band).
    */
   gap?: { vh?: number; slot?: string; dusk?: RoomDusk };
+  /** The section this one's passage is drawn out of: it comes straight after it, whatever the order (arrange.ts). */
+  follows?: string;
+  /**
+   * The slot whose passage draws this section's photographs (the Barcelona rows inside the Sand to sea room's greening):
+   * Room renders no section for it and the viewer does not step through it; the page's component reads its items
+   * (arrange.ts, sectionItems). It stands in the layout where it comes in the scroll, before the section whose gap
+   * holds the passage, and holds photographs and rows of photographs only.
+   */
+  drawnIn?: string;
   items: RoomItem[];
 }
 
@@ -154,7 +177,7 @@ export interface RoomConfig {
   /** Other versions of this room to compare with; shown only in a local build. */
   variants?: RoomVariantLink[];
   /** A second name under the title (the Abisko room: the Northern Sámi name), with its language tag. */
-  titleNote?: { text: string; lang: string };
+  titleNote?: { place?: string; text: string; lang: string };
   /** Names written on the relief map's water, at a point in the water, in each name's language. */
   mapLabels?: { lon: number; lat: number; parts: { text: string; lang: string }[] }[];
   /** A room with grounds may hold its night ground darker than the ambient's clamps (the Abisko nights). */
@@ -244,11 +267,12 @@ export function resolvePair(pair: PairConfig, sets: readonly RoomSet[]): [Photo,
 /**
  * The room's layout, checked against what may be shown. Without a layout: one section
  * per visit holding its photos, then each pair as a toggle. With one: every photo it
- * names must be shown in this room (a trip of the room, displayable), and a photo may
- * appear once, except as the second side of a toggle.
+ * names must be shown in this room (a trip of the room, displayable; or a guest, moved in
+ * from another room on the arranging page), and a photo may appear once, except as the
+ * second side of a toggle.
  */
-export function roomLayout(room: RoomConfig, sets: readonly RoomSet[]): RoomSection[] {
-  const shown = new Map(sets.flatMap((s) => s.photos).map((p) => [p.id, p]));
+export function roomLayout(room: RoomConfig, sets: readonly RoomSet[], guests: readonly Photo[] = []): RoomSection[] {
+  const shown = new Map([...sets.flatMap((s) => s.photos), ...guests].map((p) => [p.id, p]));
   if (!room.layout) {
     const out: RoomSection[] = sets.map((s) => ({
       id: `visit-${s.trip.id}`,
@@ -269,13 +293,15 @@ export function roomLayout(room: RoomConfig, sets: readonly RoomSet[]): RoomSect
     seen.add(id);
   };
   for (const sec of room.layout) {
+    if (sec.drawnIn && sec.items.some((it) => (it.kind === 'row' ? it.cells.some((c) => 'slot' in c || c.under) : it.kind !== 'photo'))) throw new RoomConfigError(`room ${room.id}: section ${sec.id} is drawn in ${sec.drawnIn} and holds photographs and rows of photographs only`);
     if (sec.trip && !sets.some((s) => s.trip.id === sec.trip)) throw new RoomConfigError(`room ${room.id}: section ${sec.id} names trip ${sec.trip}, which has nothing to show`);
     for (const it of sec.items) {
       if (it.kind === 'photo') use(it.id);
       else if (it.kind === 'duo') it.ids.forEach((id) => use(id));
       else if (it.kind === 'row') {
         // (six: the Sand to sea headscarves, one series of five portraits, and the worm-walk clip at their size)
-        if (it.cells.length < 2 || it.cells.length > 6) throw new RoomConfigError(`room ${room.id}: a row holds two to six cells`);
+        // (one: a clip left alone by the arranging page)
+        if ((it.cells.length < 2 && !it.cells.some((c) => 'slot' in c)) || !it.cells.length || it.cells.length > 6) throw new RoomConfigError(`room ${room.id}: a row holds two to six cells`);
         for (const c of it.cells) if ('id' in c) {
           use(c.id);
           if (c.under && 'id' in c.under) use(c.under.id);
@@ -290,13 +316,13 @@ export function roomLayout(room: RoomConfig, sets: readonly RoomSet[]): RoomSect
   return room.layout;
 }
 
-/** Photo ids in scroll order, each once: the viewer's order. */
+/** Photo ids in scroll order, each once: the viewer's order (a section drawn inside a passage is not stepped through). */
 export function scrollOrder(layout: readonly RoomSection[]): string[] {
   const out: string[] = [];
   const add = (id: string) => {
     if (!out.includes(id)) out.push(id);
   };
-  for (const sec of layout)
+  for (const sec of layout.filter((s) => !s.drawnIn))
     for (const it of sec.items) {
       if (it.kind === 'photo') add(it.id);
       else if (it.kind === 'duo') it.ids.forEach(add);

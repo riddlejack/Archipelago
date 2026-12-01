@@ -111,20 +111,6 @@
         "altitude_deg": 49.02
       },
       {
-        "id": "australia-20260317-007",
-        "title": "The swell in ranks",
-        "utc": "2026-03-17T03:54:51Z",
-        "local": "2026-03-17T14:54:51+11:00",
-        "time_source": "manual",
-        "place": {
-          "lat": -38.66574,
-          "lon": 143.10472,
-          "confidence": "derived"
-        },
-        "azimuth_deg": 329.36,
-        "altitude_deg": 48.58
-      },
-      {
         "id": "australia-20260317-008",
         "title": "The stacks along the coast",
         "utc": "2026-03-17T03:58:04Z",
@@ -291,20 +277,6 @@
         },
         "azimuth_deg": 309.28,
         "altitude_deg": 40.08
-      },
-      {
-        "id": "australia-20260317-019",
-        "title": "An arch in the sea",
-        "utc": "2026-03-17T05:05:49Z",
-        "local": "2026-03-17T16:05:49+11:00",
-        "time_source": "manual",
-        "place": {
-          "lat": -38.64833,
-          "lon": 143.06885,
-          "confidence": "derived"
-        },
-        "azimuth_deg": 308.16,
-        "altitude_deg": 39.42
       },
       {
         "id": "australia-20260317-020",

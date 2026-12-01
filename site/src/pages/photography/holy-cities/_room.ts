@@ -18,7 +18,7 @@
 import type { RoomConfig, RoomItem, RoomSection } from '../../../components/room/room';
 import type { Oklch } from '../../../lib/ambient';
 
-export const TITLE = 'Holy Cities';
+export const TITLE = 'Psalm'; // the room's name (Jack, November 29; Holy Cities until then)
 
 export const PHOTO = {
   // the dome of St Peter's from below: leads "The dome" (the room's opener until October 9, 2026, and still the old
@@ -35,14 +35,14 @@ export const PHOTO = {
   prayerShawl: 'jerusalem-20250209-004', // DSC_7556
   threeMen: 'jerusalem-20250207-003', // DSC_7140
   handOnWall: 'jerusalem-20250207-002', // DSC_7030
-  manOnPhone: 'jerusalem-20250207-011', // DSC_7173, Jack's edit, November 27
+  manOnPhone: 'jerusalem-20250207-011', // DSC_7173, Jack's edit, November 29
   // Rome and the Vatican: Palm Sunday, 13 April
   cardinals: 'rome-first-20250413-017', // DSC_6994, Jack's edit, November 27 (a frame beside DSC_6992)
   facade: 'rome-first-20250413-001', // DSC_6834, Jack's edit of November 27 in the camera JPEG's frame (4 + 3 edge columns padded): the room's opener (OPENER below), not in Palm Sunday's rows
   foldingPalm: 'rome-first-20250413-013', // DSC_6838, Jack's edit, November 27
   cameraman: 'rome-first-20250413-014', // DSC_6917, Jack's edit, November 27
   throughPalms: 'rome-first-20250413-015', // DSC_6943, Jack's edit, November 27
-  crowdWithPalms: 'rome-first-20250413-016', // DSC_6944, Jack's edit, November 27
+  crowdWithPalms: 'rome-first-20250413-016', // DSC_6944, Jack's edit, November 29
   redStoles: 'rome-first-20250413-004', // DSC_6925, the full frame
   popeFrancis: 'rome-first-20250413-008', // DSC_7038-2, the full frame
   squareFull: 'rome-first-20250413-009', // DSC_7086, camera JPEG
@@ -51,30 +51,26 @@ export const PHOTO = {
   insideDome: 'rome-first-20250414-002', // DSC_7143, camera JPEG
   squareFromTop: 'rome-first-20250414-004', // DSC_7159, camera JPEG
   romeFromTop: 'rome-first-20250414-003', // DSC_7158, camera JPEG
-  porticoCeiling: 'rome-first-20250414-005', // IMG_1765, the phone's DNG read in place (its own rendering)
   domeFromGardens: 'rome-first-20250414-006', // DSC_7194, camera JPEG
   museumStair: 'rome-first-20250414-007', // DSC_7201, camera JPEG
   // Rome and the Vatican: 21 April
-  nunsLeft: 'rome-second-20250421-002', // DSC_7216, camera JPEG
   nunsRight: 'rome-second-20250421-003', // DSC_7217, camera JPEG
-  bronzeDoor: 'rome-second-20250421-004', // DSC_7219, camera JPEG
+  bronzeDoor: 'rome-second-20250421-006', // DSC_7219, Jack's edit, November 29, black and white (4:5)
   altarRelief: 'rome-second-20250421-005', // DSC_7229, camera JPEG; place "the Vatican" only
   // Florence: the Duomo, 15 February
   coupleInCage: 'florence-20250215-009', // DSC_7682, Jack's edit, November 27
-  domeFromAcross: 'florence-20250215-008', // DSC_7666, Jack's edit, November 27
+  domeFromAcross: 'florence-20250215-008', // DSC_7666, Jack's edit, November 29
   lantern: 'florence-20250215-004', // DSC_7672
   flank: 'florence-20250215-006', // DSC_7703 (place "Florence": looks taken from the ground; Jack placed three frames on the bell tower)
-  duomoFacade: 'florence-20250215-007', // DSC_7715 (place "Florence", the same reason)
+  duomoFacade: 'florence-20250215-010', // DSC_7715, Jack's edit, November 29, 4:5 (place "Florence", the same reason)
   // The street: Jerusalem, the Old City
   twoMenAtStall: 'jerusalem-20250207-001', // DSC_6951
   heartOfRoses: 'jerusalem-20250207-006', // DSC_7175
   greenCart: 'jerusalem-20250207-010', // DSC_7230
   marketChildren: 'jerusalem-20250208-003', // DSC_7397, Jack asked permission (choices page, October 3, 2026)
-  breadSeller: 'jerusalem-20250208-005', // DSC_7426
   outOfGate: 'jerusalem-20250209-001', // DSC_7524
   tealRobe: 'jerusalem-20250208-001', // DSC_7341
   handsRaised: 'jerusalem-20250209-002', // DSC_7537
-  blueScarf: 'jerusalem-20250209-003', // DSC_7538
   policeman: 'jerusalem-20250209-005', // DSC_7572-Enhanced-NR
   // The street: Rome, 13 April
   doorways: 'rome-first-20250413-019', // DSC_7104, Jack's edit, November 27; place "Rome" only
@@ -89,7 +85,7 @@ export const PHOTO = {
   busker: 'vienna-20250203-001', // DSC_6727
   // Elsewhere
   palmaCathedral: 'mallorca-20250407-001', // DSC_6721, camera JPEG
-  sagradaNave: 'barcelona-20250310-002', // IMG_1223
+  sagradaNave: 'barcelona-20250310-003', // IMG_1223, Jack's edit, November 29 (3:2)
   sagradaLight: 'barcelona-20250310-001', // IMG_1191, upright as a browser shows the file
   brusselsSteps: 'brussels-20250124-001', // DSC_6267, the Lightroom edit (412B4247), not the camera copy
   georgiaCliffChurch: 'georgia-20250330-001', // IMG_1510
@@ -104,26 +100,23 @@ export const COVER = PHOTO.domeFromBelow;
  *  (site/src/islands/holy-cities/def.ts, descent.photo). */
 export const OPENER = PHOTO.facade;
 
-// Photographs the page leaves out. None since October 29,
-// so the Old City's second row is four again. (The gallery is laid out at build time, so this is no query switch:
-// the list back to ['breadSeller'] leaves it out again.)
+// Photographs the page leaves out until Jack rules: none. (The gallery is laid out at build time, so this is no query
+// switch: a name in the list leaves its photograph out.)
 export const HOLD: readonly PhotoName[] = [];
 
 /**
  * Shown through the camera's own JPEG (the NEFs) or the phone's own rendering (the DNG) until Jack's edit lands
- * (Jack agreed on the choices page, October 3, 2026). The brief's RAW marks, all 21.
+ * (Jack agreed on the choices page, October 3, 2026). The brief's RAW marks, less those since
+ * replaced or cut.
  */
 export const STAND_INS: readonly string[] = [
   PHOTO.squareFull,
   PHOTO.insideDome,
   PHOTO.squareFromTop,
   PHOTO.romeFromTop,
-  PHOTO.porticoCeiling,
   PHOTO.domeFromGardens,
   PHOTO.museumStair,
-  PHOTO.nunsLeft,
   PHOTO.nunsRight,
-  PHOTO.bronzeDoor,
   PHOTO.altarRelief,
   PHOTO.palmaCathedral,
 ];
@@ -170,9 +163,11 @@ export const ROWS: readonly Part[] = [
         label: "APRIL 14, 2025 · ST. PETER'S",
         rows: [
           ['domeFromBelow'], // lead, full width: the dome from below (Jack's finished file)
-          ['insideDome', 'porticoCeiling'],
-          ['squareFromTop'], // alone, at full column width
-          ['domeFromGardens', 'romeFromTop', 'museumStair'], // the two talls either side of the wide
+          // the portico ceiling left the room (Jack, November 29): the two interiors stand together under the dome, then
+          // the square from the top alone at full column width, then the two from outside
+          ['insideDome', 'museumStair'],
+          ['squareFromTop'],
+          ['domeFromGardens', 'romeFromTop'],
         ],
       },
       {
@@ -180,7 +175,7 @@ export const ROWS: readonly Part[] = [
         heading: 'April 21',
         label: 'APRIL 21, 2025, THE DAY POPE FRANCIS DIED',
         rows: [
-          ['nunsLeft', 'nunsRight', 'bronzeDoor', 'altarRelief'], // the two nuns frames next to each other
+          ['nunsRight', 'bronzeDoor', 'altarRelief'], // the nuns' second frame left the room (Jack, November 29)
         ],
       },
       { anchor: 'rome-street', heading: 'Rome', label: null, rows: [['doorways']] }, // 13 April (the bridge at dusk left the room: Jack, November 27)
@@ -237,8 +232,9 @@ export const ROWS: readonly Part[] = [
         label: null,
         rows: [
           ['twoMenAtStall', 'heartOfRoses'], // twoMenAtStall: lead
-          ['greenCart', 'marketChildren', 'breadSeller', 'outOfGate'],
-          ['tealRobe', 'handsRaised', 'blueScarf', 'policeman'],
+          // the bread seller and the blue scarf left the room (Jack, November 29)
+          ['greenCart', 'marketChildren', 'outOfGate'],
+          ['tealRobe', 'handsRaised', 'policeman'],
         ],
       },
     ],
@@ -262,7 +258,7 @@ export const ROWS: readonly Part[] = [
 export const SLOTS: Readonly<Record<string, string>> = {};
 
 /** The next room after Holy Cities, for the lab pages; the room itself takes it from lib/next-room.ts (Jack's order, review 9). */
-export const NEXT_ROOM_TITLE = 'Wyoming';
+export const NEXT_ROOM_TITLE = 'Sage';
 export const NEXT_ROOM_HREF = '/photography/wyoming/';
 
 /** The note beside a camera frame's time (the brief, "Time and place"): never "confirmed", never "unconfirmed". */
@@ -323,7 +319,11 @@ const ground = (id: string): Pick<RoomSection, 'ground' | 'groundColor' | 'gap'>
 export const PASSAGES: Readonly<Record<string, string>> = { vatican: 'palms', florence: 'duomo-pass', jerusalem: 'lights' };
 /** Sections whose label is said by the title of the scene that opens them: no label is printed; the anchors stay. */
 const TITLED_BY_PASSAGE = new Set(['jerusalem', 'holy-sepulchre', 'vatican', 'palm-sunday', 'florence']);
-const passageBefore = (anchor: string): RoomItem[] => (PASSAGES[anchor] ? [{ kind: 'slot', name: PASSAGES[anchor] }] : []);
+// (its scene is laid over its own section: the arranging page moves it only with that)
+const passageBefore = (anchor: string): RoomItem[] => (PASSAGES[anchor] ? [{ kind: 'slot', name: PASSAGES[anchor], stays: 'first' }] : []);
+/** A section the scene before it arrives at: it comes straight after it, in whatever order. */
+const ARRIVED_AT: Readonly<Record<string, string>> = { 'palm-sunday': 'vatican', 'holy-sepulchre': 'jerusalem' };
+const follows = (id: string): Pick<RoomSection, 'follows'> => (ARRIVED_AT[id] ? { follows: ARRIVED_AT[id] } : {});
 
 const slotsAfter = (anchor: string): RoomItem[] =>
   Object.entries(SLOTS)
@@ -343,9 +343,9 @@ export function holyCitiesLayout(): RoomSection[] {
       continue;
     }
     const said = (g: RowGroup) => TITLED_BY_PASSAGE.has(g.anchor);
-    out.push({ id: part.anchor, ...(said(part) ? {} : { label: part.label ?? part.heading }), ...ground(part.anchor), items: [...passageBefore(part.anchor), ...rowItems(part.rows), ...slotsAfter(part.anchor)] });
+    out.push({ id: part.anchor, ...follows(part.anchor), ...(said(part) ? {} : { label: part.label ?? part.heading }), ...ground(part.anchor), items: [...passageBefore(part.anchor), ...rowItems(part.rows), ...slotsAfter(part.anchor)] });
     for (const sec of part.sections) {
-      out.push({ id: sec.anchor, ...ground(sec.anchor), items: [...(said(sec) ? [] : [{ kind: 'label', text: sec.label ?? sec.heading } as RoomItem]), ...rowItems(sec.rows), ...slotsAfter(sec.anchor)] });
+      out.push({ id: sec.anchor, ...follows(sec.anchor), ...ground(sec.anchor), items: [...(said(sec) ? [] : [{ kind: 'label', text: sec.label ?? sec.heading } as RoomItem]), ...rowItems(sec.rows), ...slotsAfter(sec.anchor)] });
     }
   }
   out.push({ id: 'ending', ...ground('ending'), items: [{ kind: 'slot', name: 'ending' }] });

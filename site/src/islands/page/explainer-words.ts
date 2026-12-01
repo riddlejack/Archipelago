@@ -57,7 +57,7 @@ export const CARDS: Card[] = [
       },
     },
     // the rooms' order in the film (tools/film/explainer/make.mjs, CUTS); the rooms keep their own names
-    captions: ['Elevation', 'Abisko', 'Arrakis', 'Holy Cities'],
+    captions: ['Summit', 'Aurora', 'Arrakis', 'Psalm'],
   },
 ];
 

@@ -47,6 +47,7 @@
 // Checks: window.__trip.state(); tools/page-checks/trip.mjs.
 import { WAKING } from './words';
 import { WIDTHS, shotIndex } from '../shot-width';
+import { canvasTakesRaw, setTone } from './trip-tone';
 import { warmOpener, warmRoomFilm, type Opener } from './warm-opener';
 
 /** One island's pictures, as components/Trip.astro hands them over. */
@@ -310,6 +311,9 @@ export function startTrips(): void {
   const off = store.get(KEY_OFF) === '0';
   const old = store.get(KEY_OFF) === 'old';
   const max = store.get(KEY_OFF) === null;
+  // ?triptone=0: the HEVC films as the canvas takes them (trip-tone.ts), as before November 30
+  const toned = new URLSearchParams(location.search).get('triptone') !== '0';
+  const isHevc = (film: string): boolean => /-hevc-\d+\.mp4/.test(film);
   // the screen's refresh (a dozen animation frames' median interval): a 144 Hz screen takes the 72 fps films
   let hz144 = false;
   void (async () => {
@@ -423,6 +427,7 @@ export function startTrips(): void {
     w = { film: m.film, asked: performance.now(), v, photo: null, photoSrc: ps };
     warm.set(i.id, w);
     void image(m.still, 'high');
+    if (toned && m.f.lens && isHevc(m.film)) void canvasTakesRaw();
     return w;
   };
   const photoOf = (w: Warm): Promise<HTMLImageElement | null> | null => (w.photoSrc ? (w.photo ??= image(w.photoSrc)) : null);
@@ -454,6 +459,8 @@ export function startTrips(): void {
       firstN?: number;
       lastN?: number;
       clock?: 'rvfc' | 'raf';
+      /** its canvas shown through the films' curve (trip-tone.ts) */
+      tone?: boolean;
       /** his photograph's rect where it was laid and the cut's (they differ only by the zoom: cover mode) */
       laid?: number[];
       cut?: number[];
@@ -528,6 +535,14 @@ export function startTrips(): void {
       trip.lastN = k;
     };
     const shown = cv ?? v;
+    // an HEVC film's picture, where this browser's canvas takes its values as they are (trip-tone.ts)
+    const el = cv;
+    if (toned && el && isHevc(trip.film))
+      void canvasTakesRaw().then((raw) => {
+        if (!raw || !isHevc(trip.film)) return;
+        trip.tone = true;
+        setTone(el, root, true);
+      });
     const pill = document.createElement('p');
     pill.className = 'trip__pill';
     pill.textContent = WAKING;
@@ -612,6 +627,8 @@ export function startTrips(): void {
               k = j;
               trip.down = f.sizes?.[j];
               trip.film = m.at(j);
+              trip.tone = undefined;
+              if (cv) setTone(cv, root, false);
               v.src = m.at(j);
               v.load();
               w.film = m.at(j);
@@ -883,6 +900,8 @@ export function startTrips(): void {
       if (p < 1) for (let k = 0, best = Infinity; k < st.n; k++) if (Math.abs(progressOf(st, k) - p) < best) (best = Math.abs(progressOf(st, k) - p)), (n = k);
       v.currentTime = (n + 0.5) / (m.f.fps ?? FPS);
       await new Promise((done) => v.addEventListener('seeked', done, { once: true }));
+      // (a film the trip shows as a video element too: this canvas stands for it)
+      if (toned && isHevc(m.film)) setTone(cv, root, await canvasTakesRaw());
       const g = cv.getContext('2d', { alpha: false })!;
       g.imageSmoothingQuality = 'high';
       const a = innerWidth / innerHeight;

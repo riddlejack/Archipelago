@@ -1,12 +1,13 @@
 ---
 // A photograph that sits inside a passage (the star trail in the night sky, the Barcelona row in the greening), outside
-// Room.astro's sections: the picture at its own aspect, filling its cell, never cropped, no link (Room's viewer steps
+// Room.astro's sections: the picture at its own aspect (or his crop's, arrange.ts), filling its cell, no link (Room's viewer steps
 // through the sections' photographs only). It stands for itself in the rail's caption (data-room-photo) and takes
 // hover and focus for it (data-hover-photo); its signature is read out, and shown under it on a phone.
-import { content, srcset, type Photo } from '../../../lib/content';
+import { content, displayable, srcset, type Photo } from '../../../lib/content';
 import { roomPhotos } from './_room';
 import { exposureParts, signature, signatureText } from '../../../components/room/room';
 import { frameBackground } from '../../../components/room/preview';
+import { cropped } from '../../../components/room/arrange';
 
 interface Props {
   id: string;
@@ -14,8 +15,10 @@ interface Props {
   cameraClockNote?: string;
 }
 const { id, sizes, cameraClockNote } = Astro.props;
-const p = roomPhotos().find((x) => x.id === id) as Photo | undefined;
-if (!p) throw new Error(`sand-to-sea: no photo ${id}`);
+// (a photograph of another room's, moved into the passage on the arranging page)
+const whole = (roomPhotos().find((x) => x.id === id) ?? displayable().find((x) => x.id === id)) as Photo | undefined;
+if (!whole) throw new Error(`sand-to-sea: no photo ${id}`);
+const p = cropped(whole);
 const trip = content.trips.find((t) => t.id === p.trip)!;
 const sig = signatureText(signature(p, trip, cameraClockNote));
 const largest = [...p.renditions.sizes].sort((a, b) => b.w - a.w)[0];

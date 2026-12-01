@@ -181,6 +181,8 @@ export interface CapeLifeOptions {
   /** the lighthouse's kerbed beds in the plan's frame, [x, z, the crown's radius]: no car parks where it would keep
    *  the bed's tree out (`blocks`), so no bed stands empty under a car */
   beds?: [number, number, number][];
+  /** the long exposure's light on the lighthouse, 0 to 1 (lamp2.ts, `?lamp2=1`): the people on its terraces take it too */
+  exposed?: unknown;
 }
 
 export interface CapeLife {
@@ -1246,6 +1248,10 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     m.aoNode = float(SKY_SHARE);
     m.emissiveNode = albedo.mul(vec3(...BOUNCE)).mul(capeDaylight);
   };
+  /** (`?lamp2=1`) a person on the terraces gathers the exposure's light as the walls behind them do */
+  const exposedTo = (m: THREE.MeshStandardNodeMaterial) => {
+    if (o.exposed) m.emissiveNode = (m.emissiveNode as N).add((m.colorNode as N).mul(vec3(0.1, 0.115, 0.14)).mul(o.exposed as N).mul(smoothstep(168.6 - o.sea, 169.6 - o.sea, positionWorld.y)));
+  };
   /** wrap the material's position setup: `place` assigns positionLocal and normalLocal (the gulls' way) */
   const placeWith = (m: THREE.Material, place: () => void) => {
     const mm = m as unknown as { setupPosition: (b: unknown) => unknown };
@@ -1867,6 +1873,7 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
         m.positionNode = positionLocal.add((attribute('mT', 'vec3') as N).mul(turn)).add((attribute('mS', 'vec3') as N).mul(shift))
           .add(vec3(0, (lifts as N).element(int(lk.z)), 0));
         lit(m, attribute('color', 'vec3') as N);
+        exposedTo(m);
         m.aoNode = float(SKY_SHARE).mul(lk.y);
         m.maskNode = dissolve(uFade);
         m.maskShadowNode = bool(true);
@@ -1897,6 +1904,7 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
       if (strolling.length) {
         const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0 });
         lit(m, attribute('color', 'vec3') as N);
+        exposedTo(m);
         const j2: N = attribute('j2', 'vec4') as N;
         m.aoNode = float(SKY_SHARE).mul(j2.w);
         m.maskNode = dissolve(uFade.mul(float(1).sub(uGone)));

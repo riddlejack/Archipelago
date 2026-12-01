@@ -18,12 +18,12 @@
 // in every browser, the stretches left open).
 import { createCaterpillar } from '../../lab/_wyoming-caterpillar';
 import { NO_WEBGPU, roomGpu, roomGpuAnswer, startRoom } from '../../lab/_wyoming-room';
-import { mountFilm } from '../../lab/_wyoming-room-film';
+import { mountFilm, windowGuess } from '../../lab/_wyoming-room-film';
 import { setEvening } from '../../lab/_wyoming-room-night';
 import { createInks, DARK, frameRGB, LIGHT, lum, measure } from './_ink';
 import { mountEdge } from './_edge';
 import { mountAir, type Air } from './_air';
-import { BEND_POSE } from '../../../islands/wyoming/bend';
+import { BEND_BAND, BEND_POSE } from '../../../islands/wyoming/bend';
 
 /** (site-jjr) the air over the river under the rail (_air.ts): its blur (px) and its veil (the day's pale, alpha) */
 const AIR_BLUR = 16, AIR_VEIL = 0.3;
@@ -69,6 +69,9 @@ function lateYes(root: HTMLElement, q: URLSearchParams): void {
     mountGround(root, q, () => false, Promise.resolve());
   });
 }
+
+/** the sage's start past the river's end, windows, at most (0.7 at 2000x1200 with the strip at the river's end) */
+const SAGE_MOST = 0.75;
 
 /** (site-q7y, November 6, 2026; WOW) HIS FAMILY ON THE RIDE. Jack: "If we could have my family (my sister, my stepmom,
  *  my dad, the people who are prominently featured in the photographs), and then model out our horses and have us kind
@@ -231,11 +234,17 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
   // the rail's ground under its words on the first screen: the plain tone (rgb(111, 106, 85)), then the photograph
   const frame = frameRGB(), frameY = lum(frame[0], frame[1], frame[2]);
   const plain = { top: 0, h: window.innerHeight, lo: frameY, hi: frameY, sl: 1, sd: 0, mean: frame };
+  /** (November 30) the photograph over the whole window: its 16:9 band filling it, the frame the move's films begin on
+   *  (with his whole 3:2 frame filling it instead, the film's first frame was 6.7% larger at 2000 x 1200, and 63 px
+   *  lower at 1920 x 1080, than the photograph dissolving over it). `iw`: the picture's own width, px */
+  const whole = (W: number, H: number, iw: number): { s: number; x0: number; y0: number } => {
+    const r = iw / BEND_BAND.width, s = Math.max(W / (BEND_BAND.width * r), H / (BEND_BAND.height * r));
+    return { s, x0: (W - iw * s) / 2, y0: H / 2 - (BEND_BAND.top + BEND_BAND.height / 2) * r * s };
+  };
   const coverBand = (full: boolean): void => {
     if (!inks) return;
     if (!full || !cover.naturalWidth) return inks.setCover(plain);
-    const W = window.innerWidth, H = window.innerHeight, s = Math.max(W / cover.naturalWidth, H / cover.naturalHeight);
-    const x0 = (W - cover.naturalWidth * s) / 2, y0 = (H - cover.naturalHeight * s) / 2;
+    const W = window.innerWidth, H = window.innerHeight, { s, x0, y0 } = whole(W, H, cover.naturalWidth);
     inks.setCover(measure(cover, -x0 / s, -y0 / s, railW / s, H / s, 0, H) ?? plain);
   };
   coverBand(false);
@@ -244,13 +253,15 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
   const grow = async (full: boolean): Promise<void> => {
     const run = ++growRun;
     for (const a of anims.splice(0)) a.cancel();
-    if (!figure || railW <= 0 || !cover.naturalWidth) return;
+    // (December 1) a phone grows too: its photograph stands under the title, 190 px down a 390 x 844 window, and the
+    // move's film begins on the band over the whole window, so without the grow the two never lined up (on main as
+    // well; with his 3:2 cover the band was 18% smaller besides). ?phonegrow=0: as before
+    if (!figure || !cover.naturalWidth || (railW <= 0 && q.get('phonegrow') === '0')) return;
     const W = document.documentElement.clientWidth, H = document.documentElement.clientHeight, iw = cover.naturalWidth, ih = cover.naturalHeight;
     // the column the photograph stands in: from the rail's right to the window's, or capped and centred between them
     // on a wide window (call 8c: Room.astro, --col-x)
     const c = scroll.getBoundingClientRect(), colL = c.left, colW = c.width;
-    const s0 = Math.max(W / iw, H / ih), s1 = Math.max(colW / iw, H / ih);
-    const x0 = (W - iw * s0) / 2, y0 = (H - ih * s0) / 2;
+    const { s: s0, x0, y0 } = whole(W, H, iw), s1 = Math.max(colW / iw, H / ih);
     // where the column's block stands in the window (under the site bar, components/SiteBar.astro: 56 px down at the top)
     const top0 = figure.parentElement ? Math.round(figure.parentElement.getBoundingClientRect().top) : 0;
     // over the window, the picture laid out at its whole-window size; `rest` puts both where the column shows them
@@ -267,7 +278,7 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
       if (clipR > 0) for (const f of k) f.clipPath = f.transform === 'none' ? 'inset(0px 0px 0px 0px)' : `inset(0px ${clipR}px 0px 0px)`;
       return k;
     };
-    if (!full && panel) panel.hidden = false;
+    if (!full && panel && railW > 0) panel.hidden = false;
     shade(full);
     if (full) coverBand(true);
     if (!still) {
@@ -302,11 +313,24 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
   // the river ends where the bank's rows begin: the water's east edge, at the photographs' right edge (it runs
   // obliquely: further left it ends sooner, under the fishing row), arrives just above the caterpillar's slot
   const cat = scroll.querySelector<HTMLElement>('[data-slot="caterpillar"]');
-  const waterEnd = cat && desktop ? { x: col.right - 24, y: cat.getBoundingClientRect().top + scrollY - 24 } : undefined;
+  // (November 30: at the place the arrival's films were recorded for, whatever the rows above it or wherever Jack puts
+  // the strip. The river's end sets the ground's top, v0, and a film plays only where the window's part of it is inside
+  // its frame: with the strip further down, the move into the river fell back to the live draw. A strip above it ends
+  // the river there, as before: the twig is never over water.)
+  const catTop = ((r) => (r && r.height > 0 ? r.top + scrollY - 24 : Infinity))(cat?.getBoundingClientRect());
+  const recorded = desktop ? windowGuess().waterEnd : undefined;
+  const waterEnd = recorded && { x: col.right - 24, y: Math.min(catTop, recorded.y) };
   // the ordinary sage begins under the caterpillar photograph (the frame after the strip), a little past its middle:
   // the open band the drawn caterpillar crosses holds the cleared bank and its few big shrubs, and nothing else
-  const catPhoto = cat?.nextElementSibling?.querySelector<HTMLElement>('img');
-  const sageLine = catPhoto && desktop ? ((r) => (r.height > 0 ? r.top + scrollY + r.height * 0.55 : undefined))(catPhoto.getBoundingClientRect()) : undefined;
+  // (the next photograph down the page, if it stands close under the strip)
+  const catPhoto = cat && [...scroll.querySelectorAll<HTMLElement>('figure.photo img')].find((i) => cat.compareDocumentPosition(i) & Node.DOCUMENT_POSITION_FOLLOWING && i.getBoundingClientRect().top - cat.getBoundingClientRect().bottom < 400);
+  // (at most SAGE_MOST windows past the river's end, or a strip far down the room would leave the rows above it bare)
+  const sageMost = waterEnd ? waterEnd.y + SAGE_MOST * document.documentElement.clientHeight : Infinity;
+  const sageLine = !desktop ? undefined : ((r) => (r && r.height > 0 ? Math.min(sageMost, r.top + scrollY + r.height * 0.55) : Number.isFinite(sageMost) ? sageMost : undefined))(catPhoto?.getBoundingClientRect());
+  // (November 30: past the bank the strip is in the sage itself, and its twig, its words and he were lost in the bushes:
+  // the sage is kept out of the strip there, as it is out of the bank. ?catbare=0: not)
+  const bare = cat && q.get('catbare') !== '0' ? ((r) => (r.height > 0 && r.bottom + scrollY > (sageLine ?? 0) ? { x0: r.left, y0: r.top + scrollY - 6, x1: r.right, y1: r.bottom + scrollY + 6 } : undefined))(cat.getBoundingClientRect()) : undefined;
+  if (bare && cat) cat.dataset.wyBare = '';
   // the ride's title, in the scene: its ink from the painted ground under its words. At its size 3:1 is the measure:
   // the light ink keeps that on ground whose luminance is under 0.287, so light unless the ground's mean is over it
   const titleEl = scroll.querySelector<HTMLElement>('[data-wy-title]');
@@ -388,11 +412,13 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
         call.dataset.on = '';
       }
       // (tenth builder; at his third scroll he noted that all his photographs were taken by day) No night on the page. The ground
-      // is full day to the foot of the row that holds "Talking with a wrangler" (the last row before the fire's open
-      // stretch); from there the sun gets lower, and it is sunset a little above the fire and stays so to the foot.
+      // is full day to the ride's foot (its last block, over the fire's open stretch: "Talking with a wrangler" until
+      // Jack cut it, November 29; the gate's range drawn now); from there the sun gets lower, and it is sunset a little
+      // above the fire and stays so to the foot.
       // ?night=full: the evening as first built (low sun, sunset, dusk, night under the moon).
-      const talk = [...scroll.querySelectorAll<HTMLImageElement>('figure.photo img')].filter((i) => /talking with a wrangler/i.test(i.alt)).pop();
-      const from = talk ? talk.getBoundingClientRect().bottom + scrollY : top;
+      // (the last photograph or the gate's range above the fire's stretch, in whatever part: the arranging page)
+      const last = [...scroll.querySelectorAll<HTMLElement>('figure.photo img, [data-gatepen]')].map((e) => e.getBoundingClientRect()).filter((b) => b.height > 0 && b.bottom + scrollY <= top + 1).map((b) => b.bottom + scrollY);
+      const from = last.length ? Math.max(...last) : top;
       const to = Math.max(from + 0.4 * H, fire.y - 0.12 * H);
       // (site-u2c, November 6, 2026; TASTE) THE SUNSET UNDER THE FIRE'S PHOTOGRAPHS. The sunset holds to the foot, so
       // the ground beside and between the eight family photographs of the fire was its full, saturated orange. His
@@ -402,7 +428,7 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
       // clearing, and the foot, where the ending's recording is graded to the sunset); ?wysun=open: the low sun under
       // the rows, the sunset only in the open stretches; ?wysun=full: the sunset everywhere, as before. Each change
       // is ramped over a quarter window either side of the rows' edges, by the page's place (no clock).
-      const rows = [...scroll.querySelectorAll<HTMLElement>('#fire figure.photo')].map((f) => f.getBoundingClientRect()).filter((b) => b.height > 0);
+      const rows = [...scroll.querySelectorAll<HTMLElement>('figure.photo')].map((f) => f.getBoundingClientRect()).filter((b) => b.height > 0 && b.top + scrollY >= top - 1);
       const sun = q.get('wysun') ?? 'half';
       const cap = rows.length && (sun === 'half' || sun === 'open')
         ? { y0: Math.min(...rows.map((b) => b.top)) + scrollY, y1: Math.max(...rows.map((b) => b.bottom)) + scrollY, stage: sun === 'open' ? 1 : 1.5, ramp: 0.25 * H }
@@ -431,7 +457,7 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
     const islandEl = document.getElementById('island');
     const LAND_DEG = 4.7;
     const horizon = (): number => {
-      const H = window.innerHeight, f = BEND_POSE.focalPx * Math.max(window.innerWidth / BEND_POSE.width, H / BEND_POSE.height);
+      const H = window.innerHeight, f = BEND_POSE.focalPx * Math.max(window.innerWidth / BEND_BAND.width, H / BEND_BAND.height);
       // (pitch under 0 looks down: the horizon above the middle); then up to where the land begins
       return H / 2 + f * Math.tan((BEND_POSE.pitch * Math.PI) / 180) - f * Math.tan((LAND_DEG * Math.PI) / 180);
     };
@@ -503,6 +529,7 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
     rail: railW > 0 ? words : undefined,
     waterEnd,
     sageLine,
+    bare,
     // (r10-wymount) the room starts while the arrival's move is still running on the compositor (afterLaunch): a
     // scroll kept from the arrival, or made in it, grows the photograph once the overlay has gone, not under it
     grow: arrived ? async (full: boolean) => { await arrived; return grow(full); } : grow,
@@ -856,15 +883,15 @@ export function mountWyoming(): void {
       let timer = 0;
       // (site-676, November 6, 2026) THE FIRE'S HOUR. Through the fire's open stretch the ground goes to the sunset
       // and the fire is lit (lab/_wyoming-room-night.ts), with no photograph in view, so the rail held the last one
-      // named, the ride's "Talking with a wrangler" (8 August, 3:44 pm, the sun 50° up) over the sunset light. While
+      // named, the ride's last (8 August, the sun 50° up) over the sunset light. While
       // the window's middle is in that stretch the rail shows the hour of the first photograph under it, the fire's
       // (DSC_8480, "Branding a boot": 10 August 2025, 7:31:44 pm MDT by its corrected time), under its own heading;
       // the fire's rows then name their own. Jack: "the sun getting lower and then turning into sunset with that
       // illumination on the sagebrush should kind of happen around the time we're getting to the campfire."
       // (2026-10-09-wyoming-room-review:89) ?firehour=0: as before.
       const fireOpen = q.get('firehour') === '0' ? null : root.querySelector<HTMLElement>('[data-slot="open-fire"]');
-      const fireIds = new Set([...root.querySelectorAll<HTMLElement>('#fire figure[data-photo]')].map((f) => f.dataset.photo ?? ''));
-      const fireFirst = root.querySelector<HTMLElement>('#fire figure[data-photo]')?.dataset.photo ?? '';
+      const fireIds = new Set([...root.querySelectorAll<HTMLElement>('figure[data-photo]')].filter((f) => fireOpen && fireOpen.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING).map((f) => f.dataset.photo ?? ''));
+      const fireFirst = [...fireIds][0] ?? '';
       const fireMs = times[fireFirst];
       const inFire = (): boolean => {
         if (!fireOpen || fireMs === undefined || fireIds.has(root.dataset.active ?? '')) return false;

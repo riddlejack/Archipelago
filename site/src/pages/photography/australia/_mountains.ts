@@ -108,7 +108,7 @@ function mountGround(hosts: LayerHosts, data: Payload, fogDark: () => boolean) {
     const a: { y: number; min: number }[] = [];
     const top = docY('#mountains', 0);
     const u9 = docY('[data-visit] figure[data-photo="australia-20260319-001"]');
-    const u8 = docY('[data-visit] figure[data-photo="australia-20260319-002"]');
+    const u8 = docY('[data-visit] figure[data-photo="australia-20260319-004"]');
     const foot = docY('#mountains', 1);
     const end = document.documentElement.scrollHeight;
     if (top !== null) a.push({ y: top, min: minutesOf('16:28') });

@@ -176,7 +176,7 @@ export const COLOPHON: Group[] = [
   },
   {
     id: 'sand-to-sea',
-    title: 'Arrakis',
+    title: 'Mallorca',
     credits: [
       {
         work: 'Modelo Digital del Terreno MDT05, 5 m',
@@ -339,7 +339,7 @@ export const COLOPHON: Group[] = [
         by: 'JamesOC',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'Single wingbeats (the Australia room\'s cut), heard from a gull flying close by.',
+        changes: 'Single wingbeats (the Surf room\'s cut), heard from a gull flying close by.',
       },
     ],
     refs: [
@@ -352,7 +352,7 @@ export const COLOPHON: Group[] = [
   },
   {
     id: 'high-places',
-    title: 'Elevation',
+    title: 'Hallstatt',
     credits: [
       {
         work: 'ALS DTM and ALS DSM Höhenraster 1 m, Stichtag 15.09.2025',
@@ -549,7 +549,7 @@ export const COLOPHON: Group[] = [
       ),
       {
         ...MAKEHUMAN_BASE,
-        changes: 'The tourists on the lookout: eight of the Holy Cities crowd\'s bodies, dressed again for a March afternoon on the clifftop.',
+        changes: 'The tourists on the lookout: eight of the Vatican crowd\'s bodies, dressed again for a March afternoon on the clifftop.',
       },
       // The island's sound by where the eye is (site/src/sound/scenes/australia-zones.ts; November 6, 2026): the surf
       // and the heath's breeze are synthesized; these two recordings, shared with Mallorca's and Wyoming's islands.
@@ -579,7 +579,7 @@ export const COLOPHON: Group[] = [
   },
   {
     id: 'holy-cities',
-    title: 'Holy Cities',
+    title: 'Vatican',
     credits: [
       osm(
         'Through the Overpass API (base 2026-10-08): the basilica\'s footprint and the parts on its roof, the colonnade\'s outline, the corridors, the obelisk, the fountains, bollards, lamps and the paving\'s spokes, and the site\'s axis.',
@@ -897,7 +897,7 @@ export const COLOPHON: Group[] = [
         by: 'Dario Barresi, James Ray Cock, Jenelle van Heerden',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'Australia: the limestone of the cliffs, the stacks and the cut faces, and the rock\'s grain. Elevation: the faces of the steepest rock.',
+        changes: 'Australia: the limestone of the cliffs, the stacks and the cut faces, and the rock\'s grain. Hallstatt: the faces of the steepest rock.',
       },
       {
         work: 'Worn Rock Natural 01',
@@ -905,7 +905,7 @@ export const COLOPHON: Group[] = [
         by: 'Dimitrios Savva, Rob Tuytel',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'Australia: the stacks\' pits, the blocks\' grain and the cliff\'s grain. Arrakis: the stone\'s relief and tone. Elevation: the cobble.',
+        changes: 'Australia: the stacks\' pits, the blocks\' grain and the cliff\'s grain. Mallorca: the stone\'s relief and tone. Hallstatt: the cobble.',
       },
       {
         work: 'Brown Mud Leaves 01',
@@ -921,7 +921,7 @@ export const COLOPHON: Group[] = [
         by: 'Charlotte Baglioni',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'Australia: the heath, in the alternative texture set. Elevation: the grass.',
+        changes: 'Australia: the heath, in the alternative texture set. Hallstatt: the grass.',
       },
       {
         work: 'Sand 03',
@@ -937,7 +937,7 @@ export const COLOPHON: Group[] = [
         by: 'Amal Kumar',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'Arrakis: the cliffs\' and the gentle ground\'s relief and tone. Elevation: the cliffs.',
+        changes: 'Mallorca: the cliffs\' and the gentle ground\'s relief and tone. Hallstatt: the cliffs.',
       },
       {
         work: 'Snow 02',
@@ -945,7 +945,7 @@ export const COLOPHON: Group[] = [
         by: 'Rob Tuytel',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'Abisko: the land\'s close snow grain, from its normal map, high-passed and Gaussianized for stochastic tiling. Elevation: the snow.',
+        changes: 'Abisko: the land\'s close snow grain, from its normal map, high-passed and Gaussianized for stochastic tiling. Hallstatt: the snow.',
       },
     ],
   },

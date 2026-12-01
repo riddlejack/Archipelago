@@ -8,14 +8,12 @@ export const PHOTO = {
   stack: 'hallstatt-apr-20250428-001', // 1, the lake stack, opening photograph
   setup: 'hallstatt-apr-20250428-002', // IMG_1917, inside Story A only
   houses: 'hallstatt-feb-20250224-002', // 2
-  shoreline: 'hallstatt-feb-20250224-003', // 3
-  dusk: 'hallstatt-feb-20250224-005', // 5
+  dusk: 'hallstatt-feb-20250224-007', // 5
   classic: 'hallstatt-feb-20250224-001', // 6, pair with 1
   jack: 'hallstatt-feb-20250225-001', // 7, small
   cliff: 'hallstatt-feb-20250225-009', // DSC_9137, Jack's edit, November 27; beside 11
   slope: 'hallstatt-feb-20250225-003', // 9
   restaurant: 'hallstatt-feb-20250225-004', // 10
-  basin: 'hallstatt-feb-20250225-005', // 11
   group: 'hallstatt-feb-20250225-006', // 12
   route: 'hallstatt-apr-20250427-002', // 13, opens Story B
   night: 'hallstatt-apr-20250427-001', // 14, last photograph, sky behind
@@ -43,8 +41,7 @@ export function hallstattRoom(): RoomConfig {
         items: [
           { kind: 'row', cells: [{ id: PHOTO.cliff }, { id: PHOTO.restaurant }, { id: PHOTO.slope }] },
           { kind: 'row', cells: [{ id: PHOTO.houses }, { id: PHOTO.jack }] },
-          { kind: 'row', cells: [{ id: PHOTO.shoreline }, { id: PHOTO.basin }] },
-          { kind: 'photo', id: PHOTO.dusk }, // the boat (4) left the rooms: Jack, November 27
+          { kind: 'photo', id: PHOTO.dusk }, // the boat (4) left the rooms: Jack, November 27; the shoreline (3) and the basin (11), November 29
           { kind: 'row', cells: [{ id: PHOTO.classic }, { id: PHOTO.group }] },
         ],
       },

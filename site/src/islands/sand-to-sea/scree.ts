@@ -32,6 +32,7 @@ import {
 import { ConvexHull } from 'three/addons/math/ConvexHull.js';
 import type { IslandContext } from '../types';
 import { CAPE_BOUNCE, CAPE_SKY, KARST, SCREE_GRIT, SCREE_GROUND, STONE_GRADE, type ScreeGrit, capeDaylight, karstOrToday } from './cape-ground';
+import { ROCK2_ACNE, ROCK2_ON, ROCK2_TILE, duskOn, rock2Stone } from './rock2';
 import { type GritPixels, gritOver, gritPixels, gritWeight } from './scree-grit';
 import { noiseTaps } from './sand';
 import { sceneSize } from '../renderer';
@@ -415,7 +416,10 @@ export function createScree(o: ScreeOptions): Scree {
   // lichened stones of the goats' brink and the slope toward his tripod, the smaller too), in his 009's orange
   const lichenK: N = iE.w.toVarying('vScreeLichen');
   const lichenOn: N = max(smoothstep(0.12, 0.3, size).mul(smoothstep(0.62, 0.7, fract(seed.mul(7.13)))), lichenK.mul(smoothstep(0.03, 0.09, size)));
-  const lichen: N = lichenOn.mul(smoothstep(0.3, 0.75, normalWorld.y)).mul(smoothstep(0.05, 0.35, noise.solid(p, 0.07, 0.06, 0.41, 0.83).add(0.1)));
+  // (?rock2=1: none on a block of more than about 0.6 m: the 7 cm lichen read from 250 m as rows of orange dots, the
+  // "striped" blocks of round six's first sheets)
+  const lichen0: N = lichenOn.mul(smoothstep(0.3, 0.75, normalWorld.y)).mul(smoothstep(0.05, 0.35, noise.solid(p, 0.07, 0.06, 0.41, 0.83).add(0.1)));
+  const lichen: N = ROCK2_ON ? lichen0.mul(float(1).sub(smoothstep(0.45, 0.6, size))) : lichen0;
   const lichenHue: N = mix(tint.mul(vec3(1.25, 0.8, 0.42)), vec3(...LICHEN_009), lichenK);
   // its foot shut from the sky, from about half its height down to the ground
   const ao: N = mix(float(0.3), float(1), smoothstep(0.0, 0.95, up));
@@ -463,7 +467,9 @@ export function createScree(o: ScreeOptions): Scree {
     const wv: N = pow(abs(nl), vec3(4));
     const w3: N = wv.div(wv.x.add(wv.y).add(wv.z));
     const flipV: N = SHARED ? vec2(1, -1) : vec2(1, 1);
-    const uvX: N = locP.zy.div(STONE_TILE_M).mul(flipV), uvY: N = locP.xz.div(STONE_TILE_M).mul(flipV), uvZ: N = locP.xy.div(STONE_TILE_M).mul(flipV);
+    // (?rock2=1: a block's tile grows with it, rock2.ts ROCK2_TILE)
+    const tileM: N = ROCK2_TILE > 0 ? max(float(STONE_TILE_M), size.mul(ROCK2_TILE)) : float(STONE_TILE_M);
+    const uvX: N = locP.zy.div(tileM).mul(flipV), uvY: N = locP.xz.div(tileM).mul(flipV), uvZ: N = locP.xy.div(tileM).mul(flipV);
     const sX: N = texture(stoneTex, uvX), sY: N = texture(stoneTex, uvY), sZ: N = texture(stoneTex, uvZ);
     const tX: N = texture(toneTex, uvX), tY: N = texture(toneTex, uvY), tZ: N = texture(toneTex, uvZ);
     const slopeOf = (t: N): N => mix(t.zw.mul(2).sub(1).mul(WORN_K), t.xy.mul(2).sub(1).mul(CLIFF_K), fresh);
@@ -483,8 +489,13 @@ export function createScree(o: ScreeOptions): Scree {
     const n0: N = normalize(normalWorld);
     shadeN = normalize(n0.sub(gradW.sub(n0.mul(dot(n0, gradW)))));
   }
-  m.colorNode = albedo;
-  m.normalNode = transformNormalToView(normalize(mix(groundN, shadeN, facets) as N));
+  // (?rock2=1: by night a little brighter, as the ground's stone: rock2.ts)
+  const shadeMix: N = normalize(mix(groundN, shadeN, facets) as N);
+  m.colorNode = ROCK2_ON ? albedo.mul(rock2Stone()).mul(duskOn(shadeMix)) : albedo;
+  // (?rock2=1: the stones' own shadow read a little toward the sun, as the ground's (def.ts, grazebias): the blocks of a
+  // metre and more shaded themselves in fine parallel lines, the near map's acne on their faces; rock2.ts ROCK2_ACNE)
+  if (ROCK2_ACNE > 0) (m as any).receivedShadowPositionNode = positionWorld.add(uSun.mul(smoothstep(0.3, 0.06, dot(normalWorld, uSun)).mul(ROCK2_ACNE).add(ROCK2_ACNE * 0.5)));
+  m.normalNode = transformNormalToView(shadeMix);
   m.aoNode = ao.mul(CAPE_SKY);
   // (half the ground's warm bounce: a stone's shaded side sees the sky as much as the ground, and at the whole of it
   // the larger blocks' shaded faces read rust-orange beside the cliffs' grey shade)

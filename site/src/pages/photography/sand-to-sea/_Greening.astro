@@ -5,27 +5,32 @@
 // shore and sea. The Barcelona row sits in the rain: its label's top BARCELONA_AT of the way down (the anchor
 // #barcelona), the three photographs on a band of wet sand with the pools above and below. Since October 28, 2026 (Jack asked for two rows and the side-by-side three somewhat larger) they are
 // in two rows, edge to edge on the rows' edges: the 8 March fog and the ships side by side, the 9 March sun through the
-// cloud the column's whole width under them (all three are 3:2). ?barcelona=one-two: the fog the whole width, the
-// ships and the sun under it. ?barcelona=row: the one row of three, as before.
+// cloud the column's whole width under them (all three are 3:2). They are the room's barcelona section (_room.ts,
+// drawnIn), so the arranging page (tools/arrange) moves and resizes them as it does the other sections' photographs.
 // Under the row, on the page, the passage's title (data-announce) on its own bar of wet sand; down the column's right
 // edge the four greenness marks, small labels in the scene. The ground is laid out round all of these (_greening.ts
 // measures them). Inks: the label's and the title's are computed from the ground (_ground.ts, data-sts-ink); a mark's
 // from the passage's ground at its height (inkAt).
 import { content } from '../../../lib/content';
 import Pic from './_Pic.astro';
-import { BARCELONA_AT, BARCELONA_ROW, GREENING_VH, sandToSeaRoom } from './_room';
+import { BARCELONA_AT, GREENING_VH, sandToSeaRoom } from './_room';
+import { cropped, sectionItems } from '../../../components/room/arrange';
+import { SMALL_CELL, type RoomItem } from '../../../components/room/room';
 import { MARK_LABEL, PASSAGE_SCREENS, PHOTO_ROW_U, TITLE_GAP_U } from '../../lab/_sand-to-sea-greening';
 
 if (Math.abs(BARCELONA_AT * PASSAGE_SCREENS - PHOTO_ROW_U) > 0.005 || GREENING_VH !== PASSAGE_SCREENS * 100)
   throw new Error('sand-to-sea: _room.ts (GREENING_VH, BARCELONA_AT) and the greening passage (PASSAGE_SCREENS, PHOTO_ROW_U) disagree');
 
 const room = sandToSeaRoom();
-const cells = BARCELONA_ROW.map((id) => {
-  const p = content.photos.find((x) => x.id === id)!;
-  return { id, ar: p.width / p.height };
+// the lines, as a section's rows are laid out (Room.astro): a photograph, or a row whose cells share one height
+const ar = (id: string) => ((p) => p.width / p.height)(cropped(content.photos.find((x) => x.id === id)!));
+const lines = sectionItems(room, 'barcelona').flatMap((it: RoomItem) => {
+  const cells = it.kind === 'photo' ? [{ id: it.id, scale: 1 }] : it.kind === 'row' ? it.cells.flatMap((c) => ('id' in c ? [{ id: c.id, scale: c.scale ?? (c.small ? SMALL_CELL : 1) }] : [])) : [];
+  if (!cells.length || (it.kind !== 'photo' && it.kind !== 'row')) return [];
+  const grows = cells.map((c) => ar(c.id) * c.scale), sum = grows.reduce((a, b) => a + b, 0), w = it.w ?? 1, gaps = (cells.length - 1) * 12;
+  const cap = it.w ? 1 : it.kind === 'photo' ? (it.size === 'small' ? '560px' : 1) : `calc(${it.maxVh ?? 72}vh * ${sum.toFixed(4)} + ${gaps}px)`;
+  return [{ align: it.align, style: `--w:${w}${cap === 1 ? '' : `;--cap:${cap}`}`, cells: cells.map((c, i) => ({ id: c.id, small: c.scale < 1, grow: grows[i], sizes: `(min-width: 960px) calc((100vw - 412px - ${gaps}px) * ${((w * grows[i]) / sum).toFixed(4)}), 100vw` })) }];
 });
-// (the first and the last may stand the whole width of the column, by the switch; the middle one is always half)
-const sizes = (i: number) => (i === 1 ? '(min-width: 960px) calc((100vw - 424px) / 2), 100vw' : '(min-width: 960px) calc(100vw - 412px), 100vw');
 // (October 5: the passage's title and the four greenness labels are gone; the ground keeps the shapes it had for them.)
 ---
 
@@ -37,9 +42,13 @@ const sizes = (i: number) => (i === 1 ? '(min-width: 960px) calc((100vw - 424px)
   <div class="sts-bcn">
     <h2 class="sts-bcn__label" id="barcelona" data-sts-ink>Barcelona · March 8 and 9, 2025</h2>
     <div class="sts-bcn__row">
-      {cells.map((c, i) => (
-        <div class="sts-bcn__cell" style={`--grow:${c.ar.toFixed(4)}`}>
-          <Pic id={c.id} sizes={sizes(i)} cameraClockNote={room.cameraClockNote} />
+      {lines.map((l) => (
+        <div class="sts-bcn__line" data-align={l.align} style={l.style}>
+          {l.cells.map((c) => (
+            <div class:list={['sts-bcn__cell', { 'sts-bcn__cell--small': c.small }]} style={`--grow:${c.grow.toFixed(4)}`}>
+              <Pic id={c.id} sizes={c.sizes} cameraClockNote={room.cameraClockNote} />
+            </div>
+          ))}
         </div>
       ))}
     </div>
@@ -75,33 +84,33 @@ const sizes = (i: number) => (i === 1 ? '(min-width: 960px) calc((100vw - 424px)
     color: var(--ink);
     scroll-margin-top: 30vh;
   }
-  /* two rows on the rows' edges, one 12 px gutter: two side by side, then one the whole width (the switch's flag is
-     on the root: _SandToSea.astro) */
+  /* the lines on the rows' edges, one 12 px gutter; one with a width of its own is that share of the column, centred or
+     at its side */
   .sts-bcn__row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: start;
+    display: flex;
+    flex-direction: column;
     gap: 12px;
     padding: 0 24px;
   }
+  .sts-bcn__line {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    width: min(100% * var(--w, 1), var(--cap, 100%));
+    margin: 0 auto;
+  }
+  .sts-bcn__line[data-align='left'] {
+    margin-left: 0;
+  }
+  .sts-bcn__line[data-align='right'] {
+    margin-right: 0;
+  }
   .sts-bcn__cell {
+    flex: var(--grow) 1 0;
     min-width: 0;
   }
-  .sts-bcn__cell:nth-child(3) {
-    grid-column: 1 / -1;
-  }
-  :global(:root[data-sts-barcelona='one-two']) .sts-bcn__cell:nth-child(1) {
-    grid-column: 1 / -1;
-  }
-  :global(:root[data-sts-barcelona='one-two']) .sts-bcn__cell:nth-child(3) {
-    grid-column: auto;
-  }
-  /* (the one row of three at one height, as until October 28) */
-  :global(:root[data-sts-barcelona='row']) .sts-bcn__row {
-    display: flex;
-  }
-  :global(:root[data-sts-barcelona='row']) .sts-bcn__cell {
-    flex: var(--grow) 1 0;
+  .sts-bcn__cell--small {
+    align-self: flex-end;
   }
   /* the title: in the scene, on the page, under the row (a bar of wet sand is drawn under it); no shape behind it; its
      ink is the ground's (_ground.ts) */
@@ -184,11 +193,17 @@ const sizes = (i: number) => (i === 1 ? '(min-width: 960px) calc((100vw - 424px)
       padding: 0 16px 12px;
     }
     .sts-bcn__row,
-    :global(:root[data-sts-barcelona='row']) .sts-bcn__row {
-      display: flex;
+    .sts-bcn__line {
       flex-direction: column;
+      align-items: stretch;
       gap: 3rem;
+      width: 100%;
       padding: 0;
+    }
+    .sts-bcn__cell,
+    .sts-bcn__cell--small {
+      flex: none;
+      align-self: auto;
     }
     .sts-grn__title {
       margin-top: 3rem;

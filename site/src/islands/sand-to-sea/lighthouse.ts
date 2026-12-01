@@ -27,6 +27,7 @@ import {
 import { filteredPulse, filteredPulsePeriodic } from '../tsl-helpers';
 import type { TslNode } from '../types';
 import plan from './lighthouse-plan.json';
+import { LAMP2, exposeLighthouse, starNode } from './lamp2';
 import { asphaltNodes } from './road';
 
 /** The light's character from the seamark tags: four flashes of 0.2 s in a 20 s period. */
@@ -628,6 +629,8 @@ export function createLighthouse(_footDepth = 3, open: Record<string, [number, n
     cream: new THREE.MeshStandardNodeMaterial({ color: 0xd9c9a0, roughness: 0.8 }),
     glass: glassMaterial(lamp),
   };
+  // (`?lamp2=1`: the walls lit by his long exposure at night, lamp2.ts)
+  const exposed = LAMP2 ? exposeLighthouse(mats) : null;
 
   // --- the keeper's house: a 19.7 m square of one storey (Catastro), terrace 172.77, cornice top 177.81, roof
   // terrace 178.00, parapet 178.57 (the surface model)
@@ -751,10 +754,15 @@ export function createLighthouse(_footDepth = 3, open: Record<string, [number, n
   latheSmooth(bucket('tower'), tx, tz, [
     [TOWER.shaftFoot, F - 0.3], [TOWER.shaftRoof, roofY], [(TOWER.shaftRoof + TOWER.shaftTop) / 2, (roofY + TOWER.corbelBottom) / 2], [TOWER.shaftTop, TOWER.corbelBottom],
   ], 56);
-  lathe(bucket('ashlar'), tx, tz, [
+  const corbel: [number, number][] = [
     [TOWER.shaftTop, TOWER.corbelBottom], [2.9, TOWER.corbelBottom + 0.25], [3.05, TOWER.corbelBottom + 0.6], [TOWER.gallery1, TOWER.deck1 - 0.3],
     [TOWER.gallery1, TOWER.deck1], [TOWER.drum, TOWER.deck1],
-  ]);
+  ];
+  if (LAMP2) {
+    // (his frame: the corbel white with the shaft, the gallery's stone a thin plain band over it)
+    latheSmooth(bucket('tower'), tx, tz, corbel.slice(0, 3), 56);
+    lathe(bucket('stone'), tx, tz, corbel.slice(2), 64);
+  } else lathe(bucket('ashlar'), tx, tz, corbel);
   latheSmooth(bucket('tower'), tx, tz, [[TOWER.drum, TOWER.deck1], [TOWER.drum, (TOWER.deck1 + TOWER.drumTop) / 2], [TOWER.drum, TOWER.drumTop]], 48);
   lathe(bucket('ashlar'), tx, tz, [
     [TOWER.drum, TOWER.drumTop], [2.3, TOWER.drumTop + 0.18], [TOWER.gallery2, TOWER.deck2 - 0.22], [TOWER.gallery2, TOWER.deck2], [TOWER.pedestal, TOWER.deck2],
@@ -799,9 +807,14 @@ export function createLighthouse(_footDepth = 3, open: Record<string, [number, n
   {
     const a = Math.PI + (H.bearingOffsetDeg * Math.PI) / 180;    // toward -x of the house: south-west
     const P = frameAt(tx + (TOWER.drum + 0.01) * Math.cos(a), tz + (TOWER.drum + 0.01) * Math.sin(a), H.bearingOffsetDeg);
-    box(bucket('wood'), P, -0.04, 0.02, TOWER.deck1 + 0.05, TOWER.deck1 + 1.75, -0.4, 0.4);
-    const Q = frameAt(tx + (2.9 + 0.01) * Math.cos(a), tz + (2.9 + 0.01) * Math.sin(a), H.bearingOffsetDeg);
-    box(bucket('shutter'), Q, -0.04, 0.02, 183.4, 184.3, -0.22, 0.22);
+    if (LAMP2) { // (his frame: a white panel a metre wide with a thin grey edge, its top 3 m under the lamp)
+      box(bucket('dome'), P, -0.02, 0.1, TOWER.deck1 + 0.05, 191.62, -0.54, 0.54);
+      box(bucket('tower'), P, -0.035, -0.02, TOWER.deck1 + 0.05, 191.56, -0.49, 0.49);
+    } else box(bucket('wood'), P, -0.04, 0.02, TOWER.deck1 + 0.05, TOWER.deck1 + 1.75, -0.4, 0.4);
+    const rw = LAMP2 ? 2.99 : 2.9; // the shaft's radius there
+    const Q = frameAt(tx + (rw + 0.01) * Math.cos(a), tz + (rw + 0.01) * Math.sin(a), H.bearingOffsetDeg);
+    // (and the window just over the house's parapet: 253 px under the lamp in his frame, 179.3 m)
+    box(bucket('shutter'), Q, -0.04, 0.02, LAMP2 ? 178.9 : 183.4, LAMP2 ? 179.75 : 184.3, -0.22, 0.22);
   }
 
   const later: (() => void)[] = [];
@@ -1246,7 +1259,7 @@ export function createLighthouse(_footDepth = 3, open: Record<string, [number, n
     inst.name = 'lighthouse balusters';
     g.add(inst);
   }
-  return Object.assign(g, { lamp, doorGlow, pavedAt, beds: kerbedBeds, lampHeight: LIGHTHOUSE.lampHeight, light: FORMENTOR_LIGHT, lampLocal: LIGHTHOUSE.lampLocal.clone() });
+  return Object.assign(g, { lamp, doorGlow, exposed, pavedAt, beds: kerbedBeds, lampHeight: LIGHTHOUSE.lampHeight, light: FORMENTOR_LIGHT, lampLocal: LIGHTHOUSE.lampLocal.clone() });
 }
 
 /**
@@ -1323,6 +1336,7 @@ export function createBeam(lamp: THREE.Vector3) {
   const bloom = exp(d.mul(d).mul(-1 / (0.16 * 0.16))).mul(0.9);
   const halo = float(0.16).div(d.div(0.11).pow(2).add(1));
   glare.colorNode = vec3(1.0, 0.92, 0.76).mul(core.add(bloom).add(halo)).mul(smoothstep(1.0, 0.45, d)).mul(U.flare);
+  if (LAMP2) glare.colorNode = starNode(U.flare); // the lamp a star, as in his frame
   const card = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), glare);
   card.frustumCulled = false;
   g.add(card);

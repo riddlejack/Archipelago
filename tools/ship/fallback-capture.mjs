@@ -700,7 +700,9 @@ function x264(pattern, outFile, crf, height = 0) {
 const even = (x) => 2 * Math.round(x / 2);
 /** (--trip-hevc) A numbered JPEG sequence to HEVC at its own size (x265 Main, hvc1) at `crf`, each frame's sRGB to the
  *  curve Chrome on a Mac shows a BT.709 HEVC film through (gamma 1.961: wyfilm-capture.mjs, THE TONE), so it lands on
- *  the page's own picture. Returns what trip.ts needs: the file, its size, bytes and the codec string it asks about. */
+ *  the page's own picture. Returns what trip.ts needs: the file, its size, bytes and the codec string it asks about.
+ *  site/src/islands/page/trip-tone.ts assumes this encode (BT.709, transfer and primaries unstated, the 1.961 tone): a
+ *  change to these films' tags or tone must retire that filter, or the trip will be lifted twice. */
 function x265(pattern, outFile, w, h, crf) {
   const t0 = Date.now();
   const E = 'if(lte(val/65535\\,0.04045)\\,val/65535/12.92\\,pow((val/65535+0.055)/1.055\\,2.4))';

@@ -92,10 +92,10 @@ const LAST_UP: [number, number] = [0.42, 0.6];
 export const COLOUR_LAST_AT = LAST_UP[0];
 const LAST_HOLD = 0.6;
 /** The next room after Holy Cities in Jack's order (review 9; the room takes it from lib/next-room.ts), for the lab page. */
-export const NEXT_ROOM_TITLE = 'Wyoming';
+export const NEXT_ROOM_TITLE = 'Sage';
 export const NEXT_ROOM_HREF = '/photography/wyoming/';
 /** The two frames of the Sagrada Família, and what share of the openings stay lit behind the other three. */
-export const COLOUR_FRAMES = { 'barcelona-20250310-001': FRAME_UTC.light, 'barcelona-20250310-002': FRAME_UTC.nave } as const;
+export const COLOUR_FRAMES = { 'barcelona-20250310-001': FRAME_UTC.light, 'barcelona-20250310-003': FRAME_UTC.nave } as const;
 const THIN = 0.3;
 /** The photographs that share a row with the 12:02 frame (ROWS, _room.ts): behind them the sun stays at that minute. */
 const ROW_OF_LIGHT = new Set(['brussels-20250124-001', 'georgia-20250330-001']);
@@ -354,7 +354,7 @@ export function mountColour(host: HTMLElement, o: ColourOptions): ColourHandle {
 
     // the photograph in view: whose sun, and how many openings
     const id = pinPhoto ?? o.photo();
-    const frame = id && id in COLOUR_FRAMES ? (id === 'barcelona-20250310-002' ? 'nave' : 'light') : null;
+    const frame = id && id in COLOUR_FRAMES ? (id === 'barcelona-20250310-003' ? 'nave' : 'light') : null;
     // whose sun: the frame's own; in the passage it goes on with the page, from 12:02 under the title to 12:37 at
     // its foot (the first row's); in the band between the rows, 12:37; behind another place's photograph, the sun of
     // the Sagrada Família frame it shares a row with. Decided by the page's place alone, so it is the same picture

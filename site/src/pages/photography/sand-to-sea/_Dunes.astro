@@ -101,7 +101,7 @@ const veil = (dir: string, rgb: string) => `linear-gradient(${dir}, ${FALL.map((
     top: 0;
     width: 100%;
     height: var(--sts-dunes-host-h, 100%);
-    background: rgb(223 229 225) center / cover no-repeat url('/photos/sand-to-sea/dunes-5107-1100.jpg');
+    background: rgb(236 241 236) center / cover no-repeat url('/photos/sand-to-sea/dunes-5107-1100.jpg');
   }
   .room[data-room='sand-to-sea'] .sts-dunes__scene > canvas:first-child {
     opacity: 0;
@@ -211,13 +211,15 @@ const veil = (dir: string, rgb: string) => `linear-gradient(${dir}, ${FALL.map((
     text-align: right;
     font: 12px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
   }
-  /* the Atlas's label and rows stand over the scene's track where it runs on under them, and DSC_5106 over its top,
-     where it comes up from behind the photograph's foot */
+  /* the Atlas's label and rows stand over the scene's track where it runs on under them, and the photograph or row
+     before it (DSC_5106, as coded) over its top, where it comes up from behind that one's foot */
   @media (min-width: 960px) {
     .room[data-room='sand-to-sea'] #morocco > .sts-slot--dunes ~ * {
       position: relative;
     }
-    .room[data-room='sand-to-sea'] #morocco > .photo:has(+ .sts-slot--dunes) {
+    /* (whatever stands last before the scene, a photograph or a row: the arranging page moves them, tools/arrange.
+       The last two, since a low row is shorter than the scene's rise behind it, LEAD) */
+    .room[data-room='sand-to-sea'] #morocco > :is(.photo, .row, .row-wrap, .duo, .visit__label--sub):is(:has(+ .sts-slot--dunes), :has(+ :is(.photo, .row, .row-wrap, .duo, .visit__label--sub) + .sts-slot--dunes)) {
       position: relative;
       z-index: 2;
     }

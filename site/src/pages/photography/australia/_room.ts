@@ -37,7 +37,6 @@ export const PHOTO = {
   pinkSand: 'australia-20260317-017', // Untitled-12
   gullProcess: 'australia-20260316-006', // IMG_8252, Jack hunched over the camera at the gull (companion's phone)
   // coast: WATER
-  ranks: 'australia-20260317-007', // Untitled-23
   ranksHeadland: 'australia-20260317-006', // Untitled-24
   notch15: 'australia-20260317-014',
   notch16: 'australia-20260317-013',
@@ -46,7 +45,6 @@ export const PHOTO = {
   cove: 'australia-20260317-016', // Untitled-13
   twoStacks: 'australia-20260317-009', // Untitled-20
   haze: 'australia-20260317-004', // Untitled-26
-  arch: 'australia-20260317-019', // Untitled-36
   // coast: THE CLIFFTOP
   stacks: 'australia-20260317-008', // Untitled-21
   heathStacks: 'australia-20260317-010', // Untitled-19
@@ -63,7 +61,7 @@ export const PHOTO = {
   softRock1: 'australia-20260320-004',
   softRock2: 'australia-20260320-007',
   mainFalls: 'australia-20260320-001', // Untitled-34
-  silk: 'australia-20260319-002', // Untitled-8
+  silk: 'australia-20260319-004', // darkupshotwaterfall, Jack's edit, November 29, 16:9 (Untitled-8, the same frame, until then)
   longExposure: 'australia-20260320-003',
   zoomed: 'australia-20260320-008',
   tripod: 'australia-20260319-003', // IMG_4263
@@ -159,10 +157,10 @@ const COAST_ROWS: RoomItem[] = [
 
   label('Water'),
   full(PHOTO.pinkSand),
-  pair(PHOTO.ranks, PHOTO.ranksHeadland),
+  // the swell and the haze side by side since Jack cut the other swell frame and the arch (November 29)
+  pair(PHOTO.ranksHeadland, PHOTO.haze),
   slot('flipbook'),
   pair(PHOTO.cove, PHOTO.twoStacks),
-  pair(PHOTO.haze, PHOTO.arch),
 
   label('The clifftop'),
   full(PHOTO.lateLight), // Jack, October 1: among his best photographs, so it leads the clifftop
@@ -177,7 +175,8 @@ export function australiaRoom(): RoomConfig {
   const pair32 = reg.pairs['library-32'];
   return {
     id: 'australia',
-    title: 'Australia',
+    title: 'Surf', // the room's name (Jack, November 29); the place is Australia
+    titleNote: { text: 'Australia', lang: 'en' }, // the place, under the name as the other rooms say theirs
     trips: ['australia'],
     ambient: 'palette-live',
     night: { maxL: 0.19, maxC: 0.05 },
@@ -207,7 +206,7 @@ export function australiaRoom(): RoomConfig {
           // the edit with its frame as shot behind a toggle (_SleeperPair.astro), beside its four-fold
           { kind: 'row', cells: [{ slot: 'sleeper-pair', ar: photoOf(PHOTO.sleeper)!.width / photoOf(PHOTO.sleeper)!.height }, { id: PHOTO.sleeperFold }] },
           // the reading room drawn, after the photographs; it leads into the water's iris
-          { kind: 'slot', name: SLOTS.libraryPlan.name },
+          { kind: 'slot', name: SLOTS.libraryPlan.name, stays: 'last' },
         ],
       },
       {
@@ -215,6 +214,7 @@ export function australiaRoom(): RoomConfig {
         label: 'March 17, 2026 · Great Ocean Road',
         ground: 'light',
         gap: { vh: SLOTS.water.gapVh, slot: SLOTS.water.name },
+        follows: 'library', // (the sea opens out of the reading room's plan)
         items: [
           // the coast's lead sentence, on the sand under the divider (_CoastLead.astro)
           { kind: 'slot', name: 'coast-lead' },
@@ -227,7 +227,7 @@ export function australiaRoom(): RoomConfig {
         ground: 'dark',
         gap: { vh: SLOTS.fog.gapVh, slot: SLOTS.fog.name },
         items: [
-          { kind: 'slot', name: SLOTS.valley.name },
+          { kind: 'slot', name: SLOTS.valley.name, stays: 'first' }, // (the part's backdrop: _mountains-valley.ts)
           { kind: 'row', cells: [{ id: PHOTO.fog }, { id: PHOTO.rainbow }] },
           { kind: 'row', cells: [{ id: PHOTO.falls }, { id: PHOTO.softRock1 }] },
           // from here on it rained: the water on these photographs wipes off (_mountains.ts), and the rain note in the
@@ -240,7 +240,7 @@ export function australiaRoom(): RoomConfig {
           { kind: 'row', cells: [{ id: PHOTO.longExposure }, { id: PHOTO.tripod }] },
           { kind: 'photo', id: PHOTO.zoomed },
           // the ending: one screen with no photograph, the valley going to night behind the shoes and Jack's line
-          { kind: 'slot', name: SLOTS.ending.name },
+          { kind: 'slot', name: SLOTS.ending.name, stays: 'last' },
         ],
       },
       { id: 'colophon', ground: 'dark', items: [{ kind: 'slot', name: 'colophon' }] },
