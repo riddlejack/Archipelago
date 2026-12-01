@@ -1,0 +1,221 @@
+{
+ "room": "australia",
+ "at": "2026-11-29T20:13:19-06:00",
+ "sections": {
+  "opener": [
+   {
+    "kind": "photo",
+    "id": "australia-20260317-003"
+   }
+  ],
+  "library": [
+   {
+    "kind": "photo",
+    "id": "australia-20260316-002"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "slot": "compare-32",
+      "ar": 1.5285
+     },
+     {
+      "id": "australia-20260316-005"
+     }
+    ]
+   },
+   {
+    "kind": "slot",
+    "name": "ledger-library"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "slot": "sleeper-pair",
+      "ar": 1.9047
+     },
+     {
+      "id": "australia-20260316-004"
+     }
+    ]
+   },
+   {
+    "kind": "slot",
+    "name": "library-plan"
+   }
+  ],
+  "coast": [
+   {
+    "kind": "slot",
+    "name": "coast-lead"
+   },
+   {
+    "kind": "label",
+    "text": "Sand"
+   },
+   {
+    "kind": "slot",
+    "name": "gull"
+   },
+   {
+    "kind": "photo",
+    "id": "australia-20260317-001"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "australia-20260320-002"
+     },
+     {
+      "id": "australia-20260317-022"
+     }
+    ]
+   },
+   {
+    "kind": "photo",
+    "id": "australia-20260317-002"
+   },
+   {
+    "kind": "label",
+    "text": "Water"
+   },
+   {
+    "kind": "photo",
+    "id": "australia-20260317-017"
+   },
+   {
+    "kind": "slot",
+    "name": "flipbook"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "australia-20260317-016"
+     },
+     {
+      "id": "australia-20260317-009"
+     }
+    ]
+   },
+   {
+    "kind": "label",
+    "text": "The clifftop"
+   },
+   {
+    "kind": "photo",
+    "id": "australia-20260317-021"
+   },
+   {
+    "kind": "photo",
+    "id": "australia-20260317-015"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "australia-20260317-008"
+     },
+     {
+      "id": "australia-20260317-010"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "australia-20260317-023"
+     },
+     {
+      "id": "australia-20260317-025"
+     }
+    ],
+    "maxVh": 52.0,
+    "w": 1
+   },
+   {
+    "kind": "slot",
+    "name": "gull-cameo"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "australia-20260317-020"
+     },
+     {
+      "id": "australia-20260317-026"
+     }
+    ]
+   }
+  ],
+  "mountains": [
+   {
+    "kind": "slot",
+    "name": "valley"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "australia-20260320-005"
+     },
+     {
+      "id": "australia-20260320-006"
+     }
+    ]
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "australia-20260320-001"
+     },
+     {
+      "id": "australia-20260320-004"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "photo",
+    "id": "australia-20260320-007"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "australia-20260319-004"
+     },
+     {
+      "id": "australia-20260319-001"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "photo",
+    "id": "australia-20260320-003"
+   },
+   {
+    "kind": "photo",
+    "id": "australia-20260320-008"
+   },
+   {
+    "kind": "slot",
+    "name": "ending"
+   }
+  ],
+  "colophon": [
+   {
+    "kind": "slot",
+    "name": "colophon"
+   }
+  ]
+ }
+}
