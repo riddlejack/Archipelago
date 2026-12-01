@@ -1,5 +1,5 @@
 {
-  "made": "2026-11-29T19:15",
+  "made": "2026-11-30T17:00",
   "islands": {
     "abisko": {
       "wide": {
@@ -2152,13 +2152,13 @@
         "w": 1440,
         "h": 900,
         "film": true,
-        "filmBytes": 19176086
+        "filmBytes": 12460743
       },
       "tall": {
         "w": 390,
         "h": 656,
         "film": true,
-        "filmBytes": 4155523,
+        "filmBytes": 5069995,
         "descent": {
           "s": 4.1,
           "photo": "rome-first-20250413-001",
@@ -2172,7 +2172,7 @@
           ]
         }
       },
-      "v": "44e285e7",
+      "v": "324bd9f0",
       "poster": {
         "w": 2400,
         "h": 1200,
@@ -2182,7 +2182,7 @@
           1800,
           2400
         ],
-        "tiny": "data:image/webp;base64,UklGRqgBAABXRUJQVlA4IJwBAABQCACdASowABgAPtFepEwoJaOiMBqoAQAaCWcAxOYgBQAjjwj2shTABS+6cdLy6G01DhwF+WEk5KLS3+Ff2hv/9NQV5DzhEE4CZ8AA/vHiUlfJx/1JhJWqAQDK2QbjubsKcWIXerey567uZvDGnzBw2znHVmF3o5TsmlMyustIBCCuvsASfhxnBAevQKFRXwfxOmsTpu0V/hufnWaOLWvvzmJQoDYWvKqdHlKFqMd2V4N5CLq/CFlxliVvUmIaGv/A9gqscj36Hi9udzLYqX3Yp9utNMJ1xfhmJ5TffwwUd6mpYo6Ufj7b7Ro32WKzik46pzv2wepx1kW+XzG2AtMuT18P9WlTjPDzzjy5wCVe+XAFldae9DZWPHWwEN+9nGL8j/0nERPf/5mfynnePgBSHpxQCIs3qzJ/8644CXEpZJlf/y6VKxbgSDkSmZpWsmfGkKXEViKX8P7kHy6txgm7tDTPnUCxVu3IHIcKS8948mczlbt+SPJCnTiXeCsGcsZUn3vkbU5F7faSA/RCJzgilUh1CRIZPIiwAAAA"
+        "tiny": "data:image/webp;base64,UklGRswBAABXRUJQVlA4IMABAAAQCACdASowABgAPtFcpU0oJSOiKqoBABoJZQDLR1mRZh1dW2Bx2cymoN3t0RPBDTGX7L2uEuQ12NHbsemmmOGgAT2rbVHk+7MAAP74uxP0yStjhzWZAcCjDcfGfVSOLS/ObIoHXZtvdkQoptYgTCSK9fe3WKpkMMzT+TpkZnZaU/CST/VgwLCcOiO9qC4ZBbjDBVGkgbxgxM6Z2v2obJH+dLX1o7il2OqHj17ei41GjqMkkTV7H6SRCMFGHgP48Rl7L7EgjJGQSAuEa/fVYqYW2hQVONg3FTugc1lqPvLyx5AnxNTNkM/P5DjeqvnK1oURB/6vdbuBn0z/lpPniNeG+f4vLJOlTxTAD9QSdstlqlpQZhNFopEGNVz967MMmKTjiQ078RxSp6kIgQcf2GhBsgeh2iwyaGnIW4zlNWCOj6QCb4Hb/29RCAkVxcH+/R9fvz9Jl5gWSPYJ8/J+RVveuHllC0gAr9DUgKslQeVswC0+z/tD0Vbi0aBttnSW+i3UrkeCkP7/TVd8j6W51L3UUPUM3cHNw5IlfaiJH9zQlbzSicUuJYnktIy+QHUONaLkIhffuyw0SUBWoACARbwA"
       },
       "trip": {
         "w": 2400,
@@ -2231,24 +2231,24 @@
           1920
         ],
         "bytes": [
-          7015004,
-          11622246,
-          16174481
+          7023067,
+          11588531,
+          16091043
         ],
         "upTo": null,
         "lens": {
           "t": 0.286745,
           "u1": [
-            -0.41256,
-            0.41256,
-            -0.20628,
-            0.20628
+            -0.419789,
+            0.419789,
+            -0.209895,
+            0.209895
           ],
           "photo": [
-            -0.367189,
-            0.367189,
-            -0.20628,
-            0.20628
+            -0.373623,
+            0.373623,
+            -0.209895,
+            0.209895
           ],
           "at": [
             0.5,
@@ -2280,24 +2280,24 @@
           2080
         ],
         "bytes": [
-          6018967,
-          10031212,
-          15153208
+          5957378,
+          9821748,
+          14865967
         ],
         "upTo": 1.7,
         "lens": {
           "t": 0.286745,
           "u1": [
-            -0.350676,
-            0.350676,
-            -0.20628,
-            0.20628
+            -0.356821,
+            0.356821,
+            -0.209895,
+            0.209895
           ],
           "photo": [
-            -0.367189,
-            0.367189,
-            -0.20628,
-            0.20628
+            -0.373623,
+            0.373623,
+            -0.209895,
+            0.209895
           ],
           "at": [
             0.5,
@@ -2329,9 +2329,9 @@
           1920
         ],
         "bytes": [
-          6591722,
-          10762628,
-          14751120
+          6663820,
+          10954262,
+          14901311
         ],
         "fps": 60,
         "hevcs": [
@@ -2339,21 +2339,21 @@
             "file": "trip-max-b-hevc-1440.mp4",
             "w": 2880,
             "h": 1440,
-            "bytes": 8629167,
+            "bytes": 8782582,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
           },
           {
             "file": "trip-max-b-hevc-2160.mp4",
             "w": 4320,
             "h": 2160,
-            "bytes": 16078949,
+            "bytes": 16250932,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
           },
           {
             "file": "trip-max-b-hevc-2400.mp4",
             "w": 4800,
             "h": 2400,
-            "bytes": 19806590,
+            "bytes": 20345391,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
           }
         ],
@@ -2369,16 +2369,16 @@
         "lens": {
           "t": 0.286745,
           "u1": [
-            -0.41256,
-            0.41256,
-            -0.20628,
-            0.20628
+            -0.419789,
+            0.419789,
+            -0.209895,
+            0.209895
           ],
           "photo": [
-            -0.367189,
-            0.367189,
-            -0.20628,
-            0.20628
+            -0.373623,
+            0.373623,
+            -0.209895,
+            0.209895
           ],
           "at": [
             0.5,
@@ -2386,7 +2386,7 @@
           ],
           "p1": 0.004167,
           "dp": 0.004167,
-          "n": 241
+          "n": 240
         }
       },
       "trip-max-a": {
@@ -2410,9 +2410,9 @@
           2080
         ],
         "bytes": [
-          6462242,
-          10445154,
-          15483152
+          6433261,
+          10524716,
+          15440806
         ],
         "fps": 60,
         "hevcs": [
@@ -2420,21 +2420,21 @@
             "file": "trip-max-a-hevc-1440.mp4",
             "w": 2448,
             "h": 1440,
-            "bytes": 7377383,
+            "bytes": 7402887,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
           },
           {
             "file": "trip-max-a-hevc-2160.mp4",
             "w": 3672,
             "h": 2160,
-            "bytes": 14002552,
+            "bytes": 13817575,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
           },
           {
             "file": "trip-max-a-hevc-2400.mp4",
             "w": 4080,
             "h": 2400,
-            "bytes": 16895023,
+            "bytes": 16871347,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
           }
         ],
@@ -2442,16 +2442,16 @@
         "lens": {
           "t": 0.286745,
           "u1": [
-            -0.350676,
-            0.350676,
-            -0.20628,
-            0.20628
+            -0.356821,
+            0.356821,
+            -0.209895,
+            0.209895
           ],
           "photo": [
-            -0.367189,
-            0.367189,
-            -0.20628,
-            0.20628
+            -0.373623,
+            0.373623,
+            -0.209895,
+            0.209895
           ],
           "at": [
             0.5,
@@ -2459,7 +2459,7 @@
           ],
           "p1": 0.004167,
           "dp": 0.004167,
-          "n": 241
+          "n": 240
         }
       },
       "trip-max72-b": {
@@ -2483,9 +2483,9 @@
           1920
         ],
         "bytes": [
-          6924205,
-          11206321,
-          15359411
+          6932427,
+          11259505,
+          15338350
         ],
         "fps": 72,
         "hevcs": [
@@ -2493,21 +2493,21 @@
             "file": "trip-max72-b-hevc-1440.mp4",
             "w": 2880,
             "h": 1440,
-            "bytes": 8726989,
+            "bytes": 8783173,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
           },
           {
             "file": "trip-max72-b-hevc-2160.mp4",
             "w": 4320,
             "h": 2160,
-            "bytes": 16319442,
+            "bytes": 16289226,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
           },
           {
             "file": "trip-max72-b-hevc-2400.mp4",
             "w": 4800,
             "h": 2400,
-            "bytes": 20123568,
+            "bytes": 20255106,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
           }
         ],
@@ -2523,16 +2523,16 @@
         "lens": {
           "t": 0.286745,
           "u1": [
-            -0.41256,
-            0.41256,
-            -0.20628,
-            0.20628
+            -0.419789,
+            0.419789,
+            -0.209895,
+            0.209895
           ],
           "photo": [
-            -0.367189,
-            0.367189,
-            -0.20628,
-            0.20628
+            -0.373623,
+            0.373623,
+            -0.209895,
+            0.209895
           ],
           "at": [
             0.5,
@@ -2540,7 +2540,7 @@
           ],
           "p1": 0.003472,
           "dp": 0.003472,
-          "n": 289
+          "n": 288
         }
       },
       "trip-max72-a": {
@@ -2564,9 +2564,9 @@
           2080
         ],
         "bytes": [
-          5946242,
-          9590795,
-          14303729
+          5915844,
+          9565306,
+          14205078
         ],
         "fps": 72,
         "hevcs": [
@@ -2574,21 +2574,21 @@
             "file": "trip-max72-a-hevc-1440.mp4",
             "w": 2448,
             "h": 1440,
-            "bytes": 7382957,
+            "bytes": 7506417,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
           },
           {
             "file": "trip-max72-a-hevc-2160.mp4",
             "w": 3672,
             "h": 2160,
-            "bytes": 13904356,
+            "bytes": 14124766,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
           },
           {
             "file": "trip-max72-a-hevc-2400.mp4",
             "w": 4080,
             "h": 2400,
-            "bytes": 17049224,
+            "bytes": 17055682,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
           }
         ],
@@ -2596,16 +2596,16 @@
         "lens": {
           "t": 0.286745,
           "u1": [
-            -0.350676,
-            0.350676,
-            -0.20628,
-            0.20628
+            -0.356821,
+            0.356821,
+            -0.209895,
+            0.209895
           ],
           "photo": [
-            -0.367189,
-            0.367189,
-            -0.20628,
-            0.20628
+            -0.373623,
+            0.373623,
+            -0.209895,
+            0.209895
           ],
           "at": [
             0.5,

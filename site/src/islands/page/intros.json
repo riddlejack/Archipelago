@@ -2103,9 +2103,9 @@
      7680,
      2880
     ],
-    "clock": 8.013766666714558,
+    "clock": 7.510266666666486,
     "state": {},
-    "made": "2026-11-06T07:13:53.553Z"
+    "made": "2026-11-30T23:29:49.792Z"
    },
    "7680x2880-72": {
     "fps": 72,
@@ -2113,9 +2113,9 @@
      7680,
      2880
     ],
-    "clock": 7.464088888888831,
+    "clock": 7.446088888900654,
     "state": {},
-    "made": "2026-11-06T07:21:38.546Z"
+    "made": "2026-11-30T23:43:49.389Z"
    },
    "7680x1920-60": {
     "fps": 60,
@@ -2123,9 +2123,9 @@
      7680,
      1920
     ],
-    "clock": 7.461866666679029,
+    "clock": 7.4319666666665105,
     "state": {},
-    "made": "2026-11-06T07:25:53.398Z"
+    "made": "2026-11-30T23:58:19.263Z"
    },
    "7680x1920-72": {
     "fps": 72,
@@ -2133,9 +2133,9 @@
      7680,
      1920
     ],
-    "clock": 7.447288888889648,
+    "clock": 7.443588888900654,
     "state": {},
-    "made": "2026-11-06T07:29:57.737Z"
+    "made": "2026-12-01T00:01:56.732Z"
    }
   },
   "films": [
@@ -2147,7 +2147,7 @@
     "w": 1920,
     "h": 1080,
     "fps": 60,
-    "bytes": 11591395,
+    "bytes": 12110778,
     "mime": "video/mp4; codecs=\"avc1.64002a\"",
     "master": "7680x2880-60"
    },
@@ -2159,7 +2159,7 @@
     "w": 1920,
     "h": 1080,
     "fps": 72,
-    "bytes": 11721064,
+    "bytes": 12335687,
     "mime": "video/mp4; codecs=\"avc1.640033\"",
     "master": "7680x2880-72"
    },
@@ -2171,7 +2171,7 @@
     "w": 2560,
     "h": 1440,
     "fps": 60,
-    "bytes": 16311551,
+    "bytes": 17565081,
     "mime": "video/mp4; codecs=\"avc1.640033\"",
     "master": "7680x2880-60"
    },
@@ -2183,7 +2183,7 @@
     "w": 2560,
     "h": 1440,
     "fps": 72,
-    "bytes": 16633871,
+    "bytes": 17733257,
     "mime": "video/mp4; codecs=\"avc1.640034\"",
     "master": "7680x2880-72"
    },
@@ -2195,7 +2195,7 @@
     "w": 3840,
     "h": 2160,
     "fps": 60,
-    "bytes": 19041020,
+    "bytes": 20444072,
     "mime": "video/mp4; codecs=\"avc1.640034\"",
     "master": "7680x2880-60"
    },
@@ -2207,7 +2207,7 @@
     "w": 4096,
     "h": 2048,
     "fps": 60,
-    "bytes": 18688815,
+    "bytes": 20256209,
     "mime": "video/mp4; codecs=\"avc1.640034\"",
     "master": "7680x2880-60"
    },
@@ -2219,7 +2219,7 @@
     "w": 2880,
     "h": 1080,
     "fps": 60,
-    "bytes": 15194631,
+    "bytes": 16109401,
     "mime": "video/mp4; codecs=\"avc1.640033\"",
     "master": "7680x2880-60"
    },
@@ -2231,7 +2231,7 @@
     "w": 2880,
     "h": 1080,
     "fps": 72,
-    "bytes": 15502271,
+    "bytes": 16326727,
     "mime": "video/mp4; codecs=\"avc1.640033\"",
     "master": "7680x2880-72"
    },
@@ -2243,7 +2243,7 @@
     "w": 3840,
     "h": 1440,
     "fps": 60,
-    "bytes": 21511704,
+    "bytes": 22960740,
     "mime": "video/mp4; codecs=\"avc1.640034\"",
     "master": "7680x2880-60"
    },
@@ -2255,7 +2255,7 @@
     "w": 3840,
     "h": 1440,
     "fps": 72,
-    "bytes": 21935118,
+    "bytes": 23124152,
     "mime": "video/mp4; codecs=\"avc1.640034\"",
     "master": "7680x2880-72"
    },
@@ -2267,7 +2267,7 @@
     "w": 4096,
     "h": 1024,
     "fps": 60,
-    "bytes": 18277562,
+    "bytes": 19870089,
     "mime": "video/mp4; codecs=\"avc1.640033\"",
     "master": "7680x1920-60"
    },
@@ -2279,7 +2279,7 @@
     "w": 4096,
     "h": 1024,
     "fps": 72,
-    "bytes": 18257952,
+    "bytes": 19491230,
     "mime": "video/mp4; codecs=\"avc1.640034\"",
     "master": "7680x1920-72"
    },
@@ -2291,7 +2291,7 @@
     "w": 1920,
     "h": 1080,
     "fps": 60,
-    "bytes": 13175134,
+    "bytes": 14367332,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L123.B0\"",
     "master": "7680x2880-60"
    },
@@ -2303,7 +2303,7 @@
     "w": 1920,
     "h": 1080,
     "fps": 60,
-    "bytes": 3902458,
+    "bytes": 4589463,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L123.B0\"",
     "master": "7680x2880-60",
     "lite": true
@@ -2316,7 +2316,7 @@
     "w": 1920,
     "h": 1080,
     "fps": 72,
-    "bytes": 12972229,
+    "bytes": 14541647,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L123.B0\"",
     "master": "7680x2880-72"
    },
@@ -2328,7 +2328,7 @@
     "w": 1920,
     "h": 1080,
     "fps": 72,
-    "bytes": 4202996,
+    "bytes": 4594779,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L123.B0\"",
     "master": "7680x2880-72",
     "lite": true
@@ -2341,7 +2341,7 @@
     "w": 2560,
     "h": 1440,
     "fps": 60,
-    "bytes": 16505664,
+    "bytes": 18592907,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\"",
     "master": "7680x2880-60"
    },
@@ -2353,7 +2353,7 @@
     "w": 2560,
     "h": 1440,
     "fps": 72,
-    "bytes": 16884017,
+    "bytes": 18254965,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\"",
     "master": "7680x2880-72"
    },
@@ -2365,7 +2365,7 @@
     "w": 3840,
     "h": 2160,
     "fps": 60,
-    "bytes": 12552108,
+    "bytes": 14850288,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\"",
     "master": "7680x2880-60"
    },
@@ -2377,7 +2377,7 @@
     "w": 3840,
     "h": 2160,
     "fps": 72,
-    "bytes": 12486470,
+    "bytes": 14784135,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\"",
     "master": "7680x2880-72"
    },
@@ -2389,7 +2389,7 @@
     "w": 5120,
     "h": 2880,
     "fps": 60,
-    "bytes": 23033978,
+    "bytes": 25503175,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\"",
     "master": "7680x2880-60"
    },
@@ -2401,7 +2401,7 @@
     "w": 5120,
     "h": 2880,
     "fps": 72,
-    "bytes": 22916229,
+    "bytes": 25280454,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\"",
     "master": "7680x2880-72"
    },
@@ -2413,7 +2413,7 @@
     "w": 2880,
     "h": 1080,
     "fps": 60,
-    "bytes": 17433758,
+    "bytes": 18745985,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\"",
     "master": "7680x2880-60"
    },
@@ -2425,7 +2425,7 @@
     "w": 2880,
     "h": 1080,
     "fps": 60,
-    "bytes": 5255292,
+    "bytes": 6137085,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\"",
     "master": "7680x2880-60",
     "lite": true
@@ -2438,7 +2438,7 @@
     "w": 2880,
     "h": 1080,
     "fps": 72,
-    "bytes": 17550595,
+    "bytes": 19279717,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\"",
     "master": "7680x2880-72"
    },
@@ -2450,7 +2450,7 @@
     "w": 2880,
     "h": 1080,
     "fps": 72,
-    "bytes": 5248744,
+    "bytes": 6170894,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\"",
     "master": "7680x2880-72",
     "lite": true
@@ -2463,7 +2463,7 @@
     "w": 3840,
     "h": 1440,
     "fps": 60,
-    "bytes": 21564533,
+    "bytes": 23892891,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\"",
     "master": "7680x2880-60"
    },
@@ -2475,7 +2475,7 @@
     "w": 3840,
     "h": 1440,
     "fps": 72,
-    "bytes": 21740167,
+    "bytes": 24298119,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\"",
     "master": "7680x2880-72"
    },
@@ -2487,7 +2487,7 @@
     "w": 5760,
     "h": 2160,
     "fps": 60,
-    "bytes": 16196615,
+    "bytes": 19123055,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\"",
     "master": "7680x2880-60"
    },
@@ -2499,7 +2499,7 @@
     "w": 5760,
     "h": 2160,
     "fps": 72,
-    "bytes": 16237392,
+    "bytes": 19312153,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\"",
     "master": "7680x2880-72"
    },
@@ -2511,7 +2511,7 @@
     "w": 7680,
     "h": 2880,
     "fps": 60,
-    "bytes": 29092510,
+    "bytes": 25345306,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\"",
     "master": "7680x2880-60"
    },
@@ -2523,7 +2523,7 @@
     "w": 7680,
     "h": 2880,
     "fps": 72,
-    "bytes": 29729066,
+    "bytes": 26116543,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\"",
     "master": "7680x2880-72"
    },
@@ -2535,7 +2535,7 @@
     "w": 5760,
     "h": 1440,
     "fps": 60,
-    "bytes": 22665435,
+    "bytes": 25624609,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\"",
     "master": "7680x1920-60"
    },
@@ -2547,7 +2547,7 @@
     "w": 5760,
     "h": 1440,
     "fps": 72,
-    "bytes": 22827780,
+    "bytes": 25858397,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\"",
     "master": "7680x1920-72"
    },
@@ -2559,7 +2559,7 @@
     "w": 7680,
     "h": 1920,
     "fps": 60,
-    "bytes": 19655561,
+    "bytes": 21919888,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\"",
     "master": "7680x1920-60"
    },
@@ -2571,14 +2571,14 @@
     "w": 7680,
     "h": 1920,
     "fps": 72,
-    "bytes": 19930067,
+    "bytes": 23795201,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\"",
     "master": "7680x1920-72"
    }
   ],
-  "tiny": "data:image/webp;base64,UklGRqoAAABXRUJQVlA4IJ4AAABQBQCdASowABsAPtFapU2oJSMiKrgMAQAaCWcAAVhBjUneNf8jjvZsEBcniRN+5dcAEwAA/vjFkeI3N8VLj7fXFxNoWH70RygtedoctKdqJrA4nCIfmqHm94ycuHroJSkiJ1vY1VkbzKNaKTcItjV8ujTu+7FssDVFqieMptrzU5LQ4i4J9gODf8TFDkCZ0sJgT4G7UXWbX96MlxiAAA==",
-  "v": "1fa54434",
-  "made": "2026-11-06T07:59:21.658Z"
+  "tiny": "data:image/webp;base64,UklGRq4AAABXRUJQVlA4IKIAAADQBQCdASowABsAPtFYpEuoJSOhqrgN+QAaCWcAxzMsBLar836Ub9HaMmUwigpwrz0Ef/RqdpgAAP7031mXBt8oAmkJzDkJlSY/jTIfRTzqL2oJ9uZFYvD07x+aC0yvlipR6XsvczgeYgZAsj2oubz31y6848GIlV6ssntQ5Akp+X2kfaBYAQKwNOSmSPMDx3snKkDIl/eAhT2npf4xHG+AAAA=",
+  "v": "2b0aadfc",
+  "made": "2026-12-01T00:04:57.345Z"
  },
  "sand-to-sea": {
   "start": "sand-to-sea -1321.29,1293.07,-303.81 h-91.8 p-36.4 f30",
