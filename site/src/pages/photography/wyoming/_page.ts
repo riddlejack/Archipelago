@@ -253,7 +253,10 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
   const grow = async (full: boolean): Promise<void> => {
     const run = ++growRun;
     for (const a of anims.splice(0)) a.cancel();
-    if (!figure || railW <= 0 || !cover.naturalWidth) return;
+    // (December 1) a phone grows too: its photograph stands under the title, 190 px down a 390 x 844 window, and the
+    // move's film begins on the band over the whole window, so without the grow the two never lined up (on main as
+    // well; with his 3:2 cover the band was 18% smaller besides). ?phonegrow=0: as before
+    if (!figure || !cover.naturalWidth || (railW <= 0 && q.get('phonegrow') === '0')) return;
     const W = document.documentElement.clientWidth, H = document.documentElement.clientHeight, iw = cover.naturalWidth, ih = cover.naturalHeight;
     // the column the photograph stands in: from the rail's right to the window's, or capped and centred between them
     // on a wide window (call 8c: Room.astro, --col-x)
@@ -275,7 +278,7 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
       if (clipR > 0) for (const f of k) f.clipPath = f.transform === 'none' ? 'inset(0px 0px 0px 0px)' : `inset(0px ${clipR}px 0px 0px)`;
       return k;
     };
-    if (!full && panel) panel.hidden = false;
+    if (!full && panel && railW > 0) panel.hidden = false;
     shade(full);
     if (full) coverBand(true);
     if (!still) {
