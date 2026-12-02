@@ -84,6 +84,9 @@ const WHITE_SOFT = 0.6;
 const WHITE_EVENTS = 2;
 /** The break's waxing and waning along the run: one beat in this share of the active phase. */
 const WHITE_PULSE = 0.3;
+/** whiteFar's whitecaps against the field's: how much is laid, how much softer across, and how far the waxing and
+ *  waning shows (the field's own spread as it carries them, fitted by eye and by count at the domain's edge). */
+const FAR_WHITE: [number, number, number] = [0.48, 1.5, 0.1];
 /** Calibration: the share of a lane's nominal area-time (its run by its width, for the time its foam stays over 0.3)
  *  that shows from above as white foam (near-neutral, 45 levels over the water's median): the crest the head must
  *  be on, the lane's soft sides and its pulse, the lace's holes, thin foam's grey. Fitted so that exposed water at
@@ -190,7 +193,7 @@ export interface WindSea {
    *  the lane each has laid worked out whole from the event's own clock (its laying as the head passed, its fading
    *  since), foam at a world (x, z). `share`: how much of the events' chance there is here (an event is there or not
    *  by it, whole: read where its slot's middle is, so none is cut). */
-  whiteFar: (xz: TslNode, sheltered: TslNode, share: (slotMiddle: TslNode) => TslNode) => TslNode;
+  whiteFar: (xz: TslNode, sheltered: TslNode, share: (slotMiddle: TslNode) => TslNode, look?: [number, number, number]) => TslNode;
   /** The shelter (shelter.ts) at a world (x, z), and its share of sheltered water; the whitecaps' numbers. */
   shelterAt: ((x: number, z: number) => [number, number, number, number]) | null;
   /** The wind's drift of what floats on open water, m/s in (x, z): 3% of the wind (Wu 1983), for the foam. */
@@ -642,7 +645,7 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
 
   /** (the turns back an event's foam is still seen: its lane fades by `life`, under 0.12 of a sheet after these) */
   const WHITE_BACK = Math.max(1, Math.ceil((life * Math.log(1.3 / 0.12)) / period));
-  const whiteFar = (xz: TslNode, sheltered: TslNode, share: (slotMiddle: TslNode) => TslNode): TslNode => {
+  const whiteFar = (xz: TslNode, sheltered: TslNode, share: (slotMiddle: TslNode) => TslNode, [amp, soft, pulsed] = FAR_WHITE): TslNode => {
     if (chance <= 0) return float(0);
     return Fn(() => {
       const a: TslNode = xz.x.mul(hx).add(xz.y.mul(hz)).toVar();
@@ -670,11 +673,11 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
               const grow: TslNode = max(sin(s.mul(Math.PI / duration)), 0).toVar();
               const half: TslNode = grow.mul(0.65).add(0.35).mul(width / 2);
               const lane: TslNode = ib.mul(slotB).add(width / 2).add(r.w.mul(slotB - width));
-              const db: TslNode = b.sub(lane).div(max(half.mul(WHITE_SOFT), solver.dx * 0.5));
-              const pulse: TslNode = sin(s.mul((2 * Math.PI) / (WHITE_PULSE * duration)).add(r.z.mul(2 * Math.PI))).mul(0.4).add(0.6);
+              const db: TslNode = b.sub(lane).div(max(half.mul(WHITE_SOFT), solver.dx * 0.5).mul(soft));
+              const pulse: TslNode = sin(s.mul((2 * Math.PI) / (WHITE_PULSE * duration)).add(r.z.mul(2 * Math.PI))).mul(pulsed).add(0.6);
               // (the crest it rides: the field's is read off the wind sea as the head passes; here, long after, its spread)
               const crest: TslNode = o.crest === false ? float(1) : smoothstep(0.21, 0.73, fract(r.w.mul(61.7).add(r.y.mul(13.1))));
-              const laid: TslNode = sqrt(grow).mul(exp(db.mul(db).add(end.mul(end)).mul(-0.5))).mul(pulse).mul(crest).mul(WHITE_DEPOSIT);
+              const laid: TslNode = sqrt(grow).mul(exp(db.mul(db).add(end.mul(end)).mul(-0.5))).mul(pulse).mul(crest).mul(WHITE_DEPOSIT * amp);
               sum.addAssign(min(laid, 1.3).mul(passed).mul(exp(max(age.sub(s), 0).div(-life))));
             });
           }

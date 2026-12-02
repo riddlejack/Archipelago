@@ -415,6 +415,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
   const edges = edgesOf(spec, ctx.query);
   const edge = edges.px || edges.mx || edges.pz || edges.mz ? 'open' : 'wall';
   const swellComponents = swellOf(spec, upBearing, ctx.query.get('spectrum') === 'off');
+  if (past && wide && past.spec.gain) for (const c of swellComponents) c.amp *= past.spec.gain;
   if (past) past.components = swellComponents;
   // a river (the manual, WATER, the river): its still surface from `surface0`, its discharge sides
   const isRiver = !!spec.surface0;

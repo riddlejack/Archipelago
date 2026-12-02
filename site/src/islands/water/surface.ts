@@ -241,6 +241,9 @@ const FAR_BAND_PAST: [number, number] = [6, 44];
 /** Metres past the domain over which the far sheet's whitecaps thin out, by their number (a pixel holds one to about
  *  a kilometre). */
 const FAR_CAPS: [number, number] = [200, 1100];
+/** Metres past the domain over which the far sheet's footprint goes from the slab's water's own (an eighth of a
+ *  pixel's long way across) to a half of it. */
+const FAR_SHARP: [number, number] = [300, 4000];
 /** Foam lies on water deeper than this: it fades in between these depths, metres. */
 const FOAM_FADE: [number, number] = [0.002, 0.012];
 /** Foam on sand the water has just left is drawn this far over the sand, metres; ground that stands more than
@@ -2207,6 +2210,8 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     // into one tile that repeats (their wavenumbers are whole cycles of it: solver.ts swellTile), once a frame: the
     // height and the two slopes; and the lee of the island's land, where the sweep of each component's way is stopped.
     const swellOn = past !== null && past.spec.swell;
+    const farLab = ctx.query.get('farwhite')?.split(',').map(Number);
+    const farWhite = farLab?.length === 3 ? (farLab as [number, number, number]) : undefined;
     const capsFar = swellOn && foaming && ctx.query.get('farcaps') !== 'off';
     let SWL: TslNode | null = null;
     let LEE: TslNode | null = null;
@@ -2256,7 +2261,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       // kept for the short way, read at its finest, drew the waves' aliasing as rays to the vanishing point)
       const past0: TslNode = swellOn ? length(here.sub(clamp(here, vec2(OX, OZ), vec2(OX + W, OZ + D)))).toVar() : null;
       // (PAST: at the domain's edge the footprint is the slab's water's own, so the waves are drawn as sharp either side)
-      const foot: TslNode = (swellOn ? mix(max(min(lx, ly), max(lx, ly).div(8)), max(lx, ly).mul(0.5), smoothstep(0, 600, past0)) : max(lx, ly).mul(0.5)).toVar();
+      const foot: TslNode = (swellOn ? max(min(lx, ly), max(lx, ly).mul(pow(F(2), smoothstep(FAR_SHARP[0], FAR_SHARP[1], past0).mul(2).sub(3)))) : max(lx, ly).mul(0.5)).toVar();
       let shelteredFar: TslNode | null = null;
       // (PAST: the swell here (its height, its slopes), in the lee of the land, as far as the pixel can hold it)
       let sw: TslNode | null = null;
@@ -2353,7 +2358,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
           .whiteFar(here, shelteredFar, (mid) => {
             const d: TslNode = length(mid.sub(clamp(mid, vec2(OX, OZ), vec2(OX + W, OZ + D))));
             return F(1).sub(smoothstep(FAR_CAPS[0], FAR_CAPS[1], d));
-          })
+          }, farWhite)
           .toVar();
         const amountD: TslNode = vec2(dFdx(amt), dFdy(amt)).toVar();
         const gx: TslNode = dFdx(here).toVar();

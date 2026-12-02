@@ -27,6 +27,9 @@ export interface WaterPast {
   bed: number;
   /** The solver's domain runs past the slab by this many cells on its -x, +x, -z and +z sides (null: it does not). */
   wide: [number, number, number, number] | null;
+  /** The swell's amplitude as a share of `swell`'s where the domain runs past the slab: forced on deeper water, it
+   *  grows on its way in (as the fourth root of the depth's fall) to what the slab's own edge was forced with. */
+  gain?: number;
   /** The far sheet takes the swell and the bed. */
   swell: boolean;
 }
@@ -149,8 +152,8 @@ export function createPastBed(hf: { nx: number; nz: number; width: number; depth
         const roll = undulation(x, z, 90) * 0.6 + undulation(x + 37, z - 91, 41) * 0.4;
         down *= 1 + 0.16 * roll * Math.min(1, out / 80);
       } else down = level - hf.y[ej * hf.nx + ei]!;
-      // past the land's own cut (-x) the land is not there to have a coast: the sea there goes straight down
-      if (gi < 0) down = Math.max(down, 6) - gi * cell * 0.5;
+      // past the land's own cut (-x) the land is not there to have a coast: the sea there goes down from the cut
+      if (gi < 0) down = Math.max(down, 6) - gi * cell * 0.12;
       coarse[j * cx + i] = level - (out > 0 ? Math.max(down, 1.5) : down);
     }
   }
