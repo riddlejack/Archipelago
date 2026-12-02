@@ -181,7 +181,7 @@ function seaPast(q: URLSearchParams, cell: number): WaterPast | undefined {
   return {
     depths: CAPE_SEABED,
     deepest: Number(q.get('seadeepest') ?? 18),
-    bed: parseInt(q.get('seabed') ?? 'b4a276', 16),
+    bed: parseInt(q.get('seabed') ?? '969595', 16),
     wide: v.includes('a') ? [0, cells(1), cells(0), cells(2)] : null,
     gain: Number(q.get('seagain') ?? 0.85),
     swell: v.includes('b'),
