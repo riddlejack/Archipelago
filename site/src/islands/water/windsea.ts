@@ -43,7 +43,7 @@
 // others, "High Performance Discrete Fourier Transforms on Graphics Processors" (SC 2008). Written from those;
 // no code taken.
 import { DataTexture, FloatType, HalfFloatType, LinearFilter, NearestFilter, NoBlending, NodeMaterial, QuadMesh, RGBAFormat, RGFormat, RenderTarget, RepeatWrapping, Vector3, type WebGPURenderer } from 'three/webgpu';
-import { Fn, If, abs, clamp, cos, dot, exp, float, floor, fract, int, ivec2, max, min, mix, screenCoordinate, select, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, abs, clamp, cos, dot, exp, float, floor, fract, int, ivec2, log2, max, min, mix, screenCoordinate, select, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import type { TslNode } from '../types';
 import { warmDraw } from '../warm-pipelines';
 import { createShelter } from './shelter';
@@ -181,7 +181,7 @@ export interface WindSea {
    *  `auwater`): a tile the footprint keeps none of is not read at all (the same sum: its share was 0); a node (lab,
    *  surface.ts AB) does so while it is 1 and reads every tile while it is 0. `sheltered`: the shelter's four
    *  factors to take in place of the shelter's own there (surface.ts FAR: past the slab, where it has none). */
-  pixel: (xz: TslNode, flow: TslNode, foot: TslNode, lean?: boolean | TslNode, sheltered?: TslNode) => { slope: TslNode; lost: TslNode };
+  pixel: (xz: TslNode, flow: TslNode, foot: TslNode, lean?: boolean | TslNode, sheltered?: TslNode, soft?: TslNode) => { slope: TslNode; lost: TslNode };
   /** The shelter's four factors at a world (x, z) node (1 everywhere without a shelter; held at the domain's edge past it). */
   shelterNode: (xz: TslNode) => TslNode;
   /** For a vertex stage: the first tile's height at the solver's cell (i, j) (int nodes), carried by the cell's
@@ -497,14 +497,18 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
     const breaking = smoothstep(e1, e1 + (e1 - e0) * 2, env.div(max(still, 0.05)));
     return shallow.mul(float(1).sub(breaking));
   };
-  const pixel = (xz: TslNode, flow: TslNode, foot: TslNode, lean: boolean | TslNode = false, sheltered?: TslNode): { slope: TslNode; lost: TslNode } => {
+  const pixel = (xz: TslNode, flow: TslNode, foot: TslNode, lean: boolean | TslNode = false, sheltered?: TslNode, soft?: TslNode): { slope: TslNode; lost: TslNode } => {
     const sh: TslNode = (sheltered ?? shelterAt(xz)).toVar();
     const f = [sh.x, sh.y, sh.z];
     let slope: TslNode = vec2(0, 0);
     // (what no tile holds is the finest waves': as sheltered as the finest tile)
     let lost: TslNode = sh.z.mul(sh.z).mul(residual);
     tiles.forEach((L, c) => {
-      const kept: TslNode = float(1).sub(smoothstep(shortest[c] * 0.25, shortest[c] * 0.5, foot)).mul(uOn[c]).toVar();
+      // (soft, the far sheet's: each tile goes out over three octaves of footprint and not one, so no ground shows a line)
+      const gone: TslNode = soft
+        ? smoothstep(log2(mix(float(shortest[c] * 0.25), float(shortest[c] * 0.1), soft)), log2(mix(float(shortest[c] * 0.5), float(shortest[c] * 0.8), soft)), log2(max(foot, 1e-4)))
+        : smoothstep(shortest[c] * 0.25, shortest[c] * 0.5, foot);
+      const kept: TslNode = float(1).sub(gone).mul(uOn[c]).toVar();
       if (lean !== false) {
         // (lean: the two reads only where the tile is kept; level-0 reads of a fine tile from a wide footprint jump
         // texels apart and miss the cache at every pixel)

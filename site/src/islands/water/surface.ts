@@ -2314,13 +2314,14 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
         const out: TslNode = swellOn ? past0 : length(here.sub(clamp(here, vec2(OX, OZ), vec2(OX + W, OZ + D))));
         const sheltered: TslNode = shelteredFar = mix(windsea.shelterNode(clamp(here, vec2(OX, OZ), vec2(OX + W, OZ + D))), vec4(1, 1, 1, 1), smoothstep(0, FAR_OPEN, out));
         // (PAST: by the gusts, so where a wave length falls under the pixel is a patchy ground and no line across the sea)
-        const footW: TslNode = swellOn ? foot.mul(pow(F(2), max(F(0.7).sub(gusts), 0).mul(2.2).mul(smoothstep(0, 400, past0)))).toVar() : foot;
+        const footW: TslNode = swellOn ? foot.mul(pow(F(2), max(F(0.7).sub(gusts), 0).mul(1.2).mul(smoothstep(0, 400, past0)))).toVar() : foot;
         // (lean: a tile the footprint keeps none of is not read; out here most pixels keep only the longest)
-        const ws = windsea.pixel(here, vec2(0, 0), footW, true, sheltered);
+        const soft: TslNode | undefined = swellOn ? smoothstep(0, 600, past0).toVar() : undefined;
+        const ws = windsea.pixel(here, vec2(0, 0), footW, true, sheltered, soft);
         const amp: TslNode = sw ? patch.mul(clamp(sw.x.mul(0.5), -0.4, 0.5).add(1)).toVar() : patch;
         let wind: TslNode = ws.slope;
         if (swellOn) {
-          const w2 = windsea.pixel(turn(here, 0.913, 0.408), vec2(0, 0), footW, true, sheltered);
+          const w2 = windsea.pixel(turn(here, 0.913, 0.408), vec2(0, 0), footW, true, sheltered, soft);
           const k: TslNode = turned.mul(0.5);
           wind = wind.mul(sqrt(F(1).sub(k))).add(turn(w2.slope, 0.913, -0.408).mul(sqrt(k)));
         }
