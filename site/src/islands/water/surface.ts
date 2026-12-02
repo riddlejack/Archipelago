@@ -2373,7 +2373,10 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
         const bedOf: TslNode = Fn(() => {
           const r: TslNode = vec4(deep.mul(arriving).mul(crest), 0).toVar();
           If(here.x.abs().lessThan(GW / 2).and(here.y.abs().lessThan(GD / 2)), () => {
-            const h: TslNode = max(sw!.x.add(level).sub(groundAt(here)), 0).toVar();
+            // (past the land's cut, -x, not read across it: the land's height is no part of the sea's bed there)
+            const cut: number = -SW / 2;
+            const off: TslNode = vec2(here.x.lessThan(cut).select(min(here.x, F(cut - GW / (fw - 1))), here.x), here.y);
+            const h: TslNode = max(sw!.x.add(level).sub(groundAt(off)), 0).toVar();
             const T: TslNode = bedTransmittance(absorb, h, V.y, uSunPath, forward).toVar();
             const Tcol: TslNode = forward > 0 ? bedTransmittance(absorb, h, V.y, uSunPath) : T;
             const onBed: TslNode = sunlit.mul(max(uSunDir.y, 0)).div(Math.PI).add(bedSky);

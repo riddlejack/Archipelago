@@ -181,6 +181,7 @@ export function createPastBed(hf: { nx: number; nz: number; width: number; depth
       if (t < 1) {
         const e = hf.y[ej * hf.nx + ei]!;
         if (e < level - 1) v = e + (v - e) * t * t * (3 - 2 * t);
+        else if (gi < 0) v = Math.min(v, level - 6 + gi * cell * 0.12); // (the land's own height is no part of the sea's bed past its cut)
       }
       y[j * nx + i] = v;
     }
