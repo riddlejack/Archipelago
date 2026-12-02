@@ -10,8 +10,8 @@
 //   - the lab pages (/lab/**), but on main the islands page and what is under it (/lab/islands/, its sources page
 //     included); at release the islands page is /photography/ and every lab page is left out (ISLANDS_HREF,
 //     islands-href.mjs; --keep-lab keeps all);
-//   - superseded pages linked from nothing (SUPERSEDED below: /photography/hallstatt/, replaced by High places on
-//     October 3, 2026).
+//   - superseded or held pages linked from nothing (SUPERSEDED below: /photography/hallstatt/, replaced by High places
+//     on October 3, 2026; /projects/hedonics/, a draft held out of the launch).
 // Written (round nine, October 16, 2026), by kind (default preview):
 //   preview     robots.txt: no robot reads any of it;
 //   production  robots.txt: everything but /lab/ (on main the islands page and its sources page allowed), and the
@@ -39,8 +39,10 @@ if (!dist || !fetchedDir || !out || !['preview', 'production'].includes(kind)) {
  *  fetched.mjs's 2000 x 1200 visits fetched: a phone's film, the wide film and stills, the smaller posters and the
  *  trips at other heights were left out (about 540 MB). */
 const FALLBACK = /^\/_islands\/[^/]+\/fallback\/(?!fallback\.json$)[^/]+$/;
-/** Pages superseded and linked from nothing: never uploaded (their folder, every file in it). */
-const SUPERSEDED = ['/photography/hallstatt/'];
+/** Pages superseded or held, and linked from nothing: never uploaded (their folder, every file in it). Hedonics is held
+ *  out of the launch (brief 1.6, November 23, 2026): its record is a draft (lib/projects.ts), so a publish build makes
+ *  an empty page nothing links to. Take it out of this list when Jack approves its words. */
+const SUPERSEDED = ['/photography/hallstatt/', '/projects/hedonics/'];
 if (existsSync(out)) { console.error(`${out} exists: remove it first`); process.exit(2); }
 
 const walk = (d, acc = []) => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name); if (e.isDirectory()) walk(p, acc); else if (e.isFile()) acc.push(p); } return acc; };
@@ -63,7 +65,7 @@ for (const f of files) {
   let why = null;
   if (f.path.startsWith('/_islands/') && !fetched.has(f.path) && !named(f.path) && !FALLBACK.test(f.path)) why = 'island file never fetched and named nowhere';
   else if (!keepLab && f.path.startsWith('/lab/') && !(ISLANDS_IN_LAB && f.path.startsWith(ISLANDS_HREF))) why = 'lab page';
-  else if (SUPERSEDED.some((d) => f.path.startsWith(d))) why = 'superseded page, linked from nothing';
+  else if (SUPERSEDED.some((d) => f.path.startsWith(d))) why = 'superseded or held page, linked from nothing';
   (why ? left : ship).push({ ...f, why });
 }
 mkdirSync(out, { recursive: true });

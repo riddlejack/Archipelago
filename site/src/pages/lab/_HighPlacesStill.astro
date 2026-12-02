@@ -58,11 +58,11 @@ const finalSrc = `${STILL.base}/final.avif?v=${STILL.v}`;
       <div class="still__frame">
         <section class="still" data-still="idle" aria-labelledby="still-name" style={`--still-position:${position}`}>
           <div class="still__layers">
-            <img class="still__img" data-still-base alt="Hallstatt across the lake, 28 April 2025, a few minutes after seven in the morning" decoding="async" />
+            <img class="still__img" data-still-base alt="Hallstatt across the lake, April 28, 2025, a few minutes after seven in the morning" decoding="async" />
             <canvas class="still__water" data-still-water aria-hidden="true" />
             <img class="still__img still__final" data-still-final alt="" decoding="async" />
             <canvas class="still__reflect" data-still-reflect aria-hidden="true" />
-            <noscript><img class="still__img" src={finalSrc} alt="Hallstatt across the lake, 28 April 2025" loading="lazy" /></noscript>
+            <noscript><img class="still__img" src={finalSrc} alt="Hallstatt across the lake, April 28, 2025" loading="lazy" /></noscript>
           </div>
         </section>
       </div>
@@ -78,11 +78,11 @@ const finalSrc = `${STILL.base}/final.avif?v=${STILL.v}`;
     </>
   ) : (
     <section class="still" data-still="idle" aria-labelledby="still-name" style={`--still-position:${position}`}>
-      <img class="still__img" data-still-base alt="Hallstatt across the lake, 28 April 2025, a few minutes after seven in the morning" decoding="async" />
+      <img class="still__img" data-still-base alt="Hallstatt across the lake, April 28, 2025, a few minutes after seven in the morning" decoding="async" />
       <canvas class="still__water" data-still-water aria-hidden="true" />
       <img class="still__img still__final" data-still-final alt="" decoding="async" />
       <canvas class="still__reflect" data-still-reflect aria-hidden="true" />
-      <noscript><img class="still__img" src={finalSrc} alt="Hallstatt across the lake, 28 April 2025" loading="lazy" /></noscript>
+      <noscript><img class="still__img" src={finalSrc} alt="Hallstatt across the lake, April 28, 2025" loading="lazy" /></noscript>
       <div class="still__over">
         <div class="still__title" data-still-title data-announce>
           <h2 class="still__name" id="still-name">{name}</h2>

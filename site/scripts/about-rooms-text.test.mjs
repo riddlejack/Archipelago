@@ -3,6 +3,7 @@
 // every picture exists under public/ at its declared size, at most 1600 px on the long side and under 300 KB.
 // It prints each panel's word counts and every figure with its receipt, so the words can be checked against the
 // dossier by eye. Runs on Node's own type stripping: the file's imports are type-only.
+// A room's panel may have no "hard part" (RoomAboutPanel, islands/page/about-types.ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, statSync, existsSync } from 'node:fs';
@@ -50,14 +51,14 @@ const R = receipts();
 
 for (const [id, a] of Object.entries(ABOUT)) {
   test(`About words, ${id}`, () => {
-    const prose = words(a.stood.text) + words(a.stood.number) + words(a.hard.before) + words(a.hard.after) + words(a.notice);
+    const prose = words(a.stood.text) + words(a.stood.number) + words(a.hard?.before) + words(a.hard?.after) + words(a.notice);
     const credits = a.made.reduce((n, c) => n + words(c.what) + words(c.from) + words(c.licence), 0);
-    const pics = [a.stood.picture, ...(a.hard.pictures ?? [])];
+    const pics = [a.stood.picture, ...(a.hard?.pictures ?? [])];
     const captions = pics.reduce((n, p) => n + words(p.caption), 0);
     console.log(`\n${id}: ${prose + credits} words (prose ${prose}, credits ${credits}; captions ${captions} more)`);
     assert.equal(a.id, id);
     assert.ok(prose + credits <= 230, `${id}: ${prose + credits} words`);
-    const fields = { text: a.stood.text, number: a.stood.number, before: a.hard.before, after: a.hard.after, notice: a.notice };
+    const fields = { text: a.stood.text, number: a.stood.number, before: a.hard?.before, after: a.hard?.after, notice: a.notice };
     for (const [k, v] of Object.entries(fields)) {
       if (!v || !/\d/.test(v)) continue;
       console.log(`  ${k}: ${(v.match(/[−-]?\d[\d,.:]*/g) ?? []).join(' | ')}\n    ${R[id]?.[k] ?? 'NO RECEIPT'}`);

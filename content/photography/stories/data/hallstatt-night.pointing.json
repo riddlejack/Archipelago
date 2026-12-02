@@ -16,7 +16,7 @@
       "unit": "",
       "source": "plate-solve",
       "estimated": false,
-      "detail": "frame centre in Cygnus, from the plate solve; Deneb, Sadr and Aljanah are in frame",
+      "detail": "frame center in Cygnus, from the plate solve; Deneb, Sadr and Aljanah are in frame",
       "centre": {
         "ra_deg": 314.1138,
         "dec_deg": 38.4125

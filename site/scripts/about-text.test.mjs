@@ -20,6 +20,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const siteRoot = resolve(here, '..');
 const SOURCE = readFileSync(join(siteRoot, 'src/islands/page/about-text.ts'), 'utf8');
 const PUBLIC = join(siteRoot, 'public');
+// each picture folder's sources note, kept out of the build since October 21, 2026 (837f7c26b)
+const SOURCES = join(siteRoot, '..', 'docs', 'photography-run', 'about-sources');
 const MAX_PROSE = 230;
 
 const words = (s) => (s ?? '').split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
@@ -191,8 +193,8 @@ describe('the islands’ About panels', () => {
       const p = ABOUT[id];
       const pics = [p.stood.picture, ...(p.hard.pictures ?? [])];
       const folder = join(PUBLIC, 'about', `${id}-island`);
-      const sources = join(folder, 'SOURCES.md');
-      assert.ok(existsSync(sources), `${id}: no SOURCES.md`);
+      const sources = join(SOURCES, `${id}-island.md`);
+      assert.ok(existsSync(sources), `${id}: no sources note (docs/photography-run/about-sources/${id}-island.md)`);
       const listed = readFileSync(sources, 'utf8');
       for (const pic of pics) {
         assert.ok(pic.src.startsWith(`/about/${id}-island/`), `${id}: ${pic.src} is outside its folder`);
@@ -206,7 +208,7 @@ describe('the islands’ About panels', () => {
         assert.ok(statSync(file).size < 300 * 1024, `${id}: ${pic.src} is over 300 KB`);
         assert.ok(pic.alt && pic.alt.length > 20, `${id}: ${pic.src} has no alt`);
         const name = pic.src.split('/').pop();
-        assert.ok(listed.includes(`\`${name}\``), `${id}: ${name} is not in SOURCES.md`);
+        assert.ok(listed.includes(`\`${name}\``), `${id}: ${name} is not in its sources note`);
       }
       const used = new Set(pics.map((x) => x.src.split('/').pop()));
       for (const f of readdirSync(folder).filter((f) => /\.(jpe?g|webp|png)$/i.test(f))) {
