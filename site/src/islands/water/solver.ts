@@ -119,6 +119,9 @@ export interface SolverOptions {
    *  edge, per second). Default: none along +z alone (round two's edge, unchanged), else 30 m at 1.5 a second. */
   sponge?: { width: number; rate: number };
   swell: SwellComponent[];
+  /** Metres: the swell's wavenumbers taken to the nearest of a square this wide that repeats (surface.ts FAR draws the
+   *  same swell from one such tile). 0 or left out: as they are. */
+  swellTile?: number;
   forcing: boolean;
   /** A river (the head of this file): its still surface per cell and its discharge sides, whose data setRiver gives.
    *  Until then the still surface is far under every bed (a dry domain). */
@@ -188,6 +191,10 @@ export interface Solver {
   readonly forcing: boolean;
   setSeaEdge: (edge: 'wall' | 'open') => void;
   readonly seaEdge: 'wall' | 'open';
+  /** The swell as the open edges are forced with it now, a component each (amplitude, wavenumber x and z, phase at
+   *  x = 0, z = zRef): uniform nodes, for a far sheet that draws the same swell (surface.ts FAR). */
+  readonly swellNow: TslNode[];
+  readonly zRef: number;
   /** The breaking gate (e0, e1): reference.ts THE GATE (options.gate, default [0.25, 0.45]). */
   readonly gate: [number, number];
   /** The breaking memory's fade in seconds (0 off): reference.ts THE BREAKING MEMORY. Its value is T_h's .w on a sea. */
@@ -890,7 +897,10 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
       const omega = (2 * Math.PI) / w.period;
       const dir = (w.dirDeg * Math.PI) / 180;
       const ph = w.phase - omega * t;
-      u.set(w.amp * ramp, (-omega / c) * Math.sin(dir), (-omega / c) * Math.cos(dir), ph - 2 * Math.PI * Math.round(ph / (2 * Math.PI)));
+      const kx = (-omega / c) * Math.sin(dir);
+      const kz = (-omega / c) * Math.cos(dir);
+      const q = o.swellTile ? (2 * Math.PI) / o.swellTile : 0;
+      u.set(w.amp * ramp, q ? Math.round(kx / q) * q : kx, q ? Math.round(kz / q) * q : kz, ph - 2 * Math.PI * Math.round(ph / (2 * Math.PI)));
     }
   };
 
@@ -1048,6 +1058,8 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
     bed,
     origin,
     edges,
+    swellNow: U.swell,
+    zRef: origin[1] + ny * dx,
     H,
     V,
     B,

@@ -43,7 +43,7 @@
 // others, "High Performance Discrete Fourier Transforms on Graphics Processors" (SC 2008). Written from those;
 // no code taken.
 import { DataTexture, FloatType, HalfFloatType, LinearFilter, NearestFilter, NoBlending, NodeMaterial, QuadMesh, RGBAFormat, RGFormat, RenderTarget, RepeatWrapping, Vector3, type WebGPURenderer } from 'three/webgpu';
-import { Fn, If, abs, clamp, cos, dot, exp, float, floor, fract, int, ivec2, max, mix, screenCoordinate, select, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, abs, clamp, cos, dot, exp, float, floor, fract, int, ivec2, max, min, mix, screenCoordinate, select, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import type { TslNode } from '../types';
 import { warmDraw } from '../warm-pipelines';
 import { createShelter } from './shelter';
@@ -186,6 +186,11 @@ export interface WindSea {
   lift: (i: TslNode, j: TslNode, weight: TslNode) => TslNode;
   /** For the foam's pass: whitecaps a second at cell (i, j) (none in a light wind, none while `white` is 0). */
   whitecap: (i: TslNode, j: TslNode) => TslNode;
+  /** The whitecaps where there is no foam field (surface.ts FAR, PAST): the same events at the same places and times,
+   *  the lane each has laid worked out whole from the event's own clock (its laying as the head passed, its fading
+   *  since), foam at a world (x, z). `share`: how much of the events' chance there is here (an event is there or not
+   *  by it, whole: read where its slot's middle is, so none is cut). */
+  whiteFar: (xz: TslNode, sheltered: TslNode, share: (slotMiddle: TslNode) => TslNode) => TslNode;
   /** The shelter (shelter.ts) at a world (x, z), and its share of sheltered water; the whitecaps' numbers. */
   shelterAt: ((x: number, z: number) => [number, number, number, number]) | null;
   /** The wind's drift of what floats on open water, m/s in (x, z): 3% of the wind (Wu 1983), for the foam. */
@@ -635,6 +640,50 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
     return sum.mul(shelterAt(xz).w).mul(fade(still, solver.H.load(at).y)).mul(uWhite).mul(deposit);
   };
 
+  /** (the turns back an event's foam is still seen: its lane fades by `life`, under 0.12 of a sheet after these) */
+  const WHITE_BACK = Math.max(1, Math.ceil((life * Math.log(1.3 / 0.12)) / period));
+  const whiteFar = (xz: TslNode, sheltered: TslNode, share: (slotMiddle: TslNode) => TslNode): TslNode => {
+    if (chance <= 0) return float(0);
+    return Fn(() => {
+      const a: TslNode = xz.x.mul(hx).add(xz.y.mul(hz)).toVar();
+      const b: TslNode = xz.y.mul(hx).sub(xz.x.mul(hz)).toVar();
+      const ia: TslNode = floor(a.div(slotA)).toVar();
+      const ib: TslNode = floor(b.div(slotB)).toVar();
+      const ma: TslNode = ia.add(0.5).mul(slotA);
+      const mb: TslNode = ib.add(0.5).mul(slotB);
+      const odds: TslNode = share(vec2(ma.mul(hx).sub(mb.mul(hz)), ma.mul(hz).add(mb.mul(hx)))).mul(chance).toVar();
+      const sum: TslNode = float(0).toVar();
+      If(odds.greaterThan(0), () => {
+        for (let e = 0; e < WHITE_EVENTS; e++) {
+          const turns: TslNode = uClock.div(period).add(hash43(vec3(ia, ib, 17.31 + 5.17 * e)).x).toVar();
+          const now: TslNode = floor(turns).toVar();
+          for (let back = 0; back <= WHITE_BACK; back++) {
+            const n: TslNode = now.sub(back).toVar();
+            const r: TslNode = hash43(vec3(ia.add(0.37 + 0.71 * e), ib.sub(0.61), n)).toVar();
+            If(r.x.lessThan(odds), () => {
+              const age: TslNode = turns.sub(n).mul(period).sub(r.y.mul(period - duration)).toVar();
+              const from: TslNode = a.sub(ia.mul(slotA).add(margin).add(r.z.mul(slotA - 2 * margin - run))).toVar();
+              // (when the head passed this place, in the event's own seconds; its ends are the head's own size)
+              const s: TslNode = clamp(from.div(head), 0, duration).toVar();
+              const end: TslNode = from.sub(s.mul(head)).div(sigA);
+              const passed: TslNode = smoothstep(-1.5 * sigA, 1.5 * sigA, min(age, duration).mul(head).sub(from)).mul(select(age.greaterThan(0), float(1), float(0)));
+              const grow: TslNode = max(sin(s.mul(Math.PI / duration)), 0).toVar();
+              const half: TslNode = grow.mul(0.65).add(0.35).mul(width / 2);
+              const lane: TslNode = ib.mul(slotB).add(width / 2).add(r.w.mul(slotB - width));
+              const db: TslNode = b.sub(lane).div(max(half.mul(WHITE_SOFT), solver.dx * 0.5));
+              const pulse: TslNode = sin(s.mul((2 * Math.PI) / (WHITE_PULSE * duration)).add(r.z.mul(2 * Math.PI))).mul(0.4).add(0.6);
+              // (the crest it rides: the field's is read off the wind sea as the head passes; here, long after, its spread)
+              const crest: TslNode = o.crest === false ? float(1) : smoothstep(0.21, 0.73, fract(r.w.mul(61.7).add(r.y.mul(13.1))));
+              const laid: TslNode = sqrt(grow).mul(exp(db.mul(db).add(end.mul(end)).mul(-0.5))).mul(pulse).mul(crest).mul(WHITE_DEPOSIT);
+              sum.addAssign(min(laid, 1.3).mul(passed).mul(exp(max(age.sub(s), 0).div(-life))));
+            });
+          }
+        }
+      });
+      return min(sum.mul(sheltered.w).mul(uWhite), 1.3);
+    })();
+  };
+
   const hs = 4 * Math.sqrt(m0);
   return {
     warm: () => {
@@ -660,6 +709,7 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
     shelterNode: shelterAt,
     lift,
     whitecap,
+    whiteFar,
     shelterAt: shelter ? shelter.at : null,
     drift: [DRIFT * U * hx, DRIFT * U * hz],
     whitecaps: { monahan, rate, run, width, duration, slot: [slotA, slotB], chance, sheltered: shelter?.sheltered ?? 0 },

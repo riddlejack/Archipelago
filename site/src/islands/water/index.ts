@@ -18,6 +18,7 @@ import { floorShedOn } from '../governor';
 import { createWindSea, jonswap, seeded, spreadOf, type WindSea } from './windsea';
 import { WARM_SCHEME, fingerprintOf, packState, unpackState, type WarmHeader } from './warm';
 import { WARM_STATES, type WarmEntry } from './warm-states';
+import { SWELL_TILE, createPastBed, type Past } from './past';
 
 /** The solver's fixed step: seconds of island time. One step a frame at 120 Hz, two at 60 Hz. */
 export const WATER_DT = 1 / 120;
@@ -135,6 +136,13 @@ function domainOf(spec: WaterSpec, slab: { width: number; depth: number }): [num
   const z1 = Math.min(D, Math.max(d[1], d[3]));
   if (!(x1 - x0 > 1 && z1 - z0 > 1)) throw new Error(`water.domain [${d.join(', ')}] has no area inside the slab`);
   return [x0, z0, x1, z1];
+}
+
+/** The sea past the slab (past.ts): `water.past`, on an island with a far sea and its heights, WebGPU (the light's draw
+ *  has no texture to spare on WebGL2, and that sea is drawn as it was). */
+function pastOf(ctx: IslandContext, spec: WaterSpec): Past | null {
+  if (!spec.past || !ctx.heightfield || ctx.backend !== 'webgpu' || !seaIsFar(ctx)) return null;
+  return { spec: spec.past, bed: createPastBed(ctx.heightfield, spec.level, spec.past), components: [] };
 }
 
 /** The open sides: `water.openEdges`, else `water.open` ('+z', or none for null); the lab's ?edges=+x,-z (or none). */
@@ -367,12 +375,23 @@ export interface Water {
 export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
   // The solver's domain (round three): `water.domain`, a rectangle of the slab in world metres, or the whole slab.
   const dom = domainOf(spec, ctx.slab);
-  const [ox, oz] = [dom[0], dom[1]];
-  const width = dom[2] - dom[0];
-  const depth = dom[3] - dom[1];
-  const nx = spec.grid?.[0] ?? 768;
-  const ny = spec.grid?.[1] ?? Math.round((nx * depth) / width);
+  let [ox, oz] = [dom[0], dom[1]];
+  let width = dom[2] - dom[0];
+  let depth = dom[3] - dom[1];
+  let nx = spec.grid?.[0] ?? 768;
+  let ny = spec.grid?.[1] ?? Math.round((nx * depth) / width);
   const dx = width / nx;
+  // the sea past the slab (past.ts): the seabed carried on, and the domain run out over it by its cells
+  const past = pastOf(ctx, spec);
+  const wide = past?.spec.wide ?? null;
+  if (wide) {
+    nx += wide[0] + wide[1];
+    ny += wide[2] + wide[3];
+    ox -= wide[0] * dx;
+    oz -= wide[2] * dx;
+    width = nx * dx;
+    depth = ny * dx;
+  }
   if (Math.abs(depth / ny - dx) > 1e-6 * dx) throw new Error(`island ${ctx.def.id}: water cells must be square (${nx} x ${ny} over ${width} x ${depth} m)`);
   // The bed at cell centres, as reference.ts resampleBed takes it: bilinear between the heights' samples.
   const bed = new Float32Array(nx * ny);
@@ -380,10 +399,23 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     const z = (j + 0.5) * dx + oz;
     for (let i = 0; i < nx; i++) bed[j * nx + i] = ctx.heightAt((i + 0.5) * dx + ox, z);
   }
+  if (past && wide) {
+    // (past the slab, its bed carried on; and no deeper than `deepest` anywhere: past.ts)
+    for (let j = 0; j < ny; j++) {
+      const z = (j + 0.5) * dx + oz;
+      for (let i = 0; i < nx; i++) {
+        const x = (i + 0.5) * dx + ox;
+        const k = j * nx + i;
+        if (Math.abs(x) > ctx.slab.width / 2 || Math.abs(z) > ctx.slab.depth / 2) bed[k] = past.bed.at(x, z);
+        bed[k] = Math.max(bed[k], spec.level - past.spec.deepest);
+      }
+    }
+  }
   const upBearing = ctx.def.heights?.meta.up_bearing_deg ?? ctx.def.extent?.upBearingDeg ?? 0;
   const edges = edgesOf(spec, ctx.query);
   const edge = edges.px || edges.mx || edges.pz || edges.mz ? 'open' : 'wall';
   const swellComponents = swellOf(spec, upBearing, ctx.query.get('spectrum') === 'off');
+  if (past) past.components = swellComponents;
   // a river (the manual, WATER, the river): its still surface from `surface0`, its discharge sides
   const isRiver = !!spec.surface0;
   const solver = createSolver(ctx.renderer, ctx.backend, {
@@ -398,6 +430,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     edges,
     sponge: spongeOf(ctx.query),
     swell: swellComponents,
+    swellTile: past ? SWELL_TILE : 0,
     forcing: spec.forcing ?? true,
     gate: gateOf(spec, ctx.query),
     // the breaking memory (reference.ts): the def's `hold` (seconds it fades over), or the lab's ?hold=s (0 off)
@@ -542,7 +575,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
   }
   // the hand-over to what stands behind the slab (backdrop.ts): `ctx.water.toBackdrop` and `ctx.water.backdrop`
   const backdrop = makeBackdrop();
-  const surface = makeSurface(ctx, timed, foam, foaming, ripples, windsea, mirror ? mirror.colour : null, backdrop);
+  const surface = makeSurface(ctx, timed, foam, foaming, ripples, windsea, mirror ? mirror.colour : null, backdrop, past);
   ctx.world.add(surface.mesh);
   // the bed not drawn where the water hides it (occluder.ts; ?bed=all draws it everywhere): rides on the veil
   const bedOccluder = makeBedOccluder(ctx, solver, surface.mesh, surface.groundAt);
@@ -584,6 +617,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     foam: foamingOf(foamLook),
     foaming,
     bore: ctx.query.get('riverbore'),
+    ...(past ? { swellTile: SWELL_TILE } : {}),
   };
   /** The still surface a cell's envelope is measured from: a river's own, else the level (as the passes take it). */
   const stillOf = (): ((k: number) => number) => {

@@ -157,6 +157,7 @@ import { fadeToBackdrop, farSides, landCutSides, openFadeOf, seaCutMask, seaCutO
 import type { Solver } from './solver';
 import type { WindSea } from './windsea';
 import { FORWARD, INDEX, bedTransmittance, makeNearRipples } from './light';
+import { SWELL_N, SWELL_TILE, swellLee, type Past } from './past';
 
 /** A cell is drawn as water when it holds more than this, metres. */
 const WET = 1e-3;
@@ -234,6 +235,12 @@ const FAR_OPEN = 300;
  *  coming in), and a band fading from the side itself let that through as a bright strip with a straight inner edge;
  *  the surf at the cape's cliffs lies 100 m and more in from the sides (measured at 0.15 and 0.22 of the descent). */
 const FAR_BAND: [number, number] = [60, 60];
+/** The same where the far sheet takes the swell and the bed (past.ts): the two are one sea, so the sheet comes in over
+ *  the sponge's own width (solver.ts: 30 m, where the solver's sea is drawn to the incoming swell). */
+const FAR_BAND_PAST: [number, number] = [6, 44];
+/** Metres past the domain over which the far sheet's whitecaps thin out, by their number (a pixel holds one to about
+ *  a kilometre). */
+const FAR_CAPS: [number, number] = [200, 1100];
 /** Foam lies on water deeper than this: it fades in between these depths, metres. */
 const FOAM_FADE: [number, number] = [0.002, 0.012];
 /** Foam on sand the water has just left is drawn this far over the sand, metres; ground that stands more than
@@ -518,7 +525,7 @@ function sheetIndex(mx: number, my: number, step: Uint8Array): Uint32Array {
   return idx.slice(0, o);
 }
 
-export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foaming = true, ripples: Ripples | null = null, windsea: WindSea | null = null, reflection: Mirror['colour'] | null = null, backdrop: Backdrop | null = null): WaterSurface {
+export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foaming = true, ripples: Ripples | null = null, windsea: WindSea | null = null, reflection: Mirror['colour'] | null = null, backdrop: Backdrop | null = null, past: Past | null = null): WaterSurface {
   const { nx, ny, dx } = solver;
   // the solver's domain (the whole slab unless `water.domain`): its size and its -x, -z corner
   const W = nx * dx;
@@ -526,6 +533,10 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   const [OX, OZ] = solver.origin;
   const SW = ctx.slab.width;
   const SD = ctx.slab.depth;
+  // the ground's grid under the water: the heights', or with the sea past the slab (past.ts) those padded by its seabed
+  const GW = past ? past.bed.width : SW;
+  const GD = past ? past.bed.depth : SD;
+  const wide = past?.spec.wide ?? null;
   const look = lookOf(lookLab(ctx.def.water?.look, ctx.query));
   const ownSlopes = ctx.def.water?.look?.slopes ?? null;
   const route: Route = ctx.query.get('water') === 'copy' ? 'copy' : 'through';
@@ -635,10 +646,11 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
 
   // ---- the ground under the pixel: the island's heights as they are (the solver's bed is coarser)
   const hf = ctx.heightfield;
-  const fw = hf ? hf.nx : nx + 1;
-  const fh = hf ? hf.nz : ny + 1;
+  const fw = past ? past.bed.nx : hf ? hf.nx : nx + 1;
+  const fh = past ? past.bed.nz : hf ? hf.nz : ny + 1;
   let fine: Float32Array;
-  if (hf) fine = hf.y;
+  if (past) fine = past.bed.y;
+  else if (hf) fine = hf.y;
   else {
     fine = new Float32Array(fw * fh);
     for (let j = 0; j < fh; j++) for (let i = 0; i < fw; i++) fine[j * fw + i] = ctx.heightAt((i / (fw - 1) - 0.5) * SW, (j / (fh - 1) - 0.5) * SD);
@@ -651,8 +663,8 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   const G: TslNode = texture(fineTex);
   /** The ground at a world (x, z): the heights between their four samples. */
   const groundAt = (xz: TslNode): TslNode => {
-    const u: TslNode = clamp(xz.x.div(SW).add(0.5).mul(fw - 1), 0, fw - 1).toVar();
-    const v: TslNode = clamp(xz.y.div(SD).add(0.5).mul(fh - 1), 0, fh - 1).toVar();
+    const u: TslNode = clamp(xz.x.div(GW).add(0.5).mul(fw - 1), 0, fw - 1).toVar();
+    const v: TslNode = clamp(xz.y.div(GD).add(0.5).mul(fh - 1), 0, fh - 1).toVar();
     const i0: TslNode = clamp(floor(u), 0, fw - 2).toVar();
     const j0: TslNode = clamp(floor(v), 0, fh - 2).toVar();
     const fx = u.sub(i0);
@@ -834,6 +846,22 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   const deep = vec3(look.deep.r, look.deep.g, look.deep.b);
   const foamColour = vec3(look.foam.r, look.foam.g, look.foam.b);
   const milkColour = vec3(look.milk.r, look.milk.g, look.milk.b);
+  // ---- PAST (past.ts): the seabed's light where there is no ground to draw it, and how much of the bed under a pixel
+  // is drawn that way: none inside the slab, all of it from the slab's edge on the sides the domain runs past, over
+  // PAST_BLEND metres between (so the drawn bed's own grain goes out over them, and no line stands where it ends)
+  const blendLab = ctx.query.get('pastblend')?.split(',').map(Number);
+  const PAST_BLEND: [number, number] = blendLab && blendLab.length === 2 ? [blendLab[0]!, blendLab[1]!] : [4, 56];
+  const bedColour = past ? (() => { const c = new Color(past.spec.bed); return vec3(c.r, c.g, c.b); })() : null;
+  const pastShare = (xz: TslNode): TslNode => {
+    let d: TslNode = F(1e6);
+    if (wide && wide[0] > 0) d = min(d, xz.x.add(SW / 2));
+    if (wide && wide[1] > 0) d = min(d, F(SW / 2).sub(xz.x));
+    if (wide && wide[2] > 0) d = min(d, xz.y.add(SD / 2));
+    if (wide && wide[3] > 0) d = min(d, F(SD / 2).sub(xz.y));
+    return F(1).sub(smoothstep(PAST_BLEND[0], PAST_BLEND[1], d));
+  };
+  /** (the cape's shadow on the level, FAR's: set where that is made, before any light's draw is built) */
+  let shadeNode: ((xz: TslNode) => TslNode) | null = null;
 
   // The foam field for the foam draw's vertex stage, as a node of its own that follows the field's ping-pong
   // from the mesh's onBeforeRender. (three r186, WebGL2: one texture node loaded in both stages of one
@@ -1084,6 +1112,8 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     }
     ctx.renderer.setRenderTarget(was);
   }
+  /** PAST: the far sheet's swell, drawn with the fields (set where it is made) */
+  let swellPass: (() => void) | null = null;
   const writeFields = (): void => {
     const was = ctx.renderer.getRenderTarget();
     // (the mark falls by the sea's own time: not while it is paused)
@@ -1116,6 +1146,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       meanPass.render(ctx.renderer);
     }
     ctx.renderer.setRenderTarget(was);
+    swellPass?.();
   };
   writeFields();
   const stopFields = ctx.onFrame(writeFields);
@@ -1723,7 +1754,8 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
             return k;
           })();
         }
-        return mix(vec3(1, 1, 1), T.mul(F(1).sub(Fr)).mul(F(1).sub(milk)).mul(lightOnBed), cover).mul(F(1).sub(edgeLine));
+        const veil: TslNode = mix(vec3(1, 1, 1), T.mul(F(1).sub(Fr)).mul(F(1).sub(milk)).mul(lightOnBed), cover).mul(F(1).sub(edgeLine));
+        return wide ? veil.mul(F(1).sub(pastShare(here).mul(cover))) : veil;
       }
 
       // ---- ripples: a pixel's footprint on the water, metres (the short way across it, or an eighth of the long way)
@@ -1819,7 +1851,12 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       const mirror: TslNode = (reflection ? reflection(skyIn(Rup), Rup, a2) : skyIn(Rup)).mul(Fr);
 
       // ---- the sun's glint
-      const lit: TslNode = sunLit ?? F(1);
+      // (PAST: the engine's shadow map covers the slab; out of it the cape's shadow is FAR's)
+      const pastK: TslNode | null = wide ? pastShare(here).toVar() : null;
+      const lit: TslNode =
+        wide && shadeNode
+          ? mix(sunLit ?? F(1), shadeNode(here), smoothstep(-2, 2, max(here.x.abs().sub(SW / 2), here.y.abs().sub(SD / 2)))).toVar()
+          : (sunLit ?? F(1));
       const L: TslNode = uSunDir;
       const Hv: TslNode = normalize(L.add(V)).toVar();
       const nh: TslNode = clamp(dot(N, Hv), 0, 1);
@@ -1840,7 +1877,10 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       const milky: TslNode = mix(clouded, milkColour.mul(arriving).mul(F(1).sub(Fr)), fromFoam);
       // (the swash's line, lit as the foam is: the sun on the swell's slope and the sky)
       const lineLit: TslNode = foamColour.mul(uSun.mul(lit).mul(max(dot(Ns, L), 0)).mul(BODY[1]).div(Math.PI).add(skyMean)).mul(edgeLine);
-      const sent: TslNode = milky.add(mirror).add(glint).mul(cover).mul(F(1).sub(edgeLine)).add(lineLit);
+      // (PAST: the bed's light, where no ground is drawn under the water)
+      const body: TslNode =
+        pastK && bedColour ? milky.add(bedColour.mul(uSun.mul(lit).mul(max(L.y, 0)).div(Math.PI).add(skyMean)).mul(T).mul(F(1).sub(Fr)).mul(F(1).sub(milk)).mul(pastK)) : milky;
+      const sent: TslNode = body.add(mirror).add(glint).mul(cover).mul(F(1).sub(edgeLine)).add(lineLit);
       if (debugDraw === 'ripple' && part === 'light') return vec3(amplitude ?? ruffle, length(ripple).mul(4), a2.mul(10));
       if (term && part === 'light') {
         const only: Record<string, TslNode> = { column: milky, mirror, glint };
@@ -2066,6 +2106,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   const farMaterials: NodeMaterial[] = [];
   const farGeometries: BufferGeometry[] = [];
   const farTargets: RenderTarget[] = [];
+  const farTextures: DataTexture[] = [];
   let stopShade: (() => void) | null = null;
   if (far) {
     const level = solver.level;
@@ -2112,8 +2153,8 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
           Loop({ start: 0, end: SHADE_STEPS, type: 'int' }, ({ i }: { i: TslNode }) => {
             const t: TslNode = t0.add(float(i).add(0.5).mul(step)).toVar();
             const q: TslNode = P.add(d.mul(t));
-            const ci: TslNode = int(clamp(q.x.div(SW).add(0.5).mul(fw - 1).add(0.5), 0, fw - 1));
-            const cj: TslNode = int(clamp(q.y.div(SD).add(0.5).mul(fh - 1).add(0.5), 0, fh - 1));
+            const ci: TslNode = int(clamp(q.x.div(GW).add(0.5).mul(fw - 1).add(0.5), 0, fw - 1));
+            const cj: TslNode = int(clamp(q.y.div(GD).add(0.5).mul(fh - 1).add(0.5), 0, fh - 1));
             over.assign(max(over, G.load(ivec2(ci, cj)).r.sub(t.mul(uShadeSun.z).add(level))));
           });
         });
@@ -2160,6 +2201,50 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       const inside: TslNode = uv.x.greaterThan(0).and(uv.x.lessThan(1)).and(uv.y.greaterThan(0)).and(uv.y.lessThan(1));
       return select(inside, F(1).sub(smoothstep(-SHADE_SOFT, SHADE_SOFT, SHT.sample(clamp(uv, 0, 1)).level(0).r)), F(1));
     };
+    shadeNode = shadeAt;
+
+    // ---- PAST: the swell on the far sheet (past.ts). The components the solver's open edges are forced with, summed
+    // into one tile that repeats (their wavenumbers are whole cycles of it: solver.ts swellTile), once a frame: the
+    // height and the two slopes; and the lee of the island's land, where the sweep of each component's way is stopped.
+    const swellOn = past !== null && past.spec.swell;
+    const capsFar = swellOn && foaming && ctx.query.get('farcaps') !== 'off';
+    let SWL: TslNode | null = null;
+    let LEE: TslNode | null = null;
+    let leeAt: [number, number] = [1, 1];
+    let swellMss = 0;
+    if (swellOn && past) {
+      const target = new RenderTarget(SWELL_N, SWELL_N, { type: HalfFloatType, format: RGBAFormat, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false, stencilBuffer: false, generateMipmaps: false });
+      target.texture.name = 'water far swell';
+      target.texture.wrapS = target.texture.wrapT = RepeatWrapping;
+      farTargets.push(target);
+      const pass = fieldPass(
+        'water far swell pass',
+        Fn(() => {
+          const p: TslNode = screenCoordinate.xy.mul(SWELL_TILE / SWELL_N).toVar();
+          const acc: TslNode = vec3(0, 0, 0).toVar();
+          for (const s of solver.swellNow) {
+            const ph: TslNode = s.y.mul(p.x).add(s.z.mul(p.y)).add(s.w).toVar();
+            const a: TslNode = s.x.mul(sin(ph)).toVar();
+            acc.addAssign(vec3(s.x.mul(cos(ph)), a.mul(s.y).negate(), a.mul(s.z).negate()));
+          }
+          return vec4(acc, 1);
+        })(),
+      );
+      swellPass = () => {
+        const was = ctx.renderer.getRenderTarget();
+        ctx.renderer.setRenderTarget(target);
+        pass.render(ctx.renderer);
+        ctx.renderer.setRenderTarget(was);
+      };
+      swellPass();
+      SWL = texture(target.texture);
+      const lee = swellLee(past.bed, level, past.components, 480);
+      farTextures.push(lee.texture);
+      LEE = texture(lee.texture);
+      leeAt = [lee.width, lee.depth];
+      const c2 = 9.81 * past.spec.deepest;
+      for (const c of past.components) swellMss += 0.5 * c.amp * c.amp * ((2 * Math.PI) / c.period) ** 2 / c2;
+    }
     /** The far sea's picture at a world point (its x and z; the still level), scene-linear, after the air. */
     const farPicture = (at: TslNode): TslNode => {
       const here: TslNode = vec2(at.x, at.z).toVar();
@@ -2169,7 +2254,20 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       const ly: TslNode = length(dFdy(here));
       // (the footprint by the pixel's long way across, a half of it: out here the eye looks along the water, and a tile
       // kept for the short way, read at its finest, drew the waves' aliasing as rays to the vanishing point)
-      const foot: TslNode = max(lx, ly).mul(0.5).toVar();
+      const past0: TslNode = swellOn ? length(here.sub(clamp(here, vec2(OX, OZ), vec2(OX + W, OZ + D)))).toVar() : null;
+      // (PAST: at the domain's edge the footprint is the slab's water's own, so the waves are drawn as sharp either side)
+      const foot: TslNode = (swellOn ? mix(max(min(lx, ly), max(lx, ly).div(8)), max(lx, ly).mul(0.5), smoothstep(0, 600, past0)) : max(lx, ly).mul(0.5)).toVar();
+      let shelteredFar: TslNode | null = null;
+      // (PAST: the swell here (its height, its slopes), in the lee of the land, as far as the pixel can hold it)
+      let sw: TslNode | null = null;
+      let swLost: TslNode = F(0);
+      if (SWL && LEE) {
+        const held: TslNode = F(1).sub(smoothstep(7, 26, max(lx, ly).mul(0.5))).toVar();
+        const lee: TslNode = LEE.sample(clamp(here.div(vec2(leeAt[0], leeAt[1])).add(0.5), 0, 1)).level(0).r.toVar();
+        const at0: TslNode = vec2(here.x, here.y.sub(solver.zRef)).div(SWELL_TILE);
+        sw = SWL.sample(at0).level(0).xyz.mul(lee.mul(held)).toVar();
+        swLost = lee.mul(lee).mul(F(1).sub(held.mul(held))).mul(swellMss);
+      }
       // the gusts, as on the slab's water
       const gust: TslNode = RIP.sample(here.div(gustTile).sub(uDriftG)).b;
       const gust3: TslNode = RIP.sample(here.div(gustTile / 3).sub(uDriftG.mul(3)).add(0.37)).b;
@@ -2179,12 +2277,13 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       if (windsea) {
         // (the shelter: the slab's own at the domain's edge, going over to open water's in FAR_OPEN metres past it;
         // read out there it holds the edge's values, which ran out as streaks, and as calm where the edge is in a lee)
-        const out: TslNode = length(here.sub(clamp(here, vec2(OX, OZ), vec2(OX + W, OZ + D))));
-        const sheltered: TslNode = mix(windsea.shelterNode(clamp(here, vec2(OX, OZ), vec2(OX + W, OZ + D))), vec4(1, 1, 1, 1), smoothstep(0, FAR_OPEN, out));
+        const out: TslNode = swellOn ? past0 : length(here.sub(clamp(here, vec2(OX, OZ), vec2(OX + W, OZ + D))));
+        const sheltered: TslNode = shelteredFar = mix(windsea.shelterNode(clamp(here, vec2(OX, OZ), vec2(OX + W, OZ + D))), vec4(1, 1, 1, 1), smoothstep(0, FAR_OPEN, out));
         // (lean: a tile the footprint keeps none of is not read; out here most pixels keep only the longest)
         const ws = windsea.pixel(here, vec2(0, 0), foot, true, sheltered);
-        slope = ws.slope.mul(patch);
-        lost = ws.lost.mul(patch.mul(patch));
+        const amp: TslNode = sw ? patch.mul(clamp(sw.x.mul(0.5), -0.4, 0.5).add(1)).toVar() : patch;
+        slope = ws.slope.mul(amp);
+        lost = ws.lost.mul(amp.mul(amp));
       } else {
         const ruffle: TslNode = F(look.slope).mul(patch);
         const sA: TslNode = RIP.sample(here.div(tileA).sub(uDriftA)).rg.sub(0.5).mul(2 * RIPPLE_RANGE);
@@ -2194,6 +2293,10 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
         const kept = (tile: number): TslNode => F(1).sub(smoothstep(1.5, 5, log2(max(foot.mul(RIPPLE / tile), 1e-6))));
         slope = sA.add(sBw).mul(Math.SQRT1_2).mul(ruffle);
         lost = ruffle.mul(ruffle).mul(F(2).sub(kept(tileA)).sub(kept(tileB)).mul(0.5));
+      }
+      if (sw) {
+        slope = slope.add(sw.yz);
+        lost = lost.add(swLost);
       }
       const s2: TslNode = vec2(slope).toVar();
       const N: TslNode = normalize(vec3(s2.x.negate(), 1, s2.y.negate())).toVar();
@@ -2219,9 +2322,48 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       // (the sun's share, out of the cape's shadow)
       const sunlit: TslNode = uSun.mul(shadeAt(here)).toVar();
       const glint: TslNode = sunlit.mul(nl).mul(Dggx).mul(Fh).div(vh.mul(vh).mul(4));
-      const arriving: TslNode = sunlit.mul(max(uSunDir.y, 0)).div(Math.PI).add(skyMean);
-      const column: TslNode = deep.mul(arriving).mul(F(1).sub(Fr));
-      const lit: TslNode = column.add(mirror).add(glint);
+      let column: TslNode;
+      if (sw && bedColour) {
+        // (PAST: the column over the bed carried on from the slab's, and the crests' light, as the slab's water has them)
+        const Ns: TslNode = normalize(vec3(sw.y.negate(), 1, sw.z.negate()));
+        const arriving: TslNode = sunlit.mul(max(dot(Ns, uSunDir), 0)).div(Math.PI).add(skyMean).toVar();
+        const crest: TslNode = F(1).add(clamp(sw.x, -1, 1.5).mul(look.crest));
+        const bedOf: TslNode = Fn(() => {
+          const r: TslNode = vec4(deep.mul(arriving).mul(crest), 0).toVar();
+          If(here.x.abs().lessThan(GW / 2).and(here.y.abs().lessThan(GD / 2)), () => {
+            const h: TslNode = max(sw!.x.add(level).sub(groundAt(here)), 0).toVar();
+            const T: TslNode = bedTransmittance(absorb, h, V.y, uSunPath, forward).toVar();
+            const Tcol: TslNode = forward > 0 ? bedTransmittance(absorb, h, V.y, uSunPath) : T;
+            const onBed: TslNode = sunlit.mul(max(uSunDir.y, 0)).div(Math.PI).add(skyMean);
+            r.assign(vec4(deep.mul(arriving).mul(crest).mul(F(1).sub(Tcol)).add(bedColour.mul(onBed).mul(T)), 0));
+          });
+          return r.rgb;
+        })();
+        column = bedOf.mul(F(1).sub(Fr));
+      } else {
+        const arriving: TslNode = sunlit.mul(max(uSunDir.y, 0)).div(Math.PI).add(skyMean);
+        column = deep.mul(arriving).mul(F(1).sub(Fr));
+      }
+      let lit: TslNode = column.add(mirror).add(glint);
+      if (sw && windsea && capsFar && shelteredFar) {
+        // (PAST: the whitecaps on the far sheet: the field's own events, thinned out by their number over FAR_CAPS
+        // metres past the domain, so none is cut off anywhere; the lace they draw is the field's)
+        const near: TslNode = F(1).sub(smoothstep(FAR_CAPS[0], FAR_CAPS[1], past0)).toVar();
+        const amt: TslNode = windsea
+          .whiteFar(here, shelteredFar, (mid) => {
+            const d: TslNode = length(mid.sub(clamp(mid, vec2(OX, OZ), vec2(OX + W, OZ + D))));
+            return F(1).sub(smoothstep(FAR_CAPS[0], FAR_CAPS[1], d));
+          })
+          .toVar();
+        const amountD: TslNode = vec2(dFdx(amt), dFdy(amt)).toVar();
+        const gx: TslNode = dFdx(here).toVar();
+        const gy: TslNode = dFdy(here).toVar();
+        const still: TslNode = vec2(0, 0);
+        const white: TslNode = froth(frothLook, { amount: amt, amountD, q: here, gx, gy, offset: still, cover: near.greaterThan(0).select(F(1), F(0)), fine: uLaceFine }).toVar();
+        const Ns: TslNode = normalize(vec3(sw.y.negate(), 1, sw.z.negate()));
+        const foamLit: TslNode = foamColour.mul(sunlit.mul(max(dot(Ns, uSunDir), 0)).mul(white.y).div(Math.PI).add(skyMean));
+        lit = mix(lit, foamLit, white.x);
+      }
       const air: TslNode = ctx.sky.haze(P);
       return lit.mul(air.a).add(air.rgb);
     };
@@ -2229,7 +2371,8 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       const m = new MeshBasicNodeMaterial({ fog: false, transparent: opacity !== null, depthWrite: opacity === null, side: DoubleSide });
       m.name = name;
       m.lights = false;
-      m.colorNode = farPicture(positionWorld);
+      // (PAST: worked out in a function of its own, where a value made in a branch is not taken for one made outside it)
+      m.colorNode = swellOn ? Fn(() => farPicture(positionWorld))() : farPicture(positionWorld);
       if (opacity) m.opacityNode = opacity;
       farMaterials.push(m);
       // (the hand-over, as the slab's own draws have it: built with the material, so a backdrop the island sets in its
@@ -2266,7 +2409,8 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       farGeometries.push(g);
       return g;
     };
-    const inset = (open: boolean): number => (open ? FAR_BAND[0] + FAR_BAND[1] : 0);
+    const bandOf = past?.spec.swell ? FAR_BAND_PAST : FAR_BAND;
+    const inset = (open: boolean): number => (open ? bandOf[0] + bandOf[1] : 0);
     // (`?seacut=line`: the sheet cut on each land cut's line, carried on both ways, so its edge is the geometry's own
     // and the frame's antialiasing takes it; the sides the cut leaves keep their box, walls.ts)
     const keep: [number, number, number][] = []; // a x + b z + c >= 0
@@ -2337,7 +2481,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       bandGeometry.setIndex(idx);
       farGeometries.push(bandGeometry);
     }
-    const band = new Mesh(bandGeometry, farMaterial('water far sea band', F(1).sub(smoothstep(FAR_BAND[0], FAR_BAND[0] + FAR_BAND[1], dOpen))));
+    const band = new Mesh(bandGeometry, farMaterial('water far sea band', F(1).sub(smoothstep(bandOf[0], bandOf[0] + bandOf[1], dOpen))));
     // past the far plane: a bowl round the eye under its horizon, each pixel the picture where its ray meets the level
     const uFarR = uniform(1);
     const uFarCut = uniform(1);
@@ -2350,7 +2494,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     bowlMaterial.name = 'water far sea past the far plane';
     bowlMaterial.lights = false;
     bowlMaterial.positionNode = positionLocal.mul(uFarR).add(cameraPosition);
-    bowlMaterial.colorNode = farPicture(hit);
+    bowlMaterial.colorNode = swellOn ? Fn(() => farPicture(hit))() : farPicture(hit);
     // (under the horizon, the eye over the level, and past where the sheet is drawn)
     // (and where `?seacut=` leaves the far sea: the line's width a pixel there)
     const hitXZ: TslNode = vec2(hit.x, hit.z).toVar();
@@ -2519,6 +2663,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       for (const m of farMaterials) m.dispose();
       for (const g of farGeometries) g.dispose();
       for (const t of farTargets) t.dispose();
+      for (const t of farTextures) t.dispose();
       fineTex.dispose();
       rippleTex.dispose();
       laceTex.dispose();
