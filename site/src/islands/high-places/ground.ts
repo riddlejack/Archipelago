@@ -354,6 +354,20 @@ const BANK_IVY = typeof location !== 'undefined' && new URLSearchParams(location
  *  these distances, metres (?floornear=off: the stand's one leaf colour at every distance, as before). */
 const FLOOR_NEAR: [number, number] = [60, 180];
 const FLOOR_NEAR_ON = typeof location === 'undefined' || new URLSearchParams(location.search).get('floornear') !== 'off';
+/** THE OPEN WOODS (Jack, December 2, on the photography film, Slate #470: the slope over the town "so much darker than the
+ *  ground color next to it, it stands out ... fix it on the actual island too"). Wherever the survey's canopy stands over a
+ *  few metres the ground was a closed stand's floor (FLOOR: half the sky's light, a quarter of the sun's, its leaves' dark
+ *  colour, over a litter near black), however few the trees that are drawn: at the woods' foot above the church and on the
+ *  slope north of it the survey's canopy closes over 0.6 to 0.9 of the ground and the drawn crowns cover 0.2 to 0.4 of it,
+ *  so that floor lay in the open beside the meadow, dark, with the canopy raster's outline. Now the floor is closed by the
+ *  crowns as drawn (crownCover, in the village inlay): under OPEN.open of cover the ground goes on as the meadow beside it,
+ *  a little darker under the trees (OPEN.shade), and steep ground keeps its own growth in the light that reaches it; from
+ *  OPEN.closed up it is the floor as it was. Outside the inlay nothing changes. `?ground2=0` as before. */
+const OPEN_FLOOR = typeof location === 'undefined' || new URLSearchParams(location.search).get('ground2') !== '0';
+const OPEN = { open: 0.4, closed: 0.55, shade: 0.2, grass: 0.6, ao: 0.95, sun: 0.6 } as const;
+/** The crowns' cover is laid on a grid of `cell` metres and averaged over about 60 m (two box means of 2 * blur + 1 cells):
+ *  about two trees' height to either side, how far the light reaches in under a wood's edge. */
+const COVER = { cell: 4, blur: 7 } as const;
 /** `?gate=0`: the ground's kinds (rock, meadow, yard, snow, the light's two rules, the floor's shade) made everywhere, not
  *  only where they count (hp4-P), for comparing. */
 /** (lab: `?stonelab=beds,thin,joints,run,blotch,skin,light` leaves those of the stone's terms out, for finding a pattern) */
@@ -542,7 +556,43 @@ function bedMaterial(cut: Cut, env: Env, inl: Inlay | null = null) {
   return mat;
 }
 
+/** THE OPEN WOODS: how much of the ground the drawn crowns cover round about (0 none, 1 all), into the alpha of the inlay's
+ *  light texture, which was free (and 1, a closed stand, until this fills it), so the ground reads no texture more. Each
+ *  surveyed tree's crown (trees.bin, as the forest and the near field draw it) lays its area on the grid; the cover of
+ *  crowns strewn at random at that density is 1 - exp(-density). */
+async function crownCover(cut: Cut, inl: Inlay) {
+  const res = await fetch(`${BASE}/trees.bin`).catch(() => null);
+  if (!res?.ok) return;
+  const t = new Float32Array(await res.arrayBuffer());
+  const C = COVER.cell, [x0, z0] = inl.rect;
+  const gw = Math.floor(inl.W / C) + 1, gh = Math.floor(inl.D / C) + 1;
+  const area = new Float32Array(gw * gh);
+  for (let i = 0; i < t.length; i += 7) {
+    const [x, z] = cut.fromMap(t[i], t[i + 1]);
+    const u = (x - x0) / C, v = (z - z0) / C;
+    if (u < 0 || v < 0 || u >= gw - 1 || v >= gh - 1) continue;
+    const a = Math.floor(u), b = Math.floor(v), fa = u - a, fb = v - b, o = b * gw + a;
+    const m = (Math.PI * t[i + 4] * t[i + 4]) / (C * C);
+    area[o] += m * (1 - fa) * (1 - fb);
+    area[o + 1] += m * fa * (1 - fb);
+    area[o + gw] += m * (1 - fa) * fb;
+    area[o + gw + 1] += m * fa * fb;
+  }
+  const cover = blurred(area, gw, gh, COVER.blur).map((m) => 255 * (1 - Math.exp(-m)));
+  const px = inl.light.image.data as Uint8Array;
+  for (let j = 0; j < inl.h; j++) {
+    const v = Math.min(gh - 1.001, (j * inl.cell) / C), b = Math.floor(v), fb = v - b;
+    for (let i = 0; i < inl.w; i++) {
+      const u = Math.min(gw - 1.001, (i * inl.cell) / C), a = Math.floor(u), fa = u - a, o = b * gw + a;
+      px[(j * inl.w + i) * 4 + 3] = Math.round((cover[o] * (1 - fa) + cover[o + 1] * fa) * (1 - fb) + (cover[o + gw] * (1 - fa) + cover[o + gw + 1] * fa) * fb);
+    }
+  }
+  inl.light.needsUpdate = true;
+}
+
 export async function createGround(cut: Cut, env: Env, q: URLSearchParams = new URLSearchParams()) {
+  // (THE OPEN WOODS: asked for beside the rest, in before the ground is handed over, so before its textures are laid)
+  const covered = OPEN_FLOOR && cut.inlay ? crownCover(cut, cut.inlay) : null;
   const tex = await shared();
   const step = meshStep(cut.name);
   const { pos, gw, gh } = grid(cut, (o) => cut.ground[o], step);
@@ -610,6 +660,7 @@ export async function createGround(cut: Cut, env: Env, q: URLSearchParams = new 
     if (q.get('bedmirror') !== '1') bedI.layers.set(UNDER_LAYER);
     group.add(bedI);
   }
+  await covered;
   return { object: group as THREE.Object3D, positions: pos };
 }
 
@@ -1129,6 +1180,7 @@ function pavingDetail(env: Env, tex: Awaited<ReturnType<typeof loadShared>>, p: 
 async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof loadShared>>, inl: Inlay | null, lean = true) {
   // the town's own ground (cut.ts, fabric.png in the inlay's light texture's blue): 0 outside the town
   let fab: any = float(0);
+  let shut: any = null; // THE OPEN WOODS: the drawn crowns' cover, 1 outside the inlay
   let roadSd: any = null, roadSdK: any = null;
   // THE STREETS' MATERIALS (cut.ts materialOn, his E3): the surface texture's B the paving's kind, A the paved ground
   // beside the streets (the aprons between a house and its street, the drives, the squares) as a signed distance
@@ -1147,6 +1199,7 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
     const lit = texture(inl.light, uvI);
     can = mix(can, lit.g, k);
     fab = lit.b.mul(k);
+    if (OPEN_FLOOR) shut = mix(float(1), lit.a, k);
     // the streets' signed distance (cut.ts surface, G; THE BANKS), and how much of the inlay's say it has here
     if (inl.surface) {
       surfTex = texture(inl.surface, uvI);
@@ -1242,7 +1295,11 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   const steep = pin(steepAll.mul(float(1).sub(bank)));
   const rockHere = pin(rock.mul(float(1).sub(bank)));
   const stoneK = pin(max(smoothstep(0.25, 0.7, rockHere), steep)); // the rock's skin under the soil
-  const canK = pin(smoothstep(0.02, 0.12, can));
+  // THE OPEN WOODS: how open the stand stands here, and of that the ground the meadow can go on over (not the steep, the
+  // rock's: its litter goes, its growth stays, in the open's light: inShade)
+  const openAll = shut ? pin(smoothstep(OPEN.closed, OPEN.open, shut)) : null;
+  const openK = openAll ? pin(openAll.mul(float(1).sub(stoneK))) : null;
+  const canK = pin(openAll ? smoothstep(0.02, 0.12, can).mul(float(1).sub(openAll)) : smoothstep(0.02, 0.12, can));
   const rockAmt = pin(max(smoothstep(0.25, 0.7, rockHere), steep.mul(float(1).sub(smoothstep(0.02, 0.1, can)))));
   // (no gravel on a garden bank: the yard is the flat ground round a house)
   let yardAmt = pin(smoothstep(0.2, 0.5, paved).mul(float(1).sub(steepAll.mul(bank))));
@@ -1312,7 +1369,8 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   }
   // under the forest the ground is in the trees' shade: the floor of a closed stand, lit by what sky gets down
   // between the crowns and by a fleck or two of sun (the same rule as the leaves over it)
-  const shadeUnder = pin(smoothstep(0.045, 0.16, can).mul(float(1).sub(rockAmt.mul(0.5))).mul(float(1).sub(planedK)));
+  const underTrees = smoothstep(0.045, 0.16, can).mul(float(1).sub(rockAmt.mul(0.5))).mul(float(1).sub(planedK));
+  const shadeUnder = pin(openK ? underTrees.mul(float(1).sub(openK)) : underTrees);
   // Dachstein limestone: pale, in thick beds that lie nearly level, cut by joints, streaked dark where water
   // runs down it and stained warm on the faces that weather. Its detail goes down to a hand's width.
   const across = pin(p.x.add(p.z.mul(0.62)));
@@ -1551,6 +1609,8 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
           }, understory);
         })()
       : understory;
+    // (THE OPEN WOODS: steep ground under scattered trees: the meadow's grass through its growth, most of the sky, more sun)
+    if (openAll) return env.foliage(mix(under, v3(GRASS.lush), openAll.mul(OPEN.grass)), lightN, { ao: mix(float(FLOOR.ao), float(OPEN.ao), openAll), sun: env.sunlit(p.xz).mul(mix(float(FLOOR.sun), float(OPEN.sun), openAll)), sheen: FLOOR.sheen });
     return env.foliage(under, lightN, { ao: FLOOR.ao, sun: env.sunlit(p.xz).mul(FLOOR.sun), sheen: FLOOR.sheen });
   }, none);
   // (?probe=sun: R the sun's arrival here, G its facing, B the rock's share)
@@ -1566,6 +1626,8 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   // (?probe=cliff: R the forest floor's share (the canopy raster, read in plan), G how sheer the face is (58 to 68
   // degrees), B the rock's share)
   if (PROBE === 'cliff') return vec3(canK, smoothstep(0.53, 0.375, normalWorld.y), rockAmt);
+  // (?probe=open: R how open the woods are here, G the drawn crowns' cover, B the litter's share; `?ground2=0` none)
+  if (PROBE === 'open') return vec3(openK ?? float(0), shut ?? float(0), canK);
   // (?probe=tri: the three planes' weights by the normal texture; ?probe=trigeo: by the drawn triangle's own facing)
   if (PROBE === 'tri') return tri;
   if (PROBE === 'trigeo') {
@@ -1575,6 +1637,8 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   if (PROBE === 'sun') return vec3(env.sunlit(p.xz), max(dot(normalWorld, env.uSun as any), 0.0), rockAmt);
   if (PROBE === 'meadow') return vec3(grassK.mul(float(1).sub(shadeUnder)), env.sunlit(p.xz).mul(smoothstep(0.04, 0.06, dot(normalWorld, env.uSun as any))).mul(0.5), 1);
   let shaded: any = mix(inSun, inShade, shadeUnder.mul(0.85)).mul(sunk);
+  // (THE OPEN WOODS: the trees' own soft shade on the ground that goes on under them)
+  if (openK) shaded = shaded.mul(float(1).sub(openK.mul(smoothstep(0.0, 0.25, can)).mul(OPEN.shade)));
   if (CLIFF) {
     // THE SHEER FACES' SHRUBS: each in its own leaf colour of the stand's (light.ts, leafNode, a shrub's tone its seed),
     // darker toward its foot, its leaves on the face up close, lit as foliage turned half up to the sky; under each its
