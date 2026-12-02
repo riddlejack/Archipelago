@@ -15,7 +15,7 @@ import type { CameraCollider, IslandContext, IslandDef } from '../types';
 import { BASE, cutFrom, loadCut, type Cut, type CutName } from './cut';
 import { createCutFaces } from './cut-faces';
 import { cropFov, highPlacesDescent, tripodCamera } from './descent';
-import { createCanopy, createGround, groundNormalsReady, UNDER_LAYER } from './ground';
+import { createCanopy, createGround, groundNormalsReady, layCrowns, UNDER_LAYER } from './ground';
 import { createWatersEdge, isBoathouse } from './boathouses';
 import { createHeroes } from './heroes';
 import { createFerries, createWake } from './ferry';
@@ -380,6 +380,7 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
         // a beech, and the canopy's sheet is restamped to agree. Grown trees near, their far cards beyond
         // (forest.ts; November 6); `?forest3d=0` the cards before them (trees.ts).
         trees = name === 'lake' ? null : q.get('forest3d') === '0' ? await createTrees(cut, env, { skipNear: nearOn }) : await createForest(cut, env, ctx, { skipNear: nearOn });
+        if (trees) await layCrowns(cut); // (the shade of the trees as they stand, on the ground: ground.ts, THE OPEN WOODS)
         canopy = createCanopy(cut, env, { skip: nearOn ? inNearField : undefined }).object;
         group.add(canopy);
         // (they are cards now, two triangles a tree, and the lake's mirror draws them too: under standing trees

@@ -236,6 +236,9 @@ function seatAt(cut: Cut, x: number, z: number, hgt: number) {
 export const sheerCount = { off: 0, moved: 0, kept: 0 };
 if (typeof window !== 'undefined') (window as unknown as { __sheerCount: typeof sheerCount }).__sheerCount = sheerCount;
 
+/** The crowns the forest draws on a cut (forest.ts, the far cards and the grown trees alike): x, z and the crown's
+ *  radius in metres, three numbers a tree. The ground under them reads it (ground.ts, THE OPEN WOODS). */
+export const stoodCrowns = new WeakMap<Cut, Float32Array>();
 /** The forest's trees, each at its surveyed place and height, with the fill between them, nearest the tripod first;
  *  which is a spruce and which a beech settled here (and the canopy's sheet restamped to agree); `attrsOf` what a
  *  list of them is drawn with. The cards (createTrees) and the grown trees (forest.ts) both stand these. */
