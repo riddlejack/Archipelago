@@ -2321,9 +2321,15 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
         const amp: TslNode = sw ? patch.mul(clamp(sw.x.mul(0.5), -0.4, 0.5).add(1)).toVar() : patch;
         let wind: TslNode = ws.slope;
         if (swellOn) {
-          const w2 = windsea.pixel(turn(here, 0.913, 0.408), vec2(0, 0), footW, true, sheltered, soft);
           const k: TslNode = turned.mul(0.5);
-          wind = wind.mul(sqrt(F(1).sub(k))).add(turn(w2.slope, 0.913, -0.408).mul(sqrt(k)));
+          const other: TslNode = Fn(() => {
+            const r: TslNode = vec2(0, 0).toVar();
+            If(turned.greaterThan(0), () => {
+              r.assign(windsea.pixel(turn(here, 0.913, 0.408), vec2(0, 0), footW, true, sheltered, soft).slope);
+            });
+            return r;
+          })().toVar();
+          wind = wind.mul(sqrt(F(1).sub(k))).add(turn(other, 0.913, -0.408).mul(sqrt(k)));
         }
         slope = wind.mul(amp);
         lost = ws.lost.mul(amp.mul(amp));

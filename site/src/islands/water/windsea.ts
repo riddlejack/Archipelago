@@ -514,8 +514,10 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
         // texels apart and miss the cache at every pixel)
         const ab: TslNode = Fn(() => {
           const r: TslNode = vec2(0, 0).toVar();
-          const wide = (): TslNode => blend(pixelTex[c].sample(xz.sub(flow.mul(uFlow.x)).div(L)).level(0).yz, pixelTex[c].sample(xz.sub(flow.mul(uFlow.y)).div(L)).level(0).yz);
-          const slim = (): TslNode => blend(slimTex![c].sample(xz.sub(flow.mul(uFlow.x)).div(L)).level(0).xy, slimTex![c].sample(xz.sub(flow.mul(uFlow.y)).div(L)).level(0).xy);
+          // (soft's water does not flow: the two phases are one read, at the weight their blend has then)
+          const one = (t: TslNode): TslNode => t.div(sqrt(uFlow.z.mul(uFlow.z).add(float(1).sub(uFlow.z).mul(float(1).sub(uFlow.z)))));
+          const wide = (): TslNode => soft ? one(pixelTex[c].sample(xz.div(L)).level(0).yz) : blend(pixelTex[c].sample(xz.sub(flow.mul(uFlow.x)).div(L)).level(0).yz, pixelTex[c].sample(xz.sub(flow.mul(uFlow.y)).div(L)).level(0).yz);
+          const slim = (): TslNode => soft ? one(slimTex![c].sample(xz.div(L)).level(0).xy) : blend(slimTex![c].sample(xz.sub(flow.mul(uFlow.x)).div(L)).level(0).xy, slimTex![c].sample(xz.sub(flow.mul(uFlow.y)).div(L)).level(0).xy);
           If(typeof lean === 'boolean' ? kept.greaterThan(0) : kept.greaterThan(0).or(lean.lessThan(0.5)), () => {
             if (!slimTex) r.assign(wide());
             else if (typeof lean === 'boolean') r.assign(slim());
