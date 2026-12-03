@@ -57,8 +57,9 @@ const EDGE_SOFT = 0.004;
  *  the thin stack's foot, 2.31 m over the datum, sheer to the sea) the slope is nothing but in the heights' last 0.5 m
  *  samples before the edge, where its direction is whole: those samples read the sea 2.4 m below them and were painted
  *  wet, their outline the heights' own squares. No swash reaches ground as high (the highest cell of the beach the sea
- *  wets: 1.41 m), so the dilation fades out over these heights. `?shelf2=0` as before. */
-const SHELF_FROM: [number, number] = [1.8, 2.15];
+ *  wets: 1.41 m), so the dilation fades out over these heights (just under the rocks' flat tops: the damp sand among the
+ *  rubble, lower, keeps it). `?shelf2=0` as before. */
+const SHELF_FROM: [number, number] = [2.05, 2.25];
 const SHELF = typeof location === 'undefined' || new URLSearchParams(location.search).get('shelf2') !== '0';
 /** The band at all (1) or none (0), live: on the lab page `window.__wetBand.value`, so that a frame with and one
  *  without it are of one frozen sea (the edge's width is measured from their difference). */
