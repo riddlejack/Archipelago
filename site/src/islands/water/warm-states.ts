@@ -35,5 +35,21 @@ export const WARM_STATES: Record<string, WarmEntry> = {
     "seconds": 189.008,
     "bytes": 426092,
     "portable": "6be0b87e159c2c17"
+  },
+  "e1dd034db83b0fdc": {
+    "island": "sand-to-sea",
+    "variant": "sea2=ab",
+    "url": "_islands/sand-to-sea/sea-e1dd034db83b0fdc.bin",
+    "seconds": 189.017,
+    "bytes": 952882,
+    "portable": "07fe96f83ec4cded"
+  },
+  "8b054b556d820837": {
+    "island": "sand-to-sea",
+    "variant": "sea2=b",
+    "url": "_islands/sand-to-sea/sea-8b054b556d820837.bin",
+    "seconds": 189.017,
+    "bytes": 424965,
+    "portable": "807ce7fcfd8f1165"
   }
 };

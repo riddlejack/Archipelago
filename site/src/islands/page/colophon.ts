@@ -198,6 +198,15 @@ export const COLOPHON: Group[] = [
           'The cape\'s ground, its land and the slab\'s sea level (from the survey\'s own open-water returns), and every height of the lighthouse and its house; on the dune cut, the drawn hills\' fine relief read from a mountainside 2.4 km southwest of the cape and turned 90 degrees.',
       },
       {
+        work: 'Bathymetry Balearic Islands, 10 m raster (2024)',
+        workUrl: 'https://doi.org/10.6084/m9.figshare.26898310.v1',
+        by: 'Mar Roca, Chengfa Benjamin Lee, Avi Putri Pertiwi, Alina Blume, Isabel Caballero, Gabriel Navarro and others',
+        licence: 'CC BY 4.0',
+        licenceUrl: CC_BY,
+        changes:
+          'The seabed past the edge of the model, read round the cape onto a 40 m grid, smoothed, and carried on past the raster\'s 40 m contour; inside the model the seabed is drawn.',
+      },
+      {
         work: 'Goat',
         workUrl: 'https://sketchfab.com/3d-models/goat-15692d6248564a19bf2514ce2344ce70',
         by: 'Tolibjon',

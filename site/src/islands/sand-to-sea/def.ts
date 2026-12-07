@@ -41,6 +41,8 @@ import { BRINK_ON, LEDGE_GOATS, LEDGE_ON, SLOPE_LIFE_ON, brinkTufts, createBrink
 import { createGoats } from './goats';
 import { addVisit } from '../touches/visit';
 import { type CapeLife, blocksBuilding, createCapeLife } from './life';
+import type { WaterPast } from '../water/past';
+import { CAPE_SEABED } from './cape-seabed';
 import { createScree } from './scree';
 
 const ROOT = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/_islands/sand-to-sea`;
@@ -167,6 +169,24 @@ export const CAPE_VIEW = { az: 200, el: 30, zoom: 0.8, y: -20 };
 /** The light under the dome (round three): the sun's strength, the environment's (the dome's light on everything, as a
  *  share of the dome as shown) and the ground's bounce in it (linear, what the lit sand and stone throw back up). */
 export const DAY = { sun: 2.85, fill: 1.2, env: 0.12, bounce: [0.2, 0.13, 0.07] as [number, number, number] };
+
+/** The sea past the cape's slab (water/past.ts; film review #467, December 2), at the solver's `cell`: `?sea2=0` none,
+ *  `a` the solver's sea alone, `b` the far sheet alone, `ab` both; `?seamargin=` metres past -z, +x and +z (one number
+ *  for all three or three); lab: ?seadeepest= metres, ?seabed=rrggbb, ?seagain=. */
+function seaPast(q: URLSearchParams, cell: number): WaterPast | undefined {
+  const v = q.get('sea2') ?? 'ab';
+  if (v !== 'a' && v !== 'b' && v !== 'ab') return undefined;
+  const m = (q.get('seamargin') ?? '200').split(',').map(Number);
+  const cells = (k: number): number => Math.max(0, Math.round((m[k] ?? m[0] ?? 0) / cell));
+  return {
+    depths: CAPE_SEABED,
+    deepest: Number(q.get('seadeepest') ?? 18),
+    bed: parseInt(q.get('seabed') ?? '969595', 16),
+    wide: v.includes('a') ? [0, cells(1), cells(0), cells(2)] : null,
+    gain: Number(q.get('seagain') ?? 0.85),
+    swell: v.includes('b'),
+  };
+}
 
 export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParams(location.search)) {
   const dir = `${ROOT}/${layoutFolder(layout, q)}`;
@@ -454,6 +474,11 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       // Enter's first seconds the box read as a blue slab with a ruled edge and a corner against the sky; the manual,
       // WATER, `far`): open water past the slab, out to the horizon, and no cut walls on its sides. ?farsea=0 the box
       far: capeOnly,
+      // and its seabed, its swell and the solver itself carried on past the slab (film review #467, December 2: "a more
+      // generous radius of real water"; water/past.ts). ?sea2=0 as before; a: the solver's sea wider, the far sheet as
+      // it was; b: the far sheet alone, on the swell and the bed; ab: both. ?seamargin= metres past the -z, +x and +z
+      // sides (one number, or three); the -x side is the land's cut
+      past: capeOnly ? seaPast(q, W / Math.round((W * 432) / 720)) : undefined,
       // the record has wind only (ERA5, 6 April 2025 19:00 GMT: 18.9 mph from 283, gusts 25.7): a sea grown over a
       // 100 km fetch by JONSWAP's fetch laws (Hs 1.36 m, Tp 5.9 s; fully grown 1.53 m), from the wind's bearing
       swell: { height: 1.4, period: 6, from: 283 },

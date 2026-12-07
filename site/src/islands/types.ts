@@ -973,6 +973,10 @@ export interface WaterSpec {
    *  horizon, so nothing shows where the slab's sea ends. Under a dome only. Default false. Lab: ?farsea=0 as
    *  before, ?farsea=1 on any island with a dome. */
   far?: boolean;
+  /** DECEMBER 2 (film review #467): the sea past the slab: a seabed carried on from its edge, the solver's domain run
+   *  out over it (`domain` may then leave the slab on its sea sides), the far sheet taking the swell and that bed
+   *  (water/past.ts; `far` islands only, WebGPU only). Left out: none of it, not a node of it in any shader. */
+  past?: import('./water/past').WaterPast;
   /** ROUND THREE (works): a river's first state and still surface (the manual, WATER, the river): a heights raster
    *  (pipeline/island_heights.py's format: `url` its json, the bin named in it beside it) whose samples lie on the
    *  border of `rect` (world x0, z0, x1, z1; default `domain`), column i along x, row j along z. A cell is wet at it
