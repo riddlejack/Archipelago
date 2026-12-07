@@ -796,7 +796,16 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     const t6 = t2.mul(t2).mul(t2);
     return base.mul(F(1).add(F(glow).mul(t6.add(pow(toSun, 40).mul(0.6)))));
   };
-  const skyIn = (dir: TslNode): TslNode => (domeSky ? ctx.sky.at(dir) : drawnSky(dir)).mul(uSkyK);
+  // (an island that draws its own sky over the dome gives the water that sky to mirror, `ctx.water.mirrorSky`: read
+  // when the material is compiled, as the backdrop is, so it is set in `build`; December 7, Mallorca's Enter, where the
+  // sea mirrored the day's dome under the dusk's and was handed over to a flat colour early to hide it)
+  // (the far sea's own air, ctx.sky.haze, at the share the island leaves of it: `ctx.water.farAir`, backdrop.ts)
+  const airShare: TslNode | null = backdrop ? (backdrop.air as unknown as TslNode) : null;
+  const skyIn = (dir: TslNode): TslNode => {
+    const day: TslNode = (domeSky ? ctx.sky.at(dir) : drawnSky(dir)).mul(uSkyK);
+    const b = backdrop;
+    return b ? Fn(() => (b.mirror ? b.mirror(day, dir) : day))() : day;
+  };
   /** What the whole sky lays on a level surface, as a radiance (the cosine-weighted mean of the above, near enough). */
   const drawnMean = vec3(
     (zenith.r * 0.62 + horizon.r * 0.38) * skyK,
@@ -2223,7 +2232,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       const column: TslNode = deep.mul(arriving).mul(F(1).sub(Fr));
       const lit: TslNode = column.add(mirror).add(glint);
       const air: TslNode = ctx.sky.haze(P);
-      return lit.mul(air.a).add(air.rgb);
+      return airShare ? mix(lit, lit.mul(air.a).add(air.rgb), airShare) : lit.mul(air.a).add(air.rgb);
     };
     const farMaterial = (name: string, opacity: TslNode | null, gone: (() => TslNode) | null = null): MeshBasicNodeMaterial => {
       const m = new MeshBasicNodeMaterial({ fog: false, transparent: opacity !== null, depthWrite: opacity === null, side: DoubleSide });
@@ -2396,7 +2405,8 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
         const facing: TslNode = max(dot(vec3(f.n[0], 0, f.n[1]), uSunDir), 0);
         const light: TslNode = uSun.mul(facing).mul(shadeAt(P.xz)).div(Math.PI).add(skyMean.mul(0.5));
         const air: TslNode = ctx.sky.haze(P);
-        m.colorNode = deep.mul(light).mul(exp(absorb.mul(down).mul(-0.8))).mul(air.a).add(air.rgb);
+        const seen: TslNode = deep.mul(light).mul(exp(absorb.mul(down).mul(-0.8)));
+        m.colorNode = airShare ? mix(seen, seen.mul(air.a).add(air.rgb), airShare) : seen.mul(air.a).add(air.rgb);
         farMaterials.push(m);
         if (backdrop) fadeToBackdrop(ctx, m, 'whole', backdrop);
         const section = new Mesh(g, m);

@@ -1605,6 +1605,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     push: pushWater,
     toBackdrop: backdrop.amount,
     openFade: backdrop.open,
+    farAir: backdrop.air,
     far: seaIsFar(ctx),
     farMask: seaIsFar(ctx) ? (xz: TslNode) => seaCutMask(ctx, solver, xz) : null,
     get backdrop() {
@@ -1612,6 +1613,12 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     },
     set backdrop(node) {
       backdrop.node = node;
+    },
+    get mirrorSky() {
+      return backdrop.mirror;
+    },
+    set mirrorSky(node) {
+      backdrop.mirror = node;
     },
     readback: async () => {
       const r = await solver.readback();

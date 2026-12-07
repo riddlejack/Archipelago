@@ -33,6 +33,14 @@
 //               square edge goes with it, and the sea never vanishes into the day's sky before the dusk's has come.
 //               (Until October 9 it went over first, 0 to 0.1: then the day's sky stood behind it and the cove
 //               emptied to a bowl with the plinth bare beside it.)
+//               (December 7, Jack: "when I press enter, the ocean just disappears in the background and turns black
+//               ... it's almost like the cliff is floating on nothingness". Where the engine's sea runs on to the
+//               horizon it was handed over whole by 0.34, to A's dusk sea, 10 14 22 under the eye: a void until C's
+//               blue came. Now the engine's sea mirrors this dusk's sky (`ctx.water.mirrorSky`) and lays the air as
+//               the scene does (`ctx.water.farAir`), so it can stay water: it goes SEA_HELD of the way over to the
+//               dusk's sea through the middle (0.18 to 0.4), its waves kept, and the rest as the long exposure
+//               gathers (0.66 to 0.86), to his frame's smooth sea. The dusk's sea itself darkens from the day's
+//               blue to his frame's and never goes through a black: A and B's seas are blues now.)
 //   the shade   after the sun the sky's own light is brightest over where it went: the fill is a hemisphere
 //               tipped toward the afterglow, so faces turned west take its light and faces turned away the
 //               darker east, and the ground's relief reads in the blue hour (his frame's land is grey rock with
@@ -97,7 +105,8 @@ export const MARKS = {
   lightEnd: 0.86, // the sun is at the record's dusk (it crosses the horizon near 0.6)
   dome: [0.04, 0.42], // the dusk sky comes in round the island
   sea: [0.12, 0.36], // the dusk sea comes in round the island, over the island's own
-  seaOut: [0.18, 0.34], // the island's own sea goes over to what stands behind it, under the dusk's sea
+  seaOut: [0.18, 0.4], // the island's own sea goes part of the way over to the dusk's (SEA_HELD), its waves kept
+  seaLong: [0.66, 0.86], // and the rest, as the long exposure gathers: his frame's sea, smooth
   lamp: [0.44, 0.58], // the lamp comes on
   trails: [0.5, 0.86], // the trails' heads run the road
   dark: [0.84, 1.0], // the night's dark closes over everything but the lamp's flare
@@ -106,6 +115,10 @@ export const MARKS = {
   flare: [0.95, 0.985], // the flare, the last light, goes
 };
 
+/** How much of the island's sea goes over to the dusk's through the middle of the descent (`?seaheld=`): the rest
+ *  stays the engine's water, waves and all, mirroring the dusk's sky (December 7). */
+const SEA_HELD = Number(_dq.get('seaheld') ?? 0.55);
+
 /** (`?lamp2=1`, `2`) the beams in the air go, the star builds up, the walls take the dusk's light; (`2`) the exposure gathers */
 const L2 = { shafts: [0.62, 0.76], star: [0.58, 0.8], walls: [0.4, 0.8], glass: 0.03, gather: [0.5, 0.86] } as const;
 
@@ -113,8 +126,8 @@ type RGB = [number, number, number];
 /** The dusk as shown, sRGB 0..255: overhead, 10 degrees up, on the horizon, the sea at the horizon and under the eye,
  *  and the glow over where the sun went. A: as the dome comes in; B: sunset; C: the blue hour (his frame's hues). */
 const SKY: Record<'A' | 'B' | 'C', Record<'zen' | 'mid' | 'hor' | 'seaH' | 'seaD' | 'glow', RGB>> = {
-  A: { zen: [22, 28, 40], mid: [30, 38, 54], hor: [56, 64, 80], seaH: [22, 32, 48], seaD: [10, 14, 22], glow: [150, 112, 82] },
-  B: { zen: [34, 52, 88], mid: [64, 86, 122], hor: [150, 136, 132], seaH: [44, 62, 92], seaD: [14, 26, 46], glow: [240, 146, 76] },
+  A: { zen: [22, 28, 40], mid: [30, 38, 54], hor: [56, 64, 80], seaH: [20, 58, 105], seaD: [0, 48, 112], glow: [150, 112, 82] },
+  B: { zen: [34, 52, 88], mid: [64, 86, 122], hor: [150, 136, 132], seaH: [48, 66, 98], seaD: [2, 40, 92], glow: [240, 146, 76] },
   C: { zen: [96, 122, 166], mid: [72, 104, 142], hor: [52, 90, 126], seaH: [3, 34, 72], seaD: [2, 22, 50], glow: [112, 114, 142] },
 };
 const STOPS = ['zen', 'mid', 'hor', 'seaH', 'seaD', 'glow'] as const;
@@ -212,6 +225,17 @@ export function createSeam(o: SeamOptions): Seam {
   // where it runs on to the horizon (`water.far`), under the horizon the dusk's sea whatever the dome's share: the day
   // dome's air there is no sea, and mixed in as the dusk came in it paled the whole sea to a blue-grey
   if (ctx.water) ctx.water.backdrop = (behind) => mix(behind, dusk, farSea ? U.domeIn.max(float(1).sub(smoothstep(-0.0007, 0.0007, h))) : U.domeIn);
+  // the sky the sea mirrors (`ctx.water.mirrorSky`): this dusk's sky along the mirror ray, coming in with the dome, so
+  // the engine's sea keeps its waves under the dusk and is handed over late (December 7, Jack: "when I press enter,
+  // the ocean just disappears in the background and turns black... like the cliff is floating on nothingness": it
+  // mirrored the day's dome, so it was handed over to a flat dusk sea by 0.34, which went black in A's colours)
+  const duskSky = (dir: TslNode): TslNode => {
+    const up = dir.y.max(0);
+    const over = mix(mix(U.hor, U.mid, smoothstep(0.0, 0.16, up)), U.zen, smoothstep(0.1, 0.75, up));
+    const at = smoothstep(0.15, 1.0, vec3(dir.x, 0, dir.z).normalize().dot(U.sunFlat));
+    return mix(over, U.glow, at.mul(at).mul(exp(up.mul(-8))).mul(0.9));
+  };
+  if (ctx.water) ctx.water.mirrorSky = (day, dir) => mix(day, duskSky(dir), U.domeIn);
   const dome = new THREE.Mesh(new THREE.SphereGeometry(ctx.camera.far * 0.7, 48, 24), domeMaterial);
   dome.name = 'descent dusk';
   dome.renderOrder = -10;
@@ -565,6 +589,7 @@ export function createSeam(o: SeamOptions): Seam {
     if (o.dome) {
       ctx.scene.environmentIntensity = o.dome.env;
       o.dome.haze.value = 1;
+      if (ctx.water) ctx.water.farAir.value = 1;
     }
   };
 
@@ -618,12 +643,14 @@ export function createSeam(o: SeamOptions): Seam {
     set('cover', COVER, exposure * gather);
     U.domeIn.value = ss(M.dome[0], M.dome[1], p);
     U.seaIn.value = ss(M.sea[0], M.sea[1], p);
-    if (o.standInSea) o.standInSea.toBackdrop.value = ss(M.seaOut[0], M.seaOut[1], p);
+    if (o.standInSea) o.standInSea.toBackdrop.value = lerp(SEA_HELD * ss(M.seaOut[0], M.seaOut[1], p), 1, ss(M.seaLong[0], M.seaLong[1], p));
     if (o.dome) {
       // the day sky's light goes as the sun goes down through the air (none once it is under: the fill above is
       // the twilight's), and its haze goes as the dusk's own sky comes in behind the island
       ctx.scene.environmentIntensity = o.dome.env * (steps ? skyAt(elDeg) : skyAt(elDeg) / skyDay);
       o.dome.haze.value = 1 - U.domeIn.value;
+      // (the far sea lays its air itself: it goes with the scene's, or a pale day band stood at its horizon)
+      if (ctx.water) ctx.water.farAir.value = o.dome.haze.value;
     }
     U.dark.value = dark;
     U.dip.value = Math.sqrt((2 * Math.max(0, ctx.camera.position.y)) / 6371000);

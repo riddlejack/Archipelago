@@ -1217,6 +1217,10 @@ export interface IslandWater {
    *  goes to the dome's colour over its last metres before an open side. An island drawing its own water past that
    *  side takes it down while its water stands (backdrop.ts). */
   readonly openFade: { value: number };
+  /** How much of the air (ctx.sky.haze) the far sea (`far`) lays over itself, 0 to 1 (1 by default; set `.value`):
+   *  it lays the air itself, not through the scene's fogNode, so an island that takes its haze away as its own dusk
+   *  comes in (Sand to sea's descent) takes this with it, or the far sea keeps a pale day band at the horizon. */
+  readonly farAir: { value: number };
   /** The sea runs on past the slab to the horizon (`water.far`): an island drawing its own sea round the slab (a
    *  dusk's) leaves it under the horizon to this one, which goes over to `backdrop` with the slab's sea. */
   readonly far: boolean;
@@ -1228,6 +1232,12 @@ export interface IslandWater {
    *  that, a function from the engine's node to what its window shows there (scene-linear rgb, read in the
    *  water's fragment stage), e.g. `(behind) => mix(behind, dusk, domeIn)`. Set in `build`, before the first frame. */
   backdrop: ((behind: TslNode) => TslNode) | null;
+  /** The sky the water mirrors: null (the default) for the engine's (the dome along the mirror ray, ctx.sky.at, or
+   *  the island's drawn sky), or, for an island that draws its own sky over that, a function from the engine's node
+   *  and the mirror ray (world, pointing up) to the sky it shows there (scene-linear rgb), e.g. `(day, dir) =>
+   *  mix(day, dusk(dir), domeIn)`, so the sea keeps its waves under that sky instead of being handed over to a flat
+   *  colour. Set in `build`, before the first frame. */
+  mirrorSky: ((day: TslNode, dir: TslNode) => TslNode) | null;
 }
 
 export interface IslandDef {

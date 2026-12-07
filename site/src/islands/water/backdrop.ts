@@ -150,10 +150,17 @@ export interface Backdrop {
    *  draws its own water past an open side takes it down while that water stands: there the slab's last metres went
    *  to the dome's colour in front of the island's water, a pale line along the join (High places' far lake). */
   open: { value: number };
+  /** The sky the water mirrors, given the engine's (the dome along the mirror ray, or the island's drawn sky) and
+   *  that ray, or null for the engine's alone (`ctx.water.mirrorSky`; read when the material is compiled). */
+  mirror: ((day: TslNode, dir: TslNode) => TslNode) | null;
+  /** How much of the air (ctx.sky.haze) the far sea's own draws take, 0 to 1 (a uniform, 1 by default:
+   *  `ctx.water.farAir`): they lay it themselves, not through the scene's fogNode, so an island that takes its haze
+   *  away (a dusk's) takes this with it. */
+  air: { value: number };
 }
 
 export function makeBackdrop(): Backdrop {
-  return { amount: uniform(0) as unknown as { value: number }, node: null, open: uniform(1) as unknown as { value: number } };
+  return { amount: uniform(0) as unknown as { value: number }, node: null, open: uniform(1) as unknown as { value: number }, mirror: null, air: uniform(1) as unknown as { value: number } };
 }
 
 /** The colour behind the slab along this fragment's ray (read when the material is compiled). */
