@@ -21,14 +21,11 @@ What is done here:
   - OpenStreetMap's registration on the survey: its road centrelines are shifted to where the survey's road bench is
     flattest across (a search over +-6 m); the house and annex agree within a metre. The shift is applied to the
     road and building masks, not to the lighthouse's node (the lighthouse's plan is registered by its own builder).
-  - The seabed off the cape (modelled; neither source below can be used as it stands):
-      EMODnet's DTM (CC BY 4.0, 1/16 arc-minute) within a kilometre of the cape is EOMAP's satellite-derived band,
-      which saturates near 15 to 20 m: it reads 0 to -12 m where the charts' isobaths read -10 to -60 m, so a bed
-      that fell to it would put a lagoon at the foot of 180 m cliffs. It is sampled and reported, not used.
-      IDEIB's 10 m isobaths (GOIB_Altimetria_IB layer 21; licence not confirmed) are used only as numbers, as a
-      guide to the profile's shape: the median distance from the survey's coast to each isobath round the cape.
-    The bed is a profile of the distance from the coast through those distances, with a steep fall at the cliff
-    foot whose depth grows with the height of the cliff above it.
+  - The seabed off the cape (December 7, 2026: measured): the 2024 Balearic isobaths (Roca, Lee, Pertiwi, Blume,
+    Caballero, Navarro et al., figshare, CC BY 4.0), from 25 m down, as island_sand_to_sea_seabed.py's head says; at the
+    cliff foot a steep fall whose depth grows with the height of the cliff above it (cape_bed). EMODnet's DTM (CC BY
+    4.0, 1/16 arc-minute) within a kilometre of the cape is EOMAP's satellite-derived band, which saturates near 15 to
+    20 m; it is sampled for the record (emodnet_at), not used.
 """
 
 import argparse
@@ -63,9 +60,6 @@ WINDOW = (517250.0, 4422330.0, 519000.0, 4424080.0)   # west, south, east, north
 CELL = 0.5
 LAND_ABOVE = 2.4                     # metres: the water's own returns lie under this
 FEATHER = 40.0                       # metres over which the 50 cm hands over to the 5 m outside the window
-# The isobaths' median distance from the survey's coast round the cape (metres to each depth), measured once from
-# IDEIB's layer 21 (scratch probe, October 8; the polygons are not kept: their licence is not confirmed).
-ISOBATHS = ((0.0, 0.0), (142.0, 10.0), (202.0, 20.0), (292.0, 30.0), (365.0, 40.0), (430.0, 50.0), (490.0, 60.0))
 EMODNET = {
     "file": "emodnet-mean-formentor.tif",
     "dataset": "EMODnet Bathymetry DTM, coverage emodnet__mean (1/16 arc-minute)",
@@ -302,24 +296,18 @@ def osm_shift(cape, osm, search=6.0, step=0.5, log=print):
 # --- the seabed -------------------------------------------------------------------------------
 
 
-def isobath_profile(d):
-    """Depth (positive, metres) at a distance d from the coast through the isobaths' median distances, carried on
-    past the last at its last slope."""
-    xs, ys = np.array([p[0] for p in ISOBATHS]), np.array([p[1] for p in ISOBATHS])
-    out = np.interp(d, xs, ys)
-    k = d > xs[-1]
-    out = np.where(k, ys[-1] + (d - xs[-1]) * (ys[-1] - ys[-2]) / (xs[-1] - xs[-2]), out)
-    return out
-
-
-def cape_bed(d, cliff):
-    """The bed off the cape, metres below the sea (positive): the isobaths' profile, and at the cliff foot a fall
-    to 2 m (a low rocky shore) to 9 m (under a cliff 120 m or more) within the first 15 m or so, held until the
-    profile passes it. `d` is the distance from the coast, `cliff` the height of the land at the coast near it."""
+def cape_bed(d, cliff, survey=None):
+    """The bed off the cape, metres below the sea (positive): the measured bed (island_sand_to_sea_seabed.Bed: the
+    isobaths' profile, stretched to the 25 m line inside it and carried by the lines past it), and at the cliff foot a
+    fall to 2 m (a low rocky shore) to 9 m (under a cliff 120 m or more) within the first 15 m or so, held until the
+    bed passes it. `d` is the distance from the coast, `cliff` the height of the land at the coast near it, `survey`
+    the bed's fields there (stretch, difference, fade: island_sand_to_sea_seabed.slab_fields); without them, the
+    profile alone."""
+    from .island_sand_to_sea_seabed import bed
     k = np.clip((cliff - 8.0) / 112.0, 0, 1)
     k = k * k * (3 - 2 * k)
     foot = (2.0 + 7.0 * k) * (1 - np.exp(-d / 6.0))
-    prof = isobath_profile(d)
+    prof = bed().profile(d) if survey is None else bed().depth(d, *survey)
     # a soft maximum over about 2 m, so the shelf at the foot runs into the slope without a crease
     a, b, s = foot, prof, 2.0
     return (0.5 * (a + b + np.sqrt((a - b) ** 2 + s * s)) - 0.5 * s).astype(np.float32)

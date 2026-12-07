@@ -36,20 +36,20 @@ export const WARM_STATES: Record<string, WarmEntry> = {
     "bytes": 426092,
     "portable": "6be0b87e159c2c17"
   },
-  "e1dd034db83b0fdc": {
+  "0fcb0c477bf330cd": {
     "island": "sand-to-sea",
     "variant": "sea2=ab",
-    "url": "_islands/sand-to-sea/sea-e1dd034db83b0fdc.bin",
-    "seconds": 189.017,
-    "bytes": 952882,
-    "portable": "07fe96f83ec4cded"
+    "url": "_islands/sand-to-sea/sea-0fcb0c477bf330cd.bin",
+    "seconds": 189.008,
+    "bytes": 877301,
+    "portable": "24237c3e64118516"
   },
-  "8b054b556d820837": {
+  "b1d3f8006d3b0018": {
     "island": "sand-to-sea",
     "variant": "sea2=b",
-    "url": "_islands/sand-to-sea/sea-8b054b556d820837.bin",
-    "seconds": 189.017,
-    "bytes": 424965,
-    "portable": "807ce7fcfd8f1165"
+    "url": "_islands/sand-to-sea/sea-b1d3f8006d3b0018.bin",
+    "seconds": 189.008,
+    "bytes": 385780,
+    "portable": "a41975fd69182037"
   }
 };

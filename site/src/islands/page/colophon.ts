@@ -198,13 +198,21 @@ export const COLOPHON: Group[] = [
           'The cape\'s ground, its land and the slab\'s sea level (from the survey\'s own open-water returns), and every height of the lighthouse and its house; on the dune cut, the drawn hills\' fine relief read from a mountainside 2.4 km southwest of the cape and turned 90 degrees.',
       },
       {
+        work: 'Bathymetric isobaths from the Balearic Islands, 0-40 m (2024)',
+        workUrl: 'https://doi.org/10.6084/m9.figshare.27320685',
+        by: 'Mar Roca, Chengfa Benjamin Lee, Avi Putri Pertiwi, Alina Blume, Isabel Caballero, Gabriel Navarro and others',
+        licence: 'CC BY 4.0',
+        licenceUrl: CC_BY,
+        changes:
+          'The seabed round the cape, in the model and past its edge: the lines from 25 m down off its south-east face, made a profile of the distance from the coast, stretched to the 25 m line and carried past the deepest; the north-west face, which has none, takes the same profile, and a steep fall is drawn at the cliff foot.',
+      },
+      {
         work: 'Bathymetry Balearic Islands, 10 m raster (2024)',
         workUrl: 'https://doi.org/10.6084/m9.figshare.26898310.v1',
         by: 'Mar Roca, Chengfa Benjamin Lee, Avi Putri Pertiwi, Alina Blume, Isabel Caballero, Gabriel Navarro and others',
         licence: 'CC BY 4.0',
         licenceUrl: CC_BY,
-        changes:
-          'The seabed past the edge of the model, read round the cape onto a 40 m grid, smoothed, and carried on past the raster\'s 40 m contour; inside the model the seabed is drawn.',
+        changes: 'The depth of each of the isobaths round the cape that carries none: the raster\'s median along it.',
       },
       {
         work: 'Goat',
@@ -286,9 +294,9 @@ export const COLOPHON: Group[] = [
         work: 'GOIB_Altimetria_IB, layer 21 (10 m isobaths)',
         workUrl: 'https://ideib.caib.es/geoserveis/rest/services/public/GOIB_Altimetria_IB/MapServer/21',
         by: 'SITIBSA',
-        licence: 'License not confirmed',
-        notice: 'Copyright SITIBSA',
-        changes: 'Only six numbers kept, the isobaths\' median distances from the coast, to shape the modeled seabed off the cape; no geometry kept.',
+        licence: 'CC BY-SA',
+        notice: 'GOIB-scne.es',
+        changes: 'Only six numbers kept, the isobaths\' median distances from the coast, which shaped the modeled seabed off the cape of the older layouts (not the outpost, whose seabed is the 2024 isobaths\'); no geometry kept.',
       },
       // The island's sound by where the eye is (site/src/sound/scenes/mallorca-zones.ts; November 6, 2026), logged in
       // site/public/_sound/CREDITS.md and SOURCES.md.
