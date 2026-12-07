@@ -270,8 +270,9 @@ const VOID_MID = VOID_SRGB[1].map((m, c) => (m - VOID_SRGB[2][c]) / (VOID_SRGB[0
 
 const srgbToLinear = (c: number): number => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
 
-/** three's ACES filmic curve (nodes/display/ToneMappingFunctions.js, acesFilmicToneMapping), in numbers. */
-function aces(rgb: number[], exposure: number): number[] {
+/** three's ACES filmic curve (nodes/display/ToneMappingFunctions.js, acesFilmicToneMapping), in numbers. `open`: its
+ *  output not clamped to 0..1 (for the solve's fallback in beforeToneMapping only; what is shown is clamped). */
+function aces(rgb: number[], exposure: number, open = false): number[] {
   const s = exposure / 0.6;
   const r = rgb[0] * s;
   const g = rgb[1] * s;
@@ -280,7 +281,7 @@ function aces(rgb: number[], exposure: number): number[] {
   const i0 = fit(0.59719 * r + 0.35458 * g + 0.04823 * b);
   const i1 = fit(0.076 * r + 0.90834 * g + 0.01566 * b);
   const i2 = fit(0.0284 * r + 0.13383 * g + 0.83777 * b);
-  const clamp = (x: number): number => Math.min(1, Math.max(0, x));
+  const clamp = open ? (x: number): number => x : (x: number): number => Math.min(1, Math.max(0, x));
   return [
     clamp(1.60475 * i0 - 0.53108 * i1 - 0.07367 * i2),
     clamp(-0.10208 * i0 + 1.10813 * i1 - 0.00605 * i2),
@@ -375,19 +376,10 @@ export function sceneFromShown(srgb: readonly number[], exposure: number): [numb
   return c.map((v) => Math.max(0, (v - least + m) / exposure)) as [number, number, number];
 }
 
-/** The scene-linear colour that the tone curve turns into `srgb` (0..255) at this exposure: Newton on all three channels at once (the curve mixes them). */
-export function beforeToneMapping(srgb: number[], exposure: number): [number, number, number] {
-  const want = srgb.map((c) => srgbToLinear(c / 255));
-  if (tone === 'neutral') {
-    // Below the curve's shoulder it only takes a toe off the least channel: out = c - (m - 6.25 m^2) for m, the
-    // least, under 0.08, so the least comes out 6.25 m^2 and the others keep their distance from it.
-    const least = Math.min(want[0], want[1], want[2]);
-    if (Math.max(want[0], want[1], want[2]) < 0.7 && least < 0.04) {
-      const m = Math.sqrt(least / 6.25);
-      return [(want[0] - least + m) / exposure, (want[1] - least + m) / exposure, (want[2] - least + m) / exposure];
-    }
-  }
-  const curve = tone === 'neutral' ? neutral : aces;
+/** Newton on all three channels at once (the curve mixes them), from 0.03 each, the Jacobian by small steps. `open`:
+ *  the step relative to the value's size either side of 0 and no floor while it runs (0 at the end), for a curve
+ *  given unclamped. */
+function newton(curve: (rgb: number[], exposure: number) => number[], want: number[], exposure: number, open: boolean): [number, number, number] {
   const x = [0.03, 0.03, 0.03];
   for (let it = 0; it < 60; it++) {
     const y = curve(x, exposure);
@@ -396,7 +388,7 @@ export function beforeToneMapping(srgb: number[], exposure: number): [number, nu
     // the Jacobian by small steps: J[row][col] = d out[row] / d in[col]
     const J = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
     for (let c = 0; c < 3; c++) {
-      const h = Math.max(1e-6, x[c] * 1e-3);
+      const h = Math.max(1e-6, (open ? Math.abs(x[c]) : x[c]) * 1e-3);
       const xs = x.slice();
       xs[c] += h;
       const ys = curve(xs, exposure);
@@ -417,9 +409,51 @@ export function beforeToneMapping(srgb: number[], exposure: number): [number, nu
         det
       );
     };
-    for (let c = 0; c < 3; c++) x[c] = Math.max(1e-6, x[c] + col(c));
+    const d = [col(0), col(1), col(2)];
+    for (let c = 0; c < 3; c++) x[c] = open ? x[c] + d[c] : Math.max(1e-6, x[c] + d[c]);
   }
-  return [x[0], x[1], x[2]];
+  return open ? [Math.max(0, x[0]), Math.max(0, x[1]), Math.max(0, x[2])] : [x[0], x[1], x[2]];
+}
+
+/** How far, in sRGB levels (0..255), the colour shown for scene-linear `x` is from `srgb` at its worst channel. */
+function shownOff(curve: (rgb: number[], exposure: number) => number[], x: number[], exposure: number, srgb: number[]): number {
+  const y = curve(x, exposure);
+  let worst = 0;
+  for (let c = 0; c < 3; c++) {
+    const v = Math.min(1, Math.max(0, y[c]));
+    const enc = 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055);
+    worst = Math.max(worst, Math.abs(enc - srgb[c]));
+  }
+  return worst;
+}
+
+/** The scene-linear colour that the tone curve turns into `srgb` (0..255) at this exposure: Newton on all three channels at once (the curve mixes them).
+ *  (December 7, 2026) Under ACES the clamped curve has no slope in a channel it clamps, and for a colour whose red is
+ *  near nothing (Sand to sea's dusk sea at the horizon, descent-seam.ts SKY.C seaH 3 34 72, at exposures under about
+ *  1.1) the solve stopped at its first step, the colour shown 13 to 30 levels too blue, and the sea at the horizon
+ *  jumped about 17 levels bluer in one frame at progress 0.777 (the film's builder's measure). Where the solve leaves the colour
+ *  shown more than 0.01 of a level off, it is solved again with the curve unclamped (the photography film's
+ *  filmtone.patch: no floor while it runs, the step relative either side of 0, 0 at the end) and that answer is kept
+ *  only if what it shows is nearer: so no colour is shown further off than before (a grid of 34,992 colours and
+ *  exposures: 4,065 now shown within half a level that were not, none further off, none that was within half a level
+ *  moved by half a level or more). */
+export function beforeToneMapping(srgb: number[], exposure: number): [number, number, number] {
+  const want = srgb.map((c) => srgbToLinear(c / 255));
+  if (tone === 'neutral') {
+    // Below the curve's shoulder it only takes a toe off the least channel: out = c - (m - 6.25 m^2) for m, the
+    // least, under 0.08, so the least comes out 6.25 m^2 and the others keep their distance from it.
+    const least = Math.min(want[0], want[1], want[2]);
+    if (Math.max(want[0], want[1], want[2]) < 0.7 && least < 0.04) {
+      const m = Math.sqrt(least / 6.25);
+      return [(want[0] - least + m) / exposure, (want[1] - least + m) / exposure, (want[2] - least + m) / exposure];
+    }
+    return newton(neutral, want, exposure, false);
+  }
+  const x = newton(aces, want, exposure, false);
+  const off = shownOff(aces, x, exposure, srgb);
+  if (off <= 0.01) return x;
+  const y = newton((v, e) => aces(v, e, true), want, exposure, true);
+  return shownOff(aces, y, exposure, srgb) < off ? y : x;
 }
 
 /** A depth read's answer: the world point drawn under the pixel (null where the depth is the far value), and the
