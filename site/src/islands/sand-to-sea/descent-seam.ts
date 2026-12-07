@@ -37,11 +37,16 @@
 //               tipped toward the afterglow, so faces turned west take its light and faces turned away the
 //               darker east, and the ground's relief reads in the blue hour (his frame's land is grey rock with
 //               dark maquis, not a flat dark).
-//   the dark    from 0.84 the dark of the night closes over everything but the lamp's flare, which is the last
-//               light and goes at 0.985; at 1 the whole window is COVER exactly (the engine lays the same
-//               colour over the canvas there, and the room opens under it).
-// COVER is where his photograph's own darks begin as the room's first screen shows it: the room's rail beside it
-// (10 18 37, measured on the built room), his land at the foot of the frame 13 28 35, his sea 1 33 68. The room
+//   the dark    (only with `?dissolve=off` since December 7) from 0.84 the dark of the night closes over everything
+//               but the lamp's flare, which is the last light and goes at 0.985; at 1 the whole window is COVER
+//               exactly (the engine lays the same colour over the canvas there, and the room opens under it).
+//   the end     (December 7, Jack: "nothing interrupting the transition is much cooler... remove the dark screen")
+//               no dark: the blue hour and the lamp hold as the camera comes to rest on his lens, and the engine
+//               dissolves his photograph in over the live island (types.ts, THE DISSOLVE), lamp on lamp, on the
+//               photography film's clock (its own join dips through a dark; this one never does). The flare
+//               stays lit; the beams' shafts still go through the hold (his long exposure has none).
+// COVER (the dark ending's) is where his photograph's own darks begin as the room's first screen shows it: the
+// room's rail beside it (10 18 37, measured on the built room), his land at the foot of the frame 13 28 35, his sea 1 33 68. The room
 // clears its cover evenly (Room.astro, one opacity over a second), so it cannot bring the lamp up first; with this
 // colour the darks of his frame and the rail do not move as it clears, and what comes up out of the dark is his
 // sky, his lamp and his trails.
@@ -55,7 +60,9 @@ import type { Pose } from './descent-path';
 import { WARM_PIPES } from '../warm-pipelines';
 import { createTrails2 } from './trails2';
 
-/** The window at progress 1, as shown (sRGB). */
+/** How the descent ends (Seam.apply): the night's dark (before December 7), open for the dissolve, or the comparison. */
+export type SeamEnding = 'dark' | 'open' | 'literal';
+/** The window at progress 1 under the dark ending, as shown (sRGB). */
 export const COVER: [number, number, number] = [10, 18, 37];
 export const COVER_HEX = '#0a1225';
 /** The flight's length, s. The move is 2 km from the opening orbit with a swing of up to half a turn, the day going to
@@ -155,8 +162,11 @@ export interface SeamOptions {
 }
 
 export interface Seam {
-  /** Everything at progress p. `literal`: the light and the lamp, but no dark (the comparison). */
-  apply: (p: number, literal?: boolean) => void;
+  /** Everything at progress p. `ending`: 'dark' the night closing to COVER (`?dissolve=off`, as before December 7);
+   *  'open' (the door's default since December 7) the light and the lamp as his photograph has them, with no dark and
+   *  the flare held, for the engine's dissolve into his photograph; 'literal' as 'open' with the beams' shafts held
+   *  (`?descent=literal`, the comparison). */
+  apply: (p: number, ending?: SeamEnding) => void;
   /** Put the camera at a pose (a free vantage drawn this frame; the rig's own state is left as it is). */
   placeCamera: (pose: Pose) => void;
   /** The photograph's own light for a page that lays it under the dark (the lab's ?arrive=1), 0 to 1. */
@@ -524,7 +534,7 @@ export function createSeam(o: SeamOptions): Seam {
   /** the beam's heading toward the eye, and its turn */
   const toEye = Math.atan2(o.vantage.z - o.lamp.z, o.vantage.x - o.lamp.x);
   let last = -1;
-  let lastLiteral = false;
+  let lastEnding: SeamEnding = 'dark';
 
   const set = (name: (typeof STOPS)[number] | 'cover', rgb: RGB, exposure: number) => {
     (U[name].value as THREE.Vector3).fromArray(beforeToneMapping(rgb, exposure));
@@ -558,10 +568,11 @@ export function createSeam(o: SeamOptions): Seam {
     }
   };
 
-  const apply = (p: number, literal = false) => {
-    if (p === last && literal === lastLiteral) return;
+  const apply = (p: number, ending: SeamEnding = 'dark') => {
+    if (p === last && ending === lastEnding) return;
     last = p;
-    lastLiteral = literal;
+    lastEnding = ending;
+    const literal = ending === 'literal';
     if (p <= 0) {
       restore();
       return;
@@ -601,7 +612,7 @@ export function createSeam(o: SeamOptions): Seam {
     U.sunFlat.value.set(Math.sin(a), 0, -Math.cos(a));
 
     // -- the dusk round the island, and the dark
-    const dark = literal ? 0 : ss(M.dark[0], M.dark[1], p);
+    const dark = ending === 'dark' ? ss(M.dark[0], M.dark[1], p) : 0;
     const ab = ss(0.25, 0.8, w), bc = ss(0.8, 1, w);
     for (const name of STOPS) set(name, lerp3(lerp3(SKY.A[name], SKY.B[name], ab), SKY.C[name], bc), exposure);
     set('cover', COVER, exposure * gather);
@@ -624,7 +635,7 @@ export function createSeam(o: SeamOptions): Seam {
     const on = ss(M.lamp[0], M.lamp[1], p);
     const angle = toEye + beam.turn * (p - M.flash) * SECONDS;
     const flash = beam.onEye(ctx.camera.position, angle);
-    const flareOut = literal ? 1 : 1 - ss(M.flare[0], M.flare[1], p);
+    const flareOut = ending === 'dark' ? 1 - ss(M.flare[0], M.flare[1], p) : 1;
     beam.beamUniforms.angle.value = angle;
     beam.beamUniforms.power.value = on * 0.075 * (literal ? 1 : 1 - ss(M.shafts[0], M.shafts[1], p));
     // through the dark the flare holds on a little (the last light), then goes

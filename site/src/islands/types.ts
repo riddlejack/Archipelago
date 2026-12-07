@@ -509,8 +509,18 @@
 //   is (at most 4 s, then `colour` if there is one). `handle.arrival()` then says what the window shows (the
 //   photograph: id, source, crop and its mean tone; or the colour), and the page hands that to the room, which
 //   paints the same photograph from its first paint and morphs it into its own first screen when that shows the
-//   same photograph (by id), or cross-fades when it does not. `?arrival=cut` and `?arrival=cover` override the
-//   def; any other value (Abisko's `?arrival=cloud`) is left to the island's def.
+//   same photograph (by id), or cross-fades when it does not. `?arrival=cut`, `?arrival=cover` and `?arrival=dissolve`
+//   override the def; any other value (Abisko's `?arrival=cloud`) is left to the island's def.
+//   THE DISSOLVE (December 7, 2026; Jack, after the photography film's opening: "nothing interrupting the transition is
+//   much cooler... just have it, like, transition naturally"). A cut's photograph no longer replaces the last 3D frame
+//   in one frame: it comes in over the live island, which goes on drawing under it (the sea moving), over the flight's
+//   last 0.6 s and 0.8 s after the landing, eased in and out (the film's v30 clock, 11.1 to 12.5 s, without the dark its join dips through), and only when it is
+//   whole does the island stop and the descent resolve, so the page navigates on his photograph as before. No colour
+//   and no dark is ever between. `descent.arrival: 'dissolve'` ends a descent that flies its own light and camera
+//   (`cover` is still called every frame, and no lens is eased: the island's own last pose is registered to the
+//   photograph) the same way, on `descent.photo` (else the room's cover) covering the window at `photo.position`
+//   (Sand to sea, whose night no longer closes over the window: arrival.ts). Reduced motion and the still tier: the
+//   photograph at once, as before. `?dissolve=off`: the cut in one frame, and Sand to sea's dark, as before.
 //   `handle.ascend()` goes back: the layer off, the same path flown backwards in 0.6 of the time with `cover`
 //   called on the way down to 0, then the orbit as it was left, at rest, the hand free again.
 //   Reduced motion, or the still tier: no flight and no `cover` calls; the layer closes over 400 ms (and opens
@@ -1432,10 +1442,11 @@ export interface IslandDescent {
   colour?: string;
   /** Called on every frame of a descent with progress 0 to 1, and once at mount with 0 (build the cover there). */
   cover?: (progress: number, ctx: IslandContext) => void;
-  /** ROUND THREE (works): how the arrival ends (the manual, DESCENT, THE CUT). 'cut': registered to his photograph,
-   *  then the photograph; 'cover': the cover closes to `colour`. Default: 'cover' with both `cover` and `colour`,
-   *  else 'cut'. ?arrival=cut|cover overrides it. */
-  arrival?: 'cut' | 'cover';
+  /** ROUND THREE (works): how the arrival ends (the manual, DESCENT, THE CUT, THE DISSOLVE). 'cut': registered to his
+   *  photograph, then the photograph; 'cover': the cover closes to `colour`; 'dissolve' (December 7): `cover` is
+   *  called as on a cover (the island's light and camera) and the arrival ends on his photograph by the dissolve.
+   *  Default: 'cover' with both `cover` and `colour`, else 'cut'. ?arrival=cut|cover|dissolve overrides it. */
+  arrival?: 'cut' | 'cover' | 'dissolve';
   /** ROUND THREE (works): the photograph a cut lands on and his camera for it. `id`: /photos/<id>/. `size`: [w, h] of
    *  the rendition `k` and `centre` are measured in (default the photograph's own size). `k`: pixels per unit
    *  tangent. `centre`: the principal point [x, y], pixels from the top left. Without `k` and `centre`, `fov`

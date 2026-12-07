@@ -801,10 +801,24 @@ async function build(
   // the descent's cover is made here, by its first call (the manual, DESCENT)
   const door = def.descent ?? null;
   const literal = q.get('descent') === 'literal';
-  // how the arrival ends (the manual, DESCENT, THE CUT): ?arrival=cut|cover over the def's own rule; a cut calls no cover
+  // how the arrival ends (the manual, DESCENT, THE CUT, THE DISSOLVE): ?arrival=cut|cover|dissolve over the def's own
+  // rule; a cut calls no cover; a dissolve calls the island's cover (its light, its camera) and ends on his photograph
   const arrivalAsked = q.get('arrival');
-  const cut = door !== null && !literal && (arrivalAsked === 'cut' || (arrivalAsked !== 'cover' && (door.arrival ?? (door.cover && door.colour ? 'cover' : 'cut')) === 'cut'));
+  const ending = door === null || literal
+    ? null
+    : arrivalAsked === 'cut' || arrivalAsked === 'cover' || arrivalAsked === 'dissolve'
+      ? arrivalAsked
+      : (door.arrival ?? (door.cover && door.colour ? 'cover' : 'cut'));
+  const cut = ending === 'cut';
+  const dissolveEnd = ending === 'dissolve';
   const cover = door?.cover && !literal && !cut ? door.cover : null;
+  // THE DISSOLVE (December 7, 2026; Jack, after the photography film's opening: "nothing interrupting the transition
+  // ... a seamless transition is much better"): his photograph comes in over the live island, which goes on drawing
+  // under it, over the flight's last DISSOLVE_IN_S and DISSOLVE_AFTER_MS after it lands, on the film's clock (v30: 0.6 s
+  // and 0.8 s) but never through a dark (the film's own join dips to a third of his photograph's light between). On a
+  // cut and on a dissolve. `?dissolve=off`: the cut's hard change in one frame, as before (and on an island that ends
+  // in a dissolve, its own ending from before: Sand to sea's night closing to its colour, arrival.ts).
+  const dissolves = q.get('dissolve') !== 'off';
   // his lens on a cut (photo.k1): ?k1=<n> tries one over the def's (the lab), ?lens=off draws the pinhole last frame
   const k1Asked = q.get('k1') !== null && Number.isFinite(Number(q.get('k1'))) ? Number(q.get('k1')) : null;
   const lensK1 = (): number => (!cut || q.get('lens') === 'off' ? 0 : (k1Asked ?? door?.photo?.k1 ?? 0));
@@ -950,6 +964,8 @@ async function build(
     if (disposed) return;
     const raw = last ? now - last : 0;
     last = now;
+    // THE DISSOLVE's photograph, on every animation frame while it comes in (the frames' own clock, as the flight's)
+    if (dissolveAt !== null && !covered) stepDissolve(now);
     if (resize) {
       // the new size and its frame in one task, so the canvas is never shown cleared
       resize = false;
@@ -981,6 +997,8 @@ async function build(
         if (flight.fly) {
           rig.fly(descentP);
           if (!matching) cover?.(descentP, ctx);
+          // THE DISSOLVE: his photograph starts to come in over the flight's last DISSOLVE_IN_S
+          if (flight.dir > 0 && !matching && descentP >= dissolveFrom()) startDissolve(now);
         }
         if (descentP === end) {
           landed = flight.done;
@@ -1158,12 +1176,59 @@ async function build(
   /** The photograph over the window, at once (the caller is in the frame the 3D stops being drawn). */
   const showShot = (): void => {
     if (!shot) return;
+    shot.img.style.transition = 'none';
     shot.img.style.opacity = '1';
     covered = true;
     arrived = { photo: shot.id, src: shot.src, position: shot.position, ...(shot.tone ? { tone: shot.tone } : {}) };
   };
   const hideShot = (): void => {
-    if (shot) shot.img.style.opacity = '0';
+    // a landing still waiting on this descent's photograph (its decode, its dissolve) is let go: it never shows it
+    // (holdDescent hides it while the phase stays held)
+    descents++;
+    dissolving = false;
+    dissolveAt = null;
+    dissolveDone?.();
+    dissolveDone = null;
+    if (!shot) return;
+    shot.img.style.transition = 'none';
+    shot.img.style.opacity = '0';
+  };
+  // THE DISSOLVE (`dissolves`, above): his photograph over the live island, coming in over the flight's last
+  // DISSOLVE_IN_S and DISSOLVE_AFTER_MS after the landing (the film's clock, v30), eased in and out, its opacity set on every
+  // animation frame by the frames' own timestamps (as the flight's clock is: a recording on a stepped clock, tools/ship/
+  // fallback-capture.mjs, records it as it plays). The island goes on drawing under it until it is whole; then it is the
+  // cut's photograph, shown, and the island stops (showShot). A photograph not decoded when the dissolve is due starts
+  // it when it is (the island drawing on, landed or not), at most SHOT_WAIT_MS after the landing, as a cut's.
+  const DISSOLVE_IN_S = 0.6;
+  const DISSOLVE_AFTER_MS = 800;
+  const DISSOLVE_MS = DISSOLVE_IN_S * 1000 + DISSOLVE_AFTER_MS;
+  /** this descent ends in a dissolve (set as it starts) */
+  let dissolving = false;
+  /** when the photograph started to come in (performance time); null before, and after hideShot */
+  let dissolveAt: number | null = null;
+  /** resolves when the photograph is whole (or the dissolve is dropped: hideShot) */
+  let dissolveWhole: Promise<void> = Promise.resolve();
+  let dissolveDone: (() => void) | null = null;
+  /** each descent's number, so a dissolve still waiting from one that was left does not end a later one */
+  let descents = 0;
+  /** the progress from which the photograph comes in (past the end when this descent does not dissolve) */
+  const dissolveFrom = (): number => (dissolving ? Math.max(0, 1 - DISSOLVE_IN_S / flightSeconds) : 2);
+  const startDissolve = (at = performance.now()): void => {
+    if (!dissolving || dissolveAt !== null || !shot?.decoded || (phase !== 'down' && phase !== 'held')) return;
+    dissolveAt = at;
+    dissolveWhole = new Promise<void>((r) => (dissolveDone = r));
+    shot.img.style.transition = 'none';
+    shot.img.style.opacity = '0';
+  };
+  /** The photograph's opacity at this frame: eased in and out (as CSS ease-in-out, near enough), whole at the end. */
+  const stepDissolve = (now: number): void => {
+    if (dissolveAt === null || !shot) return;
+    const k = Math.min(1, Math.max(0, (now - dissolveAt) / DISSOLVE_MS));
+    shot.img.style.opacity = String(k * k * (3 - 2 * k));
+    if (k >= 1) {
+      dissolveDone?.();
+      dissolveDone = null;
+    }
   };
   const setLayer = (on: boolean, ms: number): void => {
     if (!door?.colour || literal) return;
@@ -1195,8 +1260,13 @@ async function build(
     arrived = null;
     rig.locked = true;
     flew = !governor.spec.still && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const spec = cut ? shotSpec() : null;
+    const spec = cut || dissolveEnd ? shotSpec() : null;
     if (spec) loadShot(spec);
+    // a cut or a dissolve that flies comes in by the dissolve (the still tier and reduced motion: at once, as before)
+    dissolving = dissolves && flew && spec !== null;
+    dissolveAt = null;
+    const run = ++descents;
+    const left = (): boolean => disposed || phase !== 'held' || run !== descents;
     if (flew) rig.beginFlight(vantage(), flightSeconds, heightAt);
     else if (!spec) setLayer(true, 400);
     passage = fly(1, flew ? flightSeconds : 0.4, flew).then(async () => {
@@ -1204,13 +1274,19 @@ async function build(
       phase = 'held';
       if (spec && shot) {
         // in this frame if it is decoded; else the last 3D frame holds until it is, and it comes at a frame's start
+        // (on a dissolve the island goes on drawing meanwhile, and the dissolve starts when it is)
         if (!shot.decoded) {
           const ok = await Promise.race([shot.ready, new Promise<boolean>((r) => setTimeout(() => r(false), SHOT_WAIT_MS))]);
-          if (disposed || phase !== 'held') return;
+          if (left()) return;
           if (ok) await new Promise<void>((r) => requestAnimationFrame(() => r()));
-          if (disposed || phase !== 'held') return;
+          if (left()) return;
         }
         if (shot.decoded) {
+          if (dissolving) {
+            startDissolve();
+            await dissolveWhole;
+            if (left()) return;
+          }
           showShot();
           return;
         }
