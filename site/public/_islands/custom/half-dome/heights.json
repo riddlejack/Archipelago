@@ -1,0 +1,30 @@
+{
+  "name": "half-dome",
+  "width": 513,
+  "height": 513,
+  "size_m": [
+    6000.0,
+    6000.0
+  ],
+  "cell_m": [
+    11.719,
+    11.719
+  ],
+  "encoding": "uint16-le",
+  "min_m": 1210.46,
+  "max_m": 2693.498,
+  "sea_level_m": 1210.46,
+  "up_bearing_deg": 65.0,
+  "centre": {
+    "lat": 37.7459,
+    "lon": -119.5332
+  },
+  "layout": "row 0 is the far edge (-z, facing up_bearing_deg); column 0 is the left edge (-x)",
+  "bin_sha256": "cbadc79edf606f12679688ec38afee8a4088267c1d83be03dae0f36ccb947579",
+  "sources": [
+    {
+      "dataset": "AWS Open Data Mapzen/Terrarium DEM tiles (zoom 13)",
+      "url": "https://registry.opendata.aws/terrain-tiles/"
+    }
+  ]
+}

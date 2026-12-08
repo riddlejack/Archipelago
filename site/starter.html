@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <title>Archipelago — Real-Terrain Island Engine</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        overscroll-behavior: none;
+        background: #0b0d10;
+        color: #f3f0ea;
+        font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
+      }
+      #island {
+        position: fixed;
+        inset: 0;
+        overflow: hidden;
+        touch-action: none;
+        cursor: grab;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      #island:active {
+        cursor: grabbing;
+      }
+      .hud {
+        position: fixed;
+        top: 20px;
+        left: 24px;
+        right: 24px;
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 16px;
+        pointer-events: none;
+        z-index: 10;
+      }
+      .meta h1 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+      }
+      .meta p {
+        margin: 4px 0 0;
+        font-size: 13px;
+        color: rgba(243, 240, 234, 0.72);
+      }
+      .switcher {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        justify-content: flex-end;
+        pointer-events: auto;
+      }
+      .switcher button {
+        appearance: none;
+        border: 1px solid rgba(243, 240, 234, 0.22);
+        background: rgba(15, 18, 24, 0.65);
+        color: rgba(243, 240, 234, 0.85);
+        padding: 6px 12px;
+        border-radius: 999px;
+        font-size: 12px;
+        cursor: pointer;
+        backdrop-filter: blur(8px);
+        transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+      }
+      .switcher button:hover {
+        border-color: rgba(243, 240, 234, 0.5);
+        color: #ffffff;
+      }
+      .switcher button.active {
+        background: #f3f0ea;
+        border-color: #f3f0ea;
+        color: #0b0d10;
+        font-weight: 600;
+      }
+      .hint {
+        position: fixed;
+        bottom: 18px;
+        left: 24px;
+        font-size: 12px;
+        color: rgba(243, 240, 234, 0.56);
+        pointer-events: none;
+        z-index: 10;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="hud">
+      <div class="meta">
+        <h1 id="title">Archipelago</h1>
+        <p id="subtitle">Loading real terrain...</p>
+      </div>
+      <nav class="switcher" id="switcher" aria-label="Islands"></nav>
+    </div>
+    <div id="island"></div>
+    <div class="hint">Drag to orbit · Scroll to zoom · Right-drag or WASD to move</div>
+    <script type="module" src="/src/islands/starter-app.ts"></script>
+  </body>
+</html>

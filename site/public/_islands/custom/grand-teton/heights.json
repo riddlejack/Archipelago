@@ -1,0 +1,30 @@
+{
+  "name": "grand-teton",
+  "width": 513,
+  "height": 513,
+  "size_m": [
+    10000.0,
+    10000.0
+  ],
+  "cell_m": [
+    19.531,
+    19.531
+  ],
+  "encoding": "uint16-le",
+  "min_m": 2048.444,
+  "max_m": 4186.71,
+  "sea_level_m": 2048.444,
+  "up_bearing_deg": 270.0,
+  "centre": {
+    "lat": 43.7412,
+    "lon": -110.8024
+  },
+  "layout": "row 0 is the far edge (-z, facing up_bearing_deg); column 0 is the left edge (-x)",
+  "bin_sha256": "7b17f88e9ebb6419c2fa6ffefaadfce8b1904056383c8a9c32c0339715664c57",
+  "sources": [
+    {
+      "dataset": "AWS Open Data Mapzen/Terrarium DEM tiles (zoom 12)",
+      "url": "https://registry.opendata.aws/terrain-tiles/"
+    }
+  ]
+}

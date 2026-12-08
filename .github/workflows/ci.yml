@@ -1,0 +1,28 @@
+name: Starter CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  starter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - name: Check starter CLI syntax
+        run: python3 -m py_compile starter/make_island.py
+      - name: Install site dependencies
+        working-directory: site
+        run: npm ci --no-audit --no-fund
+      - name: Build standalone island engine starter
+        working-directory: site
+        run: npm run build:starter
