@@ -233,6 +233,11 @@ export interface Cumulus {
   update: (t: number) => void;
   /** Draw the pass for this frame's camera (call after the camera has moved, before the frame is drawn). */
   render: (renderer: WebGPURenderer, camera: PerspectiveCamera) => void;
+  /** (the Wyoming room's sundown, November 6, 2026) read-only, for a pass laid over the frame: this frame's pass (its
+   *  texture: premultiplied light and cover, scene-linear, the window's size times `scale`) and the two colours its
+   *  light is made of (light = lit x the sun's share + shade x the sky's), so the cover is exact and the light can be
+   *  split into the sun's part and the sky's. Nothing here changes what the island draws. */
+  pass: () => { texture: RenderTarget['texture']; lit: [number, number, number]; shade: [number, number, number] };
   stats: () => Record<string, number>;
   /** (&cu_debug=3) the pass's step counts summed over the window: all, inside, outside, pixels over 24 and 32. */
   probe: (renderer: WebGPURenderer) => Promise<Record<string, number>>;
@@ -956,6 +961,7 @@ export function makeCumulus(o: CumulusOptions, p: CumulusParams = CUMULUS): Cumu
       }
       return out;
     },
+    pass: () => ({ texture: target.texture, lit: [uLit.value.x, uLit.value.y, uLit.value.z], shade: [uShade.value.x, uShade.value.y, uShade.value.z] }),
     stats: () => ({ clouds: clouds.length, drawn: count, rendered, passW: target.width, passH: target.height, ...timings }),
     dispose: () => {
       noise.dispose();

@@ -13,7 +13,7 @@ import PassageTitle from './_PassageTitle.astro';
 import About from './_About.astro';
 
 const far = Math.max(...valley.dist[valley.dist.length - 1]) * 10;
-const about = `The ridges are computed from the Copernicus elevation model, looking south-west across the Jamison Valley from the cliff edge near Wentworth Falls. There are nine layers of skyline, the nearest under half a mile away and the farthest about ${milesText(far / 1000)}, drawn one and a half times their true height. The rain, the fog and the light follow the modelled record for that afternoon (ECMWF, through Open-Meteo). They replay on their own from 2 pm while the title is up, then keep to my photographs' own times toward dusk. Their shapes are drawn.`;
+const about = `The ridges are computed from the Copernicus elevation model, looking southwest across the Jamison Valley from the cliff edge near Wentworth Falls. There are nine layers of skyline, the nearest under half a mile away and the farthest about ${milesText(far / 1000)}, drawn one and a half times their true height. The rain, the fog and the light follow the modeled record for that afternoon (ECMWF, through Open-Meteo). They replay on their own from 2 pm while the title is up, then keep to my photographs' own times toward dusk. Their shapes are drawn.`;
 ---
 
 <div class="au-slot au-slot--valley valley" data-au-slot="valley">
@@ -22,7 +22,7 @@ const about = `The ridges are computed from the Copernicus elevation model, look
       <div class="vt" data-valley-title>
         <PassageTitle
           name="valley"
-          kicker="19 March 2026 · New South Wales"
+          kicker="March 19, 2026 · New South Wales"
           title="The Blue Mountains"
           lines={['These ridges are drawn live in JavaScript from Copernicus satellite elevation data.', 'The fog replays that afternoon’s hourly weather from\u00a0Open-Meteo.']}
         />

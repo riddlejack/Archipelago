@@ -1,0 +1,218 @@
+{
+ "room": "wyoming",
+ "at": "2026-11-30T15:39:13-06:00",
+ "sections": {
+  "opener": [
+   {
+    "kind": "slot",
+    "name": "opener"
+   }
+  ],
+  "water": [
+   {
+    "kind": "photo",
+    "id": "wyoming-20250809-020"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "wyoming-20250811-003"
+     },
+     {
+      "id": "wyoming-20250808-002"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "slot",
+    "name": "gate-pen"
+   },
+   {
+    "kind": "photo",
+    "id": "wyoming-20250810-001"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "wyoming-20250809-007"
+     },
+     {
+      "id": "wyoming-20250809-023"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "wyoming-20250809-027"
+     },
+     {
+      "id": "wyoming-20250809-022"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "photo",
+    "id": "wyoming-20250811-027"
+   }
+  ],
+  "ride": [
+   {
+    "kind": "slot",
+    "name": "open-ride"
+   },
+   {
+    "kind": "photo",
+    "id": "wyoming-20250811-026"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "wyoming-20250811-025"
+     },
+     {
+      "id": "wyoming-20250811-002"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "wyoming-20250809-021"
+     },
+     {
+      "id": "wyoming-20250809-024"
+     },
+     {
+      "id": "wyoming-20250809-026"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "slot",
+    "name": "caterpillar"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "wyoming-20250809-025"
+     },
+     {
+      "id": "wyoming-20250809-011"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "wyoming-20250809-003"
+     },
+     {
+      "id": "wyoming-20250809-015"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "wyoming-20250811-023"
+     },
+     {
+      "id": "wyoming-20250811-022"
+     }
+    ],
+    "maxVh": 1000.0
+   }
+  ],
+  "fire": [
+   {
+    "kind": "slot",
+    "name": "open-fire"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "wyoming-20250811-014"
+     },
+     {
+      "id": "wyoming-20250811-013"
+     }
+    ]
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "wyoming-20250811-015"
+     },
+     {
+      "id": "wyoming-20250811-012"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "photo",
+    "id": "wyoming-20250811-016"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "wyoming-20250811-017"
+     },
+     {
+      "id": "wyoming-20250811-018"
+     }
+    ]
+   },
+   {
+    "kind": "slot",
+    "name": "foot"
+   }
+  ],
+  "colophon": [
+   {
+    "kind": "slot",
+    "name": "colophon"
+   }
+  ]
+ },
+ "order": [
+  "opener",
+  "water",
+  "ride",
+  "fire",
+  "colophon"
+ ],
+ "aside": [
+  {
+   "kind": "slot",
+   "name": "cast"
+  },
+  {
+   "kind": "slot",
+   "name": "breath-a"
+  },
+  {
+   "kind": "slot",
+   "name": "breath-b"
+  }
+ ]
+}

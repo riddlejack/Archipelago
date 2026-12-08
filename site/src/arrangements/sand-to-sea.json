@@ -1,0 +1,275 @@
+{
+ "room": "sand-to-sea",
+ "at": "2026-11-30T14:11:46-06:00",
+ "sections": {
+  "opener": [
+   {
+    "kind": "photo",
+    "id": "mallorca-20250406-013"
+   }
+  ],
+  "morocco": [
+   {
+    "kind": "slot",
+    "name": "sand"
+   },
+   {
+    "kind": "photo",
+    "id": "morocco-20250403-028"
+   },
+   {
+    "kind": "photo",
+    "id": "morocco-20250403-034"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "morocco-20250403-027"
+     },
+     {
+      "id": "morocco-20250403-026"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "photo",
+    "id": "morocco-20250403-030"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "morocco-20250403-024"
+     },
+     {
+      "id": "morocco-20250403-025"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "photo",
+    "id": "morocco-20250403-032"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "morocco-20250403-013"
+     },
+     {
+      "id": "morocco-20250403-035"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "morocco-20250403-029"
+     },
+     {
+      "slot": "worm-walk",
+      "ar": 0.6667
+     }
+    ]
+   },
+   {
+    "kind": "slot",
+    "name": "dunes"
+   },
+   {
+    "kind": "label",
+    "text": "Morocco · the road back from the desert"
+   },
+   {
+    "kind": "photo",
+    "id": "morocco-20250404-008"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "morocco-20250404-009"
+     },
+     {
+      "id": "morocco-20250404-010"
+     }
+    ]
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "morocco-20250403-023"
+     },
+     {
+      "id": "morocco-20250403-012"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "photo",
+    "id": "morocco-20250403-006"
+   }
+  ],
+  "barcelona": [
+   {
+    "kind": "photo",
+    "id": "barcelona-20250309-003"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "barcelona-20250308-001"
+     },
+     {
+      "id": "barcelona-20250309-001"
+     }
+    ],
+    "maxVh": 1000.0
+   }
+  ],
+  "mallorca": [
+   {
+    "kind": "photo",
+    "id": "mallorca-20250406-019"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "mallorca-20250407-005"
+     },
+     {
+      "id": "mallorca-20250406-023"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "photo",
+    "id": "mallorca-20250406-020"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "mallorca-20250406-004"
+     },
+     {
+      "id": "mallorca-20250406-021"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "photo",
+    "id": "mallorca-20250405-005"
+   },
+   {
+    "kind": "photo",
+    "id": "mallorca-20250405-006"
+   },
+   {
+    "kind": "slot",
+    "name": "story-lighthouse"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "mallorca-20250406-008"
+     },
+     {
+      "id": "mallorca-20250405-004"
+     }
+    ]
+   },
+   {
+    "kind": "slot",
+    "name": "stack"
+   },
+   {
+    "kind": "photo",
+    "id": "mallorca-20250406-022"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "mallorca-20250406-018"
+     },
+     {
+      "id": "mallorca-20250406-017"
+     }
+    ]
+   },
+   {
+    "kind": "slot",
+    "name": "story-lighthouse-ledger"
+   }
+  ],
+  "cinque-terre": [
+   {
+    "kind": "photo",
+    "id": "cinque-terre-20250411-014"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "cinque-terre-20250411-011"
+     },
+     {
+      "id": "cinque-terre-20250411-015"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "photo",
+    "id": "cinque-terre-20250411-013"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "cinque-terre-20250411-012"
+     },
+     {
+      "id": "cinque-terre-20250411-005"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "cinque-terre-20250411-003"
+     },
+     {
+      "id": "cinque-terre-20250411-004"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "slot",
+    "name": "sea"
+   }
+  ],
+  "colophon": [
+   {
+    "kind": "slot",
+    "name": "colophon"
+   }
+  ]
+ }
+}

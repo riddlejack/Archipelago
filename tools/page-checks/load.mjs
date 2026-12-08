@@ -20,7 +20,10 @@
 //   long frames (over 33 ms) and long tasks in the first 10 s after ready
 // Results go to <outDir>/load-<island>.json as well. Environment: WIDTH, HEIGHT, DPR (2000, 1200, 2), SECONDS (12:
 // how long each load is watched), ONLY=cold|warm, CPU (a script throttle, e.g. 3 for an ordinary laptop's main thread;
-// the GPU is not throttled). For a real link serve the build through a shaped server (bandwidth, round trip).
+// the GPU is not throttled), NUDGE=1 (every WGSL module's literal 1.0 moved by a few ulp, a new amount each page load,
+// so neither Dawn's shader cache nor the system's Metal cache knows any shader: a first visit's shader compiles on
+// this Mac, as on a stranger's machine; the pictures are not the island's, so time only). For a real link serve the
+// build through a shaped server (bandwidth, round trip).
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { launch, setViewport, sleep } from './cdp.mjs';
@@ -38,6 +41,7 @@ const DPR = Number(process.env.DPR ?? 2);
 const SECONDS = Number(process.env.SECONDS ?? 12);
 const PATH = process.env.LOAD_PATH ?? '/lab/islands/?island=<id>';
 const CPU = Number(process.env.CPU ?? 1);
+const NUDGE = `(() => { if (typeof GPUDevice === 'undefined') return; const k = 1 + Math.floor(Math.random() * 4000); const v = Math.fround(1 + k * 1.1920929e-7).toPrecision(9); const P = GPUDevice.prototype, f = P.createShaderModule; P.createShaderModule = function (d) { return f.call(this, { ...d, code: d.code.replace(/([^\\w.])1\\.0([^\\d])/g, '$1' + v + '$2') }); }; })();`;
 
 // recorded in the page from its first script: every animation frame's time and the renderer's counts
 const RECORDER = `(() => {
@@ -156,6 +160,7 @@ for (const id of islands) {
     await setViewport(page, W, H, DPR);
     if (CPU > 1) await page.send('Emulation.setCPUThrottlingRate', { rate: CPU });
     await page.send('Page.addScriptToEvaluateOnNewDocument', { source: RECORDER });
+    if (process.env.NUDGE === '1') await page.send('Page.addScriptToEvaluateOnNewDocument', { source: NUDGE });
     const runs = {};
     for (const kind of ['cold', 'warm']) {
       if (process.env.ONLY && process.env.ONLY !== kind) {

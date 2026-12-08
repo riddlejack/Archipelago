@@ -26,6 +26,7 @@ import { Run, SETB, baluster, capitalDepth, capitalSoot, column, instances, join
 import { LEVELS as L } from './basilica-order';
 import { F, HALF, facade } from './facade';
 import { UNMITRED, dealt, figure, paul, peter } from './figures';
+import { bakeFacadeLight } from './facade-light';
 
 const RAD = Math.PI / 180;
 
@@ -91,11 +92,19 @@ export function buildFront(): Parts {
   const stone = new Mesh(), dark = new Mesh(), tile = new Mesh(), lead = new Mesh();
   const f = facade(stone, dark, tile, lead);
   const fig = f.fig.map((m) => matMul(SETB, m));
+  // (round 2: the façade's depth from light, its relief as a height field in its own frame: facade-light.ts; the
+  // columns turned in 44 segments, where 20 showed the base's tori as facets up close)
+  const pil = pilaster(FACADE.column.diameter, L.order, 0.45, true, L.base), col = column(FACADE.column.diameter, L.order, 44, true, L.base);
+  // (carving round 3: the balusters drawn into it too, so the balconies' and the new balustrades' shade falls behind them)
+  const bal = baluster();
+  bakeFacadeLight([stone, dark], [{ p: pil.p, n: pil.n, i: pil.i, at: f.pil }, { p: col.p, n: col.n, i: col.i, at: f.col }, { p: bal.p, n: bal.n, i: bal.i, at: f.bal }]);
   const flight = new Mesh();
   const pp = steps(flight);
   const cStone = new Mesh(), cDark = new Mesh(), cTile = new Mesh(), cPil: Mat4[] = [], saints: number[][] = [];
   // north: outer west, outer east, inner east, inner west; south: inner west, inner east, outer east, outer west
-  corridor([[-196, -65.39], [-87.64, -59.91], [-87.83, -49.55], [-196, -54.47]], 2, cStone, cDark, cTile, cPil, saints);
+  // (version 6: the north one's inner wall meets the front 0.8 m past its end (facade.ts END), not 0.55 m inside it: OpenStreetMap's
+  // corner had it at s -54.47 at along -196, its cornice through the front's last pier in DSC_6834's frame; the east end unmoved)
+  corridor([[-196, -65.39], [-87.64, -59.91], [-87.83, -49.55], [-196, -55.95]], 2, cStone, cDark, cTile, cPil, saints);
   corridor([[-196, 61.91], [-86.27, 50.0], [-84.59, 60.55], [-196, 74.98]], 0, cStone, cDark, cTile, cPil, saints);
   // the figures, dealt among the stances: the façade's thirteen made `near` and never mitred (the Redeemer, the first,
   // blesses with his right hand), the corridors' 44 saints `saint` as the colonnade's are; Peter and Paul their own
@@ -104,9 +113,9 @@ export function buildFront(): Parts {
     toPart('basilica.facade', 'travertine', stone, { matrix: SETB }),
     toPart('basilica.steps', 'travertine', flight, { matrix: SITE }),
     toPart('basilica.facade.opening', 'opening', dark, { matrix: SETB, glow: 1 }),
-    carved(toPart('basilica.facade.pilaster', 'travertine', pilaster(FACADE.column.diameter, L.order, 0.45, true), { instances: instances(SETB, f.pil) }), capitalDepth('pilaster', FACADE.column.diameter, L.order, 0.45)),
-    carved(toPart('basilica.facade.column', 'travertine', column(FACADE.column.diameter, FACADE.column.height, 20, true), { instances: instances(SETB, f.col) }), capitalDepth('column', FACADE.column.diameter, FACADE.column.height)),
-    toPart('basilica.facade.baluster', 'travertine', baluster(), { instances: instances(SETB, f.bal), castShadow: false }),
+    carved(toPart('basilica.facade.pilaster', 'travertine', pil, { instances: instances(SETB, f.pil) }), capitalDepth('pilaster', FACADE.column.diameter, L.order, 0.45, L.base)),
+    carved(toPart('basilica.facade.column', 'travertine', col, { instances: instances(SETB, f.col) }), capitalDepth('column', FACADE.column.diameter, L.order, 0, L.base)),
+    toPart('basilica.facade.baluster', 'travertine', bal, { instances: instances(SETB, f.bal), castShadow: false }),
     toPart('basilica.facade.terrace', 'tile', tile, { matrix: SETB }),
     toPart('basilica.facade.roof', 'lead', lead, { matrix: SETB }),
     ...figs.flatMap((list, k) => (list.length ? [toPart(`basilica.figure.${k}`, 'travertine', figure(k, 'near'), { instances: list })] : [])),

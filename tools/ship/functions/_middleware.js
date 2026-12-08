@@ -1,14 +1,18 @@
 // The preview's password: a Pages Function in front of every request of a preview deploy (tools/ship/deploy.sh
 // preview copies this folder to <work>/preview/functions, beside the upload, and runs Wrangler from there: Wrangler
-// compiles ./functions of the folder it runs in, never a folder inside the upload). A production deploy carries none.
+// compiles ./functions of the folder it runs in, never a folder inside the upload). A production deploy carries functions-live's
+// middleware instead (the same byte ranges, no password).
 //
 // HTTP Basic auth, one user and one password, both read from the Pages project's preview environment:
-//   PREVIEW_USER, PREVIEW_PASSWORD   (secrets: `wrangler pages secret put <NAME> --project-name <p> --env preview`)
+//   PREVIEW_USER, PREVIEW_PASSWORD (encrypted secrets in the Preview environment)
 // Without both set, nothing is served (503). A wrong or missing credential answers 401 with WWW-Authenticate, so the
 // browser asks once and then sends the credential with every request of the origin (the islands' data, the bundles,
-// the photographs and the films' range requests included). An admitted request goes on unchanged to the static
-// files: `_headers` (the .bin type, the bundles' caching), ranges (206) and 404.html apply as without the function.
+// the photographs and the films' range requests included). Admitted requests go on to the static files.
+// Pages ignores Range on static assets, so the preview serves single byte ranges for video and audio here, with the
+// same code as production (_media-range.js, from tools/ship/functions-live, which deploy.sh copies in first).
 // /robots.txt alone is answered without the credential (it disallows everything on a preview).
+
+import { serveWithMediaRange } from './_media-range.js';
 
 const REALM = 'preview';
 const enc = new TextEncoder();
@@ -43,7 +47,7 @@ export async function onRequest({ request, env, next }) {
   const c = credential(request.headers.get('Authorization'));
   if (c) {
     const [okUser, okPassword] = await Promise.all([same(c[0], user), same(c[1], password)]);
-    if (okUser && okPassword) return next();
+    if (okUser && okPassword) return serveWithMediaRange(request, next, { cacheControl: 'private, no-store' });
   }
   return plain(401, 'This preview needs a password.\n', { 'WWW-Authenticate': `Basic realm="${REALM}", charset="UTF-8"` });
 }

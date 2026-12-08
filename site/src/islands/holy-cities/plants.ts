@@ -20,7 +20,7 @@ import type { IslandContext, TslNode } from '../types';
 import { MAP_MASSES } from './context-map';
 import { AXIS_BEARING, SLAB } from './frame';
 import { groundY } from './levels';
-import { BOX_BALL, HOLM_OAK, OLIVE, OLIVE_HEAP, PLANE, STONE_PINE, YOUNG_OLIVE, romeTreeLibrary } from './plant-species';
+import { BOX_BALL, HOLM_OAK, OLIVE, OLIVE_BUSH, OLIVE_HEAP, PLANE, STONE_PINE, YOUNG_OLIVE, romeTreeLibrary } from './plant-species';
 import type { Kind, Stand } from './trees';
 import { windAt } from '../../pages/photography/holy-cities/_palms-wind';
 
@@ -30,7 +30,7 @@ const UP_BEARING = (AXIS_BEARING + 180) % 360;
 const drawn = new THREE.Vector2();
 
 /** Each kind of stand as a kit species. */
-const SPECIES: Record<Kind, TreeSpecies> = { pine: STONE_PINE, plane: PLANE, oak: HOLM_OAK, olive: OLIVE, sapling: YOUNG_OLIVE, shrub: BOX_BALL, heap: OLIVE_HEAP };
+const SPECIES: Record<Kind, TreeSpecies> = { pine: STONE_PINE, plane: PLANE, oak: HOLM_OAK, olive: OLIVE, sapling: YOUNG_OLIVE, shrub: BOX_BALL, heap: OLIVE_HEAP, bush: OLIVE_BUSH };
 /** a clipped ball's pot (square-dress.ts potMesh): the ball stands on its rim, 0.45 m up */
 export const POT_RIM = 0.45;
 /** THE DETAIL RUNGS (governor.ts): the trees chosen as if the picture were [0] times as tall, within [1] times their
@@ -93,6 +93,8 @@ function placementOf(st: Stand, clear: Clearance): Placement {
   let a = st.z - Z0, s = X0 - st.x, y = st.y, h = st.h, up = y;
   const p: Placement = { east: st.x, north: -st.z, species: S.name, height: h, up, yawDeg: (st.yaw * 180) / Math.PI };
   if (st.kind === 'shrub') { p.up = y + POT_RIM; p.height = h * 0.95; return p; }
+  // (the stems of one bush one green: the kit tints each tree it places, by its colour against its kind's mean)
+  if (st.kind === 'bush') p.colour = [88, 101, 84];
   if (st.kind !== 'pine' && st.kind !== 'plane' && st.kind !== 'oak') return p;
   // (the kit stretches a crown to a radius about its middle, sqrt(2) times its leaves' spread; its farthest twigs reach
   // about OUTER times that: the clearance is reckoned on the farthest)
@@ -123,6 +125,8 @@ export interface RomeTreesInfo {
   stands: Record<string, number>;
   clearance: Clearance;
   stats: () => ReturnType<Trees['stats']>;
+  /** every tree's draws (chosen for the island's camera: the screens' broadcast hides it for its own, broadcast.ts) */
+  object: THREE.Object3D;
 }
 
 /** Every stand on the plant kit: the trees grown, set down, swayed in the hour's wind, held for the reveal. */
@@ -201,6 +205,19 @@ export function addRomeTrees(ctx: IslandContext, stands: Stand[], utc = '2025-04
       if (SKY_SHARE > 0 && lam.isMeshLambertNodeMaterial && lam.colorNode) (lam as unknown as { emissiveNode: unknown }).emissiveNode = lam.colorNode.mul((lam.aoNode ?? float(1)) as TslNode).mul(skyLight);
       mat.needsUpdate = true;
     });
+    // THE DRAW ORDER (the Rome façade lane, November 24, 2026: the cost). The kit puts its foliage and wood down before
+    // anything opaque (trees/index.ts DRAW ORDER, -12): cut out by alpha to coverage, a tree's pixel is shaded before
+    // its depth is known, so drawn first it spares what stands behind it. Here the trees mostly stand behind and among
+    // opaque things (the sagrato's olive heaps and bays behind the crowd, the barriers and the stands, the olives by the
+    // planters, the gardens past the colonnade), and drawn first every pixel of them is shaded, the hidden ones too.
+    // After everything opaque (just over ctx.order.ground, under the water's), in the kit's own order among themselves,
+    // a hidden pixel of a tree fails the depth test unshaded. The picture is the same (depth decides what shows); at his
+    // spot on the laptop it is about 2 ms a frame less (in-page A/B, PATCH-STONE.md's Cost). The kit's ground shade
+    // (?treeshadow=0, transparent) keeps its place among the transparent things.
+    trees.object.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+      if ((o as THREE.Mesh).isMesh && m && !m.transparent && o.renderOrder < ctx.order.ground) o.renderOrder += ctx.order.ground + 13;
+    });
     ctx.rig.frameTop = ctx.frame.top;
     ctx.rig.update(0);
     ctx.camera.updateMatrixWorld();
@@ -218,7 +235,7 @@ export function addRomeTrees(ctx: IslandContext, stands: Stand[], utc = '2025-04
     if (!sun.equals(sd)) { sun.copy(sd); trees.setSun(sd.x, -sd.z, sd.y); share(); }
     trees.update(0, t, ctx.camera, sceneSize(ctx.renderer, drawn).y);
   });
-  const info: RomeTreesInfo = { stands: counts, clearance, stats: () => trees.stats() };
+  const info: RomeTreesInfo = { stands: counts, clearance, stats: () => trees.stats(), object: trees.object };
   if (typeof window !== 'undefined') (window as unknown as { __romeTrees?: unknown }).__romeTrees = { trees, info, place };
   return info;
 }

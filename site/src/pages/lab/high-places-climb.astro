@@ -13,7 +13,7 @@ import { content } from '../../lib/content';
 const photo = content.photos.find((p) => p.id === 'hallstatt-apr-20250427-001');
 const sizes = photo?.renditions.sizes ?? [];
 const srcset = sizes.map((s) => `${s.avif} ${s.w}w`).join(', ');
-const glow = content.photos.find((p) => p.id === 'hallstatt-apr-20250427-009');
+const glow = content.photos.find((p) => p.id === 'hallstatt-apr-20250427-016');
 const glowSizes = glow?.renditions.sizes ?? [];
 const glowSrcset = glowSizes.map((s) => `${s.avif} ${s.w}w`).join(', ');
 ---

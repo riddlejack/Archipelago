@@ -17,8 +17,10 @@ import { float, sin, smoothstep, texture, uniform, vec4 } from 'three/tsl';
 import { WATER_DT, mountWater, type Water, type WaterChecks } from './water';
 import { makeSky, prefetchSkyMap, type Horizon, type SkyMapMeta, type WorldSky } from './sky';
 import { forgetTextures, prefetchTextures } from './textures';
+import { takeWarms } from './warm-pipelines';
 import { maxDetail } from './detail';
 import { WIDTHS as SHOT_WIDTHS, shotIndex } from './shot-width';
+import { addPhotographer } from './touches/photographer';
 
 /** What the light is given as the moving casters while `ctx.shadows.dynamic` redraws every map whole. */
 const NO_MOVERS: readonly Object3D[] = [];
@@ -171,6 +173,7 @@ function deviceInputs(renderer: unknown, canvas: HTMLCanvasElement, backend: 'we
     cores: nav.hardwareConcurrency || null,
     memory: nav.deviceMemory ?? null,
     fallback: asked === null && fallback,
+    touch: (navigator.maxTouchPoints || 0) > 1,
   };
 }
 
@@ -248,11 +251,20 @@ async function mount(host: HTMLElement, def: IslandDef, q: URLSearchParams, sear
   preloadFirst(def.id, q, 'mount');
   const probe = probeDisplay();
   const governor = new IslandGovernor(search);
+  // what the build has put on the page and the window so far, taken off again if it fails
+  const undo: (() => void)[] = [];
   try {
-    return await build(host, def, q, probe, governor, startTier);
+    return await build(host, def, q, probe, governor, startTier, undo);
   } catch (e) {
     probe.stop();
     governor.dispose();
+    for (const fn of undo.reverse()) {
+      try {
+        fn();
+      } catch {
+        /* the rest still goes */
+      }
+    }
     throw e;
   }
 }
@@ -264,6 +276,7 @@ async function build(
   probe: ReturnType<typeof probeDisplay>,
   governor: IslandGovernor,
   startTier: StartTier | null,
+  undo: (() => void)[],
 ): Promise<IslandHandle> {
   // MAX DETAIL (detail.ts): offline captures only; each limit lifted says so where it is read
   const detailMax = maxDetail(q);
@@ -779,16 +792,33 @@ async function build(
 
   mark('water');
   if (def.build) await def.build(ctx);
+  // Jack at his camera where the door ends (touches/photographer.ts), held for so the reveal compiles him with the rest
+  const jack = addPhotographer(ctx);
+  if (jack) ctx.hold(jack);
   mark('build');
   // what the camera never enters, read once now that the island's meshes stand
   rig.colliders = (cam.colliders ?? []).map(resolveCollider).filter((c): c is RigCollider => c !== null);
   // the descent's cover is made here, by its first call (the manual, DESCENT)
   const door = def.descent ?? null;
   const literal = q.get('descent') === 'literal';
-  // how the arrival ends (the manual, DESCENT, THE CUT): ?arrival=cut|cover over the def's own rule; a cut calls no cover
+  // how the arrival ends (the manual, DESCENT, THE CUT, THE DISSOLVE): ?arrival=cut|cover|dissolve over the def's own
+  // rule; a cut calls no cover; a dissolve calls the island's cover (its light, its camera) and ends on his photograph
   const arrivalAsked = q.get('arrival');
-  const cut = door !== null && !literal && (arrivalAsked === 'cut' || (arrivalAsked !== 'cover' && (door.arrival ?? (door.cover && door.colour ? 'cover' : 'cut')) === 'cut'));
+  const ending = door === null || literal
+    ? null
+    : arrivalAsked === 'cut' || arrivalAsked === 'cover' || arrivalAsked === 'dissolve'
+      ? arrivalAsked
+      : (door.arrival ?? (door.cover && door.colour ? 'cover' : 'cut'));
+  const cut = ending === 'cut';
+  const dissolveEnd = ending === 'dissolve';
   const cover = door?.cover && !literal && !cut ? door.cover : null;
+  // THE DISSOLVE (December 7, 2026; Jack, after the photography film's opening: "nothing interrupting the transition
+  // ... a seamless transition is much better"): his photograph comes in over the live island, which goes on drawing
+  // under it, over the flight's last DISSOLVE_IN_S and DISSOLVE_AFTER_MS after it lands, on the film's clock (v30: 0.6 s
+  // and 0.8 s) but never through a dark (the film's own join dips to a third of his photograph's light between). On a
+  // cut and on a dissolve. `?dissolve=off`: the cut's hard change in one frame, as before (and on an island that ends
+  // in a dissolve, its own ending from before: Sand to sea's night closing to its colour, arrival.ts).
+  const dissolves = q.get('dissolve') !== 'off';
   // his lens on a cut (photo.k1): ?k1=<n> tries one over the def's (the lab), ?lens=off draws the pinhole last frame
   const k1Asked = q.get('k1') !== null && Number.isFinite(Number(q.get('k1'))) ? Number(q.get('k1')) : null;
   const lensK1 = (): number => (!cut || q.get('lens') === 'off' ? 0 : (k1Asked ?? door?.photo?.k1 ?? 0));
@@ -914,7 +944,7 @@ async function build(
     // the slab's map, and the near map fitted to this frame's view (light.ts)
     light.update(detailMax || (governor.detail >= 2 && governor.tier === 0) ? MAX_SHADOW : governor.spec.shadow, camera, heightAt);
     // the moving casters: only the near maps holding them are redrawn when they move (light.ts, Movers); under `dynamic` every map is redrawn whole
-    light.moving(ctx.shadows.dynamic ? NO_MOVERS : ctx.shadows.moving);
+    light.moving(ctx.shadows.dynamic ? NO_MOVERS : ctx.shadows.moving, ctx.shadows.movingBias);
     if (ctx.shadows.dynamic || shadowsOwed()) light.invalidate();
     if (renderer.toneMappingExposure !== shownExposure || voidKey() !== shownVoid) setExposure(renderer.toneMappingExposure);
     // the water's mirror (water/mirror.ts) is drawn from this frame's camera before the scene's pass reads it
@@ -934,6 +964,8 @@ async function build(
     if (disposed) return;
     const raw = last ? now - last : 0;
     last = now;
+    // THE DISSOLVE's photograph, on every animation frame while it comes in (the frames' own clock, as the flight's)
+    if (dissolveAt !== null && !covered) stepDissolve(now);
     if (resize) {
       // the new size and its frame in one task, so the canvas is never shown cleared
       resize = false;
@@ -965,6 +997,8 @@ async function build(
         if (flight.fly) {
           rig.fly(descentP);
           if (!matching) cover?.(descentP, ctx);
+          // THE DISSOLVE: his photograph starts to come in over the flight's last DISSOLVE_IN_S
+          if (flight.dir > 0 && !matching && descentP >= dissolveFrom()) startDissolve(now);
         }
         if (descentP === end) {
           landed = flight.done;
@@ -993,8 +1027,10 @@ async function build(
    *  at the true horizon. ?dip=off leaves it level. */
   const dipOn = q.get('dip') !== 'off';
   const horizonDip = (): number => {
-    if (!cut || !dipOn || descentP <= 0 || !flew) return 0;
-    const ramp = rig.lensRamp(descentP);
+    if (!dipOn) return 0;
+    // the descent's cut as before; else an island's own flight that lands on a photograph's frame (rig.frameRamp:
+    // Australia's lookout visit, which lays his photograph over the window at his eye)
+    const ramp = cut && descentP > 0 && flew ? rig.lensRamp(descentP) : rig.frameRamp;
     if (ramp <= 0) return 0;
     const h = camera.position.y - (def.water && q.get('water') !== 'off' ? def.water.level : 0);
     return h > 0 ? ((1.76 / 60) * Math.sqrt(h) * Math.PI * ramp) / 180 : 0;
@@ -1140,12 +1176,59 @@ async function build(
   /** The photograph over the window, at once (the caller is in the frame the 3D stops being drawn). */
   const showShot = (): void => {
     if (!shot) return;
+    shot.img.style.transition = 'none';
     shot.img.style.opacity = '1';
     covered = true;
     arrived = { photo: shot.id, src: shot.src, position: shot.position, ...(shot.tone ? { tone: shot.tone } : {}) };
   };
   const hideShot = (): void => {
-    if (shot) shot.img.style.opacity = '0';
+    // a landing still waiting on this descent's photograph (its decode, its dissolve) is let go: it never shows it
+    // (holdDescent hides it while the phase stays held)
+    descents++;
+    dissolving = false;
+    dissolveAt = null;
+    dissolveDone?.();
+    dissolveDone = null;
+    if (!shot) return;
+    shot.img.style.transition = 'none';
+    shot.img.style.opacity = '0';
+  };
+  // THE DISSOLVE (`dissolves`, above): his photograph over the live island, coming in over the flight's last
+  // DISSOLVE_IN_S and DISSOLVE_AFTER_MS after the landing (the film's clock, v30), eased in and out, its opacity set on every
+  // animation frame by the frames' own timestamps (as the flight's clock is: a recording on a stepped clock, tools/ship/
+  // fallback-capture.mjs, records it as it plays). The island goes on drawing under it until it is whole; then it is the
+  // cut's photograph, shown, and the island stops (showShot). A photograph not decoded when the dissolve is due starts
+  // it when it is (the island drawing on, landed or not), at most SHOT_WAIT_MS after the landing, as a cut's.
+  const DISSOLVE_IN_S = 0.6;
+  const DISSOLVE_AFTER_MS = 800;
+  const DISSOLVE_MS = DISSOLVE_IN_S * 1000 + DISSOLVE_AFTER_MS;
+  /** this descent ends in a dissolve (set as it starts) */
+  let dissolving = false;
+  /** when the photograph started to come in (performance time); null before, and after hideShot */
+  let dissolveAt: number | null = null;
+  /** resolves when the photograph is whole (or the dissolve is dropped: hideShot) */
+  let dissolveWhole: Promise<void> = Promise.resolve();
+  let dissolveDone: (() => void) | null = null;
+  /** each descent's number, so a dissolve still waiting from one that was left does not end a later one */
+  let descents = 0;
+  /** the progress from which the photograph comes in (past the end when this descent does not dissolve) */
+  const dissolveFrom = (): number => (dissolving ? Math.max(0, 1 - DISSOLVE_IN_S / flightSeconds) : 2);
+  const startDissolve = (at = performance.now()): void => {
+    if (!dissolving || dissolveAt !== null || !shot?.decoded || (phase !== 'down' && phase !== 'held')) return;
+    dissolveAt = at;
+    dissolveWhole = new Promise<void>((r) => (dissolveDone = r));
+    shot.img.style.transition = 'none';
+    shot.img.style.opacity = '0';
+  };
+  /** The photograph's opacity at this frame: eased in and out (as CSS ease-in-out, near enough), whole at the end. */
+  const stepDissolve = (now: number): void => {
+    if (dissolveAt === null || !shot) return;
+    const k = Math.min(1, Math.max(0, (now - dissolveAt) / DISSOLVE_MS));
+    shot.img.style.opacity = String(k * k * (3 - 2 * k));
+    if (k >= 1) {
+      dissolveDone?.();
+      dissolveDone = null;
+    }
   };
   const setLayer = (on: boolean, ms: number): void => {
     if (!door?.colour || literal) return;
@@ -1177,8 +1260,13 @@ async function build(
     arrived = null;
     rig.locked = true;
     flew = !governor.spec.still && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const spec = cut ? shotSpec() : null;
+    const spec = cut || dissolveEnd ? shotSpec() : null;
     if (spec) loadShot(spec);
+    // a cut or a dissolve that flies comes in by the dissolve (the still tier and reduced motion: at once, as before)
+    dissolving = dissolves && flew && spec !== null;
+    dissolveAt = null;
+    const run = ++descents;
+    const left = (): boolean => disposed || phase !== 'held' || run !== descents;
     if (flew) rig.beginFlight(vantage(), flightSeconds, heightAt);
     else if (!spec) setLayer(true, 400);
     passage = fly(1, flew ? flightSeconds : 0.4, flew).then(async () => {
@@ -1186,13 +1274,19 @@ async function build(
       phase = 'held';
       if (spec && shot) {
         // in this frame if it is decoded; else the last 3D frame holds until it is, and it comes at a frame's start
+        // (on a dissolve the island goes on drawing meanwhile, and the dissolve starts when it is)
         if (!shot.decoded) {
           const ok = await Promise.race([shot.ready, new Promise<boolean>((r) => setTimeout(() => r(false), SHOT_WAIT_MS))]);
-          if (disposed || phase !== 'held') return;
+          if (left()) return;
           if (ok) await new Promise<void>((r) => requestAnimationFrame(() => r()));
-          if (disposed || phase !== 'held') return;
+          if (left()) return;
         }
         if (shot.decoded) {
+          if (dissolving) {
+            startDissolve();
+            await dissolveWhole;
+            if (left()) return;
+          }
           showShot();
           return;
         }
@@ -1581,13 +1675,15 @@ async function build(
   const onResize = (): void => {
     resize = true;
   };
+  /** the loop has been started once, at the reveal (below): a tab hidden and shown again during the build leaves it off */
+  let loopOn = false;
   const onVisibility = (): void => {
     // hidden: the loop stops; coming back, time starts again from here (no catch-up, no judged frames)
     last = 0;
     lastDrawn = 0;
     governor.reset();
     if (document.visibilityState === 'hidden') renderer.setAnimationLoop(null);
-    else {
+    else if (loopOn) {
       dirty = true;
       renderer.setAnimationLoop(tick);
     }
@@ -1766,6 +1862,12 @@ async function build(
   canvas.style.transition = 'opacity 0.5s ease-out';
   host.appendChild(canvas);
   rig.attach(canvas);
+  // (November 5) a mount that fails from here on (and is tried again) must not leave this rig's window keys on, which
+  // took WASD from the next island's rig for the visit
+  undo.push(() => {
+    rig.detach();
+    canvas.remove();
+  });
   await probe.enough();
   mark('probe');
   governor.prime(probe.stop());
@@ -1792,6 +1894,9 @@ async function build(
   }
   mark('compile-scene');
   if (await settled) compiled.held = await compileAll();
+  // the pipelines the islands asked for ahead (warm-pipelines.ts, from their compile hooks): made beside the scene's
+  // in that compile, all in hand before the first frame draws with them
+  await takeWarms();
   mark('compile');
   // the antialias step makes the scene pass's shaders again on this thread (renderer.ts, the antialias), about as
   // long as the reveal's took: it is offered only where that was short, so a slow frame is never traded for a freeze
@@ -1831,6 +1936,7 @@ async function build(
   lastCompile = compiled;
   void canvas.offsetWidth; // the transparent state must have been styled once for the fade to run
   canvas.style.opacity = '1';
+  loopOn = true;
   if (document.visibilityState !== 'hidden') renderer.setAnimationLoop(tick);
 
   // ---- checks

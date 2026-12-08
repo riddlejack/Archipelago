@@ -6,7 +6,7 @@
 //   - three along the cliffs' brink on the record's onshore wind (2.96 m/s from 199 degrees, water.ts; light for
 //     slope soaring, so they flap more than Sand to sea's do), and one low over the surf along the waterline;
 //   - two standing on the dry upper beach above the swash's reach (about 2 m over the datum, sand.ts's dry band; the
-//     sun reaches it at the island's minute) near x 47, z -107, a few metres apart: looking round, pecking, a few steps
+//     sun reaches it at the island's minute) near x 9.5, z -62, a few metres apart: looking round, pecking, a few steps
 //     now and then, and once in each loop of about two and a half minutes up into a low circle over the beach and the
 //     surf and down again;
 //     drawn with the shared gull's standing form (round seven: a round body and head, a slender bill, short legs, the
@@ -17,7 +17,10 @@
 //     and offsets, read bilinearly at its full size as the ground's vertex stage reads it), faded as the ground
 //     fades them (cdlod.ts: whole while a device pixel is under 2.5/144 m, gone past 2.5/72 m). If the engine's
 //     noise or the beach's drifts change, this copy must change with them.
-// On by default (touches/switch.ts); ?gulls=off (or ?touches=off) leaves them out; ?gulls=<n> sets how many fly.
+//   - each step the two on the sand take prints a track where the foot lands, kept and fading slowly (the whimsy lane,
+//     November 7; bead site-lklw; ../touches/gull-tracks.ts, from his frames -001 and -002 of this beach).
+// On by default (touches/switch.ts); ?gulls=off (or ?touches=off) leaves them out; ?gulls=<n> sets how many fly;
+// ?gulltracks=0 leaves the footprints out.
 import { SILVER, createGulls } from '../touches/gulls';
 import type { IslandContext } from '../types';
 
@@ -90,9 +93,10 @@ export function build(ctx: IslandContext): void {
     species: SILVER,
     count: 4,
     surf: 1,
-    coast: { from: [-380, -150], to: [240, -150], seaward: [0, 1] },
+    coast: { from: [-417.5, -105], to: [202.5, -105], seaward: [0, 1] },
     wind: { toward: [Math.sin(TOWARD), -Math.cos(TOWARD)], speed: 2.96 },
-    standing: { spots: [[46, -108], [49.5, -106.2]], drift: { at: makeDrift(ctx), fade: [2.5 / 144, 2.5 / 72] }, period: 150 },
+    standing: { spots: [[8.5, -63], [12, -61.2]], drift: { at: makeDrift(ctx), fade: [2.5 / 144, 2.5 / 72] }, period: 150,
+      tracks: !['0', 'off'].includes(ctx.query.get('gulltracks') ?? '') },
     seed: 3121,
   });
 }

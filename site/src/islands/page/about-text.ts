@@ -41,11 +41,11 @@ const abisko: AboutPanel = {
     {
       what: 'The ground’s tilt and shoreline, in 30 m cells',
       from: 'Copernicus DEM GLO-30, tiles N68 E018 and N68 E019; DLR e.V. and Airbus Defence and Space GmbH',
-      licence: 'Copernicus DEM licence',
+      licence: 'Copernicus DEM license',
     },
     {
       what: 'The aurora, minute by minute',
-      from: 'INTERMAGNET, Abisko observatory (ABK), one-minute X, 20 to 24 March 2025',
+      from: 'INTERMAGNET, Abisko observatory (ABK), one-minute X, March 20 to 24, 2025',
       licence: 'INTERMAGNET data terms',
     },
     {
@@ -90,7 +90,7 @@ const abisko: AboutPanel = {
   },
   // receipt: 03:12 CET, 22 March 2025, Kp 6− = abisko-island.md:95; receipts/abisko-island/09-activity-recompute.txt:2 and 01-magnetometer-kp.txt (verified)
   notice:
-    'The island’s brightest minute, worked out from the observatory’s record, is 03:12 CET on 22 March 2025. It falls inside the four nights’ only Kp 6− interval, a global storm index the island never reads.',
+    'The island’s brightest minute, worked out from the observatory’s record, is 03:12 CET on March 22, 2025. It falls inside the four nights’ only Kp 6− interval, a global storm index the island never reads.',
 };
 
 const sandToSea: AboutPanel = {
@@ -99,7 +99,7 @@ const sandToSea: AboutPanel = {
     // receipt: 12.2 m, 178.76 m = sand-to-sea-island.md:66; receipts/sand-to-sea-island/01-vantage-solve.txt (verified values; method reported)
     // receipt: a metre at a time = sand-to-sea-island.md:62 (reported: 60 x 60 one-metre steps round the fix)
     text:
-      'My photograph of the lighthouse is a long exposure at dusk, with car lights drawn up the hairpins. Those trails are a drawing of the road, so the surveyed road was projected through a camera and moved a metre at a time until it lay on them. That put my tripod 12.2 m from my phone’s GPS fix, with my eye 178.76 m above the sea.',
+      'My photograph of the lighthouse is a long exposure at dusk, with car lights drawn up the hairpins. Those trails are a drawing of the road, so the surveyed road was projected through a camera and moved a meter at a time until it lay on them. That put my tripod 12.2 m from my phone’s GPS fix, with my eye 178.76 m above the sea.',
     // receipt: 12.2 m = sand-to-sea-island.md:66 (verified)
     number: '12.2 m from my phone’s GPS',
     picture: {
@@ -128,7 +128,7 @@ const sandToSea: AboutPanel = {
     },
     // receipt: 25 cm = sand-to-sea-island.md:42 (verified tiles)
     {
-      what: 'The ground’s colour, and where the maquis and pines stand, at 25 cm',
+      what: 'The ground’s color, and where the maquis and pines stand, at 25 cm',
       from: 'PNOA 2024 orthophoto of the Balearic Islands; IGN/CNIG and the Govern de les Illes Balears',
       licence: CC_BY,
     },
@@ -193,7 +193,7 @@ const highPlaces: AboutPanel = {
     // receipt: ten features, 6.35 px, 2,200 px = high-places-island.md:91, :206 (verified: recomputed from the 16 residuals in fit.out.json)
     // receipt: half a metre = high-places-island.md:91 (derived: 2.19 mrad, about 0.45 m at the tower)
     text:
-      'I made this photograph with my tripod in the water at the lake’s edge. Two churches in the frame sit at a fixed angle to each other, which puts the camera on one arc, and ten features in the frame then fix a single camera on it. There the model and my photograph agree to 6.35 px across a frame 2,200 px wide, about half a metre at the church tower.',
+      'I made this photograph with my tripod in the water at the lake’s edge. Two churches in the frame sit at a fixed angle to each other, which puts the camera on one arc, and ten features in the frame then fix a single camera on it. There the model and my photograph agree to 6.35 px across a frame 2,200 px wide, about half a meter at the church tower.',
     // receipt: 6.35 px, ten features = high-places-island.md:206 (verified)
     number: '6.35 px over ten features',
     picture: {
@@ -212,7 +212,7 @@ const highPlaces: AboutPanel = {
       what: 'The ground, every tree’s height and every roof’s shape, at 1 m and 2 m',
       from: 'BEV (Bundesamt für Eich- und Vermessungswesen), ALS DTM and ALS DSM Höhenraster 1 m, Stichtag 15.09.2025',
       licence: CC_BY,
-      href: 'https://data.bev.gv.at/download/ALS/',
+      href: 'https://data.bev.gv.at/geonetwork/srv/api/records/ec12896e-1ecd-47ad-8d48-44d236e383cc',
     },
     {
       what: 'The buildings’ footprints, the roads, the funicular and the ferries’ course',
@@ -223,7 +223,7 @@ const highPlaces: AboutPanel = {
     {
       what: 'The ridges beyond the bowl, for when the sun reaches each place',
       from: 'Copernicus DEM GLO-30; DLR e.V. and Airbus Defence and Space GmbH',
-      licence: 'Copernicus DEM licence',
+      licence: 'Copernicus DEM license',
     },
     {
       what: 'The rock and the faults on the cut faces',
@@ -231,7 +231,7 @@ const highPlaces: AboutPanel = {
       licence: CC_BY,
     },
     {
-      what: 'The village’s roof colours, read as numbers and never shown',
+      what: 'The village’s roof colors, read as numbers and never shown',
       from: 'basemap.at Orthofoto',
       licence: CC_BY,
     },
@@ -274,7 +274,7 @@ const australia: AboutPanel = {
     // receipt: +60, 1.23° = australia-island.md:119, :121, :232, :233; receipts/australia-island/solve-and-misc.txt:3-4 (reported, solve.json camera.lightroom)
     // receipt: 2 px = australia-island.md:125, :234 (reported, log:409; the lens applied offline in that check)
     text:
-      'I took this from a lookout above the Twelve Apostles, and the camera was solved against the state’s laser survey from four stacks, the sea horizon and two skylines. No plain camera fitted until it was allowed a lens distortion, and the distortion it found was my own Lightroom correction, +60, with my crop’s 1.23° rotation in it. With both put back into the camera, the island’s stacks land on my photograph within 2 px.',
+      'I took this from a lookout above the Twelve Apostles, and the camera was solved against the state’s laser survey from four stacks, the sea horizon and two skylines. No plain camera fit until it was allowed a lens distortion, and the distortion it found was my own Lightroom correction, +60, with my crop’s 1.23° rotation in it. With both put back into the camera, the island’s stacks land on my photograph within 2 px.',
     // receipt: +60 = australia-island.md:232 (reported)
     number: 'The solve found my Lightroom +60',
     picture: {
@@ -313,7 +313,7 @@ const australia: AboutPanel = {
       licence: 'Copernicus Sentinel data, free and open',
     },
     {
-      what: 'The cliffs’ stone, scanned sea cliffs cut into pieces and recoloured to my photograph',
+      what: 'The cliffs’ stone, scanned sea cliffs cut into pieces and recolored to my photograph',
       from: 'Coastal Cliff 01, 02 and 04 by Rob Tuytel and Rico Cilliers (Poly Haven)',
       licence: 'CC0 1.0',
       href: 'https://polyhaven.com/a/coastal_cliff_01',
@@ -345,24 +345,23 @@ const australia: AboutPanel = {
   },
   // receipt: 14:21:33, 17 March 2026, 341.6°, 51.3° = australia-island.md:182, :229; receipts/australia-island/sun-position.txt (verified)
   notice:
-    'At my shutter, 14:21:33 on 17 March 2026, the sun stood at azimuth 341.6° and 51.3° up, so the cliff face I photographed was in its own shade, lit by the beach below it.',
+    'At my shutter, 14:21:33 on March 17, 2026, the sun stood at azimuth 341.6° and 51.3° up, so the cliff face I photographed was in its own shade, lit by the beach below it.',
 };
 
 const holyCities: AboutPanel = {
   id: 'holy-cities',
   stood: {
     // receipt: 32 mm = holy-cities-island.md:50 (his EXIF and review 2)
-    // receipt: twelve features, 3.3 px = holy-cities-island.md:55, :130 (reported, holy-cities-log.md:86)
-    // receipt: 111.5 m, 25.2 m = holy-cities-island.md:55, :132 (verified in def.ts; reported fit)
+    // receipt: 110.4 m, 15.3 m = holy-cities/def.ts descent (the November 29 fit; rome-colour-2026-11-29/LOG.md, "version 5")
+    // receipt: ten metres = October's 25.2 m against 15.3; a few pixels = that fit's 3.3 px over twelve features (LOG.md, "The camera's numbers")
     text:
-      'I shot the façade hand-held at 32 mm and remembered only that I was on the left side of the square. The lines in the photograph give the façade’s two vanishing points, which flatten it into a measured elevation, and a camera fitted to that matches twelve features to 3.3 px. It stands 111.5 m west of the obelisk and 25.2 m left of the square’s axis.',
-    // receipt: 3.3 px, twelve features = holy-cities-island.md:130 (reported)
-    number: '3.3 px over twelve features',
+      'I shot the façade hand-held at 32 mm and remembered only that I was on the left side of the square. The lines in the photograph give the façade’s two vanishing points, which flatten it into a measured elevation. A camera fit to the façade alone matched it to a few pixels and stood ten meters too far left; the bollards, the bushes and the altar’s canopy corrected it. It stands 110.4 m west of the obelisk and 15.3 m left of its axis.',
+    number: '110.4 m from the obelisk, 15.3 m left of its axis',
     picture: {
       src: '/about/holy-cities-island/facade-rectified.jpg',
       width: 1600,
       height: 933,
-      alt: 'My photograph of the façade of St Peter’s on Palm Sunday morning, warped flat so its columns stand upright and parallel; clergy and staff stand on the steps under the canopy.',
+      alt: 'My photograph of the façade of St. Peter’s on Palm Sunday morning, warped flat so its columns stand upright and parallel; clergy and staff stand on the steps under the canopy.',
       caption: 'My frame, flattened by its two vanishing points into a measured elevation.',
       survey: true,
     },
@@ -386,8 +385,8 @@ const holyCities: AboutPanel = {
     },
     // receipt: 1 m = holy-cities-island.md:34 (verified lattice)
     {
-      what: 'The ground’s levels and the neighbouring roofs, at 1 m',
-      from: 'PST-A LiDAR Lazio, flown 2 May 2008; Ministero dell’Ambiente e della Sicurezza Energetica',
+      what: 'The ground’s levels and the neighboring roofs, at 1 m',
+      from: 'PST-A LiDAR Lazio, flown May 2, 2008; Ministero dell’Ambiente e della Sicurezza Energetica',
       licence: CC_BY,
     },
     {
@@ -414,7 +413,7 @@ const holyCities: AboutPanel = {
         src: '/about/holy-cities-island/lineup-before.jpg',
         width: 1400,
         height: 787,
-        alt: 'The island’s façade of St Peter’s from the solved camera, with striped lawns running up the steps to the colonnade’s feet.',
+        alt: 'The island’s façade of St. Peter’s from the solved camera, with striped lawns running up the steps to the colonnade’s feet.',
         caption: 'Before: the first render from the solved camera.',
       },
       {
@@ -488,7 +487,7 @@ const wyoming: AboutPanel = {
       what: 'The river’s flow at my minute',
       from: 'USGS NWIS gauges: Snake River near Moran, Pacific Creek at Moran, Buffalo Fork above Lava Creek, Snake River at Moose',
       licence: 'Public domain',
-      href: 'https://waterservices.usgs.gov/nwis/',
+      href: 'https://waterservices.usgs.gov/docs/instantaneous-values/',
     },
     {
       what: 'The cloud base',
@@ -523,6 +522,12 @@ const wyoming: AboutPanel = {
       href: 'https://sketchfab.com/3d-models/realistic-animated-elk-3d-model-787834f9caa2474d9f1814b807c072d7',
     },
     {
+      what: 'The eagle over the river',
+      from: '“animated EAGLE” by Asim3d (Sketchfab)',
+      licence: CC_BY,
+      href: 'https://sketchfab.com/3d-models/animated-eagle-8fb150270adb45aa9653e857f3fa351b',
+    },
+    {
       what: 'The riders’ bodies and clothes',
       from: 'MakeHuman hm08 base mesh (MakeHuman community) and the MakeHuman system assets pack (Data Collection AB, Joel Palmius and Jonas Hauquier)',
       licence: 'CC0 1.0',
@@ -555,7 +560,7 @@ const wyoming: AboutPanel = {
   },
   // receipt: 23 September 2022 = colophon.ts (USGS 3DEP lidar flown 2022-09-23); 2,232, 2,235, 8 August 2025 = wyoming-island.md:3, :182; receipts/wyoming-island/bend-summary.txt (verified: 2,232.3 and 2,234.9 cfs)
   notice:
-    'The laser plane flew over the bend on 23 September 2022, when the Snake carried 2,232 cubic feet a second. At my minute on 8 August 2025 the gauges upstream summed to 2,235, so the survey’s water is the water I photographed.',
+    'The laser plane flew over the bend on September 23, 2022, when the Snake carried 2,232 cubic feet a second. At my minute on August 8, 2025 the gauges upstream summed to 2,235, so the survey’s water is the water I photographed.',
 };
 
 export const ABOUT: Record<IslandId, AboutPanel> = {

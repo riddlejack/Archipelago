@@ -1,0 +1,102 @@
+{
+ "$comment": "Written by pipeline/island_high_places_street_mesh.py; do not edit by hand.",
+ "says": "the town's paved ground as a mesh, map metres (east, north, y over the lake): position (v, 3) float32, index (t, 3) uint32, kind (v) uint8 (0 setts, 1 slabs, 2 asphalt, 3 gravel, 4 earth), trim (v) uint8 (1 an old-town lane's asphalt with a sett gutter along its edge), edge (v) uint8 (cm to the paving's edge, 255 at most), joint (v) uint8 (cm to a joint between two pavings, 255 at most; each paving's triangles have their own vertices); ring (p, 4) float32 east, north, y, 1 against a house (each ring closed, the paving on its left); ring_offset (r + 1) uint32; along_e, along_j (v) uint16 (metres along the nearest edge, along the nearest joint, modulo 12.8 m, scaled 0..65535 over 0..25.6 m: the rows of setts)",
+ "along_p": 12.8,
+ "spot": {
+  "at": [
+   59.34,
+   264.09
+  ],
+  "m": 25.0
+ },
+ "sink_m": 0.1,
+ "vertices": 202016,
+ "triangles": 264360,
+ "rings": 40,
+ "area_m2": 53317.5,
+ "arrays": {
+  "position": {
+   "offset": 0,
+   "bytes": 2424192,
+   "dtype": "float32",
+   "shape": [
+    202016,
+    3
+   ]
+  },
+  "ring": {
+   "offset": 2424192,
+   "bytes": 940768,
+   "dtype": "float32",
+   "shape": [
+    58798,
+    4
+   ]
+  },
+  "index": {
+   "offset": 3364960,
+   "bytes": 3172320,
+   "dtype": "uint32",
+   "shape": [
+    264360,
+    3
+   ]
+  },
+  "ring_offset": {
+   "offset": 6537280,
+   "bytes": 164,
+   "dtype": "uint32",
+   "shape": [
+    41
+   ]
+  },
+  "kind": {
+   "offset": 6537444,
+   "bytes": 202016,
+   "dtype": "uint8",
+   "shape": [
+    202016
+   ]
+  },
+  "trim": {
+   "offset": 6739460,
+   "bytes": 202016,
+   "dtype": "uint8",
+   "shape": [
+    202016
+   ]
+  },
+  "edge": {
+   "offset": 6941476,
+   "bytes": 202016,
+   "dtype": "uint8",
+   "shape": [
+    202016
+   ]
+  },
+  "joint": {
+   "offset": 7143492,
+   "bytes": 202016,
+   "dtype": "uint8",
+   "shape": [
+    202016
+   ]
+  },
+  "along_e": {
+   "offset": 7345508,
+   "bytes": 404032,
+   "dtype": "uint16",
+   "shape": [
+    202016
+   ]
+  },
+  "along_j": {
+   "offset": 7749540,
+   "bytes": 404032,
+   "dtype": "uint16",
+   "shape": [
+    202016
+   ]
+  }
+ }
+}

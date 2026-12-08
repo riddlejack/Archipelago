@@ -82,6 +82,8 @@ HAZE = {
     }),
 }
 LAKE = ("hallstatt-feb-20250224-004", [0.0, 0.25, 1.0, 1.0])  # DSC_8740, the boat: its water
+# Jack cut the boat from the rooms on November 27, 2026; its water stays the lake's measure (read from its 480 px
+# rendition, which stays on disk; meteora.json was not rewritten for the cut).
 VALLEY = {
     "DSC_7799": ("athens-meteora-20250504-005", [0.38, 0.53, 0.85, 0.74]),  # the plain
     "DSC_7783": ("athens-meteora-20250504-003", [0.20, 0.55, 0.60, 0.64]),  # the far valley, between the rocks

@@ -63,6 +63,37 @@ names.
   `site/src/pages/lab/_kit/nav-fonts.py`.
   Copyright 2020 The Jost Project Authors (https://github.com/indestructible-type)
 
+## The tiles' type study (November 5, 2026)
+
+Two candidates for the tiles' and films' numbers and labels, used only in experimental study loops
+(experimental study loops and `-t3*`, rendered into the video); no stylesheet loads them yet.
+Each is a Latin subset made by `Portfolio/builds/type-study-2026-11-05/tools/subset.py` from Google Fonts'
+repository (github.com/google/fonts, fetched November 5, 2026): the site's unicode range plus ← ↑ → ↓ ≈ ≤ ≥, every
+OpenType feature kept. A subset or a partial instance is a Modified Version (OFL-FAQ 2.6); neither family declares a
+Reserved Font Name, so the files keep their names.
+
+- **Reddit Sans**, `reddit-sans/RedditSans-VF.woff2`: variable (wght 200 to 900), from `ofl/redditsans/RedditSans[wght].ttf`
+  (version 1.014).
+  Copyright © 2020-23, Reddit, Inc. (https://github.com/reddit/redditsans)
+- **Archivo**, `archivo/Archivo-VF.woff2`: variable, cut to wght 300 to 700 and wdth 62 to 100 (fontTools' instancer),
+  from `ofl/archivo/Archivo[wdth,wght].ttf` (version 2.001).
+  Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)
+
+## The tiles' type (November 6, 2026)
+
+Every Projects tile sets its numbers in **Schibsted Grotesk** 400 and every other word in **Source Sans 3** 400 (Jack's
+§11 choice of numbers, the tiles-type thread's pick of the labels' face). The words are rendered into the tiles' videos
+and stills; no stylesheet loads a font for them and no font file is served for them. The renders read the unmodified
+upstream files from Google Fonts' repository (github.com/google/fonts, fetched November 5 and 6, 2026), kept beside the
+scenes in `Portfolio/builds/tiles-type-2026-11-06/fonts/upstream/` with each family's OFL.txt. Source Sans 3 carries
+the Reserved Font Name "Source", so it is never subset or otherwise modified for the tiles.
+
+- **Schibsted Grotesk**, `ofl/schibstedgrotesk/SchibstedGrotesk[wght].ttf`, version 1.100, sha256 6ceeadf6...823d.
+  Copyright 2023 The Schibsted-Grotesk Project Authors (https://github.com/schibsted/schibsted-grotesk)
+- **Source Sans 3**, `ofl/sourcesans3/SourceSans3[wght].ttf`, version 3.052, sha256 042fe2cc...c7b9 (the same family
+  as `source-sans-3/` above, which the site serves unmodified for the Ledger kit).
+  © 2023 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+
 ## SIL Open Font License, Version 1.1
 
 ```

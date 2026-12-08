@@ -1,0 +1,27 @@
+{
+  "id": "grand-teton",
+  "title": "Grand Teton, Wyoming",
+  "subtitle": "43.7412, -110.8024 \u00b7 10 km slab",
+  "utc": "2025-08-11T21:44:47Z",
+  "centre": {
+    "lat": 43.7412,
+    "lon": -110.8024
+  },
+  "up_bearing_deg": 270.0,
+  "elevation_range_m": [
+    2048.4,
+    4186.7
+  ],
+  "has_water": false,
+  "weather": {
+    "source": "Open-Meteo Historical Weather API (ECMWF IFS, CC BY 4.0)",
+    "utc": "2025-08-11T21:44:47Z",
+    "temperature_c": 11.4,
+    "cloud_cover_pct": 100,
+    "wind_speed_kmh": 8.8,
+    "wind_direction_deg": 325,
+    "precipitation_mm": 0.0
+  },
+  "heights_bin": "/_islands/custom/grand-teton/heights.bin",
+  "heights_json": "/_islands/custom/grand-teton/heights.json"
+}

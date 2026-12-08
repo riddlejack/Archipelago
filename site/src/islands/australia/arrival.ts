@@ -8,7 +8,9 @@
 // equivalent of his lens at the frame's centre, 29.3 degrees vertically; roll 0 for the spray; on the cut his frame's
 // roll (the solve's 1.23, Lightroom's crop rotation included: it is in the published frame the room shows), which with
 // his lens puts the horizon within about a pixel of his once the dome's horizon dips for the eye's height (asked). In a slab of bearing 40 a bearing B points along (sin(B - 40), -cos(B - 40)).
-//   ?cut=lookout  the vantage itself: x 399.05, z -161.76 (the bake's own lat/lon mapping), y 49.87.
+//   ?cut=lookout  the vantage itself: x 361.55, z -116.76 (the bake's own lat/lon mapping; x 399.05, z -161.76 on the
+//                 October cut, before it grew inland on November 6), y 49.87: the foot of the timber steps, where the
+//                 boardwalk to the lookout starts (lookout.ts).
 //   ?cut=near     the slab ends 323 m short of the vantage, so the camera stands on his line of sight where it
 //                 enters that slab, 330 m from his eye: 12.45 m over the beach at x 253.7, z -74.5, looking the same way.
 // The target is 300 m along the axis.
@@ -245,14 +247,46 @@ function makeCover(ctx: IslandContext, spec: IslandDescent): (progress: number) 
  *  applied to the frame, about 15). The engine draws his lens on a cut's last frame (r4-engine-lens, E5: the clifftop
  *  at the right -2 to -7 px with it, +57 to +60 without), so the cut is the default (his review 5: no cloud);
  *  `?arrival=cover` plays the spray, `?lens=off` the pinhole frame. */
-export const PHOTO = { id: 'australia-20260317-003', size: [3200, 2133] as [number, number], k: 4085.5, centre: [1396.4, 1053.4] as [number, number], k1: 0.99 };
+/** Where he stood for the cover on the lookout cut: his eye (x, y, z), over the boardwalk's first deck (lookout.ts). */
+export const VANTAGE: [number, number, number] = [361.55, 49.87, -116.76];
+/** (the cliff lane's wrap-up, November 21, 2026) THE GREEN IN THE LAST FRAME: the crop held to his cover's bottom
+ *  edge. The engine shows the cover as CSS object-fit: cover (engine.ts, the cut), so a window wider than 3:2 loses
+ *  rows; about its middle they went from the top and the bottom alike, and his bottom-right green (his cover's last 60
+ *  rows, 2075 to 2133) was below the edge on both of his screens. Held to the bottom, every row lost is sky. The
+ *  camera's last frame is fitted to the crop at any object-position (engine.ts cutFrame), so the line-up holds.
+ *  THE GUARD: the crop's top row never goes lower than PHOTO_TOP_MAX (333, the Dell's 16:9 crop held to the bottom;
+ *  his clifftop's crown reaches row 299 at the right edge, the horizon row 598, the stacks' tops about 400), so a
+ *  window wider than 16:9 slides back toward the middle instead of losing the horizon (at 21:9 the bottom would start
+ *  at row 762). Read from the window's aspect each time the engine asks (a getter), as the engine reads it at Enter.
+ *  Jack's aim was "fit the cover's height so the green shows"; the whole cover in frame would need the engine (a
+ *  per-photo fit by height, parked in the lane's LOG.md). Lab: ?photopos=mid the middle, as before. */
+const PHOTO_SIZE: [number, number] = [3200, 2133];
+const PHOTO_TOP_MAX = 333;
+function photoPosition(): [number, number] {
+  if (typeof window === 'undefined') return [0.5, 1];
+  if (new URLSearchParams(location.search).get('photopos') === 'mid') return [0.5, 0.5];
+  const [pw, ph] = PHOTO_SIZE;
+  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+  const spare = ph - Math.min(ph, pw / aspect); // the rows the cover crop gives up at this window
+  return [0.5, spare > PHOTO_TOP_MAX ? PHOTO_TOP_MAX / spare : 1];
+}
+export const PHOTO = {
+  id: 'australia-20260317-003',
+  size: PHOTO_SIZE,
+  k: 4085.5,
+  centre: [1396.4, 1053.4] as [number, number],
+  k1: 0.99,
+  get position(): [number, number] {
+    return photoPosition();
+  },
+};
 /** On a cut the engine fits the last frame as an off-axis window about the line from `position` to `target`, so
  *  `target` must then lie on his optical axis (bearing 292.85, pitch -6.47), not on his frame's centre (295.71, -6.71),
  *  which the spray's arrival looks at. 300 m along each from the vantage. */
-export const AXIS_TARGET: [number, number, number] = [114.22, 16.07, -73.85];
+export const AXIS_TARGET: [number, number, number] = [76.72, 16.07, -28.85];
 /** His frame's roll on the cut (solve.json 1.23, the engine's sign), for whoever registers to his frame (cliff/photo.ts). */
 export const PHOTO_ROLL = -1.23;
-const CENTRE_TARGET: [number, number, number] = [110.32, 14.82, -88.22];
+const CENTRE_TARGET: [number, number, number] = [72.82, 14.82, -43.22];
 /** The arrival this page plays: the def's ('cut'), unless the address says otherwise (the engine reads the same). */
 const CUT_ARRIVAL = typeof location === 'undefined' || new URLSearchParams(location.search).get('arrival') !== 'cover';
 
@@ -263,7 +297,7 @@ export function descent(cut: 'lookout' | 'near'): IslandDescent {
   const spec: IslandDescent = {
     ...(cut === 'near'
       ? { position: [253.65, 12.45, -74.52] as [number, number, number], target: [-35.08, -22.6, -0.98] as [number, number, number] }
-      : { position: [399.05, 49.87, -161.76] as [number, number, number], target: CUT_ARRIVAL ? AXIS_TARGET : CENTRE_TARGET, photo: PHOTO }),
+      : { position: VANTAGE, target: CUT_ARRIVAL ? AXIS_TARGET : CENTRE_TARGET, photo: PHOTO }),
     arrival: cut === 'lookout' ? 'cut' : 'cover',
     fov: 29.3,
     // his frame's roll (solve.json 1.23, + = the horizon rises to the right in the published frame, Lightroom's crop

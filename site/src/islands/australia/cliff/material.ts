@@ -25,6 +25,7 @@ import { filteredPulse, filteredPulsePeriodic } from '../../tsl-helpers';
 import type { IslandContext, TslNode } from '../../types';
 import { stripBounce } from './bounce';
 import { REF, SLOT_D, SLOT_HW, SLOT_REACH } from './face';
+import { WALLSHAPE_HEIGHTS } from '../wallshape';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -43,12 +44,25 @@ export const ALBEDO = {
   cap: 0x6d5244,
   capTop: 0x7c5c48,
   bank: 0x7a6450,
+  // (November 6, the shoulder: cliff/bank.ts) his slip's red-brown soil (his cover: the soil pixels on the slip, median
+  // 86,69,60 as displayed) and the closed bank's floor between its plants: crowns over dark gaps (his near stretch's
+  // heath, median 69,74,49 as displayed)
+  slip: 0x9a6a52,
+  bankFloor: 0x3a3a2a,
+  bankCrown: 0x6a6e4c,
   green: 0x5a5c3a,
   shrub: 0x2c3320,
   talus: 0x7d7262,
   seep: 0x2f2e2d,
   flow: 0xb8b2a8,
 };
+/** (the cliff lane's final round; ?wallshape=1&wallmap=1 only) The bank's slip paint over the cap, times this (linear):
+ *  his slope there, read through his cover over the bank's own pixels from his spot (the bank above the cap's top,
+ *  eroded 14 px), is a dull olive-brown, median (86, 71, 59) and its soil (88, 71, 60); ours read (63, 54, 45) and
+ *  (63, 46, 44), too dark and too red for its green. Fitted at his spot (soil (87, 71, 61) with it), checked through
+ *  DSC_9121's solved camera (his (82, 67, 59) in the cover's edit; ours (64, 46, 42) to (88, 70, 59)). PATCH-FINAL.md. */
+export const SLOPE_GAIN: [number, number, number] = [1.9, 2.2, 2.05];
+
 /** The beach and the sea in front (linear albedos for the light they throw back): def.ts's beach tint, and beyond
  *  the wet line the surf, which his cover and Sentinel-2 show white for 100 to 200 m out (the foam as he
  *  photographed it in the sun, 160,176,185, over clear water). */
@@ -140,7 +154,30 @@ const CHROMA = {
 export interface StainMap { texture: DataTexture; wall: number; s0: number; ds: number; ns: number; y0: number; dy: number; ny: number }
 /** (faces4) The face's occlusion as a texture (face.ts occMap): walls stacked `stride` rows apart, rows from y0 every dy. */
 export interface OccTex { texture: DataTexture; width: number; height: number; stride: number; y0: number; dy: number }
-export interface CliffTextures { bedDiff: Texture; bedNor: Texture; pitDiff: Texture; pitNor: Texture; soil: Texture; noise: DataTexture; relief: Texture; stain?: StainMap | null; occ?: OccTex | null; slot?: OccTex | null }
+/** (November 6, the shoulder) The bank's bare share per station (cliff/bank.ts bareTexture): a row per wall. */
+export interface BareTex { texture: DataTexture; width: number; rows: number }
+/** (the cliff lane, November 19; `?wallmap=1`) His cover's colour as wall A's stone (cliff/wall_map.py): rgb the albedo
+ *  sRGB-encoded at gamma 2.2, a where it is used, over the wall's (s, y) from (s0, y0) every (ds, dy); grey: the lab's
+ *  flat grey under the mask (`?wallmapgrey=0.5`, the light-only capture wall_map.py divides by). */
+export interface WallMap { texture: DataTexture; wall: number; s0: number; ds: number; ns: number; y0: number; dy: number; ny: number; grey: number | null }
+export interface CliffTextures { bedDiff: Texture; bedNor: Texture; pitDiff: Texture; pitNor: Texture; soil: Texture; noise: DataTexture; relief: Texture; stain?: StainMap | null; occ?: OccTex | null; slot?: OccTex | null; bare?: BareTex | null; wallmap?: WallMap | null }
+
+/** Near the wall map's colour is read from a coarse level (WALLMAP_NEAR: [full coarse within, sharp beyond] metres from the
+ *  eye, and the level: 3.5 is about 1.1 m): his pixels on the wall are 3 to 25 cm and filled between, and close up they
+ *  read as a photograph's smears stretched over the rock; coarse, they are the stone's colour under the scan's own grain. */
+export const WALLMAP_NEAR = { from: 40, to: 110, level: 3.5 };
+
+/** The wall map at a station s and height y of its wall: the stone's linear colour and the share it takes (0 off the map). */
+export function wallMapAt(W: WallMap, s: N, y: N): { col: N; mask: N } {
+  const u: N = s.sub(W.s0).div(W.ns * W.ds).add(0.5 / W.ns);
+  const v: N = y.sub(W.y0).div(W.ny * W.dy).add(0.5 / W.ny);
+  const t: N = texture(W.texture, vec2(u, v));
+  const tc: N = texture(W.texture, vec2(u, v)).level(float(WALLMAP_NEAR.level));
+  const far: N = smoothstep(WALLMAP_NEAR.from, WALLMAP_NEAR.to, distance(cameraPosition, positionWorld));
+  const inside: N = step(0, u).mul(step(u, 1)).mul(step(0, v)).mul(step(v, 1));
+  const col: N = W.grey !== null ? vec3(W.grey) : pow(max(mix(tc.rgb, t.rgb, far), vec3(0)), vec3(2.2));
+  return { col, mask: t.a.mul(inside) };
+}
 
 export async function loadTextures(ctx: IslandContext): Promise<CliffTextures> {
   labSwitches(ctx);
@@ -150,6 +187,7 @@ export async function loadTextures(ctx: IslandContext): Promise<CliffTextures> {
       name: `australia cliff ${set}/${map}`,
       colorSpace: map === 'diff' ? SRGBColorSpace : NoColorSpace,
       anisotropy: LAB.aniso ?? (ctx.governor.tier >= 2 ? 1 : Math.min(8, ctx.renderer.getMaxAnisotropy())),
+      share: true,
     });
   // the close skin (round three): the stacks' scanned height of pitted limestone (stacks/material.ts, one decode
   // shared), read the same way
@@ -157,6 +195,7 @@ export async function loadTextures(ctx: IslandContext): Promise<CliffTextures> {
     name: 'australia rock relief',
     colorSpace: NoColorSpace,
     anisotropy: LAB.aniso ?? (ctx.governor.tier >= 2 ? 1 : Math.min(8, ctx.renderer.getMaxAnisotropy())),
+    share: true,
   });
   const [bedDiff, bedNor, pitDiff, pitNor, soil, rel] = await Promise.all([
     load('cliff_side', 'diff'),
@@ -684,13 +723,44 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     const rag: N = big.g.sub(0.5).mul(1.6).add(mid.r.sub(0.5).mul(0.8));
     const brinkLine: N = brink.add(mid.a.sub(0.5).mul(0.3));
     const inCap: N = smoothstep(brinkLine.sub(0.05), brinkLine.add(0.05), y);
-    const capCol: N = mix(lin(ALBEDO.cap), lin(ALBEDO.capTop), smoothstep(brink, capTop, y).mul(0.5).add(mid.g.mul(0.35)));
+    let capCol: N = mix(lin(ALBEDO.cap), lin(ALBEDO.capTop), smoothstep(brink, capTop, y).mul(0.5).add(mid.g.mul(0.35)));
+    if (WALLSHAPE_HEIGHTS && tex.wallmap) {
+      // (the cliff lane, round two: ?wallshape=1&wallmap=1) his brow is not a red-brown band: his gold rock goes on
+      // over the brink, up to a thin cap of grey-brown soil under the heath (his cover at the far wall's top: the
+      // gold 143,107,74 as displayed, the lip 64,56,51; DSC_9121 the same). The gold is the map's own just under the
+      // brink, so the rock carries on in its own colour; where the map does not hold, the table's gold
+      const WM = tex.wallmap;
+      const g = wallMapAt(WM, sAlong, min(y, brink.sub(0.8)));
+      const gK: N = g.mask.mul(step(float(WM.wall * 10000 - 0.5), A.x).mul(step(A.x, float(WM.wall * 10000 + 9999))));
+      const gold: N = mix(lin(ALBEDO.gold).mul(mix(float(0.82), float(1), mid.g)), g.col, gK);
+      const lip: N = smoothstep(capTop.add(rag).sub(1.3), capTop.add(rag).sub(0.6), y);
+      capCol = mix(gold, lin(ALBEDO.dark).mul(mix(float(0.85), float(1.05), mid.r)), lip.mul(0.9));
+    }
     const aboveCap: N = smoothstep(capTop.add(rag).sub(0.3), capTop.add(rag).add(0.3), y);
     // ---- the bank: heath over brown soil, bare where the soil has slipped
     const heathy: N = smoothstep(0.38, 0.6, nX(2.2, wp.xz).r.mul(0.65).add(nX(0.7, wp.xz.add(7.1)).g.mul(0.35)));
     // (r5: the kit's plants now stand on the bank, so its paint is mostly their soil; ?bankGreen=0.85 the old paint)
     const bankGreen = Number(ctx.query.get('bankGreen') ?? 0.3);
-    const bankCol: N = mix(lin(ALBEDO.bank), lin(ALBEDO.green), heathy.mul(bankGreen));
+    let bankCol: N = mix(lin(ALBEDO.bank), lin(ALBEDO.green), heathy.mul(bankGreen));
+    // (November 6, the shoulder: cliff/bank.ts) where the bank is heath, its floor between the plants; where it has
+    // slipped, his slip's red-brown soil, a little of the old brown in it (?shoulder=open: the paint above)
+    if (tex.bare) {
+      const BT = tex.bare;
+      const bareK: N = texture(BT.texture, vec2(sAlong.add(0.5).div(BT.width), A.x.div(10000).floor().add(0.5).div(BT.rows))).r;
+      // (the floor carries the canopy where the drawn plants leave it, as the ground does under the stand seen low
+      // (def.ts): crowns a metre or so across, lit grey-green and olive over their dark gaps, not a lawn)
+      const crown: N = smoothstep(0.42, 0.62, nX(1.1, wp.xz.add(3.1)).r.mul(0.65).add(nX(0.42, wp.xz.add(9.7)).g.mul(0.35)));
+      const floorCol: N = mix(mix(lin(ALBEDO.bankFloor), lin(ALBEDO.bankCrown), crown), lin(ALBEDO.green), heathy.mul(0.3));
+      // (the slip's soil in rills down it, and darker over its foot, where his slip's lower metres over the cap are a
+      // band of dark clay)
+      const rill: N = smoothstep(0.35, 0.75, n2(1.4, 7, sAlong.add(5.3), y).g);
+      const foot: N = smoothstep(capTop.add(0.4), capTop.add(3.2), y);
+      let slipCol: N = mix(lin(ALBEDO.slip), lin(ALBEDO.bank), heathy.mul(0.35)).mul(mix(float(0.8), float(1.06), rill)).mul(mix(float(0.72), float(1), foot));
+      // (the cliff lane's final round, ?wallshape=1&wallmap=1) his slope over the cap is a dull olive-brown, not this
+      // red-brown: the slip's paint times SLOPE_GAIN
+      if (WALLSHAPE_HEIGHTS && tex.wallmap) slipCol = slipCol.mul(vec3(...SLOPE_GAIN));
+      bankCol = mix(floorCol, slipCol, smoothstep(0.15, 0.85, bareK));
+    }
     const top: N = mix(capCol, bankCol, aboveCap);
     const albedo: N = mix(face, top, inCap).toVar();
     // ---- the talus: soil and rubble under the slump's shrubs, dark green where it is grown over
@@ -698,6 +768,15 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     const grown: N = smoothstep(0.25, 0.55, nX(1.8, wp.xz).b.mul(0.6).add(nX(0.6, wp.xz.add(3.3)).g.mul(0.4)));
     const rubble: N = mix(lin(ALBEDO.talus), lin(ALBEDO.shrub), grown.mul(0.9).add(0.05));
     albedo.assign(mix(albedo, rubble, talus));
+    // (the cliff lane, November 19; ?wallmap=1) his stone's colour where the map holds (wall_map.py), in place of the
+    // band table, his marks' veils, the cap's paint and the talus's: the grain, the relief's light and the light on top as before
+    let wallK: N = null;
+    if (tex.wallmap) {
+      const WM = tex.wallmap;
+      const at = wallMapAt(WM, sAlong, y);
+      wallK = at.mask.mul(step(float(WM.wall * 10000 - 0.5), A.x).mul(step(A.x, float(WM.wall * 10000 + 9999))));
+      albedo.assign(mix(albedo, at.col, wallK));
+    }
 
     // ---- the scanned grain
     const isRock: N = float(1).sub(talus).mul(float(1).sub(inCap.mul(aboveCap)));
@@ -744,7 +823,8 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     // (faces5) lab: ?cliffdesat=near,far
     const dq = (ctx.query.get('cliffdesat') ?? '').split(',').map(Number);
     const DS = dq.length === 2 && dq.every(Number.isFinite) ? dq : R5.desat;
-    const desat: N = mix(float(DS[0]), float(DS[1]), smoothstep(0.02, 0.1, fwidth(y))).mul(outF).mul(isRock);
+    const desat0: N = mix(float(DS[0]), float(DS[1]), smoothstep(0.02, 0.1, fwidth(y))).mul(outF).mul(isRock);
+    const desat: N = wallK ? desat0.mul(float(1).sub(wallK)) : desat0;
     const buffL = R5.buff[0] * 0.2126 + R5.buff[1] * 0.7152 + R5.buff[2] * 0.0722;
     albedo.assign(mix(albedo, vec3(...R5.buff).mul(dot(albedo, LUMA).div(buffL)), desat));
     return albedo;

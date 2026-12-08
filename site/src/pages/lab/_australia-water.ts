@@ -1204,10 +1204,20 @@ export function mountWater(host: HTMLElement, opts: WaterMountOptions): WaterHan
     setVisible(v: boolean) {
       shown = v;
       canvas.style.visibility = v ? '' : 'hidden';
+      // November 3: the follower stops while the water is hidden, and came back with the progress it stopped at (a
+      // jump out of the open sea to above the plan, then down to the plan: the sea over the plan for a second, closing,
+      // and the rail away). Hidden, it takes the target of the place it is hidden at, as if it had run on there: closed
+      // above the plan, open past the sea. Shown again, it is set only in the open sea (a jump back into it): already
+      // open, as at mount, no opening is played. Anywhere short of that it follows on from where it was: on the way
+      // down the water is shown at the first scroll past the opening's start, and the opening plays from closed.
       if (v) {
         near = true;
+        if (target0() >= 1) fol = { p: 1, v: 0 };
         kick();
-      } else if (!near) releaseFar();
+        return;
+      }
+      fol = { p: target0(), v: 0 };
+      if (!near) releaseFar();
     },
     setNear(v: boolean) {
       if (v === near) return;

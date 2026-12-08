@@ -118,7 +118,7 @@ const SAINTS_SHOWN = false;
 /** The way the view looks, degrees clockwise from north: across the square to its northern arm. */
 const VIEW_BEARING = 0;
 const RAD = Math.PI / 180;
-const SECTIONS = ['palm-sunday', 'st-peters-dome', 'april-21', 'rome-street'];
+const SECTIONS = ['palm-sunday', 'st-peters-dome', 'april-21'];
 /** What the rail's inks are told of the head's grounds: the least luminance painted behind the rail's lines where
  *  the fronds stand (theirs here and the drawn ones over them, both held pale there), and under the cloud. */
 const FROND_LUM = 0.26;
@@ -624,7 +624,7 @@ export function romeShaft(ctx: LightContext): LightHandle {
     const vh = window.innerHeight;
     // the head's lines, the elevation's scale and the stylobate: _rome-head.ts (the fronds and the cloud stand on the same)
     const head = headLayout(ctx.room, skyQ, lite());
-    const romeFoot = photoSpan('rome-street')[1] || docBottom(ctx.section('rome-street'));
+    const romeFoot = photoSpan('april-21')[1] || docBottom(ctx.section('april-21'));
     // (the join into Florence, _join.ts: Rome ends on the head of Florence's track, on a device pixel, in a built lip)
     const flo = LINES.florenceTop();
     const lipped = joinMode() !== 'off' && flo > romeFoot;
@@ -632,7 +632,6 @@ export function romeShaft(ctx: LightContext): LightHandle {
     const [firstTop] = photoSpan('palm-sunday');
     const dome = ctx.section('st-peters-dome');
     const april = ctx.section('april-21');
-    const street = ctx.section('rome-street');
     const palm = ctx.section('palm-sunday');
     const palmTop = docTop(palm);
     const first = Number.isFinite(firstTop) ? firstTop : palmTop;
@@ -654,7 +653,7 @@ export function romeShaft(ctx: LightContext): LightHandle {
       head,
       quiet: [first - 0.35 * vh, first + 0.4 * vh, romeFoot - 0.1 * vh, romeFoot + 0.25 * vh],
       still: [docTop(april) - 0.35 * vh, docTop(april), docBottom(april), docBottom(april) + 0.35 * vh],
-      light: [palmTop + 0.45 * (docBottom(palm) - palmTop), docTop(dome), docTop(april), docTop(street)],
+      light: [palmTop + 0.45 * (docBottom(palm) - palmTop), docTop(dome), docTop(april), docBottom(april)],
     };
   }
 

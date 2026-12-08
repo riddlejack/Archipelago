@@ -84,8 +84,14 @@ OUT = SITE_ISLANDS / "australia"
 M_LAT = 110950.0
 
 CUTS = {
-    # from where he stood for the cover (x 399, z -162) past the thin stack: every rock in his frame
-    "lookout": {"centre": (-38.662818, 143.09934), "size": (850.0, 400.0), "up_bearing": 40.0, "cell": 0.5},
+    # from where he stood for the cover past the thin stack: every rock in his frame. November 6 (Jack, November 5:
+    # "expand out the island ... not the water on either side, but the land. Make it go further inland"): the October
+    # cut (850 x 400 m about -38.662818, 143.09934) grown 90 m inland and 75 m past his lookout, to the clifftop paths,
+    # the boardwalk and the lookout he stood on, short of the Great Ocean Road. The October cut's (x, z) is this one's
+    # (x + 37.5, z - 45) less nothing else: the centre is moved by exactly that, so the old samples are these samples.
+    "lookout": {"centre": (-38.66272455732693, 143.10000325751218), "size": (925.0, 490.0), "up_bearing": 40.0, "cell": 0.5},
+    # (internal) the October cut, baked again to keep its ground inside the grown one (compose_lookout)
+    "october": {"centre": (-38.662818, 143.09934), "size": (850.0, 400.0), "up_bearing": 40.0, "cell": 0.5},
     # round the cover's four stacks (round one's default extent)
     "near": {"centre": (-38.661903, 143.097768), "size": (520.0, 380.0), "up_bearing": 40.0, "cell": 0.5},
 }
@@ -1049,7 +1055,7 @@ def bake_cut(name, out_dir=None, preview_dir=None, log=print):
     out, fix["rubble_cores"] = rubble_cores(out, X, Z, (W_m, D_m), cam, photo["blocks"], LEVEL_2026, cell, log)
 
     # 7d. the mainland's wall made room for the cliff's face at the promontory (cliff/make_face.py)
-    if name == "lookout":
+    if name in ("lookout", "october"):
         out, fix["cliff"] = cliff_carve(out, X, Z, cam, cell, log)
 
     # write the engine's two files and the survey
@@ -1207,9 +1213,85 @@ def _preview(h, cell, zone, towers, gapf, path):
     Image.fromarray((np.clip(rgb, 0, 1) * 255).astype(np.uint8)).save(path)
 
 
+PUBLIC_CUTS = tuple(k for k in CUTS if k != "october")
+# where the October cut lies in the grown one (its x, z = this cut's x + OCTOBER_AT[0], z + OCTOBER_AT[1]), and the band
+# (m) beyond its edges over which the grown bake is brought onto its ground
+OCTOBER_AT = (37.5, -45.0)
+SEAM_M = 30.0
+
+
+def compose_lookout(name="lookout", out_dir=None, preview_dir=None, log=print):
+    """The lookout cut grown inland and past his lookout (November 6) with the October cut's ground kept as it was.
+
+    The bake's walls are not local: sculpt_cliffs widens its band through every slope joined to a steep one, so on the
+    grown slab it set the mainland's wall up to a few metres from where the October bake set it (up to 26 m of height
+    on a vertical wall) and redrew the skirt of the stack by the lookout, whose run had been clipped by the old edge.
+    The cliff's face, the kit's runs and the stacks' meshes are fitted to the October walls, so inside the October
+    rectangle the ground is the October bake's, sample for sample (the centres differ by exactly OCTOBER_AT, on the
+    0.5 m grid), and its stacks.json is the October one moved by OCTOBER_AT. Beyond it the grown bake's own ground,
+    brought onto the October ground at its edge: the October bake's difference from it (nothing on most of the edges;
+    up to 23 m where the cove's wall west of his lookout crosses the far edge) is eased out over SEAM_M beyond them."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as t:
+        oct_dir, grown_dir = Path(t) / "october", Path(t) / "grown"
+        bake_cut("october", oct_dir, None, log=lambda *_: None)
+        bake_cut(name, grown_dir, preview_dir, log)
+
+        def load(d):
+            m = json.loads((d / "heights.json").read_text())
+            q = np.frombuffer((d / "heights.bin").read_bytes(), "<u2").reshape(m["height"], m["width"]).astype(np.float64)
+            return m["min_m"] + q / 65535 * (m["max_m"] - m["min_m"]), m
+        o, mo = load(oct_dir)
+        g, mg = load(grown_dir)
+        cut, oc = CUTS[name], CUTS["october"]
+        cell = cut["cell"]
+        i0 = int(round((cut["size"][0] / 2 - OCTOBER_AT[0] - oc["size"][0] / 2) / cell))
+        j0 = int(round((cut["size"][1] / 2 - OCTOBER_AT[1] - oc["size"][1] / 2) / cell))
+        oh, ow = o.shape
+        if i0 < 0 or j0 < 0 or j0 + oh > g.shape[0] or i0 + ow > g.shape[1]:
+            raise IslandError(f"{name}: the October cut does not lie inside it")
+        if i0 > 0 or j0 + oh < g.shape[0]:
+            raise IslandError(f"{name}: compose_lookout grows the far edge and the +x end only")
+        # the October bake's difference from the grown one, known inside the October rectangle and nothing past the
+        # band, harmonic between (so a wall that crosses an edge obliquely is moved over smoothly, not column by column)
+        import cv2
+        diff = np.zeros_like(g)
+        diff[j0:j0 + oh, i0:i0 + ow] = o - g[j0:j0 + oh, i0:i0 + ow]
+        inside = np.zeros(g.shape, np.uint8)
+        inside[j0:j0 + oh, i0:i0 + ow] = 1
+        far_from = cv2.distanceTransform(1 - inside, cv2.DIST_L2, 5) * cell
+        out = g + harmonic_fill(diff, (far_from > 0) & (far_from < SEAM_M))
+        out[j0:j0 + oh, i0:i0 + ow] = o
+        seam = {"far_edge_step_m": round(float(np.abs(o[0] - g[j0, i0:i0 + ow]).max()), 2),
+                "end_step_m": round(float(np.abs(o[:, -1] - g[j0:j0 + oh, i0 + ow - 1]).max()), 2),
+                "october_cells_differing_in_the_grown_bake": int((np.abs(g[j0:j0 + oh, i0:i0 + ow] - o) > 0.05).sum())}
+        log(f"  the October ground kept inside (cols {i0}..{i0 + ow - 1}, rows {j0}..{j0 + oh - 1}); {seam}")
+
+        lo, hi = float(out.min()), float(out.max())
+        q = np.round((out - lo) / (hi - lo) * 65535).astype("<u2")
+        dest = Path(out_dir) if out_dir else OUT / name
+        dest.mkdir(parents=True, exist_ok=True)
+        (dest / "heights.bin").write_bytes(q.tobytes())
+        meta = dict(mg)
+        meta["min_m"], meta["max_m"] = round(lo, 3), round(hi, 3)
+        meta["bin_sha256"] = hashlib.sha256(q.tobytes()).hexdigest()
+        meta["stand_ins"] = list(mg["stand_ins"]) + [
+            "November 6: the cut grown 90 m inland and 75 m past his lookout (the October cut was 850 x 400 m about "
+            "-38.662818, 143.09934). Inside the October rectangle the ground is the October bake's, sample for sample; "
+            "beyond it the same bake on the grown slab, brought onto it at the edge (pipeline/island_australia.py "
+            "compose_lookout)."]
+        meta["numbers"] = dict(mg["numbers"], october=dict(at_m=list(OCTOBER_AT), **seam))
+        (dest / "heights.json").write_text(json.dumps(meta, indent=2) + "\n")
+        survey = json.loads((oct_dir / "stacks.json").read_text())
+        for st in survey["stacks"]:
+            st["x"], st["z"] = round(st["x"] - OCTOBER_AT[0], 2), round(st["z"] - OCTOBER_AT[1], 2)   # (outlines are radii)
+        (dest / "stacks.json").write_text(json.dumps(survey, separators=(",", ":")) + "\n")
+        log(f"{name}: written to {dest}")
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("--cut", choices=(*CUTS, "all"), default="all")
+    p.add_argument("--cut", choices=(*PUBLIC_CUTS, "all"), default="all")
     p.add_argument("--out", help="write into this folder instead of site/src/islands/australia/<cut>/ (one cut only)")
     p.add_argument("--preview", help="a folder for <cut>.png and the intermediate rasters")
     p.add_argument("--trace-shore", action="store_true", help="print SHORE_2026 again from the cover and the Sentinel-2 scene")
@@ -1217,13 +1299,13 @@ def main(argv=None):
     if args.trace_shore:
         trace_shore()
         return 0
-    names = list(CUTS) if args.cut == "all" else [args.cut]
+    names = list(PUBLIC_CUTS) if args.cut == "all" else [args.cut]
     if args.out and len(names) > 1:
         print("island_australia: --out takes one --cut", file=sys.stderr)
         return 2
     try:
         for n in names:
-            bake_cut(n, args.out, args.preview)
+            (compose_lookout if n == "lookout" else bake_cut)(n, args.out, args.preview)
     except IslandError as e:
         print(f"island_australia: {e}", file=sys.stderr)
         return 1

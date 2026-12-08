@@ -33,6 +33,10 @@
 // Text. Ice passes behind text. Under each line of text near ice a tight, soft veil of the ground's colour
 // (over black ice 0.62 under dark ink, 0.86 under muted ink; 0.45 over cracks alone) keeps it at 4.5:1 or better.
 //
+// The ghost pointer's fractures (Group.ghost; components/room/ghost.ts) are drawn the same way on tiles of their own,
+// in a layer at GHOST_OPACITY over the visitor's, and their windows of black ice at the same strength: a ghost of a
+// crack, which heals in a few seconds (network.ts, GHOST_LINGER).
+//
 // Covers. Where no ice may be seen at all (the sled team's strip), the ground's own colour is laid over the
 // tiles and the windows, feathered at its edge: a fracture that runs under it fades out there with no line,
 // and the fixed frost and spindrift, which lie over this host, pass over it as over any ground.
@@ -41,6 +45,10 @@ import type { Crack, Group, Network } from './network';
 import { rng, mix, noiseTex, grainCanvas, smooth, TEX_N } from './noise';
 
 const T = 256;
+/** the strength the ghost pointer's fractures are seen at (Jack, November 5, 2026: "maybe it's at like half opacity") */
+const GHOST_OPACITY = 0.5;
+/** a ghost's tile's key, above any visitor's (ty * 64 + tx) */
+const GHOST_KEY = 1 << 20;
 /** A cover's feathers (setCover), px: inside the rectangle at its top, and across its left edge and its foot
  * (from OUT px outside to IN px inside). */
 const COVER_TOP = 40;
@@ -130,6 +138,7 @@ interface Tile {
   dpr: number;
   groups: Set<number>;
   grain: CanvasPattern | null;
+  ghost: boolean;
 }
 
 interface CrackPaint {
@@ -195,6 +204,7 @@ class Win {
     const v = document.createElement('canvas');
     v.width = v.height = Math.ceil(this.S * dpr);
     Object.assign(v.style, { position: 'absolute', left: `${this.x0}px`, top: `${this.y0}px`, width: `${this.S}px`, height: `${this.S}px` });
+    if (g.ghost) v.style.opacity = String(GHOST_OPACITY);
     layer.appendChild(v);
     this.view = v;
     this.vg = v.getContext('2d')!;
@@ -655,6 +665,7 @@ export class Painter {
   readonly host: HTMLDivElement;
   private winLayer: HTMLDivElement;
   private tileLayer: HTMLDivElement;
+  private ghostLayer: HTMLDivElement;
   private coverLayer: HTMLDivElement;
   private veilLayer: HTMLDivElement;
   readonly railVeil: HTMLDivElement;
@@ -691,6 +702,8 @@ export class Painter {
     };
     this.winLayer = layer();
     this.tileLayer = layer();
+    this.ghostLayer = layer();
+    this.ghostLayer.style.opacity = String(GHOST_OPACITY);
     this.coverLayer = layer();
     this.veilLayer = layer();
     const parent = before?.parentElement ?? room;
@@ -780,17 +793,17 @@ export class Painter {
   }
 
   // --- tiles ---
-  private tile(tx: number, ty: number): Tile | null {
+  private tile(tx: number, ty: number, ghost: boolean): Tile | null {
     if (tx < 0 || ty < 0 || tx * T >= this.W || ty * T >= this.H) return null;
-    const key = ty * 64 + tx;
+    const key = ty * 64 + tx + (ghost ? GHOST_KEY : 0);
     let t = this.tiles.get(key);
     if (!t) {
       const c = document.createElement('canvas');
       c.width = c.height = Math.round(T * this.dpr);
       Object.assign(c.style, { position: 'absolute', left: `${tx * T}px`, top: `${ty * T}px`, width: `${T}px`, height: `${T}px` });
-      this.tileLayer.appendChild(c);
+      (ghost ? this.ghostLayer : this.tileLayer).appendChild(c);
       const g = c.getContext('2d')!;
-      t = { key, tx, ty, c, g, dpr: this.dpr, groups: new Set(), grain: null };
+      t = { key, tx, ty, c, g, dpr: this.dpr, groups: new Set(), grain: null, ghost };
       this.tiles.set(key, t);
     }
     return t;
@@ -800,14 +813,14 @@ export class Painter {
     t.c.width = t.c.height = 0;
     this.tiles.delete(t.key);
   }
-  private onTiles(x0: number, y0: number, x1: number, y1: number, fn: (t: Tile) => void) {
+  private onTiles(x0: number, y0: number, x1: number, y1: number, ghost: boolean, fn: (t: Tile) => void) {
     const tx0 = Math.max(0, Math.floor(x0 / T));
     const ty0 = Math.max(0, Math.floor(y0 / T));
     const tx1 = Math.floor(x1 / T);
     const ty1 = Math.floor(y1 / T);
     for (let ty = ty0; ty <= ty1; ty++)
       for (let tx = tx0; tx <= tx1; tx++) {
-        const t = this.tile(tx, ty);
+        const t = this.tile(tx, ty, ghost);
         if (!t) continue;
         t.g.setTransform(t.dpr, 0, 0, t.dpr, -tx * T * t.dpr, -ty * T * t.dpr);
         fn(t);
@@ -1039,7 +1052,7 @@ export class Painter {
         }
       }
     }
-    this.onTiles(bx0, by0, bx1, by1, (t) => {
+    this.onTiles(bx0, by0, bx1, by1, c.g.ghost, (t) => {
       const g = t.g;
       t.groups.add(c.g.id);
       p.tiles.add(t.key);
@@ -1177,7 +1190,7 @@ export class Painter {
       }
       deepP.closePath();
     }
-    this.onTiles(p.x0, p.y0, p.x1 + (deep ? 20 : 0), p.y1 + (deep ? 20 : 0), (t) => {
+    this.onTiles(p.x0, p.y0, p.x1 + (deep ? 20 : 0), p.y1 + (deep ? 20 : 0), c.g.ghost, (t) => {
       const g = t.g;
       t.groups.add(c.g.id);
       p.tiles.add(t.key);

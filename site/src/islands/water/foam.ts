@@ -62,6 +62,7 @@ import {
 } from 'three/webgpu';
 import { Fn, If, clamp, float, floor, int, ivec2, length, max, min, mix, screenCoordinate, select, sin, smoothstep, texture, uniform, vec2, vec4 } from 'three/tsl';
 import type { TslNode, WaterLook } from '../types';
+import { warmDraw } from '../warm-pipelines';
 import type { Ripples } from './ripples';
 import type { WindSea } from './windsea';
 import { BREAK_FLOOR, type Solver } from './solver';
@@ -150,6 +151,9 @@ export interface Foam {
   /** The warm start (warm.ts): the field and the film laid from rows in cell order (readback's layout), and WARP's
    *  clock set to the sea's (`time`, seconds), so the surf's sources are read where they were at the bake. */
   restore: (P: Float32Array, M: Float32Array, time?: number) => void;
+  /** Ask for the pipelines of the passes the foam's step draws, ahead and without drawing them (warm-pipelines.ts: the
+   *  reveal's compile, so the sea's first step before the first frame makes none on the page's thread). */
+  warm: () => void;
   dispose: () => void;
 }
 
@@ -615,6 +619,10 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
     readback: () => read(Pt[cur]),
     readbackFilm: () => read(Mt[curM]),
     restore,
+    warm: () => {
+      warmDraw(renderer, qStep, Pt[0]);
+      warmDraw(renderer, qFilm, Mt[0]);
+    },
     dispose: () => {
       for (const t of [...Pt, ...Mt]) t.dispose();
       for (const q of [qStep, qFirst, qFilm, qFilmFirst, qCopy]) (q.material as NodeMaterial).dispose();

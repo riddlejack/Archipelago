@@ -67,7 +67,9 @@
   --font-display: 'Spectral', 'Kit Glyphs Serif', 'Kit Glyphs', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
   --font-text: 'Schibsted Grotesk', 'Kit Glyphs', ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
   --font-prose: var(--font-text); /* the article's running text (Ledger sets the serif) */
-  --font-mono: 'Geist Mono', 'Kit Glyphs', ui-monospace, 'SF Mono', Menlo, monospace;
+  /* Jack, November 22, 2026: the monospace leaves the brand kit. Captions, data and labels set in the text face; numbers
+     line up with tabular figures where they need to. */
+  --font-mono: var(--font-text);
   --font-label-caps: var(--font-mono); /* labels: mono capitals in Paper and Field, the serif's small capitals in Ledger */
   --weight: 400; /* the one weight */
   --weight-display: 400;
@@ -90,7 +92,10 @@
   --lh-h2: 44px;
   --t-h1: 52px;
   --lh-h1: 60px;
-  --t-display: clamp(44px, 4.6vw, 84px);
+  /* a page's title (Hero: About and the project pages). 84 px at Jack's window until November 5, 2026, when he found
+     About's "disproportionately large" and asked for it "somewhere in between where it is right now and the thing that
+     says work" (--t-h2): 64 px from a 1640 px window up, 56 at 1440, 40 on a phone */
+  --t-display: clamp(40px, 3.9vw, 64px);
   --lh-display: 1.04;
   --track-display: -0.018em;
   --track-h: -0.01em;
@@ -151,6 +156,8 @@
   --spring-soft-dur: 1600ms;
   --spring-snap: linear(0, 0.0785, 0.2459, 0.4332, 0.6038, 0.7424, 0.846, 0.918, 0.9646, 0.9922, 1.0067, 1.0129, 1.0141, 1.0127, 1.0102, 1.0076, 1.0052, 1.0034, 1.002, 1.001, 1.0004, 1.0001, 1, 1, 1, 1); /* stiffness 500, damping 36, over --spring-snap-dur: what travels under a pointer (the nav's marker, a link's highlight, a press) */
   --spring-snap-dur: 500ms;
+  --spring-stage: linear(0, 0.079, 0.2483, 0.4389, 0.6132, 0.7548, 0.8601, 0.9324, 0.978, 1.0038, 1.0163, 1.0202, 1.0193, 1.0161, 1.0123, 1.0086, 1.0056, 1.0033, 1.0017, 1.0006, 1, 0.9997, 0.9996, 0.9996, 0.9997, 0.9997, 0.9998, 1); /* stiffness 200, damping 22, over --spring-stage-dur: a tile coming round the Projects stage settles with a 2% give (November 5) */
+  --spring-stage-dur: 850ms;
 
   /* hover, focus and press (round two, October 23, 2026): the grammar the nav, the footer, links, the wordmark and
      buttons share. Colour moves over --dur-1; anything that travels (the marker, the fill, a link's highlight, a
@@ -175,9 +182,10 @@
   --wordmark-size: 22px;
   --wordmark-track: -0.01em;
   --font-nav: 'Nav Fraunces', 'Kit Glyphs Serif', 'Kit Glyphs', 'Iowan Old Style', Georgia, serif;
-  --weight-nav: 500;
+  /* November 5, 2026, Jack: "too small and too thin" beside the 22 px mark: 18 px at 600 (was 16 at 500) */
+  --weight-nav: 600;
   --track-nav: 0.004em;
-  --nav-size: 16px;
+  --nav-size: 18px;
 
   /* inks for words set over a photograph (the homepage's lighthouse): the same on every ground */
   --over-ink: #ffffff;
@@ -521,4 +529,18 @@ html[data-kit='ledger'] [data-ground='dark'] {
       --link-hover-bg: var(--link-hover-soft-p3, var(--link-hover-soft, var(--fig-accent-soft)));
     }
   }
+}
+
+/* ---------------------------------------------------------------- The print (whimsy, November 7, 2026; bead site-h6fs) */
+/* The footer is printed in one ink (components/kit/Footer.astro): the deep blue of the sea under the Formentor
+   lighthouse in his photograph (mallorca-20250406-013; the sea at the horizon samples #012657, lifted a step so the
+   band reads as ink, not night), with the paper drawn over it in the light ground's own white, on either ground.
+   The words on it: the paper at rest a step down (--print-paper-2, 10.6:1 on the ink), the quietest at 7:1. */
+:root,
+[data-ground] {
+  --print-ink: #0f2e66;
+  --print-paper: #fdfcfa;
+  --print-paper-2: rgb(253 252 250 / 0.78);
+  --print-paper-3: rgb(253 252 250 / 0.62);
+  --print-rule: rgb(253 252 250 / 0.5);
 }

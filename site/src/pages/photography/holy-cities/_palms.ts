@@ -114,7 +114,7 @@ export const PALMS_TITLE: [number, number] = [0.88, 1.4];
 /** The title comes and goes over this many ms. */
 const TITLE_RAMP = 200;
 /** The photograph whose minute the scene is blown by: the cardinals, Rome's first. */
-export const PALMS_FIRST = 'rome-first-20250413-007';
+export const PALMS_FIRST = 'rome-first-20250413-017';
 /** The scene's top edge: soft over this share of the window's height, below its track's top. */
 const REVEAL = 0.25;
 /** The turn into the ground comes when the first photograph's top has come this far up the window (screens), and
@@ -801,7 +801,7 @@ export function palmsGround(ctx: LightContext): LightHandle {
 export function fixedPalmsGround(ctx: LightContext): LightHandle {
   const track = ctx.room.querySelector<HTMLElement>('[data-hc-passage="palms"]');
   const april = ctx.section('april-21');
-  const street = ctx.section('rome-street');
+  const street = ctx.section('april-21');
   const none: LightHandle = { relayout() {}, destroy() {} };
   if (!track || !street || new URLSearchParams(location.search).get('palms') === 'off') return none;
   const title = track.querySelector<HTMLElement>('[data-hc-title]');
@@ -810,7 +810,7 @@ export function fixedPalmsGround(ctx: LightContext): LightHandle {
   const said = announce(title, { ramp: TITLE_RAMP, until: () => (dismissed ? -Infinity : geo.top + (PALMS_TITLE[1] + 0.08 - 1) * geo.vh) });
   const column = ctx.room.querySelector<HTMLElement>('.scroll');
   const stopEl = april?.querySelector<HTMLElement>('.visit__label') ?? april;
-  const SECTIONS = ['palm-sunday', 'st-peters-dome', 'april-21', 'rome-street'];
+  const SECTIONS = ['palm-sunday', 'st-peters-dome', 'april-21'];
   let suns: Record<string, PalmsSun> = {};
   try { suns = JSON.parse(title?.dataset.suns ?? '{}'); } catch { /* the wind is then the first photograph's hour */ }
 

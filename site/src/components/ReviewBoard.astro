@@ -1,0 +1,19 @@
+---
+// Jack's review switchboard (November 7, 2026, bead site-7mu0; review/board.ts): rendered by SiteHead only where
+// lib/devtools.ts REVIEW_BOARD is on, and its chunk imported only behind the same constant, so a PUBLISH=1 build
+// (production, the https preview) has neither the script nor the registry. The panel starts in the first idle moment after the page's own modules.
+---
+
+<script>
+  import { REVIEW_BOARD } from '../lib/devtools';
+
+  if (REVIEW_BOARD) {
+    const go = (): void => {
+      void import('../review/board').then((m) => m.start());
+    };
+    // once the page's own modules have started (this one is deferred like them), in the first idle moment
+    const idle = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+    if (idle) idle(go, { timeout: 800 });
+    else setTimeout(go, 200);
+  }
+</script>

@@ -161,6 +161,40 @@ export const CARRITX: Species = {
   sources: { blade: TARGETS.carritx.from, dry: '004@1242 the skirt\'s dead blades: straw' },
 };
 
+/** (?flora=1, round two) the tussock's finer blades (lab: ?tussockFine=0 for round one's 1,200 at 1.1-1.8 mm) */
+const TUSSOCK_FINE = typeof location === 'undefined' || new URLSearchParams(location.search).get('tussockFine') !== '0';
+/** (?flora=1, round three) round two's tussock as it was (lab: ?tussockR2=1; maquis-kit.ts R2) */
+const TUSSOCK_R2 = typeof location !== 'undefined' && new URLSearchParams(location.search).get('tussockR2') === '1';
+/** (?flora=1, round three, lab) the tussock's blades by hand: ?tussockBlades=perWidth,least,most,narrowest mm,widest mm */
+const TUSSOCK_BLADES = (() => {
+  const v = (typeof location === 'undefined' ? '' : new URLSearchParams(location.search).get('tussockBlades') ?? '').split(',').map(Number);
+  return v.length === 5 && v.every(Number.isFinite) ? { perWidth: v[0], least: v[1], most: v[2], width: [v[3] / 1000, v[4] / 1000] as [number, number] } : null;
+})();
+/** (?flora=1, the Mallorca ground lane, November 19: maquis-kit.ts FLORA) Carritx as his phone footage shows it where
+ *  the tussocks are the ground's own plant, on the knoll and summit by his tripod (357F, 1658, 4CA, A6F1): a dense
+ *  fountain, near solid at 3 m, of fine arching blades in a grey-green (his lit blades 104,115,91) with straw-gold outer
+ *  leaves and tips (186,168,113), a tenth to a quarter of them dead (round two). Twice CARRITX's blades at half their width, so a
+ *  tussock is a mass of fine blades close by and, thinned in the middle distance, keeps strands rather than straps
+ *  (the kit widens a thinned blade by its count's square root to the 1.8: at CARRITX's 4-7 mm a tussock 30 m from the
+ *  orbit drew as a green agave). Blade albedos before the island's grade (maquis-kit.ts GRADE, which cuts blue a fifth). */
+export const CARRITX_TUSSOCK: Species = {
+  ...CARRITX,
+  name: 'carritx-tussock',
+  // (round two: twice the blades at 0.6 of the width. The kit keeps a tussock's blade cover as it thins it, each kept
+  // blade widened by the share dropped, so at 20 to 60 m a 1,200-blade tussock stood as a star of a dozen wide straps;
+  // with its own budget not binding there (mountKitMaquis), more and finer blades keep it a soft fountain.)
+  // (round three: 1,600 a metre (1,100-2,000 a plant) at 0.9-1.4 mm, two thirds of round two's blades at a third more
+  // width: a tussock within 12 m keeps every blade it has, and at 3 m round two's 2,400 sub-millimetre blades were
+  // what the frame paid for; past 12 m the tussocks' DETAIL of 1 keeps as many as round two kept (maquis-kit.ts))
+  tuft: { ...CARRITX.tuft!, blades: TUSSOCK_BLADES ?? (!TUSSOCK_FINE ? { perWidth: 1200, least: 800, most: 1500, width: [0.0011, 0.0018] }
+    : TUSSOCK_R2 ? { perWidth: 2400, least: 1600, most: 3000, width: [0.00066, 0.0011] } : { perWidth: 1600, least: 1100, most: 2000, width: [0.0009, 0.0014] }) },
+  // (round two: green fountains with straw only at the tips and in the dead outer leaves at the base, as his 357F t2.5;
+  // round one's a quarter to a half dead, in a pale straw, read as a field of dry straw from the resting view)
+  sizes: { ...CARRITX.sizes, dead: [[0.5, 0.08, 0.16], [1, 0.16, 0.26]] },
+  colours: { ...CARRITX.colours, blade: [[56, 68, 52], [140, 152, 118]], dry: [[120, 108, 72], [186, 168, 113]] },
+  sources: { blade: 'his 357F and 1658 tussocks: lit blades #68735b, straw tips #baa871 (REFERENCE-A, PLANTS.md section 2), before the cape grade', dry: 'the same frames\' straw-gold outer leaves' },
+};
+
 /** The spiny cushions of the crevices and the crest edge: Launaea cervicornis (socarrell), Astragalus balearicus
  *  (eixorba-rates negre), Teucrium (eixorba-rates blanc). One species for the three: a tight hemispherical cushion
  *  0.05-0.3 m tall and 0.2-0.8 m across of zigzag spiny twigs, small grey to grey-green leaves pressed among them. */

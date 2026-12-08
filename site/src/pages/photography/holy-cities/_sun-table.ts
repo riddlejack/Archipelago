@@ -48,7 +48,7 @@ export interface SunRow {
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const COMPASS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+const COMPASS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
 
 /** "south-east" for an azimuth: the nearest of eight directions. */
 export const compassWord = (azimuth: number) => COMPASS[Math.round((((azimuth % 360) + 360) % 360) / 45) % 8];
@@ -63,8 +63,8 @@ export function sunWords(azimuth: number, altitude: number): string {
 }
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-/** "13 April 2025, 10:42" from "2025-04-13T10:42:07+02:00". */
-const whenText = (local: string) => `${Number(local.slice(8, 10))} ${MONTHS[Number(local.slice(5, 7)) - 1]} ${local.slice(0, 4)}, ${local.slice(11, 16)}`;
+/** "April 13, 2025, 10:42" from "2025-04-13T10:42:07+02:00". */
+const whenText = (local: string) => `${MONTHS[Number(local.slice(5, 7)) - 1]} ${Number(local.slice(8, 10))}, ${local.slice(0, 4)}, ${local.slice(11, 16)}`;
 /** "+02:00" → minutes. */
 const zoneMin = (local: string) => {
   const m = local.match(/([+-])(\d\d):(\d\d)$/);

@@ -25,11 +25,10 @@ const parts = LAYOUT.filter((p) => p.name);
 const here = new Set(['hallstatt', 'hallstatt-february']);
 
 const stack = get(PHOTO.stack);
-const dawn: string[][] = [[PHOTO.mistVillage], [PHOTO.ferry, PHOTO.rays]];
+const dawn: string[][] = [[PHOTO.mistVillage], [PHOTO.firstLight]];
 const february: string[][] = [
   [PHOTO.cliff, PHOTO.restaurant, PHOTO.slope, PHOTO.houses],
-  [PHOTO.jack, PHOTO.shoreline],
-  [PHOTO.basin, PHOTO.dusk],
+  [PHOTO.jack, PHOTO.dusk],
 ];
 const ar = (p: Photo) => p.width / p.height;
 /** a cell's share of the column, for the browser's choice of rendition */

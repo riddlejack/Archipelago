@@ -97,11 +97,12 @@ function quadN(a: V3, b: V3, c: V3, d: V3, n: V3, u = 1, v = 1): Mesh {
 
 /** A wall standing on a run from y0 to y1 with square openings left out, each a real recess: its sill, head and
  *  jambs go into `stone` and its back, `depth` behind the face, into `dark` (or into `stone` for a niche). */
-export function ribbon(run: Run, y0: number, y1: number, holes: Hole[], stone: Mesh, dark: Mesh, depth = 0.8): void {
+export function ribbon(run: Run, y0: number, y1: number, holes: Hole[], stone: Mesh, dark: Mesh, depth = 0.8, cell: [number, number] = [2.4, 1.7]): void {
   const hs = holes.filter((h) => h.s1 > h.s0 && h.s0 > 1e-3 && h.s1 < run.L - 1e-3 && h.y0 >= y0 - 1e-6 && h.y1 <= y1 + 1e-6);
-  // (cut to cells of at most 2.4 by 1.7 m, so that what is reckoned per vertex, the stone's shelter, has somewhere to lie)
-  const ss = finer(cuts([...run.S, ...hs.flatMap((h) => [h.s0, h.s1])]), 2.4);
-  const ys = finer(cuts([y0, y1, ...hs.flatMap((h) => [h.y0, h.y1])]), 1.7);
+  // (cut to cells of at most 2.4 by 1.7 m, so that what is reckoned per vertex, the stone's shelter, has somewhere to lie;
+  // the façade's front finer, `cell`, so its shelter under each ledge and beside each column is drawn as it falls)
+  const ss = finer(cuts([...run.S, ...hs.flatMap((h) => [h.s0, h.s1])]), cell[0]);
+  const ys = finer(cuts([y0, y1, ...hs.flatMap((h) => [h.y0, h.y1])]), cell[1]);
   const st = ss.map((s) => run.at(s));
   const m = new Mesh();
   const id = new Map<number, number>();
@@ -159,21 +160,22 @@ export function sheet(pts: V3[], toward: V3): Mesh {
  *  surface (metres) at each height, for an order `H` high (the mouldings keep the proportion they have on the
  *  27.48 m order). The base is the Attic one on its plinth (two rounds with a hollow between); the capital is the
  *  bell with its two rows of leaves and the scrolls' flare under the abacus, as turned rings: no leaf is carved. */
-function orderTemplate(H: number): { base: P2[]; y0: number; y1: number; bell: P2[]; abacus: [number, number]; k: number } {
-  const k = H / 27.48;
+/** (`plinth`: the height of the block under the base's rounds, where the order stands on plinths of its own; else the base's own low one.) */
+function orderTemplate(H: number, plinth?: number): { base: P2[]; y0: number; y1: number; bell: P2[]; abacus: [number, number]; k: number; pl: number } {
+  const k = plinth === undefined ? H / 27.48 : (H - plinth) / 27.48, pl = plinth ?? 0.62 * k, up = pl - 0.62 * k;
   const base = new Path2(0.27 * k, 0.62 * k).round(0.14 * k, 0.32 * k, 5).round(-0.07 * k, 0.2 * k, 3).to(0.22 * k, 1.14 * k).round(0.1 * k, 0.22 * k, 4).to(0.09 * k, 1.36 * k).by(0, 0.07 * k).quarter(-0.09 * k, 0.14 * k, 'h', 3);
-  const y0 = 1.57 * k, y1 = H - 3.25 * k;
+  const y0 = 1.57 * k + up, y1 = H - 3.25 * k;
   // (out from the shaft's surface at its head, up from the astragal's foot)
   const bell: P2[] = [[0, 0], [0.09, 0.07], [0.09, 0.15], [0.02, 0.2], [0.05, 0.45], [0.16, 0.8], [0.26, 1.0], [0.3, 1.1], [0.25, 1.2], [0.2, 1.3], [0.27, 1.65], [0.4, 1.93], [0.47, 2.07], [0.41, 2.18], [0.42, 2.4], [0.64, 2.72]];
-  return { base: base.pts, y0, y1, bell: bell.map(([o, y]) => [o * k, y1 + y * k] as P2), abacus: [y1 + 2.74 * k, H], k };
+  return { base: base.pts.map(([o, y]) => [o, y + up] as P2), y0, y1, bell: bell.map(([o, y]) => [o * k, y1 + y * k] as P2), abacus: [y1 + 2.74 * k, H], k, pl };
 }
 
 /** The giant pilaster: a plinth and its Attic base, the shaft standing `proj` off the wall, the capital's bell and
  *  the abacus over it. Built with the wall behind x = 0 and its width along z. */
-export function pilaster(w: number, H: number, proj: number, carved = false): Mesh {
-  const t = orderTemplate(H), k = t.k, hw = w / 2;
+export function pilaster(w: number, H: number, proj: number, carved = false, plinth?: number): Mesh {
+  const t = orderTemplate(H, plinth), k = t.k, hw = w / 2;
   const bell = carved ? carvedBell(t.y1, k) : t.bell;
-  const prof: P2[] = [[0.42 * k, 0], [0.42 * k, 0.62 * k], ...t.base, [0, t.y1], ...bell.slice(1)];
+  const prof: P2[] = [[0.42 * k, 0], [0.42 * k, t.pl], ...t.base, [0, t.y1], ...bell.slice(1)];
   const m = awayFrom(sweepPlan(prof, [[0, -hw], [proj, -hw], [proj, hw], [0, hw]]), [-1, H / 2, 0]);
   const a = 0.74 * k;
   m.add(box(0, t.abacus[0], -hw - a, proj + a, H, hw + a, ['x-', 'y+']));
@@ -189,8 +191,8 @@ function carvedBell(y1: number, k: number): P2[] {
 }
 
 /** A carved capital's vertex, how far out from its bell (NaN off the capital): for capitalSoot. */
-export function capitalDepth(kind: 'column' | 'pilaster', size: number, H: number, proj = 0): (x: number, y: number, z: number) => number {
-  const t = orderTemplate(H), k = t.k;
+export function capitalDepth(kind: 'column' | 'pilaster', size: number, H: number, proj = 0, plinth?: number): (x: number, y: number, z: number) => number {
+  const t = orderTemplate(H, plinth), k = t.k;
   return (x, y, z) => {
     const h = y - t.y1;
     if (h < 0.2 * k || y > t.abacus[0] - 0.02 * k) return NaN;
@@ -202,14 +204,14 @@ export function capitalDepth(kind: 'column' | 'pilaster', size: number, H: numbe
 /** A column of the giant order: the square plinth and the Attic base, the shaft with its entasis (straight for a
  *  third, then drawn in to 0.86 of the foot's diameter), the astragal, the capital's bell and its abacus, whose
  *  four sides bow in between its horns. `d` across at the foot, `H` high over all. */
-export function column(d: number, H: number, segments = 20, carved = false): Mesh {
-  const r = d / 2, t = orderTemplate(H), k = t.k, rTop = r * 0.86;
+export function column(d: number, H: number, segments = 20, carved = false, plinth?: number): Mesh {
+  const r = d / 2, t = orderTemplate(H, plinth), k = t.k, rTop = r * 0.86;
   const prof: P2[] = t.base.map(([o, y]) => [r + o, y] as P2);
   for (let q = 0; q <= 8; q++) { const u = q / 8; prof.push([r - (r - rTop) * Math.pow(Math.max(0, (u - 0.33) / 0.67), 1.8), lerp(t.y0, t.y1, u)]); }
   for (const [o, y] of (carved ? carvedBell(t.y1, k) : t.bell).slice(1)) prof.push([rTop + o, y]);
   const m = lathe(prof, { segments, crease: 40 });
   const pl = r + 0.42 * k;
-  m.add(box(-pl, 0, -pl, pl, 0.62 * k, pl, ['y-']));
+  m.add(box(-pl, 0, -pl, pl, t.pl, pl, ['y-']));
   // the abacus: a square of half-side a whose sides bow in by b, its horns cut short
   const a = rTop + 0.52 * k, b = 0.14 * k, horn = rTop + 0.86 * k, poly: P2[] = [];
   for (let q = 0; q < 40; q++) {
@@ -306,26 +308,28 @@ function gridSurface(m: Mesh, P: V3[][], side: number, outward: V3): void {
  *  `lean` and its tip curling forward and down: lobed and serrated along its edges, a raised rib down its middle,
  *  its edges drawn back to the bell. A front and a back (the back seen from below where the tip curls away). */
 function leaf(m: Mesh, B: Bell, c: number, h0: number, L: number, w: number, lean: number, k: number): void {
-  const nu = 16, nv = 10, front: V3[][] = [], back: V3[][] = [];
+  const nu = 24, nv = 10, front: V3[][] = [], back: V3[][] = [];
   for (let j = 0; j <= nv; j++) {
     const t = j / nv;
     // the outline: widest a little above the middle, deeply lobed (four lobes a side), the tip still half as wide
     // where it rolls over
+    // (round 2, November 24: his leaves stand up close to the bell, tall and packed, each cut into five deep fingers
+    // whose grooves run up it, the tips rolling out in pale tufts; round 1's were smooth wide petals that read as a cup)
     const env = Math.pow(Math.sin(Math.PI * (0.12 + 0.8 * t)), 0.5);
-    const lobe = 0.62 + 0.38 * Math.pow(Math.abs(Math.sin(t * Math.PI * 4.5)), 0.5);
+    const lobe = 0.48 + 0.52 * Math.pow(Math.abs(Math.sin(t * Math.PI * 4.5)), 0.6);
     const half = Math.max(0.02 * k, w * env * lobe);
     // the tip hooks forward and down, as his leaves do
-    const tip = Math.max(0, (t - 0.62) / 0.38);
+    const tip = Math.max(0, (t - 0.6) / 0.4);
     const h = h0 + L * t - 0.3 * L * tip * tip;
-    const d = 0.03 * k + lean * Math.pow(t, 1.4) + 0.9 * lean * tip * tip;
+    const d = 0.03 * k + lean * Math.pow(t, 1.3) + 1.1 * lean * tip * tip;
     const fr: V3[] = [], bk: V3[] = [];
     for (let i = 0; i <= nu; i++) {
       const s = (i / nu) * 2 - 1;
       // the edges drawn back toward the bell, the fingers of each lobe pressed into channels, the rib proud
-      const groove = 0.075 * k * (0.5 + 0.5 * Math.cos(s * Math.PI * 3)) * Math.min(1, t * 4) * (1 - 0.6 * tip);
+      const groove = 0.11 * k * (0.5 + 0.5 * Math.cos(s * Math.PI * 5)) * Math.min(1, t * 4) * (1 - 0.5 * tip);
       const dd = d - 0.13 * k * s * s * (1 - 0.7 * tip) - groove + 0.05 * k * Math.exp(-(s * s) / 0.02) * (1 - t);
       fr.push(B.at(s * half, h - 0.08 * k * s * s * t, Math.max(0.005 * k, dd), c));
-      if (i % 2 === 0) bk.push(B.at(s * half * 0.92, h - 0.08 * k * s * s * t - 0.04 * k, Math.max(0.0, d - 0.13 * k * s * s - 0.06 * k), c));
+      if (i % 3 === 0) bk.push(B.at(s * half * 0.92, h - 0.08 * k * s * s * t - 0.04 * k, Math.max(0.0, d - 0.13 * k * s * s - 0.06 * k), c));
     }
     front.push(fr);
     back.push(bk);
@@ -387,12 +391,14 @@ function carving(B: Bell, k: number, round: boolean, faceHalf: number, abacusOut
     for (let q = 0; q < 8; q++) { lowAt.push((q * Math.PI) / 4); highAt.push(((q + 0.5) * Math.PI) / 4); }
   }
   const W = round ? 0 : faceHalf;
+  // (round 2: the lower row's foot lifted off the astragal, 0.1 to 0.28: the leaves' feet sat in the bead and the bake
+  // drew a hard black ring there)
   if (round) {
-    for (const a of lowAt) leaf(m, B, a, 0.1 * k, 1.35 * k, 0.56 * k, 0.3 * k, k);
-    for (const a of highAt) leaf(m, B, a, 0.6 * k, 1.75 * k, 0.54 * k, 0.4 * k, k);
+    for (const a of lowAt) leaf(m, B, a, 0.28 * k, 1.25 * k, 0.5 * k, 0.24 * k, k);
+    for (const a of highAt) leaf(m, B, a, 0.72 * k, 1.7 * k, 0.48 * k, 0.3 * k, k);
   } else {
-    for (const z of [-W + 0.3 * k, 0, W - 0.3 * k]) leaf(m, B, z, 0.1 * k, 1.35 * k, z === 0 ? 0.54 * k : 0.38 * k, 0.3 * k, k);
-    for (const z of [-W / 2, W / 2]) leaf(m, B, z, 0.6 * k, 1.75 * k, 0.54 * k, 0.4 * k, k);
+    for (const z of [-W + 0.3 * k, 0, W - 0.3 * k]) leaf(m, B, z, 0.28 * k, 1.25 * k, z === 0 ? 0.5 * k : 0.38 * k, 0.24 * k, k);
+    for (const z of [-W / 2, W / 2]) leaf(m, B, z, 0.72 * k, 1.7 * k, 0.48 * k, 0.3 * k, k);
   }
   // each face: its frame (outward n, along t), the two corner volutes and the two helices from the caulicoli
   const faces: { n: V3; t: V3; base: number }[] = round

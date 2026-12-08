@@ -1,0 +1,27 @@
+{
+  "id": "cap-formentor",
+  "title": "Cap de Formentor, Mallorca",
+  "subtitle": "39.9540, 3.1980 \u00b7 5 km slab",
+  "utc": "2025-05-12T18:15:00Z",
+  "centre": {
+    "lat": 39.954,
+    "lon": 3.198
+  },
+  "up_bearing_deg": 45.0,
+  "elevation_range_m": [
+    -42.4,
+    355.6
+  ],
+  "has_water": true,
+  "weather": {
+    "source": "Open-Meteo Historical Weather API (ECMWF IFS, CC BY 4.0)",
+    "utc": "2025-05-12T18:15:00Z",
+    "temperature_c": 17.7,
+    "cloud_cover_pct": 15,
+    "wind_speed_kmh": 4.6,
+    "wind_direction_deg": 193,
+    "precipitation_mm": 0.0
+  },
+  "heights_bin": "/_islands/custom/cap-formentor/heights.bin",
+  "heights_json": "/_islands/custom/cap-formentor/heights.json"
+}

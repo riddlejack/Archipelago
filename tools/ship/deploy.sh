@@ -10,10 +10,10 @@
 #
 # Once, before the first deploy (Jack's account): `npx wrangler login` (a browser window: Allow), then
 # `npx wrangler pages project create jackriddle --production-branch production`, then the preview's user and password
-# as secrets of the project's preview environment (each command asks for the value; a deploy made before they are set
-# answers 503 until the next preview deploy):
-#   npx -y wrangler@4 pages secret put PREVIEW_USER --project-name jackriddle --env preview
-#   npx -y wrangler@4 pages secret put PREVIEW_PASSWORD --project-name jackriddle --env preview
+# as secrets of the project's preview environment (a deploy made before they are set answers 503 until the next
+# preview deploy). Wrangler 4's `pages secret put` has no --env (checked November 10, 2026: it sets production's), so
+# set them in the dashboard: Workers & Pages > jackriddle > Settings > Variables and Secrets, the Preview environment,
+# type Secret, PREVIEW_USER and PREVIEW_PASSWORD.
 #
 # Steps:
 #   1. the ship build of REF (default main): tools/ship/review-build.sh with MODE, in its own worktree ($WORK/tree); a
@@ -25,13 +25,19 @@
 #   4. tools/ship/cut.mjs: the upload, without the lab pages, the superseded Hallstatt page and the island files no
 #      visit fetched and no code names; robots.txt by kind, and for production the sitemap. For a preview, the
 #      password: tools/ship/functions copied to $WORK/preview/functions, beside the upload (Wrangler compiles
-#      ./functions of the folder it runs in, never one inside the folder it uploads); a production deploy has none;
+#      ./functions of the folder it runs in, never one inside the folder it uploads); both kinds also get
+#      tools/ship/functions-live (GET /api/github, the footer's GitHub graph fresh from GitHub, November 6; and the films'
+#      byte ranges, November 21: Pages answers a Range on a static file with the whole file, which Safari will not play,
+#      so _media-range.js slices video and audio, sized from media-sizes.json written here from the upload). Production
+#      gets _routes.json in the upload so Functions run only for /api/* and *.mp4, *.webm, *.m4a; the preview's password
+#      runs on every request;
 #   5. the cut served (PORT_B) and visited again; tools/ship/cut-check.mjs fails the deploy on any failed request, on a
 #      file the first visits fetched that the cut lacks, on an exception only the cut throws, on a dev host in a
 #      shipped file;
 #   6. no file over Pages' 25 MiB, fewer than 20,000 files, no .dev.vars or .env in the upload;
-#   7. preview: tools/ship/gate-check.mjs, the password checked with `wrangler pages dev` here (PORT_B, a throwaway
-#      password); production: no functions folder;
+#   7. tools/ship/gate-check.mjs with `wrangler pages dev` here (PORT_B): preview, the password (a throwaway one) and the
+#      films' ranges behind it; production (--production), no password anywhere, the films' ranges, and no function but
+#      functions-live's;
 #   8. `wrangler pages deploy upload`, run in $WORK/<kind> (not with --dry-run); before it, with a media host, the
 #      files over the limit up to its bucket (tools/ship/media-up.sh), so no page names a film the bucket lacks.
 # The media host (October 30, 2026; tools/ship/MEDIA-HOST.md): Pages takes no file over 25 MiB on any plan. After the
@@ -110,7 +116,15 @@ timeout 1200 node "$HERE/fetched.mjs" "http://127.0.0.1:$PORT_A" "$O/fetched"
 
 echo "3. the cut"
 node "$HERE/cut.mjs" "$D" "$O/fetched" "$U" --kind "$KIND"
-if [[ $KIND == preview ]]; then cp -R "$HERE/functions" "$F"; fi
+# the functions: /api/github and the films' byte ranges on both (functions-live), and the preview's password (its
+# _middleware.js replaces production's, and serves the same ranges behind the password)
+mkdir -p "$F" && cp -R "$HERE/functions-live/." "$F/"
+[[ $KIND == preview ]] && cp -R "$HERE/functions/." "$F/"
+node "$HERE/preview-media-sizes.mjs" "$U" "$F/media-sizes.json"
+if [[ $KIND == production ]]; then
+  # Functions only where they are needed: every other request is a static file, never a counted invocation
+  print -r -- '{"version":1,"include":["/api/*","/*.mp4","/*.webm","/*.m4a"],"exclude":[]}' >"$U/_routes.json"
+fi
 
 echo "4. the cut visited and checked"
 serve $PORT_B "$U"
@@ -128,10 +142,15 @@ secret=$(find "$U" \( -name .dev.vars -o -name '.env*' \) -print)
 echo "upload: $n files, $(du -sh "$U" | cut -f1) on disk; what was left out: $O/upload-CUT.txt"
 
 if [[ $KIND == preview ]]; then
-  echo "6. the password (wrangler pages dev, here)"
+  echo "6. the password and the films' ranges (wrangler pages dev, here)"
   node "$HERE/gate-check.mjs" "$O" "$PORT_B" "$ISLANDS_HREF"
 else
-  [[ ! -e "$F" ]] || { echo "a production deploy carries no function: $F" >&2; exit 1; }
+  # production carries functions-live and nothing else: never the preview's password
+  extra=$(cd "$F" && find . -type f ! -path ./api/github.js ! -path ./_middleware.js ! -path ./_media-range.js ! -path ./media-sizes.json)
+  [[ -z "$extra" ]] || { echo "a production deploy carries only functions-live; also in $F:" >&2; echo "$extra" >&2; exit 1; }
+  cmp -s "$F/_middleware.js" "$HERE/functions-live/_middleware.js" || { echo "production's _middleware.js is not functions-live's" >&2; exit 1; }
+  echo "6. the films' ranges, no password (wrangler pages dev, here)"
+  node "$HERE/gate-check.mjs" "$O" "$PORT_B" "$ISLANDS_HREF" --production
 fi
 
 if (( DRY )); then
@@ -143,15 +162,15 @@ if (( nm )) && [[ -n $MEDIA_BASE ]]; then
   "$HERE/media-up.sh" "$O/media" "$MEDIA_BUCKET"
 fi
 echo "7. upload"
-cd "$O"   # ./functions here is the preview's password; production's folder has none
+cd "$O"   # ./functions here: /api/github on both, and the preview's password
 npx -y wrangler@4 pages deploy upload --project-name "$PROJECT" --branch "$KIND" --commit-dirty=true \
   --commit-hash "$(git -C "$WORK/tree" rev-parse HEAD)" --commit-message "$(git -C "$WORK/tree" log -1 --format=%s | cut -c1-200)"
-film=$(cd "$U" && find _islands -name '*.mp4' | head -1)
+film=$(cd "$U" && find _islands -name '*.mp4' -print -quit)
 auth=""; [[ $KIND == preview ]] && auth="-u '<user>:<password>' "
 echo "then, on the address Wrangler printed: a film's range must answer 206 (Safari plays a <video> only so):"
 echo "  curl -s -o /dev/null -D - $auth-H 'Range: bytes=0-1' <address>/$film | grep -i 'HTTP/\|content-range'"
 if (( nm )) && [[ -n $MEDIA_BASE ]]; then
-  big=$(cd "$O/media" && find . -type f | head -1 | cut -c2-)
+  big=$(cd "$O/media" && find . -type f -print -quit | cut -c2-)
   echo "and the media host must answer the site's origin (the films are fetched with CORS):"
   echo "  curl -s -o /dev/null -D - -H 'Origin: https://jackriddle.com' $MEDIA_BASE$big | grep -i 'HTTP/\|access-control-allow-origin'"
 fi

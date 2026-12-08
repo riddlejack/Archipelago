@@ -36,7 +36,7 @@ const payload: StagePayload = { autoplay: STAGE_AUTOPLAY, holdFirst: HOLD_FIRST_
 const json = JSON.stringify(payload).replace(/</g, '\\u003c');
 // A door leads to its room; a photograph in place opens large (with scripts off, its full-size file, as in a room).
 const hrefOf = (s: (typeof list)[number]) => (s.cover.kind === 'door' ? s.cover.href! : s.largest.webp);
-const enterWords = (s: (typeof list)[number], i: number) => (i === 0 ? `Enter ${s.cover.title}` : 'Enter');
+const enterWords = (s: (typeof list)[number], i: number) => (i === 0 ? `Enter ${s.cover.roomTitle}` : 'Enter');
 // A cover's line is "place · dates": where it has to wrap (under its photograph on a phone), it wraps between the
 // two, never inside the dates.
 const lineParts = (line: string): [string, string] => {
@@ -132,7 +132,7 @@ const pick = (lines: string[], inner = false): string =>
               class="photo__open"
               href={hrefOf(s)}
               data-open={s.cover.kind === 'photo' ? s.cover.id : undefined}
-              aria-label={s.cover.kind === 'door' ? `Enter ${s.cover.title}` : `${s.alt}, open full size`}
+              aria-label={s.cover.kind === 'door' ? `Enter ${s.cover.roomTitle}` : `${s.alt}, open full size`}
             >
               <span class="photo__frame" style={`aspect-ratio:${s.frame};background:${s.cover.photo.renditions.lqip_hex}`}>
                 <picture>

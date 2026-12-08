@@ -1,0 +1,242 @@
+{
+ "room": "abisko",
+ "at": "2026-11-29T18:47:15-06:00",
+ "sections": {
+  "opener": [
+   {
+    "kind": "photo",
+    "id": "abisko-20250324-012"
+   }
+  ],
+  "lights": [
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "abisko-20250324-014"
+     },
+     {
+      "id": "abisko-20250320-004"
+     },
+     {
+      "id": "abisko-20250324-016"
+     }
+    ]
+   },
+   {
+    "kind": "photo",
+    "id": "abisko-20250324-013"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "abisko-20250320-003"
+     },
+     {
+      "id": "abisko-20250320-002"
+     },
+     {
+      "slot": "clip-lights",
+      "ar": 1.5686
+     }
+    ]
+   },
+   {
+    "kind": "slot",
+    "name": "story-hunt"
+   },
+   {
+    "kind": "slot",
+    "name": "sky-lights"
+   }
+  ],
+  "day": [
+   {
+    "kind": "label",
+    "text": "Ice fishing on Torneträsk · Duortnosjávri"
+   },
+   {
+    "kind": "photo",
+    "id": "abisko-20250321-007"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "abisko-20250321-008"
+     },
+     {
+      "id": "abisko-20250321-006"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "photo",
+    "id": "abisko-20250321-009"
+   },
+   {
+    "kind": "photo",
+    "id": "abisko-20250321-010"
+   },
+   {
+    "kind": "slot",
+    "name": "story-lake"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "abisko-20250321-011"
+     },
+     {
+      "id": "abisko-20250322-007"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "photo",
+    "id": "abisko-20250322-009"
+   },
+   {
+    "kind": "label",
+    "text": "The lake by afternoon"
+   },
+   {
+    "kind": "photo",
+    "id": "abisko-20250322-006"
+   },
+   {
+    "kind": "label",
+    "text": "The dogs"
+   },
+   {
+    "kind": "slot",
+    "name": "team"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "abisko-20250324-015"
+     },
+     {
+      "id": "abisko-20250324-005"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "photo",
+    "id": "abisko-20250324-018"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "abisko-20250324-002"
+     },
+     {
+      "id": "abisko-20250324-003"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "abisko-20250324-011"
+     },
+     {
+      "id": "abisko-20250324-006"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "photo",
+    "id": "abisko-20250324-019"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "abisko-20250324-009"
+     },
+     {
+      "id": "abisko-20250324-004"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "abisko-20250324-010"
+     },
+     {
+      "id": "abisko-20250324-008"
+     },
+     {
+      "id": "abisko-20250323-006"
+     }
+    ]
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "slot": "clip-sled-1",
+      "ar": 1.7778
+     },
+     {
+      "slot": "clip-sled-2",
+      "ar": 1.7778
+     }
+    ]
+   },
+   {
+    "kind": "label",
+    "text": "Snowmobiles"
+   },
+   {
+    "kind": "photo",
+    "id": "abisko-20250323-013"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "abisko-20250323-011"
+     },
+     {
+      "id": "abisko-20250323-009"
+     },
+     {
+      "id": "abisko-20250323-012"
+     }
+    ]
+   },
+   {
+    "kind": "photo",
+    "id": "abisko-20250323-010"
+   }
+  ],
+  "ending": [
+   {
+    "kind": "slot",
+    "name": "sky-ending"
+   }
+  ],
+  "colophon": [
+   {
+    "kind": "slot",
+    "name": "colophon"
+   }
+  ]
+ }
+}

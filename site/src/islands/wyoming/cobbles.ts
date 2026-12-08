@@ -27,13 +27,14 @@ import { DataTexture, Float32BufferAttribute, Frustum, InstancedBufferGeometry, 
 import * as TSL from 'three/tsl';
 import { setInstances } from '../kit/plants/batch';
 import { shade } from './bar';
+import { driftShadeAt, type DriftShade } from './drift-shade';
 import { R_SET, SOLID, STRIDE, TILE, groundAt, makeSet, shadeRaster, tileHasBar, type CobbleSource, type ShadeCasters, type ShadeRaster, type TileSet } from './cobbles-field';
 import { hash, type Light } from './creek';
 
 export type { CobbleSource, ShadeCasters };
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const { abs, attribute, clamp, cos, dot, float, floor, fract, length, max, mix, normalize, positionGeometry, pow, sin, smoothstep, step, texture, uniform, vec2, vec3 } = TSL as any;
+const { abs, attribute, clamp, cos, dFdx, dFdy, dot, float, floor, fract, length, max, mix, normalize, positionGeometry, pow, sin, smoothstep, step, texture, uniform, vec2, vec3 } = TSL as any;
 type N = any;
 
 /** A stone stands in relief down to FADE_PX[1] device px of radius on screen, and is flat at FADE_PX[0]. */
@@ -88,7 +89,7 @@ export interface CobbleUniforms {
   pxPerRad: N;
 }
 
-function cobbleMaterial(L: Light, Uc: CobbleUniforms, noise: Texture, e0: number, n0: number, mid: [number, number], fade: { lo: N; hi: N }, check: boolean, shaded: boolean, plants: { tex: Texture; geo: N; node?: N } | null): MeshBasicNodeMaterial {
+function cobbleMaterial(L: Light, Uc: CobbleUniforms, noise: Texture, e0: number, n0: number, mid: [number, number], fade: { lo: N; hi: N }, check: boolean, shaded: boolean, plants: { tex: Texture; geo: N; node?: N } | null, drift: DriftShade | null = null): MeshBasicNodeMaterial {
   const m = new MeshBasicNodeMaterial();
   m.name = 'wyoming bend bar stones';
   const iA = attribute('iA', 'vec4'), iB = attribute('iB', 'vec4'), iC = attribute('iC', 'vec4'), iD = attribute('iD', 'vec4');
@@ -157,7 +158,9 @@ function cobbleMaterial(L: Light, Uc: CobbleUniforms, noise: Texture, e0: number
   const stonesLit = shaded ? stoneShade(L, P, over, mid, iD.w, attribute('iE', 'vec4')) : float(1);
   if (plants) plants.node = texture(plants.tex, P.xy.sub(plants.geo.xy).mul(plants.geo.zw));
   const plantsLit = plants ? float(1).sub(plants.node.r) : float(1);
-  m.colorNode = alb.mul(face).mul(shade(L, deck, nReal, stonesLit.mul(plantsLit), ao));
+  // (site-mjek) the drift wood's shadow and contact shade, as the paint under them has it (drift-shade.ts)
+  const dS = drift ? driftShadeAt(drift, P.xy, dFdx(P.xy), dFdy(P.xy)) : null;
+  m.colorNode = alb.mul(face).mul(dS ? shade(L, deck, nReal, stonesLit.mul(plantsLit).mul(dS.x), ao.mul(dS.y)) : shade(L, deck, nReal, stonesLit.mul(plantsLit), ao));
   return m;
 }
 
@@ -287,6 +290,10 @@ export interface CobbleOptions {
   sets?: 'all' | 'cobbles';
   /** a stone is drawn up to this much over its paint's share (the CPU's numbers against the GPU's) */
   generous?: number;
+  /** (site-mjek) the drift wood's shade on the bar, laid on the stones in it */
+  drift?: DriftShade | null;
+  /** (E23) 'old': every frame's tiles looked for over the whole square of the stones' reach, as before */
+  scan?: 'old' | null;
 }
 
 export function createCobbles(o: CobbleOptions): Cobbles {
@@ -313,7 +320,7 @@ export function createCobbles(o: CobbleOptions): Cobbles {
     shadeWait = false;
   };
   const plants: { tex: Texture; geo: N; node?: N } | null = o.plants ? { tex: blank, geo: shadeGeo } : null;
-  const mat = cobbleMaterial(o.L, o.U, o.noise, S.e0, S.n0, S.centre, fade, !!o.check, o.shade !== false, plants);
+  const mat = cobbleMaterial(o.L, o.U, o.noise, S.e0, S.n0, S.centre, fade, !!o.check, o.shade !== false, plants, o.drift ?? null);
   // four levels of detail by the stone's size on screen (LOD_PX), each with corners of under about a pixel
   const draws = [
     new Draw('small', 10, [SKIRT, 0.5], mat),
@@ -398,6 +405,75 @@ export function createCobbles(o: CobbleOptions): Cobbles {
     for (const pl of frustum.planes) if (pl.normal.x * x + pl.normal.y * y + pl.normal.z * z + pl.constant < -r) return false;
     return true;
   };
+  // (E23, November 7) WHERE TO LOOK FOR TILES. Both of the frame's scans (the tiles to make, the stones to draw) went
+  // over the whole square of the stones' reach about the eye, every frame the eye moves. On the island that is a few
+  // hundred metres; in the Wyoming room its strips are drawn through a lens of about half a degree (_wyoming-room.ts),
+  // so a cobble stays over 16 px out to about 2 km and the square held about 1.3 million tiles: 15-25 ms of script a
+  // frame while the page scrolled (CPU profile on :4821, 1.3 s of 7.6 s in that loop), which was his "big stutter and
+  // a drop-off in performance" scrolling fast toward the ride (E23; ?stones3d=0 took the long frames from 51-58 to
+  // 5-8). Now the scans keep to (1) the bar: the lattice's texels that can hold a stone (gravel, or the bar's heights
+  // under 0.6 m), found once, a tile round them; a tile outside never had a stone, so on the island nothing changes;
+  // and (2) under a lens narrower than 5 degrees, where no hand turns it (the room), the ground the view can see: the
+  // window's four corner rays met with the bar's lowest and highest ground, a tile and the margins round them. A ray
+  // that does not come down to the ground leaves the reach's square as it was. ?stonescan=old: the square, as before.
+  const barSpan = ((): [number, number, number, number] | null => {
+    if (o.scan === 'old') return null;
+    const L = S.lat, Wl = L.width, Hl = L.height;
+    let e0 = Infinity, e1 = -Infinity, n0 = Infinity, n1 = -Infinity;
+    for (let y = 0; y < Hl; y += 2)
+      for (let x = 0; x < Wl; x += 2) {
+        const k = y * Wl + x;
+        if (S.a[k * 4 + 2] <= 28 && S.hand[k] >= 60) continue;
+        const ee = L.rect_en.west + y / 2, nn = L.rect_en.south + x / 2;
+        if (ee < e0) e0 = ee;
+        if (ee > e1) e1 = ee;
+        if (nn < n0) n0 = nn;
+        if (nn > n1) n1 = nn;
+      }
+    if (!(e1 >= e0)) return [1, 0, 1, 0];
+    return [Math.floor((e0 - 2) / TILE) - 1, Math.floor((e1 + 2) / TILE) + 1, Math.floor((n0 - 2) / TILE) - 1, Math.floor((n1 + 2) / TILE) + 1];
+  })();
+  const slabLo = ((): [number, number] => {
+    let lo = Infinity, hi = -Infinity;
+    for (const h of S.slab.heights) { if (h < lo) lo = h; if (h > hi) hi = h; }
+    return [lo - 2, hi + 3];
+  })();
+  const pA = new Vector3(), pB = new Vector3(), hit = new Vector3();
+  const NARROW_FOV = 5;
+  /** the tiles (i from, i to, j from, j to) to look at for a reach R about the eye */
+  const span = (e: number, n: number, up: number, R: number, camera: Camera): [number, number, number, number] => {
+    let ia = Math.floor((e - R) / TILE), ib = Math.floor((e + R) / TILE), ja = Math.floor((n - R) / TILE), jb = Math.floor((n + R) / TILE);
+    if (!barSpan) return [ia, ib, ja, jb];
+    ia = Math.max(ia, barSpan[0]); ib = Math.min(ib, barSpan[1]); ja = Math.max(ja, barSpan[2]); jb = Math.min(jb, barSpan[3]);
+    const fov = (camera as Camera & { fov?: number }).fov;
+    if (fov === undefined || !(fov < NARROW_FOV) || ia > ib || ja > jb) return [ia, ib, ja, jb];
+    // the view's ground: each corner's line of sight (two points on it, so a parallel lens's too: the room's is an
+    // orthographic matrix, _wyoming-room.ts) met with the lowest and the highest ground, in front of the eye
+    const de0 = e - camera.matrixWorld.elements[14], dn0 = n - camera.matrixWorld.elements[12];
+    let e0 = Infinity, e1 = -Infinity, n0 = Infinity, n1 = -Infinity;
+    for (const cx of [-1, 1])
+      for (const cy of [-1, 1]) {
+        pA.set(cx, cy, 0.25).unproject(camera);
+        pB.set(cx, cy, 0.75).unproject(camera);
+        const dy = pB.y - pA.y;
+        if (!(Math.abs(dy) > 1e-9)) return [ia, ib, ja, jb];
+        for (const g of slabLo) {
+          const t = (g - pA.y) / dy;
+          hit.copy(pB).sub(pA).multiplyScalar(t).add(pA);
+          // (in front of the eye: on the camera's side of its own plane)
+          const v = hit.clone().applyMatrix4(camera.matrixWorldInverse);
+          if (!(v.z < 0)) return [ia, ib, ja, jb];
+          const pe = hit.z + de0, pn = hit.x + dn0;
+          if (pe < e0) e0 = pe;
+          if (pe > e1) e1 = pe;
+          if (pn < n0) n0 = pn;
+          if (pn > n1) n1 = pn;
+        }
+      }
+    if (!(e1 >= e0)) return [ia, ib, ja, jb];
+    const m = AHEAD + MARGIN + TILE;
+    return [Math.max(ia, Math.floor((e0 - m) / TILE)), Math.min(ib, Math.floor((e1 + m) / TILE)), Math.max(ja, Math.floor((n0 - m) / TILE)), Math.min(jb, Math.floor((n1 + m) / TILE))];
+  };
   // the tile's least distance from the eye
   const tileDist = (i: number, j: number, e: number, n: number, up: number, top: number): number => {
     const dx = Math.max(0, Math.abs(e - (i + 0.5) * TILE) - TILE / 2), dy = Math.max(0, Math.abs(n - (j + 0.5) * TILE) - TILE / 2);
@@ -406,11 +482,12 @@ export function createCobbles(o: CobbleOptions): Cobbles {
   const box = [0, 0, 0, 0, 0, 0];
 
   /** the tiles and sets in reach (and AHEAD more) not yet had, nearest first: asked of the worker, or made here */
-  const fetchTiles = (e: number, n: number, up: number, ppr: number, all: boolean, t0: number): number => {
+  const fetchTiles = (e: number, n: number, up: number, ppr: number, all: boolean, t0: number, camera: Camera): number => {
     const todo: [number, number, number, number[]][] = [];
     const Rall = reach(R_SET[1], ppr) + AHEAD;
-    for (let i = Math.floor((e - Rall) / TILE); i <= Math.floor((e + Rall) / TILE); i++)
-      for (let j = Math.floor((n - Rall) / TILE); j <= Math.floor((n + Rall) / TILE); j++) {
+    const [ia, ib, ja, jb] = span(e, n, up, Rall, camera);
+    for (let i = ia; i <= ib; i++)
+      for (let j = ja; j <= jb; j++) {
         const k = key(i, j), t = tiles.get(k);
         if ((t && !t.bar) || asked.has(k)) continue;
         const d = tileDist(i, j, e, n, up, groundAt(S, (i + 0.5) * TILE, (j + 0.5) * TILE) + 1);
@@ -446,7 +523,7 @@ export function createCobbles(o: CobbleOptions): Cobbles {
       const ppr = o.U.pxPerRad.value as number;
       const cam = o.U.camReal.value as Vector3;
       const e = cam.x, n = cam.y, up = cam.z;
-      pendingN = fetchTiles(e, n, up, ppr, all, t0);
+      pendingN = fetchTiles(e, n, up, ppr, all, t0, camera);
       // the drawn set, made again when the eye has moved or turned enough, or tiles came in
       const cm = camera.matrixWorld.elements;
       fwd.set(-cm[8], -cm[9], -cm[10]).normalize();
@@ -468,8 +545,9 @@ export function createCobbles(o: CobbleOptions): Cobbles {
       if (watch) watch.now = new Map();
       const lo = fade.lo.value as number;
       const Rd = reach(R_SET[1], ppr) + MARGIN;
-      for (let i = Math.floor((e - Rd) / TILE); i <= Math.floor((e + Rd) / TILE); i++)
-        for (let j = Math.floor((n - Rd) / TILE); j <= Math.floor((n + Rd) / TILE); j++) {
+      const [ca, cb, da, db] = span(e, n, up, Rd, camera);
+      for (let i = ca; i <= cb; i++)
+        for (let j = da; j <= db; j++) {
           const t = tiles.get(key(i, j));
           if (!t || !t.bar) continue;
           for (const s of sets) {

@@ -11,7 +11,7 @@
 // from where the light was last put, because every move redraws the engine's shadow map.
 import { Group, MathUtils, Vector3, type Color, type Material, type Mesh, type Sprite, type Vector2 } from 'three/webgpu';
 import type { CameraCollider, IslandContext, IslandDef, IslandDescent, IslandHandle } from '../types';
-import { createAurora } from './aurora';
+import { createAurora, type AuroraKept } from './aurora';
 import { createBank } from './bank';
 import { createCrack, type Crack } from './crack';
 import fellsDoc from './data/fells.json';
@@ -24,13 +24,17 @@ import { createPine } from './pine';
 import { extremes, gOf, label, moment, SPAN_MIN, windAt } from './record';
 import { COVER_HEX, createCover, type Cover } from './descent';
 import { createDogs, prefetchTeam, type Dogs, type Pace } from './dogs';
+import { aroundLight } from './figures';
+import { createJackSled, prepareSeat, sledWay, type JackSled } from './jack-sled';
+import { photographerOn, spotOf } from '../touches/photographer';
 import { createScrub } from './scrub';
 import { mountShoreWood } from './shore-wood';
 import { createSpindrift } from './spindrift';
 import { createTreeFoot } from './stems';
 import { createFarFell } from './far-fell';
-import { PHOTO } from './tree-trace';
+import { PHOTO, pineAt } from './tree-trace';
 import { GROWN, leanFaces, loadGrown, loadTerrain, prefetchCut, type CutDoc, type CutName, type GrownDoc, type Terrain } from './terrain';
+import { addVisit } from '../touches/visit';
 
 export interface AbiskoOptions {
   /** the extent: the true-scale shore (66 m; 'shore60' the 60 m one of rounds one and two, 'shore100' the 100 m one of round five), or the shore with the
@@ -102,6 +106,10 @@ export interface AbiskoChecks {
   lightMoves(): number;
   /** send the sled team across the ice; false if it is crossing, or left out */
   runDogs(): boolean;
+  /** Right after a click (click(), below): where the team that click sent stands from the eye, for its voices
+   *  (sound/team-start.ts): metres to the middle of the dogs and its side of the view (-1 left .. 1 right); null if the
+   *  click did not send it (already under way, left out, or the click missed the ice). */
+  teamSent(): { metres: number; pan: number } | null;
   /** a click on the island at a world point (the engine's pick): on the ice it sends the team. True if it
    *  landed on the ice; a click on land or in the void does nothing. */
   click(point: { x: number; y: number; z: number } | null): boolean;
@@ -139,6 +147,82 @@ const RATE_ACTIVE = 0.6;
 const EASE_S = 2.6;
 /** The slab's foot below the lake's ice, metres (the terrain's own default, and the engine's base). */
 const BASE_DEPTH = 7;
+
+/**
+ * The wind's hollow round the pine's foot and the low drift in its lee (pipeline/island_abisko.py, `well`: baked into
+ * the cut at its vantage, the pine's foot under October's lens) moved to where the pine stands under the lens in use
+ * (tree-trace.ts THE LENS, pineAt; November 7, M12: the photograph's lens is the default and puts the foot 2.9 m nearer
+ * where he stood). Without it the pine stood out of its hollow on the drift's edge and the hollow lay empty behind it.
+ * Done here, after the load, on the heights the ground, heightAt and the height texture share (and the ground's own
+ * positions and normals), not in terrain.ts: that file is in the bake's key. Nothing moves under ?pine=model.
+ */
+function moveWell(t: Terrain, cutDoc: CutDoc): void {
+  const v = cutDoc.vantage;
+  const p = pineAt(v);
+  const mx = p.x - v.x, mz = p.z - v.z;
+  if (Math.hypot(mx, mz) < 1e-6) return;
+  const n = cutDoc.n, half = cutDoc.size_m / 2, cell = cutDoc.size_m / (n - 1);
+  if (t.heights.length !== n * n) return;
+  const a = (cutDoc.wind_local_deg * Math.PI) / 180;
+  const cw = Math.cos(a), sw = Math.sin(a);
+  const well = (dx: number, dz: number): number => {
+    const lee = dx * cw + dz * sw, cross = -dx * sw + dz * cw;
+    return -0.22 * Math.exp(-((Math.hypot(dx, dz) / 1.3) ** 2)) + 0.16 * Math.exp(-(((lee - 3.2) / 2.6) ** 2) - (cross / 1.2) ** 2);
+  };
+  // (the cells either one reaches: 10 m round both centres)
+  const R = 10;
+  const lo = (u: number): number => Math.max(0, Math.floor((u + half) / cell));
+  const hi = (u: number): number => Math.min(n - 1, Math.ceil((u + half) / cell));
+  const c0 = lo(Math.min(v.x, p.x) - R), c1 = hi(Math.max(v.x, p.x) + R);
+  const r0 = lo(Math.min(v.z, p.z) - R), r1 = hi(Math.max(v.z, p.z) + R);
+  const pos = t.ground.getAttribute('position');
+  const P = pos.array as Float32Array;
+  for (let r = r0; r <= r1; r++) {
+    const z = -half + r * cell;
+    for (let c = c0; c <= c1; c++) {
+      const x = -half + c * cell;
+      const i = r * n + c;
+      t.heights[i] += well(x - p.x, z - p.z) - well(x - v.x, z - v.z);
+      P[i * 3 + 1] = t.heights[i];
+    }
+  }
+  pos.needsUpdate = true;
+  t.heightTex.needsUpdate = true;
+  // the normals in the window, as computeVertexNormals makes them (each face's area-weighted normal summed at its
+  // corners: the grid's two triangles a cell, a a+n a+1 and a+1 a+n a+n+1), from the faces of the window and a cell round it
+  const nrm = t.ground.getAttribute('normal');
+  if (!nrm) return;
+  const N = nrm.array as Float32Array;
+  const fr0 = Math.max(0, r0 - 1), fr1 = Math.min(n - 2, r1), fc0 = Math.max(0, c0 - 1), fc1 = Math.min(n - 2, c1);
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) { const i = (r * n + c) * 3; N[i] = N[i + 1] = N[i + 2] = 0; }
+  const add = (i: number, x: number, y: number, z: number): void => {
+    const r = Math.floor(i / n), c = i % n;
+    if (r < r0 || r > r1 || c < c0 || c > c1) return;
+    N[i * 3] += x; N[i * 3 + 1] += y; N[i * 3 + 2] += z;
+  };
+  const face = (i: number, j: number, k: number): void => {
+    const ax = P[j * 3] - P[i * 3], ay = P[j * 3 + 1] - P[i * 3 + 1], az = P[j * 3 + 2] - P[i * 3 + 2];
+    const bx = P[k * 3] - P[i * 3], by = P[k * 3 + 1] - P[i * 3 + 1], bz = P[k * 3 + 2] - P[i * 3 + 2];
+    // (three's order: (c - b) x (a - b) for the face a b c, the same normal as (b - a) x (c - a))
+    const x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx;
+    add(i, x, y, z); add(j, x, y, z); add(k, x, y, z);
+  };
+  for (let r = fr0; r <= fr1; r++) {
+    for (let c = fc0; c <= fc1; c++) {
+      const a0 = r * n + c;
+      face(a0, a0 + n, a0 + 1);
+      face(a0 + 1, a0 + n, a0 + n + 1);
+    }
+  }
+  for (let r = r0; r <= r1; r++) {
+    for (let c = c0; c <= c1; c++) {
+      const i = (r * n + c) * 3;
+      const l = Math.hypot(N[i], N[i + 1], N[i + 2]) || 1;
+      N[i] /= l; N[i + 1] /= l; N[i + 2] /= l;
+    }
+  }
+  nrm.needsUpdate = true;
+}
 /** The fill is the same sky seen dimly from every side: this share of the key's colour, at this strength. */
 const FILL_SHARE = 0.25;
 const FILL_INTENSITY = 0.2;
@@ -211,10 +295,15 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
   let lightMoves = 0;
   let dogs: Dogs | null = null;
   let cracks: Crack | null = null;
+  let story: JackSled | null = null;
   let door: Cover | null = null;
+  let sentAt = -Infinity;
   const runDogs = (): boolean => {
-    const ok = dogs ? dogs.run() : false;
-    if (ok) askFrame();
+    const ok = story ? story.click() : dogs ? dogs.run() : false;
+    if (ok) {
+      askFrame();
+      sentAt = performance.now();
+    }
     return ok;
   };
 
@@ -269,6 +358,19 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
     tree: () => show('tree'),
     lightMoves: () => lightMoves,
     runDogs,
+    teamSent() {
+      const huskies = dogs?.object.getObjectByName('abisko-huskies');
+      if (!live || !huskies || performance.now() - sentAt > 100) return null;
+      const mid = new Vector3(), p = new Vector3();
+      let n = 0;
+      for (const d of huskies.children) { d.getWorldPosition(p); mid.add(p); n++; }
+      if (!n) return null;
+      mid.divideScalar(n);
+      const cam = live.ctx.camera;
+      const metres = cam.position.distanceTo(mid);
+      const ndc = mid.clone().project(cam);
+      return { metres, pan: Math.max(-1, Math.min(1, ndc.z > 1 ? 0 : ndc.x)) };
+    },
     click(point) {
       if (!live || !point) return false;
       if (live.terrain.shoreAt(point.x, point.z) >= -0.5 || point.y <= -0.5) return false;
@@ -331,7 +433,7 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
         const t = live?.terrain;
         if (!t) return {};
         const sd = t.shoreAt(x, z);
-        const { x: px, z: pz } = t.doc.vantage;
+        const { x: px, z: pz } = pineAt(t.doc.vantage);
         // the bank and the shore: 1 m; the ice and the team on it: 1.5 m; the pine and the open snow: 2 m
         if (Math.abs(sd) < 2) return { minDistance: 1 };
         if (sd < 0) return { minDistance: 1.5 };
@@ -351,6 +453,8 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
     async ground(ctx) {
       const detailIn = loadSnowDetail();
       const terrain = grown ? await loadGrown(grown, insetDoc!, binOf(insetDoc!), BASE_DEPTH) : await loadTerrain(binOf(doc), doc, BASE_DEPTH);
+      // (the pine's hollow under the lens in use: moveWell; a grown cut's heights are its inset's, in the inset's frame)
+      moveWell(terrain, grown ? insetDoc! : doc);
       const env = createEnv(ctx.governor.tier, ctx);
       // THE DETAIL RUNGS (governor.ts): the rung the pieces read (env.ts)
       ctx.onDispose(ctx.governor.onDetail((level) => { env.detail = level; }));
@@ -384,7 +488,8 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       top.name = 'abisko ground';
 
       const h = (x: number, z: number): number => terrain.heightAt(x, z);
-      const { x: vx, z: vz } = terrain.doc.vantage;
+      // (the pine's foot under the lens, tree-trace.ts THE LENS: the door's eye, its foot plus PHOTO.eye, stays put)
+      const { x: vx, z: vz } = pineAt(terrain.doc.vantage);
       const foot = h(vx, vz);
       live = {
         ctx,
@@ -461,7 +566,7 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       onInset.name = 'abisko inset';
       onInset.position.set(at[0], 0, at[1]);
       const eye = new Vector3();
-      const v0 = terrain.doc.vantage;
+      const v0 = pineAt(terrain.doc.vantage);
       const aurora = createAurora(env, local.size, frameBound
         ? { slab: terrain.size, at, eye: [v0.x + PHOTO.eye[0], terrain.heightAt(v0.x, v0.z) + PHOTO.eye[1], v0.z + PHOTO.eye[2]] }
         : undefined);
@@ -472,7 +577,12 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       const foot = createTreeFoot(local, env, o.snow === 'b' ? 'b' : 'a', detail);
       const scrub = createScrub(local, env);
       const drift = createSpindrift(terrain, env, () => ctx.view.centre);
-      const team = o.dogs === false ? null : createDogs(terrain, env, pace);
+      // Jack and the sled (jack-sled.ts): with the photographer here, ?sled=stop (the default) has the team come round
+      // and pull up beside his spot on a route of its own; ?sled=swap keeps its line
+      const withHim = photographerOn(ctx.query, 'abisko');
+      const way = sledWay(typeof location === 'undefined' ? null : new URLSearchParams(location.search));
+      const spot = withHim ? spotOf('abisko', descent) : null;
+      const team = o.dogs === false ? null : createDogs(terrain, env, pace, spot && way === 'stop' ? { route: { near: [spot.x, spot.z] } } : {});
       // the team appears with the island, never after it (ISLANDS 12: the island arrives whole, at once)
       if (team) ctx.hold(team.loaded);
       // MAX DETAIL (detail.ts): the team owed until it has loaded (the reveal holds for it at most 8 s; a capture's
@@ -486,9 +596,20 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
         ctx.onDispose(ctx.pending(() => 1 - loaded));
       }
       dogs = team;
+      // the light from all round the people on the snow take (figures.ts), for Jack at his tripod on the shore
+      // (touches/photographer.ts): under the overhead aurora he was otherwise a black cutout beside the lit musher
+      if (team) ctx.world.userData.aroundLight = aroundLight(team.lamp);
+      // HIS SEAT. He is in one place at a time, his camera with him: in the basket, or at his tripod on the shore
+      // (touches/photographer.ts, driven by jack-sled.ts). ?sled=stop (the default): the team comes round and pulls up
+      // beside his spot, he gets off, sets up the tripod and takes the photograph; a click on the ice is the call to go.
+      // ?sled=swap: he changes places only while neither the sled nor his spot is in view. Without the photographer
+      // (?photographer=off, the recorders under live=1 or max detail) he rides, as in the intro film.
+      const legs = team && withHim ? prepareSeat(ctx.world, terrain.size / 2) : null;
+      story = team && legs ? createJackSled(ctx, terrain, team, way, legs) : null;
+      ctx.onDispose(() => { story = null; });
       const crack = createCrack(local, env, ctx.renderer);
       cracks = crack;
-      const { x: vx, z: vz } = terrain.doc.vantage;
+      const { x: vx, z: vz } = pineAt(terrain.doc.vantage);
       pine.object.position.set(vx, terrain.heightAt(vx, vz), vz);
       const py = terrain.heightAt(vx, vz);
       colliders.length = 0;
@@ -569,6 +690,17 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
         door = null;
       });
 
+      // (November 6) the replayed minute, the three signals eased toward it and the aurora's own state step by dt, not by
+      // the island's clock: kept with it, so an intro film's last frame and the live island it hands over to show the
+      // same sky (page/intro.ts; before, the live island's night had run on from its own build, and the curtains, their
+      // ripple and the key light jumped at the hand-over)
+      ctx.onDispose(ctx.keepWithClock('abisko aurora', () => ({ g, intensity, restless, activity, aurora: aurora.kept() }), (v) => {
+        const k = v as { g: number; intensity: number; restless: number; activity: number; aurora: AuroraKept } | null;
+        if (!k || !Number.isFinite(k.g) || hold) return;
+        g = k.g;
+        if ([k.intensity, k.restless, k.activity].every(Number.isFinite)) ({ intensity, restless, activity } = k);
+        if (k.aurora) aurora.keep(k.aurora);
+      }));
       ctx.onFrame((dt, t) => {
         const now = moment(g);
         if (!hold) g = (g + dt * (RATE_QUIET + (RATE_ACTIVE - RATE_QUIET) * now.activity)) % SPAN_MIN;
@@ -603,6 +735,8 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
             arrival = -1;
             team.run();
           }
+          // (where he is decides the basket before the team is laid out)
+          if (story) story.update(dt, t);
           team.update(dt, t);
           // its shadows move with it: only the near maps holding it are redrawn on a frame it moved (light.ts, Movers)
           ctx.shadows.moving = [team.object];
@@ -610,6 +744,7 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       });
 
       if (o.view) show(o.view);
+      addVisit(ctx); // "Where I stood": the label over him, the visit to his eye (touches/visit.ts)
     },
   };
 }

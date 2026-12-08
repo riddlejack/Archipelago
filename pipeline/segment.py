@@ -549,8 +549,10 @@ def composition_for(r: dict, check=None, check_rec=None) -> dict:
     comp["linear_rgb"] = group_colours(fr, r["linear_rgb"])
     comp["computed"] = "model"
     if check is not None:
-        comp["check"] = {"verdict": check["verdict"], "note": check["note"], "checked_by": check_rec["checked_by"],
-                         "checker": check_rec["checker"], "checked_on": check_rec["checked_on"]}
+        # a photo checked later than the rest carries its own date (and checker's name); else the file's
+        comp["check"] = {"verdict": check["verdict"], "note": check["note"],
+                         "checked_by": check.get("checked_by") or check_rec["checked_by"],
+                         "checker": check_rec["checker"], "checked_on": check.get("checked_on") or check_rec["checked_on"]}
     return comp
 
 

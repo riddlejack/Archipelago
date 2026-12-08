@@ -86,6 +86,7 @@
 // two passes on the GPU (a timer query): info().gpu, in ms.
 
 import { governor } from '../../../components/room/governor';
+import { bandStill } from './_band-still';
 import { lite } from './_titles';
 import { AMB_CAP, DETAIL_FS, GLASS_CAP, LEAVE_WARM, LIGHT_FS, MAX_LEDGES, MAX_LIGHTS, MAX_PHOTOS, QUAD_VS, STONE_FS } from './_candles-ground-glsl';
 import { DAY_CAP, GROW_PX, LEDGE_H, LEDGE_OUT, dayExposure, dayPlan, elsePlan, leaveExposure, leavePlan, ledgeLine, ledgeTop, ledgesWithArch, planDay, planElse, planLeave, setDayPlan, setElsePlan, setLeavePlan, type ArchPlan, type DayPlan, type ElsePlan, type LeavePlan } from './_candles-wall';
@@ -98,6 +99,8 @@ const MARGIN = 0.12; // of the window's height, above and below
 const PHOTO_OFF = 30;
 const GAIN_UNDER_PHOTOS = 0.62;
 const STILL_T = 3.7;
+/** The band's still under it (_band-still.ts, site-50o): its px to a CSS px by the governor's tier. */
+const STILL_PX = [0.35, 0.32, 0.28, 0.25, 0.25];
 /** The broad bounce off the lit stone, which reaches into the gutters between the photographs. */
 const BOUNCE = 0.07;
 /** The smoke's gain. */
@@ -601,6 +604,8 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
             n++;
           }
         darkEdge.set(el, 1 - smooth(8, 45, sum / n));
+        const fr = frames.find((f) => f.el === el);
+        if (fr) bstill.dirty(fr.top - 300, fr.bottom + 300);
         request();
       })
       .catch(() => darkEdge.set(el, 0)); // (an image from elsewhere cannot be read: treat its edge as light)
@@ -658,10 +663,19 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
   window.addEventListener('scroll', onSpeed, { passive: true });
   let driven2: FloatHandle | null = null; // (the ending's lights are mounted after this ground: driven once they are there)
 
-  function frame(now: number) {
-    raf = 0;
+  /**
+   * A frame of the band for the window as it stands; or, with `bakeTop` (site-50o), the band laid with its top near
+   * that document y and drawn as it rests there (the still clock, every light that has woken lit, nothing on the page
+   * touched: no flame, no kindling, the canvas left where it is), for its still to copy. Returns the band's top as
+   * drawn, or null where no frame was drawn (in a bake: nothing of the wall is there).
+   */
+  function frame(now: number, bakeTop?: number, force = false): number | null {
+    const bake = bakeTop !== undefined;
+    if (!bake) raf = 0;
     const vh = window.innerHeight;
-    const sy = window.scrollY;
+    // (the page's scroll, for the photographs' places on it; and the window this frame is drawn for)
+    const sy0 = window.scrollY;
+    const sy = bake ? bakeTop + MARGIN * vh : sy0;
     const way = dayPlan();
     const fade = way ? { from: way.end - way.endFade, to: way.end } : o.fade();
     // (the band's top is on a row of the canvas's own grid down the page, so a place on the page is always drawn at
@@ -680,20 +694,33 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     const joined = !!ep && !!lv && !!way;
     const inElse = !!ep && (joined ? bandTop + BH / 2 > ep.top : bandTop + BH > ep.top);
     const inJer = joined ? !jerHead || bandTop + BH > jerHead.top : !inElse && bandTop < fade.to && (!jerHead || bandTop + BH > jerHead.top);
-    visible = !document.hidden && bandTop + BH > 0 && (inJer || inElse);
-    if (!visible) {
-      canvas.style.visibility = 'hidden';
-      return;
+    if (bake) {
+      if (!(bandTop + BH > 0 && (inJer || inElse))) return null;
+    } else {
+      visible = !document.hidden && bandTop + BH > 0 && (inJer || inElse);
+      if (!visible) {
+        canvas.style.visibility = 'hidden';
+        bstill.show(null);
+        return null;
+      }
+      canvas.style.visibility = '';
     }
-    canvas.style.visibility = '';
-    const isStill = still();
-    if (!isStill && pinT === null) request();
-    if (gov.tier !== tierSeen) size();
-    if (!isStill && (gov.tier === 3) && now - lastDraw < 30) return;
-    lastDraw = now;
+    const isStill = bake || still();
+    if (!bake) {
+      if (!isStill && pinT === null) request();
+      if (gov.tier !== tierSeen) {
+        size();
+        bstill.relayout();
+      }
+      if (!force && !isStill && (gov.tier === 3) && now - lastDraw < 30) return null;
+      lastDraw = now;
+    }
     const started = performance.now();
     const t = isStill ? STILL_T : clock();
-    canvas.style.transform = `translate3d(0,${(bandTop - scrollDoc.top).toFixed(2)}px,0)`;
+    if (!bake) {
+      canvas.style.transform = `translate3d(0,${(bandTop - scrollDoc.top).toFixed(2)}px,0)`;
+      bstill.show(bandTop, BH);
+    }
 
     // the lights within reach of the band
     type Lt = { x: number; y: number; z: number; I: number; col: [number, number, number]; smoke: number; sway: number; seed: number; lamp: number; power: number };
@@ -716,19 +743,21 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
         // A light the page has gone past (it is above the window), or that came into the window in a fling, was not
         // watched: it is simply lit, so a fling never lands on a wall of dark lamps that all come up in view. No
         // light waits more than KINDLE_MAX for its turn.
-        if (e.wait && (isStill || e.yDoc < sy + 0.95 * vh)) {
+        if (!bake && e.wait && (isStill || e.yDoc < sy + 0.95 * vh)) {
           const plain = isStill || e.yDoc <= sy + 0.03 * vh || (now - speedAt < 200 && speed > FLING * vh);
           e.wait = false;
           if (!plain) nextKindle = Math.min(now + KINDLE_MAX, Math.max(now + 120, nextKindle + KINDLE_GAP * (0.7 + 0.6 * e.seed)));
           e.born = plain ? -1 : nextKindle;
           e.wake?.(plain ? -1 : nextKindle - now);
+          // (its light on the stone is in the still from the next rest)
+          bstill.dirty(e.yDoc - reach(e.z) - 520, e.yDoc + reach(e.z) + 520);
         }
-        const kindle = e.wait ? 0 : e.born < 0 ? 1 : smooth(0, e.kindleMs ?? 1000, now - e.born);
+        const kindle = e.wait ? 0 : bake || e.born < 0 ? 1 : smooth(0, e.kindleMs ?? 1000, now - e.born);
         if (kindle < 1 && !e.wait) kindling = true;
         const I = FLOAT_I * e.I * Math.min(2.2, Math.pow(42 / e.z, 1.3)) * f.k * kindle * e.shown;
         const yb = e.yDoc - bandTop;
         // the flame on the page flickers with its light
-        if (yb > -160 && yb < BH + 160) {
+        if (!bake && yb > -160 && yb < BH + 160) {
           e.flame.style.opacity = isStill ? '' : ((0.6 + 0.4 * f.k) * kindle).toFixed(3);
           e.flame.style.transform = isStill || e.kind === 'lamp' ? '' : `translate3d(${(0.3 * f.sway).toFixed(2)}px,0,0)`;
         }
@@ -749,7 +778,7 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
           ls.push({ x: e.x, y: yb, z: 7, I: NAVE_I * e.I * f.k, col: [1, 0.5, 0.17], smoke: 0, sway: 0, seed: 0, lamp: 0, power: 0 });
         }
     }
-    if (kindling) request();
+    if (kindling && !bake) request();
     ls.sort((a, b) => Math.max(b.I, 0.4 * b.power) - Math.max(a.I, 0.4 * a.power));
     const n = Math.min(MAX_LIGHTS, ls.length);
     for (let i = 0; i < n; i++) {
@@ -774,18 +803,19 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     for (const f of frames) {
       if (f.bottom < bandTop || f.top > bandTop + BH || np >= MAX_PHOTOS) continue;
       const r = f.el.getBoundingClientRect();
-      const top = r.top + sy - bandTop;
+      const top = r.top + sy0 - bandTop;
       uP.set([(r.left + r.right) / 2, top + r.height / 2, r.width / 2, r.height / 2], np * 4);
       if (!darkEdge.has(f.el)) sampleEdge(f.el);
       uPk[np] = darkEdge.get(f.el) ?? 0;
       np++;
-      const vis = Math.max(0, Math.min(r.bottom, vh) - Math.max(r.top, 0)) * Math.max(0, Math.min(r.right, W) - Math.max(r.left, 0));
+      const wy = sy - sy0; // (the window drawn for, in the window's own px: 0 but in a bake)
+      const vis = Math.max(0, Math.min(r.bottom, wy + vh) - Math.max(r.top, wy)) * Math.max(0, Math.min(r.right, W) - Math.max(r.left, 0));
       share += vis / (W * vh);
     }
     const gain = 1 - (1 - GAIN_UNDER_PHOTOS) * smooth(0.15, 0.6, share);
 
     gl!.bindVertexArray(vao);
-    timer.begin();
+    if (!bake) timer.begin();
     // the glass's light over Elsewhere, drifting a little with the sun and breathing in the veil of cloud
     const glass: [number, number, number, number] = [GLASS_DRIFT[0] * Math.sin(t / 61), GLASS_DRIFT[1] * Math.sin(t / 87 + 1), 0.6 * (0.85 + 0.15 * Math.sin(t * 0.21) * Math.sin(t * 0.13)), 0.38];
     // ---- pass 1: the light, at half resolution
@@ -928,10 +958,46 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
       gl!.uniform1i(stoneP.u[`uG${i}`], 4 + i);
     });
     if (!skips.has('stone')) gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4);
-    timer.end();
+    if (!bake) timer.end();
     gl!.bindVertexArray(null);
+    if (bake) return bandTop;
     drawn = { lights: n, photos: np, ms: performance.now() - started, gain, stretch: inElse ? 'elsewhere' : 'jerusalem', joined, leave: lv, ledges: lg.slice(0, nl).map((y) => Math.round(y)).sort((a, b) => a - b), arch: arch ? [Math.round(arch.crown), Math.round(arch.spring), Math.round(arch.sill), arch.half] : null, day: dayPlan(), elsewhere: ep ? { ...ep, arch: ep.arch ? [ep.arch.crown, Math.round(ep.arch.spring), ep.arch.sill] : null } : null } as typeof drawn;
+    return bandTop;
   }
+
+  // ---- the band's still (site-50o): the same wall at rest, down the whole stretch, under the band ----------------
+  // (a late frame shows it past the band's edge: the same stone, without the flicker, never the page's flat ground)
+  const bstill = bandStill({
+    name: 'jerusalem',
+    parent: o.scroll,
+    before: () => canvas,
+    span: () => {
+      const jh = o.head?.() ?? null;
+      const foot = document.documentElement.scrollHeight;
+      const top = jh ? jh.top : (elsePlan()?.top ?? null);
+      return top === null || W < 2 ? null : [Math.max(0, top), foot];
+    },
+    scale: () => STILL_PX[Math.min(4, gov.tier)],
+    tileH: () => Math.floor(0.5 * window.innerHeight),
+    group: 2,
+    box: () => ({ left: parseFloat(canvas.style.left) || 0, width: W, docTop: scrollDoc.top }),
+    paint: (g, top, h) => {
+      if (W < 2 || BH < 2 || h > BH) return false;
+      const bt = frame(performance.now(), top - (BH - h) / 2);
+      if (bt === null) return 'empty';
+      const pitch = BH / canvas.height;
+      g.imageSmoothingEnabled = true;
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(canvas, 0, (top - bt) / pitch, canvas.width, h / pitch, 0, 0, g.canvas.width, g.canvas.height);
+      // and the band as it stands, again, before the page is shown (a bake drew over it)
+      if (visible) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+        frame(performance.now(), undefined, true);
+      }
+      return true;
+    },
+  });
 
   // ---- the rail's inks: the luminance of the stone behind the rail's column at a document y, from where the daylight
   // begins to the masonry's end (above that the room's own night inks are right, and are left alone). A pure function
@@ -996,11 +1062,17 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
       // (the kept surface is laid again whole: the ledges it was laid round may have moved with the page, and its key
       // holds the canvas's size and the plans but not every ledge)
       haveKey = '';
+      bstill.relayout();
       request();
     });
   };
   const onVis = () => request();
-  const onClick = () => requestAnimationFrame(() => request());
+  const onClick = (ev: MouseEvent) => {
+    requestAnimationFrame(() => request());
+    // (a candle lit: its light is in the still from the next rest)
+    const y = ev.clientY + window.scrollY;
+    bstill.dirty(y - 1500, y + 1500);
+  };
   window.addEventListener('click', onClick);
   window.addEventListener('scroll', onScroll, { passive: true });
   window.addEventListener('resize', relayout);
@@ -1015,7 +1087,7 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
   return {
     relayout,
     onScreen: () => visible && !still(),
-    info: () => ({ canvas: [canvas.width, canvas.height], megapixels: (canvas.width * canvas.height) / 1e6, px, light: [lw, lh], float: floatOk, cached, bakes, tier: gov.tier, still: still(), visible, gpu: timer.stats(), ...drawn }),
+    info: () => ({ bandStill: bstill.info(), canvas: [canvas.width, canvas.height], megapixels: (canvas.width * canvas.height) / 1e6, px, light: [lw, lh], float: floatOk, cached, bakes, tier: gov.tier, still: still(), visible, gpu: timer.stats(), ...drawn }),
     gpuReset: () => timer.reset(),
     // One frame drawn now and the GPU made to finish it (a pixel read back), n times: the frame's whole cost in ms,
     // sorted. A frame at a time: several draws to a canvas that is not presented between them are dropped.
@@ -1051,6 +1123,7 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
       ro?.disconnect();
       o.floats?.drive(false);
       o.floats2?.()?.drive(false);
+      bstill.destroy();
       gl!.getExtension('WEBGL_lose_context')?.loseContext();
       canvas.remove();
     },

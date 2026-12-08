@@ -8,6 +8,15 @@
 <script>
   import './_sand';
 </script>
+{/* The first photograph closer under the dunes (Jack, November 6: "move this photo up a bit because I think the user
+    has to scroll down a little bit far"): the sand's gap at the head of #morocco is 10vh, where it was 26vh.
+    ?sandgap=<vh> sets it (?sandgap=26: as before). Set before the first paint (the room waits for #arrival-ready). */}
+<script is:inline>
+  (function () {
+    var v = parseFloat(new URLSearchParams(location.search).get('sandgap') || '');
+    if (isFinite(v) && v >= 0 && v <= 60) document.documentElement.style.setProperty('--sts-sand-gap', v + 'vh');
+  })();
+</script>
 
 <style is:global>
   /* The sand's own moment: SAND_GAP of a screen of open sand at the head of #morocco, over its label (the sand first
@@ -15,7 +24,7 @@
      the window while the gap passes (sticky: no script, the same from above and from below), short of the label. */
   @media (min-width: 960px) {
     .room.room[data-room='sand-to-sea'] #morocco {
-      padding-top: 26vh;
+      padding-top: var(--sts-sand-gap, 10vh);
     }
     .room.room[data-room='sand-to-sea'] .visit > .sts-sand-call.sts-sand-call {
       position: absolute;
@@ -23,7 +32,7 @@
       left: 24px;
       right: 24px;
       top: 0;
-      height: calc(26vh + 14px);
+      height: calc(var(--sts-sand-gap, 10vh) + 14px);
       margin: 0;
       pointer-events: none;
     }

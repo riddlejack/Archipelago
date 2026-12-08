@@ -14,7 +14,7 @@
 // The islands page polls the eye ten times a second (handle.pose()); the levels glide.
 import type { SceneEnv } from '../index';
 import type { Mix } from '../mix';
-import { loopRecording, recording, soundData } from '../recorded';
+import { loopRecording, recording, soundData, warmLoops } from '../recorded';
 import { gainNode } from '../synth';
 
 /** The field's lattice (wyoming_field.py): the cut's south-west corner, 4 m, 176 a side, five channels. */
@@ -77,11 +77,23 @@ export interface WyomingSet { files: Partial<Record<WyomingLayer, string>>; gain
 /** The recordings a set plays, by layer (file names under /_sound/; credits in CREDITS.md and the islands' colophon),
  *  and its levels where they differ from LAYER_LEVEL. Jack's pick of October 29, 2026 (round three, verbatim in
  *  docs/ideation/2026-10-29-sound-r3-title-picks-and-priorities.verbatim.md): A, a moderate creek and a soft close
- *  stream, meadowlarks in the sage, wind in poplar leaves. A layer whose file is missing stays silent. */
+ *  stream, meadowlarks in the sage, wind in poplar leaves. A layer whose file is missing stays silent.
+ *  November 5: the island's trim (mix.ts PLACE, 14 dB) brings its start view (zoomed in, 8.5 m over the sage, 50 m
+ *  from the river) from -43 to the other islands' -29 LUFS; the open wind from high up (`high`) is 3.5 dB up (0.2 to
+ *  0.3) so that zoomed all the way out, where it is the only layer, it is level with that too. Round three's flight
+ *  through the island then runs -29 (zoomed out, the sage, the cottonwoods) to -24 on the bank and -22 standing in
+ *  the river: the river still the loudest close to, as picked.
+ *  November 5, evening (Jack: "there actually might be crickets playing in the audio, which doesn't make sense because
+ *  I don't think the crickets are really going, especially that loud during the day"): there were. The sage's
+ *  recording, a Nebraska morning, carries insects' chirping and buzz (3.3 to 7.2 kHz, a steady band under the
+ *  meadowlarks), and the island is an August afternoon (16:41) and the room daytime to its sunset by the fire, with no
+ *  night on either. The sage is now the same 40 s with those bands taken down 20 to 25 dB (wy-sage-503209-day.m4a; the
+ *  cut in CREDITS.md); the meadowlarks and the wind in the grass stay, at the level they had (the insects were 2.7 dB
+ *  of the recording's RMS, and each recording is levelled by its RMS, so the layer's gain comes down by as much). */
 export const WYOMING_SETS: Record<string, WyomingSet> = {
   a: {
-    files: { river: 'wy-river-264180.m4a', wade: 'wy-wade-637960.m4a', sage: 'wy-sage-503209.m4a', trees: 'wy-trees-17508.m4a', high: 'wy-high-135193.m4a' },
-    gains: { trees: 0.09 },
+    files: { river: 'wy-river-264180.m4a', wade: 'wy-wade-637960.m4a', sage: 'wy-sage-503209-day.m4a', trees: 'wy-trees-17508.m4a', high: 'wy-high-135193.m4a' },
+    gains: { trees: 0.09, high: 0.3, sage: 0.206 },
   },
 };
 export const WYOMING_DEFAULT = 'a';
@@ -145,10 +157,13 @@ export function wyomingIsland(m: Mix, env: SceneEnv) {
   void Promise.all([
     soundData(FIELD.file),
     ...(Object.entries(set) as [WyomingLayer, string][]).map(async ([k, f]) => [k, await recording(m.ctx, f)] as const),
-  ]).then(([field, ...recs]) => {
+  ]).then(async ([field, ...recs]) => {
     const bufs: Partial<Record<WyomingLayer, AudioBuffer>> = {};
     for (const [k, b] of recs as (readonly [WyomingLayer, AudioBuffer | null])[]) if (b) bufs[k] = b;
     if (stopped || !field || !Object.keys(bufs).length) return;
+    // the five loops made one a task (about 50 ms each), not 260 ms at once (recorded.ts warmLoops)
+    await warmLoops(m.ctx, Object.values(bufs));
+    if (stopped) return;
     const f = field as Uint8Array;
     bed = wyomingBed(m, bufs, { level, gains });
     // debug: window.__wyomingSound.last() is the eye's place in the field and the layers' levels at the last poll

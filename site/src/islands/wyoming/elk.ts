@@ -74,9 +74,17 @@ import {
   positionWorld, select, sin, smoothstep, texture, textureLoad, uv, vec2, vec3,
 } from 'three/tsl';
 import type { IslandContext } from '../types';
+import { dropSource, listening, soundSource } from '../touches/sources';
 import { lightOn, type Light } from './creek';
 import { partGeometry } from './riders';
 import herdDoc from './data/elk.json';
+
+/** THE SOUND (November 5, 2026; Jack: "if I was right next to the elk that we have, there'd be kind of elk noises, or
+ *  one of them might do the little ... big noise"): each elk for the sound (touches/sources.ts 'elk'; site/src/sound/
+ *  scenes/wyoming-emitters.ts): its world place, on while the elk are shown (the governor's floor hides them), and
+ *  v = [its bout's kind (0 graze, 1 look, 2 walk), the bout's index in its loop]. A drawn elk is written where it is
+ *  placed; while a sound listens, the ones out of view are placed for it too, at most ten times a second. */
+export const SOUND_K = 2;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -151,6 +159,8 @@ export function createElk(o: ElkOptions): Elk {
   group.name = 'wyoming elk';
   group.clippingPlanes = ctx.cutPlanes;
   const COUNT = HERD.length;
+  const heard = soundSource('elk', COUNT, SOUND_K);
+  let heardAt = -1;
 
   // ---- the loops: each bout's heading (a walk's own; a stand keeps the last walk's), the loop offset per elk
   const loops = HERD.map((a, k) => {
@@ -396,6 +406,24 @@ export function createElk(o: ElkOptions): Elk {
       show(slots.length);
       lastSig = sig;
     }
+    // THE SOUND: every elk's place ten times a second while a sound listens (the drawn as fill() placed them)
+    if (listening() && (moved || heardAt < 0)) {
+      const now = performance.now();
+      if (now - heardAt >= 100) {
+        heardAt = now;
+        for (let k = 0; k < COUNT; k++) {
+          if (!(sig & (1 << k))) evaluate(k, time);
+          const r = st[k];
+          vp.copy(r.at).applyMatrix4(group.matrixWorld);
+          heard.p[k * 3] = vp.x; heard.p[k * 3 + 1] = vp.y; heard.p[k * 3 + 2] = vp.z;
+          heard.v[k * SOUND_K] = loops[k].B[r.bout][1];
+          heard.v[k * SOUND_K + 1] = r.bout;
+          heard.on[k] = group.visible ? 1 : 0;
+        }
+        heard.t = time;
+        heard.at = now;
+      }
+    }
     lastTime = time;
     drawn = slots.length;
   };
@@ -437,6 +465,7 @@ export function createElk(o: ElkOptions): Elk {
     dispose: () => {
       offFrame();
       offCompile();
+      dropSource('elk');
       decal.dispose();
       shGeo.dispose();
       shadowMat.dispose();

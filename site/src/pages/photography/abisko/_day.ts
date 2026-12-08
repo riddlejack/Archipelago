@@ -1,6 +1,6 @@
 // The Abisko room's day layer (registered on the room's layer hook, components/room/layers.ts), all of
 // it behind the photographs, on the fixed sky host:
-// - the whiteout: a cloud bank of four layers (_cloud.ts) rises from under the first night's story,
+// - the whiteout: a cloud bank of four layers (_cloud.ts) rises from under the lights' sky band,
 //   never behind it, as the gap before the day section scrolls through; it covers the screen and thins
 //   away into the day page, white into white. The ground holds night under it and changes only once it
 //   covers the whole viewport (the gap's data-swap, read by room-client.ts). The pinned rail's text fades
@@ -36,7 +36,7 @@
 // click on the ice draws a finished fracture that fades (_ice.ts); phones keep the ice's growth on tap.
 //
 // Debug: ?day=whiteout:0.6 scrolls to that point of the whiteout, in viewport heights scrolled since the
-// gap's top met the viewport's bottom (about 0.9: the story has left; 1.5: covered; 1.65 to 1.85: the cloud
+// gap's top met the viewport's bottom (about 0.9: the sky band has left; 1.5: covered; 1.65 to 1.85: the cloud
 // thins; 1.86: the day switches on; 1.94: the first row comes up); ?day=still forces the still states;
 // ?day=off leaves the layer out; ?perf collects its time per frame in window.__dayPerf;
 // ?wind=6,270 (m/s, from degrees) and ?frost=-12 (°C) override the record; ?ice=dwell:3, ?ice=click,
@@ -48,7 +48,6 @@ import { degF, mph } from '../../../components/ledger/units';
 import { governor, layerDpr, TIER_MAX } from '../../../components/room/governor';
 import { mountIce, readIceDebug } from './_ice';
 import {
-  CALL_BOTTOM_VH,
   CALL_CLICK_MS,
   CALL_HOLD_MS,
   CALL_REST_MS,
@@ -139,7 +138,7 @@ function readDebug() {
 // (_arrival.ts has the timeline: cover, swap, dissolve, day on, the gap's foot).
 // Each moving layer's top line is at H * (1 + c - r * a) on screen: r is its speed against the page
 // (the far ones slower than the page, the near ones faster), c where it starts; none ever rises above
-// the gap's top, so nothing of the bank is ever behind the story above it.
+// the gap's top, so nothing of the bank is ever behind the sky band above it.
 type Look = Omit<CloudLayer, 'edge' | 'drift' | 'dissolve'>;
 const MOVING: { r: number; c: number; v: number; look: Look }[] = [
   { r: 0.95, c: 0.04, v: 0.0035, look: { freq: 1.05, alpha: 0.6, amp: 0.3, depth: 0.5, contrast: 1.1, soft: 0.95, seed: 0.13 } },
@@ -326,8 +325,13 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
   cloudC.className = 'cloud-bank';
   const bank = CloudBank.create(cloudC);
   if (bank) room.dataset.drift = '';
-  // the ice's title (_Abisko.astro), in the gap above the day's first label
+  // the ice's title (_Abisko.astro), in the gap above the day's first label, in the page (November 6): it scrolls with
+  // the page like the words around it. ?call=pinned: as it was until then where the bank moves, pinned at the top of
+  // the column while the gap spans it (for comparison only).
   const call = room.querySelector<HTMLElement>('[data-ice-call]');
+  const callPinned = new URLSearchParams(location.search).get('call') === 'pinned';
+  /** the title is in the page (data-still): always, but where ?call=pinned keeps the moving bank's old pin */
+  const callInPage = () => still || !callPinned;
   // the still bank's clean white ground (PANEL_TOP), behind the ice and everything else
   const panel = document.createElement('div');
   panel.setAttribute('aria-hidden', 'true');
@@ -416,20 +420,16 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
   };
   /** where the pinned title sits, viewport px: its name's baseline on the rail title's */
   let callTop = CALL_TOP_PX;
-  /** the title is held at the top of the column (position: fixed) by the hold below */
-  let callFixed = false;
-  /** a chapter glide ended with the title held over the page it had carried on past (updateCall, below) */
-  let glideCarried = false;
   const placeCall = (st: LayerState) => {
     if (!call) return;
-    call.toggleAttribute('data-still', still);
+    call.toggleAttribute('data-still', callInPage());
     const name = call.querySelector<HTMLElement>('h2');
     const railTitle = st.vw >= RAIL_MIN_W ? room.querySelector<HTMLElement>('.rail__title') : null;
     const inner = railTitle?.closest<HTMLElement>('.rail__inner');
     let top = CALL_TOP_PX;
     if (name && railTitle && inner) top = baseOf(railTitle) - inner.getBoundingClientRect().top + inner.scrollTop - (baseOf(name) - call.getBoundingClientRect().top);
     callTop = top;
-    if (still && !callFixed) {
+    if (callInPage()) {
       call.style.top = '';
       return;
     }
@@ -862,14 +862,24 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     return ground * beat;
   };
 
-  // --- the ice's title. Where the bank moves it is pinned at the top of the column and its opacity is the
-  // day's signal: it comes in with the snow, the frost, the live ice and the rail. Where the bank is still
-  // it is in the page, on the bank's white panel, simply there. It goes:
+  // --- the ice's title. It lives in the ice's section (the gap) and nowhere else: in the page, CALL_BOTTOM_VH above the
+  // gap's foot, so it scrolls with the page as the words around it do and never rides the window (November 6, 2026;
+  // Jack, November 5: "I want that text to only live where we intended it to live at the top of that ice section. I
+  // don't want it to chase you as you scroll."). Where the bank moves its opacity is the day's signal: it comes in with
+  // the snow, the frost, the live ice and the rail, on the clean white the cloud leaves, and the label and the first
+  // row come up under it. Where the bank is still it stands on the bank's white panel, simply there. It goes for good
+  // at the visitor's first click or tap on the ice. (Until November 6, where the bank moves, it was sticky at the top of
+  // the column while the gap spanned it, the first row rising about 400 px under it, and went when the visitor scrolled
+  // on; that is ?call=pinned, which keeps the rest of this note:)
   // - for good, in a quick fade, at the visitor's first click or tap on the ice (anywhere, whenever);
-  // - where it is pinned, as soon as they scroll on once it has appeared: a few px from where the scroll came
-  //   to rest, or, if the scroll that brought it in never rested, a third of a screen past where it appeared.
-  //   Gone that way, it is back only if they go up through the cloud and come down again.
+  // - where it is sticky, as soon as they scroll on once it has appeared (not before CALL_HOLD_MS): a few px from
+  //   where the scroll came to rest, or, if the scroll that brought it in never rested, a third of a screen past
+  //   where it appeared. Gone that way, it is back only if they go up through the cloud and come down again.
   // Resting or moving the pointer, and the cracks that grows, leave it alone. Nothing moves when it goes.
+  // November 5 (Jack): "I don't want it to chase you as you scroll ... I want that text to only live where we
+  // intended it to live at the top of that ice section." Until then the hold kept it on screen however far the page
+  // ran on: fixed at the top of the column on a card of the day ground, over the photographs, until the next scroll
+  // (a fast scroll, a reload or a link into the day, the chapter glide). There is no fixed place and no card now.
   const coarse = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
   let callGone = false; // dismissed by a click or tap
   let callScrolled = false; // dismissed by scrolling on
@@ -881,62 +891,16 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
   let callMoveT = 0;
   let callLastY = 0;
   let callO = '';
-  // the hold (CALL_HOLD_MS): when it ends (ms; -1 before it starts); held at the top of the column (fixed)
-  // while the page has run on past the title's place, on its card (opaque, fitted to its lines: _Abisko.astro)
+  // the hold (CALL_HOLD_MS): when it ends (ms; -1 before it starts). Until then no scroll dismisses the title; it
+  // stays in its place meanwhile, and leaves with the gap's foot if the page runs on
   let holdUntil = -1;
-  let callPanel = false;
-  let unfixAt = -1;
   if (call && ice) call.style.color = gp.dayInk;
-  const setPanel = (on: boolean) => {
-    if (!call || on === callPanel) return;
-    callPanel = on;
-    call.toggleAttribute('data-panel', on);
-  };
-  const fixCall = () => {
-    if (!call || callFixed) return;
-    const r = call.getBoundingClientRect();
-    callFixed = true;
-    // (its width is its lines' own, fit-content: rounded up, never down, or the longer line would wrap)
-    Object.assign(call.style, { position: 'fixed', left: `${r.left.toFixed(1)}px`, width: `${Math.ceil(r.width)}px`, top: `${callTop.toFixed(1)}px`, bottom: 'auto', zIndex: '3' });
-    // the gap is its own layer under the day's rows (Room.astro): lift it while the title is held over them
-    if (gapEl) gapEl.style.zIndex = '2';
-  };
-  const unfixCall = () => {
-    if (!call || !callFixed) return;
-    callFixed = false;
-    glideCarried = false;
-    unfixAt = -1;
-    Object.assign(call.style, { position: '', left: '', width: '', bottom: '', zIndex: '' });
-    if (gapEl) gapEl.style.zIndex = '';
-    call.style.top = still && bank ? '' : `${callTop.toFixed(1)}px`;
-    setPanel(false);
-  };
-  /** Hold the title on screen: fixed at the top of the column once its own place has gone up past there
-   * (pinned: the gap's foot pushes the sticky title off; in the page: its place scrolls above the top), with a
-   * card of the day ground under it while it is held over the page. */
-  const holdCall = (st: LayerState) => {
-    if (!call) return;
-    if (!callFixed) {
-      const r = call.getBoundingClientRect();
-      if (r.top < callTop - 0.5) fixCall();
-      else return;
-    } else if (still && bank && gapEl) {
-      // in the page: back to its place once that is on screen below the top again
-      const natural = gapEl.getBoundingClientRect().bottom - (H * CALL_BOTTOM_VH) / 100 - call.offsetHeight;
-      if (natural >= callTop) {
-        unfixCall();
-        return;
-      }
-    }
-    // held over the page (photographs, a story's words): its card under it, so nothing shows through
-    setPanel(true);
-  };
   const setVis = (on: boolean) => {
     if (!call || on === callVis) return;
     callVis = on;
     call.toggleAttribute('data-on', on);
     // its lines join or leave the text the ice keeps a veil under (pinned, they are read with the rail's)
-    if (still && bank) ice?.measure();
+    if (callInPage()) ice?.measure();
     else ice?.retext();
   };
   const dismissCall = (why: 'click' | 'scroll') => {
@@ -948,42 +912,19 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     call.style.transition = `opacity ${why === 'click' ? CALL_CLICK_MS : CALL_SCROLL_MS}ms ease`;
     call.style.opacity = callO = '0';
     setVis(false);
-    if (callFixed) unfixAt = performance.now() + (why === 'click' ? CALL_CLICK_MS : CALL_SCROLL_MS) + 50;
   };
   const updateCall = (st: LayerState, day: number) => {
     if (!call || !ice) return;
-    // a held title that has been dismissed goes back to its place once its fade has run
-    if (callFixed && unfixAt >= 0 && st.now >= unfixAt) {
-      unfixCall();
-      // in the page (still), it is part of the page again: there, nothing but a click takes it for good
-      if (still && bank && !callGone) {
-        callScrolled = callOut = false;
-        call.style.transition = 'none';
-        call.style.opacity = callO = '1';
-      }
-    }
     if (callGone) return;
-    const pinned = !(still && bank);
+    const pinned = !callInPage();
     // gone by scrolling on: armed again once the visitor is back above the line and the day has gone
     if (callScrolled && pinned && !dayOn && day <= 0.001) {
       callScrolled = callOut = false;
       holdUntil = -1;
     }
     if (callScrolled) return;
-    if (!pinned) {
-      // In the page (reduced motion, phones): the hold starts when the title is well on screen, and if the
-      // page is flung on past it before the hold has run, it is held at the top for the rest of it, then goes
-      // at the next scroll (and is back in its place in the page).
-      const r = callFixed ? null : call.getBoundingClientRect();
-      if (holdUntil < 0 && r && r.bottom > 0 && r.top < H * 0.8) holdUntil = st.now + CALL_HOLD_MS;
-      const holding = holdUntil >= 0 && st.now < holdUntil;
-      if (holding) {
-        holdCall(st);
-        callAt = callLastY = st.scrollY;
-      } else if (callFixed && unfixAt < 0) {
-        if (glideCarried || callScrolledAway(st.scrollY - callAt, true, H)) dismissCall('scroll');
-        else holdCall(st);
-      }
+    if (!pinned && still) {
+      // in the page on the still bank's panel (reduced motion, phones): simply there; nothing but a click takes it
       if (callO !== '1' && !callOut) {
         call.style.transition = 'none';
         call.style.opacity = callO = '1';
@@ -991,28 +932,42 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
       setVis(true);
       return;
     }
-    const want = dayOn && st.ground.t > 0.5;
+    if (!pinned) {
+      // in the page where the bank moves: it comes in with the day (its own fade, the day's signal) and stays where it
+      // is; it leaves the window as the page carries it up, and nothing but a click takes it (in the dusk it goes with
+      // the ice, as below)
+      const dusk = st.ground.phase === 'blue-hour' ? iceDusk(st.ground.t) : 1;
+      const o = day * dusk;
+      const op = o >= 0.999 ? '1' : o <= 0.001 ? '0' : o.toFixed(3);
+      if (op !== callO && !callOut) {
+        call.style.transition = 'none';
+        call.style.opacity = callO = op;
+      }
+      setVis(o > 0.5);
+      return;
+    }
+    // November 3: it speaks of the ice, so at the day's far end it goes with the ice (iceGround), ahead of the snow:
+    // where the dusk has taken the ice it is not shown (landing in the gap above the ending, or coming up from the
+    // storm, showed it over the dusk at the snow's strength, where no click found ice and no scroll took it). `o` is
+    // its own signal: the day's, and the ice's share of it in the dusk.
+    const dusk = st.ground.phase === 'blue-hour' ? iceDusk(st.ground.t) : 1;
+    const o = day * dusk;
+    const want = dayOn && st.ground.t > 0.5 && dusk > 0;
     if (want) {
       if (!callWant) {
         callAt = callLastY = st.scrollY;
         callRest = false;
         callMoveT = st.now;
       }
-      // the hold: no scroll dismisses the title until CALL_HOLD_MS after it is fully shown; meanwhile it is
-      // kept on screen however far the page runs on, and "scrolling on" is measured from where the page is
-      // when the hold ends
-      if (holdUntil < 0 && day >= 0.999) holdUntil = st.now + CALL_HOLD_MS;
+      // the hold: no scroll dismisses the title until CALL_HOLD_MS after it is fully shown, and "scrolling on" is
+      // measured from where the page is when the hold ends
+      if (holdUntil < 0 && o >= 0.999) holdUntil = st.now + CALL_HOLD_MS;
       const holding = holdUntil < 0 || st.now < holdUntil;
       if (holding) {
         callAt = callLastY = st.scrollY;
         callRest = true;
         callMoveT = st.now;
       } else {
-        if (glideCarried && callFixed) {
-          callWant = false;
-          dismissCall('scroll');
-          return;
-        }
         if (st.scrollY !== callLastY) callMoveT = st.now;
         else if (!callRest && st.now - callMoveT > CALL_REST_MS) {
           callRest = true;
@@ -1025,39 +980,27 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
           return;
         }
       }
-    } else if (day <= 0.001) holdUntil = -1;
+    } else if (o <= 0.001) holdUntil = -1;
     callWant = want;
-    const o = day;
     const op = o >= 0.999 ? '1' : o <= 0.001 ? '0' : o.toFixed(3);
     if (op !== callO) {
       call.style.transition = 'none';
       call.style.opacity = callO = op;
     }
     setVis(o > 0.5);
-    // held on screen while it shows; back in its place once it has gone with the day
-    if (o > 0.001 && want) holdCall(st);
-    else if (o <= 0.001) unfixCall();
   };
-  // A glide by the chapter card (components/room/chapter-rail.ts) that ends with the title held on its card: where its
-  // own place is on the screen (a glide up into the lake) it goes back there, off its card; where the glide has carried
-  // the page on past it (down to the dogs) it goes once its hold has run, as if the visitor had scrolled on, rather than
-  // standing over the chapter until the next scroll. A glide that ends on its place after it had gone by scrolling on
-  // (the lake's chapter, from below) brings it back there: the visitor asked for the lake. A click on the ice still
-  // takes it for good. A visitor's own scroll or fling keeps the rules above.
+  // A glide by the chapter card (components/room/chapter-rail.ts) that ends on the title's place after it had gone by
+  // scrolling on (the lake's chapter, from below) brings it back there: the visitor asked for the lake. A click on the
+  // ice still takes it for good. A visitor's own scroll or fling keeps the rules above.
   addEventListener('chapterglide', (e) => {
     const phase = (e as CustomEvent<{ phase?: string }>).detail?.phase;
-    if (phase === 'start') glideCarried = false;
     if (phase !== 'end' || !call || !ice) return;
     const g = gapEl?.getBoundingClientRect();
     if (!g) return;
-    const pinned = !(still && bank);
-    // its own place: pinned, at the top of the column while the gap spans it; in the page (the still states), the
-    // gap's foot less CALL_BOTTOM_VH (holdCall)
-    const home = pinned ? g.top <= callTop + 0.5 && g.bottom >= callTop + call.offsetHeight : g.bottom - (H * CALL_BOTTOM_VH) / 100 - call.offsetHeight >= callTop;
-    if (callFixed) {
-      if (home) unfixCall();
-      else glideCarried = true;
-    } else if (pinned && home && dayOn && callScrolled && !callGone) {
+    const pinned = !callInPage();
+    // its own place, sticky: at the top of the column while the gap spans it
+    const home = g.top <= callTop + 0.5 && g.bottom >= callTop + call.offsetHeight;
+    if (pinned && home && dayOn && callScrolled && !callGone) {
       callScrolled = callOut = false;
       holdUntil = -1;
       call.style.transition = `opacity ${DAY_IN_MS}ms ease`;
@@ -1082,7 +1025,7 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     if (rail && cap.nextElementSibling !== hint && cap.parentElement) cap.after(hint);
     else if (!rail && hint.parentElement) hint.remove();
     // the title is the one saying it until it has been dismissed (or, where it is in the page, scrolled past)
-    const titled = !!call && !callGone && !callScrolled && !(still && bank && st.scrollY > callBottom);
+    const titled = !!call && !callGone && !callScrolled && !(callInPage() && st.scrollY > callBottom);
     const on = rail && ice!.inRange(st) && !titled;
     hintP = clamp01(hintP + (on ? dt : -dt) / HINT_MS);
     // (in the dusk it goes with the ice it speaks of, ahead of the snow)

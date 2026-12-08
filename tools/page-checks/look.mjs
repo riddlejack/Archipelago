@@ -19,8 +19,8 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { CHROME } from './chrome-path.mjs';
 
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const [url, outDir, mode, ...rest] = process.argv.slice(2);
 if (!url || !outDir || !mode) { console.error('usage: see the head of this file'); process.exit(2); }

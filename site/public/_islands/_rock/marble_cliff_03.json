@@ -1,0 +1,15 @@
+{
+ "$comment": "Written by pipeline/rock_detail_tile.py; do not edit by hand.",
+ "file": "marble_cliff_03.webp",
+ "size": 1024,
+ "set": "marble_cliff_03",
+ "source": "_textures/marble_cliff_03/nor.webp",
+ "sourceSha256": "9a80a2c7b604d96d5666a2ae9bf55038f2af92d4fb248a4e9ae8a8cccdbb8ad2",
+ "licence": "CC0 1.0 (Poly Haven; authors in _textures/manifest.json)",
+ "channels": "R,G slope along u, v (v up) = 0.5 + s / (2 K); B height 0..1; A cavity = 0.5 + c / (2 C)",
+ "K": 3.0246,
+ "C": 0.40378,
+ "rmsSlope": 0.7511,
+ "heightPerTile": 0.08071,
+ "clipShare": 0.00599
+}

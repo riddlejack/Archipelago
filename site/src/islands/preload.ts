@@ -41,15 +41,17 @@ export type Stage = 'mount' | 'heights' | 'ground';
 const FIRST: Record<string, First> = {
   australia: {
     files: [
-      'australia/stacks/lookout.bake.bin',
+      // (the cliff lane's wrap-up, November 21, 2026) the reshaped cliff is the default: its bake and face sheet
+      // (australia/wallshape.ts); ?wallshape=0 reads the old ones, so it skips the preload
+      'australia/stacks/lookout-shape.bake.bin',
       'australia/stacks/relief.webp',
       'australia/kit/diff.webp',
       'australia/kit/nor.webp',
-      new URL('./australia/cliff/face-lookout.bin', import.meta.url).href,
+      new URL('./australia/cliff/face-lookout-shape2.bin', import.meta.url).href,
       'australia/heath/edges.png',
       'australia/heath/leaves.webp',
     ],
-    off: ['cut', 'bake', 'ground', 'stacks', 'cliff', 'heath', 'kit'],
+    off: ['cut', 'bake', 'ground', 'stacks', 'cliff', 'heath', 'kit', 'wallshape'],
     after: 'heights',
   },
   'high-places': {

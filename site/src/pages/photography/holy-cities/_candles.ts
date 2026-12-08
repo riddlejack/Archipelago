@@ -185,6 +185,15 @@ import { eyeAbove } from './_elevator';
 import { ARCH_LEAD, ARCH_TRACK_CSS, ELSE_LEAD, archLead, ELSE_WHOLE, ENDING_LEAD, ENDING_LINK_TOP_CSS, ENDING_TRACK_CSS, RING, SILL_M, archPlan, elsePlan, inArch, ledgesWithArch, sillLedge, type ArchPlan } from './_candles-wall';
 
 export const CANDLE_CLICK = true;
+/** THE CANDLES' WAY BACK (November 6, 2026; bead site-ukz, a taste call for Jack). A taper the visitor lights burns all
+ *  visit (the oldest goes, silently, at the 120th): you don't blow out a church candle. The options, behind a switch:
+ *  `?tapers=burn` each burns down to its stub over TAPER_LIFE seconds and gutters out; `?tapers=snuff` a click on a lit
+ *  one puts it out. Default: as it was. */
+const TAPERS: 'keep' | 'burn' | 'snuff' = (() => {
+  const v = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('tapers') : null;
+  return v === 'burn' || v === 'snuff' ? v : 'keep';
+})();
+const TAPER_LIFE = 210;
 /** The opening's track in the room (CSS, for _HolyCities.astro): wall, the arch's 5.2 m, wall (_candles-wall.ts). */
 export const PASSAGE_HEIGHT = ARCH_TRACK_CSS;
 /** The ending's track in the room, and where the link stands in it (CSS, for _HolyCities.astro): wall, the same
@@ -464,6 +473,11 @@ interface Stand {
   single: boolean;
   seed: number;
   born: number; // a clicked candle's time of lighting, else -1
+  /** ?tapers=snuff: when a click put it out (clock s); ?tapers=burn|snuff: its flame's place in the canvas, last drawn */
+  snuffed?: number;
+  fx?: number;
+  fy?: number;
+  fh?: number;
   hL: number; // its light's height, m
   col: [number, number]; // the column it stands by (its shadow on the floor), or far away
   candles: Candle[];
@@ -1587,6 +1601,19 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
         said.say(0);
       }
     }
+    // (?tapers=snuff: a click on a lit taper's flame puts it out, and lights nothing)
+    if (TAPERS === 'snuff' && visible) {
+      const r = canvas.getBoundingClientRect();
+      const lx = e.clientX - r.left, ly = e.clientY - r.top;
+      const now = clock();
+      const hit = clicked.find((x) => x.snuffed === undefined && x.fx !== undefined && Math.hypot(lx - x.fx, ly - (x.fy! - 0.5 * (x.fh ?? 0))) < Math.max(16, 1.2 * (x.fh ?? 0)));
+      if (hit) {
+        hit.snuffed = now;
+        lastPlace = 'snuffed';
+        request();
+        return;
+      }
+    }
     lastPlace = place(e.clientX, e.clientY, true);
     // (the sound's cue, sound/cue.ts: nothing unless sound is on; the ghost's candle lights through press() and is silent)
     if (lastPlace === 'lit') cue('candle', { x: e.clientX });
@@ -1603,11 +1630,27 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
   // there, as for the visitor's own click ("Click the dark to light a candle"). Among the places that take one it
   // picks the nearest the viewer and the middle (a far candle among the nave's two dozen stands is not seen to come).
   // It lights through place() alone, so the title stays up. Nothing is shown to a visitor who has lit one already.
+  // As the page moves under it, the pointer keeps to its place on the nave's floor (`frame`: that place as the eye of
+  // the page's place sees it, through the arch), and ends once the arch no longer shows it.
+  /** the floor the ghost is going to, in the nave (m across, m deep) */
+  let ghostAt: { x: number; z: number } | null = null;
   const unghost =
     o.kind === 'opening' && CANDLE_CLICK
       ? ghost({
           name: 'candle',
           el: box,
+          frame: () => {
+            if (!ghostAt) {
+              const r = canvas.getBoundingClientRect();
+              return { x: r.left, y: r.top };
+            }
+            const a = plan;
+            if (!useArch || !a || !visible) return null;
+            const cam = naveCam(a, window.scrollY);
+            const x = a.cx + (ghostAt.x * cam.F) / ghostAt.z;
+            const y = cam.yH + (cam.eye * cam.F) / ghostAt.z;
+            return inArch(a, x, y + window.scrollY) && onNave(a, x, y) ? { x, y } : null;
+          },
           where: () => {
             if (clicked.length || !visible || kp < 0.9 || still()) return null;
             const w = window.innerWidth;
@@ -1627,6 +1670,12 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
               }
             if (!best) return null;
             const [x, y] = best;
+            ghostAt = null;
+            if (useArch && plan) {
+              const cam = naveCam(plan, window.scrollY);
+              const z = cam.eye / ((y - cam.yH) / cam.F);
+              ghostAt = { x: ((x - plan.cx) / cam.F) * z, z };
+            }
             const pts: [number, number][] = [[x + 240, y + 200], [x + 60, y + 50], [x, y]];
             // in from below, a breath over the floor, the click, the flame catching
             return rest(rest([{ x: pts[0][0], y: pts[0][1], ms: 0 }, ...glide(pts, 300, 950)], 1650), 2900, true);
@@ -1689,6 +1738,14 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
     let flames = 0;
     let lit = 0;
     let tallest = 0;
+    // (?tapers=burn|snuff: a taper gone out is taken away a second later)
+    if (TAPERS !== 'keep') {
+      const gone = (x: Stand) => x.born >= 0 && ((x.snuffed !== undefined && t - x.snuffed > 1.4) || (TAPERS === 'burn' && t - x.born > TAPER_LIFE + 6));
+      if (clicked.some(gone)) {
+        for (let i = clicked.length - 1; i >= 0; i--) if (gone(clicked[i])) clicked.splice(i, 1);
+        stands = stands.filter((x) => x.born < 0 || clicked.includes(x));
+      }
+    }
     const W2 = 6.2832 * 1.25;
     for (const st of stands) {
       const zr = st.z;
@@ -1704,7 +1761,13 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
         age = Math.max(0, t - st.born);
         const c = st.candles[0];
         burn = Math.min(c.len - 0.07, age * 0.012 * c.H); // it shortens: a flame's height in about 80 s
+        // (?tapers=burn: down to its stub over its life at the least)
+        if (TAPERS === 'burn') burn = Math.min(c.len - 0.07, Math.max(burn, (age / TAPER_LIFE) * (c.len - 0.07)));
       }
+      // (?tapers: a flame going out: guttering at the end of its life, or snuffed in a third of a second)
+      let out = 1;
+      if (st.born >= 0 && TAPERS === 'burn') out = 1 - smooth(TAPER_LIFE, TAPER_LIFE + 5, age);
+      if (st.born >= 0 && st.snuffed !== undefined) out = Math.min(out, 1 - clamp01((t - st.snuffed) / 0.35));
       const trayY = hor + (eye - st.tray) * k;
       const trayRy = st.single ? 0 : Math.max(0.6, (halfPx * Math.abs(eye - st.tray)) / zr);
       const floorY = hor + eye * k;
@@ -1716,7 +1779,7 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
       const n = st.candles.length;
       let sum = 0;
       for (const c of st.candles) {
-        const kind = st.born >= 0 ? (isStill ? 1 : clamp01(age / 1.1)) * litK : c.th < 0 ? litK : smooth(c.th, c.th + 0.07, kp);
+        const kind = st.born >= 0 ? (isStill ? 1 : clamp01(age / 1.1)) * litK * out : c.th < 0 ? litK : smooth(c.th, c.th + 0.07, kp);
         const len = Math.max(0.05, c.len - burn);
         const x = sx + c.dx * k;
         const y = hor + (eye - st.tray - len) * k;
@@ -1756,6 +1819,7 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
         const across = st.single ? 0 : Math.sqrt(Math.max(0, 1 - ((c.dx * k) / halfPx) ** 2));
         const L = Math.max(4, len * k + c.back * across * trayRy);
         const H = c.H * k;
+        if (st.born >= 0 && c === st.candles[0]) { st.fx = x; st.fy = y; st.fh = H; }
         if (animate) {
           if (draught) {
             const dx = x - lx;

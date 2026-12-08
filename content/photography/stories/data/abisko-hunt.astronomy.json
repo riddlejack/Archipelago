@@ -19,7 +19,7 @@
       "latitude": 68.34744,
       "circle_deg": 66.564,
       "km": 198.9,
-      "detail": "the photo's GPS latitude; the Arctic Circle lies at 90° minus the mean obliquity of the ecliptic, 66.5640° N on 20 March 2025, and the distance is measured along the meridian on the WGS 84 ellipsoid",
+      "detail": "the photo's GPS latitude; the Arctic Circle lies at 90° minus the mean obliquity of the ecliptic, 66.5640° N on March 20, 2025, and the distance is measured along the meridian on the WGS 84 ellipsoid",
       "photo": "abisko-20250320-003"
     },
     {
@@ -29,7 +29,7 @@
       "unit": "",
       "source": "astronomy",
       "estimated": false,
-      "detail": "66.2% lit, below the horizon; new moon fell at 11:58 CET on 29 March 2025, 207 hours after the frame",
+      "detail": "66.2% lit, below the horizon; new moon fell at 11:58 CET on March 29, 2025, 207 hours after the frame",
       "illuminated_fraction": 0.66156,
       "phase_deg": 251.217,
       "altitude_deg": -35.76,

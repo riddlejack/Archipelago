@@ -153,7 +153,10 @@ export function mountCoastWater(o: { sky: HTMLElement; gap: HTMLElement; record:
   let shown = false;
   let near = false;
   let lastClip = '';
-  let lastOp = '';
+  // the host's opacity as its cssText leaves it: the iris follower starts at the scroll's own progress (a jump, a
+  // reload or a restored scroll into the open passage), so the first opacity written can be '' (full), and a lastOp
+  // of '' would skip it and leave the sea at 0 (November 3: the film's take had no sea)
+  let lastOp = '0';
   let hostDx = 0;
   let masked = false;
   let railSide = false;

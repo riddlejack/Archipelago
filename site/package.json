@@ -12,7 +12,9 @@
     "dev": "npm run validate && ASTRO_TELEMETRY_DISABLED=1 astro dev",
     "build": "npm run validate && PIPELINE_MODULE=pipeline.terrain ../pipeline/run.sh verify --out src/atmosphere/relief/generated && npm run check && ASTRO_TELEMETRY_DISABLED=1 astro build && node scripts/stage-renditions.mjs",
     "preview": "ASTRO_TELEMETRY_DISABLED=1 astro preview",
-    "test": "node --test 'scripts/*.test.mjs'"
+    "test": "node --test 'scripts/*.test.mjs'",
+    "starter": "vite --config vite.starter.config.ts",
+    "build:starter": "vite build --config vite.starter.config.ts"
   },
   "dependencies": {
     "astro": "^7.3.5",

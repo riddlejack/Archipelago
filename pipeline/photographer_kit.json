@@ -1,0 +1,317 @@
+{
+  "frame": "metres; origin at the centre of the eyecup's rear face; +z forward along the lens axis; +y up; +x toward the photographer's left (the grip at -x). The camera node's local frame.",
+  "camera": "Nikon D7500",
+  "lens": "Sigma 30mm F1.4 DC HSM | Art (this file); the -18-300 file: AF-S DX NIKKOR 18-300mm f/3.5-5.6G ED VR at 18 mm",
+  "lensAxisY": -0.0362,
+  "eyepiece": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "bodySize": [
+    0.1355,
+    0.104,
+    0.0725
+  ],
+  "bodyBox": {
+    "x": [
+      -0.0816,
+      0.0539
+    ],
+    "y": [
+      -0.0805,
+      0.0238
+    ],
+    "z": [
+      0.0,
+      0.0772
+    ],
+    "hotShoeTop": 0.02715
+  },
+  "flange": [
+    0.0,
+    -0.0362,
+    0.065
+  ],
+  "lensFront": [
+    0.0,
+    -0.0362,
+    0.1283
+  ],
+  "lensSupport": [
+    0.0,
+    -0.0733,
+    0.1085
+  ],
+  "gripPalm": [
+    -0.083,
+    -0.04,
+    0.04
+  ],
+  "gripFingers": [
+    -0.062,
+    -0.036,
+    0.07703
+  ],
+  "thumbRest": [
+    -0.07,
+    -0.04,
+    0.0025
+  ],
+  "shutter": [
+    -0.059,
+    0.01138,
+    0.06111
+  ],
+  "socket": [
+    0.0,
+    -0.0805,
+    0.034
+  ],
+  "bodyCentreX": -0.0138,
+  "anchorsNote": "lensFront: centre of the front element's rim; lensSupport: under the focus (Sigma) or zoom (Nikkor) ring, on its surface, where the left hand cradles it; gripPalm/gripFingers/thumbRest: just off the grip's outer side, front and rear thumb rest; shutter: top of the release button",
+  "screen": {
+    "node": "screen",
+    "material": "photographer-kit-screen",
+    "frameNode": "screen-frame",
+    "note": "the tilting monitor: node `screen` (a child of `camera`) is the glass over the 3.2-inch display, its own untextured material, its UVs 0-1 over the display (u from the photographer's left edge to his right, v from the bottom up: a photograph shows upright to him with flipY as three loads an image); its child `screen-frame` is the panel round it (\"Nikon\" under the glass). The node's origin is the panel's top edge (the hinge): a positive rotation about its local +x tilts the panel's bottom out toward him and up, to 90 degrees as the D7500's does. The display is 4:3, so a 3:2 photograph fills its width between bars (photo3x2Rect).",
+    "pivot": [
+      -0.0006,
+      -0.011,
+      0.006
+    ],
+    "tiltAxisLocal": [
+      1.0,
+      0.0,
+      0.0
+    ],
+    "tiltUpMaxDeg": 90,
+    "tiltDownNote": "to tilt it down (45 degrees on the D7500) turn it the other way about its bottom edge: pivotDown",
+    "pivotDown": [
+      -0.0006,
+      -0.0758,
+      0.006
+    ],
+    "glassMm": [
+      65.0,
+      48.8
+    ],
+    "aspect": 1.332,
+    "glassCentre": [
+      -0.0006,
+      -0.0402,
+      0.00446
+    ],
+    "uvRect": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+    ],
+    "photo3x2Rect": [
+      0.0,
+      0.056,
+      1.0,
+      0.944
+    ]
+  },
+  "lenses": {
+    "sigma-30mm-f1.4-art": {
+      "file": "photographer-kit.glb",
+      "diameter": 0.0742,
+      "length": 0.0633,
+      "lensFront": [
+        0.0,
+        -0.0362,
+        0.1283
+      ],
+      "lensSupport": [
+        0.0,
+        -0.0733,
+        0.1085
+      ]
+    },
+    "nikkor-18-300mm-f3.5-5.6g": {
+      "file": "photographer-kit-18-300.glb",
+      "diameter": 0.083,
+      "length": 0.12,
+      "lensFront": [
+        0.0,
+        -0.0362,
+        0.185
+      ],
+      "lensSupport": [
+        0.0,
+        -0.0777,
+        0.152
+      ]
+    }
+  },
+  "islandLens": {
+    "hallstatt": "sigma-30mm-f1.4-art",
+    "mallorca": "sigma-30mm-f1.4-art",
+    "australia": "sigma-30mm-f1.4-art",
+    "vatican": "nikkor-18-300mm-f3.5-5.6g",
+    "abisko": "nikkor-18-300mm-f3.5-5.6g",
+    "wyoming": "nikkor-18-300mm-f3.5-5.6g"
+  },
+  "islandLensBasis": "EXIF of each cover (content/photography/content.json, LensModel): Hallstatt -001, Mallorca -013 and Australia -003 the 30 mm f/1.4; the Vatican rome-first-20250413-001 the 18-300 (\"18-300mm f/3.5-5.6\": f/5.6 at 300 mm is Nikon's 2013 AF-S DX 18-300mm f/3.5-5.6G ED VR; the 2014 Nikkor and the Sigma and Tamron 18-300s are f/6.3); Abisko -012 and Wyoming 20250808-001 kept no D7500 lens, so the lens on the D7500 that trip and day (Abisko: all 15 frames; Wyoming 8 August: 3 of 3)",
+  "tripod": {
+    "model": "Manfrotto Befree Advanced aluminium, twist locks (MKBFRTA4BK-BH), 494 centre ball head, 200PL-PRO plate",
+    "nodes": {
+      "tripod-head": "origin at the camera's socket",
+      "tripod-column": "origin at the head's base",
+      "tripod-spider": "child of tripod-column: the spider and the column's lock; lowered by the column's rise",
+      "tripod-leg-N": "origin at its hinge; turned about y by its azimuth; hanging down -y",
+      "tripod-leg-N-sK": "section K (1-3) of leg N, each a child of the one above, its origin at the lock it slides out of; slid along its local -y (position.y lowered) to lengthen the leg"
+    },
+    "headHeight": 0.098,
+    "headBase": [
+      0.0,
+      -0.1785,
+      0.034
+    ],
+    "hinges": [
+      [
+        0.0,
+        -0.052,
+        0.033
+      ],
+      [
+        0.02858,
+        -0.052,
+        -0.0165
+      ],
+      [
+        -0.02858,
+        -0.052,
+        -0.0165
+      ]
+    ],
+    "hingesCameraFrame": [
+      [
+        0.0,
+        -0.2305,
+        0.067
+      ],
+      [
+        0.02858,
+        -0.2305,
+        0.0175
+      ],
+      [
+        -0.02858,
+        -0.2305,
+        0.0175
+      ]
+    ],
+    "legAzimuthsDeg": [
+      0.0,
+      120.0,
+      240.0
+    ],
+    "legAzimuthFrom": "+z toward +x",
+    "legLength": 1.23,
+    "sectionSlide": [
+      [
+        -0.185,
+        0.08
+      ],
+      [
+        -0.25,
+        0.08
+      ],
+      [
+        -0.24,
+        0.08
+      ]
+    ],
+    "sectionSlideNote": "each section's travel from rest (the leg at legLength), metres: in (negative) and out",
+    "columnTravel": 0.22,
+    "hingeAxisLocal": [
+      -1.0,
+      0.0,
+      0.0
+    ],
+    "hingeAxisNote": "a positive rotation about the leg node's local (-1, 0, 0) swings its foot out from the column",
+    "hingeAxesCameraFrame": [
+      [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.5,
+        0.0,
+        0.866
+      ],
+      [
+        0.5,
+        0.0,
+        -0.866
+      ]
+    ],
+    "eyepieceAboveGroundAtSplayDeg": {
+      "10": 1.4418,
+      "15": 1.4186,
+      "20": 1.3863,
+      "23": 1.3627,
+      "25": 1.3453,
+      "30": 1.2957
+    },
+    "eyepieceAboveGroundColumnUpAtSplayDeg": {
+      "10": 1.6618,
+      "15": 1.6386,
+      "20": 1.6063,
+      "23": 1.5827
+    }
+  },
+  "strap": {
+    "node": "strap",
+    "material": "photographer-kit",
+    "note": "Nikon's strap (black, \"Nikon\" in yellow) through both lugs, hanging in a loop under the camera as it hangs on the tripod, swung back toward the photographer clear of the head and legs. A child of `camera` in both files; the runtime may hide it (strap.visible = false) on hand-held islands, where the loop would cut through the figure.",
+    "lugs": [
+      [
+        -0.0842,
+        -0.0086,
+        0.018
+      ],
+      [
+        0.0565,
+        -0.0046,
+        0.0255
+      ]
+    ],
+    "lowestY": -0.2528,
+    "length": 0.5831
+  },
+  "triangles": {
+    "camera": 15570,
+    "camera-18-300": 15650,
+    "screen": 126,
+    "strap": 600,
+    "tripod": 7194,
+    "tripod-head": 2184,
+    "tripod-column": 1320,
+    "tripod-leg": 1230
+  },
+  "textures": {
+    "atlas": [
+      2048,
+      2048
+    ],
+    "metallicRoughness": [
+      512,
+      512
+    ],
+    "normal": [
+      1024,
+      1024
+    ]
+  },
+  "files": {
+    "glb": "photographer-kit.glb",
+    "bytes": 1211456,
+    "glb18300Bytes": 1039804
+  }
+}

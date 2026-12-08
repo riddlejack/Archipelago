@@ -55,3 +55,26 @@ export const PALETTE = {
   earthDark: lin(140, 126, 112),
   litter: lin(110, 100, 90),
 } as const;
+
+// HIS COVER'S SAGE (E21, bead site-npg5; Jack's night review, November 6: colour the flora toward his cover
+// photograph). The sage in the cover's left foreground (wyoming-20250808-001, 2200 px, box [20,900,400,1100]) is
+// silvery grey-green: mean (105,108,97), brightest 40% (151,160,155). The island's sage at its start view read warmer
+// and yellower: mean (103,99,78), brightest 40% (155,147,123). The leaves (sprays and the crown's body) are moved part
+// of the way, per channel in linear light x (0.96, 1.07, 1.25); stalks, rabbitbrush, grass and wood keep theirs.
+// ?flora=old: the colours above, as before (setFlora, called by the bend before anything is built; the lip's worker
+// gets the flag in its input).
+const FLORA = {
+  sageFoot: lin(98, 101, 85),
+  sageTip: lin(145, 153, 131),
+  innerFoot: lin(114, 118, 100),
+  innerTip: lin(133, 138, 115),
+};
+/** the palette as it was before E21 (?flora=old) */
+export const PALETTE_OLD = { ...PALETTE };
+/** the palette with his cover's sage (the default) */
+const PALETTE_NEW = { ...PALETTE, ...FLORA };
+Object.assign(PALETTE, FLORA);
+/** Old (true) or his cover's (false) sage colours, in place in PALETTE: called before any material reads it. */
+export function setFlora(old: boolean): void {
+  Object.assign(PALETTE, old ? PALETTE_OLD : PALETTE_NEW);
+}

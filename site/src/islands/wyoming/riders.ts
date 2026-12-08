@@ -85,6 +85,24 @@
 // again from the north (a loop closed off the slab, 856 s). The slab's faces cut a horse that is half out
 // (ctx.cutPlanes, a ClippingGroup).
 //
+// THE STORY (November 7, Jack's morning review: "the horses should come along, I should get off the horse, take the
+// picture, and then the horses maybe stop there"; ride-story.ts): with him on the island (touches/photographer.ts
+// photographerOn) the file walks as above until 8.6 s in, then every horse turns round where it is (ride-story.ts THE
+// TURN WHERE THEY ARE, November 7 night; ?story=round: the wrangler's turn at 14 s and the lane back, as until then),
+// it rides back past his start view to his spot and halts there with Jack's horse on the trail behind it, at 41.9 s
+// (91.4 the old way), and stands (THE STAND); he gets off and
+// goes to his camera (jack-ride.ts, which reads Jack's horse and its seat here, story.jack, and takes his rider out
+// of the draw, story.setJack). ?ride=loop, ?photographer=off, live=1 or max detail (the recorders leave him out): the
+// loop above, exactly as before. THE STAND: a halted horse's walk is held at the phase it stopped on, and the leg
+// that was off the ground then is set down over STAND_S (each lifted leg's bones from its own mid-stance), so it
+// stands square on all four; two rows of the bone texture a horse (the phase held, and stood), after the walk's.
+// THE IDLE (November 7; the proxy review: "the horses are just statues once they stop"): stood, each horse lowers its
+// head and neck a little and turns it, and swishes its tail, on a cycle of its own (IDLE_S, out of phase with the
+// others), its rider swaying with it; four more rows a horse (the tail out, the stand again, the head down, the head
+// down with the tail out), only the neck's and the tail's bones turned about their roots and the rider's crown moved,
+// so no hoof moves; the shader blends them as it blends the walk's rows (idleRow below).
+// The sound's footfalls go with the walk's rate (THE SOUND), nothing while the file stands.
+//
 // ENTER'S FLIGHT (round seven: pressed while the file passes his vantage, then about t 120 to 160 s of each loop, now
 // about t 816 to 849 with T_SEEN 21 (a rider within 16 m of the cover's eye; at the reveal the nearest is 23 m off),
 // the descent came in from the east at a rider's height, 3.4 m from one, a horse filling the lower right at progress 0.8).
@@ -123,8 +141,8 @@
 // the shadows' (32 bytes for each of three per rider on the slab, at most 576); while it is held and the view does not
 // change who is drawn, nothing. No mixer runs after the bake. On by default; ?riders=off (or ?touches=off) leaves them out.
 import {
-  AnimationMixer, BufferAttribute, ClippingGroup, DataTexture, DoubleSide, DynamicDrawUsage, FloatType, Group,
-  InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, NearestFilter,
+  AnimationMixer, Bone, BufferAttribute, ClippingGroup, DataTexture, DoubleSide, DynamicDrawUsage, FloatType, Group,
+  InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, MeshBasicNodeMaterial, NearestFilter,
   NoColorSpace, PlaneGeometry, Quaternion, RGBAFormat, SkinnedMesh, Vector3, type AnimationClip, type Texture,
 } from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -135,8 +153,10 @@ import {
   textureLoad, uniform, uv, vec2, vec3,
 } from 'three/tsl';
 import type { IslandContext } from '../types';
+import { dropSource, soundSource } from '../touches/sources';
 import { lightOn, type Light } from './creek';
 import trailDoc from './data/riders.json';
+import { JACK, storyPath, type StoryPath } from './ride-story';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -231,8 +251,41 @@ const T_SEEN = 21;
 const SPACING = 5.5;
 /** metres the file is away off the slab between passes */
 const AWAY = 70;
-/** phases of the walk's cycle baked (rows of the bone texture) */
+/** phases of the walk's cycle baked (rows of the bone texture; after them, THE STAND's rows a horse: the phase held,
+ *  stood, and THE IDLE's: the tail out, stood again, the head down, the head down and the tail out) */
 const PHASES = 100;
+const STAND_ROWS = 6;
+/** THE IDLE: each horse's cycle (s) and its wait before the first; the neck's nod and turn and the tail's swing
+ *  (degrees), and the rider's sway with them (m at the crown: across, forward) */
+const IDLE_S = [11.2, 12.6, 10.6, 13.1, 11.8, 12.2];
+const IDLE_WAIT = [0.9, 3.4, 2.1, 0.3, 4.2, 1.6];
+const IDLE_NOD = 9;
+const IDLE_TURN = 7;
+const IDLE_TAIL = 15;
+const IDLE_SWAY: [number, number] = [0.018, 0.012];
+/** THE IDLE's place in a horse's stand rows (1 stood, 2 the tail out, 3 stood again, 4 the head down, 5 the head down
+ *  and the tail out; between them the shader's blend) at u seconds after its stand: a swish, a rest, the head down,
+ *  a swish with it down, the head up, a rest */
+function idleRow(i: number, u: number): number {
+  const T = IDLE_S[i % IDLE_S.length];
+  const v = u - IDLE_WAIT[i % IDLE_WAIT.length];
+  if (v <= 0) return 1;
+  const t = v % T;
+  const e = (a: number, b: number): number => { const x = Math.min(1, Math.max(0, (t - a) / (b - a))); return x * x * (3 - 2 * x); };
+  if (t < 1.0) return 1;
+  if (t < 1.8) return 1 + 0.999 * e(1.0, 1.8);
+  if (t < 2.7) return 1 + 0.999 * (1 - e(1.8, 2.7));
+  if (t < 3.6) return 1;
+  if (t < 6.0) return 3 + 0.999 * e(3.6, 6.0);
+  if (t < 6.8) return 3.999;
+  if (t < 7.5) return 4 + 0.999 * e(6.8, 7.5);
+  if (t < 8.3) return 4 + 0.999 * (1 - e(7.5, 8.3));
+  if (t < 10.3) return 3 + 0.999 * (1 - e(8.3, 10.3));
+  return 1;
+}
+/** seconds over which a halted horse sets its lifted leg down (THE STAND), from STAND_AT after the halt */
+const STAND_AT = 0.15;
+const STAND_S = 0.7;
 /** metres: a rider's sphere for the view and slab tests (horse, rider and the near shadow; centre 1.2 m up) */
 const REACH = 4;
 /** metres from the eye: during a descent a rider's fragments are all kept beyond FADE_FAR and none inside FADE_NEAR */
@@ -263,6 +316,14 @@ const DRAWS: [string, string[]][] = [['horse', ['horse']], ['hair', ['hair']], [
  *  their index in DRAWS' rider; a file without the woman's (round seven's) has the one body for all */
 const MAN_ONLY = [0, 1, 3, 5];
 const WOMAN_FROM = 7;
+/** THE SOUND (November 5, 2026; Jack: "If I'm next to the horses, I'd hear the horses moving ... as they're walking
+ *  around the bend, I would expect them to get louder and then quieter as they kind of pass the original camera
+ *  spot"): each horse for the sound's hooves (touches/sources.ts 'riders'; site/src/sound/scenes/wyoming-emitters.ts),
+ *  written where place() puts it: its world place, on while it is on the slab and the riders are shown (the governor's
+ *  floor hides them), and v = [the walk clip's phase 0..1, its rate in cycles per island second]. The clip's four
+ *  hooves land at their phases of the cycle (the bake's: the near hind 0.85, near fore 0.10, off hind 0.35, off fore
+ *  0.60), so the sound lays each footfall on the audio clock ahead of the frame that draws it. */
+export const SOUND_K = 2;
 
 export interface Riders {
   object: Group;
@@ -274,7 +335,38 @@ export interface Riders {
   hold(t: number | null): void;
   /** checks: the file now; sentBytes what the last frame sent; hookMs the frame hook's mean ms since the last call */
   stats(): { horses: number; onSlab: number; drawn: number; triangles: number; sentBytes: number; hookMs: number; trailM: number; cycleS: number };
+  /** THE STORY (with him on the island, but ?ride=loop): null for the loop */
+  story: RideStory | null;
   dispose(): void;
+}
+
+/** What jack-ride.ts reads of the file and does to it. */
+export interface RideStory {
+  readonly path: StoryPath;
+  /** the story's clock now (the island's, held or not, plus the jump) */
+  clock(): number;
+  /** story seconds at which the file has halted and stands (THE STAND done) */
+  readonly end: number;
+  /** Jack's horse now: its frame (the horse's own: x its left, y up, z ahead; metres) in the world, and his seat's
+   *  point (the riders' hips over the saddle, as the walk's bones carry it) in that frame; false before the load */
+  jack(horse: Matrix4, seat: Vector3): boolean;
+  /** Jack's horse at the end, in the world (the same frame) */
+  jackAtEnd(horse: Matrix4): boolean;
+  /** Jack's horse at story seconds t, in the world (the same frame; the visit's ride with them, jack-ride.ts) */
+  jackAt(t: number, horse: Matrix4): boolean;
+  /** his rider in the file's draw: 1 drawn .. 0 out (a screen door between) */
+  setJack(shown: number): void;
+  /** any horse (its sphere) in the eye's view now; or, end: where the file stands at the end */
+  seen(end?: boolean): boolean;
+  /** any horse in the eye's view where the file is at story seconds t */
+  seenAt(t: number): boolean;
+  /** the story at its end at once, or at story seconds `at` if later (the jump under the door: jack-ride.ts) */
+  jumpToEnd(at?: number): void;
+  /** the story at story seconds `at` at once, earlier or later (the visit's cut nobody sees: jack-ride.ts hide) */
+  jumpTo(at: number): void;
+  /** the visit leads the story's clock: at story seconds `at` (each frame), until null, when the island's clock takes
+   *  it on from there */
+  lead(at: number | null): void;
 }
 
 export interface RidersOptions {
@@ -286,6 +378,8 @@ export interface RidersOptions {
   n0: number;
   /** ?t= */
   frozen: number | null;
+  /** THE STORY: the file turns back and halts at his spot (him on the island, not ?ride=loop) */
+  story?: boolean;
 }
 
 export function createRiders(o: RidersOptions): Riders {
@@ -293,6 +387,7 @@ export function createRiders(o: RidersOptions): Riders {
   const group = new ClippingGroup();
   group.name = 'wyoming riders';
   group.clippingPlanes = ctx.cutPlanes;
+  const heard = soundSource('riders', RIDERS.length, SOUND_K);
 
   // ---- the trail, as arc length
   const pts = (trailDoc as { points: number[][] }).points;
@@ -325,6 +420,16 @@ export function createRiders(o: RidersOptions): Riders {
     const ce = Math.min(Math.max(e, -2130), -1430), cn = Math.min(Math.max(n, 1080), 1780);
     return heightAt(ce, cn);
   };
+  // THE STORY: the path after the turn and its clock (ride-story.ts); the jump adds to the clock
+  const path: StoryPath | null = o.story ? storyPath(at, s0, SPEED, SPACING, COUNT, ctx.query.get('story') === 'round' ? 'round' : 'turn') : null;
+  const storyEnd = path ? path.tHalt + STAND_AT + STAND_S + 0.05 : 0;
+  let jumpBy = 0;
+  /** the visit's lead on the story's clock (story.lead), or null */
+  let led: number | null = null;
+  /** rider i's path metres and the walk's own clock at story seconds t */
+  const along = (t: number, i: number): number => path!.lead(t) - i * SPACING - 0.6 * Math.sin(path!.tau(t) * 0.05 + i * 1.7);
+  /** each horse's walk phase as it halts (THE STAND), once the clip's stride is known */
+  const haltPhase = (i: number): number => (((along(path!.tHalt + 1, i) / stride + ((i * 0.37) % 1)) % 1) + 1) % 1;
 
   // ---- Enter's flight: the screen door's strength, 0 outside a descent (set every frame from ctx.descent)
   const door = uniform(0);
@@ -370,6 +475,9 @@ export function createRiders(o: RidersOptions): Riders {
 
   // ---- the riders' instances: a slot per drawn rider, shared by the seven parts' geometries (one buffer each)
   // iA: east-west x, up, north-south z (the group's frame), heading; iB: slope, the clip's phase 0..1, rider index
+  /** each rider's station now: on the trail, place, heading, slope, the clip's phase (THE STAND: a stand row's place
+   *  as a phase past 1, rows PHASES + 2i and the next, blended) */
+  const st = Array.from({ length: COUNT }, () => ({ on: false, slab: false, at: new Vector3(), yaw: 0, pitch: 0, clip: 0 }));
   const iA = new InstancedBufferAttribute(new Float32Array(COUNT * 4), 4).setUsage(DynamicDrawUsage);
   const iB = new InstancedBufferAttribute(new Float32Array(COUNT * 4), 4).setUsage(DynamicDrawUsage);
   const meshes: Mesh[] = [];
@@ -380,6 +488,14 @@ export function createRiders(o: RidersOptions): Riders {
   let unit = 0.0879;
   let stride = 0.91;
   let ready = false;
+  // (the story's: the walk's bone rows on the CPU, the seat's bone and his seat's point in its bind)
+  let seatBone = 0, boneCount = 0;
+  let boneData: Float32Array | null = null;
+  let seatBind: Vector3 | null = null;
+  /** THE IDLE baked (the file's skeleton has a neck, a tail and a pelvis; ?idle=off: the stand held still) */
+  let idle = false;
+  /** his rider drawn (1) .. out (0) */
+  let jackShown = 1;
   const loaded = takeFile().then((buf) => new GLTFLoader().parseAsync(buf, '/_islands/wyoming/')).then((gltf) => {
     const ex = (gltf.asset?.extras ?? {}) as { unit_m?: number; stride_m_per_clip_s?: number; triangles?: number };
     unit = ex.unit_m ?? unit;
@@ -388,7 +504,12 @@ export function createRiders(o: RidersOptions): Riders {
     const clip = gltf.animations[0] as AnimationClip;
     const src: Record<string, SkinnedMesh> = {};
     gltf.scene.traverse((m) => { if ((m as SkinnedMesh).isSkinnedMesh) src[m.name] = m as SkinnedMesh; });
-    const bones = bakeWalk(gltf.scene, clip, unit, src.horse, src.rider, WALK_OLD);
+    const bones = bakeWalk(gltf.scene, clip, unit, src.horse, src.rider, WALK_OLD, path ? st.map((_, i) => haltPhase(i)) : []);
+    seatBone = bones.seat;
+    boneData = bones.data;
+    boneCount = bones.bones;
+    seatBind = bones.seatAt;
+    idle = bones.idle && QUERY?.get('idle') !== 'off';
     const dress = dressTexture();
     textures.push(bones.tex, dress);
     const mats = makeMaterials(light, e0, n0, src, bones.tex, dress, door);
@@ -416,8 +537,6 @@ export function createRiders(o: RidersOptions): Riders {
   /** a shadow's height of origin (m), length, width, which */
   const SHADOWS: [number, number, number, number][] = [[0, 2.5, 0.9, 0], [0.95, 2.4, 0.95, 1], [1.9, 0.75, 0.6, 2]];
   const vp = new Vector3();
-  /** each rider's station now: on the trail, place, heading, slope, the clip's phase */
-  const st = Array.from({ length: COUNT }, () => ({ on: false, slab: false, at: new Vector3(), yaw: 0, pitch: 0, clip: 0 }));
   const slots: number[] = [];
   let lastTime = Number.NaN;
   let lastSig = -1;
@@ -437,17 +556,23 @@ export function createRiders(o: RidersOptions): Riders {
   };
   const place = (time: number): void => {
     const lead = (((s0 + SPEED * time) % cycle) + cycle) % cycle;
+    // (the story: the path's metres, its walk's clock and speed; the stand's blend once halted)
+    const tau = path ? path.tau(time) : time;
+    const v = path ? path.speed(time) : SPEED;
+    const stand = path ? Math.min(0.999, Math.max(0, (time - path.tHalt - STAND_AT) / STAND_S)) : 0;
+    const standK = stand * stand * (3 - 2 * stand);
     const sun = ctx.sunDirection;
     const sy = Math.max(0.15, sun.y);
     const sx = -sun.x / sy, sz = -sun.z / sy; // the ground's offset of a shadow, per metre of height
     onSlab = 0;
     for (let i = 0; i < COUNT; i++) {
       const r = st[i];
-      const s = lead - i * SPACING - 0.6 * Math.sin(time * 0.05 + i * 1.7);
-      r.on = s > 0 && s < L;
+      const s = path ? along(time, i) : lead - i * SPACING - 0.6 * Math.sin(time * 0.05 + i * 1.7);
+      r.on = path ? true : s > 0 && s < L;
       r.slab = false;
       if (r.on) {
-        at(s, p0); at(s - 1.1, p1); at(s + 1.1, p2);
+        if (path) { path.at(s, p0, i); path.at(s - 1.1, p1, i); path.at(s + 1.1, p2, i); }
+        else { at(s, p0); at(s - 1.1, p1); at(s + 1.1, p2); }
         const x = p0[1] - n0, z = p0[0] - e0;
         const hb = ground(p1[0], p1[1]), hf = ground(p2[0], p2[1]);
         const dx = p2[1] - p1[1], dz = p2[0] - p1[0];
@@ -456,9 +581,20 @@ export function createRiders(o: RidersOptions): Riders {
         r.pitch = Math.atan2(hf - hb, Math.hypot(dx, dz));
         // the walk on the ground covered: clip seconds = metres / the clip's stride per clip second
         r.clip = (((s / stride + ((i * 0.37) % 1)) % 1) + 1) % 1;
+        // (halted: the stand's rows, PHASES + STAND_ROWS i blended toward the next by the stand; then THE IDLE)
+        if (path && time > path.tHalt) {
+          const u = time - path.tHalt - STAND_AT - STAND_S;
+          r.clip = (PHASES + STAND_ROWS * i + (u > 0 && idle ? idleRow(i, u) : standK)) / PHASES;
+        }
         vp.copy(r.at).applyMatrix4(group.matrixWorld);
         r.slab = Math.abs(vp.x) < hx && Math.abs(vp.z) < hz;
+        // (THE SOUND: the world place, the clip's phase and its rate, d/dt of s over the stride)
+        heard.p[i * 3] = vp.x; heard.p[i * 3 + 1] = vp.y; heard.p[i * 3 + 2] = vp.z;
+        heard.v[i * SOUND_K] = r.clip;
+        heard.v[i * SOUND_K] = r.clip % 1;
+        heard.v[i * SOUND_K + 1] = path ? (v * (1 - 0.03 / SPEED * Math.cos(tau * 0.05 + i * 1.7))) / stride : (SPEED - 0.03 * Math.cos(time * 0.05 + i * 1.7)) / stride;
       }
+      heard.on[i] = r.slab && group.visible ? 1 : 0;
       if (!r.slab) continue;
       // the shadows: contact under the hooves, the body's thrown off by the sun from 1 m up, the rider's from 1.9 m
       for (const [hgt, len, wid, k] of SHADOWS) {
@@ -466,10 +602,14 @@ export function createRiders(o: RidersOptions): Riders {
         const x = r.at.x + sx * hgt, z = r.at.z + sz * hgt;
         const stretch = 1 + Math.hypot(sx, sz) * (k === 0 ? 0 : 0.35);
         SA[j] = x; SA[j + 1] = ground(z + e0, x + n0) + 0.12; SA[j + 2] = z; SA[j + 3] = r.yaw;
-        SB[j] = wid * stretch; SB[j + 1] = len; SB[j + 2] = k; SB[j + 3] = 0;
+        // (his rider's own shadow goes with him out of the draw: jack-ride.ts lays his)
+        const w = k === 2 && i === JACK && path ? jackShown : 1;
+        SB[j] = wid * stretch * w; SB[j + 1] = len * w; SB[j + 2] = k; SB[j + 3] = 0;
       }
       onSlab++;
     }
+    heard.t = time;
+    heard.at = performance.now();
     shGeo.instanceCount = onSlab * SH_PER;
     shadows.visible = onSlab > 0;
     if (onSlab > 0) { sA.needsUpdate = true; sB.needsUpdate = true; sent += onSlab * SH_PER * 32; }
@@ -479,7 +619,7 @@ export function createRiders(o: RidersOptions): Riders {
     for (let k = 0; k < n; k++) {
       const r = st[slots[k]];
       A[k * 4] = r.at.x; A[k * 4 + 1] = r.at.y; A[k * 4 + 2] = r.at.z; A[k * 4 + 3] = r.yaw;
-      B[k * 4] = r.pitch; B[k * 4 + 1] = r.clip; B[k * 4 + 2] = slots[k]; B[k * 4 + 3] = 0;
+      B[k * 4] = r.pitch; B[k * 4 + 1] = r.clip; B[k * 4 + 2] = slots[k]; B[k * 4 + 3] = slots[k] === JACK && path ? 1 - jackShown : 0;
     }
     iA.needsUpdate = true;
     iB.needsUpdate = true;
@@ -492,8 +632,9 @@ export function createRiders(o: RidersOptions): Riders {
     // (the screen door: on over the flight's first FADE_IN of progress, off over the flight back's last; eased)
     const k = Math.min(1, ctx.descent / FADE_IN);
     door.value = k * k * (3 - 2 * k);
+    islandT = held ?? o.frozen ?? t;
     if (!ready) return;
-    const time = held ?? o.frozen ?? t;
+    const time = led ?? islandT + jumpBy;
     const moved = time !== lastTime;
     sent = 0;
     group.updateMatrixWorld();
@@ -510,6 +651,100 @@ export function createRiders(o: RidersOptions): Riders {
     }
     drawn = slots.length;
   };
+  let islandT = 0;
+  // ---- THE STORY's hand for jack-ride.ts
+  const ONE = new Vector3(1, 1, 1), AX = new Vector3(1, 0, 0), AY = new Vector3(0, 1, 0);
+  const qY = new Quaternion(), qX = new Quaternion(), mSeat = new Matrix4(), vEnd = new Vector3();
+  /** a station's frame in the world: the group's, the place, the heading about y, the slope about x (-pitch), as the
+   *  skinner sets a rider on its place */
+  const frameOf = (p: Vector3, yaw: number, pitch: number, out: Matrix4): Matrix4 => {
+    qY.setFromAxisAngle(AY, yaw).multiply(qX.setFromAxisAngle(AX, -pitch));
+    return out.compose(p, qY, ONE).premultiply(group.matrixWorld);
+  };
+  /** rider i's station at story seconds t (the story's end unless given: place, heading, slope), as place() puts it */
+  const endStation = (i: number, out: Vector3, t = storyEnd): { yaw: number; pitch: number } => {
+    const s = along(t, i);
+    path!.at(s, p0, i); path!.at(s - 1.1, p1, i); path!.at(s + 1.1, p2, i);
+    const hb = ground(p1[0], p1[1]), hf = ground(p2[0], p2[1]);
+    const dx = p2[1] - p1[1], dz = p2[0] - p1[0];
+    out.set(p0[1] - n0, (hb + hf) / 2, p0[0] - e0);
+    return { yaw: Math.atan2(dx, dz), pitch: Math.atan2(hf - hb, Math.hypot(dx, dz)) };
+  };
+  const story: RideStory | null = path ? {
+    path,
+    end: storyEnd,
+    clock: () => led ?? islandT + jumpBy,
+    jack: (horse, seat) => {
+      const r = st[JACK];
+      if (!ready || !boneData || !seatBind || !r.on) return false;
+      frameOf(r.at, r.yaw, r.pitch, horse);
+      // (the seat's bone on the rider's phase, its two rows blended as the skinner blends them)
+      const f = r.clip * PHASES, r0 = Math.floor(f), w = f - r0, r1 = r0 < PHASES ? (r0 + 1) % PHASES : r0 + 1;
+      const e = mSeat.elements, a = (r0 * boneCount + seatBone) * 16, b = (r1 * boneCount + seatBone) * 16;
+      for (let k = 0; k < 16; k++) e[k] = boneData[a + k] * (1 - w) + boneData[b + k] * w;
+      e[3] = e[7] = e[11] = 0; e[15] = 1;
+      seat.copy(seatBind).applyMatrix4(mSeat);
+      return true;
+    },
+    jackAtEnd: (horse) => {
+      if (!ready) return false;
+      const { yaw, pitch } = endStation(JACK, vEnd);
+      frameOf(vEnd, yaw, pitch, horse);
+      return true;
+    },
+    jackAt: (t, horse) => {
+      if (!ready) return false;
+      const { yaw, pitch } = endStation(JACK, vEnd, t);
+      frameOf(vEnd, yaw, pitch, horse);
+      return true;
+    },
+    setJack: (v) => {
+      if (v === jackShown) return;
+      jackShown = v;
+      // (this frame's draw too: the file's hook runs before jack-ride's, so without it the file's rider and his figure
+      // were both in the saddle for a frame, or one frame of neither; a capture held on ?t= showed it)
+      if (ready && Number.isFinite(lastTime)) {
+        place(lastTime);
+        if (slots.length > 0) fill(slots.length);
+      }
+      lastSig = -1;
+      lastTime = Number.NaN;
+      ctx.requestFrame();
+    },
+    seen: (end = false) => {
+      ctx.camera.updateMatrixWorld();
+      for (let i = 0; i < COUNT; i++) {
+        if (end) endStation(i, vEnd);
+        if ((end || st[i].on) && inView(end ? vEnd : st[i].at)) return true;
+      }
+      return false;
+    },
+    seenAt: (t) => {
+      ctx.camera.updateMatrixWorld();
+      for (let i = 0; i < COUNT; i++) {
+        endStation(i, vEnd, t);
+        if (inView(vEnd)) return true;
+      }
+      return false;
+    },
+    jumpToEnd: (to = storyEnd) => {
+      jumpBy = Math.max(jumpBy, Math.max(storyEnd, to) - islandT);
+      if (led !== null) led = Math.max(led, storyEnd, to);
+      ctx.requestFrame();
+    },
+    jumpTo: (to) => {
+      jumpBy = to - islandT;
+      if (led !== null) led = to;
+      ctx.requestFrame();
+    },
+    lead: (to) => {
+      if (to === null) {
+        if (led !== null) jumpBy = led - islandT;
+        led = null;
+      } else led = to;
+      ctx.requestFrame();
+    },
+  } : null;
   // (the hook's own time, for checks: stats().hookMs, its mean since the last read)
   let hookSum = 0, hookN = 0;
   const offFrame = ctx.onFrame((dt, t) => { const a = performance.now(); frame(dt, t); hookSum += performance.now() - a; hookN++; });
@@ -545,6 +780,7 @@ export function createRiders(o: RidersOptions): Riders {
     loaded: loaded.then(() => {}),
     where: (i) => (st[i]?.on ? st[i].at.clone() : null),
     hold: (t) => { held = t; ctx.requestFrame(); },
+    story,
     stats: () => {
       const hookMs = hookN ? Math.round((hookSum / hookN) * 1e4) / 1e4 : 0;
       hookSum = 0; hookN = 0;
@@ -553,6 +789,7 @@ export function createRiders(o: RidersOptions): Riders {
     dispose: () => {
       offFrame();
       offCompile();
+      dropSource('riders');
       decal.dispose();
       shGeo.dispose();
       shadowMat.dispose();
@@ -568,7 +805,7 @@ export function createRiders(o: RidersOptions): Riders {
  *  three columns' fourth values (unread by the skinning) carry the rider's upper body's displacement at the crown on
  *  that phase, the same in every bone's: the seat's roll and pitch about their mean over the cycle, countered, so the
  *  body above the seat stays upright while the seat goes with the horse's back; ?walk=old, the sway until round eight. */
-function bakeWalk(scene: Group, clip: AnimationClip, unit: number, horse: SkinnedMesh, rider: SkinnedMesh | undefined, old: boolean): { tex: DataTexture; bones: number } {
+function bakeWalk(scene: Group, clip: AnimationClip, unit: number, horse: SkinnedMesh, rider: SkinnedMesh | undefined, old: boolean, halts: number[]): { tex: DataTexture; bones: number; data: Float32Array; seat: number; seatAt: Vector3 | null; idle: boolean } {
   const root = new Group();
   root.add(scene);
   scene.scale.setScalar(unit);
@@ -576,7 +813,26 @@ function bakeWalk(scene: Group, clip: AnimationClip, unit: number, horse: Skinne
   mixer.clipAction(clip).play();
   const sk = horse.skeleton;
   const nb = sk.bones.length;
-  const data = new Float32Array(nb * 16 * PHASES);
+  const rows = PHASES + STAND_ROWS * halts.length;
+  const data = new Float32Array(nb * 16 * rows);
+  // (THE STAND: the hooves, the four lowest of the bones with no bone below them, and each one's leg, the bones up
+  // from it to where the skeleton branches; each hoof's height on every phase)
+  scene.updateMatrixWorld(true);
+  const leaves = sk.bones.filter((b) => !b.children.some((c) => (c as Bone).isBone));
+  const hy = (b: Bone): number => new Vector3().setFromMatrixPosition(b.matrixWorld).y;
+  const hooves = leaves.sort((a, b) => hy(a) - hy(b)).slice(0, 4);
+  const legs = hooves.map((h) => {
+    const set: number[] = [];
+    let b: Bone | null = h;
+    while (b && b.isBone) {
+      set.push(sk.bones.indexOf(b));
+      const up = b.parent as Bone | null;
+      if (!up || !up.isBone || up.children.filter((c) => (c as Bone).isBone).length > 1) break;
+      b = up;
+    }
+    return set;
+  });
+  const hoofY = hooves.map(() => new Float64Array(PHASES));
   // the seat's bone: the one the rider's figure rides most
   let seat = 0;
   if (rider) {
@@ -591,6 +847,7 @@ function bakeWalk(scene: Group, clip: AnimationClip, unit: number, horse: Skinne
     root.updateMatrixWorld(true);
     sk.update();
     data.set(sk.boneMatrices!.subarray(0, nb * 16), k * nb * 16);
+    hooves.forEach((h, j) => { hoofY[j][k] = hy(h); });
     const q = new Quaternion();
     sk.bones[seat].matrixWorld.decompose(pv, q, sv);
     seatQ.push(q);
@@ -617,11 +874,135 @@ function bakeWalk(scene: Group, clip: AnimationClip, unit: number, horse: Skinne
     }
     for (let b = 0; b < nb; b++) { const at = (k * nb + b) * 16; data[at + 3] = dx; data[at + 7] = 0; data[at + 11] = dz; }
   }
-  const tex = new DataTexture(data, nb * 4, PHASES, RGBAFormat, FloatType);
+  // THE IDLE's rows after a horse's stood row B (B + 1 .. B + 4: the tail out, stood, the head down, the head down and
+  // the tail out): each bone of the neck (or the tail) turned with the neck's root about its joint, as the stood row
+  // has it, in the horse's frame there (forward from the pelvis to the neck's root, level; up; across)
+  const subtree = (re: RegExp): { set: number[]; root: number } | null => {
+    const set = sk.bones.map((b, k) => (re.test(b.name) ? k : -1)).filter((k) => k >= 0);
+    const root = set.find((k) => !set.includes(sk.bones.indexOf(sk.bones[k].parent as Bone)));
+    return set.length && root !== undefined ? { set, root } : null;
+  };
+  const neckSet = subtree(/neck|head/i), tailSet = subtree(/tail/i);
+  const pelvisAt = sk.bones.findIndex((b) => /pelvis/i.test(b.name));
+  const idleOn = !!neckSet && !!tailSet && pelvisAt >= 0 && halts.length > 0;
+  const bindAt = sk.boneInverses.map((m) => new Vector3().setFromMatrixPosition(new Matrix4().copy(m).invert()));
+  const mT = new Matrix4(), mG = new Matrix4(), mR = new Matrix4(), vA = new Vector3(), vB = new Vector3();
+  /** joint b's place in the row at `at` (its bind place by the bone's matrix, the crown columns out of it) */
+  const jointAt = (at: number, b: number, out: Vector3): Vector3 => {
+    mT.fromArray(data, at + b * 16);
+    mT.elements[3] = mT.elements[7] = mT.elements[11] = 0;
+    return out.copy(bindAt[b]).applyMatrix4(mT);
+  };
+  /** the bones of `set` in the row at `at` turned by `deg` about `axis` through joint `root` (as the row has it) */
+  const turn = (at: number, sub: { set: number[]; root: number }, axis: Vector3, deg: number): void => {
+    jointAt(at, sub.root, vA);
+    mG.makeTranslation(vA.x, vA.y, vA.z).multiply(mR.makeRotationAxis(axis, (deg * Math.PI) / 180)).multiply(mT.makeTranslation(-vA.x, -vA.y, -vA.z));
+    for (const b of sub.set) {
+      const o = at + b * 16;
+      const c3 = data[o + 3], c7 = data[o + 7], c11 = data[o + 11];
+      mT.fromArray(data, o);
+      mT.elements[3] = mT.elements[7] = mT.elements[11] = 0;
+      mT.premultiply(mG).toArray(data, o);
+      data[o + 3] = c3; data[o + 7] = c7; data[o + 11] = c11;
+    }
+  };
+  /** the rider's crown moved by (across, forward) in a row: every bone's crown columns, as the walk's sway is */
+  const sway = (at: number, dx: number, dz: number): void => {
+    for (let b = 0; b < nb; b++) { data[at + b * 16 + 3] += dx; data[at + b * 16 + 11] += dz; }
+  };
+  const idleRows = (d: Float32Array, B: number, row: number, i: number): void => {
+    for (let k = 1; k <= 4; k++) d.copyWithin(B + k * row, B, B + row);
+    if (!idleOn) return;
+    // (the horse's frame in the stood row: forward, level; up; across)
+    jointAt(B, pelvisAt, vA);
+    jointAt(B, neckSet!.root, vB);
+    const fwd = new Vector3(vB.x - vA.x, 0, vB.z - vA.z).normalize();
+    const up = new Vector3(0, 1, 0);
+    const across = new Vector3().crossVectors(up, fwd).normalize();
+    // (the nod's sign: the head's joint lower)
+    const head = neckSet!.set[neckSet!.set.length - 1];
+    const y0 = jointAt(B, head, vA).y;
+    const T = B + row, H = B + 3 * row, HT = B + 4 * row;
+    turn(H, neckSet!, across, IDLE_NOD);
+    const nod = jointAt(H, head, vA).y < y0 ? 1 : -1;
+    if (nod < 0) { d.copyWithin(H, B, B + row); turn(H, neckSet!, across, -IDLE_NOD); }
+    const side = i % 2 ? 1 : -1;
+    turn(H, neckSet!, up, side * IDLE_TURN);
+    d.copyWithin(HT, H, H + row);
+    turn(T, tailSet!, fwd, -side * IDLE_TAIL);
+    turn(HT, tailSet!, fwd, side * IDLE_TAIL);
+    // (the rider: a little across with the swish, forward with the head)
+    const sx = across.x * IDLE_SWAY[0] * side, sz = across.z * IDLE_SWAY[0] * side;
+    const fx = fwd.x * IDLE_SWAY[1], fz = fwd.z * IDLE_SWAY[1];
+    sway(T, sx, sz);
+    sway(H, fx, fz);
+    sway(HT, fx - sx, fz - sz);
+  };
+  // THE STAND: for each halted horse, its phase as the shader blends it (row A), and the same with each leg that is
+  // off the ground there (its hoof over 2 cm above its lowest) at its own mid-stance, the middle of its planted run
+  // (row B)
+  const row = nb * 16;
+  const mid = hoofY.map((y) => {
+    const lo = Math.min(...y);
+    let best = 0, bestN = 0;
+    for (let k = 0; k < PHASES; k++) {
+      let n = 0;
+      while (n < PHASES && y[(k + n) % PHASES] - lo < 0.01) n++;
+      if (n > bestN) { bestN = n; best = (k + Math.floor(n / 2)) % PHASES; }
+    }
+    return { lo, at: best };
+  });
+  halts.forEach((p, i) => {
+    const f = p * PHASES, r0 = Math.floor(f) % PHASES, r1 = (r0 + 1) % PHASES, w = f - Math.floor(f);
+    const A = (PHASES + STAND_ROWS * i) * row, B = A + row;
+    for (let e = 0; e < row; e++) data[A + e] = data[r0 * row + e] * (1 - w) + data[r1 * row + e] * w;
+    data.copyWithin(B, A, A + row);
+    hoofY.forEach((y, j) => {
+      const now = y[r0] * (1 - w) + y[r1] * w;
+      if (now - mid[j].lo < 0.02) return;
+      for (const b of legs[j]) for (let e = 0; e < 16; e++) {
+        // (the bone's matrix at the leg's mid-stance; the rider's crown columns kept as row A has them)
+        if (e === 3 || e === 7 || e === 11) continue;
+        data[B + b * 16 + e] = data[mid[j].at * row + b * 16 + e];
+      }
+    });
+    idleRows(data, B, row, i);
+  });
+  // his seat's point in the bind (the story: jack-ride.ts): the middle of the rider's figure where its hips sit on the
+  // saddle, the vertices the seat's bone carries 0.06 to 0.16 m over its lowest, within 0.16 m of the middle
+  let seatAt: Vector3 | null = null;
+  if (rider) {
+    const g = rider.geometry.clone().applyMatrix4(rider.bindMatrix);
+    const pos = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+    const m = new Matrix4().fromArray(data, seat * 16);
+    const v = new Vector3(), sum = new Vector3(), bind = new Vector3();
+    let lo = Infinity;
+    const onSeat: number[] = [];
+    for (let i = 0; i < pos.count; i++) {
+      let ws = 0;
+      for (let j = 0; j < 4; j++) if (si.getComponent(i, j) === seat) ws += sw.getComponent(i, j);
+      if (ws < 0.9) continue;
+      v.fromBufferAttribute(pos, i).applyMatrix4(m);
+      if (Math.abs(v.x) > 0.16) continue;
+      onSeat.push(i);
+      lo = Math.min(lo, v.y);
+    }
+    let n = 0;
+    for (const i of onSeat) {
+      v.fromBufferAttribute(pos, i);
+      const y = v.clone().applyMatrix4(m).y;
+      if (y < lo + 0.06 || y > lo + 0.16) continue;
+      bind.add(v);
+      n++;
+    }
+    if (n > 0) seatAt = sum.copy(bind).multiplyScalar(1 / n);
+    g.dispose();
+  }
+  const tex = new DataTexture(data, nb * 4, rows, RGBAFormat, FloatType);
   tex.minFilter = tex.magFilter = NearestFilter;
   tex.generateMipmaps = false;
   tex.needsUpdate = true;
-  return { tex, bones: nb };
+  return { tex, bones: nb, data, seat, seatAt, idle: idleOn };
 }
 
 /** Every rider's coat and dress (linear), a row per rider, a texel per KEYS entry. */
@@ -689,7 +1070,9 @@ function skinner(bones: DataTexture, dress: DataTexture, fold: boolean): () => v
   return Fn(() => {
     const A = attribute('iA', 'vec4') as N, B = attribute('iB', 'vec4') as N;
     const f = (B.y as N).mul(PHASES).toVar() as N;
-    const r0 = floor(f).toVar() as N, w = f.sub(r0).toVar() as N, r1 = mod(r0.add(1), PHASES).toVar() as N;
+    const r0 = floor(f).toVar() as N, w = f.sub(r0).toVar() as N;
+    // (THE STAND's rows, past the walk's: blended with the next row, not round the cycle)
+    const r1 = select(r0.lessThan(PHASES - 0.5), mod(r0.add(1), PHASES), r0.add(1)).toVar() as N;
     const J = attribute('aJoint', 'vec4') as N, Wt = attribute('aWeight', 'vec4') as N;
     const p = positionLocal.toVar() as N, n = normalLocal.toVar() as N;
     const P0 = vec3(0).toVar() as N, P1 = vec3(0).toVar() as N, Nn = vec3(0).toVar() as N;
@@ -717,7 +1100,8 @@ function skinner(bones: DataTexture, dress: DataTexture, fold: boolean): () => v
       // the parts (DRAWS' rider): the figure, the hat, the ponytail, the over-layer, long hair, sunglasses, the reins
       const keep = select(part.lessThan(0.5), float(1), select(part.lessThan(1.5), flags.x, select(part.lessThan(2.5), flags.y,
         select(part.lessThan(3.5), step(0.5, over.w), select(part.lessThan(4.5), flags.z, select(part.lessThan(5.5), flags.w, float(1)))))));
-      sp = sp.mul(keep);
+      // (his rider out of the file's draw, the story: iB.w 1, folded; between, the material's screen door)
+      sp = sp.mul(keep).mul(step(B.w as N, 0.999));
     }
     // the rider's place: the slope about x (Euler YXZ, x = -pitch), then the heading about y, then the station
     const ca = cos((B.x as N).negate()), sa = sin((B.x as N).negate()), cy = cos(A.w), sy = sin(A.w);
@@ -866,7 +1250,7 @@ function makeMaterials(L: Light, e0: number, n0: number, src: Record<string, Ski
     const rein = select(kind.greaterThan(12.5).and(kind.lessThan(13.5)), float(1).sub(smoothstep(REIN_NEAR, REIN_FAR, dist)), float(1));
     const m = new MeshBasicNodeMaterial();
     m.name = 'wyoming riders rider';
-    m.colorNode = screenDoor(door, dress.mul(lightOn(L, P, nReal, sun)), rein);
+    m.colorNode = screenDoor(door, dress.mul(lightOn(L, P, nReal, sun)), rein.mul(float(1).sub((attribute('iB', 'vec4') as N).w)));
     skinned(m, true);
     out.rider = m;
   }

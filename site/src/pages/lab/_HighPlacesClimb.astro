@@ -40,10 +40,10 @@ const {
   // approved story (content/photography/stories/hallstatt-night.json) on October 29, for his review.
   lines = [
     'This night is drawn live in JavaScript.',
-    'The funicular was closed, so I climbed the emergency stairs beside its track, 1,080 feet, from 23:22 to 00:42 on the night of 27 April 2025. The stars stand where they stood, over mountains drawn from satellite elevation data.',
+    'The funicular was closed, so I climbed the emergency stairs beside its track, 1,080 feet, from 23:22 to 00:42 on the night of April 27, 2025. The stars stand where they stood, over mountains drawn from satellite elevation data.',
   ],
   screens = 3.1,
-  duskName = 'Dusk, 27 April',
+  duskName = 'Dusk, April 27',
   duskLines = ['The town’s streetlights wash the stars out of its sky, so that night I climbed above them. The sky here darkens by the sun’s real depth below the horizon that evening.'],
   dusk = 1.2,
   draft = false,
@@ -60,7 +60,13 @@ const {
     </div>
     <div class="climb__title" data-climb-title data-announce data-on="0">
       <h2 class="climb__name" id="climb-name">{name}</h2>
-      {lines.map((line) => <p class="climb__say">{line}</p>)}
+      {
+        // (in the room, "in JavaScript" reads "in code" unless ?drawnin=keep: the room's styles pick one, bead site-91n)
+        lines.map((line) => {
+          const [a, b] = line.split(' in JavaScript.');
+          return <p class="climb__say">{b === undefined ? line : <>{a} in <span class="hp-drawn">JavaScript</span><span class="hp-drawn-not">code</span>.{b}</>}</p>;
+        })
+      }
       {draft && <p class="climb__draft" data-draft-badge>Draft words</p>}
     </div>
     <p class="climb__read" data-climb-read aria-hidden="true">2,770 ft · 00:42 CEST</p>
@@ -74,6 +80,12 @@ const {
   <div class="climb__night" id={id} aria-hidden="true"></div>
 </section>
 
+<style is:global>
+  /* the lab's own wording: the room picks between the two (bead site-91n) */
+  .hp-drawn-not {
+    display: none;
+  }
+</style>
 <style>
   .climb {
     --climb-left: clamp(20px, 2.6vw, 52px);

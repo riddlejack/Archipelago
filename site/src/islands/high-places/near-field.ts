@@ -8,15 +8,17 @@
 // (kindOf). Where the photograph of April 2025 plainly contradicts the older survey, the photograph's height is
 // used and said so in NAMED; `?near=survey` draws those at the survey's height instead.
 import * as THREE from 'three/webgpu';
+import { stairClears } from './water-stair';
+import { onStreet } from './street-mesh-data';
+import { TRIPOD } from './descent';
 import { attribute, cameraPosition, cameraProjectionMatrix, float, fwidth, length, log2, max, mix, normalWorld, positionWorld, screenSize, smoothstep, texture, uv, vec2, vec3 } from 'three/tsl';
 import { BASE, type Cut } from './cut';
 import { coverOver, leafCoverage, leafOf, type Env } from './light';
 import { planedReader } from './trees';
-import { ATLAS_PX, leafAtlas } from './near-atlas';
+import { ATLAS_PX, sharedLeafAtlas } from './near-atlas';
 import { grow, lin, makeSink, type Kind, type Leaves, type Plant, type Sink, type Wood } from './near-plants';
 
 /** The lakefront strip the tripod looks along, in the island's map (metres east, north of the origin). */
-let LEAVES: ReturnType<typeof leafAtlas> | null = null;
 export const BOUNDS = { e0: -70, e1: 90, n0: -80, n1: 290 };
 
 /** Does the near field draw the surveyed tree at this map point (metres east, north of the origin)? */
@@ -161,7 +163,7 @@ function woodMaterial(env: Env) {
   return m;
 }
 
-export async function createNearField(cut: Cut, env: Env, q: URLSearchParams): Promise<{ object: THREE.Object3D } | null> {
+export async function createNearField(cut: Cut, env: Env, q: URLSearchParams, clears?: (x: number, z: number, r: number) => boolean): Promise<{ object: THREE.Object3D } | null> {
   const res = await fetch(`${BASE}/trees.bin`);
   if (!res.ok) return null;
   const t = new Float32Array(await res.arrayBuffer());
@@ -189,6 +191,9 @@ export async function createNearField(cut: Cut, env: Env, q: URLSearchParams): P
     const h = (useNamed && named.h) || t[i * 7 + 3];
     const r = (useNamed && named.r) || t[i * 7 + 4];
     const kind = named.kind ?? kindOf(i, t[i * 7 + 2], h, t[i * 7 + 5]);
+    if (stairClears(x, z, r)) continue; // the steps to the water at his tripod (water-stair.ts)
+    if (onStreet(cut, x, z)) continue; // (no trunk in a street: street-mesh.ts)
+    if (clears?.(x, z, r)) continue; // Jack's spot (jack-landing.ts), when he is on the island
     const lod: 0 | 1 = t[i * 7 + 2] > 13 ? 1 : 0;
     const plant: Plant = { kind, x, y, z, h, r, seed: t[i * 7 + 6] * 0.731 + hash(i) * 0.269, lod };
     // the slope's beech and hazel take the forest's leaf colour (light.ts, LEAF): the same beech as the trees
@@ -200,7 +205,52 @@ export async function createNearField(cut: Cut, env: Env, q: URLSearchParams): P
     kinds[kind] = (kinds[kind] ?? 0) + 1;
     count++;
   }
-  const atlas = (LEAVES ??= leafAtlas()); // one for the page, as the other per-mount textures here (core thread, October 8)
+  // THE TOWN'S BANKS (November 6, Jack's N55): the steep garden banks among the houses (fabric.png, in the inlay's
+  // light texture's blue: cut.ts) are scrub and hazel down to the water, as his 0428-002 has the bank by his tripod,
+  // not bare grass: about one shrub to 8 m2 of bank over 32 degrees, off yards, streets and the stair.
+  // `?bankshrubs=0` leaves them out.
+  const inl = cut.inlay;
+  let banks = 0;
+  if (inl && q.get('bankshrubs') !== '0') {
+    const L = inl.light.image.data as Uint8Array, C = inl.cover.image.data as Uint8Array;
+    const [ix0, iz0, ix1, iz1] = inl.rect;
+    const STEP = 2.4;
+    // full detail where he stands and looks along the bank; past NEAR the plants' far build (half the leaf cards, no
+    // fold: about a third of the triangles), which reads the same from a few metres off and keeps the opening's cost
+    // near what it was before the banks were planted (?bankshrubs=full builds every one at full detail)
+    const [tx, tz] = cut.fromMap(TRIPOD.map[0], TRIPOD.map[1]);
+    const NEAR = q.get('bankshrubs') === 'full' ? Infinity : 30;
+    let k = 0;
+    for (let gx = ix0 + 2; gx < ix1 - 2; gx += STEP) {
+      for (let gz = iz0 + 2; gz < iz1 - 2; gz += STEP) {
+        k++;
+        const x = gx + (hash(k * 3.1) - 0.5) * STEP * 0.9, z = gz + (hash(k * 7.7) - 0.5) * STEP * 0.9;
+        const [e, n] = cut.toMap(x, z);
+        if (!inNearField(e, n)) continue;
+        const i = Math.round(((x - ix0) / (ix1 - ix0)) * (inl.w - 1)), j = Math.round(((z - iz0) / (iz1 - iz0)) * (inl.h - 1));
+        const o = (j * inl.w + i) * 4;
+        // the bank and a wall's soft edges (bushes over and under it), off yards and streets (cover's blue: a yard
+        // shows from about 60, ground.ts yardAmt)
+        if (L[o + 2] < 90 || L[o + 2] > 200 || C[o + 2] > 75) continue;
+        const y = groundAt(x, z);
+        if (y < 0.4) continue;
+        const sx = groundAt(x + 1, z) - groundAt(x - 1, z), sz = groundAt(x, z + 1) - groundAt(x, z - 1);
+        if (Math.hypot(sx, sz) / 2 < Math.tan((32 * Math.PI) / 180) || hash(k * 1.37) > 0.72) continue;
+        const h = 0.9 + hash(k * 2.3) * 2.3, r = 0.7 + hash(k * 4.1) * 0.9;
+        if (stairClears(x, z, r)) continue;
+        const kind: Kind = hash(k * 5.3) < 0.55 ? 'shrub' : 'hazel';
+        const plant: Plant = { kind, x, y, z, h, r, seed: hash(k * 9.1), lod: Math.hypot(x - tx, z - tz) > NEAR ? 1 : 0 };
+        if (kind === 'hazel') plant.leaf = leafOf(false, Math.round(hash(k * 6.6) * 255) / 255, y + 0.6 * h);
+        const band = Math.floor((n - BOUNDS.n0) / BAND);
+        if (!sinks.has(band)) sinks.set(band, makeSink());
+        grow(sinks.get(band)!, plant);
+        kinds[kind] = (kinds[kind] ?? 0) + 1;
+        banks++;
+        count++;
+      }
+    }
+  }
+  const atlas = sharedLeafAtlas(); // one for the page, as the other per-mount textures here (core thread, October 8)
   const mats = {
     wood: woodMaterial(env),
     leaf: leafMaterial(env, atlas),
@@ -223,7 +273,7 @@ export async function createNearField(cut: Cut, env: Env, q: URLSearchParams): P
       triangles += s[k].triangles;
     }
   }
-  group.userData.near = { trees: count, kinds, triangles, bounds: BOUNDS };
+  group.userData.near = { trees: count, banks, kinds, triangles, bounds: BOUNDS };
   group.userData.tex = { atlas };
   return { object: group };
 }

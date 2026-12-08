@@ -15,7 +15,7 @@
 // the stone's tile if rock.png has not been baked (a flat grey).
 import * as THREE from 'three/webgpu';
 import {
-  Fn, cameraPosition, color, densityFogFactor, float, fog, mix, output, positionWorld, smoothstep, texture, uniform, vec2, vec3, vec4,
+  Fn, cameraPosition, color, densityFogFactor, dot, float, fog, mix, normalWorld, output, positionWorld, smoothstep, texture, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { groundGeometry } from '../slab';
 import { loadTexture } from '../textures';
@@ -23,16 +23,27 @@ import { bearingToWorld } from '../sun';
 import type { DetailWindow, IslandContext, IslandDef } from '../types';
 import { createCrestPlumes, findBrinks } from './dust';
 import { SAND_SKY_SHARE } from './sand';
-import { type Layout, createGroundMaterial, layoutFolder, orientation, slabToWorld, worldToSlab } from './ground';
+import { type GroundOptions, type Layout, createGroundMaterial, layoutFolder, orientation, slabToWorld, worldToSlab } from './ground';
 import { type Arrival, createArrival, sandToSeaDescent } from './arrival';
-import { type CapeSheets, capeDaylight, loadCapeSheets } from './cape-ground';
+import { type CapeSheets, KARST, SCREE_BED, SCREE_GRIT, capeDaylight, loadCapeSheets, screeBed, screeGrit } from './cape-ground';
 import { makeReliefShade } from './relief-shade';
+import { makeDrawnUp } from './drawn-up';
+import { detailTierUniform, loadRockTile, rockDetailTier } from '../rock-detail';
 import { createCapeTrees } from './cape-trees';
 import { LIGHTHOUSE, createLighthouse } from './lighthouse';
 import { type WormToy, createWormToy } from './worm';
 import { createRoad, fetchRoadDoc, roadOpenings } from './road';
 import { type CutTiles, createCapeCutFaces } from './cut-faces';
 import { YELLOW_LEGGED, createGulls } from '../touches/gulls';
+import { createJackLedge } from './jack-ledge';
+import { ROCK2_ON, createRock2Shell, fetchRock2, withRock2 } from './rock2';
+import { BRINK_ON, LEDGE_GOATS, LEDGE_ON, SLOPE_LIFE_ON, brinkTufts, createBrinkRubble, createLedgeRocks, ledgeCrowns, ledgeTufts, slopeStones, slopeTufts } from './goats-ledge';
+import { createGoats } from './goats';
+import { addVisit } from '../touches/visit';
+import { type CapeLife, blocksBuilding, createCapeLife } from './life';
+import type { WaterPast } from '../water/past';
+import { CAPE_SEABED } from './cape-seabed';
+import { createScree } from './scree';
 
 const ROOT = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/_islands/sand-to-sea`;
 /** The island's minute: his dune photograph's own (DSC_5106, 16:43 GMT; the sun stands 25 degrees up), the director's
@@ -132,6 +143,23 @@ async function loadData(url: string) {
   return t;
 }
 
+/**
+ * The karst look's detail tile (`?karst=1`; pipeline/island_sand_to_sea_karst.py, from Jack's IMG_1651): the cape's own,
+ * in rock-detail.ts's layout, loaded as loadRockTile loads the shared marble tile (the same decode, flip and sampler) and
+ * handed to rockDetail through its `tile` argument, so the shared code is not touched. It takes the marble tile's place:
+ * one tile of the same size, fetched instead of it, not beside it.
+ */
+async function loadKarstDetail(anisotropy = 4): Promise<import('../rock-detail').RockTile | null> {
+  try {
+    const meta = await fetch(`${ROOT}/karst-detail.json`).then((r) => (r.ok ? r.json() : null));
+    if (!meta) return null;
+    const tex = await loadTexture(`${ROOT}/karst-detail.webp`, { colorSpace: THREE.NoColorSpace, preview: false, anisotropy, name: 'rock detail karst' });
+    return { tex, K: meta.K, rms: meta.rmsSlope, name: 'karst' };
+  } catch {
+    return null;
+  }
+}
+
 /** The cape alone's opening pose (`?extent=c|cb`): the orbit's azimuth and elevation (degrees), its share of the
  *  engine's fitted distance, and the target's height (metres; its x is the land's middle). From the north-west, the
  *  back: the lighthouse on its 180 m cliffs at the left, the hairpins over them, his knoll at the right before the cut,
@@ -141,6 +169,24 @@ export const CAPE_VIEW = { az: 200, el: 30, zoom: 0.8, y: -20 };
 /** The light under the dome (round three): the sun's strength, the environment's (the dome's light on everything, as a
  *  share of the dome as shown) and the ground's bounce in it (linear, what the lit sand and stone throw back up). */
 export const DAY = { sun: 2.85, fill: 1.2, env: 0.12, bounce: [0.2, 0.13, 0.07] as [number, number, number] };
+
+/** The sea past the cape's slab (water/past.ts; film review #467, December 2), at the solver's `cell`: `?sea2=0` none,
+ *  `a` the solver's sea alone, `b` the far sheet alone, `ab` both; `?seamargin=` metres past -z, +x and +z (one number
+ *  for all three or three); lab: ?seadeepest= metres, ?seabed=rrggbb, ?seagain=. */
+function seaPast(q: URLSearchParams, cell: number): WaterPast | undefined {
+  const v = q.get('sea2') ?? 'ab';
+  if (v !== 'a' && v !== 'b' && v !== 'ab') return undefined;
+  const m = (q.get('seamargin') ?? '200').split(',').map(Number);
+  const cells = (k: number): number => Math.max(0, Math.round((m[k] ?? m[0] ?? 0) / cell));
+  return {
+    depths: CAPE_SEABED,
+    deepest: Number(q.get('seadeepest') ?? 18),
+    bed: parseInt(q.get('seabed') ?? '969595', 16),
+    wide: v.includes('a') ? [0, cells(1), cells(0), cells(2)] : null,
+    gain: Number(q.get('seagain') ?? 0.85),
+    swell: v.includes('b'),
+  };
+}
 
 export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParams(location.search)) {
   const dir = `${ROOT}/${layoutFolder(layout, q)}`;
@@ -169,8 +215,14 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
     reliefOn ? fetch(`${dir}/cape-heights.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null) : Promise.resolve(null),
     roadMesh ? fetchRoadDoc(dir) : null,
   ])) as [any, SlabMeta, any, Awaited<ReturnType<typeof fetchRoadDoc>>];
+  // (round six, ?rock2=1: the rock at his tripod with depth, rock2.ts; nothing fetched without it)
+  const rock2 = ROCK2_ON ? await fetchRock2(dir) : null;
   const relief: DetailWindow | null = capeWindow
-    ? { name: capeWindow.name, rect: capeWindow.rect, meta: capeWindow.meta, bin: `${dir}/cape-heights.bin`, near: Number(q.get('reliefnear') ?? capeWindow.near) }
+    // (`?wallbank=old`: the window as baked before night of November 6-7, kept beside it as cape-heights-old.bin, whose
+    // ground at the garden wall's foot in the east walk stood 0.46 m over the car park's flags, a jagged earth bank;
+    // pipeline island_sand_to_sea_cape.reseat_window, seat_complex `under_lower`)
+    // (?rock2=1: cape-heights-rock2.bin, the same window set back under the shell over his outcrop and the cut face, rock2.ts)
+    ? { name: capeWindow.name, rect: capeWindow.rect, meta: capeWindow.meta, bin: `${dir}/cape-heights${q.get('wallbank') === 'old' ? '-old' : rock2 ? '-rock2' : ''}.bin`, near: Number(q.get('reliefnear') ?? capeWindow.near) }
     : null;
   // The cape's stone shaded by its own relief when the window lands (relief-shade.ts, round five s2s-rock from round
   // four's s2s-relief-2): the sun kept under ledges and crags, the sky kept in joints and gullies, on ground gentler than
@@ -178,10 +230,19 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
   // at the walls' feet and nothing on the faces, not yet a clear gain over today's (s2s-rock, round five).
   const relShade = relief && (q.get('relshade') === '1' || q.get('relshade') === 'r4')
     ? makeReliefShade(relief.name, relief.rect as [number, number, number, number], relief.meta.width, relief.meta.height, q) : null;
+  // how upright the drawn ground is, from the window's own heights when it lands (drawn-up.ts; E12, night of Nov 6)
+  const drawnUp = relief && q.get('capegate') !== 'sheet' && q.get('capegate') !== 'old'
+    ? makeDrawnUp(relief.name, relief.rect as [number, number, number, number], relief.meta.width, relief.meta.height) : null;
+  let rockDetailOpt: { tile: import('../rock-detail').RockTile; tier: any } | null = null;
   const { L, W } = meta.size;
   /** The cape alone (Jack's fifth review, October 9; `?extent=c|cb`): the dunes, the valley, the worm, the crest
    * plumes and the sand's own sheets are not loaded (their code stays for t). */
   const capeOnly = meta.composition.kind === 'cape';
+  /** (?blue=1, the cape alone; Mallorca ground lane round five, November 21: Jack, "match the sky to his deep blue",
+   *  and the sea "the deeper blue as well") his own sky read off his Formentor frames (sky-cape.png,
+   *  pipeline/island_sand_to_sea_sky.py --cape) and a deeper column for the sea; the sea's fade to pale at the
+   *  horizon (his pick of October 30) is the water's own and stays. */
+  const deepBlue = capeOnly && q.get('blue') !== '0'; // (on by default since the landing of November 21; ?blue=0 as before)
   const up: number = heights.up_bearing_deg;
   const toWorld = (xs: number, zs: number) => slabToWorld(layout, L, W, xs, zs);
   const w3 = bearingToWorld(meta.wind.dunes.towardDeg, 0, up);
@@ -208,8 +269,11 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
   let noiseTile: THREE.Texture | null = null;
   /** the ground's material once made (with the cape's window the engine's patches wear it) */
   let groundMat: THREE.Material | null = null;
+  /** what it was made from, for a mesh that wears the same ground (Jack's ledge, jack-ledge.ts) */
+  let groundOpts: GroundOptions | null = null;
   /** the measured cape's ground from the orthophoto and the canopy, where the bake has written it */
   let capeSheets: CapeSheets | null = null;
+  let capeTreesDoc: { crowns: number[][] } | null = null;
   /** the ground's stone and noise tiles, for the cape alone's cut faces (cut-faces.ts) */
   let faceTiles: CutTiles | null = null;
   /** what the worm toy takes from the ground (only kept with `?worm`) */
@@ -231,6 +295,11 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
 
   /** The ground's material (ground.ts), for either way the ground is drawn (`groundMaterial` or `ground` below). */
   const groundMaterial = async (ctx: IslandContext): Promise<THREE.Material> => {
+    // The rock's detail (E13, night of November 6-7; rock-detail.ts): the cliff set's height and slopes, hex-tiled, on the
+    // stone everywhere it shows and most on the faces. ?rockdetail=0 none, as before; ?rockdetail=b its cheap tier at any tier.
+    const detailMode = q.get('rockdetail');
+    // (?karst=1: the cape's own tile from his footage in its place, loadKarstDetail)
+    const detailP = detailMode === '0' || stone === 'grown' ? Promise.resolve(null) : KARST ? loadKarstDetail() : loadRockTile('marble_cliff_03');
     const [masks, aux, normal, ripples, rockTile, rockTone, noise, cape] = await Promise.all([
       load(`${dir}/masks.png`), load(`${dir}/aux.png`), load(`${dir}/normal.png`),
       // (the grown ripples serve only the worm's sand: none on the cape alone)
@@ -238,22 +307,42 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       // the stone: the photographed sets (rock.ts; pipeline/island_sand_to_sea_stone.py), or the grown tile (?stone=grown)
       ...(stone === 'grown'
         ? [loadOr(`${ROOT}/rock.png`, [128, 128, 255, 128]), loadOr(`${ROOT}/rock-tone.png`, [128, 128, 128, 255])]
-        : [loadOr(`${ROOT}/stone.webp`, [128, 128, 128, 128]), loadOr(`${ROOT}/stone-tone.webp`, [128, 128, 207, 246])]),
+        : KARST
+          // (?karst=1: the cape's own pair from his footage, the same size and layout, in their place: KARST in cape-ground.ts)
+          ? [loadOr(`${ROOT}/karst-stone.webp`, [128, 128, 128, 128]), loadOr(`${ROOT}/karst-tone.webp`, [128, 128, 128, 246])]
+          : [loadOr(`${ROOT}/stone.webp`, [128, 128, 128, 128]), loadOr(`${ROOT}/stone-tone.webp`, [128, 128, 207, 246])]),
       loadData(`${ROOT}/noise.png`), q.get('cape') === 'painted' ? Promise.resolve(null) : loadCapeSheets(dir),
     ]);
     capeSheets = cape;
+    // (the survey's crowns, fetched here so the lighthouse's terraces can leave the ground round them: E14)
+    capeTreesDoc = cape && q.get('notrees') === null ? await fetch(`${dir}/${cape.meta.trees.file}`).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null;
+    const detailTile = await detailP;
+    if (detailTile) {
+      ctx.onDispose(() => detailTile.tex.dispose());
+      const tierU = detailTierUniform();
+      const setTier = (t: number) => { tierU.value = detailMode === 'b' ? Math.min(0.5, rockDetailTier(t)) || 0.5 : rockDetailTier(t); };
+      setTier(ctx.governor.tier);
+      ctx.onDispose(ctx.governor.onChange((t: number) => setTier(t)));
+      rockDetailOpt = { tile: detailTile, tier: tierU };
+      // (lab: the tier's uniform, so a bench can take the detail away and back in one page: 1 A, 0.5 B, 0 none)
+      (globalThis as any).__rockDetailTier = tierU;
+    }
     faceTiles = { stone: rockTile as THREE.Texture, tone: rockTone as THREE.Texture, noise: noise as THREE.Texture, cc0: stone === 'cc0' };
     ctx.onDispose(() => [masks, aux, normal, ripples, rockTile, rockTone, noise, cape?.albedo, cape?.cover, cape?.tones].forEach((t) => t?.dispose()));
     noiseTile = noise;
-    const material = createGroundMaterial({
+    const opts: GroundOptions = {
       layout, L, W, masks, aux, normal, ripples, rockTile, rockTone, noise, windTo, windMs, stone,
       // (the cape alone is all the measured cape: its greening and its limestone read as t's do past its cut)
       capeFromX: meta.composition.capeMeasuredFromX - (capeOnly ? 400 : 0),
       duneToX: layout === 't' && !capeOnly ? meta.composition.duneField!.toX : undefined, sand: capeOnly ? false : undefined,
-      sunDir: ctx.sunDirection.toArray() as [number, number, number], cape, paintRoads: !roadMesh, relShade,
+      sunDir: ctx.sunDirection.toArray() as [number, number, number], cape, paintRoads: !roadMesh, relShade, drawnUp, rockDetail: rockDetailOpt,
       // (under the dome the sand keeps the sky light it had under the old fill of 0.5: the lift is for the stone)
       sandSkyShare: domed ? (SAND_SKY_SHARE * 0.5) / Number(q.get('fill') ?? DAY.fill) : undefined,
-    });
+      // the goats' ledge under his tripod its own turf and stone (goats-ledge.ts; ?ledge=old as before)
+      ledge: capeOnly && LEDGE_ON,
+    };
+    groundOpts = opts;
+    const material = createGroundMaterial(opts);
     sandUniforms = material.sandUniforms;
     groundFilled = material.ready;
     groundMat = material; // (build sets the cape's daylight on the patches that wear it: it was never set before; relief-2's fix)
@@ -304,7 +393,7 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
     // zenith and paling into the erg's dusty haze at the horizon, and the same air carried on under the horizon so the
     // slab floats in it (pipeline/island_sand_to_sea_sky.py writes it and names each colour's photograph and pixels).
     // ?sky=void: the slate void as before, to compare.
-    sky: domed ? { map: `${ROOT}/sky.png`, sunGlow: 0.5 } : undefined,
+    sky: domed ? { map: `${ROOT}/${deepBlue ? 'sky-cape' : 'sky'}.png`, sunGlow: 0.5 } : undefined,
     // The air: his far lees in DSC_5106 (86 49 15 at the frame's far left, a few hundred metres off) are within a few
     // levels of his nearest (92 54 16), so over the erg's own distances the haze takes under 3 per cent (a visibility
     // of 25 km or more); the low sky's dusty white (233 236 230) says it is not clear air either. 25 km: from the
@@ -385,6 +474,11 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       // Enter's first seconds the box read as a blue slab with a ruled edge and a corner against the sky; the manual,
       // WATER, `far`): open water past the slab, out to the horizon, and no cut walls on its sides. ?farsea=0 the box
       far: capeOnly,
+      // and its seabed, its swell and the solver itself carried on past the slab (film review #467, December 2: "a more
+      // generous radius of real water"; water/past.ts). ?sea2=0 as before; a: the solver's sea wider, the far sheet as
+      // it was; b: the far sheet alone, on the swell and the bed; ab: both. ?seamargin= metres past the -z, +x and +z
+      // sides (one number, or three); the -x side is the land's cut
+      past: capeOnly ? seaPast(q, W / Math.round((W * 432) / 720)) : undefined,
       // the record has wind only (ERA5, 6 April 2025 19:00 GMT: 18.9 mph from 283, gusts 25.7): a sea grown over a
       // 100 km fetch by JONSWAP's fetch laws (Hs 1.36 m, Tp 5.9 s; fully grown 1.53 m), from the wind's bearing
       swell: { height: 1.4, period: 6, from: 283 },
@@ -394,7 +488,9 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       look: {
         // the Balearic sea over limestone: clearer than Australia's (red goes first, then green, blue last)
         absorption: [0.45, 0.075, 0.04],
-        deep: 0x1d4f7a,
+        // (?blue=1: deeper toward his sea, 15 94 154 straight down from the brink in 1663 (the island 2 52 130 with this) and
+        // D7500-008's navy 9 52 101 seen obliquely, where the sea is mostly the sky's reflection; lab ?seadeep=rrggbb)
+        deep: deepBlue ? parseInt(q.get('seadeep') ?? '145a78', 16) : 0x1d4f7a,
         milk: 0xa4cbd0,
         // (the cliff's foot: by the metre the water rises against the face or breaks on the ledge, once a wave, and
         // gone in about a wave's half: his photograph 008 has a thin broken line at the foot and nothing more. The
@@ -425,6 +521,8 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       ctx0 = ctx;
       relShade?.attach(ctx);
       (globalThis as any).__relShade = relShade;
+      drawnUp?.attach(ctx);
+      (globalThis as any).__drawnUp = drawnUp;
       // the engine's patches wear the ground's material: the cape's daylight is set as they are drawn
       if (relief && groundMat) {
         const set = daylight(ctx);
@@ -437,6 +535,25 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
             };
           }
         });
+        // M6 (his review of November 7: "some sections still have weird texture", at -26.35,144.13,-212.20): a fine
+        // woven pattern of light and shade in rows over the lit ground, there on the knob below the cliff. It is the
+        // near shadow maps' acne, in the maps' own texel grid (gone with ?near=off; none in the albedo or the normal):
+        // the ground takes the sun's shadow on its caster's own surface (cdlod.ts), and at the evening's low sun that
+        // surface runs steeply through the map's depth, past the one texel of bias and the receiver plane's limit
+        // (light.ts), so it shades itself texel by texel. Here the place the ground looks its shadow up is moved toward
+        // the sun along the ray (so no shadow moves across the ground; only a caster within that distance of the ground
+        // along the ray no longer shades it): 8 cm everywhere, which clears his view, rising to 20 cm where the sun
+        // grazes the surface (within about 14 degrees of it; more detaches the long low shadows from their casters). Lab ?grazem=<m> ?grazen=<hi,lo> ?grazebase=<m>.
+        // ?grazebias=old as before
+        const rs = groundMat as unknown as { receivedShadowPositionNode: any };
+        if (q.get('grazebias') !== 'old' && rs.receivedShadowPositionNode) {
+          const toSun = uniform(ctx.sunDirection.clone());
+          ctx.onFrame(() => { toSun.value.copy(ctx.sunDirection); });
+          const gn = (q.get('grazen') ?? '0.3,0.06').split(',').map(Number);
+          const grazed = smoothstep(gn[0], gn[1], dot(normalWorld, toSun));
+          const lift = grazed.mul(Number(q.get('grazem') ?? 0.12)).add(Number(q.get('grazebase') ?? 0.08));
+          rs.receivedShadowPositionNode = rs.receivedShadowPositionNode.add(toSun.mul(lift));
+        }
       }
       // The island is shown once, whole (ISLANDS 12): the reveal waits for what the ground fills in after it is made
       // (his sand's exemplar, the ripples' directions), so their first sight neither pops nor builds anything.
@@ -474,7 +591,20 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       const LH = LIGHTHOUSE as typeof LIGHTHOUSE & { groupY?: number; lampLocal?: THREE.Vector3; vantageLocal?: THREE.Vector3 };
       const GROUP_Y = LH.groupY ?? 210 - LIGHTHOUSE.lampHeight;
       const [lx, lz] = toWorld(meta.lighthouse.x, meta.lighthouse.z);
-      const lh = createLighthouse(Math.max(3, GROUP_Y - SEA - ctx.heightAt(lx, lz) + 4), roadMesh ? roadOpenings(roadDoc) : {});
+      // (the survey's crowns in the plan's frame, near the complex: a deck the old cut left out stays out round each)
+      const planOf = new THREE.Object3D();
+      planOf.position.set(lx, GROUP_Y - SEA, lz);
+      planOf.rotation.y = ((up - 315) * Math.PI) / 180;
+      planOf.updateMatrixWorld(true);
+      const pv = new THREE.Vector3();
+      // (with the ground's height under each, in the survey's metres, and none the trees leave out for a building: a bed
+      // only round a plant that is drawn, at the deck's level; E14 round four)
+      const crownsPlan = (capeTreesDoc?.crowns ?? []).map((c) => {
+        const [wx, wz] = toWorld(c[0], c[1]);
+        planOf.worldToLocal(pv.set(wx, 0, wz));
+        return [pv.x, pv.z, c[3], ctx.heightAt(wx, wz) + SEA] as [number, number, number, number];
+      }).filter(([x, z, r]) => Math.abs(x) < 60 && Math.abs(z) < 60 && (q.get('deckcut') === 'band' || !blocksBuilding([x, z], r)));
+      const lh = createLighthouse(Math.max(3, GROUP_Y - SEA - ctx.heightAt(lx, lz) + 4), roadMesh ? roadOpenings(roadDoc) : {}, crownsPlan);
       lh.position.set(lx, GROUP_Y - SEA, lz);
       lh.rotation.y = ((up - 315) * Math.PI) / 180; // the model's +x is bearing 45, as layout A's world x is
       ctx.world.add(lh);
@@ -487,19 +617,45 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       });
       if (LH.lampLocal) places.lamp.copy(lh.localToWorld(LH.lampLocal.clone()));
       else places.lamp.set(lx, GROUP_Y - SEA + LIGHTHOUSE.lampHeight, lz);
+      // lighthouse-plan.json's frame to the world and back (the group's own: x and z as made, a height in the survey's metres)
+      const v3 = new THREE.Vector3();
+      const fromPlan = (px: number, h: number, pz: number): [number, number, number] => lh.localToWorld(v3.set(px, h - GROUP_Y, pz)).toArray() as [number, number, number];
+      const toPlan = (x: number, z: number): [number, number] => { lh.worldToLocal(v3.set(x, 0, z)); return [v3.x, v3.z]; };
+      /** the cape's life (life.ts), made with the road below; the trees keep out of its parked cars */
+      let life: CapeLife | null = null;
 
       // the cape's pines and the maquis' shrubs near the camera, where the real place has them (cape-trees.ts)
       if (capeSheets && !q.has('notrees')) {
         const sheets = capeSheets;
         // (held: the trees are in the scene when the engine compiles it, so their pipelines are made before the reveal,
         // not the first time the camera comes near the cape: 92 pipelines and a 117 ms frame on the core's zoom)
-        ctx.hold(fetch(`${dir}/${sheets.meta.trees.file}`).then((r) => (r.ok ? r.json() : null)).then((doc) => {
+        ctx.hold((capeTreesDoc ? Promise.resolve(capeTreesDoc) : fetch(`${dir}/${sheets.meta.trees.file}`).then((r) => (r.ok ? r.json() : null))).then((doc) => {
           if (!doc || !places.ctx) return;
           const wf = meta.wind.formentor ?? meta.wind.dunes;
           const w = bearingToWorld(wf.towardDeg, 0, up);
+          // none in the lighthouse's walls (Jack, November 5: "There's a tree poking through the side of the lighthouse
+          // ... Front right corner": the survey's crowns at the house's south-west face and its corner, and the kiosk's
+          // roof read as a crown) nor in a parked car (life.ts)
+          const crowns = (doc.crowns as number[][]).filter((c) => {
+            const [wx, wz] = toWorld(c[0], c[1]);
+            // (nor up through the terraces' asphalt and flags: E14, night of November 6-7; ?deckcut=old as before)
+            // (one whose ground is a bed in the paving keeps it: only a crown with paving all round goes)
+            if (q.get('deckcut') !== 'old') {
+              const [px, pz] = toPlan(wx, wz), rr = 0.6 * c[3];
+              if ([[0, 0], [rr, 0], [-rr, 0], [0, rr], [0, -rr]].every(([dx, dz]) => lh.pavedAt(px + dx, pz + dz))) return false;
+            }
+            return !(life ? life.blocks(wx, wz, c[3]) : blocksBuilding(toPlan(wx, wz), c[3]));
+          }).concat(capeOnly && LEDGE_ON ? ledgeCrowns((x, z) => worldToSlab(layout, L, W, x, z)) : []);
+          // (and the goats' ledge's shrubs and small pines, above, and its grass: goats-ledge.ts)
           const trees = createCapeTrees({
-            crowns: doc.crowns, toWorld, heightAt: ctx.heightAt, noise: noiseTile!, windTo: [w[0], w[2]], windMs: wf.mph * 0.44704,
+            crowns, toWorld, heightAt: ctx.heightAt, noise: noiseTile!, windTo: [w[0], w[2]], windMs: wf.mph * 0.44704,
+            // (no maquis plant on the terraces' asphalt and flags: E14's restored decks, night of November 6-7;
+            // ?maquispave=old as before)
+            keepPlant: q.get('deckcut') === 'old' || q.get('maquispave') === 'old' ? undefined : (px: number, pz: number) => { const [a, b] = toPlan(px, pz); return !lh.pavedAt(a, b); },
             reach: q.has('reach') ? Number(q.get('reach')) : undefined, ctx,
+            // (and the grass in its brink's rubble, brinkTufts, ?brink=old none; its life carried up the slope toward his
+            // tripod, slopeTufts, ?slopelife=old none: goats-ledge.ts)
+            extraPlants: capeOnly && LEDGE_ON ? ledgeTufts().concat(BRINK_ON ? brinkTufts() : [], SLOPE_LIFE_ON ? slopeTufts(ctx.heightAt) : []) : undefined,
           });
           trees.renderOrder = ctx.order.ground;
           ctx.world.add(trees);
@@ -620,27 +776,98 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
 
       const road = roadMesh ? createRoad({ ctx, doc: roadDoc, metaRoads: meta.roads ?? [], toWorld }) : null;
       if (road) ctx.world.add(road.group);
-      // the gulls on the updraft along the windward cliffs, one over the lighthouse (../touches/gulls.ts; ?gulls=on|<n> until Jack's look)
+      // the traffic, the cyclist, the parked cars and the people at the lighthouse (life.ts; Jack, November 5)
+      if (capeOnly && road?.trails[0]) life = createCapeLife({ ctx, road: road.trails[0], doc: roadDoc, fromPlan, toPlan, sea: SEA, beds: lh.beds, exposed: lh.exposed });
+      // the gulls on the updraft along the windward cliffs, one over the lighthouse (../touches/gulls.ts; ?gulls=on|<n> until Jack's look);
+      // and three more since November 6 (Jack, November 5: "Maybe if we could add a couple more birds"), placed apart
+      // from the five so those fly as the intro film recorded them, and dissolving in with the life after its hand-over
       if (capeOnly) {
         const wf = meta.wind.formentor ?? meta.wind.dunes, w = bearingToWorld(wf.towardDeg, 0, up), sv = meta.lighthouse.survey;
         const tower: [number, number] = sv ? [sv.towerWorld[0], sv.towerWorld[2]] : [lx, lz];
         createGulls(ctx, {
-          species: YELLOW_LEGGED, count: 5, coast: { from: [-370, -215], to: [265, -178], seaward: [0, -1] },
+          species: YELLOW_LEGGED, count: 5, extra: { count: 3, ...(life ? { fade: life.fade } : {}) }, coast: { from: [-370, -215], to: [265, -178], seaward: [0, -1] },
           wind: { toward: [w[0], w[2]], speed: wf.mph * 0.44704 }, over: tower,
           obstacles: [{ x: tower[0], z: tower[1], r: 11, top: (sv ? sv.towerTopY : TERRACE_Y + LIGHTHOUSE.lampHeight + 3) - SEA }],
         });
       }
       // the door: the camera down to the hill as night falls, the dark (arrival.ts); the old lab switch plays the same
       const seam = {
-        ctx, vantage: places.vantage, lamp: places.lamp, lampGlow: lh.lamp, dusk: meta.sun.formentorDusk, upBearing: up,
+        ctx, vantage: places.vantage, lamp: places.lamp, lampGlow: lh.lamp, exposed: lh.exposed, dusk: meta.sun.formentorDusk, upBearing: up,
         sand: sandUniforms, plumes: plumes?.plumeUniforms ?? null, ...(toBackdrop ? { standInSea: { toBackdrop } } : {}),
         dome: domed ? { env: ENV, haze: hazeDay } : null,
+        // THE TRAIL CAR (life.ts; Jack's review of November 7): its lamps draw the long exposure (`?trail=old`: as before)
+        trailCar: life?.trail ?? null,
         roads: road?.trails ?? (meta.roads ?? []).filter((r) => r.measured).map((r) => r.points.map(([xs, zs, y]) => {
           const [wx, wz] = toWorld(xs, zs);
           return [wx, y, wz] as [number, number, number];
         })),
       };
       door.attach(seam);
+      // Jack's ledge (jack-ledge.ts): level rock under his feet and his tripod, when he is on the island
+      // (in the island's own ground, its sheets read at the same place, all but the normal sheet: a bed's level top lit
+      // as level; the engine's patches' material has the engine's positionNode, so the ledge has its own)
+      const ledgeGround = groundOpts ? () => {
+        const flat = new THREE.DataTexture(new Uint8Array([128, 255, 128, 255]), 1, 1);
+        flat.needsUpdate = true;
+        ctx.onDispose(() => flat.dispose());
+        return createGroundMaterial({ ...groundOpts!, normal: flat });
+      } : null;
+      // the goats' ledge on the north cliff, 60 m under his tripod (goats-ledge.ts; November 7): its rocks, the heaps of
+      // rounded limestone on its brink (?brink=old none) and its two goats where his photograph has them (goats.ts;
+      // ?goats=0 none)
+      if (capeOnly && LEDGE_ON) {
+        ctx.world.add(createLedgeRocks(ctx, noiseTile));
+        if (BRINK_ON) ctx.world.add(createBrinkRubble(ctx, noiseTile));
+        const goats = createGoats(ctx, { goats: LEDGE_GOATS });
+        if (goats) ctx.world.add(goats.group);
+      }
+      const jackLedge = createJackLedge(ctx, door.spec as { position: [number, number, number]; target: [number, number, number] }, ledgeGround);
+      if (jackLedge) {
+        ctx.world.add(jackLedge.mesh);
+        // (its ground's uniforms follow the patches' as the descent moves the sun and the clock runs)
+        const own = (jackLedge.mesh.material as { sandUniforms?: Record<string, { value: any }> }).sandUniforms;
+        if (own && sandUniforms) {
+          jackLedge.mesh.onBeforeRender = () => {
+            for (const [k, u] of Object.entries(sandUniforms as Record<string, { value: any }>)) {
+              const v = own[k];
+              if (!v) continue;
+              if (v.value?.copy) v.value.copy(u.value);
+              else v.value = u.value;
+            }
+          };
+        }
+      }
+      // (?rock2=1: his outcrop and the cut face between the hairpins as a shell of his light and shade, rock2.ts)
+      if (rock2 && faceTiles?.cc0) void createRock2Shell(ctx, dir, { stone: faceTiles.stone, tone: faceTiles.tone });
+      // The scree (scree.ts; M9, his review of November 7): broken limestone in aprons at the foot of the crags and the
+      // road's cuts and loose over the bare ground, as stones, near the eye. ?scree=0: none, as before
+      if (capeOnly && relief && capeSheets && q.get('scree') !== '0') {
+        const sheets = capeSheets as CapeSheets;
+        const lhR = 140;
+        const scree = createScree({
+          ctx, window: relief.name, dir, sheet: sheets.meta.rect, toneCell: sheets.meta.tones.cell, L, W,
+          road: roadDoc?.roads?.map((r: { points: number[][] }) => r.points) ?? [], noise: noiseTile!, q,
+          bed: SCREE_BED ? screeBed(sheets) : null,
+          grit: SCREE_GRIT ? screeGrit(sheets) : null,
+          // the ground's own stone pair, one texture each (they were fetched, decoded and uploaded a second time here:
+          // BASELINE.md section 7)
+          stoneTiles: faceTiles?.cc0 ? { stone: faceTiles.stone, tone: faceTiles.tone } : null,
+          // (none under his feet and his tripod: his ledge's beds stand there)
+          keepOut: [[places.vantage.x, places.vantage.z, 6]],
+          // the lichened stones round the goats' ledge and up the slope toward his tripod (goats-ledge.ts; ?slopelife=old
+          // as before. The goats' brink's rubble, laid here until the night of November 7, is its own: createBrinkRubble)
+          extra: withRock2(capeOnly && SLOPE_LIFE_ON ? slopeStones() : undefined, capeOnly ? rock2 : null),
+          keep: (x, z, r) => {
+            if ((x - lx) ** 2 + (z - lz) ** 2 > lhR * lhR) return true;
+            const [px, pz] = toPlan(x, z);
+            if (lh.pavedAt(px, pz) || lh.pavedAt(px + r, pz) || lh.pavedAt(px - r, pz) || lh.pavedAt(px, pz + r) || lh.pavedAt(px, pz - r)) return false;
+            return !(life ? life.blocks(x, z, r + 0.3) : blocksBuilding([px, pz], r + 0.3));
+          },
+        });
+        for (const m of scree.meshes) ctx.world.add(m);
+        ctx.onFrame(() => scree.update(ctx.camera));
+        (globalThis as any).__scree = scree;
+      }
       if (q.has('arrive') || q.has('arriveAt')) places.arrival = createArrival(seam);
 
       // the clock: `?t=` holds it (a capture wants the same frame twice)
@@ -652,6 +879,7 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
         if (sandUniforms) sandUniforms.time.value = now;
         if (plumes) plumes.plumeUniforms.time.value = now;
       });
+      addVisit(ctx); // "Where I stood": the label over him, the visit to his eye (touches/visit.ts)
     },
   };
   return { def, places };

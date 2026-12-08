@@ -1,7 +1,10 @@
 // A static server shaped like the deploy over a real link (tools/ship/_headers): one shared bandwidth (Mbit/s) for all
 // connections, a round trip before each response's first byte, ETag revalidation (304), /_astro/ immutable, and
 // gzip for the types Cloudflare compresses (text, json, svg, the islands' .bin as protobuf), cached in memory.
-// node tserve.mjs <dir> <port> [mbit=0 (none)] [rttMs=0]
+// Byte ranges (206) on what it does not zip, as Pages and R2 answer them: a <video> asks for `bytes=0-` and then
+// further ranges, and a server that answers 200 to those makes Chrome's media stack fetch the film again from its
+// start (November 5). A response whose client has gone stops sending (it no longer takes the link from the rest).
+// node tserve.mjs <dir> <port> [mbit=0 (none)] [rttMs=0]      LOG=1: one line per response on stderr
 import { createServer } from 'node:http';
 import { readFileSync, statSync, readdirSync } from 'node:fs';
 import { join, extname, normalize } from 'node:path';
@@ -35,6 +38,7 @@ const gz = new Map();
 })(dir, '');
 async function send(res, body) {
   for (let o = 0; o < body.length; o += CHUNK) {
+    if (res.destroyed || res.writableEnded) return false;
     const buf = body.subarray(o, o + CHUNK);
     if (RATE > 0) {
       const now = performance.now();
@@ -46,7 +50,9 @@ async function send(res, body) {
     if (!res.write(buf)) await new Promise((r) => res.once('drain', r));
   }
   res.end();
+  return true;
 }
+const T0 = performance.now();
 createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x');
@@ -71,10 +77,26 @@ createServer(async (req, res) => {
       h['Content-Encoding'] = 'gzip';
       h.Vary = 'Accept-Encoding';
     }
+    let status = 200;
+    if (!zip) {
+      h['Accept-Ranges'] = 'bytes';
+      const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
+      if (m && (m[1] || m[2])) {
+        const n = body.length;
+        let a = m[1] ? Number(m[1]) : Math.max(0, n - Number(m[2]));
+        let b = m[1] && m[2] ? Math.min(Number(m[2]), n - 1) : n - 1;
+        if (a >= n || a > b) { res.writeHead(416, { 'Content-Range': `bytes */${n}` }); res.end(); return; }
+        body = body.subarray(a, b + 1);
+        h['Content-Range'] = `bytes ${a}-${b}/${n}`;
+        status = 206;
+      }
+    }
     h['Content-Length'] = body.length;
-    res.writeHead(200, h);
+    res.writeHead(status, h);
     if (req.method === 'HEAD') { res.end(); return; }
-    await send(res, body);
+    const t = performance.now();
+    const whole = await send(res, body);
+    if (process.env.LOG) console.error(`${((t - T0) / 1000).toFixed(2)} ${status} ${p} ${req.headers.range ?? ''} ${(body.length / 1e6).toFixed(2)} MB ${((performance.now() - t) / 1000).toFixed(2)} s${whole ? '' : ' (client gone)'}`);
   } catch (e) {
     try { res.writeHead(500); res.end(String(e)); } catch {}
   }

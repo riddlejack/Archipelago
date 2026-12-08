@@ -509,8 +509,18 @@
 //   is (at most 4 s, then `colour` if there is one). `handle.arrival()` then says what the window shows (the
 //   photograph: id, source, crop and its mean tone; or the colour), and the page hands that to the room, which
 //   paints the same photograph from its first paint and morphs it into its own first screen when that shows the
-//   same photograph (by id), or cross-fades when it does not. `?arrival=cut` and `?arrival=cover` override the
-//   def; any other value (Abisko's `?arrival=cloud`) is left to the island's def.
+//   same photograph (by id), or cross-fades when it does not. `?arrival=cut`, `?arrival=cover` and `?arrival=dissolve`
+//   override the def; any other value (Abisko's `?arrival=cloud`) is left to the island's def.
+//   THE DISSOLVE (December 7, 2026; Jack, after the photography film's opening: "nothing interrupting the transition is
+//   much cooler... just have it, like, transition naturally"). A cut's photograph no longer replaces the last 3D frame
+//   in one frame: it comes in over the live island, which goes on drawing under it (the sea moving), over the flight's
+//   last 0.6 s and 0.8 s after the landing, eased in and out (the film's v30 clock, 11.1 to 12.5 s, without the dark its join dips through), and only when it is
+//   whole does the island stop and the descent resolve, so the page navigates on his photograph as before. No colour
+//   and no dark is ever between. `descent.arrival: 'dissolve'` ends a descent that flies its own light and camera
+//   (`cover` is still called every frame, and no lens is eased: the island's own last pose is registered to the
+//   photograph) the same way, on `descent.photo` (else the room's cover) covering the window at `photo.position`
+//   (Sand to sea, whose night no longer closes over the window: arrival.ts). Reduced motion and the still tier: the
+//   photograph at once, as before. `?dissolve=off`: the cut in one frame, and Sand to sea's dark, as before.
 //   `handle.ascend()` goes back: the layer off, the same path flown backwards in 0.6 of the time with `cover`
 //   called on the way down to 0, then the orbit as it was left, at rest, the hand free again.
 //   Reduced motion, or the still tier: no flight and no `cover` calls; the layer closes over 400 ms (and opens
@@ -963,6 +973,10 @@ export interface WaterSpec {
    *  horizon, so nothing shows where the slab's sea ends. Under a dome only. Default false. Lab: ?farsea=0 as
    *  before, ?farsea=1 on any island with a dome. */
   far?: boolean;
+  /** DECEMBER 2 (film review #467): the sea past the slab: a seabed carried on from its edge, the solver's domain run
+   *  out over it (`domain` may then leave the slab on its sea sides), the far sheet taking the swell and that bed
+   *  (water/past.ts; `far` islands only, WebGPU only). Left out: none of it, not a node of it in any shader. */
+  past?: import('./water/past').WaterPast;
   /** ROUND THREE (works): a river's first state and still surface (the manual, WATER, the river): a heights raster
    *  (pipeline/island_heights.py's format: `url` its json, the bin named in it beside it) whose samples lie on the
    *  border of `rect` (world x0, z0, x1, z1; default `domain`), column i along x, row j along z. A cell is wet at it
@@ -1061,6 +1075,11 @@ export interface WaterLook {
   lace?: { tiles?: [number, number, number]; warp?: number };
   /** Water that foam lies on or has just left: what its bubbles send back, as an albedo (sRGB). Default 0xa9d2d0. */
   milk?: ColorRepresentation;
+  /** SHORE: the roughness (GGX alpha squared) of water a few millimetres deep, gone by 3 cm (surface.ts THIN_ROUGH,
+   *  the default 0.12): a swash's film over sand is a sheen, not a sheet of sky. A still lake that meets a bank, not
+   *  a beach, gives 0: there the rough edge drew its mirror's streak and lifted ray off the bank's reflection and
+   *  onto the sky, a blue hairline along every waterline (High places, November 6). */
+  thinRough?: number;
   /** The island's own slopes on the surface (a boat's wake): given the world (x, z), a node of
    *  vec3(dh/dx, dh/dz, white), white 0 to 1. The island owns its uniforms. Called once per surface pixel, in the
    *  light pass only (outside any If); the slopes join the swell's and the ripples' before the mirror, the sky,
@@ -1166,6 +1185,10 @@ export interface IslandWater {
    *  water's own edge (the surface's level at the pixel against `ground`), and past it the memory of the cells the
    *  water has left, so a ground's wet band and film follow the water's edge and not the cells (round six). */
   shoreAt: (xz: TslNode, ground: TslNode) => TslNode;
+  /** The two edges shoreAt's memory is cut from, at the pixel of a ground of height `ground`: (the water's depth there,
+   *  the height of its high-water mark of the last moments over the ground), metres, very negative far from any water;
+   *  one read, no derivatives. For a ground that averages them over its pixel itself (water/surface.ts FOOTPRINT). */
+  shoreEdgeAt: (xz: TslNode, ground: TslNode) => TslNode;
   /** [nx, ny]. */
   grid: [number, number];
   /** The cell's side, metres. */
@@ -1194,6 +1217,14 @@ export interface IslandWater {
    *  every frame it changes): 0 the sea as it is; 1 the surface, its foam and the cut walls drawn as `backdrop`
    *  along each pixel's ray, so the slab's sea and its square edge go into what surrounds them. */
   readonly toBackdrop: { value: number };
+  /** How much of the open sides' fade stands, 0 to 1 (1 by default; set `.value`): under a dome the slab's water
+   *  goes to the dome's colour over its last metres before an open side. An island drawing its own water past that
+   *  side takes it down while its water stands (backdrop.ts). */
+  readonly openFade: { value: number };
+  /** How much of the air (ctx.sky.haze) the far sea (`far`) lays over itself, 0 to 1 (1 by default; set `.value`):
+   *  it lays the air itself, not through the scene's fogNode, so an island that takes its haze away as its own dusk
+   *  comes in (Sand to sea's descent) takes this with it, or the far sea keeps a pale day band at the horizon. */
+  readonly farAir: { value: number };
   /** The sea runs on past the slab to the horizon (`water.far`): an island drawing its own sea round the slab (a
    *  dusk's) leaves it under the horizon to this one, which goes over to `backdrop` with the slab's sea. */
   readonly far: boolean;
@@ -1205,6 +1236,12 @@ export interface IslandWater {
    *  that, a function from the engine's node to what its window shows there (scene-linear rgb, read in the
    *  water's fragment stage), e.g. `(behind) => mix(behind, dusk, domeIn)`. Set in `build`, before the first frame. */
   backdrop: ((behind: TslNode) => TslNode) | null;
+  /** The sky the water mirrors: null (the default) for the engine's (the dome along the mirror ray, ctx.sky.at, or
+   *  the island's drawn sky), or, for an island that draws its own sky over that, a function from the engine's node
+   *  and the mirror ray (world, pointing up) to the sky it shows there (scene-linear rgb), e.g. `(day, dir) =>
+   *  mix(day, dusk(dir), domeIn)`, so the sea keeps its waves under that sky instead of being handed over to a flat
+   *  colour. Set in `build`, before the first frame. */
+  mirrorSky: ((day: TslNode, dir: TslNode) => TslNode) | null;
 }
 
 export interface IslandDef {
@@ -1419,10 +1456,11 @@ export interface IslandDescent {
   colour?: string;
   /** Called on every frame of a descent with progress 0 to 1, and once at mount with 0 (build the cover there). */
   cover?: (progress: number, ctx: IslandContext) => void;
-  /** ROUND THREE (works): how the arrival ends (the manual, DESCENT, THE CUT). 'cut': registered to his photograph,
-   *  then the photograph; 'cover': the cover closes to `colour`. Default: 'cover' with both `cover` and `colour`,
-   *  else 'cut'. ?arrival=cut|cover overrides it. */
-  arrival?: 'cut' | 'cover';
+  /** ROUND THREE (works): how the arrival ends (the manual, DESCENT, THE CUT, THE DISSOLVE). 'cut': registered to his
+   *  photograph, then the photograph; 'cover': the cover closes to `colour`; 'dissolve' (December 7): `cover` is
+   *  called as on a cover (the island's light and camera) and the arrival ends on his photograph by the dissolve.
+   *  Default: 'cover' with both `cover` and `colour`, else 'cut'. ?arrival=cut|cover|dissolve overrides it. */
+  arrival?: 'cut' | 'cover' | 'dissolve';
   /** ROUND THREE (works): the photograph a cut lands on and his camera for it. `id`: /photos/<id>/. `size`: [w, h] of
    *  the rendition `k` and `centre` are measured in (default the photograph's own size). `k`: pixels per unit
    *  tangent. `centre`: the principal point [x, y], pixels from the top left. Without `k` and `centre`, `fov`
@@ -1509,6 +1547,10 @@ export interface IslandContext {
     dynamic: boolean;
     /** Casters that move: on a frame where they moved, only the near maps they are in are redrawn while one holds them (LIGHT). Default []. */
     moving: Object3D[];
+    /** The moving casters' own map's least depth bias and its normal bias, metres (light.ts, placeOwn). Default a
+     *  texel's depth bias and no normal bias (Abisko's team). People seen close (Australia's walkers: their map's texel
+     *  about a millimetre) want about 2 cm of each, or their clothes stripe with their own shadow. */
+    movingBias?: { depth: number; normal: number };
     /** Redraw the shadow map on the next frame. */
     invalidate: () => void;
     /** Run fn (a draw of the scene from a camera of the island's own) with the slab's map alone read and no map

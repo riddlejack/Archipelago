@@ -15,7 +15,7 @@ import type { RoomConfig, RoomItem } from '../../../components/room/room';
 import { content, type Photo } from '../../../lib/content';
 
 // (named Elevation and moved to /photography/elevation/ on October 29, 2026, his choice of the better name; /photography/high-places/ forwards there. The code keeps high-places as the room's id.)
-export const TITLE = 'Elevation';
+export const TITLE = 'Summit'; // the room's name (Jack, November 29; Elevation until then)
 export const SUBLINE = 'Hallstatt · Meteora';
 export const HREF = '/photography/elevation/';
 
@@ -40,21 +40,18 @@ export const PHOTO = {
   // #hallstatt: the lake, 28 April 2025
   stack: 'hallstatt-apr-20250428-001', // hallstattphotostack, the opener and the room's cover
   setup: 'hallstatt-apr-20250428-002', // IMG_1917, inside Story A only
-  mistVillage: 'hallstatt-apr-20250428-003', // DSC_7487, stand-in
-  ferry: 'hallstatt-apr-20250428-004', // DSC_7639, stand-in
-  rays: 'hallstatt-apr-20250428-005', // DSC_7654, stand-in
+  mistVillage: 'hallstatt-apr-20250428-007', // DSC_7491, Jack's edit, November 27 (a frame beside DSC_7487)
+  firstLight: 'hallstatt-apr-20250428-010', // DSC_7637, Jack's export, November 29: the sun on the lake past the dark cliff, 07:16
   // #hallstatt-february (the old room's ids)
-  cliff: 'hallstatt-feb-20250225-002', // DSC_9137
+  cliff: 'hallstatt-feb-20250225-009', // DSC_9137, Jack's edit, November 27
   restaurant: 'hallstatt-feb-20250225-004', // DSC_9301
   slope: 'hallstatt-feb-20250225-003', // DSC_9267
   houses: 'hallstatt-feb-20250224-002', // DSC_8603
   jack: 'hallstatt-feb-20250225-001', // DSCF6687 (1,674 px wide)
-  shoreline: 'hallstatt-feb-20250224-003', // DSC_8712
-  basin: 'hallstatt-feb-20250225-005', // DSC_9392
-  dusk: 'hallstatt-feb-20250224-005', // DSC_8891
-  boat: 'hallstatt-feb-20250224-004', // DSC_8740, February's vertical (decision 16: the boat appears once)
+  dusk: 'hallstatt-feb-20250224-007', // DSC_8891, Jack's edit, November 29
   platform: 'hallstatt-feb-20250224-006', // IMG_1006
   group: 'hallstatt-feb-20250225-007', // IMG_1019
+  pinkDawn: 'hallstatt-feb-20250225-008', // Untitled-10, Jack's export, November 27: pink clouds over the mountains at dawn, 25 February, 06:47
   // #meteora, 4 May 2025
   meteoraOpener: 'athens-meteora-20250504-002', // DSC_7821, full screen, and Meteora's cover
   hazeRidge: 'athens-meteora-20250504-006', // DSC_7805
@@ -64,15 +61,16 @@ export const PHOTO = {
   d7796: 'athens-meteora-20250504-004', // DSC_7796, stand-in
   d7783: 'athens-meteora-20250504-003', // DSC_7783, stand-in
   jackMeteora: 'athens-meteora-20250504-008', // IMG_1978
+  athens: 'athens-meteora-20250503-001', // DSC_7718, Jack's export, November 29: the old observatory on its hill, Athens, 3 May
   // #hallstatt-evening, 27 April 2025
-  d7251: 'hallstatt-apr-20250427-003', // DSC_7251, stand-in
-  d7276: 'hallstatt-apr-20250427-005', // DSC_7276, stand-in
-  d7268: 'hallstatt-apr-20250427-004', // DSC_7268, stand-in
-  d7279: 'hallstatt-apr-20250427-006', // DSC_7279, stand-in
-  d7299: 'hallstatt-apr-20250427-007', // DSC_7299, stand-in
-  obertraun: 'hallstatt-apr-20250428-006', // DSC_7667, stand-in (taken 28 April, 12:33)
-  hdr: 'hallstatt-apr-20250427-008', // DSC_7330-HDR, stand-in: the camera's JPEG of DSC_7330.NEF, one frame of the merge
-  alpenglow: 'hallstatt-apr-20250427-009', // DSC_7365, stand-in
+  d7251: 'hallstatt-apr-20250427-010', // DSC_7251, Jack's edit, November 27
+  d7276: 'hallstatt-apr-20250427-012', // DSC_7276, Jack's edit, November 27
+  d7268: 'hallstatt-apr-20250427-011', // DSC_7268, Jack's edit, November 27
+  d7287: 'hallstatt-apr-20250427-013', // DSC_7287, Jack's export, November 27: cliffs above the lake, a rowboat below
+  d7299: 'hallstatt-apr-20250427-014', // DSC_7299, Jack's edit, November 27
+  lakeEvening: 'hallstatt-apr-20250427-015', // 2lakedragdownhallstatt, Jack's export, November 27: the lake between the mountains, 18:50
+  obertraun: 'hallstatt-apr-20250428-009', // DSC_7667, Jack's edit, November 27 (taken 28 April, 12:33)
+  alpenglow: 'hallstatt-apr-20250427-016', // DSC_7365, Jack's edit, November 27
   // #climb, the night of 27 to 28 April 2025
   night: 'hallstatt-apr-20250427-001', // DSC_7406, the Milky Way from the top station
   route: 'hallstatt-apr-20250427-002', // IMG_1919, inside Story B only
@@ -117,38 +115,49 @@ const LAKE: Item[] = [
   // ("The lake, drawn in code" and its open water stood here until October 5, 2026: cut by Jack. _WaterCall.astro is
   // kept, unmounted; to bring it back, slot('water-call') here and <WaterCall slot="water-call" /> in _HighPlaces.astro)
   full(PHOTO.mistVillage),
-  row(PHOTO.ferry, PHOTO.rays),
+  // added November 29; it closes the dawn since Jack cut the ferry in the light and the rays (November 29)
+  full(PHOTO.firstLight),
 ];
 
 // February's frames with water in them, on the same water as the dawn (Jack's split, October 5, 2026; the three warm
 // frames are with the alpenglow, in SUNSET)
 const FEBRUARY: Item[] = [
-  row(PHOTO.shoreline, PHOTO.basin),
+  // the pink dawn of 25 February over the lake (Untitled-10, added November 27), at the width of the rows
+  full(PHOTO.pinkDawn),
+  // (the shoreline and the basin left the room: Jack, November 29)
   row(PHOTO.dusk, PHOTO.houses),
-  row(PHOTO.boat, PHOTO.platform, PHOTO.group),
+  row(PHOTO.platform, PHOTO.group), // the boat on black water left the room (Jack, November 27)
 ];
 
 // Jack, October 5, 2026: the monastery opens the part, on the rows' own edges; under it "A monastery on its rock"
 // large at the left with its drawing beside it, part of the gallery (the `rock` slot holds both: _MeteoraRock.astro);
 // then the figure on the rock, and the rest. No words on the drawing, and none about the haze.
 const METEORA: Item[] = [
-  slot(SLOTS.mist),
+  { kind: 'slot', name: SLOTS.mist, stays: 'first' }, // (the haze behind the whole part is mounted from it: _meteora.ts)
   // the part's label, at the head of its gallery, over the opening photograph (Jack, October 5, 2026: above it, not below); the one Room sets at the section's head would stand above the passage, and is not shown
   // (_MeteoraMist.astro). The pale ground begins at it (_meteora.ts)
-  { kind: 'label', text: 'Meteora · 4 May 2025' },
+  { kind: 'label', text: 'Meteora · May 4, 2025' },
   full(PHOTO.meteoraOpener),
   row(PHOTO.landscape, PHOTO.d7799, PHOTO.d7796),
   slot(SLOTS.rock),
   full(PHOTO.hazeRidge),
   row(PHOTO.d7783, PHOTO.jackMeteora),
+  // the evening before, in Athens: the one frame of the trip from outside Meteora (added November 29; a guess at its
+  // place, for Jack to rule on), under its own label
+  { kind: 'label', text: 'Athens · May 3, 2025' },
+  full(PHOTO.athens),
 ];
 
 // the blue afternoon of 27 April, before Meteora; the sun goes down after it, in SUNSET
 const AFTERNOON: Item[] = [
   slot(SLOTS.eveningPassage),
-  row(PHOTO.d7251, PHOTO.d7276),
-  row(PHOTO.d7268, PHOTO.d7279, PHOTO.d7299),
-  row(PHOTO.obertraun, PHOTO.hdr),
+  // since Jack cut the walls across the lake (DSC_7279, November 29): the village from the water and the arch (15:37
+  // and 15:48), the two from above, the cliffs (17:35 and 17:47), and the evening lake (18:50) closing the part at full
+  // width, over the mist that goes up to Meteora
+  row(PHOTO.d7251, PHOTO.d7268),
+  row(PHOTO.d7276, PHOTO.obertraun),
+  row(PHOTO.d7287, PHOTO.d7299),
+  full(PHOTO.lakeEvening), // the far wall in the evening sun (DSC_7330-HDR) went with Jack's cut mark of November 9
 ];
 
 // the sun going down: February's warm frames, then the alpenglow on the wall (27 April, 19:51), last
@@ -181,12 +190,15 @@ export const LAYOUT: Part[] = [
   // in its afternoon haze, the sun going down, the night. Dates are in the captions; they no longer divide the parts.
   // (the ids are the code's: #hallstatt-february is the rest of the lake part, on darker water, with no line in the
   // rail; #hallstatt-evening is the afternoon)
-  { id: 'hallstatt', name: 'The lake at dawn', items: LAKE },
+  // The lake part's line was "The lake at dawn" (builder's words) until November 6, 2026, and stayed marked through
+  // February's frames, a ferry crossing at dusk (bead site-qfe; Jack, October 5: "That is a sunrise, not a sunset").
+  // February is on the lake by his split of October 5, so the line names the lake, as the chapter card does.
+  { id: 'hallstatt', name: 'The lake', items: LAKE },
   { id: 'hallstatt-february', items: FEBRUARY },
-  { id: 'hallstatt-evening', name: 'The afternoon', label: 'Hallstatt · 27 April 2025', items: AFTERNOON },
-  { id: 'meteora', name: 'Meteora', label: 'Meteora · 4 May 2025', items: METEORA },
+  { id: 'hallstatt-evening', name: 'The afternoon', label: 'Hallstatt · April 27, 2025', items: AFTERNOON },
+  { id: 'meteora', name: 'Meteora', label: 'Meteora · May 4, 2025', items: METEORA },
   { id: 'sunset', name: 'Sunset', label: 'Hallstatt · February and April 2025', items: SUNSET },
-  { id: 'climb', name: 'The night', label: 'Hallstatt · 27–28 April 2025', items: CLIMB },
+  { id: 'climb', name: 'The night', label: 'Hallstatt · April 27–28, 2025', items: CLIMB },
   { id: 'colophon', items: [slot('colophon')] },
 ];
 
@@ -221,15 +233,19 @@ export const FULL_SCREEN: string[] = LAYOUT.flatMap((p) => p.items.flatMap((it) 
  * the camera's own uncorrected time. Shown as a stated date until he does. The phone frame carries its own GPS time.
  */
 const METEORA_TRIP = 'athens-meteora';
+/** The Athens frame's record carries the trip's centroid, which is at Meteora, 265 km off. Until Jack pins it
+ * (pipeline/config/locations.json takes only his word), its caption prints the city's centre, as an area. */
+const ATHENS = { lat: 37.98, lon: 23.73 };
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 function cameraDate(p: Photo): string | null {
   const m = /^(\d{4})[:-](\d{2})[:-](\d{2})/.exec(p.time.camera_local ?? '');
-  return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}` : null;
+  return m ? `${MONTHS[Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]}` : null;
 }
 export function roomPhotos(): Photo[] {
   return content.photos.map((p) => {
     if (p.trip !== METEORA_TRIP || p.time.correction_source !== 'none') return p;
     const date = cameraDate(p);
+    if (p.id === PHOTO.athens) p = { ...p, location: { ...p.location, ...ATHENS } };
     return date ? ({ ...p, time: { ...p.time, basis: 'stated-date', date_label: date } } as Photo) : p;
   });
 }

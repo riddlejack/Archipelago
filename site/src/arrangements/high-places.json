@@ -1,0 +1,212 @@
+{
+ "room": "high-places",
+ "at": "2026-12-02T14:29:39-06:00",
+ "sections": {
+  "hallstatt": [
+   {
+    "kind": "photo",
+    "id": "hallstatt-apr-20250428-001"
+   },
+   {
+    "kind": "slot",
+    "name": "hold-still"
+   },
+   {
+    "kind": "slot",
+    "name": "dawn"
+   },
+   {
+    "kind": "slot",
+    "name": "story-lake"
+   },
+   {
+    "kind": "photo",
+    "id": "hallstatt-apr-20250428-007"
+   },
+   {
+    "kind": "photo",
+    "id": "hallstatt-apr-20250428-010"
+   }
+  ],
+  "hallstatt-february": [
+   {
+    "kind": "photo",
+    "id": "hallstatt-feb-20250225-008"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "hallstatt-feb-20250224-007"
+     },
+     {
+      "id": "hallstatt-feb-20250224-006"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "hallstatt-feb-20250225-007"
+     },
+     {
+      "id": "hallstatt-feb-20250224-002"
+     }
+    ]
+   }
+  ],
+  "hallstatt-evening": [
+   {
+    "kind": "slot",
+    "name": "evening-passage"
+   },
+   {
+    "kind": "photo",
+    "id": "hallstatt-apr-20250427-013"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "hallstatt-apr-20250427-010"
+     },
+     {
+      "id": "hallstatt-apr-20250427-014"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "photo",
+    "id": "hallstatt-apr-20250428-009"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "hallstatt-apr-20250427-011"
+     },
+     {
+      "id": "hallstatt-apr-20250427-012"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "photo",
+    "id": "hallstatt-apr-20250427-015"
+   }
+  ],
+  "meteora": [
+   {
+    "kind": "slot",
+    "name": "mist"
+   },
+   {
+    "kind": "label",
+    "text": "Meteora · May 4, 2025"
+   },
+   {
+    "kind": "photo",
+    "id": "athens-meteora-20250504-002"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "athens-meteora-20250504-001"
+     },
+     {
+      "id": "athens-meteora-20250504-005"
+     },
+     {
+      "id": "athens-meteora-20250504-004"
+     }
+    ]
+   },
+   {
+    "kind": "slot",
+    "name": "rock"
+   },
+   {
+    "kind": "photo",
+    "id": "athens-meteora-20250504-006"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "athens-meteora-20250504-003"
+     },
+     {
+      "id": "athens-meteora-20250504-008"
+     }
+    ]
+   },
+   {
+    "kind": "label",
+    "text": "Athens · May 3, 2025"
+   },
+   {
+    "kind": "photo",
+    "id": "athens-meteora-20250503-001"
+   }
+  ],
+  "sunset": [
+   {
+    "kind": "photo",
+    "id": "hallstatt-apr-20250427-016"
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "hallstatt-feb-20250225-009"
+     },
+     {
+      "id": "hallstatt-feb-20250225-003"
+     }
+    ],
+    "maxVh": 1000.0
+   },
+   {
+    "kind": "row",
+    "cells": [
+     {
+      "id": "hallstatt-feb-20250225-001"
+     },
+     {
+      "id": "hallstatt-feb-20250225-004"
+     }
+    ],
+    "maxVh": 1000.0
+   }
+  ],
+  "climb": [
+   {
+    "kind": "slot",
+    "name": "climb"
+   },
+   {
+    "kind": "photo",
+    "id": "hallstatt-apr-20250427-001"
+   },
+   {
+    "kind": "slot",
+    "name": "night-ledger"
+   },
+   {
+    "kind": "slot",
+    "name": "story-climb"
+   }
+  ],
+  "colophon": [
+   {
+    "kind": "slot",
+    "name": "colophon"
+   }
+  ]
+ }
+}

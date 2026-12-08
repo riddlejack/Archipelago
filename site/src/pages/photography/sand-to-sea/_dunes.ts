@@ -8,9 +8,15 @@
 //
 // The scene is alive by itself (the blowing sand, Jack's figure walking). One click plants a thumper and plays the
 // one sequence (the scene's own: a click during it is ignored); nothing follows the pointer and nothing is planted for
-// the visitor, but for the ghost pointer's one thumper (October 28, 2026; at the foot of this file). The prompt (data-announce) is up until the first thumper, on the scene whenever the scene shows
-// (October 16 2026: from the moment it comes up under DSC_5106; it was up for under half a screen, behind the
-// photograph until then. October 24: until the scene's foot carries it out, not its sky; _Dunes.astro, the call).
+// the visitor, but for the ghost pointer's one thumper (October 28, 2026; at the foot of this file). The toy is armed
+// only while the scene is whole in the window: from when the foot of DSC_5106 has left the window's top (the scene
+// pinned with nothing over it) until the scene has gone up out of the window (November 6 2026, the proxy review: it
+// pinned while the photograph still stood over its top 30 percent, so a thumper planted then sent the worm into the
+// photograph's straight foot and it was cut flat; Jack, of the film, October 29: "we scroll so that the dunes and the
+// click to plant the thumper section is actually full screen before we click to plant the thumper"). Until then a
+// click plants nothing, the cursor is the page's, the ghost does not come and the prompt is not shown. The prompt
+// (data-announce) is up from then until the first thumper, and leaves with the scene's foot (October 24;
+// _Dunes.astro, the call).
 // Clicks on the rail's empty ground under its last block are passed on to the scene (the rail lies over it); the
 // rail's blocks are not the scene's. Where the
 // window is short the scene's host is taller than the window, so the photograph's left crest stays under the rail's
@@ -23,7 +29,7 @@
 // 960 px): the still scene as a block.
 // Debug: the scene's own (?seq=<s>&at=<u>,<v>, ?worm=, ?t=, ?jp=, ...), ?tier=0..4, ?dunes=off (the slot's ground
 // alone), ?thumpercall=old (the prompt where it stood until October 16), ?thumpercall=sky (its run out with the scene's
-// sky, as from October 16 to 24), ?thumperhold=on (flung past, the prompt held for its reading time over whatever
+// sky, as from October 16 to 24), ?secondthumper=wait (a second thumper only once the sand has healed), ?thumperhold=on (flung past, the prompt held for its reading time over whatever
 // comes). window.__stsDunes has the state.
 import { governor } from '../../../components/room/governor';
 import { mountDuneScene, DUNE_WORDS, inkOn } from '../../lab/_sand-to-sea-cast';
@@ -64,7 +70,7 @@ if (room && slot && stage && host && q.get('dunes') !== 'off') {
   const gov = governor();
 
   // ---- the geometry (page px), read on layout changes only
-  const G = { top: 0, bottom: 0, vh: window.innerHeight, vw: window.innerWidth, left: 0, hostH: window.innerHeight, railBottom: 0, callM: 0, callTop: 0, featherTop: 0, featherH: 0, footH: 0 };
+  const G = { top: 0, bottom: 0, photoFoot: 0, vh: window.innerHeight, vw: window.innerWidth, left: 0, hostH: window.innerHeight, railBottom: 0, callM: 0, callTop: 0, featherTop: 0, featherH: 0, footH: 0 };
   /** the prompt's line (px: 20 px at 1.4, _Dunes.astro), and the sky it keeps under it over the crest (px) */
   const CALL_H = 28;
   const CALL_CLEAR = 20;
@@ -81,6 +87,9 @@ if (room && slot && stage && host && q.get('dunes') !== 'off') {
     const r = slot.getBoundingClientRect();
     G.top = r.top + Y;
     G.bottom = r.bottom + Y;
+    // the foot of the photograph or row over the scene's top (as coded DSC_5106, straight before the slot; the slot's top if none)
+    const ph = slot.previousElementSibling;
+    G.photoFoot = ph instanceof HTMLElement && ph.matches('.photo, .row, .row-wrap, .duo') ? ph.getBoundingClientRect().bottom + Y : G.top;
     G.vh = window.innerHeight;
     G.vw = document.documentElement.clientWidth;
     G.left = pinnedLayout ? r.left : 0;
@@ -169,6 +178,9 @@ if (room && slot && stage && host && q.get('dunes') !== 'off') {
     const top = y < start ? start - y : y > end ? end - y : 0;
     return { top, op: 1, pinned: y >= start - 0.5 && y <= end + 0.5, p: 0 };
   };
+  /** the scene is whole in the window at this scroll position: nothing stands over its top (DSC_5106's foot is at or
+   *  above the window's top), so the toy may act; a phone's still scene has no toy */
+  const whole = (y: number) => !pinnedLayout || y >= G.photoFoot - 1;
   // (the track's tail past the slot's foot, px)
   let tailPx = TAIL * window.innerHeight;
   const readTail = () => {
@@ -266,7 +278,7 @@ if (room && slot && stage && host && q.get('dunes') !== 'off') {
   readTail();
   measure();
   let lastState = 'idle';
-  let live = false; // on screen: a click plays
+  let live = false; // on screen and whole (armed): a click plays
   let planted = false;
   /** the ghost pointer's click is planting (below): its thumper leaves the prompt up */
   let ghostPlant = false;
@@ -279,6 +291,15 @@ if (room && slot && stage && host && q.get('dunes') !== 'off') {
     startU: desk ? undefined : 0.42,
     pixelRatio: () => TIER_DPR[Math.min(4, gov.tier)],
     clearLeft: () => (pinnedLayout ? G.left + 12 : 0),
+    // a second thumper once the worm has dived, the sand's heal overlapping it (site-5y1, November 6 2026: it waited
+    // about 18 s, the heal included, with only the cursor saying so); ?secondthumper=wait, after the heal as before
+    thumperInHeal: q.get('secondthumper') !== 'wait',
+    // a click before the scene is whole plants nothing (read afresh: the scroll may have moved since the last frame)
+    claim: () => {
+      const y = window.scrollY;
+      const P = place(y);
+      return !(whole(y) && P.top < G.vh && P.top + G.vh > 0);
+    },
     // the prompt stays until a thumper has been planted
     onThumper: () => {
       if (ghostPlant) return;
@@ -301,10 +322,12 @@ if (room && slot && stage && host && q.get('dunes') !== 'off') {
       onScreen = on;
       toy.setVisible(on);
     }
-    const nowLive = on && !still;
+    const nowLive = on && !still && whole(window.scrollY);
     if (nowLive !== live) {
       live = nowLive;
       if (railEl) railEl.style.cursor = live ? 'crosshair' : '';
+      // the prompt and the canvas's crosshair (_Dunes.astro) follow it
+      slot.toggleAttribute('data-armed', live);
     }
   };
 
@@ -327,7 +350,7 @@ if (room && slot && stage && host && q.get('dunes') !== 'off') {
       holdRaf = 0;
       const up = window.scrollY < lastY;
       lastY = window.scrollY;
-      if (planted || (!onScreen && !held)) return;
+      if (planted || (!onScreen && !held) || (!live && !held)) return;
       if (held) {
         const age = now - wholeAt;
         if (up || age > HOLD_MS + FADE_MS) { letGo(); wholeAt = -2; return; }
@@ -444,6 +467,7 @@ if (room && slot && stage && host && q.get('dunes') !== 'off') {
     ghost({
       name: 'thumper',
       el: stage,
+      frame: canvas,
       where: () => {
         if (!live || planted || lastState !== 'idle') return null;
         const P = place(window.scrollY);
@@ -474,7 +498,7 @@ if (room && slot && stage && host && q.get('dunes') !== 'off') {
     words: DUNE_WORDS,
     geom: () => ({ ...G }),
     place: () => place(window.scrollY),
-    state: () => ({ onScreen, live, planted, toy: lastState, tier: gov.tier }),
+    state: () => ({ onScreen, live, armed: live, whole: whole(window.scrollY), planted, toy: lastState, tier: gov.tier }),
     railInk,
     cardRange,
   };

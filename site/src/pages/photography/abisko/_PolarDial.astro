@@ -56,7 +56,7 @@ const traces = nights.map((n, k) => {
   return { night: n, x0, d, label: String(Number(n.slice(8))) };
 });
 // Night photographs with a corrected time of their own (the phone frames): a tick each.
-const nightIds: string[] = [PHOTO.dig, PHOTO.headlamps, PHOTO.red, PHOTO.snowmobiles, PHOTO.tree, PHOTO.signpost, PHOTO.cabinAurora, PHOTO.woman];
+const nightIds: string[] = [PHOTO.dig, PHOTO.headlamps, PHOTO.snowmobiles, PHOTO.tree, PHOTO.signpost, PHOTO.cabinAurora, PHOTO.woman];
 const ticks = content.photos
   .filter((p) => nightIds.includes(p.id) && p.time.correction_source !== 'none' && !(p as any).time?.stated_date)
   .map((p) => {
@@ -113,7 +113,7 @@ const tripKpNight = tripKp ? new Date(Date.parse(tripKp.start_utc) - 12 * 360000
       </g>
     </g>
   </svg>
-  <p class="dial__what" data-r-what aria-live="off">Replaying the night of 20 March</p>
+  <p class="dial__what" data-r-what aria-live="off">Replaying the night of March 20</p>
   <figcaption class="dial__read" data-dial-read>
     <span data-r-clock>&nbsp;</span><span aria-hidden="true"> · </span><span class="dial__tip" tabindex="0" data-tip="ΔX: how far the northward part of the magnetic field at Abisko has moved from the evening's quiet level, in nanotesla; big negative swings mean the aurora is overhead.">ΔX</span> <span data-r-dx></span><span aria-hidden="true"> · </span><span class="dial__tip" tabindex="0" data-tip="Kp: a 0-to-9 scale of how disturbed Earth's magnetic field is, published every three hours by GFZ Potsdam; 5 and above is a geomagnetic storm.">Kp</span> <span data-r-kp></span><span aria-hidden="true"> · </span><span data-r-oval></span>
   </figcaption>
@@ -127,7 +127,7 @@ const tripKpNight = tripKp ? new Date(Date.parse(tripKp.start_utc) - 12 * 360000
       <dt>The line</dt>
       <dd>The field at the Abisko observatory, every minute of my four nights. Each deep dip is the aurora's electric current passing overhead. The short marks are the headlamp photographs, the only night frames with a real time.</dd>
       <dt>How it was made</dt>
-      <dd>The observatory's public record, a star catalogue turned to this latitude and each minute, and the skyline from satellite elevation data, all drawn in code as you watch.</dd>
+      <dd>The observatory's public record, a star catalog turned to this latitude and each minute, and the skyline from satellite elevation data, all drawn in code as you watch.</dd>
       <dt>What is invented</dt>
       <dd>The curtains' shapes. The record sets how bright and restless they are, never where they fold. Sources are in the colophon.</dd>
     </dl>

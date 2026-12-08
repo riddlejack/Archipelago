@@ -11,11 +11,16 @@
 // pixel. Rows staggered by a random amount are staggered instead by a few fixed phases chosen by filtered bands,
 // so every coordinate a filter sees is continuous. All of it is built outside any If().
 import * as THREE from 'three/webgpu';
-import { abs, attribute, clamp, dot, float, floor, fract, fwidth, max, mix, normalWorld, positionWorld, sin, smoothstep, step, uv, vec2, vec3 } from 'three/tsl';
+import { abs, attribute, clamp, dot, float, floor, fract, fwidth, max, min, mix, normalWorld, positionWorld, sin, smoothstep, step, uv, vec2, vec3 } from 'three/tsl';
 import { filteredPulsePeriodic } from '../tsl-helpers';
 import type { TslNode } from '../types';
 import { srgb, type Env } from './light';
+
 import { cellContrast, filteredRampPeriodic } from './town-material';
+
+/** the quay's top as the yard's gravel (before his review of the hallstatt-town branch, H4); default the road's asphalt */
+const QUAY_GRAVEL = typeof location !== 'undefined' && new URLSearchParams(location.search).get('quay') === 'gravel';
+const QUAY_EDGE_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('quayedge') === 'old' ? 1 : 0;
 
 /** 1 upright boards, 2 shingle, 4 corrugated sheet, 5 dressed stone, 6 plain, 7 planks lying along u, 8 round
  *  timber, 10 the quay's paving, 11 glass, 12 the pebbles under the water at the wall's foot */
@@ -139,7 +144,13 @@ export function edgeMaterial(env: Env) {
   // the quay's top: the ground's own yard, so the two read as one from above
   const grit = env.n(p.xz.mul(3.1)).b;
   const patch = env.n(p.xz.mul(0.011)).g.mul(0.4).add(env.n(p.xz.mul(0.05).add(3.7)).r.mul(0.6));
-  const pave = mix(srgb(0x8f8a7c), srgb(0xb3ac9c), grit).mul(mix(0.85, 1.0, patch)).mul(mix(0.84, 1.1, env.n(p.xz.mul(13.0)).a)).mul(mix(0.9, 1.06, env.n(p.xz.mul(1.3)).r));
+  // (the yard's gravel is gone from the town: his review of the hallstatt-town branch, H4, "the gray, kind of grainy
+  // texture ... so it matches up with the road". The quay's top is the lakeside road's asphalt, as the street mesh's
+  // (ground.ts paving), running to the concrete edge, as on Seestraße toward Lahn (Commons, 2019). `?quay=gravel`: before)
+  const asphaltBlot = env.n(p.xz.mul(0.13).add(7.7));
+  const pave = QUAY_GRAVEL
+    ? mix(srgb(0x8f8a7c), srgb(0xb3ac9c), grit).mul(mix(0.85, 1.0, patch)).mul(mix(0.84, 1.1, env.n(p.xz.mul(13.0)).a)).mul(mix(0.9, 1.06, env.n(p.xz.mul(1.3)).r))
+    : mix(srgb(0x5b5c5a), srgb(0x71706b), smoothstep(0.3, 0.75, asphaltBlot.r)).mul(mix(0.94, 1.05, asphaltBlot.g)).mul(mix(0.95, 1.04, env.n(p.xz.mul(1.7).add(3.1)).b));
 
   // the bank's pebbles through clear shallow water: pale, each a few fingers across, greener and dimmer as it deepens
   const pb = env.n(p.xz.mul(17.0)), pb2 = env.n(p.xz.mul(5.0).add(4.1));
@@ -154,7 +165,9 @@ export function edgeMaterial(env: Env) {
   albedo = mix(albedo, stone, is(PART.STONE));
   albedo = mix(albedo, planks, is(PART.PLANK));
   albedo = mix(albedo, pile, is(PART.PILE));
-  albedo = mix(albedo, pave, is(PART.PAVE));
+  // (THE QUAY'S EDGE, boathouses.ts: the grime of the water's run along its inland edge, as the streets' own; uv v is
+  // the metres to it, 0 under `?quayedge=old`'s far quads, where it reads as before)
+  albedo = mix(albedo, QUAY_GRAVEL ? pave : pave.mul(mix(float(0.84), float(1), max(smoothstep(0.0, 0.35, m.y), float(QUAY_EDGE_OLD)))), is(PART.PAVE));
   // the waterline: everything that stands in the lake is dark and a little green for a hand or two above it
   const lap = p.y.add(env.n(p.xz.mul(2.3)).r.mul(0.14));
   const wet = float(1).sub(smoothstep(0.03, 0.3, lap));
@@ -166,6 +179,6 @@ export function edgeMaterial(env: Env) {
   // one-sided: the kit winds every face outward (from the piece's inside), so a roof's underside never fights its
   // top for the depth from far off
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.FrontSide });
-  mat.colorNode = mix(env.shade(albedo, normalWorld, ao), glass, is(PART.GLASS));
+  mat.colorNode = mix(env.shadeTown(albedo, normalWorld, ao, undefined, min(is(PART.SHINGLE).add(is(PART.SHEET)), 1)), glass, is(PART.GLASS));
   return mat;
 }

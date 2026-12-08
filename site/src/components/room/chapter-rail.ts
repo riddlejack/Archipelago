@@ -109,7 +109,14 @@ export function mountChapterRail(nav: HTMLElement): void {
       return null;
     }
   };
-  const links = [...nav.querySelectorAll<HTMLAnchorElement>('[data-chapter]')];
+  let links = [...nav.querySelectorAll<HTMLAnchorElement>('[data-chapter]')];
+  // a room whose sections stand in another order (arrange.ts) lists its chapters in that order
+  if (room?.matches('[data-reordered]')) {
+    const at = new Map(links.map((a) => [a, find(a.dataset.anchor)]));
+    const list = links[0]?.closest('li')?.parentElement;
+    links = [...links].sort((a, b) => ((x, y) => (x && y ? (x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1) : 0))(at.get(a), at.get(b)));
+    for (const a of links) if (list) list.append(a.closest('li') as HTMLElement);
+  }
   const chapters = links.map((a) => ({ a, el: find(a.dataset.anchor), offset: Number(a.dataset.offset ?? 0) || 0 }));
   for (const c of chapters) if (!c.el) c.a.closest('li')?.remove();
   const live = chapters.filter((c): c is { a: HTMLAnchorElement; el: HTMLElement; offset: number } => !!c.el);

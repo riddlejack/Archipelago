@@ -12,13 +12,21 @@ export interface WarmEntry {
   portable?: string;
 }
 export const WARM_STATES: Record<string, WarmEntry> = {
-  "bd827932ef7f2bd3": {
+  "4bfdea46e5081ee1": {
     "island": "australia",
     "variant": "",
-    "url": "_islands/australia/sea-bd827932ef7f2bd3.bin",
-    "seconds": 90.008,
-    "bytes": 1291113,
-    "portable": "c4b30048163b40b1"
+    "url": "_islands/australia/sea-4bfdea46e5081ee1.bin",
+    "seconds": 74.008,
+    "bytes": 1367552,
+    "portable": "b5de4074142c58e5"
+  },
+  "31baf066ebe1cf40": {
+    "island": "australia",
+    "variant": "wallshape=1",
+    "url": "_islands/australia/sea-31baf066ebe1cf40.bin",
+    "seconds": 74.008,
+    "bytes": 1367552,
+    "portable": "00673f98201034b1"
   },
   "1f38ba69cd8f6e61": {
     "island": "sand-to-sea",
@@ -27,5 +35,21 @@ export const WARM_STATES: Record<string, WarmEntry> = {
     "seconds": 189.008,
     "bytes": 426092,
     "portable": "6be0b87e159c2c17"
+  },
+  "0fcb0c477bf330cd": {
+    "island": "sand-to-sea",
+    "variant": "sea2=ab",
+    "url": "_islands/sand-to-sea/sea-0fcb0c477bf330cd.bin",
+    "seconds": 189.008,
+    "bytes": 877301,
+    "portable": "24237c3e64118516"
+  },
+  "b1d3f8006d3b0018": {
+    "island": "sand-to-sea",
+    "variant": "sea2=b",
+    "url": "_islands/sand-to-sea/sea-b1d3f8006d3b0018.bin",
+    "seconds": 189.008,
+    "bytes": 385780,
+    "portable": "a41975fd69182037"
   }
 };

@@ -20,11 +20,21 @@
 // It never blocks the visitor. The pointer is drawn with pointer-events: none; nothing is prevented or held. The
 // visitor's own pointer moving (a real change of place, not the move Chrome sends when the page scrolls under a
 // resting pointer) or pressing ends the ghost at once: it fades in FADE_OUT_ABORT_MS and the room is told to let go
-// of it. The page may scroll under a running ghost: it stays where it is in the window, as a pointer would.
+// of it.
+//
+// The page may scroll under a running ghost: it keeps its place on what it is showing (the spot's `frame`, or `el`),
+// never on the window. Every frame its points move by as much as the frame has moved since the gesture began, and the
+// room's input is given those, so a drag stays on its line and a rest on its patch of ice. Where the frame moves with
+// the page (no pinned box round it) the pointer is laid in the page itself, so the browser scrolls it with the page
+// and it never trails the scroll by a frame; where it is pinned, the pointer is laid in the window, as the frame is.
+// Once the page has carried the place the gesture is going to (its click, or its end) out of the window, it ends,
+// fading in FADE_OUT_ABORT_MS (Jack, November 5, 2026: flung past Abisko's aurora, the pointer stayed "in the bottom
+// 10th of your screen ... hovering over the mailbox ... even though I had scrolled past the magnetometer line").
 //
 // Off: reduced motion, a screen without a hovering pointer (phones, tablets), ?ghost=off. ?ghost=lake,ice plays only the
 // spots named (lake, ice, aurora, thumper, palms, candle, gull, caterpillar). Debug: window.__ghost (what has
-// played, and how it ended).
+// played, and how it ended: done, aborted by the visitor, or left with its frame; now(), the running gesture's point
+// and its frame's move).
 const SETTLE_MS = 350;
 const IDLE_MS = 700;
 const AFTER_LOAD_MS = 1500;
@@ -49,6 +59,11 @@ export interface GhostSpot {
   name: string;
   /** the spot: watched for whether it is near the window at all */
   el: Element;
+  /** what the gesture is drawn on, followed as the page moves under a running ghost (default `el`): the canvas or
+   *  line itself where `el` is only near it; document.documentElement for something drawn on the page as a whole; or
+   *  where a point of it is in the window now (window px), null once it is out of sight (a scene whose camera moves
+   *  with the page) */
+  frame?: Element | (() => { x: number; y: number } | null);
   /** the gesture for the window as it stands now; null while the spot is not ready (not live, not in place, or
    *  already found by the visitor) */
   where: () => GhostStep[] | null;
@@ -73,8 +88,16 @@ let realAt = -1e9;
 let scrolledAt = -1e9;
 let sx = NaN;
 let sy = NaN;
-let running: { abort: () => void } | null = null;
-const log: { name: string; at: number; how: 'done' | 'aborted' }[] = [];
+let running: { abort: () => void; now: () => GhostNow } | null = null;
+/** the running ghost as drawn this frame (window.__ghost.now(), for the checks): the gesture's own point, and how far
+ *  its frame has moved since it began */
+interface GhostNow {
+  name: string;
+  q: { x: number; y: number };
+  d: { x: number; y: number };
+}
+type How = 'done' | 'aborted' | 'left';
+const log: { name: string; at: number; how: How }[] = [];
 const watch = () => {
   if (watching) return;
   watching = true;
@@ -105,7 +128,7 @@ const watch = () => {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) running?.abort();
   });
-  (window as unknown as { __ghost?: unknown }).__ghost = { log, running: () => !!running };
+  (window as unknown as { __ghost?: unknown }).__ghost = { log, running: () => !!running, now: () => running?.now() ?? null };
 };
 
 // --- the pointer as drawn ------------------------------------------------------------------------------------------------
@@ -168,17 +191,66 @@ export function rest(steps: GhostStep[], until: number, press = false): GhostSte
   return [...steps, ...(press ? [{ x: z.x, y: z.y, ms: z.ms, press: true }] : []), { x: z.x, y: z.y, ms: until }];
 }
 
-function play(spot: GhostSpot, steps: GhostStep[], done: (how: 'done' | 'aborted') => void): { abort: () => void } {
+/** Is this box, or one round it, pinned to the window? */
+const pinned = (el: Element): boolean => {
+  for (let e: Element | null = el; e && e !== document.documentElement; e = e.parentElement) {
+    const p = getComputedStyle(e).position;
+    if (p === 'sticky' || p === 'fixed') return true;
+  }
+  return false;
+};
+let plays = 0;
+
+function play(spot: GhostSpot, steps: GhostStep[], done: (how: How) => void): { abort: () => void; now: () => GhostNow } {
   const drawn = spot.drawn !== false;
   const c = drawn ? cursorEl() : null;
   const ring = c?.querySelector<HTMLElement>('[data-ghost-ring]') ?? null;
   const arrow = c?.querySelector<HTMLElement>('[data-ghost-arrow]') ?? null;
+  const mine = ++plays;
+  // what the gesture is on, where it was when the gesture was made, and whether it moves with the page
+  const fr = spot.frame ?? spot.el;
+  const frameAt = (): { x: number; y: number } | null => {
+    if (typeof fr === 'function') return fr();
+    const r = fr.getBoundingClientRect();
+    return r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth ? null : { x: r.left, y: r.top };
+  };
+  const f0 = frameAt() ?? { x: 0, y: 0 };
+  /** the pointer is laid in the page (the browser scrolls it with the page) or in the window. A pinned box can let
+   *  go and move with the page, and be pinned again: each frame the pointer goes where its frame has just been,
+   *  carried by the scroll or held against it (laid in the window, a pointer whose frame scrolls trails the scroll by
+   *  the page's own frames: 260 px on Abisko's aurora flung at 9,000 px a second, headless) */
+  let inPage = typeof fr !== 'function' && !pinned(fr);
+  /** the place the gesture is going to: once the page has carried it out of the window, the ghost ends */
+  const aim = steps.find((s) => s.press) ?? steps[steps.length - 1];
+  // laid in the page: where its 0,0 is in the window, and the scroll then
+  let ox = 0;
+  let oy = 0;
+  const sx0 = window.scrollX;
+  const sy0 = window.scrollY;
+  let laid = '';
+  const put = (x: number, y: number) => {
+    if (!c) return;
+    const where = inPage ? 'absolute' : 'fixed';
+    if (where !== laid) c.style.position = laid = where;
+    const tx = inPage ? x - ox + window.scrollX - sx0 : x;
+    const ty = inPage ? y - oy + window.scrollY - sy0 : y;
+    c.style.transform = `translate3d(${tx.toFixed(1)}px,${ty.toFixed(1)}px,0)`;
+  };
   if (c) {
     c.style.transition = 'none';
     c.style.opacity = '0';
-    c.style.transform = `translate3d(${steps[0].x.toFixed(1)}px,${steps[0].y.toFixed(1)}px,0)`;
+    c.style.position = laid = 'absolute';
+    c.style.transform = 'none';
+    const o = c.getBoundingClientRect();
+    ox = o.left;
+    oy = o.top;
+    put(steps[0].x, steps[0].y);
     void c.offsetWidth;
   }
+  // the frame and the scroll as last seen: how the frame moved since (with the page, or held in the window)
+  let lf = f0;
+  let lsx = sx0;
+  let lsy = sy0;
   const stops = stopsOf(steps);
   const t0 = performance.now();
   const total = steps[steps.length - 1].ms;
@@ -187,14 +259,35 @@ function play(spot: GhostSpot, steps: GhostStep[], done: (how: 'done' | 'aborted
   let over = false;
   let lx = NaN;
   let ly = NaN;
-  const finish = (how: 'done' | 'aborted') => {
+  /** the gesture's point last drawn, before the frame's move, and the frame's move */
+  let q = { x: steps[0].x, y: steps[0].y };
+  let d = { x: 0, y: 0 };
+  const finish = (how: How) => {
     if (over) return;
     over = true;
     cancelAnimationFrame(raf);
     spot.end?.();
     if (c) {
-      c.style.transition = `opacity ${how === 'done' ? FADE_OUT_MS : FADE_OUT_ABORT_MS}ms ease`;
+      const fade = how === 'done' ? FADE_OUT_MS : FADE_OUT_ABORT_MS;
+      c.style.transition = `opacity ${fade}ms ease`;
       c.style.opacity = '0';
+      // fading, it still keeps its place on the frame (laid in the page, the page carries it)
+      if (!inPage) {
+        const until = performance.now() + fade;
+        const follow = (now: number) => {
+          const f = plays === mine && now < until ? frameAt() : null;
+          if (!f) return;
+          put(q.x + f.x - f0.x, q.y + f.y - f0.y);
+          requestAnimationFrame(follow);
+        };
+        requestAnimationFrame(follow);
+      }
+      // faded, back out of the page (a pointer left in it at the page's foot would lengthen the page)
+      setTimeout(() => {
+        if (plays !== mine) return;
+        c.style.position = 'fixed';
+        c.style.transform = 'translate3d(-100px,-100px,0)';
+      }, fade + 60);
     }
     done(how);
   };
@@ -202,9 +295,32 @@ function play(spot: GhostSpot, steps: GhostStep[], done: (how: 'done' | 'aborted
     raf = 0;
     if (over) return;
     const ms = now - t0;
-    const p = pointAt(steps, stops, ms);
+    // how far the frame has moved since the gesture began (the page scrolled, a pinned box let go)
+    const f = frameAt();
+    if (!f) {
+      finish('left');
+      return;
+    }
+    const dx = f.x - f0.x;
+    const dy = f.y - f0.y;
+    if ((dx || dy) && (aim.x + dx < 0 || aim.y + dy < 0 || aim.x + dx >= innerWidth || aim.y + dy >= innerHeight)) {
+      finish('left');
+      return;
+    }
+    const sx = window.scrollX;
+    const sy = window.scrollY;
+    if (Math.abs(sx - lsx) + Math.abs(sy - lsy) > 0.5) {
+      if (Math.abs(f.x - lf.x + sx - lsx) + Math.abs(f.y - lf.y + sy - lsy) < 1) inPage = true;
+      else if (Math.abs(f.x - lf.x) + Math.abs(f.y - lf.y) < 1) inPage = false;
+    }
+    lf = f;
+    lsx = sx;
+    lsy = sy;
+    q = pointAt(steps, stops, ms);
+    d = { x: dx, y: dy };
+    const p = { x: q.x + dx, y: q.y + dy };
     if (c) {
-      c.style.transform = `translate3d(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px,0)`;
+      put(p.x, p.y);
       if (ms < FADE_IN_MS + 20) {
         c.style.transition = `opacity ${FADE_IN_MS}ms ease`;
         c.style.opacity = String(OPACITY);
@@ -219,7 +335,7 @@ function play(spot: GhostSpot, steps: GhostStep[], done: (how: 'done' | 'aborted
     while (pressed < steps.length && steps[pressed].ms <= ms) {
       const s = steps[pressed++];
       if (!s.press) continue;
-      spot.press?.(s.x, s.y);
+      spot.press?.(s.x + dx, s.y + dy);
       if (ring && arrow) {
         ring.animate(
           [
@@ -238,7 +354,7 @@ function play(spot: GhostSpot, steps: GhostStep[], done: (how: 'done' | 'aborted
     raf = requestAnimationFrame(frame);
   };
   raf = requestAnimationFrame(frame);
-  return { abort: () => finish('aborted') };
+  return { abort: () => finish('aborted'), now: () => ({ name: spot.name, q: { ...q }, d: { ...d } }) };
 }
 
 /** Watch a spot; its ghost plays once. Returns the way to stop watching. */

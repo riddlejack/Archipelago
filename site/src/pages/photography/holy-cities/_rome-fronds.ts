@@ -69,6 +69,8 @@
 //   the drawn fronds and the title out (the world, the far fronds and the cloud stay), ?cover=cloud, ?frame=thick.
 //   window.__palms: state(), move(x, y), click(x, y), render().
 import { governor } from '../../../components/room/governor';
+import { bandStill } from './_band-still';
+import { heldFrond } from './_palms-held';
 import { FOCAL_PX, WALL_M } from './_elevator';
 import type { LightContext, LightHandle } from './_light';
 import { HAZE_BY_LAYER, makeFrond, pose, paint, rng, tint, BOX, type Frond, type Kind, type Pose } from './_palms-fronds';
@@ -77,12 +79,13 @@ import { ARM_X, coverKind, HEAD, headLayout, RAIL_M, type Head } from './_rome-h
 import { Z_RAIL_BACK, Z_RAIL_FRONT } from './_rome-shaft-glsl';
 import { announce, lite } from './_titles';
 import { ghost, glide, rest, openAt } from '../../../components/room/ghost';
+import { cue } from '../../../sound/cue';
 
 /** As _palms.ts: the way the view looks (north across the square), a frond's bend in a steady 10 mph, the photograph
  *  whose minute the scene is blown by before any is in view, the title's ramp. */
 const VIEW_BEARING = 0;
 const BEND_AT_10_MPH = 0.2;
-const FIRST = 'rome-first-20250413-007';
+const FIRST = 'rome-first-20250413-017';
 const TITLE_RAMP = 200;
 /** The band: the window and this share of its height above and below. */
 const MARGIN = 0.14;
@@ -90,6 +93,17 @@ const MARGIN = 0.14;
  *  each strip it stands in, and most stand in one). */
 const STRIP_PX = 6.4e6;
 const TIER_PX = [2, 1.5, 1.25, 1, 2];
+/** The band's still under it (_band-still.ts, site-50o): its px to a CSS px by the governor's tier. */
+const STILL_PX = [0.5, 0.45, 0.4, 0.35, 0.35];
+/** THE RAIL'S SKYLINE ON THE COMPOSITOR (November 6, 2026; site-50o). A picture's fronds were clipped in the canvas at
+ *  the rail's skyline for the eye it was painted for, and the world's canvas draws the rail for the eye of its own
+ *  frame. The skyline moves against the page as the eye does (by Z/(wall + Z) of it: the rail's top is that far behind
+ *  the wall plane), so a picture shown a frame or more after it was begun (two phases at 120 Hz, a late frame, a
+ *  fling) stood its clip above the rail the world drew, and over a band of the far fronds' dark green the fronds
+ *  were cut on a straight line. Now a picture is painted SKY_PAD of a window further down, and its band is clipped
+ *  (a rectangle, on the compositor) at the skyline for the scroll of the frame it is shown in, the same scroll the
+ *  world's canvas draws that frame with. */
+const SKY_PAD = 0.1;
 const RAD = Math.PI / 180;
 const T0 = 40;
 /** Under the rail's lines a frond is drawn through at least this much air (0 to 1): at 0.5 its darkest ink has a
@@ -107,6 +121,11 @@ const RAIL_HAZE = 0.52;
  *  tier 4) is repainted only every few dozen px of scroll and keeps the old way: pale throughout. Behind `?wing=new`
  *  (the room is one Jack approved: without the switch it is as it was, pale throughout, to the pixel). */
 const WING_NEW = typeof location !== 'undefined' && new URLSearchParams(location.search).get('wing') === 'new';
+/** THE FIRST SCREEN'S CORNERS (November 6, 2026; bead site-87j, a taste call for Jack). On the first screen the
+ *  wings' highest tips show faintly at both lower corners under the cover (his frame arriving; he approved this front
+ *  on October 9). `?wings=low` starts the wings WINGS_LOW px lower, so the first screen is the cover alone. Default:
+ *  as approved. */
+const WINGS_LOW = typeof location !== 'undefined' && new URLSearchParams(location.search).get('wings') === 'low' ? 120 : 0;
 const RAIL_PAD = 24;
 const RAIL_RAMP = 160;
 /** Over the title's columns the cover's blades end this much of the elevation's window above the line of its last
@@ -209,14 +228,30 @@ export function romeFronds(ctx: LightContext): LightHandle {
   // and one instant of the clock (over one frame, or over two where one frame has not the time: see `phases`), and
   // only then shown, so no frame ever shows half of one.
   interface Strip { c: HTMLCanvasElement; g: CanvasRenderingContext2D; x0: number; x1: number; dirty: boolean }
-  interface Band { el: HTMLDivElement; strips: Strip[]; top: number; whole: boolean }
+  interface Band { el: HTMLDivElement; strips: Strip[]; top: number; whole: boolean; clipB: number }
   const mkBand = (): Band => {
     const el = document.createElement('div');
     el.style.cssText = 'position:absolute;left:0;top:0;will-change:transform;visibility:hidden';
     layer.appendChild(el);
-    return { el, strips: [], top: 0, whole: false };
+    return { el, strips: [], top: 0, whole: false, clipB: -1 };
   };
   const bands: Band[] = [mkBand(), mkBand()];
+  // the band's still (site-50o): the same fronds at rest down their whole reach, under the band, so a late picture
+  // shows fronds past its edge, never a straight cut over the world's ground
+  const bstill = bandStill({
+    name: 'palms',
+    parent: scroll,
+    before: () => layer,
+    span: () => {
+      if (!items.length) return null;
+      const [a, b] = span();
+      return [Math.max(0, a - 40), b];
+    },
+    scale: () => STILL_PX[Math.min(4, gov.tier)],
+    tileH: () => Math.floor(0.5 * VH),
+    box: () => ({ left: parseFloat(layer.style.left) || 0, width: W, docTop: scrollDoc.top }),
+    paint: (g, top, h, k) => paintStill(g, top, h, k),
+  });
   let front = 0;
   let W = 1, VH = 1, BH = 1, px = 1;
   let scrollDoc = { left: 0, top: 0 };
@@ -482,7 +517,7 @@ export function romeFronds(ctx: LightContext): LightHandle {
       const yc = head.c1 - head.rail, yt = -TOP;
       const toTitle = right ? W - words[1] - 0.03 * U : words[0] - 0.03 * U; // from its edge to the title's columns
       // (its highest tips keep under the line the cover is whole to: nothing of it shows while the window is wholly cover)
-      const y0 = Math.max(yc - 0.27 * U, head.cd - head.rail + 0.13 * U), y1 = yt + 0.32 * U;
+      const y0 = Math.max(yc - 0.27 * U, head.cd - head.rail + 0.13 * U) + WINGS_LOW, y1 = yt + 0.32 * U;
       const n = Math.max(3, Math.round((y1 - y0) / (0.045 * U)));
       const sgn = right ? -1 : 1;
       for (let i = 0; i < n; i++) {
@@ -636,6 +671,10 @@ export function romeFronds(ctx: LightContext): LightHandle {
       band.strips = [];
       band.whole = false;
       band.el.style.visibility = 'hidden';
+      band.el.style.width = `${W}px`;
+      band.el.style.height = `${hpx / px}px`;
+      band.clipB = -1;
+      bstill.show(null);
       for (let i = 0; i < n; i++) {
         const a = Math.round((i * W * px) / n), b = Math.round(((i + 1) * W * px) / n);
         const c = document.createElement('canvas');
@@ -663,6 +702,7 @@ export function romeFronds(ctx: LightContext): LightHandle {
       band.whole = false;
       band.el.style.visibility = 'hidden';
     }
+    bstill.show(null);
     job = null;
   }
 
@@ -712,11 +752,14 @@ export function romeFronds(ctx: LightContext): LightHandle {
     strips();
     build();
     titleStretch();
+    bstill.relayout();
   }
 
   // --- the wind, eased toward the photograph in view (as _palms.ts) -------------------------------------------------
   const now: WindNow = { speed: 0, gust: 0, from: 0, cloud: 1 };
   let aimed = '';
+  /** the photograph whose wind blows has changed since the still was painted: paint it again at the next rest */
+  let windMoved = false;
   function aim(dt: number): void {
     const act = ctx.room.dataset.active;
     const id = pinPhoto && suns[pinPhoto] ? pinPhoto : act && suns[act] ? act : FIRST;
@@ -724,6 +767,7 @@ export function romeFronds(ctx: LightContext): LightHandle {
     if (!s) return;
     const w = windAt(s.utc);
     const k = aimed === '' ? 1 : 1 - Math.exp(-dt / 0.9);
+    if (aimed !== id && aimed !== '') windMoved = true;
     aimed = id;
     now.speed += (w.speed - now.speed) * k;
     now.gust += (w.gust - now.gust) * k;
@@ -741,6 +785,12 @@ export function romeFronds(ctx: LightContext): LightHandle {
 
   // --- the pointer ------------------------------------------------------------------------------------------------
   const ptr = { x: 0, y: 0, k: 0, on: false, at: 0 };
+  // THE RAISED FROND (_palms-held.ts, site-7xd): over the fronds the visitor's mouse pointer is a frond held up
+  const held = heldFrond({ allowed: () => moving() });
+  /** the pointer in the window, as it last moved; and whether it was over a link or a photograph's own element */
+  const client = { x: -1, y: -1, interactive: false };
+  /** the wind as the last picture was begun with it (the raised frond sways in it too) */
+  const windHeld = { mph: 0, gustMph: 0, lat: 0, dir: 1 };
   const bursts: { x: number; y: number; t: number }[] = [];
   const overPhoto = (x: number, y: number) => photos.some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
   /** Where the pointer may stir them (document px): among the fronds, off the photographs. */
@@ -752,23 +802,42 @@ export function romeFronds(ctx: LightContext): LightHandle {
     if (ptr.on) { ptr.x = x; ptr.y = y + sy; ptr.at = clock(); }
     wake();
   };
-  const click = (x: number, y: number) => {
+  /** a gust from (x, y) (window px); true if the fronds answered it */
+  const click = (x: number, y: number): boolean => {
     sy = window.scrollY;
-    if (still() || pinT !== null || !live() || !answers(x, y + sy)) return;
+    if (still() || pinT !== null || !live() || !answers(x, y + sy)) return false;
     bursts.push({ x, y: y + sy, t: clock() });
     if (bursts.length > 4) bursts.shift();
     wake();
+    return true;
   };
   /** the visitor has stirred the fronds themselves (the ghost pointer then has nothing to show them) */
   let found = false;
-  const onMove = (e: PointerEvent) => { move(e.clientX, e.clientY); if (ptr.on) found = true; };
-  const onLeave = () => { ptr.on = false; };
+  // (the sound's cues, sound/cue.ts: nothing unless sound is on. They come from the visitor's own pointer only: the
+  // ghost moves and clicks through move() and click(), and is silent.)
+  const sp = { x: 0, y: 0, t: 0 };
+  const onMove = (e: PointerEvent) => {
+    move(e.clientX, e.clientY);
+    client.x = e.clientX; client.y = e.clientY; client.interactive = interactive(e.target as Element | null);
+    held.at(e.clientX, e.clientY, ptr.on && !client.interactive);
+    if (!ptr.on) { sp.t = 0; return; }
+    found = true;
+    const t = e.timeStamp;
+    const dt = sp.t ? Math.max(4, t - sp.t) : 0;
+    const speed = dt && dt < 200 ? (Math.hypot(e.clientX - sp.x, e.clientY - sp.y) / dt) * 1000 : 0;
+    sp.x = e.clientX; sp.y = e.clientY; sp.t = t;
+    if (speed > 0) cue('fronds', { speed });
+  };
+  const onLeave = () => { ptr.on = false; client.x = -1; held.at(0, 0, false); };
   const interactive = (t: Element | null) => !!t && !!t.closest('a, button, summary, input, [data-photo]');
   /** The title's scene: the sky and the stand under it, to where the first photograph is half way up the window. */
   const inScene = () => sy + VH > head.c1 - 0.2 * VH && sy < head.first - 0.5 * VH;
   const onClick = (e: MouseEvent) => {
     if (interactive(e.target as Element | null)) return;
-    click(e.clientX, e.clientY);
+    if (click(e.clientX, e.clientY)) {
+      cue('gust', { x: e.clientX });
+      held.wave();
+    }
     // a click in the scene takes the title away (under reduced motion and on a touch screen too, where no gust answers)
     sy = window.scrollY;
     if (!dismissed && inScene()) { dismissed = true; sayTitle(); }
@@ -794,12 +863,26 @@ export function romeFronds(ctx: LightContext): LightHandle {
   let vel = 0;       // the page's speed, px a frame
   let lastSy = window.scrollY;
   /** the picture in hand: where its band stands, its instant, the wind and the pointer at it, and which strips are done */
-  interface Job { top: number; t: number; lat: number; away: number; mph: number; gustMph: number; dir: number; clipTop: number; clipBottom: number; phase: number; ms: number; n: number; frozen: boolean; sy: number }
+  interface Job { top: number; t: number; lat: number; away: number; mph: number; gustMph: number; dir: number; clipTop: number; clipBottom: number; paintBottom: number; phase: number; ms: number; n: number; frozen: boolean; sy: number }
   let job: Job | null = null;
   /** what the shown picture was painted for (a still one is painted again only when these have moved) */
   let shownKey = '';
   const stillKey = () => `${Math.round(head.rail)}|${Math.round(head.c0)}|${W}|${px}|${items.length}`;
 
+  /** The rail's skyline on the page for an eye (document px at the window's middle): its back edge while the eye is
+   *  over the rail, its front edge under it. */
+  const skylineAt = (eye: number): number => {
+    const upM = (head.styl - eye) / head.m - RAIL_M; // the eye over the rail's top, metres
+    const wall = WALL_M / head.scale;
+    return eye + (upM * FOCAL_PX) / (wall + (upM > 0 ? Z_RAIL_BACK : Z_RAIL_FRONT));
+  };
+  /** A shown band clipped at the rail's skyline for the window as it stands now (THE RAIL'S SKYLINE ON THE COMPOSITOR). */
+  const skyClip = (b: Band) => {
+    const cut = Math.max(0, Math.min(BH, BH - (skylineAt(window.scrollY + VH / 2) - b.top)));
+    if (Math.abs(cut - b.clipB) < 0.25) return;
+    b.clipB = cut;
+    b.el.style.clipPath = cut > 0 ? `inset(0 0 ${cut.toFixed(2)}px 0)` : '';
+  };
   /** Begin a picture for the page as it stands: read the scroll, step the wind, the pointer and every spring once. */
   function begin(): Job {
     const t = clock();
@@ -811,10 +894,7 @@ export function romeFronds(ctx: LightContext): LightHandle {
     const top = Math.round((sy - MARGIN * VH + lead) * px) / px;
     // what hides them: over the cover nothing reaches up to the Old City's photographs; the stand ends at the rail's
     // skyline for this height of the eye (its back edge while the eye is over the rail, its front edge under it)
-    const eye = sy + VH / 2;
-    const upM = (head.styl - eye) / head.m - RAIL_M; // the eye over the rail's top, metres
-    const wall = WALL_M / head.scale;
-    const skyline = eye + (upM * FOCAL_PX) / (wall + (upM > 0 ? Z_RAIL_BACK : Z_RAIL_FRONT));
+    const skyline = skylineAt(sy + VH / 2);
     // the wind on the screen: the view looks along VIEW_BEARING; `lat` of it blows to the right, `away` from the viewer
     const to = (now.from + 180 - VIEW_BEARING) * RAD;
     const lat = Math.sin(to), away = Math.cos(to);
@@ -845,7 +925,8 @@ export function romeFronds(ctx: LightContext): LightHandle {
     // (a caption coming is followed in about a tenth of a second, so its words are on pale fronds almost at once; one
     // going, over a third)
     railFoot += (railFootTo - railFoot) * (still() ? 1 : 1 - Math.exp(-dt / (railFootTo > railFoot ? 0.06 : 0.3)));
-    return { top, t, lat, away, mph, gustMph, dir: lat >= 0 ? 1 : -1, clipTop: head.oc + 10 - top, clipBottom: Math.min(BH, skyline - top), phase: 0, ms: 0, n: 0, frozen, sy };
+    windHeld.mph = mph; windHeld.gustMph = gustMph; windHeld.lat = lat; windHeld.dir = lat >= 0 ? 1 : -1;
+    return { top, t, lat, away, mph, gustMph, dir: lat >= 0 ? 1 : -1, clipTop: head.oc + 10 - top, clipBottom: Math.min(BH, skyline - top), paintBottom: Math.min(BH, skyline - top + SKY_PAD * VH), phase: 0, ms: 0, n: 0, frozen, sy };
   }
 
   /** Paint the strips of one phase of the picture in hand into the hidden band; show the band when it is whole. */
@@ -862,10 +943,6 @@ export function romeFronds(ctx: LightContext): LightHandle {
     }
     const began = performance.now();
     const back = bands[1 - front];
-    const bendAt = (v: number) => BEND_AT_10_MPH * (Math.max(0, v) / 10) ** 1.5;
-    P.t = j.t;
-    P.lk = 1 - 0.15 * now.cloud;
-    P.px = ptr.x; P.py = ptr.y - j.top; P.pk = ptr.k;
     const mine = back.strips.filter((_, i) => i % phases === j.phase);
     let lo = Infinity, hi = -Infinity;
     for (const tl of mine) {
@@ -875,11 +952,45 @@ export function romeFronds(ctx: LightContext): LightHandle {
       g.save();
       g.setTransform(px, 0, 0, px, -tl.x0 * px, 0);
       g.beginPath();
-      g.rect(0, j.clipTop, W, Math.max(0, j.clipBottom - j.clipTop));
+      g.rect(0, j.clipTop, W, Math.max(0, j.paintBottom - j.clipTop));
       g.clip();
       lo = Math.min(lo, tl.x0); hi = Math.max(hi, tl.x1);
     }
-    if (j.clipBottom > j.clipTop) {
+    drawItems(mine, j, lo, hi, px, false);
+    for (const tl of mine) tl.g.restore();
+    j.ms += performance.now() - began;
+    j.phase++;
+    if (j.phase < Math.min(phases, back.strips.length)) return;
+    // whole: show it where it was painted for, and put the other away
+    back.top = j.top;
+    back.whole = true;
+    back.el.style.transform = `translate3d(0,${(j.top - scrollDoc.top).toFixed(3)}px,0)`;
+    skyClip(back);
+    back.el.style.visibility = '';
+    bands[front].el.style.visibility = 'hidden';
+    bstill.show(j.top, BH);
+    front = 1 - front;
+    painted = j.n;
+    cost = j.ms;
+    pictures++;
+    shownKey = `${stillKey()}|${j.frozen ? 1 : 0}`;
+    job = null;
+    // a whole picture in one frame while a frame has the time for it; else a strip a frame
+    if (back.strips.length > 1) {
+      if (cost > 0.46 * period) phases = 2;
+      else if (cost < 0.3 * period) phases = 1;
+    } else phases = 1;
+  }
+
+  /** The fronds that reach into one picture, into its canvases (each `g` clipped and set to the picture's top, at
+   *  `scale` px to a CSS px). `rest`: the band's still (site-50o): no pointer, no click's burst, no spring, the left
+   *  wing pale throughout, as the still picture has them. */
+  function drawItems(mine: { g: CanvasRenderingContext2D; x0: number; x1: number }[], j: Job, lo: number, hi: number, scale: number, rest: boolean): void {
+    const bendAt = (v: number) => BEND_AT_10_MPH * (Math.max(0, v) / 10) ** 1.5;
+    P.t = j.t;
+    P.lk = 1 - 0.15 * now.cloud;
+    P.px = rest ? 0 : ptr.x; P.py = rest ? 0 : ptr.y - j.top; P.pk = rest ? 0 : ptr.k;
+    if (j.paintBottom > j.clipTop) {
       // the stalks first: they are behind every frond
       for (const it of items) {
         if (it.pole <= 0) continue;
@@ -900,7 +1011,7 @@ export function romeFronds(ctx: LightContext): LightHandle {
         const g0 = gustField(it.x * j.dir, j.t - it.lag);
         let g = g0;
         let burst = 0;
-        for (const b of bursts) {
+        for (const b of rest ? [] : bursts) {
           const age = j.t - b.t;
           const d = Math.hypot(mx - b.x, my - b.y);
           const z = (d - 1250 * age) / 300;
@@ -917,45 +1028,48 @@ export function romeFronds(ctx: LightContext): LightHandle {
         P.lean = it.lean;
         // (the wind's sideways push bends a standing frond one way and swings a hanging one the other)
         P.bend = (j.lat * steady * cosL + osc + burst * 0.5) * it.flex;
-        P.push = it.p;
+        P.push = rest ? 0 : it.p;
         P.gust = g;
-        P.pr = ptr.k > 0.01 ? 90 + 0.1 * it.L : 0;
+        P.pr = !rest && ptr.k > 0.01 ? 90 + 0.1 * it.L : 0;
         pose(it.f, P);
-        if (BOX.top - 4 > j.clipBottom || BOX.bottom + 4 < j.clipTop) continue;
+        if (BOX.top - 4 > j.paintBottom || BOX.bottom + 4 < j.clipTop) continue;
         if (it.hz1 !== undefined && it.hz0 !== undefined) {
           // (THE LEFT WING: its own colours, taken through the rail's air as its top comes up to the rail's text)
-          const u = still() ? 1 : Math.min(1, Math.max(0, (railFoot + RAIL_PAD + RAIL_RAMP - (BOX.top + j.top - j.sy)) / RAIL_RAMP));
+          const u = rest || still() ? 1 : Math.min(1, Math.max(0, (railFoot + RAIL_PAD + RAIL_RAMP - (BOX.top + j.top - j.sy)) / RAIL_RAMP));
           tint(it.f, it.hz0 + (it.hz1 - it.hz0) * Math.round(u * u * (3 - 2 * u) * 40) / 40);
         }
         const l = BOX.left - 4, r = BOX.right + 4;
         for (const tl of mine) {
           if (r < tl.x0 || l > tl.x1) continue;
-          paint(tl.g, it.f, P, px);
+          paint(tl.g, it.f, P, scale);
           j.n++;
         }
       }
     }
-    for (const tl of mine) tl.g.restore();
-    j.ms += performance.now() - began;
-    j.phase++;
-    if (j.phase < Math.min(phases, back.strips.length)) return;
-    // whole: show it where it was painted for, and put the other away
-    back.top = j.top;
-    back.whole = true;
-    back.el.style.transform = `translate3d(0,${(j.top - scrollDoc.top).toFixed(3)}px,0)`;
-    back.el.style.visibility = '';
-    bands[front].el.style.visibility = 'hidden';
-    front = 1 - front;
-    painted = j.n;
-    cost = j.ms;
-    pictures++;
-    shownKey = `${stillKey()}|${j.frozen ? 1 : 0}`;
-    job = null;
-    // a whole picture in one frame while a frame has the time for it; else a strip a frame
-    if (back.strips.length > 1) {
-      if (cost > 0.46 * period) phases = 2;
-      else if (cost < 0.3 * period) phases = 1;
-    } else phases = 1;
+  }
+
+  /** The still's picture of the page's rows [top, top + h): the fronds as the still picture poses them (the mean wind
+   *  of the photograph in view, the clock at T0), each clipped at the rail's skyline for an eye with those rows in
+   *  the window's middle. */
+  function paintStill(g: CanvasRenderingContext2D, top: number, h: number, k: number): boolean | 'empty' {
+    if (!items.length || W < 2) return false;
+    if (aimed === '') aim(10);
+    const eye = top + h / 2;
+    const skyline = skylineAt(eye);
+    const to = (now.from + 180 - VIEW_BEARING) * RAD;
+    const lat = Math.sin(to), away = Math.cos(to);
+    const mph = pinWind !== null ? pinWind : now.speed * MPH;
+    const gustMph = pinWind !== null ? pinWind * (now.speed > 0.05 ? now.gust / now.speed : 1) : now.gust * MPH;
+    const j: Job = { top, t: T0, lat, away, mph, gustMph, dir: lat >= 0 ? 1 : -1, clipTop: head.oc + 10 - top, clipBottom: Math.min(h, skyline - top), paintBottom: Math.min(h, skyline - top), phase: 0, ms: 0, n: 0, frozen: true, sy: eye - VH / 2 };
+    if (j.clipBottom <= Math.max(0, j.clipTop)) return 'empty';
+    g.save();
+    g.setTransform(k, 0, 0, k, 0, 0);
+    g.beginPath();
+    g.rect(0, j.clipTop, W, j.clipBottom - j.clipTop);
+    g.clip();
+    drawItems([{ g, x0: 0, x1: W }], j, 0, W, k, true);
+    g.restore();
+    return j.n > 0 ? true : 'empty';
   }
 
   /** Whether the still picture on show still serves: painted for this layout, and the window well inside its band. */
@@ -981,13 +1095,29 @@ export function romeFronds(ctx: LightContext): LightHandle {
     if (on !== shown) {
       shown = on;
       layer.style.display = on ? '' : 'none';
-      if (!on) { job = null; lastTick = 0; }
+      if (!on) { job = null; lastTick = 0; bstill.show(null); }
+      else if (bands[front].whole) bstill.show(bands[front].top, BH);
     }
     allocate(near(1.6 * VH) && !document.hidden);
-    if (!on || W < 2) return;
+    if (!on || W < 2) {
+      held.at(0, 0, false);
+      return;
+    }
     const frozen = still() || pinT !== null;
     if (!job && (!frozen || !serves())) job = begin();
     if (job) paintPhase(job);
+    if (bands[front].whole) skyClip(bands[front]);
+    // the raised frond: where the pointer is now on the page (the page may have moved under it), in the wind
+    if (client.x >= 0) held.at(client.x, client.y, !client.interactive && answers(client.x, client.y + sy));
+    if (held.shown()) {
+      const t = clock();
+      const bendAt = (v: number) => BEND_AT_10_MPH * (Math.max(0, v) / 10) ** 1.5;
+      const g0 = gustField(client.x * windHeld.dir, t);
+      const w = windHeld.mph + (windHeld.gustMph - windHeld.mph) * g0;
+      const osc = bendAt(windHeld.mph) * 0.42 * (0.4 + g0) * (0.7 * Math.sin(1.1 * t + 0.3) + 0.3 * Math.sin(1.9 * t + 1.7));
+      held.frame({ bend: 0.6 * (windHeld.lat * bendAt(w) + osc), t, gust: g0 });
+    }
+    if (windMoved) { windMoved = false; bstill.dirty(-1e9, 1e9); }
     if (job || moving()) raf = requestAnimationFrame(tick);
     else lastTick = 0;
   }
@@ -1012,7 +1142,7 @@ export function romeFronds(ctx: LightContext): LightHandle {
     resizeQ = requestAnimationFrame(() => {
       const w = Math.max(1, document.documentElement.clientWidth), vh = Math.max(1, window.innerHeight);
       if (w !== W || vh !== VH) resize();
-      else { const r = scroll!.getBoundingClientRect(); scrollDoc = { left: r.left, top: r.top + window.scrollY }; measurePage(); build(); titleStretch(); }
+      else { const r = scroll!.getBoundingClientRect(); scrollDoc = { left: r.left, top: r.top + window.scrollY }; measurePage(); build(); titleStretch(); bstill.relayout(); }
       shownKey = '';
       wake();
     });
@@ -1051,7 +1181,7 @@ export function romeFronds(ctx: LightContext): LightHandle {
     click,
     moving: () => moving(),
     state: () => ({
-      megapixels: bands.flatMap((b) => b.strips.map((t) => (t.c.width * t.c.height) / 1e6)), pxPerCss: px, tier: gov.tier, still: still(), cover,
+      bandStill: bstill.info(), held: held.state(), megapixels: bands.flatMap((b) => b.strips.map((t) => (t.c.width * t.c.height) / 1e6)), pxPerCss: px, tier: gov.tier, still: still(), cover,
       railFoot, railFootTo, tinted: items.filter((i) => i.hz1 !== undefined).length,
       fronds: items.length, stand: items.filter((i) => i.set === 1).length, standUp, sides: [sideL, sideR], words, lifted, titleLift, titleFoot, painted, pictures, drawMs: cost, phases, period, head, stretch, dismissed,
       photo: aimed, mph: pinWind ?? now.speed * MPH, gustMph: now.gust * MPH, from: now.from, cloud: now.cloud, running: raf !== 0,
@@ -1067,6 +1197,8 @@ export function romeFronds(ctx: LightContext): LightHandle {
   const unghost = ghost({
     name: 'palms',
     el: track,
+    // (the fronds are drawn on the page: answers() takes page px)
+    frame: document.documentElement,
     where: () => {
       if (found || !moving()) return null;
       const w = window.innerWidth;
@@ -1103,6 +1235,8 @@ export function romeFronds(ctx: LightContext): LightHandle {
       removeEventListener('pointermove', onMove);
       document.documentElement.removeEventListener('pointerleave', onLeave);
       unghost();
+      held.destroy();
+      bstill.destroy();
       layer.remove();
     },
   };

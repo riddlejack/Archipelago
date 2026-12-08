@@ -54,6 +54,7 @@
 
 import { governor } from '../../../components/room/governor';
 import { LEDGE_OUT, dayPlan, ledgeTop } from './_candles-wall';
+import { cue } from '../../../sound/cue';
 
 export const FLOAT_LIGHTS = 1;
 /** Lamps per square px of open dark at FLOAT_LIGHTS = 1. */
@@ -720,6 +721,8 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
       lit.push({ x, yDoc: fy + layerTop });
       add('taper', sp, s, x, fy, { z: 16, I: 0.62, col: [1, 0.56, 0.22], smoke: 1 }, rng(Math.floor(e.clientX * 31 + e.clientY * 17 + lit.length * 101)), true);
       lastClick = 'lit';
+      // (the sound's cue, sound/cue.ts: nothing unless sound is on)
+      cue('candle', { x: e.clientX });
       return;
     }
     lastClick = 'no free ledge near';

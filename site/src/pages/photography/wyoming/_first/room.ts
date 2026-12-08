@@ -28,11 +28,10 @@ export const TRIP = 'wyoming';
 export const PHOTO = {
   riders: 'wyoming-20250809-003', // IMG_3241, three riders toward Mount Moran
   riverBend: 'wyoming-20250808-001', // IMG_2375, phone, GPS verified
-  wranglerRiver: 'wyoming-20250809-004', // IMG_2382
+  wranglerRiver: 'wyoming-20250809-024', // DSC_8263 (IMG_2382, the same frame, until November 29)
   caterpillar: 'wyoming-20250809-005', // IMG_3289 (the cooler grade; IMG_3248 is the warmer one, not ingested)
-  riderBluff: 'wyoming-20250809-006', // IMG_2383
   horse: 'wyoming-20250811-002', // IMG_3278, the cut-out on black
-  horseFrame: 'wyoming-20250811-001', // DSC_8574, the frame it was cut from (process)
+  horseFrame: 'wyoming-20250811-002', // DSC_8574, the frame it was cut from, left the content set (Jack, November 29): the cut-out stands for it here
   rays: 'wyoming-20250811-003', // IMG_3236, 2,160 px wide
   wranglerValley: 'wyoming-20250811-004', // IMG_3276
   stretch: 'wyoming-20250811-005', // IMG_3307
@@ -101,7 +100,7 @@ const OPENING: RoomItem[] = [
 
 const RIVER: RoomItem[] = [
   full(PHOTO.riverBend),
-  row(PHOTO.wranglerRiver, PHOTO.caterpillar, PHOTO.riderBluff),
+  row(PHOTO.wranglerRiver, PHOTO.caterpillar),
   slot(SLOTS.caterpillar),
   slot(SLOTS.afternoon),
 ];
@@ -127,10 +126,10 @@ const EVENING: RoomItem[] = [
 /** The parts in order: anchor id, small-caps divider, rows. The colophon follows them. */
 export const ROWS: readonly { id: string; label?: string; items: RoomItem[] }[] = [
   { id: 'opener', items: OPENING },
-  { id: 'river', label: 'The river · 8 and 9 August 2025', items: RIVER },
-  { id: 'ridge', label: 'The ridge · 11 August 2025', items: RIDGE },
-  { id: 'flat', label: 'The flat · 11 August 2025', items: FLAT },
-  { id: 'evening', label: 'Sundown · 10 August 2025', items: EVENING },
+  { id: 'river', label: 'The river · August 8 and 9, 2025', items: RIVER },
+  { id: 'ridge', label: 'The ridge · August 11, 2025', items: RIDGE },
+  { id: 'flat', label: 'The flat · August 11, 2025', items: FLAT },
+  { id: 'evening', label: 'Sundown · August 10, 2025', items: EVENING },
 ];
 
 /** Every photograph the page shows: the rows', and the stories' four (the two finished and their process frames, which _Story.astro draws). */

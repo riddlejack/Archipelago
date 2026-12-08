@@ -32,6 +32,8 @@ import {
 } from 'three/tsl';
 import type { IslandContext } from '../types';
 import { capeDaylight } from './cape-ground';
+import { LIP_H, RAILS2_ON, createRails2, lipRun, railRun } from './rails2';
+import { ROCK2_ON, rock2Wall } from './rock2';
 
 type Runs = [number, number][];
 export interface RoadDoc {
@@ -339,7 +341,7 @@ export function createRoad(o: {
   const V: { x: number; z: number; ix: number; iz: number; tx: number; tz: number; u: number; s: number; h: number; skirt: number; y: number }[] = [];
   const idx: number[] = [];
   const W: { a: number; b: number; c: number; d: number }[] = []; // parapet quads' corners, by vertex record below
-  const wallV: { x: number; z: number; ox: number; oz: number; ex: number; ez: number; corner: number; y: number }[] = [];
+  const wallV: { x: number; z: number; ox: number; oz: number; ex: number; ez: number; corner: number; y: number; hgt: number }[] = [];
   for (const l of lines) {
     const n = l.x.length;
     const tan = (i: number) => {
@@ -383,10 +385,14 @@ export function createRoad(o: {
       for (const [side, runs, hh] of [[1, l.left, hl], [-1, l.right, hr]] as [number, Runs, number][]) {
         const run = runs.findIndex(([a_, b_]) => i >= a_ && i <= b_);
         if (run < 0) { lastWall[side] = -1; continue; }
+        // (?trails2=1: in his frame the hairpins' parapets are guard rails, and the retaining wall's a low lip, rails2.ts)
+        const keep = RAILS2_ON ? railRun(side, runs[run][0] / 2, runs[run][1] / 2) : 'wall';
+        // (with ?rock2=1 the retaining wall stands whole, cap and all: rock2-wall.ts)
+        if (keep === 'none' || (ROCK2_ON && lipRun(side, runs[run][0] / 2, runs[run][1] / 2))) { lastWall[side] = -1; continue; }
         const ex = l.x[i] + nx * side * hh, ez = l.z[i] + nz * side * hh;
         for (let corner = 0; corner < 4; corner++) {
           const out = corner < 2 ? 0.02 : 0.02 + WALL_T;
-          wallV.push({ x: ex + nx * side * out, z: ez + nz * side * out, ox: nx * side, oz: nz * side, ex, ez, corner, y: l.y[i] - camber * hh });
+          wallV.push({ x: ex + nx * side * out, z: ez + nz * side * out, ox: nx * side, oz: nz * side, ex, ez, corner, y: l.y[i] - camber * hh, hgt: keep === 'lip' ? LIP_H : WALL_H });
         }
         const c = wallV.length - 4, p = lastWall[side];
         const prevKept = kept[k - 1];
@@ -456,7 +462,7 @@ export function createRoad(o: {
       const e = graded ? c.y + GRADED_LIFT : ground(c.ex, c.ez, 0, 0, -c.ox, -c.oz) + LIFT;
       const [wx, wz] = toWorld(c.x, c.z);
       const foot = Math.min(e, ctx.heightAt(wx, wz)) - 0.3;
-      return [wx, c.corner === 0 ? e - 0.3 : c.corner === 3 ? Math.min(foot, e - 0.3) : e + WALL_H, wz];
+      return [wx, c.corner === 0 ? e - 0.3 : c.corner === 3 ? Math.min(foot, e - 0.3) : e + c.hgt, wz];
     });
     W.forEach((f, k) => {
       const [a, b, c, d] = [corner[f.a], corner[f.b], corner[f.c], corner[f.d]];
@@ -549,7 +555,8 @@ export function createRoad(o: {
   mesh.userData.asphaltTile = () => TILE_TEX && { ms: TILE_TEX.ms, worst: TILE_TEX.worst, done: TILE_TEX.done }; // (the bake's time, for the checks)
 
   const wallMat = new THREE.MeshStandardNodeMaterial({ side: THREE.FrontSide });
-  wallMat.colorNode = vec3(...WALL);
+  // (?rock2=1: by night as the stone round it, rock2.ts: their outer faces went navy, a hard-ended dark bar along the lit road)
+  wallMat.colorNode = ROCK2_ON ? vec3(...WALL).mul(rock2Wall()) : vec3(...WALL);
   wallMat.roughness = 0.9;
   wallMat.aoNode = float(SKY_SHARE);
   wallMat.emissiveNode = vec3(...WALL).mul(vec3(...BOUNCE)).mul(capeDaylight);
@@ -562,6 +569,7 @@ export function createRoad(o: {
   group.name = 'sand to sea road';
   group.add(mesh);
   if (W.length) group.add(walls);
+  if (RAILS2_ON && graded && lines[0]) { const r2 = createRails2({ ctx, line: lines[0], camber, toWorld }); if (r2) group.add(r2); }
 
   // seated again when the engine's loaded windows change (the 0.5 m window comes and goes with the camera)
   let key = '';

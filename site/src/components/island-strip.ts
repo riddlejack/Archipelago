@@ -201,10 +201,32 @@ function pageReady(): Promise<void> {
   if (document.querySelector('[data-void]')) {
     return new Promise((r) => {
       let done = false;
+      let waiting = false;
+      // (November 5, speed) not under the intro film: `islands:up` comes as the island is mounted unseen under it
+      // (page/intro.ts), and the turns' film (software-decoded, 1440 x 160 being under the hardware decoder's least
+      // size) and its six draws a frame started there, in the film's first second, beside the island's late
+      // pipelines. Now AFTER_INTRO_MS after the film has handed over (html[data-intro] gone): started at the hand-over
+      // itself, their first draws (the decoder, six canvases' first frames) took the live island's first frames
+      // (Australia's worst 50 to 100 ms there).
+      const root = document.documentElement;
+      const AFTER_INTRO_MS = 1500;
+      let held = false;
       const go = (): void => {
-        if (done) return;
+        if (done || waiting) return;
+        if (root.hasAttribute('data-intro')) {
+          waiting = held = true;
+          const mo = new MutationObserver(() => {
+            if (root.hasAttribute('data-intro')) return;
+            mo.disconnect();
+            waiting = false;
+            go();
+          });
+          mo.observe(root, { attributes: true, attributeFilter: ['data-intro'] });
+          return;
+        }
         done = true;
-        void idle().then(r);
+        if (held) setTimeout(() => void idle().then(r), AFTER_INTRO_MS);
+        else void idle().then(r);
       };
       addEventListener('islands:up', go, { once: true });
       // a page whose island never comes up (a fault, a picture standing in) still gets its loops

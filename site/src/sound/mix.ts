@@ -5,10 +5,57 @@
 import { gainNode, reverb } from './synth';
 
 /** Each bus's gain at master 1, set by measuring the renders (tools/sound/render.mjs prints LUFS and true peak):
- *  a bed sits near -40 LUFS at night and -34 in the windy day, a visitor's sound peaks near -12 dBTP, a transition
- *  near -18. The limiter below adds a fixed makeup gain of about 4 dB (the Web Audio compressor's own), which these
- *  figures include. The reverb's send is low because a generated tail passes its band at about unity. */
+ *  before each place's own level (PLACE, below), a bed sat near -40 LUFS at night and -34 in the windy day, a
+ *  visitor's sound peaked near -12 dBTP, a transition near -18. The limiter below adds a fixed makeup gain of about
+ *  4 dB (the Web Audio compressor's own), which these figures include. The reverb's send is low because a generated
+ *  tail passes its band at about unity. */
 export const LEVELS = { master: 1, beds: 0.15, fx: 0.12, wet: 0.15 };
+
+/** Each place's beds and touches at one level (November 5, 2026; Jack: "room to room, it's very inconsistent"), in
+ *  dB over LEVELS. `beds` brings the place's ground of sound, at the state a visitor mostly hears (an island at its
+ *  start view, a room's main passages), to about -28 LUFS short-term (EBU R128 S, the median over 20 s), where it had
+ *  sat between -33 and -48, under what a laptop's speakers make audible at an ordinary volume; `fx` brings the
+ *  visitor's own sounds and the transitions to a loudest momentary (M) of about -24 to -19, a few dB over the bed
+ *  (it scales the reverb's send too, so a crack keeps its tail). Elevation's room, whose only sound is the visitor's
+ *  hand in the lake (its lapping is on the beds' bus), has both raised alike. Measured on offline renders through this
+ *  mix (tools/sound/render.mjs '^level-', the samples in tools/sound/samples.ts; before and after in the commit), and
+ *  checked live on the built pages (tools/sound/default-check.mjs). Quiet passages inside a place (Abisko's night,
+ *  the library, the desert's night, Jerusalem's nave) keep their distance below its main state. */
+export const PLACE: Record<string, { beds: number; fx: number }> = {
+  // the islands page: one mix, each island's bed trimmed on its own (trimmed, below); fx is the Enter rush and the ice
+  islands: { beds: 0, fx: 5 },
+  'island-sand-to-sea': { beds: 2, fx: 0 },
+  'island-abisko': { beds: 5.5, fx: 0 },
+  'island-high-places': { beds: 12.5, fx: 0 },
+  'island-australia': { beds: 4, fx: 0 },
+  'island-holy-cities': { beds: 5.5, fx: 0 },
+  'island-wyoming': { beds: 14, fx: 0 },
+  // the rooms (their RoomConfig ids)
+  abisko: { beds: 8, fx: 5.5 },
+  'high-places': { beds: 11.5, fx: 11.5 },
+  'holy-cities': { beds: 5.5, fx: 10.5 },
+  'sand-to-sea': { beds: 4, fx: 0 },
+  australia: { beds: 4, fx: 0 },
+  wyoming: { beds: 11, fx: 0 },
+};
+const fromDb = (db: number) => 10 ** (db / 20);
+
+/** A room's levels: its beds' and touches' buses (and the touches' reverb send) at the place's own (PLACE). */
+export function placeMix(m: Mix, place: string): void {
+  const p = PLACE[place];
+  if (!p) return;
+  m.beds.gain.value = LEVELS.beds * fromDb(p.beds);
+  m.fx.gain.value = LEVELS.fx * fromDb(p.fx);
+  (m.wet as GainNode).gain.value = LEVELS.wet * fromDb(p.fx);
+}
+
+/** The mix with its beds through a trim of their own: one island's bed at the common level on a page that shows six.
+ *  `trim` is the node to let go when the island goes. */
+export function trimmed(m: Mix, place: string): Mix & { trim: GainNode } {
+  const trim = gainNode(m.ctx, fromDb(PLACE[place]?.beds ?? 0));
+  trim.connect(m.beds);
+  return { ...m, beds: trim, trim };
+}
 
 export interface Space { seconds: number; tone: number; predelay: number }
 /** The places' spaces: a frozen lake under a night sky (long and dark: the far shore answers), a valley, a nave, and

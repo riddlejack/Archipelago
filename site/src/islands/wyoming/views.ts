@@ -136,8 +136,12 @@ export function axes(heading: number, pitch: number, roll: number): { fwd: numbe
   };
 }
 
-/** A pose as a camera for a window `w` x `h` CSS px: the window's width spans the picture's width. */
-export function poseVantage(pose: Pose, cut: Cut, groundAt: (e: number, n: number) => number, w: number, h: number): Vantage {
+/**
+ * A pose as a camera for a window `w` x `h` CSS px: the window's width spans the picture's width. The target is on the
+ * principal ray (what the engine's cut wants: DESCENT, THE CUT, an off-axis window about that ray), unless `middle`,
+ * when it goes through the picture's middle, for a plain camera that should frame the picture as the page shows it.
+ */
+export function poseVantage(pose: Pose, cut: Cut, groundAt: (e: number, n: number) => number, w: number, h: number, middle = false): Vantage {
   // the solved eye, kept clear of this ground (slab-h is a 30 m mean: it can stand a metre or two off the 10 m ground the pose was solved on)
   const ground = groundAt(pose.east, pose.north);
   const eye: [number, number, number] = [pose.east, pose.north, Math.max(ground + 0.8, pose.up ?? ground + pose.eye)];
@@ -147,7 +151,12 @@ export function poseVantage(pose: Pose, cut: Cut, groundAt: (e: number, n: numbe
     return displayToWorld(cut, q[0], q[1], q[2]);
   };
   const position = at([0, 0, 0], 0);
-  const target = at(a.fwd, 1000);
+  // with `middle`, through the picture's middle: the principal point's own unless the picture is cropped off-centre
+  // about it (the river bend since November 27: his 3:2 frame, the pose's 16:9 band 61 px of 3200 below its top)
+  const ox = middle ? (pose.width / 2 - pose.principal[0]) / pose.focalPx : 0;
+  const oy = middle ? (pose.principal[1] - pose.height / 2) / pose.focalPx : 0;
+  const mid = [0, 1, 2].map((i) => a.fwd[i] + ox * a.right[i] + oy * a.up[i]);
+  const target = at(mid, 1000 / Math.hypot(mid[0], mid[1], mid[2]));
   // up as a direction in world space: north is x, up is y, east is z
   const up: [number, number, number] = [a.up[1], a.up[2], a.up[0]];
   // the photograph as the page's `object-fit: cover` shows it in a w x h window: scaled to fill, so by the larger ratio

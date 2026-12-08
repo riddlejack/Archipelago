@@ -143,6 +143,10 @@ export function mountRiverCamera(river: River, ctx: { renderer: any; scene: any;
       stat.frames++; stat.scriptMs += ms;
       if (ms > stat.worstMs) stat.worstMs = ms;
     },
+    /** (sundown, November 6) what the last draw read: the engine's picture, the frame's depth, the camera's matrices,
+     *  for a pass laid over this canvas in the same task (_wyoming-room-sunset.ts) */
+    last: (): { colour: any; depth: any; ivp: number[]; vp: number[]; w: number; h: number; reversed: boolean } | null =>
+      depth && colour ? { colour, depth, ivp: ivp.elements, vp: vp.elements, w, h, reversed: r.reversedDepthBuffer === true } : null,
     /** the water pass again from the last draw's picture and depth (a check's grab; a held frame's moving water) */
     repaint: (view: any = null, load = false): void => { if (depth) paint(view, load); },
     /** GPU ms of the water pass and of the depth draw at the last draw's camera and size: each done n times in a frame

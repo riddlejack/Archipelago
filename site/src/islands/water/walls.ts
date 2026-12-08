@@ -291,7 +291,7 @@ export function mountWalls(ctx: IslandContext, solver: Solver, spec: WaterSpec, 
   };
 
   /** The open sides' fade (backdrop.ts): a wall along an open side goes with the surface there. */
-  const openFade = openFadeOf(ctx, solver);
+  const openFade = openFadeOf(ctx, solver, backdrop);
   /** One of the two draws: 'veil' multiplies the frame by what the water lets through, 'light' adds its own. */
   const make = (part: 'veil' | 'light'): NodeMaterial => {
     const vTop: TslNode = varyingProperty('float', 'wallTop');

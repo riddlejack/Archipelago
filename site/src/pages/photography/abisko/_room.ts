@@ -1,7 +1,8 @@
 // The Abisko room (brief: docs/photography-run/rooms/abisko.md, approved by Jack on September 30,
 // 2026; restructured after his review of October 1). Data only: the photos by id, the rows, the grounds and
-// the story slots. The opener; the aurora section, all the night material together, opening on a full
-// screen of sky (the title, then the four-night scrubber); the cloud passage into the day; the day; and back
+// the story slots. The opener; the aurora section, all the night material together, its photographs first and
+// then a full screen of sky (the title, then the four-night scrubber; November 24, 2026); the cloud passage
+// into the day; the day; and back
 // under the sky for the ending, the storm night replaying by itself. The night sections are dark (the live ambient), the day section light (the day
 // ground); the room interpolates between them (components/room/ground.ts).
 import type { Basemap, RoomConfig } from '../../../components/room/room';
@@ -13,7 +14,6 @@ export const PHOTO = {
   tree: 'abisko-20250324-012', // IMG_1384, opener: aurora over the lone tree
   dig: 'abisko-20250320-003', // IMG_1285, headlamps in the snow, wide
   headlamps: 'abisko-20250320-002', // IMG_1284, same minute
-  red: 'abisko-20250320-001', // IMG_1283, the red light
   snowmobiles: 'abisko-20250324-013', // IMG_1386, snowmobiles under the aurora; Story A
   // The day's re-edits of 2 October 2026 (the _v2 files in ~/Pictures/Lightroom Exports/abisko/): new files, so
   // new ids; the earlier versions' ids are bound in content/photography/absent-ids.json and are not shown.
@@ -26,7 +26,7 @@ export const PHOTO = {
   crack: 'abisko-20250322-007', // abisko_ice_crack_v2, the ice crack (the ice's colours are sampled from it: _ice/paint.ts)
   cabinWide: 'abisko-20250322-006', // abisko_cabin_on_frozen_lake_v2, 16:9
   cabinTele: 'abisko-20250323-010', // abisko_cabin_on_ice_from_afar_v2, the cabin, tele
-  sled: 'abisko-20250322-008', // abisko_two_on_sled_with_samoyed_v2
+  sled: 'abisko-20250322-009', // DSC_2441, Jack's edit, November 27
   dog1373: 'abisko-20250324-002',
   dog1374: 'abisko-20250324-003',
   dog1377: 'abisko-20250324-006',
@@ -41,8 +41,8 @@ export const PHOTO = {
   jackDog: 'abisko-20250323-006', // IMG_1319
   snowmobileTall: 'abisko-20250323-009', // abisko_snowmobiles_below_mountainside_v2, 4:5
   guide: 'abisko-20250323-011', // abisko_guide_on_snowmobile_v2
-  group: 'abisko-20250323-007', // abisko_group_on_snowmobiles_4x5_v2, the 4:5 crop that keeps the mountains
-  boat: 'abisko-20250323-008', // abisko_old_boat_and_mountains_v2
+  group: 'abisko-20250323-012', // DSC_2907, Jack's edit, November 27; the 4:5 crop that keeps the mountains
+  boat: 'abisko-20250323-013', // DSC_2945, Jack's edit, November 27
   signpost: 'abisko-20250324-014', // IMG_1411
   cabinAurora: 'abisko-20250320-004', // IMG_5384, the cabin under the aurora
   woman: 'abisko-20250324-016', // abisko_woman_under_aurora.jpg, under the aurora in a blue coat
@@ -51,13 +51,13 @@ export const PHOTO = {
 } as const;
 
 /** The chapter card (components/room/ChapterRail.astro): the room's four parts, by night, by day and by night again.
- *  - The lights: from the sky band's top, where its title holds (beat one, _SkyBand.astro) over the night of 20 March.
+ *  - The lights: from the section's top, its aurora photographs; the sky band (its title, then the scrubber) follows them.
  *  - The lake: from the top of the cloud gap, so the passage into the day is the lake's; a click lands 1.3 screens
- *    below it (a = 2.3 in _arrival.ts terms): past the day's beat, with the ice's title in its own place at the top of
- *    the white (it holds there until a = 2.73) and the day's labels and first row under it. Under reduced motion,
- *    where the title stands in the page 38 vh above the gap's foot, it is on the screen there too (until a = 2.38).
+ *    below it (a = 2.3 in _arrival.ts terms): past the day's beat, with the ice's title in its place in the page, 38 vh
+ *    above the gap's foot (_arrival.ts CALL_BOTTOM_VH; on the screen until a = 2.38), and the day's labels and first
+ *    row under it.
  *  - The dogs: from their label (the sled team's strip follows it); a click lands with the label 0.15 of a screen
- *    down, under where the ice's title is held if the glide has carried it past (_day.ts holdCall).
+ *    down, the ice's title long gone above it.
  *  - The storm: the ending, from its section's top: the storm night replaying over the whole screen. */
 export const CHAPTERS = [
   { id: 'lights', label: 'The lights', anchor: '#lights' },
@@ -76,10 +76,10 @@ export function clipAr(id: string): number {
 export function abiskoRoom(): RoomConfig {
   return {
     id: 'abisko',
-    title: 'Abisko',
+    title: 'Aurora', // the room's name (Jack, November 29); the place is Abisko
     // The Northern Sámi names: Ábeskovvu from the Institute for Language and Folklore (Isof), "Ortnamn på
     // samiska"; Duortnosjávri from Wikidata Q215818's Northern Sámi (se) label. Sources in the colophon.
-    titleNote: { text: 'Ábeskovvu', lang: 'se' },
+    titleNote: { place: 'Abisko', text: 'Ábeskovvu', lang: 'se' },
     mapLabels: [{ lon: 18.79, lat: 68.395, parts: [{ text: 'Torneträsk', lang: 'sv' }, { text: 'Duortnosjávri', lang: 'se' }] }],
     trips: ['abisko'],
     ambient: 'palette-live',
@@ -104,22 +104,26 @@ export function abiskoRoom(): RoomConfig {
         label: 'The lights',
         ground: 'dark',
         items: [
-          // The sky first, full screen: the title, then the four-night scrubber (_SkyBand.astro).
-          { kind: 'slot', name: 'sky-lights' },
           // Three talls at one height, edge to edge: the signpost, the cabin, the woman under the aurora.
           { kind: 'row', cells: [{ id: PHOTO.signpost }, { id: PHOTO.cabinAurora }, { id: PHOTO.woman }] },
           { kind: 'photo', id: PHOTO.snowmobiles },
           // The hunt: the headlamp frames (the process, 20 March, 20:34 to 20:35), with the northern-lights
-          // clip as the row's fourth cell, then the story.
-          { kind: 'row', cells: [{ id: PHOTO.dig }, { id: PHOTO.headlamps }, { id: PHOTO.red }, { slot: 'clip-lights', ar: clipAr('abisko-lights') }] },
+          // clip as the row's third cell (the red light, IMG_1283, went with Jack's cut mark of November 9, applied
+          // November 27), then the story.
+          { kind: 'row', cells: [{ id: PHOTO.dig }, { id: PHOTO.headlamps }, { slot: 'clip-lights', ar: clipAr('abisko-lights') }] },
           { kind: 'slot', name: 'story-hunt' },
+          // Then the sky, full screen: the title, then the four-night scrubber (_SkyBand.astro). Below the
+          // photographs, so the room scrolls from the cover down through them to the magnetometer (Jack, November
+          // 24, 2026, Slate photo-film #363: "move all those Aurora photos so you scroll down past them into the
+          // magnetometer"); the cloud bank rises from under it.
+          { kind: 'slot', name: 'sky-lights' },
         ],
       },
       {
         id: 'day',
-        label: '21–23 March 2025',
+        label: 'March 21–23, 2025',
         ground: 'light',
-        // The whiteout: the cloud bank (_day.ts, _cloud.ts) rises from under the hunt story, covers the
+        // The whiteout: the cloud bank (_day.ts, _cloud.ts) rises from under the lights' sky band, covers the
         // screen and thins away to clean white; none of it is ever behind the story. Then the day switches
         // on (snow, frost, live ice) with the ice's title, "Click the ice", in the gap's last stretch (the
         // slot, _Abisko.astro); then the gap's foot: the day's label and the first row (_arrival.ts).

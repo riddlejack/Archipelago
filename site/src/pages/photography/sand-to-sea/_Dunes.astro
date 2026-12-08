@@ -15,9 +15,11 @@
 //   the feather the scene's top edge into the ground's sky tone (_dunes-field.ts SKY_RGB), anchored to the page: it
 //               comes up with the scene and scrolls off over the pinned scene's sky
 //   the words   a second sticky layer over both: the credit
-//   the call    the prompt (data-announce), on the scene's sky at its top left from the moment the scene shows under
-//               DSC_5106's foot (October 16 2026: it used to stand in the words layer, under the photograph until the
-//               photograph had gone, so it was up for under half a screen and a fling passed it; ?thumpercall=old).
+//   the call    the prompt (data-announce), on the scene's sky at its top left, shown while the toy is armed: from
+//               when DSC_5106's foot has left the window's top and the pinned scene is whole (November 6 2026: it
+//               stood under the photograph's foot while the scene was pinned under it, where a click sent the worm
+//               into the photograph's straight foot; _dunes.ts data-armed). It stands in its run as it did from
+//               October 16 (?thumpercall=old: the words layer, where it stood before).
 //               It rides up a set gap under the photograph's foot, stands at the window's top while the scene goes
 //               up under it, its sky and then its dunes, and leaves with the scene where its foot begins to feather
 //               into the Atlas's ground (October 24: it used to leave where its sky did, with 0.57 of a screen of the
@@ -99,7 +101,7 @@ const veil = (dir: string, rgb: string) => `linear-gradient(${dir}, ${FALL.map((
     top: 0;
     width: 100%;
     height: var(--sts-dunes-host-h, 100%);
-    background: rgb(223 229 225) center / cover no-repeat url('/photos/sand-to-sea/dunes-5107-1100.jpg');
+    background: rgb(236 241 236) center / cover no-repeat url('/photos/sand-to-sea/dunes-5107-1100.jpg');
   }
   .room[data-room='sand-to-sea'] .sts-dunes__scene > canvas:first-child {
     opacity: 0;
@@ -176,6 +178,18 @@ const veil = (dir: string, rgb: string) => `linear-gradient(${dir}, ${FALL.map((
   .room[data-room='sand-to-sea'] .sts-dunes__do.is-away {
     opacity: 0;
   }
+  /* not armed (_dunes.ts: the scene not yet whole in the window, DSC_5106's foot still in it): no prompt, and the
+     page's cursor over the scene, which takes no click; armed, the prompt comes up in a third of a second */
+  .room[data-room='sand-to-sea'] .sts-dunes:not([data-armed]) .sts-dunes__do:not(.is-held) {
+    opacity: 0;
+    transition-duration: 0.2s;
+  }
+  .room[data-room='sand-to-sea'] .sts-dunes[data-armed] .sts-dunes__do:not(.is-away) {
+    transition-duration: 0.35s;
+  }
+  .room[data-room='sand-to-sea'] .sts-dunes:not([data-armed]) .sts-dunes__scene canvas {
+    cursor: default !important;
+  }
   /* ?thumperhold=on (_dunes.ts): flung past before its reading time, held where it stood at the window's top, over
      whatever comes under it (off by default: Jack, October 5, of a title so held over his photographs: scrolling past should clear it) */
   .room[data-room='sand-to-sea'] .sts-dunes:has(.sts-dunes__do.is-held) {
@@ -197,13 +211,15 @@ const veil = (dir: string, rgb: string) => `linear-gradient(${dir}, ${FALL.map((
     text-align: right;
     font: 12px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
   }
-  /* the Atlas's label and rows stand over the scene's track where it runs on under them, and DSC_5106 over its top,
-     where it comes up from behind the photograph's foot */
+  /* the Atlas's label and rows stand over the scene's track where it runs on under them, and the photograph or row
+     before it (DSC_5106, as coded) over its top, where it comes up from behind that one's foot */
   @media (min-width: 960px) {
     .room[data-room='sand-to-sea'] #morocco > .sts-slot--dunes ~ * {
       position: relative;
     }
-    .room[data-room='sand-to-sea'] #morocco > .photo:has(+ .sts-slot--dunes) {
+    /* (whatever stands last before the scene, a photograph or a row: the arranging page moves them, tools/arrange.
+       The last two, since a low row is shorter than the scene's rise behind it, LEAD) */
+    .room[data-room='sand-to-sea'] #morocco > :is(.photo, .row, .row-wrap, .duo, .visit__label--sub):is(:has(+ .sts-slot--dunes), :has(+ :is(.photo, .row, .row-wrap, .duo, .visit__label--sub) + .sts-slot--dunes)) {
       position: relative;
       z-index: 2;
     }

@@ -22,11 +22,12 @@
 import * as THREE from 'three/webgpu';
 import {
   attribute, cameraPosition, cameraWorldMatrix, color, cos, cross, dot, exp, float, floor, fract, fwidth, max, mix,
-  mx_noise_float, mx_worley_noise_vec2, positionLocal, sin, smoothstep, uniform, uv, varying, vec2, vec3, vec4,
+  mx_noise_float, mx_worley_noise_vec2, positionLocal, sin, smoothstep, texture, uniform, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { filteredPulse, filteredPulsePeriodic } from '../tsl-helpers';
 import type { TslNode } from '../types';
 import plan from './lighthouse-plan.json';
+import { LAMP2, exposeLighthouse, starNode } from './lamp2';
 import { asphaltNodes } from './road';
 
 /** The light's character from the seamark tags: four flashes of 0.2 s in a 20 s period. */
@@ -323,12 +324,128 @@ function flagsMaterial() {
   return m;
 }
 
+/** `?gravel=old` the garden's gravel as one mottled tone, as before (the proxy walk, night of November 6-7: "flat grey") */
+const GRAVEL_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('gravel') === 'old';
+
+/** `?gravel=worley` the garden's gravel as round four's first try: Worley cells, which read as crazy paving or crackle
+ *  glaze up close and cost about 2 ms at his window (the proxy walk, night of November 6-7) */
+const GRAVEL_WORLEY = typeof location !== 'undefined' && new URLSearchParams(location.search).get('gravel') === 'worley';
+
+/** The gravel's stones, drawn once on the CPU into a tile GRAVEL_TILE_M across that repeats seamlessly (1024 px, about
+ *  0.9 mm a pixel): loose rounded pebbles 1 to 3 cm long, pale limestone cream, grey and tan, a few darker, scattered over each other with a soft
+ *  contact shadow under each and dark fines showing between; each lit at its crown and darker at its rim (light from
+ *  above, so the sun's side does not matter). Stored as each channel's multiplier of the tile's mean (0.5 is 1x), so the
+ *  material keeps its own tone and mottle; far off the mipmaps take it to the mean, so nothing shimmers. */
+const GRAVEL_TILE_M = 0.9, GRAVEL_TILE_PX = 1024;
+let gravelTileTex: THREE.DataTexture | null = null;
+function gravelTile() {
+  if (gravelTileTex) return gravelTileTex;
+  const N = GRAVEL_TILE_PX, cv = new OffscreenCanvas(N, N), g = cv.getContext('2d')!;
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  const pxPerM = N / GRAVEL_TILE_M;
+  // the fines between the stones
+  g.fillStyle = 'rgb(98,90,78)';
+  g.fillRect(0, 0, N, N);
+  const PAL: [number, number, number][] = [[216, 207, 189], [205, 196, 178], [183, 178, 168], [201, 182, 148], [226, 220, 206], [158, 151, 139], [190, 170, 140]];
+  const W = [0.26, 0.2, 0.16, 0.12, 0.12, 0.08, 0.06];
+  const pick = () => { let u = rnd(), k = 0; while (k < W.length - 1 && (u -= W[k]) > 0) k++; return PAL[k]; };
+  const COUNT = Math.round(4300 * (GRAVEL_TILE_M / 0.6) ** 2);
+  for (let i = 0; i < COUNT; i++) {
+    // (sizes skewed small: many pea-sized, fewer big; aspect 0.55 to 0.95; some with a flat side)
+    const len = (0.010 + 0.022 * rnd() ** 1.6) * pxPerM, ar = 0.55 + 0.4 * rnd();
+    const rx = len / 2, ry = (len / 2) * ar, rot = rnd() * Math.PI, x = rnd() * N, y = rnd() * N;
+    const [r, gg, bb] = pick(), t = 0.86 + 0.24 * rnd();
+    const c = (k: number, a = 1) => `rgba(${Math.min(255, Math.round(r * t * k))},${Math.min(255, Math.round(gg * t * k))},${Math.min(255, Math.round(bb * t * k))},${a})`;
+    const sq = 0.75 + 0.25 * rnd();
+    for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) {
+      const X = x + ox, Y = y + oy;
+      if (X + rx * 1.3 < 0 || X - rx * 1.3 > N || Y + rx * 1.3 < 0 || Y - rx * 1.3 > N) continue;
+      g.save();
+      g.translate(X, Y);
+      g.rotate(rot);
+      // a soft contact shadow, a little larger and below
+      const sh = g.createRadialGradient(0, ry * 0.15, 0, 0, ry * 0.15, rx * 1.25);
+      sh.addColorStop(0.6, 'rgba(30,26,20,0.32)');
+      sh.addColorStop(1, 'rgba(30,26,20,0)');
+      g.fillStyle = sh;
+      g.beginPath();
+      g.ellipse(0, ry * 0.15, rx * 1.25, ry * 1.3, 0, 0, Math.PI * 2);
+      g.fill();
+      // the stone, domed: lit at its crown, darker toward its rim
+      const gr = g.createRadialGradient(-rx * 0.15, -ry * 0.2, 0, 0, 0, rx);
+      gr.addColorStop(0, c(1.12));
+      gr.addColorStop(0.55, c(1.0));
+      gr.addColorStop(1, c(0.76));
+      g.fillStyle = gr;
+      g.beginPath();
+      g.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      if (sq < 0.85) { g.save(); g.clip(); g.fillRect(-rx, -ry, rx * 2, ry * (1 + sq)); g.restore(); }
+      else g.fill();
+      g.restore();
+    }
+  }
+  const px = g.getImageData(0, 0, N, N).data;
+  const lin = new Float32Array(N * N * 3), L = new Float32Array(256);
+  for (let k = 0; k < 256; k++) { const v = k / 255; L[k] = v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }
+  const mean = [0, 0, 0];
+  for (let k = 0; k < N * N; k++) for (let ch = 0; ch < 3; ch++) { const v = L[px[k * 4 + ch]]; lin[k * 3 + ch] = v; mean[ch] += v; }
+  for (let ch = 0; ch < 3; ch++) mean[ch] /= N * N;
+  const data = new Uint8Array(N * N * 4);
+  for (let k = 0; k < N * N; k++) {
+    for (let ch = 0; ch < 3; ch++) data[k * 4 + ch] = Math.min(255, Math.round((255 * 0.5 * lin[k * 3 + ch]) / mean[ch]));
+    data[k * 4 + 3] = 255;
+  }
+  const t = new THREE.DataTexture(data, N, N, THREE.RGBAFormat, THREE.UnsignedByteType);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.anisotropy = 8;
+  t.needsUpdate = true;
+  return (gravelTileTex = t);
+}
+
+/** The garden's gravel: its tone mottled at 10 cm and 2 m, and up close the stones themselves (gravelTile): one read
+ *  of the tile, turned 37 degrees off the terraces' lines so its 0.9 m repeat does not run along a wall (round five's two
+ *  reads, blended where the 2 m mottle said, left seams through the pebbles and, from the corner, a network of curved
+ *  borders metres across: the proxy walk). */
 function gravelMaterial() {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.97 });
   const c = st();
   const g = mx_noise_float(vec3(c.x.mul(9), c.y.mul(9), 0.5)).mul(0.5).add(0.5);
   const b = mx_noise_float(vec3(c.x.mul(0.5), c.y.mul(0.5), 6.5)).mul(0.5).add(0.5);
-  m.colorNode = mix(color(0xa69c88), color(0xcfc5b0), g.mul(0.5).add(b.mul(0.5)));
+  const base = mix(color(0xa69c88), color(0xcfc5b0), g.mul(0.5).add(b.mul(0.5)));
+  if (GRAVEL_OLD) {
+    m.colorNode = base;
+    return m;
+  }
+  if (GRAVEL_WORLEY) {
+    const P = 27;
+    const w = mx_worley_noise_vec2(vec3(c.x.mul(P), c.y.mul(P), 0.0));
+    const grit = mx_worley_noise_vec2(vec3(c.x.mul(P * 2.3), c.y.mul(P * 2.3), 3.0));
+    const gap = smoothstep(0.02, 0.32, w.y.sub(w.x)).mul(0.7).add(smoothstep(0.0, 0.25, grit.y.sub(grit.x)).mul(0.3));
+    const crown = smoothstep(0.9, 0.0, w.x);
+    const tone = mx_noise_float(vec3(c.x.mul(P * 0.55), c.y.mul(P * 0.55), 2.5)).mul(0.5).add(0.5);
+    const near = smoothstep(0.035, 0.014, fwidth(c.x).add(fwidth(c.y)));
+    const stones = base.mul(mix(float(0.7), float(1.03), gap)).mul(mix(float(0.84), float(1.12), crown)).mul(mix(float(0.8), float(1.18), tone));
+    m.colorNode = mix(base.mul(0.96), stones, near);
+    return m;
+  }
+  const tile = gravelTile();
+  const ca = Math.cos(0.65), sa = Math.sin(0.65), k = 1 / GRAVEL_TILE_M;
+  const t1 = texture(tile, vec2(c.x.mul(ca).sub(c.y.mul(sa)).mul(k), c.x.mul(sa).add(c.y.mul(ca)).mul(k))).rgb;
+  m.colorNode = base.mul(t1.mul(2));
+  return m;
+}
+
+/** A bed's soil: dark loam with a little leaf litter, mottled at 15 cm and 1 m. */
+function soilMaterial() {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 1 });
+  const c = st();
+  const a = mx_noise_float(vec3(c.x.mul(7), c.y.mul(7), 1.7)).mul(0.5).add(0.5);
+  const b = mx_noise_float(vec3(c.x.mul(1.1), c.y.mul(1.1), 4.1)).mul(0.5).add(0.5);
+  m.colorNode = mix(color(0x3e3226), color(0x6a5843), a.mul(0.6).add(b.mul(0.4)));
   return m;
 }
 
@@ -442,7 +559,46 @@ const uncrossed = (cuts: [number, number, number][], i: number): [number, number
  *  terrace name, the spans of its edges the road runs across, [edge, from, to] as fractions along the edge (road.json,
  *  pipeline/island_sand_to_sea_road.py): no wall or parapet is built on them, so the road runs into the car park at
  *  its level instead of into a wall; an edge beside the road keeps its wall (round six). */
-export function createLighthouse(_footDepth = 3, open: Record<string, [number, number, number][]> = {}) {
+/** E14 (night of November 6-7): `?deckcut=old` keeps or drops a deck's triangles whole by their centroid, as before;
+ *  `?deckcut=strip` the first fix, without the band along the edges left to a higher terrace. */
+const _lq = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
+const DECK_CUT_OLD = _lq.get('deckcut') === 'old';
+const DECK_CUT_STRIP = _lq.get('deckcut') === 'strip';
+/** lab: `?deckdbg` draws in red the deck from the triangles the old cut dropped */
+const DECK_DEBUG = _lq.has('deckdbg');
+/** no deck this near a terrace's own edge that a higher terrace's wall stands on (metres) */
+const BARE_EDGE_M = 1.0;
+/** lab: `?deckband=back` that band only on what the old cut dropped (the west wall's shelf stays, as on main) */
+const DECK_BAND_KEPT = _lq.get('deckband') === 'back';
+/** lab: `?deckplants=pave` the restored decks paved over the survey's plants too (the first round two) */
+const DECK_PAVE_PLANTS = _lq.get('deckplants') === 'pave';
+/** E14 round four (night of November 6-7): `?deckcut=band` round three's cut, where a lower terrace's deck stopped at a
+ *  higher terrace's outline even where that terrace's own deck was cut back, and the band took a metre round each end of
+ *  an edge as well (the sawtooth and the slivers of rock at the walk's wall feet, the proxy walk), and a bed was left
+ *  round every crown of the survey's, its ground metres down or its plant not drawn (the hole under the balcony's corner) */
+const DECK_CUT_BAND = _lq.get('deckcut') === 'band';
+/** a bed in the paving only where the ground under the crown is within this of the deck (metres): below it the plant
+ *  stood on the slope before the terrace was built, and it is paved over */
+const BED_DEEP_M = 0.45;
+/** `?bedrim=0` the beds as round four left them: a hole in the paving cut by the old cut's triangles, no kerb, no soil */
+const BED_RIM_OLD = _lq.get('bedrim') === '0';
+/** E11's findings (night of November 6-7): `?wallfoot=old` the terrace walls' feet capped at 4.5 m down, as before;
+ *  `?stairtop=old` the stairs' top step in the upper deck's plane, as before. */
+const WALL_FOOT_OLD = _lq.get('wallfoot') === 'old';
+/** `?wallfoot=plan` the walls' feet at the plan's own drop only (E11's first fix), not under a lower deck beside them */
+const WALL_FOOT_PLAN = _lq.get('wallfoot') === 'plan';
+/** An annex whose door goes on an end, not the middle of its long face: the block under the car park's edge (part9)
+ *  stands in the slope with its long face 0.8 to 1.4 m out of the ground (the window's heights along it: 166.0 to
+ *  167.3 against its top's 168.0), so a door there was half buried (E11's check, night of November 6-7: 2 m deep);
+ *  its +x end, toward the road's loop, has the ground at 164.5. `sill` in the survey's metres. ?annexdoor=old as before */
+const DOOR_ON_END: Record<string, { end: 1 | -1; sill: number }> = { part9: { end: 1, sill: 164.45 } };
+const ANNEX_DOOR_OLD = _lq.get('annexdoor') === 'old';
+const STAIR_TOP_OLD = _lq.get('stairtop') === 'old';
+
+/** `crowns`: the survey's crowns near the complex in the plan's frame, [x, z, radius, the ground's height under it in the
+ *  survey's metres (or NaN)], those the trees will draw (none in a building).
+ */
+export function createLighthouse(_footDepth = 3, open: Record<string, [number, number, number][]> = {}, crowns: [number, number, number, number?][] = []) {
   const g = new THREE.Group();
   g.name = 'Far de Formentor';
   const lamp = uniform(0);
@@ -450,6 +606,7 @@ export function createLighthouse(_footDepth = 3, open: Record<string, [number, n
   const B: Record<string, Builder> = {};
   const bucket = (k: string) => (B[k] ??= new Builder());
   const mats: Record<string, THREE.Material> = {
+    ...(DECK_DEBUG ? { debugDeck: new THREE.MeshBasicNodeMaterial({ color: 0xff2020 }) } : {}),
     render: renderMaterial(),
     tower: renderMaterial(0xe6e2d8, true),
     ashlar: ashlarMaterial(),
@@ -457,6 +614,7 @@ export function createLighthouse(_footDepth = 3, open: Record<string, [number, n
     rubble: rubbleMaterial(),
     flags: flagsMaterial(),
     gravel: gravelMaterial(),
+    soil: soilMaterial(),
     asphalt: asphaltMaterial(),
     roof: roofRedMaterial(),
     tiles: tilesMaterial(),
@@ -471,6 +629,8 @@ export function createLighthouse(_footDepth = 3, open: Record<string, [number, n
     cream: new THREE.MeshStandardNodeMaterial({ color: 0xd9c9a0, roughness: 0.8 }),
     glass: glassMaterial(lamp),
   };
+  // (`?lamp2=1`: the walls lit by his long exposure at night, lamp2.ts)
+  const exposed = LAMP2 ? exposeLighthouse(mats) : null;
 
   // --- the keeper's house: a 19.7 m square of one storey (Catastro), terrace 172.77, cornice top 177.81, roof
   // terrace 178.00, parapet 178.57 (the surface model)
@@ -594,10 +754,15 @@ export function createLighthouse(_footDepth = 3, open: Record<string, [number, n
   latheSmooth(bucket('tower'), tx, tz, [
     [TOWER.shaftFoot, F - 0.3], [TOWER.shaftRoof, roofY], [(TOWER.shaftRoof + TOWER.shaftTop) / 2, (roofY + TOWER.corbelBottom) / 2], [TOWER.shaftTop, TOWER.corbelBottom],
   ], 56);
-  lathe(bucket('ashlar'), tx, tz, [
+  const corbel: [number, number][] = [
     [TOWER.shaftTop, TOWER.corbelBottom], [2.9, TOWER.corbelBottom + 0.25], [3.05, TOWER.corbelBottom + 0.6], [TOWER.gallery1, TOWER.deck1 - 0.3],
     [TOWER.gallery1, TOWER.deck1], [TOWER.drum, TOWER.deck1],
-  ]);
+  ];
+  if (LAMP2) {
+    // (his frame: the corbel white with the shaft, the gallery's stone a thin plain band over it)
+    latheSmooth(bucket('tower'), tx, tz, corbel.slice(0, 3), 56);
+    lathe(bucket('stone'), tx, tz, corbel.slice(2), 64);
+  } else lathe(bucket('ashlar'), tx, tz, corbel);
   latheSmooth(bucket('tower'), tx, tz, [[TOWER.drum, TOWER.deck1], [TOWER.drum, (TOWER.deck1 + TOWER.drumTop) / 2], [TOWER.drum, TOWER.drumTop]], 48);
   lathe(bucket('ashlar'), tx, tz, [
     [TOWER.drum, TOWER.drumTop], [2.3, TOWER.drumTop + 0.18], [TOWER.gallery2, TOWER.deck2 - 0.22], [TOWER.gallery2, TOWER.deck2], [TOWER.pedestal, TOWER.deck2],
@@ -642,9 +807,14 @@ export function createLighthouse(_footDepth = 3, open: Record<string, [number, n
   {
     const a = Math.PI + (H.bearingOffsetDeg * Math.PI) / 180;    // toward -x of the house: south-west
     const P = frameAt(tx + (TOWER.drum + 0.01) * Math.cos(a), tz + (TOWER.drum + 0.01) * Math.sin(a), H.bearingOffsetDeg);
-    box(bucket('wood'), P, -0.04, 0.02, TOWER.deck1 + 0.05, TOWER.deck1 + 1.75, -0.4, 0.4);
-    const Q = frameAt(tx + (2.9 + 0.01) * Math.cos(a), tz + (2.9 + 0.01) * Math.sin(a), H.bearingOffsetDeg);
-    box(bucket('shutter'), Q, -0.04, 0.02, 183.4, 184.3, -0.22, 0.22);
+    if (LAMP2) { // (his frame: a white panel a metre wide with a thin grey edge, its top 3 m under the lamp)
+      box(bucket('dome'), P, -0.02, 0.1, TOWER.deck1 + 0.05, 191.62, -0.54, 0.54);
+      box(bucket('tower'), P, -0.035, -0.02, TOWER.deck1 + 0.05, 191.56, -0.49, 0.49);
+    } else box(bucket('wood'), P, -0.04, 0.02, TOWER.deck1 + 0.05, TOWER.deck1 + 1.75, -0.4, 0.4);
+    const rw = LAMP2 ? 2.99 : 2.9; // the shaft's radius there
+    const Q = frameAt(tx + (rw + 0.01) * Math.cos(a), tz + (rw + 0.01) * Math.sin(a), H.bearingOffsetDeg);
+    // (and the window just over the house's parapet: 253 px under the lamp in his frame, 179.3 m)
+    box(bucket('shutter'), Q, -0.04, 0.02, LAMP2 ? 178.9 : 183.4, LAMP2 ? 179.75 : 184.3, -0.22, 0.22);
   }
 
   const later: (() => void)[] = [];
@@ -708,6 +878,10 @@ export function createLighthouse(_footDepth = 3, open: Record<string, [number, n
         box(bucket('shutter'), A, -0.3, 0.3, top - 1.5, top - 1.0, S2, S2 + 0.03);
         box(bucket('stone'), A, -0.5, 0.5, an.groundMid + 2.5, an.groundMid + 3.1, S2, S2 + 0.03);
         lathe(bucket('metal'), an.cx, an.cz, [[0.04, top], [0.03, top + 3.2], [0, top + 3.2]], 8);
+      } else if (DOOR_ON_END[an.name] && !ANNEX_DOOR_OLD) {
+        const d = DOOR_ON_END[an.name];
+        const x0 = d.end > 0 ? L2 : -L2 - 0.03;
+        box(bucket('shutter'), A, x0, x0 + 0.03, d.sill, Math.min(d.sill + 2.1, top - 0.4), -0.5, 0.5);
       } else {
         box(bucket('shutter'), A, -0.5, 0.5, foot + 0.4 + Math.max(0, top - foot - 2.6), top - 0.4, S2, S2 + 0.03);
       }
@@ -740,6 +914,29 @@ export function createLighthouse(_footDepth = 3, open: Record<string, [number, n
     return c;
   };
   const balusters: THREE.Matrix4[] = [];
+  /** the kerbed beds, [x, z, the crown's radius] in the plan's frame: the parked cars keep off them (life.ts) */
+  const kerbedBeds: [number, number, number][] = [];
+  // where the decks are hard paving (asphalt, flags), on a half-metre grid of the plan's frame: no shrub of the survey's
+  // grows up through them (E14, night of November 6-7: what the old cut dropped came back over the maquis it had
+  // left showing, and their flowers stood up through the car park's asphalt)
+  const PAVED_R = 48, PAVED_STEP = 0.5, PAVED_N = Math.round((2 * PAVED_R) / PAVED_STEP);
+  const paved = new Uint8Array(PAVED_N * PAVED_N);
+  const pave = (pa: number[], pb: number[], pc: number[]) => {
+    const x0 = Math.min(pa[0], pb[0], pc[0]), x1 = Math.max(pa[0], pb[0], pc[0]), z0 = Math.min(pa[1], pb[1], pc[1]), z1 = Math.max(pa[1], pb[1], pc[1]);
+    const i0 = Math.max(0, Math.ceil((x0 + PAVED_R) / PAVED_STEP - 0.5)), i1 = Math.min(PAVED_N - 1, Math.floor((x1 + PAVED_R) / PAVED_STEP - 0.5));
+    const j0 = Math.max(0, Math.ceil((z0 + PAVED_R) / PAVED_STEP - 0.5)), j1 = Math.min(PAVED_N - 1, Math.floor((z1 + PAVED_R) / PAVED_STEP - 0.5));
+    const side = (ax: number, az: number, bx: number, bz: number, x: number, z: number) => (bx - ax) * (z - az) - (bz - az) * (x - ax);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const x = (i + 0.5) * PAVED_STEP - PAVED_R, z = (j + 0.5) * PAVED_STEP - PAVED_R;
+      const a = side(pa[0], pa[1], pb[0], pb[1], x, z), b = side(pb[0], pb[1], pc[0], pc[1], x, z), c = side(pc[0], pc[1], pa[0], pa[1], x, z);
+      if ((a >= 0 && b >= 0 && c >= 0) || (a <= 0 && b <= 0 && c <= 0)) paved[j * PAVED_N + i] = 1;
+    }
+  };
+  /** a plan point on hard paving (a deck of asphalt or flags) */
+  const pavedAt = (x: number, z: number) => {
+    const i = Math.floor((x + PAVED_R) / PAVED_STEP), j = Math.floor((z + PAVED_R) / PAVED_STEP);
+    return i >= 0 && j >= 0 && i < PAVED_N && j < PAVED_N && paved[j * PAVED_N + i] === 1;
+  };
   /** A stone balustrade on the edge x0,z0 to x1,z1 at `level`, its outside toward (ox, oz): plinth, balusters every
    *  0.24 m, a handrail; a pier at the start when `pier`. */
   const balustrade = (x0: number, z0: number, x1: number, z1: number, level: number, ox: number, oz: number, right: boolean, pier: boolean) => {
@@ -759,11 +956,71 @@ export function createLighthouse(_footDepth = 3, open: Record<string, [number, n
     wallAlong(bucket('rubble'), [[x0, z0, level - 0.02, level + 0.78], [x1, z1, level - 0.02, level + 0.78]], 0.45, right);
     wallAlong(bucket('stone'), [[x0 + ox * 0.04, z0 + oz * 0.04, level + 0.78, level + 0.88], [x1 + ox * 0.04, z1 + oz * 0.04, level + 0.78, level + 0.88]], 0.53, right);
   };
-  plan.terraces.forEach((t) => {
-    const poly = t.poly as number[][];
+  // each terrace's outline against the higher ones, first for all of them: a lower terrace's deck needs to know where a
+  // higher one's own deck is cut back (E14 round four)
+  const tinfo = plan.terraces.map((t, tk) => {
+    const poly = polys[tk];
     const level = t.level;
     const higher = plan.terraces.map((u, k) => (u.level > level + 0.3 ? k : -1)).filter((k) => k >= 0);
     const underHigher = (x: number, z: number) => higher.some((k) => inside(polys[k], x, z));
+    // the polygon's orientation in the plan's frame (the walls' faces go outward), and which of its edges get no wall
+    // of their own because a higher terrace already stands on them
+    const n = poly.length;
+    let area = 0;
+    for (let i = 0; i < n; i++) {
+      const [x0, z0] = poly[i], [x1, z1] = poly[(i + 1) % n];
+      area += x0 * z1 - x1 * z0;
+    }
+    const outSign = area < 0 ? 1 : -1;
+    const leftToHigher = (i: number) => {
+      const [ex0, ez0] = poly[i], [ex1, ez1] = poly[(i + 1) % n];
+      const L = Math.hypot(ex1 - ex0, ez1 - ez0) || 1;
+      const ox = (-(ez1 - ez0) / L) * outSign, oz = ((ex1 - ex0) / L) * outSign;
+      const mx = (ex0 + ex1) / 2, mz = (ez0 + ez1) / 2;
+      return underHigher(mx + ox * 0.8, mz + oz * 0.8) || underHigher(mx - ox * 0.3, mz - oz * 0.3);
+    };
+    const bare = t.edges.map((_e, i) => leftToHigher(i));
+    /** within BARE_EDGE_M of an edge left to a higher terrace (round three's band, with a metre round each end) */
+    const nearBare = (x: number, z: number) => {
+      for (let i = 0; i < n; i++) {
+        if (!bare[i]) continue;
+        const [x0, z0] = poly[i], [x1, z1] = poly[(i + 1) % n];
+        const dx = x1 - x0, dz = z1 - z0, L2 = dx * dx + dz * dz;
+        if (L2 < 0.0025) continue;
+        const f = Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / L2));
+        if (Math.hypot(x - x0 - f * dx, z - z0 - f * dz) < BARE_EDGE_M) return true;
+      }
+      return false;
+    };
+    /** the strip between an edge left to a higher terrace and that terrace's own outline, a metre or less apart: within
+     *  BARE_EDGE_M of the edge with the higher terrace just past the point, away from the edge. Only there would a deck
+     *  stand in the air (the walk's flags past the upper terrace's wall); in front of a higher wall it stays. */
+    const sliver = (x: number, z: number) => {
+      for (let i = 0; i < n; i++) {
+        if (!bare[i]) continue;
+        const [x0, z0] = poly[i], [x1, z1] = poly[(i + 1) % n];
+        const dx = x1 - x0, dz = z1 - z0, L2 = dx * dx + dz * dz;
+        if (L2 < 0.0025) continue;
+        const f = Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / L2));
+        const cx = x0 + f * dx, cz = z0 + f * dz, d = Math.hypot(x - cx, z - cz);
+        if (d >= BARE_EDGE_M) continue;
+        // away from the edge: from its nearest point through this one (the edge's inward normal on it)
+        const L = Math.sqrt(L2);
+        const ux = d > 0.02 ? (x - cx) / d : (dz / L) * outSign, uz = d > 0.02 ? (z - cz) / d : (-dx / L) * outSign;
+        for (const s of [0.15, 0.4, 0.7, 1.0]) if (s + d <= BARE_EDGE_M + 0.35 && underHigher(x + ux * s, z + uz * s)) return true;
+      }
+      return false;
+    };
+    return { higher, underHigher, outSign, leftToHigher, bare, nearBare, sliver };
+  });
+  plan.terraces.forEach((t, tk) => {
+    const poly = t.poly as number[][];
+    const level = t.level;
+    const { higher, underHigher, outSign, leftToHigher, nearBare, sliver } = tinfo[tk];
+    const n = poly.length;
+    /** under a higher terrace's deck as drawn: in its outline and not in the strip it leaves past its own edge (there
+     *  this terrace's deck goes on to the higher wall's foot, where round three left a sawtooth gap of rock) */
+    const covered = (x: number, z: number) => higher.some((k) => inside(polys[k], x, z) && !tinfo[k].sliver(x, z));
     // the deck: the polygon, triangulated (the car park in two: its asphalt west of CAR_PARK_ASPHALT_TO_X, flags east)
     const decks: [number[][], string][] = t.paving === 'asphalt'
       ? [[clipX(poly, CAR_PARK_ASPHALT_TO_X, true), 'asphalt'], [clipX(poly, CAR_PARK_ASPHALT_TO_X, false), 'flags']]
@@ -772,36 +1029,159 @@ export function createLighthouse(_footDepth = 3, open: Record<string, [number, n
       if (dp.length < 3) continue;
       const tris = THREE.ShapeUtils.triangulateShape(dp.map(([x, z]) => new THREE.Vector2(x, z)), []);
       const deck = bucket(paving);
+      // keep the deck's triangles that are not under a higher terrace (they would only be hidden in it). A triangle
+      // that is partly under one is cut in four until its pieces are under 0.6 m or wholly in or out (night of
+      // November 6-7, E14: the polygon's long slivers were kept or dropped whole by their centroid, and a dropped one
+      // left a hole in the south-east garden's gravel two metres deep, under the stair's foot; ?deckcut=old as before).
+      // And no deck within a metre of the terrace's own edges left to a higher terrace's wall: there, between two
+      // terraces' outlines drawn a metre apart, it stood in the air with no wall under it (a grey blade across the
+      // upper terrace's wall, a strip of paving past the walk's wall, a shelf on the west wall over the sea;
+      // ?deckcut=strip the pit filled without this, as it came first).
+      const keep = (pa: number[], pb: number[], pc: number[], depth: number, out: (x: number, z: number) => boolean, back: boolean) => {
+        const mx = (pa[0] + pb[0] + pc[0]) / 3, mz = (pa[1] + pb[1] + pc[1]) / 3;
+        const inC = out(mx, mz);
+        const straddles = !DECK_CUT_OLD
+          && (out(pa[0], pa[1]) !== inC || out(pb[0], pb[1]) !== inC || out(pc[0], pc[1]) !== inC
+            || out((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2) !== inC || out((pb[0] + pc[0]) / 2, (pb[1] + pc[1]) / 2) !== inC
+            || out((pc[0] + pa[0]) / 2, (pc[1] + pa[1]) / 2) !== inC
+            || (!inC && out === backOutPlants && touchesBed(pa, pb, pc))
+            || (out === outRim && crossesRing(pa, pb, pc)));
+        // (a piece across a bed's kerb line is cut finer, to 0.14 m, and kept or dropped by its middle: the kerb covers
+        // the edge it leaves)
+        const fine = out === outRim && crossesRing(pa, pb, pc);
+        const big = depth < (fine ? 11 : 7) && Math.max(Math.hypot(pb[0] - pa[0], pb[1] - pa[1]), Math.hypot(pc[0] - pb[0], pc[1] - pb[1]), Math.hypot(pa[0] - pc[0], pa[1] - pc[1])) > (fine ? 0.14 : 0.6);
+        // (a piece still across the higher terrace's edge at the smallest size is kept: it runs under that terrace's
+        // wall, out of sight, where a dropped one left a notch of ground beside the wall)
+        if (straddles && big) {
+          const ab = [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2], bc = [(pb[0] + pc[0]) / 2, (pb[1] + pc[1]) / 2], ca = [(pc[0] + pa[0]) / 2, (pc[1] + pa[1]) / 2];
+          keep(pa, ab, ca, depth + 1, out, back);
+          keep(ab, pb, bc, depth + 1, out, back);
+          keep(ca, bc, pc, depth + 1, out, back);
+          keep(ab, bc, ca, depth + 1, out, back);
+          return;
+        }
+        if (inC && (!straddles || fine)) return;
+        const A: V3 = [pa[0], level, pa[1]], Bv: V3 = [pb[0], level, pb[1]], C: V3 = [pc[0], level, pc[1]];
+        (DECK_DEBUG && back ? bucket('debugDeck') : deck).triOut(A, Bv, C, [pa[0], pa[1]], [pb[0], pb[1]], [pc[0], pc[1]], [0, 1, 0]);
+        if (paving !== 'gravel') pave(pa, pb, pc);
+      };
+      const backOut = DECK_CUT_BAND
+        ? (x: number, z: number) => underHigher(x, z) || nearBare(x, z)
+        : (x: number, z: number) => covered(x, z) || sliver(x, z);
+      // (round four: a bed only round a crown whose ground is at the deck, give or take; one metres down stood on the
+      // slope under where the terrace was built, and a bed there was a pit of rock: the hole under the balcony's corner)
+      const beds = DECK_CUT_BAND ? crowns : crowns.filter((c) => !((c[3] ?? NaN) < level - BED_DEEP_M));
+      if (DECK_DEBUG) {
+        const inDeck = (cs: typeof crowns) => cs.filter(([x, z]) => inside(dp, x, z) && !underHigher(x, z)).length;
+        ((globalThis as any).__deckBeds ??= []).push(`${t.name} ${paving}: crowns ${inDeck(crowns)}, beds ${inDeck(beds)}`);
+      }
+      // (and what it dropped stays out round the survey's plants: their ground is a bed in the paving, as on the 2024
+      // orthophoto, where main's holes showed them; within three quarters of a crown's radius, under its leaves)
+      const bed = (r: number) => 0.75 * r + 0.15;
+      const nearCrown = (x: number, z: number) => beds.some(([cx, cz, r]) => (x - cx) ** 2 + (z - cz) ** 2 < bed(r) ** 2);
+      /** a bed's circle touches the triangle (its samples can miss a small one) */
+      const touchesBed = (pa: number[], pb: number[], pc: number[]) => beds.some((cr) => touchesOne(cr, pa, pb, pc));
+      /** one crown's bed circle touches the triangle */
+      function touchesOne([cx, cz, r]: readonly [number, number, number, number?], pa: number[], pb: number[], pc: number[]) {
+        const rr = bed(r);
+        const sd = (ax: number, az: number, bx: number, bz: number) => (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
+        const s0 = sd(pa[0], pa[1], pb[0], pb[1]), s1 = sd(pb[0], pb[1], pc[0], pc[1]), s2 = sd(pc[0], pc[1], pa[0], pa[1]);
+        if ((s0 >= 0 && s1 >= 0 && s2 >= 0) || (s0 <= 0 && s1 <= 0 && s2 <= 0)) return true;
+        const seg = (a: number[], b: number[]) => {
+          const dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz || 1;
+          const f = Math.max(0, Math.min(1, ((cx - a[0]) * dx + (cz - a[1]) * dz) / L2));
+          return Math.hypot(cx - a[0] - f * dx, cz - a[1] - f * dz);
+        };
+        return Math.min(seg(pa, pb), seg(pb, pc), seg(pc, pa)) < rr;
+      }
+      const backOutPlants = (x: number, z: number) => backOut(x, z) || nearCrown(x, z);
+      // (round four, the proxy's realism note "the tree and bush rise straight out of the tiles": a bed is the whole
+      // circle round a crown whose bed reached into what the old cut dropped, in whichever triangle, edged with a
+      // stone kerb and with soil in it; ?bedrim=0 as round four)
+      const rims = !BED_RIM_OLD && !DECK_CUT_BAND && !DECK_CUT_OLD && !DECK_CUT_STRIP && !DECK_PAVE_PLANTS && !DECK_BAND_KEPT;
+      const inTri = (pa: number[], pb: number[], pc: number[], x: number, z: number) => {
+        const sd = (ax: number, az: number, bx: number, bz: number) => (bx - ax) * (z - az) - (bz - az) * (x - ax);
+        const s0 = sd(pa[0], pa[1], pb[0], pb[1]), s1 = sd(pb[0], pb[1], pc[0], pc[1]), s2 = sd(pc[0], pc[1], pa[0], pa[1]);
+        return (s0 >= 0 && s1 >= 0 && s2 >= 0) || (s0 <= 0 && s1 <= 0 && s2 <= 0);
+      };
+      // (a crown in the deck, not under a higher one, whose bed reaches into what the old cut dropped: round three's bed
+      // was the part of the circle in those triangles)
+      const bedsHere = !rims ? [] : beds.filter((cr) => {
+        if (!inside(dp, cr[0], cr[1]) || backOut(cr[0], cr[1])) return false;
+        return tris.some(([a, b, c]) => {
+          const pa = dp[a], pb = dp[b], pc = dp[c];
+          return underHigher((pa[0] + pb[0] + pc[0]) / 3, (pa[1] + pb[1] + pc[1]) / 3) && touchesOne(cr, pa, pb, pc);
+        });
+      });
+      const inRim = (x: number, z: number) => bedsHere.some(([cx, cz, r]) => (x - cx) ** 2 + (z - cz) ** 2 < bed(r) ** 2);
+      const outRim = (x: number, z: number) => backOut(x, z) || inRim(x, z);
+      /** a bed's kerb line runs through the triangle */
+      const crossesRing = (pa: number[], pb: number[], pc: number[]) => bedsHere.some(([cx, cz, r]) => {
+        const rr = bed(r);
+        const far = Math.max(Math.hypot(pa[0] - cx, pa[1] - cz), Math.hypot(pb[0] - cx, pb[1] - cz), Math.hypot(pc[0] - cx, pc[1] - cz));
+        if (far < rr) return false;
+        if (inTri(pa, pb, pc, cx, cz)) return true;
+        const seg = (a: number[], b: number[]) => {
+          const dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz || 1;
+          const f = Math.max(0, Math.min(1, ((cx - a[0]) * dx + (cz - a[1]) * dz) / L2));
+          return Math.hypot(cx - a[0] - f * dx, cz - a[1] - f * dz);
+        };
+        return Math.min(seg(pa, pb), seg(pb, pc), seg(pc, pa)) < rr;
+      });
       for (const [a, b, c] of tris) {
         const pa = dp[a], pb = dp[b], pc = dp[c];
-        // keep the deck's triangles that are not under a higher terrace (they would only be hidden in it)
-        const mx = (pa[0] + pb[0] + pc[0]) / 3, mz = (pa[1] + pb[1] + pc[1]) / 3;
-        if (underHigher(mx, mz)) continue;
-        const A: V3 = [pa[0], level, pa[1]], Bv: V3 = [pb[0], level, pb[1]], C: V3 = [pc[0], level, pc[1]];
-        deck.triOut(A, Bv, C, [pa[0], pa[1]], [pb[0], pb[1]], [pc[0], pc[1]], [0, 1, 0]);
+        const dropped = underHigher((pa[0] + pb[0] + pc[0]) / 3, (pa[1] + pb[1] + pc[1]) / 3);
+        keep(pa, pb, pc, 0, rims ? outRim : DECK_CUT_OLD || DECK_CUT_STRIP || (!dropped && DECK_BAND_KEPT) ? underHigher : dropped && !DECK_PAVE_PLANTS ? backOutPlants : backOut, dropped);
       }
+      // each bed's kerb, stones 0.18 m wide standing 0.1 m over the deck, in lengths of about 0.22 m round the circle where
+      // the deck is (not under a higher terrace, not inside another bed), and its soil 3 cm under the deck
+      for (const [cx, cz, r] of bedsHere) {
+        const rr = bed(r), N = Math.max(14, Math.ceil((2 * Math.PI * rr) / 0.22));
+        const ring: [number, number][] = [];
+        for (let k = 0; k <= N; k++) ring.push([cx + rr * Math.cos((k / N) * 2 * Math.PI), cz + rr * Math.sin((k / N) * 2 * Math.PI)]);
+        for (let k = 0; k < N; k++) {
+          const [x0, z0] = ring[k], [x1, z1] = ring[k + 1];
+          const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+          if (backOut(mx, mz) || !inside(dp, mx, mz)) continue;
+          if (bedsHere.some(([ox, oz, or]) => (ox !== cx || oz !== cz) && (mx - ox) ** 2 + (mz - oz) ** 2 < bed(or) ** 2)) continue;
+          const len = Math.hypot(x1 - x0, z1 - z0) + 0.025;
+          box(bucket('stone'), frameAt(mx, mz, (Math.atan2(z1 - z0, x1 - x0) * 180) / Math.PI), -len / 2, len / 2, level - 0.05, level + 0.1, -0.09, 0.09);
+          const s0: V3 = [cx, level - 0.03, cz], s1: V3 = [cx + (x0 - cx) * 0.93, level - 0.03, cz + (z0 - cz) * 0.93], s2: V3 = [cx + (x1 - cx) * 0.93, level - 0.03, cz + (z1 - cz) * 0.93];
+          bucket('soil').triOut(s0, s1, s2, [s0[0], s0[2]], [s1[0], s1[2]], [s2[0], s2[2]], [0, 1, 0]);
+        }
+      }
+      for (const [cx, cz, r] of bedsHere) kerbedBeds.push([cx, cz, r]);
+      if (DECK_DEBUG && rims) ((globalThis as any).__deckBeds ??= []).push(`${t.name} ${paving}: kerbed beds ${bedsHere.length}`);
     }
     // the walls and what stands on them, edge by edge
-    const n = poly.length;
-    // orientation of the polygon in the plan's frame: the faces go outward
-    let area = 0;
-    for (let i = 0; i < n; i++) {
-      const [x0, z0] = poly[i], [x1, z1] = poly[(i + 1) % n];
-      area += x0 * z1 - x1 * z0;
-    }
     t.edges.forEach((e, i) => {
       const [ex0, ez0] = poly[i], [ex1, ez1] = poly[(i + 1) % n];
-      const mx = (ex0 + ex1) / 2, mz = (ez0 + ez1) / 2;
       const L = Math.hypot(ex1 - ex0, ez1 - ez0);
       if (L < 0.05) return;
       // outward normal: for a polygon anticlockwise in (x, z) seen from above (area < 0 in this frame, where z is x
       // turned clockwise) the outside is on the right of travel
       const rx = -(ez1 - ez0) / L, rz = (ex1 - ex0) / L;
-      const outSign = area < 0 ? 1 : -1;
       const ox = rx * outSign, oz = rz * outSign;
-      if (underHigher(mx + ox * 0.8, mz + oz * 0.8) || underHigher(mx - ox * 0.3, mz - oz * 0.3)) return;
+      if (leftToHigher(i)) return;
       const wall = e.drop > 0.5;
-      const depth = wall ? Math.min(e.drop + 0.5, 4.5) : 0.8;
+      // (night of November 6-7, E11's collision check: capped at 4.5 m the walls over the sea cliff stood with their feet
+      // 5 to 7.6 m over the rock, a gap under each seen from the sea and from the walk; now down to the ground the plan
+      // measured, to 12 m. ?wallfoot=old as before)
+      let depth = wall ? Math.min(e.drop + 0.5, WALL_FOOT_OLD ? 4.5 : 12) : 0.8;
+      // (and at least 0.3 m under the lowest deck of a lower terrace just outside it: the plan measured some drops to the
+      // survey's ground, over the deck seated below, and the upper terrace's balcony wall stood 0.11 m over the walk's
+      // flags, a slot under it to the rock six metres down inside the terrace; E14 round four, ?wallfoot=plan as round
+      // three)
+      if (!WALL_FOOT_OLD && !WALL_FOOT_PLAN) {
+        let lowest = Infinity;
+        for (const f of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+          const sx = ex0 + (ex1 - ex0) * f + ox * 0.35, sz = ez0 + (ez1 - ez0) * f + oz * 0.35;
+          let top = -Infinity;
+          plan.terraces.forEach((u, k) => { if (u.level < level - 0.05 && u.level > top && inside(polys[k], sx, sz)) top = u.level; });
+          if (top > -Infinity) lowest = Math.min(lowest, top);
+        }
+        if (lowest < Infinity) depth = Math.min(12, Math.max(depth, level - lowest + 0.3));
+      }
       const cliff = e.drop > 6;
       // a pier where the wall turns
       const [px, pz] = poly[(i + n - 1) % n];
@@ -834,7 +1214,10 @@ export function createLighthouse(_footDepth = 3, open: Record<string, [number, n
     const steps = Math.max(2, Math.round((hy - ly) / 0.17));
     const tread = run / steps, rise = (hy - ly) / steps, w2 = (sw.width ?? 2.2) / 2;
     for (let k = 0; k < steps; k++) {
-      box(bucket('stone'), S, k * tread, run + 0.3, ly - 0.6, ly + (k + 1) * rise, -w2, w2, k === 0 ? '' : '-x');
+      // (the top step's 0.3 m past the flight lay in the upper deck's own plane and flickered against it, E11's check:
+      // now a centimetre under it; ?stairtop=old as before)
+      const top = k === steps - 1 && !STAIR_TOP_OLD ? 0.01 : 0;
+      box(bucket('stone'), S, k * tread, run + 0.3, ly - 0.6, ly + (k + 1) * rise - top, -w2, w2, k === 0 ? '' : '-x');
     }
     for (const side of [-1, 1]) {
       const zz = side * (w2 + 0.12);
@@ -876,7 +1259,7 @@ export function createLighthouse(_footDepth = 3, open: Record<string, [number, n
     inst.name = 'lighthouse balusters';
     g.add(inst);
   }
-  return Object.assign(g, { lamp, doorGlow, lampHeight: LIGHTHOUSE.lampHeight, light: FORMENTOR_LIGHT, lampLocal: LIGHTHOUSE.lampLocal.clone() });
+  return Object.assign(g, { lamp, doorGlow, exposed, pavedAt, beds: kerbedBeds, lampHeight: LIGHTHOUSE.lampHeight, light: FORMENTOR_LIGHT, lampLocal: LIGHTHOUSE.lampLocal.clone() });
 }
 
 /**
@@ -953,6 +1336,7 @@ export function createBeam(lamp: THREE.Vector3) {
   const bloom = exp(d.mul(d).mul(-1 / (0.16 * 0.16))).mul(0.9);
   const halo = float(0.16).div(d.div(0.11).pow(2).add(1));
   glare.colorNode = vec3(1.0, 0.92, 0.76).mul(core.add(bloom).add(halo)).mul(smoothstep(1.0, 0.45, d)).mul(U.flare);
+  if (LAMP2) glare.colorNode = starNode(U.flare); // the lamp a star, as in his frame
   const card = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), glare);
   card.frustumCulled = false;
   g.add(card);
@@ -971,5 +1355,5 @@ export function createBeam(lamp: THREE.Vector3) {
   };
   /** Radians a second: one turn in the light's period. */
   const turn = (Math.PI * 2) / FORMENTOR_LIGHT.period;
-  return Object.assign(g, { beamUniforms: U, onEye, turn });
+  return Object.assign(g, { beamUniforms: U, onEye, turn, shafts });
 }

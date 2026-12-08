@@ -7,6 +7,7 @@
 import Room from '../../../components/room/Room.astro';
 import ChapterRail from '../../../components/room/ChapterRail.astro';
 import SiteHead from '../../../components/SiteHead.astro';
+import ArrivalHold from '../../../components/room/ArrivalHold.astro';
 import { share } from '../../../lib/share';
 import { groundPalette } from '../../../components/room/room';
 import { content } from '../../../lib/content';
@@ -31,7 +32,7 @@ import { layerPayload } from './_records';
 const room = australiaRoom();
 const lightIds = new Set(room.layout!.filter((s) => s.ground === 'light').flatMap((s) => s.items.flatMap((it) => (it.kind === 'photo' ? [it.id] : it.kind === 'row' ? it.cells.flatMap((c) => ('id' in c ? [c.id] : [])) : []))));
 const ground = groundPalette(content.photos.filter((p) => lightIds.has(p.id)), room.dayGround);
-const title = 'Australia · Photography · Jack Riddle';
+const title = `${australiaRoom().title} · Photography · Jack Riddle`;
 // The library ledger: the readers in the frame as shot, counted by eye (Untitled-6: about 65 at the desks, besides
 // a few visitors standing at the back), and the frame's exposure. Two are left in the edit: the reader, and the
 // sleeper of the next row, whom Jack added at the back. A hover, focus or tap on the line swaps it for the note.
@@ -49,6 +50,8 @@ const payload = layerPayload();
     <SiteHead share={share('australia', title)} />
     {/* the room is not painted until its arrival has been set (components/room/Room.astro, #arrival-ready) */}
     <link rel="expect" href="#arrival-ready" blocking="render" />
+    {/* the island's last frame held over the room until his photograph is decoded (site-yjtd) */}
+    <ArrivalHold />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content={ground.dayHex} />
     <title>{title}</title>
@@ -120,6 +123,13 @@ const payload = layerPayload();
   }
   .room[data-room='australia'] .au-slot--valley {
     height: 80vh;
+  }
+  /* The place's line under the room's name ("Surf", "Australia", November 29, 2026): on a laptop's window the rail's gaps
+     close by 8 px each, so "About this map" still opens inside the rail. */
+  @media (min-width: 960px) and (max-height: 930px) {
+    .room[data-room='australia'] .rail__inner {
+      gap: 12px;
+    }
   }
   /* The full-width photographs, the flipbook and the bands share the rows' edges (24 px in) and sit one gutter
      (12 px) from their neighbours; like the rows' photographs, their signature is read in the rail. */

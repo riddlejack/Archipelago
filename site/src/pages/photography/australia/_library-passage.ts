@@ -16,18 +16,75 @@
 // the drawing, after the room had lit, in a window of their own; leaving before then, or a frame missing that
 // window, left the plan without them. Jack, October 3: at times they never appeared.)
 //
+// With the sound on (November 6, 2026; Jack: "when you hover over the little lamps, there's little like lamp switch
+// clicks that turn on one for each individual dot that you illuminate or that gets illuminated"), every lamp clicks
+// its switch as it comes on (sound/scenes/australia.ts lampSounds). A hand swept through the room reaches many lamps at
+// once, so they come on one after another, each with its own click, never two at once and none dropped (Jack, of the
+// candles: "If I start spam clicking, it just goes silent instead of having a bunch of them play"): the lighting is
+// paced to the clicks (`pace`), a lamp every PACE_GAP s, closing to PACE_MIN when many are waiting, so a fast sweep's
+// lamps follow the hand in a quick run. The hand's lamps (the pointer, a finger, the keyboard's focus) and the ghost's
+// click near; the room lighting itself, and the readers' lamps, click softly, farther off, on their own pacing.
+// ?plan=path and the harness's light() are silent.
+//
+// The room lighting itself waits for the visitor (November 6, 2026; the proxy's review: "the room lights itself (all
+// 204 in ~18 s) before a reader gets to them"; Jack: "I think a lot of the work that we've put in will go unnoticed if
+// people don't know about the features"). ?lampfill= (a switch, logged for Jack): b, the default, holds the room at the
+// readers' lamps until the visitor's hand has lit its first lamps (the filling then begins HAND_LEAD s later, so it never
+// races the hand's first sweep) or until it has been on screen for HOLD_S, then fills as before; a, the filling straight
+// after the readers' lamps, as it was (all lit about 18 s after the drawing); c, the hand only (the room never fills
+// itself).
+//
+// Once, the ghost pointer (components/room/ghost.ts; the room's second spot after the gull's, November 6, 2026, for
+// the proxy's "nothing says the lamps answer the hand"): the first time the drawing fills the screen with only the
+// readers' lamps lit and the page at rest, a faint pointer comes in beside one long desk on the right of the dais and
+// runs out along it, and that desk's lamps come on one after another under it (its reach is the desk's own, GHOST_REACH,
+// so nothing else lights). Its lamps are not the visitor's: they do not count as the hand having moved (?lampfill=b).
+// Nothing is shown to a visitor whose hand has already lit a lamp.
+//
+// The readers (November 6, 2026; the proxy's WOW, on Jack's "There's always something magical that we can add to any
+// given page" and the ledger's "about 65 readers / two left in the edit"): the people at the desks in Untitled-6, his
+// frame as shot, sit at their seats on the plan as small figures in its ink (_library-readers.ts: how each was placed),
+// and the readers' lamps lit at rest are the lamps by their seats. Once the visitor's hand has lit the room (every lamp
+// on, HAND_LIT or more of them by the hand) they get up and leave one by one through the room's doors, as his edit
+// removed them, until the reader and the man in orange are left, as in the edit. Their clock stands still with the
+// others while the drawing is off screen, and a new visit seats them all again with the drawing. On a phone and under
+// reduced motion, the still frame shows the edit: the two. ?readers=off leaves them out (and the old scatter of resting
+// lamps), ?readers=stay keeps them seated, ?readers=leave sends them out 4 s after their lamps, hand or no hand.
+//
 // Debug: ?plan=lamps:all | lamps:none | lamps:rest (pin the lamps: no filling), ?plan=fill:12 (the filling as
 // it stands 12 s after it began), ?plan=path (a pointer sweeps a slow line across the room on its own),
 // ?plan=still (the reduced-motion frame); window.__plan for the harness.
 import type { LayerState } from '../../../components/room/layers';
+import { cue } from '../../../sound/cue';
+import { ghost, glide, rest, openAt, type GhostStep } from '../../../components/room/ghost';
 import { PlanRenderer, type Lamp } from './_library-plan';
 import { makeInk, DRAW_S } from './_library-ink';
+import { makeReaders } from './_library-readers';
 import { followIris, irisRangeNarrow, irisRangeWide, irisScrollProgress, type IrisFollow } from '../../lab/_australia-passage';
 
 const REACH = 0.115; // plan units: how near the pointer a lamp lights
 const FLARE = 0.17; // plan units: how near the pointer a lit lamp flares
 const FILL = 21; // seconds: the room is fully lit about this long after the filling begins
 const PLAN_PX = 2.5e6; // at most this many pixels in each of the drawing's canvases
+const PACE_GAP = 0.07; // seconds between two lamps coming on, when few are waiting
+const PACE_MIN = 0.034; // ... and when many are
+const HAND_LIT = 12; // lamps the visitor's hand must have lit for the readers to leave once the room is lit
+const GHOST_REACH = 0.05; // plan units: the ghost pointer's reach, a long desk's two rows of shades and no more
+const HOLD_S = 30; // seconds on screen (?lampfill=b): the room holds at the readers' lamps at most this long
+const HAND_LEAD = 3; // seconds (?lampfill=b): after the hand's first lamp, the room begins filling itself
+/** ?lampfill=: how the room lights itself (see the head of this file) */
+export type LampFill = 'a' | 'b' | 'c';
+export const lampFillMode = (v: string | null): LampFill => (v === 'a' || v === 'c' ? v : 'b');
+/** When the filling of the room's other lamps begins (seconds), given when the readers' lamps began (`fillStart`), the
+ *  hand's first lamp (`handAt`, null before it) and the clock (`t`); null while it is held. Pure, checked as code. */
+export function roomFillStart(mode: LampFill, fillStart: number | null, handAt: number | null, t: number): number | null {
+  if (fillStart === null || mode === 'c') return null;
+  if (mode === 'a') return fillStart;
+  const byHand = handAt === null ? Infinity : handAt + HAND_LEAD;
+  const byTime = fillStart + HOLD_S;
+  const at = Math.min(byHand, byTime);
+  return t >= at ? at : null;
+}
 
 interface LampState {
   on: boolean;
@@ -48,6 +105,24 @@ const rnd = (() => {
     return s / 4294967296;
   };
 })();
+
+/** The lighting paced to the clicks: given the moment a lamp would come on (`want`, s) and the clock (`now`), when it
+ *  does: after the last lamp this pacer gave a moment to, by a gap that closes as more are waiting. Pure but for its
+ *  own memory; checked as code. */
+export function pacer(gap = PACE_GAP, min = PACE_MIN) {
+  let last = -Infinity;
+  return {
+    at(want: number, now: number): number {
+      const waiting = Math.max(0, (last - now) / gap);
+      const g = Math.max(min, gap - (gap - min) * Math.min(1, waiting / 10));
+      last = Math.max(want, last + g);
+      return last;
+    },
+    reset() {
+      last = -Infinity;
+    },
+  };
+}
 
 // The warm-up: a quick flicker to full, a little different for each lamp.
 function warmUp(t: number, j: number): number {
@@ -120,13 +195,27 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
   inkCanvas.setAttribute('aria-hidden', 'true');
   inkCanvas.className = 'plan__ink';
   wrap.appendChild(inkCanvas);
-  const ink = makeInk(inkCanvas, lamps);
+  const readersMode = new URLSearchParams(location.search).get('readers') ?? '';
+  const readersCanvas = readersMode === 'off' ? null : document.createElement('canvas');
+  const readers = readersCanvas ? makeReaders(readersCanvas) : null;
+  if (readersCanvas) {
+    readersCanvas.setAttribute('aria-hidden', 'true');
+    readersCanvas.className = 'plan__readers';
+    wrap.appendChild(readersCanvas);
+  }
+  const ink = makeInk(inkCanvas, lamps, new Set(readers?.seatIds() ?? []));
   const N = lamps.length;
   const S: LampState[] = lamps.map(() => ({ on: false, t0: -99, fillAt: Infinity, rest: false, jit: rnd(), flare: 0 }));
   const core = new Float32Array(N);
   const pool = new Float32Array(N);
   const warm = new Float32Array(N);
   const debug = opts.debug ?? '';
+  const fillMode = debug.startsWith('fill:') ? 'a' : lampFillMode(new URLSearchParams(location.search).get('lampfill'));
+  // when the room's other lamps began filling (null while held), and the visitor's hand's first lamp
+  let roomStart: number | null = null;
+  let handAt: number | null = null;
+  /** lamps the visitor's own hand has lit this visit */
+  let handLit = 0;
   const still = opts.still || debug === 'still';
   const pinned = debug.startsWith('lamps:');
 
@@ -138,14 +227,18 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
   const post = (spoke: number, i: number) => [find(0, spoke, i * 2), find(0, spoke, i * 2 + 1)];
   const table = (k: number, t: number) => [0, 1, 2, 3].map((n) => find(1, k, t * 4 + n));
   const dais = (k: number, s: number) => find(2, k, s);
-  for (const i of [...post(0, 3), ...post(2, 1), post(3, 4)[0], ...post(5, 2), post(6, 0)[1], ...table(6, 0), ...table(4, 0), dais(1, 0), dais(6, 1), post(7, 5)[0]]) if (i >= 0) restIdx.add(i);
+  // (with the readers: the shade by each one's seat, the reader's and the sleeper's tables, two on the dais)
+  const scatter = readers ? readers.seatLamps(lamps) : [...post(0, 3), ...post(2, 1), post(3, 4)[0], ...post(5, 2), post(6, 0)[1], post(7, 5)[0]];
+  for (const i of [...scatter, ...table(6, 0), ...table(4, 0), dais(1, 0), dais(6, 1)]) if (i >= 0) restIdx.add(i);
   // each long desk's own lamps (its strip comes up with them)
   const deskLamps = Array.from({ length: 8 }, (_, k) => lamps.map((l, i) => (l.kind === 0 && l.k === k ? i : -1)).filter((i) => i >= 0));
   const now0 = performance.now() / 1000;
   // the readers' lamps are the first to come on once the drawing is done
-  [...restIdx].forEach((i, n) => {
+  // (over about 2.5 s however many there are, in a scatter)
+  const restN = restIdx.size;
+  [...restIdx].sort((a, b) => S[a].jit - S[b].jit).forEach((i, n) => {
     S[i].rest = true;
-    S[i].fillAt = 0.05 + n * 0.09 + S[i].jit * 0.2;
+    S[i].fillAt = 0.05 + (n / Math.max(1, restN)) * 2.4 + S[i].jit * 0.2;
   });
   // The filling: outward from the dais, unevenly. Each lamp's moment: its distance from the centre sets the
   // broad order, a slow wobble round the room and its own jitter scatter it, so a few come on each second.
@@ -203,6 +296,8 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
     cx = cssW / 2;
     cy = narrow ? apo * 1.32 + 6 : cssH * 0.5;
     ink.layout({ cssW, cssH, cx, cy, apo, dpr, narrow: cssW < 600, full: !narrow && cssW / 2 >= apo * 1.76 });
+    readers?.layout({ cssW, cssH, cx, cy, apo, dpr });
+    readersDirty = true;
     inkDirty = true;
     canvas.style.width = `${cssW}px`;
     canvas.style.height = `${cssH}px`;
@@ -213,6 +308,8 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
 
   // --- input ---
   let touch: [number, number] | null = null;
+  /** the ghost pointer, window px, while it runs */
+  let ghostPtr: [number, number] | null = null;
   let focusIdx = -1;
   let focusVis = 0;
   let focused = false;
@@ -273,6 +370,9 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
   // when the drawing began drawing itself (seconds), or null until the passage has come into view
   let drawStart: number | null = debug.startsWith('draw:') ? now0 - Number(debug.slice(5)) : fillStart !== null || pinned ? now0 - 99 : null;
   let inkDirty = true;
+  let readersDirty = true;
+  /** the readers' exit clock's start (s), or null until the hand has lit the room */
+  let exitStart: number | null = null;
   let lastSeen = 0;
   let opCur = 1;
   let iris: IrisFollow = { p: 0, v: 0 };
@@ -293,7 +393,7 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
       nowEl.appendChild(el);
     };
     mk('now__title', 'The reading room, drawn');
-    mk('now__sig', 'State Library Victoria · Melbourne · 16 March 2026 · after the architects’ plan of 1912');
+    mk('now__sig', 'State Library Victoria · Melbourne · March 16, 2026 · after the architects’ plan of 1912');
   }
   const deskLevel = new Float32Array(8);
   let visible = false;
@@ -305,19 +405,36 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
   const path = debug === 'path';
   const pathStart = performance.now() / 1000;
 
-  const near = (px: number, py: number, t: number, reach: number) => {
+  // the hand's (and the ghost's) lamps on one pacing, the room's own on another: each lamp its own moment and click
+  const handPace = pacer();
+  const roomPace = pacer(0.06, 0.04);
+  /** a lamp coming on at `t0` (s on the plan's clock, `t` now); `soft`: the room's own, heard farther off */
+  const click = (i: number, t: number, t0: number, soft: boolean) =>
+    cue('au-lamp', { x: docLeft + cx + lamps[i].x * apo, delay: Math.max(0, t0 - performance.now() / 1000), t0: performance.now(), soft });
+  const fresh: [number, number][] = [];
+  /** Light the lamps within `reach` of a plan point; `who`: the visitor's own hand (counted, and clicks), the ghost's
+   *  (clicks), or a silent hook */
+  const near = (px: number, py: number, t: number, reach: number, who: 'hand' | 'ghost' | 'silent' = 'silent') => {
+    fresh.length = 0;
     for (let i = 0; i < N; i++) {
       const dx = lamps[i].x - px;
       const dy = lamps[i].y - py;
       const d = Math.hypot(dx, dy);
-      if (d > reach) continue;
-      const s = S[i];
+      if (d > reach || S[i].on) continue;
       // nearer lamps first: a short stagger by distance, and a little randomness
-      const delay = (d / reach) * 0.16 + s.jit * 0.06;
-      if (!s.on) {
-        s.on = true;
-        s.t0 = t + delay;
+      fresh.push([i, (d / reach) * 0.16 + S[i].jit * 0.06]);
+    }
+    fresh.sort((a, b) => a[1] - b[1]);
+    for (const [i, delay] of fresh) {
+      const s = S[i];
+      s.on = true;
+      s.t0 = who === 'silent' ? t + delay : handPace.at(t + delay, t);
+      if (who === 'hand') {
+        handLit++;
+        if (handAt === null) handAt = t;
       }
+      // its switch, as it comes on (on the screen: the lamp's place across the window, for the side it is heard on)
+      if (who !== 'silent') click(i, t, s.t0, who === 'ghost');
     }
   };
   const flareTarget = new Float32Array(N);
@@ -326,6 +443,11 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
   const restart = () => {
     drawStart = null;
     fillStart = null;
+    roomStart = null;
+    handAt = null;
+    handLit = 0;
+    handPace.reset();
+    roomPace.reset();
     lastSeen = 0;
     for (const s of S) {
       s.on = false;
@@ -339,20 +461,28 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
     r.desk.fill(0);
     ink.draw(0);
     inkDirty = false;
+    exitStart = null;
+    readers?.draw(0, null);
+    readersDirty = false;
     dirty = true;
   };
 
-  const step = (t: number, pointerPlan: [number, number] | null, dt: number) => {
-    if (pointerPlan) near(pointerPlan[0], pointerPlan[1], t, REACH);
-    if (focused && focusIdx >= 0) near(lamps[focusIdx].x, lamps[focusIdx].y, t, REACH * 0.8);
+  const step = (t: number, pointerPlan: [number, number] | null, dt: number, who: 'hand' | 'ghost' | 'silent' = 'silent', reach = REACH) => {
+    if (pointerPlan) near(pointerPlan[0], pointerPlan[1], t, reach, who);
+    if (focused && focusIdx >= 0) near(lamps[focusIdx].x, lamps[focusIdx].y, t, REACH * 0.8, 'hand');
     // the room lighting itself
+    // (the readers' lamps on the drawing's own clock; the rest once the room's filling has begun, ?lampfill=)
     if (!pinned && fillStart !== null) {
+      if (roomStart === null) roomStart = roomFillStart(fillMode, fillStart, handAt, t);
       const ft = t - fillStart;
+      const rt = roomStart === null ? -Infinity : t - roomStart;
       for (let i = 0; i < N; i++) {
         const s = S[i];
-        if (!s.on && ft >= s.fillAt) {
+        if (s.on) continue;
+        if (s.rest ? ft >= s.fillAt : rt >= s.fillAt) {
           s.on = true;
-          s.t0 = fillStart + s.fillAt;
+          s.t0 = roomPace.at((s.rest ? fillStart : roomStart!) + s.fillAt, t);
+          click(i, t, s.t0, true);
         }
       }
     }
@@ -394,7 +524,7 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
       pool[i] = p;
       warm[i] = w;
     }
-    const filling = !pinned && (fillStart === null || t - fillStart < FILL + 3);
+    const filling = !pinned && (fillStart === null || roomStart === null || t - roomStart < FILL + 3);
     return changing || filling;
   };
 
@@ -435,6 +565,52 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
       if (window.innerWidth < 960 && pin) pinDocCentre = pin.getBoundingClientRect().top + window.scrollY + cssH / 2;
     }
   }).observe(host);
+
+  // --- the ghost pointer: once, a desk's lamps shown to answer the hand ---
+  let ghostReady = false;
+  if (!still) {
+    ghost({
+      name: 'lamps',
+      el: host,
+      frame: canvas,
+      where: () => {
+        if (!ghostReady || handLit > 0 || !alive || pinned || path) return null;
+        const r = canvas.getBoundingClientRect();
+        if (r.top < -2 || r.bottom > innerHeight + 2) return null;
+        // the long desks right of the dais (screen right: east up, so the desks at 22.5°, -22.5°, 67.5°, -67.5°), the one
+        // with fewest lamps lit whose run is clear of the words
+        let best: GhostStep[] | null = null;
+        let bestLit = Infinity;
+        for (const k of [0, 7, 1, 6]) {
+          const a = (22.5 + k * 45) * (Math.PI / 180);
+          const at = (u: number, off: number): [number, number] => {
+            const x = Math.cos(a) * u - Math.sin(a) * off;
+            const y = Math.sin(a) * u + Math.cos(a) * off;
+            return [r.left + cx + x * apo, r.top + cy - y * apo];
+          };
+          const lit = deskLamps[k].filter((i) => S[i].on).length;
+          if (lit >= bestLit || lit > 4) continue;
+          // in from beside the desk's inner end, then out along its spine to its far end
+          const side = k === 0 || k === 1 ? 1 : -1;
+          const pts = [at(0.3, side * 0.2), at(0.3, 0), at(0.6, 0), at(0.9, 0)];
+          if (!pts.every(([x, y]) => openAt(x, y, 'a, button, summary, input, select, textarea, label, dialog, p, h1, h2, h3, li, figcaption'))) continue;
+          bestLit = lit;
+          // a breath at the desk's end, out along it at about a lamp every 0.2 s, a breath at its far end
+          const inn = rest([{ x: pts[0][0], y: pts[0][1], ms: 0 }, ...glide(pts.slice(0, 2), 250, 650)], 1100);
+          best = rest([...inn, ...glide(pts.slice(1), 1100, 2200).slice(1)], 3900);
+        }
+        return best;
+      },
+      move: (x, y) => {
+        ghostPtr = [x, y];
+        kick();
+      },
+      end: () => {
+        ghostPtr = null;
+        kick();
+      },
+    });
+  }
 
   const api = {
     frame(st: LayerState) {
@@ -484,6 +660,9 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
         const away = t - lastSeen;
         if (drawStart !== null) drawStart += away;
         if (fillStart !== null) fillStart += away;
+        if (roomStart !== null) roomStart += away;
+        if (exitStart !== null) exitStart += away;
+        if (handAt !== null) handAt += away;
       }
       lastSeen = t;
       const dt = Math.min(0.1, t - lastT);
@@ -501,12 +680,17 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
           ink.draw(99);
           inkDirty = false;
         }
+        if (readersDirty && readers) {
+          readers.drawKept();
+          readersDirty = false;
+        }
         if (dirty) draw();
         busy = false;
         return;
       }
       let pp: [number, number] | null = null;
-      const ptr = touch ? { x: touch[0], y: touch[1] } : st.pointer;
+      const ptr = touch ? { x: touch[0], y: touch[1] } : ghostPtr ? { x: ghostPtr[0], y: ghostPtr[1] } : st.pointer;
+      const byGhost = !touch && !!ghostPtr;
       if (ptr) {
         const x = ptr.x - docLeft;
         const y = ptr.y - top;
@@ -528,7 +712,21 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
         }
         if (fillStart === null && dt2 >= DRAW_S - 0.3 && !debug.startsWith('draw:')) fillStart = t;
       }
-      busy = step(t, pp, dt) || !!pp || focusVis > 0.01 || (drawStart !== null && t - drawStart < DRAW_S + 0.5);
+      ghostReady = fillStart !== null && t - fillStart > 2.2 && opCur > 0.98 && Math.abs(top) < 2;
+      busy = step(t, pp, dt, !pp || path ? 'silent' : byGhost ? 'ghost' : 'hand', byGhost ? GHOST_REACH : REACH) || !!pp || focusVis > 0.01 || (drawStart !== null && t - drawStart < DRAW_S + 0.5);
+      // the readers: drawn in with the sheet; once the hand has lit the room (every lamp on and warm), they leave
+      if (readers && drawStart !== null) {
+        if (exitStart === null && readersMode !== 'stay' && fillStart !== null) {
+          if (readersMode === 'leave') exitStart = fillStart + 4;
+          else if (handLit >= HAND_LIT && S.every((s) => s.on && t - s.t0 > 0.3)) exitStart = t + 1.2;
+        }
+        const dclock = debug.startsWith('draw:') ? Number(debug.slice(5)) : pinned ? 99 : t - drawStart;
+        const eclock = exitStart === null || t < exitStart ? null : t - exitStart;
+        if (readersDirty || dclock < 3.3 || (eclock !== null && eclock < readers.exitDone + 0.5)) {
+          readers.draw(dclock, eclock);
+          readersDirty = false;
+        }
+      }
       // each desk's strip comes up with its lamps
       for (let k = 0; k < 8; k++) {
         let n = 0;
@@ -559,6 +757,14 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
     get fillStart() {
       return fillStart;
     },
+    get roomStart() {
+      return roomStart;
+    },
+    get handLit() {
+      return handLit;
+    },
+    readers: () => (readers ? { ...readers.tally(exitStart === null ? null : performance.now() / 1000 - exitStart), exit: exitStart === null ? null : +(performance.now() / 1000 - exitStart).toFixed(1), n: readers.count } : null),
+    fillMode,
     get drawStart() {
       return drawStart;
     },

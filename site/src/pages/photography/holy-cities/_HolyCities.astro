@@ -8,6 +8,7 @@
 import Room from '../../../components/room/Room.astro';
 import ChapterRail from '../../../components/room/ChapterRail.astro';
 import SiteHead from '../../../components/SiteHead.astro';
+import ArrivalHold from '../../../components/room/ArrivalHold.astro';
 import { share } from '../../../lib/share';
 import { initialAmbient, visitDates } from '../../../components/room/room';
 import { oklchToHex } from '../../../lib/ambient';
@@ -15,7 +16,7 @@ import { content } from '../../../lib/content';
 import Colophon from './_Colophon.astro';
 // (The sundial, _Sundial.astro, left the rail on October 5, 2026: Jack could not read it. It stays in the tree with its lab page.)
 import Place from './_Place.astro';
-import { CARD_ABOVE, CARD_ABOVE_INK, CARD_PASSAGES, CHAPTERS, HOLD, OPENER, PHOTO, ROWS, SHOWN, STAND_INS, holyCitiesRoom, type RowGroup } from './_room';
+import { CARD_ABOVE, CARD_ABOVE_INK, CARD_PASSAGES, CHAPTERS, HOLD, OPENER, PHOTO, ROWS, SHOWN, STAND_INS, TITLE, holyCitiesRoom, type RowGroup } from './_room';
 import { nextRoom } from '../../../lib/next-room';
 import { ENDING_HEIGHT, ENDING_LINK_TOP, PASSAGE_HEIGHT as LIGHTS_HEIGHT } from './_candles';
 import { HEAD_TRACK_CSS } from './_rome-head';
@@ -36,7 +37,7 @@ const amb = initialAmbient(room, photos.filter((p) => p.id === OPENER));
 const SKY_HEX = '#dfe5ec';
 const opener = room.layout?.[0]?.groundColor;
 const startHex = opener ? oklchToHex(opener) : room.layout?.[0]?.ground === 'light' ? SKY_HEX : amb.hex;
-const title = 'Holy Cities · Photography · Jack Riddle';
+const title = `${TITLE} · Photography · Jack Riddle`;
 
 // The rail's dates: for each section, the first and last local date of its photographs (a part: of all its
 // sections'), as the other rooms print a visit ("7–9 February 2025"); the colophon's, the whole room's, which is also
@@ -100,6 +101,8 @@ const dev = import.meta.env.DEV;
     <SiteHead share={share('holy-cities', title)} />
     {/* the room is not painted until its arrival has been set (components/room/Room.astro, #arrival-ready) */}
     <link rel="expect" href="#arrival-ready" blocking="render" />
+    {/* the island's last frame held over the room until his photograph is decoded (site-yjtd) */}
+    <ArrivalHold />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content={startHex} />
     <title>{title}</title>
@@ -119,7 +122,7 @@ const dev = import.meta.env.DEV;
       <div slot="lights" class="hc-passage hc-passage--lights" data-hc-passage="lights" style={`height:${LIGHTS_HEIGHT}`}>
         <div class="hc-title hc-title--candles" data-announce data-hc-title style="--pt-k:0; visibility:hidden">
           <h2 class="hc-title__heading">Church of the Holy Sepulchre</h2>
-          <p class="hc-title__kicker">7 to 9 February 2025 · Jerusalem</p>
+          <p class="hc-title__kicker">February 7 to 9, 2025 · Jerusalem</p>
           <p class="hc-title__line"><span class="hc-ptr">Click the dark to light a candle.</span><span class="hc-touch">Tap the dark to light a candle.</span></p>
         </div>
       </div>
@@ -129,9 +132,9 @@ const dev = import.meta.env.DEV;
           the room's one sentence about a scene: the record that moves it. */}
       <div slot="palms" class="hc-passage" data-hc-passage="palms" style={`height:${HEAD_TRACK_CSS}`}>
         <div class="hc-title hc-title--day hc-title--palms" data-announce data-hc-title data-suns={JSON.stringify(palmSuns)} style="--pt-k:0; visibility:hidden">
-          <p class="hc-title__kicker">Rome and the Vatican · 13 April 2025 · St Peter’s Square</p>
+          <p class="hc-title__kicker">Rome and the Vatican · April 13, 2025 · St. Peter’s Square</p>
           <h2 class="hc-title__heading">Palm Sunday</h2>
-          <p class="hc-title__line">These palms move in that morning’s wind: about {palmWind.mph} mph from the {palmWind.from}, gusting to {palmWind.gustMph} (modelled).</p>
+          <p class="hc-title__line">These palms move in that morning’s wind: about {palmWind.mph} mph from the {palmWind.from}, gusting to {palmWind.gustMph} (modeled).</p>
           <p class="hc-title__line hc-ptr">Move through them. Click for a gust.</p>
         </div>
       </div>
@@ -139,7 +142,7 @@ const dev = import.meta.env.DEV;
           the #florence section, and its title says that section's label. */}
       <div slot="duomo-pass" class="hc-passage" data-hc-passage="duomo" style={`height:${DUOMO_SCREENS * 100}vh`}>
         <div class="hc-title hc-title--day hc-title--duomo" data-announce data-hc-title data-suns={JSON.stringify(duomoSuns)} style="--pt-k:0; visibility:hidden">
-          <p class="hc-title__kicker">15 February 2025 · Florence</p>
+          <p class="hc-title__kicker">February 15, 2025 · Florence</p>
           <h2 class="hc-title__heading">The Duomo, from the bell tower</h2>
         </div>
       </div>
@@ -502,8 +505,12 @@ const dev = import.meta.env.DEV;
       margin-left: 24px;
       margin-right: 24px;
     }
+    /* A landscape spans the column. A portrait on a line of its own keeps the stage's screen-height cap and centres in
+       the column, so it is seen whole on one screen (Rome's doorways, alone since the bridge at dusk left the room,
+       Jack, November 27: spanning the column it stood 2,418 px tall at 2000×1200). The step is 0 for a portrait or a
+       square (--ar at most 1) and 1 for a landscape, whose cap it lifts past the column. */
     .room[data-room='holy-cities'] .visit:not(#opener) > .photo .photo__stage {
-      width: 100%;
+      width: min(100%, calc((100vh - 5.5rem) * var(--ar, 1.5) + clamp(0, (var(--ar, 1.5) - 1) * 1000, 1) * 100vw));
     }
     .room[data-room='holy-cities'] .visit:not(#opener) > .photo .photo__caption {
       position: absolute;
@@ -524,8 +531,9 @@ const dev = import.meta.env.DEV;
       width: min(100%, calc(100vh * var(--ar)));
       margin: 0;
     }
-    /* The section's rows start at the column's left edge: the priest beside the candle procession, held at 96vh, ends
-       about 20 px short of the right edge at 2000×1200, on the black, rather than centred. */
+    /* The section's rows start at the column's left edge: the priest beside the candle procession, where it is held
+       at 96vh (at 2000 px wide, a window under about 1,110 px tall; at 2000×1200 it spans the column), ends short of
+       the right edge, on the black, rather than centred. */
     .room[data-room='holy-cities'] .visit#holy-sepulchre > .row {
       margin-left: 0;
     }

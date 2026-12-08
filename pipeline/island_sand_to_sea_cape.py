@@ -21,14 +21,11 @@ What is done here:
   - OpenStreetMap's registration on the survey: its road centrelines are shifted to where the survey's road bench is
     flattest across (a search over +-6 m); the house and annex agree within a metre. The shift is applied to the
     road and building masks, not to the lighthouse's node (the lighthouse's plan is registered by its own builder).
-  - The seabed off the cape (modelled; neither source below can be used as it stands):
-      EMODnet's DTM (CC BY 4.0, 1/16 arc-minute) within a kilometre of the cape is EOMAP's satellite-derived band,
-      which saturates near 15 to 20 m: it reads 0 to -12 m where the charts' isobaths read -10 to -60 m, so a bed
-      that fell to it would put a lagoon at the foot of 180 m cliffs. It is sampled and reported, not used.
-      IDEIB's 10 m isobaths (GOIB_Altimetria_IB layer 21; licence not confirmed) are used only as numbers, as a
-      guide to the profile's shape: the median distance from the survey's coast to each isobath round the cape.
-    The bed is a profile of the distance from the coast through those distances, with a steep fall at the cliff
-    foot whose depth grows with the height of the cliff above it.
+  - The seabed off the cape (December 7, 2026: measured): the 2024 Balearic isobaths (Roca, Lee, Pertiwi, Blume,
+    Caballero, Navarro et al., figshare, CC BY 4.0), from 25 m down, as island_sand_to_sea_seabed.py's head says; at the
+    cliff foot a steep fall whose depth grows with the height of the cliff above it (cape_bed). EMODnet's DTM (CC BY
+    4.0, 1/16 arc-minute) within a kilometre of the cape is EOMAP's satellite-derived band, which saturates near 15 to
+    20 m; it is sampled for the record (emodnet_at), not used.
 """
 
 import argparse
@@ -63,9 +60,6 @@ WINDOW = (517250.0, 4422330.0, 519000.0, 4424080.0)   # west, south, east, north
 CELL = 0.5
 LAND_ABOVE = 2.4                     # metres: the water's own returns lie under this
 FEATHER = 40.0                       # metres over which the 50 cm hands over to the 5 m outside the window
-# The isobaths' median distance from the survey's coast round the cape (metres to each depth), measured once from
-# IDEIB's layer 21 (scratch probe, October 8; the polygons are not kept: their licence is not confirmed).
-ISOBATHS = ((0.0, 0.0), (142.0, 10.0), (202.0, 20.0), (292.0, 30.0), (365.0, 40.0), (430.0, 50.0), (490.0, 60.0))
 EMODNET = {
     "file": "emodnet-mean-formentor.tif",
     "dataset": "EMODnet Bathymetry DTM, coverage emodnet__mean (1/16 arc-minute)",
@@ -302,24 +296,18 @@ def osm_shift(cape, osm, search=6.0, step=0.5, log=print):
 # --- the seabed -------------------------------------------------------------------------------
 
 
-def isobath_profile(d):
-    """Depth (positive, metres) at a distance d from the coast through the isobaths' median distances, carried on
-    past the last at its last slope."""
-    xs, ys = np.array([p[0] for p in ISOBATHS]), np.array([p[1] for p in ISOBATHS])
-    out = np.interp(d, xs, ys)
-    k = d > xs[-1]
-    out = np.where(k, ys[-1] + (d - xs[-1]) * (ys[-1] - ys[-2]) / (xs[-1] - xs[-2]), out)
-    return out
-
-
-def cape_bed(d, cliff):
-    """The bed off the cape, metres below the sea (positive): the isobaths' profile, and at the cliff foot a fall
-    to 2 m (a low rocky shore) to 9 m (under a cliff 120 m or more) within the first 15 m or so, held until the
-    profile passes it. `d` is the distance from the coast, `cliff` the height of the land at the coast near it."""
+def cape_bed(d, cliff, survey=None):
+    """The bed off the cape, metres below the sea (positive): the measured bed (island_sand_to_sea_seabed.Bed: the
+    isobaths' profile, stretched to the 25 m line inside it and carried by the lines past it), and at the cliff foot a
+    fall to 2 m (a low rocky shore) to 9 m (under a cliff 120 m or more) within the first 15 m or so, held until the
+    bed passes it. `d` is the distance from the coast, `cliff` the height of the land at the coast near it, `survey`
+    the bed's fields there (stretch, difference, fade: island_sand_to_sea_seabed.slab_fields); without them, the
+    profile alone."""
+    from .island_sand_to_sea_seabed import bed
     k = np.clip((cliff - 8.0) / 112.0, 0, 1)
     k = k * k * (3 - 2 * k)
     foot = (2.0 + 7.0 * k) * (1 - np.exp(-d / 6.0))
-    prof = isobath_profile(d)
+    prof = bed().profile(d) if survey is None else bed().depth(d, *survey)
     # a soft maximum over about 2 m, so the shelf at the foot runs into the slope without a crease
     a, b, s = foot, prof, 2.0
     return (0.5 * (a + b + np.sqrt((a - b) ** 2 + s * s)) - 0.5 * s).astype(np.float32)
@@ -395,7 +383,41 @@ def _inside(poly, px, pz):
     return c
 
 
-def seat_complex(h2, cell, node_x, node_z, plan=None, near=2.6, sea=0.0, log=print):
+def _lower_decks(terr):
+    """For each terrace's edges, the lowest deck of a lower terrace just outside it (5 points along the edge, 0.35 m
+    out), or None: a wall's foot, and the ground under the terrace beside it, go 0.3 m under that deck (lighthouse.ts's
+    walls since E14 round four, night of November 6-7; the plan measured some drops to the survey's ground, which
+    stands over the deck seated below)."""
+    out = []
+    for t in terr:
+        poly, level = t["poly"], t["level"]
+        n = len(poly)
+        area = sum(poly[i][0] * poly[(i + 1) % n][1] - poly[(i + 1) % n][0] * poly[i][1] for i in range(n))
+        sign = 1 if area < 0 else -1
+        lows = []
+        for k in range(n):
+            x0, z0 = poly[k]
+            x1, z1 = poly[(k + 1) % n]
+            L = math.hypot(x1 - x0, z1 - z0)
+            if L < 0.05:
+                lows.append(None)
+                continue
+            ox, oz = -(z1 - z0) / L * sign, (x1 - x0) / L * sign
+            lowest = None
+            for f in (0.1, 0.3, 0.5, 0.7, 0.9):
+                sx, sz = x0 + (x1 - x0) * f + ox * 0.35, z0 + (z1 - z0) * f + oz * 0.35
+                top = None
+                for u in terr:
+                    if u["level"] < level - 0.05 and (top is None or u["level"] > top) and _inside(u["poly"], np.array([sx]), np.array([sz]))[0]:
+                        top = u["level"]
+                if top is not None:
+                    lowest = top if lowest is None else min(lowest, top)
+            lows.append(lowest)
+        out.append(lows)
+    return out
+
+
+def seat_complex(h2, cell, node_x, node_z, plan=None, near=2.6, sea=0.0, log=print, under_lower=True):
     """Seat the lighthouse's terraces (lighthouse-plan.json, its builder's) on the engine's 2 m ground, in place.
 
     A 2 m mesh draws a terrace wall's foot as a ramp: averaged, the ground banks up the wall's outer face; left as
@@ -403,7 +425,10 @@ def seat_complex(h2, cell, node_x, node_z, plan=None, near=2.6, sea=0.0, log=pri
     vertices round the complex (h2[j, i] is slab x = i * cell, z = j * cell; the plan's x runs along slab x, its z
     against slab z, from OpenStreetMap's node):
       - inside a terrace: under its deck (its level less 0.15 m; the deck is the lighthouse's mesh), and within
-        `near` metres of one of its walls, down to the wall's bottom (the deck hides it);
+        `near` metres of one of its walls, down to the wall's bottom (the deck hides it), and at least 0.3 m under
+        the deck of a lower terrace just outside that wall (`under_lower`; night of November 6-7: the garden wall's
+        foot in the east walk was seated to its plan drop, 0.46 m over the car park's flags, and the 0.5 m window's
+        triangles from it to the flags drew a jagged earth bank along the wall);
       - outside, within `near` metres of a wall: never over the wall's foot (or its bottom, where the wall stops
         short of the ground: a wall is built at most 4.5 m deep, the rock the face below), and on the nearest ring
         lifted toward it by up to 4 m, so the ground meets the wall without building a shelf over a cliff.
@@ -429,7 +454,8 @@ def seat_complex(h2, cell, node_x, node_z, plan=None, near=2.6, sea=0.0, log=pri
     # the walls: outside first, then inside (a lower terrace's deck caps whatever an upper wall's foot asked for)
     cap = np.full(sub.shape, np.inf)
     lift = np.full(sub.shape, -np.inf)
-    for t in terr:
+    lows = _lower_decks(terr) if under_lower else [[None] * len(t["poly"]) for t in terr]
+    for t, tlows in zip(terr, lows):
         poly, level = t["poly"], t["level"]
         inn = _inside(poly, px, pz)
         n = len(poly)
@@ -441,6 +467,8 @@ def seat_complex(h2, cell, node_x, node_z, plan=None, near=2.6, sea=0.0, log=pri
             d = _seg_dist(px, pz, x0, z0, x1, z1)
             wall = e["drop"] > 0.5
             bottom = level - (min(e["drop"] + 0.5, 4.5) if wall else 0.8)
+            if tlows[k] is not None:
+                bottom = min(bottom, tlows[k] - 0.3)
             out = (~inn) & (d < near) & (top < -1e8)
             target = max(e["foot"], bottom)
             # never banked over the target; lifted to it by at most 4 m, and only on the nearest ring (over a cliff
@@ -456,6 +484,56 @@ def seat_complex(h2, cell, node_x, node_z, plan=None, near=2.6, sea=0.0, log=pri
             "plan": "site/src/islands/sand-to-sea/lighthouse-plan.json (terraces, edges[].foot)", "planHeightsLess": sea}
     log(f"cape: the lighthouse's terraces seated on the 2 m ground: {info['vertices']} vertices, lowered up to {info['loweredMax']} m, raised up to {info['raisedMax']} m")
     return info
+
+
+def reseat_window(folder, log=print):
+    """The 0.5 m window already baked (cape-heights.bin in a layout's folder) with only the seat's `under_lower` rule
+    laid on it, as the next full bake will (write_cape_heights seats it with seat_complex): no vertex inside a terrace
+    within 2.6 m of a wall stands less than 0.3 m under the deck of a lower terrace just outside that wall. Lowers only;
+    the rest of the file is as baked. Writes cape-heights.bin, the baked one kept as cape-heights-old.bin (def.ts's
+    `?wallbank=old`). Returns the vertices moved."""
+    import json as _json
+    folder = Path(folder)
+    doc = _json.loads((folder / "cape-heights.json").read_text(encoding="utf-8"))
+    meta, sr = doc["meta"], doc["slabRect"]
+    lay = _json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+    if lay.get("engine", {}).get("vectorFromSlab") != "(vx, vy, -vz)":
+        raise SystemExit(f"{folder}: not laid as layout a (the window's rows would need turning)")
+    node_x, node_z = lay["lighthouse"]["x"], lay["lighthouse"]["z"]
+    sea = (lay.get("surveySea") or {}).get("m", 0.0)
+    src = folder / "cape-heights-old.bin"
+    if not src.is_file():
+        src = folder / "cape-heights.bin"
+    raw = np.frombuffer(src.read_bytes(), "<u2").reshape(meta["height"], meta["width"])
+    lo, hi = meta["min_m"], meta["max_m"]
+    e = lo + raw.astype(np.float64) / 65535 * (hi - lo)
+    sub = e[::-1, :]                                   # the slab's rows: z = z0 + j * cell
+    cell = sr["cell"]
+    jj, ii = np.mgrid[0:sub.shape[0], 0:sub.shape[1]]
+    px = sr["x0"] + ii * cell - node_x
+    pz = -(sr["z0"] + jj * cell - node_z)
+    plan = _json.loads(PLAN.read_text(encoding="utf-8"))
+    terr = [{**t, "level": t["level"] - sea} for t in plan["terraces"]]
+    box = (np.abs(px) < 80) & (np.abs(pz) < 80)
+    out = sub.copy()
+    for t, tlows in zip(terr, _lower_decks(terr)):
+        poly = t["poly"]
+        inn = _inside(poly, px, pz) & box
+        n = len(poly)
+        for k, low in enumerate(tlows):
+            if low is None:
+                continue
+            x0, z0 = poly[k]
+            x1, z1 = poly[(k + 1) % n]
+            d = _seg_dist(px, pz, x0, z0, x1, z1)
+            out = np.where(inn & (d < 2.6), np.minimum(out, low - 0.3), out)
+    moved = int((out < sub - 0.005).sum())
+    q = np.round((out[::-1, :] - lo) / (hi - lo) * 65535).clip(0, 65535).astype("<u2")
+    if src.name == "cape-heights.bin":
+        (folder / "cape-heights-old.bin").write_bytes(src.read_bytes())
+    (folder / "cape-heights.bin").write_bytes(np.ascontiguousarray(q).tobytes())
+    log(f"{folder.name}: the window reseated under the lower decks: {moved} vertices lowered, by up to {float(np.max(sub - out)):.2f} m")
+    return moved
 
 
 # --- the survey's own sea -----------------------------------------------------------------------------------

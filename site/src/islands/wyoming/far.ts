@@ -47,6 +47,7 @@ import { DATA, DEFAULT_SLAB, RANGE, trueCut, type Cut, type Rect } from './remap
 import { BLEND, type Derived, type Terrain } from './sheets';
 import { makeHour, type Hour } from './sky';
 import { sceneSize } from '../renderer';
+import { warmDraw } from '../warm-pipelines';
 /** the picture's size as the scene pass draws it (a governor step shrinks it, not the canvas: renderer.ts sceneSize) */
 const drawn = new Vector2();
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -102,6 +103,8 @@ export interface FarWorld {
   air: Air;
   /** Every frame: the light's numbers, the bake on the first, the tiles for this camera. */
   update: (ctx: IslandContext, camera: PerspectiveCamera) => LodStats;
+  /** The bake's pipelines asked for ahead (the reveal's compile), where the first frame would make them. */
+  warm: (renderer: WebGPURenderer) => void;
   /** For the checks: the skyline marched from the sheets for this camera, device px from the top, per column (NaN: none). */
   skyline: (camera: PerspectiveCamera, width: number, height: number, stride?: number) => Float32Array;
   dispose: () => void;
@@ -152,6 +155,10 @@ class AlbedoBake {
     const mesh = new Mesh(this.plane, this.material);
     mesh.frustumCulled = false;
     this.scene.add(mesh);
+  }
+  /** Its pipeline asked for ahead, without drawing (warm-pipelines.ts). */
+  warm(renderer: WebGPURenderer): void {
+    warmDraw(renderer, this.scene, this.target, this.camera);
   }
   render(renderer: WebGPURenderer): void {
     const before = renderer.getRenderTarget();
@@ -450,6 +457,11 @@ export function makeFar(o: FarOptions): FarWorld {
     uniforms: U,
     air,
     update,
+    warm: (renderer) => {
+      if (baked) return;
+      bakeR.warm(renderer);
+      bakeS.warm(renderer);
+    },
     skyline,
     dispose: () => {
       ground.dispose();
@@ -487,6 +499,13 @@ export function mountWorld(ctx: IslandContext, opts: MountWorldOptions): FarWorl
   ctx.world.add(w.object);
   for (const m of w.ground.object.children) m.renderOrder = ctx.order.ground;
   ctx.onFrame(() => w.update(ctx, ctx.camera));
+  // the bake's pipelines in the reveal's compile, not the first frame's (speed build, lever 3)
+  let warmed = false;
+  ctx.onDispose(ctx.forCompile(() => {
+    if (warmed) return;
+    warmed = true;
+    w.warm(ctx.renderer as unknown as WebGPURenderer);
+  }));
   ctx.onDispose(() => {
     ctx.world.remove(w.object);
     w.dispose();

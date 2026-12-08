@@ -166,6 +166,10 @@ export interface GreeningLayout {
   row: [number, number];
   /** the title's text: left and right (px from the window's left), top and foot (screens down the passage) */
   title: [number, number, number, number];
+  /** The water up to the photographs' edges (the room, November 6): the photographs' left and right edges (px from the
+   *  window's left) and the label's words (left, right px; top, foot screens down the passage). Left out: the broad
+   *  band of wet sand round the row and its label, as before. */
+  tight?: { x: [number, number]; label: [number, number, number, number] };
 }
 
 // ---------------------------------------------------------------- the colours
@@ -583,6 +587,10 @@ export function mountGreening(host: HTMLElement, opts: GreeningOptions): Greenin
     gl!.uniform2f(u('uRow'), L.row[0], L.row[1]);
     gl!.uniform2f(u('uIns'), L.ins?.[0] ?? 0, L.ins?.[1] ?? 0);
     gl!.uniform4f(u('uTitleB'), L.title[0], L.title[1], L.title[2], L.title[3]);
+    gl!.uniform1f(u('uTight'), L.tight ? 1 : 0);
+    gl!.uniform2f(u('uRowX'), L.tight?.x[0] ?? 0, L.tight?.x[1] ?? 0);
+    const lb = L.tight?.label ?? [0, 0, 0, 0];
+    gl!.uniform4f(u('uLabelB'), lb[0], lb[1], lb[2], lb[3]);
     gl!.uniform1f(u('uEnds'), opts.ends === 'fade' ? 0 : 1);
     const nowP = performance.now();
     let np = 0;

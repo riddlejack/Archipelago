@@ -10,7 +10,8 @@
 //             feathered into it).
 //   the scene pins at the window's top while the foot of DSC_5106 is still in the window; it is whole (nothing over
 //   it but its own words) from when the photograph has left, at the slot's top, for WHOLE screens of scroll: a short
-//   hold, so that it is whole at more than one scroll position. Then it unpins and goes up with the page for one
+//   hold, so that it is whole at more than one scroll position (the toy is armed only then, and while it leaves:
+//   _dunes.ts, November 6 2026). Then it unpins and goes up with the page for one
 //   screen, its foot feathered into the Atlas's ground, and the Atlas's label follows straight under it.
 //   FADE_FROM, FADE_LEN and TAIL are 0 (kept because _sand.ts and _ground.ts place the sand by them: the Atlas's
 //   ground now begins at the slot's foot).
@@ -31,7 +32,7 @@ export const GROUND_FROM = Math.min(0, LEAD - GROUND_LEAD);
 
 /** The photograph's sky along its top edge (the mean of DSC_5107's top 3 %), sRGB; and where its left crest begins
  *  (photo v: the first row under the sky anywhere in the left three tenths is 0.431). */
-export const SKY_RGB = [223, 229, 225] as const;
+export const SKY_RGB = [236, 241, 236] as const;
 export const SKY_V = 0.42;
 /** The photograph's shape (lab/_sand-to-sea-ground.ts PHOTO). */
 export const PHOTO_AR = 5568 / 3132;

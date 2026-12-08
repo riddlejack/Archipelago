@@ -92,6 +92,20 @@ const json = JSON.stringify({ current, base, islands }).replace(/</g, '\\u003c')
 <script>
   import { startTrips } from '../islands/page/trip';
   startTrips();
+  // A trip clicked with the mouse and cancelled with Escape: the link it went from lets go of its focus. Chrome lights
+  // :focus-visible on an element the mouse focused once a key is pressed, so the Escape drew the band's focus ring
+  // round the island's name until the next click: a box like the one Jack turned down on October 23 ("It looks like a
+  // default navigation button with the slightly rounded corners", of the old "Back to the Island"). A trip started
+  // from the keyboard (Tab, Enter) keeps its ring, even on a name the mouse pressed before (any other key forgets the
+  // press). Before trip.ts's own Escape (this listens in the capture phase).
+  let pressed: Element | null = null;
+  document.addEventListener('pointerdown', (e) => void (pressed = e.target instanceof Element ? e.target.closest('a[href]') : null), { capture: true, passive: true });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return void (pressed = null);
+    if (!document.querySelector('body > .trip')) return;
+    const a = document.activeElement;
+    if (a instanceof HTMLElement && a === pressed) a.blur();
+  }, { capture: true });
 </script>
 
 <style is:global>

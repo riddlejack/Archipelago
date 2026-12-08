@@ -17,12 +17,13 @@ import { PALETTE } from './palette';
 import { swayOffset } from './sway';
 import { groundKeep, laid, sunStrip, type GroundSource } from '../../kit/plants/ground-shade';
 import { GRASS_MIN_PX } from './lod';
+import { driftShadeAt, type DriftShade } from '../drift-shade';
 import { DRY_LEAF, GRASS_BLADE, GRASS_SEED, INNER_LEAF, RABBIT_FLOWER, RABBIT_LEAF, SAGE_LEAF, SAGE_STALK } from './types';
 
 // TSL's published types are narrower than its nodes: the graph is checked by running it on both backends.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const {
-  Fn, If, abs, atan, attribute, cameraPosition, screenCoordinate, cameraProjectionMatrix, cameraWorldMatrix, clamp, cos, cross, dot, float, floor, fract, fwidth, ivec2, length, max, min, mix,
+  Fn, If, abs, atan, attribute, cameraPosition, screenCoordinate, cameraProjectionMatrix, cameraWorldMatrix, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, fwidth, ivec2, length, max, min, mix,
   modelViewMatrix, modelWorldMatrixInverse, mx_noise_float, normalize, positionGeometry, pow, select, sin, smoothstep, sqrt, texture, textureLoad,
   step, transformDirection, uniform, vec2, vec3, vec4,
 } = TSL as any;
@@ -169,9 +170,45 @@ export const footHash = (foot: any) => fract(sin(dot(foot.xz, vec2(12.9898, 78.2
  */
 export const dissolve = (share: any, own: any, far: boolean) => {
   const px = floor(screenCoordinate.xy);
-  const h = fract(fract(dot(px, vec2(0.06711056, 0.00583715))).mul(52.9829189).add(own));
+  let h: any;
+  if (dissolveWhite) {
+    // (site-n0fg) a hash of the pixel with no lines in it (Hoskins, no sine), turned by the plant's own number
+    const p3 = fract(vec3(px.x, px.y, px.x).mul(vec3(0.1031, 0.103, 0.0973)));
+    const q = p3.add(dot(p3, vec3(p3.y, p3.z, p3.x).add(33.33)));
+    h = fract(fract(q.x.add(q.y).mul(q.z)).add(own));
+  } else h = fract(fract(dot(px, vec2(0.06711056, 0.00583715))).mul(52.9829189).add(own));
   return far ? step(h, share) : step(share, h);
 };
+/**
+ * (site-n0fg) The dissolve's numbers from a plain hash of the pixel, not interleaved gradient noise: that noise is
+ * made to be averaged over frames, and held still on the screen its numbers lie in diagonal rows, so a plant whose two
+ * levels differ (a rabbitbrush: a solid yellow card against the plant's few flower heads) was drawn netted with
+ * diagonal lines through the band. setDissolveWhite(false): as before. Set before the sage's materials are made.
+ */
+let dissolveWhite = true;
+export function setDissolveWhite(on: boolean): void {
+  dissolveWhite = on;
+}
+/**
+ * (site-n0fg, the near level) A rabbitbrush's flower head drawn many times larger is a spray, as its leaves are and
+ * the sage's: a card turned to the eye, rounded and cut into small pieces. Just inside the far band a rabbitbrush
+ * keeps a dozen of its blades or so, each drawn some 15 times larger; a head among them was its own wedge enlarged,
+ * and the heads that lie flat over the crown's top (growRabbit's florets) became one flat rhombus over the bush,
+ * cut into rows of round heads: a yellow mat netted with a regular dot lattice (the proxy's walk, wyoming 120,0,220
+ * h-100 p-20 f40; the same with ?rabbitfar=old). setRabbitNear(true): as before. Set before the sage's materials are made.
+ */
+let rabbitHeadSpray = true;
+/** a head's spray card is this many times the radius a leaf's of the same area would be: a spray of leaves is cut
+ *  open (about 0.45 of its card is leaf) and its own cell's leaf alone is drawn, where the head's wedge was cut into
+ *  heads with its neighbours' and drawn larger for its cutting; at 1 the band's rabbitbrush showed 0.4 of the yellow
+ *  they had (yellow pixels at the proxy's view, both screens), at 1.8 0.91 at 2000x1200@2 and 1.12 at 1920x1080@1,
+ *  a dome of yellow sprays where the flat mat was (1.6 and 2.0 looked at too: 0.8, thinner; 1.09, more solid).
+ *  Lab ?rabbitheadk= */
+let rabbitHeadK = 1.8;
+export function setRabbitNear(old: boolean, headK?: number): void {
+  rabbitHeadSpray = !old;
+  if (headK !== undefined && Number.isFinite(headK) && headK > 0) rabbitHeadK = headK;
+}
 /** four numbers 0..1 from one */
 const hash4 = (x: any) => fract(sin(vec4(0, 1.3, 2.7, 4.1).add(x.mul(12.9898))).mul(43758.5453));
 
@@ -184,7 +221,7 @@ export interface GrassTint { share: (en: any) => any; colour: readonly [number, 
  * Instance attributes: iPos (the plant's foot in the sage's frame, its yaw), iLod (first row, blades kept, how much
  * larger each kept blade is drawn and the narrowest leaf this view can show (one number: lod.ts packLod), the plant's scale), iTint (hue -1..1, value -1..1, share of stalks, the plant's height).
  */
-export function leafMaterial(lib: Library, U: SageUniforms, grassTint: GrassTint | null = null, grassReach = true): THREE.MeshLambertNodeMaterial {
+export function leafMaterial(lib: Library, U: SageUniforms, grassTint: GrassTint | null = null, grassReach = true, drift: DriftShade | null = null): THREE.MeshLambertNodeMaterial {
   // blades are single sheets: both faces are drawn, and both go into a shadow map whichever face an engine draws there
   const m = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide, shadowSide: THREE.DoubleSide });
   const slot = positionGeometry.x, corner = positionGeometry.y;
@@ -222,8 +259,8 @@ export function leafMaterial(lib: Library, U: SageUniforms, grassTint: GrassTint
   const grow = grow0.div(sqrt(float(1).sub(open)));
   // a spray, not a shard: how far this blade has turned into a card facing the eye (0: the blade as itself), and the
   // card's size, the radius of the circle inside its triangle in the plant's metres
-  const blob = smoothstep(BLOB0, BLOB1, grow0).mul(clamp(is(SAGE_LEAF).add(is(DRY_LEAF)).add(is(INNER_LEAF)).add(is(RABBIT_LEAF)), 0, 1));
-  const rIn = sqrt(len.mul(t1.w).mul(grow0).mul(grow0).div(BLOB_AREA));
+  const blob = smoothstep(BLOB0, BLOB1, grow0).mul(clamp(is(SAGE_LEAF).add(is(DRY_LEAF)).add(is(INNER_LEAF)).add(is(RABBIT_LEAF)).add(rabbitHeadSpray ? is(RABBIT_FLOWER) : float(0)), 0, 1));
+  const rIn = sqrt(len.mul(t1.w).mul(grow0).mul(grow0).div(BLOB_AREA)).mul(rabbitHeadSpray ? mix(float(1), float(rabbitHeadK), is(RABBIT_FLOWER)) : float(1));
   // (a stalk's second number is its own random, not a depth)
   const shown = clamp(keep.sub(slot).div(max(keep.mul(0.15), 1)), 0, 1).mul(mix(float(1), select(deep.greaterThan(iTint.z), float(0), float(1)), stalk));
   const depth = deep.mul(float(1).sub(stalk));
@@ -273,6 +310,16 @@ export function leafMaterial(lib: Library, U: SageUniforms, grassTint: GrassTint
   const flutter = bladeN.mul(tremble).mul(free).mul(len).mul(U.wind.z.mul(0.012)).mul(float(1).sub(stalk.mul(0.7))).mul(U.sway);
   const placed = still.add(swayOffset(U)(still, iPos.xyz, iTint.w, flex)).add(flutter);
   m.positionNode = placed;
+  // (site-3mi0) the drift wood's shade (drift-shade.ts, the bar's map of its sun shadow and contact shade on the
+  // ground) on a plant standing in it: each point read where the sun's ray through it meets the ground (its height
+  // over its foot carried back along the sun), in real (east, north): the sage's frame is x east, z south
+  const driftG = drift
+    ? (() => {
+        const hAbove = max(placed.y.sub(iPos.y), 0);
+        const g = placed.xz.sub(U.sun.xz.mul(hAbove.div(max(U.sun.y, 0.2))));
+        return vec2(g.x, g.y.negate()).toVarying('vSageDriftG');
+      })()
+    : null;
 
   // ---- shade and colour, worked out per vertex
   const eye = towardsEye(still);
@@ -423,6 +470,13 @@ export function leafMaterial(lib: Library, U: SageUniforms, grassTint: GrassTint
   // (each leaf of a card has its own lightness, as each blade of a spray has)
   m.colorNode = albedo.mul(warm).mul(sunReach).toVarying('vSageColour').mul(mix(float(1), own.mul(0.36).add(0.82), cut));
   m.aoNode = skyReach.div(sunReach).toVarying('vSageSky');
+  if (driftG) {
+    // the sun's share (direct light) through the colour, the sky's (the indirect, through ao) as its own
+    const ds = driftShadeAt(drift!, driftG, dFdx(driftG), dFdy(driftG));
+    const sunK = max(ds.x, 0.04);
+    m.colorNode = (m.colorNode as any).mul(sunK);
+    m.aoNode = (m.aoNode as any).mul(ds.y).div(sunK);
+  }
   return m;
 }
 

@@ -6,7 +6,8 @@
 //
 // Inside each folder it keeps, it keeps only the files content.json lists for
 // that photo (G3): the rendition sizes and, when a stack is declared, each
-// intermediate's file and sizes (/photos/<id>/stack/<n>/...). Every other entry
+// intermediate's file and sizes (/photos/<id>/stack/<n>/...); and those of its
+// crop, where src/arrangements/crops.json has one. Every other entry
 // (a stale width, an intermediate from an earlier stack, a stray file, a
 // symlink, a folder left empty) is removed and reported with the reason, in
 // local and publish builds alike. Which files ship is checked, not their bytes.
@@ -117,6 +118,21 @@ export function listedUrls(p) {
   return out;
 }
 
+/** The files of a photo's crop (src/components/room/arrange.ts; cut by tools/arrange/crops.py), as its own crop.json in
+ *  `dist` lists them; [] for a photo without one. */
+export function cropUrls(p, crops, dist) {
+  const c = crops[p.id];
+  if (!c) return [];
+  const at = `/${PHOTOS}/${p.id}/crop-${c.key}`;
+  let widths = null;
+  try {
+    widths = JSON.parse(readFileSync(join(dist, at, 'crop.json'), 'utf8')).widths;
+  } catch {
+    /* not cut: its first file is then reported missing */
+  }
+  return (widths ?? [0]).flatMap((w) => ['avif', 'webp'].map((x) => ({ url: `${at}/${w}.${x}`, what: 'crop' })));
+}
+
 // A listed file must be a plain path below its photo's folder: segments of letters, digits, '.', '_' and '-'
 // that start with a letter or digit, so no '.', '..', hidden name, empty segment, query or escape can move it.
 const PLAIN_REL = /^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/;
@@ -162,11 +178,13 @@ export function stageRenditions({ dist, photos, mode, policy, siteRoot = SITE_RO
   if (mode === 'publish') errors.push(...publishBlockers(policy, photos));
 
   // The files each allowed photo ships, relative to its folder, with what they are.
+  const cropsFile = join(siteRoot, 'src/arrangements/crops.json');
+  const crops = existsSync(cropsFile) ? JSON.parse(readFileSync(cropsFile, 'utf8')) : {};
   const listed = new Map();
   for (const p of allowed) {
     const files = new Map();
     const prefix = `/${PHOTOS}/${p.id}/`;
-    for (const { url, what } of listedUrls(p)) {
+    for (const { url, what } of [...listedUrls(p), ...cropUrls(p, crops, dist)]) {
       if (typeof url !== 'string' || !url.startsWith(prefix)) {
         errors.push(`${p.id}: ${what} ${url} is not under ${prefix}, so it cannot be staged with its photo`);
       } else if (!PLAIN_REL.test(url.slice(prefix.length))) {
