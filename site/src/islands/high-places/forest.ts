@@ -29,7 +29,7 @@ import type { Cut } from './cut';
 import { growInstances } from '../kit/plants/batch';
 import { coverOver, leafCoverage, type Env } from './light';
 import { ATLAS_PX, sharedLeafAtlas } from './near-atlas';
-import { surveyForest, CROWN_TINT, STAND_FLOOR, type ForestTree, type Trees } from './trees';
+import { surveyForest, stoodCrowns, CROWN_TINT, STAND_FLOOR, type ForestTree, type Trees } from './trees';
 import { growTree, LEAF_STRIDE, REF, SPECIES, VARIANTS, WOOD_STRIDE, type Grown, type Species } from './forest-grow';
 import { frameFrame, frameSize, GRID, TONE_MAX } from './forest-bake';
 
@@ -215,6 +215,7 @@ export async function createForest(cut: Cut, env: Env, ctx: IslandContext | null
   const species = new Uint8Array(n);
   /** world centre of the crown (x, y, z) and height, for the picking */
   const at = new Float32Array(n * 4);
+  const crowns = new Float32Array(n * 3);
   for (let k = 0; k < n; k++) {
     const q = list[k];
     const conifer = q.conifer;
@@ -226,6 +227,7 @@ export async function createForest(cut: Cut, env: Env, ctx: IslandContext | null
     // third of the grown tree's own proportions
     const wide = dims[k * 4] * 2 * (conifer ? 0.34 : 0.44) / 0.5;
     const sxz = Math.min(1.35 * sy, Math.max(0.75 * sy, wide / 2 / REF[sp].r));
+    crowns[k * 3] = q.x; crowns[k * 3 + 1] = q.z; crowns[k * 3 + 2] = sxz * REF[sp].r;
     const o2 = k * STRIDE;
     rows[o2] = foot[k * 4]; rows[o2 + 1] = foot[k * 4 + 1]; rows[o2 + 2] = foot[k * 4 + 2]; rows[o2 + 3] = hash(q.id * 0.37 + 0.11) * Math.PI * 2;
     rows[o2 + 4] = sy; rows[o2 + 5] = sxz; rows[o2 + 6] = vi; rows[o2 + 7] = conifer ? 0 : 1;
@@ -235,6 +237,8 @@ export async function createForest(cut: Cut, env: Env, ctx: IslandContext | null
     species[k] = vi;
     at[k * 4] = foot[k * 4]; at[k * 4 + 1] = foot[k * 4 + 1] + h * 0.6; at[k * 4 + 2] = foot[k * 4 + 2]; at[k * 4 + 3] = h;
   }
+
+  stoodCrowns.set(cut, crowns);
 
   // ---- the grid of cells, each with its trees and its tallest
   const x0 = -cut.W / 2, z0 = -cut.D / 2, gx = Math.ceil(cut.W / CELL), gz = Math.ceil(cut.D / CELL);
