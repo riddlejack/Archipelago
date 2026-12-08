@@ -52,6 +52,15 @@ export const WET_OFF = new Set((typeof location !== 'undefined' ? new URLSearchP
  *  its edge in height (4 mm: on the beach face's 1 in 20, about 8 cm either side). */
 const EDGE_TOP = 0.845;
 const EDGE_SOFT = 0.004;
+/** SHELF (December 3, Slate #486: "jagged edges that look like perfect staircases of the rock"): the band's dilation
+ *  reads the memory 1.2 to 3.8 m down the slope and 2.2 m to either side of it. On a rock's flat top (the platform at
+ *  the thin stack's foot, 2.31 m over the datum, sheer to the sea) the slope is nothing but in the heights' last 0.5 m
+ *  samples before the edge, where its direction is whole: those samples read the sea 2.4 m below them and were painted
+ *  wet, their outline the heights' own squares. No swash reaches ground as high (the highest cell of the beach the sea
+ *  wets: 1.41 m), so the dilation fades out over these heights (just under the rocks' flat tops: the damp sand among the
+ *  rubble, lower, keeps it). `?shelf2=0` as before. */
+const SHELF_FROM: [number, number] = [2.05, 2.25];
+const SHELF = typeof location === 'undefined' || new URLSearchParams(location.search).get('shelf2') !== '0';
 /** The band at all (1) or none (0), live: on the lab page `window.__wetBand.value`, so that a frame with and one
  *  without it are of one frozen sea (the edge's width is measured from their difference). */
 const BAND = uniform(1);
@@ -139,7 +148,9 @@ export function makeShore(ctx: IslandContext, r2 = false): (g: GroundInputs) => 
           const left: TslNode = sea.foamAt(xz.add(across.mul(2.2))).y;
           const right: TslNode = sea.foamAt(xz.sub(across.mul(2.2))).y;
           const above: TslNode = sea.foamAt(xz.sub(down.mul(1.6))).y;
-          const kept: TslNode = max(here, max(max(up, above), max(left, right)).mul(0.96)).toVar();
+          // (SHELF: not on ground no swash reaches, a rock's flat top over the sea)
+          const near: TslNode = max(max(up, above), max(left, right)).mul(0.96);
+          const kept: TslNode = max(here, SHELF ? near.mul(float(1).sub(smoothstep(SHELF_FROM[0], SHELF_FROM[1], g.height))) : near).toVar();
           // (not where the water still covers the cell: the memory is 1 there. The water's own height is not read, so the
           // ground's fragment stage keeps to WebGPU's sixteen sampled textures with the sea's foam field in it.)
           // (WebGL2: none. The cells' memory alone draws the film along the outline of the cells the solver still wets,

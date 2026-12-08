@@ -259,6 +259,9 @@ const FOAM_SEEN = 0.012;
 const FILM_LIFT = 0.06;
 const FILM_WALL = 0.6;
 const FILM_REACH = 3;
+/** SHELF: ground this far over the level no swash of the sea that draws at HALF (Australia's) reaches, metres: the
+ *  highest cell of its beach the sea wets is 1.55 over it, the highest water at the rock's sides 0.75. */
+const SHELF_REACH = 2;
 /** The net is drawn out along the way its water has come: the directions it is laid in (over a half turn), how
  *  many times longer than wide its drawn-out size is, the metres of travel under which the swell's own heading
  *  stands in for the water's, and how far the axis wanders from place to place, radians at the most. */
@@ -954,6 +957,15 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   // there by the drawn ground and the picture alike. A sea's swash runs up its beaches over the still level, so a sea
   // keeps the lift. ?stillsheet=lifted for before.
   const stillSheet = !ctx.def.water?.swell && !solver.R && ctx.query.get('stillsheet') !== 'lifted';
+  // SHELF (December 3, Slate #486: "jagged edges of water" on the flat top of the rock at the foot of Australia's thin
+  // stack, 2.45 m over the sea's level). A dry vertex within a lattice step of the water stood at its ground, and one
+  // with foam in reach FILM_LIFT over it, though the ground was a rock's top and the water metres under it: along the
+  // top's edge the sheet's triangles lay on the rock. They draw nothing there themselves (no water at the pixel), but
+  // HALF's read (the 'comp' draw) lays at their pixels whatever its target holds, and that target has no depth: seen
+  // from the land side, the light and the foam of the sea behind the rock, in patches cut by the lattice's triangles
+  // (gone with ?auwater=full; not there from above, where no sea lies behind). So with HALF (Australia alone has it) a
+  // dry vertex on ground more than SHELF_REACH over the level keeps half a metre under it. ?shelf2=0 for before.
+  const shelf = half && !solver.R && ctx.query.get('shelf2') !== '0';
   /** SHORE, the sheet's vertex (veil and light): where it stands. As `column`'s y, but no vertex within a lattice step
    *  of the water is tucked under the ground, and on a beach (ground a swash can reach, no wall) a vertex in or beside
    *  thin water stands at least SHEET_LIFT over its ground: the triangles between the lattice's vertices must never
@@ -974,7 +986,9 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     const reach: TslNode | number = solver.R ? solver.stillAt(ivec2(i, j)).add(FILM_REACH) : solver.level + FILM_REACH;
     const beach: TslNode = near.greaterThan(0.5).and(c.zC.lessThan(reach)).and(c.zC.sub(low).lessThan(FILM_WALL));
     // a dry vertex a lattice step from the water with no wet cell beside it: at its ground, as the beach's own
-    const base: TslNode = select(c.count.lessThan(0.5).and(near.greaterThan(0.5)), c.zC, c.y);
+    // (SHELF: not where no swash reaches: there it keeps under its ground)
+    const swashed: TslNode = shelf ? c.zC.lessThan(solver.level + SHELF_REACH) : c.zC.lessThan(reach);
+    const base: TslNode = select(shelf ? c.count.lessThan(0.5).and(near.greaterThan(0.5)).and(swashed) : c.count.lessThan(0.5).and(near.greaterThan(0.5)), c.zC, c.y);
     // (STILL SHEET: a dry vertex no higher than the water near it)
     const held = (y: TslNode): TslNode => (top ? select(c.wet.greaterThan(0.5), y, min(y, top)) : y);
     if (!fold) return held(select(beach, max(base, c.zC.add(SHEET_LIFT)), base));
@@ -983,7 +997,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     // cell a pixel of a triangle at this vertex can read through the B-spline, `stride` cells to the next vertex and
     // its support's visible half, a cell and a half, past it). Only such vertices read the foam.
     const foamy: TslNode = F(0).toVar();
-    If(near.lessThan(0.5).and(c.zC.lessThan(reach)).and(c.zC.sub(c.lowest).lessThan(FILM_WALL)), () => {
+    If(near.lessThan(0.5).and(swashed).and(c.zC.sub(c.lowest).lessThan(FILM_WALL)), () => {
       const R = stride + 1;
       for (let dj = -R; dj <= R; dj++) {
         for (let di = -R; di <= R; di++) {
