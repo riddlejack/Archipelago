@@ -6,6 +6,9 @@ Every island in this repository is built from national LiDAR/DEM elevation, Open
 
 [Six finished islands](#six-finished-islands) · [Run all six locally](#run-all-six-islands-locally) · [Build your own with an agent](#build-your-own-full-detail-island-with-a-coding-agent) · [Engine architecture](#engine-architecture) · [Sources and license](#sources-and-license)
 
+
+> **Commit history:** `main` is kept squashed for fast cloning; the full 2,678-commit scrubbed development history lives on the [`history`](../../tree/history) branch.
+
 ## Six finished islands
 
 Captured live from the WebGPU engine (`npm run islands`):
