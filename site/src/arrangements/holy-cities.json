@@ -1,6 +1,6 @@
 {
  "room": "holy-cities",
- "at": "2026-11-29T20:16:58-06:00",
+ "at": "2026-12-07T23:58:29-06:00",
  "sections": {
   "opener": [
    {
@@ -105,23 +105,22 @@
       "id": "rome-second-20250421-003"
      },
      {
-      "id": "rome-second-20250421-006"
-     },
-     {
       "id": "rome-second-20250421-005"
      }
     ],
     "maxVh": 1000.0
-   }
-  ],
-  "rome-street": [
-   {
-    "kind": "label",
-    "text": "Rome"
    },
    {
-    "kind": "photo",
-    "id": "rome-first-20250413-019"
+    "kind": "row",
+    "cells": [
+     {
+      "id": "rome-second-20250421-006"
+     },
+     {
+      "id": "rome-first-20250413-019"
+     }
+    ],
+    "maxVh": 1000.0
    }
   ],
   "florence": [
@@ -130,17 +129,13 @@
     "name": "duomo-pass"
    },
    {
-    "kind": "photo",
-    "id": "florence-20250215-009"
-   },
-   {
     "kind": "row",
     "cells": [
      {
       "id": "florence-20250215-010"
      },
      {
-      "id": "florence-20250215-008"
+      "id": "florence-20250215-009"
      }
     ],
     "maxVh": 1000.0
@@ -149,10 +144,13 @@
     "kind": "row",
     "cells": [
      {
-      "id": "florence-20250215-004"
+      "id": "florence-20250215-008"
      },
      {
       "id": "florence-20250215-006"
+     },
+     {
+      "id": "florence-20250215-004"
      }
     ],
     "maxVh": 1000.0

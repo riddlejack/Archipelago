@@ -52,10 +52,10 @@ export const LINES = {
   oldCityFoot: (): number => lastPhotoFoot('old-city'),
   /** The head of the palms track: by here the window is Rome's sky. */
   romeTop: (): number => docTop(document.querySelector('[data-hc-passage="palms"]')),
-  /** Rome's last photograph (the bridge at dusk's row) ends here. */
-  romeFoot: (): number => lastPhotoFoot('rome-street'),
+  /** Rome's last photograph ends here. */
+  romeFoot: (): number => lastPhotoFoot('april-21'),
   /** The Tiber's waterline: Rome's stone above it (Rome's module), water and then sky below it (the Tiber's). */
-  waterline: (): number => lastPhotoFoot('rome-street') + 0.3 * window.innerHeight,
+  waterline: (): number => lastPhotoFoot('april-21') + 0.3 * window.innerHeight,
   /** The head of the Duomo track: by here the window is Florence's sky. */
   florenceTop: (): number => docTop(document.querySelector('[data-hc-passage="duomo"]')),
   /** Florence's last photograph ends here; below it the wall's foot, its plinth, goes into Jerusalem's wall. */

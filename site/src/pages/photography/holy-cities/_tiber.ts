@@ -353,7 +353,7 @@ export function tiberGround(ctx: LightContext): LightHandle {
   const scroll = ctx.room.querySelector<HTMLElement>('.scroll');
   const florence = ctx.section('florence');
   const track = ctx.room.querySelector<HTMLElement>('[data-hc-passage="duomo"]');
-  if (!scroll || !florence || !track || !ctx.section('rome-street')) return none;
+  if (!scroll || !florence || !track || !ctx.section('april-21')) return none;
   const haze = flags.includes('haze');
   const forceStill = flags.includes('still');
   const num = (k: string) => (query.get(k) !== null && query.get(k) !== '' && Number.isFinite(Number(query.get(k))) ? Number(query.get(k)) : null);

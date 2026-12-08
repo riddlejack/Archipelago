@@ -135,7 +135,7 @@ export const HOLY_SECTIONS: Record<HolyPassage, string[]> = {
   palms: ['vatican'],
   dome: ['st-peters-dome'],
   april: ['april-21'],
-  street: ['rome-street'],
+  street: [],
   florence: ['florence'],
   fstreet: ['florence-street'],
   sepulchre: ['jerusalem', 'holy-sepulchre'],

@@ -175,10 +175,10 @@ export const ROWS: readonly Part[] = [
         heading: 'April 21',
         label: 'APRIL 21, 2025, THE DAY POPE FRANCIS DIED',
         rows: [
-          ['nunsRight', 'bronzeDoor', 'altarRelief'], // the nuns' second frame left the room (Jack, November 29)
+          ['nunsRight', 'altarRelief'], // the nuns' second frame left the room (Jack, November 29)
+          ['bronzeDoor', 'doorways'], // consolidated from rome-street (Jack, December 7)
         ],
       },
-      { anchor: 'rome-street', heading: 'Rome', label: null, rows: [['doorways']] }, // 13 April (the bridge at dusk left the room: Jack, November 27)
     ],
   },
   {
@@ -301,7 +301,7 @@ function rowItems(rows: RowGroup['rows']): RoomItem[] {
  */
 const BLACK: Oklch = { l: 0, c: 0, h: 0 };
 const ON_BLACK = new Set(['ending', 'colophon']);
-const LIGHT = new Set(['opener', 'vatican', 'palm-sunday', 'st-peters-dome', 'april-21', 'rome-street', 'florence', 'florence-street', 'western-wall', 'old-city']);
+const LIGHT = new Set(['opener', 'vatican', 'palm-sunday', 'st-peters-dome', 'april-21', 'florence', 'florence-street', 'western-wall', 'old-city']);
 /** The gap before a section where the ground changes, in vh (default 70): shorter where nothing is drawn in it (the
  *  Sepulchre's dark to the Wall's stone; Elsewhere's dark to the ending's black). Florence's into Jerusalem is 78 (it
  *  was Florence's into Elsewhere until October 9, 2026): the foot of the cathedral's wall stands in it, a dado of the

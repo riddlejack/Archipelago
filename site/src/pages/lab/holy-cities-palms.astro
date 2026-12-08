@@ -16,7 +16,7 @@ import { windWords } from '../photography/holy-cities/_palms-wind';
 import { PALMS_SCREENS } from '../photography/holy-cities/_palms';
 
 const byId = new Map(content.photos.map((p) => [p.id, p]));
-const ROME = ['palm-sunday', 'st-peters-dome', 'april-21', 'rome-street'];
+const ROME = ['palm-sunday', 'st-peters-dome', 'april-21'];
 const sections = ROWS.flatMap((p) => p.sections).filter((s) => ROME.includes(s.anchor));
 const built = sections.map((sec) => ({
   id: sec.anchor,
@@ -148,7 +148,7 @@ const wind = windWords(suns[PHOTO.cardinals].utc);
       const rail = document.querySelector<HTMLElement>('.rail')!;
       const first = document.querySelector<HTMLElement>(`[data-photo="${PALMS_FIRST}"]`)!;
       const april = document.querySelector<HTMLElement>('#april-21 .label') ?? document.querySelector<HTMLElement>('#april-21');
-      const street = document.querySelector<HTMLElement>('#rome-street')!;
+      const street = document.querySelector<HTMLElement>('#april-21')!;
       const images = [...document.querySelectorAll<HTMLElement>('[data-photo] img')];
       const suns = JSON.parse(host.dataset.suns ?? '{}');
 
