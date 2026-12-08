@@ -13,8 +13,9 @@
     "build": "npm run validate && PIPELINE_MODULE=pipeline.terrain ../pipeline/run.sh verify --out src/atmosphere/relief/generated && npm run check && ASTRO_TELEMETRY_DISABLED=1 astro build && node scripts/stage-renditions.mjs",
     "preview": "ASTRO_TELEMETRY_DISABLED=1 astro preview",
     "test": "node --test 'scripts/*.test.mjs'",
-    "starter": "vite --config vite.starter.config.ts",
-    "build:starter": "vite build --config vite.starter.config.ts"
+    "islands": "vite --config vite.viewer.config.ts",
+    "build:islands": "vite build --config vite.viewer.config.ts",
+    "islands:restore": "node scripts/restore-islands.mjs"
   },
   "dependencies": {
     "astro": "^7.3.5",

@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
-    <title>Archipelago — Real-Terrain Island Engine</title>
+    <title>Archipelago — Real-Terrain 3D Islands</title>
     <style>
       html,
       body {
@@ -40,16 +40,22 @@
         pointer-events: none;
         z-index: 10;
       }
+      .hud[hidden],
+      .hint[hidden] {
+        display: none;
+      }
       .meta h1 {
         margin: 0;
         font-size: 20px;
         font-weight: 600;
         letter-spacing: -0.02em;
+        text-shadow: 0 1px 12px rgba(0, 0, 0, 0.45);
       }
       .meta p {
         margin: 4px 0 0;
         font-size: 13px;
-        color: rgba(243, 240, 234, 0.72);
+        color: rgba(243, 240, 234, 0.78);
+        text-shadow: 0 1px 10px rgba(0, 0, 0, 0.45);
       }
       .switcher {
         display: flex;
@@ -57,12 +63,13 @@
         gap: 8px;
         justify-content: flex-end;
         pointer-events: auto;
+        max-width: 64%;
       }
       .switcher button {
         appearance: none;
-        border: 1px solid rgba(243, 240, 234, 0.22);
-        background: rgba(15, 18, 24, 0.65);
-        color: rgba(243, 240, 234, 0.85);
+        border: 1px solid rgba(243, 240, 234, 0.24);
+        background: rgba(15, 18, 24, 0.62);
+        color: rgba(243, 240, 234, 0.88);
         padding: 6px 12px;
         border-radius: 999px;
         font-size: 12px;
@@ -71,7 +78,7 @@
         transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
       }
       .switcher button:hover {
-        border-color: rgba(243, 240, 234, 0.5);
+        border-color: rgba(243, 240, 234, 0.55);
         color: #ffffff;
       }
       .switcher button.active {
@@ -80,27 +87,63 @@
         color: #0b0d10;
         font-weight: 600;
       }
+      .notice {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        z-index: 20;
+        pointer-events: none;
+      }
+      .notice[hidden] {
+        display: none;
+      }
+      .notice-card {
+        pointer-events: auto;
+        max-width: 460px;
+        padding: 20px 24px;
+        border-radius: 12px;
+        background: rgba(15, 18, 24, 0.9);
+        border: 1px solid rgba(243, 240, 234, 0.2);
+        backdrop-filter: blur(12px);
+        line-height: 1.5;
+        font-size: 14px;
+      }
+      .notice-card code {
+        display: inline-block;
+        padding: 2px 6px;
+        border-radius: 4px;
+        background: rgba(243, 240, 234, 0.12);
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 12.5px;
+      }
       .hint {
         position: fixed;
         bottom: 18px;
         left: 24px;
         font-size: 12px;
-        color: rgba(243, 240, 234, 0.56);
+        color: rgba(243, 240, 234, 0.6);
         pointer-events: none;
         z-index: 10;
+        text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
       }
     </style>
   </head>
   <body>
-    <div class="hud">
+    <div class="hud" id="hud">
       <div class="meta">
         <h1 id="title">Archipelago</h1>
         <p id="subtitle">Loading real terrain...</p>
       </div>
       <nav class="switcher" id="switcher" aria-label="Islands"></nav>
     </div>
+    <div class="notice" id="notice" hidden>
+      <div class="notice-card" id="notice-text"></div>
+    </div>
     <div id="island"></div>
-    <div class="hint">Drag to orbit · Scroll to zoom · Right-drag or WASD to move</div>
-    <script type="module" src="/src/islands/starter-app.ts"></script>
+    <div class="hint" id="hint">Drag to orbit · Scroll to zoom · Right-drag or WASD to move</div>
+    <script type="module" src="/src/islands/viewer-app.ts"></script>
   </body>
 </html>
