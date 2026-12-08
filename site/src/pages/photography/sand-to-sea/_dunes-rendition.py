@@ -2,24 +2,24 @@
 
 Run from the repo root:  PYTHONPATH=. pipeline/.venv/bin/python site/src/pages/photography/sand-to-sea/_dunes-rendition.py
 
-DSC_5107 is the near-twin of DSC_5106 that Jack marked Skip for the gallery, so it is not in the content set and the
-pipeline writes no renditions of it. The passage draws on it all the same (the brief: "Ground is DSC_5107"), so this
-script makes its renditions the way the pipeline makes a photograph's: straight from the archive original, resized
-(Lanczos), sRGB, into site/public/photos/sand-to-sea/ (ignored by git like every rendition: photographs never enter
-git). The whole frame, uncropped: the scene's ground map (lab/_sand-to-sea-ground.ts PHOTO, 5568 x 3132) is laid over it.
+DSC_5107 is the near-twin of DSC_5106. The passage draws on it (the brief: "Ground is DSC_5107"), so this script makes
+its renditions the way the pipeline makes a photograph's: straight from the original, resized (Lanczos), sRGB, into
+site/public/photos/sand-to-sea/ (ignored by git like every rendition: photographs never enter git). Since November 29,
+2026 the original is Jack's edit from his final album (his archive export until then): the same frame to the pixel,
+brighter (the sand's lit face 212 161 92 to 233 176 102, the top edge's sky 223 229 225 to 236 241 236). The whole
+frame, uncropped: the scene's ground map (lab/_sand-to-sea-ground.ts PHOTO, 5568 x 3132) is laid over it.
 Widths: 1100 (phones' still), 2200, 4400 (a 2000 px window at 2x).
 """
-from pathlib import Path
 
 from PIL import Image, ImageOps
 
 from pipeline import paths
 
-SOURCE = "By Location/2025 Abroad/Morocco/2025-04-03/DSC_5107__A94EC861-2C11-4E08-B632-43659C62751C.jpg"
+SOURCE = "@exports/site-final-2026-11-29/DSC_5107.jpg"
 WIDTHS = (1100, 2200, 4400)
 EXPECT = (5568, 3132)
 
-src = Path(paths.DEFAULT_ARCHIVE) / SOURCE
+src = paths.source_path(paths.DEFAULT_ARCHIVE, SOURCE)
 out = paths.DEFAULT_RENDITIONS_DIR / "sand-to-sea"
 out.mkdir(parents=True, exist_ok=True)
 im = ImageOps.exif_transpose(Image.open(src))

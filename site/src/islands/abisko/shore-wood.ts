@@ -20,6 +20,7 @@ import type { IslandContext } from '../types';
 import woodDoc from './data/wood.json';
 import type { Env } from './env';
 import type { Terrain } from './terrain';
+import { pineAt } from './tree-trace';
 import { growBirch, type Twig } from './tree-birch';
 import { ribbonGeometry, tubeGeometry } from './tree-geo';
 import { mulberry, type Tube } from './tree-grow';
@@ -155,7 +156,7 @@ export function mountShoreWood(ctx: IslandContext, terrain: Terrain, env: Env): 
   const origin = doc.origin ?? { x: 0, z: 0 };
   const mask = woodMask(woodDoc as WoodMaskDoc, origin);
   const plants = placeWood(
-    { size: terrain.size, origin, vantage: doc.vantage, rects: doc.band.rects, heightAt: terrain.heightAt, shoreAt: terrain.shoreAt, insideInset: outer.insideInset },
+    { size: terrain.size, origin, vantage: pineAt(doc.vantage), rects: doc.band.rects, heightAt: terrain.heightAt, shoreAt: terrain.shoreAt, insideInset: outer.insideInset },
     mask, KINDS, env.tier >= 3 ? 0.6 : 1,
   );
   const kinds = KINDS.map(growKind);

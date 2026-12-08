@@ -16,11 +16,20 @@
 // its inks, and the side its names stand on (data-names), so its breath of a veil is the one toward that ink.
 const lin = (c: number): number => { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
 export const lum = (r: number, g: number, b: number): number => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+/** (site-z6x7) the frame's colour (_Wyoming.astro --wy-frame: sage by default, ?wyframe=), as rgb 0-255 */
+export function frameRGB(): [number, number, number] {
+  const v = getComputedStyle(document.documentElement).getPropertyValue('--wy-frame').trim();
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(v);
+  return m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : [96, 110, 87];
+}
 
 export interface Band { top: number; h: number; lo: number; hi: number; sl: number; sd: number; mean: [number, number, number] }
 
-export const LIGHT = { ink: '#fdfbf3', muted: '#f1ede0', accent: '#fbf3d6', y: 0.96, ym: 0.84 };
-export const DARK = { ink: '#0b0c08', muted: '#17180f', accent: '#11150a', y: 0.004, ym: 0.009 };
+// (site-gi44, November 6, 2026) each ink's halo over the river (_page.ts, _Wyoming.astro [data-wy-halo]): a glyph-tight
+// ring in the opposite tone, as a map's labels have over its imagery: the light ink's the river's deep blue-black, the
+// dark ink's the bar's pale stone. It is drawn only while the rail's block stands over the river.
+export const LIGHT = { ink: '#fdfbf3', muted: '#f1ede0', accent: '#fbf3d6', y: 0.96, ym: 0.84, halo: 'rgb(13 21 25 / 0.94)' };
+export const DARK = { ink: '#0b0c08', muted: '#17180f', accent: '#11150a', y: 0.004, ym: 0.009, halo: 'rgb(238 234 222 / 0.94)' };
 
 let scratch: CanvasRenderingContext2D | null = null;
 /** The band of a source's region (source px), read at about a quarter size. */
@@ -52,15 +61,25 @@ export function createInks(rail: HTMLElement, card?: HTMLElement | null): { add:
   const bands = new Map<number, Band>();
   let cover: Band | null = null, covering = true, polarity: 'light' | 'dark' | '' = '';
   let water: (() => number | null) | null = null;
+  let ground = '';
   const state = { polarity: '' as string, lo: 0, hi: 0, light: 0, dark: 0, keeps: 0, keepsMuted: 0, shareLight: 0, shareDark: 0, deep: null as number | null, bands };
   const update = (): void => {
     // (not window.innerHeight: while the ground's strips are drawn lab/_wyoming-room.ts tells the engine the window is a
     // strip tall by answering for that property)
     const y0 = window.scrollY, y1 = y0 + document.documentElement.clientHeight;
     let lo = 1, hi = 0, n = 0, sl = 0, sd = 0;
+    const mean = [0, 0, 0];
     if (covering && cover) { lo = cover.lo; hi = cover.hi; sl = cover.sl; sd = cover.sd; n = 1; }
-    else for (const b of bands.values()) if (b.top < y1 && b.top + b.h > y0) { lo = Math.min(lo, b.lo); hi = Math.max(hi, b.hi); sl += b.sl; sd += b.sd; n++; }
+    else for (const b of bands.values()) if (b.top < y1 && b.top + b.h > y0) { lo = Math.min(lo, b.lo); hi = Math.max(hi, b.hi); sl += b.sl; sd += b.sd; n++; if (b.mean) for (let i = 0; i < 3; i++) mean[i] += b.mean[i]; }
     if (!n) return;
+    // (N43) the ground's own tone under the words, for the halo over the ride (_page.ts railHalo 'ride'): the band's
+    // mean, lifted a little toward the dust's highlights; the pale stone where the ground is too dark to ring the dark
+    // ink at 4.5:1
+    if (!(covering && cover)) {
+      const m = mean.map((c) => Math.round(Math.min(255, (c / n) * 1.06 + 6)));
+      const tone = lum(m[0], m[1], m[2]) >= 0.22 ? `rgb(${m[0]} ${m[1]} ${m[2]} / 0.92)` : DARK.halo;
+      if (tone !== ground) { ground = tone; for (const el of card ? [rail, card] : [rail]) el.style.setProperty('--wy-ground', tone); }
+    }
     sl /= n; sd /= n;
     const light = (LIGHT.ym + 0.05) / (hi + 0.05), dark = (lo + 0.05) / (DARK.ym + 0.05);
     let want = polarity;
@@ -80,6 +99,7 @@ export function createInks(rail: HTMLElement, card?: HTMLElement | null): { add:
       el.style.setProperty('--ink', k.ink);
       el.style.setProperty('--ink-muted', k.muted);
       el.style.setProperty('--accent', k.accent);
+      el.style.setProperty('--wy-halo', k.halo);
     }
     rail.dataset.wyInk = want;
     // (over the river _page.ts may have inked the card's names one by one, and says their side itself)

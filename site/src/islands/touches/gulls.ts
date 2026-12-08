@@ -47,11 +47,12 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cos, cross, float, floor, fract, ivec2, max, mix, mod, normalLocal, normalize,
-  positionLocal, positionWorld, screenSize, select, sign, sin, smoothstep, step, textureLoad, uniform, varying, vec2, vec3, vec4,
+  positionLocal, positionWorld, screenCoordinate, screenSize, select, sign, sin, smoothstep, step, textureLoad, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { IslandContext } from '../types';
 import { touchOn } from './switch';
 import { floorShedOn } from '../governor';
+import { createGullTracks, type Print } from './gull-tracks';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -105,8 +106,15 @@ export interface GullsOptions {
   /** birds on the sand: where each stands (world x, z); the island's own sand relief laid into its ground's
    *  geometry near the camera (metres at x, z), with the metres a device pixel at the ground over which the ground
    *  takes it (all of it under the first, none past the second); the loop's length, s */
-  standing?: { spots: [number, number][]; drift?: { at: (x: number, z: number) => number; fade: [number, number] }; period?: number };
+  standing?: { spots: [number, number][]; drift?: { at: (x: number, z: number) => number; fade: [number, number] }; period?: number;
+    /** each step prints a track into the sand where the foot lands (gull-tracks.ts) */
+    tracks?: boolean };
   seed?: number;
+  /** more fliers after the island's own `count` (Mallorca, November 6: three more, Jack: "Maybe if we could add a
+   *  couple more birds"): placed from a seed of their own, so the first `count` fly exactly as before (as an intro
+   *  film recorded them), and drawn only as much as `fade` says (0 to 1, a dissolve: they come in with the island's
+   *  other new life after the film's hand-over) */
+  extra?: { count: number; fade?: { value: number } };
 }
 
 export interface Gulls {
@@ -1183,6 +1191,17 @@ export function createGulls(ctx: IslandContext, o: GullsOptions): Gulls | null {
     const sm = ss[ss.length - 1].s;
     for (let i = 0; i < nSurf; i++) loops.push(flyLoop(ctx, ss, o, rand, 90 + ((i + 0.3 + rand() * 0.4) / nSurf) * (sm - 180), null, true));
   }
+  // the extra fliers: after the island's own (and its surf birds), from their own seed
+  // (?gulls=<n> sets the whole count: no extras then)
+  const nExtra = sw && Number.isFinite(Number(sw)) ? 0 : Math.max(0, Math.round(o.extra?.count ?? 0));
+  if (nExtra > 0) {
+    const rand2 = rng((o.seed ?? 1663) + 7919);
+    for (let i = 0; i < nExtra; i++) {
+      const lo = 75, hi = smax - 75;
+      const sc = lo + ((i + 0.5 + (rand2() - 0.5) * 0.4) / nExtra) * (hi - lo);
+      loops.push(flyLoop(ctx, st, o, rand2, Math.min(hi, Math.max(lo, sc)), null));
+    }
+  }
   // the standing birds, after the fliers
   const spots = o.standing?.spots ?? [];
   const drift = o.standing?.drift?.at ?? (() => 0);
@@ -1208,7 +1227,7 @@ export function createGulls(ctx: IslandContext, o: GullsOptions): Gulls | null {
   loops.forEach((l, i) => {
     bird.set([i, l.period, rand() * l.period, o.species.beatHz * (0.93 + rand() * 0.14)], i * 4);
     // (z: 1 for a bird on the sand, which draws the standing body, its closed tail and short legs)
-    bird2.set([rand() * 6.283, rand() * 6.283, i >= nFly ? 1 : 0, 0], i * 4);
+    bird2.set([rand() * 6.283, rand() * 6.283, i >= nFly ? 1 : 0, i >= nFly - nExtra && i < nFly ? 1 : 0], i * 4);
   });
   geo.setAttribute('aBird', new THREE.InstancedBufferAttribute(bird, 4));
   geo.setAttribute('aBird2', new THREE.InstancedBufferAttribute(bird2, 4));
@@ -1259,7 +1278,12 @@ export function createGulls(ctx: IslandContext, o: GullsOptions): Gulls | null {
   }
   {
     const hx = ctx.slab.width / 2, hz = ctx.slab.depth / 2;
-    mat.maskNode = abs(positionWorld.x).lessThan(hx).and(abs(positionWorld.z).lessThan(hz));
+    const inSlab = abs(positionWorld.x).lessThan(hx).and(abs(positionWorld.z).lessThan(hz));
+    // (an extra flier, aBird2.w 1, dissolves in with `extra.fade`: a fixed screen pattern, each pixel in once)
+    const fadeU = o.extra?.fade ? (o.extra.fade as N) : null;
+    mat.maskNode = fadeU
+      ? inSlab.and((attribute('aBird2', 'vec4') as N).w.lessThan(0.5).or(fract(fract(screenCoordinate.x.mul(0.06711056).add(screenCoordinate.y.mul(0.00583715))).mul(52.9829189)).lessThan(fadeU)))
+      : inSlab;
   }
   const STRIDE = (1.2 * STEP_M * (o.species.span / 0.93)) / k;
   const place = Fn(() => {
@@ -1399,6 +1423,7 @@ export function createGulls(ctx: IslandContext, o: GullsOptions): Gulls | null {
   ctx.onDispose(() => { geo.dispose(); base.dispose(); mat.dispose(); });
 
   // ---- the standing birds' soft shadows on the sand: under the body, and the sun's (if the sun reaches the spot)
+  const lits: number[] = [];
   if (spots.length) {
     const sg2 = new THREE.InstancedBufferGeometry();
     sg2.setIndex([0, 2, 1, 0, 3, 2]); // (facing up)
@@ -1415,6 +1440,7 @@ export function createGulls(ctx: IslandContext, o: GullsOptions): Gulls | null {
         if (ctx.heightAt(x, z) > y0 + (d * L.y) / Lh) lit = 0;
       }
       const i = nFly + j;
+      lits[j] = lit;
       sb.set([i, loops[i].period, bird[i * 4 + 2], lit], j * 4);
     });
     sg2.setAttribute('aBird', new THREE.InstancedBufferAttribute(sb, 4));
@@ -1459,6 +1485,19 @@ export function createGulls(ctx: IslandContext, o: GullsOptions): Gulls | null {
     ctx.onDispose(() => { sg2.dispose(); smat.dispose(); });
   }
 
+  // ---- the standing birds' footprints (gull-tracks.ts)
+  let tracks: { mesh: THREE.Mesh; prints: Print[] } | null = null;
+  if (spots.length && o.standing?.tracks) {
+    tracks = createGullTracks(ctx, {
+      birds: spots.map((_, j) => {
+        const l = loops[nFly + j];
+        return { period: l.period, t0: bird[(nFly + j) * 4 + 2], A: l.A, B: l.B, C: l.C, D: l.D, lit: lits[j] ?? 1 };
+      }),
+      samples: S, stride: STRIDE * k, side: 0.034 * k, drift, fade, time: uTime,
+    });
+    standing.push(tracks.mesh);
+  }
+
   if (floorShedOn(q, 'touches')) {
     const stand = (on: boolean): void => standing.forEach((m) => (m.visible = !on));
     stand(ctx.governor.floor);
@@ -1495,6 +1534,7 @@ export function createGulls(ctx: IslandContext, o: GullsOptions): Gulls | null {
     },
   };
   // (for the lab and the checks: where each bird is)
-  (globalThis as any).__gulls = Object.assign(Object.create(gulls), { camera: ctx.camera });
+  (globalThis as any).__gulls = Object.assign(Object.create(gulls), { camera: ctx.camera,
+    prints: tracks ? { list: tracks.prints, t0: spots.map((_, j) => bird[(nFly + j) * 4 + 2]), period: spots.map((_, j) => loops[nFly + j].period) } : null });
   return gulls;
 }

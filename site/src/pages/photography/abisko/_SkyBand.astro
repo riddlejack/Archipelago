@@ -3,14 +3,20 @@
 // over the skyline computed from the DEM (both drawn by _night.ts on the room's fixed sky layer, behind the
 // page, with the skyline held at one height on screen). The band itself is empty space over that sky.
 //
-// kind "loop": the opening of "The lights" (Jack, October 1), in two beats over the full-screen sky. Beat
+// kind "loop": the sky of "The lights" (Jack, October 1), under its photographs since November 24, 2026 (Slate
+// photo-film #363), in two beats over the full-screen sky. Beat
 // one, the title: "The lights" and one block of text, held in the upper left for about a screen while the
 // sky replays the night of 20 March on its own. Beat two: the title leaves and the four-night scrubber rises
 // low on the screen with one line above it (drag, keys, play and pause, the storm button, the readout), for
-// about a screen of sky, skyline and scrubber alone; then the photographs. The beat is set from the scroll
+// about a screen of sky, skyline and scrubber alone; then the cloud bank into the day. The beat is set from the scroll
 // by the script below (data-beat).
 // kind "ending": the room's last image; the storm night replays on a slow loop by itself, with one quiet
-// line low on the screen and a link back up to the scrubber.
+// line low on the screen. ?endsky= (November 6, 2026; the proxy: "Drag the night yourself" glided about 17,000 px back
+// up through the room; Jack on a trip: "the animation is really violent."):
+//   drag    (the default) the ending's own sky takes the drag where it is (_night.ts endHand): "Drag across the sky to
+//           replay it yourself", the cursor a hand; where the sky is still (reduced motion, phones) the link below.
+//   cut     the link back up to the scrubber, "Drag the night yourself", jumping there at once.
+//   rewind  that link as it was, gliding back up through the room.
 // Under reduced motion and on phones _night.ts draws one still frame into the band's own canvas instead,
 // the title and the scrubber are both simply there, and the scrubber's preset minutes redraw the still.
 import kp from '../../../atmosphere/records/generated/abisko/kp.json';
@@ -64,16 +70,16 @@ const gAtMs = (ms: number) => {
 };
 const stormBand = kpMax ? { x0: sx(gAtMs(kpStart)), x1: sx(gAtMs(kpStart + 3 * 3600000)) } : null;
 // the headlamp photographs, the only night frames with a real time: a tick each
-const lamps = content.photos.filter((p) => [PHOTO.dig, PHOTO.headlamps, PHOTO.red].includes(p.id as never) && p.time.correction_source !== 'none');
+const lamps = content.photos.filter((p) => [PHOTO.dig, PHOTO.headlamps].includes(p.id as never) && p.time.correction_source !== 'none');
 const lampGs = [...new Set(lamps.map((p) => Math.round(gAtMsOn('2025-03-20', Date.parse(p.time.corrected_utc)))))];
 function gAtMsOn(night: string, ms: number) {
   return toG(night, (ms - signalOf(night).start) / 60000);
 }
 const presets = [
-  { g: gOf('2025-03-20', '22:20'), label: '20 March, 22:20' },
+  { g: gOf('2025-03-20', '22:20'), label: 'March 20, 22:20' },
   { g: storm, label: `The storm, ${dateOfG(storm)}, ${clockOfG(storm)}` },
-  { g: gOf('2025-03-22', '23:30'), label: '22 March, 23:30' },
-  { g: gOf('2025-03-23', '01:40'), label: '24 March, 01:40' },
+  { g: gOf('2025-03-22', '23:30'), label: 'March 22, 23:30' },
+  { g: gOf('2025-03-23', '01:40'), label: 'March 24, 01:40' },
 ];
 const stormText = kpMax ? `The strongest storm of the trip, Kp ${kpMax.kp_thirds}` : 'The strongest storm of the trip';
 void RECORDS;
@@ -119,7 +125,7 @@ void RECORDS;
               data-scrub-track
               role="slider"
               tabindex="0"
-              aria-label="Minute of the four nights to replay, 20 to 24 March 2025"
+              aria-label="Minute of the four nights to replay, March 20 to 24, 2025"
               aria-valuemin="0"
               aria-valuemax={G_MAX}
               aria-valuenow={Math.round(g0)}
@@ -143,9 +149,11 @@ void RECORDS;
       </>
     ) : (
       <div class="band__cap band__cap--end" data-band-cap>
-        <p class="band__say band__say--end">The night of 21 March, the strongest storm of the trip, replaying.</p>
-        <p class="band__back"><a href="#lights-scrub" data-band-back>Drag the night yourself</a></p>
+        <p class="band__say band__say--end">The night of March 21, the strongest storm of the trip, replaying.</p>
+        <p class="band__back band__back--drag" aria-hidden="true">Drag across the sky to replay it yourself.</p>
+        <p class="band__back band__back--link"><a href="#lights-scrub" data-band-back>Drag the night yourself</a></p>
       </div>
+      <div class="band__drag" data-band-drag role="slider" tabindex="0" aria-label="The night of March 21, replaying: drag across the sky, or use the arrow keys, to replay it yourself"></div>
     )
   }
 </div>
@@ -200,16 +208,21 @@ void RECORDS;
     if ('ResizeObserver' in window) new ResizeObserver(() => (measure(), beat())).observe(document.body);
   }
 
-  // "Drag the night yourself": back up to the scrubber, smoothly, to the middle of beat two.
+  // The ending's line (?endsky=, the head of this file): drag (the default) is the sky's own, _night.ts; the link back
+  // up to the scrubber's beat two jumps there (cut, and drag's fallback on a still sky) or glides (rewind).
+  const endBand = document.querySelector<HTMLElement>('[data-sky-band="ending"]');
+  const endSky = ((q) => (q === 'cut' || q === 'rewind' ? q : 'drag'))(new URLSearchParams(location.search).get('endsky'));
+  if (endBand) endBand.dataset.endsky = endSky;
   document.querySelector<HTMLAnchorElement>('[data-band-back]')?.addEventListener('click', (e) => {
     if (!band) return;
     e.preventDefault();
     const still = matchMedia('(prefers-reduced-motion: reduce), (max-width: 767px)').matches;
     const y = band.getBoundingClientRect().top + window.scrollY + (still ? band.offsetHeight - window.innerHeight : window.innerHeight * 0.85);
-    window.scrollTo({ top: Math.max(0, y), behavior: still ? 'auto' : 'smooth' });
+    const glide = endSky === 'rewind' && !still;
+    window.scrollTo({ top: Math.max(0, y), behavior: glide ? 'smooth' : ('instant' as ScrollBehavior) });
     const track = band.querySelector<HTMLElement>('[data-scrub-track]');
     // the slider takes the focus once the page is there, for the keyboard
-    window.setTimeout(() => track?.focus({ preventScroll: true }), still ? 0 : 1200);
+    window.setTimeout(() => track?.focus({ preventScroll: true }), glide ? 1200 : 0);
   });
 
   // "How?" opens and closes About this sky in the rail (the panel's own summary and Escape close it too;
@@ -327,6 +340,41 @@ void RECORDS;
   /* the ending: one quiet line and the way back up */
   .band__cap--end {
     gap: 6px;
+  }
+  /* The ending's sky in the hand (?endsky=drag, the default): a surface over the band, under its words, that takes a
+     sideways drag (a vertical swipe still scrolls the page); shown with its line only where the sky is live
+     (data-end-hand, _night.ts), else the link back up. */
+  .band__drag {
+    display: none;
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: auto;
+    cursor: grab;
+    touch-action: pan-y;
+    outline: none;
+  }
+  .band__drag[data-dragging] {
+    cursor: grabbing;
+  }
+  .band__drag:focus-visible {
+    box-shadow: inset 0 0 0 1.5px rgba(201, 255, 217, 0.45);
+  }
+  .band--ending .band__cap {
+    z-index: 1;
+  }
+  .band--ending[data-endsky='drag'][data-end-hand] .band__cap {
+    pointer-events: none;
+  }
+  .band__back--drag {
+    display: none;
+  }
+  .band--ending[data-endsky='drag'][data-end-hand] .band__drag,
+  .band--ending[data-endsky='drag'][data-end-hand] .band__back--drag {
+    display: block;
+  }
+  .band--ending[data-endsky='drag'][data-end-hand] .band__back--link {
+    display: none;
   }
   .band__back {
     font: 400 12px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);

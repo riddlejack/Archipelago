@@ -38,6 +38,23 @@ import { ladderScales } from './governor';
 const DROP_MS = 10000;
 /** The sets' total against the set of the start scale, past which unwanted sets are dropped. */
 const DROP_OVER = 1.5;
+/**
+ * BEHIND A CLIMB (November 10, 2026, the low-end plan's L3). A start at the floor (a phone's) holds a tiny set, so the
+ * sets made on the way up all stayed (DROP_OVER of almost nothing is passed at once, but each waited DROP_MS): six or
+ * seven alive 15 s in, 258 MB counted on a phone where three serve. A set not wanted that is smaller than the set in
+ * force (left behind by a climb: two tiers or more below it) is dropped once it has gone unused for DROP_BELOW_MS,
+ * whatever the total; a set not wanted above the one in force keeps the old rule (a step down from the top is the
+ * likelier one). A dropped set is made again a slice a frame before it is wanted, as any; a step of two tiers down
+ * that lands on one finishes it at once (counted `late`), as before. Nothing drawn changes. ?climbdrop=off: as before.
+ */
+const DROP_BELOW_MS = 2000;
+const CLIMB_DROP = (() => {
+  try {
+    return new URLSearchParams(location.search).get('climbdrop') !== 'off';
+  } catch {
+    return true;
+  }
+})();
 /** The slices of a set's making: colour, depth, first clear, viewport copies. */
 const STEPS = 4;
 const STEP_NAMES = ['colour', 'depth', 'clear', 'copies'];
@@ -342,7 +359,8 @@ export function passTargets(renderer: WebGPURenderer, sp: unknown, storeColour: 
     const now = performance.now();
     for (const [key, s] of [...sets]) {
       if (s === cur || wanted.has(key)) continue;
-      if (!ladder.has(key) || (total > DROP_OVER * base && now - s.used > DROP_MS)) {
+      const behind = CLIMB_DROP && s.w * s.h < cur.w * cur.h && now - s.used > DROP_BELOW_MS;
+      if (!ladder.has(key) || behind || (total > DROP_OVER * base && now - s.used > DROP_MS)) {
         total -= bytes(s);
         dropSet(s);
       }

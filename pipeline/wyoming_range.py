@@ -1003,7 +1003,7 @@ STRETCH_ROWS = {
         "hold": 9,
         "spans": [
             ("wyoming-20250809-003", "IMG_3241", 1140, 0, 960, 0.34),
-            ("wyoming-20250808-001", "IMG_2375", 1182, 160, 2760, 0.66),
+            ("wyoming-20250808-001", "IMG_2375", 1243, 160, 2760, 0.66),  # 1182 of the old 16:9 frame (3:2 since Nov 27)
         ],
     },
     "ridge": {
@@ -1053,7 +1053,7 @@ STRETCH_TREES_STRIPS = [
     ("wyoming-20250811-009", "IMG_3263", 0.00, 0.45, 0.02, 0.415, True),
     ("wyoming-20250811-007", "DSC_8667", 0.40, 1.00, 0.36, 0.545, False),
     ("wyoming-20250811-006", "DSC_8659", 0.00, 1.00, 0.25, 0.485, False),
-    ("wyoming-20250808-001", "IMG_2375", 0.52, 1.00, 0.40, 0.535, True),
+    ("wyoming-20250808-001", "IMG_2375", 0.52, 1.00, 0.366146, 0.480052, True),  # the 16:9 frame's 0.40 to 0.535
     ("wyoming-20250811-009", "IMG_3263", 0.55, 0.86, 0.02, 0.415, True),
 ]
 TREES_OVERLAP = 44  # neighbouring strips overlap by this many texels: where they do, the one with more tree shows

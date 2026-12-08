@@ -123,6 +123,8 @@ export interface Group {
   stopY: number;
   /** pinned for a debug capture: no healing */
   pinned: boolean;
+  /** the ghost pointer's (components/room/ghost.ts): drawn at half strength, gone soon after the pointer */
+  ghost: boolean;
 }
 
 const CELL = 24;
@@ -133,6 +135,11 @@ const MAX_GROUPS = 20;
 const LINGER: Record<Kind, number> = { click: 14, dwell: 11, trail: 9 };
 export const HEAL_S = 6;
 const FAST_S = 1.4;
+/** a ghost's fracture (Jack, November 5, 2026: "a ghost crack that kind of vanishes quicker than a normal crack from
+ *  someone would, or maybe it's at like half opacity"): it lingers GHOST_LINGER s after its last growth, not LINGER's
+ *  9 to 14, and heals over GHOST_HEAL_S, not HEAL_S */
+const GHOST_LINGER = 2.2;
+const GHOST_HEAL_S = 2.4;
 /** energy (s of dwell) at which each next primary appears */
 const DWELL_PRIM = [0, 0.18, 0.5, 0.95, 1.5, 2.2, 3.1, 4.2];
 /** feathering levels: by energy for a dwell, by seconds since birth for a click */
@@ -157,6 +164,8 @@ export class Network {
   private counter = 0;
   /** the clock mixed into seeds (a debug capture fixes it) */
   seedClock: () => number = () => performance.now();
+  /** fractures begun while this is set are the ghost pointer's (Group.ghost) */
+  ghosting = false;
 
   /** The ice's extent (document px). Clears the network. */
   setBounds(x0: number, y0: number, x1: number, y1: number, S: number) {
@@ -347,6 +356,7 @@ export class Network {
       stopX: NaN,
       stopY: NaN,
       pinned: false,
+      ghost: this.ghosting,
     };
     this.groups.push(g);
     this.caps();
@@ -557,11 +567,11 @@ export class Network {
     const t = this.t;
     for (const g of this.groups) {
       if (g.healAt >= 0) {
-        g.heal = Math.min(1, (t - g.healAt) / (g.healFast ? FAST_S : HEAL_S));
+        g.heal = Math.min(1, (t - g.healAt) / (g.healFast ? FAST_S : g.ghost ? GHOST_HEAL_S : HEAL_S));
         continue;
       }
       this.spawn(g, dt);
-      if (!g.pinned && t - g.last > LINGER[g.kind]) this.startHeal(g, false);
+      if (!g.pinned && t - g.last > (g.ghost ? GHOST_LINGER : LINGER[g.kind])) this.startHeal(g, false);
     }
     for (let i = 0; i < this.active.length; i++) {
       const c = this.active[i];
@@ -924,6 +934,11 @@ export class Network {
     if (g.cur) g.cur = null;
     this.active = this.active.filter((c) => c.g !== g);
     for (let i = 0; i < this.relief.length; i++) if (this.relief[i] < 0) this.relief[i] = 0;
+  }
+
+  /** The ghost's fractures make way for the visitor's own: healed fast, and out of the way of new cracks at once. */
+  clearGhosts() {
+    for (const g of this.groups) if (g.ghost) this.startHeal(g, true);
   }
 
   /** Called by the painter once a healed fracture is gone from the screen. */

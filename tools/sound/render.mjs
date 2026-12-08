@@ -58,8 +58,8 @@ try {
     writeFileSync(wav, wavFile(pcm, SR, 2));
     execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', wav, '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', join(out, `${s.id}.m4a`)]);
     execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', wav, '-lavfi', 'showspectrumpic=s=900x360:legend=1:scale=log:fscale=log:stop=16000', join(out, `${s.id}.png`)]);
-    const meter = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', wav, '-af', 'ebur128=peak=true', '-f', 'null', '-'], { encoding: 'utf8' }).stderr;
-    console.log(`${s.id.padEnd(28)} ${String(s.seconds).padStart(5)} s  ${loud(meter)}  (${Date.now() - t0} ms)`);
+    const meter = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-loglevel', 'verbose', '-i', wav, '-af', 'ebur128=peak=true:framelog=verbose', '-f', 'null', '-'], { encoding: 'utf8', maxBuffer: 1 << 26 }).stderr;
+    console.log(`${s.id.padEnd(28)} ${String(s.seconds).padStart(5)} s  ${loud(meter)}  ${shortTerm(meter)}  (${Date.now() - t0} ms)`);
   }
 } finally {
   await b.close();
@@ -70,6 +70,22 @@ function loud(stderr) {
   const tail = stderr.slice(stderr.lastIndexOf('Summary:'));
   const i = tail.match(/I:\s+(-?[\d.]+|-inf) LUFS/)?.[1], p = tail.match(/Peak:\s+(-?[\d.]+|-inf) dBFS/)?.[1];
   return `${String(i).padStart(6)} LUFS  peak ${String(p).padStart(6)} dBTP`;
+}
+
+/** The short-term loudness (3 s windows, EBU R128 S) after the first 4 s of fade-in and before the render's closing
+ *  fade: its median and its loudest; and the loudest momentary (400 ms, M), what a touch reads as. */
+function shortTerm(stderr) {
+  const S = [], M = [];
+  const end = Number(stderr.match(/Duration: (\d+):(\d+):([\d.]+)/)?.slice(1).reduce((a, x) => a * 60 + Number(x), 0) ?? 1e9);
+  for (const m of stderr.matchAll(/t:\s*([\d.]+)\s+TARGET:[^M]*M:\s*(-?[\d.]+|-inf)\s+S:\s*(-?[\d.]+|-inf)/g)) {
+    const t = Number(m[1]);
+    if (t < 4 || t > end - 0.7) continue;
+    M.push(Number(m[2])); S.push(Number(m[3]));
+  }
+  if (!S.length) return '';
+  const f = (x) => (Number.isFinite(x) ? x.toFixed(1) : '-inf').padStart(6);
+  const sorted = [...S].sort((a, b) => a - b);
+  return `S med ${f(sorted[Math.floor(sorted.length / 2)])}  S max ${f(sorted.at(-1))}  M max ${f(Math.max(...M))}`;
 }
 
 function wavFile(pcm, sr, ch) {

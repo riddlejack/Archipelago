@@ -972,16 +972,27 @@
   "image": {
    "rendition": "/photos/wyoming-20250808-001/3200.webp",
    "width": 3200,
-   "height": 1800,
+   "height": 2133,
    "principal_point_px": [
     1600.0,
-    900.0
+    961.111
    ],
    "full": [
     8064,
-    4536
+    5376
    ],
-   "focal_px_full": 5690.1
+   "focal_px_full": 5690.1,
+   "band_16x9": {
+    "what": "the frame the pose is solved on: camera_x, and every px in this file, are its own pixels (his November 6 crop: rows 154 to 4690 of his full 3:2 frame); add top_px to a row to place it on the 3:2 rendition",
+    "top_px": 61.111,
+    "width": 3200,
+    "height": 1800,
+    "full": [
+     8064,
+     4536
+    ],
+    "full_top": 154
+   }
   },
   "conventions": "as poses.json (heading of the optical axis from true north; pitch up positive; roll positive anticlockwise seen from behind)",
   "residual": {

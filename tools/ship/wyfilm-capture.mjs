@@ -117,7 +117,10 @@ const FILMS = {
 /** (--ending) the ending's films: `ref` the reference window (its lens), `vc` the ground (m) its foot path stands on (the
  *  middle of its windows' last windows), `frame` sized to hold them (each window's foot from scripts/foot.mjs) */
 const ENDINGS = {
-  desk: { ref: [2000, 1200], vc: 258.95, frame: [2056, 1584], dpr: 2 }, // 2000 x 1200, 1920 x 1200
+  // (November 6, N45) his window's foot measured 256.655 (wyfilm-cover.mjs sweep --confirm at 2000 x 1200 at 2; the
+  // room's v0 there 98.6546, the class's recording 98.6566), 2.3 m nearer than this class's 258.95, so no ending held
+  // it and his laptop played the live tilt: recorded again on its own foot
+  desk: { ref: [2000, 1200], vc: 256.655, frame: [2056, 1584], dpr: 2 }, // 2000 x 1200, 1920 x 1200
   wide: { ref: [1920, 1080], vc: 258.899, frame: [2056, 1534], dpr: 2 }, // 1920 x 1080, 1920 x 950, 1900 x 1200, 2000 x 1100, 1800 x 1100
   imac: { ref: [2240, 1135], vc: 259.135, frame: [2300, 1364], dpr: 2 }, // 2240 x 1135, 2100 x 1200
   lap: { ref: [1728, 1117], vc: 258.118, frame: [1994, 1548], dpr: 2 }, // 1728 x 1117, 1728 x 995, 1680 x 1050, 1600 x 1000
@@ -170,10 +173,25 @@ const FILL_HEVC = Number(opt('fill-hevc', 28)), FILL_AVC = Number(opt('fill-avc'
 // (October 30, the orchestrator: the same for the arrivals still capped) an arrival whose full-pixel HEVC file went
 // coarser than HEVC_CRF to fit (big at 34, uhd to 38, six to 37) gets the pair too, both ways at HEVC_CRF.
 const BIG = (ENDING ? FILL : MAX) && !flag('no-big');
+// (November 6, rooms-fixes-a, bead site-9i5) THE ARRIVAL'S FULL PAIR AT CRF 22. At the films' CRF 32 the move's middle
+// frames keep about half the detail the engine drew (the meadow by the bend at frame 24 of the desk film, 2000 x 1200
+// at 2, the standard deviation of the Laplacian over a 1000 x 360 crop: 42.8 drawn, 23.9 at CRF 32, 38.2 at CRF 22, the
+// film of October 30 19.4), under the 80 % of the live picture at which a film reads soft; at 22 it keeps 89 %. So every
+// arrival also has its full-pixel HEVC pair at --full-crf (22), whatever its capped file took (about 50 MB a way for
+// the desk class, past Pages' cap: served from the media host, lib/media.ts, as the endings' pairs are; the capped files
+// stay as the fallback). The endings' pairs as before, at HEVC_CRF.
+const FULL_CRF = Number(opt('full-crf', ENDING ? HEVC_CRF : 22));
 const TD_MAX = Number(opt('tdmax', 3));
 
 const ROOM = (extra) => `${base}/photography/wyoming/?tier=0&arrivalWait=0${extra}`;
-const REC = MAX ? '&s=0&mtier=0&mtris=40000000&treeTris=40000000&tdetail=1&tilt=fine&detail=max' : '&s=0&mtier=0&mtris=6000000&tdetail=1&tilt=fine';
+// (November 6, rooms-fixes-a; bead site-9i5, the proxy: the arrival's meadow mid-tilt "a flat olive carpet") --max
+// also draws the island's short grass past the eye (bend.ts &grassReach, sage/materials.ts FAR GRASS, main d7786ea0,
+// October 30), which the room's mount leaves out of its strips (from above at 100 px a metre every tuft goes to the far
+// level). Measured at 2000 x 1200 at 2 on the desk film's path: the landing (s = 1) bit-identical with and without
+// (mean and largest difference 0 levels), s = 0.7 a mean 0.016 levels apart, so the films still land on the strips;
+// in the low part of the move the meadow's tufts are drawn as the island draws them. --grass 0: as before.
+const GRASS = MAX && opt('grass', '1') !== '0' ? '&grassReach=1' : '';
+const REC = (MAX ? '&s=0&mtier=0&mtris=40000000&treeTris=40000000&tdetail=1&tilt=fine&detail=max' : '&s=0&mtier=0&mtris=6000000&tdetail=1&tilt=fine') + GRASS;
 /** (--max) the trees' detail at the move's place s (1: the strips' own, at the first piece and the ending's foot) */
 const treeDetailAt = (s) => 1 + (TD_MAX - 1) * Math.pow(1 - s, 2);
 /** Everything but the engine's window hidden: the rail, the bar, the photograph, the page. */
@@ -198,9 +216,64 @@ const sig = (x) => Number(x.toPrecision(7));
 // <work>/<name>[-end]-probe/meta.json
 const PROBE = flag('probe');
 const tagOf = (name) => `${ENDING ? `${name}-end` : name}${MAX ? '-max' : ''}${PROBE ? '-probe' : ''}`;
-async function capture(name, f0) {
+// (--sunset, with --ending; November 6, rooms-fixes-a, bead site-r5l) THE CLOSING TURN AT SUNDOWN. The turn used to end
+// on the island's afternoon under a CSS grade (the ending's veil and glow: a sepia multiply and a warm screen, no sun).
+// Now each frame is recorded twice on the same path: A as before (the strips' afternoon, which the veil and glow
+// match at the hand-over), and B under the island's own sun at 7:58 pm on 10 August 2025 (&sun=, the address bend.ts
+// reads; the sun on the Teton skyline, as the rail's day computes it) with the room's sundown laid over it (&sunset=1:
+// lab/_wyoming-room-sunset.ts, the sky, the sun's disc where the range does not hide it, the rays, the land's key).
+// A gets the veil and glow baked in over the reference window's part (the frame's middle; the same gradients the page
+// laid over the film, so the hand-over is unchanged), and the film is A turning into B over SUN_BLEND of the turn's
+// time (smoothstep), the light going down as the camera comes up to the range. Its data says `sunset`, so the page
+// lays no veil over it (_wyoming-room-ending.ts). --sun-blend 0.1,0.62 --sun-utc <iso>
+const SUN = ENDING && flag('sunset');
+const SUN_UTC = opt('sun-utc', '2025-08-11T01:58:00Z');
+const SUN_BLEND = opt('sun-blend', '0.1,0.62').split(',').map(Number);
+// the ending's veil and glow (_wyoming-room-ending.ts SUNSET and the glow's gradient), stops [at, r, g, b(, a)]
+const VEIL = [[0, 255, 170, 110], [0.3, 255, 196, 132], [0.46, 214, 150, 104], [1, 232, 176, 120]];
+const GLOW = [[0, 255, 150, 92, 0.3], [0.33, 255, 158, 96, 0.46], [0.41, 255, 150, 90, 0.16], [0.48, 255, 150, 90, 0]];
+const stopAt = (S, t) => { if (t <= S[0][0]) return S[0].slice(1); for (let k = 1; k < S.length; k++) if (t <= S[k][0]) { const a = S[k - 1], b = S[k], u = (t - a[0]) / (b[0] - a[0]); return a.slice(1).map((v, j) => v + (b[j + 1] - v) * u); } return S[S.length - 1].slice(1); };
+/** A's frames graded as the page graded them, turned into B's: the film's frames in the class's own folder */
+async function blendSunset(name, mA, mB) {
+  const dir = join(WORK, tagOf(name)), dA = `${dir}-A`, dB = `${dir}-B`;
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  const Wd = mA.frame.W * mA.dpr, Hd = mA.frame.H * mA.dpr, rh = mA.ref.H * mA.dpr, top = (Hd - rh) / 2;
+  for (let i = 0; i < mA.cams.length; i++) if (Math.abs(mA.cams[i].world[12] - mB.cams[i].world[12]) > 0.01 || Math.abs(mA.cams[i].world[14] - mB.cams[i].world[14]) > 0.01) throw new Error(`${name}: frame ${i}: the sundown's camera is not the afternoon's`);
+  // per row: the veil's multiplier and the glow's screen (alpha times colour), 0..1
+  const vm = new Float32Array(Hd * 3), gs = new Float32Array(Hd * 3);
+  for (let y = 0; y < Hd; y++) {
+    const t = Math.min(1, Math.max(0, (y + 0.5 - top) / rh));
+    const v = stopAt(VEIL, t), g = stopAt(GLOW, t);
+    for (let c = 0; c < 3; c++) { vm[y * 3 + c] = v[c] / 255; gs[y * 3 + c] = (g[3] * g[c]) / 255; }
+  }
+  const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  for (let i = 0; i <= mA.n; i++) {
+    const f = `f${String(i).padStart(4, '0')}.jpg`;
+    const w = sm(SUN_BLEND[0], SUN_BLEND[1], i / mA.n);
+    const A = await sharp(join(dA, f)).removeAlpha().raw().toBuffer();
+    const B = w > 0 ? await sharp(join(dB, f)).removeAlpha().raw().toBuffer() : null;
+    const out = Buffer.allocUnsafe(Wd * Hd * 3);
+    for (let y = 0, o = 0; y < Hd; y++) {
+      const m0 = vm[y * 3], m1 = vm[y * 3 + 1], m2 = vm[y * 3 + 2], g0 = gs[y * 3], g1 = gs[y * 3 + 1], g2 = gs[y * 3 + 2];
+      for (let x = 0; x < Wd; x++, o += 3) {
+        let r = (A[o] / 255) * m0, gg = (A[o + 1] / 255) * m1, b = (A[o + 2] / 255) * m2;
+        r += g0 * (1 - r); gg += g1 * (1 - gg); b += g2 * (1 - b);
+        if (B) { r = r * (1 - w) + (B[o] / 255) * w; gg = gg * (1 - w) + (B[o + 1] / 255) * w; b = b * (1 - w) + (B[o + 2] / 255) * w; }
+        out[o] = Math.round(r * 255); out[o + 1] = Math.round(gg * 255); out[o + 2] = Math.round(b * 255);
+      }
+    }
+    await sharp(out, { raw: { width: Wd, height: Hd, channels: 3 } }).jpeg({ quality: 95, chromaSubsampling: '4:4:4' }).toFile(join(dir, f));
+    if (i % 20 === 0) console.log(`${name}: sundown frame ${i} / ${mA.n} (B ${w.toFixed(3)})`);
+  }
+  const meta = { ...mA, sunset: { utc: SUN_UTC, az: 286.2, alt: 5.3, blend: SUN_BLEND } };
+  writeFileSync(join(dir, 'meta.json'), JSON.stringify(meta));
+  if (!flag('keep')) { rmSync(dA, { recursive: true, force: true }); rmSync(dB, { recursive: true, force: true }); }
+  return meta;
+}
+async function capture(name, f0, variant = '') {
   const f = PROBE ? { ...f0, frame: f0.ref, dpr: 1 } : f0;
-  const dir = join(WORK, tagOf(name));
+  const dir = join(WORK, tagOf(name) + variant);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   const [fw, fh] = f.frame;
@@ -217,7 +290,7 @@ async function capture(name, f0) {
       console.log(`${name}: v0 ${v0.toFixed(3)} at ${f.ref.join(' x ')}`);
     }
     await page.send('Emulation.setDeviceMetricsOverride', { width: fw, height: fh, deviceScaleFactor: f.dpr, mobile: !!f.mobile });
-    await page.send('Page.navigate', { url: ROOM(`${REC}&filmW=${f.ref[0]}&filmH=${f.ref[1]}&v0=${v0}${ENDING ? `&footVc=${f.vc}&ending=0` : ''}`) });
+    await page.send('Page.navigate', { url: ROOM(`${REC}&filmW=${f.ref[0]}&filmH=${f.ref[1]}&v0=${v0}${ENDING ? `&footVc=${f.vc}&ending=0` : ''}${variant === '-B' ? `&sunset=1&sun=${SUN_UTC}` : ''}`) });
     if (!(await waitFor(page, `window.__room?.state === 'cover' && !!window.__room.film`, 90000))) throw new Error(`${name}: the room never came ready`);
     await evaluate(page, `(() => { const s = document.createElement('style'); s.textContent = ${JSON.stringify(HIDE)}; document.head.appendChild(s); return 1; })()`);
     // (wyfilm coverage, October 28) THE FRAME TAKEN IN ITS OWN TASK. The frame is read from the canvas itself: an
@@ -293,7 +366,7 @@ function reversed(dir, count) {
 }
 
 const even = (x) => 2 * Math.round(x / 2);
-function encode(name, meta) {
+function encode(name, meta, prevFiles = null) {
   const dir = join(WORK, tagOf(name));
   const lead = Math.round(meta.geo.lead * FPS);
   const { pattern, count } = sequence(dir, meta.n, lead);
@@ -329,6 +402,9 @@ function encode(name, meta) {
     { codec: 'avc', w: even(Wd / 2), h: even(Hd / 2) },
   ];
   if (BIG) sizes.push({ codec: 'hevc', w: Wd, h: Hd, full: true });
+  // (November 6, bead site-9i5) a 2x arrival's half too (what a window at 1x plays, his Dell's): at CRF 32 its middle
+  // frames kept 65 % of the live picture's detail (the wide class, frame 24, against the frame at half: 22.5 to 34.5)
+  if (BIG && !ENDING && meta.dpr !== 1) sizes.push({ codec: 'hevc', w: even(Wd / 2), h: even(Hd / 2), full: true });
   // (--fill) the CRF each size settled at, where its reversed file starts
   const filled = {};
   /** the coarsest CRF each size took, either way (the full pair's test) */
@@ -337,7 +413,10 @@ function encode(name, meta) {
   // ending's foot, near lossless, now its last)
   const rseq = REV ? reversed(dir, count) : null;
   for (const [z, rev] of sizes.flatMap((z) => (REV ? [[z, false], [z, true]] : [[z, false]]))) {
-    if (z.full && (meta.dpr === 1 || !ENDING) && !(coarsest[`hevc-${z.w}x${z.h}`] > HEVC_CRF)) continue;
+    // --only-full: the full pairs alone (the capped files as they are; their CRFs read from the data's files)
+    if (flag('only-full') && !z.full) { const was = (prevFiles ?? []).find((x) => !x.full && !!x.rev === rev && x.codec === z.codec && x.w === z.w && x.h === z.h); if (was) { files.push(was); if (!rev) coarsest[`${z.codec}-${z.w}x${z.h}`] = Math.max(coarsest[`${z.codec}-${z.w}x${z.h}`] ?? 0, was.crf); else coarsest[`${z.codec}-${z.w}x${z.h}`] = Math.max(coarsest[`${z.codec}-${z.w}x${z.h}`] ?? 0, was.crf); continue; } }
+    if (flag('only-full') && z.full) { const nm = `${tagOf(name)}-full-${rev ? 'rev-' : ''}${z.codec}-${z.h}.mp4`, was = (prevFiles ?? []).find((x) => x.file === nm); if (was && existsSync(join(OUT, nm))) { files.push(was); continue; } }
+    if (z.full && (meta.dpr === 1 || !ENDING) && !(coarsest[`hevc-${z.w}x${z.h}`] > FULL_CRF)) continue;
     const file = `${tagOf(name)}-${z.full ? 'full-' : ''}${rev ? 'rev-' : ''}${z.codec}-${z.h}.mp4`;
     const out = join(OUT, file);
     const mbs = Math.ceil(z.w / 16) * Math.ceil(z.h / 16);
@@ -353,7 +432,7 @@ function encode(name, meta) {
     const avcLevel = mbs <= 8704 ? '4.2' : mbs * FPS <= 983040 ? '5.1' : '5.2';
     // (wyfilm coverage) a file over MAX_BYTES (Cloudflare's 25 MiB a file, with a margin) is encoded again a step coarser
     const fill = ENDING && FILL && !z.full, key = `${z.codec}-${z.w}x${z.h}`;
-    let crf = z.full ? HEVC_CRF : fill ? (filled[key] ?? (z.codec === 'hevc' ? FILL_HEVC : FILL_AVC)) : z.codec === 'hevc' ? (meta.crf ?? HEVC_CRF) : (meta.avcCrf ?? AVC_CRF), bytes = 0;
+    let crf = z.full ? FULL_CRF : fill ? (filled[key] ?? (z.codec === 'hevc' ? FILL_HEVC : FILL_AVC)) : z.codec === 'hevc' ? (meta.crf ?? HEVC_CRF) : (meta.avcCrf ?? AVC_CRF), bytes = 0;
     const encodeAt = (c) => {
       const to = fill ? `${out}.crf${c}.mp4` : out;
       const args = ['-v', 'error', '-y', '-framerate', String(FPS), '-i', rev ? rseq : pattern, '-vf', vf(z.w, z.h)];
@@ -417,11 +496,18 @@ data.films ??= {};
 for (const name of names) {
   const f = (ENDING ? ENDINGS : FILMS)[name];
   if (!f) { console.error(`no film ${name}`); process.exit(2); }
-  const meta = flag('no-capture') ? { ...JSON.parse(readFileSync(join(WORK, tagOf(name), 'meta.json'), 'utf8')), ...(f.crf ? { crf: f.crf } : {}), ...(f.endQ ? { endQ: f.endQ } : {}) } : await capture(name, f);
+  const extra = { ...(f.crf ? { crf: f.crf } : {}), ...(f.endQ ? { endQ: f.endQ } : {}) };
+  // (--sunset) --sun-pass A|B: that pass's frames only (the GPU's part, one short run under a capture lock), then
+  // --no-capture --sunset blends the two passes' frames and encodes, outside it
+  const pass = SUN ? opt('sun-pass', '') : '';
+  if (pass) { await capture(name, f, `-${pass}`); console.log(`${name}: sundown pass ${pass} captured`); continue; }
+  const readMeta = (d) => JSON.parse(readFileSync(join(WORK, d, 'meta.json'), 'utf8'));
+  const meta = flag('no-capture') ? { ...(SUN && existsSync(join(WORK, `${tagOf(name)}-B`, 'meta.json')) ? await blendSunset(name, readMeta(`${tagOf(name)}-A`), readMeta(`${tagOf(name)}-B`)) : readMeta(tagOf(name))), ...extra }
+    : SUN && !PROBE ? { ...(await blendSunset(name, await capture(name, f, '-A'), await capture(name, f, '-B'))), ...extra } : await capture(name, f);
   if (PROBE) { console.log(`${name}: probe in ${join(WORK, tagOf(name), 'meta.json')}`); continue; }
   // --no-encode: the frames and meta.json only (the GPU's part, under the timing lock); --no-capture encodes them after
   if (flag('no-encode')) { console.log(`${name}: captured, not encoded (${join(WORK, tagOf(name))})`); continue; }
-  const enc = encode(name, meta);
+  const enc = encode(name, meta, flag('only-full') ? data.films[name]?.files ?? null : null);
   const st = await still(name, meta);
   // (--fill) the ending's held first frame at full pixels: the player lays it over the hold (the half-pixel film's)
   const first = ENDING && FILL ? await still(name, meta, 'first') : undefined;

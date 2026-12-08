@@ -61,7 +61,7 @@ import { sceneSize } from '../renderer';
 /** the picture's size as the scene pass draws it (a governor step shrinks it, not the canvas: renderer.ts sceneSize) */
 const drawn = new Vector2();
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const { Fn, If, abs, attribute, cameraPosition, clamp, dFdx, dFdy, dot, exp, float, floor, fract, length, max, min, mix, normalize, positionLocal, positionWorld, pow, reflect, smoothstep, step, texture, vec2, vec3, vec4 } = TSL as any;
+const { Fn, If, abs, attribute, cameraPosition, clamp, dFdx, dFdy, dot, exp, float, floor, fract, length, max, min, mix, normalize, positionLocal, positionWorld, pow, reflect, select, smoothstep, step, texture, uniform, vec2, vec3, vec4 } = TSL as any;
 type N = any;
 
 /** The island's instant: 11 August 2025, 16:41 MDT. */
@@ -355,14 +355,29 @@ export function stones(noise: N, q: N, fw: N, base: N, shares: [N, N, N, N]): N 
  * (the weights are exactly 0 where the work is skipped); at the bend's 600 m view the whole ground was 8.6 ms. Every
  * value read after a branch is a variable made before it (ISLANDS 9: a node first built inside an If reads 0).
  */
-export function groundMaterial(noise: N, T: PlaceTextures, L: Light, e0: number, n0: number, opts: { near: boolean; map: GroundMap | null; lat?: Lattice }): MeshBasicNodeMaterial {
+export interface GroundOptions {
+  near: boolean;
+  map: GroundMap | null;
+  lat?: Lattice;
+  /** (the bend, E16) the open ground lit from the bed's slope over this many texels each way, smoothed over a 3 x 3
+   *  of them, where the ground is gentle; the bed's own 1 m slope on steep ground (banks, the terrace's scarp). 0 or
+   *  absent: the 1 m slope everywhere, as before. */
+  wide?: number;
+  /** (the bend, E16) 'screen': the pixel's footprint from the screen's derivatives of the faceted ground, as before;
+   *  otherwise from the sight line and the smoothed slope (THE FOOTPRINT). */
+  foot?: 'screen' | 'sight';
+}
+/** (lab, the frame-time split, wyoming-ground-3) live on/off of the bend ground's own layers, for a same-page A/B:
+ *  each 1 as built; 0 skips the layer's work (a branch on a uniform) as its ?switch's old look does. window.__wyAB. */
+export const GROUND_AB = { wide: uniform(1), sight: uniform(1), grain: uniform(1) };
+export function groundMaterial(noise: N, T: PlaceTextures, L: Light, e0: number, n0: number, opts: GroundOptions): MeshBasicNodeMaterial {
   const m = new MeshBasicNodeMaterial();
   m.name = 'wyoming creek ground';
   m.colorNode = Fn(() => groundColour(noise, T, L, e0, n0, opts))();
   return m;
 }
 
-function groundColour(noise: N, T: PlaceTextures, L: Light, e0: number, n0: number, opts: { near: boolean; map: GroundMap | null; lat?: Lattice }): N {
+function groundColour(noise: N, T: PlaceTextures, L: Light, e0: number, n0: number, opts: GroundOptions): N {
   const { U } = L;
   const P = vec3(positionLocal.z.add(e0), positionLocal.x.add(n0), positionLocal.y).toVarying('wyCreekP');
   const p = P.xy;
@@ -373,12 +388,54 @@ function groundColour(noise: N, T: PlaceTextures, L: Light, e0: number, n0: numb
   // the bed's slope at its own 0.5 m (d up / d east, d up / d north)
   const du = 1 / lat.width;
   const dv = 1 / lat.height;
-  const sx = texture(T.bed, uvL.add(vec2(0, dv))).r.sub(texture(T.bed, uvL.sub(vec2(0, dv))).r);
-  const sy = texture(T.bed, uvL.add(vec2(du, 0))).r.sub(texture(T.bed, uvL.sub(vec2(du, 0))).r);
+  let sx: N = texture(T.bed, uvL.add(vec2(0, dv))).r.sub(texture(T.bed, uvL.sub(vec2(0, dv))).r);
+  let sy: N = texture(T.bed, uvL.add(vec2(du, 0))).r.sub(texture(T.bed, uvL.sub(vec2(du, 0))).r);
+  // THE WIDE SLOPE (E16, Jack's night review: "you can see these diagonal patterns on the ground, like the ground kind
+  // of warping or bending"). The survey's ground model is a TIN: under the 1 m slope its 1 to 6 m facets and risers
+  // (slope RMS 0.127 over 1 m against 0.080 over 6 m on the meadow, 41% of the 1.5 to 10 m slope power in one NE-SW
+  // lie) were lit as diagonal bands, and the half-float bed's 1.6 cm steps on the terrace as bands along its contours.
+  // On gentle ground the light now takes the bed's slope over a 3 x 3 Sobel of +-`wide` texels (the bar's own lighting
+  // takes 6 m, bar.ts); on steep ground (a bank, the scarp) the 1 m slope as before, so their edges stay sharp.
+  if (opts.wide && opts.wide > 0) {
+    const W = opts.wide;
+    const sV = vec2(sx, sy).toVar('wySlopeWide');
+    If(GROUND_AB.wide.greaterThan(0.5), () => {
+      const h = (a: number, b: number): N => texture(T.bed, uvL.add(vec2(a * du * W, b * dv * W))).r;
+      const wx = h(0, 1).sub(h(0, -1)).mul(2).add(h(1, 1).sub(h(1, -1))).add(h(-1, 1).sub(h(-1, -1))).div(4 * W);
+      const wy = h(1, 0).sub(h(-1, 0)).mul(2).add(h(1, 1).sub(h(-1, 1))).add(h(1, -1).sub(h(-1, -1))).div(4 * W);
+      const steep = smoothstep(0.22, 0.45, length(vec2(wx, wy)));
+      sV.assign(mix(vec2(wx, wy), sV, steep));
+    });
+    sx = sV.x;
+    sy = sV.y;
+  }
   const n0t = texture(noise, p.div(3.1).add(vec2(0.53, 0.29)));
   const n1 = texture(noise, vec2(p.x.mul(0.857).sub(p.y.mul(0.515)), p.x.mul(0.515).add(p.y.mul(0.857))).div(47));
   const n2 = texture(noise, vec2(p.x.mul(0.391).add(p.y.mul(0.921)), p.y.mul(0.391).sub(p.x.mul(0.921))).div(331).add(vec2(0.37, 0.11)));
-  const fw = max(length(dFdx(p)), length(dFdy(p)));
+  // THE FOOTPRINT (E16: the dark straight-edged parallelograms on the meadow, Jack's "diagonal warping patterns"). How
+  // much ground a device pixel covers decides where the near earth (its tufts and grain, darker than the far paint)
+  // comes in, how much of the stand's body hides the ground, and every layer's fade. Taken from the screen's
+  // derivatives it is the slant of the 1 m triangle under the pixel, and the survey's TIN tilts its 1 to 6 m facets
+  // by a few degrees each: at a grazing sight line that moves the footprint by half or double from one facet to the
+  // next, so the near earth stood on some facets and not their neighbours, edge for straight edge (?near=0 took the
+  // parallelograms away; ?groundfoot=screen brings them back). Now: the sight line's distance over the device pixels a
+  // radian, along the line stretched by the grazing angle over the smoothed slope's normal (sx, sy above).
+  const fwScreen = max(length(dFdx(p)), length(dFdy(p)));
+  let fw: N = fwScreen;
+  let footNear: N | undefined;
+  if (opts.foot !== 'screen') {
+    const toEyeF = U.camReal.sub(P);
+    const distF = max(length(toEyeF), 0.05);
+    const nS = normalize(vec3(sx.negate(), sy.negate(), 1));
+    const sinG = max(abs(dot(toEyeF.div(distF), nS)), 0.015);
+    const across = distF.div(U.pxPerRad);
+    const along = across.div(sinG);
+    const on = GROUND_AB.sight.greaterThan(0.5);
+    fw = select(on, along, fwScreen);
+    // (earth.ts's own f: the long side a quarter, as an anisotropic lookup counts it, or the short side)
+    const fa = length(dFdx(P)), fb = length(dFdy(P));
+    footNear = select(on, max(along.mul(0.25), across), max(max(fa, fb).mul(0.25), min(fa, fb)));
+  }
   const sage = A.r;
   const grass = A.g;
   const bar = smoothstep(0.25, 0.75, A.b.add(n0t.r.sub(0.5).mul(0.25)));
@@ -412,7 +469,7 @@ function groundColour(noise: N, T: PlaceTextures, L: Light, e0: number, n0: numb
     const nearA = vec3(far).toVar('wyNearAlbedo');
     const nearS = vec2(0, 0).toVar('wyNearSlope');
     If(fw.lessThan(0.04), () => {
-      const near = nearEarth(P, noise, U, sage, grass, opts.map ? { map: opts.map } : {});
+      const near = nearEarth(P, noise, U, sage, grass, { ...(opts.map ? { map: opts.map } : {}), ...(footNear ? { foot: footNear } : {}) });
       // (earth.ts's band is the hill's dust and gold: here only within a few centimetres a pixel, under the masks' own cover)
       const w = near.weight.mul(float(1).sub(smoothstep(0.012, 0.035, fw))).mul(0.85);
       nearA.assign(mix(far, near.albedo.mul(mix(vec3(1), c3(TONE.underGrass).div(c3(EARTH.sward)), under.mul(0.45))), w));

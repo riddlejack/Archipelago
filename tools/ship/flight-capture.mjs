@@ -7,7 +7,7 @@
 //   node tools/ship/flight-capture.mjs --island <id> --key '<line>' [--key '<line>[@<s>]' ...] --secs <s> --out <dir>
 //        [--base http://127.0.0.1:4890] [--window 2400x1200] [--dpr 2] [--fps 60] [--ramp 0.3] [--pace height|metres]
 //        [--min-h 20] [--lead <s>] [--tail <s>] [--detail max|live] [--warm 3] [--extra '&...'] [--encode web,master]
-//        [--sheet 30] [--cols 6] [--name <file stem>] [--ss 1.5] [--publish intro] [--no-capture] [--keep]
+//        [--sheet 30] [--cols 6] [--name <file stem>] [--ss 1.5] [--publish intro] [--no-capture] [--keep] [--cap 25]
 //
 // THE KEYS are the islands page's own lines, as C copies them (`high-places 5434.49,1772.48,3678.13 h57.3 p-13.5
 // f30`), in order. The path between them, its pace and its clock are flight-path.mjs's: a centripetal Catmull-Rom
@@ -90,6 +90,8 @@ const WARM = Number(opt('warm', 3));
 const EXTRA = opt('extra', '');
 const ENCODE = opt('encode', 'web').split(',').filter(Boolean);
 const NAME = opt('name', 'flight');
+/** --cap <MiB>: every rendition over it made again under it (encode, renditions); Pages' limit is 25 */
+const CAP = opt('cap') ? Math.floor(Number(opt('cap')) * 2 ** 20) - 65536 : 0;
 /** The most times a frame is drawn again at its own time for detail still coming (handle.pending). */
 const DRAIN = 240;
 /** ...and for at most this many ms of wall time a frame. */
@@ -176,7 +178,12 @@ async function capture() {
     // the clock taken over; the island warmed at the first pose
     const set = (p) => `__island.setPose(${JSON.stringify({ eye: p.eye.map((x) => Math.round(x * 1e4) / 1e4), heading: Math.round(p.heading * 1e4) / 1e4, pitch: Math.round(p.pitch * 1e4) / 1e4, fov: Math.round(p.fov * 1e4) / 1e4 })})`;
     const stepMs = 1000 / FPS;
+    // the clock taken over, then one real frame drawn (a small screenshot), as fallback-capture.mjs's startClock
+    // (b16939a8): headless Chrome makes no frame until something asks, so the engine's animation frame asked for before
+    // the clock was taken waited for the first screenshot, the warm steps ran nothing, frame 0 was the frame drawn
+    // before the clock was taken and frame 1's step took the engine's capped 0.1 s of island time
     await page.ev('__fc.start()');
+    await page.send('Page.captureScreenshot', { format: 'jpeg', quality: 10, clip: { x: 0, y: 0, width: 8, height: 8, scale: 1 } });
     const [i0, i1] = SPLICE ?? [0, path.frames.length - 1];
     if (SPLICE && (path.frames.length !== WAS.frames.length || i1 >= path.frames.length)) throw new Error(`the path has ${path.frames.length} frames (the master ${WAS.frames.length}): ${i0}-${i1}?`);
     await page.ev(set(path.frames[i0]));
@@ -263,12 +270,17 @@ const even = (x) => 2 * Math.round(x / 2);
  *  (60, 120 and 240 Hz screens hold each frame 1, 2 or 4 refreshes) and 72 (144 Hz: 2 each; 60 fps there is 2, 3, 2,
  *  2, 3 and judders). intro-cover.mjs lists which windows take which. */
 const BUCKETS = { 16: 16 / 9, 20: 2, 27: 8 / 3, 40: 4 };
+// (November 5, speed: HEVC at 1080 too, for 16:9 and 8:3, so a 1080p laptop with a hardware HEVC decoder takes 2 or 3.1
+// million pixels a frame instead of 3.7 or 5.5, and the ladder's lightest rung (intro-films.ts filmLadder) is a third the
+// bytes of H.264's; made for the six islands of October 30 from their 8:3 2880 renditions by
+// Portfolio/builds/speed-2026-11-05/tiers/encode-1080.sh, a CRF 31 film encoded again at 31, smeared: since November 6
+// from the frames, as every rendition)
 const RENDITIONS = [
-  ['hevc', 16, 2880], ['hevc', 16, 2160], ['hevc', 16, 1440], ['avc', 16, 2160], ['avc', 16, 1440], ['avc', 16, 1080],
+  ['hevc', 16, 2880], ['hevc', 16, 2160], ['hevc', 16, 1440], ['hevc', 16, 1080], ['avc', 16, 2160], ['avc', 16, 1440], ['avc', 16, 1080],
   // (20, 2:1, H.264 only: a 4K screen's window with the browser's bar is 1.87 to 1.98, past 16:9, and H.264's 8:3 stops at
   // 1536 high; at 60 fps only, 72 being past level 5.2)
   ['avc', 20, 2048],
-  ['hevc', 27, 2880], ['hevc', 27, 2160], ['hevc', 27, 1440], ['avc', 27, 1440], ['avc', 27, 1080],
+  ['hevc', 27, 2880], ['hevc', 27, 2160], ['hevc', 27, 1440], ['hevc', 27, 1080], ['avc', 27, 1440], ['avc', 27, 1080],
   ['hevc', 40, 1920], ['hevc', 40, 1440], ['avc', 40, 1024],
 ];
 /** THE TONE (as wyfilm-capture.mjs's): Chrome on a Mac and the Mac's own video path show a BT.709 HEVC film as gamma
@@ -291,14 +303,19 @@ function encode(meta) {
     files.push({ file, codec, w, h, bytes, mime });
     console.log(`${file}: ${(bytes / 1e6).toFixed(2)} MB, ${((Date.now() - a) / 1000).toFixed(0)} s`);
   };
+  // KEYFRAMES (November 6): one, the first frame's IDR, in a film up to 12 s. A keyframe every 4 s (keyint fps * 4) put
+  // one on frame 240 of a 241-frame intro (288 of 289 at 72 fps): the last frame, held at the hand-over, an I-frame after
+  // the P- and B-frames before it (ffprobe pict_type I at 1 and 241), a small step in the picture just as it comes to rest
+  // (verify-october, site-r3-ha5). A longer film keeps a keyframe every 4 s for seeking.
+  const KEYINT = meta.frames.length <= meta.fps * 12 ? meta.frames.length + 1 : meta.fps * 4;
   const hevc = (w, h, crf, preset = 'slow') => [
     '-vf', `scale=${w}:${h}:flags=lanczos,format=rgb48le,lutrgb=r='${TONE}':g='${TONE}':b='${TONE}',scale=out_color_matrix=bt709:out_range=tv,format=yuv420p`,
-    '-c:v', 'libx265', '-preset', preset, '-crf', String(crf), '-tag:v', 'hvc1', '-x265-params', `log-level=error:keyint=${meta.fps * 4}:no-sao=1:psy-rd=2.5:psy-rdoq=4.0:aq-mode=3`,
+    '-c:v', 'libx265', '-preset', preset, '-crf', String(crf), '-tag:v', 'hvc1', '-x265-params', `log-level=error:keyint=${KEYINT}:no-sao=1:psy-rd=2.5:psy-rdoq=4.0:aq-mode=3`,
     '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv',
   ];
   const avc = (w, h, crf) => [
     '-vf', `scale=${w}:${h}:flags=lanczos,format=rgb24,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p`,
-    '-c:v', 'libx264', '-preset', 'slower', '-crf', String(crf), '-profile:v', 'high', '-level:v', (avcLevel(w, h, meta.fps) / 10).toFixed(1), '-g', String(meta.fps * 4), '-pix_fmt', 'yuv420p',
+    '-c:v', 'libx264', '-preset', 'slower', '-crf', String(crf), '-profile:v', 'high', '-level:v', (avcLevel(w, h, meta.fps) / 10).toFixed(1), '-g', String(KEYINT), '-pix_fmt', 'yuv420p',
     '-bsf:v', 'h264_metadata=colour_primaries=1:transfer_characteristics=13:matrix_coefficients=1:video_full_range_flag=0',
     '-color_primaries', 'bt709', '-color_trc', 'iec61966-2-1', '-colorspace', 'bt709', '-color_range', 'tv',
   ];
@@ -319,7 +336,17 @@ function encode(meta) {
     // (CRF 31 and 26: at 26 and 23 the 4 s flight's 2880-high film was 25.7 MB, 51 Mbit/s, too heavy to come before the
     // island does. The last END_N frames, the one held at the hand-over and its two before, at QP END_Q: a longer zone
     // cost 8 MB at 5K, the sea moving in every frame of it)
+    // ONE TO ONE (November 6; Jack, November 5, on his 1080p monitor at 1x: "the video itself ... Certainly lower
+    // resolution ... looks somehow worse than the actual world itself"): the renditions 1440 high and under are what a 1x
+    // screen shows at about a film pixel a screen pixel (a 1080p window takes the 8:3 1080 at 0.9x, a 1440p one the 1440),
+    // where CRF 31's smear is a screen pixel wide, not half of one as at 2x. They are made at ONE_X: HEVC 22 at 1080 and
+    // under, 24 at 1440; H.264 21 and 22. Measured on Mallorca's 8:3 1080 from its frames (VMAF at the film's own size,
+    // against the same frames unencoded): HEVC CRF 31 85 (3.1 MB), 26 94 (7.0), 24 96 (9.7), 22 97.5 (13.3); H.264 26 87
+    // (6.2), 22 94 (11.2), 20 96 (15.1). The 2x tiers stay at --hevc-crf and --avc-crf: at 28 the 16:9 2880 is 26 MB
+    // (VMAF 89; 31's 83 at 14 MB), which a 100 Mbit/s link brings too late to play (page/intro.ts SLOW LINKS).
     const hc = Number(opt('hevc-crf', 31)), ac = Number(opt('avc-crf', 26));
+    const ONE_X = { hevc: [22, 24], avc: [21, 22] };
+    const crfOf = (codec, h) => (h > 1440 ? (codec === 'hevc' ? hc : ac) : ONE_X[codec][h <= 1080 ? 0 : 1]);
     const n = meta.frames.length, END_N = Math.min(n, 3), END_Q = 22;
     const zone = `zones=${n - END_N},${n - 1},q=${END_Q}`;
     const buckets = opt('buckets', '16,21,32').split(',').map(Number);
@@ -331,11 +358,63 @@ function encode(meta) {
       if (codec === 'avc' && !avcFits(w, h, meta.fps)) continue;
       const cw = even(Hd * a), x0 = even((Wd - cw) / 2);
       const crop = `crop=${cw}:${Hd}:${x0}:0,`;
-      const args = codec === 'hevc' ? hevc(w, h, hc) : avc(w, h, ac);
+      const args = codec === 'hevc' ? hevc(w, h, crfOf(codec, h)) : avc(w, h, crfOf(codec, h));
       args[1] = crop + args[1];
       if (codec === 'hevc') { const i = args.indexOf('-x265-params'); args[i + 1] += `:${zone}`; } else args.push('-x264-params', zone);
-      run(`${NAME}-${codec}-${b}-${h}-${meta.fps}.mp4`, args, codec, w, h);
+      const file = `${NAME}-${codec}-${b}-${h}-${meta.fps}.mp4`;
+      run(file, args, codec, w, h);
+      // (a ONE_X rendition over Pages' 25 MiB is made again 2 CRF higher until it is not: one over would be passed over
+      // for a lighter one where no media host serves it, lib/media.ts)
+      // --cap (November 22, the launch walk: no media host is set up, so a published build passes every rendition over
+      // 25 MiB for the next one down, and his laptop took Wyoming's 16:9 2160 stretched to 2400 high): any rendition,
+      // at any height, over Pages' limit is made again at the least CRF, in steps of half a CRF, that brings it under,
+      // so the window gets the rendition it is meant to at the most bytes it can be served at.
+      if (CAP && files[files.length - 1].bytes > CAP) {
+        const enc = (crf) => {
+          files.pop();
+          const again = codec === 'hevc' ? hevc(w, h, crf) : avc(w, h, crf);
+          again[1] = crop + again[1];
+          if (codec === 'hevc') { const i = again.indexOf('-x265-params'); again[i + 1] += `:${zone}`; } else again.push('-x264-params', zone);
+          console.log(`${file}: over ${(CAP / 2 ** 20).toFixed(2)} MiB, at CRF ${crf}`);
+          run(file, again, codec, w, h);
+          return files[files.length - 1].bytes;
+        };
+        // the next CRF from the last two sizes' slope (log bytes against CRF; 6 CRF a halving to begin), the gap then
+        // closed to half a CRF
+        let over = crfOf(codec, h), under = null, kept = null, pts = [[over, Math.log2(files[files.length - 1].bytes)]];
+        for (let k = 0; k < 10 && (under === null || under - over > 0.5); k++) {
+          const [c1, l1] = pts[pts.length - 1], [c0, l0] = pts.length > 1 ? pts[pts.length - 2] : [c1 - 6, l1 + 1];
+          const per = c1 !== c0 && l0 !== l1 ? (c1 - c0) / (l0 - l1) : 6;
+          let next = Math.round((c1 + Math.min(12, Math.max(-12, per * (l1 - Math.log2(CAP * 0.97))))) * 2) / 2;
+          next = Math.max(next, over + 0.5);
+          if (under !== null) next = Math.min(next, under - 0.5);
+          const bytes = enc(next);
+          pts.push([next, Math.log2(bytes)]);
+          if (bytes > CAP) over = next; else if (under === null || next < under) { under = next; kept = { crf: next }; }
+        }
+        // the kept CRF last on disk
+        if (kept && files[files.length - 1].bytes > CAP) enc(kept.crf);
+        files[files.length - 1].crf = under;
+      }
+      for (let crf = crfOf(codec, h) + 2; !CAP && h <= 1440 && files[files.length - 1].bytes > 25 * 2 ** 20 && crf <= crfOf(codec, h) + 8; crf += 2) {
+        files.pop();
+        const again = codec === 'hevc' ? hevc(w, h, crf) : avc(w, h, crf);
+        again[1] = crop + again[1];
+        if (codec === 'hevc') { const i = again.indexOf('-x265-params'); again[i + 1] += `:${zone}`; } else again.push('-x264-params', zone);
+        console.log(`${file}: over 25 MiB, at CRF ${crf}`);
+        run(file, again, codec, w, h);
+      }
       Object.assign(files[files.length - 1], { bucket: b, aspect: Math.round(a * 1e4) / 1e4, fps: meta.fps });
+      // LITE (November 6): the HEVC 1080s again at --hevc-crf, for a link too slow for the ONE_X one (page/intro.ts
+      // SLOW LINKS, intro-films.ts liteOf): a 1080p window's ladder is that one rung
+      if (codec === 'hevc' && h === 1080) {
+        const lite = hevc(w, h, hc);
+        lite[1] = crop + lite[1];
+        const i = lite.indexOf('-x265-params');
+        lite[i + 1] += `:${zone}`;
+        run(file.replace(/\.mp4$/, '-lite.mp4'), lite, codec, w, h);
+        Object.assign(files[files.length - 1], { bucket: b, aspect: Math.round(a * 1e4) / 1e4, fps: meta.fps, lite: true });
+      }
     }
   }
   return files;
@@ -378,7 +457,7 @@ async function publishRenditions(dirs) {
     for (const f of m.films.filter((x) => x.bucket)) {
       copyFileSync(join(d, f.file), join(dir, f.file));
       h.update(readFileSync(join(dir, f.file)));
-      films.push({ file: f.file, codec: f.codec, bucket: f.bucket, aspect: f.aspect, w: f.w, h: f.h, fps: f.fps, bytes: f.bytes, mime: f.mime, master: key });
+      films.push({ file: f.file, codec: f.codec, bucket: f.bucket, aspect: f.aspect, w: f.w, h: f.h, fps: f.fps, bytes: f.bytes, mime: f.mime, master: key, ...(f.lite ? { lite: true } : {}) });
     }
   }
   const m0 = metas[0];

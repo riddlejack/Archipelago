@@ -5,7 +5,7 @@
 // whenever an island or its start view changes, before a deploy.
 //
 //   node tools/ship/fallback-capture.mjs [--base http://127.0.0.1:4728] [--only abisko,wyoming] [--framings wide,tall]
-//        [--loop 7,10] [--cross 0.8] [--warm 10] [--span 20] [--crf 21] [--preset slower] [--film-max 12] [--goal 0.5]
+//        [--loop 7,10] [--cross 0.8] [--warm 10] [--span 20] [--crf 21] [--preset slower] [--film-max 12] [--film-fit] [--goal 0.5]
 //        [--no-film] [--work <dir>] [--descent tall|wide,tall|none] [--descent-only] [--descent-crf 23]
 //        [--descent-goal 4.5] [--descent-crf-max 29] [--descent-max 6] [--frame line|island]
 //        [--trip-crf 24] [--trip-crf-max 28] [--trip-net 20] [--trip-wait 2.5] [--trip-sizes 1200,1600,1920]
@@ -380,6 +380,8 @@ const GOAL = Number(opt('goal', 0.5));
 const FRAME_LINE = opt('frame', 'line') === 'line';
 /** A film over this many bytes is dropped (its still stands in): Wyoming's moving sage at 2x is 6 MB a second at CRF 21. */
 const FILM_MAX = Number(opt('film-max', 12)) * 1048576;
+/** --film-fit: a loop over FILM_MAX made again under it rather than dropped (encode) */
+const FILM_FIT = argv.includes('--film-fit');
 const noFilm = flag('no-film');
 /** more of the address, e.g. `--extra '&t=0'` (a held island clock: Wyoming's poster at the reveal's moment, the riders' lead horse in the spruce) */
 const EXTRA = opt('extra', '');
@@ -654,7 +656,28 @@ async function encode(seq, cut, a, outFile, sigma) {
     if (k < a) await mixFrame(src(cut.j + k), src(cut.i + k), k / a, sigma, dst(k));
     else symlinkSync(src(cut.i + k), dst(k));
   }
-  const out = x264(join(loop, '%05d.jpg'), outFile, CRF);
+  let out = { ...x264(join(loop, '%05d.jpg'), outFile, CRF), crf: CRF };
+  // --film-fit (November 22, the launch walk: Sand to sea's wide at 41 MB and Australia's at 99 MB are over Pages' 25
+  // MiB, no media host serves them, so a computer that cannot run the island live got the still): a loop over
+  // --film-max is made again at the least CRF, in half steps, that brings it under (bytes about halve every 6 CRF),
+  // where without it the film is dropped
+  if (FILM_FIT && out.bytes > FILM_MAX) {
+    // the next CRF from the last two sizes' slope (log bytes against CRF; 6 CRF a halving to begin), the gap then
+    // closed to half a CRF
+    let over = CRF, under = null, pts = [[CRF, Math.log2(out.bytes)]];
+    for (let k = 0; k < 10 && (under === null || under - over > 0.5); k++) {
+      const [c1, l1] = pts[pts.length - 1], [c0, l0] = pts.length > 1 ? pts[pts.length - 2] : [c1 - 6, l1 + 1];
+      const per = c1 !== c0 && l0 !== l1 ? (c1 - c0) / (l0 - l1) : 6;
+      let next = Math.round((c1 + Math.min(12, Math.max(-12, per * (l1 - Math.log2(FILM_MAX * 0.97))))) * 2) / 2;
+      next = Math.max(next, over + 0.5);
+      if (under !== null) next = Math.min(next, under - 0.5);
+      const r = x264(join(loop, '%05d.jpg'), outFile, next);
+      console.log(`${outFile}: ${(r.bytes / 1048576).toFixed(2)} MiB at CRF ${next}`);
+      pts.push([next, Math.log2(r.bytes)]);
+      if (r.bytes > FILM_MAX) over = next; else if (under === null || next < under) { under = next; out = { ...r, crf: next }; }
+    }
+    if (under !== null && statSync(outFile).size !== out.bytes) out = { ...x264(join(loop, '%05d.jpg'), outFile, under), crf: under };
+  }
   rmSync(loop, { recursive: true, force: true });
   return out;
 }
@@ -677,7 +700,9 @@ function x264(pattern, outFile, crf, height = 0) {
 const even = (x) => 2 * Math.round(x / 2);
 /** (--trip-hevc) A numbered JPEG sequence to HEVC at its own size (x265 Main, hvc1) at `crf`, each frame's sRGB to the
  *  curve Chrome on a Mac shows a BT.709 HEVC film through (gamma 1.961: wyfilm-capture.mjs, THE TONE), so it lands on
- *  the page's own picture. Returns what trip.ts needs: the file, its size, bytes and the codec string it asks about. */
+ *  the page's own picture. Returns what trip.ts needs: the file, its size, bytes and the codec string it asks about.
+ *  site/src/islands/page/trip-tone.ts assumes this encode (BT.709, transfer and primaries unstated, the 1.961 tone): a
+ *  change to these films' tags or tone must retire that filter, or the trip will be lifted twice. */
 function x265(pattern, outFile, w, h, crf) {
   const t0 = Date.now();
   const E = 'if(lte(val/65535\\,0.04045)\\,val/65535/12.92\\,pow((val/65535+0.055)/1.055\\,2.4))';
@@ -990,7 +1015,7 @@ for (const id of only) {
       const lum = [];
       for (let k = 0; k < cut.j - cut.i; k++) lum.push(k < a ? t.luma[cut.j + k] * (1 - k / a) + t.luma[cut.i + k] * (k / a) : t.luma[cut.i + k]);
       const span = (arr) => r1(Math.max(...arr) - Math.min(...arr));
-      mov = { bytes: enc.bytes, crf: CRF, preset: PRESET, seconds: cut.seconds, cross: X, loop: 'crossfade at matched frames, detail kept', fps: FPS, size: [f.w * f.dpr, f.h * f.dpr], cut: { from: cut.i, to: cut.j, score: cut.score, fixed8: cut.fixed8, warm: WARM }, lumaRange: span(lum), ssim0, record: rec, encodeS: enc.encodeS };
+      mov = { bytes: enc.bytes, crf: enc.crf, preset: PRESET, seconds: cut.seconds, cross: X, loop: 'crossfade at matched frames, detail kept', fps: FPS, size: [f.w * f.dpr, f.h * f.dpr], cut: { from: cut.i, to: cut.j, score: cut.score, fixed8: cut.fixed8, warm: WARM }, lumaRange: span(lum), ssim0, record: rec, encodeS: enc.encodeS };
       if (!existsSync(join(work, 'keep'))) rmSync(seq, { recursive: true, force: true });
       // a film too heavy for a page at this CRF is not kept: the island shows its still
       if (mov.bytes > FILM_MAX) {

@@ -89,14 +89,20 @@ const CIVIL = lch(0.385, 0.075, 285); // civil dawn, away from the sun: blue-vio
 const MAUVE = lch(0.455, 0.07, 325);
 const ROSEH = lch(0.5, 0.068, 5); // at the horizon, opposite the rising sun: dusty rose
 const CREST = lch(0.65, 0.088, 62); // DSC_5104's shade, lifted by the dawn
+/** ?sky=one (November 6 2026, site-m9z; _night-sky.ts ONE): round the star trail's two panels the sky is IMG_1617's own,
+ *  between its trails (the 3200 px rendition, the frame's edges, 40th percentile: oklch 0.05 to 0.08, chroma under
+ *  0.02, hue about 250 in its top half), so the panels read as windows in one sky; the open sky under them lifts to
+ *  the night's blue as before. */
+const ONE_SKY = typeof location !== 'undefined' && new URLSearchParams(location.search).get('sky') === 'one';
+const HIS_SKY = lch(0.08, 0.02, 252);
 
 /** The sky's stops (page y, colour), top to bottom; the first is the opener's own ground. */
 function skyStops(g: NightGeom, top: Lab): [number, Lab][] {
   const { vh, horizon: H } = g;
   return [
     [g.gapTop, top],
-    [g.storyTop, BLUE],
-    [g.open, NIGHT1],
+    [g.storyTop, ONE_SKY ? HIS_SKY : BLUE],
+    [g.open, ONE_SKY ? HIS_SKY : NIGHT1],
     [g.open + 0.5 * vh, NIGHT2],
     [H - 1.7 * vh, NIGHT3],
     [H - (DAWN[0].up + 0.12) * vh, GLOW],

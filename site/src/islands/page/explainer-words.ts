@@ -26,7 +26,7 @@ export interface Card extends Words {
 
 export const CARDS: Card[] = [
   {
-    title: 'Six islands, cut from the real places I travelled',
+    title: 'Six islands, cut from the real places I traveled',
     line: 'Each one is built from survey data of the ground, with the weather and light of when I was there. Drag to look around, and fly with W A S D.',
     // a phone shows a picture of the island, not the live one (fallback.ts): no controls to name; the page's own touch
     // line names them once an island is live on a tablet
@@ -57,7 +57,7 @@ export const CARDS: Card[] = [
       },
     },
     // the rooms' order in the film (tools/film/explainer/make.mjs, CUTS); the rooms keep their own names
-    captions: ['Elevation', 'Abisko', 'Arrakis', 'Holy Cities'],
+    captions: ['Summit', 'Aurora', 'Arrakis', 'Psalm'],
   },
 ];
 

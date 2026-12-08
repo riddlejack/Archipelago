@@ -83,3 +83,38 @@ reading-room plan with its desks and rail from above, without either from below)
 (narrow centred row, 30 px gap, upscaled image, overflowing rail panel, caption naming an off-screen photograph,
 8.6 MP canvas, a title shown for 80 px, a boxed title, a covered title, a band that changes with scroll direction,
 hard tonal steps) fails or warns on every one.
+
+## Arrivals
+
+`arrive.mjs` checks what a visitor sees when they reach a scene some way other than scrolling down from the top: a
+jump (the film recorder's scrollTo, Home, a scrollbar drag), a `#hash`, a resize while an island loads, a key pressed
+during a transition, Enter while the intro still plays. Written November 3, 2026 for the implicit-state audit
+(`docs/photography-run/STATE-AUDIT-2026-11-03.md`); `arrivals.json` holds a check for each fault it confirmed and each
+suspect fixed since, beside controls that arrive the ordinary way.
+
+    BASE=http://127.0.0.1:4397 node tools/page-checks/arrive.mjs [arrivals.json] [--only id,id] [--out <dir>]
+
+Serve a static build (`cd site && npx astro build --outDir <scratch>/dist`, then `node tools/page-checks/tserve.mjs
+<scratch>/dist 4397`), never the dev server. One line per check, PASS or FAIL with the assert that failed and the values
+read; exit 1 on any FAIL. Steps and request rules (delay or abort by URL) are listed at the top of the script. The intro
+is off under automation unless the address has `?intro=film`, so a check that should cross the intro must ask for it.
+On November 3 the ten fault checks failed and the five controls passed, twice. On November 5, with the fixes, all 33
+were run on a build from before them and on the fixed tree: each fault check failed before and passes after, and each
+control passed on both. Each check gets a fresh headless Chrome. One Chrome kept for a whole run stopped answering, or
+its page crashed, after 19 to 27 checks, five times in four runs; short reruns never did. A step that waits longer than
+its time limit fails its check. The checks take about 10 minutes. A fix lands when its check passes and its control still
+does.
+
+## The ghost pointer flung past
+
+`ghost-fling.mjs` (November 6, 2026) checks that a room's ghost pointer keeps its place on what it shows while the
+page is flung under it (Jack, November 5: flung past Abisko's aurora, the pointer stayed "in the bottom 10th of your
+screen ... hovering over the mailbox"). For each of the eight spots, in its own headless Chrome at 2000x1200 at 2, the
+room is stepped down until that ghost starts, then flung 1,680 px at 9,000 px/s with every frame recorded in the page.
+
+    BASE=http://127.0.0.1:4953 node tools/page-checks/ghost-fling.mjs [--out <dir>] [--only aurora,ice]
+
+A spot passes when its frame's move matches its artifact's (within 1 px: the line or canvas named in the script, or the
+page itself), the pointer is drawn there, and the visitor never ends it (`left` once its target leaves the window,
+`done`, or still running on an artifact still on screen). The candle's floor, seen through the arch, has no box: only
+its drawing is checked, and its frames are for looking. About 6 minutes.

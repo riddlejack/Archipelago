@@ -53,7 +53,33 @@ const RANGE: [string, Credit][] = [
   ['Peaks', cred('Wikidata')],
 ];
 const SKY: [string, Credit][] = [['The clouds\' base', cred('Iowa Environmental Mesonet')]];
-const WIND: [string, Credit][] = [['The wind that moves the sage, modelled', cred('Open-Meteo historical weather API')]];
+const WIND: [string, Credit][] = [['The wind that moves the sage, modeled', cred('Open-Meteo historical weather API')]];
+// the room's sound (sound/scenes/wyoming-room.ts, November 5, 2026): the island's five recordings, one of them CC BY
+const SOUND: [string, Credit][] = [
+  ['The river', cred('Creek - Moderate Flow')],
+  ['The water close by', cred('water river stream creek close soft good detail')],
+  ['The sage, with meadowlarks', cred('Morning in Nebraska')],
+  ['The wind in the cottonwoods', cred('poplar.wind')],
+  ['The open wind', cred('Wind in the bush, Kitt Peak')],
+];
+// (N40, November 6, 2026) the fire's sounds (sound/scenes/wyoming-fire.ts): eight more recordings, one of them CC BY,
+// its source, author and licence as site/public/_sound/CREDITS.md has them
+const CC0: Pick<Credit, 'licence' | 'licenceUrl'> = { licence: 'CC0 1.0', licenceUrl: 'https://creativecommons.org/publicdomain/zero/1.0/' };
+const fs = (work: string, id: number, by: string, more: Partial<Credit> = CC0): Credit => ({ work, workUrl: `https://freesound.org/s/${id}/`, by, ...CC0, ...more });
+const FIRE: [string, Credit[]][] = [
+  ["The fire's crackle", [fs('campfire medium slight forest slap echo', 453784, 'kyles')]],
+  ['Its louder pops', [fs('Campfire 01', 729395, 'HECKFRICKER')]],
+  ['The brand on the boot', [fs('Hot Knife in Butter', 541034, 'Clearwavsound', { licence: 'CC BY 3.0', licenceUrl: 'https://creativecommons.org/licenses/by/3.0/', changes: 'cut, filtered and faded' }), fs('Leather Stress 1 (Short)', 501015, 'Crinkem')]],
+  ['One guitar', [fs('Acoustic Guitar Chords', 683953, 'eqavox')]],
+  ['The other', [fs('Acoustic Japan Guitar FG-151. G.', 420954, 'Black_River_Phonogram'), fs('guitar strum', 234738, 'FenrirFangs'), fs('AcousticGuitar-C-Chord', 315706, 'spitefuloctopus')]],
+];
+// (W1, November 6, 2026) his family's horses on the ride (sound/scenes/wyoming-riders.ts): the island's hooves and snorts
+// and a bridle's rings, all CC0, as site/public/_sound/CREDITS.md has them
+const RIDE: [string, Credit[]][] = [
+  ['The hooves', [fs('sfx-horse-steps-1', 159498, 'davilca')]],
+  ['The snorts', [fs('G38-16-Four Horse Snorts', 437111, 'craigsmith'), fs('horse snort', 538697, 'bruno.auzet')]],
+  ["The bridle's rings", [fs('Bridle Movement, Foley for Running Horse', 870711, 'CHallSmith')]],
+];
 const ends = (t: string): string => (/[.!?)]$/.test(t.trim()) ? t.trim() : `${t.trim()}.`);
 
 // ---- the river: the discharge at his minute, summed over the gauges upstream
@@ -102,8 +128,8 @@ const ASTRONOMY_ENGINE = 'https://github.com/cosinekitty/astronomy';
       <dt>River</dt>
       <dd>
         <span class="wy-colophon__line">
-          The water's surface is the lidar's. The bed under it is modelled, not measured: deep enough to carry the river's
-          flow at 16:08 MDT on 8 August 2025, {cfs} cfs, the sum of the gauges upstream; the water's speed follows from that depth.
+          The water's surface is the lidar's. The bed under it is modeled, not measured: deep enough to carry the river's
+          flow at 16:08 MDT on August 8, 2025, {cfs} cfs, the sum of the gauges upstream; the water's speed follows from that depth.
         </span>
         {RIVER.map(([what, c]) => (
           <span class="wy-colophon__line">
@@ -115,7 +141,11 @@ const ASTRONOMY_ENGINE = 'https://github.com/cosinekitty/astronomy';
     <div>
       <dt>Range</dt>
       <dd>
-        <span class="wy-colophon__line">Seen in the first scroll and at the foot of the ground.</span>
+        {/* (site-8px, November 6, 2026) Both camera moves are films (lab/_wyoming-room-film.ts), recorded from the room's own
+            code at full pixels (tools/ship/wyfilm-capture.mjs), which the standing line under the colophon
+            (RoomEnd.astro: "Everything else is drawn live in code.") does not say; Jack approved the recordings: "It
+            can be a pre-played recording of the 100% code version." (2026-10-29-wyoming-room-review:13) */}
+        <span class="wy-colophon__line">Seen in the two camera moves: down to the river at the first scroll, and back up to the range at the foot of the ground. Both moves are video recordings of this page's own code, rendered at full resolution; where no recording fits the window, the code draws them live.</span>
         {RANGE.map(([what, c]) => (
           <span class="wy-colophon__line">
             {what}: {c.workUrl ? <a href={c.workUrl}>{c.work}</a> : c.work}, {c.by}, {c.licenceUrl ? <a href={c.licenceUrl}>{c.licence}</a> : c.licence}.{c.notice && ` ${ends(c.notice)}`}
@@ -126,7 +156,7 @@ const ASTRONOMY_ENGINE = 'https://github.com/cosinekitty/astronomy';
     <div>
       <dt>Sky</dt>
       <dd>
-        <span class="wy-colophon__line">The clouds are modelled. The sun's place is computed; the sunset's colour over the foot of the ground is drawn.</span>
+        <span class="wy-colophon__line">The clouds are modeled. The sun's place is computed; the sunset's color over the foot of the ground is drawn.</span>
         {SKY.map(([what, c]) => (
           <span class="wy-colophon__line">
             {what}: {c.workUrl ? <a href={c.workUrl}>{c.work}</a> : c.work}, {c.by}, {c.licence}.
@@ -151,10 +181,37 @@ const ASTRONOMY_ENGINE = 'https://github.com/cosinekitty/astronomy';
           </span>
         ))}
         <span class="wy-colophon__line">
-          The rail's air temperature and wind, modelled: hourly at the ranch gate, {WEATHER_SPAN.from} to {WEATHER_SPAN.to},{' '}
+          The rail's air temperature and wind, modeled: hourly at the ranch gate, {WEATHER_SPAN.from} to {WEATHER_SPAN.to},{' '}
           <a href={WEATHER.docs}>{WEATHER.sourceName}</a>, Open-Meteo.com, <a href={WEATHER.licenceUrl}>CC BY 4.0</a>. Contains
           modified Copernicus Climate Change Service information.
         </span>
+      </dd>
+    </div>
+    <div>
+      <dt>Sound</dt>
+      <dd>
+        <span class="wy-colophon__line">Five recordings, each cut to a steady stretch and looped, mixed by the part of the room in view.</span>
+        {SOUND.map(([what, c]) => (
+          <span class="wy-colophon__line">
+            {what}: {c.workUrl ? <a href={c.workUrl}>{c.work}</a> : c.work}, {c.by}, {c.licenceUrl ? <a href={c.licenceUrl}>{c.licence}</a> : c.licence}.
+          </span>
+        ))}
+        <span class="wy-colophon__line">At the fire, eight more: its crackle, looped; the brand and the guitars, played at a click or as the pointer comes onto them.</span>
+        {FIRE.map(([what, cs]) => (
+          <span class="wy-colophon__line">
+            {what}: {cs.map((c, i) => (
+              <>{i ? '; ' : ''}{c.workUrl ? <a href={c.workUrl}>{c.work}</a> : c.work}, {c.by}, {c.licenceUrl ? <a href={c.licenceUrl}>{c.licence}</a> : c.licence}{c.changes ? ` (${c.changes})` : ''}</>
+            ))}.
+          </span>
+        ))}
+        <span class="wy-colophon__line">On the ride, four more: the horses walking and snorting as they pass, and a bridle's rings as a horse shakes its head at the pointer.</span>
+        {RIDE.map(([what, cs]) => (
+          <span class="wy-colophon__line">
+            {what}: {cs.map((c, i) => (
+              <>{i ? '; ' : ''}{c.workUrl ? <a href={c.workUrl}>{c.work}</a> : c.work}, {c.by}, {c.licenceUrl ? <a href={c.licenceUrl}>{c.licence}</a> : c.licence}</>
+            ))}.
+          </span>
+        ))}
       </dd>
     </div>
   </dl>

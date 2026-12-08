@@ -60,8 +60,8 @@
 // the first draw (the adapter's string, the drawing buffer's pixels, cores and memory), conservatively: a software
 // renderer starts at the floor, an Intel or AMD integrated part or a small NVIDIA MX lower by its class and the pixels
 // (a start at tier 2 or the floor, FLOOR_AA_START, takes the floor's antialias from the first frame, made at the
-// reveal: those machines walk down to the floor, where the switch would cost a second of shader builds; part B), an Apple M-series base part over 3.5 MP at tier 1, anything
-// else at tier 0 as before. A mount's `startTier` (types.ts, MountOptions: a number or 'floor') wins over the rule;
+// reveal: those machines walk down to the floor, where the switch would cost a second of shader builds; part B), an Apple M-series base part over 3.5 MP at tier 1 (and Safari's
+// masked "Apple GPU" so on a Mac, as mobile on a touch screen), anything else at tier 0 as before. A mount's `startTier` (types.ts, MountOptions: a number or 'floor') wins over the rule;
 // ?starttier= (lab) wins over both; ?adapter=<string> (lab) puts a string in place of the browser's. Two very heavy
 // windows in a row (median over 2.2 times the 60 Hz budget) step by two tiers at once, two past four times (under
 // 15 fps) straight to the floor; inside the warm-up three such windows in a row are judged. A machine slower than 4 fps is judged: a
@@ -174,7 +174,23 @@ const FLOOR_WINDOWS = 10;
  *  VERY_HEAVY_FLOOR times (under 15 fps), straight to the floor, judged inside the warm-up too. */
 const VERY_HEAVY = 2.2;
 const VERY_HEAVY_FLOOR = 4;
-const REFRESH_HZ = [60, 72, 75, 90, 100, 120, 144, 165, 240];
+const THIRTY_ON = typeof location === 'undefined' || new URLSearchParams(location.search).get('thirty') !== 'off';
+// (30 among them for A STEADY 30, below: once a 30 Hz display is taken, its windows must not read as a faster one,
+// which displayPeriod's clamp to 60 made them; the period is only ever read faster from these, so 30 alone moves
+// nothing)
+const REFRESH_HZ = THIRTY_ON ? [30, 60, 72, 75, 90, 100, 120, 144, 165, 240] : [60, 72, 75, 90, 100, 120, 144, 165, 240];
+/**
+ * A STEADY 30 (November 10, 2026, the low-end plan's L5: docs/photography-run/islands/LOW-END-PLAN-2026-11-10.md).
+ * The display's period was only ever read faster, so animation frames held to about 30 Hz (iOS in Low Power Mode,
+ * a laptop's browser saving energy) read as a slow GPU at 60: every window heavy, and the island walked to the floor
+ * (Holy Cities, frames held to 30 at a laptop's window: tier 0 to the floor in seconds, its GPU 6 to 12 ms a frame).
+ * Two windows in a row of animation frames steady near 33.3 ms, while the GPU's p90 is well inside a 60 Hz frame
+ * (THIRTY_GPU of it: the GPU is not what holds the rate), are taken as a 30 Hz display: its period becomes the
+ * budget, so the island keeps its tier at 30 fps. A faster rate seen later is taken back as before. Read only where the
+ * GPU is timed (WebGPU). ?thirty=off: as before.
+ */
+const THIRTY = THIRTY_ON;
+const THIRTY_GPU = 0.75;
 
 /** THE SIXTY POLICY, or the one before it (?policy=old). */
 export type Policy = 'sixty' | 'old';
@@ -271,6 +287,9 @@ export interface DeviceInputs {
   memory: number | null;
   /** WebGPU's fallback adapter (software). */
   fallback?: boolean;
+  /** A touch screen (navigator.maxTouchPoints over 1). Read only where the adapter's name cannot tell a phone or a
+   *  tablet from a computer: Safari's "Apple GPU". */
+  touch?: boolean;
 }
 
 export interface StartDecision {
@@ -316,6 +335,15 @@ export function startTierFor(d: DeviceInputs): { tier: number; class: string; wh
   } else if (/apple m\d+/.test(a)) {
     if (/apple m\d+ (pro|max|ultra)/.test(a)) cls = 'strong';
     else return mp > 3.5 ? { tier: 1, class: 'apple-base', why: `an Apple M-series base part at ${px}: tier 1` } : { tier: 0, class: 'apple-base', why: `an Apple M-series base part at ${px}` };
+  } else if (/\bapple gpu\b|^apple( apple)*$/.test(a)) {
+    // Safari's name for every Apple part, on a Mac, an iPhone or an iPad alike: WebKit masks WebGL's renderer as
+    // "Apple GPU" and WebGPU's info says "apple" alone (WebKit 27.2: 'apple apple apple apple Apple GPU'). Read as
+    // unknown, every iPad and every Mac in Safari started at tier 0 (browsers, November 6; a phone's live island asks
+    // for the floor itself, page.ts). A touch screen is a phone or a tablet: mobile, as Android's are. A Mac is read as
+    // most Macs are, a base M-series part, since the name cannot tell an Air from a Max (a strong one climbs back to
+    // tier 0 after six comfortable windows).
+    if (d.touch) [base, cls] = [FLOOR_TIER, 'mobile'];
+    else return mp > 3.5 ? { tier: 1, class: 'apple-base', why: `Safari's Apple GPU, read as an M-series base part at ${px}: tier 1` } : { tier: 0, class: 'apple-base', why: `Safari's Apple GPU, read as an M-series base part at ${px}` };
   }
   if (base === null) return { tier: 0, class: cls, why: cls === 'unknown' ? 'not a part the rule knows: tier 0, as before' : 'a part the rule knows as strong: tier 0' };
   let tier = base;
@@ -462,6 +490,8 @@ export class IslandGovernor {
   private sinceDraw = 0;
   private winStart = 0;
   private faster = 0;
+  /** windows in a row of a steady 30 Hz cadence with the GPU well inside 60 (A STEADY 30) */
+  private thirtyRun = 0;
   private settle = WARM_WINDOWS;
   private good = 0;
   private slowRun = 0;
@@ -782,6 +812,19 @@ export class IslandGovernor {
         if (this.faster) this.setPeriod(Math.max(seen, this.faster));
         this.faster = seen;
       } else this.faster = 0;
+      // A STEADY 30 (above)
+      if (THIRTY && gpu90 !== undefined && this.period < (1000 / 30) * 0.94) {
+        const r = raw.slice().sort((a, b) => a - b);
+        const q25 = r[Math.floor(r.length * 0.25)];
+        const q75 = r[Math.floor(r.length * 0.75)];
+        const steady = Math.abs(median(raw) - 1000 / 30) < 2.5 && q25 > 1000 / 30 - 4 && q75 < 1000 / 30 + 4;
+        this.thirtyRun = steady && gpu90 < (1000 / 60) * THIRTY_GPU ? this.thirtyRun + 1 : 0;
+        if (this.thirtyRun >= 2) {
+          this.thirtyRun = 0;
+          this.faster = 0;
+          this.setPeriod(1000 / 30);
+        }
+      }
     }
     if (this.forced !== null) {
       this.tellSettled();

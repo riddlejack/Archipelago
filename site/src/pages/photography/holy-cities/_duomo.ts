@@ -153,7 +153,7 @@ export const DUOMO_WALL_LEAD = 0.52;
 /** For the lab page's own title: it shows from this far into the track (screens risen). */
 export const DUOMO_TITLE_FROM = 1.05;
 /** The photograph whose minute lights the scene. */
-export const DUOMO_FIRST = 'florence-20250215-003';
+export const DUOMO_FIRST = 'florence-20250215-008';
 /** The tower, as the colophon words it. */
 export const TOWER = { feet: 277.9, metres: TOWER_H, steps: 414 } as const;
 /** The title's ink on the deep sky. */

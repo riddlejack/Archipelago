@@ -39,6 +39,7 @@ import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { exposureParts, signature, signatureText } from '../src/components/room/room.ts';
+import { CHROME as AGENTS_CHROME } from '../../tools/page-checks/chrome-path.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const siteRoot = resolve(here, '..');
@@ -60,6 +61,7 @@ const firstPhoto = built ? /<figure class="photo[^"]*" data-photo="([^"]+)"/.exe
 const renditions = !!firstPhoto && existsSync(join(dist, 'photos', firstPhoto)) && readdirSync(join(dist, 'photos', firstPhoto)).length > 0;
 const chromePath = [
   process.env.CHROME_PATH,
+  AGENTS_CHROME,
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   '/usr/bin/google-chrome',
   '/usr/bin/chromium',

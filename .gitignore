@@ -26,3 +26,5 @@ site/public/_islands/*/intro/
 
 # Python bytecode caches (the kit's font scripts import each other)
 __pycache__/
+# br doctor per-run artifacts
+.doctor/

@@ -79,6 +79,22 @@ PHOTO_ID = "wyoming-20250808-001"
 FIX = {"lat": 43.7999916666667, "lon": -110.560547222222, "east": -1627.0, "north": 1380.0,
        "heading_deg": 267.54, "focal_35mm": 24.0, "width": 8064, "height": 4536,
        "local": "2025-08-08T16:08:21-06:00", "utc": "2025-08-08T22:08:21Z"}
+# His frame since November 27, 2026 is his whole 3:2 edit (8064 x 5376; Jack: "grab the newer edit"). The pose is
+# solved on the 16:9 frame he cropped on November 6, which is that edit's rows 154 to 4690 exactly (registered on
+# gradients: scale 1.000, x 0, y 154, normalized correlation 0.97). FIX's width and height, the camera (`camera_x`)
+# and every pixel this file reads off his photograph (the skyline, the tree row, the drift wood's ends) are in that
+# band's pixels; bend.json's `pose.image` describes the 3:2 rendition the site shows (its principal point is the
+# band's, moved down by the band's top).
+FULL_FRAME = (8064, 5376)
+BAND_TOP_FULL = 154
+
+
+def his_band():
+    """His photograph's 16:9 band (the frame the pose is solved on) at PHOTO_W px, cut from the site's rendition."""
+    im = Image.open(REPO / "site" / "public" / "photos" / PHOTO_ID / f"{PHOTO_W}.webp").convert("RGB")
+    s = im.width / FULL_FRAME[0]
+    return im.transform((im.width, round(FIX["height"] * s)), Image.AFFINE, (1, 0, 0, 0, 1, BAND_TOP_FULL * s),
+                        resample=Image.BICUBIC)
 
 CUT = {"west": -2130.0, "east": -1430.0, "south": 1080.0, "north": 1780.0}
 MARGIN = 20.0
@@ -1167,7 +1183,7 @@ def lidar_rows(Z, e, n, eye_navd, x, cols, gam, d_max=2600.0):
 def pose(args=None):
     from pipeline import wyoming_island_poses as wip
     from scipy.ndimage import map_coordinates
-    im = np.asarray(Image.open(REPO / "site" / "public" / "photos" / PHOTO_ID / f"{PHOTO_W}.webp").convert("RGB"))
+    im = np.asarray(his_band())
     Hh, Ww = im.shape[:2]
     sk, tr = photo_rows(im)
     fr = ws.frame()
@@ -1272,9 +1288,14 @@ def pose(args=None):
         "heading_vs_compass_deg": round(float(x_b[0]) - FIX["heading_deg"], 2),
         "focal_px": round(float(x_b[3]), 2), "focal_over_marked": round(float(x_b[3] / f_nom), 4),
         "hfov_deg": round(hf, 3), "vfov_deg": round(vf, 3),
-        "image": {"rendition": f"/photos/{PHOTO_ID}/{PHOTO_W}.webp", "width": Ww, "height": Hh,
-                  "principal_point_px": [Ww / 2.0, Hh / 2.0], "full": [FIX["width"], FIX["height"]],
-                  "focal_px_full": round(float(x_b[3]) * scale, 1)},
+        "image": {"rendition": f"/photos/{PHOTO_ID}/{PHOTO_W}.webp", "width": Ww, "height": round(FULL_FRAME[1] / scale),
+                  "principal_point_px": [Ww / 2.0, round(Hh / 2.0 + BAND_TOP_FULL / scale, 3)], "full": list(FULL_FRAME),
+                  "focal_px_full": round(float(x_b[3]) * scale, 1),
+                  "band_16x9": {"what": "the frame the pose is solved on: camera_x, and every px in this file, are its own "
+                                        "pixels (his November 6 crop: rows 154 to 4690 of his full 3:2 frame); add top_px "
+                                        "to a row to place it on the 3:2 rendition",
+                                "top_px": round(BAND_TOP_FULL / scale, 3), "width": Ww, "height": Hh,
+                                "full": [FIX["width"], FIX["height"]], "full_top": BAND_TOP_FULL}},
         "conventions": "as poses.json (heading of the optical axis from true north; pitch up positive; roll positive "
                        "anticlockwise seen from behind)",
         "residual": {"skyline_columns": int(len(pts)), "skyline_truncated_rms_px": round(wip.trunc_rms(e_sky, trunc), 2),
@@ -1348,7 +1369,7 @@ def outline(args=None):
     from scipy.ndimage import map_coordinates
     P_ = np.load(CACHE / "pose.npz")
     x, eye_e, eye_n, eye_z, gam = P_["x"], float(P_["e"]), float(P_["n"]), float(P_["eye"]), float(P_["gam"])
-    im_pil = Image.open(REPO / "site" / "public" / "photos" / PHOTO_ID / f"{PHOTO_W}.webp").convert("RGB")
+    im_pil = his_band()
     im = np.asarray(im_pil)
     Hh, Ww = im.shape[:2]
     rv = np.load(CACHE / "river.npz")

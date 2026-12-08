@@ -92,7 +92,11 @@ if (q !== 'off') {
       const sr = sec.getBoundingClientRect();
       const sTop = sr.top - rr.top;
       const sH = sr.height;
-      const opener = sTop < 1;
+      // The opener is the room's first section, wherever it starts. (It was found by its top meeting the room's, and
+      // the opener sits under the room's head, 54 px down at 2000 x 1200: so it took the coast's branch below, an
+      // opaque sand field ending square at the opener's foot over the darkening dusk, the edge across the whole window
+      // that Jack called "two distinct web pages". November 6, site-6x5.)
+      const opener = sec === room.querySelector('section.visit');
       // the photographs of the section, each with its pale colours down its height (section coordinates)
       const sources: { top: number; bot: number; cols: Lab[] }[] = [];
       for (const el of sec.querySelectorAll<HTMLElement>(':scope > :is(.photo, .row, .row-wrap, .flip)')) {

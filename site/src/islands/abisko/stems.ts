@@ -17,7 +17,7 @@ import type { Env } from './env';
 import type { SnowDetail } from './ground';
 import { noise, rng } from './ground-tex';
 import { windToward, type Terrain } from './terrain';
-import { NEAR, RIGHT } from './tree-trace';
+import { NEAR, RIGHT, pineAt } from './tree-trace';
 
 export interface TreeFoot {
   object: THREE.Object3D;
@@ -323,7 +323,7 @@ function stemMaterial(): THREE.Material {
 export function createTreeFoot(terrain: Terrain, env: Env, look: 'a' | 'b', detail: SnowDetail): TreeFoot {
   const object = new THREE.Group();
   object.name = 'abisko tree foot';
-  const { x: vx, z: vz } = terrain.doc.vantage;
+  const { x: vx, z: vz } = pineAt(terrain.doc.vantage);
   const foot: [number, number] = [vx + AXIS[0], vz + AXIS[1]];
   const wind = windToward(terrain.doc);
   // where he stood (def.ts views.vantage: 3.4 m left of the pine and 9.2 m in front of it)

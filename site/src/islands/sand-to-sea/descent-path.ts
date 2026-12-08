@@ -72,7 +72,7 @@ const TAU = 0.35;
 
 /** `?arrival=old` (on this page or a room, kept for the visit in sessionStorage; `?arrival=new` undoes it, the same
  *  switch as Room.astro's arrival): the last pose puts the lamp where the room's column shows it, as before October 16. */
-const OLD_ARRIVAL = (() => {
+export const OLD_ARRIVAL = (() => {
   try {
     const asked = new URLSearchParams(location.search).get('arrival');
     if (asked) sessionStorage.setItem('island-arrival-switch', asked);

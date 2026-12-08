@@ -55,7 +55,29 @@ export interface TextureOptions {
   /** The map's level-3 preview to draw first (see the head of this file). Default: the shared maps' own
    *  (`<map>.mip3.webp` beside `/_islands/_textures/<set>/<map>.webp`), none for any other address; false for none. */
   preview?: string | false;
+  /** One Texture (so one GPU texture) for every load of this address with these same options that also asks to
+   *  share, while the island is mounted (ONE TEXTURE A FILE, below). Only for a caller that changes nothing on the
+   *  texture it is given (its sampler and data are the others' too). */
+  share?: boolean;
 }
+
+/**
+ * ONE TEXTURE A FILE (November 10, 2026, the low-end plan's L1). Each load made its own Texture, so its own GPU
+ * texture with a full mip chain: Australia's cliff and stacks drew the same five maps (cliff_side and
+ * worn_rock_natural_01, diff and nor; the rock relief) twice over, High places' relief, rock and grass maps the same
+ * files as its ground's. Loads that ask to share (`share: true`) with the same address and the same colour space,
+ * wrap, mipmaps, anisotropy and preview get one Texture: the same texels sampled the same way, uploaded once. A
+ * Texture's sampler is its own, so loads that sample differently (another anisotropy) keep their own. ?sharetex=off:
+ * one Texture a load, as before.
+ */
+const SHARE = ((): boolean => {
+  try {
+    return new URLSearchParams(location.search).get('sharetex') !== 'off';
+  } catch {
+    return true;
+  }
+})();
+const shared = new Map<string, Promise<Texture>>();
 
 /** How far down the chain a preview is: its side is the map's divided by 2**PREVIEW_LEVEL. */
 const PREVIEW_LEVEL = 3;
@@ -120,8 +142,19 @@ const waiting = new Map<string, { textures: Set<Texture>; preview: string }>();
 let revealed = false;
 let swapping = false;
 
+/** (November 5, speed) the swap's end, as the mark `island:maps-in`: the intro film starts after it (page/intro.ts THE
+ *  START), so Australia's 14 MB of maps are not fetched, decoded and uploaded in the film's first half second. */
+const mapsIn = (): void => {
+  try {
+    performance.mark('island:maps-in');
+  } catch {
+    /* no marks: the film starts at its cap */
+  }
+};
+
 function swapAll(): void {
-  if (swapping || waiting.size === 0) return;
+  if (swapping) return;
+  if (waiting.size === 0) return mapsIn();
   swapping = true;
   const jobs = [...waiting.keys()].map((url) => loadBitmap(url).then((bmp) => ({ url, bmp }), () => ({ url, bmp: null })));
   // put one address in place per animation frame, in the order they arrive, so no frame takes them all
@@ -151,6 +184,7 @@ function swapAll(): void {
     else {
       swapping = false;
       if (waiting.size) swapAll();
+      else mapsIn();
     }
   };
   requestAnimationFrame(step);
@@ -174,7 +208,19 @@ try {
 }
 
 /** A texture from an image file, decoded off the main thread (see the head of this file). */
-export async function loadTexture(url: string, o: TextureOptions = {}): Promise<Texture> {
+export function loadTexture(url: string, o: TextureOptions = {}): Promise<Texture> {
+  if (!o.share || !SHARE) return loadOne(url, o);
+  const key = [abs(url), o.colorSpace ?? SRGBColorSpace, o.wrap ?? RepeatWrapping, o.mipmaps !== false, o.anisotropy ?? '', o.preview ?? ''].join('|');
+  let p = shared.get(key);
+  if (!p) {
+    p = loadOne(url, o);
+    shared.set(key, p);
+    p.catch(() => shared.delete(key));
+  }
+  return p;
+}
+
+async function loadOne(url: string, o: TextureOptions): Promise<Texture> {
   let pre = o.preview === false || mode === 'full' || (revealed && mode !== 'preview') ? null : (o.preview ?? previewOf(url));
   let bmp: ImageBitmap;
   try {
@@ -219,6 +265,7 @@ export function prefetchTextures(urls: readonly string[]): void {
  *  theirs). */
 export function forgetTextures(): void {
   bitmaps.clear();
+  shared.clear();
   waiting.clear();
   revealed = false;
 }

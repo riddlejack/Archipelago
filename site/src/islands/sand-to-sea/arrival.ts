@@ -2,11 +2,16 @@
 // lab page, play the engine's descent with this island's `def.descent`: the camera comes down from wherever the orbit
 // stands to the hill above the lighthouse where Jack stood on 6 April 2025, looking at the lighthouse all the way,
 // while the day goes to that evening (the sun down its track, a dusk sky over a sea out to the horizon, the lamp lit
-// with its turning beams, the light trails running on the hairpins), and the night's dark closes over the window as
-// the camera comes to rest, the lamp's flare the last light. At progress 1 the window is the cover colour exactly;
-// the room opens under it and clears to his photograph (Room.astro's arrival). The approved seam (October 7): "the
+// with its turning beams, the light trails running on the hairpins), and as the camera comes to rest on his lens his
+// photograph dissolves in over the live island, lamp on lamp (the engine's dissolve: types.ts, THE DISSOLVE), and the
+// room opens on it as on every other island (Room.astro's arrival, his photograph). The approved seam (October 7): "the
 // camera descends to the hill above the lighthouse, day goes to the night of 6 April, the beam turns, the photograph
-// is there"; covered by the dark of the night, never a held 3D match beside his photograph (the director, Oct 8).
+// is there". Until December 7 the night's dark closed over the window as the camera came to rest, the lamp's flare the
+// last light, the window the cover colour at progress 1 and the room clearing it to his photograph (the director, Oct
+// 8: never a held 3D match beside his photograph). Jack, December 7, after the photography film's opening: "nothing
+// interrupting the transition is much cooler... remove the dark screen and transition moment and just have it, like,
+// transition naturally" (and a dark cut "cuts directly against what we were saying in the video about the agents hiding
+// the transition spot"). `?dissolve=off` (or `?arrival=cover`, or the room's kept `?arrival=old`): the dark, as before.
 //
 //   descent-path.ts   the camera: the flight about his vantage, the line it comes in on, the last pose
 //   descent-seam.ts   the light and the cover, as functions of one progress (MARKS), and the cover colour
@@ -16,11 +21,14 @@
 // 1.5 s after the island is up and the lab page lays his photograph under the dark, lamp first (`lighten`);
 // `?arriveAt=0..1` holds it. Checks: `window.__sandToSeaDescent.probe()`.
 import type { IslandContext, IslandDescent } from '../types';
-import { createDescentPath, PHOTO, type DescentPath } from './descent-path';
-import { COVER_HEX, SECONDS, createSeam, type Seam, type SeamOptions } from './descent-seam';
+import { createDescentPath, OLD_ARRIVAL, PHOTO, type DescentPath } from './descent-path';
+import { COVER_HEX, SECONDS, createSeam, type Seam, type SeamEnding, type SeamOptions } from './descent-seam';
 
 /** The photograph the arrival ends on, and what was measured in it (the file as the room shows it, 3200 x 2129). */
 export const ARRIVAL_PHOTO = { src: '/photos/mallorca-20250406-013/3200.webp', ...PHOTO };
+/** The photograph the door dissolves into: the room's opener (Arrakis), covering the window about its middle, where the
+ *  last pose puts its lamp (descent-path.ts, roomFrame). */
+const DOOR_PHOTO = { id: 'mallorca-20250406-013', size: [3200, 2129] as [number, number], position: [0.5, 0.5] as [number, number] };
 export { COVER_HEX, SECONDS as DESCENT_SECONDS };
 
 export type ArrivalOptions = SeamOptions;
@@ -66,6 +74,9 @@ function partsFor(o: SeamOptions): Parts {
  */
 export function sandToSeaDescent(q = new URLSearchParams(location.search)) {
   const literal = q.get('descent') === 'literal';
+  // the end: the dissolve into his photograph (December 7), or the night's dark as before (`?dissolve=off`,
+  // `?arrival=cover`; the room's kept `?arrival=old`, whose last pose is fitted to the room's column, not the window)
+  const ending: SeamEnding = q.get('dissolve') === 'off' || q.get('arrival') === 'cover' || OLD_ARRIVAL ? 'dark' : 'open';
   let parts: Parts | null = null;
   const spec: IslandDescent = {
     position: [0, 0, 0],
@@ -74,6 +85,7 @@ export function sandToSeaDescent(q = new URLSearchParams(location.search)) {
     roll: 0,
     seconds: SECONDS,
     colour: COVER_HEX,
+    ...(ending === 'open' ? { arrival: 'dissolve' as const, photo: DOOR_PHOTO } : {}),
     cover: (p, ctx) => {
       if (!parts || made.get(ctx) !== parts) return;
       if (p <= 0) {
@@ -82,7 +94,7 @@ export function sandToSeaDescent(q = new URLSearchParams(location.search)) {
         keepEnd();
         return;
       }
-      parts.seam.apply(p);
+      parts.seam.apply(p, ending);
       parts.seam.placeCamera(parts.path.pose(p));
     },
     // the contract's flight through a model (ACCEPTED: until the engine flies it, `cover` places the camera with it)
@@ -106,7 +118,7 @@ export function sandToSeaDescent(q = new URLSearchParams(location.search)) {
       // ?descent=literal: the engine calls no cover, so the same flight and light are driven from here, with no dark
       if (literal && !mine.lab && (p > 0 || was > 0)) {
         if (p > 0) {
-          mine.seam.apply(p, true);
+          mine.seam.apply(p, 'literal');
           mine.seam.placeCamera(mine.path.pose(p));
         } else {
           mine.path.reset();

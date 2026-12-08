@@ -39,15 +39,28 @@ const SWASH = typeof location !== 'undefined' && new URLSearchParams(location.se
  *  relief) left out, for the lab (read once). (The beach's second colour is off since round five: def.ts, ?beachdrift=on.) */
 export const OFF = new Set((typeof location !== 'undefined' ? new URLSearchParams(location.search).get('sandoff') ?? '' : '').split(','));
 
-/** `?wetoff=edge,grade,still,ragged,matte`: the wet band's parts one at a time, for the lab (round five, builder wet): edge
+/** `?filmaa=0`: the film cut at the pixel's middle, as before (FILM_AA in makeShore). */
+const FILM_AA = typeof location === 'undefined' || new URLSearchParams(location.search).get('filmaa') !== '0';
+/** `?shoremark=off` (water/surface.ts MARK_FALL): the film from the cells' memory alone, as before the mark. */
+const MARK_OFF = typeof location !== 'undefined' && new URLSearchParams(location.search).get('shoremark') === 'off';
+/** `?wetoff=edge,grade,still,ragged,matte,film`: the wet band's parts one at a time, for the lab (round five, builder wet): edge
  *  the still band's top as round four's gradient, grade
  *  the memory's edge as round three's crisp one, still the band under the beach's water table out, ragged its noise
- *  out, matte the wet layer's sheen (def.ts). Read once. */
+ *  out, matte the wet layer's sheen (def.ts), film the film a swash leaves (makeShore). Read once. */
 export const WET_OFF = new Set((typeof location !== 'undefined' ? new URLSearchParams(location.search).get('wetoff') ?? '' : '').split(','));
 /** The still band's top (metres over the datum, before its scallops: round four's middle) and the least half-width of
  *  its edge in height (4 mm: on the beach face's 1 in 20, about 8 cm either side). */
 const EDGE_TOP = 0.845;
 const EDGE_SOFT = 0.004;
+/** SHELF (December 3, Slate #486: "jagged edges that look like perfect staircases of the rock"): the band's dilation
+ *  reads the memory 1.2 to 3.8 m down the slope and 2.2 m to either side of it. On a rock's flat top (the platform at
+ *  the thin stack's foot, 2.31 m over the datum, sheer to the sea) the slope is nothing but in the heights' last 0.5 m
+ *  samples before the edge, where its direction is whole: those samples read the sea 2.4 m below them and were painted
+ *  wet, their outline the heights' own squares. No swash reaches ground as high (the highest cell of the beach the sea
+ *  wets: 1.41 m), so the dilation fades out over these heights (just under the rocks' flat tops: the damp sand among the
+ *  rubble, lower, keeps it). `?shelf2=0` as before. */
+const SHELF_FROM: [number, number] = [2.05, 2.25];
+const SHELF = typeof location === 'undefined' || new URLSearchParams(location.search).get('shelf2') !== '0';
 /** The band at all (1) or none (0), live: on the lab page `window.__wetBand.value`, so that a frame with and one
  *  without it are of one frozen sea (the edge's width is measured from their difference). */
 const BAND = uniform(1);
@@ -103,29 +116,47 @@ export function makeShore(ctx: IslandContext, r2 = false): (g: GroundInputs) => 
       v = vec4(0, still, 0, 0).toVar();
     } else {
       const xz: TslNode = g.position.xz;
+      const WEBGL2 = ctx.backend === 'webgl2';
       const n11: TslNode = g.noise(11).toVar();
       const ragged: TslNode = WET_OFF.has('ragged') ? float(0) : g.noise(2.5).r.sub(0.5).mul(0.35).add(n11.g.sub(0.5).mul(0.5)).toVar();
       const down: TslNode = g.normal.xz.div(max(length(g.normal.xz), 1e-3)).toVar();
       const across: TslNode = vec2(down.y.negate(), down.x).toVar();
       const reach: TslNode = n11.r.mul(2.6).add(1.2).toVar();
+      // FILM_AA (November 6, his review 6's "jagged line", what was left of it from his start view once the water's own
+      // edge was mended, water/surface.ts HALF_MARK: single bright pixels every 5 or 6 px along the swash's edge at the
+      // Dell, the wet layer's mirror). The film (below) is the sand the water left in the last second, shoreAt's memory
+      // between its two edges, the water's (4 mm deep) and the high-water mark's; where the swash is still running up the two lie a few millimetres of depth apart, and from
+      // 100 m a pixel there spans a few centimetres (the surface's level dives under the dry cells at the edge, so the
+      // depth changes about ten times as fast as the beach's height), so the strip was read in the pixels whose middle
+      // fell in it. Now the film is the pixel's share of it: under the mark less under the water, each step averaged over
+      // the pixel by its own change across it (taken here, outside the branch, where derivatives are defined), kept to
+      // 5 cm either side so that the step to no level at all, metres up the beach, is no edge (water/surface.ts
+      // shoreEdgeAt). ?filmaa=0 as before.
+      const filmAA = !WEBGL2 && FILM_AA && !MARK_OFF;
+      const edge: TslNode = filmAA ? clamp(sea.shoreEdgeAt(xz, g.height), -0.05, 0.05).toVar() : vec2(0, 0);
+      const share = (h: TslNode, at: number): TslNode =>
+        clamp(h.sub(at).div(max(dFdx(h).abs().add(dFdy(h).abs()), 0.004)).add(0.5), 0, 1);
+      const filmShare: TslNode = filmAA ? clamp(share(edge.y, 0.002).sub(share(edge.x, 0.006)), 0, 1).toVar() : float(0);
       v = Fn(() => {
         // (the still band first, out here: its edge's width is a derivative, which must not be taken inside the
         // branch below; outside the branch's heights the still band is 0 anyway)
         const out: TslNode = vec4(0, still, 0, 0).toVar();
         If(g.height.lessThan(4).and(g.height.greaterThan(-0.9)), () => {
           // (WebGL2: shoreAt's own textures take this draw over the backend's 16 units: the cells' read there)
-          const here: TslNode = (ctx.backend === 'webgl2' ? sea.foamAt(xz) : sea.shoreAt(xz, g.height)).y.toVar();
+          const here: TslNode = (WEBGL2 ? sea.foamAt(xz) : sea.shoreAt(xz, g.height)).y.toVar();
           const up: TslNode = sea.foamAt(xz.add(down.mul(reach))).y;
           const left: TslNode = sea.foamAt(xz.add(across.mul(2.2))).y;
           const right: TslNode = sea.foamAt(xz.sub(across.mul(2.2))).y;
           const above: TslNode = sea.foamAt(xz.sub(down.mul(1.6))).y;
-          const kept: TslNode = max(here, max(max(up, above), max(left, right)).mul(0.96)).toVar();
+          // (SHELF: not on ground no swash reaches, a rock's flat top over the sea)
+          const near: TslNode = max(max(up, above), max(left, right)).mul(0.96);
+          const kept: TslNode = max(here, SHELF ? near.mul(float(1).sub(smoothstep(SHELF_FROM[0], SHELF_FROM[1], g.height))) : near).toVar();
           // (not where the water still covers the cell: the memory is 1 there. The water's own height is not read, so the
           // ground's fragment stage keeps to WebGPU's sixteen sampled textures with the sea's foam field in it.)
           // (WebGL2: none. The cells' memory alone draws the film along the outline of the cells the solver still wets,
           // as stairs a cell (0.78 m) on a side; the high-water mark that lays it on the beach's own contour is in
           // shoreAt's texture (water/surface.ts MARK_FALL), which this draw has no unit for. October 28.)
-          const film =
+          const film = WET_OFF.has('film') ? float(0) : filmAA ? filmShare :
             ctx.backend === 'webgl2' ? float(0) : smoothstep(0.86, 0.975, here.add(ragged.mul(0.04))).mul(float(1).sub(smoothstep(0.985, 0.998, here)));
           // the band's top edge crisp (a few decimetres) and scalloped by the memory's own lobes and the ragged noise
           // (round four: graded, the sand damper the more recently the swash left it, over a wider span of the memory

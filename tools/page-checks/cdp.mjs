@@ -7,8 +7,9 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { CHROME } from './chrome-path.mjs';
 
-export const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+export { CHROME };
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** The WebSocket the DevTools connections use (r9-trip, October 15): the site's own undici (8.x) where it is installed.
@@ -97,6 +98,13 @@ async function quietWait() {
   }
 }
 
+// Headless Chromes play to Chrome's fake audio output (a timer), not CoreAudio (November 6, 2026). With a dozen
+// headless Chromes each holding an output stream, coreaudiod sat at 200% CPU, new AudioContexts stayed 'suspended'
+// and the sound checks hung in measure(); the trip check's fades ran at half speed. The checks tap the mix before the
+// destination, so levels are unchanged (zones-fixes-2's probe: running, 2.99 s of clock in 3 s, a 0.1 sine read at rms
+// 0.0707). SOUND_DEVICE=1 keeps the device (to hear a check's Chrome); tools/sound/no-device.mjs does the same per page.
+const NO_AUDIO_OUTPUT = process.env.SOUND_DEVICE ? [] : ['--disable-audio-output'];
+
 /**
  * Launch Chrome headless (GPU on, Metal) and connect to its first tab.
  * Returns { page, browser, port, pid, newTab(), close() }; await close() at the end. On exit, Ctrl-C and uncaught
@@ -108,7 +116,7 @@ export async function launch({ width = 2000, height = 1200, dpr = 2, prefix = 'p
   const chrome = spawn(CHROME, [
     '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`, `--window-size=${width},${height}`,
     `--force-device-scale-factor=${dpr}`, '--use-angle=metal', '--enable-gpu', '--no-first-run', '--hide-scrollbars',
-    '--autoplay-policy=no-user-gesture-required', ...args, 'about:blank',
+    '--autoplay-policy=no-user-gesture-required', ...NO_AUDIO_OUTPUT, ...args, 'about:blank',
   ], { stdio: 'ignore' });
   let closed = false;
   const exited = new Promise((res) => chrome.once('exit', res));

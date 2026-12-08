@@ -60,7 +60,7 @@ export const CAST = {
   knockUp: 1.4,                     // s to get up
   backAfter: 0.2,                   // s after the sand has healed before he walks back in, when the worm took him
   shadowTint: [0.54, 0.46, 0.4] as const, // the photograph's shadow over its lit sand, per channel (sRGB): the hollow's
-  veil: [226, 184, 126] as const,   // the photograph's blowing sand (the haze over a far figure)
+  veil: [243, 202, 141] as const,   // the photograph's blowing sand (the haze over a far figure); 226 184 126 in the edit before November 29's
 } as const;
 const PHOTO_SRC = '/photos/_lab/sand-to-sea/dunes-5107-2200.jpg';
 const SP = Math.sin(0.2);           // the figure's ground: cm toward the viewer to px down (its camera looks down 0.2 rad)

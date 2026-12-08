@@ -135,7 +135,7 @@ function presentMark(): { show: () => Promise<number | null>; drop: () => void }
 }
 
 export function startPage(): void {
-  if (/[?&]diag(=|&|$)/.test(location.search)) void import('./diag').then((m) => m.startDiag()); // diag.ts: ?diag or ?diag=1
+  if (/[?&](diag|stats)(=|&|$)/.test(location.search)) void import('./diag').then((m) => m.startDiag()); // diag.ts: ?diag or ?diag=1, and ?stats=1 (the film's lines too)
   const host = document.getElementById('island');
   const words = document.querySelector<HTMLElement>('[data-words]');
   if (!host || !words) return;
@@ -174,6 +174,8 @@ export function startPage(): void {
   /** the picture is up (the host is opaque, or on its way there) */
   let up = false;
   let running = false;
+  /** "See it live" pressed while a run was going: the shown room mounted again when it ends */
+  let againAsked = false;
   let entering = false;
   let failed = false;
   /** how far back the page moved the island's orbit to clear the words (frame.ts): 1 is not at all */
@@ -188,7 +190,9 @@ export function startPage(): void {
   // fallback.ts: the island's still or film in its place where the live island cannot run well (and ?poster=1)
   const fb = makeFallback(host, q, {
     again: () => {
-      if (running || entering) return;
+      if (entering) return;
+      // (November 5) asked while a room loads (the switch's next picture): answered once that run ends, not lost
+      if (running) { againAsked = true; return; }
       awake = null;
       up = false; // the picture stays up while the island loads behind it
       void run();
@@ -201,6 +205,7 @@ export function startPage(): void {
   const about = wireAbout({
     current: () => (awake !== null && awake === wanted && up && !running && !entering ? NAV[awake] : null),
     handle: () => handle,
+    take: () => intro.giveWay(),
   });
 
   // ---- what shows
@@ -346,7 +351,10 @@ export function startPage(): void {
           const canvas = host!.querySelector('canvas');
           // intro.ts: the canvas drawn unseen under the film until its last frame, then the keys come up
           introHeld = introOn && intro.reveal(NAV[target], h, () => {
-            if (handle === h) root.dataset.live = '';
+            if (handle !== h) return;
+            root.dataset.live = '';
+            // the arrows' next posters once the film has handed over, not under it (November 5, speed)
+            fb.warmPosters([NAV[(target + 1) % NAV.length], NAV[(target + NAV.length - 1) % NAV.length]]);
           });
           if (canvas && (introHeld || !fb.reveal(canvas))) {
             canvas.style.transition = 'none';
@@ -399,7 +407,7 @@ export function startPage(): void {
         up = true;
         if (!introHeld) root.dataset.live = ''; // the island answers the hand now: the key caps come up (islands.astro)
         window.dispatchEvent(new Event('islands:up')); // the strip's loops may load now (components/island-strip.ts)
-        fb.warmPosters([NAV[(target + 1) % NAV.length], NAV[(target + NAV.length - 1) % NAV.length]]); // the arrows' next
+        if (!introHeld) fb.warmPosters([NAV[(target + 1) % NAV.length], NAV[(target + NAV.length - 1) % NAV.length]]); // the arrows' next (under an intro: at its hand-over)
         showBits(target);
         await sleep(fadeMs());
       }
@@ -408,6 +416,8 @@ export function startPage(): void {
       const w = waiters;
       waiters = [];
       for (const fn of w) fn();
+      if (againAsked && !entering && fb.state().reason) { againAsked = false; awake = null; up = false; }
+      againAsked = false;
       if (awake !== wanted) void run();
     }
   }
@@ -443,7 +453,14 @@ export function startPage(): void {
     let presentedAt: number | null = null;
     let mark: ReturnType<typeof presentMark> | null = null;
     try {
+      // R's dip to the start view, still under way: the door waits for it, so the descent starts from the start view
+      // with the picture up. November 3: the dip left the host at 0 when the door was pressed during it, and the whole
+      // descent ran unseen (STATE-AUDIT-2026-11-03.md, 10).
+      if (homing) await homing;
       if (handle?.descend && awake === wanted && up) {
+        // the intro flight, if it still holds the island, gives way now (intro.ts, giveWay): the descent is seen, and
+        // the film's hand-over no longer writes the eye or the lock under it
+        intro.giveWay();
         // the words go down into the void as the island's cover closes (the last third of the descent)
         const ms = reduced.matches ? 400 : (handle.ctx.def.descent?.seconds ?? 3.5) * 1000;
         const voidWords = document.querySelector<HTMLElement>('[data-void]');
@@ -490,22 +507,28 @@ export function startPage(): void {
     location.assign(href);
   }
   /** The eye back at the island's start view: the picture dips to the void and comes up there (a cut under reduced
-   *  motion). The engine's setPose ends any movement the hand had started. */
-  let homing = false;
-  async function home(): Promise<void> {
+   *  motion). The engine's setPose ends any movement the hand had started. The dip runs to its end even when the door
+   *  is pressed during it: the door waits for it (enter), so nothing here is written under a descent. */
+  let homing: Promise<void> | null = null;
+  function home(): void {
     const h = handle;
-    if (homing || !h || !startLine) return;
-    homing = true;
-    const dip = reduced.matches ? 0 : 180;
-    host!.style.transition = `opacity ${dip}ms ease-in-out`;
-    host!.style.opacity = '0';
-    await sleep(dip);
-    if (handle === h && !entering) h.setPose(startLine);
-    await frame();
-    if (handle === h && !entering) host!.style.opacity = '1';
-    await sleep(dip + 40);
-    host!.style.transition = '';
-    homing = false;
+    const line = startLine;
+    if (homing || !h || !line) return;
+    homing = (async () => {
+      try {
+        const dip = reduced.matches ? 0 : 180;
+        host!.style.transition = `opacity ${dip}ms ease-in-out`;
+        host!.style.opacity = '0';
+        await sleep(dip);
+        if (handle === h) h.setPose(line);
+        await frame();
+        if (handle === h) host!.style.opacity = '1';
+        await sleep(dip + 40);
+        host!.style.transition = '';
+      } finally {
+        homing = null;
+      }
+    })();
   }
 
   // back from the room by the browser's own Back, the page as it was left: the door opens again
@@ -559,7 +582,7 @@ export function startPage(): void {
       // R: back to the start view, through a short dip to the void (a visitor who has flown off and lost the island)
       if (!handle || !startLine || entering || running) return;
       e.preventDefault();
-      void home();
+      home();
     } else if (e.key === 'Enter') {
       // on a link or a button the key is that control's own
       if ((e.target as Element | null)?.closest?.('a, button')) return;

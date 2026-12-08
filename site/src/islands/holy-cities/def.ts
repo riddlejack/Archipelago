@@ -24,6 +24,8 @@
 // and ?look=flat (one dark tone on white: silhouettes).
 // ?fronds=0 leaves out the palm fronds at the colonnade's foot and their wind (fronds.ts). ?wind=plain leaves the
 // hour's gusts off the paving (they are drawn there faintly as they cross: wind.ts, materials.ts).
+// ?screens=dark leaves the giant screens dark (the default, live, has them carry the Mass from the island's own
+// cameras: broadcast.ts).
 //
 // THE CAMERA (the engine's rig: the manual's CAMERA and ROUND TWO). The rig places the camera: a drag orbits, the
 // wheel zooms toward the point under the pointer and the orbit's centre travels there, a right-drag pans, and it can
@@ -50,6 +52,7 @@ import {
   MeshStandardNodeMaterial,
   PlaneGeometry,
   type Material,
+  type Object3D,
 } from 'three/webgpu';
 import { bearingToWorld, sunPosition } from '../sun';
 import type { CameraCollider, IslandContext, IslandDef } from '../types';
@@ -58,10 +61,15 @@ import { AXIS_BEARING, DOME_ALONG, FLOOR_Y, ORIGIN, SLAB, bearing } from './fram
 import { addFronds } from './fronds';
 import { buildIsland } from './index';
 import { OVAL_HALF, groundY } from './levels';
+import { addJackChair } from './jack-chair';
 import { PART_VARIANTS, makeMaterials } from './materials';
+import { loadStoneTile } from './stone-tile';
 import { windTime } from './wind';
 import { windAt } from '../../pages/photography/holy-cities/_palms-wind';
+import type { CrowdInfo } from './probe-crowd';
+import type { DressInfo } from './square-dress';
 import type { MaterialId, Part } from './types';
+import { addVisit } from '../touches/visit';
 
 export { SLAB };
 const WIDTH = SLAB.s1 - SLAB.s0;
@@ -280,12 +288,18 @@ export const HOURS: Record<Hour, { utc: string }> = {
  *  (shafts 222,219,213), 88/118/139/151/196 now (shafts 195,193,189; his 194,192,189); DSC_7159 55/106/137/163/204.
  *  The middle half is still narrower than his (33 levels against 57): the light does not give that without a hard
  *  key his frames do not show (at a sun of 3.5 it reaches 50, with p95 at 174 and every shadow crisp); his range is
- *  the materials' (dark setts against white travertine, windows, roofs, the crowd). */
+ *  the materials' (dark setts against white travertine, windows, roofs, the crowd).
+ *  (November 29) His November 22 edit of DSC_6834 is about 20 levels brighter than the one this hour was set on (its
+ *  shafts 217,213,212, walls 170,150,135; the hand-off into the photograph jumped 20 levels at 2000x1200, 24 at
+ *  1920x975) and flatter: each shaft reads 209 to 219 on both sides. The sky's light goes up (0.465 to 0.6) and the key
+ *  down a little (1.7 to 1.55); the exposure, and so the sky, the void and the lamps as shown, stays. The rest of the
+ *  step is the façade's own colour and shelter (materials.ts FACE). One light for the whole island: nothing ramps on
+ *  the way down. docs/photography-run/islands/rome-colour-2026-11-29/LOG.md. */
 const PALM = {
-  sun: { color: 0xfffaf2, intensity: 1.7 },
+  sun: { color: 0xfffaf2, intensity: 1.55 },
   light: { exposure: 0.87, tone: 'neutral', sky: { zenith: 0xf3f5f6, horizon: 0xc4cad0, ground: 0x77756f, intensity: 1, glow: 1.1 } },
   /** the sky's light on the stone against the dome as shown (scene.environmentIntensity) */
-  env: 0.465,
+  env: 0.6,
   // the void as shown until the core's sky lands: the deck's pearl at the window's middle, its grey at the corners
   void: { centre: 0xe2e7ea, corner: 0xb4bcc3 },
   // the sky by bearing, as shown (sampled again from DSC_7086 and DSC_6834: cool, nearly white, clipped in blue).
@@ -464,19 +478,20 @@ export function holyCities(search = ''): IslandDef {
       far: 30000,
     },
     // the door (the manual, DESCENT): where Jack stood for "The façade before Mass" (rome-first-20250413-001,
-    // DSC_6834, 09:12, 32 mm on the D7500), fitted to the model's features by pipeline/holy_cities_vantage/fit.py
-    // (round three, b2): along -111.5 from the obelisk, 25.2 m south of the axis, the lens 2.6 m over the paving
-    // (the fit's own figure; a man on a chair holding the camera up, or a model still wrong by that much: the log
-    // says which checks were made). The target is through the photograph's centre, the field of view its vertical
+    // DSC_6834, 09:12, 31 mm on the D7500): along -110.4 from the obelisk, 15.3 m south of the axis, the lens 1.77 m over
+    // the paving, looking 13.1 degrees up and 21.2 right of the front's normal. Solved on November 29 (the log,
+    // rome-colour-2026-11-29) with the front's columns on their plinths: without them every fit set the lens 2.6 to 2.9 m
+    // up and the platform's edge, which hides the portico's steps in his frame, did not. (Before: -110.2, 15.6, 2.8 m; from
+    // October -111.5, 25.2 m, 9 m too far south: pipeline/holy_cities_vantage/README.md.) The target is through the photograph's centre, the field of view its vertical
     // one, the roll its own. The hour stays 10:15 (the lead's call): the descent does not change the light.
     // It ends on the core's cut (the manual, THE CUT) to that photograph, named here because the room still opens
     // on its old cover (Jack, October 8, 20:50: the rooms stay as they are for now); the target through the
     // photograph's centre and its vertical field of view are the cut's "fov about the middle".
     descent: {
-      position: [-25.217, 5.939, 38.462],
-      target: [20.618, 25.358, -48.268],
-      fov: 23.311,
-      roll: -0.71,
+      position: [-15.308, 5.05, 39.598],
+      target: [22.014, 27.669, -50.377],
+      fov: 23.708,
+      roll: -0.884,
       seconds: 4,
       arrival: 'cut',
       photo: { id: 'rome-first-20250413-001' },
@@ -552,15 +567,25 @@ export function holyCities(search = ''): IslandDef {
       // the crowd and the dressed square are on by default for Jack's review (director, October 8, evening);
       // ?probe=none turns them off
       const probes = (q.get('probe') ?? 'crowd').split(','), probing: Promise<void>[] = [];
+      // the façade's travertine, his shafts' stone as a tile (stone-tile.ts): the reveal held for it
+      if (made) probing.push(loadStoneTile());
       // a probe, ?probe=crowd (loaded only when asked for): the Palm Sunday crowd and procession (probe-crowd.ts)
       if (probes.includes('crowd')) probing.push(import('./probe-crowd').then((m) => void Object.assign(stats, { crowd: m.addCrowd(ctx, hour, HOURS[hour].utc) })));
+      addJackChair(ctx); // ?chair=on: the chair under Jack as November 6 had it (jack-chair.ts); by default none: he stands on the paving
       // with the crowd, the square dressed for the Mass: the altar's canopy, the ambo, the steps' lawns, the olive
-      // trees, the hanging, the barriers, the screens, the scaffold, the grandstand (square-dress.ts)
+      // trees, the hanging, the barriers, the screens, the scaffold, the roof stand (square-dress.ts)
       // trees, with or without the dressing (?probe=none keeps the mapped trees: square-dress.ts addSquareTrees)
       probing.push(import('./square-dress').then((m) => { const dress = probes.includes('crowd') ? m.addSquareDress(ctx) : undefined; Object.assign(stats, { dress, trees: m.addSquareTrees(ctx, dress?.stands, HOURS[hour].utc) }); }));
       // ?probe=fountains: the fountains in the wind (probe-fountains.ts)
       if (probes.includes('fountains')) probing.push(import('./probe-fountains').then((m) => void Object.assign(stats, { fountains: m.addFountains(ctx, HOURS[hour].utc) })));
-      if (probing.length) return Promise.all(probing).then(() => undefined);
+      addVisit(ctx); // "Where I stood": the label over him, the visit to his eye (touches/visit.ts)
+      // with the crowd and the dressing, the giant screens carry the Mass live, filmed from the island's own cameras
+      // (broadcast.ts); ?screens=dark leaves them dark, as they were
+      return Promise.all(probing).then(() => {
+        const { crowd, dress, trees } = stats as HolyCitiesStats & { crowd?: CrowdInfo; dress?: DressInfo; trees?: { object?: Object3D } };
+        if (q.get('screens') === 'dark' || !crowd || !dress) return;
+        return import('./broadcast').then((m) => void Object.assign(stats, { broadcast: m.addBroadcast(ctx, dress, crowd, trees?.object ?? null) }));
+      });
     },
   };
 }

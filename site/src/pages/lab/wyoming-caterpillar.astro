@@ -19,14 +19,13 @@ const pick = (id: string) => {
 const ALT: Record<string, string> = {
   'wyoming-20250808-001': 'A river bend under the whole Teton range.',
   'wyoming-20250809-003': 'Three riders through sage toward Mount Moran.',
-  'wyoming-20250809-004': 'A wrangler with his horse by the river.',
+  'wyoming-20250809-024': 'A wrangler with his horse by the river.',
   'wyoming-20250809-005': 'A green caterpillar with yellow knobs on a brown twig, a chewed leaf below it.',
-  'wyoming-20250809-006': 'A rider on the river bluff.',
   'wyoming-20250811-009': 'A wrangler on horseback points across the sage flat.',
   'wyoming-20250811-011': 'Two riders through rabbitbrush toward Mount Moran in afternoon haze.',
 };
 const lead = pick('wyoming-20250808-001');
-const river = ['wyoming-20250809-004', 'wyoming-20250809-005', 'wyoming-20250809-006'].map(pick);
+const river = ['wyoming-20250809-024', 'wyoming-20250809-005'].map(pick);
 const after = ['wyoming-20250811-009', 'wyoming-20250811-011'].map(pick);
 const tail = pick('wyoming-20250809-003');
 const srcset = (id: string) => `/photos/${id}/960.webp 960w, /photos/${id}/1440.webp 1440w, /photos/${id}/2200.webp 2200w`;

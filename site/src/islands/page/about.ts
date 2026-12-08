@@ -39,6 +39,10 @@ export interface AboutHooks {
   current: () => IslandId | null;
   /** The mounted island's handle, or null where a picture stands in for it. */
   handle: () => IslandHandle | null;
+  /** The island is the match's from the press: the intro flight, if it still holds it, gives way (page.ts; intro.ts,
+   *  giveWay). November 3: a match flown under the film kept the film's lock as the one to give back, so the island
+   *  came back from it deaf to the hand (STATE-AUDIT-2026-11-03.md's code-only suspect, seen headless that day). */
+  take: () => void;
 }
 
 export interface About {
@@ -194,6 +198,7 @@ export function wireAbout(hooks: AboutHooks): About {
     const m = on?.match;
     if (state !== 'open' || !m || !id) return;
     const room = id;
+    hooks.take();
     set('flying');
     await sleep(FADE_MS); // the panel goes before the camera moves: nothing written over the flight
     if (now() !== 'flying' || on?.match !== m) return;

@@ -4,13 +4,14 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { CHROME } from './chrome-path.mjs';
 
 const url = process.argv[2];
 const SEG = Number(process.argv[3] || 1200);
 const SPEED = Number(process.argv[4] || 2400);
 const PORT = 9333 + Math.floor(Math.random() * 400);
 const dir = mkdtempSync(join(tmpdir(), 'scrollprof-'));
-const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [
+const chrome = spawn(CHROME, [
   '--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${dir}`, '--window-size=2000,1200',
   '--force-device-scale-factor=2', '--use-angle=metal', '--enable-gpu', '--no-first-run', '--hide-scrollbars', 'about:blank',
 ], { stdio: 'ignore' });

@@ -21,10 +21,10 @@
 // wet rectangle clipped to the camera's frustum, its farthest vertex from the eye's foot), all of it under
 // `fade[0]` degrees and none over `fade[1]`, smoothly between (a function of the view, so it never pops). Only the
 // rows and columns of the window that clipped rectangle covers are drawn, with a margin that runs past the
-// window's edges (a viewport in a target the size of the drawing buffer times `scale`, and the margin): from the
-// tripod about half the window, from a low orbit a third. Layers in `leaveOut` are kept out
-// of the reflection (the island puts a heavy object on such a layer; the engine shows that layer to the scene's
-// camera and hides it from the reflected one). The water itself and its walls are never in it.
+// window's edges, twice as deep under the foot (a viewport in a target the size of the drawing buffer times
+// `scale`, and the margins): from the tripod about half the window, from a low orbit a third. Layers in `leaveOut`
+// are kept out of the reflection (the island puts a heavy object on such a layer; the engine shows that layer to the
+// scene's camera and hides it from the reflected one). The water itself and its walls are never in it.
 //
 // Rough water. The surface hands its own slopes (the swell, the wind sea, the ripple layer) in the direction R,
 // and the slopes inside a pixel as GGX's alpha squared: the reflection is read along a vertical streak as long as
@@ -59,6 +59,11 @@ export const MIRROR = { scale: 1, fade: [28, 40] as [number, number], leaveOut: 
 const POLISH = 0.0009;
 /** The margin kept round the water's rectangle on the screen (normalised device units), for what ripples move. */
 const MARGIN = 0.06;
+/** The margin under the water's foot (normalised device units), where the rays go: every ray is lifted (surface.ts,
+ *  Rup) and the ripples turn it by twice their slope. With 0.06 there the rays past it read the sky: a blue strip along
+ *  the foot of Hallstatt's low views (some 30 CSS px at the end of Enter on both of his screens; November 30). 0.12
+ *  holds nearly all of them on both screens; the few past it, and the wake's steep slopes, read the band's edge. */
+const FOOT = 0.12;
 
 export interface MirrorStats {
   /** 0..1: how much of the reflection is shown this frame (0: not drawn). */
@@ -137,8 +142,8 @@ export function createMirror(ctx: IslandContext, level: number, wet: [number, nu
 
   // ---- what the surface reads
   const uVP = uniform(new Matrix4());
-  /** (part of the target's width and height the band was drawn into; spare; spare) */
-  const uBand = uniform(new Vector4(1, 1, 0, 0));
+  /** (part of the target's width and height the band was drawn into; the centres of its last column and row) */
+  const uBand = uniform(new Vector4(1, 1, 1, 1));
   const uFade = uniform(0);
   /** half the projection's vertical scale: target uv per radian, near the middle */
   const uFocal = uniform(1);
@@ -161,13 +166,15 @@ export function createMirror(ctx: IslandContext, level: number, wet: [number, nu
         const along: TslNode = min(sqrt(max(a2.sub(POLISH), 0)).mul(2), 0.3).mul(uFocal).mul(uBand.y);
         const at = (k: number): TslNode => {
           const uv: TslNode = vec2(band.x.mul(uBand.x), band.y.mul(uBand.y).add(along.mul(k)));
-          return tex.sample(clamp(uv, vec2(0, 0), vec2(uBand.x, uBand.y))).level(float(0));
+          // (past the band's foot or sides, its last texels: to their centres, as the target beyond them is clear and
+          // half of it would read as the sky)
+          return tex.sample(clamp(uv, vec2(0, 0), uBand.zw)).level(float(0));
         };
         const s: TslNode = at(0).mul(0.36).add(at(-0.5).add(at(0.5)).mul(0.22)).add(at(-1).add(at(1)).mul(0.1)).toVar();
         // what the mirror holds over the sky behind it (its colours are premultiplied by its coverage)
         const shown: TslNode = s.rgb.add(vec3(sky).mul(float(1).sub(s.a)));
-        // nothing from outside the band or behind the reflected camera
-        const inside: TslNode = smoothstep(0, 0.01, min(min(band.x, float(1).sub(band.x)), min(band.y, float(1).sub(band.y)))).mul(smoothstep(0, 0.02, c.w.div(abs(c.w).add(1e-6))));
+        // nothing from over the band's top (the horizon) or behind the reflected camera
+        const inside: TslNode = smoothstep(0, 0.01, band.y).mul(smoothstep(0, 0.02, c.w.div(abs(c.w).add(1e-6))));
         out.assign(mix(sky, shown, uFade.mul(inside)));
       });
       return out;
@@ -290,18 +297,21 @@ export function createMirror(ctx: IslandContext, level: number, wet: [number, nu
     // drawn: x' = sx (x - cx w), y' = sy (y - cy w)
     const mx0 = -b.x1;
     const mx1 = -b.x0;
+    // (the foot's further margin as whole rows more, where the target has them: every texel over them stays where it was)
+    const over = Math.max(1, Math.min(H, Math.ceil((Hn * (b.y1 - b.y0)) / 2)));
+    const vh = Math.min(H, over + Math.ceil((Hn * (FOOT - MARGIN)) / 2));
+    const y0 = b.y0 - ((vh - over) * (b.y1 - b.y0)) / over;
     const sx = 2 / (mx1 - mx0);
-    const sy = 2 / (b.y1 - b.y0);
+    const sy = 2 / (b.y1 - y0);
     const cx = (mx0 + mx1) / 2;
-    const cy = (b.y0 + b.y1) / 2;
+    const cy = (y0 + b.y1) / 2;
     crop.set(sx, 0, 0, -cx * sx, 0, sy, 0, -cy * sy, 0, 0, 1, 0, 0, 0, 0, 1);
     mirrorCam.projectionMatrix.premultiply(crop);
     mirrorCam.projectionMatrixInverse.copy(mirrorCam.projectionMatrix).invert();
     const vw = Math.max(1, Math.min(W, Math.ceil((Wn * (mx1 - mx0)) / 2)));
-    const vh = Math.max(1, Math.min(H, Math.ceil((Hn * (b.y1 - b.y0)) / 2)));
     target.viewport.set(0, 0, vw, vh);
     target.scissor.set(0, 0, vw, vh);
-    uBand.value.set(vw / W, vh / H, 0, 0);
+    uBand.value.set(vw / W, vh / H, (vw - 0.5) / W, (vh - 0.5) / H);
     uFocal.value = 0.5 * camera.projectionMatrix.elements[5] * sy;
     uVP.value.multiplyMatrices(mirrorCam.projectionMatrix, mirrorCam.matrixWorldInverse);
 

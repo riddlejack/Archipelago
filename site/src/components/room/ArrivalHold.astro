@@ -1,0 +1,49 @@
+---
+// The island's last frame held over a room until his photograph is decoded (site-notes-4, November 6, 2026, evening;
+// bead site-yjtd). In each room's <head>, after its <link rel="expect" href="#arrival-ready">.
+//
+// An island's Enter ends on his photograph, and the room opens on the same photograph over the window
+// (components/room/Room.astro, the arrival). But the room's first frame came before that photograph (a 4096 px
+// WebP) was decoded, and Chrome ends its paint holding at the new page's first frame whether or not it shows anything,
+// so one frame of flat colour came between the two photographs: the hidden page's ground (Wyoming's sage, #606e57), or
+// with no wait the overlay's tone (the Wyoming lane's proxy saw it 3 of 3; site-notes-4 measured first paint at 36-68
+// ms, first contentful paint at 88-156). No render-blocking element can wait for a decode past the page's parsing
+// (rel=expect ends there), so the hold is the browser's own view transition, used for nothing else here: on an
+// arrival from the islands page (its note in sessionStorage, for this room, under eight seconds old, motion allowed)
+// this script opts the room in before its first frame, and the islands page lets the transition run for it
+// (lib/page-change.ts pageswap). The island's last frame then stays on top (::view-transition-old(root) at full
+// opacity, the room under it unseen) until Room.astro calls window.__arrivalWhole with the photograph's decode, when the
+// transition is skipped and the room's first frame shows it whole; at most CEILING ms. The opt-in is taken out when
+// the transition ends, so the room's own links stay plain navigations. Any other way in, reduced motion or a browser
+// without cross-document view transitions: nothing here runs.
+//
+// The ceiling, 450 ms: the photograph is usually decoded by 50-130 ms after the room's first paint at his window; the
+// held frame is his photograph, so a longer hold costs only time, but the room's arrival move starts 700 ms after the
+// island showed it (Room.astro HOLD) and the hold must end before that; 450 ms is also the room's own paint wait
+// (PAINT_WAIT), so a slow image is never held longer than before.
+const CEILING = 450;
+// The transition's pseudo-elements inherit from <html>, which Room.astro hides while the photograph loads (its fallback
+// for a browser without the hold): they are made visible, or the hold showed the hidden page's ground (a flat sage
+// frame, 2 of 3 runs with a three-second hold, until this rule).
+const CSS = `html[data-arrival-hold]::view-transition{visibility:visible}
+html[data-arrival-hold]::view-transition-group(root){animation:none}
+html[data-arrival-hold]::view-transition-old(root){animation:arrival-hold-old ${CEILING}ms step-end both}
+html[data-arrival-hold]::view-transition-new(root){animation:arrival-hold-new ${CEILING}ms step-end both}
+@keyframes arrival-hold-old{from{opacity:1}to{opacity:0}}
+@keyframes arrival-hold-new{from{opacity:0}to{opacity:1}}`;
+const SCRIPT = `(function(){try{
+if(!('onpagereveal' in window)||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+var n=JSON.parse(sessionStorage.getItem('island-arrival')||'null'),sl=function(p){return String(p).replace(/\\/?$/,'/');};
+if(!n||typeof n.photo!=='string'||sl(n.path)!==sl(location.pathname)||!(Date.now()-n.t<8000))return;
+var st=document.createElement('style');st.textContent='@view-transition{navigation:auto}';document.head.appendChild(st);
+var whole=new Promise(function(r){window.__arrivalWhole=r;});
+addEventListener('pagereveal',function(e){var vt=e.viewTransition;if(!vt){st.remove();return;}
+var root=document.documentElement,end=function(){root.removeAttribute('data-arrival-hold');st.remove();};
+root.setAttribute('data-arrival-hold','');vt.finished.then(end,end);
+whole.then(function(){try{vt.skipTransition();}catch(x){}});
+},{once:true});
+}catch(e){}})();`;
+---
+
+<style is:inline set:html={CSS}></style>
+<script is:inline set:html={SCRIPT}></script>

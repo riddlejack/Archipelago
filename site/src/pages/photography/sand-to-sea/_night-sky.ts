@@ -47,6 +47,7 @@ import { governor } from '../../../components/room/governor';
 import { apply, gmstDeg, julianDate, precessionMatrix, radecToVec, starColour, SIDEREAL_RATE } from '../../../atmosphere/sky/sky';
 import starsUrl from './_night-sky-stars.bin?url';
 import starsMeta from './_night-sky-stars.json';
+import { DESERT_RIPPLES } from './_sand-glsl';
 import { CAMP_LAT, CAMP_LON, DAWN, DUSK_GMT, PEAK_U, TITLE_WINDOW, backCrest, frontCrest, nightGeom, onNightEnds, skyLab, bodyLab, type Lab, type NightGeom } from './_night-sky-field';
 
 const q = new URLSearchParams(location.search);
@@ -76,6 +77,22 @@ const MAX_POLAR_DEG = 64;
 const MARGIN = 0.06;
 const SEGS = Math.max(8, Math.ceil(ARC_DEG / 1.25));
 const RAIL_MIN_W = 960;
+/** ?sky=one (November 6 2026, site-m9z): the drawn sky and IMG_1617 as one sky. The pole is put on his Polaris (the
+ *  common centre of the photograph's trails, fitted from their directions: u 0.5214, v 0.0984 of the frame, the median
+ *  angle error under 1.3 degrees in every quarter of it), so every computed arc round the two panels is a circle about
+ *  the same point as his, at his scale there (his focal length is ONE_F of the frame's shown width: his pole stands
+ *  3,270 px of a 3,200 px wide rendition over his horizon, 30.37 degrees down); and the radial law opens out from that
+ *  scale (r = F tan p + K tan^6 p) so the horizon, 30.37 degrees from the pole, still falls on the page's own horizon
+ *  under the open sky. Any law about one pole keeps the trails concentric, so the arcs continue his trails' curvature at
+ *  the panels' edges whatever the scale. The arcs are his length (about 5 degrees, ONE_ARC_IN) near his pole and lengthen
+ *  to ARC_DEG in the open sky; the sky's clock is still while either panel is in the window (nothing moves beside his
+ *  photographs), and the ground round the panels takes his sky's tone (_night-sky-field.ts). */
+const ONE = q.get('sky') === 'one';
+const ONE_POLE: [number, number] = [0.5214, 0.0984];
+const ONE_F = 1.74;
+const ONE_ARC_IN = 5;
+/** The dunes' ripples and the sand blown off their crests (site-6bh); ?sand=pale draws them as before. */
+const FINE_DUNES = q.get('sand') !== 'pale';
 
 const TIERS = [
   { magMax: 10.0, glow: true, devicePx: true, fps: 60 },
@@ -107,6 +124,9 @@ uniform float uSinLat;
 uniform float uCosLat;
 uniform float uFade;
 uniform float uRail;      // canvas x where the rail ends: the trails are thinner under it, so its words read
+uniform float uK;         // ?sky=one: the radial law's opening, canvas px (r = uF tan p + uK tan^6 p); 0 the lens
+uniform vec3 uArcIn;      // ?sky=one: the arc near the pole (rad) and the radii it lengthens over to uArc (canvas px)
+uniform vec4 uText;       // ?sky=one: the story's words (canvas px x0, y0, x1, y1): the trails faint behind them only
 out float vS;
 flat out float vR;
 flat out float vL;
@@ -117,13 +137,15 @@ flat out float vTail;
 out float vI;
 out vec3 vCol;
 void main() {
-  float r = max(uF * aStar.x, 3.0);
+  float tp = aStar.x;
+  float r = max(uF * tp + uK * tp * tp * tp * tp * tp * tp, 3.0);
   float mag = aStar.z;
   float ang0 = aStar.y + uRot;
   // the dawn, by where the star's head is on the page: the trail shortens to a point
   float headY = uTop + (uPole.y - cos(ang0) * r) / uScale;
   float td = smoothstep(uDawn.x, uDawn.y, headY);
-  float L = uArc * r * (1.0 - smoothstep(0.0, 0.8, td));
+  float arc = uArcIn.x > 0.0 ? mix(uArcIn.x, uArc, smoothstep(uArcIn.y, uArcIn.z, r)) : uArc;
+  float L = arc * r * (1.0 - smoothstep(0.0, 0.8, td));
   float w = max(aStar.w * uWk, 1.0) * (1.0 + 1.5 * td) + 1.2 * uWk * td;
   float gk = 1.0 - smoothstep(2.5, 5.6, mag);
   float glowAmp = uGlow * 0.3 * gk;
@@ -138,6 +160,12 @@ void main() {
   // in from the blue hour, the brighter stars only and faint behind the story, whole in the open sky
   float open = smoothstep(uEnv.z, uEnv.w, y);
   float env = mix(uStory * smoothstep(uEnv.x, uEnv.y, y) * (1.0 - smoothstep(5.8, 7.6, mag)), 1.0, open);
+  if (uK > 0.0) {
+    // one sky: whole round the panels, faint behind the story's words only (as the whole story was)
+    vec2 dt = max(max(uText.xy - p, p - uText.zw), vec2(0.0));
+    float words = 1.0 - smoothstep(0.0, 90.0 * uScale, length(dt));
+    env = mix(mix(smoothstep(uEnv.x, uEnv.y, y), env, words), 1.0, open);
+  }
   // the dawn: the faint stars go first, from the horizon up
   float t = smoothstep(uDawn.x, uDawn.y, y);
   float lim = mix(12.2, 8.0, t);
@@ -147,6 +175,8 @@ void main() {
   // the air: dimmer and redder toward the horizon
   vec2 g = vec2(p.x - uPole.x, uPole.y - p.y) / uF;
   float sinAlt = (uSinLat + g.y * uCosLat) / sqrt(1.0 + dot(g, g));
+  // (one sky: from the star's own polar distance and its angle round the pole)
+  if (uK > 0.0) sinAlt = (uSinLat + tp * cos(ang) * uCosLat) / sqrt(1.0 + tp * tp);
   float altDeg = degrees(asin(clamp(sinAlt, -1.0, 1.0)));
   float X = altDeg > 0.0 ? 1.0 / (sin(radians(altDeg)) + 0.50572 * pow(altDeg + 6.07995, -1.6364)) : 40.0;
   float ext = pow(10.0, -0.4 * 0.2 * (X - 1.0));
@@ -159,6 +189,9 @@ void main() {
   vTail = 1.0 - smoothstep(0.0, 0.6, td);
   // (a point holds less light than a trail: the dawn's points are lifted so they still read)
   vI = max(aCol.a, td) * env * mix(ext, sqrt(ext), td) * uFade;
+  // (one sky: round his photograph the faint stars are lifted as his stack of 357 frames lifts them, so the arcs at
+  // the panels' edges are as many as his; the gain is gone by the open sky)
+  if (uArcIn.x > 0.0) vI = min(1.0, vI * mix(2.4, 1.0, smoothstep(uArcIn.y, uArcIn.z, r)));
   vCol = aCol.rgb * pow(vec3(1.0, 0.94, 0.82), vec3(min(X - 1.0, 6.0) * 0.35));
 }`;
 
@@ -244,6 +277,7 @@ uniform vec2 uAz;        // degrees east of north: where the glow begins (the ra
 uniform vec4 uUp;        // screens above the horizon: astronomical, nautical, civil dawn, sunrise
 uniform float uSinLat;
 uniform float uCosLat;
+uniform float uK;        // ?sky=one: the radial law's opening (the trails' own)
 out vec4 outColor;
 ${OKLAB_GLSL}
 void main() {
@@ -252,6 +286,16 @@ void main() {
   float up = (uH - y) / uVh;
   if (up < -0.01) discard;
   vec2 g = vec2(px.x - uPole.x, uPole.y - px.y) / uF;
+  if (uK > 0.0) {
+    // tan p from the radius, by Newton's steps on uF t + uK t^6 = rho
+    float rho = length(g) * uF;
+    float t = rho / uF;
+    for (int i = 0; i < 6; i++) {
+      float t5 = t * t * t * t * t;
+      t -= (uF * t + uK * t5 * t - rho) / (uF + 6.0 * uK * t5);
+    }
+    g *= t / max(length(g), 1e-6);
+  }
   float az = degrees(atan(g.x, uCosLat - g.y * uSinLat));
   // the dome: IMG_1617's glow (oklch 0.29 0.063 251), centred under the pole
   float dx = (px.x - uPole.x) / uScale / uVw;
@@ -294,7 +338,15 @@ uniform float uFieldN;
 uniform float uFront[65];
 uniform float uBack[65];
 uniform float uPeakU;
+uniform float uFine;       // 1 the dunes' ripples and blown sand (site-6bh), 0 as before (?sand=pale)
+uniform sampler2D uNoise;  // the sand canvas's noise (_sand.ts, the greening's), once it has been made
+uniform float uJoin;       // 1: the near dune's ripples are the ground's own field (DESERT_RIPPLES), 0: the dune's own
 out vec4 outColor;
+float sat(float x) { return clamp(x, 0.0, 1.0); }
+float ss(float a, float b, float x) { float t = sat((x - a) / (b - a)); return t * t * (3.0 - 2.0 * t); }
+vec4 nz(vec2 p, float f) { return texture(uNoise, p * (5.0 / 512.0) / f); }
+const vec2 LXY = vec2(0.7809, -0.6247);
+${DESERT_RIPPLES}
 float prof(float u, bool front) {
   float t = clamp(u, 0.0, 1.0) * 64.0;
   int i = int(min(floor(t), 63.0));
@@ -306,6 +358,11 @@ vec3 field(float y, float row) {
   return texture(uField, vec2(x, row)).rgb;
 }
 ${OKLAB_GLSL}
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
 void main() {
   vec2 px = vec2(gl_FragCoord.x, uView.y - gl_FragCoord.y);
   float y = uTop + px.y / uScale;
@@ -315,7 +372,17 @@ void main() {
   float cf = clamp((y - fy) * uScale + 0.5, 0.0, 1.0);
   float cb = clamp((y - by) * uScale + 0.5, 0.0, 1.0);
   float cover = max(cf, cb);
-  if (cover <= 0.0) discard;
+  // the sand blown off the crests (as over DSC_5104's and DSC_5106's): a soft warm haze just over each crest line,
+  // in plumes along it, thickest toward the near dune's peak, where the wind takes the most
+  float above = min(fy, by) - y;
+  float plume = 0.0;
+  if (uFine > 0.5 && above > -1.0) {
+    float xs = px.x / uScale;
+    float pl = vnoise(vec2(xs / 46.0 - above / 30.0, above / 22.0)) * 0.6 + vnoise(vec2(xs / 13.0 - above / 9.0, 7.0)) * 0.4;
+    float near = mix(0.35, 1.0, smoothstep(0.2, uPeakU, u) * (1.0 - smoothstep(uPeakU, uPeakU + 0.12, u)));
+    plume = exp(-max(0.0, above) / 14.0) * smoothstep(0.32, 0.8, pl) * near * 0.42;
+  }
+  if (cover <= 0.0 && plume <= 0.003) discard;
   vec3 sky = field(y, 0.25);
   vec3 body = field(y, 0.75);
   // the first light, stronger toward the sun's side (the right)
@@ -337,17 +404,84 @@ void main() {
   vec3 near = body;
   near.x += 0.045 * exp(-below / 5.0) * (1.0 - slip);
   near.x += 0.025 * exp(-below / (0.06 * uVh)) * (1.0 - slip);
-  float ph = log(1.0 + below / 6.0) * 9.0 + u * 3.0;
-  float rip = pow(0.5 + 0.5 * cos(ph), 8.0) * smoothstep(0.0, 0.05, depth) * (1.0 - smoothstep(0.55, 1.0, depth)) * (1.0 - slip);
-  near.x += 0.011 * rip;
-  near.x -= 0.075 * slip;
-  near.yz *= 1.0 - 0.15 * slip;
+  // the ground's own ripples on the face (uJoin): xy the lee's and the stoss's share, z the broad swell's shade, w its light
+  vec4 joinA = vec4(0.0);
+  vec3 joinSh = vec3(0.0);
+  float jFoot = 0.0;
+  if (uFine > 0.5 && uJoin > 0.5) {
+    // (November 6, Jack: "these lines aren't continuous. Like there's a kind of a gap, and the sand texture changes".
+    // The face carries the sand canvas's desert field itself (_sand-glsl.ts DESERT_RIPPLES), at the page's own place
+    // under the horizon, where the dune fades out over the ground, and drawn closer together up the face toward the
+    // crest, farther from the eye: one train of lines from the crest to the open sand, no band between.)
+    float xs = px.x / uScale;
+    float face = 1.0 - slip;
+    float dH = max(0.0, uH - y);
+    vec2 q = vec2(xs, y - 6.0 * dH * dH / uVh);
+    float H1 = duneA(q + LXY * 14.0), H0 = duneA(q - LXY * 14.0);
+    float swl = (H1 - H0) * 11.0;
+    float shadeS = ss(0.0, 0.3, -swl), litS = ss(0.0, 0.3, swl);
+    vec3 ra = rippleA(q, 0.5 * (H0 + H1));
+    // at the foot the sand canvas's own strengths (deep sand), so the two canvases draw one ground; up the face the
+    // dune's quieter ones, the crest's light and the slip face's shade as before
+    jFoot = 1.0 - ss(0.0, 0.09 * uVh, dH);
+    float rk = ra.z * face * mix(1.0, 0.55, shadeS * jFoot);
+    float mott = nz(q, 34.0).z - 0.5;
+    joinA.x = mix(0.3, 0.72, jFoot) * rk * ra.x;
+    joinA.y = mix(0.22, 0.6, jFoot) * rk * (1.0 - 0.6 * shadeS * jFoot) * ra.y;
+    joinA.z = (0.62 * shadeS + 0.05 * max(0.0, -mott)) * face * jFoot;
+    joinA.w = 0.22 * litS * face * jFoot;
+    joinSh = mix(SHADE_A, SWELL_A, shadeS * (1.0 - ra.x));
+    near.x += 0.035 * sun * exp(-below / (0.07 * uVh)) * face;
+    near.x -= 0.05 * smoothstep(0.1, 0.9, depth) * (1.0 - sun) * face * (1.0 - jFoot);
+    near.x -= 0.1 * slip;
+    near.yz *= 1.0 - 0.1 * slip;
+  } else if (uFine > 0.5) {
+    // the windward face as DSC_5104 has it: lit toward the crest and the sun, falling into shade as it turns away
+    // below; ripples across it (site-6bh), fine near the crest (farther from the eye) and wider apart toward the foot,
+    // as on the photograph's dune: each a thin dark lee line with the lit face over it, drawn from the phase's own
+    // footprint so no line aliases
+    float xs = px.x / uScale;
+    float face = 1.0 - slip;
+    near.x += 0.035 * sun * exp(-below / (0.07 * uVh)) * face;
+    near.x -= 0.05 * smoothstep(0.1, 0.9, depth) * (1.0 - sun) * face;
+    float p0 = 1.7, p1 = 0.02;
+    float warp = 26.0 * (vnoise(vec2(xs / 210.0, below / 90.0)) - 0.5) + 6.0 * (vnoise(vec2(xs / 41.0, below / 23.0 + 9.0)) - 0.5);
+    float b2 = max(0.0, below + warp);
+    // (and across the face on a slant, as the wind laid them, steeper nearer the eye: not along the crest)
+    float th = log(1.0 + p1 * b2 / p0) / (p1 * p0) + 0.075 * (xs - uPeakU * uVw);
+    float w = fwidth(th);
+    float e = max(0.5 * w, 0.02);
+    float f = fract(th);
+    float lee = smoothstep(0.7 - e, 0.7 + e, f) * (1.0 - smoothstep(0.8, 1.0, f));
+    float lit = smoothstep(0.18, 0.64, f) * (1.0 - smoothstep(0.7 - e, 0.7 + e, f));
+    float seg = smoothstep(0.3, 0.75, vnoise(vec2(xs / 55.0, th * 1.3)));
+    float carry = (1.0 - smoothstep(0.22, 0.4, w)) * smoothstep(0.0, 0.08, depth) * face * (1.0 - smoothstep(0.92, 1.0, depth));
+    near.x += (0.03 * lit - 0.075 * lee * mix(0.3, 1.0, seg)) * carry * mix(0.55, 1.0, sun);
+    // the slip face past the crest, in the crest's shadow: darker, smooth (sand avalanches there; no ripples)
+    near.x -= 0.1 * slip;
+    near.yz *= 1.0 - 0.1 * slip;
+  } else {
+    float ph = log(1.0 + below / 6.0) * 9.0 + u * 3.0;
+    float rip = pow(0.5 + 0.5 * cos(ph), 8.0) * smoothstep(0.0, 0.05, depth) * (1.0 - smoothstep(0.55, 1.0, depth)) * (1.0 - slip);
+    near.x += 0.011 * rip;
+    near.x -= 0.075 * slip;
+    near.yz *= 1.0 - 0.15 * slip;
+  }
   // the rim: the crest line itself, lit
   near = mix(near, rimLab, 0.85 * sun * exp(-below / 2.6));
   vec3 lab = mix(back, near, cf);
   float fade = 1.0 - smoothstep(uH + 16.0, uH + 48.0, y);
-  float a = cover * fade;
+  // the plume over the crest: lit dust, the rim's colour toward the sun
+  lab = mix(lab, mix(vec3(0.74, 0.03, 0.07), rimLab, sun), plume * (1.0 - cover));
+  float a = max(cover, plume) * fade;
   vec3 rgb = oklabToSrgb(lab);
+  if (uJoin > 0.5 && uFine > 0.5) {
+    // the ground's ripples and swells laid over the near dune as the sand canvas lays them over the ground (shade, then
+    // light), so at the foot the two are one picture
+    float k = cf * (1.0 - plume);
+    rgb = mix(rgb, joinSh, sat(joinA.x + joinA.z) * k);
+    rgb = mix(rgb, LIT_A, sat(joinA.y + joinA.w) * k);
+  }
   rgb += (hash(gl_FragCoord.xy) + hash(gl_FragCoord.yx + 17.0) - 1.0) / 255.0;
   outColor = vec4(clamp(rgb, 0.0, 1.0) * a, a);
 }`;
@@ -431,6 +565,8 @@ class SkyGL {
   starBuf: WebGLBuffer;
   colBuf: WebGLBuffer;
   fieldTex: WebGLTexture;
+  /** the sand canvas's noise (_sand.ts publishes it once made): the near dune draws the ground's ripples on it */
+  noiseTex: WebGLTexture | null = null;
   count = 0;
   fieldN = 1;
   fieldMap: [number, number] = [0, 1];
@@ -472,12 +608,29 @@ class SkyGL {
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.bindVertexArray(null);
     this.fieldTex = gl.createTexture()!;
-    for (const n of ['uView', 'uPole', 'uF', 'uRot', 'uArc', 'uScale', 'uWk', 'uGlow', 'uTop', 'uEnv', 'uStory', 'uDawn', 'uSinLat', 'uCosLat', 'uFade', 'uRail'])
+    for (const n of ['uView', 'uPole', 'uF', 'uRot', 'uArc', 'uScale', 'uWk', 'uGlow', 'uTop', 'uEnv', 'uStory', 'uDawn', 'uSinLat', 'uCosLat', 'uFade', 'uRail', 'uK', 'uArcIn', 'uText'])
       this.uT.set(n, gl.getUniformLocation(this.trail, n));
-    for (const n of ['uRect', 'uView', 'uPole', 'uF', 'uScale', 'uTop', 'uH', 'uVh', 'uVw', 'uAz', 'uUp', 'uSinLat', 'uCosLat'])
+    for (const n of ['uRect', 'uView', 'uPole', 'uF', 'uScale', 'uTop', 'uH', 'uVh', 'uVw', 'uAz', 'uUp', 'uSinLat', 'uCosLat', 'uK'])
       this.uL.set(n, gl.getUniformLocation(this.light, n));
-    for (const n of ['uRect', 'uView', 'uScale', 'uTop', 'uH', 'uVh', 'uVw', 'uField', 'uFieldMap', 'uFieldN', 'uFront', 'uBack', 'uPeakU'])
+    for (const n of ['uRect', 'uView', 'uScale', 'uTop', 'uH', 'uVh', 'uVw', 'uField', 'uFieldMap', 'uFieldN', 'uFront', 'uBack', 'uPeakU', 'uFine', 'uNoise', 'uJoin'])
       this.uD.set(n, gl.getUniformLocation(this.dune, n));
+  }
+
+  /** the noise texture, made from the sand canvas's bytes the first time they are there; null until then */
+  noise(): WebGLTexture | null {
+    if (this.noiseTex) return this.noiseTex;
+    const bytes = (window as unknown as { __stsNoise?: Uint8Array }).__stsNoise;
+    if (!bytes || bytes.length !== 512 * 512 * 4) return null;
+    const gl = this.gl;
+    const t = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 512, 512, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    this.noiseTex = t;
+    return t;
   }
 
   program(vs: string, fs: string): WebGLProgram {
@@ -598,7 +751,17 @@ registerRoomLayer('sand-to-sea', {
     let desk = true;
     let ends: { top: Lab; sand: Lab } | null = null;
     let fieldKey = '';
-    const poleXOf = () => colLeft + (vw - colLeft) * 0.6;
+    // ?sky=one: his Polaris on the page, his scale, the law's opening and the story's words (page px), measured below
+    let one: { x: number; y: number; F: number; K: number; text: [number, number, number, number]; panels: [number, number]; arcR: [number, number] } | null = null;
+    const poleXOf = () => (one ? one.x : colLeft + (vw - colLeft) * 0.6);
+    /** tan p at a radius from the pole (CSS px), by the law in use */
+    const tanAt = (rho: number) => {
+      if (!G) return 0;
+      if (!one) return rho / G.F;
+      let t = rho / one.F;
+      for (let i = 0; i < 8; i++) t -= (one.F * t + one.K * t ** 6 - rho) / (one.F + 6 * one.K * t ** 5);
+      return t;
+    };
     const measure = () => {
       const Y = window.scrollY;
       const pr = pass.getBoundingClientRect();
@@ -611,6 +774,26 @@ registerRoomLayer('sand-to-sea', {
       desk = window.innerWidth >= RAIL_MIN_W;
       const was = G;
       G = nightGeom(pr.top + Y, pr.bottom + Y, sr.top + Y, or.top + Y, vh);
+      one = null;
+      const img = ONE && desk ? story.querySelector<HTMLElement>('.sts-star__media .photo__frame') : null;
+      if (img && G) {
+        const b = img.getBoundingClientRect();
+        const x = b.left + ONE_POLE[0] * b.width, y = b.top + Y + ONE_POLE[1] * b.height;
+        const F = ONE_F * b.width;
+        const tl = Math.tan(CAMP_LAT * DEG);
+        const D = G.horizon - y;
+        const K = Math.max(0, (D - F * tl) / tl ** 6);
+        const tx = story.querySelector('.sts-star__text')?.getBoundingClientRect();
+        const media = story.querySelector('.sts-star__media')?.getBoundingClientRect();
+        G = { ...G, poleY: y, F };
+        one = {
+          x, y, F, K,
+          text: tx ? [tx.left, tx.top + Y, tx.right, tx.bottom + Y] : [0, 0, 0, 0],
+          panels: media ? [media.top + Y, media.bottom + Y] : [b.top + Y, b.bottom + Y],
+          // the arcs are his length out to the panels' foot and ARC_DEG from half a screen into the open sky
+          arcR: [Math.max(b.height * (1 - ONE_POLE[1]), 1), Math.max(or.top + Y + 0.5 * vh - y, b.height + 1)],
+        };
+      }
       // the page's layout moved under the title (photographs arriving on a reload part way down): its hold starts over
       if (was && Math.abs(was.open - G.open) > 1) wholeAt = -1;
       canvas.style.left = `${-colLeft}px`;
@@ -663,6 +846,8 @@ registerRoomLayer('sand-to-sea', {
     let lastNow = 0;
     let onScreen = false;
     let dirty = true;
+    // the sand canvas's noise has come: the near dune is drawn again with the ground's ripples on it
+    window.addEventListener('sts-noise', () => { dirty = true; });
     let lastDraw = 0;
     let lastTy = NaN;
     let lastHours = NaN;
@@ -718,7 +903,12 @@ registerRoomLayer('sand-to-sea', {
         glc.uniform1f(u('uVh'), G.vh);
         glc.uniform1f(u('uVw'), vw);
         // the bearing at the rail's edge on the horizon: the glow begins there (nothing under the rail)
-        const az0 = Math.atan2((colLeft + 8 - poleX) / G.F, 1 / cosLat) / DEG;
+        let az0 = Math.atan2((colLeft + 8 - poleX) / G.F, 1 / cosLat) / DEG;
+        if (one) {
+          const dx = colLeft + 8 - poleX, dy = G.horizon - G.poleY, rho = Math.hypot(dx, dy), t = tanAt(rho);
+          az0 = Math.atan2((t * dx) / rho, cosLat + ((t * dy) / rho) * sinLat) / DEG;
+        }
+        glc.uniform1f(u('uK'), one ? one.K * scale : 0);
         glc.uniform2f(u('uAz'), az0, az0 + 36);
         glc.uniform4f(u('uUp'), DAWN[0].up, DAWN[1].up, DAWN[2].up, DAWN[3].up);
         glc.uniform1f(u('uSinLat'), sinLat);
@@ -750,11 +940,14 @@ registerRoomLayer('sand-to-sea', {
         glc.uniform1f(u('uCosLat'), cosLat);
         glc.uniform1f(u('uFade'), fade);
         glc.uniform1f(u('uRail'), (desk ? colLeft : 0) * scale);
+        glc.uniform1f(u('uK'), one ? one.K * scale : 0);
+        glc.uniform3f(u('uArcIn'), one ? ONE_ARC_IN * DEG : 0, one ? one.arcR[0] * scale : 0, one ? one.arcR[1] * scale : 1);
+        if (one) glc.uniform4f(u('uText'), one.text[0] * scale, (one.text[1] - top) * scale, one.text[2] * scale, (one.text[3] - top) * scale);
         glc.bindVertexArray(sky.segVao);
         glc.drawArraysInstanced(glc.TRIANGLE_STRIP, 0, (SEGS + 1) * 2, n);
       }
       // the dunes, where their band is in the canvas
-      const b0 = G.horizon - 0.22 * G.vh;
+      const b0 = G.horizon - 0.26 * G.vh;
       const b1 = G.horizon + 50;
       if (ends && b1 > top && b0 < bottom) {
         const u = (k: string) => sky!.uD.get(k) ?? null;
@@ -774,6 +967,13 @@ registerRoomLayer('sand-to-sea', {
         glc.uniform1fv(u('uFront'), FRONT);
         glc.uniform1fv(u('uBack'), BACK);
         glc.uniform1f(u('uPeakU'), PEAK_U);
+        glc.uniform1f(u('uFine'), FINE_DUNES ? 1 : 0);
+        const nzT = FINE_DUNES ? sky.noise() : null;
+        glc.activeTexture(glc.TEXTURE1);
+        glc.bindTexture(glc.TEXTURE_2D, nzT ?? sky.fieldTex);
+        glc.uniform1i(u('uNoise'), 1);
+        glc.uniform1f(u('uJoin'), nzT ? 1 : 0);
+        glc.activeTexture(glc.TEXTURE0);
         glc.bindVertexArray(sky.quadVao);
         glc.drawArrays(glc.TRIANGLE_STRIP, 0, 4);
       }
@@ -922,7 +1122,9 @@ registerRoomLayer('sand-to-sea', {
       if (still) hours = stillHours;
       else if (pinned === null && !drag) {
         if (!wasOn && hours === stillHours) hours = HOURS0;
-        const dt = lastNow && wasOn ? Math.min(100, now - lastNow) / 1000 : 0;
+        // (one sky: still while his photographs are in the window)
+        const beside = one ? Y < one.panels[1] && Y + st.vh > one.panels[0] : false;
+        const dt = lastNow && wasOn && !beside ? Math.min(100, now - lastNow) / 1000 : 0;
         // the sky simply turns: no stop at dawn, no going back (one sidereal day on, the same stars are in the same place)
         hours += dt * CLOCK_RATE;
         if (hours >= HOURS_MIN + SIDEREAL_DAY_H) hours -= SIDEREAL_DAY_H;

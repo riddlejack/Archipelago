@@ -42,14 +42,18 @@
   height: 0;
   vertical-align: baseline;
 }
-.jr-mark__lamp::before {
-  content: '';
+/* the ::after is drawn only where a page gives it content: the 404's lit lamp over the unlit one (jr-lamp-formentor) */
+.jr-mark__lamp::before,
+.jr-mark__lamp::after {
   position: absolute;
   left: calc(0.1423em - var(--lamp) / 2);
   bottom: calc(0.6128em - var(--lamp) / 2);
   width: var(--lamp);
   height: var(--lamp);
   border-radius: 50%;
+}
+.jr-mark__lamp::before {
+  content: '';
   background: var(--lamp-fill, #cc7e16);
 }
 
@@ -58,5 +62,99 @@
 @media (max-width: 480px) {
   .jr-mark {
     font-size: calc(var(--mark-w) * 0.99);
+  }
+}
+
+/* The lamp keeps the Far de Formentor's character (whimsy batch 2, November 6, 2026; docs/SITE-WHIMSY-2026-11-05.md
+ * 1.1 and 7). The light's character is four flashes of 0.2 s at 0, 3.3, 6.6 and 9.9 s in a 20 s period
+ * (islands/sand-to-sea/lighthouse.ts FORMENTOR_LIGHT, from the seamark tags; the port authority's "group of four
+ * flashes every 20 seconds").
+ *
+ * jr-lamp-four: the group of four on the main site's mark, once a page load after the pointer has rested on it
+ * (components/kit/Wordmark.astro). The light's rhythm run five times faster: flashes 0.66 s apart (3.3 / 5). Each
+ * flash is held 0.06 s and dies over 0.12 s, longer than the 0.04 s a fivefold flash would be, which a 5 px dot does
+ * not show at 60 Hz. Between the flashes the lamp is out (the accent at 35%, the glass with no light behind it); it
+ * starts and ends lit and grown, the mark's own hover, so the pointer's lamp runs into it and out of it with no jump.
+ * Under two flashes a second on a 5 px dot: far inside WCAG 2.3.1's flash limits. */
+@keyframes jr-lamp-four {
+  0% {
+    transform: scale(1.45);
+    background-color: var(--lamp-lit, #de8704);
+  }
+  6.43%,
+  9.64%,
+  17.14%,
+  33.21%,
+  40.71%,
+  56.79%,
+  64.29%,
+  80.36%,
+  87.86%,
+  93.57% {
+    transform: scale(1);
+    background-color: color-mix(in oklab, var(--lamp-fill, #cc7e16) 35%, transparent);
+  }
+  10.71%,
+  12.86%,
+  34.29%,
+  36.43%,
+  57.86%,
+  60%,
+  81.43%,
+  83.57% {
+    transform: scale(1.7);
+    background-color: var(--lamp-lit, #de8704);
+  }
+  100% {
+    transform: scale(1.45);
+    background-color: var(--lamp-lit, #de8704);
+  }
+}
+
+/* jr-lamp-formentor: the light at its real rhythm, 20 s round, for the 404's void (pages/404.astro), on the lamp's
+ * ::after (the lit lamp, laid over the unlit one): opacity only, so the browser's compositor runs it and the page's
+ * own thread stays idle. Each 0.2 s flash (1% of the period) comes up in 0.05 s and dies in 0.05 s. */
+@keyframes jr-lamp-formentor {
+  0%,
+  1%,
+  16.5%,
+  17.5%,
+  33%,
+  34%,
+  49.5%,
+  50.5%,
+  100% {
+    opacity: 0;
+  }
+  0.25%,
+  0.75%,
+  16.75%,
+  17.25%,
+  33.25%,
+  33.75%,
+  49.75%,
+  50.25% {
+    opacity: 1;
+  }
+}
+
+/* The islands page's corner lamp keeps time with the island's lighthouse (whimsy-d, November 6, 2026;
+ * docs/SITE-WHIMSY-2026-11-05.md 3.1). While the Sand to sea island is up and answers the hand (islands/page/page.ts
+ * sets data-island and data-live on <html>), the lamp on his name in the corner is the Far de Formentor's own light:
+ * out between the flashes (the accent at 45%, the glass with no light behind it, as on the 404) and the lit lamp laid
+ * over it for each of the four 0.2 s flashes, 3.3 s apart, every 20 s (jr-lamp-formentor, the real rhythm). The island
+ * draws its lantern by day unlit and lights it only on the way down to the room (sand-to-sea/descent-seam.ts), so the
+ * corner runs the published character on its own, from the moment the island wakes: the first flash as it comes up.
+ * Every other island, a pointer on the mark (it lights and grows as everywhere) and reduced motion: the steady lamp.
+ * Opacity on a 5 px dot, so the compositor runs it; under two flashes a second, far inside WCAG 2.3.1. */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-island='sand-to-sea'][data-live] .jr-mark:not(:hover) .jr-mark__lamp::before {
+    background: color-mix(in oklab, var(--lamp-fill, #cc7e16) 45%, transparent);
+  }
+  :root[data-island='sand-to-sea'][data-live] .jr-mark:not(:hover) .jr-mark__lamp::after {
+    content: '';
+    background: var(--lamp-lit, #fda43a);
+    opacity: 0;
+    animation: jr-lamp-formentor 20s linear infinite;
   }
 }

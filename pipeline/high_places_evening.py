@@ -28,6 +28,7 @@ site/src/pages/photography/high-places/_evening.ts says so.
 
 import argparse
 import json
+import re
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -113,6 +114,12 @@ def box_median(path: Path, box):
     return [int(round(v)) for v in np.percentile(b, 50, axis=0)]
 
 
+def frame_name(file):
+    """The camera's name of a frame from any export of it: DSC_7251.jpg, DSC_7251_camera.jpg -> DSC_7251."""
+    m = re.match(r"(DSC_\d+(?:-HDR)?)", file)
+    return m.group(1) if m else file
+
+
 def build(log=print):
     content = json.loads(paths.DEFAULT_CONTENT_OUT.read_text(encoding="utf-8"))
     climb = json.loads(CLIMB.read_text(encoding="utf-8"))
@@ -164,7 +171,21 @@ def build(log=print):
         raise EveningError("the sun does not reach civil dusk that night")
     ev["civil_dusk"] = _from_atime(hit)
 
-    by_file = {f["file"]: f for f in frames}
+    # the sky is measured on the camera's unedited JPEG of a frame, whichever export of that frame the content set
+    # shows (Jack's edits of November 27 replaced DSC_7251's and DSC_7365's), so a frame is found by its camera name
+    by_frame = {frame_name(f["file"]): f for f in frames}
+    by_file = {name: by_frame[frame_name(name)] for name in [*SKY_BOXES, LAST_LIGHT[0]] if frame_name(name) in by_frame}
+    # A sky frame no room shows any more (DSC_7330-HDR: Jack's cut mark of November 9, applied November 27) keeps its
+    # instant from the last record, so the sky ground goes on measuring its sky; its sun is worked out again from it.
+    last = json.loads(OUT.read_text(encoding="utf-8")) if OUT.is_file() else {}
+    for f in (last.get("sky") or {}).get("frames", []):
+        name = f["file"]
+        if name in SKY_BOXES and name not in by_file:
+            h, m, s = (int(x) for x in f["local"].split(":"))
+            t = datetime.fromisoformat(DAY).replace(hour=h, minute=m, second=s, tzinfo=timezone.utc) - timedelta(hours=2)
+            by_file[name] = {"id": f["id"], "local": f["local"], "sun": {"geometric_alt_deg": round(sun_at(t, obs)[0], 2)},
+                             "carried": "not in the content set; its instant carried over from the last record"}
+            log(f"evening: {name} is not in the content set; its instant {f['local']} carried over from the last record")
     sky = []
     for name, boxes in SKY_BOXES.items():
         if name not in by_file:
@@ -173,7 +194,8 @@ def build(log=print):
         if not path.is_file():
             raise EveningError(f"{path} is not on this machine")
         entry = {"file": name, "id": by_file[name]["id"], "sha256": terrain.sha256_file(path)[:16], "local": by_file[name]["local"],
-                 "sun_geometric_alt_deg": by_file[name]["sun"]["geometric_alt_deg"], "boxes": {}}
+                 "sun_geometric_alt_deg": by_file[name]["sun"]["geometric_alt_deg"],
+                 **({"carried": by_file[name]["carried"]} if "carried" in by_file[name] else {}), "boxes": {}}
         for where, box in boxes.items():
             rgb, kept = sky_colour(path, box)
             entry["boxes"][where] = {"box": box, "rgb": rgb, "kept": kept}

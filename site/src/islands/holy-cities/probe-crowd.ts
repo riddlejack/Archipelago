@@ -6,9 +6,11 @@
 //   square from the dome the next day, rome-first-20250414-004): sectors of dark grey plastic chairs in the straight
 //   square and the oval's western half, rows facing the basilica, aisles between sectors and a clear aisle on the
 //   axis; the standing crowd in the oval's eastern half, dense against the seats and thinning toward the mouth; the
-//   ring inside the obelisk's bollards kept clear; priests in white seated on the sagrato's two wings (?people= scales the
-//   standing crowd to a total). Most hold an olive sprig, a few a palm frond (THE BRANCHES); they move by
-//   fronds.ts's wind model in the hour's wind and its gust field, and answer a click's front (wind.ts).
+//   ring inside the obelisk's bollards kept clear; on the sagrato at 09:12, his -001's own: guests in dark coats on red
+//   chairs facing the axis, a row of priests in black with red sashes before the altar, men in dark suits standing
+//   (SAGRATO_PEOPLE; ?people= scales the standing crowd to a total). Most hold an olive sprig, a few a palm frond
+//   (THE BRANCHES); they move by fronds.ts's wind model in the hour's wind and its gust field, and answer a click's
+//   front (wind.ts).
 //   The procession and the altar's canopy are probe-procession.ts.
 //
 // HOW IT IS DRAWN
@@ -68,10 +70,12 @@
 //   (0.56 m), the row pitch (0.95 m), sectors of 16 by 12 with 2.4 and 3 m aisles; the share of seats taken (SEAT_TAKEN); who holds what; the frond's length when held (1.0 to 1.6 m) and how it is held;
 //   the sheen's colour and strength; the clear ring (inside the bollards, 27.5 m) and the aisles.
 import {
+  Box3,
   BufferAttribute,
   BufferGeometry,
   Color,
   DoubleSide,
+  Frustum,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
   InstancedInterleavedBuffer,
@@ -82,9 +86,11 @@ import {
   MeshStandardNodeMaterial,
   Quaternion,
   Vector3,
+  type Camera,
   type Material,
 } from 'three/webgpu';
 import {
+  abs,
   Fn,
   fract,
   attribute,
@@ -122,16 +128,17 @@ import {
 import { windAt, type WindNow } from '../../pages/photography/holy-cities/_palms-wind';
 import { bearingToWorld } from '../sun';
 import type { IslandContext, TslNode } from '../types';
-import { AXIS_BEARING, SLAB, site } from './frame';
+import { AXIS_BEARING, AXIS_S, SLAB, site } from './frame';
 import { buildFronds } from './fronds';
 import { Mesh, box, lathe, type V3 } from './geom';
 import { PLATFORM, groundY, standY } from './levels';
-import { ALTAR_A } from './square-dress';
+import { ALTAR_A, ALTAR_CAMCORDER, DAIS, DEEP_BLOCKS, GUEST_PITCH, SINGERS, SINGERS_AT, STEPS_CAMERAS, TV_CAMERAS, camcorderPlace, crowdClear, guestSeats, roofSeats } from './square-dress';
 import { OVAL } from './published';
 import { FOUNTAINS } from './square';
 import { MAP_BOLLARDS, MAP_LAMPS } from './square-map';
 import { FRONT, GUSTS, windClicks, windTime } from './wind';
 import { addProcession, type ProcessionInfo } from './probe-procession';
+import { MASS_MEN, addMass, type MassInfo } from './mass';
 import { BAGS, BODIES, COATS, HATS, LEGS, POSES, SHIRTS, distantFigure, heldFrond, loadPeople, type Figure, type People, type Pose } from './people';
 
 /** How many people: no fixed number. The seats are taken at SEAT_TAKEN and the standing crowd is as dense as its
@@ -260,7 +267,7 @@ const awayFromFountains = (a: number, s: number) => Math.hypot(a - FOUNTAINS.mad
  *  the straight square or the oval's western half. */
 const SEAT = { pitch: 0.56, row: 0.95, across: 16, rows: 12, aisle: 2.4, cross: 3.0 } as const;
 function seatOk(a: number, s: number): boolean {
-  if (a > -2.5 || Math.abs(s) < AISLE) return false;
+  if (a > -2.5 || Math.abs(s - AXIS_S) < AISLE) return false;
   const oval = inOval(a, s, MARGIN) && Math.hypot(a, s) > RING && awayFromFountains(a, s);
   // the straight square from the foot of the steps (levels.ts PLATFORM.east, surveyed) to the oval
   const retta = a <= -79 && a >= PLATFORM.east + 1 && s > northFace(a) + 3 && s < southFace(a) - 3;
@@ -282,12 +289,12 @@ const STAND_EDGE = 1.8, STAND_FADE = 3.0;
 const PALM_GROUPS: [number, number, number][] = [[4, -14, 5], [9, 22, 4], [2, 41, 4.5], [18, -36, 3.5], [-12, -58, 3], [-40, 30, 3], [-95, -20, 3], [26, 8, 4], [-60, 70, 3.5], [11, -64, 3]];
 /** The procession's route as probe-procession.ts lays it (its constants, copied): the column waits on the axis east of
  *  the obelisk back to 64 m, rounds the obelisk 13.5 m out on its north side, and walks up the axis to the altar's foot
- *  at -176.2 m, at 1 m/s on its own clock ((30 + t) mod 200 s), 49 ranks 1.6 m apart behind its head. Metres of its
+ *  at -142.9 m, at 1 m/s on its own clock ((30 + t) mod 200 s), 49 ranks 1.6 m apart behind its head. Metres of its
  *  first file's path: the head starts at ROUTE.head and stops at ROUTE.end. */
-const ROUTE = { from: 64, round: 13.5, head: 92.906, end: 255.406, walk: 1.0, column: 49 * 1.6 } as const;
+const ROUTE = { from: 64, round: 13.5, head: 92.906, end: 222.306, walk: 1.0, column: 49 * 1.6 } as const;
 /** Where along the route a person at (a, s) sees the column go by, and how far from it they are. */
 function alongRoute(a: number, s: number): [number, number] {
-  if (a <= -ROUTE.round) return [ROUTE.head - ROUTE.round - a, Math.abs(s)];
+  if (a <= -ROUTE.round) return [ROUTE.head - ROUTE.round - a, Math.abs(s - AXIS_S)];
   if (a >= ROUTE.round) return [ROUTE.from - a, Math.abs(s)];
   if (s < 0) return [ROUTE.from - ROUTE.round + 0.5 + ROUTE.round * Math.atan2(-s, a), Math.abs(Math.hypot(a, s) - ROUTE.round)];
   return [0, 1e4];
@@ -311,11 +318,19 @@ function vnoise(x: number, y: number): number {
 /** The landing before the portico (levels.ts PLATFORM, surveyed in round three): from the top of its flight to the
  *  façade. Heights there are levels.ts standY's. */
 export const SAGRATO = { a0: -174.8, a1: -187.3 } as const;
-/** Where everyone faces: the altar under its canopy on the sagrato, on the axis (square-dress.ts ALTAR_A). */
-export const ALTAR: [number, number] = [ALTAR_A, 0];
-/** Where Jack stood for -001 (round three, b2's fit: pipeline/holy_cities_vantage/fit.py): his place is kept empty. */
-export const JACK: [number, number] = [-111.54, 25.22];
+/** Where everyone faces: the altar under its canopy on the sagrato, on the door's axis (square-dress.ts ALTAR_A). */
+export const ALTAR: [number, number] = [ALTAR_A, AXIS_S];
+/** Where Jack stood for -001 (def.ts descent): his place is kept empty. */
+export const JACK: [number, number] = [-110.4, 15.31];
 const awayFromJack = (a: number, s: number): boolean => Math.hypot(a - JACK[0], s - JACK[1]) > 1.2;
+/** Whether a head `y` (world) at a place between him and the steps would come up into the foot of his frame: its lower
+ *  edge looks 1.2 degrees up from a lens 1.8 m over the paving (def.ts descent), and DSC_6834 has nobody in it there. */
+const inHisFrame = (a: number, s: number, y: number): boolean => {
+  if (a < PLATFORM.east || a > JACK[0]) return false;
+  const c = Math.cos(22.53 * (Math.PI / 180)), n = Math.sin(22.53 * (Math.PI / 180));
+  const ahead = (JACK[0] - a) * c + (JACK[1] - s) * n, across = (a - JACK[0]) * n - (s - JACK[1]) * c;
+  return ahead > 0.4 && Math.abs(across) < 0.4 * ahead + 0.3 && y > 5.05 + 0.0145 * ahead;
+};
 
 export interface Who {
   a: number;
@@ -341,7 +356,7 @@ export interface Who {
   body: number;
   /** the V at the throat: a shirt, a jumper, a scarf, or the coat zipped */
   shirt: number;
-  /** 1 sunglasses, 2 a long coat (its hem over the thighs), both 3 */
+  /** 1 sunglasses, 2 a long coat (its hem over the thighs), 4 a red sash at the waist (a priest's cassock); summed */
   flags: number;
   /** 0 nothing, 1 a backpack, 2 a shoulder bag; `bagColour` */
   bag: 0 | 1 | 2;
@@ -351,6 +366,10 @@ export interface Who {
   /** the procession (WAVE): where along its route, how far they raise, the raise they hold by themselves, and the
    *  person's own phase (plus 2 when they hold nothing to lift) */
   wave: [number, number, number, number];
+  /** a seat of the stand on the north corridor's roof: square-dress.ts draws the stand's own grey seat, so no chair */
+  ownSeat?: boolean;
+  /** in the dressing's footprint (square-dress.ts DRESS_CLEAR): left out, its lots drawn (layout) */
+  gone?: boolean;
 }
 
 /** The bodies' shares (people.ts BODIES: men of about 22, 40, 60, 72, women of about 22, 35, 55, 70). ESTIMATED: a
@@ -435,22 +454,13 @@ export function layout(people = 0, seed = 413): { who: Who[]; seats: number; sea
         for (let j = 0; j < 12; j++) {
           const s0 = AISLE + j * (SEAT.across * SEAT.pitch + SEAT.aisle);
           for (let i = 0; i < SEAT.across; i++) {
-            const s = sg * (s0 + (i + 0.5) * SEAT.pitch);
+            const s = AXIS_S + sg * (s0 + (i + 0.5) * SEAT.pitch);
             if (seatOk(a, s)) seats.push([a, s]);
           }
         }
     }
   }
-  // the priests on the sagrato's two wings, facing the square
   let clergy = 0;
-  for (let r = 0; r < 8; r++)
-    for (const sg of [-1, 1])
-      for (let i = 0; i < 41; i++) {
-        const a = -176 - r * SEAT.row, s = sg * (17 + i * SEAT.pitch);
-        if (Math.abs(s) > PLATFORM.half - 1) continue;
-        who.push(dress({ a, s, y: standY(a, s), yaw: 0, pose: 1 }, true));
-        clergy++;
-      }
   let seated = 0;
   const seatGrid = new Map<number, [number, number][]>();
   for (const [a, s] of seats) {
@@ -482,7 +492,7 @@ export function layout(people = 0, seed = 413): { who: Who[]; seats: number; sea
       if ((!inO && !retta) || d < RING + 0.3 || !awayFromJack(ja, js)) continue;
       if (Math.hypot(ja - FOUNTAINS.maderno[0], js - FOUNTAINS.maderno[1]) < 8.5 || Math.hypot(ja - FOUNTAINS.bernini[0], js - FOUNTAINS.bernini[1]) < 8.5) continue;
       // the procession's aisle: up the axis to the steps, and east of the ring where the column waits
-      if (Math.abs(js) < (ja < -2.5 ? AISLE : 2.4) && ja < 64) continue;
+      if (Math.abs(js - (ja < -2.5 ? AXIS_S : 0)) < (ja < -2.5 ? AISLE : 2.4) && ja < 64) continue;
       if (!clear(ja, js, 0.3)) continue;
       let f: number;
       if (ja > -2.5) f = EAST(ja);
@@ -508,7 +518,145 @@ export function layout(people = 0, seed = 413): { who: Who[]; seats: number; sea
     who.push(dress({ a, s, y: groundY(a, s), yaw, pose: 0 }));
     standing++;
   }
-  return { who, seats: seats.length, seated, standing, clergy, phones };
+  // the dressing on the paving, the scaffold, the screens' frames, the olives' planters and the barriers' lines
+  // (square-dress.ts DRESS_CLEAR, crowdClear): the seats and the
+  // people that fall in it are left out once every lot is drawn (`gone`), not passed over as the lots are drawn, so all
+  // the others sit and stand and are dressed as before it (the islands' films hold that crowd: passed over in the draw,
+  // the whole square's crowd was dealt again and jumped at the film's hand-over, orchestrator-5's gate, November 6)
+  let goneSeats = 0;
+  for (const w of who) {
+    // (no palm stands up into the foot of his frame from between him and the steps: DSC_6834 has none, and one leaned
+    // into the model's last frame; that sitter has a sprig. November 29)
+    if (w.holds === 1 && w.a < JACK[0] && Math.hypot(w.a - JACK[0], w.s - JACK[1]) < 30 && Math.abs(Math.atan2(JACK[1] - w.s, JACK[0] - w.a) - 0.399) < 0.4) w.holds = 2;
+    if (w.gone || (crowdClear(w.a, w.s, w.pose === 0 ? 0.35 : 0.45) && !(w.pose !== 2 && inHisFrame(w.a, w.s, w.y + (w.pose === 0 ? 1.84 : 1.4) * w.scale + (w.hatKind ? 0.08 : 0))))) continue;
+    w.gone = true;
+    if (w.pose !== 0) goneSeats++;
+    if (w.pose === 1) seated--;
+    else if (w.pose === 0) standing--;
+  }
+  // the guests and the press in the stand on the north corridor's roof (square-dress.ts ROOF_STAND): a sitter in each
+  // taken seat, in the stand's own grey seat (square-dress.ts draws every one; no chair of the square's), facing the square (+s is the world's -x: yaw -90 degrees). Last, so the square's crowd
+  // draws the same lots as before the stand moved there.
+  const roof = roofSeats();
+  for (const q of roof) {
+    if (!q.taken) continue;
+    who.push(dress({ a: q.a, s: q.s, y: q.y, yaw: -Math.PI / 2, pose: 1, ownSeat: true }));
+    seated++;
+  }
+  // a camera operator behind each TV camera (square-dress.ts TV_CAMERAS), facing where it rests aimed: on the scaffold's
+  // platform and on the roof's riser (Jack, November 6: "I like the cameraman positions")
+  for (const k of TV_CAMERAS) {
+    const cx = wx(k.s), cz = wz(k.a), dx = k.rest[0] - cx, dz = k.rest[2] - cz, h = Math.hypot(dx, dz) || 1;
+    const px = cx - (dx / h) * 0.62, pz = cz - (dz / h) * 0.62;
+    who.push(dress({ a: pz - WORLD_Z0, s: WORLD_X0 - px, y: k.floor, yaw: Math.atan2(dx, dz), pose: 0, stance: 'rest', holds: 0, wave: [-1e4, 0, 0, 2] }));
+    standing++;
+  }
+  // and the camcorder's operator on the dais beyond the altar's north end, filming the chair (his -008: a man in a dark
+  // suit; square-dress.ts ALTAR_CAMCORDER draws the camcorder in his hands)
+  {
+    const C = ALTAR_CAMCORDER, P = camcorderPlace();
+    who.push(dress({ a: C.a, s: C.s, y: P.y, yaw: P.yaw, pose: 0, stance: 'phone', holds: 0, body: 1, scale: 1, coat: 0x1d1f24, legs: 0x1d1f24, shirt: 0xe8e8e4, hat: 0, hatKind: 0, flags: 0, bag: 0, bagColour: 0, wave: [-1e4, 0, 0, 2] }));
+    standing++;
+  }
+  // the sagrato's people at 09:12 (SAGRATO_PEOPLE), last, on lots of their own
+  const sag = sagratoPeople(seed);
+  for (const w of sag.who) who.push(w);
+  seated += sag.seated;
+  standing += sag.standing;
+  clergy += sag.clergy;
+  return { who, seats: seats.length - goneSeats + roof.length + sag.seats, seated, standing, clergy, phones };
+}
+
+/** THE SAGRATO'S PEOPLE AT 09:12 (November 23, his -001 at 1:1; Jack: "in this photo on the right side, we have people
+ *  sitting in chairs, like facing the center"). The camera stands below the sagrato, so every foot there falls on the
+ *  steps' edge in his frame and cannot place anyone: each is placed by their height in his frame (his 4096 rendition's
+ *  focal length, 5,578 px, a man 1.75 m) along their own ray. ESTIMATED: every depth (about 10 per cent), the faces'
+ *  turns, the colours from his frame.
+ *  - The guests (square-dress.ts GUEST_BLOCKS, guestSeats): in the seats taken, in dark coats and a few camel, beige
+ *    and pale blue ones, older most of them, two bishops in magenta; facing the axis.
+ *  - Behind them, and south of the canopy, the rows of square-dress.ts DEEP_BLOCKS (the broadcast, 09:47): guests in dark
+ *    coats, and priests in white albs with a red stole at the breast; on the portico's landing the two choirs (SINGERS);
+ *    a few men in suits and the cameras' operators at the south seats' front corner. All out of his frame or low behind
+ *    its front row of guests.
+ *  - Before the altar, a row of ten priests in black cassocks, nine of them with sashes, their backs to him, facing the
+ *    altar; and men standing: an usher in tails, men in dark suits and coats, a priest in black; where his frame has
+ *    them. Not the crowd's figures but their own (mass.ts, November 29); only counted here. */
+const SAGRATO_PEOPLE = {
+  coats: [[0x141416, 4], [0x1e2537, 3], [0x2e2f33, 3], [0x5e5f63, 0.8], [0x9a7650, 0.7], [0xc4b394, 0.45], [0x8ea6c4, 0.25]] as const,
+  legs: [[0x161618, 5], [0x26272b, 3], [0x3a4459, 2], [0x8a8278, 0.5]] as const,
+  /** BODIES' shares among the guests: older, his frame; two bodies only (m60, w55), as each body in each pose is a
+   *  draw of its own at every level (November 23: all eight seated and four standing took the frame at his spot from
+   *  379 draws to 403, four seated and two standing to 394) */
+  bodies: [0, 0, 0.5, 0, 0, 0, 0.5, 0],
+  bishop: 0x5c2848,
+  stole: 0x9a1420,
+} as const;
+function sagratoPeople(seed: number): { who: Who[]; seats: number; seated: number; standing: number; clergy: number } {
+  const rand = rng(seed + 7), P = SAGRATO_PEOPLE, who: Who[] = [];
+  const base = (a: number, s: number): Pick<Who, 'a' | 's' | 'y' | 'hat' | 'hatKind' | 'bag' | 'bagColour' | 'holds' | 'wave'> => ({
+    a, s, y: standY(a, s), hat: 0, hatKind: 0, bag: 0, bagColour: 0, holds: 0, wave: [-1e4, 0, 0, rand() + 2],
+  });
+  // hair: his guests are mixed, dark and brown many of them, some fair women, grey and white, a few bald men
+  const greying = (age: number, man: boolean) => {
+    const r = rand();
+    if (!man) return r < 0.4 ? 0.45 * rand() : r < 0.6 ? 0.5 + 0.16 * rand() : 0.7 + 0.25 * rand();
+    if (age >= 2 && r < 0.18) return 2;
+    return r < 0.6 ? 0.35 * rand() : 0.7 + 0.3 * rand();
+  };
+  let seats = 0, seated = 0, standing = 0, clergy = 0;
+  for (const q of guestSeats()) {
+    seats++;
+    if (!q.taken) continue;
+    const body = q.bishop ? 2 : pickIndex(P.bodies, rand()), man = body < 4;
+    const coat = q.bishop ? P.bishop : pick(P.coats, rand());
+    who.push({
+      ...base(q.a, q.s), y: q.y, yaw: q.yaw, pose: 1, stance: 'seated', ownSeat: true, scale: 0.97 + 0.06 * rand(), body,
+      coat, legs: q.bishop ? P.bishop : pick(P.legs, rand()), shirt: q.bishop ? P.bishop : rand() < 0.5 ? coat : pick(SHIRTS, rand()),
+      hair: greying(body % 4, man), skin: 0.3 * Math.pow(rand(), 1.5), flags: (rand() < 0.15 ? 1 : 0) + (q.bishop || rand() < 0.45 ? 2 : 0),
+    });
+    seated++;
+    if (q.bishop) clergy++;
+  }
+  const sit = (a: number, s: number, y: number, yaw: number, who_: 'guest' | 'priest' | 'singer' | 'surplice', taken: boolean): void => {
+    seats++;
+    const white = who_ === 'priest' || who_ === 'surplice', body = white ? (rand() < 0.5 ? 1 : 2) : pickIndex(P.bodies, rand());
+    const coat = white ? ALB : pick(P.coats, rand());
+    who.push({
+      ...base(a, s), y, yaw, pose: taken ? 1 : 2, stance: 'seated', scale: 0.97 + 0.06 * rand(), body, coat, legs: white ? ALB : pick(P.legs, rand()),
+      shirt: who_ === 'priest' ? P.stole : white ? ALB : rand() < 0.5 ? coat : pick(SHIRTS, rand()), hair: greying(body % 4, body < 4), skin: 0.45 * Math.pow(rand(), 1.5), flags: 2,
+    });
+    if (taken) seated++;
+    if (taken && who_ === 'priest') clergy++;
+  };
+  const lot = (a: number, s: number): number => { const h = Math.sin(a * 12.9898 + s * 78.233) * 43758.5453; return h - Math.floor(h); };
+  for (const B of DEEP_BLOCKS) for (let r = 0; r < B.n; r++) for (const [e, w] of B.runs) for (let a = e; a > w; a -= GUEST_PITCH) {
+    const s = B.s0 + B.step * r;
+    sit(a, s, standY(a, s), B.side < 0 ? -Math.PI / 2 : Math.PI / 2, B.who, lot(a, s) < B.share);
+  }
+  // (the man seated behind the white draped table at the left edge of his -001)
+  sit(-153.4, 13.6, standY(-153.4, 13.6), 0, 'guest', true);
+  for (const G of SINGERS) {
+    const A = SINGERS_AT, dir = Math.sign(G.s1 - G.s0), n = Math.floor(Math.abs(G.s1 - G.s0) / A.pitch);
+    for (let j = 0; j < A.tiers; j++) for (let i = 0; i < n; i++) {
+      const a = A.front - (j + 0.5) * A.tread, s = G.s0 + dir * (i + 0.5) * A.pitch;
+      sit(a, s, A.y + A.floor + j * A.rise, 0, G.who, lot(a, s) < G.share);
+    }
+  }
+  // (a man in a surplice beyond the white stand, half behind the canopy's south post: square-dress.ts)
+  const stand = (a: number, s: number, yaw: number, o: Partial<Who>): void => {
+    who.push({ ...base(a, s), yaw, pose: 0, stance: 'rest', scale: 1, body: 1, coat: 0x15171a, legs: 0x15171a, shirt: 0xe8e8e4, hair: greying(1, true), skin: 0.25 * rand(), flags: 0, ...o });
+    standing++;
+  };
+  stand(-153.9, 4.92, 1.3, { y: DAIS.floor, coat: ALB, shirt: 0x5a1a4a, legs: 0x101012, flags: 2 });
+  for (const [a, s, yaw] of [[-139.9, 15.4, 2.4], [-140.4, 16.2, -2.6], [-139.6, 16.9, 3.0], [-139.5, 20.6, 2.8]]) stand(a, s, yaw, {});
+  for (const [a, s] of STEPS_CAMERAS) {
+    const yaw = Math.atan2(s - AXIS_S, ALTAR_A - a);
+    stand(a - 0.62 * Math.cos(yaw), s + 0.62 * Math.sin(yaw), yaw, {});
+  }
+  // the men of mass.ts: ten priests, and one more among the thirteen standing
+  standing += MASS_MEN.priests + MASS_MEN.standing;
+  clergy += MASS_MEN.priests + 1;
+  return { who, seats, seated, standing, clergy };
 }
 
 // --- the chairs and the hats (the people themselves are people.ts's) -----------------------------------------------------
@@ -720,7 +868,7 @@ function unpacked(v: TslNode): TslNode {
 }
 /** The people's material: each vertex's garment (people.ts PART) coloured from its person's `look0` (the coat's, the
  *  trousers', the V's and the hat's colours, each packed as its hex) and `look1` (the hair's code, the skin, the
- *  flags: 1 sunglasses, 2 a long coat; and the crowd's density round them, which shades the lower body the way the
+ *  flags: 1 sunglasses, 2 a long coat, 4 a red sash; and the crowd's density round them, which shades the lower body the way the
  *  press of people does in frame -009); moved by `moves` (`wave`, `spin`). A draw has sixteen vertex inputs: the
  *  colours are packed so the far level (which adds `cell`) stays inside them. */
 function figureMaterial(cellState: TslNode | null, upTo = 0, far = false, lo = 0, still = false): Material {
@@ -738,12 +886,15 @@ function figureMaterial(cellState: TslNode | null, upTo = 0, far = false, lo = 0
   hair = select(hc.greaterThan(1.5), skin.mul(0.92), hair);
   // far, the hat is the head's top
   if (far) hair = select(look0.w.greaterThan(0.5), extra.xyz, hair);
-  const glasses = fract(inner.w.mul(0.5)).greaterThan(0.25), long = inner.w.greaterThan(1.5);
+  const glasses = fract(inner.w.mul(0.5)).greaterThan(0.25), long = fract(inner.w.mul(0.25)).greaterThan(0.375);
+  // a priest's red sash (flag 4): the coat's band at the waist, the arms left black (SAGRATO_PEOPLE)
+  const local: TslNode = attribute('position', 'vec3');
+  const sash = inner.w.greaterThan(3.5).and(local.y.greaterThan(1.0)).and(local.y.lessThan(1.075)).and(abs(local.x).lessThan(0.19));
   const eyes = select(glasses, color(0x0b0b0c), skin.mul(0.8));
   const albedo = select(
     part.lessThan(0.5),
     skin,
-    select(part.lessThan(1.5), hair, select(part.lessThan(2.5), coat.xyz, select(part.lessThan(3.5), legs.xyz, select(part.lessThan(4.5), color(0x1a1816),
+    select(part.lessThan(1.5), hair, select(part.lessThan(2.5), select(sash, color(0xa0101c), coat.xyz), select(part.lessThan(3.5), legs.xyz, select(part.lessThan(4.5), color(0x1a1816),
       select(part.lessThan(5.5), inner.xyz, select(part.lessThan(6.5), select(long, coat.xyz, legs.xyz), select(part.lessThan(7.5), eyes, color(0x232327)))))))),
   );
   const press = float(1).sub(extra.w.mul(0.5).mul(float(1).sub(smoothstep(0.25, 1.45, attribute('position', 'vec3').y))));
@@ -958,8 +1109,15 @@ export interface CrowdInfo {
   /** the cells at each level now, and instances drawn at each */
   census: () => { distant: number; far: number; low: number; mid: number; near: number; unseen: number; drawn: Record<string, number[]> };
   procession: ProcessionInfo;
+  /** the men of the sagrato (mass.ts), once loaded */
+  mass?: MassInfo;
   /** the camera as it stands (for holding a view still as a free vantage: the orbit's drift stops) */
   pose: () => { position: number[]; target: number[]; fov: number };
+  /** Once placed: run fn (a draw from a camera of the island's own: broadcast.ts) with the crowd as the static levels
+   *  draw it for `camera`, or for every cell with null (STATIC VIEW, in place()), its palms and olives left out if
+   *  `branches` is false (and everyone with 'none', lab), then everything as it was; nothing is gathered. Before the
+   *  people are placed fn runs as the crowd stands. */
+  staticView?: (camera: Camera | null, fn: () => void, branches?: boolean | 'none') => void;
 }
 
 /** Adds the probe's crowd (and its procession, probe-procession.ts) to the island. The people arrive with their file
@@ -1013,8 +1171,13 @@ export function addCrowd(ctx: IslandContext, hour: string, utc: string): CrowdIn
     info.buildMs = Math.round(performance.now() - t0);
   });
   info.ready.catch((e) => console.warn('holy-cities crowd: people.bin did not load', e));
+  // the men of the sagrato, who are not the crowd's (mass.ts): the island waits for them as for the crowd, and does
+  // without them if their file fails
+  const mass = addMass(ctx).then((m) => void (info.mass = m));
+  mass.catch((e) => console.warn('holy-cities crowd: mass-0912.bin did not load', e));
   // the island is revealed with its crowd (the core's mount, ISLANDS 12: no part pops in after the slab)
   ctx.hold(info.ready);
+  ctx.hold(mass.catch(() => undefined));
   // MAX DETAIL (detail.ts): the crowd is owed until its file is in and placed (the reveal holds for it at most 8 s; a
   // capture's frames wait for it whatever it takes)
   if (ctx.detailMax) {
@@ -1063,7 +1226,7 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
 
   // one value a cell that holds anyone (the cells are made here, before the materials, so the array is no longer than
   // that: three sends it to every static level's draw on every frame)
-  for (const w of plan.who) cellOf(wx(w.s), w.y, wz(w.a));
+  for (const w of plan.who) if (!w.gone) cellOf(wx(w.s), w.y, wz(w.a));
   const cellState = uniformArray(new Array(Math.max(1, cellBox.length)).fill(0), 'float');
   const figDistant = ownInstances(figureMaterial(cellState, 0, true, 0, true));
   // the far level is refilled like the nearer ones (it was one static mesh of everyone, whose 2.3 M triangles of
@@ -1135,7 +1298,7 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
   // how many people stand within a metre of each (the press that shades the lower body)
   const near = new Map<number, number>();
   const key2 = (a: number, s: number) => Math.floor(a) * 4096 + Math.floor(s + 2048);
-  for (const w of plan.who) if (w.pose !== 2) near.set(key2(w.a, w.s), (near.get(key2(w.a, w.s)) ?? 0) + 1);
+  for (const w of plan.who) if (w.pose !== 2 && !w.gone) near.set(key2(w.a, w.s), (near.get(key2(w.a, w.s)) ?? 0) + 1);
   const press = (w: Who) => {
     let n = 0;
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) n += near.get(key2(w.a + i, w.s + j)) ?? 0;
@@ -1165,14 +1328,23 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
     return F.copy(M).multiply(R2.makeBasis(Xa, Ya, Za).setPosition(o[0], o[1], o[2]));
   };
   let palms = 0, olives = 0, hats = 0, hoods = 0, packs = 0, bags = 0;
+  const figOf = (w: Who) => figIndex.get(`${BODIES[w.body]}-${w.stance}`) ?? figIndex.get(`${w.body < 4 ? 'm60' : 'w55'}-${w.stance}`) ?? figIndex.get(`${BODIES[w.body]}-seated`)!;
   for (const w of plan.who) {
+    if (w.gone) {
+      // (left out: its frond's or sprig's seven lots drawn all the same, so everyone after holds theirs as before)
+      if (w.pose !== 2 && w.holds) {
+        const g = lib.figures[figOf(w)];
+        if (g.hand && g.dir) for (let k = 0; k < 7; k++) rand();
+      }
+      continue;
+    }
     const x = wx(w.s), z = wz(w.a);
     const cell = cellOf(x, w.y, z);
     M.makeRotationY(w.yaw).scale(S.setScalar(w.scale)).setPosition(x, w.y, z);
-    // every seat has its chair, taken or not
-    if (w.pose !== 0) push(kinds.chairs, M, cell, {});
+    // every seat has its chair, taken or not (the roof stand's seats are its own: square-dress.ts)
+    if (w.pose !== 0 && !w.ownSeat) push(kinds.chairs, M, cell, {});
     if (w.pose === 2) continue;
-    const fi = figIndex.get(`${BODIES[w.body]}-${w.stance}`) ?? figIndex.get(`${w.body < 4 ? 'm60' : 'w55'}-${w.stance}`) ?? figIndex.get(`${BODIES[w.body]}-seated`)!;
+    const fi = figOf(w);
     const f: Figure = lib.figures[fi];
     const c = Math.cos(w.yaw), sn = Math.sin(w.yaw);
     const look = {
@@ -1237,7 +1409,7 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
   // again, CHUNKS deep (eight chunks of about 5,000 people), so a chunk with no cell in view at its level's states is
   // left out (one mesh of everyone drew, and the vertex stage turned, every instance at every view)
   const weight = new Float64Array(nCells);
-  for (const w of plan.who) weight[cellOf(wx(w.s), w.y, wz(w.a))]++;
+  for (const w of plan.who) if (!w.gone) weight[cellOf(wx(w.s), w.y, wz(w.a))]++;
   const split = (cells: number[], depth: number): number[][] => {
     if (depth === 0 || cells.length < 2) return [cells];
     const cx = (c: number) => cellBox[c].x0, cz = (c: number) => cellBox[c].z0;
@@ -1584,10 +1756,49 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
     offWarm();
     for (const s of sorted) for (const p of s.placed) if (p.dynamic) p.mesh.visible = p.geometry.instanceCount > 0;
   });
+  // STATIC VIEW (November 6, the screens' broadcast: broadcast.ts). A draw from another camera than the island's must
+  // not gather: the refilled levels hold what the island's camera sees (with its slack), so a second camera's gather
+  // would refill them twice a frame, and the next frame's gather would find its list changed and send it again. So for
+  // such a draw every cell in that camera's view (a box test of the cell, grown by CULL_R) is put at the distant level
+  // and every other out of view, in the cell states the static levels read (the distant people, the far chairs, palms
+  // and olives: the levels that hold every instance of their chunk), the refilled levels are left out, the static
+  // chunks with no cell in that view too, and after the draw the states and every mesh's visibility are put back as
+  // the island's camera had them. Nothing is gathered, refilled or sent but the states' one array (the static levels'
+  // draws send it on every frame anyway). With a null camera every cell is drawn (the reveal's compile). The palms' and
+  // olives' far cards are made to be seen from beyond LOW: under a long lens they stood over the heads as big pale
+  // flags, so a draw may leave them out (`branches` false; the broadcast does).
+  const viewStates = cellState.array as number[];
+  const keptStates = new Float32Array(viewStates.length);
+  const viewFrustum = new Frustum(), viewM = new Matrix4(), viewBox = new Box3();
+  const allPlaced = (): Placed[] => sorted.flatMap((s) => s.placed);
+  const branchKinds = new Set(sorted.filter((s) => s.kind.name === 'palms' || s.kind.name === 'olives').flatMap((s) => s.placed));
+  const staticView = (cam: Camera | null, fn: () => void, branches: boolean | 'none' = true): void => {
+    const placedNow = allPlaced();
+    const shown = placedNow.map((p) => p.mesh.visible);
+    for (let c = 0; c < viewStates.length; c++) keptStates[c] = viewStates[c];
+    if (cam) {
+      cam.updateMatrixWorld();
+      viewFrustum.setFromProjectionMatrix(viewM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), cam.coordinateSystem, cam.reversedDepth);
+    }
+    for (let c = 0; c < Math.min(nCells, keptStates.length); c++) {
+      const b = cellBox[c];
+      viewBox.min.set(b.x0 - CULL_R, b.y0 - CULL_R, b.z0 - CULL_R);
+      viewBox.max.set(b.x1 + CULL_R, b.y1 + CULL_R, b.z1 + CULL_R);
+      viewStates[c] = branches !== 'none' && (!cam || viewFrustum.intersectsBox(viewBox)) ? 0 : UNSEEN;
+    }
+    for (const p of placedNow) p.mesh.visible = !p.dynamic && branches !== 'none' && (branches || !branchKinds.has(p)) && p.cells!.some((c) => p.level.states.includes(viewStates[c]));
+    try {
+      fn();
+    } finally {
+      for (let c = 0; c < viewStates.length; c++) viewStates[c] = keptStates[c];
+      placedNow.forEach((p, k) => (p.mesh.visible = shown[k]));
+    }
+  };
   // for measuring: ?crowddebug lays the levels and their state on globalThis.__crowdDebug (fronds.ts lays the renderer)
   if (q.has('crowddebug')) (globalThis as unknown as { __crowdDebug?: unknown }).__crowdDebug = { renderer: ctx.renderer, world: ctx.world, scene: ctx.scene, shadows: ctx.shadows, sorted, state, refills: () => refills };
   const tris = (g: BufferGeometry) => (g.index ? g.index.count / 3 : 0);
   return {
+    staticView,
     palms,
     olives,
     hats,

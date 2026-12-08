@@ -318,12 +318,12 @@ class PlantedClock(unittest.TestCase):
         # A `none` photo planted with the latest-looking local time stays off the
         # clock and cannot become the latest local time.
         doc = plant_manual(plant_uncorrected(real_doc()), {"abisko-20250322-002"})
-        p = by_id(doc)["morocco-20250403-001"]
+        p = by_id(doc)["morocco-20250403-028"]
         p["time"]["corrected_local"] = "2025-04-04T03:59:59+00:00"
         self.assertEqual(p["time"]["correction_source"], "none")
         a = stats.compute(doc["photos"])
         self.assertEqual([e["id"] for e in a["exposure_clock"]["included"]], ["abisko-20250322-002"])
-        self.assertIn("morocco-20250403-001", [e["id"] for e in a["exposure_clock"]["excluded"]])
+        self.assertIn("morocco-20250403-028", [e["id"] for e in a["exposure_clock"]["excluded"]])
         latest = next(e for e in a["exposure_ledger"]["entries"] if e["id"] == "latest-local-time")
         self.assertEqual(latest["inputs"], ["abisko-20250322-002"])
         self.assertEqual(a["histograms"]["hour_of_day"]["counts"][3], 0)

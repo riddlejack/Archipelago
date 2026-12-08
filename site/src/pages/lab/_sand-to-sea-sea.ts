@@ -59,7 +59,7 @@ import { governor } from '../../components/room/governor';
 export const WORDS = {
   /** the lab's only: the room's ending no longer shows the title or the way back (Jack, 2026-10-19) */
   title: 'The last sunset',
-  line: 'Monterosso, 11 April 2025.',
+  line: 'Monterosso, April 11, 2025.',
   back: 'Back to the lighthouse',
   /** the Mallorca readout: the replayed hour's wind */
   wind: (hour: number, mph: number, from: number, gust: number) => `Cap de Formentor, 6 April 2025, ${fmtHour(hour)}: wind ${Math.round(mph)} mph from the ${compass(from)}, gusts ${Math.round(gust)} (modelled)`,

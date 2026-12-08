@@ -13,8 +13,8 @@
   "frames_from": "content.json: the photographs of hallstatt-apr taken on 2025-04-27 between 12:00 and 21:00 local, on the camera offset Jack confirmed",
   "frames": [
     {
-      "id": "hallstatt-apr-20250427-003",
-      "file": "DSC_7251_camera.jpg",
+      "id": "hallstatt-apr-20250427-010",
+      "file": "DSC_7251.jpg",
       "utc": "2025-04-27T13:37:55Z",
       "local": "15:37:55",
       "sun": {
@@ -24,8 +24,8 @@
       }
     },
     {
-      "id": "hallstatt-apr-20250427-004",
-      "file": "DSC_7268_camera.jpg",
+      "id": "hallstatt-apr-20250427-011",
+      "file": "DSC_7268.jpg",
       "utc": "2025-04-27T13:48:57Z",
       "local": "15:48:57",
       "sun": {
@@ -35,8 +35,8 @@
       }
     },
     {
-      "id": "hallstatt-apr-20250427-005",
-      "file": "DSC_7276_camera.jpg",
+      "id": "hallstatt-apr-20250427-012",
+      "file": "DSC_7276.jpg",
       "utc": "2025-04-27T15:04:08Z",
       "local": "17:04:08",
       "sun": {
@@ -46,19 +46,19 @@
       }
     },
     {
-      "id": "hallstatt-apr-20250427-006",
-      "file": "DSC_7279_camera.jpg",
-      "utc": "2025-04-27T15:33:05Z",
-      "local": "17:33:05",
+      "id": "hallstatt-apr-20250427-013",
+      "file": "DSC_7287.jpg",
+      "utc": "2025-04-27T15:35:24Z",
+      "local": "17:35:24",
       "sun": {
-        "geometric_alt_deg": 25.43,
-        "apparent_alt_deg": 25.46,
-        "az_deg": 263.0
+        "geometric_alt_deg": 25.04,
+        "apparent_alt_deg": 25.07,
+        "az_deg": 263.5
       }
     },
     {
-      "id": "hallstatt-apr-20250427-007",
-      "file": "DSC_7299_camera.jpg",
+      "id": "hallstatt-apr-20250427-014",
+      "file": "DSC_7299.jpg",
       "utc": "2025-04-27T15:47:34Z",
       "local": "17:47:34",
       "sun": {
@@ -68,19 +68,19 @@
       }
     },
     {
-      "id": "hallstatt-apr-20250427-008",
-      "file": "DSC_7330-HDR_camera.jpg",
-      "utc": "2025-04-27T16:46:24Z",
-      "local": "18:46:24",
+      "id": "hallstatt-apr-20250427-015",
+      "file": "2lakedragdownhallstatt-topaz-sharpen_luminar.jpg",
+      "utc": "2025-04-27T16:50:40Z",
+      "local": "18:50:40",
       "sun": {
-        "geometric_alt_deg": 13.1,
-        "apparent_alt_deg": 13.17,
-        "az_deg": 276.6
+        "geometric_alt_deg": 12.38,
+        "apparent_alt_deg": 12.46,
+        "az_deg": 277.4
       }
     },
     {
-      "id": "hallstatt-apr-20250427-009",
-      "file": "DSC_7365_camera.jpg",
+      "id": "hallstatt-apr-20250427-016",
+      "file": "DSC_7365.jpg",
       "utc": "2025-04-27T17:51:59Z",
       "local": "19:51:59",
       "sun": {
@@ -108,7 +108,7 @@
     "frames": [
       {
         "file": "DSC_7251_camera.jpg",
-        "id": "hallstatt-apr-20250427-003",
+        "id": "hallstatt-apr-20250427-010",
         "sha256": "9226dde3d9082651",
         "local": "15:37:55",
         "sun_geometric_alt_deg": 43.59,
@@ -131,6 +131,7 @@
         "sha256": "d538ff90de90baf9",
         "local": "17:33:05",
         "sun_geometric_alt_deg": 25.43,
+        "carried": "not in the content set; its instant carried over from the last record",
         "boxes": {
           "high": {
             "box": [0.02,0.02,0.4,0.08],
@@ -155,6 +156,7 @@
         "sha256": "9908edffbb63c95c",
         "local": "18:46:24",
         "sun_geometric_alt_deg": 13.1,
+        "carried": "not in the content set; its instant carried over from the last record",
         "boxes": {
           "high": {
             "box": [0.05,0.02,0.6,0.08],
@@ -175,7 +177,7 @@
       },
       {
         "file": "DSC_7365_camera.jpg",
-        "id": "hallstatt-apr-20250427-009",
+        "id": "hallstatt-apr-20250427-016",
         "sha256": "e356e83efac2ccc5",
         "local": "19:51:59",
         "sun_geometric_alt_deg": 2.32,

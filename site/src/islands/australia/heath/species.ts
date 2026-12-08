@@ -190,6 +190,50 @@ export const POA: Species = {
   sources: { blade: '005 [600,780,500,140] (98,96,67) / (67,68,41) / (35,37,16); 010 [0,445,85,50] straw (114,111,87) / (86,82,62) / (54,52,35)', dry: '020 [1560,420,100,100] dry, lit (183,169,156) / (136,126,114) / (79,72,64)' },
 };
 
+/** The back-beach's tussock (?apron=1, field.ts growApron): Poa as on the clifftop, its blades the warm straw-olive of
+ *  his cover's lower right in the sun, (155, 139, 71) over the grass's own pixels, p20 (135, 121, 54), p80 (179, 158,
+ *  89) (cover u 1900-2300, v 1975-2133; the clifftop's Poa came out (105, 100, 74) there, too dark and too blue). Grown
+ *  only with the switch, so the clifftop's library is the same without it. */
+export const BEACH_POA: Species = {
+  ...POA,
+  name: 'beach-poa',
+  // (round two: few seed stalks, held lower; at his spot the clifftop Poa's one to four stalks a tussock stood over
+  // the sward's top edge as dark spikes on the sand, where his edge is soft)
+  tuft: { ...POA.tuft!, stalks: { count: [0, 1], length: [0.85, 1.0] } },
+  // (round two: the blades' range narrowed and its top taken down, so a tussock's tips are not bright yellow over
+  // its floor: his sward from his spot is one soft cover, its lit pixels (174, 148, 80), p20 (157, 132, 64), p80
+  // (191, 165, 96), SHAPE-FULLRES.md section 6)
+  // (the proxy fixes, November 20: from Enter's flight and the start, where its plants are drawn, the sward read as
+  // a mustard rug; the blades a little greener and paler, toward his full-size DSC_9082's lit tussock (190, 181, 128),
+  // his cover's edit staying the floor's (def.ts THE GREEN AS GROWTH). Was blade (176, 150, 74) to (202, 176, 98), dry
+  // (170, 150, 98) to (200, 180, 128).)
+  colours: { blade: [[164, 152, 76], [198, 184, 106]], dry: [[166, 154, 104], [198, 186, 134]], stalk: [[150, 134, 96], [190, 172, 128]], seed: [[146, 130, 100], [180, 164, 126]] },
+  sources: { blade: 'cover 003 lower right in the sun, u 1900-2300 v 1975-2133, grass pixels (B < 0.66 R, G > 0.85 R): mean (155,139,71), p20 (135,121,54), p80 (179,158,89)' },
+};
+
+/**
+ * THE BACK-BEACH SCRUB IN THE CLIFF'S SHADOW (?apron=1, field.ts growApron). The kit's leaves are lit by the sun and
+ * their own crowns, not by the island's shadow map (metres to a texel), so a plant standing in the cliff's shadow on
+ * the beach came out as bright as one in the sun, a lit tuft on shaded sand. growApron tests each plant's top against
+ * the sun over the ground and gives a shaded one these: the same plant with its albedo taken down to what the sky
+ * alone gives it, by SHADE_K per channel. Measured at his spot: his shaded scrub is 0.36, 0.45, 0.41 of his shaded
+ * sand (cover 003, u 2500-2800 v 1975-2026 against u 2400-2700 v 1800-1880); the kit's sunlit plants there came out
+ * 1.01, 0.84, 0.49 of the island's shaded sand, so the albedo is taken to about a third, less in blue.
+ */
+export const SHADE_K: [number, number, number] = [0.32, 0.35, 0.45];
+/** the shrubs' (their leaves already blue-grey: at the grass's factor the shaded scrub came out 0.22, 0.40, 0.41 of the
+ *  shaded sand, too blue) */
+export const SHADE_K_SHRUB: [number, number, number] = [0.46, 0.4, 0.44];
+export function shaded(sp: Species): Species {
+  const K = sp.form === 'tuft' ? SHADE_K : SHADE_K_SHRUB;
+  const dim = (c: readonly number[]): [number, number, number] => [Math.round(c[0] * K[0]), Math.round(c[1] * K[1]), Math.round(c[2] * K[2])];
+  const dimPair = (p: readonly (readonly number[])[]) => [dim(p[0]), dim(p[1])] as [[number, number, number], [number, number, number]];
+  const colours: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(sp.colours)) if (v) colours[k] = dimPair(v as unknown as number[][]);
+  const wood = !sp.wood ? sp.wood : { ...sp.wood, bark: dimPair(sp.wood.bark as unknown as number[][]), dead: dimPair(sp.wood.dead as unknown as number[][]), ...(sp.wood.stem ? { stem: dim(sp.wood.stem) } : {}) };
+  return { ...sp, name: sp.name + '-shade', colours: colours as Species['colours'], wood: wood as Species['wood'] };
+}
+
 export const HEATH_LIBRARY: LibrarySpec = {
   seed: 1703,
   // (the drifts are a closed canopy: a card keeps its crown's lit top and shaded flank, the lumps of his 018, where
@@ -222,16 +266,27 @@ export const TALL: Record<string, number> = { 'beard-heath': 1.1, 'daisy-bush': 
  * among them): the ground is dealt in patches about PATCH metres across, one species to a patch, their outlines
  * warped by a noise; a third of the plants are dealt one by one, so a patch is mostly, not only, its species.
  * (Dealt plant by plant, as before heath-look-3, the species were so even that at 30 m the crowns read one green.)
+ * `closed` (field.ts THE CLOSED HEATH, November 6): at 1 the dead inland 13% of the shrubs, not 19% (the file's 8% of
+ * the ground, a fifth of the crowns in his close frames, where a fifth of a canopy half the ground showed the soil
+ * through their bare wood from above); 0 as before.
  */
 export const PATCH = 5;
-export function speciesAt(x: number, z: number, d: number, kind: number): string {
+export function speciesAt(x: number, z: number, d: number, kind: number, closed = 1): string {
   if (kind === KIND.CUSHION) return 'cushion';
   const inland = ramp(10, 40, d);
+  // THE STANDS (the closed heath, November 6): from above his 018 is not one even mosaic but stands tens of metres
+  // across, a yellow-green of beard-heath here, a grey-green of daisy-bush there, darker manuka, a grey patch of dead
+  // crowns; the patches above are a few metres and from 60 m up they averaged to one tone. Inland, with `closed`, each
+  // weight is scaled by a slow noise of its own (38, 27 and 21 m; beard-heath and daisy-bush on one, opposed), between
+  // 0.3 and 1.0 of itself and 1.0 to 2.0, so the shares overall stay about the same (the field's measure: beard-heath
+  // 40% of the inland ground either way, daisy-bush 16 against 14, dead 8 against 11)
+  const K = closed * inland;
+  const a = K > 0 ? fbm(x, z, 38, 1741) : 0.5, b = K > 0 ? fbm(x + 211, z - 97, 27, 1743) : 0.5, c = K > 0 ? fbm(x - 157, z + 61, 21, 1747) : 0.5;
   const w: [string, number][] = [
-    ['beard-heath', 0.42],
-    ['daisy-bush', 0.2 + 0.15 * (1 - inland)],
-    ['manuka', 0.15 * ramp(25, 45, d)],
-    ['dead', 0.06 + 0.14 * inland],
+    ['beard-heath', 0.42 * (1 + K * (1.7 * ramp(0.4, 0.62, a) - 0.7))],
+    ['daisy-bush', (0.2 + 0.15 * (1 - inland)) * (1 + K * (1.7 * ramp(0.4, 0.62, 1 - a) - 0.7))],
+    ['manuka', 0.15 * ramp(25, 45, d) * (1 + K * (2.4 * ramp(0.5, 0.66, b) - 0.6))],
+    ['dead', (0.06 + (0.14 - 0.07 * closed) * inland) * (1 + K * (2 * ramp(0.52, 0.68, c) - 0.6))],
     ['everlasting', 0.1],
   ];
   let sum = 0;

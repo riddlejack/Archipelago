@@ -1,5 +1,5 @@
-// The Wyoming room: the forty photographs Jack marked on the sort page (docs/photography-run/sheets/picks-wyoming.md:
-// 8 prominent, 2 use, 30 use after an edit). Since October 9, 2026 (rooms/wyoming.kickoff-4.md, his rulings) the room
+// The Wyoming room: the photographs Jack marked on the sort page (docs/photography-run/sheets/picks-wyoming.md:
+// 8 prominent, 2 use, 30 use after an edit), less his cuts of November 9, 27 and 29, 2026 (the last took twelve). Since October 9, 2026 (rooms/wyoming.kickoff-4.md, his rulings) the room
 // opens on the river bend photograph, and its parts run the river, the ride, the fire, on the island's ground. Data
 // only: the photographs by frame, the cover and opener, the parts and their rows, the named slots. The page is
 // _Wyoming.astro. The first version (rejected by Jack on October 5) is in _first/ and viewable at /lab/wyoming-first/.
@@ -15,7 +15,7 @@
 //   open-ride    the head of #ride, at the bluff's top: 1.1 screens of sage with only the track, and the ride's title
 //                in the scene (RIDE_TITLE: a placeholder, his to approve)
 //   breath-a     in #ride, 0.45 of a screen, before "Pointing the way through the sage" (after the first three rows)
-//   breath-b     in #ride, 0.45 of a screen, after the horse's pair (the cut-out and its frame stay together)
+//   breath-b     in #ride, 0.45 of a screen, after the horse and the black and white frames
 //   open-fire    the head of #fire: 1.2 screens of night sage with the fire in its clearing (lab/_wyoming-room-night.ts)
 //   foot         the ground's last screen: night sage, then the camera tilts back up to the range (lab/_wyoming-room-ending.ts)
 //                (the link to the next room over it is the old ending, ?end=old only)
@@ -31,14 +31,14 @@ import { content, type Photo, type Trip } from '../../../lib/content';
 import type { Oklch } from '../../../lib/ambient';
 import { DAY_GROUND } from './_day-ground';
 
-export const TITLE = 'Wyoming';
+export const TITLE = 'Sage'; // the room's name (Jack, November 29); the place is Wyoming
 export const HREF = '/photography/wyoming/';
 /** The rail's line under the title. The page may name the ranch (Jack approved it, October 5). */
 export const SUBLINE = 'Moosehead Ranch, below the Tetons';
 export const TRIP = 'wyoming';
 
 /**
- * The forty, by frame (content ids). Titles are drafts (pipeline/config/selection.csv). Kinds of file:
+ * The thirty, by frame (content ids). Titles are drafts (pipeline/config/selection.csv). Kinds of file:
  *   finished  Jack's file in the archive, or his Lightroom export in ~/Pictures/Lightroom Exports/wyoming/
  *   lr        STAND-IN: Lightroom's stored preview of his current edit (2,048 px), DSC_xxxx_lr-preview.jpg
  *   camera    STAND-IN: the camera's own JPEG from the NEF (unedited; the frame has no edit), DSC_xxxx_camera.jpg
@@ -50,60 +50,41 @@ export const PHOTO = {
   IMG_3241: 'wyoming-20250809-003', // finished; three riders toward Mount Moran
   DSC_8408: 'wyoming-20250809-015', // lr
   newflowersfield2: 'wyoming-20250811-025', // tif
-  DSC_8470: 'wyoming-20250809-019', // finished (export)
   JacksonPixelStretch: 'wyoming-20250811-023', // tif (uncropped: Lightroom holds a 4,860 x 2,734 crop on it, as in IMG_3263)
-  DSC_8680: 'wyoming-20250811-024', // camera
   IMG_3236: 'wyoming-20250811-003', // finished; only 2,160 px wide, Jack owes a larger export
-  DSC_8551: 'wyoming-20250811-019', // finished (export)
-  DSC_8630: 'wyoming-20250811-020', // finished (export)
-  DSC_8454: 'wyoming-20250809-017', // lr
-  DSC_8462: 'wyoming-20250809-018', // lr
+  DSC_8551: 'wyoming-20250811-027', // DSC_8551, Jack's edit, November 27
+  DSC_8462: 'wyoming-20250809-027', // DSC_8462, Jack's edit, November 29 (16:9)
+  DSC_8475: 'wyoming-20250810-001', // DSC_8475, Jack's export, November 29: the Tetons over a log fence, August 10
   DSC_8440: 'wyoming-20250809-016', // finished (export)
-  DSC_8317: 'wyoming-20250809-013', // lr
   IMG_3309: 'wyoming-20250811-022', // finished; the pixel-stretch portrait
-  DSC_8047: 'wyoming-20250808-004', // finished (export)
-  DSC_8028: 'wyoming-20250808-003', // finished (export)
-  DSC_8050: 'wyoming-20250808-005', // finished (export)
   IMG_2360: 'wyoming-20250808-002', // finished (phone); the gate
-  DSC_8056: 'wyoming-20250808-006', // lr
   IMG_2375: 'wyoming-20250808-001', // finished (phone); the river bend
-  IMG_2382: 'wyoming-20250809-004', // finished
-  IMG_2383: 'wyoming-20250809-006', // finished
-  DSC_8305: 'wyoming-20250809-012', // lr
-  DSC_8188: 'wyoming-20250809-010', // lr
-  jacksonlakefishing2: 'wyoming-20250809-008', // finished (export of his TIF)
-  DSC_8152: 'wyoming-20250809-009', // lr
+  DSC_8263: 'wyoming-20250809-024', // DSC_8263, Jack's edit, November 29, black and white (IMG_2382, the same frame, until then)
+  DSC_8259: 'wyoming-20250809-021', // DSC_8259, Jack's export, November 27: the wrangler in a black hat by the water
+  DSC_8305: 'wyoming-20250809-022', // DSC_8305, Jack's edit, November 27
+  DSC_8188: 'wyoming-20250809-020', // DSC_8188, Jack's edit, November 27
+  jacksonlakefishing2: 'wyoming-20250809-023', // jacksonlakefishing2, Jack's edit, November 29 (16:9)
   IMG_3248: 'wyoming-20250809-011', // finished; the caterpillar, the warmer grade Jack marked (the first version used IMG_3289)
-  busybee: 'wyoming-20250809-014', // tif
+  busybee: 'wyoming-20250809-025', // busybee-luminar, Jack's export, November 29 (the TIF's own render until then)
   DSC_8104: 'wyoming-20250809-007', // camera
   DSC_8480: 'wyoming-20250811-012', // finished (export)
   DSC_8483: 'wyoming-20250811-013', // finished (export)
   DSC_8487: 'wyoming-20250811-014', // finished (export; 3,712 px, Lightroom's full-size export came out small)
   DSC_8490: 'wyoming-20250811-015', // finished (export of DSC_8490-Edit.tif)
   IMG_2384: 'wyoming-20250811-016', // finished
-  IMG_2405: 'wyoming-20250813-001', // finished
   IMG_2385: 'wyoming-20250811-017', // finished
   IMG_2386: 'wyoming-20250811-018', // finished
   IMG_3278: 'wyoming-20250811-002', // finished; the horse cut out against black
-  DSC_8574: 'wyoming-20250811-001', // finished; the frame the cut-out was made from
+  DSC_8431: 'wyoming-20250809-026', // DSC_8431, Jack's export, November 29: a rider and the horses at a halt, August 9
 } as const;
 type Frame = keyof typeof PHOTO;
 
 /** Stand-ins (not Jack's own export of his edit), with their kind: what to swap when his exports arrive. */
 export const STAND_INS: Readonly<Partial<Record<Frame, 'lr-preview' | 'camera' | 'from-tif'>>> = {
   DSC_8408: 'lr-preview',
-  DSC_8454: 'lr-preview',
-  DSC_8462: 'lr-preview',
-  DSC_8317: 'lr-preview',
-  DSC_8056: 'lr-preview',
-  DSC_8305: 'lr-preview',
-  DSC_8188: 'lr-preview',
-  DSC_8152: 'lr-preview',
-  DSC_8680: 'camera',
   DSC_8104: 'camera',
   newflowersfield2: 'from-tif',
   JacksonPixelStretch: 'from-tif',
-  busybee: 'from-tif',
 };
 
 /** The room's cover (the homepage reads it) and its opener: the river bend, the photograph the island's Enter cuts to
@@ -161,36 +142,45 @@ const RIDE: RoomItem[] = [
   row('DSC_8408', 'newflowersfield2'),
   slot(SLOTS.breathA),
   full('JacksonPixelStretch'),
-  row('DSC_8470', 'DSC_8680'),
   full('IMG_3236'),
-  row('IMG_3278', 'DSC_8574'), // the horse: the cut-out, and the frame it was cut from, as two photographs
+  // Jack's cuts of November 29 took the rider looking back, the riders to camera, the golden hill, the small riders,
+  // the horse's whole frame and the family below the range. The horse cut out on black faces the black and white
+  // rider's horse; the horses at a halt (DSC_8431), black and white, close the group.
+  row('DSC_8551', 'IMG_3278'),
+  full('DSC_8431'),
   slot(SLOTS.breathB),
-  row('DSC_8551', 'DSC_8630'),
-  row('DSC_8454', 'DSC_8462'),
-  row('DSC_8317', 'IMG_3309'),
-  row('IMG_2360', 'DSC_8440'),
+  // the grove keeps two to its row (Jack, October 5)
+  row('IMG_3309', 'DSC_8462'),
+  full('DSC_8475'), // added November 29: the range from the valley floor
+  // the four riders and the gate end the ride: the gate's photograph is straight over its range drawn (gate-pen), and
+  // the fire's open stretch follows
+  row('DSC_8440', 'IMG_2360'),
   slot(SLOTS.gatePen),
-  row('DSC_8047', 'DSC_8028', 'DSC_8050', 'DSC_8056'),
 ];
 
 // (the bend photograph, IMG_2375, is the opener)
 const WATER: RoomItem[] = [
-  row('IMG_2382', 'IMG_2383'),
-  row('DSC_8305', 'DSC_8188'),
+  // the wrangler beside his portrait (DSC_8259, added November 27); Jack's edit of DSC_8305, the range over the river,
+  // is 2.35:1 and stands at full width
+  row('DSC_8263', 'DSC_8259'),
+  full('DSC_8305'),
   slot(SLOTS.cast),
-  row('jacksonlakefishing2', 'DSC_8152'),
+  // Jack's cuts of November 29 took the rider on the bluff and "Watching the cast": the portrait in the hat is from
+  // the same half hour as the cast and looks toward it; the meadow goes with the bee
+  row('DSC_8104', 'jacksonlakefishing2'),
   slot(SLOTS.caterpillar),
   full('IMG_3248'),
-  row('busybee', 'DSC_8104'),
+  row('DSC_8188', 'busybee'),
 ];
 
 const FIRE: RoomItem[] = [
   slot(SLOTS.openFire),
+  // in the order taken; the kitchen left the room (Jack, November 29), so the fire's own frame stands at full width
   row('DSC_8480', 'DSC_8483'),
-  row('DSC_8487', 'DSC_8490'),
-  row('IMG_2384', 'IMG_2405'),
+  full('DSC_8487'),
+  row('DSC_8490', 'IMG_2384'),
   row('IMG_2385', 'IMG_2386'),
-  slot(SLOTS.foot),
+  { kind: 'slot', name: SLOTS.foot, end: true },
 ];
 
 /**
@@ -241,12 +231,12 @@ export const DUSK: RoomDusk = {
  * scene (RIDE_TITLE); the river's and the fire's follow it. A click on the first screen is the visitor's first
  * scroll: the move plays with the page held, and the glide goes on from where the move lets the page go
  * (lab/_wyoming-room.ts, the card's ask).
- *  - The river: from #water's top, the first row of the water under the bend.
+ *  - The Tetons (November 30; the river until then): from #water's top, the first row of the water under the bend.
  *  - The ride: from #ride's top, the open stretch of sage with its title.
  *  - The fire: from #fire's top, the open stretch with the fire in its clearing.
  */
 export const CHAPTERS = [
-  { id: 'river', label: 'The river', anchor: '#water' },
+  { id: 'river', label: 'The Tetons', anchor: '#water' },
   { id: 'ride', label: RIDE_TITLE, anchor: '#ride' },
   { id: 'fire', label: 'The fire', anchor: '#fire' },
 ];
@@ -255,7 +245,7 @@ export const CHAPTERS = [
 export function wyomingLayout(): RoomSection[] {
   return [
     { id: 'opener', ground: 'light', items: OPENING },
-    { id: 'water', ground: 'light', items: WATER },
+    { id: 'water', name: 'The Tetons', ground: 'light', items: WATER },
     { id: 'ride', ground: 'light', items: RIDE },
     { id: 'fire', ground: 'light', items: FIRE },
     // (declared light as the others are: no gap or change of ground from the shell; its own ground is _Colophon.astro's)
@@ -273,7 +263,7 @@ const photoOf = (id: string): Photo => {
 export const SHOWN: readonly string[] = Object.values(PHOTO);
 
 /**
- * The photo records the room draws from: only its own forty. The trip holds other rows (the first version's frames,
+ * The photo records the room draws from: only its own. The trip holds other rows (the first version's frames,
  * and two older rows whose titles carry the ranch's name); they never reach this page.
  */
 export function roomPhotos(): Photo[] {

@@ -213,6 +213,11 @@ uniform float uCol;         // the photo column's width, CSS px
 uniform vec2 uRow;          // the photographs' row with its label: top and foot, screens down the passage
 uniform vec2 uIns;          // a stretch the page inserts (heldU in the module): from, length, screens; length 0: none
 uniform vec4 uTitleB;       // the title's text: left and right (CSS px), top and foot (screens down the passage)
+uniform float uTight;       // 1: the ground stands clear of the water only under the photographs themselves and behind the
+                            // label's words, so the water comes up to the frames' edges (the room, November 6); 0: the
+                            // broad band of wet sand round the whole row and its label (as before; the lab page)
+uniform vec2 uRowX;         // uTight: the photographs' left and right edges, CSS px from the window's left
+uniform vec4 uLabelB;       // uTight: the label's words: left and right (CSS px), top and foot (screens down the passage)
 uniform float uEnds;        // 1: the passage ends on the flat colours uTop and uDeep; 0: it fades to nothing over the page's own ground
 uniform vec3 uPtr[8];       // the pointer's trail: x, y on the passage (CSS px), strength
 uniform int uPtrN;
@@ -568,6 +573,16 @@ void main() {
     float nb = (wp.z - 0.5) * 0.04 + (mo4.x - 0.5) * 0.02;
     float nx = (wp.w - 0.5) * 60.0 + (mo4.y - 0.5) * 24.0;
     float rowK = ss(uRow.x - 0.11, uRow.x - 0.055, u + nb) * (1.0 - ss(uRow.y + 0.07, uRow.y + 0.14, u + nb));
+    float labK = 0.0;
+    if (uTight > 0.5) {
+      // (Jack, November 6: "there's now gaps between the water and the photos". The ground stands higher only under
+      // the frames, which hide it, from the label's foot (the first row's top) to the row's foot, so a pool that
+      // reaches a frame meets its edge; and behind the label's words, a patch of bare sand with the land's own edge.)
+      float inX = ss(uRowX.x - 4.0, uRowX.x + 2.0, p.x) * (1.0 - ss(uRowX.y - 2.0, uRowX.y + 4.0, p.x));
+      rowK = inX * ss(uLabelB.w - 0.004, uLabelB.w + 0.001, u) * (1.0 - ss(uRow.y - 0.001, uRow.y + 0.004, u));
+      labK = ss(uLabelB.x - 30.0, uLabelB.x - 10.0, p.x + 0.4 * nx) * (1.0 - ss(uLabelB.y + 10.0, uLabelB.y + 30.0, p.x + 0.4 * nx))
+           * ss(uLabelB.z - 0.032, uLabelB.z - 0.012, u + 0.3 * nb) * (1.0 - ss(uLabelB.w - 0.002, uLabelB.w + 0.004, u));
+    }
     float titK = ss(uTitleB.x - 110.0, uTitleB.x - 45.0, p.x + nx) * (1.0 - ss(uTitleB.y + 45.0, uTitleB.y + 120.0, p.x + nx))
                * ss(uTitleB.z - 0.1, uTitleB.z - 0.045, u + nb) * (1.0 - ss(uTitleB.w + 0.045, uTitleB.w + 0.1, u + nb));
     // (the labels stand in the column's right quarter, whatever its width: the page keeps them inside it)
@@ -577,7 +592,7 @@ void main() {
       float f = (1.0 - ss(0.045, 0.13, abs(u - uMarkU[i]) + nb)) * fx;
       if (i < 3) lf = max(lf, f); else lfG = f;
     }
-    bare = max(titK, lf);
+    bare = max(max(titK, lf), labK);
     rowKo = rowK;
     float hi = max(rowK, bare);
     // (where the rain falls the valley's floor is a shallow basin: the pools gather along the wash's line)

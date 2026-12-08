@@ -3,8 +3,8 @@
 A CLI, not an enrich stage: `PIPELINE_MODULE=pipeline.wyoming_horse pipeline/run.sh [register|draw|all] [--preview DIR]`.
 Needs NumPy, Pillow and OpenCV from the pipeline's venv. It reads two photographs from the archive, both of
 11 August 2025 on a ridge above the valley: IMG_3278 (wyoming-20250811-002, Jack's cut-out of the paint horse
-against black, 4651 x 5814) and DSC_8574 (wyoming-20250811-001, the frame it was cut from: the same horse in
-daylight, a wrangler saddling it, the Tetons behind, 5132 x 2887). It touches no content file, so it needs no
+against black, 4651 x 5814) and DSC_8574 (wyoming-20250811-028, the frame it was cut from: the same horse in
+daylight, a wrangler saddling it, the Tetons behind, 5374 x 3583). It touches no content file, so it needs no
 pipeline lock, and writes under site/src/atmosphere/records/generated/wyoming/:
 
 - horse-registration.json  where the cut-out lies on the frame: the similarity transform (scale, rotation,
@@ -80,7 +80,8 @@ Image.MAX_IMAGE_PIXELS = None
 
 DAY = "By Location/2025 Wyoming/Wyoming - Moosehead Ranch - August 2025/2025-08-11"
 CUTOUT = {"id": "wyoming-20250811-002", "frame": "IMG_3278", "file": f"{DAY}/IMG_3278__E9C0B77B-7F91-48EA-85B3-7A3302586C48.JPG"}
-FRAME = {"id": "wyoming-20250811-001", "frame": "DSC_8574", "file": f"{DAY}/DSC_8574__0B01FFAF-6494-4C94-9939-3527F8C06329.jpg"}
+# Jack's black and white edit of November 29, 3:2 (his 16:9 colour file, wyoming-20250811-001, until then)
+FRAME = {"id": "wyoming-20250811-028", "frame": "DSC_8574", "file": "@exports/site-final-2026-11-29/DSC_8574.jpg"}
 OUT_DIR = paths.REPO_ROOT / "site" / "src" / "atmosphere" / "records" / "generated" / "wyoming"
 
 
@@ -115,8 +116,13 @@ def _fit_similarity(p, q):
 
 
 def register(archive: Path):
-    cut = read_rgb(archive / CUTOUT["file"])
-    frm = read_rgb(archive / FRAME["file"])
+    src = archive / CUTOUT["file"]
+    if src.exists():
+        cut = read_rgb(src)
+    else:  # the archive's images are gone (the November 17 cleanup): the 2200 px rendition at the file's own size
+        cut = read_rgb(paths.DEFAULT_RENDITIONS_DIR / CUTOUT["id"] / "2200.webp")
+        cut = cv2.resize(cut, (4651, 5814), interpolation=cv2.INTER_CUBIC)
+    frm = read_rgb(paths.source_path(archive, FRAME["file"]))
     ch, cw = cut.shape[:2]
     fh, fw = frm.shape[:2]
     HALF = 0.5

@@ -279,7 +279,7 @@ export function project(p: readonly number[], fr: Frame): { x: number; y: number
 export function landingWords(p: readonly number[]): string {
   const [x, y, z] = p;
   const ft = Math.round((z * 3.28084) / 5) * 5;
-  const compass = (bx: number, by: number) => ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round((((Math.atan2(bx, by) / RAD - AXIS_TURN) % 360) + 360) % 360 / 45) % 8];
+  const compass = (bx: number, by: number) => ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'][Math.round((((Math.atan2(bx, by) / RAD - AXIS_TURN) % 360) + 360) % 360 / 45) % 8];
   const r = Math.hypot(x, y);
   if (z > 53) return `the drum's wall on the ${compass(x, y)} side, about ${ft} ft up`;
   if (z > 47) return `the ring over the pendentives on the ${compass(x, y)} side, about ${ft} ft up`;

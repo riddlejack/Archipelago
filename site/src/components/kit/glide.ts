@@ -5,7 +5,8 @@
 // along the row, lit (data-lit: --glide-line-lit), and springs back when they leave.
 //
 // The script only measures and sets four numbers on the line (--x, --y, --w, --h: the words' own box, from the row's
-// corner, so a row that wraps on a phone still works); the CSS moves it, on --spring-snap, with the fade over --dur-1.
+// corner, so a row that wraps on a phone still works); the CSS moves it, on --spring-snap, with the fade over --dur-1,
+// its leading end first (the inchworm, November 6: data-dir says which end leads).
 // The first time it appears it is placed before it fades in, so it never flies in from the row's start. Pointer only
 // under (hover: hover); the keyboard always. Reduced motion: the CSS drops the travel, the script is the same.
 
@@ -34,7 +35,11 @@ function wire(row: HTMLElement) {
     const base = row.getBoundingClientRect();
     const fresh = !line.hasAttribute('data-on');
     if (fresh) line.setAttribute('data-jump', ''); // placed, not flown, the first time
-    line.style.setProperty('--x', `${(box.left - base.left).toFixed(2)}px`);
+    const x = box.left - base.left;
+    // the inchworm (Page.astro): the end on the side it travels toward leads
+    const was = parseFloat(line.style.getPropertyValue('--x'));
+    if (!fresh && Number.isFinite(was) && Math.abs(x - was) > 0.5) line.setAttribute('data-dir', x > was ? 'r' : 'l');
+    line.style.setProperty('--x', `${x.toFixed(2)}px`);
     line.style.setProperty('--y', `${(box.top - base.top).toFixed(2)}px`);
     line.style.setProperty('--w', `${box.width.toFixed(2)}px`);
     line.style.setProperty('--h', `${box.height.toFixed(2)}px`);

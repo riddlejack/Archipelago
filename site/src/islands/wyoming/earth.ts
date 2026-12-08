@@ -133,13 +133,15 @@ export interface Near {
  * layers out of the graph altogether (the flat cut's orbit: flat.ts): `litter: false` the straws and the finest
  * stones, `crowns: false` the sage as paint.
  */
-export function nearEarth(P: N, noise: Texture, U: NearUniforms, grow: N, grass: N = float(0), parts: { crowns?: boolean; litter?: boolean; map?: GroundMap } = {}): Near {
+export function nearEarth(P: N, noise: Texture, U: NearUniforms, grow: N, grass: N = float(0), parts: { crowns?: boolean; litter?: boolean; map?: GroundMap; foot?: N } = {}): Near {
   const p = P.xy;
   const M = parts.map;
   const mapped = M ? texture(M.tex, vec2(p.x.sub(M.geo[0]).mul(M.geo[2]), p.y.sub(M.geo[1]).mul(M.geo[3]))) : null;
-  const a = length(dFdx(P));
-  const b = length(dFdy(P));
-  const f = max(max(a, b).mul(0.25), min(a, b));
+  // `foot`: the caller's own footprint (creek.ts THE FOOTPRINT: from the sight line and the smoothed slope, so it does
+  // not jump from one facet of the survey's ground to the next as the screen's derivatives do)
+  const a = parts.foot ? null : length(dFdx(P));
+  const b = parts.foot ? null : length(dFdy(P));
+  const f = parts.foot ?? max(max(a, b).mul(0.25), min(a, b));
   /** 1 while a thing `size` metres across is well over a pixel, 0 once it is under one. */
   const seen = (size: number): N => float(1).sub(smoothstep(size * 0.45, size * 1.4, f));
   const sunXY = U.sun.xy.div(max(U.sun.z, 0.2));

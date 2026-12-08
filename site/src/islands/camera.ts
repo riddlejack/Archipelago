@@ -493,8 +493,8 @@ export class CameraRig {
    *  it was asked for */
   private probe = { d: Infinity, at: new Vector3(), ms: -1e9, key: '', busy: false };
   private path: Flight | null = null;
-  /** the pose a flight has reached */
-  private flown = { position: new Vector3(), target: new Vector3(), fov: 32, roll: 0, shift: 0, az: 0, bounds: null as Bounds | null, k: 0, drawn: null as Bounds | null };
+  /** the pose a flight has reached, and at what progress (fly's) */
+  private flown = { position: new Vector3(), target: new Vector3(), fov: 32, roll: 0, shift: 0, az: 0, bounds: null as Bounds | null, k: 0, drawn: null as Bounds | null, p: 0 };
   private readonly slabCentre = new Vector3();
   private readonly reach: number;
   private off: (() => void)[] = [];
@@ -741,6 +741,12 @@ export class CameraRig {
   get flying(): boolean {
     return this.path !== null;
   }
+  /** How far the flight's last frame (a photograph's, Vantage.frame) has come in at the progress flown: lensRamp of
+   *  it, 0 with no flight or a flight without one. The engine dips the sky's horizon by it on flights that are not the
+   *  descent's (Australia's lookout visit, australia/lookout-visit.ts); the descent's own dip is as it was. */
+  get frameRamp(): number {
+    return this.path?.frame ? this.lensRamp(this.flown.p) : 0;
+  }
   /** Whether the start view came from a line (`camera.start`, `?eye=`): the page leaves it where it is. */
   get fromLine(): boolean {
     return this.startLine;
@@ -907,6 +913,9 @@ export class CameraRig {
    * within FLIGHT_CLEAR of it the whole path is lifted in an arc. The spawn's turn ends.
    */
   beginFlight(to: Vantage, seconds: number, ground?: (x: number, z: number) => number): void {
+    // a flight begun while another is in progress (the descent pressed during an island's own flight: Australia's
+    // lookout visit) starts from the camera as it is drawn, not from the eye that flight left from
+    this.settleFlight();
     // a flight through a model: its two ends read first, while the rig still reports the camera as it is (a path
     // may read `centre` or the camera on its first call)
     const ends = to.path ? CameraRig.pathEnds(to.path) : null;
@@ -992,6 +1001,25 @@ export class CameraRig {
     this.fly(0);
   }
 
+  /** A flight in progress made the eye's at the pose it has reached (heading and pitch toward its target, its field
+   *  of view; an off-axis last frame and a lens give way to the plain pinhole), and the flight dropped; nothing
+   *  without one. Before beginFlight and flightFrom, so a flight begun over another starts where the picture is. */
+  private settleFlight(): void {
+    if (!this.path) return;
+    const f = this.flown;
+    this.path = null;
+    this.posed = null;
+    this.eye.copy(f.position);
+    this.goal.copy(f.position);
+    [this.yaw, this.pitch] = CameraRig.facing(f.position, f.target);
+    this.pitch = Math.max(-PITCH_MAX, Math.min(PITCH_MAX, this.pitch));
+    this.tYaw = this.yaw;
+    this.tPitch = this.pitch;
+    this.fov = f.fov;
+    this.pivotOk = false;
+    this.keyVel.set(0, 0, 0);
+  }
+
   /** Whether the spawn's turn was running when the lock came (a descent locks the rig before it begins). */
   private orbitingThroughLock(): boolean {
     return this.spawnOn && this.spawnT > 0 && !this.path && !this.posed && this.drift && this.o.driftPeriod > 0;
@@ -1042,6 +1070,8 @@ export class CameraRig {
    *  and the spawn's turn while it runs (`spin`: its rate, rad/s, the sense yaw grows in, about the vertical through
    *  `pivot`), so a path can carry it in as the engine's own flight does. */
   flightFrom(): { position: [number, number, number]; target: [number, number, number]; fov: number; roll: number; spin?: { rate: number; pivot: [number, number, number] } } {
+    // (a flight in progress: from where it has reached, as beginFlight will start)
+    this.settleFlight();
     if (this.posed) {
       const v = this.posed;
       return { position: v.position.toArray() as [number, number, number], target: v.target.toArray() as [number, number, number], fov: v.fov, roll: v.roll };
@@ -1059,6 +1089,7 @@ export class CameraRig {
     if (!f) return;
     const p = Math.min(1, Math.max(0, progress));
     const e = glide(p);
+    this.flown.p = p;
     if (f.custom && this.flyCustom(f, p, e)) return;
     this.flightPosition(p, this.flown.position);
     // the view: the eye's heading and pitch eased to the vantage's, the spawn's turn carried in as the path carries it

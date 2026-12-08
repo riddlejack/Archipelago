@@ -329,7 +329,7 @@ function clastTile() {
 let RELIEF: Promise<THREE.Texture> | null = null;
 export function reliefTexture() {
   // (decoded off the main thread, as the core's textures.ts does it)
-  return (RELIEF ??= loadTexture('/_islands/_textures/cliff_side/diff.webp', { anisotropy: 8 }));
+  return (RELIEF ??= loadTexture('/_islands/_textures/cliff_side/diff.webp', { anisotropy: 8, share: true }));
 }
 const RELIEF_MEAN = 0.114;
 

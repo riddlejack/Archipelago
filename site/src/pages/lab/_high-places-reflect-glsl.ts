@@ -357,6 +357,8 @@ export interface OneWater {
    *  its own field (and says whether it did). */
   stroke(u0: number, v0: number, u1: number, v1: number, radius: number, depth: number): boolean;
   drop(u: number, v: number, radius: number, depth: number): boolean;
+  /** Still water again: every ripple on it gone at once (oneCalm). */
+  calm(): void;
 }
 let foot: OneFoot | null = null;
 const footFns = new Set<() => void>();
@@ -410,6 +412,22 @@ export function oneSteps(now: number): number {
     beatN++;
   }
   return beatN;
+}
+
+/** Whether the one water is drawn in the frame at `now` (requestAnimationFrame's time, the same in both waters) at
+ *  `fps` a second (0: every frame). Decided once a frame, so where the governor's tier draws the lake at 30 a second
+ *  the photograph's water is drawn in the same frames: each deciding for itself, the two could be drawn a frame apart,
+ *  a shear along the foot (bead site-k8o). */
+let drawAt = -1e12;
+let drawNow = NaN;
+let drawDue = true;
+export function oneDrawDue(now: number, fps: number): boolean {
+  if (!fps) return true;
+  if (now === drawNow) return drawDue;
+  drawNow = now;
+  drawDue = now < drawAt || now - drawAt >= 1000 / fps - 3;
+  if (drawDue) drawAt = now;
+  return drawDue;
 }
 
 /** A pointer's path across the water: the visitor's, and the ghost pointer's (components/room/ghost.ts), each its
@@ -547,19 +565,20 @@ const TRAIL = typeof location === 'undefined' || new URLSearchParams(location.se
 /** where the visitor's pointer rests (window px), while it is a mouse's and over the page */
 let rest: { x: number; y: number } | null = null;
 let restRaf = 0;
-/** The sound's cue (sound/cue.ts; nothing unless sound is on): the visitor's pointer moving over the water, at its
- *  speed in window px a second over the page (so a page scrolled under a resting pointer counts, as its line in the
- *  water does), and a stone where they press. Only the visitor's: the ghost's hand goes through oneGhost. */
+/** The sound's cue (sound/cue.ts; nothing unless sound is on): the visitor's pointer moving in the water, at its own
+ *  speed in window px a second, and a stone where they press. Only the pointer's own moves: a page scrolled under a
+ *  resting pointer draws its line in the water (above) but is not heard (Jack, November 2, 2026: "It's supposed to
+ *  line up with when your cursor is actually splashing around in the water"). Only the visitor's: the ghost's hand
+ *  goes through oneGhost. */
 let skimAt: { x: number; y: number; t: number } | null = null;
-const skim = (p: OnePoint | null, x: number, y: number, trail: boolean) => {
+const skim = (p: OnePoint | null, x: number, y: number) => {
   if (!p) {
     skimAt = null;
     return;
   }
   const t = performance.now();
-  const py = y + window.scrollY;
-  if (skimAt && t - skimAt.t < 150 && t > skimAt.t) cue('lake-skim', { speed: (Math.hypot(x - skimAt.x, py - skimAt.y) * 1000) / (t - skimAt.t), trail });
-  skimAt = { x, y: py, t };
+  if (skimAt && t - skimAt.t < 150 && t > skimAt.t) cue('lake-skim', { speed: (Math.hypot(x - skimAt.x, y - skimAt.y) * 1000) / (t - skimAt.t) });
+  skimAt = { x, y, t };
 };
 const onMove = (e: PointerEvent) => {
   if (e.screenX === sx && e.screenY === sy) return;
@@ -568,7 +587,7 @@ const onMove = (e: PointerEvent) => {
   rest = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : null;
   const p = pointOf(e, false);
   if (step(mine, p, e.clientX, e.clientY)) found = true;
-  skim(p, e.clientX, e.clientY, false);
+  skim(p, e.clientX, e.clientY);
 };
 const onDown = (e: PointerEvent) => {
   if (e.button !== 0) return;
@@ -589,7 +608,6 @@ const scrolled = () => {
   if (!rest) return;
   const p = pointOf(pointerAt(rest.x, rest.y), false);
   if (step(mine, p, rest.x, rest.y)) found = true;
-  skim(p, rest.x, rest.y, true);
 };
 const onScroll = () => {
   if (!restRaf && rest) restRaf = requestAnimationFrame(scrolled);
@@ -607,6 +625,20 @@ export const oneGhost = {
   /** the visitor has touched the water themselves */
   found: (): boolean => found,
 };
+
+/** The one water still again, on both sides of the foot: every ripple gone and the paths forgotten, as if it had never
+ *  been touched (Jack, November 5, 2026: once the page is back up at the photograph, "if you scroll back into the
+ *  water, your existing ripples should go away ... reset the water to be still again ... just in case someone wants
+ *  to see it from scratch and play with it again"). The room's lake calls it when the stage is put away at the top
+ *  (high-places/_lake.ts). The ghost pointer is not given back: it has shown the water once. */
+export function oneCalm(): void {
+  for (const w of waters) w.calm();
+  mine.last = null;
+  ghosts.last = null;
+  skimAt = null;
+  touchS = -1e12;
+  touchH = -1e12;
+}
 
 /** A water joins (the photograph's is asked first where the pointer is). Returns the way to leave. */
 export function join(w: OneWater, first = false): () => void {

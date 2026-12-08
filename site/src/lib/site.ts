@@ -47,9 +47,15 @@ export const CONTACT: readonly ContactItem[] = [
   { id: 'email', name: 'Email', href: `mailto:${EMAIL}`, copy: EMAIL },
   { id: 'linkedin', name: 'LinkedIn', href: LINKEDIN },
   { id: 'github', name: 'GitHub', href: GITHUB },
-  // PLACEHOLDER: his résumé file (a PDF in site/public, e.g. /resume.pdf), when he gives it
+  // his résumé, RESUME_PATH, linked only in a build whose site/public holds the file (lib/resume.ts RESUME; the
+  // footer reads it there): with no file the row is Email, LinkedIn, GitHub (launch copy, November 23, 2026)
   { id: 'resume', name: 'Résumé', href: null },
 ];
+
+/** Where his résumé is served once its PDF is in site/public (launch copy, November 23, 2026: the homepage's
+ *  "background in consulting", About's last line and the footer's Résumé). Whether the file is there is read at build
+ *  time by lib/resume.ts, which is server-only; this module also runs in the browser. */
+export const RESUME_PATH = '/Jack-Riddle-Resume.pdf';
 
 /** STAND-IN, not shown (the words are the builder's, for Jack to rewrite or approve): what a screen reader is told
  *  the band's navigation, the contact row and an outside link are, and the skip link's words (seen only when a
@@ -59,6 +65,9 @@ export const LABELS = {
   contact: 'Contact',
   external: '(opens in a new tab)',
   skip: 'Skip to content',
+  /** the footer's Email, once its address is copied: the word it rolls up to (seen), and what a screen reader hears */
+  copied: 'Copied',
+  copiedSaid: 'Email address copied',
 };
 
 /** The site's own address (astro.config `site`): a link to any other host is an outside link. */

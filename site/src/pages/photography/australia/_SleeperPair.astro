@@ -92,6 +92,16 @@ const sizes = '(min-width: 960px) 45vw, 100vw';
     letter-spacing: 0.12em;
     text-transform: uppercase;
     color: rgb(255 248 236 / 0.7);
+    transition:
+      color 120ms ease,
+      background-color 120ms ease;
+  }
+  /* (November 6) the other side answers the hand: it had no hover state, so "As shot" read as a label, not a button */
+  @media (hover: hover) {
+    .sp__toggle button[aria-pressed='false']:hover {
+      background: rgb(255 248 236 / 0.09);
+      color: rgb(255 248 236 / 0.95);
+    }
   }
   .sp__toggle button[aria-pressed='true'] {
     background: rgb(255 248 236 / 0.16);

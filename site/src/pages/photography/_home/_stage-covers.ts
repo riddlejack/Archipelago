@@ -471,7 +471,7 @@ export function viewerPayload(): ViewerPayload {
       maxW: s.largest.w,
       ground: s.ground,
       accent: s.accent,
-      enter: s.cover.kind === 'door' && s.cover.href ? { href: s.cover.href, text: `Enter ${s.cover.title}` } : null,
+      enter: s.cover.kind === 'door' && s.cover.href ? { href: s.cover.href, text: `Enter ${s.cover.roomTitle}` } : null,
     });
   const first = (p: Place) => p.visits[0]?.start ?? '';
   const onMap = PLACES.filter((p) => p.showOnMap && p.photo).sort((a, b) => (a.base !== b.base ? (a.base ? -1 : 1) : first(a) < first(b) ? -1 : first(a) > first(b) ? 1 : 0));

@@ -1233,13 +1233,20 @@ def compose(lid, cape, osm, rec, bench=True, shift=(0.0, 0.0), log=print):
     }
 
 
-def shore_and_bed(h, xx_f, xc, true_cols, log=print):
+# The layout being composed (bake sets it): shore_and_bed reads the measured bed's fields through its frame.
+BED_FRAME = None
+
+
+def shore_and_bed(h, xx_f, xc, true_cols, log=print, frame=None):
     """The shore's last few metres and the bed under the sea, on the fine grid (h > 0 is land).
 
-    Off the measured cape the bed is island_sand_to_sea_cape.cape_bed (the isobaths' profile with a fall at the
-    cliff foot); off the drawn shores (the cove, the bays) it is drawn from the distance to the coast, steep under
-    high ground and shallow off a beach; the two are blended over the 120 m before the cut. Both are modelled."""
+    Off the measured cape the bed is island_sand_to_sea_cape.cape_bed (the 2024 isobaths, island_sand_to_sea_seabed,
+    read through the layout's frame, with a fall at the cliff foot); off the drawn shores (the cove, the bays) it is
+    drawn from the distance to the coast, steep under high ground and shallow off a beach; the two are blended over
+    the 120 m before the cut. `frame` (else BED_FRAME) places the slab on the ground; without one, the measured
+    profile alone."""
     from .island_sand_to_sea_cape import cape_bed
+    frame = frame or BED_FRAME
     land = h > 0
     sd = signed_distance(~land, FINE, soften=1.0)                 # positive on land
     lh = cv2.GaussianBlur(np.where(land, h, 0), (0, 0), 20 / FINE) / np.maximum(cv2.GaussianBlur(land.astype(np.float32), (0, 0), 20 / FINE), 1e-3)
@@ -1251,14 +1258,29 @@ def shore_and_bed(h, xx_f, xc, true_cols, log=print):
     k = smoothstep(2.0, 28.0, steep)
     d = np.maximum(-sd, 0)
     drawn = (9 + 25 * k) * (1 - np.exp(-d / (110 - 62 * k))) + 0.02 * d
-    measured = cape_bed(d, cv2.GaussianBlur(near, (0, 0), 10 / FINE))
+    survey = None
+    if frame is not None:
+        from .island_sand_to_sea_seabed import slab_fields
+        zz_f = np.repeat((np.arange(h.shape[0]) * FINE).astype(np.float32)[:, None], h.shape[1], 1)
+        survey = slab_fields(frame, xx_f, zz_f)
+        del zz_f
+    # (the cliff over the measured bed's foot: the land's highest within 20 m of the coast, not its mean, which the
+    # shore's ramp and the face itself pull down to a third of a 180 m cliff)
+    top = cv2.dilate(np.where(land, h, 0).astype(np.float32), cv2.getStructuringElement(cv2.MORPH_RECT, (int(40 / FINE) + 1,) * 2))
+    lut[lab[land]] = top[land]
+    brink = lut[lab]
+    del top
+    from .island_sand_to_sea_seabed import soften
+    measured = soften(cape_bed(d, cv2.GaussianBlur(brink, (0, 0), 10 / FINE), survey), d, FINE)
+    del brink
     wc = smoothstep(xc - 160.0, xc - 40.0, xx_f)
     depth = drawn + wc * (measured - drawn)
     bed = -cv2.GaussianBlur(depth.astype(np.float32), (0, 0), 1.5 / FINE)
     h = np.where(land, h * smoothstep(0.0, 3.0, sd + 0.25) ** 0.5, np.minimum(bed, -0.02)).astype(np.float32)
     h[:, true_cols] = np.where(land[:, true_cols], np.maximum(h[:, true_cols], 0.05), h[:, true_cols])
     sea_c = (~land) & (wc > 0.99)
-    info = {"capeBed": "modelled: the isobaths' profile from the coast (island_sand_to_sea_cape.ISOBATHS) with a fall at the cliff foot",
+    info = {"capeBed": ("measured: the 2024 Balearic isobaths from 25 m down (island_sand_to_sea_seabed.Bed), with a fall at the cliff foot"
+                        if survey is not None else "the isobaths' measured profile from the coast alone (no frame), with a fall at the cliff foot"),
             "deepestOffCape": round(float(-h[sea_c].min()), 1) if sea_c.any() else None,
             "atTheCut": {}}
     for name, cut in (("front", (slice(0, 2), slice(None))), ("back", (slice(-2, None), slice(None))), ("tip", (slice(None), slice(-2, None)))):
@@ -1266,7 +1288,7 @@ def shore_and_bed(h, xx_f, xc, true_cols, log=print):
         if e.size:
             info["atTheCut"][name] = {"medianDepth": round(float(-np.median(e)), 1), "deepest": round(float(-e.min()), 1)}
     log(f"bed: off the cape to {info['deepestOffCape']} m; on the cut faces {info['atTheCut']}")
-    del lab, lut, steep, depth, bed, lh, near
+    del lab, lut, steep, depth, bed, lh, near, survey
     return h, info
 
 
@@ -1644,11 +1666,8 @@ def stand_ins(c, manifest, xc, sv, tinfou):
                     f"Land is the survey's ground over {2.4} m or rough; the water's own returns (0.9 to 2.1 m) are sea. Every road, path, "
                     f"wall, cliff line and building on it is OpenStreetMap's, moved {sh[0]:+.1f} m east and {sh[1]:+.1f} m north onto the "
                     "survey's road bench (the lighthouse's node is not moved). canopy.png is the surface model less the bare earth.")
-        shore = ("Drawn: the shore's last 3 m (a ramp from the water to the survey's first land height). Modelled: the seabed off the cape, "
-                 "a profile of the distance from the coast through the median distances of IDEIB's 10 m isobaths (10 m at 142 m, 20 m at 202 m, "
-                 "30 m at 292 m; used as a guide to shape only, their licence unconfirmed) with a fall of 2 to 9 m at the cliff foot growing "
-                 "with the cliff's height; EMODnet's DTM was sampled and not used (within 1 km of the cape it is satellite-derived "
-                 "bathymetry, saturating near 15 to 20 m, 30 to 50 m shallower than the isobaths). Drawn: the bed off the drawn shores.")
+        from .island_sand_to_sea_seabed import standin
+        shore = standin()
         roads = "The road and buildings are marked in aux.png only; the ground under them is the survey's (its road bench and the bare earth under the buildings)."
         missing = "Not in this data: wind ripples (a tiling material detail), the lighthouse's tower (lighthouse.ts), the plants as objects (canopy.png has their heights)."
     else:
@@ -1691,11 +1710,10 @@ def sources(manifest, rec, sv, tinfou):
                     "files": ["pipeline/terrain_cache/island-sand-to-sea/" + C.MDT.format(k) for k in C.SHEETS]
                     + ["pipeline/terrain_cache/island-sand-to-sea/" + C.MDS.format(k) for k in C.SHEETS],
                     "osmShiftM": list(sv["shift"]), "osmShiftCheck": sv["shiftInfo"]})
+        from .island_sand_to_sea_seabed import sources as bed_sources
+        out.extend(bed_sources())
         out.append({"name": C.EMODNET["dataset"] + " (sampled, not used: see standIns)", "url": C.EMODNET["url"],
                     "licence": C.EMODNET["licence"], "file": "pipeline/terrain_cache/island-sand-to-sea/" + C.EMODNET["file"]})
-        out.append({"name": "IDEIB GOIB_Altimetria_IB layer 21 (Batimetria), 10 m isobaths: median distances only, as a guide to the bed's shape",
-                    "url": "https://ideib.caib.es/geoserveis/rest/services/public/GOIB_Altimetria_IB/MapServer/21",
-                    "licence": "not confirmed (copyright SITIBSA); the polygons are not kept"})
     out.append({"name": manifest["dem"]["dataset"] + (" (outside the 50 cm window only)" if sv else ""), "url": manifest["dem"]["url"],
                 "licence": manifest["dem"]["licence"], "licenceUrl": manifest["dem"]["licence_url"], "notice": manifest["dem"]["notice"],
                 "fetched": manifest["dem"]["fetched_at"], "sha256": manifest["dem"]["sha256"],
@@ -2216,7 +2234,9 @@ def bake(layouts, out, preview, bench=True, log=print):
     else:
         log("cape: the 50 cm sheets are not in the cache; the 5 m model (MDT05) is used")
         cape, shift = cape5, (0.0, 0.0)
+    global BED_FRAME
     for lid in layouts:
+        BED_FRAME = Frame(LAYOUTS[lid])
         if LAYOUTS[lid].get("compose") == "tinfou":
             from .island_sand_to_sea_tinfou import compose_t
             c = compose_t(cape, osm, rec, lid=lid, shift=shift, log=log)

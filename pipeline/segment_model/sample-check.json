@@ -5,6 +5,7 @@
   "checker_note": "the T16 build worker, an AI model; Jack has not checked these",
   "checked_on": "2026-09-30",
   "rechecked": "2026-09-30, T16 attempt 2: every note re-read against its overlay (and, for hallstatt-feb-20250224-001 and wyoming-20250809-002, the class masks drawn alone over the photo). Changed: hallstatt-feb-20250224-001 partly-wrong to right (the tree region is the conifer forest below the snow band, read correctly; verifier-T16 finding); the notes for morocco-20250403-001, athens-meteora-20250504-001 and wyoming-20250809-002 made more exact. Tally: 10 right, 3 partly wrong, 1 wrong.",
+  "checked_again": "2026-11-27: morocco-20250403-028, -030 and -033, Jack's edits of November 27 of DSC_5099, DSC_5106 and DSC_5173 (the files of morocco-20250403-001, -002 and -004 before), segmented with the same model and compared with their overlays by Claude Opus 5.5, an AI model; the earlier three results are kept under their files' sha256. 028 partly wrong, 030 and 033 right. 2026-11-29: morocco-20250403-036, Jack's November 29 album edit of DSC_5107 (the file of morocco-20250403-003 before), the same way; right.",
   "model_revision": "a38fe98baf3d5a6f69fa1a07a62b698780e5dcb1",
   "set": "every photo in the analysed set: 14 photos, fewer than the twenty the handoff asks for",
   "verdicts": {
@@ -48,6 +49,12 @@
       "verdict": "right",
       "note": "Sand and sky, split along the dune line."
     },
+    "bcdb24d56637751264ffa90dee189c45e4c93d44237d247771883d6a353a82d9": {
+      "id": "morocco-20250403-036",
+      "verdict": "right",
+      "note": "Sand and sky, split along the dune line.",
+      "checked_on": "2026-11-29"
+    },
     "9e6ff81672123fd218a5fc9a81b82afc51bf860724ff2d6831929679b06e98ef": {
       "id": "morocco-20250403-004",
       "verdict": "right",
@@ -82,6 +89,24 @@
       "id": "wyoming-20250809-002",
       "verdict": "wrong",
       "note": "A close-up. The blurred background and much of the flower spike are read as wall, earth and building (67 percent together). Person (5.4 percent) covers the bee, but most of it is on pale patches of the petals. Only parts of the flowers are read as flower, and some of the background as grass."
+    },
+    "52a7d76a21c953c7443374ee7fda7dc746aa851b570d4ea81c0108103e861eba": {
+      "id": "morocco-20250403-028",
+      "verdict": "partly-wrong",
+      "note": "The sand under the caravan, from the middle of the frame to the right and down to the foot, is read as earth (22.7 percent) instead of sand, as in the earlier edit. The riders and the walkers are read as person and the camels as animal.",
+      "checked_on": "2026-11-27"
+    },
+    "aa44deb6f2e9c5ccc997b133f498463a859771da46e21d9d0c1962c27fe1b099": {
+      "id": "morocco-20250403-030",
+      "verdict": "right",
+      "note": "Sand and sky, split along the dune line.",
+      "checked_on": "2026-11-27"
+    },
+    "fe238909080d844fa9c3d7148afb7aedd874787b66313af161600f15d21f7ee3": {
+      "id": "morocco-20250403-033",
+      "verdict": "right",
+      "note": "Sand and sky, the distant mesas as mountain, and the walker as person.",
+      "checked_on": "2026-11-27"
     }
   }
 }

@@ -81,13 +81,14 @@ const UNDER_SKY: RGB = [140, 186, 240];
 const PINNED = '.rail__out, .rail__title, .hp-rail__places, .hp-rail__parts li, .rail__now';
 const KEEP = '.rail__title';
 
-/** February's water at rest: the hue of the boat frame's and the dusk ferry frame's water, as the water module
- *  takes it (lightness 0.19, chroma 0.03). */
+/** February's water at rest: the hue of the dusk ferry frame's water, as the water module takes it (lightness 0.19,
+ *  chroma 0.03). The boat frame's water was averaged in until Jack cut it on November 27 (the hue moved under a
+ *  degree, 211.6 to 212.3). */
 export function lakeDark(): RGB {
   const photos = water.photos as unknown as Record<string, { mid: number[] } | undefined>;
   let a = 0;
   let b = 0;
-  for (const id of ['hallstatt-feb-20250224-004', 'hallstatt-feb-20250224-005']) {
+  for (const id of ['hallstatt-feb-20250224-007']) {
     const m = photos[id]?.mid;
     if (!m) continue;
     a += m[1] * Math.cos((m[2] * Math.PI) / 180);
@@ -112,11 +113,11 @@ function start(hosts: LayerHosts): ((st: LayerState) => void) | null {
   const room = hosts.room;
   const section = room.querySelector<HTMLElement>('#meteora');
   const gap = section?.querySelector<HTMLElement>('[data-haze-gap]');
-  // the opening photograph: the first of the part's own
-  const opener = section?.querySelector<HTMLElement>(':scope > figure[data-photo]');
+  // the opening photograph, or row: the first of the part's own
+  const opener = section?.querySelector<HTMLElement>(':scope > :is(figure[data-photo], .row, .row-wrap)');
   if (!section || !gap || !opener) return null;
   const feb = room.querySelector<HTMLElement>('#hallstatt-february');
-  const rockSlot = section.querySelector<HTMLElement>('[data-slot="rock"]');
+  const rockSlot = room.querySelector<HTMLElement>('[data-slot="rock"]');
   const rockEl = rockSlot?.querySelector<HTMLElement>('[data-rock]') ?? null;
 
   let rock: RockHandle | null = null;

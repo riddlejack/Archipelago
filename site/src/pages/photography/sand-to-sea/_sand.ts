@@ -29,12 +29,18 @@ import { FOOT_VH } from './_night-sky-field';
 import { FADE_FROM, GROUND_FROM, LEAD, TAIL } from './_dunes-field';
 import { FURROW, FUR_STAMP_FS, FUR_STEP_FS, FUR_VS, SAND_GRASS, sandFragmentShader } from './_sand-glsl';
 import { SAND_WIND, windOnPage } from './_sand-record';
+import { deepAt, deepOn, desertPhotos, rowSpans } from './_desert-field';
+import { railStick, type RailStick } from './_rail-stick';
 
 /** The growth level that gives the Atlas pass's cover (coverOf(0.22) = 0.175 of the open ground), measured on the
  *  drawn frames with ?sanddebug=7 (window.__sand.cover()). */
 const GROW = 0.87;
 const MARGIN = 0.06;
 const MAX_PX = 2.5e6;
+/** In the desert's stretch (above the dune scene) the canvas may hold more: its ripples are DSC_5106's, 12 device px
+ *  crest to crest on the laptop, and want a canvas pixel to every 1.33 device px or better (site-6bh). The desert's
+ *  shader has no grass; the pinned dune scene covers the window where the size changes, so the change is never seen. */
+const MAX_PX_DESERT = 6.2e6;
 const FUR_CELL = 2;
 const TIERS = [
   { scale: 1, fps: 0 },
@@ -78,6 +84,8 @@ function* bakeNoise(out: Float32Array): Generator<void, void, void> {
 interface Box { x0: number; y0: number; x1: number; y1: number }
 
 const qs = new URLSearchParams(location.search);
+/** the room's sand beside the photographs is yellow (_ground.ts: ?sidesand=honey, the default, or gold), not pale */
+const SIDE_YELLOW = qs.get('sidesand') !== 'pale';
 const room = document.querySelector<HTMLElement>('.room[data-room="sand-to-sea"]');
 const morocco = room?.querySelector<HTMLElement>('section#morocco') ?? null;
 
@@ -164,7 +172,12 @@ function mount(room: HTMLElement, morocco: HTMLElement) {
     if (!noiseTex) {
       noiseTex = gl.createTexture()!;
       gl.bindTexture(gl.TEXTURE_2D, noiseTex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, NOISE, NOISE, 0, gl.RGBA, gl.UNSIGNED_BYTE, Uint8Array.from(noiseData, (v) => Math.round(v * 255)));
+      const bytes = Uint8Array.from(noiseData, (v) => Math.round(v * 255));
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, NOISE, NOISE, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+      // the dawn's near dune draws the desert's ripples on the same noise (_night-sky.ts), so its lines run on into
+      // the ground's at the horizon
+      (window as unknown as { __stsNoise?: Uint8Array }).__stsNoise = bytes;
+      window.dispatchEvent(new Event('sts-noise'));
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
@@ -252,16 +265,24 @@ function mount(room: HTMLElement, morocco: HTMLElement) {
   let B: [number, number, number, number] = [0, 0, 0, 0];
   let GR: [number, number, number, number] = [0, 0, 0, 0];
   let ripY = 0;
+  let horizonY = 0;
+  let spans: [number, number][] = [];
+  const fineA = deepOn();
   let photos: Box[] = [];
   let pageCalm: Box[] = [];
   let railCalm: { box: Box; sticky: boolean }[] = [];
+  // (the sticky rail's boxes are where its words stood at the layout; this moves them to where they are: _rail-stick.ts)
+  let railAt: RailStick = () => 0;
   let call: { box: Box; natTop: number; stick: number; max: number; right: number } | null = null;
   /** how far the sand's words have travelled down their gap at this scroll position (px) */
   const callShift = (y: number) => (call ? Math.min(call.max, Math.max(0, y + call.stick - call.natTop)) : 0);
   let desk = true;
+  /** the window is in the desert's stretch (above the middle of the dune scene) */
+  let inDesert = true;
   const isStill = () => reduced || !desk || tier >= 4;
   const size = () => {
-    const base = dbg.px > 0 ? dbg.px : Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(MAX_PX / (W * CH)));
+    const cap = fineA && inDesert ? MAX_PX_DESERT : MAX_PX;
+    const base = dbg.px > 0 ? dbg.px : Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(cap / (W * CH)));
     scale = base * (dbg.px > 0 ? 1 : TIERS[Math.min(4, Math.max(0, tier))].scale);
     const cw = Math.max(1, Math.round(W * scale)), ch = Math.max(1, Math.round(CH * scale));
     canvas.style.width = `${W}px`;
@@ -297,7 +318,12 @@ function mount(room: HTMLElement, morocco: HTMLElement) {
     const dBot = du ? du.y1 : mo.y1;
     // the desert: up from the horizon under the drawn dunes, gone as the ground pales to the dune scene's sky
     // (the ground turns to the sky tone from GROUND_FROM to the scene's track's top, at LEAD, beside DSC_5106)
-    A = [horizon + 12, horizon + 12 + 0.24 * VH, dTop + (GROUND_FROM - 0.04) * VH, dTop + (LEAD - 0.01) * VH];
+    // (with the desert's own ripples the sand is whole from just under the horizon, where the dawn's near dune hands
+    // its ripples over (_night-sky.ts DUNE_FS draws the same field and fades out from 16 to 48 px under the horizon):
+    // it came up over a quarter screen, so the ground under the dune's foot read as a band with no lines, November 6)
+    A = fineA
+      ? [horizon - 2, horizon + 30, dTop + (GROUND_FROM - 0.04) * VH, dTop + (LEAD - 0.01) * VH]
+      : [horizon + 12, horizon + 12 + 0.24 * VH, dTop + (GROUND_FROM - 0.04) * VH, dTop + (LEAD - 0.01) * VH];
     // the Atlas: from where the dune scene begins to dim, to the greening's top
     // (whole to the greening's top and a little under it, where the greening's own canvas covers it: one train of crests)
     B = du ? [dBot - FADE_FROM * VH, dBot - (FADE_FROM - 0.24) * VH, gTop + 0.05 * VH, gTop + 0.1 * VH] : [0, 0, 0, 0];
@@ -311,18 +337,10 @@ function mount(room: HTMLElement, morocco: HTMLElement) {
     GR = [dBot + TAIL * VH, aTop + 0.42 * span, gTop - 0.75 * VH, gTop - 0.3 * VH];
     // (a photograph that has not arrived yet stands 28 px low until it does, by a transform: Room.astro's
     // [data-arrive]; its box is taken where it will stand, or a strip of bare ground is left under every row)
-    const settled = (el: Element): Box => {
-      const b = doc(el);
-      const a = el.closest('[data-arrive]');
-      const tf = a ? getComputedStyle(a).transform : 'none';
-      if (tf && tf !== 'none') {
-        const ty = new DOMMatrixReadOnly(tf).m42;
-        b.y0 -= ty;
-        b.y1 -= ty;
-      }
-      return b;
-    };
-    photos = [...morocco.querySelectorAll('.photo__frame, video')].map(settled).filter((b) => b.x1 - b.x0 > 8 && b.y1 - b.y0 > 8);
+    photos = desertPhotos(morocco);
+    // the desert's deep sand: by its distance from the rows of photographs (_desert-field.ts, as the ground has it)
+    spans = rowSpans(photos);
+    horizonY = horizon;
     pageCalm = [...morocco.querySelectorAll(':scope > .visit__label')].map(text).filter((b) => b.y1 > b.y0);
     // the sand's own words: they stay in the window while their gap passes (sticky, _Sand.astro), so their calm goes
     // with them: their text's box where it stands unstuck, and how far it may travel
@@ -358,12 +376,13 @@ function mount(room: HTMLElement, morocco: HTMLElement) {
           right: mo.x1 - 24,
         };
     }
-    railCalm = [...room.querySelectorAll<HTMLElement>('.rail .rail__title, .rail .rail__now, .rail [data-sts-ink]')]
+    railCalm = [...room.querySelectorAll<HTMLElement>('.rail .rail__out, .rail .rail__title, .rail .rail__now, .rail [data-sts-ink]')]
       .map((el) => {
         const r = el.getBoundingClientRect();
         return { box: desk ? { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom } : doc(el), sticky: desk };
       })
       .filter((c) => c.box.y1 - c.box.y0 > 1);
+    railAt = desk ? railStick(room) : () => 0;
     size();
   };
 
@@ -545,6 +564,7 @@ function mount(room: HTMLElement, morocco: HTMLElement) {
   let t = dbg.t ?? 20;
   let raf = 0, last = 0, lastDraw = 0, lastKey = '', lastTy = NaN, shown = false;
   const calmData = new Float32Array(48);
+  const deepData = new Float32Array(33);
   const rects: number[] = [];
 
   /** the window's open ground: the canvas's rows from y0 to y1 (page px) less the photographs, as boxes */
@@ -610,6 +630,11 @@ function mount(room: HTMLElement, morocco: HTMLElement) {
     gl.uniform4f(U(p, 'uGrass'), GR[0], GR[1], GR[2], GR[3]);
     gl.uniform1f(U(p, 'uGrow'), dbg.grow);
     gl.uniform1f(U(p, 'uDebug'), dbg.debug);
+    gl.uniform1f(U(p, 'uFineA'), fineA ? 1 : 0);
+    gl.uniform1f(U(p, 'uSide'), SIDE_YELLOW ? 1 : 0);
+    gl.uniform1f(U(p, 'uHorizon'), horizonY);
+    for (let i = 0; i <= 32; i++) deepData[i] = fineA ? deepAt(pan + (i / 32) * CH, spans, horizonY, A[3], VH) : 0;
+    gl.uniform1fv(U(p, 'uDeepW[0]'), deepData);
     // text on the sand, in this window
     let n = 0;
     const put = (b: Box) => {
@@ -618,7 +643,8 @@ function mount(room: HTMLElement, morocco: HTMLElement) {
       n++;
     };
     if (dbg.debug !== 7) {
-      for (const c of railCalm) put(c.sticky ? { x0: c.box.x0, y0: c.box.y0 + scrollNow, x1: c.box.x1, y1: c.box.y1 + scrollNow } : c.box);
+      const rs = scrollNow + railAt(scrollNow);
+      for (const c of railCalm) put(c.sticky ? { x0: c.box.x0, y0: c.box.y0 + rs, x1: c.box.x1, y1: c.box.y1 + rs } : c.box);
       for (const b of pageCalm) put(b);
       if (call) { const sh = callShift(scrollNow); put({ x0: call.box.x0, y0: call.box.y0 + sh, x1: call.box.x1, y1: call.box.y1 + sh }); }
     }
@@ -661,6 +687,8 @@ function mount(room: HTMLElement, morocco: HTMLElement) {
       return;
     }
     if (!finishNoise(Infinity)) return;
+    const desertNow = top + 0.5 * VH < 0.5 * (A[3] + B[0]);
+    if (desertNow !== inDesert) { inDesert = desertNow; size(); lastKey = ''; }
     // the grass is needed only where the tufts are
     if (grassStep < 2 * CHUNKS && bot + VH > GR[0] && top - VH < GR[3]) finishGrass();
     const still = isStill();

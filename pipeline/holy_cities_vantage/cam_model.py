@@ -1,6 +1,7 @@
 # the model's frames and the camera (shared by the fit scripts)
 import numpy as np
 D2R=np.pi/180
+# (October's basilica; since November 29, 2026 the island's stands 2.3 m north of it: frame.ts DOME_AXIS, README step 7)
 FLOOR_Y=10.2; DOME=(-322.72,9.34); AXB=88.34; BAS=1.3
 AX,AZ=np.sin(AXB*D2R),-np.cos(AXB*D2R)
 F_=135.6; FWD=0.9; MID=14.6

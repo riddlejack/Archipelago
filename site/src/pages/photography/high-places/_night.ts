@@ -367,8 +367,13 @@ function start(hosts: LayerHosts) {
     for (const t of ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const) addEventListener(t, stopGlide, { passive: true, capture: true });
     let lastY = window.scrollY;
     addEventListener('scroll', () => {
-      // (a scroll the glide did not make is the visitor's)
-      if (!glideRaf && Math.abs(window.scrollY - lastY) > 1) inputAt = performance.now();
+      // (a scroll the glide did not make is the visitor's; November 3: during the glide too, where it stops the glide.
+      // A jump with no wheel, key or press (the film recorder's scrollTo, find-in-page) was ignored here and the next
+      // step wrote the glide's own position back over it. The glide's steps set lastY, so they never count.)
+      if (Math.abs(window.scrollY - lastY) > 1) {
+        if (glideRaf) stopGlide();
+        else inputAt = performance.now();
+      }
       lastY = window.scrollY;
     }, { passive: true });
     const watching = () => climb.state().zone === 'climb' && performance.now() - inputAt > INPUT_QUIET_MS && !document.hidden;

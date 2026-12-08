@@ -24,12 +24,14 @@
 // hollow at the end of a short trail of tracks.
 //
 // Debug: ?gull=sit | walk | walk:0.4 (walking, from that share of the strip) | fly | takeoff | land | call | preen
-// | stretch | peck | look | scrape (repeating that act or state); &gullclock=manual (window.__gull.step(ms) advances
+// | stretch | peck | look | scrape (repeating that act or state); ?gullback=seed (a visitor's click no longer wins: uneaten
+// seed brings him straight back, as before November 6); &gullclock=manual (window.__gull.step(ms) advances
 // time for frame captures; window.__gull.act(name), .chase(x), .state(), .flight()).
 import type { LayerState } from '../../../components/room/layers';
 import { clamp01, grainTile, hash, lerp, smooth, softDot, TAU } from '../abisko/_team/ink';
 import { depth, drawGull, drawPrint, type FootPose, type GullPose, project, type V3, type View } from './_gull-draw';
 import { ghost, glide, rest } from '../../../components/room/ghost';
+import { cue } from '../../../sound/cue';
 import {
   awayTime,
   bodyOnStrip,
@@ -93,6 +95,8 @@ interface Chip {
   bounced: boolean;
   eaten: boolean;
   seed: number;
+  /** thrown by the visitor's own click, tap or key (not the ghost's): its landing and its eating are heard */
+  mine: boolean;
 }
 interface Swash {
   t0: number;
@@ -132,6 +136,12 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
   const dbgMode = dbg?.split(':')[0] ?? null;
   const dbgArg = dbg?.split(':')[1];
   const manual = qs.get('gullclock') === 'manual';
+  // (November 6, 2026, site-4b2; Jack, October 1: "I feel like if you click him, he should fly away. There's no way to
+  // get him to leave once he comes back.") Sent off by the visitor (a click on him, a swipe, the hand cornering him),
+  // he keeps his usual absence, 6 to 11 s: the seed still lying on the sand does not call him straight back, and nor
+  // does the pointer coming back into the strip; seed thrown after he has gone still does (its 1.4 s). ?gullback=seed:
+  // as before, any uneaten seed brings him back at once and re-entering the strip tosses some.
+  const seedRecalls = qs.get('gullback') === 'seed';
   const grain = grainTile();
   const grainPat = ctx.createPattern(grain, 'repeat');
   const shadowDot = softDot([108, 82, 56]);
@@ -163,7 +173,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
 
   const hint = document.createElement('p');
   hint.className = 'au-gull__hint';
-  hint.textContent = 'gone \u2014 toss him some seed';
+  hint.textContent = 'gone: toss him some seed';
   hint.setAttribute('aria-live', 'polite');
   at.appendChild(hint);
 
@@ -336,6 +346,11 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
   let awayFor = 8;
   let landX = 0;
   let flapPh = 0;
+  /** the flight under way (or to come back) is the visitor's doing: its wingbeats are heard */
+  let flightMine = false;
+  /** the return under way was brought on by the visitor's seed: it calls as it comes back in (`cawed`: it has) */
+  let seedCall = false;
+  let cawed = false;
   let lookSide = 1;
   const swing: { on: boolean; t: number; dur: number; from: V3; to: V3; yaw0: number; yaw1: number }[] = [
     { on: false, t: 0, dur: 0.3, from: [0, 0, 0], to: [0, 0, 0], yaw0: 0, yaw1: 0 },
@@ -445,6 +460,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     const room = dir > 0 ? maxX() - P.x : P.x - minX();
     if (room < 40 && mode !== 'sit' && mode !== 'rise') {
       // cornered at the end of the strip: it would rather fly than walk back past the hand
+      flightMine = true;
       takeOff(px);
       return;
     }
@@ -477,8 +493,9 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
   };
   for (const el of strips) el.addEventListener('pointerdown', onDown);
   let tapY = 0;
-  /** A few chips, tossed from (px, py) in canvas px: they arc out and land on the sand near there. */
-  const toss = (px: number, py: number) => {
+  /** A few chips, tossed from (px, py) in canvas px: they arc out and land on the sand near there. `mine`: the
+   *  visitor's own toss (heard: sound/scenes/australia.ts), not the ghost's. */
+  const toss = (px: number, py: number, mine = false) => {
     const n = 5 + Math.floor(Math.random() * 3);
     const x0 = Math.min(maxX() - 4, Math.max(minX() + 4, cm(px)));
     // the height they start from: the pointer's height above the ground line, in cm (at the middle depth)
@@ -488,7 +505,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
       const zg = (py - view.gy) / (view.S * Math.sin(ALPHA));
       const z = Math.min(zMax() - 1.5, Math.max(-12, zg)) + (Math.random() - 0.5) * 3;
       // a small scatter that lands where the pointer is
-      chips.push({ p: [x0 + (Math.random() - 0.5) * 4, y0, z - 2], v: [(Math.random() - 0.5) * 22, 10 + Math.random() * 20, (Math.random() - 0.5) * 8], rot: Math.random() * TAU, spin: (Math.random() - 0.5) * 18, landed: false, bounced: false, eaten: false, seed: Math.random() * 100 });
+      chips.push({ p: [x0 + (Math.random() - 0.5) * 4, y0, z - 2], v: [(Math.random() - 0.5) * 22, 10 + Math.random() * 20, (Math.random() - 0.5) * 8], rot: Math.random() * TAU, spin: (Math.random() - 0.5) * 18, landed: false, bounced: false, eaten: false, seed: Math.random() * 100, mine });
     }
     if (chips.length > 14) chips.splice(0, chips.length - 14);
     calm = 6;
@@ -496,6 +513,8 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     tosses++;
     const fx = seedEffect(mode);
     if (fx.shortenAway) awayFor = Math.min(awayFor, modeT + awayTime(true, 0));
+    // seed the visitor threw while it is gone brings it back to them: its landing is heard, and its call as it comes in
+    if (fx.shortenAway && mine) flightMine = seedCall = true;
     if (fx.mode) setMode(fx.mode);
     if (fx.foraging) foraging = true;
   };
@@ -524,11 +543,11 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
   /** a few chips just in front of the bird (or mid-strip while it is gone) */
   const tossNear = () => {
     if (mode === 'away' || mode === 'fly' || P.x * view.S > W) {
-      toss(lerp(cl, cr, 0.35 + 0.3 * Math.random()), EXT + H * 0.3);
+      toss(lerp(cl, cr, 0.35 + 0.3 * Math.random()), EXT + H * 0.3, true);
       return;
     }
     const q = project(view, [P.x + Math.cos(P.yaw) * 26, 0, P.z]);
-    toss(Math.min(cr - 20, Math.max(cl + 20, q[0])), EXT + H * 0.25);
+    toss(Math.min(cr - 20, Math.max(cl + 20, q[0])), EXT + H * 0.25, true);
   };
   // every click, tap and Enter or Space on the strip tosses a few chips, in any state
   const onKey = (e: KeyboardEvent) => {
@@ -548,12 +567,13 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
       const next = pressBird(mode, touchedDown);
       if (next) {
         alarmFrom = x - 1;
+        if (how !== 'ghost') flightMine = true;
         setMode(next);
       }
       return;
     }
     why = how;
-    toss(x, y);
+    toss(x, y, how !== 'ghost');
   };
   const onClick = (e: MouseEvent) => {
     if ((e as PointerEvent).pointerType === 'touch' || !live(e.currentTarget)) return;
@@ -570,6 +590,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
   ghost({
     name: 'gull',
     el: slot,
+    frame: cv,
     where: () => {
       if (o.forceStill || tosses > 0 || at !== slot || mode === 'away' || mode === 'fly' || mode === 'run' || W < 1 || innerWidth < 768) return null;
       const r = cv.getBoundingClientRect();
@@ -679,7 +700,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
       // back into the strip while it is gone: a few chips, to bring it back
       tossedThisAbsence = true;
       why = 'reentry';
-      toss(ptr.x, ptr.y);
+      toss(ptr.x, ptr.y, true);
     }
     wasInStrip = inStrip;
     if (!dbgMode && grounded) {
@@ -690,6 +711,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
         // a fast swipe straight at it: alarm, then off
         alarmFrom = ptr!.x;
         why = 'swipe';
+        flightMine = true;
         setMode('alarm');
         calm = 0;
         wary = 0;
@@ -740,6 +762,8 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
       c.p = [c.p[0] + c.v[0] * dt, c.p[1] + c.v[1] * dt, c.p[2] + c.v[2] * dt];
       c.rot += c.spin * dt;
       if (c.p[1] <= 0.3) {
+        // the visitor's corn is heard landing: a tick at the first touch, a lighter one where it settles after a bounce
+        if (c.mine && !dbgMode) cue('gull-chip', { x: r.left + project(view, c.p)[0], v: -c.v[1], again: c.bounced, t0: performance.now() });
         if (!c.bounced && c.v[1] < -40) {
           c.bounced = true;
           c.p[1] = 0.3;
@@ -995,6 +1019,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
           wantHand = -0.4;
           wantV = Math.max(0, 22 - (t - landedT) * 30);
           if (t - landedT > TIMED.landFold) {
+            flightMine = seedCall = false;
             setMode('stand');
             calm = 5;
             startAct('shuffle');
@@ -1019,6 +1044,8 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
           if (act.t > ACT_DUR.eat * 0.42 && !ateThisPeck && d < 6) {
             c0.eaten = true;
             ateThisPeck = true;
+            // the bill in the sand, taking a grain the visitor threw (the ghost's seed is eaten in silence)
+            if (c0.mine && !dbgMode) cue('gull-peck', { x: r.left + project(view, c0.p)[0], t0: performance.now() });
           }
           break;
         }
@@ -1171,7 +1198,23 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     P.headYaw = approach(P.headYaw, hg, dt, looking ? 0.2 : 0.3);
     P.headRoll = approach(P.headRoll, mode === 'sit' ? 0.06 : 0, dt, 0.4);
     // wings
+    const ph0 = flapPh;
     if (flap > 0) flapPh += dt * (mode === 'run' ? 4.2 : 3.3) * TAU * (0.4 + 0.6 * flap);
+    // a wingbeat heard as each downstroke begins (the wing at its highest), while it flies from the visitor's hand
+    // (their click or swipe sent it, or their seed brought it back) and on the screen; its own flights (the cameo's
+    // arrival, its leaving under the fog) are silent
+    const top = (ph: number) => Math.floor((ph - Math.PI / 2 - 0.25) / TAU);
+    if (flap > 0.3 && flightMine && !dbgMode && top(flapPh) > top(ph0) && fa.x > -60 && fa.x < vw + 60 && fa.y > -60 && fa.y < vh + 60) {
+      cue('gull-wing', { x: fa.x, k: Math.min(1, fa.k), hard: mode === 'run' || mode === 'land' || (mode === 'fly' && modeT < 0.8) ? 1 : 0, t0: performance.now() });
+    }
+    // (November 6, 2026; Jack: "a little caw maybe as it comes back in when you throw more grain") once a return the
+    // visitor's seed brought on, its call as its glide comes into the window (`fa` is last frame's: a moment into the
+    // glide, so it is the glide's)
+    if (mode !== 'land') cawed = false;
+    else if (seedCall && !cawed && !dbgMode && modeT > 0.1 && fa.x > 0 && fa.x < vw && fa.y > 0 && fa.y < vh) {
+      cawed = true;
+      cue('gull-caw', { x: fa.x, k: Math.min(1, fa.k), t0: performance.now() });
+    }
     const beat = Math.sin(flapPh);
     for (let i = 0; i < 2; i++) {
       const w = P.wings[i];
@@ -1282,8 +1325,9 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
       if (fa.done) {
         why = 'gone';
         setMode('away');
-        awayFor = awayTime(chips.some((c) => !c.eaten), hash(t));
-        tossedThisAbsence = false;
+        const sentOff = flightMine && !seedRecalls;
+        awayFor = awayTime(!sentOff && chips.some((c) => !c.eaten), hash(t));
+        tossedThisAbsence = sentOff;
         wasInStrip = true; // re-entry means leaving the strip and coming back
       }
     } else if (mode === 'land') {
@@ -1737,6 +1781,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
   /** the cameo begins: the bird leaves its own strip unseen (or is already away from it) and comes to the cameo strip */
   const beginCameo = () => {
     why = 'cameo';
+    flightMine = seedCall = false;
     const wasPlaced = placed;
     placed = true;
     if (mode !== 'away') {
@@ -1796,6 +1841,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
           // ends the cameo, in setMode)
           why = 'fog';
           alarmFrom = null;
+          flightMine = seedCall = false;
           setMode('alarm');
         }
       }

@@ -11,32 +11,32 @@
   ]
  },
  "frame": {
-  "id": "wyoming-20250811-001",
+  "id": "wyoming-20250811-028",
   "frame": "DSC_8574",
   "px": [
-   5132,
-   2887
+   5374,
+   3583
   ]
  },
  "transform": {
   "what": "the cut-out's pixels to the frame's: [x', y'] = matrix x [x, y, 1]; a similarity (scale, rotation about the cut-out's top left corner, shift)",
   "matrix": [
    [
-    0.50047947,
-    -0.00466327,
-    541.02134988
+    0.50035574,
+    -0.00626762,
+    939.71324046
    ],
    [
-    0.00466327,
-    0.50047947,
-    27.72521885
+    0.00626762,
+    0.50035574,
+    318.86972457
    ]
   ],
-  "scale": 0.500501,
-  "rotation_deg": 0.5338,
+  "scale": 0.500395,
+  "rotation_deg": 0.7177,
   "shift_px": [
-   541.02,
-   27.73
+   939.71,
+   318.87
   ]
  },
  "stage": {
@@ -45,9 +45,9 @@
    0.0,
    0.0
   ],
-  "w": 5132.0,
-  "h": 2959.2,
-  "aspect": 1.734251
+  "w": 5374.0,
+  "h": 3583.0,
+  "aspect": 1.49986
  },
  "css": {
   "what": "each photograph's box in percent of the stage; the cut-out's box is turned by rotate_deg about its own top left corner",
@@ -55,57 +55,57 @@
    "left": 0.0,
    "top": 0.0,
    "width": 100.0,
-   "height": 97.5601
+   "height": 100.0
   },
   "cutout": {
-   "left": 10.5421,
-   "top": 0.9369,
-   "width": 45.3591,
-   "height": 98.3344,
-   "rotate_deg": 0.5338
+   "left": 17.4863,
+   "top": 8.8995,
+   "width": 43.3074,
+   "height": 81.1972,
+   "rotate_deg": 0.7177
   }
  },
  "measured": {
   "method": "SIFT on both photographs (the cut-out at half size; both through CLAHE, clip 3, 8 x 8 tiles), the cut-out's black masked out; Lowe's ratio 0.75; a similarity by RANSAC (3 px), refitted by least squares (Umeyama) on its inliers",
   "features": [
-   11391,
-   20000
+   13997,
+   20003
   ],
-  "matches": 278,
-  "inliers": 204,
+  "matches": 123,
+  "inliers": 69,
   "residual_frame_px": {
-   "n": 204,
-   "median": 0.59,
-   "p90": 1.53,
-   "rms": 0.99,
-   "max": 3.84
+   "n": 69,
+   "median": 0.47,
+   "p90": 1.48,
+   "rms": 0.89,
+   "max": 3.18
   },
   "by_region": {
    "muzzle and mouth (the cut-out's left third)": {
-    "n": 22,
-    "median": 1.64,
-    "p90": 2.71,
-    "rms": 1.97,
-    "max": 3.84
+    "n": 8,
+    "median": 1.57,
+    "p90": 2.54,
+    "rms": 1.82,
+    "max": 3.18
    },
    "face, eye and bridle (the middle third)": {
-    "n": 95,
-    "median": 0.6,
-    "p90": 1.41,
-    "rms": 0.88,
-    "max": 2.37
+    "n": 21,
+    "median": 0.71,
+    "p90": 1.16,
+    "rms": 0.87,
+    "max": 2.0
    },
    "neck (the right third)": {
-    "n": 87,
-    "median": 0.49,
-    "p90": 1.16,
-    "rms": 0.7,
-    "max": 2.25
+    "n": 40,
+    "median": 0.31,
+    "p90": 0.74,
+    "rms": 0.54,
+    "max": 1.46
    }
   },
   "ecc_check": {
-   "correlation": 0.7479,
-   "moves_frame_px": 1.1,
+   "correlation": 0.7333,
+   "moves_frame_px": 0.9,
    "what": "ECC on the two photographs' gradient images over the head, started from the fitted similarity and allowed a full affine; the largest distance it then moves the head's corners and centre"
   },
   "residual_note": "frame px; at the page, multiply by the stage's CSS width / stage.w"

@@ -19,8 +19,8 @@ export interface Credit {
   workUrl?: string;
   /** who made it or holds it, as the licence or publisher names them */
   by: string;
-  /** the licence's short name, e.g. 'CC BY 4.0', 'ODbL 1.0', 'MIT', 'Public domain', 'CC0 1.0' */
-  licence: string;
+  /** the licence's short name, e.g. 'CC BY 4.0', 'ODbL 1.0', 'MIT', 'Public domain', 'CC0 1.0'; omitted when the copyright notice covers it */
+  licence?: string;
   licenceUrl?: string;
   /** the notice the licence or the licensor requires, verbatim from SOURCES.md (e.g. a © line, or a licensor's own required credit string) */
   notice?: string;
@@ -80,13 +80,13 @@ export const COLOPHON: Group[] = [
       {
         work: 'Copernicus DEM GLO-30 Public (tiles N68 E018, N68 E019)',
         by: 'DLR e.V. and Airbus Defence and Space GmbH',
-        licence: 'Copernicus DEM licence',
+        licence: 'Copernicus DEM license',
         notice: COPERNICUS_DEM_NOTICE,
         changes:
           'The ground\'s tilt and shoreline at true scale, and the shore and the land\'s rise on the grown cuts; the skyline squeezed onto the fells cut\'s rim; drifts, the shore\'s ridge and the snow on the ice drawn over it.',
       },
       {
-        work: 'INTERMAGNET, Abisko observatory (ABK), one-minute X, 20 to 24 March 2025',
+        work: 'INTERMAGNET, Abisko observatory (ABK), one-minute X, March 20 to 24, 2025',
         by: 'INTERMAGNET',
         licence: 'INTERMAGNET data terms',
         changes: 'The aurora\'s brightness, restlessness and richness, minute by minute, from the room\'s record.',
@@ -96,7 +96,7 @@ export const COLOPHON: Group[] = [
         by: 'Open-Meteo.com',
         licence: 'CC BY 4.0',
         licenceUrl: CC_BY,
-        changes: 'The modelled wind for the record\'s hours sets the drifts\' direction, the spindrift and the sway.',
+        changes: 'The modeled wind for the record\'s hours sets the drifts\' direction, the spindrift and the sway.',
       },
       {
         work: 'HYG star database v4.4',
@@ -112,7 +112,7 @@ export const COLOPHON: Group[] = [
         licence: 'CC BY 4.0',
         licenceUrl: CC_BY,
         notice: 'This work is based on "Grey Wolf Rebuilt" by kenchoo, licensed under CC-BY-4.0.',
-        changes: 'The sled dogs\' base mesh: leaned to an Alaskan husky and given a new coat from Jack\'s dog photographs of 24 March 2025.',
+        changes: 'The sled dogs\' base mesh: leaned to an Alaskan husky and given a new coat from Jack\'s dog photographs of March 24, 2025.',
       },
       {
         work: 'Grey Wolf',
@@ -131,7 +131,7 @@ export const COLOPHON: Group[] = [
         notice:
           'This work is based on "Arctic Explorer Male Character" (https://sketchfab.com/3d-models/arctic-explorer-male-character-edea9d0701044ba3965dfb8cbdd20141) by chloerobyn (https://sketchfab.com/chloerobyn) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)',
         changes:
-          'The musher, and Jack\'s trousers, boots, mitts and face: rigged, posed on the sled and baked to vertex colours and normals; the man-hauling harness, the beard\'s cards and the cuffs\' fur cards left out.',
+          'The musher, and Jack\'s trousers, boots, mitts and face: rigged, posed on the sled and baked to vertex colors and normals; the man-hauling harness, the beard\'s cards and the cuffs\' fur cards left out.',
       },
       {
         work: 'men s black puffy jacket',
@@ -141,24 +141,42 @@ export const COLOPHON: Group[] = [
         licenceUrl: CC_BY,
         notice:
           'This work is based on "men s black puffy jacket" (https://sketchfab.com/3d-models/men-s-black-puffy-jacket-587515ac17ad49db9541ff7c0c06affb) by funlab117 (https://sketchfab.com/funlab117) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)',
-        changes: 'Jack\'s down jacket: fitted to the explorer\'s body, rigged and posed, recoloured as his expedition suit (royal blue over black).',
+        changes: 'Jack\'s down jacket: fit to the explorer\'s body, rigged and posed, recolored as his expedition suit (royal blue over black).',
       },
       osm('The birch islet and the shore\'s wood on the grown cuts, through the Overpass API.'),
       {
         work: 'Sentinel-2 L2A, scene S2C_34WDA_20250312, band 4',
-        workUrl: 'https://earth-search.aws.element84.com',
+        workUrl: 'https://element84.com/earth-search/',
         by: 'Copernicus',
         licence: 'Copernicus Sentinel data, free and open',
         notice: 'Contains modified Copernicus Sentinel data 2025',
         changes:
           'The lake\'s snow cover on Torneträsk on the grown cuts: band 4 converted to snow cover, the vehicle tracks and 25 m along every shore taken out and filled from the ice around them.',
       },
+      // The island's sound by where the eye is (site/src/sound/scenes/abisko-zones.ts; November 6, 2026), logged in
+      // site/public/_sound/CREDITS.md.
+      {
+        work: 'Wind in Pine Trees, Soft Rustle, Slaley Forest, ORTF Stereo',
+        workUrl: 'https://freesound.org/s/849627/',
+        by: 'Hear_it_use_it',
+        licence: 'CC BY 4.0',
+        licenceUrl: CC_BY,
+        changes: 'The wind in the pine at the vantage and in the shore\'s scrub pines, louder close to them and heard from where they stand: 64 s cut from it, high-passed and looped.',
+      },
+      {
+        work: 'Wind in the bush, Kitt Peak',
+        workUrl: 'https://freesound.org/s/135193/',
+        by: 'felix.blume',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'The open wind, heard high over the island: 40 s cut from it, high-passed and looped.',
+      },
     ],
     refs: [HEITZ_NEYRET],
   },
   {
     id: 'sand-to-sea',
-    title: 'Arrakis',
+    title: 'Mallorca',
     credits: [
       {
         work: 'Modelo Digital del Terreno MDT05, 5 m',
@@ -167,7 +185,7 @@ export const COLOPHON: Group[] = [
         licence: 'CC BY 4.0',
         licenceUrl: CC_BY,
         notice: 'MDT05 2015 CC-BY 4.0 scne.es',
-        changes: 'The ground of Cap de Formentor outside the 50 cm survey\'s window: whole metres, dequantised; the seabed is not in it and is drawn.',
+        changes: 'The ground of Cap de Formentor outside the 50 cm survey\'s window: whole meters, dequantized; the seabed is not in it and is drawn.',
       },
       {
         work: 'PNOA LiDAR third coverage, Modelo Digital del Terreno MDT50CM',
@@ -177,7 +195,34 @@ export const COLOPHON: Group[] = [
         licenceUrl: CC_BY,
         notice: 'MDT50cm-cob3 2022-2025 CC-BY 4.0 scne.es',
         changes:
-          'The cape\'s ground, its land and the slab\'s sea level (from the survey\'s own open-water returns), and every height of the lighthouse and its house; on the dune cut, the drawn hills\' fine relief read from a mountainside 2.4 km south-west of the cape and turned 90 degrees.',
+          'The cape\'s ground, its land and the slab\'s sea level (from the survey\'s own open-water returns), and every height of the lighthouse and its house; on the dune cut, the drawn hills\' fine relief read from a mountainside 2.4 km southwest of the cape and turned 90 degrees.',
+      },
+      {
+        work: 'Bathymetric isobaths from the Balearic Islands, 0-40 m (2024)',
+        workUrl: 'https://doi.org/10.6084/m9.figshare.27320685',
+        by: 'Mar Roca, Chengfa Benjamin Lee, Avi Putri Pertiwi, Alina Blume, Isabel Caballero, Gabriel Navarro and others',
+        licence: 'CC BY 4.0',
+        licenceUrl: CC_BY,
+        changes:
+          'The seabed round the cape, in the model and past its edge: the lines from 25 m down off its south-east face, made a profile of the distance from the coast, stretched to the 25 m line and carried past the deepest; the north-west face, which has none, takes the same profile, and a steep fall is drawn at the cliff foot.',
+      },
+      {
+        work: 'Bathymetry Balearic Islands, 10 m raster (2024)',
+        workUrl: 'https://doi.org/10.6084/m9.figshare.26898310.v1',
+        by: 'Mar Roca, Chengfa Benjamin Lee, Avi Putri Pertiwi, Alina Blume, Isabel Caballero, Gabriel Navarro and others',
+        licence: 'CC BY 4.0',
+        licenceUrl: CC_BY,
+        changes: 'The depth of each of the isobaths round the cape that carries none: the raster\'s median along it.',
+      },
+      {
+        work: 'Goat',
+        workUrl: 'https://sketchfab.com/3d-models/goat-15692d6248564a19bf2514ce2344ce70',
+        by: 'Tolibjon',
+        licence: 'CC BY 4.0',
+        licenceUrl: CC_BY,
+        notice: '"Goat" by Tolibjon, licensed under CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/).',
+        changes:
+          'The two goats on the ledge below the lighthouse: set to 0.62 m at the withers, the long horns drawn in, the coat regraded to the Mallorcan feral goat\'s ginger-tan with a dark dorsal stripe (from Jack\'s photograph of April 6, 2025), simplified to half its triangles and bent in the shader to graze and walk.',
       },
       {
         work: 'PNOA LiDAR third coverage, Modelo Digital de Superficies MDS50CM',
@@ -194,7 +239,7 @@ export const COLOPHON: Group[] = [
         licenceUrl: CC_BY,
         notice: 'Orto 2024 - www.scne.es',
         changes:
-          'The cape\'s ground colour, with the flight\'s shading divided out and scaled to Jack\'s day frame; its cover for where the maquis and pines stand; the terraces\' outlines compared against it.',
+          'The cape\'s ground color, with the flight\'s shading divided out and scaled to Jack\'s day frame; its cover for where the maquis and pines stand; the terraces\' outlines compared against it.',
       },
       // Nothing of it is shown, but its terms tie use, not only redistribution, to naming the source: "The use of the map
       // service is free and free of charge under license CC BY 4.0 mentioning the origin of the data: Institut Cartogràfic
@@ -227,7 +272,7 @@ export const COLOPHON: Group[] = [
         licenceUrl: CC_BY,
         notice: ERA5_NOTICE,
         changes:
-          'The modelled wind at Formentor, 6 April 2025, 19:00 UTC, and at the dunes, 3 April 2025, 16:00 GMT, from the room\'s records.',
+          'The modeled wind at Formentor, April 6, 2025, 19:00 UTC, and at the dunes, April 3, 2025, 16:00 GMT, from the room\'s records.',
       },
       {
         work: 'Sentinel-2 L2A true colour, scene S2B_30RTU_20250402',
@@ -241,7 +286,7 @@ export const COLOPHON: Group[] = [
       {
         work: 'Copernicus DEM GLO-30 (tile N30 W006)',
         by: 'DLR e.V. and Airbus Defence and Space GmbH',
-        licence: 'Copernicus DEM licence',
+        licence: 'Copernicus DEM license',
         notice: COPERNICUS_DEM_NOTICE,
         changes: 'On the dune cut, the bigger dune\'s place and height.',
       },
@@ -249,9 +294,69 @@ export const COLOPHON: Group[] = [
         work: 'GOIB_Altimetria_IB, layer 21 (10 m isobaths)',
         workUrl: 'https://ideib.caib.es/geoserveis/rest/services/public/GOIB_Altimetria_IB/MapServer/21',
         by: 'SITIBSA',
-        licence: 'Licence not confirmed',
-        notice: 'Copyright SITIBSA',
-        changes: 'Only six numbers kept, the isobaths\' median distances from the coast, to shape the modelled seabed off the cape; no geometry kept.',
+        licence: 'CC BY-SA',
+        notice: 'GOIB-scne.es',
+        changes: 'Only six numbers kept, the isobaths\' median distances from the coast, which shaped the modeled seabed off the cape of the older layouts (not the outpost, whose seabed is the 2024 isobaths\'); no geometry kept.',
+      },
+      // The island's sound by where the eye is (site/src/sound/scenes/mallorca-zones.ts; November 6, 2026), logged in
+      // site/public/_sound/CREDITS.md and SOURCES.md.
+      {
+        work: 'Santa Ponsa Coast, Mallorca',
+        workUrl: 'https://freesound.org/s/876663/',
+        by: 'pulswelle',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'The sea on the cape\'s rocks, heard from the shore round the eye, duller the farther off and behind the brink: cut, high-passed and looped.',
+      },
+      {
+        work: 'strong wind on coastal path.wav',
+        workUrl: 'https://freesound.org/s/706471/',
+        by: 'bruno.auzet',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'The wind in the brush, louder close to the maquis and the pines: cut, high-passed and looped.',
+      },
+      {
+        work: 'Waves Close-Up',
+        workUrl: 'https://freesound.org/s/681374/',
+        by: 'SKrafft',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'The waves on the rocks at the cliff foot, heard only near it: cut and looped.',
+      },
+      // The gulls' calls (site/src/sound/scenes/mallorca-gulls.ts; November 6, 2026, zones-fixes): herring gulls, the
+      // yellow-legged gull's nearest kin, logged in site/public/_sound/CREDITS.md and SOURCES.md.
+      {
+        work: 'Herring Gull passing over roof',
+        workUrl: 'https://freesound.org/s/744592/',
+        by: 'genghisattenborough',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'Five flight calls cut, each played from the gull that gives it as it flies, a little lower in pitch.',
+      },
+      {
+        work: 'Herring Gull 1.wav',
+        workUrl: 'https://freesound.org/s/538016/',
+        by: 'Canardo55',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'A call and a long call cut, each played from the gull that gives it, a little lower in pitch.',
+      },
+      {
+        work: 'Herring Gull 2.wav',
+        workUrl: 'https://freesound.org/s/538015/',
+        by: 'Canardo55',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'Two calls, three mews and a long call cut, each played from the gull that gives it, a little lower in pitch.',
+      },
+      {
+        work: 'ravenflyby.aif',
+        workUrl: 'https://freesound.org/s/86883/',
+        by: 'JamesOC',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'Single wingbeats (the Surf room\'s cut), heard from a gull flying close by.',
       },
     ],
     refs: [
@@ -264,11 +369,11 @@ export const COLOPHON: Group[] = [
   },
   {
     id: 'high-places',
-    title: 'Elevation',
+    title: 'Hallstatt',
     credits: [
       {
         work: 'ALS DTM and ALS DSM Höhenraster 1 m, Stichtag 15.09.2025',
-        workUrl: 'https://data.bev.gv.at/download/ALS/',
+        workUrl: 'https://data.bev.gv.at/geonetwork/srv/api/records/ec12896e-1ecd-47ad-8d48-44d236e383cc',
         by: 'BEV (Bundesamt für Eich- und Vermessungswesen)',
         licence: 'CC BY 4.0',
         licenceUrl: CC_BY,
@@ -277,12 +382,12 @@ export const COLOPHON: Group[] = [
           'Four windows read: round the town at 1 m, round the whole lake at 2 m (terrain) and 4 m (surface). The terrain model is the ground; the surface model less the terrain model is every tree\'s height, every roof\'s shape, and the chimneys and dormers.',
       },
       osm(
-        'Through the Overpass API: building footprints, roads, the funicular\'s line and the churches\' rings (map as of 2026-10-08T03:24Z), each roof fitted to the surface model inside its footprint; the ferries\' course (fetched 2026-10-10).',
+        'Through the Overpass API: building footprints, roads, the funicular\'s line and the churches\' rings (map as of 2026-10-08T03:24Z), each roof fit to the surface model inside its footprint; the ferries\' course (fetched 2026-10-10).',
       ),
       {
         work: 'Copernicus DEM GLO-30',
         by: 'DLR e.V. and Airbus Defence and Space GmbH',
-        licence: 'Copernicus DEM licence',
+        licence: 'Copernicus DEM license',
         notice: COPERNICUS_DEM_NOTICE,
         changes: 'The ridges beyond the bowl, for when the sun first reaches each place.',
       },
@@ -292,7 +397,7 @@ export const COLOPHON: Group[] = [
         licence: 'CC BY 4.0',
         licenceUrl: CC_BY,
         notice: '© GeoSphere Austria',
-        changes: 'The units the cut faces cut; the lake polygon, labelled "Zerglittene Masse", read as the lake.',
+        changes: 'The units the cut faces cut; the lake polygon, labeled "Zerglittene Masse", read as the lake.',
       },
       {
         work: 'INSPIRE GeologicFault 1:50.000',
@@ -302,13 +407,13 @@ export const COLOPHON: Group[] = [
         changes: 'The faults on the cut faces.',
       },
       {
-        work: 'Profil 8 of the Geologische Karte der Dachsteinregion 1:50.000 (1998), as digitised by GeoSphere Austria',
+        work: 'Profil 8 of the Geologische Karte der Dachsteinregion 1:50.000 (1998), as digitized by GeoSphere Austria',
         by: 'G. W. Mandl et al., Geologische Bundesanstalt; GeoSphere Austria',
         licence: 'CC BY 4.0',
         licenceUrl: CC_BY,
         notice: '© GeoSphere Austria',
         changes:
-          'The beds\' attitude: the Dachstein limestone\'s base digitised off the section and fitted to the BEV survey along its line; its 10 degree east dip drawn within the map\'s class of strike-and-dip symbols.',
+          'The beds\' attitude: the Dachstein limestone\'s base digitized off the section and fit to the BEV survey along its line; its 10 degree east dip drawn within the map\'s class of strike-and-dip symbols.',
       },
       {
         work: 'basemap.at Orthofoto (bmaporthofoto30cm)',
@@ -317,11 +422,71 @@ export const COLOPHON: Group[] = [
         licenceUrl: CC_BY,
         notice: 'Datenquelle: basemap.at',
         changes:
-          'The village\'s roofs, read as numbers only and never shown: each roof face\'s colour relit to a flat roof, its covering, and its roof windows.',
+          'The village\'s roofs, read as numbers only and never shown: each roof face\'s color relit to a flat roof, its covering, and its roof windows.',
+      },
+      // The crossing boat's sound (site/src/sound/scenes/hallstatt-boat.ts; November 5, 2026), three Freesound
+      // recordings, logged in site/public/_sound/CREDITS.md.
+      {
+        work: 'FerrySt.Lawrence.mp3',
+        workUrl: 'https://freesound.org/s/703118/',
+        by: 'Petermännchen',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'The crossing boat\'s engine heard across the water, quieter and duller the farther off: 24 s cut from it, made mono, high-passed and looped.',
+      },
+      {
+        work: 'boat Amazon ferry 2-deck diesel barge onboard wash2',
+        workUrl: 'https://freesound.org/s/450554/',
+        by: 'kyles',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'The engine through the deck, heard on board: 24 s cut from it, made mono, high-passed and looped.',
+      },
+      {
+        work: 'Sailing boat, bow wave (close perspective)',
+        workUrl: 'https://freesound.org/s/360631/',
+        by: 'Pfannkuchn',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'The water along the hull, heard on board with the boat\'s way: 21 s cut from it, made mono, high-passed and looped.',
+      },
+      // The island's ground of sound by where the eye is (site/src/sound/scenes/hallstatt-zones.ts; November 6, 2026),
+      // logged in site/public/_sound/CREDITS.md and SOURCES.md.
+      {
+        work: 'Birds_at_Dawn_Central-Europe-Springtime',
+        workUrl: 'https://freesound.org/s/740989/',
+        by: 'kyuke',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'The dawn chorus, all round in the trees and from the nearest shore over the water, fainter the higher and the farther off: 90 s cut from it, high-passed and looped.',
+      },
+      {
+        work: 'Dawn Chorus at a Lakeside Marina Germany',
+        workUrl: 'https://freesound.org/s/852696/',
+        by: 'Garuda1982',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'The town\'s gardens\' birds: 90 s cut from it, high-passed, the toads\' band lowered, looped.',
+      },
+      {
+        work: 'Water lapping on lake Pukaki',
+        workUrl: 'https://freesound.org/s/528067/',
+        by: 'laughatlantic',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'The lapping at the waterline, heard only near it: cut and looped.',
+      },
+      {
+        work: 'civenna bell.wav',
+        workUrl: 'https://freesound.org/s/161187/',
+        by: 'volivieri',
+        licence: 'CC BY 4.0',
+        licenceUrl: CC_BY,
+        changes: 'The hour struck from the lakefront\'s tower and Maria am Berg\'s each time the island\'s morning passes one, fainter and duller the farther off: the seven strokes cut, high-passed and made mono, and laid as many as the hour; the second tower\'s played a little lower and later.',
       },
     ],
     refs: [
-      'NOAA\'s solar position formulas, with refraction, for 28 April 2025',
+      'NOAA\'s solar position formulas, with refraction, for April 28, 2025',
       'G. W. Mandl, D. van Husen and H. Lobitzer, Erläuterungen zu Blatt 96 Bad Ischl, Geologische Bundesanstalt, 2012',
       'M. J. Lighthill, Waves in Fluids, Cambridge, 1978, section 3.10',
       'J. N. Newman, Marine Hydrodynamics, MIT Press, 1977, section 6.21',
@@ -347,18 +512,18 @@ export const COLOPHON: Group[] = [
         by: 'Open-Meteo.com',
         licence: 'CC BY 4.0',
         licenceUrl: CC_BY,
-        changes: 'The swell and sea level for the sea, 17 March 2026, from the room\'s record.',
+        changes: 'The swell and sea level for the sea, March 17, 2026, from the room\'s record.',
       },
       {
         work: 'Open-Meteo historical weather (ECMWF)',
         by: 'Open-Meteo.com',
         licence: 'CC BY 4.0',
         licenceUrl: CC_BY,
-        changes: 'The wind for the water\'s ripples and the heath, 17 March 2026, from the room\'s record.',
+        changes: 'The wind for the water\'s ripples and the heath, March 17, 2026, from the room\'s record.',
       },
       {
         work: 'Sentinel-2 L2A true colour, scene S2B_54HXC_20260310',
-        workUrl: 'https://earth-search.aws.element84.com',
+        workUrl: 'https://element84.com/earth-search/',
         by: 'Copernicus',
         licence: 'Copernicus Sentinel data, free and open',
         notice: 'Copernicus Sentinel data 2026',
@@ -370,7 +535,7 @@ export const COLOPHON: Group[] = [
         by: 'Dimitrios Savva (photography), Rico Cilliers (processing)',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'Its displacement map, levelled and read as height at two scales, for the stacks\' and the rubble\'s close relief; its colour not used.',
+        changes: 'Its displacement map, leveled and read as height at two scales, for the stacks\' and the rubble\'s close relief; its color not used.',
       },
       {
         work: 'Coastal Cliff 01',
@@ -378,7 +543,7 @@ export const COLOPHON: Group[] = [
         by: 'Rob Tuytel, Rico Cilliers',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'Its scanned face, cut into pieces for the cliffs and recoloured to Jack\'s photograph.',
+        changes: 'Its scanned face, cut into pieces for the cliffs and recolored to Jack\'s photograph.',
       },
       {
         work: 'Coastal Cliff 02',
@@ -386,7 +551,7 @@ export const COLOPHON: Group[] = [
         by: 'Rob Tuytel',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'Its scanned face, cut into pieces for the cliffs and recoloured to Jack\'s photograph.',
+        changes: 'Its scanned face, cut into pieces for the cliffs and recolored to Jack\'s photograph.',
       },
       {
         work: 'Coastal Cliff 04',
@@ -394,7 +559,32 @@ export const COLOPHON: Group[] = [
         by: 'Rob Tuytel, Rico Cilliers',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'Its scanned face, cut into pieces for the cliffs and recoloured to Jack\'s photograph.',
+        changes: 'Its scanned face, cut into pieces for the cliffs and recolored to Jack\'s photograph.',
+      },
+      osm(
+        'Through the Overpass API: the lookout\'s timber boardwalk, its steps and the clifftop\'s paths (ways 633837268, 633837264, 31886945, 31886948, 31886946) and the viewpoint, laid on the survey\'s ground; the walk moved up to 3.5 m off its mapped line where the ground beneath is a bank, and the bay round Jack\'s spot set by his solved camera.',
+      ),
+      {
+        ...MAKEHUMAN_BASE,
+        changes: 'The tourists on the lookout: eight of the Vatican crowd\'s bodies, dressed again for a March afternoon on the clifftop.',
+      },
+      // The island's sound by where the eye is (site/src/sound/scenes/australia-zones.ts; November 6, 2026): the surf
+      // and the heath's breeze are synthesized; these two recordings, shared with Mallorca's and Wyoming's islands.
+      {
+        work: 'Waves Close-Up',
+        workUrl: 'https://freesound.org/s/681374/',
+        by: 'SKrafft',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'The swash running up the beach and back, heard only near the waterline: cut and looped.',
+      },
+      {
+        work: 'Wind in the bush, Kitt Peak',
+        workUrl: 'https://freesound.org/s/135193/',
+        by: 'felix.blume',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'The open wind, heard high over the island and on the intro flight: 40 s cut from it, high-passed and looped.',
       },
     ],
     refs: [
@@ -406,7 +596,7 @@ export const COLOPHON: Group[] = [
   },
   {
     id: 'holy-cities',
-    title: 'Holy Cities',
+    title: 'Vatican',
     credits: [
       osm(
         'Through the Overpass API (base 2026-10-08): the basilica\'s footprint and the parts on its roof, the colonnade\'s outline, the corridors, the obelisk, the fountains, bollards, lamps and the paving\'s spokes, and the site\'s axis.',
@@ -421,14 +611,14 @@ export const COLOPHON: Group[] = [
         work: 'Le Vatican et la basilique de Saint-Pierre de Rome, vol. 2, Palais pontifical pl. 28 (Internet Archive 00817079.31124.emory.edu)',
         by: 'P.-M. Letarouilly',
         licence: 'Public domain',
-        changes: 'The Apostolic Palace\'s front: window storeys, surrounds, pediments and string courses, measured by its 10 m scale bar.',
+        changes: 'The Apostolic Palace\'s front: window stories, surrounds, pediments and string courses, measured by its 10 m scale bar.',
       },
       {
-        work: 'PST-A LiDAR Lazio, contract 140, tile D41901245_0101: 1 m DTM and first- and last-return DSM, flown 2 May 2008',
+        work: 'PST-A LiDAR Lazio, contract 140, tile D41901245_0101: 1 m DTM and first- and last-return DSM, flown May 2, 2008',
         by: 'Ministero dell\'Ambiente e della Sicurezza Energetica',
         licence: 'CC BY 4.0',
         licenceUrl: CC_BY,
-        changes: 'The neighbouring buildings\' heights and roofs, and the levels of the square before the façade: its ramps and the platform.',
+        changes: 'The neighboring buildings\' heights and roofs, and the levels of the square before the façade: its ramps and the platform.',
       },
       {
         work: 'ECMWF ERA5 reanalysis through the Open-Meteo historical weather API',
@@ -436,12 +626,12 @@ export const COLOPHON: Group[] = [
         licence: 'CC BY 4.0',
         licenceUrl: CC_BY,
         notice: ERA5_NOTICE,
-        changes: 'The wind and cloud over the square on 13 April 2025, modelled, from the room\'s record.',
+        changes: 'The wind and cloud over the square on April 13, 2025, modeled, from the room\'s record.',
       },
       {
         ...MAKEHUMAN_BASE,
         changes:
-          'The Palm Sunday crowd\'s bodies, through MPFB 2; their coats, trousers, shoes, hair and sunglasses made from the posed bodies, coloured from Jack\'s frames.',
+          'The Palm Sunday crowd\'s bodies, through MPFB 2; their coats, trousers, shoes, hair and sunglasses made from the posed bodies, colored from Jack\'s frames.',
       },
       {
         work: 'Apostolischer Palast vom Petersplatz.jpg (Wikimedia Commons)',
@@ -449,7 +639,16 @@ export const COLOPHON: Group[] = [
         by: 'Rudolfo Kithera',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'Looked at for the Apostolic Palace\'s plaster, windows and shutters; its colour carried to the palm morning; no pixels used.',
+        changes: 'Looked at for the Apostolic Palace\'s plaster, windows and shutters; its color carried to the palm morning; no pixels used.',
+      },
+      // The island's sound (site/src/sound/scenes/holy-cities.ts VATICAN; November 5, 2026), logged in
+      // site/public/_sound/CREDITS.md: the broadcast's audio, used at Jack's call (not under a free licence).
+      {
+        work: '13 April 2025 Celebration of Palm Sunday | Cardinal Leonardo Sandri (Vatican News, YouTube)',
+        workUrl: 'https://www.youtube.com/watch?v=WDvWoWUmnX0',
+        by: 'Vatican Media',
+        notice: '© Dicastero per la Comunicazione, Vatican Media',
+        changes: 'The square\'s sound: two minutes of the choir during the procession and 83 s of the crowd before the Mass, from the broadcast\'s audio, high-passed, the chant as the square\'s loudspeakers and colonnade gave it back (above 7.5 kHz gone, an echo), looped.',
       },
     ],
     refs: [
@@ -466,7 +665,7 @@ export const COLOPHON: Group[] = [
         work: 'USGS 3DEP 1 m DEM, project WY_GrandTetonNP_D22 (published 2025-01-23; lidar flown 2022-09-23)',
         by: 'U.S. Geological Survey',
         licence: 'Public domain',
-        changes: 'The bare earth of the river bend and the creek; the riverbed under the water is modelled, since the DEM is flattened over the river.',
+        changes: 'The bare earth of the river bend and the creek; the riverbed under the water is modeled, since the DEM is flattened over the river.',
       },
       {
         work: 'USGS 3DEP lidar point cloud WY_GrandTetonNP_D22 (published 2025-01-14; flown 2022-09-23)',
@@ -478,7 +677,7 @@ export const COLOPHON: Group[] = [
         work: 'NAIP 2022, 0.6 m, four bands, via Microsoft Planetary Computer',
         by: 'USDA FSA',
         licence: 'Public domain',
-        changes: 'Each tree\'s kind, and the ground\'s masks (sage, bare ground, tracks, gravel, wet channel, willows), from 19 July 2022.',
+        changes: 'Each tree\'s kind, and the ground\'s masks (sage, bare ground, tracks, gravel, wet channel, willows), from July 19, 2022.',
       },
       {
         work: 'ESA WorldCover 10 m 2021 v200, tile N42W111',
@@ -506,29 +705,29 @@ export const COLOPHON: Group[] = [
       },
       {
         work: 'USGS NWIS daily values, discharge: Spread Creek near Moran (13012500) and Pacific Creek at Moran (13011500)',
-        workUrl: 'https://waterservices.usgs.gov/nwis/',
+        workUrl: 'https://waterservices.usgs.gov/docs/dv-service/',
         by: 'U.S. Geological Survey',
         licence: 'Public domain',
-        changes: 'Spread Creek\'s flow on 11 August 2025, modelled from its old record and Pacific Creek\'s: 26.0 cfs. The creek has had no gauge since 1993.',
+        changes: 'Spread Creek\'s flow on August 11, 2025, modeled from its old record and Pacific Creek\'s: 26.0 cfs. The creek has had no gauge since 1993.',
       },
       {
         work: 'USGS NWIS instantaneous values and channel measurements: Snake River near Moran, Pacific Creek at Moran, Buffalo Fork above Lava Creek, Snake River at Moose',
-        workUrl: 'https://waterservices.usgs.gov/nwis/',
+        workUrl: 'https://waterservices.usgs.gov/docs/instantaneous-values/',
         by: 'U.S. Geological Survey',
         licence: 'Public domain',
-        changes: 'The river bend\'s discharge at Jack\'s minute, 16:08 MDT on 8 August 2025: 2,235 cfs, summed over the gauges upstream.',
+        changes: 'The river bend\'s discharge at Jack\'s minute, 16:08 MDT on August 8, 2025: 2,235 cfs, summed over the gauges upstream.',
       },
       // IEM's disclaimer (read October 23, 2026): its materials "are in the public domain and may be used freely by anyone
       // for any lawful purpose. Attributing the Iowa Environmental Mesonet of Iowa State University would be appreciated."
       // The observations themselves are the NWS and FAA's ASOS reports, US federal data (public domain). The work's name
       // must keep starting "Iowa Environmental Mesonet": the Wyoming room's colophon finds it so.
       {
-        work: 'Iowa Environmental Mesonet, ASOS archive: Jackson Hole airport (KJAC) METARs, 8 August 2025',
+        work: 'Iowa Environmental Mesonet, ASOS archive: Jackson Hole airport (KJAC) METARs, August 8, 2025',
         workUrl: 'https://mesonet.agron.iastate.edu/request/download.phtml',
         by: 'Iowa Environmental Mesonet of Iowa State University',
         licence: 'Public domain',
         licenceUrl: 'https://mesonet.agron.iastate.edu/disclaimer.php',
-        changes: 'The cumulus base, 9,000 ft over the field; the clouds themselves are modelled.',
+        changes: 'The cumulus base, 9,000 ft over the field; the clouds themselves are modeled.',
       },
       {
         work: 'Open-Meteo historical weather API (ECMWF IFS 9 km analysis, with ERA5)',
@@ -536,7 +735,7 @@ export const COLOPHON: Group[] = [
         licence: 'CC BY 4.0',
         licenceUrl: CC_BY,
         notice: ERA5_NOTICE,
-        changes: 'The wind at the river bend at Jack\'s minute, modelled: 3.06 m/s from 291 degrees, interpolated between the hours.',
+        changes: 'The wind at the river bend at Jack\'s minute, modeled: 3.06 m/s from 291 degrees, interpolated between the hours.',
       },
       {
         work: 'Horse',
@@ -546,7 +745,7 @@ export const COLOPHON: Group[] = [
         licenceUrl: CC_BY,
         notice: 'This work is based on "Horse" by Henry S, licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).',
         changes:
-          'The riders\' horses carry its western saddle, bridle, mane and tail; its own body and walk clip are kept as the first horse: decimated, recoloured per horse and set to 1.52 m at the withers.',
+          'The riders\' horses carry its western saddle, bridle, mane and tail; its own body and walk clip are kept as the first horse: decimated, recolored per horse and set to 1.52 m at the withers.',
       },
       {
         work: 'Horse_walking',
@@ -557,12 +756,12 @@ export const COLOPHON: Group[] = [
         notice:
           'This work is based on "Horse_walking" by majidakbarimoganjogi, licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).',
         changes:
-          'The riders\' horses: its body and walk clip, decimated, recoloured per horse (a tobiano drawn for the paint), the tail let down to hang, set to 1.52 m at the withers.',
+          'The riders\' horses: its body and walk clip, decimated, recolored per horse (a tobiano drawn for the paint), the tail let down to hang, set to 1.52 m at the withers.',
       },
       {
         ...MAKEHUMAN_BASE,
         work: 'MakeHuman hm08 base mesh and macro targets',
-        changes: 'The riders\' bodies, made and rigged with MPFB 2.0.17 (Joel Palmius and the MakeHuman team), recoloured, decimated and seated in the saddle.',
+        changes: 'The riders\' bodies, made and rigged with MPFB 2.0.17 (Joel Palmius and the MakeHuman team), recolored, decimated and seated in the saddle.',
       },
       {
         work: 'MakeHuman system assets pack (released September 2020)',
@@ -570,7 +769,7 @@ export const COLOPHON: Group[] = [
         by: 'Data Collection AB, Joel Palmius and Jonas Hauquier',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'The riders\' shirt and jeans, boots, eyebrows, eyes and hair, recoloured per rider and decimated.',
+        changes: 'The riders\' shirt and jeans, boots, eyebrows, eyes and hair, recolored per rider and decimated.',
       },
       {
         work: 'Realistic Animated Elk 3D Model',
@@ -579,7 +778,16 @@ export const COLOPHON: Group[] = [
         licence: 'CC BY 4.0',
         licenceUrl: CC_BY,
         notice: '"Realistic Animated Elk 3D Model" by WildMesh 3D, licensed under CC BY 4.0.',
-        changes: 'A rigged bull elk: its body, head, eyes and antlers and four of its clips; its colour maps packed into one atlas.',
+        changes: 'A rigged bull elk: its body, head, eyes and antlers and four of its clips; its color maps packed into one atlas.',
+      },
+      {
+        work: 'animated EAGLE',
+        workUrl: 'https://sketchfab.com/3d-models/animated-eagle-8fb150270adb45aa9653e857f3fa351b',
+        by: 'Asim3d',
+        licence: 'CC BY 4.0',
+        licenceUrl: CC_BY,
+        notice: '"animated EAGLE" by Asim3d, licensed under CC BY 4.0.',
+        changes: 'A rigged bald eagle: its mesh, rig and one cycle of its flapping clip; its color map as WebP.',
       },
       {
         work: 'Bark Willow 02',
@@ -587,7 +795,7 @@ export const COLOPHON: Group[] = [
         by: 'Charlotte Baglioni',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'The grove\'s bark, worn by the trunks and limbs, greyed and darkened to the cottonwood trunks in Jack\'s photograph.',
+        changes: 'The grove\'s bark, worn by the trunks and limbs, grayed and darkened to the cottonwood trunks in Jack\'s photograph.',
       },
       // The island's sound (site/src/sound/scenes/wyoming.ts), five Freesound recordings, logged in
       // site/public/_sound/CREDITS.md. Each was cut to its steadiest stretch, its rumble high-passed out, and looped.
@@ -621,7 +829,7 @@ export const COLOPHON: Group[] = [
         by: 'Danjocross',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'The sage, with meadowlarks: 40 s cut from it, high-passed and looped.',
+        changes: 'The sage, with meadowlarks: 40 s cut from it, high-passed, its insects\' chirping and buzz (3.3 to 7.2 kHz) taken down, and looped.',
       },
       {
         work: 'Wind in the bush, Kitt Peak',
@@ -631,9 +839,61 @@ export const COLOPHON: Group[] = [
         licenceUrl: CC0,
         changes: 'The open wind, heard from high over the island: 40 s cut from it, high-passed and looped.',
       },
+      // The island by where the eye is (site/src/sound/scenes/wyoming-zones.ts; November 6, 2026), logged in
+      // site/public/_sound/CREDITS.md: the grasshoppers in the sage and a raven far off.
+      {
+        work: 'Grasshopper wing snaps clicks KAMLOOPS 100824.flac and Grasshopper wing clicks snaps hot BADLANDS AB 190818.flac',
+        workUrl: 'https://freesound.org/s/573934/',
+        by: 'TRP',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'A grasshopper flying up out of the sage now and then, near the eye: nine flights and snaps cut from the two (the second, https://freesound.org/s/573935/), high-passed.',
+      },
+      {
+        work: 'Common Raven - Yellowstone National Park',
+        workUrl: 'https://freesound.org/s/519591/',
+        by: 'Nivatius',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'A raven\'s croak far off every minute or few: four cut from it, high-passed.',
+      },
+      // The riders' and the elk's sounds (site/src/sound/scenes/wyoming-emitters.ts; November 5, 2026), logged in
+      // site/public/_sound/CREDITS.md: three Freesound recordings and three of Yellowstone's (public domain).
+      {
+        work: 'sfx-horse-steps-1.wav',
+        workUrl: 'https://freesound.org/s/159498/',
+        by: 'davilca',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'The riders\' hooves: twelve footfalls cut from it, each played as a horse\'s hoof lands.',
+      },
+      {
+        work: 'G38-16-Four Horse Snorts.wav and horse snort.wav',
+        workUrl: 'https://freesound.org/s/437111/',
+        by: 'craigsmith and bruno.auzet',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'A horse\'s snort now and then: five cut from the two recordings (the second, https://freesound.org/s/538697/).',
+      },
+      {
+        work: 'Horse Eating',
+        workUrl: 'https://freesound.org/s/365138/',
+        by: 'gibarroule',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'The elk grazing, grass torn and chewed, heard close: 25 s cut from it, high-passed and looped.',
+      },
+      {
+        work: 'Elk Calf; Elk Bugle One; Elk Bugle Two (Yellowstone sound library)',
+        workUrl: 'https://www.nps.gov/yell/learn/photosmultimedia/sounds-elk.htm',
+        by: 'NPS / Shan Burson; NPS / Neal Herbert',
+        licence: 'Public domain (US National Park Service)',
+        licenceUrl: 'https://www.nps.gov/aboutus/disclaimer.htm',
+        changes: 'The herd\'s soft calls, three cut from the calf\'s; and the bull\'s bugle, rare, three cut from the two bugles.',
+      },
     ],
     refs: [
-      'Chow, 1959: Manning\'s roughness for the modelled riverbed',
+      'Chow, 1959: Manning\'s roughness for the modeled riverbed',
       'Engelund, 1974, and Ikeda, 1984: scour toward the outside of a bend',
       'Espy\'s estimate of the lifting condensation level',
       'Alex Vlachos, "Water Flow in Portal 2", SIGGRAPH 2010 talk',
@@ -653,7 +913,7 @@ export const COLOPHON: Group[] = [
         by: 'Dario Barresi, James Ray Cock, Jenelle van Heerden',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'Australia: the limestone of the cliffs, the stacks and the cut faces, and the rock\'s grain. Elevation: the faces of the steepest rock.',
+        changes: 'Australia: the limestone of the cliffs, the stacks and the cut faces, and the rock\'s grain. Hallstatt: the faces of the steepest rock.',
       },
       {
         work: 'Worn Rock Natural 01',
@@ -661,7 +921,7 @@ export const COLOPHON: Group[] = [
         by: 'Dimitrios Savva, Rob Tuytel',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'Australia: the stacks\' pits, the blocks\' grain and the cliff\'s grain. Arrakis: the stone\'s relief and tone. Elevation: the cobble.',
+        changes: 'Australia: the stacks\' pits, the blocks\' grain and the cliff\'s grain. Mallorca: the stone\'s relief and tone. Hallstatt: the cobble.',
       },
       {
         work: 'Brown Mud Leaves 01',
@@ -677,7 +937,7 @@ export const COLOPHON: Group[] = [
         by: 'Charlotte Baglioni',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'Australia: the heath, in the alternative texture set. Elevation: the grass.',
+        changes: 'Australia: the heath, in the alternative texture set. Hallstatt: the grass.',
       },
       {
         work: 'Sand 03',
@@ -693,7 +953,7 @@ export const COLOPHON: Group[] = [
         by: 'Amal Kumar',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'Arrakis: the cliffs\' and the gentle ground\'s relief and tone. Elevation: the cliffs.',
+        changes: 'Mallorca: the cliffs\' and the gentle ground\'s relief and tone. Hallstatt: the cliffs.',
       },
       {
         work: 'Snow 02',
@@ -701,7 +961,7 @@ export const COLOPHON: Group[] = [
         by: 'Rob Tuytel',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'Abisko: the land\'s close snow grain, from its normal map, high-passed and Gaussianised for stochastic tiling. Elevation: the snow.',
+        changes: 'Abisko: the land\'s close snow grain, from its normal map, high-passed and Gaussianized for stochastic tiling. Hallstatt: the snow.',
       },
     ],
   },

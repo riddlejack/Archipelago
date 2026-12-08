@@ -1,0 +1,512 @@
+[
+  {
+    "id": "islands-enter-during-intro",
+    "what": "Enter clicked while the intro film still plays: the descent should be seen and end on the photograph",
+    "net": [{"match":"/photography/abisko/(\\?.*)?$","abort":true}],
+    "steps": [
+      {"goto":"/lab/islands/?island=abisko&intro=film&introstart=now"},
+      {"waitFor":"window.__intro && __intro.state() && __intro.state().up && __intro.state().phase === 'play' && __islandsPage.state().up","timeout":90000,"every":30},
+      {"click":".room__enter"},
+      {"wait":1500},
+      {"assert":"(() => { const il = document.querySelector('#island > [data-intro]'); return !il || +getComputedStyle(il).opacity < 0.05; })()","as":"the film is not over the descent 1.5 s after Enter"},
+      {"wait":3500},
+      {"assert":"[...document.querySelectorAll('#island > img')].some((i) => i.style.opacity === '1')","as":"the photograph is up 5 s after Enter"},
+      {"eval":"(({ eye, flying, locked }) => ({ eye, flying, locked }))(__island.pose())","as":"pose"},
+      {"shot":"end"}
+    ]
+  },
+  {
+    "id": "islands-enter-control",
+    "what": "control: Enter on a live island with no intro ends on the photograph",
+    "net": [{"match":"/photography/abisko/(\\?.*)?$","abort":true}],
+    "steps": [
+      {"goto":"/lab/islands/?island=abisko"},
+      {"waitFor":"document.documentElement.hasAttribute('data-live')","timeout":60000},
+      {"wait":1500},
+      {"click":".room__enter"},
+      {"wait":5000},
+      {"assert":"[...document.querySelectorAll('#island > img')].some((i) => i.style.opacity === '1')","as":"the photograph is up 5 s after Enter"}
+    ]
+  },
+  {
+    "id": "islands-resize-while-poster",
+    "what": "a resize while the poster covers the load: the live island should come up without data-fallback",
+    "net": [{"match":"_islands/abisko/.*\\.(bin|glb|ktx2)$","delay":2500}],
+    "steps": [
+      {"goto":"/lab/islands/?island=abisko"},
+      {"waitFor":"window.__islandsFallback && __islandsFallback.state().reason === 'poster'","every":30},
+      {"viewport":[1990,1200]},
+      {"waitFor":"document.documentElement.hasAttribute('data-live')","timeout":60000},
+      {"wait":1500},
+      {"assert":"!document.documentElement.hasAttribute('data-fallback')","as":"no data-fallback on the live island"},
+      {"eval":"[...document.querySelectorAll('.keys')].map((e) => getComputedStyle(e).opacity)","as":"keysOpacity"}
+    ]
+  },
+  {
+    "id": "islands-resize-control",
+    "what": "control: the same load without the resize",
+    "net": [{"match":"_islands/abisko/.*\\.(bin|glb|ktx2)$","delay":2500}],
+    "steps": [
+      {"goto":"/lab/islands/?island=abisko"},
+      {"waitFor":"window.__islandsFallback && __islandsFallback.state().reason === 'poster'","every":30},
+      {"waitFor":"document.documentElement.hasAttribute('data-live')","timeout":60000},
+      {"wait":1500},
+      {"assert":"!document.documentElement.hasAttribute('data-fallback')","as":"no data-fallback on the live island"}
+    ]
+  },
+  {
+    "id": "islands-home-then-enter",
+    "what": "R (back to the start view) then Enter 50 ms later: the descent should be visible",
+    "net": [{"match":"/photography/abisko/(\\?.*)?$","abort":true}],
+    "steps": [
+      {"goto":"/lab/islands/?island=abisko"},
+      {"waitFor":"document.documentElement.hasAttribute('data-live')","timeout":60000},
+      {"wait":1500},
+      {"key":"r","code":"KeyR","vk":82},
+      {"wait":50},
+      {"key":"Enter","code":"Enter","vk":13},
+      {"wait":1500},
+      {"assert":"+getComputedStyle(document.querySelector('#island')).opacity > 0.95","as":"the island is visible during the descent"}
+    ]
+  },
+  {
+    "id": "australia-sea-reentry",
+    "what": "a jump out of the open sea to above the plan, then back down to the plan: the sea should not show over it",
+    "steps": [
+      {"goto":"/photography/australia/?tier=0"},
+      {"wait":3000},
+      {"eval":"window.__y0 = document.querySelector('[data-au-slot=\"library-plan\"] [data-plan-stage]').getBoundingClientRect().top + scrollY"},
+      {"scrollTo":"__y0 + 2.2 * innerHeight"},
+      {"wait":1500},
+      {"scrollTo":"__y0 - 1.3 * innerHeight"},
+      {"wait":1000},
+      {"scrollTo":"__y0 - 0.8 * innerHeight"},
+      {"eval":"new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => { const h = document.querySelector('.au-water'); r({ vis: h.style.visibility, op: h.style.opacity, iris: window.__water && __water.iris, rail: document.querySelector('.rail').style.opacity }); })))","as":"after2frames"},
+      {"shot":"t0"},
+      {"assert":"document.querySelector('.au-water').style.visibility === 'hidden'","as":"the sea is hidden above the plan"},
+      {"assert":"document.querySelector('.rail').style.opacity !== '0'","as":"the rail is up"}
+    ]
+  },
+  {
+    "id": "australia-sea-fresh",
+    "what": "control: the same place reached from a fresh load",
+    "steps": [
+      {"goto":"/photography/australia/?tier=0"},
+      {"wait":3000},
+      {"eval":"window.__y0 = document.querySelector('[data-au-slot=\"library-plan\"] [data-plan-stage]').getBoundingClientRect().top + scrollY"},
+      {"scrollTo":"__y0 - 1.3 * innerHeight"},
+      {"wait":1000},
+      {"scrollTo":"__y0 - 0.8 * innerHeight"},
+      {"wait":50},
+      {"assert":"document.querySelector('.au-water').style.visibility === 'hidden'","as":"the sea is hidden above the plan"}
+    ]
+  },
+  {
+    "id": "abisko-call-in-dusk",
+    "what": "landing in the dusk gap above the ending: 'Click the ice' should not be held where there is no ice",
+    "steps": [
+      {"goto":"/photography/abisko/?tier=0&ghost=off"},
+      {"wait":3000},
+      {"scrollTo":"document.querySelector('#ending').getBoundingClientRect().top + scrollY"},
+      {"wait":1000},
+      {"scrollTo":"document.querySelector('.ground-gap:has(+ #ending)').getBoundingClientRect().top + scrollY - 0.1 * innerHeight"},
+      {"wait":3000},
+      {"eval":"(() => { const c = document.querySelector('[data-ice-call]'); return { op: c.style.opacity, pos: c.style.position, panel: c.hasAttribute('data-panel'), iceK: window.__ice && __ice.state().k }; })()","as":"call"},
+      {"shot":"dusk"},
+      {"assert":"+getComputedStyle(document.querySelector('[data-ice-call]')).opacity < 0.05","as":"the call is not showing over the dusk"}
+    ]
+  },
+  {
+    "id": "abisko-call-midday-jump",
+    "what": "a jump to the dogs (recorder, reload, hash): the call is not over the rows; it stays in the ice's section (Jack, November 5: \"I don't want it to chase you as you scroll\")",
+    "steps": [
+      {"goto":"/photography/abisko/?tier=0&ghost=off"},
+      {"wait":3000},
+      {"scrollTo":"document.querySelector('#day > .visit__label--sub:has(+ [data-team])').getBoundingClientRect().top + scrollY - 0.15 * innerHeight"},
+      {"wait":8000},
+      {"eval":"(() => { const c = document.querySelector('[data-ice-call]'); const g = c.closest('.ground-gap'); const r = c.getBoundingClientRect(), b = g.getBoundingClientRect(); return { op: getComputedStyle(c).opacity, pos: getComputedStyle(c).position, panel: c.hasAttribute('data-panel'), top: Math.round(r.top), bottom: Math.round(r.bottom), gapTop: Math.round(b.top), gapBottom: Math.round(b.bottom) }; })()","as":"call"},
+      {"shot":"jump"},
+      {"assert":"(() => { const c = document.querySelector('[data-ice-call]'); const g = c.closest('.ground-gap'); const r = c.getBoundingClientRect(), b = g.getBoundingClientRect(); const seen = +getComputedStyle(c).opacity > 0.05 && r.bottom > 0 && r.top < innerHeight; return getComputedStyle(c).position !== 'fixed' && !c.hasAttribute('data-panel') && (!seen || (r.top >= b.top - 1 && r.bottom <= b.bottom + 1)); })()","as":"the call is not over the rows 8 s after the jump"}
+    ]
+  },
+  {
+    "id": "abisko-call-glide-control",
+    "what": "control: the chapter card's glide to the dogs: the call is not over the rows",
+    "steps": [
+      {"goto":"/photography/abisko/?tier=0&ghost=off"},
+      {"wait":3000},
+      {"click":"a.chapters__link[data-chapter=\"dogs\"]"},
+      {"wait":5000},
+      {"assert":"(() => { const c = document.querySelector('[data-ice-call]'); const g = c.closest('.ground-gap'); const r = c.getBoundingClientRect(), b = g.getBoundingClientRect(); const seen = +getComputedStyle(c).opacity > 0.05 && r.bottom > 0 && r.top < innerHeight; return getComputedStyle(c).position !== 'fixed' && !c.hasAttribute('data-panel') && (!seen || (r.top >= b.top - 1 && r.bottom <= b.bottom + 1)); })()","as":"the call is not over the rows after the glide"}
+    ]
+  },
+  {
+    "id": "abisko-call-scrolled-in",
+    "what": "control: scrolled down into the day by the visitor: the call comes up and stays while they rest there",
+    "steps": [
+      {"goto":"/photography/abisko/?tier=0&ghost=off"},
+      {"wait":3000},
+      {"scrollTo":"document.querySelector('[data-ice-call]').closest('.ground-gap').getBoundingClientRect().top + scrollY - 0.8 * innerHeight"},
+      {"wait":1500},
+      {"eval":"window.__callMax = 0; (function f() { __callMax = Math.max(__callMax, +getComputedStyle(document.querySelector('[data-ice-call]')).opacity); requestAnimationFrame(f); })(), true"},
+      {"gesture":2400,"speed":1500},
+      {"poll":"+getComputedStyle(document.querySelector('[data-ice-call]')).opacity","every":500,"for":5000,"as":"opacity"},
+      {"eval":"({ max: __callMax, y: scrollY, pos: document.querySelector('[data-ice-call]').style.position })","as":"end"},
+      {"assert":"__callMax > 0.95","as":"the call came up"},
+      {"assert":"+getComputedStyle(document.querySelector('[data-ice-call]')).opacity > 0.95","as":"still up while the visitor rests in the day"}
+    ]
+  },
+  {
+    "id": "abisko-call-fast-fling",
+    "what": "a fast fling down through the ice's section into the photographs: on every frame the call is in its section or unseen, never fixed over the page, never on a card (Jack, November 5: \"I want that text to only live where we intended it to live at the top of that ice section\")",
+    "steps": [
+      {"goto":"/photography/abisko/?tier=0&ghost=off"},
+      {"wait":3000},
+      {"scrollTo":"document.querySelector('[data-ice-call]').closest('.ground-gap').getBoundingClientRect().top + scrollY - 0.8 * innerHeight"},
+      {"wait":1500},
+      {"eval":"window.__callBad = []; window.__callSeen = 0; (function f() { const ok = (() => { const c = document.querySelector('[data-ice-call]'); const g = c.closest('.ground-gap'); const r = c.getBoundingClientRect(), b = g.getBoundingClientRect(); const seen = +getComputedStyle(c).opacity > 0.05 && r.bottom > 0 && r.top < innerHeight; return getComputedStyle(c).position !== 'fixed' && !c.hasAttribute('data-panel') && (!seen || (r.top >= b.top - 1 && r.bottom <= b.bottom + 1)); })(); const c = document.querySelector('[data-ice-call]'); if (+getComputedStyle(c).opacity > 0.05) __callSeen++; if (!ok && __callBad.length < 5) __callBad.push([(() => { const c = document.querySelector('[data-ice-call]'); const g = c.closest('.ground-gap'); const r = c.getBoundingClientRect(), b = g.getBoundingClientRect(); return { op: getComputedStyle(c).opacity, pos: getComputedStyle(c).position, panel: c.hasAttribute('data-panel'), top: Math.round(r.top), bottom: Math.round(r.bottom), gapTop: Math.round(b.top), gapBottom: Math.round(b.bottom) }; })(), Math.round(scrollY)]); requestAnimationFrame(f); })(), true"},
+      {"gesture":4000,"speed":6000},
+      {"wait":4000},
+      {"eval":"({ bad: __callBad, seenFrames: __callSeen, end: (() => { const c = document.querySelector('[data-ice-call]'); const g = c.closest('.ground-gap'); const r = c.getBoundingClientRect(), b = g.getBoundingClientRect(); return { op: getComputedStyle(c).opacity, pos: getComputedStyle(c).position, panel: c.hasAttribute('data-panel'), top: Math.round(r.top), bottom: Math.round(r.bottom), gapTop: Math.round(b.top), gapBottom: Math.round(b.bottom) }; })(), y: Math.round(scrollY) })","as":"fling"},
+      {"shot":"after"},
+      {"assert":"__callBad.length === 0","as":"on every frame the call is in its section or unseen"},
+      {"assert":"(() => { const c = document.querySelector('[data-ice-call]'); const g = c.closest('.ground-gap'); const r = c.getBoundingClientRect(), b = g.getBoundingClientRect(); const seen = +getComputedStyle(c).opacity > 0.05 && r.bottom > 0 && r.top < innerHeight; return getComputedStyle(c).position !== 'fixed' && !c.hasAttribute('data-panel') && (!seen || (r.top >= b.top - 1 && r.bottom <= b.bottom + 1)); })()","as":"4 s after the fling the call is not over the photographs"}
+    ]
+  },
+  {
+    "id": "abisko-call-fast-fling-reduced",
+    "what": "the same fling under reduced motion, where the call is in the page above the gap's foot: never held over the photographs",
+    "steps": [
+      {"media":"reduce"},
+      {"goto":"/photography/abisko/?tier=0&ghost=off"},
+      {"wait":3000},
+      {"scrollTo":"document.querySelector('[data-ice-call]').closest('.ground-gap').getBoundingClientRect().top + scrollY - 0.8 * innerHeight"},
+      {"wait":1500},
+      {"eval":"window.__callBad = []; window.__callSeen = 0; (function f() { const ok = (() => { const c = document.querySelector('[data-ice-call]'); const g = c.closest('.ground-gap'); const r = c.getBoundingClientRect(), b = g.getBoundingClientRect(); const seen = +getComputedStyle(c).opacity > 0.05 && r.bottom > 0 && r.top < innerHeight; return getComputedStyle(c).position !== 'fixed' && !c.hasAttribute('data-panel') && (!seen || (r.top >= b.top - 1 && r.bottom <= b.bottom + 1)); })(); const c = document.querySelector('[data-ice-call]'); if (+getComputedStyle(c).opacity > 0.05) __callSeen++; if (!ok && __callBad.length < 5) __callBad.push([(() => { const c = document.querySelector('[data-ice-call]'); const g = c.closest('.ground-gap'); const r = c.getBoundingClientRect(), b = g.getBoundingClientRect(); return { op: getComputedStyle(c).opacity, pos: getComputedStyle(c).position, panel: c.hasAttribute('data-panel'), top: Math.round(r.top), bottom: Math.round(r.bottom), gapTop: Math.round(b.top), gapBottom: Math.round(b.bottom) }; })(), Math.round(scrollY)]); requestAnimationFrame(f); })(), true"},
+      {"gesture":4000,"speed":6000},
+      {"wait":4000},
+      {"eval":"({ bad: __callBad, seenFrames: __callSeen, end: (() => { const c = document.querySelector('[data-ice-call]'); const g = c.closest('.ground-gap'); const r = c.getBoundingClientRect(), b = g.getBoundingClientRect(); return { op: getComputedStyle(c).opacity, pos: getComputedStyle(c).position, panel: c.hasAttribute('data-panel'), top: Math.round(r.top), bottom: Math.round(r.bottom), gapTop: Math.round(b.top), gapBottom: Math.round(b.bottom) }; })(), y: Math.round(scrollY) })","as":"fling"},
+      {"shot":"after"},
+      {"assert":"__callBad.length === 0","as":"on every frame the call is in its section or unseen"},
+      {"assert":"(() => { const c = document.querySelector('[data-ice-call]'); const g = c.closest('.ground-gap'); const r = c.getBoundingClientRect(), b = g.getBoundingClientRect(); const seen = +getComputedStyle(c).opacity > 0.05 && r.bottom > 0 && r.top < innerHeight; return getComputedStyle(c).position !== 'fixed' && !c.hasAttribute('data-panel') && (!seen || (r.top >= b.top - 1 && r.bottom <= b.bottom + 1)); })()","as":"4 s after the fling the call is not over the photographs"}
+    ]
+  },
+  {
+    "id": "wyoming-hash",
+    "what": "/photography/wyoming/#fire: the page stays at the fire (Jack, November 5: the hash is there so a copied link lands there)",
+    "steps": [
+      {"goto":"/photography/wyoming/#fire"},
+      {"eval":"({ y: Math.round(scrollY), fire: Math.round(document.querySelector('#fire').getBoundingClientRect().top + scrollY) })","as":"atLoad"},
+      {"waitFor":"document.querySelector('.room[data-room=\"wyoming\"]')?.dataset.wy","timeout":20000},
+      {"wait":1500},
+      {"eval":"({ y: Math.round(scrollY), wy: document.querySelector('.room[data-room=\"wyoming\"]').dataset.wy })","as":"after"},
+      {"assert":"Math.abs(scrollY - (document.querySelector('#fire').getBoundingClientRect().top + scrollY)) < 50","as":"still at #fire after the room starts"}
+    ]
+  },
+  {
+    "id": "wyoming-hash-then-top",
+    "what": "after a hash arrival, back at the top: the room is at its cover again (the next scroll plays the film)",
+    "steps": [
+      {"goto":"/photography/wyoming/#fire"},
+      {"waitFor":"document.querySelector('.room[data-room=\"wyoming\"]')?.dataset.wy","timeout":20000},
+      {"wait":1500},
+      {"scrollTo":"0"},
+      {"waitFor":"document.querySelector('.room[data-room=\"wyoming\"]')?.dataset.wy === 'cover'","timeout":20000,"as":"coverMs"},
+      {"eval":"({ y: scrollY, wy: document.querySelector('.room[data-room=\"wyoming\"]').dataset.wy, shade: document.querySelector('[data-sitebar]')?.dataset.shade })","as":"atTop"},
+      {"assert":"document.querySelector('.room[data-room=\"wyoming\"]').dataset.wy === 'cover' && scrollY === 0","as":"at its cover at the top"}
+    ]
+  },
+  {
+    "id": "wyoming-top-control",
+    "what": "control: the room's own address starts at its cover",
+    "steps": [
+      {"goto":"/photography/wyoming/"},
+      {"waitFor":"document.querySelector('.room[data-room=\"wyoming\"]')?.dataset.wy === 'cover'","timeout":30000},
+      {"wait":1000},
+      {"assert":"scrollY === 0","as":"at the top"}
+    ]
+  },
+  {
+    "id": "wyoming-cover-after-free",
+    "what": "reduced motion: scroll during loading (free), back to the top: the site bar's words should be back on the cover",
+    "steps": [
+      {"media":"reduce"},
+      {"goto":"/photography/wyoming/"},
+      {"waitFor":"document.querySelector('.room[data-room=\"wyoming\"]')?.dataset.wy === 'loading'","every":20,"timeout":60000},
+      {"scrollTo":"1500"},
+      {"waitFor":"document.querySelector('.room[data-room=\"wyoming\"]')?.dataset.wy === 'free'","timeout":30000},
+      {"scrollTo":"0"},
+      {"wait":1000},
+      {"eval":"({ wy: document.querySelector('.room[data-room=\"wyoming\"]').dataset.wy, shade: document.querySelector('[data-sitebar]')?.dataset.shade })","as":"atTop"},
+      {"shot":"top"},
+      {"assert":"document.querySelector('[data-sitebar]')?.dataset.shade !== 'on'","as":"the site bar is not shaded on the cover"}
+    ]
+  },
+  {
+    "id": "wyoming-cover-control",
+    "what": "control: a fresh load at the cover under reduced motion",
+    "steps": [
+      {"media":"reduce"},
+      {"goto":"/photography/wyoming/"},
+      {"wait":6000},
+      {"assert":"document.querySelector('[data-sitebar]')?.dataset.shade !== 'on'","as":"the site bar is not shaded on the cover"}
+    ]
+  },
+  {
+    "id": "elevation-jump-during-glide",
+    "what": "a jump while the climb's end glide runs: the page should stay where it was sent",
+    "steps": [
+      {"goto":"/photography/elevation/?tier=0"},
+      {"wait":3000},
+      {"scrollTo":"(() => { const s = __night.state(); return s.bandTop + s.duskH + 20; })()"},
+      {"waitFor":"__night.climb && __night.climb.state().zone === 'climb'","timeout":15000},
+      {"eval":"window.__y1 = scrollY"},
+      {"waitFor":"Math.abs(scrollY - __y1) > 50","timeout":20000,"every":20,"as":"glideStartedMs"},
+      {"eval":"(scrollTo({ top: __y1 - 1500, behavior: 'instant' }), new Promise((r) => { let n = 0; const f = () => (++n < 10 ? requestAnimationFrame(f) : r(Math.round(scrollY - (__y1 - 1500)))); requestAnimationFrame(f); }))","as":"offAfter10Frames"},
+      {"assert":"Math.abs(scrollY - (__y1 - 1500)) < 50","as":"the jump held"}
+    ]
+  },
+  {
+    "id": "arrakis-rail-after-resize",
+    "what": "a resize while the greening's wet edge is under the rail: no rail line should keep the split fill",
+    "steps": [
+      {"goto":"/photography/arrakis/?tier=0"},
+      {"wait":3000},
+      {"eval":"(async () => { const gap = document.querySelector('section#mallorca').previousElementSibling; const top = gap.getBoundingClientRect().top + scrollY; const raf = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); for (let y = top - 1200; y < top + gap.offsetHeight + 1200; y += 40) { scrollTo({ top: y, behavior: 'instant' }); await raf(); if (document.querySelector('.room[data-room=\"sand-to-sea\"] .rail .sts-gsplit')) return Math.round(y); } return null; })()","as":"edgeUnderRailAt"},
+      {"viewport":[900,1200]},
+      {"wait":500},
+      {"scrollTo":"document.querySelector('section#cinque-terre').getBoundingClientRect().top + scrollY"},
+      {"wait":500},
+      {"viewport":[2000,1200]},
+      {"wait":1000},
+      {"eval":"[...document.querySelectorAll('.rail .sts-gsplit, .rail .sts-split')].map((e) => e.className)","as":"stuck"},
+      {"assert":"document.querySelectorAll('.rail .sts-gsplit, .rail .sts-split').length === 0","as":"no split fill left on the rail"}
+    ]
+  },
+  {
+    "id": "islands-enter-key-during-intro",
+    "what": "the Enter key while the intro film plays: film gone, the descent seen, the rig held under it",
+    "net": [{"match":"/photography/abisko/(\\?.*)?$","abort":true}],
+    "steps": [
+      {"goto":"/lab/islands/?island=abisko&intro=film&introstart=now"},
+      {"waitFor":"window.__intro && __intro.state() && __intro.state().up && __intro.state().phase === 'play' && __islandsPage.state().up","timeout":90000,"every":30},
+      {"key":"Enter","code":"Enter","vk":13},
+      {"wait":1500},
+      {"assert":"(() => { const il = document.querySelector('#island > [data-intro]'); return !il || +getComputedStyle(il).opacity < 0.05; })()","as":"film gone 1.5 s after Enter"},
+      {"wait":3500},
+      {"assert":"[...document.querySelectorAll('#island > img')].some((i) => i.style.opacity === '1')","as":"photograph up"},
+      {"assert":"__island.pose().locked === true","as":"rig locked under the held descent"}
+    ]
+  },
+  {
+    "id": "islands-match-during-intro",
+    "what": "About's match flown while the intro film plays: the island answers the hand afterwards",
+    "steps": [
+      {"goto":"/lab/islands/?island=abisko&intro=film&introstart=now"},
+      {"waitFor":"window.__intro && __intro.state() && __intro.state().up && __intro.state().phase === 'play' && __islandsPage.state().up","timeout":90000,"every":30},
+      {"wait":500},
+      {"eval":"__about.open('abisko')"},
+      {"wait":300},
+      {"eval":"__about.match()"},
+      {"wait":3000},
+      {"eval":"__about.back()"},
+      {"eval":"__about.close()"},
+      {"wait":1500},
+      {"assert":"__island.pose().locked === false","as":"rig unlocked after the match"},
+      {"assert":"!document.querySelector('#island > [data-intro]')","as":"film gone"},
+      {"assert":"document.documentElement.hasAttribute('data-live')","as":"data-live"}
+    ]
+  },
+  {
+    "id": "islands-strip-click-not-live",
+    "what": "a click in the island strip is not a press on See it live",
+    "steps": [
+      {"goto":"/lab/islands/?island=abisko"},
+      {"waitFor":"document.documentElement.hasAttribute('data-live')","timeout":60000},
+      {"eval":"sessionStorage.removeItem('islands-live')"},
+      {"click":"[data-room-link=\"wyoming\"]"},
+      {"wait":800},
+      {"eval":"sessionStorage.getItem('islands-live')","as":"stored"},
+      {"assert":"sessionStorage.getItem('islands-live') !== '1'","as":"the strip's click stored no live choice"}
+    ]
+  },
+  {
+    "id": "islands-eye-with-intro",
+    "what": "a copied view (?eye=) on a first visit that would get the intro: the island opens on that view",
+    "steps": [
+      {"goto":"/lab/islands/?island=abisko&intro=film&introstart=now&eye=abisko_12,4,45_h20_p-8_f32"},
+      {"waitFor":"document.documentElement.hasAttribute('data-live')","timeout":90000,"as":"liveMs"},
+      {"wait":1500},
+      {"eval":"(({ eye, locked }) => ({ eye, locked }))(__island.pose())","as":"pose"},
+      {"eval":"__intro.state()","as":"intro"},
+      {"assert":"(() => { const e = __island.pose().eye; return Math.hypot(e[0] - 12, e[2] - 45) < 3; })()","as":"the eye is at the copied view"}
+    ]
+  },
+  {
+    "id": "islands-eye-control",
+    "what": "control: the same view link with no intro",
+    "steps": [
+      {"goto":"/lab/islands/?island=abisko&eye=abisko_12,4,45_h20_p-8_f32"},
+      {"waitFor":"document.documentElement.hasAttribute('data-live')","timeout":90000},
+      {"wait":1500},
+      {"eval":"(({ eye }) => ({ eye }))(__island.pose())","as":"pose"},
+      {"assert":"(() => { const e = __island.pose().eye; return Math.hypot(e[0] - 12, e[2] - 45) < 3; })()","as":"the eye is at the copied view"}
+    ]
+  },
+  {
+    "id": "islands-live-during-switch",
+    "what": "'See it live' pressed while the next island's picture loads: the island comes up live",
+    "net": [{"match":"_islands/high-places/","delay":2500}],
+    "steps": [
+      {"goto":"/lab/islands/?island=abisko&adapter=swiftshader&fallback=still"},
+      {"eval":"(() => { try { sessionStorage.removeItem('islands-live'); localStorage.removeItem('islands-live'); } catch {} })()"},
+      {"goto":"/lab/islands/?island=abisko&adapter=swiftshader"},
+      {"waitFor":"window.__islandsFallback && __islandsFallback.state().reason === 'software'","timeout":30000},
+      {"wait":1500},
+      {"key":"ArrowRight","code":"ArrowRight","vk":39},
+      {"wait":300},
+      {"eval":"({ fb: __islandsFallback.state().reason, page: __islandsPage.state() })","as":"atClick"},
+      {"assert":"__islandsPage.state().running === true","as":"the press comes while the next island loads"},
+      {"click":"button[data-live]"},
+      {"waitFor":"document.documentElement.hasAttribute('data-live') && __islandsFallback.state().reason === null","timeout":60000,"as":"liveMs"},
+      {"eval":"({ fb: __islandsFallback.state().reason, live: document.documentElement.hasAttribute('data-live') })","as":"after"},
+      {"assert":"document.documentElement.hasAttribute('data-live') && __islandsFallback.state().reason === null","as":"the island is live"}
+    ]
+  },
+  {
+    "id": "islands-live-click-control",
+    "what": "control: 'See it live' on a settled picture",
+    "steps": [
+      {"goto":"/lab/islands/?island=abisko&adapter=swiftshader&fallback=still"},
+      {"eval":"(() => { try { sessionStorage.removeItem('islands-live'); localStorage.removeItem('islands-live'); } catch {} })()"},
+      {"goto":"/lab/islands/?island=abisko&adapter=swiftshader"},
+      {"waitFor":"window.__islandsFallback && __islandsFallback.state().reason === 'software'","timeout":30000},
+      {"wait":1500},
+      {"click":"button[data-live]"},
+      {"waitFor":"document.documentElement.hasAttribute('data-live') && __islandsFallback.state().reason === null","timeout":60000,"as":"liveMs"},
+      {"assert":"document.documentElement.hasAttribute('data-live') && __islandsFallback.state().reason === null","as":"the island is live"}
+    ]
+  },
+  {
+    "id": "abisko-call-dusk-band",
+    "what": "in the dusk band the call goes with the ice",
+    "steps": [
+      {"goto":"/photography/abisko/?tier=0&ghost=off"},
+      {"wait":3000},
+      {"scrollTo":"document.querySelector('#ending').getBoundingClientRect().top + scrollY"},
+      {"wait":1000},
+      {"scrollTo":"document.querySelector('.ground-gap:has(+ #ending)').getBoundingClientRect().top + scrollY - 0.25 * innerHeight"},
+      {"wait":1200},
+      {"assert":"Math.abs(+getComputedStyle(document.querySelector('[data-ice-call]')).opacity - __ice.state().k) < 0.02","as":"the call goes with the ice"}
+    ]
+  },
+  {
+    "id": "australia-opening-from-closed",
+    "what": "the ordinary way down: the iris opens from closed",
+    "steps": [
+      {"goto":"/photography/australia/?tier=0"},
+      {"wait":3000},
+      {"scrollTo":"document.querySelector('[data-au-slot=\"library-plan\"] [data-plan-stage]').getBoundingClientRect().top + scrollY - 1.5 * innerHeight"},
+      {"wait":3000},
+      {"eval":"window.__first = null; (function f() { if (document.querySelector('.au-water').style.visibility === 'visible' && window.__water && __water.iris != null) { __first = __water.iris; return; } requestAnimationFrame(f); })(), true"},
+      {"gesture":3000,"speed":3000},
+      {"wait":500},
+      {"assert":"__first !== null && __first < 0.005","as":"the first iris drawn is closed"}
+    ]
+  },
+  {
+    "id": "australia-near-then-sea",
+    "what": "near the plan, then a jump into the open sea: the sea is open at once",
+    "steps": [
+      {"goto":"/photography/australia/?tier=0"},
+      {"wait":3000},
+      {"scrollTo":"document.querySelector('[data-au-slot=\"library-plan\"] [data-plan-stage]').getBoundingClientRect().top + scrollY - 1.3 * innerHeight"},
+      {"wait":1500},
+      {"scrollTo":"(() => { const g = document.querySelectorAll('[data-ground-gap]')[1]; return g.getBoundingClientRect().top + scrollY + 0.5 * g.offsetHeight; })()"},
+      {"wait":150},
+      {"assert":"__water.iris > 0.99 && document.querySelector('.au-water').style.opacity === ''","as":"the sea is open"}
+    ]
+  },
+  {
+    "id": "wyoming-shade-film-down-up",
+    "what": "a fresh load, the film down from the cover and back up: every (state, shade) the page passes through",
+    "steps": [
+      {"goto":"/photography/wyoming/"},
+      {"eval":"(() => { const room = document.querySelector('.room[data-room=\"wyoming\"]'), bar = document.querySelector('[data-sitebar]'); const t0 = performance.now(), log = (window.__shadeLog = []); let last = ''; const rec = () => { const v = (room?.dataset.wy ?? '-') + '/' + (bar?.dataset.shade ?? '-'); if (v !== last) { last = v; log.push([Math.round(performance.now() - t0), v]); } }; rec(); new MutationObserver(rec).observe(room, { attributes: true, attributeFilter: ['data-wy'] }); new MutationObserver(rec).observe(bar, { attributes: true, attributeFilter: ['data-shade'] }); return log[0][1]; })()","as":"atLoad"},
+      {"waitFor":"document.querySelector('.room[data-room=\"wyoming\"]')?.dataset.wy === 'cover'","timeout":30000},
+      {"wait":3000},
+      {"gesture":400},
+      {"waitFor":"document.querySelector('.room[data-room=\"wyoming\"]')?.dataset.wy === 'end'","timeout":30000},
+      {"wait":3000},
+      {"scrollTo":"0"},
+      {"wait":800},
+      {"gesture":-400},
+      {"waitFor":"document.querySelector('.room[data-room=\"wyoming\"]')?.dataset.wy === 'cover'","timeout":30000},
+      {"wait":2000},
+      {"eval":"window.__shadeLog.map(([t, v]) => v).join(' > ')","as":"path"},
+      {"assert":"document.querySelector('[data-sitebar]')?.dataset.shade === 'off'","as":"back on the cover the bar is unshaded"}
+    ]
+  },
+  {
+    "id": "elevation-glide-completes",
+    "what": "held still at the top of the climb: the glide starts by itself and lands on the photograph",
+    "steps": [
+      {"goto":"/photography/elevation/?tier=0"},
+      {"wait":3000},
+      {"scrollTo":"(() => { const s = __night.state(); return s.bandTop + s.duskH + 20; })()"},
+      {"waitFor":"__night.climb && __night.climb.state().zone === 'climb'","timeout":15000},
+      {"eval":"window.__y1 = scrollY"},
+      {"waitFor":"Math.abs(scrollY - __y1) > 50","timeout":20000,"every":20,"as":"glideStartedMs"},
+      {"wait":3100},
+      {"eval":"Math.round(scrollY - __y1)","as":"travelled"},
+      {"assert":"(() => { const p = document.querySelector('[data-photo=\"hallstatt-apr-20250427-001\"]'); const a = p.closest('[data-arrive]'); const ty = a ? new DOMMatrixReadOnly(getComputedStyle(a).transform).m42 : 0; return Math.abs(p.getBoundingClientRect().top - ty) < 4; })()","as":"the glide landed on the photograph"}
+    ]
+  },
+  {
+    "id": "elevation-glide-wheel-stops",
+    "what": "a wheel during the glide stops it where the wheel left it",
+    "steps": [
+      {"goto":"/photography/elevation/?tier=0"},
+      {"wait":3000},
+      {"scrollTo":"(() => { const s = __night.state(); return s.bandTop + s.duskH + 20; })()"},
+      {"waitFor":"__night.climb && __night.climb.state().zone === 'climb'","timeout":15000},
+      {"eval":"window.__y1 = scrollY"},
+      {"waitFor":"Math.abs(scrollY - __y1) > 50","timeout":20000,"every":20},
+      {"gesture":-300},
+      {"wait":300},
+      {"eval":"window.__y2 = scrollY"},
+      {"wait":2500},
+      {"assert":"Math.abs(scrollY - __y2) < 4","as":"the glide stayed stopped"},
+      {"assert":"document.querySelector('[data-photo=\"hallstatt-apr-20250427-001\"]').getBoundingClientRect().top > 200","as":"the photograph did not come up"}
+    ]
+  },
+  {
+    "id": "arrakis-splits-along-the-page",
+    "what": "no resize: where a rail line takes the crest's or the wet edge's split, top to bottom (the runs are printed)",
+    "steps": [
+      {"goto":"/photography/arrakis/?tier=0"},
+      {"wait":3000},
+      {"eval":"(async () => { const raf = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); const end = document.documentElement.scrollHeight - innerHeight; const runs = { split: [], gsplit: [] }, on = { split: null, gsplit: null }; for (let y = 0; y <= end + 40; y += 40) { scrollTo({ top: Math.min(y, end), behavior: 'instant' }); await raf(); for (const k of ['split', 'gsplit']) { const has = !!document.querySelector('.room[data-room=\"sand-to-sea\"] .rail .sts-' + k); if (has && on[k] === null) on[k] = y; if (!has && on[k] !== null) { runs[k].push([on[k], y]); on[k] = null; } } } return runs; })()","as":"runs"},
+      {"assert":"document.querySelectorAll('.rail .sts-gsplit, .rail .sts-split').length === 0","as":"none left at the page's foot"}
+    ]
+  },
+  {
+    "id": "sound-after-back",
+    "what": "sound turned off on one room, then Back to another: the speaker there says off",
+    "steps": [
+      {"goto":"/photography/holy-cities/?tier=0"},
+      {"waitFor":"document.querySelector('.sound-toggle')","timeout":20000},
+      {"wait":800},
+      {"goto":"/photography/abisko/?tier=0&ghost=off"},
+      {"waitFor":"document.querySelector('.sound-toggle')","timeout":20000},
+      {"wait":800},
+      {"click":".sound-toggle"},
+      {"wait":400},
+      {"eval":"sessionStorage.getItem('photo-sound-on')","as":"stored"},
+      {"back":true},
+      {"wait":2000},
+      {"eval":"({ pressed: document.querySelector('.sound-toggle')?.getAttribute('aria-pressed'), path: location.pathname, shows: __arrive.shows })","as":"after"},
+      {"assert":"document.querySelector('.sound-toggle')?.getAttribute('aria-pressed') === 'false'","as":"the speaker says off"}
+    ]
+  }
+]

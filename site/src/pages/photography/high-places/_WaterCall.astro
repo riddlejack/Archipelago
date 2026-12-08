@@ -17,10 +17,10 @@ const local = buildMode(process.env.PUBLISH) === 'local';
 const h = water.hours.april;
 const mph = (h.wind_ms * 2.23694).toFixed(0);
 const COMPASS: Record<string, string> = {
-  N: 'north', NNE: 'north-north-east', NE: 'north-east', ENE: 'east-north-east',
-  E: 'east', ESE: 'east-south-east', SE: 'south-east', SSE: 'south-south-east',
-  S: 'south', SSW: 'south-south-west', SW: 'south-west', WSW: 'west-south-west',
-  W: 'west', WNW: 'west-north-west', NW: 'north-west', NNW: 'north-north-west',
+  N: 'north', NNE: 'north-northeast', NE: 'northeast', ENE: 'east-northeast',
+  E: 'east', ESE: 'east-southeast', SE: 'southeast', SSE: 'south-southeast',
+  S: 'south', SSW: 'south-southwest', SW: 'southwest', WSW: 'west-southwest',
+  W: 'west', WNW: 'west-northwest', NW: 'northwest', NNW: 'north-northwest',
 };
 const from = COMPASS[h.wind_from] ?? h.wind_from;
 ---
@@ -37,7 +37,7 @@ const from = COMPASS[h.wind_from] ?? h.wind_from;
           </p>
           <p class="hp-call__line hp-call__line--still">Here it is at rest: glass, as it was for the sixty-eight frames, with four rings left in it.</p>
           <p class="hp-call__line">
-            Its colours are the photographs' own. Its resting ripple is the modelled wind at 07:00 on 28 April 2025: {mph} mph from the {from}.
+            Its colors are the photographs' own. Its resting ripple is the modeled wind at 07:00 on April 28, 2025: {mph} mph from the {from}.
           </p>
         </>
       )

@@ -551,3 +551,37 @@ export function sand(ctx: BaseAudioContext, dest: AudioNode, o: SandOpts = {}): 
   };
   return bed;
 }
+
+export interface SquareOpts { seed?: number; level?: number; fadeIn?: number; air?: number }
+
+/** A quiet city square in the morning (the Vatican's, Holy Cities' island, November 5, 2026): the city's far wash,
+ *  traffic and voices blurred by distance into a soft band that swells and settles over tens of seconds, kept above
+ *  200 Hz so it never rumbles (a laptop cannot play below that, and a phone turns it to mush), and the air moving
+ *  across the paving now and then. No crowd and no fountain: a recording would do those better than noise can.
+ *  `air` 0..1 is how much the morning's gusts show. */
+export function square(ctx: BaseAudioContext, dest: AudioNode, o: SquareOpts = {}): Bed {
+  const { seed = 71, level = 1, fadeIn = 3, air = 0.4 } = o;
+  const s = shell(ctx, dest, level, fadeIn);
+  const swell = wander(seed, 0.35), talk = wander(seed + 5, 1.7), gust = wander(seed + 7, 0.9);
+  // the far wash: pink noise in a broad band, darker as it ebbs
+  const hp = biquad(ctx, 'highpass', 210, 0.6), lp = biquad(ctx, 'lowpass', 1800, 0.5), g = gainNode(ctx, 0);
+  s.sources.push(noiseLoop(ctx, 'pink', hp, { seed: seed + 1, seconds: 11 }));
+  hp.connect(lp).connect(g).connect(s.out);
+  // the voices' band in it, faint and restless
+  const vbp = biquad(ctx, 'bandpass', 650, 1.4), vg = gainNode(ctx, 0);
+  s.sources.push(noiseLoop(ctx, 'pink', vbp, { seed: seed + 2, seconds: 9 }));
+  vbp.connect(vg).connect(s.out);
+  // the air over the stones: a soft band that comes with the gusts and goes in the lulls
+  const abp = biquad(ctx, 'bandpass', 1500, 0.5), ag = gainNode(ctx, 0);
+  s.sources.push(noiseLoop(ctx, 'pink', abp, { seed: seed + 3, seconds: 13 }));
+  abp.connect(ag).connect(s.out);
+  s.parts.push(driver(ctx, 0.25, (t0, t1) => {
+    follow(g.gain, t0, t1, 0.25, (t) => 0.5 * (0.65 + 0.5 * swell(t)));
+    follow(lp.frequency, t0, t1, 0.25, (t) => 1300 + 900 * swell(t));
+    follow(vg.gain, t0, t1, 0.25, (t) => 0.16 * (0.4 + 0.8 * talk(t)));
+    follow(vbp.frequency, t0, t1, 0.25, (t) => 520 + 260 * talk(t));
+    follow(ag.gain, t0, t1, 0.25, (t) => air * 1.1 * Math.max(0, gust(t) - 0.35) ** 1.4);
+    follow(abp.frequency, t0, t1, 0.25, (t) => 900 + 1600 * gust(t));
+  }));
+  return s.bed;
+}

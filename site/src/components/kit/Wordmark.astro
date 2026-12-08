@@ -12,6 +12,13 @@
 // a dark sky; over="dark" the ground's ink, for a light one (the lighthouse's sky is light: white reads about 2.3:1 on
 // it), dimmed one role under a pointer as before, since the amber does not hold on that sky.
 // It carries data-clear: on the islands page the island is kept out from under it (islands/page/frame.ts).
+//
+// The lamp's group of four (whimsy batch 2, November 6, 2026; docs/SITE-WHIMSY-2026-11-05.md 1.1): a pointer that rests
+// on the mark for 600 ms sets the lamp flashing four times in the Far de Formentor's pattern, five times faster
+// (styles/wordmark.css jr-lamp-four), and then it stays lit until the pointer leaves. Once a page load: the group's
+// end marks the link data-flashed, and after that the lamp only lights. A pointer that leaves before the group ends
+// stops it, and the next rest starts it again. Under reduced motion the lamp lights and never flashes; a touch or a
+// keyboard's focus goes home as before, with no group.
 import WordmarkName from '../WordmarkName.astro';
 
 interface Props {
@@ -59,6 +66,10 @@ const home = Astro.url.pathname === '/';
       transform: scale(1.45);
       background: var(--lamp-lit);
     }
+    /* after a rest of 600 ms, the group of four, once a page load (see above) */
+    .kit-wordmark:not([data-flashed]):hover :global(.jr-mark__lamp)::before {
+      animation: jr-lamp-four 2.8s linear 600ms;
+    }
   }
   .kit-wordmark :global(.jr-mark__lamp)::before {
     transition:
@@ -68,6 +79,16 @@ const home = Astro.url.pathname === '/';
   @media (prefers-reduced-motion: reduce) {
     .kit-wordmark :global(.jr-mark__lamp)::before {
       transition: background-color var(--dur-1) var(--ease);
+      animation: none !important;
     }
   }
 </style>
+
+<script>
+  // the group of four plays once a page load: its end (an animationend from the lamp's ::before) marks the link
+  for (const a of document.querySelectorAll<HTMLElement>('.kit-wordmark')) {
+    a.addEventListener('animationend', (e) => {
+      if (e.animationName === 'jr-lamp-four') a.setAttribute('data-flashed', '');
+    });
+  }
+</script>

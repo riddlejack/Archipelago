@@ -10,9 +10,11 @@ import { type Pt, type RGBA, TAU, brush, clamp01, contour, css, ik, lerp, limbOu
 const INK: RGBA = [22, 26, 34, 0.94];
 const BAG: RGBA = [50, 60, 80, 0.95];
 const SKIN: RGBA = [236, 214, 196, 1];
+/** Jack's skin, a little warmer than the musher's (his headshot; the cold in his cheeks is drawn over it) */
+const JACK_SKIN: RGBA = [234, 204, 182, 1];
 const BLUE: RGBA = [60, 94, 178, 0.92];
 const BLACKSUIT: RGBA = [30, 33, 40, 1];
-const HAIR: RGBA = [98, 70, 46, 1];
+const HAIR: RGBA = [58, 40, 28, 1];
 const PARKA: RGBA = [34, 38, 48, 1];
 const PANTS: RGBA = [46, 50, 60, 1];
 const SHADOW: RGBA = [96, 124, 172, 0.3];
@@ -43,6 +45,11 @@ export interface JackPose {
   turn: number;
   /** the shutter: seconds since it fired, or −1 */
   shutter: number;
+  /** the take-off's jolt (_team.ts LAUNCH): his hands off the camera onto the rail, 0..1; the camera hanging from its
+   *  strap at his chest, its swing (radians); thrown back in the seat, 0..1 */
+  grab?: number;
+  swing?: number;
+  jolt?: number;
 }
 
 export class Sled {
@@ -50,6 +57,8 @@ export class Sled {
   jackHit: Path2D | null = null;
   musherBox = { x0: 0, y0: 0, x1: 0, y1: 0 };
   jackBox = { x0: 0, y0: 0, x1: 0, y1: 0 };
+  /** where his camera's lens is, sled units (the print the shutter hands you starts there: _team.ts) */
+  lens: Pt = [0, 0];
   bridle: Pt = [0, -0.2];
   tail: Pt = [-3.85, 0];
 
@@ -307,22 +316,42 @@ export class Sled {
     const cam = j.cam;
     const turn = j.turn;
     const hip: Pt = [-2.3, -0.46 + by];
-    const theta = 0.08 + 0.1 * cam + 0.04 * j.pan;
+    const grab = j.grab ?? 0;
+    const theta = 0.08 + 0.1 * cam + 0.04 * j.pan - 0.24 * (j.jolt ?? 0);
     const sh: Pt = [hip[0] + Math.sin(theta) * 0.8, hip[1] - Math.cos(theta) * 0.8];
     const headC: Pt = [sh[0] + 0.07 + 0.03 * cam, sh[1] - 0.25 - 0.01 * j.pan];
-    // where the camera is: at his eye, or down in his lap
-    const camEye: Pt = [headC[0] + 0.2, headC[1] + 0.005 + 0.03 * j.pan];
-    const camLap: Pt = [hip[0] + 0.42, hip[1] - 0.3];
-    const camAt: Pt = [lerp(camLap[0], camEye[0], cam), lerp(camLap[1], camEye[1], cam)];
-    const camA = lerp(0.5, -0.06 * j.pan, cam);
+    const facing = turn > 0.5;
+    // Where the camera is (its origin: the eyecup's rear face, D7500_SIDE): at his eye, the eyecup against his brow;
+    // or down in his lap, nose down; or, at the take-off, hanging from its strap at his chest.
+    const camEye: Pt = [headC[0] + 0.1, headC[1] + 0.004 + 0.03 * j.pan];
+    const camLap: Pt = [hip[0] + 0.26, hip[1] - 0.3];
+    let camAt: Pt = [lerp(camLap[0], camEye[0], cam), lerp(camLap[1], camEye[1], cam)];
+    let camA = lerp(0.62, -0.06 * j.pan, cam);
+    const neck: Pt = [sh[0] + 0.05, sh[1] - 0.04];
+    if (grab > 0) {
+      const sw = j.swing ?? 0;
+      const hang: Pt = [neck[0] + Math.sin(sw) * 0.25, neck[1] + Math.cos(sw) * 0.25];
+      camAt = [lerp(camAt[0], hang[0], grab), lerp(camAt[1], hang[1], grab)];
+      camA = lerp(camA, 0.15 - sw * 0.7, grab);
+    }
+    /** a point of the camera (its own units, D7500_SIDE's), where it is in the sled's */
+    const onCam = (x: number, y: number): Pt => [camAt[0] + x * Math.cos(camA) - y * Math.sin(camA), camAt[1] + x * Math.sin(camA) + y * Math.cos(camA)];
+    // turned to the viewer: the lens over his face
+    const lensAt: Pt = facing ? [headC[0] + 0.005, headC[1] + 0.012] : onCam(D7500.lensFront, D7500.axis);
     const farC = (c: RGBA) => css(c, [242, 245, 248, 1], 0.3);
-    // the far arm (behind): hand at the camera's grip
+    // His hands as a photographer holds a camera: the right (the near side, the one we see) round the grip with a
+    // finger on the release, the left (far) cupped under the lens. On the rail at the take-off.
     const farSh: Pt = [sh[0] + 0.05, sh[1] - 0.02];
-    const gripF: Pt = turn > 0.5 ? [camAt[0] - 0.02, camAt[1] + 0.05] : [camAt[0] - 0.04, camAt[1] + 0.03];
-    const elbowF = ik(farSh, gripF, 0.36, 0.34, 1);
+    let lensHand: Pt = facing ? [lensAt[0] + 0.01, lensAt[1] + 0.075] : onCam(0.16, 0.118);
+    if (grab > 0) lensHand = [lerp(lensHand[0], -1.92, grab), lerp(lensHand[1], S(-1.92, -0.76)[1], grab)];
+    const elbowF = ik(farSh, lensHand, 0.36, 0.36, 1);
     ctx.fillStyle = farC(BLUE);
-    ctx.fill(smoothPath(limbOutline([farSh, elbowF, gripF], [0.065, 0.055, 0.04], [0.065, 0.055, 0.04])));
-    // the torso: the blue jacket with the suit's black band across the middle
+    ctx.fill(smoothPath(limbOutline([farSh, elbowF, lensHand], [0.065, 0.055, 0.04], [0.065, 0.055, 0.04])));
+    ctx.fillStyle = farC([30, 32, 38, 1]);
+    ctx.beginPath();
+    ctx.ellipse(lensHand[0], lensHand[1], 0.042, 0.036, 0, 0, TAU);
+    ctx.fill();
+    // the torso: the blue suit with its black band across the middle (his snowsuit that day, IMG_1319)
     const mid: Pt = [(hip[0] + sh[0]) / 2, (hip[1] + sh[1]) / 2];
     const body = limbOutline([[hip[0], hip[1] + 0.1], hip, mid, sh], [0.17, 0.17, 0.18, 0.14], [0.19, 0.19, 0.19, 0.15]);
     const bodyPath = smoothPath(body);
@@ -350,150 +379,361 @@ export class Sled {
     ctx.fillStyle = C(BLACKSUIT);
     ctx.fill(smoothPath([[sh[0] - 0.1, sh[1] + 0.02], [sh[0] - 0.08, sh[1] - 0.07], [sh[0] + 0.07, sh[1] - 0.06], [sh[0] + 0.1, sh[1] + 0.03]]));
 
-    // the head
-    const facing = turn > 0.5;
+    // The head, after his photograph on the site (the headshot) and IMG_1319 at the dog yard: a broad smile, a strong
+    // brow and jaw, clean-shaven, and his dark brown hair, thick and wavy, swept up off the forehead and back.
     const face: Pt[] = facing
       ? [
-          [headC[0] - 0.105, headC[1] - 0.02],
-          [headC[0] - 0.09, headC[1] - 0.1],
-          [headC[0] + 0.09, headC[1] - 0.1],
-          [headC[0] + 0.105, headC[1] - 0.02],
-          [headC[0] + 0.08, headC[1] + 0.1],
+          [headC[0] - 0.105, headC[1] - 0.03],
+          [headC[0] - 0.095, headC[1] - 0.1],
+          [headC[0] + 0.095, headC[1] - 0.1],
+          [headC[0] + 0.105, headC[1] - 0.03],
+          [headC[0] + 0.09, headC[1] + 0.07],
+          [headC[0] + 0.045, headC[1] + 0.125],
           [headC[0], headC[1] + 0.135],
-          [headC[0] - 0.08, headC[1] + 0.1],
+          [headC[0] - 0.045, headC[1] + 0.125],
+          [headC[0] - 0.09, headC[1] + 0.07],
         ]
       : [
           [headC[0] - 0.11, headC[1] + 0.02],
           [headC[0] - 0.1, headC[1] - 0.09],
           [headC[0] + 0.07, headC[1] - 0.1],
-          [headC[0] + 0.12, headC[1] - 0.02],
-          [headC[0] + 0.14, headC[1] + 0.02],
-          [headC[0] + 0.11, headC[1] + 0.045],
-          [headC[0] + 0.09, headC[1] + 0.11],
-          [headC[0] - 0.02, headC[1] + 0.14],
+          [headC[0] + 0.105, headC[1] - 0.05],
+          [headC[0] + 0.11, headC[1] - 0.02],
+          [headC[0] + 0.14, headC[1] + 0.025],
+          [headC[0] + 0.115, headC[1] + 0.045],
+          [headC[0] + 0.105, headC[1] + 0.08],
+          [headC[0] + 0.095, headC[1] + 0.115],
+          [headC[0] + 0.04, headC[1] + 0.14],
+          [headC[0] - 0.03, headC[1] + 0.13],
         ];
     ctx.fillStyle = ink;
     contour(ctx, spline(face, true, 0.02), lw * 0.75, 602, { top: 1, bottom: 1.2, breaks: 0 });
-    ctx.fillStyle = C(SKIN);
+    ctx.fillStyle = C(JACK_SKIN);
     ctx.fill(smoothPath(face));
-    // hair: brown, swept, a little wild
+    // the cold's colour in his cheeks
+    ctx.fillStyle = 'rgba(214,120,110,0.22)';
+    ctx.beginPath();
+    if (facing) {
+      for (const dx of [-0.055, 0.055]) {
+        ctx.moveTo(headC[0] + dx + 0.03, headC[1] + 0.045);
+        ctx.ellipse(headC[0] + dx, headC[1] + 0.045, 0.03, 0.02, 0, 0, TAU);
+      }
+    } else ctx.ellipse(headC[0] + 0.045, headC[1] + 0.05, 0.035, 0.024, 0, 0, TAU);
+    ctx.fill();
+    // the hair: a thick sweep up off the forehead and back over the crown, short at the sides
     const hair: Pt[] = facing
       ? [
-          [headC[0] - 0.115, headC[1] - 0.0],
-          [headC[0] - 0.12, headC[1] - 0.12],
-          [headC[0] - 0.02, headC[1] - 0.18],
-          [headC[0] + 0.1, headC[1] - 0.15],
-          [headC[0] + 0.12, headC[1] - 0.03],
-          [headC[0] + 0.06, headC[1] - 0.09],
-          [headC[0] - 0.06, headC[1] - 0.08],
+          [headC[0] - 0.108, headC[1] - 0.01],
+          [headC[0] - 0.122, headC[1] - 0.1],
+          [headC[0] - 0.1, headC[1] - 0.175],
+          [headC[0] - 0.035, headC[1] - 0.215],
+          [headC[0] + 0.05, headC[1] - 0.222],
+          [headC[0] + 0.11, headC[1] - 0.19],
+          [headC[0] + 0.124, headC[1] - 0.1],
+          [headC[0] + 0.108, headC[1] - 0.01],
+          [headC[0] + 0.094, headC[1] - 0.085],
+          [headC[0] + 0.05, headC[1] - 0.112],
+          [headC[0] - 0.01, headC[1] - 0.12],
+          [headC[0] - 0.07, headC[1] - 0.108],
+          [headC[0] - 0.094, headC[1] - 0.085],
         ]
       : [
-          [headC[0] - 0.12, headC[1] + 0.04],
-          [headC[0] - 0.13, headC[1] - 0.1],
-          [headC[0] - 0.03, headC[1] - 0.18],
-          [headC[0] + 0.1, headC[1] - 0.16],
-          [headC[0] + 0.12, headC[1] - 0.09],
-          [headC[0] + 0.04, headC[1] - 0.07],
-          [headC[0] - 0.04, headC[1] - 0.06],
-          [headC[0] - 0.05, headC[1] + 0.02],
+          [headC[0] - 0.115, headC[1] + 0.03],
+          [headC[0] - 0.135, headC[1] - 0.06],
+          [headC[0] - 0.12, headC[1] - 0.15],
+          [headC[0] - 0.05, headC[1] - 0.205],
+          [headC[0] + 0.04, headC[1] - 0.225],
+          [headC[0] + 0.105, headC[1] - 0.2],
+          [headC[0] + 0.125, headC[1] - 0.15],
+          [headC[0] + 0.1, headC[1] - 0.105],
+          [headC[0] + 0.06, headC[1] - 0.098],
+          [headC[0] + 0.0, headC[1] - 0.085],
+          [headC[0] - 0.035, headC[1] - 0.06],
+          [headC[0] - 0.045, headC[1] - 0.0],
+          [headC[0] - 0.075, headC[1] + 0.03],
         ];
     ctx.fillStyle = C(HAIR);
     ctx.fill(smoothPath(hair));
-    ctx.fillStyle = C([60, 42, 28, 0.6]);
-    brush(ctx, [[headC[0] - 0.1, headC[1] - 0.12], [headC[0] + 0.0, headC[1] - 0.16], [headC[0] + 0.1, headC[1] - 0.13]], lw * 0.4, { seed: 603, tin: 0.2, tout: 0.3 });
-    // an ear, or eyes, when the camera is down
+    // its waves: a lighter brown lock or two in the sweep, a darker line under it
+    ctx.fillStyle = C([118, 86, 60, 0.7]);
+    brush(ctx, facing ? [[headC[0] - 0.08, headC[1] - 0.15], [headC[0] - 0.01, headC[1] - 0.2], [headC[0] + 0.08, headC[1] - 0.18]] : [[headC[0] - 0.08, headC[1] - 0.16], [headC[0] + 0.0, headC[1] - 0.2], [headC[0] + 0.09, headC[1] - 0.18]], lw * 0.5, { seed: 603, tin: 0.2, tout: 0.3 });
+    ctx.fillStyle = C([34, 22, 14, 0.6]);
+    brush(ctx, facing ? [[headC[0] - 0.06, headC[1] - 0.125], [headC[0] + 0.02, headC[1] - 0.14], [headC[0] + 0.085, headC[1] - 0.115]] : [[headC[0] - 0.06, headC[1] - 0.12], [headC[0] + 0.02, headC[1] - 0.135], [headC[0] + 0.085, headC[1] - 0.12]], lw * 0.35, { seed: 606, tin: 0.2, tout: 0.3 });
+    // his brow, an eye and the smile, when the camera is not in front of them
     ctx.fillStyle = ink;
     if (!facing && cam < 0.6) {
+      brush(ctx, [[headC[0] + 0.03, headC[1] - 0.045], [headC[0] + 0.065, headC[1] - 0.05], [headC[0] + 0.095, headC[1] - 0.043]], lw * 0.45, { seed: 607, tin: 0.2, tout: 0.3 });
       ctx.beginPath();
-      ctx.arc(headC[0] + 0.065, headC[1] - 0.01, 0.013, 0, TAU);
+      ctx.arc(headC[0] + 0.065, headC[1] - 0.012, 0.012, 0, TAU);
       ctx.fill();
+      brush(ctx, [[headC[0] + 0.055, headC[1] + 0.078], [headC[0] + 0.085, headC[1] + 0.088], [headC[0] + 0.105, headC[1] + 0.075]], lw * 0.4, { seed: 608, tin: 0.2, tout: 0.2 });
     }
     if (facing && cam < 0.5) {
-      for (const dx of [-0.04, 0.04]) {
+      for (const dx of [-0.042, 0.042]) {
+        brush(ctx, [[headC[0] + dx - 0.022, headC[1] - 0.035], [headC[0] + dx + 0.022, headC[1] - 0.04]], lw * 0.45, { seed: 609, tin: 0.2, tout: 0.2 });
         ctx.beginPath();
-        ctx.arc(headC[0] + dx, headC[1] - 0.005, 0.013, 0, TAU);
+        ctx.arc(headC[0] + dx, headC[1] - 0.004, 0.012, 0, TAU);
         ctx.fill();
       }
+      // the smile, wide, the teeth showing
+      ctx.fillStyle = C([250, 248, 244, 1]);
+      ctx.fill(smoothPath([[headC[0] - 0.045, headC[1] + 0.066], [headC[0] + 0.045, headC[1] + 0.066], [headC[0], headC[1] + 0.094]]));
+      ctx.fillStyle = ink;
+      brush(ctx, [[headC[0] - 0.05, headC[1] + 0.062], [headC[0], headC[1] + 0.098], [headC[0] + 0.05, headC[1] + 0.062]], lw * 0.4, { seed: 604, tin: 0.2, tout: 0.2 });
     }
 
-    // the camera: a dark body and lens in profile; turned to the viewer, its face with the lens round
+    // the strap, from his neck to the camera's lug, while it hangs or lies in his lap
+    const slack = Math.max(grab, 1 - smooth(cam / 0.6));
+    if (slack > 0.05 && !facing) {
+      const lug = onCam(D7500.lug[0], D7500.lug[1]);
+      ctx.strokeStyle = C([18, 20, 26, 0.85 * slack]);
+      ctx.lineWidth = lw * 0.45;
+      ctx.beginPath();
+      ctx.moveTo(neck[0], neck[1]);
+      ctx.quadraticCurveTo((neck[0] + lug[0]) / 2 - 0.03, (neck[1] + lug[1]) / 2 + 0.04, lug[0], lug[1]);
+      ctx.stroke();
+    }
+    // the near arm, his right: the hand round the grip, a finger on the release (turned to the viewer, behind the
+    // camera, only the glove at its side; in profile, in front of it)
+    const nsh: Pt = [sh[0] - 0.02, sh[1] + 0.04];
+    let gripHand: Pt = facing ? [lensAt[0] - 0.13, lensAt[1] + 0.035] : onCam(0.078, 0.05);
+    if (grab > 0) gripHand = [lerp(gripHand[0], -1.78, grab), lerp(gripHand[1], S(-1.78, -0.62)[1], grab)];
+    const elbowN = ik(nsh, gripHand, 0.36, 0.36, 1);
+    const arm = limbOutline([nsh, elbowN, gripHand], [0.07, 0.06, 0.045], [0.075, 0.06, 0.045]);
+    const drawArm = () => {
+      const armPath = smoothPath(arm);
+      ctx.fillStyle = ink;
+      contour(ctx, spline(arm, true, 0.03), lw * 0.85, 604, { top: 0.8, bottom: 1.2, breaks: 0.1 });
+      const ga = ctx.createLinearGradient(nsh[0], nsh[1], gripHand[0], gripHand[1]);
+      ga.addColorStop(0, C(BLACKSUIT));
+      ga.addColorStop(0.3, C(BLACKSUIT));
+      ga.addColorStop(0.36, C(BLUE));
+      ga.addColorStop(1, C(BLUE));
+      ctx.fillStyle = ga;
+      ctx.fill(armPath);
+      // the suit's reflective stripe round the forearm
+      ctx.fillStyle = 'rgba(232,236,242,0.85)';
+      const sa = [lerp(elbowN[0], gripHand[0], 0.55), lerp(elbowN[1], gripHand[1], 0.55)] as Pt;
+      const dx = gripHand[0] - elbowN[0];
+      const dy = gripHand[1] - elbowN[1];
+      const l = Math.hypot(dx, dy) || 1;
+      brush(ctx, [[sa[0] - (dy / l) * 0.05, sa[1] + (dx / l) * 0.05], [sa[0] + (dy / l) * 0.05, sa[1] - (dx / l) * 0.05]], 0.012, { seed: 605, tin: 0.05, tout: 0.05, tremor: 0.1 });
+      // the glove round the grip
+      ctx.fillStyle = C([30, 32, 38, 1]);
+      ctx.beginPath();
+      ctx.ellipse(gripHand[0], gripHand[1], 0.042, 0.048, facing ? 0 : camA, 0, TAU);
+      ctx.fill();
+    };
+    if (facing) drawArm();
+    // the camera: his Nikon D7500 (D7500_SIDE, D7500_FRONT); its shutter's blades close and open as it fires
+    const sk = j.shutter >= 0 ? 1 - Math.sin(Math.PI * clamp01(j.shutter / 0.14)) : 1;
     ctx.save();
-    ctx.translate(camAt[0], camAt[1]);
     if (facing) {
-      ctx.translate(-0.17, 0);
-      ctx.fillStyle = C([24, 26, 30, 1]);
-      ctx.fill(smoothPath([[-0.13, -0.06], [-0.11, -0.1], [-0.02, -0.11], [0.02, -0.14], [0.08, -0.14], [0.1, -0.1], [0.13, -0.08], [0.13, 0.07], [-0.13, 0.07]]));
-      // the lens, its glass, and the shutter's blades closing and opening
-      ctx.fillStyle = C([12, 12, 14, 1]);
-      ctx.beginPath();
-      ctx.arc(0.0, 0.0, 0.07, 0, TAU);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(110,140,190,0.9)';
-      const sk = j.shutter >= 0 ? 1 - Math.sin(Math.PI * clamp01(j.shutter / 0.14)) : 1;
-      ctx.beginPath();
-      ctx.arc(0, 0, 0.042 * sk, 0, TAU);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.8)';
-      ctx.beginPath();
-      ctx.arc(-0.014, -0.014, 0.01 * sk, 0, TAU);
-      ctx.fill();
-      // the click: four short ticks round the camera, fading
+      ctx.translate(lensAt[0], lensAt[1]);
+      // (a size up turned to the viewer, so its lens and gold ring read over his face)
+      ctx.scale(1.22, 1.22);
+      drawD7500Front(ctx, C, lw / 1.22, sk);
+      // the click: short ticks round the camera, fading
       if (j.shutter >= 0 && j.shutter < 0.45) {
         const k = j.shutter / 0.45;
         ctx.fillStyle = css(INK, [242, 245, 248, 1], 0, 1 - k);
         for (let i = 0; i < 5; i++) {
           const a = -Math.PI / 2 + (i - 2) * 0.55;
-          const r0 = 0.19 + 0.06 * k;
-          brush(ctx, [[Math.cos(a) * r0, Math.sin(a) * r0 - 0.03], [Math.cos(a) * (r0 + 0.07), Math.sin(a) * (r0 + 0.07) - 0.03]], lw * 0.5, { seed: 610 + i, tin: 0.2, tout: 0.3 });
+          const r0 = 0.2 + 0.06 * k;
+          brush(ctx, [[Math.cos(a) * r0 - 0.02, Math.sin(a) * r0 - 0.03], [Math.cos(a) * (r0 + 0.07) - 0.02, Math.sin(a) * (r0 + 0.07) - 0.03]], lw * 0.5, { seed: 610 + i, tin: 0.2, tout: 0.3 });
         }
       }
     } else {
+      ctx.translate(camAt[0], camAt[1]);
       ctx.rotate(camA);
-      ctx.fillStyle = C([24, 26, 30, 1]);
-      // body with the prism hump, and the lens forward
-      ctx.fill(smoothPath([[-0.08, -0.06], [-0.04, -0.07], [-0.02, -0.11], [0.04, -0.11], [0.06, -0.07], [0.08, -0.06], [0.08, 0.06], [-0.08, 0.06]]));
-      ctx.fillRect(0.07, -0.05, 0.15, 0.1);
-      ctx.fillStyle = C([60, 64, 72, 1]);
-      ctx.fillRect(0.13, -0.052, 0.025, 0.104);
-      ctx.fillStyle = 'rgba(150,170,210,0.6)';
-      ctx.fillRect(0.215, -0.04, 0.012, 0.08);
+      drawD7500Side(ctx, C, lw);
     }
     ctx.restore();
+    this.lens = lensAt;
 
-    // the near arm: the left hand under the lens
-    const nsh: Pt = [sh[0] - 0.02, sh[1] + 0.04];
-    const lensHand: Pt = facing ? [camAt[0] - 0.05, camAt[1] + 0.07] : [camAt[0] + Math.cos(camA) * 0.14 - Math.sin(camA) * 0.06, camAt[1] + Math.sin(camA) * 0.14 + Math.cos(camA) * 0.06];
-    const elbowN = ik(nsh, lensHand, 0.36, 0.34, 1);
-    const arm = limbOutline([nsh, elbowN, lensHand], [0.07, 0.06, 0.045], [0.075, 0.06, 0.045]);
-    const armPath = smoothPath(arm);
-    ctx.fillStyle = ink;
-    contour(ctx, spline(arm, true, 0.03), lw * 0.85, 604, { top: 0.8, bottom: 1.2, breaks: 0.1 });
-    const ga = ctx.createLinearGradient(nsh[0], nsh[1], lensHand[0], lensHand[1]);
-    ga.addColorStop(0, C(BLACKSUIT));
-    ga.addColorStop(0.3, C(BLACKSUIT));
-    ga.addColorStop(0.36, C(BLUE));
-    ga.addColorStop(1, C(BLUE));
-    ctx.fillStyle = ga;
-    ctx.fill(armPath);
-    // the suit's reflective stripe round the forearm
-    ctx.fillStyle = 'rgba(232,236,242,0.85)';
-    const sa = [lerp(elbowN[0], lensHand[0], 0.55), lerp(elbowN[1], lensHand[1], 0.55)] as Pt;
-    const dx = lensHand[0] - elbowN[0];
-    const dy = lensHand[1] - elbowN[1];
-    const l = Math.hypot(dx, dy) || 1;
-    brush(ctx, [[sa[0] - (dy / l) * 0.05, sa[1] + (dx / l) * 0.05], [sa[0] + (dy / l) * 0.05, sa[1] - (dx / l) * 0.05]], 0.012, { seed: 605, tin: 0.05, tout: 0.05, tremor: 0.1 });
-    ctx.fillStyle = C([30, 32, 38, 1]);
-    ctx.beginPath();
-    ctx.ellipse(lensHand[0], lensHand[1], 0.045, 0.04, 0, 0, TAU);
-    ctx.fill();
+    if (!facing) drawArm();
 
-    const all: Pt[][] = [body, face, hair, arm, [[camAt[0] - 0.12, camAt[1] - 0.12], [camAt[0] + 0.24, camAt[1] - 0.12], [camAt[0] + 0.24, camAt[1] + 0.08], [camAt[0] - 0.12, camAt[1] + 0.08]]];
+    const box: Pt[] = facing
+      ? [[lensAt[0] - 0.2, lensAt[1] - 0.1], [lensAt[0] + 0.1, lensAt[1] - 0.1], [lensAt[0] + 0.1, lensAt[1] + 0.08], [lensAt[0] - 0.2, lensAt[1] + 0.08]]
+      : [onCam(-0.02, -0.06), onCam(0.28, -0.06), onCam(0.28, 0.13), onCam(-0.02, 0.13)];
+    const all: Pt[][] = [body, face, hair, arm, box];
     this.jackBox = boxOf(all);
     const hit = new Path2D();
     for (const p of all) hit.addPath(smoothPath(p));
     this.jackHit = hit;
     void t;
   }
+}
+
+// ---- Jack's camera, the Nikon D7500 with the AF-S DX NIKKOR 18-300mm f/3.5-5.6G ED VR (the lens his D7500 frames at
+// Abisko carry, EXIF "18.0-300.0 mm f/3.5-5.6", at 18 mm) ----
+// Drawn from the photographer figure's measured outlines (pipeline/photographer_kit.py on claude/photographer-figure-
+// 3aec38: Nikon's published 135.5 x 104 x 72.5 mm, the shell's outlines fitted to Wikimedia Commons photographs of the
+// D7500, the 18-300's lathe profile, 83 x 120 mm), in millimetres in the camera's own frame (origin at the eyecup's
+// rear face, z forward along the lens, y up, x toward the photographer's left), scaled to the drawing at MM units a
+// millimetre (a little over life against his head, so it reads at the strip's size).
+const MM = 0.0014;
+const AX_Y = -36.2;
+/** the lens's radius by its length from the F-mount flange at z = 65 mm (the 18-300 at 18 mm, no hood) */
+const LENS_R: [number, number][] = [[0, 31.4], [1, 32.2], [8, 35], [14, 38.8], [19.8, 41.5], [33, 41.5], [33.6, 41], [48.5, 41], [49.2, 41.3], [58, 41.3], [58.6, 41.5], [108, 41.5], [108.8, 40.6], [113.5, 40.6], [114.5, 40], [119.2, 40], [120, 39.2]];
+const FLANGE = 65;
+/** in the drawing's units, camera-local (x forward, y down): where the lens's front glass is, the lens axis's height,
+ * the strap's lug */
+const D7500 = { lensFront: (FLANGE + 120) * MM, axis: -AX_Y * MM, lug: [18 * MM, 8.6 * MM] as Pt };
+const sideP = (z: number, y: number): Pt => [z * MM, -y * MM];
+
+/** The side it is seen from in the sled (the grip side, his right): eyecup, the prism's hump and flash, the cowl over
+ *  the mount, the long zoom with its two ribbed rings and the gold ring, the grip's front with its red stripe. */
+function drawD7500Side(ctx: CanvasRenderingContext2D, C: (c: RGBA, a?: number, fade?: number) => string, lw: number) {
+  const top = LENS_R.map(([h, r]) => sideP(FLANGE + h, AX_Y + r));
+  const bot = LENS_R.map(([h, r]) => sideP(FLANGE + h, AX_Y - r)).reverse();
+  // the lens: the barrel, then its rings
+  ctx.fillStyle = C([20, 21, 25, 1]);
+  ctx.beginPath();
+  ctx.moveTo(...sideP(FLANGE + 6, AX_Y + 34));
+  for (const p of top) if (p[0] > (FLANGE + 6) * MM) ctx.lineTo(...p);
+  for (const p of bot) if (p[0] > (FLANGE + 6) * MM) ctx.lineTo(...p);
+  ctx.closePath();
+  ctx.fill();
+  // the zoom ring (58.6 to 108 mm) and the focus ring (19.8 to 33): ribbed rubber, a shade darker, its ribs lit
+  for (const [h0, h1, n] of [[58.6, 108, 9], [19.8, 33, 3]] as [number, number, number][]) {
+    ctx.fillStyle = C([12, 12, 14, 1]);
+    ctx.fillRect(...sideP(FLANGE + h0, AX_Y + 41.5), (h1 - h0) * MM, 83 * MM);
+    ctx.fillStyle = 'rgba(170,180,200,0.22)';
+    for (let i = 0; i < n; i++) {
+      const z = FLANGE + h0 + ((i + 0.5) * (h1 - h0)) / n;
+      ctx.fillRect(...sideP(z, AX_Y + 40.5), lw * 0.35, 81 * MM);
+    }
+  }
+  // the gold ring by the front, and the front ring
+  ctx.fillStyle = C([201, 162, 71, 1]);
+  ctx.fillRect(...sideP(FLANGE + 113.6, AX_Y + 40.6), 1.4 * MM, 81.2 * MM);
+  ctx.fillStyle = 'rgba(190,200,220,0.35)';
+  ctx.fillRect(...sideP(FLANGE + 119.2, AX_Y + 39), 0.8 * MM, 78 * MM);
+  // the light along the barrel's top
+  ctx.fillStyle = 'rgba(200,212,232,0.2)';
+  ctx.fillRect(...sideP(FLANGE + 20, AX_Y + 40), 98 * MM, 9 * MM);
+  // the body: the eyecup, the back, the hump of the prism and its flash, the cowl down to the lens, the grip's front
+  // and the base
+  const body: [number, number][] = [
+    [0, -9], [0, 10.4], [4.5, 10.4], [5, 12.8], [7, 18], [9, 21.6], [11.5, 23.4], [14, 23.8], [66, 23.8], [71.5, 23], [74.3, 21.2],
+    [76.7, 14], [77.2, 12.2], [76, 11], [74.6, 8.5], [72.5, 4], [70, 1], [66, -2], [66, -70], [71.5, -76], [68.5, -79], [64, -80.5],
+    [6, -80.5], [3.5, -78], [3.5, -12],
+  ];
+  ctx.fillStyle = C([26, 27, 31, 1]);
+  ctx.beginPath();
+  body.forEach(([z, y], i) => (i ? ctx.lineTo(...sideP(z, y)) : ctx.moveTo(...sideP(z, y))));
+  ctx.closePath();
+  ctx.fill();
+  // the grip, nearest us: its rubber from the body's middle to its rounded front (GRIP_ZF), over the lens's root
+  const grip: [number, number][] = [
+    [34, 6], [60, 8.6], [66, 6], [69.8, 3.5], [72.6, 0], [74.6, -5], [75.8, -12], [75.8, -25], [75.2, -45], [74, -65], [71.5, -76], [68.5, -79],
+    [64, -80.5], [34, -80.5],
+  ];
+  ctx.fillStyle = C([17, 17, 19, 1]);
+  ctx.beginPath();
+  grip.forEach(([z, y], i) => (i ? ctx.lineTo(...sideP(z, y)) : ctx.moveTo(...sideP(z, y))));
+  ctx.closePath();
+  ctx.fill();
+  // the grip's lit front edge and its red stripe (Nikon's red mark wrapped round the grip's curve, 9 to 23 mm down)
+  ctx.strokeStyle = 'rgba(160,172,196,0.32)';
+  ctx.lineWidth = lw * 0.4;
+  ctx.beginPath();
+  ctx.moveTo(...sideP(72.6, 0));
+  ctx.quadraticCurveTo(...sideP(76.4, -20), ...sideP(74, -65));
+  ctx.stroke();
+  ctx.strokeStyle = C([196, 44, 48, 1]);
+  ctx.lineWidth = lw * 0.75;
+  ctx.beginPath();
+  ctx.moveTo(...sideP(75.4, -9));
+  ctx.lineTo(...sideP(75.9, -23));
+  ctx.stroke();
+  // the prism's top, lit; the shutter release on the grip's top, its silver collar; the eyecup's rubber; the lug
+  ctx.fillStyle = 'rgba(200,212,232,0.26)';
+  ctx.fillRect(...sideP(14, 23.8), 52 * MM, 2.4 * MM);
+  ctx.fillStyle = C([150, 154, 162, 1]);
+  ctx.fillRect(...sideP(53, 11.2), 9 * MM, 2.6 * MM);
+  ctx.fillStyle = C([30, 31, 35, 1]);
+  ctx.fillRect(...sideP(54.5, 13.6), 6 * MM, 2.4 * MM);
+  ctx.fillStyle = C([12, 12, 14, 1]);
+  ctx.fillRect(...sideP(0, 10.4), 10.5 * MM, 19.4 * MM);
+  ctx.fillStyle = 'rgba(160,170,190,0.5)';
+  ctx.beginPath();
+  ctx.arc(...sideP(D7500_LUG[0], D7500_LUG[1]), 1.8 * MM, 0, TAU);
+  ctx.fill();
+}
+const D7500_LUG: [number, number] = [18, -8.6];
+
+/** Turned to the viewer: the front, the grip on our left (his right), the hump with the flash and "Nikon" on its
+ *  plate, the 18-300's face round the lens axis (its gold ring, the glass and its colour), the red stripe, the badge.
+ *  Origin: the lens axis. `sk`: the glass's aperture, 1 open, smaller while the shutter's blades close. */
+function drawD7500Front(ctx: CanvasRenderingContext2D, C: (c: RGBA, a?: number, fade?: number) => string, lw: number, sk: number) {
+  const fp = (x: number, y: number): Pt => [x * MM, -(y - AX_Y) * MM];
+  const outline: [number, number][] = [
+    [-76, 7.6], [-81.6, 0], [-82.6, -20], [-82, -60], [-80, -76], [-75, -80.5], [49, -80.5], [53.9, -76], [53.9, -10], [48.5, -5],
+    [48.5, 7.6], [21.6, 7.6], [18.4, 23.8], [-18.4, 23.8], [-21.6, 7.6],
+  ];
+  ctx.fillStyle = C([26, 27, 31, 1]);
+  ctx.beginPath();
+  outline.forEach(([x, y], i) => (i ? ctx.lineTo(...fp(x, y)) : ctx.moveTo(...fp(x, y))));
+  ctx.closePath();
+  ctx.fill();
+  // the grip's rubber (our left), the release on its top, the mode dial on the left shoulder
+  ctx.fillStyle = C([17, 17, 19, 1]);
+  ctx.beginPath();
+  ([[-76, 7.6], [-81.6, 0], [-82.6, -20], [-82, -60], [-80, -76], [-75, -80.5], [-48, -80.5], [-46, 4]] as [number, number][]).forEach(([x, y], i) => (i ? ctx.lineTo(...fp(x, y)) : ctx.moveTo(...fp(x, y))));
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = C([150, 154, 162, 1]);
+  ctx.fillRect(...fp(-68, 11), 11 * MM, 3.4 * MM);
+  ctx.fillStyle = C([30, 31, 35, 1]);
+  ctx.fillRect(...fp(46, 13.5), -18 * MM, 6 * MM);
+  // the red stripe, high on the grip's front
+  ctx.strokeStyle = C([196, 44, 48, 1]);
+  ctx.lineWidth = lw * 0.75;
+  ctx.beginPath();
+  ctx.moveTo(...fp(-80.5, -12));
+  ctx.quadraticCurveTo(...fp(-70, -9), ...fp(-58, -14));
+  ctx.stroke();
+  // the prism's plate and "Nikon" on it (a line of white at this size), the flash's lit top, the badge
+  ctx.fillStyle = 'rgba(200,212,232,0.26)';
+  ctx.fillRect(...fp(-18.4, 23.8), 36.8 * MM, 2.2 * MM);
+  ctx.fillStyle = C([236, 238, 242, 1]);
+  ctx.fillRect(...fp(-11, 17.2), 22 * MM, 3.6 * MM);
+  ctx.fillStyle = 'rgba(236,238,242,0.75)';
+  ctx.fillRect(...fp(37.5, -12.7), 13 * MM, 2.4 * MM);
+  // the lens's face: the barrel's rim, the gold ring, the glass with its colour and a glint
+  const R = (r: number) => r * MM;
+  ctx.fillStyle = C([20, 21, 25, 1]);
+  ctx.beginPath();
+  ctx.arc(0, 0, R(41.5), 0, TAU);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(170,180,200,0.35)';
+  ctx.lineWidth = lw * 0.4;
+  ctx.beginPath();
+  ctx.arc(0, 0, R(40.4), 0, TAU);
+  ctx.stroke();
+  ctx.strokeStyle = C([201, 162, 71, 1]);
+  ctx.lineWidth = lw * 0.45;
+  ctx.beginPath();
+  ctx.arc(0, 0, R(38.2), 0, TAU);
+  ctx.stroke();
+  ctx.fillStyle = C([10, 12, 18, 1]);
+  ctx.beginPath();
+  ctx.arc(0, 0, R(35.5), 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(110,140,200,0.8)';
+  ctx.beginPath();
+  ctx.arc(0, 0, R(24) * sk, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(150,110,190,0.55)';
+  ctx.beginPath();
+  ctx.arc(R(6) * sk, R(5) * sk, R(11) * sk, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.beginPath();
+  ctx.arc(-R(10), -R(10), R(5) * sk, 0, TAU);
+  ctx.fill();
 }
 
 function bootPts(f: Pt): Pt[] {

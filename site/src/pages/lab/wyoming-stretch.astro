@@ -22,7 +22,7 @@ const slot = (name: string): RoomItem => ({ kind: 'slot', name });
 
 // the room's own rows (photography/wyoming/_room.ts, RIVER, RIDGE and FLAT), less the pieces other labs are building
 const layout: RoomSection[] = [
-  { id: 'river', label: 'The river · 8 and 9 August 2025', ground: 'light', items: [full(PHOTO.riverBend), row(PHOTO.wranglerRiver, PHOTO.caterpillar, PHOTO.riderBluff), slot('open')] },
+  { id: 'river', label: 'The river · 8 and 9 August 2025', ground: 'light', items: [full(PHOTO.riverBend), row(PHOTO.wranglerRiver, PHOTO.caterpillar), slot('open')] },
   { id: 'ridge', label: 'The ridge · 11 August 2025', ground: 'light', items: [slot(STORY.horse), slot(STORY.horseWords), row(PHOTO.rays, PHOTO.wranglerValley), slot('passage-stretch')] },
   { id: 'flat', label: 'The flat · 11 August 2025', ground: 'light', items: [full(PHOTO.stretch), row(PHOTO.pointing, PHOTO.brush), row(PHOTO.flat8691, PHOTO.flat8669, PHOTO.flat8667)] },
 ];

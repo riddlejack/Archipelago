@@ -46,7 +46,7 @@ const EXTRA = [
   [2560, 1080, 1, 'ultrawide'], [3440, 1440, 1, 'ultrawide'], [3840, 1600, 1, 'ultrawide'], [5120, 1440, 1, 'ultrawide'], [3840, 1080, 1, 'ultrawide'],
   // 4K and 5K, 6K
   [3840, 2160, 1, '4K at 1x'], [2560, 1440, 2, '5K at 2x'], [3008, 1692, 2, '6K at 2x'], [2056, 1329, 2, 'his display'], [2056, 1204, 2, 'his display, the Dock'],
-  [1920, 1080, 1, '1080p'], [1920, 1080, 2, '4K at 2x'],
+  [1920, 1080, 1, '1080p'], [1920, 985, 1, 'his Dell, in Chrome'], [1920, 1080, 2, '4K at 2x'],
 ];
 const PHONES = [[400, 860, 2, 'phone'], [375, 667, 2, 'phone'], [390, 844, 2, 'phone'], [430, 932, 2, 'phone'], [360, 780, 2, 'phone']];
 const keyOf = (W, H, dpr) => `${W}x${H}@${dpr}`;
@@ -104,8 +104,11 @@ if (mode === 'sweep') {
       await sleep(1500);
       await page.ev(`(() => { const foot = Math.round(window.__room?.ending?.footTop?.() ?? (document.documentElement.scrollHeight - innerHeight)); window.scrollTo(0, foot - 5 * innerHeight); return foot; })()`);
       let e = null;
-      for (let t = Date.now(); Date.now() - t < 60000 && !e; await sleep(200)) e = await page.ev(`window.__wyEndFilm ? JSON.stringify((({ film, file, k }) => ({ film, file, k }))(window.__wyEndFilm.info())) : window.__wyEndFilmWhy ? JSON.stringify({ film: null, why: window.__wyEndFilmWhy.filter((x) => x.out >= 0).length }) : null`);
-      res.ending = typeof e === 'string' ? JSON.parse(e) : { error: 'no ending asked for in 60 s' };
+      // (November 6) the answer once the room has it (__wyEndFilmDone: the film fetched and decoded, or none): reading
+      // __wyEndFilmWhy alone (set at the pick, before the fetch) called a film still on its way "live", so the room's
+      // pick looked unstable between runs (his laptop: big, or live, at the same foot)
+      for (let t = Date.now(); Date.now() - t < 120000 && !e; await sleep(200)) e = await page.ev(`!window.__wyEndFilmDone ? null : window.__wyEndFilm ? JSON.stringify((({ film, file, k }) => ({ film, file, k }))(window.__wyEndFilm.info())) : JSON.stringify({ film: null, why: (window.__wyEndFilmWhy ?? []).filter((x) => x.out >= 0).length, error: window.__wyEndFilmError ?? undefined })`);
+      res.ending = typeof e === 'string' ? JSON.parse(e) : { error: 'no ending answer in 120 s' };
     }
     return { key: w.key, W: w.W, H: w.H, dpr: w.dpr, ...res, secs: +((Date.now() - t0) / 1000).toFixed(1) };
   };
@@ -136,6 +139,9 @@ if (mode === 'cover') {
   const out = join(tmp, 'film.mjs');
   await esbuild.build({
     entryPoints: [join(ROOT, 'site', 'src', 'pages', 'lab', '_wyoming-room-film.ts')], bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error',
+    // (November 6) lib/media.ts reads import.meta.env and the build's __MEDIA_LOCAL__: a review build's answer (the
+    // files over Pages' limit served from the site) unless --published (then only with PUBLIC_MEDIA_BASE set)
+    define: { 'import.meta.env': JSON.stringify({ BASE_URL: '/', PUBLIC_MEDIA_BASE: process.env.PUBLIC_MEDIA_BASE ?? '' }), __MEDIA_LOCAL__: argv.includes('--published') ? 'false' : 'true' },
     tsconfigRaw: '{}', plugins: [{ name: 'data', setup: (b) => b.onResolve({ filter: /_wyoming-film\.json$/ }, () => ({ path: filmData })) }],
   });
   globalThis.document = { createElement: () => ({ canPlayType: (m) => (codec === 'avc' && /hvc1/.test(m) ? '' : 'probably') }) };

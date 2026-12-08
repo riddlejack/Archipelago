@@ -1,11 +1,10 @@
 ---
-// Lab: the horse at the end of the Wyoming room, on black: the cell (photography/wyoming/_Horse.astro: the cut-out,
-// and the frame it was cut from registered under it) and then the drawing (_WyomingHorsePen.astro, mounted through
-// the call the room will use: mount in _wyoming-horse-pen.ts), as they would sit as the room's last three things.
-// The room's viewer is not on this page, so the cell is built without its anchor.
-// Debug: ?horse=frame shows the frame; ?pen=<0..1> pins the drawing's progress, ?pen=done the finished drawing,
-// ?penperf frame times (window.__horsePen.state()).
-import Horse from '../photography/wyoming/_Horse.astro';
+// Lab: the horse at the end of the Wyoming room, on black: the cut-out drawn by a pen (_WyomingHorsePen.astro, mounted
+// through the call the room would use: mount in _wyoming-horse-pen.ts). The cell that stood above it (photography/
+// wyoming/_Horse.astro: the cut-out with the frame it was cut from under a control) came off this page on November 29,
+// when Jack cut that frame (DSC_8574) from the content set.
+// Debug: ?pen=<0..1> pins the drawing's progress, ?pen=done the finished drawing, ?penperf frame times
+// (window.__horsePen.state()).
 import WyomingHorsePen from './_WyomingHorsePen.astro';
 ---
 <!doctype html>
@@ -25,9 +24,8 @@ import WyomingHorsePen from './_WyomingHorsePen.astro';
   </head>
   <body>
     <div class="note">
-      <p>Lab: the horse at the end of the Wyoming room. First the cut-out, with the frame it was cut from under the control; then the same cut-out drawn by a pen, at the same size and place.</p>
+      <p>Lab: the horse at the end of the Wyoming room: the cut-out drawn by a pen.</p>
     </div>
-    <Horse viewer={false} />
     <WyomingHorsePen />
     <div class="after"></div>
     <script>

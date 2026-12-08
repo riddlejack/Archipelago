@@ -721,3 +721,25 @@ test(
     }
   },
 );
+
+test('a photo’s crop keeps exactly the files its crop.json lists; another crop of it goes; one not cut fails', () => {
+  const doc = plantedDoc();
+  const [p, q] = [doc.photos[4], doc.photos[5]];
+  const b = builtDist();
+  try {
+    const site = b.site;
+    mkdirSync(join(site, 'src/arrangements'), { recursive: true });
+    const crops = { [p.id]: { cx: 0.5, cy: 0.5, w: 0.5, ar: 1, key: 'aa' } };
+    writeFileSync(join(site, 'src/arrangements/crops.json'), JSON.stringify(crops));
+    const at = (key, f) => `/photos/${p.id}/crop-${key}/${f}`;
+    for (const f of ['480.avif', '480.webp']) for (const key of ['aa', 'old']) plant(b.dist, at(key, f));
+    for (const key of ['aa', 'old']) writeFileSync(join(b.dist, at(key, 'crop.json')), JSON.stringify({ widths: [480] }));
+    const r = stage(b, doc, 'local');
+    assert.deepEqual(r.errors, []);
+    assert.deepEqual([at('aa', '480.avif'), at('aa', '480.webp'), at('aa', 'crop.json'), at('old', '480.avif')].map((f) => existsSync(join(b.dist, f))), [true, true, false, false]);
+    writeFileSync(join(site, 'src/arrangements/crops.json'), JSON.stringify({ ...crops, [q.id]: { ...crops[p.id], key: 'bb' } }));
+    assert.match(stage(b, doc, 'local').errors.join('\n'), new RegExp(`${q.id}.*crop-bb`));
+  } finally {
+    b.done();
+  }
+});

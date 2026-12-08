@@ -12,7 +12,7 @@
 /** The photographs it rained on (_room.ts PHOTO): mainFalls (Wentworth Falls, several frames averaged), silk (The
  *  falls in long exposure), longExposure (A long exposure, falling water), tripod (The tripod standing in the
  *  stream), zoomed (A long exposure, closer in). A photograph added later is dry. */
-export const WET = ['australia-20260320-001', 'australia-20260319-002', 'australia-20260320-003', 'australia-20260319-003', 'australia-20260320-008'];
+export const WET = ['australia-20260320-001', 'australia-20260319-004', 'australia-20260320-003', 'australia-20260319-003', 'australia-20260320-008'];
 
 export const RAIN_EVENT = 'au-rain';
 const KEY = 'au-rain';

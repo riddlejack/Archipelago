@@ -1,6 +1,6 @@
 ---
-// One photograph of a room (T4): the picture at its own aspect ratio, never
-// cropped, with the signature line under it and the exposure beside it. The
+// One photograph of a room (T4): the picture at its own aspect ratio, whole unless
+// Jack cropped it for the rows (arrange.ts), with the signature line under it and the exposure beside it. The
 // exposure is always in the DOM (screen readers get it) and becomes visible on
 // hover, on keyboard focus, or after a first tap on touch; its space is reserved,
 // so revealing it moves nothing. The picture is a link to the full-size file,
@@ -10,9 +10,12 @@
 // that moves into it (and Sand to sea's arrival, which holds this file over the window, draws it at 1.02 there).
 import { srcset, type Photo } from '../../lib/content';
 import { photoAccent, type Signature } from './room';
+import { frameBackground } from './preview';
 
 interface Props {
   photo: Photo;
+  /** The whole photograph, where `photo` is a crop of it (arrange.ts): what opening it shows. */
+  full?: Photo;
   sig: Signature;
   exposure: string;
   sizes: string;
@@ -27,13 +30,19 @@ interface Props {
   size?: 'full' | 'small' | 'sky' | 'thumb';
   /** Inside a duo (two photos side by side at one height): fill the cell's width. */
   inDuo?: boolean;
+  /** A width of its own, a share of the column, and its side (room.ts Placed). */
+  w?: number;
+  align?: 'left' | 'right';
 }
 
-const { photo, sig, exposure, sizes, eager = false, arrive = false, pairItem, shown = true, size = 'full', inDuo = false } = Astro.props;
+const { photo, full = photo, sig, exposure, sizes, eager = false, arrive = false, pairItem, shown = true, size = 'full', inDuo = false, w, align } = Astro.props;
 const behind = Astro.slots.has('behind');
 const largest = [...photo.renditions.sizes].sort((a, b) => b.w - a.w)[0];
+const whole = [...full.renditions.sizes].sort((a, b) => b.w - a.w)[0];
 const alt = photo.title ?? photo.place;
 const inPair = pairItem !== undefined;
+// its blurred preview until the picture has loaded (preview.ts)
+const frameBg = await frameBackground(photo);
 ---
 
 <figure
@@ -41,18 +50,20 @@ const inPair = pairItem !== undefined;
   data-photo={photo.id}
   data-set={photo.trip}
   data-arrive-target={arrive ? '' : undefined}
+  data-w={w}
+  data-align={align}
   data-pair-item={inPair ? String(pairItem) : undefined}
   data-shown={inPair ? String(shown) : undefined}
-  style={`--ar:${(photo.width / photo.height).toFixed(4)};--photo-accent:${photoAccent(photo.palette)}`}
+  style={`--ar:${(photo.width / photo.height).toFixed(4)};--photo-accent:${photoAccent(photo.palette)}${w ? `;--w:${w}` : ''}`}
   aria-hidden={inPair && !shown ? 'true' : undefined}
   inert={inPair && !shown}
 >
   <div class="photo__stage">
   {behind && <slot name="behind" />}
-  <a class="photo__open" href={largest.webp} data-open={photo.id} aria-label={`${alt}, open full size`}>
+  <a class="photo__open" href={whole.webp} data-open={photo.id} aria-label={`${alt}, open full size`}>
     <span
       class="photo__frame"
-      style={`aspect-ratio:${photo.width}/${photo.height};background:${photo.renditions.lqip_hex}`}
+      style={`aspect-ratio:${photo.width}/${photo.height};background:${frameBg}`}
     >
       <picture>
         <source type="image/avif" srcset={srcset(photo, 'avif', { cut: true })} sizes={sizes} />

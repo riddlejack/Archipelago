@@ -24,9 +24,11 @@ import {
   smoothstep, transformNormalToView, uniform, vec3,
 } from 'three/tsl';
 import { createTrees, type Placement, type Trees } from '../kit/plants/trees';
+import type { PlantRecord } from '../kit/plants';
 import type { IslandContext } from '../types';
 import { capeDaylight } from './cape-ground';
-import { MAQUIS_KIT, SCRUB_OVER, measured, mountKitMaquis, warmMaquis, type MaquisCrown } from './cape-trees/maquis-kit';
+import { FLORA, MAQUIS_KIT, SCRUB_OVER, measured, mountKitMaquis, warmMaquis, windFromDeg, type MaquisCrown } from './cape-trees/maquis-kit';
+import { JOINT_DENSITY, LIGHTHOUSE_SLAB, insideLedge, jointTussocks, ledgeShadow } from './cape-trees/flora';
 import { ALEPPO_PINE, ALEPPO_SCRUB, capeLean } from './cape-trees/species';
 import { noiseTaps } from './sand';
 import { sceneSize } from '../renderer';
@@ -64,7 +66,18 @@ export interface CapeTreesOptions {
   reach?: number;
   /** the island's context: the kit's pines (?trees=kit) take its sun, hold the reveal and are compiled with it */
   ctx?: IslandContext;
+  /** where a kit maquis plant may stand (world x, z): none on the lighthouse's paving */
+  keepPlant?: (x: number, z: number) => boolean;
+  /** more of the kit's maquis plants, as records (the goats' ledge's grass: goats-ledge.ts ledgeTufts) */
+  extraPlants?: PlantRecord[];
 }
+
+/** (?flora=1) How far round the lighthouse (flora.ts LIGHTHOUSE_SLAB) the shrub crowns are grown as before whatever
+ *  their height: the hill is already a little barer than his footage (PLANTS.md section 3), and seen from his tripod
+ *  (346 m) the tussocks would be under the kit's grass cut where today's lentisks are dark dots */
+const FLORA_HILL = Number(_q.get('floraHill') ?? 160);
+/** (?flora=1, round two) single tussocks a square metre of the bare ground where he stood (flora.ts jointTussocks; lab: ?jointDensity, 0 for none) */
+const JOINTS = Number(_q.get('jointDensity') ?? JOINT_DENSITY);
 
 /** A survey "tree" that is not one: over 10 m with a crown of 2.25 m or less (cliff edges or masts, the spec) */
 const FALSE_TREE = (h: number, r: number) => h > 10 && r <= 2.25;
@@ -411,15 +424,26 @@ export function createCapeTrees(o: CapeTreesOptions) {
   const shrubCrowns: MaquisCrown[] = [];
   const shrubScrub: number[][] = [];
   if (plantsKit) {
+    // (?flora=1: the lighthouse's hill as before, FLORA_HILL; FLORA in maquis-kit.ts)
+    const [hx, hz] = o.toWorld(LIGHTHOUSE_SLAB[0], LIGHTHOUSE_SLAB[1]);
     for (const c of o.crowns) {
       if (c[4] !== 0) continue;
       const [x, z] = o.toWorld(c[0], c[1]);
+      if (FLORA && ledgeShadow(x, z, c)) continue;
       const scrub = measured(c[2], c[3]) && c[2] >= SCRUB_OVER;
       if (scrub) shrubScrub.push(c);
-      shrubCrowns.push({ x, z, r: c[3], h: c[2], rgb: [c[5] ?? 82, c[6] ?? 88, c[7] ?? 83], scrub });
+      // (the ledge's own crowns, goats-ledge.ts ledgeCrowns, grow as before: one of them, 0.9 m on r 1, reads as unmeasured)
+      const tussock = FLORA && !measured(c[2], c[3]) && Math.hypot(x - hx, z - hz) > FLORA_HILL && !insideLedge(x, z);
+      shrubCrowns.push({ x, z, r: c[3], h: c[2], rgb: [c[5] ?? 82, c[6] ?? 88, c[7] ?? 83], scrub, ...(tussock ? { tussock } : {}) });
     }
   }
-  const maquis = plantsKit ? mountKitMaquis(shrubCrowns, { heightAt: o.heightAt, windTo: o.windTo, windMs: o.windMs }, o.ctx!, group) : null;
+  // (?flora=1, round two: the single tussocks in the joints of the bare knoll, summit and ridge, outside every crown's
+  // own plants: a clump's footprint and its rim reach 1.45 x 1.3 of its radius, a tussock group's 1.8)
+  const joints = plantsKit && FLORA && JOINTS > 0
+    ? jointTussocks(o.heightAt, shrubCrowns.map((c) => ({ x: c.x, z: c.z, r: c.r * 1.9 })), JOINTS, windFromDeg(o.windTo))
+    : [];
+  const extra = joints.length ? (o.extraPlants ?? []).concat(joints) : o.extraPlants;
+  const maquis = plantsKit ? mountKitMaquis(shrubCrowns, { heightAt: o.heightAt, windTo: o.windTo, windMs: o.windMs, keep: o.keepPlant, extra }, o.ctx!, group) : null;
   // (?trees=kit: the kit's pines in place of today's, placed from the same crowns)
   const kit = TREES === 'kit' && o.ctx ? mountKitPines(o, o.ctx, group, shrubScrub) : null;
   if (!kit) build(pines, pineGeo, pineMat, true);

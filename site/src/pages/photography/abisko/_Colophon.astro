@@ -100,22 +100,22 @@ import RoomEnd from '../../../components/room/RoomEnd.astro';
           to 18:00 UTC) and its rate of change, smoothed over {SMOOTH_SIGMA_MIN} minutes and saturated at {DEV_SCALE_NT} nT
           and {RATE_SCALE_NT_MIN} nT per minute, set how bright the curtains are, how sharp and quick the rays are, how
           many curtains are lit (after astronomical dusk there is always at least a soft arc; in a storm the northern
-          arcs give way to curtains overhead and to the south), and how rich the colour is: the magenta-pink lower
+          arcs give way to curtains overhead and to the south), and how rich the color is: the magenta-pink lower
           border and the soft red tops appear only when the field is well disturbed. Where the curtains stand does not
           follow the record: they are sheets of light about {milesText(106)} up on folded lines along magnetic east-west,
           with occasional curls, whose folds and curls are set by the replayed minute itself (so a minute always
           has the same curtains, and different hours look different), their rays along the field lines (inclination about{' '}
-          {INCLINATION}°, approximate) so that they converge towards the magnetic zenith, drawn through a wide lens
+          {INCLINATION}°, approximate) so that they converge toward the magnetic zenith, drawn through a wide lens
           looking up. It is an illustration of that record, not a photograph or a model of the sky that night, and no
           photograph in the room is tied to any minute of it; only the headlamp frames carry a real time (a mark on
           the trace).
         </span>
         <span class="colophon__line">
-          Scrolling never moves the record. At the head of "The lights" the sky plays the night of 20 March on its
+          Scrolling never moves the record. At the foot of "The lights" the sky plays the night of March 20 on its
           own, from {clockOfG(loop.from)} to {clockOfG(loop.to)} CET, entering at {clockOfG(loop.enter)}: quicker through
           the quiet stretches, slower where the field is active, about five minutes a loop. Under it the visitor can
           take the four-night trace, 19:00 to 04:00 CET each night, and set the minute; it plays on from wherever it
-          is let go, at a replayed minute a second, and the photographs below keep that minute in their gutters; the
+          is let go, at a replayed minute a second, and the photographs above keep that minute in their gutters; the
           strongest storm of the trip is marked ({dateOfG(storm)}, {clockOfG(storm)} CET, the night's most active
           minute). While the trace is dragged the sky is the dragged minute, its character following within about a
           fifth of a second; otherwise the clock on screen follows the minute at no more than {CLOCK_CAP} replayed
@@ -136,20 +136,20 @@ import RoomEnd from '../../../components/room/RoomEnd.astro';
           <a href={`https://www.wikidata.org/wiki/${lap?.qid}`}>Wikidata {lap?.qid}</a>. {skyline.dataset.notice}.
         </span>
         <span class="colophon__line">
-          Stars: the HYG catalogue to magnitude 4.6, placed for the minute shown at the viewpoint (the brightest come
+          Stars: the HYG catalog to magnitude 4.6, placed for the minute shown at the viewpoint (the brightest come
           out first as the sky darkens). {starSources.attribution[0]}. Twilight from the sun's altitude (NOAA solar
-          position approximation): between the day and the ending the page passes through the colours of a clear
-          twilight at Abisko on 23 March, from sunset ({clockCET(sunsetMs)} CET) into full night, where the ending's
-          storm night takes over; the scroll sets how far into that twilight the page is, and the colours themselves
+          position approximation): between the day and the ending the page passes through the colors of a clear
+          twilight at Abisko on March 23, from sunset ({clockCET(sunsetMs)} CET) into full night, where the ending's
+          storm night takes over; the scroll sets how far into that twilight the page is, and the colors themselves
           are drawn, not measured. No aurora is drawn until the sun is five degrees down, and it reaches full
           strength once the sun is fourteen degrees down. Outside that passage the sky is held at least twelve
-          degrees into the night: 19:00 and 04:00 at Abisko in March are nautical twilight, and the real colour would
+          degrees into the night: 19:00 and 04:00 at Abisko in March are nautical twilight, and the real color would
           turn the sky blue at every night's edge on the trace.
         </span>
         <span class="colophon__line">
           Polar dial: coast from <a href={coast.dataset.licence_url}>{coast.dataset.name}</a> ({coast.dataset.licence}).
           {coast.dataset.notice} The oval's equatorward edge is approximate, from Kp: the linear fits of the electron
-          boundary to Kp in {OVAL_CITE}, interpolated across the hours the paper does not cover, on a centred dipole
+          boundary to Kp in {OVAL_CITE}, interpolated across the hours the paper does not cover, on a centered dipole
           with its pole at about {DIPOLE_POLE.lat}° N, {Math.abs(DIPOLE_POLE.lon)}° W. The Arctic Circle at 66.564° N
           (2025); Abisko's distance inside it is arithmetic from the GPS.
         </span>
@@ -182,13 +182,13 @@ import RoomEnd from '../../../components/room/RoomEnd.astro';
           folded by domain warping and lit from above by their own density, the far ones larger, paler and slower, the
           near one finer, brighter and faster; each drifts sideways with the recorded wind's east-west part. The near
           layer's body is the day ground's own white and its shade a cold blue from the day photographs' swatches; while
-          the ground is night, its thin edges take a little of the night's green-black. It rises only below the first
-          night's story and covers the screen before the ground turns to day. Under reduced motion and on phones it is a
+          the ground is night, its thin edges take a little of the night's green-black. It rises only below the
+          four-night trace and covers the screen before the ground turns to day. Under reduced motion and on phones it is a
           still bank, drawn once.
         </span>
         <span class="colophon__line">
           The sled team is drawn in code, in ink and wash: four pairs on a gangline, as the sledding clips from the
-          front of the sled count them, each dog modelled on one in the portraits and the photograph of the team
+          front of the sled count them, each dog modeled on one in the portraits and the photograph of the team
           running; a basket sled with its brush bow, Jack in it with his camera, and the musher on the runners. Its
           pace follows the scroll, not a record.
         </span>

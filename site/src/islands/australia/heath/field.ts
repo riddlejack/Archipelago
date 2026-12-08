@@ -27,6 +27,19 @@ export const KIND = {
   DEAD: 8,
 } as const;
 export type Kind = (typeof KIND)[keyof typeof KIND];
+/**
+ * A record's yaw is 0 to 2 pi; one from SKIN_YAW to 8 (the same angles again, cos and sin wrap) marks a lobe of a
+ * closed mass (the alcove's thicket, sheet.ts), and is the mass's outward normal there (atan2(nz, nx) + 2 pi: the
+ * thicket's stations face 0.75 to 1.52 rad): lobes.ts shades the lobe toward that normal, so the mass reads as one
+ * skin, not a heap of balls (lobes.ts SKIN_FLAT).
+ */
+export const SKIN_YAW = 6.4;
+/**
+ * Such a lobe's record carries its colour close up (green, as his thicket is from the beach); from 80 to 220 m off it
+ * takes SKIN_FAR times that, the fit to his cover from his spot (sheet.ts THICKET_RGB (80, 58, 4) over THICKET_RGB_NEAR
+ * (54, 72, 18) in linear light): one albedo could not be both (round one's read brown at foot and P4).
+ */
+export const SKIN_FAR: [number, number, number] = [2.3743, 0.6215, 0.0366];
 
 /** A lobe record: cx, cy, cz (world metres, the ellipsoid's centre), yaw + 8 * kind (yaw in radians, 0..2 pi: the
  *  axis of `ra`), ra, rb (horizontal radii along and across the yaw), rv (vertical radius), colour (sRGB 0..255 packed
@@ -437,8 +450,53 @@ export function siteToWorld(centre: { lat: number; lon: number }, upDeg: number,
   return [right, -fwd];
 }
 
-export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: Clearing[] = [], sites: SlumpSite[] = []): Plants {
+/** Where nothing is planted (the lookout's decks, steps and paths: ../lookout.ts keepOff): true when a plant of crown
+ *  radius r (metres) at (x, z) would reach onto them; `low` for the mats and tussocks, which may brush their edge. */
+export type KeepOff = (x: number, z: number, r: number, low: boolean) => boolean;
+
+/** Metres up over which the closed heath comes in (grow's `closed`): the clifftop is 40 to 70 m up; the dune and the
+ *  talus terraces at the cliff's foot (his start view stands on one at 9 to 12 m, its tussocks and few shrubs as he
+ *  approved them) keep round three's field. */
+export const CLOSED_FROM: [number, number] = [22, 32];
+
+/**
+ * THE CLOSED HEATH (November 6, builder australia-polish-heath; Jack, October 9: "they look like a rock covered with a
+ * couple twigs"). Round three's drifts (heath3) covered about half the clifftop, with red-brown soil, a few tussocks
+ * and the cushion bush between them: from the boardwalk, from 60 m up and from straight above the clifftop read as
+ * soil with shrubs on it (measured on the grown cut, crowns at 0.85 of their width: soil 36% of the top, tussocks 19,
+ * dead shrubs 8, living shrubs 38). His frames read otherwise wherever the ground is flat: 018 inland, 009's
+ * foreground, 010 and the cover's clifftop (003, top right) are one canopy of grey-green, yellow-green and olive with
+ * grey dead crowns in it, no soil showing; only the cap's slumped seaward shoulder (003's left) and the slip scallops
+ * at the brink are red-brown with shrubs scattered on them. So with `closed` at 1 the drifts' threshold falls from
+ * 0.5 (+ 0.07 at the brink) to 0.37 (+ 0.05): about nine tenths of the ground is drift (the noise's quantiles,
+ * measured), and inland the drifts' shrubs are asked for at 3.4 times their share where they were 2.4; the open
+ * between is tussock more than soil inland, and the moss-and-lichen patches half as many there. What stays open: the
+ * slip's scallops at the brink, steep ground, the tracks and the paths (lookout.ts keeps the plants off those, and
+ * here only a shrub's middle is kept off, the kit trimming the plants it grows from it to the path's edge). Measured
+ * the same way (in the page, __heath.coverIn, paths left out): inland (x 150 to 300, z -240 to -160) soil 13% of the
+ * top, tussocks 6, dead 9, living shrubs 72; the October ground (x 0 to 150, z -150 to -60) soil 18%; the lookout's
+ * headland with its brink (x 340 to 440, z -125 to -55) 29%; from round three's field, about twice those. The kit
+ * grows 108,000 plants from it where it grew 114,000: 39,000 shrub records for 25,000, 27,000 tufts of grass for
+ * 68,000 (the tussocks' blades cost more than the shrubs' leaves: no pose measured slower). 0 is
+ * round three's field exactly (?heath=open). Only the clifftop is closed: the field comes in over CLOSED_FROM metres
+ * up, so the dune and talus terraces at the cliff's foot, his start view's among them, are round three's field.
+ *
+ * THE LIP (November 6, builder australia-polish-bank; `lip`, from heath.ts unless ?shoulder=open). The closed heath
+ * still kept the brink's first metres open: scallops where the slip noise is over 0.56 (a third of the brink) up to
+ * 6.8 m deep, 0.35 to 1.25 m bare elsewhere, the drifts thinner toward the edge (their threshold 0.05 higher) and
+ * steep ground at 0.55 of its heath, so with the cliff's bank (cliff/bank.ts) the brink read as a brown shoulder from
+ * the boardwalk, the clifftop wide and the sea. His cover's clifftop is heath to the edge, denser toward it as coastal
+ * heath is (lower and wind-shorn: the kit's heights at the brink, unchanged); the bare soil his cover shows at the
+ * edge is the bank's slip, below the brink, and its crest is grown over. So with `lip` at 1, on the closed clifftop:
+ * the scallops where the noise is over 0.7 (about a tenth of the brink) and at most 3.2 m deep, 0.12 to 0.42 m bare
+ * elsewhere and full 0.7 m further in; within 12 m of the brink (`rim`, 1 at the edge) the drifts' threshold up to 0.1
+ * lower, their shrubs asked for at up to 1.3 more, and the steep crest keeps seven tenths of what it lost. Away from
+ * the brink nothing changes; at 0 it is the closed heath exactly.
+ */
+export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: Clearing[] = [], sites: SlumpSite[] = [], keepOff: KeepOff | null = null, closed = 1, lip = 0): Plants {
   const t0 = performance.now();
+  const C = Math.min(1, Math.max(0, closed));
+  const LIP = Math.min(1, Math.max(0, lip));
   const g = readGround(hf);
   const { cell } = g;
   const W = hf.width;
@@ -482,20 +540,30 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
     if (!sampleAt(g, g.top, x, z)) return null;
     const d = brinkAt(g, x, z);
     const s = sampleAt(g, g.slope, x, z);
+    // (the closed heath on the clifftop only: CLOSED_FROM)
+    const c = C * ramp(CLOSED_FROM[0], CLOSED_FROM[1], heightAt(x, z));
     // the soil-slip edge: bare scallops where the cap has slumped away, a few metres deep, between stretches where
-    // the heath runs to the brink
+    // the heath runs to the brink. (THE LIP, below: with `lip` the scallops a tenth of the brink, not a third, and
+    // at most 3 m deep, the heath elsewhere to within a quarter metre of it)
     const slipN = fbm(x, z, 15, SEED + 3);
-    const margin = 0.35 + 5.5 * ramp(0.56, 0.84, slipN) + 0.9 * fbm(x, z, 3.1, SEED + 4);
-    const atEdge = ramp(margin, margin + 1.6, d);
+    const L = LIP * c;
+    const margin0 = 0.35 + 5.5 * ramp(0.56, 0.84, slipN) + 0.9 * fbm(x, z, 3.1, SEED + 4);
+    const margin = L > 0 ? margin0 * (1 - L) + (0.12 + 2.8 * ramp(0.7, 0.88, slipN) + 0.3 * fbm(x, z, 3.1, SEED + 4)) * L : margin0;
+    const atEdge = ramp(margin, margin + 1.6 - 0.9 * L, d);
+    /** (THE LIP) 1 at the brink, 0 from 12 m in: where the heath closes toward the edge */
+    const rim = L * (1 - ramp(3, 12, d));
     // tracks: two networks of thin meandering lines, and bare patches with moss and lichen
     const p1 = Math.abs(fbm(x, z, 31, SEED + 5) - 0.5);
     const p2 = Math.abs(fbm(x + 300, z - 170, 47, SEED + 6) - 0.5);
     const path = ramp(0.006, 0.017, p1) * ramp(0.005, 0.014, p2);
-    const bare = ramp(0.67, 0.77, fbm(x, z, 8.5, SEED + 7));
-    const v = atEdge * path * (1 - 0.9 * bare);
     const e = 1 - ramp(0, 22, d);
+    // (the closed heath: inland, the bare patches where the noise is over 0.72 rather than 0.67, about 6% of the
+    // ground in place of 12%; at the brink as before)
+    const bareAt = 0.05 * c * (1 - e);
+    const bare = ramp(0.67 + bareAt, 0.77 + bareAt, fbm(x, z, 8.5, SEED + 7));
+    const v = atEdge * path * (1 - 0.9 * bare);
     const steep = ramp(18, 42, s);
-    return { d, s, v, e, steep, margin };
+    return { d, s, v, e, steep, margin, c, rim };
   };
 
   /** Drifts (round three, heath3): his scrub from the lookout is continuous low canopy in irregular clumps and drifts,
@@ -503,11 +571,13 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
    *  1 inside a drift, 0 in the open between; the outline a warped noise at about 14 and 5 m, so drifts merge and
    *  break irregularly; the open widens toward the brink. Shrubs grow only in drifts (a lone shrub on open ground was
    *  the pebble); the open is soil, grass in patches and the cushion bush. */
-  const drift = (x: number, z: number, e: number): number => {
+  const drift = (x: number, z: number, e: number, c: number, rim = 0): number => {
     const wx = (fbm(x, z, 9, SEED + 81) - 0.5) * 7;
     const wz = (fbm(x + 41, z - 23, 9, SEED + 82) - 0.5) * 7;
     const n = fbm(x + wx, z + wz, 14, SEED + 83) * 0.7 + fbm(x - wz, z + wx, 4.8, SEED + 84) * 0.3;
-    const t = 0.5 + 0.07 * e;
+    // (the closed heath, above: 0.37 + 0.05 at the brink, where round three's was 0.5 + 0.07; THE LIP: 0.1 lower at
+    // the brink, so the drifts close toward it)
+    const t = (0.5 + 0.07 * e) * (1 - c) + (0.37 + 0.05 * e) * c - 0.1 * rim;
     return ramp(t - 0.035, t + 0.035, n);
   };
 
@@ -527,14 +597,21 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
       if (!st || st.v <= 0.01 || clear(px, pz) < 1) continue;
       const comm = fbm(px, pz, 42, SEED + 11) * 0.7 + fbm(px, pz, 13, SEED + 12) * 0.3;
       const clump = fbm(px, pz, 6.5, SEED + 13);
-      const dr = drift(px, pz, st.e);
-      // his heath (010, 018, the cover's clifftops) is closed within its drifts: shrubs touching and overlapping
-      const cover = st.v * (0.62 + 0.5 * ramp(0.2, 0.6, comm)) * (1 - 0.45 * st.steep) * (0.7 + 0.6 * clump) * 2.4 * dr;
+      const dr = drift(px, pz, st.e, st.c, st.rim);
+      // his heath (010, 018, the cover's clifftops) is closed within its drifts: shrubs touching and overlapping (the
+      // closed heath: inland, 3.4 in place of 2.4, so the drifts' own gaps close too)
+      // (THE LIP: toward the brink the drifts' shrubs asked for at up to 1.3 more, and the crest's steep ground
+      // keeps most of its heath)
+      const cover = st.v * (0.62 + 0.5 * ramp(0.2, 0.6, comm)) * (1 - 0.45 * st.steep * (1 - 0.7 * st.rim)) * (0.7 + 0.6 * clump) * (2.4 + st.c * (1 - st.e) + 1.3 * st.rim) * dr;
       const inland = 1 - st.e;
       let R = (0.75 + 1.1 * rand() * rand() + 0.55 * inland * rand()) * (1 - 0.12 * st.e) * (0.85 + 0.2 * dr);
       const p = Math.min(0.97, (cover * shrubStep * shrubStep) / (Math.PI * R * R * 0.8));
       if (u > p) continue;
       if (!inSlab(px, pz, 0.2)) continue;
+      // (the closed heath: only the shrub's middle is kept off the paths here, 0.3 of its crown; the kit keeps each of
+      // the plants it grows from the record off them (kit.ts), so the heath comes to the boardwalk's edge, as at the
+      // lookout, where at 1.2 of the crown a drift's big records left a bare band of a few metres along every path)
+      if (keepOff?.(px, pz, R * (1.2 - 0.9 * st.c), false)) continue;
       const room = 0.5 + 0.12 * dr;
       if (taken(occ, px, pz, R) > room) {
         R *= 0.72;
@@ -564,9 +641,10 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
       const st = site(px, pz);
       if (!st || st.v <= 0.01 || clear(px, pz) < 1) continue;
       const R = 0.16 + 0.32 * rand() * (0.6 + 0.4 * st.e);
-      const cover = 0.075 * st.v * (0.35 + 1.1 * st.e) * (0.4 + 1.2 * fbm(px, pz, 11, SEED + 21)) * (0.3 + 0.7 * drift(px, pz, st.e));
+      const cover = 0.075 * st.v * (0.35 + 1.1 * st.e) * (0.4 + 1.2 * fbm(px, pz, 11, SEED + 21)) * (0.3 + 0.7 * drift(px, pz, st.e, st.c, st.rim));
       if (u > (cover * cStep * cStep) / (Math.PI * R * R)) continue;
       if (!inSlab(px, pz, 0.2) || taken(occ, px, pz, R) > 0.12) continue;
+      if (keepOff?.(px, pz, R, false)) continue;
       const rv = R * (0.72 + 0.2 * rand());
       const y0 = heightAt(px, pz);
       heath.push(px, y0 + rv * 0.12, pz, rand() * 6.283 + 8 * KIND.CUSHION, R * (1.05 + 0.1 * rand()), R * (0.95 + 0.1 * rand()), rv, plantColour(KIND.CUSHION, rand(), rand() * 2 - 1));
@@ -597,6 +675,7 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
       const R = 0.35 + 0.6 * rand();
       if (u > (cover * mStep * mStep) / (Math.PI * R * R)) continue;
       if (!inSlab(px, pz, 0.2) || taken(occ, px, pz, R) > 0.45) continue;
+      if (keepOff?.(px, pz, R * 0.8, true)) continue;
       const kindT = rand();
       const n = 1 + Math.floor(rand() * 2.5);
       for (let k = 0; k < n; k++) {
@@ -629,13 +708,17 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
       // grass to the brink where the slip has not taken the edge, and in the shrubs' gaps
       const v = Math.max(st.v, 0.55 * ramp(st.margin * 0.6, st.margin * 0.6 + 0.8, st.d) * ramp(0.006, 0.017, Math.abs(fbm(px, pz, 31, SEED + 5) - 0.5)));
       // (between the drifts the ground is mostly bare soil with grass in patches, barer toward the brink)
-      const open = 1 - drift(px, pz, st.e);
-      const bareSoil = open * ramp(0.4, 0.62, fbm(px, pz, 7, SEED + 85)) * (0.55 + 0.45 * st.e);
-      const cover = v * (0.6 + 0.45 * (1 - ramp(0.3, 0.7, comm)) + 0.3 * st.steep + 0.2 * st.e) * (0.7 + fbm(px, pz, 5, SEED + 23)) * (1 - 0.9 * bareSoil) * (0.35 + 0.65 * (1 - open));
+      const open = 1 - drift(px, pz, st.e, st.c, st.rim);
+      // (the closed heath: inland the open between the drifts is grass more than soil, the soil's patches a third
+      // as many and the grass in them at 0.7 of a drift's, not 0.35; at the brink as before)
+      const inl = st.c * (1 - st.e);
+      const bareSoil = open * ramp(0.4, 0.62, fbm(px, pz, 7, SEED + 85)) * (0.55 + 0.45 * st.e) * (1 - 0.65 * inl);
+      const cover = v * (0.6 + 0.45 * (1 - ramp(0.3, 0.7, comm)) + 0.3 * st.steep + 0.2 * st.e) * (0.7 + fbm(px, pz, 5, SEED + 23)) * (1 - 0.9 * bareSoil) * (0.35 + 0.35 * inl + (0.65 - 0.35 * inl) * (1 - open));
       const h = (0.4 + 0.4 * rand() * (1 - 0.35 * st.e)) * (cl < 1 ? 0.75 : 1);
       const R = 0.2 + 0.12 * rand();
       if (u > (cover * tStep * tStep) / (Math.PI * R * R)) continue;
       if (!inSlab(px, pz, 0.2) || taken(occ, px, pz, R) > 0.0) continue;
+      if (keepOff?.(px, pz, R, true)) continue;
       const dead = Math.min(7, Math.floor((0.06 + 0.35 * rand() * rand() + 0.15 * st.e) * 8));
       tufts.push(px, heightAt(px, pz), pz, rand() * 6.283 + 8 * dead, h, h * (0.55 + 0.35 * rand()), 0.06 + 0.1 * st.e, plantColour(KIND.TUSSOCK, rand() * 0.6, rand() * 2 - 1));
       mark(occ, px, pz, R * 0.85);
@@ -675,6 +758,210 @@ export function addShrub(out: Records, px: number, pz: number, R: number, H: num
     const yaw = (((windYaw + (rand() - 0.5) * 0.9) % 6.283) + 6.283) % 6.283;
     out.push(x, y, z, yaw + 8 * kind, rh * 1.12, rh * 0.9, rv, plantColour(kind, Math.min(1, tint + (rand() - 0.5) * 0.3), tone + (rand() - 0.5) * 0.25));
   }
+}
+
+/**
+ * THE BACK-BEACH SCRUB (?apron=1, November 19, 2026, the cliff lane: docs/photography-run/islands/
+ * australia-cliff-2026-11-19/SHAPE.md section 4 and shape-targets.json `green_apron`; PATCH-GREEN.md). His cover's
+ * lower right is low scrub and tussock, 0 to 3 m tall (median about 0.9 m), on the beach-level ground at the foot of
+ * the headland under his lookout, 125 to 150 m out from his eye; his phone frame IMG_8260 shows it running from under
+ * the lookout over the back of the beach to wall A's foot. No layer above plants it (the top needs ground over 8 m,
+ * the slump 14 m of wall over it), so the island drew bare sand there.
+ *
+ * Where (round two, from his full-size frames: SHAPE-FULLRES.md section 6, shape-fullres/green-apron-fullres.json):
+ * inside APRON, the measured 0.5 contour of plant pixels on the island's ground (DSC_9082's lower right through his
+ * cover's camera), wall A's stations s 295.6 to 339.3, o up to 32.7 m. Where the contour runs behind the island's
+ * foot (to 7.6 m behind it: the island's wall stands too far out there) it is held at the foot + 1.5 m, and the
+ * outline closes along that line. On ground from sea + 2.5 m to about 10 m and under about 30 degrees. The sward
+ * closes within 3 m of the outline, its edge warped by noise of about 6 m so it is ragged, never ruled, and single
+ * tussocks spill onto the sand in the sun up to SPILL m beyond it (his edge), each on its own floor. Sand patches of about 7 m open in it, more of them
+ * further from his eye (his plant share falls from 1.0 at 110 to 120 m to 0.65 at 140 to 150 m): APRON_OPEN.
+ *
+ * What: tussocks of Poa and low shrubs of the heath's own species (heath/species.ts), as the kit grows the clifftop's:
+ * records of APRON_STRIDE floats (x, z, width, height, species: an index of APRON_SPECIES, hue and value -1..1 as the
+ * kit's PlantRecord takes them, and a share 0..1 of how far in it stands). Grass at the fringe and in the open, scrub
+ * in drifts from 7 m in, and in the wall's lee from a metre or two (his cover and his full-size DSC_9082: grass in the
+ * sun, a closed dark mass of scrub in the wall's shadow), a few silver cushion bushes among it. The tone from his
+ * pixels: dark grey-green and olive, not the slump's teal (hue below 0 greyer, value below 0 darker); the grass his lit
+ * straw-green (BEACH_POA). 0.3 to 1.6 m tall, lowest at the seaward fringe, median about 0.8.
+ *
+ * Shade: the kit's leaves do not take the island's shadow map, so each plant's top is tested against the sun over the
+ * ground (ApronOptions.sun) and one in the cliff's shadow is given its shaded species (species.ts shaded). heath/kit.ts
+ * grows the records as their own plants (mountApron), so the clifftop's are drawn exactly as with the switch off.
+ */
+export const APRON: [number, number][] = [
+  [256.6, -136.3], [255.6, -133.3], [254.6, -130.3], [251.6, -129.3], [249.6, -127.3], [247.6, -125.3],
+  [246.6, -122.3], [245.6, -119.3], [244.6, -116.3], [244.4, -112.3], [243.3, -110.3], [241.4, -108.3],
+  [242.1, -108.3], [244.3, -108.3], [244.6, -104.3], [244.6, -100.3], [242.6, -98.3], [242.3, -94.3], [239.6, -93.1],
+  [236.8, -92.3], [233.6, -91.4], [231.2, -92.3], [228.4, -94.3], [225.6, -96.0], [223.6, -97.6], [222.5, -100.3],
+  [220.7, -102.3], [218.9, -104.3], [217.6, -106.8], [215.6, -108.7], [213.6, -111.7], [213.2, -113.7],
+  [214.8, -114.3], [216.5, -114.7], [218.2, -115.5], [220.0, -116.3], [221.9, -117.1], [223.6, -118.3],
+  [226.3, -117.4], [228.4, -117.8], [227.9, -122.3], [229.0, -123.6], [230.3, -124.6], [231.4, -125.6],
+  [232.4, -126.7], [233.6, -127.5], [234.6, -128.5], [235.7, -129.5], [236.8, -130.2], [238.1, -131.0],
+  [240.0, -130.6], [241.7, -130.9], [242.8, -132.2], [244.6, -132.6], [247.6, -131.4], [246.4, -136.2],
+  [247.8, -137.2], [248.9, -138.5], [253.6, -135.3], [255.2, -135.7], [256.0, -136.8], [256.3, -136.7]
+];
+export const APRON_SPECIES = ['beach-poa', 'beard-heath', 'manuka', 'daisy-bush', 'dead', 'cushion',
+  'beach-poa-shade', 'beard-heath-shade', 'manuka-shade', 'daisy-bush-shade', 'dead-shade', 'cushion-shade'] as const;
+/** a plant of APRON_SPECIES index i in the cliff's shadow is index i + APRON_SHADE (species.ts shaded) */
+export const APRON_SHADE = 6;
+export const APRON_STRIDE = 8;
+/** his eye (arrival.ts VANTAGE): the sand patches are graded by the distance from it */
+const HIS_EYE: [number, number] = [361.55, -116.76];
+/** the share of the inside left as sand patches, by metres from his eye (his plant share by distance, inside the
+ *  0.5 contour: near 1.0 at 110 to 120 m, 0.65 at 140 to 150 m counting the edge's spill) */
+export const APRON_OPEN: { d: number[]; share: number[] } = { d: [115, 125, 135, 145, 155], share: [0.06, 0.1, 0.16, 0.24, 0.3] };
+/** metres beyond the outline the edge's tussocks spill onto the sand */
+const SPILL = 1.5;
+
+/** Inside a polygon (even-odd), and the distance to its outline (metres). */
+function polyDist(poly: [number, number][], x: number, z: number): { inside: boolean; d: number } {
+  let inside = false;
+  let best = Infinity;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i];
+    const [xj, zj] = poly[j];
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+    const ex = xj - xi, ez = zj - zi;
+    const t = Math.max(0, Math.min(1, ((x - xi) * ex + (z - zi) * ez) / (ex * ex + ez * ez || 1)));
+    best = Math.min(best, Math.hypot(x - xi - ex * t, z - zi - ez * t));
+  }
+  return { inside, d: best };
+}
+
+export interface ApronOptions {
+  /** the share of the shrubs and tussocks kept, 0..1 (lab: ?apronKeep=) */
+  keep?: number;
+  /** unit vector towards the sun in the island's frame (x east, y up, z south): a plant whose top is in the ground's
+   *  shadow (the cliff's, on the beach) is given its shaded species (APRON_SHADE). Absent: none is. */
+  sun?: [number, number, number];
+}
+
+/** The back-beach scrub's records (above), on the heightfield's ground. */
+export function growApron(g: Ground, seaLevel: number, keepOff: KeepOff | null = null, opts: ApronOptions = {}): { data: Float32Array; count: number; shrubs: number; tufts: number; shaded: number; ms: number } {
+  const t0 = performance.now();
+  const { hf } = g;
+  const keep = Number.isFinite(opts.keep) ? Math.min(1, Math.max(0, opts.keep!)) : 1;
+  const out = new Records(APRON_STRIDE, 4096);
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+  for (const [x, z] of APRON) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+  x0 -= SPILL; z0 -= SPILL; x1 += SPILL; z1 += SPILL;
+  // the sand patches' noise, its quantiles over the inside, so a share of it can be opened where asked (APRON_OPEN)
+  const patchAt = (x: number, z: number) => fbm(x + 37, z - 11, 7.5, SEED + 303);
+  const qs: number[] = [];
+  for (let z = z0; z <= z1; z += 1.5) for (let x = x0; x <= x1; x += 1.5) if (polyDist(APRON, x, z).inside) qs.push(patchAt(x, z));
+  qs.sort((a, b) => a - b);
+  const quantile = (f: number) => qs.length ? qs[Math.min(qs.length - 1, Math.max(0, Math.round(f * (qs.length - 1))))] : 1;
+  const openAt = (x: number, z: number): number => {
+    const d = Math.hypot(x - HIS_EYE[0], z - HIS_EYE[1]);
+    const { d: D, share: F } = APRON_OPEN;
+    let f = F[0];
+    for (let k = 1; k < D.length; k++) if (d > D[k - 1]) f = F[k - 1] + (F[k] - F[k - 1]) * Math.min(1, (d - D[k - 1]) / (D[k] - D[k - 1]));
+    const t = quantile(1 - f);
+    return ramp(t - 0.015, t + 0.015, patchAt(x, z));
+  };
+  const occ = occupancy([x0, z0, x1, z1], 0.25);
+  // THE CLIFF'S SHADOW: a plant's top (0.7 of its height) marched towards the sun over the ground, 0.5 m steps
+  // growing with the distance, out to 400 m; under the ground anywhere on the way, it is in shadow. The edge is
+  // softened over a metre of the march's own noise, as the island's shadow map draws the sand's (a texel is metres).
+  const sun = opts.sun;
+  const inShadow = (x: number, y: number, z: number, jit: number): boolean => {
+    if (!sun || sun[1] <= 0.01) return false;
+    for (let t = 0.6 + jit; t < 400; t += Math.max(0.5, t * 0.012)) {
+      const px = x + sun[0] * t, pz = z + sun[2] * t, py = y + sun[1] * t;
+      const h = hf.heightAt(px, pz);
+      if (Number.isFinite(h) && h > py) return true;
+      if (py > 80) return false;
+    }
+    return false;
+  };
+  let shaded = 0;
+  /** how much grows at (x, z), 0..1, and how far in it stands (0 at the outline, 1 from 7 m in) */
+  const where = (x: number, z: number): { v: number; inner: number; deep: number; lee: number; open: number; spill: boolean } | null => {
+    const p = polyDist(APRON, x, z);
+    if (!p.inside && p.d > SPILL) return null;
+    const y = hf.heightAt(x, z);
+    const s = sampleAt(g, g.slope, x, z);
+    const ground = ramp(seaLevel + 2.1, seaLevel + 2.9, y) * (1 - ramp(9.5, 11.5, y)) * (1 - ramp(24, 32, s));
+    // the sward closes within 3 m of the outline, the edge warped by noise of about 6 and 2 m so it is ragged (his
+    // edge: dense grass to within a metre or two, then single tussocks onto the sand); `deep` brings the shrubs in
+    // from 7 to 16 m (his lit fringe is grass), and the tussocks grow wider with it until they close (his shaded
+    // scrub is a closed dark mass, DSC_9082)
+    const warp = (fbm(x, z, 6, SEED + 301) - 0.5) * 6 + (fbm(x, z, 2.2, SEED + 302) - 0.5) * 2.5;
+    // beyond the outline: single tussocks spilling onto the sand, fewer further out
+    if (!p.inside) return { v: 0.12 * ground * (1 - ramp(0, SPILL, p.d + 0.4 * warp)), inner: 0, deep: 0, lee: 0, open: 0, spill: true };
+    const inner = ramp(-0.5, 3, p.d + warp);
+    const deep = ramp(7, 16, p.d + 1.5 * warp);
+    // the sand between: patches of about 7 m, their share by the distance from his eye (APRON_OPEN)
+    const open = openAt(x, z);
+    return { v: inner * ground * (1 - 0.95 * open), inner, deep, lee: ramp(1, 6, p.d + warp), open, spill: false };
+  };
+  let shrubs = 0, tufts = 0;
+  // ---- shrubs, in drifts inside: a jittered 1.1 m lattice
+  const sStep = 1.1;
+  for (let j = Math.floor(z0 / sStep); j <= Math.ceil(z1 / sStep); j++) {
+    for (let i = Math.floor(x0 / sStep); i <= Math.ceil(x1 / sStep); i++) {
+      const r = (k: number) => hash2(i, j, SEED + 310 + k);
+      const px = (i + r(0) - 0.5) * sStep, pz = (j + r(1) - 0.5) * sStep;
+      const w = where(px, pz);
+      if (!w || w.spill || w.v <= 0.01) continue;
+      // drifts: scrub where the slow noise is high, more of it further in (the fringe is grass); the cover high, as
+      // from his spot the kit's budget thins the small grass first and the shrubs' far cards are what close the mass
+      // (in the wall's lee, the scrub comes out to within a metre or two of the edge: his cover's lower right is grass
+      // in the sun and a closed dark mass of scrub in the wall's shadow, DSC_9082 the same; the lee is tested as the
+      // wall's shadow at the ground)
+      const lee = inShadow(px, hf.heightAt(px, pz) + 0.3, pz, 1.5 * r(11));
+      const deep = lee ? Math.max(w.deep, w.lee) : w.deep;
+      const drift = ramp(0.15, 0.35, fbm(px, pz, 16, SEED + 311) * 0.75 + fbm(px, pz, 5, SEED + 312) * 0.25) * deep;
+      const W = 0.75 + 0.75 * r(2) * r(3) + 0.2 * drift;
+      const cover = 3.0 * w.v * drift;
+      if (r(4) > Math.min(0.97, (cover * sStep * sStep) / (Math.PI * (W / 2) ** 2 * 0.85)) || r(5) > keep) continue;
+      if (taken(occ, px, pz, W / 2) > 0.45) continue;
+      if (keepOff?.(px, pz, W / 2, false)) continue;
+      // manuka (dark grey-green) the most, beard-heath made darker and greyer, a few daisy-bush (grey, made olive)
+      // and dead crowns (his IMG_8260: the scrub under the lookout reads dark grey-green with paler grey among it), and
+      // a few silver cushion bushes (his full-size DSC_9082 has one in the lit green near the fringe)
+      const u = r(6);
+      const sp = u < 0.3 ? 1 : u < 0.73 ? 2 : u < 0.92 ? 3 : u < 0.95 ? 5 : 4;
+      const H = Math.min(1.6, Math.max(0.4, W * (0.38 + 0.22 * r(7)) * (0.55 + 0.55 * deep)));
+      const hue = sp === 3 ? 0.55 + 0.3 * r(8) : sp === 5 ? -0.1 + 0.2 * r(8) : -0.55 + 0.35 * r(8);
+      const value = sp === 5 ? -0.3 + 0.3 * r(9) : -0.85 + 0.45 * r(9);
+      const dark = inShadow(px, hf.heightAt(px, pz) + 0.7 * H, pz, 1.5 * r(10));
+      if (dark) shaded++;
+      out.push(px, pz, W, H, dark ? sp + APRON_SHADE : sp, hue, value, deep);
+      mark(occ, px, pz, W * 0.42);
+      shrubs++;
+    }
+  }
+  // ---- tussocks of Poa fill: the fringe and the open between drifts, thinning onto the sand
+  const tStep = 0.5;
+  for (let j = Math.floor(z0 / tStep); j <= Math.ceil(z1 / tStep); j++) {
+    for (let i = Math.floor(x0 / tStep); i <= Math.ceil(x1 / tStep); i++) {
+      const r = (k: number) => hash2(i, j, SEED + 320 + k);
+      const px = (i + r(0) - 0.5) * tStep, pz = (j + r(1) - 0.5) * tStep;
+      const w = where(px, pz);
+      if (!w || w.v <= 0.01) continue;
+      // (round two: smaller, lower and closer, so from his spot the sward is a mass over its floor, not tufts on sand;
+      // the spill's single tussocks larger)
+      const W = w.spill ? 0.4 + 0.25 * r(2) : (0.38 + 0.25 * r(2)) * (1 + 0.6 * w.deep);
+      const cover = 2.8 * w.v * (0.75 + 0.5 * fbm(px, pz, 4, SEED + 321));
+      if (r(3) > Math.min(0.97, (cover * tStep * tStep) / (Math.PI * (W / 2) ** 2)) || r(4) > keep) continue;
+      if (taken(occ, px, pz, W / 2) > 0.6) continue;
+      if (keepOff?.(px, pz, W / 2, true)) continue;
+      const H = w.spill ? 0.35 + 0.2 * r(5) : Math.min(0.75, Math.max(0.22, (0.28 + 0.22 * r(5)) * (0.8 + 0.5 * w.deep)));
+      const dark = inShadow(px, hf.heightAt(px, pz) + 0.7 * H, pz, 1.5 * r(8));
+      // (no spill in the cliff's shadow: his shaded edge is the dark mass's own, clean on the sand; there a lone
+      // tussock drew as a few dark blades on the shaded sand)
+      if (w.spill && dark) continue;
+      if (dark) shaded++;
+      // (the last float: how far in, or -1 for the spill's tussocks on the sand)
+      out.push(px, pz, W, H, dark ? APRON_SHADE : 0, 0.3 + 0.2 * r(6), -0.05 + 0.2 * r(7), w.spill ? -1 : w.deep);
+      mark(occ, px, pz, W * 0.4);
+      tufts++;
+    }
+  }
+  const done = out.done();
+  return { data: done.data, count: done.count, shrubs, tufts, shaded, ms: performance.now() - t0 };
 }
 
 type At = (i: number, j: number, layer: number) => void;

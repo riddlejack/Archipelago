@@ -22,7 +22,7 @@ import * as TSL from 'three/tsl';
 import { FOOT_COLS, ROW_SLOTS, type Library } from './library';
 import { PAL_CUT, PAL_WOOD } from './species';
 import { swayOffset } from './sway';
-import { LAB_SHADE_OFF, dropBelow, groundKeep, laid, sunShareHere, sunStrip, underKeep, type GroundSource } from './ground-shade';
+import { LAB_SHADE_OFF, dropBelow, groundKeep, laid, planeKeep, sunShareHere, sunStrip, underKeep, type GroundSource } from './ground-shade';
 import { BLADE, DRY, FLOWER, INNER, LEAF, NEEDLE, SEED, STALK } from './types';
 
 // TSL's published types are narrower than its nodes: the graph is checked by running it on both backends.
@@ -546,7 +546,9 @@ export function shadeMaterial(lib: Library, U: SageUniforms, lift: number, far =
     : float(1).sub(read(0).a.mul(float(1).sub(U.underCrown)));
   const share = onGround ? sunShareHere(U.sun, U.sunShare, atV) : U.sunShare;
   const k = share.mul(lit).add(vec3(1).sub(share).mul(open));
-  m.colorNode = onGround ? mix(vec3(1), k, groundKeep(ground!, atV, lift, iSlope.z.toVarying('vShadeOff'))) : k;
+  // (a kept plane: its shade fades with its drop as the shade under a crown does, ground-shade.ts THE DROP ON A KEPT PLANE)
+  const offV = iSlope.z.toVarying('vShadeOff');
+  m.colorNode = onGround ? mix(vec3(1), k, groundKeep(ground!, atV, lift, offV).mul(planeKeep(drop, tall, offV))) : k;
   if (LAB_SHADE_OFF) m.colorNode = vec3(1);
   m.opacityNode = float(1);
   return m;

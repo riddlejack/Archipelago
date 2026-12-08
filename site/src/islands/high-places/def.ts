@@ -11,22 +11,36 @@
 // one's stand-in back, water-standin.ts, for comparing). Stand-ins on this island, by name: the lake's bed, which
 // trees are broadleaved, and the high snow are drawn (site/src/islands/SOURCES.md).
 import * as THREE from 'three/webgpu';
-import type { IslandContext, IslandDef } from '../types';
+import type { CameraCollider, IslandContext, IslandDef } from '../types';
 import { BASE, cutFrom, loadCut, type Cut, type CutName } from './cut';
 import { createCutFaces } from './cut-faces';
 import { cropFov, highPlacesDescent, tripodCamera } from './descent';
-import { createCanopy, createGround, UNDER_LAYER } from './ground';
+import { createCanopy, createGround, groundNormalsReady, layCrowns, UNDER_LAYER } from './ground';
 import { createWatersEdge, isBoathouse } from './boathouses';
 import { createHeroes } from './heroes';
 import { createFerries, createWake } from './ferry';
+import { createFunicular, funicularMode, FUNICULAR_OSM } from './funicular';
+import { createSummit, summitOn, SUMMIT_OSM } from './summit';
+import { createFarShore, type FarShore } from './far-shore';
 import { createLakefront, isModelled } from './lakefront';
 import { createMaria } from './maria';
 import { COVER_MIN, createEnv, SPAN_MIN, type Env } from './light';
+import { townTable, type TownSky } from './town-light';
+import { createJackLanding } from './jack-landing';
 import { createMist, type Mist } from './mist';
 import { createNearField, inNearField, setNearFabric } from './near-field';
 import { createTown } from './town';
+import { houseHeights } from './town-shadow';
+import { createWaterStair } from './water-stair';
+import { createLaneRail } from './lane-rail';
+import { createLaneStairs } from './lane-stairs';
+import { createStreetMesh } from './street-mesh';
 import { createTrees, forestRise, type Trees } from './trees';
+import { createForest, FOREST_LAYER } from './forest';
 import { createLake, createWaterWall } from './water-standin';
+import { addVisit } from '../touches/visit';
+import { DEV_TOOLS } from '../../lib/devtools';
+import { carryOnReload } from '../../review/live';
 
 export interface HighPlacesPlaces {
   cut: Cut;
@@ -164,6 +178,10 @@ function cutCamera(cut: Cut, q: URLSearchParams = new URLSearchParams()): CutCam
 export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(location.search)) {
   // the address's ?cut= when it names one, else the caller's, else the island's default (the village)
   const name = cutFrom(q, asked);
+  // (the town's view all round, for its light: town-light.ts; small, fetched beside the cut)
+  const townSky = name === 'bowl-village' && q.get('townlight') !== 'old'
+    ? fetch(`${BASE}/${name}/town-sky.json`).then((r) => (r.ok ? (r.json() as Promise<TownSky>) : null)).catch(() => null)
+    : Promise.resolve(null);
   const cut = await loadCut(name, q);
   const env = createEnv(cut);
   let minute = q.has('minute') ? Number(q.get('minute')) : COVER_MIN;
@@ -171,6 +189,12 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
   let dir = 1;
   env.setMinute(minute);
   const v = cut.doc.places.vantage;
+  // Jack's review switchboard (review/live.ts): a reload into the same view keeps the morning at its minute, held there
+  // (?hold), so a change and its before are lit alike, while this island is the one mounted
+  carryOnReload(() => {
+    const on = (window as unknown as { __island?: { handle?: { ctx?: unknown } | null } }).__island?.handle?.ctx;
+    return on && on === places.ctx ? { minute: minute.toFixed(1), hold: '1' } : {};
+  });
   const places: HighPlacesPlaces = {
     cut, env, ctx: null,
     pagePull: name === 'bowl-village' && q.get('open') !== 'whole' && !q.has('opendist') ? PAGE_PULL : 1,
@@ -191,7 +215,7 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
       const [tx, tz] = cut.fromMap(10.0, 64.9);
       const a = Math.atan2(tx - x, -(tz - z)) - THREE.MathUtils.degToRad(0.85);
       const t = Math.tan(THREE.MathUtils.degToRad(v.pitch_deg));
-      return { position: [x, v.eye_m, z], target: [x + Math.sin(a) * 200, v.eye_m + t * 200, z - Math.cos(a) * 200], fov: v.fov_v_deg };
+  return { position: [x, v.eye_m, z], target: [x + Math.sin(a) * 200, v.eye_m + t * 200, z - Math.cos(a) * 200], fov: v.fov_v_deg };
     },
   };
   const size = Math.max(cut.W, cut.D);
@@ -211,6 +235,8 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
   let trees: Trees | null = null;
   let canopy: THREE.Object3D | null = null;
   let mist: Mist | null = null;
+  let farShore: FarShore | null = null;
+  const keepOpenFade = q.get('openfade') === 'far';
 
   // the crossing ferry's wake, made before the def so the surface finds its hook (ferry.ts; null unless ?ferry=on)
   const wake = createWake(q, env);
@@ -278,8 +304,9 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
           // detail along a row (the mean step from pixel to pixel, against the wall, church and row it mirrors); ours
           // kept 0.50 to 0.63 at 0.5, 0.45 to 0.55 at 0.35, 0.40 to 0.46 at 0.25. At 2 degrees 450 m out the houses
           // still stand over their reflections, windows and all. ?mirrorscale=1 draws it at the window's own pixels.
-          // The lake's bed (ground.ts, UNDER_LAYER) is wholly under the water and kept out of it.
-          mirror: { fade: [24, 34] as [number, number], scale: 0.35, leaveOut: [UNDER_LAYER] },
+          // The lake's bed (ground.ts, UNDER_LAYER) is wholly under the water and kept out of it; the grown trees
+          // (forest.ts, FOREST_LAYER) too, every tree is its far card there.
+          mirror: { fade: [24, 34] as [number, number], scale: 0.35, leaveOut: [UNDER_LAYER, FOREST_LAYER] },
           look: {
             wind: { speed: 1, from: 160 },
             absorption: [0.5, 0.11, 0.17],
@@ -297,6 +324,10 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
             // draws no softer: past 0.004 the streak's five taps stack copies of the church's roof (CORE-REQUESTS,
             // hp4-R). A stone's and a wake's rings are the ripple layer's, not these tiles.
             ripple: { slope: 0.003, tiles: [0.02, 0.006] },
+            // The edge is a bank's, not a beach's: no thin water's roughness (WaterLook.thinRough), whose streak and
+            // lifted ray read the sky past the bank's reflection, a blue hairline along the waterline by his landing
+            // (hallstatt-fixes, November 6; ?thinrough=on for before).
+            thinRough: q.get('thinrough') === 'on' ? undefined : 0,
             slopes: wake?.slopes,
             milk: 0x9cc8c0,
           },
@@ -321,6 +352,8 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
 
     ground: async (ctx) => {
       env.useSky(ctx); // (the dome's light, before any material of the island is made)
+      const town = await townSky;
+      if (town) env.useTown(townTable(town)); // (the town's sky, from the dome's: town-light.ts)
       const group = new THREE.Group();
       group.name = 'high places ground';
       const ground = await createGround(cut, env, q);
@@ -343,10 +376,11 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
           return false;
         };
         setNearFabric(nearOn ? built : null);
-        // The trees first (trees.ts): they stand wherever the camera is lower than about 40 degrees, and in
-        // making them it is settled which crown is a spruce and which a beech; the canopy's sheet is restamped
-        // to agree, so a crown keeps its kind as the trees fold into the canopy under a camera overhead.
-        trees = name === 'lake' ? null : await createTrees(cut, env, { skipNear: nearOn });
+        // The trees first (trees.ts surveyForest): in making them it is settled which crown is a spruce and which
+        // a beech, and the canopy's sheet is restamped to agree. Grown trees near, their far cards beyond
+        // (forest.ts; November 6); `?forest3d=0` the cards before them (trees.ts).
+        trees = name === 'lake' ? null : q.get('forest3d') === '0' ? await createTrees(cut, env, { skipNear: nearOn }) : await createForest(cut, env, ctx, { skipNear: nearOn });
+        if (trees) await layCrowns(cut); // (the shade of the trees as they stand, on the ground: ground.ts, THE OPEN WOODS)
         canopy = createCanopy(cut, env, { skip: nearOn ? inNearField : undefined }).object;
         group.add(canopy);
         // (they are cards now, two triangles a tree, and the lake's mirror draws them too: under standing trees
@@ -357,6 +391,8 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
         for (const g of [cut, cut.inlay]) { g?.cover.dispose(); g?.light.dispose(); g?.crown?.normal.dispose(); g?.crown?.kind.dispose(); }
         cut.planed?.dispose();
       });
+      // the ground's normals, made on a worker beside the build (ground.ts, speed build lever 5): in before the reveal
+      ctx.hold(groundNormalsReady());
       return group;
     },
     // (the cut's own heights, planed by the cap: the skirts follow the planed ground, not the engine's file)
@@ -366,23 +402,62 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
       // MAX DETAIL (detail.ts): the ground at every height sample (cut.ts meshStep)
       if (ctx.detailMax) ctx.lifted('high places ground: a vertex at every height sample (was every second)');
       places.ctx = ctx;
+      // the collision check (tools/page-checks/collide.mjs) samples the ground as this island draws it (the cut's mesh
+      // with the village inlaid), not the engine's heightfield; dev and review builds only
+      if (DEV_TOOLS) {
+        const w = window as unknown as { __islandGround?: (x: number, z: number) => number };
+        w.__islandGround = (x, z) => cut.drawnAt(x, z);
+        ctx.onDispose(() => { if (w.__islandGround) delete w.__islandGround; });
+      }
+      // the streets as built things: their own paving, level across, with their kerbs and walls, the ground fitted under
+      // them (street-mesh.ts, his morning review M13; `?streetmesh=0` paints them on the ground as before)
+      if (cut.inlay?.streets) ctx.world.add(createStreetMesh(cut, env, cut.inlay.streets).object);
       if (q.get('town') !== '0') {
         const built = q.get('row') !== 'painted', edge = q.get('edge') !== '0';
-        const town = await createTown(cut, env, { bare: built ? isModelled : undefined, leaveOut: edge ? isBoathouse : undefined });
-        if (built) { const row = await createLakefront(cut, env, q); if (row) ctx.world.add(row.object); }
-        if (edge) { const we = await createWatersEdge(cut, env, q); if (we) ctx.world.add(we.object); }
+        // (the Salzbergbahn's top station and the Rudolfsturm are built by hand, funicular.ts and summit.ts: the town
+        // leaves their fitted forms out)
+        const lineOn = funicularMode(q) !== 'off', topOn = summitOn(q);
+        const byHand = (osm: number) => (lineOn && FUNICULAR_OSM.has(osm)) || (topOn && SUMMIT_OSM.has(osm));
+        const town = await createTown(cut, env, { bare: built ? isModelled : undefined, leaveOut: (osm) => (edge && isBoathouse(osm)) || byHand(osm) });
+        const row = built ? await createLakefront(cut, env, q) : null;
+        if (row) ctx.world.add(row.object);
+        const we = edge ? await createWatersEdge(cut, env, q) : null;
+        if (we) ctx.world.add(we.object);
         if (town) ctx.world.add(town.object);
         const maria = createMaria(cut, env);
         if (maria) ctx.world.add(maria.object);
         const heroes = createHeroes(cut, env, { maria: !maria });
         if (heroes) ctx.world.add(heroes.object);
+        // the houses' tops, for their shadows on one another (town-shadow.ts; ?houseshadow=0)
+        const tops = houseHeights([row?.object, we?.object, town?.object, maria?.object, heroes?.object].filter((o): o is THREE.Object3D => !!o));
+        env.useHouses(tops);
+        // the steps down the bank to the water at his tripod (water-stair.ts; ?stair=0)
+        const stair = await createWaterStair(cut, env, q);
+        if (stair) ctx.world.add(stair.object);
+        // Gosaumühlstraße's railing on its kerb along the top of the bank (lane-rail.ts; ?rail=0)
+        const rail = await createLaneRail(cut, env, q);
+        if (rail) ctx.world.add(rail.object);
+        // every other stair in the town in stone, on the levelling's own profiles (lane-stairs.ts; ?stairs=0)
+        const stairs = await createLaneStairs(cut, env, q);
+        if (stairs) ctx.world.add(stairs.object);
       }
       // the ferries: the "Hallstatt" at its berth, a second on the crossing to the Bahnhof and back (ferry.ts; ?ferry=on)
       const ferries = createFerries(cut, env, q, wake);
       ctx.world.add(ferries.object);
       ferries.mount(ctx);
+      const jack = await createJackLanding(cut, env, q, ctx.def.descent); // Jack's landing (touches/photographer.ts), when he is on
+      if (jack) ctx.world.add(jack.object);
+      // the Salzbergbahn, its cars on the line's cycle (funicular.ts; ?funicular=parked, ?funicular=off)
+      const funicular = createFunicular(cut, env, q);
+      if (funicular) { ctx.world.add(funicular.object); funicular.mount(ctx); }
+      // at its top: the Rudolfsturm, the Welterbeblick skywalk, the Panoramabrücke (summit.ts; ?summit=off)
+      const summit = q.get('town') !== '0' ? await createSummit(cut, env, q) : null;
+      if (summit) ctx.world.add(summit.object);
+      // the land and lake beyond the slab, from inside it and low (far-shore.ts; ?farshore=0 the slab's edge)
+      farShore = await createFarShore(cut, env, q);
+      if (farShore) ctx.world.add(farShore.object);
       if (nearOn) {
-        const near = await createNearField(cut, env, q);
+        const near = await createNearField(cut, env, q, jack?.clears);
         if (near) ctx.world.add(near.object);
       }
       // round one's stand-ins for the engine's water (?lake=standin)
@@ -403,12 +478,47 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
         if (ctx.governor.floor) m.object.visible = false;
       }
 
+      // THE ROOFS UNDER THE EYE (the proxy's walk of Nov 7, the "crack in the lawn" below his H8b lane): the near plane
+      // follows the eye's height over the ground (half of it, camera.ts), so an eye a few metres over a roof that stands
+      // 20 m over the ground cut the roof away and looked into the Evangelical church: its lawn floor and a wall's edge,
+      // a black sliver. Every house's and both churches' boxes (the meshes' per-building pieces, the collision check's)
+      // go to the camera's colliders, which keep the near plane clear of them. `?roofnear=old`: the ground alone.
+      // (the boxes are many, ~20,000: the camera is given only those within ROOF_REACH of the eye, from a grid, as its
+      // colliders are read; the near plane's ceiling is 20 m, half of 40, so none farther can lower it)
+      if (q.get('roofnear') !== 'old') {
+        const roofs: CameraCollider[] = [];
+        addRoofColliders(ctx.world, roofs);
+        const nearby = roofsNear(roofs);
+        const rig = ctx.rig as unknown as { colliders: unknown[] };
+        let own = rig.colliders ?? [];
+        Object.defineProperty(rig, 'colliders', {
+          configurable: true,
+          // (read where the lens is being made for, the rig's own eye, pose or flight, not the camera's last place: one
+          // jump from the opening to his H8b eye kept the opening's empty set and a 14 m near plane, the proxy's walk)
+          get: () => {
+            const k = rig as unknown as { eye?: THREE.Vector3; posed?: { position: THREE.Vector3 } | null; path?: unknown; flown?: { position: THREE.Vector3 } };
+            const p = (k.path && k.flown ? k.flown.position : k.posed ? k.posed.position : k.eye) ?? ctx.camera.position;
+            const r = nearby(p.x, p.z);
+            return own.length ? [...own, ...r] : r;
+          },
+          set: (v: unknown[]) => { own = v; },
+        });
+        if (DEV_TOOLS) (window as unknown as { __roofColliders?: () => number[] }).__roofColliders = () => [roofs.length, nearby(ctx.camera.position.x, ctx.camera.position.z).length];
+      }
+
       const gaze = new THREE.Vector3();
       const give = () => {
         trees?.follow(ctx.camera);
         // with the trees fully up the canopy surface has let go everywhere (ground.ts): not drawn at all
         if (canopy && trees) canopy.visible = forestRise.value < 0.995;
         mist?.follow(ctx.camera);
+        if (farShore) {
+          const rs = ctx.rig.state();
+          if (farShore.follow(ctx.camera, ctx.descent > 0 || !rs.spawnEnded, rs.posed)) ctx.requestFrame();
+          // the slab's lake runs on into the far lake while it stands: its last 60 m (the open sides' fade) no longer
+          // go to the dome's colour, a pale line along the join (the proxy's walk 3; ?openfade=far keeps the fade)
+          if (ctx.water && !keepOpenFade) ctx.water.openFade.value = 1 - farShore.shown;
+        }
         if (lake) {
           // the stand-in's mirror only when the camera looks along the water (within about 20 degrees of level)
           ctx.camera.getWorldDirection(gaze);
@@ -467,7 +577,76 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
         }
         give();
       });
+      addVisit(ctx); // "Where I stood": the label over him, the visit to his eye (touches/visit.ts)
     },
   };
   return { def, places };
+}
+
+/** THE ROOFS UNDER THE EYE: the boxes within ROOF_REACH of a point (map-free world x, z), from a grid of ROOF_GRID m
+ *  buckets, the last answer kept while the point stays in its bucket. */
+const ROOF_GRID = 32, ROOF_REACH = 80;
+function roofsNear(boxes: CameraCollider[]): (x: number, z: number) => CameraCollider[] {
+  const grid = new Map<string, number[]>();
+  boxes.forEach((c, i) => {
+    const b = (c as { box: number[] }).box;
+    for (let gx = Math.floor(b[0] / ROOF_GRID); gx <= Math.floor(b[3] / ROOF_GRID); gx++) {
+      for (let gz = Math.floor(b[2] / ROOF_GRID); gz <= Math.floor(b[5] / ROOF_GRID); gz++) {
+        const k = `${gx},${gz}`;
+        const l = grid.get(k);
+        if (l) l.push(i); else grid.set(k, [i]);
+      }
+    }
+  });
+  let lastKey = '', last: CameraCollider[] = [];
+  const span = Math.ceil(ROOF_REACH / ROOF_GRID);
+  return (x, z) => {
+    const cx = Math.floor(x / ROOF_GRID), cz = Math.floor(z / ROOF_GRID), key = `${cx},${cz}`;
+    if (key === lastKey) return last;
+    const seen = new Set<number>();
+    for (let gx = cx - span; gx <= cx + span; gx++) for (let gz = cz - span; gz <= cz + span; gz++) grid.get(`${gx},${gz}`)?.forEach((i) => seen.add(i));
+    lastKey = key;
+    last = [...seen].map((i) => boxes[i]);
+    return last;
+  };
+}
+
+/** THE ROOFS UNDER THE EYE: per building piece (geometry.userData.pieces: vertex ranges of a non-indexed mesh, as
+ *  town.ts and heroes.ts mark them for the collision check), a box per ROOF_CELL-metre column of it that its triangles
+ *  reach, from their lowest to their highest point there (a church's nave and its tower apart), in world metres. */
+const ROOF_CELL = 4;
+function addRoofColliders(world: THREE.Object3D, out: CameraCollider[]) {
+  world.updateMatrixWorld(true);
+  const v = new THREE.Vector3();
+  world.traverse((o) => {
+    const m = o as THREE.Mesh;
+    const pieces = m.isMesh ? (m.geometry?.userData?.pieces as { start: number; count: number }[] | undefined) : undefined;
+    const pos = m.geometry?.getAttribute('position');
+    if (!pieces || !pos || m.geometry.index) return;
+    const P = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld); P[i * 3] = v.x; P[i * 3 + 1] = v.y; P[i * 3 + 2] = v.z; }
+    for (const pc of pieces) {
+      const cells = new Map<string, number[]>();
+      const t0 = pc.start - (pc.start % 3);
+      for (let t = t0; t + 2 < Math.min(pc.start + pc.count, pos.count); t += 3) {
+        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+        for (let k = t; k < t + 3; k++) {
+          x0 = Math.min(x0, P[k * 3]); x1 = Math.max(x1, P[k * 3]);
+          y0 = Math.min(y0, P[k * 3 + 1]); y1 = Math.max(y1, P[k * 3 + 1]);
+          z0 = Math.min(z0, P[k * 3 + 2]); z1 = Math.max(z1, P[k * 3 + 2]);
+        }
+        for (let cx = Math.floor(x0 / ROOF_CELL); cx <= Math.floor(x1 / ROOF_CELL); cx++) {
+          for (let cz = Math.floor(z0 / ROOF_CELL); cz <= Math.floor(z1 / ROOF_CELL); cz++) {
+            const key = `${cx},${cz}`;
+            const b = cells.get(key);
+            const bx0 = Math.max(x0, cx * ROOF_CELL), bx1 = Math.min(x1, (cx + 1) * ROOF_CELL);
+            const bz0 = Math.max(z0, cz * ROOF_CELL), bz1 = Math.min(z1, (cz + 1) * ROOF_CELL);
+            if (!b) cells.set(key, [bx0, y0, bz0, bx1, y1, bz1]);
+            else { b[0] = Math.min(b[0], bx0); b[1] = Math.min(b[1], y0); b[2] = Math.min(b[2], bz0); b[3] = Math.max(b[3], bx1); b[4] = Math.max(b[4], y1); b[5] = Math.max(b[5], bz1); }
+          }
+        }
+      }
+      for (const b of cells.values()) out.push({ box: b as [number, number, number, number, number, number] });
+    }
+  });
 }

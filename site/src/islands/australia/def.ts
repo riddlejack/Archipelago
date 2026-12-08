@@ -13,13 +13,13 @@
 // cliff's shadow 76,76,88).
 //
 // Where he stood (pipeline/australia_vantage/solve.json): GDA94 -38.664013, 143.104053, the eye 49.87 m AHD, 1.45 m
-// over the survey's clifftop; on the lookout cut x 399.05, z -161.76 (arrival.ts).
+// over the survey's clifftop; on the lookout cut x 361.55, z -116.76 (arrival.ts VANTAGE).
 //
 // Two sets for Jack to choose between, by address:
 //   ?set=a (default)  scanned: bedded strata on the walls, heath from the air
 //   ?set=b            smoother: pale worn rock with drawn beds only, a close leafy ground
 // (the sand is the same in both since round two: see the sand, below)
-import { DataTexture, LinearFilter, RGFormat, UnsignedByteType } from 'three/webgpu';
+import { DataTexture, LinearFilter, RGBAFormat, UnsignedByteType } from 'three/webgpu';
 import { cameraPosition, clamp, dot, exp, float, length, max, min, mix, normalize, smoothstep, sqrt, texture, vec3 } from 'three/tsl';
 import type { CameraCollider, GroundInputs, GroundLayer, GroundSpec, IslandContext, IslandDef, TslNode } from '../types';
 import metaLookout from './lookout/heights.json';
@@ -32,19 +32,30 @@ import surveyNear from './near/stacks.json';
 import { build as buildStacks, colliders as stackColliders, stackKitReady } from './stacks';
 import { build as buildRubble, colliders as rubbleColliders } from './rubble';
 import { build as buildCliff, collidersFor as cliffCollidersFor, colliders as cliffColliders, rockReady as cliffRockReady } from './cliff';
-import { build as buildHeath, standCover } from './heath';
+import { apronFloor, build as buildHeath, standCover } from './heath';
+import { apronShown } from './heath/kit';
+import { CLOSED_FROM } from './heath/field';
 import { build as buildGull } from './gull';
+import { build as buildLookout, footprint as lookoutFootprint } from './lookout';
+import { buildVisit } from './lookout-visit';
 import { water } from './water';
+import { SHAPE_HEIGHTS_URL, WALLSHAPE_HEIGHTS } from './wallshape';
+import { SANDSHADE, shadeCells, shadeSand } from './sandshade';
 import { makeShore, makeSwashLines, sandRelief, wetSandMask, makeSandShade, farSand, SAND_R3, WET_OFF, makeWetness, lowSand, GRAZE_TILE, GRAZE_CONTRAST, GRAZE_RELIEF, SAND017, makeSubmerged } from './sand';
 
 /**
  * Which ground is the mainland (red): 255 where ground above 6 m is joined to the slab's far edge, 0 on the stacks
  * and the low ground. The heath grows on the mainland's top only; a stack's crown is bare rock.
  * Green (round five, builder stand): the heath's stand, metres of crown over the ground (heath.ts standCover) at
- * COVER_FULL to 255, filled once the heath has grown (build, below); 0 until then. One texture for both: the
- * ground's fragment stage is at WebGPU's sixteen sampled textures.
+ * COVER_FULL to 255, filled once the heath has grown (build, below); 0 until then.
+ * Blue (November 6, the lookout): the clifftop's paths, their coverage (lookout.ts footprint: OSM's ways at their
+ * widths, the verges soft), for the path layer below; 0 off the lookout cut. Alpha (?apron=1, November 19): the
+ * back-beach green's floor (THE GREEN'S FLOOR, below); 0 without the switch. One texture for all four:
+ * the ground's fragment stage is at WebGPU's sixteen sampled textures.
  */
 const mainlands = new WeakMap<IslandContext, DataTexture>();
+/** islands whose mainland texture carries the sand's shade (sandshade.ts, lab ?sandshade=1) */
+const shadeOn = new WeakSet<IslandContext>();
 const COVER_FULL = 2;
 function mainlandTexture(ctx: IslandContext): DataTexture {
   const hf = ctx.heightfield!;
@@ -61,9 +72,22 @@ function mainlandTexture(ctx: IslandContext): DataTexture {
     if (j > 0 && !mask[k - nx] && y[k - nx] > 6) { mask[k - nx] = 255; stack.push(k - nx); }
     if (j < nz - 1 && !mask[k + nx] && y[k + nx] > 6) { mask[k + nx] = 255; stack.push(k + nx); }
   }
-  const rg = new Uint8Array(nx * nz * 2);
-  for (let k = 0; k < mask.length; k++) rg[2 * k] = mask[k];
-  const t = new DataTexture(rg, nx, nz, RGFormat, UnsignedByteType);
+  const rgba = new Uint8Array(nx * nz * 4);
+  const paths = lookoutFootprint(ctx)?.paths;
+  for (let k = 0; k < mask.length; k++) {
+    rgba[4 * k] = mask[k];
+    if (paths) rgba[4 * k + 2] = paths[k];
+  }
+  // (lab ?sandshade=1, parked) the sand in the cliff's shadow (sandshade.ts), in the blue off the mainland
+  if (SANDSHADE(ctx)) {
+    const sh = shadeCells(ctx, mask);
+    if (sh) {
+      for (let k = 0; k < mask.length; k++) if (!mask[k] && sh.data[k]) rgba[4 * k + 2] = sh.data[k];
+      shadeOn.add(ctx);
+      (window as unknown as { __sandshade: unknown }).__sandshade = { ms: sh.ms };
+    }
+  }
+  const t = new DataTexture(rgba, nx, nz, RGBAFormat, UnsignedByteType);
   t.name = 'australia mainland';
   t.minFilter = t.magFilter = LinearFilter;
   t.needsUpdate = true;
@@ -75,10 +99,80 @@ function mainlandTexture(ctx: IslandContext): DataTexture {
 function fillStand(ctx: IslandContext): void {
   const t = mainlands.get(ctx), cover = standCover(ctx);
   if (!t || !cover) return;
-  const rg = t.image.data as Uint8Array;
-  for (let k = 0; k < cover.length; k++) rg[2 * k + 1] = Math.min(255, Math.round((cover[k] / COVER_FULL) * 255));
+  const rgba = t.image.data as Uint8Array;
+  for (let k = 0; k < cover.length; k++) rgba[4 * k + 1] = Math.min(255, Math.round((cover[k] / COVER_FULL) * 255));
+  // (?apron=1: the green's floor into alpha, its amount and its litter in one byte: 0.5 x floor x (1 + litter), so
+  // the shader reads the floor as min(1, 2a) and the litter as 2a - 1, exact where the floor is whole, near at its edge)
+  const floor = apronFloor(ctx);
+  if (floor) {
+    const at = qnum(ctx, 'apronFloorAt', ctx.query.get('apronGrowth') !== '0' ? APRON_FLOOR_AT_GROWTH : APRON_FLOOR_AT);
+    for (let k = 0; k < floor.cover.length; k++) {
+      const c = floor.cover[k];
+      if (c <= 0) continue;
+      const x = Math.min(1, Math.max(0, (c - at[0]) / (at[1] - at[0])));
+      const f = x * x * (3 - 2 * x);
+      rgba[4 * k + 3] = Math.round(255 * 0.5 * f * (1 + floor.litter[k]));
+    }
+  }
   t.needsUpdate = true;
 }
+function qnum(ctx: IslandContext, k: string, d: number[]): number[] {
+  const v = (ctx.query.get(k) ?? '').split(',').map(Number);
+  return ctx.query.has(k) && v.length === d.length && v.every(Number.isFinite) ? v : d;
+}
+
+/**
+ * THE GREEN'S FLOOR (?apron=1, round two; the closed heath's floor, November 6, is the pattern). Under his back-beach
+ * sward the sand does not show between the tussocks: from his spot it is one soft straw-green cover with sand in
+ * patches, and in the wall's shadow a closed dark mass. The beach drew bright sand between the drawn tussocks, so they
+ * read as tufts on sand. Where the green's plants stand (heath.ts apronFloor: their crowns' share of the ground,
+ * blurred over about 1.5 m, from APRON_FLOOR_AT[0] to [1]), the sand's albedo is taken toward APRON_THATCH times
+ * itself, a straw, and where the scrub or the shaded plants stand toward APRON_LITTER times itself, a dark leaf
+ * litter, APRON_FLOOR_MIX of the way, the sand's own grain kept. The tints are the measured colours over the sand's
+ * as drawn at his spot, in linear light: his lit sward (174, 148, 80) over the lit sand there (210, 191, 164); his
+ * shaded scrub (21, 26, 28) over the shaded sand (95, 104, 109), taken a little lighter, as the scrub's own crowns
+ * close most of it. (With ?apronDrawn=0.5, heath.ts, more floor shows: thatch 0.61, 0.53, 0.19 and litter 0.075, 0.065,
+ * 0.062 hold round two's sward there.) Lab: ?apronFloor=0 leaves it out, ?apronThatch= and ?apronLitter= three numbers,
+ * ?apronFloorAt=a,b, ?apronFloorMix=.
+ */
+const APRON_FLOOR_AT: [number, number] = [0.04, 0.25];
+const APRON_THATCH = [0.66, 0.57, 0.21];
+const APRON_LITTER = [0.065, 0.065, 0.07];
+const APRON_FLOOR_MIX = 0.95;
+/**
+ * (the plants lane, round two) Where the green's own kit plants are not drawn (heath/kit.ts APRON_FAR, 80 m: his spot
+ * is 87 m off), the floor is all there is of the green, and the tints above, set under the drawn plants, read wrong
+ * alone: under the scrub the litter showed the sky's blue in the shade, (17, 32, 44) against his (21, 26, 28) and
+ * round two's (20, 29, 31) with the scrub drawn; the thatch a little blue, and the tussocks' heads over the edge gone.
+ * There the floor takes APRON_THATCH_FAR and APRON_LITTER_FAR, and its edge is drawn APRON_FAR_GAIN times fuller (the
+ * plants stood over it), by heath/kit.ts apronShown (1 while they are drawn). Lab: ?apronThatchFar=, ?apronLitterFar=
+ * three numbers, ?apronFarGain=.
+ */
+const APRON_THATCH_FAR = [0.7, 0.575, 0.15];
+const APRON_LITTER_FAR = [0.108, 0.0425, 0.008];
+const APRON_FAR_GAIN = 1.6;
+/**
+ * THE GREEN AS GROWTH (?apron=1, the proxy fixes, November 20). Seen from the rim, the sea, the start and Enter's
+ * flight the floor above was a flat mustard oval with a hard outline and, in the cliff's shadow, a black puddle: from
+ * the rim (192, 156, 75) lit, p20 to p80 only (167, 134, 64) to (204, 167, 83), and (22, 15, 21) in the shade. His
+ * lower right (cover 003, u 1800 to 2600, v 2026 to 2133) is straw with darker olive clumps through it, p20 (112, 99,
+ * 39) to p80 (198, 170, 105) about a mean of (157, 137, 71); in the shade a closed dark green scrub, (20, 23, 25), p80
+ * (37, 40, 40), its crowns lighter than its gaps; and its edge a line of tussocks spilling onto the sand (SHAPE-FULLRES
+ * section 6). So, on the island's own world noise (2.5 and 11 m, which the ground reads already):
+ *   - the straw's tint goes from `dark` (darker and greener) to `light` times itself in clumps of a few metres, about
+ *     a mean of 1, so his spot's mean holds;
+ *   - the scrub's from `crown[0]` in its gaps to `crown[1]` on its crowns, and APRON_LITTER_GROWTH's tint is a dark
+ *     green, not APRON_LITTER_FAR's black-brown;
+ *   - the edge is ragged: the floor's share times `edge[3]`, plus the noise times `edge[2]`, through `edge[0]` to
+ *     `edge[1]`, so the outline breaks into clumps over its last metres and the inside stays whole; and the floor's
+ *     raster is blurred wider (heath.ts APRON_FLOOR_BLUR), so those metres are a few, not one. The noise counts only
+ *     where the floor is (its share over 0 to 0.3): unscaled it threw olive and straw blotches over the open sand.
+ * Lab: ?apronGrowth=0 the floor as before; ?apronDark=, ?apronLight= three numbers, ?apronCrown= two, ?apronEdge= four.
+ */
+const APRON_CLUMP = { dark: [0.5, 0.6, 0.5], light: [1.36, 1.26, 1.5], crown: [0.55, 1.6], edge: [0.15, 0.85, 0.9, 1.25] };
+/** (and the floor's share from the raster's cover over a wider span than APRON_FLOOR_AT, so its last metres thin out) */
+const APRON_FLOOR_AT_GROWTH: [number, number] = [0.01, 0.3];
+const APRON_LITTER_GROWTH = [0.1, 0.075, 0.03];
 
 /**
  * THE STAND SEEN LOW (round five, builder stand; heath.ts standCover says why). After Wyoming's creek ground (creek.ts,
@@ -107,6 +201,29 @@ const STAND_FOOT = [0.012, 0.03];
 const STAND_K = 8;
 /** the heights (m) over which the heath layer's ground comes in (its `height`), which the stand keeps to */
 const HEATH_FROM: [number, number] = [9, 13];
+/**
+ * THE FLOOR UNDER THE CLOSED HEATH (November 6, builder australia-polish-heath; heath/field.ts THE CLOSED HEATH). Where
+ * the heath stands thick the ground between its crowns is not the red-brown soil of the tracks and the cap's slope:
+ * it is the canopy's own floor, leaf litter, fallen twigs and the shade of the crowns round it, grey-brown, darker and
+ * greener than the soil (his 010's foreground: no soil in the gaps of the beard-heath and daisy-bush, only their dark
+ * grey-brown inside). From 60 m up and from straight above, the gaps the drawn crowns leave in a drift were flecks of
+ * the soil's red (157,138,116 lit) through a green canopy. So where the stand's raster (the mainland texture's green:
+ * metres of crown, blurred over about 2 m; heath.ts standCover) says a drift stands, LITTER[0] to LITTER[1] metres of
+ * crown, the soil's albedo is taken toward LITTER_TINT times itself (its own grain kept), LITTER_MIX of the way.
+ * The open between the drifts is tussock grass, and the ground of a tussock grassland is its own thatch, dead blades
+ * and straw over the soil, not the soil: where the raster says grass stands (THATCH[0] to THATCH[1] metres of crown,
+ * about a tuft every half metre) the soil is first taken toward THATCH_TINT, a grey straw. Bare soil stays where
+ * nothing grows: the brink's slip scallops, the bare patches, the tracks, the cap's slope where the field leaves it
+ * open, and the paths' verges. Only with the closed heath (?heath=open has the soil everywhere, as before); lab:
+ * ?litter=0 neither, ?litter=nothatch the litter alone, ?litterTint= and ?thatchTint= three numbers, ?litterAt=a,b,
+ * ?thatchAt=a,b.
+ */
+const LITTER: [number, number] = [0.35, 1.1];
+const LITTER_TINT = [0.34, 0.45, 0.56];
+const LITTER_MIX = 0.9;
+const THATCH: [number, number] = [0.05, 0.22];
+const THATCH_TINT = [0.78, 1.12, 1.2];
+const THATCH_MIX = 0.85;
 
 function surface(ctx: IslandContext): GroundSpec {
   const b = ctx.query.get('set') === 'b';
@@ -120,6 +237,7 @@ function surface(ctx: IslandContext): GroundSpec {
   };
   const onMainland = (g: GroundInputs): TslNode => mainlandAt(g).r;
   const standOff = ctx.query.get('stand') === '0';
+  const walk = lookoutFootprint(ctx) !== null;
   const qn = (k: string, d: number[]): number[] => {
     const v = (ctx.query.get(k) ?? '').split(',').map(Number);
     return ctx.query.has(k) && v.length === d.length && v.every(Number.isFinite) ? v : d;
@@ -129,9 +247,60 @@ function surface(ctx: IslandContext): GroundSpec {
   const sBody = qn('standBody', STAND_BODY);
   const sFoot = qn('standFoot', STAND_FOOT);
   const standDebug = ctx.query.has('standDebug');
+  const heathQ = ctx.query.get('heath') ?? 'kit';
+  const litterOn = ctx.query.get('litter') !== '0' && heathQ !== 'open' && heathQ !== 'old' && heathQ !== '0';
+  const lTint = qn('litterTint', LITTER_TINT);
+  const lAt = qn('litterAt', LITTER);
+  const tTint = qn('thatchTint', THATCH_TINT);
+  const tAt = qn('thatchAt', THATCH);
+  const thatchOn = ctx.query.get('litter') !== 'nothatch';
+  const apronOn = ctx.query.get('apron') !== '0' && ctx.query.get('apronFloor') !== '0';
+  const aThatch = qn('apronThatch', APRON_THATCH);
+  const aLitter = qn('apronLitter', APRON_LITTER);
+  const [aMix] = qn('apronFloorMix', [APRON_FLOOR_MIX]);
+  const aThatchFar = qn('apronThatchFar', APRON_THATCH_FAR);
+  const aGrowth = ctx.query.get('apronGrowth') !== '0';
+  const aLitterFar = qn('apronLitterFar', aGrowth ? APRON_LITTER_GROWTH : APRON_LITTER_FAR);
+  const [aFarGain] = qn('apronFarGain', [APRON_FAR_GAIN]);
+  const aDark = qn('apronDark', APRON_CLUMP.dark);
+  const aLight = qn('apronLight', APRON_CLUMP.light);
+  const aCrown = qn('apronCrown', APRON_CLUMP.crown);
+  const aEdge = qn('apronEdge', APRON_CLUMP.edge);
+  /** the back-beach green's floor (THE GREEN'S FLOOR, above), from the mainland texture's alpha; its far tints where
+   *  the green's plants are not drawn (APRON_THATCH_FAR, above) */
+  const apronGround = (g: GroundInputs, albedo: TslNode): TslNode => {
+    const a = mainlandAt(g).a;
+    const shown = apronShown(ctx) as unknown as TslNode;
+    const floor = clamp(a.mul(2).mul(mix(float(aFarGain), float(1), shown)), 0, 1);
+    const litterK = clamp(a.mul(2).sub(1), 0, 1);
+    const thatch = mix(vec3(aThatchFar[0], aThatchFar[1], aThatchFar[2]), vec3(aThatch[0], aThatch[1], aThatch[2]), shown);
+    const litterT = mix(vec3(aLitterFar[0], aLitterFar[1], aLitterFar[2]), vec3(aLitter[0], aLitter[1], aLitter[2]), shown);
+    if (!aGrowth) return mix(albedo, albedo.mul(mix(thatch, litterT, litterK)), floor.mul(aMix));
+    // THE GREEN AS GROWTH (APRON_CLUMP, above): clumps of darker, greener grass among the straw, crowns and gaps in the
+    // scrub, and a ragged edge (the island's own world noise, read already by the stand and the steep rule)
+    const n = g.noise(2.5), n2 = g.noise(11);
+    const clump = smoothstep(0.12, 0.88, n.g.mul(0.65).add(n2.r.mul(0.35)));
+    const crowns = smoothstep(0.3, 0.7, n.b.mul(0.7).add(n2.a.mul(0.3)));
+    const thatchG = thatch.mul(mix(vec3(aDark[0], aDark[1], aDark[2]), vec3(aLight[0], aLight[1], aLight[2]), clump));
+    const litterG = litterT.mul(mix(float(aCrown[0]), float(aCrown[1]), crowns));
+    // (the noise only where the floor is: off it, the sand stays sand)
+    const edge = smoothstep(aEdge[0], aEdge[1], floor.mul(aEdge[3]).add(n.a.sub(0.5).mul(aEdge[2]).mul(smoothstep(0, 0.3, floor))));
+    return mix(albedo, albedo.mul(mix(thatchG, litterG, litterK)), edge.mul(aMix));
+  };
+  /** the closed heath's floor (THE FLOOR UNDER THE CLOSED HEATH, above): the soil, the grass's thatch, the shrubs' litter */
+  const litter = (g: GroundInputs, albedo: TslNode): TslNode => {
+    const c = mainlandAt(g).g;
+    // (the clifftop only, as the closed heath itself: heath/field.ts CLOSED_FROM; the terraces at the cliff's foot keep their soil)
+    let on = onMainland(g).mul(smoothstep(CLOSED_FROM[0], CLOSED_FROM[1], g.height));
+    if (walk) on = on.mul(float(1).sub(mainlandAt(g).b));
+    const grass = thatchOn ? mix(albedo, albedo.mul(vec3(tTint[0], tTint[1], tTint[2])), smoothstep(tAt[0] / COVER_FULL, tAt[1] / COVER_FULL, c).mul(on).mul(THATCH_MIX)) : albedo;
+    return mix(grass, albedo.mul(vec3(lTint[0], lTint[1], lTint[2])), smoothstep(lAt[0] / COVER_FULL, lAt[1] / COVER_FULL, c).mul(on).mul(LITTER_MIX));
+  };
   const stand = (g: GroundInputs, albedo: TslNode, pixel: { dx: TslNode; dy: TslNode; foot: TslNode }): TslNode => {
-    // (on the heath layer's ground: the mainland over its height ramp, below; not the sand at the cliff's foot)
-    const coverH = mainlandAt(g).g.mul(COVER_FULL * standK).mul(onMainland(g)).mul(smoothstep(HEATH_FROM[0], HEATH_FROM[1], g.height));
+    // (on the heath layer's ground: the mainland over its height ramp, below; not the sand at the cliff's foot; and
+    // not on the lookout's paths, where nothing grows: lookout.ts)
+    let coverH = mainlandAt(g).g.mul(COVER_FULL * standK).mul(onMainland(g)).mul(smoothstep(HEATH_FROM[0], HEATH_FROM[1], g.height));
+    if (walk) coverH = coverH.mul(float(1).sub(mainlandAt(g).b));
     const sinG = clamp(dot(normalize(cameraPosition.sub(g.position)), g.normal), 0, 1);
     const cotG = sqrt(max(float(1).sub(sinG.mul(sinG)), 0)).div(max(sinG, 0.02));
     const cotRef = Math.sqrt(1 - standRef * standRef) / standRef;
@@ -310,9 +479,33 @@ function surface(ctx: IslandContext): GroundSpec {
     rind: { depth: 0.9, tint: 0x3f3a30 },
   };
 
+  // The clifftop's paths (November 6; lookout.ts, pipeline/australia_lookout.py): the asphalt path from the tunnel under
+  // the road to the top of the steps and its loop, and the path from the boardwalk inland, at OSM's widths (2.6 and
+  // 2.2 m), where the mainland texture's blue says, over the heath's soil. Both show pale in the aerial imagery, grey-
+  // buff against the heath's red-brown (crushed limestone and weathered asphalt), so one layer: the beach's grains at a
+  // tile of 1.1 m (no texture slot, as the sand's three layers share one set) read as fine pale gravel, calmed, greyed.
+  const path: GroundLayer = {
+    name: 'path',
+    texture: 'sand_03',
+    arm: false,
+    tile: 1.1,
+    coarse: 0,
+    close: 0.45,
+    relief: 0.55,
+    contrast: 0.65,
+    hue: 0.08,
+    roughness: 0.93,
+    tint: 0xbbb19e,
+    drift: 0xa89c88,
+    tone: 0.1,
+    mask: (g) => mainlandAt(g).b.mul(onMainland(g)),
+    rind: { depth: 0.12, tint: 0x9a917f },
+  };
+  const top = walk ? [heath, path] : [heath];
+
   const submerged = SAND017 ? makeSubmerged(water.level, seabed.tint as number, rockMask) : null;
   return {
-    layers: SAND_R3 || r2 ? [seabed, beach, swash, rock, heath] : [seabed, beach, beachFar, beachLow, swash, rock, heath],
+    layers: SAND_R3 || r2 ? [seabed, beach, swash, rock, ...top] : [seabed, beach, beachFar, beachLow, swash, rock, ...top],
     // The film: for the first seconds after the swash has drained, the sand under the last of its water is a
     // mirror (roughness 0.05: it takes the sky); then it is the wet band's matte (above). Not under water deeper
     // than a few centimetres, where the sea's own surface is the mirror.
@@ -321,7 +514,19 @@ function surface(ctx: IslandContext): GroundSpec {
     ...(shade ? { direct: shade } : {}),
     // the heath seen low (above; ?stand=0 leaves it out, ?standK= scales its height), and the sand under the water
     // (round seven, sand.ts makeSubmerged; ?sand017=0 leaves it out)
-    ...(standOff && !submerged ? {} : { albedo: submerged ? (g, a, p) => submerged(g, standOff ? a : stand(g, a, p)) : stand }),
+    // (November 6: the closed heath's floor under both, def.ts THE FLOOR UNDER THE CLOSED HEATH; ?litter=0 without)
+    // (?apron=1: the back-beach green's floor, THE GREEN'S FLOOR above)
+    ...(standOff && !submerged && !litterOn && !apronOn && !shadeOn.has(ctx)
+      ? {}
+      : {
+          albedo: (g: GroundInputs, a0: TslNode, p: { dx: TslNode; dy: TslNode; foot: TslNode }) => {
+            const a = apronOn ? apronGround(g, a0) : a0;
+            const floor = litterOn ? litter(g, a) : a;
+            const seen = standOff ? floor : stand(g, floor, p);
+            const under = submerged ? submerged(g, seen) : seen;
+            return shadeOn.has(ctx) ? shadeSand(ctx, g, under, p.foot, mainlandAt(g).a.mul(apronOn ? 1 : 0).add(onMainland(g)), mainlandAt(g).b.mul(float(1).sub(onMainland(g)))) : under;
+          },
+        }),
     // The sand's relief at every distance (sand.ts): the drifts laid into the ground near the camera; the lumps, the wind
     // streaks and ripples and the swash marks in the shading only, each while it spans eight device pixels or more.
     // Not in the shadow's caster.
@@ -336,9 +541,14 @@ function surface(ctx: IslandContext): GroundSpec {
 }
 
 // Two cuts of the same coast, by address (the extent is Jack's to choose):
-//   ?cut=lookout  (default) 850 x 400 m from where he stood (x 399, z -162, the clifftop behind him) past the thin
-//                 stack: all five rocks of his frame, the beach under the lookout; the sea edge 3 to 8.5 m deep (median
-//                 5 m), as measured. ?cut=coast is this cut too.
+//   ?cut=lookout  (default) 925 x 490 m from past where he stood (x 362, z -117) to past the thin stack: all five
+//                 rocks of his frame, the beach under the lookout; the sea edge 3 to 8.5 m deep (median 5 m), as
+//                 measured; inland to the clifftop paths and short of the Great Ocean Road. November 6 (Jack, November 5:
+//                 "expand out the island ... not the water on either side, but the land. Make it go further inland";
+//                 "there's no path from where I was standing. I wasn't in the brush"): the October cut, 850 x 400 m,
+//                 grown 90 m inland and 75 m past his lookout, its ground kept as it was (pipeline/island_australia.py
+//                 compose_lookout); every position on it is the October one less (37.5, -45) in x and z. The boardwalk,
+//                 its platforms and the people on them: lookout.ts. ?cut=coast is this cut too.
 //   ?cut=near     520 x 380 m round the cover's four stacks (round one's extent) on the same measured ground; the
 //                 sea edge 3 to 8 m deep.
 const CUT: 'lookout' | 'near' =
@@ -346,7 +556,7 @@ const CUT: 'lookout' | 'near' =
 const NEAR = CUT === 'near';
 // The lookout cut's opening view. The whole slab fitted to the window (1,295 m away) leaves the stacks and the
 // surf at 0.65 of their size in the near cut's opening (the director's rule: the signature as large as there), so the
-// orbit turns about the near cut's centre on the stacks (x -170, z 10 here) at the near cut's opening distance and
+// orbit turns about the near cut's centre on the stacks (x -207.5, z 55 here) at the near cut's opening distance and
 // angles (837 m, azimuth 24, elevation 25): the stacks and their surf exactly as large as on the near cut, the
 // lookout's end of the slab running out of the window on the right until the hand zooms out (to 2,000 m, where the
 // whole slab is in the window from every side).
@@ -359,7 +569,7 @@ const NEAR = CUT === 'near';
 //   ?hinterland=sea  the sea under the horizon at every bearing (ISLANDS 12, "blue all round"), as before
 const HINTERLAND = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('hinterland') : null;
 const SKY_MAP = HINTERLAND === 'sea' ? '/_islands/_sky/australia.png' : '/_islands/_sky/australia-hinterland.png';
-const LOOKOUT_CAMERA: IslandDef['camera'] = { azimuth: 24, elevation: 25, distance: 837, target: [-170, 17, 10], maxDistance: 2000 };
+const LOOKOUT_CAMERA: IslandDef['camera'] = { azimuth: 24, elevation: 25, distance: 837, target: [-207.5, 17, 55], maxDistance: 2000 };
 
 // The closest view is the closest view that holds (ISLANDS 9), by where the orbit's centre is, each measured at device
 // pixels beside his frames (australia-log.md, round three, builder 1): the sand (dry, wet, the swash) down to 2 m,
@@ -409,7 +619,9 @@ const CAMERA: IslandDef['camera'] = {
 
 const def: IslandDef = {
   id: 'australia',
-  heights: NEAR ? { bin: binNear, meta: metaNear } : { bin: binLookout, meta: metaLookout },
+  // (?wallshape=1, round two: the clifftop behind wall A's brink lowered onto his measured wall, wallshape.ts; the same
+  // grid and numbers as heights.bin)
+  heights: NEAR ? { bin: binNear, meta: metaNear } : { bin: WALLSHAPE_HEIGHTS && SHAPE_HEIGHTS_URL ? SHAPE_HEIGHTS_URL : binLookout, meta: metaLookout },
   sun: { utc: '2026-03-17T03:21:33Z' },
   // The world (call 33): the sky his photographs see, by bearing (pipeline/island_sky.py: sea from 127 to 312, his
   // cover's far-sea blue and its cumulus drifting on the record's wind; heath through haze landward); the air of that
@@ -429,10 +641,12 @@ const def: IslandDef = {
   camera: CAMERA,
   surface,
   // square cells and a width that is a multiple of 16 (the checks' readback on WebGPU mishandles row padding at
-  // other widths; to fix in water/solver.ts): the near cut 832 x 608 cells of 0.625 m, the lookout cut 1088 x 512 of
-  // 0.78125 m (1.1 times the near cut's count)
+  // other widths; to fix in water/solver.ts): the near cut 832 x 608 cells of 0.625 m, the lookout cut 1184 x 492 of
+  // 0.78125 m (the October cut's 1088 x 512 over its whole slab, now 75 m longer for the sea past his lookout and,
+  // landward, only to z -139.4, 15.6 m inside the October far edge: the clifftop there is 9 m and more over the still
+  // level, the most landward ground under 4 m lies at z -122; 4.6% more cells than October's)
   // no wake under the pointer (his review 5: dropped for the time being)
-  water: { ...water, grid: NEAR ? [832, 608] : [1088, 512] },
+  water: { ...water, ...(NEAR ? { grid: [832, 608] } : { grid: [1184, 492], domain: [-462.5, -139.375, 462.5, 245] }) },
   // the stacks, then the round-two builders (stubs until each lands), in this order
   build: async (ctx) => {
     shore = ctx;
@@ -444,6 +658,10 @@ const def: IslandDef = {
     await buildCliff(ctx);
     await buildHeath(ctx);
     fillStand(ctx);
+    // (November 6) the boardwalk, its bays, the steps and the people on them (lookout.ts); the heath above kept off them
+    await buildLookout(ctx);
+    // (November 6) the way up to where he stood: the label, the warm boards, the visit (lookout-visit.ts)
+    buildVisit(ctx);
     await buildGull(ctx);
     // (round seven) the scanned rock of the stacks and of the cliff, each laid in a worker while the rest mounted
     // (stacks/kit.ts, cliff/kit.ts)

@@ -112,7 +112,7 @@ const mountainsMi = measures.find((m) => m.id === 'mountains')!.mi;
   data-trip-map
   data-place={place}
   style={style}
-  aria-label={`Map of south-east Australia: Melbourne (${mel.date}), the Twelve Apostles (${at('coast').date}, ${coastMi} miles from Melbourne in a straight line) and the Blue Mountains (${at('mountains').date}, ${mountainsMi} miles)`}
+  aria-label={`Map of southeast Australia: Melbourne (${mel.date}), the Twelve Apostles (${at('coast').date}, ${coastMi} miles from Melbourne in a straight line) and the Blue Mountains (${at('mountains').date}, ${mountainsMi} miles)`}
 >
   <figcaption class="tmap__head"><span class="tmap__title">The trip</span></figcaption>
   <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-hidden="true">
@@ -163,13 +163,13 @@ const mountainsMi = measures.find((m) => m.id === 'mountains')!.mi;
   </p>
   <About label="About this map" class="tmap__about">
     <p>
-      South-east Australia: the three places in this room and the day I was at each, with a dot on the section in view. The dashed line is the
-      straight distance from Melbourne over the Earth, not the way I travelled; the map is centred on Melbourne, so any straight line from there
+      Southeast Australia: the three places in this room and the day I was at each, with a dot on the section in view. The dashed line is the
+      straight distance from Melbourne over the Earth, not the way I traveled; the map is centered on Melbourne, so any straight line from there
       is true to scale.
     </p>
     <p>
       The coast and the Victoria–New South Wales border are from Natural Earth. The relief is shaded from the Copernicus elevation model at
-      about {feetText(map.relief.cell_m, 100)}, lit from the north-west, its heights exaggerated {times} so the ranges show at this size.
+      about {feetText(map.relief.cell_m, 100)}, lit from the northwest, its heights exaggerated {times} so the ranges show at this size.
     </p>
   </About>
 </figure>

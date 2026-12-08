@@ -64,8 +64,10 @@
 // from the start (the lab's photograph-only mode, `photo`), its water answering the pointer as it did once the build
 // was done: no frames, no title, no counter, no hold on the wheel. From 960 px the band runs only as far as the picture
 // takes to grow to the window (_HoldStill.astro), so the stage starts to leave as it arrives at the window's size, and
-// the water carries its reflection on as before. Under reduced motion the picture comes in by opacity and leaves at
-// once. Below 960 px there is no scene block: the opening photograph is the water's head.
+// the water carries its reflection on as before. Back at the top, once the stage is put away, the water is still
+// again, the photograph's and the lake's (oneCalm; Jack, November 5, 2026: "in case someone wants to see it from
+// scratch"). Under reduced motion the picture comes in by opacity and leaves at once. Below 960 px there is no scene
+// block: the opening photograph is the water's head.
 //
 // No layout is read in a scroll handler: the places are read once after each change of layout (read()), and each
 // frame works from the scroll position alone. Debug: the lab pieces' own (?still=, ?water=, ?tier=, ?at=);
@@ -74,7 +76,7 @@ import { STILL, anchor, mount as mountStill, type StillHandle } from '../../lab/
 import { mount as mountDawn, reflectionRun, type AfternoonLight, type DawnHandle, type DawnHead, type EveningLight } from '../../lab/_high-places-dawn';
 import { registerRoomLayer, type LayerHosts } from '../../../components/room/layers';
 import { HELD_ZONE, heldTitle } from './_held';
-import { oneGhost } from '../../lab/_high-places-reflect-glsl';
+import { oneCalm, oneGhost } from '../../lab/_high-places-reflect-glsl';
 import { ghost, glide, rest, openAt, CONTROLS, WORDS } from '../../../components/room/ghost';
 
 const ROOM = 'high-places';
@@ -139,6 +141,18 @@ const STORY_UNDER = 24;
 /** the scene's frames come in over the photograph in half a second (the transition in _HoldStill.astro, and the
  *  scene's own release); back at the top, the stage is put away HIDE_MS after they have started to go */
 const HIDE_MS = 600;
+/** Where the water's reset fires (bead site-uka, a taste call for Jack; his ask of November 5: "if you scroll back
+ *  into the water, your existing ripples should go away"). `top` (the default, the bead's pick): when the stage is put
+ *  away at the very top, HIDE_MS after its frames start to go, out of sight (a wheel or fling "all the way up" landed
+ *  there every time). `near`: also once the picture has stayed within NEAR_GROW of its growth from the opener's place
+ *  for HIDE_MS after the page last moved (the faint ripples a visitor sees at y 65 to 110, the picture back in its
+ *  frame, go then, on screen).
+ *  `now`: at the top with no grace, as the frames start to go. ?waterreset=top|near|now. */
+const RESET = (() => {
+  const v = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('waterreset');
+  return v === 'near' || v === 'now' ? v : 'top';
+})();
+const NEAR_GROW = 0.1;
 /** the afternoon's light begins to arrive this far above February's foot (in the open water under its last row,
  *  where the lake has come out of February's dark), and takes at least JOIN_MIN of a screen */
 const JOIN_ABOVE = 380;
@@ -375,6 +389,10 @@ function start(hosts: LayerHosts) {
   let hideT = 0;
   // the hold while the stack builds (see LOCK): when it was taken (0: it has not been), and where the page is kept
   let lockedSince = 0;
+  // (?waterreset=near: the stay near the top, and whether its reset has fired)
+  let nearT = 0;
+  let nearY = NaN;
+  let nearDone = false;
   const holdAt = () => Math.round(whole + LOCK * vh);
   const show = (on: boolean) => {
     if (on === shown) return;
@@ -391,7 +409,16 @@ function start(hosts: LayerHosts) {
       flag(band, 'data-in', false);
       still?.glass(true);
       lockedSince = 0;
-      hideT = window.setTimeout(() => !shown && flag(band, 'data-on', false), mode === 'live' ? HIDE_MS : 0);
+      if (RESET === 'now') oneCalm();
+      hideT = window.setTimeout(() => {
+        if (shown) return;
+        flag(band, 'data-on', false);
+        // The stage is put away and the opening photograph is the page's again: the water under it is still for the
+        // next way down, the photograph's and the lake's, every ripple the visitor left gone (Jack, November 5, 2026:
+        // "once it turns back into the photo ... if you scroll back into the water, your existing ripples should go
+        // away"). Out of sight here: the stage has gone, and the lake is a screen and more below.
+        oneCalm();
+      }, mode === 'live' ? HIDE_MS : 0);
     }
   };
 
@@ -424,6 +451,27 @@ function start(hosts: LayerHosts) {
     if (y > seen) seen = y;
     const yy = y - bandTop;
     show(yy > 0.5);
+    if (RESET === 'near' && mode === 'live') {
+      // (the picture nearly back in its frame, and kept there: the water still again; once a stay)
+      const near = yy > 0.5 && yy < NEAR_GROW * GROW * vh;
+      if (!near) {
+        clearTimeout(nearT);
+        nearT = 0;
+        if (yy >= NEAR_GROW * GROW * vh) nearDone = false;
+      } else if (!nearDone && (!nearT || y !== nearY)) {
+        // (HIDE_MS after the page last moved there: a scroll still under way lays the resting pointer's trail)
+        nearY = y;
+        clearTimeout(nearT);
+        nearT = window.setTimeout(() => {
+          const z = window.scrollY - bandTop;
+          if (z > 0.5 && z < NEAR_GROW * GROW * vh) {
+            nearDone = true;
+            oneCalm();
+          }
+          nearT = 0;
+        }, HIDE_MS);
+      }
+    }
 
     // the scene's place: from the opener's to the window's
     let edge = F.x; // the picture's left edge in the window
@@ -582,7 +630,7 @@ function start(hosts: LayerHosts) {
       ];
       return list.filter((m): m is [number, number] => m[0] !== null);
     },
-    // February's frames are dark (the boat, the ferry at dusk, the black water): the ground's gain goes down under them
+    // February's frames are dark (the ferry at dusk, the black water): the ground's gain goes down under them
     dark: (hr) => {
       const rows = feb.querySelectorAll('.row');
       return rows.length ? [rows[0].getBoundingClientRect().top - hr.top, rows[rows.length - 1].getBoundingClientRect().bottom - hr.top] : null;

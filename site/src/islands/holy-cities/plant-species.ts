@@ -11,6 +11,7 @@
 //   young olive  the saplings down the steps' grass strips (the kit's sapling form: thin stems from the root)
 //   box          the clipped balls in pots by the altar and the ambo (the kit's clipped form)
 //   olive heap   the cut olive branches heaped behind the barriers (the kit's heap form)
+//   olive bush   the bushes on the fan over the steps (the heap form, small)
 //
 // DRAWN FROM WHAT (as trees.ts was; looked at, no pixel of them in the model)
 //  - Umbrella pines: Jack's DSC_7159 (14 April 2025, from the dome): bare trunks forking high into a few limbs, a flat
@@ -121,8 +122,8 @@ export const YOUNG_OLIVE: TreeSpecies = {
   broad: { ...OLIVE.broad!, form: 'sapling' },
   leaf: { unit: 'broad', length: [0.07, 0.11], width: [0.018, 0.028] },
   // (darker than the planters' olives: his -001 has the saplings as a dark run of bushes down each strip, b5)
-  colours: { needle: [[58, 70, 52], [116, 126, 98]], leaf: [[58, 70, 52], [116, 126, 98]] },
-  wood: { ...OLIVE.wood, bark: [[100, 98, 84], [160, 156, 136]], tint: [1.5, 1.8, 2.0] },
+  colours: { needle: [[44, 62, 43], [178, 188, 162]], leaf: [[44, 62, 43], [178, 188, 162]] },
+  wood: { ...OLIVE.wood, bark: [[84, 86, 74], [132, 132, 118]], tint: [0.5, 1.15, 1.2] },
   sizes: { height: { from: 0.85, span: 0.4, phase: 0.15, pow: 1 }, reach: [0.38, 0.48], reachPlus: 0.05, base: [0, 0] },
 };
 
@@ -131,10 +132,10 @@ export const BOX_BALL: TreeSpecies = {
   name: 'box-ball',
   grower: 'aspen',
   broad: { sweep: [0, 0], waves: [1, 1], limbs: { base: 0, perMetre: 0 }, bunch: { least: 0, more: 0 }, form: 'clipped' },
-  leaf: { unit: 'broad', length: [0.035, 0.055], width: [0.015, 0.022] },
+  leaf: { unit: 'broad', length: [0.045, 0.07], width: [0.018, 0.028] },
   dead: 0,
   bark: 'BARK',
-  colours: { leaf: [[52, 80, 40], [110, 138, 80]], needle: [[52, 80, 40], [110, 138, 80]] },
+  colours: { leaf: [[66, 82, 60], [148, 160, 128]], needle: [[66, 82, 60], [148, 160, 128]] },
   wood: { bark: [[62, 54, 44], [118, 104, 86]], rough: [[62, 54, 44], [118, 104, 86]], pale: [[120, 118, 108], [180, 176, 164]], ...SPARE },
   cut: { width: 0.005, aspect: 3.5, spray: 2, leafWidth: 0.013 },
   sizes: { height: { from: 0.9, span: 0.1, phase: 0.5, pow: 1 }, reach: [0.46, 0.5], reachPlus: 0, base: [0, 0] },
@@ -152,6 +153,17 @@ export const OLIVE_HEAP: TreeSpecies = {
   sizes: { height: { from: 0.95, span: 0.15, phase: 0.6, pow: 1 }, reach: [1.25, 1.4], reachPlus: 0, base: [0, 0] },
 };
 
+/** The stems of an olive bush, leafy to the ground (the kit's sapling form, its leaves longer and broader): five or so
+ *  make the body of one on the fan over the steps (steps-fan.ts bushParts). The kit's heap form drew six to nine
+ *  thousand leaves for a bush of any size, and its clipped form is a ball. */
+export const OLIVE_BUSH: TreeSpecies = {
+  ...YOUNG_OLIVE,
+  name: 'olive-bush',
+  leaf: { unit: 'broad', length: [0.11, 0.17], width: [0.03, 0.046] },
+  colours: { needle: [[42, 59, 40], [172, 180, 150]], leaf: [[42, 59, 40], [172, 180, 150]] },
+  sizes: { height: { from: 0.65, span: 0.2, phase: 0.6, pow: 1 }, reach: [0.6, 0.7], reachPlus: 0.05, base: [0, 0] },
+};
+
 /** The island's library: what grows at load in the kit's workers (each placed tree takes the library tree of its
  *  species nearest in height and crown, scaled 0.55 to 1.5). */
 export const romeTreeLibrary = (seed = 1313): TreeLibrarySpec => ({
@@ -164,5 +176,6 @@ export const romeTreeLibrary = (seed = 1313): TreeLibrarySpec => ({
     { species: YOUNG_OLIVE, count: 6 },
     { species: BOX_BALL, count: 2 },
     { species: OLIVE_HEAP, count: 3 },
+    { species: OLIVE_BUSH, count: 3 },
   ],
 });

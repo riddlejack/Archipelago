@@ -3,8 +3,8 @@
  "room": "wyoming",
  "what": "The fine tree line: strips of the photographs' own tree bands, side by side at one height, in their own colour (display sRGB), straight alpha. The same strips and places as _wyoming-stretch-trees.png at twice its scale.",
  "file": "_wyoming-range-trees.webp",
- "sha256": "25dc5ba5e14a1eeb0530bc4d661319d8b063f2f5bd570a186311c363c14f0512",
- "bytes": 454476,
+ "sha256": "bb8cf5c69845874108bdfc814eba7ed50ff9c96d7c5fff37d4211f5821baa4b9",
+ "bytes": 466968,
  "width": 5024,
  "height": 256,
  "overlap": 88,
@@ -318,7 +318,7 @@
   {
    "photo": "wyoming-20250808-001",
    "frame": "IMG_2375",
-   "source": "IMG_2375__EAFAA963-7E77-44C7-9A60-0CC98C877F83_edited.jpeg",
+   "source": "IMG_2375__EAFAA963-7E77-44C7-9A60-0CC98C877F83_lightroom-2026-11-06_16x9.jpg",
    "source_px": [
     8064,
     4536
@@ -439,11 +439,11 @@
     3136,
     4754
    ],
-   "gain": 1.439,
+   "gain": 1.355,
    "cast": [
-    0.954,
-    1.016,
-    0.974
+    1.082,
+    0.982,
+    0.94
    ],
    "z": 4
   },

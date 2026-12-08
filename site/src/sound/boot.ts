@@ -20,9 +20,12 @@ export function soundSwitch(): boolean {
 /** The page's scene by name: a room's id (its RoomConfig id), or 'islands'. */
 const SCENES: Record<string, () => Promise<{ default: import('./index').SceneMaker }>> = {
   abisko: () => import('./scenes/abisko'),
+  australia: () => import('./scenes/australia'),
   'high-places': () => import('./scenes/elevation'),
   'holy-cities': () => import('./scenes/holy-cities'),
   islands: () => import('./scenes/islands'),
+  'sand-to-sea': () => import('./scenes/arrakis'),
+  wyoming: () => import('./scenes/wyoming-room'),
 };
 
 /** Load the speaker control and the page's scene, if the switch is on and the page has one. Returns the controller

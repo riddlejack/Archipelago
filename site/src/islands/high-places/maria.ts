@@ -332,5 +332,6 @@ export function createMaria(cut: Cut, env: Env): { object: THREE.Object3D } | nu
   chapel(s);
   const mesh = new THREE.Mesh(s.b.geometry(), townMaterial(env));
   mesh.name = 'maria am berg';
+  mesh.userData.seat = { name: 'Maria am Berg' }; // one structure for the collision check (tools/page-checks/collide.mjs)
   return { object: mesh };
 }

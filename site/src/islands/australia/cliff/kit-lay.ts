@@ -135,7 +135,7 @@ export interface FarMeta { scans: { id: string; tris: number; wide: boolean; ind
 export interface Lib { pos: Int16Array; uv: Uint16Array; index: Uint32Array | Uint16Array; cols: Uint32Array; remap: Int32Array }
 export interface Piece { k: number; s: number; len: number; y: number; h: number; u0: number; v0: number; sv: number; mirror: boolean; bias: number; tier: number; id: number; run: number }
 export interface ChunkArrays { pos: Float32Array; nor: Float32Array; uv: Float32Array; at: Float32Array; index: Uint16Array | Uint32Array; tris: number; box: number[]; sphere: number[] }
-export interface LayParams { mode: 'walls' | 'stretch'; seed: number; sink: number; debug: string | null; albedo: Record<string, number>; slots?: boolean; fit?: Record<string, number[]> | null; relief?: number[] | null; look2?: boolean; mix?: number[] | null; look4?: boolean; band?: number[] | null }
+export interface LayParams { mode: 'walls' | 'stretch'; seed: number; sink: number; debug: string | null; albedo: Record<string, number>; slots?: boolean; fit?: Record<string, number[]> | null; relief?: number[] | null; look2?: boolean; mix?: number[] | null; look4?: boolean; band?: number[] | null; shapeBand?: number[] | null }
 
 let F: Record<string, number> = {};
 let NF = 0;
@@ -313,7 +313,7 @@ function blurredSheet(w: WallD, r: Run, occSig = 0): WallD {
 /** (r7 look 4) BAND's grid on a run: per station and per BAND.nrow metres of height, the normal of the sheet the rock
  *  is bent on (nB) and of that sheet's points blurred along s over `sig` stations (nS), both turned out to sea. */
 interface Bend { a0: number; ns: number; y0: number; dy: number; nk: number; nB: Float32Array; nS: Float32Array }
-function bendGrid(sheet: WallD, r: Run, sig: number): Bend {
+function bendGrid(sheet: WallD, r: Run, sig: number, shapeBand?: number[] | null): Bend {
   const R = Math.ceil(sig * 2.5);
   const a0 = Math.max(0, Math.floor(r.lay0) - 4);
   const a1 = Math.min(sheet.n - 1, Math.ceil(r.lay1) + 4);
@@ -327,10 +327,21 @@ function bendGrid(sheet: WallD, r: Run, sig: number): Bend {
     pointAt(sheet, a0 + i, y0 + k * dy, q);
     P.set(q, (i * nk + k) * 3);
   }
-  const kern = new Float32Array(2 * R + 1);
-  for (let t = -R; t <= R; t++) kern[t + R] = Math.exp((-t * t) / (2 * sig * sig));
+  const kern0 = new Float32Array(2 * R + 1);
+  for (let t = -R; t <= R; t++) kern0[t + R] = Math.exp((-t * t) / (2 * sig * sig));
   const PS = new Float32Array(P.length);
   for (let i = 0; i < ns; i++) {
+    // (?wallshape=1; cliff/shape.ts) on wall A's reshaped stretch the turn is off bends under shapeBand[4] stations only
+    let kern = kern0;
+    if (shapeBand && sheet.name === 'A') {
+      const sa = a0 + i;
+      const wS = smooth(shapeBand[0], shapeBand[1], sa) * (1 - smooth(shapeBand[2], shapeBand[3], sa));
+      if (wS > 0) {
+        const sg = sig + (shapeBand[4] - sig) * wS;
+        kern = new Float32Array(2 * R + 1);
+        for (let t = -R; t <= R; t++) kern[t + R] = Math.exp((-t * t) / (2 * sg * sg));
+      }
+    }
     let wt = 0;
     for (let t = -R; t <= R; t++) if (i + t >= 0 && i + t < ns) wt += kern[t + R];
     for (let k = 0; k < nk; k++) for (let c = 0; c < 3; c++) {
@@ -432,7 +443,7 @@ export function lay(meta: FaceMetaLite, buf: ArrayBuffer, kit: KitMeta, bytes: U
   for (const r of runs) {
     sheets.set(r.wall, blurredSheet(raw[r.wall], r, bandOn ? bandQ[0] : 0));
     sinkWall(walls[r.wall], r, P.sink);
-    if (bandOn && bandQ[1] > 0) bends.set(r.wall, bendGrid(sheets.get(r.wall)!, r, bandQ[1]));
+    if (bandOn && bandQ[1] > 0) bends.set(r.wall, bendGrid(sheets.get(r.wall)!, r, bandQ[1], P.shapeBand));
   }
 
   // his cover's marks (make_face.py's stain map), on whichever wall has them

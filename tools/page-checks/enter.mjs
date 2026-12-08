@@ -99,7 +99,11 @@ const RECORDER = `(() => {
     // start (the animation's start time plus its delay, on the page's clock) is recorded from when it is set going.
     let movesAt = null;
     try { const el = document.querySelector('[data-arrival]'); if (el) { cover = el.hidden ? 0 : Number(getComputedStyle(el).opacity); moving = !el.hidden && (!!el.style.clipPath || el.style.opacity === '0'); for (const a of el.getAnimations ? el.getAnimations({ subtree: true }) : []) { if (a.startTime === null) continue; const at = performance.timeOrigin + a.startTime + (a.effect && a.effect.getTiming ? Number(a.effect.getTiming().delay) || 0 : 0); movesAt = movesAt === null ? at : Math.min(movesAt, at); } } } catch {}
-    try { window.__enterSink(JSON.stringify({ t: performance.timeOrigin + t, p, cover, moving, movesAt, doc: location.pathname })); } catch {}
+    // (November 5) the arrival's photograph: whole and decoded in the overlay, and the page shown (Room.astro hides the
+    // root while it waits for it, PAINT_WAIT)
+    let shot = null;
+    try { const el = document.querySelector('[data-arrival]'); const im = el && !el.hidden ? el.querySelector('img') : null; if (im) shot = { whole: im.complete && im.naturalWidth > 0 ? 1 : 0, shown: document.documentElement.style.visibility === 'hidden' ? 0 : 1, src: im.getAttribute('src') }; } catch {}
+    try { window.__enterSink(JSON.stringify({ t: performance.timeOrigin + t, p, cover, moving, movesAt, shot, doc: location.pathname })); } catch {}
     requestAnimationFrame(f);
   };
   requestAnimationFrame(f);
@@ -320,6 +324,21 @@ if (shell && !watchMs) {
     code = 4;
   } else {
     console.log(`room: reached ${Math.round(navAt - tEnter)} ms after the key (${navs[navs.length - 1].doc}); arrival cover: ${roomCover ?? 'not seen'}`);
+    // (November 5: "after pressing enter, it took forever for the ... page to actually load") the arrival's timeline from
+    // the key: the descent's last frame, the room's first frame, the first room frame with his photograph whole and shown
+    // over the window, and the cover's clearing; then where the photograph's bytes came from
+    const firstRoom = roomRecs[0];
+    const whole = roomRecs.find((r) => r.shot && r.shot.whole && r.shot.shown);
+    const clears = roomRecs.find((r) => r.cover !== null && (r.moving || r.cover < 1));
+    const landed = afterEnter.find((r) => r.p === 1);
+    const ms = (r) => (r ? Math.round(r.t - tEnter) : '-');
+    const tone = roomRecs.filter((r) => r.shot && r.shot.shown && !r.shot.whole).length;
+    report.arrival = { landed: ms(landed), firstRoomFrame: ms(firstRoom), photoWhole: ms(whole), clears: ms(clears), toneFrames: tone, src: whole?.shot?.src ?? roomRecs.find((r) => r.shot)?.shot?.src ?? null };
+    const res = await page.ev(`(() => { const src = ${JSON.stringify(report.arrival.src ?? '')}; const e = src ? performance.getEntriesByType('resource').find((x) => x.name.endsWith(src)) : null; const n = performance.getEntriesByType('navigation')[0]; const fcp = performance.getEntriesByName('first-contentful-paint')[0]; return { nav: n ? { responseStart: Math.round(n.responseStart), dcl: Math.round(n.domContentLoadedEventEnd), load: Math.round(n.loadEventEnd), transfer: n.transferSize } : null, fcp: fcp ? Math.round(fcp.startTime) : null, photo: e ? { start: Math.round(e.startTime), end: Math.round(e.responseEnd), transfer: e.transferSize, body: e.encodedBodySize } : null, origin: performance.timeOrigin }; })()`);
+    report.arrival.room = res;
+    const fromKey = (x) => (res?.origin && x !== null && x !== undefined ? Math.round(res.origin + x - tEnter) : '-');
+    console.log(`arrival: descent landed ${report.arrival.landed} ms after the key; room's first frame ${report.arrival.firstRoomFrame}; his photograph whole and shown ${report.arrival.photoWhole} (${tone} frames of the overlay's tone before it); cover set going ${report.arrival.clears}`);
+    if (res) console.log(`  room page: HTML first byte ${fromKey(res.nav?.responseStart)} ms after the key, first contentful paint ${fromKey(res.fcp)}, DOMContentLoaded ${fromKey(res.nav?.dcl)}, load ${fromKey(res.nav?.load)}; photograph ${report.arrival.src}: ${res.photo ? `fetched ${fromKey(res.photo.start)} to ${fromKey(res.photo.end)}, ${res.photo.transfer} B over the wire of ${res.photo.body}` : 'no resource entry'}`);
     line('room clearing', report.roomClearing);
     if (roomCover !== 'on' && door.colour) {
       console.log('room: FAIL, the room did not open under the island\'s cover');

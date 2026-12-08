@@ -286,11 +286,11 @@ export function seconds(s: number): string {
   return Math.abs(1 / s - n) / n < 0.02 ? `1/${n} s` : `${Number(s.toFixed(2))} s`;
 }
 
-/** "00:42" and "28 April 2025" from an ISO local time, or null. */
+/** "00:42" and "April 28, 2025" from an ISO local time, or null. */
 export function localClock(iso: string): { hhmm: string; date: string } | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(iso);
   if (!m) return null;
-  return { hhmm: `${m[4]}:${m[5]}`, date: `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}` };
+  return { hhmm: `${m[4]}:${m[5]}`, date: `${MONTHS[Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]}` };
 }
 
 /** Value and unit as printed: "330 m", "57 µcd/m²", "at least an hour", "−6 °C" (a true minus sign). */
@@ -554,7 +554,7 @@ function atlasDetail(src: Record<string, unknown>): string | null {
   const pct = src.percent_above_natural;
   const year = src.data_year;
   if (typeof pct !== 'number' || !Number.isFinite(pct) || typeof year !== 'number' || !Number.isInteger(year)) return null;
-  return `about ${pct}% brighter than a natural night sky, straight overhead (modelled from ${year} satellite data)`;
+  return `about ${pct}% brighter than a natural night sky, straight overhead (modeled from ${year} satellite data)`;
 }
 
 /**

@@ -21,8 +21,8 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {
-  abs, attribute, clamp, dot, float, max, mix, mx_noise_float, normalView, normalWorld, positionGeometry,
-  positionViewDirection, positionWorld, pow, smoothstep, uniform, vec3,
+  abs, attribute, clamp, dot, float, interleavedGradientNoise, max, mix, mx_noise_float, normalView, normalWorld, positionGeometry,
+  positionViewDirection, positionWorld, pow, screenCoordinate, smoothstep, uniform, vec3,
 } from 'three/tsl';
 import type { Env } from './env';
 import type { Lamp } from './dogs-lamp';
@@ -83,6 +83,17 @@ export interface Figures {
   /** each frame: the snow's share under the sled (0 bare ice .. 1 open snow), and the lamp: where it is, the point
    *  on the ground it is aimed at, and how far it is on */
   update(cover: number, lampAt: THREE.Vector3, lampAim: THREE.Vector3, on: number): void;
+  /** Jack's seat, 0 he is in it .. 1 the basket is empty: he is off at his tripod (touches/photographer.ts), the
+   *  sled pulled up and his boots gone up the shore (Jack, October 8: "the dog sled pulls up near that location. I get
+   *  up, quickly walk to that spot or get off the sled, and then snap the photo"). Between, he goes as the
+   *  photographer comes in, by the same screen door; at 1 nothing of him is drawn or casts a shadow. */
+  seat(gone: number): void;
+}
+
+/** The light from all round as the people take it (open snow's radiance this frame, coloured as the snow in his
+ *  photograph -016 is): def.ts hands it to the photographer touch on `world.userData.aroundLight` as well. */
+export function aroundLight(lamp: Lamp): N {
+  return (lamp.snowNow as N).mul(vec3(...(TINT.map((t) => 1 + (t - 1) * TINT_MIX) as [number, number, number])));
 }
 
 /**
@@ -96,6 +107,7 @@ export function createFigures(env: Env, lamp: Lamp, sled: THREE.Object3D, file: 
   const uCover = uniform(1);
   const uPoolDir = uniform(new THREE.Vector3(1, -0.3, 0));
   const uPool = uniform(new THREE.Color(0, 0, 0));
+  const uGone = uniform(0);
   let mesh: THREE.Mesh | null = null;
   let triangles = 0;
 
@@ -106,7 +118,11 @@ export function createFigures(env: Env, lamp: Lamp, sled: THREE.Object3D, file: 
   {
     const aGive = attribute('aGive', 'vec2') as N;
     const p = positionGeometry as N;
-    mat.positionNode = vec3(p.x.add(aGive.y.mul(o.give).mul(1.4)), p.y.sub(aGive.x.mul(o.give)), p.z);
+    // (Jack's vertices, aWho 1, fold to a point under the basket's floor once his seat is empty: no draw, no shadow)
+    const who = attribute('aWho', 'float') as N;
+    const fold = who.mul(smoothstep(0.98, 1.0, uGone as N)).toVar();
+    const placed = vec3(p.x.add(aGive.y.mul(o.give).mul(1.4)), p.y.sub(aGive.x.mul(o.give)), p.z);
+    mat.positionNode = mix(placed, vec3(0.3, 0.3, 0), fold);
     const tint = (attribute('aTint', 'vec3') as N).toVarying();
     const ao0 = (attribute('aShade', 'float') as N).toVarying();
     const ao = ao0.toVar();
@@ -125,7 +141,7 @@ export function createFigures(env: Env, lamp: Lamp, sled: THREE.Object3D, file: 
     const up = n.y;
     // the light from all round, coloured as the snow in his photograph -016 is (its red half its green, linear):
     // the island's open snow is a deeper teal, and through the tone curve's toe a brown smock under it went olive
-    const snow = (lamp.snowNow as N).mul(vec3(...(TINT.map((t) => 1 + (t - 1) * TINT_MIX) as [number, number, number])));
+    const snow = aroundLight(lamp);
     // the dome and the ground, each by the share of it a normal faces, past the figure's own body (the dome falls
     // off slower than the cosine: the curtains fill half the sky, and a side face sees the brightest of them low)
     const dome = snow.mul(DOME).mul(pow(up.mul(0.5).add(0.5), DOME_POW));
@@ -146,20 +162,23 @@ export function createFigures(env: Env, lamp: Lamp, sled: THREE.Object3D, file: 
     const pool = albedo.mul(uPool as N).mul(max(dot(n, uPoolDir as N), 0)).mul(ao.mul(0.6).add(0.4));
     const light = albedo.mul(around).add(rim).add(beam).add(beamRim).add(pool);
     mat.emissiveNode = DEBUG === 'albedo' ? albedo : DEBUG === 'ao' ? vec3(ao0.mul(0.1)) : light;
-    mat.maskNode = o.mask;
+    // his seat emptying: his fragments go by the screen door as the photographer's come in by theirs
+    const whoV = who.toVarying();
+    mat.maskNode = (o.mask as N).and(whoV.lessThan(0.5).or(interleavedGradientNoise(screenCoordinate.xy).greaterThanEqual(uGone as N)));
   }
 
   const loaded = file.then((buf) => new GLTFLoader().parseAsync(buf, '/_islands/abisko/')).then((gltf) => {
-    const parts: { geo: THREE.BufferGeometry; giving: boolean }[] = [];
+    const parts: { geo: THREE.BufferGeometry; giving: boolean; jack: boolean }[] = [];
     gltf.scene.traverse((c) => {
       const m = c as THREE.Mesh;
-      if (m.isMesh) parts.push({ geo: m.geometry as THREE.BufferGeometry, giving: /musher/.test(m.name) || /musher/.test(m.parent?.name ?? '') });
+      const named = (re: RegExp) => re.test(m.name) || re.test(m.parent?.name ?? '');
+      if (m.isMesh) parts.push({ geo: m.geometry as THREE.BufferGeometry, giving: named(/musher/), jack: named(/jack/) });
     });
     let nv = 0, ni = 0;
     for (const p of parts) { nv += p.geo.attributes.position.count; ni += p.geo.index ? p.geo.index.count : p.geo.attributes.position.count; }
-    // position, normal, albedo, give (2); and apart, the ao and the kind
+    // position, normal, albedo, give (2); and apart, the ao, the kind and who it is (1 Jack)
     const v = new Float32Array(nv * 11);
-    const ak = new Float32Array(nv * 2);
+    const ak = new Float32Array(nv * 3);
     const index = new Uint32Array(ni);
     let base = 0, k = 0;
     for (const p of parts) {
@@ -177,8 +196,9 @@ export function createFigures(env: Env, lamp: Lamp, sled: THREE.Object3D, file: 
           v[q + 9] = t * t * (3 - 2 * t);
           v[q + 10] = Math.exp(-(((y - 0.5) / 0.24) ** 2));
         }
-        ak[(base + i) * 2] = A ? A.getX(i) : 1;
-        ak[(base + i) * 2 + 1] = Math.round(C.getW(i) * 8);
+        ak[(base + i) * 3] = A ? A.getX(i) : 1;
+        ak[(base + i) * 3 + 1] = Math.round(C.getW(i) * 8);
+        ak[(base + i) * 3 + 2] = p.jack ? 1 : 0;
       }
       if (p.geo.index) for (let i = 0; i < p.geo.index.count; i++) index[k++] = base + p.geo.index.getX(i);
       else for (let i = 0; i < P.count; i++) index[k++] = base + i;
@@ -190,9 +210,10 @@ export function createFigures(env: Env, lamp: Lamp, sled: THREE.Object3D, file: 
     geo.setAttribute('normal', new THREE.InterleavedBufferAttribute(vb, 3, 3));
     geo.setAttribute('aTint', new THREE.InterleavedBufferAttribute(vb, 3, 6));
     geo.setAttribute('aGive', new THREE.InterleavedBufferAttribute(vb, 2, 9));
-    const akb = new THREE.InterleavedBuffer(ak, 2);
+    const akb = new THREE.InterleavedBuffer(ak, 3);
     geo.setAttribute('aShade', new THREE.InterleavedBufferAttribute(akb, 1, 0));
     geo.setAttribute('aKind', new THREE.InterleavedBufferAttribute(akb, 1, 1));
+    geo.setAttribute('aWho', new THREE.InterleavedBufferAttribute(akb, 1, 2));
     geo.setIndex(new THREE.BufferAttribute(index, 1));
     const people = new THREE.Mesh(geo, mat);
     people.name = 'abisko-team-people';
@@ -219,6 +240,10 @@ export function createFigures(env: Env, lamp: Lamp, sled: THREE.Object3D, file: 
       (uPoolDir.value as THREE.Vector3).copy(dir.normalize());
       const s = on * POOL_REACH * SNOW_BRDF * POOL_SR;
       (uPool.value as THREE.Color).setRGB(WARM[0] * s, WARM[1] * s, WARM[2] * s);
+    },
+    seat(gone) {
+      const g = Math.min(1, Math.max(0, gone));
+      if (uGone.value !== g) uGone.value = g;
     },
   };
 }

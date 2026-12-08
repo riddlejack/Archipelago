@@ -36,10 +36,11 @@ import { mountEnding } from './_wyoming-room-ending';
 import { loadRiverField, mountRiver, RIVER_LOOK, type River, type RiverLook } from './_wyoming-room-river';
 import { mountRiverCamera, type RiverCamera } from './_wyoming-room-river-camera';
 import { mountMove, type Move } from './_wyoming-room-move';
+import { mountSunset, type Sunset } from './_wyoming-room-sunset';
 import type { Film } from './_wyoming-room-film';
 import { mountIsland } from '../../islands/index';
 import makeDef, { setPoses, setSheetsBase } from '../../islands/wyoming/def';
-import { BEND_POSE, BEND_RECT } from '../../islands/wyoming/bend';
+import { BEND_BAND, BEND_POSE, BEND_RECT } from '../../islands/wyoming/bend';
 import { Batch } from '../../islands/wyoming/sage/batch';
 import { gridIndices, shadeGrid, type Grid } from '../../islands/kit/plants/ground-shade';
 import { axes } from '../../islands/wyoming/views';
@@ -94,6 +95,9 @@ export interface RoomOptions {
   grow?: (full: boolean) => Promise<void>;
   /** the page y (CSS px) where the ordinary sage begins past the cleared bank (default: ?bankY= px past the water's edge) */
   sageLine?: number;
+  /** a page rectangle (CSS px) the sage is kept out of: something drawn in the open stands there (the caterpillar's
+   *  strip, where it is not on the bank, which is bare already) */
+  bare?: { x0: number; y0: number; x1: number; y1: number };
   /** true when a scroll down was made before the room started (the page's arrival hold kept it): the room answers it at once */
   intent?: () => boolean;
   /** a strip's picture, just drawn, still on the engine's canvas (strip k, its top and height on the page in CSS px) */
@@ -115,10 +119,11 @@ export interface RoomOptions {
  *  no. ?webgl (the engine's WebGL2 backend): no. The page (photography/wyoming/_page.ts) starts the room only on a yes,
  *  and is a plain page of the photographs otherwise. */
 let gpuProbe: Promise<boolean> | null = null;
+let gpuAnswer: Promise<boolean> | null = null;
 export function roomGpu(): Promise<boolean> {
   if (gpuProbe) return gpuProbe;
   const api = (navigator as any).gpu;
-  if (!api || new URLSearchParams(location.search).has('webgl')) return (gpuProbe = Promise.resolve(false));
+  if (!api || new URLSearchParams(location.search).has('webgl')) return (gpuProbe = gpuAnswer = Promise.resolve(false));
   const ask = (async (): Promise<boolean> => {
     try {
       const adapter = await api.requestAdapter({ powerPreference: 'high-performance' });
@@ -131,7 +136,19 @@ export function roomGpu(): Promise<boolean> {
       return false;
     }
   })();
-  return (gpuProbe = Promise.race([ask, new Promise<boolean>((r) => setTimeout(() => r(false), 4000))]));
+  // ?wygpuDelay=MS (for checks): the answer held MS ms, as a loaded Mac's GPU gives it (7.5 s at load 122)
+  const hold = Number(new URLSearchParams(location.search).get('wygpuDelay') ?? 0);
+  gpuAnswer = hold > 0 ? ask.then((v) => new Promise<boolean>((r) => setTimeout(() => r(v), hold))) : ask;
+  return (gpuProbe = Promise.race([gpuAnswer, new Promise<boolean>((r) => setTimeout(() => r(false), 4000))]));
+}
+
+/** (site-b1ck, November 6, 2026) The probe's own answer, however late it comes. On a loaded Mac the adapter answered
+ *  after 7,468 ms (load 122, 22 headless Chromes), past the 4 s cap, and the page stayed plain for good though the
+ *  browser could run the room. The page (photography/wyoming/_page.ts lateYes) starts the room on a late yes while
+ *  the visitor is still at the page's top. */
+export function roomGpuAnswer(): Promise<boolean> {
+  if (!gpuAnswer) void roomGpu();
+  return gpuAnswer ?? Promise.resolve(false);
 }
 
 /** What startRoom throws when the engine came up on WebGL2 after all (a device the probe got and the engine did not):
@@ -187,7 +204,12 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   const page = document.getElementById('page') as HTMLElement | null;
   const hud = document.getElementById('hud') as HTMLElement | null;
   history.scrollRestoration = 'manual';
-  window.scrollTo(0, 0);
+  // (November 5, Jack: "the hash only exists so a copied link lands there") an address that names a place below the
+  // first screen (the chapter card's /photography/wyoming/#fire) is kept: the page stays where the browser put it, and
+  // the room starts free (no move this time, the photograph in its place at the top), as a scroll before the scene is
+  // ready does; back at the top it re-arms to 'cover' (rearm). Any other arrival starts at the cover.
+  const hashed = location.hash.length > 1 && !!document.getElementById(decodeURIComponent(location.hash.slice(1))) && window.scrollY > 0;
+  if (!hashed) window.scrollTo(0, 0);
 
   let state: State = 'loading';
   let pending = false, prepping = false;
@@ -209,7 +231,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   // ?nearly=late: as the tenth builder left it (held from the warming's last steps, no hurrying).
   const NEARLY = q.get('nearly') === 'late' ? 'late' : q.get('nearly') === 'mount' ? 'mount' : 'start';
   const EARLY = NEARLY !== 'late';
-  let free = false, nearly = false, looping = false;
+  let free = hashed, nearly = false, looping = false;
   let growing: Promise<void> | null = null, riding: Promise<void> | null = null;
   const CALM = q.get('calm') === '1'; // the dark slick under the rail's words over the river (he objected to it): off unless asked for
   // the engine's window is shown for the move only (opacity as well: Chrome goes on presenting a fixed WebGPU canvas
@@ -404,6 +426,9 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   // room's mount: from above at the room's 100 px a metre every tuft was handed to the far level and not drawn, and the
   // room's ground is kept as he approved it that day. ?grassReach=1 draws them.
   if (!sp.has('grassReach')) sp.set('grassReach', '0');
+  // (E19, November 7) the island draws his sky by default now (islands/wyoming/bend.ts); the room keeps the 8 August
+  // cumulus with its hand-over's cross-fade, as its arrival films were recorded. ?bendsky=his the island's way.
+  if (!sp.has('bendsky')) sp.set('bendsky', 'cumulus');
   const search = `?${sp.toString()}`;
   // (r10-wymount) The river's field (_wyoming-room-river.ts loadRiverField: three sheets and the flow fetched, the
   // level and flow carried over the banks, the bed's lattice) is started with the loading, beside the island's mount
@@ -559,9 +584,12 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   // the last strip boundary at or above edgeK that lies under a whole row of photographs (their boxes as laid out,
   // covering the column SEAM_PX above and below it), with sage on both sides of it (the first strip past it is ground
   // from below the sage's start and a window). None: edgeK, as before. ?seam=terrain: edgeK.
-  const SEAM_PX = num('seamPx', 32), wrapPx = Math.max(0, total - edgeK * SH);
+  // (November 30: on a page SHORTER than the terrain too. Jack's shorter order ended before the terrain did, so the foot
+  // stood on other ground than the endings were recorded on (2 m up the page at 1920 x 1080, 25 m on a phone) and the
+  // closing tilt fell to another window's film. The ground past the seam then skips ahead instead of back.)
+  const SEAM_PX = num('seamPx', 32), wrapPx = edgeK > 9e8 || WRAP_OLD ? 0 : q.get('wrapshort') === '0' ? Math.max(0, total - edgeK * SH) : total - edgeK * SH;
   const seamK = ((): number => {
-    if (edgeK >= N || WRAP_OLD || q.get('seam') === 'terrain' || !o.covers) return edgeK;
+    if (wrapPx === 0 || (wrapPx > 0 && edgeK >= N) || WRAP_OLD || q.get('seam') === 'terrain' || !o.covers) return edgeK;
     const boxes = o.covers();
     if (!boxes.length) return edgeK;
     const colL = Math.min(...boxes.map((b) => b.x)), colR = Math.max(...boxes.map((b) => b.x + b.w));
@@ -573,9 +601,9 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
       return sum / (colR - colL);
     };
     const floor = (o.sageLine ?? 0) + H;
-    for (let k = edgeK; k > 0; k--) {
+    for (let k = Math.min(edgeK, N - 1); k > 0; k--) {
       const y = k * SH;
-      if (y - wrapPx < floor) break;
+      if (y - Math.max(0, wrapPx) < floor) break;
       if ([y - SEAM_PX, y, y + SEAM_PX].every((r) => covered(r) >= 0.95)) return k;
     }
     return edgeK;
@@ -603,7 +631,10 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   const f0 = fwd(BEND_POSE.heading, BEND_POSE.pitch);
   let d0 = Math.min(300, Math.max(30, (A1[0] - eye0[0]) * f0[0] + (A1[1] - eye0[1]) * f0[1] + (A1[2] - eye0[2]) * f0[2]));
   let A0: V3 = [eye0[0] + f0[0] * d0, eye0[1] + f0[1] * d0, eye0[2] + f0[2] * d0];
-  const focal0 = BEND_POSE.focalPx * Math.max(FW / BEND_POSE.width, FH / BEND_POSE.height);
+  // (November 30: the lens that fills the window with the photograph's 16:9 band, the films' lens, as it was while the
+  // cover was that band. With his whole 3:2 frame the live lens was wider than every recorded ending, and the sundown
+  // endings no longer held the window at 2000 x 1200.)
+  const focal0 = BEND_POSE.focalPx * Math.max(FW / BEND_BAND.width, FH / BEND_BAND.height);
   let m0 = focal0 / d0;
   // (the ending, _wyoming-room-ending.ts: the same move on a second path, from the ride's lens over the page's last
   // window to his pose's heading and lens from an eye east of the page's foot)
@@ -618,7 +649,8 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   /** the foot's path for this window (or, ?footVc=, for the ground's place `vc` of a recorded film's reference window:
    *  tools/ship/wyfilm-capture.mjs --ending; wyfilm2) */
   const footOf = (): { A0: V3; A1: V3; d0: number; m0: number; vc: number } => {
-    const vc = q.has('footVc') ? num('footVc', 0) : v0 + (Math.min(total, edgeK * SH) - H / 2) / ppm, a1: V3 = [xc, yBluff, (vc + yBluff * cosP) / sinP];
+    // (the ground's last row, whichever way the seam shifts it; with no seam, the page's own)
+    const vc = q.has('footVc') ? num('footVc', 0) : v0 + ((WRAP_OLD ? Math.min(total, edgeK * SH) : total - shiftOf(N - 1)) - H / 2) / ppm, a1: V3 = [xc, yBluff, (vc + yBluff * cosP) / sinP];
     // (r9-wyroom) the eye stands on the sage: at most 2 m inside its east end (sageEast), so the last view's lower half
     // is the sage field, not the coarse bare ground past the cut that 45 m east of the foot stood on (the ending's
     // "flat dark lower half"); ?endBack=45 the old eye (and the default under ?wrap=old)
@@ -628,6 +660,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     return { A0: [eye[0] + f0[0] * d, eye[1] + f0[1] * d, eye[2] + f0[2] * d], A1: a1, d0: d, m0: focal0 / d, vc };
   };
   const setPath = (foot: boolean): void => {
+    onFoot = foot;
     Dc = foot && POLISH ? num('endD', 100) : D;
     if (!foot) { ({ A0, A1, d0, m0 } = pathTop); vcEnd = pathTop.vc; rollK = 1; return; }
     const p = footOf();
@@ -647,7 +680,49 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     const position: V3 = [A[0] - f[0] * c, A[1] - f[1] * c, A[2] - f[2] * c];
     return { position, target: [A[0] + f[0] * 600, A[1] + f[1] * 600, A[2] + f[2] * 600], fov: (2 * Math.atan(hh / c)) / RAD, roll: BEND_POSE.roll * (1 - v) * rollK, hh, k, c, pitch, eyeDist: k > 0 ? 1 / k : Infinity };
   };
+  // HIS SKY OVER THE MOVE (N47, November 6; Jack: "keep the island clouds the way that they are and then transition even
+  // if the clouds don't match up one to one"). His photograph's sky is his edit's, the island's the 8 August cumulus. The
+  // island draws his sky at infinity behind its world (islands/wyoming/his-sky.ts, by __wyoming.hisSky), so the
+  // photograph dissolves into a 3D frame with the same sky, and then, as the tilt takes the sky out of the window, his
+  // sky cross-fades to the island's on the move's clock: whole at his pose, gone by the time the window's top edge
+  // comes down to SKY_GONE degrees over the horizon (the range's skyline is 2 to 6). The way up is the same clock run
+  // backwards, so the same in reverse. A function of the camera's progress only (the film's recorder draws __room.at(v)
+  // frames). The closing turn's path (the foot) never shows it. ?skyfade=0 the plain hand-over.
+  // (site-kx36, proxy-6's F1) WHEN: on the move's PROGRESS, from SKY_FROM (the camera under way) to the sky's leaving,
+  // not on its clock from the start. The clock version faded half of his sky (1 -> 0.54) while the progress went 0 ->
+  // 0.04, about 0.33 s with the camera all but still and the sky a third of the window, so the cumulus' grey rims came
+  // up as ghost outlines over his still streaks. The sky's share of the window falls about evenly with the progress
+  // (measured, his sky against the cumulus frame by frame, laptop: 29% of the window at 0, 25% at 0.05, 20% at 0.1, 13%
+  // at 0.15, 6% at 0.2, gone at 0.25), so the fade now rides the tilt: whole until 0.04, half at about 0.15, gone on
+  // the frame the last sky leaves (SKY_GONE 3 degrees, was 2: the laptop's last sky at about 0.25, the fade's end
+  // 0.253, was 0.266; the Dell's 0.233 and 0.235, was 0.249). ?skyfade=clock the clock version (with ?skyGone=2 as
+  // it was); ?skyFrom= where it starts.
+  const SKY_FADE = q.get('skyfade') !== '0', SKY_CLOCK = q.get('skyfade') === 'clock';
+  const SKY_GONE = num('skyGone', 3), SKY_FROM = num('skyFrom', 0.04);
+  const easeInv = (y: number): number => {
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (ease(m) < y) lo = m; else hi = m; }
+    return (lo + hi) / 2;
+  };
+  let skyGoneT = 0, skyGoneV = 1;
+  const hisSkyAt = (v: number): void => {
+    const hs = wy.hisSky;
+    if (!hs || !SKY_FADE) return;
+    if (onFoot || v >= 1) { hs.set(0); return; }
+    if (!skyGoneT) {
+      // the clock's time at which the window's top corner is SKY_GONE degrees over the horizon (poseAt: pitch and roll)
+      let vg = 1;
+      for (let k = 1; k <= 1000; k++) { const p = poseAt(k / 1000); if (p.pitch + Math.atan(p.hh / p.c) / RAD + Math.abs(p.roll) < SKY_GONE) { vg = k / 1000; break; } }
+      skyGoneV = vg;
+      skyGoneT = Math.max(0.05, easeInv(vg));
+      note(`his sky: out of the window at progress ${vg.toFixed(3)}, ${(skyGoneT * SECS).toFixed(2)} s into the tilt; the fade from progress ${Math.min(SKY_FROM, vg / 2).toFixed(3)}${SKY_CLOCK ? ' (the clock version)' : ''}`);
+    }
+    if (SKY_CLOCK) { hs.set(1 - smooth(clamp01(easeInv(v) / skyGoneT))); return; }
+    const from = Math.min(SKY_FROM, skyGoneV / 2);
+    hs.set(1 - smooth(clamp01((v - from) / (skyGoneV - from))));
+  };
   const place = (v: number): void => {
+    hisSkyAt(v);
     if (v >= 1) placeRide(vcEnd);
     else {
       const p = poseAt(v);
@@ -680,7 +755,10 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   // the room's river for the move's camera: painted over the engine's frame, in the frame's own task (rc.draw first, then whoever waits on the frame)
   let rc: RiverCamera | null = null;
   let mv: Move | null = null; // the far bank recorded at full pixels (_wyoming-room-move.ts)
-  ctx.onFrame(() => { if (rc && inMove) { const c = rc; queueMicrotask(() => (mv ? mv.frame(c) : c.draw())); } if (onDrawn) { const f = onDrawn; onDrawn = null; queueMicrotask(f); } });
+  // (sundown, November 6; bead site-r5l) ?sunset=1: the closing turn's sky, sun and rays laid over the river camera's
+  // frame on the foot's path, in the same task (_wyoming-room-sunset.ts; the recorder's --sunset, with &sun= for the land)
+  let sunset: Sunset | null = null, onFoot = false;
+  ctx.onFrame(() => { if (rc && inMove) { const c = rc; queueMicrotask(() => { if (mv) mv.frame(c); else c.draw(); if (onFoot && q.get('sunset') === '1') (sunset ??= mountSunset((river as any).device, (river as any).format, q, { renderer: ctx.renderer, clouds: () => wy.clouds?.() })).paint(c); }); } if (onDrawn) { const f = onDrawn; onDrawn = null; queueMicrotask(f); } });
   const drawOnce = (): Promise<void> => new Promise((res) => { onDrawn = res; ctx.requestFrame(); window.setTimeout(res, 500); });
   const device = (ctx.renderer as any).backend?.device as { queue: { onSubmittedWorkDone: () => Promise<void> } } | undefined;
   const gpuDone = (): Promise<void> => (device ? device.queue.onSubmittedWorkDone() : new Promise((r) => requestAnimationFrame(() => r())));
@@ -884,12 +962,25 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
    *  whether it stands on the track's line */
   const treesAt: { x: number; y0: number; y1: number; r: number; tall: number; on: boolean }[] = [];
   /** the track at page y: its two edges (CSS px) and how much of it is there (0 above its start, 1 from 2 m on) */
+  // (site-dnt, November 6, 2026) A TRAIL, NOT A SIDEBAR. Jack: "I think you're right about the band kind of reading
+  // more like a tan sidebar than a trail. ... We should fix it" (2026-10-09-wyoming-room-review:31). The band's two
+  // shoulders wandered 10 px about lines 22 px outside the words, so it ran down the page as one even stripe the
+  // rail's width, its right edge parallel to the photographs' column. The words' range (and 12 px either side) stays
+  // worn earth, where the dark ink holds; the right shoulder now swings out into the field and back, up to about 210 px
+  // past the rail over a few hundred to a couple of thousand px of page (sines of unlike lengths: no stretch repeats),
+  // and the left one a little off the window's edge, so in the open stretches, where the field is seen whole, the band
+  // reads as a track worn through the sage, wider where the riders spread, the sage standing on its shoulders (a plant
+  // is still taken out only where its crown or shade would reach the words). Under the photographs' rows it is unseen.
+  // ?trailwander=0: the even band, as before.
+  const WANDER = num('trailwander', 1);
   const trailAt = (y: number): { xl: number; xr: number; on: number } => {
     const t = y - yTrail;
     const on = trailOn ? smooth(clamp01(t / 200)) : 0;
     const wl = 5 * Math.sin(t / 173 + 4.1) + 3 * Math.sin(t / 61 + 0.4) + 2 * Math.sin(t / 397 + 1.9);
     const wr = 5 * Math.sin(t / 211 + 1.0) + 3 * Math.sin(t / 79 + 2.9) + 2 * Math.sin(t / 467 + 0.3);
-    return { xl: rail.left - 22 + wl, xr: rail.right + 22 + wr, on };
+    const out = WANDER * Math.max(0, 120 * Math.sin(t / 1270 + 0.7) + 70 * Math.sin(t / 523 + 2.2) + 30 * Math.sin(t / 211 + 5.1) - 10);
+    const back = WANDER * Math.max(0, 20 * Math.sin(t / 911 + 1.3) + 8 * Math.sin(t / 287 + 0.2));
+    return { xl: Math.min(rail.left - 12, rail.left - 22 + wl - back), xr: Math.max(rail.right + 12, rail.right + 22 + wr + out), on };
   };
   /** the trees along the page (one look with a lens over the whole stretch): none is moved or cut; one that stands
    *  on the track's line is reported (__room.treesAt, `on`) */
@@ -1067,6 +1158,42 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     bankShade?.done();
     return gone;
   };
+  /** (November 30) After the sage is chosen for a strip: the plants in the page's bare rectangle put out of the picture, by
+   *  the foot and half the crown; over BARE_EDGE px past it they come in by a hash of each plant's place, the same in
+   *  every strip that sees it. */
+  const BARE_EDGE = 130;
+  const bareBand = (k: number): number => {
+    const b = o.bare;
+    if (!b || !sage || (k + 1) * SH < b.y0 - BARE_EDGE - 200 || k * SH > b.y1 + BARE_EDGE + 200) return 0;
+    sage.object.updateWorldMatrix(true, false);
+    const e = sage.object.matrixWorld.elements;
+    const key = (lx: number, lz: number): string => `${Math.round(lx * 40)},${Math.round(lz * 40)}`;
+    const half = new Map<string, number>();
+    const each = (re: RegExp, f: (m: any, a: Float32Array, i: number) => boolean): void => {
+      sage.object.traverse((m: any) => {
+        if (typeof m.name !== 'string' || !re.test(m.name)) return;
+        const at = m.geometry?.getAttribute?.('iPos'), n = m.geometry?.instanceCount ?? 0;
+        if (!at || !n) return;
+        const a = at.data.array as Float32Array, st = at.data.stride as number;
+        let hit = false;
+        for (let p = 0; p < n; p++) { const i = p * st; if (a[i + 1] < -1e4) continue; if (f(m, a, i)) hit = true; }
+        if (hit) at.data.needsUpdate = true;
+      });
+    };
+    each(SHADE_RE, (_m, a, i) => { half.set(key(a[i], a[i + 2]), a[i + 5]); return false; });
+    let gone = 0;
+    each(PLANT_RE, (m, a, i) => {
+      const lx = a[i], ly = a[i + 1], lz = a[i + 2];
+      const xw = e[0] * lx + e[4] * ly + e[8] * lz + e[12], yw = e[1] * lx + e[5] * ly + e[9] * lz + e[13], zw = e[2] * lx + e[6] * ly + e[10] * lz + e[14];
+      const fx = W / 2 + (xw - xc) * ppm, fy = (zw * sinP - yw * cosP - v0) * ppm + stripShift;
+      const past = Math.hypot(Math.max(b.x0 - fx, 0, fx - b.x1), Math.max(b.y0 - fy, 0, fy - b.y1)) - 0.5 * Math.min(1.2, half.get(key(lx, lz)) ?? 0.3) * ppm;
+      if (past > 0 && hash01(lx * 1.37, lz * 0.71) < smooth(clamp01(past / BARE_EDGE))) return false;
+      sink(m, a, i);
+      if (SHADE_RE.test(m.name)) gone++;
+      return true;
+    });
+    return gone;
+  };
   const trailRows = (k: number): Float32Array | null => {
     if (!trailOn || (k + 1) * SH < yTrail) return null;
     const rows = new Float32Array(SHd * 4);
@@ -1217,9 +1344,9 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
       });
     }
     if (evening && SK_SHADE) {
-      // the night pass's march (_wyoming-room-night.ts, shade(): seven looks toward the low sun, at 0.11 m and each 1.85
-      // times further, a look shaded where the crown there stands over the ray): so a crown's long shade is seven copies
-      // of the part of it that stands over the ray at that distance, each moved down the page by it. Drawn on their
+      // the night pass's march (_wyoming-room-night.ts, shade(): looks toward the low sun a step apart that grows with
+      // the way, a look shaded where the crown there stands over the ray): so a crown's long shade is the part of it
+      // that stands over the ray at each distance, moved down the page by it. Drawn on their
       // own canvas and laid on the mask through a small blur (the march's smoothstep and the strips' 1:1 crowns give a
       // soft edge; hard ellipses read as ovals). A tuft under 0.25 m throws none.
       if (skShadeCv.width !== bw || skShadeCv.height !== bh) { skShadeCv.width = bw; skShadeCv.height = bh; }
@@ -1233,7 +1360,11 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
         if (s <= 0.05) continue;
         const tE = tanAt(s), vx = -sunNEp[0] * S, vy = (-sunNEp[1] * sinP + tE * cosP) * S;
         const R = crowns[i + 2], X = crowns[i], Yf = crowns[i + 1] + 0.5 * h * cosP * S; // the foot
-        for (let d = 0.11; d <= 7; d *= 1.85) {
+        // (wy-fire, November 6) the march is now unbroken (steps 0.08 + 0.05 d from 0.06 m; the strips' copies of a crown
+        // apart from it are gone), so the sketch's shade is the crown swept the whole way: ellipses no further apart
+        // than the crown's half width, at most a dozen
+        const dEnd = Math.min(7, (h * 0.98 - 0.08) / tE), Rm = R / S;
+        for (let d = 0.06; d <= dEnd; d += Math.max(Math.min(Math.max(0.08 + 0.05 * d, dEnd / 12), Rm), 0.04)) {
           const z = d * tE + 0.08;
           if (z >= h * 0.98) break;
           const f = Math.sqrt(1 - (z / h) * (z / h));
@@ -1281,6 +1412,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     bigSage(b.k0);
     offTrail(b.k1 - 1);
     for (let k = b.k0; k < b.k1; k++) night.clear(k, sage, (xw, yw, zw) => [W / 2 + (xw - xc) * ppm, (zw * sinP - yw * cosP - v0) * ppm + stripShift]);
+    for (let k = b.k0; k < b.k1; k++) bareBand(k);
     await raf();
     // (r10-wypolish) a scroll came while the block was chosen: it is left for later before its draw (a block's draw at
     // the strips' level of detail is 35 to 45 ms of GPU; the move waits on the block in hand)
@@ -1429,6 +1561,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     log.big = bigSage(p.k);
     log.removed = offTrail(p.k);
     log.cleared = night.clear(p.k, sage, (xw, yw, zw) => [W / 2 + (xw - xc) * ppm, (zw * sinP - yw * cosP - v0) * ppm + stripShift]);
+    log.bared = bareBand(p.k);
     const rows = trailRows(p.k);
     log.mapMs = performance.now() - a0;
     const wk = river ? wet(p.k) : 0, waterBack = wk ? hideWater() : null;
@@ -1686,8 +1819,35 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   const scrolled = (): boolean => free || (!nearly && window.scrollY > 0);
   /** (wyfilm) the down move is the film's: the live move need not be made ready (the way up makes it ready itself) */
   function filmServes(): boolean { return !!film && (filming || filmed || film.ready()); }
+  // (the hand-over, November 6, 2026; the proxy's F1 of c7cc34d7) THE GROUND AS THE PAGE SHOWS IT, for the ending's
+  // film to begin and end on: the rows y0..y1 (the ground's CSS px) at the strips' device px, each strip in them painted
+  // now (the wind, the river, the evening: the same passes as every frame) and copied in this task, over its sketch
+  // block where a strip is not drawn yet. The trail, the evening's light and its long shade are the strips' alone (the
+  // recorder draws the foot's path, which has none of them), so only the page can give its own last window.
+  // `into`: the canvas to draw into (sized here), else one of the room's own
+  let picCv: HTMLCanvasElement | null = null;
+  const picture = (y0: number, y1: number, into?: HTMLCanvasElement): HTMLCanvasElement | null => {
+    const w = Math.round(W * dprE), h = Math.round((y1 - y0) * dprE);
+    if (w <= 0 || h <= 0) return null;
+    const cvs = into ?? (picCv ??= document.createElement('canvas'));
+    if (cvs.width !== w || cvs.height !== h) { cvs.width = w; cvs.height = h; }
+    const c = cvs.getContext('2d');
+    if (!c) return null;
+    c.clearRect(0, 0, w, h);
+    const k0 = Math.max(0, Math.floor(y0 / SH)), k1 = Math.min(N - 1, Math.ceil(y1 / SH) - 1);
+    let n = 0;
+    for (let k = k0; k <= k1; k++) {
+      const top = Math.round((k * SH - y0) * dprE), sh = Math.round(SH * dprE);
+      const p = pieces[k];
+      const cv = p?.state === 'done' ? wind.paintNow(k) : null;
+      if (cv && cv.width) { c.drawImage(cv, 0, 0, cv.width, cv.height, 0, top, w, sh); n++; continue; }
+      const b = blockOf(k);
+      if (b?.done) { const sy = Math.round((k - b.k0) * SH * SKETCH); c.drawImage(b.el, 0, sy, b.el.width, Math.round(SH * SKETCH), 0, top, w, sh); }
+    }
+    return n ? cvs : null;
+  };
   const ending = mountEnding({
-    host, q, setPath, setMode, place, drawOnce, ready: () => state === 'end' && !prepping, foot: footOf,
+    host, q, setPath, setMode, place, drawOnce, ready: () => state === 'end' && !prepping, foot: footOf, picture,
     // (endings) the ground's foot: the page goes on under it (the room's colophon), so the ending's window is the ground's
     end: () => total,
     pause: async () => { stopped = true; await settled(); },
@@ -1758,7 +1918,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
         const edge: number[] = [];
         for (let n = -40; n <= 40; n += 0.25) edge.push(+eastEdge(n).toFixed(2));
         return { x0, z0, xc, eyeY: dsc.position[1], yBluff, yWater, barDz, ppm, pitch: PITCH, D, kpow: KPOW, turn, edge: { from: -40, step: 0.25, dz: edge },
-          pose: { heading: BEND_POSE.heading, pitch: BEND_POSE.pitch, roll: BEND_POSE.roll, focalPx: BEND_POSE.focalPx, width: BEND_POSE.width, height: BEND_POSE.height },
+          pose: { heading: BEND_POSE.heading, pitch: BEND_POSE.pitch, roll: BEND_POSE.roll, focalPx: BEND_POSE.focalPx, width: BEND_BAND.width, height: BEND_BAND.height },
           secs: SECS, lead: LEAD, dissolve: DISSOLVE, xf: XF, v0, W: FW, H: FH, A0, A1, d0, m0 };
       },
       cam: () => ({ world: Array.from(cam.matrixWorld.elements as ArrayLike<number>), proj: Array.from(cam.projectionMatrix.elements as ArrayLike<number>) }),

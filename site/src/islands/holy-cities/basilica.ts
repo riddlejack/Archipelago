@@ -39,8 +39,8 @@
 //
 // ESTIMATED (not from a source; each said once)
 //  - BAS_TURN (basilica-kit.ts).
-//  - LEVELS: how the 18.02 m between the columns' top and the balustrade's top divide (entablature 6.12 m, attic
-//    10.3 m with its cornice, balustrade 1.6 m), by the proportions of the order, not measured; the plinth under
+//  - LEVELS: how the 18.02 m between the columns' top and the balustrade's top divide (entablature 5.65 m, attic
+//    9.55 m with its cornice, balustrade 1.6 m): basilica-order.ts (version 5, November 29, 2026); the plinth under
 //    the body down to the paving; the body's parapet 1 m.
 //  - The bays: pilasters 2.77 m wide (the façade's column) standing 0.45 m off the wall, one 1.9 m from each
 //    corner and the rest dividing a run evenly at about 9.4 m; each apse as three wide bays and two narrow ones
@@ -168,7 +168,7 @@ export function buildBasilica(): Parts {
   const parts: Parts = [
     toPart('basilica.body', 'travertine', stone, { matrix: SETB }),
     toPart('basilica.body.opening', 'opening', dark, { matrix: SETB, glow: 1 }),
-    toPart('basilica.pilaster', 'travertine', pilaster(FACADE.column.diameter, L.order, 0.45), { instances: instances(SETB, stand) }),
+    toPart('basilica.pilaster', 'travertine', pilaster(FACADE.column.diameter, L.order, 0.45, false, L.base), { instances: instances(SETB, stand) }),
     toPart('basilica.roof.tile', 'tile', tile, { matrix: SETB }),
     toPart('basilica.roof.lead', 'lead', lead, { matrix: SETB }),
     toPart('basilica.roof.gilt', 'gilt', gilt, { matrix: SETB, castShadow: false }),

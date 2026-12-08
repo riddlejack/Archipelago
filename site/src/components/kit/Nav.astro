@@ -20,6 +20,15 @@
 // over="dark" the ground's ink. On a phone the three names stay in the band beside the wordmark (no fold); a touch screen gets a
 // finger-sized target around each without growing the type.
 // Everything here carries data-clear: on the islands page the island is kept out from under it (islands/page/frame.ts).
+//
+// The j's lamp (whimsy-d, November 6, 2026; docs/SITE-WHIMSY-2026-11-05.md 1.2): when the marker arrives under
+// Projects with a pointer or the keyboard (lit), the dot of its j lights in the lamp's amber and grows a little, the
+// wordmark's lamp answering from the nav, and goes out when the marker leaves. The j's own dot stays in the font; the
+// lit lamp is laid over it, a circle at the dot's place in the nav's Fraunces (measured from the 600 cut: centred
+// 0.149 em right of the j's origin and 0.632 em above the baseline, 0.18 x 0.15 em; the circle 0.19 em, so it covers
+// it). An empty, zero-width span before the j holds it, as the wordmark's lamp is held before the i, so the name still
+// reads "Projects". It lights 140 ms after the marker sets off, as the marker lands. Only in the nav's Fraunces (not
+// under ?nav=2 or 3). Reduced motion: it lights without growing.
 import { LABELS, NAV, type NavId } from '../../lib/site';
 
 interface Props {
@@ -44,7 +53,15 @@ const ink = over === true ? 'light' : over || undefined;
             data-glide-item={item.id}
             data-clear
           >
-            {item.name}
+            {item.name.includes('j') ? (
+              <>
+                {item.name.slice(0, item.name.indexOf('j'))}
+                <span class="kit-nav__lamp" aria-hidden="true" />
+                {item.name.slice(item.name.indexOf('j'))}
+              </>
+            ) : (
+              item.name
+            )}
           </a>
         </li>
       ))
@@ -88,6 +105,43 @@ const ink = over === true ? 'light' : over || undefined;
     color: var(--band-ink, var(--ink));
     text-decoration: none;
     white-space: nowrap;
+  }
+  /* the j's lamp (see above) */
+  .kit-nav__lamp {
+    --d: 0.19em;
+    display: inline-block;
+    position: relative;
+    width: 0;
+    height: 0;
+    vertical-align: baseline;
+  }
+  .kit-nav__lamp::before {
+    content: '';
+    position: absolute;
+    left: calc(0.1485em - var(--d) / 2);
+    bottom: calc(0.6315em - var(--d) / 2);
+    width: var(--d);
+    height: var(--d);
+    border-radius: 50%;
+    background: var(--lamp-lit, var(--accent));
+    opacity: 0;
+    transition:
+      opacity var(--dur-1) var(--ease),
+      transform var(--spring-snap-dur) var(--spring-snap);
+  }
+  .kit-nav__list:has(> [data-glide-line][data-lit][data-at='projects']) .kit-nav__lamp::before {
+    opacity: 1;
+    transform: scale(1.35);
+    transition-delay: 140ms;
+  }
+  :global(html[data-nav='2']) .kit-nav__lamp,
+  :global(html[data-nav='3']) .kit-nav__lamp {
+    display: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .kit-nav__list:has(> [data-glide-line][data-lit][data-at='projects']) .kit-nav__lamp::before {
+      transform: none;
+    }
   }
   .kit-nav__link:focus-visible {
     outline-offset: calc(var(--marker-gap) + var(--marker-thickness) + var(--focus-offset)); /* the marker inside the ring */

@@ -14,8 +14,12 @@
 //                 camera.ts, this one); the context (the sun's direction, the sea's still level, the datum, the
 //                 slab's size) is stored and compared: a re-cut, an edit to any of those files or another sun and
 //                 the file is not used
-//   made by       node pipeline/australia_rock/bake_stacks.mjs [lookout|near]   (both cuts by default; it bundles
-//                 this file with esbuild, runs it under node, and checks the file reads back)
+//   made by       node pipeline/australia_rock/bake_stacks.mjs [lookout|near|lookout-shape]   (all by default; it
+//                 bundles this file with esbuild, runs it under node, and checks the file reads back)
+//   variants      (the cliff lane, November 20) ?wallshape=1 on the lookout cut lays lookout/heights-shape.bin
+//                 (wallshape.ts), so the key differs from lookout.bake.bin's and the stacks would loft live (about a
+//                 second before the sea's first hold). Under that switch the file is <cut>-shape.bake.bin, baked on
+//                 those heights (bake_stacks.mjs lookout-shape); the key still decides whether it is used
 //   lab           ?bake=off lofts live; ?bake=check lofts live as well and compares the two, quantised the same way,
 //                 byte for byte (console.info)
 import type { CameraCollider, IslandContext } from '../../types';
@@ -302,11 +306,17 @@ export function bakedFor(ctx: IslandContext): Promise<Baked | null> {
 
 const BASE = `${(import.meta.env.BASE_URL ?? '/').replace(/\/$/, '')}/_islands/australia/stacks`;
 
+/** The file's name for this mount: the cut's, or under ?wallshape=1 on the lookout cut the lowered clifftop's
+ *  (wallshape.ts's own test; read from the query here, as this file also runs under node in the bake). */
+export function bakeName(cut: string, query: URLSearchParams): string {
+  return cut === 'lookout' && query.get('wallshape') !== '0' ? 'lookout-shape' : cut;
+}
+
 async function load(ctx: IslandContext): Promise<Baked | null> {
   const mode = ctx.query.get('bake') ?? '';
   if (mode === 'off' || !ctx.heightfield || ctx.heightfield.windows.length) return null;
   const env = envOf(ctx);
-  const url = `${BASE}/${env.cut}.bake.bin`;
+  const url = `${BASE}/${bakeName(env.cut, ctx.query)}.bake.bin`;
   let bytes: Uint8Array;
   try {
     if (typeof DecompressionStream === 'undefined') return tell('this browser cannot gunzip the bake'), null;

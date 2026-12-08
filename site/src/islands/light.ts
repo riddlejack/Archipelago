@@ -173,7 +173,7 @@ export interface IslandLight {
   invalidate: () => void;
   /** This frame's moving casters (types.ts, LIGHT: ctx.shadows.moving), given each frame after update and before the
    *  scene's pass. */
-  moving: (list: readonly Object3D[]) => void;
+  moving: (list: readonly Object3D[], bias?: MovingBias) => void;
   /** Draw every near map in the next frame whatever the view, where it stands (engine.ts, the reveal's compile):
    *  its casters' shadow pipelines are made then, unseen, with the rest. A map not in force is drawn there and not
    *  read (its `on` is 0); one in force is drawn as it is. Three makes a caster's shadow shader once per map, not once
@@ -459,6 +459,11 @@ class Movers {
   readonly count = { slab: 0, near: 0, own: 0, moved: 0, reach: [0, 0, 0, 0, 0, 0], side: 0 };
 }
 
+/** The movers' own map's least depth bias and its normal bias, metres (types.ts, ctx.shadows.movingBias). */
+export interface MovingBias { depth: number; normal: number }
+/** a texel's depth bias, no normal bias: the map as Abisko's team has had it */
+const NO_BIAS: MovingBias = { depth: 0, normal: 0 };
+
 /** The movers' own map's size, texels: about a centimetre and a quarter a texel on a box round Abisko's team (24 m). */
 const MOVERS_SIZE = 2048; // NEAR_SIZE: a layer of the near maps' array
 
@@ -520,8 +525,19 @@ class SlabShadowNode extends ShadowNode {
   constructor(light: Light, shadow: LightShadow, private readonly movers: Movers) {
     super(light, shadow);
   }
+  /** three's own step with the map's height its true size (THE SLAB'S RESIZES: the stored height carries the count) */
+  private square<T>(step: () => T): T {
+    const ms = (this as unknown as { shadow: LightShadow }).shadow.mapSize;
+    const y = ms.y;
+    ms.y = Math.round(ms.x);
+    try {
+      return step();
+    } finally {
+      ms.y = y;
+    }
+  }
   renderShadow(frame: NodeFrame): void {
-    const draw = (): void => (ShadowNode.prototype as unknown as { renderShadow: (f: NodeFrame) => void }).renderShadow.call(this, frame);
+    const draw = (): void => this.square(() => (ShadowNode.prototype as unknown as { renderShadow: (f: NodeFrame) => void }).renderShadow.call(this, frame));
     const m = this.movers;
     m.count.slab++;
     if (m.exclude && m.set.size > 0) drawKept(frame, (o) => !m.set.has(o), draw);
@@ -532,7 +548,7 @@ class SlabShadowNode extends ShadowNode {
   }
   setupRenderTarget(shadow: LightShadow, builder: NodeBuilder) {
     if (!this.target) {
-      this.target = (ShadowNode.prototype as unknown as { setupRenderTarget: (s: LightShadow, b: NodeBuilder) => { shadowMap: RenderTarget; depthTexture: DepthTexture } }).setupRenderTarget.call(this, shadow, builder);
+      this.target = this.square(() => (ShadowNode.prototype as unknown as { setupRenderTarget: (s: LightShadow, b: NodeBuilder) => { shadowMap: RenderTarget; depthTexture: DepthTexture } }).setupRenderTarget.call(this, shadow, builder));
       if (typeof location === 'undefined' || new URLSearchParams(location.search).get('slabmap') !== 'rgba') {
         this.target.shadowMap.texture.format = RedFormat;
         this.target.shadowMap.texture.type = UnsignedByteType;
@@ -585,6 +601,23 @@ const SUN_GATE = typeof location === 'undefined' || new URLSearchParams(location
 const SEARCH_OFF = typeof location !== 'undefined' && new URLSearchParams(location.search).get('shadowsearch') === 'off';
 /** Lab: ?sunhoist=off takes the derivatives inside the gate's branch (the specks along the terminators, measured). */
 const HOIST_OFF = typeof location !== 'undefined' && new URLSearchParams(location.search).get('sunhoist') === 'off';
+/**
+ * THE SLAB'S RESIZES (site-vbat, November 7: Jack's "the site just freaked out" over Mallorca). Each change of the slab
+ * map's size (the governor's tiers: 1024 at tier 3, 4096, 8192 at the most detail) makes its render target again, and
+ * three destroys the old depth texture. three gives a render object a full update (its bind groups checked against
+ * the textures they hold) only when the light's map size differs from the size that object last drew with
+ * (NodeMaterialObserver.getLightsData: width and height), so an object out of view while the size went 1024 -> 4096 ->
+ * 1024 came back "unchanged" and drew with its old bind group: "Destroyed texture [ShadowDepthTexture] used in a
+ * submit" on every frame (each frame refused, the canvas stale) until the size changed again. Measured on main: the
+ * Formentor lighthouse's balusters, 15 frames; turned round over a tier change and back, 151; his flight, 12 s. So the
+ * map's stored height carries a count of its resizes as a fraction (size + count / 4096), which three compares and
+ * never draws with (SlabShadowNode draws and builds at the true size): every resize is new to every object, and each
+ * takes its full update on its next draw, whatever size it last saw. The sizes per tier are as they were.
+ * Lab: ?slabgen=off, without the count (the fault, for checking it).
+ */
+const SLAB_GEN_OFF = typeof location !== 'undefined' && new URLSearchParams(location.search).get('slabgen') === 'off';
+/** Lab: ?ownlayer=old, the movers' own map as it was before November 6 (no shadow layer on its camera). */
+const OWN_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('ownlayer') === 'old';
 function standardLit(m: unknown): boolean {
   const mat = m as { type?: string } | null;
   if (!mat || Object.prototype.hasOwnProperty.call(mat, 'setupLightingModel')) return false;
@@ -858,6 +891,12 @@ export function makeLight(
   ownShadow.needsUpdate = false;
   ownShadow.bias = 0;
   ownShadow.normalBias = 0;
+  // The shadow layer, as the sun's and the near maps' cameras have it. three draws a shadow camera that has only layer 0
+  // with the frame camera's layers instead (ShadowNode.updateShadow), and the frame's first draw that uses the sun need
+  // not be the eye's: on Australia it is likely the half water's camera, on HALF_LAYER alone, so the walkers (layer 0)
+  // were left out of their own map and cast nothing (australia-polish, November 6; seen: the deck's walkers shadowless,
+  // and with the layer their shadows on the boards; Abisko's team as it was, measured). Lab: ?ownlayer=old, as before.
+  if (!OWN_OLD) ownShadow.camera.layers.enable(SHADOW_LAYER);
   ownShadow.mapSize.set(MOVERS_SIZE, MOVERS_SIZE);
   const ownTexelM = uniform(1);
   const ownSteepest = uniform(0);
@@ -892,6 +931,8 @@ export function makeLight(
   const direction = new Vector3(0, 1, 0);
   const placed = new Vector3();
   let placedSize = 0;
+  /** THE SLAB'S RESIZES: how many times the slab map has changed size (SlabShadowNode) */
+  let slabResizes = 0;
   const x = new Vector3();
   const y = new Vector3();
   const up = new Vector3(0, 1, 0);
@@ -952,7 +993,9 @@ export function makeLight(
     lightReach = reach;
     camNear = cam.near;
     camFar = cam.far;
-    sun.shadow.mapSize.set(mapSize, mapSize);
+    // (THE SLAB'S RESIZES, below: each change of size counted in the map's height, a fraction three never draws with)
+    if (Math.round(sun.shadow.mapSize.x) !== mapSize && sun.shadow.mapSize.x > 0 && !SLAB_GEN_OFF) slabResizes++;
+    sun.shadow.mapSize.set(mapSize, mapSize + slabResizes / 4096);
     texel.value.set(1 / mapSize, 1 / mapSize);
     // Back faces are what the map holds, so lit faces have no caster near them and need no lift. A receiver
     // that touches the back face shadowing it (the foot of a cliff) is pushed a texel deeper so the join is
@@ -1177,6 +1220,8 @@ export function makeLight(
   /** its layer never drawn yet: the first draw of a layer comes out empty (fresh, above), so drawn again next frame */
   let ownFresh = true;
   let ownAgain = false;
+  /** the movers' own map's least depth bias and normal bias, metres: the island's (moving's second argument) */
+  let ownBias: MovingBias = NO_BIAS;
   const placeOwn = (b: Box3): void => {
     ownLight.target.position.set(0, centreY, 0);
     ownLight.position.set(0, centreY, 0).addScaledVector(direction, lightReach);
@@ -1196,7 +1241,9 @@ export function makeLight(
     cam.far = camFar;
     cam.updateProjectionMatrix();
     const range = camFar - camNear;
-    ownShadow.bias = tx / range;
+    // a texel's depth bias, or the island's floor if more, and its normal bias (ctx.shadows.movingBias, types.ts)
+    ownShadow.bias = Math.max(tx, ownBias.depth) / range;
+    ownShadow.normalBias = ownBias.normal;
     ownSteepest.value = (tx * 4) / range;
     ownTexelM.value = tx;
     ownShadow.updateMatrices(ownLight);
@@ -1209,7 +1256,8 @@ export function makeLight(
     sun.shadow.needsUpdate = true;
     for (const c of cascades) if (c.state.valid) c.shadow.needsUpdate = true;
   };
-  const moving = (list: readonly Object3D[]): void => {
+  const moving = (list: readonly Object3D[], bias?: MovingBias): void => {
+    ownBias = bias ?? NO_BIAS;
     if (list.length !== roots.length || list.some((o, i) => o !== roots[i])) {
       // a caster joined them or left: the slab's map is drawn whole, with or without them as below
       roots = list.slice();

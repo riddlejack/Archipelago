@@ -26,6 +26,11 @@ git -C "$T" checkout -q -- site/public   # tracked files as committed at REF
 [[ -e "$T/site/node_modules" ]] || ln -s "$M/site/node_modules" "$T/site/node_modules"
 [[ -e "$T/pipeline/.venv" ]] || ln -s "$M/pipeline/.venv" "$T/pipeline/.venv"
 mkdir -p "$O"
+# no symbolic link in the clone reaches the build: Astro copies what one points at, so main's working tree's
+# _islands/abisko/fallback/fallback -> australia/fallback (October 16) shipped Australia's 55 fallback files a second
+# time under Abisko's folder, every name also Abisko's own, so the cut kept them (about 400 MB nothing asks for;
+# November 23). Only the clone's links go (main's working tree is untouched); git tracks no link under site/public.
+find "$T/site/public" -type l -print -delete >"$O/links-left-out.txt"
 cd "$T/site"
 rm -rf dist
 case ${MODE:-review} in
@@ -37,6 +42,7 @@ esac
 node scripts/validate-content.mjs >"$O/build.log" 2>&1 || { tail -20 "$O/build.log"; exit 1; }
 ASTRO_TELEMETRY_DISABLED=1 npx astro build >>"$O/build.log" 2>&1 || { tail -20 "$O/build.log"; exit 1; }
 node scripts/stage-renditions.mjs >>"$O/build.log" 2>&1 || { tail -20 "$O/build.log"; exit 1; }
+python3 -I "$M/tools/ship/clone-dist.py" public dist >>"$O/build.log" 2>&1 || true   # dist as clones of public (November 5)
 # a tab left open on the build before keeps working: its hashed code files are kept beside the new ones (else the
 # island's code answers 404 and the page stands on a picture that ignores the hand: Jack's Sand to sea, October 13)
 [[ -d "$O/dist/_astro" ]] && { cp -Rnc "$O/dist/_astro/" dist/_astro/ 2>/dev/null || true; }   # cp -n answers 1 when it skips one

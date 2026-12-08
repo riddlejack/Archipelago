@@ -1,0 +1,15 @@
+{
+ "$comment": "Written by pipeline/rock_detail_tile.py; do not edit by hand.",
+ "file": "cliff_side.webp",
+ "size": 1024,
+ "set": "cliff_side",
+ "source": "_textures/cliff_side/nor.webp",
+ "sourceSha256": "5a9ccd4a3a7ee0287f98016bcdf62aaccb29e28df18d37e57970b5d9daf29515",
+ "licence": "CC0 1.0 (Poly Haven; authors in _textures/manifest.json)",
+ "channels": "R,G slope along u, v (v up) = 0.5 + s / (2 K); B height 0..1; A cavity = 0.5 + c / (2 C)",
+ "K": 1.17467,
+ "C": 0.41905,
+ "rmsSlope": 0.4391,
+ "heightPerTile": 0.03617,
+ "clipShare": 0.006
+}

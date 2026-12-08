@@ -42,7 +42,7 @@
 //
 // WHAT IS DRAWN FROM WHAT
 //   The bar is Jack's frame rome-first-20250413-012 (DSC_7117, 13 April 2025, 19:44, five minutes before sunset, half
-//   a second): pale grey-green water, nearly a mirror, the lamps standing in it as soft ladders, a pale sky. Sampled
+//   a second; cut from the room by Jack on November 27, its colours read here stay): pale grey-green water, nearly a mirror, the lamps standing in it as soft ladders, a pale sky. Sampled
 //   from it as colour (never shown): the evening sky (its 174 199 221 to 198 220 239; EVE here is 178 200 218), and
 //   the water's tone under that sky (its 123 147 157 to 140 162 173: what the surface gives back of the sky over
 //   the river's own grey-green).
@@ -353,7 +353,7 @@ export function tiberGround(ctx: LightContext): LightHandle {
   const scroll = ctx.room.querySelector<HTMLElement>('.scroll');
   const florence = ctx.section('florence');
   const track = ctx.room.querySelector<HTMLElement>('[data-hc-passage="duomo"]');
-  if (!scroll || !florence || !track || !ctx.section('rome-street')) return none;
+  if (!scroll || !florence || !track || !ctx.section('april-21')) return none;
   const haze = flags.includes('haze');
   const forceStill = flags.includes('still');
   const num = (k: string) => (query.get(k) !== null && query.get(k) !== '' && Number.isFinite(Number(query.get(k))) ? Number(query.get(k)) : null);

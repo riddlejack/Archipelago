@@ -38,8 +38,10 @@ import { type Pose, type PoseIn, type Pt, BODY_LEN, PAUSE, STRIDE, WAVE, clamp, 
 import { ghost, glide, rest } from '../../components/room/ghost';
 
 export interface CaterpillarOptions {
-  /** add the title (data-announce) at the strip's upper left; default true */
-  title?: boolean;
+  /** add the title (data-announce) at the strip's upper left; default true. 'line': only its last line, the click
+   *  line in Jack's words (WORDS.fine), with no heading and no "Drawn in JavaScript" line (the room, November 6: bead
+   *  site-t3z; the room's code is said once, in its colophon and standing line) */
+  title?: boolean | 'line';
   /** hold the still pose whatever the device says */
   still?: boolean;
   /** the query string the debug parameters are read from; default location.search */
@@ -202,15 +204,20 @@ export function createCaterpillar(host: HTMLElement, opts: CaterpillarOptions = 
     titleEl = document.createElement('div');
     titleEl.className = 'wy-cat__title';
     titleEl.setAttribute('data-announce', '');
-    const h = document.createElement('h2');
-    h.className = 'wy-cat__name';
-    h.textContent = WORDS.name;
     const p = document.createElement('p');
     p.className = 'wy-cat__say';
-    p.append(WORDS.made, document.createElement('br'));
     sayEl = document.createElement('span');
-    p.append(sayEl);
-    titleEl.append(h, p);
+    if (opts.title === 'line') {
+      titleEl.dataset.line = '';
+      p.append(sayEl);
+      titleEl.append(p);
+    } else {
+      const h = document.createElement('h2');
+      h.className = 'wy-cat__name';
+      h.textContent = WORDS.name;
+      p.append(WORDS.made, document.createElement('br'), sayEl);
+      titleEl.append(h, p);
+    }
     host.appendChild(titleEl);
   }
 
@@ -677,7 +684,11 @@ export function createCaterpillar(host: HTMLElement, opts: CaterpillarOptions = 
     const h = Math.round(host.clientHeight);
     const wasStill = still;
     still = isStill();
-    if (sayEl) sayEl.textContent = still ? (mqCoarse.matches ? WORDS.stillCoarse : WORDS.stillFine) : mqCoarse.matches ? WORDS.coarse : WORDS.fine;
+    if (sayEl) {
+      const say = still ? (mqCoarse.matches ? WORDS.stillCoarse : WORDS.stillFine) : mqCoarse.matches ? WORDS.coarse : WORDS.fine;
+      // ('line': his two sentences on two lines, at the cue's larger size)
+      sayEl.textContent = titleEl?.dataset.line !== undefined ? say.replace('. ', '.\n') : say;
+    }
     if (w === W && h === H && wasStill === still && back.width > 0) return false;
     if (!(w > 0 && h > 0)) return false;
     const share = len > 0 && W > 0 ? (base + BODY_LEN) / len : null;
@@ -1009,6 +1020,7 @@ export function createCaterpillar(host: HTMLElement, opts: CaterpillarOptions = 
     ? ghost({
         name: 'caterpillar',
         el: host,
+        frame: cv,
         where: () => {
           if (still || !visible || phase !== 'on' || act || eat || leaves.length) return null;
           const r = cv.getBoundingClientRect();

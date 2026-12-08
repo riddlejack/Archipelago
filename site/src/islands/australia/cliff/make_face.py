@@ -68,7 +68,7 @@ LOWER_LIGHT = 0.085
 SUN_AZ, SUN_ALT = 341.6, 51.3        # 17 March 2026 03:21:33 UTC at the cut's centre (sun.ts)
 M_LAT = 110950.0
 SHIFT_N, SHIFT_E = 1.47, 0.54        # GDA2020 = GDA94 + this, here
-EYE = np.array([399.05, 49.87, -161.76])   # his eye on the lookout cut (arrival.ts)
+EYE = np.array([361.55, 49.87, -116.76])   # his eye on the lookout cut (arrival.ts; the October cut's x 399.05, z -161.76)
 
 ROW_Y0, ROW_DY, ROW_TOP = -3.0, 0.25, 78.0
 STATION = ["x", "z", "nx", "nz", "y_lo", "y_hi", "y_ground", "y_brink", "y_cap", "shade_m", "wet_m", "photo",
@@ -152,6 +152,107 @@ SEARCH_SEA, SEARCH_LAND = 22.0, -48.0
 # FACE_OUT=<dir> writes the bake there instead of beside this file (cliff.ts ?facebin= reads it in the lab)
 FACE_OFF = set(filter(None, os.environ.get("FACE_OFF", "").split(",")))
 FACE_OUT = os.environ.get("FACE_OUT") or None
+# (the cliff lane, November 19: ?wallshape=1, `--shape measured`) wall A in his frame carried onto the wall measured
+# from his full-size frames (SHAPE-FULLRES.md: delta o against today's sheet in 2 m x 1 m cells along his cover's own
+# rays, so moving the sheet onto them keeps his cover's pixels where they are). Written as face-lookout-shape.bin/.json
+# beside the shipped pair, which stay as they are. The stations (s, their points and normals) are today's: the shape is
+# offsets on them. Cells interpolated by error-weighted normalised convolution (SHAPE_SIG, metres along and up), the
+# 10 m bins where cells are sparse; the whole term eased in over SHAPE_IN at the near corner (unmeasured below s 360)
+# and out over SHAPE_OUT by s 458 (unmeasured above the foot past s 456; at 456 to 474 the term, carried out from the
+# s 450 bin, pulled the far end's seaward outline back 2 to 12 px in his cover, away from his photograph's, which
+# stands about 18 px seaward of today's; ending it by 458 holds that outline within 1.5 px, the bins' fit 0.56 -> 0.61
+# m median, 38 of 50 under 1.5 m either way). The land's heights do not follow (the
+# sea's warm start is keyed by every bed cell of its domain, dry land included, and the wall is inside it: PATCH-SHAPE.md),
+# so the sheet keeps VISIBLE_MARGIN in front of the bake's wall as everywhere: where his wall is behind the bake's, the
+# sheet stops on the bake's. In the alcove (SHAPE_ALCOVE) the talus his thicket roots on stays where it is.
+SHAPE_TARGETS = os.path.join(REPO, "docs", "photography-run", "islands", "australia-cliff-2026-11-19", "shape-targets-fullres.json")
+SHAPE_SIG = (2.0, 1.2)
+SHAPE_LONE = 1.2
+SHAPE_IN, SHAPE_OUT = (350.0, 360.0), (452.0, 458.0)
+# (round two, --heights) his bedding on wall A: relief on the rows (cm, + seaward), measured from his frames through their
+# solved cameras (the lane's tools/shape/bedding.py), added after the measured term so its 2 m smoothing leaves it alone,
+# by the term's weight; FACE_BEDDING=0 leaves it out (the sheet bedding.py reads)
+SHAPE_BEDDING = os.path.join(os.path.dirname(SHAPE_TARGETS), "shape-fullres", "bedding-fullres.json")
+FACE_BEDDING = os.environ.get("FACE_BEDDING", "1") != "0"
+# (round two, --heights) the outside pictures' measure of the same wall (the lane's OUTSIDE.md; same grid, sheet and
+# sign, but true surface positions where his are his cover's line-up points) merged with his: his unflagged cells win
+# wherever both exist (they are what lines up with his cover); an outside cell fills where his is missing or flagged,
+# those kept by one method only at SHAPE_OUTSIDE_ONE of the weight; none in SHAPE_OUTSIDE_BLIND (the alcove's back: the
+# outside pictures cannot see in, his 13 to 16 m back there is the only depth evidence). With them the term runs over
+# s 296 to 470 (SHAPE_IN2, SHAPE_OUT2, eased past the measured range as before); where the cells are sparse outside his
+# bins' s 340 to 470 the fallback is the cells' own wide field (SHAPE_WIDE_SIG), not a bin held from his range's end.
+SHAPE_OUTSIDE = os.path.join(os.path.dirname(SHAPE_TARGETS), "shape-targets-outside.json")
+SHAPE_OUTSIDE_ONE = 0.25
+SHAPE_OUTSIDE_BLIND = (392.0, 400.0)
+SHAPE_IN2, SHAPE_OUT2 = (286.0, 296.0), (470.0, 476.0)
+SHAPE_WIDE_SIG = (6.0, 4.0)
+SHAPE_GAP_M = 8.0         # (round three) m: the widest gap in y between two rows the cells hold that is bridged
+# (round two, --heights) his cover's cliff-sea outline (the far end's seaward edge against the sea, his rows v 770 to
+# 950: the lane's tools/lineup.py) moves only toward his photograph, which stands 8 to 23 px seaward of today's: the
+# outside pictures put the far end 4 to 6 m behind today's sheet at y 20 to 50, and carried there the term takes that
+# edge 12 px further from his (projected). So wherever today's sheet, through his cover's solved camera (SHAPE_COVER),
+# lands within SHAPE_EDGE_PX of that edge in those rows, the term may bring the sheet forward but never back, over the
+# station's whole column (held only on those rows, the rows under them went back and left a lip over the far corner).
+SHAPE_COVER = os.path.join(os.path.dirname(SHAPE_TARGETS), "shape-fullres", "skyline-cover.json")
+SHAPE_EDGE_V = (770.0, 950.0)
+SHAPE_EDGE_PX = 12.0
+
+
+def cover_project(cam, P):
+    """SHAPE_COVER's camera: world points (n, 3) to his 3200 px rendition's (u, v, depth)."""
+    d = P - np.asarray(cam["eye"])
+    X, Y, Z = d @ np.asarray(cam["right"]), d @ np.asarray(cam["up"]), d @ np.asarray(cam["fwd"])
+    with np.errstate(divide="ignore", invalid="ignore"):
+        xn, yn = X / Z, Y / Z
+    k = 1 + cam["k1"] * (xn * xn + yn * yn)
+    return cam["cx"] + cam["f"] * xn * k, cam["cy"] - cam["f"] * yn * k, Z
+
+
+def edge_hold(w, T, O, rows, log, what="the term"):
+    """SHAPE_EDGE_*: T no further back than O at the samples that make his cover's cliff-sea edge (and next to them)."""
+    cam = json.load(open(SHAPE_COVER))["camera"]
+    st = w["station"]
+    n = len(O)
+    xs = st[:, 0:1] + O * st[:, 2:3]
+    zs = st[:, 1:2] + O * st[:, 3:4]
+    ys = np.broadcast_to(rows[None], O.shape)
+    ok = ys >= st[:, 6:7] - 0.5
+    u, v, dep = (a.reshape(O.shape) for a in cover_project(cam, np.stack([xs.ravel(), ys.ravel(), zs.ravel()], 1)))
+    band = ok & (dep > 5) & (v >= SHAPE_EDGE_V[0]) & (v <= SHAPE_EDGE_V[1]) & (u > 1700) & (u < 2600)
+    near = np.zeros(O.shape, bool)
+    vb = np.floor(v / 6.0)
+    for b in np.unique(vb[band]):
+        m = band & (vb == b)
+        near |= m & (u <= u[m].min() + SHAPE_EDGE_PX)
+    # (the whole column of each such station, and a station either side at half: no step where the hold ends)
+    col = near.any(1).astype(float)
+    col = np.maximum(col, 0.5 * np.max([np.roll(col, k) for k in (-1, 1)], axis=0))
+    h = col[:, None] * np.ones(O.shape[1])
+    back = T < O
+    Tn = T + h * (np.maximum(T, O) - T)
+    ss = np.nonzero(near.any(1))[0]
+    log(f"  wall {w['name']}: his cover's cliff-sea edge held at {int(near.sum())} samples (s {ss.min()} to {ss.max()}), "
+        f"{int((back & (h > 0)).sum())} of them {what} had taken back (by up to {float(np.max(np.where(h > 0, O - T, 0))):.1f} m)")
+    return Tn
+
+
+def read_bedding(n, rows):
+    """SHAPE_BEDDING as metres on wall A's stations and rows (0 where it has none)."""
+    b = json.load(open(SHAPE_BEDDING))
+    assert b["rows"]["n"] == len(rows) and abs(b["rows"]["y0"] - rows[0]) < 1e-6 and abs(b["rows"]["dy"] - (rows[1] - rows[0])) < 1e-6, "the bedding's rows are not the sheet's"
+    R = np.zeros((n, len(rows)))
+    rel = np.asarray(b["relief_cm"], dtype=float) / 100.0
+    R[b["s0"]:b["s0"] + b["ns"]] = rel
+    return R
+SHAPE_ALCOVE = (362.0, 368.0, 417.0, 425.0)
+# The bank over the cap runs from the cap's top to the bake's crest, which does not move (the heights stay). Where his
+# brink is 3 to 9 m behind today's (s 400 to 456), the cap taken back leaves a bank of 61 to 65 degrees (today's 31 to
+# 55), the heath on it hanging and its shadows streaking down it. Holding the cap for a gentler bank (SHAPE_BANK_DEG,
+# the face's top eased to it over SHAPE_BANK_RAMP metres, no row behind the one over it) was tried at 46 to 52 degrees:
+# it costs the measured lean of the face's top 10 to 30 m (a plumb or lipped top instead; 32 to 36 of 50 bins under
+# 1.5 m against 38), so it is off (None): the lean is the measured shape, the bank is the bake's (PATCH-SHAPE.md).
+SHAPE_BANK_DEG = None
+SHAPE_BANK_RAMP = 16.0
 
 
 def smoothstep(e0, e1, v):
@@ -178,12 +279,13 @@ def vnoise2(s, y, wavelength, seed):
 
 
 class Cut:
-    def __init__(self, name):
+    def __init__(self, name, heights_bin=None):
+        """heights_bin: (?wallshape=1, round two) another bin on the cut's own grid and numbers (heights-shape.bin)."""
         self.name = name
         d = os.path.join(AU, name)
         self.meta = json.load(open(os.path.join(d, "heights.json")))
         m = self.meta
-        raw = np.fromfile(os.path.join(d, "heights.bin"), dtype="<u2").reshape(m["height"], m["width"])
+        raw = np.fromfile(heights_bin or os.path.join(d, "heights.bin"), dtype="<u2").reshape(m["height"], m["width"])
         self.H = m["min_m"] + raw.astype(np.float64) / 65535 * (m["max_m"] - m["min_m"]) - (m.get("sea_level_m") or 0)
         self.NX, self.NZ = m["width"], m["height"]
         # the heights as the carve's floor left them (island_australia.py cliff_carve): the cells it took down to the beach
@@ -363,7 +465,8 @@ def cam_ray(cam, u, v):
 
 
 def cam_project(cam, P):
-    d = np.asarray(P, float) - EYE
+    # (a camera of another view carries its own eye, wall_map.py's views; the cover's is his, EYE)
+    d = np.asarray(P, float) - cam.get("eye", EYE)
     x, y, z = d @ cam["right"], d @ cam["up"], d @ cam["fwd"]
     xn, yn = x / z, y / z
     r2 = xn * xn + yn * yn
@@ -390,9 +493,11 @@ def interp_rows(o_row, rows, y):
 
 def design(cut, w, survey, cam, log, as_floor=False):
     """as_floor: (round five, foot) the face over the heights as the carve's floor left them (the bench standing): what
-    his traced lines are cast onto (run), so the casts are as they were."""
+    his traced lines are cast onto (run), so the casts are as they were.
+    w["shape"] (shape_field, ?wallshape=1): the measured wall the rows are taken onto."""
     n = len(w["x"])
     s = w["s"]
+    shp = w.get("shape")
     rows = np.arange(ROW_Y0, ROW_TOP + 1e-9, ROW_DY)
     Hp = profiles(cut, w, floor=as_floor)
     Hf = profiles(cut, w, floor=True)    # (the wall's foot and offsets are found on the heights at the carve's floor)
@@ -849,7 +954,8 @@ def design(cut, w, survey, cam, log, as_floor=False):
         # (round three) its roof is an arch, not a level ledge: his cover has the crown over the slump's middle about
         # 6 m under the change (u 2650, v 1330: 15.5 m on this face) and the sides coming down onto the talus (u 2200
         # and 2900: s 133 and 96), the lip ragged; the face between the change and the arch stands out with it
-        if slump[i] > 0.01:
+        # (?wallshape=1) the alcove is the measured one: no arch (its station was October's, s 111)
+        if slump[i] > 0.01 and shp is None:
             a = survey.get("arch") if survey is not None else None
             roof = 9.0
             if a is not None:
@@ -995,10 +1101,25 @@ def design(cut, w, survey, cam, log, as_floor=False):
             # cut back softly: never past VISIBLE_MARGIN (and 0.1) in front of the bake's wall
             room = np.maximum(o - (o_hf[i] + VISIBLE_MARGIN + 0.1), 0.05)
             o = o - room * (1 - np.exp(np.minimum(r, 0) / room))
+        # ---- (?wallshape=1) the measured wall: every row taken onto today's sheet plus the measured delta o, by the
+        # term's weight (the cap and the bank are laid from it below, the clamps after hold it in front of the bake's wall)
+        w_shape = 0.0
+        if shp is not None and shp["W"][i] > 0:
+            w_shape = float(shp["W"][i])
+            # (round three) not onto today's talus: T is today's finished sheet, its talus rows included, and the talus
+            # below is laid again from the face's foot (an apron from the row at the beach). Taken onto today's apron,
+            # the face's foot was today's talus foot and the new apron ran 1.3 to 3.6 m further over the sand (s 326 to
+            # 344, o_foot 7.5 to 10 m became 10.8 to 13.5): the dark slab at the near end's foot from the rim. The face
+            # rows under it keep the design's own; the measured foot still moves a slump's talus (Dfoot, below)
+            w_row = w_shape * (shp["kind0"][i] != 3)
+            o = o + w_row * (shp["T"][i] - o)
+            # (round two) his bedding, outside the term's smoothing
+            if shp.get("bed") is not None:
+                o = o + w_row * shp["bed"][i]
         # ---- never more than a few metres in front of the bake's wall (where the bake's ground is a slope, not a
         # wall, the face follows it): GAP_M, more in his frame where the photographed foot stands further out
         gap = GAP_M + GAP_PHOTO_M * photo[i] + q[i] * f_row
-        o = np.minimum(o, o_hf[i] + gap)
+        o = np.minimum(o, o_hf[i] + gap + 1e3 * w_shape)
         # ---- the cap and the bank
         yb, yc = y_brink[i], y_cap[i]
         o_brink = np.interp(yb, R, o)
@@ -1015,6 +1136,9 @@ def design(cut, w, survey, cam, log, as_floor=False):
         tal_h = 0.0
         if slump[i] > 0.01 and np.isfinite(o_pfoot[i]):
             tal_foot = o_pfoot[i] * slump[i] + (o_base[i] + 2.0) * (1 - slump[i])
+            # (?wallshape=1) the measured foot, except under his thicket (SHAPE_ALCOVE)
+            if shp is not None:
+                tal_foot += shp["Wt"][i] * shp["Dfoot"][i]
             tal_h = 9.0 * slump[i]
         elif apron_h > 0.3:
             tal_foot = np.interp(gb, R, o) + apron_h * 1.6
@@ -1166,6 +1290,233 @@ def design(cut, w, survey, cam, log, as_floor=False):
     w.update({"rows": rows, "O": O, "kind": kind, "o_hf": o_hf, "station": st, "gullies": gullies, "y_top": y_top,
               "Hp": Hp, "slots": slot_out})
     return w
+
+
+def shape_field(w, log, merge=False):
+    """(?wallshape=1) The measured wall on this wall's stations and rows, from today's sheet as just designed (w["O"],
+    which the targets were measured against: face-lookout.bin at 9305b243e): T = O + D, D the measured delta o.
+    D: the cells (flags left out: the thicket, the corner, the heath over the brink, the alcove's back) by an
+    error-weighted normalised convolution, SHAPE_SIG metres along and up; where the cells are sparse (their density
+    under about half a full grid's) the 10 m bins in their bands; above and below what is measured held. W: the term's
+    weight along the wall (SHAPE_IN, SHAPE_OUT). Wt: the talus's (W less his thicket's stations). Dfoot: D at the foot.
+    merge (round two, --heights): his cells and the outside pictures' (SHAPE_OUTSIDE) over s 296 to 470."""
+    t = json.load(open(SHAPE_TARGETS))
+    rows, O = w["rows"], w["O"]
+    n = len(O)
+    s = w["s"]
+    i0, i1 = (280 if merge else 320), min(n, 500)
+    S = s[i0:i1]
+    cells = [c for c in t["cells"] if not c.get("flags")]
+    cw = 1.0 / np.maximum(np.array([c["error_m"] for c in cells]), 0.3) ** 2
+    n_his = len(cells)
+    if merge:
+        o = json.load(open(SHAPE_OUTSIDE))
+        assert o["grid"] == "2 m x 1 m cells: s [even, even+2], y [whole, whole+1], s 296-500, y -2 to 66", "the outside grid is not his"
+        his_keys = {(c["s"][0], c["y"][0]) for c in cells}
+        b0, b1 = SHAPE_OUTSIDE_BLIND
+        add = [c for c in o["cells"] if (c["s"][0], c["y"][0]) not in his_keys and not (c["s"][1] > b0 and c["s"][0] < b1)]
+        one = np.array([bool(c.get("flags")) for c in add])
+        ow = 1.0 / np.maximum(np.array([c["error_m"] for c in add]), 0.3) ** 2 * np.where(one, SHAPE_OUTSIDE_ONE, 1.0)
+        n_blind = sum(1 for c in o["cells"] if c["s"][1] > b0 and c["s"][0] < b1 and (c["s"][0], c["y"][0]) not in his_keys)
+        log(f"  wall {w['name']}: {n_his} of his cells, {len(add)} outside cells where his are missing or flagged "
+            f"({int((~one).sum())} kept by two methods, {int(one.sum())} by one at {SHAPE_OUTSIDE_ONE} of the weight; "
+            f"{n_blind} left out in the alcove's back, s {b0:.0f} to {b1:.0f})")
+        cells = cells + add
+        cw = np.concatenate([cw, ow])
+    cs = np.array([0.5 * (c["s"][0] + c["s"][1]) for c in cells])
+    cy = np.array([0.5 * (c["y"][0] + c["y"][1]) for c in cells])
+    cd = np.array([c["delta_o_m"] for c in cells])
+    # a lone cell more than SHAPE_LONE off its neighbours (a 4 m x 3 m field without it) is left out: the measured
+    # relief's p90 is 0.8 m, so a 2 m bulge from three or four cells is the sweep's noise, not the rock
+    # (round three, merge) an outside cell is held against its neighbours' weighted median, not their mean: at the near
+    # end (s 296 to 304, y 35 to 37) five sweep cells at -17 to -24 m among -4.5 to -6 m pulled the mean 2 to 5 m off,
+    # and 19 good cells around them were left out with them, so the sheet stayed on today's at mid-height there. His
+    # cells keep the mean (his stretch's fit is measured on it)
+    out_k = np.zeros(len(cells), bool)
+    if merge:
+        out_k[n_his:] = True
+    keep = np.ones(len(cells), bool)
+    for k in range(len(cells)):
+        g = np.exp(-0.5 * ((cs - cs[k]) / 4.0) ** 2 - 0.5 * ((cy - cy[k]) / 3.0) ** 2) * cw
+        g[k] = 0.0
+        if g.sum() <= 1e-6:
+            continue
+        if out_k[k]:
+            m = g > 1e-3 * g.max()
+            order = np.argsort(cd[m])
+            cum = np.cumsum(g[m][order])
+            ref = cd[m][order][np.searchsorted(cum, 0.5 * cum[-1])]
+        else:
+            ref = (g * cd).sum() / g.sum()
+        if abs(cd[k] - ref) > SHAPE_LONE:
+            keep[k] = False
+    log(f"  wall {w['name']}: {int((~keep).sum())} lone cells left out (more than {SHAPE_LONE} m off their neighbours)")
+    cs, cy, cd, cw = cs[keep], cy[keep], cd[keep], cw[keep]
+    cells = [c for c, k in zip(cells, keep) if k]
+    num = np.zeros((len(S), len(rows)))
+    den = np.zeros_like(num)
+    cnt = np.zeros_like(num)
+    for k in range(len(cells)):
+        K = np.exp(-0.5 * ((S - cs[k]) / SHAPE_SIG[0]) ** 2)[:, None] * np.exp(-0.5 * ((rows - cy[k]) / SHAPE_SIG[1]) ** 2)[None]
+        num += cw[k] * cd[k] * K
+        den += cw[k] * K
+        cnt += K
+    full = 2 * math.pi * SHAPE_SIG[0] * SHAPE_SIG[1] / 2.0     # a full 2 m x 1 m grid's kernel sum
+    Dc = num / np.maximum(den, 1e-9)
+    alpha = smoothstep(0.2, 0.5, cnt / full)
+    # the bins: (10 m of s, band) at the band's middle height; unconstrained ones filled from their neighbours
+    bins = t["bins"]
+    bs = np.array([0.5 * (b["s"][0] + b["s"][1]) for b in bins])
+    names = ["foot-10", "10-20", "20-30", "30-40", "40-brink"]
+    B = np.full((len(bins), len(names)), np.nan)
+    BY = np.zeros_like(B)
+    for a, b in enumerate(bins):
+        for k, nm in enumerate(names):
+            e = b["bands"][nm]
+            BY[a, k] = {"foot-10": 0.5 * (b["sheet_foot_y"] + 10), "40-brink": 0.5 * (40 + b["sheet_brink_y"])}.get(nm, 10 * k + 5)
+            if not e.get("unconstrained") and e.get("delta_o_m") is not None:
+                B[a, k] = e["delta_o_m"]
+    top_measured = np.isfinite(B[:, -1])   # (round three) the bins whose 40-brink band his cells measured
+    for a in range(len(bins)):          # along y within a bin: the nearest band measured
+        ok = np.isfinite(B[a])
+        if ok.any() and not ok.all():
+            B[a, ~ok] = np.interp(np.nonzero(~ok)[0], np.nonzero(ok)[0], B[a, ok])
+    for k in range(len(names)):         # along s: the nearest bin measured
+        ok = np.isfinite(B[:, k])
+        B[~ok, k] = np.interp(bs[~ok], bs[ok], B[ok, k])
+    Db = np.zeros_like(Dc)
+    for k in range(len(S)):
+        col = np.array([np.interp(rows, BY[a], B[a]) for a in range(len(bins))])
+        Db[k] = np.array([np.interp(S[k], bs, col[:, r]) for r in range(len(rows))])
+    if merge:
+        # past his bins (s 340 to 470) the sparse cells fall back on their own wide field, not a bin held from the end
+        numw = np.zeros_like(num)
+        denw = np.zeros_like(num)
+        cntw = np.zeros_like(num)
+        for k in range(len(cells)):
+            K = np.exp(-0.5 * ((S - cs[k]) / SHAPE_WIDE_SIG[0]) ** 2)[:, None] * np.exp(-0.5 * ((rows - cy[k]) / SHAPE_WIDE_SIG[1]) ** 2)[None]
+            numw += cw[k] * cd[k] * K
+            denw += cw[k] * K
+            cntw += K
+        fullw = 2 * math.pi * SHAPE_WIDE_SIG[0] * SHAPE_WIDE_SIG[1] / 2.0
+        supw = smoothstep(0.1, 0.3, cntw / fullw)
+        Dw = supw * numw / np.maximum(denw, 1e-9)
+        wb = (smoothstep(bs[0] - 5.0, bs[0] + 5.0, S) * (1 - smoothstep(bs[-1] - 5.0, bs[-1] + 5.0, S)))[:, None]
+        Db = wb * Db + (1 - wb) * Dw
+    if merge:
+        # (round three) past his bins, a gap of up to SHAPE_GAP_M between two rows the cells hold (their share over a
+        # half) at one station takes the line between those two rows, not the wide field faded toward 0. At s 298 to
+        # 302 the outside cells hold y 32 and y 38 to 42 at -4.5 to -6 m, and the fade put y 34 to 36 at -2.2 m: a
+        # 2 m bump seaward in the middle of the face that no cell measured
+        gapped = 0
+        for k in range(len(S)):
+            if wb[k, 0] >= 1.0:
+                continue
+            held = np.nonzero(alpha[k] > 0.5)[0]
+            for r0, r1 in zip(held[:-1], held[1:]):
+                if r1 - r0 < 2 or rows[r1] - rows[r0] > SHAPE_GAP_M:
+                    continue
+                Dk = alpha[k] * Dc[k] + (1 - alpha[k]) * Db[k]
+                f = (rows[r0 + 1:r1] - rows[r0]) / (rows[r1] - rows[r0])
+                Db[k, r0 + 1:r1] = wb[k, 0] * Db[k, r0 + 1:r1] + (1 - wb[k, 0]) * ((1 - f) * Dk[r0] + f * Dk[r1])
+                gapped += 1
+        log(f"  wall {w['name']}: {gapped} gaps between the cells' rows bridged at stations past his bins")
+    D = alpha * Dc + (1 - alpha) * Db
+    if merge:
+        # (round three) over the highest row the cells reach (their share over a half), D is held at that row's value
+        # up the rest of the face, unless his bins measured the 40-brink band there. Without it, where the cells end
+        # under the brink (the near end, under the heath over it) D fell back toward 0 and the sheet's top 3 to 6 m
+        # came back to today's sheet, 2 to 4 m seaward of the rows under it: a lip over the lowered brow (s 298 to
+        # 358, seen from the foot), where the heights carry the wall on back over the same top
+        held_top = 0
+        for k in range(len(S)):
+            a = int(np.argmin(np.abs(bs - S[k])))
+            if abs(bs[a] - S[k]) <= 5.0 and top_measured[a]:
+                continue
+            # (the highest row the cells hold alone, their share 0.9; over a half where none does; past his bins, where
+            # no row is held so, the highest the wide field stands on its cells by half or more: at s 306 to 314 and 334 it ran
+            # 2 to 5 m back at mid-height and faded to today's sheet over the top 8 m, the same lip)
+            rr = np.nonzero(alpha[k] >= 0.9)[0]
+            if not len(rr):
+                rr = np.nonzero(alpha[k] > 0.5)[0]
+            if not len(rr) and wb[k, 0] < 1.0:
+                rr = np.nonzero(supw[k] >= 0.5)[0]
+            if not len(rr) or rr.max() >= len(rows) - 1:
+                continue
+            r = rr.max()
+            D[k, r + 1:] = D[k, r]
+            held_top += 1
+        log(f"  wall {w['name']}: D held over the cells' top at {held_top} stations (no bin measured the 40-brink band there)")
+    Wf = np.zeros(n)
+    e_in, e_out = (SHAPE_IN2, SHAPE_OUT2) if merge else (SHAPE_IN, SHAPE_OUT)
+    Wf[i0:i1] = smoothstep(*e_in, S) * (1 - smoothstep(*e_out, S))
+    a0, a1, a2, a3 = SHAPE_ALCOVE
+    Wt = Wf * (1 - smoothstep(a0, a1, s) * (1 - smoothstep(a2, a3, s)))
+    T = O.copy()
+    T[i0:i1] = O[i0:i1] + D
+    # the bank's steepest (SHAPE_BANK_DEG): the cap no further back than the line from the bank's top (today's: it stays)
+    st = w["station"]
+    held = 0
+    for i in (range(i0, i1) if SHAPE_BANK_DEG else ()):
+        y_hi, y_cap = float(st[i, 5]), float(st[i, 8])
+        o_top = float(np.interp(y_hi, rows, O[i]))
+        if y_hi <= y_cap + 1.0:
+            continue
+        lim = o_top + (y_hi - y_cap) / math.tan(math.radians(SHAPE_BANK_DEG))
+        # (the cap's lift eased in down the face's top SHAPE_BANK_RAMP metres, by the cap's own amount: no lip, no step)
+        ramp = smoothstep(y_cap - SHAPE_BANK_RAMP, y_cap, rows)
+        lift = max(lim - float(np.interp(y_cap, rows, T[i])), 0.0) * ramp
+        held += int(lift.max() > 0.05 and Wf[i] > 0.5)
+        # (never in front of today's: the outline only toward his)
+        T[i] = np.minimum(T[i] + lift, np.maximum(T[i], O[i]))
+        # (no lip over the face's top: going down from the cap no row behind the one over it)
+        if lift.max() > 0.05:
+            for k in range(int(np.searchsorted(rows, y_cap)) - 1, int(np.searchsorted(rows, y_cap - SHAPE_BANK_RAMP)) - 1, -1):
+                T[i, k] = max(T[i, k], T[i, k + 1])
+    if merge:
+        T = edge_hold(w, T, O, rows, log)
+    Dfull = np.zeros_like(O)
+    Dfull[i0:i1] = D
+    yg = w["station"][:, 6]
+    Dfoot = np.array([np.interp(yg[i] + 0.5, rows, Dfull[i]) for i in range(n)])
+    w["shape"] = {"T": T, "W": Wf, "Wt": Wt, "Dfoot": Dfoot, "D": Dfull, "O0": O.copy(), "kind0": w["kind"].copy(),
+                  "station0": w["station"].copy(), "alpha": alpha, "i0": i0, "i1": i1, "ease": (e_in, e_out), "merge": merge}
+    if SHAPE_BANK_DEG:
+        log(f"  wall {w['name']}: the cap held for the bank's {SHAPE_BANK_DEG:.0f} degrees at {held} stations")
+    log(f"  wall {w['name']}: measured wall from {len(cells)} cells ({os.path.basename(SHAPE_TARGETS)}); the bins where sparse "
+        f"(cells' share under half at {100 * (alpha[(Wf[i0:i1] > 0.99)] < 0.5).mean():.0f}% of the stretch's samples); "
+        f"D p10/p50/p90 over s 360 to 456: {np.percentile(D[360 - i0:456 - i0], 10):.1f}/{np.percentile(D[360 - i0:456 - i0], 50):.1f}/{np.percentile(D[360 - i0:456 - i0], 90):.1f} m")
+
+
+def shape_report(w, log):
+    """(?wallshape=1) What the sheet reached of the measured wall, and why not: the bake's wall in front of it."""
+    sh = w["shape"]
+    rows, O, O0, D = w["rows"], w["O"], sh["O0"], sh["D"]
+    t = json.load(open(SHAPE_TARGETS))
+    out = []
+    for c in t["cells"]:
+        if c.get("flags"):
+            continue
+        sc, yc = 0.5 * (c["s"][0] + c["s"][1]), 0.5 * (c["y"][0] + c["y"][1])
+        i = int(np.floor(sc))
+        f = sc - i
+        at = lambda A: np.interp(yc, rows, A[i]) * (1 - f) + np.interp(yc, rows, A[i + 1]) * f
+        out.append((sc, yc, c["delta_o_m"], at(O) - at(O0), at(w["o_hf"]) + VISIBLE_MARGIN - (at(O0) + c["delta_o_m"])))
+    R = np.array(out)
+    bands = [("foot-10", -3, 10), ("10-20", 10, 20), ("20-30", 20, 30), ("30-40", 30, 40), ("40-brink", 40, 60)]
+    res = []
+    for s0 in range(360, 460, 10):
+        for nm, y0, y1 in bands:
+            m = (R[:, 0] >= s0) & (R[:, 0] < s0 + 10) & (R[:, 1] >= y0) & (R[:, 1] < y1)
+            if m.sum() < 3:
+                continue
+            res.append({"s": [s0, s0 + 10], "band": nm, "cells": int(m.sum()), "target_m": round(float(np.median(R[m, 2])), 2),
+                        "reached_m": round(float(np.median(R[m, 3])), 2), "miss_m": round(float(np.median(R[m, 3] - R[m, 2])), 2),
+                        "bake_wall_in_front_m": round(float(np.median(np.maximum(R[m, 4], 0))), 2)})
+    w["shape_fit"] = res
+    miss = np.array([r["miss_m"] for r in res])
+    log(f"  wall {w['name']}: measured bins {len(res)}: |reached - measured| median {np.median(np.abs(miss)):.2f} m, under 1.5 m in "
+        f"{int((np.abs(miss) < 1.5).sum())} of {len(res)}; the worst: " + ", ".join(f"s{r['s'][0]} {r['band']} {r['miss_m']:+.1f} (bake {r['bake_wall_in_front_m']:.1f})" for r in sorted(res, key=lambda r: -abs(r["miss_m"]))[:6]))
 
 
 REF = {"y_grey": 21.5, "y_pale": 24.6, "bed_c": 32.2, "bed_b": 34.6, "bed_a": 37.6}
@@ -1365,6 +1716,43 @@ def pass_casts(cut, w, sv, cam, log):
     log("  bands cast: " + "; ".join(f"{k} " + ", ".join(f"{a:.0f}:{b:.1f}" for a, b in v) for k, v in cols.items()))
 
 
+def sheet_at(w, sv, yv):
+    """The sheet's point (world), kind and offset at fractional stations sv and heights yv (bilinear in the sheet;
+    stain_map's, and wall_map.py's)."""
+    R, O, K = w["rows"], w["O"], w["kind"]
+    i0 = np.clip(np.floor(sv).astype(int), 0, len(O) - 2)
+    f = sv - i0
+    kr = np.clip((yv - R[0]) / (R[1] - R[0]), 0, len(R) - 1)
+    k0 = np.clip(np.floor(kr).astype(int), 0, len(R) - 2)
+    g = kr - k0
+    o = (O[i0, k0] * (1 - g) + O[i0, k0 + 1] * g) * (1 - f) + (O[i0 + 1, k0] * (1 - g) + O[i0 + 1, k0 + 1] * g) * f
+    x = w["x"][i0] * (1 - f) + w["x"][i0 + 1] * f
+    z = w["z"][i0] * (1 - f) + w["z"][i0 + 1] * f
+    nx = w["nx"][i0] * (1 - f) + w["nx"][i0 + 1] * f
+    nz = w["nz"][i0] * (1 - f) + w["nz"][i0 + 1] * f
+    kind = K[np.round(sv).astype(int).clip(0, len(O) - 1), np.round(kr).astype(int)]
+    return np.stack([x + nx * o, yv, z + nz * o], -1), kind, o
+
+
+def sheet_depth(w, cam, shape, s0, s1):
+    """The sheet's depth buffer from his eye at half the cover's size (shape: the cover's rows and columns at the
+    solve's 3200 px), from the sheet every 0.25 m over s0 - 30 to s1 + 30, each texel the nearest of its 3 x 3
+    (stain_map's, and wall_map.py's)."""
+    R, O, st = w["rows"], w["O"], w["station"]
+    Hh, Wh = shape[0] // 2, shape[1] // 2
+    zb = np.full((Hh, Wh), np.inf, np.float32)
+    sa, ya = np.meshgrid(np.arange(max(0.0, s0 - 30), min(len(O) - 1.0, s1 + 30), 0.25), np.arange(R[0], R[-1], 0.25), indexing="ij")
+    P, kind, _ = sheet_at(w, sa.ravel(), ya.ravel())
+    live = (ya.ravel() >= np.interp(sa.ravel(), np.arange(len(O)), st[:, 4])) & (ya.ravel() <= np.interp(sa.ravel(), np.arange(len(O)), st[:, 5]))
+    P = P[live]
+    u, v = cam_project(cam, P)
+    d = np.linalg.norm(P - cam.get("eye", EYE), axis=1)
+    iu, iv = np.round(u / 2).astype(int), np.round(v / 2).astype(int)
+    ok = (iu >= 0) & (iu < Wh) & (iv >= 0) & (iv < Hh)
+    np.minimum.at(zb, (iv[ok], iu[ok]), d[ok].astype(np.float32))
+    return ndimage.minimum_filter(zb, 3)
+
+
 def stain_map(cut, w, cam, log):
     """(round three) His cover's marks on his wall, as he photographed them: where the rock is darker than the face's
     own light round it (the seeps' streaks and heads, the wet stains over the alcove, the dark mouths), greener (moss,
@@ -1404,34 +1792,10 @@ def stain_map(cut, w, cam, log):
     Y = np.arange(STAIN_Y[0], STAIN_Y[1] + 1e-9, STAIN_DY)
     R, O, K = w["rows"], w["O"], w["kind"]
     st = w["station"]
-
-    def at(sv, yv):
-        """The sheet's point (world), kind and the overhang over it, at fractional stations sv and heights yv."""
-        i0 = np.clip(np.floor(sv).astype(int), 0, len(O) - 2)
-        f = sv - i0
-        kr = np.clip((yv - R[0]) / (R[1] - R[0]), 0, len(R) - 1)
-        k0 = np.clip(np.floor(kr).astype(int), 0, len(R) - 2)
-        g = kr - k0
-        o = (O[i0, k0] * (1 - g) + O[i0, k0 + 1] * g) * (1 - f) + (O[i0 + 1, k0] * (1 - g) + O[i0 + 1, k0 + 1] * g) * f
-        x = w["x"][i0] * (1 - f) + w["x"][i0 + 1] * f
-        z = w["z"][i0] * (1 - f) + w["z"][i0 + 1] * f
-        nx = w["nx"][i0] * (1 - f) + w["nx"][i0 + 1] * f
-        nz = w["nz"][i0] * (1 - f) + w["nz"][i0 + 1] * f
-        kind = K[np.round(sv).astype(int).clip(0, len(O) - 1), np.round(kr).astype(int)]
-        return np.stack([x + nx * o, yv, z + nz * o], -1), kind, o
+    at = lambda sv, yv: sheet_at(w, sv, yv)
     # the depth buffer at half the cover's size, from the sheet every 0.25 m
     Hh, Wh = L.shape[0] // 2, L.shape[1] // 2
-    zb = np.full((Hh, Wh), np.inf, np.float32)
-    sa, ya = np.meshgrid(np.arange(max(0.0, s0 - 30), min(len(O) - 1.0, s1 + 30), 0.25), np.arange(R[0], R[-1], 0.25), indexing="ij")
-    P, kind, _ = at(sa.ravel(), ya.ravel())
-    live = (ya.ravel() >= np.interp(sa.ravel(), np.arange(len(O)), st[:, 4])) & (ya.ravel() <= np.interp(sa.ravel(), np.arange(len(O)), st[:, 5]))
-    P = P[live]
-    u, v = cam_project(cam, P)
-    d = np.linalg.norm(P - EYE, axis=1)
-    iu, iv = np.round(u / 2).astype(int), np.round(v / 2).astype(int)
-    ok = (iu >= 0) & (iu < Wh) & (iv >= 0) & (iv < Hh)
-    np.minimum.at(zb, (iv[ok], iu[ok]), d[ok].astype(np.float32))
-    zb = ndimage.minimum_filter(zb, 3)
+    zb = sheet_depth(w, cam, L.shape, s0, s1)
     # the samples
     sg, yg = np.meshgrid(S, Y, indexing="ij")
     P, kind, o = at(sg.ravel(), yg.ravel())
@@ -1518,9 +1882,12 @@ def occlusion(w):
     w["occ_rows"] = ys
 
 
-def run(cut_name, preview, log=print):
+def run(cut_name, preview, log=print, shape=None, heights=None):
     cut = Cut(cut_name)
     walls = wall_lines(cut)
+    # (?wallshape=1, round two) the shape's passes on the lowered clifftop (heights-shape.bin): the stations, today's
+    # sheet (what the targets are relative to) and his casts on it come from the shipped heights as before
+    cut_s = Cut(cut_name, heights) if (shape == "measured" and heights) else cut
     log(f"{cut_name}: walls " + ", ".join(f"{w['name']} {len(w['x'])} m" for w in walls))
     cam = camera(cut)
     sv = survey_inputs(cut, walls, log)
@@ -1535,7 +1902,36 @@ def run(cut_name, preview, log=print):
             for k in range(2):
                 pass_casts(cut, w, own, cam, log)
                 design(cut, w, own, cam, log, as_floor=k == 0)
-            stain_map(cut, w, cam, log)
+            if shape == "measured":
+                # (?wallshape=1) today's sheet as designed is what the targets were measured against: the measured wall
+                # is built on it, then the face designed onto it in the same three passes (his brink cast again onto
+                # the moved face: SHAPE-FULLRES.md section 5.3)
+                if cut_name != "lookout":
+                    raise SystemExit("make_face: --shape measured is the lookout cut's (his frame)")
+                shape_field(w, log, merge=bool(heights))
+                if heights and FACE_BEDDING:
+                    w["shape"]["bed"] = read_bedding(len(w["x"]), w["rows"])
+                    b = w["shape"]["bed"]
+                    log(f"  wall A: his bedding ({os.path.relpath(SHAPE_BEDDING, REPO)}): |relief| median {np.median(np.abs(b[b != 0])):.2f} m, max {np.abs(b).max():.2f} m")
+                st0 = w["shape"]["station0"]
+                design(cut_s, w, own, cam, log, as_floor=True)
+                for k in range(2):
+                    pass_casts(cut_s, w, own, cam, log)
+                    design(cut_s, w, own, cam, log, as_floor=k == 0)
+                # the stations are the address everything else uses (the stain map, the wall map, the bank's cover, the
+                # plants' sites, the measurement): their count, points and normals must be today's to the bit
+                st1 = w["station"]
+                assert st1.shape == st0.shape and len(w["x"]) == 1078, "wall A's station count changed"
+                for k_f in ("x", "z", "nx", "nz"):
+                    j = STATION.index(k_f)
+                    assert np.array_equal(st1[:, j], st0[:, j]), f"wall A's station {k_f} changed"
+                log(f"  wall {w['name']}: stations unchanged ({len(st1)}; x, z, nx, nz identical to today's)")
+                if heights:
+                    # (round two) the face as designed on the moved sheet (its lean, bedding, notches) held at his
+                    # cover's cliff-sea edge too: never behind today's sheet there
+                    w["O"] = edge_hold(w, w["O"], w["shape"]["O0"], w["rows"], log, what="the design")
+                shape_report(w, log)
+            stain_map(cut_s, w, cam, log)
         occlusion(w)
         log(f"  wall {w['name']}: occlusion (sky, beach) p10 {np.percentile(w['occ'][..., 0], 10):.2f} {np.percentile(w['occ'][..., 1], 10):.2f}, median {np.median(w['occ'][..., 0]):.2f} {np.median(w['occ'][..., 1]):.2f}")
         out_walls.append(w)
@@ -1553,17 +1949,19 @@ def run(cut_name, preview, log=print):
                 log(f"     fold at s {q}: rows y {w['rows'][ks.min()]:.1f}..{w['rows'][ks.max()]:.1f}, o {w['O'][q, ks].min():.1f}..{w['O'][q, ks].max():.1f}, fade {w['station'][q, 13]:.2f}")
         gx = w["x"][:, None] + w["nx"][:, None] * w["O"]
         gz = w["z"][:, None] + w["nz"][:, None] * w["O"]
-        shows = cut.sample(gx, gz) < w["rows"][None] - 0.05
+        shows = cut_s.sample(gx, gz) < w["rows"][None] - 0.05
         live_all = (w["rows"][None] >= w["station"][:, 4:5]) & (w["rows"][None] < w["station"][:, 5:6]) & (w["station"][:, 13:14] < 0.5) & shows
         margin = (w["O"] - w["o_hf"])[live_all]
         log(f"  wall {w['name']}: in front of the bake's wall (off the cut planes): least {margin.min():.2f} m, median {np.median(margin):.2f} m")
-    write(cut, out_walls, sv, log)
+    write(cut, out_walls, sv, log, shape, heights)
     if preview:
-        previews(cut, out_walls, sv, cam, preview)
+        previews(cut_s, out_walls, sv, cam, preview)
 
 
-def write(cut, walls, sv, log):
+def write(cut, walls, sv, log, shape=None, heights=None):
     rows = walls[0]["rows"]
+    # (round two: on the lowered clifftop, heights-shape.bin, face-lookout-shape2; round one's stays beside it)
+    name = f"face-{cut.name}" + (("-shape2" if heights else "-shape") if shape == "measured" else "")
     blobs = []
     meta_walls = []
     offset = 0
@@ -1607,7 +2005,7 @@ def write(cut, walls, sv, log):
             blobs.append(b"\0" * pad)
             offset += pad
     data = b"".join(blobs)
-    open(os.path.join(FACE_OUT or HERE, f"face-{cut.name}.bin"), "wb").write(data)
+    open(os.path.join(FACE_OUT or HERE, f"{name}.bin"), "wb").write(data)
     meta = {
         "$comment": "Written by make_face.py; do not edit by hand. The cliff's face over the bake's walls (cliff.ts, face.ts).",
         "cut": cut.name,
@@ -1647,8 +2045,34 @@ def write(cut, walls, sv, log):
                 o = np.interp(yc, w["rows"], w["O"][i]) - (r - 0.3)
                 spheres.append([round(float(x + nx * o), 2), round(float(yc), 2), round(float(z + nz * o), 2), r])
     meta["colliders"] = spheres
-    json.dump(meta, open(os.path.join(FACE_OUT or HERE, f"face-{cut.name}.json"), "w"), indent=1)
-    log(f"  wrote face-{cut.name}.bin ({len(data) / 1024:.0f} KB) and .json")
+    if shape == "measured":
+        import hashlib
+        wA = [w for w in walls if w.get("shape") is not None][0]
+        meta["shape"] = {
+            "what": "(?wallshape=1) wall A in his frame carried onto the wall measured from his full-size frames: today's sheet plus the measured delta o, eased in over s 350 to 360 and out over s 452 to 458, held VISIBLE_MARGIN in front of the bake's wall (the land's heights do not follow: the sea's warm start is keyed by its whole bed); no arch; the alcove's talus kept",
+            "targets": os.path.relpath(SHAPE_TARGETS, REPO),
+            "targets_md5": hashlib.md5(open(SHAPE_TARGETS, "rb").read()).hexdigest(),
+            "sigma_m": list(SHAPE_SIG), "ease_in": list(SHAPE_IN), "ease_out": list(SHAPE_OUT), "alcove_talus_kept": list(SHAPE_ALCOVE), "bank_deg_max": SHAPE_BANK_DEG, "lone_m": SHAPE_LONE,
+            "fit": wA.get("shape_fit"),
+        }
+        if heights:
+            # (round two) on the lowered clifftop, with his bedding
+            meta["shape"]["what"] = ("(?wallshape=1, round two) wall A in his frame carried onto the wall measured from his full-size frames, on the lookout "
+                                     "cut's heights with the clifftop lowered behind the brink (heights-shape.bin, pipeline/australia_wallshape_heights.py): "
+                                     "today's sheet plus the measured delta o (his cells, and the outside pictures' where his are missing or flagged: "
+                                     "shape-targets-outside.json), eased in over s 286 to 296 and out over s 470 to 476, held VISIBLE_MARGIN in "
+                                     "front of those heights; his bedding added on the rows after the term's smoothing" + ("" if wA["shape"].get("bed") is not None else " (left out: FACE_BEDDING=0)")
+                                     + "; no arch; the alcove's talus kept")
+            meta["shape"]["ease_in"], meta["shape"]["ease_out"] = list(SHAPE_IN2), list(SHAPE_OUT2)
+            meta["shape"]["outside"] = {"file": os.path.relpath(SHAPE_OUTSIDE, REPO), "md5": hashlib.md5(open(SHAPE_OUTSIDE, "rb").read()).hexdigest(),
+                                        "one_method_weight": SHAPE_OUTSIDE_ONE, "left_out_s": list(SHAPE_OUTSIDE_BLIND), "wide_sigma_m": list(SHAPE_WIDE_SIG)}
+            meta["shape"]["edge_hold"] = {"camera": os.path.relpath(SHAPE_COVER, REPO), "rows_v": list(SHAPE_EDGE_V), "px": SHAPE_EDGE_PX,
+                                          "what": "his cover's cliff-sea edge: the term brings the sheet forward there, never back"}
+            meta["shape"]["heights"] = {"bin_sha256": hashlib.sha256(open(heights, "rb").read()).hexdigest()}
+            if wA["shape"].get("bed") is not None:
+                meta["shape"]["bedding"] = {"file": os.path.relpath(SHAPE_BEDDING, REPO), "md5": hashlib.md5(open(SHAPE_BEDDING, "rb").read()).hexdigest()}
+    json.dump(meta, open(os.path.join(FACE_OUT or HERE, f"{name}.json"), "w"), indent=1)
+    log(f"  wrote {name}.bin ({len(data) / 1024:.0f} KB) and .json")
 
 
 def previews(cut, walls, sv, cam, outdir):
@@ -1689,6 +2113,13 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--cut", default="all")
     ap.add_argument("--preview", default=None)
+    # (the cliff lane, November 19) --shape measured: the lookout cut's ?wallshape=1 sheet (face-lookout-shape.*)
+    ap.add_argument("--shape", default=None, choices=["measured"])
+    # (round two) --heights PATH: the shape's passes on that bin (pipeline/australia_wallshape_heights.py's
+    # heights-shape.bin, the lookout cut's grid): writes face-lookout-shape2.*
+    ap.add_argument("--heights", default=None)
     a = ap.parse_args()
+    if a.heights and a.shape != "measured":
+        raise SystemExit("make_face: --heights is for --shape measured")
     for c in (["lookout", "near"] if a.cut == "all" else [a.cut]):
-        run(c, a.preview)
+        run(c, a.preview, shape=a.shape, heights=a.heights)
