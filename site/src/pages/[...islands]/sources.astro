@@ -52,10 +52,12 @@ const groups = [
                         <span class="src__work">{p.workUrl ? <a href={p.workUrl}>{p.work}</a> : p.work}</span>
                         {`, ${ends(p.by)} `}
                         {p.notice && <span class="src__notice">{`${ends(p.notice)} `}</span>}
-                        <span class="src__licence">
-                          {WORDS.licence} {p.licenceUrl ? <a href={p.licenceUrl}>{p.licence}</a> : p.licence}.
-                        </span>
-                        {p.changes && <span class="src__changes">{` ${ends(p.changes)}`}</span>}
+                        {p.licence && (
+                          <span class="src__licence">
+                            {WORDS.licence} {p.licenceUrl ? <a href={p.licenceUrl}>{p.licence}</a> : p.licence}.
+                          </span>
+                        )}
+                        {p.changes && <span class="src__changes">{`${p.licence ? ' ' : ''}${ends(p.changes)}`}</span>}
                       </li>
                     ))}
                   </ul>

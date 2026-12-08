@@ -19,8 +19,8 @@ export interface Credit {
   workUrl?: string;
   /** who made it or holds it, as the licence or publisher names them */
   by: string;
-  /** the licence's short name, e.g. 'CC BY 4.0', 'ODbL 1.0', 'MIT', 'Public domain', 'CC0 1.0' */
-  licence: string;
+  /** the licence's short name, e.g. 'CC BY 4.0', 'ODbL 1.0', 'MIT', 'Public domain', 'CC0 1.0'; omitted when the copyright notice covers it */
+  licence?: string;
   licenceUrl?: string;
   /** the notice the licence or the licensor requires, verbatim from SOURCES.md (e.g. a © line, or a licensor's own required credit string) */
   notice?: string;
@@ -647,7 +647,6 @@ export const COLOPHON: Group[] = [
         work: '13 April 2025 Celebration of Palm Sunday | Cardinal Leonardo Sandri (Vatican News, YouTube)',
         workUrl: 'https://www.youtube.com/watch?v=WDvWoWUmnX0',
         by: 'Vatican Media',
-        licence: 'License not confirmed',
         notice: '© Dicastero per la Comunicazione, Vatican Media',
         changes: 'The square\'s sound: two minutes of the choir during the procession and 83 s of the crowd before the Mass, from the broadcast\'s audio, high-passed, the chant as the square\'s loudspeakers and colonnade gave it back (above 7.5 kHz gone, an echo), looped.',
       },
