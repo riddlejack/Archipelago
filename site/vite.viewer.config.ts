@@ -7,7 +7,7 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     port: 4321,
-    open: '/starter.html',
+    open: '/viewer.html',
   },
   define: {
     __DEV_TOOLS__: 'false',
@@ -15,10 +15,10 @@ export default defineConfig({
     __MEDIA_LOCAL__: 'true',
   },
   build: {
-    outDir: resolve(import.meta.dirname, 'dist-starter'),
+    outDir: resolve(import.meta.dirname, 'dist-viewer'),
     emptyOutDir: true,
     rollupOptions: {
-      input: resolve(import.meta.dirname, 'starter.html'),
+      input: resolve(import.meta.dirname, 'viewer.html'),
     },
   },
 });

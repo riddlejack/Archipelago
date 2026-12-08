@@ -28,3 +28,6 @@ site/public/_islands/*/intro/
 __pycache__/
 # br doctor per-run artifacts
 .doctor/
+# standalone viewer build & restored islands-v1 stamp
+site/dist-viewer/
+site/public/_islands/.restored-islands-v1

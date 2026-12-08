@@ -1,65 +1,60 @@
 # Archipelago
 
-A WebGPU/WebGL2 real-terrain island engine built with Three.js and Astro, plus a zero-API-key pipeline and agent skill for turning any coordinate or geotagged photograph on Earth into a rotatable 3D terrain slab.
+A WebGPU/WebGL2 real-terrain world engine built with Three.js and TSL, plus the survey pipeline and coding-agent skill for turning real locations into full-detail interactive 3D islands.
 
-Archipelago powers the six interactive islands on my photography website (Abisko, Australia, High Places, Holy Cities, Sand to Sea, and Wyoming). Each island is built from real survey elevation, satellite/map data, historical weather, and the exact sun angle at the moment the photograph was taken. None of my personal photographs are in this repository, so the repo ships with a standalone starter viewer and three open-data sample islands (Half Dome, Grand Teton, and Cap de Formentor) that run out of the box.
+Every island in this repository is built from national LiDAR/DEM elevation, OpenStreetMap footprints, historical weather, exact astronomical sun angles, multi-scale PBR rock and ground shaders, real-time shallow-water ocean physics, dynamic wind-swaying regional flora, and wildlife or crowd touches. None of my personal photographs are in this repo; all six finished 3D worlds run locally at full production quality.
 
-[Quickstart](#quickstart-60-seconds) · [Build your own island](#build-an-island-from-any-coordinate) · [Agent skill](#use-with-coding-agents) · [Engine architecture](#engine-architecture) · [Sources and license](#sources-and-license)
+[Six finished islands](#six-finished-islands) · [Run all six locally](#run-all-six-islands-locally) · [Build your own with an agent](#build-your-own-full-detail-island-with-a-coding-agent) · [Engine architecture](#engine-architecture) · [Sources and license](#sources-and-license)
 
-## Quickstart (60 seconds)
+## Six finished islands
+
+Captured live from the WebGPU engine (`npm run islands`):
+
+| | |
+| :---: | :---: |
+| ![Twelve Apostles, Australia — Geoscience Australia LiDAR cliffs, real-time Stelling-Duinmeijer shallow-water surf and breaking foam](docs/screenshots/australia.jpg)<br/>**Australia (Twelve Apostles)** · 5 m LiDAR cliffs, real-time shallow-water surf, breaking foam lace, coastal heath, gulls | ![St. Peter's Square, Vatican — OSM plan, Letarouilly dome surveys, travertine colonnade, dusk light, crowd](docs/screenshots/vatican.jpg)<br/>**Vatican (St. Peter's Square)** · OSM plan + architectural surveys, Bernini colonnade, obelisk, animated crowd & palms |
+| ![Cap de Formentor, Mallorca — IGN 5 m DEM limestone cliffs, Ma-2210 road, lighthouse, Aleppo pines, Mediterranean ocean](docs/screenshots/mallorca.jpg)<br/>**Mallorca (Cap de Formentor)** · IGN 5 m DEM limestone cliffs, winding Ma-2210 road, lighthouse, Aleppo pines, ocean | ![Hallstatt, Austria — BEV 1 m ALS LiDAR terrain and roofs, forest canopy, Hallstätter See, dawn light](docs/screenshots/hallstatt.jpg)<br/>**Hallstatt, Austria** · BEV 1 m ALS DTM + DSM (surveyed roof shapes & tree heights), Alpine village, dawn shadow line |
+| ![Abisko, Sweden — Arctic night, geomagnetic aurora borealis, cracked frozen lake ice, husky sled team](docs/screenshots/abisko.jpg)<br/>**Abisko, Sweden** · Real geomagnetic Kp aurora borealis, clickable cracking lake ice, birch woods, husky sled team | ![Grand Teton, Wyoming — USGS DEM peaks, wind-swept sagebrush, wildflowers, conifers, elk & riders](docs/screenshots/wyoming.jpg)<br/>**Wyoming (Grand Teton)** · USGS DEM range, instanced wind-swept sagebrush & conifers, elk, horseback riders |
+
+## Run all six islands locally
 
 Requires **Node.js 22+**.
 
 ```bash
 cd site
 npm install
-npm run starter
+npm run islands:restore   # downloads & checksum-verifies baked terrain + CC0 PBR textures (~99 MB)
+npm run islands
 ```
 
-Open **http://localhost:4321/starter.html**. You can orbit, zoom, and switch between three pre-baked real-terrain slabs (**Half Dome, Yosemite**, **Grand Teton, Wyoming**, and **Cap de Formentor, Mallorca**) rendered on the same WebGPU/WebGL2 engine that drives the full site.
+Open **http://localhost:4321/viewer.html** and use the top-right switcher to orbit, zoom, and interact with all six finished worlds at full detail (click the ice in Abisko to crack it and send the sled team, click the sea in Australia for waves, or click St. Peter's Square for wind gusts).
 
-## Build an island from any coordinate
+## Build your own full-detail island with a coding agent
 
-`starter/make_island.py` generates a new island anywhere on Earth using free, zero-API-key open data: global 16-bit elevation from AWS Open Data Mapzen/Terrarium tiles and hourly historical conditions from the Open-Meteo Archive API (ECMWF IFS).
+[`skills/photo-to-island/SKILL.md`](skills/photo-to-island/SKILL.md) is an end-to-end skill for Claude Code, Codex, and Antigravity. Instead of stopping at a bare elevation mesh, it guides an agent to build a Mallorca- or Hallstatt-grade world from openly licensed sources:
 
-```bash
-pip install pillow
-
-# From coordinates and a UTC timestamp
-python3 starter/make_island.py \
-  --lat 47.5622 --lon 13.6493 --size-km 6 \
-  --utc 2025-04-28T05:30:00Z --bearing 250 \
-  --name hallstatt --title "Hallstatt, Austria"
-
-# Or read GPS, capture time, and compass bearing from a geotagged photo (requires exiftool)
-python3 starter/make_island.py --photo path/to/photo.jpg --size-km 6 --name my-trip
-```
-
-Refresh **http://localhost:4321/starter.html** and your new island appears in the top-right switcher, lit by the real sun position for that exact coordinate and timestamp.
-
-## Use with coding agents
-
-`skills/photo-to-island/SKILL.md` is an agent skill compatible with Claude Code, Codex, and Antigravity. Point an agent at it with a photograph (or coordinates and a capture time) to:
-
-1. Extract location, capture time, and camera bearing from EXIF or map landmarks.
-2. Generate the real heightfield and historical weather record with `starter/make_island.py`.
-3. Upgrade the slab with custom TSL surface layers, shallow water, vegetation, or national LiDAR DEMs on the `IslandDef` interface (`site/src/islands/types.ts`).
-4. Match a camera pose against real DEM ridgelines and verify visual quality and 60 fps frame budgets headlessly.
+- **Location, sun, and historical atmosphere:** reads EXIF GPS/UTC/bearing (or anchors from map landmarks), pulls exact historical weather & wind from Open-Meteo Archive, swell from Open-Meteo Marine, and geomagnetic Kp from GFZ Potsdam, then places the real astronomical sun (`site/src/islands/sun.ts`).
+- **Highest-resolution national LiDAR & OSM vectors:** prefers open 1–5 m national LiDAR (USGS 3DEP, BEV Austria DTM+DSM, IGN Spain, Geoscience Australia, DEFRA, swissALTI3D) plus Overpass building footprints, roads, and coastlines (`pipeline/island_heights.py`, `pipeline/island_high_places_town.py`), with a zero-API-key global fallback (`starter/make_island.py`) for fast prototyping.
+- **Openly licensed field research & regional ecology:** pulls Wikimedia Commons and Mapillary photos to read rock strata, cliff color, sand grain, and local architecture; queries iNaturalist and GBIF around the coordinate for the actual trees, scrub, grasses, and wildlife of that region and season; fetches matched CC0 2K PBR textures from Poly Haven (`pipeline/island_textures.py`).
+- **Full engine composition:** wires multi-scale triplanar TSL rock/ground shaders (`ground.ts`), real-time shallow-water ocean physics & breaking foam (`water/`), wind-swaying instanced regional plants with ground shade pools (`kit/plants/`), extruded architecture, and wildlife/crowd touches (`touches/`).
+- **Camera-vantage alignment & headless WebGPU QA:** solves camera `(east, north, height, yaw, pitch, fov)` against DEM ridgelines (`pipeline/australia_vantage/`, `pipeline/holy_cities_vantage/`), captures headless screenshots across 5+ angles (`tools/page-checks/`), and fixes seams, tiling, NaN pixels, or post-reveal shader compiles before sign-off.
 
 ## Engine architecture
 
-- **Renderer and LOD (`site/src/islands/`):** WebGPU via Three.js TSL with automatic WebGL2 fallback (`renderer.ts`), continuous distance-dependent LOD terrain patches with zero-pop transitions (`cdlod.ts`), procedural cut-slab skirts and plinth (`slab.ts`), and a live frame-budget governor (`governor.ts`) that steps render scale before dropping frames.
-- **Ground, sky, and water:** Multi-scale triplanar TSL materials with frequency-filtered detail to eliminate tiling and moire (`ground.ts`), astronomical sun placement (`sun.ts`), atmospheric sky (`sky.ts`), and an interactive shallow-water wave/foam solver (`water/`).
-- **Survey pipeline (`pipeline/`):** Python scripts for ingesting national LiDAR/DEMs, Sentinel-2 imagery, OpenStreetMap vectors, Open-Meteo historical weather, GFZ geomagnetic Kp records, and camera-vantage ridgeline solvers (`pipeline/australia_vantage/`).
-- **Headless verification (`tools/page-checks/`):** Automated GPU screenshot, shader-compile, and frame-timing checks used during development to keep islands smooth across hardware.
+- **Renderer & continuous LOD (`site/src/islands/`):** Three.js `WebGPURenderer` + TSL with automatic WebGL2 fallback (`renderer.ts`), zero-pop CDLOD terrain patches (`cdlod.ts`), lean cut-slab skirts and plinth (`slab.ts`), and a live frame-budget governor (`governor.ts`) that steps render scale before dropping frames.
+- **Ground & rock materials (`ground.ts`, `rock-detail.ts`):** multi-scale triplanar PBR layering with `fwidth` frequency filtering to prevent tiling and moire, slope/altitude/cavity masks, sedimentary bedding, and wet shoreline bands.
+- **Real-time shallow water (`water/`):** Stelling–Duinmeijer (2003) staggered conservative shallow-water wave solver (`solver.ts`), Bruneton / Cox–Munk wind-ripple Fresnel surface (`surface.ts`), depth absorption, and semi-Lagrangian shore foam (`foam.ts`, `lace.ts`).
+- **Dynamic flora & living touches (`kit/plants/`, `touches/`):** wind-swaying instanced vegetation seated on `ctx.groundHeight(xz)` with projected canopy shade pools, plus animated gulls, sled dogs, elk, riders, ferries, and crowds.
+- **Survey pipeline & headless checks (`pipeline/`, `tools/page-checks/`):** Python LiDAR/DEM/OSM/texture bakers, camera-vantage ridgeline solvers, and automated WebGPU screenshot and shader-compile verification.
 
 ## What is in this repo (and what is not)
 
-- **Included:** The full island engine (`site/src/islands/`), the six trip island implementations, the standalone starter viewer (`site/starter.html` and `site/src/islands/starter-app.ts`), the `starter/make_island.py` generator, three pre-baked open-data sample islands (`site/public/_islands/custom/`), the `skills/photo-to-island/` skill, the `pipeline/` survey code, and `tools/`. The full scrubbed development history since September 29, 2026 lives on the `history` branch.
-- **Not included:** My personal photographs (they live on the website, never in Git) and the large pre-rendered fallback videos. The full site build (`npm run build`) validates photo renditions from my local archive; use `npm run starter` or `npm run build:starter` to run and build the standalone island engine cleanly without private photos.
+- **Included in Git:** the full WebGPU island engine (`site/src/islands/`), all six island implementations, the standalone 6-island viewer (`site/viewer.html`), the `skills/photo-to-island/` agent skill, the `pipeline/` survey tools, the `starter/make_island.py` global DEM quick-prototyper, and `tools/`. The full scrubbed development history since September 29, 2026 lives on the `history` branch.
+- **Included via `npm run islands:restore` (`islands-v1` release):** the 100 gitignored baked heightfields, geometry meshes, and CC0 Poly Haven PBR textures (~99 MB) needed to run all six finished islands at full quality.
+- **Not included:** my personal photographs (they live on the website, never in Git), pre-rendered fallback videos, and personal likeness meshes.
 
 ## Sources and license
 
-Every third-party dataset, elevation survey, and CC0 texture is attributed in [`site/src/islands/SOURCES.md`](site/src/islands/SOURCES.md).
+Every third-party dataset, national LiDAR survey, architectural reference, and CC0 texture is credited in [`site/src/islands/SOURCES.md`](site/src/islands/SOURCES.md).
 
 Code in this repository is MIT licensed ([LICENSE](LICENSE)). Third-party datasets, maps, and textures remain under their respective licenses.
