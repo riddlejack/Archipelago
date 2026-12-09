@@ -37,7 +37,8 @@ ground there is. Here:
      24, "use this as a reference point"): it is darkened by its own sky occlusion (AO_K, AO_LIM), worked out from the
      shape. Its weight feathers over EDGE_PX (EDGE_FACE) inside the box, the edge broken by a noise, goes to nothing on
      his sea, sky, light trails and the road verge (SHELL_ROAD), where his rays graze the ground and before a step in
-     depth (CELLS_EDGE); outside the weight it sinks SINK m under the ground. Where our rock stands in front of his sea,
+     depth (CELLS_EDGE; the outcrop's silhouette and steps are its own since December 8, SIL_N to EDGE_ON below);
+     outside the weight it sinks SINK m under the ground. Where our rock stands in front of his sea,
      or (the outcrop) where his frame has a shrub and ours a steep face, his rock's relief is mirrored across the nearest
      rock edge. The window under the shell is pushed back (PUSH_PERP, at most PUSH_MAX m, never within a metre of the
      road) so the ground does not show through the fissures: cb/cape-heights-rock2.bin, the same grid and quantisation as
@@ -110,7 +111,7 @@ ROAD_KEEP = (1.2, 3.0)  # metres past the verge: no stone and no carving under t
 # BOXES' index, kind, photo px between its vertices, the box grown for the shell (left, up, right, down, photo px: the
 # outcrop on to our cape's seaward edge, wider than his, and down past his box), his light that says rock, pushed or not
 EDGE_FACE = 26.0       # (the cut face is 162 px high)
-SHELL = ((6, 'outcrop', 6.0, (330, 0, 60, 120), (20.0, 45.0), True), (5, 'face', 5.0, (0, 0, 0, 0), (20.0, 45.0), True),
+SHELL = ((6, 'outcrop', 4.0, (330, 0, 60, 120), (20.0, 45.0), True), (5, 'face', 5.0, (0, 0, 0, 0), (20.0, 45.0), True),
          (3, 'crag', 6.0, (40, 10, 0, 60), (9.0, 24.0), False),
          (0, 'pile', 4.3, (190, 40, 40, 50), (14.0, 32.0), False), (1, 'pile', 4.3, (40, 40, 170, 50), (14.0, 32.0), False),
          (2, 'pile', 5.2, (270, 70, 420, 205), (14.0, 32.0), False), (4, 'pile', 4.3, (170, 30, 60, 95), (14.0, 32.0), False))
@@ -123,6 +124,21 @@ DOWN_MAX, UP_MAX = 1.3, 0.8
 AO_K, AO_LIM = 1.7, (0.38, 1.28)   # the shell's own sky occlusion (horizons over its displaced vertices) to this power, about its mean, held
 EDGE_PX, EDGE_WOBBLE = 80.0, 30.0   # the shell comes in over this many photo px inside his box, the edge broken by a noise of this many
 CELLS_EDGE = (0.3, 1.8)  # vertices from a step in depth (a crest, a silhouette): none of the shell at the first, all at the second
+# the outcrop's silhouette and its steps (December 8, the 3D still at his tripod: the half-metre window showed past the
+# shell as a smooth blue-grey rim down the cliff's seaward side, and through a slot along a crack at its foot). There a
+# ray that misses the ground is no step, nor two hits whose straight line runs through the rock (his ray grazing round
+# a rounded edge): a step is one only where that line stands STEP_AIR m in the air (a fin before a crack). Within SIL_N
+# vertices of a miss the shell keeps its weight however his ray grazes (all of it to SIL_N, none past SIL_N + 3), so the
+# shell is the outline. At a step it keeps its weight too, only going in within STEP_IN vertices of it (it never ends in
+# the air); the far side of the step is carried on behind the near side's edge, at its own depth along the near side's
+# rays, where that lies in the rock; the window he sees within STEP_PUSH m of a step is set back as under the shell
+SIL_N = 8.0
+STEP_AIR = 0.3
+STEP_IN = 2.5
+STEP_PUSH = 1.0
+EDGE_ON = 0.15         # (a triangle of it nearly edge on to his eye faces out of the ground, not his eye: seen from the side
+                       # it showed the ground through its back)
+RUN_STEP = 6.0         # the outcrop's px between vertices of November 29, by which the shell's run of numbers moves on
 STEP_M = 2.2           # metres between neighbouring hits: a step
 PUSH_W = (0.35, 0.9)   # the shell's weight over which the window is set back (none where the shell lies under the ground)
 BED_M, BED_OUT = 1.5, 0.5   # the cut face's beds: metres of height each, metres their lips stand out
@@ -419,11 +435,27 @@ def make_shell(W, ground0, ph, lum_raw, road_far, XX, ZZ, Y0, pxn, depthn, wall)
         n = np.stack([-dgx, np.ones_like(dgx), -dgz], -1)
         return n / np.linalg.norm(n, axis=-1, keepdims=True)
 
-    rs = np.random.default_rng(6350)
+    def over(Pa, Pb):
+        # the most the straight line between two points stands over the ground, metres
+        t = np.linspace(0.1, 0.9, 9)
+        Q = Pa[:, None] * (1 - t)[None, :, None] + Pb[:, None] * t[None, :, None]
+        return (Q[..., 1] - ground0(Q[..., 0].ravel(), Q[..., 2].ravel()).reshape(Q.shape[:2])).max(1)
+
+    run = np.random.default_rng(6350)
     for bi, kind, step0, grow, rock_l, pushed_box in SHELL:
         X0, Yb0, X1, Yb1 = box_px(BOXES[bi][0])
         X0, Yb0, X1, Yb1 = X0 - grow[0], Yb0 - grow[1], min(X1 + grow[2], PW - 1.0), min(Yb1 + grow[3], PH - 1.0)
         step = step0 * SHELL_STEP
+        rs = run
+        if kind == 'outcrop' and step0 != RUN_STEP:
+            # (its finer grid draws from a copy of the run; the run moves on as it did at RUN_STEP, so every other box
+            # keeps its cells, edges and tones)
+            rs = np.random.default_rng()
+            rs.bit_generator.state = run.bit_generator.state
+            old = np.zeros((len(np.arange(Yb0, Yb1 + 1e-6, RUN_STEP * SHELL_STEP)), len(np.arange(X0, X1 + 1e-6, RUN_STEP * SHELL_STEP))))
+            run.standard_normal(old.shape)
+            chisel(old, 'outcrop', run, RUN_STEP * SHELL_STEP)
+            chisel(old, 'outcrop2', run, RUN_STEP * SHELL_STEP)
         us = np.arange(X0, X1 + 1e-6, step)
         vs = np.arange(Yb0, Yb1 + 1e-6, step)
         U, V = np.meshgrid(us, vs)
@@ -463,9 +495,16 @@ def make_shell(W, ground0, ph, lum_raw, road_far, XX, ZZ, Y0, pxn, depthn, wall)
         # a step in depth (a crest, a silhouette, a hit missed): the shell goes under the ground before it, so it never
         # ends in the air in the grid's own stairs (November 29)
         Zg = np.where(ok, zc, 1e6).reshape(U.shape)
+        okG = ok.reshape(U.shape)
+        Pg0 = P0.reshape(U.shape + (3,))
         jump = np.zeros(U.shape, bool)
         for ax_ in (0, 1):
             dz_ = np.abs(np.diff(Zg, axis=ax_)) > STEP_M * step0 / 8.0
+            if kind == 'outcrop':
+                # (its silhouette against his sea is no step, nor his ray grazing round a rounded edge)
+                dz_ &= okG[:-1] & okG[1:] if ax_ == 0 else okG[:, :-1] & okG[:, 1:]
+                pa_, pb_ = (Pg0[:-1], Pg0[1:]) if ax_ == 0 else (Pg0[:, :-1], Pg0[:, 1:])
+                dz_[dz_] = over(pa_[dz_], pb_[dz_]) > STEP_AIR
             if ax_ == 0:
                 jump[:-1] |= dz_; jump[1:] |= dz_
             else:
@@ -474,12 +513,17 @@ def make_shell(W, ground0, ph, lum_raw, road_far, XX, ZZ, Y0, pxn, depthn, wall)
         nearer = Zg <= ndimage.minimum_filter(Zg, 3) + STEP_M * 0.5 * step0 / 8.0
         cells = ndimage.distance_transform_edt(~(jump & nearer))
         cells_far = ndimage.distance_transform_edt(~jump)
+        step_d = cells_far.ravel()
+        if kind == 'outcrop':
+            cells = cells_far = np.full(U.shape, 1e3)
         rock_b = rock_img if rock_l == ROCK_L else np.maximum(smooth(*rock_l, rock_blur), rock_img)
         rk_ = smooth(0.3, 0.8, ndimage.map_coordinates(rock_b, [Vr, Ur], order=1))
+        grazed = smooth(0.12, 0.3, graze)
         if kind == 'outcrop':
             rk_ = np.maximum(rk_, smooth(0.86, 0.74, n[:, 1]))   # (our steep face, whatever his frame has there)
+            grazed = np.maximum(grazed, smooth(SIL_N + 3, SIL_N, ndimage.distance_transform_edt(okG)).ravel())
         w = (smooth(0, {'face': EDGE_FACE, 'pile': EDGE_PILE}.get(kind, EDGE_PX), inside) * rk_
-             * smooth(0.12, 0.3, graze) * smooth(*(FACE_ROAD if kind == 'face' else SHELL_ROAD), road_far(P0[:, 0], P0[:, 2])) * ok
+             * grazed * smooth(*(FACE_ROAD if kind == 'face' else SHELL_ROAD), road_far(P0[:, 0], P0[:, 2])) * ok
              * ndimage.map_coordinates(trail_img, [Vr, Ur], order=1) * smooth(*CELLS_EDGE, cells).ravel() * smooth(-0.6, 1.0, cells_far).ravel())
         if kind == 'face':
             # (the knoll in front of the cut face, his box 5, is a pile, not the face)
@@ -516,6 +560,7 @@ def make_shell(W, ground0, ph, lum_raw, road_far, XX, ZZ, Y0, pxn, depthn, wall)
         h = chisel(h.reshape(U.shape), kind, rs, step).ravel()
         if kind == 'outcrop':
             h = chisel(h.reshape(U.shape), 'outcrop2', rs, step).ravel()
+            h = np.where(step_d < STEP_IN, np.minimum(h, 0.0), h)
         if kind == 'pile':
             h = np.maximum(h, -0.12)
         if pushed_box:
@@ -557,15 +602,49 @@ def make_shell(W, ground0, ph, lum_raw, road_far, XX, ZZ, Y0, pxn, depthn, wall)
         q = q[w[q].max(1) > 0.12]
         T = np.concatenate([q[:, [0, 2, 1]], q[:, [1, 2, 3]]])
         L = lambda i, j: np.linalg.norm(P[T[:, i]] - P[T[:, j]], axis=1)
-        T = T[ok[T].all(1) & (np.maximum.reduce([L(0, 1), L(0, 2), L(1, 2)]) < EDGE_MAX)]
+        T = T[ok[T].all(1)]
+        nv_ = n
+        if kind == 'outcrop':
+            # (the outcrop's longer edges kept where they run through the rock; across a step the far side carried on
+            # behind the near side's edge: the near corners at the far one's depth along their own rays, where that is
+            # in the rock, moved as the far corner is)
+            long_ = np.zeros(len(T), bool)
+            for i, j in ((0, 1), (0, 2), (1, 2)):
+                Lij = L(i, j)
+                lg = Lij >= EDGE_MAX
+                air = Lij >= 3 * EDGE_MAX
+                air[lg & ~air] = over(P0[T[lg & ~air, i]], P0[T[lg & ~air, j]]) >= STEP_AIR
+                long_ |= lg & air
+            drop, T = T[long_], T[~long_]
+            zt = zc[drop]
+            fi = drop[np.arange(len(drop)), zt.argmax(1)]
+            nearv = zt.max(1)[:, None] - zt > STEP_AIR
+            G0 = EYE + zt.max(1)[:, None, None] * D[drop]
+            inrock = ground0(G0[..., 0].ravel(), G0[..., 2].ravel()).reshape(zt.shape) - G0[..., 1] > 0.05
+            G = G0 + n[fi][:, None, :] * disp[fi][:, None, None]
+            Tg = np.where(nearv, len(P) + np.arange(drop.size).reshape(drop.shape), drop)
+            P, sh, wv = np.concatenate([P, G.reshape(-1, 3)]), np.concatenate([sh, np.repeat(sh[fi], 3)]), np.concatenate([w, np.repeat(w[fi], 3)])
+            nv_ = np.concatenate([n, np.repeat(n[fi], 3, 0)])
+            Tg = Tg[(inrock | ~nearv).all(1) & nearv.any(1)]
+            T = np.concatenate([T, Tg[np.maximum.reduce([np.linalg.norm(P[Tg[:, i]] - P[Tg[:, j]], axis=1) for i, j in ((0, 1), (0, 2), (1, 2))]) < EDGE_MAX]])
+            stats['outcrop_carried_triangles'] = int(len(T) - (~long_).sum())
+        else:
+            T = T[np.maximum.reduce([L(0, 1), L(0, 2), L(1, 2)]) < EDGE_MAX]
+            wv = w
         # each turned to face his eye
         nn = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
         flip = np.sum(nn * (EYE[None, :] - P[T[:, 0]]), 1) < 0
         T[flip] = T[flip][:, [0, 2, 1]]
+        if kind == 'outcrop':
+            nn = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
+            te = EYE[None, :] - P[T[:, 0]]
+            on = np.sum(nn * te, 1) < EDGE_ON * np.linalg.norm(nn, axis=1) * np.linalg.norm(te, axis=1)
+            out = on & (np.sum(nn * nv_[T].sum(1), 1) < 0)
+            T[out] = T[out][:, [0, 2, 1]]
         used = np.unique(T)
         remap = np.full(len(P), -1)
         remap[used] = np.arange(len(used)) + base
-        pos.append(P[used]); shade.append(sh[used]); weight.append(smooth(0.2, 0.9, w[used]) * (CRAG_W if kind in ('crag', 'pile') else 1.0)); tris.append(remap[T])
+        pos.append(P[used]); shade.append(sh[used]); weight.append(smooth(0.2, 0.9, wv[used]) * (CRAG_W if kind in ('crag', 'pile') else 1.0)); tris.append(remap[T])
         base += len(used)
         stats[f'{kind}_vertices'] = stats.get(f'{kind}_vertices', 0) + int(len(used))
         stats[f'{kind}_triangles'] = stats.get(f'{kind}_triangles', 0) + int(len(T))
@@ -577,6 +656,9 @@ def make_shell(W, ground0, ph, lum_raw, road_far, XX, ZZ, Y0, pxn, depthn, wall)
         gj = (pxn[..., 1] - vs[0]) / step
         inb = (gi >= 0) & (gi <= nu - 1) & (gj >= 0) & (gj <= nv - 1)
         ZC = np.where(ok, zc, 1e9).reshape(U.shape)
+        if kind == 'outcrop':
+            # (his ray past a step's edge reaches the far side: seen there by the farther of its neighbours)
+            ZC = np.where(okG, ndimage.maximum_filter(np.where(okG, ZC, -1e9), 3), 1e9)
         zhit = ndimage.map_coordinates(ZC, [np.clip(gj, 0, nv - 1), np.clip(gi, 0, nu - 1)], order=0)
         wn = ndimage.map_coordinates(smooth(*PUSH_W, w).reshape(U.shape), [np.clip(gj, 0, nv - 1), np.clip(gi, 0, nu - 1)], order=1)
         seenn = inb & (depthn <= zhit + 1.2)
@@ -584,6 +666,11 @@ def make_shell(W, ground0, ph, lum_raw, road_far, XX, ZZ, Y0, pxn, depthn, wall)
         # (and never within a metre of the verge: the road's own mesh stands on these nodes)
         pk = np.minimum(PUSH_PERP * wn / np.maximum(nyn, 0.25), PUSH_MAX) * seenn * smooth(1.0, 2.0, road_far(XX.ravel(), ZZ.ravel()).reshape(XX.shape))
         push = np.maximum(push, pk)
+        if kind == 'outcrop':
+            # (and within STEP_PUSH m of a step, whatever the shell's weight: his ray past the edge met the crack's ground)
+            sd, _ = cKDTree(P0[jump.ravel() & ok]).query(np.stack([XX.ravel(), Y0.ravel(), ZZ.ravel()], -1))
+            push = np.maximum(push, np.minimum(PUSH_PERP / np.maximum(nyn, 0.25), PUSH_MAX) * seenn * (sd.reshape(XX.shape) < STEP_PUSH)
+                              * smooth(1.0, 2.0, road_far(XX.ravel(), ZZ.ravel()).reshape(XX.shape)))
     stats['shell_vertices'] = int(base)
     stats['shell_triangles'] = int(sum(len(t) for t in tris))
     stats['fines_triangles'] = int(sum(len(t) for t, (_, k, *_r) in zip(tris, SHELL) if k == 'pile'))   # (the last of them: no shadow of their own, rock2.ts)
