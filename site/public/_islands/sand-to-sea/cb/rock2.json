@@ -29,21 +29,22 @@
   "file": "cape-heights-rock2.bin",
   "grid": "cape-heights.json (the same rect, nodes and numbers)",
   "says": "the window set back behind the shell in boxes 7 and 6",
-  "pushed_nodes": 1928,
+  "pushed_nodes": 4795,
   "push_m_p50_p95": [
-   2.18,
-   5.0
+   1.88,
+   4.56
   ],
-  "window_sha256": "220cb2648d5a77cfef1271218722c621b277362de1af8f042fdb6427a7f529a2",
-  "shell_vertices": 51692,
-  "shell_triangles": 96377,
+  "window_sha256": "1d12a53ce4d3ed28ae4c6d97dd757bc507252c61f9fd199c1781286166914663",
+  "shell_vertices": 67597,
+  "shell_triangles": 125545,
   "outcrop_shade_p5_p50_p95": [
-   0.58,
+   0.53,
    1.0,
-   1.17
+   1.18
   ],
-  "outcrop_vertices": 9934,
-  "outcrop_triangles": 18827,
+  "outcrop_carried_triangles": 647,
+  "outcrop_vertices": 25839,
+  "outcrop_triangles": 47995,
   "face_shade_p5_p50_p95": [
    0.67,
    1.0,
@@ -67,9 +68,9 @@
   "pile_triangles": 67514,
   "fines_triangles": 67514,
   "shell_disp_m_p5_p50_p95": [
-   -0.52,
-   0.04,
-   0.38
+   -0.73,
+   0.0,
+   0.43
   ]
  },
  "feather_m": 4.0,
@@ -1111,12 +1112,12 @@
  },
  "shell": {
   "file": "rock2-shell.bin",
-  "vertices": 51692,
-  "triangles": 96377,
+  "vertices": 67597,
+  "triangles": 125545,
   "fines_triangles": 67514,
   "layout": "float32 x y z a vertex (world), then uint8 shade a vertex (200 = 1), uint8 weight a vertex (255 = all rock), padded to 4 bytes, then uint32 triangles",
   "step_px": {
-   "outcrop": 6.0,
+   "outcrop": 4.0,
    "face": 5.0,
    "crag": 6.0,
    "pile": 4.3
