@@ -262,6 +262,19 @@ def show_landmarks(a):
         print(f"{p['name']:40s} {d / 1000:7.2f} km  bearing {math.degrees(math.atan2(p['x'], -p['z'])) % 360:5.1f}°")
 
 
+def make_plate(a):
+    from . import photo, plate
+    w, s, im = load(a.out), photo.read(a.photo), photo.load(a.photo)
+    at = a.at or ((s.lat, s.lon) if s.lat is not None else (w.frame.lat, w.frame.lon))
+    bearing = a.bearing if a.bearing is not None else s.bearing
+    f = photo.vfov_from_35(a.f35 or _f35(a.photo), im.width, im.height)
+    hfov = math.degrees(2 * math.atan(math.tan(math.radians(f) / 2) * im.width / im.height))
+    to = a.out / f"plate-{_ident(a.photo)}.jpg"
+    plate.draw(w, im, tuple(float(v) for v in w.frame.xz(*at)), bearing, hfov, landmarks(w), a.eye).save(to, quality=90)
+    print(f"{to}\nfind two or three of the drawing's things in the photo, read their pixels off the grid, then:")
+    print(f"  python -m photocopy add {a.out} {a.photo} --pin \"Name=x,y\" --pin \"Name=x,y\"")
+
+
 def view(a):
     from . import serve
     serve.run(Path(a.world), a.port)
@@ -320,6 +333,13 @@ def main(argv=None):
     q = sub.add_parser("landmarks", help="named things a photo can be pinned to")
     q.add_argument("world", type=Path)
     q.set_defaults(fn=show_landmarks)
+
+    q = sub.add_parser("plate", help="draw a photo over what stands round its spot, to find landmarks to pin")
+    q.add_argument("out", type=Path, metavar="WORLD")
+    q.add_argument("photo", type=Path)
+    q.add_argument("--at", type=_place, metavar="LAT,LON")
+    camera_options(q)
+    q.set_defaults(fn=make_plate)
 
     q = sub.add_parser("view", help="open a world, or a folder of worlds as a map")
     q.add_argument("world", type=Path)
