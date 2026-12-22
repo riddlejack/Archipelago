@@ -133,6 +133,7 @@ export class Show {
       if (!cut) await this.animate(0.3, (k) => { a.photo.fade.value = (1 - k) * a.photo.fade.value; });
       if (this.run !== id) return;
       await a.photo.use(d, a.renderer, a.scene, (c) => a.prepare(c), (x, z) => a.terrain.height(x, z));
+      await a.under(d);
     }
     const then = this.then(d);
     if (cut) { this.rig.set(there, 'stand'); this.time(then); }

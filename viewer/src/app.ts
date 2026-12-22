@@ -55,6 +55,8 @@ export class App {
     this.plants = await Plants.load(this.src, doc, this.sky, this.terrain, layers, this.water);
     this.terrain.shadeFor(this.sky.sun.shadow);
     this.scene.add(this.terrain.group, this.buildings.group, this.trees.group, this.plants.group, this.water.group);
+    this.sky.shade.over(this.terrain);
+    await this.sky.like(doc.photos[0] ?? null, this.src, this.sunAt(doc.photos[0]));
     this.sky.set(doc.sun, doc.moon);
     await this.sky.ready();
     this.sky.bake();
@@ -69,6 +71,17 @@ export class App {
     this.resize();
     this.light();
     this.ready = true;
+  }
+
+  /** Where the sun stood when a photo was taken; the world's own where nobody knows. */
+  private sunAt(d?: PhotoDoc | null): { alt: number; az: number } {
+    const { lat, lon } = this.doc.anchor;
+    return d?.when && Date.parse(d.when) !== Date.parse(this.doc.time.utc) ? sun(lat, lon, Date.parse(d.when)) : this.doc.sun;
+  }
+
+  /** Bring back the clouds of a photo's own sky. */
+  under(d: PhotoDoc): Promise<void> {
+    return this.sky.like(d, this.src, this.sunAt(d));
   }
 
   /** Move the clock. The sky is worked out at once; the light it throws round corners follows when the hand rests. */
@@ -128,6 +141,7 @@ export class App {
   /** Stand exactly where a photo was taken. `fill` crops the photo to the window; otherwise all of it shows. */
   async stand(d: PhotoDoc, fill = false): Promise<void> {
     await this.photo.use(d, this.renderer, this.scene, (c) => this.prepare(c), (x, z) => this.terrain.height(x, z));
+    await this.under(d);
     aim(this.camera, standing(d, this.camera.aspect, fill));
   }
 

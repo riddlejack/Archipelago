@@ -5,15 +5,16 @@ import {
   smoothstep, sqrt, step, texture, uniform, vec2, vec3, vec4,
 } from './nodes';
 import { SunLight } from 'three/addons/lights/SunLight.js';
-import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
 import { Atmosphere } from './atmosphere';
 import { mulberry, noiseTexture, strandTexture } from './noise';
 import { Clouds } from './clouds';
-import type { WorldDoc } from './load';
+import { Shade, ShadedSun } from './shade';
+import type { PhotoDoc, Source, WorldDoc } from './load';
 
 /** Brightness of the sun above the air, in scene units. Everything lit in the scene follows from it. */
 export const SUN = 20;
-const W = 64, H = 96;
+/** The table: the clear sky above, and under it the light of the air between here and things, out to FAR metres. */
+const W = 64, H = 96, A = 32, FAR = 200000;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -30,6 +31,9 @@ export class Sky {
   readonly moonDir = uniform(new THREE.Vector3(0, -1, 0)).setGroup(renderGroup);
   private readonly discLight = uniform(new THREE.Vector3()).setGroup(renderGroup);
   readonly key = uniform(new THREE.Vector3()).setGroup(renderGroup);
+  /** what a metre of air at the ground takes: the air's own share, the haze's, and both */
+  private readonly extAir = uniform(new THREE.Vector3()).setGroup(renderGroup);
+  private readonly extHaze = uniform(0).setGroup(renderGroup);
   private readonly ext = uniform(new THREE.Vector3()).setGroup(renderGroup);
   private readonly night = uniform(0).setGroup(renderGroup);
   private readonly townGlow = uniform(0).setGroup(renderGroup);
@@ -48,7 +52,11 @@ export class Sky {
   private readonly strands = strandTexture();
   private at: [{ alt: number; az: number }, { alt: number; az: number; lit: number }] | null = null;
   private setFor = -1;
+  /** the photo whose sky this is */
+  private under: PhotoDoc | null | undefined;
   readonly low: Clouds;
+  /** mountains and clouds between the land and the sun */
+  readonly shade: Shade;
   private readonly table: THREE.DataTexture;
   private readonly envScene = new THREE.Scene();
   private readonly pmrem: THREE.PMREMGenerator;
@@ -64,15 +72,13 @@ export class Sky {
   darkness = uniform(0).setGroup(renderGroup);
 
   constructor(readonly scene: THREE.Scene, renderer: THREE.WebGPURenderer, readonly doc: WorldDoc) {
-    (renderer as unknown as { library: { addLight(n: unknown, l: unknown): void } }).library.addLight(SunLightNode, SunLight);
+    (renderer as unknown as { library: { addLight(n: unknown, l: unknown): void } }).library.addLight(ShadedSun, SunLight);
     this.pmrem = new THREE.PMREMGenerator(renderer as never);
-    this.table = new THREE.DataTexture(new Uint16Array(W * H * 4), W, H, THREE.RGBAFormat, THREE.HalfFloatType);
+    this.table = new THREE.DataTexture(new Uint16Array(W * (H + A) * 4), W, H + A, THREE.RGBAFormat, THREE.HalfFloatType);
     this.table.magFilter = this.table.minFilter = THREE.LinearFilter;
 
     const w = doc.weather;
-    const low = w ? Math.max(w.cloud_cover_low ?? 0, (w.cloud_cover_mid ?? 0) * 0.8) / 100 : 0.28;
-    this.cover.value = Math.min(1, low);
-    this.high.value = w ? (w.cloud_cover_high ?? 0) / 100 : 0.25;
+    this.amount(null);
     const rh = w?.relative_humidity_2m ?? 55;
     this.haze = 1.6 + Math.max(0, rh - 40) ** 1.6 / 90 + (w?.precipitation ? 12 : 0);
     if (w?.wind_speed_10m !== undefined) {
@@ -84,6 +90,8 @@ export class Sky {
     const q = new URLSearchParams(location.search), seed = mulberry(Math.round((doc.anchor.lat + doc.anchor.lon * 7) * 1000));
     // a still is worked out whole; a phone gets a smaller picture of the sky; everyone else what their machine turns out to manage
     this.low = new Clouds(renderer, q.has('hold'), Number(q.get('clouds')) || (q.has('hold') ? 1280 : matchMedia('(pointer: coarse)').matches ? 1024 : 2048), new THREE.Vector2(seed() * 30000, seed() * 30000), () => this.cover.value);
+    this.shade = new Shade(renderer, this.low, matchMedia('(pointer: coarse)').matches ? 512 : 1024);
+    (this.sun as unknown as { shade: Shade }).shade = this.shade;
 
     const s = this.sun.shadow;
     this.sun.castShadow = true;
@@ -105,6 +113,21 @@ export class Sky {
     scene.fogNode = this.fog();
   }
 
+  /** How much cloud there is: by the photo's own sky, or the weather of the hour, or a fair day. */
+  private amount(d: PhotoDoc | null): void {
+    const w = this.doc.weather, s = d?.sky;
+    this.cover.value = Math.min(1, s ? s.cover : w ? Math.max(w.cloud_cover_low ?? 0, (w.cloud_cover_mid ?? 0) * 0.8) / 100 : 0.28);
+    this.high.value = s ? s.high : w ? (w.cloud_cover_high ?? 0) / 100 : 0.25;
+  }
+
+  /** Bring back the sky a photo was taken under. */
+  async like(d: PhotoDoc | null, src: Source, sun: { alt: number; az: number }): Promise<void> {
+    if (this.under === d) return;
+    this.under = d;
+    this.amount(d);
+    await this.low.like(d, src, dirOf(sun.alt, sun.az));
+  }
+
   /** Clear sky radiance toward d. */
   clear(d: N): N {
     const sxz = normalize(vec2(this.sunDir.x, this.sunDir.z).add(1e-5));
@@ -112,7 +135,7 @@ export class Sky {
     const a = acos(clamp(dot(h, sxz), -1, 1)).div(Math.PI);
     const el = float(d.y).clamp(-1, 1).asin().div(Math.PI / 2);
     const u = pow(a, 1 / 1.5), t = sign(el).mul(pow(abs(el), 1 / 3)).mul(0.5).add(0.5);
-    return texture(this.table, vec2(u, t)).level(0).rgb.mul(SUN);
+    return texture(this.table, vec2(u, clamp(t.mul(H), 0.5, H - 0.5).div(H + A))).level(0).rgb.mul(SUN);
   }
 
   private glow(d: N): N {
@@ -145,12 +168,12 @@ export class Sky {
       const p = d.xz.div(y.add(0.05)).mul(9000).sub(this.drift).toVar();
       const w = normalize(this.wind.add(vec2(0.01, 0))), q = vec2(dot(p, w), p.y.mul(w.x).sub(p.x.mul(w.y))).toVar();
       const where = texture(this.strands, q.div(vec2(150000, 96000))).level(0).g, strand = texture(this.strands, q.div(vec2(64000, 40000))).r.mul(0.65).add(texture(this.strands, q.div(vec2(27000, 15000)).add(0.4)).r.mul(0.35));
-      const ice = smoothstep(oneMinus(this.high.mul(1.1)), float(1.45).sub(this.high.mul(0.6)), where.add(strand.sub(0.5).mul(0.6))).mul(strand.mul(0.75).add(0.25)).mul(this.high.mul(0.4).add(0.45)).mul(smoothstep(0.0, 0.16, d.y));
+      const ice = smoothstep(oneMinus(this.high.mul(1.1)), float(1.45).sub(this.high.mul(0.6)), where.add(strand.sub(0.5).mul(0.6))).mul(strand.mul(0.75).add(0.25)).mul(this.high.mul(0.4).add(0.45)).mul(smoothstep(0.0, 0.16, d.y)).mul(oneMinus(this.low.known(d)));
       const col = mix(back, this.clear(d).mul(0.75).add(this.aloft.mul(min(lobe(0.6).mul(0.6).add(0.45), 5)).mul(0.22)), ice).toVar();
 
       const lit = this.aloft.mul(m.r.mul(straight).add(m.g.mul(wandered))).add(this.skyLight.mul(m.b)).add(this.groundLight.mul(own.sub(m.b.mul(0.8)).max(0)).mul(0.6));
       // the air before it takes some and adds its own, until far cloud is only the horizon's haze
-      const far = exp(this.ext.mul(-1000).div(y));
+      const far = exp(this.ext.mul(this.low.floor.mul(-0.7)).div(y));
       return col.mul(m.a).add(lit.mul(far)).add(this.clear(d).add(this.glow(d)).mul(own).mul(oneMinus(far)));
     })();
   }
@@ -169,16 +192,19 @@ export class Sky {
     })();
   }
 
-  /** Air: each colour fades on its own, blue first, into the horizon behind it. */
+  /** Air: each colour fades on its own, blue first, and the light gathered on the way comes in its place. */
   private fog(): N {
     return Fn(() => {
-      const v = positionWorld.sub(cameraPosition), dist = length(v), d = v.div(max(dist, 0.001));
-      const hS = float(1500), a = cameraPosition.y.max(-2000), b = positionWorld.y.max(-2000), dy = b.sub(a);
-      const ea = exp(a.div(hS).negate()), eb = exp(b.div(hS).negate());
-      const mean = select(abs(dy).greaterThan(2), ea.sub(eb).mul(hS).div(select(abs(dy).greaterThan(2), dy, float(1))).abs(), ea).clamp(0, 4);
-      const t = exp(this.ext.mul(dist).mul(mean).negate());
-      const behind = this.clear(normalize(vec3(d.x, max(d.y, 0.012), d.z))).add(this.glow(vec3(d.x, 0.02, d.z)));
-      return vec4(output.rgb.mul(t).add(behind.mul(oneMinus(t))), output.a);
+      const v = positionWorld.sub(cameraPosition), dist = length(v).toVar(), d = v.div(max(dist, 0.001));
+      const a = cameraPosition.y.max(-2000), b = positionWorld.y.max(-2000), dy = b.sub(a).toVar(), level = abs(dy).lessThan(2).toVar(), rise = select(level, float(1), dy).toVar();
+      // how thick the air is on the whole along the way: it thins with height, and haze much the faster
+      const mean = (h: number) => { const ea = exp(a.div(-h)), eb = exp(b.div(-h)); return select(level, ea, ea.sub(eb).mul(h).div(rise)).clamp(0, 4); };
+      const deep = this.extAir.mul(mean(8000)).add(this.extHaze.mul(mean(1200))).mul(dist).toVar();
+      const sxz = normalize(vec2(this.sunDir.x, this.sunDir.z).add(1e-5)), c = acos(clamp(dot(normalize(vec2(d.x, d.z).add(1e-6)), sxz), -1, 1)).div(Math.PI);
+      const far = sqrt(clamp(deep.y.div(this.ext.y).div(FAR), 0, 1));
+      const own = texture(this.table, vec2(pow(c, 1 / 1.5), far.mul(A - 1).add(H + 0.5).div(H + A))).level(0).rgb.mul(SUN);
+      const t = exp(deep.negate());
+      return vec4(output.rgb.mul(t).add(own).add(this.glow(vec3(d.x, 0.02, d.z)).mul(oneMinus(t))), output.a);
     })();
   }
 
@@ -190,7 +216,7 @@ export class Sky {
     this.sunDir.value.copy(d);
     this.moonDir.value.copy(md);
     this.moonLit.value = moon.lit;
-    const over = Math.max(0, this.cover.value - 0.55) / 0.45;
+    const over = THREE.MathUtils.smoothstep(this.cover.value, 0.72, 1);
     const air = new Atmosphere({ haze: this.haze, altitude: Math.max(0, this.doc.anchor.elevation) });
     const t = air.table([d.x, d.y, d.z], W, H);
     // three colours cannot tell the blue that ozone leaves overhead after sunset from violet, so lean it back
@@ -205,12 +231,17 @@ export class Sky {
     for (let i = (H / 2) * W * 4; i < t.length; i += 4) { mr += t[i]; mg += t[i + 1]; mb += t[i + 2]; }
     const n = (H / 2) * W, grey = ((mr + mg + mb) / 3 / n) * 0.95;
     for (let i = 0; i < t.length; i += 4) for (let c = 0; c < 3; c++) px[i + c] = THREE.DataUtils.toHalfFloat(t[i + c] * (1 - over * 0.85) + grey * [0.985, 1, 1.025][c] * over * 0.85);
+    const near = air.between([d.x, d.y, d.z], W, A, FAR);
+    for (let i = 0; i < near.length; i += 4) for (let c = 0; c < 3; c++) px[W * H * 4 + i + c] = THREE.DataUtils.toHalfFloat(near[i + c] * (1 - over * 0.85) + grey * [0.985, 1, 1.025][c] * over * 0.85 * (1 - near[i + 3]));
     this.table.needsUpdate = true;
     const T = air.sunlight([d.x, d.y, d.z]);
     const veil = 1 - over * 0.94;
     this.discLight.value.set(T[0], T[1], T[2]).multiplyScalar(SUN);
-    const k = 5.5e-6 * this.haze * 1.25;
-    this.ext.value.set(5.8e-6 + k, 13.5e-6 + k, 33.1e-6 + k);
+    const { air: own, haze } = air.near();
+    this.extAir.value.set(...own);
+    this.extHaze.value = haze;
+    this.ext.value.set(...own).addScalar(haze);
+    this.shade.under = 1 - over;
 
     const night = THREE.MathUtils.smoothstep(-d.y, 0.03, 0.2);
     this.night.value = night;
@@ -270,8 +301,7 @@ export class Sky {
       const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
       m.colorNode = Fn(() => {
         const d = normalize(positionWorld.sub(cameraPosition)).toVar();
-        const lit = this.key.mul(max(this.sunDir.y, 0)).add(this.clear(vec3(0.01, 1, 0)).mul(2.2)).div(Math.PI).mul(this.groundColour);
-        return vec4(mix(lit, this.clouds(d, this.clear(d).add(this.glow(d))), smoothstep(-0.02, 0.01, d.y)), 1);
+        return vec4(mix(this.groundLight, this.clouds(d, this.clear(d).add(this.glow(d))), smoothstep(-0.02, 0.01, d.y)), 1);
       })();
       this.envScene.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 24), m));
     }
@@ -295,6 +325,7 @@ export class Sky {
     this.low.wind.copy(this.wind.value).multiplyScalar(1.5); // it blows harder up there
     const shown = this.low.shown;
     this.low.update();
+    this.shade.update(this.sun.position, this.sun.intensity > 0);
     this.drift.value.copy(this.wind.value).multiplyScalar(this.low.clock * 2.5);
     if (again || shown !== this.low.shown) this.bake();
     return again;
