@@ -1,0 +1,188 @@
+"""Steps: the ones the map draws, built, and the climb to a great front that a coarse survey has smoothed away."""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import shapely
+from scipy import ndimage
+
+from .ornament import ACCENT, IRON, TRIM
+
+RISER = 0.165
+GRAND = {"church", "cathedral", "basilica", "temple", "mosque", "synagogue", "palace", "theatre", "opera", "museum", "library", "government", "courthouse"}
+
+
+def _coarse(w) -> bool:
+    """No laser here, and a survey whose points stand too far apart to see a flight of steps."""
+    s = (w.data.get("scans") or [None])[0]
+    return s is None or not s.measured.any()
+
+
+def _lines(w):
+    """Mapped flights near by, in the open."""
+    g = w.grids[0]
+    for f in w.data["near"].get("segment", []):
+        if f.props.get("class") != "steps" or f.geom.geom_type != "LineString" or not 0.9 < f.geom.length < 140:
+            continue
+        if any(v in ("is_tunnel", "is_covered", "is_indoor", "is_under_construction") for r in f.props.get("road_flags") or [] for v in r.get("values") or []):
+            continue
+        if all(bool(g.contains(x, z, 6)) for x, z in np.asarray(f.geom.coords)[[0, -1], :2]):
+            yield f
+
+
+def _flights(t, n):
+    """How far up one is, 0 to 1, at `t` of the way along: n flights with a landing after each."""
+    k = np.floor(np.clip(t, 0, 1) * n - 1e-9).clip(0)
+    return np.clip((k + np.minimum((t * n - k) / 0.72, 1)) / n, 0, 1)
+
+
+def _faces(geom, b, e) -> bool:
+    """Whether someone who walks on from b along e comes square upon a broad wall."""
+    for g in getattr(geom, "geoms", [geom]):
+        c = np.asarray(g.simplify(1.5).exterior.coords)[:, :2]
+        for p, q in zip(c, c[1:]):
+            d = q - p
+            L = float(np.hypot(*d))
+            if L > 18 and abs(np.dot(d / L, e)) < 0.2 and shapely.LineString([p, q]).intersects(shapely.LineString([b, b + e * 75])):
+                return True
+    return False
+
+
+def climb(w) -> None:
+    """A church or palace that long steps lead up to stands at their head. Ten or thirty metres between a survey's points
+    flatten that, so the ground is lifted: a slope under the steps, a level place before the front, and the building on it."""
+    if not _coarse(w):
+        return
+    big = [f for f in w.data["near"].get("building", []) if f.geom.area > 1000 and (f.props.get("subtype") == "religious" or f.props.get("class") in GRAND)]
+    if not big:
+        return
+    tree = shapely.STRtree([f.geom for f in big])
+    level = [f.geom for f in w.data["near"].get("land_use", []) if f.props.get("class") in ("plaza", "pedestrian") and "Polygon" in f.geom.geom_type and f.geom.area > 300]
+    done = set()
+    for f in sorted(_lines(w), key=lambda f: -f.geom.length):
+        p = np.asarray(f.geom.coords)[:, :2]
+        run = math.dist(p[0], p[-1])
+        if run < 8 or run < 0.9 * f.geom.length:
+            continue
+        for a, b in ((p[0], p[-1]), (p[-1], p[0])):
+            e = (b - a) / run
+            hit = tree.query(shapely.LineString([b, b + e * 70]), predicate="intersects")
+            hit = [i for i in hit if i not in done and big[i].geom.distance(shapely.Point(a)) > run and _faces(big[i].geom, b, e)]
+            if not any(g.distance(shapely.Point(b)) < 5 for g in level):
+                hit = []
+            if len(hit):
+                break
+        else:
+            continue
+        i = min(hit, key=lambda i: big[i].geom.distance(shapely.Point(b)))
+        done.add(i)
+        n = np.array([-e[1], e[0]])
+        c = np.asarray(big[i].geom.convex_hull.exterior.coords)[:, :2] - a
+        along, across = c @ e, c @ n
+        y = w.height(np.array([a[0], b[0]]), np.array([a[1], b[1]]))
+        rise = min(0.14 * run, 6.0) - float(y[1] - y[0])  # broad steps are shallow, and there are landings
+        if rise < 0.8:
+            continue
+        flights = max(1, round(rise / 1.3))
+        apron = max(0.0, big[i].geom.distance(shapely.Point(b)) - 2)
+        for k, g in enumerate(w.grids[:3]):
+            x0, z0 = g.cx - g.half, g.cz - g.half
+            X, Z = np.meshgrid(x0 + (np.arange(g.n) + 0.5) * g.cell, z0 + (np.arange(g.n) + 0.5) * g.cell)
+            u, v = (X - a[0]) * e[0] + (Z - a[1]) * e[1], (X - a[0]) * n[0] + (Z - a[1]) * n[1]
+            up = _flights(u / run, flights) + 0.03 * np.clip(u - run, 0, apron) / rise  # the place before the door drains toward them
+            soft = lambda t: (lambda t: t * t * (3 - 2 * t))(np.clip(t, 0, 1))
+            side = soft(1 - np.maximum(across.min() - v, v - across.max()) / 30)
+            back = soft(1 - (u - along.max()) / 90)
+            lift = (rise * up * side * back).astype(np.float32)
+            for what in ("ground", "top"):
+                A = getattr(w, what)
+                if k < len(A) and A[k] is not None:
+                    A[k] = A[k] + lift.astype(A[k].dtype)
+        w.note("steps to " + (big[i].name or "a great front"), "inferred", "Overture Maps", f"{rise:.1f} m higher than the coarse survey has it, from the length of its steps")
+
+
+def things(w) -> list[tuple[shapely.Polygon, dict]]:
+    """(outline, what is known) of each mapped flight that climbs."""
+    out = []
+    near = w.data["near"]
+    broad = [f.geom for f in near.get("land_use", []) if f.props.get("class") in ("plaza", "pedestrian") and "Polygon" in f.geom.geom_type]
+    shut = [f.geom for f in near.get("building", [])]
+    shut = shapely.STRtree(shut) if shut else None
+    for f in sorted(_lines(w), key=lambda f: f.geom.distance(shapely.Point(0, 0)))[:220]:
+        L = f.geom.length
+        told = next((r["value"] for r in f.props.get("width_rules") or [] if r.get("value")), None)
+        wide = float(told) if told else 2.0 if L < 25 else 2.6
+        p = np.asarray(f.geom.coords)[:, :2]
+        if not told and L > 8 and math.dist(p[0], p[-1]) > 0.9 * L:  # as broad as the place it leads to
+            for g in broad:
+                if min(g.distance(shapely.Point(q)) for q in (p[0], p[-1])) < 3 and g.area > 400:
+                    d = (p[-1] - p[0]) / math.dist(p[0], p[-1])
+                    v = np.asarray(g.convex_hull.exterior.coords)[:, :2] @ np.array([-d[1], d[0]]) - p[0] @ np.array([-d[1], d[0]])
+                    wide = max(wide, 2 * min(-v.min(), v.max(), 45) - 1)
+        s = np.linspace(0, L, max(3, int(L / 0.25)))
+        at = np.array([f.geom.interpolate(x).coords[0][:2] for x in s])
+        d = np.gradient(at, axis=0)
+        d /= np.maximum(np.hypot(*d.T), 1e-6)[:, None]
+        n = np.stack([-d[:, 1], d[:, 0]], 1)
+        if shut is not None and wide < 6:
+            free = [x for x in (wide, wide * 0.7, 1.2, 0.9) if not len(shut.query(f.geom.buffer(x / 2, cap_style="flat"), predicate="intersects"))]
+            if not free:
+                continue
+            wide = free[0]
+        y = np.max([w.height(*(at + n * wide * o).T) for o in (-0.45, -0.2, 0, 0.2, 0.45)], axis=0)
+        if y[-1] < y[0]:
+            y, at, n = y[::-1], at[::-1], -n[::-1]
+        y = np.maximum.accumulate(ndimage.gaussian_filter1d(y, 1.5))
+        if y[-1] - y[0] < 0.3 or (y[-1] - y[0]) / L > 1.3:
+            continue
+        shape = f.geom.buffer(wide / 2, cap_style="flat")
+        if shape.geom_type == "Polygon" and shape.area > 0.5:
+            out.append((shapely.Polygon(shape.exterior), dict(run=(at, n, y), wide=wide, class_="steps", height=None, min_height=0.0, name=f.name, tags={})))
+    return out
+
+
+def _put(M, pts, n, kind):
+    """A face turned so that it is seen from the side n points to."""
+    p = np.array(pts, float)
+    if np.dot(np.cross(p[1] - p[0], p[2] - p[0]), n) < 0:
+        pts = pts[::-1]
+    M.face([tuple(map(float, q)) for q in pts], tuple(map(float, n)), kind)
+
+
+def flight(j, M, look, rng):
+    """Treads and risers along the line, cheeks down into the ground, and a rail where the climb is long."""
+    at, n, y = j.tags["run"]
+    half = j.tags["wide"] / 2
+    count = max(2, round((y[-1] - y[0]) / RISER))
+    r = (y[-1] - y[0]) / count
+    cut = [0] + [int(np.searchsorted(y, y[0] + r * k - r * 0.5)) for k in range(1, count + 1)] + [len(y) - 1]
+    for k in range(count + 1):
+        i, e = cut[k], cut[k + 1]
+        top = float(y[0] + r * k) + 0.05
+        if k and i < len(at):  # the riser
+            a, b = at[i] - n[i] * half, at[i] + n[i] * half
+            back = at[max(i - 1, 0)] - at[i]
+            back = back / max(np.hypot(*back), 1e-6)
+            _put(M, [(a[0], top - r, a[1]), (b[0], top - r, b[1]), (b[0], top, b[1]), (a[0], top, a[1])], (back[0], 0, back[1]), ACCENT)
+        for i0, i1 in zip(q := sorted({i, *range(i, e, 8), e}), q[1:]):
+            a, b, c, d = at[i0] - n[i0] * half, at[i0] + n[i0] * half, at[i1] + n[i1] * half, at[i1] - n[i1] * half
+            if k:
+                _put(M, [(v[0], top, v[1]) for v in (a, b, c, d)], (0, 1, 0), TRIM)
+            for s, p, q_ in ((-1, a, d), (1, b, c)):
+                _put(M, [(p[0], top - 1.2, p[1]), (q_[0], top - 1.2, q_[1]), (q_[0], top, q_[1]), (p[0], top, p[1])], (n[i0][0] * s, 0, n[i0][1] * s), TRIM)
+    if y[-1] - y[0] > 1.2 and half < 6:
+        m = max(2, round(len(at) * 0.25 / 1.8))
+        ii = np.linspace(0, len(at) - 1, m + 1).astype(int)
+        side = 1 if rng.random() < 0.5 else -1
+        for s in (side,) if half < 1.6 else (-1, 1):
+            q = [(at[i] + n[i] * (half - 0.08) * s, float(y[i]) + 0.05) for i in ii]
+            for c, h in q:
+                M.box(tuple(c), (1, 0), (0.02, 0.02), h - 0.2, h + 0.92, IRON)
+            for (c0, h0), (c1, h1) in zip(q, q[1:]):
+                t = (c1 - c0) / max(np.hypot(*(c1 - c0)), 1e-6)
+                for up in (0.92, 0.5):
+                    for o_, nn in (((-t[1] * 0.025, t[0] * 0.025), (-t[1], 0, t[0])), ((t[1] * 0.025, -t[0] * 0.025), (t[1], 0, -t[0]))):
+                        _put(M, [(c0[0] + o_[0], h0 + up - 0.03, c0[1] + o_[1]), (c1[0] + o_[0], h1 + up - 0.03, c1[1] + o_[1]), (c1[0] + o_[0], h1 + up + 0.02, c1[1] + o_[1]), (c0[0] + o_[0], h0 + up + 0.02, c0[1] + o_[1])], nn, IRON)
+    return float(y[-1]), False, True

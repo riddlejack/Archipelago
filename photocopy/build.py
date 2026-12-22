@@ -14,7 +14,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, geo, net, plants, surface, trees, views, water
+from . import __version__, geo, net, plants, stairs, surface, trees, views, water
 from . import buildings as B
 from .raster import Grid
 from .sources import aurora, canopy, dem, imagery, lidar, overture, weather
@@ -578,6 +578,7 @@ def _tops(w: World):
 
 def build(w: World, log=None) -> World:
     log = log or Log()
+    stairs.climb(w)
     surface.fit_roads(w.data["near"].get("segment", []), w.data["near"].get("building", []), w.place.get("cc"))
     water.fill(w)
     _classes(w)
