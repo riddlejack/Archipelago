@@ -6,9 +6,9 @@ import {
 } from './nodes';
 import type { Source, WorldDoc } from './load';
 import { mulberry } from './noise';
-import { FOREST, GRAVEL, GRASS, MOWN, OPEN, PlantGround, ROCK } from './plant-ground';
+import { FOREST, GRAVEL, GRASS, MOWN, OPEN, PlantGround } from './plant-ground';
 import { Herbarium, PIECES, growPlants, sprays, type Bloom } from './plant-grow';
-import { Sward, shared, stoneSkin, thin, type Shared } from './plant-sward';
+import { Sward, shared, thin, type Shared } from './plant-sward';
 import type { Sky } from './sky';
 import type { Layers, Terrain } from './terrain';
 import type { Water } from './water';
@@ -29,7 +29,7 @@ interface Kind {
   /** the slowest and quickest water it stands beside, metres a second */
   flow: readonly [number, number];
   /** it is tall enough for the laser to have met it: where a scan flew, it stands only where the scan says */
-  seen: boolean; dry: boolean; seed: number; rock: boolean; drawn: number;
+  seen: boolean; dry: boolean; seed: number; drawn: number;
 }
 
 /** One draw: many plants, each as many instances as it has pieces to show. */
@@ -97,7 +97,6 @@ export class Plants {
   private corners!: THREE.DataTexture;
   private close!: Bunch;
   private far!: Bunch;
-  private rocks!: Bunch;
   private readonly plots = new Map<number, Float32Array[]>();
   private readonly last = new THREE.Vector3(1e9, 0, 0);
   private readonly lastTurn = new THREE.Quaternion(9, 0, 0, 0);
@@ -130,24 +129,22 @@ export class Plants {
     const leaf = d.bushes.find((b) => b.form !== 'sage')?.leaf ?? [0.04, 0.07, 0.02];
     p.kind('litter', 12, [1, 1, 1], null, { per: { [FOREST]: 0.55 }, h: [0.75, 1.35], reach: 38, slope: 44, clear: 0.4 });
     p.kind('sapling', 14, leaf, null, { per: { [FOREST]: 0.035 }, h: [0.6, 2.6], reach: 120 });
-    p.kind('boulder', 8, [1, 1, 1], null, { per: { [ROCK]: 0.02, [GRAVEL]: 0.004 }, h: [0.2, 0.9], reach: 130, slope: 50, rock: true });
     p.corners = p.herbs.texture();
     const leafy = p.material(sky);
     p.close = new Bunch(PIECES, 12000, leafy, true);
     p.far = new Bunch(FEW, 30000, leafy, false);
-    p.rocks = new Bunch(PIECES, 1500, p.rock(layers), true);
-    p.group.add(p.close.mesh, p.far.mesh, p.rocks.mesh);
+    p.group.add(p.close.mesh, p.far.mesh);
     return p;
   }
 
   private kind(form: string, seed: number, leaf: readonly [number, number, number], extra: readonly [number, number, number] | null,
-    o: { per: Record<string, number>; h: readonly [number, number]; wide?: number; wet?: readonly [number, number] | null; slope?: number; drift?: number; reach: number; clear?: number; rock?: boolean; flow?: readonly [number, number] }, b?: Bloom): void {
+    o: { per: Record<string, number>; h: readonly [number, number]; wide?: number; wet?: readonly [number, number] | null; slope?: number; drift?: number; reach: number; clear?: number; flow?: readonly [number, number] }, b?: Bloom): void {
     const per = new Float32Array(17);
     for (const k of Object.keys(o.per)) per[+k] = o.per[k];
     const most = per.reduce((s, v) => Math.max(s, v), 0);
     if (!most) return;
-    this.kinds.push({ form, plants: growPlants(form, seed, leaf, extra, b).map((v) => this.herbs.add(v.plant, v.radius)), per, most, h: o.h, wide: o.wide ?? 1, bush: !!o.wide && !o.rock, wet: o.wet ?? null, slope: Math.tan(((o.slope ?? 38) * Math.PI) / 180),
-      drift: o.drift ?? 0, flow: o.flow ?? [0, 99], reach: o.reach, clear: o.clear ?? CLEAR, dry: form === 'sage', seen: !!o.wide && o.h[1] > 0.6 && form !== 'fern', seed: this.kinds.length * 101 + 7, rock: !!o.rock, drawn: 0 });
+    this.kinds.push({ form, plants: growPlants(form, seed, leaf, extra, b).map((v) => this.herbs.add(v.plant, v.radius)), per, most, h: o.h, wide: o.wide ?? 1, bush: !!o.wide, wet: o.wet ?? null, slope: Math.tan(((o.slope ?? 38) * Math.PI) / 180),
+      drift: o.drift ?? 0, flow: o.flow ?? [0, 99], reach: o.reach, clear: o.clear ?? CLEAR, dry: form === 'sage', seen: !!o.wide && o.h[1] > 0.6 && form !== 'fern', seed: this.kinds.length * 101 + 7, drawn: 0 });
     this.reach = Math.max(this.reach, o.reach);
   }
 
@@ -257,20 +254,6 @@ export class Plants {
     return m;
   }
 
-  private rock(layers: Layers): THREE.MeshStandardNodeMaterial {
-    const m = new THREE.MeshStandardNodeMaterial(), vCol = varyingProperty('vec3', 'vRockCol') as N, vNor = varyingProperty('vec3', 'vRockNor') as N, vOcc = varyingProperty('float', 'vRockOcc') as N;
-    m.positionNode = Fn(() => {
-      const { p, n, at, occ } = this.place();
-      vCol.assign(mix(this.shared.ground.colourNode(at.xz), vec3(0.21, 0.195, 0.17), 0.4).mul((attribute('looks', 'vec4') as N).w));
-      vNor.assign(n);
-      vOcc.assign(occ.abs());
-      return at.xyz.add(p);
-    })();
-    stoneSkin(m, layers, vCol.mul(vOcc.mul(0.4).add(0.6)), vNor, float(0));
-    m.aoNode = vOcc;
-    return m;
-  }
-
   update(camera: THREE.PerspectiveCamera, force = false): void {
     if (!this.ground) return;
     const e = camera.position, tan = Math.tan((camera.fov * Math.PI) / 360);
@@ -298,7 +281,7 @@ export class Plants {
   /** Hand the graphics card the plants in view, each at the level its size on screen asks for. */
   private stand(e: THREE.Vector3, force: boolean): void {
     const g = this.ground, side = Math.floor((g.half * 2) / PLOT), ci = Math.floor((e.x - g.x0) / PLOT), cj = Math.floor((e.z - g.z0) / PLOT), R = Math.ceil(this.reach / PLOT);
-    this.close.n = this.far.n = this.rocks.n = 0;
+    this.close.n = this.far.n = 0;
     for (const K of this.kinds) K.drawn = 0;
     let sown = 0;
     for (let ring = 0; ring <= R; ring++) for (let j = -ring; j <= ring; j++) for (let i = -ring; i <= ring; i += Math.abs(j) === ring || ring === 0 ? 1 : ring * 2) {
@@ -328,12 +311,12 @@ export class Plants {
           let a = 0, b = R.length;
           while (a < b) { const m = (a + b) >> 1; if (R[m] * 0.985 <= keep) a = m + 1; else b = m; }
           const count = Math.max(a, Math.min(FEW, R.length)), now = h * Math.min(1, (out - L) / (out * 0.12));
-          K.drawn += (K.rock ? this.rocks : count > 120 ? this.close : this.far).add(p, q, now, P.first, count);
+          K.drawn += (count > 120 ? this.close : this.far).add(p, q, now, P.first, count);
         }
       }
     }
     if (this.plots.size > 4200) this.plots.clear();
-    for (const b of [this.close, this.far, this.rocks]) b.show();
+    for (const b of [this.close, this.far]) b.show();
   }
 
   /** What is being drawn, for checking the budget. */
@@ -347,8 +330,6 @@ export class Plants {
       add('close', this.close.triangles);
       add('close, in shadow', this.close.triangles);
       add('far', this.far.triangles);
-      add('rocks', this.rocks.triangles);
-      add('rocks, in shadow', this.rocks.triangles);
       for (const K of this.kinds) if (K.drawn) by[`(${K.form})`] = K.drawn;
     }
     return { draws, triangles: Math.round(triangles), by };

@@ -24,7 +24,7 @@ WORK = 1600  # the long side, in pixels, everything is measured at
 @dataclass
 class Fit:
     camera: Camera
-    method: str  # exif | skyline | edges | pins
+    method: str  # exif | given | skyline | edges | pins
     rms_px: float | None = None  # at WORK pixels on the long side
     median_px: float | None = None
     points: int = 0
@@ -55,6 +55,8 @@ class Fit:
             return "high" if (self.rms_px or 99) < 6 and (self.points > 4 or abs(self.camera.roll) < 4) else "medium" if (self.rms_px or 99) < 15 else "low"
         if self.method == "exif":
             return "none"
+        if self.method == "given":
+            return "medium"
         if self.cover_px is not None and self.cover_px < COVERED and self.lead_px > 6:
             return "medium"  # the right place and direction; how the near ground lies is only as good as the survey
         if self.horizon > 0.62 and self.margin > 0.03 or self.explained > 0.30 and self.margin > 0.08:
@@ -522,11 +524,11 @@ def _clear(world, seen: Seen, cam: Camera, accuracy: float, log) -> Camera:
     az, need = F.az[shown], far[shown]
 
     def hidden(p):
-        c = replace(cam, x=cam.x + p[0], z=cam.z + p[1], y=float(world.height(cam.x + p[0], cam.z + p[1])[0]) + p[2] + (cam.y - g0))
+        c = replace(cam, x=cam.x + p[0], z=cam.z + p[1], y=world.footing(cam.x + p[0], cam.z + p[1]) + p[2] + (cam.y - g0))
         G = sight.fan(world, c.position, az[0], az[-1], max((az[-1] - az[0]) / 240, 0.05), far=90)
         return float((np.interp(az, G.az, G.skyline) > need + 0.15).mean()), c
 
-    g0 = float(world.height(cam.x, cam.z)[0])
+    g0 = world.footing(cam.x, cam.z)
     now = hidden((0, 0, 0))[0]
     if now < 0.06:
         return cam
@@ -635,7 +637,7 @@ def refine(seen: Seen, cam: Camera, lines, sigma: dict, eye0: np.ndarray, reach:
 
 
 def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: bool = False, bearing: float | None = None, bearing_sigma: float = 15.0, accuracy: float = 8.0, eye: float = 1.6,
-          at: tuple[float, float] = (0.0, 0.0), centre: tuple[float, float] | None = None, sky: np.ndarray | None = None, ignore: np.ndarray | None = None, pins: list | None = None, guess: Camera | None = None, lens: bool = False, near: np.ndarray | None = None, log=print) -> Fit:
+          at: tuple[float, float] = (0.0, 0.0), centre: tuple[float, float] | None = None, sky: np.ndarray | None = None, ignore: np.ndarray | None = None, pins: list | None = None, guess: Camera | None = None, lens: bool = False, tilt: float | None = None, roll: float = 0.0, near: np.ndarray | None = None, log=print) -> Fit:
     """`at` is the given spot in world metres (east, south). `pins` are dicts with `world` (x, y, z) and `px` (x, y in the photo's own pixels).
     `near` is the depth network's reading of the photo (unfold.nearness): a second opinion on where the sky is, and a rough one on what is far."""
     from . import unfold
@@ -645,7 +647,7 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
     cx, cy = (W / 2, H / 2) if centre is None else (centre[0] * W, centre[1] * H)
     seen = look(image, sky, ignore)
     f0 = H / 2 / math.tan(math.radians(vfov or 50) / 2)
-    ground = float(world.height(*at)[0])
+    ground = world.footing(*at)
     base = Camera(W, H, at[0], ground + eye, at[1], bearing or 0, 0, 0, f0, cx, cy)
     if guess is not None:
         base = guess.scaled(W)
@@ -653,6 +655,31 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
     fit = Fit(base, "exif", survey_m=spacing(world, *at))
     fit.settled = any(math.hypot(q["world"][0] - at[0], q["world"][2] - at[1]) < 400 for q in P)
     fit.debug["seen"] = seen
+    fixed = sight.marks(world) + sight.edges(world)
+
+    def lines(c: Camera, near: bool = False):
+        half = math.degrees(math.atan(W / 2 / c.f)) + 4
+        step = 0.12 if near else max(0.02, math.degrees(1 / c.f) * 1.5)
+        fan = sight.fan(world, c.position, c.yaw - half, c.yaw + half, step, far=300 if near else 120000)
+        L = fixed.take(np.nonzero(np.hypot(fixed.P[:, 0] - c.x, fixed.P[:, 2] - c.z) < 2500)[0])
+        L = L.take(np.nonzero(fan.sees(L.P))[0]) if len(L.P) else L
+        # far off, a shore or a kerb a metre wide is not an edge anybody can see
+        return _dry(world, sight.silhouettes(fan) if near else _outline(world, c, half, step, fan)) + L
+
+    fit.debug["lines"] = lines
+    if tilt is not None and not P:
+        # someone who has the whole camera already, from another solver or by eye, is taken at their word but for a nudge
+        fit.camera, fit.method = replace(base, pitch=tilt, roll=roll), "given"
+        there = agreement(seen, fit.camera, lines(fit.camera))
+        cam, small = fit.camera, dict(yaw=0.7, pitch=0.7, roll=0.7, f=0.02)
+        for reach in (14, 7):
+            cam, info = refine(seen, cam, lines, small, fit.camera.position, reach, P, rounds=2)
+        nudged = agreement(seen, cam, lines(cam))
+        log(f"camera as given explains {there:.0%} of the outline, {nudged:.0%} after a nudge of {abs(cam.yaw - base.yaw) + abs(cam.pitch - tilt):.2f}°")
+        if nudged > there + 0.02 and abs(cam.yaw - base.yaw) < 2 and abs(cam.pitch - tilt) < 2 and abs(cam.roll - roll) < 2:
+            fit.camera, there = cam, nudged
+        fit.explained, fit.horizon = there, horizon(seen, fit.camera, world)
+        return fit
 
     # --- which way
     if guess is None and len(P) < 2:
@@ -724,17 +751,6 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
         return fit
 
     # --- slide
-    fixed = sight.marks(world) + sight.edges(world)
-
-    def lines(c: Camera, near: bool = False):
-        half = math.degrees(math.atan(W / 2 / c.f)) + 4
-        step = 0.12 if near else max(0.02, math.degrees(1 / c.f) * 1.5)
-        fan = sight.fan(world, c.position, c.yaw - half, c.yaw + half, step, far=300 if near else 120000)
-        L = fixed.take(np.nonzero(np.hypot(fixed.P[:, 0] - c.x, fixed.P[:, 2] - c.z) < 2500)[0])
-        L = L.take(np.nonzero(fan.sees(L.P))[0]) if len(L.P) else L
-        # far off, a shore or a kerb a metre wide is not an edge anybody can see
-        return _dry(world, sight.silhouettes(fan) if near else _outline(world, c, half, step, fan)) + L
-
     eye0 = np.array([at[0], ground + eye, at[1]])
     drawn = seen
     if fit.cover_px is not None and not P:  # the spot is found; settle it on the outlines it was found by
@@ -779,7 +795,7 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
             if d > 12:
                 fit.notes.append(f"pin {q.get('name', '')} is {d:.0f} px out; check it")
     fit.moved_m = math.hypot(cam.x - at[0], cam.z - at[1])
-    fit.debug.update(info=info, lines=lines)
+    fit.debug.update(info=info)
     return fit
 
 
@@ -787,12 +803,12 @@ def _shuffle(world, seen: Seen, cam: Camera, lines, accuracy: float, eye: float,
     """Mountains say which way; only what is near says exactly where. Try standing at a grid of spots inside the GPS's
     own error, and take the one from which the near things line up best."""
     from concurrent.futures import ThreadPoolExecutor
-    step, up = max(1.5, accuracy / 4), cam.y - float(world.height(cam.x, cam.z)[0])
+    step, up = max(1.5, accuracy / 4), cam.y - world.footing(cam.x, cam.z)
     t = np.arange(-math.ceil(1.6 * accuracy / step), math.ceil(1.6 * accuracy / step) + 1) * step
     spots = [(cam.x + dx, cam.z + dz) for dx in t for dz in t if math.hypot(dx, dz) <= 1.6 * accuracy + 0.1]
 
     def score(p):
-        c = replace(cam, x=p[0], z=p[1], y=float(world.height(p[0], p[1])[0]) + up)
+        c = replace(cam, x=p[0], z=p[1], y=world.footing(p[0], p[1]) + up)
         L = lines(c, near=True)
         d = np.hypot(L.P[:, 0] - c.x, L.P[:, 2] - c.z)
         L = L.take(np.nonzero(d < 250)[0])
