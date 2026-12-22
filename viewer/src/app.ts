@@ -10,6 +10,8 @@ import { Buildings } from './facade';
 import { Trees } from './trees';
 import { Plants } from './plants';
 import { Water } from './water';
+import { Life } from './life';
+import { Rocks } from './rocks';
 import { PhotoLayer, aim, standing } from './photo';
 import { Show } from './show';
 import { moon, sun } from './astro';
@@ -31,6 +33,8 @@ export class App {
   trees!: Trees;
   plants!: Plants;
   water!: Water;
+  life!: Life;
+  rocks!: Rocks;
   street!: Street;
   trimmings!: Trimmings;
   photo!: PhotoLayer;
@@ -65,9 +69,11 @@ export class App {
     this.water = await Water.load(this.src, doc, this.sky, this.renderer);
     this.plants = await Plants.load(this.src, doc, this.sky, this.terrain, layers, this.water);
     this.terrain.shadeFor(this.sky.sun.shadow);
+    this.rocks = Rocks.load(doc, this.plants, layers);
+    this.life = Life.load(doc, this.terrain, this.plants, this.trees, this.water);
     this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees);
     this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold'));
-    this.scene.add(this.trimmings.group, this.terrain.group, this.cliffs.group, this.buildings.group, this.trees.group, this.plants.group, this.water.group, this.street.group);
+    this.scene.add(this.trimmings.group, this.terrain.group, this.cliffs.group, this.buildings.group, this.trees.group, this.plants.group, this.water.group, this.street.group, this.rocks.group, this.life.group);
     this.sky.shade.over(this.terrain);
     this.sky.groundColour.value.copy(this.terrain.mean);
     await this.sky.like(doc.photos[0] ?? null, this.src, this.sunAt(doc.photos[0]));
@@ -158,7 +164,9 @@ export class App {
 
   /** Stand exactly where a photo was taken. `fill` crops the photo to the window; otherwise all of it shows. */
   async stand(d: PhotoDoc, fill = false): Promise<void> {
-    await this.photo.use(d, this.renderer, this.scene, (c) => this.prepare(c), (x, z) => this.terrain.height(x, z));
+    // the photo sticks to what stands still, so nothing that wanders may be there while it is measured
+    await this.photo.use(d, this.renderer, this.scene, (c) => { this.prepare(c); this.life.group.visible = false; }, (x, z) => this.terrain.height(x, z));
+    this.life.group.visible = true;
     await this.under(d);
     aim(this.camera, standing(d, this.camera.aspect, fill));
   }
@@ -229,6 +237,8 @@ export class App {
     this.trees.update(c, true);
     this.plants.update(c, true);
     this.water.update(c, true);
+    this.rocks.update(c, true);
+    this.life.update(c, true);
   }
 
   draw(): void {
@@ -238,6 +248,8 @@ export class App {
     this.trees.update(this.camera);
     this.plants.update(this.camera);
     this.water.update(this.camera);
+    this.rocks.update(this.camera);
+    this.life.update(this.camera);
     this.street.update(this.camera, this.clock);
     this.trimmings.update(this.camera, this.clock);
     this.photo.update(this.camera);

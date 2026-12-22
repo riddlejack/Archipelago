@@ -14,7 +14,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, cliffs, coast, geo, net, plants, relief, surface, trees, views, water
+from . import __version__, cliffs, coast, geo, life, net, plants, relief, surface, trees, views, water
 from . import buildings as B
 from .raster import Grid, fill
 from .sources import aurora, canopy, dem, imagery, lidar, overture, weather
@@ -50,6 +50,12 @@ class World:
             if m.any():
                 out[m] = g.sample(a, x[m], z[m])
         return np.nan_to_num(out)
+
+    def footing(self, x: float, z: float) -> float:
+        """What somebody at this spot stands on: the ground, or a jetty or a boat where the map says still water."""
+        import shapely
+        y, at = float(self.height(x, z)[0]), shapely.Point(x, z)
+        return max([y] + [q["level"] for q in self.data.get("water") or [] if q.get("level") is not None and q["poly"].dwithin(at, 1)])
 
 
 class Log:
@@ -621,6 +627,7 @@ def build(w: World, log=None) -> World:
     _trees(w)
     log(f"trees: {len(w.data['trees']):,}")
     plants.grow(w)
+    life.grow(w)
     _tops(w)
     w.data["views"] = views.find(w)
     if w.data["views"]:

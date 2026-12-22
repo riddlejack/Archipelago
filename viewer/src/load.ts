@@ -53,6 +53,8 @@ export interface WorldDoc {
   cliffs?: import('./cliffs').CliffsDoc;
   reliefs?: import('./relief').ReliefDoc[];
   plants?: PlantsDoc;
+  /** which animals live here, and how they look (photocopy/life.py) */
+  life?: import('./life').LifeDoc;
   water?: import('./water').WaterDoc;
   look?: number | null;
   /** the best places round about to stand, best first */
