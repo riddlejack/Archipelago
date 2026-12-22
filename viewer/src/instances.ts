@@ -153,23 +153,23 @@ export function halos(list: Halo[], g: Glow): THREE.Mesh {
 
 export interface Wire { a: V3; b: V3; /** how far it hangs below the straight line at its middle */ sag: number; r: number }
 
-/** Wires as ribbons that face the eye. One thinner than a pixel is drawn a pixel wide and that much fainter. */
+/** Wires as ribbons that face the eye. One thinner than a pixel is drawn a pixel wide and that much fainter, with soft edges. */
 export function wires(list: Wire[], g: Glow): THREE.Mesh {
   const K = 14, geo = new THREE.InstancedBufferGeometry(), p: number[] = [], ix: number[] = [];
   for (let i = 0; i <= K; i++) p.push(i / K, -1, 0, i / K, 1, 0);
   for (let i = 0; i < K; i++) ix.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
   geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
   geo.setIndex(ix);
-  geo.setAttribute('from', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap((w) => [...w.a, w.sag])), 4));
-  geo.setAttribute('to', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap((w) => [...w.b, w.r])), 4));
+  geo.setAttribute('wireA', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap((w) => [...w.a, w.sag])), 4));
+  geo.setAttribute('wireB', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap((w) => [...w.b, w.r])), 4));
   geo.instanceCount = list.length;
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
-  const a = attribute('from', 'vec4') as N, b = attribute('to', 'vec4') as N, t = positionGeometry.x as N;
+  const a = attribute('wireA', 'vec4') as N, b = attribute('wireB', 'vec4') as N, t = positionGeometry.x as N;
   const q = mix(a.xyz, b.xyz, t).sub(vec3(0, a.w.mul(4).mul(t).mul(oneMinus(t)), 0)).toVar();
-  const run = b.xyz.sub(a.xyz).add(vec3(0, a.w.mul(-4).mul(oneMinus(t.mul(2))), 0)), to = cameraPosition.sub(q), d = length(to), w = max(b.w, d.mul(g.pixel).mul(0.55));
+  const run = b.xyz.sub(a.xyz).add(vec3(0, a.w.mul(-4).mul(oneMinus(t.mul(2))), 0)), to = cameraPosition.sub(q), d = length(to), px = d.mul(g.pixel), thick = max(b.w, px.mul(0.5)), w = thick.add(px.mul(0.6));
   m.positionNode = q.add(normalize(cross(run, to).add(vec3(1e-5, 0, 0))).mul(w).mul(positionGeometry.y));
-  const lit = g.sky.key.mul(0.005).add(g.sky.clear(vec3(0.01, 1, 0.01)).mul(0.012));
-  m.colorNode = vec4(lit, varying(b.w.div(w).mul(smoothstep(320, 200, d))));
+  const lit = g.sky.key.mul(0.005).add(g.sky.clear(vec3(0.01, 1, 0.01)).mul(0.012)), off = abs(varying(positionGeometry.y)).mul(varying(w));
+  m.colorNode = vec4(lit, clamp(varying(thick).sub(off).div(varying(px)).add(0.5), 0, 1).mul(varying(b.w.div(thick).mul(smoothstep(320, 200, d)))));
   const mesh = still(geo, m);
   mesh.renderOrder = 5;
   return mesh;

@@ -137,8 +137,9 @@ function normals(h: Float32Array, n: number, cell: number, sky: ImageData | null
 
 /** One close-up layer at a place: relative colour (1 = none) and tilt, looked up on the plane that faces the surface. */
 export function sampleLayer(layers: Layers, uv: N, id: N): { tint: N; relief: N } {
-  const a = texture(layers.albedo, uv).depth(id).rgb;
-  const r = texture(layers.relief, uv).depth(id).rgb;
+  const k = int(id).toVar(); // held as a whole number: read twice, WebGPU was given it once as a float
+  const a = texture(layers.albedo, uv).depth(k).rgb;
+  const r = texture(layers.relief, uv).depth(k).rgb;
   return { tint: a.mul(a).mul(4), relief: vec3(r.xy.mul(2).sub(1), r.z) };
 }
 
