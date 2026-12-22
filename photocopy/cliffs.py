@@ -65,7 +65,7 @@ def over_sheet(w, a: np.ndarray | None) -> np.ndarray | None:
 def sharpen(w) -> None:
     """Undo what a coarse survey does to a cliff. Its points straddle the drop, so the face comes out as a ramp as wide as they
     are far apart. Where the ramp is that steep, most of the drop is given back to its middle; long even slopes stay as they are."""
-    done = False
+    done, was = False, ground(w, WIDE)
     for r in SHEETS:
         g, h, nat = grid(w, r), ground(w, r), w.data["sheet"]["native"] if r == WIDE else w.data["native"][r]
         if np.median(nat) < 3 or g.cell > 1.2 * np.max(nat):
@@ -100,6 +100,8 @@ def sharpen(w) -> None:
                 h = _out_to_sea(w, r, h, ndimage.binary_dilation(c > .3, iterations=2), float(n))
         put(w, r, h)
     if done:
+        # the middle ring moves with the sheet that lies on it
+        w.ground[1] = (w.ground[1] + under_sheet(w, ground(w, WIDE) - was, "mean")).astype(np.float32)
         w.note("cliffs", "inferred", "", "the survey's points are too far apart to show a face; steep drops were given back their edge, within its own error")
 
 
@@ -110,6 +112,13 @@ def _out_to_sea(w, r, h: np.ndarray, face: np.ndarray, n: float) -> np.ndarray:
     if sea is None or not sea.any() or not face.any():
         return h
     level = -w.origin_elevation
+    # a slot in the coast narrower than the survey can see is a crack in the face, not a cove
+    low = sea | sand
+    wide = ndimage.distance_transform_edt(ndimage.distance_transform_edt(low) * g.cell < .3 * n) * g.cell < .3 * n + g.cell
+    slot = low & ~wide & (ndimage.distance_transform_edt(~face) * g.cell < 3 * n)
+    if slot.any():
+        sea, sand = sea & ~slot, sand & ~slot
+        w.data["sea"][r], w.data["sand"][r] = sea, sand
     out = ndimage.distance_transform_edt(~sea) * g.cell
     off = ndimage.distance_transform_edt(~face) * g.cell
     cover = over_sheet(w, w.data["covers"][1]) if r == WIDE else w.data["covers"][r]
@@ -181,8 +190,8 @@ def find(w) -> None:
             no |= ndimage.uniform_filter((cov == 50).astype(np.float32), max(3, int(40 / g.cell) | 1)) > .35
         scope = w.data["near" if r == 0 else "mid"]
         near = [(q.geom.buffer(surface.width_of(q) / 2 + 1.5), 1) for q in scope.get("segment", []) if q.props.get("class") in surface.CARRIAGE and q.props.get("subtype") == "road" and not surface.raised(q)]
-        near += [(q.geom.buffer(2), 1) for q in scope.get("building", [])]
         no |= surface.rasterize(near, g) > 0
+        no |= (surface.rasterize([(q.geom.buffer(2), 1) for q in scope.get("building", [])], g) > 0) & (s < 2)
         if sand is not None:
             no |= sand & (s < .8)
         leaf = w.data.get("canopy") or [None] * 2  # woods hold on to very steep ground, and hide what is under them
@@ -202,7 +211,7 @@ def find(w) -> None:
         t = np.clip((s - STEEP[0]) / (STEEP[1] - STEEP[0]), 0, 1)
         t = np.where(ndimage.binary_dilation(m, iterations=1) & ~no, np.maximum(t * t * (3 - 2 * t), shelf * .7), 0)
         w.data["cliff"][r] = m & (t > .3)
-        w.data["cliff_steep"][r] = ndimage.gaussian_filter(t.astype(np.float32), .7)
+        w.data["cliff_steep"][r] = np.maximum(ndimage.gaussian_filter(t.astype(np.float32), .7), t.astype(np.float32))  # a sheer wall may be one cell wide
     w.data["cliff"][1] = under_sheet(w, w.data["cliff"][WIDE], "mean") > .4
 
 
@@ -476,13 +485,16 @@ def _tile(w, r, rock: Rock, tint, x0: float, z0: float, side: float, v: float, l
     t = (np.arange(-1, n + 2)) * v
     X, Z = np.meshgrid(x0 + t, z0 + t, indexing="ij")
     S = g.sample(steep, X, Z)
-    if S.max() < .25:
+    if S.max() < .25 and (look["bare"] is None or g.sample(look["bare"], X, Z).max() < .5):
         return None
     s = max(.8, .35 * v / g.cell, .55 * look["native"] / g.cell if look["native"] < 3 else 0)  # the survey's own steps are not the rock's (and sharpen() left none)
     H = _smooth(w, r, s)
     h = g.sample(H, X, Z, 3 if g.cell > v else 1)
     gx, gz = np.gradient(h, v)
     near = ndimage.maximum_filter(S, max(3, int(3 / v) | 1)) > .05
+    T = None if look["bare"] is None else g.sample(look["bare"], X, Z)
+    if T is not None:
+        near |= T > .05
     lo, hi = h[near].min() - 1.5 * v - .8, h[near].max() + 1.5 + 1.5 * v
     y0 = math.floor(lo / v) * v
     m = int(math.ceil((hi - y0) / v)) + 1
@@ -503,7 +515,7 @@ def _tile(w, r, rock: Rock, tint, x0: float, z0: float, side: float, v: float, l
     cap = ndimage.maximum_filter(h, max(3, int(round(2.4 / v)) * 2 + 1))[I[0], I[2]]
     worn = np.clip((cap - py) / 2.2, 0, 1)  # weather rounds the brink
     out = out * (.3 + .7 * worn) + .3 * (1 - worn)
-    f[I] = b[I] - np.maximum(out, .12) * keep + (1 - keep) * (.45 + .3 * v)
+    f[I] = b[I] - np.maximum(out, .12) * keep + (1 - keep) * (.45 + .3 * v if T is None else np.where(T[I[0], I[2]] > .5, .03, .45 + .3 * v))
     # it grows outward, never up: nothing stands above the ground behind the brink
     f[I] = np.maximum(f[I], py - cap - .10 + .35 * np.clip(deep, 0, 1))
     got = _nets(f)
@@ -512,7 +524,7 @@ def _tile(w, r, rock: Rock, tint, x0: float, z0: float, side: float, v: float, l
     P, Q = got
     # only what shows: nothing sunk in the ground
     cell = np.clip(np.rint(P).astype(int), 0, np.array(f.shape) - 1)
-    shown = keep_at = np.clip((ndimage.map_coordinates(S, [P[:, 0], P[:, 2]], order=1) - .10) / .15, 0, 1)
+    shown = keep_at = np.clip((ndimage.map_coordinates(S if T is None else np.maximum(S, T), [P[:, 0], P[:, 2]], order=1) - .10) / .15, 0, 1)
     Q = Q[(keep_at[Q] > 0).any(1)]
     if not len(Q):
         return None
@@ -578,6 +590,10 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look):
         weed = np.clip(1 - np.abs(d - .5) / .9, 0, 1) * .5
         c *= (1 - .52 * wet)[:, None]
         c = c * (1 - weed[:, None]) + np.array([.035, .040, .022]) * weed[:, None]
+    if look["bare"] is not None:  # past the face it is only the ground again
+        rock_ = np.clip(g.sample(look["steep"], x, z) * 2.5 - .25, 0, 1)[:, None]
+        c = c * rock_ + np.stack([look["land_grid"].sample(look["land"][..., k], x, z) for k in range(3)], 1) * (1 - rock_)
+        deep = deep * rock_[:, 0]
     return np.clip(c, .008, .85), np.clip(1 - .6 * deep, .3, 1)
 
 
@@ -590,6 +606,19 @@ def skin(w, log=None) -> None:
     b = _bedded(w)
     seed = int(abs(w.frame.lat * 1e4) * 7 + abs(w.frame.lon * 1e4) * 13) % 100003
     rock = w.data["rock"] = Rock(seed, b)
+    a = w.ground[0]
+    below = a < ndimage.maximum_filter(a, 3) - 1.2  # the brink itself stays, or there would be a slot behind the skin
+    w.data["under"][0] = np.where((w.data["cliff_steep"][0] > .55) & below, ndimage.grey_erosion(a, (3, 3)) - .3, a - .12 * w.data["cliff_steep"][0]).astype(np.float32)
+    # the middle ring's own cells are far wider than a face: keep it clear behind
+    a, q = w.ground[1], w.data["sheet"]
+    near = ndimage.binary_dilation(under_sheet(w, w.data["cliff_steep"][WIDE]) > .4, iterations=1)
+    low = under_sheet(w, ndimage.minimum_filter(q["ground"], 5), "min")
+    inside = ndimage.binary_erosion(under_sheet(w, np.ones_like(face[WIDE])))
+    w.data["under"][1] = np.where(near & inside, np.minimum(a, low) - .5, a).astype(np.float32)
+    # where that leaves the ground short of what it was, the skin runs on over it
+    q, g1 = w.data["sheet"], w.grids[1]
+    x, z = q["grid"].centres()
+    bare = ndimage.binary_dilation(q["ground"] - g1.sample(w.data["under"][1], x, z) > .12, iterations=2) & ndimage.binary_dilation(face[WIDE], iterations=12)
     jobs = []
     g0 = w.grids[0]
     for r, side in ((0, 48.0), (WIDE, 128.0)):
@@ -597,7 +626,7 @@ def skin(w, log=None) -> None:
         k = int(round(side / g.cell))
         n = g.n // k
         gy, gx = np.gradient(_smooth(w, r, 1), g.cell)
-        area = np.where(m, np.sqrt(1 + gx * gx + gy * gy), 0)[:n * k, :n * k].reshape(n, k, n, k).sum((1, 3)) * g.cell**2
+        area = np.where(m | bare if r == WIDE else m, np.sqrt(1 + gx * gx + gy * gy), 0)[:n * k, :n * k].reshape(n, k, n, k).sum((1, 3)) * g.cell**2
         for j, i in np.argwhere(area > 0):
             x0, z0 = g.cx - g.half + i * side, g.cz - g.half + j * side
             cx, cz = x0 + side / 2, z0 + side / 2
@@ -625,12 +654,13 @@ def skin(w, log=None) -> None:
             c, cls = c[::2, ::2], cls[::2, ::2]
         gr = np.isin(cls, (surface.GRASS, surface.SCRUB, surface.FOREST)) & (c[..., 1] > c[..., 0] * .98)
         native = float(np.median(w.data["sheet"]["native"] if r == WIDE else w.data["native"][0]))
-        looks[r] = dict(grid=g, native=native, top=_most(ground(w, r), max(3, int(26 / g.cell) | 1)), sea=-w.origin_elevation if w.data.get("ocean") else None, green=np.median(c[gr], 0) if gr.mean() > .01 else None,
+        looks[r] = dict(bare=None, steep=w.data["cliff_steep"][r], land=c, land_grid=w.grids[q], grid=g, native=native, top=_most(ground(w, r), max(3, int(26 / g.cell) | 1)), sea=-w.origin_elevation if w.data.get("ocean") else None, green=np.median(c[gr], 0) if gr.mean() > .01 else None,
                         loose=1.0 + .6 * float(np.clip((native - 2) / 4, 0, 1)))
     tint = _tint(w, 0 if face[0].any() else 1, b)
     beds = _layers(w)
     for q in looks.values():
         q["layers"] = beds
+    looks[WIDE]["bare"] = bare.astype(np.float32)
 
     def one(q):
         (r, x0, z0, side, _, _), v = q
@@ -646,15 +676,6 @@ def skin(w, log=None) -> None:
     with ThreadPoolExecutor(4) as ex:
         w.data["cliffs"] = [q for q in ex.map(one, zip(jobs, v)) if q is not None]
     _cache.clear()
-    a = w.ground[0]
-    below = a < ndimage.maximum_filter(a, 3) - 1.2  # the brink itself stays, or there would be a slot behind the skin
-    w.data["under"][0] = np.where((w.data["cliff_steep"][0] > .55) & below, ndimage.grey_erosion(a, (3, 3)) - .3, a - .12 * w.data["cliff_steep"][0]).astype(np.float32)
-    # the middle ring's own cells are far wider than a face: keep it clear behind
-    a, q = w.ground[1], w.data["sheet"]
-    near = ndimage.binary_dilation(under_sheet(w, w.data["cliff_steep"][WIDE]) > .4, iterations=1)
-    low = under_sheet(w, ndimage.minimum_filter(q["ground"], 5), "min")
-    inside = ndimage.binary_erosion(under_sheet(w, np.ones_like(face[WIDE])))
-    w.data["under"][1] = np.where(near & inside, np.minimum(a, low) - .5, a).astype(np.float32)
     n = sum(len(q[4]) for q in w.data["cliffs"])
     w.note("rock faces", "invented", "", f"{n:,} pieces of ledge and crack grown out of the surveyed slope, a few metres at most; which way the rock is bedded is a guess from the ground above it")
     if log:
