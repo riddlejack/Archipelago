@@ -324,17 +324,19 @@ export function grow(kind: Species, seed: number, out: Float32Array, at: number)
   }
 }
 
-/** How many trees stand in a grove, and how much broader it is than one of them. */
-export const STAND = 7, GROVE = 2.6;
+/** How many trees stand in a grove, and how much broader it is than one of them: more of the slender ones. */
+export const stand = (sp: Species): { many: number; wide: number } => (sp.r / sp.h < 0.22 ? { many: 19, wide: 4.2 } : { many: 7, wide: 2.6 });
 /**
  * A clump of one kind's specimens written as if it were one tree, for woods too far off to count the trees in: the same
- * number of sprays shared among seven, their trunks as its limbs. `from` says where the specimens begin.
+ * number of sprays shared among them, their trunks as its limbs. `from` says where the specimens begin.
  */
 export function grove(sp: Species, from: number[], out: Float32Array, at: number): void {
+  const { many: STAND, wide: GROVE } = stand(sp);
   const r = mulberry(sp.id * 31 + 3), s0 = Math.cbrt(sp.h * sp.r * sp.r), sg = Math.cbrt(sp.h * (sp.r * GROVE) ** 2), n = Math.floor(sp.cards / STAND), big = STAND ** 0.44;
   const open = (v: number): V3 => { const a = Math.floor(v / 65536), b = Math.floor((v - a * 65536) / 256); return [a / 255, b / 255, (v - a * 65536 - b * 256) / 255]; };
   for (let j = 0; j < STAND; j++) {
-    const src = from[j % 2 ? 1 : from.length - 1], a = ((j - 1) / (STAND - 1)) * 6.283 + (r() - 0.5) * 0.6, q = j ? sp.r * 1.66 * (0.86 + 0.28 * r()) : 0, ox = Math.cos(a) * q, oz = Math.sin(a) * q;
+    const src = from[j % 2 ? 1 : from.length - 1], outer = j > 6 ? 2 : j ? 1 : 0;
+    const a = ((outer > 1 ? j - 7 + 0.5 : j - 1) / (outer > 1 ? 12 : 6)) * 6.283 + (r() - 0.5) * (0.6 / Math.max(1, outer)), q = sp.r * 1.62 * outer * (0.88 + 0.24 * r()), ox = Math.cos(a) * q, oz = Math.sin(a) * q;
     const tall = j === 1 ? 1 : 0.74 + 0.25 * r(), wide = 0.92 + 0.26 * r(), turn = r() * 6.283, cs = Math.cos(turn), sn = Math.sin(turn), k = (Math.cbrt(tall * wide * wide) * s0) / sg;
     const spin = (x: number, y: number, z: number): V3 => [x * cs - z * sn, y, x * sn + z * cs];
     const dirOf = (v: number) => { const d = open(v); return packDir(spin(d[0] * 2 - 1, d[1] * 2 - 1, d[2] * 2 - 1)); };
@@ -351,7 +353,7 @@ export function grove(sp: Species, from: number[], out: Float32Array, at: number
     };
     if (!j) for (let i = 0; i < RINGS; i++) ring(TRUNK_AT + i * RING_TEXELS, TRUNK_AT + i * RING_TEXELS);
     else for (let i = 0; i < LRINGS; i++) ring(TRUNK_AT + Math.round((i * (RINGS - 1)) / (LRINGS - 1)) * RING_TEXELS, LIMB_AT + ((j - 1) * LRINGS + i) * RING_TEXELS);
-    for (let l = 0; l < 8; l++) for (let i = 0; i < LRINGS; i++) ring(LIMB_AT + (l * LRINGS + i) * RING_TEXELS, LIMB_AT + ((STAND - 1 + l * STAND + j) * LRINGS + i) * RING_TEXELS);
+    for (let l = 0; l < Math.floor((LIMBS + 1) / STAND) - 1; l++) for (let i = 0; i < LRINGS; i++) ring(LIMB_AT + (l * LRINGS + i) * RING_TEXELS, LIMB_AT + ((STAND - 1 + l * STAND + j) * LRINGS + i) * RING_TEXELS);
   }
 }
 

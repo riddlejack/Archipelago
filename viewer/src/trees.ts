@@ -18,7 +18,7 @@ import {
 import type { Source, WorldDoc } from './load';
 import { mulberry, noiseTexture } from './noise';
 import type { Sky } from './sky';
-import { CARDS, CARD_TEXELS, GROVE, KINDS, LIMBS, LIMB_AT, LRINGS, RINGS, RING_TEXELS, SPECIES, STAND, TEXELS, TRUNK_AT, bared, grove, grow, season, turning, type Species } from './tree-grow';
+import { CARDS, CARD_TEXELS, KINDS, LIMBS, LIMB_AT, LRINGS, RINGS, RING_TEXELS, SPECIES, TEXELS, TRUNK_AT, bared, grove, grow, season, stand, turning, type Species } from './tree-grow';
 import { SHEET, leafSheet } from './tree-sheet';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -162,7 +162,7 @@ export class Trees {
     const total = HEAD + this.present.length * ROWS * TEXELS, w = new Float32Array(WIDE * Math.ceil(total / WIDE) * 4);
     this.present.forEach((id, i) => {
       const sp = this.sorts[id];
-      w.set([sp.r, sp.h, sp.cards, sp.form === 'palm' ? 1 : 0, ...sp.bark[0], sp.skin, ...sp.bark[1], sp.through, sp.gloss, sp.base, sp === SPECIES[id] ? 0 : 1, 0], i * 16);
+      w.set([sp.r, sp.h, sp.cards, sp.form === 'palm' ? 1 : 0, ...sp.bark[0], sp.skin, ...sp.bark[1], sp.through, sp.gloss, sp.base, sp === SPECIES[id] ? 0 : 1, stand(sp).wide], i * 16);
       for (let v = 0; v < VARS; v++) grow(sp, v, w, HEAD + (i * ROWS + v) * TEXELS);
       if (groves(sp)) grove(sp, [0, 1, 2].map((v) => HEAD + (i * ROWS + v) * TEXELS), w, HEAD + (i * ROWS + VARS) * TEXELS);
     });
@@ -337,7 +337,7 @@ export class Trees {
     for (let v = 0; v < ROWS; v++) for (let c = 0; c < COLS; c++) for (const side of [0, 1]) shots.push(v, c, side);
     const shotAttr = new THREE.InstancedBufferAttribute(new Float32Array(shots), 3);
 
-    const broad = (slot: N): N => { const h = this.at(slot.div(ROWS).mul(4)).toVar(); return vec4(h.x.mul(select(slot.mod(ROWS).equal(VARS), GROVE, 1)), h.yzw); };
+    const broad = (slot: N): N => { const h = this.at(slot.div(ROWS).mul(4)).toVar(); return vec4(h.x.mul(select(slot.mod(ROWS).equal(VARS), this.at(slot.div(ROWS).mul(4).add(3)).w, 1)), h.yzw); };
     const stage = (p: N, slot: N, sh: N): { pos: N; q: N } => {
       const h = broad(slot), above = step(ROUND - 0.5, sh.y), az = mix(sh.y.div(ROUND), sh.y.sub(ROUND).div(ABOVE), above).mul(6.283185), el = above.mul(TILT);
       const fx = sin(az), fz = cos(az), q = p.sub(vec3(0, h.y.mul(0.5), 0));
@@ -569,8 +569,8 @@ const wants = (all: number, s: number, d: number, full: number) => all * Math.mi
 
 const groves = (sp: Species) => SPECIES[sp.id].cards >= 1200; // small things need none
 
-type Records = { grove: Uint8Array; n: number; xyz: Float32Array; h: Float32Array; r: Float32Array; kind: Uint8Array; seed: Uint8Array; rgb: Float32Array };
-const blank = (n: number): Records => ({ n, grove: new Uint8Array(n), xyz: new Float32Array(n * 3), h: new Float32Array(n), r: new Float32Array(n), kind: new Uint8Array(n), seed: new Uint8Array(n), rgb: new Float32Array(n * 3) });
+type Records = { grove: Uint8Array; apart: Uint8Array; snow: Uint8Array; n: number; xyz: Float32Array; h: Float32Array; r: Float32Array; kind: Uint8Array; seed: Uint8Array; rgb: Float32Array };
+const blank = (n: number): Records => ({ n, grove: new Uint8Array(n), apart: new Uint8Array(n), snow: new Uint8Array(n), xyz: new Float32Array(n * 3), h: new Float32Array(n), r: new Float32Array(n), kind: new Uint8Array(n), seed: new Uint8Array(n), rgb: new Float32Array(n * 3) });
 
 function read(raw: ArrayBuffer, n: number): Records {
   const f = new Float32Array(raw), b = new Uint8Array(raw), t = blank(n);
@@ -582,6 +582,8 @@ function read(raw: ArrayBuffer, n: number): Records {
     t.r[i] = b[o + 13] / 20;
     t.kind[i] = Math.min(b[o + 14], KINDS - 1);
     t.seed[i] = b[o + 15];
+    t.apart[i] = b[o + 19] & 127;
+    t.snow[i] = b[o + 19] >> 7;
   }
   return t;
 }
@@ -591,31 +593,35 @@ const BINS = 1 << 18;
 const bin = (x: number, z: number, s: number) => ((Math.imul(Math.floor(x / s), 73856093) ^ Math.imul(Math.floor(z / s), 19349663)) >>> 0) % BINS;
 
 /**
- * Far from where the photo was taken one record stands for all the canopy round it, and its crown says how much. Where that
- * is more than a tree of its kind could carry it becomes several, on the slope its neighbours stand on, some of them of the
- * neighbours' kinds: as many as `most` allows, the nearest served first, and broader crowns for what is left over.
+ * Far from where the photo was taken one record stands for a patch of canopy, and says how far it is to the next. The patch
+ * is drawn as one tree while one fills it, then as a few on the slope its neighbours stand on, some of them of the
+ * neighbours' kinds, and from there on as one picture of a whole grove, as broad as the patch and a little over.
  */
 function part(t: Records, most: number): Records {
-  const many = new Float32Array(t.n), S = 45;
-  let sum = 0;
-  const reach = (i: number) => Math.hypot(t.xyz[i * 3], t.xyz[i * 3 + 2]);
-  for (let i = 0; i < t.n; i++) { const sp = SPECIES[t.kind[i]]; many[i] = (t.r[i] / (t.h[i] * (sp.r / sp.h))) ** 2 * 0.9; if (many[i] < 1.9) many[i] = 1; }
-  // far off, where nobody could count the trees, a grove at a time: a few large pictures close a slope that many small ones would not
-  let whole = 4000, each = STAND * 1.35;
-  const inGroves = (i: number) => groves(SPECIES[t.kind[i]]) && many[i] > STAND * 0.45 && reach(i) > 700;
-  const share = (i: number) => (inGroves(i) ? Math.max(1, Math.min(6, Math.round(many[i] / each))) : Math.max(1, Math.round(Math.min(many[i], 14) * Math.min(1, whole / Math.max(1, reach(i))))));
-  for (let k = 0; ; k++) { sum = 0; for (let i = 0; i < t.n; i++) sum += share(i); if (sum <= most || k > 14) break; whole *= 0.75; each = Math.min(STAND * 2.6, each * 1.1); }
+  const S = 45, crown = (i: number) => t.h[i] * (SPECIES[t.kind[i]].r / SPECIES[t.kind[i]].h);
+  const patch = (i: number) => t.apart[i] || (t.r[i] > 2.2 * crown(i) ? t.r[i] * 1.77 : 0); // a world made before records said so
+  let few = 5, sum = 0;
+  const inGroves = (i: number, p: number) => groves(SPECIES[t.kind[i]]) && p * 0.72 > crown(i) * stand(SPECIES[t.kind[i]]).wide * 0.72;
+  const share = (i: number) => {
+    const p = patch(i);
+    if (!p) return 1;
+    if (inGroves(i, p)) return Math.max(1, Math.min(few - 1, Math.round((p * 0.72 / (crown(i) * stand(SPECIES[t.kind[i]]).wide * 1.6)) ** 2)));
+    return Math.max(1, Math.min(few, Math.round((p / (2.3 * crown(i))) ** 2)));
+  };
+  for (; ; few--) { sum = 0; for (let i = 0; i < t.n; i++) sum += share(i); if (sum <= most || few < 3) break; }
   const head = new Int32Array(BINS).fill(-1), next = new Int32Array(t.n), out = blank(sum), r = mulberry(21);
   for (let i = 0; i < t.n; i++) { const b = bin(t.xyz[i * 3], t.xyz[i * 3 + 2], S); next[i] = head[b]; head[b] = i; }
   let o = 0;
   const put = (x: number, y: number, z: number, h: number, rr: number, kind: number, seed: number, from: number, grove = 0) => {
-    out.xyz[o * 3] = x; out.xyz[o * 3 + 1] = y; out.xyz[o * 3 + 2] = z; out.h[o] = h; out.r[o] = rr; out.kind[o] = kind; out.seed[o] = seed; out.grove[o] = grove;
+    out.xyz[o * 3] = x; out.xyz[o * 3 + 1] = y; out.xyz[o * 3 + 2] = z; out.h[o] = h; out.r[o] = rr; out.kind[o] = kind; out.seed[o] = seed; out.grove[o] = grove; out.snow[o] = t.snow[from];
     for (let c = 0; c < 3; c++) out.rgb[o * 3 + c] = t.rgb[from * 3 + c];
     o++;
   };
   for (let i = 0; i < t.n; i++) {
-    const g = inGroves(i), k = share(i), x = t.xyz[i * 3], y = t.xyz[i * 3 + 1], z = t.xyz[i * 3 + 2];
-    if (k < 2 && !g) { put(x, y, z, t.h[i], many[i] > 1 ? Math.min(t.r[i], (t.r[i] / Math.sqrt(many[i])) * 1.7) : t.r[i], t.kind[i], t.seed[i], i); continue; }
+    const p = patch(i), k = share(i), x = t.xyz[i * 3], y = t.xyz[i * 3 + 1], z = t.xyz[i * 3 + 2], c0 = crown(i);
+    if (!p) { put(x, y, z, t.h[i], t.r[i], t.kind[i], t.seed[i], i); continue; }
+    const g = inGroves(i, p), each = p / Math.sqrt(k);
+    if (k < 2) { put(x, y, z, t.h[i], g ? each * 0.72 : Math.min(c0 * 1.35, Math.max(c0 * 0.85, each * 0.62)), t.kind[i], t.seed[i], i, g ? 1 : 0); continue; }
     // the lie of the land, from the feet of the trees around
     let xx = 60, zz = 60, xz = 0, xy = 0, zy = 0, seen = 0, low = y, high = y;
     const near: number[] = [i];
@@ -627,13 +633,11 @@ function part(t: Records, most: number): Records {
       near.push(j); seen++; low = Math.min(low, y + dy); high = Math.max(high, y + dy);
     }
     const det = xx * zz - xz * xz, gx = (xy * zz - zy * xz) / det, gz = (zy * xx - xy * xz) / det, turn = r() * 6.28;
-    const spare = Math.min(1.7, Math.max(0.8, Math.sqrt(many[i] / (g ? k * STAND : k))));
     for (let c = 0; c < k; c++) {
-      const a = turn + c * 2.39996, q = c ? t.r[i] * Math.sqrt((c + r() * 0.8) / k) * 1.12 : 0, dx = Math.cos(a) * q, dz = Math.sin(a) * q;
-      const from = c && r() < 0.35 ? near[Math.floor(r() * near.length)] : i, sp = SPECIES[t.kind[from]], h = (from === i ? t.h[i] : Math.min(t.h[from], t.h[i] * 1.15)) * (0.74 + 0.36 * r());
-      const grove = g && groves(sp), rr = h * (sp.r / sp.h) * spare * (0.82 + 0.36 * r()) * (grove ? GROVE : 1);
-      // a grove on a slope is let into it, so that its lower side does not hang
-      put(x + dx, Math.min(high, Math.max(low, y + gx * dx + gz * dz)) - (grove ? Math.min(h * 0.25, Math.hypot(gx, gz) * rr * 0.45) : 0), z + dz, h, rr, t.kind[from], Math.floor(r() * 256), i, grove ? 1 : 0);
+      const a = turn + c * 2.39996, q = p * 0.56 * Math.sqrt((c + 0.3 + r() * 0.6) / k), dx = Math.cos(a) * q, dz = Math.sin(a) * q;
+      const from = c && r() < 0.35 ? near[Math.floor(r() * near.length)] : i, sp = SPECIES[t.kind[from]], h = (from === i ? t.h[i] : Math.min(t.h[from], t.h[i] * 1.15)) * (0.78 + 0.30 * r());
+      const own = h * (sp.r / sp.h), grove = g && groves(sp), rr = (grove ? each * 0.72 : Math.min(own * 1.35, Math.max(own * 0.85, each * 0.62))) * (0.86 + 0.28 * r());
+      put(x + dx, Math.min(high, Math.max(low, y + gx * dx + gz * dz)), z + dz, h, rr, t.kind[from], Math.floor(r() * 256), i, grove ? 1 : 0);
     }
   }
   return out;

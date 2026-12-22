@@ -57,6 +57,8 @@ def growing(w: World, W: Writer, doc: dict) -> None:
         rec["p"] = T[:, :3]
         rec["a"] = np.column_stack([np.clip(T[:, 3] * 3, 1, 255), np.clip(T[:, 4] * 20, 1, 255), T[:, 5], rng.integers(0, 256, len(T))]).astype(np.uint8)
         rec["c"][:, :3] = srgb8(T[:, 6:9])
+        if T.shape[1] > 9:  # how far a far one stands from the next, metres, and 128 if snow lies under it
+            rec["c"][:, 3] = np.clip(np.rint(T[:, 9]), 0, 127) + 128 * (T[:, 10] > 0)
         for m in w.data.get("gone", {}).values():
             rec["a"][m["trees"], 0] = 0
         # nearest first, so a device with less to spend can stop early
