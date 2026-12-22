@@ -137,6 +137,27 @@ export class PhotoLayer {
     })();
   }
 
+  graded(): number[] {
+    return [...this.gain, ...this.lift].flatMap((u) => u.value.toArray());
+  }
+
+  regrade(v: number[]): void {
+    [...this.gain, ...this.lift].forEach((u, i) => u.value.fromArray(v, i * 3));
+  }
+
+  /** How much brighter the photo is than the world, as light on the sensor: the ground decides, the sky has a say. */
+  brighter(world: Uint8Array, isSky: Uint8Array, photo: Uint8ClampedArray): number {
+    const lin = (v: number) => (v / 255) ** 2.2, mid = (im: ArrayLike<number>, s: number) => {
+      const a: number[] = [];
+      for (let i = 0; i < isSky.length; i++) if ((isSky[i] ? 1 : 0) === s) a.push(0.2126 * lin(im[i * 4]) + 0.7152 * lin(im[i * 4 + 1]) + 0.0722 * lin(im[i * 4 + 2]));
+      a.sort((x, y) => x - y);
+      return { n: a.length, v: Math.max(0.004, a[a.length >> 1] ?? 0.2) };
+    };
+    let sum = 0, w = 0;
+    for (const s of [0, 1]) { const a = mid(world, s), b = mid(photo, s), k = a.n * (s ? 0.6 : 1); if (a.n > isSky.length * 0.04) { sum += Math.log(b.v / a.v) * k; w += k; } }
+    return w ? Math.exp(sum / w) : 1;
+  }
+
   /** Lean the world's light and warmth toward the photo's, ground and sky apart, from small copies of both seen from the same spot. */
   fit(world: Uint8Array, isSky: Uint8Array, photo: Uint8ClampedArray): void {
     const hold = (v: number, r: number) => Math.min(1 + r, Math.max(1 / (1 + r), v));
@@ -152,10 +173,10 @@ export class PhotoLayer {
       if (lum[0].length < isSky.length * 0.04) continue;
       const [u, v] = lum.map((a) => a.sort((x, y) => x - y)), q = (a: number[], f: number) => a[Math.floor((a.length - 1) * f)];
       // tone: the spread and the middle; a print is never far off, and what is far off is a different thing in view
-      const g = hold((q(v, 0.85) - q(v, 0.15) + 0.1) / (q(u, 0.85) - q(u, 0.15) + 0.1), 0.22), l = Math.min(0.09, Math.max(-0.09, q(v, 0.5) - q(u, 0.5) * g));
+      const g = hold((q(v, 0.85) - q(v, 0.15) + 0.1) / (q(u, 0.85) - q(u, 0.15) + 0.1), s ? 0.1 : 0.2), l = Math.min(0.06, Math.max(-0.06, q(v, 0.5) - q(u, 0.5) * g));
       // warmth: the balance of the channels, with brightness taken out
       const [a, b] = sum.map((c) => c.map((x) => x / (c[0] + c[1] + c[2] + 1e-6)));
-      this.gain[s].value.set(...([0, 1, 2].map((c) => g * hold((b[c] + 0.02) / (a[c] + 0.02), 0.09)) as [number, number, number]));
+      this.gain[s].value.set(...([0, 1, 2].map((c) => g * hold((b[c] + 0.02) / (a[c] + 0.02), 0.06)) as [number, number, number]));
       this.lift[s].value.set(l, l, l);
     }
   }

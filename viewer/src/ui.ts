@@ -50,12 +50,13 @@ export class Ui {
   private readonly buttons = new Map<string, HTMLButtonElement>();
   private toastAt = 0;
 
-  constructor(readonly doc: WorldDoc, readonly on: Handlers, url: (f: string) => string) {
+  constructor(readonly doc: WorldDoc, readonly on: Handlers, url: (f: string) => string, back: string | null = null) {
     document.body.append(this.over, this.root);
     const place = [doc.place.locality ?? doc.place.county, doc.place.region, doc.place.country].filter((v, i, a) => v && a.indexOf(v) === i).join(', ');
     const head = h('<header><h1></h1><p></p></header>');
     head.querySelector('h1')!.textContent = doc.title ?? doc.place.locality ?? 'Somewhere real';
     head.querySelector('p')!.textContent = place === doc.title ? '' : place;
+    if (back) { const a = h('<a class="back">All places</a>') as HTMLAnchorElement; a.href = back; head.append(a); }
     this.dock = h('<div class="dock"></div>');
     this.strip = h('<div class="strip"></div>');
     for (const d of doc.photos) {

@@ -128,12 +128,16 @@ def _solve(w, path: Path, a):
         vfov = math.degrees(2 * math.atan(s.height * k / 2 / ((a.f35 or _f35(path)) / photo.DIAGONAL_35 * math.hypot(ow, oh))))
     mask = lambda f: None if not f else np.asarray(Image.open(f).convert("L").resize(im.size)) > 127
     pins = _pins(w, a.pin or [], im.size)
-    fit = solve.solve(w, arr, vfov=vfov, fov_known=known, bearing=a.bearing if a.bearing is not None else s.bearing, accuracy=a.accuracy or min(max(s.accuracy_m or 8, 3), 60),
+    at = getattr(a, "at", None) or ((s.lat, s.lon) if s.lat is not None else (w.frame.lat, w.frame.lon))
+    at = tuple(float(v) for v in w.frame.xz(*at))
+    if math.hypot(*at) > 3500:
+        sys.exit(f"{path.name} was taken {math.hypot(*at) / 1000:.1f} km from the middle of this world; make it one of its own")
+    fit = solve.solve(w, arr, at=at, vfov=vfov, fov_known=known, bearing=a.bearing if a.bearing is not None else s.bearing, accuracy=a.accuracy or min(max(s.accuracy_m or 8, 3), 60),
                       eye=a.eye, sky=mask(a.sky), ignore=mask(a.ignore), pins=pins, lens=a.lens)
     ident = _ident(path)
     out = Path(a.out)
     Image.fromarray(solve.overlay(fit)).save(out / f"check-{ident}.jpg", quality=88)
-    d = shots.embed(out, im, fit, ident, title=a.title, when=s.utc, credit=a.credit, licence=a.licence, url=a.url, old=a.old)
+    d = shots.embed(out, im, fit, ident, title=a.title, when=s.utc or (json.loads((out / "world.json").read_text())["time"]["utc"] if a.fn is make else None), credit=a.credit, licence=a.licence, url=a.url, old=a.old)
     doc = json.loads((out / "world.json").read_text())
     doc["photos"] = [p for p in doc["photos"] if p.get("id") != ident] + [d]
     cover = shots.clouds(fit.debug["seen"]) if fit.debug.get("seen") is not None and len(doc["photos"]) == 1 else None
@@ -187,6 +191,54 @@ def add(a):
         _solve(w, Path(p), a)
 
 
+def album(a):
+    """A folder of photos into as few worlds as will hold them, each lined up from its own spot."""
+    import copy
+
+    from . import atlas, build, bundle, photo
+    shots, lost = [], []
+    for p in atlas.photos_in(a.photo):
+        try:
+            s = photo.read(p)
+        except OSError:
+            continue
+        s.path = p
+        (shots if s.lat is not None else lost).append(s)
+    if not shots:
+        sys.exit("none of these photos say where they were taken; give each its place with: make PHOTO --at LAT,LON")
+    groups = atlas.sort(shots)
+    print(f"{len(shots)} photos in {len(groups)} places" + (f"; {len(lost)} have no location and were left out: " + ", ".join(s.path.name for s in lost[:8]) if lost else ""))
+    a.out.mkdir(parents=True, exist_ok=True)
+    loose = []
+    for i, g in enumerate(groups):
+        la, lo = sum(s.lat for s in g) / len(g), sum(s.lon for s in g) / len(g)
+        g.sort(key=lambda s: s.utc or "")
+        out = a.out / f"{la:.4f}_{lo:.4f}".replace("-", "m").replace(".", "p")
+        print(f"\n[{i + 1} of {len(groups)}] {len(g)} photo{'s' if len(g) > 1 else ''} at {la:.5f},{lo:.5f}")
+        try:
+            if not (out / "build.pkl").is_file():
+                w = build.gather(la, lo, _local(la, lo, datetime.fromisoformat(g[0].utc) if g[0].utc else None), g[0].bearing if len(g) == 1 else None)
+                build.build(w)
+                bundle.write(w, out, w.place.get("locality") or w.place.get("county") or w.place.get("region") or "World")
+                save(w, out)
+            w = load(out)
+            have = {p["id"] for p in json.loads((out / "world.json").read_text())["photos"]}
+            for s in g:
+                if _ident(s.path) in have:
+                    continue
+                b = copy.copy(a)
+                b.out = out
+                if _solve(w, s.path, b).confidence in ("low", "none"):
+                    loose.append((out, s.path))
+        except Exception as e:  # one bad place should not cost the rest of the album
+            print(f"  left out: {type(e).__name__}: {e}")
+    if loose:
+        print("\nplaced only roughly; pin two landmarks in each to lock it:")
+        for out, p in loose:
+            print(f"  python -m photocopy add {out} {p} --pin \"Name=x,y\" --pin \"Name=x,y\"")
+    print(f"\nopen the map: python -m photocopy view {a.out}")
+
+
 def show_landmarks(a):
     w = load(a.world)
     for p in sorted(landmarks(w), key=lambda p: math.hypot(p["x"], p["z"])):
@@ -235,14 +287,21 @@ def main(argv=None):
     q = sub.add_parser("add", help="line more photos up with a world you built")
     q.add_argument("out", type=Path, metavar="WORLD")
     q.add_argument("photo", nargs="+")
+    q.add_argument("--at", type=_place, metavar="LAT,LON", help="where it was taken, if the photo does not say")
     camera_options(q)
     q.set_defaults(fn=add)
+
+    q = sub.add_parser("album", help="a folder of photos into a map of places to jump between")
+    q.add_argument("photo", nargs="+", type=Path, help="photos, or folders of them")
+    q.add_argument("--out", type=Path, default=Path("worlds"))
+    camera_options(q)
+    q.set_defaults(fn=album)
 
     q = sub.add_parser("landmarks", help="named things a photo can be pinned to")
     q.add_argument("world", type=Path)
     q.set_defaults(fn=show_landmarks)
 
-    q = sub.add_parser("view", help="open a world in the browser")
+    q = sub.add_parser("view", help="open a world, or a folder of worlds as a map")
     q.add_argument("world", type=Path)
     q.add_argument("--port", type=int, default=4173)
     q.set_defaults(fn=view)

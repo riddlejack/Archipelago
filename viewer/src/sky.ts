@@ -49,6 +49,8 @@ export class Sky {
   readonly groundColour = uniform(new THREE.Color(0.16, 0.15, 0.12));
   haze: number;
   exposure = 0.25;
+  /** How much longer or shorter the photo's own camera held its shutter open than this eye would. */
+  gain = 1;
   /** Daylight outside, 1 in full sun: how bright a room by a window is. */
   day = uniform(1).setGroup(renderGroup);
   /** 0 by day, 1 at night: what lamps and windows follow. */
@@ -128,7 +130,7 @@ export class Sky {
     let shape = big.mul(0.55).add(mid.mul(0.45));
     if (detail > 0) shape = shape.add(smoothNoise(q.div(2100).add(vec2(0.13, 0.71))).g.sub(0.5).mul(0.22));
     if (detail > 1) shape = shape.add(smoothNoise(q.div(620)).g.sub(0.5).mul(0.10)).add(smoothNoise(q.div(170)).g.sub(0.5).mul(0.035));
-    return clamp(shape.sub(this.floor).mul(3.4), 0, 1);
+    return clamp(shape.sub(this.floor).mul(2.6).add(0.04), 0, 1);
   }
 
   /** Low cloud seen toward d over radiance `back`: heaps on a level floor, found by sliding along the ray to where it meets them. */
@@ -147,8 +149,9 @@ export class Sky {
         const s = this.sunDir.xz.div(max(this.sunDir.y, 0.25)).toVar();
         // cloud that stands higher toward the sun shades what is behind it
         const sh = max(this.cloudDepth(p.add(s.mul(260)), 1).sub(h.mul(0.75)), 0).add(max(this.cloudDepth(p.add(s.mul(800)), 1).sub(h.mul(0.6)), 0).mul(0.8)).add(h.mul(0.55));
-        const lit = this.key.mul(0.30).mul(phase).mul(exp(sh.mul(-1.7)).mul(0.92).add(0.08)).add(amb.mul(mix(float(0.92), float(0.55), h)));
-        const a = oneMinus(exp(h.mul(-7))).toVar();
+        const lit = mix(this.key, vec3(dot(this.key, vec3(0.3333))), 0.35).mul(0.40).mul(phase).mul(exp(sh.mul(-1.7)).mul(0.92).add(0.08)).add(amb.mul(mix(float(0.92), float(0.55), h)));
+        // thin at the rim, solid within
+        const a = oneMinus(exp(h.mul(h).mul(-26).sub(h.mul(1.6)))).toVar();
         const trans = oneMinus(a);
         // edges glow where the sun is behind them
         const rim = a.mul(trans).mul(4).mul(pow(clamp(c0, 0, 1), 24)).mul(this.key).mul(0.7);
@@ -238,7 +241,7 @@ export class Sky {
     sky = (sky / ((H / 2) * W)) * 2 * Math.PI * (Math.PI / 2) * SUN;
     const E = this.sun.intensity * Math.max(0, this.sun.position.y) * 0.8 + sky + 0.012;
     this.day.value = Math.min(1.2, E / 17);
-    this.exposure = 0.30 * Math.pow(17 / E, 0.80);
+    this.exposure = 0.24 * this.gain * Math.pow(17 / E, 0.80);
   }
 
   /** Light from all round, taken from the dome itself with the ground's own colour under it. */

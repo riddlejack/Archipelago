@@ -15,6 +15,7 @@ from PIL import Image
 
 from . import __version__, geo, surface
 from .build import BUNDLE, World
+from .photo import zone
 from .raster import Grid
 
 
@@ -220,7 +221,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     ma, mz, lit = geo.moon(w.frame.lat, w.frame.lon, t)
     nd = 6 if precise else 2
     doc["anchor"] = dict(lat=round(w.frame.lat, nd), lon=round(w.frame.lon, nd), elevation=round(w.origin_elevation, 1), precise=precise)
-    doc["time"] = dict(utc=t.isoformat(), offset_h=w.data.get("offset_h", round(w.frame.lon / 15)))
+    doc["time"] = dict(utc=t.isoformat(), offset_h=t.astimezone(zone(w.frame.lat, w.frame.lon)).utcoffset().total_seconds() / 3600)
     doc["sun"], doc["moon"] = dict(alt=round(alt, 3), az=round(az, 3)), dict(alt=round(ma, 2), az=round(mz, 2), lit=round(lit, 3))
     doc["look"] = w.look
     doc["weather"] = w.data.get("weather")

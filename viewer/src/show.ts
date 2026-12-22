@@ -8,6 +8,8 @@ import { fovFor } from './photo';
 import { Ui } from './ui';
 
 const HOUR = 3600000;
+/** how far the place's colours lean to the photo's */
+const MATCH = 0.7;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export class Show {
@@ -22,7 +24,7 @@ export class Show {
   private run = 0;
   private anims = new Set<(dt: number) => boolean>();
 
-  constructor(readonly app: App) {
+  constructor(readonly app: App, back: string | null = null) {
     const { doc, src } = app, url = (f: string) => src.url(f);
     this.taken = this.ms = Date.parse(doc.time.utc);
     this.rig = new Rig(app.camera, app.renderer.domElement, app.terrain);
@@ -34,11 +36,11 @@ export class Show {
       stick: (on) => { this.stick = on; },
       names: (on) => { this.marks.labels = on; },
       hour: (h) => this.hour(h),
-      asItWas: () => this.time(this.taken),
+      asItWas: () => this.time(this.then(app.photo.current)),
       link: () => void this.link(),
       still: () => void this.still(),
       film: () => void this.film(),
-    }, url);
+    }, url, back);
     this.marks.onOpen = (d) => void this.open(d);
     this.rig.onMode = (m) => {
       this.ui.mode(m);
@@ -65,17 +67,22 @@ export class Show {
     return (((ms / HOUR + this.app.doc.time.offset_h) % 24) + 24) % 24;
   }
 
+  /** When a photo was taken; the world's own hour where nobody knows. */
+  private then(d: PhotoDoc | null): number {
+    return d?.when ? Date.parse(d.when) : this.taken;
+  }
+
   private hour(h: number, move = true): void {
-    if (move) this.time(this.taken + (h - this.localHour(this.taken)) * HOUR);
-    this.ui.hour(this.localHour(), Math.abs(this.ms - this.taken) < 60000);
+    if (move) { const t = this.then(this.app.photo.current); this.time(t + (h - this.localHour(t)) * HOUR); };
+    this.ui.hour(this.localHour(), Math.abs(this.ms - this.then(this.app.photo.current)) < 60000);
   }
 
   time(ms: number): void {
     this.ms = ms;
     this.app.time(ms, ms === this.taken);
-    this.ui.hour(this.localHour(), Math.abs(ms - this.taken) < 60000);
+    this.ui.hour(this.localHour(), Math.abs(ms - this.then(this.app.photo.current)) < 60000);
     // the photo's colours only fit its own light
-    this.app.photo.match.value = Math.max(0, 1 - Math.abs(ms - this.taken) / HOUR) * 0.8;
+    this.app.photo.match.value = Math.max(0, 1 - Math.abs(ms - this.then(this.app.photo.current)) / HOUR) * MATCH;
   }
 
   // ---------------------------------------------------------------- moving through it
@@ -123,13 +130,21 @@ export class Show {
       if (this.run !== id) return;
       await a.photo.use(d, a.renderer, a.scene, (c) => a.prepare(c));
     }
-    if (cut) this.rig.set(there, 'stand');
+    const then = this.then(d);
+    if (cut) { this.rig.set(there, 'stand'); this.time(then); }
     else {
+      // the sun comes round to the photo's own hour on the way
+      const from = then + (((this.localHour() - this.localHour(then) + 36) % 24) - 12) * HOUR;
+      let last = 0;
+      if (Math.abs(from - then) > 60000 || this.ms !== then) void this.animate(1.1, (k) => { if (this.run === id && (k - last > 0.07 || k === 1)) { last = k; this.time(k === 1 ? then : from + (then - from) * k); } });
       a.photo.ahead.value = a.photo.behind.value = 1;
       a.photo.lamp.value.set(-1, 0);
       await this.rig.fly(there, 'stand');
     }
     if (this.run !== id) return;
+    this.time(then);
+    await a.grade();
+    a.photo.match.value = MATCH;
     this.marks.through = d;
     this.comparing = true;
     if (cut) return;
@@ -211,8 +226,8 @@ export class Show {
   // ---------------------------------------------------------------- opening
 
   /** `cover` is lifted once the first frame behind it is drawn. */
-  async intro(cover: () => void): Promise<void> {
-    const { doc } = this.app, first = doc.photos[0], hash = this.fromLink();
+  async intro(cover: () => void, first: PhotoDoc | null): Promise<void> {
+    const { doc } = this.app, hash = this.fromLink();
     if (hash) { this.rig.set(hash, 'air'); if (first) await this.app.photo.use(first, this.app.renderer, this.app.scene, (c) => this.app.prepare(c)); this.app.draw(); cover(); this.ui.show(true); return; }
     if (!first) {
       const l = doc.look ?? 0, y = (l * Math.PI) / 180, g = this.app.terrain.height(0, 0);
@@ -231,8 +246,6 @@ export class Show {
     this.app.photo.fade.value = 1;
     this.lampTo(1, 0);
     this.ui.lamp(null);
-    await this.app.grade();
-    this.app.photo.match.value = 0.8;
     this.app.draw();
     const t0 = performance.now(), id = this.run;
     cover();

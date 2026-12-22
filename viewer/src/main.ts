@@ -1,19 +1,20 @@
 import { App } from './app';
+import { Atlas, type AtlasDoc } from './atlas';
 import { Show } from './show';
 import type { WorldDoc } from './load';
 
 const q = new URLSearchParams(location.search);
-const named = q.get('world') ?? document.querySelector<HTMLMetaElement>('meta[name="photocopy-world"]')?.content ?? 'world/';
-const app = new App(named.endsWith('/') ? named : `${named}/`);
-(window as unknown as { photocopy: App }).photocopy = app;
-
 const cover = document.getElementById('cover')!, bar = cover.querySelector<HTMLElement>('.bar i')!, status = document.getElementById('status')!;
-app.src.onProgress = (f) => { bar.style.width = `${Math.round(f * 100)}%`; };
 
-async function open(): Promise<void> {
-  // the photo is on the glass while the place is still coming
+/** One world, from the photo on the glass to the place behind it. */
+async function world(path: string, back: string | null): Promise<void> {
+  const app = new App(path.endsWith('/') ? path : `${path}/`);
+  (window as unknown as { photocopy: App }).photocopy = app;
+  app.src.onProgress = (f) => { bar.style.width = `${Math.round(f * 100)}%`; };
+  const pick = (d: WorldDoc) => d.photos.find((p) => p.id === q.get('photo')) ?? d.photos[0];
+  // the photo shows while the place is still coming
   const early = app.src.json<WorldDoc>('world.json').then((d) => {
-    const p = d.photos[0];
+    const p = pick(d);
     if (!p || location.hash.includes('v=')) return;
     const im = new Image();
     im.alt = p.title ?? '';
@@ -25,12 +26,38 @@ async function open(): Promise<void> {
   addEventListener('resize', () => app.resize());
   if (q.has('hold')) { // a script is driving: nothing moves unless it says so
     cover.remove();
-    if (q.has('show')) app.show = new Show(app);
+    if (q.has('show')) app.show = new Show(app, back);
     return;
   }
-  app.show = new Show(app);
+  app.show = new Show(app, back);
   app.run();
-  await app.show.intro(() => { cover.dataset.gone = ''; setTimeout(() => cover.remove(), 700); });
+  await app.show.intro(() => { cover.dataset.gone = ''; setTimeout(() => cover.remove(), 700); }, pick(app.doc) ?? null);
+}
+
+/** The globe. */
+function atlas(doc: AtlasDoc): void {
+  document.title = `${doc.title ?? 'Everywhere so far'} · Photocopy`;
+  document.getElementById('view')!.remove();
+  cover.remove();
+  (window as unknown as { atlas: Atlas }).atlas = new Atlas(doc, (w, p) => {
+    const u = new URL(location.href);
+    u.hash = '';
+    u.searchParams.set('world', w.path);
+    if (p) u.searchParams.set('photo', p.id);
+    location.assign(u);
+  });
+}
+
+async function open(): Promise<void> {
+  const named = q.get('world') ?? document.querySelector<HTMLMetaElement>('meta[name="photocopy-world"]')?.content;
+  if (named) {
+    const u = new URL(location.href);
+    u.search = u.hash = '';
+    return world(named, /^worlds\//.test(named) ? u.href : null);
+  }
+  const r = await fetch(q.get('atlas') ?? './atlas.json').catch(() => null);
+  if (r?.ok && r.headers.get('content-type')?.includes('json')) return atlas(await r.json());
+  return world('world/', null);
 }
 
 open().catch((e) => {

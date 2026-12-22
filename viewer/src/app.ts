@@ -25,6 +25,7 @@ export class App {
   finish!: Finish;
   show: Show | null = null;
   ready = false;
+  private busy = false;
   private ratio = Math.min(devicePixelRatio, 2);
   private baked = 0;
   private slow = { t: 0, n: 0, wait: 0, top: 9 };
@@ -71,6 +72,7 @@ export class App {
     if (now - this.baked > 90) { this.sky.bake(); this.baked = now; } else { clearTimeout(this.settle); this.settle = window.setTimeout(() => this.sky.bake(), 120); }
   }
   private settle = 0;
+  private readonly graded = new Map<PhotoDoc, { gain: number; colour: number[] }>();
 
   /** Run until the page goes: move, draw, and keep the pixels to what this machine can carry. */
   run(): void {
@@ -78,6 +80,7 @@ export class App {
     this.renderer.setAnimationLoop((now: number) => {
       const dt = Math.max(0.001, (now - last) / 1000);
       last = now;
+      if (this.busy) return;
       this.show?.update(dt);
       this.draw();
       this.govern(dt);
@@ -124,36 +127,52 @@ export class App {
   async grade(): Promise<void> {
     const d = this.photo.current;
     if (!d) return;
-    const W = 96, H = Math.max(8, Math.round((96 * d.height) / d.width)), keep = this.camera.clone(), size = this.renderer.getSize(new THREE.Vector2());
+    const done = this.graded.get(d);
+    this.sky.exposure *= (done?.gain ?? 1) / this.sky.gain;
+    this.sky.gain = done?.gain ?? 1;
+    this.light();
+    if (done) return this.photo.regrade(done.colour);
+    this.busy = true;
+    const W = 96, H = Math.max(8, Math.round((96 * d.height) / d.width)), keep = this.camera.clone();
     const m = this.photo.match.value, f = this.photo.fade.value;
     this.photo.match.value = this.photo.fade.value = 0;
     aim(this.camera, d.pose, d.width / d.height);
     const rt = new THREE.RenderTarget(W * 4, H * 4, { type: THREE.UnsignedByteType });
-    this.renderer.setRenderTarget(rt);
-    this.draw();
-    this.renderer.setRenderTarget(null);
-    const px = (await this.renderer.readRenderTargetPixelsAsync(rt, 0, 0, W * 4, H * 4)) as Uint8Array;
-    rt.dispose();
-    void size;
     const cv = new OffscreenCanvas(W, H), g = cv.getContext('2d', { willReadFrequently: true })!;
     g.drawImage((await this.photo.load(d)).image as CanvasImageSource, 0, 0, W, H);
-    const ph = g.getImageData(0, 0, W, H).data, small = new Uint8Array(W * H * 4), sky = new Uint8Array(W * H);
-    const up = new THREE.Vector3();
+    const ph = g.getImageData(0, 0, W, H).data, small = new Uint8Array(W * H * 4), sky = new Uint8Array(W * H), way = new THREE.Vector3();
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const k = (y * W + x) * 4;
-      for (let c = 0; c < 3; c++) {
-        let s = 0;
-        for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) s += px[((y * 4 + j) * W * 4 + x * 4 + i) * 4 + c];
-        small[k + c] = s / 16;
-      }
-      up.set((x + 0.5) / W * 2 - 1, 1 - ((y + 0.5) / H) * 2, 0.5).unproject(this.camera).sub(this.camera.position).normalize();
-      sky[y * W + x] = this.terrain.clear(this.camera.position, up) ? 1 : 0;
+      way.set(((x + 0.5) / W) * 2 - 1, 1 - ((y + 0.5) / H) * 2, 0.5).unproject(this.camera).sub(this.camera.position).normalize();
+      sky[y * W + x] = this.terrain.clear(this.camera.position, way) ? 1 : 0;
     }
+    // WebGL hands pictures back from the bottom row up
+    const up = !!(this.renderer.backend as unknown as { isWebGLBackend?: boolean }).isWebGLBackend;
+    const look = async () => {
+      this.renderer.setRenderTarget(rt);
+      this.draw();
+      this.renderer.setRenderTarget(null);
+      const px = (await this.renderer.readRenderTargetPixelsAsync(rt, 0, 0, W * 4, H * 4)) as Uint8Array;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (let c = 0; c < 3; c++) {
+        let s = 0;
+        for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) s += px[((up ? H * 4 - 1 - y * 4 - j : y * 4 + j) * W * 4 + x * 4 + i) * 4 + c];
+        small[(y * W + x) * 4 + c] = s / 16;
+      }
+    };
+    // first the shutter, then what is left
+    await look();
+    const by = Math.min(1.7, Math.max(0.55, this.photo.brighter(small, sky, ph) ** 0.8));
+    this.sky.gain *= by;
+    this.sky.exposure *= by;
+    this.light();
+    await look();
+    rt.dispose();
     this.photo.fit(small, sky, ph);
+    this.graded.set(d, { gain: this.sky.gain, colour: this.photo.graded() });
     this.photo.match.value = m;
     this.photo.fade.value = f;
     this.camera.copy(keep);
     this.camera.updateProjectionMatrix();
+    this.busy = false;
   }
 
   prepare(c: THREE.PerspectiveCamera): void {
