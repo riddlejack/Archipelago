@@ -286,6 +286,8 @@ def _classes(w: World):
         wet = w.data.get("wet", {}).get(r)
         if wet is not None:
             k[np.kron(wet, np.ones((2, 2), bool)) if r == 0 else wet] = surface.BED
+        if r == 0:
+            k = plants.openings(w, k)
         if sat is not None:  # snow lies where the satellite saw it in the photo's month
             s = sat
             snow = (s.min(-1) > 0.30) & (np.ptp(s, axis=-1) < 0.08) & (ground.repeat(2, 0).repeat(2, 1) if r == 0 else ground).__gt__(-1e9)
@@ -302,6 +304,8 @@ def _classes(w: World):
             det = ndimage.zoom(scan.intensity, 2, order=1, grid_mode=True, mode="nearest")
         k = water.banks(w, r, k)
         c = water.damp(w, r, k, surface.colour(grid, k, sat, det, w.data["aerial"] if r == 0 else None))
+        if r == 0:
+            c = plants.shores(w, k, plants.floor(w, k, c))
         K.append(k)
         C.append(c)
     w.data["classes"], w.data["colours"] = K, C
@@ -515,12 +519,15 @@ def _trees(w: World):
     # ground that running water feeds: not far from it, less so for a stream than a river, and not far above it
     wets, shore = [], None  # shore: the low ground of the near ring that high water reaches, where willow scrub stands
     for r, g in enumerate((g0, g1)):
+        lev, filled = w.data["water_level"][r], w.data["water_wet"][r]
+        level = lev if filled is None else water._spread(lev, filled)
         for kind, reach in (("river", 260), ("stream", 45)):
             shp = [(f.geom.buffer(g.cell * 0.7), 1) for f in w.data["near" if r == 0 else "mid"].get("water", []) if f.props.get("subtype") == kind and f.geom.geom_type != "Point"]
             wet = surface.rasterize(shp, g, all_touched=True) > 0 if shp else np.zeros((g.n, g.n), bool)
             if wet.any():
                 d, (ri, ci) = ndimage.distance_transform_edt(~wet, return_indices=True)
-                over = ndimage.gaussian_filter(w.ground[r], 1.5) - w.data["water_level"][r][ri, ci]
+                # the map's river can be wider than its water: ask the nearest cell that is wet for the level
+                over = ndimage.gaussian_filter(w.ground[r], 1.5) - level[ri, ci]
                 if r == 0:
                     shore = np.maximum(0 if shore is None else shore, np.clip(1.6 - d * g.cell / reach, 0, 1) * np.clip(2.6 - over, 0, 1))
                 wets.append((g, (np.clip(1.6 - d * g.cell / reach, 0, 1) * np.clip(1.6 - over / 5, 0, 1)).astype(np.float32)))

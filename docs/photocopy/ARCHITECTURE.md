@@ -16,7 +16,7 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `sources/` | one module per open data source, each with its credit line; `net.Unavailable` means "fall back" |
 | `build.py` | `gather` downloads, `build` makes ground, water, classes, buildings and trees; every part leaves a `note` for the receipt |
 | `surface.py`, `buildings.py`, `roofs.py`, `trees.py` | materials, building meshes, roofs fitted to laser points, trees from the canopy |
-| `plants.py` | what could grow here, by climate, month and the ground's class: swards, brush, flowers, the water's edge |
+| `plants.py` | what could grow here, by climate, month and the ground's class: swards, brush, flowers, the water's edge; and how well a river feeds each metre (`feed`), with the colours of bars and forest floors |
 | `water.py` | rivers, lakes and the sea: level, flow, depth, colour from the satellite, and what water does to its banks |
 | `bundle.py` | writes the world folder |
 | `camera.py`, `sight.py`, `solve.py` | the camera, what it should see, and lining the two up |

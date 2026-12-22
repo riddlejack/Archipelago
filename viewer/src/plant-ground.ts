@@ -8,7 +8,7 @@ import type { Terrain } from './terrain';
 type N = any;
 
 /** The material classes plants care about (photocopy/surface.py's order), and one row more for cut grass. */
-export const SOIL = 0, GRASS = 1, FOREST = 2, SAND = 5, ROCK = 6, GRAVEL = 7, SCRUB = 10, BED = 11, MOWN = 16;
+export const SOIL = 0, GRASS = 1, FOREST = 2, SAND = 5, ROCK = 6, GRAVEL = 7, SNOW = 9, SCRUB = 10, BED = 11, MOWN = 16;
 const M = 1024, IN = 8, OUT = 32; // the map's side, and how far into and away from water it measures, metres
 const BUILT = 255, CUT = 254;
 /** a photo shows that no bush stands here */
@@ -45,8 +45,10 @@ export class PlantGround {
   private readonly cn: number;
   private edge!: Int32Array;
   private readonly seen: Uint8Array;
+  /** the middle brightness of each class of open ground, as it was seen from above */
+  private readonly usual = new Float32Array(16);
 
-  constructor(readonly terrain: Terrain, doc: WorldDoc, colour: ImageBitmap, readonly low: Uint8Array | null, private readonly map: { wet(x: number, z: number): boolean; speed(x: number, z: number): number } | null) {
+  constructor(readonly terrain: Terrain, doc: WorldDoc, colour: ImageBitmap, readonly low: Uint8Array | null, private readonly fed: Uint8Array | null, private readonly map: { wet(x: number, z: number): boolean; speed(x: number, z: number): number } | null) {
     const r = (this.ring = terrain.rings[0]), { cx, cz, half } = r.ring;
     this.half = half;
     this.cell = (half * 2) / M;
@@ -65,8 +67,12 @@ export class PlantGround {
       f[k * 4] = ((Math.min(OUT, Math.max(-IN, this.water[k])) + IN) / (IN + OUT)) * 255;
       f[k * 4 + 1] = v === BUILT ? 0 : 255;
       f[k * 4 + 2] = v === CUT ? 255 : 0;
+      f[k * 4 + 3] = fed ? fed[k] : 0;
     }
     this.seen = px;
+    const sum = new Float64Array(16), many = new Uint32Array(16), s = this.cn / M;
+    for (let j = 1; j < M; j += 3) for (let i = 1; i < M; i += 3) { const c = this.classes[Math.floor((j + 0.5) * s) * this.cn + Math.floor((i + 0.5) * s)] & 15; sum[c] += this.light(j * M + i); many[c]++; }
+    for (let c = 0; c < 16; c++) this.usual[c] = many[c] ? sum[c] / many[c] : 1;
     const tex = (d: Uint8Array) => {
       const t = new THREE.DataTexture(d, M, M);
       t.magFilter = t.minFilter = THREE.LinearFilter;
@@ -110,6 +116,14 @@ export class PlantGround {
     const k = this.at(x, z) * 4;
     return k < 0 ? 0 : Math.min(1, Math.max(0, ((this.seen[k + 1] - this.seen[k]) / Math.max(12, this.seen[k + 1]) - 0.02) / 0.09));
   }
+  private light(k: number): number { return (this.seen[k * 4] * 0.3 + this.seen[k * 4 + 1] * 0.6 + this.seen[k * 4 + 2] * 0.1) / 255; }
+  /** Leaves are darker than what they stand on: how much brush the picture from above has here, against 1 for its kind of ground. */
+  shade(x: number, z: number): number {
+    const k = this.at(x, z), c = this.classAt(x, z);
+    return k < 0 || c < 0 || c > 15 ? 1 : Math.min(2.4, Math.max(0.25, 1 + 5 * (1 - this.light(k) / this.usual[c])));
+  }
+  /** How well a river feeds what grows here, 0 to 1. */
+  feed(x: number, z: number): number { const k = this.at(x, z); return k < 0 || !this.fed ? 0 : this.fed[k] / 255; }
   /** What the builder's map says of this metre: a low bush's height (cm), or cut, or built on. */
   mark(x: number, z: number): number { const k = this.at(x, z); return k < 0 ? BUILT : this.low ? this.low[k] : 0; }
   built(x: number, z: number): boolean { return this.mark(x, z) === BUILT; }
@@ -139,9 +153,9 @@ export class PlantGround {
     return texture(this.facts, xz.sub(vec2(this.x0, this.z0)).div(this.half * 2)).level(0);
   }
 
-  siteNode(xz: N): { water: N; free: N } {
+  siteNode(xz: N): { water: N; free: N; feed: N } {
     const f = this.factsNode(xz).toVar();
-    return { water: f.r.mul(IN + OUT).sub(IN), free: f.g };
+    return { water: f.r.mul(IN + OUT).sub(IN), free: f.g, feed: f.a };
   }
 
   colourNode(xz: N): N {
