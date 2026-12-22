@@ -13,6 +13,7 @@ import { Show } from './show';
 import { moon, sun } from './astro';
 import { Street } from './street';
 import { Trimmings } from './trimmings';
+import { Rooftops } from './rooftops';
 import { makeFinish, type Finish } from './finish';
 
 export class App {
@@ -30,6 +31,7 @@ export class App {
   water!: Water;
   street!: Street;
   trimmings!: Trimmings;
+  rooftops!: Rooftops;
   photo!: PhotoLayer;
   finish!: Finish;
   show: Show | null = null;
@@ -63,7 +65,8 @@ export class App {
     this.terrain.shadeFor(this.sky.sun.shadow);
     this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees);
     this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold'));
-    this.scene.add(this.trimmings.group, this.terrain.group, this.buildings.group, this.trees.group, this.plants.group, this.water.group, this.street.group);
+    this.rooftops = await Rooftops.load(this.src, doc, this.sky);
+    this.scene.add(this.trimmings.group, this.rooftops.group, this.terrain.group, this.buildings.group, this.trees.group, this.plants.group, this.water.group, this.street.group);
     this.sky.shade.over(this.terrain);
     this.sky.groundColour.value.copy(this.terrain.mean);
     await this.sky.like(doc.photos[0] ?? null, this.src, this.sunAt(doc.photos[0]));
@@ -236,6 +239,7 @@ export class App {
     this.water.update(this.camera);
     this.street.update(this.camera, this.clock);
     this.trimmings.update(this.camera, this.clock);
+    this.rooftops.update(this.camera);
     this.photo.update(this.camera);
     this.exposure.value = this.sky.exposure;
     this.pipeline.render();

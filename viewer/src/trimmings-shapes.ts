@@ -4,12 +4,12 @@
 import * as THREE from 'three/webgpu';
 import { distances } from './signs';
 
-type V3 = [number, number, number];
+export type V3 = [number, number, number];
 
 /** what a bit of surface does: 0 nothing, 1 lit at night, 2 takes the second colour (blossom), 3 dark whatever the colour, 4 bare metal */
 export const GLOW = { none: 0, lamp: 1, bloom: 2, dark: 3, metal: 4 };
 
-class Shape {
+export class Shape {
   private p: number[] = []; private a: number[] = []; private n: number[] = []; private s: number[] = []; private i: number[] = [];
   private shade = 1; private glow = 0;
   look(shade: number, glow = 0): this { this.shade = shade; this.glow = glow; return this; }
@@ -172,13 +172,14 @@ export function awning(): THREE.BufferGeometry {
   return s.done();
 }
 
-/** A dish on a bent arm, looking up and out. */
-export function dish(): THREE.BufferGeometry {
+/** A dish on a bent arm, looking up and out; on a roof it stands on a post. */
+export function dish(post = 0): THREE.BufferGeometry {
   const s = new Shape(), ax = new THREE.Vector3(0.1, 0.55, 0.82).normalize(), c = new THREE.Vector3(0, 0.25, 0.32), rings = [0, 0.14, 0.26, 0.34], on = (d: number): V3 => c.clone().addScaledVector(ax, d).toArray() as V3;
   s.shell(rings.map((r) => ({ r, at: on(r * r * 0.75) })), ax.toArray() as V3, 14);
   s.look(0.6);
   s.shell(rings.map((r) => ({ r: r * 1.0, at: on(r * r * 0.75 - 0.012) })).reverse(), ax.toArray() as V3, 14);
   s.look(0.5, GLOW.metal).bar([[0, 0, 0], [0, 0, 0.2], [0, 0.24, 0.3]], 0.02, 5).bar([[0, 0.0, 0.42], [0.03, 0.12, 0.62], on(0.42)], 0.011, 4);
+  if (post) s.look(0.7, GLOW.metal).bar([[0, 0, 0], [0, -post, 0]], 0.03, 6);
   s.look(0.9).shell([{ r: 0, at: on(0.46) }, { r: 0.035, at: on(0.46) }, { r: 0.03, at: on(0.38) }, { r: 0, at: on(0.38) }].reverse(), ax.toArray() as V3, 6);
   return s.done();
 }
