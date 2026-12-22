@@ -19,8 +19,9 @@ from datetime import datetime, timedelta, timezone
 from html import escape
 from pathlib import Path
 
+from .serve import DIST
+
 PLACE = ("coarse", "exact", "hidden")
-DIST = Path(__file__).parent.parent / "viewer" / "dist"
 MIME = {".webp": "image/webp", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".json": "application/json", ".svg": "image/svg+xml",
         ".woff2": "font/woff2", ".mp3": "audio/mpeg", ".wasm": "application/wasm"}
 
@@ -183,7 +184,7 @@ def shareable(world: Path, place: str = "coarse") -> tuple[dict, dict[str, bytes
     if place not in PLACE:
         raise ValueError(place)
     if not (world / "world.json").is_file():
-        raise CannotExport(f"{world} is not a world")
+        raise CannotExport(f"{world} is a folder of worlds; export them one at a time" if next(world.glob("*/world.json"), None) else f"{world} is not a world")
     doc = json.loads((world / "world.json").read_text())
     names, files = {}, {}
     # a file named after somebody's photo can name the somebody
@@ -246,6 +247,16 @@ return u=URL.createObjectURL(new Blob([b],{type:M[n]||'application/octet-stream'
 POLICY = "default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src blob: data:; media-src blob: data:; font-src blob: data:; connect-src blob: data:; worker-src blob:"
 
 
+NOTICE = """Made with Photocopy (MIT, (c) 2026 Jack Riddle). Contains three.js (MIT, (c) 2010-2026 three.js authors).
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this
+permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
+OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."""
+
+
 def _inline_viewer(dist: Path) -> tuple[str, str, str, dict[str, bytes]]:
     """The built viewer as head, body and one script, and the other files it reads."""
     if not (dist / "index.html").is_file():
@@ -285,7 +296,7 @@ def _inline_viewer(dist: Path) -> tuple[str, str, str, dict[str, bytes]]:
     rest = {}
     for f in sorted(dist.rglob("*")):
         n = f.relative_to(dist).as_posix()
-        if f.is_file() and n not in used and f.suffix not in (".map", ".css"):
+        if f.is_file() and n not in used and f.suffix not in (".map", ".css") and not n.startswith("atlas/"):  # the globe is for many worlds
             rest[n] = f.read_bytes()
     head = re.search(r"<head>(.*?)</head>", page, re.S)[1]
     body = re.search(r"<body[^>]*>(.*?)</body>", page, re.S)[1]
@@ -304,8 +315,8 @@ def html(world: Path, out: Path, place: str = "coarse", dist: Path = DIST) -> Pa
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_name(out.name + ".part")
     with open(tmp, "w", encoding="utf-8") as f:
-        f.write(f'<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="{POLICY}">\n'
-                f'<title>{escape(title)} · Photocopy</title>\n{re.sub(r"<meta charset[^>]*>", "", head).strip()}\n</head>\n<body>{body}\n')
+        f.write(f'<!doctype html>\n<!--\n{NOTICE}\n-->\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="{POLICY}">\n'
+                f'<meta name="photocopy-world" content="world/">\n<title>{escape(title)} · Photocopy</title>\n{re.sub(r"<meta charset[^>]*>", "", head).strip()}\n</head>\n<body>{body}\n')
         for n, raw in files.items():
             f.write(f'<script type="application/octet-stream" data-file="{escape(n, quote=True)}">{base64.b64encode(raw).decode()}</script>\n')
         f.write(f"<script>{BOOT % json.dumps(kinds)}</script>\n")

@@ -13,6 +13,6 @@ lazrs>=0.6  # laspy reads compressed point clouds with it
 requests>=2.32
 pillow>=11
 pillow-heif>=0.18  # iPhone photos
-timezonefinder>=6.5
+tzfpy>=1.0
 # and the tests
 pytest>=8

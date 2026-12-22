@@ -124,3 +124,12 @@ def test_everything_the_builder_imports_is_asked_for():
                 if m not in sys.stdlib_module_names and not re.search(rf"^{names.get(m, m).lower()}\b", wanted, re.M):
                     missing.add(m)
     assert not missing
+
+
+def test_everybody_is_credited():
+    from photocopy.sources import dem, imagery, lidar, overture, weather
+    page = (ROOT / "tools/textures/SOURCES.md").read_text()
+    for name, _ in [*dem.CREDIT.values(), *imagery.CREDIT.values(), lidar.CREDIT, overture.CREDIT, weather.CREDIT]:
+        assert name.split(" (")[0] in page, name
+    baked = set(re.findall(r'scan\("(\w+)"', (ROOT / "tools/textures/build.py").read_text()))
+    assert baked and all(f"polyhaven.com/a/{n}" in page for n in baked)
