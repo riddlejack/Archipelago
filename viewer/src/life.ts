@@ -205,19 +205,19 @@ export class Life {
     const B = beastForm(s.form), S = s.size, crag = s.on === 'crag', long = B.len * S + 0.5, best = crag ? 90 : 40 + Math.min(S, 2.2) * 11;
     // room to walk side on to the eye is the best way to be seen; on a crag good ground comes in scraps and a turn will do
     const shy = s.on === 'pasture' ? 0 : crag ? 80 : 30, side = Math.max(1.6, S * 1.7), room0 = (on: string, L: number, x: number, z: number) => this.loop(site, on, x, z, Math.atan2(z, x) + 1.571, L, side) > 0.75;
-    const seek = (on: string, L: number) => site.find(r, (x, z) => site.suits(on, x, z, 6) && site.lonely(x, z, shy) && (!L || room0(on, L, x, z)), S * 0.8, best, crag ? 90 : 48, crag ? 420 : 240, 1400);
-    const c = seek(s.on, crag ? 2 : 10) ?? seek(s.on, 0) ?? (s.on === 'pasture' || s.on === 'bare' ? seek('grass', 0) : null);
+    const seek = (on: string, L: number, shy: number) => site.find(r, (x, z) => site.suits(on, x, z, 6) && site.lonely(x, z, shy) && (!L || room0(on, L, x, z)), S * 0.8, best, crag ? 90 : 48, crag ? 420 : 240, 1400);
+    const c = seek(s.on, crag ? 2 : 10, shy) ?? seek(s.on, 0, shy / 2) ?? (s.on === 'pasture' || s.on === 'bare' ? seek('grass', 0, shy) : null);
     if (!c) return false;
     const on = site.suits(s.on, c[0], c[1], 6) ? s.on : 'grass', turnR = Math.max(1.6, S * 1.7) * (B.rear ? 2 : 1), across = Math.atan2(c[1], c[0]) + (r() < 0.5 ? 1 : -1) * Math.PI / 2, placed: [number, number][] = [];
     // the way they face: side on to the eye if the ground lets them, and room to walk on
-    let face = across, room = -1, straight = 14;
-    for (let i = 0; i < 14; i++) for (const L of [16, 10, 5, 2]) {
-      const a = across + (i ? (r() - 0.5) * (0.6 + i * 0.35) : 0), v = this.loop(site, on, c[0], c[1], a, L, turnR) ** 3 * (L + 6) * (0.3 + 0.7 * Math.abs(Math.cos(a - across))); // cubed: a short walk on good ground beats a long one over the edge
-      if (v > room) { room = v; face = a; straight = L; }
+    let face = across, room = -1, straight = 14, hand = 1;
+    for (let i = 0; i < 14; i++) for (const L of [16, 10, 5, 2]) for (const side of [-1, 1]) {
+      const a = across + (i ? (r() - 0.5) * (0.6 + i * 0.35) : 0), v = this.loop(site, on, c[0], c[1], a, L, turnR * side) ** 3 * (L + 6) * (0.3 + 0.7 * Math.abs(Math.cos(a - across))); // cubed: a short walk on good ground beats a long one over the edge
+      if (v > room) { room = v; face = a; straight = L; hand = side; }
     }
     const males = s.male?.count ?? 0, spread = long * 0.85 * Math.sqrt(s.count) + 1.5;
     // they drift the same way round at the same pace, though each steps off in its own time: a herd stays a herd
-    const pace = 18 + r() * 9, steps = 2 + Math.floor(r() * 3), hand = r() < 0.5 ? -1 : 1;
+    const pace = 18 + r() * 9, steps = 2 + Math.floor(r() * 3);
     for (let i = 0, t = 0; i < s.count && t < 500; t++) {
       const a = r() * 6.283, q = Math.sqrt(r()) * spread * (1 + t / 250), u = Math.cos(a) * q * 1.5, v = Math.sin(a) * q * 0.8, x = i ? c[0] + Math.cos(face) * u - Math.sin(face) * v : c[0], z = i ? c[1] + Math.sin(face) * u + Math.cos(face) * v : c[1];
       const h = face + (r() + r() - 1) * 0.45, turn = turnR * hand;
@@ -278,7 +278,7 @@ export class Life {
       i++;
     }
     if (placed.length) site.taken.push([c[0], c[1], gap * 3 + 1]);
-    if (placed.length) this.note(s, afloat ? 'afloat' : 'standing', placed[0][0], site.ground.height(...placed[0]), placed[0][1]);
+    if (placed.length) this.note(s, afloat ? 'afloat' : 'standing', placed[0][0], still ?? site.ground.height(...placed[0]), placed[0][1]);
     return placed.length;
   }
 
