@@ -708,13 +708,11 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
                 c, _ = refine(seen, c, lambda _: L, dict(yaw=2.0, pitch=2.0, roll=1.5, f=0.03 if fov_known else 0.12), c.position, reach, sky_only=False, rounds=2)
             tried.append(dict(b, camera=c, agree=agreement(seen, c, L), horizon=horizon(seen, c, world), depth=depths(world, seen, c, near), cover=cover(world, U, c)[0] if U else 0.0))
         tried.sort(key=lambda b: -b["agree"] - 0.5 * b["horizon"] - b["score"] - 0.8 * b["depth"] + b["cover"] / 40)
-        if tried and bearing is not None and tried[0]["horizon"] < 0.4 and tried[0]["agree"] < 0.15:
-            # nothing stands out: better the best reading near where the phone said it pointed than a chance match behind it
-            tried = [b for b in tried if abs((b["camera"].yaw - bearing + 180) % 360 - 180) < 35 and b["horizon"] > 0.2]
         if U and tried and tried[0]["horizon"] < 0.5 and not P:
             # far edges do not settle it: go and stand all round the spot, in each likely direction, and see what covers the photo's outlines
+            off = lambda b: 0 if bearing is None else abs((b["camera"].yaw - bearing + 180) % 360 - 180)
             some = []
-            for b in sorted(tried, key=lambda b: b["cover"] - 20 * b["depth"]):
+            for b in sorted(tried, key=lambda b: b["cover"] - 20 * b["depth"] + (10 if off(b) > 60 else 0)):
                 if all(abs((b["camera"].yaw - q["camera"].yaw + 180) % 360 - 180) > 2.5 for q in some):
                     some.append(b)
             for b in some[:6]:
@@ -731,6 +729,9 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
             if _covered(2 * stood[0]["cover"], lead):
                 tried = [stood[0]] + tried
                 fit.cover_px, fit.lead_px = 2 * stood[0]["cover"], lead
+        if tried and fit.cover_px is None and bearing is not None and tried[0]["horizon"] < 0.4 and tried[0]["agree"] < 0.15:
+            # nothing stands out: better the best reading near where the phone said it pointed than a chance match behind it
+            tried = [b for b in tried if abs((b["camera"].yaw - bearing + 180) % 360 - 180) < 35 and b["horizon"] > 0.2]
         for q in P:  # one pin cannot place a camera, but it can say which readings are wrong
             tried = [b for b in tried if math.hypot(*(b["camera"].project(np.array([q["world"]], float))[0][0] - q["px"])) < 60] or tried
         fit.debug["found"] = tried
