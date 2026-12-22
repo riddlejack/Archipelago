@@ -286,6 +286,7 @@ def fill(w) -> None:
         if r == 2:
             runs[:] = False  # a river four kilometres off is a thread; the ground's own colour carries it
         lr, k = ndimage.label(runs, np.ones((3, 3)))
+        above = w.grids[1].sample(_spread(levels[1], wets[1]), *g.centres()) if k and r == 0 and levels[1] is not None and wets[1].any() else None
         for i, box in enumerate(ndimage.find_objects(lr)):
             m = lr[box] == i + 1
             if m.sum() < 12:
@@ -295,9 +296,8 @@ def fill(w) -> None:
             pad = lambda a: np.pad(a[sl], 1, mode="edge")
             # the piece's box is only an end where the ring itself ends
             head = None
-            if r == 0 and levels[1] is not None:
-                x, z = g.centres()
-                head = pad(w.grids[1].sample(_spread(levels[1], wets[1]), x, z)) if wets[1].any() else None
+            if above is not None:
+                head = pad(above)
             grow = [(0, 0), (0, 0)]
             edge = m.copy()
             keep = [sl[0].start == 0, sl[0].stop == g.n, sl[1].start == 0, sl[1].stop == g.n]

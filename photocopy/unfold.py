@@ -346,9 +346,11 @@ def in_the_way(u: dict, world, reach: float = 90.0) -> np.ndarray | None:
     A survey rounds a brink off, and what is made of it since can be metres out: enough to bury a photographer who stood on the
     edge. Every line of sight clears the ground it passes over. Each is believed for only half its length, the depth network being
     no better than that, which on ground that lies right leaves it alone."""
-    if u["near"] is None:
-        return None
     c, g, free = u["camera"], world.grids[0], u["free"]
+    from .solve import spacing
+    apart = spacing(world, c.x, c.z) or 0
+    if u["near"] is None or apart < 3 or measured(world, c.x, c.z):  # what a laser measured close by is so, whatever a picture suggests
+        return None
     h, w = free.shape
     r, q = (a.ravel() for a in np.mgrid[2:h:4, 2:w:4])
     d = c.rays(np.column_stack([q + 0.5, r + 0.5]))
@@ -367,7 +369,7 @@ def in_the_way(u: dict, world, reach: float = 90.0) -> np.ndarray | None:
     under = np.hypot(x - c.x, z - c.z) < 1.2  # and there are feet under the eye
     least = np.where(under, np.minimum(least, c.y - 1.2), least)
     least = np.minimum(least, -cv2.dilate(-np.where(np.isfinite(least), least, 1e6).astype(np.float32), np.ones((3, 3), np.uint8)))
-    low = np.maximum(ground - (least - 0.25), 0)
+    low = np.clip(ground - (least - 0.25), 0, 0.8 * apart)  # no further than such a survey can be out
     if (low > 0.4).sum() * g.cell**2 < 3:
         return None
     return np.maximum(low, cv2.GaussianBlur(low, (0, 0), 1.2 / g.cell)).astype(np.float32)

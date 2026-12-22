@@ -326,13 +326,13 @@ def _dry(world, L):
     return L.take(np.nonzero(~out)[0]) if out.any() else L
 
 
-def cover(world, U: Hulls, c: Camera) -> tuple[float, Camera]:
+def cover(world, U: Hulls, c: Camera, fine: bool = True) -> tuple[float, Camera]:
     """How far the world's outlines from here lie from the photo's and the photo's from the world's, in half pixels at WORK
     size, with the skyline and what stands below it counting alike: any direction can be made to fit a plain horizon.
     Also the camera turned by the few pixels that suit it best."""
     h, w = U.edge.shape
     half = math.degrees(math.atan(w / c.f)) + 4
-    L = _dry(world, sight.silhouettes(sight.fan(world, c.position, c.yaw - half, c.yaw + half, max(0.1, half / 110), far=30000)))
+    L = _dry(world, sight.silhouettes(sight.fan(world, c.position, c.yaw - half, c.yaw + half, max(0.1, half / 110) * (1 if fine else 2), far=30000)))
     uv, d = c.project(L.P)
     uv, k = uv[d > 0.5] / 2 - 0.5, np.minimum(L.kind[d > 0.5], 1)
     best = None
@@ -363,16 +363,16 @@ def stand(world, U: Hulls, c: Camera, accuracy: float, eye: float) -> tuple[floa
     from concurrent.futures import ThreadPoolExecutor
     x0, z0 = c.x, c.z
 
-    def at(q):
+    def at(q, fine=True):
         base, x, z = q
-        v, b = cover(world, U, replace(base, x=x, z=z, y=world.footing(x, z) + eye))
+        v, b = cover(world, U, replace(base, x=x, z=z, y=world.footing(x, z) + eye), fine)
         return v + ((x - x0) ** 2 + (z - z0) ** 2) / accuracy**2, b
 
-    step = max(accuracy / 6, 1.5)
+    step = max(accuracy / 5, 1.5)
     n = math.ceil(1.4 * accuracy / step)
     spots = [(c, x0 + i * step, z0 + j * step) for i in range(-n, n + 1) for j in range(-n, n + 1) if math.hypot(i, j) <= n]
     with ThreadPoolExecutor(4) as ex:
-        first = sorted(ex.map(at, spots), key=lambda q: q[0])[:3]
+        first = sorted(ex.map(lambda q: at(q, False), spots), key=lambda q: q[0])[:3]
         if step > 2:
             first += ex.map(at, [(b, b.x + i * step / 3, b.z + j * step / 3) for _, b in first for i in range(-1, 2) for j in range(-1, 2) if i or j])
     return min(first, key=lambda q: q[0])
