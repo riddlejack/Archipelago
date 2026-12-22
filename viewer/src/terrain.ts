@@ -385,8 +385,13 @@ export class Terrain {
 
   /** Is the way toward d open, ground only? */
   clear(o: THREE.Vector3, d: THREE.Vector3): boolean {
-    for (let t = 20; t < 60000; t *= 1.05) if (o.y + d.y * t < this.height(o.x + d.x * t, o.z + d.z * t)) return false;
-    return true;
+    return this.reach(o, d) === Infinity;
+  }
+
+  /** Roughly how far one sees that way before there is ground. */
+  reach(o: THREE.Vector3, d: THREE.Vector3): number {
+    for (let t = 20; t < 60000; t *= 1.05) if (o.y + d.y * t < this.height(o.x + d.x * t, o.z + d.z * t)) return t;
+    return Infinity;
   }
 
   /** First ground along a ray. */

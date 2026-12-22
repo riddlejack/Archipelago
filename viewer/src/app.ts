@@ -71,7 +71,7 @@ export class App {
     this.finish = makeFinish(p, this.camera, { reach: [0.2, 60], middle: 0.55, sunLuminance: 1.3 });
     this.photo = new PhotoLayer(this.src);
     const shown = renderOutput(vec4(film(this.sky.glare.over(this.finish.apply(p, screenUV), screenUV, p.getTextureNode('depth')).rgb, this.exposure), 1));
-    this.pipeline.outputNode = vec4(this.photo.over(shown.rgb, p.getTextureNode('depth').sample(screenUV).r).rgb, 1);
+    this.pipeline.outputNode = vec4(this.photo.over(shown.rgb, p.getTextureNode('depth').sample(screenUV).r, (d) => this.sky.low.own(d)).rgb, 1);
     this.resize();
     this.light();
     this.ready = true;
@@ -169,10 +169,12 @@ export class App {
     const rt = new THREE.RenderTarget(W * 4, H * 4, { type: THREE.UnsignedByteType });
     const cv = new OffscreenCanvas(W, H), g = cv.getContext('2d', { willReadFrequently: true })!;
     g.drawImage((await this.photo.load(d)).image as CanvasImageSource, 0, 0, W, H);
-    const ph = g.getImageData(0, 0, W, H).data, small = new Uint8Array(W * H * 4), sky = new Uint8Array(W * H), way = new THREE.Vector3();
+    const ph = g.getImageData(0, 0, W, H).data, small = new Uint8Array(W * H * 4), sky = new Uint8Array(W * H), hills = new Uint8Array(W * H), way = new THREE.Vector3();
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       way.set(((x + 0.5) / W) * 2 - 1, 1 - ((y + 0.5) / H) * 2, 0.5).unproject(this.camera).sub(this.camera.position).normalize();
-      sky[y * W + x] = this.terrain.clear(this.camera.position, way) ? 1 : 0;
+      const t = this.terrain.reach(this.camera.position, way);
+      sky[y * W + x] = t === Infinity ? 1 : 0;
+      hills[y * W + x] = t > 5000 && t < Infinity ? 1 : 0;
     }
     // WebGL hands pictures back from the bottom row up
     const up = !!(this.renderer.backend as unknown as { isWebGLBackend?: boolean }).isWebGLBackend;
@@ -195,7 +197,7 @@ export class App {
     this.light();
     await look();
     rt.dispose();
-    this.photo.fit(small, sky, ph);
+    this.photo.fit(small, sky, ph, hills);
     this.graded.set(d, { gain: this.sky.gain, colour: this.photo.graded() });
     this.photo.match.value = m;
     this.photo.fade.value = f;

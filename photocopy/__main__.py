@@ -166,17 +166,6 @@ def _solve(w, path: Path, a):
         people.cut(im, who).save(out / f"photo-{ident}-people.webp", quality=88, method=5)
         d["people"] = dict(file=f"photo-{ident}-people.webp", distance=a.people_at or people.distance(who, people.focal(c.vfov, arr.shape[0])))
         print(f"  people: cut out, standing {d['people']['distance']} m off")
-    from datetime import datetime
-
-    from . import geo, skies
-    then = datetime.fromisoformat(d["when"].replace("Z", "+00:00")) if d.get("when") else w.when
-    straight = np.asarray(Image.open(out / d["file"]).convert("RGB"))
-    sky = skies.of(w, fit, straight, geo.sun(w.frame.lat, w.frame.lon, then)[0])
-    if sky is not None:
-        sky.kind = a.clouds or sky.kind
-        d["sky"] = sky.doc() | dict(file=f"photo-{ident}-sky.webp")
-        Image.fromarray(sky.picture()).save(out / d["sky"]["file"], lossless=True, method=5)
-        print(f"  sky: {sky.kind}, {100 * sky.cover:.0f}% cloud, {100 * sky.high:.0f}% thin")
     up = None
     if not a.flat and fit.confidence not in ("low", "none"):
         from . import unfold
@@ -186,6 +175,19 @@ def _solve(w, path: Path, a):
                 up = unfold.unfold(w, replace(fit.camera, k1=0.0), np.asarray(flat.convert("RGB")), people=who, eye=a.eye)
         except Unavailable as e:
             print(f"  the photo stays flat: {e}")
+    from datetime import datetime
+
+    from . import geo, skies
+    then = datetime.fromisoformat(d["when"].replace("Z", "+00:00")) if d.get("when") else w.when
+    straight = np.asarray(Image.open(out / d["file"]).convert("RGB"))
+    sky = skies.of(w, fit, straight, geo.sun(w.frame.lat, w.frame.lon, then)[0], before=None if up is None else up["free"] > 1 / 500)
+    if sky is not None:
+        sky.kind = a.clouds or sky.kind
+        d["sky"] = sky.doc() | dict(file=f"photo-{ident}-sky.webp")
+        d["sky"]["paint"] = f"photo-{ident}-heaven.webp"
+        Image.fromarray(sky.picture()).save(out / d["sky"]["file"], lossless=True, method=5)
+        Image.fromarray(sky.paint).save(out / d["sky"]["paint"], quality=90, method=5)
+        print(f"  sky: {sky.kind}, {100 * sky.cover:.0f}% cloud, {100 * sky.high:.0f}% thin")
     doc = json.loads((out / "world.json").read_text())
     doc["photos"] = [p for p in doc["photos"] if p.get("id") != ident] + [d]
     if _clear(w, ident, up):

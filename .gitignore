@@ -37,3 +37,4 @@ islands/site/public/_islands/.restored-islands-v1
 /.cache/
 /photos/
 islands/site/public/_islands/custom/
+*.egg-info/

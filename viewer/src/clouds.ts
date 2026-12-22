@@ -84,7 +84,9 @@ export class Clouds {
   // the photo's own sky: what of it is cloud, how sure, and how bright; and which way its camera looked
   private readonly blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);
   private readonly photo = texture(this.blank);
+  private readonly paint = texture(this.blank);
   private readonly has = uniform(0);
+  private readonly painted = uniform(0);
   private readonly lens = uniform(new THREE.Matrix4());
   private readonly home = uniform(new THREE.Vector2());
   /** the sun it was taken by, and how wide a gap was left for it */
@@ -148,13 +150,19 @@ export class Clouds {
     this.tile.frustumCulled = false;
   }
 
-  /** What the photo saw where a place in the cloud stood when it was taken: how much cloud, how bright, how sure. */
+  /** Where in the photo a place in the cloud stood when it was taken: -1 to 1 each way, and whether before the camera. */
+  private onto(p: N, h: N): N {
+    const q = this.lens.mul(vec4(p.x, h.add(this.floor).sub(dot(p, p).div(2 * EARTH)), p.y, 0)).toVar();
+    return vec3(q.xy.div(max(q.w, 1e-3)), select(q.w.greaterThan(1e-3), 1, 0));
+  }
+
+  /** What the photo saw there: how much cloud, how bright, how sure. */
   private saw(p: N, h: N): N {
-    const q = this.lens.mul(vec4(p.x, h.add(this.floor).sub(dot(p, p).div(2 * EARTH)), p.y, 0)).toVar(), at = q.xy.div(max(q.w, 1e-3)).toVar();
+    const at = this.onto(p, h).toVar();
     // past its edges the picture goes on mirrored while it fades, so there is no seam where the photo ends
     const rim = max(abs(at.x), abs(at.y)), back = oneMinus(abs(oneMinus(abs(at)))).mul(sign(at));
     const s = this.photo.sample(vec2(back.x.mul(0.5).add(0.5), float(0.5).sub(back.y.mul(0.5)))).level(0).toVar();
-    return vec3(s.r, s.b, s.g.mul(smoothstep(1.7, 1.02, rim)).mul(select(q.w.greaterThan(1e-3), 1, 0)).mul(this.has));
+    return vec3(s.r, s.b, s.g.mul(smoothstep(1.7, 1.02, rim)).mul(at.z).mul(this.has));
   }
 
   /** The heap a place belongs to, before anything has bitten into it: its shape from the ground plan and the height alone. */
@@ -274,6 +282,13 @@ export class Clouds {
     return this.saw(d.xz.mul(reach(max(d.y, 0), this.floor.add(h))).add(shift).sub(this.home), h);
   }
 
+  /** The sky toward d in the photo's own colours, as they go to the screen, and how far they may be used. */
+  own(d: N): N {
+    const h = this.tall.mul(0.28), at = this.onto(d.xz.mul(reach(max(d.y, 0), this.floor.add(h))).add(this.now).sub(this.home), h).toVar();
+    const uv = vec2(at.x.mul(0.5).add(0.5), float(0.5).sub(at.y.mul(0.5))).toVar(), rim = max(abs(at.x), abs(at.y));
+    return vec4(this.paint.sample(uv).level(0).rgb, smoothstep(0.1, 0.7, this.photo.sample(uv).level(0).g).mul(smoothstep(1, 0.8, rim)).mul(at.z).mul(this.painted).mul(oneMinus(this.aged)));
+  }
+
   /** Its cloud as this picture holds cloud: lit as the photo had it while its own sun is up; later, thin cloud bright and thick cloud grey. */
   private print(s: N): N {
     const b = mix(s.y, mix(float(0.75), s.y, 0.35), this.aged).toVar();
@@ -316,6 +331,10 @@ export class Clouds {
     this.sort = s && s.kind in SORTS ? (s.kind as Sort) : null;
     const pic = s?.file ? await src.texture(s.file, false) : null;
     if (pic) { pic.generateMipmaps = false; pic.minFilter = THREE.LinearFilter; }
+    const paint = pic && s?.paint ? await src.texture(s.paint, false) : null;
+    if (paint) { paint.generateMipmaps = false; paint.minFilter = THREE.LinearFilter; }
+    this.paint.value = paint ?? this.blank;
+    this.painted.value = paint ? 1 : 0;
     this.photo.value = pic ?? this.blank;
     this.has.value = pic ? 1 : 0;
     this.then.value.copy(sun);

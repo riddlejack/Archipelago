@@ -45,6 +45,7 @@ three's shader nodes without types: add names there when you need them.
 | `clouds.ts` | clouds marched into a picture of the whole sky; the photo's own hang where its camera saw them |
 | `shade.ts` | what far mountains and clouds keep the sun from. All standard materials have it already; for light worked out by hand, multiply the sun by `sky.shade.at(positionWorld)` |
 | `night.ts` | stars, Milky Way, aurora (`tools/night.py` bakes the first two) |
+| `tone.ts` | light into colour, keeping its hue. In `photo.ts`, `fit()` learns the photo's colours for sky and far land point for point, and at the photo's own hour its own sky (`photo-*-heaven.webp`, posts and land painted out) is laid over ours |
 | `glare.ts` | the sun in the lens |
 | `terrain.ts` | ground rings and their material |
 | `facade.ts` | buildings: one mesh, one shader, sixteen facts a building |

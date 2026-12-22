@@ -1,6 +1,7 @@
 """Clouds read out of a made-up photo of a made-up sky."""
 import math
 
+import cv2
 import numpy as np
 import pytest
 
@@ -46,7 +47,20 @@ def test_clear_and_closed_skies():
 def test_a_beam_across_the_sky_is_not_a_cloud():
     im = photo(np.zeros((H, W), np.float32))
     im[200:225] = (95, 62, 40)
-    assert skies.read(im, LINE, CAM).cloud[190:235].max() < 0.2
+    s = skies.read(im, LINE, CAM)
+    assert s.cloud[190:235].max() < 0.2
+    # and behind it the sky goes on in its own colours
+    assert np.abs(s.paint[190:235].astype(int) - photo(np.zeros((H, W), np.float32))[190:235]).max() < 14
+
+
+def test_what_stands_before_the_sky_can_be_marked():
+    im, there = photo(np.zeros((H, W), np.float32)), np.zeros((H // 2, W // 2), bool)
+    im[100:300, 400:440] = 250  # a white mast looks like cloud
+    there[48:152, 198:222] = True
+    whole = cv2.resize(there.astype(np.uint8), (W, H)) > 0
+    assert skies.read(im, LINE, CAM).cloud[150:250, 410:430].min() > 0.8
+    s = skies.read(im, LINE, CAM, hole=whole)
+    assert s.cloud[150:250, 410:430].max() < 0.2 and s.paint[200, 420, 0] < 140
 
 
 def test_says_nothing_of_a_sky_it_cannot_read():

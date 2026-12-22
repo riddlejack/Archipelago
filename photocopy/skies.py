@@ -13,6 +13,7 @@ import numpy as np
 from .camera import Camera
 
 WIDE = 1024  # pixels across the picture of the clouds
+PAINT = 2048  # and of the sky's own colours
 
 
 @dataclass
@@ -22,7 +23,8 @@ class Sky:
     high: float  # share under thin high cloud
     cloud: np.ndarray  # how much of what lies behind is hidden, 0..1
     light: np.ndarray  # how bright the cloud is among its own kind, 0..1
-    known: np.ndarray  # 1 where the photo shows sky
+    known: np.ndarray  # 1 where the photo shows sky, less the further what is there was carried in from beside
+    paint: np.ndarray | None = None  # the photo with nothing but sky in it
     air: float | None = None  # share of green light a metre of the air took, by how far mountains had faded
 
     def picture(self) -> np.ndarray:
@@ -77,6 +79,25 @@ def _fill(a: np.ndarray, sky: np.ndarray) -> np.ndarray:
     return a * k + soft * (1 - k)
 
 
+def _paint(rgb: np.ndarray, sky: np.ndarray) -> np.ndarray:
+    """The photo with its sky carried on softly behind whatever stands before it."""
+    s = min(1, PAINT / rgb.shape[1])
+    im = cv2.resize(rgb, None, fx=s, fy=s, interpolation=cv2.INTER_AREA) if s < 1 else rgb
+    H, W = im.shape[:2]
+    d = cv2.resize(cv2.distanceTransform(sky.astype(np.uint8), cv2.DIST_L2, 5), (W, H))
+    w = np.clip((d - 3) / 4, 0, 1)[..., None]  # clear of the edge, where a phone draws a bright line
+    pull = [(im.astype(np.float32) * w, w)]
+    while min(pull[-1][1].shape[:2]) > 2:
+        a, b = (cv2.pyrDown(v) for v in pull[-1])
+        b = b.reshape(*a.shape[:2], 1)
+        k = np.maximum(b, 1e-4) / np.minimum(np.maximum(b, 1e-4) * 4, 1)  # half covered is as good as covered, one level up
+        pull.append((a / k, b / k))
+    out = pull[-1][0] / np.maximum(pull[-1][1], 1e-4)
+    for a, b in reversed(pull[:-1]):
+        out = a + cv2.pyrUp(out, dstsize=a.shape[1::-1]) * (1 - np.minimum(b, 1))
+    return np.clip(out, 0, 255).round().astype(np.uint8)
+
+
 def _sort(glow: np.ndarray, sky: np.ndarray, el: np.ndarray, side: np.ndarray) -> str:
     """Tell small high dapples from large low heaps by the size of their detail, laid out flat as on the cloud's own floor."""
     N, reach = 700, 5.0  # heights of the cloud floor
@@ -100,8 +121,9 @@ def _sort(glow: np.ndarray, sky: np.ndarray, el: np.ndarray, side: np.ndarray) -
     return "flock" if inside.any() and np.median(grain[inside]) > 0.11 else "heap"
 
 
-def of(w, fit, rgb: np.ndarray, sun: float) -> Sky | None:
-    """The sky of a photo whose camera has been found in world w. `rgb` has had its lens's bending taken out."""
+def of(w, fit, rgb: np.ndarray, sun: float, before: np.ndarray | None = None) -> Sky | None:
+    """The sky of a photo whose camera has been found in world w. `rgb` has had its lens's bending taken out; `before` marks
+    what stands in front of the sky, for whoever knows."""
     from . import sight
     seen, c = fit.debug.get("seen"), fit.camera
     if seen is None:
@@ -111,7 +133,11 @@ def of(w, fit, rgb: np.ndarray, sun: float) -> Sky | None:
         half = c.hfov / 2 + 4
         f = sight.fan(w, c.position, c.yaw - half, c.yaw + half, 0.1, what="ground", start=90)
         far = f.az, f.skyline
-    sky = read(rgb, seen.sky_y, c, far=far, hole=seen.hole, sun=sun)
+    hole = seen.hole
+    if before is not None:
+        near = cv2.dilate(before.astype(np.uint8), np.ones((3, 3), np.uint8))
+        hole = near > 0 if hole is None else (cv2.resize(near, hole.shape[::-1], interpolation=cv2.INTER_NEAREST) > 0) | hole
+    sky = read(rgb, seen.sky_y, c, far=far, hole=hole, sun=sun)
     if sky is not None and f is not None:
         sky.air = _air(rgb, seen.sky_y, c, f)
     return sky
@@ -216,4 +242,4 @@ def read(rgb: np.ndarray, line: np.ndarray, cam: Camera, far: tuple[np.ndarray, 
         kind = "heap"
     else:
         kind = _sort(cloud * lum, sky, el, side)
-    return Sky(kind, cover, high, cloud, light, known)
+    return Sky(kind, cover, high, cloud, light, known, _paint(rgb, sky))
