@@ -108,7 +108,7 @@ class Site {
     if (on === 'shore') return (c === SAND || c === ROCK || c === GRAVEL || c === GRASS || c === SCRUB || c === SOIL) && s < 0.7 && !this.wet(x, z) && this.shore(x, z, 26);
     if (this.wet(x, z) || w < 1.2 || g.height(x, z) < this.sea + 4) return false; // above the beach
     if (on === 'paving') return (c === PAVING || c === COBBLE) && s < 0.2;
-    if (on === 'crag') return c !== ASPHALT && c !== PAVING && s > 0.16 && s < 0.95;
+    if (on === 'crag') return c !== ASPHALT && c !== PAVING && s > 0.12 && s < 1.05;
     if (on === 'rock') return (c === ROCK || c === GRAVEL || c === SCRUB || c === GRASS) && s < 0.7;
     const green = c === GRASS || c === MOWN || c === FIELD || (on !== 'pasture' && c === SCRUB) || (on === 'bare' && (c === SOIL || c === SAND || c === GRAVEL));
     if (!green || s > 0.36) return false;
@@ -117,9 +117,15 @@ class Site {
     return true;
   }
 
+  /** No house within r metres. */
+  lonely(x: number, z: number, r: number): boolean {
+    for (let q = 9; q <= r; q += 9) for (let a = 0; a < 12; a++) if (this.ground.built(x + Math.cos(a * 0.5236 + q) * q, z + Math.sin(a * 0.5236 + q) * q)) return false;
+    return true;
+  }
+
   /** How good a place is to be seen in: in the picture but not in the middle of it, near the wanted distance. */
   worth(x: number, z: number, best: number, slack: number): number {
-    const d = Math.hypot(x, z), k = Math.exp(-(((d - best) / slack) ** 2)) + 0.02;
+    const d = Math.hypot(x, z), k = 1 / (1 + ((d - best) / slack) ** 2);
     if (this.look === null) return k;
     const off = Math.abs(((Math.atan2(x, -z) / D - this.look + 540) % 360) - 180), h = this.half;
     return k * (off < h * 0.14 ? 0.35 : off < h * 0.9 ? 1 : 0.9 * Math.exp(-(((off - h * 0.9) / 14) ** 2)) + 0.004);
@@ -132,7 +138,7 @@ class Site {
       const d = CLEAR + (far - CLEAR) * r() ** 1.4, a = this.look !== null && r() < 0.8 ? (this.look + (r() + r() - 1) * this.half * 1.25) * D : r() * 6.283, x = Math.sin(a) * d, z = -Math.cos(a) * d;
       const w0 = this.worth(x, z, best, slack) * (0.6 + 0.4 * r());
       if (w0 <= top || this.taken.some((q) => Math.hypot(q[0] - x, q[1] - z) < q[2]) || !ok(x, z)) continue;
-      const w = w0 * Math.exp(-(((this.ground.height(x, z) - this.eye.y) / (d * 0.25 + 9)) ** 2)); // rather on the level than at the foot of a cliff
+      const w = w0 * Math.exp(-(((this.ground.height(x, z) - this.eye.y) / (d * 0.2 + 6)) ** 2)); // rather on the level than at the foot of a cliff
       const v = w * (this.sees(x, this.ground.height(x, z) + high, z) ? 1 : must ? 0 : 0.06);
       if (v > top) { top = v; at = [x, z]; }
     }
@@ -187,14 +193,17 @@ export class Life {
 
   /** A herd: one patch of good ground, all of them facing much the same way across the view, each on a loop of its own. */
   private graze(site: Site, s: Species, row: number, r: () => number, out: number[], tall: number[]): boolean {
-    const B = beastForm(s.form), S = s.size, crag = s.on === 'crag', long = B.len * S + 0.5, best = crag ? 120 : 40 + Math.min(S, 2.2) * 11, ok = (x: number, z: number) => site.suits(s.on, x, z, 6);
-    const c = site.find(r, ok, S * 0.8, best, crag ? 90 : 48, crag ? 420 : 240, 1400) ?? (s.on === 'pasture' || s.on === 'bare' ? site.find(r, (x, z) => site.suits('grass', x, z, 6), S * 0.8, best, 50, 240) : null);
+    const B = beastForm(s.form), S = s.size, crag = s.on === 'crag', long = B.len * S + 0.5, best = crag ? 90 : 40 + Math.min(S, 2.2) * 11;
+    // room to walk side on to the eye is the best way to be seen; on a crag good ground comes in scraps and a turn will do
+    const shy = s.on === 'pasture' ? 0 : crag ? 80 : 30, side = Math.max(1.6, S * 1.7), room0 = (on: string, L: number, x: number, z: number) => this.loop(site, on, x, z, Math.atan2(z, x) + 1.571, L, side) > 0.75;
+    const seek = (on: string, L: number) => site.find(r, (x, z) => site.suits(on, x, z, 6) && site.lonely(x, z, shy) && (!L || room0(on, L, x, z)), S * 0.8, best, crag ? 90 : 48, crag ? 420 : 240, 1400);
+    const c = seek(s.on, crag ? 2 : 10) ?? seek(s.on, 0) ?? (s.on === 'pasture' || s.on === 'bare' ? seek('grass', 0) : null);
     if (!c) return false;
     const on = site.suits(s.on, c[0], c[1], 6) ? s.on : 'grass', turnR = Math.max(1.6, S * 1.7) * (B.rear ? 2 : 1), across = Math.atan2(c[1], c[0]) + (r() < 0.5 ? 1 : -1) * Math.PI / 2, placed: [number, number][] = [];
     // the way they face: side on to the eye if the ground lets them, and room to walk on
     let face = across, room = -1, straight = 14;
     for (let i = 0; i < 14; i++) for (const L of [16, 10, 5, 2]) {
-      const a = across + (i ? (r() - 0.5) * (0.6 + i * 0.35) : 0), v = this.loop(site, on, c[0], c[1], a, L, turnR) * (L + 6) * (1 - i * 0.03);
+      const a = across + (i ? (r() - 0.5) * (0.6 + i * 0.35) : 0), v = this.loop(site, on, c[0], c[1], a, L, turnR) ** 3 * (L + 6) * (0.3 + 0.7 * Math.abs(Math.cos(a - across))); // cubed: a short walk on good ground beats a long one over the edge
       if (v > room) { room = v; face = a; straight = L; }
     }
     const males = s.male?.count ?? 0, spread = long * 0.85 * Math.sqrt(s.count) + 1.5;
@@ -260,7 +269,7 @@ export class Life {
     const reach = soar ? 22 + S * 12 : how === 'line' ? 110 : how === 'dart' ? 17 : 14 + S * 14, drawn = reach * (soar ? 0.12 : how === 'line' ? 0.55 : 0.42), span = reach + drawn + reach * 0.1 + (how === 'line' ? 12 : 6);
     let pick: { x: number; z: number; y: number; ex: number; ez: number; way: number } | null = null, top = 0;
     for (let i = 0; i < 160; i++) {
-      const d = CLEAR + span * (how === 'line' ? 1 : 0.96) + (r() ** 1.7) * (soar ? 110 : how === 'line' ? 100 : 60), a = site.look !== null ? (site.look + (r() + r() - 1) * site.half * 1.1) * D : r() * 6.283, x = Math.sin(a) * d, z = -Math.cos(a) * d, way = r() * 6.283;
+      const d = CLEAR + span * (how === 'line' ? 1 : 0.96) + (r() ** 1.7) * (soar ? 110 : how === 'line' ? 100 : 60), a = site.look !== null ? (site.look + (r() + r() - 1) * site.half * 0.6) * D : r() * 6.283, x = Math.sin(a) * d, z = -Math.cos(a) * d, way = r() * 6.283;
       // what the path must clear, fitted by a tilted ring so that it follows a hillside
       const N = 24, need = new Array<number>(N);
       let mean = 0, ex = 0, ez = 0, wet = 0;
