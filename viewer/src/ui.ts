@@ -88,7 +88,7 @@ export class Ui {
     tool('walk', 'Walk (F)', () => on.mode('walk'));
     tool('air', 'Look from the air (F)', () => on.mode('air'));
     if (doc.photos.length) tool('photo', 'Keep the photo on the place (P)', (b) => on.stick(flip(b))).setAttribute('aria-pressed', 'false');
-    if (doc.photos.some((p) => p.people && !p.unfold)) tool('people', 'The people in it', (b) => on.people(flip(b))).setAttribute('aria-pressed', 'true');
+    if (doc.photos.some((p) => p.people)) tool('people', 'The people in it', (b) => on.people(flip(b))).setAttribute('aria-pressed', 'true');
     if (doc.photos.some((p) => p.unfold)) tool('unfold', 'Stand up what the photo shows (U)', (b) => on.unfold(flip(b))).setAttribute('aria-pressed', 'true');
     tool('names', 'Names (N)', (b) => on.names(flip(b))).setAttribute('aria-pressed', 'true');
     tool('receipt', 'What is real here', () => this.sheet.toggleAttribute('open'));

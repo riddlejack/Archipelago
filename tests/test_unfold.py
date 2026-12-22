@@ -62,3 +62,15 @@ def test_it_survives_being_written_down(stood, tmp_path):
     v = np.cumsum((b[0] << 8) + b[1], axis=1, dtype=np.uint16)
     assert np.abs((v >> 1) / 32767 * d["top"] - stood["u"]["near"]).max() < d["top"] / 30000
     assert ((v & 1) == stood["u"]["lies"]).all()
+
+
+def test_people_get_their_trousers_back():
+    from photocopy import people
+    near = np.full((300, 400), 0.2, np.float32)
+    near[60:300, 150:210] = 3.0  # somebody, down to the edge of the frame
+    near[200:212] = 3.1  # the railing they lean on
+    who = np.zeros((600, 800), np.float32)
+    who[120:380, 300:420] = 1  # only the coat was found
+    m = people.whole(who, near)
+    assert m[400:590, 310:410].mean() > 0.95
+    assert m[:, :280].max() < 0.1 and m[:, 440:].max() < 0.1

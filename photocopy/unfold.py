@@ -154,8 +154,9 @@ def _straighten(q: np.ndarray, lab: np.ndarray, boxes, size: np.ndarray) -> np.n
     return out
 
 
-def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None, people: np.ndarray | None = None, eye: float = 1.6, log=print) -> dict | None:
-    """Inverse depth of every pixel in metres (0: sky, or too far or too close to stand), and which of them are ground."""
+def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None, people: np.ndarray | None = None, eye: float = 1.6, log=print) -> dict:
+    """Inverse depth of every pixel in metres (`near`; 0: sky, or too far or too close to stand), which of them are ground (`lies`),
+    and how far one sees through each (`free`). Without enough ground to measure by, only the last."""
     d = nearness(image)
     h, w = d.shape
     c = cam.scaled(w)
@@ -167,21 +168,25 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
     above = d < 0.012 * np.percentile(d, 99)
     if sky is not None:
         above |= cv2.resize(sky.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST) > 0
+    survey = floor
     surveyed = measured(world, c.x, c.z)
     got = fit(d, floor, ~above) if surveyed else None
-    if got is None or got[1] < 0.05:
+    if got is None or got[1] < 0.11:
         # a survey with a point every thirty metres can be metres out at one's feet, and most people stand on something fairly level
         R = c.rays(np.column_stack([np.tile(np.arange(w) + 0.5, h), np.repeat(np.arange(h) + 0.5, w)]))
         level = np.maximum(-R[:, 1] / (R @ -c.rotation()[:, 2]) / eye, 0).reshape(h, w).astype(np.float32)
         flat, rough = fit(d, level, ~above), None if surveyed else fit(d, floor, ~above)
-        if flat is not None and flat[1] > 0.15 or rough is None:
+        if flat is not None and flat[1] > 0.15:
             got, floor = flat, level
         else:
             got = rough
         surveyed = False
-    if got is None or got[1] < 0.08:
+    # what the place says is far, and the network finds no nearer than that, is seen past whatever the distances come to
+    hills = ~above & (survey > 0) & (survey < 1 / 600)
+    past = above | (d < 1.25 * np.percentile(d[hills], 35)) if hills.mean() > 0.01 else above
+    if got is None or got[1] < 0.11:
         log("  the photo stays flat: too little ground in it to measure by")
-        return None
+        return dict(near=None, lies=None, share=0.0, free=np.where(past, 0, 1.0).astype(np.float32), camera=c)
     a, share = got
     scales = [a]
     if surveyed:
@@ -245,7 +250,7 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
             q[take] = (raw * by[l2])[take]
     if surveyed:
         q[lies] = floor[lies]
-    free = q.copy()
+    free = np.where(past, np.minimum(q, 1 / 600), q)
     # a dashboard, a window frame, a thumb: whatever hangs before the lens and stands on nothing
     for i in np.flatnonzero(size > 0):
         if i == 0:
@@ -253,7 +258,7 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
         box = boxes[i - 1]
         m = lab[box] == i
         near = np.median(q[box][m])
-        if near > 1 / 4.2 and not (m & foot[box]).sum() > 0.2 * m.any(0).sum() and (near > 1 / 2.5 or box[0].stop < h - 4):
+        if near > 1 / 4.2 and not (m & foot[box]).sum() > 0.2 * m.any(0).sum() and (near > 1 / 2.5 and (box[0].start < 4 or m.sum() > 0.04 * h * w) or box[0].stop < h - 4 and near < 1 / 2.5):
             wide = tuple(slice(max(v.start - 4, 0), v.stop + 4) for v in box)
             rim = ndimage.binary_dilation(lab[wide] == i, iterations=4) & ((lab[wide] == 0) | (lab[wide] == i)) & ~lies[wide]
             q[wide][rim] = 0
@@ -263,12 +268,17 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
         lost[0] = False
         lost[np.unique(lab[foot])] = False
         lost[np.unique(lab[-3:])] = False
+        lost[np.unique(lab[(q > 1 / 3.5) & (q > 3 * floor)])] = False  # a flower before the lens
         q[lost[lab]] = 0
         q[~lies & (lab == 0) & (np.abs(q / np.maximum(raw, 1e-6) - 1) < 1e-6) & ~ndimage.binary_dilation((lab > 0) & ~lost[lab], iterations=4)] = 0
         if len(scales) > 1:
-            q[lies] = 0  # with a drop misread somewhere, the place's own ground is the better one
+            # with a drop misread somewhere, the place's own ground is the better one, as far as the photo's runs on without a step
+            level = (raw * min(scales) / a < 1.2 * survey) & ~low & ~above
+            q[lies | ndimage.binary_propagation(lies & level, mask=level)] = 0
     # water goes on moving: the place's own, not a picture of it
     q[_on_water(world, c, floor) & (q < 1.4 * floor)] = 0
+    # a rim whose thing is gone goes too
+    q[(lab == 0) & ~lies & ~ndimage.binary_dilation((q > 0) & ((lab > 0) | lies), iterations=5)] = 0
     if people is not None:
         q[cv2.resize(ndimage.maximum_filter(people, 9).astype(np.float32), (w, h)) > 0.3] = 0  # they have a print of their own
     q[(q > 1 / NEAR) | (q < 1 / FAR)] = 0
@@ -279,13 +289,14 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
     return dict(near=q, lies=lies & (q > 0), share=share, free=free, camera=c)
 
 
-def seen_through(u: dict, P: np.ndarray, slack: float = 1.45) -> tuple[np.ndarray, np.ndarray]:
-    """For points of the world (n, 3): is it in the frame, and does the photo see past it?"""
+def seen_through(u: dict, P: np.ndarray, slack: float = 1.45, before: bool = False) -> tuple[np.ndarray, np.ndarray]:
+    """For points of the world (n, 3): is it in the frame, and does the photo see past it? With `before`, is something in front of it?"""
     px, d = u["camera"].project(P)
     h, w = u["free"].shape
     inside = (d > 0.3) & (px[:, 0] >= 0) & (px[:, 0] < w) & (px[:, 1] >= 0) & (px[:, 1] < h)
     i = np.clip(px, 0, (w - 1, h - 1)).astype(int)
-    return inside, inside & (u["free"][i[:, 1], i[:, 0]] * d < 1 / slack)
+    at = u["free"][i[:, 1], i[:, 0]] * d
+    return inside, inside & ((at > 1 / slack) if before else (at < 1 / slack))
 
 
 def gone(u: dict, trees: np.ndarray, surveyed: bool) -> np.ndarray:
@@ -297,12 +308,13 @@ def gone(u: dict, trees: np.ndarray, surveyed: bool) -> np.ndarray:
     near = np.flatnonzero(away < (70 if surveyed else 200))
     if len(near):
         a = np.linspace(0, 2 * np.pi, 9)[:-1]
-        ball = np.array([(0, 0.95, 0), (0, 0.7, 0), (0, 0.45, 0)] + [(0.7 * np.cos(t), f, 0.7 * np.sin(t)) for f in (0.45, 0.7) for t in a])
+        ball = np.array([(0, 0.95, 0), (0, 0.7, 0), (0, 0.45, 0)] + [(q * np.cos(t), f, q * np.sin(t)) for f, q in ((0.45, 0.8), (0.65, 0.8), (0.8, 0.6), (0.92, 0.3)) for t in a])
         T = trees[near]
         P = np.stack([T[:, None, 0] + ball[:, 0] * T[:, None, 4], T[:, None, 1] + ball[:, 1] * T[:, None, 3], T[:, None, 2] + ball[:, 2] * T[:, None, 4]], -1)
         inside, through = (v.reshape(P.shape[:2]) for v in seen_through(u, P.reshape(-1, 3)))
-        out[near] |= (inside.sum(1) >= 2) & (through.sum(1) > 0.6 * inside.sum(1))
-        out[near] |= (inside[:, :3].sum(1) >= 2) & (through[:, :3] == inside[:, :3]).all(1)  # nothing where its stem should be
+        inside = inside & ~seen_through(u, P.reshape(-1, 3), 0.8, before=True)[1].reshape(P.shape[:2])  # what somebody stands before says nothing
+        out[near] |= (inside.sum(1) >= 3) & (through.sum(1) > 0.6 * inside.sum(1))
+        out[near] |= (inside[:, :3].sum(1) >= 1) & (inside.sum(1) >= 6) & (through[:, :3] == inside[:, :3]).all(1)  # nothing where its stem should be
         if not surveyed:  # a tree thrown in by guesswork, where the photo has a real one to stand up
             inside, past = (v.reshape(P.shape[:2])[:, :3] for v in seen_through(u, P.reshape(-1, 3), 0.62))
             out[near] |= (inside.sum(1) >= 2) & (past.sum(1) >= 2)
