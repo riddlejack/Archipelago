@@ -121,7 +121,7 @@ export class Plants {
     p.shared = shared(p.ground, sky, d);
     p.sward = new Sward(d, p.shared, layers);
     p.group.add(p.sward.group);
-    d.bushes.forEach((b, i) => p.kind(b.form, 31 + i * 17, b.leaf, b.bloom, { per: b.per, h: b.h, wide: b.wide, wet: b.wet, fed: b.fed, slope: b.slope, reach: b.form === 'twigs' ? 90 : b.h[1] > 0.6 ? 360 : 220, clear: b.form === 'twigs' ? 0.6 : undefined }));
+    d.bushes.forEach((b, i) => p.kind(b.form, 31 + i * 17, b.leaf, b.bloom, { per: b.per, h: b.h, wide: b.wide, wet: b.wet, fed: b.fed, slope: b.slope, reach: b.form === 'twigs' || b.form === 'stems' ? 90 : b.h[1] > 0.6 ? 360 : 220, clear: b.form === 'twigs' || b.form === 'stems' ? 0.6 : undefined }));
     d.flowers.forEach((f, i) => p.kind(f.form, 91 + i * 13, f.colour, null, { per: f.per, h: f.h, drift: 1, reach: f.form === 'thistle' ? 50 : 32, clear: 0.9 }, f as Bloom));
     if (d.edge) {
       const all = (v: number) => Object.fromEntries([GRASS, 0, 2, 6, 10].map((c) => [c, v]));
@@ -150,7 +150,7 @@ export class Plants {
     const most = per.reduce((s, v) => Math.max(s, v), 0);
     if (!most) return;
     this.kinds.push({ form, plants: growPlants(form, seed, leaf, extra, b).map((v) => this.herbs.add(v.plant, v.radius)), per, most, h: o.h, wide: o.wide ?? 1, bush: !!o.wide && !o.rock, wet: o.wet ?? null, fed: o.fed ?? null, slope: Math.tan(((o.slope ?? 38) * Math.PI) / 180),
-      drift: o.drift ?? 0, flow: o.flow ?? [0, 99], reach: o.reach, clear: o.clear ?? CLEAR, dry: form === 'sage', seen: !!o.wide && o.h[1] > 0.6 && !['fern', 'wand', 'twigs'].includes(form), seed: this.kinds.length * 101 + 7, rock: !!o.rock, drawn: 0 });
+      drift: o.drift ?? 0, flow: o.flow ?? [0, 99], reach: o.reach, clear: o.clear ?? CLEAR, dry: form === 'sage', seen: !!o.wide && o.h[1] > 0.6 && !['fern', 'wand', 'twigs', 'stems'].includes(form), seed: this.kinds.length * 101 + 7, rock: !!o.rock, drawn: 0 });
     this.reach = Math.max(this.reach, o.reach);
   }
 
@@ -181,7 +181,7 @@ export class Plants {
         const d = drifts(x / (K.drift ? 8 : 13), z / (K.drift ? 8 : 13), K.seed), t = Math.min(1, Math.max(0, (d - 0.5) / 0.22));
         const like = K.drift ? (1 - K.drift) * 0.4 + t * t * (3 - 2 * t) * K.drift : K.form === 'litter' ? 0.5 + d : 0.10 + 1.5 * t;
         // young willow comes in as the bar settles; brush stands thickest where the picture from above is darkest
-        const more = K.fed ? Math.min(1, Math.max(0, (g.feed(x, z) - K.fed[0]) / (K.fed[1] - K.fed[0]))) * (K.per[c] === K.most ? 1 : 0.6) : K.seen || K.form === 'cushion' ? g.shade(x, z) : 1;
+        const more = K.fed ? Math.min(1, Math.max(0, (g.feed(x, z) - K.fed[0]) / (K.fed[1] - K.fed[0]))) * (K.per[c] === K.most ? 1 : 0.6) : K.seen || K.form === 'cushion' ? g.shade(x, z) : K.form === 'twigs' || K.form === 'stems' ? 0.35 + 1.5 * Math.exp(-w / 12) : 1; // by a shore the wind keeps the snow thin
         if (a * K.most > K.per[c] * like * more * (K.dry ? 1 - 0.95 * g.green(x, z) : 1)) continue;
         put(k, x, z, short ? 0.2 + 0.24 * s : K.h[0] + (K.h[1] - K.h[0]) * Math.min(1, s * s * 0.65 + Math.max(0, d - 0.2) * 0.5), r);
       }

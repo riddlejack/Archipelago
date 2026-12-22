@@ -48,7 +48,7 @@ THISTLE = flower("thistle", PURPLE, (.65, 1.15), .050, (7, 9), size=.036)
 YARROW = flower("umbel", WHITE, (.35, .65), .09, (6, 9), size=.07)
 BLOOMS = {
     "steppe": [THISTLE, flower("disc", YELLOW, (.30, .50), .16, (4, 6), size=.075), flower("spike", BLUE, (.35, .65), .14, (6, 8), size=.018),
-               flower("spike", RED, (.25, .45), .05, (6, 8), size=.017), YARROW],
+               flower("spike", (.36, .050, .030), (.25, .45), .05, (6, 8), size=.017), YARROW],
     "mediterranean": [flower("poppy", RED, (.30, .55), .22, (4, 6), (GRASS, SOIL, FIELD), size=.062), flower("disc", WHITE, (.18, .38), .5, (3, 6), size=.034),
                       flower("spike", (.26, .14, .50), (.35, .60), .10, (6, 8), (SCRUB, SOIL, ROCK), size=.013), THISTLE],
     "temperate": [flower("disc", WHITE, (.25, .55), .35, (5, 8), size=.040), flower("disc", YELLOW, (.20, .45), .35, (4, 8), eye=(.5, .28, .01), size=.022),
@@ -63,7 +63,8 @@ WILLOW = bush("shrub", (.046, .072, .024), (.7, 1.9), {GRASS: .05, SCRUB: .05, G
 # what first takes hold on a bar the river has left: young willow, a stem here and there, then thickets
 SPROUT = bush("wand", (.078, .104, .040), (.25, 1.0), {GRAVEL: .30, GRASS: .035, SOIL: .02}, fed=(.40, 1.05))
 # snow a foot deep leaves the tops of things showing
-TWIGS = bush("twigs", (.070, .046, .034), (.18, .62), {SNOW: .085}, slope=34)
+TWIGS = bush("twigs", (.070, .054, .044), (.20, .75), {SNOW: .16}, slope=34)
+STEMS = bush("stems", (.200, .155, .095), (.16, .48), {SNOW: .26}, slope=34)
 FERN = bush("fern", GREEN, (.35, .75), {FOREST: .30}, 1.0)
 BUSHES = {
     "steppe": [bush("sage", SILVER, (.35, 1.25), {SCRUB: .34, GRASS: .10, SOIL: .06, ROCK: .02}, 1.0), WILLOW,
@@ -216,8 +217,8 @@ def describe(w) -> dict:
 
     T = {q: list(v) for q, v in SWARD.items()}
     if kind == "steppe":
-        T[GRASS] = [.32, .66, 3.6, .62, .45, .14, .25, 0]
-        T[SCRUB] = [.27, .30, 2.8, .88, .40, .20, .55, 0]
+        T[GRASS] = [.32, .86, 3.6, .55, .45, .14, .25, 0]
+        T[SCRUB] = [.27, .40, 2.8, .80, .40, .20, .50, 0]
     elif kind == "alpine":
         T[GRASS] = [.10, .85, 2.8, .30, .55, .05, .15, 0]
         T[SCRUB] = [.12, .45, 2.8, .55, .50, .05, .25, 0]
@@ -248,14 +249,16 @@ def describe(w) -> dict:
         for q in (GRASS, SCRUB, FOREST):
             T[q][0] *= .6
             T[q][5] *= .4
-    T[SNOW] = [.30, .030, 2.6, .93, .55, .22, 3.0, 0] if share(70) < .2 else [0] * 8  # dead stems that stand out of it
-    table = [[round(float(v), 4) for v in T.get(q, (0, 0, 4, 0, 0, 0, 0, 0))] for q in range(17)]
+    # felted leaves and old growth: how much of a dry country's green is grey
+    grey = {"steppe": .75, "desert": .6, "mediterranean": .4, "coast": .35, "alpine": .2, "heath": .2}.get(kind, 0)
+    T = {q: v + [grey if q in (GRASS, SCRUB, SOIL, ROCK) else 0] for q, v in T.items()}
+    table = [[round(float(v), 4) for v in T.get(q, (0, 0, 4, 0, 0, 0, 0, 0, 0))] for q in range(17)]
 
     bushes = [dict(b) for b in BUSHES[kind]]
     if water_runs(w):
         bushes.append(SPROUT)
     if (k == SNOW).mean() > .02 and share(70) < .2 and kind != "desert":
-        bushes.append(TWIGS)
+        bushes += [TWIGS, STEMS]
     if kind == "heath" and season in (7, 8, 9, 10):
         bushes[0]["bloom"] = (.235, .085, .180)
     if kind == "mediterranean" and season in (3, 4, 5, 6):

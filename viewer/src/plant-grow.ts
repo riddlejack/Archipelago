@@ -99,9 +99,9 @@ export function sprays(): THREE.DataTexture {
   cell(TWIG, () => { // a bare spray of dwarf birch, forking, buds at its joints
     const fork = (x: number, y: number, a: number, len: number, w: number, n: number) => {
       const [ex, ey] = twig(x, y, a, len, w, 96);
-      if (n) for (const s of [-1, 0.25, 1]) if (s !== 0.25 || r() < 0.7) fork(x + (ex - x) * (0.55 + r() * 0.45), y + (ey - y) * (0.55 + r() * 0.45), a + s * (0.35 + r() * 0.3), len * (0.6 + r() * 0.2), Math.max(2.6, w * 0.7), n - 1);
+      if (n) for (const s of [-1, 0.25, 1]) if (s !== 0.25 || r() < 0.7) fork(x + (ex - x) * (0.55 + r() * 0.45), y + (ey - y) * (0.55 + r() * 0.45), a + s * (0.35 + r() * 0.3), len * (0.6 + r() * 0.2), Math.max(1.9, w * 0.72), n - 1);
     };
-    fork(0, 0, 0.05, 92, 6, 3); fork(0, 0, -0.35, 78, 4.5, 2); fork(0, 0, 0.42, 80, 4.5, 2);
+    fork(0, 0, 0.05, 96, 4.4, 3); fork(0, 0, -0.45, 84, 3.4, 2);
   });
   cell(BLOT, () => { // shade on the ground, breaking up toward its edge
     for (let k = 0; k < 900; k++) {
@@ -416,12 +416,12 @@ function sagebrush(seed: number, leaf: C3, H: number, R: number): Plant {
 function wands(seed: number, leaf: C3, bare: boolean): Plant {
   const r = mulberry(seed), g = new Plant(), n = bare ? 9 : 13, L: { c: THREE.Vector3; r: THREE.Vector3 }[] = [];
   for (let i = 0; i < n; i++) {
-    const a = i * GOLDEN + r() * 0.6, q = Math.sqrt((i + 0.5) / n), foot = new V(Math.cos(a) * q * 0.14, -0.04, Math.sin(a) * q * 0.14), h = (1 - q * q * 0.4) * (0.75 + r() * 0.3), out = q * (0.22 + r() * 0.26), top = new V(foot.x + Math.cos(a) * out, h, foot.z + Math.sin(a) * out), path = bend(r, foot, top, 4, 0.03), rank = (i / n) * 0.5;
+    const a = i * GOLDEN + r() * 0.6, q = Math.sqrt((i + 0.5) / n), foot = new V(Math.cos(a) * q * 0.14, -0.04, Math.sin(a) * q * 0.14), h = (1 - q * q * 0.4) * (0.75 + r() * 0.3), out = q * (0.22 + r() * 0.26) * (bare ? 1.9 : 1), top = new V(foot.x + Math.cos(a) * out, h, foot.z + Math.sin(a) * out), path = bend(r, foot, top, 4, 0.03), rank = (i / n) * 0.5;
     if (i % 4 === 0) L.push({ c: new V(top.x * 0.8, h * 0.56, top.z * 0.8), r: new V(0.26, h * 0.44, 0.26) });
     g.group(rank, foot);
-    g.tube(path, bare ? 0.012 : 0.008, bare ? 0.005 : 0.003, 3, bare ? scale(leaf, 0.8 + r() * 0.5) : scale([.115, .075, .045], 0.8 + r() * 0.5), -0.75);
-    for (let k = 0; k < (bare ? 3 : 11); k++) {
-      const t = bare ? 0.15 + k * 0.25 : 0.2 + (k / 11) * 0.8, m = Math.min(3, Math.floor(t * 4)), s = path[m].clone().lerp(path[m + 1], t * 4 - m), b = r() * 6.283, len = bare ? 0.42 + r() * 0.2 : 0.17 + r() * 0.12;
+    g.tube(path, bare ? 0.0065 : 0.008, bare ? 0.0025 : 0.003, 3, bare ? scale(leaf, 0.8 + r() * 0.5) : scale([.115, .075, .045], 0.8 + r() * 0.5), -0.75);
+    for (let k = 0; k < (bare ? 2 : 11); k++) {
+      const t = bare ? 0.3 + k * 0.4 : 0.2 + (k / 11) * 0.8, m = Math.min(3, Math.floor(t * 4)), s = path[m].clone().lerp(path[m + 1], t * 4 - m), b = r() * 6.283, len = bare ? 0.46 + r() * 0.3 : 0.17 + r() * 0.12;
       const ax = path[m + 1].clone().sub(path[m]).normalize().addScaledVector(new V(Math.cos(b), 0.2, Math.sin(b)), bare ? 0.45 : 0.75).normalize(), wd = new V(Math.cos(b + 1.3), 0, Math.sin(b + 1.3)).cross(ax).normalize().multiplyScalar(len * (bare ? 0.5 : 0.36));
       g.group(rank + r() * (1 - rank), s);
       g.card(s, ax.clone().multiplyScalar(len), wd, bare ? TWIG : r() < 0.3 ? BROAD : SMALL, new V(Math.cos(a) * 0.5, 0.8, Math.sin(a) * 0.5).normalize(), scale(leaf, bare ? 0.7 + r() * 0.6 : (0.72 + r() * 0.5) * (0.7 + t * 0.4), (r() - 0.45) * 0.12), bare ? -0.95 : 0.45 + t * 0.55);
@@ -516,6 +516,19 @@ function tuft(seed: number, leaf: C3, reed: boolean): Plant {
     g.tube([foot, top], 0.0035, 0.0028, 3, scale(leaf, 1.1), 0.8);
     const lo = foot.clone().lerp(top, 0.83), hi = foot.clone().lerp(top, 0.94);
     g.tube([lo, lo.clone().lerp(hi, 0.06), lo.clone().lerp(hi, 0.94), hi], 0.0125, 0.0115, 6, [.058, .034, .019], -0.9);
+  }
+  return g;
+}
+
+/** A few dead stalks and leaves of last year's grass, as they stand out of snow. */
+function stems(seed: number, leaf: C3): Plant {
+  const r = mulberry(seed), g = new Plant(), n = 17;
+  for (let i = 0; i < n; i++) {
+    const a = r() * 6.283, s = Math.sqrt(r()) * 0.16, b = a + (r() - 0.5) * 1.2, h = 0.35 + r() ** 1.5 * 0.65, out = (0.08 + r() * 0.42) * h, broke = r() < 0.3, w = r() * 6.283, k = 0.7 + r() * 0.6;
+    const path = [0, 0.4, 0.75, 1].map((t) => new V(Math.cos(a) * s + Math.cos(b) * out * t * t, -0.04 + h * (broke && t > 0.7 ? 0.85 - (t - 0.7) * 1.1 : t - 0.18 * t * t), Math.sin(a) * s + Math.sin(b) * out * t * t));
+    g.group(i < 5 ? 0 : r(), path[0]);
+    g.strap(path, (t) => 0.0075 * (1.1 - t), new V(Math.cos(w), 0, Math.sin(w)), (t) => scale(leaf, k * (0.75 + t * 0.4), (r() - 0.5) * 0.08), () => -0.9);
+    if (i % 6 === 0) g.card(path[2], path[3].clone().sub(path[2]).multiplyScalar(1.6), new V(Math.cos(w), 0, Math.sin(w)).multiplyScalar(0.035), STALK, UP, scale(leaf, k), -0.9);
   }
   return g;
 }
@@ -634,6 +647,7 @@ export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | nul
   if (form === 'reed' || form === 'sedge') return [{ plant: tuft(seed, leaf, form === 'reed'), radius: 0.4 }];
   if (form === 'boulder') return [0, 1, 2].map((i) => ({ plant: boulder(seed + i * 7), radius: 0.7 }));
   if (form === 'wand' || form === 'twigs') return [0, 1, 2].map((i) => ({ plant: wands(seed + i * 7, leaf, form === 'twigs'), radius: 0.45 }));
+  if (form === 'stems') return [0, 1].map((i) => ({ plant: stems(seed + i * 7, leaf), radius: 0.4 }));
   if (form === 'sapling') return [0, 1, 2].map((i) => ({ plant: sapling(seed + i * 7, leaf), radius: 0.4 }));
   if (form === 'litter') return [0, 1, 2].map((i) => ({ plant: litter(seed + i * 7), radius: 0.7 }));
   if (form === 'driftwood') return [0, 1, 2].map((i) => ({ plant: driftwood(seed + i * 7), radius: 0.5 }));

@@ -33,14 +33,14 @@ const ROWS = 17, MIN_PX = 1.15;
 
 export interface Shared { eye: N; px: N; gust: (xz: N) => N; ground: PlantGround; sky: Sky; table: THREE.DataTexture }
 
-/** The builder's swards as a texture: height, fullness, width, tussocks; bend, seed, dry, rows; its own green, stones. */
+/** The builder's swards as a texture: height, fullness, width, tussocks; bend, seed, dry, rows; its own green, stones, how grey that green is. */
 export function swardTable(d: PlantsDoc): THREE.DataTexture {
   const t = new Float32Array(ROWS * 3 * 4), own: Record<number, number> = { [SOIL]: 0.5, [FOREST]: 0.6, [SAND]: 0.6, [ROCK]: 0.5, [GRAVEL]: 0.6, [SCRUB]: 0.25, [MOWN]: 0.55, 13: 0.55 };
   const stones: Record<number, number> = { [GRAVEL]: 1, [BED]: 1, [ROCK]: 0.35, [SOIL]: 0.20, [SCRUB]: 0.10, [SAND]: 0.02, [FOREST]: 0.02 };
   d.sward.forEach((s, i) => {
     t.set([s[0], s[1], s[2] / 1000, s[3]], i * 4);
     t.set([s[4], s[5], s[6], s[7]], (ROWS + i) * 4);
-    t.set([own[i] ?? 0.12, stones[i] ?? 0, 0, 0], (ROWS * 2 + i) * 4);
+    t.set([own[i] ?? 0.12, stones[i] ?? 0, s[8] ?? 0, 0], (ROWS * 2 + i) * 4);
   });
   const x = new THREE.DataTexture(t, ROWS, 3, THREE.RGBAFormat, THREE.FloatType);
   x.needsUpdate = true;
@@ -287,6 +287,8 @@ function grassMaterial(ring: Ring, S: Shared): THREE.MeshStandardNodeMaterial {
     const under = ground.colourNode(root2).toVar(), lum = dot(under, vec3(0.3, 0.6, 0.1)).toVar();
     const green = vec3(0.64, 1.02, 0.26).mul(min(lum, 0.12)), straw = vec3(1.62, 1.20, 0.62).mul(min(lum, mix(float(0.15), float(0.085), step(A.x, 0.13))).mul(1.15));
     const own = mix(under, green, max(C.x, lush.mul(0.55)).mul(oneMinus(smoothstep(4, 18, dist).mul(even.mul(0.85))))).toVar();
+    // in dry country tussock differs from tussock, straw beside grey-green
+    own.assign(mix(own, vec3(0.90, 1.06, 0.62).mul(min(lum, 0.13)).mul(1.15), C.z.mul(smoothstep(0.38, 0.62, mix(n1.b, h.x, 0.45))).mul(oneMinus(lush))));
     const vivid = max(mix(vec3(lum), own, 1.25), vec3(0.004));
     const isDry = smoothstep(0.12, -0.12, mix(r.w, h.y, A.w.mul(0.5)).sub(B.z.mul(mix(float(0.5), float(1.5), n1.b)).mul(oneMinus(lush.mul(0.75)))));
     const tone = mix(float(0.72), float(1.28), r.x).mul(mix(float(0.85), float(1.15), h.x));
