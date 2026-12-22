@@ -492,22 +492,30 @@ def _trees(w: World):
     rng = np.random.default_rng(7)
     g0, g1 = w.grids[0], w.grids[1]
     scans, covers = w.data["scans"], w.data["covers"]
-    bio = trees.biome(w.frame.lat, w.origin_elevation)
+    land = np.isin(covers[1], (10, 20, 30, 60)) if covers[1] is not None else None
+    fl = trees.flora(w.frame.lat, w.frame.lon, w.origin_elevation, w.place.get("cc"), float((covers[1][land] == 10).mean()) if land is not None and land.sum() > 1000 else 0.4)
     foot = [(p, 1) for p, _, _ in w.data.get("footprints", [])]
     built = [surface.rasterize([(p.buffer(0.8 if r == 0 else 0), v) for p, v in foot], g, all_touched=r == 0) > 0 for r, g in enumerate(w.grids[:2])]
     out = []  # x, z, height, crown, kind
 
-    def kinds(T, sat, g):
-        ratio = T[:, 3] / np.maximum(T[:, 2], 1)
-        p = np.full(len(T), bio["conifer"])
-        if sat is not None:  # conifers are dark and bluish from above
-            s = np.stack([g.sample(sat[..., b], T[:, 0], T[:, 1]) for b in range(3)], -1)
-            dark = np.clip(1.5 - s.sum(-1) / 0.16, 0, 1)
-            p = np.clip(p * 0.5 + dark * p * 1.6, 0, 0.97)
-        p = np.where(ratio < 0.16, np.maximum(p, 0.75), np.where(ratio > 0.34, p * 0.25, p))
-        k = np.where(rng.random(len(T)) < p, trees.CONIFER, trees.BROAD)
-        k = np.where((T[:, 2] < 3.4), trees.SHRUB, k)
-        return np.where((k == trees.BROAD) & (rng.random(len(T)) < bio["palm"]), trees.PALM, k)
+    # ground that running water feeds: not far from it, less so for a stream than a river, and not far above it
+    wets = []
+    for r, g in enumerate((g0, g1)):
+        for kind, reach in (("river", 260), ("stream", 45)):
+            shp = [(f.geom.buffer(g.cell * 0.7), 1) for f in w.data["near" if r == 0 else "mid"].get("water", []) if f.props.get("subtype") == kind and f.geom.geom_type != "Point"]
+            wet = surface.rasterize(shp, g, all_touched=True) > 0 if shp else np.zeros((g.n, g.n), bool)
+            if wet.any():
+                d, (ri, ci) = ndimage.distance_transform_edt(~wet, return_indices=True)
+                over = ndimage.gaussian_filter(w.ground[r], 1.5) - w.ground[r][ri, ci]
+                wets.append((g, (np.clip(1.6 - d * g.cell / reach, 0, 1) * np.clip(1.6 - over / 5, 0, 1)).astype(np.float32)))
+    houses = ndimage.gaussian_filter(built[1].astype(np.float32), 5)
+
+    def watered(T):
+        return np.max([q.sample(a, T[:, 0], T[:, 1], 0) for q, a in wets], 0) if wets else np.zeros(len(T))
+
+    def kinds(T, sat, g, seen):
+        dark = None if sat is None else np.clip(1.5 - np.stack([g.sample(sat[..., b], T[:, 0], T[:, 1]) for b in range(3)], -1).sum(-1) / 0.16, 0, 1)
+        return trees.species(T, fl, watered(T), np.clip(g1.sample(houses, T[:, 0], T[:, 1], 0) * 6, 0, 1), dark, rng, seen)
 
     measured = 0
     for r, g in enumerate((g0, g1)):
@@ -520,28 +528,27 @@ def _trees(w: World):
             mask = ndimage.binary_opening(mask, iterations=1)
         else:
             mask &= (covers[1] == 10) | (h > 4) if covers[1] is not None else True
-        T = trees.from_canopy(g, h, mask, 2.6 if r == 0 else 4.5)
+        T = trees.from_canopy(g, h, mask, 2.6) if r == 0 else trees.spread(g, h, mask, rng, 90000)
         if r == 1:
             T = T[~g0.contains(T[:, 0], T[:, 1])]
-            T[:, 3] = np.clip(T[:, 3], 2.0, 6)
         measured += len(T)
         if len(T):
-            out.append(np.column_stack([T, kinds(T, w.data["sats"][r], g)]))
+            k = kinds(T, w.data["sats"][r], g, 2 - r)
+            out.append(np.column_stack(trees.several(T, k, g, ndimage.maximum_filter(h, 3) * mask, rng) if r == 0 else (T, k)))
     if measured:
         w.note("trees", "surveyed", "USGS LiDAR", f"{measured:,} with their own place, height and crown; species is inferred")
     if scans[0] is None:
         pts = [f for f in w.data["near"].get("land", []) if f.props.get("subtype") == "tree" and f.geom.geom_type == "Point"]
         if pts:
             xy = np.array([(f.geom.x, f.geom.y) for f in pts])
-            h = rng.uniform(5, bio["height"], len(xy))
-            T = np.column_stack([xy, h, h * rng.uniform(0.22, 0.36, len(xy))])
-            out.append(np.column_stack([T, kinds(T, None, g0)]))
-            w.note("street trees", "mapped", "Overture Maps", f"{len(xy):,}; heights are inferred")
+            k = kinds(xy, None, g0, 0)
+            out.append(np.column_stack([xy, *trees.full_size(k, fl, rng), k]))
+            w.note("street trees", "mapped", "Overture Maps", f"{len(xy):,}; species and heights are inferred")
     # woods beyond the scan, from land cover
     invented = 0
     fine = w.data["fine"]
     k0 = w.data["classes"][0]
-    for r, g, per_ha, lim in ((0, g0, 230, 30000), (1, g1, 110, 70000), (2, w.grids[2], 30, 60000)):
+    for r, g, per_ha, lim in ((0, g0, 230, 30000), (1, g1, 230, 90000), (2, w.grids[2], 230, 45000)):
         if r < 2 and scans[r] is not None:
             continue
         c = covers[r]
@@ -559,25 +566,31 @@ def _trees(w: World):
             inner = w.grids[r - 1]
             d = np.hypot(x, z)
             wt = np.where(inner.contains(x, z), 0, wt)
-            wt = wt * (np.clip((4096 * 3.2) / np.maximum(d, 1), 0, 1) ** 2 if r == 2 else np.clip(1500 / np.maximum(d, 1), 0.25, 1))
+            wt = wt * (np.clip(4500 / np.maximum(d, 1), 0, 1) ** 2 if r == 2 else np.clip(900 / np.maximum(d, 1), 0.22, 1))
             if r == 2:
-                wt = np.where(d > 16000, 0, wt)
+                wt = np.where(d > 10000, 0, wt)
         P = trees.scatter(g, wt, per_ha, rng, lim)
         if not len(P):
             continue
         shrub = g.sample((c == 20).astype(np.float32), P[:, 0], P[:, 1], 0) > 0.5
-        h = np.clip(rng.normal(bio["height"], bio["height"] * 0.25, len(P)), 3.5, 40)
-        h = np.where(shrub, rng.uniform(1, 2.6, len(P)), h)
-        cr = h * rng.uniform(0.2, 0.32, len(P)) * (1.6 if r == 2 else 1.25 if r == 1 else 1)
-        T = np.column_stack([P, h, cr])
-        out.append(np.column_stack([T, np.where(shrub, trees.SHRUB, kinds(T, w.data["sats"][r], g))]))
+        k = np.where(shrub, trees.NAMES.index(fl["low"]), kinds(P, w.data["sats"][r], g, 0))
+        h, cr = trees.full_size(k, fl, rng, np.where(shrub, 0, P[:, 2]) if r else None)
+        out.append(np.column_stack([P[:, :2], h, cr, k]))
         invented += len(P)
     if invented:
-        w.note("woodland", "inferred", "ESA WorldCover", f"{invented:,} trees scattered where the satellite saw forest")
+        w.note("woodland", "inferred", "ESA WorldCover", f"{invented:,} trees scattered where the satellite saw forest; species and heights are inferred")
     if not out:
         w.data["trees"] = np.zeros((0, 9), np.float32)
         return
     T = np.vstack(out).astype(np.float32)
+    N = T[g0.contains(T[:, 0], T[:, 1])]
+    if len(N):
+        U, k = trees.undergrowth(N, N[:, 4].astype(int), watered(N), rng)
+        r, c = (np.clip(np.rint(v).astype(int), 0, g0.n - 1) for v in g0.rc(U[:, 0], U[:, 1]))
+        ground = w.data["classes"][0][::2, ::2][r, c]
+        ok = ~built[0][r, c] & ~np.isin(ground, (surface.ASPHALT, surface.PAVING, surface.BED, surface.SNOW, surface.PITCH))
+        T = np.vstack([T, np.column_stack([U, k])[ok]]).astype(np.float32)
+        w.note("undergrowth", "invented", "", f"{int(ok.sum()):,} saplings and tall shrubs under the near trees, where no survey sees")
     y = w.height(T[:, 0], T[:, 1])
     # leaf colour from the satellite where it saw mostly trees
     col = np.tile(np.array([.050, .072, .024], np.float32), (len(T), 1))
