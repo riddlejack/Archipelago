@@ -274,14 +274,15 @@ def _classes(w: World):
             if cov is not None:
                 snow &= ~np.isin(cov, (50,))
             snow = ndimage.binary_opening(snow, iterations=2) if r else snow
-            if abs(w.frame.lat) > 30 or w.origin_elevation > 1800:
-                k[snow & (k != surface.ASPHALT)] = surface.SNOW
+            # beaches and salt are as bright; snow needs a month cold enough for it at that height
+            snow &= surface.freezing(w.frame.lat, w.when.month, ground.repeat(2, 0).repeat(2, 1) + w.origin_elevation if r == 0 else ground + w.origin_elevation)
+            k[snow & (k != surface.ASPHALT)] = surface.SNOW
         det = None
         scan = w.data["scans"][r] if r < 2 else None
         if r == 0 and scan is not None:
             det = ndimage.zoom(scan.intensity, 2, order=1, grid_mode=True, mode="nearest")
         k = water.banks(w, r, k)
-        c = water.damp(w, r, surface.colour(grid, k, sat, det, w.data["aerial"] if r == 0 else None))
+        c = water.damp(w, r, k, surface.colour(grid, k, sat, det, w.data["aerial"] if r == 0 else None))
         K.append(k)
         C.append(c)
     w.data["classes"], w.data["colours"] = K, C

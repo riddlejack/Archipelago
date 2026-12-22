@@ -203,6 +203,7 @@ def fill(w) -> None:
         ocean = "far"
     n = len(w.grids)
     before = [a.copy() for a in w.ground]
+    w.data["wet_far"] = {}  # metres to shore and depth, for the next ring in
     levels, wets, flows, seas = [None] * n, [None] * n, [None] * n, [None] * n
     for q in out:
         q["runs"] = False
@@ -343,6 +344,11 @@ def fill(w) -> None:
         num, den = ndimage.gaussian_filter(np.where(ok, s, 0), sig * 2), ndimage.gaussian_filter(ok.astype(float), sig * 2)
         s = _spread(np.where(den > .02, num / np.maximum(den, .02), 0), den > .02)
         s = ndimage.gaussian_filter(s, 22 / g.cell)
+        x, z = g.centres()
+        if r < 2 and levels[r + 1] is not None and w.data["wet_far"].get(r + 1) is not None:
+            # this ring cannot see shores beyond its rim; the next one out can
+            o = w.grids[r + 1]
+            d = np.where(both, np.minimum(d, np.maximum(o.sample(w.data["wet_far"][r + 1][0], x, z) + o.cell, g.cell * .5)), d)
         width = 2 * ndimage.maximum_filter(d, max(3, int(60 / g.cell)) | 1)
         most = np.where(runs, np.clip(.32 * np.maximum(width, 2) ** .45, .3, 5), np.clip(.09 * np.maximum(width, 2) ** .8, .5, 90))
         bank = np.where(runs, np.clip(s * .7, .035, .8), np.clip(s * .7, .05, 1.2))
@@ -350,6 +356,12 @@ def fill(w) -> None:
         if sea.any():
             real = sea_y - curve - G  # some surveys carry the seabed
             deep = np.where(sea, np.maximum(_depth(d, np.clip(s * .5, .025, .5), np.clip(.35 * np.maximum(d, 1) ** .72, 1, 60)), np.where(real > 2, np.minimum(real, d * .5), 0)), deep)
+        if r < 2 and w.data["wet_far"].get(r + 1) is not None:
+            e = np.maximum(np.abs(x - g.cx), np.abs(z - g.cz)) / g.half
+            t = np.clip((e - .7) / .28, 0, 1)
+            t = t * t * (3 - 2 * t)
+            deep = np.where(both, deep * (1 - t) + w.grids[r + 1].sample(w.data["wet_far"][r + 1][1], x, z) * t, deep)
+        w.data["wet_far"][r] = (np.where(both, d, 0).astype(np.float32), np.where(both, deep, 0).astype(np.float32))
         bed = lev - np.maximum(deep, .03)
         w.ground[r] = np.where(both, np.where(sea, np.minimum(bed, np.where(d < 60, G, bed)), np.minimum(bed, G)), G).astype(np.float32)
         levels[r], wets[r], flows[r], seas[r] = np.where(both, lev, 0), wet, (fx, fz), sea
@@ -426,6 +438,40 @@ def banks(w, r: int, k: np.ndarray) -> np.ndarray:
     return k
 
 
+def lush(w, r: int, k: np.ndarray, c: np.ndarray) -> np.ndarray:
+    """Grass that a river waters stays green when the ground round it has gone to straw; ten-metre pixels blur the two together."""
+    both = w.data["wet"].get(r)
+    if both is None or r > 1:
+        return c
+    g = w.grids[r]
+    fx, fz = w.data["water_flow"][r]
+    if not (np.hypot(fx, fz) > 0).any() or w.origin_elevation > 3200:
+        return c
+    over = w.ground[r] - _spread(w.data["water_level"][r], both)
+    d = ndimage.distance_transform_edt(~both) * g.cell
+    quick = _spread(np.hypot(fx, fz) > 0, both)
+    f = np.where(quick & ~both, np.clip(1.5 - over / 2.2, 0, 1) * np.clip(1.4 - d / 130, 0, 1), 0)
+    f = ndimage.gaussian_filter(f, 1.5)
+    if f.shape != c.shape[:2]:
+        f = ndimage.zoom(f, 2, order=1, grid_mode=True, mode="nearest")
+    f = np.where(np.isin(k, (surface.GRASS, surface.SCRUB, surface.FOREST)), f, 0)[..., None] * .75
+    lum = c.mean(-1, keepdims=True)
+    green = np.array([.080, .118, .034]) * np.clip(lum / np.median(lum), .7, 1.35)
+    return (c * (1 - f) + green * f).astype(np.float32)
+
+
+def canopy(w, r: int, c: np.ndarray) -> np.ndarray:
+    """Far woods from above: the dark between crowns, so slopes past the last drawn tree still read as forest."""
+    cov = w.data["covers"][r]
+    if cov is None or r == 0 or cov.shape != c.shape[:2]:
+        return c
+    m = ndimage.gaussian_filter((cov == 10).astype(np.float32), .7)[..., None]
+    rng = np.random.default_rng(r)
+    n = 1 + .22 * np.clip(rng.standard_normal(cov.shape), -1.5, 1.5)[..., None]
+    dark = np.clip(c, .006, .085) * .30 + np.array([.024, .036, .013]) * .70
+    return (c * (1 - m) + dark * n * m).astype(np.float32)
+
+
 def _bed(w, r: int, c: np.ndarray, both: np.ndarray) -> np.ndarray:
     """The satellite saw the water, not what lies under it: give the bed the colour of its own banks."""
     g = w.grids[r]
@@ -442,8 +488,9 @@ def _bed(w, r: int, c: np.ndarray, both: np.ndarray) -> np.ndarray:
     return c * (1 - t) + bed * t
 
 
-def damp(w, r: int, c: np.ndarray) -> np.ndarray:
-    """Ground the water keeps wet is darker."""
+def damp(w, r: int, k: np.ndarray, c: np.ndarray) -> np.ndarray:
+    """What water does to the ground's colour: green by rivers, dark where it is wet, and a bed under it."""
+    c = lush(w, r, k, canopy(w, r, c))
     both = w.data["wet"].get(r)
     if both is None or r > 1:
         return c
@@ -595,12 +642,17 @@ def pack(w, out) -> dict | None:
             for s, v in features.shapes(f.astype(np.uint8), mask=f, transform=t):
                 p = shapely.geometry.shape(s).simplify(g.cell * 1.1)
                 if r:
-                    p = p.difference(boxes[r - 1].buffer(-.01 if r == 1 else 0))
+                    p = p.difference(boxes[r - 1].buffer(-.4 if r == 1 else -4))
                 for part in getattr(p, "geoms", [p]):
                     laid |= lay(part, r, level)
         if not laid:
             continue
-        back, takes = optics(colour if colour is not None else CLEAR["river" if runs else "lake"])
+        clear = np.array(CLEAR["river" if runs else "lake"])
+        if colour is not None:  # ten-metre pixels see a river's bed and banks as well as its water
+            mud = np.clip((colour[0] - .05) / .06, 0, 1)
+            trust = max(mud, .35 if runs else .7)
+            colour = clear * (1 - trust) + colour * trust
+        back, takes = optics(colour if colour is not None else clear)
         area = sum(q["poly"].area for q in qs)
         meta.append(dict(name=max(qs, key=lambda q: q["poly"].area)["name"], kind="river" if runs else qs[0]["kind"], level=None if level is None else round(level, 2), area=round(area),
                          back=back, takes=takes, fetch=round(min(math.sqrt(area) / 1000, 12), 3)))

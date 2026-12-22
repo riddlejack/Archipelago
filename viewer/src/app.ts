@@ -52,7 +52,7 @@ export class App {
     const layers = await detailLayers(new Source(''));
     [this.terrain, this.buildings, this.trees] = await Promise.all([Terrain.load(this.src, doc, layers), Buildings.load(this.src, doc, layers, this.sky), Trees.load(this.src, doc, this.sky, this.renderer)]);
     this.water = await Water.load(this.src, doc, this.sky, this.renderer);
-    this.plants = await Plants.load(this.src, doc, this.sky, this.terrain, layers);
+    this.plants = await Plants.load(this.src, doc, this.sky, this.terrain, layers, this.water);
     this.scene.add(this.terrain.group, this.buildings.group, this.trees.group, this.plants.group, this.water.group);
     this.sky.set(doc.sun, doc.moon);
     this.sky.bake();

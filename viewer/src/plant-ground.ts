@@ -41,8 +41,9 @@ export class PlantGround {
   private readonly facts: THREE.DataTexture;
   private readonly classes: Uint8Array;
   private readonly cn: number;
+  private edge!: Int32Array;
 
-  constructor(readonly terrain: Terrain, doc: WorldDoc, colour: ImageBitmap, readonly low: Uint8Array | null) {
+  constructor(readonly terrain: Terrain, doc: WorldDoc, colour: ImageBitmap, readonly low: Uint8Array | null, private readonly map: { wet(x: number, z: number): boolean; speed(x: number, z: number): number } | null) {
     const r = (this.ring = terrain.rings[0]), { cx, cz, half } = r.ring;
     this.half = half;
     this.cell = (half * 2) / M;
@@ -75,23 +76,13 @@ export class PlantGround {
 
   /** Metres from fresh water, less than nothing in it; ground that stands high over it counts as further. The one place that says where water is. */
   private freshWater(doc: WorldDoc): Float32Array {
-    const wet = new Uint8Array(M * M), s = this.cn / M, sea = doc.ocean ? doc.ocean.level + 0.3 : -1e9;
-    for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
-      if (this.classes[Math.floor((j + 0.5) * s) * this.cn + Math.floor((i + 0.5) * s)] !== BED) continue;
-      if (this.ring.height(this.x0 + (i + 0.5) * this.cell, this.z0 + (j + 0.5) * this.cell) > sea) wet[j * M + i] = 1;
-    }
-    const { d, from } = distance(wet, 1, this.cell), out = distance(wet, 0, this.cell).d;
-    // a river's outline often laps up its bank, so the water stands at the lowest wet ground thereabouts
-    const B = 32, low = new Float32Array(B * B).fill(1e9), b = M / B, block = (k: number) => [Math.floor((k % M) / b), Math.floor(k / M / b)];
+    const wet = new Uint8Array(M * M), sea = doc.ocean ? doc.ocean.level + 0.3 : -1e9;
     const high = (k: number) => this.ring.height(this.x0 + ((k % M) + 0.5) * this.cell, this.z0 + (Math.floor(k / M) + 0.5) * this.cell);
-    for (let k = 0; k < d.length; k++) if (wet[k]) { const [i, j] = block(k); low[j * B + i] = Math.min(low[j * B + i], high(k)); }
-    const level = (k: number) => {
-      const [i, j] = block(k);
-      let v = 1e9;
-      for (let q = Math.max(0, j - 1); q <= Math.min(B - 1, j + 1); q++) for (let p = Math.max(0, i - 1); p <= Math.min(B - 1, i + 1); p++) v = Math.min(v, low[q * B + p]);
-      return v;
-    };
-    for (let k = 0; k < d.length; k++) if (d[k] < 40) d[k] += (d[k] > 0 ? 0 : -out[k]) + (d[k] > 0 || out[k] < 12 ? Math.max(0, high(k) - level(from[k]) - 2) * 4 : 0);
+    if (this.map) for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) if (this.map.wet(this.x0 + (i + 0.5) * this.cell, this.z0 + (j + 0.5) * this.cell) && !(doc.ocean && high(j * M + i) < sea)) wet[j * M + i] = 1;
+    const { d, from } = distance(wet, 1, this.cell), out = distance(wet, 0, this.cell).d;
+    this.edge = from;
+    // the nearest wet cell is the water's edge, so its bed is all but the water's height
+    for (let k = 0; k < d.length; k++) if (d[k] < 40) d[k] += d[k] > 0 ? Math.max(0, high(k) - high(from[k]) - 0.6) * 4 : -out[k];
     return d;
   }
 
@@ -103,6 +94,13 @@ export class PlantGround {
   holds(x: number, z: number): boolean { return this.at(x, z) >= 0; }
   height(x: number, z: number): number { return this.ring.height(x, z); }
   nearWater(x: number, z: number): number { const k = this.at(x, z); return k < 0 ? 1e6 : this.water[k]; }
+  /** How fast the water nearest here runs, metres a second. */
+  runs(x: number, z: number): number {
+    const k = this.at(x, z);
+    if (k < 0 || !this.map) return 0;
+    const e = this.edge[k];
+    return this.map.speed(this.x0 + ((e % M) + 0.5) * this.cell, this.z0 + (Math.floor(e / M) + 0.5) * this.cell);
+  }
   /** What the builder's map says of this metre: a low bush's height (cm), or cut, or built on. */
   mark(x: number, z: number): number { const k = this.at(x, z); return k < 0 ? BUILT : this.low ? this.low[k] : 0; }
   built(x: number, z: number): boolean { return this.mark(x, z) === BUILT; }

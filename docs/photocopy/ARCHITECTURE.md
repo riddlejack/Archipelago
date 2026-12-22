@@ -17,6 +17,7 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `build.py` | `gather` downloads, `build` makes ground, water, classes, buildings and trees; every part leaves a `note` for the receipt |
 | `surface.py`, `buildings.py`, `roofs.py`, `trees.py` | materials, building meshes, roofs fitted to laser points, trees from the canopy |
 | `plants.py` | what could grow here, by climate, month and the ground's class: swards, brush, flowers, the water's edge |
+| `water.py` | rivers, lakes and the sea: level, flow, depth, colour from the satellite, and what water does to its banks |
 | `bundle.py` | writes the world folder |
 | `camera.py`, `sight.py`, `solve.py` | the camera, what it should see, and lining the two up |
 | `shots.py` | a clean copy of the photo (no EXIF) and its pose |
@@ -44,6 +45,7 @@ three's shader nodes without types: add names there when you need them.
 | `facade.ts` | buildings: one mesh, one shader, sixteen facts a building |
 | `trees.ts` | grown trees near, pictures of them far |
 | `plants.ts` | brush, flowers and reeds near the eye. `plant-grow.ts` grows them, `plant-sward.ts` is grass and stones, `plant-turf.ts` the mat under them, `plant-ground.ts` what the ground says (`freshWater` is the one place that knows where water is) |
+| `water.ts`, `water-waves.ts` | water: one copy of the frame, seen through it and mirrored in it; swell and surf on the sea |
 | `finish.ts` | ambient occlusion, bounced light, contact shadow, local exposure |
 | `photo.ts` | the photo laid over the world, exact from its own camera and stuck to surfaces from anywhere else |
 

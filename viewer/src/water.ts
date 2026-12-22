@@ -49,6 +49,26 @@ export class Water {
   private painted = { t: -1e9, sun: new THREE.Vector3() };
   private readonly clock0 = performance.now();
 
+  /** The near ring's map, for whatever needs to know where water is without a shader. */
+  get near0(): { wet(x: number, z: number): boolean; speed(x: number, z: number): number } | null {
+    const m = this.maps[0];
+    if (!m) return null;
+    const n = m.t.image.width as number, px = m.t.image.data as Uint8Array;
+    const at = (x: number, z: number) => {
+      const i = Math.floor(((x - m.cx) / m.half * 0.5 + 0.5) * n), j = Math.floor(((z - m.cz) / m.half * 0.5 + 0.5) * n);
+      return i < 0 || j < 0 || i >= n || j >= n ? -1 : (j * n + i) * 4;
+    };
+    return {
+      wet: (x, z) => { const k = at(x, z); return k >= 0 && px[k + 2] > 1; },
+      // the edge itself is always slow: what counts is how fast the water runs a few steps out
+      speed: (x, z) => {
+        let v = 0;
+        for (const r of [0, 6, 15]) for (let a = 0; a < 8; a++) { const k = at(x + Math.cos(a * 0.785) * r, z + Math.sin(a * 0.785) * r); if (k >= 0 && px[k + 2]) v = Math.max(v, Math.hypot(px[k] - 128, px[k + 1] - 128) / 31); }
+        return v;
+      },
+    };
+  }
+
   private constructor(private readonly doc: WorldDoc, private readonly sky: Sky, private readonly renderer: THREE.WebGPURenderer) {
     // the sky as the water sees it: round the horizon across, up from it as the square root, so the low sky is sharp
     const m = new THREE.NodeMaterial();
@@ -313,7 +333,7 @@ export class Water {
         lift.assign(b.x);
         // foam: sheets where a wave breaks, thinning to lace, and scattered caps where the wind is up
         const l0 = texture(this.lace, P.xz.div(9.1).add(vec2(sin(time.mul(0.11)), time.mul(0.02)).mul(0.04))).toVar(), l1 = texture(this.lace, P.xz.div(2.7)).g;
-        const lace = max(l0.g, l1.mul(0.8)).toVar(), cap = smoothstep(1.03, 1.45, texture(this.lace, P.xz.sub(W.mul(time).mul(1.4)).div(vec2(47))).b.add(U.mul(0.028)).add(wide.sub(0.5).mul(0.6))).mul(0.8);
+        const lace = max(l0.g, l1.mul(0.8)).toVar(), cap = smoothstep(0.93, 1.12, texture(this.lace, vec2(dot(P.xz, vec2(W.y, W.x.negate())).mul(0.35), dot(P.xz, W).sub(time.mul(3.1))).div(41)).b.mul(0.62).add(texture(this.lace, P.xz.sub(W.mul(time).mul(1.7)).div(13)).b.mul(0.38)).add(smoothstep(5, 16, U).mul(0.42)).add(wide.sub(0.5).mul(0.3))).mul(smoothstep(5, 9, U)).mul(0.75);
         const w = b.y.add(cap.mul(lace)).toVar();
         white.assign(smoothstep(0.0, 0.42, w.sub(oneMinus(lace).mul(0.95)).add(w.mul(w).mul(0.35))));
       }

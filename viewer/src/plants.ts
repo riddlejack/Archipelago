@@ -11,6 +11,7 @@ import { growPlant, sprays, type Bloom } from './plant-grow';
 import { Sward, shared, stoneSkin, thin, type Shared } from './plant-sward';
 import type { Sky } from './sky';
 import type { Layers, Terrain } from './terrain';
+import type { Water } from './water';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -24,6 +25,8 @@ const CLEAR = 1.2; // metres left open where the photographer stood
 interface Kind {
   form: string; per: Float32Array; most: number; h: readonly [number, number]; wide: number; wet: readonly [number, number] | null; slope: number;
   drift: number; reach: number; clear: number;
+  /** the quickest water it stands beside, metres a second */
+  still: number;
   /** it is tall enough for the laser to have met it: where a scan flew, it stands only where the scan says */
   seen: boolean; seed: number;
   levels: { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; a: THREE.InstancedBufferAttribute; b: THREE.InstancedBufferAttribute; n: number }[];
@@ -54,11 +57,11 @@ export class Plants {
   /** how much sooner than usual plants thin, so that a thicket costs no more than a meadow */
   private readonly strain = uniform(1).setGroup(renderGroup);
 
-  static async load(src: Source, doc: WorldDoc, sky: Sky, terrain: Terrain, layers: Layers): Promise<Plants> {
+  static async load(src: Source, doc: WorldDoc, sky: Sky, terrain: Terrain, layers: Layers, water: Water): Promise<Plants> {
     const p = new Plants(), d = doc.plants;
     if (!d) return p;
     const [colour, low] = await Promise.all([src.bitmap(doc.rings[0].colour), d.low ? src.bin(d.low.file) : null]);
-    p.ground = new PlantGround(terrain, doc, colour, low ? new Uint8Array(low) : null);
+    p.ground = new PlantGround(terrain, doc, colour, low ? new Uint8Array(low) : null, water.near0);
     p.scanned = d.scanned;
     p.shared = shared(p.ground, sky, d);
     p.sward = new Sward(d, p.shared, layers);
@@ -68,15 +71,15 @@ export class Plants {
     d.flowers.forEach((f, i) => p.kind(f.form, growPlant(f.form, 91 + i * 13, f.colour, null, f as Bloom), leafy, { per: f.per, h: f.h, drift: 1, reach: f.form === 'thistle' ? 50 : 32, clear: 0.9, shades: f.form === 'thistle' ? 1 : 0 }));
     if (d.edge) {
       const all = (v: number) => Object.fromEntries([GRASS, GRAVEL, 0, 2, 6, 10, 11].map((c) => [c, v]));
-      if (d.edge.sedge) p.kind('sedge', growPlant('sedge', 5, d.edge.leaf, null), leafy, { per: all(d.edge.sedge), h: [0.35, 0.75], wet: [0.3, 5], drift: 0.6, reach: 60, shades: 0 });
-      if (d.edge.reed) p.kind('reed', growPlant('reed', 6, d.edge.leaf, null), leafy, { per: all(d.edge.reed), h: d.edge.h, wet: [-1.6, 1.2], drift: 0.8, reach: 100, shades: 1 });
+      if (d.edge.sedge) p.kind('sedge', growPlant('sedge', 5, d.edge.leaf, null), leafy, { per: all(d.edge.sedge), h: [0.35, 0.75], wet: [0.3, 5], drift: 0.6, reach: 60, shades: 0, still: 0.7 });
+      if (d.edge.reed) p.kind('reed', growPlant('reed', 6, d.edge.leaf, null), leafy, { per: all(d.edge.reed), h: d.edge.h, wet: [-1.6, 1.2], drift: 0.8, reach: 100, shades: 1, still: 0.25 });
     }
     p.kind('boulder', growPlant('boulder', 8, [1, 1, 1], null), rock, { per: { [ROCK]: 0.02, [GRAVEL]: 0.002 }, h: [0.25, 1.1], reach: 110, slope: 50, shades: 1, one: true });
     return p;
   }
 
   private kind(form: string, plant: ReturnType<typeof growPlant>, mat: THREE.Material,
-    o: { per: Record<string, number>; h: readonly [number, number]; wide?: number; wet?: readonly [number, number] | null; slope?: number; drift?: number; reach: number; clear?: number; shades?: number; one?: boolean }): void {
+    o: { per: Record<string, number>; h: readonly [number, number]; wide?: number; wet?: readonly [number, number] | null; slope?: number; drift?: number; reach: number; clear?: number; shades?: number; one?: boolean; still?: number }): void {
     const per = new Float32Array(17);
     for (const k of Object.keys(o.per)) per[+k] = o.per[k];
     const { geometry, counts } = plant.build(o.one ? [1] : SHARES), cap = [160, 700, 2600, 6000];
@@ -97,7 +100,7 @@ export class Plants {
       return { mesh, geo, a, b, n: 0 };
     });
     const bush = !!o.wide;
-    this.kinds.push({ form, per, most: per.reduce((s, v) => Math.max(s, v), 0), h: o.h, wide: o.wide ?? 1, wet: o.wet ?? null, slope: Math.tan(((o.slope ?? 38) * Math.PI) / 180), drift: o.drift ?? 0,
+    this.kinds.push({ form, per, most: per.reduce((s, v) => Math.max(s, v), 0), h: o.h, wide: o.wide ?? 1, wet: o.wet ?? null, slope: Math.tan(((o.slope ?? 38) * Math.PI) / 180), drift: o.drift ?? 0, still: o.still ?? 9,
       reach: o.reach, clear: o.clear ?? CLEAR, seen: bush && o.h[1] > 0.6 && form !== 'fern', seed: this.kinds.length * 101 + 7, levels });
     this.reach = Math.max(this.reach, o.reach);
   }
@@ -118,7 +121,7 @@ export class Plants {
         const x = x0 + r() * PLOT, z = z0 + r() * PLOT, a = r(), s = r(), c = g.classAt(x, z);
         if (c < 0 || !K.per[c] || g.built(x, z)) continue;
         const w = g.nearWater(x, z);
-        if (K.wet ? w < K.wet[0] || w > K.wet[1] : w < 0.6) continue;
+        if (K.wet ? w < K.wet[0] || w > K.wet[1] || (K.still < 9 && g.runs(x, z) > K.still) : w < 0.6) continue;
         const d = drifts(x / (K.drift ? 8 : 13), z / (K.drift ? 8 : 13), K.seed), t = Math.min(1, Math.max(0, (d - 0.5) / 0.22));
         const like = K.drift ? (1 - K.drift) * 0.4 + t * t * (3 - 2 * t) * K.drift : 0.3 + 0.7 * d;
         if (a * K.most > K.per[c] * like) continue;
