@@ -83,7 +83,8 @@ def test_the_folder_holds_what_the_document_names(bundle, doc):
 
 def test_heights_survive_packing(world, bundle, doc):
     b = Bundle(doc, {f.name: f.read_bytes() for f in bundle.glob("height*.gzb")})
-    for r, a in zip(doc["rings"], world.ground):
+    for i, (r, a) in enumerate(zip(doc["rings"], world.ground)):
+        a = world.data.get("under", {}).get(i, a)  # behind a cliff's own mesh the ground is sunk out of its way
         step = (r["height"]["max"] - r["height"]["min"]) / 65535
         assert np.abs(b.heights(r["height"]) - a).max() <= step * 0.51 + 1e-3
 

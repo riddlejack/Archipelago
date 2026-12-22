@@ -1,0 +1,565 @@
+"""Rock faces. Ground stored as heights cannot be steep, let alone overhang: a cliff comes out as a curtain. Here every face
+gets a skin of its own, grown a metre or two out of the surveyed slope and meshed in all three directions, so that beds
+stand out as ledges, joints open into cracks, and the brink is an edge.
+
+The survey says where a face stands and how high it is. What is on it, closer than the survey's own points, is made up, and
+the receipt says so.
+"""
+
+from __future__ import annotations
+
+import math
+from concurrent.futures import ThreadPoolExecutor
+
+import numpy as np
+from scipy import ndimage
+
+from . import surface
+from .raster import Grid
+
+STEEP = (.85, 1.35)  # a slope is a face from here (40 degrees) and wholly one from here (53)
+MOST = 520_000  # quads in a world
+
+
+# faces are looked for in the near ring, and further out in a sheet finer than the middle ring's own
+WIDE = "wide"
+SHEETS = (0, WIDE)
+
+
+def grid(w, r) -> Grid:
+    return w.data["sheet"]["grid"] if r == WIDE else w.grids[r]
+
+
+def ground(w, r) -> np.ndarray:
+    return w.data["sheet"]["ground"] if r == WIDE else w.ground[r]
+
+
+def put(w, r, h: np.ndarray) -> None:
+    if r == WIDE:
+        w.data["sheet"]["ground"] = h.astype(np.float32)
+    else:
+        w.ground[r] = h.astype(np.float32)
+
+
+def under_sheet(w, a: np.ndarray, how: str = "max") -> np.ndarray:
+    """Something known for the finer sheet, for the middle ring."""
+    g, q = w.grids[1], w.data["sheet"]["grid"]
+    k = q.n // (g.n // 2)
+    b = a.reshape(q.n // k, k, q.n // k, k)
+    b = b.max((1, 3)) if how == "max" else b.min((1, 3)) if how == "min" else b.mean((1, 3))
+    out = np.zeros((g.n, g.n), b.dtype)
+    n = g.n // 4
+    out[n:-n, n:-n] = b
+    return out
+
+
+# ------------------------------------------------------------------------------------ faces out of a survey too coarse for them
+
+def sharpen(w) -> None:
+    """Undo what a coarse survey does to a cliff. Its points straddle the drop, so the face comes out as a ramp as wide as they
+    are far apart. Where the ramp is that steep, most of the drop is given back to its middle; long even slopes stay as they are."""
+    done = False
+    for r in SHEETS:
+        g, h, nat = grid(w, r), ground(w, r), w.data["sheet"]["native"] if r == WIDE else w.data["native"][r]
+        if np.median(nat) < 3 or g.cell > 1.2 * np.max(nat):
+            continue
+        for n in np.unique(nat[nat >= 3]):
+            R = max(1.6 * float(n), 2.5 * g.cell)
+            k = int(round(R / g.cell)) * 2 + 1
+            f = ndimage.gaussian_filter(h, .25 * n / g.cell)
+            lo, hi = -_most(-f, k), _most(f, k)
+            H = hi - lo
+            t = np.clip((h - lo) / np.maximum(H, .5), 0, 1)
+            c = np.clip((H / (2 * R) - .42) / .35, 0, 1) * np.clip((H - 5) / 6, 0, 1)
+            x, z = g.centres()
+            c = ndimage.gaussian_filter(c, .4 * n / g.cell) * (nat == n) * np.clip(np.hypot(x, z) / (1.5 * n + 4) - .5, 0, 1)  # not under the photographer's feet
+            # a fan of fallen rock at the foot, a face, and a rounded lip
+            u = np.clip((t - .5) / .30 + .5, 0, 1)
+            u = u * u * (3 - 2 * u)
+            u = .12 * np.clip(t / .5, 0, 1) + .88 * u
+            # a stack is not a table: the survey's few points on a small top leave it to be guessed at
+            small = np.clip((.45 - ndimage.uniform_filter((t > .7).astype(np.float32), k)) / .3, 0, 1)
+            rough = Noise(5)(x / 7, h * 0 + .5, z / 7) + .6 * Noise(6)(x / 3, h * 0 + .5, z / 3)
+            u = u - .13 * small * np.clip(u * 2 - 1, 0, 1) * (.6 + rough)
+            new = h + (lo + H * u - h) * c
+            if c.max() > .3:
+                done = True
+            h = np.where(nat == n, new, h)
+        put(w, r, h)
+    if done:
+        w.note("cliffs", "inferred", "", "the survey's points are too far apart to show a face; steep drops were given back their edge, within its own error")
+
+
+def _most(a: np.ndarray, k: int) -> np.ndarray:
+    """The highest within about k cells, round rather than square, and quick."""
+    s = max(1, k // 9)
+    if s > 1:
+        n = a.shape[0] // s * s
+        q = a[:n, :n].reshape(n // s, s, n // s, s).max((1, 3))
+        q = np.pad(_most(q, max(3, k // s | 1)), 1, mode="edge")
+        at = (np.arange(a.shape[0]) + .5) / s + .5
+        return ndimage.map_coordinates(q, np.meshgrid(at, at, indexing="ij"), order=1, mode="nearest").astype(np.float32)
+    y, x = np.ogrid[-(k // 2):k // 2 + 1, -(k // 2):k // 2 + 1]
+    return ndimage.maximum_filter(a, footprint=x * x + y * y <= (k / 2) ** 2)
+
+
+# ---------------------------------------------------------------------------------------------------------- where faces are
+
+def find(w) -> None:
+    """`w.data["cliff"][r]`: True on a rock face, for the near and middle rings (and the finer sheet)."""
+    w.data["cliff"], w.data["cliff_steep"] = {}, {}
+    cov1, sand1 = w.data["covers"][1], w.data.get("sand", {}).get(1)
+    for r in SHEETS:
+        g, h = grid(w, r), ground(w, r)
+        f = ndimage.gaussian_filter(h, .8)
+        gy, gx = np.gradient(f, g.cell)
+        s = np.hypot(gx, gy)
+        k = max(3, int(12 / g.cell) | 1)
+        tall = ndimage.maximum_filter(f, k) - ndimage.minimum_filter(f, k)
+        m = (s > 1.0) & (tall > (5 if r == 0 else 7))
+        cov, sand = (w.data["covers"][0], w.data.get("sand", {}).get(0)) if r == 0 else (cov1, sand1)
+        if r == WIDE:
+            n = w.grids[1].n // 4
+            cov, sand = (None if a is None else a[n:-n, n:-n].repeat(4, 0).repeat(4, 1) for a in (cov, sand))
+        no = np.zeros_like(m)
+        if cov is not None:  # a step in a town is a wall
+            no |= ndimage.uniform_filter((cov == 50).astype(np.float32), max(3, int(40 / g.cell) | 1)) > .35
+        scope = w.data["near" if r == 0 else "mid"]
+        near = [(q.geom.buffer(surface.width_of(q) / 2 + 1.5), 1) for q in scope.get("segment", []) if q.props.get("class") in surface.CARRIAGE and q.props.get("subtype") == "road" and not surface.raised(q)]
+        near += [(q.geom.buffer(2), 1) for q in scope.get("building", [])]
+        no |= surface.rasterize(near, g) > 0
+        if sand is not None:
+            no |= sand if r == 0 else sand & (s < .8)
+        m = ndimage.binary_closing(m & ~no, iterations=1) & ~no
+        lab, n = ndimage.label(m, np.ones((3, 3)))
+        if n:
+            size = np.bincount(lab.ravel())
+            size[0] = 0
+            m = (size * g.cell**2 > (60 if r == 0 else 160))[lab]
+        t = np.clip((s - STEEP[0]) / (STEEP[1] - STEEP[0]), 0, 1)
+        t = np.where(ndimage.binary_dilation(m, iterations=1) & ~no, t * t * (3 - 2 * t), 0)
+        w.data["cliff"][r] = m & (t > .3)
+        w.data["cliff_steep"][r] = ndimage.gaussian_filter(t.astype(np.float32), .7)
+    w.data["cliff"][1] = under_sheet(w, w.data["cliff"][WIDE], "mean") > .4
+
+
+# ----------------------------------------------------------------------------------------------------------- what is on them
+
+class Noise:
+    """Smooth random numbers in space, about -1 to 1."""
+
+    def __init__(self, seed: int, n: int = 48):
+        self.n, self.t = n, (np.random.default_rng(seed).random((n, n, n)) * 2 - 1).astype(np.float32)
+
+    def __call__(self, x, y, z):
+        n, out = self.n, 0
+        q = []
+        for a in (x, y, z):
+            i = np.floor(a)
+            f = (a - i).astype(np.float32)
+            q.append((i.astype(np.int64) % n, f * f * (3 - 2 * f)))
+        (i, a), (j, b), (k, c) = q
+        i1, j1, k1 = (i + 1) % n, (j + 1) % n, (k + 1) % n
+        t = self.t
+        mix = lambda p, q, f: p + (q - p) * f
+        return mix(mix(mix(t[i, j, k], t[i1, j, k], a), mix(t[i, j1, k], t[i1, j1, k], a), b),
+                   mix(mix(t[i, j, k1], t[i1, j, k1], a), mix(t[i, j1, k1], t[i1, j1, k1], a), b), c)
+
+
+def _blocks(x, y, z, seed: int):
+    """Rock parted along its joints: for each point a number for the block it is in, 0 to 1, and how far in from the crack it is."""
+    i, j, k = (np.floor(a).astype(np.int64) for a in (x, y, z))
+    best = np.full(x.shape, 9., np.float32)
+    second, own = best.copy(), np.zeros(x.shape, np.float32)
+    for a in (-1, 0, 1):
+        for b in (-1, 0, 1):
+            for c in (-1, 0, 1):
+                I, J, K = i + a, j + b, k + c
+                h = (I * 73856093 ^ J * 19349663 ^ K * 83492791 ^ seed) & 0x7fffffff
+                h = (h * 48271) % 2147483647
+                u = (h % 1021) / 1021
+                v = (h // 1021 % 1019) / 1019
+                t = (h // 1040399 % 1013) / 1013
+                # blocks have flat sides: nearest by the longest side, not by the straight line
+                d = np.maximum(np.maximum(np.abs(I + .15 + .7 * u - x), np.abs(J + .15 + .7 * v - y)), np.abs(K + .15 + .7 * t - z)).astype(np.float32)
+                m = d < best
+                second = np.where(m, best, np.minimum(second, d))
+                own = np.where(m, (u * 7.13 + v * 3.7 + t) % 1, own).astype(np.float32)
+                best = np.where(m, d, best)
+    return own, second - best
+
+
+class Rock:
+    """How a place's rock breaks. `bedded` is 0 for one mass cut by joints and 1 for flat beds laid one on another."""
+
+    def __init__(self, seed: int, bedded: float, lo: float, hi: float):
+        rng = np.random.default_rng(seed)
+        self.seed, self.bedded = seed, bedded
+        self.n = [Noise(seed + i) for i in range(3)]
+        a = rng.uniform(0, 2 * np.pi)
+        dip = rng.uniform(.005, .03) if bedded > .5 else rng.uniform(.1, .5)
+        self.dip = (dip * math.cos(a), dip * math.sin(a))
+        a = rng.uniform(0, np.pi)
+        self.turn = math.cos(a), math.sin(a)
+        thick = np.exp(rng.normal(.15, .75, 4000)).clip(.25, 6)
+        self.top = lo - 400 + np.cumsum(thick)
+        keep = np.searchsorted(self.top, hi + 400) + 2
+        self.top, self.thick = self.top[:keep], thick[:keep]
+        n = keep
+        # hard beds come in runs, with soft ones between
+        self.hard = np.clip(.5 + .5 * ndimage.gaussian_filter1d(rng.standard_normal(n), 1.2) * 1.6 + .25 * rng.standard_normal(n), 0, 1)
+        self.pale = np.clip(ndimage.gaussian_filter1d(rng.standard_normal(n), 2.5) * 2 + .45 * rng.standard_normal(n), -1.6, 1.6)
+        self.rust = np.clip(ndimage.gaussian_filter1d(rng.standard_normal(n), 1.5) * 1.8, -1, 1.6)
+
+    def bed(self, x, y, z):
+        s = y + self.dip[0] * x + self.dip[1] * z + .9 * self.n[0](x / 37, y / 60, z / 37) + .12 * self.n[1](x / 4, y / 9, z / 4)
+        i = np.clip(np.searchsorted(self.top, s), 1, len(self.top) - 1)
+        return i, self.top[i] - s
+
+    def out(self, x, y, z, v: float, size: float):
+        """Metres the rock stands out of the survey's slope, how deep in a crack a point is (0 to 1), and which bed it is of.
+        Nothing finer than two voxels (v) is put in."""
+        B, (c, s) = self.bedded, self.turn
+        X, Z = x * c - z * s, x * s + z * c
+        fine = lambda metres: float(np.clip((metres / v - 1) / 1.5, 0, 1))
+        i, down = self.bed(x, y, z)
+        th = self.thick[i]
+        part = np.clip((th / v - .8) / 1.2, 0, 1)
+        up = th - down
+        edge = np.minimum(down, up)
+        groove = np.exp(-(edge / np.maximum(.10, v * .45)) ** 2) * part
+        ledge = (self.hard[i] * (1 - .35 * (1 - down / th))) * part + .5 * (1 - part)
+        beds = ledge * 2.1 - groove * .5 - 1.0
+        # great buttresses, then blocks, then rubble
+        big = self.n[0](X / 23, y / 70, Z / 23) * .6 + self.n[1](X / 11, y / 34, Z / 11) * .4
+        # joints wander, and most of them are shut
+        jog = .5 * self.n[1](x / 6, y / 6, z / 6)
+        o1, e1 = _blocks((X + jog * 2) / (6.5 + 3 * B), y / (10 + 9 * B), (Z - jog * 2) / (5 + 3 * B), self.seed)
+        ajar = np.clip(self.n[2](x / 13, y / 21, z / 13) * 1.6 + .45, 0, 1)
+        crack = np.exp(-(e1 / max(.03, .4 * v / 6)) ** 2) * ajar
+        out = big * (1.5 + .7 * B) + (o1 - .5) * (1.7 - .9 * B) - crack * (.6 - .1 * B)
+        deep = crack * .6 * min(1, .5 / v)
+        if fine(1.7) > 0:
+            o2, e2 = _blocks((X - jog) / 1.9, (y + jog) / (2.6 - 1.7 * B), (Z + jog) / 1.6, self.seed + 9)
+            k2 = np.exp(-(e2 / max(.06, .4 * v / 1.8)) ** 2) * ajar
+            out = out + fine(1.7) * ((o2 - .5) * (.75 - .4 * B) - k2 * .14)
+            deep = np.maximum(deep, k2 * .35 * fine(1.7))
+        if fine(.8) > 0:
+            out = out + fine(.8) * .16 * self.n[2](x / .75, y / .5, z / .75)
+        out = out + beds * B + self.n[2](x / 3.1, y / (3.1 - 1.5 * B), z / 3.1) * .35
+        deep = np.maximum(deep, groove * B * .6 * np.clip(self.n[1](x / 8, y / 3, z / 8) + .6, 0, 1))
+        return (out * .8 + 1.15) * size, np.clip(deep, 0, 1), i
+
+
+def _bedded(w) -> float:
+    """Flat ground behind the brink is the best sign from above that the beds below it lie flat."""
+    for r in SHEETS:
+        m, g = w.data["cliff"].get(r), grid(w, r)
+        if m is None or m.sum() < 200 / g.cell:
+            continue
+        f = ndimage.gaussian_filter(ground(w, r), 6 / g.cell if g.cell < 6 else 1)
+        gy, gx = np.gradient(f, g.cell)
+        k = max(3, int(60 / g.cell) | 1)
+        top = ndimage.maximum_filter(f, k)
+        brink = ndimage.binary_dilation(m, iterations=max(1, int(30 / g.cell))) & ~m & (f > top - .25 * np.maximum(top - ndimage.minimum_filter(f, k), 1))
+        if brink.sum() < 50:
+            continue
+        return float(np.clip((np.mean(np.hypot(gx, gy)[brink] < .22) - .3) / .35, 0, 1))
+    return .3
+
+
+def _tint(w, r: int, bedded: float) -> np.ndarray:
+    """The rock's own colour. From above a face is a sliver in its own shadow, so most is learnt from what fell off it."""
+    g, face = w.grids[r], w.data["cliff"][r]
+    c, k = w.data["colours"][r], w.data["classes"][r]
+    if c.shape[0] != g.n:
+        c, k = c[::2, ::2], k[::2, ::2]
+    lum = c @ np.array([.3, .6, .1], np.float32)
+    green = c[..., 1] / np.maximum(c[..., 0], 1e-3)
+    reach = ndimage.binary_dilation(face, iterations=max(2, int(25 / g.cell)))
+    bare = reach & (green < 1.02) & ~np.isin(k, (surface.ASPHALT, surface.PAVING, surface.BED, surface.SNOW))
+    out = np.array([.30, .27, .225])
+    if bare.sum() > 40:
+        L = lum[bare]
+        q = c[bare][(L >= np.percentile(L, 55)) & (L <= np.percentile(L, 95))].mean(0)
+        out = out * .2 + q / max(q @ [.3, .6, .1], 1e-3) * .29 * .8
+        out *= .84 + .16 * bedded
+    return np.clip(out, .06, .62)
+
+
+# ----------------------------------------------------------------------------------------------------------------- the mesh
+
+def _nets(f: np.ndarray):
+    """Surface nets: a point in every voxel the surface passes through, and a quad across every edge it cuts. Points in voxels."""
+    neg = f < 0
+    a = neg[:-1, :-1, :-1]
+    some = np.zeros_like(a)
+    every = np.ones_like(a)
+    for i in (0, 1):
+        for j in (0, 1):
+            for k in (0, 1):
+                q = neg[i:f.shape[0] - 1 + i, j:f.shape[1] - 1 + j, k:f.shape[2] - 1 + k]
+                some |= q
+                every &= q
+    cut = some & ~every
+    I = np.argwhere(cut)
+    if not len(I):
+        return None
+    ids = np.full(cut.shape, -1, np.int64)
+    ids[cut] = np.arange(len(I))
+    P, W = np.zeros((len(I), 3)), np.zeros(len(I))
+    for ax in range(3):
+        b, c = [q for q in range(3) if q != ax]
+        for j in (0, 1):
+            for k in (0, 1):
+                p = I.copy()
+                p[:, b] += j
+                p[:, c] += k
+                q = p.copy()
+                q[:, ax] += 1
+                u, v = f[tuple(p.T)], f[tuple(q.T)]
+                m = (u < 0) != (v < 0)
+                t = np.where(m, u / np.where(m, u - v, 1), 0)
+                at = p.astype(float)
+                at[:, ax] += t
+                P[m] += at[m]
+                W[m] += 1
+    P /= W[:, None]
+    quads = []
+    for ax in range(3):
+        b, c = (ax + 1) % 3, (ax + 2) % 3
+        lo = [slice(None)] * 3
+        hi = [slice(None)] * 3
+        lo[ax], hi[ax] = slice(0, -1), slice(1, None)
+        s = [slice(1, -1)] * 3
+        s[ax] = slice(None)
+        A, B = neg[tuple(lo)][tuple(s)], neg[tuple(hi)][tuple(s)]
+        for flip in (False, True):
+            e = np.argwhere((A & ~B) if not flip else (~A & B))
+            if not len(e):
+                continue
+            e[:, b] += 1
+            e[:, c] += 1
+            ring = []
+            for j, k in ((0, 0), (1, 0), (1, 1), (0, 1)):
+                q = e.copy()
+                q[:, b] -= j
+                q[:, c] -= k
+                ring.append(ids[tuple(q.T)])
+            q = np.stack(ring, 1)
+            quads.append(q[:, ::-1] if flip else q)
+    return P, np.vstack(quads) if quads else np.zeros((0, 4), np.int64)
+
+
+def _tile(w, r, rock: Rock, tint, x0: float, z0: float, side: float, v: float, look):
+    """The skin over one square of faces, in voxels of v metres."""
+    g, steep = grid(w, r), w.data["cliff_steep"][r]
+    n = int(round(side / v))
+    t = (np.arange(-1, n + 2)) * v
+    X, Z = np.meshgrid(x0 + t, z0 + t, indexing="ij")
+    S = g.sample(steep, X, Z)
+    if S.max() < .25:
+        return None
+    s = max(.8, .35 * v / g.cell, .55 * min(look["native"], 3) / g.cell)  # the survey's own steps are not the rock's
+    H = _smooth(w, r, s)
+    h = g.sample(H, X, Z, 3 if g.cell > v else 1)
+    gx, gz = np.gradient(h, v)
+    near = ndimage.maximum_filter(S, max(3, int(3 / v) | 1)) > .05
+    lo, hi = h[near].min() - 1.5 * v - .8, h[near].max() + 1.5 + 1.5 * v
+    y0 = math.floor(lo / v) * v
+    m = int(math.ceil((hi - y0) / v)) + 1
+    y = y0 + np.arange(m) * v
+    # how far off the slope a point is, across it
+    inv = 1 / np.sqrt(1 + ndimage.gaussian_filter(np.hypot(gx, gz), .7) ** 2)
+    b = (y[None, :, None] - h[:, None, :]) * inv[:, None, :]
+    band = (b > -1.7 * v - .4) & (b < 5.2 + v) & near[:, None, :]
+    f = np.where(b > 0, 9., -9.).astype(np.float32)
+    I = np.nonzero(band)
+    px, py, pz = X[I[0], I[2]], y[I[1]], Z[I[0], I[2]]
+    # a low bank breaks into small steps, a wall into great ones
+    size = np.clip(ndimage.maximum_filter(h, max(3, int(24 / v) | 1)) - ndimage.minimum_filter(h, max(3, int(24 / v) | 1)), 4, 40)[I[0], I[2]]
+    size = (.55 + .45 * np.clip((size - 6) / 22, 0, 1)) * look["loose"]
+    out, deep, bed = rock.out(px, py, pz, v, size)
+    M = S[I[0], I[2]]
+    keep = np.clip((M - .12) / .5, 0, 1)
+    f[I] = b[I] - np.maximum(out, .12) * keep + (1 - keep) * (.45 + .3 * v)
+    # it grows outward, never up: nothing stands above the ground behind the brink
+    cap = ndimage.maximum_filter(h, max(3, int(round(2.4 / v)) * 2 + 1))[I[0], I[2]]
+    f[I] = np.maximum(f[I], py - cap - .10 + .35 * np.clip(deep, 0, 1))
+    got = _nets(f)
+    if got is None or not len(got[1]):
+        return None
+    P, Q = got
+    # only what shows: nothing sunk in the ground
+    cell = np.clip(np.rint(P).astype(int), 0, np.array(f.shape) - 1)
+    shown = keep_at = np.clip((ndimage.map_coordinates(S, [P[:, 0], P[:, 2]], order=1) - .10) / .15, 0, 1)
+    Q = Q[(keep_at[Q] > 0).any(1)]
+    if not len(Q):
+        return None
+    use, inv_ = np.unique(Q, return_inverse=True)
+    Q, P, cell, shown = inv_.reshape(-1, 4), P[use], cell[use], shown[use]
+    G = np.stack(np.gradient(np.clip(f, -3 * v, 3 * v)), -1)
+    N = np.stack([ndimage.map_coordinates(G[..., a], P.T, order=1, mode="nearest") for a in range(3)], -1)
+    # where the band stops the field is flat: use the faces themselves
+    N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-6)
+    at = np.column_stack([x0 + (P[:, 0] - 1) * v, y0 + P[:, 1] * v, z0 + (P[:, 2] - 1) * v])
+    C, A = _paint(w, r, rock, tint, at, N, v, look)
+    return at, N, C, A, Q
+
+
+_cache: dict = {}
+
+
+def _smooth(w, r, s: float) -> np.ndarray:
+    k = (r, round(s, 2))
+    if k not in _cache:
+        if len(_cache) > 12:
+            _cache.clear()
+        _cache[k] = ndimage.gaussian_filter(ground(w, r), s)
+    return _cache[k]
+
+
+def _paint(w, r, rock: Rock, tint, at, N, v: float, look):
+    """Colour of each point of the skin, and how much sky its cracks let in."""
+    x, y, z = at.T
+    g, B = look["grid"], rock.bedded
+    _, deep, i = rock.out(x, y, z, v, 1.0)
+    n = rock.n
+    c = np.tile(tint, (len(x), 1))
+    c *= np.exp(rock.pale[i] * (.05 + .17 * B))[:, None]
+    rust = np.clip(rock.rust[i], 0, 1) * (.15 + .5 * B) + .35 * np.clip(n[1](x / 9, y / 14, z / 9) - .25, 0, 1)
+    c *= np.stack([1 + .10 * rust, 1 - .10 * rust, 1 - .34 * rust], 1)
+    c *= (1 + .10 * n[0](x / 5, y / 5, z / 5) + .07 * n[2](x / 1.1, y / 1.1, z / 1.1))[:, None]
+    c *= (1 + (1 - .6 * B) * (.30 * n[1](x / 31, y / 19, z / 31) + .16 * n[2](x / 12, y / 9, z / 12)))[:, None]
+    # rain runs down from the brink and leaves dark streaks; lichen greys what faces up
+    top = g.sample(look["top"], x, z)
+    under = np.maximum(top - y, 0)
+    streak = np.clip(n[1](x / 1.7, y / 40, z / 1.7) * .8 + n[2](x / 5.5, y / 60, z / 5.5) * .7 - .28, 0, 1) * np.exp(-under / 22) * (N[:, 1] < .5)
+    c *= (1 - (.75 - .25 * B) * streak)[:, None]
+    c *= (1 - .42 * deep)[:, None]
+    grey = np.clip(N[:, 1] * 1.4 - .2, 0, 1) * (1 - B * .5) * .35
+    c = c * (1 - grey[:, None]) + (c.mean(1, keepdims=True) * np.array([.98, 1, .97]) * .95) * grey[:, None]
+    # soil at the brink, as red as the subsoil is, and whatever grows on the ledges
+    cap = np.clip(1.25 - under / (1.2 + 2.6 * B * (1 + n[0](x / 14, y * 0, z / 14)) + .3), 0, 1) * (.35 + .65 * B)
+    soil = tint * np.array([.66, .50, .40])
+    c = c * (1 - cap[:, None] * .75) + soil * cap[:, None] * .75
+    plant = look["green"]
+    if plant is not None:
+        sea = look["sea"]
+        high = 1 if sea is None else np.clip((y - sea - 5) / 8, 0, 1)
+        grows = np.clip((N[:, 1] - .52) / .25, 0, 1) * np.clip(n[0](x / 7, y / 7, z / 7) * 1.1 + .55 - .2 * (under > 14), 0, 1) * high
+        c = c * (1 - grows[:, None]) + plant * (.8 + .3 * n[2](x / 1.3, y, z / 1.3))[:, None] * grows[:, None]
+    if look["sea"] is not None:
+        d = y - look["sea"]
+        wet = np.clip(1 - (d + .5 * n[1](x / 3, y, z / 3)) / 1.6, 0, 1)
+        weed = np.clip(1 - np.abs(d - .5) / .9, 0, 1) * .5
+        c *= (1 - .52 * wet)[:, None]
+        c = c * (1 - weed[:, None]) + np.array([.035, .040, .022]) * weed[:, None]
+    return np.clip(c, .008, .85), np.clip(1 - .6 * deep, .3, 1)
+
+
+def skin(w, log=None) -> None:
+    """Mesh every face near enough to matter: `w.data["cliffs"]`, and the ground drawn back behind them, `w.data["under"]`."""
+    w.data["cliffs"], w.data["under"] = [], {}
+    face = w.data["cliff"]
+    if not any(face[r].any() for r in SHEETS):
+        return
+    b = w.data["bedded"] = _bedded(w)
+    lo = min(float(a.min()) for a in w.ground[:2])
+    hi = max(float(a.max()) for a in w.ground[:2])
+    seed = int(abs(w.frame.lat * 1e4) * 7 + abs(w.frame.lon * 1e4) * 13) % 100003
+    rock = Rock(seed, b, lo, hi)
+    jobs = []
+    g0 = w.grids[0]
+    for r, side in ((0, 48.0), (WIDE, 128.0)):
+        g, m = grid(w, r), face[r]
+        k = int(round(side / g.cell))
+        n = g.n // k
+        gy, gx = np.gradient(_smooth(w, r, 1), g.cell)
+        area = np.where(m, np.sqrt(1 + gx * gx + gy * gy), 0)[:n * k, :n * k].reshape(n, k, n, k).sum((1, 3)) * g.cell**2
+        for j, i in np.argwhere(area > 0):
+            x0, z0 = g.cx - g.half + i * side, g.cz - g.half + j * side
+            cx, cz = x0 + side / 2, z0 + side / 2
+            if r == WIDE and abs(cx - g0.cx) + side / 2 < g0.half and abs(cz - g0.cz) + side / 2 < g0.half:
+                continue
+            jobs.append((r, x0, z0, side, max(math.hypot(cx, cz) - side * .7, 6), area[j, i]))
+    if not jobs:
+        return
+    first = np.array([q[0] == 0 for q in jobs])
+    # finest where the photo looks
+    away = np.array([abs((math.degrees(math.atan2(q[1] + q[3] / 2, -q[2] - q[3] / 2)) - w.look + 180) % 360 - 180) for q in jobs]) if w.look is not None else np.zeros(len(jobs))
+    care = np.interp(away, [30, 60], [.62, 1.35]) if w.look is not None else 1
+    far, area = np.array([q[4] for q in jobs]), np.array([q[5] for q in jobs])
+    k = .0021
+    for _ in range(40):
+        v = np.clip(far * k * care, np.where(first, .375, .6), np.where(first, 3, 6))
+        if (area / v**2).sum() * 1.9 < MOST:
+            break
+        k *= 1.1
+    looks = {}
+    for r in SHEETS:
+        g, q = grid(w, r), 0 if r == 0 else 1
+        c, cls = w.data["colours"][q], w.data["classes"][q]
+        if c.shape[0] != w.grids[q].n:
+            c, cls = c[::2, ::2], cls[::2, ::2]
+        gr = np.isin(cls, (surface.GRASS, surface.SCRUB, surface.FOREST)) & (c[..., 1] > c[..., 0] * .98)
+        native = float(np.median(w.data["sheet"]["native"] if r == WIDE else w.data["native"][0]))
+        looks[r] = dict(grid=g, native=native, top=_most(ground(w, r), max(3, int(26 / g.cell) | 1)), sea=-w.origin_elevation if w.data.get("ocean") else None, green=np.median(c[gr], 0) if gr.mean() > .01 else None,
+                        loose=1.0 + .6 * float(np.clip((native - 2) / 4, 0, 1)))
+    tint = _tint(w, 0 if face[0].any() else 1, b)
+
+    def one(q):
+        (r, x0, z0, side, _, _), v = q
+        got = _tile(w, r, rock, tint, x0, z0, side, side / round(side / v), looks[r])
+        if got is not None and r == WIDE:  # the near ring has its own
+            at, N, C, A, Q = got
+            Q = Q[~g0.contains(at[Q, 0], at[Q, 2], 2).all(1)]
+            if not len(Q):
+                return None
+            use, inv = np.unique(Q, return_inverse=True)
+            got = at[use], N[use], C[use], A[use], inv.reshape(-1, 4)
+        return got
+    with ThreadPoolExecutor(4) as ex:
+        w.data["cliffs"] = [q for q in ex.map(one, zip(jobs, v)) if q is not None]
+    _cache.clear()
+    a = w.ground[0]
+    w.data["under"][0] = np.where(w.data["cliff_steep"][0] > .55, ndimage.grey_erosion(a, (3, 3)) - .3, a).astype(np.float32)
+    # the middle ring's own cells are far wider than a face: keep it clear behind
+    a, q = w.ground[1], w.data["sheet"]
+    near = ndimage.binary_dilation(under_sheet(w, w.data["cliff_steep"][WIDE]) > .4, iterations=1)
+    low = under_sheet(w, ndimage.minimum_filter(q["ground"], 5), "min")
+    n = w.grids[1].n // 4
+    inside = np.zeros_like(near)
+    inside[n + 1:-n - 1, n + 1:-n - 1] = True
+    w.data["under"][1] = np.where(near & inside, np.minimum(a, low) - .5, a).astype(np.float32)
+    n = sum(len(q[4]) for q in w.data["cliffs"])
+    w.note("rock faces", "invented", "", f"{n:,} pieces of ledge and crack grown out of the surveyed slope, a few metres at most; which way the rock is bedded is a guess from the ground above it")
+    if log:
+        log(f"cliffs: {n:,} quads in {len(w.data['cliffs'])} tiles, {'bedded' if b > .5 else 'massive'} ({b:.2f}), rock {np.round(tint, 3)}")
+
+
+def pack(w, out) -> dict | None:
+    """The bundle's `cliffs`: tiles of points packed to sixteen bits, each with its normal and colour, and quads."""
+    tiles = w.data.get("cliffs")
+    if not tiles:
+        return None
+    from .bundle import srgb8
+    meta, pos, nor, col, quad = [], [], [], [], []
+    for at, N, C, A, Q in tiles:
+        lo, hi = at.min(0), at.max(0)
+        step = float(max((hi - lo).max(), .01)) / 65535
+        # points in the order quads ask for them, so that neighbours are near each other in the file
+        first = np.full(len(at), len(at) * 4 + 1)
+        np.minimum.at(first, Q.ravel(), np.arange(Q.size))
+        o = np.argsort(first)
+        rank = np.empty(len(o), np.int64)
+        rank[o] = np.arange(len(o))
+        p = np.rint((at[o] - lo) / step).astype(np.uint16)
+        meta.append(dict(at=[round(float(q), 3) for q in lo], step=round(step, 7), points=len(at), quads=len(Q)))
+        pos.append(np.diff(p.astype(np.int32), axis=0, prepend=0).astype(np.uint16))
+        nor.append(np.rint(N[o] * 127).astype(np.int8))
+        col.append(np.column_stack([srgb8(C[o]), np.rint(A[o] * 255).astype(np.uint8)]))
+        quad.append(np.diff(rank[Q].ravel(), prepend=0).astype(np.int32))
+    P, I = np.vstack(pos), np.concatenate(quad)
+    split = lambda a: np.concatenate([(a >> 8).astype(np.uint8).T.ravel(), (a & 255).astype(np.uint8).T.ravel()])
+    return dict(bedded=round(w.data.get("bedded", .3), 2), tiles=meta, position=out.bin("c_pos", split(P)), normal=out.bin("c_nor", np.vstack(nor).T), colour=out.bin("c_col", np.vstack(col).T), quads=out.bin("c_quad", I))

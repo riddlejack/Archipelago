@@ -52,7 +52,10 @@ export interface WorldDoc {
     row: string; rows: string; facts: string; spans: string; shops: { n: string | null; k: number; c: string }[]; shop_row: number;
   };
   trees?: { file: string; count: number };
+  cliffs?: import('./cliffs').CliffsDoc;
   plants?: PlantsDoc;
+  /** which animals live here, and how they look (photocopy/life.py) */
+  life?: import('./life').LifeDoc;
   water?: import('./water').WaterDoc;
   look?: number | null;
   /** the best places round about to stand, best first */

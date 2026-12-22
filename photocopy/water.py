@@ -363,6 +363,8 @@ def fill(w) -> None:
             elif covers[r] is not None:
                 sea = (covers[r] == 80) & (G + curve + w.origin_elevation < 2.5)
             sea &= ~wet
+            if r in w.data.get("dry", {}):
+                sea &= ~w.data["dry"][r]  # beaches and stacks (coast.py)
         lev[sea] = sea_y - curve[sea]
         if not (wet | sea).any():
             levels[r], wets[r], flows[r], seas[r] = lev, wet, (fx, fz), sea

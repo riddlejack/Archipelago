@@ -124,6 +124,18 @@ export class PlantGround {
   }
   /** How well a river feeds what grows here, 0 to 1. */
   feed(x: number, z: number): number { const k = this.at(x, z); return k < 0 || !this.fed ? 0 : this.fed[k] / 255; }
+  /** The colour the ground was seen to have, linear. */
+  seenAt(x: number, z: number, out: THREE.Color): THREE.Color {
+    const k = this.at(x, z) * 4;
+    return k < 0 ? out.setRGB(0.2, 0.19, 0.17) : out.setRGB(this.seen[k] / 255, this.seen[k + 1] / 255, this.seen[k + 2] / 255, THREE.SRGBColorSpace);
+  }
+  /** How high fresh water stands at the bank nearest here, or far below everything where there is none within thirty metres. */
+  shoreline(x: number, z: number): number {
+    const k = this.at(x, z);
+    if (k < 0 || this.water[k] > 30) return -1e9;
+    const e = this.water[k] < 0 ? k : this.edge[k];
+    return this.ring.height(this.x0 + ((e % M) + 0.5) * this.cell, this.z0 + (Math.floor(e / M) + 0.5) * this.cell) + 0.12 - Math.min(0, this.water[k]) * 0.05;
+  }
   /** What the builder's map says of this metre: a low bush's height (cm), or cut, or built on. */
   mark(x: number, z: number): number { const k = this.at(x, z); return k < 0 ? BUILT : this.low ? this.low[k] : 0; }
   built(x: number, z: number): boolean { return this.mark(x, z) === BUILT; }
