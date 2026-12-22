@@ -11,6 +11,8 @@ type N = any;
 export const SOIL = 0, GRASS = 1, FOREST = 2, SAND = 5, ROCK = 6, GRAVEL = 7, SCRUB = 10, BED = 11, MOWN = 16;
 const M = 1024, IN = 8, OUT = 32; // the map's side, and how far into and away from water it measures, metres
 const BUILT = 255, CUT = 254;
+/** a photo shows that no bush stands here */
+export const OPEN = 251;
 
 /** Metres to the nearest marked cell, by two sweeps of a chamfer, and which cell that is. */
 function distance(hit: Uint8Array, want: number, cell: number): { d: Float32Array; from: Int32Array } {

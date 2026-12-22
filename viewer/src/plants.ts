@@ -6,7 +6,7 @@ import {
 } from './nodes';
 import type { Source, WorldDoc } from './load';
 import { mulberry } from './noise';
-import { GRAVEL, GRASS, MOWN, PlantGround, ROCK } from './plant-ground';
+import { GRAVEL, GRASS, MOWN, OPEN, PlantGround, ROCK } from './plant-ground';
 import { growPlant, sprays, type Bloom } from './plant-grow';
 import { Sward, shared, stoneSkin, thin, type Shared } from './plant-sward';
 import type { Sky } from './sky';
@@ -23,7 +23,7 @@ const BUDGET = 300000; // triangles all of them may take; past it every plant th
 const CLEAR = 1.2; // metres left open where the photographer stood
 
 interface Kind {
-  form: string; per: Float32Array; most: number; h: readonly [number, number]; wide: number; wet: readonly [number, number] | null; slope: number;
+  form: string; per: Float32Array; most: number; h: readonly [number, number]; wide: number; bush: boolean; wet: readonly [number, number] | null; slope: number;
   drift: number; reach: number; clear: number;
   /** the quickest water it stands beside, metres a second */
   still: number;
@@ -101,7 +101,7 @@ export class Plants {
     });
     const bush = !!o.wide;
     this.kinds.push({ form, per, most: per.reduce((s, v) => Math.max(s, v), 0), h: o.h, wide: o.wide ?? 1, wet: o.wet ?? null, slope: Math.tan(((o.slope ?? 38) * Math.PI) / 180), drift: o.drift ?? 0, still: o.still ?? 9,
-      reach: o.reach, clear: o.clear ?? CLEAR, seen: bush && o.h[1] > 0.6 && form !== 'fern', seed: this.kinds.length * 101 + 7, levels });
+      reach: o.reach, clear: o.clear ?? CLEAR, bush, seen: bush && o.h[1] > 0.6 && form !== 'fern', seed: this.kinds.length * 101 + 7, levels });
     this.reach = Math.max(this.reach, o.reach);
   }
 
@@ -119,7 +119,7 @@ export class Plants {
       const n = K.most * PLOT * PLOT * (K.drift ? 2.4 : 1.35), m = Math.floor(n) + (r() < n % 1 ? 1 : 0);
       for (let q = 0; q < m; q++) {
         const x = x0 + r() * PLOT, z = z0 + r() * PLOT, a = r(), s = r(), c = g.classAt(x, z);
-        if (c < 0 || !K.per[c] || g.built(x, z)) continue;
+        if (c < 0 || !K.per[c] || g.built(x, z) || (K.bush && g.mark(x, z) === OPEN)) continue;
         const w = g.nearWater(x, z);
         if (K.wet ? w < K.wet[0] || w > K.wet[1] || (K.still < 9 && g.runs(x, z) > K.still) : w < 0.6) continue;
         const d = drifts(x / (K.drift ? 8 : 13), z / (K.drift ? 8 : 13), K.seed), t = Math.min(1, Math.max(0, (d - 0.5) / 0.22));

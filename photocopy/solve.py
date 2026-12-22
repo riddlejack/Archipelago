@@ -483,6 +483,9 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
             log(f"skyline: bearing {base.yaw:.1f}, {b['agree']:.0%} of the outline explained, {fit.margin:.0%} ahead of the next reading")
         else:
             log("no skyline to go by")
+            if P:
+                base = _from_pins(replace(base, yaw=bearing or 0), P, accuracy, True, False)
+                fit.method = "pins"
     elif guess is None:
         base = _from_pins(base, P, accuracy, fov_known, guess is not None)
         fit.method = "pins"

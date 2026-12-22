@@ -8,6 +8,7 @@ import math
 import pickle
 import re
 import sys
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -73,8 +74,10 @@ def _local(la: float, lo: float, t: datetime | None) -> datetime:
     return t.astimezone(timezone.utc)
 
 
-def _pins(w, items: list[str], fit_size: tuple[int, int]) -> list[dict]:
-    """'Grand Teton=395,582' by name, or '43.7412,-110.8024=395,582', or '43.7412,-110.8024,3.5=…' with a height above the ground."""
+def _pins(w, items: list[str], fit_size: tuple[int, int], spot: tuple[float, float] = (0.0, 0.0), eye: float = 1.6) -> list[dict]:
+    """'Grand Teton=395,582' by name, or '43.7412,-110.8024=395,582', or '43.7412,-110.8024,3.5=…' with a height above the ground,
+    or 'skyline 252=395,582': the far skyline as it stands on that bearing, as the plate draws it."""
+    from . import sight
     out = []
     for it in items:
         what, _, at = it.rpartition("=")
@@ -86,7 +89,13 @@ def _pins(w, items: list[str], fit_size: tuple[int, int]) -> list[dict]:
             q = [float(v) for v in nums]
         except ValueError:
             q = None
-        if q and len(q) >= 2:
+        ray = re.fullmatch(r"skyline (\d+(?:\.\d+)?)°?", what.strip().lower())
+        if ray:
+            b, y0, name = float(ray[1]), float(w.height(spot[0], spot[1])[0]) + eye, what
+            F = sight.fan(w, np.array([spot[0], y0, spot[1]]), b, b + 0.1, 0.1, start=90)
+            r = float(F.skyline_distance()[0])
+            x, y, z = spot[0] + math.sin(math.radians(b)) * r, y0 + r * math.tan(math.radians(float(F.skyline[0]))), spot[1] - math.cos(math.radians(b)) * r
+        elif q and len(q) >= 2:
             x, z = (float(v) for v in w.frame.xz(q[0], q[1]))
             y = float(w.height(x, z)[0]) + (q[2] if len(q) > 2 else 0)
             name = what
@@ -127,11 +136,11 @@ def _solve(w, path: Path, a):
         k = ow / s.width if ow / s.width < oh / s.height else oh / s.height
         vfov = math.degrees(2 * math.atan(s.height * k / 2 / ((a.f35 or _f35(path)) / photo.DIAGONAL_35 * math.hypot(ow, oh))))
     mask = lambda f: None if not f else np.asarray(Image.open(f).convert("L").resize(im.size)) > 127
-    pins = _pins(w, a.pin or [], im.size)
     at = getattr(a, "at", None) or ((s.lat, s.lon) if s.lat is not None else (w.frame.lat, w.frame.lon))
     at = tuple(float(v) for v in w.frame.xz(*at))
     if math.hypot(*at) > 3500:
         sys.exit(f"{path.name} was taken {math.hypot(*at) / 1000:.1f} km from the middle of this world; make it one of its own")
+    pins = _pins(w, a.pin or [], im.size, at, a.eye)
     who, ignore = None, mask(a.ignore)
     if not a.no_people:
         from . import people
@@ -165,8 +174,23 @@ def _solve(w, path: Path, a):
         d["sky"] = sky.doc() | dict(file=f"photo-{ident}-sky.webp")
         Image.fromarray(sky.picture()).save(out / d["sky"]["file"], lossless=True, method=5)
         print(f"  sky: {sky.kind}, {100 * sky.cover:.0f}% cloud, {100 * sky.high:.0f}% thin")
+    up = None
+    if not a.flat and fit.confidence not in ("low", "none"):
+        from . import unfold
+        from .net import Unavailable
+        try:
+            with Image.open(out / d["file"]) as flat:
+                up = unfold.unfold(w, replace(fit.camera, k1=0.0), np.asarray(flat.convert("RGB")), people=who, eye=a.eye)
+        except Unavailable as e:
+            print(f"  the photo stays flat: {e}")
     doc = json.loads((out / "world.json").read_text())
     doc["photos"] = [p for p in doc["photos"] if p.get("id") != ident] + [d]
+    if _clear(w, ident, up):
+        from . import bundle
+        bundle.growing(w, bundle.Writer(out), doc)
+        save(w, out)
+    if up:
+        d["unfold"] = unfold.write(out / f"unfold-{ident}.gzb", up)
     if sky is not None:
         name = dict(heap="heaped", sheet="layered", flock="small high", veil="thin high")[sky.kind]
         doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "clouds"] + [dict(part="clouds", how="inferred", source="your photo",
@@ -184,6 +208,20 @@ def _solve(w, path: Path, a):
         if lm:
             print("  landmarks here: " + ", ".join(p["name"] for p in sorted(lm, key=lambda p: math.hypot(p["x"], p["z"]))[:24]))
     return fit
+
+
+def _clear(w, ident: str, up: dict | None) -> bool:
+    """Take away what grows only by guesswork where this photo sees past it. True if that changes the world."""
+    gone = w.data.setdefault("gone", {})
+    had = gone.pop(ident, None)
+    if up is None:
+        return had is not None
+    from . import unfold
+    T = w.data["trees"]
+    lost = unfold.gone(up, T, (w.data.get("scans") or [None])[0] is not None) if len(T) else np.zeros(0, bool)
+    gone[ident] = dict(trees=lost, low=unfold.bare(up, w))
+    print(f"  {int(lost.sum())} trees taken away where the photo sees past them")
+    return True
 
 
 def _f35(path):
@@ -304,7 +342,7 @@ def main(argv=None):
         g.add_argument("--uncropped", type=lambda s: tuple(int(v) for v in s.split("x")), help="the frame's size before it was cropped, e.g. 5712x4284")
         g.add_argument("--eye", type=float, default=1.6, help="lens height above the ground, metres")
         g.add_argument("--accuracy", type=float, help="how far out the given spot may be, metres")
-        g.add_argument("--pin", action="append", help="'Name=x,y' or 'lat,lon[,height]=x,y': a landmark and its pixel in the photo; repeat")
+        g.add_argument("--pin", action="append", help="'Name=x,y' or 'lat,lon[,height]=x,y' or 'skyline BEARING=x,y': a landmark and its pixel in the photo; repeat")
         g.add_argument("--sky", help="mask image, white where the photo is sky")
         g.add_argument("--ignore", help="mask image, white over people and other things that are not the place")
         g.add_argument("--lens", action="store_true", help="also work out the lens's distortion")
@@ -314,6 +352,7 @@ def main(argv=None):
         g.add_argument("--people", help="your own mask of them, white over people")
         g.add_argument("--people-at", type=float, help="how far from the camera they stand, metres")
         g.add_argument("--no-people", action="store_true", help="do not look for people")
+        q.add_argument("--flat", action="store_true", help="leave the photo a flat picture; do not stand up what it shows")
         g = q.add_argument_group("the label")
         for k in ("title", "credit", "licence", "url"):
             g.add_argument("--" + k)
@@ -361,6 +400,10 @@ def main(argv=None):
     from . import export
     export.register(sub)
 
+    argv = list(sys.argv[1:] if argv is None else argv)
+    for i in range(len(argv) - 1, 0, -1):  # the southern half of the world begins with a minus sign, which is not a flag
+        if argv[i - 1].startswith("--") and "=" not in argv[i - 1] and re.match(r"-\d", argv[i]):
+            argv[i - 1:i + 1] = [f"{argv[i - 1]}={argv[i]}"]
     a = p.parse_args(argv)
     from .net import Unavailable
     try:

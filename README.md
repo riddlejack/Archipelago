@@ -31,6 +31,7 @@ Python 3.11 or later. No accounts, no keys, no graphics card to build with; a wo
 
 - **Slide between the photo and the place.** Drag the light across. They share every ridge and roofline.
 - **Walk out of the frame**, or rise above it, with the photo left hanging where it was taken.
+- **Step into the photo.** Walk away from the spot and what you photographed stands up where it stood: the gate, the tower, the tree, each at its own distance. Trees the builder only guessed at make way for the real ones.
 - **Leave the people in.** Whoever was in the picture goes on standing there, cut out, in the real place.
 - **Move the sun.** The light is the true light for that hour, day and spot. So are the moon and the dark.
 - **Read the names** of the peaks and towers in view.
@@ -47,7 +48,7 @@ Photos in a street or a wood often have no skyline to go by. Those need two land
 
 | | |
 | --- | --- |
-| Ground, trees and roofs | USGS 3DEP laser survey in the United States; Copernicus and national elevation models elsewhere |
+| Ground, trees and roofs | Laser surveys of some forty countries, two-metre models of the Arctic and Antarctic, Copernicus elsewhere; tree heights from a 1 m map of the whole world |
 | Colour of the land | Sentinel-2, from the photo's own month |
 | Buildings, roads, water, names | Overture Maps, OpenStreetMap |
 | Kind of land | ESA WorldCover |

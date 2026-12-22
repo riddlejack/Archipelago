@@ -37,6 +37,7 @@ export class Show {
       mode: (m) => this.go(m),
       stick: (on) => { this.stick = on; },
       people: (on) => { app.photo.people.value = on ? 1 : 0; },
+      unfold: (on) => { app.photo.up.value = on ? 1 : 0; },
       names: (on) => { this.marks.labels = on; },
       hour: (h) => this.hour(h),
       asItWas: () => this.time(this.then(app.photo.current)),
@@ -57,6 +58,7 @@ export class Show {
       const n = Number(e.key);
       if (e.code === 'KeyF') this.go(this.rig.mode === 'air' ? 'walk' : 'air');
       else if (e.code === 'KeyP') this.ui.pressed('photo');
+      else if (e.code === 'KeyU') this.ui.pressed('unfold');
       else if (e.code === 'KeyN') this.ui.pressed('names');
       else if (e.code === 'KeyH') document.body.toggleAttribute('data-ui');
       else if (e.code === 'Space' && app.photo.current) { e.preventDefault(); if (this.comparing) void this.sweep(this.lampAt > 0.5 ? 0 : 1); else void this.open(app.photo.current); }
