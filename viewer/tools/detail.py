@@ -15,7 +15,7 @@ from PIL import Image
 from scipy import ndimage
 
 N = 512
-SCANS = Path(sys.argv[1])
+SCANS = Path(sys.argv[1] if len(sys.argv) > 1 else "scans")
 OUT = Path(__file__).resolve().parents[2] / "viewer/public/detail"
 rng = np.random.default_rng(5)
 Y, X = np.mgrid[0:N, 0:N] / N
@@ -64,6 +64,8 @@ def layer(tint, h, strength, rough):
 
 
 def scan(name, contrast=1.0, chroma=0.3):
+    if not all((SCANS / name / f"{m}.webp").exists() for m in ("diff", "nor", "arm")):
+        return None  # this layer stays as it was baked last
     d = np.asarray(Image.open(SCANS / name / "diff.webp").convert("RGB").resize((N, N), Image.LANCZOS)) / 255
     lin = d**2.2
     low = np.stack([ndimage.gaussian_filter(lin[..., b], N / 8, mode="wrap") for b in range(3)], -1)
@@ -74,6 +76,45 @@ def scan(name, contrast=1.0, chroma=0.3):
     a = np.asarray(Image.open(SCANS / name / "arm.webp").convert("RGB").resize((N, N), Image.LANCZOS)) / 255
     ao = a[..., 0:1]
     return t * (0.35 + 0.65 * ao), n[..., 0], n[..., 1], a[..., 1]
+
+
+def stones(sizes, seed, flat=0.0, sink=0.6, sharp=2.3):
+    """Loose stones dropped on a tile and seen from above: (height, which stone, how deep between them).
+
+    sizes: (how many, smallest, largest radius in texels), small ones first; the larger lie on top.
+    """
+    r = np.random.default_rng(seed)
+    h, who, top = np.full((N, N), -50.0), np.zeros((N, N)), 0.0
+    for many, lo, hi in sizes:
+        for _ in range(many):
+            a = lo * (hi / lo) ** (r.random() ** 1.7)
+            b, c, turn = a * r.uniform(.62, 1), a * r.uniform(.40, .62), r.uniform(0, np.pi)
+            n = int(a * 1.25) + 2
+            x0, y0 = r.random(2) * N
+            ix, iy = np.arange(int(x0) - n, int(x0) + n + 1), np.arange(int(y0) - n, int(y0) + n + 1)
+            dx, dy = np.meshgrid(ix - x0, iy - y0)
+            u, v = (dx * np.cos(turn) + dy * np.sin(turn)) / a, (dy * np.cos(turn) - dx * np.sin(turn)) / b
+            th = np.arctan2(v, u)
+            k = 1 + .09 * np.sin(2 * th + r.uniform(0, 6)) + .07 * np.sin(3 * th + r.uniform(0, 6)) + .04 * np.sin(5 * th + r.uniform(0, 6))
+            q = (np.abs(u / k) ** sharp + np.abs(v / k) ** sharp)
+            z = np.where(q < 1, c * (np.sqrt(np.clip(1 - q, 0, 1)) + (r.uniform(-.25, .25) * u + r.uniform(-.25, .25) * v) - sink) + c * r.uniform(0, .5), -50)
+            if flat:
+                z = np.where(z > flat, flat + (z - flat) * .15, z)
+            at = np.ix_(iy % N, ix % N)
+            on = z > h[at]
+            h[at] = np.where(on, z, h[at])
+            who[at] = np.where(on, r.random(), who[at])
+    h = np.maximum(h, h[h > -40].min())
+    return h, who, np.clip((h - ndimage.gaussian_filter(h, 4, mode="wrap")) / 4 + 1, .25, 1.25)
+
+
+def dye(who, spread, seed):
+    """A river's worth of stone colours: most are grey, some warm, a few pale or rusty."""
+    r = np.random.default_rng(seed)
+    kinds = np.array([[1, 1, 1.02], [.8, .82, .86], [1.1, 1.0, .86], [1.55, 1.5, 1.42], [1.05, .78, .62], [.62, .63, .66], [.95, 1.0, .92]])
+    pick = np.searchsorted(np.cumsum([.34, .2, .2, .07, .07, .07]), r.random(4096))
+    table = 1 + (kinds[pick] * r.uniform(.82, 1.18, (4096, 1)) - 1) * spread
+    return table[(who * 4095).astype(int)]
 
 
 def blocks(rows, cols, gap, bond=0.5, seed=1, jitter=0.0):
@@ -92,27 +133,34 @@ def blocks(rows, cols, gap, bond=0.5, seed=1, jitter=0.0):
 
 
 L = []
-soil, leaves, grass = scan("brown_mud_leaves_01"), scan("brown_mud_leaves_01", 1.25), scan("leafy_grass", 1.1)
-L.append(soil)  # 0 soil
+leaves, grass = scan("brown_mud_leaves_01", 1.25), scan("leafy_grass", 1.1)
+h, who, deep = stones([(260, 2, 6), (36, 5, 13)], 40, sink=.45)  # 0 soil: crumbs and grit, a stone here and there
+crumb = noise(48, 4, .72, 41); clod = noise(14, 4, .6, 42)
+on = np.clip((h + 1.2) * 1.4 - .15 * crumb, 0, 1)
+dirt = (1 + .11 * crumb + .10 * clod - .20 * np.clip(-crumb - .9, 0, 1))[..., None] * np.array([1.02, 1, .97])
+L.append(layer(dirt * (1 - on[..., None]) + dye(who, .7, 43) * 1.08 * on[..., None], np.where(on > .5, h, 0) * .9 + 1.0 * crumb + 1.8 * clod, .55, .94))
 L.append(grass)  # 1 grass
 L.append(leaves)  # 2 forest floor
-f = noise(128, 2, .7, 1); s = cells(90, 2)  # 3 asphalt: stones in tar, worn
-L.append(layer(1 + .16 * (s[2] - .5) * (s[0] < .45) + .05 * noise(8, 4, .5, 3) + .05 * f, .5 * (0.5 - s[0]) + .15 * f, 1.6, .86 + .05 * f.clip(-1, 1)))
+
+h, who, deep = stones([(5200, 1.6, 3.0), (2600, 2.6, 5.2)], 2, flat=.9, sink=.35)  # 3 asphalt: stones in tar, worn flat on top
+f, bare = noise(128, 2, .7, 1), np.clip(noise(12, 4, .6, 3) * .16 + .72, 0, 1)[..., None]
+tar = 1 - np.clip(h / 1.1 + .35, 0, 1)[..., None]
+t = (.62 * tar + dye(who, .8, 2) * 1.18 * (1 - tar)) * bare + (.90 + .08 * f[..., None]) * (1 - bare)
+L.append(layer(t, h * (.35 + .65 * bare[..., 0]), .6, .84 + .04 * f.clip(-1, 1)))
 m, i, e = blocks(4, 4, .004, 0, 4)  # 4 paving: slabs
 f = noise(64, 3, .6, 5)
 L.append(layer((1 + .10 * (i - .5) + .05 * f + .05 * noise(4, 4, .5, 6)) * (.55 + .45 * m), 1.2 * m + .08 * f, 1.4, .8))
 L.append(scan("sand_03"))  # 5 sand
 L.append(scan("cliff_side", 1.1))  # 6 rock
-d1, e1, v1 = cells(38, 8)  # 7 gravel
-h = np.sqrt(np.clip(1 - (d1 * 1.15) ** 2, 0, 1)) * np.clip(e1 * 4, 0, 1)
-L.append(layer((.55 + .6 * v1) * (.45 + .55 * h), h * 3, 2.2, .85))
+h, who, deep = stones([(5000, 2, 5), (900, 5, 12), (130, 11, 26)], 8)  # 7 gravel: a river bar, grit to fist size
+L.append(layer(dye(who, .9, 9) * (.32 + .68 * deep[..., None]) * (1 + .05 * noise(128, 2, .7, 10))[..., None], h, .85, .82))
 rows = np.sin(X * 2 * np.pi * 10)  # 8 field: drilled rows
 f = noise(64, 3, .6, 9)
 L.append(layer(1 + .22 * rows + .16 * f, 1.5 * rows + .6 * f, 1.2, .95))
 L.append(scan("snow_02"))  # 9 snow
 g = scan("leafy_grass", 1.4); d = scan("brown_mud_leaves_01")  # 10 scrub: dry grass over soil
 k = np.clip(noise(6, 4, .6, 10) * .5 + .5, 0, 1)[..., None]
-L.append((g[0] * k + d[0] * (1 - k), g[1] * k[..., 0] + d[1] * (1 - k[..., 0]), g[2] * k[..., 0] + d[2] * (1 - k[..., 0]), g[3]))
+L.append(None if g is None or d is None else (g[0] * k + d[0] * (1 - k), g[1] * k[..., 0] + d[1] * (1 - k[..., 0]), g[2] * k[..., 0] + d[2] * (1 - k[..., 0]), g[3]))
 L.append(scan("sand_03"))  # 11 bed
 d1, e1, v1 = cells(14, 12, .35)  # 12 cobble
 h = np.clip(e1 * 3.2, 0, 1) ** .6
@@ -151,9 +199,12 @@ seam = np.exp(-((u - .5) / .03) ** 2)
 L.append(layer(1 - .12 * seam + .03 * noise(3, 5, .6, 31), 5 * seam, 1.0, .42))
 L.append(layer(1 + .05 * noise(4, 5, .6, 32) + .04 * noise(64, 3, .7, 33) - .10 * (np.abs(Y * 4 - np.round(Y * 4)) < .006), .25 * noise(96, 3, .7, 33), 1.0, .85))  # 23 concrete
 
-A = np.zeros((4 * N, 6 * N, 3), np.uint8)
-R = np.zeros((4 * N, 6 * N, 3), np.uint8)
-for q, (t, nx, ny, ro) in enumerate(L):
+old = [OUT / "albedo.webp", OUT / "relief.webp"]
+A, R = (np.array(Image.open(f).convert("RGB")) if f.exists() else np.zeros((4 * N, 6 * N, 3), np.uint8) for f in old)
+for q, made in enumerate(L):
+    if made is None:
+        continue
+    t, nx, ny, ro = made
     r, c = q // 6, q % 6
     t = t / t.mean((0, 1), keepdims=True)
     s = np.s_[r * N:(r + 1) * N, c * N:(c + 1) * N]

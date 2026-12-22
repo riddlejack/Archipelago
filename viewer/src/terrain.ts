@@ -16,7 +16,7 @@ const SHADE = 11; // the layer of what is drawn only into the sun's shadow maps
 const SHADE_REACH = 900;
 
 /** metres one tile of each layer covers (the order is photocopy/surface.py's) */
-export const TILE = [2.6, 2.2, 3.2, 3.0, 3.2, 3.0, 7.0, 1.6, 7.0, 6.0, 3.2, 3.0, 2.0, 1.8, 5.0, 1.2];
+export const TILE = [1.8, 2.2, 3.2, 1.3, 3.2, 3.0, 7.0, 1.6, 7.0, 6.0, 3.2, 3.0, 2.0, 1.8, 5.0, 1.2];
 
 export interface Layers { albedo: THREE.DataArrayTexture; relief: THREE.DataArrayTexture; crag: THREE.Texture }
 
@@ -268,8 +268,8 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       const cuv = mix(flat, wall, step(0.5, steep)).div(s);
       const A = sampleLayer(L, cuv, int(q));
       const B = sampleLayer(L, cuv.mul(0.137).add(0.31), int(q));
-      const tint = mix(vec3(1), A.tint, near).mul(mix(vec3(1), B.tint, mid.mul(0.75)));
-      const rel = A.relief.xy.mul(near).add(B.relief.xy.mul(mid).mul(0.7));
+      const tint = mix(vec3(1), A.tint, near).mul(mix(vec3(1), B.tint, mid.mul(0.6)));
+      const rel = A.relief.xy.mul(near).add(B.relief.xy.mul(mid).mul(0.28));
       return { tint, rel, rough: mix(float(0.9), A.relief.z, near) };
     };
     const M = layer(main), O = layer(other);
