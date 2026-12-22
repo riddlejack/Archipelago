@@ -418,7 +418,7 @@ export class Water {
           slope.addAssign(w.k.mul(cos(ph)).mul(a).mul(oneMinus(gone)));
           rough.addAssign(a.mul(k).pow(2).mul(0.5).mul(gone));
         });
-        const shy = smoothstep(-0.05, 2.5, m.y), s = sqrt(U.mul(0.0016).add(0.0006)).mul(gust.mul(0.6).add(0.5)).mul(shy.mul(0.7).add(0.3)).toVar();
+        const shy = smoothstep(-0.05, 2.5, m.y), s = sqrt(U.mul(0.00105).add(0.0003)).mul(gust.mul(0.6).add(0.4)).mul(shy.mul(0.7).add(0.3)).toVar();
         const h0 = put(this.chop(P.xz.add(bend), 83, dir + 0.1, W.mul(this.clock).mul(3.6), s.mul(0.72).mul(shy), px));
         const h1 = put(this.chop(P.xz.add(bend), 29, dir - 0.45, W.mul(this.clock).mul(2.1), s.mul(0.85).mul(shy), px));
         put(this.chop(P.xz.sub(bend.mul(0.8)), 10.3, dir + 0.5, W.mul(this.clock).mul(1.27), s, px));
