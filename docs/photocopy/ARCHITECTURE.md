@@ -26,7 +26,7 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `people.py` | who is in the photo, whole, and how far off they stand |
 | `dress.py` | what colour the photo saw each kind of ground and leaf in; the world is repainted to match |
 | `views.py` | the best places round about to stand, by what can be seen from each |
-| `skies.py` | the photo's sky: which of it is cloud, how bright, what sort, and how hazy the air was |
+| `skies.py` | the photo's sky: which of it is cloud, how bright, what sort, and how hazy the air was. By day cloud is told by its white, at dusk by its darkness; by night only the aurora is read. The depth network's outline of the sky (`unfold.heavens`) is what makes dark photos readable |
 | `shots.py` | a clean copy of the photo (no EXIF) and its pose |
 | `atlas.py`, `plate.py`, `export.py` | many worlds on one globe; the named drawing to pin a photo against; one HTML file, a site or a GLB to give away |
 
@@ -58,6 +58,7 @@ three's shader nodes without types: add names there when you need them.
 | `facade.ts` | buildings: one mesh, one shader, sixteen facts a building |
 | `trees.ts` | grown trees near, pictures of them far |
 | `plants.ts` | brush, flowers and reeds near the eye. `plant-grow.ts` grows them, `plant-sward.ts` is grass and stones, `plant-turf.ts` the mat under them, `plant-ground.ts` what the ground says (`freshWater` is the one place that knows where water is) |
+| `rocks.ts` | loose rock: rolls it down from the steep ground to find scree, and scatters field and shore boulders by climate. Ten broken shapes, four cuts by size on the screen, a fixed cap for each cut |
 | `life.ts` | animals: finds each a place, sixteen numbers apiece. `life-shape.ts` grows the beasts and `life-bird.ts` the birds, `life-skin.ts` moves and colours them in the shader. `life.held` stops their clock |
 | `water.ts`, `water-waves.ts` | water: one copy of the frame, seen through it and mirrored in it; swell and surf on the sea |
 | `finish.ts` | ambient occlusion, bounced light, contact shadow, local exposure |
