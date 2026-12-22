@@ -61,6 +61,7 @@ def read_cog(urls: list[str], frame: Frame, grid: Grid, bands=(1,), resampling="
                 with rasterio.open("/vsicurl/" + u) as src:  # read from the overview that is just finer than the grid
                     res = src.res[0] * (111320 if src.crs.is_geographic else 1)
                     fit = [i for i, f in enumerate(src.overviews(1)) if res * f <= grid.cell * coarse]
+                    fit.sort(key=src.overviews(1).__getitem__)  # some files keep their coarsest first
                 with rasterio.open("/vsicurl/" + u, **(dict(overview_level=fit[-1]) if fit else {})) as src:
                     nd = src.nodata if nodata is None else nodata
                     with WarpedVRT(src, crs=frame.crs, transform=tf, width=grid.n, height=grid.n, nodata=nd,
