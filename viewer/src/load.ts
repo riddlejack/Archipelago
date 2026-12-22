@@ -45,7 +45,10 @@ export interface WorldDoc {
   /** how disturbed the Earth's magnetic field was, 0 to 9; what aurora follows */
   kp?: number | null;
   rings: Ring[]; marks?: string;
-  buildings?: { vertices: number; triangles: number; count: number; stride: number; position: string; normal: string; uv: string; kind: string; index: string; building: string; facts: string; spans: string };
+  buildings?: {
+    vertices: number; triangles: number; count: number; walls: number; stride: number; position: string; origin: string; normal: string; uv: string; kind: string; index: string; building: string;
+    row: string; rows: string; facts: string; spans: string; shops: { n: string | null; k: number; c: string }[]; shop_row: number;
+  };
   trees?: { file: string; count: number };
   plants?: PlantsDoc;
   /** which animals live here, and how they look (photocopy/life.py) */
@@ -55,7 +58,8 @@ export interface WorldDoc {
   /** the best places round about to stand, best first */
   views?: ViewDoc[];
   ocean: { level: number } | null;
-  streets: { c: string; w: number; n: string | null; p: number[] }[];
+  /** c class, w width, n name, p x y z ..., o one way: 1 along the line, -1 against it */
+  streets: { c: string; w: number; n: string | null; p: number[]; o?: -1 | 1 }[];
   things: [string, number, number, number][];
   labels: { name: string; kind: string; x: number; y: number; z: number }[];
   peaks?: { name: string; x: number; y: number; z: number; elevation: number | null }[];

@@ -32,7 +32,7 @@ def _network():
     return ort.InferenceSession(str(net.cache_path(WEIGHTS)), o, providers=["CPUExecutionProvider"])
 
 
-def heavens(image: np.ndarray, d: np.ndarray | None = None) -> np.ndarray:
+def heavens(image: np.ndarray | None, d: np.ndarray | None = None) -> np.ndarray:
     """Where there is nothing but sky, or land too far to tell from it; by night as well as by day."""
     d = nearness(image) if d is None else d
     return d < 0.012 * np.percentile(d, 99)

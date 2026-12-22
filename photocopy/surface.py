@@ -68,6 +68,15 @@ def width_of(seg) -> float:
     return ROAD_WIDTH.get(p.get("class"), 4)
 
 
+def one_way(seg) -> int:
+    """1 where everything drives along the line only, -1 against it only, 0 both ways or not known."""
+    for r in seg.props.get("access_restrictions") or []:
+        when = r.get("when") or {}
+        if r.get("access_type") == "denied" and when.get("heading") and not r.get("between") and not any(when.get(k) for k in ("mode", "using", "during", "recognized", "vehicle")):
+            return 1 if when["heading"] == "backward" else -1
+    return 0
+
+
 def raised(seg) -> bool:
     """On a bridge or in a tunnel for most of its length."""
     p = seg.props

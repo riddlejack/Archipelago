@@ -213,6 +213,85 @@ def skyline(im: np.ndarray, mask: np.ndarray | None = None) -> tuple[np.ndarray,
 
 # ------------------------------------------------------------------------------------------------ which way
 
+def outlines(seen: Seen, az: np.ndarray, sky: np.ndarray, f: list[float], cx: float, cy: float, count: int = 10) -> list[dict]:
+    """Every direction again, this time by the shape of the whole outline of the photo's sky; best first.
+
+    Where `bearings` wants a jagged ridge, this can use a coast: the level sea gives the tilt and the roll, and where
+    the land rises out of it gives the direction. It believes the outline, so it is only as good as that."""
+    H, W = seen.rgb.shape[:2]
+    x = np.arange(2, W, 4)
+    x = x[np.isfinite(seen.sky_y[x]) & (seen.sky_w[x] > 0.2) & (seen.sky_y[x] > 4) & ~seen.hole[np.clip(np.nan_to_num(seen.sky_y[x]).astype(int), 0, H - 1), x]]
+    if len(x) < W / 16:
+        return []
+    y = seen.sky_y[x].astype(float)
+    A, S = np.concatenate([az - 360, az, az + 360]), np.tile(sky, 3)
+    yaws = np.arange(0, 360, 0.25)
+    out = []
+    for foc in f:
+        u, v = (x - cx) / foc, (cy - y) / foc
+        off = np.degrees(np.arctan(u))
+        e = np.tan(np.radians(np.interp((yaws[:, None] + off) % 360, A, S))) * np.hypot(1, u)  # height on the picture, level camera
+        d, w = v - e, np.ones((len(yaws), len(x)))
+        a = np.median(d, 1)
+        b = np.zeros(len(yaws))
+        # what is left is a tilt (a) and a roll (b): a line through the differences that the crowd agrees on
+        for t in (0.06, 0.03, 0.015, 0.008, 0.008, 0.008):
+            r = d - a[:, None] - b[:, None] * u
+            w = 1 / (1 + (r / t) ** 2) ** 2
+            sw, su, sd = w.sum(1) + 3, (w * u).sum(1), (w * d).sum(1) + 3 * a
+            suu, sud = (w * u * u).sum(1) + 0.3, (w * u * d).sum(1)
+            q = sw * suu - su**2
+            a, b = (suu * sd - su * sud) / q, np.clip((sw * sud - su * sd) / q, -0.09, 0.09)
+        r = np.abs(d - a[:, None] - b[:, None] * u)
+        on = 1 / (1 + (r * foc / 5) ** 2)
+        # a level line fits a level line anywhere at sea: matching what is not level counts for more
+        bent = np.abs(e - np.median(e, 1, keepdims=True)) > 0.006
+        score = on.mean(1) * 0.5 + (on * bent).sum(1) / (bent.sum(1) + 0.15 * len(x)) * 0.5
+        for i in np.argsort(-score)[:60]:
+            out.append(dict(yaw=float(yaws[i]), pitch=float(-np.degrees(np.arctan(a[i]))), roll=float(np.degrees(np.arctan(b[i]))), f=foc, score=float(score[i])))
+    out.sort(key=lambda o: -o["score"])
+    keep = []
+    for o in out:
+        if all(abs((o["yaw"] - q["yaw"] + 180) % 360 - 180) > 1.5 or abs(math.log(o["f"] / q["f"])) > 0.12 for q in keep):
+            keep.append(o)
+        if len(keep) >= count:
+            break
+    return keep
+
+
+def hulls(seen: Seen, near: np.ndarray) -> Seen:
+    """The photo's edges as the depth network has them: where one thing ends in front of another, and nothing of waves, shadows or paint."""
+    H, W = seen.rgb.shape[:2]
+    a = np.log(np.maximum(near, 0.012 * np.percentile(near, 99)))
+    a = cv2.GaussianBlur(cv2.resize(a.astype(np.float32), (W, H), interpolation=cv2.INTER_CUBIC), (0, 0), 1.5)
+    gx, gy = cv2.Sobel(a, cv2.CV_32F, 1, 0, scale=1 / 8), cv2.Sobel(a, cv2.CV_32F, 0, 1, scale=1 / 8)
+    m = np.hypot(gx, gy)
+    local = np.sqrt(np.maximum(cv2.blur(m * m, (61, 61)), 0)) + 0.004
+    gx, gy = gx / local, gy / local
+    gx[seen.hole] = gy[seen.hole] = 0
+    return replace(seen, gx=gx, gy=gy)
+
+
+def depths(world, seen: Seen, c: Camera, near: np.ndarray | None, k: int = 36) -> float:
+    """Whether what the photo makes look near is near from here, and its sky is sky: 0 to 1. A coarse look, no more: the
+    network does not know a metre, only what lies behind what, and gates and people are not in the survey."""
+    from . import unfold
+    if near is None:
+        return 0.0
+    n = max(8, round(k * c.height / c.width))
+    u, v = np.meshgrid((np.arange(k) + 0.5) / k * c.width, (np.arange(n) + 0.5) / n * c.height)
+    a = cv2.resize(near, (k, n), interpolation=cv2.INTER_AREA).ravel()
+    ok = ~seen.hole[v.astype(int), u.astype(int)].ravel()
+    g = unfold.ground(world, c, np.column_stack([u.ravel(), v.ravel()]), 60000)
+    sky, open_ = a < 0.012 * np.percentile(near, 99), g < 1 / 50000
+    both, either = (sky & open_ & ok).sum(), ((sky | open_) & ok).sum()
+    m = ok & ~(sky & open_)
+    if m.sum() < 40 or g[m].std() == 0 or a[m].std() == 0:
+        return 0.0
+    rank = lambda q: np.argsort(np.argsort(q)).astype(float)
+    return max(float(np.corrcoef(rank(g[m]), rank(a[m]))[0, 1]), 0.0) * (float(both / either) if either > 0.02 * len(a) else 1.0)
+
+
 def bearings(seen: Seen, az: np.ndarray, sky: np.ndarray, f: list[float], cx: float, cy: float, prior: tuple[float, float] | None = None, count: int = 14) -> list[dict]:
     """Every direction, tilt and lens, a quarter of a degree at a time, scored by the share of the terrain's skyline
     that lies on an edge in the photo; best first.
@@ -454,8 +533,10 @@ def refine(seen: Seen, cam: Camera, lines, sigma: dict, eye0: np.ndarray, reach:
 
 
 def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: bool = False, bearing: float | None = None, bearing_sigma: float = 15.0, accuracy: float = 8.0, eye: float = 1.6,
-          at: tuple[float, float] = (0.0, 0.0), centre: tuple[float, float] | None = None, sky: np.ndarray | None = None, ignore: np.ndarray | None = None, pins: list | None = None, guess: Camera | None = None, lens: bool = False, tilt: float | None = None, roll: float = 0.0, log=print) -> Fit:
-    """`at` is the given spot in world metres (east, south). `pins` are dicts with `world` (x, y, z) and `px` (x, y in the photo's own pixels)."""
+          at: tuple[float, float] = (0.0, 0.0), centre: tuple[float, float] | None = None, sky: np.ndarray | None = None, ignore: np.ndarray | None = None, pins: list | None = None, guess: Camera | None = None, lens: bool = False, tilt: float | None = None, roll: float = 0.0, near: np.ndarray | None = None, log=print) -> Fit:
+    """`at` is the given spot in world metres (east, south). `pins` are dicts with `world` (x, y, z) and `px` (x, y in the photo's own pixels).
+    `near` is the depth network's reading of the photo (unfold.nearness): a second opinion on where the sky is, and a rough one on what is far."""
+    from . import unfold
     h, w = image.shape[:2]
     s = WORK / max(h, w)
     H, W = round(h * s), round(w * s)
@@ -502,9 +583,13 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
         fans = [sight.fan(world, base.position, 0, 359.9, 0.1, start=near) for near in (1.5, 90)]
         fs = [f0] if fov_known else [f0 * k for k in (0.55, 0.65, 0.77, 0.9, 1.0, 1.15, 1.35, 1.6, 2.0, 2.6)]
         found = sorted((b for F in fans for b in bearings(seen, F.az, F.skyline, fs, cx, cy, None if bearing is None else (bearing, bearing_sigma))), key=lambda b: -b["score"])
+        # and by the shape of the sky's outline, as colour tells it and as the depth network does
+        shapes = [replace(seen, sky_y=y, sky_w=q) for y, q in ([skyline(seen.rgb, unfold.heavens(None, near))] if near is not None else [])] + [seen]
+        shaped = sorted((b for F in fans for S in shapes for b in outlines(S, F.az, F.skyline, fs, cx, cy)), key=lambda b: -b["score"])
+        found = found[:12] + [dict(b, score=b["score"] * 0.4) for b in shaped[:12]]
         # the best few are each slid onto the edges, and the one that explains most of the outline wins
         tried = []
-        for i, b in enumerate(found[:12]):
+        for i, b in enumerate(found):
             if any(abs((b["yaw"] - q["yaw"] + 180) % 360 - 180) < 1 and abs(b["pitch"] - q["pitch"]) < 1 and b["f"] == q["f"] for q in found[:i]):
                 continue
             c = replace(base, yaw=b["yaw"], pitch=b["pitch"], roll=b["roll"], f=b["f"])
@@ -512,8 +597,8 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
             L = _outline(world, c, half, 0.06)
             for reach in (14, 7):
                 c, _ = refine(seen, c, lambda _: L, dict(yaw=2.0, pitch=2.0, roll=1.5, f=0.03 if fov_known else 0.12), c.position, reach, sky_only=False, rounds=2)
-            tried.append(dict(b, camera=c, agree=agreement(seen, c, L), horizon=horizon(seen, c, world)))
-        tried.sort(key=lambda b: -b["agree"] - 0.5 * b["horizon"] - b["score"])
+            tried.append(dict(b, camera=c, agree=agreement(seen, c, L), horizon=horizon(seen, c, world), depth=depths(world, seen, c, near)))
+        tried.sort(key=lambda b: -b["agree"] - 0.5 * b["horizon"] - b["score"] - 0.8 * b["depth"])
         if tried and bearing is not None and tried[0]["horizon"] < 0.4 and tried[0]["agree"] < 0.15:
             # nothing stands out: better the best reading near where the phone said it pointed than a chance match behind it
             tried = [b for b in tried if abs((b["camera"].yaw - bearing + 180) % 360 - 180) < 35 and b["horizon"] > 0.2]

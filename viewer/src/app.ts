@@ -13,6 +13,8 @@ import { Rocks } from './rocks';
 import { PhotoLayer, aim, standing } from './photo';
 import { Show } from './show';
 import { moon, sun } from './astro';
+import { Street } from './street';
+import { Trimmings } from './trimmings';
 import { makeFinish, type Finish } from './finish';
 
 export class App {
@@ -30,10 +32,14 @@ export class App {
   water!: Water;
   life!: Life;
   rocks!: Rocks;
+  street!: Street;
+  trimmings!: Trimmings;
   photo!: PhotoLayer;
   finish!: Finish;
   show: Show | null = null;
   ready = false;
+  /** seconds, for everything that moves; runs with the clock unless the page is held */
+  clock = 0;
   private busy = false;
   private ratio = Math.min(devicePixelRatio, 2);
   private baked = 0;
@@ -61,7 +67,9 @@ export class App {
     this.terrain.shadeFor(this.sky.sun.shadow);
     this.rocks = Rocks.load(doc, this.plants, layers);
     this.life = Life.load(doc, this.terrain, this.plants, this.trees, this.water);
-    this.scene.add(this.terrain.group, this.buildings.group, this.trees.group, this.plants.group, this.water.group, this.rocks.group, this.life.group);
+    this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees);
+    this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold'));
+    this.scene.add(this.trimmings.group, this.terrain.group, this.buildings.group, this.trees.group, this.plants.group, this.water.group, this.street.group, this.rocks.group, this.life.group);
     this.sky.shade.over(this.terrain);
     this.sky.groundColour.value.copy(this.terrain.mean);
     await this.sky.like(doc.photos[0] ?? null, this.src, this.sunAt(doc.photos[0]));
@@ -230,6 +238,7 @@ export class App {
   }
 
   draw(): void {
+    if (!this.q.has('hold')) this.clock = performance.now() / 1000;
     this.terrain.update(this.camera, this.photo.fade.value > 0 || !this.show || this.show.rig.mode === 'stand' ? undefined : 0.0022);
     if (this.sky.update(this.camera)) this.light();
     this.trees.update(this.camera);
@@ -237,6 +246,8 @@ export class App {
     this.water.update(this.camera);
     this.rocks.update(this.camera);
     this.life.update(this.camera);
+    this.street.update(this.camera, this.clock);
+    this.trimmings.update(this.camera, this.clock);
     this.photo.update(this.camera);
     this.exposure.value = this.sky.exposure;
     this.pipeline.render();
