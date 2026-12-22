@@ -9,6 +9,7 @@ from __future__ import annotations
 import numpy as np
 from scipy import ndimage
 
+from . import water
 from .surface import ASPHALT, BED, COBBLE, DECK, FIELD, FOREST, GRASS, GRAVEL, PAVING, PITCH, ROCK, ROOFTOP, SAND, SCRUB, SNOW, SOIL, rasterize
 
 MOWN = 16  # the table's seventeenth row: grass that somebody cuts
@@ -32,9 +33,10 @@ SWARD = {
 DARK, OLIVE, SILVER, GREEN = (.038, .058, .019), (.058, .068, .024), (.128, .142, .100), (.045, .080, .020)
 
 
-def bush(form, leaf, h, per, wide=1.0, bloom=None, wet=None, slope=46):
-    """per: how many stand on a square metre of each class. wet: metres from fresh water it keeps between."""
-    return dict(form=form, leaf=leaf, h=h, per={str(k): v for k, v in per.items()}, wide=wide, bloom=bloom, wet=wet, slope=slope)
+def bush(form, leaf, h, per, wide=1.0, bloom=None, wet=None, slope=46, fed=None):
+    """per: how many stand on a square metre of each class. wet: metres from fresh water it keeps between.
+    fed: how settled and watered the ground must be (`feed`) for the first of them, and for all of them."""
+    return dict(form=form, leaf=leaf, h=h, per={str(k): v for k, v in per.items()}, wide=wide, bloom=bloom, wet=wet, slope=slope, fed=fed)
 
 
 def flower(form, colour, h, per, months, on=(GRASS, SCRUB), eye=(.30, .17, .02), size=.03):
@@ -58,12 +60,16 @@ BLOOMS = {
     "desert": [flower("disc", YELLOW, (.15, .35), .06, (2, 5), (SCRUB, SOIL), size=.036), flower("poppy", ORANGE, (.15, .30), .08, (2, 4), (SCRUB, SOIL, GRASS), size=.045)],
 }
 WILLOW = bush("shrub", (.046, .072, .024), (.7, 1.9), {GRASS: .05, SCRUB: .05, GRAVEL: .012}, wet=(.8, 16))
+# what first takes hold on a bar the river has left: young willow, a stem here and there, then thickets
+SPROUT = bush("wand", (.078, .104, .040), (.25, 1.0), {GRAVEL: .30, GRASS: .035, SOIL: .02}, fed=(.40, 1.05))
+# snow a foot deep leaves the tops of things showing
+TWIGS = bush("twigs", (.070, .046, .034), (.18, .62), {SNOW: .085}, slope=34)
 FERN = bush("fern", GREEN, (.35, .75), {FOREST: .30}, 1.0)
 BUSHES = {
     "steppe": [bush("sage", SILVER, (.35, 1.25), {SCRUB: .34, GRASS: .10, SOIL: .06, ROCK: .02}, 1.0), WILLOW,
                bush("cushion", (.095, .088, .046), (.22, .42), {SCRUB: .10, SOIL: .06, GRASS: .012})],
-    "mediterranean": [bush("shrub", DARK, (.6, 1.9), {SCRUB: .16, ROCK: .10, FOREST: .05, SOIL: .04, GRASS: .02}, 1.25, slope=52),
-                      bush("cushion", (.075, .086, .046), (.30, .80), {SCRUB: .30, ROCK: .20, SOIL: .10, GRASS: .04}, 1.2, slope=52)],
+    "mediterranean": [bush("shrub", DARK, (.6, 1.9), {SCRUB: .18, ROCK: .15, FOREST: .05, SOIL: .04, GRASS: .02}, 1.25, slope=52),
+                      bush("cushion", (.075, .086, .046), (.30, .80), {SCRUB: .34, ROCK: .32, SOIL: .12, GRASS: .05}, 1.2, slope=52)],
     # wind and salt keep an open southern shore to the knee: daisy bush, coast beard-heath, cushion bush, tussock
     "coast": [bush("cushion", (.052, .064, .030), (.25, .65), {SCRUB: .75, GRASS: .40, ROCK: .12, SOIL: .20, FOREST: .3}, 1.35), bush("cushion", (.150, .165, .120), (.25, .55), {SCRUB: .18, GRASS: .10, ROCK: .05, SOIL: .06}, 1.2),
               bush("shrub", (.044, .062, .022), (.7, 1.6), {SCRUB: .10, GRASS: .035, FOREST: .10}, 1.3)],
@@ -74,6 +80,91 @@ BUSHES = {
     "tropic": [bush("shrub", (.034, .072, .014), (.6, 1.7), {SCRUB: .22, FOREST: .12, GRASS: .004}), bush("fern", GREEN, (.5, 1.1), {FOREST: .20, SCRUB: .03})],
     "desert": [bush("sage", OLIVE, (.6, 1.5), {SCRUB: .06, SOIL: .015, GRAVEL: .006}, .95), bush("cushion", (.10, .096, .06), (.18, .42), {SCRUB: .10, SOIL: .04, GRAVEL: .015, ROCK: .02})],
 }
+
+
+def _noise(shape, sizes, seed: int) -> np.ndarray:
+    """Smooth noise about 0 with a spread of 1; sizes in cells, each half as strong as the one before."""
+    rng, out = np.random.default_rng(seed), np.zeros(shape, np.float32)
+    for i, s in enumerate(sizes):
+        few = tuple(int(np.ceil(n / s)) + 3 for n in shape)
+        big = ndimage.zoom(rng.standard_normal(few).astype(np.float32), s, order=3)[: shape[0], : shape[1]]
+        out += big / max(big.std(), 1e-6) * .5 ** i
+    return out / max(out.std(), 1e-6)
+
+
+def _step(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def openings(w, k: np.ndarray) -> np.ndarray:
+    """Land cover comes in ten-metre squares: what it calls forest is meadow wherever no tree was measured."""
+    s, leaf = (w.data.get("scans") or [None])[0], (w.data.get("canopy") or [None])[0]
+    if s is None and leaf is None:
+        return k
+    n = w.grids[0].n
+    tall = (np.zeros((n, n)) if leaf is None else leaf.top) if s is None else s.surface - s.ground
+    if s is not None and not s.measured.all():
+        tall = np.where(s.measured, tall, 9 if leaf is None else leaf.top)
+    wood = ndimage.binary_dilation(tall > 2.2, iterations=max(1, round(5 / w.grids[0].cell)))
+    k = k.copy()
+    k[(k == FOREST) & ~wood.repeat(2, 0).repeat(2, 1)] = GRASS
+    return k
+
+
+def shores(w, k: np.ndarray, c: np.ndarray) -> np.ndarray:
+    """How well a river feeds what grows on each metre, 0 to 1, kept as `feed`; and the colours that go with it.
+
+    On a bar it runs from the stones at the water to the turf behind them, sooner where the bar stands high: seedlings start
+    half way and close over at the top. The bar itself is striped by the levels the river has stood at.
+    """
+    g = w.grids[0]
+    w.data["feed"] = None
+    both = water._open_water(w, 0)
+    if both is None or not (np.hypot(*w.data["water_flow"][0]) > 0).any():
+        return c
+    quick = water._spread(np.hypot(*w.data["water_flow"][0]) > 0, both) & ~both
+    over = np.clip(ndimage.gaussian_filter(w.ground[0] - water._spread(w.data["water_level"][0], both), 1.5 / g.cell), 0, None)
+    d = ndimage.distance_transform_edt(~both) * g.cell
+    kk = k[::2, ::2]
+    stones = kk == GRAVEL
+    r = max(1, round(2.5 / g.cell))
+    disk = np.hypot(*np.mgrid[-r:r + 1, -r:r + 1]) <= r
+    stones &= ndimage.binary_opening(stones | both, disk) & quick & (d < 160) & (over < 3)  # not a path
+    turf = ~(both | (kk == GRAVEL))
+    shape, m = kk.shape, 1 / g.cell
+    in_ = d + 8 * over
+    t = in_ / (in_ + ndimage.distance_transform_edt(~turf) * g.cell + .5) if turf.any() else np.zeros(shape)
+    wild = _noise(shape, [int(24 * m), int(9 * m), int(3 * m)], 31)
+    t = np.clip(t + .13 * wild, 0, 1) * _step(.3, 3, d)
+    f = np.clip(1.5 - over / 2.2, 0, 1) * np.clip(1.4 - d / 130, 0, 1)
+    f = ndimage.gaussian_filter(np.where(quick, f, 0), 1.5) * np.isin(kk, (GRASS, SCRUB, FOREST, SOIL))
+    if w.origin_elevation > 3200:
+        t, f = t * 0, f * 0
+    feed = np.where(stones, t, np.where(kk == GRAVEL, 0, f)).astype(np.float32)
+    w.data["feed"] = feed
+
+    up = lambda a: ndimage.zoom(a.astype(np.float32), 2, order=1, grid_mode=True, mode="nearest")
+    # where high water has stood: lines of grit, dark weed and pale silt, each at its own height, broken up along the shore
+    rng = np.random.default_rng(8)
+    level = up(over / .16 + .8 * _noise(shape, [int(40 * m), int(11 * m)], 32) + d / 7)
+    lines = np.interp(level, np.arange(400), np.clip(rng.standard_normal(400), -1.6, 1.6)) * np.clip(.55 + .6 * up(_noise(shape, [int(18 * m), int(6 * m)], 33)), 0, 1.3)
+    bar = np.clip(up(ndimage.gaussian_filter(stones.astype(np.float32), .7)) * 1.6 - .3, 0, 1) * (k != BED)
+    F = up(feed)
+    grit = 1 + .10 * _noise(k.shape, [3, 1], 34)
+    tone = np.clip(1 + .17 * lines, .6, 1.45) * np.clip(grit, .7, 1.4)
+    silt = _step(.7, 1.3, lines)[..., None] * .55
+    s = c * tone[..., None]
+    s = s * (1 - silt) + np.array([.225, .190, .138]) * silt
+    s = s * np.array([.97, 1., 1.06]) * (1 - .42 * np.exp(-up(over) / .16 - up(d) / 9))[..., None]
+    green = (_step(.42, .98, F + .10 * up(_noise(shape, [int(5 * m), 2], 35))) * .85)[..., None]
+    s = s * (1 - green) + np.array([.084, .104, .037]) * np.clip(grit, .8, 1.25)[..., None] * green
+    c = c * (1 - bar[..., None]) + s * bar[..., None]
+    # and the grass behind it, wherever the river waters it, is brighter than ten-metre pixels can say
+    lum = c @ np.array([.3, .6, .1])
+    m2 = (F * .7 * np.isin(k, (GRASS, SCRUB, FOREST)))[..., None]
+    c = c * (1 - m2) + np.array([.080, .101, .035]) * np.clip(lum / max(np.median(lum[m2[..., 0] > .1]) if (m2 > .1).any() else 1, 1e-3), .75, 1.35)[..., None] * m2
+    return np.clip(c, .01, .92).astype(np.float32)
 
 
 def climate(lat: float, lon: float, elev: float, shares: dict) -> str:
@@ -100,6 +191,11 @@ def climate(lat: float, lon: float, elev: float, shares: dict) -> str:
     return "temperate"
 
 
+def water_runs(w) -> bool:
+    f = w.data.get("feed")
+    return f is not None and bool((f > .3).any())
+
+
 def describe(w) -> dict:
     """The small object the viewer reads: swards by material, and the bushes, flowers and water's edge of this place."""
     lat, lon, elev = w.frame.lat, w.frame.lon, w.origin_elevation
@@ -108,6 +204,9 @@ def describe(w) -> dict:
     shares = dict(bare=share(60), scrub=share(20) + share(100), grass=share(30), town=share(50), sea=share(80) if w.data.get("ocean") else 0.0)
     kind = climate(lat, lon, elev, shares)
     season = (w.when.month - 1 + (6 if lat < 0 and abs(lat) > 12 else 0)) % 12 + 1  # as the north would call it
+
+    if kind == "alpine" and share(10) > .06 and abs(lat) > 55:  # where a wood stands the treeline is higher than the rule has it
+        kind = "boreal"
 
     # how green the open ground looked from above in this month: straw where red beats green
     c = w.data["colours"][0]
@@ -149,9 +248,14 @@ def describe(w) -> dict:
         for q in (GRASS, SCRUB, FOREST):
             T[q][0] *= .6
             T[q][5] *= .4
+    T[SNOW] = [.30, .030, 2.6, .93, .55, .22, 3.0, 0] if share(70) < .2 else [0] * 8  # dead stems that stand out of it
     table = [[round(float(v), 4) for v in T.get(q, (0, 0, 4, 0, 0, 0, 0, 0))] for q in range(17)]
 
     bushes = [dict(b) for b in BUSHES[kind]]
+    if water_runs(w):
+        bushes.append(SPROUT)
+    if (k == SNOW).mean() > .02 and share(70) < .2 and kind != "desert":
+        bushes.append(TWIGS)
     if kind == "heath" and season in (7, 8, 9, 10):
         bushes[0]["bloom"] = (.235, .085, .180)
     if kind == "mediterranean" and season in (3, 4, 5, 6):
@@ -162,11 +266,11 @@ def describe(w) -> dict:
     # a flower stands up out of the grass it grows in
     lift = T[GRASS][0]
     flowers = [f if f["h"][1] > lift * 1.2 else dict(f, h=(round(lift * .85, 2), round(lift * 1.35, 2))) for f in flowers]
-    water = [q for q in w.data.get("water", [])]
-    still = [q for q in water if q.get("level") is not None and q.get("kind") not in ("ocean", "sea")]
+    pools = [q for q in w.data.get("water", [])]
+    still = [q for q in pools if q.get("level") is not None and q.get("kind") not in ("ocean", "sea")]
     edge = None
-    if water and kind != "desert" and abs(lat) < 68:
-        area = sum(q["poly"].area for q in still) / max(sum(q["poly"].area for q in water), 1)
+    if pools and kind != "desert" and abs(lat) < 68:
+        area = sum(q["poly"].area for q in still) / max(sum(q["poly"].area for q in pools), 1)
         edge = dict(reed=round(1.1 * area, 2) if elev < 2300 else 0.0, sedge=.55, h=(1.1, 2.1), leaf=(.060, .088, .026))
     return dict(kind=kind, season=season, straw=round(straw, 2), sward=table, bushes=bushes, flowers=flowers, edge=edge)
 
@@ -215,4 +319,6 @@ def pack(w, out) -> dict:
     for m in w.data.get("gone", {}).values():
         low[(low <= 250) & m["low"]] = 251
     p["low"] = dict(file=out.bin("low", low), n=int(w.grids[0].n))
+    if water_runs(w):
+        p["feed"] = dict(file=out.bin("feed", (np.clip(w.data["feed"], 0, 1) * 255).astype(np.uint8)), n=int(w.grids[0].n))
     return p

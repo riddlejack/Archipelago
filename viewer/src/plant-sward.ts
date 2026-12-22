@@ -22,7 +22,7 @@ const GRASSES: Ring[] = [
   { size: 1, per: FULL, rows: [0, 0.42, 0.8, 1], band: [-2, -1, 2.6, 5.2], face: 0.3 },
   { size: 4, per: 132, rows: [0, 0.55, 1], band: [2.6, 5.2, 16, 27], face: 0.8 },
   { size: 16, per: 20, rows: [0, 1], band: [16, 27, 70, 105], face: 1 },
-  { size: 32, per: 1.6, rows: [0, 1], band: [70, 105, 260, 400], face: 1 }, // no longer blades: whole tufts, each a pixel or two
+  { size: 32, per: 0.95, rows: [0, 1], band: [70, 105, 260, 400], face: 1 }, // no longer blades: whole tufts, each a pixel or two
 ];
 const STONES: Ring[] = [
   { size: 2, per: 19, rows: [], band: [-2, -1, 5, 8], face: 0, stone: true },
@@ -45,6 +45,14 @@ export function swardTable(d: PlantsDoc): THREE.DataTexture {
   const x = new THREE.DataTexture(t, ROWS, 3, THREE.RGBAFormat, THREE.FloatType);
   x.needsUpdate = true;
   return x;
+}
+
+/** The sward's first two rows as the river has changed them: on a bar seedlings, thickening to turf at the top of it; elsewhere a meadow kept full and tall. */
+export function watered(row: N, A: N, B: N, C: N, feed: N): void {
+  const bar = step(row.toFloat().sub(GRAVEL).abs(), 0.5).toVar(), up = smoothstep(0.36, 1.0, feed).toVar(), rich = mix(smoothstep(0.1, 0.7, feed), up, bar).toVar();
+  A.assign(vec4(A.x.mul(mix(float(1), mix(float(1.15), float(1.7), bar), rich)), max(A.y, mix(rich.mul(0.98), up.mul(up).mul(1.05), bar)), mix(A.z, float(0.0050), rich), mix(A.w, float(0.42), rich)));
+  B.z.assign(B.z.mul(oneMinus(rich.mul(0.7))));
+  C.x.assign(mix(C.x, float(0.35), rich));
 }
 
 /** Light on something thin: it takes the sun on whichever side it falls (as far as `turn` lets it), and glows when that is the far side. */
@@ -129,16 +137,20 @@ function scatter(n: number, r: () => number): Float32Array {
   return out;
 }
 
+/** a tuft from afar: two leaves from one foot, leaning apart */
+const TUFT = [[0, -0.62], [0, 0], [0, 0.62], [1, -0.85], [0.76, 1.0]];
+
 function blades(ring: Ring): THREE.BufferGeometry {
-  const n = Math.round(ring.per * ring.size ** 2), r = mulberry(ring.size * 7 + 1), at = scatter(n, r), R = ring.rows, vs = R.length * 2 - 1;
+  const n = Math.round(ring.per * ring.size ** 2), r = mulberry(ring.size * 7 + 1), at = scatter(n, r), R = ring.rows, tufts = ring.size > 16, vs = tufts ? 5 : R.length * 2 - 1;
   const p = new Float32Array(n * vs * 3), b = new Float32Array(n * vs * 2), q = new Float32Array(n * vs * 4), idx: number[] = [];
   for (let i = 0; i < n; i++) {
     const h = [r(), r(), r(), r()], o = i * vs;
     for (let v = 0; v < vs; v++) {
       p.set(at.subarray(i * 3, i * 3 + 3), (o + v) * 3);
       q.set(h, (o + v) * 4);
-      b.set([R[v >> 1], v === vs - 1 ? 0 : (v & 1) * 2 - 1], (o + v) * 2);
+      b.set(tufts ? TUFT[v] : [R[v >> 1], v === vs - 1 ? 0 : (v & 1) * 2 - 1], (o + v) * 2);
     }
+    if (tufts) { idx.push(o, o + 1, o + 3, o + 1, o + 2, o + 4); continue; }
     for (let s = 0; s < R.length - 1; s++) {
       const a = o + s * 2;
       if (s === R.length - 2) idx.push(a, a + 1, a + 2);
@@ -221,6 +233,8 @@ function grassMaterial(ring: Ring, S: Shared): THREE.MeshStandardNodeMaterial {
     const T = (k: number) => textureLoad(S.table, ivec2(row, int(k)), int(0)).toVar();
     const A = T(0), B = T(1), C = T(2);
     const n1 = texture(noiseTexture(), xz.div(37)).level(0).toVar(), n2 = texture(noiseTexture(), xz.div(7.3).add(0.4)).level(0).toVar();
+    const fed = ground.siteNode(xz).feed.toVar();
+    watered(row, A, B, C, fed);
 
     // tussocks: blades drawn in toward the middle of their own patch of ground, and leaning out of it
     const cell = mix(float(0.24), float(0.46), A.w), line = floor(xz.y.div(cell)), shift = hash2(vec2(line, 17)).x, id = vec2(floor(xz.x.div(cell).add(shift)), line).toVar(), h = hash2(id).toVar();
@@ -229,7 +243,7 @@ function grassMaterial(ring: Ring, S: Shared): THREE.MeshStandardNodeMaterial {
     // crops stand in rows
     const lane = floor(root2.x.div(max(B.w, 0.05))).add(0.5).mul(B.w).add(r.y.sub(0.5).mul(0.05));
     root2.x.assign(mix(root2.x, lane, step(0.01, B.w)));
-    const out = root2.sub(hub), site = ground.siteNode(root2), lush = smoothstep(14, 1.5, site.water).toVar();
+    const out = root2.sub(hub), site = ground.siteNode(root2), lush = max(smoothstep(14, 1.5, site.water).mul(step(row.toFloat().sub(GRAVEL).abs(), 0.5).oneMinus()), smoothstep(0.2, 0.9, fed).mul(0.8)).toVar();
 
     const g = ground.groundNode(root2), root = vec3(root2.x, g.y.sub(0.015), root2.y).toVar(), up = g.up.toVar();
     const to = S.eye.sub(root), dist = max(length(to), 0.2).toVar();
@@ -249,7 +263,7 @@ function grassMaterial(ring: Ring, S: Shared): THREE.MeshStandardNodeMaterial {
     const keep = dens.mul(share(ring, dist)).div(widen).mul(oneMinus(step(A.x, 0.13).mul(smoothstep(7, 16, dist))));
     const shown = clamp(keep.sub(rank).div(0.08), 0, 1).toVar();
 
-    const tall = A.x.mul(mix(mix(float(0.6), float(0.32), A.w), float(1.25), mix(r.x, r.x.mul(h.x.mul(0.6).add(0.55)), A.w))).mul(mix(mix(float(0.65), float(1.35), n1.g), float(1), even)).mul(lush.mul(0.45).add(1)).mul(seed.mul(0.45).add(1)).mul(shown.sqrt()).mul(tufts ? 1.1 : 1).toVar();
+    const tall = A.x.mul(mix(mix(float(0.6), float(0.32), A.w), float(1.25), mix(r.x, r.x.mul(h.x.mul(0.6).add(0.55)), A.w))).mul(mix(mix(float(0.65), float(1.35), n1.g), float(1), even)).mul(lush.mul(0.45).add(1)).mul(seed.mul(0.45).add(1)).mul(shown.sqrt()).mul(tufts ? mix(float(1.1), float(0.72), fed) : 1).toVar();
 
     // its lie, and the wind's
     const turn = r.y.mul(6.2832), any = vec2(cos(turn), sin(turn)), outDir = normalize(out.add(any.mul(0.03)));
@@ -265,7 +279,7 @@ function grassMaterial(ring: Ring, S: Shared): THREE.MeshStandardNodeMaterial {
 
     const s0 = vec3(dir.y.negate(), 0, dir.x), sEye = normalize(vec3(to.z, 0, to.x.negate()));
     const side = normalize(mix(s0.mul(select(dot(s0, sEye).lessThan(0), float(-1), float(1))), sEye, ring.face)).toVar();
-    const leaf = tufts ? oneMinus(t).mul(1.5) : oneMinus(t.pow(2.4)).mul(t.mul(1.4).add(0.6).min(1)), ear = mix(float(0.5), oneMinus(t).mul(9).min(2.6), step(0.8, t));
+    const leaf = tufts ? float(1.1) : oneMinus(t.pow(2.4)).mul(t.mul(1.4).add(0.6).min(1)), ear = mix(float(0.5), oneMinus(t).mul(9).min(2.6), step(0.8, t));
     // no thinner than a pixel up to its very tip, so that it stays one line
     const half = max(wide.mul(0.5).mul(mix(leaf, ring.rows.length > 3 ? ear : leaf, seed)), dist.div(S.px).mul(MIN_PX / 2).mul(step(t, 0.99))).mul(shown);
 
@@ -279,7 +293,7 @@ function grassMaterial(ring: Ring, S: Shared): THREE.MeshStandardNodeMaterial {
     const col = mix(vivid, straw, max(isDry, seed.mul(step(0.7, t)).mul(0.8))).mul(tone);
     const dark = mix(float(0.42), float(1.5), t.pow(0.75));
     // far blades melt into the ground's own brightness
-    vCol.assign(col.mul(tufts ? mix(float(0.62), float(1.35), t) : mix(dark, dark.mul(0.45).add(0.58), smoothstep(12, 70, dist))));
+    vCol.assign(col.mul(tufts ? mix(mix(float(0.62), float(0.85), fed), mix(float(1.35), float(1.12), fed), t) : mix(dark, dark.mul(0.45).add(0.58), smoothstep(12, 70, dist))));
     vNor.assign(normalize(cross(side, tan).add(side.mul(across.mul(0.55)))));
     vUp.assign(up);
     vT.assign(vec4(t, smoothstep(10, 60, dist), isDry, across.mul(smoothstep(0.005, 0.009, A.z)).mul(smoothstep(9, 4, dist))));
@@ -287,7 +301,7 @@ function grassMaterial(ring: Ring, S: Shared): THREE.MeshStandardNodeMaterial {
   })();
   // a broad strap in a lawn stands for the few narrow blades it is split into
   const split = oneMinus(smoothstep(0.22, 0.05, vT.w.mul(1.5).fract().sub(0.5).abs()).mul(0.55).mul(smoothstep(0, 0.3, vT.w.abs())));
-  const f = thin(sky, S.eye, vNor, vUp, vCol.mul(split), oneMinus(vT.z.mul(0.45)), mix(float(0.35), float(0.8), vT.y), float(1));
+  const f = thin(sky, S.eye, vNor, vUp, vCol.mul(split), oneMinus(vT.z.mul(0.45)).mul(tufts ? 0.6 : 1), mix(float(0.35), float(0.8), vT.y), float(1));
   m.colorNode = vec4(f.col, 1);
   m.normalNode = transformNormalToView(f.normal);
   m.roughnessNode = mix(float(0.74), float(0.92), max(vT.y, vT.z));
@@ -354,7 +368,7 @@ export class Sward {
         any.set(key, (a = new Uint8Array(n * n)));
         for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) for (let q = 0; q <= size && !(stone && a[j * n + i]); q += k) for (let p = 0; p <= size; p += k) {
           const x = g.x0 + i * size + p, z = g.z0 + j * size + q, c = g.classAt(x, z);
-          if (c >= 0 && (stone ? table[(ROWS * 2 + c) * 4 + 1] > 0.05 && g.nearWater(x, z) > -10 : table[c * 4 + 1] > 0.004)) { a[j * n + i] = Math.max(a[j * n + i], stone || table[c * 4 + 1] <= LIGHT ? 1 : 2); if (stone) break; }
+          if (c >= 0 && (stone ? table[(ROWS * 2 + c) * 4 + 1] > 0.05 && g.nearWater(x, z) > -10 : table[c * 4 + 1] > 0.004)) { a[j * n + i] = Math.max(a[j * n + i], stone || (table[c * 4 + 1] <= LIGHT && g.feed(x, z) < 0.55) ? 1 : 2); if (stone) break; }
         }
       }
       return a;

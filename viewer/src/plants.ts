@@ -2,12 +2,12 @@
 // squares of ground sown once each, always the same way, from the builder's list of what grows here.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, attribute, clamp, cos, dot, float, floor, int, ivec2, length, mix, mod, pow, renderGroup, sin, smoothstep, step, texture, textureLoad, time, transformNormalToView, uniform, varyingProperty, vec2, vec3, vec4,
+  Fn, attribute, clamp, cos, dot, float, floor, int, ivec2, length, mix, mod, oneMinus, pow, renderGroup, sin, smoothstep, step, texture, textureLoad, time, transformNormalToView, uniform, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
 import type { Source, WorldDoc } from './load';
 import { mulberry } from './noise';
 import { FOREST, GRAVEL, GRASS, MOWN, OPEN, PlantGround, ROCK } from './plant-ground';
-import { Herbarium, PIECES, growPlants, sprays, type Bloom } from './plant-grow';
+import { Herbarium, PIECES, SHELL, SHELL_IN, growPlants, sprays, type Bloom } from './plant-grow';
 import { Sward, shared, stoneSkin, thin, type Shared } from './plant-sward';
 import type { Sky } from './sky';
 import type { Layers, Terrain } from './terrain';
@@ -21,10 +21,13 @@ const PLOT = 16, FACTS = 10; // metres along a sown square; numbers a plant: x y
 const WHOLE = 4.2, FALL = 0.95, LEAST = 0.004, NEAR = 2.5; // within NEAR metres nothing thins sooner than that, however crowded the view
 const BUDGET = 270000; // triangles all of them may take; past it every plant thins sooner
 const CLEAR = 1.2; // metres left open where the photographer stood
-const FEW = 6; // pieces to one instance of the far draw
+const FEW = 5; // pieces to one instance of the far draw
+
+/** How much of a plant is drawn from `far` of its own heights away. One with a shell can let its sprays go sooner. */
+const kept = (far: number, solid: boolean) => { const k = Math.min(1, (far / WHOLE) ** -FALL); return Math.max(LEAST, solid ? k * Math.min(1, k / 0.05) : k); };
 
 interface Kind {
-  form: string; plants: number[]; per: Float32Array; most: number; h: readonly [number, number]; wide: number; bush: boolean; wet: readonly [number, number] | null; slope: number;
+  form: string; plants: number[]; per: Float32Array; most: number; h: readonly [number, number]; wide: number; bush: boolean; wet: readonly [number, number] | null; fed: readonly [number, number] | null; slope: number;
   drift: number; reach: number; clear: number;
   /** the slowest and quickest water it stands beside, metres a second */
   flow: readonly [number, number];
@@ -112,13 +115,13 @@ export class Plants {
   static async load(src: Source, doc: WorldDoc, sky: Sky, terrain: Terrain, layers: Layers, water: Water): Promise<Plants> {
     const p = new Plants(), d = doc.plants;
     if (!d) return p;
-    const [colour, low] = await Promise.all([src.bitmap(doc.rings[0].colour), d.low ? src.bin(d.low.file) : null]);
-    p.ground = new PlantGround(terrain, doc, colour, low ? new Uint8Array(low) : null, water.near0);
+    const [colour, low, feed] = await Promise.all([src.bitmap(doc.rings[0].colour), d.low ? src.bin(d.low.file) : null, d.feed ? src.bin(d.feed.file) : null]);
+    p.ground = new PlantGround(terrain, doc, colour, low ? new Uint8Array(low) : null, feed ? new Uint8Array(feed) : null, water.near0);
     p.scanned = d.scanned;
     p.shared = shared(p.ground, sky, d);
     p.sward = new Sward(d, p.shared, layers);
     p.group.add(p.sward.group);
-    d.bushes.forEach((b, i) => p.kind(b.form, 31 + i * 17, b.leaf, b.bloom, { per: b.per, h: b.h, wide: b.wide, wet: b.wet, slope: b.slope, reach: b.h[1] > 0.6 ? 360 : 150 }));
+    d.bushes.forEach((b, i) => p.kind(b.form, 31 + i * 17, b.leaf, b.bloom, { per: b.per, h: b.h, wide: b.wide, wet: b.wet, fed: b.fed, slope: b.slope, reach: b.form === 'twigs' ? 90 : b.h[1] > 0.6 ? 360 : 220, clear: b.form === 'twigs' ? 0.6 : undefined }));
     d.flowers.forEach((f, i) => p.kind(f.form, 91 + i * 13, f.colour, null, { per: f.per, h: f.h, drift: 1, reach: f.form === 'thistle' ? 50 : 32, clear: 0.9 }, f as Bloom));
     if (d.edge) {
       const all = (v: number) => Object.fromEntries([GRASS, 0, 2, 6, 10].map((c) => [c, v]));
@@ -141,13 +144,13 @@ export class Plants {
   }
 
   private kind(form: string, seed: number, leaf: readonly [number, number, number], extra: readonly [number, number, number] | null,
-    o: { per: Record<string, number>; h: readonly [number, number]; wide?: number; wet?: readonly [number, number] | null; slope?: number; drift?: number; reach: number; clear?: number; rock?: boolean; flow?: readonly [number, number] }, b?: Bloom): void {
+    o: { per: Record<string, number>; h: readonly [number, number]; wide?: number; wet?: readonly [number, number] | null; fed?: readonly [number, number] | null; slope?: number; drift?: number; reach: number; clear?: number; rock?: boolean; flow?: readonly [number, number] }, b?: Bloom): void {
     const per = new Float32Array(17);
     for (const k of Object.keys(o.per)) per[+k] = o.per[k];
     const most = per.reduce((s, v) => Math.max(s, v), 0);
     if (!most) return;
-    this.kinds.push({ form, plants: growPlants(form, seed, leaf, extra, b).map((v) => this.herbs.add(v.plant, v.radius)), per, most, h: o.h, wide: o.wide ?? 1, bush: !!o.wide && !o.rock, wet: o.wet ?? null, slope: Math.tan(((o.slope ?? 38) * Math.PI) / 180),
-      drift: o.drift ?? 0, flow: o.flow ?? [0, 99], reach: o.reach, clear: o.clear ?? CLEAR, dry: form === 'sage', seen: !!o.wide && o.h[1] > 0.6 && form !== 'fern', seed: this.kinds.length * 101 + 7, rock: !!o.rock, drawn: 0 });
+    this.kinds.push({ form, plants: growPlants(form, seed, leaf, extra, b).map((v) => this.herbs.add(v.plant, v.radius)), per, most, h: o.h, wide: o.wide ?? 1, bush: !!o.wide && !o.rock, wet: o.wet ?? null, fed: o.fed ?? null, slope: Math.tan(((o.slope ?? 38) * Math.PI) / 180),
+      drift: o.drift ?? 0, flow: o.flow ?? [0, 99], reach: o.reach, clear: o.clear ?? CLEAR, dry: form === 'sage', seen: !!o.wide && o.h[1] > 0.6 && !['fern', 'wand', 'twigs'].includes(form), seed: this.kinds.length * 101 + 7, rock: !!o.rock, drawn: 0 });
     this.reach = Math.max(this.reach, o.reach);
   }
 
@@ -157,7 +160,7 @@ export class Plants {
     /** broad: how wide it is known to stand, metres; 0 if nobody knows */
     const put = (k: number, x: number, z: number, h: number, r: () => number, broad = 0) => {
       const K = this.kinds[k], c = g.classAt(x, z), spin = r() * 6.283, turn = r();
-      if (c < 0 || g.slope(x, z) > K.slope) return;
+      if (c < 0 || g.slope(x, z) > (broad ? 2.6 : K.slope)) return; // what was measured stands there, however steep
       // of the ways this form was grown, one that is as broad for its height
       const as = broad / 2 / h, ways = K.plants, wide = (w: number) => this.herbs.plants[w].radius;
       const w = as ? ways.reduce((a, b) => (Math.abs(Math.log(wide(b) / as)) < Math.abs(Math.log(wide(a) / as)) ? b : a)) : ways[Math.min(ways.length - 1, Math.floor(turn * ways.length))];
@@ -177,7 +180,9 @@ export class Plants {
         if (K.wet ? w < K.wet[0] || w > K.wet[1] || (K.flow[1] < 99 && (g.runs(x, z) > K.flow[1] || g.runs(x, z) < K.flow[0])) : w < 0.6) continue;
         const d = drifts(x / (K.drift ? 8 : 13), z / (K.drift ? 8 : 13), K.seed), t = Math.min(1, Math.max(0, (d - 0.5) / 0.22));
         const like = K.drift ? (1 - K.drift) * 0.4 + t * t * (3 - 2 * t) * K.drift : K.form === 'litter' ? 0.5 + d : 0.10 + 1.5 * t;
-        if (a * K.most > K.per[c] * like * (K.dry ? 1 - 0.95 * g.green(x, z) : 1)) continue;
+        // young willow comes in as the bar settles; brush stands thickest where the picture from above is darkest
+        const more = K.fed ? Math.min(1, Math.max(0, (g.feed(x, z) - K.fed[0]) / (K.fed[1] - K.fed[0]))) * (K.per[c] === K.most ? 1 : 0.6) : K.seen || K.form === 'cushion' ? g.shade(x, z) : 1;
+        if (a * K.most > K.per[c] * like * more * (K.dry ? 1 - 0.95 * g.green(x, z) : 1)) continue;
         put(k, x, z, short ? 0.2 + 0.24 * s : K.h[0] + (K.h[1] - K.h[0]) * Math.min(1, s * s * 0.65 + Math.max(0, d - 0.2) * 0.5), r);
       }
     });
@@ -219,28 +224,35 @@ export class Plants {
     const id = look.z.mul(4).add((attribute('position', 'vec3') as N).x).toVar(), row = floor(id.div(1024)), col = int(id.sub(row.mul(1024)));
     const T = (k: number) => textureLoad(this.corners, ivec2(col, int(row.mul(3).add(k))), int(0)).toVar(), A = T(0), B = T(1), C = T(2);
     const three = (v: N) => vec3(mod(v, 256), mod(floor(v.div(256)), 256), floor(v.div(65536))).div(255), hue = three(B.x);
-    const away = length(this.shared.eye.sub(at.xyz)).toVar(), far = away.div(max1(at.w)).mul(mix(float(1), this.strain, clamp(away.sub(NEAR).div(NEAR * 4), 0, 1))), keep = clamp(pow(far.div(WHOLE), -FALL), LEAST, 1).toVar();
+    const away = length(this.shared.eye.sub(at.xyz)).toVar(), far = away.div(max1(at.w)).mul(mix(float(1), this.strain, clamp(away.sub(NEAR).div(NEAR * 4), 0, 1))), k0 = pow(far.div(WHOLE), -FALL).min(1).toVar(), solid = C.w.toVar();
+    const keep = mix(k0, k0.mul(k0.div(0.05).min(1)), solid).max(LEAST).toVar();
     // a spray leaves by shrinking, and those that stay grow to cover for it; what ranks 0 is the body of the thing, and keeps its size
-    const size = smoothstep(keep, keep.mul(0.82), B.w.mul(0.985)).mul(mix(float(1), pow(keep, -0.33), step(0.001, B.w)));
+    const size = smoothstep(keep, keep.mul(0.82), B.w.mul(0.985)).mul(mix(float(1), pow(keep, -0.33).min(mix(float(9), float(2.5), solid)), step(0.001, B.w))).toVar();
+    // the shell swells out from inside the sprays as they thin
+    size.assign(mix(size, smoothstep(SHELL_IN, SHELL_IN * 0.35, keep), step(B.w, -0.5)));
+    const shade = step(B.w, -1.5).toVar();
     const q = C.xyz.add(A.xyz.sub(C.xyz).mul(size)).toVar(), k = at.w.mul(vec3(look.y, 1, look.y));
     const turn = (a: N) => vec3(a.x.mul(c).sub(a.z.mul(s)), a.y, a.x.mul(s).add(a.z.mul(c)));
     const p = turn(q.mul(k)).toVar();
     // its foot follows the ground, however wide it is
-    p.y.addAssign(dot(lie, p.xz).clamp(at.w.mul(-0.6), at.w.mul(0.6)));
-    return { p, n: turn(three(A.w).mul(2).sub(1)), at, h: q.y, col: hue.mul(hue).mul(look.w), uv: vec2(mod(B.y, 4096), floor(B.y.div(4096))).div(4095), occ: B.z };
+    // its shade lies on the ground, longer on the side away from the sun
+    const sun = this.shared.sky.sunDir, cast = sun.xz.div(sun.y.max(0.3)).mul(at.w.mul(-0.42)).mul(smoothstep(0.02, 0.12, sun.y)).toVar();
+    p.x.addAssign(cast.x.mul(shade).mul(step(0, dot(p.xz, cast)))); p.z.addAssign(cast.y.mul(shade).mul(step(0, dot(p.xz, cast))));
+    p.y.addAssign(dot(lie, p.xz).clamp(at.w.mul(-0.6).sub(shade.mul(3)), at.w.mul(0.6).add(shade.mul(3))).add(shade.mul(away.mul(0.0016).add(0.03))));
+    return { p, n: turn(three(A.w).mul(2).sub(1)), at, h: q.y, col: hue.mul(hue).mul(look.w), uv: vec2(mod(B.y, 4096), floor(B.y.div(4096))).div(4095), occ: B.z, shade, leafy: mix(step(0, B.z), float(0.4), step(B.w, -0.5).mul(oneMinus(shade))) };
   }
 
   private material(sky: Sky): THREE.MeshStandardNodeMaterial {
     const m = new THREE.MeshPhysicalNodeMaterial({ side: THREE.DoubleSide }), S = this.shared, sheet = sprays();
     const vCol = varyingProperty('vec3', 'vPlantCol') as N, vNor = varyingProperty('vec3', 'vPlantNor') as N, vOcc = varyingProperty('vec2', 'vPlantOcc') as N, vUv = varyingProperty('vec2', 'vPlantUv') as N;
     m.positionNode = Fn(() => {
-      const { p, n, at, h, col, uv, occ } = this.place();
+      const { p, n, at, h, col, uv, occ, shade, leafy } = this.place();
       const blow = length(sky.wind).add(0.01), gust = S.gust(at.xz), sway = h.max(0).pow(1.6).mul(at.w).mul(blow.min(12).mul(0.006));
       const w = sky.wind.div(blow).mul(gust.add(0.15)).mul(sway).add(vec2sin(p, at).mul(sway).mul(0.35));
       const lum = dot(S.ground.colourNode(at.xz), vec3(0.3, 0.6, 0.1));
-      vCol.assign(col.mul(mix(float(1), clamp(lum.div(0.11), 0.6, 1.5), 0.3)));
+      vCol.assign(mix(col.mul(mix(float(1), clamp(lum.div(0.11), 0.6, 1.5), 0.3)), S.ground.colourNode(at.xz).mul(0.52), shade));
       vNor.assign(n);
-      vOcc.assign(vec2(occ.abs(), step(0, occ)));
+      vOcc.assign(vec2(occ.abs(), leafy));
       vUv.assign(uv);
       return at.xyz.add(p).add(vec3(w.x, 0, w.y));
     })();
@@ -283,7 +295,7 @@ export class Plants {
     camera.updateMatrixWorld();
     this.view.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
     this.sward.select(e, this.view);
-    const zoom = Math.min(1, Math.max(0.3, tan / 0.466)); // a long lens sees far plants large
+    const zoom = Math.min(1, Math.max(0.12, tan / 0.466)); // a long lens sees far plants large
     for (let i = 0; i < (force ? 6 : 1); i++) {
       this.stand(e, force);
       const n = this.close.triangles + this.far.triangles;
@@ -324,11 +336,11 @@ export class Plants {
           const L = Math.hypot(p[q] - e.x, p[q + 1] - e.y, p[q + 2] - e.z), h = p[q + 3], far = (L / h) * (1 + (this.strain.value - 1) * Math.min(1, Math.max(0, (L - NEAR) / (NEAR * 4)))), out = K.reach * Math.min(1, 0.45 + h * 0.6);
           if (L > out) continue;
           // the pieces the shader keeps at this distance, which come first
-          const keep = Math.min(1, Math.max(LEAST, (far / WHOLE) ** -FALL)), P = this.herbs.plants[p[q + 7]], R = P.ranks;
+          const P = this.herbs.plants[p[q + 7]], R = P.ranks, keep = kept(far, P.solid), skip = P.solid && keep >= SHELL_IN ? SHELL : 0;
           let a = 0, b = R.length;
           while (a < b) { const m = (a + b) >> 1; if (R[m] * 0.985 <= keep) a = m + 1; else b = m; }
           const count = Math.max(a, Math.min(FEW, R.length)), now = h * Math.min(1, (out - L) / (out * 0.12));
-          K.drawn += (K.rock ? this.rocks : count > 120 ? this.close : this.far).add(p, q, now, P.first, count);
+          K.drawn += (K.rock ? this.rocks : count > 120 ? this.close : this.far).add(p, q, now, P.first + skip, count - skip);
         }
       }
     }

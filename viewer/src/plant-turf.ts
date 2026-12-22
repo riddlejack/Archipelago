@@ -6,7 +6,8 @@ import {
   transformNormalToView, uniform, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
 import { mulberry, noiseTexture } from './noise';
-import type { Shared } from './plant-sward';
+import { GRAVEL } from './plant-ground';
+import { watered, type Shared } from './plant-sward';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -82,7 +83,7 @@ export class Turf {
       const want = float(0).toVar();
       for (const [x, z] of [[0, 0], [0.5, 0.5], [-0.5, 0.5], [0.5, -0.5], [-0.5, -0.5]]) {
         const A = row(c.add(vec2(x, z)), 0).toVar();
-        want.assign(max(want, smoothstep(0.35, 0.5, A.y).mul(select(q.z.greaterThan(1.5), step(A.x, 0.13), float(1)))));
+        want.assign(max(want, max(smoothstep(0.35, 0.5, A.y), smoothstep(0.6, 0.75, ground.siteNode(c.add(vec2(x, z))).feed)).mul(select(q.z.greaterThan(1.5), step(A.x, 0.13), float(1)))));
       }
       vUp.assign(g.up);
       vK.assign(k);
@@ -92,8 +93,9 @@ export class Turf {
       const p = positionWorld, dist = length(eye.sub(p)).toVar();
       const n1 = texture(noiseTexture(), p.xz.div(7.3).add(0.4)).toVar(), n2 = texture(noiseTexture(), p.xz.div(1.1)).toVar();
       // a step to one side, as the blades do, so that its edge is as ragged as theirs
-      const spot = p.xz.add(n2.rg.sub(0.5).mul(0.9)), A = row(spot, 0).toVar(), B = row(spot, 1).toVar(), C = row(spot, 2).toVar(), site = ground.siteNode(p.xz);
-      const low = step(A.x, 0.13).mul(step(0.4, A.y)), lush = smoothstep(14, 1.5, site.water).toVar();
+      const spot = p.xz.add(n2.rg.sub(0.5).mul(0.9)), A = row(spot, 0).toVar(), B = row(spot, 1).toVar(), C = row(spot, 2).toVar(), site = ground.siteNode(p.xz), kind = ground.classNode(spot).toVar();
+      watered(kind, A, B, C, site.feed);
+      const low = step(A.x, 0.13).mul(step(0.4, A.y)), lush = max(smoothstep(14, 1.5, site.water).mul(step(kind.toFloat().sub(GRAVEL).abs(), 0.5).oneMinus()), smoothstep(0.2, 0.9, site.feed).mul(0.8)).toVar();
       const lie = this.S.sky.wind.mul(0.0006).add(vec2(0.006, 0.004)).mul(vK);
       const s = texture(this.picture, p.xz.sub(lie).div(TILE)).toVar(), big = texture(this.picture, p.xz.div(TILE * 4.3)).toVar();
       const dens = A.y.mul(mix(mix(float(0.35), float(1.25), n1.g), float(1), low)).add(lush.mul(0.25)).mul(smoothstep(0.4, 0.66, normalize(vUp).y)).mul(step(0.05, site.water)).mul(step(0.5, site.free));
