@@ -93,13 +93,13 @@ def _marks(w: World, n: int = 4096) -> np.ndarray:
         big = s.props["class"] in ("primary", "secondary", "trunk", "motorway", "tertiary")
         if big or wd > 8.5:
             if us and big:
-                draw(yellow, line.offset_curve(0.12), 0.12)
-                draw(yellow, line.offset_curve(-0.12), 0.12)
+                draw(yellow, shapely.offset_curve(line, 0.12), 0.12)
+                draw(yellow, shapely.offset_curve(line, -0.12), 0.12)
             else:
                 draw(yellow if us else white, line, 0.13, (3, 6))
         if wd >= 11:
             for o in (-wd / 4, wd / 4):
-                draw(white, line.offset_curve(o), 0.12, (3, 9))
+                draw(white, shapely.offset_curve(line, o), 0.12, (3, 9))
     # crossings: bars along the road's direction, laid across its width
     if main:
         tree = shapely.STRtree([s.geom for s in main])
