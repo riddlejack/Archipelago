@@ -223,7 +223,7 @@ def choose(p: dict, height: float, area: float, where: str, rng, block: float, l
     if c in CIVIC and area > 250 and height > 6 or s in ("civic", "religious") and area > 400:
         return FAMILIES["civic"]
     if c in SHED or s in ("industrial", "agricultural", "outbuilding") or s == "commercial" and area > 1800 and height < 11:
-        return replace(FAMILIES["shed"], walls=FAMILIES["log cabin"].walls, skin=DECK, pitched=.9, pitch=.5) if where in ("mountain", "alps", "north") and area < 500 else FAMILIES["shed"]
+        return replace(FAMILIES["shed"], walls=FAMILIES["nordic timber" if where == "north" else "log cabin"].walls, trim=FAMILIES["nordic timber" if where == "north" else "shed"].trim, skin=DECK, pitched=.9, pitch=.5) if where in ("mountain", "alps", "north") and area < 500 else FAMILIES["shed"]
     if lone and where == "north" and height < 13 and m in (None, "wood") and s not in ("commercial", "transportation", "education", "medical"):
         f = FAMILIES["nordic cabin" if area < 75 or r < .45 else "nordic timber"]
         f = replace(f, roof_skin=SEAM, roof=FAMILIES["nordic cabin"].roof, pitch=.55)
