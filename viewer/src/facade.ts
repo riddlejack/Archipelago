@@ -142,6 +142,9 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const face = mod(code, 4).toVar(), low = floor(mod(code.div(4), 4)).toVar(), attic = floor(mod(code.div(16), 2)), units = floor(code.div(32)).toVar();
         const type = f3.w, curtain = step(0.5, type).mul(step(type, 1.5)).toVar(), shed = step(1.5, type).mul(step(type, 2.5)).toVar(), church = step(2.5, type).mul(step(type, 3.5)).toVar(), classical = step(3.5, type).toVar();
         const sash = f3.rgb, accent = f4.rgb;
+        // a landmark's wall brings its own windows, packed below zero where others keep their shops: width, height, foot, arch
+        const own = step(r2.w, -0.5).toVar(), pack = max(r2.w.negate(), 0).toVar();
+        f5.assign(mix(f5, vec4(mod(pack, 512).mul(0.05), mod(floor(pack.div(512)), 512).mul(0.05), mod(floor(pack.div(262144)), 16).mul(0.25), floor(pack.div(4194304))), own));
         const yg = p.y.sub(ground).toVar(), under = step(p.y, first).mul(step(0.5, first.sub(ground))).toVar();
         const stoop = floor(mod(r2.y.div(8), 2)).toVar(), lift = stoop.mul(1.05).toVar();
 
@@ -154,7 +157,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const ch = select(under.greaterThan(0.5), first.sub(ground), storey).toVar();
         const fv = select(under.greaterThan(0.5), yg, cv.sub(floor(cv)).mul(storey)).toVar();
         const inGrid = step(ground, p.y).mul(step(cv, floors)).mul(step(0.5, bays)).toVar();
-        const rnd = h2(iu.add(seed.mul(91)), iv.add(seed.mul(37)).add(r2.w.mul(0.01))).toVar();
+        const rnd = h2(iu.add(seed.mul(91)), iv.add(seed.mul(37)).add(max(r2.w, 0).mul(0.01))).toVar();
         const shopZone = under.mul(step(0.5, low)).toVar(); // the ground floor is drawn by other rules
         const isDoor = under.mul(step(abs(iu.sub(r2.x)), 0.5)).mul(oneMinus(step(0.5, low).mul(oneMinus(step(1.5, low).mul(step(low, 2.5)))))).toVar();
         inGrid.mulAssign(oneMinus(shopZone)).mulAssign(oneMinus(isDoor));
@@ -166,7 +169,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const arch = f5.w;
         const crown = (x: N): N => { // how far the head of the opening drops at x
           const k = clamp(x.sub(x0.add(x1).mul(0.5)).div(ww.mul(0.5)), -1, 1), k2 = k.mul(k);
-          return select(arch.lessThan(0.5), float(0), select(arch.lessThan(1.5), k2.mul(ww).mul(0.10), oneMinus(sqrt(max(oneMinus(k2), 0))).mul(ww).mul(0.5)));
+          return select(arch.lessThan(0.5), float(0), select(arch.lessThan(1.5), k2.mul(ww).mul(0.10), select(arch.lessThan(2.5), oneMinus(sqrt(max(oneMinus(k2), 0))).mul(ww).mul(0.5), abs(k).pow(1.61).mul(ww).mul(0.72))));
         };
         const open = (x: N, v: N, grow: N, du_: N, dv_: N): N => cover(x, x0.sub(grow), x1.add(grow), du_).mul(cover(v, v0.sub(grow), v1.add(grow).sub(crown(x)), dv_));
         // openings.ts asks the same question, for what hangs round the windows
@@ -179,14 +182,19 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const lintel = cover(fu, x0.sub(0.14), x1.add(0.14), du).mul(cover(fv, v1.sub(crown(fu)), v1.add(0.24).sub(crown(fu).mul(0.6)), dv)).mul(hooded);
         const shelf = cover(fu, x0.sub(0.12), x1.add(0.12), du).mul(cover(fv, v0.sub(0.12), v0, dv)).mul(step(0.5, sur));
         const outer = max(ring, max(lintel, shelf)).mul(inGrid).mul(keep).mul(mix(float(0.6), float(1), step(1.5, face))).toVar();
-        const lines = cover(fv, float(0), float(0.2), dv).mul(step(0, cv)).mul(step(cv, floors.add(0.1))).mul(f7.y).mul(step(1.5, face));
+        const lines = cover(fv, float(0), float(0.2), dv).mul(step(0, cv)).mul(step(cv, floors.add(0.1))).mul(f7.y).mul(step(f7.y, 1.5)).mul(oneMinus(own)).mul(step(1.5, face));
+        // the upper floors of an Alpine house boarded in dark wood: a band of 2 or more says from which floor up
+        const boards = step(1.5, f7.y).mul(step(first.add(storey.mul(f7.y.sub(2))).sub(0.25), p.y)).toVar();
+        const gapB = line(abs(fract(u.div(0.17)).sub(0.5)).sub(0.5).mul(0.17), 0.012, du).mul(near), plank = h2(floor(u.div(0.17)), seed.mul(31));
+        col.assign(mix(col, vec3(0.125, 0.066, 0.032).mul(plank.mul(0.5).add(0.75)).mul(mix(float(0.8), float(1.15), grime)).mul(oneMinus(gapB.mul(0.65))), boards));
+        rough.assign(mix(rough, float(0.8), boards));
         // a dressed ground floor: courses cut deep, a paler stone
         const course = fract(yg.div(0.46)), groove = under.mul(f7.z).mul(step(0.5, face)).mul(oneMinus(shopZone));
         const cut = line(course.sub(0.5).abs().sub(0.5), 0.045, fwidth(yg).div(0.46).max(1e-4)).mul(groove).mul(near);
         col.assign(mix(col, mix(wall, trimC, 0.6).mul(mix(float(0.9), float(1.05), grime)), groove.mul(0.55)));
         col.mulAssign(oneMinus(cut.mul(0.45)));
         // half columns between the bays of a grand front
-        const pil = classical.mul(step(1.5, face)).mul(step(1.5, bays)).toVar(), pu = min(fu, bw.sub(fu)).toVar(), shaft = cover(pu, float(-1), float(0.36), du).mul(pil).toVar();
+        const pil = classical.mul(oneMinus(own)).mul(step(1.5, face)).mul(step(1.5, bays)).toVar(), pu = min(fu, bw.sub(fu)).toVar(), shaft = cover(pu, float(-1), float(0.36), du).mul(pil).toVar();
         col.assign(mix(col, trimC.mul(mix(float(0.88), float(1.04), grime)), max(outer.sub(win).max(0).mul(oneMinus(shed)), max(lines, shaft)).mul(0.94)));
         const bulge = select(fu.lessThan(bw.mul(0.5)), fu, fu.sub(bw)).div(0.36).clamp(-1, 1);
         N0.assign(normalize(mix(N0, n.add(T.mul(bulge.mul(0.9))), shaft)));
@@ -353,7 +361,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
     }).Else(() => { // ------------------------------------------------------------ roofs, trim, ironwork, timber
       const f1 = rec(1).toVar(), roof = f1.rgb;
       const pitched = step(0.5, kind).mul(step(kind, 1.5)).toVar(), flat = step(1.5, kind).mul(step(kind, 2.5)).toVar();
-      const tr = step(3.5, kind).mul(step(kind, 4.5)), iron = step(4.5, kind).mul(step(kind, 5.5)).toVar(), acc = step(5.5, kind).mul(step(kind, 6.5)), wood = step(6.5, kind).toVar();
+      const tr = step(3.5, kind).mul(step(kind, 4.5)), iron = step(4.5, kind).mul(step(kind, 5.5)).toVar(), acc = step(5.5, kind).mul(step(kind, 6.5)), wood = step(6.5, kind).mul(step(kind, 7.5)).toVar();
       const lay = select(pitched.greaterThan(0.5), f1.w, select(wood.greaterThan(0.5), float(15), float(14)));
       const s = sampleLayer(L, select(pitched.greaterThan(0.5), wallA.xy.div(vec2(1.7, 2.2)), select(wood.greaterThan(0.5), vec2(p.y, dot(p, T)).div(1.6), p.xz.div(5))), int(lay.add(0.5)));
       const amt = near.mul(select(pitched.add(wood).greaterThan(0.5), float(0.95), select(flat.greaterThan(0.5), float(0.6), float(0.15)))).toVar();
@@ -366,6 +374,18 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
       rough.assign(mix(float(0.86), s.relief.z, amt));
       const along = normalize(mix(vec3(1, 0, 0), T, step(0.02, abs(n.x).add(abs(n.z))))), fall = normalize(vec3(n.x.mul(n.y), n.y.mul(n.y).sub(1), n.z.mul(n.y)).add(vec3(0, 0, 1e-4)));
       N0.assign(normalize(mix(n, normalize(n.add(along.mul(s.relief.x)).add(fall.mul(s.relief.y))), amt)));
+      // what landmarks add: 8 domes and spires in sheet metal, 9 gilding, 10 a lighthouse's lit glass, 11 glass, 12 brick chimneys
+      If(kind.greaterThan(7.5), () => {
+        const is = (k: number): N => step(abs(kind.sub(k)), 0.5), old = texture(noiseTexture(), vec2(dot(p, T).div(7).add(p.y.div(13)), p.y.div(23))).r;
+        const seam = line(abs(fract(wallA.x.div(0.62)).sub(0.5)).sub(0.5).mul(0.62), 0.02, fwidth(wallA.x).max(1e-3)).mul(near), pale = rec(4).rgb;
+        const mirror = float(1).sub(abs(dot(view, n))).pow(5).mul(0.94).add(0.07).clamp(0, 1).toVar(), lamp = is(10), glazing = max(is(11), lamp);
+        const course2 = line(abs(fract(p.y.div(0.075)).sub(0.5)).sub(0.5).mul(0.075), 0.006, dv).mul(near);
+        col.assign(pale.mul(old.mul(0.5).add(0.72)).mul(oneMinus(seam.mul(0.35))).mul(is(8)).add(vec3(0.95, 0.60, 0.18).mul(old.mul(0.25).add(0.8)).mul(is(9))).add(vec3(mirror).mul(glazing)).add(vec3(0.21, 0.075, 0.045).mul(old.mul(0.5).add(0.7)).mul(oneMinus(course2.mul(0.3))).mul(is(12))));
+        rough.assign(float(0.52).mul(is(8)).add(float(0.28).mul(is(9))).add(float(0.06).mul(glazing)).add(float(0.9).mul(is(12))));
+        metal.assign(float(0.12).mul(is(8)).add(is(9)).add(glazing));
+        emit.assign(vec3(0.03, 0.036, 0.036).mul(float(sky.day)).mul(is(11)).mul(oneMinus(mirror)).add(vec3(1, 0.82, 0.5).mul(dark.mul(3).add(float(sky.day).mul(0.25))).mul(lamp)));
+        N0.assign(n);
+      });
     });
     pN.assign(N0);
     pR.assign(rough);
