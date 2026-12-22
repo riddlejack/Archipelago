@@ -53,10 +53,7 @@ def get(url: str, *, params: dict | None = None, cache: bool = True, timeout: fl
                 raise requests.HTTPError(f"{r.status_code} from {url}")
             r.raise_for_status()
             if cache:
-                p.parent.mkdir(parents=True, exist_ok=True)
-                tmp = p.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
-                tmp.write_bytes(r.content)
-                tmp.replace(p)
+                _keep(p, r.content)
             return r.content
         except requests.exceptions.ProxyError as e:
             raise Unavailable(f"the network does not allow {url.split('/')[2]}") from e
@@ -64,6 +61,36 @@ def get(url: str, *, params: dict | None = None, cache: bool = True, timeout: fl
             last = e
             time.sleep(1.5 * 2**attempt)
     raise Unavailable(f"{url}: {last}")
+
+
+def piece(url: str, start: int, length: int, tries: int = 4) -> bytes | None:
+    """`length` bytes of a large file from `start`, cached. None when the file is not there."""
+    p = cache_path(f"{url}#{start}+{length}")
+    if p.is_file():
+        return p.read_bytes()
+    last: Exception | None = None
+    for attempt in range(tries):
+        try:
+            r = session().get(url, headers={"Range": f"bytes={start}-{start + length - 1}"}, timeout=60)
+            if r.status_code in (403, 404):
+                return None
+            if r.status_code != 206:
+                raise requests.HTTPError(f"{r.status_code} from {url}")
+            _keep(p, r.content)
+            return r.content
+        except requests.exceptions.ProxyError as e:
+            raise Unavailable(f"the network does not allow {url.split('/')[2]}") from e
+        except (requests.RequestException, OSError) as e:
+            last = e
+            time.sleep(1.5 * 2**attempt)
+    raise Unavailable(f"{url}: {last}")
+
+
+def _keep(p: Path, raw: bytes):
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
+    tmp.write_bytes(raw)
+    tmp.replace(p)
 
 
 def get_json(url: str, **kw):

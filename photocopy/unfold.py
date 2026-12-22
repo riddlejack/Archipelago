@@ -96,6 +96,21 @@ def _crisp(q: np.ndarray) -> np.ndarray:
     return np.where(edge, np.where(q - lo > hi - q, hi, lo), q)
 
 
+def _on_water(world, c: Camera, floor: np.ndarray) -> np.ndarray:
+    """Whether the ray through each pixel comes down on water."""
+    h, w = floor.shape
+    out = np.zeros((h // 2, w // 2), bool)
+    f = floor[::2, ::2][:h // 2, :w // 2]
+    r, q = np.nonzero(f > 1 / FAR)
+    R = c.rays(np.column_stack([q * 2 + 0.5, r * 2 + 0.5]))
+    P = c.position + R * (1 / f[r, q] / (R @ -c.rotation()[:, 2]))[:, None]
+    for g, wet in zip(world.grids[:2], (world.data.get("water_wet") or [])[:2]):
+        if wet is not None:
+            inside = (np.abs(P[:, 0] - g.cx) < g.half) & (np.abs(P[:, 2] - g.cz) < g.half)
+            out[r[inside], q[inside]] |= g.sample(np.asarray(wet, np.float32), P[inside, 0], P[inside, 2]) > 0.5
+    return cv2.resize(out.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST) > 0
+
+
 def _straighten(q: np.ndarray, lab: np.ndarray, boxes, size: np.ndarray) -> np.ndarray:
     """A post is straight, and the network's reading of it is not: fit a small plane round every pixel, among its own thing's pixels only.
     (One over the distance to a flat surface runs evenly across a picture.)"""
@@ -234,6 +249,18 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
             wide = tuple(slice(max(v.start - 4, 0), v.stop + 4) for v in box)
             rim = ndimage.binary_dilation(lab[wide] == i, iterations=4) & ((lab[wide] == 0) | (lab[wide] == i)) & ~lies[wide]
             q[wide][rim] = 0
+    if surveyed:
+        # here the place knows its ground, so whatever neither lies on it, stands on it nor is cut off by the frame's edge was misread
+        lost = np.ones(n + 1, bool)
+        lost[0] = False
+        lost[np.unique(lab[foot])] = False
+        lost[np.unique(lab[-3:])] = False
+        q[lost[lab]] = 0
+        q[~lies & (lab == 0) & (np.abs(q / np.maximum(raw, 1e-6) - 1) < 1e-6) & ~ndimage.binary_dilation((lab > 0) & ~lost[lab], iterations=4)] = 0
+        if len(scales) > 1:
+            q[lies] = 0  # with a drop misread somewhere, the place's own ground is the better one
+    # water goes on moving: the place's own, not a picture of it
+    q[_on_water(world, c, floor) & (q < 1.4 * floor)] = 0
     if people is not None:
         q[cv2.resize(ndimage.maximum_filter(people, 9).astype(np.float32), (w, h)) > 0.3] = 0  # they have a print of their own
     q[(q > 1 / NEAR) | (q < 1 / FAR)] = 0

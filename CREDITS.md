@@ -23,6 +23,10 @@ To bake them again: `cd islands/site && npm run islands:restore`, which fetches 
 | what | credit it as | terms |
 | --- | --- | --- |
 | Buildings, roads, water, land use, places | Overture Maps Foundation, © OpenStreetMap contributors and others | [ODbL or CDLA Permissive 2.0, by theme](https://docs.overturemaps.org/attribution/) |
+| Ground, some forty countries, 0.25 to 10 m | Mapterhorn terrain tiles, from open national elevation surveys; a world's own list names the survey behind it | [each survey's own open terms](https://mapterhorn.com/attribution) |
+| Ground beyond 60° north, 2 m | ArcticDEM, Polar Geospatial Center, imagery © Vantor | [CC BY 4.0](https://www.pgc.umn.edu/data/arcticdem/) |
+| Ground beyond 60° south, 2 m | Reference Elevation Model of Antarctica, Polar Geospatial Center, imagery © Vantor | [CC BY 4.0](https://www.pgc.umn.edu/data/rema/) |
+| Height of trees and scrub, whole world, 1 m | Canopy Height Maps v2, Meta and World Resources Institute, imagery © Vantor 2016 | [CC BY 4.0](https://registry.opendata.aws/dataforgood-fb-forestsv2/) |
 | Ground, whole world, 30 m | Copernicus DEM GLO-30, © DLR/Airbus, provided under COPERNICUS by the EU and ESA | [free, with the credit](https://registry.opendata.aws/copernicus-dem/) |
 | Ground, whole world, where the others have holes | Terrain Tiles (Mapzen / AWS Open Data) | [free, with the credits of its own sources](https://registry.opendata.aws/terrain-tiles/) |
 | Ground, United States, 10 m | USGS 3DEP 1/3 arc-second DEM | [public domain](https://www.usgs.gov/3d-elevation-program) |
