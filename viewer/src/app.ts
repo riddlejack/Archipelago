@@ -57,6 +57,7 @@ export class App {
     [this.terrain, this.buildings, this.trees] = await Promise.all([Terrain.load(this.src, doc, layers), Buildings.load(this.src, doc, layers, this.sky), Trees.load(this.src, doc, this.sky, this.renderer)]);
     this.water = await Water.load(this.src, doc, this.sky, this.renderer);
     this.plants = await Plants.load(this.src, doc, this.sky, this.terrain, layers, this.water);
+    this.terrain.shadeFor(this.sky.sun.shadow);
     this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees);
     this.scene.add(this.terrain.group, this.buildings.group, this.trees.group, this.plants.group, this.water.group, this.street.group);
     this.sky.set(doc.sun, doc.moon);

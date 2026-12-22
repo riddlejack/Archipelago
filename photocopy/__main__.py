@@ -73,8 +73,10 @@ def _local(la: float, lo: float, t: datetime | None) -> datetime:
     return t.astimezone(timezone.utc)
 
 
-def _pins(w, items: list[str], fit_size: tuple[int, int]) -> list[dict]:
-    """'Grand Teton=395,582' by name, or '43.7412,-110.8024=395,582', or '43.7412,-110.8024,3.5=…' with a height above the ground."""
+def _pins(w, items: list[str], fit_size: tuple[int, int], spot: tuple[float, float] = (0.0, 0.0), eye: float = 1.6) -> list[dict]:
+    """'Grand Teton=395,582' by name, or '43.7412,-110.8024=395,582', or '43.7412,-110.8024,3.5=…' with a height above the ground,
+    or 'skyline 252=395,582': the far skyline as it stands on that bearing, as the plate draws it."""
+    from . import sight
     out = []
     for it in items:
         what, _, at = it.rpartition("=")
@@ -86,7 +88,13 @@ def _pins(w, items: list[str], fit_size: tuple[int, int]) -> list[dict]:
             q = [float(v) for v in nums]
         except ValueError:
             q = None
-        if q and len(q) >= 2:
+        ray = re.fullmatch(r"skyline (\d+(?:\.\d+)?)°?", what.strip().lower())
+        if ray:
+            b, y0, name = float(ray[1]), float(w.height(spot[0], spot[1])[0]) + eye, what
+            F = sight.fan(w, np.array([spot[0], y0, spot[1]]), b, b + 0.1, 0.1, start=90)
+            r = float(F.skyline_distance()[0])
+            x, y, z = spot[0] + math.sin(math.radians(b)) * r, y0 + r * math.tan(math.radians(float(F.skyline[0]))), spot[1] - math.cos(math.radians(b)) * r
+        elif q and len(q) >= 2:
             x, z = (float(v) for v in w.frame.xz(q[0], q[1]))
             y = float(w.height(x, z)[0]) + (q[2] if len(q) > 2 else 0)
             name = what
@@ -127,11 +135,11 @@ def _solve(w, path: Path, a):
         k = ow / s.width if ow / s.width < oh / s.height else oh / s.height
         vfov = math.degrees(2 * math.atan(s.height * k / 2 / ((a.f35 or _f35(path)) / photo.DIAGONAL_35 * math.hypot(ow, oh))))
     mask = lambda f: None if not f else np.asarray(Image.open(f).convert("L").resize(im.size)) > 127
-    pins = _pins(w, a.pin or [], im.size)
     at = getattr(a, "at", None) or ((s.lat, s.lon) if s.lat is not None else (w.frame.lat, w.frame.lon))
     at = tuple(float(v) for v in w.frame.xz(*at))
     if math.hypot(*at) > 3500:
         sys.exit(f"{path.name} was taken {math.hypot(*at) / 1000:.1f} km from the middle of this world; make it one of its own")
+    pins = _pins(w, a.pin or [], im.size, at, a.eye)
     who, ignore = None, mask(a.ignore)
     if not a.no_people:
         from . import people
@@ -293,7 +301,7 @@ def main(argv=None):
         g.add_argument("--uncropped", type=lambda s: tuple(int(v) for v in s.split("x")), help="the frame's size before it was cropped, e.g. 5712x4284")
         g.add_argument("--eye", type=float, default=1.6, help="lens height above the ground, metres")
         g.add_argument("--accuracy", type=float, help="how far out the given spot may be, metres")
-        g.add_argument("--pin", action="append", help="'Name=x,y' or 'lat,lon[,height]=x,y': a landmark and its pixel in the photo; repeat")
+        g.add_argument("--pin", action="append", help="'Name=x,y' or 'lat,lon[,height]=x,y' or 'skyline BEARING=x,y': a landmark and its pixel in the photo; repeat")
         g.add_argument("--sky", help="mask image, white where the photo is sky")
         g.add_argument("--ignore", help="mask image, white over people and other things that are not the place")
         g.add_argument("--lens", action="store_true", help="also work out the lens's distortion")

@@ -46,7 +46,7 @@ This draws the photo with a pixel grid above a named drawing of what stands roun
 
     python -m photocopy add WORLD PHOTO --pin "Grand Teton=544,800" --pin "Mount Moran=1355,832"
 
-Anything with coordinates will do as a pin: `--pin "43.7412,-110.8024=544,800"`, or with metres above the ground, `--pin "43.7412,-110.8024,12=544,800"`. Then open the new check image. If one pin is far out the output says so: that one is probably a different peak.
+Anything with coordinates will do as a pin: `--pin "43.7412,-110.8024=544,800"`, or with metres above the ground, `--pin "43.7412,-110.8024,12=544,800"`. Where the hills have no names, pin the skyline itself: read a dip, a step or a crossing of two ridges off the drawing's scale of bearings and find it in the photo, `--pin "skyline 252=915,1715"`. Then open the new check image. If one pin is far out the output says so: that one is probably a different peak.
 
 If the camera stood on something the survey does not know (a roof, a bridge, a platform), say how high above the ground: `--eye 14`.
 

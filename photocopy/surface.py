@@ -99,7 +99,9 @@ def classify(grid: Grid, wc: np.ndarray | None, slope: np.ndarray, over: dict, s
     wob = ndimage.gaussian_filter(rng.standard_normal(k.shape), max(1.0, 12 / grid.cell))
     wob /= max(wob.std(), 1e-6)
     natural = ~np.isin(k, (ASPHALT, PAVING, SAND, SNOW, BED))
-    k[natural & (slope > np.tan(np.radians(43 + 4 * wob)))] = ROCK
+    # woods hold on to ground that grass would slide off
+    holds = np.where(wc == 10, 60, 43) if wc is not None else 43
+    k[natural & (slope > np.tan(np.radians(holds + 4 * wob)))] = ROCK
     if grid.cell <= 8:
         roads = []
         town = wc is not None and (wc == 50).mean() > 0.2 and grid.cell <= 1
@@ -171,6 +173,37 @@ def colour(grid: Grid, k: np.ndarray, sat: np.ndarray | None, detail: np.ndarray
             f = np.clip(detail[m] / max(mu, 0.05), 0.35, 2.2)
             base[m] *= (f ** (0.75 if c in (ASPHALT, PAVING, COBBLE, GRAVEL) else 0.45))[:, None]
     return np.clip(base, 0.01, 0.92).astype(np.float32)
+
+
+def relight(sat: np.ndarray, k: np.ndarray, ground: np.ndarray, cell: float) -> np.ndarray:
+    """Take the satellite's own morning light off the hills, so that ours falls on them once and not twice.
+
+    Within one kind of ground, whatever brightness goes with the way the slope faces is light and not colour. The
+    sun's direction comes out of the fit by itself.
+    """
+    gy, gx = np.gradient(ndimage.gaussian_filter(ground, max(0.7, 10 / cell)), cell)
+    up = 1 / np.sqrt(1 + gx**2 + gy**2)
+    nx, nz = -gx * up, -gy * up
+    lum = sat @ np.array([.3, .6, .1], np.float32)
+    gain = np.ones_like(lum)
+    for c in np.unique(k):
+        m = k == c
+        if c in (BED, ASPHALT, PAVING, COBBLE, ROOFTOP, DECK) or m.sum() < 3000:
+            continue
+        at = np.flatnonzero(m)[:: max(1, int(m.sum()) // 60000)]
+        A = np.stack([np.ones(len(at)), nx.flat[at], nz.flat[at]], 1)
+        y = lum.flat[at]
+        for _ in range(3):  # snow patches and lakes the map missed do not get a say
+            f, *_ = np.linalg.lstsq(A, y, rcond=None)
+            r = y - A @ f
+            keep = np.abs(r) < 2.5 * max(r.std(), 1e-4)
+            A, y = A[keep], y[keep]
+        if f[0] < 0.01 or np.hypot(f[1], f[2]) < 0.05 * f[0]:
+            continue
+        lit = f[0] + f[1] * nx[m] + f[2] * nz[m]
+        gain[m] = np.clip(f[0] / np.maximum(lit, 0.36 * f[0]), 0.6, 2.8)
+    gain = ndimage.gaussian_filter(gain, 1.0)
+    return np.clip(sat * gain[..., None], 0, 1).astype(np.float32)
 
 
 def sky_view(surface: np.ndarray, cell: float, reach: float = 60, dirs: int = 12) -> np.ndarray:
