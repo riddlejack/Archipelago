@@ -89,8 +89,10 @@ export class Street {
   /** Stand a car on the ground, on both its axles. */
   private settle(c: CarAt): void {
     const b = c.kind === 'bus' ? 3 : 1.35, fx = Math.sin(c.yaw) * b, fz = Math.cos(c.yaw) * b, h = this.terrain.height(c.x + fx, c.z + fz), k = this.terrain.height(c.x - fx, c.z - fz);
-    c.y = (h + k) / 2;
-    c.pitch = -Math.atan2(h - k, 2 * b); // nose up is negative, as rotation.x has it
+    // where the ground also falls away sideways, better a wheel a little deep than one in the air
+    const l = this.terrain.height(c.x + Math.cos(c.yaw) * 0.8, c.z - Math.sin(c.yaw) * 0.8), r = this.terrain.height(c.x - Math.cos(c.yaw) * 0.8, c.z + Math.sin(c.yaw) * 0.8);
+    c.y = (h + k) / 2 - Math.min(0.12, Math.abs(l - r) * 0.3);
+    c.pitch = Math.atan2(h - k, 2 * b); // nose up
   }
 
   /** Step the street up to a time. Going back, or far ahead, begins it again there. */

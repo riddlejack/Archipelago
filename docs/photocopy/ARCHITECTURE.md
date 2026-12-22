@@ -42,6 +42,8 @@ three's shader nodes without types: add names there when you need them.
 | `terrain.ts` | ground rings and their material |
 | `facade.ts` | buildings: one mesh, one shader, sixteen facts a building |
 | `trees.ts` | grown trees near, pictures of them far |
+| `street.ts` | life on the street, a function of time alone: `roads.ts` and `walks.ts` make graphs of the streets and pavements, `traffic.ts` and `walkers.ts` step cars and people along them |
+| `furniture.ts` | lamps, signals, signs, wires and the rest, by country; shapes in `props.ts`, drawing in `instances.ts`, the lamps' light on everything else in `lamplight.ts` |
 | `finish.ts` | ambient occlusion, bounced light, contact shadow, local exposure |
 | `photo.ts` | the photo laid over the world, exact from its own camera and stuck to surfaces from anywhere else |
 
