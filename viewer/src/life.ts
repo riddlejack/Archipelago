@@ -146,6 +146,15 @@ class Site {
   }
 }
 
+/** Where one of a herd is at t seconds: the same sum as life-skin.ts does for its trunk. */
+function stroll(o: ArrayLike<number>, k: number, t: number, stride: number, to: number[]): true {
+  const c = t / o[k + 6] + o[k + 5], day = Math.floor(c), w = Math.min(1, Math.max(0, (c - day - 0.72) / 0.26)), L = o[k + 8], R = Math.abs(o[k + 9]), half = L + R * Math.PI;
+  const m0 = ((day + w * w * w * (w * (w * 6 - 15) + 10)) * o[k + 10] * stride * o[k + 4]) % (2 * half), far = m0 >= half, m = far ? m0 - half : m0, a = Math.max(0, m - L) / R;
+  const x = Math.min(m, L) + Math.sin(a) * R, z = (1 - Math.cos(a)) * R, px = far ? L - x : x, pz = (far ? 2 * R - z : z) * Math.sign(o[k + 9]), cs = Math.cos(o[k + 2]), sn = Math.sin(o[k + 2]);
+  to[0] = o[k] + px * cs - pz * sn; to[1] = o[k + 1] + px * sn + pz * cs;
+  return true;
+}
+
 export class Life {
   readonly group = new THREE.Group();
   /** seconds it has all been going on; a script may hold it at one moment */
@@ -207,12 +216,16 @@ export class Life {
       if (v > room) { room = v; face = a; straight = L; }
     }
     const males = s.male?.count ?? 0, spread = long * 0.85 * Math.sqrt(s.count) + 1.5;
+    // they drift the same way round at the same pace, though each steps off in its own time: a herd stays a herd
+    const pace = 18 + r() * 9, steps = 2 + Math.floor(r() * 3), hand = r() < 0.5 ? -1 : 1;
     for (let i = 0, t = 0; i < s.count && t < 500; t++) {
       const a = r() * 6.283, q = Math.sqrt(r()) * spread * (1 + t / 250), u = Math.cos(a) * q * 1.5, v = Math.sin(a) * q * 0.8, x = i ? c[0] + Math.cos(face) * u - Math.sin(face) * v : c[0], z = i ? c[1] + Math.sin(face) * u + Math.cos(face) * v : c[1];
-      const h = face + (r() + r() - 1) * 0.55, turn = turnR * (r() < 0.5 ? -1 : 1) * (0.9 + r() * 0.3);
+      const h = face + (r() + r() - 1) * 0.45, turn = turnR * hand;
       if (placed.some((p) => Math.hypot(p[0] - x, p[1] - z) < long * 1.15) || this.loop(site, on, x, z, h, straight, turn) < (t > 250 ? 0.6 : 0.95)) continue;
-      const male = i < males ? 1 : 0, size = S * (male ? s.male!.size : 0.93 + r() * 0.12), steps = 2 + Math.floor(r() * 3);
-      out.push(x, z, h, row + male, size, r(), 17 + r() * 14, r(), straight, turn, steps, 0.16 + (male ? 0.2 : 0) + r() * 0.12, 0, 0, 0, 0);
+      const male = i < males ? 1 : 0, size = S * (male ? s.male!.size : 0.93 + r() * 0.12);
+      const k = out.length;
+      out.push(x, z, h, row + male, size, r(), (pace * size) / S, r(), straight, turn, steps, 0.16 + (male ? 0.2 : 0) + r() * 0.12, 0, 0, 0, 0);
+      if (t < 420 && placed.some((_, j) => this.meet(out, k, k - (j + 1) * NUM, B.stride, long * 0.8))) { out.length = k; continue; }
       tall.push(size * 1.2);
       placed.push([x, z]);
       i++;
@@ -229,6 +242,13 @@ export class Life {
     let good = 0, n = 0;
     for (let i = 0; i <= 4; i++) for (const w of [0, 2 * R]) { const u = i === 0 ? -0.5 : (L * i) / 4 + (i === 4 ? Math.abs(R) : 0), v = i === 4 ? R : w; n++; if (site.suits(on, x + u * c - v * s, z + u * s + v * c)) good++; }
     return good / n;
+  }
+
+  /** Whether two animals of a herd would ever walk through each other: both strolls run ahead, as the vertex shader has them. */
+  private meet(o: number[], a: number, b: number, stride: number, long: number): boolean {
+    const p = [0, 0], q = [0, 0];
+    for (let t = 0; t < 900; t += 3) if (stroll(o, a, t, stride, p) && stroll(o, b, t, stride, q) && Math.hypot(p[0] - q[0], p[1] - q[1]) < long) return true;
+    return false;
   }
 
   /** Birds on the ground, at the water's edge or afloat. */

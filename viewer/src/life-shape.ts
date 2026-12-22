@@ -420,7 +420,7 @@ function paintBeast(f: Flesh, B: Beast, c: Dress, form: string, marks: string | 
       k = tone(k, rump, ease(.115, .055, q) * ease(.12, .25, v) * ease(1.0, .9, v));
       if (form === 'pronghorn') k = tone(k, belly, ease(.55, .42, v) * ease(.22, .32, q) * ease(.82, .7, q));
       occ = mix(.42, 1, ease(-.9, .35, p.n.y)) * mix(.75, 1, ease(0, .3, v));
-      mark = marks === 'stripe' ? stripeOnTrunk(q, v) : marks === 'flank' ? v : q;
+      mark = marks === 'stripe' ? stripeOnTrunk(q, p.p.y) : marks === 'flank' ? v : q;
     } else if (p.part === NECK) {
       k = tone(neck, face, ease(.80, 1.0, p.t) * .5);
       k = tone(k, coat, ease(.35, 0, p.t));
@@ -459,4 +459,4 @@ function paintBeast(f: Flesh, B: Beast, c: Dress, form: string, marks: string | 
   }
 }
 /** A zebra's stripes stand upright on its ribs and swing round to lie along its rump. */
-const stripeOnTrunk = (q: number, v: number) => { const back = ease(.46, .10, q); return q * 11.5 * (1 - back * .45) + back * (1 - v) * 3.2 + 20; };
+const stripeOnTrunk = (q: number, y: number) => { const back = ease(.46, .10, q); return q * 11.5 * (1 - back * .8) + back * (1 - y) * 8.5 + 20; };
