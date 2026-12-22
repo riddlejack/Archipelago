@@ -361,7 +361,7 @@ def stand(world, U: Hulls, c: Camera, accuracy: float, eye: float) -> tuple[floa
 
     def at(q):
         base, x, z = q
-        v, b = cover(world, U, replace(base, x=x, z=z, y=float(world.height(x, z)[0]) + eye))
+        v, b = cover(world, U, replace(base, x=x, z=z, y=world.footing(x, z) + eye))
         return v + ((x - x0) ** 2 + (z - z0) ** 2) / accuracy**2, b
 
     step = max(accuracy / 6, 1.5)
