@@ -179,10 +179,10 @@ export function leafSheet(size = 384): THREE.DataTexture {
       const steps = Math.max(3, Math.round(L / 16)), v = 0.42 + 0.40 * r();
       for (let i = 0; i < steps; i++) {
         const nx = x + (Math.cos(a) * L) / steps, ny = y + (Math.sin(a) * L) / steps, t = (i + 1) / steps;
-        line(x, y, nx, ny, Math.max(2.1, w * (1 - 0.6 * t)), v, Math.sin(a) * 0.5 * (r() - 0.2), 0.3);
+        line(x, y, nx, ny, Math.max(1.7, w * (1 - 0.6 * t)), v, Math.sin(a) * 0.5 * (r() - 0.2), 0.3);
         x = nx; y = ny;
         a += (r() - 0.5) * 0.24;
-        if (n > 0 && t > 0.08) for (const s of [-1, 1]) if (r() < (n > 1 ? 0.62 : 0.42)) grow(x, y, a + s * (0.45 + 0.4 * r()), L * (0.34 + 0.24 * r()) * (1.15 - 0.6 * t), w * 0.55, n - 1);
+        if (n > 0 && t > 0.08) for (const s of [-1, 1]) if (r() < (n > 1 ? 0.55 : 0.30)) grow(x, y, a + s * (0.45 + 0.4 * r()), L * (0.34 + 0.24 * r()) * (1.15 - 0.6 * t), w * 0.55, n - 1);
       }
     };
     grow(0, 0, -Math.PI / 2, 330, 6, 2);

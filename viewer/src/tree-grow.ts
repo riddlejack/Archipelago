@@ -66,7 +66,7 @@ export const SPECIES: Species[] = [
   { ...D, id: 9, name: 'olive', h: 6, r: 2.7, form: 'limbs', base: 0.25, peak: 0.45, low: 2.1, high: 1.9, uneven: 0.5, clumps: 44, clump: 0.27, flat: 0.8, leader: 0.24, climb: 0.25, trunk: 0.20, lean: 0.09, cards: 1600, size: 0.27, wide: 0.235, cell: CELL.olive, leaf: [0.108, 0.142, 0.078], through: 0.25, gloss: 0.45, bark: [[0.21, 0.19, 0.165], [0.06, 0.052, 0.045]] },
   { ...D, id: 10, name: 'eucalyptus', h: 25, r: 4.8, form: 'limbs', base: 0.40, peak: 0.55, low: 1.6, high: 1.8, uneven: 0.7, clumps: 40, clump: 0.24, flat: 0.7, leader: 0.58, climb: 0.48, trunk: 0.32, lean: 0.05, cards: 2700, size: 0.452, wide: 0.374, lift: -0.55, cell: CELL.eucalyptus, leaf: [0.064, 0.098, 0.045], through: 0.35, gloss: 0.5, bark: [[0.50, 0.44, 0.37], [0.21, 0.15, 0.115]], skin: 4 },
   { ...D, id: 11, name: 'tropical broadleaf', h: 24, r: 6.6, form: 'limbs', base: 0.46, peak: 0.45, low: 1.9, high: 2.4, uneven: 0.45, clumps: 58, clump: 0.23, flat: 0.62, leader: 0.56, climb: 0.26, trunk: 0.33, cards: 2800, size: 0.557, wide: 0.522, lift: 0.3, cell: CELL.tropical, leaf: [0.042, 0.095, 0.020], through: 0.4, gloss: 0.7, bark: [[0.27, 0.245, 0.205], [0.09, 0.08, 0.065]], skin: 4 },
-  { ...D, id: 12, name: 'willow or riparian scrub', h: 3.4, r: 1.7, form: 'bush', base: 0.04, peak: 0.55, low: 1.7, high: 2.0, uneven: 0.5, clumps: 36, clump: 0.28, flat: 1.2, leader: 0.03, climb: 0.62, stems: 7, trunk: 0.03, cards: 1150, size: 0.235, wide: 0.175, lift: 0.75, cell: CELL.willow, leaf: [0.084, 0.135, 0.044], through: 0.55, gloss: 0.4, bark: [[0.19, 0.155, 0.10], [0.07, 0.055, 0.04]] },
+  { ...D, id: 12, name: 'willow or riparian scrub', h: 3.4, r: 1.7, form: 'bush', base: 0.04, peak: 0.55, low: 1.7, high: 2.0, uneven: 0.5, clumps: 36, clump: 0.28, flat: 1.2, leader: 0.03, climb: 0.62, stems: 7, trunk: 0.03, cards: 1150, size: 0.235, wide: 0.175, lift: 0.75, cell: CELL.willow, leaf: [0.100, 0.152, 0.040], through: 0.6, gloss: 0.4, bark: [[0.19, 0.155, 0.10], [0.07, 0.055, 0.04]] },
   { ...D, id: 13, name: 'dry evergreen shrub', h: 1.4, r: 0.95, form: 'bush', base: 0.10, peak: 0.55, low: 1.9, high: 2.2, uneven: 0.55, clumps: 26, clump: 0.32, flat: 0.8, leader: 0.03, climb: 0.35, stems: 6, trunk: 0.028, cards: 850, size: 0.13, wide: 0.10, lift: 0.7, cell: CELL.sage, leaf: [0.140, 0.158, 0.098], through: 0.25, gloss: 0.2, bark: [[0.17, 0.15, 0.125], [0.06, 0.05, 0.04]] },
 ];
 export const KINDS = SPECIES.length;
@@ -295,6 +295,7 @@ export function grow(kind: Species, seed: number, out: Float32Array, at: number)
           const i = cellOf(add(p, d, step * k));
           if (i < 0) break;
           depth += grid[i] * step;
+          if (depth > 6) break;
         }
         const t = Math.exp(-0.85 * depth) * w;
         o += t;
@@ -361,7 +362,7 @@ const TURNS: Record<number, Rgb[]> = {
 };
 export const turning = (id: number, k: number): Rgb | null => { const t = TURNS[id]; return t ? t[Math.floor(k * t.length) % t.length] : null; };
 /** The same kind with its leaves down: a haze of twigs, grey-brown, that lets most of the sky through. */
-export const bared = (sp: Species): Species => ({ ...sp, cell: CELL.bare, leaf: sp.id === 12 ? [0.150, 0.095, 0.050] : [0.112, 0.092, 0.074], through: 0.04, gloss: 0.12, size: sp.size * 1.15, wide: sp.wide * 1.1, cards: Math.round(sp.cards * 0.8) });
+export const bared = (sp: Species): Species => ({ ...sp, cell: CELL.bare, leaf: sp.id === 12 ? [0.185, 0.130, 0.080] : [0.165, 0.145, 0.125], through: 0.04, gloss: 0.12, size: sp.size * 1.25, wide: sp.wide * 1.2, cards: Math.round(sp.cards * 0.30) });
 /**
  * How far leaves have turned and whether they are down, 0 to 1 each. Spring comes four days later and autumn's colour under
  * two days sooner for every degree toward the pole, and 125 m up the hill counts as a degree.

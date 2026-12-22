@@ -157,7 +157,7 @@ export class Trees {
     const total = HEAD + this.present.length * ROWS * TEXELS, w = new Float32Array(WIDE * Math.ceil(total / WIDE) * 4);
     this.present.forEach((id, i) => {
       const sp = this.sorts[id];
-      w.set([sp.r, sp.h, sp.cards, sp.form === 'palm' ? 1 : 0, ...sp.bark[0], sp.skin, ...sp.bark[1], sp.through, sp.gloss, sp.base * (sp.form === 'limbs' && sp.base < 0.38 ? 0.6 : 0.9), 0, 0], i * 16);
+      w.set([sp.r, sp.h, sp.cards, sp.form === 'palm' ? 1 : 0, ...sp.bark[0], sp.skin, ...sp.bark[1], sp.through, sp.gloss, sp.base, sp === SPECIES[id] ? 0 : 1, 0], i * 16);
       for (let v = 0; v < VARS; v++) grow(sp, v, w, HEAD + (i * ROWS + v) * TEXELS);
       if (groves(sp)) grove(sp, [0, 1, 2].map((v) => HEAD + (i * ROWS + v) * TEXELS), w, HEAD + (i * ROWS + VARS) * TEXELS);
     });
@@ -263,8 +263,8 @@ export class Trees {
    * tree somebody stands under keeps its crown. Shrubs may be stood nearer to than trees.
    */
   private clear(a: N, b: N): N {
-    const H = a.w, R = abs(b.x), base = H.mul(this.at(int(b.y.add(0.5)).div(ROWS).mul(4).add(3)).y).mul(0.8), half = H.sub(base).mul(0.5), q = this.eye.sub(vec3(a.x, a.y.add(base).add(half), a.z));
-    const k = max(length(q.div(vec3(R, half, R))), 1e-3), gap = k.sub(1).mul(length(q)).div(k).add(max(q.y.negate().sub(half).add(0.3), 0).mul(2.5));
+    const H = a.w, R = abs(b.x), low = this.at(int(b.y.add(0.5)).div(ROWS).mul(4).add(3)).y.toVar(), base = H.mul(low).mul(0.85), half = H.sub(base).mul(0.5), q = this.eye.sub(vec3(a.x, a.y.add(base).add(half), a.z));
+    const k = max(length(q.div(vec3(R, half, R))), 1e-3), gap = k.sub(1).mul(length(q)).div(k).add(max(q.y.negate().sub(half).add(H.mul(0.14).mul(smoothstep(0.08, 0.16, low))), 0).mul(3));
     const room = min(float(3.2), H.mul(0.34));
     return smoothstep(room.mul(0.30), room, gap);
   }
@@ -288,27 +288,29 @@ export class Trees {
       m.shadowSide = THREE.DoubleSide;
       return m;
     }
-    // an edge a pixel wide is let through in proportion, by grains that belong to the leaf
-    m.maskNode = s.a.greaterThan(this.grain(st.mul(384 * SHEET)).sub(0.5).mul(min(fwidth(s.a), 0.8)).mul(0.8).add(0.5));
+    // an edge a pixel wide is let through in proportion, by grains that belong to the leaf; and where leaves are smaller than
+    // a pixel the whole spray is, so that it looks like many small leaves and never like one large one
+    const at = st.mul(384 * SHEET), grain = this.grain(at).toVar(), tiny = smoothstep(1.2, 3.4, max(length(dFdx(at)), length(dFdy(at)))).toVar();
+    m.maskNode = s.a.greaterThan(grain.sub(0.5).mul(max(min(fwidth(s.a), 0.8).mul(0.8), tiny.mul(0.86))).add(0.5));
     const more = varying(this.at(slot.div(ROWS).mul(4).add(3)).x), thr = varying(this.at(slot.div(ROWS).mul(4).add(2)).w);
     const y = L.p.y.div(H), k = varying(vec4(L.occ, L.tone, this.crowded(c.w, y), y));
     const nW = varying(this.turn(b, L.n)), uW = varying(this.turn(b, L.u)), vW = varying(this.turn(b, L.v));
     const nm = s.gb.mul(2).sub(1.004), n = normalize(normalize(nW).add(uW.mul(nm.x).mul(0.75)).add(vW.mul(nm.y).mul(0.75)));
     m.normalNode = transformNormalToView(n);
     const leaf = smoothstep(0.17, 0.30, s.r);
-    const col = mix(vec3(0.070, 0.052, 0.036), varying(c.rgb).mul(hue(k.y)).mul(s.r.mul(1.25).add(0.22)).mul(k.y.mul(0.40).add(0.80)), leaf);
+    const col = mix(vec3(0.070, 0.052, 0.036), varying(c.rgb).mul(hue(k.y)).mul(s.r.mul(1.25).add(0.22)).mul(k.y.mul(0.40).add(0.80)).mul(mix(float(1), grain.mul(0.9).add(0.55), tiny.mul(0.7))), leaf);
     this.dress(m, col, leaf, k.x.mul(k.z), more, thr);
     return m;
   }
 
   private barkMaterial(sky: Sky, caster: boolean): THREE.MeshStandardNodeMaterial {
     const m = new THREE.MeshStandardNodeMaterial({ side: caster ? THREE.DoubleSide : THREE.DoubleSide });
-    const { a, b, c } = this.facts(), slot = int(b.y.add(0.5)), B = this.barkAt(slot, abs(b.x), a.w, caster ? this.clear(a, b) : this.clear(a, b).mul(smoothstep(0, 0.5, this.dissolve(a, b))));
+    const { a, b, c } = this.facts(), slot = int(b.y.add(0.5)), B = this.barkAt(slot, abs(b.x), a.w, smoothstep(0.10, 0.22, caster ? this.clear(a, b) : min(this.clear(a, b), this.dissolve(a, b))));
     m.positionNode = this.place(sky, a, b, B.p, B.sway);
     if (caster) { m.colorNode = vec4(0, 0, 0, 1); return m; }
     const y = B.p.y.div(a.w), k = varying(vec3(B.occ, this.crowded(c.w, y), y));
     const run = varying(B.run), skin = this.barkSkin(varying(b.y), run, k.z).toVar();
-    m.normalNode = this.rough(transformNormalToView(normalize(varying(this.turn(b, B.n)))), skin.a.mul(min(run.y.mul(0.16), 0.030)));
+    m.normalNode = this.rough(transformNormalToView(normalize(varying(this.turn(b, B.n)))), skin.a.mul(min(run.y.mul(0.07), 0.012)));
     m.colorNode = vec4(skin.rgb, 1);
     m.roughnessNode = float(0.93);
     m.metalnessNode = float(0);
@@ -436,7 +438,9 @@ export class Trees {
     // small copies average leaf with sky: ask less of them, so far crowns keep their fill
     const px = fwidth(st).mul(vec2(COLS * 2 * CW, this.present.length * ROWS * this.tall)), lod = clamp(log2(max(px.x, px.y)), 0, 5);
     const fade = varying(oneMinus(this.dissolve(a, b))), grain = this.grain(st.mul(vec2(COLS * 2 * CW, this.present.length * ROWS * this.tall)));
-    m.maskNode = s.a.greaterThan(mix(float(0.45), float(0.30), lod.div(4).min(1)).add(grain.sub(0.5).mul(min(fwidth(s.a), 0.6)).mul(0.8))).and(fade.greaterThan(grain.mul(0.98)));
+    // bare twigs are thinner than a texel: as many grains as there is twig
+    const thin = varying(this.at(head.add(3)).z);
+    m.maskNode = s.a.greaterThan(mix(mix(float(0.45), float(0.30), lod.div(4).min(1)).add(grain.sub(0.5).mul(min(fwidth(s.a), 0.6)).mul(0.8)), grain.mul(0.85).add(0.08), thin)).and(fade.greaterThan(grain.mul(0.98)));
     const rgb = s.rgb.div(al), leaf = rgb.g, y = varying(positionGeometry.y.mul(0.5).add(0.5));
     const light = varying(this.at(head.add(1))), dark = varying(this.at(head.add(2))), more = varying(this.at(head.add(3)).x);
     const col = mix(light.rgb.mul(rgb.r), varying(c.rgb).mul(rgb.r.mul(2)), leaf);
@@ -558,7 +562,7 @@ const size = (h: number, r: number) => (Math.cbrt(h * r * r) / 6) ** 0.85;
 const stays = (h: number) => Math.min(1.5, Math.max(0.30, (h / 18) ** 0.75));
 const wants = (all: number, s: number, d: number, full: number) => all * Math.min(1.2, ((full * s) / d) ** FALL * 1.2);
 
-const groves = (sp: Species) => sp.cards >= 1200; // small things need none
+const groves = (sp: Species) => SPECIES[sp.id].cards >= 1200; // small things need none
 
 type Records = { grove: Uint8Array; n: number; xyz: Float32Array; h: Float32Array; r: Float32Array; kind: Uint8Array; seed: Uint8Array; rgb: Float32Array };
 const blank = (n: number): Records => ({ n, grove: new Uint8Array(n), xyz: new Float32Array(n * 3), h: new Float32Array(n), r: new Float32Array(n), kind: new Uint8Array(n), seed: new Uint8Array(n), rgb: new Float32Array(n * 3) });
