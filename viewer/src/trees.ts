@@ -18,7 +18,7 @@ import {
 import type { Source, WorldDoc } from './load';
 import { mulberry, noiseTexture } from './noise';
 import type { Sky } from './sky';
-import { CARD_TEXELS, KINDS, LIMBS, LIMB_AT, LRINGS, RINGS, RING_TEXELS, SPECIES, TEXELS, TRUNK_AT, grow } from './tree-grow';
+import { CARDS, CARD_TEXELS, KINDS, LIMBS, LIMB_AT, LRINGS, RINGS, RING_TEXELS, SPECIES, TEXELS, TRUNK_AT, grow } from './tree-grow';
 import { SHEET, leafSheet } from './tree-sheet';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -29,25 +29,29 @@ const WIDE = 1024, HEAD = 4 * KINDS; // the texture of grown wood: a row of fact
 const PER = 1023; // trees along a row of the texture of trees, three texels each
 /** sprays, limbs, trunk sides and ring step of each level; then of the two that only cast shadows */
 const LEVELS = [
-  { cards: 1600, limbs: LIMBS, sides: 9, skip: 1, thick: 5 }, { cards: 700, limbs: 34, sides: 7, skip: 1, thick: 4 },
-  { cards: 300, limbs: 14, sides: 5, skip: 2, thick: 3 }, { cards: 120, limbs: 4, sides: 4, skip: 3, thick: 3 },
+  { cards: CARDS, limbs: LIMBS, sides: 9, skip: 1, thick: 4 }, { cards: 800, limbs: 26, sides: 6, skip: 2, thick: 3 },
+  { cards: 330, limbs: 14, sides: 5, skip: 2, thick: 3 }, { cards: 120, limbs: 4, sides: 4, skip: 3, thick: 3 },
 ];
 const CASTS = [{ cards: 620, limbs: 20, sides: 5, skip: 2, thick: 3 }, { cards: 130, limbs: 5, sides: 4, skip: 3, thick: 3 }];
 const CAST_SHARE = 0.36;
-const FALL = 1.2; // how fast sprays are let go with distance
-const BUDGET = 230_000; // sprays drawn near and in the middle, all trees together
+const FALL = 1.15; // how fast sprays are let go with distance
+const BUDGET = 210_000; // sprays drawn near and in the middle, all trees together
 const NEAR_CAST = 6, FAR_CAST = 7; // layers only the sun's cameras see
 /** the far pictures: eight from the side, four from above, and one's size */
 const ROUND = 8, ABOVE = 4, COLS = ROUND + ABOVE, CW = 96, CH = 144, TILT = 0.72, SS = 2, PAD = 1.10;
 
 /** The light a leaf lets through, on top of what it sends back. */
 class LeafLight extends THREE.PhysicalLightingModel {
-  constructor(private readonly glow: N) { super(); }
+  constructor(private readonly own: N, private readonly glow: N, private readonly gloss: N) { super(); }
   override direct(data: N, builder: N): void {
-    (super.direct as (d: N, b: N) => void)(data, builder);
+    void builder;
     const { lightDirection, lightColor, reflectedLight } = data;
+    reflectedLight.directDiffuse.addAssign(lightColor.mul(clamp(dot(normalView, lightDirection), 0, 1)).mul(this.own).mul(1 / Math.PI));
+    // a leaf's wax, held low: these normals are the crown's more than the leaf's
+    const half = normalize(lightDirection.add(positionViewDirection)), shine = pow(clamp(dot(normalView, half), 0, 1), 18).mul(this.gloss).mul(0.030);
+    reflectedLight.directSpecular.addAssign(lightColor.mul(shine).mul(clamp(dot(normalView, lightDirection).mul(3), 0, 1)));
     const from = dot(normalView, lightDirection), toward = clamp(dot(positionViewDirection, lightDirection.negate()), 0, 1);
-    const behind = clamp(from.mul(-0.55).add(0.38), 0, 1).mul(0.55).add(pow(toward, 6).mul(1.7));
+    const behind = clamp(from.mul(-0.6).add(0.3), 0, 1).mul(0.40).add(pow(toward, 5).mul(0.8));
     reflectedLight.directDiffuse.addAssign(lightColor.mul(this.glow).mul(behind).mul(1 / Math.PI));
   }
 }
@@ -62,7 +66,7 @@ export class Trees {
   readonly group = new THREE.Group();
   count = 0;
   /** how far a middling tree keeps all its leaves, and how far it stays a tree and not a picture of one, metres */
-  reach: [number, number] = [30, 140];
+  reach: [number, number] = [36, 140];
   private data!: Float32Array; // x y z h  crown(-mirrored) slot seed spin  r g b crowd
   private facing!: Float32Array; // per tree: its species' spray count, its size, how far it stays a tree
   private tex!: THREE.DataTexture;
@@ -107,7 +111,8 @@ export class Trees {
       d[k] = rec.xyz[i * 3]; d[k + 1] = rec.xyz[i * 3 + 1]; d[k + 2] = rec.xyz[i * 3 + 2]; d[k + 3] = h;
       d[k + 4] = rnd() < 0.5 ? -r : r; d[k + 5] = slot[sp.id] * VARS + (s % VARS); d[k + 6] = rnd(); d[k + 7] = rnd() * 6.283;
       // half its kind's own green, half what the satellite saw there
-      for (let c = 0; c < 3; c++) d[k + 8 + c] = sp.leaf[c] * Math.min(1.5, Math.max(0.65, rec.rgb[i * 3 + c] / usual[c])) ** 0.5 * light * (1 + warm * [1, 0.15, -0.6][c]);
+      const grey = (sp.leaf[0] + sp.leaf[1] * 2 + sp.leaf[2]) / 4;
+      for (let c = 0; c < 3; c++) d[k + 8 + c] = (sp.leaf[c] * 0.84 + grey * 0.16) * Math.min(1.5, Math.max(0.65, rec.rgb[i * 3 + c] / usual[c])) ** 0.5 * light * (1 + warm * [1, 0.15, -0.6][c]);
       d[k + 11] = crowd[i];
       f[i * 3] = sp.cards; f[i * 3 + 1] = size(h, r); f[i * 3 + 2] = stays(h);
     }
@@ -197,10 +202,10 @@ export class Trees {
   private dress(m: THREE.MeshStandardNodeMaterial, col: N, leaf: N, occ: N, gloss: N, through: N): void {
     m.colorNode = vec4(col, 1);
     m.metalnessNode = float(0);
-    m.roughnessNode = mix(float(0.95), mix(float(0.85), float(0.50), gloss), leaf);
+    m.roughnessNode = float(0.92);
     m.aoNode = occ;
-    const glow = col.mul(vec3(1.35, 1.40, 0.45)).mul(through).mul(leaf);
-    m.setupLightingModel = () => new LeafLight(glow) as never;
+    const glow = col.mul(vec3(1.35, 1.40, 0.45)).mul(through).mul(leaf).mul(smoothstep(0.12, 0.75, occ));
+    m.setupLightingModel = () => new LeafLight(col, glow, gloss.mul(leaf)) as never;
   }
 
   /** Dissolve into the picture over the last tenth of a tree's reach. */

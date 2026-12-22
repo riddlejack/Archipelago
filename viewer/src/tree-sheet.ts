@@ -93,10 +93,13 @@ export function leafSheet(size = 384): THREE.DataTexture {
       tw.leaves.push([x, y, a, 1.05]);
     };
     const twig = (depth = r()): Twig => { const t = { depth, tx: (r() - 0.5) * 1.1, ty: (r() - 0.5) * 1.1, leaves: [], wood: [] }; all.push(t); return t; };
-    run(twig(0.6), 0, 0, -Math.PI / 2, 318, 6, 0.55, 2);
+    const stem = twig(0.6);
+    run(stem, 0, 0, -Math.PI / 2, 300, 6, 0.55, 0);
+    const on = stem.wood;
     for (let k = 0; k < p.twigs; k++) {
       const t = 0.10 + 0.76 * ((k + 0.6 * r()) / p.twigs), s = k % 2 ? 1 : -1, L = 384 * p.reach * (Math.sin(Math.PI * (0.25 + 0.55 * t)) * 0.95 + 0.05) * (0.55 + 0.6 * r());
-      run(twig(), 0, -318 * t, -Math.PI / 2 + s * (p.angle + (r() - 0.5) * 0.35) * (1 - 0.30 * t), L, 3.4, 0.30, p.sub);
+      const q = on[Math.min(on.length - 1, Math.floor(t * on.length))];
+      run(twig(), q[0], q[1], -Math.PI / 2 + s * (p.angle + (r() - 0.5) * 0.35) * (1 - 0.30 * t), L, 3.4, 0.30, p.sub);
     }
     all.sort((a, b) => a.depth - b.depth);
     for (const t of all) {
