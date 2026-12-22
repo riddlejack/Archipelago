@@ -8,11 +8,11 @@ from scipy import ndimage
 from .raster import Grid
 
 # The viewer's species, by look rather than by botany: each stands for whatever grows to that shape (viewer/src/tree-grow.ts).
-NAMES = ("oak", "spruce", "palm", "cypress", "shrub", "cottonwood", "aspen", "pine", "umbrella", "olive", "eucalyptus", "tropical", "willow", "dry")
-(OAK, SPRUCE, PALM, CYPRESS, SHRUB, COTTONWOOD, ASPEN, PINE, UMBRELLA, OLIVE, EUCALYPTUS, TROPICAL, WILLOW, DRY) = range(14)
+NAMES = ("oak", "spruce", "palm", "cypress", "shrub", "cottonwood", "aspen", "pine", "umbrella", "olive", "eucalyptus", "tropical", "willow", "dry", "juniper")
+(OAK, SPRUCE, PALM, CYPRESS, SHRUB, COTTONWOOD, ASPEN, PINE, UMBRELLA, OLIVE, EUCALYPTUS, TROPICAL, WILLOW, DRY, JUNIPER) = range(15)
 # a grown one's height, its crown's radius as a share of that, and how dark it is from above (0 pale, 1 dark)
 SHAPE = np.array([(15, .36, .45), (20, .14, 1.0), (10, .27, .3), (12, .085, .9), (2.4, .5, .4), (20, .19, .30), (13, .15, .2), (18, .18, .75), (15, .32, .7), (5.5, .42, .2), (22, .20, .5), (22, .27, .6),
-                  (3.8, .48, .3), (1.6, .6, .3)])
+                  (3.8, .48, .3), (1.6, .6, .3), (4.6, .42, .7)])
 
 
 def from_canopy(grid: Grid, height: np.ndarray, mask: np.ndarray, min_h: float = 2.6) -> np.ndarray:
@@ -161,7 +161,7 @@ def flora(lat: float, lon: float, elev: float, cc: str | None, wooded: float) ->
         coast = elev < 60
         if dry > 0.8:
             return dict(land=_mix(olive=.6, oak=.2, palm=.2), river=_mix(palm=.55, tropical=.3, willow=.15), town=_mix(palm=.6, olive=.2, tropical=.2), low="dry", tall=.6)
-        return dict(land=_mix(tropical=.88 if not coast else .68, palm=.12 if not coast else .32), river=_mix(tropical=.7, palm=.3), town=_mix(palm=.45, tropical=.55), low="shrub", tall=1)
+        return dict(land=_mix(tropical=.88 if not coast else .68, palm=.07 if not coast else .32), river=_mix(tropical=.7, palm=.3), town=_mix(palm=.45, tropical=.55), low="shrub", tall=1)
     if med:
         cold = float(np.clip((a - 43) / 5, 0, 1))  # up the hill the olives stop and oaks and pines go on
         k = 1 - cold
@@ -178,7 +178,9 @@ def flora(lat: float, lon: float, elev: float, cc: str | None, wooded: float) ->
         # dry country with cold winters: needles on the slopes, cottonwood and willow along the rivers, little between
         high = float(np.clip((a - 50) / 12, 0, 1))
         wet = (1.0 if lat > 42 and lon < -121 else float(np.clip((wooded - 0.5) / 0.3, 0, 1))) if west and lon < -115 else 0
-        return dict(land=_mix(pine=.62 - .27 * high, spruce=.18 + .42 * max(high, wet), aspen=.03 + .10 * high, oak=.10 * (1 - high) + .001, dry=.04), river=_mix(cottonwood=.70, willow=.12, aspen=.06, spruce=.02 + .12 * high, pine=.02),
+        warm = (1 - wet) * float(np.clip((49 - a) / 5, 0, 1)) if west else .4 * (1 - high)  # the low hot side is juniper and small pines, with no spruce
+        return dict(land=_mix(pine=(.62 - .27 * high) * (1 - .45 * warm), spruce=(.18 + .42 * max(high, wet)) * (1 - warm) + .001, aspen=(.03 + .10 * high) * (1 - warm) + .001, oak=.10 * (1 - high) + .001, juniper=.50 * warm + .03, dry=.04),
+                    river=_mix(cottonwood=.70, willow=.12, aspen=.01 + .06 * high, spruce=.001 + .14 * high, pine=.02),
                     town=_mix(cottonwood=.35, oak=.25 * (1 - high) + .02, spruce=.25, pine=.13, aspen=.1), low="dry", tall=.95)
     if a < 57:
         fir = float(np.clip((a - 47) / 10, 0, 1))  # oakwood giving way to needles northward and uphill
@@ -269,10 +271,10 @@ def gaps(T: np.ndarray, grid: Grid, height: np.ndarray, mask: np.ndarray, rng) -
     have = cover(T, grid)
     for least in (2.2, 1.6, 1.15):
         left = mask & ~have
-        d = ndimage.distance_transform_edt(left) * grid.cell + rng.random(left.shape) * .05
+        d = np.minimum(ndimage.distance_transform_edt(left) * grid.cell, 3) + rng.random(left.shape) * .2  # a canopy seen without its tops is one wide gap
         r, c = np.nonzero(left & (d >= least) & (d >= ndimage.maximum_filter(d, max(3, int(4.4 / grid.cell) | 1))))
-        if len(r) < 8:
-            break
+        if not len(r):
+            continue
         h = height[r, c] * rng.uniform(.70, 1.0, len(r))
         x = (c + rng.random(len(c))) * grid.cell - grid.half + grid.cx
         z = (r + rng.random(len(r))) * grid.cell - grid.half + grid.cz

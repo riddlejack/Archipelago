@@ -595,7 +595,7 @@ def _trees(w: World):
             add(T, k)
             seen += len(T)
     rings = [(w.grids[r], h, share, trees.apart(w.grids[r], w.ground[r], np.where(share > .3, h, 0), float(w.height(0, 0)[0]) + 12)) for r, (h, share) in far.items()]
-    for r, T in zip(far, trees.spread(rings, 230000, rng) if rings else []):
+    for r, T in zip(far, trees.spread(rings, int(np.clip(290000 - sum(map(len, out)), 120000, 230000)), rng) if rings else []):
         if len(T):
             add(T, kinds(T, w.data["sats"][r], w.grids[r], 1))
         if r < 2 and scans[r] is not None:

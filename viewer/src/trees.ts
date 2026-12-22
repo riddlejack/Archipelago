@@ -305,14 +305,15 @@ export class Trees {
     // a pixel the whole spray is, so that it looks like many small leaves and never like one large one
     const at = st.mul(384 * SHEET), grain = this.grain(at).toVar(), tiny = smoothstep(1.2, 3.4, max(length(dFdx(at)), length(dFdy(at)))).toVar();
     m.maskNode = s.a.greaterThan(grain.sub(0.5).mul(max(min(fwidth(s.a), 0.8).mul(0.8), tiny.mul(0.86))).add(0.5));
-    const more = varying(this.at(slot.div(ROWS).mul(4).add(3)).x), thr = varying(this.at(slot.div(ROWS).mul(4).add(2)).w);
     const y = L.p.y.div(H), k = varying(vec4(L.occ, L.tone, this.crowded(c.w, y), y));
-    const nW = varying(this.turn(b, L.n)), uW = varying(this.turn(b, L.u)), vW = varying(this.turn(b, L.v));
+    // WebGPU carries sixteen things from corner to pixel, so odd numbers ride along in the fourth place
+    const nM = varying(vec4(this.turn(b, L.n), this.at(slot.div(ROWS).mul(4).add(3)).x)), uM = varying(vec4(this.turn(b, L.u), this.at(slot.div(ROWS).mul(4).add(2)).w)), vM = varying(vec4(this.turn(b, L.v), b.w)), own = varying(vec4(c.rgb, all.w));
+    const nW = nM.xyz, uW = uM.xyz, vW = vM.xyz, more = nM.w, thr = uM.w;
     const nm = s.gb.mul(2).sub(1.004), n = normalize(normalize(nW).add(uW.mul(nm.x).mul(0.75)).add(vW.mul(nm.y).mul(0.75)));
     m.normalNode = transformNormalToView(n);
     const leaf = smoothstep(0.17, 0.30, s.r);
-    const col = mix(vec3(0.070, 0.052, 0.036), varying(c.rgb).mul(hue(k.y)).mul(s.r.mul(1.25).add(0.22)).mul(k.y.mul(0.40).add(0.80)).mul(mix(float(1), grain.mul(0.9).add(0.55), tiny.mul(0.7))), leaf);
-    const snow = snowed(varying(b.w), normalize(nW).y.add(k.y.mul(0.5)).sub(0.35).sub(varying(all.w).mul(0.35)), k.x).toVar();
+    const col = mix(vec3(0.070, 0.052, 0.036), own.rgb.mul(hue(k.y)).mul(s.r.mul(1.25).add(0.22)).mul(k.y.mul(0.40).add(0.80)).mul(mix(float(1), grain.mul(0.9).add(0.55), tiny.mul(0.7))), leaf);
+    const snow = snowed(vM.w, normalize(nW).y.add(k.y.mul(0.5)).sub(0.35).sub(own.w.mul(0.35)), k.x).toVar();
     this.dress(m, mix(col, SNOW, snow), leaf, k.x.mul(k.z), more, thr.mul(oneMinus(snow)));
     return m;
   }
@@ -323,9 +324,9 @@ export class Trees {
     m.positionNode = this.place(sky, a, b, B.p, B.sway);
     if (caster) { m.colorNode = vec4(0, 0, 0, 1); return m; }
     const y = B.p.y.div(a.w), k = varying(vec3(B.occ, this.crowded(c.w, y), y));
-    const run = varying(B.run), skin = this.barkSkin(varying(b.y), run, k.z).toVar();
-    m.normalNode = this.rough(transformNormalToView(normalize(varying(this.turn(b, B.n)))), skin.a.mul(min(run.y.mul(0.07), 0.012)));
-    m.colorNode = vec4(mix(skin.rgb, SNOW, snowed(varying(b.w), normalize(varying(this.turn(b, B.n))).y.mul(1.6).sub(0.5), float(0.45))), 1);
+    const face = varying(vec4(this.turn(b, B.n), b.w)), run = varying(B.run), skin = this.barkSkin(varying(b.y), run, k.z).toVar();
+    m.normalNode = this.rough(transformNormalToView(normalize(face.xyz)), skin.a.mul(min(run.y.mul(0.07), 0.012)));
+    m.colorNode = vec4(mix(skin.rgb, SNOW, snowed(face.w, normalize(face.xyz).y.mul(1.6).sub(0.5), float(0.45))), 1);
     m.roughnessNode = float(0.93);
     m.metalnessNode = float(0);
     m.aoNode = k.x.mul(k.y);
@@ -451,22 +452,22 @@ export class Trees {
     const st = varying(see.st), s = page(st).toVar(), n4 = page(st.add(vec2(0.5, 0))), al = max(s.a, 0.02);
     // small copies average leaf with sky: ask less of them, so far crowns keep their fill
     const px = fwidth(st).mul(vec2(COLS * 2 * CW, this.present.length * ROWS * this.tall)), lod = clamp(log2(max(px.x, px.y)), 0, 5);
-    const fade = varying(oneMinus(this.dissolve(a, b))), grain = this.grain(st.mul(vec2(COLS * 2 * CW, this.present.length * ROWS * this.tall)));
+    const odd = varying(vec4(oneMinus(this.dissolve(a, b)), this.at(head.add(3)).z, positionGeometry.y.mul(0.5).add(0.5), this.at(head.add(3)).x)), fade = odd.x, grain = this.grain(st.mul(vec2(COLS * 2 * CW, this.present.length * ROWS * this.tall)));
     // bare twigs are thinner than a texel: as many grains as there is twig
-    const thin = varying(this.at(head.add(3)).z);
+    const thin = odd.y;
     m.maskNode = s.a.greaterThan(mix(mix(float(0.45), float(0.30), lod.div(4).min(1)).add(grain.sub(0.5).mul(min(fwidth(s.a), 0.6)).mul(0.8)), grain.mul(0.85).add(0.08), thin)).and(fade.greaterThan(grain.mul(0.98)));
-    const rgb = s.rgb.div(al), leaf = rgb.g, y = varying(positionGeometry.y.mul(0.5).add(0.5));
-    const light = varying(this.at(head.add(1))), dark = varying(this.at(head.add(2))), more = varying(this.at(head.add(3)).x);
-    const col = mix(light.rgb.mul(rgb.r), varying(c.rgb).mul(rgb.r.mul(2)), leaf);
-    const crowd = this.crowded(varying(c.w), y), occ = rgb.b;
-    const spin = varying(vec3(cos(b.w), sin(b.w), sign(b.x))), nt = n4.rgb.div(max(n4.a, 0.02)).mul(2).sub(1), nx = nt.x.mul(spin.z);
+    const rgb = s.rgb.div(al), leaf = rgb.g, y = odd.z;
+    const light = varying(this.at(head.add(1))), dark = varying(this.at(head.add(2)).w), more = odd.w, own = varying(vec4(c));
+    const col = mix(light.rgb.mul(rgb.r), own.rgb.mul(rgb.r.mul(2)), leaf);
+    const crowd = this.crowded(own.w, y), occ = rgb.b;
+    const spin = varying(vec4(cos(b.w), sin(b.w), sign(b.x), b.w)), nt = n4.rgb.div(max(n4.a, 0.02)).mul(2).sub(1), nx = nt.x.mul(spin.z);
     const nw = normalize(vec3(nx.mul(spin.x).sub(nt.z.mul(spin.y)), nt.y, nx.mul(spin.y).add(nt.z.mul(spin.x))));
     m.normalNode = transformNormalToView(nw);
-    const snow = snowed(varying(b.w), nw.y.add(rgb.r.mul(0.5)).sub(0.35).sub(thin.mul(0.35)), occ).toVar();
-    this.dress(m, mix(col, SNOW, snow), leaf, occ.mul(crowd), more.mul(0.5), dark.w.mul(oneMinus(snow)));
+    const snow = snowed(spin.w, nw.y.add(rgb.r.mul(0.5)).sub(0.35).sub(thin.mul(0.35)), occ).toVar();
+    this.dress(m, mix(col, SNOW, snow), leaf, occ.mul(crowd), more.mul(0.5), dark.mul(oneMinus(snow)));
     // a flat picture can't shade itself: sprays that see little sky see little sun, more so on the side turned from it
-    const self = smoothstep(0.15, 0.68, occ.add(dot(nw, vec3(sky.sunDir)).mul(0.30))).mul(mix(float(0.45), float(1), leaf)).mul(mix(float(1), crowd, 0.5)).mul(varying(mix(float(0.50), float(0.84), smoothstep(0.2, 0.55, dark.w)))); // needles shade each other more than broad leaves do
-    const thinly = varying(dark.w).mul(0.42).mul(smoothstep(0.20, 0.60, occ)); // some sun comes through broad leaves all the same
+    const self = smoothstep(0.15, 0.68, occ.add(dot(nw, vec3(sky.sunDir)).mul(0.30))).mul(mix(float(0.45), float(1), leaf)).mul(mix(float(1), crowd, 0.5)).mul(mix(float(0.50), float(0.84), smoothstep(0.2, 0.55, dark))); // needles shade each other more than broad leaves do
+    const thinly = dark.mul(0.42).mul(smoothstep(0.20, 0.60, occ)); // some sun comes through broad leaves all the same
     m.receivedShadowNode = ((shade: N) => shade.mul(max(self, thinly))) as never;
     m.receivedShadowPositionNode = positionWorld.add(vec3(sky.sunDir).mul(varying(abs(b.x)).mul(1.3)));
     m.shadowSide = THREE.DoubleSide;
@@ -619,7 +620,7 @@ function part(t: Records, most: number): Records {
     if (inGroves(i, p)) return Math.max(1, Math.min(few - 1, Math.round((p * 0.72 / (crown(i) * stand(SPECIES[t.kind[i]]).wide * 1.6)) ** 2)));
     return Math.max(1, Math.min(few, Math.round((p / (2.3 * crown(i))) ** 2)));
   };
-  for (; ; few--) { sum = 0; for (let i = 0; i < t.n; i++) sum += share(i); if (sum <= most || few < 3) break; }
+  for (; ; few--) { sum = 0; for (let i = 0; i < t.n; i++) sum += share(i); if (sum <= most || few < 2) break; }
   const head = new Int32Array(BINS).fill(-1), next = new Int32Array(t.n), out = blank(sum), r = mulberry(21);
   for (let i = 0; i < t.n; i++) { const b = bin(t.xyz[i * 3], t.xyz[i * 3 + 2], S); next[i] = head[b]; head[b] = i; }
   let o = 0;

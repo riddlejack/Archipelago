@@ -473,6 +473,8 @@ def add_buildings(g: Glb, b: Bundle, root: int):
 # ------------------------------------------------------------------------------------------------ trees
 
 BROAD, CONIFER, PALM, CYPRESS, SHRUB, BARE = range(6)
+# trees.NAMES as the nearest of these
+LIKE = np.array([BROAD, CONIFER, PALM, CYPRESS, SHRUB, BROAD, BROAD, CONIFER, BROAD, BROAD, BROAD, BROAD, SHRUB, SHRUB, SHRUB])
 
 
 def _leaves(kind: int, seed: int, n: int = 256) -> Image.Image:
@@ -616,7 +618,7 @@ def add_trees(g: Glb, b: Bundle, root: int, eyes: np.ndarray, detail: float):
         return
     rec = np.frombuffer(gzip.decompress(b.files[t["file"]]), dtype=[("p", "<f4", 3), ("a", "u1", 4), ("c", "u1", 4)])
     pos, h, crown = rec["p"].astype(float), rec["a"][:, 0] / 3.0, rec["a"][:, 1] / 20.0
-    kind, spin = np.minimum(rec["a"][:, 2], 4), rec["a"][:, 3]
+    kind, spin = LIKE[np.minimum(rec["a"][:, 2], len(LIKE) - 1)], rec["a"][:, 3]
     c = rec["c"][:, :3] / 255.0
     lin = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
     # the pictures average well under white; lift the colour so that leaves come out as measured
