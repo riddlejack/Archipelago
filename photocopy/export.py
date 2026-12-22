@@ -20,7 +20,7 @@ from html import escape
 from pathlib import Path
 
 PLACE = ("coarse", "exact", "hidden")
-DIST = Path(__file__).parent.parent / "viewer" / "dist"
+DIST = Path(__file__).parent / "web"
 MIME = {".webp": "image/webp", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".json": "application/json", ".svg": "image/svg+xml",
         ".woff2": "font/woff2", ".mp3": "audio/mpeg", ".wasm": "application/wasm"}
 
@@ -285,7 +285,7 @@ def _inline_viewer(dist: Path) -> tuple[str, str, str, dict[str, bytes]]:
     rest = {}
     for f in sorted(dist.rglob("*")):
         n = f.relative_to(dist).as_posix()
-        if f.is_file() and n not in used and f.suffix not in (".map", ".css"):
+        if f.is_file() and n not in used and f.suffix not in (".map", ".css") and not n.startswith("atlas/"):
             rest[n] = f.read_bytes()
     head = re.search(r"<head>(.*?)</head>", page, re.S)[1]
     body = re.search(r"<body[^>]*>(.*?)</body>", page, re.S)[1]
