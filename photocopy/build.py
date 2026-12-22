@@ -18,7 +18,7 @@ from scipy import ndimage
 from . import __version__, geo, net, plants, surface, trees, water
 from . import buildings as B
 from .raster import Grid
-from .sources import dem, imagery, lidar, overture, weather
+from .sources import aurora, dem, imagery, lidar, overture, weather
 
 BUNDLE = 1
 
@@ -242,6 +242,13 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     except net.Unavailable as e:
         w.data["weather"] = None
         w.note("sky and wind", "invented", "", "fair weather assumed: " + str(e))
+    if aurora.latitude(lat, lon) > 45:  # nearer the equator it is hardly ever seen
+        try:
+            w.data["kp"] = aurora.kp(when)
+            w.credits["kp"] = aurora.CREDIT
+            w.note("aurora", "inferred", "Kp index, GFZ Potsdam", f"Kp {w.data['kp']:.1f} says where it can be seen on a dark night; its folds are made up")
+        except net.Unavailable as e:
+            w.note("aurora", "invented", "", "on a dark night, what a quiet one brings at this latitude: " + str(e))
     return w
 
 
