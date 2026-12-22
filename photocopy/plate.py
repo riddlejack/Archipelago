@@ -39,7 +39,7 @@ def draw(world, image: Image.Image, at=(0.0, 0.0), bearing: float | None = None,
     lo = 0.0 if bearing is None else bearing - span / 2
     px = W / span
     pos = np.array([at[0], float(world.height(*at)[0]) + eye, at[1]])
-    near, far = (sight.fan(world, pos, lo, lo + span, span / W, start=s) for s in (1.5, 90))
+    near, far = (sight.fan(world, pos, lo, lo + span, span / W, start=s) for s in (1.5, sight.FAR))
     scale = max(px, min(4 * px, 420 / max(float(np.ptp(far.skyline)) + 6, 8)))
     height = 620
     mid = float(np.median(far.skyline))
@@ -70,7 +70,7 @@ def draw(world, image: Image.Image, at=(0.0, 0.0), bearing: float | None = None,
             continue
         e = math.degrees(math.atan2(v[1], dist))
         i = min(W - 1, int(x))
-        if e < float(far.skyline[min(i, len(far.skyline) - 1)]) - 1.5 and dist > 90:
+        if e < float(far.skyline[min(i, len(far.skyline) - 1)]) - 1.5 and dist > sight.FAR:
             continue
         seen.append((dist, x, float(row(e)), n["name"]))
     for dist, x, y, name in sorted(seen, key=lambda s: s[0] if s[0] < 3000 else 3000 + s[2])[:26]:

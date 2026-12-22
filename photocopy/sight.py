@@ -10,6 +10,7 @@ import numpy as np
 
 from . import surface
 
+FAR = 400.0  # metres: what a person would call the skyline starts beyond the houses across the street
 KINDS = ("skyline", "ridge", "shore", "road", "corner", "eave")
 
 
