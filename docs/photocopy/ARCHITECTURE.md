@@ -43,7 +43,7 @@ three's shader nodes without types: add names there when you need them.
 | `sky.ts`, `atmosphere.ts` | sun, sky, cloud, stars, air, exposure. Light is in scene units with the sun above the air at 20 |
 | `terrain.ts` | ground rings and their material |
 | `facade.ts` | buildings: one mesh, one shader, sixteen facts a building |
-| `trees.ts` | grown trees near, pictures of them far |
+| `trees.ts` | grown trees near, pictures of them far, and past a kilometre or so pictures of whole groves; each record says how far it stands from the next (`c[3]`: metres, plus 128 where snow lies under it) |
 | `plants.ts` | brush, flowers and reeds near the eye. `plant-grow.ts` grows them, `plant-sward.ts` is grass and stones, `plant-turf.ts` the mat under them, `plant-ground.ts` what the ground says (`freshWater` is the one place that knows where water is) |
 | `water.ts`, `water-waves.ts` | water: one copy of the frame, seen through it and mirrored in it; swell and surf on the sea |
 | `finish.ts` | ambient occlusion, bounced light, contact shadow, local exposure |

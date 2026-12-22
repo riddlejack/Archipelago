@@ -503,10 +503,14 @@ def _trees(w: World):
     g0, g1 = w.grids[0], w.grids[1]
     scans, covers = w.data["scans"], w.data["covers"]
     land = np.isin(covers[1], (10, 20, 30, 60)) if covers[1] is not None else None
-    fl = trees.flora(w.frame.lat, w.frame.lon, w.origin_elevation, w.place.get("cc"), float((covers[1][land] == 10).mean()) if land is not None and land.sum() > 1000 else 0.4)
+    wooded = float((covers[1][land] == 10).mean()) if land is not None and land.sum() > 1000 else 0.4
+    fl = trees.flora(w.frame.lat, w.frame.lon, w.origin_elevation, w.place.get("cc"), wooded)
     foot = [(p, 1) for p, _, _ in w.data.get("footprints", [])]
     built = [surface.rasterize([(p.buffer(0.8 if r == 0 else 0), v) for p, v in foot], g, all_touched=r == 0) > 0 for r, g in enumerate(w.grids[:2])]
-    out = []  # x, z, height, crown, kind
+    out = []  # x, z, height, crown, kind, and for far ones how far they stand from the next
+
+    def add(T, k):
+        out.append(np.column_stack([T[:, :4], k, T[:, 4] if T.shape[1] > 4 else np.zeros(len(T))]).astype(np.float32))
 
     # ground that running water feeds: not far from it, less so for a stream than a river, and not far above it
     wets, shore = [], None  # shore: the low ground of the near ring that high water reaches, where willow scrub stands
@@ -527,9 +531,10 @@ def _trees(w: World):
 
     def kinds(T, sat, g, seen):
         dark = None if sat is None else np.clip(1.5 - np.stack([g.sample(sat[..., b], T[:, 0], T[:, 1]) for b in range(3)], -1).sum(-1) / 0.16, 0, 1)
-        return trees.species(T, fl, watered(T), np.clip(g1.sample(houses, T[:, 0], T[:, 1], 0) * 6, 0, 1), dark, rng, seen)
+        up = trees.floras(w.frame.lat, w.frame.lon, w.origin_elevation + w.height(T[:, 0], T[:, 1]), w.place.get("cc"), wooded)
+        return trees.species(T, up, watered(T), np.clip(g1.sample(houses, T[:, 0], T[:, 1], 0) * 6, 0, 1), dark, rng, seen)
 
-    measured = 0
+    measured, far = 0, {}
     for r, g in enumerate((g0, g1)):
         s = scans[r]
         if s is None:
@@ -540,31 +545,29 @@ def _trees(w: World):
             mask = ndimage.binary_opening(mask, iterations=1)
         else:
             mask &= (covers[1] == 10) | (h > 4) if covers[1] is not None else True
-        T = trees.from_canopy(g, h, mask, 2.6) if r == 0 else trees.spread(g, h, mask, rng, 90000)
-        if r == 1:
-            T = T[~g0.contains(T[:, 0], T[:, 1])]
+        if r:
+            far[r] = h, np.where(g0.contains(*g.centres()), 0, mask).astype(np.float32)
+            continue
+        T = trees.from_canopy(g, h, mask, 2.6)
         measured += len(T)
         if len(T):
-            k = kinds(T, w.data["sats"][r], g, 2 - r)
-            if r == 0:
-                # the crowns as drawn must cover what the laser saw covered; small holes in a crown are the laser's, not the wood's
-                over = ndimage.maximum_filter(h, 3) * ndimage.binary_closing(mask, np.ones((3, 3)))
-                T, k = trees.several(T, k, g, over, rng)
-                more = trees.gaps(T, g, over, (over > 2.6) & ~built[r], rng)
-                if len(more):
-                    T, k = np.vstack([T, more]), np.concatenate([k, kinds(more, w.data["sats"][r], g, 1)])
-                if shore is not None:
-                    low = trees.scrub(g, np.where(built[r], 0, h), s.veg, shore, rng)
-                    T, k = np.vstack([T, low]), np.concatenate([k, np.full(len(low), trees.WILLOW)])
-            out.append(np.column_stack([T, k]))
-    if measured:
-        w.note("trees", "surveyed", "USGS LiDAR", f"{measured:,} with their own place, height and crown; species is inferred")
+            k = kinds(T, w.data["sats"][r], g, 2)
+            # the crowns as drawn must cover what the laser saw covered; small holes in a crown are the laser's, not the wood's
+            over = ndimage.maximum_filter(h, 3) * ndimage.binary_closing(mask, np.ones((3, 3)))
+            T, k = trees.several(T, k, g, over, rng)
+            more = trees.gaps(T, g, over, (over > 2.6) & ~built[r], rng)
+            if len(more):
+                T, k = np.vstack([T, more]), np.concatenate([k, kinds(more, w.data["sats"][r], g, 1)])
+            if shore is not None:
+                low = trees.scrub(g, np.where(built[r], 0, h), s.veg, shore, rng)
+                T, k = np.vstack([T, low]), np.concatenate([k, np.full(len(low), trees.WILLOW)])
+            add(T, k)
     if scans[0] is None:
         pts = [f for f in w.data["near"].get("land", []) if f.props.get("subtype") == "tree" and f.geom.geom_type == "Point"]
         if pts:
             xy = np.array([(f.geom.x, f.geom.y) for f in pts])
             k = kinds(xy, None, g0, 0)
-            out.append(np.column_stack([xy, *trees.full_size(k, fl, rng), k]))
+            add(np.column_stack([xy, *trees.full_size(k, fl, rng)]), k)
             w.note("street trees", "mapped", "Overture Maps", f"{len(xy):,}; species and heights are inferred")
     # woods beyond the scan, as tall as the canopy map says
     seen, leaves = 0, w.data.get("canopy") or [None] * 3
@@ -579,27 +582,33 @@ def _trees(w: World):
             share = np.where(faces[r], 0, share)
         if r:
             share = np.where(w.grids[r - 1].contains(*g.centres()), 0, share)
-        if r == 0:
-            T = trees.from_canopy(g, h, share > 0, 2.6)
-        else:
-            if r == 2:
-                share = np.where(np.hypot(*g.centres()) > 10000, 0, share)
-            T = trees.spread(g, h, share, rng, (0, 100000, 130000)[r], (0, 1, 2)[r])
-        if not len(T):
+        if r:
+            far[r] = h, np.where(np.hypot(*g.centres()) > 10000, 0, share)
             continue
-        k = kinds(T, w.data["sats"][r], g, 1)
-        if r == 0:
+        T = trees.from_canopy(g, h, share > 0, 2.6)
+        if len(T):
+            k = kinds(T, w.data["sats"][r], g, 1)
             T, k = trees.several(T, k, g, h, rng)
             more = trees.gaps(T, g, h, share > 0, rng)
             if len(more):
                 T, k = np.vstack([T, more]), np.concatenate([k, kinds(more, w.data["sats"][r], g, 1)])
-        out.append(np.column_stack([T, k]))
-        seen += len(T)
+            add(T, k)
+            seen += len(T)
+    rings = [(w.grids[r], h, share, trees.apart(w.grids[r], w.ground[r], np.where(share > .3, h, 0), float(w.height(0, 0)[0]) + 12)) for r, (h, share) in far.items()]
+    for r, T in zip(far, trees.spread(rings, int(np.clip(290000 - sum(map(len, out)), 120000, 230000)), rng) if rings else []):
+        if len(T):
+            add(T, kinds(T, w.data["sats"][r], w.grids[r], 1))
+        if r < 2 and scans[r] is not None:
+            measured += len(T)
+        else:
+            seen += len(T)
+    if measured:
+        w.note("trees", "surveyed", "USGS LiDAR", f"{measured:,} with their own place, height and crown; species is inferred")
     if seen:
         w.note("woodland", "surveyed", canopy.CREDIT[0], f"{seen:,} trees where the canopy map has them, as tall as it says; species is inferred")
     low = _maquis(w, built, fl, rng)
     if len(low):
-        out.append(low)
+        add(low[:, :4], low[:, 4])
         w.note("scrub", "inferred", "", f"{len(low):,} bushes taller than a person's waist, thicker where the satellite saw darker, greener ground")
     # woods beyond the scan, from land cover
     invented = 0
@@ -637,12 +646,12 @@ def _trees(w: World):
         shrub = g.sample((c == 20).astype(np.float32), P[:, 0], P[:, 1], 0) > 0.5
         k = np.where(shrub, trees.NAMES.index(fl["low"]), kinds(P, w.data["sats"][r], g, 0))
         h, cr = trees.full_size(k, fl, rng, np.where(shrub, 0, P[:, 2] * g.sample(steep.astype(np.float32), P[:, 0], P[:, 1], 1)) if r else None)
-        out.append(np.column_stack([P[:, :2], h, cr, k]))
+        add(np.column_stack([P[:, :2], h, cr, np.where(shrub, 0, np.sqrt(P[:, 2])) if r else np.zeros(len(P))]), k)
         invented += len(P)
     if invented:
         w.note("woodland", "inferred", "ESA WorldCover", f"{invented:,} trees scattered where the satellite saw forest; species and heights are inferred")
     if not out:
-        w.data["trees"] = np.zeros((0, 9), np.float32)
+        w.data["trees"] = np.zeros((0, 11), np.float32)
         return
     T = np.vstack(out).astype(np.float32)
     N = T[g0.contains(T[:, 0], T[:, 1])]
@@ -651,9 +660,18 @@ def _trees(w: World):
         r, c = (np.clip(np.rint(v).astype(int), 0, g0.n - 1) for v in g0.rc(U[:, 0], U[:, 1]))
         ground = w.data["classes"][0][::2, ::2][r, c]
         ok = ~built[0][r, c] & ~np.isin(ground, (surface.ASPHALT, surface.PAVING, surface.BED, surface.SNOW, surface.PITCH))
-        T = np.vstack([T, np.column_stack([U, k])[ok]]).astype(np.float32)
+        T = np.vstack([T, np.column_stack([U, k, np.zeros(len(U))])[ok]]).astype(np.float32)
         w.note("undergrowth", "invented", "", f"{int(ok.sum()):,} saplings and tall shrubs under the near trees, where no survey sees")
     y = w.height(T[:, 0], T[:, 1])
+    snow = np.zeros(len(T), bool)
+    for r, g in reversed(list(enumerate(w.grids))):
+        m = g.contains(T[:, 0], T[:, 1])
+        k = w.data["classes"][r]
+        i, j = (np.clip(np.rint(v).astype(int), 0, g.n - 1) for v in g.rc(T[m, 0], T[m, 1]))
+        snow[m] = (k[::2, ::2] if r == 0 else k)[i, j] == surface.SNOW
+        if r:  # a grove on a slope is let into it, so that its lower side does not hang
+            gz, gx = np.gradient(w.ground[r], g.cell)
+            y[m] -= np.minimum(T[m, 2] * .25, np.hypot(gx, gz)[i, j] * T[m, 5] * .28)
     # leaf colour from the satellite where it saw mostly trees
     col = np.tile(np.array([.050, .072, .024], np.float32), (len(T), 1))
     for r, g in enumerate(w.grids):
@@ -667,7 +685,7 @@ def _trees(w: World):
         green = np.clip((q[:, 1] - np.maximum(q[:, 0], q[:, 2])) / 0.02, 0, 1)[:, None]
         q = np.clip(q, 0.01, 0.14)
         col[m] = col[m] * (1 - 0.65 * green) + q * 0.65 * green
-    w.data["trees"] = np.column_stack([T[:, 0], y, T[:, 1], T[:, 2:], col]).astype(np.float32)
+    w.data["trees"] = np.column_stack([T[:, 0], y, T[:, 1], T[:, 2:5], col, T[:, 5], snow]).astype(np.float32)
 
 
 def _tops(w: World):
