@@ -13,7 +13,7 @@ type N = any;
 const R = Math.PI / 180;
 
 /** Side of the aurora's picture of the whole sky, and how many frames one round of drawing it takes. */
-const SIDE = 512, ROUND = 4;
+const SIDE = 512, ROUND = 16;
 /** How many places along a ray are asked for aurora, between LOW and HIGH kilometres up. */
 const STEPS = 44, LOW = 94, HIGH = 330;
 
@@ -237,6 +237,6 @@ export class Night {
     if (!this.shows || this.held) return;
     const i = this.at++ % ROUND;
     if (i === 0) this.clock.value = performance.now() / 1000;
-    this.draw((i % 2) / 2, (i >> 1) / 2, 0.5);
+    this.draw((i % 4) / 4, (i >> 2) / 4, 0.25);
   }
 }
