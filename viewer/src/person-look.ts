@@ -8,6 +8,7 @@ import {
   textureLoad, transformNormalToView, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
 import { HAIR_NAMES, HATS, OUTFITS, OUTFIT_NAMES, PROPS, SHOES, TEX_W, Part, Set } from './person-body';
+import { HIP_X } from './person-gait';
 import { mulberry, noiseTexture } from './noise';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -84,7 +85,7 @@ export function person(seed: number, warm: number, wish: Wish = {}): Person {
   const topHex = child && rc < 0.75 ? loud : top === Top.TEE ? pick(TEE) : top === Top.SHIRT ? pick(SHIRT) : top === Top.KNIT ? pick(KNIT) : top === Top.SUIT ? pick(JACKET) : top === Top.DRESS ? pick(DRESS) : top === Top.COAT ? pick(f ? COAT_F : COAT_M) : rc > 0.92 ? pick(BRIGHT) : pick(PARKA);
   const rp = r(), pattern = top === Top.TEE ? (rp < 0.16 ? Pattern.STRIPES : rp < (child ? 0.6 : 0.32) ? Pattern.PRINT : 0) : top === Top.SHIRT ? (rp < 0.25 ? Pattern.CHECK : rp < 0.42 ? Pattern.STRIPES : 0) : top === Top.DRESS ? (rp < 0.62 ? Pattern.FLOWERS : 0) : top === Top.SUIT ? (rp < 0.35 ? Pattern.TIE : 0) : top === Top.COAT || top === Top.ZIP ? (rp < (O.quilt ? 0.25 : 0.5) && O.collar !== 'scarf' ? Pattern.OPEN : 0) : 0;
   const inner = top === Top.SUIT ? pick(SHIRT) : r() < 0.5 ? pick(KNIT) : pick(TEE), accent = top === Top.SUIT ? pick(TIE) : top === Top.DRESS ? 0xe8e0d2 : O.collar === 'scarf' ? pick([...KNIT, ...BRIGHT]) : pick([0xeae8e2, 0x1b1b1d, 0x9a3a32, 0x2f4b7c, 0xc9a545, 0x5f7a58]);
-  const rk = r(), smart = top === Top.SUIT || (top === Top.COAT && rk < 0.6), shoe = child ? 'sneaker' : f && (top === Top.DRESS || O.skirt) ? (rk < 0.6 ? 'flat' : 'sneaker') : warm < 0.35 && rk < 0.55 ? 'boot' : smart ? 'leather' : rk < 0.75 ? 'sneaker' : f ? (warm > 0.6 ? 'flat' : 'boot') : 'leather';
+  const rk = r(), smart = top === Top.SUIT || (top === Top.COAT && rk < 0.6), shoe = child ? 'sneaker' : f && (top === Top.DRESS || O.skirt) ? (rk < 0.6 ? 'flat' : 'sneaker') : warm < 0.35 && rk < 0.55 && O.legEase[2] < 0.023 ? 'boot' : smart ? 'leather' : rk < 0.75 ? 'sneaker' : f ? (warm > 0.6 || O.legEase[2] > 0.022 ? 'flat' : 'boot') : 'leather';
   const shoeHex = shoe === 'sneaker' ? pick(CANVAS) : pick(LEATHER), sole = shoe === 'sneaker' ? 0xdcd9d1 : 0x171614;
   const bare = !O.leg || short, tights = bare && f && !short && (warm < 0.6 || r() < 0.15) ? pack(pick(TIGHT)) : -1, socks = r() < 0.6 ? 0xe2e0da : 0x232326;
 
@@ -182,9 +183,11 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     const shape = (k: number) => textureLoad(T.shapes, ivec2(tx.add(k), ty), int(0));
     const s0 = shape(0).toVar(), s1 = shape(1).toVar(), s2 = shape(2).toVar(), s3 = shape(3).toVar();
     const p = s0.xyz.add(s2.xyz.mul(l1.z)).toVar(), n = s1.xyz.toVar();
-    // a strap lies on whatever is worn under it
     // hair lies flat under a hat
-    If(at.w.equal(Part.HAIR).and(l0.w.greaterThan(0.5)), () => { p.assign(p.sub(vec3(0, 1.63, -0.012)).mul(mix(float(1), float(0.87), smoothstep(1.640, 1.69, p.y))).add(vec3(0, 1.63, -0.012))); });
+    If(at.w.equal(Part.HAIR).and(l0.w.greaterThan(0.5)), () => { p.assign(p.sub(vec3(0, 1.63, -0.012)).mul(mix(float(1), float(0.86), smoothstep(1.585, 1.63, p.y))).add(vec3(0, 1.63, -0.012))); });
+    // trousers go into boots
+    If(at.w.equal(Part.PANTS).and(l1.x.sub(2).mul(l1.x.sub(6)).equal(0)), () => { const axis = vec2(p.x.sign().mul(HIP_X), 0); p.xz.assign(mix(p.xz, axis, smoothstep(0.27, 0.205, p.y).mul(0.45))); });
+    // a strap lies on whatever is worn under it
     If(at.w.greaterThan(Part.PHONE).or(at.w.equal(Part.BAG)), () => { p.xz.addAssign(normalize(p.xz).mul(look(T, 8, row).x.sub(0.012).mul(step(1.05, p.y)))); });
     if (level) p.addAssign(n.mul(level === 1 ? 0.0025 : 0.007));
     If(which.greaterThanEqual(Set.HEAD).and(which.lessThanEqual(Set.HAT)), () => { p.assign(p.sub(vec3(0, 1.52, -0.012)).mul(l1.w).add(vec3(0, 1.52, -0.012))); });
@@ -302,7 +305,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
       const panel = q.x.mul(ax.div(0.18).pow(4).mul(0.35).add(1)).add(step(q.z, 0).mul(0.37));
       If(patIs(Pattern.STRIPES), () => {
         const s = select(topIs(Top.SHIRT), select(is(Part.TOP), panel.mul(62), uv.x.mul(62)), select(is(Part.TOP), y.mul(19), uv.y.mul(19).add(0.1)));
-        c.assign(mix(c, unpack(lD.y), smoothstep(0.42, 0.52, abs(fract(s).sub(0.5)).mul(2).mul(topIs(Top.SHIRT).select(0.62, 0.9))).mul(topIs(Top.SHIRT).select(0.4, 0.9))));
+        c.assign(mix(c, unpack(lD.y), smoothstep(0.42, 0.52, abs(fract(s).sub(0.5)).mul(2).mul(topIs(Top.SHIRT).select(0.62, 0.9))).mul(topIs(Top.SHIRT).select(0.4, 0.9)).mul(smoothstep(0.6, 0.25, fwidth(s)))));
       }).ElseIf(patIs(Pattern.CHECK), () => {
         const s = select(is(Part.TOP), vec2(panel.mul(22), y.mul(22)), vec2(uv.x.mul(22), uv.y.mul(22))), a = abs(fract(s).sub(0.5)).mul(2);
         c.mulAssign(mix(vec3(1), unpack(lD.x).mul(0.9).add(0.12), smoothstep(0.45, 0.55, a.x).mul(0.55).add(smoothstep(0.45, 0.55, a.y).mul(0.55)).min(1)));
@@ -422,14 +425,14 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
         c.mulAssign(s.mul(1.3).add(0.30).mul(t.mul(0.6).add(0.70)));
         slope.assign(vec2(s.sub(0.5).mul(1.7), t.sub(0.5).mul(0.5)));
         If(l(8).y.greaterThan(0.5), () => {
-          const k = texture(noiseTexture(), vec2(uv.x.mul(3.1), uv.y.mul(3.3)).add(seed)), g = texture(noiseTexture(), vec2(uv.x.mul(3.1), uv.y.mul(3.3)).add(seed).add(vec2(0.004, 0.004)));
+          const k = texture(noiseTexture(), vec2(uv.x.mul(8.5), uv.y.mul(11)).add(seed)), g = texture(noiseTexture(), vec2(uv.x.mul(8.5), uv.y.mul(11)).add(seed).add(vec2(0.004, 0.004)));
           c.assign(unpack(lC.y).mul(k.g.mul(1.7).add(0.15)));
           slope.assign(g.rg.sub(k.rg).mul(9).add(k.bg.sub(0.5).mul(1.2)));
         });
       }
     }).ElseIf(is(Part.HAT), () => {
       c.assign(unpack(lE.y));
-      const knit = lE.y.sub(lE.y).add(uv.y); // height
+      const knit = uv.y;
       c.mulAssign(mix(float(1), abs(fract(uv.x.mul(230)).sub(0.5)).mul(0.6).add(0.7), fine.mul(look(T, 0, row).w.equal(1).select(1, 0))));
       c.mulAssign(oneMinus(line(knit.sub(1.692), 0.002).mul(look(T, 0, row).w.greaterThan(1.5).select(0.4, 0))));
     }).ElseIf(is(Part.SHOE), () => {
@@ -454,7 +457,11 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     }).Else(() => {
       c.assign(unpack(lE.x));
       If(is(Part.BAG), () => {
-        c.mulAssign(oneMinus(line(uv.y.sub(0.02), 0.002).mul(0.45)).mul(oneMinus(line(uv.y.add(0.075), 0.0016).mul(0.35))));
+        If(l(1).y.equal(PROPS.indexOf('shopping')), () => {
+          // paper, brown or white, with a shop's mark on it
+          const paper = select(fract(seed.mul(3.3)).lessThan(0.55), vec3(0.40, 0.27, 0.16), vec3(0.66, 0.65, 0.62));
+          c.assign(mix(paper, c, edge(max(abs(q.z.add(0.03)).sub(0.045), abs(uv.y).sub(0.022))).mul(0.8)));
+        }).Else(() => { c.mulAssign(oneMinus(line(uv.y.sub(0.02), 0.002).mul(0.45)).mul(oneMinus(line(uv.y.add(0.075), 0.0016).mul(0.35)))); });
       }).Else(() => { c.mulAssign(0.82); });
       rough.assign(0.62);
     });

@@ -9,7 +9,7 @@ export const enum Part { TOP, COLLAR, SLEEVE, PANTS, SKIRT, LEG, ARM, HEAD, EAR,
 export const enum Set { BODY, HEAD, HAIR, HAT, SHOE, PROP, HAND_L, HAND_R }
 const SETS = 8;
 
-const { sin, cos, abs, max, min, PI, hypot, sign, exp, floor } = Math;
+const { sin, cos, abs, max, min, PI, hypot, sign, exp, floor, sqrt } = Math;
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const clamp = (x: number, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
 const smooth = (a: number, b: number, x: number) => {
@@ -269,8 +269,10 @@ const armSkin = (d: number, side: number): Skin => {
   const U = side > 0 ? BONE.UPPER_L : BONE.UPPER_R;
   if (d < 0.10) return { a: U, b: BONE.CHEST, c: U, wb: lerp(0.62, 0, smooth(-0.03, 0.09, d)), wc: 0 };
   if (d < 0.42) return { a: U, b: U + 1, c: U, wb: smooth(0.235, 0.365, d), wc: 0 };
-  return { a: U + 1, b: side > 0 ? BONE.HAND_L : BONE.HAND_R, c: U, wb: 0.5 * smooth(0.53, 0.57, d), wc: 0 };
+  return wristSkin(d, side);
 };
+/** The forearm's end and the hand's root bend as one. */
+const wristSkin = (d: number, side: number): Skin => ({ a: side > 0 ? BONE.FORE_L : BONE.FORE_R, b: side > 0 ? BONE.HAND_L : BONE.HAND_R, c: BONE.CHEST, wb: smooth(0.525, 0.595, d), wc: 0 });
 const headSkin = (y: number): Skin => ({ a: BONE.HEAD, b: BONE.CHEST, c: BONE.HEAD, wb: smooth(1.545, 1.475, y), wc: 0 });
 
 const outfits = Object.values(OUTFITS);
@@ -437,7 +439,8 @@ function pant(m: number, heavy: number, phi: number, r: number, side: number, o:
   // cloth falls from the thigh and the calf, and does not follow the hollow of the knee
   const calf = y < 0.40 && O.legEase[2] > 0.012 ? along(F, 0.355) : b, k = O.legEase[2] > 0.012 ? smooth(0.355, 0.30, y) * 0.55 : 0;
   const rx = max(b[1], lerp(b[1], calf[1], k)) + wide + h, rf = max(b[2], lerp(b[2], calf[2], k)) + wide + h, rb = max(b[3], lerp(b[3], calf[3], k)) + wide + h;
-  const lx = HIP_X + s * rx , lz = b[4] + c * (c >= 0 ? rf : rb);
+  // the thighs' insides lie against each other for a hand's breadth
+  const lx = HIP_X + s * (s < 0 ? lerp(rx, max(rx, HIP_X), smooth(0.62, 0.72, y)) : rx), lz = b[4] + c * (c >= 0 ? rf : rb);
   if (y >= CROTCH) {
     // the seat and hips, one half of one ring
     const T = along(TORSO[O.frame], y), w = T[1] + heavy * heavySide(y) * 0.8 + 0.006 + O.legEase[0] * 0.5, f = T[2] + heavy * heavyFront(y) * 0.5 + 0.004, bk = T[3] + heavy * heavyBack(y) + 0.004;
@@ -447,14 +450,14 @@ function pant(m: number, heavy: number, phi: number, r: number, side: number, o:
     o.p.x += s * seat; o.p.z += c * seat;
   } else {
     o.p.set(lx, y, lz);
-    const j = smooth(0.66, CROTCH - 0.01, y); // drawn together toward the crotch
+    const j = smooth(0.64, CROTCH - 0.01, y); // drawn together toward the crotch
     if (j > 0) {
       const T = along(TORSO[O.frame], CROTCH), w = T[1] + 0.006 + O.legEase[0] * 0.5, e = 2 / 2.2;
       _h.set(s >= 0 ? pw(s, e) * w : 0, y, pw(c, e) * (c >= 0 ? T[2] : T[3]));
       if (s < 0) _h.y = y + 0.012 * (1 - abs(c));
       o.p.lerp(_h, j);
     }
-    o.p.x = max(o.p.x, 0.003);
+    o.p.x = max(o.p.x, 0.0003);
   }
   const N = (phi / PI) * 3;
   let d = 0.0055 * folds(N, y * 16, 6, 21 + side) * (bell(y, 0.49, 0.055) * (0.55 - 0.45 * c) + bell(y, 0.80, 0.05) * 0.8 * max(0, c));
@@ -464,7 +467,7 @@ function pant(m: number, heavy: number, phi: number, r: number, side: number, o:
   if (r >= last) { d -= 0.009; o.p.y += 0.012; } // the hem's inside
   const cx = y >= CROTCH ? 0 : HIP_X, q = hypot(o.p.x - cx, o.p.z) || 1;
   o.p.x += ((o.p.x - cx) / q) * d; o.p.z += (o.p.z / q) * d;
-  o.ao = (1 - 0.55 * smooth(0.02, -0.03, o.p.x - HIP_X) * smooth(0.55, 0.85, y)) * (r >= last ? 0.4 : 1) * (1 - 0.3 * smooth(0.16, 0.05, y)) * (1 - 0.2 * clamp(-d * 150));
+  o.ao = (1 - (y >= CROTCH ? 0 : 0.5 * smooth(0.1, -0.8, s) * smooth(0.55, 0.78, y))) * (r >= last ? 0.4 : 1) * (1 - 0.3 * smooth(0.16, 0.05, y)) * (1 - 0.2 * clamp(-d * 150));
   o.u = (phi + 4) * 0.075; o.v = y; o.crease = 0.25 + 0.7 * bell(y, 0.49, 0.07) + 0.6 * bell(y, 0.82, 0.06) + (O.leg < 0.2 ? 0.7 * smooth(0.24, 0.1, y) : 0);
   if (y > 0.66) {
     const H = hipSkin(o.p.x, y, 0.035, 1), L = side > 0;
@@ -530,7 +533,7 @@ grid(Part.ARM, Set.BODY, 10, 10, (m, heavy, c, r, side, o) => {
   const O = outfits[m];
   if (O.sleeve > 0.5) return false;
   const a = round(c, 10) + PI / 2, d = lerp(O.sleeve - 0.05, 0.562, r / 10);
-  armRing(O.frame, heavy, d, a, -0.001, o.p);
+  armRing(O.frame, heavy, d, a, r === 10 ? -0.008 : -0.001, o.p); // ending inside the hand
   o.ao = (1 - 0.45 * smooth(0.1, -0.8, sin(a)) * smooth(0.5, 0.05, d)) * (1 - 0.5 * smooth(O.sleeve + 0.03, O.sleeve - 0.02, d)); o.u = a * 0.04; o.v = d; o.crease = 0;
   o.s = armSkin(d, side);
   return true;
@@ -575,7 +578,7 @@ function shellAt(H: Hair, a: number, f: number, o: THREE.Vector3): void {
   const s0 = o.x, side = smooth(1.735, 1.66, y);
   let t = lerp(H.top, H.side, side) * (1 - 0.92 * smooth(C > 0 ? 0.52 : 0.72, 1, f) ** 1.3);
   if (H.top > 0.02 && C > 0) t += (H.hang || H.knot || H.rough > 0.007 ? 0 : 0.005) * bell(f, 0.45, 0.28) * C; // lifted off the forehead
-  if (H.side > 0.03) t = max(0, 0.142 - hypot(o.x, (y - 1.668) * 1.02, o.z - HEAD_Z)) * (1 - 0.9 * smooth(0.82, 1, f) ** 2); // a ball of it
+  if (H.side > 0.03) t = max(0, 0.134 - hypot(o.x, (y - 1.668) * 1.02, o.z - HEAD_Z)) * sqrt(max(0, 1 - f ** 5)); // a ball of it
   t += H.rough * (0.7 * noise((a / PI) * 7, y * 60, 14, 3) + 0.5 * noise((a / PI) * 13, y * 110, 26, 6)) * smooth(1, 0.8, f);
   if (H.part !== undefined) t -= 0.006 * bell(s0, H.part, 0.006) * smooth(-0.07, -0.02, o.z) * smooth(0.02, 0.1, f);
   if (H.back) t *= lerp(1, smooth(0.45, 0.8, S + max(0, -C)), smooth(1.67, 1.70, y)) * 0.98 + 0.02;
@@ -587,7 +590,7 @@ grid(Part.HAIR, Set.HAIR, HAIR_COLS, SHELL + HANG, (m, _w, c, r, _s, o) => {
   if (!H.top) return false;
   const f = [0, 0.06, 0.18, 0.34, 0.5, 0.66, 0.80, 0.91, 1, 1][min(r, SHELL)];
   shellAt(H, a, f, o.p);
-  o.ao = lerp(0.95, 0.75, smooth(0.6, 1, f)); o.u = (a * 0.09) + 3; o.v = f * 0.16; o.crease = smooth(0.80, 1, f);
+  o.ao = lerp(0.95, 0.75, smooth(0.6, 1, f)); o.u = (a * 0.09) + 3; o.v = f * 0.16; o.crease = smooth(0.80, 1, f) * (H.side > 0.03 ? 0.4 : 1);
   o.s = one(BONE.HEAD);
   if (r === SHELL || (!H.hang && r > SHELL)) { o.p.z = lerp(o.p.z, HEAD_Z, 0.06); o.p.x *= 0.94; o.ao = 0.5; } // tucked in at the edge
   if (H.hang && r > SHELL - 3) {
@@ -631,8 +634,11 @@ grid(Part.HAT, Set.HAT, 28, 12, (m, _w, c, r, _s, o) => {
   const f = clamp(r / 8), w = f * PI * 0.5, th = kind === 'beanie' ? 0.011 + 0.006 * smooth(0.70, 0.76, f) : 0.015;
   // a dome over the skull, standing on the ring where the hat ends
   skull(FACES[3], a, low, o.p);
-  const L = hypot(o.p.x, o.p.z - HEAD_Z), k = ((L + th) / L) * sin(w) ** (kind === 'beanie' ? 0.80 : 0.72), slouch = kind === 'beanie' ? 0.016 * cos(w) : 0;
-  o.p.set(o.p.x * k, low + (crown - low) * cos(w) ** 0.9, HEAD_Z + (o.p.z - HEAD_Z) * k - slouch);
+  const L = hypot(o.p.x, o.p.z - HEAD_Z), y = low + (crown - low) * cos(w) ** 0.9, slouch = kind === 'beanie' ? 0.016 * cos(w) : 0;
+  // and never closer than the skull, which is widest above that ring
+  skull(FACES[3], a, min(y, 1.735), _h);
+  const R = max((L + th) * sin(w) ** (kind === 'beanie' ? 0.80 : 0.72), (hypot(_h.x, _h.z - HEAD_Z) + th) * smooth(1.785, 1.735, y));
+  o.p.set((o.p.x / L) * R, y, HEAD_Z + ((o.p.z - HEAD_Z) / L) * R - slouch);
   o.ao = 1; o.u = a * 0.09; o.v = o.p.y; o.crease = kind === 'beanie' ? 0.4 : 0.15;
   if (r > 8) {
     const t = (r - 8) / 4;
@@ -660,21 +666,21 @@ function handPoint(woman: boolean, d: number, f: number, s: number, o: THREE.Vec
   o.set(sx + t * D + n * s * k, sy - n * D + t * s * k, sz + f * k);
 }
 const handBone = (side: number) => one(side > 0 ? BONE.HAND_L : BONE.HAND_R);
-const handAt = (fn: (pose: number, woman: boolean, c: number, r: number, o: Point) => boolean): At => (m, heavy, c, r, side, o) => {
+const handAt = (fn: (pose: number, woman: boolean, c: number, r: number, o: Point) => boolean, down?: (c: number, r: number) => number): At => (m, heavy, c, r, side, o) => {
   o.ao = 1; o.u = 0; o.v = 0; o.crease = 0;
   if (!fn(m % 3, m > 2, c, r, o)) return false;
   o.p.x += heavy * ARM_SPREAD;
-  o.s = handBone(side);
+  o.s = down ? wristSkin(down(c, r), side) : handBone(side);
   return true;
 };
-const PALM = [[-0.004, 0.028, 0.0195], [0.018, 0.029, 0.0175], [0.040, 0.035, 0.0165], [0.062, 0.040, 0.0155], [0.082, 0.0415, 0.0135], [0.097, 0.0400, 0.0115], [0.104, 0.036, 0.004]];
+const PALM = [[-0.006, 0.0275, 0.0195], [0.018, 0.029, 0.0175], [0.040, 0.035, 0.0165], [0.062, 0.040, 0.0155], [0.082, 0.0415, 0.0135], [0.097, 0.0400, 0.0115], [0.107, 0.034, 0.003]];
 grid(Part.HAND, Set.HAND_L, 12, 6, handAt((pose, w, c, r, o) => {
-  const a = (c / 12) * PI * 2, [d, wide, thick] = PALM[r], S = sin(a), C = cos(a), cup = pose ? 0.006 : 0.003;
-  const f = pw(C, 0.8) * wide + 0.002, s = pw(S, 0.8) * thick - cup * (r / 6) * (1 - (f / 0.045) ** 2) * (S < 0 ? 0.2 : 1) + (S < 0 ? -0.004 * bell(d, 0.03, 0.02) * smooth(0, 0.03, f) : 0);
+  const a = (c / 12) * PI * 2, [d, wide, thick] = PALM[r], S = sin(a), C = cos(a), under = smooth(0, -0.6, S), cup = pose ? 0.006 : 0.003;
+  const f = pw(C, 0.8) * wide + 0.002, s = pw(S, 0.8) * thick - cup * (r / 6) * (1 - (f / 0.045) ** 2) * lerp(1, 0.2, under) - under * 0.004 * bell(d, 0.03, 0.02) * smooth(0, 0.03, f);
   handPoint(w, d, f, s, o.p);
-  o.ao = S < 0 ? 0.75 : 1; o.u = f; o.v = d;
+  o.ao = 1 - 0.25 * under; o.u = f; o.v = d;
   return true;
-}), undefined, undefined, { mirror: true, setR: Set.HAND_R });
+}, (c, r) => UPPER + FORE + PALM[r][0]), undefined, undefined, { mirror: true, setR: Set.HAND_R });
 const FINGERS = [[0.0305, 0.070, 0.0088], [0.0105, 0.079, 0.0090], [-0.0098, 0.073, 0.0085], [-0.0285, 0.057, 0.0074]];
 FINGERS.forEach(([f0, len, rad], i) => grid(Part.HAND, Set.HAND_L, 6, 6, handAt((pose, w, c, r, o) => {
   const a = (c / 6) * PI * 2, t = [0, 0.22, 0.44, 0.60, 0.80, 0.95, 1][r];
@@ -695,7 +701,7 @@ FINGERS.forEach(([f0, len, rad], i) => grid(Part.HAND, Set.HAND_L, 6, 6, handAt(
 }), undefined, undefined, { mirror: true, setR: Set.HAND_R }));
 grid(Part.HAND, Set.HAND_L, 6, 5, handAt((pose, w, c, r, o) => {
   const a = (c / 6) * PI * 2, t = [0, 0.3, 0.58, 0.88, 1][min(r, 4)], S = sin(a), C = cos(a);
-  const path = [[[0.022, 0.026, -0.006], [0.050, 0.043, -0.013], [0.072, 0.047, -0.020], [0.098, 0.044, -0.026]], [[0.022, 0.026, -0.008], [0.048, 0.046, -0.022], [0.068, 0.042, -0.040], [0.088, 0.026, -0.044]], [[0.022, 0.024, -0.008], [0.050, 0.036, -0.026], [0.072, 0.024, -0.044], [0.082, 0.002, -0.048]]][pose];
+  const path = [[[0.014, 0.018, -0.004], [0.050, 0.043, -0.013], [0.072, 0.047, -0.020], [0.098, 0.044, -0.026]], [[0.014, 0.018, -0.006], [0.048, 0.046, -0.022], [0.068, 0.042, -0.040], [0.088, 0.026, -0.044]], [[0.014, 0.018, -0.006], [0.050, 0.036, -0.026], [0.072, 0.024, -0.044], [0.082, 0.002, -0.048]]][pose];
   const u = t * 3, i = min(floor(u), 2), k = u - i, P = path[i].map((v, q) => lerp(v, path[i + 1][q], k)), R = 0.0115 * (1 - 0.18 * t) * (r === 5 ? 0.3 : r === 4 ? 0.7 : 1);
   handPoint(w, P[0] + (r === 5 ? 0.004 : 0), P[1] + C * R, P[2] + S * R, o.p);
   o.ao = 0.9; o.u = 5; o.v = t;
@@ -737,7 +743,7 @@ grid(Part.SHOE, Set.SHOE, 14, 14, (m, _w, c, r, side, o) => {
 grid(Part.SHOE, Set.SHOE, 12, 4, (m, _w, c, r, side, o) => {
   const kind = SHOES[m % 4], k = m > 3 ? 0.90 : 1;
   if (kind === 'flat') return false;
-  const a = (c / 12) * PI * 2, high = kind === 'boot' ? 0.215 : 0.098, t = [0, 0.55, 1, 1, 0.8][r], y = lerp(0.075, high, t), R = (kind === 'boot' ? 0.0515 + 0.005 * t : 0.0385) * (kind === 'boot' ? 1 : k) * (r === 3 ? 0.88 : r === 4 ? 0.86 : 1) - (kind === 'boot' ? 0.002 * sin(t * 6) : 0);
+  const a = (c / 12) * PI * 2, high = kind === 'boot' ? 0.215 : 0.098, t = [0, 0.55, 1, 1, 0.8][r], y = lerp(0.075, high, t), R = (kind === 'boot' ? 0.0435 + 0.006 * t : 0.0385) * (kind === 'boot' ? 1 : k) * (r === 3 ? 0.88 : r === 4 ? 0.86 : 1) - (kind === 'boot' ? 0.002 * sin(t * 6) : 0);
   o.p.set(HIP_X + sin(a) * R * 0.92, y + 0.010 * -cos(a) * (kind === 'boot' ? 0.4 : 1), -0.004 + cos(a) * R * 1.12);
   o.ao = r > 2 ? 0.35 : 0.9; o.u = sin(a) * R; o.v = o.p.y; o.crease = kind === 'boot' ? 0.5 : 0;
   o.s = legSkin(max(y - 0.03, 0.05), side);
@@ -754,10 +760,10 @@ grid(Part.BAG, Set.PROP, 16, 10, (m, heavy, c, r, _s, o) => {
   // width, height, depth, squareness, and where its middle is
   const [W, H, D, e, x, y, z] = kind === 'backpack' ? [0.145, 0.215, 0.072, 0.55, 0, 1.255, -0.205 - heavy * 0.02] : kind === 'tote' ? [0.055, 0.155, 0.165, 0.5, 0.232 + heavy * 0.05, 0.985, -0.085]
     : kind === 'crossbody' ? [0.045, 0.085, 0.115, 0.5, -0.232 - heavy * 0.05, 0.955, 0.035] : kind === 'handbag' ? [0.062, 0.105, 0.140, 0.45, 0, 0, 0] : [0.060, 0.170, 0.155, 0.28, 0, 0, 0];
-  const v = pw(cos(w), kind === 'shopping' ? 0.2 : 0.45), h = pw(sin(w), 0.35), top = kind === 'handbag' || kind === 'tote' ? 1 - 0.45 * smooth(-0.3, 1, v) : kind === 'shopping' ? 1 - 0.15 * v : 1 - 0.12 * v;
-  const sag = 1 + 0.06 * noise(a * 1.5 + 9, v * 2, 9, 4) - 0.15 * (v > 0 ? v * v : 0) * (kind === 'backpack' ? 1 : 0);
+  const paper = kind === 'shopping', v = paper ? [0.93, 0.93, 1, 0.96, 0.5, 0, -0.5, -0.95, -0.995, -1, -1][r] : pw(cos(w), 0.45), h = paper ? [0, 0.96, 0.985, 1, 1.01, 1.02, 1.01, 1, 0.97, 0.8, 0][r] : pw(sin(w), 0.35), top = kind === 'handbag' || kind === 'tote' ? 1 - 0.45 * smooth(-0.3, 1, v) : paper ? 1 - 0.12 * v : 1 - 0.12 * v;
+  const sag = 1 + (paper ? 0 : 0.06) * noise(a * 1.5 + 9, v * 2, 9, 4) - 0.15 * (v > 0 ? v * v : 0) * (kind === 'backpack' ? 1 : 0);
   o.p.set(pw(S, e) * W * h * (kind === 'backpack' ? 1 : top) * sag, v * H, pw(C, e) * D * h * (kind === 'backpack' ? top : 1) * sag);
-  o.ao = 0.85 + 0.15 * v; o.u = a * 0.1; o.v = v * H; o.crease = kind === 'shopping' ? 0.15 : 0.4;
+  o.ao = 0.85 + 0.15 * v; o.u = a * 0.1; o.v = v * H; o.crease = paper ? 0.08 : 0.4;
   if (kind === 'handbag' || kind === 'shopping') {
     // hangs from the right hand
     const q = o.p.x, rr = o.p.y, zz = o.p.z;
