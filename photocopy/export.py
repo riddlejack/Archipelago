@@ -1,4 +1,4 @@
-"""Take a world somewhere else: one HTML file that opens anywhere, or a GLB with the solved camera for Blender.
+"""Take a world somewhere else: one HTML file that opens anywhere, a folder for any web host, or a GLB with the solved camera for Blender.
 
 People share these, so an export says less than the world it came from. Pictures lose everything that is not picture
 (EXIF, XMP, a phone's hidden video), files lose the names they had on somebody's disk, and the world's latitude and
@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import copy
+import io
 import json
 import re
 import shutil
@@ -19,6 +20,7 @@ from datetime import datetime, timedelta, timezone
 from html import escape
 from pathlib import Path
 
+from . import atlas
 from .serve import DIST
 
 PLACE = ("coarse", "exact", "hidden")
@@ -45,7 +47,6 @@ def strip_image(raw: bytes) -> bytes:
 
 def _redraw(raw: bytes) -> bytes:
     """A format this file does not take apart is drawn again from its pixels."""
-    import io
 
     import numpy as np
     from PIL import Image, ImageOps
@@ -86,7 +87,6 @@ def _strip_jpeg(raw: bytes) -> bytes:
 
 
 def _orientation(raw: bytes) -> int:
-    import io
 
     from PIL import Image
     try:
@@ -184,7 +184,7 @@ def shareable(world: Path, place: str = "coarse") -> tuple[dict, dict[str, bytes
     if place not in PLACE:
         raise ValueError(place)
     if not (world / "world.json").is_file():
-        raise CannotExport(f"{world} is a folder of worlds; export them one at a time" if next(world.glob("*/world.json"), None) else f"{world} is not a world")
+        raise CannotExport(f"{world} is a folder of worlds; put them on the web together with --to site, or name one of them" if next(world.glob("*/world.json"), None) else f"{world} is not a world")
     doc = json.loads((world / "world.json").read_text())
     names, files = {}, {}
     # a file named after somebody's photo can name the somebody
@@ -326,12 +326,69 @@ def html(world: Path, out: Path, place: str = "coarse", dist: Path = DIST) -> Pa
     return out
 
 
+# ------------------------------------------------------------------------------------------------ a folder for a web host
+
+def _preview(doc: dict, files: dict[str, bytes], out: Path, url: str, title: str) -> str:
+    """What a chat or a feed shows when somebody posts the link."""
+    from PIL import Image, ImageOps
+    p = (doc.get("photos") or [None])[0]
+    if not p:
+        return ""
+    im = Image.open(io.BytesIO(files[p["file"]])).convert("RGB")
+    ImageOps.fit(im, (1200, 630), Image.LANCZOS, centering=(0.5, 0.4)).save(out / "preview.jpg", quality=88)
+    url = url.rstrip("/") + "/"
+    say = {"og:type": "website", "og:url": url, "og:title": title, "og:description": "Photos, and the real places around them in 3D.", "og:image": url + "preview.jpg",
+           "og:image:width": "1200", "og:image:height": "630"}
+    return "".join(f'<meta property="{k}" content="{escape(v, quote=True)}">\n' for k, v in say.items()) + '<meta name="twitter:card" content="summary_large_image">\n'
+
+
+def site(world: Path, out: Path, place: str = "coarse", url: str | None = None, dist: Path = DIST) -> Path:
+    """One world, or a folder of them with the globe to choose from, as plain files any web host can serve."""
+    world, out, dist = Path(world), Path(out), Path(dist)
+    if not (dist / "index.html").is_file():
+        raise CannotExport("the viewer is not built: cd viewer && npm ci && npm run build")
+    one = (world / "world.json").is_file()
+    many = [] if one else sorted(f.parent for f in world.glob("*/world.json"))
+    if not one and not many:
+        raise CannotExport(f"{world} is not a world, nor a folder of them")
+    page = out / "index.html"
+    if out.exists() and any(out.iterdir()):
+        if not page.is_file() or "Made with Photocopy" not in page.read_text(errors="replace"):
+            raise CannotExport(f"{out} has other things in it; choose an empty folder")
+        for old in ("world", "worlds", "assets"):  # from the last time; anything else there is yours
+            shutil.rmtree(out / old, ignore_errors=True)
+        for old in ("atlas.json", "preview.jpg"):
+            (out / old).unlink(missing_ok=True)
+    shutil.copytree(dist, out, dirs_exist_ok=True, ignore=shutil.ignore_patterns("*.map", *(["atlas"] if one else [])))
+    first = None
+    # numbered, because a world's folder is often named after its photo or its coordinates
+    for src, to in [(world, out / "world")] if one else [(w, out / "worlds" / str(i)) for i, w in enumerate(many, 1)]:
+        doc, files = shareable(src, place)
+        to.mkdir(parents=True)
+        for n, raw in files.items():
+            (to / n).parent.mkdir(parents=True, exist_ok=True)
+            (to / n).write_bytes(raw)
+        (to / "world.json").write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False))
+        first = first or ((doc, files) if doc.get("photos") else None)
+    if not one:
+        (out / "atlas.json").write_text(json.dumps(atlas.index(out / "worlds"), ensure_ascii=False))
+    head = _preview(*first, out, url, first[0].get("title") or "A place" if one else f"{len(many)} places") if url and first else ""
+    if one:
+        head += '<meta name="photocopy-world" content="world/">\n'
+    text = (dist / "index.html").read_text()
+    page.write_text(re.sub(r"(<!doctype html>)", lambda m: f"{m[1]}\n<!--\n{NOTICE}\n-->", text, count=1, flags=re.I).replace("</head>", head + "</head>", 1))
+    return out
+
+
 # ------------------------------------------------------------------------------------------------ commands
 
-def run(world: Path, out: Path | None = None, to: str | None = None, place: str = "coarse", detail: float = 1.0, card: bool = False) -> list[Path]:
+def run(world: Path, out: Path | None = None, to: str | None = None, place: str = "coarse", detail: float = 1.0, card: bool = False, url: str | None = None) -> list[Path]:
     world = Path(world)
-    to = to or ("glb" if out and Path(out).suffix.lower() == ".glb" else "html")
-    out = Path(out) if out else world.parent / f"{world.name}.{to}"
+    ends = Path(out).suffix.lower() if out else ""
+    to = to or {".glb": "glb", ".html": "html"}.get(ends) or ("html" if (world / "world.json").is_file() and not out else "site")
+    out = Path(out) if out else world.parent / (f"{world.name}-site" if to == "site" else f"{world.name}.{to}")
+    if to == "site":
+        return [site(world, out, place, url)]
     if to == "html":
         return [html(world, out, place)]
     from . import gltf
@@ -343,22 +400,24 @@ def run(world: Path, out: Path | None = None, to: str | None = None, place: str 
 
 def register(sub):
     """Add `export` to the command line."""
-    q = sub.add_parser("export", help="one HTML file to send to anybody, or a GLB for Blender")
-    q.add_argument("world", type=Path)
-    q.add_argument("--to", choices=("html", "glb"), help="html unless --out ends in .glb")
+    q = sub.add_parser("export", help="one HTML file to send to anybody, a folder for a web host, or a GLB for Blender")
+    q.add_argument("world", type=Path, help="a world, or a folder of them (as a site)")
+    q.add_argument("--to", choices=("html", "site", "glb"), help="guessed from --out; html for one world, site for a folder of them")
     q.add_argument("--out", type=Path)
     q.add_argument("--place", choices=PLACE, default="coarse", help="coarse: latitude and longitude to about a kilometre (the default). exact: as built. hidden: no names either")
     q.add_argument("--detail", type=float, default=1.0, help="GLB only: 2 for twice as fine a ground and more whole trees, 0.5 for half")
     q.add_argument("--card", action="store_true", help="GLB only: hang the photo itself in front of its camera")
+    q.add_argument("--url", help="site only: where it will be, so that links to it show the photo")
     q.set_defaults(fn=_command)
 
 
 def _command(a):
     try:
-        made = run(a.world, a.out, a.to, a.place, a.detail, a.card)
+        made = run(a.world, a.out, a.to, a.place, a.detail, a.card, a.url)
     except CannotExport as e:
         sys.exit(str(e))
-    print(f"{made[0]}: {made[0].stat().st_size / 1e6:.1f} MB")
+    size = sum(f.stat().st_size for f in made[0].rglob("*") if f.is_file()) if made[0].is_dir() else made[0].stat().st_size
+    print(f"{made[0]}: {size / 1e6:.1f} MB")
     if a.place == "exact":
         print("  it carries the exact latitude and longitude")
     else:

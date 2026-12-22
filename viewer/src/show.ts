@@ -19,6 +19,8 @@ export class Show {
   private readonly taken: number;
   private ms: number;
   private stick = false;
+  /** how bright it was outside when the photo was taken */
+  private dayThen = 1;
   private comparing = false;
   private lampAt = 1;
   private run = 0;
@@ -34,6 +36,7 @@ export class Show {
       photo: (d) => void this.open(d),
       mode: (m) => this.go(m),
       stick: (on) => { this.stick = on; },
+      people: (on) => { app.photo.people.value = on ? 1 : 0; },
       names: (on) => { this.marks.labels = on; },
       hour: (h) => this.hour(h),
       asItWas: () => this.time(this.then(app.photo.current)),
@@ -81,6 +84,7 @@ export class Show {
     this.ms = ms;
     this.app.time(ms, ms === this.taken);
     this.ui.hour(this.localHour(), Math.abs(ms - this.then(this.app.photo.current)) < 60000);
+    this.app.photo.dim.value = Math.min(1, 0.12 + 0.88 * this.app.sky.day.value / Math.max(0.2, this.dayThen));
     // the photo's colours only fit its own light
     this.app.photo.match.value = Math.max(0, 1 - Math.abs(ms - this.then(this.app.photo.current)) / HOUR) * MATCH;
   }
@@ -128,7 +132,7 @@ export class Show {
     if (a.photo.current !== d) {
       if (!cut) await this.animate(0.3, (k) => { a.photo.fade.value = (1 - k) * a.photo.fade.value; });
       if (this.run !== id) return;
-      await a.photo.use(d, a.renderer, a.scene, (c) => a.prepare(c));
+      await a.photo.use(d, a.renderer, a.scene, (c) => a.prepare(c), (x, z) => a.terrain.height(x, z));
     }
     const then = this.then(d);
     if (cut) { this.rig.set(there, 'stand'); this.time(then); }
@@ -142,6 +146,8 @@ export class Show {
       await this.rig.fly(there, 'stand');
     }
     if (this.run !== id) return;
+    this.time(then);
+    this.dayThen = a.sky.day.value as number;
     this.time(then);
     await a.grade();
     a.photo.match.value = MATCH;
@@ -228,7 +234,7 @@ export class Show {
   /** `cover` is lifted once the first frame behind it is drawn. */
   async intro(cover: () => void, first: PhotoDoc | null): Promise<void> {
     const { doc } = this.app, hash = this.fromLink();
-    if (hash) { this.rig.set(hash, 'air'); if (first) await this.app.photo.use(first, this.app.renderer, this.app.scene, (c) => this.app.prepare(c)); this.app.draw(); cover(); this.ui.show(true); return; }
+    if (hash) { this.rig.set(hash, 'air'); if (first) await this.app.photo.use(first, this.app.renderer, this.app.scene, (c) => this.app.prepare(c), (x, z) => this.app.terrain.height(x, z)); this.app.draw(); cover(); this.ui.show(true); return; }
     if (!first) {
       const l = doc.look ?? 0, y = (l * Math.PI) / 180, g = this.app.terrain.height(0, 0);
       const far = 900, x = -Math.sin(y) * far, z = Math.cos(y) * far;

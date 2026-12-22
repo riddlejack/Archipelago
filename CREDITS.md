@@ -4,7 +4,7 @@ Every world carries its own list of the data it used (`credits` in `world.json`,
 
 ## Surface textures (`viewer/public/detail/`)
 
-`build.py` bakes 24 close-up layers. Nine of them start from five scans by [Poly Haven](https://polyhaven.com), all [CC0](https://polyhaven.com/license): free for any use, credit not required and gladly given. Each has its own colour divided out, because in a world the colour is measured from above and only the grain comes from here.
+`viewer/tools/detail.py` bakes 24 close-up layers. Nine of them start from five scans by [Poly Haven](https://polyhaven.com), all [CC0](https://polyhaven.com/license): free for any use, credit not required and gladly given. Each has its own colour divided out, because in a world the colour is measured from above and only the grain comes from here.
 
 | scan | by | layers |
 | --- | --- | --- |
@@ -14,9 +14,9 @@ Every world carries its own list of the data it used (`credits` in `world.json`,
 | [Cliff Side](https://polyhaven.com/a/cliff_side) | Dario Barresi, James Ray Cock, Jenelle van Heerden | rock |
 | [Snow 02](https://polyhaven.com/a/snow_02) | Rob Tuytel | snow |
 
-The other layers (asphalt, paving, gravel, field, cobble, mown grass, roof felt, deck, brick, clapboard, stucco, ashlar, barrel tile, shingle, standing seam, concrete) are drawn by `build.py` from noise and arithmetic. So are the window and leaf pictures in GLB exports (`photocopy/gltf.py`).
+The other layers (asphalt, paving, gravel, field, cobble, mown grass, roof felt, deck, brick, clapboard, stucco, ashlar, barrel tile, shingle, standing seam, concrete) are drawn by `viewer/tools/detail.py` from noise and arithmetic. So are the window and leaf pictures in GLB exports (`photocopy/gltf.py`).
 
-To bake them again: `cd site && npm run islands:restore`, which fetches the scans, then `python tools/textures/build.py site/public/_islands/_textures`.
+To bake them again: `cd islands/site && npm run islands:restore`, which fetches the scans, then `python viewer/tools/detail.py islands/site/public/_islands/_textures`.
 
 ## Open data (`photocopy/sources/`)
 
@@ -32,6 +32,11 @@ To bake them again: `cd site && npm run islands:restore`, which fetches the scan
 | Aerial photographs, United States, 0.6 m | USDA NAIP aerial imagery via the USGS National Map | [public domain](https://www.usgs.gov/centers/eros/science/usgs-eros-archive-aerial-photography-national-agriculture-imagery-program-naip) |
 | Weather at the hour of the photo | Weather by Open-Meteo.com, ECMWF reanalysis | [CC BY 4.0](https://open-meteo.com/) |
 
-## Code in the viewer
+| The globe's day and night | NASA Earth Observatory, Blue Marble and Black Marble | [free, with the credit](https://www.nasa.gov/nasa-brand-center/images-and-media/) |
+| The globe's coasts, lakes and borders | Made with Natural Earth | [public domain](https://www.naturalearthdata.com/about/terms-of-use/) |
+
+## Code and networks
 
 [three.js](https://threejs.org), MIT, © 2010-2026 three.js authors. Its notice is written into every HTML export.
+
+People in photos are found by [U²-Net](https://github.com/xuebinqin/U-2-Net) (Qin et al. 2020), Apache 2.0, in the ONNX form that [rembg](https://github.com/danielgatis/rembg) publishes. It is downloaded once and runs on your machine.

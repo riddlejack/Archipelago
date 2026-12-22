@@ -112,7 +112,7 @@ def test_what_is_hidden_is_not_seen(world, camera):
 
 def test_everything_the_builder_imports_is_asked_for():
     """A missing package shows up here and not two minutes into somebody's first world."""
-    wanted = (Path(__file__).parent / "requirements.txt").read_text().lower()
+    wanted = (ROOT / "pyproject.toml").read_text().lower()
     names = dict(cv2="opencv-python-headless", PIL="pillow", pillow_heif="pillow-heif")
     missing = set()
     for f in (ROOT / "photocopy").rglob("*.py"):
@@ -121,15 +121,15 @@ def test_everything_the_builder_imports_is_asked_for():
         for n in ast.walk(ast.parse(f.read_text())):
             mods = [a.name for a in n.names] if isinstance(n, ast.Import) else [n.module] if isinstance(n, ast.ImportFrom) and not n.level else []
             for m in (q.split(".")[0] for q in mods if q):
-                if m not in sys.stdlib_module_names and not re.search(rf"^{names.get(m, m).lower()}\b", wanted, re.M):
+                if m not in sys.stdlib_module_names and not re.search(rf"^\s*\"{names.get(m, m).lower()}\b", wanted, re.M):
                     missing.add(m)
     assert not missing
 
 
 def test_everybody_is_credited():
     from photocopy.sources import dem, imagery, lidar, overture, weather
-    page = (ROOT / "tools/textures/SOURCES.md").read_text()
+    page = (ROOT / "CREDITS.md").read_text()
     for name, _ in [*dem.CREDIT.values(), *imagery.CREDIT.values(), lidar.CREDIT, overture.CREDIT, weather.CREDIT]:
         assert name.split(" (")[0] in page, name
-    baked = set(re.findall(r'scan\("(\w+)"', (ROOT / "tools/textures/build.py").read_text()))
+    baked = set(re.findall(r'scan\("(\w+)"', (ROOT / "viewer/tools/detail.py").read_text()))
     assert baked and all(f"polyhaven.com/a/{n}" in page for n in baked)

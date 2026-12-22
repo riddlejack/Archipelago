@@ -40,11 +40,18 @@ export class PhotoLayer {
   readonly behind = uniform(1);
   /** How far the world's own picture is pulled to the photo's colours. */
   readonly match = uniform(0);
+  /** 1 to leave the people of the photo standing where they stood */
+  readonly people = uniform(1);
+  /** What is left of the light they were taken in: 1 at the photo's own hour, little at night. */
+  readonly dim = uniform(1);
   current: PhotoDoc | null = null;
 
   private readonly shot = new THREE.PerspectiveCamera(50, 1, 0.3, 160000);
   private readonly depth: THREE.RenderTarget;
   private readonly picture: N;
+  private readonly who: N;
+  /** how far off the people stand, how far down the frame the ground is there, and whether there are any */
+  private readonly stand = uniform(new THREE.Vector3(2, 1, 0));
   private readonly blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);
   private readonly toShot = uniform(new THREE.Matrix4());
   private readonly focal = uniform(new THREE.Vector2(1, 1));
@@ -61,6 +68,7 @@ export class PhotoLayer {
   constructor(private readonly src: Source) {
     this.depth = new THREE.RenderTarget(1024, 768, { depthTexture: new THREE.DepthTexture(1024, 768, THREE.FloatType), type: THREE.UnsignedByteType });
     this.picture = texture(this.blank);
+    this.who = texture(this.blank);
     this.blank.needsUpdate = true;
   }
 
@@ -71,8 +79,10 @@ export class PhotoLayer {
   }
 
   /** Make a photo the one that is laid over the world, and see what of the world it could see. */
-  async use(d: PhotoDoc, renderer: THREE.WebGPURenderer, scene: THREE.Scene, before: (c: THREE.PerspectiveCamera) => void): Promise<void> {
-    this.picture.value = await this.load(d);
+  async use(d: PhotoDoc, renderer: THREE.WebGPURenderer, scene: THREE.Scene, before: (c: THREE.PerspectiveCamera) => void, ground: (x: number, z: number) => number): Promise<void> {
+    const [pic, who] = await Promise.all([this.load(d), d.people ? this.src.texture(d.people.file, false) : null]);
+    this.picture.value = pic;
+    this.who.value = who ?? this.blank;
     this.current = d;
     aim(this.shot, d.pose, d.width / d.height);
     const p = this.shot.projectionMatrix.elements, s = d.pose.shift ?? [0, 0];
@@ -80,6 +90,11 @@ export class PhotoLayer {
     this.centre.value.set(0.5 + s[0], 0.5 + s[1]);
     this.toShot.value.copy(this.shot.matrixWorldInverse);
     this.reversed.value = renderer.reversedDepthBuffer ? 1 : 0;
+    if (d.people) { // their feet are where the ground is, however the frame cut them off
+      const D = d.people.distance, y = (d.pose.yaw * Math.PI) / 180, [x, h, z] = d.pose.position, t = Math.tan((-d.pose.pitch * Math.PI) / 180);
+      const foot = (h - ground(x + Math.sin(y) * D, z - Math.cos(y) * D)) / D;
+      this.stand.value.set(D, this.centre.value.y + Math.max(0, foot - t) * this.focal.value.y, 1);
+    } else this.stand.value.z = 0;
     const k = 1280 / Math.max(d.width, d.height);
     this.depth.setSize(Math.round(d.width * k), Math.round(d.height * k));
     if (s[0] || s[1]) this.shot.setViewOffset(d.width, d.height, -s[0] * d.width, -s[1] * d.height, d.width, d.height);
@@ -128,6 +143,15 @@ export class PhotoLayer {
       // once one has left the spot, what the photo saw in the sky is no longer there
       const stays = mix(float(1), oneMinus(smoothstep(0.5, 4, this.moved)), sky);
       const side = smoothstep(-0.0015, 0.0015, at.x.sub(this.lamp.x));
+      // the people: a print of them, cut out and stood up at their own distance, its margin showing once one steps aside
+      const ray = view.div(far), o = this.toShot.mul(vec4(this.world.mul(vec4(0, 0, 0, 1)).xyz, 1)).xyz, r = this.toShot.mul(vec4(this.world.mul(vec4(ray, 0)).xyz, 0)).xyz;
+      const t = this.stand.x.negate().sub(o.z).div(r.z.abs().lessThan(1e-5).select(float(1e-5), r.z)).toVar();
+      const h = o.add(r.mul(t)), pu = this.centre.x.add(h.x.div(this.stand.x).mul(this.focal.x)), pv = this.centre.y.sub(h.y.div(this.stand.x).mul(this.focal.y));
+      const cut = texture(this.who, vec2(pu, min(pv, 0.998))).toVar(), off = smoothstep(0.15, 0.8, this.moved);
+      const here = step(0.02, t).mul(step(t, z.add(0.05))).mul(step(0, pu)).mul(step(pu, 1)).mul(step(0, pv)).mul(step(pv, this.stand.y)).mul(this.stand.z).mul(this.people);
+      const them = smoothstep(0.55, 0.95, cut.a).mul(step(pv, 1)).toVar(), paper = smoothstep(0.12, 0.4, cut.a).mul(off);
+      const back = step(0, r.z); // from behind, the bare side of the paper
+      own.assign(mix(own, mix(vec3(0.93, 0.925, 0.90), cut.rgb, them.mul(oneMinus(back))).mul(this.dim), max(them, paper).mul(here)));
       const k = seen.mul(stays).mul(this.fade).mul(mix(this.behind, this.ahead, side));
       const col = mix(own, texture(this.picture, uv).rgb, k).toVar();
       // the lamp: a hard bright line, and its light spilling on the page

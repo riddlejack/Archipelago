@@ -12,6 +12,8 @@ export interface Pose {
   shift?: [number, number];
 }
 export interface PhotoDoc {
+  /** the people in it, cut out, and how far from the camera they stood */
+  people?: { file: string; distance: number };
   id?: string; file: string; thumb?: string; width: number; height: number; title?: string; pose: Pose; when?: string; credit?: string; licence?: string; url?: string;
   fit?: { method: string; rms_px?: number; at_px?: number; median_px?: number; points?: number; confidence?: string };
   person?: { position: [number, number, number]; height: number; cutout?: string } | null;

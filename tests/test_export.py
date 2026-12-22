@@ -114,16 +114,61 @@ def test_one_html_file(bundle, tmp_path):
     out = export.html(bundle, tmp_path / "x.html", dist=dist)
     page = out.read_text()
     files = dict(re.findall(r'data-file="([^"]+)">([^<]*)</script>', page))
-    assert {"world.json", "height0.gzb", "detail/albedo.webp", "photo-1.webp"} <= set(files)
+    assert {"world.json", "height0.gzb", "detail/albedo.webp", "photo-1.webp", "photo-1-people.webp"} <= set(files)
     assert not any("pkl" in f or "anna" in f for f in files)
     assert base64.b64decode(files["height0.gzb"]) == (bundle / "height0.gzb").read_bytes()
     assert json.loads(base64.b64decode(files["world.json"]))["anchor"]["lat"] == 46.61
     assert page.count("</script>") == page.count("<script") and "body{margin:0}" in page
     assert not re.search(r'(src|href)="(?!data:)', page) and "default-src 'none'" in page
-    assert "<title>Testdorf · Photocopy</title>" in page
+    assert "<title>Testdorf · Photocopy</title>" in page and "three.js authors" in page and "Permission is hereby granted" in page
     (dist / "assets" / "late.js").write_text("")
     with pytest.raises(export.CannotExport, match="pieces"):
         export.html(bundle, tmp_path / "y.html", dist=dist)
+
+
+@pytest.fixture
+def dist(tmp_path):
+    d = tmp_path / "dist"
+    (d / "assets").mkdir(parents=True)
+    (d / "atlas").mkdir()
+    (d / "index.html").write_text('<!doctype html>\n<html><head><title>Photocopy</title><script type="module" src="./assets/i.js"></script></head><body></body></html>')
+    (d / "assets" / "i.js").write_text("1")
+    (d / "atlas" / "land.json").write_text("{}")
+    return d
+
+
+def inside(folder):
+    return {f.relative_to(folder).as_posix(): f for f in folder.rglob("*") if f.is_file()}
+
+
+def test_a_site_of_one_world(bundle, dist, tmp_path):
+    out = tmp_path / "site"
+    export.site(bundle, out, url="https://example.org/bend", dist=dist)
+    (out / "CNAME").write_text("example.org")
+    export.site(bundle, out, url="https://example.org/bend", dist=dist)  # again, over the last
+    have = inside(out)
+    page = have["index.html"].read_text()
+    assert {"world/world.json", "world/photo-1.webp", "world/photo-1-people.webp", "assets/i.js", "preview.jpg", "CNAME"} <= set(have)
+    assert not any("pkl" in f or "anna" in f or "grandma" in f or f.startswith("atlas") for f in have)
+    assert 'content="https://example.org/bend/preview.jpg"' in page and 'name="photocopy-world" content="world/"' in page and "Permission is hereby granted" in page
+    assert Image.open(have["preview.jpg"]).size == (1200, 630)
+
+
+def test_a_site_of_many_worlds(bundle, dist, tmp_path):
+    out = export.site(bundle.parent, tmp_path / "site", dist=dist)
+    have = inside(out)
+    d = json.loads(have["atlas.json"].read_text())
+    assert [w["path"] for w in d["worlds"]] == ["worlds/1/"] and d["worlds"][0]["lat"] == 46.61
+    assert f"worlds/1/{d['worlds'][0]['photos'][0]['thumb']}" in have and "atlas/land.json" in have
+    assert not any(gone in have["atlas.json"].read_text() + " ".join(have) for gone in ("anna", "grandma", "46.612", "13:20:41", "pkl"))
+
+
+def test_a_site_does_not_move_in_with_somebody(bundle, dist, tmp_path):
+    (tmp_path / "home").mkdir()
+    (tmp_path / "home" / "index.html").write_text("my page")
+    with pytest.raises(export.CannotExport, match="other things"):
+        export.site(bundle, tmp_path / "home", dist=dist)
+    assert (tmp_path / "home" / "index.html").read_text() == "my page"
 
 
 # ------------------------------------------------------------------------------------------------ GLB
@@ -225,3 +270,11 @@ def test_the_glb_keeps_the_same_secrets(glb):
     for gone in ("46.612", "8.413", "anna", "grandma", "Upper End"):
         assert gone not in text
     assert "Overture" in glb[0]["asset"]["copyright"]
+
+
+def test_people_stand_where_they_stood(glb):
+    n = nodes(glb, "People 1")[0]
+    p = glb[0]["meshes"][n["mesh"]]["primitives"][0]
+    P = array(glb, p["attributes"]["POSITION"])
+    assert np.allclose(P[:, 2], -2.4) and np.ptp(P[:, 1]) == pytest.approx(2 * 2.4 * np.tan(np.radians(25)), rel=1e-3)
+    assert glb[0]["materials"][p["material"]]["alphaMode"] == "MASK"

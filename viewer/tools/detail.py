@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Bake the viewer's detail layers: 24 tileable squares of surface close up.
 
-Five Poly Haven scans (CC0; SOURCES.md says whose) go into nine of them, the rest are drawn here. Each is stored with its
+Five Poly Haven scans (CC0; CREDITS.md says whose) go into nine of them, the rest are drawn here. Each is stored with its
 own colour divided out, because in a world the colour is measured from above and only the grain comes from these.
 
   albedo.webp   rgb = colour relative to the layer's mean (0.5 grey = no change)

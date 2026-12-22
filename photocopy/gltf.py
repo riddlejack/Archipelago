@@ -699,17 +699,26 @@ def add_cameras(g: Glb, b: Bundle, root: int, card: bool):
         im = b.image(p["file"]).convert("RGB")
         extras = dict(photocopy="camera", photo=g.image(im, f"photo-{i}", 92), width=p["width"], height=p["height"], shift=list(q.get("shift") or [0, 0]))
         cam = g.node(name, root, camera=len(g.doc["cameras"]) - 1, translation=[float(v) for v in q["position"]], rotation=turn(q["yaw"], q["pitch"], q["roll"]), extras=extras)
-        if card:
-            z = 1.0
+
+        def hang(title, z, picture, **how):
+            """A picture that fills this camera's frame, z metres in front of it."""
             t = math.tan(math.radians(q["vfov"]) / 2) * z
             sx, sy = extras["shift"]
             # a lens whose axis is off the photo's middle sees the photo shifted the other way
             x, y = -sx * 2 * t * a, sy * 2 * t
             P = np.array([[x - t * a, y - t, -z], [x + t * a, y - t, -z], [x + t * a, y + t, -z], [x - t * a, y + t, -z]], np.float32)
             U = np.array([[0, 1], [1, 1], [1, 0], [0, 0]], np.float32)
-            g.doc["textures"].append(dict(source=extras["photo"], sampler=0))
-            m = g.material(f"Photo {i}", len(g.doc["textures"]) - 1, both=True, unlit=True)
-            g.node(f"Photo card {i} (hide it to see the place)", cam, [g.primitive(np.array([[0, 1, 2], [0, 2, 3]]), m, POSITION=P, TEXCOORD_0=U)])
+            g.doc["textures"].append(dict(source=picture, sampler=0))
+            m = g.material(title.split(" (")[0], len(g.doc["textures"]) - 1, both=True, unlit=True, **how)
+            g.node(title, cam, [g.primitive(np.array([[0, 1, 2], [0, 2, 3]]), m, POSITION=P, TEXCOORD_0=U)])
+
+        if card:
+            hang(f"Photo card {i} (hide it to see the place)", 1.0, extras["photo"])
+        if p.get("people"):
+            who = np.asarray(b.image(p["people"]["file"]).convert("RGBA")).copy()
+            who[..., 3] = np.clip(who[..., 3].astype(int) * 2 - 255, 0, 255)  # half there is the paper round them, which only the viewer shows
+            who[who[..., 3] == 0] = 0
+            hang(f"People {i}, cut out of the photo", float(p["people"]["distance"]), g.image(Image.fromarray(who), f"people-{i}"), cut=True)
 
 
 def add_sun(g: Glb, b: Bundle, root: int):

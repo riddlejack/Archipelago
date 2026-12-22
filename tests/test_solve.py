@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 import place
-from photocopy import solve
+from photocopy import camera, solve
 
 QUIET = dict(log=lambda *_: None)
 
@@ -23,6 +23,20 @@ def out_by(world, truth, found):
 
 def moved(truth, found):
     return math.hypot(truth.x - found.x, truth.z - found.z)
+
+
+def test_which_way_from_the_skyline_alone():
+    """A jagged horizon drawn from a formula, and no compass."""
+    az = np.arange(0, 360, 0.1)
+    line = lambda a: 6 + 3 * np.sin(np.radians(a * 3 + 40)) + 1.8 * np.sin(np.radians(a * 11)) + 1.1 * np.sin(np.radians(a * 29 + 10)) + 0.6 * np.sin(np.radians(a * 67))
+    cam = camera.Camera(1600, 1066, 0, 0, 0, 222.0, 4.0, 1.0, 1500.0)
+    u, v = np.meshgrid(np.arange(1600) + 0.5, np.arange(1066) + 0.5)
+    d = cam.rays(np.column_stack([u.ravel(), v.ravel()]))
+    land = np.degrees(np.arcsin(d[:, 1])) < line(np.degrees(np.arctan2(d[:, 0], -d[:, 2])) % 360)
+    im = np.where(land[:, None], [70, 80, 60], [170, 195, 225]).astype(np.uint8).reshape(1066, 1600, 3)
+    best = solve.bearings(solve.look(im), az, line(az), [1500.0], 800, 533)[0]
+    assert (best["yaw"] - 222 + 180) % 360 - 180 == pytest.approx(0, abs=0.5)
+    assert best["pitch"] == pytest.approx(4, abs=0.6)
 
 
 def test_a_phone_photo_with_a_bad_compass(world, camera, picture):
