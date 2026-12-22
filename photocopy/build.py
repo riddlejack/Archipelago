@@ -448,6 +448,11 @@ def _trees(w: World):
     def watered(T):
         return np.max([q.sample(a, T[:, 0], T[:, 1], 0) for q, a in wets], 0) if wets else np.zeros(len(T))
 
+    def watered_at(g):
+        """The same, for every cell of a grid."""
+        x, z = g.centres()
+        return watered(np.column_stack([x.ravel(), z.ravel()])).reshape(x.shape)
+
     def kinds(T, sat, g, seen):
         dark = None if sat is None else np.clip(1.5 - np.stack([g.sample(sat[..., b], T[:, 0], T[:, 1]) for b in range(3)], -1).sum(-1) / 0.16, 0, 1)
         return trees.species(T, fl, watered(T), np.clip(g1.sample(houses, T[:, 0], T[:, 1], 0) * 6, 0, 1), dark, rng, seen)
@@ -469,7 +474,16 @@ def _trees(w: World):
         measured += len(T)
         if len(T):
             k = kinds(T, w.data["sats"][r], g, 2 - r)
-            out.append(np.column_stack(trees.several(T, k, g, ndimage.maximum_filter(h, 3) * mask, rng) if r == 0 else (T, k)))
+            if r == 0:
+                # the crowns as drawn must cover what the laser saw covered; small holes in a crown are the laser's, not the wood's
+                over = ndimage.maximum_filter(h, 3) * ndimage.binary_closing(mask, np.ones((3, 3)))
+                T, k = trees.several(T, k, g, over, rng)
+                more = trees.gaps(T, g, over, (over > 2.6) & ~built[r], rng)
+                if len(more):
+                    T, k = np.vstack([T, more]), np.concatenate([k, kinds(more, w.data["sats"][r], g, 1)])
+                low = trees.scrub(g, np.where(built[r], 0, h), s.veg, watered_at(g), rng)
+                T, k = np.vstack([T, low]), np.concatenate([k, np.full(len(low), trees.WILLOW)])
+            out.append(np.column_stack([T, k]))
     if measured:
         w.note("trees", "surveyed", "USGS LiDAR", f"{measured:,} with their own place, height and crown; species is inferred")
     if scans[0] is None:

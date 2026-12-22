@@ -182,10 +182,59 @@ def several(T: np.ndarray, kind: np.ndarray, grid: Grid, height: np.ndarray, rng
     return np.vstack([T, more]).astype(np.float32), np.concatenate([kind, kind[i][ok]])
 
 
+def cover(T: np.ndarray, grid: Grid, full: float = .85) -> np.ndarray:
+    """The ground under the crowns as they are drawn: a crown is ragged, so it fills a little less than its radius says."""
+    out = np.zeros((grid.n, grid.n), bool)
+    rc = np.column_stack(grid.rc(T[:, 0], T[:, 1]))
+    rad = np.maximum(T[:, 3] * full / grid.cell, .5)
+    # discs of one size at a time, stamped together
+    for s in np.unique(np.ceil(rad)).astype(int):
+        i = np.nonzero(np.ceil(rad) == s)[0]
+        dy, dx = (v.ravel() for v in np.mgrid[-s:s + 1, -s:s + 1])
+        near = np.rint(rc[i]).astype(int)
+        r, c = near[:, :1] + dy, near[:, 1:] + dx
+        ok = ((r - rc[i, :1]) ** 2 + (c - rc[i, 1:]) ** 2 <= rad[i, None] ** 2) & (r >= 0) & (c >= 0) & (r < grid.n) & (c < grid.n)
+        out[r[ok], c[ok]] = True
+    return out
+
+
+def gaps(T: np.ndarray, grid: Grid, height: np.ndarray, mask: np.ndarray, rng) -> np.ndarray:
+    """Trees for the measured canopy that no drawn crown covers yet, so a closed wood stays closed: one in the middle of each
+    bare patch, as tall as the canopy is there and as broad as the patch, until little is left. Rows of x, z, height, radius."""
+    new = []
+    have = cover(T, grid)
+    for _ in range(4):
+        left = mask & ~have
+        d = ndimage.distance_transform_edt(left) * grid.cell + rng.random(left.shape) * .05
+        r, c = np.nonzero(left & (d >= ndimage.maximum_filter(d, max(3, int(3.4 / grid.cell) | 1))))
+        if len(r) < 8:
+            break
+        h = height[r, c] * rng.uniform(.88, 1.03, len(r))
+        x = (c + rng.random(len(c))) * grid.cell - grid.half + grid.cx
+        z = (r + rng.random(len(r))) * grid.cell - grid.half + grid.cz
+        more = np.column_stack([x, z, h, np.clip(d[r, c] * 1.5, .11 * h, .20 * h + .5)]).astype(np.float32)
+        new.append(more)
+        have |= cover(more, grid)
+    return np.vstack(new) if new else np.zeros((0, 4), np.float32)
+
+
+def scrub(grid: Grid, height: np.ndarray, soft: np.ndarray, fed: np.ndarray, rng) -> np.ndarray:
+    """Willow and other tall scrub the laser met beside water: rounded bushes, shoulder high and more, that a photo shows
+    from across the river. `soft`: share of the laser's returns off leaves; `fed`: how near running water, 0 to 1."""
+    s = ndimage.gaussian_filter(np.where((soft > .12) & (height > .5), height, 0), .8)
+    r, c = np.nonzero((s > .55) & (s < 2.6) & (s >= ndimage.maximum_filter(s, max(3, int(2.6 / grid.cell) | 1))) & (rng.random(s.shape) < fed * 1.5))
+    h = np.clip(np.maximum(s[r, c] * 1.7, height[r, c]), 1.1, 3.6) * rng.uniform(.85, 1.2, len(r))
+    x = (c + rng.random(len(c))) * grid.cell - grid.half + grid.cx
+    z = (r + rng.random(len(r))) * grid.cell - grid.half + grid.cz
+    return np.column_stack([x, z, h, h * rng.uniform(.5, .72, len(r))]).astype(np.float32)
+
+
 def undergrowth(T: np.ndarray, kind: np.ndarray, river: np.ndarray, rng) -> tuple[np.ndarray, np.ndarray]:
-    """What stands in the shade of tall trees, where nothing flying over can see it: saplings and tall scrub, more by a river."""
-    i = np.nonzero((T[:, 2] > 8) & (rng.random(len(T)) < .30 + .55 * river))[0]
-    a, q = rng.random(len(i)) * 2 * np.pi, T[i, 3] * rng.uniform(.5, 1.5, len(i))
+    """What stands in the shade of tall trees, where nothing flying over can see it: saplings and tall scrub, thick where the
+    ground is fed by a river."""
+    i = np.nonzero(T[:, 2] > 6)[0]
+    i = np.repeat(i, rng.poisson(.35 + 1.5 * river[i]))
+    a, q = rng.random(len(i)) * 2 * np.pi, np.maximum(T[i, 3], 1) * rng.uniform(.5, 1.9, len(i))
     young = rng.random(len(i)) < .35
     k = np.where(young, kind[i], np.where(rng.random(len(i)) < river[i] * 1.2, WILLOW, SHRUB))
     h = np.minimum(np.where(young, rng.uniform(2.5, 7.5, len(i)), rng.uniform(1.8, 4.5, len(i))), T[i, 2] * .5)
