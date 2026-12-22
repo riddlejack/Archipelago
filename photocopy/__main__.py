@@ -346,6 +346,9 @@ def main(argv=None):
     q.add_argument("--port", type=int, default=4173)
     q.set_defaults(fn=view)
 
+    from . import export
+    export.register(sub)
+
     a = p.parse_args(argv)
     from .net import Unavailable
     try:

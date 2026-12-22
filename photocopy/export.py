@@ -1,0 +1,357 @@
+"""Take a world somewhere else: one HTML file that opens anywhere, or a GLB with the solved camera for Blender.
+
+People share these, so an export says less than the world it came from. Pictures lose everything that is not picture
+(EXIF, XMP, a phone's hidden video), files lose the names they had on somebody's disk, and the world's latitude and
+longitude are rounded to about a kilometre, with the clock and the sun rounded to match, because an exact sun at an
+exact minute is a position too. What cannot be hidden is the place itself: anybody who knows it will know it.
+"""
+
+from __future__ import annotations
+
+import base64
+import copy
+import json
+import re
+import shutil
+import struct
+import sys
+from datetime import datetime, timedelta, timezone
+from html import escape
+from pathlib import Path
+
+PLACE = ("coarse", "exact", "hidden")
+DIST = Path(__file__).parent.parent / "viewer" / "dist"
+MIME = {".webp": "image/webp", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".json": "application/json", ".svg": "image/svg+xml",
+        ".woff2": "font/woff2", ".mp3": "audio/mpeg", ".wasm": "application/wasm"}
+
+
+class CannotExport(RuntimeError):
+    pass
+
+
+# ------------------------------------------------------------------------------------------------ pictures without a past
+
+def strip_image(raw: bytes) -> bytes:
+    """The same picture, bit for bit, without anything a camera or an editor wrote about it."""
+    if raw[:3] == b"\xff\xd8\xff":
+        return _strip_jpeg(raw)
+    if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        return _strip_webp(raw)
+    if raw[:8] == b"\x89PNG\r\n\x1a\n":
+        return _strip_png(raw)
+    return _redraw(raw)
+
+
+def _redraw(raw: bytes) -> bytes:
+    """A format this file does not take apart is drawn again from its pixels."""
+    import io
+
+    import numpy as np
+    from PIL import Image, ImageOps
+    im = ImageOps.exif_transpose(Image.open(io.BytesIO(raw)))
+    im = Image.fromarray(np.asarray(im.convert("RGBA" if "A" in im.getbands() else "RGB")))
+    b = io.BytesIO()
+    im.save(b, "WEBP", quality=92)
+    return b.getvalue()
+
+
+def _strip_jpeg(raw: bytes) -> bytes:
+    out, i, turned = bytearray(b"\xff\xd8"), 2, False
+    while i + 4 <= len(raw):
+        if raw[i] != 0xFF:
+            raise CannotExport("a photo's JPEG is damaged")
+        m = raw[i + 1]
+        if m == 0xFF:  # padding
+            i += 1
+            continue
+        if m == 0xDA:  # the picture itself, up to its own end: phones hang depth maps and films after it
+            j = i
+            while True:
+                j = raw.find(b"\xff", j + 1)
+                if j < 0 or j + 1 >= len(raw):
+                    return bytes(out + raw[i:] + b"\xff\xd9")
+                if raw[j + 1] == 0xD9:
+                    out += raw[i:j + 2]
+                    return _redraw(raw) if turned else bytes(out)
+        n = struct.unpack(">H", raw[i + 2:i + 4])[0]
+        seg = raw[i:i + 2 + n]
+        if m == 0xE1 and seg[4:8] == b"Exif":
+            turned = turned or _orientation(raw) != 1
+        # keep what draws the picture: JFIF, colour profile, Adobe's colour flag, tables and frames
+        if not (0xE0 <= m <= 0xEF or m == 0xFE) or m in (0xE0, 0xEE) or (m == 0xE2 and seg[4:15] == b"ICC_PROFILE"):
+            out += seg
+        i += 2 + n
+    return bytes(out)
+
+
+def _orientation(raw: bytes) -> int:
+    import io
+
+    from PIL import Image
+    try:
+        return Image.open(io.BytesIO(raw)).getexif().get(274, 1) or 1
+    except (OSError, ValueError):
+        return 1
+
+
+def _strip_webp(raw: bytes) -> bytes:
+    if _orientation(raw) != 1:
+        return _redraw(raw)
+    out, i = bytearray(), 12
+    while i + 8 <= len(raw):
+        tag, n = raw[i:i + 4], struct.unpack("<I", raw[i + 4:i + 8])[0]
+        body = raw[i + 8:i + 8 + n]
+        if tag == b"VP8X":
+            body = bytes([body[0] & ~0x0C]) + body[1:]  # says EXIF and XMP follow; now they do not
+        if tag in (b"VP8 ", b"VP8L", b"VP8X", b"ALPH", b"ANIM", b"ANMF", b"ICCP"):
+            out += tag + struct.pack("<I", n) + body + b"\0" * (n & 1)
+        i += 8 + n + (n & 1)
+    return b"RIFF" + struct.pack("<I", len(out) + 4) + b"WEBP" + bytes(out)
+
+
+def _strip_png(raw: bytes) -> bytes:
+    if _orientation(raw) != 1:
+        return _redraw(raw)
+    out, i = bytearray(raw[:8]), 8
+    while i + 12 <= len(raw):
+        n, tag = struct.unpack(">I", raw[i:i + 4])[0], raw[i + 4:i + 8]
+        if tag not in (b"tEXt", b"zTXt", b"iTXt", b"eXIf", b"tIME"):
+            out += raw[i:i + 12 + n]
+        i += 12 + n
+        if tag == b"IEND":
+            break
+    return bytes(out)
+
+
+# ------------------------------------------------------------------------------------------------ a world fit to hand over
+
+_LAT, _LON = {"lat", "latitude", "gpslatitude"}, {"lon", "lng", "long", "longitude", "gpslongitude"}
+_PAIR = re.compile(r"-?\d{1,3}\.\d{3,}\s*°?\s*[NSns]?\s*[,/ ]\s*-?\d{1,3}\.\d{3,}\s*°?\s*[EWew]?")
+
+
+def _round_places(v, digits: int):
+    """Every latitude and longitude anywhere in the document, whoever added it."""
+    if isinstance(v, dict):
+        return {k: round(q, digits) if k.lower() in _LAT | _LON and isinstance(q, (int, float)) else _round_places(q, digits) for k, q in v.items()}
+    if isinstance(v, list):
+        return [_round_places(q, digits) for q in v]
+    if isinstance(v, str) and _PAIR.search(v):
+        return _PAIR.sub("(place removed)", v)
+    return v
+
+
+def _round_time(s: str, minutes: int) -> str:
+    try:
+        t = datetime.fromisoformat(s.replace("Z", "+00:00"))
+    except ValueError:
+        return s
+    step = timedelta(minutes=minutes)
+    zero = datetime(2000, 1, 1, tzinfo=t.tzinfo)
+    return (zero + round((t - zero) / step) * step).isoformat()
+
+
+def files_in(doc, world: Path) -> list[str]:
+    """The files a world's document names. Nothing else in the folder travels: not build.pkl, not the solver's check pictures."""
+    out: list[str] = []
+
+    def walk(v):
+        if isinstance(v, dict):
+            for q in v.values():
+                walk(q)
+        elif isinstance(v, list):
+            for q in v:
+                walk(q)
+        elif isinstance(v, str) and 0 < len(v) < 200 and re.fullmatch(r"[\w\-. /]+\.\w+", v) and v not in out:
+            f = (world / v).resolve()
+            if world.resolve() in f.parents and f.is_file():
+                out.append(v)
+    walk(doc)
+    return out
+
+
+def _rename(v, names: dict[str, str]):
+    if isinstance(v, dict):
+        return {k: _rename(q, names) for k, q in v.items()}
+    if isinstance(v, list):
+        return [_rename(q, names) for q in v]
+    return names.get(v, v) if isinstance(v, str) else v
+
+
+def shareable(world: Path, place: str = "coarse") -> tuple[dict, dict[str, bytes]]:
+    """A world's document and files as they may leave the house."""
+    world = Path(world)
+    if place not in PLACE:
+        raise ValueError(place)
+    if not (world / "world.json").is_file():
+        raise CannotExport(f"{world} is not a world")
+    doc = json.loads((world / "world.json").read_text())
+    names, files = {}, {}
+    # a file named after somebody's photo can name the somebody
+    for i, p in enumerate(doc.get("photos") or [], 1):
+        was = p.get("id")
+        for v in files_in(p, world):
+            stem, ext = Path(v).stem, Path(v).suffix.lower()
+            tail = stem.split(str(was), 1)[1] if was and str(was) in stem else "" if v == p.get("file") else f"-{len(names)}"
+            names[v] = f"photo-{i}{re.sub(r'[^a-z0-9-]', '', tail.lower())}{ext}"
+        p["id"] = str(i)
+    for v in files_in(doc, world):
+        raw = (world / v).read_bytes()
+        files[names.get(v, v)] = strip_image(raw) if Path(v).suffix.lower() in (".webp", ".jpg", ".jpeg", ".png") else raw
+    doc = _rename(doc, names)
+    doc["id"] = "world"
+    if place == "exact":
+        return doc, files
+
+    hide = place == "hidden"
+    doc = _round_places(doc, 0 if hide else 2)
+    if doc.get("anchor"):
+        doc["anchor"]["precise"] = False
+        doc["anchor"]["elevation"] = round(doc["anchor"].get("elevation") or 0, -2 if hide else -1)
+    step = 60 if hide else 10
+    if doc.get("time", {}).get("utc"):
+        doc["time"]["utc"] = _round_time(doc["time"]["utc"], step)
+    for p in doc.get("photos") or []:
+        if p.get("when"):
+            p["when"] = _round_time(p["when"], step)
+    for k in ("sun", "moon"):
+        if doc.get(k):
+            doc[k] = {q: round(v, 0 if hide else 1) if q in ("alt", "az") else v for q, v in doc[k].items()}
+    where = doc.get("place") or {}
+    doc["place"] = {k: where[k] for k in (("country", "cc") if hide else ("locality", "county", "region", "country", "cc", "rc")) if k in where}
+    if hide:
+        doc["title"] = None
+        doc["peaks"], doc["labels"] = [], []
+        for s in doc.get("streets") or []:
+            s["n"] = None
+        for b in (doc.get("water") or {}).get("bodies") or []:
+            b["name"] = None
+        for p in doc.get("photos") or []:
+            for k in ("title", "url", "credit"):
+                p.pop(k, None)
+        for r in doc.get("receipt") or []:  # a survey is named after the county it flew over
+            r["source"] = re.sub(r"(USGS LiDAR).*", r"\1", r.get("source") or "")
+            r["detail"] = re.sub(r",? scenes .*", "", r.get("detail") or "")
+    return doc, files
+
+
+# ------------------------------------------------------------------------------------------------ one HTML file
+
+# Each file is a block of base64 the page never runs. It becomes a blob the first time the viewer asks for it, and its
+# text is dropped, so a phone does not hold the world twice.
+BOOT = """(()=>{const P={},M=%s;for(const e of document.querySelectorAll('script[data-file]')){const n=e.dataset.file;let u;
+Object.defineProperty(P,n,{enumerable:true,get(){if(u)return u;const t=e.textContent;let b;if(Uint8Array.fromBase64)b=Uint8Array.fromBase64(t);
+else{const s=atob(t);b=new Uint8Array(s.length);for(let i=0;i<s.length;i++)b[i]=s.charCodeAt(i)}e.remove();
+return u=URL.createObjectURL(new Blob([b],{type:M[n]||'application/octet-stream'}))}})}globalThis.__PHOTOCOPY__=P})()"""
+# nothing in the file may call out: whoever opens it is not telling anybody
+POLICY = "default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src blob: data:; media-src blob: data:; font-src blob: data:; connect-src blob: data:; worker-src blob:"
+
+
+def _inline_viewer(dist: Path) -> tuple[str, str, str, dict[str, bytes]]:
+    """The built viewer as head, body and one script, and the other files it reads."""
+    if not (dist / "index.html").is_file():
+        raise CannotExport("the viewer is not built: cd viewer && npm ci && npm run build")
+    page = (dist / "index.html").read_text()
+    used, scripts = {"index.html"}, []
+
+    def local(ref):
+        f = (dist / ref.split("?")[0]).resolve()
+        if dist.resolve() not in f.parents or not f.is_file():
+            raise CannotExport(f"the viewer asks for {ref}, which was not built")
+        used.add(f.relative_to(dist.resolve()).as_posix())
+        return f
+
+    def script(m):
+        src = re.search(r'src="([^"]+)"', m[1])
+        scripts.append(local(src[1]).read_text() if src else m[2])
+        return ""
+
+    def link(m):
+        ref = re.search(r'href="([^"]+)"', m[0])
+        if not ref or "modulepreload" in m[0]:
+            return ""
+        if 'rel="stylesheet"' in m[0]:
+            return f"<style>{local(ref[1]).read_text()}</style>"
+        if 'rel="icon"' in m[0] and not ref[1].startswith("data:"):
+            f = local(ref[1])
+            return f'<link rel="icon" href="data:{MIME.get(f.suffix, "image/png")};base64,{base64.b64encode(f.read_bytes()).decode()}">'
+        return m[0] if ref[1].startswith("data:") else ""
+
+    page = re.sub(r"<script\b([^>]*)>(.*?)</script>", script, page, flags=re.S)
+    page = re.sub(r"<link\b[^>]*>", link, page)
+    code = "\n".join(scripts)
+    chunks = [f for f in dist.rglob("*.js") if f.relative_to(dist).as_posix() not in used]
+    if chunks:
+        raise CannotExport(f"the viewer was built in pieces ({chunks[0].name}); build it as one script")
+    rest = {}
+    for f in sorted(dist.rglob("*")):
+        n = f.relative_to(dist).as_posix()
+        if f.is_file() and n not in used and f.suffix not in (".map", ".css"):
+            rest[n] = f.read_bytes()
+    head = re.search(r"<head>(.*?)</head>", page, re.S)[1]
+    body = re.search(r"<body[^>]*>(.*?)</body>", page, re.S)[1]
+    return head, body, code, rest
+
+
+def html(world: Path, out: Path, place: str = "coarse", dist: Path = DIST) -> Path:
+    """The whole world, viewer and all, in one file. It opens from a disk, a mail or any web page, and never calls home."""
+    doc, files = shareable(world, place)
+    head, body, code, rest = _inline_viewer(Path(dist))
+    title = doc.get("title") or "A place"
+    head = re.sub(r"<title>.*?</title>", "", head, flags=re.S)
+    files = {"world.json": json.dumps(doc, separators=(",", ":"), ensure_ascii=False).encode()} | files | rest
+    kinds = {n: MIME[Path(n).suffix.lower()] for n in files if Path(n).suffix.lower() in MIME}
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_name(out.name + ".part")
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(f'<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="{POLICY}">\n'
+                f'<title>{escape(title)} · Photocopy</title>\n{re.sub(r"<meta charset[^>]*>", "", head).strip()}\n</head>\n<body>{body}\n')
+        for n, raw in files.items():
+            f.write(f'<script type="application/octet-stream" data-file="{escape(n, quote=True)}">{base64.b64encode(raw).decode()}</script>\n')
+        f.write(f"<script>{BOOT % json.dumps(kinds)}</script>\n")
+        # a closing tag inside a string would end the script early
+        f.write('<script type="module">' + re.sub(r"</(script)", r"<\\/\1", code, flags=re.I) + "</script>\n</body>\n</html>\n")
+    tmp.replace(out)
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ commands
+
+def run(world: Path, out: Path | None = None, to: str | None = None, place: str = "coarse", detail: float = 1.0, card: bool = False) -> list[Path]:
+    world = Path(world)
+    to = to or ("glb" if out and Path(out).suffix.lower() == ".glb" else "html")
+    out = Path(out) if out else world.parent / f"{world.name}.{to}"
+    if to == "html":
+        return [html(world, out, place)]
+    from . import gltf
+    made = [gltf.glb(world, out, place, detail=detail, card=card)]
+    helper = out.with_name("open_in_blender.py")
+    shutil.copyfile(Path(__file__).with_name("open_in_blender.py"), helper)
+    return made + [helper]
+
+
+def register(sub):
+    """Add `export` to the command line."""
+    q = sub.add_parser("export", help="one HTML file to send to anybody, or a GLB for Blender")
+    q.add_argument("world", type=Path)
+    q.add_argument("--to", choices=("html", "glb"), help="html unless --out ends in .glb")
+    q.add_argument("--out", type=Path)
+    q.add_argument("--place", choices=PLACE, default="coarse", help="coarse: latitude and longitude to about a kilometre (the default). exact: as built. hidden: no names either")
+    q.add_argument("--detail", type=float, default=1.0, help="GLB only: 2 for twice as fine a ground and more whole trees, 0.5 for half")
+    q.add_argument("--card", action="store_true", help="GLB only: hang the photo itself in front of its camera")
+    q.set_defaults(fn=_command)
+
+
+def _command(a):
+    try:
+        made = run(a.world, a.out, a.to, a.place, a.detail, a.card)
+    except CannotExport as e:
+        sys.exit(str(e))
+    print(f"{made[0]}: {made[0].stat().st_size / 1e6:.1f} MB")
+    if a.place == "exact":
+        print("  it carries the exact latitude and longitude")
+    else:
+        print("  photo metadata removed, " + ("latitude, longitude and names removed" if a.place == "hidden" else "location rounded to about a kilometre"))
+        print("  the place is still itself: anybody who knows it can tell where it is")
+    if made[0].suffix == ".glb":
+        print(f"  in Blender: blender --python {made[1]} -- {made[0]}   (or File > Import > glTF)")
