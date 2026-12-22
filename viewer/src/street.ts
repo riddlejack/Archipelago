@@ -31,6 +31,8 @@ export class Street {
   private walkers!: Walkers;
   private start: () => void = () => {};
   private terrain!: Terrain;
+  /** the buildings from above */
+  plan: Plan | null = null;
   /** steps done, and the time the first of them stood for */
   private k = 0;
   private t0 = 0;
@@ -45,7 +47,7 @@ export class Street {
     s.terrain = terrain;
     if (!doc.streets.length && !doc.things.length) return s;
     const cc = (doc.place.cc ?? '').toUpperCase(), at = new Date(doc.time.utc), hour = at.getUTCHours() + at.getUTCMinutes() / 60 + doc.time.offset_h;
-    const plan = new Plan(doc.rings[0], buildings), roads = new Roads(doc, plan), walks = new Walks(doc, roads, terrain, plan);
+    const plan = (s.plan = new Plan(doc.rings[0], buildings)), roads = new Roads(doc, plan), walks = new Walks(doc, roads, terrain, plan);
     roads.lay();
     const slots = roads.slots(terrain);
     s.start = () => {

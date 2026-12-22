@@ -11,6 +11,7 @@ import { sampleLayer, type Layers } from './terrain';
 import type { Sky } from './sky';
 import { noiseTexture } from './noise';
 import { lampLight } from './lamplight';
+import { lotNode } from './openings';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -168,9 +169,8 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
           return select(arch.lessThan(0.5), float(0), select(arch.lessThan(1.5), k2.mul(ww).mul(0.10), oneMinus(sqrt(max(oneMinus(k2), 0))).mul(ww).mul(0.5)));
         };
         const open = (x: N, v: N, grow: N, du_: N, dv_: N): N => cover(x, x0.sub(grow), x1.add(grow), du_).mul(cover(v, v0.sub(grow), v1.add(grow).sub(crown(x)), dv_));
-        const keep = max(oneMinus(shed.mul(0.45)).toVar(), 0).toVar();
-        keep.assign(step(h2(iu.add(7), seed.mul(53)), keep));
-        keep.mulAssign(step(float(0.06).mul(step(face, 2.5)), rnd));
+        // openings.ts asks the same question, for what hangs round the windows
+        const keep = step(lotNode(iu, float(90), rowId), oneMinus(shed.mul(0.45))).mul(step(float(0.06).mul(step(face, 2.5)), lotNode(iu, iv, rowId))).toVar();
         const win = open(fu, fv, float(0), du, dv).mul(inGrid).mul(keep).toVar();
 
         // --- what is drawn round it, on the face of the wall

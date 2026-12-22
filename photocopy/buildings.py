@@ -588,9 +588,11 @@ def _dormers(j, M, b, rng):
 
 def record(f: fa.Family, j: Job, colour: dict, top: float, measured: bool, flat: bool, shop: bool, rng) -> list[float]:
     shutters = 1.0 if rng.random() < f.shutters else 0.0
+    # centimetres out, a hundred times centimetres tall, and a hundred thousand if it is carried on brackets
+    cornice = round(f.cornice[0] * 100) + 100 * round(f.cornice[1] * 100) + (100000 if f.brackets else 0) if flat else 0
     return [*colour["wall"], colour["skin"], *colour["roof"], colour["roof_skin"], *colour["trim"], 1.0 if shop else 0.0, *colour["sash"], f.wall,
             *colour["accent"], shutters, f.ww * rng.uniform(.94, 1.06), f.wh * rng.uniform(.95, 1.04), f.sill, f.arch, *f.panes, f.reveal, f.surround,
-            f.pair, f.band, f.base, f.gh, j.ground, top, j.base, 1.0 if j.near else 0.0, 1.0 if measured else (0.5 if j.tags.get("height") else 0.0), 1.0 if flat else 0.0, f.balcony, (j.seed % 997) / 997]
+            cornice, f.band, f.base, f.gh, j.ground, top, j.base, 1.0 if j.near else 0.0, 1.0 if measured else (0.5 if j.tags.get("height") else 0.0), 1.0 if flat else 0.0, f.balcony, (j.seed % 997) / 997]
 
 
 def colours(f: fa.Family, p: dict, rng, pitched: bool) -> dict:

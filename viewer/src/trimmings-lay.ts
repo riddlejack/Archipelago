@@ -1,0 +1,627 @@
+// What hangs on each wall, and where: read from the same rows the facade shader draws windows from, chosen by the
+// building's family, the country and the seed. Nothing here knows how any of it is drawn.
+import { ASPHALT } from './roads';
+import { BACK, FRONT, GARAGE, HOUSE, SHOPS, doorway, kept, lot, opening, readFacts, readWall, type Facts, type Wall } from './openings';
+import { CUT, TILE } from './trimmings-shapes';
+import { shown } from './signs';
+import type { WorldDoc } from './load';
+
+export const PARTS = ['box', 'ledge', 'moulding', 'arch', 'bracket', 'post', 'pole', 'windowUnit', 'fanUnit', 'awning', 'dish', 'lantern', 'swanNeck', 'leaves', 'sheet', 'board', 'pool'] as const;
+export type Part = (typeof PARTS)[number];
+/** numbers for one thing: x y z yaw, width height depth shear, r g b code, pitch, out from the wall, extra, how far off it is seen + 256 x quarter metres over the ground */
+export const EACH = 16;
+/** what a solid is made of */
+export const SKIN = { plain: 0, stone: 1, timber: 2, iron: 3, gallery: 4, stucco: 5, brick: 6, cloth: 8, stripes: 9 };
+/** how a sign is made: painted, raised letters, a lit box, letters with light behind them, neon; +8 stands out from the wall, +16 is read upward */
+export const SIGN = { painted: 0, raised: 1, lit: 2, halo: 3, neon: 4, blade: 8, upright: 16 };
+
+type Rgb = readonly number[];
+type Cell = Record<Part, number[]>;
+interface More { yaw?: number; shear?: number; pitch?: number; extra?: number; code?: number }
+export interface Place { height(x: number, z: number): number; classAt(x: number, z: number): number }
+
+const set = (s: string): Set<string> => new Set(s.split(' '));
+/** where outdoor units hang on walls and washing hangs on balconies, where a dish is on every other roof, where boxes of flowers are on every sill */
+const SPLIT = set('GE AM AZ TR GR CY BG RO MK AL RS BA ME HR IT ES PT MT IL PS JO LB EG MA TN DZ LY SA AE QA OM KW BH YE IQ IR PK IN BD LK NP CN TW HK MO JP KR VN TH KH LA MM MY SG ID PH BR MX AR CL CO PE UA RU KZ UZ');
+const WASHING = set('GE AM AZ TR GR IT ES PT MT CU BR MX CO PE EC CN HK MO IN BD LK NP VN KH MM TH ID PH EG MA TN DZ LB AL RS BG RO');
+const DISHES = set('GE AM AZ TR GR AL MK RS BG RO IT PT EG MA TN DZ LY SA IQ IR PK IN BD GB IE PL UA BR MX CO');
+const FLOWERS = set('CH AT DE LI FR IT SI NL BE');
+const LACE = set('GE AM AZ TR IR'), IRON_LACE = set('AU NZ');
+
+const IRON: Rgb = [0.012, 0.013, 0.015], STEEL: Rgb = [0.33, 0.34, 0.35], CASING: Rgb = [0.60, 0.59, 0.55];
+const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], dim = (a: Rgb, k: number): Rgb => [a[0] * k, a[1] * k, a[2] * k];
+const light = (c: Rgb): number => c[0] * 0.21 + c[1] * 0.72 + c[2] * 0.07;
+/** a colour in one number, square roots in 8 bits each */
+export const pack = (c: Rgb): number => c.reduce((s, v) => s * 256 + Math.round(Math.sqrt(Math.max(0, Math.min(1, v))) * 255), 0);
+const pick = <T>(a: readonly T[], r: number): T => a[Math.min(a.length - 1, Math.floor(r * a.length))];
+
+/** which of FACES (signs.ts), and which ways of making it, suit each kind of shop */
+const FACE_OF = [[2, 4, 5, 1, 0], [2, 4, 5, 6], [5, 1, 4], [1, 0, 1], [3, 6, 0, 3], [4, 6, 3], [0, 1], [2, 0, 5, 6], [3, 2, 6]];
+const MADE_OF = [[SIGN.raised, SIGN.painted, SIGN.lit], [SIGN.painted, SIGN.raised], [SIGN.neon, SIGN.raised, SIGN.painted], [SIGN.lit, SIGN.lit, SIGN.painted], [SIGN.halo, SIGN.raised, SIGN.raised], [SIGN.painted, SIGN.lit, SIGN.raised], [SIGN.lit, SIGN.raised], [SIGN.painted, SIGN.raised], [SIGN.halo, SIGN.raised]];
+export const faceOf = (kind: number, shop: number): number => pick(FACE_OF[kind] ?? FACE_OF[7], lot(shop, 1, 5));
+
+export class Layout {
+  private readonly cc: string;
+  private readonly escapes = new Set<number>();
+  private readonly facts = new Map<number, Facts>();
+  private w!: Wall;
+  private cell!: Cell;
+  private yaw = 0;
+  private reach = 1;
+
+  constructor(private readonly doc: WorldDoc, private readonly rows: Float32Array, private readonly F: Float32Array, private readonly stride: number, private readonly ground: Place, private readonly solid: (x: number, z: number) => boolean) {
+    this.cc = (doc.place.cc ?? '').toUpperCase();
+    const n = doc.buildings!.shop_row;
+    for (let r = 0; r < n; r++) if (rows[r * 16 + 9] >= 32) this.escapes.add(rows[r * 16]);
+  }
+  static cell(): Cell { return Object.fromEntries(PARTS.map((p) => [p, [] as number[]])) as Cell; }
+
+  // ----------------------------------------------------------------------------------------------------- putting a thing up
+
+  /** Put a part on the wall in hand: its middle u metres along, its foot at height y, starting `out` metres from the wall. */
+  private put(part: Part, u: number, y: number, out: number, sx: number, sy: number, sz: number, c: Rgb, skin: number, reach: number, m: More = {}): void {
+    const w = this.w, above = Math.max(0, Math.min(4000, Math.round((y - w.ground) * 4)));
+    this.cell[part].push(w.x0 + w.dx * u, y, w.z0 + w.dz * u, this.yaw + (m.yaw ?? 0), sx, sy, sz, m.shear ?? 0, c[0], c[1], c[2], m.code ?? skin, m.pitch ?? 0, out, m.extra ?? 0, Math.min(255, Math.floor(reach * this.reach)) + 256 * above);
+  }
+  /** The same for what runs out from the wall: its middle `out` metres from it, its thickness across. */
+  private across(part: Part, u: number, y: number, out: number, long: number, sy: number, thick: number, c: Rgb, skin: number, reach: number, m: More = {}): void {
+    const w = this.w, above = Math.max(0, Math.min(4000, Math.round((y - w.ground) * 4)));
+    this.cell[part].push(w.x0 + w.dx * u - w.dz * out, y, w.z0 + w.dz * u + w.dx * out, this.yaw - Math.PI / 2, long, sy, thick, m.shear ?? 0, c[0], c[1], c[2], m.code ?? skin, m.pitch ?? 0, -thick / 2, m.extra ?? 0, Math.min(255, Math.floor(reach * this.reach)) + 256 * above);
+  }
+  /** A cut-out: rail, lace, grating, washing. */
+  private cut(k: number, u: number, y: number, out: number, sx: number, sy: number, c: Rgb, reach: number, m: More & { side?: boolean; flat?: boolean; whole?: boolean; sway?: boolean } = {}): void {
+    const [tw, th] = TILE[k], nx = m.whole ? 1 : Math.max(0.5, Math.round((sx / tw) * 2) / 2), ny = k === CUT.ladder || k === CUT.grating ? Math.max(1, Math.round(sy / th)) : 1;
+    const more: More = { ...m, code: k + (m.sway ? 32 : 0), extra: ny, pitch: m.flat ? Math.PI / 2 : m.pitch };
+    if (m.side) this.across('sheet', u, y, out, sx, sy, 0, c, 0, reach, more); else this.put('sheet', u, y, out, sx, sy, nx, c, 0, reach, more);
+    if (m.side) this.cell.sheet[this.cell.sheet.length - 10] = nx;
+  }
+  private at(u: number, out: number): [number, number] { const w = this.w; return [w.x0 + w.dx * u - w.dz * out, w.z0 + w.dz * u + w.dx * out]; }
+  private level(u: number, out: number): number { const [x, z] = this.at(u, out); return this.ground.height(x, z); }
+  /** Is there air in front of this stretch of wall, so many metres out? Asked beyond the cornices, which look solid from above. */
+  private free(u0: number, u1: number, out: number): boolean {
+    const n = Math.max(1, Math.ceil((u1 - u0) / 0.9));
+    for (let i = 0; i <= n; i++) for (let o = Math.max(1.3, out + 0.25); o >= 1.3; o -= 0.7) if (this.solid(...this.at(u0 + ((u1 - u0) * i) / n, o))) return false;
+    return true;
+  }
+  /** The same draw for the whole building, for a wall of it, and for a window. */
+  private house(k: number): number { return lot(k, 7, Math.round(this.w.f.seed * 997) + 3000); }
+  private r(k: number, j = 0): number { return lot(k + 100, j, this.w.row); }
+
+  // ------------------------------------------------------------------------------------------------------------- a wall
+
+  dress(row: number, cell: Cell): void {
+    const b = this.rows[row * 16];
+    let f = this.facts.get(b);
+    if (!f) this.facts.set(b, (f = readFacts(this.F, this.stride, b)));
+    const w = (this.w = readWall(this.rows, row, f));
+    if (!f.near || w.L < 0.9) return;
+    this.cell = cell;
+    this.yaw = Math.atan2(-w.dz, w.dx);
+    this.reach = w.face === FRONT ? 1 : 0.7;
+    if (f.type === 3) return; // a church has its own stone
+    // the sides of a bay window, and dormers, are walls too but nothing hangs there except round the glass
+    const facet = w.face === FRONT && w.first <= w.ground && w.door < 0;
+    const taken = this.fixtures(facet);
+    if (w.bays > 0) this.windows(facet, taken);
+    if (facet) return;
+    this.courses();
+    if (w.low === SHOPS && w.face === FRONT) this.shops();
+    if (w.face === FRONT && w.door >= 0 && (w.low === HOUSE || w.low === GARAGE)) this.door();
+    this.pipes(taken);
+    this.roof();
+  }
+
+  /** The big things first; returns which window bays, floor by floor, have something in front of them: 1 balcony, 2 fire escape. */
+  private fixtures(facet: boolean): (floor: number, bay: number) => number {
+    const w = this.w, got = new Uint8Array(Math.max(1, (w.floors + 1) * Math.max(1, w.bays)));
+    const mark = (k: number, c0: number, c1: number, v: number): void => { for (let c = Math.max(0, c0); c <= Math.min(w.bays - 1, c1); c++) got[(k + 1) * w.bays + c] = v; };
+    if (!facet && w.bays > 0 && w.floors > 0) {
+      const back = w.face === BACK && this.escapes.has(w.b) && w.floors >= 3 && w.floors <= 7 && w.L > 4.5 && this.r(1) < 0.45;
+      if (w.escape >= 0) this.escape(Math.min(w.escape, w.bays - 1), mark);
+      else if (back) this.escape(Math.floor(w.bays / 2), mark);
+      if (w.balcony) this.balconies(mark, got);
+    }
+    return (floor, bay) => got[(floor + 1) * w.bays + bay] ?? 0;
+  }
+
+  // ----------------------------------------------------------------------------------------------------------- windows
+
+  private windows(facet: boolean, taken: (floor: number, bay: number) => number): void {
+    const { w } = this, f = w.f, front = w.face === FRONT, curtain = f.type === 1, shed = f.type === 2, us = this.cc === 'US' || this.cc === 'CA';
+    const stone = f.skin === 16 || f.skin === 19 || f.surround >= 2 ? SKIN.stone : SKIN.plain, trim = f.surround ? f.trim : mix(f.wall, f.trim, 0.6), hoods = f.surround === 3, warm = SPLIT.has(this.cc) || Math.abs(this.doc.anchor.lat) < 33;
+    if (curtain) return;
+    const iron = front && f.type === 0 && f.band >= 0.9 && f.surround === 1 && w.bw < 2.6; // a front cast in iron
+    for (let k = w.low === HOUSE && w.first - w.ground > 1 ? -1 : 0; k < w.floors; k++) {
+      const under = k < 0, y0 = under ? w.ground : w.first + k * w.storey, o = opening(w, under), top = y0 + o.sill + o.wh;
+      for (let i = 0; i < w.bays; i++) {
+        if (under && i === w.door) continue;
+        if (!under && i < 24 && (w.mask >> i) & 1) continue;
+        if (!kept(w, i, k)) continue;
+        const u = (i + 0.5) * w.bw, y = y0 + o.sill, there = taken(k, i), span = o.ww + 0.24;
+        if (f.surround || !shed) {
+          const deep = !f.surround ? 0.05 : hoods ? 0.13 : 0.10;
+          if (o.sill > 0.2) this.put('ledge', u, y - (f.surround ? 0.12 : 0.055), 0, span, f.surround ? 0.12 : 0.055, deep, trim, stone, front ? 105 : 62);
+        }
+        if (front && f.surround) {
+          const wide = o.ww + 0.28, drop = f.arch === 1 ? o.ww * 0.1 : f.arch === 2 ? -o.ww * 0.5 : 0;
+          if (f.surround >= 2) {
+            if (drop) this.put('arch', u, top, 0, wide, 0.24, hoods ? 0.15 : 0.06, trim, stone, 75, { extra: drop });
+            else if (hoods && !(under && w.mask)) {
+              // a hood on two brackets
+              this.put('moulding', u, top + 0.10, 0, wide + 0.10, 0.17, 0.19, trim, stone, 95);
+              this.put('ledge', u, top, 0, wide, 0.11, 0.045, trim, stone, 60);
+              for (const e of [-1, 1]) this.put('bracket', u + e * (wide / 2 - 0.02), top - 0.13, 0, 0.085, 0.23, 0.13, trim, stone, 48);
+            } else this.put('ledge', u, top, 0, wide, 0.24, 0.05, trim, stone, 90);
+          } else if (!drop) this.put('moulding', u, top + 0.02, 0, wide, 0.12, 0.09, trim, SKIN.plain, 80);
+        }
+        // things that people put there
+        const r = this.r(i, k), unit = w.ac && !shed;
+        if (unit && us && !under && there !== 1 && o.ww > 0.74 && r < (front ? 0.13 : 0.2)) {
+          const c = mix(CASING, [0.42, 0.40, 0.34], this.r(i + 40, k));
+          this.put('windowUnit', u, y + 0.03, -0.04, Math.min(o.ww - 0.06, 1.15), 1, 1, c, SKIN.plain, 80);
+        } else if (warm && !facet && !under && there !== 2 && r < (w.ac ? 0.26 : 0.07) * (front ? 0.8 : 1.3)) {
+          // hung beside the window where there is wall enough, or under it
+          const side = (w.bw - o.ww) / 2, beside = side > 0.62 && !f.shutters && !there;
+          if (beside) this.put('fanUnit', u + o.ww / 2 + side - 0.02, y0 + 0.35, 0, 1, 1, 1, CASING, SKIN.plain, 85);
+          else if (o.sill > 0.78 && !there && !(k === 0 && w.low === SHOPS)) this.put('fanUnit', u + (r < 0.1 ? 0.12 : -0.12), y - 0.72, 0, 1, 1, 1, CASING, SKIN.plain, 85);
+        }
+        if (front && !there && !facet && o.sill > 0.3 && f.type === 0 && this.house(20) < (FLOWERS.has(this.cc) ? 0.6 : 0.09) && this.r(i + 60, k) < 0.55 && r > 0.35) this.planter(u, y, 0.03, Math.min(o.ww, 1.3));
+      }
+    }
+    if (iron) this.ironFront();
+  }
+
+  /** Half columns on the piers of an iron front, a floor at a time, each floor closed by its own cornice. */
+  private ironFront(): void {
+    const { w } = this, f = w.f, o = opening(w, false), pier = w.bw - o.ww, r = Math.min(0.19, pier * 0.42);
+    if (pier < 0.2) return;
+    for (let k = 0; k < w.floors; k++) {
+      const y0 = w.first + k * w.storey + 0.2, h = w.storey - 0.36;
+      for (let i = 0; i <= w.bays; i++) {
+        const end = i === 0 || i === w.bays, u = end ? (i ? w.L - r - 0.03 : r + 0.03) : i * w.bw;
+        this.put('post', u, y0, end ? 0.02 : 0.05, r, h, r, f.trim, SKIN.plain, 95);
+      }
+      this.put('moulding', w.L / 2, w.first + (k + 1) * w.storey - 0.18, 0, w.L, 0.34, 0.30, f.trim, SKIN.plain, 130);
+    }
+  }
+
+  private planter(u: number, y: number, out: number, wide: number): void {
+    const s = this.house(21), pot: Rgb = s < 0.45 ? [0.30, 0.11, 0.055] : s < 0.8 ? [0.10, 0.065, 0.04] : [0.55, 0.53, 0.48];
+    this.put('ledge', u, y, out, wide * 0.92, 0.16, 0.19, pot, SKIN.plain, 60);
+    const bloom = pick([[0.62, 0.02, 0.03], [0.70, 0.10, 0.22], [0.75, 0.72, 0.66], [0.40, 0.08, 0.42], [0.80, 0.42, 0.03]], this.r(70 + u));
+    this.put('leaves', u, y + 0.12, out - 0.02, wide * 0.95, 0.34, 0.25, [0.055, 0.115, 0.028], 0, 55, { extra: pack(bloom) });
+  }
+
+  // ------------------------------------------------------------------------------------------------- lines along the wall
+
+  private courses(): void {
+    const { w } = this, f = w.f;
+    if (w.face === BACK || f.type === 1 || f.type === 2) return;
+    // the line between floors stands out as much as it is drawn strong
+    if (f.band >= 0.3 && !(f.band >= 0.9 && f.surround === 1)) for (let k = f.band >= 0.7 && w.face === FRONT ? 1 : 0; k <= w.floors - (w.f.out ? 1 : 0); k++) this.put('moulding', w.L / 2, w.first + k * w.storey, 0, w.L, 0.2, 0.05 + f.band * 0.09, mix(f.wall, f.trim, 0.94), SKIN.stone, 110);
+    // brackets under the cornice, in pairs or one by one
+    if (w.face === FRONT && f.flat && f.brackets && f.out > 0.3 && w.L > 1.4) {
+      const top = w.first + w.floors * w.storey + Math.max(f.tall, 0.2), foot = top - f.tall * 1.12, h = f.tall * 0.66, pairs = this.house(22) < 0.4, n = Math.max(2, Math.round(w.L / (pairs ? 1.35 : 0.72))), a = 0.16;
+      for (let i = 0; i <= n; i++) for (const e of pairs ? [-0.1, 0.1] : [0]) {
+        const u = a + ((w.L - 2 * a) * i) / n + e;
+        if (u > 0.05 && u < w.L - 0.05) this.put('bracket', u, foot, 0, 0.12, h, f.out * 0.92, f.trim, SKIN.plain, 105);
+      }
+      // small blocks between them
+      if (f.tall > 0.7) for (let i = 0, m = Math.round(w.L / 0.24); i < m; i++) this.put('ledge', ((i + 0.5) * w.L) / m, top - f.tall * 0.45 - 0.09, f.out * 0.3, 0.11, 0.09, f.out * 0.28, f.trim, SKIN.plain, 48);
+    }
+  }
+
+  private pipes(taken: (floor: number, bay: number) => number): void {
+    const { w } = this, f = w.f, us = this.cc === 'US' || this.cc === 'CA';
+    if (w.L < 3.4 || f.type === 1 || w.floors < 1 || w.first <= w.ground) return;
+    if (this.house(23) > (w.face === FRONT ? (us ? 0.2 : 0.65) : 0.6)) return;
+    const right = this.house(24) < 0.5, last = Math.min(23, w.bays - 1), col = right ? last : 0;
+    if (w.bays && ((w.mask >> col) & 1 || taken(0, col))) return;
+    const u = right ? w.L - 0.13 : 0.13, top = w.first + w.floors * w.storey - 0.15, foot = w.low === SHOPS ? w.first + 0.25 : this.level(u, 0.3) + 0.12, zinc = LACE.has(this.cc) || this.house(25) < 0.4, c: Rgb = zinc ? STEEL : mix(f.wall, f.trim, this.house(26));
+    if (top - foot < 2) return;
+    this.put('pole', u, foot, 0.10, 0.05, top - foot, 0.05, c, zinc ? SKIN.iron : SKIN.plain, 120);
+    this.put('ledge', u, top - 0.02, 0.0, 0.22, 0.24, 0.2, c, zinc ? SKIN.iron : SKIN.plain, 90);
+    for (let y = foot + 1; y < top - 0.6; y += 2.1) this.put('ledge', u, y, 0, 0.14, 0.04, 0.16, dim(c, 0.8), SKIN.iron, 45);
+  }
+
+  // -------------------------------------------------------------------------------------------------------------- roofs
+
+  private roof(): void {
+    const { w } = this, f = w.f;
+    const top = w.first + w.floors * w.storey + (f.flat ? Math.max(f.tall, 0.2) : 0);
+    // a dish near the top of a wall, looking for its satellite
+    if (DISHES.has(this.cc) && w.L > 3 && w.floors >= 1 && this.r(80) < (w.face === FRONT ? 0.14 : 0.22)) {
+      const u = this.r(81) < 0.5 ? 0.45 : w.L - 0.45, y = w.first + w.storey * (w.floors - 1) + w.storey * 0.62;
+      if (!w.mask && !w.balcony) this.put('dish', u, y, 0, 1, 1, 1, [0.55, 0.55, 0.53], SKIN.plain, 70);
+    }
+    // machines on a flat roof
+    if (w.face === FRONT && f.flat && w.L > 6 && f.out && top > w.ground + 5 && this.house(30) < 0.5) {
+      const up = f.tall > 0.45 ? 0.9 : 0.45, y = top - up, u = w.L * (0.3 + 0.4 * this.r(82));
+      for (let i = 0; i < 2; i++) {
+        const v = u + i * 1.5 - 0.75, d = -3.4;
+        if (![[-0.7, -0.8], [0.7, -0.8], [-0.7, 0.8], [0.7, 0.8]].every(([a, b]) => this.solid(...this.at(v + a, d + b)))) continue;
+        this.put('box', v, y - 0.05, d - 0.45, 1.05, 1.15, 0.9, [0.42, 0.42, 0.40], SKIN.plain, 170);
+        this.put('ledge', v, y + 0.35, d + 0.45, 0.9, 0.6, 0.02, [0.03, 0.03, 0.03], SKIN.plain, 90);
+      }
+    }
+  }
+
+  // --------------------------------------------------------------------------------------------------------- the way in
+
+  private door(): void {
+    const { w } = this, f = w.f, u = (w.door + 0.5) * w.bw, sill = w.ground + w.lift, { dw, dh } = doorway(w), wide = dw * 2 + 0.36, stone = f.skin === 16 || f.skin === 19 || f.skin === 17 ? SKIN.stone : SKIN.plain;
+    this.steps(u, sill, dw + 0.2);
+    // over the door: a moulded head, on brackets where the windows have hoods
+    const head = sill + dh + 0.6;
+    if (head + 0.25 < w.first - (w.mask ? 0.3 : 0)) {
+      const grand = f.surround === 3, deep = grand ? 0.42 : 0.16;
+      if (f.surround) this.put('moulding', u, head, 0, wide + 0.3, 0.2, deep, f.trim, stone, 110);
+      if (grand) for (const e of [-1, 1]) this.put('bracket', u + e * (dw + 0.13), head - 0.36, 0, 0.13, 0.38, 0.34, f.trim, stone, 70);
+    }
+    if (f.surround >= 2 && this.house(40) < 0.6) for (const e of [-1, 1]) this.put('ledge', u + e * (dw + 0.09), sill, 0, 0.17, dh + 0.6, 0.07, f.trim, stone, 60);
+    if (this.house(41) < 0.62) {
+      const two = this.house(42) < 0.35, y = sill + 1.75;
+      for (const e of two ? [-1, 1] : [this.house(43) < 0.5 ? -1 : 1]) {
+        const v = u + e * (dw + 0.36);
+        if (v < 0.12 || v > w.L - 0.12) continue;
+        this.put('lantern', v, y, 0, 1, 1, 1, IRON, SKIN.iron, 60);
+        this.put('pool', v, y - 1.25, 0.10, 1.9, 2.3, 1, f.wall, 0, 90, { extra: 0 });
+      }
+    }
+    // a pot or two by the step
+    if (!w.lift && this.house(44) < 0.3) for (const e of this.house(45) < 0.5 ? [1] : [-1, 1]) {
+      const v = u + e * (dw + 0.45);
+      if (v < 0.85 || v > w.L - 0.85) continue; // clear of the steps next door
+      const y = this.level(v, 0.25) - 0.02;
+      this.put('box', v, y, 0.08, 0.36, 0.4, 0.36, [0.27, 0.11, 0.06], SKIN.stone, 60);
+      this.put('leaves', v, y + 0.32, 0.03, 0.5, 0.75, 0.46, [0.045, 0.10, 0.028], 0, 60, { extra: pack([0.6, 0.55, 0.5]) });
+    }
+  }
+
+  /** Steps from a door's sill at `top` down to whatever the pavement does there: straight out where there is room, else along the wall. */
+  private steps(u: number, top: number, half: number): void {
+    const { w } = this, f = w.f, door = this.level(u, 0.35);
+    if (top - door < 0.11) return;
+    const rich = top - door > 0.7, deep = rich ? 1.0 : 0.42, wide = half + (rich ? 0.12 : 0.05), brown = f.skin === 19 || f.skin === 16;
+    const c: Rgb = brown && light(f.wall) < 0.2 ? mix(f.wall, f.trim, 0.5) : [0.42, 0.40, 0.36], R = 110;
+    const walk = (u1: number, o1: number, run: number, way: number, least = 1): { m: number; rise: number } => {
+      // risers enough that none is too high, counted where the last one lands
+      let m = least, h = 0;
+      for (; m < 22; m++) {
+        h = way ? this.level(u1 + way * ((m - 1) * run + 0.15), o1) : this.level(u1, o1 + (m - 1) * run + 0.15);
+        if (top - h <= m * 0.182) break;
+      }
+      return { m, rise: (top - h) / m };
+    };
+    const low = (a: number, b: number): number => Math.min(this.level(u - half, a), this.level(u + half, a), this.level(u - half, b), this.level(u + half, b)) - 0.12;
+    const out = walk(u, deep, 0.29, 0), end = deep + (out.m - 1) * 0.29;
+    const room = (): boolean => { for (let o = 0.4; o <= end + 1.5; o += 0.5) { const [x, z] = this.at(u, o); if (this.ground.classAt(x, z) === ASPHALT) return false; } return this.free(u - half, u + half, end); };
+    if (!rich || room()) {
+      const foot = low(0.1, deep);
+      this.put('box', u, foot, 0, wide * 2, top - foot, deep, c, SKIN.stone, R);
+      for (let i = 1; i < out.m; i++) {
+        const y = top - i * out.rise, o = deep + (i - 1) * 0.29, g = Math.min(y - 0.05, low(o, o + 0.3));
+        this.put('box', u, g, o - 0.02, wide * 2, y - g, 0.31, c, SKIN.stone, R);
+        this.put('ledge', u, y - 0.04, o + 0.28, wide * 2, 0.045, 0.03, dim(c, 1.08), SKIN.stone, 40);
+      }
+      this.put('ledge', u, top - 0.045, deep - 0.01, wide * 2, 0.05, 0.035, dim(c, 1.08), SKIN.stone, 40);
+      if (!rich) return;
+      const run = (out.m - 1) * 0.29, slope = -out.rise / 0.29, solid = !brown || this.house(46) < 0.25;
+      for (const e of [-1, 1]) {
+        const v = u + e * (wide + (solid ? 0.09 : -0.05)), side = f.wall;
+        if (solid) {
+          // walls either side that fall with the steps, capped
+          const g = low(deep, end);
+          this.across('box', v, g, deep / 2, deep, top + 0.62 - g, 0.18, side, SKIN.stucco, R);
+          this.across('box', v, top + 0.62, deep / 2, deep + 0.04, 0.07, 0.24, f.trim, SKIN.plain, R);
+          // below the slope, so much wall as reaches the ground
+          this.across('box', v, top - (run * -slope) / 2 - 0.4, deep + run / 2, run, 0.98, 0.18, side, SKIN.stucco, R, { shear: slope });
+          this.across('box', v, top - (run * -slope) / 2 + 0.58, deep + run / 2, run + 0.05, 0.07, 0.24, f.trim, SKIN.plain, R, { shear: slope });
+          for (let i = 1; i < out.m; i++) {
+            const o = deep + (i - 0.5) * 0.29, h = top - (i + 1) * out.rise, g2 = Math.min(this.level(v, o - 0.15), this.level(v, o + 0.15)) - 0.12;
+            if (h > g2) this.across('box', v, g2, o, 0.3, h - g2, 0.176, side, SKIN.stucco, R);
+          }
+          const y = top - run * -slope, foot2 = this.level(v, end) - 0.1;
+          this.across('box', v, foot2, end + 0.02, 0.26, y + 0.78 - foot2, 0.26, f.trim, SKIN.plain, R);
+          this.across('box', v, y + 0.76, end + 0.02, 0.34, 0.06, 0.34, f.trim, SKIN.plain, R);
+        } else this.stairRail(v, top, deep, run, slope, end);
+      }
+      return;
+    }
+    // along the wall, whichever way has more of it
+    const right = w.L - u - wide, left = u - wide, way = right >= left ? 1 : -1, have = Math.max(right, left) - 0.05, D = 1.12;
+    let run = 0.28, a = walk(u + way * wide, D / 2, run, way);
+    if ((a.m - 1) * run > have) { run = Math.max(0.2, have / Math.max(1, a.m - 1)); a = walk(u + way * wide, D / 2, run, way); }
+    const base = low(0.1, D);
+    this.put('box', u, base, 0, wide * 2, top - base, D, c, SKIN.stone, R);
+    for (let i = 1; i < a.m; i++) {
+      const v = u + way * (wide + (i - 0.5) * run), y = top - i * a.rise, g = Math.min(y - 0.05, Math.min(this.level(v, 0.1), this.level(v, D)) - 0.12);
+      this.put('box', v, g, 0, run + 0.03, y - g, D, c, SKIN.stone, R);
+    }
+    const long = (a.m - 1) * run, drop = a.rise / run, mid = u + way * (wide + long / 2), ir = pick([IRON, IRON, [0.02, 0.035, 0.028]], this.house(47));
+    this.cut(CUT.bars, u, top, D - 0.05, wide * 2, 0.92, ir, 120);
+    this.put('box', u, top + 0.9, D - 0.075, wide * 2, 0.04, 0.05, ir, SKIN.iron, 90);
+    this.cut(CUT.bars, u - way * wide, top, D / 2, D, 0.92, ir, 120, { side: true });
+    this.cut(CUT.bars, mid, top - (long * drop) / 2, D - 0.05, long, 0.92, ir, 120, { shear: -way * drop });
+    this.put('box', mid, top - (long * drop) / 2 + 0.9, D - 0.075, long, 0.04, 0.05, ir, SKIN.iron, 90, { shear: -way * drop });
+  }
+
+  private stairRail(v: number, top: number, deep: number, run: number, slope: number, end: number): void {
+    const ir = pick([IRON, IRON, IRON, [0.02, 0.035, 0.028]], this.house(47)), k = pick([CUT.bars, CUT.bars, CUT.scroll], this.house(48));
+    this.cut(k, v, top, deep / 2, deep, 0.92, ir, 120, { side: true });
+    this.across('box', v, top + 0.9, deep / 2, deep, 0.045, 0.055, ir, SKIN.iron, 90);
+    this.cut(k, v, top + (run * slope) / 2, deep + run / 2, run, 0.92, ir, 120, { side: true, shear: slope });
+    this.across('box', v, top + (run * slope) / 2 + 0.9, deep + run / 2, run, 0.045, 0.055, ir, SKIN.iron, 90, { shear: slope });
+    const y = Math.min(top + run * slope, this.level(v, end)) - 0.1;
+    this.put('post', v, y, end, 0.055, 1.25, 0.055, ir, SKIN.iron, 90);
+    this.put('post', v, top, deep, 0.045, 1.05, 0.045, ir, SKIN.iron, 60);
+  }
+
+  // ------------------------------------------------------------------------------------------------------- fire escapes
+
+  /** Iron platforms at two windows of every floor, a steep stair from each to the next, a ladder hung over the street and another over the cornice. */
+  private escape(col: number, mark: (k: number, c0: number, c1: number, v: number) => void): void {
+    const { w } = this, covered = (c: number): boolean => c < 0 || c >= w.bays || (c < 24 && ((w.mask >> c) & 1) === 1), D = 1.06;
+    let c0 = col, c1 = col;
+    while ((c1 - c0 + 1) * w.bw < 3) { if (!covered(c1 + 1)) c1++; else if (!covered(c0 - 1)) c0--; else break; }
+    let a = c0 * w.bw + 0.12, b = (c1 + 1) * w.bw - 0.12;
+    if (b - a > 4.6) { const m = (a + b) / 2; a = m - 2.3; b = m + 2.3; }
+    if (b - a < 2 || !this.free(a, b, D)) return;
+    const o = opening(w, false), step = Math.max(0.06, o.sill - 0.34), u = (a + b) / 2, W = b - a, s = this.house(50), R = 150;
+    const c: Rgb = s < 0.62 ? IRON : s < 0.74 ? [0.10, 0.028, 0.016] : s < 0.84 ? [0.018, 0.038, 0.028] : mix(w.f.wall, w.f.trim, 0.5), run = Math.min(W - 1.0, w.storey * 0.62);
+    const last = w.floors - 1;
+    for (let k = 0; k <= last; k++) {
+      const y = w.first + k * w.storey + step;
+      mark(k, c0, c1, 2);
+      // the platform: slats on a frame, held by two struts
+      this.cut(CUT.grating, u, y, 0.02, W, D - 0.04, c, R, { flat: true });
+      this.put('box', u, y - 0.07, D - 0.04, W, 0.09, 0.045, c, SKIN.iron, R);
+      this.put('ledge', u, y - 0.05, 0.3, W, 0.05, 0.03, c, SKIN.iron, 70);
+      this.put('ledge', u, y - 0.05, 0.66, W, 0.05, 0.03, c, SKIN.iron, 70);
+      for (const v of [a + 0.03, b - 0.03]) {
+        this.put('box', v, y - 0.07, 0, 0.045, 0.09, D, c, SKIN.iron, R);
+        this.put('ledge', v, y - 0.95, 0.01, 0.04, Math.hypot(0.9, D - 0.12), 0.04, c, SKIN.iron, 110, { pitch: Math.atan2(D - 0.12, 0.9) });
+        this.cut(CUT.bars, v, y, D / 2, D, 0.92, c, R, { side: true });
+        this.put('ledge', v, y + 0.9, 0, 0.035, 0.03, D, c, SKIN.iron, 80);
+      }
+      this.cut(CUT.bars, u, y, D - 0.02, W, 0.92, c, R);
+      this.put('box', u, y + 0.9, D - 0.045, W, 0.035, 0.05, c, SKIN.iron, 110);
+      if (k === last) break;
+      // the stair, turning back on itself at each floor
+      const way = k % 2 ? -1 : 1, rise = w.storey / run, mid = y + w.storey / 2, v = u;
+      for (const z of [0.4, 0.94]) {
+        this.put('ledge', v, mid - 0.1, z, run, 0.17, 0.014, c, SKIN.iron, R, { shear: way * rise });
+        this.put('ledge', v, mid + 0.74, z, run, 0.032, 0.028, c, SKIN.iron, 110, { shear: way * rise });
+        for (const t of [-0.36, 0, 0.36]) this.put('ledge', v + t * run, mid + t * run * way * rise, z, 0.022, 0.76, 0.022, c, SKIN.iron, 60);
+      }
+      for (let i = 0, n = Math.round(w.storey / 0.26); i < n; i++) { const t = (i + 0.5) / n; this.put('ledge', v + way * (t - 0.5) * run, y + t * w.storey, 0.41, 0.17, 0.022, 0.53, c, SKIN.iron, 70); }
+      if (this.r(90, k) < 0.16) this.pot(a + 0.35 + this.r(91, k) * (W - 0.7), y + 0.02, 0.62);
+    }
+    const y0 = w.first + step, foot = Math.max(w.ground, this.level(a + 0.4, D)) + 2.75;
+    if (y0 - foot > 0.6) this.cut(CUT.ladder, a + 0.42, foot, D - 0.09, 0.44, y0 + 0.9 - foot, c, R);
+    if (w.f.flat) {
+      const y = w.first + last * w.storey + step, top = w.first + w.floors * w.storey + Math.max(w.f.tall, 0.2) + 0.95, z = Math.min(0.98, Math.max(0.6, w.f.out + 0.12));
+      if (top - y < 8) this.cut(CUT.ladder, b - 0.45, y, z, 0.42, top - y, c, R);
+    }
+  }
+  private pot(u: number, y: number, out: number): void {
+    this.put('ledge', u, y, out, 0.24, 0.22, 0.24, [0.28, 0.11, 0.06], SKIN.plain, 45);
+    this.put('leaves', u, y + 0.16, out - 0.05, 0.4, 0.5, 0.36, [0.05, 0.11, 0.03], 0, 45, { extra: pack([0.6, 0.08, 0.1]) });
+  }
+
+  // --------------------------------------------------------------------------------------------------------- balconies
+
+  private balconies(mark: (k: number, c0: number, c1: number, v: number) => void, got: Uint8Array): void {
+    const { w } = this, f = w.f, s = this.house(60), n = w.bays, french = f.sill < 0.35, covered = (c: number): boolean => c < 24 && ((w.mask >> c) & 1) === 1, busy = (k: number, c: number): boolean => got[(k + 1) * n + c] > 0 || covered(c);
+    if (w.balcony === 4) return this.gallery(mark);
+    if (w.balcony === 1 || (w.balcony === 3 && f.band >= 0.5 && french && !IRON_LACE.has(this.cc))) { // iron at each tall window, or a stone balcony at some
+      const iron = pick([CUT.scroll, CUT.scroll, CUT.bars, CUT.filigree], s), o = opening(w, false), c = pick([IRON, IRON, [0.02, 0.035, 0.03]], this.house(61));
+      const wide = w.balcony === 3 ? [Math.min(1, w.floors - 1), w.floors - 1] : [];
+      for (let k = 0; k < w.floors; k++) {
+        const y = w.first + k * w.storey;
+        if (wide.includes(k) && !w.mask && this.free(0.2, w.L - 0.2, 0.8)) { this.balcony(0.12, w.L - 0.12, y, 0.72, iron, c, f.trim, 0.12, true); mark(k, 0, n - 1, 1); continue; }
+        for (let i = 0; i < n; i++) {
+          if (busy(k, i)) continue;
+          const u = (i + 0.5) * w.bw;
+          if (french) {
+            const deep = w.balcony === 1 && this.house(62) < 0.6 ? 0.42 : 0.13;
+            if (deep > 0.2) this.balcony(u - o.ww / 2 - 0.2, u + o.ww / 2 + 0.2, y + o.sill - 0.02, deep, iron, c, mix(f.wall, f.trim, 0.8), 0.06, false);
+            else { this.cut(iron, u, y + o.sill, 0.1, o.ww + 0.1, 0.92, c, 130); this.put('ledge', u, y + o.sill + 0.9, 0.08, o.ww + 0.12, 0.04, 0.045, c, SKIN.iron, 70); }
+            mark(k, i, i, 1);
+          } else if (k > 0 || (w.first - w.ground > 3.4 && w.low !== SHOPS)) {
+            // the middle of the front, and every other floor or all of them
+            const mid = n < 4 ? i === n >> 1 : Math.abs(i - (n - 1) / 2) < 0.6 || (this.house(63) < 0.4 && (i === 1 || i === n - 2));
+            if (!mid || (this.house(64) < 0.4 && k % 2)) continue;
+            if (!this.free(u - 1, u + 1, 1)) continue;
+            const stone = this.house(65) < 0.35;
+            this.balcony(u - o.ww / 2 - 0.42, u + o.ww / 2 + 0.42, y, 0.85, stone ? CUT.turned : iron, stone ? f.trim : c, f.trim, 0.16, true);
+            mark(k, i, i, 1);
+          }
+        }
+      }
+      return;
+    }
+    const lace = IRON_LACE.has(this.cc) && w.balcony === 3;
+    const depth = lace ? 1.5 : w.balcony === 5 ? 1.15 : 1.25, kind = lace ? CUT.filigree : pick([CUT.bars, CUT.solid, CUT.glass, CUT.bars, CUT.solid], s);
+    const c: Rgb = lace ? pick([f.trim, [0.02, 0.04, 0.03], f.trim], this.house(61)) : kind === CUT.solid ? mix(f.wall, f.trim, this.house(61) < 0.5 ? 0 : 0.8) : kind === CUT.glass ? [0.5, 0.52, 0.53] : pick([IRON, STEEL, [0.45, 0.44, 0.42]], this.house(61));
+    // whole floors, or a stack of them up the front
+    const runs: [number, number][] = [];
+    if (w.balcony === 3) for (let i = 0; i < n; i++) { if (covered(i)) continue; const l = runs[runs.length - 1]; if (l && l[1] === i - 1) l[1] = i; else runs.push([i, i]); }
+    else { const every = w.balcony === 5 ? 2 : s < 0.35 || n < 3 ? 2 : 3, from = n < 3 ? 0 : this.house(66) < 0.5 ? 0 : 1; for (let i = from; i < n; i += every) if (!covered(i)) runs.push([i, i]); }
+    for (const [i0, i1] of runs) {
+      const a = Math.max(0.1, i0 * w.bw + 0.14), b = Math.min(w.L - 0.1, (i1 + 1) * w.bw - 0.14);
+      if (b - a < 1 || !this.free(a, b, depth)) continue;
+      for (let k = lace ? 0 : w.low === SHOPS || w.first - w.ground > 3 ? 0 : 1; k < w.floors; k++) {
+        if (got[(k + 1) * n + i0] || got[(k + 1) * n + i1]) continue;
+        const y = w.first + k * w.storey;
+        mark(k, i0, i1, 1);
+        if (w.balcony === 5) { this.loggia(a, b, y, depth, k, i0); continue; }
+        this.balcony(a, b, y, depth, kind, c, kind === CUT.solid ? c : [0.42, 0.41, 0.38], 0.17, false);
+        if (lace) {
+          const m = Math.max(1, Math.round((b - a) / 2.3)), foot = k ? y - w.storey : this.level((a + b) / 2, depth);
+          for (let i = 0; i <= m; i++) this.put('post', a + 0.05 + ((b - a - 0.1) * i) / m, foot, depth - 0.07, 0.055, y - 0.17 - foot, 0.055, c, SKIN.plain, 130);
+          for (let i = 0; i < m; i++) this.cut(CUT.lace, a + ((b - a) * (i + 0.5)) / m, y - 0.72, depth - 0.06, (b - a) / m, 0.55, c, 140, { whole: true });
+        } else this.lived(a, b, y, depth, k);
+        // a blind drawn out over it
+        if (!lace && this.r(100 + i0, k) < (SPLIT.has(this.cc) ? 0.16 : 0.03) && k < w.floors - 1) this.put('awning', (a + b) / 2, y + w.storey - 1.0, 0, b - a - 0.1, 0.75, depth + 0.15, pick([[0.03, 0.14, 0.07], [0.45, 0.28, 0.08], [0.50, 0.44, 0.34], [0.05, 0.10, 0.22]], this.house(67)), this.house(68) < 0.4 ? SKIN.stripes : SKIN.cloth, 120);
+      }
+    }
+  }
+
+  /** What people keep on a balcony, and hang out over it. */
+  private lived(a: number, b: number, y: number, deep: number, k: number): void {
+    const i = Math.round(a * 10);
+    if (this.r(110 + i, k) < 0.22) this.pot(a + 0.3, y + 0.01, deep - 0.42);
+    if (this.r(120 + i, k) < 0.14) this.put('box', b - 0.45, y, 0.05, 0.55, 0.8, 0.35, pick([[0.45, 0.43, 0.38], [0.06, 0.09, 0.14], [0.16, 0.09, 0.05]], this.r(121 + i, k)), SKIN.plain, 70);
+    if (WASHING.has(this.cc) && this.r(130 + i, k) < 0.2) this.washing(a + 0.1, b - 0.1, y + 1.0, deep + 0.16, i + k);
+    else if (FLOWERS.has(this.cc) && this.r(140 + i, k) < 0.4) this.planter((a + b) / 2, y + 0.72, deep + 0.02, Math.min(1.6, b - a));
+  }
+
+  private washing(a: number, b: number, y: number, out: number, seed: number): void {
+    const n = Math.min(7, Math.floor((b - a) / 0.55));
+    if (n < 2) return;
+    this.put('ledge', (a + b) / 2, y, out - 0.004, b - a, 0.008, 0.008, [0.4, 0.4, 0.38], SKIN.plain, 40);
+    for (const e of [a, b]) this.put('ledge', e, y - 0.01, 0, 0.02, 0.02, out, STEEL, SKIN.iron, 40);
+    for (let i = 0; i < n; i++) {
+      const r = this.r(150 + seed, i), k = r < 0.36 ? CUT.towel : r < 0.72 ? CUT.shirt : r < 0.9 ? CUT.trousers : CUT.towel, wd = k === CUT.trousers ? 0.42 : k === CUT.shirt ? 0.58 : 0.4 + this.r(151 + seed, i) * 0.4, h = k === CUT.trousers ? 0.85 : k === CUT.shirt ? 0.62 : 0.55 + this.r(152 + seed, i) * 0.5;
+      const c = pick([[0.62, 0.62, 0.60], [0.62, 0.62, 0.60], [0.08, 0.12, 0.25], [0.35, 0.05, 0.05], [0.45, 0.42, 0.33], [0.03, 0.03, 0.035], [0.22, 0.35, 0.42], [0.55, 0.30, 0.32]], this.r(153 + seed, i));
+      this.cut(k, a + ((i + 0.5) * (b - a)) / n, y - h + 0.02, out, Math.min(wd, ((b - a) / n) * 1.02), h, c, 75, { whole: true, sway: true });
+    }
+  }
+
+  /** A floor standing out from the wall with a rail round it. */
+  private balcony(a: number, b: number, y: number, deep: number, k: number, rail: Rgb, slab: Rgb, thick: number, brackets: boolean): void {
+    const u = (a + b) / 2, W = b - a, R = 150, h = k === CUT.turned ? 0.86 : 0.98, stone = k === CUT.turned, skin = stone ? SKIN.stone : k === CUT.solid ? SKIN.stucco : k === CUT.glass ? SKIN.iron : SKIN.iron;
+    this.put('box', u, y - thick, 0, W, thick, deep, slab, SKIN.stone, R);
+    if (brackets) {
+      const n = Math.max(2, Math.round(W / 1.5));
+      this.put('moulding', u, y - thick - 0.02, deep, W, 0.1, 0.05, slab, SKIN.stone, 60);
+      for (let i = 0; i < n; i++) this.put('bracket', a + 0.18 + ((W - 0.36) * i) / Math.max(1, n - 1), y - thick - 0.42, 0, 0.14, 0.42, deep * 0.8, slab, SKIN.stone, 85);
+    }
+    if (k === CUT.solid) { // a parapet
+      this.put('box', u, y, deep - 0.1, W, 0.95, 0.1, rail, SKIN.stucco, R);
+      for (const v of [a + 0.05, b - 0.05]) this.put('box', v, y, 0, 0.1, 0.95, deep - 0.1, rail, SKIN.stucco, R);
+      this.put('box', u, y + 0.95, deep - 0.13, W + 0.03, 0.05, 0.16, slab, SKIN.stone, 90);
+      return;
+    }
+    this.cut(k, u, y + 0.02, deep - 0.05, W - 0.06, h, rail, R);
+    for (const v of [a + 0.04, b - 0.04]) this.cut(k, v, y + 0.02, deep / 2 - 0.03, deep - 0.05, h, rail, R, { side: true });
+    const t = stone ? 0.13 : 0.045;
+    this.put('box', u, y + h, deep - 0.05 - t / 2, W, stone ? 0.09 : 0.035, t, rail, skin, 110);
+    for (const v of [a + 0.04, b - 0.04]) {
+      this.put('ledge', v, y + h, 0, t, stone ? 0.09 : 0.035, deep - 0.05, rail, skin, 90);
+      this.put('ledge', v, y, deep - 0.05 - t / 2, t, h, t, rail, skin, 80);
+    }
+  }
+
+  /** A box of concrete on a panel house, open, or glazed in by whoever lives there. */
+  private loggia(a: number, b: number, y: number, deep: number, k: number, i: number): void {
+    const { w } = this, u = (a + b) / 2, W = b - a, c = mix(w.f.wall, w.f.trim, this.house(70)), own = this.r(160 + i, k), h = w.storey - 0.17;
+    this.put('box', u, y - 0.17, 0, W, 0.17, deep, dim(c, 0.95), SKIN.stone, 150);
+    if (own < 0.5) this.put('box', u, y, 0.02, W - 0.04, h, deep - 0.05, pick([[0.55, 0.54, 0.50], [0.32, 0.20, 0.10], [0.20, 0.34, 0.36], [0.58, 0.55, 0.45]], this.r(170 + i, k)), SKIN.gallery, 150);
+    else {
+      this.put('box', u, y, deep - 0.09, W, 0.98, 0.09, own < 0.75 ? c : pick([[0.16, 0.24, 0.26], [0.36, 0.30, 0.18], c], this.r(171 + i, k)), SKIN.stucco, 150);
+      for (const v of [a + 0.05, b - 0.05]) this.put('box', v, y, 0, 0.09, h, deep - 0.05, c, SKIN.stucco, 150);
+      this.lived(a + 0.1, b - 0.1, y, deep, k);
+    }
+  }
+
+  /** Timber: carved and glazed galleries in the Caucasus, boarded balconies hung with flowers in the Alps. */
+  private gallery(mark: (k: number, c0: number, c1: number, v: number) => void): void {
+    const { w } = this, f = w.f, n = w.bays, east = LACE.has(this.cc), s = this.house(80), deep = east ? 1.35 : 1.15, front = w.face === FRONT, R = 150;
+    if (w.floors < 1) return;
+    // all along the front, or the middle of it
+    const part = w.L > 13 || (this.house(81) < 0.35 && n > 3), long = part ? Math.max(2, Math.round(n * 0.55)) : n, c0 = part ? Math.floor((n - long) / 2) : 0, a = Math.max(0.12, c0 * w.bw + 0.1), b = Math.min(w.L - 0.12, (c0 + long) * w.bw - 0.1);
+    if (b - a < 1.8 || !this.free(a, b, deep)) return;
+    const paint: Rgb = east ? pick([f.accent, f.accent, [0.42, 0.38, 0.28], [0.13, 0.27, 0.26], [0.17, 0.085, 0.04], [0.09, 0.17, 0.11]], this.house(82)) : mix(f.trim, [0.12, 0.065, 0.03], 0.35);
+    const rail = east ? pick([CUT.spindles, CUT.spindles, CUT.cross, CUT.boards], this.house(83)) : pick([CUT.boards, CUT.boards, CUT.cross], this.house(83));
+    const floors: number[] = [];
+    for (let k = 0; k < w.floors; k++) if (w.floors <= 2 || (this.house(84) < 0.5 ? k < w.floors : k > 0 && k <= 2)) floors.push(k);
+    if (w.low === SHOPS && floors[0] === 0 && floors.length > 1) floors.shift(); // the shop's sign is there
+    const m = Math.max(1, Math.round((b - a) / 2.05)), post = (i: number): number => a + 0.07 + ((b - a - 0.14) * i) / m, u = (a + b) / 2, W = b - a;
+    for (const k of floors) {
+      const y = w.first + k * w.storey + (east ? 0.03 : 0.0), above = floors.includes(k + 1), H = w.storey - (above ? 0.2 : k === w.floors - 1 ? 0.12 : 0.1), glazed = east && (s < 0.2 || (s < 0.45 && k === floors[floors.length - 1]));
+      mark(k, c0, c0 + long - 1, 1);
+      // boards on joists, whose ends show, held up by struts
+      this.put('box', u, y - 0.06, 0, W, 0.06, deep, dim(paint, 0.8), SKIN.timber, R);
+      this.put('box', u, y - 0.2, deep - 0.05, W, 0.16, 0.055, paint, SKIN.timber, R);
+      for (let i = 0; i <= m * 2; i++) this.put('ledge', a + 0.07 + ((W - 0.14) * i) / (m * 2), y - 0.2, 0, 0.1, 0.14, deep - 0.05, dim(paint, 0.7), SKIN.timber, 90);
+      // struts stand between the windows, whatever the posts over them do
+      if (!floors.includes(k - 1) && !(k === 0 && w.low === SHOPS)) for (let i = c0; i <= c0 + long; i++) {
+        const v = Math.max(a + 0.07, Math.min(b - 0.07, i * w.bw));
+        this.put('ledge', v, y - 0.2 - 0.85, 0.02, 0.1, Math.hypot(0.85, deep * 0.8), 0.1, paint, SKIN.timber, 110, { pitch: Math.atan2(deep * 0.8, 0.85) });
+        this.put('ledge', v, y - 1.12, 0, 0.12, 0.95, 0.08, paint, SKIN.timber, 90);
+      }
+      if (glazed) this.put('box', u, y - 0.03, 0.02, W + 0.02, H + 0.03, deep - 0.005, paint, SKIN.gallery, R);
+      else {
+        this.cut(rail, u, y + 0.03, deep - 0.09, W - 0.1, 0.93, paint, R);
+        for (const v of [a + 0.06, b - 0.06]) this.cut(rail, v, y + 0.03, deep / 2 - 0.04, deep - 0.08, 0.93, paint, R, { side: true });
+        this.put('box', u, y + 0.95, deep - 0.135, W, 0.055, 0.09, paint, SKIN.timber, 110);
+        for (const v of [a + 0.06, b - 0.06]) this.put('ledge', v, y + 0.95, 0, 0.08, 0.055, deep - 0.06, paint, SKIN.timber, 90);
+        for (let i = 0; i <= m; i++) this.put('post', post(i), y, deep - 0.09, east ? 0.075 : 0.07, H, east ? 0.075 : 0.07, paint, SKIN.timber, R);
+        this.put('box', u, y + H - 0.16, deep - 0.15, W, 0.16, 0.12, paint, SKIN.timber, R);
+        if (east && this.house(85) < 0.8) {
+          for (let i = 0; i < m; i++) this.cut(CUT.lace, (post(i) + post(i + 1)) / 2, y + H - 0.98, deep - 0.09, post(i + 1) - post(i) - 0.04, 0.86, paint, R, { whole: true });
+          for (const v of [a + 0.07, b - 0.07]) this.cut(CUT.lace, v, y + H - 0.98, deep / 2 - 0.04, deep - 0.1, 0.86, paint, R, { whole: true, side: true });
+        }
+        if (!east && front) for (let i = 0; i < m; i++) if (this.r(180, i + k * 9) < 0.8) this.planter((post(i) + post(i + 1)) / 2, y + 0.66, deep - 0.04, Math.min(1.7, W / m - 0.15));
+        this.lived(a + 0.15, b - 0.15, y, deep, k);
+      }
+      if (!above) { // a tin roof of its own, or the boards of the one over it
+        const lean = 0.2, d = deep + 0.32;
+        this.put('box', u, y + H, 0, W + 0.3, 0.045, d, k === w.floors - 1 && !f.flat ? dim(f.trim, 0.6) : mix(f.roof, STEEL, 0.4), k === w.floors - 1 && !f.flat ? SKIN.timber : SKIN.iron, R, { pitch: lean * 0.55 });
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------------------------------------------------- shops
+
+  private shops(): void {
+    const { w } = this, f = w.f, many = w.units, W = w.L / many, zone = w.first - w.ground, first = this.doc.buildings!.shop_row, list = this.doc.buildings!.shops;
+    if (zone < 2.2) return;
+    const lip = w.floors >= 2 && f.band >= 0.7 ? 0.24 : w.mask ? 0.32 : w.balcony ? 0.23 : 0.09, y0 = w.first - 0.95 + 0.09, y1 = w.first - lip;
+    for (let i = 0; i < many; i++) {
+      const row = (w.shop + i) * 16, shop = w.shop + i - first, it = list[shop];
+      if (!it) continue;
+      const hue: Rgb = [this.rows[row], this.rows[row + 1], this.rows[row + 2]], kind = this.rows[row + 3], u = (i + 0.5) * W, r = (k: number): number => lot(shop, k, 11), dark = light(hue) < 0.2;
+      const how = pick(MADE_OF[kind] ?? [0], r(1)), wide = W - 0.34, tall = y1 - y0, lamps = (how === SIGN.painted || (how === SIGN.raised && r(2) < 0.4)) && it.n;
+      let back: Rgb = hue, ink: Rgb = dark ? pick([[0.80, 0.76, 0.66], [0.85, 0.85, 0.83], [0.62, 0.42, 0.13], [0.80, 0.70, 0.45]], r(3)) : pick([[0.03, 0.03, 0.035], [0.04, 0.06, 0.13], [0.34, 0.03, 0.02], [0.05, 0.03, 0.02]], r(3));
+      if (how === SIGN.lit) { back = r(4) < 0.5 ? [0.78, 0.77, 0.73] : light(hue) < 0.03 ? pick([[0.42, 0.02, 0.02], [0.02, 0.14, 0.36], [0.02, 0.25, 0.10], [0.62, 0.36, 0.02]], r(5)) : dim(hue, 1.3); ink = light(back) > 0.4 ? pick([[0.34, 0.012, 0.012], [0.012, 0.03, 0.15], [0.015, 0.015, 0.015], [0.01, 0.09, 0.03]], r(3)) : [0.85, 0.85, 0.82]; }
+      if (how === SIGN.neon) { back = dim(hue, 0.35); ink = pick([[0.95, 0.10, 0.06], [0.95, 0.12, 0.40], [0.10, 0.60, 0.95], [0.98, 0.55, 0.18]], r(3)); }
+      const depth = how === SIGN.lit ? 0.17 : 0.07;
+      if (it.n) {
+        this.put('board', u, y0, 0, Math.max(1, wide), tall, depth, [pack(back), pack(ink), how], 0, 150, { code: Math.min(tall * 0.94, 0.72), extra: shop });
+        if (lamps) for (let j = 0, m = Math.max(2, Math.round(wide / 1.7)); j < m; j++) {
+          const v = u + ((j + 0.5) / m - 0.5) * wide;
+          this.put('swanNeck', v, y1 - 0.02, 0.02, 1, 1, 1, r(6) < 0.7 ? IRON : [0.02, 0.05, 0.035], SKIN.iron, 60);
+          this.put('pool', v, y0 - 0.35, depth + 0.05, (wide / m) * 1.5, tall + 0.6, 1, back, 0, 110, { extra: 1 });
+        }
+      }
+      // the top of an old shopfront is a cornice of its own
+      if (lip < 0.2 && r(7) < 0.7) this.put('moulding', u, y1 - 0.03, 0, W - 0.04, 0.12, 0.2, dim(hue, 0.9), SKIN.plain, 110);
+      const g = this.level(u, 1.3), under = w.first - 0.98 - g, awn = [0.42, 0.5, 0.16, 0.45, 0.14, 0.2, 0.1, 0.28, 0.12][kind] ?? 0.2;
+      if (r(8) < awn && under > 2.35 && this.free(u - W / 2 + 0.3, u + W / 2 - 0.3, 1.2)) {
+        const drop = Math.min(0.85, under - 2.2 + 0.25), c: Rgb = light(hue) < 0.02 ? pick([hue, [0.03, 0.10, 0.06], [0.22, 0.02, 0.02], [0.02, 0.05, 0.14]], r(9)) : hue;
+        this.put('awning', u, y0 - 0.06 - drop, 0.02, W - 0.5, drop, 0.95 + r(10) * 0.45, c, r(11) < 0.35 ? SKIN.stripes : SKIN.cloth, 150);
+      }
+      if (!it.n) continue;
+      // a board that stands out over the pavement, for whoever comes along it
+      const letters = shown(it.n).length;
+      if (r(12) < 0.45 && W > 2.4 && letters < 22) {
+        const v = u + (r(13) < 0.5 ? -1 : 1) * (W / 2 - 0.16), tallOne = (kind === 8 || kind === 2 || kind === 0) && r(14) < (letters > 13 ? 0.8 : 0.45) && w.floors > 0 && zone > 3, made = how === SIGN.painted || how === SIGN.halo ? SIGN.raised : how;
+        if (this.free(v - 0.1, v + 0.1, 1.05) && !(w.escape >= 0 && tallOne)) {
+          const sy = tallOne ? Math.min(3.1, w.storey * 0.92) : letters > 11 ? 0.42 : 0.5 + r(15) * 0.2, sx = tallOne ? 0.55 : (letters > 11 ? 1.05 : 0.8) + r(16) * 0.15, y = tallOne ? w.first + 0.25 : Math.max(this.level(v, 0.7) + 2.45, w.first + (r(18) < 0.45 && w.escape < 0 && !w.mask && !w.balcony && w.floors > 0 ? 0.3 : -1.15));
+          if (y + sy < w.first + w.floors * w.storey + 0.5 && !(w.mask && tallOne)) {
+            this.across('board', v, y, 0.16 + sx / 2, sx, sy, 0.13, [pack(back), pack(ink), made + SIGN.blade + (tallOne ? SIGN.upright : 0)], 0, 130, { code: tallOne ? 0.5 : Math.min(sy * 0.8, 0.42), extra: shop });
+            for (const e of tallOne ? [0.12, 0.88] : [1.02]) this.put('ledge', v, y + sy * e, 0, 0.035, 0.035, tallOne ? 0.18 : sx + 0.2, IRON, SKIN.iron, 80);
+          }
+        }
+      }
+      if (kind < 2 && r(17) < 0.35) for (const e of [-1, 1]) {
+        const v = u + e * (W / 2 - 0.42), y = this.level(v, 0.35) - 0.03;
+        this.put('box', v, y, 0.1, 0.42, 0.5, 0.42, [0.06, 0.06, 0.065], SKIN.plain, 60);
+        this.put('leaves', v, y + 0.42, 0.06, 0.55, 0.9, 0.5, [0.04, 0.085, 0.025], 0, 60, { extra: pack([0.05, 0.10, 0.03]) });
+      }
+    }
+  }
+}
