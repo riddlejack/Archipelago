@@ -592,6 +592,34 @@ def _trees(w: World):
     w.data["trees"] = np.column_stack([T[:, 0], y, T[:, 1], T[:, 2:5], col, T[:, 5], snow]).astype(np.float32)
 
 
+def _stands(w: World) -> list[list]:
+    """Where somebody stands to look: x, z, eye height, and which way, compass degrees or None. First where the photo was taken or the place was asked for."""
+    if w.look is None and w.data.get("views"):
+        first = []
+    else:
+        first = [[0.0, 0.0, round(w.footing(0, 0) + 1.65, 2), w.look]]
+    return first + [[v["x"], v["z"], v["y"], v["yaw"]] for v in w.data.get("views") or []]
+
+
+def _part(w: World):
+    """Nobody takes a picture of the bush in front of the lens. Of what no laser measured, what stands in front of a
+    viewpoint keeps below the knee for ten metres, and where the ground falls away, below the line of sight for longer."""
+    w.data["stands"] = _stands(w)
+    T = w.data["trees"]
+    if w.data["scans"][0] is not None or not len(T):
+        return
+    keep = np.ones(len(T), bool)
+    for x, z, eye, yaw in w.data["stands"]:
+        dx, dz = T[:, 0] - x, T[:, 2] - z
+        c = np.hypot(dx, dz)
+        d = np.maximum(c - T[:, 4], 0)
+        off = np.abs((np.degrees(np.arctan2(dx, -dz)) - (yaw or 0) + 180) % 360 - 180) - np.degrees(T[:, 4] / c.clip(1))
+        falls = np.clip((eye - 1.65 - T[:, 1]) / d.clip(1) / .15, 0, 1)
+        most = np.maximum(eye - np.maximum(1.1, .42 * c) - T[:, 1], .5 + np.maximum(d - 10, 0) * (.5 - .4 * falls))
+        keep &= ~((d < 24 + 26 * falls) & ((off < 50) | (yaw is None) | (d < 2.5)) & (T[:, 3] > most))
+    w.data["trees"] = T[keep]
+
+
 def _tops(w: World):
     """Ground plus everything standing on it, for the solver and for sky visibility."""
     w.top = [a.copy() for a in w.ground]
@@ -639,4 +667,5 @@ def build(w: World, log=None) -> World:
     w.data["views"] = views.find(w)
     if w.data["views"]:
         log("best views: " + "; ".join(v["name"] for v in w.data["views"]))
+    _part(w)
     return w

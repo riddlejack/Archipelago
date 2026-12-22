@@ -239,6 +239,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     doc["sun"], doc["moon"] = dict(alt=round(alt, 3), az=round(az, 3)), dict(alt=round(ma, 2), az=round(mz, 2), lit=round(lit, 3))
     doc["look"] = w.look
     doc["views"] = w.data.get("views") or []
+    doc["stands"] = w.data.get("stands") or []
     doc["weather"] = w.data.get("weather")
     doc["kp"] = w.data.get("kp")
     doc["rings"] = rings

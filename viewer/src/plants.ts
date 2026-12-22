@@ -95,6 +95,7 @@ export class Plants {
   private shared!: Shared;
   private sward!: Sward;
   private scanned = false;
+  private stands: NonNullable<WorldDoc['stands']> = [];
   private readonly kinds: Kind[] = [];
   private readonly herbs = new Herbarium();
   private corners!: THREE.DataTexture;
@@ -117,6 +118,7 @@ export class Plants {
     const [colour, low, feed] = await Promise.all([src.bitmap(doc.rings[0].colour), d.low ? src.bin(d.low.file) : null, d.feed ? src.bin(d.feed.file) : null]);
     p.ground = new PlantGround(terrain, doc, colour, low ? new Uint8Array(low) : null, feed ? new Uint8Array(feed) : null, water.near0);
     p.scanned = d.scanned;
+    p.stands = doc.stands ?? [];
     p.shared = shared(p.ground, sky, d);
     p.sward = new Sward(d, p.shared, layers);
     p.group.add(p.sward.group);
@@ -152,6 +154,19 @@ export class Plants {
   }
 
   /** Sow one square of ground: a list for each kind, the same whenever it is asked for. */
+  /** How tall something may stand here: below the knee for ten metres in front of a viewpoint, or below the line of sight where the ground falls away. */
+  private most(x: number, y: number, z: number, half: number): number {
+    let most = 1e9;
+    for (const [sx, sz, eye, yaw] of this.stands) {
+      const dx = x - sx, dz = z - sz, c = Math.hypot(dx, dz), d = Math.max(0, c - half);
+      const falls = Math.min(1, Math.max(0, (eye - 1.65 - y) / Math.max(d, 1) / 0.15));
+      if (d > 24 + 26 * falls) continue;
+      const off = yaw === null || d < 2.5 ? 0 : Math.abs(((((Math.atan2(dx, -dz) * 180) / Math.PI - yaw + 540) % 360) + 360) % 360 - 180);
+      if (off < 50) most = Math.min(most, Math.max(eye - Math.max(1.1, 0.42 * c) - y, 0.55 + Math.max(0, d - 10) * (0.5 - 0.4 * falls)));
+    }
+    return most;
+  }
+
   private sow(i: number, j: number): Float32Array[] {
     const g = this.ground, x0 = g.x0 + i * PLOT, z0 = g.z0 + j * PLOT, out: number[][] = this.kinds.map(() => []);
     /** broad: how wide it is known to stand, metres; 0 if nobody knows */
@@ -163,6 +178,11 @@ export class Plants {
       const w = as ? ways.reduce((a, b) => (Math.abs(Math.log(wide(b) / as)) < Math.abs(Math.log(wide(a) / as)) ? b : a)) : ways[Math.min(ways.length - 1, Math.floor(turn * ways.length))];
       const by = as ? Math.min(1.35, Math.max(0.85, as / wide(w))) : K.wide * (0.88 + r() * 0.3);
       if (Math.hypot(x, z) < K.clear + (h > 0.4 && K.form !== 'thistle' ? h * wide(w) * by * 0.9 : 0)) return;
+      if (h > 0.5) {
+        const y = g.height(x, z), most = this.most(x, y, z, h * wide(w) * by);
+        if (h > most * 2.4) return;
+        h = Math.min(h, most);
+      }
       out[k].push(x, g.height(x, z) + (K.form === 'litter' ? 0.035 : -0.02 * h), z, h, spin, by, 0.86 + r() * 0.28, w, g.height(x + 0.5, z) - g.height(x - 0.5, z), g.height(x, z + 0.5) - g.height(x, z - 0.5));
     };
     this.kinds.forEach((K, k) => {

@@ -394,6 +394,16 @@ def fill(w) -> None:
         if sea.any():
             real = sea_y - curve - G  # some surveys carry the seabed
             deep = np.where(sea, np.maximum(_depth(d, np.clip(s * .5, .025, .5), np.clip(.35 * np.maximum(d, 1) ** .72, 1, 60)), np.where(real > 2, np.minimum(real, d * .5), 0)), deep)
+            sand = _strand(w, g) & ~both
+            if sand.any():
+                # off a beach the bed shelves as waves lay it (Dean: depth goes with the two-thirds power of the way out), with
+                # a bar where they break first, and both uneven along the shore
+                off, k = np.maximum(ndimage.distance_transform_edt(~sand) * g.cell - g.cell * .5, 0), np.random.default_rng(3)
+                x, z = np.broadcast_arrays(x, z)
+                uneven = sum(np.sin((x * math.cos(a) + z * math.sin(a)) / q + p) for a, q, p in zip(k.uniform(0, 6.3, 5), (23, 31, 47, 71, 110), k.uniform(0, 6.3, 5))) / 5
+                shelf = (.115 + .035 * uneven) * off ** (2 / 3) - (.55 + .5 * uneven) * np.exp(-((off - 95 - 30 * uneven) / 28) ** 2)
+                t = np.clip((520 - off) / 300, 0, 1)
+                deep = np.where(sea & (off < 520), np.minimum(deep, shelf * t + deep * (1 - t)), deep)
         if r < 2 and w.data["wet_far"].get(r + 1) is not None:
             e = np.maximum(np.abs(x - g.cx), np.abs(z - g.cz)) / g.half
             t = np.clip((e - .7) / .28, 0, 1)
@@ -639,6 +649,18 @@ def optics(seen: np.ndarray) -> tuple[list, list]:
     return [round(float(v), 4) for v in R], [round(float(v), 4) for v in a + 6 * b]
 
 
+def ocean(seen: np.ndarray) -> tuple[list, list]:
+    """The same for the open sea, whose own light is fainter than the haze and glint over it. Of the waters the sea can be,
+    from clear blue through green to silty, take the one whose colour, not whose brightness, was seen."""
+    C, S, G = np.meshgrid(np.geomspace(.08, 12, 26), np.r_[0, np.geomspace(.05, 30, 22)], np.linspace(-.008, .09, 50), indexing="ij")
+    a = PURE + np.stack([.012 * C ** .65 + .004 * S, .012 * C ** .65 + .019 * S, .042 * C ** .65 + .048 * S], -1)
+    b = np.array([.0004, .0009, .0022]) + (.0022 * C ** .62)[..., None] * [.85, 1, 1.15] + (.011 * S)[..., None] * [1.05, 1.05, 1]
+    R = .5 * b / (a + b)
+    miss = (((R + G[..., None] - np.asarray(seen, float)) / .004) ** 2).sum(-1) + (np.log(C / .35) / 1.3) ** 2 + (np.log1p(S) / 1.6) ** 2 + (G / .03) ** 2
+    i = np.unravel_index(int(np.argmin(miss)), miss.shape)
+    return [round(float(v), 4) for v in R[i]], [round(float(v), 4) for v in a[i] + b[i]]
+
+
 def _seen(w, r: int, m: np.ndarray, part=(slice(None), slice(None))):
     s = w.data["sats"][r]
     if s is None or m.sum() < 6:
@@ -719,7 +741,8 @@ def _open_sea(w) -> dict:
     # the Mediterranean is calm on most days
     inner = .16 if 30 < w.frame.lat < 46 and -6 < w.frame.lon < 36.5 else 1
     big = min(1, wide * 2) ** 2 * inner
-    return dict(fetch=round(float(max(up, 1) * (4 if up > 28 else 1)), 1), toward=round((to + 180) % 360, 1), swell=round(.15 + 1.5 * big, 2), period=round(4 + 5.5 * big ** .6, 1))
+    most = 1.5 + .9 * float(np.clip((abs(w.frame.lat) - 28) / 12, 0, 1)) * (inner == 1)  # the belts of the westerlies send the long swell
+    return dict(fetch=round(float(max(up, 1) * (4 if up > 28 else 1)), 1), toward=round((to + 180) % 360, 1), swell=round(.15 + most * big, 2), period=round(4 + 5.5 * big ** .6, 1))
 
 
 def _eikonal(slow: np.ndarray, fixed: np.ndarray, value: np.ndarray, cell: float) -> np.ndarray:
@@ -929,9 +952,7 @@ def pack(w, out) -> dict | None:
                 c = _seen(w, r, far > min(400, far.max() * .5))
                 if c is not None:
                     break
-        if c is not None and c[0] < c[2]:  # sun on the waves is white: what red has over clean sea is mostly that
-            c = np.maximum(c - max(c[0] - .010, 0) * .9, .002)
-        back, takes = optics(c if c is not None else CLEAR["sea"])
+        back, takes = ocean(c) if c is not None else optics(CLEAR["sea"])
         doc["sea"] = dict(level=round(-w.origin_elevation, 2), back=back, takes=takes, **_open_sea(w))
         doc["sea"]["surf"] = waves(w, doc["sea"], out)
         if w.data.get("sea_ice") is not None:

@@ -60,6 +60,8 @@ export interface WorldDoc {
   look?: number | null;
   /** the best places round about to stand, best first */
   views?: ViewDoc[];
+  /** where somebody stands to look: x, z, eye height, compass bearing or null */
+  stands?: [number, number, number, number | null][];
   ocean: { level: number } | null;
   /** c class, w width, n name, p x y z ..., o one way: 1 along the line, -1 against it */
   streets: { c: string; w: number; n: string | null; p: number[]; o?: -1 | 1 }[];
