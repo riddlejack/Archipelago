@@ -328,7 +328,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
           c.addAssign(worn.mul(vec3(0.020, 0.024, 0.028)));
           const seam = line(q.z.sub(0.004), 0.0014).mul(step(0, gx)).mul(step(y, 0.93));
           c.mulAssign(oneMinus(seam.mul(0.35)));
-          const pocket = max(abs(ax.sub(0.080)).sub(0.052), abs(y.sub(0.918)).sub(0.052).add(smoothstep(0.0, 0.052, abs(ax.sub(0.08))).mul(-0.0)));
+          const pocket = max(abs(ax.sub(0.080)).sub(0.052), abs(y.sub(0.918)).sub(0.052));
           c.assign(mix(c, vec3(0.42, 0.27, 0.12), line(pocket, 0.0008).mul(step(q.z, -0.03)).mul(0.4).mul(fine)));
           c.mulAssign(oneMinus(line(pocket, 0.0018).mul(step(q.z, -0.03)).mul(0.3)));
         }).Else(() => { c.mulAssign(oneMinus(line(gx, 0.0014).mul(f).mul(step(y, 0.80)).mul(bottom.equal(0).select(0.16, 0)))); });

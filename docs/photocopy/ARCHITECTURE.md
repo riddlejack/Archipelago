@@ -42,6 +42,7 @@ three's shader nodes without types: add names there when you need them.
 | `terrain.ts` | ground rings and their material |
 | `facade.ts` | buildings: one mesh, one shader, sixteen facts a building |
 | `trees.ts` | grown trees near, pictures of them far |
+| `people.ts` | the crowd: one row of numbers a person, three levels, one draw each. `person-gait.ts` bakes the walks and stances into a texture, `person-body.ts` the shapes, `person-look.ts` picks and paints what each one wears |
 | `finish.ts` | ambient occlusion, bounced light, contact shadow, local exposure |
 | `photo.ts` | the photo laid over the world, exact from its own camera and stuck to surfaces from anywhere else |
 

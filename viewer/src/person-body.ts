@@ -557,12 +557,12 @@ grid(Part.HEAD, Set.HEAD, HEAD_COLS, HEAD_Y.length - 1, (m, _w, c, r, _s, o) => 
   return true;
 }, { cols: [0, 4, 9, 14, 19, 24, 29, 34, 38], rows: [0, 3, 6, 11, 19, 27, 33, 38] }, { cols: [0, 10, 19, 28, 38], rows: [0, 19, 38] });
 
-grid(Part.EAR, Set.HEAD, 12, 4, (m, _w, c, r, side, o) => {
+grid(Part.EAR, Set.HEAD, 12, 4, (m, _w, c, r, _s, o) => {
   const F = FACES[m], a = (c / 12) * PI * 2, t = [0, 0.45, 0.80, 1, 1.02][r], x0 = skull(F, 1.62, 1.610, _h).x;
   // an oval leaning back and standing off the head at its rear edge; the last ring goes back to the skull
   const h = cos(a) * 0.0295 * t * (1 + F.age * 0.08), l = -sin(a) * (cos(a) > 0 ? 0.0185 : 0.0150) * t, rim = r === 2 ? 0.0065 : r === 3 ? 0.0045 : r === 1 ? -0.001 : -0.002;
   const lean = 0.18, z = -0.016 + l - h * lean, y = 1.610 + h - l * lean * 0.5, off = 0.003 + (-l + 0.012) * 0.36;
-  o.p.set(r === 4 ? x0 - 0.012 : x0 + off + rim, y, z * 1 + (r === 4 ? 0.004 : 0));
+  o.p.set(r === 4 ? x0 - 0.012 : x0 + off + rim, y, z + (r === 4 ? 0.004 : 0));
   o.ao = [0.45, 0.6, 0.95, 1, 0.5][r]; o.u = l; o.v = h; o.crease = 0;
   o.s = one(BONE.HEAD);
   return true;
@@ -667,11 +667,11 @@ function handPoint(woman: boolean, d: number, f: number, s: number, o: THREE.Vec
   o.set(sx + t * D + n * s * k, sy - n * D + t * s * k, sz + f * k);
 }
 const handBone = (side: number) => one(side > 0 ? BONE.HAND_L : BONE.HAND_R);
-const handAt = (fn: (pose: number, woman: boolean, c: number, r: number, o: Point) => boolean, down?: (c: number, r: number) => number): At => (m, heavy, c, r, side, o) => {
+const handAt = (fn: (pose: number, woman: boolean, c: number, r: number, o: Point) => boolean, down?: (r: number) => number): At => (m, heavy, c, r, side, o) => {
   o.ao = 1; o.u = 0; o.v = 0; o.crease = 0;
   if (!fn(m % 3, m > 2, c, r, o)) return false;
   o.p.x += heavy * ARM_SPREAD;
-  o.s = down ? wristSkin(down(c, r), side) : handBone(side);
+  o.s = down ? wristSkin(down(r), side) : handBone(side);
   return true;
 };
 const PALM = [[-0.006, 0.0275, 0.0195], [0.018, 0.029, 0.0175], [0.040, 0.035, 0.0165], [0.062, 0.040, 0.0155], [0.082, 0.0415, 0.0135], [0.097, 0.0400, 0.0115], [0.107, 0.034, 0.003]];
@@ -681,7 +681,7 @@ grid(Part.HAND, Set.HAND_L, 12, 6, handAt((pose, w, c, r, o) => {
   handPoint(w, d, f, s, o.p);
   o.ao = 1 - 0.25 * under; o.u = f; o.v = d;
   return true;
-}, (c, r) => UPPER + FORE + PALM[r][0]), undefined, undefined, { mirror: true, setR: Set.HAND_R });
+}, (r) => UPPER + FORE + PALM[r][0]), undefined, undefined, { mirror: true, setR: Set.HAND_R });
 const FINGERS = [[0.0305, 0.070, 0.0088], [0.0105, 0.079, 0.0090], [-0.0098, 0.073, 0.0085], [-0.0285, 0.057, 0.0074]];
 FINGERS.forEach(([f0, len, rad], i) => grid(Part.HAND, Set.HAND_L, 6, 6, handAt((pose, w, c, r, o) => {
   const a = (c / 6) * PI * 2, t = [0, 0.22, 0.44, 0.60, 0.80, 0.95, 1][r];

@@ -327,7 +327,7 @@ function idle(female: boolean, style: IdleStyle, out: Float32Array, row: number)
       else if (style === 'hip' && !right) to({ at: P(s, 0.205, 1.045, -0.035), pole: P(s, 1, 0.1, -0.7), hand: handTurn(s, [-s * 0.12, -0.42, 0.9], [-s, -0.15, -0.1]) }, BONE.PELVIS);
       else if (style === 'bag' && right) {
         body.hang(k, 0.02, 0.08, 0.17, 0, 0);
-        body.q[BONE.HAND_R] = qx(0).multiply(qy(0.1));
+        body.q[BONE.HAND_R] = qy(0.1);
       } else if (style === 'talk') {
         const g = right ? 0.5 + 0.5 * Math.sin(t * 3 + 0.5) : 0.35 + 0.35 * Math.sin(t * 2 + 2.2);
         to({ at: P(s, 0.185 + 0.03 * g, 1.075 + 0.085 * g, 0.225 + 0.03 * Math.sin(t * 5 + k)), pole: P(s, 0.55, -1, -0.45), hand: handTurn(s, [-s * 0.25, 0.10 + 0.3 * g, 0.9], [-s * 0.75, 0.6, 0]) });
