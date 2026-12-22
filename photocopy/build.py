@@ -17,7 +17,7 @@ from scipy import ndimage
 from . import __version__, geo, net, plants, stairs, surface, trees, views, water
 from . import buildings as B
 from .raster import Grid
-from .sources import aurora, canopy, dem, imagery, lidar, overture, weather
+from .sources import aurora, canopy, dem, heights, imagery, lidar, overture, weather
 
 BUNDLE = 1
 
@@ -217,6 +217,14 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     except (net.Unavailable, OSError) as e:
         w.data["near"], w.data["mid"] = {}, {}
         log(f"no map ({e})")
+    if w.data["near"]:
+        try:
+            n, k = heights.lift(fr, w.grids, w.data["near"]["building"], w.data["mid"]["building"])
+            if n:
+                w.credits["heights"] = heights.CREDIT
+                log(f"heights of {n} more buildings from satellite pictures" + (f", times {k:.2f} to agree with the mapped ones" if abs(k - 1) > .02 else ""))
+        except (net.Unavailable, OSError) as e:
+            log(f"no satellite heights ({e})")
 
     # --- colour from above
     sats = []

@@ -23,6 +23,7 @@ from . import facades as fa
 from . import geo, roofs
 from .facades import linear
 from .roofs import FLAT, Block, facets, rings, triangles
+from .sources import heights
 
 # what a triangle is made of; the viewer's shader and photocopy/gltf.py keep this order
 WALL, PITCHED, LEVEL, BLANK, TRIM, IRON, ACCENT, TIMBER, SHEET, GILT, LAMP, GLASS, BRICKS = range(13)  # from SHEET on: domes, crosses, lit and plain glass, chimneys
@@ -733,7 +734,7 @@ def _footprints(w) -> list[tuple[dict, object, bool]]:
             c = poly.centroid
             if not bool(g0.contains(c.x, c.y, 6)):
                 # keep what covers the most of the view: height times width over distance
-                d, h = max(math.hypot(c.x, c.y), 60), p.get("height") or (p.get("num_floors") or 0) * 3.2 or 7
+                d, h = max(math.hypot(c.x, c.y), 60), p.get("height") or (p.get("num_floors") or 0) * 3.2 or p.get("seen_height") or 7
                 far.append((h * math.sqrt(poly.area) / d**1.45, p, poly))
                 continue
             seen.add(p["id"])
@@ -936,14 +937,20 @@ def raise_all(w, log) -> None:
         if where == "cyclades" and not what and not laser and height and height > 7.5 and not p.get("num_floors"):
             height = 3.2 + (seed % 5) * .9  # nobody builds higher there: the drop to the ground below was taken for a wall
         guess = height or ((p.get("num_floors") or 0) * 3.15 + 0.6 if p.get("num_floors") else None)
+        seen = p.get("seen_height") if guess is None and not what else None  # measured from space, good to about a floor
         block = float(hood[int(c.y // 70) % 64, int(c.x // 70) % 64])
         if what:
             kin, fam = landmarks.look(what, p, where, poly.area, seed, w.place.get("cc") or "", lat)
             p = {**p, "look": kin}
             guess = guess or float(np.clip(0.26 * math.sqrt(poly.area) + 6, 7, 21))
         else:
-            fam = fa.choose(p, guess or 8, poly.area, where, rng, block, bool(lone), bool(count > 160))
-        if guess is None:
+            fam = fa.choose(p, guess or seen or 8, poly.area, where, rng, block, bool(lone), bool(count > 160))
+        if seen and fam.wall in (fa.PUNCHED, fa.CURTAIN):  # whole floors
+            seen -= 0.11 * math.sqrt(poly.area) * fam.pitch if fam.pitched >= .9 else 0  # it sees the middle of a roof
+            guess = fam.gh + max(0, round((seen - .4 - fam.gh) / fam.fh)) * fam.fh + .4
+        elif seen:
+            guess = max(seen, 2.6)
+        elif guess is None:
             low = fam.pitched >= .9 and fam.fh < 3
             n = 1 if poly.area < (45 if beside else 110) or lone and where == "north" else int(rng.choice([1, 2, 2])) if low else int(rng.choice([2, 2, 3, 3, 4]))
             guess = {"church": 9.0, "civic": 11.0, "shed": 4.2 if poly.area < 300 else 6.5, "log cabin": 2.7 if poly.area < 90 else 3.4}.get(fam.name, fam.gh + (n - 1) * fam.fh + 0.4)
@@ -981,8 +988,11 @@ def raise_all(w, log) -> None:
             w.note("roof shapes and heights", "surveyed", "USGS LiDAR", f"{m:,} of {n:,} buildings")
         if h:
             w.note("building heights", "mapped", "Overture Maps", f"{h:,} of {n:,} buildings")
-        if n - m - h:
-            w.note("building heights", "inferred", "type, size and region", f"{n - m - h:,} of {n:,} buildings")
+        sky = sum(bool(j.tags.get("seen_height") and not j.tags.get("height") and not j.tags.get("num_floors") and not j.tags.get("look")) for j in jobs)
+        if sky:
+            w.note("building heights", "surveyed", heights.CREDIT[0], f"{sky:,} of {n:,} buildings, read off satellite pictures: half of them within a floor of the truth, and towers less sure")
+        if n - m - h - sky > 0:
+            w.note("building heights", "inferred", "type, size and region", f"{n - m - h - sky:,} of {n:,} buildings")
         w.note("building outlines", "mapped", "Overture Maps", f"{n:,}")
         if marks := sum(bool(j.tags.get("look")) for j in jobs):
             w.note("churches, palaces, towers and other landmarks", "invented", "", f"{marks:,}: outline, mapped parts and height are real where the map or the laser has them; mouldings, windows, caps and statues follow the kind of building and the region")

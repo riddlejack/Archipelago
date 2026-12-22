@@ -6,7 +6,9 @@ A sheet is cut by S2 cell and UTM zone. The manifest of each piece says which fi
 
 from __future__ import annotations
 
+import io
 import math
+from collections import Counter
 from dataclasses import dataclass
 
 import numpy as np
@@ -72,10 +74,84 @@ def _files(frame: Frame, grid: Grid) -> list[str]:
 
 
 def read(frame: Frame, grid: Grid) -> Heights | None:
-    """None where the map does not reach."""
-    urls = _files(frame, grid)
-    a = read_cog(urls, frame, grid, bands=(2, 3), coarse=1.3) if urls else None
-    if a is None or not np.isfinite(a).any():
+    """None where the map does not reach. Kept in the cache, in quarters of a metre."""
+    p = net.cache_path(f"{ROOT}{YEAR}#{frame.lat:.6f},{frame.lon:.6f},{grid}", ".npz")
+    if not p.is_file():
+        got = [a for a in net.many(lambda u: read_cog([u], frame, grid, bands=(2, 3), coarse=1.3), _files(frame, grid)) if a is not None]
+        if not got:
+            return None
+        a = np.nan_to_num(np.fmax.reduce(got))
+        raw = io.BytesIO()
+        np.savez_compressed(raw, tall=np.rint(np.clip(a[0], 0, 100) * 4).astype(np.uint16), sure=np.rint(np.clip(a[1], 0, 1) * 255).astype(np.uint8))
+        net._keep(p, raw.getvalue())
+    with np.load(p) as a:
+        return Heights(grid, a["tall"] / np.float32(4), a["sure"] / np.float32(255)) if a["sure"].any() else None
+
+
+def level(tall: np.ndarray, sure: np.ndarray, area: float) -> float | None:
+    """How tall the building on an outline of `area` square metres is, from the pixels inside it. None where the map saw no building.
+
+    Set against 8,272 buildings of fifteen cities whose height or number of floors is known, the pixels that seven in ten lie
+    under do best. The map draws the lowest too low and the tallest too tall, and a neighbour's height spills over a small house."""
+    if not tall.size or sure.mean() < .2 or (q := float(np.percentile(tall, 70))) < 2:
         return None
-    tall, sure = np.nan_to_num(a)
-    return Heights(grid, tall, sure)
+    h = float(np.interp(q, (2, 4, 6, 12, 16, 25, 37, 57, 85, 100), (3.2, 4.6, 6.6, 11.8, 15.2, 21.8, 31, 45, 66, 78)))
+    most = 2 * math.sqrt(area)
+    return h if h < most else most + (h - most) * .3
+
+
+def told(p: dict) -> float | None:
+    """The height somebody mapped, or what the floors they counted come to."""
+    return p.get("height") or (p["num_floors"] * 3.15 + .6 if p.get("num_floors") else None)
+
+
+def _fillers(features: list) -> set:
+    """Heights that are no measurement: one number given to hundreds of buildings, most of all that have any."""
+    n = Counter(f.props["height"] for f in features if f.props.get("height") and not f.props.get("num_floors"))
+    return {h for h, k in n.items() if k > 150 and k > .4 * sum(n.values())}
+
+
+def lift(frame: Frame, grids: list[Grid], near: list, mid: list) -> tuple[int, float]:
+    """Give every building without a height or a number of floors a `seen_height`, near ones from two-metre samples and the rest
+    from four-metre ones. Where the map knows enough heights, it says how far off this place's are as a whole.
+    Returns how many got one, and that correction."""
+    for f in near + mid:
+        if (f.props.get("height") or 99) < 2 * (f.props.get("num_floors") or 0):
+            f.props["height"] = None  # somebody wrote the floors down twice
+    if not -56 < frame.lat < 38 or all(told(f.props) for f in near + mid):
+        return 0, 1.0
+    maps = [read(frame, Grid(g.half, int(g.half / c), g.cx, g.cz)) for g, c in zip(grids, (1, 2))]
+    if not any(maps):
+        return 0, 1.0
+    filler, all_ = _fillers(mid), {}
+    for f in mid + near:  # the near one is the whole building, and is the one that gets drawn
+        if f.geom.geom_type in ("Polygon", "MultiPolygon"):
+            all_.setdefault(f.props["id"], []).append(f)
+    want = sorted(all_.values(), key=lambda v: math.hypot(v[0].geom.centroid.x, v[0].geom.centroid.y) ** 1.45 / math.sqrt(v[0].geom.area + 1))[:len(near) + 14000]
+    seen, off = [], []
+    for same in want:  # those that cover the most of the view: a city has two hundred thousand
+        g, p = same[0].geom, same[0].props
+        c = g.centroid
+        m = next((m for m in maps if m and m.grid.contains(c.x, c.y, 6)), None)
+        if m is None:
+            continue
+        x0, z0, x1, z1 = g.bounds
+        (r0, r1), (c0, c1) = ((max(int(a), 0), min(int(b) + 2, m.grid.n)) for a, b in zip(m.grid.rc(x0, z0), m.grid.rc(x1, z1)))
+        t = (np.arange(max(r1, c1)) + .5) * m.grid.cell - m.grid.half
+        on = shapely.contains_xy(g, *np.meshgrid(t[c0:c1] + m.grid.cx, t[r0:r1] + m.grid.cz))
+        if on.sum() < 3:  # smaller than the samples lie apart
+            r, q = (int(np.clip(round(float(v)), 0, m.grid.n - 1)) for v in m.grid.rc(c.x, c.y))
+            r0, r1, c0, c1, on = r, r + 1, q, q + 1, np.ones((1, 1), bool)
+        h = level(m.tall[r0:r1, c0:c1][on], m.sure[r0:r1, c0:c1][on], g.area)
+        real = told(p)
+        if real and p.get("height") not in filler:
+            if h and 2.5 < real < 95 and g.area > 30:
+                off.append(math.log(real / h))
+        elif h:
+            seen.append((same, h))
+    k = math.exp(float(np.clip(np.median(off) * len(off) / (len(off) + 30), -.3, .3))) if off else 1.0
+    for same, h in seen:
+        for f in same:
+            f.props["seen_height"] = round(h * k, 1)
+            f.props["height"] = None  # a filler goes
+    return len(seen), k
