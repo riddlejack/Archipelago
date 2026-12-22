@@ -324,7 +324,7 @@ function idle(female: boolean, style: IdleStyle, out: Float32Array, row: number)
       else if (style === 'clasped') to({ at: P(s, 0.075, 0.955, right ? 0.175 : 0.19), pole: P(s, 1, -0.2, -0.45), hand: handTurn(s, [-s * 0.75, -0.6, 0.16], [0, -0.15, -1]) });
       else if (style === 'behind') to({ at: P(s, 0.07, 0.965, right ? -0.185 : -0.205), pole: P(s, 0.9, 0, -0.7), hand: handTurn(s, [-s * 0.75, -0.62, 0], [0, 0, right ? -1 : 1]) });
       else if (style === 'strap' && !right) to(strapHold(s));
-      else if (style === 'hip' && !right) to({ at: P(s, 0.215, 1.035, 0.0), pole: P(s, 1, 0.1, -0.55), hand: handTurn(s, [-s * 0.45, -0.62, 0.62], [-s, 0, -0.5]) }, BONE.PELVIS);
+      else if (style === 'hip' && !right) to({ at: P(s, 0.205, 1.045, -0.035), pole: P(s, 1, 0.1, -0.7), hand: handTurn(s, [-s * 0.12, -0.42, 0.9], [-s, -0.15, -0.1]) }, BONE.PELVIS);
       else if (style === 'bag' && right) {
         body.hang(k, 0.02, 0.08, 0.17, 0, 0);
         body.q[BONE.HAND_R] = qx(0).multiply(qy(0.1));

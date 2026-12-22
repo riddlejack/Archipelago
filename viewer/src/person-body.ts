@@ -82,7 +82,7 @@ const LEGS: Record<Frame, number[][]> = {
 };
 // distance down the arm (as -d, so it falls), across, front to back, and the axis' own lean out and forward
 const ARMS: number[][] = [
-  [0.022, 0.024, 0.032, -0.026, 0], [0.008, 0.040, 0.049, -0.015, 0], [-0.012, 0.049, 0.056, -0.007, 0], [-0.05, 0.051, 0.055, 0.000, 0], [-0.10, 0.047, 0.050, 0.002, 0.001], [-0.16, 0.043, 0.046, 0.001, 0.003], [-0.23, 0.039, 0.041, 0, 0],
+  [0.022, 0.024, 0.032, -0.026, 0], [0.008, 0.040, 0.049, -0.015, 0], [-0.012, 0.047, 0.055, -0.009, 0], [-0.05, 0.049, 0.053, -0.003, 0], [-0.10, 0.046, 0.049, 0.000, 0.001], [-0.16, 0.043, 0.046, 0.001, 0.003], [-0.23, 0.039, 0.041, 0, 0],
   [-0.272, 0.036, 0.038, 0, -0.003], [-0.30, 0.036, 0.038, 0, -0.005], [-0.328, 0.038, 0.039, 0, -0.002], [-0.37, 0.039, 0.039, 0, 0], [-0.43, 0.035, 0.034, 0, 0], [-0.49, 0.027, 0.029, 0, 0], [-0.535, 0.021, 0.028, 0, 0], [-0.56, 0.021, 0.029, 0, 0],
 ];
 
@@ -112,7 +112,7 @@ export const OUTFITS: Record<string, Outfit> = {
   mTee: { frame: 'm', ease: 0.010, hang: 0.62, flare: 0.00, hem: 0.885, sleeve: 0.20, sleeveEase: 0.013, crumple: 0.8, pleat: 0.7, collar: 'crew', leg: 0.055, legEase: [0.008, 0.012, 0.022] },
   mTeeShorts: { frame: 'm', ease: 0.010, hang: 0.62, flare: 0.00, hem: 0.885, sleeve: 0.20, sleeveEase: 0.013, crumple: 0.8, pleat: 0.7, collar: 'crew', leg: 0.50, legEase: [0.014, 0.026, 0.03] },
   mShirt: { frame: 'm', ease: 0.012, hang: 0.55, flare: 0.00, hem: 0.865, sleeve: LONG - 0.012, sleeveEase: 0.009, crumple: 1.1, pleat: 0.8, collar: 'shirt', leg: 0.05, legEase: [0.008, 0.011, 0.018] },
-  mHood: { frame: 'm', ease: 0.020, hang: 0.72, flare: -0.012, hem: 0.905, sleeve: LONG, sleeveEase: 0.015, crumple: 1.2, pleat: 0.35, collar: 'hood', leg: 0.05, legEase: [0.008, 0.012, 0.020] },
+  mHood: { frame: 'm', ease: 0.020, hang: 0.72, flare: -0.012, hem: 0.905, sleeve: LONG, sleeveEase: 0.011, crumple: 1.2, pleat: 0.35, collar: 'hood', leg: 0.05, legEase: [0.008, 0.012, 0.020] },
   mBlazer: { frame: 'm', ease: 0.018, hang: 0.45, flare: 0.012, hem: 0.835, sleeve: LONG - 0.008, sleeveEase: 0.010, crumple: 0.5, pleat: 0.25, collar: 'jacket', leg: 0.045, legEase: [0.009, 0.014, 0.028] },
   mCoat: { frame: 'm', ease: 0.028, hang: 0.72, flare: 0.030, hem: 0.56, sleeve: LONG + 0.006, sleeveEase: 0.016, crumple: 0.6, pleat: 0.7, collar: 'jacket', leg: 0.045, legEase: [0.008, 0.013, 0.024] },
   mParka: { frame: 'm', ease: 0.036, hang: 0.80, flare: 0.000, hem: 0.80, sleeve: LONG + 0.006, sleeveEase: 0.024, crumple: 0.9, pleat: 0.2, collar: 'hood', leg: 0.05, legEase: [0.008, 0.012, 0.020] },
@@ -128,7 +128,7 @@ export const OUTFITS: Record<string, Outfit> = {
   fParka: { frame: 'f', ease: 0.032, hang: 0.70, flare: 0.004, hem: 0.72, sleeve: LONG + 0.008, sleeveEase: 0.022, crumple: 0.9, pleat: 0.2, collar: 'hood', leg: 0.08, legEase: [0.004, 0.005, 0.007] },
   fPuffer: { frame: 'f', ease: 0.030, hang: 0.70, flare: 0.004, hem: 0.89, sleeve: LONG, sleeveEase: 0.023, crumple: 0.5, pleat: 0, quilt: 0.011, collar: 'scarf', leg: 0.08, legEase: [0.004, 0.006, 0.008] },
   mScarf: { frame: 'm', ease: 0.028, hang: 0.70, flare: 0.024, hem: 0.64, sleeve: LONG + 0.006, sleeveEase: 0.016, crumple: 0.6, pleat: 0.6, collar: 'scarf', leg: 0.045, legEase: [0.008, 0.012, 0.022] },
-  cTee: { frame: 'c', ease: 0.012, hang: 0.8, flare: 0.006, hem: 0.865, sleeve: 0.22, sleeveEase: 0.014, crumple: 0.9, pleat: 0.7, collar: 'crew', leg: 0.47, legEase: [0.016, 0.028, 0.03] },
+  cTee: { frame: 'c', ease: 0.012, hang: 0.8, flare: 0.006, hem: 0.865, sleeve: 0.22, sleeveEase: 0.014, crumple: 0.9, pleat: 0.7, collar: 'crew', leg: 0.53, legEase: [0.016, 0.028, 0.03] },
   cHood: { frame: 'c', ease: 0.020, hang: 0.85, flare: -0.006, hem: 0.875, sleeve: LONG, sleeveEase: 0.017, crumple: 1.2, pleat: 0.3, collar: 'hood', leg: 0.05, legEase: [0.012, 0.016, 0.022] },
   cDress: { frame: 'c', ease: 0.009, hang: 0.5, flare: 0.085, hem: 0.52, sleeve: 0.15, sleeveEase: 0.012, crumple: 0.4, pleat: 1.4, collar: 'scoop', leg: 0, legEase: [0, 0, 0] },
   cPuffer: { frame: 'c', ease: 0.036, hang: 0.9, flare: -0.004, hem: 0.865, sleeve: LONG, sleeveEase: 0.027, crumple: 0.5, pleat: 0, quilt: 0.012, collar: 'funnel', leg: 0.05, legEase: [0.010, 0.014, 0.018] },
@@ -161,6 +161,15 @@ function skull(F: Face, a: number, y: number, o: THREE.Vector3): THREE.Vector3 {
   const w = r[1] * lerp(lerp(F.w, F.jaw, jawed), F.neck, neck) * (1 + F.child * 0.05 * bell(y, 1.68, 0.05)), front = r[2] * lerp(1, F.neck, neck) + F.child * (0.004 * bell(y, 1.68, 0.03) - 0.006 * bell(y, 1.545, 0.03)), back = r[3] * lerp(1, F.neck, neck * 0.7);
   const s = sin(a), c = cos(a), ex = 2 / lerp(2.12, 1.95, jawed), zc = HEAD_Z;
   o.set(pw(s, ex) * w, y, zc + (c >= 0 ? pw(c, ex) * (front - zc) : pw(c, ex) * (zc - back)));
+  // the jaw's edge climbs from the chin to under the ear, and the neck is set back beneath it
+  const d = abs(a - Math.round(a / (PI * 2)) * PI * 2);
+  if (y < 1.58 && y > 1.45 && d < 2.0) {
+    const edge = lerp(1.521, 1.556, smooth(0.45, 1.45, d)) - 0.003 * (F.jaw - 0.95) * 10 * smooth(0.6, 1.3, d), in_ = smooth(0.001, 0.021, edge - y) * smooth(2.0, 1.55, d) * smooth(1.45, 1.50, y);
+    const R = hypot(o.x, o.z - zc), k = 1 - (in_ * lerp(0.004, 0.0165, smooth(0.25, 0.7, d)) * lerp(1, 0.55, smooth(1.0, 1.6, d))) / R;
+    o.x *= k; o.z = zc + (o.z - zc) * k;
+    // and the bone itself is a little proud
+    o.x *= 1 + 0.03 * bell(y, edge + 0.008, 0.010) * smooth(0.6, 1.1, d) * smooth(1.75, 1.4, d) * F.jaw;
+  }
   // full cheeks and jowls
   const side = abs(o.x);
   o.x *= 1 + F.cheek * 0.045 * bell(y, 1.572, 0.026) * smooth(0, 0.05, o.z);
@@ -171,10 +180,10 @@ function skull(F: Face, a: number, y: number, o: THREE.Vector3): THREE.Vector3 {
 function facePoint(F: Face, a: number, y: number, o: THREE.Vector3): THREE.Vector3 {
   skull(F, a, y, o);
   if (cos(a) < 0.2) return o;
-  const x = abs(o.x), nose = [[1.655, 0.0005], [1.642, 0.0025], [1.632, 0.0065], [1.620, 0.0125], [1.606, 0.0185], [1.596, 0.0225], [1.5895, 0.0235], [1.584, 0.0195], [1.579, 0.0095], [1.574, 0.0020], [1.566, 0]];
-  const h = along(nose, y)[1] * F.nose, wide = lerp(0.0075, 0.0122, smooth(1.63, 1.59, y)) * lerp(1, F.noseW, smooth(1.62, 1.59, y));
+  const x = abs(o.x), nose = [[1.655, 0.0005], [1.642, 0.0025], [1.632, 0.0065], [1.620, 0.0125], [1.606, 0.0170], [1.596, 0.0202], [1.5895, 0.0208], [1.584, 0.0172], [1.579, 0.0092], [1.574, 0.0024], [1.566, 0]];
+  const h = along(nose, y)[1] * F.nose, wide = lerp(0.0072, 0.0100, smooth(1.63, 1.59, y)) * lerp(1, F.noseW, smooth(1.62, 1.59, y));
   let d = h * exp(-((x / wide) ** 2.4));
-  d += 0.0085 * bell(x, 0.0135 * F.noseW, 0.0055) * bell(y, 1.5845, 0.0062) * lerp(0.7, 1, F.nose);
+  d += 0.0018 * bell(x, 0, 0.007) * bell(y, 1.591, 0.006) + 0.0078 * bell(x, 0.0128 * F.noseW, 0.0045) * bell(y, 1.5862, 0.0056) * lerp(0.7, 1, F.nose);
   // eyes: a hollow under the brow, a ball in it
   d += -0.0115 * bell(x, 0.030, 0.0165) * bell(y, 1.6345, 0.0105) + 0.0072 * bell(x, 0.0318, 0.0118) * bell(y, 1.6325, 0.0072);
   d += (0.0022 + 0.0026 * F.brow) * bell(x, 0.024, 0.022) * bell(y, 1.6510, 0.0062);
@@ -199,7 +208,7 @@ interface Hair {
   /** thickness on top, at the sides and at the edge */
   top: number; side: number; rough: number;
   /** how far the hairline has gone back; how far hair hangs below it, and how full it hangs */
-  back?: number; hang?: number; full?: number; ears?: boolean;
+  back?: number; hang?: number; full?: number;
   /** hair gathered behind: centre y, z and size, and how long its tail is */
   knot?: [y: number, z: number, size: number, tail: number]; part?: number;
 }
@@ -208,16 +217,16 @@ export const HAIRS: Record<string, Hair> = {
   buzz: { top: 0.0035, side: 0.003, rough: 0.0 },
   crop: { top: 0.013, side: 0.006, rough: 0.0035 },
   sidePart: { top: 0.022, side: 0.009, rough: 0.003, part: 0.028 },
-  curly: { top: 0.030, side: 0.018, rough: 0.0075 },
+  curly: { top: 0.026, side: 0.015, rough: 0.0085 },
   thin: { top: 0.007, side: 0.007, rough: 0.002, back: 0.034 },
-  wavyMan: { top: 0.026, side: 0.017, rough: 0.005, hang: 0.03, full: 0.6, ears: true },
-  bob: { top: 0.018, side: 0.014, rough: 0.0025, hang: 0.105, full: 1.0, ears: true, part: 0.02 },
-  long: { top: 0.016, side: 0.012, rough: 0.0025, hang: 0.27, full: 0.9, ears: true, part: 0.0 },
-  wavy: { top: 0.022, side: 0.020, rough: 0.006, hang: 0.22, full: 1.35, ears: true, part: -0.022 },
+  wavyMan: { top: 0.025, side: 0.019, rough: 0.0065 },
+  bob: { top: 0.018, side: 0.014, rough: 0.0025, hang: 0.105, full: 1.0, part: 0.02 },
+  long: { top: 0.016, side: 0.012, rough: 0.0025, hang: 0.27, full: 0.9, part: 0.0 },
+  wavy: { top: 0.022, side: 0.020, rough: 0.006, hang: 0.22, full: 1.35, part: -0.022 },
   pony: { top: 0.009, side: 0.007, rough: 0.0015, knot: [1.655, -0.135, 0.026, 0.23] },
   bun: { top: 0.009, side: 0.007, rough: 0.0015, knot: [1.695, -0.125, 0.036, 0] },
-  afro: { top: 0.052, side: 0.044, rough: 0.010, ears: true },
-  lowBun: { top: 0.011, side: 0.009, rough: 0.002, knot: [1.590, -0.118, 0.034, 0], part: 0.0, ears: false },
+  afro: { top: 0.046, side: 0.040, rough: 0.012 },
+  lowBun: { top: 0.011, side: 0.009, rough: 0.002, knot: [1.590, -0.118, 0.034, 0], part: 0.0 },
   child: { top: 0.016, side: 0.011, rough: 0.005 },
 };
 export const HAIR_NAMES = Object.keys(HAIRS);
@@ -242,6 +251,8 @@ const grids: Grid[] = [];
 const grid = (part: Part, set: Set, cols: number, rows: number, at: At, mid?: Level, far?: Level, o: { mirror?: boolean; near?: boolean; puff?: number; setR?: Set } = {}) => {
   for (const side of o.mirror ? [1, -1] : [1]) grids.push({ part, set: side < 0 ? o.setR ?? set : set, side, cols, rows, at, near: o.near ?? true, mid, far, puff: o.puff });
 };
+/** The angle of a ring's column, with the seam behind. */
+const round = (c: number, n: number) => ((c * 2) / n - 1) * PI;
 const every = (n: number, last: number) => [...Array.from({ length: Math.ceil(last / n) }, (_, i) => i * n), last];
 const one = (b: number): Skin => ({ a: b, b, c: b, wb: 0, wc: 0 });
 
@@ -307,7 +318,7 @@ function garment(model: number, heavy: number, a: number, y: number, o: THREE.Ve
 const TOP_COLS = 32, TOP_ROWS = 27;
 const TOP_FIXED = [1.512, 1.497, 1.483, 1.469, 1.452, 1.43, 1.40, 1.365, 1.33, 1.29];
 grid(Part.TOP, Set.BODY, TOP_COLS, TOP_ROWS, (m, heavy, c, r, _s, o) => {
-  const O = outfits[m], a = (c / TOP_COLS) * PI * 2, last = TOP_ROWS - 3, n = TOP_FIXED.length;
+  const O = outfits[m], a = round(c, TOP_COLS), last = TOP_ROWS - 3, n = TOP_FIXED.length;
   const under = max(0, r - last), rr = min(r, last);
   let y = rr < n ? TOP_FIXED[rr] : lerp(1.29, O.hem, (rr - n + 1) / (last - n + 1));
   garment(m, heavy, a, y, o.p);
@@ -343,8 +354,8 @@ grid(Part.TOP, Set.BODY, TOP_COLS, TOP_ROWS, (m, heavy, c, r, _s, o) => {
 const neckAt = (f: Frame, a: number, y: number, o: THREE.Vector3) => skull(FACES[f === 'm' ? 0 : f === 'f' ? 6 : 12], a, y, o);
 
 const COL_ROWS = 6, _n = new THREE.Vector3(), _g = new THREE.Vector3(), _h = new THREE.Vector3();
-grid(Part.COLLAR, Set.BODY, 24, COL_ROWS, (m, heavy, c, r, _s, o) => {
-  const O = outfits[m], a = (c / 24) * PI * 2, t = r / COL_ROWS, front = max(0, cos(a)), back = max(0, -cos(a)), f3 = front ** 3;
+grid(Part.COLLAR, Set.BODY, 24, COL_ROWS, (m, heavy, c, row, _s, o) => {
+  const O = outfits[m], r = O.collar === 'shirt' || O.collar === 'jacket' ? COL_ROWS - row : row, a = round(c, 24), t = r / COL_ROWS, front = max(0, cos(a)), back = max(0, -cos(a)), f3 = front ** 3;
   const drop = (O.collar === 'scoop' ? 0.050 : O.collar === 'crew' ? 0.026 : 0.018) * f3;
   garment(m, heavy, a, 1.505, _g);
   _g.y -= drop;
@@ -353,22 +364,35 @@ grid(Part.COLLAR, Set.BODY, 24, COL_ROWS, (m, heavy, c, r, _s, o) => {
     const R = hypot(_n.x, _n.z);
     o.p.set(_n.x * (1 + out / R), y, _n.z * (1 + out / R));
   };
+  neckAt(O.frame, a, 1.495, _n);
+  const bare = hypot(_n.x, _n.z);
+  /** Where the garment lies `out` from the neck, and `up` above it. */
+  const lie = (out: number, up: number) => {
+    let hi = 1.53, lo = 1.40;
+    for (let i = 0; i < 9; i++) {
+      const mid = (hi + lo) / 2;
+      garment(m, heavy, a, mid, _h);
+      if (hypot(_h.x, _h.z) < bare + out) hi = mid; else lo = mid;
+    }
+    o.p.set(_n.x * (1 + out / bare), (hi + lo) / 2 + up - drop * smooth(0.055, 0, out), _n.z * (1 + out / bare));
+  };
   o.ao = 1; o.u = a * 0.07; o.v = t * 0.05; o.crease = 0.15;
   if (O.collar === 'crew' || O.collar === 'scoop') {
     const w = PI * t, thick = O.ease > 0.015 ? 0.006 : 0.003; // a rib laid round the neck hole
     const k = 1 + (0.010 - 0.020 * t + thick * sin(w)) / edge;
     o.p.set(_g.x * k, _g.y - 0.006 + 0.013 * t + thick * sin(w), _g.z * k);
     if (r === COL_ROWS) o.p.y -= 0.014;
-  } else if (O.collar === 'shirt') {
+  } else if (O.collar === 'shirt' || (O.collar === 'jacket' && front > 0.42)) {
     // stands up, turns over and falls to two points
-    const point = lobe(a, 0.36, 0.22) + lobe(a, -0.36, 0.22), top = 1.528 - 0.026 * f3;
-    const path = [[1.488 - drop, 0.004], [top - 0.006, 0.004], [top, 0.008], [top - 0.006, 0.013], [top - 0.028 - 0.014 * point, 0.021 + 0.004 * front], [top - 0.036 - 0.030 * point, 0.024 + 0.010 * front], [top - 0.034 - 0.030 * point, 0.018 + 0.008 * front]][r];
-    ring(path[0], path[1]);
+    const point = lobe(a, 0.40, 0.18) + lobe(a, -0.40, 0.18), gap = lobe(a, 0, 0.17), out = 0.037 + 0.015 * point - 0.024 * gap;
+    if (r === 0) lie(0.006, -0.002);
+    else if (r < 4) { lie(0.006, 0); ring(max(o.p.y + 0.012, lerp(1.494, 1.523, smooth(0.6, -0.7, cos(a)))) + [0, -0.006, 0, -0.004][r], [0, 0.006, 0.010, 0.014][r]); }
+    else lie(r === 4 ? 0.014 + (out - 0.014) * 0.55 : out, [0.010, 0.0045, -0.004][r - 4]);
   } else if (O.collar === 'jacket') {
-    const up = 1 - smooth(0.55, 1.15, front * 1.2), top = lerp(1.475, 1.527, up);
-    const path = [[top - 0.03, 0.010], [top - 0.004, 0.011], [top + 0.002, 0.017], [top - 0.006, 0.024], [top - 0.030, 0.032 + 0.006 * back], [top - 0.050, 0.044 + 0.010 * back], [top - 0.050, 0.030]][r];
-    ring(path[0], path[1] - 0.004 * (1 - up));
-    o.p.y -= 0.010 * f3;
+    const top = lerp(1.503, 1.526, smooth(0.42, -0.3, cos(a)));
+    if (r === 0) lie(0.012, -0.002);
+    else if (r < 4) ring([0, top - 0.004, top + 0.002, top - 0.004][r], [0, 0.013, 0.018, 0.024][r]);
+    else lie([0.040, 0.056, 0.055][r - 4], [0.009, 0.006, -0.004][r - 4]);
   } else if (O.collar === 'funnel') {
     const w = PI * t;
     ring(1.468 + 0.078 * sin(w) ** 0.7 * (1 - 0.1 * f3) - 0.012 * f3 + 0.008 * t, 0.036 - 0.028 * t + 0.012 * sin(w));
@@ -405,11 +429,11 @@ const pantY = (r: number, end: number) => {
   const y = [0.66, 0.61, 0.565, 0.53, 0.50, 0.47, 0.43, 0.38, 0.33, 0.285, 0.24, 0.20, 0.165, 0.135, 0.108, 0.082, 0.055][min(r - top.length, 16)];
   return max(y, end);
 };
-function pant(m: number, heavy: number, phi: number, r: number, side: number, o: Point): boolean {
+function pant(m: number, heavy: number, phi: number, r: number, side: number, o: Point, inner: boolean): boolean {
   const O = outfits[m];
   if (!O.leg) return false;
   const last = PANT_ROWS - 1, y = pantY(min(r, last), O.leg), F = LEGS[O.frame], b = along(F, y), wide = y > 0.5 ? lerp(O.legEase[1], O.legEase[0], smooth(0.5, 0.8, y)) : lerp(O.legEase[2], O.legEase[1], smooth(O.leg, 0.5, y));
-  const s = sin(phi), c = cos(phi), h = heavy * lerp(0.004, 0.020, smooth(0.45, 0.85, y));
+  const s = abs(sin(phi)) < 1e-6 ? 0 : sin(phi), c = cos(phi), h = heavy * lerp(0.004, 0.020, smooth(0.45, 0.85, y));
   // cloth falls from the thigh and the calf, and does not follow the hollow of the knee
   const calf = y < 0.40 && O.legEase[2] > 0.012 ? along(F, 0.355) : b, k = O.legEase[2] > 0.012 ? smooth(0.355, 0.30, y) * 0.55 : 0;
   const rx = max(b[1], lerp(b[1], calf[1], k)) + wide + h, rf = max(b[2], lerp(b[2], calf[2], k)) + wide + h, rb = max(b[3], lerp(b[3], calf[3], k)) + wide + h;
@@ -418,19 +442,19 @@ function pant(m: number, heavy: number, phi: number, r: number, side: number, o:
     // the seat and hips, one half of one ring
     const T = along(TORSO[O.frame], y), w = T[1] + heavy * heavySide(y) * 0.8 + 0.006 + O.legEase[0] * 0.5, f = T[2] + heavy * heavyFront(y) * 0.5 + 0.004, bk = T[3] + heavy * heavyBack(y) + 0.004;
     const e = 2 / 2.2;
-    o.p.set(pw(max(s, 0), e) * w, y, pw(c, e) * (c >= 0 ? f : bk));
+    o.p.set(inner ? 0 : pw(s, e) * w, y, pw(c, e) * (c >= 0 ? f : bk));
     const seat = 0.013 * bell(y, 0.915, 0.055) * (lobe(phi, PI - 0.5, 0.42) - 0.7 * lobe(phi, PI, 0.2));
     o.p.x += s * seat; o.p.z += c * seat;
   } else {
     o.p.set(lx, y, lz);
-    const j = smooth(0.70, CROTCH, y); // drawn together toward the crotch
+    const j = smooth(0.66, CROTCH - 0.01, y); // drawn together toward the crotch
     if (j > 0) {
       const T = along(TORSO[O.frame], CROTCH), w = T[1] + 0.006 + O.legEase[0] * 0.5, e = 2 / 2.2;
-      _h.set(s >= 0 ? pw(s, e) * w : 0, y, s >= 0 ? pw(c, e) * (c >= 0 ? T[2] : T[3]) : c * 0.07 - 0.004);
+      _h.set(s >= 0 ? pw(s, e) * w : 0, y, pw(c, e) * (c >= 0 ? T[2] : T[3]));
       if (s < 0) _h.y = y + 0.012 * (1 - abs(c));
-      o.p.lerp(_h, j * j);
+      o.p.lerp(_h, j);
     }
-    o.p.x = max(o.p.x, 0.004);
+    o.p.x = max(o.p.x, 0.003);
   }
   const N = (phi / PI) * 3;
   let d = 0.0055 * folds(N, y * 16, 6, 21 + side) * (bell(y, 0.49, 0.055) * (0.55 - 0.45 * c) + bell(y, 0.80, 0.05) * 0.8 * max(0, c));
@@ -448,13 +472,13 @@ function pant(m: number, heavy: number, phi: number, r: number, side: number, o:
   } else o.s = legSkin(y, side);
   return true;
 }
-grid(Part.PANTS, Set.BODY, OUT, PANT_ROWS, (m, h, c, r, s, o) => pant(m, h, (c / OUT) * PI, r, s, o), { cols: [0, 4, 7, 11, 14], rows: [2, 5, 9, 13, 18, 26] }, { cols: [0, 7, 14], rows: [2, 13, 26] }, { mirror: true });
-grid(Part.PANTS, Set.BODY, IN, PANT_ROWS - 5, (m, h, c, r, s, o) => pant(m, h, PI + (c / IN) * PI, r + 5, s, o), { cols: [0, 3, 6], rows: [0, 4, 8, 13, 21] }, { cols: [0, 6], rows: [1, 8, 21] }, { mirror: true });
+grid(Part.PANTS, Set.BODY, OUT, PANT_ROWS, (m, h, c, r, s, o) => pant(m, h, (c / OUT) * PI, r, s, o, false), { cols: [0, 4, 7, 11, 14], rows: [2, 5, 9, 13, 18, 26] }, { cols: [0, 7, 14], rows: [2, 13, 26] }, { mirror: true });
+grid(Part.PANTS, Set.BODY, IN, PANT_ROWS - 5, (m, h, c, r, s, o) => pant(m, h, PI + (c / IN) * PI, r + 5, s, o, true), { cols: [0, 3, 6], rows: [0, 4, 8, 13, 21] }, { cols: [0, 6], rows: [1, 8, 21] }, { mirror: true });
 
 grid(Part.SKIRT, Set.BODY, 28, 10, (m, heavy, c, r, _s, o) => {
   const O = outfits[m];
   if (!O.skirt) return false;
-  const a = (c / 28) * PI * 2, y = r > 8 ? O.skirt + 0.04 : lerp(1.02, O.skirt, (r / 8) ** 0.9), s = sin(a), co = cos(a);
+  const a = round(c, 28), y = r > 8 ? O.skirt + 0.04 : lerp(1.02, O.skirt, (r / 8) ** 0.9), s = sin(a), co = cos(a);
   const T = along(TORSO[O.frame], max(y, 0.93)), low = smooth(1.0, O.skirt, y), fl = O.skirtFlare! * low;
   const w = T[1] + heavy * heavySide(max(y, 0.93)) + 0.008 + fl, f = T[2] + heavy * heavyFront(max(y, 0.93)) * 0.7 + 0.008 + fl, b = T[3] + heavy * heavyBack(max(y, 0.93)) + 0.008 + fl;
   let d = 0.020 * low * cos(a * 11 + 0.6 * sin(a * 3)) * 0.6 + 0.007 * low * folds((a / PI) * 6, y * 1.5, 12, 3);
@@ -468,7 +492,7 @@ grid(Part.SKIRT, Set.BODY, 28, 10, (m, heavy, c, r, _s, o) => {
 grid(Part.LEG, Set.BODY, 12, 13, (m, heavy, c, r, _s, o) => {
   const O = outfits[m];
   if (O.leg && O.leg < 0.3) return false;
-  const top = O.leg ? min(O.leg + 0.10, 0.80) : 0.80, a = (c / 12) * PI * 2, y = lerp(top, 0.075, r / 13), b = along(LEGS[O.frame], y), s = sin(a), co = cos(a), h = heavy * lerp(0.002, 0.015, smooth(0.1, 0.8, y));
+  const top = O.leg ? min(O.leg + 0.10, 0.80) : 0.80, a = round(c, 12), y = lerp(top, 0.075, r / 13), b = along(LEGS[O.frame], y), s = sin(a), co = cos(a), h = heavy * lerp(0.002, 0.015, smooth(0.1, 0.8, y));
   const cap = (O.frame === 'm' ? 0.004 : 0.003) * bell(y, 0.505, 0.022) * lobe(a, 0, 0.5) - 0.003 * bell(y, 0.465, 0.02) * lobe(a, 0, 0.7);
   o.p.set(HIP_X + s * (b[1] + h), y, b[4] + co * ((co >= 0 ? b[2] : b[3]) + h + cap));
   o.ao = (1 - 0.6 * smooth(top - 0.12, top, y)) * (1 - 0.35 * smooth(0.02, -0.03, o.p.x - HIP_X) * smooth(0.45, 0.7, y)); o.u = a * 0.05; o.v = y; o.crease = 0;
@@ -485,13 +509,13 @@ function armRing(f: Frame, heavy: number, d: number, a: number, more: number, o:
 }
 const SL_COLS = 14, SL_ROWS = 19;
 grid(Part.SLEEVE, Set.BODY, SL_COLS, SL_ROWS, (m, heavy, c, r, side, o) => {
-  const O = outfits[m], a = (c / SL_COLS) * PI * 2, last = SL_ROWS - 2, under = max(0, r - last), rr = min(r, last);
+  const O = outfits[m], a = round(c, SL_COLS) + PI / 2, last = SL_ROWS - 2, under = max(0, r - last), rr = min(r, last);
   const head = [-0.022, -0.012, 0.004, 0.026, 0.055], d = rr < 5 ? head[rr] : lerp(0.055, O.sleeve, (rr - 4) / (last - 4)), t = clamp((d - 0.06) / (LONG - 0.06)), long = O.sleeve > 0.4;
   let more = O.sleeveEase * smooth(-0.03, 0.04, d) + 0.002;
   if (long) more *= lerp(1, 0.75, smooth(0.4, 1, t));
   if (long && (O.collar === 'hood' || O.quilt || m === OUTFIT_NAMES.indexOf('fKnit'))) more -= O.sleeveEase * 0.75 * smooth(O.sleeve - 0.045, O.sleeve - 0.03, d); // a ribbed cuff
   const N = (a / PI) * 3, s = sin(a), cz = cos(a);
-  let w = 0.0060 * folds(N, d * 21, 6, 51 + side) * bell(d, 0.30, 0.075) * (0.75 + 0.4 * cz) + 0.0050 * folds(N, d * 24, 6, 61 + side) * bell(d, O.sleeve - 0.075, 0.05) * (long ? 1 : 0.35) + 0.0030 * folds(N, d * 9 + a, 6, 71 + side) * smooth(0.0, 0.08, d);
+  let w = 0.0060 * folds(N, d * 21, 6, 51 + side) * bell(d, 0.30, 0.075) * (0.75 + 0.4 * cz) + 0.0050 * folds(N, d * 24, 6, 61 + side) * bell(d, O.sleeve - 0.075, 0.05) * (long ? 1 : 0.35) + 0.0030 * folds(N, d * 9, 6, 71 + side) * smooth(0.0, 0.08, d);
   w *= O.crumple * (O.quilt ? 0.4 : 1);
   if (O.quilt) w += O.quilt * 0.75 * (abs(sin(d * PI / 0.056)) ** 0.5 - 0.6) * smooth(0, 0.06, d) * smooth(O.sleeve - 0.035, O.sleeve - 0.06, d);
   if (under) w -= under === 1 ? 0.006 : 0.012;
@@ -505,7 +529,7 @@ grid(Part.SLEEVE, Set.BODY, SL_COLS, SL_ROWS, (m, heavy, c, r, side, o) => {
 grid(Part.ARM, Set.BODY, 10, 10, (m, heavy, c, r, side, o) => {
   const O = outfits[m];
   if (O.sleeve > 0.5) return false;
-  const a = (c / 10) * PI * 2, d = lerp(O.sleeve - 0.05, 0.562, r / 10);
+  const a = round(c, 10) + PI / 2, d = lerp(O.sleeve - 0.05, 0.562, r / 10);
   armRing(O.frame, heavy, d, a, -0.001, o.p);
   o.ao = (1 - 0.45 * smooth(0.1, -0.8, sin(a)) * smooth(0.5, 0.05, d)) * (1 - 0.5 * smooth(O.sleeve + 0.03, O.sleeve - 0.02, d)); o.u = a * 0.04; o.v = d; o.crease = 0;
   o.s = armSkin(d, side);
@@ -522,10 +546,10 @@ grid(Part.HEAD, Set.HEAD, HEAD_COLS, HEAD_Y.length - 1, (m, _w, c, r, _s, o) => 
   const a = headA(c), y = HEAD_Y[r];
   facePoint(FACES[m], a, y, o.p);
   const x = abs(o.p.x), front = smooth(0.02, 0.05, o.p.z);
-  o.ao = (1 - 0.40 * bell(x, 0.031, 0.017) * bell(y, 1.638, 0.010) * front) * (1 - 0.5 * bell(x, 0.004, 0.014) * bell(y, 1.576, 0.0042) * front) * (1 - 0.20 * bell(x, 0, 0.018) * bell(y, 1.5425, 0.004) * front)
+  o.ao = (1 - 0.40 * bell(x, 0.031, 0.017) * bell(y, 1.638, 0.010) * front) * (1 - 0.30 * bell(x, 0.004, 0.012) * bell(y, 1.5765, 0.0036) * front) * (1 - 0.20 * bell(x, 0, 0.018) * bell(y, 1.5425, 0.004) * front)
     * (1 - 0.55 * smooth(1.522, 1.505, y) * smooth(1.42, 1.49, y)) * (1 - 0.16 * bell(x, 0.0185, 0.005) * bell(y, 1.588, 0.012) * front);
   // features are painted where they belong on this face, so u and v say where that is on the plain one
-  o.u = o.p.x; o.v = y; o.crease = 0;
+  o.u = o.p.x; o.v = y; o.crease = y - hairline(a > PI ? a - PI * 2 : a, 0);
   o.s = headSkin(y);
   return true;
 }, { cols: [0, 4, 9, 14, 19, 24, 29, 34, 38], rows: [0, 3, 6, 11, 19, 27, 33, 38] }, { cols: [0, 10, 19, 28, 38], rows: [0, 19, 38] });
@@ -533,8 +557,8 @@ grid(Part.HEAD, Set.HEAD, HEAD_COLS, HEAD_Y.length - 1, (m, _w, c, r, _s, o) => 
 grid(Part.EAR, Set.HEAD, 12, 4, (m, _w, c, r, side, o) => {
   const F = FACES[m], a = (c / 12) * PI * 2, t = [0, 0.45, 0.80, 1, 1.02][r], x0 = skull(F, 1.62, 1.610, _h).x;
   // an oval leaning back and standing off the head at its rear edge; the last ring goes back to the skull
-  const h = cos(a) * 0.031 * t * (1 + F.age * 0.08), l = -sin(a) * (cos(a) > 0 ? 0.0185 : 0.0150) * t, rim = r === 2 ? 0.0065 : r === 3 ? 0.0045 : r === 1 ? -0.001 : -0.002;
-  const lean = 0.18, z = -0.016 + l - h * lean, y = 1.610 + h - l * lean * 0.5, off = 0.004 + (-l + 0.012) * 0.42;
+  const h = cos(a) * 0.0295 * t * (1 + F.age * 0.08), l = -sin(a) * (cos(a) > 0 ? 0.0185 : 0.0150) * t, rim = r === 2 ? 0.0065 : r === 3 ? 0.0045 : r === 1 ? -0.001 : -0.002;
+  const lean = 0.18, z = -0.016 + l - h * lean, y = 1.610 + h - l * lean * 0.5, off = 0.003 + (-l + 0.012) * 0.36;
   o.p.set(r === 4 ? x0 - 0.012 : x0 + off + rim, y, z * 1 + (r === 4 ? 0.004 : 0));
   o.ao = [0.45, 0.6, 0.95, 1, 0.5][r]; o.u = l; o.v = h; o.crease = 0;
   o.s = one(BONE.HEAD);
@@ -549,8 +573,9 @@ function shellAt(H: Hair, a: number, f: number, o: THREE.Vector3): void {
   const line = hairline(a, H.back ?? 0), crown = 1.750, y = crown + (line - crown) * f, C = cos(a), S = abs(sin(a));
   skull(FACES[4], a, y, o);
   const s0 = o.x, side = smooth(1.735, 1.66, y);
-  let t = lerp(H.top, H.side, side) * (1 - 0.88 * smooth(0.72, 1, f) ** 1.4);
-  if (H.top > 0.02 && C > 0) t += 0.006 * bell(f, 0.55, 0.3) * C; // lifted off the forehead
+  let t = lerp(H.top, H.side, side) * (1 - 0.92 * smooth(C > 0 ? 0.52 : 0.72, 1, f) ** 1.3);
+  if (H.top > 0.02 && C > 0) t += (H.hang || H.knot || H.rough > 0.007 ? 0 : 0.005) * bell(f, 0.45, 0.28) * C; // lifted off the forehead
+  if (H.side > 0.03) t = max(0, 0.142 - hypot(o.x, (y - 1.668) * 1.02, o.z - HEAD_Z)) * (1 - 0.9 * smooth(0.82, 1, f) ** 2); // a ball of it
   t += H.rough * (0.7 * noise((a / PI) * 7, y * 60, 14, 3) + 0.5 * noise((a / PI) * 13, y * 110, 26, 6)) * smooth(1, 0.8, f);
   if (H.part !== undefined) t -= 0.006 * bell(s0, H.part, 0.006) * smooth(-0.07, -0.02, o.z) * smooth(0.02, 0.1, f);
   if (H.back) t *= lerp(1, smooth(0.45, 0.8, S + max(0, -C)), smooth(1.67, 1.70, y)) * 0.98 + 0.02;
@@ -558,30 +583,31 @@ function shellAt(H: Hair, a: number, f: number, o: THREE.Vector3): void {
   o.set(dx * k, cy + dy * k, HEAD_Z + dz * k);
 }
 grid(Part.HAIR, Set.HAIR, HAIR_COLS, SHELL + HANG, (m, _w, c, r, _s, o) => {
-  const H = hairs[m], a = (c / HAIR_COLS) * PI * 2;
+  const H = hairs[m], a = round(c, HAIR_COLS);
   if (!H.top) return false;
   const f = [0, 0.06, 0.18, 0.34, 0.5, 0.66, 0.80, 0.91, 1, 1][min(r, SHELL)];
   shellAt(H, a, f, o.p);
-  o.ao = lerp(0.95, 0.75, smooth(0.6, 1, f)); o.u = (a * 0.09) + 3; o.v = f * 0.16; o.crease = 0;
+  o.ao = lerp(0.95, 0.75, smooth(0.6, 1, f)); o.u = (a * 0.09) + 3; o.v = f * 0.16; o.crease = smooth(0.80, 1, f);
   o.s = one(BONE.HEAD);
   if (r === SHELL || (!H.hang && r > SHELL)) { o.p.z = lerp(o.p.z, HEAD_Z, 0.06); o.p.x *= 0.94; o.ao = 0.5; } // tucked in at the edge
-  if (H.hang && r >= SHELL - 2) {
+  if (H.hang && r > SHELL - 3) {
     // from the temples back it goes on down, over the ears, to the shoulders or beyond
-    const ad = abs(((a + PI) % (PI * 2)) - PI), open = smooth(0.95, 1.30, ad), t = clamp((r - SHELL + 2) / (HANG + 1));
+    const ad = abs(a), open = H.hang < 0.06 ? smooth(1.75, 2.2, ad) : smooth(0.95, 1.35, ad), t = (r - SHELL + 3) / (HANG + 3), s = sin(a), co = cos(a), full = H.full ?? 1;
     if (open <= 0) return true;
-    const full = H.full ?? 1, start = 1.672, end = hairline(a, 0) - H.hang * lerp(0.86, 1, smooth(1.4, 2.4, ad)), y = lerp(start, end, t), s = sin(a), co = cos(a);
-    const swell = (0.013 + 0.012 * sin(PI * clamp(t * 1.1)) * full) * (1 + 0.25 * noise((a / PI) * 6, y * 22, 12, 7) * (H.rough > 0.004 ? 1.8 : 0.6));
-    const e = 2 / 2.15;
-    let x = pw(s, e) * (0.079 + swell - 0.022 * smooth(1.60, 1.52, y) * (H.hang < 0.15 ? 1 : 0.4)), z = HEAD_Z + pw(co, e) * (co > 0 ? 0.045 : 0.100 + swell - 0.022 * smooth(1.62, 1.54, y));
+    shellAt(H, a, 0.66, _g);
+    const line = hairline(a, 0), start = _g.y, end = lerp(line - 0.01, line - H.hang * lerp(0.86, 1, smooth(1.4, 2.4, ad)), open), y = lerp(start, end, t), e = 2 / 2.15;
+    const swell = 0.013 * sin(PI * clamp(t * 1.05 + 0.1)) * full * (1 + 0.5 * noise((a / PI) * 6, y * 22, 12, 7) * (H.rough > 0.004 ? 1.6 : 0.5)), away = smooth(0, 0.35, t);
+    let x = pw(s, e) * (0.0785 + H.side + swell - 0.020 * smooth(1.60, 1.52, y) * (H.hang < 0.15 ? 1 : 0.4)), z = HEAD_Z + pw(co, e) * (co > 0 ? 0.045 : 0.096 + H.side + swell - 0.026 * smooth(1.63, 1.54, y));
     // long hair rests on the shoulders and the back
     const rest = smooth(1.56, 1.47, y);
-    if (rest > 0) { z = lerp(z, HEAD_Z + min(co, 0) * 0.118 - 0.012 + (co > 0 ? 0.03 * co : 0), rest); x = lerp(x, s * (0.098 + 0.01 * full), rest); }
-    if (r === SHELL + HANG) { x *= 0.86; z = lerp(z, HEAD_Z, 0.14); }
-    _h.set(x, y, z);
-    o.p.lerp(_h, open);
-    o.v = 0.12 + (start - y);
-    o.ao = lerp(o.ao, lerp(0.95, 0.72, t) * (co > -0.2 ? 0.88 : 1), open);
-    o.s = { a: BONE.HEAD, b: BONE.CHEST, c: BONE.HEAD, wb: 0.85 * smooth(1.55, 1.44, y) * open, wc: 0 };
+    if (rest > 0) { z = lerp(z, HEAD_Z + min(co, 0) * 0.122 - 0.012 + (co > 0 ? 0.03 * co : 0), rest); x = lerp(x, s * (0.100 + 0.01 * full), rest); }
+    if (y > 1.572 && H.hang > 0.06) x = sign(x) * max(abs(x), 0.0995 * smooth(0.95, 1.5, ad) * smooth(PI, 1.9, ad)); // clear of the ears
+    if (ad < 1.2) { x = sign(s) * 0.058; z = HEAD_Z + 0.030; } // the front of the fall turns in toward the neck
+    if (r === SHELL + HANG) { x *= 0.84; z = lerp(z, HEAD_Z, 0.16); }
+    o.p.set(lerp(_g.x + s * 0.012 * full * t, x, away), y, lerp(_g.z, z, away));
+    o.v = 0.106 + (start - y); o.crease = 0.9 * smooth(0.80, 1, t);
+    o.ao = lerp(0.95, 0.70, t) * (co > -0.2 ? 0.88 : 1);
+    o.s = { a: BONE.HEAD, b: BONE.CHEST, c: BONE.HEAD, wb: 0.85 * smooth(1.55, 1.44, y), wc: 0 };
   }
   return true;
 }, { cols: [0, 4, 8, 13, 17, 21, 26, 30, 34], rows: [0, 3, 8, 12, 16] }, { cols: [0, 9, 17, 25, 34], rows: [2, 16] });
@@ -593,20 +619,20 @@ grid(Part.HAIR, Set.HAIR, 10, 9, (m, _w, c, r, _s, o) => {
   const y = tail ? y0 + size * 0.7 - (tail + size) * t : y0 + size * cos(w), R = tail ? size * (0.35 + 0.75 * sin(PI * t ** 0.55)) * (1 - 0.35 * t) * (r === 9 ? 0.25 : r === 0 ? 0.3 : 1) : size * sin(w);
   const z = tail ? z0 + 0.014 * bell(t, 0, 0.2) - 0.022 * sin(PI * t * 0.8) + 0.018 * t : z0, b = 1 + 0.08 * noise((a / PI) * 3, t * 6, 6, 5);
   o.p.set(sin(a) * R * b, y, z + cos(a) * R * b * 0.85);
-  o.ao = 0.9 - 0.25 * max(0, cos(a)); o.u = a * 0.05 + 1; o.v = t * (tail || 0.09); o.crease = 0;
+  o.ao = 0.9 - 0.25 * max(0, cos(a)); o.u = a * 0.05 + 1; o.v = t * (tail || 0.09); o.crease = tail ? smooth(0.7, 1, t) : 0;
   o.s = one(BONE.HEAD);
   return true;
 }, { cols: [0, 3, 7, 10], rows: [0, 3, 9] });
 
 grid(Part.HAT, Set.HAT, 28, 12, (m, _w, c, r, _s, o) => {
   if (!m) return false;
-  const a = (c / 28) * PI * 2, C = cos(a), S = sin(a), kind = HATS[m];
-  const low = kind === 'beanie' ? 1.668 - 0.062 * (1 - C) * 0.5 : kind === 'cap' ? 1.690 - 0.030 * (1 - C) * 0.5 : 1.690 - 0.024 * (1 - C) * 0.5, crown = kind === 'beanie' ? 1.785 : 1.775;
-  const f = clamp(r / 8), y = lerp(1.750, low, f ** 0.8);
-  skull(FACES[3], a, min(y, 1.7499), o.p);
-  const th = kind === 'beanie' ? 0.017 + 0.005 * smooth(0.72, 0.76, f) : 0.019, L = hypot(o.p.x, o.p.z - HEAD_Z) || 1;
-  o.p.x *= 1 + th / max(L, 0.02) * smooth(0, 0.12, f); o.p.z = HEAD_Z + (o.p.z - HEAD_Z) * (1 + th / max(L, 0.02) * smooth(0, 0.12, f));
-  o.p.y = lerp(crown, low, f ** 2 * 0.55 + f * 0.45);
+  const a = round(c, 28), C = cos(a), S = sin(a), kind = HATS[m];
+  const low = kind === 'beanie' ? 1.668 - 0.062 * (1 - C) * 0.5 : kind === 'cap' ? 1.690 - 0.030 * (1 - C) * 0.5 : 1.690 - 0.024 * (1 - C) * 0.5, crown = kind === 'beanie' ? 1.774 : 1.772;
+  const f = clamp(r / 8), w = f * PI * 0.5, th = kind === 'beanie' ? 0.011 + 0.006 * smooth(0.70, 0.76, f) : 0.015;
+  // a dome over the skull, standing on the ring where the hat ends
+  skull(FACES[3], a, low, o.p);
+  const L = hypot(o.p.x, o.p.z - HEAD_Z), k = ((L + th) / L) * sin(w) ** (kind === 'beanie' ? 0.80 : 0.72), slouch = kind === 'beanie' ? 0.016 * cos(w) : 0;
+  o.p.set(o.p.x * k, low + (crown - low) * cos(w) ** 0.9, HEAD_Z + (o.p.z - HEAD_Z) * k - slouch);
   o.ao = 1; o.u = a * 0.09; o.v = o.p.y; o.crease = kind === 'beanie' ? 0.4 : 0.15;
   if (r > 8) {
     const t = (r - 8) / 4;
@@ -711,7 +737,7 @@ grid(Part.SHOE, Set.SHOE, 14, 14, (m, _w, c, r, side, o) => {
 grid(Part.SHOE, Set.SHOE, 12, 4, (m, _w, c, r, side, o) => {
   const kind = SHOES[m % 4], k = m > 3 ? 0.90 : 1;
   if (kind === 'flat') return false;
-  const a = (c / 12) * PI * 2, high = kind === 'boot' ? 0.215 : 0.098, t = [0, 0.55, 1, 1, 0.8][r], y = lerp(0.075, high, t), R = (kind === 'boot' ? 0.043 : 0.0385) * k * (r === 3 ? 0.88 : r === 4 ? 0.86 : 1) - (kind === 'boot' ? 0.002 * sin(t * 6) : 0);
+  const a = (c / 12) * PI * 2, high = kind === 'boot' ? 0.215 : 0.098, t = [0, 0.55, 1, 1, 0.8][r], y = lerp(0.075, high, t), R = (kind === 'boot' ? 0.0515 + 0.005 * t : 0.0385) * (kind === 'boot' ? 1 : k) * (r === 3 ? 0.88 : r === 4 ? 0.86 : 1) - (kind === 'boot' ? 0.002 * sin(t * 6) : 0);
   o.p.set(HIP_X + sin(a) * R * 0.92, y + 0.010 * -cos(a) * (kind === 'boot' ? 0.4 : 1), -0.004 + cos(a) * R * 1.12);
   o.ao = r > 2 ? 0.35 : 0.9; o.u = sin(a) * R; o.v = o.p.y; o.crease = kind === 'boot' ? 0.5 : 0;
   o.s = legSkin(max(y - 0.03, 0.05), side);
@@ -727,7 +753,7 @@ grid(Part.BAG, Set.PROP, 16, 10, (m, heavy, c, r, _s, o) => {
   const a = (c / 16) * PI * 2, w = (r / 10) * PI, S = sin(a), C = cos(a), kind = PROPS[m];
   // width, height, depth, squareness, and where its middle is
   const [W, H, D, e, x, y, z] = kind === 'backpack' ? [0.145, 0.215, 0.072, 0.55, 0, 1.255, -0.205 - heavy * 0.02] : kind === 'tote' ? [0.055, 0.155, 0.165, 0.5, 0.232 + heavy * 0.05, 0.985, -0.085]
-    : kind === 'crossbody' ? [0.045, 0.085, 0.115, 0.5, -0.215 - heavy * 0.05, 0.955, 0.035] : kind === 'handbag' ? [0.062, 0.105, 0.140, 0.45, 0, 0, 0] : [0.060, 0.170, 0.155, 0.28, 0, 0, 0];
+    : kind === 'crossbody' ? [0.045, 0.085, 0.115, 0.5, -0.232 - heavy * 0.05, 0.955, 0.035] : kind === 'handbag' ? [0.062, 0.105, 0.140, 0.45, 0, 0, 0] : [0.060, 0.170, 0.155, 0.28, 0, 0, 0];
   const v = pw(cos(w), kind === 'shopping' ? 0.2 : 0.45), h = pw(sin(w), 0.35), top = kind === 'handbag' || kind === 'tote' ? 1 - 0.45 * smooth(-0.3, 1, v) : kind === 'shopping' ? 1 - 0.15 * v : 1 - 0.12 * v;
   const sag = 1 + 0.06 * noise(a * 1.5 + 9, v * 2, 9, 4) - 0.15 * (v > 0 ? v * v : 0) * (kind === 'backpack' ? 1 : 0);
   o.p.set(pw(S, e) * W * h * (kind === 'backpack' ? 1 : top) * sag, v * H, pw(C, e) * D * h * (kind === 'backpack' ? top : 1) * sag);
@@ -751,9 +777,9 @@ const strapLine = (kind: string, side: number, heavy: number): P3[] | null => {
     const T = along(TORSO[f], y), s = sin(a), c = cos(a), w = T[1] + heavy * heavySide(y) + out, z = c > 0 ? T[2] + T[4] + heavy * heavyFront(y) + out : T[3] - T[4] + heavy * heavyBack(y) + out;
     return [pw(s, 0.85) * w, y, pw(c, 0.85) * z];
   };
-  if (kind === 'backpack') return [[side * 0.070, 1.43, -0.150], [side * 0.082, 1.498, -0.088], [side * 0.090, 1.518, -0.030], [side * 0.097, 1.492, 0.040], [side * 0.106, 1.44, 0.095], ...[1.38, 1.31, 1.24].map((y, i): P3 => g(side * (0.62 + i * 0.13), y, 0.018)), g(side * 1.45, 1.17, 0.022), g(side * 2.1, 1.12, 0.024), [side * 0.11, 1.085, -0.150]];
+  if (kind === 'backpack') return [[side * 0.070, 1.43, -0.150], [side * 0.082, 1.498, -0.088], [side * 0.090, 1.518, -0.030], [side * 0.097, 1.492, 0.040], [side * 0.106, 1.44, 0.095], ...[1.38, 1.31, 1.24].map((y, i): P3 => g(side * (0.62 + i * 0.13), y, 0.024)), g(side * 1.45, 1.17, 0.026), g(side * 2.1, 1.12, 0.024), [side * 0.11, 1.085, -0.150]];
   if (kind === 'tote') return side > 0 ? [[0.235 + heavy * 0.05, 1.10, 0.015], [0.205, 1.22, 0.055], [0.165, 1.36, 0.075], [0.138, 1.462, 0.045], [0.128, 1.506, -0.015], [0.135, 1.470, -0.075], [0.160, 1.36, -0.120], [0.200, 1.22, -0.125], [0.225, 1.15, -0.130], [0.232, 1.12, -0.13], [0.235 + heavy * 0.05, 1.10, -0.13]] : null;
-  if (kind === 'crossbody') return side > 0 ? [[-0.200 - heavy * 0.05, 1.03, 0.06], g(-0.85, 1.10, 0.020), g(-0.45, 1.19, 0.020), g(0.0, 1.29, 0.022), g(0.45, 1.39, 0.020), [0.115, 1.475, 0.060], [0.112, 1.514, -0.015], [0.095, 1.46, -0.105], g(PI, 1.32, 0.020), g(PI + 0.7, 1.15, 0.020), [-0.205 - heavy * 0.05, 1.03, 0.0]] : null;
+  if (kind === 'crossbody') return side > 0 ? [[-0.200 - heavy * 0.05, 1.03, 0.06], g(-0.85, 1.10, 0.026), g(-0.45, 1.19, 0.024), g(0.0, 1.29, 0.024), g(0.45, 1.39, 0.024), [0.115, 1.475, 0.066], [0.112, 1.514, -0.015], [0.095, 1.46, -0.118], g(PI, 1.32, 0.030), g(PI + 0.7, 1.15, 0.028), [-0.205 - heavy * 0.05, 1.03, 0.0]] : null;
   return null;
 };
 grid(Part.STRAP, Set.PROP, 4, 20, (m, heavy, c, r, side, o) => {
@@ -772,10 +798,10 @@ grid(Part.STRAP, Set.PROP, 4, 20, (m, heavy, c, r, side, o) => {
   }
   const L = m ? strapLine(kind, side, heavy) : null;
   if (!L) return false;
-  const u = (r / 20) * (L.length - 1), at = (x: number): P3 => { const i = min(floor(x), L.length - 2), k = x - i, e = k * k * (3 - 2 * k) * 0.3 + k * 0.7; return [0, 1, 2].map((q) => lerp(L[i][q], L[i + 1][q], e)) as P3; };
+  const u = (r / 20) * (L.length - 1), at = (x: number): P3 => { const i = min(floor(x), L.length - 2), k = x - i, A = L[max(i - 1, 0)], B = L[i], C = L[i + 1], D = L[min(i + 2, L.length - 1)]; return [0, 1, 2].map((q) => 0.5 * (2 * B[q] + (C[q] - A[q]) * k + (2 * A[q] - 5 * B[q] + 4 * C[q] - D[q]) * k * k + (3 * B[q] - A[q] - 3 * C[q] + D[q]) * k ** 3)) as P3; };
   const p = at(u), q = at(min(u + 0.2, L.length - 1.001)), b = at(max(u - 0.2, 0)), dir = new THREE.Vector3(q[0] - b[0], q[1] - b[1], q[2] - b[2]).normalize();
   const nrm = new THREE.Vector3(p[0] * 0.9, p[1] > 1.45 ? 0.35 : 0, p[2] + 0.01).addScaledVector(dir, -new THREE.Vector3(p[0] * 0.9, p[1] > 1.45 ? 0.35 : 0, p[2] + 0.01).dot(dir)).normalize(), across = new THREE.Vector3().crossVectors(dir, nrm);
-  const wide = kind === 'backpack' ? 0.024 : kind === 'tote' ? 0.017 : 0.011, W = [-1, 1, 1, -1, -1][c] * wide, T = [1, 1, -1, -1, 1][c] * 0.004;
+  const wide = kind === 'backpack' ? 0.024 : kind === 'tote' ? 0.017 : 0.011, W = [-1, 1, 1, -1, -1][c] * wide, T = [1, 1, -1, -1, 1][c] * 0.005;
   o.p.set(p[0], p[1], p[2]).addScaledVector(across, W).addScaledVector(nrm, T);
   o.p.x *= side; // the line is already on its own side
   o.s = p[1] > 1.15 ? one(BONE.CHEST) : { a: BONE.PELVIS, b: BONE.CHEST, c: BONE.PELVIS, wb: 0.6, wc: 0 };
@@ -829,10 +855,12 @@ export function buildShapes(): Shapes {
       if (!there) continue; // left at nought: every triangle folds up to nothing
       const pt = (c: number, r: number, out: THREE.Vector3) => out.fromArray(P, (r * nc + c) * 3);
       let volume = 0;
-      const N = new Float32Array(nc * nr * 3);
+      const N = new Float32Array(nc * nr * 3), past = (c: number, r: number, out: THREE.Vector3) => { g.at(m, 0, c, r, g.side, o); return out.set(o.p.x * g.side, o.p.y, o.p.z); };
       for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) {
         const c0 = c > 0 ? c - 1 : closed ? nc - 2 : 0, c1 = c < nc - 1 ? c + 1 : closed ? 1 : nc - 1, r0 = max(r - 1, 0), r1 = min(r + 1, nr - 1);
-        pt(c1, r, e1).sub(pt(c0, r, nn)); pt(c, r1, e2).sub(pt(c, r0, nn));
+        if (!closed && (c === 0 || c === nc - 1)) past(c ? c : 1, r, e1).sub(past(c ? c - 1 : -1, r, nn)), c && e1.add(past(nc, r, e2)).sub(pt(c, r, nn));
+        else pt(c1, r, e1).sub(pt(c0, r, nn));
+        pt(c, r1, e2).sub(pt(c, r0, nn));
         if (e1.lengthSq() < 1e-10) { const q = r === 0 ? 1 : r === nr - 1 ? nr - 2 : r; pt(c1, q, e1).sub(pt(c0, q, nn)); }
         nn.crossVectors(e2, e1);
         if (nn.lengthSq() < 1e-14) nn.set(0, r === 0 ? 1 : -1, 0); else nn.normalize();

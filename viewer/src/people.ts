@@ -114,7 +114,7 @@ export class People {
     this.looksTex.needsUpdate = true;
     const carries = who.prop === 'handbag' || who.prop === 'shopping', strap = who.prop === 'backpack' || who.prop === 'tote';
     const arm: ArmStyle = carries ? 'bag' : who.prop === 'tote' ? 'strap' : strap && r < 0.35 ? 'strap' : who.child ? 'swing' : r < (cold ? 0.34 : 0.10) ? 'pockets' : r < (cold ? 0.44 : 0.20) ? 'pocket' : r > 0.86 ? 'phone' : 'swing';
-    const ways: IdleStyle[] = carries ? ['bag'] : strap && r < 0.6 ? ['strap', 'phone'] : who.child ? ['left', 'right', 'talk'] : ['left', 'right', 'pockets', 'phone', 'phone', 'crossed', 'clasped', 'talk', 'hip', 'behind', 'pockets'];
+    const ways: IdleStyle[] = carries ? ['bag'] : strap && r < 0.6 ? ['strap', 'phone'] : who.child ? ['left', 'right', 'left', 'right', 'behind', 'talk'] : ['left', 'right', 'pockets', 'phone', 'phone', 'crossed', 'clasped', 'talk', 'hip', 'behind', 'pockets'];
     const wish = p.look as IdleStyle, idle = IDLES.includes(wish) ? wish : ways[Math.floor(r2 * ways.length)];
     this.known.set(key, (k = { who, row, arm: ARMS.includes(wish as ArmStyle) ? (wish as ArmStyle) : arm, idle, walk: who.old ? 0 : -1 }));
     return k;
