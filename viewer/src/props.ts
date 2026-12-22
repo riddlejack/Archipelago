@@ -170,7 +170,7 @@ const span = (): LampShape => ({
 /** A small lamp on the arm of a utility pole, as in Japan. The pole is its own thing. */
 const poled = (): LampShape => ({
   ...both((k, near) => {
-    k.paint(0xb4b7b6, 0.5, 0.5).bar([[0, 5.1, 0.12], [0, 5.35, 0.5], [0, 5.42, 0.95]], 0.02, 0.018, near ? 6 : 3);
+    k.paint(0xb4b7b6, 0.5, 0.5).bar([[0, 5.1, 0.12], [0, 5.35, 0.5], [0, 5.42, 0.95]], 0.03, 0.026, near ? 6 : 3);
     k.paint(0xd9dbd8, 0.5, 0).box(0.17, 0.07, 0.52, 0, 5.45, 1.15);
     k.paint(0xf4f4ee, 0.3, 0, GLOW.lamp).box(0.14, 0.03, 0.46, 0, 5.405, 1.15);
   }, 40, 300, 5.3, 1.3), light: [0, 5.35, 1.15], lumen: 0.5, tone: WHITE,
@@ -344,7 +344,7 @@ export const racks = (): Prop => both((k, near) => {
 export const bicycle = (): Prop => both((k, near) => {
   const n = near ? 20 : 8;
   k.paint(0x101112, 0.8);
-  for (const z of [-0.52, 0.52]) k.ring(0.335, 0.018, 0, 0.35, z, n, Math.PI * 2, Math.PI / 2, near ? 6 : 3);
+  for (const z of [-0.52, 0.52]) k.ring(0.332, 0.018, 0, 0.355, z, n, Math.PI * 2, Math.PI / 2, near ? 6 : 3);
   if (near) { k.paint(0x9a9fa2, 0.35, 0.7); for (const z of [-0.52, 0.52]) for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI; k.box(0.003, 0.66, 0.003, 0, 0.35, z, a, 0, 0); } }
   k.paint(0xffffff, 0.35, 0.2, GLOW.tint);
   const S: V3 = [0, 0.78, -0.2], B: V3 = [0, 0.29, -0.08], H: V3 = [0, 0.82, 0.34], R: V3 = [0, 0.35, -0.52], F: V3 = [0, 0.35, 0.52];
@@ -354,16 +354,17 @@ export const bicycle = (): Prop => both((k, near) => {
 }, 30, 110, 0.5, 1);
 
 /** What carries the wires. Its arm lies across the line, so along z. */
-export const pole = (wood: boolean, can: boolean): Prop => both((k, near) => {
+export const pole = (wood: boolean, can: boolean, band = false): Prop => both((k, near) => {
   const h = wood ? 10.6 : 9.8;
-  k.paint(wood ? 0x5d4a38 : 0xa9a69d, 0.9).bar([[0, 0, 0], [0, h / 2, 0], [0, h, 0]], wood ? 0.16 : 0.165, wood ? 0.11 : 0.105, near ? 12 : 5);
-  k.paint(wood ? 0x5a4735 : 0x8d9296, 0.85, wood ? 0 : 0.5).box(0.1, 0.11, 2.3, 0.13, h - 0.45, 0);
+  k.paint(wood ? 0x453c33 : 0xa9a69d, 0.9).bar([[0, 0, 0], [0, h / 2, 0], [0, h, 0]], wood ? 0.16 : 0.165, wood ? 0.11 : 0.105, near ? 12 : 5);
+  k.paint(wood ? 0x40382f : 0x8d9296, 0.85, wood ? 0 : 0.5).box(0.1, 0.11, 2.3, 0.13, h - 0.45, 0);
   if (near) {
     k.paint(0x7f8487, 0.5, 0.6);
     for (const s of [-1, 1]) k.bar([[0.13, h - 0.48, s * 0.75], [0.08, h - 1.15, s * 0.08]], 0.014, 0.014, 4);
     k.paint(0x6b6f70, 0.35);
     for (const z of [-1.05, -0.45, 0.45, 1.05]) k.turned([[0.03, h - 0.4], [0.05, h - 0.34], [0.03, h - 0.3], [0.045, h - 0.25], [0, h - 0.21]], 0.13, z, 8);
-    if (!wood) { k.paint(0xb9b72a, 0.6).turned([[0.1665, 0.6], [0.165, 1.9]], 0, 0, 12); k.paint(0x7f8487, 0.5, 0.6); for (let i = 0; i < 8; i++) k.bar([[-0.24, 2.4 + i * 0.75, 0], [0.24, 2.4 + i * 0.75, 0]], 0.009, 0.009, 4); }
+    if (band) k.paint(0xb9a42a, 0.6).turned([[0.1665, 0.6], [0.165, 1.9]], 0, 0, 12);
+    if (!wood) { k.paint(0x7f8487, 0.5, 0.6); for (let i = 0; i < 8; i++) k.bar([[-0.24, 2.4 + i * 0.75, 0], [0.24, 2.4 + i * 0.75, 0]], 0.009, 0.009, 4); }
   }
   if (can) k.paint(0x8e9497, 0.5, 0.3).turned([[0, h - 2.35], [0.21, h - 2.3], [0.22, h - 1.55], [0.17, h - 1.48], [0, h - 1.45]], -0.36, 0, near ? 14 : 6);
 }, 45, 350, 5.3, 5.6);
