@@ -49,6 +49,8 @@ export function metres(d: N, near: N, far: N, reversed: N): N {
 
 const plain = () => [0, 1, 2].map((c) => uniform(new THREE.Vector4(+(c === 0), +(c === 1), +(c === 2), 0)));
 type Film = ReturnType<typeof plain>;
+const NONE = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+NONE.needsUpdate = true;
 
 export class PhotoLayer {
   /** 0 the world, 1 the photo */
@@ -93,6 +95,9 @@ export class PhotoLayer {
   /** how the photo's camera saw the colours of the sky and of far land: red, green and blue, each out of all three and a constant */
   private readonly film = plain();
   private readonly land = plain();
+  /** what those leave over, sky by sky */
+  private readonly rest = texture(NONE);
+  private readonly rests = new Map<PhotoDoc, THREE.Texture>();
   private readonly cache = new Map<string, Promise<THREE.Texture>>();
 
   constructor(private readonly src: Source) {
@@ -211,10 +216,10 @@ export class PhotoLayer {
   }
 
   /**
-   * The finished picture: `shown` is the world after its tone curve, `raw` the raw depth under a pixel. `heaven` gives
-   * the photo's own sky toward a direction, and how far to use it.
+   * The finished picture: `shown` is the world after its tone curve, `raw` the raw depth under a pixel. `heaven` lays
+   * the photo's own sky toward a direction over a colour, and past its edges what the colour lacks.
    */
-  over(shown: N, raw: N, heaven?: (d: N) => N): N {
+  over(shown: N, raw: N, heaven?: (d: N, own: N, lacks: N) => N): N {
     return Fn(() => {
       const at = screenUV, z = metres(raw, this.nf.x, this.nf.y, this.reversed).toVar();
       const sky = step(NOTHING * 0.5, z).toVar();
@@ -228,8 +233,7 @@ export class PhotoLayer {
       const w = this.world.mul(vec4(view, sky.oneMinus())).toVar();
       // at its own hour the photo's sky is the sky
       if (heaven) If(sky.mul(this.match).greaterThan(0), () => {
-        const s = heaven(normalize(w.xyz)).toVar();
-        own.assign(mix(own, s.rgb, s.a.mul(learnt)));
+        own.assign(mix(own, heaven(normalize(w.xyz), own, this.rest), learnt));
       });
       const q = this.toShot.mul(w).toVar(), qz = q.z.negate().toVar();
       const uv = vec2(this.centre.x.add(q.x.div(max(qz, 1e-4)).mul(this.focal.x)), this.centre.y.sub(q.y.div(max(qz, 1e-4)).mul(this.focal.y))).toVar();
@@ -287,6 +291,7 @@ export class PhotoLayer {
     [...this.gain, ...this.lift].forEach((u, i) => u.value.fromArray(v, i * 3));
     [...this.film, ...this.land].forEach((u, i) => u.value.fromArray(v, 12 + i * 4));
     this.bend.value = v[36];
+    this.rest.value = (this.current && this.rests.get(this.current)) ?? NONE;
   }
 
   /** How much brighter the photo is than the world, as light on the sensor: the ground decides, the sky has a say. */
@@ -328,8 +333,36 @@ export class PhotoLayer {
       this.gain[s].value.set(...([0, 1, 2].map((c) => g * hold((b[c] + 0.02) / (a[c] + 0.02), 0.06)) as [number, number, number]));
       this.lift[s].value.set(l, l, l);
     }
-    if (!this.current?.sky || !this.develop(this.film, world, isSky, photo)) this.lean(this.film, 1);
+    if (!this.current?.sky || this.current.sky.glow !== undefined || !this.develop(this.film, world, isSky, photo)) this.lean(this.film, 1);
+    if (this.current?.sky) this.leave(world, isSky, photo);
     if (!this.develop(this.land, world, hills, photo)) this.lean(this.land, 0);
+  }
+
+  /** What is still missing between the world's sky and the photo's, smoothed: carried on past the photo's edges, it hides them. */
+  private leave(world: Uint8Array, isSky: Uint8Array, photo: Uint8ClampedArray): void {
+    const W = 96, H = isSky.length / W, v = new Float32Array(W * H * 4);
+    for (let i = 0; i < W * H; i++) if (isSky[i]) {
+      const a = [0, 1, 2].map((c) => world[i * 4 + c] / 255);
+      this.film.forEach((f, c) => { v[i * 4 + c] = photo[i * 4 + c] / 255 - (f.value.x * a[0] + f.value.y * a[1] + f.value.z * a[2] + f.value.w); });
+      v[i * 4 + 3] = 1;
+    }
+    const line = new Float32Array(Math.max(W, H) * 4), R = 6;
+    for (let pass = 0; pass < 3; pass++) for (const [n, m, along, over] of [[W, H, 4, W * 4], [H, W, W * 4, 4]]) for (let j = 0; j < m; j++) {
+      for (let i = 0; i < n; i++) for (let c = 0; c < 4; c++) {
+        let s = 0;
+        for (let k = Math.max(0, i - R); k <= Math.min(n - 1, i + R); k++) s += v[j * over + k * along + c];
+        line[i * 4 + c] = s / (Math.min(n - 1, i + R) - Math.max(0, i - R) + 1);
+      }
+      for (let i = 0; i < n; i++) for (let c = 0; c < 4; c++) v[j * over + i * along + c] = line[i * 4 + c];
+    }
+    const px = new Uint16Array(W * H * 4);
+    for (let i = 0; i < W * H; i++) for (let c = 0; c < 3; c++) px[i * 4 + c] = THREE.DataUtils.toHalfFloat(Math.min(0.3, Math.max(-0.3, v[i * 4 + c] / Math.max(v[i * 4 + 3], 0.04))));
+    const t = new THREE.DataTexture(px, W, H, THREE.RGBAFormat, THREE.HalfFloatType);
+    t.minFilter = t.magFilter = THREE.LinearFilter;
+    t.needsUpdate = true;
+    this.rests.get(this.current!)?.dispose();
+    this.rests.set(this.current!, t);
+    this.rest.value = t;
   }
 
   private lean(film: Film, s: number): void {
@@ -359,6 +392,13 @@ export class PhotoLayer {
       film.forEach((f, c) => f.value.set(...([0, 1, 2, 3].map((r) => +(r === c) + A[r][4 + c] / A[r][r]) as [number, number, number, number])));
       far = Math.max(0.06, misses.sort((x, y) => x - y)[misses.length >> 1] * 2.2);
     }
+    if (film.every((f) => { const s = f.value.x + f.value.y + f.value.z; return s > 0.4 && s < 2.2; })) return true;
+    // light in one is dark in the other, as cloud at dusk can be: then only the brightness and spread of each colour
+    [0, 1, 2].forEach((c) => {
+      const of = (im: ArrayLike<number>) => { let n = 0, s = 0, q = 0; for (let i = 0; i < where.length; i++) if (where[i]) { const x = im[i * 4 + c] / 255; n++; s += x; q += x * x; } return [s / n, Math.sqrt(Math.max(0, q / n - (s / n) ** 2))]; };
+      const [a, p] = of(world), [b, q] = of(photo), g = Math.min(1.5, Math.max(0.65, (q + 0.03) / (p + 0.03)));
+      film[c].value.set(c === 0 ? g : 0, c === 1 ? g : 0, c === 2 ? g : 0, b - a * g);
+    });
     return true;
   }
 }

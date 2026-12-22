@@ -180,14 +180,23 @@ def _solve(w, path: Path, a):
     from . import geo, skies
     then = datetime.fromisoformat(d["when"].replace("Z", "+00:00")) if d.get("when") else w.when
     straight = np.asarray(Image.open(out / d["file"]).convert("RGB"))
-    sky = skies.of(w, fit, straight, geo.sun(w.frame.lat, w.frame.lon, then)[0], before=None if up is None else up["free"] > 1 / 500)
+    above = up["above"] if up else None
+    if above is None:
+        from . import unfold
+        from .net import Unavailable
+        try:
+            above = unfold.heavens(straight)
+        except Unavailable:
+            pass
+    sky = skies.of(w, fit, straight, geo.sun(w.frame.lat, w.frame.lon, then)[0], above=above)
     if sky is not None:
         sky.kind = a.clouds or sky.kind
+        night = sky.glow is not None
         d["sky"] = sky.doc() | dict(file=f"photo-{ident}-sky.webp")
         d["sky"]["paint"] = f"photo-{ident}-heaven.webp"
         Image.fromarray(sky.picture()).save(out / d["sky"]["file"], lossless=True, method=5)
         Image.fromarray(sky.paint).save(out / d["sky"]["paint"], quality=90, method=5)
-        print(f"  sky: {sky.kind}, {100 * sky.cover:.0f}% cloud, {100 * sky.high:.0f}% thin")
+        print(f"  sky: night, aurora {100 * sky.glow:.0f}%" if night else f"  sky: {sky.kind}, {100 * sky.cover:.0f}% cloud, {100 * sky.high:.0f}% thin")
     doc = json.loads((out / "world.json").read_text())
     doc["photos"] = [p for p in doc["photos"] if p.get("id") != ident] + [d]
     seen = w.data.setdefault("seen", {})
@@ -206,7 +215,10 @@ def _solve(w, path: Path, a):
         save(w, out)
     if up and up["near"] is not None:
         d["unfold"] = unfold.write(out / f"unfold-{ident}.gzb", up)
-    if sky is not None:
+    if sky is not None and night:
+        doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "aurora"] + [dict(part="aurora", how="inferred", source="your photo",
+                          detail="the sky in the frame is its own; " + ("aurora as strong as in it is made up all round" if sky.glow else "it shows none, so there is none"))]
+    elif sky is not None:
         name = dict(heap="heaped", sheet="layered", flock="small high", veil="thin high")[sky.kind]
         doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "clouds"] + [dict(part="clouds", how="inferred", source="your photo",
                           detail=f"those in the frame are its own, {100 * sky.cover:.0f}% of its sky; {name} cloud like them is made up all round")]

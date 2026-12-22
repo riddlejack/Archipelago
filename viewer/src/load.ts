@@ -23,7 +23,7 @@ export interface PhotoDoc {
   person?: { position: [number, number, number]; height: number; cutout?: string } | null;
   old?: boolean;
   /** what its own sky held (photocopy/skies.py): the sort of cloud, how much of the sky, and a picture of it seen through the photo's own frame */
-  sky?: { kind: string; cover: number; high: number; file?: string; /** the photo with nothing but sky in it */ paint?: string; /** what a metre of its air took of green light */ air?: number };
+  sky?: { kind: string; /** not told by night */ cover?: number; high?: number; /** by night, how strong the aurora was */ glow?: number; file?: string; /** the photo with nothing but sky in it */ paint?: string; /** what a metre of its air took of green light */ air?: number };
 }
 /** What grows near the eye here (photocopy/plants.py says how it is chosen). Numbers by class are plants a square metre. */
 export interface PlantsDoc {

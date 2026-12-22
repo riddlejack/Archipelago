@@ -32,6 +32,12 @@ def _network():
     return ort.InferenceSession(str(net.cache_path(WEIGHTS)), o, providers=["CPUExecutionProvider"])
 
 
+def heavens(image: np.ndarray, d: np.ndarray | None = None) -> np.ndarray:
+    """Where there is nothing but sky, or land too far to tell from it; by night as well as by day."""
+    d = nearness(image) if d is None else d
+    return d < 0.012 * np.percentile(d, 99)
+
+
 def nearness(image: np.ndarray) -> np.ndarray:
     """Relative inverse depth, 0 for the sky, on a grid with a short side of about SHORT."""
     H, W = image.shape[:2]
@@ -165,9 +171,9 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
     g = ground(world, c, np.column_stack([X.ravel() + 0.5, Y.ravel() + 0.5])).reshape(X.shape).astype(np.float32)
     floor = cv2.resize(g, (w, h), interpolation=cv2.INTER_LINEAR)
     floor[cv2.resize((g > 0).astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST) == 0] = 0
-    above = d < 0.012 * np.percentile(d, 99)
+    open_ = above = heavens(image, d)
     if sky is not None:
-        above |= cv2.resize(sky.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST) > 0
+        above = above | cv2.resize(sky.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST) > 0
     survey = floor
     surveyed = measured(world, c.x, c.z)
     got = fit(d, floor, ~above) if surveyed else None
@@ -186,7 +192,7 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
     past = above | (d < 1.25 * np.percentile(d[hills], 35)) if hills.mean() > 0.01 else above
     if got is None or got[1] < 0.11:
         log("  the photo stays flat: too little ground in it to measure by")
-        return dict(near=None, lies=None, share=0.0, free=np.where(past, 0, 1.0).astype(np.float32), camera=c, survey=survey)
+        return dict(near=None, lies=None, share=0.0, free=np.where(past, 0, 1.0).astype(np.float32), above=open_, camera=c, survey=survey)
     a, share = got
     scales = [a]
     if surveyed:
@@ -286,7 +292,7 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
     body = ndimage.binary_opening(q > 0, np.ones((5, 5)))
     q[body & ~ndimage.binary_erosion(q > 0, border_value=1)] = 0
     log(f"  unfolded: {share:.0%} of what could be ground fits the network's reading, {(stands & (q > 0)).mean():.0%} of the frame stands up from it")
-    return dict(near=q, lies=lies & (q > 0), share=share, free=free, camera=c, survey=floor)
+    return dict(near=q, lies=lies & (q > 0), share=share, free=free, above=open_, camera=c, survey=floor)
 
 
 def seen_through(u: dict, P: np.ndarray, slack: float = 1.45, before: bool = False) -> tuple[np.ndarray, np.ndarray]:
