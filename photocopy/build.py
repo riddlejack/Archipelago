@@ -517,6 +517,13 @@ def _trees(w: World):
         w.data["trees"] = np.zeros((0, 9), np.float32)
         return
     T = np.vstack(out).astype(np.float32)
+    near = g0.contains(T[:, 0], T[:, 1])
+    roads = [(q, surface.width_of(f) / 2) for f in w.data["near"].get("segment", []) if f.props.get("subtype") == "road" and f.props.get("class") in surface.CARRIAGE and not surface.raised(f)
+             for q in getattr(f.geom, "geoms", [f.geom]) if q.length > 2]
+    hard = np.isin(w.data["classes"][0], (surface.ASPHALT, surface.PAVING)).astype(np.float32)
+    lined = trees.kerbside(T[near], roads, lambda x, z: w.data["fine"].sample(hard, x, z, 0) > .5, fl["town"], rng)
+    r, c = (np.clip(np.rint(v).astype(int), 0, g0.n - 1) for v in g0.rc(lined[:, 0], lined[:, 1]))
+    T = np.vstack([T[~near], lined[~built[0][r, c]]]).astype(np.float32)
     N = T[g0.contains(T[:, 0], T[:, 1])]
     if len(N):
         U, k = trees.undergrowth(N, N[:, 4].astype(int), watered(N), rng)
@@ -571,6 +578,7 @@ def _tops(w: World):
 
 def build(w: World, log=None) -> World:
     log = log or Log()
+    surface.fit_roads(w.data["near"].get("segment", []), w.data["near"].get("building", []), w.place.get("cc"))
     water.fill(w)
     _classes(w)
     log("ground painted")

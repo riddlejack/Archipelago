@@ -6,7 +6,7 @@ import math
 
 import numpy as np
 
-from . import geo, sight
+from . import geo, sight, surface
 
 STEP = 3.0  # degrees between rays
 WIDE = 66.0  # what one look takes in
@@ -84,6 +84,52 @@ def _score(w, x: float, z: float):
     return value, wrap(wet), f
 
 
+STREETS = {"residential", "living_street", "pedestrian", "unclassified", "tertiary", "secondary", "primary"}
+
+
+def _streets(w, reach: float) -> list[tuple]:
+    """Looks down a street from its pavement: worth it where fronts stand along both sides, shops among them, and it runs on a
+    good way or ends at something worth ending at."""
+    H = lambda P: w.height(P[:, 0], P[:, 1], "top") - w.height(P[:, 0], P[:, 1])
+    shops = np.array([f.geom.coords[0][:2] for f in w.data["near"].get("place", []) if f.geom.geom_type == "Point"]).reshape(-1, 2)
+    grand = np.array([(q.x, q.y) for f in w.data["near"].get("building", []) if f.props.get("class") in ("church", "cathedral", "mosque", "temple", "castle", "monument", "tower", "townhall")
+                      for q in [f.geom.centroid]]).reshape(-1, 2)
+    out, s = [], np.arange(8, 90, 5.0)
+    for f in w.data["near"].get("segment", []):
+        if f.props.get("subtype") != "road" or f.props.get("class") not in STREETS or f.geom.length < 40 or surface.raised(f):
+            continue
+        half = surface.width_of(f) / 2
+        for at in np.arange(8, f.geom.length - 25, 40):
+            a, b = (np.array(f.geom.interpolate(at + d).coords[0][:2]) for d in (0, 25))
+            for a, b in ((a, b), (b, a)):
+                d = (b - a) / max(np.hypot(*(b - a)), .1)
+                r = np.array([-d[1], d[0]])
+                for side in (1, -1):
+                    eye = a + r * side * (half + 1.5)
+                    if np.hypot(*eye) > reach or not w.grids[0].contains(*eye, 60):
+                        continue
+                    if (H(np.vstack([eye + q for q in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))])) > .5).any():
+                        continue
+                    ahead = a + d * s[:, None]
+                    inside = w.grids[0].contains(ahead[:, 0], ahead[:, 1], 25)
+                    if not inside.all():
+                        continue
+                    clear = H(ahead) < 2.5
+                    run = s[-1] if clear.all() else s[clear.argmin()]
+                    fronts = [np.mean(np.max([H(ahead + r * e * (half + k)) for k in (4, 7, 11)], 0) > 4.5) for e in (1, -1)]
+                    if run < 45 or min(fronts) < .45:
+                        continue
+                    to = grand - eye
+                    end = 0.0
+                    if len(to):
+                        far = np.hypot(*to.T)
+                        end = float(np.max(np.where((far > 25) & (far < 450) & (to @ d > .97 * far), .8, 0)))
+                    lively = min(np.sum(np.hypot(*(shops - eye - d * 25).T) < 35) / 12, 1) if len(shops) else 0
+                    v = 1.5 + 1.0 * sum(fronts) / 2 + .5 * min(run / 90, 1) + end + .8 * lively
+                    out.append((v, eye, math.degrees(math.atan2(d[0], -d[1])) % 360 - side * 3, f.name))
+    return out
+
+
 def _name(w, yaw, water, f) -> str:
     """What the look is of: a named summit or building in the middle of it, else the water, else only the way it faces."""
     best, (x, y, z) = None, f.eye
@@ -117,6 +163,13 @@ def find(w, reach: float = 380, many: int = 5) -> list[dict]:
             v = v - .9 * np.clip((_between(az, w.look) - 20) / 60, 0, 1)
         for i in np.argsort(-v)[:3]:
             rows.append((float(v[i]), x, z, float(az[i]), float(wet[i]), float(np.median(sky[_between(az, az[i]) < WIDE / 2])), f))
+    for v, (x, z), yaw, street in _streets(w, reach):
+        v = v - .45 * math.hypot(x, z) / reach
+        if sun[0] > 0:
+            v -= .3 * float(_between(yaw, sun[1]) < 30)
+        if w.look is not None:
+            v -= .9 * float(np.clip((_between(yaw, w.look) - 20) / 60, 0, 1))
+        rows.append((float(v), x, z, yaw % 360, 0.0, 12.0, street or ""))
     rows.sort(key=lambda r: -r[0])
     out, names = [], set()
     for v, x, z, yaw, wet, level, f in rows:
@@ -124,7 +177,10 @@ def find(w, reach: float = 380, many: int = 5) -> list[dict]:
             break
         if any(math.hypot(x - o["x"], z - o["z"]) < 90 and _between(yaw, o["yaw"]) < 80 or math.hypot(x - o["x"], z - o["z"]) < 25 for o in out):
             continue
-        name = _name(w, yaw, wet, f)
+        road = isinstance(f, str)
+        if road and sum(o["name"].startswith("Along ") for o in out) == 3:
+            continue
+        name = f"Along {f or 'the street'}" if road else _name(w, yaw, wet, f)
         if name in names:
             continue
         names.add(name)
