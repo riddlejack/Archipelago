@@ -425,9 +425,10 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
         c.mulAssign(s.mul(1.3).add(0.30).mul(t.mul(0.6).add(0.70)));
         slope.assign(vec2(s.sub(0.5).mul(1.7), t.sub(0.5).mul(0.5)));
         If(l(8).y.greaterThan(0.5), () => {
-          const k = texture(noiseTexture(), vec2(uv.x.mul(8.5), uv.y.mul(11)).add(seed)), g = texture(noiseTexture(), vec2(uv.x.mul(8.5), uv.y.mul(11)).add(seed).add(vec2(0.004, 0.004)));
+          // curls: laid from above on top of the head and round it below, so that they are the same size everywhere
+          const over = smoothstep(1.70, 1.765, q.y), curl = (d: number) => mix(texture(noiseTexture(), vec2(uv.x.mul(9), q.y.mul(9)).add(seed).add(d)), texture(noiseTexture(), q.xz.mul(9).add(seed).add(d)), over), k = curl(0).toVar();
           c.assign(unpack(lC.y).mul(k.g.mul(1.7).add(0.15)));
-          slope.assign(g.rg.sub(k.rg).mul(9).add(k.bg.sub(0.5).mul(1.2)));
+          slope.assign(curl(0.004).rg.sub(k.rg).mul(9).add(k.bg.sub(0.5).mul(1.2)));
         });
       }
     }).ElseIf(is(Part.HAT), () => {

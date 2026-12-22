@@ -578,8 +578,9 @@ function shellAt(H: Hair, a: number, f: number, o: THREE.Vector3): void {
   const s0 = o.x, side = smooth(1.735, 1.66, y);
   let t = lerp(H.top, H.side, side) * (1 - 0.92 * smooth(C > 0 ? 0.52 : 0.72, 1, f) ** 1.3);
   if (H.top > 0.02 && C > 0) t += (H.hang || H.knot || H.rough > 0.007 ? 0 : 0.005) * bell(f, 0.45, 0.28) * C; // lifted off the forehead
-  if (H.side > 0.03) t = max(0, 0.134 - hypot(o.x, (y - 1.668) * 1.02, o.z - HEAD_Z)) * sqrt(max(0, 1 - f ** 5)); // a ball of it
-  t += H.rough * (0.7 * noise((a / PI) * 7, y * 60, 14, 3) + 0.5 * noise((a / PI) * 13, y * 110, 26, 6)) * smooth(1, 0.8, f);
+  if (H.side > 0.03) t = max(0, 0.134 - hypot(o.x, (y - 1.668) * 1.02, o.z - HEAD_Z)) * sqrt(max(0, 1 - f ** 2.2)); // a ball of it
+  t += H.rough * (0.7 * noise((a / PI) * 7, y * 60, 14, 3) + 0.5 * noise((a / PI) * 13, y * 110, 26, 6)) * smooth(1, 0.8, f) * smooth(0, 0.3, f);
+  t -= 0.003 * smooth(0.06, 0, f); // no point at the crown
   if (H.part !== undefined) t -= 0.006 * bell(s0, H.part, 0.006) * smooth(-0.07, -0.02, o.z) * smooth(0.02, 0.1, f);
   if (H.back) t *= lerp(1, smooth(0.45, 0.8, S + max(0, -C)), smooth(1.67, 1.70, y)) * 0.98 + 0.02;
   const cy = 1.645, dx = o.x, dy = o.y - cy, dz = o.z - HEAD_Z, L = hypot(dx, dy, dz) || 1, k = 1 + max(t, -0.002) / L;
