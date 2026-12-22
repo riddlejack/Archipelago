@@ -7,7 +7,9 @@ import {
 import type { Source, WorldDoc } from './load';
 import { mulberry } from './noise';
 import { FOREST, GRAVEL, GRASS, MOWN, OPEN, PlantGround } from './plant-ground';
-import { Herbarium, CORE, PIECES, SHELL, SHELL_IN, growPlants, sprays, type Bloom } from './plant-grow';
+import { Herbarium, CORE, PIECES, SHELL, SHELL_IN } from './plant-body';
+import { growPlants, type Bloom } from './plant-grow';
+import { SHEET_ROWS, sprays } from './plant-sheet';
 import { Sward, shared, thin, type Shared } from './plant-sward';
 import type { Sky } from './sky';
 import type { Layers, Terrain } from './terrain';
@@ -148,7 +150,7 @@ export class Plants {
     for (const k of Object.keys(o.per)) per[+k] = o.per[k];
     const most = per.reduce((s, v) => Math.max(s, v), 0);
     if (!most) return;
-    this.kinds.push({ form, plants: growPlants(form, seed, leaf, extra, b).map((v) => this.herbs.add(v.plant, v.radius)), per, most, h: o.h, wide: o.wide ?? 1, bush: !!o.wide, wet: o.wet ?? null, fed: o.fed ?? null, slope: Math.tan(((o.slope ?? 38) * Math.PI) / 180),
+    this.kinds.push({ form, plants: growPlants(form, seed, leaf, extra, b, o.h).map((v) => this.herbs.add(v.plant, v.radius, v.tall)), per, most, h: o.h, wide: o.wide ?? 1, bush: !!o.wide, wet: o.wet ?? null, fed: o.fed ?? null, slope: Math.tan(((o.slope ?? 38) * Math.PI) / 180),
       drift: o.drift ?? 0, flow: o.flow ?? [0, 99], reach: o.reach, clear: o.clear ?? CLEAR, dry: form === 'sage', seen: !!o.wide && o.h[1] > 0.6 && !['fern', 'wand', 'twigs', 'stems', 'broad'].includes(form), seed: this.kinds.length * 101 + 7, drawn: 0 });
     this.reach = Math.max(this.reach, o.reach);
   }
@@ -175,7 +177,8 @@ export class Plants {
       if (c < 0 || g.slope(x, z) > (broad ? 2.6 : K.slope)) return; // what was measured stands there, however steep
       // of the ways this form was grown, one that is as broad for its height
       const as = broad / 2 / h, ways = K.plants, wide = (w: number) => this.herbs.plants[w].radius;
-      const w = as ? ways.reduce((a, b) => (Math.abs(Math.log(wide(b) / as)) < Math.abs(Math.log(wide(a) / as)) ? b : a)) : ways[Math.min(ways.length - 1, Math.floor(turn * ways.length))];
+      const miss = (v: number, i: number) => (as ? Math.abs(Math.log(wide(v) / as)) : 0) + (this.herbs.plants[v].tall ? 0.8 * Math.abs(Math.log(h / this.herbs.plants[v].tall)) : 0) + ((turn * (i * 7 + 3)) % 1) * (as ? 0.15 : 0.45);
+      const w = ways.map((v, i) => [miss(v, i), v]).reduce((a, b) => (b[0] < a[0] ? b : a))[1];
       const by = as ? Math.min(1.35, Math.max(0.85, as / wide(w))) : K.wide * (0.88 + r() * 0.3);
       if (Math.hypot(x, z) < K.clear + (h > 0.4 && K.form !== 'thistle' ? h * wide(w) * by * 0.9 : 0)) return;
       if (h > 0.5) {
@@ -252,10 +255,10 @@ export class Plants {
     const id = look.z.mul(4).add((attribute('position', 'vec3') as N).x).toVar(), row = floor(id.div(1024)), col = int(id.sub(row.mul(1024)));
     const T = (k: number) => textureLoad(this.corners, ivec2(col, int(row.mul(3).add(k))), int(0)).toVar(), A = T(0), B = T(1), C = T(2);
     const three = (v: N) => vec3(mod(v, 256), mod(floor(v.div(256)), 256), floor(v.div(65536))).div(255), hue = three(B.x);
-    const away = length(this.shared.eye.sub(at.xyz)).toVar(), far = away.div(max1(at.w)).mul(mix(float(1), this.strain, clamp(away.sub(NEAR).div(NEAR * 4), 0, 1))), k0 = pow(far.div(WHOLE), -FALL).min(1).toVar(), solid = C.w.toVar();
+    const away = length(this.shared.eye.sub(at.xyz)).toVar(), far = away.div(max1(at.w)).mul(mix(float(1), this.strain, clamp(away.sub(NEAR).div(NEAR * 4), 0, 1))), k0 = pow(far.div(WHOLE), -FALL).min(1).toVar(), solid = mod(C.w, 2).toVar(), stiff = step(1.5, C.w);
     const keep = mix(k0, k0.mul(k0.div(0.05).min(1)), solid).max(LEAST).toVar();
     // a spray leaves by shrinking, and those that stay grow to cover for it; what ranks 0 is the body of the thing, and keeps its size
-    const size = smoothstep(keep, keep.mul(0.82), B.w.mul(0.985)).mul(mix(float(1), pow(keep, -0.33).min(mix(float(9), float(2.5), solid)), step(0.001, B.w))).toVar();
+    const size = smoothstep(keep, keep.mul(0.82), B.w.mul(0.985)).mul(mix(float(1), pow(keep, -0.33).min(mix(float(6), float(2.5), solid)), step(0.001, B.w).mul(step(0, B.z)))).toVar(); // wood keeps its length
     // the shell swells out from inside the sprays as they thin
     size.assign(mix(size, smoothstep(SHELL_IN, SHELL_IN * 0.6, keep), step(B.w, -0.5)));
     const shade = step(B.w, -1.5).toVar();
@@ -267,24 +270,28 @@ export class Plants {
     const sun = this.shared.sky.sunDir, cast = sun.xz.div(sun.y.max(0.3)).mul(at.w.mul(-0.42)).mul(smoothstep(0.02, 0.12, sun.y)).toVar();
     p.x.addAssign(cast.x.mul(shade).mul(step(0, dot(p.xz, cast)))); p.z.addAssign(cast.y.mul(shade).mul(step(0, dot(p.xz, cast))));
     p.y.addAssign(dot(lie, p.xz).clamp(at.w.mul(-0.6).sub(shade.mul(3)), at.w.mul(0.6).add(shade.mul(3))).add(shade.mul(away.mul(0.0016).add(0.03))));
-    return { p, n: turn(three(A.w).mul(2).sub(1)), at, h: q.y, col: hue.mul(hue).mul(look.w), uv: vec2(mod(B.y, 4096), floor(B.y.div(4096))).div(4095), occ: B.z, shade, leafy: mix(step(0, B.z), float(0.14), step(B.w, -0.5).mul(oneMinus(shade))) };
+    // sun and shade fall on a spray as a whole, and not on its every leaf: taken where it is held, a little out from the crown
+    const n = turn(three(A.w).mul(2).sub(1)).toVar(), leafy = step(0, B.z), held = turn(C.xyz.mul(k)).add(n.mul(at.w.min(1).mul(0.07)));
+    const tint = mix(vec3(1.05, 1.0, 0.93), vec3(0.96, 1.0, 1.05), mod(look.x.mul(5.3), 1)); // no two of a kind are quite one colour
+    return { p, n, at, lit: mix(p, vec3(held.x, held.y.add(p.y.sub(turn(q.mul(k)).y)), held.z).mul(0.7).add(p.mul(0.3)), leafy), h: q.y.mul(oneMinus(stiff)), col: hue.mul(hue).mul(look.w).mul(tint), uv: vec2(mod(B.y, 4096), floor(B.y.div(4096))).div(4095), occ: B.z, shade, leafy: mix(step(0, B.z), float(0.14), step(B.w, -0.5).mul(oneMinus(shade))) };
   }
 
   private material(sky: Sky): THREE.MeshStandardNodeMaterial {
-    const m = new THREE.MeshPhysicalNodeMaterial({ side: THREE.DoubleSide }), S = this.shared, sheet = sprays();
-    const vCol = varyingProperty('vec3', 'vPlantCol') as N, vNor = varyingProperty('vec3', 'vPlantNor') as N, vOcc = varyingProperty('vec2', 'vPlantOcc') as N, vUv = varyingProperty('vec2', 'vPlantUv') as N;
+    const m = new THREE.MeshPhysicalNodeMaterial({ side: THREE.DoubleSide }), S = this.shared, { sheet, rows } = sprays();
+    const vCol = varyingProperty('vec3', 'vPlantCol') as N, vNor = varyingProperty('vec3', 'vPlantNor') as N, vOcc = varyingProperty('vec2', 'vPlantOcc') as N, vUv = varyingProperty('vec2', 'vPlantUv') as N, vLit = varyingProperty('vec3', 'vPlantLit') as N;
     m.positionNode = Fn(() => {
-      const { p, n, at, h, col, uv, occ, shade, leafy } = this.place();
+      const { p, n, at, h, col, uv, occ, shade, leafy, lit } = this.place();
       const blow = length(sky.wind).add(0.01), gust = S.gust(at.xz), sway = h.max(0).pow(1.6).mul(at.w).mul(blow.min(12).mul(0.006));
       const w = sky.wind.div(blow).mul(gust.add(0.15)).mul(sway).add(vec2sin(p, at).mul(sway).mul(0.35));
       const lum = dot(S.ground.colourNode(at.xz), vec3(0.3, 0.6, 0.1));
       vCol.assign(mix(col.mul(mix(float(1), clamp(lum.div(0.11), 0.6, 1.5), 0.3)), S.ground.colourNode(at.xz).mul(0.52), shade));
       vNor.assign(n);
       vOcc.assign(vec2(occ.abs(), leafy));
-      vUv.assign(uv);
+      vUv.assign(uv.mul(vec2(1, SHEET_ROWS / rows)));
+      vLit.assign(at.xyz.add(lit));
       return at.xyz.add(p).add(vec3(w.x, 0, w.y));
     })();
-    const s = texture(sheet, vUv).bias(-1.8), base = vCol.mul(s.rgb.mul(2)).mul(mix(float(0.80), float(1.05), vOcc.x));
+    const s = texture(sheet, vUv).bias(-0.7), base = vCol.mul(s.rgb.mul(2)).mul(mix(float(0.80), float(1.05), vOcc.x));
     const f = thin(sky, S.eye, vNor, vec3(0, 1, 0), base, vOcc.y.mul(vOcc.x.mul(0.6).add(0.4)), float(0.5), vOcc.y.mul(0.8), 0.45);
     m.colorNode = vec4(f.col, s.a.mul(1.2));
     m.alphaTest = 0.4;
@@ -293,7 +300,9 @@ export class Plants {
     m.specularIntensityNode = float(0.25); // felted and matt: a plain surface this rough turns white against the sun
     m.metalnessNode = float(0);
     m.aoNode = vOcc.x.pow(0.7).mul(0.75).add(0.25); // light that reaches the middle has been from leaf to leaf
-    m.receivedShadowNode = ((shade: N) => shade.mul(f.sun)) as never;
+    m.receivedShadowPositionNode = vLit;
+    // a crown is never dark right through: some sun comes on from leaf to leaf, more where it is open
+    m.receivedShadowNode = ((shade: N) => mix(vOcc.x.pow(1.5).mul(clamp(vOcc.y, 0, 1)).mul(0.24), float(1), shade).mul(f.sun)) as never;
     m.shadowSide = THREE.DoubleSide;
     return m;
   }
