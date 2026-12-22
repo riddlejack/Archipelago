@@ -1,7 +1,7 @@
 import { App } from './app';
 import { Atlas, type AtlasDoc } from './atlas';
 import { Show } from './show';
-import type { WorldDoc } from './load';
+import { packed, type WorldDoc } from './load';
 
 const q = new URLSearchParams(location.search);
 const cover = document.getElementById('cover')!, bar = cover.querySelector<HTMLElement>('.bar i')!, status = document.getElementById('status')!;
@@ -55,6 +55,7 @@ async function open(): Promise<void> {
     u.search = u.hash = '';
     return world(named, /^worlds\//.test(named) ? u.href : null);
   }
+  if (packed['world.json']) return world('./', null);
   const r = await fetch(q.get('atlas') ?? './atlas.json').catch(() => null);
   if (r?.ok && r.headers.get('content-type')?.includes('json')) return atlas(await r.json());
   return world('world/', null);

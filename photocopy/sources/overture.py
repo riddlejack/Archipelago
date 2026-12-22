@@ -10,6 +10,7 @@ from __future__ import annotations
 import gzip
 import json
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -101,7 +102,11 @@ class Feature:
     @property
     def name(self) -> str | None:
         n = self.props.get("names")
-        return n.get("primary") if n else None
+        if not n or not n.get("primary"):
+            return None
+        own, en = n["primary"], dict(n.get("common") or {}).get("en")
+        # a name in letters the reader may not have gets its English one in front
+        return f"{en} ({own})" if en and en != own and not any("LATIN" in unicodedata.name(c, "") for c in own) else own
 
 
 def query(ty: str, frame: Frame, half: float, idx: dict, classes: tuple[str, ...] | None = None) -> list[Feature]:

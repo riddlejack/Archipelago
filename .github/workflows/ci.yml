@@ -53,6 +53,8 @@ jobs:
       - name: Build the viewer
         working-directory: viewer
         run: npm ci --no-audit --no-fund && npm run build
+      - name: The viewer that is checked in is the one just built
+        run: test -z "$(git ls-files photocopy/web)" || test -z "$(git status --porcelain photocopy/web | tee /dev/stderr)"
       - name: Build a world and pack it into one file
         run: |
           python tests/make_world.py worlds/valley

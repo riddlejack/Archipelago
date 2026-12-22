@@ -1,0 +1,66 @@
+# Photocopy: turn any photo into the real place in 3D
+
+Give it a photo. It works out where the camera stood and which way it faced, builds that place from laser surveys, satellite pictures and open maps, and lines the two up so that from the exact spot the photo and the world are one picture. Then you can walk out of the frame.
+
+<!-- hero -->
+
+No photo? A latitude and longitude is enough for your block or your town. A folder of photos becomes a globe, with every picture hanging over the spot it was taken.
+
+## Try it
+
+    git clone https://github.com/riddlejack/archipelago && cd archipelago
+    pip install -e .
+    python -m photocopy make holiday.jpg
+    python -m photocopy view worlds/holiday
+
+Python 3.11 or later. No accounts, no keys, no graphics card to build with; a world takes one to three minutes.
+
+**With an agent:** point Claude Code, Codex or any coding agent at this repository, hand it a photo and say "make this place". [The skill](skills/photocopy/SKILL.md) tells it how to find out where a photo was taken when the file does not say, how to check the match with its own eyes, and what to do when a photo is hard.
+
+| | |
+| --- | --- |
+| `make PHOTO` | a world from a photo |
+| `make --at 48.8584,2.2945` | a world from a place alone |
+| `album FOLDER` | many photos, sorted into places, on one globe |
+| `add WORLD PHOTO` | another photo in a world you have |
+| `plate WORLD PHOTO` | the photo over a named drawing of the view, to pin a hard one by two landmarks |
+| `view WORLD` | open one world, or a folder of them |
+| `export WORLD` | one HTML file to send to anybody, a GLB with the solved camera for Blender, or a website from a folder of worlds |
+
+## What you can do in there
+
+- **Slide between the photo and the place.** Drag the light across. They share every ridge and roofline.
+- **Walk out of the frame**, or rise above it, with the photo left hanging where it was taken.
+- **Leave the people in.** Whoever was in the picture goes on standing there, cut out, in the real place.
+- **Move the sun.** The light is the true light for that hour, day and spot. So are the moon and the dark.
+- **Read the names** of the peaks and towers in view.
+- **See what is real.** Every world carries a receipt: what was surveyed, what was mapped, what was worked out from its surroundings and what was made up.
+- **Take it away** as a side-by-side still, a short film, a link to one exact view, or a single file.
+
+## How it lines a photo up
+
+A phone's compass can be 45 degrees out inside a car. So the compass is only a hint. Photocopy marches rays out from the spot over the surveyed ground, 120 km in every direction, to get the skyline that must be there. It slides that skyline over the photo's edges at every quarter of a degree, every tilt and roll, and takes the one that fits and falls apart on either side. Then the whole outline of the place, ridges, tree tops, roofs, shores and roads, is drawn onto the photo's own edges until position, direction and lens settle. On clear mountain views it ends within a pixel at 1600 across. Every result comes with a picture of the lines over the photo, so you can judge for yourself.
+
+Photos in a street or a wood often have no skyline to go by. Those need two landmarks pinned, which is what `plate` is for. Indoor photos cannot be matched to anything.
+
+## Where the world comes from
+
+| | |
+| --- | --- |
+| Ground, trees and roofs | USGS 3DEP laser survey in the United States; Copernicus and national elevation models elsewhere |
+| Colour of the land | Sentinel-2, from the photo's own month |
+| Buildings, roads, water, names | Overture Maps, OpenStreetMap |
+| Kind of land | ESA WorldCover |
+| Sun, moon, sky | worked out for the minute, the air scattered in physical units |
+
+All open, all fetched for you and credited inside each world. Coverage differs: most of the United States has every tree at its measured height, while much of the world has mapped footprints on a 30 metre survey. The receipt says which you got.
+
+## Your photos stay yours
+
+Everything runs on your computer. The only things sent out are requests for map tiles round the spot. Exports remove what the camera wrote into the file and round the location to about a kilometre unless you ask otherwise. A place is still recognisable to anyone who knows it, so think before you publish your own front door.
+
+## Also here
+
+[`islands/`](islands/README.md) holds six islands made by hand for [the photography pages](https://jackriddle.com) this grew out of. Their code stands alone.
+
+MIT licensed. The data, the scans and the code it stands on have their own terms, all listed in [CREDITS.md](CREDITS.md); each world carries the credits it needs.

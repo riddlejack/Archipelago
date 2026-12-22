@@ -1,0 +1,87 @@
+---
+name: photocopy
+description: Turn a photo, a folder of photos, or just a place into the real place in 3D, with the view lined up on the photo from the exact spot it was taken. Use when someone wants a photo made into a 3D world, their street or city as a 3D model, or a map of their photos to step into.
+---
+
+# Photocopy
+
+One command does most of the work. Yours is the part a program cannot do: find out where a photo was taken when it does not say, look at the result with your own eyes, and give the solver two landmarks when it asks for them.
+
+Run everything from the repository's root. Nothing needs an account or a key.
+
+    pip install -e .                                  # Python 3.11 or later
+    python -m photocopy make PHOTO                    # a photo that knows where it was taken
+    python -m photocopy make PHOTO --at LAT,LON       # one that does not
+    python -m photocopy make --at LAT,LON             # no photo: a street, a block, a town
+    python -m photocopy album FOLDER                  # many photos: a globe to jump between them
+    python -m photocopy view WORLD                    # open it
+
+A world takes one to three minutes and 10 to 25 MB, and lands in `worlds/`.
+
+## 1. Where was it taken?
+
+Run `make PHOTO`. If the photo carries a location, that is settled. If it stops and says it does not:
+
+1. Look at the photo. Read signs, name peaks and buildings, note which side of the road people drive on.
+2. If you can name the place, look its coordinates up. Aim for the spot the camera stood, not the thing it looks at. Within 15 metres is good; pass `--accuracy 60` if you are less sure.
+3. If you cannot, ask the person one question: "Where were you standing? A maps link or a street corner is enough." `--at` takes a pasted maps link.
+
+Messaging apps strip locations and shrink photos. If there is no location, ask whether they have the original.
+
+Useful when the photo cannot say: `--when 2025-08-08T16:08` (local time, sets the sun), `--bearing 270` (which way it faced), `--f35 24` (35 mm equivalent focal length), `--uncropped 5712x4284` (the frame's size before a crop; a wrong focal length spoils everything after it).
+
+## 2. Did it lock?
+
+The last lines say how the photo was matched and how sure it is, and name a `check-….jpg`. **Always open the check image.** The drawn lines are the real place as seen by the solved camera: red is the skyline, yellow ridges and roofs, blue shores, violet roads. They should lie on the photo's own edges, all the way across.
+
+- `confidence high` and the lines sit: done.
+- `medium`: believe your eyes. If the lines sit, done.
+- `low` or `none`, or lines that miss: pin it.
+
+**Pinning.** Two landmarks are enough when the focal length is known, three when it is not.
+
+    python -m photocopy plate WORLD PHOTO --bearing 270
+
+This draws the photo with a pixel grid above a named drawing of what stands round the spot. Find the same two things in both, well apart, and read their pixels from the grid. Peaks, towers and the corners of roofs are good. Trees and clouds are not.
+
+    python -m photocopy add WORLD PHOTO --pin "Grand Teton=544,800" --pin "Mount Moran=1355,832"
+
+Anything with coordinates will do as a pin: `--pin "43.7412,-110.8024=544,800"`, or with metres above the ground, `--pin "43.7412,-110.8024,12=544,800"`. Then open the new check image. If one pin is far out the output says so: that one is probably a different peak.
+
+If the camera stood on something the survey does not know (a roof, a bridge, a platform), say how high above the ground: `--eye 14`.
+
+## 3. Look at the world
+
+    python -m photocopy view WORLD
+
+If you have a browser, open it and step through: the opening, a view from the air, the photo again. Without a graphics card, take stills:
+
+    cd viewer && npm ci && node tools/shoot.mjs --world ../WORLD --out /tmp/a.jpg
+
+Compare the still with the photo. Things worth telling the person: what was measured and what was made up (the button that looks like a receipt lists every part), and anything in the photo that is not in the survey, such as a new building.
+
+## 4. People
+
+People in the photo are found, kept out of the matching, and cut out so they go on standing in the place. All of it happens on this machine. `--people-at 3` sets how many metres off they stand, `--people mask.png` takes a better mask, `--no-people` leaves them out.
+
+## 5. Handing it over
+
+    python -m photocopy export WORLD                      # one HTML file, opens anywhere
+    python -m photocopy export WORLD --out place.glb      # for Blender, with the solved camera
+    python -m photocopy export worlds --to site           # a folder for any web host: one world, or many on the globe
+
+For a site, `--url https://where.it/will/be` makes a posted link show the photo.
+
+An export rounds the location to about a kilometre and removes what the camera wrote into the photo. `--place exact` keeps it; `--place hidden` drops the names too. Never publish somebody's world for them. Say plainly that anyone who knows a place will recognise it, and ask before anything with their home in it goes online.
+
+## When something fails
+
+| what you see | what to do |
+| --- | --- |
+| "could not reach a source it cannot do without" | the network blocks a host the message names; ask for it to be allowed |
+| a part noted as `invented` or `inferred` in the receipt | a better source was out of reach; the world still works |
+| the horizon fits but the near ground does not | the survey there is coarse; try `--eye`, or a smaller `--accuracy` |
+| an indoor photo, or nothing but sky and faces | nothing to match: build the place, and say so |
+| a historical photo | add `--old`; pin things that have not moved, such as ridges and old towers |
+
+Improving the tool itself: read `docs/photocopy/ARCHITECTURE.md` first.

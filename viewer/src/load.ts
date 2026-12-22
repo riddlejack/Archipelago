@@ -41,7 +41,7 @@ export interface WorldDoc {
 }
 
 /** Files packed inside a single-file export, by name; empty when the world is a folder. */
-const packed: Record<string, string> = (globalThis as { __PHOTOCOPY__?: Record<string, string> }).__PHOTOCOPY__ ?? {};
+export const packed: Record<string, string> = (globalThis as { __PHOTOCOPY__?: Record<string, string> }).__PHOTOCOPY__ ?? {};
 
 export class Source {
   done = 0;
