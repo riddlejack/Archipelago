@@ -207,6 +207,13 @@ def _solve(w, path: Path, a):
         Image.fromarray(sky.paint).save(out / d["sky"]["paint"], quality=90, method=5)
         print(f"  sky: night, aurora {100 * sky.glow:.0f}%" if night else f"  sky: {sky.kind}, {100 * sky.cover:.0f}% cloud, {100 * sky.high:.0f}% thin")
     doc = json.loads((out / "world.json").read_text())
+    low = unfold.in_the_way(up, w) if up and not a.old else None
+    if low is not None:
+        from . import build, bundle
+        print(f"  the ground near the camera comes down by up to {low.max():.1f} m, where the photo sees over it")
+        build.carve(w, low, (up["camera"].x, up["camera"].z))
+        doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
+        save(w, out)
     doc["photos"] = [p for p in doc["photos"] if p.get("id") != ident] + [d]
     seen = w.data.setdefault("seen", {})
     had = seen.pop(ident, None)

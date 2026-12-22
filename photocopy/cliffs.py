@@ -18,6 +18,7 @@ from . import surface
 from .raster import Grid
 
 STEEP = (.85, 1.35)  # a slope is a face from here (40 degrees) and wholly one from here (53)
+STOOD = 9.0  # metres round the photographer that stay plain ground
 MOST = 520_000  # quads in a world
 
 
@@ -128,6 +129,9 @@ def find(w) -> None:
         near = [(q.geom.buffer(surface.width_of(q) / 2 + 1.5), 1) for q in scope.get("segment", []) if q.props.get("class") in surface.CARRIAGE and q.props.get("subtype") == "road" and not surface.raised(q)]
         near += [(q.geom.buffer(2), 1) for q in scope.get("building", [])]
         no |= surface.rasterize(near, g) > 0
+        x, z = g.centres()
+        for a, b in [(0, 0), *w.data.get("stood", [])]:
+            no |= np.hypot(x - a, z - b) < STOOD  # somebody stood here and saw past it: a face would grow out into the lens
         if sand is not None:
             no |= sand if r == 0 else sand & (s < .8)
         m = ndimage.binary_closing(m & ~no, iterations=1) & ~no

@@ -574,6 +574,22 @@ def _trees(w: World):
     w.data["trees"] = np.column_stack([T[:, 0], y, T[:, 1], T[:, 2:], col]).astype(np.float32)
 
 
+def carve(w: World, low: np.ndarray, at: tuple[float, float]) -> None:
+    """Take the near ground down by `low` where a photo taken from `at` saw over it, and make its faces and colours again."""
+    g = w.grids[0]
+    w.data.setdefault("stood", []).append(at)
+    w.ground[0] = (w.ground[0] - low).astype(np.float32)
+    cliffs.find(w)
+    _classes(w)
+    cliffs.skin(w)
+    T = w.data["trees"]
+    if len(T):
+        m = g.contains(T[:, 0], T[:, 2], g.cell)
+        T[m, 1] -= g.sample(low, T[m, 0], T[m, 2])
+    _tops(w)
+    w.note("the brink", "inferred", "your photo", f"the ground was taken down by up to {low.max():.0f} m near the camera, where the photo sees over it")
+
+
 def _tops(w: World):
     """Ground plus everything standing on it, for the solver and for sky visibility."""
     w.top = [a.copy() for a in w.ground]

@@ -189,7 +189,7 @@ export class App {
     g.drawImage((await this.photo.load(d)).image as CanvasImageSource, 0, 0, W, H);
     const ph = g.getImageData(0, 0, W, H).data, open = this.sky.low.heaven;
     if (open) g.drawImage(open.image as CanvasImageSource, 0, 0, W, H);
-    const above = g.getImageData(0, 0, W, H).data, small = new Uint8Array(W * H * 4), sky = new Uint8Array(W * H), hills = new Uint8Array(W * H), way = new THREE.Vector3();
+    const above = g.getImageData(0, 0, W, H).data, small = new Uint8Array(W * H * 4), sky = new Uint8Array(W * H), hills = new Uint8Array(W * H), near = new Uint8Array(W * H), way = new THREE.Vector3();
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       way.set(((x + 0.5) / W) * 2 - 1, 1 - ((y + 0.5) / H) * 2, 0.5).unproject(this.camera).sub(this.camera.position).normalize();
       const t = this.terrain.reach(this.camera.position, way);
@@ -197,6 +197,7 @@ export class App {
       // nothing that stands before the photo's sky is to be mistaken for it
       if (t === Infinity) for (let c = 0; c < 3; c++) ph[(y * W + x) * 4 + c] = above[(y * W + x) * 4 + c];
       hills[y * W + x] = t > 5000 && t < Infinity ? 1 : 0;
+      near[y * W + x] = t < 5000 && !this.photo.hides((x + 0.5) / W, (y + 0.5) / H, t) ? 1 : 0;
     }
     // WebGL hands pictures back from the bottom row up
     const up = !!(this.renderer.backend as unknown as { isWebGLBackend?: boolean }).isWebGLBackend;
@@ -219,7 +220,7 @@ export class App {
     this.light();
     await look();
     rt.dispose();
-    this.photo.fit(small, sky, ph, hills);
+    this.photo.fit(small, sky, ph, hills, near);
     this.graded.set(d, { gain: this.sky.gain, colour: this.photo.graded() });
     this.photo.match.value = m;
     this.photo.fade.value = f;
