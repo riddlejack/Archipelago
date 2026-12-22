@@ -155,7 +155,7 @@ def _solve(w, path: Path, a):
         except Unavailable as e:
             print(f"  people not looked for: {e}")
     fit = solve.solve(w, arr, at=at, vfov=vfov, fov_known=known, bearing=a.bearing if a.bearing is not None else s.bearing, accuracy=a.accuracy or min(max(s.accuracy_m or 8, 3), 60),
-                      eye=a.eye, sky=mask(a.sky), ignore=ignore, pins=pins, lens=a.lens)
+                      eye=a.eye, sky=mask(a.sky), ignore=ignore, pins=pins, lens=a.lens, tilt=a.tilt, roll=a.roll)
     ident = _ident(path)
     out = Path(a.out)
     Image.fromarray(solve.overlay(fit)).save(out / f"check-{ident}.jpg", quality=88)
@@ -369,6 +369,8 @@ def main(argv=None):
         g.add_argument("--bearing", type=float, help="compass bearing it faced, degrees")
         g.add_argument("--f35", type=float, help="35 mm equivalent focal length")
         g.add_argument("--vfov", type=float, help="vertical field of view, degrees")
+        g.add_argument("--tilt", type=float, help="how far up it looked, degrees. With this the camera is taken as given, and nothing is worked out")
+        g.add_argument("--roll", type=float, default=0.0, help="how far it was turned clockwise, degrees; goes with --tilt")
         g.add_argument("--uncropped", type=lambda s: tuple(int(v) for v in s.split("x")), help="the frame's size before it was cropped, e.g. 5712x4284")
         g.add_argument("--eye", type=float, default=1.6, help="lens height above the ground, metres")
         g.add_argument("--accuracy", type=float, help="how far out the given spot may be, metres")

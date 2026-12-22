@@ -24,7 +24,7 @@ WORK = 1600  # the long side, in pixels, everything is measured at
 @dataclass
 class Fit:
     camera: Camera
-    method: str  # exif | skyline | edges | pins
+    method: str  # exif | given | skyline | edges | pins
     rms_px: float | None = None  # at WORK pixels on the long side
     median_px: float | None = None
     points: int = 0
@@ -52,6 +52,8 @@ class Fit:
             return "high" if (self.rms_px or 99) < 6 else "medium" if (self.rms_px or 99) < 15 else "low"
         if self.method == "exif":
             return "none"
+        if self.method == "given":
+            return "medium"
         if self.horizon > 0.62 and self.margin > 0.03 or self.explained > 0.30 and self.margin > 0.08:
             return "high"
         return "medium" if self.horizon > 0.45 and self.margin > 0.02 or self.explained > 0.18 and self.margin > 0.04 else "low"
@@ -452,7 +454,7 @@ def refine(seen: Seen, cam: Camera, lines, sigma: dict, eye0: np.ndarray, reach:
 
 
 def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: bool = False, bearing: float | None = None, bearing_sigma: float = 15.0, accuracy: float = 8.0, eye: float = 1.6,
-          at: tuple[float, float] = (0.0, 0.0), centre: tuple[float, float] | None = None, sky: np.ndarray | None = None, ignore: np.ndarray | None = None, pins: list | None = None, guess: Camera | None = None, lens: bool = False, log=print) -> Fit:
+          at: tuple[float, float] = (0.0, 0.0), centre: tuple[float, float] | None = None, sky: np.ndarray | None = None, ignore: np.ndarray | None = None, pins: list | None = None, guess: Camera | None = None, lens: bool = False, tilt: float | None = None, roll: float = 0.0, log=print) -> Fit:
     """`at` is the given spot in world metres (east, south). `pins` are dicts with `world` (x, y, z) and `px` (x, y in the photo's own pixels)."""
     h, w = image.shape[:2]
     s = WORK / max(h, w)
@@ -468,6 +470,31 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
     fit = Fit(base, "exif", survey_m=spacing(world, *at))
     fit.settled = any(math.hypot(q["world"][0] - at[0], q["world"][2] - at[1]) < 400 for q in P)
     fit.debug["seen"] = seen
+    fixed = sight.marks(world) + sight.edges(world)
+
+    def lines(c: Camera, near: bool = False):
+        half = math.degrees(math.atan(W / 2 / c.f)) + 4
+        step = 0.12 if near else max(0.02, math.degrees(1 / c.f) * 1.5)
+        fan = sight.fan(world, c.position, c.yaw - half, c.yaw + half, step, far=300 if near else 120000)
+        L = fixed.take(np.nonzero(np.hypot(fixed.P[:, 0] - c.x, fixed.P[:, 2] - c.z) < 2500)[0])
+        L = L.take(np.nonzero(fan.sees(L.P))[0]) if len(L.P) else L
+        # far off, a shore or a kerb a metre wide is not an edge anybody can see
+        return (sight.silhouettes(fan) if near else _outline(world, c, half, step, fan)) + L
+
+    fit.debug["lines"] = lines
+    if tilt is not None and not P:
+        # someone who has the whole camera already, from another solver or by eye, is taken at their word but for a nudge
+        fit.camera, fit.method = replace(base, pitch=tilt, roll=roll), "given"
+        there = agreement(seen, fit.camera, lines(fit.camera))
+        cam, small = fit.camera, dict(yaw=0.7, pitch=0.7, roll=0.7, f=0.02)
+        for reach in (14, 7):
+            cam, info = refine(seen, cam, lines, small, fit.camera.position, reach, P, rounds=2)
+        nudged = agreement(seen, cam, lines(cam))
+        log(f"camera as given explains {there:.0%} of the outline, {nudged:.0%} after a nudge of {abs(cam.yaw - base.yaw) + abs(cam.pitch - tilt):.2f}°")
+        if nudged > there + 0.02 and abs(cam.yaw - base.yaw) < 2 and abs(cam.pitch - tilt) < 2 and abs(cam.roll - roll) < 2:
+            fit.camera, there = cam, nudged
+        fit.explained, fit.horizon = there, horizon(seen, fit.camera, world)
+        return fit
 
     # --- which way
     if guess is None and len(P) < 2:
@@ -515,17 +542,6 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
         return fit
 
     # --- slide
-    fixed = sight.marks(world) + sight.edges(world)
-
-    def lines(c: Camera, near: bool = False):
-        half = math.degrees(math.atan(W / 2 / c.f)) + 4
-        step = 0.12 if near else max(0.02, math.degrees(1 / c.f) * 1.5)
-        fan = sight.fan(world, c.position, c.yaw - half, c.yaw + half, step, far=300 if near else 120000)
-        L = fixed.take(np.nonzero(np.hypot(fixed.P[:, 0] - c.x, fixed.P[:, 2] - c.z) < 2500)[0])
-        L = L.take(np.nonzero(fan.sees(L.P))[0]) if len(L.P) else L
-        # far off, a shore or a kerb a metre wide is not an edge anybody can see
-        return (sight.silhouettes(fan) if near else _outline(world, c, half, step, fan)) + L
-
     eye0 = np.array([at[0], ground + eye, at[1]])
     angle = dict(yaw=2.0, pitch=2.0, roll=1.5)
     foc = dict(f=0.03 if fov_known else 0.25)
@@ -559,7 +575,7 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
             if d > 12:
                 fit.notes.append(f"pin {q.get('name', '')} is {d:.0f} px out; check it")
     fit.moved_m = math.hypot(cam.x - at[0], cam.z - at[1])
-    fit.debug.update(info=info, lines=lines)
+    fit.debug.update(info=info)
     return fit
 
 

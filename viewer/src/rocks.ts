@@ -220,7 +220,8 @@ export class Rocks {
     const g = this.ground, c = g.classAt(x, z), y = g.height(x, z);
     if (c < 0 || g.built(x, z)) return null;
     const k = this.fall.cell(x, z), fell = k < 0 ? 0 : this.fall.thick[k], w = g.nearWater(x, z), slope = g.slope(x, z), salt = y - this.sea;
-    if (salt < -3 || (salt > 0.4 && w < -0.5 && fell < 0.1)) return null;
+    const river = w < 45 && salt > 0.4 && g.runs(x, z) > 0.12;
+    if (salt < -3 || (salt > 0.4 && w < (river ? -9 : -0.5) && fell < 0.1)) return null;
     let much = 0, deep = 0.28, worn = false;
     if (c === ROCK || c === GRAVEL || c === SOIL || c === SCRUB || c === GRASS || c === FOREST || c === SAND || c === SNOW || c === BED) much = fell * (c === FOREST || c === GRASS ? 0.6 : 1);
     const byFall = much;
@@ -231,7 +232,13 @@ export class Rocks {
       const show = own * (0.10 + 1.3 * smooth(0.46, 0.72, d)) * 0.42;
       if (show > much) { much = show; deep = 0.33; }
     }
-    if (c === GRAVEL && w < 40 && g.runs(x, z) > 0.3 && much < 0.05) { much = tier === 2 ? 0.02 : 0.05 * smooth(0.5, 0.75, drifts(x / 11, z / 11, 3)); worn = true; }
+    if (river && much < 0.3) {
+      // floods sort a river's stones: cobbles all over the bars in streaks, thinning up the bank and out into the current,
+      // and here and there one too big to have moved since the ice left
+      const near = w < 0 ? smooth(-9, -1, w) * 0.7 : 1 - smooth(4, 45, w) * 0.8, streak = drifts(x / 11, z / 11, 3) * 0.6 + drifts(x / 4, z / 4, 8) * 0.4;
+      const bed = c === GRAVEL || c === SAND || c === BED ? 1 : c === SOIL ? 0.5 : w < 5 ? 0.3 : 0, lay = bed * near * (tier === 0 ? 0.03 + 0.5 * smooth(0.46, 0.72, streak) : tier === 1 ? 0.02 + 0.28 * smooth(0.52, 0.75, streak) : 0.03);
+      if (lay > much) { much = lay; worn = true; deep = 0.24; }
+    }
     // along a rocky coast the sea has piled up what it could not carry off
     if (salt > -2 && salt < 2.4 && (c === ROCK || c === GRAVEL) && much < 0.5) much = Math.max(much, 0.5 * smooth(0.42, 0.62, drifts(x / 17, z / 17, 21)));
     return much > 0.002 ? { much, worn, deep, fell: byFall >= much && byFall > 0.02 } : null;
