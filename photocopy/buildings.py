@@ -47,7 +47,13 @@ def tag_colour(v: str | None) -> np.ndarray | None:
         return None
     v = NAMED.get(v.strip().lower(), v.strip().lower())
     try:
-        return np.array(linear(v)) if len(v.lstrip("#")) == 6 else None
+        if len(v.lstrip("#")) != 6:
+            return None
+        c = np.array(linear(v))
+        # a colour somebody typed is purer and brighter than paint that has stood in the weather
+        grey = float(c @ (.21, .72, .07))
+        pure = (c.max() - c.min()) / max(c.max(), 1e-3)
+        return np.clip(grey + (c - grey) * (1 - .55 * pure ** 1.5), .012, .80) * (1 - .25 * pure)
     except ValueError:
         return None
 
@@ -71,6 +77,7 @@ class Job:
     edges: np.ndarray | None = None  # one line an outline edge: face, neighbour's top, ground at its start and end
     shops: list = field(default_factory=list)  # (edge, metres along it, row in the shop list)
     where: str = ""
+    relief: np.ndarray | None = None  # x, z, y of the ground under a building that stands on a slope
 
 
 class Mesh:
@@ -264,10 +271,60 @@ def shape(j: Job, rng) -> tuple[list[Block], bool]:
     kind = {"gambrel": "gabled", "saltbox": "gabled", "half_hipped": "hipped", "onion": "dome", "sawtooth": "flat", "spherical": "dome"}.get(j.shape, j.shape)
     if kind is None:
         kind = f.kind if rng.random() < f.pitched and j.poly.area < 1400 and j.height < 26 else "flat"
+    if kind == "flat" and not j.shape and not j.min_height and (j.relief is not None or f.name == "cycladic"):
+        steps = terraces(j, rng)
+        if len(steps) > 1:
+            return steps, False
     eave = j.ground + j.height
     if kind == "mansard" and not j.shape:
         eave -= min(2.8, j.height * 0.25)
     return roofs.inferred(j.poly, eave, kind, f.pitch * (0.9 + 0.2 * rng.random()), j.along, j.rise or 7.0), False
+
+
+def terraces(j: Job, rng) -> list[Block]:
+    """A flat-roofed building on a slope goes down it in steps. In the Cyclades one outline is often a whole heap of houses:
+    there it is cut across as well, into cubes of one and two floors."""
+    cubes = j.family.name == "cycladic"
+    R = j.relief if j.relief is not None else np.array([[*j.poly.centroid.coords[0], j.ground]])
+    slope = np.linalg.lstsq(np.column_stack([R[:, :2] - R[:, :2].mean(0), np.ones(len(R))]), R[:, 2], rcond=None)[0][:2] if len(R) > 3 else np.zeros(2)
+    way = roofs.principal(j.poly)[0]
+    if np.hypot(*slope) > 0.12:  # the walls' own direction that lies nearest the fall
+        fall = math.atan2(slope[1], slope[0])
+        way += round((fall - way) / (math.pi / 2)) * math.pi / 2
+    c, s = math.cos(way), math.sin(way)
+    P = np.asarray(j.poly.exterior.coords)[:, :2]
+    a, b = P @ (c, s), P @ (-s, c)
+    drop = abs(slope[0] * c + slope[1] * s)
+    deep = float(np.clip(2.8 / max(drop, .01), 5.0, 11.0)) if not cubes else float(np.clip(2.8 / max(drop, .01), 4.6, 7.0))
+    if (not cubes and drop * (a.max() - a.min()) < 2.6) or j.poly.area > 6000:
+        return []
+    na = max(1, round((a.max() - a.min()) / deep))
+    nb = max(1, round((b.max() - b.min()) / 6.2)) if cubes else 1
+    out, scraps = [], []
+    A = np.linspace(a.min() - .01, a.max() + .01, na + 1)
+    for i in range(na):
+        B = np.linspace(b.min() - .01, b.max() + .01, nb + 1)
+        if cubes and nb > 1:
+            B[1:-1] += rng.uniform(-1.2, 1.2, nb - 1)
+        for k in range(nb):
+            q = [(A[i], B[k]), (A[i + 1], B[k]), (A[i + 1], B[k + 1]), (A[i], B[k + 1])]
+            cell = j.poly.intersection(shapely.Polygon([(x * c - z * s, x * s + z * c) for x, z in q]))
+            for g in getattr(cell, "geoms", [cell]):
+                if g.geom_type != "Polygon" or g.area < 1:
+                    continue
+                m = g.centroid
+                near = np.argsort((R[:, 0] - m.x) ** 2 + (R[:, 1] - m.y) ** 2)[:4]
+                y = float(R[near, 2].max() if len(R) > 4 else R[near, 2].mean())
+                tall = j.height
+                if cubes:
+                    u = rng.random()
+                    tall = max(2.7, j.height if j.tags.get("height") else 3.0) + (2.8 if u < .22 and g.area > 14 else 0) + rng.uniform(-.25, .35)
+                (out if g.area > (9 if cubes else 14) else scraps).append(Block(g, [(0.0, 0.0, y + tall)]))
+    if not out:
+        return []
+    for q in scraps:  # slivers take the height of the block they lean on
+        q.planes = min(out, key=lambda o: o.poly.distance(q.poly)).planes
+    return out + scraps
 
 
 def stand(j: Job, M: Mesh, blocks: list[Block], rng):
@@ -753,6 +810,14 @@ def _laser(w, poly, mean, height, near, tall=False):
     return (X[ok].astype(np.float64), Z[ok].astype(np.float64), y[ok].astype(np.float64), g.cell), med
 
 
+def _relief(w, poly) -> np.ndarray:
+    """The ground under a building, at points a few metres apart."""
+    x0, z0, x1, z1 = poly.bounds
+    d = max(2.5, math.sqrt((x1 - x0) * (z1 - z0) / 220))
+    x, z = (v.ravel() for v in np.meshgrid(np.arange(x0 + d / 2, x1 + d / 2, d), np.arange(z0 + d / 2, z1 + d / 2, d)))
+    return np.column_stack([x, z, w.height(x, z)])
+
+
 def _surroundings(w, near: list[tuple[object, float]]) -> list[np.ndarray]:
     """For every edge of every near outline: which way it faces, how high a neighbour stands against it, and the ground at its ends."""
     from . import surface
@@ -844,9 +909,10 @@ def raise_all(w, log) -> None:
     # open country: fewer than thirty buildings within a hundred and fifty metres
     mid = np.array([(r[1].centroid.x, r[1].centroid.y) for r in raw]).reshape(-1, 2)
     about = cKDTree(mid[:houses]) if houses else None
-    rural = np.array([len(q) < 30 for q in about.query_ball_point(mid, 150)]) if houses else np.zeros(len(raw), bool)
+    crowd = about.query_ball_point(mid, 150, return_length=True) if houses else np.zeros(len(raw), int)
     grounds: list[float] = []
-    for (p, poly, near, xy), beside, lone in zip(raw, company, rural):
+    for (p, poly, near, xy), beside, count in zip(raw, company, crowd):
+        lone = count < 30
         g = gh[o:o + len(xy)]
         o += len(xy)
         key = p["id"]
@@ -867,6 +933,8 @@ def raise_all(w, log) -> None:
         slender = (height or 0) > 2.2 * math.sqrt(poly.area)
         if slender and not what and p.get("class") not in SLENDER and not p.get("num_floors") and not p.get("part"):
             laser, height = None, 4.0  # what was measured is the tree over a hut
+        if where == "cyclades" and not what and not laser and height and height > 7.5 and not p.get("num_floors"):
+            height = 3.2 + (seed % 5) * .9  # nobody builds higher there: the drop to the ground below was taken for a wall
         guess = height or ((p.get("num_floors") or 0) * 3.15 + 0.6 if p.get("num_floors") else None)
         block = float(hood[int(c.y // 70) % 64, int(c.x // 70) % 64])
         if what:
@@ -874,7 +942,7 @@ def raise_all(w, log) -> None:
             p = {**p, "look": kin}
             guess = guess or float(np.clip(0.26 * math.sqrt(poly.area) + 6, 7, 21))
         else:
-            fam = fa.choose(p, guess or 8, poly.area, where, rng, block, bool(lone))
+            fam = fa.choose(p, guess or 8, poly.area, where, rng, block, bool(lone), bool(count > 160))
         if guess is None:
             low = fam.pitched >= .9 and fam.fh < 3
             n = 1 if poly.area < (45 if beside else 110) or lone and where == "north" else int(rng.choice([1, 2, 2])) if low else int(rng.choice([2, 2, 3, 3, 4]))
@@ -886,7 +954,7 @@ def raise_all(w, log) -> None:
         elif not laser and p.get("height") and fam.pitched >= .9 and guess < 14 and fam.kind != "mansard":
             guess = max(2.4, guess - min(0.22 * math.sqrt(poly.area) * fam.pitch, guess * 0.35))  # mapped heights are to the ridge
         jobs.append(Job(poly, base, mean, float(guess), p.get("min_height") or 0, p.get("num_floors"), p.get("roof_shape"), fam, seed, near, p, p.get("roof_height"),
-                        p.get("roof_orientation") != "across", laser, where=where))
+                        p.get("roof_orientation") != "across", laser, where=where, relief=_relief(w, poly) if near and laser is None and not what and g.max() - g.min() > 2.2 else None))
         keys.append(key)
     close = [i for i, j in enumerate(jobs) if j.near and not j.tags.get("thing")]
     if close:

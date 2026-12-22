@@ -105,6 +105,7 @@ FAMILIES = {f.name: f for f in (
     F("italian stucco", "#d9a679 #e0b98a #c98f6b #e3c9a0 #d6a45f #e8d9bd #c77f5a #dcc39a #e2d2b0", skin=STUCCO, trim="#e6dcc6 #d8c8a8", sash="#5b4030 #e8e2d2", accent="#35503c #4a3a2c #5c6f5a #6b5a44", fh=3.35, gh=3.8, bay=2.8, ww=1.05, wh=1.8, sill=.8, panes=(2, 2), surround=FRAME, reveal=.22, shutters=.85, band=.35, base=.3, cornice=(.5, .4), pitched=.9, kind="hipped", pitch=.36, eaves=.55, balcony=JULIET, balconies=.3, chimney=.5, roof="#a8623f #9a5a3c #b57350 #8e5238", roof_skin=TILE),
     F("spanish town", "#efe6d2 #e8d7b0 #e3c08a #f2eee4 #d9a67c #e6cfa6 #dcd0b8", skin=STUCCO, trim="#e9dfc8 #d8b06a", sash="#5b4030 #35503c #efeae0", accent="#4a3a2c #35503c", fh=3.3, gh=3.8, bay=2.7, ww=1.05, wh=2.15, sill=.12, panes=(2, 2), surround=FRAME, reveal=.22, shutters=.25, band=.3, cornice=(.35, .4), pitched=.55, pitch=.36, kind="hipped", balcony=JULIET, balconies=.95, roof="#a8623f #b57350 #9a5a3c", roof_skin=TILE),
     F("stone village", "#c9b48c #bfa77f #d3c09a #b59d78 #cdbb97 #a8967a", skin=ASHLAR, trim="#d8c9a8 #b8a27c", sash="#5b4030 #6f7f6a #7d95a0", accent="#4f6a5a #5c7a88 #5b4030", fh=2.9, gh=3.0, bay=3.2, ww=.9, wh=1.25, sill=.9, panes=(2, 2), surround=LINTEL, reveal=.32, shutters=.7, cornice=(0, 0), pitched=.95, pitch=.38, eaves=.25, chimney=.6, roof="#b57350 #a8623f #c08a60", roof_skin=TILE),
+    F("cycladic", "#f6f4ee #f3f1ea #f7f6f1 #efeae0 #f6f4ee #f1e6d6", skin=STUCCO, trim="#f6f4ee #efeae0", sash="#2f5f94 #3a78a8 #4a86a0 #6b7f86 #7a5a3a", accent="#2f5f94 #3a78a8 #27527f #5a93ab", fh=2.8, gh=2.8, bay=2.9, ww=.85, wh=1.3, sill=.95, panes=(2, 1), arch=1, surround=NONE, reveal=.28, shutters=.3, cornice=(0, 0), roof="#efece4 #e4dfd3 #f3f1ea #dcd6c8"),
     F("aegean block", "#efece4 #e8e3d6 #dcd6c8 #f3f1ea #d9d2c0 #e6dcc8", skin=STUCCO, trim="#e6e2d8", sash="#8a8d8c #d8d6ce", fh=3.0, gh=3.6, bay=3.2, ww=1.9, wh=2.0, sill=.1, panes=(2, 1), surround=NONE, reveal=.12, cornice=(0, 0), balcony=RUNNING, balconies=.95, ac=.3, roof="#bdbab3 #cfcabf"),
     F("old tbilisi", "#b98a6a #a5694f #c9a582 #d8c3a0 #9c6450 #c4b49a #8fa39a #d2a878 #a8b0a8", skin=BRICK, trim="#d8c9a8 #8a6a4a #6f8a86", sash="#5b4030 #e2dac6 #4f6a66", accent="#6b4a30 #4f7a78 #7a5a3a #8a3a2c", fh=3.3, gh=3.2, bay=2.3, ww=1.05, wh=1.95, sill=.65, panes=(2, 3), arch=1, surround=HOOD, reveal=.22, band=.4, cornice=(.4, .5), pitched=.85, kind="hipped", pitch=.38, eaves=.45, balcony=TIMBER, balconies=.75, ac=.12, chimney=.3, roof="#8a4a38 #7a5a4a #8f9496 #6b7f78 #a05a42 #77797b", roof_skin=SEAM),
     F("stalinka", "#d8c3a0 #cdb48c #e0d2b4 #c9a98a #d6cdb8", skin=STUCCO, trim="#ece3cd", sash="#efeadd #6a5442", fh=3.4, gh=4.1, bay=2.9, ww=1.4, wh=1.85, sill=.75, panes=(2, 2), surround=HOOD, band=.5, base=.9, cornice=(.7, .8), brackets=True, pitched=.5, kind="hipped", pitch=.35, balcony=JULIET, balconies=.5, ac=.2, roof="#77797b #8a4a38"),
@@ -147,6 +148,7 @@ MIX = {
     "iberia": (("spanish town", 5), ("stone village", 3)), "iberia+": (("spanish town", 7), ("apartment tower", 1), ("modern infill", .7)),
     "balkans": (("stone village", 3), ("german house", 2), ("italian stucco", 2)), "balkans+": (("aegean block", 4), ("italian stucco", 2), ("panel slab", 1)),
     "greece": (("stone village", 2), ("aegean block", 3)), "greece+": (("aegean block", 8), ("modern infill", .5)),
+    "cyclades": (("cycladic", 1),), "cyclades+": (("cycladic", 1),),
     "caucasus": (("old tbilisi", 6), ("stone village", 1)), "caucasus+": (("old tbilisi", 4), ("stalinka", 2), ("panel slab", 1.5), ("modern infill", .7)),
     "arid": (("arid earth", 5), ("tropical concrete", 1)), "arid+": (("arid earth", 2), ("tropical concrete", 2), ("levant stone", 2), ("aegean block", 1)),
     "levant": (("levant stone", 5), ("aegean block", 1)), "levant+": (("levant stone", 5), ("aegean block", 2)),
@@ -187,6 +189,8 @@ def region(place: dict, lat: float, lon: float, elevation: float) -> str:
     alps = 43.6 < lat < 48.0 and 5.5 < lon < 16.2
     if cc in ("AT", "CH", "LI") and elevation > 380 or alps and cc in ("DE", "IT", "FR", "SI") and elevation > 700:
         return "alps"
+    if cc == "GR" and rc == "L" and lat < 38 and lon < 26.6:
+        return "cyclades"
     if cc in REGION:
         return REGION[cc]
     return "tropics" if abs(lat) < 30 else "east_europe" if lat > 0 else "australia"
@@ -208,9 +212,10 @@ def pick(mix, r: float) -> str:
     return mix[-1][0]
 
 
-def choose(p: dict, height: float, area: float, where: str, rng, block: float, lone: bool = False) -> Family:
+def choose(p: dict, height: float, area: float, where: str, rng, block: float, lone: bool = False, town: bool = True) -> Family:
     """`block` is a number shared by neighbours, so that a street has a character and not one of everything. `lone` buildings
-    stand in open country: no town blocks there, and in the north all is timber."""
+    stand in open country: no town blocks there, and in the north all is timber. Outside a `town`
+    the villages keep to houses, large ones too."""
     c, s, m = p.get("class"), p.get("subtype"), p.get("facade_material")
     r = float((rng.random() * 0.55 + block * 0.45 + rng.random() * 0.12) % 1)
     if c in HOLY or s == "religious" and c not in ("mosque", "temple", "synagogue", "shrine", "presbytery"):
@@ -227,6 +232,8 @@ def choose(p: dict, height: float, area: float, where: str, rng, block: float, l
         return FAMILIES["curtain wall"]
     if where == "nyc" and c in FLATS and height > 34:
         return FAMILIES[pick((("prewar apartments", 5), ("postwar brick", 3), ("apartment tower", 2)), r)]
+    if where == "cyclades" and height < 14 and m is None:
+        return FAMILIES["cycladic"]
     if height > 75:
         return FAMILIES[pick((("curtain wall", 5), ("office grid", 2.5), ("apartment tower", 2.5 if s != "commercial" else .5)), r)]
     if height > 32:
@@ -236,6 +243,7 @@ def choose(p: dict, height: float, area: float, where: str, rng, block: float, l
     if c in ("house", "detached", "bungalow", "cabin", "farm", "semidetached_house", "static_caravan"):
         return FAMILIES[pick(MIX[where], r)]
     small = lone and height < 12 or area < 180 and height < 9.5 if where not in ("sf", "nyc") else height < 13.5
+    small = small or not town and area < 700 and height < 10.5
     return FAMILIES[pick(MIX[where if small else where + "+"], r)]
 
 
