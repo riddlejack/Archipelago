@@ -45,10 +45,10 @@ export function swardTable(d: PlantsDoc): THREE.DataTexture {
 }
 
 /** Light on something thin: it takes the sun on whichever side it falls (as far as `turn` lets it), and glows when that is the far side. */
-export function thin(sky: Sky, eye: N, normal: N, up: N, col: N, leaf: N, soft: N, turn: N = leaf): { col: N; normal: N } {
+export function thin(sky: Sky, eye: N, normal: N, up: N, col: N, leaf: N, soft: N, turn: N = leaf, felt = 0.25): { col: N; normal: N } {
   const n = normalize(normal), v = normalize(eye.sub(positionWorld)), l = sky.sunDir;
   // green lets light through; felted grey leaves and wood let little
-  const clear = smoothstep(0.25, 0.7, col.g.sub(col.b).div(max(col.g, 1e-3)));
+  const clear = smoothstep(felt, 0.75, col.g.sub(col.b).div(max(col.g, 1e-3)));
   const nl = dot(n, l), through = smoothstep(0.12, -0.2, nl.mul(sign(dot(n, v)))).mul(leaf).mul(clear);
   // straight through toward the eye it is brightest
   const ahead = clamp(dot(v, l).negate(), 0, 1).pow(4);
@@ -208,8 +208,8 @@ function grassMaterial(ring: Ring, S: Shared): THREE.MeshStandardNodeMaterial {
     const n1 = texture(noiseTexture(), xz.div(37)).level(0).toVar(), n2 = texture(noiseTexture(), xz.div(7.3).add(0.4)).level(0).toVar();
 
     // tussocks: blades drawn in toward the middle of their own patch of ground, and leaning out of it
-    const cell = mix(float(0.24), float(0.46), A.w), id = floor(xz.div(cell)).toVar(), h = hash2(id).toVar();
-    const hub = id.add(h.xy.mul(0.6).add(0.2)).mul(cell).toVar(), pull = A.w.mul(0.72).toVar();
+    const cell = mix(float(0.24), float(0.46), A.w), line = floor(xz.y.div(cell)), shift = hash2(vec2(line, 17)).x, id = vec2(floor(xz.x.div(cell).add(shift)), line).toVar(), h = hash2(id).toVar();
+    const hub = vec2(id.x.sub(shift), line).add(h.xy.mul(0.9).add(0.05)).mul(cell).toVar(), pull = A.w.mul(0.72).toVar();
     const root2 = mix(xz, hub, pull).toVar();
     // crops stand in rows
     const lane = floor(root2.x.div(max(B.w, 0.05))).add(0.5).mul(B.w).add(r.y.sub(0.5).mul(0.05));

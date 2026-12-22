@@ -18,7 +18,7 @@ type N = any;
 const PLOT = 16, FACTS = 6; // metres along a sown square; numbers a plant: x y z height spin width
 /** The share of a plant's sprays each level draws, and how far (in its own heights) before it starts to thin. */
 const SHARES = [1, 0.42, 0.15, 0.06], WHOLE = 4.2, FALL = 0.95;
-const BUDGET = 480000; // triangles all of them may take; past it every plant thins sooner
+const BUDGET = 340000; // triangles all of them may take; past it every plant thins sooner
 const CLEAR = 1.2; // metres left open where the photographer stood
 
 interface Kind {
@@ -165,7 +165,7 @@ export class Plants {
   }
 
   private material(sky: Sky): THREE.MeshStandardNodeMaterial {
-    const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }), S = this.shared, sheet = sprays();
+    const m = new THREE.MeshPhysicalNodeMaterial({ side: THREE.DoubleSide }), S = this.shared, sheet = sprays();
     const vCol = varyingProperty('vec3', 'vPlantCol') as N, vNor = varyingProperty('vec3', 'vPlantNor') as N, vOcc = varyingProperty('vec3', 'vPlantOcc') as N;
     m.positionNode = Fn(() => {
       const { p, n, at, h } = this.place(), tint = attribute('tint', 'vec4') as N;
@@ -177,12 +177,13 @@ export class Plants {
       vOcc.assign(vec3(tint.w.abs(), step(0, tint.w), 0));
       return at.xyz.add(p).add(vec3(w.x, 0, w.y));
     })();
-    const s = texture(sheet, uv()).bias(-1.8), base = vCol.mul(s.rgb.mul(2)).mul(mix(float(0.26), float(1.12), vOcc.x));
-    const f = thin(sky, S.eye, vNor, vec3(0, 1, 0), base, vOcc.y.mul(vOcc.x.mul(0.6).add(0.4)), float(0.12), vOcc.y.mul(0.55));
+    const s = texture(sheet, uv()).bias(-1.8), base = vCol.mul(s.rgb.mul(2)).mul(mix(float(0.32), float(1.05), vOcc.x));
+    const f = thin(sky, S.eye, vNor, vec3(0, 1, 0), base, vOcc.y.mul(vOcc.x.mul(0.6).add(0.4)), float(0.5), vOcc.y.mul(0.8), 0.45);
     m.colorNode = vec4(f.col, s.a.mul(1.2));
     m.alphaTest = 0.4;
     m.normalNode = transformNormalToView(f.normal);
-    m.roughnessNode = float(0.78);
+    m.roughnessNode = float(0.85);
+    m.specularIntensityNode = float(0.25); // felted and matt: a plain surface this rough turns white against the sun
     m.metalnessNode = float(0);
     m.aoNode = vOcc.x;
     m.shadowSide = THREE.DoubleSide;
@@ -216,13 +217,14 @@ export class Plants {
     camera.updateMatrixWorld();
     this.view.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
     this.sward.select(e, this.view);
+    const zoom = Math.min(1, Math.max(0.3, tan / 0.466)); // a long lens sees far plants large
     for (let i = 0; i < (force ? 5 : 1); i++) {
       this.stand(e, force);
       let n = 0;
       for (const K of this.kinds) for (const l of K.levels) n += (l.n * l.geo.index!.count) / 3;
-      const s = this.strain.value, want = Math.min(4, Math.max(1, s * (n / BUDGET) ** 0.9));
+      const s = this.strain.value, want = Math.min(4, Math.max(zoom, s * (n / BUDGET) ** 0.9));
       // it settles over a few views, and holds still once it is near enough
-      if (Math.abs(want / s - 1) < 0.12 || (n < BUDGET && s === 1)) break;
+      if (Math.abs(want / s - 1) < 0.12 || (n < BUDGET && s === zoom)) break;
       this.strain.value = force ? want : s + (want - s) * 0.5;
       if (!force) { this.last.x = 1e9; break; }
     }
