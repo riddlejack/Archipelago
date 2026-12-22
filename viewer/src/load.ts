@@ -35,6 +35,7 @@ export interface PlantsDoc {
   low?: { file: string; n: number };
 }
 type Rgb = [number, number, number];
+export interface ViewDoc { name: string; x: number; y: number; z: number; yaw: number; pitch: number }
 export interface WorldDoc {
   id: string; title: string | null; place: Record<string, string>;
   anchor: { lat: number; lon: number; elevation: number; precise: boolean };
@@ -49,6 +50,8 @@ export interface WorldDoc {
   plants?: PlantsDoc;
   water?: import('./water').WaterDoc;
   look?: number | null;
+  /** the best places round about to stand, best first */
+  views?: ViewDoc[];
   ocean: { level: number } | null;
   streets: { c: string; w: number; n: string | null; p: number[] }[];
   things: [string, number, number, number][];

@@ -1,5 +1,5 @@
 // The page round the world: what this is, the photos, the light, the clock, and what is known and what is made up.
-import type { PhotoDoc, WorldDoc } from './load';
+import type { PhotoDoc, ViewDoc, WorldDoc } from './load';
 
 const h = (html: string): HTMLElement => {
   const t = document.createElement('template');
@@ -28,6 +28,7 @@ const KNOWN = {
 
 export interface Handlers {
   photo(d: PhotoDoc): void;
+  view(v: ViewDoc): void;
   mode(m: 'walk' | 'air'): void;
   stick(on: boolean): void;
   people(on: boolean): void;
@@ -52,6 +53,7 @@ export class Ui {
   private readonly hint = h('<div class="hint"></div>');
   private readonly sheet: HTMLElement;
   private readonly buttons = new Map<string, HTMLButtonElement>();
+  private readonly spots = new Map<ViewDoc, HTMLElement>();
   private toastAt = 0;
 
   constructor(readonly doc: WorldDoc, readonly on: Handlers, url: (f: string) => string, back: string | null = null) {
@@ -70,6 +72,15 @@ export class Ui {
       b.addEventListener('click', () => on.photo(d));
       b.dataset.file = d.file;
       this.strip.append(b);
+    }
+    for (const v of doc.views ?? []) {
+      const b = h('<button type="button" class="spot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12 5.5 3.5A12 12 0 0 1 18.5 3.5Z"/><circle cx="12" cy="15" r="3.2"/></svg></button>') as HTMLButtonElement;
+      b.querySelector('svg')!.style.transform = `rotate(${v.yaw}deg)`;
+      b.title = v.name;
+      b.setAttribute('aria-label', `Stand here: ${v.name}`);
+      b.addEventListener('click', () => on.view(v));
+      this.strip.append(b);
+      this.spots.set(v, b);
     }
     const day = h(`<label class="day"><output></output><input type="range" min="0" max="24" step="0.05" aria-label="Time of day"><button type="button" class="was" title="The light when it was taken">as it was</button></label>`);
     this.clock = day.querySelector('input')!;
@@ -98,7 +109,7 @@ export class Ui {
     this.dock.append(this.strip, day, tools);
     this.sheet = this.receipt();
     this.root.append(head, this.dock, this.knob, this.hint, this.toast, this.sheet);
-    if (!doc.photos.length) this.strip.remove();
+    if (!doc.photos.length && !doc.views?.length) this.strip.remove();
   }
 
   private receipt(): HTMLElement {
@@ -146,8 +157,9 @@ export class Ui {
     return b?.getAttribute('aria-pressed') === 'true';
   }
 
-  current(d: PhotoDoc | null): void {
-    for (const b of this.strip.children) (b as HTMLElement).toggleAttribute('data-on', (b as HTMLElement).dataset.file === d?.file);
+  current(d: PhotoDoc | null, v: ViewDoc | null = null): void {
+    for (const b of this.strip.children) (b as HTMLElement).toggleAttribute('data-on', (b as HTMLElement).dataset.file === d?.file && !!d);
+    for (const [k, b] of this.spots) b.toggleAttribute('data-on', k === v);
   }
 
   hour(v: number, asItWas: boolean): void {
