@@ -1,8 +1,8 @@
 // The ground: three rings of survey, near to horizon, drawn as patches that get finer toward the eye.
 import * as THREE from 'three/webgpu';
 import {
-  Discard, Fn, If, abs, attribute, cameraPosition, cross, dot, float, floor, fract, int, ivec2, length, max, mix, normalize, oneMinus, positionLocal, positionWorld,
-  property, select, smoothstep, step, texture, textureLoad, transformNormalToView, vec2, vec3, vec4,
+  Discard, Fn, If, abs, atan, attribute, cameraPosition, cos, cross, dot, float, floor, fract, int, ivec2, length, max, mix, mod, normalize, oneMinus, positionLocal, positionWorld,
+  property, select, sin, smoothstep, step, texture, textureLoad, transformNormalToView, vec2, vec3, vec4,
 } from './nodes';
 import type { Ring, Source, WorldDoc } from './load';
 import { noiseTexture } from './noise';
@@ -11,12 +11,12 @@ import { noiseTexture } from './noise';
 type N = any;
 
 const Q = 32; // quads along a patch
-const MAX_PATCHES = 420;
+const MAX_PATCHES = 700;
 
 /** metres one tile of each layer covers (the order is photocopy/surface.py's) */
 export const TILE = [2.6, 2.2, 3.2, 3.0, 3.2, 3.0, 7.0, 1.6, 7.0, 6.0, 3.2, 3.0, 2.0, 1.8, 5.0, 1.2];
 
-export interface Layers { albedo: THREE.DataArrayTexture; relief: THREE.DataArrayTexture }
+export interface Layers { albedo: THREE.DataArrayTexture; relief: THREE.DataArrayTexture; crag: THREE.Texture }
 
 class RingMesh {
   readonly mesh: THREE.Mesh;
@@ -25,10 +25,13 @@ class RingMesh {
   readonly heightTex: THREE.DataTexture;
   readonly classTex: THREE.DataTexture;
   count = 0;
+  /** how wrong each patch would be, by level */
+  private readonly off: Float32Array[];
 
   constructor(readonly ring: Ring, readonly h: Float32Array, readonly inner: Ring | null, colour: THREE.Texture, classes: Uint8Array, sky: ImageData | null, layers: Layers,
     marks: THREE.Texture | null, readonly index: number) {
     const n = ring.height.n;
+    this.off = slips(h, n);
     this.heightTex = new THREE.DataTexture(h, n, n, THREE.RedFormat, THREE.FloatType);
     this.heightTex.needsUpdate = true;
     this.classTex = new THREE.DataTexture(classes, ring.classes.n, ring.classes.n, THREE.RedFormat, THREE.UnsignedByteType);
@@ -86,31 +89,70 @@ class RingMesh {
     return Math.abs(x - this.ring.cx) < this.ring.half - m && Math.abs(z - this.ring.cz) < this.ring.half - m;
   }
 
-  select(eye: THREE.Vector3, detail: number): void {
-    const r = this.ring, out = this.slot.array as Float32Array, inner = this.inner;
-    let n = 0;
-    const visit = (x: number, z: number, s: number): void => {
+  /** Lay out patches so that no ground stands further than `slip` radians from where the survey has it. */
+  select(eye: THREE.Vector3, slip: number, view: THREE.Frustum | null): void {
+    for (let k = 0; k < 8 && !this.lay(eye, slip, view); k++) slip *= 1.5;
+    this.geo.instanceCount = this.count;
+    this.slot.needsUpdate = true;
+  }
+
+  private lay(eye: THREE.Vector3, slip: number, view: THREE.Frustum | null): boolean {
+    const r = this.ring, out = this.slot.array as Float32Array, inner = this.inner, left = r.cx - r.half, top = r.cz - r.half;
+    let n = 0, full = false;
+    const visit = (x: number, z: number, s: number, level: number): void => {
+      if (full) return;
       if (inner) {
         const m = inner.half - inner.cell * 3;
         if (x > inner.cx - m && z > inner.cz - m && x + s < inner.cx + m && z + s < inner.cz + m) return;
       }
-      const dx = Math.max(x - eye.x, 0, eye.x - x - s), dz = Math.max(z - eye.z, 0, eye.z - z - s);
-      const dy = Math.max(0, eye.y - this.height(x + s / 2, z + s / 2) - s * 0.5);
-      const d = Math.hypot(dx, dz, dy);
-      if (s / Q > r.cell * 0.99 && s > d * detail && n < MAX_PATCHES - 4) {
-        const h = s / 2;
-        visit(x, z, h); visit(x + h, z, h); visit(x, z + h, h); visit(x + h, z + h, h);
-        return;
+      if (view) {
+        box.min.set(x, r.height.min - 5, z);
+        box.max.set(x + s, r.height.max, z + s);
+        if (!view.intersectsBox(box)) return;
       }
-      if (n >= MAX_PATCHES) return;
+      if (level > 0) {
+        const dx = Math.max(x - eye.x, 0, eye.x - x - s), dz = Math.max(z - eye.z, 0, eye.z - z - s);
+        const dy = Math.max(0, eye.y - this.height(x + s / 2, z + s / 2) - s * 0.5);
+        const d = Math.hypot(dx, dz, dy), g = this.off[level], w = Math.round(Math.sqrt(g.length));
+        const e = g[Math.min(w - 1, Math.round((z - top) / s)) * w + Math.min(w - 1, Math.round((x - left) / s))];
+        if (e > d * slip + 0.04 || s > d * 4) {
+          const h = s / 2;
+          visit(x, z, h, level - 1); visit(x + h, z, h, level - 1); visit(x, z + h, h, level - 1); visit(x + h, z + h, h, level - 1);
+          return;
+        }
+      }
+      if (n >= MAX_PATCHES) { full = true; return; }
       out[n * 3] = x; out[n * 3 + 1] = z; out[n * 3 + 2] = s;
       n++;
     };
-    visit(r.cx - r.half, r.cz - r.half, r.half * 2);
+    visit(left, top, r.half * 2, this.off.length - 1);
     this.count = n;
-    this.geo.instanceCount = n;
-    this.slot.needsUpdate = true;
+    return !full;
   }
+}
+
+const box = new THREE.Box3();
+
+/** For every patch at every fineness, how far its ground is off the survey at worst, in metres. Each level has quads twice the size of the last. */
+function slips(h: Float32Array, n: number): Float32Array[] {
+  const out = [new Float32Array((n / Q) ** 2)];
+  for (let c = 2; c * Q <= n; c *= 2) {
+    const w = n / (Q * c), g = new Float32Array(w * w), finer = out[out.length - 1], skip = Math.max(1, c / 4);
+    for (let j = 0; j < n; j += skip) {
+      const j0 = Math.floor(j / c) * c, j1 = Math.min(n - 1, j0 + c), v = (j - j0) / c, row = Math.floor(j / (Q * c)) * w;
+      for (let i = 0; i < n; i += skip) {
+        const i0 = Math.floor(i / c) * c, i1 = Math.min(n - 1, i0 + c), u = (i - i0) / c, k = row + Math.floor(i / (Q * c));
+        const e = Math.abs((h[j0 * n + i0] * (1 - u) + h[j0 * n + i1] * u) * (1 - v) + (h[j1 * n + i0] * (1 - u) + h[j1 * n + i1] * u) * v - h[j * n + i]);
+        if (e > g[k]) g[k] = e;
+      }
+    }
+    for (let k = 0; k < g.length; k++) {
+      const j = Math.floor(k / w) * 2, i = (k % w) * 2;
+      g[k] = Math.max(g[k], finer[j * w * 2 + i], finer[j * w * 2 + i + 1], finer[(j + 1) * w * 2 + i], finer[(j + 1) * w * 2 + i + 1]);
+    }
+    out.push(g);
+  }
+  return out;
 }
 
 /** x and z of the ground's normal, and how much sky it sees. */
@@ -139,6 +181,22 @@ export function sampleLayer(layers: Layers, uv: N, id: N): { tint: N; relief: N 
   const a = texture(layers.albedo, uv).depth(id).rgb;
   const r = texture(layers.relief, uv).depth(id).rgb;
   return { tint: a.mul(a).mul(4), relief: vec3(r.xy.mul(2).sub(1), r.z) };
+}
+
+/** Slope across, slope down and depth of the crags at a place, laid in the direction the ground falls. */
+function crags(map: THREE.Texture, xz: N, n: N): N {
+  const S = 16;
+  const turn = atan(n.z, n.x).div(Math.PI * 2).mul(S).toVar(); // which way is down, in sixteenths
+  // an even and an odd direction, each changed only while it does not show
+  const even = floor(turn.mul(0.5).add(0.5)).mul(2).toVar(), odd = floor(turn.mul(0.5)).mul(2).add(1).toVar();
+  const w = abs(turn.sub(even)).clamp(0, 1);
+  const lay = (k: N) => {
+    const a = k.mul((Math.PI * 2) / S), c = cos(a), s = sin(a);
+    const uv = vec2(dot(xz, vec2(s, c.negate())), dot(xz, vec2(c, s)));
+    const at = (size: number) => texture(map, uv.div(size).add(mod(k.add(S), S).mul(0.37))).rgb.sub(0.5);
+    return at(1300).add(at(290));
+  };
+  return mix(lay(even), lay(odd), w).mul(vec3(2, 2, 2));
 }
 
 function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour: THREE.Texture, normal: THREE.DataTexture, L: Layers, marks: THREE.Texture | null): void {
@@ -199,7 +257,15 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       col.assign(mix(col, vec3(0.62, 0.62, 0.60), m.r.mul(worn).mul(0.85)));
       col.assign(mix(col, vec3(0.60, 0.36, 0.05), m.g.mul(worn).mul(0.85)));
     }
-    const up = n, tx = normalize(cross(up, vec3(0, 0, 1)).add(vec3(1e-5, 0, 0))), tz = cross(tx, up);
+    const up = n.toVar();
+    if (g.index > 0) {
+      // the survey has a point every 8 to 30 metres; between them, steep ground is cut by gullies that run the way it falls
+      const cut = smoothstep(0.97, 0.80, n.y).toVar();
+      const c = crags(L.crag, p.xz, n).toVar();
+      up.assign(normalize(n.sub(side.mul(c.x).add(normalize(cross(side, n)).mul(c.y)).mul(cut.mul(0.9)))));
+      col.mulAssign(c.z.mul(cut).mul(0.8).add(1));
+    }
+    const tx = normalize(cross(up, vec3(0, 0, 1)).add(vec3(1e-5, 0, 0))), tz = cross(tx, up);
     const nn = mix(normalize(up.add(tx.mul(rel.x)).add(tz.mul(rel.y))), normalize(up.add(side.mul(rel.x)).add(vec3(0, -1, 0).mul(rel.y))), step(0.5, steep));
     pN.assign(nn);
     pR.assign(rough);
@@ -216,6 +282,10 @@ export class Terrain {
   readonly group = new THREE.Group();
   readonly rings: RingMesh[] = [];
   private last = new THREE.Vector3(1e9, 0, 0);
+  private slip = 0;
+  private readonly wide = new THREE.PerspectiveCamera(1);
+  private readonly view = new THREE.Frustum();
+  private readonly clip = new THREE.Matrix4();
 
   static async load(src: Source, doc: WorldDoc, layers: Layers): Promise<Terrain> {
     const t = new Terrain();
@@ -252,10 +322,25 @@ export class Terrain {
     return (r.classTex.image.data as Uint8Array)[j * n + i];
   }
 
-  update(eye: THREE.Vector3, detail = 1.1): void {
-    if (this.last.distanceTo(eye) < 1.5) return;
+  /** `slip` is how far off, in radians, ground may be drawn: a pixel's worth behind a photo, a little more on the move. */
+  update(camera: THREE.PerspectiveCamera, slip = 0.0009): void {
+    const eye = camera.position, wide = this.wide;
+    const turned = wide.quaternion.angleTo(camera.quaternion) > 0.05 || camera.fov > wide.fov - 12 || Math.abs(camera.aspect - wide.aspect) > 0.01;
+    if (this.last.distanceTo(eye) < 1.5 && !turned && slip === this.slip) return;
+    this.slip = slip;
     this.last.copy(eye);
-    for (const r of this.rings) r.select(eye, detail);
+    // a little more than is in view, so small turns need nothing new
+    wide.position.copy(eye);
+    wide.quaternion.copy(camera.quaternion);
+    wide.fov = Math.min(150, camera.fov + 16);
+    wide.aspect = camera.aspect;
+    wide.near = 0.1;
+    wide.far = 1e6;
+    wide.updateProjectionMatrix();
+    wide.updateMatrixWorld();
+    this.view.setFromProjectionMatrix(this.clip.multiplyMatrices(wide.projectionMatrix, wide.matrixWorldInverse));
+    // the near rings also throw shadows into the view from outside it
+    this.rings.forEach((r, i) => r.select(eye, slip, i < 2 ? null : this.view));
   }
 
   /** Is the way toward d open, ground only? */

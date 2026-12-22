@@ -112,7 +112,7 @@ export class Source {
 }
 
 /** The shared close-up layers (viewer/public/detail), cut from their sheets into array textures. */
-export async function detailLayers(src: Source): Promise<{ albedo: THREE.DataArrayTexture; relief: THREE.DataArrayTexture }> {
+export async function detailLayers(src: Source): Promise<{ albedo: THREE.DataArrayTexture; relief: THREE.DataArrayTexture; crag: THREE.Texture }> {
   const cut = async (name: string) => {
     const bmp = await src.bitmap(name);
     const N = 512, cols = bmp.width / N, rows = bmp.height / N;
@@ -130,6 +130,8 @@ export async function detailLayers(src: Source): Promise<{ albedo: THREE.DataArr
     t.needsUpdate = true;
     return t;
   };
-  const [albedo, relief] = await Promise.all([cut('detail/albedo.webp'), cut('detail/relief.webp')]);
-  return { albedo, relief };
+  const [albedo, relief, crag] = await Promise.all([cut('detail/albedo.webp'), cut('detail/relief.webp'), src.texture('detail/crag.webp', false)]);
+  crag.wrapS = crag.wrapT = THREE.RepeatWrapping;
+  crag.needsUpdate = true;
+  return { albedo, relief, crag };
 }

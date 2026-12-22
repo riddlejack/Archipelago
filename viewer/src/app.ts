@@ -178,13 +178,13 @@ export class App {
   }
 
   prepare(c: THREE.PerspectiveCamera): void {
-    this.terrain.update(c.position);
+    this.terrain.update(c);
     this.sky.update(c);
     this.trees.update(c, true);
   }
 
   draw(): void {
-    this.terrain.update(this.camera.position);
+    this.terrain.update(this.camera, this.photo.fade.value > 0 || !this.show || this.show.rig.mode === 'stand' ? undefined : 0.0022);
     this.sky.update(this.camera);
     this.trees.update(this.camera);
     this.photo.update(this.camera);
