@@ -18,7 +18,7 @@ type N = any;
 const PLOT = 16, FACTS = 6; // metres along a sown square; numbers a plant: x y z height spin width
 /** The share of a plant's sprays each level draws, and how far (in its own heights) before it starts to thin. */
 const SHARES = [1, 0.42, 0.15, 0.06], WHOLE = 4.2, FALL = 0.95;
-const BUDGET = 340000; // triangles all of them may take; past it every plant thins sooner
+const BUDGET = 300000; // triangles all of them may take; past it every plant thins sooner
 const CLEAR = 1.2; // metres left open where the photographer stood
 
 interface Kind {
@@ -283,6 +283,7 @@ export class Plants {
     const add = (name: string, n: number) => { if (n) { by[name] = Math.round(n); draws++; triangles += n; } };
     if (this.ground) {
       this.sward.tiles.forEach((t, i) => add(`tiles${i}`, t.triangles));
+      add('turf', this.sward.turf.triangles);
       for (const [k, K] of this.kinds.entries()) K.levels.forEach((l, i) => add(`${K.form}${k}.${i} x${l.n}`, (l.n * l.geo.index!.count) / 3));
     }
     return { draws, triangles: Math.round(triangles), by };

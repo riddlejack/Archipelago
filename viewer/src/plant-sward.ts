@@ -9,6 +9,7 @@ import type { PlantsDoc } from './load';
 import { mulberry, noiseTexture } from './noise';
 import { BED, FOREST, GRAVEL, GRASS, MOWN, PlantGround, ROCK, SAND, SCRUB, SOIL } from './plant-ground';
 import type { Sky } from './sky';
+import { Turf } from './plant-turf';
 import { sampleLayer, type Layers } from './terrain';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -19,7 +20,7 @@ interface Ring { size: number; per: number; rows: number[]; band: [number, numbe
 const FULL = 1100; // blades a square metre where the sward is whole
 const GRASSES: Ring[] = [
   { size: 2, per: FULL, rows: [0, 0.42, 0.8, 1], band: [-2, -1, 3, 6.2], face: 0.3 },
-  { size: 4, per: 150, rows: [0, 0.55, 1], band: [3, 6.2, 16, 27], face: 0.8 },
+  { size: 4, per: 132, rows: [0, 0.55, 1], band: [3, 6.2, 16, 27], face: 0.8 },
   { size: 16, per: 20, rows: [0, 1], band: [16, 27, 75, 120], face: 1 },
 ];
 const STONES: Ring[] = [
@@ -229,7 +230,8 @@ function grassMaterial(ring: Ring, S: Shared): THREE.MeshStandardNodeMaterial {
     const seed = step(r.w, B.y.mul(mix(float(0.4), float(1.8), n2.r))).toVar();
     const wide = A.z.mul((FULL / ring.per) ** 0.62).mul(mix(float(0.7), float(1.3), r.z)).mul(mix(float(1), float(0.62), seed)).min(dist.div(S.px).mul(3.5).add(A.z.mul(1.3))).toVar();
     const widen = max(1, float(MIN_PX).div(max(wide.mul(S.px).div(dist), 0.02))).toVar();
-    const keep = dens.mul(share(ring, dist)).div(widen);
+    // short grass further off is the mat's business (plant-turf.ts)
+    const keep = dens.mul(share(ring, dist)).div(widen).mul(oneMinus(step(A.x, 0.13).mul(smoothstep(7, 16, dist))));
     const shown = clamp(keep.sub(rank).div(0.08), 0, 1).toVar();
 
     const tall = A.x.mul(mix(mix(float(0.6), float(0.32), A.w), float(1.25), mix(r.x, r.x.mul(h.x.mul(0.6).add(0.55)), A.w))).mul(mix(mix(float(0.65), float(1.35), n1.g), float(1), even)).mul(lush.mul(0.45).add(1)).mul(seed.mul(0.45).add(1)).mul(shown.sqrt()).toVar();
@@ -254,7 +256,7 @@ function grassMaterial(ring: Ring, S: Shared): THREE.MeshStandardNodeMaterial {
 
     // colour: the ground's own, dark at the foot and pale at the tip, some of it straw
     const under = ground.colourNode(root2).toVar(), lum = dot(under, vec3(0.3, 0.6, 0.1)).toVar();
-    const green = vec3(0.62, 1.12, 0.30).mul(min(lum, 0.12)), straw = vec3(1.62, 1.20, 0.62).mul(lum.mul(1.15));
+    const green = vec3(0.64, 1.02, 0.26).mul(min(lum, 0.12)), straw = vec3(1.62, 1.20, 0.62).mul(min(lum, mix(float(1), float(0.13), step(A.x, 0.13))).mul(1.15));
     const own = mix(under, green, max(C.x, lush.mul(0.55)).mul(oneMinus(smoothstep(4, 18, dist).mul(even.mul(0.85))))).toVar();
     const vivid = max(mix(vec3(lum), own, 1.25), vec3(0.004));
     const isDry = smoothstep(0.12, -0.12, mix(r.w, h.y, A.w.mul(0.5)).sub(B.z.mul(mix(float(0.5), float(1.5), n1.b)).mul(oneMinus(lush.mul(0.75)))));
@@ -273,7 +275,7 @@ function grassMaterial(ring: Ring, S: Shared): THREE.MeshStandardNodeMaterial {
   const f = thin(sky, S.eye, vNor, vUp, vCol.mul(split), oneMinus(vT.z.mul(0.45)), mix(float(0.35), float(0.8), vT.y), float(1));
   m.colorNode = vec4(f.col, 1);
   m.normalNode = transformNormalToView(f.normal);
-  m.roughnessNode = mix(float(0.55), float(0.92), max(vT.y, vT.z));
+  m.roughnessNode = mix(float(0.74), float(0.92), max(vT.y, vT.z));
   m.metalnessNode = float(0);
   m.aoNode = mix(float(0.4), float(1), max(vT.x, vT.y.mul(0.6)));
   return m;
@@ -318,6 +320,7 @@ function pebbleMaterial(ring: Ring, S: Shared, L: Layers): THREE.MeshStandardNod
 export class Sward {
   readonly group = new THREE.Group();
   readonly tiles: Tiles[] = [];
+  readonly turf: Turf;
   private readonly ball = new THREE.Sphere();
 
   constructor(d: PlantsDoc, readonly S: Shared, layers: Layers) {
@@ -338,6 +341,8 @@ export class Sward {
       return a;
     };
     void d;
+    this.turf = new Turf(S);
+    this.group.add(this.turf.mesh);
     for (const r of [...GRASSES, ...STONES]) {
       const a = has(r.size, !!r.stone), t = new Tiles(r, a, Math.sqrt(a.length), r.stone ? pebbleMaterial(r, S, layers) : grassMaterial(r, S), r.stone ? pebbles(r) : blades(r));
       this.tiles.push(t);
@@ -346,6 +351,7 @@ export class Sward {
   }
 
   select(eye: THREE.Vector3, view: THREE.Frustum): void {
+    this.turf.update(eye);
     for (const t of this.tiles) t.select(eye, view, this.ball, this.S.ground);
   }
 }
