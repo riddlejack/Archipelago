@@ -126,7 +126,7 @@ export class Street {
       this.cars.update(camera, time);
     }
     if (this.people) {
-      this.crowd(e, a);
+      this.crowd(camera, a);
       this.people.set(this.shownPeople);
       this.people.update(camera, time);
     }
@@ -147,11 +147,17 @@ export class Street {
   }
 
   /** People go in ones, twos and small groups: two abreast where there is room, one behind the other where there is not. */
-  private crowd(e: THREE.Vector3, a: number): void {
-    const out = this.shownPeople, pool = this.walking, near = this.near, T = this.terrain;
+  private crowd(camera: THREE.PerspectiveCamera, a: number): void {
+    const e = camera.position, out = this.shownPeople, pool = this.walking, near = this.near, T = this.terrain;
     near.length = out.length = 0;
-    for (const w of this.walkers.list) { const d = (w.x - e.x) ** 2 + (w.z - e.z) ** 2; if (d < FOOT_REACH ** 2) near.push({ d, o: w }); }
-    for (const w of this.walkers.standing) { const d = (w.x - e.x) ** 2 + (w.z - e.z) ** 2; if (d < FOOT_REACH ** 2) near.push({ d, o: w }); }
+    // in a crowd, those behind the camera's back are the first to be left out
+    const [bx, , bz] = camera.matrixWorld.elements.slice(8, 11);
+    const see = (w: { x: number; z: number }): void => {
+      const dx = w.x - e.x, dz = w.z - e.z, d = dx * dx + dz * dz;
+      if (d < FOOT_REACH ** 2) near.push({ d: d > 400 && dx * bx + dz * bz > 0 ? d * 9 : d, o: w });
+    };
+    this.walkers.list.forEach(see);
+    this.walkers.standing.forEach(see);
     near.sort((p, q) => p.d - q.d);
     const put = (x: number, z: number, yaw: number, speed: number, phase: number, seed: number, pace: number): void => {
       const o = (pool[out.length] ??= { x: 0, y: 0, z: 0, yaw: 0, speed: 0, phase: 0, seed: 0 }) as PersonAt & { pace?: number };

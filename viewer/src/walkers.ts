@@ -19,7 +19,7 @@ export class Walkers {
   private rolls = 0;
   private readonly p: At = { x: 0, z: 0, dx: 0, dz: 0 };
 
-  constructor(readonly walks: Walks, readonly roads: Roads, private readonly traffic: Traffic, ground: Ground, hour: number, most = 1500) {
+  constructor(readonly walks: Walks, readonly roads: Roads, private readonly traffic: Traffic, ground: Ground, hour: number, most = 3000) {
     const all = walks.walks, sum: number[] = [], h = byHour(HOURS, hour);
     this.on = all.map(() => []);
     let total = 0;
@@ -34,7 +34,7 @@ export class Walkers {
       if (w.over.some((o) => s > o.s0 - 0.5 && s < o.s1 + 0.5)) continue;
       const size = g < 0.68 ? 1 : g < 0.92 ? 2 : g < 0.98 ? 3 : 4;
       const side = this.roads.left ? -1 : 1, slow = w.c === 'path' || w.busy < 0.6 ? 0.9 : 1;
-      const k: Walker = { id: i, size, walk: w, dir: u < 0.5 ? 1 : -1, s, lat: 0, keep: side * (hash(i, 35) * 1.3 - 0.3), pace: (1.05 + hash(i, 36) * 0.5 - (size - 1) * 0.06) * slow, v: 0, came: hash(i, 37) * 40, cross: null, stand: 0.4 + hash(i, 38) * 1.5,
+      const k: Walker = { id: i, size, walk: w, dir: u < 0.5 ? 1 : -1, s, lat: 0, keep: side * (hash(i, 35) * 1.3 - 0.3), pace: (1.05 + hash(i, 36) * 0.5 - (size - 1) * 0.06) * slow, v: 0, came: hash(i, 37) * 40, cross: null, stand: 1 + hash(i, 38) * 1.3,
         x: 0, z: 0, yaw: 0, ox: 0, oz: 0, oyaw: 0 };
       k.v = k.pace;
       k.lat = k.keep * w.half;
@@ -55,18 +55,19 @@ export class Walkers {
     };
     this.roads.doc.things.forEach(([k, x, , z], i) => {
       if (k !== 'stop' && k !== 'bench') return;
-      const town = Math.min(1, this.walks.built.density(x, z) / 0.3), n = Math.round((k === 'stop' ? 5 : 1.3) * hash(i, 41) * h * (0.3 + town));
+      const town = Math.min(1, this.walks.built.density(x, z) / 0.3), n = Math.round((k === 'stop' ? 5 : 0.8) * hash(i, 41) * h * (0.3 + town));
       const r = this.roads.beside(x, z, 14);
       for (let j = 0; j < n; j++) {
         if (k === 'stop' && r) {
-          const off = r.road.w / 2 + 0.9 + hash(i * 9 + j, 42) * 1.1, s = r.s + (hash(i * 9 + j, 43) - 0.5) * 6;
+          // a row under the shelter's roof, in front of its bench, and past its ends when it is full
+          const row = (j - (n - 1) / 2) * 0.85 + (hash(i * 9 + j, 43) - 0.5) * 0.3, off = r.road.w / 2 + 0.8 + hash(i * 9 + j, 42) * 0.5, s = r.s + row + (Math.abs(row) > 1.45 ? Math.sign(row) * 0.7 : 0);
           along(r.road.line, s, this.p);
           put(this.p.x - this.p.dz * off * r.side, this.p.z + this.p.dx * off * r.side, Math.atan2(this.p.dz * r.side, -this.p.dx * r.side) + (hash(i * 9 + j, 44) - 0.5) * 1.6, 5000 + i * 9 + j);
         } else if (k === 'bench') put(x + (hash(i * 9 + j, 42) - 0.5) * 2.2, z + (hash(i * 9 + j, 43) - 0.5) * 2.2, hash(i * 9 + j, 44) * 6.28, 5000 + i * 9 + j);
       }
     });
     for (const w of this.walks.walks) {
-      const at = along(w, w.len / 2, this.p), shops = this.walks.built.shops(at.x, at.z), n = Math.floor((w.len / 100) * w.busy * h * 0.12 * (0.5 + shops) + hash(w.id, 45));
+      const at = along(w, w.len / 2, this.p), shops = this.walks.built.shops(at.x, at.z), n = Math.floor((w.len / 100) * w.busy * h * 0.06 * (0.5 + shops) + hash(w.id, 45));
       if (w.len < 9 || w.over.length || w.busy < 1) continue;
       for (let i = 0; i < n; i++) {
         const s = 2 + hash(w.id * 31 + i, 46) * (w.len - 4), side = hash(w.id * 31 + i, 47) < 0.5 ? 1 : -1, a = hash(w.id * 31 + i, 48) * 6.28, two = hash(w.id * 31 + i, 49) < 0.6;

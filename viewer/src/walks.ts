@@ -23,7 +23,7 @@ export class Walks {
 
   constructor(doc: WorldDoc, roads: Roads, ground: Ground, readonly built: Built) {
     const src = doc.streets.filter((s) => FOOT.has(s.c));
-    const lines = src.map((s) => { const q: number[] = []; for (let i = 0; i < s.p.length; i += 3) q.push(s.p[i], s.p[i + 2]); return q; }), names = src.map((s) => s.c), room = new Map<number, number>();
+    const lines = src.map((s) => { const q: number[] = []; for (let i = 0; i < s.p.length; i += 3) q.push(s.p[i], s.p[i + 2]); return q; }), names = src.map((s) => s.c), halves = new Map<number, number>();
 
     // a footway drawn closer to the road's middle than its kerb is moved out to the pavement; what crosses the road is not
     const p0: At = { x: 0, z: 0, dx: 0, dz: 0 };
@@ -60,7 +60,7 @@ export class Walks {
       const s0 = Math.max(0.5, na.cut), s1 = r.line.len - Math.max(0.5, nb.cut);
       if (s1 - s0 < 6) continue;
       // a lane too narrow for pavements is walked down the middle
-      const lane = r.walls < 1.9, strip = [r.w / 2 + 0.25, Math.min(r.walls - 0.3, r.w / 2 + 2.35)];
+      const lane = r.walls < 1.9, room = Math.min(r.walls - 0.3, r.w / 2 + 2.5), strip = [Math.min(r.w / 2 + 0.85, r.w / 2 + 0.25 + Math.max(0, room - r.w / 2 - 0.25) * 0.3), room];
       if (lane && side < 0) continue;
       const p = beside(r.line, s0, s1, lane ? 0 : (side * (strip[0] + strip[1])) / 2);
       let has = 0, paved = 0, clear = 0, n = 0;
@@ -81,7 +81,7 @@ export class Walks {
       const q: number[] = [];
       for (let i = 0; i < p.n; i += 3) q.push(p.x[i], p.z[i]);
       q.push(p.x[p.n - 1], p.z[p.n - 1]);
-      room.set(lines.length, lane ? 0.4 : Math.max(0.05, Math.min(0.8, (strip[1] - strip[0]) / 2 - 0.15)));
+      halves.set(lines.length, lane ? 0.4 : Math.max(0.05, Math.min(0.8, (strip[1] - strip[0]) / 2 - 0.15)));
       lines.push(q);
       names.push('pavement');
       for (const e of lane ? [1, -1] : [side]) {
@@ -120,7 +120,7 @@ export class Walks {
     this.corners = nodes.map((n) => ({ x: n.x, z: n.z, walks: [] }));
     for (const s of strands) {
       if (lengthOf(s.p) < 0.3) continue;
-      const c = names[s.from], path = pathOf(s.p, 1), w: Walk = { ...path, id: this.walks.length, a: s.a, b: s.b, c, half: room.get(s.from) ?? HALF[c] ?? 0.7, busy: 0, over: [] };
+      const c = names[s.from], path = pathOf(s.p, 1), w: Walk = { ...path, id: this.walks.length, a: s.a, b: s.b, c, half: halves.get(s.from) ?? HALF[c] ?? 0.7, busy: 0, over: [] };
       this.walks.push(w);
       this.corners[s.a].walks.push(w);
       this.corners[s.b].walks.push(w);
