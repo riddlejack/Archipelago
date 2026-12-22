@@ -5,10 +5,10 @@ import type { SpotDoc } from './folk';
 import type { PersonAt } from './people';
 import type { Doable } from './person-gait';
 import { hash } from './roads';
-import { BRIGHT, Cast, lengthOf, pick, smooth, turnBy, wrap, type Hands, type Party } from './life-cast';
-import type { GearName } from './life-props';
-import { Area } from './life-site';
-import type { Ctx } from './life-lay';
+import { BRIGHT, Cast, lengthOf, pick, smooth, turnBy, wrap, type Hands, type Party } from './doings-cast';
+import type { GearName } from './doings-props';
+import { Area } from './doings-site';
+import type { Ctx } from './doings-lay';
 
 const DT = 0.1, TAU = Math.PI * 2, F = 6, clamp = (x: number, a: number, b: number): number => Math.max(a, Math.min(b, x));
 

@@ -6,10 +6,10 @@ import type { PersonAt } from './people';
 import { BONE } from './person-rig';
 import { cycleOf, type Doable } from './person-gait';
 import { along, hash, pathOf, type At, type Path } from './roads';
-import { BRIGHT, Cast, PALE, live, pick, smooth, steady, turnBy, wrap, type Party, type Role } from './life-cast';
-import type { GearName } from './life-props';
-import { Area, pieces, type Site } from './life-site';
-import type { Ctx } from './life-lay';
+import { BRIGHT, Cast, PALE, live, pick, smooth, steady, turnBy, wrap, type Party, type Role } from './doings-cast';
+import type { GearName } from './doings-props';
+import { Area, pieces, type Site } from './doings-site';
+import type { Ctx } from './doings-lay';
 
 const TAU = Math.PI * 2, clamp = (x: number, a: number, b: number): number => Math.max(a, Math.min(b, x));
 const need = (c: Ctx, ...n: GearName[]): void => n.forEach((k) => c.things.need(k));
@@ -170,7 +170,7 @@ function journey(c: Ctx, L: Line, trip: Trip, mates: Trip[], keep: number, left:
 }
 const Q = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), LL = new THREE.Vector3(), MM = new THREE.Vector3(), BASIS = new THREE.Matrix4();
 /** A kayak's paddle through both hands, the blade that is lower facing back. */
-function oar(H: import('./life-cast').Hands, p: PersonAt, hue: number): void {
+function oar(H: import('./doings-cast').Hands, p: PersonAt, hue: number): void {
   const l = H.grip(p, 0, LL), r = H.grip(p, 1), x = MM.copy(l).sub(r).normalize(), z = H.to.set(Math.sin(p.yaw), 0, Math.cos(p.yaw)); z.addScaledVector(x, -z.dot(x)).normalize();
   H.things.put('oar', (l.x + r.x) / 2, (l.y + r.y) / 2, (l.z + r.z) / 2, Q.setFromRotationMatrix(BASIS.makeBasis(x, UPP.crossVectors(z, x), z)), hue, undefined, H.people.scale(p));
 }

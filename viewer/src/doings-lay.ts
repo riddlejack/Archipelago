@@ -5,10 +5,10 @@ import type { FolkDoc, SpotDoc } from './folk';
 import type { People, PersonAt } from './people';
 import type { Doable } from './person-gait';
 import { hash } from './roads';
-import { BRIGHT, Cast, PALE, QUIET, live, pick, sit, smooth, steady, turnBy, type Hands, type Party, type Role } from './life-cast';
-import type { Things } from './life-gear';
-import type { GearName } from './life-props';
-import { Area, facing, type Site } from './life-site';
+import { BRIGHT, Cast, PALE, QUIET, live, pick, sit, smooth, steady, turnBy, type Hands, type Party, type Role } from './doings-cast';
+import type { Things } from './doings-gear';
+import type { GearName } from './doings-props';
+import { Area, facing, type Site } from './doings-site';
 
 export interface Ctx { site: Site; people: People; things: Things; folk: FolkDoc; cc: string; /** which way the sun is, 0 faces +z */ sun: number }
 type XZY = [x: number, z: number, yaw: number];

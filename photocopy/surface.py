@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+import shapely
 from scipy import ndimage
 
 from .raster import Grid
@@ -29,6 +30,9 @@ LAND_USE = {
 
 ROAD_WIDTH = {"motorway": 15, "trunk": 13, "primary": 12, "secondary": 10.5, "tertiary": 9, "residential": 8, "living_street": 6, "unclassified": 6, "service": 4.5,
               "pedestrian": 6, "track": 3, "footway": 2, "path": 1.4, "cycleway": 2.4, "bridleway": 2, "steps": 2.2, "unknown": 5}
+# streets laid out for parked cars on both sides and two lanes between
+WIDE = {"residential": 11, "tertiary": 13, "secondary": 15, "primary": 17, "unclassified": 8}
+WIDE_LANDS = {"US", "CA", "AU", "NZ", "MX", "AR", "UY", "PY", "ZA"}
 CARRIAGE = {"motorway", "trunk", "primary", "secondary", "tertiary", "residential", "living_street", "unclassified", "service", "unknown"}
 SURFACE = {"paved": ASPHALT, "paving_stones": PAVING, "unpaved": GRAVEL, "gravel": GRAVEL, "dirt": SOIL}
 
@@ -62,10 +66,64 @@ def freezing(lat: float, month: int, elevation: np.ndarray) -> np.ndarray:
 
 def width_of(seg) -> float:
     p = seg.props
+    if p.get("fits"):
+        return p["fits"]
     for r in p.get("width_rules") or []:
         if r.get("value"):
             return float(min(r["value"], 40))
-    return ROAD_WIDTH.get(p.get("class"), 4)
+    w = ROAD_WIDTH.get(p.get("class"), 4)
+    return min(w, 5.5) if p.get("country") and p.get("class") in ("residential", "unclassified", "living_street") else w
+
+
+def country(grid: Grid, wc: np.ndarray | None, over: dict) -> None:
+    """Mark the roads that run through open country (`country` in their properties): narrower, and seldom kerbed."""
+    if wc is None:
+        return
+    built = ndimage.gaussian_filter((wc == 50).astype(np.float32), 50 / grid.cell)
+    for s in over.get("segment", []):
+        q = s.geom.interpolate(.5, normalized=True) if s.geom.geom_type == "LineString" else s.geom.centroid
+        j, i = (int(np.clip(np.rint(float(a)), 0, grid.n - 1)) for a in grid.rc(q.x, q.y))
+        s.props["country"] = bool(built[j, i] < .12)
+
+
+def _surfaces(seg) -> list[tuple]:
+    """A road in pieces of one surface each: (line, material or None where nobody has said)."""
+    from shapely.ops import substring
+    said, line = [r for r in seg.props.get("road_surface") or [] if r.get("value") in SURFACE], seg.geom
+    if not said or line.geom_type != "LineString" or any(not r.get("between") for r in said):
+        return [(line, SURFACE[said[0]["value"]] if said else None)]
+    out, at = [], 0.0
+    for r in sorted(said, key=lambda r: r["between"][0] or 0):
+        a, b = r["between"][0] or 0, r["between"][1] or 1
+        if a > at + 1e-3:
+            out.append((substring(line, at, a, normalized=True), None))
+        out.append((substring(line, a, b, normalized=True), SURFACE[r["value"]]))
+        at = max(at, b)
+    if at < 1 - 1e-3:
+        out.append((substring(line, at, 1, normalized=True), None))
+    return out
+
+
+def fit_roads(segments, buildings, cc: str | None) -> None:
+    """Settle how wide each road is, once for everything that asks: as mapped, else as this country builds them, and never
+    wider than the houses on either side leave room for."""
+    roads = [s for s in segments if s.props.get("subtype") == "road" and s.props.get("class") in CARRIAGE and s.geom.length > 1]
+    walls = [q for f in buildings if not f.props.get("is_underground") and f.geom.area > 25 for q in getattr(f.geom, "geoms", [f.geom])]
+    tree = shapely.STRtree(walls) if walls else None
+    for s in roads:
+        p, c = s.props, s.props["class"]
+        p.pop("fits", None)
+        wide = width_of(s)
+        told = any(r.get("value") for r in p.get("width_rules") or [])
+        if not told and cc in WIDE_LANDS and c in WIDE and not raised(s):
+            wide = min(WIDE[c], 9.5) if one_way(s) else WIDE[c]
+        if tree is not None and not raised(s):
+            at = shapely.points([s.geom.interpolate(d).coords[0][:2] for d in np.arange(min(6, s.geom.length / 2), s.geom.length, 9)])
+            i, d = tree.query_nearest(at, max_distance=20, return_distance=True, all_matches=False)
+            # a corner or a gatehouse may stand in the way at one spot; a tenth of the street may not
+            if len(d) > .35 * len(at):
+                wide = min(wide, max(2.8, 2 * float(np.quantile(np.concatenate([d, np.full(len(at) - len(d), 20.0)]), .1)) - 2.2))
+        p["fits"] = round(float(wide), 2)
 
 
 def one_way(seg) -> int:
@@ -106,6 +164,69 @@ def yards(grid: Grid, k: np.ndarray, town: np.ndarray, slope: np.ndarray, over: 
     return np.where(town & ~paved, yard, k).astype(np.uint8)
 
 
+def _roads(grid: Grid, k: np.ndarray, wc: np.ndarray | None, over: dict) -> np.ndarray:
+    """Roads and paths as they lie: an edge that crumbles, stones thrown to the side, and on a track grass between the wheels."""
+    fine = grid.cell <= 1
+    town = fine and wc is not None and (wc == 50).mean() > 0.2
+    roads, sides, middles = [], [], []
+    for s in over.get("segment", []):
+        c, w, wild = s.props.get("class"), width_of(s), s.props.get("country", False)
+        if s.props.get("subtype") != "road" or raised(s) or c is None:
+            continue
+        pieces = _surfaces(s)
+        for line, surf in pieces:
+            if c in CARRIAGE or c == "cycleway":
+                # a drive to a farm that nobody has said is sealed is not, nor is the rest of a road that is said to be in part
+                m = surf if surf is not None else GRAVEL if wild and (c in ("service", "unknown") or len(pieces) > 1) else ASPHALT
+                rank = 2 + w / 100
+            elif c in ("track", "path", "bridleway"):
+                m, rank = surf if surf not in (None, ASPHALT) else GRAVEL, 1
+            else:
+                m, rank = surf if surf not in (None, ASPHALT) else PAVING, 1
+            if town and c in ("primary", "secondary", "tertiary", "residential", "unclassified", "living_street"):
+                roads.append((0, line.buffer(w / 2 + 2.4), PAVING + 1))
+            if w >= grid.cell * 0.8 or fine:
+                roads.append((rank, line.buffer(w / 2, cap_style="flat"), m + 1))
+            if fine and wild and m == ASPHALT and c in CARRIAGE:
+                sides.append((line.buffer(w / 2 + 1.5, cap_style="flat"), 1))
+            if fine and wild and m in (GRAVEL, SOIL) and c != "path" and w < 6:
+                middles.append((line.buffer(.42, cap_style="flat"), 1))
+    roads.sort(key=lambda t: t[0])
+    r = rasterize([(g, m) for _, g, m in roads], grid)
+    if fine and r.any():
+        rng = np.random.default_rng(4)
+        noise = lambda metres: (lambda a: a / max(float(a.std()), 1e-6))(ndimage.gaussian_filter(rng.standard_normal(k.shape).astype(np.float32), metres / grid.cell))
+        # worn at the edge by as much as half a metre; stone laid by a mason stays put
+        at = np.indices(k.shape, np.float32)
+        amp = np.where(ndimage.maximum_filter(r, 5) == PAVING + 1, .06, .24) / grid.cell
+        at[0] += noise(1.3) * amp
+        at[1] += noise(1.3) * amp
+        r = ndimage.map_coordinates(r, at, order=0, mode="nearest")
+        near = noise(2.2)
+        if sides:
+            k = np.where((rasterize(sides, grid) > 0) & (near > -.25) & ~np.isin(k, (PAVING, SAND, ROCK, SNOW)), GRAVEL, k)
+        out = np.where(r > 0, r - 1, k)
+        if middles:
+            keep = np.isin(k, (GRASS, FIELD, SCRUB, FOREST, SOIL))
+            out = np.where((rasterize(middles, grid) > 0) & (near > -.1) & keep & np.isin(r, (GRAVEL + 1, SOIL + 1)), np.where(k == SOIL, SOIL, GRASS), out)
+        return out.astype(np.uint8)
+    return np.where(r > 0, r - 1, k).astype(np.uint8)
+
+
+def beach(sat: np.ndarray, sand: np.ndarray) -> np.ndarray:
+    """Sand by the sea in one colour, its own. A satellite takes red, green and blue a moment apart, and waves move in between:
+    where surf came near, the beach is left with the fringes of a rainbow."""
+    lum = sat.mean(-1)
+    dry = sand & (sat[..., 0] > 1.15 * sat[..., 1]) & (sat[..., 1] > 1.1 * sat[..., 2])
+    if dry.sum() < 40:
+        dry = sand & (sat[..., 0] > sat[..., 1]) & (sat[..., 1] > sat[..., 2])
+    if dry.sum() < 40:
+        return sat
+    own = np.median(sat[dry], 0)
+    k = np.clip(lum / own.mean(), 0.8, 1.2)[..., None] ** 0.6
+    return np.where(sand[..., None], own * k, sat).astype(np.float32)
+
+
 def classify(grid: Grid, wc: np.ndarray | None, slope: np.ndarray, over: dict, sat: np.ndarray | None = None) -> np.ndarray:
     """The material of every cell: land cover, then land use, then roads and paths, then what is too steep to hold soil."""
     k = np.full((grid.n, grid.n), GRASS, np.uint8)
@@ -131,28 +252,7 @@ def classify(grid: Grid, wc: np.ndarray | None, slope: np.ndarray, over: dict, s
     holds = np.where(wc == 10, 60, 43) if wc is not None else 43
     k[natural & (slope > np.tan(np.radians(holds + 4 * wob)))] = ROCK
     if grid.cell <= 8:
-        roads = []
-        town = wc is not None and (wc == 50).mean() > 0.2 and grid.cell <= 1
-        for s in over.get("segment", []):
-            c = s.props.get("class")
-            if s.props.get("subtype") != "road" or raised(s) or c is None:
-                continue
-            surf = next((SURFACE[r["value"]] for r in s.props.get("road_surface") or [] if r.get("value") in SURFACE), None)
-            w = width_of(s)
-            if c in CARRIAGE or c == "cycleway":
-                m = surf if surf is not None else ASPHALT
-                rank = 2 + w / 100
-            elif c in ("track", "path", "bridleway"):
-                m, rank = surf if surf not in (None, ASPHALT) else GRAVEL, 1
-            else:
-                m, rank = surf if surf not in (None, ASPHALT) else PAVING, 1
-            if town and c in ("primary", "secondary", "tertiary", "residential", "unclassified", "living_street"):
-                roads.append((0, s.geom.buffer(w / 2 + 2.4), PAVING + 1))
-            if w >= grid.cell * 0.8 or grid.cell <= 1:
-                roads.append((rank, s.geom.buffer(w / 2, cap_style="flat"), m + 1))
-        roads.sort(key=lambda t: t[0])
-        r = rasterize([(g, m) for _, g, m in roads], grid)
-        k = np.where(r > 0, r - 1, k).astype(np.uint8)
+        k = _roads(grid, k, wc, over)
     return k
 
 
@@ -186,7 +286,9 @@ def colour(grid: Grid, k: np.ndarray, sat: np.ndarray | None, detail: np.ndarray
             if built and grid.cell < 8:
                 base[m] = mean
             else:  # nature varies: keep the satellite's own variation
-                local = sat[m] / np.maximum(lum_s[m].mean(), 1e-3) * (mean @ np.array([.3, .6, .1]))
+                rel = lum_s[m] / np.maximum(lum_s[m].mean(), 1e-3)
+                lift = np.where(rel < .62, .62 - (.62 - rel) * .3, rel) / np.maximum(rel, 1e-3)  # a cliff's shadow, the morning it was seen, is not the colour of the ground
+                local = (sat[m] * lift[:, None]) / np.maximum(lum_s[m].mean(), 1e-3) * (mean @ np.array([.3, .6, .1]))
                 base[m] = mean * 0.25 + local * 0.75 if not built else mean * .5 + sat[m] * .5
     if aerial is not None:
         # aerial photographs are display-referred: undo the curve, then fit their blur to the base's

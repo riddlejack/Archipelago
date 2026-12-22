@@ -5,6 +5,7 @@
 // (https://github.com/mrdoob/slop-newyork), MIT License, Copyright (c) 2026 Mr.doob.
 import * as THREE from 'three/webgpu';
 import {
+  positionWorld,
   Fn, If, abs, attribute, cameraPosition, clamp, cos, dot, float, floor, fract, length, max, min, mix, normalize, oneMinus, property, reflect, select, sin, smoothstep, sqrt, step,
   texture, transformNormalToView, uniform, varying, vec2, vec3, vec4, renderGroup,
 } from './nodes';
@@ -12,6 +13,7 @@ import { PART, type Level, type Shape } from './cars-body';
 import { SHEET, TRIM_SHEET, wheelsFor, type PlateStyle, type Region, type Sheet } from './cars-paint';
 import { noiseTexture } from './noise';
 import type { Sky } from './sky';
+import { lampLight } from './lamplight';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -228,7 +230,7 @@ export function carMaterial(sh: Shape, sheet: Sheet, k: Shared, level: Level): T
       .add(sign.mul(isSign).mul(lamps).mul(dark.mul(0.9).add(0.1)))
       .add(s.bus ? seen.rgb.mul(vec3(1, 0.94, 0.82)).mul(glass).mul(on).mul(5) : vec3(0))
       .add(route.mul(lamps).mul(dark.mul(1.2).add(1.2)))
-      .mul(k.unit));
+      .mul(k.unit).add(col.mul(oneMinus(metal.mul(0.5))).mul(oneMinus(glass)).mul(lampLight(positionWorld, p.y)).mul(n.y.mul(0.35).add(0.65))));
     pR.assign(rough);
     pM.assign(metal);
     pK.assign(coat);

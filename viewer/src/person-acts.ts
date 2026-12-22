@@ -660,7 +660,7 @@ const PLAY = {
 
 // ------------------------------------------------------------------------------------------------ in and on the water, on wheels and snow
 
-/** How far above the ground a saddle is, and where a bicycle's bars and cranks are (life-props.ts draws them there). */
+/** How far above the ground a saddle is, and where a bicycle's bars and cranks are (doings-props.ts draws them there). */
 export const BIKE = { saddle: 0.93, saddleZ: -0.22, crankY: 0.285, crankZ: -0.06, crank: 0.17, barY: 1.02, barZ: 0.27, barX: 0.265, raceY: 0.90, raceZ: 0.41, raceX: 0.20, wheel: 0.335, axle: 0.52, /** metres a turn of the pedals takes it */ gear: 4.6 };
 const BOARD = 0.10; // a board's top above the water
 

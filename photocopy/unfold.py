@@ -187,12 +187,20 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
         else:
             got = rough
         surveyed = False
+        # from a clifftop or a tower the level at one's feet is not the ground in the picture; the land far below is, and there a few metres are nothing
+        deep = ~above & (survey > 1 / 1500) & (survey < 1 / 40)
+        if deep.mean() > 0.15:
+            k = float(np.median(survey[deep] / np.maximum(d[deep], 1e-6)))
+            fair = float((np.abs(d[deep] * k / survey[deep] - 1) < 0.25).mean())
+            if fair > 0.45:
+                got, floor = (k, fair), survey
+                log(f"  measured by the land below: {fair:.0%} of it lies as the network reads it")
     # what the place says is far, and the network finds no nearer than that, is seen past whatever the distances come to
     hills = ~above & (survey > 0) & (survey < 1 / 600)
     past = above | (d < 1.25 * np.percentile(d[hills], 35)) if hills.mean() > 0.01 else above
     if got is None or got[1] < 0.11:
         log("  the photo stays flat: too little ground in it to measure by")
-        return dict(near=None, lies=None, share=0.0, free=np.where(past, 0, 1.0).astype(np.float32), above=open_, camera=c, survey=survey)
+        return dict(near=None, lies=None, share=0.0, free=np.where(past, 0, 1.0).astype(np.float32), above=open_, camera=c, survey=survey, land=survey, measured=surveyed)
     a, share = got
     scales = [a]
     if surveyed:
@@ -292,7 +300,7 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
     body = ndimage.binary_opening(q > 0, np.ones((5, 5)))
     q[body & ~ndimage.binary_erosion(q > 0, border_value=1)] = 0
     log(f"  unfolded: {share:.0%} of what could be ground fits the network's reading, {(stands & (q > 0)).mean():.0%} of the frame stands up from it")
-    return dict(near=q, lies=lies & (q > 0), share=share, free=free, above=open_, camera=c, survey=floor)
+    return dict(near=q, lies=lies & (q > 0), share=share, free=free, above=open_, camera=c, survey=floor, land=survey, measured=surveyed)
 
 
 def seen_through(u: dict, P: np.ndarray, slack: float = 1.45, before: bool = False) -> tuple[np.ndarray, np.ndarray]:
@@ -330,6 +338,41 @@ def gone(u: dict, trees: np.ndarray, surveyed: bool) -> np.ndarray:
         inside, through = (v.reshape(-1, 5).sum(1) for v in seen_through(u, P.reshape(-1, 3), 1.25))
         out[near] |= (inside >= 3) & (through > 0.7 * inside)
     return out
+
+
+def in_the_way(u: dict, world, reach: float = 90.0) -> np.ndarray | None:
+    """How much too high the ground of the near ring is, cell by cell, seeing what the photo saw over it; None where it is not.
+
+    A survey rounds a brink off, and what is made of it since can be metres out: enough to bury a photographer who stood on the
+    edge. Every line of sight clears the ground it passes over. Each is believed for only half its length, the depth network being
+    no better than that, which on ground that lies right leaves it alone."""
+    c, g, free = u["camera"], world.grids[0], u["free"]
+    from .solve import spacing
+    apart = spacing(world, c.x, c.z) or 0
+    if u["near"] is None or apart < 3 or measured(world, c.x, c.z):  # what a laser measured close by is so, whatever a picture suggests
+        return None
+    h, w = free.shape
+    r, q = (a.ravel() for a in np.mgrid[2:h:4, 2:w:4])
+    d = c.rays(np.column_stack([q + 0.5, r + 0.5]))
+    long = np.minimum(0.5 / np.maximum(free[r, q], 1e-4) / (d @ -c.rotation()[:, 2]), reach)
+    least = np.full((g.n, g.n), np.inf, np.float32)
+    t = 0.4
+    while t < reach:
+        on = long > t
+        P = c.position + d[on] * t
+        i, j = np.floor((P[:, 2] - g.cz + g.half) / g.cell).astype(int), np.floor((P[:, 0] - g.cx + g.half) / g.cell).astype(int)
+        ok = (i >= 0) & (j >= 0) & (i < g.n) & (j < g.n)
+        np.minimum.at(least, (i[ok], j[ok]), P[ok, 1].astype(np.float32))
+        t += max(0.35, t * 0.02)
+    ground = world.ground[0]
+    x, z = g.centres()
+    under = np.hypot(x - c.x, z - c.z) < 1.2  # and there are feet under the eye
+    least = np.where(under, np.minimum(least, c.y - 1.2), least)
+    least = np.minimum(least, -cv2.dilate(-np.where(np.isfinite(least), least, 1e6).astype(np.float32), np.ones((3, 3), np.uint8)))
+    low = np.clip(ground - (least - 0.25), 0, 0.8 * apart)  # no further than such a survey can be out
+    if (low > 0.4).sum() * g.cell**2 < 3:
+        return None
+    return np.maximum(low, cv2.GaussianBlur(low, (0, 0), 1.2 / g.cell)).astype(np.float32)
 
 
 def bare(u: dict, world, reach: float = 40.0) -> np.ndarray:

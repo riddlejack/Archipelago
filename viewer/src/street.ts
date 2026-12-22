@@ -15,8 +15,8 @@ import type { Sky } from './sky';
 import type { Terrain } from './terrain';
 import type { Trees } from './trees';
 import type { Water } from './water';
-import { Life } from './life';
-import { Site } from './life-site';
+import { Doings } from './doings';
+import { Site } from './doings-site';
 
 /** steps run before anything is seen, so that queues have formed and nobody starts from a standstill */
 const WARM = 150;
@@ -31,7 +31,7 @@ export class Street {
   private people: People | null = null;
   private furniture: Furniture | null = null;
   /** everybody who is doing something other than walking down the street */
-  life: Life | null = null;
+  doings: Doings | null = null;
   private traffic!: Traffic;
   private walkers!: Walkers;
   private start: () => void = () => {};
@@ -99,7 +99,7 @@ export class Street {
     const f = (s.furniture = new Furniture(doc, terrain, sky, roads, walks, plan, trunks)), n = f.count;
     s.group.add(f.group);
     if (doc.folk?.spots.length && s.people) {
-      const site = new Site(doc, terrain, plan, water, low, f.benches, roads, (x, z, r) => f.clear(x, z, r)), l = (s.life = new Life(doc.folk, s.people, site, cc, Math.PI - (doc.sun.az * Math.PI) / 180, hour));
+      const site = new Site(doc, terrain, plan, water, low, f.benches, roads, (x, z, r) => f.clear(x, z, r)), l = (s.doings = new Doings(doc.folk, s.people, site, cc, Math.PI - (doc.sun.az * Math.PI) / 180, hour));
       s.site = site; s.among();
       s.group.add(l.group);
       if (l.size) s.notes.push({ part: 'people', how: 'invented', source: 'Photocopy', detail: `${l.size} at the busiest, at ${[...new Set(doc.folk.spots.map((q) => q.do))].join(', ')}: made up, where the map and the hour suggest them` });
@@ -148,7 +148,7 @@ export class Street {
   /** The hour by the clock there: who is out changes with it. */
   hour(ms: number): void {
     const at = new Date(ms);
-    this.life?.hour((at.getUTCHours() + at.getUTCMinutes() / 60 + this.offset + 24) % 24);
+    this.doings?.hour((at.getUTCHours() + at.getUTCMinutes() / 60 + this.offset + 24) % 24);
   }
   private offset = 0;
 
@@ -193,7 +193,7 @@ export class Street {
     const e = camera.position, out = this.shownPeople, pool = this.walking, near = this.near, T = this.terrain;
     near.length = out.length = 0;
     // those doing something first; whoever walks by has what is left
-    this.life?.update(camera, time, out);
+    this.doings?.update(camera, time, out);
     // in a crowd, those behind the camera's back are the first to be left out
     const [bx, , bz] = camera.matrixWorld.elements.slice(8, 11);
     const see = (w: { x: number; z: number }): void => {

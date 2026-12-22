@@ -7,8 +7,8 @@ import { ACTS, GRIP_ALONG, GRIP_OUT, type Act } from './person-acts';
 import { ARM_OUT, IDLE_SECONDS, bindJoints, type Doable } from './person-gait';
 import { BONE } from './person-rig';
 import { hash } from './roads';
-import type { Things } from './life-gear';
-import type { GearName } from './life-props';
+import type { Things } from './doings-gear';
+import type { GearName } from './doings-props';
 
 const V = THREE.Vector3, Q = THREE.Quaternion;
 export type V3 = THREE.Vector3;

@@ -91,7 +91,7 @@ def _pins(w, items: list[str], fit_size: tuple[int, int], spot: tuple[float, flo
         ray = re.fullmatch(r"skyline (\d+(?:\.\d+)?)°?", what.strip().lower())
         if ray:
             b, y0, name = float(ray[1]), float(w.height(spot[0], spot[1])[0]) + eye, what
-            F = sight.fan(w, np.array([spot[0], y0, spot[1]]), b, b + 0.1, 0.1, start=90)
+            F = sight.fan(w, np.array([spot[0], y0, spot[1]]), b, b + 0.1, 0.1, start=sight.FAR)
             r = float(F.skyline_distance()[0])
             x, y, z = spot[0] + math.sin(math.radians(b)) * r, y0 + r * math.tan(math.radians(float(F.skyline[0]))), spot[1] - math.cos(math.radians(b)) * r
         elif q and len(q) >= 2:
@@ -115,6 +115,15 @@ def landmarks(w) -> list[dict]:
             seen.add(p["name"])
             out.append(p)
     return out
+
+
+def _depth(arr):
+    """How near everything in the photo is, or None without the network: the solver does without, only less well."""
+    from . import unfold
+    try:
+        return unfold.nearness(arr)
+    except Unavailable as e:
+        print(f"  the depth network could not be fetched, so the solver goes by edges alone: {e}")
 
 
 def _solve(w, path: Path, a):
@@ -154,8 +163,8 @@ def _solve(w, path: Path, a):
             ignore = (busy > 0.5) | (0 if ignore is None else ignore) | (0 if who is None else who > 0.5)
         except Unavailable as e:
             print(f"  people not looked for: {e}")
-    fit = solve.solve(w, arr, at=at, vfov=vfov, fov_known=known, bearing=a.bearing if a.bearing is not None else s.bearing, accuracy=a.accuracy or min(max(s.accuracy_m or 8, 3), 60),
-                      eye=a.eye, sky=mask(a.sky), ignore=ignore, pins=pins, lens=a.lens)
+    fit = solve.solve(w, arr, near=_depth(arr), at=at, vfov=vfov, fov_known=known, bearing=a.bearing if a.bearing is not None else s.bearing, accuracy=a.accuracy or min(max(s.accuracy_m or 8, 3), 60),
+                      eye=a.eye, sky=mask(a.sky), ignore=ignore, pins=pins, lens=a.lens, tilt=a.tilt, roll=a.roll)
     ident = _ident(path)
     out = Path(a.out)
     Image.fromarray(solve.overlay(fit)).save(out / f"check-{ident}.jpg", quality=88)
@@ -188,24 +197,41 @@ def _solve(w, path: Path, a):
             above = unfold.heavens(straight)
         except Unavailable:
             pass
-    sky = skies.of(w, fit, straight, geo.sun(w.frame.lat, w.frame.lon, then)[0], above=above)
-    if sky is not None:
+    night = False
+    if above is not None and above.mean() < 0.04:
+        d["skyless"] = True
+    alt = geo.sun(w.frame.lat, w.frame.lon, then)[0]
+    sky = skies.of(w, fit, straight, alt, above=above)
+    if sky is None and (sky := skies.guess(straight, alt, w.data.get("weather"), above)) is not None:
         sky.kind = a.clouds or sky.kind
+        d["sky"] = sky.doc()
+        print("  sky: too little of it to read, but the light is " + ("that of an overcast day" if sky.cover > 0.9 else "plain sun"))
+    elif sky is not None:
         night = sky.glow is not None
+        sky.kind = a.clouds or sky.kind
         d["sky"] = sky.doc() | dict(file=f"photo-{ident}-sky.webp")
         d["sky"]["paint"] = f"photo-{ident}-heaven.webp"
         Image.fromarray(sky.picture()).save(out / d["sky"]["file"], lossless=True, method=5)
         Image.fromarray(sky.paint).save(out / d["sky"]["paint"], quality=90, method=5)
         print(f"  sky: night, aurora {100 * sky.glow:.0f}%" if night else f"  sky: {sky.kind}, {100 * sky.cover:.0f}% cloud, {100 * sky.high:.0f}% thin")
     doc = json.loads((out / "world.json").read_text())
+    low = unfold.in_the_way(up, w) if up and not a.old else None
+    if low is not None:
+        from . import build, bundle
+        print(f"  the ground near the camera comes down by up to {low.max():.1f} m, where the photo sees over it")
+        build.carve(w, low, (up["camera"].x, up["camera"].z))
+        doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
+        save(w, out)
     doc["photos"] = [p for p in doc["photos"] if p.get("id") != ident] + [d]
     seen = w.data.setdefault("seen", {})
     had = seen.pop(ident, None)
+    w.data.setdefault("seen_rock", {}).pop(ident, None)
     if up and not a.old:
         from . import dress, surface
         seen[ident] = dress.learn(w, up, pixels, who)
+        w.data.setdefault("seen_rock", {})[ident] = stone = dress.rock(w, up, pixels, who)
         t = dress.tints(seen)
-        print("  colours from the photo: " + (", ".join(k if k == "trees" else surface.NAMES[k] for k in t) or "none"))
+        print("  colours from the photo: " + (", ".join(k if k == "trees" else surface.NAMES[k] for k in t) or "none") + (", the cliffs' rock" if stone else ""))
     if had or seen.get(ident):
         from . import bundle
         bundle.repaint(w, bundle.Writer(out))
@@ -218,6 +244,9 @@ def _solve(w, path: Path, a):
     if sky is not None and night:
         doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "aurora"] + [dict(part="aurora", how="inferred", source="your photo",
                           detail="the sky in the frame is its own; " + ("aurora as strong as in it is made up all round" if sky.glow else "it shows none, so there is none"))]
+    elif sky is not None and sky.cloud is None:
+        doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "clouds"] + [dict(part="clouds", how="inferred", source="your photo",
+                          detail="hardly any sky in the frame; " + ("no sun and shade on anything, so overcast" if sky.cover > 0.9 else "sun and shade on things, so the sun was out") + "; the clouds are made up")]
     elif sky is not None:
         name = dict(heap="heaped", sheet="layered", flock="small high", veil="thin high")[sky.kind]
         doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "clouds"] + [dict(part="clouds", how="inferred", source="your photo",
@@ -384,6 +413,8 @@ def main(argv=None):
         g.add_argument("--bearing", type=float, help="compass bearing it faced, degrees")
         g.add_argument("--f35", type=float, help="35 mm equivalent focal length")
         g.add_argument("--vfov", type=float, help="vertical field of view, degrees")
+        g.add_argument("--tilt", type=float, help="how far up it looked, degrees. With this the camera is taken as given, and nothing is worked out")
+        g.add_argument("--roll", type=float, default=0.0, help="how far it was turned clockwise, degrees; goes with --tilt")
         g.add_argument("--uncropped", type=lambda s: tuple(int(v) for v in s.split("x")), help="the frame's size before it was cropped, e.g. 5712x4284")
         g.add_argument("--eye", type=float, default=1.6, help="lens height above the ground, metres")
         g.add_argument("--accuracy", type=float, help="how far out the given spot may be, metres")

@@ -3,7 +3,7 @@
 import * as THREE from 'three/webgpu';
 import { Fn, attribute, cos, cross, faceDirection, float, floor, mix, mod, normalize, positionGeometry, positionWorld, select, sin, step, transformNormalToView, varying, vec3, vec4 } from './nodes';
 import { lampLight } from './lamplight';
-import { GEAR, type Gear, type GearName } from './life-props';
+import { GEAR, type Gear, type GearName } from './doings-props';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;

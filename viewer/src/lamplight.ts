@@ -11,6 +11,8 @@ const SIZE = 1024;
 const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);
 blank.needsUpdate = true;
 const map = texture(blank) as N, frame = uniform(new THREE.Vector3(0, 0, 1e-9)).setGroup(renderGroup) as N, power = uniform(0).setGroup(renderGroup) as N;
+/** Lamps indoors, after dark: a surface emitting its own colour times this looks well lit, whatever the eye is open to. */
+export const indoors = uniform(0).setGroup(renderGroup) as N;
 
 /** Light from lamps falling at p, which is `above` metres over the ground. Multiply by the colour of what it falls on. */
 export function lampLight(p: N, above: N | null = null): N {
@@ -47,4 +49,7 @@ export function castLamps(lights: Light[], ring: Ring): void {
 }
 
 /** After the sky changes. A lamp's light on the ground is held to what the eye is open to, and is hardly seen while there is day left. */
-export const lampPower = (sky: Sky): void => { power.value = (30 * sky.darkness.value ** 4) / sky.exposure; };
+export const lampPower = (sky: Sky): void => {
+  power.value = (30 * sky.darkness.value ** 4) / sky.exposure;
+  indoors.value = (1.35 * sky.darkness.value ** 1.5) / sky.exposure;
+};
