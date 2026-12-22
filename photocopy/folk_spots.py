@@ -220,10 +220,17 @@ class Spots:
             if k.get(name) is not None and not len(k[name]):
                 return
         at = k.pop("at", None)
+        if at is not None:
+            at = [q for q in np.round(np.array(at, float), 2).tolist() if self.land.ok(q[0], q[1])]
+            if not at:
+                return
+            n = min(n, len(at))
+        elif k.get("area") and do not in ("swim", "paddle", "surf") and self.land.share(shapely.Polygon(np.reshape(k["area"], (-1, 2)))) < .4:
+            return  # built over, walled off or on a cliff
         s = dict(do=do, n=round(float(min(n, 600)), 2 if n < 3 else 1 if n < 20 else 0), hours=clock)
         if at is not None:
             # points stand on open ground of their own, not on one another
-            s["at"] = [round(float(v), 2) for q in at for v in q]
+            s["at"] = [v for q in at for v in q]
             where = np.array(at)[:, :2].mean(0)
         else:
             q = k.get("area") or k.get("line")
@@ -372,7 +379,10 @@ def tables(L, S, p, a, P):
         if made >= 60 or p.rng.random() > min(want * (1.25, 1.6, 1.1)[kind], .92):
             continue
         # out from the wall there must be room for a table and for somebody to walk by
-        room = 0
+        first = next((d for d in np.arange(.5, 3, .25) if L.ok(x + u * d, z + v * d)), None)
+        if first is None:
+            continue
+        x, z, room = x + u * max(first - .7, 0), z + v * max(first - .7, 0), 0  # steps, a plinth
         for d in np.arange(.9, 5, .5):
             if not L.ok(x + u * d, z + v * d):
                 break

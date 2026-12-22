@@ -409,7 +409,7 @@ def _groups(p) -> list[tuple[float, str, str]]:
 
 def _nation(p) -> list[tuple[float, str, str]]:
     if p.cc == "US":
-        return [(1., "west", "american")]
+        return [(80., "west", "american"), (10., "mestizo", "american"), (6., "han-south", "plain"), (4., "afro-american", "plain")]
     s = next((v for k, v in T.PEOPLE.items() if p.cc in k.split()), None)
     return [(float(a), b, c) for a, b, c in (q.split() for q in s.split(";"))] if s else _far(p)
 
@@ -553,10 +553,10 @@ def kin(p, a, strangers: float) -> list[dict]:
     if strangers < .015:
         return out
     home = T.HOME.get(p.rc, T.HOME.get(p.cc, 50 if p.part != "africa" else 35)) / 100
-    far = max(_nation(p))  # from all over the country, not from hereabouts, but for the countries that are continents
-    some = [(home, *far[1:])] if home > .04 else []
-    if p.cc in ("IN", "CN", "ID") and p.rc != "ID-BA" and own[0][1:] != far[1:]:
-        some = [(home / 2, *own[0][1:]), (home / 2, *far[1:])]
+    far = sorted(_nation(p), reverse=True)[:4]  # from all over the country, not from hereabouts, but for the countries that are continents
+    if p.cc in ("IN", "CN", "ID") and p.rc != "ID-BA" and own[0][1:] != far[0][1:]:
+        far = [(sum(q[0] for q in far), *own[0][1:]), *far]
+    some = [(home * s / sum(q[0] for q in far), look, way) for s, look, way in far] if home > .04 else []
     total = 0
     abroad = [(float(s), look, way) for s, look, way in (q.split() for q in T.FROM[p.part].split(";"))]
     total = sum(s for s, *_ in abroad)
@@ -654,7 +654,7 @@ def describe(w) -> dict | None:
         w.credits["climate"] = climate.CREDIT
     said = "the weather of the hour" if a.told else "what the month is usually like"
     week = "Sunday Monday Tuesday Wednesday Thursday Friday Saturday".split()[p.week]
-    w.note("people", "invented", "", f"every one of them. How they look and dress is what is usual now in {p.city or w.place.get('region') or w.place.get('country') or 'this part of the world'}, in shares that censuses and surveys give; "
+    w.note("people", "invented", "", f"every one of them. How they look and dress is what is usual now in {p.city or w.place.get('region') or w.place.get('country') or 'this part of the world'}, in shares taken from censuses and surveys where there are any and judged where there are none; "
            f"how many are about follows from the size of the place, {week}{', ' + p.feast if p.feast else ''}, the hour and {said}")
     if q.spots:
         n = sum(s["n"] for s in q.spots)
