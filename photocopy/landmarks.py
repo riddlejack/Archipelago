@@ -16,6 +16,7 @@ import shapely
 import shapely.ops
 
 from . import facades as fa
+from . import stairs
 
 
 @dataclass
@@ -273,6 +274,7 @@ def things(w, raw) -> list[Thing]:
         if shape.area < 0.5:
             shape = c.buffer(r, quad_segs=3)
         out.append(Thing(what, shape, props))
+    out += [Thing("steps", shape, props) for shape, props in stairs.things(w)]
     return out
 
 
@@ -320,6 +322,7 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
         return Look("castle", crown=True, arch=2, tower="corner", cap=pick("flat", "flat", "cone") if where in ("france", "germany", "east_europe") else "flat", cross="none", cock=True), f
     f = {"lighthouse": replace(fa.FAMILIES["civic"], walls=("#f1efe8", "#f4f2ec"), skin=fa.STUCCO, trim=("#f3f1ea", "#e6dfce"), sash=("#4a4640",), accent=("#c4c9c8", "#8f9a96", "#dcdcd6", "#4a5a54") if where in ("iberia", "italy", "greece", "latin", "france") else ("#9c2f26", "#2f4a3a", "#22262a"), roof=("#a4603f",) if where in ("iberia", "italy", "greece", "latin", "france") else ("#8e3527", "#4b4e54"), roof_skin=fa.TILE, cornice=(.25, .35), wall=fa.PUNCHED),
          "canopy": replace(fa.FAMILIES["shed"], trim=("#dcdcd8", "#c9cbc8", "#e6e4de")), "platform": replace(F, trim=("#d3c9b5", "#c4bcab")),
+         "steps": replace(F, trim=("#cfcabf", "#c6c0b3", "#d4cfc4") if where in ("italy", "france", "iberia", "levant") else ("#e3e0d8", "#d8d4ca") if where in ("cyclades", "greece") else ("#a9a59c", "#b3afa6", "#9d9a93"), accent=("#a39d91", "#9c968a") if where in ("italy", "france", "iberia", "levant") else ("#c4c0b5",) if where in ("cyclades", "greece") else ("#7f7c75", "#88847c")),
          "windmill": replace(F, walls=("#efeadd", "#8a4a38", "#e4dccb"), skin=fa.STUCCO, trim=("#efeadd",), roof=("#4a4038",), accent=("#3b2a20",)),
          "greenhouse": replace(fa.FAMILIES["shed"], trim=("#e6e8e6",)),
          "chimney": replace(F, walls=("#8a4a38", "#9b5743", "#a86a52"), skin=fa.BRICK, trim=("#cfc9bb",)),
@@ -367,6 +370,9 @@ def _church(name, p, where, area, r, pick, F, cc, lat):
         wood = area < 420 and u < .72 or cc in ("NO", "FO", "IS") and area < 700
         f = replace(F, walls=("#f1efe8", "#f3f1ea", "#8e3527", "#e6cf8f") if wood else ("#efebe0", "#e6dcc6", "#8d4a38"), skin=fa.DECK if wood else fa.STUCCO, trim=("#f4f2ea",), sash=("#f4f2ea",), roof=("#3f4145", "#4b4d52", "#5c4a42"), roof_skin=fa.SLATE, accent=("#6f9a86", "#3f4145"), cornice=(.12, .25), eaves=.3)
         return Look("church", cap="broach", slim=3.1, stem=1.0, tower="front", pitch=1.3, arch=2 if u < .6 else 3, white=wood, sheet=not wood, high=.5, glass=.3, tall=.85, stone=False, cock=not wood, clock=not wood), f
+    if where == "italy" and (area > 4000 or p.get("facade_material") in ("stone", "marble", "travertine", "limestone")):
+        f = replace(F, walls=("#cdc7ba", "#d3cdc1", "#c8c1b3"), skin=fa.ASHLAR, trim=("#dcd7cc", "#d5cfc3"), roof=("#a4603f", "#9a5a3c"), roof_skin=fa.TILE, accent=("#8d979b", "#99a2a4"), cornice=(.4, .6), eaves=.4)
+        return Look("church", cap="pyramid", slim=.75, stem=2.1, tower="beside", bells=2, open=True, pitch=.5, order=True, dome="dome" if big else "", sheet=True, ribs=True, glass=.22, high=.36, tall=1.15, quoins=False, aisles=big, grand=area > 4000, statues=area > 4000), f
     if where == "italy":
         f = replace(F, walls=("#d9b98a", "#dcc39a", "#e3d0a8", "#cfa67a", "#c9b28e") if u < .7 else ("#a86a4c", "#b0785a"), skin=fa.STUCCO if u < .7 else fa.BRICK, trim=("#e6dcc6", "#e0d3b8"), roof=("#a4603f", "#b0704c", "#9a5a3c"), roof_skin=fa.TILE, accent=("#8d979b", "#99a2a4"), cornice=(.4, .6), eaves=.4)
         return Look("church", cap="pyramid", slim=.75, stem=2.1, tower="beside" if u < .7 else "back", bells=2 if u < .6 else 3, open=True, pitch=.5, order=u < .62, corbels=u >= .62, rose=u >= .5, dome="dome" if big else "", sheet=True, ribs=True, glass=.22, high=.36, tall=1.15, quoins=False, aisles=big, grand=area > 4000, statues=area > 4000), f
@@ -403,6 +409,8 @@ def build(j, M, rng):
     if l is None:
         return None
     from . import churches, classical, towers
+    if l.what == "steps":
+        return stairs.flight(j, M, l, rng)
     if l.what == "church":
         if l.grand and j.tags.get("parts") and j.laser is None:
             return classical.raise_palace(j, M, l, rng)

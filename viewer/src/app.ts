@@ -166,8 +166,9 @@ export class App {
   /** Stand exactly where a photo was taken. `fill` crops the photo to the window; otherwise all of it shows. */
   async stand(d: PhotoDoc, fill = false): Promise<void> {
     // the photo sticks to what stands still, so nothing that wanders may be there while it is measured
-    await this.photo.use(d, this.renderer, this.scene, (c) => { this.prepare(c); this.life.group.visible = false; }, (x, z) => this.terrain.height(x, z));
+    await this.photo.use(d, this.renderer, this.scene, (c) => { this.prepare(c); this.life.group.visible = false; this.street.empty(true); }, (x, z) => this.terrain.height(x, z));
     this.life.group.visible = true;
+    this.street.empty(false);
     await this.under(d);
     aim(this.camera, standing(d, this.camera.aspect, fill));
   }

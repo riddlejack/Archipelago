@@ -175,6 +175,12 @@ export class Street {
   }
 
   private readonly near: { d: number; o: unknown }[] = [];
+  /** Leave the people out of the next drawings, or have them back: a photo must not stick to somebody passing by. */
+  empty(yes: boolean): void {
+    if (this.people) this.people.group.visible = !yes;
+    if (this.doings) this.doings.group.visible = !yes;
+  }
+
   /** The closest of a list, written into objects that are used again. */
   private nearest<T extends { x: number; z: number }, O>(all: T[], x: number, z: number, reach: number, most: number, out: O[], pool: O[], write: (t: T, o: O) => void, make: () => O): void {
     const near = this.near;
