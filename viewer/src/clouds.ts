@@ -261,13 +261,23 @@ export class Clouds {
       const shut = left.sub(0.02).div(0.98).max(0);
       const all = vec4(sum.mul(oneMinus(shut)).div(max(oneMinus(left), 0.001)), shut).toVar();
       If(this.has.greaterThan(0), () => {
-        const s = this.saw(d.xz.mul(reach(d.y, this.floor.add(this.tall.mul(0.28)))).add(this.shift).sub(this.home), this.tall.mul(0.28)).toVar();
-        // lit as the photo had it while its own sun is up; later, thin cloud bright and thick cloud grey
-        const b = mix(s.y, mix(float(0.75), s.y, 0.35), this.aged).toVar();
-        all.assign(mix(all, vec4(vec3(b.mul(b), b.mul(0.92).add(0.04), b.mul(0.5).add(0.45)).mul(s.x), oneMinus(s.x)), s.z));
+        const s = this.shot(d, this.shift).toVar();
+        all.assign(mix(all, this.print(s), s.z));
       });
       return all.add(j.sub(0.5).div(255));
     })();
+  }
+
+  /** The photo's sky toward d, when the noise overhead is at `shift`. */
+  private shot(d: N, shift: N): N {
+    const h = this.tall.mul(0.28);
+    return this.saw(d.xz.mul(reach(max(d.y, 0), this.floor.add(h))).add(shift).sub(this.home), h);
+  }
+
+  /** Its cloud as this picture holds cloud: lit as the photo had it while its own sun is up; later, thin cloud bright and thick cloud grey. */
+  private print(s: N): N {
+    const b = mix(s.y, mix(float(0.75), s.y, 0.35), this.aged).toVar();
+    return vec4(vec3(b.mul(b), b.mul(0.92).add(0.04), b.mul(0.5).add(0.45)).mul(s.x), oneMinus(s.x));
   }
 
   /** Toward d: sunlight that reaches the eye straight off the cloud, sunlight that wandered through it first, skylight, and how much still shows from behind. */
@@ -286,13 +296,18 @@ export class Clouds {
         const lit = q.rg.add(c.rg.div(max(own, 0.004)).mul(0.03)).div(oneMinus(q.a).add(0.03)).mul(own);
         sum.addAssign(vec4(mix(c.rg, lit, m.stale), c.ba).mul(share));
       });
+      // where the photo looked, it is finer than any picture of the whole sky
+      If(this.has.greaterThan(0), () => {
+        const s = this.shot(d, this.now).toVar();
+        sum.assign(mix(sum, this.print(s), s.z.mul(oneMinus(this.aged))));
+      });
       return sum;
     })();
   }
 
   /** How surely the photo has already shown what is in the sky toward d. */
   known(d: N): N {
-    return this.has.greaterThan(0).select(this.saw(d.xz.mul(reach(max(d.y, 0), this.floor.add(this.tall.mul(0.28)))).add(this.now).sub(this.home), this.tall.mul(0.28)).z, 0);
+    return this.has.greaterThan(0).select(this.shot(d, this.now).z, 0);
   }
 
   /** Put back the clouds a photo saw, or with null forget them. `sun` is the way to the sun it was taken by. */

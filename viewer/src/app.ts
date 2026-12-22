@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { pass, renderOutput, screenUV, vec4 } from './nodes';
+import { pass, renderOutput, screenUV, uniform, vec4 } from './nodes';
+import { film } from './tone';
 import { Source, detailLayers, type PhotoDoc, type Pose, type WorldDoc } from './load';
 import { Sky } from './sky';
 import { Terrain } from './terrain';
@@ -47,7 +48,7 @@ export class App {
     await this.renderer.init();
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMapping = THREE.NoToneMapping;
     this.sky = new Sky(this.scene, this.renderer, doc);
     const layers = await detailLayers(new Source(''));
     [this.terrain, this.buildings, this.trees] = await Promise.all([Terrain.load(this.src, doc, layers), Buildings.load(this.src, doc, layers, this.sky), Trees.load(this.src, doc, this.sky, this.renderer)]);
@@ -69,7 +70,7 @@ export class App {
     const p = pass(this.scene, this.camera, { samples: 0 });
     this.finish = makeFinish(p, this.camera, { reach: [0.2, 60], middle: 0.55, sunLuminance: 1.3 });
     this.photo = new PhotoLayer(this.src);
-    const shown = renderOutput(this.sky.glare.over(this.finish.apply(p, screenUV), screenUV, p.getTextureNode('depth')));
+    const shown = renderOutput(vec4(film(this.sky.glare.over(this.finish.apply(p, screenUV), screenUV, p.getTextureNode('depth')).rgb, this.exposure), 1));
     this.pipeline.outputNode = vec4(this.photo.over(shown.rgb, p.getTextureNode('depth').sample(screenUV).r).rgb, 1);
     this.resize();
     this.light();
@@ -97,6 +98,7 @@ export class App {
     if (now - this.baked > 90) { this.sky.bake(); this.baked = now; } else { clearTimeout(this.settle); this.settle = window.setTimeout(() => this.sky.bake(), 120); }
   }
   private settle = 0;
+  private readonly exposure = uniform(1);
   private readonly graded = new Map<PhotoDoc, { gain: number; colour: number[] }>();
 
   /** Run until the page goes: move, draw, and keep the pixels to what this machine can carry. */
@@ -218,7 +220,7 @@ export class App {
     this.plants.update(this.camera);
     this.water.update(this.camera);
     this.photo.update(this.camera);
-    this.renderer.toneMappingExposure = this.sky.exposure;
+    this.exposure.value = this.sky.exposure;
     this.pipeline.render();
   }
 }
