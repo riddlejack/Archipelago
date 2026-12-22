@@ -183,7 +183,10 @@ def ground(w) -> tuple[np.ndarray, int]:
         # on a slope one cell's highest return stands above its middle without anything growing there
         h = s.surface - s.ground - np.hypot(gx, gy) * .6 * g.cell - .08
         tall = ndimage.binary_dilation(s.surface - s.ground > 2.5, iterations=1)
-        low = np.where((h > .28) & (h < 2.5) & ~tall & (s.roof < .1), h, 0)
+        k = w.data["classes"][0]
+        k = k[::k.shape[0] // h.shape[0], ::k.shape[0] // h.shape[0]]
+        street = ndimage.binary_dilation(np.isin(k, (ASPHALT, PAVING, COBBLE)), iterations=1)  # there it met parked cars, bins and people
+        low = np.where((h > .28) & (h < 2.5) & ~tall & (s.roof < .1) & ~street, h, 0)
         out = np.clip(low * 110, 0, 250).astype(np.uint8)
         n = int(((low > 0) & (low >= ndimage.maximum_filter(low, 3))).sum())
     cut = [(f.geom, 1) for f in w.data.get("near", {}).get("land_use", []) + w.data.get("near", {}).get("land", [])
