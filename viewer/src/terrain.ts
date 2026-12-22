@@ -10,34 +10,24 @@ import { noiseTexture } from './noise';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
-const Q = 32; // quads along a patch
-const MAX_PATCHES = 700;
+const Q = 16; // quads along a patch
+const MAX_PATCHES = 1500, MAX_CAST = 500;
+const SHADE = 11; // the layer of what is drawn only into the sun's shadow maps
+const SHADE_REACH = 900;
 
 /** metres one tile of each layer covers (the order is photocopy/surface.py's) */
 export const TILE = [2.6, 2.2, 3.2, 3.0, 3.2, 3.0, 7.0, 1.6, 7.0, 6.0, 3.2, 3.0, 2.0, 1.8, 5.0, 1.2];
 
 export interface Layers { albedo: THREE.DataArrayTexture; relief: THREE.DataArrayTexture; crag: THREE.Texture }
 
-class RingMesh {
-  readonly mesh: THREE.Mesh;
+/** Squares of ground, all one shape, each laid where and as large as it is told. */
+class Patches {
+  readonly geo = new THREE.InstancedBufferGeometry();
+  /** x, z, size, and how far off its ground may be */
   readonly slot: THREE.InstancedBufferAttribute;
-  readonly geo: THREE.InstancedBufferGeometry;
-  readonly heightTex: THREE.DataTexture;
-  readonly classTex: THREE.DataTexture;
   count = 0;
-  /** how wrong each patch would be, by level */
-  private readonly off: Float32Array[];
 
-  constructor(readonly ring: Ring, readonly h: Float32Array, readonly inner: Ring | null, colour: THREE.Texture, classes: Uint8Array, sky: ImageData | null, layers: Layers,
-    marks: THREE.Texture | null, readonly index: number, bed: number) {
-    const n = ring.height.n;
-    this.off = slips(h, n);
-    this.heightTex = new THREE.DataTexture(h, n, n, THREE.RedFormat, THREE.FloatType);
-    this.heightTex.needsUpdate = true;
-    this.classTex = new THREE.DataTexture(classes, ring.classes.n, ring.classes.n, THREE.RedFormat, THREE.UnsignedByteType);
-    this.classTex.needsUpdate = true;
-
-    this.geo = new THREE.InstancedBufferGeometry();
+  constructor(readonly most: number) {
     const p: number[] = [], idx: number[] = [], m = Q + 3;
     for (let j = -1; j <= Q + 1; j++) for (let i = -1; i <= Q + 1; i++) {
       const edge = i < 0 || j < 0 || i > Q || j > Q;
@@ -49,23 +39,57 @@ class RingMesh {
     }
     this.geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
     this.geo.setIndex(idx);
-    this.slot = new THREE.InstancedBufferAttribute(new Float32Array(MAX_PATCHES * 3), 3);
+    this.slot = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4);
     this.slot.setUsage(THREE.DynamicDrawUsage);
     this.geo.setAttribute('cellAt', this.slot);
     this.geo.instanceCount = 0;
+  }
+}
+
+class RingMesh {
+  readonly mesh: THREE.Mesh;
+  /** the same ground, coarser, for the sun's shadow maps */
+  readonly cast: THREE.Mesh | null = null;
+  readonly heightTex: THREE.DataTexture;
+  readonly classTex: THREE.DataTexture;
+  /** how wrong each patch would be, by level */
+  private readonly off: Float32Array[];
+  private readonly seen = new Patches(MAX_PATCHES);
+  private readonly shade = new Patches(MAX_CAST);
+
+  get count(): number { return this.seen.count; }
+
+  constructor(readonly ring: Ring, readonly h: Float32Array, readonly inner: Ring | null, colour: THREE.Texture, classes: Uint8Array, sky: ImageData | null, layers: Layers,
+    marks: THREE.Texture | null, readonly index: number, bed: number) {
+    const n = ring.height.n;
+    this.off = slips(h, n);
+    this.heightTex = new THREE.DataTexture(h, n, n, THREE.RedFormat, THREE.FloatType);
+    this.heightTex.needsUpdate = true;
+    this.classTex = new THREE.DataTexture(classes, ring.classes.n, ring.classes.n, THREE.RedFormat, THREE.UnsignedByteType);
+    this.classTex.needsUpdate = true;
 
     const mat = new THREE.MeshStandardNodeMaterial();
-    const patch = attribute('cellAt', 'vec3') as N;
+    const patch = attribute('cellAt', 'vec4') as N;
     const xz = patch.xy.add(positionLocal.xz.mul(patch.z));
     mat.positionNode = Fn(() => {
       const w = vec2(xz).toVar();
       return vec3(w.x, this.heightNode(w).sub(positionLocal.y.mul(patch.z.mul(0.04).add(0.3))), w.y);
     })();
     groundMaterial(mat, this, colour, normals(h, n, ring.cell, sky), layers, marks, bed);
-    this.mesh = new THREE.Mesh(this.geo, mat);
+    this.mesh = new THREE.Mesh(this.seen.geo, mat);
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = true;
-    this.mesh.castShadow = index < 2;
+    if (index > 1) return;
+    const dark = new THREE.MeshBasicNodeMaterial();
+    dark.positionNode = Fn(() => {
+      const w = vec2(xz).toVar();
+      // sunk by as much as it may be wrong, so that rough ground never shades itself
+      return vec3(w.x, this.heightNode(w).sub(patch.w).sub(positionLocal.y.mul(patch.z.mul(0.04).add(0.3))), w.y);
+    })();
+    this.cast = new THREE.Mesh(this.shade.geo, dark);
+    this.cast.frustumCulled = false;
+    this.cast.castShadow = true;
+    this.cast.layers.set(SHADE);
   }
 
   /** Ground height at xz, as the mesh draws it. */
@@ -89,15 +113,14 @@ class RingMesh {
     return Math.abs(x - this.ring.cx) < this.ring.half - m && Math.abs(z - this.ring.cz) < this.ring.half - m;
   }
 
-  /** Lay out patches so that no ground stands further than `slip` radians from where the survey has it. */
-  select(eye: THREE.Vector3, slip: number, view: THREE.Frustum | null): void {
-    for (let k = 0; k < 8 && !this.lay(eye, slip, view); k++) slip *= 1.5;
-    this.geo.instanceCount = this.count;
-    this.slot.needsUpdate = true;
+  /** Lay out patches so that no ground in view stands further than `slip` radians from where the survey has it. */
+  select(eye: THREE.Vector3, slip: number, view: THREE.Frustum): void {
+    for (let k = 0, q = slip; k < 8 && !this.lay(this.seen, eye, q, 0.04, view, Infinity); k++) q *= 1.4;
+    if (this.cast) for (let k = 0, q = 0.004; k < 8 && !this.lay(this.shade, eye, q, 0.08, null, SHADE_REACH); k++) q *= 1.4;
   }
 
-  private lay(eye: THREE.Vector3, slip: number, view: THREE.Frustum | null): boolean {
-    const r = this.ring, out = this.slot.array as Float32Array, inner = this.inner, left = r.cx - r.half, top = r.cz - r.half;
+  private lay(to: Patches, eye: THREE.Vector3, slip: number, least: number, view: THREE.Frustum | null, reach: number): boolean {
+    const r = this.ring, out = to.slot.array as Float32Array, inner = this.inner, left = r.cx - r.half, top = r.cz - r.half;
     let n = 0, full = false;
     const visit = (x: number, z: number, s: number, level: number): void => {
       if (full) return;
@@ -110,23 +133,26 @@ class RingMesh {
         box.max.set(x + s, r.height.max, z + s);
         if (!view.intersectsBox(box)) return;
       }
-      if (level > 0) {
+      let e = 0;
+      if (level > 0 || reach < Infinity) {
         const dx = Math.max(x - eye.x, 0, eye.x - x - s), dz = Math.max(z - eye.z, 0, eye.z - z - s);
         const dy = Math.max(0, eye.y - this.height(x + s / 2, z + s / 2) - s * 0.5);
         const d = Math.hypot(dx, dz, dy), g = this.off[level], w = Math.round(Math.sqrt(g.length));
-        const e = g[Math.min(w - 1, Math.round((z - top) / s)) * w + Math.min(w - 1, Math.round((x - left) / s))];
-        if (e > d * slip + 0.04 || s > d * 4) {
+        e = g[Math.min(w - 1, Math.round((z - top) / s)) * w + Math.min(w - 1, Math.round((x - left) / s))];
+        if (d > reach) return;
+        if (level > 0 && (e > d * slip + least || s > d * 4)) {
           const h = s / 2;
           visit(x, z, h, level - 1); visit(x + h, z, h, level - 1); visit(x, z + h, h, level - 1); visit(x + h, z + h, h, level - 1);
           return;
         }
       }
-      if (n >= MAX_PATCHES) { full = true; return; }
-      out[n * 3] = x; out[n * 3 + 1] = z; out[n * 3 + 2] = s;
+      if (n >= to.most) { full = true; return; }
+      out[n * 4] = x; out[n * 4 + 1] = z; out[n * 4 + 2] = s; out[n * 4 + 3] = e;
       n++;
     };
     visit(left, top, r.half * 2, this.off.length - 1);
-    this.count = n;
+    to.count = to.geo.instanceCount = n;
+    to.slot.needsUpdate = true;
     return !full;
   }
 }
@@ -307,6 +333,7 @@ export class Terrain {
       const m = new RingMesh(p.r, p.h, i ? parts[i - 1].r : null, p.colour, p.cls, p.id, layers, i === 0 ? mk : null, i, doc.ocean ? 5 : 7);
       t.rings.push(m);
       t.group.add(m.mesh);
+      if (m.cast) t.group.add(m.cast);
     });
     return t;
   }
@@ -322,6 +349,11 @@ export class Terrain {
     if (!r.holds(x, z)) return -1;
     const i = Math.floor(((x - r.ring.cx + r.ring.half) / (2 * r.ring.half)) * n), j = Math.floor(((z - r.ring.cz + r.ring.half) / (2 * r.ring.half)) * n);
     return (r.classTex.image.data as Uint8Array)[j * n + i];
+  }
+
+  /** Let the sun's shadow maps see what is there only for them. */
+  shadeFor(shadow: unknown): void {
+    for (const i of [0, 1]) (shadow as { getCamera(i: number): THREE.Camera }).getCamera(i).layers.enable(SHADE);
   }
 
   /** `slip` is how far off, in radians, ground may be drawn: a pixel's worth behind a photo, a little more on the move. */
@@ -341,8 +373,7 @@ export class Terrain {
     wide.updateProjectionMatrix();
     wide.updateMatrixWorld();
     this.view.setFromProjectionMatrix(this.clip.multiplyMatrices(wide.projectionMatrix, wide.matrixWorldInverse));
-    // the near rings also throw shadows into the view from outside it
-    this.rings.forEach((r, i) => r.select(eye, slip, i < 2 ? null : this.view));
+    for (const r of this.rings) r.select(eye, slip, this.view);
   }
 
   /** Is the way toward d open, ground only? */
