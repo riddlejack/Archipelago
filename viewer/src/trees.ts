@@ -8,6 +8,7 @@ import {
 import type { Source, WorldDoc } from './load';
 import { mulberry, noiseTexture } from './noise';
 import type { Sky } from './sky';
+import { lampLight } from './lamplight';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -284,7 +285,7 @@ const VIEWS = 8, SHOT = 128, KINDS = 5, VARS = 3;
 export class Trees {
   readonly group = new THREE.Group();
   count = 0;
-  private data!: Float32Array; // x y z h  crown kind variant spin  r g b -
+  data!: Float32Array; // x y z h  crown kind variant spin  r g b -
   private tex!: THREE.DataTexture;
   private readonly batches: { mesh: THREE.Mesh; ids: THREE.InstancedBufferAttribute; cap: number; kind: number; vari: number; level: number }[] = [];
   private far!: { mesh: THREE.Mesh; ids: THREE.InstancedBufferAttribute };
@@ -389,7 +390,7 @@ export class Trees {
     m.alphaTest = 0.42;
     // light through the leaf, when the sun is behind it
     const v = normalize(positionWorld.sub(cameraPosition)), back = clamp(dot(v, sky.sunDir), 0, 1).pow(3).mul(0.55).add(0.10);
-    m.emissiveNode = f.col.mul(vec3(1.05, 1.15, 0.45)).mul(sky.key).mul(back).mul(f.leaf).mul(f.occ.mul(f.occ)).mul(0.16);
+    m.emissiveNode = f.col.mul(vec3(1.05, 1.15, 0.45)).mul(sky.key).mul(back).mul(f.leaf).mul(f.occ.mul(f.occ)).mul(0.16).add(f.col.mul(f.occ).mul(lampLight(positionWorld, positionWorld.y.sub(varying(a.y)))));
     m.shadowSide = THREE.DoubleSide;
     return m;
   }
@@ -447,6 +448,7 @@ export class Trees {
     m.roughnessNode = float(0.9);
     m.metalnessNode = float(0);
     m.aoNode = smoothstep(0.0, 0.7, uv().y).mul(0.5).add(0.5);
+    m.emissiveNode = rgb.mul(varying(c.rgb)).mul(lampLight(positionWorld, positionWorld.y.sub(varying(a.y))));
     return m;
   }
 
