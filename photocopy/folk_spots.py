@@ -882,6 +882,8 @@ def squares(L, S, p, a, P):
             if np.median(water[L.rc(*xy.T)]) < 22 and got < 6:
                 got += 1
                 S.put("promenade", q.length / 100 * p.thick * .5 * walk * p.crowd * (1 + p.strangers) * p.out, "evening", 1.2, line=way(q), name=f.name)
+                if p.part in ("south-asia", "east-asia", "south-east-asia"):  # and the old take theirs at dawn
+                    S.put("promenade", q.length / 100 * p.thick * .22 * p.out, "exercise", 1.1, line=way(q), kin="local", name=f.name)
 
 
 def _grand(L, x, z) -> float:
@@ -1124,7 +1126,7 @@ def fields(L, S, p, a, P):
     done = 0
     todo = [L.cut(g) for g, _ in mapped] if mapped else []
     todo = [q for q in todo if q is not None and q.area > 600]
-    if not todo or sum(q.area for q in todo) > 250000 or max(q.area for q in todo) > 90000:
+    if not todo or sum(q.area for q in todo) > 250000 or max(q.area for q in todo) > (15000 if hand > .3 else 90000):
         # one great polygon says nothing about whose field is whose: take plots of it near the ways, the size a family or a machine works
         side = 46 if hand > .3 else 170
         inside = shapely.unary_union(todo) if todo else None

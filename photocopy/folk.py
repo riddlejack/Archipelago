@@ -654,7 +654,7 @@ def describe(w) -> dict | None:
         w.credits["climate"] = climate.CREDIT
     said = "the weather of the hour" if a.told else "what the month is usually like"
     week = "Sunday Monday Tuesday Wednesday Thursday Friday Saturday".split()[p.week]
-    w.note("people", "invented", "", f"every one of them. How they look and dress is what is usual now in {p.city or w.place.get('region') or w.place.get('country') or 'this part of the world'}, in shares taken from censuses and surveys where there are any and judged where there are none; "
+    w.note("people", "invented", "", f"every one of them. How they look and dress is what is usual now in {w.place.get('country') or 'this part of the world'}, in shares taken from censuses and surveys where there are any and judged where there are none; "
            f"how many are about follows from the size of the place, {week}{', ' + p.feast if p.feast else ''}, the hour and {said}")
     if q.spots:
         n = sum(s["n"] for s in q.spots)
