@@ -54,6 +54,8 @@ If the camera stood on something the survey does not know (a roof, a bridge, a p
 
     python -m photocopy view WORLD
 
+With no photo the world opens at the best place to stand that was found within 400 m; the compass marks in the dock (or keys 1 to 5) are the others. `--bearing` turns the search towards what the person cares about. If they want one exact spot instead, share its link from the viewer.
+
 If you have a browser, open it and step through: the opening, a view from the air, the photo again. Without a graphics card, take stills:
 
     cd viewer && npm ci && node tools/shoot.mjs --world ../WORLD --out /tmp/a.jpg
