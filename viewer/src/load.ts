@@ -44,7 +44,8 @@ export interface WorldDoc {
   water?: import('./water').WaterDoc;
   look?: number | null;
   ocean: { level: number } | null;
-  streets: { c: string; w: number; n: string | null; p: number[] }[];
+  /** c class, w width, n name, p x y z ..., o one way: 1 along the line, -1 against it */
+  streets: { c: string; w: number; n: string | null; p: number[]; o?: -1 | 1 }[];
   things: [string, number, number, number][];
   labels: { name: string; kind: string; x: number; y: number; z: number }[];
   peaks?: { name: string; x: number; y: number; z: number; elevation: number | null }[];

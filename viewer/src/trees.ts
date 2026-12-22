@@ -18,6 +18,7 @@ import {
 import type { Source, WorldDoc } from './load';
 import { mulberry, noiseTexture } from './noise';
 import type { Sky } from './sky';
+import { lampLight } from './lamplight';
 import { CARDS, CARD_TEXELS, KINDS, LIMBS, LIMB_AT, LRINGS, RINGS, RING_TEXELS, SPECIES, TEXELS, TRUNK_AT, grow } from './tree-grow';
 import { SHEET, leafSheet } from './tree-sheet';
 
@@ -72,7 +73,7 @@ export class Trees {
   took: number[] = [];
   /** how far a middling tree keeps all its leaves, and how far it stays a tree and not a picture of one, metres */
   reach: [number, number] = [48, 140];
-  private data!: Float32Array; // x y z h  crown(-mirrored) slot seed spin  r g b crowd
+  data!: Float32Array; // x y z h  crown(-mirrored) slot seed spin  r g b crowd
   private facing!: Float32Array; // per tree: its species' spray count, its size, how far it stays a tree
   private tiles!: Float32Array; // per square of ground: first tree, end, middle, radius
   private tex!: THREE.DataTexture;
@@ -224,11 +225,12 @@ export class Trees {
   private crowded(crowd: N, y: N): N { return oneMinus(crowd.mul(oneMinus(smoothstep(0.05, 0.95, y))).mul(0.80)); }
 
   /** Leaf colour, shine and see-through, the same for near trees and pictures. */
-  private dress(m: THREE.MeshStandardNodeMaterial, col: N, leaf: N, occ: N, gloss: N, through: N): void {
+  private dress(m: THREE.MeshStandardNodeMaterial, col: N, leaf: N, occ: N, gloss: N, through: N, foot: N): void {
     m.colorNode = vec4(col, 1);
     m.metalnessNode = float(0);
     m.roughnessNode = mix(float(0.92), float(0.58), gloss.mul(leaf)); // the sky in the leaves' wax
     m.aoNode = pow(occ.clamp(0, 1), 0.72);
+    m.emissiveNode = col.mul(occ).mul(lampLight(positionWorld, positionWorld.y.sub(foot)));
     const glow = col.mul(vec3(1.35, 1.40, 0.45)).mul(through).mul(leaf).mul(smoothstep(0.12, 0.75, occ));
     m.setupLightingModel = () => new LeafLight(col, glow, gloss.mul(leaf)) as never;
   }
@@ -263,7 +265,7 @@ export class Trees {
     m.normalNode = transformNormalToView(n);
     const leaf = smoothstep(0.17, 0.30, s.r);
     const col = mix(vec3(0.070, 0.052, 0.036), varying(c.rgb).mul(hue(k.y)).mul(s.r.mul(1.25).add(0.22)).mul(k.y.mul(0.40).add(0.80)), leaf);
-    this.dress(m, col, leaf, k.x.mul(k.z), more, thr);
+    this.dress(m, col, leaf, k.x.mul(k.z), more, thr, varying(a.y));
     return m;
   }
 
@@ -410,7 +412,7 @@ export class Trees {
     const spin = varying(vec3(cos(b.w), sin(b.w), sign(b.x))), nt = n4.rgb.div(max(n4.a, 0.02)).mul(2).sub(1), nx = nt.x.mul(spin.z);
     const nw = normalize(vec3(nx.mul(spin.x).sub(nt.z.mul(spin.y)), nt.y, nx.mul(spin.y).add(nt.z.mul(spin.x))));
     m.normalNode = transformNormalToView(nw);
-    this.dress(m, col, leaf, occ.mul(crowd), more.mul(0.5), dark.w);
+    this.dress(m, col, leaf, occ.mul(crowd), more.mul(0.5), dark.w, varying(a.y));
     // a flat picture can't shade itself: sprays that see little sky see little sun, more so on the side turned from it
 const self = smoothstep(0.15, 0.68, occ.add(dot(nw, vec3(sky.sunDir)).mul(0.30))).mul(mix(float(0.45), float(1), leaf)).mul(mix(float(1), crowd, 0.5));
     m.receivedShadowNode = ((shade: N) => shade.mul(self)) as never;

@@ -9,6 +9,7 @@ import type { Source, WorldDoc } from './load';
 import { sampleLayer, type Layers } from './terrain';
 import type { Sky } from './sky';
 import { noiseTexture } from './noise';
+import { lampLight } from './lamplight';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -258,7 +259,7 @@ function facadeMaterial(facts: THREE.DataTexture, L: Layers, sky: Sky): THREE.Me
     pN.assign(N0);
     pR.assign(rough);
     pM.assign(metal);
-    pE.assign(emit);
+    pE.assign(emit.add(col.mul(lampLight(p.add(n.mul(1.2)), p.y.sub(ground)))));
     pA.assign(ao);
     void base; void reflect; void vec4;
     return vec4(max(col, vec3(0)), 1);

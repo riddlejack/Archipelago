@@ -137,6 +137,8 @@ def _streets(w: World) -> list[dict]:
             xy = np.asarray(l.simplify(0.4).segmentize(12).coords)[:, :2]
             y = w.height(xy[:, 0], xy[:, 1])
             out.append(dict(c=c, w=round(surface.width_of(s), 1), n=s.name, p=np.round(np.column_stack([xy[:, 0], y, xy[:, 1]]), 2).ravel().tolist()))
+            if way := surface.one_way(s):
+                out[-1]["o"] = way
     return out
 
 

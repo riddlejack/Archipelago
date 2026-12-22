@@ -6,6 +6,7 @@ import {
 } from './nodes';
 import type { Ring, Source, WorldDoc } from './load';
 import { noiseTexture } from './noise';
+import { lampLight } from './lamplight';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -178,8 +179,9 @@ function normals(h: Float32Array, n: number, cell: number, sky: ImageData | null
 
 /** One close-up layer at a place: relative colour (1 = none) and tilt, looked up on the plane that faces the surface. */
 export function sampleLayer(layers: Layers, uv: N, id: N): { tint: N; relief: N } {
-  const a = texture(layers.albedo, uv).depth(id).rgb;
-  const r = texture(layers.relief, uv).depth(id).rgb;
+  const k = int(id).toVar(); // held as a whole number: read twice, WebGPU was given it once as a float
+  const a = texture(layers.albedo, uv).depth(k).rgb;
+  const r = texture(layers.relief, uv).depth(k).rgb;
   return { tint: a.mul(a).mul(4), relief: vec3(r.xy.mul(2).sub(1), r.z) };
 }
 
@@ -206,7 +208,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
   tiles.needsUpdate = true;
 
   // the colour is worked out first and leaves the rest for the lighting to pick up
-  const pN = property('vec3', 'gN'), pR = property('float', 'gR'), pS = property('float', 'gS');
+  const pN = property('vec3', 'gN'), pR = property('float', 'gR'), pS = property('float', 'gS'), pC = property('vec3', 'gC');
   mat.colorNode = Fn(() => {
     const p = positionWorld.toVar();
     const uv = uvOf(p.xz).toVar();
@@ -271,12 +273,14 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     pN.assign(nn);
     pR.assign(rough);
     pS.assign(nt.z);
+    pC.assign(col);
     return vec4(col, 1);
   })();
   mat.normalNode = transformNormalToView(pN);
   mat.roughnessNode = pR;
   mat.aoNode = pS;
   mat.metalnessNode = float(0);
+  if (!g.inner) mat.emissiveNode = pC.mul(lampLight(positionWorld));
 }
 
 export class Terrain {
