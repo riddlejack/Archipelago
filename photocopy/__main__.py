@@ -136,6 +136,10 @@ def _solve(w, path: Path, a):
     d = shots.embed(out, im, fit, ident, title=a.title, when=s.utc, credit=a.credit, licence=a.licence, url=a.url, old=a.old)
     doc = json.loads((out / "world.json").read_text())
     doc["photos"] = [p for p in doc["photos"] if p.get("id") != ident] + [d]
+    cover = shots.clouds(fit.debug["seen"]) if fit.debug.get("seen") is not None and len(doc["photos"]) == 1 else None
+    if cover is not None:
+        doc["weather"] = {**(doc.get("weather") or {}), "cloud_cover_low": cover, "cloud_cover_mid": 0, "cloud_cover_high": 25}
+        doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "clouds"] + [dict(part="clouds", how="inferred", source="your photo", detail=f"{cover:.0f}% of its sky is cloud; their shapes are made up")]
     (out / "world.json").write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False, default=float))
     c = fit.camera
     print(f"\n{path.name}: {fit.method}, confidence {fit.confidence}, median {fit.median_px or 0:.1f} px of {solve.WORK}")

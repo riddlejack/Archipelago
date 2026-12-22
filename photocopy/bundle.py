@@ -222,6 +222,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     doc["anchor"] = dict(lat=round(w.frame.lat, nd), lon=round(w.frame.lon, nd), elevation=round(w.origin_elevation, 1), precise=precise)
     doc["time"] = dict(utc=t.isoformat(), offset_h=w.data.get("offset_h", round(w.frame.lon / 15)))
     doc["sun"], doc["moon"] = dict(alt=round(alt, 3), az=round(az, 3)), dict(alt=round(ma, 2), az=round(mz, 2), lit=round(lit, 3))
+    doc["look"] = w.look
     doc["weather"] = w.data.get("weather")
     doc["rings"] = rings
     if w.data["near"].get("segment"):

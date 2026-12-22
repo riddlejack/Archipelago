@@ -12,8 +12,8 @@ export interface Pose {
   shift?: [number, number];
 }
 export interface PhotoDoc {
-  file: string; thumb?: string; width: number; height: number; title?: string; pose: Pose; when?: string; credit?: string; licence?: string; url?: string;
-  fit?: { method: string; rms_px?: number; at_px?: number; points?: number; confidence?: string };
+  id?: string; file: string; thumb?: string; width: number; height: number; title?: string; pose: Pose; when?: string; credit?: string; licence?: string; url?: string;
+  fit?: { method: string; rms_px?: number; at_px?: number; median_px?: number; points?: number; confidence?: string };
   person?: { position: [number, number, number]; height: number; cutout?: string } | null;
   old?: boolean;
 }
@@ -27,10 +27,12 @@ export interface WorldDoc {
   buildings?: { vertices: number; triangles: number; count: number; stride: number; position: string; normal: string; uv: string; kind: string; index: string; building: string; facts: string; spans: string };
   trees?: { file: string; count: number };
   water?: { position: string; index: string; bodies: { name: string | null; kind: string; level: number | null; area: number }[] };
+  look?: number | null;
   ocean: { level: number } | null;
   streets: { c: string; w: number; n: string | null; p: number[] }[];
   things: [string, number, number, number][];
   labels: { name: string; kind: string; x: number; y: number; z: number }[];
+  peaks?: { name: string; x: number; y: number; z: number; elevation: number | null }[];
   photos: PhotoDoc[];
   receipt: { part: string; how: 'surveyed' | 'mapped' | 'inferred' | 'invented'; source: string; detail: string }[];
   credits: { name: string; url: string }[];

@@ -125,8 +125,10 @@ export class PhotoLayer {
       const same = mix(oneMinus(smoothstep(0.012, 0.03, abs(saw.sub(qz)).sub(0.25).div(max(qz, 1)))), step(NOTHING * 0.5, saw), sky);
       const seen = inside.mul(mix(float(1), same, away));
 
+      // once one has left the spot, what the photo saw in the sky is no longer there
+      const stays = mix(float(1), oneMinus(smoothstep(0.5, 4, this.moved)), sky);
       const side = smoothstep(-0.0015, 0.0015, at.x.sub(this.lamp.x));
-      const k = seen.mul(this.fade).mul(mix(this.behind, this.ahead, side));
+      const k = seen.mul(stays).mul(this.fade).mul(mix(this.behind, this.ahead, side));
       const col = mix(own, texture(this.picture, uv).rgb, k).toVar();
       // the lamp: a hard bright line, and its light spilling on the page
       const d = abs(at.x.sub(this.lamp.x));
@@ -135,22 +137,26 @@ export class PhotoLayer {
     })();
   }
 
-  /** Pull the world's colours to the photo's, ground and sky apart, from small copies of both seen from the same spot. */
+  /** Lean the world's light and warmth toward the photo's, ground and sky apart, from small copies of both seen from the same spot. */
   fit(world: Uint8Array, isSky: Uint8Array, photo: Uint8ClampedArray): void {
+    const hold = (v: number, r: number) => Math.min(1 + r, Math.max(1 / (1 + r), v));
     for (const s of [0, 1]) {
-      const a: number[][] = [[], [], []], b: number[][] = [[], [], []];
-      for (let i = 0; i < isSky.length; i++) if ((isSky[i] ? 1 : 0) === s) for (let c = 0; c < 3; c++) { a[c].push(world[i * 4 + c] / 255); b[c].push(photo[i * 4 + c] / 255); }
-      const few = a[0].length < isSky.length * 0.04;
-      const g = [1, 1, 1], l = [0, 0, 0];
-      if (!few) for (let c = 0; c < 3; c++) {
-        const q = (v: number[], f: number) => v[Math.floor((v.length - 1) * f)];
-        const u = a[c].slice().sort((x, y) => x - y), v = b[c].slice().sort((x, y) => x - y);
-        // match the spread between the quarter points, held to what a print could be off by
-        g[c] = Math.min(1.7, Math.max(0.55, (q(v, 0.8) - q(v, 0.2) + 0.08) / (q(u, 0.8) - q(u, 0.2) + 0.08)));
-        l[c] = Math.min(0.25, Math.max(-0.25, q(v, 0.5) - q(u, 0.5) * g[c]));
-      }
-      this.gain[s].value.set(g[0], g[1], g[2]);
-      this.lift[s].value.set(l[0], l[1], l[2]);
+      const lum: [number[], number[]] = [[], []], sum = [[0, 0, 0], [0, 0, 0]];
+      for (let i = 0; i < isSky.length; i++) if ((isSky[i] ? 1 : 0) === s) [world, photo].forEach((im, k) => {
+        const [r, g, b] = [im[i * 4] / 255, im[i * 4 + 1] / 255, im[i * 4 + 2] / 255];
+        lum[k].push(0.2126 * r + 0.7152 * g + 0.0722 * b);
+        sum[k][0] += r; sum[k][1] += g; sum[k][2] += b;
+      });
+      this.gain[s].value.set(1, 1, 1);
+      this.lift[s].value.set(0, 0, 0);
+      if (lum[0].length < isSky.length * 0.04) continue;
+      const [u, v] = lum.map((a) => a.sort((x, y) => x - y)), q = (a: number[], f: number) => a[Math.floor((a.length - 1) * f)];
+      // tone: the spread and the middle; a print is never far off, and what is far off is a different thing in view
+      const g = hold((q(v, 0.85) - q(v, 0.15) + 0.1) / (q(u, 0.85) - q(u, 0.15) + 0.1), 0.22), l = Math.min(0.09, Math.max(-0.09, q(v, 0.5) - q(u, 0.5) * g));
+      // warmth: the balance of the channels, with brightness taken out
+      const [a, b] = sum.map((c) => c.map((x) => x / (c[0] + c[1] + c[2] + 1e-6)));
+      this.gain[s].value.set(...([0, 1, 2].map((c) => g * hold((b[c] + 0.02) / (a[c] + 0.02), 0.09)) as [number, number, number]));
+      this.lift[s].value.set(l, l, l);
     }
   }
 }

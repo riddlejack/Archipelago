@@ -6,6 +6,8 @@ import { Terrain } from './terrain';
 import { Buildings } from './facade';
 import { Trees } from './trees';
 import { PhotoLayer, aim, fovFor } from './photo';
+import { Show } from './show';
+import { moon, sun } from './astro';
 import { makeFinish, type Finish } from './finish';
 
 export class App {
@@ -21,7 +23,11 @@ export class App {
   trees!: Trees;
   photo!: PhotoLayer;
   finish!: Finish;
+  show: Show | null = null;
   ready = false;
+  private ratio = Math.min(devicePixelRatio, 2);
+  private baked = 0;
+  private slow = { t: 0, n: 0, wait: 0, top: 9 };
   private pipeline!: THREE.RenderPipeline;
 
   constructor(base: string) {
@@ -56,6 +62,41 @@ export class App {
     this.ready = true;
   }
 
+  /** Move the clock. The sky is worked out at once; the light it throws round corners follows when the hand rests. */
+  time(ms: number, exact = false): void {
+    const { lat, lon } = this.doc.anchor;
+    this.sky.set(exact ? this.doc.sun : sun(lat, lon, ms), exact ? this.doc.moon : moon(lat, lon, ms));
+    this.light();
+    const now = performance.now();
+    if (now - this.baked > 90) { this.sky.bake(); this.baked = now; } else { clearTimeout(this.settle); this.settle = window.setTimeout(() => this.sky.bake(), 120); }
+  }
+  private settle = 0;
+
+  /** Run until the page goes: move, draw, and keep the pixels to what this machine can carry. */
+  run(): void {
+    let last = performance.now();
+    this.renderer.setAnimationLoop((now: number) => {
+      const dt = Math.max(0.001, (now - last) / 1000);
+      last = now;
+      this.show?.update(dt);
+      this.draw();
+      this.govern(dt);
+    });
+  }
+
+  private govern(dt: number): void {
+    const s = this.slow;
+    if (dt > 0.25) return;
+    s.t += dt; s.n++;
+    if (s.t < 0.7) return;
+    const ms = (s.t / s.n) * 1000;
+    s.t = s.n = 0;
+    if (s.wait > 0) s.wait--;
+    const lo = 0.55, hi = Math.min(devicePixelRatio, 2);
+    if (ms > 21 && this.ratio > lo) { s.top = this.ratio; this.ratio = Math.max(lo, this.ratio * Math.max(0.72, Math.sqrt(17 / ms))); s.wait = 14; this.resize(); }
+    else if (ms < 17.6 && s.wait === 0 && this.ratio < Math.min(hi, s.top * 0.97)) { this.ratio = Math.min(hi, this.ratio * 1.08); s.wait = 3; this.resize(); }
+  }
+
   /** After the sun moves. */
   light(): void {
     this.finish.sun.value.copy(this.sky.sun.position).normalize();
@@ -63,7 +104,7 @@ export class App {
   }
 
   resize(w = innerWidth, h = innerHeight): void {
-    this.renderer.setPixelRatio(1);
+    this.renderer.setPixelRatio(this.q.has('hold') ? 1 : this.ratio);
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -112,9 +153,10 @@ export class App {
     this.photo.match.value = m;
     this.photo.fade.value = f;
     this.camera.copy(keep);
+    this.camera.updateProjectionMatrix();
   }
 
-  private prepare(c: THREE.PerspectiveCamera): void {
+  prepare(c: THREE.PerspectiveCamera): void {
     this.terrain.update(c.position);
     this.sky.update(c);
     this.trees.update(c, true);

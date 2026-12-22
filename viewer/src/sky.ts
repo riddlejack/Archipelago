@@ -22,6 +22,9 @@ export function dirOf(alt: number, az: number, out = new THREE.Vector3()): THREE
   return out.set(Math.cos(a) * Math.sin(b), Math.sin(a), -Math.cos(a) * Math.cos(b));
 }
 
+/** Cloud noise, by how much of it lies above: none, a tenth, two tenths and so on to all. */
+const LEVELS = [1.02, 0.84, 0.78, 0.735, 0.695, 0.655, 0.615, 0.57, 0.52, 0.45, 0.12];
+
 export class Sky {
   readonly sun = new SunLight(0xffffff, 1);
   readonly dome: THREE.Mesh;
@@ -34,6 +37,8 @@ export class Sky {
   private readonly townGlow = uniform(0).setGroup(renderGroup);
   private readonly moonLit = uniform(0).setGroup(renderGroup);
   readonly cover = uniform(0.3);
+  /** the noise level that leaves that much of the sky covered */
+  private readonly floor = uniform(0.72);
   readonly high = uniform(0.2);
   readonly wind = uniform(new THREE.Vector2(6, 2));
   readonly showDisc = uniform(1);
@@ -58,6 +63,8 @@ export class Sky {
     const w = doc.weather;
     const low = w ? Math.max(w.cloud_cover_low ?? 0, (w.cloud_cover_mid ?? 0) * 0.8) / 100 : 0.28;
     this.cover.value = Math.min(1, low);
+    const at = Math.min(0.999, this.cover.value) * (LEVELS.length - 1), i = Math.floor(at);
+    this.floor.value = LEVELS[i] + (LEVELS[i + 1] - LEVELS[i]) * (at - i);
     this.high.value = w ? (w.cloud_cover_high ?? 0) / 100 : 0.25;
     const rh = w?.relative_humidity_2m ?? 55;
     this.haze = 1.6 + Math.max(0, rh - 40) ** 1.6 / 90 + (w?.precipitation ? 12 : 0);
@@ -121,7 +128,7 @@ export class Sky {
     let shape = big.mul(0.55).add(mid.mul(0.45));
     if (detail > 0) shape = shape.add(smoothNoise(q.div(2100).add(vec2(0.13, 0.71))).g.sub(0.5).mul(0.22));
     if (detail > 1) shape = shape.add(smoothNoise(q.div(620)).g.sub(0.5).mul(0.10)).add(smoothNoise(q.div(170)).g.sub(0.5).mul(0.035));
-    return clamp(shape.sub(oneMinus(this.cover).mul(0.42).add(0.27)).mul(3.4), 0, 1);
+    return clamp(shape.sub(this.floor).mul(3.4), 0, 1);
   }
 
   /** Low cloud seen toward d over radiance `back`: heaps on a level floor, found by sliding along the ray to where it meets them. */
