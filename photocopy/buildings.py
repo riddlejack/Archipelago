@@ -993,10 +993,13 @@ def raise_all(w, log) -> None:
             w.note("building heights", "surveyed", heights.CREDIT[0], f"{sky:,} of {n:,} buildings, read off satellite pictures: half of them within a floor of the truth, and towers less sure")
         if n - m - h - sky > 0:
             w.note("building heights", "inferred", "type, size and region", f"{n - m - h - sky:,} of {n:,} buildings")
-        w.note("building outlines", "mapped", "Overture Maps", f"{n:,}")
+        plots = sum(bool(j.tags.get("plot")) for j in jobs)
+        w.note("building outlines", "mapped", "Overture Maps", f"{n - plots:,}")
+        if plots:
+            w.note("building outlines", "inferred", heights.CREDIT[0], f"{plots:,} houses where satellite pictures show buildings and no map has drawn any: where one ends and the next begins is guessed, and boxes drawn by a machine were let out to meet their neighbours")
         if marks := sum(bool(j.tags.get("look")) for j in jobs):
             w.note("churches, palaces, towers and other landmarks", "invented", "", f"{marks:,}: outline, mapped parts and height are real where the map or the laser has them; mouldings, windows, caps and statues follow the kind of building and the region")
-        w.note("facades", "invented", "", "windows, doors, balconies and colours follow each building's type, height and region, not its real face")
+        w.note("facades", "invented", "", "windows, doors, balconies, colours and the shops without a name follow each building's type, height and region, not its real face")
         if any(s["name"] for s in shops):
             w.note("shop names", "mapped", "Overture Maps", f"{sum(bool(s['name']) for s in shops):,} real names; the signs they are painted on are invented")
     w.data["buildings"] = mesh
@@ -1014,7 +1017,7 @@ def _shops(w, jobs, close) -> list[dict]:
         k = fa.shop_kind(f.props.get("basic_category"))
         if k is not None and f.name and f.geom.geom_type == "Point" and (f.props.get("confidence") or 0) > 0.55 and f.props.get("operating_status") in (None, "open"):
             places.append((f.props["confidence"], f.name, k, f.geom))
-    if not places or not close:
+    if not close:
         return []
     fronts, own = [], []
     for i in close:
@@ -1046,6 +1049,10 @@ def _shops(w, jobs, close) -> list[dict]:
         names.add(name.lower())
         have.append((fronts[i].project(g), name, kind))
     out = []
+    for i, (job, _) in enumerate(own):  # shops that no map names
+        f, rng = jobs[job].family, np.random.default_rng((jobs[job].seed, 7))
+        if i not in taken and f.shops and fronts[i].length > 3 and rng.random() < f.shops:
+            taken[i] = [(fronts[i].length / 2, None, int(rng.choice([7, 7, 3, 4, 6, 0, 1])))]
     for i, have in taken.items():
         job, k = own[i]
         L = fronts[i].length

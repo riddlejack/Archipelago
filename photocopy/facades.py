@@ -64,6 +64,7 @@ class Family:
     garage: float = 0.0
     chimney: float = 0.0
     tank: float = 0.0  # a timber water tank on tall roofs
+    shops: float = 0.0  # chance that a front on the street is a shop, named on the map or not
 
 
 def F(name, walls, **k):
@@ -117,6 +118,12 @@ FAMILIES = {f.name: f for f in (
     F("mansion block", "#d9d2c4 #c9b9a2 #e2ddd2 #b9a58c #cdc6b8 #a88f78", skin=CONCRETE, trim="#d8d4c8", sash="#8d9194 #55585a", fh=2.9, gh=3.4, bay=3.3, ww=2.1, wh=1.95, sill=.1, panes=(2, 1), surround=NONE, reveal=.1, cornice=(0, 0), balcony=RUNNING, balconies=.95, ac=.25, roof="#7a7f80 #6a6c6e"),
     F("shophouse", "#e8d6b0 #c6d2c0 #efe4cf #d59e7a #bfcad0 #e3b9a4 #d9d2a8 #a9c4c0", skin=STUCCO, trim="#f1ece0", sash="#4f7a68 #e9e4d6 #5b4030", accent="#35604f #7a3a2c #2f4f6a", fh=3.5, gh=3.7, bay=1.75, ww=.95, wh=2.1, sill=.3, panes=(2, 3), arch=2, surround=FRAME, reveal=.2, shutters=.8, band=.6, cornice=(.35, .5), pitched=.75, pitch=.5, eaves=.2, ac=.2, roof="#9a6a4d #8a5a45 #b57350", roof_skin=TILE),
     F("tropical concrete", "#e4d7ba #d3bd98 #cfd6cc #efe8d8 #d9a98a #bfcad0 #cdb79a #e0c36a #9fc0b4 #c9877a", skin=STUCCO, trim="#e6e0d0", sash="#8a8d8c #4a4038", fh=3.0, gh=3.3, bay=3.1, ww=1.35, wh=1.3, sill=.9, panes=(3, 1), surround=NONE, reveal=.12, cornice=(0.05, .25), pitched=.25, pitch=.3, balcony=SLAB, balconies=.6, ac=.25, roof="#8a8780 #a39c90 #8a5a45", ),
+    F("painted concrete", "#efece4 #e6e1d5 #e2dac4 #ece9e2 #d6dad8 #dfd8ca #d1ccc0 #c3bfb5 #e8e2d2 #dedad0 #b5b0a5 #d9cdb4 #c6d6da #cfdcd2 #9fc3c9 #8fbfb2 #b9cb98 #e6cf8c #dfa877 #d08e82 #d9b4b4 #c9ab8b #86a9c2", skin=STUCCO, trim="#f1efe8 #e4e0d6 #c9c4b8 #8fa9b8", sash="#8d9194 #d8d6ce #55585a #6a4a36", accent="#6a4a36 #3b4a55 #8a5a3a #dcdad2",
+      fh=3.0, gh=3.5, bay=2.7, ww=1.65, wh=1.5, sill=.8, panes=(3, 1), surround=NONE, reveal=.14, band=.45, cornice=(.12, .3), pitched=.12, pitch=.18, eaves=.2, balcony=SLAB, balconies=.85, ac=.35, shops=.7, roof="#4f7f9a #5d8a72 #9a4a3c #a4a8ab #8f9496", roof_skin=SEAM),
+    F("tiled front", "#e6e2d8 #dcd5c6 #cfc1ab #c6d1d4 #b6c6be #d2b39d #a9bac6 #b89c84 #a8a49b", skin=ASHLAR, trim="#f1efe8 #d8d4c8 #a9b4ba", sash="#8d9194 #3e4244 #c9c7c0", accent="#6a4a36 #3b4a55 #55585a",
+      fh=3.05, gh=3.7, bay=2.3, ww=1.85, wh=2.1, sill=.12, panes=(2, 1), surround=NONE, reveal=.12, band=.6, cornice=(.1, .35), balcony=RUNNING, balconies=.95, ac=.3, shops=.8, roof="#a8a59e #b9b6ae #8d8a84"),
+    F("tin roof house", "#f1efe8 #e9e2cc #cfe0e6 #8fc3cf #a9cfae #efd584 #e6b9bf #d9d5ca #c9a988", skin=STUCCO, trim="#f1efe8 #d8d4c8", sash="#6a4a36 #4f7a88 #d8d6ce #8d9194", accent="#4f7a88 #6a4a36 #4a7a58",
+      fh=2.8, gh=2.9, bay=2.9, ww=1.2, wh=1.25, sill=.9, panes=(2, 2), surround=FRAME, reveal=.12, shutters=.25, cornice=(0, 0), pitched=1, pitch=.32, kind="hipped", eaves=.45, ac=.15, roof="#5b8198 #5d8a72 #94493c #a4a8ab #8f8a83 #7a5a48", roof_skin=SEAM),
     F("australian weatherboard", "#e9e6dd #d7dcd8 #c9d2d0 #e5dcc9 #b8c2ae #f0ece3 #a9b6bd", skin=CLAPBOARD, sash="#f2f0ea", fh=3.0, gh=3.1, bay=3.0, ww=1.0, wh=1.6, sill=.75, surround=FRAME, reveal=.07, cornice=(0, 0), pitched=1, pitch=.45, kind="hipped", eaves=.5, chimney=.6, roof="#8f9496 #6b7f78 #7a3f34 #a7a9a8", roof_skin=SEAM),
     F("terrace lace", "#d8cbb2 #b9c0b6 #c9a988 #a4553d #e6dcc4 #9aa8ac", skin=STUCCO, trim="#efeadd", sash="#efeae0", accent="#1f2f28 #22303f #3a1c18", fh=3.4, gh=3.5, bay=2.3, ww=1.05, wh=2.05, sill=.3, arch=1, surround=FRAME, reveal=.15, cornice=(.35, .8), balcony=RUNNING, balconies=.85, chimney=.8, roof="#8f9496 #6b7f78", roof_skin=SEAM),
     # --- everywhere
@@ -154,20 +161,25 @@ MIX = {
     "levant": (("levant stone", 5), ("aegean block", 1)), "levant+": (("levant stone", 5), ("aegean block", 2)),
     "japan": (("japan house", 7), ("tokyo pencil", 1)), "japan+": (("tokyo pencil", 4), ("mansion block", 4)),
     "china": (("tropical concrete", 3), ("japan house", 1.5), ("tokyo pencil", 1.5)), "china+": (("mansion block", 4), ("tokyo pencil", 2), ("panel slab", 2)),
-    "se_asia": (("shophouse", 3), ("tropical concrete", 3)), "se_asia+": (("shophouse", 3), ("tropical concrete", 4), ("mansion block", 1)),
-    "tropics": (("tropical concrete", 6), ("spanish town", 1)), "tropics+": (("tropical concrete", 5), ("modern infill", 1), ("apartment tower", 1)),
-    "latin": (("tropical concrete", 4), ("spanish town", 4)), "latin+": (("tropical concrete", 3), ("spanish town", 2), ("apartment tower", 1), ("modern infill", 1)),
+    "se_asia": (("shophouse", 3), ("tropical concrete", 3)), "se_asia+": (("shophouse", 3), ("tropical concrete", 3), ("painted concrete", 2), ("tiled front", 1)),
+    "s_asia": (("painted concrete", 5), ("tiled front", 1.5), ("tin roof house", 2)), "s_asia+": (("painted concrete", 5), ("tiled front", 2.5), ("modern infill", .2)),
+    "tropics": (("tropical concrete", 4), ("tin roof house", 3), ("painted concrete", 1)), "tropics+": (("tropical concrete", 4), ("painted concrete", 2), ("tiled front", 1), ("modern infill", .4)),
+    "caribbean": (("australian weatherboard", 2), ("tin roof house", 4), ("tropical concrete", 1)), "caribbean+": (("tropical concrete", 3), ("painted concrete", 2), ("spanish town", 1)),
+    "south_africa": (("ranch stucco", 5), ("australian weatherboard", 1), ("tropical concrete", 1)), "south_africa+": (("tropical concrete", 2), ("postwar brick", 2), ("modern infill", 1), ("terrace lace", .5)),
+    "latin": (("tropical concrete", 4), ("spanish town", 4)), "latin+": (("tropical concrete", 3), ("spanish town", 2), ("painted concrete", 1.5), ("modern infill", .7)),
     "australia": (("australian weatherboard", 4), ("ranch stucco", 2), ("terrace lace", 1)), "australia+": (("terrace lace", 3), ("postwar brick", 1), ("modern infill", 1)),
 }
 REGION = {
-    **dict.fromkeys("GB IE IM JE GG".split(), "britain"), **dict.fromkeys("NL BE LU".split(), "low"), **dict.fromkeys("SE NO FI DK IS FO GL EE AX SJ".split(), "north"),
+    **dict.fromkeys("GB IE IM JE GG FK SH".split(), "britain"), **dict.fromkeys("NL BE LU".split(), "low"), **dict.fromkeys("SE NO FI DK IS FO GL EE AX SJ PM".split(), "north"),
     **dict.fromkeys("FR MC".split(), "france"), **dict.fromkeys("DE".split(), "germany"), **dict.fromkeys("AT CH LI SI".split(), "germany"),
     **dict.fromkeys("PL CZ SK HU LV LT UA BY RO RU MD KZ KG".split(), "east_europe"), **dict.fromkeys("IT SM VA MT".split(), "italy"), **dict.fromkeys("ES PT AD GI".split(), "iberia"),
     **dict.fromkeys("HR BA RS ME MK AL BG XK".split(), "balkans"), **dict.fromkeys("GR CY TR".split(), "greece"), **dict.fromkeys("GE AM AZ".split(), "caucasus"),
     **dict.fromkeys("IL PS JO LB SY".split(), "levant"),
-    **dict.fromkeys("MA DZ TN LY EG SA AE QA OM YE IQ IR KW BH ML NE TD SD MR AF PK TM UZ TJ DJ SO".split(), "arid"),
-    **dict.fromkeys("JP".split(), "japan"), **dict.fromkeys("CN KR TW HK MO KP MN".split(), "china"), **dict.fromkeys("SG MY TH VN KH LA ID PH MM BN".split(), "se_asia"),
-    **dict.fromkeys("MX GT HN SV NI CR PA CU DO PR CO EC PE BO VE AR UY CL PY BR".split(), "latin"), **dict.fromkeys("AU NZ".split(), "australia"),
+    **dict.fromkeys("MA DZ TN LY EG SA AE QA OM YE IQ IR KW BH ML NE TD SD MR AF PK TM UZ TJ DJ SO ER EH".split(), "arid"),
+    **dict.fromkeys("JP".split(), "japan"), **dict.fromkeys("CN KR TW HK MO KP MN".split(), "china"), **dict.fromkeys("SG MY TH VN KH LA ID PH MM BN TL".split(), "se_asia"),
+    **dict.fromkeys("IN BD LK MV NP BT IO".split(), "s_asia"), **dict.fromkeys("ZA LS SZ NA BW ZW".split(), "south_africa"),
+    **dict.fromkeys("BM BS TC KY JM HT AG AI BB BL BQ CW AW DM GD GP KN LC MF MQ MS SX TT VC VG VI BZ GY SR GF".split(), "caribbean"),
+    **dict.fromkeys("MX GT HN SV NI CR PA CU DO PR CO EC PE BO VE AR UY CL PY BR".split(), "latin"), **dict.fromkeys("AU NZ NF CX CC".split(), "australia"),
 }
 WEST = {"CA", "OR", "WA", "NV", "AZ", "UT", "NM", "HI", "TX"}
 MOUNTAIN = {"WY", "MT", "ID", "CO", "AK", "UT"}
@@ -218,7 +230,7 @@ def choose(p: dict, height: float, area: float, where: str, rng, block: float, l
     the villages keep to houses, large ones too."""
     c, s, m = p.get("class"), p.get("subtype"), p.get("facade_material")
     r = float((rng.random() * 0.55 + block * 0.45 + rng.random() * 0.12) % 1)
-    if c in HOLY or s == "religious" and c not in ("mosque", "temple", "synagogue", "shrine", "presbytery"):
+    if c in HOLY or s == "religious" and c not in ("mosque", "temple", "synagogue", "shrine", "presbytery") and where not in ("s_asia", "arid"):
         return FAMILIES["church"]
     if c in CIVIC and area > 250 and height > 6 or s in ("civic", "religious") and area > 400:
         return FAMILIES["civic"]
@@ -237,7 +249,7 @@ def choose(p: dict, height: float, area: float, where: str, rng, block: float, l
     if height > 75:
         return FAMILIES[pick((("curtain wall", 5), ("office grid", 2.5), ("apartment tower", 2.5 if s != "commercial" else .5)), r)]
     if height > 32:
-        return FAMILIES[pick((("curtain wall", 1.5), ("office grid", 2), ("office ribbon", 1.5), ("apartment tower", 4 if s in (None, "residential") else 1), ("prewar apartments", 3 if where in ("nyc", "sf", "us_east") else 0)), r)]
+        return FAMILIES[pick((("curtain wall", 1.5), ("office grid", 2), ("office ribbon", 1.5), ("painted concrete" if where in ("s_asia", "tropics", "se_asia", "caribbean") else "apartment tower", 6 if where == "s_asia" else 4 if s in (None, "residential") else 1), ("prewar apartments", 3 if where in ("nyc", "sf", "us_east") else 0)), r)]
     if (s in ("commercial", "medical", "education") or c == "office") and height > 13 and area > 500 and rng.random() < 0.6:
         return FAMILIES[pick((("office ribbon", 2), ("office grid", 2), ("curtain wall", 1)), r)]
     if c in ("house", "detached", "bungalow", "cabin", "farm", "semidetached_house", "static_caravan"):

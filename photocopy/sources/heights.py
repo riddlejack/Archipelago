@@ -111,18 +111,20 @@ def _fillers(features: list) -> set:
     return {h for h, k in n.items() if k > 150 and k > .4 * sum(n.values())}
 
 
-def lift(frame: Frame, grids: list[Grid], near: list, mid: list) -> tuple[int, float]:
-    """Give every building without a height or a number of floors a `seen_height`, near ones from two-metre samples and the rest
-    from four-metre ones. Where the map knows enough heights, it says how far off this place's are as a whole.
-    Returns how many got one, and that correction."""
+def maps(frame: Frame, grids: list[Grid]) -> list[Heights | None]:
+    """The near ring in two-metre samples and the next in four-metre ones; none where the map does not reach."""
+    if not -56 < frame.lat < 38:
+        return []
+    got = [read(frame, Grid(g.half, int(g.half / c), g.cx, g.cz)) for g, c in zip(grids, (1, 2))]
+    return got if any(got) else []
+
+
+def lift(maps: list[Heights | None], near: list, mid: list) -> tuple[int, float]:
+    """Give every building without a height or a number of floors a `seen_height`. Where the map knows enough heights, it says how
+    far off this place's are as a whole. Returns how many got one, and that correction."""
     for f in near + mid:
         if (f.props.get("height") or 99) < 2 * (f.props.get("num_floors") or 0):
             f.props["height"] = None  # somebody wrote the floors down twice
-    if not -56 < frame.lat < 38 or all(told(f.props) for f in near + mid):
-        return 0, 1.0
-    maps = [read(frame, Grid(g.half, int(g.half / c), g.cx, g.cz)) for g, c in zip(grids, (1, 2))]
-    if not any(maps):
-        return 0, 1.0
     filler, all_ = _fillers(mid), {}
     for f in mid + near:  # the near one is the whole building, and is the one that gets drawn
         if f.geom.geom_type in ("Polygon", "MultiPolygon"):

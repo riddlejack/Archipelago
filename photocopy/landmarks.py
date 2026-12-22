@@ -100,6 +100,9 @@ TOWERS = {"bell_tower": "bell tower", "lighthouse": "lighthouse", "minaret": "mi
           "defensive": "castle tower", "watchtower": "castle tower", "observation": "observation", "windmill": "windmill", "obelisk": "obelisk"}
 ASIA = set("CN TW HK MO JP KR KP VN TH LA KH MM MY SG ID BN PH IN NP BT LK BD PK MV MN".split())
 NEW = set("US CA AU NZ BR MX AE QA SA SG HK KR JP CN".split())
+# what a holy building with no more said of it most likely is, where it is not a church
+HERE = {**dict.fromkeys("MV PK BD AF IR IQ SY JO SA AE QA KW BH OM YE EG LY TN DZ MA EH MR ML NE TD SD SO DJ KM SN GM GN TR AZ UZ TM TJ KG KZ ID MY BN XK".split(), "mosque"),
+        **dict.fromkeys("IN NP BT LK TH LA KH MM VN CN TW HK MO JP KR KP MN".split(), "temple"), "IL": "synagogue"}
 EAST = re.compile(r"buddh|hindu|shiva|krishna|vishnu|ganesh|mandir|pagoda|zen\b|wat |shinto|sikh|jain|guru|taoist|confuc|dharma|dhamma|lama|tibet|[\u3040-\u9fff\uac00-\ud7af]", re.I)
 ZION = re.compile(r"israel|beth\b|shalom|sholom|emanu|sinai|zion|torah|jewish|hebrew|adath|shearith|b'?nai", re.I)
 GRAND = re.compile(r"palace|palazzo|palais|palast|palacio|capitol|parliament|court ?house|city hall|town ?hall|rathaus|opera|дворец|სასახლე", re.I)
@@ -158,7 +161,7 @@ def know(w, raw) -> dict[int, dict]:
             if s == "religious":
                 continue
         if k in ("church", "mosque", "temple", "synagogue") or s == "religious":
-            k = own if own in ("mosque", "temple", "synagogue") else k or (own if own in ("church",) else "church" if A > 130 and c is None or c == "religious" and A > 300 else None)
+            k = own if own in ("mosque", "temple", "synagogue") else k or (own if own in ("church",) else HERE.get(cc, "church") if A > 130 and c is None or c == "religious" and A > 300 else None)
         elif own and k is None:
             free = c is None and s in (None, "civic", "religious", "entertainment", "education", "service")
             if own in ("lighthouse", "obelisk", "column"):
@@ -306,7 +309,7 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
         grand = area > 2500 or what == "colonnade"
         return Look(what, order=True, columns=pick("corinthian", "corinthian", "ionic") if grand else pick("doric", "corinthian"), statues=grand and warm, portico=area > 500, ribs=True, sheet=True, arch=2, tower=None, cross="latin" if p.get("subtype") == "religious" else "none"), f
     if what == "mosque":
-        white = where in ("greece", "balkans", "se_asia", "tropics")
+        white = where in ("greece", "balkans", "se_asia", "tropics", "s_asia")
         f = replace(F, walls=("#e9e4d8", "#e2dac8") if white else ("#dcc9a2", "#d3bd93", "#e4d6b8"), skin=fa.ASHLAR if where == "greece" else fa.STUCCO, trim=("#ece6d8", "#dfd3b8"), accent=("#8d979b",) if where in ("greece", "balkans") else pick(("#3f8f7a",), ("#c9a23a",), ("#d9cfb8",), ("#4a90a0",)), cornice=(.35, .5), roof=("#8a8f90",), roof_skin=fa.SEAM, wh=2.6)
         return Look("mosque", dome="low" if where in ("greece", "balkans") else "dome", sheet=True, ribs=where not in ("greece", "balkans"), tower={"greece": "pencil", "balkans": "pencil", "iberia": "square"}.get(where, "square" if cc in ("MA", "DZ", "TN", "ES", "LY") else "tiered"), cross="crescent", columns="doric"), f
     if what == "temple":
