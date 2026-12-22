@@ -88,7 +88,23 @@ def locate_names(frame: geo.Frame) -> dict:
     return out
 
 
-def gather(lat: float, lon: float, when: datetime, look: float | None = None, near: float = 512, mid: float = 4096, far: float = 65536, log=None,
+def _peaks(w: World, feats) -> list[dict]:
+    """Named summits, moved onto the terrain's own highest point nearby."""
+    out = []
+    t = np.linspace(-1, 1, 21)
+    for f in feats:
+        if not f.name or f.geom.geom_type != "Point":
+            continue
+        x, z = f.geom.x, f.geom.y
+        r = float(np.clip(math.hypot(x, z) * 0.012, 15, 160))
+        gx, gz = np.meshgrid(x + t * r, z + t * r)
+        y = w.height(gx.ravel(), gz.ravel())
+        i = int(y.argmax())
+        out.append(dict(name=f.name, x=float(gx.ravel()[i]), y=float(y[i]), z=float(gz.ravel()[i]), elevation=f.props.get("elevation")))
+    return out
+
+
+def gather(lat: float, lon: float, when: datetime, look: float | None = None, near: float = 512, mid: float = 4096, far: float = 32768, log=None,
            use_lidar: bool = True) -> World:
     log = log or Log()
     fr = geo.Frame(lat, lon)
@@ -104,14 +120,14 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     if look is not None:
         lean = near * 0.5
         cx, cz = lean * math.sin(math.radians(look)), -lean * math.cos(math.radians(look))
-    w.grids = [Grid(near, 1024, cx, cz), Grid(mid, 1024), Grid(far, 1024)]
+    w.grids = [Grid(near, 1024, cx, cz), Grid(mid, 1024), Grid(far, 2048), Grid(far * 4, 1024)]
 
     # --- bare ground
-    dems = net.many(lambda g: dem.ground(fr, g), w.grids, 3)
-    for ring, (a, used) in zip(("near", "middle", "far"), dems):
+    dems = net.many(lambda g: dem.ground(fr, g), w.grids, 4)
+    for ring, g, (a, used) in zip(("near", "middle", "far", "horizon"), w.grids, dems):
         for u in used:
             w.credits[u] = dem.CREDIT[u]
-        w.note(f"{ring} terrain", "surveyed", ", ".join(dem.CREDIT[u][0] for u in used), f"{w.grids[('near', 'middle', 'far').index(ring)].cell:.0f} m samples")
+        w.note(f"{ring} terrain", "surveyed", ", ".join(dem.CREDIT[u][0] for u in used), f"{g.cell:.0f} m samples out to {g.half / 1000:.3g} km")
     G = [d[0] for d in dems]
     log(f"terrain {G[1].min():.0f} to {G[1].max():.0f} m")
 
@@ -146,7 +162,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         log(f"LiDAR {survey.name}: {len(P):,} points near, {len(Q):,} middle")
 
     # seat each ring's rim on the next ring out, so there is no step between them
-    for r in (1, 0):
+    for r in reversed(range(len(w.grids) - 1)):
         g, o = w.grids[r], w.grids[r + 1]
         x, z = g.centres()
         outer = o.sample(G[r + 1], x, z)
@@ -173,6 +189,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         w.data["near"] = {j[1]: g for j, g in zip(jobs, got) if j[0] == "near"}
         w.data["mid"] = {j[1]: g for j, g in zip(jobs, got) if j[0] == "mid"}
         w.credits["overture"] = overture.CREDIT
+        w.data["peaks"] = _peaks(w, overture.query("land", fr, far, idx, ("peak", "volcano")))
         log(f"map: {len(w.data['near']['building'])} buildings near, {len(w.data['mid']['building'])} within {mid / 1000:.0f} km, {len(w.data['near']['segment'])} road pieces")
     except (net.Unavailable, OSError) as e:
         w.data["near"], w.data["mid"] = {}, {}
@@ -187,15 +204,25 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         except net.Unavailable:
             covers.append(None)
     try:
-        res = net.many(lambda g: imagery.reflectance(fr, g, when.month, min(when.year, datetime.now().year)), w.grids, 3)
+        res = net.many(lambda g: imagery.reflectance(fr, g, when.month, min(when.year, datetime.now().year)), w.grids[:3], 3)
         sats = [None if q is None else q[0] for q in res]
+        # what lies past the far ring is seen through so much air that each kind of land can wear its average colour
+        far_c, far_s, c = covers[2], sats[2], covers[3]
+        out = None
+        if far_c is not None and far_s is not None and c is not None:
+            out = np.tile(far_s.reshape(-1, 3).mean(0), (*c.shape, 1)).astype(np.float32)
+            for v in np.unique(c):
+                m = far_c == v
+                if m.sum() > 200:
+                    out[c == v] = far_s[m].mean(0)
+        sats.append(out)
         used = sorted({u for q in res if q for u in q[1]})
         if used:
             w.credits["sentinel2"] = imagery.CREDIT["sentinel2"]
             w.note("ground colour", "surveyed", "Sentinel-2", "10 m, scenes " + ", ".join(used[:3]))
         log("satellite colour: " + ", ".join(used[:4]))
     except net.Unavailable as e:
-        sats = [None] * 3
+        sats = [None] * len(w.grids)
         log(f"no satellite colour ({e})")
     aerial = None
     if dem.in_us(lat, lon):
@@ -276,9 +303,11 @@ def _water(w: World):
         w.ground[r] = np.where(wet, np.minimum(w.ground[r], lev - depth), w.ground[r]).astype(np.float32)
         w.data.setdefault("wet", {})[r] = wet
     if ocean is not None:
-        g = w.grids[2]
-        sea = (w.data["covers"][2] == 80) & (w.ground[2] + w.origin_elevation + geo.drop(np.square(g.centres()[0]) + np.square(g.centres()[1])) < 4)
-        w.ground[2] = np.where(sea, w.ground[2] - 25, w.ground[2]).astype(np.float32)
+        for r, g in enumerate(w.grids[2:], 2):
+            if w.data["covers"][r] is None:
+                continue
+            sea = (w.data["covers"][r] == 80) & (w.ground[r] + w.origin_elevation + geo.drop(np.square(g.centres()[0]) + np.square(g.centres()[1])) < 4)
+            w.ground[r] = np.where(sea, w.ground[r] - 25, w.ground[r]).astype(np.float32)
     w.data["water"] = out
     w.data["ocean"] = ocean is not None
     if out or ocean is not None:

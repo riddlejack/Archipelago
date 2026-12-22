@@ -104,13 +104,13 @@ class Feature:
         return n.get("primary") if n else None
 
 
-def query(ty: str, frame: Frame, half: float, idx: dict) -> list[Feature]:
-    """Every feature of a type that touches the square, in world metres."""
+def query(ty: str, frame: Frame, half: float, idx: dict, classes: tuple[str, ...] | None = None) -> list[Feature]:
+    """Every feature of a type (of some classes only) that touches the square, in world metres."""
     import pyarrow.compute as pc
     import pyarrow.dataset as ds
     import shapely
     w, s, e, n = frame.bbox(half)
-    key = net.CACHE / "overture" / idx["release"] / f"{ty}_{w:.5f}_{s:.5f}_{e:.5f}_{n:.5f}.parquet"
+    key = net.CACHE / "overture" / idx["release"] / f"{ty}{'' if classes is None else '-' + classes[0]}_{w:.5f}_{s:.5f}_{e:.5f}_{n:.5f}.parquet"
     import pyarrow.parquet as pq
     if key.is_file():
         t = pq.read_table(key)
@@ -120,6 +120,8 @@ def query(ty: str, frame: Frame, half: float, idx: dict) -> list[Feature]:
         if not files:
             return []
         flt = (pc.field("bbox", "xmin") <= e) & (pc.field("bbox", "xmax") >= w) & (pc.field("bbox", "ymin") <= n) & (pc.field("bbox", "ymax") >= s)
+        if classes:
+            flt &= pc.field("class").isin(list(classes))
         d = ds.dataset(files, filesystem=_fs(), format="parquet")
         cols = [c for c in COLUMNS[ty] if c in d.schema.names]
         try:

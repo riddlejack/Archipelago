@@ -8,6 +8,7 @@ import os
 
 import numpy as np
 from PIL import Image
+from scipy import ndimage
 
 from .. import net
 from ..geo import Frame
@@ -25,7 +26,7 @@ CREDIT = {
 }
 
 GDAL_ENV = dict(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif", GDAL_HTTP_MULTIRANGE="YES",
-                GDAL_HTTP_MERGE_CONSECUTIVE_RANGES="YES", GDAL_CACHEMAX=256, GDAL_HTTP_MAX_RETRY="3", GDAL_HTTP_RETRY_DELAY="1")
+                GDAL_HTTP_MERGE_CONSECUTIVE_RANGES="YES", GDAL_CACHEMAX=256, GDAL_HTTP_MAX_RETRY="3", GDAL_HTTP_RETRY_DELAY="1", GDAL_HTTP_TIMEOUT="60")
 
 
 def cog_env():
@@ -37,8 +38,10 @@ def cog_env():
     return rasterio.Env(**env)
 
 
-def read_cog(urls: list[str], frame: Frame, grid: Grid, bands=(1,), resampling="bilinear", nodata=None) -> np.ndarray | None:
-    """Warp remote GeoTIFFs onto a world grid. Returns bands x n x n float32 with NaN where nothing covers."""
+def read_cog(urls: list[str], frame: Frame, grid: Grid, bands=(1,), resampling="bilinear", nodata=None, coarse: float = 1.01) -> np.ndarray | None:
+    """Warp remote GeoTIFFs onto a world grid. Returns bands x n x n float32 with NaN where nothing covers.
+
+    `coarse` is how many grid cells one sample of the file may span; more is quicker."""
     import rasterio
     from rasterio.enums import Resampling
     from rasterio.transform import from_origin
@@ -52,7 +55,7 @@ def read_cog(urls: list[str], frame: Frame, grid: Grid, bands=(1,), resampling="
             try:
                 with rasterio.open("/vsicurl/" + u) as src:  # read from the overview that is just finer than the grid
                     res = src.res[0] * (111320 if src.crs.is_geographic else 1)
-                    fit = [i for i, f in enumerate(src.overviews(1)) if res * f <= grid.cell * 1.01]
+                    fit = [i for i, f in enumerate(src.overviews(1)) if res * f <= grid.cell * coarse]
                 with rasterio.open("/vsicurl/" + u, **(dict(overview_level=fit[-1]) if fit else {})) as src:
                     nd = src.nodata if nodata is None else nodata
                     with WarpedVRT(src, crs=frame.crs, transform=tf, width=grid.n, height=grid.n, nodata=nd,
@@ -90,7 +93,6 @@ def terrarium(frame: Frame, grid: Grid, max_zoom: int = 15) -> np.ndarray:
         if raw:
             p = np.asarray(Image.open(io.BytesIO(raw)).convert("RGB")).astype(np.float32)
             big[(j - y0) * 256:(j - y0 + 1) * 256, (i - x0) * 256:(i - x0 + 1) * 256] = p[..., 0] * 256 + p[..., 1] + p[..., 2] / 256 - 32768
-    from scipy import ndimage
     return ndimage.map_coordinates(big, [v - y0 * 256, u - x0 * 256], order=1, mode="nearest").astype(np.float32)
 
 
@@ -129,6 +131,16 @@ def ground(frame: Frame, grid: Grid) -> tuple[np.ndarray, list[str]]:
             out = None
     if out is None or not np.isfinite(out).all():
         t = terrarium(frame, grid)
+        if grid.cell < 60:  # the tiles hold a few wild values; the Copernicus model says where
+            try:
+                c = copernicus(frame, grid)
+                if c is not None:
+                    wild = np.isfinite(c) & (np.abs(t - c) > 120)
+                    if wild.any():
+                        t = np.where(ndimage.binary_dilation(wild, iterations=3), np.where(np.isfinite(c), c, t), t)
+                        used.append("copernicus")
+            except net.Unavailable:
+                pass
         out = t if out is None else np.where(np.isfinite(out), out, t)
         used.append("terrarium")
     return out.astype(np.float32), used

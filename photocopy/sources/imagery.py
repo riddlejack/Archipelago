@@ -74,7 +74,7 @@ def reflectance(frame: Frame, grid: Grid, month: int, year: int) -> tuple[np.nda
         """The clearest scene over one MGRS square, patched with the next where it has gaps."""
         out, used = None, []
         for cloud, base in scenes(tile, month, year):
-            a = read_cog([base + "TCI.tif"], frame, grid, bands=(1, 2, 3), nodata=0, resampling="cubic" if grid.cell < 10 else "average")
+            a = read_cog([base + "TCI.tif"], frame, grid, bands=(1, 2, 3), nodata=0, resampling="cubic" if grid.cell < 40 else "average", coarse=1.01 if grid.cell < 10 else 2.6)
             if a is None:
                 continue
             out = a if out is None else np.where(np.isfinite(out), out, a)

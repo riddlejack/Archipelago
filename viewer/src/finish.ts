@@ -1,0 +1,481 @@
+// The finish: what light does between things, added to a drawn picture before its tone curve.
+//
+// The islands' materials know the sun, its shadow map and their own baked shade, but not each other: nothing darkens
+// where a bush meets the sand, a wall its street or one crown the next, and a sunlit beach throws no colour into the
+// shade beside it. This module reads the scene pass's colour and depth and adds four things:
+//
+//   occlusion   horizon-based ambient occlusion (the GTAO integral, Jimenez et al. 2016, "Practical Real-Time
+//               Strategies for Accurate Indirect Occlusion") from the depth alone. Its reach is a share of the window's
+//               height, held between two lengths in metres, so it says something at 2 m from a tuft and at 2 km from a
+//               forest. Sunlit pixels take less of it: occlusion is of the sky's light, and theirs is mostly the sun's.
+//   bounce      one bounce of light, gathered on the same samples: a sample that hides part of the sky sends its own
+//               colour back instead of black.
+//   contact     a short march toward the sun, for the last few centimetres the shadow map's texel cannot hold.
+//   dodge, burn a wide local exposure: shade is lifted and glare held back by a fraction of a stop, from a blurred copy
+//               of the picture that leaves the sky out, so nothing glows along a skyline. And a little veiling glare
+//               round what is brighter than white (glints, lamps).
+//
+// It stands alone: three's WebGPURenderer on either backend, a pass() node, a camera. Nothing here knows an island.
+//
+//   const finish = makeFinish(scenePass, camera, { reach: [0.2, 40] });
+//   finish.sun.value.copy(directionToTheSun);             // world space, unit
+//   const picture = finish.apply(colour, screenUV);       // linear scene colour in, linear scene colour out
+//   pipeline.outputNode = renderOutput(picture);
+//   ... finish.amount.value = 0..1; finish.dispose();
+//
+// Passes, each drawn once a frame before the output: `near` (distance along the view axis, one float), `gather`
+// (bounce in rgb, what is left of the light in a), two depth-aware blurs of it, and the wide copy with its two blurs.
+// Their sizes follow the canvas, not the pass's render scale, so a governor's step remakes none of them, and `gather`
+// never draws more than GATHER_PX pixels, so its cost is bounded on any screen. At amount 0 nothing is drawn.
+import {
+  FloatType,
+  HalfFloatType,
+  LinearFilter,
+  NearestFilter,
+  NoBlending,
+  NodeMaterial,
+  NodeUpdateType,
+  QuadMesh,
+  RGBAFormat,
+  RedFormat,
+  RenderTarget,
+  RendererUtils,
+  TempNode,
+  Vector2,
+  Vector3,
+  Vector4,
+  type Camera,
+  type NodeFrame,
+  type PassNode,
+  type PerspectiveCamera,
+  type WebGPURenderer,
+} from 'three/webgpu';
+import { Fn, If, Loop, abs, acos, cos, cross, dot, exp, exp2, float, int, interleavedGradientNoise, log2, max, min, mix, normalize, screenCoordinate, screenUV, sign, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type N = any;
+/** three's Loop, whose types know no named inner loops. */
+const Loops = Loop as unknown as (range: object, body: (inputs: N) => void) => N;
+
+export interface FinishSpec {
+  /** 0..1: how much of the occlusion found is taken. Default 0.85. */
+  occlusion?: number;
+  /** The occlusion's and the bounce's reach as a share of the window's height. Default 0.05. */
+  size?: number;
+  /** ... held between these two lengths, metres. Default 0.15 and 60. */
+  reach?: [number, number];
+  /** The colour one surface throws on the next: 0 none, 1 as gathered. Default 1. */
+  bounce?: number;
+  /** 0..1: the contact shadow's depth. Default 0.45; 0 where the sun is behind cloud or below the horizon. */
+  contact?: number;
+  /** The share of a sunlit pixel's light that occlusion may take, 0..1. Default 0.45. */
+  sunlit?: number;
+  /** The scene luminance (before exposure) from which a pixel counts as sunlit. Default 0.5. */
+  sunLuminance?: number;
+  /** Local exposure, in stops given back per stop away from the middle. Default 0.16; 0 for none. */
+  local?: number;
+  /** The middle the local exposure leaves alone: scene luminance before exposure. Default 0.22. */
+  middle?: number;
+  /** Veiling glare: the share of what is over white that spreads. Default 0.06. */
+  glare?: number;
+  /** Metres at which the air has taken half of the occlusion and the contact shadow. Default 2500. */
+  air?: number;
+}
+
+export const FINISH_DEFAULTS: Required<FinishSpec> = {
+  occlusion: 0.85,
+  size: 0.05,
+  reach: [0.15, 60],
+  bounce: 1,
+  contact: 0.45,
+  sunlit: 0.45,
+  sunLuminance: 0.5,
+  local: 0.16,
+  middle: 0.22,
+  glare: 0.06,
+  air: 2500,
+};
+
+/** The most pixels `near`, `gather` and its blurs draw (each): 1.3 million is 1440 x 900, half of his 4000 x 2400 is held to it. */
+export const GATHER_PX = 1_300_000;
+/** The wide copy's height, pixels, whatever the canvas: its blurs' reach is a share of the window. */
+const WIDE_H = 150;
+/** A pixel with nothing drawn in it (the sky writes no depth). */
+const SKY = 1e9;
+const SLICES = 2;
+const STEPS = 4;
+const MARCH = 7;
+
+const LUMA = vec3(0.2126, 0.7152, 0.0722);
+
+export interface Finish {
+  /** The finished colour at `at` (0..1, from the top left) for a scene colour read there. */
+  apply: (colour: N, at: N) => N;
+  /** Toward the sun, world space, unit. */
+  sun: { value: Vector3 };
+  /** 0 (nothing drawn, the picture as it came) to 1. */
+  amount: { value: number };
+  /** Live values of the spec (uniforms), for tuning. */
+  readonly set: (spec: FinishSpec) => void;
+  readonly spec: Required<FinishSpec>;
+  dispose: () => void;
+}
+
+/** Draws the finish's passes once a frame, before whatever reads them. */
+class FinishPasses extends TempNode {
+  static get type(): string {
+    return 'FinishPasses';
+  }
+  readonly draw: (renderer: WebGPURenderer) => void;
+  constructor(draw: (renderer: WebGPURenderer) => void) {
+    super('float');
+    this.draw = draw;
+    (this as unknown as { updateBeforeType: string }).updateBeforeType = NodeUpdateType.FRAME;
+  }
+  override updateBefore(frame: NodeFrame): undefined {
+    this.draw((frame as unknown as { renderer: WebGPURenderer }).renderer);
+  }
+  override setup(): N {
+    return float(1);
+  }
+}
+
+export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpec = {}): Finish {
+  const spec: Required<FinishSpec> = { ...FINISH_DEFAULTS, ...given };
+  const depthNode: N = scenePass.getTextureNode('depth');
+  const colourNode: N = scenePass.getTextureNode('output');
+
+  const target = (name: string, type: typeof FloatType | typeof HalfFloatType, format: typeof RGBAFormat | typeof RedFormat, filter: typeof LinearFilter | typeof NearestFilter): RenderTarget => {
+    const t = new RenderTarget(1, 1, { type, format, minFilter: filter, magFilter: filter, depthBuffer: false, stencilBuffer: false, generateMipmaps: false });
+    t.texture.name = `finish ${name}`;
+    return t;
+  };
+  const nearT = target('near', FloatType, RedFormat, NearestFilter);
+  const gatherA = target('gather', HalfFloatType, RGBAFormat, NearestFilter);
+  const gatherB = target('gather blur', HalfFloatType, RGBAFormat, NearestFilter);
+  const wideA = target('wide', HalfFloatType, RGBAFormat, LinearFilter);
+  const wideB = target('wide blur', HalfFloatType, RGBAFormat, LinearFilter);
+  const targets = [nearT, gatherA, gatherB, wideA, wideB];
+
+  // ---- the camera: P00, P11 and the off-centre terms, so a crop or a shifted lens reads right; near and far for depth
+  const uProj = uniform(new Vector4(1, 1, 0, 0));
+  const uNF = uniform(new Vector2(0.1, 1000));
+  /** 0 ordinary, 1 reversed, 2 logarithmic */
+  const uScheme = uniform(1);
+  const uSun = uniform(new Vector3(0, 1, 0));
+  const uSunView = uniform(new Vector3(0, 1, 0));
+  const uAmount = uniform(1);
+  const uGather = uniform(new Vector2(1, 1));
+  const uWide = uniform(new Vector2(1, 1));
+
+  const u = {
+    occlusion: uniform(spec.occlusion),
+    size: uniform(spec.size),
+    lo: uniform(spec.reach[0]),
+    hi: uniform(spec.reach[1]),
+    bounce: uniform(spec.bounce),
+    contact: uniform(spec.contact),
+    sunlit: uniform(spec.sunlit),
+    sunLum: uniform(spec.sunLuminance),
+    local: uniform(spec.local),
+    middle: uniform(Math.log2(spec.middle)),
+    glare: uniform(spec.glare),
+    air: uniform(spec.air),
+  };
+
+  /** Distance along the view axis (positive, metres) from the pass's raw depth; SKY where nothing was drawn. */
+  const metres = (at: N): N => {
+    const d: N = depthNode.sample(at).x;
+    const near = uNF.x;
+    const far = uNF.y;
+    const reversed = near.mul(far).div(far.sub(near).mul(d).add(near));
+    const plain = near.mul(far).div(far.sub(far.sub(near).mul(d)));
+    const log = near.mul(exp2(log2(far.div(near)).mul(d)));
+    const z = uScheme.equal(1).select(reversed, uScheme.equal(2).select(log, plain));
+    const none = uScheme.equal(1).select(d.lessThanEqual(1e-7), d.greaterThanEqual(1 - 1e-7));
+    return none.select(float(SKY), z);
+  };
+
+  const nearTex: N = texture(nearT.texture);
+  const nearAt = (at: N): N => nearTex.sample(at).x;
+  /** The view-space point at a place of the window and a distance along the axis. */
+  const pointAt = (at: N, z: N): N => (vec3 as N)(at.x.mul(2).sub(1).add(uProj.z).div(uProj.x).mul(z), float(1).sub(at.y.mul(2)).add(uProj.w).div(uProj.y).mul(z), z.negate());
+
+  const material = (name: string, node: N): QuadMesh => {
+    const m = new NodeMaterial();
+    m.name = `finish ${name}`;
+    m.fragmentNode = node;
+    m.blending = NoBlending;
+    m.depthTest = false;
+    m.depthWrite = false;
+    m.toneMapped = false;
+    const q = new QuadMesh(m);
+    q.name = `finish ${name}`;
+    return q;
+  };
+
+  const nearQ = material('near', vec4(metres(screenUV), 0, 0, 1));
+
+  // ---- the gather
+  const gather = Fn(() => {
+    const at: N = screenUV;
+    const z: N = nearAt(at).toVar();
+    const out: N = vec4(0, 0, 0, 1).toVar();
+    If(z.lessThan(SKY * 0.5), () => {
+      const px: N = vec2(1).div(uGather);
+      const P: N = pointAt(at, z).toVar();
+      // the surface's normal, from the nearer neighbour on each axis (so an edge does not bend it)
+      const l: N = at.sub(vec2(px.x, 0));
+      const r: N = at.add(vec2(px.x, 0));
+      const t: N = at.sub(vec2(0, px.y));
+      const b: N = at.add(vec2(0, px.y));
+      const zl: N = nearAt(l).toVar();
+      const zr: N = nearAt(r).toVar();
+      const zt: N = nearAt(t).toVar();
+      const zb: N = nearAt(b).toVar();
+      const dx: N = abs(zl.sub(z)).lessThan(abs(zr.sub(z))).select(P.sub(pointAt(l, zl)), pointAt(r, zr).sub(P));
+      const dy: N = abs(zt.sub(z)).lessThan(abs(zb.sub(z))).select(pointAt(t, zt).sub(P), P.sub(pointAt(b, zb)));
+      const nrm: N = normalize(cross(dx, dy)).toVar();
+      const V: N = normalize(P.negate()).toVar();
+
+      // the reach: a share of the window's height, held between two lengths
+      const perPx: N = z.mul(2).div(uProj.y.mul(uGather.y)).toVar();
+      const reach: N = u.size.mul(uGather.y).mul(perPx).clamp(u.lo, u.hi).toVar();
+      const reachPx: N = min(reach.div(perPx), u.size.mul(uGather.y).mul(2)).toVar();
+      const noise: N = interleavedGradientNoise(screenCoordinate.xy).toVar();
+      const noise2: N = interleavedGradientNoise(screenCoordinate.xy.add(vec2(31, 71))).toVar();
+
+      const seen: N = float(0).toVar();
+      const light: N = vec3(0).toVar();
+      Loops({ start: int(0), end: int(SLICES), type: 'int', condition: '<' }, ({ i }: { i: N }) => {
+        const phi: N = float(i).add(noise).mul(Math.PI / SLICES);
+        const d2: N = vec2(cos(phi), sin(phi)).toVar();
+        const dir: N = vec3(d2.x, d2.y, 0).toVar();
+        const axis: N = normalize(cross(dir, V)).toVar();
+        const ortho: N = dir.sub(V.mul(dot(dir, V)));
+        const proj: N = nrm.sub(axis.mul(dot(nrm, axis))).toVar();
+        const len: N = max(proj.length(), 1e-4).toVar();
+        const cosN: N = dot(proj, V).div(len).clamp(-1, 1).toVar();
+        const n: N = sign(dot(ortho, proj)).mul(acos(cosN)).toVar();
+        const h: N = vec2(-1, -1).toVar();
+        Loops({ start: int(0), end: int(STEPS), type: 'int', condition: '<', name: 'j' }, ({ j }: { j: N }) => {
+          const s: N = float(j).add(noise2).div(STEPS);
+          const step: N = s.mul(s).mul(reachPx).add(1);
+          const off: N = vec2(d2.x, d2.y.negate()).mul(step).mul(px).toVar();
+          for (const side of [1, -1] as const) {
+            const q: N = at.add(off.mul(side)).toVar();
+            const S: N = pointAt(q, nearAt(q)).sub(P).toVar();
+            const dist: N = max(S.length(), 1e-5).toVar();
+            const w: N = float(1).sub(dist.mul(dist).div(reach.mul(reach))).clamp(0, 1).toVar();
+            const raw: N = dot(S, V).div(dist).sub(0.02);
+            const c: N = mix(float(-1), raw, w).toVar();
+            const at2: N = side === 1 ? h.y : h.x;
+            const rise: N = max(c.sub(at2), 0).mul(w).toVar();
+            // (a sample off the window sends nothing: what is there is unknown)
+            const inside: N = q.x.greaterThan(0).and(q.x.lessThan(1)).and(q.y.greaterThan(0)).and(q.y.lessThan(1)).select(float(1), float(0));
+            light.addAssign(min(colourNode.sample(q).rgb, vec3(4)).mul(rise.mul(max(dot(nrm, S.div(dist)), 0)).mul(inside)));
+            if (side === 1) h.y.assign(max(h.y, c));
+            else h.x.assign(max(h.x, c));
+          }
+        });
+        const h1: N = n.add(max(acos(h.x).negate().sub(n), -Math.PI / 2));
+        const h2: N = n.add(min(acos(h.y).sub(n), Math.PI / 2));
+        const arc = (a: N): N => cos(a.mul(2).sub(n)).negate().add(cosN).add(a.mul(2).mul(sin(n))).mul(0.25);
+        seen.addAssign(len.mul(arc(h1).add(arc(h2))));
+      });
+      const open: N = seen.div(SLICES).clamp(0.03, 1).toVar();
+
+      // the contact shadow: toward the sun, in the window
+      const hit: N = float(0).toVar();
+      const facing: N = dot(nrm, uSunView);
+      If(u.contact.greaterThan(0).and(facing.greaterThan(0.02)), () => {
+        const far: N = reach.mul(0.6);
+        Loops({ start: int(0), end: int(MARCH), type: 'int', condition: '<', name: 'k' }, ({ k }: { k: N }) => {
+          const s: N = float(k).add(noise.mul(0.9)).add(0.35).div(MARCH);
+          const Q: N = P.add(uSunView.mul(far.mul(s.mul(s)).add(perPx.mul(1.5)))).toVar();
+          const zq: N = max(Q.z.negate(), 1e-3);
+          const q: N = vec2(Q.x.div(zq).mul(uProj.x).sub(uProj.z).mul(0.5).add(0.5), float(0.5).sub(Q.y.div(zq).mul(uProj.y).sub(uProj.w).mul(0.5)));
+          const under: N = zq.sub(nearAt(q));
+          hit.assign(max(hit, under.greaterThan(perPx.mul(1.5)).and(under.lessThan(far.mul(0.5))).select(float(1).sub(s.mul(0.6)), float(0))));
+        });
+      });
+
+      // how much of each the pixel takes: its light is the sky's or the sun's, and the air stands before it
+      const lum: N = dot(colourNode.sample(at).rgb, LUMA);
+      const lit: N = smoothstep(u.sunLum.mul(0.35), u.sunLum, lum);
+      const air: N = exp(z.div(u.air).mul(-Math.LN2)).toVar();
+      const shade: N = float(1).sub(float(1).sub(open).mul(u.occlusion).mul(mix(float(1), u.sunlit, lit)).mul(air));
+      const touch: N = float(1).sub(hit.mul(u.contact).mul(lit).mul(air));
+      out.assign(vec4(light.div(SLICES * 2).mul(u.bounce).mul(air), shade.mul(touch)));
+    });
+    return out;
+  });
+  const gatherQ = material('gather', (gather as N)());
+
+  // ---- its blur, across then down: seven reads, those at another distance left out
+  const aTex: N = texture(gatherA.texture);
+  const bTex: N = texture(gatherB.texture);
+  const blur = (tex: N, axis: [number, number]): N =>
+    (Fn(() => {
+      const at: N = screenUV;
+      const z: N = nearAt(at).toVar();
+      const sum: N = tex.sample(at).toVar();
+      const w: N = float(1).toVar();
+      for (let i = -3; i <= 3; i++) {
+        if (i === 0) continue;
+        const q: N = at.add(vec2(axis[0], axis[1]).mul(i).div(uGather));
+        const near: N = float(1).sub(abs(nearAt(q).sub(z)).div(z.mul(0.02)).clamp(0, 1)).mul(Math.exp((-i * i) / 8));
+        sum.addAssign(tex.sample(q).mul(near));
+        w.addAssign(near);
+      }
+      return sum.div(w);
+    }) as N)();
+  const blurAcross = material('blur across', blur(aTex, [1, 0]));
+  const blurDown = material('blur down', blur(bTex, [0, 1]));
+
+  // ---- the wide copy: glare in rgb; in a, log2 of the ground's luminance times its share of the cell... the sky left out
+  // (its share is carried by the glare's sign bit's place: a second target would cost more than one more read)
+  const wide = Fn(() => {
+    const px: N = vec2(1).div(uWide);
+    const glare: N = vec3(0).toVar();
+    const log: N = float(0).toVar();
+    const w: N = float(0).toVar();
+    for (const [x, y] of [[-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25]] as const) {
+      const q: N = screenUV.add(px.mul(vec2(x, y)));
+      const c: N = min(colourNode.sample(q).rgb, vec3(24));
+      const lum: N = dot(c, LUMA).toVar();
+      const ground: N = nearAt(q).lessThan(SKY * 0.5).select(float(1), float(0));
+      glare.addAssign(c.mul(max(lum.sub(1.2), 0).div(lum.add(1e-4))).mul(0.25));
+      log.addAssign(log2(max(lum, 0.004)).mul(ground));
+      w.addAssign(ground);
+    }
+    // the sky counts as the middle: neither lifted nor held back, and no edge along a skyline
+    return vec4(glare, w.greaterThan(0).select(mix(u.middle, log.div(max(w, 1)), w.div(4)), u.middle));
+  });
+  const wideQ = material('wide', (wide as N)());
+  const wideATex: N = texture(wideA.texture);
+  const wideBTex: N = texture(wideB.texture);
+  const wideBlur = (tex: N, axis: [number, number]): N =>
+    (Fn(() => {
+      const sum: N = tex.sample(screenUV).toVar();
+      let w = 1;
+      for (let i = 1; i <= 6; i++) {
+        const g = Math.exp((-i * i) / 14);
+        // two texels a read, between them: a reach of twelve
+        const o: N = vec2(axis[0], axis[1]).mul(i * 2 - 0.5).div(uWide);
+        sum.addAssign(tex.sample(screenUV.add(o)).add(tex.sample(screenUV.sub(o))).mul(g));
+        w += 2 * g;
+      }
+      return sum.div(w);
+    }) as N)();
+  const wideAcross = material('wide across', wideBlur(wideATex, [1, 0]));
+  const wideDown = material('wide down', wideBlur(wideBTex, [0, 1]));
+  const quads = [nearQ, gatherQ, blurAcross, blurDown, wideQ, wideAcross, wideDown];
+
+  // ---- the passes
+  const size = new Vector2();
+  let state: ReturnType<typeof RendererUtils.resetRendererState> | undefined;
+  const draw = (renderer: WebGPURenderer): void => {
+    if (uAmount.value <= 0) return;
+    const cam = camera as PerspectiveCamera;
+    const p = cam.projectionMatrix.elements;
+    uProj.value.set(p[0], p[5], p[8], p[9]);
+    uNF.value.set(cam.near, cam.far);
+    uScheme.value = renderer.reversedDepthBuffer === true ? 1 : (renderer as unknown as { logarithmicDepthBuffer?: boolean }).logarithmicDepthBuffer === true ? 2 : 0;
+    uSunView.value.copy(uSun.value).transformDirection(cam.matrixWorldInverse);
+
+    renderer.getDrawingBufferSize(size);
+    const half = Math.min(0.5, Math.sqrt(GATHER_PX / Math.max(1, size.x * size.y)));
+    const s = size.y <= 900 ? Math.min(1, Math.sqrt(GATHER_PX / Math.max(1, size.x * size.y))) : half;
+    const w = Math.max(1, Math.round(size.x * s));
+    const h = Math.max(1, Math.round(size.y * s));
+    const wh = Math.min(WIDE_H, Math.max(1, size.y));
+    const ww = Math.max(1, Math.round((wh * size.x) / Math.max(1, size.y)));
+    for (const t of [nearT, gatherA, gatherB]) t.setSize(w, h);
+    for (const t of [wideA, wideB]) t.setSize(ww, wh);
+    uGather.value.set(w, h);
+    uWide.value.set(ww, wh);
+
+    state = RendererUtils.resetRendererState(renderer, state as never);
+    const step = (q: QuadMesh, t: RenderTarget): void => {
+      renderer.setRenderTarget(t);
+      q.render(renderer);
+    };
+    step(nearQ, nearT);
+    step(gatherQ, gatherA);
+    step(blurAcross, gatherB);
+    step(blurDown, gatherA);
+    step(wideQ, wideA);
+    step(wideAcross, wideB);
+    step(wideDown, wideA);
+    RendererUtils.restoreRendererState(renderer, state as never);
+  };
+  const passes: N = new FinishPasses(draw);
+
+  const apply = (colour: N, at: N): N =>
+    (Fn(() => {
+      const c: N = vec4(colour).toVar();
+      const ran: N = passes.toVar();
+      If(uAmount.mul(ran).greaterThan(0), () => {
+        const z: N = metres(at).toVar();
+        const w4: N = wideATex.sample(at).toVar();
+        const was: N = c.rgb.toVar();
+        If(z.lessThan(SKY * 0.5), () => {
+          // the gather's four texels round the pixel, those at the pixel's own distance (all of them if none is)
+          const p: N = at.mul(uGather).sub(0.5);
+          const base: N = p.floor().toVar();
+          const f: N = p.sub(base).toVar();
+          const sum: N = vec4(0).toVar();
+          const w: N = float(0).toVar();
+          for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) {
+            const q: N = base.add(vec2(x + 0.5, y + 0.5)).div(uGather);
+            const bil: N = (x ? f.x : float(1).sub(f.x)).mul(y ? f.y : float(1).sub(f.y)).add(0.02);
+            const k: N = bil.mul(float(1).sub(abs(nearAt(q).sub(z)).div(z.mul(0.03)).clamp(0, 1)).add(1e-3));
+            sum.addAssign(aTex.sample(q).mul(k));
+            w.addAssign(k);
+          }
+          const g: N = sum.div(w).toVar();
+          const lum: N = max(dot(was, LUMA), 1e-4).toVar();
+          // the surface's own colour, near enough: its hue at a middling reflectance
+          const own: N = min(was.div(lum), vec3(2.5)).mul(0.32);
+          const back: N = min(own.mul(g.rgb), was.mul(0.7).add(0.004));
+          // occlusion keeps a coloured surface's colour: light between two reds is red
+          const left: N = g.a;
+          const kept: N = mix(vec3(left), sqrt(vec3(left)), min(was.div(lum).sub(1).max(0), vec3(1)).mul(0.35));
+          c.rgb.assign(was.mul(kept).add(back));
+          const stops: N = u.middle.sub(w4.a).mul(u.local).clamp(-0.45, 0.7);
+          c.rgb.mulAssign(exp2(stops));
+        });
+        c.rgb.addAssign(w4.rgb.mul(u.glare));
+        c.rgb.assign(mix(was, c.rgb, uAmount));
+      });
+      return c;
+    }) as N)();
+
+  return {
+    apply,
+    sun: uSun as unknown as { value: Vector3 },
+    amount: uAmount as unknown as { value: number },
+    spec,
+    set: (s) => {
+      Object.assign(spec, s);
+      u.occlusion.value = spec.occlusion;
+      u.size.value = spec.size;
+      u.lo.value = spec.reach[0];
+      u.hi.value = spec.reach[1];
+      u.bounce.value = spec.bounce;
+      u.contact.value = spec.contact;
+      u.sunlit.value = spec.sunlit;
+      u.sunLum.value = spec.sunLuminance;
+      u.local.value = spec.local;
+      u.middle.value = Math.log2(spec.middle);
+      u.glare.value = spec.glare;
+      u.air.value = spec.air;
+    },
+    dispose: () => {
+      for (const t of targets) t.dispose();
+      for (const q of quads) (q.material as NodeMaterial).dispose();
+      passes.dispose();
+    },
+  };
+}
