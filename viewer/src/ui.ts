@@ -1,0 +1,179 @@
+// The page round the world: what this is, the photos, the light, the clock, and what is known and what is made up.
+import type { PhotoDoc, WorldDoc } from './load';
+
+const h = (html: string): HTMLElement => {
+  const t = document.createElement('template');
+  t.innerHTML = html.trim();
+  return t.content.firstElementChild as HTMLElement;
+};
+const ICON: Record<string, string> = {
+  walk: '<path d="M13 4.5a1.5 1.5 0 1 0 0-.01M9 21l2.2-6L9 12.5l1.2-4.7 3 .6L15 11l3 1M7 12l1-3.4 2.2-.8M14 21l-1.4-4.6-1.4-1.4"/>',
+  air: '<path d="M3 17l9 4 9-4M3 12l9 4 9-4M12 3L3 7.5l9 4 9-4z"/>',
+  names: '<path d="M4 6h16M4 12h10M4 18h7"/>',
+  receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>',
+  link: '<path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.700-5.700l-1.300 1.300M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.700 5.700l1.300-1.300"/>',
+  still: '<path d="M4 7h4l1.500-2h5L16 7h4v12H4z"/><circle cx="12" cy="13" r="3.500"/>',
+  film: '<rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 11l6-3v8l-6-3z"/>',
+  photo: '<rect x="4" y="5" width="16" height="14" rx="1.500"/><path d="M4 16l5-5 4 4 2-2 5 4"/>',
+};
+const icon = (n: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
+const KNOWN = {
+  surveyed: 'Measured there, by laser, satellite or survey.',
+  mapped: 'Drawn by people who mapped it.',
+  inferred: 'Worked out from what surrounds it.',
+  invented: 'Made up to fill in. Do not trust it.',
+} as const;
+
+export interface Handlers {
+  photo(d: PhotoDoc): void;
+  mode(m: 'walk' | 'air'): void;
+  stick(on: boolean): void;
+  names(on: boolean): void;
+  hour(h: number): void;
+  asItWas(): void;
+  link(): void;
+  still(): void;
+  film(): void;
+}
+
+export class Ui {
+  readonly root = h('<div class="ui"></div>');
+  readonly over = h('<div class="over"></div>');
+  private readonly knob = h('<div class="knob" role="slider" aria-label="Slide between the photo and the place" aria-valuemin="0" aria-valuemax="100" tabindex="0"><i></i></div>');
+  private readonly dock: HTMLElement;
+  private readonly strip: HTMLElement;
+  private readonly clock: HTMLInputElement;
+  private readonly time: HTMLElement;
+  private readonly toast = h('<div class="toast" role="status"></div>');
+  private readonly hint = h('<div class="hint"></div>');
+  private readonly sheet: HTMLElement;
+  private readonly buttons = new Map<string, HTMLButtonElement>();
+  private toastAt = 0;
+
+  constructor(readonly doc: WorldDoc, readonly on: Handlers, url: (f: string) => string, back: string | null = null) {
+    document.body.append(this.over, this.root);
+    const place = [doc.place.locality ?? doc.place.county, doc.place.region, doc.place.country].filter((v, i, a) => v && a.indexOf(v) === i).join(', ');
+    const head = h('<header><h1></h1><p></p></header>');
+    head.querySelector('h1')!.textContent = doc.title ?? doc.place.locality ?? 'Somewhere real';
+    head.querySelector('p')!.textContent = place === doc.title ? '' : place;
+    if (back) { const a = h('<a class="back">All places</a>') as HTMLAnchorElement; a.href = back; head.append(a); }
+    this.dock = h('<div class="dock"></div>');
+    this.strip = h('<div class="strip"></div>');
+    for (const d of doc.photos) {
+      const b = h('<button class="thumb"><img alt=""><span></span></button>') as HTMLButtonElement;
+      b.querySelector('img')!.src = url(d.thumb ?? d.file);
+      b.setAttribute('aria-label', `Stand where ${d.title ?? 'this photo'} was taken`);
+      b.addEventListener('click', () => on.photo(d));
+      b.dataset.file = d.file;
+      this.strip.append(b);
+    }
+    const day = h(`<label class="day"><output></output><input type="range" min="0" max="24" step="0.05" aria-label="Time of day"><button type="button" class="was" title="The light when it was taken">as it was</button></label>`);
+    this.clock = day.querySelector('input')!;
+    this.time = day.querySelector('output')!;
+    this.clock.addEventListener('input', () => on.hour(Number(this.clock.value)));
+    day.querySelector('button')!.addEventListener('click', (e) => { e.preventDefault(); on.asItWas(); });
+    const tools = h('<div class="tools"></div>');
+    const tool = (k: string, label: string, f: (b: HTMLButtonElement) => void) => {
+      const b = h(`<button type="button" title="${label}" aria-label="${label}">${icon(k)}</button>`) as HTMLButtonElement;
+      b.addEventListener('click', () => f(b));
+      this.buttons.set(k, b);
+      tools.append(b);
+      return b;
+    };
+    const flip = (b: HTMLButtonElement) => { const v = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(v)); return v; };
+    tool('walk', 'Walk (F)', () => on.mode('walk'));
+    tool('air', 'Look from the air (F)', () => on.mode('air'));
+    if (doc.photos.length) tool('photo', 'Keep the photo on the place (P)', (b) => on.stick(flip(b))).setAttribute('aria-pressed', 'true');
+    tool('names', 'Names (N)', (b) => on.names(flip(b))).setAttribute('aria-pressed', 'true');
+    tool('receipt', 'What is real here', () => this.sheet.toggleAttribute('open'));
+    tool('still', 'Save a picture', () => on.still());
+    if (typeof MediaRecorder !== 'undefined') tool('film', 'Film a short clip', () => on.film());
+    tool('link', 'Copy a link to this exact view', () => on.link());
+    this.dock.append(this.strip, day, tools);
+    this.sheet = this.receipt();
+    this.root.append(head, this.dock, this.knob, this.hint, this.toast, this.sheet);
+    if (!doc.photos.length) this.strip.remove();
+  }
+
+  private receipt(): HTMLElement {
+    const d = this.doc, s = h('<aside class="sheet" aria-label="What is real here"><button type="button" class="shut" aria-label="Close">×</button><h2>What is real here</h2></aside>');
+    s.querySelector('button')!.addEventListener('click', () => s.removeAttribute('open'));
+    const best = d.photos[0]?.fit;
+    if (best) {
+      const p = h('<p class="fit"></p>');
+      const off = best.median_px;
+      p.textContent = best.confidence === 'low' || best.confidence === 'none'
+        ? 'The photo is placed roughly. It has not been locked to the terrain.'
+        : `The photo lines up to about ${off && off < 1 ? 'a pixel' : `${Math.round(off ?? 0)} pixels`} at ${best.at_px} across.`;
+      s.append(p);
+    }
+    for (const how of Object.keys(KNOWN) as (keyof typeof KNOWN)[]) {
+      const rows = d.receipt.filter((r) => r.how === how);
+      if (!rows.length) continue;
+      const g = h(`<section class="${how}"><h3>${how}</h3><p>${KNOWN[how]}</p><dl></dl></section>`), dl = g.querySelector('dl')!;
+      for (const r of rows) {
+        const dt = document.createElement('dt'), dd = document.createElement('dd');
+        dt.textContent = r.part;
+        dd.textContent = [r.source, r.detail].filter(Boolean).join('. ');
+        dl.append(dt, dd);
+      }
+      s.append(g);
+    }
+    const c = h('<section class="credits"><h3>Credits</h3><ul></ul></section>'), ul = c.querySelector('ul')!;
+    for (const k of [...d.credits, ...d.photos.filter((p) => p.credit).map((p) => ({ name: `Photo: ${p.credit}${p.licence ? `, ${p.licence}` : ''}`, url: p.url ?? '' }))]) {
+      const li = document.createElement('li');
+      if (/^https:\/\//.test(k.url)) { const a = document.createElement('a'); a.href = k.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = k.name; li.append(a); } else li.textContent = k.name;
+      ul.append(li);
+    }
+    s.append(c);
+    return s;
+  }
+
+  mode(m: string): void {
+    this.buttons.get('walk')!.setAttribute('aria-pressed', String(m === 'walk'));
+    this.buttons.get('air')!.setAttribute('aria-pressed', String(m === 'air'));
+  }
+
+  pressed(k: string): boolean {
+    const b = this.buttons.get(k);
+    b?.click();
+    return b?.getAttribute('aria-pressed') === 'true';
+  }
+
+  current(d: PhotoDoc | null): void {
+    for (const b of this.strip.children) (b as HTMLElement).toggleAttribute('data-on', (b as HTMLElement).dataset.file === d?.file);
+  }
+
+  hour(v: number, asItWas: boolean): void {
+    this.clock.value = String(v);
+    const m = Math.round(v * 60) % 1440;
+    this.time.textContent = `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+    this.dock.toggleAttribute('data-was', asItWas);
+  }
+
+  /** The lamp's handle, or none. */
+  lamp(x: number | null): void {
+    this.knob.toggleAttribute('data-on', x !== null);
+    if (x !== null) { this.knob.style.left = `${x * 100}%`; this.knob.setAttribute('aria-valuenow', String(Math.round(x * 100))); }
+  }
+
+  get handle(): HTMLElement {
+    return this.knob;
+  }
+
+  say(text: string, ms = 2600): void {
+    this.toast.textContent = text;
+    this.toast.setAttribute('data-on', '');
+    clearTimeout(this.toastAt);
+    this.toastAt = window.setTimeout(() => this.toast.removeAttribute('data-on'), ms);
+  }
+
+  tip(text: string | null): void {
+    if (text) this.hint.textContent = text;
+    this.hint.toggleAttribute('data-on', !!text);
+  }
+
+  show(on: boolean): void {
+    document.body.toggleAttribute('data-ui', on);
+  }
+}

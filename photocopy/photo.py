@@ -102,18 +102,18 @@ def read(path: str | Path) -> Shot:
     return s
 
 
-def civil_offset(lat: float, lon: float, local: datetime) -> timedelta:
-    """The clock's offset from UTC at a place, from its time zone when timezonefinder is installed, else from longitude."""
-    try:
-        from zoneinfo import ZoneInfo
+def zone(lat: float, lon: float):
+    """The time zone people keep at a place; far out at sea, the one its longitude gives."""
+    from zoneinfo import ZoneInfo
 
-        from timezonefinder import TimezoneFinder
-        z = TimezoneFinder().timezone_at(lat=lat, lng=lon)
-        if z:
-            return local.replace(tzinfo=ZoneInfo(z)).utcoffset()
-    except ImportError:
-        pass
-    return timedelta(hours=round(lon / 15))
+    import tzfpy
+    z = tzfpy.get_tz(lon, lat)
+    return ZoneInfo(z) if z else timezone(timedelta(hours=round(lon / 15)))
+
+
+def civil_offset(lat: float, lon: float, local: datetime) -> timedelta:
+    """What the clock there was ahead of UTC when it showed `local`."""
+    return local.replace(tzinfo=zone(lat, lon)).utcoffset()
 
 
 def vfov_from_35(f35: float, w: int, h: int) -> float:

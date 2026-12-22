@@ -1,0 +1,346 @@
+// The show: the photo on the glass, the lamp passing over it, and the place coming out the other side.
+import * as THREE from 'three/webgpu';
+import type { App } from './app';
+import { Rig, type Mode } from './controls';
+import type { PhotoDoc, Pose } from './load';
+import { Marks } from './marks';
+import { fovFor } from './photo';
+import { Ui } from './ui';
+
+const HOUR = 3600000;
+/** how far the place's colours lean to the photo's */
+const MATCH = 0.7;
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+export class Show {
+  readonly rig: Rig;
+  readonly marks: Marks;
+  readonly ui: Ui;
+  private readonly taken: number;
+  private ms: number;
+  private stick = false;
+  private comparing = false;
+  private lampAt = 1;
+  private run = 0;
+  private anims = new Set<(dt: number) => boolean>();
+
+  constructor(readonly app: App, back: string | null = null) {
+    const { doc, src } = app, url = (f: string) => src.url(f);
+    this.taken = this.ms = Date.parse(doc.time.utc);
+    this.rig = new Rig(app.camera, app.renderer.domElement, app.terrain);
+    this.rig.still = calm;
+    this.marks = new Marks(doc, app.terrain, url, document.body);
+    this.ui = new Ui(doc, {
+      photo: (d) => void this.open(d),
+      mode: (m) => this.go(m),
+      stick: (on) => { this.stick = on; },
+      names: (on) => { this.marks.labels = on; },
+      hour: (h) => this.hour(h),
+      asItWas: () => this.time(this.then(app.photo.current)),
+      link: () => void this.link(),
+      still: () => void this.still(),
+      film: () => void this.film(),
+    }, url, back);
+    this.marks.onOpen = (d) => void this.open(d);
+    this.rig.onMode = (m) => {
+      this.ui.mode(m);
+      if (m !== 'stand' && this.comparing) this.leave();
+    };
+    this.rig.onTap = (x, y) => this.tap(x, y);
+    this.lampHandle();
+    this.hour(this.localHour(), false);
+    addEventListener('keydown', (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).tagName === 'INPUT') return;
+      const n = Number(e.key);
+      if (e.code === 'KeyF') this.go(this.rig.mode === 'air' ? 'walk' : 'air');
+      else if (e.code === 'KeyP') this.ui.pressed('photo');
+      else if (e.code === 'KeyN') this.ui.pressed('names');
+      else if (e.code === 'KeyH') document.body.toggleAttribute('data-ui');
+      else if (e.code === 'Space' && app.photo.current) { e.preventDefault(); if (this.comparing) void this.sweep(this.lampAt > 0.5 ? 0 : 1); else void this.open(app.photo.current); }
+      else if (n >= 1 && doc.photos[n - 1]) void this.open(doc.photos[n - 1]);
+    });
+  }
+
+  // ---------------------------------------------------------------- time and light
+
+  private localHour(ms = this.ms): number {
+    return (((ms / HOUR + this.app.doc.time.offset_h) % 24) + 24) % 24;
+  }
+
+  /** When a photo was taken; the world's own hour where nobody knows. */
+  private then(d: PhotoDoc | null): number {
+    return d?.when ? Date.parse(d.when) : this.taken;
+  }
+
+  private hour(h: number, move = true): void {
+    if (move) { const t = this.then(this.app.photo.current); this.time(t + (h - this.localHour(t)) * HOUR); };
+    this.ui.hour(this.localHour(), Math.abs(this.ms - this.then(this.app.photo.current)) < 60000);
+  }
+
+  time(ms: number): void {
+    this.ms = ms;
+    this.app.time(ms, ms === this.taken);
+    this.ui.hour(this.localHour(), Math.abs(ms - this.then(this.app.photo.current)) < 60000);
+    // the photo's colours only fit its own light
+    this.app.photo.match.value = Math.max(0, 1 - Math.abs(ms - this.then(this.app.photo.current)) / HOUR) * MATCH;
+  }
+
+  // ---------------------------------------------------------------- moving through it
+
+  private animate(seconds: number, f: (k: number) => void): Promise<void> {
+    if (calm) seconds = 0.01;
+    return new Promise((done) => {
+      let t = 0;
+      const step = (dt: number) => {
+        t = Math.min(1, t + dt / seconds);
+        f(t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+        if (t >= 1) done();
+        return t < 1;
+      };
+      this.anims.add(step);
+    });
+  }
+
+  /** Move the lamp to x: the photo lies to its left, the place to its right. */
+  private lampTo(x: number, light: number): void {
+    this.lampAt = x;
+    const L = this.app.photo;
+    L.lamp.value.set(x, light);
+    L.behind.value = 1;
+    L.ahead.value = 0;
+    this.ui.lamp(this.comparing ? x : null);
+  }
+
+  private async sweep(to: number, seconds = 1.7): Promise<void> {
+    const from = this.lampAt, id = ++this.run;
+    await this.animate(seconds, (k) => { if (this.run === id) this.lampTo(from + (to - from) * k, Math.sin(Math.PI * Math.min(1, k * 1.02)) * 0.9 + 0.25); });
+    if (this.run === id) this.lampTo(to, to <= 0 || to >= 1 ? 0 : 0.35);
+  }
+
+  /** Go to where a photo was taken, and look through it. */
+  async open(d: PhotoDoc, cut = false): Promise<void> {
+    const id = ++this.run, a = this.app;
+    this.comparing = false;
+    this.ui.lamp(null);
+    this.ui.tip(null);
+    this.ui.current(d);
+    const there: Pose = { ...d.pose, vfov: fovFor(d, a.camera.aspect) };
+    if (a.photo.current !== d) {
+      if (!cut) await this.animate(0.3, (k) => { a.photo.fade.value = (1 - k) * a.photo.fade.value; });
+      if (this.run !== id) return;
+      await a.photo.use(d, a.renderer, a.scene, (c) => a.prepare(c));
+    }
+    const then = this.then(d);
+    if (cut) { this.rig.set(there, 'stand'); this.time(then); }
+    else {
+      // the sun comes round to the photo's own hour on the way
+      const from = then + (((this.localHour() - this.localHour(then) + 36) % 24) - 12) * HOUR;
+      let last = 0;
+      if (Math.abs(from - then) > 60000 || this.ms !== then) void this.animate(1.1, (k) => { if (this.run === id && (k - last > 0.07 || k === 1)) { last = k; this.time(k === 1 ? then : from + (then - from) * k); } });
+      a.photo.ahead.value = a.photo.behind.value = 1;
+      a.photo.lamp.value.set(-1, 0);
+      await this.rig.fly(there, 'stand');
+    }
+    if (this.run !== id) return;
+    this.time(then);
+    await a.grade();
+    a.photo.match.value = MATCH;
+    this.marks.through = d;
+    this.comparing = true;
+    if (cut) return;
+    this.lampTo(0, 0.3);
+    a.photo.fade.value = 1;
+    await this.sweep(1);
+    if (this.comparing) this.ui.tip('Drag the light across. Scroll or press F to step back.');
+  }
+
+  /** Off the spot: the photo stays on what it saw, and thins as one goes. */
+  private leave(): void {
+    this.run++;
+    this.comparing = false;
+    this.ui.lamp(null);
+    this.ui.tip(null);
+    const L = this.app.photo;
+    L.ahead.value = L.behind.value = 1;
+    L.lamp.value.set(-1, 0);
+    if (this.lampAt < 0.5) L.fade.value = 0;
+    this.marks.through = null;
+  }
+
+  private go(m: Mode): void {
+    if (this.rig.flying) return;
+    if (m === 'air') {
+      const p = this.rig.pose(), y = (p.yaw * Math.PI) / 180, up = Math.max(28, p.position[1] - this.app.terrain.height(p.position[0], p.position[2]) + 22);
+      this.leave();
+      const x = p.position[0] - Math.sin(y) * up * 1.3, z = p.position[2] + Math.cos(y) * up * 1.3;
+      void this.rig.fly({ position: [x, Math.max(p.position[1], this.app.terrain.height(x, z)) + up, z], yaw: p.yaw, pitch: -24, roll: 0, vfov: 48 }, 'air', 2);
+    } else {
+      this.leave();
+      const f = this.rig.mode === 'air' ? this.rig.focus : this.rig.pos;
+      if (this.rig.mode === 'air') void this.rig.fly({ position: [f.x, this.app.terrain.height(f.x, f.z) + 1.65, f.z], yaw: this.rig.yaw, pitch: 0, roll: 0, vfov: 60 }, 'walk', 2);
+      else this.rig.setMode('walk');
+    }
+  }
+
+  private tap(x: number, y: number): void {
+    const { camera, terrain, renderer } = this.app, r = renderer.domElement.getBoundingClientRect();
+    const d = new THREE.Vector3(((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2, 0.5).unproject(camera).sub(camera.position).normalize();
+    const hit = terrain.hit(camera.position, d, this.rig.mode === 'air' ? 20000 : 260);
+    if (!hit) return;
+    if (this.rig.mode === 'air') { this.rig.focus.copy(hit); this.go('walk'); } else this.rig.walk(hit);
+  }
+
+  private lampHandle(): void {
+    const k = this.ui.handle;
+    let on = false;
+    k.addEventListener('pointerdown', (e) => { on = true; this.run++; this.ui.tip(null); k.setPointerCapture(e.pointerId); e.stopPropagation(); });
+    k.addEventListener('pointermove', (e) => { if (on) this.lampTo(Math.max(0, Math.min(1, e.clientX / innerWidth)), 0.9); });
+    for (const t of ['pointerup', 'pointercancel'] as const) k.addEventListener(t, () => { if (on) { on = false; this.lampTo(this.lampAt < 0.02 ? 0 : this.lampAt > 0.98 ? 1 : this.lampAt, 0.35); } });
+    k.addEventListener('keydown', (e) => {
+      const s = e.key === 'ArrowLeft' ? -0.04 : e.key === 'ArrowRight' ? 0.04 : 0;
+      if (s) { e.preventDefault(); e.stopPropagation(); this.run++; this.lampTo(Math.max(0, Math.min(1, this.lampAt + s)), 0.5); }
+    });
+  }
+
+  /** Each frame. */
+  update(dt: number): void {
+    for (const a of [...this.anims]) if (!a(dt)) this.anims.delete(a);
+    this.rig.update(dt);
+    const a = this.app, L = a.photo;
+    if (!this.comparing && L.current && this.rig.mode !== 'stand') {
+      const want = this.stick ? 1 : 0;
+      L.fade.value += (want - L.fade.value) * (1 - Math.exp(-dt * 3));
+    }
+    this.marks.update(a.camera, innerWidth, innerHeight, dt);
+  }
+
+  /** How far off the middle of the photo is: what counts as "near the spot" grows with it. */
+  private get seen(): number {
+    const d = this.app.photo.current;
+    if (!d) return 100;
+    const y = (d.pose.yaw * Math.PI) / 180, p = ((d.pose.pitch - d.pose.vfov * 0.15) * Math.PI) / 180;
+    const h = this.app.terrain.hit(new THREE.Vector3(...d.pose.position), new THREE.Vector3(Math.cos(p) * Math.sin(y), Math.sin(p), -Math.cos(p) * Math.cos(y)), 8000);
+    return h ? h.distanceTo(new THREE.Vector3(...d.pose.position)) : 1000;
+  }
+
+  // ---------------------------------------------------------------- opening
+
+  /** `cover` is lifted once the first frame behind it is drawn. */
+  async intro(cover: () => void, first: PhotoDoc | null): Promise<void> {
+    const { doc } = this.app, hash = this.fromLink();
+    if (hash) { this.rig.set(hash, 'air'); if (first) await this.app.photo.use(first, this.app.renderer, this.app.scene, (c) => this.app.prepare(c)); this.app.draw(); cover(); this.ui.show(true); return; }
+    if (!first) {
+      const l = doc.look ?? 0, y = (l * Math.PI) / 180, g = this.app.terrain.height(0, 0);
+      const far = 900, x = -Math.sin(y) * far, z = Math.cos(y) * far;
+      this.rig.set({ position: [x, Math.max(g, this.app.terrain.height(x, z)) + 420, z], yaw: l, pitch: -24, roll: 0, vfov: 45 }, 'stand');
+      this.app.draw();
+      cover();
+      const n = 130, px = -Math.sin(y) * n, pz = Math.cos(y) * n;
+      await this.rig.fly({ position: [px, Math.max(g, this.app.terrain.height(px, pz)) + 48, pz], yaw: l, pitch: -16, roll: 0, vfov: 45 }, 'air', 5);
+      this.ui.show(true);
+      this.ui.tip('Drag to turn, scroll to come closer, click the ground to stand there.');
+      setTimeout(() => this.ui.tip(null), 7000);
+      return;
+    }
+    await this.open(first, true);
+    this.app.photo.fade.value = 1;
+    this.lampTo(1, 0);
+    this.ui.lamp(null);
+    this.app.draw();
+    const t0 = performance.now(), id = this.run;
+    cover();
+    const cut = () => this.run !== id && !this.comparing;
+    await this.animate(0.7, () => {});
+    // the lamp crosses, and behind it the photo has become the place
+    await this.animate(2.8, (k) => { if (!cut()) { this.lampTo(1 - k, Math.sin(Math.PI * k) ** 0.4); this.ui.lamp(null); } });
+    await this.animate(1.1, () => {});
+    if (this.rig.touched > t0 || cut()) { this.ui.show(true); return; }
+    // then step back, with the photo hanging where it was taken
+    const p = first.pose, y = (p.yaw * Math.PI) / 180, B = Math.max(9, Math.min(60, this.seen * 0.10));
+    this.leave();
+    const x = p.position[0] - Math.sin(y) * B * 1.25 + Math.cos(y) * B * 0.5, z = p.position[2] + Math.cos(y) * B * 1.25 + Math.sin(y) * B * 0.5;
+    const top = Math.max(p.position[1], this.app.terrain.height(x, z)) + B * 0.62;
+    void this.rig.fly({ position: [x, top, z], yaw: p.yaw - 9, pitch: -11, roll: 0, vfov: 50 }, 'air', 4.2);
+    await this.animate(2.4, () => {});
+    this.ui.show(true);
+    this.ui.tip('Click the photo to step back into it.');
+    setTimeout(() => this.ui.tip(null), 8000);
+  }
+
+  // ---------------------------------------------------------------- taking it away
+
+  private fromLink(): Pose | null {
+    const v = new URLSearchParams(location.hash.slice(1)).get('v')?.split(',').map(Number);
+    if (!v || v.length < 6 || !v.every(Number.isFinite)) return null;
+    if (v[6]) this.time(v[6] * 60000);
+    return { position: [v[0], v[1], v[2]], yaw: v[3], pitch: v[4], roll: 0, vfov: v[5] };
+  }
+
+  private async link(): Promise<void> {
+    const p = this.rig.pose(), v = [...p.position.map((x) => x.toFixed(1)), p.yaw.toFixed(1), p.pitch.toFixed(1), p.vfov.toFixed(1)];
+    if (this.ms !== this.taken) v.push(String(Math.round(this.ms / 60000)));
+    const u = new URL(location.href);
+    u.hash = `v=${v.join(',')}`;
+    history.replaceState(null, '', u);
+    try { await navigator.clipboard.writeText(u.href); this.ui.say('Link to this exact view copied'); } catch { this.ui.say('The address bar now links to this exact view'); }
+  }
+
+  private save(b: Blob, name: string): void {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(b);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+  }
+
+  /** The view as it is; standing at a photo, the photo and the place side by side. */
+  private async still(): Promise<void> {
+    const a = this.app, d = this.comparing ? a.photo.current : null, c = a.renderer.domElement;
+    const g = document.createElement('canvas').getContext('2d')!;
+    if (d) {
+      const r = d.width / d.height, H = c.height, W = Math.round(Math.min(c.width, H * r)), h = Math.round(W / r), keep = this.lampAt, gap = Math.round(W * 0.012);
+      const tall = r > 1.15;
+      g.canvas.width = tall ? W : W * 2 + gap; g.canvas.height = tall ? h * 2 + gap : h;
+      g.fillStyle = '#fbfaf6'; g.fillRect(0, 0, g.canvas.width, g.canvas.height);
+      g.drawImage((await a.photo.load(d)).image as CanvasImageSource, 0, 0, W, h);
+      this.lampTo(0, 0); a.draw();
+      g.drawImage(c, (c.width - W) / 2, (c.height - h) / 2, W, h, tall ? 0 : W + gap, tall ? h + gap : 0, W, h);
+      this.lampTo(keep, 0.35);
+    } else { a.draw(); g.canvas.width = c.width; g.canvas.height = c.height; g.drawImage(c, 0, 0); }
+    g.canvas.toBlob((b) => b && this.save(b, `${this.slug()}.jpg`), 'image/jpeg', 0.93);
+  }
+
+  private slug(): string {
+    return (this.app.doc.title ?? 'photocopy').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'photocopy';
+  }
+
+  /** Twelve seconds: the photo, the lamp, the place, and a slow turn round it. */
+  private async film(): Promise<void> {
+    const a = this.app, d = a.photo.current ?? a.doc.photos[0];
+    const type = ['video/mp4;codecs=avc1.640028', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t));
+    if (!type) return this.ui.say('This browser cannot record');
+    const s = a.renderer.domElement.captureStream(60), rec = new MediaRecorder(s, { mimeType: type, videoBitsPerSecond: 18_000_000 }), got: Blob[] = [];
+    rec.ondataavailable = (e) => got.push(e.data);
+    const end = new Promise<void>((r) => { rec.onstop = () => r(); });
+    this.ui.show(false);
+    if (d) { await this.open(d, true); a.photo.fade.value = 1; this.lampTo(1, 0); this.ui.lamp(null); }
+    await this.animate(0.6, () => {});
+    rec.start(250);
+    if (d) {
+      await this.animate(1.2, () => {});
+      await this.animate(2.6, (k) => { this.lampTo(1 - k, Math.sin(Math.PI * k) ** 0.4); this.ui.lamp(null); });
+      await this.animate(1, () => {});
+      const B = Math.max(9, Math.min(80, this.seen * 0.13)), y = (d.pose.yaw * Math.PI) / 180, p = d.pose.position;
+      this.leave();
+      const x = p[0] - Math.sin(y) * B * 1.3, z = p[2] + Math.cos(y) * B * 1.3;
+      await this.rig.fly({ position: [x, Math.max(p[1], a.terrain.height(x, z)) + B * 0.7, z], yaw: d.pose.yaw, pitch: -13, roll: 0, vfov: 50 }, 'air', 3.4);
+    } else if (this.rig.mode !== 'air') this.rig.setMode('air');
+    const y0 = this.rig.yaw;
+    await this.animate(4.6, (k) => { this.rig.yaw = y0 + 34 * k; });
+    rec.stop();
+    await end;
+    this.ui.show(true);
+    this.save(new Blob(got, { type }), `${this.slug()}.${type.includes('mp4') ? 'mp4' : 'webm'}`);
+    this.ui.say('Clip saved');
+  }
+}

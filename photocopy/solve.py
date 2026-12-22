@@ -372,16 +372,16 @@ def refine(seen: Seen, cam: Camera, lines, sigma: dict, eye0: np.ndarray, reach:
 
 
 def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: bool = False, bearing: float | None = None, bearing_sigma: float = 15.0, accuracy: float = 8.0, eye: float = 1.6,
-          centre: tuple[float, float] | None = None, sky: np.ndarray | None = None, ignore: np.ndarray | None = None, pins: list | None = None, guess: Camera | None = None, lens: bool = False, log=print) -> Fit:
-    """`pins` are dicts with `world` (x, y, z) and `px` (x, y in the photo's own pixels)."""
+          at: tuple[float, float] = (0.0, 0.0), centre: tuple[float, float] | None = None, sky: np.ndarray | None = None, ignore: np.ndarray | None = None, pins: list | None = None, guess: Camera | None = None, lens: bool = False, log=print) -> Fit:
+    """`at` is the given spot in world metres (east, south). `pins` are dicts with `world` (x, y, z) and `px` (x, y in the photo's own pixels)."""
     h, w = image.shape[:2]
     s = WORK / max(h, w)
     H, W = round(h * s), round(w * s)
     cx, cy = (W / 2, H / 2) if centre is None else (centre[0] * W, centre[1] * H)
     seen = look(image, sky, ignore)
     f0 = H / 2 / math.tan(math.radians(vfov or 50) / 2)
-    ground = float(world.height(0, 0)[0])
-    base = Camera(W, H, 0, ground + eye, 0, bearing or 0, 0, 0, f0, cx, cy)
+    ground = float(world.height(*at)[0])
+    base = Camera(W, H, at[0], ground + eye, at[1], bearing or 0, 0, 0, f0, cx, cy)
     if guess is not None:
         base = guess.scaled(W)
     P = [dict(q, px=[q["px"][0] * s, q["px"][1] * s]) for q in pins or []]
@@ -435,7 +435,7 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
         # far off, a shore or a kerb a metre wide is not an edge anybody can see
         return (sight.silhouettes(fan) if near else _outline(world, c, half, step, fan)) + L
 
-    eye0 = np.array([0, ground + eye, 0])
+    eye0 = np.array([at[0], ground + eye, at[1]])
     angle = dict(yaw=2.0, pitch=2.0, roll=1.5)
     foc = dict(f=0.03 if fov_known else 0.25)
     move = dict(x=accuracy, y=0.7, z=accuracy)
@@ -446,7 +446,7 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
     for reach, rounds in ((16, 3), (8, 3), (4.5, 3)):
         cam, info = refine(seen, cam, lines, {k: v * (0.5 if reach < 16 else 1) for k, v in (angle | foc | move).items()}, eye0, reach, P, rounds=rounds, lens=lens and reach < 8)
         r = np.abs(info["residual"])
-        log(f"  within {reach:g} px: median {np.median(r):.1f} px over {info['n']} points, moved {math.hypot(cam.x, cam.z):.1f} m")
+        log(f"  within {reach:g} px: median {np.median(r):.1f} px over {info['n']} points, moved {math.hypot(cam.x - at[0], cam.z - at[1]):.1f} m")
     fit.camera = cam
     r, ww = info["residual"], info["weight"]
     fit.points = int(len(r))
@@ -464,7 +464,7 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
         for q, d in zip(P, e):
             if d > 12:
                 fit.notes.append(f"pin {q.get('name', '')} is {d:.0f} px out; check it")
-    fit.moved_m = math.hypot(cam.x, cam.z)
+    fit.moved_m = math.hypot(cam.x - at[0], cam.z - at[1])
     fit.debug.update(info=info, lines=lines)
     return fit
 
