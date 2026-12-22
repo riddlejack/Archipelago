@@ -1,0 +1,109 @@
+"""The colours of the place, as the photo saw them.
+
+A satellite says what colour a field was one noon in passing, ten metres at a time. The photo says what it was that day.
+With the camera known, every pixel of the photo falls on a known kind of ground, so each kind can take the photo's hue and,
+beside the others, its brightness. What they all share is the light and the camera's own taste, and that is left alone.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+from . import surface
+
+LUMA = np.array([.3, .6, .1], np.float32)
+REACH = 1500.0  # metres; past this it is the colour of the air
+LEAST = 700  # pixels, of a photo about 770 high
+
+
+def linear(im: np.ndarray) -> np.ndarray:
+    v = im.astype(np.float32) / 255
+    return np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)
+
+
+def _parts(rgb: np.ndarray) -> np.ndarray:
+    """Log brightness, and how much red and blue there is beside the green."""
+    m = np.maximum(rgb, 1e-4)
+    return np.array([np.log(m @ LUMA), np.log(m[0] / m[1]), np.log(m[2] / m[1])])
+
+
+def learn(w, u: dict, image: np.ndarray, people: np.ndarray | None = None) -> dict:
+    """{kind of ground, or "trees": (log brightness, red, blue against the world's own; how many pixels)} from one unfolded photo."""
+    import cv2
+    c, free = u["camera"], u["free"]
+    h, wd = free.shape
+    lin = linear(cv2.resize(image, (wd, h), interpolation=cv2.INTER_AREA))
+    ok = np.ones((h, wd), bool) if people is None else cv2.resize(people.astype(np.float32), (wd, h)) < 0.1
+    ok &= (lin.max(-1) < 0.92) & (lin.max(-1) > 0.004)
+    survey = u["survey"]
+    far = (survey > 1 / REACH) & (free < survey * 1.6) & (survey < 1 / 40)
+    ground = ok & ((u["lies"] & (survey > 1 / REACH)) if u["lies"] is not None else far)
+    from .unfold import _on_water
+    ground &= ~_on_water(w, c, survey)
+    out = {}
+    r, q = np.nonzero(ground)
+    if len(r):
+        R = c.rays(np.column_stack([q + 0.5, r + 0.5]))
+        P = c.position + R * (1 / survey[r, q] / (R @ -c.rotation()[:, 2]))[:, None]
+        kind, own = np.full(len(r), 255, np.uint8), np.zeros((len(r), 3), np.float32)
+        for i in (1, 0):  # the near ring last, over the other
+            g, k = w.grids[i], w.data["classes"][i]
+            n = k.shape[0]
+            a = np.floor((P[:, 0] - g.cx + g.half) / (2 * g.half) * n).astype(int)
+            b = np.floor((P[:, 2] - g.cz + g.half) / (2 * g.half) * n).astype(int)
+            at = (a >= 0) & (b >= 0) & (a < n) & (b < n)
+            kind[at] = k[b[at], a[at]]
+            m = w.data["colours"][i].shape[0] / n
+            own[at] = w.data["colours"][i][(b[at] * m).astype(int), (a[at] * m).astype(int)]
+        for k in np.unique(kind):
+            m = kind == k
+            if k in (255, surface.BED, surface.SNOW, surface.ROOFTOP) or m.sum() < LEAST:
+                continue
+            seen = lin[r[m], q[m]]
+            key = "trees" if k == surface.FOREST and u["lies"] is None else int(k)
+            out[key] = (*(_parts(np.median(seen, 0)) - _parts(np.median(own[m], 0))), int(m.sum()))
+    # what stands up and is green
+    T = w.data["trees"]
+    if len(T):
+        green = ok & ~ground & (free > 1 / 600) & (free < 1 / 6) & (lin[..., 1] > lin[..., 2] * 1.15) & (lin[..., 1] > lin[..., 0] * 0.92)
+        near = np.hypot(T[:, 0] - c.x, T[:, 2] - c.z) < 900
+        if green.sum() > 3 * LEAST and near.sum() > 5:
+            out["trees"] = (*(_parts(lin[green].mean(0)) - _parts(T[near, 6:9].mean(0))), int(green.sum()))
+    return out
+
+
+def tints(seen: dict) -> dict:
+    """What to multiply each kind by, from every photo's reading."""
+    sums: dict = {}
+    for one in seen.values():
+        lum = [(v[0], v[3] ** 0.5) for k, v in one.items() if k != "trees"]
+        if lum:
+            a = np.array(sorted(lum))
+            shared = a[np.searchsorted(np.cumsum(a[:, 1]), a[:, 1].sum() / 2), 0]
+        for k, v in one.items():
+            t = np.array([0.6 * (v[0] - shared) if k != "trees" and len(lum) > 1 else 0.0, v[1] * 0.8, v[2] * 0.8])
+            s = sums.setdefault(k, [np.zeros(3), 0.0])
+            s[0] += t * v[3] ** 0.5
+            s[1] += v[3] ** 0.5
+    out = {}
+    for k, (t, n) in sums.items():
+        l, a, b = np.clip(t / n, *((-1, 1) * np.array([[0.45, 0.4, 0.3 if k == "trees" else 0.4]]).T).T)
+        m = np.exp([a, 0.0, b])
+        out[k] = (m * np.exp(l) / float((m * LUMA).sum() / LUMA.sum())).astype(np.float32)
+    return out
+
+
+def dress(colour: np.ndarray, kinds: np.ndarray, t: dict) -> np.ndarray:
+    """A ring's colours with the photo's say in them."""
+    import cv2
+    if not any(k != "trees" for k in t):
+        return colour
+    table = np.ones((256, 3), np.float32)
+    for k, v in t.items():
+        if k != "trees":
+            table[k] = v
+    n = colour.shape[0]
+    m = table[kinds]
+    if kinds.shape[0] != n:
+        m = cv2.resize(m, (n, n), interpolation=cv2.INTER_AREA)
+    return np.clip(colour * m, 0.004, 0.95)

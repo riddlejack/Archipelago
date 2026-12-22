@@ -13,7 +13,7 @@ import shapely
 import shapely.ops
 from PIL import Image
 
-from . import __version__, geo, plants, surface, water
+from . import __version__, dress, geo, plants, surface, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -48,15 +48,19 @@ class Writer:
         return f.name
 
 
+def _colour(w: World, W: Writer, r: int) -> str:
+    return W.image(f"colour{r}", srgb8(dress.dress(w.data["colours"][r], w.data["classes"][r], dress.tints(w.data.get("seen", {})))), 90)
+
+
 def growing(w: World, W: Writer, doc: dict) -> None:
     """Trees and low plants, without those a photo has shown are not there (unfold.py)."""
-    T = w.data["trees"]
+    T, tint = w.data["trees"], dress.tints(w.data.get("seen", {}))
     if len(T):
         rng = np.random.default_rng(3)
         rec = np.zeros(len(T), dtype=[("p", "<f4", 3), ("a", "u1", 4), ("c", "u1", 4)])
         rec["p"] = T[:, :3]
         rec["a"] = np.column_stack([np.clip(T[:, 3] * 3, 1, 255), np.clip(T[:, 4] * 20, 1, 255), T[:, 5], rng.integers(0, 256, len(T))]).astype(np.uint8)
-        rec["c"][:, :3] = srgb8(T[:, 6:9])
+        rec["c"][:, :3] = srgb8(T[:, 6:9] * tint.get("trees", 1))
         if T.shape[1] > 9:  # how far a far one stands from the next, metres, and 128 if snow lies under it
             rec["c"][:, 3] = np.clip(np.rint(T[:, 9]), 0, 127) + 128 * (T[:, 10] > 0)
         for m in w.data.get("gone", {}).values():
@@ -66,6 +70,12 @@ def growing(w: World, W: Writer, doc: dict) -> None:
         o = o[rec["a"][o, 0] > 0]
         doc["trees"] = dict(file=W.bin("trees", rec[o]), count=len(o))
     doc["plants"] = plants.pack(w, W)
+
+
+def repaint(w: World, W: Writer) -> None:
+    """The ground again, once a photo has had its say."""
+    for r in range(len(w.grids)):
+        _colour(w, W, r)
 
 
 def srgb8(lin: np.ndarray) -> np.ndarray:
@@ -157,6 +167,8 @@ def _streets(w: World) -> list[dict]:
             xy = np.asarray(l.simplify(0.4).segmentize(12).coords)[:, :2]
             y = w.height(xy[:, 0], xy[:, 1])
             out.append(dict(c=c, w=round(surface.width_of(s), 1), n=s.name, p=np.round(np.column_stack([xy[:, 0], y, xy[:, 1]]), 2).ravel().tolist()))
+            if way := surface.one_way(s):
+                out[-1]["o"] = way
     return out
 
 
@@ -189,6 +201,23 @@ def _labels(w: World) -> list:
     return out[:400]
 
 
+def _houses(W: Writer, m: dict) -> dict:
+    """The buildings' mesh. Corners are whole steps from each building's own low corner, which keeps millimetres in half the bytes."""
+    P, b = m["position"], m["building"].astype(int)
+    count = len(m["facts"])
+    lo, hi = np.full((count, 3), 1e9), np.full((count, 3), -1e9)
+    np.minimum.at(lo, b, P)
+    np.maximum.at(hi, b, P)
+    step = np.maximum((hi - lo).max(1) / 65535, 0.002)
+    q = np.round((P - lo[b]) / step[b, None]).astype(np.uint16)
+    return dict(vertices=len(P), triangles=len(m["index"]), count=count, walls=len(m["rows"]), lo=P.min(0).tolist(), hi=P.max(0).tolist(),
+                position=W.bin("b_pos", q.T), origin=W.bin("b_org", np.column_stack([lo, step]).astype(np.float32)), normal=W.bin("b_nor", np.round(m["normal"] * 127).astype(np.int8)),
+                uv=W.bin("b_uv", np.round(m["uv"] * 100).clip(0, 65535).astype(np.uint16).T), kind=W.bin("b_kind", m["kind"]), index=W.bin("b_idx", m["index"].astype(np.uint32)),
+                building=W.bin("b_id", b.astype(np.uint16)), row=W.bin("b_row", m["row"].astype(np.uint32)), rows=W.bin("b_rows", m["rows"].astype(np.float32)),
+                facts=W.bin("b_facts", m["facts"]), stride=m["facts"].shape[1], spans=W.bin("b_spans", np.array([[s[1], s[2], *s[3:]] for s in m["spans"]], np.float32)),
+                shops=m.get("shops") or [], shop_row=m.get("shop_row", 0))
+
+
 def write(w: World, out: Path, title: str | None = None, ident: str | None = None, photos: list | None = None, precise: bool = True) -> dict:
     W = Writer(out)
     fine: Grid = w.data["fine"]
@@ -197,7 +226,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
         c, k = w.data["colours"][r], w.data["classes"][r]
         sky = surface.sky_view(w.top[r], g.cell, 80 if r == 0 else 40 * g.cell) if r < 2 else np.ones((g.n, g.n))
         rings.append(dict(half=g.half, cx=round(g.cx, 3), cz=round(g.cz, 3), cell=g.cell, height=W.u16(f"height{r}", w.ground[r]),
-                          colour=W.image(f"colour{r}", srgb8(c), 90), classes=dict(file=W.bin(f"class{r}", k), n=k.shape[0]),
+                          colour=_colour(w, W, r), classes=dict(file=W.bin(f"class{r}", k), n=k.shape[0]),
                           sky=W.image(f"sky{r}", (np.clip(sky, 0, 1) * 255).astype(np.uint8), 80) if r < 2 else None))
     w.data.setdefault("peaks", [])
     doc = dict(photocopy=BUNDLE, builder=__version__, id=ident or Path(out).name, title=title, place=w.place)
@@ -209,19 +238,15 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     doc["time"] = dict(utc=t.isoformat(), offset_h=t.astimezone(zone(w.frame.lat, w.frame.lon)).utcoffset().total_seconds() / 3600)
     doc["sun"], doc["moon"] = dict(alt=round(alt, 3), az=round(az, 3)), dict(alt=round(ma, 2), az=round(mz, 2), lit=round(lit, 3))
     doc["look"] = w.look
+    doc["views"] = w.data.get("views") or []
     doc["weather"] = w.data.get("weather")
+    doc["kp"] = w.data.get("kp")
     doc["rings"] = rings
     if w.data["near"].get("segment"):
         doc["marks"] = W.image("marks", _marks(w), 85)
     m = w.data.get("buildings")
     if m:
-        n = len(m["position"])
-        lo, hi = m["position"].min(0), m["position"].max(0)
-        doc["buildings"] = dict(vertices=n, triangles=len(m["index"]), count=len(m["facts"]), lo=lo.tolist(), hi=hi.tolist(),
-                                position=W.bin("b_pos", m["position"]), normal=W.bin("b_nor", np.round(m["normal"] * 127).astype(np.int8)),
-                                uv=W.bin("b_uv", m["uv"].astype(np.float16)), kind=W.bin("b_kind", m["kind"]), index=W.bin("b_idx", m["index"]),
-                                building=W.bin("b_id", m["building"].astype(np.uint16)), facts=W.bin("b_facts", m["facts"]), stride=m["facts"].shape[1],
-                                spans=W.bin("b_spans", np.array([[s[1], s[2], *s[3:]] for s in m["spans"]], np.float32)))
+        doc["buildings"] = _houses(W, m)
     growing(w, W, doc)
     wm = water.pack(w, W)
     if wm:

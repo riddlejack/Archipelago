@@ -28,14 +28,14 @@ Run `make PHOTO`. If the photo carries a location, that is settled. If it stops 
 
 Messaging apps strip locations and shrink photos. If there is no location, ask whether they have the original.
 
-Useful when the photo cannot say: `--when 2025-08-08T16:08` (local time, sets the sun), `--bearing 270` (which way it faced), `--f35 24` (35 mm equivalent focal length), `--uncropped 5712x4284` (the frame's size before a crop; a wrong focal length spoils everything after it).
+Useful when the photo cannot say: `--when 2025-08-08T16:08` (local time, sets the sun), `--bearing 270` (which way it faced), `--f35 24` (35 mm equivalent focal length), `--uncropped 5712x4284` (the frame's size before a crop; a wrong focal length spoils everything after it). The sky is read out of the photo as well: its clouds, its haze and its own colours. If the clouds made up round it are of the wrong sort, say `--clouds heap` (cumulus), `sheet`, `flock` (small high dapples) or `veil`.
 
 ## 2. Did it lock?
 
 The last lines say how the photo was matched and how sure it is, and name a `check-….jpg`. **Always open the check image.** The drawn lines are the real place as seen by the solved camera: red is the skyline, yellow ridges and roofs, blue shores, violet roads. They should lie on the photo's own edges, all the way across.
 
 - `confidence high` and the lines sit: done.
-- `medium`: believe your eyes. If the lines sit, done.
+- `medium`: believe your eyes. If the lines sit, done. If it says the ground was only measured every 30 m or so, the far lines can sit while the eye is metres too high or low: pin one thing near the camera, best a point on a shoreline or the foot of a building.
 - `low` or `none`, or lines that miss: pin it.
 
 **Pinning.** Two landmarks are enough when the focal length is known, three when it is not.
@@ -53,6 +53,8 @@ If the camera stood on something the survey does not know (a roof, a bridge, a p
 ## 3. Look at the world
 
     python -m photocopy view WORLD
+
+With no photo the world opens at the best place to stand that was found within 400 m; the compass marks in the dock (or keys 1 to 5) are the others. `--bearing` turns the search towards what the person cares about. If they want one exact spot instead, share its link from the viewer.
 
 If you have a browser, open it and step through: the opening, a view from the air, the photo again. Without a graphics card, take stills:
 

@@ -1,6 +1,7 @@
 // The photo itself, laid over the world: exact from where it was taken, and stuck to what it saw from anywhere else.
 import * as THREE from 'three/webgpu';
 import { Break, Fn, If, Loop, abs, dot, float, floor, normalize, max, min, mix, oneMinus, screenUV, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from './nodes';
+import { noiseTexture } from './noise';
 import type { PhotoDoc, Pose, Source } from './load';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -46,6 +47,11 @@ export function metres(d: N, near: N, far: N, reversed: N): N {
   return none.select(float(NOTHING), reversed.greaterThan(0.5).select(r, p));
 }
 
+const plain = () => [0, 1, 2].map((c) => uniform(new THREE.Vector4(+(c === 0), +(c === 1), +(c === 2), 0)));
+type Film = ReturnType<typeof plain>;
+const NONE = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+NONE.needsUpdate = true;
+
 export class PhotoLayer {
   /** 0 the world, 1 the photo */
   readonly fade = uniform(0);
@@ -72,6 +78,7 @@ export class PhotoLayer {
   private readonly stand = uniform(new THREE.Vector3(2, 1, 0));
   /** one over the distance of every pixel of the photo, and whether it is ground; its size, and whether there is one */
   private readonly near: N;
+  private readonly bend = uniform(1);
   private readonly fold = uniform(new THREE.Vector3(1, 1, 0));
   private readonly flat = new THREE.DataTexture(new Uint16Array(4), 1, 1, THREE.RGFormat, THREE.HalfFloatType);
   private readonly blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);
@@ -85,6 +92,12 @@ export class PhotoLayer {
   private readonly proj = uniform(new THREE.Vector4(1, 1, 0, 0));
   private readonly gain = [uniform(new THREE.Vector3(1, 1, 1)), uniform(new THREE.Vector3(1, 1, 1))];
   private readonly lift = [uniform(new THREE.Vector3()), uniform(new THREE.Vector3())];
+  /** how the photo's camera saw the colours of the sky and of far land: red, green and blue, each out of all three and a constant */
+  private readonly film = plain();
+  private readonly land = plain();
+  /** what those leave over, sky by sky */
+  private readonly rest = texture(NONE);
+  private readonly rests = new Map<PhotoDoc, THREE.Texture>();
   private readonly cache = new Map<string, Promise<THREE.Texture>>();
 
   constructor(private readonly src: Source) {
@@ -117,7 +130,7 @@ export class PhotoLayer {
   /** Make a photo the one that is laid over the world, and see what of the world it could see. */
   async use(d: PhotoDoc, renderer: THREE.WebGPURenderer, scene: THREE.Scene, before: (c: THREE.PerspectiveCamera) => void, ground: (x: number, z: number) => number): Promise<void> {
     const u = d.unfold;
-    const [pic, who, near] = await Promise.all([this.load(d), d.people && !u ? this.src.texture(d.people.file, false) : null, u ? this.unfolded(u).catch(() => null) : null]);
+    const [pic, who, near] = await Promise.all([this.load(d), d.people ? this.src.texture(d.people.file, false) : null, u ? this.unfolded(u).catch(() => null) : null]);
     if (this.near.value !== this.flat) this.near.value.dispose();
     this.near.value = near ?? this.flat;
     this.fold.value.set(u?.width ?? 1, u?.height ?? 1, near ? 1 : 0);
@@ -130,7 +143,7 @@ export class PhotoLayer {
     this.centre.value.set(0.5 + s[0], 0.5 + s[1]);
     this.toShot.value.copy(this.shot.matrixWorldInverse);
     this.reversed.value = renderer.reversedDepthBuffer ? 1 : 0;
-    if (d.people && !u) { // their feet are where the ground is, however the frame cut them off
+    if (d.people) { // their feet are where the ground is, however the frame cut them off
       const D = d.people.distance, y = (d.pose.yaw * Math.PI) / 180, [x, h, z] = d.pose.position, t = Math.tan((-d.pose.pitch * Math.PI) / 180);
       const foot = (h - ground(x + Math.sin(y) * D, z - Math.cos(y) * D)) / D;
       this.stand.value.set(D, this.centre.value.y + Math.max(0, foot - t) * this.focal.value.y, 1);
@@ -202,22 +215,33 @@ export class PhotoLayer {
     return hit;
   }
 
-  /** The finished picture: `shown` is the world after its tone curve, `depthAt` reads the raw depth under a pixel. */
-  over(shown: N, raw: N): N {
+  /**
+   * The finished picture: `shown` is the world after its tone curve, `raw` the raw depth under a pixel. `heaven` lays
+   * the photo's own sky toward a direction over a colour, and past its edges what the colour lacks.
+   */
+  over(shown: N, raw: N, heaven?: (d: N, own: N, lacks: N) => N): N {
     return Fn(() => {
       const at = screenUV, z = metres(raw, this.nf.x, this.nf.y, this.reversed).toVar();
       const sky = step(NOTHING * 0.5, z).toVar();
       const far = min(z, this.nf.y.mul(0.9));
       const view = vec3(at.x.mul(2).sub(1).add(this.proj.z).div(this.proj.x).mul(far), oneMinus(at.y.mul(2)).add(this.proj.w).div(this.proj.y).mul(far), far.negate());
-      const own = mix(shown, shown.mul(mix(this.gain[0], this.gain[1], sky)).add(mix(this.lift[0], this.lift[1], sky)), this.match).clamp(0, 1).toVar();
+      // near ground is leant toward the photo; sky and far land, which stand in the same place in both, are given its colours
+      const point = vec4(shown, 1).toVar(), seenAs = (f: N[]) => vec3(...f.map((c) => dot(c, point))), learnt = min(this.match.mul(1.43), 1);
+      const own = mix(mix(shown, shown.max(0).pow(this.bend).mul(this.gain[0]), this.match), mix(shown, mix(seenAs(this.land), seenAs(this.film), sky), learnt), smoothstep(2500, 7000, z)).clamp(0, 1).toVar();
 
       // where the photo's camera sees this point; what lies in the sky keeps its direction however far one walks
       const w = this.world.mul(vec4(view, sky.oneMinus())).toVar();
+      // at its own hour the photo's sky is the sky
+      if (heaven) If(sky.mul(this.match).greaterThan(0), () => {
+        own.assign(mix(own, heaven(normalize(w.xyz), own, this.rest), learnt));
+      });
       const q = this.toShot.mul(w).toVar(), qz = q.z.negate().toVar();
       const uv = vec2(this.centre.x.add(q.x.div(max(qz, 1e-4)).mul(this.focal.x)), this.centre.y.sub(q.y.div(max(qz, 1e-4)).mul(this.focal.y))).toVar();
       const rim = min(min(uv.x, oneMinus(uv.x)), min(uv.y, oneMinus(uv.y)));
       const away = smoothstep(0.05, 1.5, this.moved).toVar();
-      const inside = step(0, rim).mul(mix(float(1), smoothstep(0, 0.03, rim), away)).mul(step(1e-3, qz));
+      // from beside the spot the frame's edge would lie on the ground like the edge of a rug: let it wear away in patches
+      const wear = (at2: N, edge: N) => smoothstep(0, 0.035, edge.sub(texture(noiseTexture(), at2.div(9)).level(0).r.mul(0.09).add(texture(noiseTexture(), at2.div(2.3)).level(0).b.mul(0.05))));
+      const inside = step(0, rim).mul(mix(float(1), mix(wear(w.xz, rim), smoothstep(0, 0.03, rim), sky), away)).mul(step(1e-3, qz)).toVar();
       const saw = metres(texture(this.depth.depthTexture as THREE.Texture, uv).r, this.nf.x, this.nf.y, this.reversed).toVar();
       const same = mix(oneMinus(smoothstep(0.012, 0.03, abs(saw.sub(qz)).sub(0.25).div(max(qz, 1)))), step(NOTHING * 0.5, saw), sky);
       // what the photo shows nearer than this point hides it
@@ -243,11 +267,14 @@ export class PhotoLayer {
       If(much.greaterThan(0.001), () => {
         const hit = this.strike(o, r).toVar();
         const p = o.add(r.mul(hit.z)).toVar();
-        const turn = smoothstep(0.42, 0.68, dot(normalize(r), normalize(p)));
+        const turn = smoothstep(0.56, 0.8, dot(normalize(r), normalize(p)));
         // a guess of the world's that stands where the photo saw nothing gives way
         const clear = inside.mul(step(qz.mul(q0), 0.9)).mul(sky.oneMinus());
         const first = max(step(hit.z, z.mul(1.03).add(0.4)), clear);
-        col.assign(mix(col, texture(this.picture, hit.xy).level(0).rgb.mul(this.dim), hit.w.mul(turn).mul(first).mul(much)));
+        const eye = this.world.mul(vec4(0, 0, 0, 1)).xz, down = eye.add(this.world.mul(vec4(ray, 0)).xz.mul(hit.z));
+        const lies = oneMinus(smoothstep(0.05, 0.14, abs(hit.z.div(max(z, 0.1)).sub(1)))); // on our ground, not standing over it
+        const whole = mix(float(1), wear(down, min(min(hit.x, oneMinus(hit.x)), oneMinus(hit.y))), lies);
+        col.assign(mix(col, texture(this.picture, hit.xy).level(0).rgb.mul(this.dim), hit.w.mul(turn).mul(first).mul(whole).mul(much)));
       });
       // the lamp: a hard bright line, and its light spilling on the page
       const d = abs(at.x.sub(this.lamp.x));
@@ -257,11 +284,14 @@ export class PhotoLayer {
   }
 
   graded(): number[] {
-    return [...this.gain, ...this.lift].flatMap((u) => u.value.toArray());
+    return [...[...this.gain, ...this.lift, ...this.film, ...this.land].flatMap((u) => u.value.toArray()), this.bend.value];
   }
 
   regrade(v: number[]): void {
     [...this.gain, ...this.lift].forEach((u, i) => u.value.fromArray(v, i * 3));
+    [...this.film, ...this.land].forEach((u, i) => u.value.fromArray(v, 12 + i * 4));
+    this.bend.value = v[36];
+    this.rest.value = (this.current && this.rests.get(this.current)) ?? NONE;
   }
 
   /** How much brighter the photo is than the world, as light on the sensor: the ground decides, the sky has a say. */
@@ -278,7 +308,7 @@ export class PhotoLayer {
   }
 
   /** Lean the world's light and warmth toward the photo's, ground and sky apart, from small copies of both seen from the same spot. */
-  fit(world: Uint8Array, isSky: Uint8Array, photo: Uint8ClampedArray): void {
+  fit(world: Uint8Array, isSky: Uint8Array, photo: Uint8ClampedArray, hills: Uint8Array): void {
     const hold = (v: number, r: number) => Math.min(1 + r, Math.max(1 / (1 + r), v));
     for (const s of [0, 1]) {
       const lum: [number[], number[]] = [[], []], sum = [[0, 0, 0], [0, 0, 0]];
@@ -289,14 +319,86 @@ export class PhotoLayer {
       });
       this.gain[s].value.set(1, 1, 1);
       this.lift[s].value.set(0, 0, 0);
+      if (!s) this.bend.value = 1;
       if (lum[0].length < isSky.length * 0.04) continue;
       const [u, v] = lum.map((a) => a.sort((x, y) => x - y)), q = (a: number[], f: number) => a[Math.floor((a.length - 1) * f)];
       // tone: the spread and the middle; a print is never far off, and what is far off is a different thing in view
-      const g = hold((q(v, 0.85) - q(v, 0.15) + 0.1) / (q(u, 0.85) - q(u, 0.15) + 0.1), s ? 0.1 : 0.2), l = Math.min(0.06, Math.max(-0.06, q(v, 0.5) - q(u, 0.5) * g));
+      if (!s) { // near by, only the middle is moved: a straight line would drive the shade under every bush to black
+        const mid = (a: number[]) => Math.min(0.8, Math.max(0.08, q(a, 0.5)));
+        this.bend.value = hold(Math.log(mid(v)) / Math.log(mid(u)), 0.3);
+      }
+      const g = s ? hold((q(v, 0.85) - q(v, 0.15) + 0.1) / (q(u, 0.85) - q(u, 0.15) + 0.1), 0.1) : 1, l = s ? Math.min(0.06, Math.max(-0.06, q(v, 0.5) - q(u, 0.5) * g)) : 0;
       // warmth: the balance of the channels, with brightness taken out
       const [a, b] = sum.map((c) => c.map((x) => x / (c[0] + c[1] + c[2] + 1e-6)));
       this.gain[s].value.set(...([0, 1, 2].map((c) => g * hold((b[c] + 0.02) / (a[c] + 0.02), 0.06)) as [number, number, number]));
       this.lift[s].value.set(l, l, l);
     }
+    if (!this.current?.sky || this.current.sky.glow !== undefined || !this.develop(this.film, world, isSky, photo)) this.lean(this.film, 1);
+    if (this.current?.sky) this.leave(world, isSky, photo);
+    if (!this.develop(this.land, world, hills, photo)) this.lean(this.land, 0);
+  }
+
+  /** What is still missing between the world's sky and the photo's, smoothed: carried on past the photo's edges, it hides them. */
+  private leave(world: Uint8Array, isSky: Uint8Array, photo: Uint8ClampedArray): void {
+    const W = 96, H = isSky.length / W, v = new Float32Array(W * H * 4);
+    for (let i = 0; i < W * H; i++) if (isSky[i]) {
+      const a = [0, 1, 2].map((c) => world[i * 4 + c] / 255);
+      this.film.forEach((f, c) => { v[i * 4 + c] = photo[i * 4 + c] / 255 - (f.value.x * a[0] + f.value.y * a[1] + f.value.z * a[2] + f.value.w); });
+      v[i * 4 + 3] = 1;
+    }
+    const line = new Float32Array(Math.max(W, H) * 4), R = 6;
+    for (let pass = 0; pass < 3; pass++) for (const [n, m, along, over] of [[W, H, 4, W * 4], [H, W, W * 4, 4]]) for (let j = 0; j < m; j++) {
+      for (let i = 0; i < n; i++) for (let c = 0; c < 4; c++) {
+        let s = 0;
+        for (let k = Math.max(0, i - R); k <= Math.min(n - 1, i + R); k++) s += v[j * over + k * along + c];
+        line[i * 4 + c] = s / (Math.min(n - 1, i + R) - Math.max(0, i - R) + 1);
+      }
+      for (let i = 0; i < n; i++) for (let c = 0; c < 4; c++) v[j * over + i * along + c] = line[i * 4 + c];
+    }
+    const px = new Uint16Array(W * H * 4);
+    for (let i = 0; i < W * H; i++) for (let c = 0; c < 3; c++) px[i * 4 + c] = THREE.DataUtils.toHalfFloat(Math.min(0.3, Math.max(-0.3, v[i * 4 + c] / Math.max(v[i * 4 + 3], 0.04))));
+    const t = new THREE.DataTexture(px, W, H, THREE.RGBAFormat, THREE.HalfFloatType);
+    t.minFilter = t.magFilter = THREE.LinearFilter;
+    t.needsUpdate = true;
+    this.rests.get(this.current!)?.dispose();
+    this.rests.set(this.current!, t);
+    this.rest.value = t;
+  }
+
+  private lean(film: Film, s: number): void {
+    const g = this.gain[s].value.toArray(), l = this.lift[s].value.x;
+    film.forEach((f, c) => f.value.set(c === 0 ? g[0] : 0, c === 1 ? g[1] : 0, c === 2 ? g[2] : 0, l));
+  }
+
+  /** What stands in the same place in the world and in the photo can be laid on it point for point, and the colours learnt. */
+  private develop(film: Film, world: Uint8Array, where: Uint8Array, photo: Uint8ClampedArray): boolean {
+    let far = 0.45;
+    for (let round = 0; round < 3; round++) {
+      const A = Array.from({ length: 4 }, () => new Array<number>(7).fill(0)), misses: number[] = [];
+      let n = 0;
+      for (let i = 0; i < where.length; i++) {
+        if (!where[i]) continue;
+        const a = [world[i * 4] / 255, world[i * 4 + 1] / 255, world[i * 4 + 2] / 255, 1], off = [0, 1, 2].map((c) => photo[i * 4 + c] / 255 - a[c]);
+        const miss = round ? Math.hypot(...film.map((f, c) => f.value.x * a[0] + f.value.y * a[1] + f.value.z * a[2] + f.value.w - a[c] - off[c])) : Math.max(...off.map(Math.abs));
+        misses.push(miss);
+        if (miss > far) continue; // a branch, a wire, a tree before the hills
+        n++;
+        for (let r = 0; r < 4; r++) { for (let c = 0; c < 4; c++) A[r][c] += a[r] * a[c]; for (let c = 0; c < 3; c++) A[r][4 + c] += a[r] * off[c]; }
+      }
+      if (n < 60) return false;
+      // what the pictures do not decide stays as it is
+      for (let r = 0; r < 4; r++) A[r][r] += n * 0.004;
+      for (let p = 0; p < 4; p++) for (let r = 0; r < 4; r++) if (r !== p) { const k = A[r][p] / A[p][p]; for (let c = p; c < 7; c++) A[r][c] -= k * A[p][c]; }
+      film.forEach((f, c) => f.value.set(...([0, 1, 2, 3].map((r) => +(r === c) + A[r][4 + c] / A[r][r]) as [number, number, number, number])));
+      far = Math.max(0.06, misses.sort((x, y) => x - y)[misses.length >> 1] * 2.2);
+    }
+    if (film.every((f) => { const s = f.value.x + f.value.y + f.value.z; return s > 0.4 && s < 2.2; })) return true;
+    // light in one is dark in the other, as cloud at dusk can be: then only the brightness and spread of each colour
+    [0, 1, 2].forEach((c) => {
+      const of = (im: ArrayLike<number>) => { let n = 0, s = 0, q = 0; for (let i = 0; i < where.length; i++) if (where[i]) { const x = im[i * 4 + c] / 255; n++; s += x; q += x * x; } return [s / n, Math.sqrt(Math.max(0, q / n - (s / n) ** 2))]; };
+      const [a, p] = of(world), [b, q] = of(photo), g = Math.min(1.5, Math.max(0.65, (q + 0.03) / (p + 0.03)));
+      film[c].value.set(c === 0 ? g : 0, c === 1 ? g : 0, c === 2 ? g : 0, b - a * g);
+    });
+    return true;
   }
 }

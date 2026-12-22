@@ -332,7 +332,7 @@ def fill(w) -> None:
             keep = [sl[0].start == 0, sl[0].stop == g.n, sl[1].start == 0, sl[1].stop == g.n]
             a = np.pad(m, 1)
             L, u, v = _run_open(m, pad(G + curve), g.cell, None if head is None else head + pad(curve), keep)
-            c = m[1:-1, 1:-1]
+            c = m[1:-1, 1:-1] & np.isfinite(L + u + v)[1:-1, 1:-1]  # a scrap of river with no fall to follow is left as ground
             lev[sl][c] = (L[1:-1, 1:-1] - curve[sl])[c]
             fx[sl][c], fz[sl][c] = u[1:-1, 1:-1][c], v[1:-1, 1:-1][c]
             wet[sl] |= c
@@ -885,7 +885,7 @@ def pack(w, out) -> dict | None:
             sl = (slice(a, a + side), slice(b, b + side))
             g = Grid(side * G.cell / 2, side, G.cx - G.half + (b + side / 2) * G.cell, G.cz - G.half + (a + side / 2) * G.cell)
             m = surface.rasterize([(q["poly"].buffer(30 if r == 0 else 0), 1) for q in qs], g, all_touched=runs and r == 1) > 0
-            m &= wets[r][sl] if runs else wets[r][sl] & (np.abs(levels[r][sl] + _curve(g) - level) < .02)
+            m &= wets[r][sl] if runs else wets[r][sl] & (np.abs(levels[r][sl] + _curve(g) - level) < .35)  # each ring took its level from its own survey
             if not m.any():
                 continue
             if colour is None:

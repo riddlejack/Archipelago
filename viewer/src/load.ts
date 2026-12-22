@@ -22,6 +22,8 @@ export interface PhotoDoc {
   fit?: { method: string; rms_px?: number; at_px?: number; median_px?: number; points?: number; confidence?: string };
   person?: { position: [number, number, number]; height: number; cutout?: string } | null;
   old?: boolean;
+  /** what its own sky held (photocopy/skies.py): the sort of cloud, how much of the sky, and a picture of it seen through the photo's own frame */
+  sky?: { kind: string; /** not told by night */ cover?: number; high?: number; /** by night, how strong the aurora was */ glow?: number; file?: string; /** the photo with nothing but sky in it */ paint?: string; /** what a metre of its air took of green light */ air?: number };
 }
 /** What grows near the eye here (photocopy/plants.py says how it is chosen). Numbers by class are plants a square metre. */
 export interface PlantsDoc {
@@ -35,20 +37,29 @@ export interface PlantsDoc {
   feed?: { file: string; n: number };
 }
 type Rgb = [number, number, number];
+export interface ViewDoc { name: string; x: number; y: number; z: number; yaw: number; pitch: number }
 export interface WorldDoc {
   id: string; title: string | null; place: Record<string, string>;
   anchor: { lat: number; lon: number; elevation: number; precise: boolean };
   time: { utc: string; offset_h: number };
   sun: { alt: number; az: number }; moon: { alt: number; az: number; lit: number };
   weather: Record<string, number> | null;
+  /** how disturbed the Earth's magnetic field was, 0 to 9; what aurora follows */
+  kp?: number | null;
   rings: Ring[]; marks?: string;
-  buildings?: { vertices: number; triangles: number; count: number; stride: number; position: string; normal: string; uv: string; kind: string; index: string; building: string; facts: string; spans: string };
+  buildings?: {
+    vertices: number; triangles: number; count: number; walls: number; stride: number; position: string; origin: string; normal: string; uv: string; kind: string; index: string; building: string;
+    row: string; rows: string; facts: string; spans: string; shops: { n: string | null; k: number; c: string }[]; shop_row: number;
+  };
   trees?: { file: string; count: number };
   plants?: PlantsDoc;
   water?: import('./water').WaterDoc;
   look?: number | null;
+  /** the best places round about to stand, best first */
+  views?: ViewDoc[];
   ocean: { level: number } | null;
-  streets: { c: string; w: number; n: string | null; p: number[] }[];
+  /** c class, w width, n name, p x y z ..., o one way: 1 along the line, -1 against it */
+  streets: { c: string; w: number; n: string | null; p: number[]; o?: -1 | 1 }[];
   things: [string, number, number, number][];
   labels: { name: string; kind: string; x: number; y: number; z: number }[];
   peaks?: { name: string; x: number; y: number; z: number; elevation: number | null }[];

@@ -18,6 +18,7 @@ import {
 import type { Source, WorldDoc } from './load';
 import { mulberry, noiseTexture } from './noise';
 import type { Sky } from './sky';
+import { lampLight } from './lamplight';
 import { CARDS, CARD_TEXELS, KINDS, LIMBS, LIMB_AT, LRINGS, RINGS, RING_TEXELS, SPECIES, TEXELS, TRUNK_AT, bared, grove, grow, season, stand, turning, type Species } from './tree-grow';
 import { SHEET, leafSheet } from './tree-sheet';
 
@@ -81,7 +82,7 @@ export class Trees {
   took: number[] = [];
   /** how far a middling tree keeps all its leaves, and how far it stays a tree and not a picture of one, metres */
   reach: [number, number] = [48, 140];
-  private data!: Float32Array; // x y z h  crown(-mirrored) slot seed spin  r g b crowd
+  data!: Float32Array; // x y z h  crown(-mirrored) slot seed spin  r g b crowd
   private facing!: Float32Array; // per tree: its species' spray count, its size, how far it stays a tree
   private tiles!: Float32Array; // per square of ground: first tree, end, middle, radius
   private tex!: THREE.DataTexture;
@@ -255,12 +256,13 @@ export class Trees {
   private crowded(crowd: N, y: N): N { return oneMinus(crowd.mul(oneMinus(smoothstep(0.05, 0.95, y))).mul(0.58)); }
 
   /** Leaf colour, shine and see-through, the same for near trees and pictures. */
-  private dress(m: THREE.MeshStandardNodeMaterial, col: N, leaf: N, occ: N, gloss: N, through: N): void {
+  private dress(m: THREE.MeshStandardNodeMaterial, col: N, leaf: N, occ: N, gloss: N, through: N, up: N): void {
     // light that has been from leaf to leaf is greener than the sky it came from
     m.colorNode = vec4(col.mul(mix(vec3(1.22, 1.20, 0.72), vec3(1), smoothstep(0.05, 0.60, occ).max(oneMinus(leaf)))), 1);
     m.metalnessNode = float(0);
     m.roughnessNode = mix(float(0.92), float(0.58), gloss.mul(leaf)); // the sky in the leaves' wax
     m.aoNode = mix(pow(occ.clamp(0, 1), 0.46).mul(SHADE), pow(occ.clamp(0, 1), 0.72), oneMinus(leaf));
+    m.emissiveNode = col.mul(occ).mul(lampLight(positionWorld, up.mul(14))); // `up`: 0 at the foot, 1 at the top, of a tree of usual height
     const glow = col.mul(vec3(1.35, 1.40, 0.45)).mul(through).mul(leaf).mul(smoothstep(0.12, 0.75, occ));
     m.setupLightingModel = () => new LeafLight(col, glow, gloss.mul(leaf)) as never;
   }
@@ -314,7 +316,7 @@ export class Trees {
     const leaf = smoothstep(0.17, 0.30, s.r);
     const col = mix(vec3(0.070, 0.052, 0.036), own.rgb.mul(hue(k.y)).mul(s.r.mul(1.25).add(0.22)).mul(k.y.mul(0.40).add(0.80)).mul(mix(float(1), grain.mul(0.9).add(0.55), tiny.mul(0.7))), leaf);
     const snow = snowed(vM.w, normalize(nW).y.add(k.y.mul(0.5)).sub(0.35).sub(own.w.mul(0.35)), k.x).toVar();
-    this.dress(m, mix(col, SNOW, snow), leaf, k.x.mul(k.z), more, thr.mul(oneMinus(snow)));
+    this.dress(m, mix(col, SNOW, snow), leaf, k.x.mul(k.z), more, thr.mul(oneMinus(snow)), k.w);
     return m;
   }
 
@@ -464,7 +466,7 @@ export class Trees {
     const nw = normalize(vec3(nx.mul(spin.x).sub(nt.z.mul(spin.y)), nt.y, nx.mul(spin.y).add(nt.z.mul(spin.x))));
     m.normalNode = transformNormalToView(nw);
     const snow = snowed(spin.w, nw.y.add(rgb.r.mul(0.5)).sub(0.35).sub(thin.mul(0.35)), occ).toVar();
-    this.dress(m, mix(col, SNOW, snow), leaf, occ.mul(crowd), more.mul(0.5), dark.mul(oneMinus(snow)));
+    this.dress(m, mix(col, SNOW, snow), leaf, occ.mul(crowd), more.mul(0.5), dark.mul(oneMinus(snow)), y);
     // a flat picture can't shade itself: sprays that see little sky see little sun, more so on the side turned from it
     const self = smoothstep(0.15, 0.68, occ.add(dot(nw, vec3(sky.sunDir)).mul(0.30))).mul(mix(float(0.45), float(1), leaf)).mul(mix(float(1), crowd, 0.5)).mul(mix(float(0.50), float(0.84), smoothstep(0.2, 0.55, dark))); // needles shade each other more than broad leaves do
     const thinly = dark.mul(0.42).mul(smoothstep(0.20, 0.60, occ)); // some sun comes through broad leaves all the same
