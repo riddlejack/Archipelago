@@ -172,21 +172,45 @@ def _solve(w, path: Path, a):
         from .net import Unavailable
         try:
             with Image.open(out / d["file"]) as flat:
-                up = unfold.unfold(w, replace(fit.camera, k1=0.0), np.asarray(flat.convert("RGB")), people=who, eye=a.eye)
+                pixels = np.asarray(flat.convert("RGB"))
+            up = unfold.unfold(w, replace(fit.camera, k1=0.0), pixels, people=who, eye=a.eye)
         except Unavailable as e:
             print(f"  the photo stays flat: {e}")
+    from datetime import datetime
+
+    from . import geo, skies
+    then = datetime.fromisoformat(d["when"].replace("Z", "+00:00")) if d.get("when") else w.when
+    straight = np.asarray(Image.open(out / d["file"]).convert("RGB"))
+    sky = skies.of(w, fit, straight, geo.sun(w.frame.lat, w.frame.lon, then)[0], before=None if up is None else up["free"] > 1 / 500)
+    if sky is not None:
+        sky.kind = a.clouds or sky.kind
+        d["sky"] = sky.doc() | dict(file=f"photo-{ident}-sky.webp")
+        d["sky"]["paint"] = f"photo-{ident}-heaven.webp"
+        Image.fromarray(sky.picture()).save(out / d["sky"]["file"], lossless=True, method=5)
+        Image.fromarray(sky.paint).save(out / d["sky"]["paint"], quality=90, method=5)
+        print(f"  sky: {sky.kind}, {100 * sky.cover:.0f}% cloud, {100 * sky.high:.0f}% thin")
     doc = json.loads((out / "world.json").read_text())
     doc["photos"] = [p for p in doc["photos"] if p.get("id") != ident] + [d]
+    seen = w.data.setdefault("seen", {})
+    had = seen.pop(ident, None)
+    if up and not a.old:
+        from . import dress, surface
+        seen[ident] = dress.learn(w, up, pixels, who)
+        t = dress.tints(seen)
+        print("  colours from the photo: " + (", ".join(k if k == "trees" else surface.NAMES[k] for k in t) or "none"))
+    if had or seen.get(ident):
+        from . import bundle
+        bundle.repaint(w, bundle.Writer(out))
     if _clear(w, ident, up):
         from . import bundle
         bundle.growing(w, bundle.Writer(out), doc)
         save(w, out)
     if up and up["near"] is not None:
         d["unfold"] = unfold.write(out / f"unfold-{ident}.gzb", up)
-    cover = shots.clouds(fit.debug["seen"]) if fit.debug.get("seen") is not None and len(doc["photos"]) == 1 else None
-    if cover is not None:
-        doc["weather"] = {**(doc.get("weather") or {}), "cloud_cover_low": cover, "cloud_cover_mid": 0, "cloud_cover_high": 25}
-        doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "clouds"] + [dict(part="clouds", how="inferred", source="your photo", detail=f"{cover:.0f}% of its sky is cloud; their shapes are made up")]
+    if sky is not None:
+        name = dict(heap="heaped", sheet="layered", flock="small high", veil="thin high")[sky.kind]
+        doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "clouds"] + [dict(part="clouds", how="inferred", source="your photo",
+                          detail=f"those in the frame are its own, {100 * sky.cover:.0f}% of its sky; {name} cloud like them is made up all round")]
     (out / "world.json").write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False, default=float))
     c = fit.camera
     print(f"\n{path.name}: {fit.method}, confidence {fit.confidence}, median {fit.median_px or 0:.1f} px of {solve.WORK}")
@@ -339,6 +363,7 @@ def main(argv=None):
         g.add_argument("--ignore", help="mask image, white over people and other things that are not the place")
         g.add_argument("--lens", action="store_true", help="also work out the lens's distortion")
         g.add_argument("--old", action="store_true", help="a historical photo: things may have changed")
+        g.add_argument("--clouds", choices=("heap", "sheet", "flock", "veil"), help="the sort in the photo, if the guess is wrong: heaped, layered, small high dapples, or thin ice only")
         g = q.add_argument_group("people in the photo, who go on standing in the place")
         g.add_argument("--people", help="your own mask of them, white over people")
         g.add_argument("--people-at", type=float, help="how far from the camera they stand, metres")

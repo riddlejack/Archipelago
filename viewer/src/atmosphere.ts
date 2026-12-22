@@ -6,6 +6,9 @@ const Rg = 6360e3, Rt = 6460e3;
 const RAY = [5.802e-6, 13.558e-6, 33.1e-6], HR = 8000, HM = 1200;
 const OZ = [0.65e-6, 1.881e-6, 0.085e-6];
 
+/** Fine haze takes and sends more blue than red, though far less so than the air itself. */
+const TINT = [0.76, 1, 1.32];
+
 type V3 = [number, number, number];
 
 export interface Air { /** aerosol amount, 1 = clear day; 6 = hazy */ haze: number; altitude: number }
@@ -23,17 +26,36 @@ export class Atmosphere {
   private M: Float32Array;
   private mieS: number;
   private mieE: number;
+  /** haze lies on the land, so over high country it starts high */
+  private base: number;
 
   constructor(readonly air: Air) {
     this.mieS = 3.996e-6 * air.haze;
     this.mieE = 4.44e-6 * air.haze;
+    this.base = air.altitude * 0.75;
     this.T = this.transmittanceTable();
     this.M = this.multipleTable();
   }
 
+  private dust(h: number): number {
+    return Math.exp(-Math.max(0, h - this.base) / HM);
+  }
+
+  /** What a metre of the air at the ground here takes from light: the air itself, and the haze in it. */
+  near(): { air: V3; haze: V3 } {
+    const r = Math.exp(-this.air.altitude / HR);
+    return { air: [RAY[0] * r, RAY[1] * r, RAY[2] * r], haze: TINT.map((t) => t * this.mieE * this.dust(this.air.altitude)) as V3 };
+  }
+
+  /** The haze that makes a metre of air take `much` of green light, on the way to a mountain at this altitude. */
+  static hazeFor(much: number, altitude: number): number {
+    const dust = Math.exp(-(altitude * 0.25) / HM);
+    return Math.min(16, Math.max(0.6, (much - RAY[1] * Math.exp(-altitude / HR) * 0.94) / 0.7 / (4.44e-6 * dust)));
+  }
+
   private ext(h: number, out: V3): void {
-    const r = Math.exp(-h / HR), m = Math.exp(-h / HM), o = Math.max(0, 1 - Math.abs(h - 25000) / 15000);
-    for (let i = 0; i < 3; i++) out[i] = RAY[i] * r + this.mieE * m + OZ[i] * o;
+    const r = Math.exp(-h / HR), m = this.dust(h), o = Math.max(0, 1 - Math.abs(h - 25000) / 15000);
+    for (let i = 0; i < 3; i++) out[i] = RAY[i] * r + this.mieE * TINT[i] * m + OZ[i] * o;
   }
 
   private static NT = 64;
@@ -88,9 +110,9 @@ export class Atmosphere {
           this.ext(h, e);
           const m2 = (px * sx + py * mus) / rr;
           if (hitsGround(rr, m2)) T[0] = T[1] = T[2] = 0; else this.transmittance(rr, m2, T);
-          const dr = Math.exp(-h / HR), dm = Math.exp(-h / HM);
+          const dr = Math.exp(-h / HR), dm = this.dust(h);
           for (let c = 0; c < 3; c++) {
-            const sc = RAY[c] * dr + this.mieS * dm, a = Math.exp(-e[c] * dt), w = (th[c] * (1 - a)) / e[c];
+            const sc = RAY[c] * dr + this.mieS * TINT[c] * dm, a = Math.exp(-e[c] * dt), w = (th[c] * (1 - a)) / e[c];
             L2[c] += (w * sc * T[c]) / (4 * Math.PI) / dirs;
             F[c] += (w * sc) / dirs;
             th[c] *= a;
@@ -118,8 +140,8 @@ export class Atmosphere {
     return out;
   }
 
-  /** Radiance from a direction, for a sun of irradiance 1 at the top of the air. `dir` and `sun` are y up. */
-  radiance(dir: V3, sun: V3, out: V3): V3 {
+  /** Radiance from a direction, for a sun of irradiance 1 at the top of the air. `dir` and `sun` are y up. `on` hears what has gathered at each step. */
+  radiance(dir: V3, sun: V3, out: V3, on?: (x: number, light: V3, left: V3) => void): V3 {
     const r = Rg + Math.max(10, this.air.altitude), mu = dir[1], steps = 32;
     const L = hitsGround(r, mu) ? -r * mu - Math.sqrt(Math.max(0, r * r * (mu * mu - 1) + Rg * Rg)) : top(r, mu, Rt);
     const c0 = dir[0] * sun[0] + dir[1] * sun[1] + dir[2] * sun[2], g = 0.78;
@@ -136,12 +158,33 @@ export class Atmosphere {
       this.ext(h, e);
       if (hitsGround(rr, mus)) T[0] = T[1] = T[2] = 0; else this.transmittance(rr, mus, T);
       this.multiple(rr, mus, M);
-      const dr = Math.exp(-h / HR), dm = Math.exp(-h / HM);
+      const dr = Math.exp(-h / HR), dm = this.dust(h);
       for (let c = 0; c < 3; c++) {
-        const sr = RAY[c] * dr, sm = this.mieS * dm, a = Math.exp(-e[c] * dt);
+        const sr = RAY[c] * dr, sm = this.mieS * TINT[c] * dm, a = Math.exp(-e[c] * dt);
         const S = (sr * pr + sm * pm) * T[c] + (sr + sm) * M[c];
         out[c] += (th[c] * S * (1 - a)) / e[c];
         th[c] *= a;
+      }
+      on?.(x1, out, th);
+    }
+    return out;
+  }
+
+  /**
+   * The light the air itself sends from between here and something at the height of the eye: columns as in table(), rows by
+   * the square root of the distance out to `far`. The fourth number is the share of green light that gets through.
+   */
+  between(sun: V3, W: number, N: number, far: number): Float32Array {
+    const out = new Float32Array(W * N * 4), s: V3 = [Math.hypot(sun[0], sun[2]), sun[1], 0], c: V3 = [0, 0, 0];
+    for (let i = 0; i < W; i++) {
+      const a = ((i + 0.5) / W) ** 1.5 * Math.PI, seen: number[][] = [[0, 0, 0, 0, 1]];
+      this.radiance([Math.cos(a), 0.0015, Math.sin(a)], s, c, (x, l, t) => seen.push([x, l[0], l[1], l[2], t[1]]));
+      for (let j = 0, k = 1; j < N; j++) {
+        const x = far * (j / (N - 1)) ** 2;
+        while (k < seen.length - 1 && seen[k][0] < x) k++;
+        // what gathers slows as the air closes, so read between steps by how much has closed
+        const p = seen[k - 1], q = seen[k], f = Math.min(1, (x - p[0]) / (q[0] - p[0])), g = p[4] - q[4] > 1e-6 ? (1 - (q[4] / p[4]) ** f) / (1 - q[4] / p[4]) : f;
+        for (let m = 0; m < 4; m++) out[(j * W + i) * 4 + m] = p[m + 1] + (q[m + 1] - p[m + 1]) * g;
       }
     }
     return out;

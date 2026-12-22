@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 from scipy import ndimage
 
-from . import geo, surface
+from . import dress, geo, surface
 from .raster import Grid
 
 
@@ -39,24 +39,30 @@ def _colour(w, a: dict) -> np.ndarray | None:
     if a["sat"] is None or w.data["sats"][2] is None:
         return None
     x, z = g.centres()
+    told = dress.dress(w.data["colours"][2], w.data["classes"][2], dress.tints(w.data.get("seen", {})))
     j, i = (np.clip(np.rint(q).astype(int), 0, o.n - 1) for q in o.rc(x, z))
     s = surface.relight(a["sat"], w.data["classes"][2][j, i], a["ground"], g.cell)
-    c = np.stack([o.sample(w.data["colours"][2][..., b], x, z) for b in range(3)], -1)
+    c = np.stack([o.sample(told[..., b], x, z) for b in range(3)], -1)
     soft = lambda q: ndimage.gaussian_filter(q, (12, 12, 0))
     return np.clip(s * np.clip(soft(c) / np.maximum(soft(s), .004), .3, 3), .01, .92)
 
 
+def paint(w, out) -> str | None:
+    from .bundle import srgb8
+    c = _colour(w, w.data["ahead"]) if w.data.get("ahead") else None
+    return None if c is None else out.image("colour_far", srgb8(c), 84)
+
+
 def pack(w, out) -> list[dict]:
     """The bundle's `reliefs`, finest first: only where the survey has more to say than the ring under it."""
-    from .bundle import srgb8
     got = []
     for name, a, ring in (("near", w.data.get("sheet"), 1), ("far", w.data.get("ahead"), 2)):
         if a is None:
             continue
         g, native = a["grid"], float(np.median(a["native"]))
         fine = native < .75 * w.grids[ring].cell
-        c = _colour(w, a) if ring == 2 else None
-        if fine or c is not None:
+        c = paint(w, out) if ring == 2 else None
+        if fine or c:
             got.append(dict(ring=ring, half=g.half, cx=g.cx, cz=g.cz, cell=g.cell, native=round(native, 1), lie=out.image(f"lie_{name}", _picture(a["ground"], g.cell), 72) if fine else None,
-                            colour=None if c is None else out.image(f"colour_{name}", srgb8(c), 84)))
+                            colour=c))
     return got

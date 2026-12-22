@@ -15,10 +15,10 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, cliffs, coast, geo, net, plants, relief, surface, trees, water
+from . import __version__, cliffs, coast, geo, net, plants, relief, surface, trees, views, water
 from . import buildings as B
 from .raster import Grid, fill
-from .sources import canopy, dem, imagery, lidar, overture, weather
+from .sources import aurora, canopy, dem, imagery, lidar, overture, weather
 
 BUNDLE = 1
 
@@ -276,6 +276,13 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     except net.Unavailable as e:
         w.data["weather"] = None
         w.note("sky and wind", "invented", "", "fair weather assumed: " + str(e))
+    if aurora.latitude(lat, lon) > 45:  # nearer the equator it is hardly ever seen
+        try:
+            w.data["kp"] = aurora.kp(when)
+            w.credits["kp"] = aurora.CREDIT
+            w.note("aurora", "inferred", "Kp index, GFZ Potsdam", f"Kp {w.data['kp']:.1f} says where it can be seen on a dark night; its folds are made up")
+        except net.Unavailable as e:
+            w.note("aurora", "invented", "", "on a dark night, what a quiet one brings at this latitude: " + str(e))
     return w
 
 
@@ -298,7 +305,7 @@ def _classes(w: World):
         if r == 0:
             slope = np.kron(slope, np.ones((2, 2), np.float32))
         over = w.data["near"] if r == 0 else (w.data["mid"] if r == 1 else {})
-        k = surface.classify(grid, cov, slope, over)
+        k = surface.classify(grid, cov, slope, over, sat)
         sand = w.data.get("sand", {}).get(r)
         if sand is not None:
             k[np.kron(sand, np.ones((2, 2), bool)) if r == 0 else sand] = surface.SAND
@@ -748,4 +755,7 @@ def build(w: World, log=None) -> World:
     log(f"trees: {len(w.data['trees']):,}")
     plants.grow(w)
     _tops(w)
+    w.data["views"] = views.find(w)
+    if w.data["views"]:
+        log("best views: " + "; ".join(v["name"] for v in w.data["views"]))
     return w

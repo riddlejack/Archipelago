@@ -2,18 +2,30 @@
 // frame: what it finds is kept in a picture of the whole sky, a few tiles of which are worked out anew each frame. The
 // picture holds no colours, only how much sunlight, scattered sunlight and skylight reach the eye and how much of what
 // lies behind still shows, so the dome can light it by whatever sun there is now.
+//
+// Where a photo saw the sky, its own clouds are put back where it saw them (photocopy/skies.py cuts them out), and made-up
+// ones of the same sort carry on past its edges. Both hang on the cloud floor, so both go with the wind.
 import * as THREE from 'three/webgpu';
 import {
   Break, Fn, If, Loop, abs, atan, clamp, cos, dot, exp, float, floor, fract, max, min, mix, normalize, oneMinus, pow, screenCoordinate, screenUV, select, sign,
   sin, smoothstep, sqrt, texture, texture3D, uniform, vec2, vec3, vec4,
 } from './nodes';
 import { bubbleTexture, heapTexture } from './noise';
+import { aim } from './photo';
+import type { PhotoDoc, Source } from './load';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
-/** Metres: the Earth's radius, where cloud begins, and the size of the tiling noises. */
-const EARTH = 6371000, FLOOR = 1400, HEAPS = 30000, BUBBLES = 2100, FROTH = 390;
+/** Metres: the Earth's radius, and how far the patches that small cloud comes in repeat. */
+const EARTH = 6371000, PATCHES = 41000;
+/** Metres: where cloud begins, and the size of the tiling noises. A flock is the small high sort that dapples the sky. */
+const SORTS = {
+  heap: { floor: 1400, heaps: 30000, bubbles: 2100, froth: 390 },
+  sheet: { floor: 1100, heaps: 30000, bubbles: 2100, froth: 390 },
+  flock: { floor: 4200, heaps: 7600, bubbles: 1000, froth: 230 },
+};
+export type Sort = keyof typeof SORTS;
 /** Rows of the picture crowd toward the horizon, where cloud is small. */
 const CROWD = 0.75;
 
@@ -23,7 +35,7 @@ const QUICK = 256;
 const TRIM = [0.034, 0.024, 0.025, 0.023, 0.023, 0.017, 0.012, -0.014, -0.078, -0.164, -0.25];
 
 /** Where in the picture a direction is: the zenith in the middle, the horizon round the edge of the square. */
-function place(d: N): N {
+export function place(d: N): N {
   const s = clamp(d.y, 0, 1).asin().div(Math.PI / 2), r = oneMinus(pow(s, CROWD));
   const wide = abs(d.x).greaterThan(abs(d.z)), a = select(wide, d.x, d.z), b = select(wide, d.z, d.x);
   const q = atan(b.div(select(abs(a).greaterThan(1e-6), a, float(1e-6)))).mul(4 / Math.PI);
@@ -31,7 +43,7 @@ function place(d: N): N {
 }
 
 /** The direction a place in the picture stands for. */
-function toward(at: N): N {
+export function toward(at: N): N {
   const p = at.mul(2).sub(1).toVar(), r = max(abs(p.x), abs(p.y)).toVar();
   const wide = abs(p.x).greaterThan(abs(p.y)).toVar(), a = select(wide, p.x, p.y).toVar(), b = select(wide, p.y, p.x);
   const t = b.div(select(abs(a).greaterThan(1e-6), a, float(1e-6))).mul(Math.PI / 4).toVar(), s = sign(a);
@@ -41,7 +53,7 @@ function toward(at: N): N {
 }
 
 /** How far along a ray of slope y a height is reached, over a round Earth. */
-const reach = (y: N, h: N): N => float(h).mul(2 * EARTH).add(float(h).mul(h)).div(float(y).mul(EARTH).add(sqrt(float(y).mul(y).mul(EARTH * EARTH).add(float(h).mul(2 * EARTH)))));
+export const reach = (y: N, h: N): N => float(h).mul(2 * EARTH).add(float(h).mul(h)).div(float(y).mul(EARTH).add(sqrt(float(y).mul(y).mul(EARTH * EARTH).add(float(h).mul(2 * EARTH)))));
 
 /** A finished picture and what it was made for. */
 interface Picture { to: THREE.RenderTarget; cover: number; light: THREE.Vector3; shift: THREE.Vector2; /** how far it has drifted since */ drift: N; /** how much of its light is out of date */ stale: N }
@@ -58,9 +70,38 @@ export class Clouds {
 
   private readonly heaps = heapTexture();
   private readonly bubbles = bubbleTexture();
+  /** metres over the ground at which cloud begins, and how tall it stands */
+  readonly floor = uniform(1400);
+  readonly tall = uniform(900);
+  /** counts the shapes the cloud has had */
+  form = 0;
+  /** where in the noise the sky overhead is now */
+  readonly offset = new THREE.Vector2();
+  /** what sort of cloud; null for whatever usually covers that much of the sky */
+  private sort: Sort | null = null;
+  private tiles = SORTS.heap;
+
+  // the photo's own sky: what of it is cloud, how sure, and how bright; and which way its camera looked
+  private readonly blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+  private readonly photo = texture(this.blank);
+  private readonly paint = texture(this.blank);
+  private readonly has = uniform(0);
+  private readonly painted = uniform(0);
+  private readonly lens = uniform(new THREE.Matrix4());
+  private readonly home = uniform(new THREE.Vector2());
+  /** the sun it was taken by, and how wide a gap was left for it */
+  private readonly then = uniform(new THREE.Vector3(0, 1, 0));
+  private readonly gap = uniform(0);
+  private readonly aged = uniform(0);
+
   // what the picture being drawn is of
+  private readonly size1 = uniform(30000);
+  private readonly size2 = uniform(2100);
+  private readonly size3 = uniform(390);
+  private readonly patchy = uniform(0);
+  /** the least stride through clear air, as a share of the way come: thin cloud slips between long ones */
+  private readonly stride = uniform(0.007);
   private readonly thr = uniform(0.5);
-  private readonly tall = uniform(900);
   private readonly gain = uniform(2.4);
   private readonly cap = uniform(1);
   private readonly least = uniform(-9);
@@ -71,6 +112,7 @@ export class Clouds {
   private readonly thick = uniform(0.03);
   private readonly light = uniform(new THREE.Vector3(0, 1, 0));
   private readonly shift = uniform(new THREE.Vector2());
+  private readonly now = uniform(new THREE.Vector2());
 
   // two pictures in turn, one shown while the other is made; and two small ones that keep up with a moving sun
   private readonly fine: [Picture, Picture];
@@ -95,6 +137,9 @@ export class Clouds {
       to.texture.colorSpace = THREE.NoColorSpace;
       return { to, cover: -1, light: new THREE.Vector3(), shift: new THREE.Vector2(), drift: uniform(new THREE.Vector2()), stale: uniform(0) };
     };
+    this.blank.needsUpdate = true;
+    this.home.value.copy(seed);
+    this.offset.copy(seed);
     this.fine = [make(size), make(size)];
     this.quick = [make(QUICK), make(QUICK)];
     const m = new THREE.NodeMaterial();
@@ -105,21 +150,44 @@ export class Clouds {
     this.tile.frustumCulled = false;
   }
 
+  /** Where in the photo a place in the cloud stood when it was taken: -1 to 1 each way, and whether before the camera. */
+  private onto(p: N, h: N): N {
+    const q = this.lens.mul(vec4(p.x, h.add(this.floor).sub(dot(p, p).div(2 * EARTH)), p.y, 0)).toVar();
+    return vec3(q.xy.div(max(q.w, 1e-3)), select(q.w.greaterThan(1e-3), 1, 0));
+  }
+
+  /** What the photo saw there: how much cloud, how bright, how sure. */
+  private saw(p: N, h: N): N {
+    const at = this.onto(p, h).toVar();
+    // past its edges the picture goes on mirrored while it fades, so there is no seam where the photo ends
+    const rim = max(abs(at.x), abs(at.y)), back = oneMinus(abs(oneMinus(abs(at)))).mul(sign(at));
+    const s = this.photo.sample(vec2(back.x.mul(0.5).add(0.5), float(0.5).sub(back.y.mul(0.5)))).level(0).toVar();
+    return vec3(s.r, s.b, s.g.mul(smoothstep(1.7, 1.02, rim)).mul(at.z).mul(this.has));
+  }
+
   /** The heap a place belongs to, before anything has bitten into it: its shape from the ground plan and the height alone. */
   private heap(q: N, h: N): N {
-    const x = q.div(HEAPS).mul(512).add(0.5), i = floor(x), f = fract(x);
-    const w = texture(this.heaps, i.add(f.mul(f).mul(oneMinus(f.mul(2)).add(2))).sub(0.5).div(512)).level(0).r;
-    return clamp(w.sub(this.thr).mul(this.gain), this.least, this.cap).sub(pow(max(h.div(this.tall).sub(0.1), 0), 1.4));
+    const x = q.div(this.size1).mul(512).add(0.5), i = floor(x), f = fract(x);
+    const w = texture(this.heaps, i.add(f.mul(f).mul(oneMinus(f.mul(2)).add(2))).sub(0.5).div(512)).level(0).r.toVar();
+    If(this.patchy.greaterThan(0), () => { w.addAssign(texture(this.heaps, q.div(PATCHES)).level(0).g.sub(0.5).mul(this.patchy)); });
+    const v = clamp(w.sub(this.thr).mul(this.gain), this.least, this.cap).toVar();
+    If(this.has.add(this.gap).greaterThan(0), () => {
+      const p = q.sub(this.home).toVar(), s = this.saw(p, h).toVar();
+      const sun = dot(normalize(vec3(p.x, h.add(this.floor), p.y)), this.then);
+      v.subAssign(smoothstep(0.972, 0.996, sun).mul(this.gap).mul(3));
+      v.assign(mix(v, s.x.sub(0.42).mul(2.4).add(clamp(v, -0.5, 0.5).mul(0.25)), s.z));
+    });
+    return v.sub(pow(max(h.div(this.tall).sub(0.1), 0), 1.4));
   }
 
   /** Above 0 inside cloud, below 0 outside, for a place over the ground and a height above the cloud floor. */
   private field(q: N, h: N, heap: N, fine: boolean, crease?: N, soft?: N): N {
     const y = h.div(this.tall);
-    const b = texture3D(this.bubbles, vec3(q.x, h.mul(1.2), q.y).div(BUBBLES)).level(0);
+    const b = texture3D(this.bubbles, vec3(q.x, h.mul(1.2), q.y).div(this.size2)).level(0);
     const n = b.r.mul(0.5).add(b.g.mul(0.32)).add(b.b.mul(0.18)).sub(0.5);
     let v = heap.add(n.mul(this.rough).mul(smoothstep(-0.1, 0.45, y).mul(0.75).add(0.25)));
     if (fine) {
-      const c = texture3D(this.bubbles, vec3(q.y, h.mul(1.1), q.x).div(FROTH).add(0.31)).level(0);
+      const c = texture3D(this.bubbles, vec3(q.y, h.mul(1.1), q.x).div(this.size3).add(0.31)).level(0);
       const f = c.r.mul(0.5).add(c.g.mul(0.3)).add(c.b.mul(0.2)).sub(0.5);
       v = v.add(f.mul(this.froth));
       crease?.assign(clamp(n.add(f.mul(0.45)).mul(1.5).add(0.62), 0, 1));
@@ -130,12 +198,30 @@ export class Clouds {
     return min(v, h.sub(b.a.mul(this.lumps)).div(90));
   }
 
+  /** How much sun comes down through the cloud over a place on its floor. Call aim() first. */
+  through(q: N): N {
+    return Fn(() => {
+      const L = this.light, y = max(L.y, 0.25), deep = float(0).toVar(), n = 10;
+      for (let i = 0; i < n; i++) {
+        const h = this.tall.mul(((i + 0.5) / n) * 1.6), p = q.add(L.xz.div(y).mul(h)).toVar();
+        deep.addAssign(clamp(this.field(p, h, this.heap(p, h), false).mul(3).add(0.1), 0, 1));
+      }
+      // a cloud's shade still has a good deal of light in it, gone astray inside
+      return exp(deep.mul(this.tall.mul(1.6 / n)).div(y).mul(this.thick).mul(-0.5)).mul(0.86).add(0.14);
+    })();
+  }
+
+  /** Point the light for through(). */
+  aim(sun: THREE.Vector3): void {
+    this.light.value.copy(sun);
+  }
+
   private march(): N {
     return Fn(() => {
       const d = toward(screenUV).toVar();
       const sum = vec3(0).toVar(), left = float(1).toVar();
-      const top = float(FLOOR).add(this.tall.mul(2.1));
-      const t = reach(d.y, FLOOR).toVar(), end = reach(d.y, top).toVar();
+      const top = this.floor.add(this.tall.mul(2.1));
+      const t = reach(d.y, this.floor).toVar(), end = reach(d.y, top).toVar();
       const round = oneMinus(d.y.mul(d.y)).div(2 * EARTH);
       // start each ray a little differently, or the steps show as terraces
       const j = fract(fract(dot(floor(screenCoordinate.xy), vec2(0.06711056, 0.00583715))).mul(52.9829189)).toVar();
@@ -146,7 +232,7 @@ export class Clouds {
       const crease = float(1).toVar(), soft = float(1).toVar();
       Loop(110, () => {
         If(t.greaterThan(end).or(left.lessThan(0.015)), () => { Break(); });
-        const q = d.xz.mul(t).add(this.shift).toVar(), h = t.mul(d.y).add(t.mul(t).mul(round)).sub(FLOOR).toVar();
+        const q = d.xz.mul(t).add(this.shift).toVar(), h = t.mul(d.y).add(t.mul(t).mul(round)).sub(this.floor).toVar();
         const v = this.heap(q, h).toVar(), most = this.rough.mul(0.4).add(this.froth.mul(0.45));
         // where no bulge could reach, there is no need to ask
         If(v.add(most).greaterThan(0), () => { v.assign(this.field(q, h, v, true, crease, soft)); }).Else(() => { v.addAssign(most.mul(0.6)); });
@@ -175,14 +261,38 @@ export class Clouds {
           left.mulAssign(oneMinus(a));
           t.addAssign(step);
         }).Else(() => {
-          stride.assign(select(t.lessThan(met), dt, clamp(v.negate().mul(this.tall).mul(0.18), max(dt, t.mul(0.007)), 500)));
+          stride.assign(select(t.lessThan(met), dt, clamp(v.negate().mul(this.tall).mul(0.18), max(dt, t.mul(this.stride)), 500)));
           t.addAssign(stride);
         });
       });
       // a last glimmer would let the sun's disc through
       const shut = left.sub(0.02).div(0.98).max(0);
-      return vec4(sum.mul(oneMinus(shut)).div(max(oneMinus(left), 0.001)), shut).add(j.sub(0.5).div(255));
+      const all = vec4(sum.mul(oneMinus(shut)).div(max(oneMinus(left), 0.001)), shut).toVar();
+      If(this.has.greaterThan(0), () => {
+        const s = this.shot(d, this.shift).toVar();
+        all.assign(mix(all, this.print(s), s.z));
+      });
+      return all.add(j.sub(0.5).div(255));
     })();
+  }
+
+  /** The photo's sky toward d, when the noise overhead is at `shift`. */
+  private shot(d: N, shift: N): N {
+    const h = this.tall.mul(0.28);
+    return this.saw(d.xz.mul(reach(max(d.y, 0), this.floor.add(h))).add(shift).sub(this.home), h);
+  }
+
+  /** The sky toward d in the photo's own colours, as they go to the screen, and how far they may be used. */
+  own(d: N): N {
+    const h = this.tall.mul(0.28), at = this.onto(d.xz.mul(reach(max(d.y, 0), this.floor.add(h))).add(this.now).sub(this.home), h).toVar();
+    const uv = vec2(at.x.mul(0.5).add(0.5), float(0.5).sub(at.y.mul(0.5))).toVar(), rim = max(abs(at.x), abs(at.y));
+    return vec4(this.paint.sample(uv).level(0).rgb, smoothstep(0.1, 0.7, this.photo.sample(uv).level(0).g).mul(smoothstep(1, 0.8, rim)).mul(at.z).mul(this.painted).mul(oneMinus(this.aged)));
+  }
+
+  /** Its cloud as this picture holds cloud: lit as the photo had it while its own sun is up; later, thin cloud bright and thick cloud grey. */
+  private print(s: N): N {
+    const b = mix(s.y, mix(float(0.75), s.y, 0.35), this.aged).toVar();
+    return vec4(vec3(b.mul(b), b.mul(0.92).add(0.04), b.mul(0.5).add(0.45)).mul(s.x), oneMinus(s.x));
   }
 
   /** Toward d: sunlight that reaches the eye straight off the cloud, sunlight that wandered through it first, skylight, and how much still shows from behind. */
@@ -190,7 +300,7 @@ export class Clouds {
     return Fn(() => {
       // slide each picture along the cloud floor to where the wind has taken it
       const y = clamp(d.y, 0, 1).toVar(), flat = normalize(vec2(d.x, d.z).add(vec2(1e-6, 0))).mul(sqrt(oneMinus(y.mul(y)))).toVar();
-      const far = reach(y, FLOOR + 250).toVar(), p = flat.mul(far).toVar();
+      const far = reach(y, this.floor.add(this.tall.mul(0.28))).toVar(), p = flat.mul(far).toVar();
       const look = (m: Picture) => texture(m.to.texture, place(normalize(vec3(p.x.add(m.drift.x), y.mul(far).sub(dot(p, m.drift).div(EARTH)), p.y.add(m.drift.y))))).level(0);
       const sum = vec4(0).toVar(), q = vec4(0).toVar(), [f0, f1] = this.fine, [q0, q1] = this.quick;
       // most of the time one picture is all there is to look at
@@ -201,13 +311,56 @@ export class Clouds {
         const lit = q.rg.add(c.rg.div(max(own, 0.004)).mul(0.03)).div(oneMinus(q.a).add(0.03)).mul(own);
         sum.addAssign(vec4(mix(c.rg, lit, m.stale), c.ba).mul(share));
       });
+      // where the photo looked, it is finer than any picture of the whole sky
+      If(this.has.greaterThan(0), () => {
+        const s = this.shot(d, this.now).toVar();
+        sum.assign(mix(sum, this.print(s), s.z.mul(oneMinus(this.aged))));
+      });
       return sum;
     })();
   }
 
+  /** How surely the photo has already shown what is in the sky toward d. */
+  known(d: N): N {
+    return this.has.greaterThan(0).select(this.shot(d, this.now).z, 0);
+  }
+
+  /** Put back the clouds a photo saw, or with null forget them. `sun` is the way to the sun it was taken by. */
+  async like(d: PhotoDoc | null, src: Source, sun: THREE.Vector3): Promise<void> {
+    const s = d?.sky;
+    this.sort = s && s.kind in SORTS ? (s.kind as Sort) : null;
+    const pic = s?.file ? await src.texture(s.file, false) : null;
+    if (pic) { pic.generateMipmaps = false; pic.minFilter = THREE.LinearFilter; }
+    const paint = pic && s?.paint ? await src.texture(s.paint, false) : null;
+    if (paint) { paint.generateMipmaps = false; paint.minFilter = THREE.LinearFilter; }
+    this.paint.value = paint ?? this.blank;
+    this.painted.value = paint ? 1 : 0;
+    this.photo.value = pic ?? this.blank;
+    this.has.value = pic ? 1 : 0;
+    this.then.value.copy(sun);
+    if (pic && d) {
+      const cam = new THREE.PerspectiveCamera(), [x, y] = d.pose.shift ?? [0, 0];
+      aim(cam, { ...d.pose, slide: [-x * (d.width / d.height), -y] }, d.width / d.height);
+      this.lens.value.copy(cam.projectionMatrix).multiply(cam.matrixWorldInverse.setPosition(0, 0, 0));
+      this.clock = 0;
+    }
+    for (const m of [...this.fine, ...this.quick]) m.cover = -2;
+    this.cover = -1;
+  }
+
   /** The sort of cloud that covers this much of the sky: heaps while there is blue between them, then sheets. */
   private shape(cover: number): void {
-    const c = Math.min(1, Math.max(0, cover)), sheet = THREE.MathUtils.smoothstep(c, 0.5, 0.9);
+    const c = Math.min(1, Math.max(0, cover)), flock = this.sort === 'flock';
+    const sheet = this.sort === 'sheet' ? 1 : flock ? 0 : THREE.MathUtils.smoothstep(c, this.sort ? 0.75 : 0.5, this.sort ? 1 : 0.9);
+    this.form++;
+    this.tiles = SORTS[this.sort ?? 'heap'];
+    this.floor.value = this.tiles.floor;
+    this.size1.value = this.tiles.heaps;
+    this.size2.value = this.tiles.bubbles;
+    this.size3.value = this.tiles.froth;
+    this.patchy.value = flock ? 1.1 : 0;
+    this.stride.value = flock ? 0.003 : 0.007;
+    this.gap.value = 1 - THREE.MathUtils.smoothstep(c, 0.7, 0.9);
     const lean = (a: number, b: number) => a + (b - a) * sheet;
     this.tall.value = lean(900, 480);
     this.gain.value = lean(2.4, 1.5);
@@ -218,8 +371,18 @@ export class Clouds {
     this.crisp.value = lean(9, 3);
     this.lumps.value = lean(0, 140);
     this.thick.value = lean(0.03, 0.018) + 0.016 * THREE.MathUtils.smoothstep(c, 0.9, 1);
+    if (flock) {
+      this.tall.value = 210;
+      this.gain.value = 2.6;
+      this.cap.value = 0.75;
+      this.rough.value = 0.75;
+      this.froth.value = 0.34;
+      this.crisp.value = 3.2;
+      this.lumps.value = 45;
+      this.thick.value = 0.011;
+    }
     const at = c * (TRIM.length - 1), i = Math.min(TRIM.length - 2, Math.floor(at));
-    this.thr.value = c < 0.005 ? 9 : Math.max(0.36, this.level(c) + TRIM[i] + (TRIM[i + 1] - TRIM[i]) * (at - i));
+    this.thr.value = c < 0.005 ? 9 : Math.max(flock ? -1 : 0.36, this.level(c) + TRIM[i] + (TRIM[i + 1] - TRIM[i]) * (at - i));
   }
 
   /**
@@ -228,19 +391,19 @@ export class Clouds {
    * for itself: rays are sent up through the bare heaps, and the level is moved until the right share of them is stopped.
    */
   private level(c: number): number {
-    const W = this.heaps.image.data as unknown as Uint8Array, rays: number[] = [], R = 600, H = 7, low = Math.sin(5 / 57.3);
+    const W = this.heaps.image.data as unknown as Uint8Array, rays: number[] = [], R = 600, H = 7, low = Math.sin(5 / 57.3), FLOOR = this.tiles.floor, HEAPS = this.tiles.heaps, patchy = this.patchy.value;
     for (let i = 0; i < R; i++) {
       const y = low + ((i + 0.5) / R) * (1 - low), a = i * 2.399963, f = Math.sqrt(1 - y * y);
       for (let j = 0; j < H; j++) {
         const h = ((j + 0.3) / H) * this.tall.value * 1.6, t = (2 * EARTH * (FLOOR + h)) / (y * EARTH + Math.sqrt(y * y * EARTH * EARTH + 2 * EARTH * (FLOOR + h)));
-        const u = Math.floor(((t * f * Math.cos(a) + this.seed.x) / HEAPS) * 512) & 511, v = Math.floor(((t * f * Math.sin(a) + this.seed.y) / HEAPS) * 512) & 511;
+        const X = t * f * Math.cos(a) + this.seed.x, Z = t * f * Math.sin(a) + this.seed.y, at = (size: number) => ((Math.floor((Z / size) * 512) & 511) * 512 + (Math.floor((X / size) * 512) & 511)) * 4;
         const up = h / this.tall.value;
         // bubbles stand out about a sixth of the way on the whole
         const bulge = 0.16 * (this.rough.value * (0.25 + 0.75 * THREE.MathUtils.smoothstep(up, -0.1, 0.45)) + this.froth.value);
-        rays.push(W[(v * 512 + u) * 4] / 255 - (Math.max(0, up - 0.1) ** 1.4 - bulge) / this.gain.value);
+        rays.push(W[at(HEAPS)] / 255 + (patchy ? (W[at(PATCHES) + 1] / 255 - 0.5) * patchy : 0) - (Math.max(0, up - 0.1) ** 1.4 - bulge) / this.gain.value);
       }
     }
-    let lo = 0, hi = 1.5;
+    let lo = -1, hi = 2;
     for (let k = 0; k < 12; k++) {
       const mid = (lo + hi) / 2;
       let n = 0;
@@ -267,6 +430,7 @@ export class Clouds {
   private begin(m: Picture, ahead = 0): void {
     m.cover = this.cover;
     m.light.copy(this.sun);
+    this.aged.value = THREE.MathUtils.smoothstep(this.sun.angleTo(this.then.value) * 57.3, 2, 14);
     m.shift.copy(this.seed).addScaledVector(this.wind, -this.clock - ahead);
   }
 
@@ -336,6 +500,8 @@ export class Clouds {
     }
 
     const s = this.shift.value.copy(this.seed).addScaledVector(this.wind, -this.clock);
+    this.offset.copy(s);
+    this.now.value.copy(s);
     for (const m of [...F, ...Q]) m.drift.value.copy(s).sub(m.shift);
     const late = off(Q[this.quickFront]);
     for (const m of F) m.stale.value = THREE.MathUtils.smoothstep(off(m), 0.15, 0.8) * THREE.MathUtils.smoothstep(off(m) - late, 0, 0.6);
@@ -344,8 +510,10 @@ export class Clouds {
   /** The whole picture at once, for stills: the same clouds every time. */
   private finish(): void {
     const m = this.fine[0], s = this.seed.clone().addScaledVector(this.wind, -this.clock);
-    if (m.cover === this.want() && m.light.angleTo(this.sun) < 1e-4 && m.shift.distanceTo(s) < 0.01) return;
+    if (m.cover === this.want() && this.cover === m.cover && m.light.angleTo(this.sun) < 1e-4 && m.shift.distanceTo(s) < 0.01) return;
     this.shape((this.cover = this.want()));
+    this.offset.copy(s);
+    this.now.value.copy(s);
     this.begin(m);
     this.draw(m, 0, 0, 1);
     this.shown = m.cover;

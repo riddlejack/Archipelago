@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu';
 import type { App } from './app';
 import { Rig, type Mode } from './controls';
-import type { PhotoDoc, Pose } from './load';
+import type { PhotoDoc, Pose, ViewDoc } from './load';
 import { Marks } from './marks';
 import { standing } from './photo';
 import { Ui } from './ui';
@@ -34,6 +34,7 @@ export class Show {
     this.marks = new Marks(doc, app.terrain, url, document.body);
     this.ui = new Ui(doc, {
       photo: (d) => void this.open(d),
+      view: (v) => void this.visit(v),
       mode: (m) => this.go(m),
       stick: (on) => { this.stick = on; },
       people: (on) => { app.photo.people.value = on ? 1 : 0; },
@@ -63,6 +64,7 @@ export class Show {
       else if (e.code === 'KeyH') document.body.toggleAttribute('data-ui');
       else if (e.code === 'Space' && app.photo.current) { e.preventDefault(); if (this.comparing) void this.sweep(this.lampAt > 0.5 ? 0 : 1); else void this.open(app.photo.current); }
       else if (n >= 1 && doc.photos[n - 1]) void this.open(doc.photos[n - 1]);
+      else if (n >= 1 && doc.views?.[n - 1 - doc.photos.length]) void this.visit(doc.views[n - 1 - doc.photos.length]);
     });
   }
 
@@ -123,6 +125,18 @@ export class Show {
     if (this.run === id) this.lampTo(to, to <= 0 || to >= 1 ? 0 : 0.35);
   }
 
+  /** Go and stand at one of the good spots. */
+  async visit(v: ViewDoc, seconds?: number): Promise<boolean> {
+    this.leave();
+    const id = this.run, a = this.app, was = a.photo.fade.value;
+    this.ui.current(null, v);
+    if (was && !this.stick) void this.animate(0.6, (k) => { if (this.run === id) a.photo.fade.value = was * (1 - k); });
+    await this.rig.fly({ position: [v.x, Math.max(v.y, a.terrain.height(v.x, v.z) + 1.6), v.z], yaw: v.yaw, pitch: v.pitch, roll: 0, vfov: 48 }, 'walk', seconds);
+    if (this.run !== id) return false;
+    this.ui.say(v.name);
+    return true;
+  }
+
   /** Go to where a photo was taken, and look through it. */
   async open(d: PhotoDoc, cut = false): Promise<void> {
     const id = ++this.run, a = this.app;
@@ -135,6 +149,7 @@ export class Show {
       if (!cut) await this.animate(0.3, (k) => { a.photo.fade.value = (1 - k) * a.photo.fade.value; });
       if (this.run !== id) return;
       await a.photo.use(d, a.renderer, a.scene, (c) => a.prepare(c), (x, z) => a.terrain.height(x, z));
+      await a.under(d);
     }
     const then = this.then(d);
     if (cut) { this.rig.set(there, 'stand'); this.time(then); }
@@ -243,6 +258,14 @@ export class Show {
       this.rig.set({ position: [x, Math.max(g, this.app.terrain.height(x, z)) + 420, z], yaw: l, pitch: -24, roll: 0, vfov: 45 }, 'stand');
       this.app.draw();
       cover();
+      const best = doc.views?.[0];
+      if (best) {
+        this.ui.show(true);
+        if (!(await this.visit(best, 6.5))) return;
+        this.ui.tip('Drag to look round, W A S D to walk, click the ground to go there. The compass marks are more good spots.');
+        setTimeout(() => this.ui.tip(null), 8000);
+        return;
+      }
       const n = 130, px = -Math.sin(y) * n, pz = Math.cos(y) * n;
       await this.rig.fly({ position: [px, Math.max(g, this.app.terrain.height(px, pz)) + 48, pz], yaw: l, pitch: -16, roll: 0, vfov: 45 }, 'air', 5);
       this.ui.show(true);
