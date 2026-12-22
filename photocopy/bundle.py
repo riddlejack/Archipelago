@@ -76,6 +76,7 @@ def repaint(w: World, W: Writer) -> None:
     for r in range(len(w.grids)):
         _colour(w, W, r)
     relief.paint(w, W)
+    cliffs.paint(w, W)
 
 
 def srgb8(lin: np.ndarray) -> np.ndarray:

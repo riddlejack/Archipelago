@@ -491,7 +491,8 @@ def _tile(w, r, rock: Rock, tint, x0: float, z0: float, side: float, v: float, l
     H = _smooth(w, r, s)
     h = g.sample(H, X, Z, 3 if g.cell > v else 1)
     gx, gz = np.gradient(h, v)
-    near = ndimage.maximum_filter(S, max(3, int(3 / v) | 1)) > .05
+    lean = _undercut(look, rock, h, X, Z, v, w, r)
+    near = ndimage.maximum_filter(S, max(3, int((3 if lean is None else 8) / v) | 1)) > .05
     T = None if look["bare"] is None else g.sample(look["bare"], X, Z)
     if T is not None:
         near |= T > .05
@@ -502,6 +503,15 @@ def _tile(w, r, rock: Rock, tint, x0: float, z0: float, side: float, v: float, l
     # how far off the slope a point is, across it
     inv = 1 / np.sqrt(1 + ndimage.gaussian_filter(np.hypot(gx, gz), .7) ** 2)
     b = (y[None, :, None] - h[:, None, :]) * inv[:, None, :]
+    if lean is not None:  # every height is moved out by its own share, so the wall stands over its foot
+        far, dx, dz, base, foot = lean
+        up = np.clip((y[None, :, None] - base[:, None, :] - 1) / foot[:, None, :], 0, 1)
+        up = far[:, None, :] * up * up * (3 - 2 * up)
+        A = np.arange(len(t), dtype=np.float32)
+        at = [np.broadcast_to(A[:, None, None], b.shape) - up * dx[:, None, :] / v, np.broadcast_to(A[None, None, :], b.shape) - up * dz[:, None, :] / v]
+        moved = lambda q: ndimage.map_coordinates(q.astype(np.float32), at, order=1, mode="nearest")
+        h3 = moved(h)
+        b = np.where(up > .02, (y[None, :, None] - h3) * moved(inv), b)
     band = (b > -2.6 * v - .1) & (b < 5.2 + v) & near[:, None, :]
     f = (b - 1).astype(np.float32)
     I = np.nonzero(band)
@@ -510,9 +520,10 @@ def _tile(w, r, rock: Rock, tint, x0: float, z0: float, side: float, v: float, l
     size = np.clip(ndimage.maximum_filter(h, max(3, int(24 / v) | 1)) - ndimage.minimum_filter(h, max(3, int(24 / v) | 1)), 4, 40)[I[0], I[2]]
     size = (.55 + .45 * np.clip((size - 6) / 22, 0, 1)) * look["loose"]
     out, deep, bed = rock.out(px, py, pz, v, size)
-    M = S[I[0], I[2]]
+    M = S[I[0], I[2]] if lean is None else moved(S)[I]
     keep = np.clip((M - .12) / .5, 0, 1)
-    cap = ndimage.maximum_filter(h, max(3, int(round(2.4 / v)) * 2 + 1))[I[0], I[2]]
+    cap = ndimage.maximum_filter(h, max(3, int(round(2.4 / v)) * 2 + 1))
+    cap = cap[I[0], I[2]] if lean is None else moved(cap)[I]
     worn = np.clip((cap - py) / 2.2, 0, 1)  # weather rounds the brink
     out = out * (.3 + .7 * worn) + .3 * (1 - worn)
     f[I] = b[I] - np.maximum(out, .12) * keep + (1 - keep) * (.45 + .3 * v if T is None else np.where(T[I[0], I[2]] > .5, .03, .45 + .3 * v))
@@ -524,7 +535,9 @@ def _tile(w, r, rock: Rock, tint, x0: float, z0: float, side: float, v: float, l
     P, Q = got
     # only what shows: nothing sunk in the ground
     cell = np.clip(np.rint(P).astype(int), 0, np.array(f.shape) - 1)
-    shown = keep_at = np.clip((ndimage.map_coordinates(S if T is None else np.maximum(S, T), [P[:, 0], P[:, 2]], order=1) - .10) / .15, 0, 1)
+    wide = S if T is None else np.maximum(S, T)
+    wide = wide if lean is None else ndimage.maximum_filter(wide, int(5 / v) * 2 + 1)
+    shown = keep_at = np.clip((ndimage.map_coordinates(wide, [P[:, 0], P[:, 2]], order=1) - .10) / .15, 0, 1)
     Q = Q[(keep_at[Q] > 0).any(1)]
     if not len(Q):
         return None
@@ -537,6 +550,27 @@ def _tile(w, r, rock: Rock, tint, x0: float, z0: float, side: float, v: float, l
     at = np.column_stack([x0 + (P[:, 0] - 1) * v, y0 + P[:, 1] * v, z0 + (P[:, 2] - 1) * v])
     C, A = _paint(w, r, rock, tint, at, N, v, look)
     return at, N, C, A, Q
+
+
+def _undercut(look, rock: Rock, h, X, Z, v: float, w, r):
+    """The sea eats a cliff at its foot. No survey from above sees that, so only a coarse one leaves room for it: how far out the wall
+    stands over its foot at each column, which way is out, how high its foot is, and how high the hollow goes. None where there is nothing of the kind."""
+    sea = look["sea"]
+    if sea is None or v > 2 or look["native"] < 3:
+        return None
+    k = int(14 / v) * 2 + 1
+    lo, hi = ndimage.minimum_filter(h, k), ndimage.maximum_filter(h, k)
+    tall = hi - np.maximum(lo, sea)
+    far = np.clip((sea + 13 - lo) / 5, 0, 1) * np.clip((tall - 10) / 14, 0, 1) * min(1, look["native"] / 10)
+    if far.max() < .1:
+        return None
+    n = rock.n
+    far = 5 * ndimage.gaussian_filter(far, 2 / v) * np.clip(n[2](X / 34, X * 0 + .3, Z / 34) * 1.5 + .5, 0, 1)
+    g = look["grid"]
+    gx, gz = np.gradient(g.sample(_smooth(w, r, 5 / g.cell), X, Z), v)
+    m = np.maximum(np.hypot(gx, gz), .05)
+    base = ndimage.gaussian_filter(np.maximum(lo, sea), 3 / v)
+    return far, -gx / m, -gz / m, base, np.clip(.38 * tall, 4, 14) * (1 + .35 * n[0](X / 19, X * 0 + .7, Z / 19))
 
 
 _cache: dict = {}
@@ -682,29 +716,47 @@ def skin(w, log=None) -> None:
         log(f"cliffs: {n:,} quads in {len(w.data['cliffs'])} tiles, {'bedded' if b > .5 else 'massive'} ({b:.2f}), rock {np.round(tint, 3)}")
 
 
+def _order(n: int, Q: np.ndarray) -> np.ndarray:
+    """Points in the order quads ask for them, so that neighbours are near each other in the file."""
+    first = np.full(n, n * 4 + 1)
+    np.minimum.at(first, Q.ravel(), np.arange(Q.size))
+    return np.argsort(first)
+
+
+def paint(w, out) -> str | None:
+    """The colours of every point, with what the photos know of this rock in them."""
+    from . import dress
+    from .bundle import srgb8
+    if not w.data.get("cliffs"):
+        return None
+    told, rock, col = dress.rocks(w.data.get("seen_rock", {}), w.data.get("seen", {})), w.data["rock"], []
+    for at, N, C, A, Q in w.data["cliffs"]:
+        o = _order(len(at), Q)
+        if told is not None:
+            stone = (np.clip((.9 - N[:, 1]) / .3, 0, 1) * np.clip((1.12 - C[:, 1] / np.maximum(C[:, 0], 1e-3)) / .1, 0, 1))[:, None]  # not what grows on it
+            C = np.clip(C * (1 + stone * (told(at[:, 1] + rock.sway(*at.T)) - 1)), .008, .85)
+        col.append(np.column_stack([srgb8(C[o]), np.rint(A[o] * 255).astype(np.uint8)]))
+    return out.bin("c_col", np.vstack(col).T)
+
+
 def pack(w, out) -> dict | None:
     """The bundle's `cliffs`: tiles of points packed to sixteen bits, each with its normal and colour, and quads."""
     tiles = w.data.get("cliffs")
     if not tiles:
         return None
-    from .bundle import srgb8
     rock = w.data["rock"]
-    meta, pos, nor, col, quad = [], [], [], [], []
+    meta, pos, nor, quad = [], [], [], []
     for at, N, C, A, Q in tiles:
         lo, hi = at.min(0), at.max(0)
         step = float(max((hi - lo).max(), .01)) / 65535
-        # points in the order quads ask for them, so that neighbours are near each other in the file
-        first = np.full(len(at), len(at) * 4 + 1)
-        np.minimum.at(first, Q.ravel(), np.arange(Q.size))
-        o = np.argsort(first)
+        o = _order(len(at), Q)
         rank = np.empty(len(o), np.int64)
         rank[o] = np.arange(len(o))
         p = np.rint((at[o] - lo) / step).astype(np.uint16)
         meta.append(dict(at=[round(float(q), 3) for q in lo], step=round(step, 7), points=len(at), quads=len(Q)))
         pos.append(np.diff(p.astype(np.int32), axis=0, prepend=0).astype(np.uint16))
         nor.append(np.rint(np.column_stack([N[o], np.clip(rock.sway(*at[o].T) / 1.1, -1, 1)]) * 127).astype(np.int8))
-        col.append(np.column_stack([srgb8(C[o]), np.rint(A[o] * 255).astype(np.uint8)]))
         quad.append(np.diff(rank[Q].ravel(), prepend=0).astype(np.int32))
     P, I = np.vstack(pos), np.concatenate(quad)
     split = lambda a: np.concatenate([(a >> 8).astype(np.uint8).T.ravel(), (a & 255).astype(np.uint8).T.ravel()])
-    return dict(bedded=round(rock.bedded, 2), beds=out.bin("c_bed", rock.strip()), pile=PILE, dip=[round(q, 4) for q in rock.dip], tiles=meta, position=out.bin("c_pos", split(P)), normal=out.bin("c_nor", np.vstack(nor).T), colour=out.bin("c_col", np.vstack(col).T), quads=out.bin("c_quad", I))
+    return dict(bedded=round(rock.bedded, 2), beds=out.bin("c_bed", rock.strip()), pile=PILE, dip=[round(q, 4) for q in rock.dip], tiles=meta, position=out.bin("c_pos", split(P)), normal=out.bin("c_nor", np.vstack(nor).T), colour=paint(w, out), quads=out.bin("c_quad", I))

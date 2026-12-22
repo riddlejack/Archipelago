@@ -187,12 +187,20 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
         else:
             got = rough
         surveyed = False
+        # from a clifftop or a tower the level at one's feet is not the ground in the picture; the land far below is, and there a few metres are nothing
+        deep = ~above & (survey > 1 / 1500) & (survey < 1 / 40)
+        if deep.mean() > 0.15:
+            k = float(np.median(survey[deep] / np.maximum(d[deep], 1e-6)))
+            fair = float((np.abs(d[deep] * k / survey[deep] - 1) < 0.25).mean())
+            if fair > 0.45:
+                got, floor = (k, fair), survey
+                log(f"  measured by the land below: {fair:.0%} of it lies as the network reads it")
     # what the place says is far, and the network finds no nearer than that, is seen past whatever the distances come to
     hills = ~above & (survey > 0) & (survey < 1 / 600)
     past = above | (d < 1.25 * np.percentile(d[hills], 35)) if hills.mean() > 0.01 else above
     if got is None or got[1] < 0.11:
         log("  the photo stays flat: too little ground in it to measure by")
-        return dict(near=None, lies=None, share=0.0, free=np.where(past, 0, 1.0).astype(np.float32), above=open_, camera=c, survey=survey)
+        return dict(near=None, lies=None, share=0.0, free=np.where(past, 0, 1.0).astype(np.float32), above=open_, camera=c, survey=survey, land=survey, measured=surveyed)
     a, share = got
     scales = [a]
     if surveyed:
@@ -292,7 +300,7 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
     body = ndimage.binary_opening(q > 0, np.ones((5, 5)))
     q[body & ~ndimage.binary_erosion(q > 0, border_value=1)] = 0
     log(f"  unfolded: {share:.0%} of what could be ground fits the network's reading, {(stands & (q > 0)).mean():.0%} of the frame stands up from it")
-    return dict(near=q, lies=lies & (q > 0), share=share, free=free, above=open_, camera=c, survey=floor)
+    return dict(near=q, lies=lies & (q > 0), share=share, free=free, above=open_, camera=c, survey=floor, land=survey, measured=surveyed)
 
 
 def seen_through(u: dict, P: np.ndarray, slack: float = 1.45, before: bool = False) -> tuple[np.ndarray, np.ndarray]:
