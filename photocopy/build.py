@@ -52,6 +52,12 @@ class World:
                 out[m] = g.sample(a, x[m], z[m])
         return np.nan_to_num(out)
 
+    def footing(self, x: float, z: float) -> float:
+        """What somebody at this spot stands on: the ground, or a jetty or a boat where the map says still water."""
+        import shapely
+        y, at = float(self.height(x, z)[0]), shapely.Point(x, z)
+        return max([y] + [q["level"] for q in self.data.get("water") or [] if q.get("level") is not None and q["poly"].dwithin(at, 1)])
+
 
 class Log:
     def __init__(self):

@@ -343,11 +343,11 @@ def _clear(world, seen: Seen, cam: Camera, accuracy: float, log) -> Camera:
     az, need = F.az[shown], far[shown]
 
     def hidden(p):
-        c = replace(cam, x=cam.x + p[0], z=cam.z + p[1], y=float(world.height(cam.x + p[0], cam.z + p[1])[0]) + p[2] + (cam.y - g0))
+        c = replace(cam, x=cam.x + p[0], z=cam.z + p[1], y=world.footing(cam.x + p[0], cam.z + p[1]) + p[2] + (cam.y - g0))
         G = sight.fan(world, c.position, az[0], az[-1], max((az[-1] - az[0]) / 240, 0.05), far=90)
         return float((np.interp(az, G.az, G.skyline) > need + 0.15).mean()), c
 
-    g0 = float(world.height(cam.x, cam.z)[0])
+    g0 = world.footing(cam.x, cam.z)
     now = hidden((0, 0, 0))[0]
     if now < 0.06:
         return cam
@@ -462,7 +462,7 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
     cx, cy = (W / 2, H / 2) if centre is None else (centre[0] * W, centre[1] * H)
     seen = look(image, sky, ignore)
     f0 = H / 2 / math.tan(math.radians(vfov or 50) / 2)
-    ground = float(world.height(*at)[0])
+    ground = world.footing(*at)
     base = Camera(W, H, at[0], ground + eye, at[1], bearing or 0, 0, 0, f0, cx, cy)
     if guess is not None:
         base = guess.scaled(W)
@@ -583,12 +583,12 @@ def _shuffle(world, seen: Seen, cam: Camera, lines, accuracy: float, eye: float,
     """Mountains say which way; only what is near says exactly where. Try standing at a grid of spots inside the GPS's
     own error, and take the one from which the near things line up best."""
     from concurrent.futures import ThreadPoolExecutor
-    step, up = max(1.5, accuracy / 4), cam.y - float(world.height(cam.x, cam.z)[0])
+    step, up = max(1.5, accuracy / 4), cam.y - world.footing(cam.x, cam.z)
     t = np.arange(-math.ceil(1.6 * accuracy / step), math.ceil(1.6 * accuracy / step) + 1) * step
     spots = [(cam.x + dx, cam.z + dz) for dx in t for dz in t if math.hypot(dx, dz) <= 1.6 * accuracy + 0.1]
 
     def score(p):
-        c = replace(cam, x=p[0], z=p[1], y=float(world.height(p[0], p[1])[0]) + up)
+        c = replace(cam, x=p[0], z=p[1], y=world.footing(p[0], p[1]) + up)
         L = lines(c, near=True)
         d = np.hypot(L.P[:, 0] - c.x, L.P[:, 2] - c.z)
         L = L.take(np.nonzero(d < 250)[0])

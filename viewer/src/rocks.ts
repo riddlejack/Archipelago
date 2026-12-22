@@ -29,6 +29,11 @@ const STEEPEST = 2.4; // the slope of the size curve: for each rock twice as wid
 const LEVELS = [{ cut: 9, px: 190, most: 30, shade: true }, { cut: 3, px: 40, most: 320, shade: true }, { cut: 1, px: 8, most: 1500, shade: true }, { cut: 0, px: 2, most: 3200, shade: false }];
 const LAST = LEVELS.length - 1;
 
+const GREY = [1.08, 1, 0.86];
+/** A river's worth of stone colours, the same as the gravel's: most are grey, some warm, a few pale or rusty. */
+const DYES = [[1, 1, 1.02], [0.8, 0.82, 0.86], [1.1, 1, 0.86], [1.55, 1.5, 1.42], [1.05, 0.78, 0.62], [0.62, 0.63, 0.66], [0.95, 1, 0.92]], SHARE = [0.34, 0.54, 0.74, 0.81, 0.88, 0.95, 1];
+const pick = (r: number): number => SHARE.findIndex((s) => r <= s);
+
 /** One broken rock as the space inside a dozen planes. Two of them that are a pair stand for a joint in the stone. */
 interface Break { n: THREE.Vector3[]; d: number[]; sharp: number }
 
@@ -218,12 +223,12 @@ export class Rocks {
   /** How many of the most that ever lie here lie at xz, how round they are, and how deep they sit. */
   private lies(x: number, z: number, tier: number): { much: number; worn: boolean; deep: number; fell: boolean } | null {
     const g = this.ground, c = g.classAt(x, z), y = g.height(x, z);
-    if (c < 0 || g.built(x, z)) return null;
+    if (c < 0 || g.built(x, z) || y < g.shoreline(x, z) - 1.4) return null;
     const k = this.fall.cell(x, z), fell = k < 0 ? 0 : this.fall.thick[k], w = g.nearWater(x, z), slope = g.slope(x, z), salt = y - this.sea;
     const river = w < 45 && salt > 0.4 && g.runs(x, z) > 0.12;
     if (salt < -3 || (salt > 0.4 && w < (river ? -9 : -0.5) && fell < 0.1)) return null;
     let much = 0, deep = 0.28, worn = false;
-    if (c === ROCK || c === GRAVEL || c === SOIL || c === SCRUB || c === GRASS || c === FOREST || c === SAND || c === SNOW || c === BED) much = fell * (c === FOREST || c === GRASS ? 0.6 : 1);
+    if (c === ROCK || c === GRAVEL || c === SOIL || c === SCRUB || c === GRASS || c === FOREST || c === SAND || c === SNOW || c === BED) much = c === SAND ? fell * smooth(0.35, 0.9, fell) * 0.5 : fell * (c === FOREST || c === GRASS ? 0.6 : 1);
     const byFall = much;
     if (slope < 1.5) {
       // country rock shows in clusters: a ledge here, clean ground there
@@ -260,10 +265,12 @@ export class Rocks {
       g.seenAt(from[0], from[1], this.tint);
       // where grass covers it the ground's colour is not the stone's: go most of the way to plain grey-buff of the same brightness
       const c = g.classAt(from[0], from[1]), L = Math.min(0.42, Math.max(0.085, this.tint.r * 0.3 + this.tint.g * 0.6 + this.tint.b * 0.1)), own = c === ROCK || c === GRAVEL || c === SAND ? 0.8 : 0.2, k0 = (0.72 + tone * 0.5) * (own > 0.5 ? 1 : Math.max(1, 0.17 / L));
-      const mixed = (v: number, grey: number) => (v * own + L * grey * (1 - own)) * k0;
+      // a river has gathered its stones from everywhere, so they go by its own mix and not by the bank they lie on
+      const dyed = DYES[lie.worn ? pick(tone) : 0], pale = lie.worn ? Math.max(L, 0.15) : L, keep = lie.worn ? 0.25 : own, hue = lie.worn ? 0.82 + which * 0.36 : k0;
+      const mixed = (v: number, i: number) => (v * keep + pale * GREY[i] * (1 - keep)) * hue * (lie.worn ? dyed[i] : 1);
       const wet = Math.max(g.shoreline(x, z), this.sea > -1e8 && g.height(x, z) < this.sea + 4 ? this.sea + 0.7 : -1e9);
       const shape = lie.worn ? SHAPES - 1 - Math.floor(which * ROUND) : Math.floor(which * (SHAPES - ROUND));
-      out.push(x, y, z, size * 0.5, spin, flat, lean, shape + (g.classAt(x, z) === SNOW ? 0.5 : 0), mixed(this.tint.r, 1.08), mixed(this.tint.g, 1), mixed(this.tint.b, 0.86), wet);
+      out.push(x, y, z, size * 0.5, spin, flat, lean, shape + (g.classAt(x, z) === SNOW ? 0.5 : 0), mixed(this.tint.r, 0), mixed(this.tint.g, 1), mixed(this.tint.b, 2), wet);
     }
     return Float32Array.from(out);
   }
