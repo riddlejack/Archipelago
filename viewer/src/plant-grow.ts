@@ -74,8 +74,8 @@ export function sprays(): THREE.DataTexture {
     twig(0, 0, 0, 246, 4, 80);
     for (let t = 0.09; t < 0.99; t += 0.05) for (const s of [-1, 1]) {
       const L = 116 * Math.sin(Math.PI * Math.min(1, 0.22 + t * 0.78)) ** 0.8, y = -t * 246, v = 96 + r() * 50, a = s * 1.22;
-      leaf(0, y, a, L, Math.min(6.5, L * 0.13), v, -0.02, 0.35);
-      for (let q = 0.1; q < 0.95; q += 0.1) for (const w of [-1, 1]) leaf(Math.sin(a) * L * q, y - Math.cos(a) * L * q, a + w * 0.95, 11.5 * (1.1 - q * 0.8) + 2, 4.6, v * (0.85 + r() * 0.3), -0.02, 0.6);
+      leaf(0, y, a, L, Math.min(4.6, L * 0.10), v, -0.02, 0.35);
+      for (let q = 0.1; q < 0.95; q += 0.1) for (const w of [-1, 1]) leaf(Math.sin(a) * L * q, y - Math.cos(a) * L * q, a + w * 0.9, 7.5 * (1.1 - q * 0.8) + 2, 3.6, v * (0.85 + r() * 0.3), -0.02, 0.6);
     }
   });
   cell(STALK, () => { // a seeding or flowering stem
@@ -129,17 +129,21 @@ export class Plant {
     this.tri(o[0], o[1], o[2], o[0], o[2], o[3]);
   }
 
-  tube(path: THREE.Vector3[], r0: number, r1: number, sides: number, c: C3, occ: number): void {
+  tube(path: THREE.Vector3[], r0: number, r1: number, sides: number, c: C3, occ: number, worn?: R): void {
     const t = new V(), a = new V(), b = new V(), n = new V(), base: number[][] = [];
+    let streak: number[][] | undefined;
     path.forEach((q, i) => {
       t.subVectors(path[Math.min(i + 1, path.length - 1)], path[Math.max(i - 1, 0)]).normalize();
       a.set(Math.abs(t.x) > 0.8 ? 0 : 1, 0, Math.abs(t.x) > 0.8 ? 1 : 0);
       b.crossVectors(t, a).normalize(); a.crossVectors(b, t);
       const r = r0 + (r1 - r0) * (i / (path.length - 1)), row: number[] = [];
+      streak ??= worn && Array.from({ length: sides }, () => [0.55 + worn() * 0.8, 0.86 + worn() * 0.26]);
       for (let s = 0; s < sides; s++) {
         const w = (s / sides) * Math.PI * 2;
         n.copy(a).multiplyScalar(Math.cos(w)).addScaledVector(b, Math.sin(w));
-        row.push(this.vert(q.x + n.x * r, q.y + n.y * r, q.z + n.z * r, n, 0.625, 0.75, c, occ));
+        // old wood is fluted, and split and stained along its length
+        const [dark, deep] = streak ? streak[s] : [1, 1], k = streak ? dark * (0.8 + worn!() * 0.4) : 1, l = r * deep;
+        row.push(this.vert(q.x + n.x * l, q.y + n.y * l, q.z + n.z * l, n, 0.625, 0.75, streak ? [c[0] * k, c[1] * k, c[2] * k] : c, occ));
       }
       base.push(row);
     });
@@ -270,7 +274,7 @@ function mound(kind: string, seed: number, leaf: C3, bloom: C3 | null): Plant {
   for (let i = 0; i < o.stems; i++) {
     const l = L[i % L.length], a = (i / o.stems) * 6.283 + r(), e = l.c.clone().add(new V((r() - 0.5) * l.r.x, l.r.y * 0.35, (r() - 0.5) * l.r.z));
     const path = bend(r, new V(Math.cos(a) * 0.05, -0.05, Math.sin(a) * 0.05), e, 5, o.kink), thick = 0.020 + r() * 0.016;
-    g.group(i < 2 ? 0.03 : 0.06 + r() * 0.5, e.clone().multiplyScalar(0.5));
+    g.group(i < 2 ? 0.09 : 0.06 + r() * 0.5, e.clone().multiplyScalar(0.5));
     g.tube(path, thick, thick * 0.35, 5, scale(o.wood, 0.7 + r() * 0.7), -0.55);
     for (let k = 0; k < 3; k++) {
       const s = path[2 + Math.floor(r() * 3)], to = feet.length ? feet[Math.floor(r() * feet.length)] : e;
@@ -385,7 +389,7 @@ function litter(seed: number): Plant {
     const at = lie(0.55), a = r() * 6.283, l = 0.30 + r() * 0.22, ax = new V(Math.cos(a) * l, 0, Math.sin(a) * l), w = new V(-Math.sin(a) * l * 0.5, 0.01, Math.cos(a) * l * 0.5);
     at.y = 0.012 + i * 0.002;
     g.group(0.2 + r() * 0.8, at);
-    g.card(at, ax, w, LITTER, UP, scale([.115, .078, .044], 0.6 + r() * 0.8, (r() - 0.5) * 0.2), 1);
+    g.card(at, ax, w, LITTER, UP, scale([.098, .074, .046], 0.6 + r() * 0.8, (r() - 0.5) * 0.2), 1);
   }
   for (let i = 0; i < 16; i++) {
     const at = lie(0.6), a = r() * 6.283, l = i < 2 ? 0.5 + r() * 0.5 : 0.12 + r() * 0.3, th = i < 2 ? 0.009 : 0.003 + r() * 0.003, e = at.clone().add(new V(Math.cos(a) * l, 0, Math.sin(a) * l)), c = scale([.105, .082, .060], 0.6 + r() * 0.9);
@@ -400,17 +404,18 @@ function litter(seed: number): Plant {
 
 /** A log a flood left: barkless and grey, broken limbs, its root end flared. Its length is one. */
 function driftwood(seed: number): Plant {
-  const r = mulberry(seed), g = new Plant(), c = scale([.30, .275, .240], 0.85 + r() * 0.3), th = 0.030 + r() * 0.022, a = new V(-0.5, th * 0.75, 0), b = new V(0.5, th * 0.6 + r() * 0.05, (r() - 0.5) * 0.16), path = bend(r, a, b, 8, 0.035);
-  path.forEach((q, i) => { if (i && i < 8) q.y = Math.max(th * 0.45, q.y - 0.01); });
+  const r = mulberry(seed), g = new Plant(), c = scale([.30, .275, .240], 0.85 + r() * 0.3), th = 0.030 + r() * 0.022, a = new V(-0.5, th * 0.75, 0), b = new V(0.5, th * 0.6 + r() * 0.05, (r() - 0.5) * 0.16), path = bend(r, a, b, 14, 0.030);
+  path.forEach((q, i) => { if (i && i < 14) q.y = Math.max(th * 0.45, q.y - 0.01); });
   g.group(0, new V());
-  g.tube(path, th, th * 0.45, 9, c, -0.95);
+  g.tube(path, th, th * 0.45, 13, c, -0.95, r);
+  g.tube([b, b.clone().add(new V(0.006, 0, 0))], th * 0.45, 0.001, 13, scale(c, 0.6), -0.8);
   for (let i = 0; i < 7; i++) { // roots
     const w = (i / 7) * 6.283 + r(), l = 0.06 + r() * 0.09, e = a.clone().add(new V(-0.03 - r() * 0.05, Math.max(0.0, Math.sin(w) * l + a.y), Math.cos(w) * l));
     g.group(0.05 + r() * 0.3, a);
     g.tube(bend(r, a.clone().add(new V(0.02, 0, 0)), e, 3, 0.02), th * 0.55, th * 0.12, 4, scale(c, 0.7 + r() * 0.4), -0.8);
   }
   for (let i = 0; i < 6; i++) {
-    const s = path[2 + Math.floor(r() * 6)], w = r() * 3.1416, l = 0.05 + r() * 0.16, e = s.clone().add(new V(l * 0.7, Math.sin(w) * l * 0.8, Math.cos(w) * l));
+    const s = path[4 + Math.floor(r() * 10)], w = r() * 3.1416, l = 0.05 + r() * 0.16, e = s.clone().add(new V(l * 0.7, Math.sin(w) * l * 0.8, Math.cos(w) * l));
     g.group(0.1 + r() * 0.5, s);
     g.tube(bend(r, s, e, 3, 0.02), th * 0.32, th * 0.12, 4, scale(c, 0.8 + r() * 0.4), -0.9);
   }

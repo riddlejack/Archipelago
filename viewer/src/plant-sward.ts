@@ -22,10 +22,10 @@ const GRASSES: Ring[] = [
   { size: 1, per: FULL, rows: [0, 0.42, 0.8, 1], band: [-2, -1, 2.6, 5.2], face: 0.3 },
   { size: 4, per: 132, rows: [0, 0.55, 1], band: [2.6, 5.2, 16, 27], face: 0.8 },
   { size: 16, per: 20, rows: [0, 1], band: [16, 27, 70, 105], face: 1 },
-  { size: 32, per: 1.5, rows: [0, 1], band: [70, 105, 260, 400], face: 1 }, // no longer blades: whole tufts, each a pixel or two
+  { size: 32, per: 1.6, rows: [0, 1], band: [70, 105, 260, 400], face: 1 }, // no longer blades: whole tufts, each a pixel or two
 ];
 const STONES: Ring[] = [
-  { size: 2, per: 15, rows: [], band: [-2, -1, 5, 8], face: 0, stone: true },
+  { size: 2, per: 19, rows: [], band: [-2, -1, 5, 8], face: 0, stone: true },
   { size: 8, per: 4, rows: [], band: [5, 8, 40, 62], face: 0, stone: true },
 ];
 const LIGHT = 0.42; // tiles where nothing is fuller than this draw only the first half of their blades
@@ -233,23 +233,23 @@ function grassMaterial(ring: Ring, S: Shared): THREE.MeshStandardNodeMaterial {
 
     const g = ground.groundNode(root2), root = vec3(root2.x, g.y.sub(0.015), root2.y).toVar(), up = g.up.toVar();
     const to = S.eye.sub(root), dist = max(length(to), 0.2).toVar();
-    if (tufts) root.y.addAssign(dist.mul(0.0007)); // far ground is drawn that much off its true height
+    if (tufts) root.y.addAssign(dist.mul(0.0014)); // far ground is drawn that much off its true height
 
     // how much of the sward stands here
     const patchy = mix(float(0.35), float(1.45), n1.r).mul(mix(float(0.55), float(1.3), n2.g));
     const even = smoothstep(0.3, 0.05, A.x);
     const full = A.y.mul(mix(patchy, float(1), even)).mul(lush.mul(0.5).add(1)).toVar();
     const tuft = step(h.z, full).mul(mix(float(0.55), float(1.1), h.x)).mul(mix(float(0.45), float(1), smoothstep(LIGHT - 0.02, LIGHT + 0.1, A.y)));
-    const dens = mix(full, tuft, smoothstep(0.35, 0.75, A.w)).mul(site.free).mul(smoothstep(0.35, 0.62, up.y)).mul(step(0.05, site.water)).toVar();
+    const dens = (tufts ? full.sqrt().mul(smoothstep(0.03, 0.2, full)) : mix(full, tuft, smoothstep(0.35, 0.75, A.w))).mul(site.free).mul(smoothstep(0.35, 0.62, up.y)).mul(step(0.05, site.water)).toVar();
 
-    const seed = step(r.w, B.y.mul(mix(float(0.4), float(1.8), n2.r))).toVar();
-    const wide = A.z.mul((FULL / ring.per) ** (tufts ? 0.74 : 0.62)).mul(mix(float(0.7), float(1.3), r.z)).mul(mix(float(1), float(0.62), seed)).min(dist.div(S.px).mul(3.5).add(A.z.mul(1.3))).toVar();
+    const seed = (tufts ? float(0) : step(r.w, B.y.mul(mix(float(0.4), float(1.8), n2.r)))).toVar();
+    const wide = A.z.mul((FULL / ring.per) ** (tufts ? 0.74 : 0.62)).mul(mix(float(0.7), float(1.3), r.z)).mul(mix(float(1), float(0.62), seed)).min(dist.div(S.px).mul(tufts ? 5.5 : 3.5).add(A.z.mul(1.3))).toVar();
     const widen = max(1, float(MIN_PX).div(max(wide.mul(S.px).div(dist), 0.02))).toVar();
     // short grass further off is the mat's business (plant-turf.ts)
     const keep = dens.mul(share(ring, dist)).div(widen).mul(oneMinus(step(A.x, 0.13).mul(smoothstep(7, 16, dist))));
     const shown = clamp(keep.sub(rank).div(0.08), 0, 1).toVar();
 
-    const tall = A.x.mul(mix(mix(float(0.6), float(0.32), A.w), float(1.25), mix(r.x, r.x.mul(h.x.mul(0.6).add(0.55)), A.w))).mul(mix(mix(float(0.65), float(1.35), n1.g), float(1), even)).mul(lush.mul(0.45).add(1)).mul(seed.mul(0.45).add(1)).mul(shown.sqrt()).mul(tufts ? 1.45 : 1).toVar();
+    const tall = A.x.mul(mix(mix(float(0.6), float(0.32), A.w), float(1.25), mix(r.x, r.x.mul(h.x.mul(0.6).add(0.55)), A.w))).mul(mix(mix(float(0.65), float(1.35), n1.g), float(1), even)).mul(lush.mul(0.45).add(1)).mul(seed.mul(0.45).add(1)).mul(shown.sqrt()).mul(tufts ? 1.1 : 1).toVar();
 
     // its lie, and the wind's
     const turn = r.y.mul(6.2832), any = vec2(cos(turn), sin(turn)), outDir = normalize(out.add(any.mul(0.03)));
@@ -265,13 +265,13 @@ function grassMaterial(ring: Ring, S: Shared): THREE.MeshStandardNodeMaterial {
 
     const s0 = vec3(dir.y.negate(), 0, dir.x), sEye = normalize(vec3(to.z, 0, to.x.negate()));
     const side = normalize(mix(s0.mul(select(dot(s0, sEye).lessThan(0), float(-1), float(1))), sEye, ring.face)).toVar();
-    const leaf = oneMinus(t.pow(2.4)).mul(t.mul(1.4).add(0.6).min(1)), ear = mix(float(0.5), oneMinus(t).mul(9).min(2.6), step(0.8, t));
+    const leaf = tufts ? oneMinus(t).mul(1.5) : oneMinus(t.pow(2.4)).mul(t.mul(1.4).add(0.6).min(1)), ear = mix(float(0.5), oneMinus(t).mul(9).min(2.6), step(0.8, t));
     // no thinner than a pixel up to its very tip, so that it stays one line
     const half = max(wide.mul(0.5).mul(mix(leaf, ring.rows.length > 3 ? ear : leaf, seed)), dist.div(S.px).mul(MIN_PX / 2).mul(step(t, 0.99))).mul(shown);
 
     // colour: the ground's own, dark at the foot and pale at the tip, some of it straw
     const under = ground.colourNode(root2).toVar(), lum = dot(under, vec3(0.3, 0.6, 0.1)).toVar();
-    const green = vec3(0.64, 1.02, 0.26).mul(min(lum, 0.12)), straw = vec3(1.62, 1.20, 0.62).mul(min(lum, mix(float(1), float(0.085), step(A.x, 0.13))).mul(1.15));
+    const green = vec3(0.64, 1.02, 0.26).mul(min(lum, 0.12)), straw = vec3(1.62, 1.20, 0.62).mul(min(lum, mix(float(0.15), float(0.085), step(A.x, 0.13))).mul(1.15));
     const own = mix(under, green, max(C.x, lush.mul(0.55)).mul(oneMinus(smoothstep(4, 18, dist).mul(even.mul(0.85))))).toVar();
     const vivid = max(mix(vec3(lum), own, 1.25), vec3(0.004));
     const isDry = smoothstep(0.12, -0.12, mix(r.w, h.y, A.w.mul(0.5)).sub(B.z.mul(mix(float(0.5), float(1.5), n1.b)).mul(oneMinus(lush.mul(0.75)))));
@@ -279,7 +279,7 @@ function grassMaterial(ring: Ring, S: Shared): THREE.MeshStandardNodeMaterial {
     const col = mix(vivid, straw, max(isDry, seed.mul(step(0.7, t)).mul(0.8))).mul(tone);
     const dark = mix(float(0.42), float(1.5), t.pow(0.75));
     // far blades melt into the ground's own brightness
-    vCol.assign(col.mul(tufts ? mix(float(0.55), float(1.5), t) : mix(dark, dark.mul(0.45).add(0.58), smoothstep(12, 70, dist))));
+    vCol.assign(col.mul(tufts ? mix(float(0.62), float(1.35), t) : mix(dark, dark.mul(0.45).add(0.58), smoothstep(12, 70, dist))));
     vNor.assign(normalize(cross(side, tan).add(side.mul(across.mul(0.55)))));
     vUp.assign(up);
     vT.assign(vec4(t, smoothstep(10, 60, dist), isDry, across.mul(smoothstep(0.005, 0.009, A.z)).mul(smoothstep(9, 4, dist))));
@@ -298,7 +298,7 @@ function grassMaterial(ring: Ring, S: Shared): THREE.MeshStandardNodeMaterial {
 
 /** Rock's own close-up pattern on a tinted stone. */
 export function stoneSkin(m: THREE.MeshStandardNodeMaterial, L: Layers, col: N, nor: N, wet: N, grain = 1): void {
-  const p = positionWorld, a = sampleLayer(L, p.xz.add(p.y.mul(vec2(0.8, 0.6))).div(1.7), int(ROCK)), own = property('vec3', 'stoneN');
+  const p = positionWorld, a = sampleLayer(L, p.xz.add(p.y.mul(vec2(0.8, 0.6))).div(1.7), int(float(ROCK))), own = property('vec3', 'stoneN');
   m.colorNode = Fn(() => {
     own.assign(normalize(normalize(nor).add(vec3(a.relief.x, 0, a.relief.y).mul(0.4 * grain))));
     return vec4(col.mul(mix(vec3(1), a.tint, 0.7 * grain)).mul(mix(float(1), float(0.5), wet)), 1);

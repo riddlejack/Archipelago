@@ -163,7 +163,7 @@ export class Plants {
       const w = as ? ways.reduce((a, b) => (Math.abs(Math.log(wide(b) / as)) < Math.abs(Math.log(wide(a) / as)) ? b : a)) : ways[Math.min(ways.length - 1, Math.floor(turn * ways.length))];
       const by = as ? Math.min(1.35, Math.max(0.85, as / wide(w))) : K.wide * (0.88 + r() * 0.3);
       if (Math.hypot(x, z) < K.clear + (h > 0.4 && K.form !== 'thistle' ? h * wide(w) * by * 0.9 : 0)) return;
-      out[k].push(x, g.height(x, z) - 0.02 * h, z, h, spin, by, 0.86 + r() * 0.28, w, g.height(x + 0.5, z) - g.height(x - 0.5, z), g.height(x, z + 0.5) - g.height(x, z - 0.5));
+      out[k].push(x, g.height(x, z) + (K.form === 'litter' ? 0.035 : -0.02 * h), z, h, spin, by, 0.86 + r() * 0.28, w, g.height(x + 0.5, z) - g.height(x - 0.5, z), g.height(x, z + 0.5) - g.height(x, z - 0.5));
     };
     this.kinds.forEach((K, k) => {
       const r = mulberry((i * 73856093) ^ (j * 19349663) ^ (K.seed * 83492791));
@@ -175,7 +175,7 @@ export class Plants {
         const w = g.nearWater(x, z);
         if (K.wet ? w < K.wet[0] || w > K.wet[1] || (K.flow[1] < 99 && (g.runs(x, z) > K.flow[1] || g.runs(x, z) < K.flow[0])) : w < 0.6) continue;
         const d = drifts(x / (K.drift ? 8 : 13), z / (K.drift ? 8 : 13), K.seed), t = Math.min(1, Math.max(0, (d - 0.5) / 0.22));
-        const like = K.drift ? (1 - K.drift) * 0.4 + t * t * (3 - 2 * t) * K.drift : 0.10 + 1.5 * t;
+        const like = K.drift ? (1 - K.drift) * 0.4 + t * t * (3 - 2 * t) * K.drift : K.form === 'litter' ? 0.5 + d : 0.10 + 1.5 * t;
         if (a * K.most > K.per[c] * like * (K.dry ? 1 - 0.95 * g.green(x, z) : 1)) continue;
         put(k, x, z, K.h[0] + (K.h[1] - K.h[0]) * Math.min(1, s * s * 0.65 + Math.max(0, d - 0.2) * 0.5), r);
       }
