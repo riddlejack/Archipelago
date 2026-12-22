@@ -12,6 +12,8 @@ type N = any;
 const ROCK = 6;
 
 export interface CliffsDoc {
+  /** 0 one mass of rock, 1 flat beds */
+  bedded: number;
   /** one per square of faces: its corner, the size of a step, and how much of the files is its own */
   tiles: { at: [number, number, number]; step: number; points: number; quads: number }[];
   position: string; normal: string; colour: string; quads: string;
@@ -25,7 +27,7 @@ export class Cliffs {
     if (!d) return c;
     const [pos, nor, col, quads] = await Promise.all([src.bin(d.position), src.bin(d.normal), src.bin(d.colour), src.bin(d.quads)]);
     const P = new Uint8Array(pos), M = new Int8Array(nor), C = new Uint8Array(col), Q = new Int32Array(quads);
-    const n = d.tiles.reduce((s, t) => s + t.points, 0), mat = rock(layers);
+    const n = d.tiles.reduce((s, t) => s + t.points, 0), mat = rock(layers, d.bedded);
     let v = 0, q = 0;
     for (const t of d.tiles) {
       const k = t.points, xyz = new Float32Array(k * 3), nk = new Int8Array(k * 4), rgba = new Uint8Array(k * 4);
@@ -64,7 +66,7 @@ export class Cliffs {
   }
 }
 
-function rock(L: Layers): THREE.MeshStandardNodeMaterial {
+function rock(L: Layers, bedded: number): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
   const paint = varying(attribute('paint', 'vec4')) as N, gn = varying((attribute('nk', 'vec4') as N).xyz) as N;
   const pN = property('vec3', 'cN'), pR = property('float', 'cR'), pA = property('float', 'cA');
@@ -82,11 +84,11 @@ function rock(L: Layers): THREE.MeshStandardNodeMaterial {
     const tint = mix(vec3(1), sum(a, (q) => q.tint), near.mul(0.85)).mul(mix(vec3(1), sum(b, (q) => q.tint), mid.mul(0.6)));
     // each side's tilt, turned to lie along it
     const lean = (q: { relief: N }[]) => vec3(0, q[0].relief.y.negate(), q[0].relief.x).mul(w.x).add(vec3(q[1].relief.x, 0, q[1].relief.y).mul(w.y)).add(vec3(q[2].relief.x, q[2].relief.y.negate(), 0).mul(w.z));
-    const thin = texture(noiseTexture(), vec2(dot(p.xz, vec2(0.013, 0.017)), p.y.div(3.7))).b.sub(0.5); // the finest beds, thinner than the mesh can hold
+const thin = texture(noiseTexture(), vec2(dot(p.xz, vec2(0.017, 0.021)), p.y.div(26))).b.sub(0.5).mul(bedded); // beds thinner than the mesh can hold
     pN.assign(normalize(n.add(lean(a).mul(near.mul(0.75))).add(lean(b).mul(mid.mul(0.45)))));
     pR.assign(mix(float(0.92), sum(a, (q) => q.relief.z), near.mul(0.6)));
     pA.assign(paint.a);
-    return vec4(paint.rgb.mul(paint.rgb).mul(tint).mul(thin.mul(mid).mul(0.35).add(1)), 1);
+    return vec4(paint.rgb.mul(paint.rgb).mul(tint).mul(thin.mul(mid).mul(0.7).add(1)), 1);
   })();
   mat.normalNode = transformNormalToView(pN);
   mat.roughnessNode = pR;

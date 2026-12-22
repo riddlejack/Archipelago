@@ -46,7 +46,7 @@ This draws the photo with a pixel grid above a named drawing of what stands roun
 
     python -m photocopy add WORLD PHOTO --pin "Grand Teton=544,800" --pin "Mount Moran=1355,832"
 
-Anything with coordinates will do as a pin: `--pin "43.7412,-110.8024=544,800"`, or with metres above the ground, `--pin "43.7412,-110.8024,12=544,800"`. Then open the new check image. If one pin is far out the output says so: that one is probably a different peak.
+Anything with coordinates will do as a pin: `--pin "43.7412,-110.8024=544,800"`, or with metres above the ground, `--pin "43.7412,-110.8024,12=544,800"`. Where the hills have no names, pin the skyline itself: read a dip, a step or a crossing of two ridges off the drawing's scale of bearings and find it in the photo, `--pin "skyline 252=915,1715"`. Then open the new check image. If one pin is far out the output says so: that one is probably a different peak.
 
 If the camera stood on something the survey does not know (a roof, a bridge, a platform), say how high above the ground: `--eye 14`.
 
@@ -63,6 +63,8 @@ Compare the still with the photo. Things worth telling the person: what was meas
 ## 4. People
 
 People in the photo are found, kept out of the matching, and cut out so they go on standing in the place. All of it happens on this machine. `--people-at 3` sets how many metres off they stand, `--people mask.png` takes a better mask, `--no-people` leaves them out.
+
+Once the camera is locked the photo is also unfolded: each thing in it stands up at its own distance when one steps away from the spot, and guessed trees the photo sees past are taken out. The builder says how much of the ground it could measure by. `--flat` turns this off, for a photo that comes out bent (glass, mirrors, a picture of a picture).
 
 ## 5. Handing it over
 

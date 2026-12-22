@@ -48,6 +48,24 @@ class Writer:
         return f.name
 
 
+def growing(w: World, W: Writer, doc: dict) -> None:
+    """Trees and low plants, without those a photo has shown are not there (unfold.py)."""
+    T = w.data["trees"]
+    if len(T):
+        rng = np.random.default_rng(3)
+        rec = np.zeros(len(T), dtype=[("p", "<f4", 3), ("a", "u1", 4), ("c", "u1", 4)])
+        rec["p"] = T[:, :3]
+        rec["a"] = np.column_stack([np.clip(T[:, 3] * 3, 1, 255), np.clip(T[:, 4] * 20, 1, 255), T[:, 5], rng.integers(0, 256, len(T))]).astype(np.uint8)
+        rec["c"][:, :3] = srgb8(T[:, 6:9])
+        for m in w.data.get("gone", {}).values():
+            rec["a"][m["trees"], 0] = 0
+        # nearest first, so a device with less to spend can stop early
+        o = np.argsort(T[:, 0] ** 2 + T[:, 2] ** 2)
+        o = o[rec["a"][o, 0] > 0]
+        doc["trees"] = dict(file=W.bin("trees", rec[o]), count=len(o))
+    doc["plants"] = plants.pack(w, W)
+
+
 def srgb8(lin: np.ndarray) -> np.ndarray:
     s = np.where(lin <= 0.0031308, lin * 12.92, 1.055 * np.power(np.maximum(lin, 1e-9), 1 / 2.4) - 0.055)
     return (np.clip(s, 0, 1) * 255 + 0.5).astype(np.uint8)
@@ -202,17 +220,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
                                 uv=W.bin("b_uv", m["uv"].astype(np.float16)), kind=W.bin("b_kind", m["kind"]), index=W.bin("b_idx", m["index"]),
                                 building=W.bin("b_id", m["building"].astype(np.uint16)), facts=W.bin("b_facts", m["facts"]), stride=m["facts"].shape[1],
                                 spans=W.bin("b_spans", np.array([[s[1], s[2], *s[3:]] for s in m["spans"]], np.float32)))
-    T = w.data["trees"]
-    if len(T):
-        rng = np.random.default_rng(3)
-        rec = np.zeros(len(T), dtype=[("p", "<f4", 3), ("a", "u1", 4), ("c", "u1", 4)])
-        rec["p"] = T[:, :3]
-        rec["a"] = np.column_stack([np.clip(T[:, 3] * 3, 1, 255), np.clip(T[:, 4] * 20, 1, 255), T[:, 5], rng.integers(0, 256, len(T))]).astype(np.uint8)
-        rec["c"][:, :3] = srgb8(T[:, 6:9])
-        # nearest first, so a device with less to spend can stop early
-        o = np.argsort(T[:, 0] ** 2 + T[:, 2] ** 2)
-        doc["trees"] = dict(file=W.bin("trees", rec[o]), count=len(T))
-    doc["plants"] = plants.pack(w, W)
+    growing(w, W, doc)
     rock = cliffs.pack(w, W)
     if rock:
         doc["cliffs"] = rock

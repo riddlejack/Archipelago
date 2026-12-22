@@ -125,7 +125,7 @@ def find(w) -> None:
         if cov is not None:  # a step in a town is a wall
             no |= ndimage.uniform_filter((cov == 50).astype(np.float32), max(3, int(40 / g.cell) | 1)) > .35
         scope = w.data["near" if r == 0 else "mid"]
-        near = [(q.geom.buffer(surface.width_of(q) / 2 + 1.5), 1) for q in scope.get("segment", []) if q.props.get("subtype") == "road" and not surface.raised(q)]
+        near = [(q.geom.buffer(surface.width_of(q) / 2 + 1.5), 1) for q in scope.get("segment", []) if q.props.get("class") in surface.CARRIAGE and q.props.get("subtype") == "road" and not surface.raised(q)]
         near += [(q.geom.buffer(2), 1) for q in scope.get("building", [])]
         no |= surface.rasterize(near, g) > 0
         if sand is not None:
@@ -238,7 +238,7 @@ class Rock:
         ajar = np.clip(self.n[2](x / 13, y / 21, z / 13) * 1.6 + .45, 0, 1)
         crack = np.exp(-(e1 / max(.03, .4 * v / 6)) ** 2) * ajar
         out = big * (1.5 + .7 * B) + (o1 - .5) * (1.7 - .9 * B) - crack * (.6 - .1 * B)
-        deep = crack * .6
+        deep = crack * .6 * min(1, .5 / v)
         if fine(1.7) > 0:
             o2, e2 = _blocks((X - jog) / 1.9, (y + jog) / (2.6 - 1.7 * B), (Z + jog) / 1.6, self.seed + 9)
             k2 = np.exp(-(e2 / max(.06, .4 * v / 1.8)) ** 2) * ajar
@@ -268,7 +268,7 @@ def _bedded(w) -> float:
     return .3
 
 
-def _tint(w, r: int) -> np.ndarray:
+def _tint(w, r: int, bedded: float) -> np.ndarray:
     """The rock's own colour. From above a face is a sliver in its own shadow, so most is learnt from what fell off it."""
     g, face = w.grids[r], w.data["cliff"][r]
     c, k = w.data["colours"][r], w.data["classes"][r]
@@ -283,6 +283,7 @@ def _tint(w, r: int) -> np.ndarray:
         L = lum[bare]
         q = c[bare][(L >= np.percentile(L, 55)) & (L <= np.percentile(L, 95))].mean(0)
         out = out * .2 + q / max(q @ [.3, .6, .1], 1e-3) * .29 * .8
+        out *= .84 + .16 * bedded
     return np.clip(out, .06, .62)
 
 
@@ -429,11 +430,12 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look):
     rust = np.clip(rock.rust[i], 0, 1) * (.15 + .5 * B) + .35 * np.clip(n[1](x / 9, y / 14, z / 9) - .25, 0, 1)
     c *= np.stack([1 + .10 * rust, 1 - .10 * rust, 1 - .34 * rust], 1)
     c *= (1 + .10 * n[0](x / 5, y / 5, z / 5) + .07 * n[2](x / 1.1, y / 1.1, z / 1.1))[:, None]
+    c *= (1 + (1 - .6 * B) * (.30 * n[1](x / 31, y / 19, z / 31) + .16 * n[2](x / 12, y / 9, z / 12)))[:, None]
     # rain runs down from the brink and leaves dark streaks; lichen greys what faces up
     top = g.sample(look["top"], x, z)
     under = np.maximum(top - y, 0)
     streak = np.clip(n[1](x / 1.7, y / 40, z / 1.7) * .8 + n[2](x / 5.5, y / 60, z / 5.5) * .7 - .28, 0, 1) * np.exp(-under / 22) * (N[:, 1] < .5)
-    c *= (1 - .55 * streak)[:, None]
+    c *= (1 - (.75 - .25 * B) * streak)[:, None]
     c *= (1 - .42 * deep)[:, None]
     grey = np.clip(N[:, 1] * 1.4 - .2, 0, 1) * (1 - B * .5) * .35
     c = c * (1 - grey[:, None]) + (c.mean(1, keepdims=True) * np.array([.98, 1, .97]) * .95) * grey[:, None]
@@ -462,7 +464,7 @@ def skin(w, log=None) -> None:
     face = w.data["cliff"]
     if not any(face[r].any() for r in SHEETS):
         return
-    b = _bedded(w)
+    b = w.data["bedded"] = _bedded(w)
     lo = min(float(a.min()) for a in w.ground[:2])
     hi = max(float(a.max()) for a in w.ground[:2])
     seed = int(abs(w.frame.lat * 1e4) * 7 + abs(w.frame.lon * 1e4) * 13) % 100003
@@ -484,10 +486,13 @@ def skin(w, log=None) -> None:
     if not jobs:
         return
     first = np.array([q[0] == 0 for q in jobs])
+    # finest where the photo looks
+    away = np.array([abs((math.degrees(math.atan2(q[1] + q[3] / 2, -q[2] - q[3] / 2)) - w.look + 180) % 360 - 180) for q in jobs]) if w.look is not None else np.zeros(len(jobs))
+    care = np.interp(away, [30, 60], [.62, 1.35]) if w.look is not None else 1
     far, area = np.array([q[4] for q in jobs]), np.array([q[5] for q in jobs])
     k = .0021
     for _ in range(40):
-        v = np.clip(far * k, np.where(first, .375, .75), np.where(first, 3, 6))
+        v = np.clip(far * k * care, np.where(first, .375, .6), np.where(first, 3, 6))
         if (area / v**2).sum() * 1.9 < MOST:
             break
         k *= 1.1
@@ -501,7 +506,7 @@ def skin(w, log=None) -> None:
         native = float(np.median(w.data["sheet"]["native"] if r == WIDE else w.data["native"][0]))
         looks[r] = dict(grid=g, native=native, top=_most(ground(w, r), max(3, int(26 / g.cell) | 1)), sea=-w.origin_elevation if w.data.get("ocean") else None, green=np.median(c[gr], 0) if gr.mean() > .01 else None,
                         loose=1.0 + .6 * float(np.clip((native - 2) / 4, 0, 1)))
-    tint = _tint(w, 0 if face[0].any() else 1)
+    tint = _tint(w, 0 if face[0].any() else 1, b)
 
     def one(q):
         (r, x0, z0, side, _, _), v = q
@@ -557,4 +562,4 @@ def pack(w, out) -> dict | None:
         quad.append(np.diff(rank[Q].ravel(), prepend=0).astype(np.int32))
     P, I = np.vstack(pos), np.concatenate(quad)
     split = lambda a: np.concatenate([(a >> 8).astype(np.uint8).T.ravel(), (a & 255).astype(np.uint8).T.ravel()])
-    return dict(tiles=meta, position=out.bin("c_pos", split(P)), normal=out.bin("c_nor", np.vstack(nor).T), colour=out.bin("c_col", np.vstack(col).T), quads=out.bin("c_quad", I))
+    return dict(bedded=round(w.data.get("bedded", .3), 2), tiles=meta, position=out.bin("c_pos", split(P)), normal=out.bin("c_nor", np.vstack(nor).T), colour=out.bin("c_col", np.vstack(col).T), quads=out.bin("c_quad", I))
