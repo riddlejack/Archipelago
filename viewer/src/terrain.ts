@@ -288,7 +288,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     const up = n.toVar();
     if (g.index > 0) {
       // the survey has a point every 8 to 30 metres; between them, steep ground is cut by gullies that run the way it falls
-      const cut = smoothstep(0.97, 0.80, n.y).toVar();
+      const cut = smoothstep(0.97, 0.80, n.y).mul(select(same(float(2)).greaterThan(0.5), float(0.3), float(1))).toVar(); // woods hide most of it
       const c = crags(L.crag, p.xz, n).toVar();
       up.assign(normalize(n.sub(side.mul(c.x).add(normalize(cross(side, n)).mul(c.y)).mul(cut.mul(0.9)))));
       col.mulAssign(c.z.mul(cut).mul(0.8).add(1));
