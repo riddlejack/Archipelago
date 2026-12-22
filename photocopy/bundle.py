@@ -13,7 +13,7 @@ import shapely
 import shapely.ops
 from PIL import Image
 
-from . import __version__, dress, geo, plants, surface, water
+from . import __version__, dress, geo, life, plants, surface, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -233,6 +233,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
                                 building=W.bin("b_id", m["building"].astype(np.uint16)), facts=W.bin("b_facts", m["facts"]), stride=m["facts"].shape[1],
                                 spans=W.bin("b_spans", np.array([[s[1], s[2], *s[3:]] for s in m["spans"]], np.float32)))
     growing(w, W, doc)
+    doc["life"] = life.pack(w)
     wm = water.pack(w, W)
     if wm:
         doc["water"] = wm

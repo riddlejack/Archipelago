@@ -15,7 +15,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, geo, net, plants, surface, trees, views, water
+from . import __version__, geo, life, net, plants, surface, trees, views, water
 from . import buildings as B
 from .raster import Grid
 from .sources import aurora, canopy, dem, imagery, lidar, overture, weather
@@ -715,6 +715,7 @@ def build(w: World, log=None) -> World:
     _trees(w)
     log(f"trees: {len(w.data['trees']):,}")
     plants.grow(w)
+    life.grow(w)
     _tops(w)
     w.data["views"] = views.find(w)
     if w.data["views"]:
