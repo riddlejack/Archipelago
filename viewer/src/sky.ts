@@ -120,7 +120,7 @@ export class Sky {
   /** How much cloud there is: by the photo's own sky, or the weather of the hour, or a fair day. */
   private amount(d: PhotoDoc | null): void {
     const w = this.doc.weather, s = d?.sky?.cover === undefined ? null : d.sky;
-    this.cover.value = Math.min(1, s ? s.cover! : w ? Math.max(w.cloud_cover_low ?? 0, (w.cloud_cover_mid ?? 0) * 0.8) / 100 : 0.28);
+    this.cover.value = Math.min(1, s ? s.cover! : w ? Math.max((w.cloud_cover_low ?? 0) / 100, ((w.cloud_cover_mid ?? 0) / 100) ** 1.3) : 0.28);
     const rh = w?.relative_humidity_2m ?? 55;
     this.haze = s?.air ? Atmosphere.hazeFor(s.air, Math.max(0, this.doc.anchor.elevation)) : 1.6 + Math.max(0, rh - 40) ** 1.6 / 90 + (w?.precipitation ? 12 : 0);
     this.high.value = s ? s.high ?? 0 : w ? (w.cloud_cover_high ?? 0) / 100 : 0.25;
@@ -236,12 +236,12 @@ export class Sky {
     let mr = 0, mg = 0, mb = 0;
     for (let i = (H / 2) * W * 4; i < t.length; i += 4) { mr += t[i]; mg += t[i + 1]; mb += t[i + 2]; }
     const n = (H / 2) * W, grey = ((mr + mg + mb) / 3 / n) * 0.95;
-    for (let i = 0; i < t.length; i += 4) for (let c = 0; c < 3; c++) px[i + c] = THREE.DataUtils.toHalfFloat(t[i + c] * (1 - over * 0.85) + grey * [0.985, 1, 1.025][c] * over * 0.85);
+    for (let i = 0; i < t.length; i += 4) for (let c = 0; c < 3; c++) px[i + c] = THREE.DataUtils.toHalfFloat(t[i + c] * (1 - over * 0.96) + grey * [1, 1, 1.01][c] * over * 0.96);
     const near = air.between([d.x, d.y, d.z], W, A, FAR);
-    for (let i = 0; i < near.length; i += 4) for (let c = 0; c < 3; c++) px[W * H * 4 + i + c] = THREE.DataUtils.toHalfFloat(near[i + c] * (1 - over * 0.85) + grey * [0.985, 1, 1.025][c] * over * 0.85 * (1 - near[i + 3]));
+    for (let i = 0; i < near.length; i += 4) for (let c = 0; c < 3; c++) px[W * H * 4 + i + c] = THREE.DataUtils.toHalfFloat(near[i + c] * (1 - over * 0.96) + grey * [1, 1, 1.01][c] * over * 0.96 * (1 - near[i + 3]));
     this.table.needsUpdate = true;
     const T = air.sunlight([d.x, d.y, d.z]);
-    const veil = 1 - over * 0.94;
+    const veil = 1 - over * 0.99;
     this.discLight.value.set(T[0], T[1], T[2]).multiplyScalar(SUN);
     const { air: own, haze } = air.near();
     this.extAir.value.set(...own);
@@ -293,7 +293,10 @@ export class Sky {
     const town = this.townGlow.value * night;
     const shut = 0.85 * (1 - over * over * 0.8);
     this.skyLight.value.set(mean[0] * SUN + 0.0014 * night + 0.003 * town, mean[1] * SUN + green + 0.0021 * night + 0.002 * town, mean[2] * SUN + 0.0045 * night + 0.001 * town).multiplyScalar(shut);
-    this.skyLight.value.lerp(new THREE.Vector3().setScalar(this.skyLight.value.toArray().reduce((a: number, b: number) => a + b) / 3), over * 0.8);
+    this.skyLight.value.lerp(new THREE.Vector3().setScalar(this.skyLight.value.toArray().reduce((a: number, b: number) => a + b) / 3), over * 0.97);
+    // cloud has no blue of its own to throw on the ground either
+    const pall = (mean[0] + mean[1] + mean[2]) / 3;
+    for (let c = 0; c < 3; c++) mean[c] = THREE.MathUtils.lerp(mean[c], pall, over * 0.97);
     const g = this.groundColour.value;
     [g.r, g.g, g.b].forEach((a, c) => this.groundLight.value.setComponent(c, a * (T[c] * SUN * veil * Math.max(0, d.y) / Math.PI + mean[c] * SUN) + [0.011, 0.0068, 0.0036][c] * town));
     this.day.value = Math.min(1.2, E / 17);

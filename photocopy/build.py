@@ -275,9 +275,8 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     w.data.update(scans=scans, covers=covers, sats=sats, aerial=aerial, lidar_year=survey.year if scans[0] is not None else None)
 
     try:
-        w.data["weather"] = weather.at(lat, lon, when)
-        w.credits["weather"] = weather.CREDIT
-        w.note("sky and wind", "surveyed", "Open-Meteo reanalysis", "the hour of the photo")
+        w.data["weather"], w.credits["weather"] = weather.at(lat, lon, when)
+        w.note("sky and wind", "surveyed", "ERA5 reanalysis" if w.credits["weather"] is weather.ERA5_CREDIT else "Open-Meteo reanalysis", "the hour of the photo")
     except net.Unavailable as e:
         w.data["weather"] = None
         w.note("sky and wind", "invented", "", "fair weather assumed: " + str(e))
@@ -634,12 +633,58 @@ def _stubs(w: World):
             w.ground[r] = np.where(under & (h > low + 1.2), low, h).astype(np.float32)
 
 
+PAVED = ("pedestrian", "plaza", "marketplace", "pitch", "track", "stadium")
+
+
+def _squares(w: World):
+    """Squares and playing fields are laid flat. A survey with a point every ten metres or more smears whatever stands round one across
+    it, so each becomes one plane, no steeper than the survey can be sure of."""
+    done = 0
+    for r, scope in ((0, "near"), (1, "mid")):
+        g, h, nat = w.grids[r], w.ground[r], w.data["native"][r]
+        if np.median(nat) < 8 or w.data["scans"][r] is not None:
+            continue
+        flat = [f.geom.buffer(2) for k in ("land_use", "land", "infrastructure") for f in w.data[scope].get(k, []) if f.props.get("class") in PAVED and f.geom.area > 0]
+        if not flat:
+            continue
+        built = shapely.unary_union([f.geom for f in w.data[scope].get("building", []) if f.geom.area > 60])
+        # a street that opens on a square is not part of it
+        whole = shapely.unary_union(flat).difference(built).buffer(-9).buffer(9.5)
+        x, z = g.centres()
+        tilt = 3.0  # metres such a survey may be out from one side to the other
+        moved, on = np.zeros_like(h, float), np.zeros(h.shape, bool)
+        for q in getattr(whole, "geoms", [whole]):
+            if q.area < max(700, 12 * g.cell**2):
+                continue
+            m = surface.rasterize([(q, 1)], g) > 0
+            if m.sum() < 12:
+                continue
+            X, Z, y = x[m] - x[m].mean(), z[m] - z[m].mean(), h[m]
+            a = np.linalg.lstsq(np.column_stack([X, Z, np.ones_like(X)]), y, rcond=None)[0]
+            slope, wide = math.hypot(a[0], a[1]), 2 * math.sqrt(q.area / math.pi)
+            if slope > .09:
+                continue  # a hillside with a name, not a square
+            a[:2] *= max(0.0, 1 - tilt / wide / max(slope, 1e-6))
+            moved[m], on = a[2] + a[0] * X + a[1] * Z - y, on | m
+            done += r == 0
+        if not on.any():
+            continue
+        # and the ground round about comes along, less and less
+        d, at = ndimage.distance_transform_edt(~on, return_indices=True)
+        d *= g.cell
+        lift = ndimage.gaussian_filter(moved[tuple(at)], 6 / g.cell) * np.clip(1 - d / 70, 0, 1) ** 2
+        w.ground[r] = np.where(on, h + moved, h + lift).astype(np.float32)
+    if done:
+        w.note("squares", "inferred", "Overture Maps", f"{done} squares and playing fields laid level: the survey here is too coarse to show them so")
+
+
 def build(w: World, log=None) -> World:
     log = log or Log()
     for r, scope in ((0, "near"), (1, "mid")):
         surface.country(w.grids[r], w.data["covers"][r], w.data[scope])
     coast.shape(w)
     _stubs(w)
+    _squares(w)
     cliffs.sharpen(w)
     surface.fit_roads(w.data["near"].get("segment", []), w.data["near"].get("building", []), w.place.get("cc"))
     water.fill(w)

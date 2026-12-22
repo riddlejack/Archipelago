@@ -195,11 +195,13 @@ export class App {
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       way.set(((x + 0.5) / W) * 2 - 1, 1 - ((y + 0.5) / H) * 2, 0.5).unproject(this.camera).sub(this.camera.position).normalize();
       const t = this.terrain.reach(this.camera.position, way);
-      sky[y * W + x] = t === Infinity ? 1 : 0;
+      const over = t === Infinity && !d.skyless; // over the land, but what is there may be all housefronts
+      sky[y * W + x] = over ? 1 : 0;
       // nothing that stands before the photo's sky is to be mistaken for it
-      if (t === Infinity) for (let c = 0; c < 3; c++) ph[(y * W + x) * 4 + c] = above[(y * W + x) * 4 + c];
+      if (over) for (let c = 0; c < 3; c++) ph[(y * W + x) * 4 + c] = above[(y * W + x) * 4 + c];
       hills[y * W + x] = t > 5000 && t < Infinity ? 1 : 0;
-      near[y * W + x] = t < 5000 && !this.photo.hides((x + 0.5) / W, (y + 0.5) / H, t) ? 1 : 0;
+      // where the frame is all housefront, that is what the photo has most to say about
+      near[y * W + x] = (t < 5000 && !this.photo.hides((x + 0.5) / W, (y + 0.5) / H, t)) || (t === Infinity && d.skyless) ? 1 : 0;
     }
     // WebGL hands pictures back from the bottom row up
     const up = !!(this.renderer.backend as unknown as { isWebGLBackend?: boolean }).isWebGLBackend;
