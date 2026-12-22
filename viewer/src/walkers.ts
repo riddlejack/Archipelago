@@ -92,6 +92,8 @@ export class Walkers {
   }
 
   private steps = 0;
+  /** what else stands about: tables, stalls, people in company. `empty` is quick, `free` looks at walls and roads too */
+  round: { empty(x: number, z: number, r: number): boolean; free(x: number, z: number, r: number, steep: number): boolean } | null = null;
 
   step(time: number): void {
     if (this.steps++ % 3 === 0) { this.traffic.feet = new Cells(12); for (const k of this.list) this.traffic.feet.add(k.x, k.z, k); }
@@ -132,7 +134,13 @@ export class Walkers {
     }
     const lim = w.half + (w.half > 0.5 ? 0.2 : 0);
     lat = Math.max(-lim, Math.min(lim, lat));
-    k.lat += Math.max(-0.5 * DT, Math.min(0.5 * DT, lat - k.lat));
+    if (this.round && k.v > 0 && !k.cross) {
+      // round a table or a party in the way, on whichever side is nearer
+      along(w, k.s + k.dir * 1.6, this.p);
+      const at = (l: number): [number, number] => [this.p.x - this.p.dz * l * k.dir, this.p.z + this.p.dx * l * k.dir], [x, z] = at(lat);
+      if (!this.round.empty(x, z, 0.3)) for (const d of [0.5, -0.5, 1, -1, 1.5, -1.5, 2.1, -2.1]) { const [u, v] = at(lat + d); if (Math.abs(lat + d) < lim + 0.7 && this.round.free(u, v, 0.32, 1)) { lat += d; break; } }
+    }
+    k.lat += Math.max(-0.7 * DT, Math.min(0.7 * DT, lat - k.lat));
     k.v += Math.max(-2.5 * DT, Math.min(1.6 * DT, want - k.v));
     if (k.v < 0.02) k.v = 0;
     if (!k.v) return;

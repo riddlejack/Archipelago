@@ -104,13 +104,13 @@ const cafe: Make = (c, cast, at, i, seed, most) => {
   const south = SOUTH.has(c.cc), cheap = PLASTIC.has(c.cc), house = cast.spot.n * 7 + (cast.spot.at?.[0] ?? 0), chair: GearName = cheap ? 'plastic' : south ? 'rush' : 'chair', table: GearName = south ? (hash(house, 620) < 0.55 ? 'cloth' : 'wood') : cheap ? 'wood' : 'bistro', half = table === 'bistro' ? 0.345 : 0.40;
   const m = (cast.spot.at?.length ?? 0) / 3, p = (() => {
     // tables in rows along the house front when there are more of them than points
-    if (!m || i < m) return at.get(i, 2, (x, z) => c.site.free(x, z, 0.85, 0.2));
+    if (!m || i < m) return at.get(i, 2, (x, z) => c.site.free(x, z, 0.7, 0.2));
     const o = (i % m) * 3, k = Math.floor(i / m), yaw = cast.spot.at![o + 2], side = (k % 5) - 2, back = Math.floor(k / 5), [u, v] = turnBy(yaw, side * 1.95 + (hash(i, 621) - 0.5) * 0.3, back * 2.0 + (hash(i, 622) - 0.5) * 0.3), x = cast.spot.at![o] + u, z = cast.spot.at![o + 1] + v;
-    return c.site.free(x, z, 0.85, 0.2) ? ([x, z, yaw] as XZY) : null;
+    return c.site.free(x, z, 0.7, 0.2) ? ([x, z, yaw] as XZY) : null;
   })();
   if (!p) return null;
   const [x, z, yaw] = p, y = c.site.height(x, z), l = cast.company(seed, Math.min(4, most), {}, 0.25), n = l.length, chairs = Math.max(2, n), a0 = yaw + Math.PI + (hash(seed, 623) - 0.5) * 0.5, R = half + 0.27;
-  c.site.take(x, z, 1.0);
+  c.site.take(x, z, 1.22);
   const wood = pick([0x9a6b42, 0x6d4a30, 0xb98a58, 0x3f6f8f, 0x4f7a5a], hash(house, 624)), dye = cheap ? pick([0xc23a2e, 0x2f62a8, 0xe9e6df, 0x3f8f5a], hash(house, 625)) : south ? wood : pick([0x2f5f4a, 0x8c2f28, 0xd9d4c8, 0x2c3f5f, 0xc9a24a], hash(house, 625)), top = table === 'bistro' ? pick([0xe9e6df, 0x5a4636, 0x8f9498], hash(house, 626)) : table === 'cloth' ? pick([0xf1ede2, 0x2f62a8, 0xb53a30, 0xf1ede2], hash(house, 626)) : wood, shade = pick([[0xf1ece0, 0xf1ece0], [0xb5382c, 0xf1ece0], [0x2f5f4a, 0x2f5f4a], [0xe8ddc4, 0xc9b48c], [0x274b8a, 0xf1ece0]], hash(house, 627));
   const spin = n === 2 && hash(seed, 628) < 0.35 ? [0, Math.PI / 2] : n === 3 ? [0, 2.0, -2.1] : [0, Math.PI, Math.PI / 2, -Math.PI / 2];
   const seats = Array.from({ length: Math.min(4, chairs) }, (_, k) => { const a = a0 + (spin[k] ?? k * 1.57) + (hash(seed * 5 + k, 629) - 0.5) * 0.12, out = k < n ? R : R + (hash(seed * 5 + k, 630) - 0.3) * 0.12; return { x: x + Math.sin(a) * out, z: z + Math.cos(a) * out, yaw: a + Math.PI }; });
@@ -304,7 +304,7 @@ const market: Make = (c, cast, at, i, seed, most) => {
 /** Lying in the sun: towels side by side with their feet to the water, a parasol, a bag, children digging. */
 const sunbathe: Make = (c, cast, at, i, seed, most) => {
   const resort = hash(Math.round((cast.spot.area?.[0] ?? 0) * 3), 690) < 0.4, l = cast.company(seed, Math.min(5, most), { wear: cast.spot.wear ?? 'beach' }, 0.3), big = l.filter((q) => !q.child), kids = l.filter((q) => q.child), n = big.length, w = n * 1.05 + (kids.length ? 1.6 : 0.4), r = Math.max(1.2, w / 2);
-  const p = at.get(i, r * 2 + 0.6, (x, z) => c.site.free(x, z, r * 0.8, 0.10) && c.site.slope(x, z, 1) < 0.09);
+  const p = at.get(i, r * 2 + 0.6, (x, z) => c.site.dry(x, z) && c.site.free(x, z, r * 0.8, 0.10) && c.site.slope(x, z, 1) < 0.09);
   if (!p) return null;
   const sea = c.site.shore(p[0], p[1], 70), yaw = (sea ? sea.yaw : c.sun) + (hash(seed, 691) - 0.5) * 0.35, bed = resort && hash(seed, 692) < 0.8;
   c.site.take(p[0], p[1], r + 0.5);
@@ -331,7 +331,7 @@ const sunbathe: Make = (c, cast, at, i, seed, most) => {
 };
 /** Round a blanket on the grass, with something to eat. */
 const picnic: Make = (c, cast, at, i, seed, most) => {
-  const l = cast.company(seed, Math.min(6, Math.max(2, most)), {}, 0.08), n = l.length, p = at.get(i, 5, (x, z) => c.site.free(x, z, 1.6, 0.12) && c.site.slope(x, z, 1) < 0.10);
+  const l = cast.company(seed, Math.min(6, Math.max(2, most)), {}, 0.08), n = l.length, p = at.get(i, 5, (x, z) => c.site.dry(x, z) && c.site.free(x, z, 1.6, 0.12) && c.site.slope(x, z, 1) < 0.10);
   if (!p) return null;
   const [x, z] = p, yaw = hash(seed, 710) * TAU, y = c.site.height(x, z), q0 = lie(c.site, x, z, yaw, 1), hue = pick(BRIGHT, hash(seed, 711)), a0 = hash(seed, 712) * TAU;
   c.site.take(x, z, 2.1);
@@ -353,7 +353,7 @@ const picnic: Make = (c, cast, at, i, seed, most) => {
 };
 /** Tents, and chairs drawn up round a fire. */
 const camp: Make = (c, cast, at, i, seed, most) => {
-  const l = cast.company(seed, Math.min(4, most), { wear: cast.spot.wear ?? 'hike' }, 0.2), p = at.get(i, 8, (x, z) => c.site.free(x, z, 1.8, 0.16));
+  const l = cast.company(seed, Math.min(4, most), { wear: cast.spot.wear ?? 'hike' }, 0.2), p = at.get(i, 8, (x, z) => c.site.dry(x, z) && c.site.free(x, z, 1.8, 0.16));
   if (!p) return null;
   const [x, z, yaw] = p, tents = l.length > 2 ? 2 : 1, y = c.site.height(x, z), T = Array.from({ length: tents }, (_, k) => { const a = yaw + Math.PI + (k ? 0.95 : -0.1), d = 3.3 + hash(seed + k, 720), X = x + Math.sin(a) * d, Z = z + Math.cos(a) * d; return { x: X, z: Z, y: c.site.height(X, Z), q: lie(c.site, X, Z, a + Math.PI, 1.2), hue: pick([0xd8743a, 0x4f7a5a, 0xc9a24a, 0x3f6f8f, 0x9a3f34], hash(seed + k, 721)), ok: c.site.free(X, Z, 1.3, 0.25) }; }).filter((q) => q.ok);
   c.site.take(x, z, 1.9); T.forEach((q) => c.site.take(q.x, q.z, 1.6));

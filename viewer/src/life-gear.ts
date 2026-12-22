@@ -39,7 +39,7 @@ function material(): THREE.MeshStandardNodeMaterial {
 
 const NEAR = 160, FAR = 640;
 interface Kind { gear: Gear; near: Part; far: Part }
-interface Part { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; most: number; n: number; bufs: THREE.InstancedBufferAttribute[]; a: Float32Array; b: Float32Array; c: Float32Array }
+interface Part { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; most: number; n: number; buf: THREE.InstancedInterleavedBuffer; a: Float32Array }
 
 /** Everything people have. Between `begin` and `end` each thing in use is put where it is. */
 export class Things {
@@ -63,11 +63,13 @@ export class Things {
       const geo = new THREE.InstancedBufferGeometry();
       geo.index = base.index;
       for (const q of ['position', 'normal', 'paint', 'stuff', 'spin', 'to']) geo.setAttribute(q, base.getAttribute(q));
-      const bufs = ['at', 'rot', 'more'].map((q) => { const b = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute; geo.setAttribute(q, b); return b; });
+      const buf = new THREE.InstancedInterleavedBuffer(new Float32Array(most * 12), 12, 1).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedInterleavedBuffer;
+      // one buffer for the three: WebGPU takes no more than eight
+      ['at', 'rot', 'more'].forEach((q, i) => geo.setAttribute(q, new THREE.InterleavedBufferAttribute(buf, 4, i * 4)));
       geo.instanceCount = 0;
       const mesh = new THREE.Mesh(geo, this.mat!);
       mesh.name = name; mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.visible = false; mesh.castShadow = gear.cast > 0;
-      const p: Part = { mesh, geo, most, n: 0, bufs, a: bufs[0].array as Float32Array, b: bufs[1].array as Float32Array, c: bufs[2].array as Float32Array };
+      const p: Part = { mesh, geo, most, n: 0, buf, a: buf.array as Float32Array };
       this.group.add(mesh);
       return p;
     };
@@ -93,10 +95,10 @@ export class Things {
     if (!this.frustum.intersectsSphere(this.ball) && d > g.cast) return;
     const p = d < g.reach[0] * this.zoom && k.near.n < NEAR ? k.near : k.far;
     if (p.n >= p.most) return;
-    const o = p.n++ * 4, { a, b, c } = p;
+    const o = p.n++ * 12, a = p.a;
     a[o] = x; a[o + 1] = y; a[o + 2] = z; a[o + 3] = size;
-    b[o] = q.x; b[o + 1] = q.y; b[o + 2] = q.z; b[o + 3] = q.w;
-    c[o] = one; c[o + 1] = two; c[o + 2] = roll; c[o + 3] = stretch;
+    a[o + 4] = q.x; a[o + 5] = q.y; a[o + 6] = q.z; a[o + 7] = q.w;
+    a[o + 8] = one; a[o + 9] = two; a[o + 10] = roll; a[o + 11] = stretch;
     this.count++;
   }
 
@@ -105,7 +107,7 @@ export class Things {
       p.mesh.visible = p.n > 0;
       p.geo.instanceCount = p.n;
       if (!p.n) continue;
-      for (const b of p.bufs) { b.clearUpdateRanges(); b.addUpdateRange(0, p.n * 4); b.needsUpdate = true; }
+      p.buf.clearUpdateRanges(); p.buf.addUpdateRange(0, p.n * 12); p.buf.needsUpdate = true;
     }
   }
 }

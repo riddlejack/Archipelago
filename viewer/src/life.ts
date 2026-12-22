@@ -14,7 +14,7 @@ import { hash } from './roads';
 import { byHour } from './traffic';
 
 /** how far parties are drawn, how many people of them at most, and how far their things show without them */
-const REACH = 250, MOST = 340;
+const REACH = 250, MOST = 480;
 
 interface Kept { party: Party; /** they are there once so many of their spot's people are, 0 to 1 of the busiest hour */ from: number; table: number[]; here: boolean; d: number }
 

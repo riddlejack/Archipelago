@@ -19,6 +19,8 @@ export class Site {
     this.wetMap = water?.near0 ?? null;
     for (const [x, z, r] of trees) this.take(x, z, r);
     this.benches = seats;
+    const sea = (doc.water as { sea?: { level: number; swell?: number } } | undefined)?.sea;
+    this.swash = sea ? sea.level + 0.12 + 1.5 * Math.min(1.15, 0.05 + (sea.swell ?? 0.3) * 0.62) : -Infinity;
     this.eyes = doc.photos.map(({ pose: p }) => { const a = (p.yaw * Math.PI) / 180; return { x: p.position[0], z: p.position[2], dx: Math.sin(a), dz: -Math.cos(a), half: Math.atan(Math.tan((p.vfov * Math.PI) / 360) * 1.6) + 0.06 }; });
   }
 
@@ -37,6 +39,9 @@ export class Site {
     return y === null ? 0 : Math.max(0, y - this.height(x, z));
   }
   wet(x: number, z: number): boolean { return this.wetMap?.wet(x, z) ?? false; }
+  private readonly swash: number;
+  /** Above where the waves run up the sand. */
+  dry(x: number, z: number): boolean { return this.height(x, z) > this.swash; }
   /** The water's surface, still. */
   top(x: number, z: number): number { return this.water?.top(x, z) ?? this.height(x, z); }
   lift(x: number, z: number, time: number): number { return this.water?.lift(x, z, time) ?? 0; }

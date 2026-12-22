@@ -26,6 +26,8 @@ interface Gone { s: number; dir: 1 | -1; /** 0 at rest .. 1 */ go: number; /** m
 class Line {
   readonly path: Path; readonly len: number; readonly ring: boolean;
   private readonly n: number; private readonly step: number;
+  /** how far to either side of the way there is nothing in the way */
+  private readonly room: [Float32Array, Float32Array];
   private readonly time: [Float32Array, Float32Array]; private readonly pace: Float32Array; private readonly grade: Float32Array;
   constructor(site: Site, whole: Path, readonly s0: number, s1: number, slower: Slower) {
     this.path = whole; this.len = s1 - s0;
@@ -36,9 +38,19 @@ class Line {
     this.grade = h.map((_, i) => (h[Math.min(n - 1, i + 1)] - h[Math.max(0, i - 1)]) / ((Math.min(n - 1, i + 1) - Math.max(0, i - 1)) * d));
     // the ground's small bumps are not hills
     for (let r = 0; r < 2; r++) this.grade.set(this.grade.map((_, i, g) => (g[Math.max(0, i - 1)] + 2 * g[i] + g[Math.min(n - 1, i + 1)]) / 4));
+    // drawn in some metres before a corner and let out as slowly
+    this.room = [1, -1].map((side) => {
+      let R = new Float32Array(n);
+      for (let i = 0; i < n; i++) { along(whole, s0 + i * d, a); let o = 0; while (o < 9 && !site.solid(a.x - a.dz * (o + 0.25) * side, a.z + a.dx * (o + 0.25) * side, 0.25)) o += 0.25; R[i] = o; }
+      R = R.map((_, i, q) => { let m = 9; for (let k = -3; k <= 3; k++) m = Math.min(m, q[Math.max(0, Math.min(n - 1, i + k))]); return m; });
+      for (let p = 0; p < 6; p++) R = R.map((_, i, q) => (q[Math.max(0, i - 1)] + 2 * q[i] + q[Math.min(n - 1, i + 1)]) / 4);
+      return R;
+    }) as [Float32Array, Float32Array];
     this.time = [new Float32Array(n), new Float32Array(n)]; this.pace = new Float32Array(n);
     for (let i = 1; i < n; i++) { const g = (this.grade[i] + this.grade[i - 1]) / 2; this.time[0][i] = this.time[0][i - 1] + d / slower(g); this.time[1][i] = this.time[1][i - 1] + d / slower(-g); this.pace[i] = this.pace[i - 1] + d / (1 - Math.min(0.42, Math.abs(g)) * 0.75); }
   }
+  /** So far out to one side, or as near to it as walls let anyone. */
+  beside(s: number, out: number): number { const R = this.read(this.room[out > 0 ? 0 : 1], clamp((s - this.s0) / this.step, 0, this.n - 1)); return clamp(out, -R, R); }
   private inv(T: Float32Array, v: number): number { let a = 0, b = this.n - 1; while (b - a > 1) { const m = (a + b) >> 1; if (T[m] <= v) a = m; else b = m; } return a + clamp((v - T[a]) / (T[b] - T[a] || 1), 0, 1); }
   private read(T: Float32Array, i: number): number { const k = Math.min(this.n - 2, Math.floor(i)); return T[k] + (T[k + 1] - T[k]) * (i - k); }
   /** At a time, for somebody whose pace on the flat is `v`, who rests so long at each end, and set out so many seconds ago. */
@@ -131,10 +143,8 @@ function journey(c: Ctx, L: Line, trip: Trip, mates: Trip[], keep: number, left:
         along(L.path, q.s - 0.7, A); const x0 = A.x, z0 = A.z; along(L.path, q.s + 0.7, B);
         const hx = (B.x - x0) * dir, hz = (B.z - z0) * dir, h = Math.hypot(hx, hz) || 1;
         along(L.path, q.s, A);
-        let out = wide;
-        if (site.solid(A.x - (hz / h) * out, A.z + (hx / h) * out, 0.25)) out *= 0.25;
         // turned round, they have the way's other side
-        const mid = q.turned ? out * (1 - 2 * q.turned) : out;
+        const mid = L.beside(q.s, wide * (1 - 2 * q.turned) * dir) * dir;
         p.x = A.x - (hz / h) * mid; p.z = A.z + (hx / h) * mid;
         p.yaw = Math.atan2(hx, hz) + q.turned * Math.PI * (r.seed % 2 ? 1 : -1);
         p.speed = trip.v * q.go; far[i] = q.far;
@@ -226,7 +236,7 @@ function rove(area: Area, seed: number, n: number, reach: [number, number], ok: 
 }
 /** Strolling about a square or a park, stopping to look and to talk. */
 function strollers(c: Ctx, spot: SpotDoc, key: number, n = Math.ceil(spot.n)): Party[] {
-  const { site } = c, area = new Area(spot.area!), cast = new Cast(c.folk.kin, spot), out: Party[] = [], ok = (x: number, z: number): boolean => site.free(x, z, 0.45, 0.4);
+  const { site } = c, area = new Area(spot.area!), cast = new Cast(c.folk.kin, spot), out: Party[] = [], ok = (x: number, z: number): boolean => site.free(x, z, 0.8, 0.4);
   for (let i = 0; n > 0 && i < 300; i++) {
     const seed = key * 983 + i * 19 + 7, way = rove(area, seed, 3 + Math.floor(hash(seed, 832) * 3), [6, 26], ok);
     if (!way) break;

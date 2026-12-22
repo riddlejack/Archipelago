@@ -21,7 +21,7 @@ import { Site } from './life-site';
 /** steps run before anything is seen, so that queues have formed and nobody starts from a standstill */
 const WARM = 150;
 /** how far cars and people are drawn, and how many at most */
-const CAR_REACH = 420, CARS = 120, FOOT_REACH = 260, FOOT = 420;
+const CAR_REACH = 420, CARS = 120, FOOT_REACH = 260, FOOT = 560;
 
 export class Street {
   readonly group = new THREE.Group();
@@ -60,6 +60,7 @@ export class Street {
       for (const c of roads.crosses) c.on = c.want = c.cars = c.patience = 0;
       s.traffic = new Traffic(roads, plan, hour, (seed) => pickCar(cc, seed));
       s.walkers = new Walkers(walks, roads, s.traffic, terrain, hour, doc.folk);
+      s.among();
     };
     s.start();
 
@@ -99,6 +100,7 @@ export class Street {
     s.group.add(f.group);
     if (doc.folk?.spots.length && s.people) {
       const site = new Site(doc, terrain, plan, water, low, f.benches, roads, (x, z, r) => f.clear(x, z, r)), l = (s.life = new Life(doc.folk, s.people, site, cc, Math.PI - (doc.sun.az * Math.PI) / 180, hour));
+      s.site = site; s.among();
       s.group.add(l.group);
       if (l.size) s.notes.push({ part: 'people', how: 'invented', source: 'Photocopy', detail: `${l.size} at the busiest, at ${[...new Set(doc.folk.spots.map((q) => q.do))].join(', ')}: made up, where the map and the hour suggest them` });
     }
@@ -106,6 +108,15 @@ export class Street {
     if (n.filled) s.notes.push({ part: 'street lamps', how: 'invented', source: 'Photocopy', detail: `${n.filled} at the usual spacing where the map has none` });
     if (n.poles + n.signs + n.covers) s.notes.push({ part: 'poles, wires, signs and covers', how: 'invented', source: 'Photocopy', detail: `${n.poles} poles, ${n.signs} signs and ${n.covers} covers and drains, where such streets usually have them` });
     return s;
+  }
+
+  private site: Site | null = null;
+  /** Those on the pavement keep clear of whoever has sat down there. */
+  private among(): void {
+    const g = this.site, w = this.walkers;
+    if (!g) return;
+    w.round = g;
+    w.standing.splice(0, w.standing.length, ...w.standing.filter((p) => g.empty(p.x, p.z, 0.3)));
   }
 
   /** Stand a car on the ground, on both its axles. */
