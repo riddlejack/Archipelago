@@ -1,4 +1,4 @@
-name: Viewer CI
+name: CI
 
 on:
   push:
@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  viewer:
+  islands:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,14 +17,14 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: site/package-lock.json
+          cache-dependency-path: islands/site/package-lock.json
       - name: Check CLI and restore script syntax
         run: |
-          python3 -m py_compile starter/make_island.py
-          node --check site/scripts/restore-islands.mjs
+          python3 -m py_compile islands/starter/make_island.py
+          node --check islands/site/scripts/restore-islands.mjs
       - name: Install site dependencies
-        working-directory: site
+        working-directory: islands/site
         run: npm ci --no-audit --no-fund
       - name: Build standalone WebGPU island viewer
-        working-directory: site
+        working-directory: islands/site
         run: npm run build:islands
