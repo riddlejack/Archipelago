@@ -359,6 +359,21 @@ def view(a):
     serve.run(Path(a.world), a.port)
 
 
+def show_folk(a):
+    from . import folk, folk_show
+    if a.world:
+        w = load(a.world)
+        w.when = _local(w.frame.lat, w.frame.lon, a.when) if a.when else w.when
+    elif a.at:
+        w = folk_show.glance(*a.at, _local(*a.at, a.when))
+    else:
+        sys.exit("give a world, or a place with --at")
+    q = folk.gather(w)
+    print(folk_show.told(q))
+    if a.map:
+        folk_show.picture(w, q).save(a.map)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="photocopy", description="Turn any photo into the real place in 3D.")
     p.add_argument("--version", action="version", version=__version__)
@@ -426,6 +441,13 @@ def main(argv=None):
     q.add_argument("world", type=Path)
     q.add_argument("--port", type=int, default=4173)
     q.set_defaults(fn=view)
+
+    q = sub.add_parser("folk", help="who would be about in a place, what they do and where; of a built world, or of any place without building it")
+    q.add_argument("world", nargs="?", type=Path)
+    q.add_argument("--at", type=_place, metavar="LAT,LON")
+    q.add_argument("--when", type=_when, help="local time, e.g. 2025-07-15T16:30")
+    q.add_argument("--map", type=Path, metavar="PNG", help="also draw them on a plan of the place")
+    q.set_defaults(fn=show_folk)
 
     from . import export
     export.register(sub)
