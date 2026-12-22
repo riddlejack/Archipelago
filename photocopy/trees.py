@@ -11,7 +11,7 @@ from .raster import Grid
 NAMES = ("oak", "spruce", "palm", "cypress", "shrub", "cottonwood", "aspen", "pine", "umbrella", "olive", "eucalyptus", "tropical", "willow", "dry")
 (OAK, SPRUCE, PALM, CYPRESS, SHRUB, COTTONWOOD, ASPEN, PINE, UMBRELLA, OLIVE, EUCALYPTUS, TROPICAL, WILLOW, DRY) = range(14)
 # a grown one's height, its crown's radius as a share of that, and how dark it is from above (0 pale, 1 dark)
-SHAPE = np.array([(15, .36, .45), (20, .14, 1.0), (10, .27, .3), (12, .085, .9), (2.4, .5, .4), (20, .15, .30), (13, .15, .2), (18, .18, .75), (15, .32, .7), (5.5, .42, .2), (22, .20, .5), (22, .27, .6),
+SHAPE = np.array([(15, .36, .45), (20, .14, 1.0), (10, .27, .3), (12, .085, .9), (2.4, .5, .4), (20, .19, .30), (13, .15, .2), (18, .18, .75), (15, .32, .7), (5.5, .42, .2), (22, .20, .5), (22, .27, .6),
                   (3.8, .48, .3), (1.6, .6, .3)])
 
 
@@ -129,6 +129,7 @@ def spread(rings: list, limit: int, rng) -> list[np.ndarray]:
 
 MEDITERRANEAN = {"IT", "ES", "GR", "PT", "HR", "ME", "AL", "TR", "CY", "MT", "IL", "LB", "SY", "TN", "DZ", "MA", "LY", "MC", "SM", "VA", "GI", "PS", "JO", "FR", "SI", "BA", "MK"}
 AMERICA = {"US", "CA", "MX"}
+BIRCH = {"NO", "SE", "FI", "IS", "GL", "FO"}
 
 
 WIDEST = 12.7  # what the bundle's byte holds
@@ -184,6 +185,8 @@ def flora(lat: float, lon: float, elev: float, cc: str | None, wooded: float) ->
         return dict(land=_mix(oak=.72 - .42 * fir, aspen=.08 + .10 * fir, pine=.10 + .08 * fir, spruce=.04 + .34 * fir, cottonwood=.05), river=_mix(cottonwood=.30, willow=.22, oak=.36, aspen=.12),
                     town=_mix(oak=.72, aspen=.12, spruce=.08, pine=.05, cypress=.03), low="shrub", tall=1 - .1 * fir)
     cold = float(np.clip((a - 60) / 9, 0, 1))
+    if cc in BIRCH and cold > .35:  # the woods' last trees toward the pole and up the fells are birches there, pines here and there
+        return dict(land=_mix(aspen=.35 + .9 * cold, pine=.24, spruce=.42 * (1 - cold) + .02), river=_mix(aspen=.62, willow=.34, pine=.04), town=_mix(aspen=.7, spruce=.12, pine=.18), low="willow", tall=.85 - .45 * cold)
     return dict(land=_mix(spruce=.52, pine=.26 * (1 if north else .3) + .001, aspen=.20 + .3 * cold), river=_mix(aspen=.42, willow=.28, spruce=.24, cottonwood=.06), town=_mix(aspen=.5, spruce=.3, pine=.2), low="shrub", tall=.85 - .45 * cold)
 
 
@@ -238,7 +241,7 @@ def several(T: np.ndarray, kind: np.ndarray, grid: Grid, height: np.ndarray, rng
     h = grid.sample(height.astype(np.float32), x, z, 0) * rng.uniform(.86, 1.02, len(i))
     ok = h > np.maximum(2.6, T[i, 2] * .45)
     T = T.copy()
-    T[:, 3] = np.minimum(T[:, 3] / np.sqrt(n), usual * 1.3)
+    T[:, 3] = np.minimum(T[:, 3] / np.sqrt(n) * 1.08, usual * 1.4)
     more = np.column_stack([x, z, h, h * SHAPE[kind[i], 1] * np.exp(rng.normal(.05, .16, len(i)))])[ok]
     return np.vstack([T, more]).astype(np.float32), np.concatenate([kind, kind[i][ok]])
 
@@ -261,19 +264,19 @@ def cover(T: np.ndarray, grid: Grid, full: float = .85) -> np.ndarray:
 
 def gaps(T: np.ndarray, grid: Grid, height: np.ndarray, mask: np.ndarray, rng) -> np.ndarray:
     """Trees for the measured canopy that no drawn crown covers yet, so a closed wood stays closed: one in the middle of each
-    bare patch, as tall as the canopy is there and as broad as the patch, until only slivers are left. Rows of x, z, height, radius."""
+    bare patch, nearly as tall as the canopy is there and as broad as the patch, until only slivers are left. Rows of x, z, height, radius."""
     new = []
     have = cover(T, grid)
-    for least in (1.7, 1.2, .9):
+    for least in (2.2, 1.6, 1.15):
         left = mask & ~have
         d = ndimage.distance_transform_edt(left) * grid.cell + rng.random(left.shape) * .05
-        r, c = np.nonzero(left & (d >= least) & (d >= ndimage.maximum_filter(d, max(3, int(3.4 / grid.cell) | 1))))
+        r, c = np.nonzero(left & (d >= least) & (d >= ndimage.maximum_filter(d, max(3, int(4.4 / grid.cell) | 1))))
         if len(r) < 8:
             break
-        h = height[r, c] * rng.uniform(.88, 1.03, len(r))
+        h = height[r, c] * rng.uniform(.70, 1.0, len(r))
         x = (c + rng.random(len(c))) * grid.cell - grid.half + grid.cx
         z = (r + rng.random(len(r))) * grid.cell - grid.half + grid.cz
-        more = np.column_stack([x, z, h, np.clip(d[r, c] * 1.45, .11 * h, .20 * h + .6)]).astype(np.float32)
+        more = np.column_stack([x, z, h, np.clip(d[r, c] * 1.5, .15 * h, .26 * h + .6)]).astype(np.float32)
         new.append(more)
         have |= cover(more, grid)
     return np.vstack(new) if new else np.zeros((0, 4), np.float32)

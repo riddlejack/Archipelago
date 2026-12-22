@@ -45,7 +45,7 @@ const NEAR_CAST = 6, FAR_CAST = 7; // layers only the sun's cameras see
 const ROUND = 8, ABOVE = 4, COLS = ROUND + ABOVE, CW = 112, TALL = 168, TILT = 0.72, SS = 2, PAD = 1.10;
 
 /** Leaves hang every way at once, so a crown in the sun is darker than a wall of its leaves; and light goes round inside it, so its shade is lighter. */
-const SUNLIT = 0.70, SHADE = 1.5;
+const SUNLIT = 0.80, SHADE = 1.5;
 
 /** The light a leaf lets through, on top of what it sends back. */
 class LeafLight extends THREE.PhysicalLightingModel {
@@ -58,14 +58,19 @@ class LeafLight extends THREE.PhysicalLightingModel {
     const half = normalize(lightDirection.add(positionViewDirection)), shine = pow(clamp(dot(normalView, half), 0, 1), 18).mul(this.gloss).mul(0.030);
     reflectedLight.directSpecular.addAssign(lightColor.mul(shine).mul(clamp(dot(normalView, lightDirection).mul(3), 0, 1)));
     const from = dot(normalView, lightDirection), toward = clamp(dot(positionViewDirection, lightDirection.negate()), 0, 1);
-    const behind = clamp(from.mul(-0.6).add(0.3), 0, 1).mul(0.40).add(pow(toward, 5).mul(0.8));
+    const behind = clamp(from.mul(-0.6).add(0.3), 0, 1).mul(0.70).add(pow(toward, 5).mul(0.8));
     reflectedLight.directDiffuse.addAssign(lightColor.mul(this.glow).mul(behind).mul(SUNLIT / Math.PI));
   }
 }
 
 const unpack3 = (v: N): N => { const a = floor(v.div(65536)), r = v.sub(a.mul(65536)), b = floor(r.div(256)); return vec3(a, b, r.sub(b.mul(256))).div(255); };
 const unpackDir = (v: N): N => unpack3(v).mul(2).sub(1);
-const hue = (tone: N): N => mix(vec3(1.10, 1.02, 0.80), vec3(0.88, 0.98, 1.05), tone);
+/** a turn more than any tree is given says that snow lies under it */
+const SNOWED = Math.PI * 2;
+/** How much of a part is under snow: what faces up and has the sky over it. */
+const snowed = (spin: N, up: N, open: N): N => step(6.2831, spin).mul(smoothstep(0.05, 0.75, up.add(open.sub(0.45).mul(0.9)))).mul(0.92);
+const SNOW = vec3(0.74, 0.77, 0.82);
+const hue = (tone: N): N => mix(vec3(1.10, 1.02, 0.80), vec3(0.94, 1.0, 0.94), tone);
 
 interface Batch { mesh: THREE.Mesh[]; ids: THREE.InstancedBufferAttribute; n: number }
 
@@ -87,8 +92,8 @@ export class Trees {
   private present: number[] = [];
   /** the species as they stand this month */
   private sorts: Species[] = SPECIES;
-  private autumn = 0;
-  private fresh = 0;
+  /** the season at every 40 m of height, from 4 km under the origin: spring climbs a mountain, and autumn comes down it */
+  private when: ReturnType<typeof season>[] = [];
   private readonly levels: Batch[] = [];
   private readonly casts: Batch[] = [];
   private far!: Batch; // close enough to throw a shadow that shows
@@ -120,8 +125,7 @@ export class Trees {
   /** Leaves by the time of year here. */
   private month(doc: WorldDoc): void {
     const t = new Date(doc.time.utc), day = (t.getTime() - Date.UTC(t.getUTCFullYear(), 0, 1)) / 864e5, s = season(doc.anchor.lat, doc.anchor.elevation, day);
-    this.autumn = s.autumn;
-    this.fresh = s.fresh;
+    this.when = Array.from({ length: 200 }, (_, i) => season(doc.anchor.lat, doc.anchor.elevation + (i - 100) * 40, day));
     if (s.bare > 0.5) this.sorts = SPECIES.map((sp) => (turning(sp.id, 0) ? bared(sp) : sp));
   }
 
@@ -135,17 +139,20 @@ export class Trees {
     const crowd = crowding(rec), rnd = mulberry(5), usual = [0.050, 0.072, 0.024];
     const { order, starts } = tiles(rec);
     for (let j = 0; j < n; j++) {
-      const i = order[j], k = j * 12, sp = this.sorts[rec.kind[i]], s = rec.seed[i], light = 0.80 + 0.42 * rnd(), warm = (rnd() - 0.5) * 0.30, h = rec.h[i] * (0.97 + 0.06 * rnd()), r = rec.r[i];
+      const i = order[j], k = j * 12, sp = this.sorts[rec.kind[i]], s = rec.seed[i], light = 0.76 + 0.52 * rnd(), warm = (rnd() - 0.36) * 0.28, h = rec.h[i] * (0.97 + 0.06 * rnd()), r = rec.r[i], now = this.when[Math.min(199, Math.max(0, Math.round(rec.xyz[i * 3 + 1] / 40) + 100))];
       d[k] = rec.xyz[i * 3]; d[k + 1] = rec.xyz[i * 3 + 1]; d[k + 2] = rec.xyz[i * 3 + 2]; d[k + 3] = h;
-      d[k + 4] = rnd() < 0.5 ? -r : r; d[k + 5] = slot[sp.id] * ROWS + (rec.grove[i] ? VARS : 0) + (rec.grove[i] ? 0 : 1) * Math.min(VARS - 1, Math.max(0, Math.floor((crowd[i] * 1.5 + ((s / 255) - 0.5) * 1.1) * VARS))); d[k + 6] = rnd(); d[k + 7] = rnd() * 6.283;
+      d[k + 4] = rnd() < 0.5 ? -r : r; d[k + 5] = slot[sp.id] * ROWS + (rec.grove[i] ? VARS : 0) + (rec.grove[i] ? 0 : 1) * Math.min(VARS - 1, Math.max(0, Math.floor((crowd[i] * 1.5 + ((s / 255) - 0.5) * 1.1) * VARS))); d[k + 6] = rnd(); d[k + 7] = rnd() * 6.283 + (rec.snow[i] ? SNOWED : 0);
       // half its kind's own green, half what the satellite saw there
       const grey = (sp.leaf[0] + sp.leaf[1] * 2 + sp.leaf[2]) / 4;
-      const bare = sp !== SPECIES[sp.id], gold = this.autumn > 0 && !bare ? turning(sp.id, rnd()) : null, far = gold ? Math.min(1, this.autumn * (0.5 + 0.9 * rnd())) : 0;
-      for (let c = 0; c < 3; c++) d[k + 8 + c] = bare ? sp.leaf[c] * (0.8 + 0.4 * light) * 0.80 : (sp.leaf[c] * 0.83 + grey * 0.17) * 0.80 * Math.min(1.5, Math.max(0.65, rec.rgb[i * 3 + c] / usual[c])) ** 0.5 * light * (1 + warm * [1, 0.15, -0.6][c]);
+      const bare = sp !== SPECIES[sp.id], gold = now.autumn > 0 && !bare ? turning(sp.id, rnd()) : null, far = gold ? Math.min(1, now.autumn * (0.5 + 0.9 * rnd())) : 0;
+      for (let c = 0; c < 3; c++) d[k + 8 + c] = bare ? sp.leaf[c] * (0.8 + 0.4 * light) * 0.80 : (sp.leaf[c] * 0.88 + grey * 0.12) * 0.80 * Math.min(1.5, Math.max(0.65, rec.rgb[i * 3 + c] / usual[c])) ** 0.5 * light * (1 + warm * [1, 0.15, -0.6][c]);
       if (gold) for (let c = 0; c < 3; c++) d[k + 8 + c] += (gold[c] * light * 0.72 - d[k + 8 + c]) * far;
+      // up the hill the leaves are down, or not out yet, while they hang here: only the colour says so
+      const early = !bare && turning(sp.id, 0) ? now.bare ** 1.5 * (0.5 + 0.5 * rnd()) : 0;
+      if (early) for (let c = 0; c < 3; c++) d[k + 8 + c] += ([0.108, 0.096, 0.056][c] * light - d[k + 8 + c]) * early;
       // new leaves are thin and yellow, and no two trees are as far along
-      const young = !bare && this.fresh > 0 && turning(sp.id, 0) ? this.fresh * (0.35 + 0.65 * rnd()) : 0;
-      if (young) for (let c = 0; c < 3; c++) d[k + 8 + c] *= 1 + young * [2.0, 1.15, 0.1][c];
+      const young = !bare && now.fresh > 0 && turning(sp.id, 0) ? now.fresh * (0.35 + 0.65 * rnd()) : 0;
+      if (young) for (let c = 0; c < 3; c++) d[k + 8 + c] *= 1 + young * [1.8, 1.25, 0.1][c];
       d[k + 11] = rec.grove[i] ? 0.8 : crowd[i];
       f[j * 3] = sp.cards; f[j * 3 + 1] = size(h, r); f[j * 3 + 2] = stays(h);
     }
@@ -245,14 +252,15 @@ export class Trees {
     return vec3(x.mul(cs).sub(v.z.mul(sn)), v.y, x.mul(sn).add(v.z.mul(cs)));
   }
   /** Sky lost to the trees standing round, less toward the top. */
-  private crowded(crowd: N, y: N): N { return oneMinus(crowd.mul(oneMinus(smoothstep(0.05, 0.95, y))).mul(0.74)); }
+  private crowded(crowd: N, y: N): N { return oneMinus(crowd.mul(oneMinus(smoothstep(0.05, 0.95, y))).mul(0.66)); }
 
   /** Leaf colour, shine and see-through, the same for near trees and pictures. */
   private dress(m: THREE.MeshStandardNodeMaterial, col: N, leaf: N, occ: N, gloss: N, through: N): void {
-    m.colorNode = vec4(col, 1);
+    // light that has been from leaf to leaf is greener than the sky it came from
+    m.colorNode = vec4(col.mul(mix(vec3(1.22, 1.20, 0.72), vec3(1), smoothstep(0.05, 0.60, occ).max(oneMinus(leaf)))), 1);
     m.metalnessNode = float(0);
     m.roughnessNode = mix(float(0.92), float(0.58), gloss.mul(leaf)); // the sky in the leaves' wax
-    m.aoNode = mix(pow(occ.clamp(0, 1), 0.60).mul(SHADE), pow(occ.clamp(0, 1), 0.72), oneMinus(leaf));
+    m.aoNode = mix(pow(occ.clamp(0, 1), 0.46).mul(SHADE), pow(occ.clamp(0, 1), 0.72), oneMinus(leaf));
     const glow = col.mul(vec3(1.35, 1.40, 0.45)).mul(through).mul(leaf).mul(smoothstep(0.12, 0.75, occ));
     m.setupLightingModel = () => new LeafLight(col, glow, gloss.mul(leaf)) as never;
   }
@@ -304,7 +312,8 @@ export class Trees {
     m.normalNode = transformNormalToView(n);
     const leaf = smoothstep(0.17, 0.30, s.r);
     const col = mix(vec3(0.070, 0.052, 0.036), varying(c.rgb).mul(hue(k.y)).mul(s.r.mul(1.25).add(0.22)).mul(k.y.mul(0.40).add(0.80)).mul(mix(float(1), grain.mul(0.9).add(0.55), tiny.mul(0.7))), leaf);
-    this.dress(m, col, leaf, k.x.mul(k.z), more, thr);
+    const snow = snowed(varying(b.w), normalize(nW).y.add(k.y.mul(0.5)).sub(0.35).sub(varying(all.w).mul(0.35)), k.x).toVar();
+    this.dress(m, mix(col, SNOW, snow), leaf, k.x.mul(k.z), more, thr.mul(oneMinus(snow)));
     return m;
   }
 
@@ -316,7 +325,7 @@ export class Trees {
     const y = B.p.y.div(a.w), k = varying(vec3(B.occ, this.crowded(c.w, y), y));
     const run = varying(B.run), skin = this.barkSkin(varying(b.y), run, k.z).toVar();
     m.normalNode = this.rough(transformNormalToView(normalize(varying(this.turn(b, B.n)))), skin.a.mul(min(run.y.mul(0.07), 0.012)));
-    m.colorNode = vec4(skin.rgb, 1);
+    m.colorNode = vec4(mix(skin.rgb, SNOW, snowed(varying(b.w), normalize(varying(this.turn(b, B.n))).y.mul(1.6).sub(0.5), float(0.45))), 1);
     m.roughnessNode = float(0.93);
     m.metalnessNode = float(0);
     m.aoNode = k.x.mul(k.y);
@@ -453,10 +462,12 @@ export class Trees {
     const spin = varying(vec3(cos(b.w), sin(b.w), sign(b.x))), nt = n4.rgb.div(max(n4.a, 0.02)).mul(2).sub(1), nx = nt.x.mul(spin.z);
     const nw = normalize(vec3(nx.mul(spin.x).sub(nt.z.mul(spin.y)), nt.y, nx.mul(spin.y).add(nt.z.mul(spin.x))));
     m.normalNode = transformNormalToView(nw);
-    this.dress(m, col, leaf, occ.mul(crowd), more.mul(0.5), dark.w);
+    const snow = snowed(varying(b.w), nw.y.add(rgb.r.mul(0.5)).sub(0.35).sub(thin.mul(0.35)), occ).toVar();
+    this.dress(m, mix(col, SNOW, snow), leaf, occ.mul(crowd), more.mul(0.5), dark.w.mul(oneMinus(snow)));
     // a flat picture can't shade itself: sprays that see little sky see little sun, more so on the side turned from it
     const self = smoothstep(0.15, 0.68, occ.add(dot(nw, vec3(sky.sunDir)).mul(0.30))).mul(mix(float(0.45), float(1), leaf)).mul(mix(float(1), crowd, 0.5)).mul(varying(mix(float(0.50), float(0.84), smoothstep(0.2, 0.55, dark.w)))); // needles shade each other more than broad leaves do
-    m.receivedShadowNode = ((shade: N) => shade.mul(self)) as never;
+    const thinly = varying(dark.w).mul(0.42).mul(smoothstep(0.20, 0.60, occ)); // some sun comes through broad leaves all the same
+    m.receivedShadowNode = ((shade: N) => shade.mul(max(self, thinly))) as never;
     m.receivedShadowPositionNode = positionWorld.add(vec3(sky.sunDir).mul(varying(abs(b.x)).mul(1.3)));
     m.shadowSide = THREE.DoubleSide;
     return m;
