@@ -13,7 +13,7 @@ import shapely
 import shapely.ops
 from PIL import Image
 
-from . import __version__, geo, plants, surface, water
+from . import __version__, geo, life, plants, surface, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -213,6 +213,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
         o = np.argsort(T[:, 0] ** 2 + T[:, 2] ** 2)
         doc["trees"] = dict(file=W.bin("trees", rec[o]), count=len(T))
     doc["plants"] = plants.pack(w, W)
+    doc["life"] = life.pack(w)
     wm = water.pack(w, W)
     if wm:
         doc["water"] = wm

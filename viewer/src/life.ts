@@ -1,0 +1,318 @@
+// Animals. The builder names the kinds that live here (photocopy/life.py); this finds each a place to be and hands the
+// graphics card one row of sixteen numbers apiece. Where they walk, graze, fly and bank after that is worked out in the
+// vertex shader from those numbers and a clock (life-skin.ts), so a frame costs the processor next to nothing.
+import * as THREE from 'three/webgpu';
+import { renderGroup, uniform } from './nodes';
+import type { WorldDoc } from './load';
+import { mulberry } from './noise';
+import { GRASS, GRAVEL, MOWN, ROCK, SAND, SCRUB, SOIL, type PlantGround } from './plant-ground';
+import type { Plants } from './plants';
+import { FINE, PLAIN, beastForm, growBeast, type C3, type Dress } from './life-shape';
+import { FINE_BIRD, PLAIN_BIRD, birdForm, growBird } from './life-bird';
+import { Herd, type Marks } from './life-skin';
+import type { Terrain } from './terrain';
+import type { Trees } from './trees';
+import type { Water } from './water';
+
+export interface Species {
+  name: string; plan: 'bird' | 'beast'; form: string; /** metres: a bird bill to tail, a beast at the shoulder */ size: number; count: number;
+  /** where it stands or floats: grass pasture crag bare paving rock shore edge water; or air */
+  on: string; dress: Record<string, C3>;
+  air?: 'soar' | 'loop' | 'dart' | 'line' | null; rest?: number; female?: Record<string, C3>;
+  horns?: string; male?: { size: number; count: number; horns?: string }; marks?: Marks;
+}
+export interface LifeDoc { seed: number; species: Species[] }
+
+const NUM = 16, CLEAR = 27; // numbers an animal; metres nobody comes nearer to where the photographer stood
+const FIELD = 8, PAVING = 4, COBBLE = 12, ASPHALT = 3;
+const MOST = { beast: [8, 40], bird: [9, 64] } as const; // how many at once, close up and far off
+const CLOSE = { beast: 30, bird: 22 }; // pixels tall before the finer body is worth drawing
+const D = Math.PI / 180;
+
+/** Where things may be, asked while placing. */
+class Site {
+  readonly eye = new THREE.Vector3();
+  readonly look: number | null;
+  readonly half: number;
+  private readonly wood: Float32Array; // the top of what stands on each four metres, or nothing
+  private readonly n: number;
+  private tri: { p: Float32Array; i: ArrayLike<number> }[] = [];
+
+  constructor(readonly ground: PlantGround, readonly terrain: Terrain, trees: Trees, private readonly water: Water, doc: WorldDoc) {
+    const shot = doc.photos.find((p) => !p.old && Math.hypot(p.pose.position[0], p.pose.position[2]) < 60)?.pose;
+    this.eye.set(0, terrain.height(0, 0) + 1.6, 0);
+    if (shot) this.eye.set(...shot.position);
+    this.look = shot ? shot.yaw : doc.look ?? null;
+    const p = doc.photos[0];
+    this.half = shot && p ? Math.atan(Math.tan((shot.vfov * D) / 2) * Math.min(1.8, p.width / p.height)) / D : 33;
+    this.n = Math.ceil((ground.half * 2) / 4);
+    this.wood = new Float32Array(this.n * this.n).fill(-1e9);
+    const T = trees['data'] as Float32Array | undefined;
+    if (T) for (let k = 0; k < trees.count * 12; k += 12) {
+      const r = Math.abs(T[k + 4]) * 0.8, a = this.cell(T[k] - r), b = this.cell(T[k] + r), c = this.cell(T[k + 2] - r, 1), d = this.cell(T[k + 2] + r, 1), y = T[k + 1] + T[k + 3];
+      for (let j = Math.max(0, c); j <= Math.min(this.n - 1, d); j++) for (let i = Math.max(0, a); i <= Math.min(this.n - 1, b); i++) this.wood[j * this.n + i] = Math.max(this.wood[j * this.n + i], y);
+    }
+    for (let j = 0; j < this.n; j++) for (let i = 0; i < this.n; i++) {
+      const x = ground.x0 + i * 4 + 2, z = ground.z0 + j * 4 + 2;
+      if (ground.built(x, z)) this.wood[j * this.n + i] = Math.max(this.wood[j * this.n + i], ground.height(x, z) + 8);
+    }
+    for (const m of water.group.children as THREE.Mesh[]) if (m.frustumCulled && m.geometry.index) this.tri.push({ p: m.geometry.getAttribute('position').array as Float32Array, i: m.geometry.index.array });
+  }
+
+  private cell(v: number, z = 0): number { return Math.floor((v - (z ? this.ground.z0 : this.ground.x0)) / 4); }
+  /** The top of whatever is here: trees, houses or only ground. */
+  top(x: number, z: number): number {
+    const i = this.cell(x), j = this.cell(z, 1), g = this.terrain.height(x, z);
+    return i < 0 || j < 0 || i >= this.n || j >= this.n ? g : Math.max(g, this.wood[j * this.n + i]);
+  }
+  open(x: number, z: number): boolean { return this.top(x, z) < this.ground.height(x, z) + 1; }
+  /** Nothing between the eye and a point. */
+  sees(x: number, y: number, z: number): boolean {
+    const e = this.eye, L = Math.hypot(x - e.x, z - e.z);
+    for (let t = 6; t < L - 4; t += t < 60 ? 2.5 : 5) { const f = t / L; if (e.y + (y - e.y) * f < this.top(e.x + (x - e.x) * f, e.z + (z - e.z) * f)) return false; }
+    return true;
+  }
+  wet(x: number, z: number): boolean { return this.water.near0?.wet(x, z) ?? false; }
+  /** Water, salt or fresh, within r metres. */
+  shore(x: number, z: number, r: number): boolean {
+    for (const q of [r * 0.4, r]) for (let a = 0; a < 8; a++) if (this.wet(x + Math.cos(a * 0.785) * q, z + Math.sin(a * 0.785) * q)) return true;
+    return false;
+  }
+  /** How high the water stands at xz, read off its own mesh; null where there is none. */
+  level(x: number, z: number): number | null {
+    for (const { p, i } of this.tri) for (let k = 0; k < i.length; k += 3) {
+      const a = i[k] * 3, b = i[k + 1] * 3, c = i[k + 2] * 3, x0 = p[a] - x, x1 = p[b] - x, x2 = p[c] - x;
+      if ((x0 > 0 && x1 > 0 && x2 > 0) || (x0 < 0 && x1 < 0 && x2 < 0)) continue;
+      const z0 = p[a + 2] - z, z1 = p[b + 2] - z, z2 = p[c + 2] - z, u = x1 * z2 - x2 * z1, v = x2 * z0 - x0 * z2, w = x0 * z1 - x1 * z0, s = u + v + w;
+      if (Math.abs(s) > 1e-9 && u / s >= -1e-6 && v / s >= -1e-6 && w / s >= -1e-6) return (u * p[a + 1] + v * p[b + 1] + w * p[c + 1]) / s;
+    }
+    return null;
+  }
+
+  /** Whether an animal that keeps to `on` could stand here. */
+  suits(on: string, x: number, z: number, r = 0): boolean {
+    const g = this.ground, c = g.classAt(x, z);
+    if (c < 0 || Math.hypot(x, z) < CLEAR) return false;
+    const w = g.nearWater(x, z), s = g.slope(x, z);
+    if (on === 'water') return w < -1.8 && w > -400 && g.runs(x, z) < 2.6;
+    if (on === 'edge') return w > -1.6 && w < 0.7 && s < 0.5;
+    if (g.built(x, z) || !this.open(x, z)) return false;
+    if (on === 'shore') return (c === SAND || c === ROCK || c === GRAVEL || c === GRASS || c === SCRUB || c === SOIL) && s < 0.7 && !this.wet(x, z) && this.shore(x, z, 26);
+    if (this.wet(x, z) || w < 1.2) return false;
+    if (on === 'paving') return (c === PAVING || c === COBBLE) && s < 0.2;
+    if (on === 'crag') return c !== ASPHALT && c !== PAVING && s > 0.16 && s < 0.95;
+    if (on === 'rock') return (c === ROCK || c === GRAVEL || c === SCRUB || c === GRASS) && s < 0.7;
+    const green = c === GRASS || c === MOWN || c === FIELD || (on !== 'pasture' && c === SCRUB) || (on === 'bare' && (c === SOIL || c === SAND || c === GRAVEL));
+    if (!green || s > 0.36) return false;
+    // a beast keeps off the road and away from walls
+    for (let a = 0; a < 4 && r; a++) { const q = g.classAt(x + Math.cos(a * 1.571) * r, z + Math.sin(a * 1.571) * r); if (q === ASPHALT || q === PAVING || g.built(x + Math.cos(a * 1.571) * r, z + Math.sin(a * 1.571) * r)) return false; }
+    return true;
+  }
+
+  /** How good a place is to be seen in: in the picture but not in the middle of it, near the wanted distance. */
+  worth(x: number, z: number, best: number, slack: number): number {
+    const d = Math.hypot(x, z), k = Math.exp(-(((d - best) / slack) ** 2)) + 0.02;
+    if (this.look === null) return k;
+    const off = Math.abs(((Math.atan2(x, -z) / D - this.look + 540) % 360) - 180), h = this.half;
+    return k * (off < h * 0.14 ? 0.35 : off < h * 0.9 ? 1 : 0.9 * Math.exp(-(((off - h * 0.9) / 14) ** 2)) + 0.004);
+  }
+
+  /** The best of many tries at a spot, or null. */
+  find(r: () => number, ok: (x: number, z: number) => boolean, high: number, best: number, slack: number, far: number, tries = 900): [number, number] | null {
+    let top = 0, at: [number, number] | null = null;
+    for (let i = 0; i < tries; i++) {
+      const d = CLEAR + (far - CLEAR) * r() ** 1.4, a = this.look !== null && r() < 0.8 ? (this.look + (r() + r() - 1) * this.half * 1.25) * D : r() * 6.283, x = Math.sin(a) * d, z = -Math.cos(a) * d;
+      const w = this.worth(x, z, best, slack) * (0.6 + 0.4 * r());
+      if (w <= top || !ok(x, z)) continue;
+      const v = w * (this.sees(x, this.ground.height(x, z) + high, z) ? 1 : 0.06);
+      if (v > top) { top = v; at = [x, z]; }
+    }
+    return at;
+  }
+}
+
+export class Life {
+  readonly group = new THREE.Group();
+  /** seconds it has all been going on; a script may hold it at one moment */
+  readonly clock = uniform(0).setGroup(renderGroup);
+  held: number | null = null;
+  /** what was put where, for looking at: kind, count and the first one's place */
+  readonly roll: { name: string; how: string; at: [number, number, number]; size: number }[] = [];
+  private readonly plans: { all: Float32Array; n: number; tall: Float32Array; px: Float32Array; fine: Herd; plain: Herd; close: number }[] = [];
+  private readonly began = performance.now();
+  private last = { t: -1e9, x: 1e9, y: 0, z: 0, fov: 0 };
+
+  static load(doc: WorldDoc, terrain: Terrain, plants: Plants, trees: Trees, water: Water): Life {
+    const L = new Life(), d = doc.life, ground = plants['ground'] as PlantGround | undefined;
+    if (!d?.species.length || !ground) return L;
+    const site = new Site(ground, terrain, trees, water, doc), r = mulberry(d.seed + 11);
+    const bodies = { beast: [] as ((fine: boolean) => ReturnType<typeof growBeast>)[], bird: [] as ((fine: boolean) => ReturnType<typeof growBeast>)[] }, marks: Marks[] = [];
+    const list = { beast: [] as number[], bird: [] as number[] }, tall = { beast: [] as number[], bird: [] as number[] };
+    for (const s of d.species) {
+      if (s.plan === 'beast') {
+        const row = bodies.beast.length, got = L.graze(site, s, row, r, list.beast, tall.beast);
+        if (!got) continue;
+        bodies.beast.push((f) => growBeast(s.form, s.dress as Dress, s.horns, f ? FINE : PLAIN, s.marks?.kind)); marks.push(s.marks ?? {});
+        if (s.male) { bodies.beast.push((f) => growBeast(s.form, s.dress as Dress, s.male!.horns ?? s.horns, f ? FINE : PLAIN, s.marks?.kind)); marks.push(s.marks ?? {}); }
+      } else {
+        const rows = new Map<string, number>(), row = (k: string) => {
+          if (!rows.has(k)) { rows.set(k, bodies.bird.length); bodies.bird.push((f) => growBird(s.form, (k === 'hen' ? { ...s.dress, ...s.female, ...(s.female?.neck ? {} : { neck: s.female!.breast }) } : s.dress) as Dress, k !== 'fly', f ? FINE_BIRD : PLAIN_BIRD)); }
+          return rows.get(k)!;
+        };
+        const sit = s.air ? s.rest ?? 0 : s.count, sat = sit ? L.settle(site, s, sit, row, r, list.bird, tall.bird) : 0;
+        if (s.air) L.fly(site, s, s.count - sat, row, r, list.bird, tall.bird);
+      }
+    }
+    for (const plan of ['beast', 'bird'] as const) {
+      const n = Math.min(list[plan].length / NUM, MOST[plan][1]);
+      if (!n) continue;
+      const under = (xz: unknown) => ground.groundNode(xz), M = plan === 'beast' ? marks : [];
+      const fine = new Herd(bodies[plan].map((b) => b(true)), plan, Math.min(n, MOST[plan][0]), L.clock, under, M), plain = new Herd(bodies[plan].map((b) => b(false)), plan, n, L.clock, under, M);
+      L.plans.push({ all: Float32Array.from(list[plan].slice(0, n * NUM)), n, tall: Float32Array.from(tall[plan]), px: new Float32Array(n), fine, plain, close: CLOSE[plan] });
+      L.group.add(fine.mesh, plain.mesh);
+    }
+    return L;
+  }
+
+  private note(s: Species, how: string, x: number, y: number, z: number): void { this.roll.push({ name: s.name, how, at: [x, y, z], size: s.size }); }
+
+  /** A herd: one patch of good ground, all of them facing much the same way across the view, each on a loop of its own. */
+  private graze(site: Site, s: Species, row: number, r: () => number, out: number[], tall: number[]): boolean {
+    const B = beastForm(s.form), S = s.size, crag = s.on === 'crag', long = B.len * S + 0.5, best = crag ? 120 : 40 + Math.min(S, 2.2) * 11, ok = (x: number, z: number) => site.suits(s.on, x, z, 6);
+    const c = site.find(r, ok, S * 0.8, best, crag ? 90 : 34, crag ? 420 : 240, 1400) ?? (s.on === 'pasture' || s.on === 'bare' ? site.find(r, (x, z) => site.suits('grass', x, z, 6), S * 0.8, best, 50, 240) : null);
+    if (!c) return false;
+    const on = site.suits(s.on, c[0], c[1], 6) ? s.on : 'grass', turnR = Math.max(1.6, S * 1.7) * (B.rear ? 2 : 1), across = Math.atan2(c[1], c[0]) + (r() < 0.5 ? 1 : -1) * Math.PI / 2, placed: [number, number][] = [];
+    // the way they face: side on to the eye if the ground lets them, and room to walk on
+    let face = across, room = -1, straight = 14;
+    for (let i = 0; i < 14; i++) for (const L of [16, 10, 5, 2]) {
+      const a = across + (i ? (r() - 0.5) * (0.6 + i * 0.35) : 0), v = this.loop(site, on, c[0], c[1], a, L, turnR) * (L + 6) * (1 - i * 0.03);
+      if (v > room) { room = v; face = a; straight = L; }
+    }
+    const males = s.male?.count ?? 0, spread = long * 0.85 * Math.sqrt(s.count) + 1.5;
+    for (let i = 0, t = 0; i < s.count && t < 500; t++) {
+      const a = r() * 6.283, q = Math.sqrt(r()) * spread * (1 + t / 250), u = Math.cos(a) * q * 1.5, v = Math.sin(a) * q * 0.8, x = i ? c[0] + Math.cos(face) * u - Math.sin(face) * v : c[0], z = i ? c[1] + Math.sin(face) * u + Math.cos(face) * v : c[1];
+      const h = face + (r() + r() - 1) * 0.55, turn = turnR * (r() < 0.5 ? -1 : 1) * (0.9 + r() * 0.3);
+      if (placed.some((p) => Math.hypot(p[0] - x, p[1] - z) < long * 1.15) || this.loop(site, on, x, z, h, straight, turn) < (t > 250 ? 0.6 : 0.95)) continue;
+      const male = i < males ? 1 : 0, size = S * (male ? s.male!.size : 0.93 + r() * 0.12), steps = 2 + Math.floor(r() * 3);
+      out.push(x, z, h, row + male, size, r(), 17 + r() * 14, r(), straight, turn, steps, 0.16 + (male ? 0.2 : 0) + r() * 0.12, 0, 0, 0, 0);
+      tall.push(size * 1.2);
+      placed.push([x, z]);
+      i++;
+    }
+    if (!placed.length) return false;
+    this.note(s, 'on foot', placed[0][0], site.ground.height(...placed[0]), placed[0][1]);
+    return true;
+  }
+
+  /** What share of a loop lies on ground that suits. */
+  private loop(site: Site, on: string, x: number, z: number, h: number, L: number, R: number): number {
+    const c = Math.cos(h), s = Math.sin(h);
+    let good = 0, n = 0;
+    for (let i = 0; i <= 4; i++) for (const w of [0, 2 * R]) { const u = i === 0 ? -0.5 : (L * i) / 4 + (i === 4 ? Math.abs(R) : 0), v = i === 4 ? R : w; n++; if (site.suits(on, x + u * c - v * s, z + u * s + v * c)) good++; }
+    return good / n;
+  }
+
+  /** Birds on the ground, at the water's edge or afloat. */
+  private settle(site: Site, s: Species, n: number, row: (k: string) => number, r: () => number, out: number[], tall: number[]): number {
+    const S = s.size, B = birdForm(s.form), afloat = s.on === 'water', best = afloat || S > 0.7 ? 34 + S * 10 : 30, places = s.on === 'paving' ? ['paving', 'grass'] : s.on === 'shore' ? ['shore'] : [s.on];
+    let c: [number, number] | null = null, on = '';
+    for (on of places) if ((c = site.find(r, (x, z) => site.suits(on, x, z), S * 0.6, best, afloat ? 30 : 16, afloat ? 220 : 150))) break;
+    if (!c) return 0;
+    const pecks = ['grass', 'paving', 'rock'].includes(s.on) && S < 0.9 ? 1 : 0, gap = S * (afloat ? 1.6 : 1.4) + 0.2, placed: [number, number][] = [], drift = r() * 6.283, still = site.level(c[0], c[1]);
+    if (afloat && still === null) return 0;
+    for (let i = 0, t = 0; i < n && t < 300; t++) {
+      const a = r() * 6.283, q = Math.sqrt(r()) * gap * (1.2 + Math.sqrt(n) * (afloat ? 1.3 : 1.6)) * (1 + t / 120), x = i ? c[0] + Math.cos(a) * q : c[0], z = i ? c[1] + Math.sin(a) * q : c[1], size = S * (0.94 + r() * 0.12);
+      if (placed.some((p) => Math.hypot(p[0] - x, p[1] - z) < gap) || !site.suits(on, x, z)) continue;
+      if (afloat) {
+        const y = site.level(x, z) ?? still!;
+        // a slow oval, no wider than the water
+        let a0 = 5;
+        while (a0 > 0.5 && ![0, 1, 2, 3, 4, 5].every((k) => site.suits('water', x + Math.cos(k) * a0 * 1.5, z + Math.sin(k) * a0 * 1.5))) a0 *= 0.6;
+        const hen = s.female && i % 5 > 2;
+        out.push(x, y, z, row(hen ? 'hen' : 'sit'), a0, a0 * 0.45, drift, (0.16 + r() * 0.1) / a0, r() * 0.9 + drift, 0, 0, size, 0, 0, 2, r());
+      } else {
+        const y = Math.max(site.ground.height(x, z), on === 'edge' ? (site.level(x, z) ?? -1e9) - B.stand.leg * S * 0.7 : -1e9);
+        out.push(x, y, z, row('sit'), pecks, 0, (S > 0.3 ? drift : 0) + (r() + r() - 1) * (n > 3 ? 1.6 : 3), 0, 0, 0, 0, size, 0, 0, 1, r());
+      }
+      tall.push(size * (afloat ? 0.6 : 0.8));
+      placed.push([x, z]);
+      i++;
+    }
+    if (placed.length) this.note(s, afloat ? 'afloat' : 'standing', placed[0][0], site.ground.height(...placed[0]), placed[0][1]);
+    return placed.length;
+  }
+
+  /** A path in the air for the lot of them, clear of trees and ground and never close over the photographer. */
+  private fly(site: Site, s: Species, n: number, row: (k: string) => number, r: () => number, out: number[], tall: number[]): void {
+    if (n < 1) return;
+    const B = birdForm(s.form), how = s.air!, soar = how === 'soar', salt = s.on === 'shore', S = s.size;
+    const reach = soar ? 26 + S * 14 : how === 'line' ? 150 : how === 'dart' ? 24 : 34 + S * 14, drawn = reach * (soar ? 0.12 : how === 'line' ? 0.55 : 0.42), span = reach + drawn + reach * 0.1 + (how === 'line' ? 12 : 7);
+    let pick: { x: number; z: number; y: number; ex: number; ez: number; way: number } | null = null, top = 0;
+    for (let i = 0; i < 160; i++) {
+      const d = CLEAR + span + (r() ** 1.5) * (soar ? 150 : how === 'line' ? 120 : 70), a = site.look !== null ? (site.look + (r() + r() - 1) * site.half * 1.1) * D : r() * 6.283, x = Math.sin(a) * d, z = -Math.cos(a) * d, way = r() * 6.283;
+      // what the path must clear, fitted by a tilted ring so that it follows a hillside
+      const N = 24, need = new Array<number>(N);
+      let mean = 0, ex = 0, ez = 0, wet = 0;
+      for (let k = 0; k < N; k++) {
+        const th = (k / N) * 6.283, px = x + Math.cos(th) * reach + Math.cos(way - th) * drawn, pz = z + Math.sin(th) * reach + Math.sin(way - th) * drawn;
+        need[k] = Math.max(site.top(px, pz), site.top(px * 1.04, pz * 1.04)); mean += need[k] / N; ex += (2 * need[k] * Math.cos(th)) / N; ez += (2 * need[k] * Math.sin(th)) / N;
+        if (site.wet(px, pz)) wet++;
+      }
+      ex *= 0.8; ez *= 0.8;
+      let floor = -1e9;
+      for (let k = 0; k < N; k++) floor = Math.max(floor, need[k] - ex * Math.cos((k / N) * 6.283) - ez * Math.sin((k / N) * 6.283));
+      floor += how === 'dart' ? 3.5 : soar ? 14 : 6;
+      const y = Math.max(floor, site.eye.y + d * Math.tan((soar ? 7 + r() * 7 : how === 'line' ? 5 + r() * 5 : -2 + r() * 9) * D)), up = Math.atan2(y - site.eye.y, d) / D;
+      const w = site.worth(x, z, CLEAR + span + (soar ? 60 : 20), 90) * (site.sees(x, y, z) ? 1 : 0.1) * Math.exp(-(((up - 7) / 14) ** 2)) * (salt ? 0.25 + wet / N : 1);
+      if (w > top) { top = w; pick = { x, z, y, ex, ez, way }; }
+    }
+    if (!pick) return;
+    const turn = (B.fly.speed / Math.hypot(reach, drawn)) * (r() < 0.5 ? -1 : 1), start = r() * 6.283;
+    for (let i = 0; i < n; i++) {
+      let along = start, beside = 0, up = 0, a = reach, rate = turn;
+      if (soar) { along += r() * 6.283; up = (r() - 0.3) * 16; a *= 0.75 + r() * 0.4; rate = Math.sign(turn) * (B.fly.speed / a); up = Math.max(up, -4); }
+      else if (how === 'line') { const k = Math.ceil(i / 2) * (i & 1 ? 1 : -1); along -= (Math.sign(turn) * Math.abs(k) * S * 1.5 + (r() - 0.5) * 0.6) / reach; beside = k * S * 1.25; up = Math.abs(k) * 0.05; }
+      else { along += (r() + r() - 1) * (how === 'dart' ? 2.6 : 1.5); beside = (r() - 0.5) * 11; up = r() * (how === 'dart' ? 8 : 6); }
+      out.push(pick.x, pick.y, pick.z, row('fly'), a, drawn * (a / reach), pick.way, rate, along, beside, up, S * (0.94 + r() * 0.12), pick.ex, pick.ez, 0, r());
+      tall.push(S * B.wing.span * 0.45);
+    }
+    this.note(s, how, pick.x, pick.y, pick.z);
+  }
+
+  /** Where one bird on the wing is now, near enough to choose how finely to draw it. */
+  private readonly spot = new THREE.Vector3();
+  private whereabouts(a: Float32Array, k: number, beast: boolean): THREE.Vector3 {
+    if (beast) return this.spot.set(a[k], 0, a[k + 1]);
+    const th = this.clock.value * a[k + 7] + a[k + 8], b = a[k + 14] === 1 ? 0 : 1;
+    return this.spot.set(a[k] + b * (Math.cos(th) * a[k + 4] + Math.cos(a[k + 6] - th) * a[k + 5]), a[k + 1], a[k + 2] + b * (Math.sin(th) * a[k + 4] + Math.sin(a[k + 6] - th) * a[k + 5]));
+  }
+
+  get triangles(): number { return this.plans.reduce((s, p) => s + p.fine.count * p.fine.triangles + p.plain.count * p.plain.triangles, 0); }
+
+  update(camera: THREE.PerspectiveCamera, force = false): void {
+    if (!this.plans.length) return;
+    const t = this.held ?? (performance.now() - this.began) / 1000, e = camera.position, l = this.last;
+    this.clock.value = t;
+    if (!force && Math.abs(t - l.t) < 0.4 && Math.abs(e.x - l.x) + Math.abs(e.y - l.y) + Math.abs(e.z - l.z) < 1 && l.fov === camera.fov) return;
+    l.t = t; l.x = e.x; l.y = e.y; l.z = e.z; l.fov = camera.fov;
+    const px = innerHeight / (2 * Math.tan((camera.fov * Math.PI) / 360));
+    for (const p of this.plans) {
+      const beast = p.fine.plan === 'beast';
+      p.fine.clear(); p.plain.clear();
+      for (let i = 0; i < p.n; i++) {
+        const w = this.whereabouts(p.all, i * NUM, beast), dy = beast ? 0 : w.y - e.y;
+        p.px[i] = (p.tall[i] * px) / Math.max(1, Math.hypot(w.x - e.x, dy, w.z - e.z));
+      }
+      // the tallest on screen get the finer body, up to as many as there are of them
+      for (let q = 0; q < p.fine.most; q++) {
+        let top = p.close, at = -1;
+        for (let i = 0; i < p.n; i++) if (p.px[i] > top) { top = p.px[i]; at = i; }
+        if (at < 0) break;
+        p.fine.put(p.all, at * NUM);
+        p.px[at] = -1;
+      }
+      for (let i = 0; i < p.n; i++) if (p.px[i] > 0.8) p.plain.put(p.all, i * NUM);
+      p.fine.done(); p.plain.done();
+    }
+  }
+}

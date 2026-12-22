@@ -7,6 +7,7 @@ import { Buildings } from './facade';
 import { Trees } from './trees';
 import { Plants } from './plants';
 import { Water } from './water';
+import { Life } from './life';
 import { PhotoLayer, aim, standing } from './photo';
 import { Show } from './show';
 import { moon, sun } from './astro';
@@ -25,6 +26,7 @@ export class App {
   trees!: Trees;
   plants!: Plants;
   water!: Water;
+  life!: Life;
   photo!: PhotoLayer;
   finish!: Finish;
   show: Show | null = null;
@@ -53,7 +55,8 @@ export class App {
     [this.terrain, this.buildings, this.trees] = await Promise.all([Terrain.load(this.src, doc, layers), Buildings.load(this.src, doc, layers, this.sky), Trees.load(this.src, doc, this.sky, this.renderer)]);
     this.water = await Water.load(this.src, doc, this.sky, this.renderer);
     this.plants = await Plants.load(this.src, doc, this.sky, this.terrain, layers, this.water);
-    this.scene.add(this.terrain.group, this.buildings.group, this.trees.group, this.plants.group, this.water.group);
+    this.life = Life.load(doc, this.terrain, this.plants, this.trees, this.water);
+    this.scene.add(this.terrain.group, this.buildings.group, this.trees.group, this.plants.group, this.water.group, this.life.group);
     this.sky.set(doc.sun, doc.moon);
     await this.sky.ready();
     this.sky.bake();
@@ -190,6 +193,7 @@ export class App {
     this.trees.update(c, true);
     this.plants.update(c, true);
     this.water.update(c, true);
+    this.life.update(c, true);
   }
 
   draw(): void {
@@ -198,6 +202,7 @@ export class App {
     this.trees.update(this.camera);
     this.plants.update(this.camera);
     this.water.update(this.camera);
+    this.life.update(this.camera);
     this.photo.update(this.camera);
     this.renderer.toneMappingExposure = this.sky.exposure;
     this.pipeline.render();

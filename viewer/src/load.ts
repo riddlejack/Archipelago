@@ -41,6 +41,8 @@ export interface WorldDoc {
   buildings?: { vertices: number; triangles: number; count: number; stride: number; position: string; normal: string; uv: string; kind: string; index: string; building: string; facts: string; spans: string };
   trees?: { file: string; count: number };
   plants?: PlantsDoc;
+  /** which animals live here, and how they look (photocopy/life.py) */
+  life?: import('./life').LifeDoc;
   water?: import('./water').WaterDoc;
   look?: number | null;
   ocean: { level: number } | null;
