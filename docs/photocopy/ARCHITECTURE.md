@@ -20,6 +20,10 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `buildings.py` | every building's mesh and the two tables the shader reads: a row of 16 numbers a wall, a record of 40 a building. `roofs.py` cuts laser points into clean planes, `facades.py` holds the families of facade and which streets of the world wear them |
 | `landmarks.py` | knows a landmark from its tags, name and region and hands it to `churches.py`, `classical.py` or `towers.py`, built from `masses.py` and `ornament.py` |
 | `plants.py` | what could grow here, by climate, month and the ground's class: swards, brush, flowers, the water's edge |
+| `coast.py` | where the land stops: dry sand the satellite saw, stacks the map left out, mapped sand laid at the slope waves leave it |
+| `cliffs.py` | rock faces: given back their edge where the survey is coarse, found, then meshed in all three directions with beds, joints and overhangs |
+| `relief.py` | light and colour finer than the mesh out to 16 km; whether the rock lies in beds, and each bed's colour, read by height |
+| `life.py` | which animals live here, by region, height, climate, month and hour. Nobody saw them: the receipt says `invented` |
 | `water.py` | rivers, lakes and the sea: level, flow, depth, colour from the satellite, and what water does to its banks |
 | `bundle.py` | writes the world folder |
 | `camera.py`, `sight.py`, `solve.py` | the camera, what it should see, and lining the two up |
@@ -58,10 +62,14 @@ three's shader nodes without types: add names there when you need them.
 | `palette.ts` | how a photo's colours part between light and shade, learnt from the near ground and laid on the world's; how light a thing is stays as it is, but for the S-curve in `photo.ts` that widens the tones as far as the photo's go |
 | `glare.ts` | the sun in the lens |
 | `terrain.ts` | ground rings and their material |
+| `cliffs.ts` | the rock faces and their material: broken alike at every size, beds from a strip a few centimetres fine |
+| `relief.ts` | which way the ground faces, from pictures finer than the rings |
 | `facade.ts` | buildings: one mesh, one shader that draws windows set back in their walls, rooms behind them, doors, garages and shopfronts from the wall and building tables |
 | `trimmings.ts` | what hangs on near facades, one instanced mesh a part: `openings.ts` finds the windows the shader draws, `trimmings-lay.ts` chooses and places, `trimmings-shapes.ts` has the shapes and cut-out patterns, `signs.ts` letters the shops' names |
 | `trees.ts` | grown trees near, pictures of them far |
 | `plants.ts` | brush, flowers and reeds near the eye. `plant-grow.ts` grows them, `plant-sward.ts` is grass and stones, `plant-turf.ts` the mat under them, `plant-ground.ts` what the ground says (`freshWater` is the one place that knows where water is) |
+| `rocks.ts` | loose rock: rolls it down from the steep ground to find scree, and scatters field and shore boulders by climate. Ten broken shapes, four cuts by size on the screen, a fixed cap for each cut |
+| `life.ts` | animals: finds each a place, sixteen numbers apiece. `life-shape.ts` grows the beasts and `life-bird.ts` the birds, `life-skin.ts` moves and colours them in the shader. `life.held` stops their clock |
 | `water.ts`, `water-waves.ts` | water: one copy of the frame, seen through it and mirrored in it; swell and surf on the sea |
 | `people.ts` | the crowd: one row of numbers a person, three levels, one draw each. `person-gait.ts` bakes the walks and stances into a texture, `person-body.ts` the shapes, `person-look.ts` picks and paints what each one wears |
 | `street.ts` | life on the street, a function of time alone: `roads.ts` and `walks.ts` make graphs of the streets and pavements, `traffic.ts` and `walkers.ts` step cars and people along them |

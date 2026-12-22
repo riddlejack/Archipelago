@@ -173,34 +173,6 @@ def _strand(w, g: Grid) -> np.ndarray:
     return surface.rasterize([(f.geom, 1) for f in land if (f.props.get("class") or f.props.get("subtype")) in ("beach", "sand", "shingle") and f.geom.geom_type in ("Polygon", "MultiPolygon")], g) > 0
 
 
-def _beaches(w, ocean) -> None:
-    """A survey from space has a step of metres where a beach meets the sea, since its cells are wider than the slope.
-    Where nobody scanned it, lay the mapped sand the way waves leave it: a foreshore of about 1 in 14 and a flatter top."""
-    if ocean is None or ocean == "far":
-        return
-    done = False
-    for r in (0, 1):
-        g = w.grids[r]
-        sand, sea = _strand(w, g), surface.rasterize([(ocean, 1)], g) > 0
-        if not sand.any() or not sea.any():
-            continue
-        scan = w.data["scans"][r]
-        over = w.ground[r] + _curve(g) + w.origin_elevation
-        dl, do = ndimage.distance_transform_edt(~sea) * g.cell, ndimage.distance_transform_edt(~sand) * g.cell
-        sand &= ndimage.binary_propagation(sand & (dl < 3 * g.cell + 4), mask=sand)  # only sand that reaches the sea
-        if not sand.any():
-            continue
-        do = ndimage.distance_transform_edt(~sand) * g.cell
-        lie = np.minimum(dl * .072, 1.9 + dl * .012) + np.maximum(do - g.cell, 0) * .45
-        m = ~sea & (do < 25) & (dl < 150) & (over > lie)
-        if scan is not None:
-            m &= ~scan.measured
-        w.ground[r] = np.where(m, w.ground[r] - over + lie, w.ground[r]).astype(np.float32)
-        done |= bool(m.any())
-    if done:
-        w.note("beach", "inferred", "Overture Maps", "sand laid at the slope waves leave it; the survey's cells are wider than the beach's edge")
-
-
 def _dark(scan, lab: np.ndarray, G: np.ndarray, cell: float) -> tuple[np.ndarray, np.ndarray]:
     """Water swallows the laser, so the holes in a scan draw a river's edge to the metre on the day it was flown.
     Gives the mapped bodies moved onto those holes, and the ground with each hole at the height of its nearest bank."""
@@ -237,7 +209,6 @@ def fill(w) -> None:
     if ocean is None and cover is not None and ((cover == 80) & (np.abs(abs2) < 6)).mean() > 0.002 and w.origin_elevation < 2500:
         ocean = "far"
     n = len(w.grids)
-    _beaches(w, ocean)
     before = [a.copy() for a in w.ground]
     w.data["wet_far"] = {}  # metres to shore and depth, for the next ring in
     levels, wets, flows, seas = [None] * n, [None] * n, [None] * n, [None] * n
@@ -363,6 +334,8 @@ def fill(w) -> None:
             elif covers[r] is not None:
                 sea = (covers[r] == 80) & (G + curve + w.origin_elevation < 2.5)
             sea &= ~wet
+            if r in w.data.get("dry", {}):
+                sea &= ~w.data["dry"][r]  # beaches and stacks (coast.py)
         lev[sea] = sea_y - curve[sea]
         if not (wet | sea).any():
             levels[r], wets[r], flows[r], seas[r] = lev, wet, (fx, fz), sea

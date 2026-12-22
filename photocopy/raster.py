@@ -32,6 +32,12 @@ class Grid:
     def contains(self, x, z, margin: float = 0.0):
         return (np.abs(np.asarray(x) - self.cx) < self.half - margin) & (np.abs(np.asarray(z) - self.cz) < self.half - margin)
 
+    def window(self, g: "Grid") -> tuple[slice, slice]:
+        """The cells of this grid that a smaller one lies on, when it is laid square on them."""
+        j, i = (int(round((b - g.half - a + self.half) / self.cell)) for a, b in ((self.cz, g.cz), (self.cx, g.cx)))
+        n = int(round(2 * g.half / self.cell))
+        return slice(j, j + n), slice(i, i + n)
+
     def sample(self, a: np.ndarray, x, z, order: int = 1):
         r, c = self.rc(x, z)
         return ndimage.map_coordinates(a, [np.ravel(r), np.ravel(c)], order=order, mode="nearest").reshape(np.shape(r))

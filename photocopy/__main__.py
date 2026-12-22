@@ -91,7 +91,7 @@ def _pins(w, items: list[str], fit_size: tuple[int, int], spot: tuple[float, flo
         ray = re.fullmatch(r"skyline (\d+(?:\.\d+)?)°?", what.strip().lower())
         if ray:
             b, y0, name = float(ray[1]), float(w.height(spot[0], spot[1])[0]) + eye, what
-            F = sight.fan(w, np.array([spot[0], y0, spot[1]]), b, b + 0.1, 0.1, start=90)
+            F = sight.fan(w, np.array([spot[0], y0, spot[1]]), b, b + 0.1, 0.1, start=sight.FAR)
             r = float(F.skyline_distance()[0])
             x, y, z = spot[0] + math.sin(math.radians(b)) * r, y0 + r * math.tan(math.radians(float(F.skyline[0]))), spot[1] - math.cos(math.radians(b)) * r
         elif q and len(q) >= 2:
@@ -164,7 +164,7 @@ def _solve(w, path: Path, a):
         except Unavailable as e:
             print(f"  people not looked for: {e}")
     fit = solve.solve(w, arr, near=_depth(arr), at=at, vfov=vfov, fov_known=known, bearing=a.bearing if a.bearing is not None else s.bearing, accuracy=a.accuracy or min(max(s.accuracy_m or 8, 3), 60),
-                      eye=a.eye, sky=mask(a.sky), ignore=ignore, pins=pins, lens=a.lens)
+                      eye=a.eye, sky=mask(a.sky), ignore=ignore, pins=pins, lens=a.lens, tilt=a.tilt, roll=a.roll)
     ident = _ident(path)
     out = Path(a.out)
     Image.fromarray(solve.overlay(fit)).save(out / f"check-{ident}.jpg", quality=88)
@@ -215,14 +215,23 @@ def _solve(w, path: Path, a):
         Image.fromarray(sky.paint).save(out / d["sky"]["paint"], quality=90, method=5)
         print(f"  sky: night, aurora {100 * sky.glow:.0f}%" if night else f"  sky: {sky.kind}, {100 * sky.cover:.0f}% cloud, {100 * sky.high:.0f}% thin")
     doc = json.loads((out / "world.json").read_text())
+    low = unfold.in_the_way(up, w) if up and not a.old else None
+    if low is not None:
+        from . import build, bundle
+        print(f"  the ground near the camera comes down by up to {low.max():.1f} m, where the photo sees over it")
+        build.carve(w, low, (up["camera"].x, up["camera"].z))
+        doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
+        save(w, out)
     doc["photos"] = [p for p in doc["photos"] if p.get("id") != ident] + [d]
     seen = w.data.setdefault("seen", {})
     had = seen.pop(ident, None)
+    w.data.setdefault("seen_rock", {}).pop(ident, None)
     if up and not a.old:
         from . import dress, surface
         seen[ident] = dress.learn(w, up, pixels, who)
+        w.data.setdefault("seen_rock", {})[ident] = stone = dress.rock(w, up, pixels, who)
         t = dress.tints(seen)
-        print("  colours from the photo: " + (", ".join(k if k == "trees" else surface.NAMES[k] for k in t) or "none"))
+        print("  colours from the photo: " + (", ".join(k if k == "trees" else surface.NAMES[k] for k in t) or "none") + (", the cliffs' rock" if stone else ""))
     if had or seen.get(ident):
         from . import bundle
         bundle.repaint(w, bundle.Writer(out))
@@ -389,6 +398,8 @@ def main(argv=None):
         g.add_argument("--bearing", type=float, help="compass bearing it faced, degrees")
         g.add_argument("--f35", type=float, help="35 mm equivalent focal length")
         g.add_argument("--vfov", type=float, help="vertical field of view, degrees")
+        g.add_argument("--tilt", type=float, help="how far up it looked, degrees. With this the camera is taken as given, and nothing is worked out")
+        g.add_argument("--roll", type=float, default=0.0, help="how far it was turned clockwise, degrees; goes with --tilt")
         g.add_argument("--uncropped", type=lambda s: tuple(int(v) for v in s.split("x")), help="the frame's size before it was cropped, e.g. 5712x4284")
         g.add_argument("--eye", type=float, default=1.6, help="lens height above the ground, metres")
         g.add_argument("--accuracy", type=float, help="how far out the given spot may be, metres")
