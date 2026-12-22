@@ -9,6 +9,7 @@ colour is what the satellite saw. Nobody measured the beds, and the receipt says
 from __future__ import annotations
 
 import math
+from datetime import timezone
 
 import numpy as np
 import shapely
@@ -410,6 +411,66 @@ def fill(w) -> None:
     if out or ocean is not None:
         w.note("water", "mapped", "Overture Maps", "outlines; levels follow the terrain")
         w.note("water depth and flow", "inferred", "", "beds carry on the slope of the banks; rivers run downhill between them")
+    _frozen(w)
+
+
+def _open_water(w, r: int):
+    """The ring's water that is not ice."""
+    both, ice = w.data["wet"].get(r), w.data["ice"][r]
+    if both is None or ice is None:
+        return both
+    both = both & ~ice
+    return both if both.any() else None
+
+
+def _frozen(w) -> None:
+    """Which water is ice: what the satellite saw white in a month that can freeze, or, where it saw nothing, what a hard winter
+    would close. Sets each body's `ice`, the share of it under snow, and a mask for each ring."""
+    n, wet = len(w.grids), w.data["wet"]
+    w.data["ice"], w.data["sea_ice"] = [None] * n, None
+    cold = float(surface.warmth(w.frame.lat, w.when.month, w.origin_elevation))
+    if cold >= 7 or not wet:
+        return
+    hard = max(cold, float(surface.warmth(w.frame.lat, w.when.month - 1, w.origin_elevation)))
+
+    def share(r, m):
+        s = w.data["sats"][r]
+        core = ndimage.binary_erosion(m, iterations=2)
+        m = core if core.sum() > 30 else m
+        if s is None or s.shape[0] != m.shape[0]:
+            return .8 if hard < -14 else None
+        v = np.median(s[m], 0)
+        return float(np.clip((v.min() - .06) / .24, .25, .97)) if v.min() > .15 and np.ptp(v) < .12 else None
+
+    names = []
+    for r in (0, 1, 2):
+        if wet.get(r) is None:
+            continue
+        g, out = w.grids[r], np.zeros((w.grids[r].n,) * 2, bool)
+        lab = surface.rasterize([(q["poly"], i + 1) for i, q in enumerate(w.data["water"])], g, np.int32)
+        lab = np.where(w.data["water_wet"][r], lab, 0)
+        lab = np.where(w.data["water_wet"][r] & (lab == 0), _spread(lab, lab > 0), lab)
+        for i, box in enumerate(ndimage.find_objects(lab)):
+            q = w.data["water"][i] if box else None
+            if q is None:
+                continue
+            m = np.zeros_like(out)
+            m[box] = lab[box] == i + 1
+            if "ice" not in q:
+                q["ice"] = share(r, m) if m.sum() >= 12 else None
+                if q["ice"] is not None and q["name"]:
+                    names.append(q["name"])
+            if q["ice"] is not None:
+                out |= m
+        sea = w.data["water_sea"][r]
+        if sea is not None and sea.sum() > 100:
+            s = share(r, sea)
+            if s is not None:
+                out |= sea
+                w.data["sea_ice"] = s
+        w.data["ice"][r] = out if out.any() else None
+    if any(q.get("ice") is not None for q in w.data["water"]) or w.data["sea_ice"] is not None:
+        w.note("ice", "surveyed", "Sentinel-2", ("frozen in this month's pictures: " + ", ".join(dict.fromkeys(names[:4]))) if names else "water that is white in this month's pictures")
 
 
 def fall_ok(h: np.ndarray) -> bool:
@@ -437,10 +498,10 @@ def _run_open(m, G, cell, head, keep):
 
 def banks(w, r: int, k: np.ndarray) -> np.ndarray:
     """What running water and the sea leave beside them: bare bars and shingle where the photograph from above shows no green."""
-    if r > 1 or w.data["water_wet"][r] is None or not (w.data["wet"].get(r) is not None):
+    if r > 1 or w.data["water_wet"][r] is None or _open_water(w, r) is None:
         return k
     g = w.grids[r]
-    both, lev = w.data["wet"][r], w.data["water_level"][r]
+    both, lev = _open_water(w, r), w.data["water_level"][r]
     dist = ndimage.distance_transform_edt(~both) * g.cell
     over = w.ground[r] - _spread(lev, both)
     fx, fz = w.data["water_flow"][r]
@@ -475,7 +536,7 @@ def banks(w, r: int, k: np.ndarray) -> np.ndarray:
 
 def lush(w, r: int, k: np.ndarray, c: np.ndarray) -> np.ndarray:
     """Grass that a river waters stays green when the ground round it has gone to straw; ten-metre pixels blur the two together."""
-    both = w.data["wet"].get(r)
+    both = _open_water(w, r)
     if both is None or r > 1:
         return c
     g = w.grids[r]
@@ -500,7 +561,9 @@ def canopy(w, r: int, c: np.ndarray) -> np.ndarray:
     cov = w.data["covers"][r]
     if cov is None or r == 0 or cov.shape != c.shape[:2]:
         return c
-    m = ndimage.gaussian_filter((cov == 10).astype(np.float32), .7)[..., None]
+    seen = (w.data.get("canopy") or [None] * 3)[r] if r < 3 else None
+    woods = (cov == 10).astype(np.float32) if seen is None else np.clip(seen.cover * 1.25, 0, 1) * ~np.isin(cov, (70, 80))
+    m = ndimage.gaussian_filter(woods.astype(np.float32), .7)[..., None]
     rng = np.random.default_rng(r)
     n = 1 + .22 * np.clip(rng.standard_normal(cov.shape), -1.5, 1.5)[..., None]
     dark = np.clip(c, .006, .085) * .30 + np.array([.024, .036, .013]) * .70
@@ -530,7 +593,7 @@ def _bed(w, r: int, c: np.ndarray, both: np.ndarray) -> np.ndarray:
 def damp(w, r: int, k: np.ndarray, c: np.ndarray) -> np.ndarray:
     """What water does to the ground's colour: green by rivers, dark where it is wet, and a bed under it."""
     c = lush(w, r, k, canopy(w, r, c))
-    both = w.data["wet"].get(r)
+    both = _open_water(w, r)
     if both is None or r > 1:
         return c
     g = w.grids[r]
@@ -584,12 +647,34 @@ def _seen(w, r: int, m: np.ndarray, part=(slice(None), slice(None))):
     return np.percentile(v, 35, axis=0) if len(v) >= 6 else None
 
 
-CLEAR = dict(sea=(.006, .022, .040), lake=(.012, .034, .034), river=(.026, .046, .042))
+CLEAR = dict(sea=(.006, .022, .040), lake=(.012, .034, .034), river=(.018, .042, .050))
 
 
 def _wind(w) -> tuple[float, float]:
     a = w.data.get("weather") or {}
     return float(a.get("wind_speed_10m") or 3.5), float(a.get("wind_direction_10m") or 240)
+
+
+def _air(w, poly) -> float:
+    """How much of the wind gets down to a lake, as a share of its length: hills keep it off, and where nobody measured it, the
+    air over inland water is still from evening until the sun has warmed the slopes."""
+    g, p = w.grids[2], poly.representative_point()
+    z = w.ground[2]
+    y = float(g.sample(z, np.array([p.x]), np.array([p.y]))[0])
+    t = np.arange(1, 90) * g.cell * 1.5
+    out = []
+    for a in np.radians(np.arange(0, 360, 15)):
+        h = g.sample(z, p.x + np.cos(a) * t, p.y + np.sin(a) * t)
+        out.append(max(0.0, float(((h - y) / t).max())))
+    calm = 1 / (1 + (float(np.mean(out)) / .3) ** 2)
+    U = (w.data.get("weather") or {}).get("wind_speed_10m")
+    if U is not None:
+        hour = float(np.clip((float(U) - .4) / 2.6, 0, 1)) ** 2
+    else:
+        t = w.when.astimezone(timezone.utc)
+        sun = (t.hour + t.minute / 60 + w.frame.lon / 15) % 24
+        hour = float(np.interp(sun, [0, 8, 11, 15, 18.5, 20.5, 24], [.05, .05, .5, 1, .5, .05, .05]))
+    return max(calm * hour, 2e-4) ** 2
 
 
 def _open_sea(w) -> dict:
@@ -779,11 +864,11 @@ def pack(w, out) -> dict | None:
     for i, q in enumerate(bodies):
         if "level" not in q:
             continue  # smaller than a cell
-        groups.setdefault("runs" if q["runs"] else f"{i}", []).append(q)
+        groups.setdefault(("runs" if q["runs"] else f"{i}") + ("" if q.get("ice") is None else " ice"), []).append(q)
     order = sorted(groups.items(), key=lambda t: -sum(q["poly"].area for q in t[1]))[:200]
     U10, _ = _wind(w)
     for key, qs in order:
-        runs, laid = key == "runs", False
+        runs, laid = key.startswith("runs"), False
         level = None if runs else qs[0]["level"]
         colour = None
         for r in (0, 1, 2):
@@ -825,7 +910,9 @@ def pack(w, out) -> dict | None:
         back, takes = optics(colour if colour is not None else clear)
         area = sum(q["poly"].area for q in qs)
         meta.append(dict(name=max(qs, key=lambda q: q["poly"].area)["name"], kind="river" if runs else qs[0]["kind"], level=None if level is None else round(level, 2), area=round(area),
-                         back=back, takes=takes, fetch=round(min(math.sqrt(area) / 1000, 12), 3)))
+                         back=back, takes=takes, fetch=round(min(math.sqrt(area) / 1000, 12) * (1 if runs else _air(w, qs[0]["poly"])), 4)))
+        if qs[0].get("ice") is not None:
+            meta[-1]["ice"] = round(qs[0]["ice"], 2)
         if len(meta) >= 250:
             break
     doc: dict = dict(bodies=meta, wind=round(U10, 1))
@@ -844,6 +931,8 @@ def pack(w, out) -> dict | None:
         back, takes = optics(c if c is not None else CLEAR["sea"])
         doc["sea"] = dict(level=round(-w.origin_elevation, 2), back=back, takes=takes, **_open_sea(w))
         doc["sea"]["surf"] = waves(w, doc["sea"], out)
+        if w.data.get("sea_ice") is not None:
+            doc["sea"]["ice"] = round(w.data["sea_ice"], 2)
     # one map a ring: flow east, flow south (128 is still), metres in from the shore, and how it breaks (rapids) or how open it lies (sea)
     maps = []
     for r, g in enumerate(w.grids):

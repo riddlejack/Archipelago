@@ -11,6 +11,7 @@ import type { Source, WorldDoc } from './load';
 import { noiseTexture } from './noise';
 import { metres } from './photo';
 import type { Sky } from './sky';
+import { iceMaterial } from './water-ice';
 import { FarShore, RIPPLE_HEIGHT, laceTile, rippleTile } from './water-waves';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -23,16 +24,16 @@ const CREST = 1 / RIPPLE_HEIGHT;
 const MW = 512, MH = 160, SWELLS = 6, G = 9.81;
 
 export interface WaterDoc {
-  bodies: { name: string | null; kind: string; level: number | null; area: number; back: number[]; takes: number[]; fetch: number }[];
+  bodies: { name: string | null; kind: string; level: number | null; area: number; back: number[]; takes: number[]; fetch: number; /** frozen over, and the share of the ice under snow */ ice?: number }[];
   wind: number;
   position?: string; index?: string; body?: string;
-  sea?: { level: number; back: number[]; takes: number[]; fetch: number; toward: number; swell: number; period?: number; surf?: (Surf | null)[] | null };
+  sea?: { level: number; back: number[]; takes: number[]; fetch: number; toward: number; swell: number; period?: number; surf?: (Surf | null)[] | null; ice?: number };
   maps: ({ file: string; n: number } | null)[];
   reach: number;
 }
 
 interface Surf { file: string; n: number; waves: number; fine: number; deep: number }
-interface Kind { sea: boolean; back: N; takes: N; fetch: N; runs: N }
+interface Kind { sea: boolean; back: N; takes: N; fetch: N; runs: N; ice?: N }
 
 export class Water {
   readonly group = new THREE.Group();
@@ -112,7 +113,7 @@ export class Water {
       const P = new Float32Array(p), who = new Uint8Array(b), n = P.length / 3, back = new Float32Array(n * 4), takes = new Float32Array(n * 4);
       for (let v = 0; v < n; v++) {
         const q = d.bodies[who[v]];
-        back.set([...q.back, q.fetch], v * 4);
+        back.set([...q.back, q.ice ?? q.fetch], v * 4);
         takes.set([...q.takes, q.level === null ? 1 : 0], v * 4);
       }
       for (let v = 0, k = Math.max(1, Math.floor(n / 1500)); v < n; v += k) if (d.bodies[who[v]].area > 4000) w.shores.push(P[v * 3], P[v * 3 + 2], P[v * 3 + 1]);
@@ -120,15 +121,23 @@ export class Water {
       g.setAttribute('position', new THREE.BufferAttribute(P, 3));
       g.setAttribute('back', new THREE.BufferAttribute(back, 4));
       g.setAttribute('takes', new THREE.BufferAttribute(takes, 4));
-      g.setIndex(new THREE.BufferAttribute(new Uint32Array(i), 1));
+      // what is frozen is drawn apart from what still moves
+      const all = new Uint32Array(i), solid = (k: number) => d.bodies[who[all[k]]].ice !== undefined;
+      const some = (ice: boolean) => { const o: number[] = []; for (let k = 0; k < all.length; k += 3) if (solid(k) === ice) o.push(all[k], all[k + 1], all[k + 2]); return new THREE.BufferAttribute(new Uint32Array(o), 1); };
       const A = varying(attribute('back', 'vec4')) as N, B = varying(attribute('takes', 'vec4')) as N;
-      w.add(g, { sea: false, back: A.xyz, takes: B.xyz, fetch: A.w, runs: B.w });
+      for (const ice of [false, true]) {
+        const idx = some(ice);
+        if (!idx.count) continue;
+        const part = ice ? g.clone() : g;
+        part.setIndex(idx);
+        w.add(part, { sea: false, back: A.xyz, takes: B.xyz, fetch: A.w, runs: B.w, ice: ice ? A.w : undefined });
+      }
     }
     if (d.sea) {
       w.swell(d.sea, d.wind);
       const parts = await Promise.all((d.sea.surf ?? []).map((m) => (m ? src.bin(m.file) : null)));
       (d.sea.surf ?? []).forEach((m, i) => w.surfs.push(m ? { t: swellMap(new Uint8Array(parts[i]!), m), waves: m.waves, cx: doc.rings[i].cx, cz: doc.rings[i].cz, half: doc.rings[i].half } : null));
-      w.seaMesh = w.add(disc(), { sea: true, back: vec3(...d.sea.back), takes: vec3(...d.sea.takes), fetch: float(Math.min(d.sea.fetch, 200)), runs: float(0) });
+      w.seaMesh = w.add(disc(), { sea: true, back: vec3(...d.sea.back), takes: vec3(...d.sea.takes), fetch: float(Math.min(d.sea.fetch, 200)), runs: float(0), ice: d.sea.ice === undefined ? undefined : float(d.sea.ice) });
     }
     w.blow(d.wind);
     // the far land's image can come after the world has opened
@@ -137,17 +146,24 @@ export class Water {
   }
 
   private add(g: THREE.BufferGeometry, k: Kind): THREE.Mesh {
-    const full = this.material(k), plain = new THREE.MeshBasicNodeMaterial();
+    const full = k.ice ? this.ice(k) : this.material(k), plain = new THREE.MeshBasicNodeMaterial();
     if (k.sea) plain.positionNode = this.seaAt(false).at;
     plain.colorNode = vec4(k.back, 1);
     const cut = this.near(positionWorld.xz);
     plain.maskNode = cut.b.greaterThan(0.002);
     const mesh = new THREE.Mesh(g, full);
     mesh.frustumCulled = !k.sea;
-    mesh.renderOrder = 5;
+    mesh.renderOrder = k.ice ? 0 : 5;
+    mesh.receiveShadow = !!k.ice;
     this.meshes.push({ mesh, full, plain });
     this.group.add(mesh);
     return mesh;
+  }
+
+  private ice(k: Kind): THREE.Material {
+    const v = this.sky.wind.value as THREE.Vector2, m = iceMaterial((xz) => this.near(xz).b, k.ice, Math.atan2(v.y, v.x)) as THREE.MeshStandardNodeMaterial;
+    if (k.sea) m.positionNode = this.seaAt(false).at;
+    return m;
   }
 
   private blow(speed: number): void {
@@ -325,7 +341,7 @@ export class Water {
       const seen = (s: N) => { const c = sa.add(run.mul(s)).toVar(); return { at: vec2(c.x.mul(0.5).add(0.5), float(0.5).sub(c.y.mul(0.5))), z: mix(za, zb, s).div(mix(ka, kb, s)) }; };
       const last = float(0).toVar();
       Loop({ start: int(0), end: int(STEPS), type: 'int' }, ({ i }: N) => {
-        const f = float(i).add(j).add(0.2).div(STEPS), s = f.mul(f.mul(0.6).add(0.4)).mul(s1).toVar(), q = seen(s);
+        const f = float(i).add(j).add(0.2).div(STEPS - 0.8).min(1), s = f.mul(f.mul(0.6).add(0.4)).mul(s1).toVar(), q = seen(s);
         If(q.z.greaterThan(this.viewZ(q.at)), () => {
           // close in on where the ray went behind it
           const lo = last.toVar(), hi = s.toVar();
@@ -386,7 +402,7 @@ export class Water {
           for (const [size, turn, a] of [[6.1, 0.4, 0.8], [2.3, 2.2, 0.8], [0.83, 4.1, 0.65]]) put(this.chop(P.xz, size, turn, d, quick.mul(a).mul(w)));
         }
         // still water takes what the wind gives it over its own length
-        const F = max(K.fetch, 0.02), blow = clamp(F.mul(3), 0, 1).sqrt().mul(oneMinus(K.runs).mul(0.85).add(0.15)).mul(smoothstep(0.2, 9, shore).mul(0.75).add(0.25)).mul(gust).toVar();
+        const F = max(K.fetch, 0.0001), blow = clamp(F.mul(3), 0, 1).sqrt().mul(oneMinus(K.runs).mul(0.85).add(0.15)).mul(smoothstep(0.2, 9, shore).mul(0.75).add(0.25)).mul(gust).toVar();
         const s = sqrt(U.mul(0.0021).add(0.0004)).mul(blow).toVar();
         put(this.chop(P.xz.add(bend), 9.7, dir + 0.2, W.mul(this.clock).mul(1.25), s.mul(clamp(F.mul(0.8), 0, 0.8))));
         put(this.chop(P.xz.sub(bend.mul(0.6)), 3.1, dir - 0.35, W.mul(this.clock).mul(0.71), s.mul(0.8)));

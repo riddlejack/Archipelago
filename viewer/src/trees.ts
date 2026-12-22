@@ -88,6 +88,7 @@ export class Trees {
   /** the species as they stand this month */
   private sorts: Species[] = SPECIES;
   private autumn = 0;
+  private fresh = 0;
   private readonly levels: Batch[] = [];
   private readonly casts: Batch[] = [];
   private far!: Batch; // close enough to throw a shadow that shows
@@ -120,6 +121,7 @@ export class Trees {
   private month(doc: WorldDoc): void {
     const t = new Date(doc.time.utc), day = (t.getTime() - Date.UTC(t.getUTCFullYear(), 0, 1)) / 864e5, s = season(doc.anchor.lat, doc.anchor.elevation, day);
     this.autumn = s.autumn;
+    this.fresh = s.fresh;
     if (s.bare > 0.5) this.sorts = SPECIES.map((sp) => (turning(sp.id, 0) ? bared(sp) : sp));
   }
 
@@ -141,6 +143,9 @@ export class Trees {
       const bare = sp !== SPECIES[sp.id], gold = this.autumn > 0 && !bare ? turning(sp.id, rnd()) : null, far = gold ? Math.min(1, this.autumn * (0.5 + 0.9 * rnd())) : 0;
       for (let c = 0; c < 3; c++) d[k + 8 + c] = bare ? sp.leaf[c] * (0.8 + 0.4 * light) * 0.80 : (sp.leaf[c] * 0.83 + grey * 0.17) * 0.80 * Math.min(1.5, Math.max(0.65, rec.rgb[i * 3 + c] / usual[c])) ** 0.5 * light * (1 + warm * [1, 0.15, -0.6][c]);
       if (gold) for (let c = 0; c < 3; c++) d[k + 8 + c] += (gold[c] * light * 0.72 - d[k + 8 + c]) * far;
+      // new leaves are thin and yellow, and no two trees are as far along
+      const young = !bare && this.fresh > 0 && turning(sp.id, 0) ? this.fresh * (0.35 + 0.65 * rnd()) : 0;
+      if (young) for (let c = 0; c < 3; c++) d[k + 8 + c] *= 1 + young * [2.0, 1.15, 0.1][c];
       d[k + 11] = rec.grove[i] ? 0.8 : crowd[i];
       f[j * 3] = sp.cards; f[j * 3 + 1] = size(h, r); f[j * 3 + 2] = stays(h);
     }

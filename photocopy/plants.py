@@ -29,7 +29,7 @@ SWARD = {
     MOWN:   (.085, 1.0, 11.0, .05, .80, .00, .06, 0),
 }
 
-DARK, OLIVE, SILVER, GREEN = (.038, .058, .019), (.058, .068, .024), (.140, .153, .088), (.045, .080, .020)
+DARK, OLIVE, SILVER, GREEN = (.038, .058, .019), (.058, .068, .024), (.128, .142, .100), (.045, .080, .020)
 
 
 def bush(form, leaf, h, per, wide=1.0, bloom=None, wet=None, slope=46):
@@ -60,9 +60,13 @@ BLOOMS = {
 WILLOW = bush("shrub", (.046, .072, .024), (.7, 1.9), {GRASS: .05, SCRUB: .05, GRAVEL: .012}, wet=(.8, 16))
 FERN = bush("fern", GREEN, (.35, .75), {FOREST: .30}, 1.0)
 BUSHES = {
-    "steppe": [bush("sage", SILVER, (.35, 1.40), {SCRUB: .24, GRASS: .022, SOIL: .06, ROCK: .02}, 1.0), WILLOW,
+    "steppe": [bush("sage", SILVER, (.35, 1.25), {SCRUB: .34, GRASS: .10, SOIL: .06, ROCK: .02}, 1.0), WILLOW,
                bush("cushion", (.095, .088, .046), (.22, .42), {SCRUB: .10, SOIL: .06, GRASS: .012})],
-    "mediterranean": [bush("shrub", DARK, (.6, 1.6), {SCRUB: .13, ROCK: .04, FOREST: .05, SOIL: .02}), bush("cushion", (.075, .086, .046), (.30, .75), {SCRUB: .26, ROCK: .08, SOIL: .03, GRASS: .01})],
+    "mediterranean": [bush("shrub", DARK, (.6, 1.9), {SCRUB: .16, ROCK: .10, FOREST: .05, SOIL: .04, GRASS: .02}, 1.25, slope=52),
+                      bush("cushion", (.075, .086, .046), (.30, .80), {SCRUB: .30, ROCK: .20, SOIL: .10, GRASS: .04}, 1.2, slope=52)],
+    # wind and salt keep an open southern shore to the knee: daisy bush, coast beard-heath, cushion bush, tussock
+    "coast": [bush("cushion", (.052, .064, .030), (.25, .65), {SCRUB: .75, GRASS: .40, ROCK: .12, SOIL: .20, FOREST: .3}, 1.35), bush("cushion", (.150, .165, .120), (.25, .55), {SCRUB: .18, GRASS: .10, ROCK: .05, SOIL: .06}, 1.2),
+              bush("shrub", (.044, .062, .022), (.7, 1.6), {SCRUB: .10, GRASS: .035, FOREST: .10}, 1.3)],
     "heath": [bush("cushion", (.048, .050, .022), (.20, .45), {SCRUB: 1.0, ROCK: .10, GRASS: .015}, 1.3), bush("shrub", (.030, .056, .014), (.7, 1.5), {SCRUB: .05, FOREST: .03}), FERN],
     "temperate": [bush("shrub", (.036, .066, .016), (.6, 1.5), {SCRUB: .20, FOREST: .05, GRASS: .001}), FERN],
     "alpine": [bush("cushion", (.040, .056, .024), (.15, .40), {SCRUB: .5, GRASS: .05, ROCK: .035}, 1.5)],
@@ -85,6 +89,8 @@ def climate(lat: float, lon: float, elev: float, shares: dict) -> str:
         return "steppe" if shares.get("bare", 0) < .6 else "desert"
     if elev < 1300 and ((29 < lat < 45.5 and -10 < lon < 38) or (32 < lat < 41 and -125 < lon < -116.5) or (-38 < lat < -29 and (-74 < lon < -69 or 17 < lon < 27 or 114 < lon < 141))):
         return "mediterranean"
+    if elev < 250 and shares.get("sea", 0) > .15 and ((-45 < lat < -37 and 110 < lon < 180) or (-56 < lat < -46)):
+        return "coast"
     if a < 25:
         return "tropic"
     if a > 60 or treeline - elev < 900 and a > 42:
@@ -99,7 +105,7 @@ def describe(w) -> dict:
     lat, lon, elev = w.frame.lat, w.frame.lon, w.origin_elevation
     k, cov = w.data["classes"][0], w.data["covers"][1] if len(w.data.get("covers") or []) > 1 else None
     share = lambda v: 0.0 if cov is None else float((cov == v).mean())
-    shares = dict(bare=share(60), scrub=share(20) + share(100), grass=share(30), town=share(50))
+    shares = dict(bare=share(60), scrub=share(20) + share(100), grass=share(30), town=share(50), sea=share(80) if w.data.get("ocean") else 0.0)
     kind = climate(lat, lon, elev, shares)
     season = (w.when.month - 1 + (6 if lat < 0 and abs(lat) > 12 else 0)) % 12 + 1  # as the north would call it
 
@@ -126,6 +132,9 @@ def describe(w) -> dict:
     elif kind == "tropic":
         T[GRASS] = [.55, .85, 7.5, .45, .60, .08, .15, 0]
         T[FOREST] = [.22, .14, 8.0, .60, .80, .00, .15, 0]
+    elif kind == "coast":
+        T[GRASS] = [.30, .55, 3.0, .80, .50, .10, .35, 0]
+        T[SCRUB] = [.28, .35, 2.8, .85, .50, .10, .40, 0]
     elif kind == "heath":
         T[SCRUB] = [.30, .30, 2.8, .80, .45, .10, .55, 0]
     if shares["town"] > .25:  # between houses grass is cut unless the map says meadow

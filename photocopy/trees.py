@@ -58,19 +58,20 @@ def scatter(grid: Grid, weight: np.ndarray, per_ha: float, rng, limit: int) -> n
     return np.column_stack([x, z, grid.cell**2 / p[r, c]]).astype(np.float32)
 
 
-def spread(grid: Grid, height: np.ndarray, mask: np.ndarray, rng, limit: int) -> np.ndarray:
-    """Trees for a canopy seen too coarsely to tell them apart: one or so a cell, as tall as the cell says, fewer
+def spread(grid: Grid, height: np.ndarray, mask: np.ndarray, rng, limit: int, per: float = 1) -> np.ndarray:
+    """Trees for a canopy seen too coarsely to tell them apart: `per` or so a cell, as tall as the cell says, fewer
     further out. The crown is all the canopy a record stands for; the viewer parts one too broad for its kind into several
-    trees. Rows of x, z, height, crown radius."""
+    trees. `mask`: where they stand, or the share of each cell they cover. Rows of x, z, height, crown radius."""
     x, z = grid.centres()
-    keep = np.clip(900 / np.maximum(np.hypot(x, z), 1), 0.28, 1)
-    p = np.where(mask, keep, 0)
+    d = np.hypot(x, z)
+    keep = np.clip(900 / np.maximum(d, 1), 0.28, 1) if grid.cell < 20 else np.clip(3000 / np.maximum(d, 1), 0, 1) ** 2
+    p = mask * keep * per
     p *= min(1, limit / max(p.sum(), 1))
     n = np.floor(p + rng.random(p.shape)).astype(int)
     r, c = np.nonzero(n)
     r, c = np.repeat(r, n[r, c]), np.repeat(c, n[r, c])
     h = height[r, c] * rng.uniform(0.72, 1.04, len(r))
-    out = np.column_stack([x[r, c] + (rng.random(len(r)) - 0.5) * grid.cell, z[r, c] + (rng.random(len(r)) - 0.5) * grid.cell, h, np.clip(np.sqrt(0.9 * grid.cell**2 / np.pi / p[r, c].clip(0.05, 1)), 1.2, WIDEST)])
+    out = np.column_stack([x[r, c] + (rng.random(len(r)) - 0.5) * grid.cell, z[r, c] + (rng.random(len(r)) - 0.5) * grid.cell, h, np.clip(np.sqrt(0.9 * grid.cell**2 * mask[r, c] / np.pi / p[r, c].clip(0.02, 1)), 1.2, WIDEST)])
     return out.astype(np.float32)
 
 

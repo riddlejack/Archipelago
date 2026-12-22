@@ -442,6 +442,62 @@ def _buildings(w: World, log):
     w.data["footprint_keys"] = [f["key"] for _, f in items]
 
 
+def _leaves(w: World, r: int) -> tuple[np.ndarray, np.ndarray]:
+    """The canopy map of a ring, made fit for trees: metres to the leaves, and the share of each cell under them. It is read from
+    pictures, so pale sand, snow and rock can pass for leaves: it has to agree with the land cover and with the ground's class."""
+    c, k, cov = w.data["canopy"][r], w.data["classes"][r], w.data["covers"][r]
+    k = k[::2, ::2] if r == 0 else k
+    h = c.top.astype(np.float32) / (np.clip(c.cover, .35, 1) if r == 2 else 1)  # a far cell's height is its mean, gaps and all
+    share = np.where(h > 2.5, c.cover, 0)
+    bare = np.isin(k, (surface.ASPHALT, surface.BED, surface.SAND, surface.PITCH) + (() if r else (surface.PAVING,)))
+    if cov is not None:
+        cell = w.grids[r].cell
+        green = ndimage.binary_dilation(np.isin(cov, (10, 20, 95)), iterations=max(1, int(round(12 / cell))))
+        bare |= np.isin(cov, (70, 80)) | (np.isin(cov, (60, 100)) & ~green)
+        # farther than that from any wood, only what is clearly a tree
+        share = np.where(green | (cov == 50) | (h > 4), share, 0)
+    return h, np.where(bare, 0, share)
+
+
+def _maquis(w: World, built: list, fl: dict, rng) -> np.ndarray:
+    """The evergreen scrub of hot dry coasts, which stands on bare rock and which the canopy map is too coarse to see. Rows of x, z, height, crown, kind."""
+    if fl["low"] != "dry" or w.place.get("cc") not in trees.MEDITERRANEAN | {"CL", "ZA"}:
+        return np.zeros((0, 5), np.float32)
+    out = []
+    for r, g, per_ha, lim in ((0, w.grids[0], 1200, 45000), (1, w.grids[1], 700, 60000)):
+        cov = w.data["covers"][r]
+        if w.data["scans"][r] is not None or cov is None:
+            continue
+        x, z = g.centres()
+        k = w.data["classes"][r][::2, ::2] if r == 0 else w.data["classes"][r]
+        gy, gx = np.gradient(w.ground[r], g.cell)
+        fall = np.hypot(gx, gy)
+        wt = np.select([cov == 20, np.isin(k, (surface.ROCK, surface.SCRUB)), np.isin(cov, (10, 30, 60)) & np.isin(k, (surface.GRASS, surface.SOIL, surface.FOREST))], [1.0, .75, .35], 0.0)
+        full = wt.copy()
+        wt = np.where(built[r] | np.isin(k, (surface.ASPHALT, surface.PAVING, surface.BED, surface.SAND, surface.PITCH, surface.FIELD, surface.SNOW)), 0, wt)
+        # it roots in the hollows and gives up where the rock is sheer
+        hollow = ndimage.gaussian_filter(w.ground[r], 14 / g.cell) - w.ground[r]
+        wt = wt * np.clip((1.9 - fall) / .8, 0, 1) * np.clip(.7 + .35 * hollow, .25, 1.4)
+        sat = w.data["sats"][r]
+        if sat is not None and (wt > 0).sum() > 500:
+            q = (sat[..., 1] - sat[..., 0]) / np.maximum(sat[..., 1] + sat[..., 0], 1e-3) - 1.2 * sat.mean(-1)
+            a, b = np.percentile(q[wt > 0], [20, 85])
+            wt = wt * np.clip(.25 + 1.5 * (q - a) / max(b - a, 1e-4), .2, 1.9)
+        clumps = trees._patches(x.ravel(), z.ravel(), 1, np.random.default_rng(5)).reshape(x.shape)
+        wt = wt * np.clip(.55 + .9 * clumps, .08, 1.6)
+        wt = np.clip(wt * full.sum() / max(wt.sum(), 1), 0, 2.2)  # that says where; how much there is stays as it was
+        if r:
+            d = np.hypot(x, z)
+            wt = np.where(w.grids[0].contains(x, z) | (d > 2600), 0, wt * np.clip(900 / np.maximum(d, 1), .3, 1))
+        P = trees.scatter(g, wt, per_ha, rng, lim)
+        P = P[np.hypot(P[:, 0], P[:, 1]) > 5]
+        if len(P):
+            k = rng.choice([trees.SHRUB, trees.OLIVE], len(P), p=[.95, .05])
+            h = np.where(k == trees.OLIVE, rng.uniform(2, 3.4, len(P)), .7 + 1.7 * rng.random(len(P)) ** 2)
+            out.append(np.column_stack([P[:, :2], h, np.maximum(h * rng.uniform(.6, 1, len(P)), .7), k]))
+    return np.vstack(out).astype(np.float32) if out else np.zeros((0, 5), np.float32)
+
+
 def _trees(w: World):
     rng = np.random.default_rng(7)
     g0, g1 = w.grids[0], w.grids[1]
@@ -510,12 +566,47 @@ def _trees(w: World):
             k = kinds(xy, None, g0, 0)
             out.append(np.column_stack([xy, *trees.full_size(k, fl, rng), k]))
             w.note("street trees", "mapped", "Overture Maps", f"{len(xy):,}; species and heights are inferred")
+    # woods beyond the scan, as tall as the canopy map says
+    seen, leaves = 0, w.data.get("canopy") or [None] * 3
+    faces = w.data.get("cliff") or [None] * 3
+    for r, g in enumerate(w.grids[:3]):
+        if leaves[r] is None or (r < 2 and scans[r] is not None):
+            continue
+        h, share = _leaves(w, r)
+        if r < 2:
+            share = np.where(built[r], 0, share)
+        if faces[r] is not None:
+            share = np.where(faces[r], 0, share)
+        if r:
+            share = np.where(w.grids[r - 1].contains(*g.centres()), 0, share)
+        if r == 0:
+            T = trees.from_canopy(g, h, share > 0, 2.6)
+        else:
+            if r == 2:
+                share = np.where(np.hypot(*g.centres()) > 10000, 0, share)
+            T = trees.spread(g, h, share, rng, (0, 100000, 130000)[r], (0, 1, 2)[r])
+        if not len(T):
+            continue
+        k = kinds(T, w.data["sats"][r], g, 1)
+        if r == 0:
+            T, k = trees.several(T, k, g, h, rng)
+            more = trees.gaps(T, g, h, share > 0, rng)
+            if len(more):
+                T, k = np.vstack([T, more]), np.concatenate([k, kinds(more, w.data["sats"][r], g, 1)])
+        out.append(np.column_stack([T, k]))
+        seen += len(T)
+    if seen:
+        w.note("woodland", "surveyed", canopy.CREDIT[0], f"{seen:,} trees where the canopy map has them, as tall as it says; species is inferred")
+    low = _maquis(w, built, fl, rng)
+    if len(low):
+        out.append(low)
+        w.note("scrub", "inferred", "", f"{len(low):,} bushes taller than a person's waist, thicker where the satellite saw darker, greener ground")
     # woods beyond the scan, from land cover
     invented = 0
     fine = w.data["fine"]
     k0 = w.data["classes"][0]
     for r, g, per_ha, lim in ((0, g0, 230, 30000), (1, g1, 230, 115000), (2, w.grids[2], 230, 60000)):
-        if r < 2 and scans[r] is not None:
+        if r < 2 and scans[r] is not None or leaves[r] is not None:
             continue
         c = covers[r]
         if c is None:

@@ -364,13 +364,13 @@ export const turning = (id: number, k: number): Rgb | null => { const t = TURNS[
 /** The same kind with its leaves down: a haze of twigs, grey-brown, that lets most of the sky through. */
 export const bared = (sp: Species): Species => ({ ...sp, cell: CELL.bare, leaf: sp.id === 12 ? [0.185, 0.130, 0.080] : [0.165, 0.145, 0.125], through: 0.04, gloss: 0.12, size: sp.size * 1.25, wide: sp.wide * 1.2, cards: Math.round(sp.cards * 0.30) });
 /**
- * How far leaves have turned and whether they are down, 0 to 1 each. Spring comes four days later and autumn's colour under
+ * How far leaves have turned, whether they are down, and how new they are, 0 to 1 each. Spring comes two days later and autumn's colour under
  * two days sooner for every degree toward the pole, and 125 m up the hill counts as a degree.
  */
-export function season(lat: number, elevation: number, day: number): { autumn: number; bare: number } {
+export function season(lat: number, elevation: number, day: number): { autumn: number; bare: number; fresh: number } {
   const a = Math.abs(lat) + Math.max(0, elevation) / 125, d = (((lat < 0 ? day + 182.5 : day) % 365) + 365) % 365;
-  if (a < 28) return { autumn: 0, bare: 0 };
-  const peak = 314 - 1.7 * (a - 35), leafing = 84 + 3 * (a - 35), ramp = (x: number, s: number, e: number) => Math.min(1, Math.max(0, (x - s) / (e - s)));
-  return { autumn: d > 200 ? ramp(d, peak - 22, peak + 4) : 0, bare: d > 200 ? ramp(d, peak + 8, peak + 22) : 1 - ramp(d, leafing - 12, leafing + 6) };
+  if (a < 28) return { autumn: 0, bare: 0, fresh: 0 };
+  const peak = 314 - 1.7 * (a - 35), leafing = 84 + 2 * (a - 35), ramp = (x: number, s: number, e: number) => Math.min(1, Math.max(0, (x - s) / (e - s)));
+  return { autumn: d > 200 ? ramp(d, peak - 22, peak + 4) : 0, bare: d > 200 ? ramp(d, peak + 8, peak + 22) : 1 - ramp(d, leafing - 12, leafing + 6), fresh: d > 200 ? 0 : 1 - ramp(d, leafing + 12, leafing + 45) };
 }
 const parents: { p: V3; d: V3; limb: number; k: number; run: number }[] = [];
