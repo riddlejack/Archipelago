@@ -149,8 +149,10 @@ export class Clouds {
   /** What the photo saw where a place in the cloud stood when it was taken: how much cloud, how bright, how sure. */
   private saw(p: N, h: N): N {
     const q = this.lens.mul(vec4(p.x, h.add(this.floor).sub(dot(p, p).div(2 * EARTH)), p.y, 0)).toVar(), at = q.xy.div(max(q.w, 1e-3)).toVar();
-    const rim = max(abs(at.x), abs(at.y)), s = this.photo.sample(vec2(at.x.mul(0.5).add(0.5), float(0.5).sub(at.y.mul(0.5)))).level(0).toVar();
-    return vec3(s.r, s.b, s.g.mul(smoothstep(1.0, 0.86, rim)).mul(select(q.w.greaterThan(1e-3), 1, 0)).mul(this.has));
+    // past its edges the picture goes on mirrored while it fades, so there is no seam where the photo ends
+    const rim = max(abs(at.x), abs(at.y)), back = oneMinus(abs(oneMinus(abs(at)))).mul(sign(at));
+    const s = this.photo.sample(vec2(back.x.mul(0.5).add(0.5), float(0.5).sub(back.y.mul(0.5)))).level(0).toVar();
+    return vec3(s.r, s.b, s.g.mul(smoothstep(1.7, 1.02, rim)).mul(select(q.w.greaterThan(1e-3), 1, 0)).mul(this.has));
   }
 
   /** The heap a place belongs to, before anything has bitten into it: its shape from the ground plan and the height alone. */
