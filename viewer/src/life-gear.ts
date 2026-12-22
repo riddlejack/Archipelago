@@ -1,0 +1,111 @@
+// Draws what people have with them: one mesh for each kind of thing and level of detail, filled again every frame with
+// whichever are in reach. Nothing is made while it runs.
+import * as THREE from 'three/webgpu';
+import { Fn, attribute, cos, cross, faceDirection, float, floor, mix, mod, normalize, positionGeometry, positionWorld, select, sin, step, transformNormalToView, varying, vec3, vec4 } from './nodes';
+import { lampLight } from './lamplight';
+import { GEAR, type Gear, type GearName } from './life-props';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type N = any;
+
+const unpack = (h: N): N => vec3(floor(h.div(65536)), floor(mod(h.div(256), 256)), mod(h, 256)).div(255);
+
+function material(): THREE.MeshStandardNodeMaterial {
+  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
+  const at = attribute('at', 'vec4') as N, rot = attribute('rot', 'vec4') as N, more = attribute('more', 'vec4') as N, spin = attribute('spin', 'vec3') as N, stuff = varying(attribute('stuff', 'vec3')) as N;
+  const turn = (v: N): N => v.add(cross(rot.xyz, cross(rot.xyz, v).add(v.mul(rot.w))).mul(2));
+  // wheels and cranks go round by how far the thing has rolled
+  const a = spin.z.mul(more.z), c = cos(a), s = sin(a), roll = (y: N, z: N): N => vec3(0, y.mul(c).sub(z.mul(s)), y.mul(s).add(z.mul(c)));
+  m.positionNode = Fn(() => {
+    const p = vec3(positionGeometry).add(attribute('to', 'vec3').mul(more.z)).toVar(), q = roll(p.y.sub(spin.x), p.z.sub(spin.y)).toVar();
+    p.assign(select(spin.z.greaterThan(0), vec3(p.x, q.y.add(spin.x), q.z.add(spin.y)), p));
+    p.z.mulAssign(more.w);
+    return turn(p.mul(at.w)).add(at.xyz);
+  })();
+  const n = Fn(() => {
+    const v = vec3(attribute('normal', 'vec3')).toVar(), q = roll(v.y, v.z).toVar();
+    v.assign(select(spin.z.greaterThan(0), vec3(v.x, q.y, q.z), v));
+    return turn(v);
+  })();
+  m.normalNode = transformNormalToView(normalize(varying(n))).mul(faceDirection);
+  const paint = varying(attribute('paint', 'vec3')) as N, one = varying(unpack(more.x)) as N, two = varying(unpack(more.y)) as N, own = step(stuff.z, 0.5), second = step(1.5, stuff.z);
+  const dye = mix(one.mul(one), two.mul(two), second) as N, col = paint.mul(mix(dye, vec3(1), own)).toVar();
+  m.colorNode = vec4(col, 1);
+  m.roughnessNode = stuff.x;
+  m.metalnessNode = stuff.y;
+  m.emissiveNode = col.mul(float(1).sub(stuff.y)).mul(lampLight(positionWorld)).mul(0.8);
+  return m;
+}
+
+const NEAR = 160, FAR = 640;
+interface Kind { gear: Gear; near: Part; far: Part }
+interface Part { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; most: number; n: number; bufs: THREE.InstancedBufferAttribute[]; a: Float32Array; b: Float32Array; c: Float32Array }
+
+/** Everything people have. Between `begin` and `end` each thing in use is put where it is. */
+export class Things {
+  readonly group = new THREE.Group();
+  private readonly kinds = new Map<GearName, Kind>();
+  private readonly list: Kind[] = [];
+  private mat: THREE.Material | null = null;
+  private readonly eye = new THREE.Vector3();
+  private zoom = 1;
+  private readonly frustum = new THREE.Frustum();
+  private readonly m = new THREE.Matrix4();
+  private readonly ball = new THREE.Sphere();
+  count = 0;
+
+  /** Make ready to draw a kind, so that nothing has to be when it first comes into view. */
+  need(name: GearName): Kind {
+    let k = this.kinds.get(name);
+    if (k) return k;
+    this.mat ??= material();
+    const gear = GEAR[name](), part = (base: THREE.BufferGeometry, most: number): Part => {
+      const geo = new THREE.InstancedBufferGeometry();
+      geo.index = base.index;
+      for (const q of ['position', 'normal', 'paint', 'stuff', 'spin', 'to']) geo.setAttribute(q, base.getAttribute(q));
+      const bufs = ['at', 'rot', 'more'].map((q) => { const b = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute; geo.setAttribute(q, b); return b; });
+      geo.instanceCount = 0;
+      const mesh = new THREE.Mesh(geo, this.mat!);
+      mesh.name = name; mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.visible = false; mesh.castShadow = gear.cast > 0;
+      const p: Part = { mesh, geo, most, n: 0, bufs, a: bufs[0].array as Float32Array, b: bufs[1].array as Float32Array, c: bufs[2].array as Float32Array };
+      this.group.add(mesh);
+      return p;
+    };
+    this.kinds.set(name, (k = { gear, near: part(gear.near, NEAR), far: part(gear.far, FAR) }));
+    this.list.push(k);
+    return k;
+  }
+
+  begin(camera: THREE.PerspectiveCamera): void {
+    this.eye.copy(camera.position);
+    this.zoom = Math.min(3, Math.tan((25 * Math.PI) / 180) / Math.tan((camera.fov * Math.PI) / 360));
+    this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
+    for (const k of this.list) k.near.n = k.far.n = 0;
+    this.count = 0;
+  }
+
+  put(name: GearName, x: number, y: number, z: number, q: { x: number; y: number; z: number; w: number }, one = 0xffffff, two = 0xffffff, size = 1, roll = 0, stretch = 1): void {
+    const k = this.kinds.get(name) ?? this.need(name), g = k.gear, e = this.eye, d = Math.hypot(x - e.x, y - e.y, z - e.z);
+    if (d > g.reach[1] * this.zoom) return;
+    this.ball.center.set(x, y + g.mid * size, z);
+    this.ball.radius = g.r * size + 0.1;
+    // what is out of view still throws its shadow in, if it is close
+    if (!this.frustum.intersectsSphere(this.ball) && d > g.cast) return;
+    const p = d < g.reach[0] * this.zoom && k.near.n < NEAR ? k.near : k.far;
+    if (p.n >= p.most) return;
+    const o = p.n++ * 4, { a, b, c } = p;
+    a[o] = x; a[o + 1] = y; a[o + 2] = z; a[o + 3] = size;
+    b[o] = q.x; b[o + 1] = q.y; b[o + 2] = q.z; b[o + 3] = q.w;
+    c[o] = one; c[o + 1] = two; c[o + 2] = roll; c[o + 3] = stretch;
+    this.count++;
+  }
+
+  end(): void {
+    for (const k of this.list) for (const p of [k.near, k.far]) {
+      p.mesh.visible = p.n > 0;
+      p.geo.instanceCount = p.n;
+      if (!p.n) continue;
+      for (const b of p.bufs) { b.clearUpdateRanges(); b.addUpdateRange(0, p.n * 4); b.needsUpdate = true; }
+    }
+  }
+}
