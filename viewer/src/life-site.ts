@@ -15,9 +15,9 @@ export class Site {
   private readonly eyes: { x: number; z: number; dx: number; dz: number; half: number }[];
   readonly benches: Seat[];
 
-  constructor(readonly doc: WorldDoc, readonly terrain: Terrain, readonly plan: Plan, private readonly water: Water | null, trunks: [number, number][], seats: Seat[], private readonly roads: Roads | null = null, private readonly clear: (x: number, z: number, r: number) => boolean = () => true) {
+  constructor(readonly doc: WorldDoc, readonly terrain: Terrain, readonly plan: Plan, private readonly water: Water | null, trees: [x: number, z: number, r: number][], seats: Seat[], private readonly roads: Roads | null = null, private readonly clear: (x: number, z: number, r: number) => boolean = () => true) {
     this.wetMap = water?.near0 ?? null;
-    for (const [x, z] of trunks) this.take(x, z, 0.4);
+    for (const [x, z, r] of trees) this.take(x, z, r);
     this.benches = seats;
     this.eyes = doc.photos.map(({ pose: p }) => { const a = (p.yaw * Math.PI) / 180; return { x: p.position[0], z: p.position[2], dx: Math.sin(a), dz: -Math.cos(a), half: Math.atan(Math.tan((p.vfov * Math.PI) / 360) * 1.6) + 0.06 }; });
   }
@@ -26,7 +26,7 @@ export class Site {
   /** Has anything been put here already? */
   empty(x: number, z: number, r: number): boolean {
     let ok = true;
-    this.taken.near(x, z, r + 2, (t) => { if ((t.x - x) ** 2 + (t.z - z) ** 2 < (r + t.r) ** 2) ok = false; });
+    this.taken.near(x, z, r + 3, (t) => { if ((t.x - x) ** 2 + (t.z - z) ** 2 < (r + t.r) ** 2) ok = false; });
     return ok;
   }
   height(x: number, z: number): number { return this.terrain.height(x, z); }

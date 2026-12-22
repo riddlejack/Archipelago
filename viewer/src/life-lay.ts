@@ -195,7 +195,7 @@ const photo: Make = (c, cast, at, i, seed, most) => {
   const l = cast.company(seed, Math.min(4, most), {}, 0), who = l.pop()!, n = l.length;
   l.forEach((q, k) => { const [u, v] = turnBy(p[2], (k - (n - 1) / 2) * 0.5, 0); place(q, c.site, p[0] + u, p[1] + v, p[2] + Math.PI + (hash(q.seed, 655) - 0.5) * 0.25); });
   place(who, c.site, x, z, p[2]);
-  const R = roles(l, () => ['hip', 'left', 'clasped', 'wave', 'right', 'danceUp']), T = roles([who], () => ['photo', 'photo', 'photo', 'phone']);
+  const R = roles(l, () => ['hip', 'left', 'clasped', 'right', 'hip', 'left', 'wave', 'danceUp']), T = roles([who], () => ['photo', 'photo', 'photo', 'phone']);
   return party((p[0] + x) / 2, (p[1] + z) / 2, back / 2 + 1, [...l, who], (t) => { live(R, t, 6, seed); live(T, t, 12, seed + 3); });
 };
 const guard: Make = (c, cast, at, i, seed) => {

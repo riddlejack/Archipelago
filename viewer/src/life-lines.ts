@@ -262,8 +262,8 @@ class Oval {
 function swimmers(c: Ctx, spot: SpotDoc, key: number): Party[] {
   const { site } = c, area = new Area(spot.area!), cast = new Cast(c.folk.kin, { ...spot, wear: spot.wear ?? 'beach' }), out: Party[] = [];
   let n = Math.ceil(spot.n);
-  for (let i = 0, fails = 0; n > 0 && fails < 10; i++) {
-    const seed = key * 979 + i * 23 + 3, at = area.find(seed, (x, z) => site.afloat(x, z, 0.25) && site.empty(x, z, 0.8), 30);
+  for (let i = 0, fails = 0; n > 0 && fails < 25; i++) {
+    const seed = key * 979 + i * 23 + 3, at = hash(seed, 839) < 0.45 ? offshore(site, area, seed, 1.3, 30, 1.2) : area.find(seed, (x, z) => site.afloat(x, z, 0.25) && site.empty(x, z, 0.8), 30);
     if (!at) { fails++; continue; }
     const deep = site.depth(at[0], at[1]), [x, z] = at, me: Party = { x, z, r: 2, people: [], move: () => {} };
     if (deep < 1.25) {
@@ -283,19 +283,35 @@ function swimmers(c: Ctx, spot: SpotDoc, key: number): Party[] {
       const p = cast.one(seed, { child: false }), r = hash(seed, 845), oval = new Oval(x, z, (site.shore(x, z, 60)?.yaw ?? 0) + Math.PI / 2 + (hash(seed, 846) - 0.5) * 0.4, 7 + hash(seed, 847) * 9, 1.4 + hash(seed, 848) * 1.6), goes = r < 0.55 && oval.ok((u, v) => site.afloat(u, v, 1.15)), act: Doable = goes ? (r < 0.25 ? 'crawl' : 'breast') : r > 0.9 ? 'float' : 'tread', len = act === 'crawl' ? 1.9 : 1.35, v = act === 'crawl' ? 1.05 : 0.62, off = hash(seed, 849) * 90, yaw = hash(seed, 850) * TAU;
       site.take(x, z, 1.2);
       p.x = x; p.z = z; p.yaw = yaw; me.people = [p]; me.r = goes ? 16 : 1.5;
-      me.move = (t) => { const s = c.people.scale(p); if (goes) { oval.at((t + off) * v, p); p.act = act; p.over = 0; p.turn = ((t + off) * v) / (len * s); } else { steady(p, act, t); p.yaw = yaw + 0.5 * Math.sin(t * 0.13 + off); } p.y = site.top(p.x, p.z) + site.lift(p.x, p.z, t); };
+      me.move = (t) => { const s = c.people.scale(p); if (goes) { oval.at((t + off) * v, p); p.act = act; p.over = 0; p.turn = ((t + off) * v) / (len * s); } else { steady(p, act, t); p.yaw = yaw + 0.5 * Math.sin(t * 0.13 + off); } p.y = site.top(p.x, p.z) + site.lift(p.x, p.z, t) - (act === 'crawl' ? 0.09 : 0.06) * s; };
       n--;
     }
     out.push(me);
   }
   return out;
 }
+/** Somewhere in the water of an area, or out from it down the bed until it is so deep, and as far beyond as luck has it. */
+function offshore(site: Site, area: Area, seed: number, deep: number, past: number, room = 3): [number, number] | null {
+  const at = area.find(seed, (x, z) => site.wet(x, z), 30);
+  if (!at) return null;
+  let [x, z] = at, dx = 0, dz = 0, more = hash(seed, 863) * past;
+  for (let i = 0; i < 60; i++) {
+    if (site.afloat(x, z, deep) && (more -= 4) < 0) return site.empty(x, z, room) ? [x, z] : null;
+    // down the bed as it lies over some metres, and on the same way where it is flat
+    const gx = site.height(x - 9, z) - site.height(x + 9, z), gz = site.height(x, z - 9) - site.height(x, z + 9), g = Math.hypot(gx, gz) || 1, k = Math.min(1, g / 0.2);
+    dx = dx * 0.6 + (gx / g) * 0.4 * k; dz = dz * 0.6 + (gz / g) * 0.4 * k;
+    const l = Math.hypot(dx, dz); if (l < 1e-3) return null;
+    x += (dx / l) * 4; z += (dz / l) * 4;
+    if (!site.wet(x, z)) return null;
+  }
+  return null;
+}
 /** Standing up on a long board, or sitting low in a kayak. */
 function paddlers(c: Ctx, spot: SpotDoc, key: number): Party[] {
   const { site } = c, area = new Area(spot.area!), cast = new Cast(c.folk.kin, spot), out: Party[] = [];
   need(c, 'sup', 'paddle', 'kayak', 'oar');
-  for (let i = 0, n = Math.ceil(spot.n); n > 0 && i < 60; i++) {
-    const seed = key * 977 + i * 29 + 11, at = area.find(seed, (x, z) => site.afloat(x, z, 0.7) && site.empty(x, z, 3), 30);
+  for (let i = 0, n = Math.min(40, Math.ceil(spot.n)); n > 0 && i < 160; i++) {
+    const seed = key * 977 + i * 29 + 11, at = offshore(site, area, seed, 0.75, 50);
     if (!at) continue;
     const [x, z] = at, stands = hash(seed, 851) < 0.5, a = 9 + hash(seed, 852) * 26;
     let oval: Oval | null = null;
@@ -304,7 +320,7 @@ function paddlers(c: Ctx, spot: SpotDoc, key: number): Party[] {
     const p = cast.one(seed, { child: false, wear: spot.wear ?? (c.folk.air.feels > 21 ? 'beach' : 'sport') }), v = stands ? 1.0 : 1.3, off = hash(seed, 854) * 200, hue = pick(BRIGHT, hash(seed, 855)), two = pick(PALE, hash(seed, 856)), way = oval;
     site.take(x, z, 3); n--;
     const roll = new THREE.Quaternion();
-    const me: Party = { x, z, r: a + 3, people: [p], move(t) { way.at((t + off) * v, p); p.y = site.top(p.x, p.z) + site.lift(p.x, p.z, t); steady(p, stands ? 'sup' : 'kayak', t); }, show(t, H) {
+    const me: Party = { x, z, r: a + 3, people: [p], move(t) { way.at((t + off) * v, p); p.y = site.top(p.x, p.z) + site.lift(p.x, p.z, t) - 0.04; steady(p, stands ? 'sup' : 'kayak', t); }, show(t, H) {
       const s = c.people.scale(p); roll.setFromAxisAngle(FORE, 0.02 * Math.sin(t * 1.3 + off)).premultiply(H.flat(p.yaw));
       H.things.put(stands ? 'sup' : 'kayak', p.x, p.y, p.z, roll, hue, two, stands ? 1 : s);
       if (stands) { const top = H.grip(p, 0, LL), low = H.grip(p, 1), d = MM.copy(low).sub(top).normalize(); H.things.put('paddle', top.x - d.x * 0.02, top.y - d.y * 0.02, top.z - d.z * 0.02, H.aim(d, UPP.set(Math.sin(p.yaw), 0, Math.cos(p.yaw))), two, undefined, 1.08 * s); } else oar(H, p, two);
@@ -319,7 +335,7 @@ function surfers(c: Ctx, spot: SpotDoc, key: number): Party[] {
   const { site } = c, area = new Area(spot.area!), cast = new Cast(c.folk.kin, { ...spot, wear: spot.wear ?? 'beach' }), out: Party[] = [];
   need(c, 'surfboard');
   for (let i = 0, n = Math.ceil(spot.n); n > 0 && i < 80; i++) {
-    const seed = key * 971 + i * 31 + 13, at = area.find(seed, (x, z) => site.afloat(x, z, 1.4) && site.empty(x, z, 3), 30);
+    const seed = key * 971 + i * 31 + 13, at = offshore(site, area, seed, 1.4, 25);
     if (!at) continue;
     // the way in is up the bed
     const [x, z] = at, gx = site.height(x + 8, z) - site.height(x - 8, z), gz = site.height(x, z + 8) - site.height(x, z - 8), yaw = Math.hypot(gx, gz) > 0.05 ? Math.atan2(gx, gz) : 0;
@@ -334,7 +350,7 @@ function surfers(c: Ctx, spot: SpotDoc, key: number): Party[] {
         else if ((u -= go) < run / V) { act = 'surf'; d = 2.4 + u * V * ((run - 2.4) / run); next = 'prone'; over = smooth(run / V - 0.5, run / V, u); }
         else { u -= run / V; d = run; turn = smooth(0, 3, u) * Math.PI; if (u > 3) d = Math.max(0, run - (u - 3) * 1.15); }
       } else if (rides) { turn = Math.PI * (1 - smooth(0.5, 4, u)); over = 1 - smooth(0, 0.7, u); }
-      const a = yaw + slant; p.x = x + Math.sin(a) * d; p.z = z + Math.cos(a) * d; p.yaw = a + turn + (rides ? 0 : 0.4 * Math.sin(t * 0.08 + off)); p.y = site.top(p.x, p.z) + site.lift(p.x, p.z, t);
+      const a = yaw + slant; p.x = x + Math.sin(a) * d; p.z = z + Math.cos(a) * d; p.yaw = a + turn + (rides ? 0 : 0.4 * Math.sin(t * 0.08 + off)); p.y = site.top(p.x, p.z) + site.lift(p.x, p.z, t) - 0.03;
       p.act = act; p.turn = act === 'prone' ? t / 1.7 : act === 'surf' ? t / 5 : t / 10; p.next = next; p.nextTurn = 0; p.over = over;
     }, show(t, H) { lean.setFromAxisAngle(FORE, p.act === 'surf' ? 0.10 * Math.sin((t / 5) * TAU) : 0.02 * Math.sin(t + off)).premultiply(H.flat(p.yaw)); H.things.put('surfboard', p.x, p.y, p.z, lean, hue, pick(BRIGHT, hash(seed, 862)), 1); } };
     out.push(me);

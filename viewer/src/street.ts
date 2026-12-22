@@ -86,12 +86,19 @@ export class Street {
     if (s.walkers.list.length || s.walkers.standing.length) {
       s.notes.push({ part: 'people', how: 'invented', source: 'Photocopy', detail: `${s.walkers.list.reduce((n, w) => n + w.size, 0) + s.walkers.standing.length} on pavements and paths, as many as the hour and what is round them suggest` });
     }
-    const trunks: [number, number][] = [], ring = doc.rings[0];
+    const trunks: [number, number][] = [], low: [number, number, number][] = [], ring = doc.rings[0];
+    if (trees?.data) for (let i = 0; i < trees.data.length; i += 12) {
+      const [x, , z, h, crown] = trees.data.subarray(i, i + 5);
+      if (Math.abs(x - ring.cx) >= ring.half || Math.abs(z - ring.cz) >= ring.half) continue;
+      if (h > 1.5) trunks.push([x, z]);
+      // nobody stands in a bush, or with their head in a low tree
+      low.push([x, z, h < 6 ? Math.max(0.4, Math.abs(crown) * (h < 3.5 ? 0.85 : 0.5)) : 0.4]);
+    }
     if (trees?.data) for (let i = 0; i < trees.data.length; i += 12) if (trees.data[i + 3] > 1.5 && Math.abs(trees.data[i] - ring.cx) < ring.half && Math.abs(trees.data[i + 2] - ring.cz) < ring.half) trunks.push([trees.data[i], trees.data[i + 2]]);
     const f = (s.furniture = new Furniture(doc, terrain, sky, roads, walks, plan, trunks)), n = f.count;
     s.group.add(f.group);
     if (doc.folk?.spots.length && s.people) {
-      const site = new Site(doc, terrain, plan, water, trunks, f.benches, roads, (x, z, r) => f.clear(x, z, r)), l = (s.life = new Life(doc.folk, s.people, site, cc, Math.PI - (doc.sun.az * Math.PI) / 180, hour));
+      const site = new Site(doc, terrain, plan, water, low, f.benches, roads, (x, z, r) => f.clear(x, z, r)), l = (s.life = new Life(doc.folk, s.people, site, cc, Math.PI - (doc.sun.az * Math.PI) / 180, hour));
       s.group.add(l.group);
       if (l.size) s.notes.push({ part: 'people', how: 'invented', source: 'Photocopy', detail: `${l.size} at the busiest, at ${[...new Set(doc.folk.spots.map((q) => q.do))].join(', ')}: made up, where the map and the hour suggest them` });
     }

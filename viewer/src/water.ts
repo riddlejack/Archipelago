@@ -98,16 +98,27 @@ export class Water {
     }
     return y ?? (sea ? sea.level - (x * x + z * z) * FALL : null);
   }
-  /** How far the long waves lift the sea at a spot and a time, metres; the surf at the very edge is left out. */
+  /** A half-float picture read between its pixels; `u` and `v` run 0 to 1. */
+  private static read(t: THREE.DataTexture, u: number, v: number, c: number): number {
+    const n = t.image.width as number, d = t.image.data as unknown as Uint16Array, H = THREE.DataUtils.fromHalfFloat, x = (u - Math.floor(u)) * n - 0.5, y = (v - Math.floor(v)) * n - 0.5, i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j;
+    const at = (p: number, q: number) => H(d[(((q + n) % n) * n + ((p + n) % n)) * 4 + c]);
+    return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b;
+  }
+  /** How high the waves have the sea at a spot in the near ring and a time, against still water, metres: the swells, and the surf coming in
+   *  (`surge` below, for one point). The last of each wave on the sand is left out. */
   lift(x: number, z: number, time: number): number {
-    if (!(this.doc.water as WaterDoc | undefined)?.sea) return 0;
-    let calm = 1, deep = 60, y = 0;
-    const m = this.surfs[0];
-    if (m) { const n = m.t.image.width as number, i = Math.floor(((x - m.cx) / m.half / 2 + 0.5) * n), j = Math.floor(((z - m.cz) / m.half / 2 + 0.5) * n), H = THREE.DataUtils.fromHalfFloat, d = m.t.image.data as unknown as Uint16Array; if (i >= 0 && j >= 0 && i < n && j < n) { deep = H(d[(j * n + i) * 4 + 1]); calm = H(d[(j * n + i) * 4 + 2]); } }
-    const near = (a: number, b: number) => { const t = Math.min(1, Math.max(0, (deep - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const sea = (this.doc.water as WaterDoc | undefined)?.sea, m = this.surfs[0];
+    if (!sea) return 0;
+    let calm = 1, deep = 60, y = 0, out = 0;
+    if (m) { const u = (x - m.cx) / m.half / 2 + 0.5, v = (z - m.cz) / m.half / 2 + 0.5; if (u > 0 && v > 0 && u < 1 && v < 1) { out = Water.read(m.t, u, v, 0) + m.waves; deep = Water.read(m.t, u, v, 1); calm = Water.read(m.t, u, v, 2); } }
+    const ease = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); }, mix = (a: number, b: number, k: number) => a + (b - a) * k;
     const t = this.hold ?? time;
-    this.swells.forEach((s, i) => { const k = s.k.value; y += Math.sin(k.x * x + k.y * z - ((t * s.w) % (Math.PI * 2))) * s.a.value * (i < 3 ? near(1, 11) * calm : near(0.5, 4)); });
-    return y;
+    this.swells.forEach((s, i) => { const k = s.k.value; y += Math.sin(k.x * x + k.y * z - ((t * s.w) % (Math.PI * 2))) * s.a.value * (i < 3 ? ease(1, 11, deep) * calm : ease(0.5, 4, deep)); });
+    if (!m) return y;
+    const N = noiseTexture(), d = Math.max(deep, 0), beat = (t / (sea.period ?? 10)) % 1024 - out + (Water.read(N, x / 83, z / 83, 0) - 0.5) * 0.13 * (1 - ease(2, 9, d)), id = Math.floor(beat + 0.5), u = beat - id, luck = Math.sin(id * 12.9898) * 437.585;
+    const size = ((luck - Math.floor(luck)) * 0.5 + 0.55) * (Water.read(N, x / 230 + id * 0.377, z / 230 + id * 0.219, 0) * 1.1 + 0.42), big = size * calm * sea.swell * 0.8 * Math.min(1.7, Math.max(0.92, (12 / Math.max(d, 0.6)) ** 0.25)), room = (d + 0.06) * 0.78, near = big / room, lean = ease(0.3, 1.05, near);
+    const H = Math.min(big, room * mix(1, 0.72, ease(0.95, 1.3, near))), ahead = mix(0.27, 0.026, lean), behind = mix(0.27, 0.13, lean), q = u / (u < 0 ? ahead : behind);
+    return y + (Math.exp(q * q * -0.75) - (ahead + behind) * 1.02) * H * ease(0, 0.25, d);
   }
 
   private constructor(private readonly doc: WorldDoc, private readonly sky: Sky, private readonly renderer: THREE.WebGPURenderer) {
