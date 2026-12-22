@@ -1,5 +1,5 @@
 // The page round the world: what this is, the photos, the light, the clock, and what is known and what is made up.
-import type { PhotoDoc, WorldDoc } from './load';
+import type { PhotoDoc, ViewDoc, WorldDoc } from './load';
 
 const h = (html: string): HTMLElement => {
   const t = document.createElement('template');
@@ -9,6 +9,7 @@ const h = (html: string): HTMLElement => {
 const ICON: Record<string, string> = {
   walk: '<path d="M13 4.5a1.5 1.5 0 1 0 0-.01M9 21l2.2-6L9 12.5l1.2-4.7 3 .6L15 11l3 1M7 12l1-3.4 2.2-.8M14 21l-1.4-4.6-1.4-1.4"/>',
   air: '<path d="M3 17l9 4 9-4M3 12l9 4 9-4M12 3L3 7.5l9 4 9-4z"/>',
+  unfold: '<path d="M3 20h18M5 20V9l6-3v14M14 20V5l5 2.500V20"/>',
   people: '<circle cx="9" cy="8" r="3"/><path d="M3.5 20c0-3.600 2.300-6 5.500-6s5.500 2.400 5.500 6M15.500 5.300a3 3 0 0 1 0 5.400M17 14.300c2.200.700 3.500 2.900 3.500 5.700"/>',
   names: '<path d="M4 6h16M4 12h10M4 18h7"/>',
   receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>',
@@ -27,9 +28,11 @@ const KNOWN = {
 
 export interface Handlers {
   photo(d: PhotoDoc): void;
+  view(v: ViewDoc): void;
   mode(m: 'walk' | 'air'): void;
   stick(on: boolean): void;
   people(on: boolean): void;
+  unfold(on: boolean): void;
   names(on: boolean): void;
   hour(h: number): void;
   asItWas(): void;
@@ -50,6 +53,7 @@ export class Ui {
   private readonly hint = h('<div class="hint"></div>');
   private readonly sheet: HTMLElement;
   private readonly buttons = new Map<string, HTMLButtonElement>();
+  private readonly spots = new Map<ViewDoc, HTMLElement>();
   private toastAt = 0;
 
   constructor(readonly doc: WorldDoc, readonly on: Handlers, url: (f: string) => string, back: string | null = null) {
@@ -69,6 +73,15 @@ export class Ui {
       b.dataset.file = d.file;
       this.strip.append(b);
     }
+    for (const v of doc.views ?? []) {
+      const b = h('<button type="button" class="spot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12 5.5 3.5A12 12 0 0 1 18.5 3.5Z"/><circle cx="12" cy="15" r="3.2"/></svg></button>') as HTMLButtonElement;
+      b.querySelector('svg')!.style.transform = `rotate(${v.yaw}deg)`;
+      b.title = v.name;
+      b.setAttribute('aria-label', `Stand here: ${v.name}`);
+      b.addEventListener('click', () => on.view(v));
+      this.strip.append(b);
+      this.spots.set(v, b);
+    }
     const day = h(`<label class="day"><output></output><input type="range" min="0" max="24" step="0.05" aria-label="Time of day"><button type="button" class="was" title="The light when it was taken">as it was</button></label>`);
     this.clock = day.querySelector('input')!;
     this.time = day.querySelector('output')!;
@@ -87,6 +100,7 @@ export class Ui {
     tool('air', 'Look from the air (F)', () => on.mode('air'));
     if (doc.photos.length) tool('photo', 'Keep the photo on the place (P)', (b) => on.stick(flip(b))).setAttribute('aria-pressed', 'false');
     if (doc.photos.some((p) => p.people)) tool('people', 'The people in it', (b) => on.people(flip(b))).setAttribute('aria-pressed', 'true');
+    if (doc.photos.some((p) => p.unfold)) tool('unfold', 'Stand up what the photo shows (U)', (b) => on.unfold(flip(b))).setAttribute('aria-pressed', 'true');
     tool('names', 'Names (N)', (b) => on.names(flip(b))).setAttribute('aria-pressed', 'true');
     tool('receipt', 'What is real here', () => this.sheet.toggleAttribute('open'));
     tool('still', 'Save a picture', () => on.still());
@@ -95,7 +109,7 @@ export class Ui {
     this.dock.append(this.strip, day, tools);
     this.sheet = this.receipt();
     this.root.append(head, this.dock, this.knob, this.hint, this.toast, this.sheet);
-    if (!doc.photos.length) this.strip.remove();
+    if (!doc.photos.length && !doc.views?.length) this.strip.remove();
   }
 
   private receipt(): HTMLElement {
@@ -143,8 +157,9 @@ export class Ui {
     return b?.getAttribute('aria-pressed') === 'true';
   }
 
-  current(d: PhotoDoc | null): void {
-    for (const b of this.strip.children) (b as HTMLElement).toggleAttribute('data-on', (b as HTMLElement).dataset.file === d?.file);
+  current(d: PhotoDoc | null, v: ViewDoc | null = null): void {
+    for (const b of this.strip.children) (b as HTMLElement).toggleAttribute('data-on', (b as HTMLElement).dataset.file === d?.file && !!d);
+    for (const [k, b] of this.spots) b.toggleAttribute('data-on', k === v);
   }
 
   hour(v: number, asItWas: boolean): void {

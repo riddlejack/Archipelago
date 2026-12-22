@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { pass, renderOutput, screenUV, vec4 } from './nodes';
+import { pass, renderOutput, screenUV, uniform, vec4 } from './nodes';
+import { film } from './tone';
 import { Source, detailLayers, type PhotoDoc, type Pose, type WorldDoc } from './load';
 import { Sky } from './sky';
 import { Terrain } from './terrain';
@@ -53,7 +54,7 @@ export class App {
     await this.renderer.init();
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMapping = THREE.NoToneMapping;
     this.sky = new Sky(this.scene, this.renderer, doc);
     const layers = await detailLayers(new Source(''));
     [this.terrain, this.buildings, this.trees] = await Promise.all([Terrain.load(this.src, doc, layers), Buildings.load(this.src, doc, layers, this.sky), Trees.load(this.src, doc, this.sky, this.renderer)]);
@@ -63,6 +64,11 @@ export class App {
     this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees);
     this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold'));
     this.scene.add(this.trimmings.group, this.terrain.group, this.buildings.group, this.trees.group, this.plants.group, this.water.group, this.street.group);
+    this.sky.shade.over(this.terrain);
+    this.sky.groundColour.value.copy(this.terrain.mean);
+    await this.sky.like(doc.photos[0] ?? null, this.src, this.sunAt(doc.photos[0]));
+    await this.sky.dark.load(new Source(''));
+    this.sky.dark.when(Date.parse(doc.time.utc));
     this.sky.set(doc.sun, doc.moon);
     await this.sky.ready();
     this.sky.bake();
@@ -72,22 +78,35 @@ export class App {
     const p = pass(this.scene, this.camera, { samples: 0 });
     this.finish = makeFinish(p, this.camera, { reach: [0.2, 60], middle: 0.55, sunLuminance: 1.3 });
     this.photo = new PhotoLayer(this.src);
-    const shown = renderOutput(this.finish.apply(p, screenUV));
-    this.pipeline.outputNode = vec4(this.photo.over(shown.rgb, p.getTextureNode('depth').sample(screenUV).r).rgb, 1);
+    const shown = renderOutput(vec4(film(this.sky.glare.over(this.finish.apply(p, screenUV), screenUV, p.getTextureNode('depth')).rgb, this.exposure), 1));
+    this.pipeline.outputNode = vec4(this.photo.over(shown.rgb, p.getTextureNode('depth').sample(screenUV).r, (d, own, lacks) => this.sky.low.over(d, own, lacks)).rgb, 1);
     this.resize();
     this.light();
     this.ready = true;
   }
 
+  /** Where the sun stood when a photo was taken; the world's own where nobody knows. */
+  private sunAt(d?: PhotoDoc | null): { alt: number; az: number } {
+    const { lat, lon } = this.doc.anchor;
+    return d?.when && Date.parse(d.when) !== Date.parse(this.doc.time.utc) ? sun(lat, lon, Date.parse(d.when)) : this.doc.sun;
+  }
+
+  /** Bring back the clouds of a photo's own sky. */
+  under(d: PhotoDoc): Promise<void> {
+    return this.sky.like(d, this.src, this.sunAt(d));
+  }
+
   /** Move the clock. The sky is worked out at once; the light it throws round corners follows when the hand rests. */
   time(ms: number, exact = false): void {
     const { lat, lon } = this.doc.anchor;
+    this.sky.dark.when(ms);
     this.sky.set(exact ? this.doc.sun : sun(lat, lon, ms), exact ? this.doc.moon : moon(lat, lon, ms));
     this.light();
     const now = performance.now();
     if (now - this.baked > 90) { this.sky.bake(); this.baked = now; } else { clearTimeout(this.settle); this.settle = window.setTimeout(() => this.sky.bake(), 120); }
   }
   private settle = 0;
+  private readonly exposure = uniform(1);
   private readonly graded = new Map<PhotoDoc, { gain: number; colour: number[] }>();
 
   /** Run until the page goes: move, draw, and keep the pixels to what this machine can carry. */
@@ -136,6 +155,7 @@ export class App {
   /** Stand exactly where a photo was taken. `fill` crops the photo to the window; otherwise all of it shows. */
   async stand(d: PhotoDoc, fill = false): Promise<void> {
     await this.photo.use(d, this.renderer, this.scene, (c) => this.prepare(c), (x, z) => this.terrain.height(x, z));
+    await this.under(d);
     aim(this.camera, standing(d, this.camera.aspect, fill));
   }
 
@@ -157,10 +177,16 @@ export class App {
     const rt = new THREE.RenderTarget(W * 4, H * 4, { type: THREE.UnsignedByteType });
     const cv = new OffscreenCanvas(W, H), g = cv.getContext('2d', { willReadFrequently: true })!;
     g.drawImage((await this.photo.load(d)).image as CanvasImageSource, 0, 0, W, H);
-    const ph = g.getImageData(0, 0, W, H).data, small = new Uint8Array(W * H * 4), sky = new Uint8Array(W * H), way = new THREE.Vector3();
+    const ph = g.getImageData(0, 0, W, H).data, open = this.sky.low.heaven;
+    if (open) g.drawImage(open.image as CanvasImageSource, 0, 0, W, H);
+    const above = g.getImageData(0, 0, W, H).data, small = new Uint8Array(W * H * 4), sky = new Uint8Array(W * H), hills = new Uint8Array(W * H), way = new THREE.Vector3();
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       way.set(((x + 0.5) / W) * 2 - 1, 1 - ((y + 0.5) / H) * 2, 0.5).unproject(this.camera).sub(this.camera.position).normalize();
-      sky[y * W + x] = this.terrain.clear(this.camera.position, way) ? 1 : 0;
+      const t = this.terrain.reach(this.camera.position, way);
+      sky[y * W + x] = t === Infinity ? 1 : 0;
+      // nothing that stands before the photo's sky is to be mistaken for it
+      if (t === Infinity) for (let c = 0; c < 3; c++) ph[(y * W + x) * 4 + c] = above[(y * W + x) * 4 + c];
+      hills[y * W + x] = t > 5000 && t < Infinity ? 1 : 0;
     }
     // WebGL hands pictures back from the bottom row up
     const up = !!(this.renderer.backend as unknown as { isWebGLBackend?: boolean }).isWebGLBackend;
@@ -183,7 +209,7 @@ export class App {
     this.light();
     await look();
     rt.dispose();
-    this.photo.fit(small, sky, ph);
+    this.photo.fit(small, sky, ph, hills);
     this.graded.set(d, { gain: this.sky.gain, colour: this.photo.graded() });
     this.photo.match.value = m;
     this.photo.fade.value = f;
@@ -211,7 +237,7 @@ export class App {
     this.street.update(this.camera, this.clock);
     this.trimmings.update(this.camera, this.clock);
     this.photo.update(this.camera);
-    this.renderer.toneMappingExposure = this.sky.exposure;
+    this.exposure.value = this.sky.exposure;
     this.pipeline.render();
   }
 }

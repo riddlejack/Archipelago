@@ -23,6 +23,10 @@ To bake them again: `cd islands/site && npm run islands:restore`, which fetches 
 | what | credit it as | terms |
 | --- | --- | --- |
 | Buildings, roads, water, land use, places | Overture Maps Foundation, © OpenStreetMap contributors and others | [ODbL or CDLA Permissive 2.0, by theme](https://docs.overturemaps.org/attribution/) |
+| Ground, some forty countries, 0.25 to 10 m | Mapterhorn terrain tiles, from open national elevation surveys; a world's own list names the survey behind it | [each survey's own open terms](https://mapterhorn.com/attribution) |
+| Ground beyond 60° north, 2 m | ArcticDEM, Polar Geospatial Center, imagery © Vantor | [CC BY 4.0](https://www.pgc.umn.edu/data/arcticdem/) |
+| Ground beyond 60° south, 2 m | Reference Elevation Model of Antarctica, Polar Geospatial Center, imagery © Vantor | [CC BY 4.0](https://www.pgc.umn.edu/data/rema/) |
+| Height of trees and scrub, whole world, 1 m | Canopy Height Maps v2, Meta and World Resources Institute, imagery © Vantor 2016 | [CC BY 4.0](https://registry.opendata.aws/dataforgood-fb-forestsv2/) |
 | Ground, whole world, 30 m | Copernicus DEM GLO-30, © DLR/Airbus, provided under COPERNICUS by the EU and ESA | [free, with the credit](https://registry.opendata.aws/copernicus-dem/) |
 | Ground, whole world, where the others have holes | Terrain Tiles (Mapzen / AWS Open Data) | [free, with the credits of its own sources](https://registry.opendata.aws/terrain-tiles/) |
 | Ground, United States, 10 m | USGS 3DEP 1/3 arc-second DEM | [public domain](https://www.usgs.gov/3d-elevation-program) |
@@ -31,11 +35,18 @@ To bake them again: `cd islands/site && npm run islands:restore`, which fetches 
 | Kind of land, 10 m | © ESA WorldCover project 2021, contains modified Copernicus Sentinel data | [CC BY 4.0](https://esa-worldcover.org/) |
 | Aerial photographs, United States, 0.6 m | USDA NAIP aerial imagery via the USGS National Map | [public domain](https://www.usgs.gov/centers/eros/science/usgs-eros-archive-aerial-photography-national-agriculture-imagery-program-naip) |
 | Weather at the hour of the photo | Weather by Open-Meteo.com, ECMWF reanalysis | [CC BY 4.0](https://open-meteo.com/) |
+| Where aurora could be seen | Kp index by GFZ Potsdam, doi:10.5880/Kp.0001 | [CC BY 4.0](https://kp.gfz.de/) |
 | The globe's day and night | NASA Earth Observatory, Blue Marble and Black Marble | [free, with the credit](https://www.nasa.gov/nasa-brand-center/images-and-media/) |
 | The globe's coasts, lakes and borders | Made with Natural Earth | [public domain](https://www.naturalearthdata.com/about/terms-of-use/) |
+
+## The night sky (`viewer/public/night/`)
+
+`viewer/tools/night.py` bakes it. The stars are the Yale Bright Star Catalog, 5th edition (D. Hoffleit and W. H. Warren Jr., 1991), as put into JSON by [Bretton Wade](https://github.com/brettonw/YaleBrightStarCatalog) (MIT). The outlines of the Milky Way are from [d3-celestial](https://github.com/ofrohn/d3-celestial), © 2015 Olaf Frohn (BSD 3-Clause); the star clouds and dust inside them are drawn.
 
 ## Code and networks
 
 [three.js](https://threejs.org), MIT, © 2010-2026 three.js authors. Its notice is written into every HTML export.
 
 People in photos are found by [U²-Net](https://github.com/xuebinqin/U-2-Net) (Qin et al. 2020), Apache 2.0, in the ONNX form that [rembg](https://github.com/danielgatis/rembg) publishes. It is downloaded once and runs on your machine.
+
+How far off things in a photo are is read by [Depth Anything V2](https://github.com/DepthAnything/Depth-Anything-V2), the small model (Yang et al. 2024), Apache 2.0, in the ONNX form that [Depth-Anything-ONNX](https://github.com/fabio-sim/Depth-Anything-ONNX) publishes. It is downloaded once and runs on your machine; the place itself gives it its metres.

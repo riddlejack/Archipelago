@@ -222,6 +222,8 @@ def shareable(world: Path, place: str = "coarse") -> tuple[dict, dict[str, bytes
     if hide:
         doc["title"] = None
         doc["peaks"], doc["labels"] = [], []
+        for i, v in enumerate(doc.get("views") or []):
+            v["name"] = f"View {i + 1}"
         for s in doc.get("streets") or []:
             s["n"] = None
         for b in (doc.get("water") or {}).get("bodies") or []:

@@ -97,14 +97,14 @@ export function leafSheet(size = 384): THREE.DataTexture {
     run(stem, 0, 0, -Math.PI / 2, 300, 6, 0.55, 0);
     const on = stem.wood;
     for (let k = 0; k < p.twigs; k++) {
-      const t = 0.10 + 0.76 * ((k + 0.6 * r()) / p.twigs), s = k % 2 ? 1 : -1, L = 384 * p.reach * (Math.sin(Math.PI * (0.25 + 0.55 * t)) * 0.95 + 0.05) * (0.55 + 0.6 * r());
+      const t = 0.10 + 0.76 * ((k + 0.6 * r()) / p.twigs), s = k % 2 ? 1 : -1, L = 384 * p.reach * (Math.sin(Math.PI * (0.25 + 0.55 * t)) * 0.95 + 0.05) * (0.32 + 0.90 * r()); // uneven, so a spray is never the shape of a leaf
       const q = on[Math.min(on.length - 1, Math.floor(t * on.length))];
       run(twig(), q[0], q[1], -Math.PI / 2 + s * (p.angle + (r() - 0.5) * 0.35) * (1 - 0.30 * t), L, 3.4, 0.30, p.sub);
     }
     all.sort((a, b) => a.depth - b.depth);
     for (const t of all) {
       for (const [x0, y0, x1, y1, w] of t.wood) line(x0, y0, x1, y1, w, 0.10 + 0.07 * r());
-      for (const [x, y, a, q] of t.leaves) leaf(p.leaf, x, y, a, p.len * q, p.wid * q, 0.27 + 0.46 * t.depth + 0.27 * r(), t.tx, t.ty);
+      for (const [x, y, a, q] of t.leaves) leaf(p.leaf, x, y, a, p.len * q, p.wid * q, 0.20 + 0.44 * t.depth + 0.40 * r(), t.tx, t.ty);
     }
   };
 
@@ -172,6 +172,20 @@ export function leafSheet(size = 384): THREE.DataTexture {
       g.restore();
     }
     line(0, 0, 0, -372, 5, 0.62);
+  });
+
+  cell(CELL.bare, () => { // winter: twigs on twigs
+    const grow = (x: number, y: number, a: number, L: number, w: number, n: number) => {
+      const steps = Math.max(3, Math.round(L / 16)), v = 0.42 + 0.40 * r();
+      for (let i = 0; i < steps; i++) {
+        const nx = x + (Math.cos(a) * L) / steps, ny = y + (Math.sin(a) * L) / steps, t = (i + 1) / steps;
+        line(x, y, nx, ny, Math.max(1.7, w * (1 - 0.6 * t)), v, Math.sin(a) * 0.5 * (r() - 0.2), 0.3);
+        x = nx; y = ny;
+        a += (r() - 0.5) * 0.24;
+        if (n > 0 && t > 0.08) for (const s of [-1, 1]) if (r() < (n > 1 ? 0.55 : 0.30)) grow(x, y, a + s * (0.45 + 0.4 * r()), L * (0.34 + 0.24 * r()) * (1.15 - 0.6 * t), w * 0.55, n - 1);
+      }
+    };
+    grow(0, 0, -Math.PI / 2, 330, 6, 2);
   });
 
   // straight colours with the holes filled by a middling leaf, so small copies keep their colour at the edges

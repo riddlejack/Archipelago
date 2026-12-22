@@ -45,14 +45,19 @@ def rasterize(shapes, grid: Grid, dtype=np.uint8, all_touched=False, fill=0):
     return out
 
 
-def freezing(lat: float, month: int, elevation: np.ndarray) -> np.ndarray:
-    """Where snow could lie: the month's usual warmth at this latitude, less 6.5 degrees a kilometre, near or under freezing."""
+def warmth(lat: float, month: float, elevation):
+    """The month's usual temperature inland at this latitude, less 6.5 degrees a kilometre."""
     a = abs(lat)
     year = 27.5 - .0085 * a**2
     swing = min(a * .33, 17)
     peak = 7.5 if lat >= 0 else 1.5  # the warmest month
     t = year + swing * np.cos((month - peak) / 12 * 2 * np.pi)
-    return t - .0065 * np.maximum(elevation, 0) < 7
+    return t - .0065 * np.maximum(elevation, 0)
+
+
+def freezing(lat: float, month: int, elevation: np.ndarray) -> np.ndarray:
+    """Where snow could lie: near or under freezing, with room for a cold year."""
+    return warmth(lat, month, elevation) < 7
 
 
 def width_of(seg) -> float:
@@ -80,12 +85,35 @@ def raised(seg) -> bool:
     return any(set(r.get("values") or []) & {"is_bridge", "is_tunnel"} and not r.get("between") for r in p.get("road_flags") or [])
 
 
-def classify(grid: Grid, wc: np.ndarray | None, slope: np.ndarray, over: dict, snowline: float | None = None, height: np.ndarray | None = None) -> np.ndarray:
+def yards(grid: Grid, k: np.ndarray, town: np.ndarray, slope: np.ndarray, over: dict, sat: np.ndarray | None) -> np.ndarray:
+    """What lies between the houses. The land cover only says "built up", for a city square and for a village on a hillside
+    alike: it is paved where houses stand close together on fairly flat ground, and garden, gravel or bare earth elsewhere."""
+    if not town.any():
+        return k
+    houses = rasterize([(f.geom, 1) for f in over.get("building", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")], grid) > 0
+    close = ndimage.uniform_filter(houses.astype(np.float32), int(90 / grid.cell) | 1)
+    rng = np.random.default_rng(3)
+    wob = ndimage.gaussian_filter(rng.standard_normal(k.shape).astype(np.float32), max(1.0, 5 / grid.cell))
+    wob /= max(float(wob.std()), 1e-6)
+    paved = (close + .03 * wob > .24) & (slope < .3 + .04 * wob)
+    if sat is None:
+        green = np.zeros(k.shape, np.float32) + .1
+    else:  # roofs and lanes grey every pixel of a town, so only a little green is needed
+        green = (sat[..., 1] - .5 * (sat[..., 0] + sat[..., 2])) / np.maximum(sat.mean(-1), .02)
+    yard = np.where(green + .03 * wob > .0, GRASS, SOIL)
+    walk = ndimage.binary_dilation(houses, iterations=max(1, int(1.5 / grid.cell))) & (wob > -.6)
+    yard = np.where(walk, GRAVEL, yard)
+    return np.where(town & ~paved, yard, k).astype(np.uint8)
+
+
+def classify(grid: Grid, wc: np.ndarray | None, slope: np.ndarray, over: dict, sat: np.ndarray | None = None) -> np.ndarray:
     """The material of every cell: land cover, then land use, then roads and paths, then what is too steep to hold soil."""
     k = np.full((grid.n, grid.n), GRASS, np.uint8)
     if wc is not None:
         for v, m in WC.items():
             k[wc == v] = m
+        if grid.cell <= 8:
+            k = yards(grid, k, wc == 50, slope, over, sat)
     order = []
     for f in over.get("land_use", []) + over.get("land", []):
         c = f.props.get("class") or f.props.get("subtype")
@@ -145,6 +173,9 @@ def colour(grid: Grid, k: np.ndarray, sat: np.ndarray | None, detail: np.ndarray
             m = k == c
             pure = m if grid.cell >= 8 else ndimage.uniform_filter(m.astype(np.float32), w) > 0.86
             built = c in (ASPHALT, PAVING, COBBLE, ROOFTOP, DECK)
+            if c == SNOW:  # brighter than the satellite's scale goes: only its shades are news
+                base[m] = ALBEDO[c] * np.clip(lum_s[m] / .34, .75, 1)[:, None]
+                continue
             if pure.sum() < 30:
                 continue
             seen = np.median(sat[pure], 0)

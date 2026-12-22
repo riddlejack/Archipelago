@@ -5,15 +5,15 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import pickle
 import re
 import sys
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
 
-from . import __version__
+from . import __version__, store
 
 
 def _place(text: str) -> tuple[float, float]:
@@ -47,7 +47,7 @@ def _ident(path: Path) -> str:
 def save(w, out: Path):
     d = dict(w.__dict__)
     d["frame"] = (w.frame.lat, w.frame.lon)
-    (out / "build.pkl").write_bytes(pickle.dumps(d, protocol=pickle.HIGHEST_PROTOCOL))
+    store.write(out / "build.pkl", d)
 
 
 def load(out: Path):
@@ -57,7 +57,7 @@ def load(out: Path):
     f = Path(out) / "build.pkl"
     if not f.is_file():
         sys.exit(f"{out} has no build.pkl; build it again with: python -m photocopy make …")
-    d = pickle.loads(f.read_bytes())
+    d = store.read(f)
     d["frame"] = geo.Frame(*d["frame"])
     return World(**d)
 
@@ -146,6 +146,9 @@ def _solve(w, path: Path, a):
         from .net import Unavailable
         try:
             busy, who = people.find(arr)
+            if who is not None and not a.people:
+                from . import unfold
+                who = people.whole(who, unfold.nearness(arr))
             if a.people:
                 who = np.asarray(Image.open(a.people).convert("L").resize(im.size), np.float32) / 255
             ignore = (busy > 0.5) | (0 if ignore is None else ignore) | (0 if who is None else who > 0.5)
@@ -162,12 +165,63 @@ def _solve(w, path: Path, a):
         people.cut(im, who).save(out / f"photo-{ident}-people.webp", quality=88, method=5)
         d["people"] = dict(file=f"photo-{ident}-people.webp", distance=a.people_at or people.distance(who, people.focal(c.vfov, arr.shape[0])))
         print(f"  people: cut out, standing {d['people']['distance']} m off")
+    up = None
+    if not a.flat and fit.confidence not in ("low", "none"):
+        from . import unfold
+        from .net import Unavailable
+        try:
+            with Image.open(out / d["file"]) as flat:
+                pixels = np.asarray(flat.convert("RGB"))
+            up = unfold.unfold(w, replace(fit.camera, k1=0.0), pixels, people=who, eye=a.eye)
+        except Unavailable as e:
+            print(f"  the photo stays flat: {e}")
+    from datetime import datetime
+
+    from . import geo, skies
+    then = datetime.fromisoformat(d["when"].replace("Z", "+00:00")) if d.get("when") else w.when
+    straight = np.asarray(Image.open(out / d["file"]).convert("RGB"))
+    above = up["above"] if up else None
+    if above is None:
+        from . import unfold
+        from .net import Unavailable
+        try:
+            above = unfold.heavens(straight)
+        except Unavailable:
+            pass
+    sky = skies.of(w, fit, straight, geo.sun(w.frame.lat, w.frame.lon, then)[0], above=above)
+    if sky is not None:
+        sky.kind = a.clouds or sky.kind
+        night = sky.glow is not None
+        d["sky"] = sky.doc() | dict(file=f"photo-{ident}-sky.webp")
+        d["sky"]["paint"] = f"photo-{ident}-heaven.webp"
+        Image.fromarray(sky.picture()).save(out / d["sky"]["file"], lossless=True, method=5)
+        Image.fromarray(sky.paint).save(out / d["sky"]["paint"], quality=90, method=5)
+        print(f"  sky: night, aurora {100 * sky.glow:.0f}%" if night else f"  sky: {sky.kind}, {100 * sky.cover:.0f}% cloud, {100 * sky.high:.0f}% thin")
     doc = json.loads((out / "world.json").read_text())
     doc["photos"] = [p for p in doc["photos"] if p.get("id") != ident] + [d]
-    cover = shots.clouds(fit.debug["seen"]) if fit.debug.get("seen") is not None and len(doc["photos"]) == 1 else None
-    if cover is not None:
-        doc["weather"] = {**(doc.get("weather") or {}), "cloud_cover_low": cover, "cloud_cover_mid": 0, "cloud_cover_high": 25}
-        doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "clouds"] + [dict(part="clouds", how="inferred", source="your photo", detail=f"{cover:.0f}% of its sky is cloud; their shapes are made up")]
+    seen = w.data.setdefault("seen", {})
+    had = seen.pop(ident, None)
+    if up and not a.old:
+        from . import dress, surface
+        seen[ident] = dress.learn(w, up, pixels, who)
+        t = dress.tints(seen)
+        print("  colours from the photo: " + (", ".join(k if k == "trees" else surface.NAMES[k] for k in t) or "none"))
+    if had or seen.get(ident):
+        from . import bundle
+        bundle.repaint(w, bundle.Writer(out))
+    if _clear(w, ident, up):
+        from . import bundle
+        bundle.growing(w, bundle.Writer(out), doc)
+        save(w, out)
+    if up and up["near"] is not None:
+        d["unfold"] = unfold.write(out / f"unfold-{ident}.gzb", up)
+    if sky is not None and night:
+        doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "aurora"] + [dict(part="aurora", how="inferred", source="your photo",
+                          detail="the sky in the frame is its own; " + ("aurora as strong as in it is made up all round" if sky.glow else "it shows none, so there is none"))]
+    elif sky is not None:
+        name = dict(heap="heaped", sheet="layered", flock="small high", veil="thin high")[sky.kind]
+        doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "clouds"] + [dict(part="clouds", how="inferred", source="your photo",
+                          detail=f"those in the frame are its own, {100 * sky.cover:.0f}% of its sky; {name} cloud like them is made up all round")]
     (out / "world.json").write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False, default=float))
     c = fit.camera
     print(f"\n{path.name}: {fit.method}, confidence {fit.confidence}, median {fit.median_px or 0:.1f} px of {solve.WORK}")
@@ -175,12 +229,29 @@ def _solve(w, path: Path, a):
     if s.bearing is not None and fit.confidence != "low" and abs((c.yaw - s.bearing + 180) % 360 - 180) > 15:
         print(f"  the phone's compass said {s.bearing:.0f}°; the place itself says {c.yaw % 360:.0f}°")
     print(f"  look at {out / f'check-{ident}.jpg'}: the drawn lines should sit on the photo's own")
+    if fit.rough_ground and fit.confidence == "medium":
+        print(f"  the ground here was only measured every {fit.survey_m:.0f} m, so the eye may be some metres too high or low, however well the far lines sit")
+        print("  to settle it, pin something within 400 m of the camera: a point on a shoreline or the foot of a building, --pin \"LAT,LON=x,y\"")
     if fit.confidence in ("low", "none"):
         print("  NOT LOCKED. Find two or more landmarks in the photo and pin them: --pin \"Name=x,y\" (pixels in the photo)")
         lm = landmarks(w)
         if lm:
             print("  landmarks here: " + ", ".join(p["name"] for p in sorted(lm, key=lambda p: math.hypot(p["x"], p["z"]))[:24]))
     return fit
+
+
+def _clear(w, ident: str, up: dict | None) -> bool:
+    """Take away what grows only by guesswork where this photo sees past it. True if that changes the world."""
+    gone = w.data.setdefault("gone", {})
+    had = gone.pop(ident, None)
+    if up is None:
+        return had is not None
+    from . import unfold
+    T = w.data["trees"]
+    lost = unfold.gone(up, T, (w.data.get("scans") or [None])[0] is not None) if len(T) else np.zeros(0, bool)
+    gone[ident] = dict(trees=lost, low=unfold.bare(up, w))
+    print(f"  {int(lost.sum())} trees taken away where the photo sees past them")
+    return True
 
 
 def _f35(path):
@@ -306,10 +377,12 @@ def main(argv=None):
         g.add_argument("--ignore", help="mask image, white over people and other things that are not the place")
         g.add_argument("--lens", action="store_true", help="also work out the lens's distortion")
         g.add_argument("--old", action="store_true", help="a historical photo: things may have changed")
+        g.add_argument("--clouds", choices=("heap", "sheet", "flock", "veil"), help="the sort in the photo, if the guess is wrong: heaped, layered, small high dapples, or thin ice only")
         g = q.add_argument_group("people in the photo, who go on standing in the place")
         g.add_argument("--people", help="your own mask of them, white over people")
         g.add_argument("--people-at", type=float, help="how far from the camera they stand, metres")
         g.add_argument("--no-people", action="store_true", help="do not look for people")
+        q.add_argument("--flat", action="store_true", help="leave the photo a flat picture; do not stand up what it shows")
         g = q.add_argument_group("the label")
         for k in ("title", "credit", "licence", "url"):
             g.add_argument("--" + k)
@@ -357,6 +430,10 @@ def main(argv=None):
     from . import export
     export.register(sub)
 
+    argv = list(sys.argv[1:] if argv is None else argv)
+    for i in range(len(argv) - 1, 0, -1):  # the southern half of the world begins with a minus sign, which is not a flag
+        if argv[i - 1].startswith("--") and "=" not in argv[i - 1] and re.match(r"-\d", argv[i]):
+            argv[i - 1:i + 1] = [f"{argv[i - 1]}={argv[i]}"]
     a = p.parse_args(argv)
     from .net import Unavailable
     try:
