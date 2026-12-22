@@ -395,7 +395,7 @@ def _tile(w, r, rock: Rock, tint, x0: float, z0: float, side: float, v: float, l
     S = g.sample(steep, X, Z)
     if S.max() < .25:
         return None
-    s = max(.8, .35 * v / g.cell, .55 * min(look["native"], 3) / g.cell)  # the survey's own steps are not the rock's
+    s = max(.8, .35 * v / g.cell, .55 * look["native"] / g.cell if look["native"] < 3 else 0)  # the survey's own steps are not the rock's (and sharpen() left none)
     H = _smooth(w, r, s)
     h = g.sample(H, X, Z, 3 if g.cell > v else 1)
     gx, gz = np.gradient(h, v)
@@ -557,7 +557,8 @@ def skin(w, log=None) -> None:
         w.data["cliffs"] = [q for q in ex.map(one, zip(jobs, v)) if q is not None]
     _cache.clear()
     a = w.ground[0]
-    w.data["under"][0] = np.where(w.data["cliff_steep"][0] > .55, ndimage.grey_erosion(a, (3, 3)) - .3, a).astype(np.float32)
+    below = a < ndimage.maximum_filter(a, 3) - 1.2  # the brink itself stays, or there would be a slot behind the skin
+    w.data["under"][0] = np.where((w.data["cliff_steep"][0] > .55) & below, ndimage.grey_erosion(a, (3, 3)) - .3, a - .12 * w.data["cliff_steep"][0]).astype(np.float32)
     # the middle ring's own cells are far wider than a face: keep it clear behind
     a, q = w.ground[1], w.data["sheet"]
     near = ndimage.binary_dilation(under_sheet(w, w.data["cliff_steep"][WIDE]) > .4, iterations=1)
