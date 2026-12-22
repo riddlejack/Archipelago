@@ -578,7 +578,8 @@ def _bed(w, r: int, c: np.ndarray, both: np.ndarray) -> np.ndarray:
     m = ndimage.gaussian_filter(both.astype(np.float32), 1) > .02
     bank = np.stack([ndimage.gaussian_filter(_spread(s[..., b], ~m), 5) for b in range(3)], -1) if not m.all() else np.zeros_like(s)
     sea = _spread(w.data["water_sea"][r], both)[..., None]
-    base = np.where(sea, surface.ALBEDO[surface.SAND] * .8, surface.ALBEDO[surface.GRAVEL] * .75)
+    # stones under water wear a brown skin
+    base = np.where(sea, surface.ALBEDO[surface.SAND] * .8, surface.ALBEDO[surface.GRAVEL] * .55)
     bed = (base * .6 + np.clip(bank, .05, .45) * .4).astype(np.float32)
     # still water lets silt and weed settle: past the wash of the waves its floor is dark
     deep = np.where(both, w.data["water_level"][r] - w.ground[r], 0)
@@ -905,7 +906,7 @@ def pack(w, out) -> dict | None:
         clear = np.array(CLEAR["river" if runs else "lake"])
         if colour is not None:  # ten-metre pixels see a river's bed and banks as well as its water
             mud = np.clip((colour[0] - .05) / .06, 0, 1)
-            trust = max(mud, .35 if runs else .7)
+            trust = max(mud, .2 if runs else .7)
             colour = clear * (1 - trust) + colour * trust
         back, takes = optics(colour if colour is not None else clear)
         area = sum(q["poly"].area for q in qs)

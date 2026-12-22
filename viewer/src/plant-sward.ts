@@ -55,8 +55,8 @@ export function watered(row: N, A: N, B: N, C: N, feed: N): void {
   C.x.assign(mix(C.x, float(0.35), rich));
 }
 
-/** Light on something thin: it takes the sun on whichever side it falls (as far as `turn` lets it), and glows when that is the far side. */
-export function thin(sky: Sky, eye: N, normal: N, up: N, col: N, leaf: N, soft: N, turn: N = leaf, felt = 0.25): { col: N; normal: N } {
+/** Light on something thin (`sun`: the share of the sun that shows): it takes the sun on whichever side it falls (as far as `turn` lets it), and glows when that is the far side. */
+export function thin(sky: Sky, eye: N, normal: N, up: N, col: N, leaf: N, soft: N, turn: N = leaf, felt = 0.25): { col: N; normal: N; sun: N } {
   const n = normalize(normal), v = normalize(eye.sub(positionWorld)), l = sky.sunDir;
   // green lets light through; felted grey leaves and wood let little
   const clear = smoothstep(felt, 0.75, col.g.sub(col.b).div(max(col.g, 1e-3)));
@@ -66,7 +66,7 @@ export function thin(sky: Sky, eye: N, normal: N, up: N, col: N, leaf: N, soft: 
   const lit = normalize(mix(n.mul(select(nl.lessThan(0), float(-1), float(1))), up, soft));
   // what lets no light through shows its shaded side to an eye that faces the sun
   const shut = felt > 0.3 ? oneMinus(clamp(dot(v, l).negate(), 0, 1).mul(oneMinus(clear)).mul(leaf.min(1)).mul(0.62)) : float(1);
-  return { col: col.mul(shut).mul(mix(vec3(1), vec3(1.15, 1.32, 0.50).mul(ahead.mul(felt > 0.3 ? 0.4 : 1.1).add(0.85)), through)), normal: normalize(mix(n, lit, turn.mul(mix(turn, float(1), clear)))) };
+  return { sun: shut, col: col.mul(mix(vec3(1), vec3(1.15, 1.32, 0.50).mul(ahead.mul(felt > 0.3 ? 0.4 : 1.1).add(0.85)), through)), normal: normalize(mix(n, lit, turn.mul(mix(turn, float(1), clear)))) };
 }
 
 const hash2 = (c: N): N => {

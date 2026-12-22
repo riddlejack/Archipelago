@@ -476,7 +476,8 @@ export class Water {
       const net = play(2.9, 0.021).min(play(-3.7, 0.017));
       bed.mulAssign(mix(float(1), net.mul(1.25).add(0.35), smoothstep(0.08, 0.5, deep).mul(exp(deep.mul(-0.55))).mul(near).mul(smoothstep(0.02, 0.25, sky.sunDir.y)).mul(0.8)));
       });
-      const day = sky.key.mul(max(sky.sunDir.y, 0)).add(sky.clear(vec3(0.01, 1, 0)).mul(2.2)).div(Math.PI).toVar();
+      const sunny = (sky.shade ? sky.shade.at(P) : float(1)).toVar(); // what hills and clouds leave of the sun
+      const day = sky.key.mul(sunny).mul(max(sky.sunDir.y, 0)).add(sky.clear(vec3(0.01, 1, 0)).mul(2.2)).div(Math.PI).toVar();
       // a wave with the light behind it glows
       const through = K.sea ? max(lift, 0).mul(pow(clamp(dot(V, sky.sunDir.negate()), 0, 1), 3)).mul(0.5) : float(0);
       const body = K.back.mul(day).mul(oneMinus(T)).mul(through.mul(vec3(1, 3, 2.4)).add(1));
@@ -508,10 +509,10 @@ export class Water {
       const fh = float(0.02).add(pow(oneMinus(clamp(dot(H, V), 0, 1)), 5).mul(0.98));
       // unless a hill, or what the mirror shows just there, stands before the sun
       const clear = oneMinus(max(this.landAt(sky.sunDir, 0), hit.z.mul(smoothstep(0.94, 0.99, dot(R, sky.sunDir)))));
-      const glint = sky.key.mul(fh).mul(facing).div(max(V.y, sigma.mul(0.5).add(0.02)).mul(4).mul(pow(max(H.y, 0.3), 4))).mul(clear).mul(step(0.0, sky.sunDir.y)).min(vec3(400));
+      const glint = sky.key.mul(sunny).mul(fh).mul(facing).div(max(V.y, sigma.mul(0.5).add(0.02)).mul(4).mul(pow(max(H.y, 0.3), 4))).mul(clear).mul(step(0.0, sky.sunDir.y)).min(vec3(400));
 
       // foam is lit as the wave's own side is
-      const foam = sky.key.mul(max(dot(normalize(vec3(slope.x.mul(-0.7), 1, slope.y.mul(-0.7))), sky.sunDir), 0)).add(sky.clear(vec3(0.01, 1, 0)).mul(2.2)).div(Math.PI).mul(froth.mul(0.80)).toVar();
+      const foam = sky.key.mul(sunny).mul(max(dot(normalize(vec3(slope.x.mul(-0.7), 1, slope.y.mul(-0.7))), sky.sunDir), 0)).add(sky.clear(vec3(0.01, 1, 0)).mul(2.2)).div(Math.PI).mul(froth.mul(0.80)).toVar();
       const col = mix(under, seen, F).add(glint).toVar();
       col.assign(mix(col, foam, white));
       const bare = this.frame.sample(screenUV).rgb.toVar();
