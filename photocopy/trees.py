@@ -247,4 +247,4 @@ def full_size(kind: np.ndarray, fl: dict, rng, ground=None) -> tuple[np.ndarray,
     n = len(kind)
     h = SHAPE[kind, 0] * np.where(SHAPE[kind, 0] > 5, fl["tall"], 1) * np.exp(rng.normal(-.10, .24, n)) * np.where(rng.random(n) < .16, rng.uniform(.4, .8, n), 1)
     r = h * SHAPE[kind, 1] * np.exp(rng.normal(0, .16, n))
-    return h, r if ground is None else np.maximum(r, np.minimum(np.sqrt(ground * .85 / np.pi), WIDEST))
+    return h, r if ground is None else np.maximum(r, np.minimum(np.sqrt(ground * 1.25 / np.pi), WIDEST))

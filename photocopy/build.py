@@ -497,7 +497,7 @@ def _trees(w: World):
     invented = 0
     fine = w.data["fine"]
     k0 = w.data["classes"][0]
-    for r, g, per_ha, lim in ((0, g0, 230, 30000), (1, g1, 230, 90000), (2, w.grids[2], 230, 45000)):
+    for r, g, per_ha, lim in ((0, g0, 230, 30000), (1, g1, 230, 115000), (2, w.grids[2], 230, 60000)):
         if r < 2 and scans[r] is not None:
             continue
         c = covers[r]
@@ -508,7 +508,12 @@ def _trees(w: World):
         k = k[::2, ::2] if r == 0 else k
         wt = np.where(c == 10, 1.0, np.where(c == 20, 0.25, np.where(c == 95, 1.0, 0.0)))
         wt = np.where(np.isin(k, (surface.ASPHALT, surface.PAVING, surface.BED, surface.SNOW, surface.SAND, surface.PITCH, surface.FIELD)), 0, wt)
-        wt = np.where((k == surface.ROCK), wt * 0.15, wt)
+        # steep woods get painted as rock; where land cover sees trees on it, about half of it carries them
+        wt = np.where((k == surface.ROCK), wt * np.where(c == 10, 0.5, 0.15), wt)
+        gy, gx = np.gradient(w.ground[r], g.cell)
+        steep = np.minimum(np.sqrt(1 + gx * gx + gy * gy), 2.6)  # a slope is larger than its place on the map, and faces you
+        steep = steep[::2, ::2] if steep.shape != wt.shape else steep
+        wt = wt * steep if r else wt
         if r < 2:
             wt = np.where(built[r], 0, wt)
         if r > 0:
@@ -523,7 +528,7 @@ def _trees(w: World):
             continue
         shrub = g.sample((c == 20).astype(np.float32), P[:, 0], P[:, 1], 0) > 0.5
         k = np.where(shrub, trees.NAMES.index(fl["low"]), kinds(P, w.data["sats"][r], g, 0))
-        h, cr = trees.full_size(k, fl, rng, np.where(shrub, 0, P[:, 2]) if r else None)
+        h, cr = trees.full_size(k, fl, rng, np.where(shrub, 0, P[:, 2] * g.sample(steep.astype(np.float32), P[:, 0], P[:, 1], 1)) if r else None)
         out.append(np.column_stack([P[:, :2], h, cr, k]))
         invented += len(P)
     if invented:

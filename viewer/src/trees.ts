@@ -11,37 +11,41 @@
 // Shadows are cast by a thinner copy of the near trees, and by the cards of the far ones turned to face the sun.
 import * as THREE from 'three/webgpu';
 import {
-  abs, atan, attribute, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fwidth, int, interleavedGradientNoise, ivec2, length, log2, max, min, mix, mod, normalView,
-  normalize, oneMinus, positionGeometry, positionView, positionViewDirection, positionWorld, pow, renderGroup, screenCoordinate, select, sign, sin, smoothstep, step, texture, textureLoad,
+  abs, atan, attribute, clamp, cos, cross, dFdx, dFdy, dot, exp2, float, floor, fract, fwidth, int, ivec2, length, log2, max, min, mix, mod, normalView,
+  normalize, oneMinus, positionGeometry, positionView, positionViewDirection, positionWorld, pow, renderGroup, select, sign, sin, smoothstep, step, texture, textureLoad,
   time, transformNormalToView, uniform, uv, varying, vec2, vec3, vec4,
 } from './nodes';
 import type { Source, WorldDoc } from './load';
 import { mulberry, noiseTexture } from './noise';
 import type { Sky } from './sky';
-import { CARDS, CARD_TEXELS, KINDS, LIMBS, LIMB_AT, LRINGS, RINGS, RING_TEXELS, SPECIES, TEXELS, TRUNK_AT, grow } from './tree-grow';
+import { CARDS, CARD_TEXELS, GROVE, KINDS, LIMBS, LIMB_AT, LRINGS, RINGS, RING_TEXELS, SPECIES, STAND, TEXELS, TRUNK_AT, bared, grove, grow, season, turning, type Species } from './tree-grow';
 import { SHEET, leafSheet } from './tree-sheet';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
 const VARS = 3; // specimens of each species
+const ROWS = VARS + 1; // and a grove of them, which stands for a piece of far wood
 const WIDE = 1024, HEAD = 4 * KINDS; // the texture of grown wood: a row of facts per species, then the specimens
 const TILE = 160; // metres of ground looked over at once
 const MOST = 330_000; // trees, once the far records are parted
 const PER = 1023; // trees along a row of the texture of trees, three texels each
 /** sprays, limbs, trunk sides and ring step of each level; then of the two that only cast shadows */
 const LEVELS = [
-  { cards: CARDS, limbs: LIMBS, sides: 9, skip: 1, thick: 4 }, { cards: 1150, limbs: 34, sides: 7, skip: 1, thick: 3 }, { cards: 660, limbs: 22, sides: 6, skip: 2, thick: 3 },
-  { cards: 380, limbs: 12, sides: 5, skip: 2, thick: 3 }, { cards: 210, limbs: 6, sides: 4, skip: 3, thick: 3 }, { cards: 90, limbs: 2, sides: 4, skip: 3, thick: 3 },
+  { cards: CARDS, limbs: LIMBS, sides: 9, skip: 1, thick: 4 }, { cards: 1500, limbs: 34, sides: 7, skip: 1, thick: 3 }, { cards: 800, limbs: 22, sides: 6, skip: 2, thick: 3 },
+  { cards: 440, limbs: 12, sides: 5, skip: 2, thick: 3 }, { cards: 230, limbs: 6, sides: 4, skip: 3, thick: 3 }, { cards: 100, limbs: 6, sides: 4, skip: 3, thick: 3 },
 ];
 const CASTS = [{ cards: 460, limbs: 14, sides: 4, skip: 3, thick: 3 }, { cards: 130, limbs: 5, sides: 4, skip: 3, thick: 3 }];
 const CAST_SHARE = 0.24;
 const FALL = 1.15; // how fast sprays are let go with distance
-const BUDGET = 180_000; // sprays drawn near and in the middle, all trees together
+const BUDGET = 210_000; // sprays drawn near and in the middle, all trees together
 const CAST_FAR = 720; // past here the sun's maps hold nothing
 const NEAR_CAST = 6, FAR_CAST = 7; // layers only the sun's cameras see
 /** the far pictures: eight from the side, four from above, and one's size */
-const ROUND = 8, ABOVE = 4, COLS = ROUND + ABOVE, CW = 112, CH = 168, TILT = 0.72, SS = 2, PAD = 1.10;
+const ROUND = 8, ABOVE = 4, COLS = ROUND + ABOVE, CW = 112, TALL = 168, TILT = 0.72, SS = 2, PAD = 1.10;
+
+/** Leaves hang every way at once, so a crown in the sun is darker than a wall of its leaves; and light goes round inside it, so its shade is lighter. */
+const SUNLIT = 0.70, SHADE = 1.5;
 
 /** The light a leaf lets through, on top of what it sends back. */
 class LeafLight extends THREE.PhysicalLightingModel {
@@ -49,13 +53,13 @@ class LeafLight extends THREE.PhysicalLightingModel {
   override direct(data: N, builder: N): void {
     void builder;
     const { lightDirection, lightColor, reflectedLight } = data;
-    reflectedLight.directDiffuse.addAssign(lightColor.mul(clamp(dot(normalView, lightDirection), 0, 1)).mul(this.own).mul(1 / Math.PI));
+    reflectedLight.directDiffuse.addAssign(lightColor.mul(clamp(dot(normalView, lightDirection), 0, 1)).mul(this.own).mul(SUNLIT / Math.PI));
     // a leaf's wax, held low: these normals are the crown's more than the leaf's
     const half = normalize(lightDirection.add(positionViewDirection)), shine = pow(clamp(dot(normalView, half), 0, 1), 18).mul(this.gloss).mul(0.030);
     reflectedLight.directSpecular.addAssign(lightColor.mul(shine).mul(clamp(dot(normalView, lightDirection).mul(3), 0, 1)));
     const from = dot(normalView, lightDirection), toward = clamp(dot(positionViewDirection, lightDirection.negate()), 0, 1);
     const behind = clamp(from.mul(-0.6).add(0.3), 0, 1).mul(0.40).add(pow(toward, 5).mul(0.8));
-    reflectedLight.directDiffuse.addAssign(lightColor.mul(this.glow).mul(behind).mul(1 / Math.PI));
+    reflectedLight.directDiffuse.addAssign(lightColor.mul(this.glow).mul(behind).mul(SUNLIT / Math.PI));
   }
 }
 
@@ -77,9 +81,13 @@ export class Trees {
   private tiles!: Float32Array; // per square of ground: first tree, end, middle, radius
   private tex!: THREE.DataTexture;
   private wood!: THREE.DataTexture;
+  private tall = TALL; // texels of one far picture, foot to top
   private sheet!: THREE.DataTexture;
   private atlas!: THREE.RenderTarget;
   private present: number[] = [];
+  /** the species as they stand this month */
+  private sorts: Species[] = SPECIES;
+  private autumn = 0;
   private readonly levels: Batch[] = [];
   private readonly casts: Batch[] = [];
   private far!: Batch; // close enough to throw a shadow that shows
@@ -95,6 +103,7 @@ export class Trees {
     const t = new Trees(), row = new URLSearchParams(globalThis.location?.search ?? '').get('treerow');
     if (!doc.trees && row === null) return t;
     const rec = row !== null ? specimens(row) : part(read(await src.bin(doc.trees!.file), doc.trees!.count), MOST);
+    t.month(doc);
     const at = [performance.now()], lap = () => at.push(performance.now());
     t.plant(rec); lap();
     t.sheet = leafSheet(); lap();
@@ -107,7 +116,14 @@ export class Trees {
 
   // -------------------------------------------------------------------------------------------- the numbers
 
-  private plant(rec: { n: number; xyz: Float32Array; h: Float32Array; r: Float32Array; kind: Uint8Array; seed: Uint8Array; rgb: Float32Array }): void {
+  /** Leaves by the time of year here. */
+  private month(doc: WorldDoc): void {
+    const t = new Date(doc.time.utc), day = (t.getTime() - Date.UTC(t.getUTCFullYear(), 0, 1)) / 864e5, s = season(doc.anchor.lat, doc.anchor.elevation, day);
+    this.autumn = s.autumn;
+    if (s.bare > 0.5) this.sorts = SPECIES.map((sp) => (turning(sp.id, 0) ? bared(sp) : sp));
+  }
+
+  private plant(rec: Records): void {
     const n = (this.count = rec.n), rows = Math.ceil(n / PER), d = (this.data = new Float32Array(PER * 3 * rows * 4)), f = (this.facing = new Float32Array(n * 3));
     const seen = new Uint8Array(KINDS);
     for (let i = 0; i < n; i++) seen[rec.kind[i]] = 1;
@@ -117,13 +133,15 @@ export class Trees {
     const crowd = crowding(rec), rnd = mulberry(5), usual = [0.050, 0.072, 0.024];
     const { order, starts } = tiles(rec);
     for (let j = 0; j < n; j++) {
-      const i = order[j], k = j * 12, sp = SPECIES[rec.kind[i]], s = rec.seed[i], light = 0.80 + 0.42 * rnd(), warm = (rnd() - 0.5) * 0.30, h = rec.h[i] * (0.97 + 0.06 * rnd()), r = rec.r[i];
+      const i = order[j], k = j * 12, sp = this.sorts[rec.kind[i]], s = rec.seed[i], light = 0.80 + 0.42 * rnd(), warm = (rnd() - 0.5) * 0.30, h = rec.h[i] * (0.97 + 0.06 * rnd()), r = rec.r[i];
       d[k] = rec.xyz[i * 3]; d[k + 1] = rec.xyz[i * 3 + 1]; d[k + 2] = rec.xyz[i * 3 + 2]; d[k + 3] = h;
-      d[k + 4] = rnd() < 0.5 ? -r : r; d[k + 5] = slot[sp.id] * VARS + Math.min(VARS - 1, Math.max(0, Math.floor((crowd[i] * 1.5 + ((s / 255) - 0.5) * 1.1) * VARS))); d[k + 6] = rnd(); d[k + 7] = rnd() * 6.283;
+      d[k + 4] = rnd() < 0.5 ? -r : r; d[k + 5] = slot[sp.id] * ROWS + (rec.grove[i] ? VARS : 0) + (rec.grove[i] ? 0 : 1) * Math.min(VARS - 1, Math.max(0, Math.floor((crowd[i] * 1.5 + ((s / 255) - 0.5) * 1.1) * VARS))); d[k + 6] = rnd(); d[k + 7] = rnd() * 6.283;
       // half its kind's own green, half what the satellite saw there
       const grey = (sp.leaf[0] + sp.leaf[1] * 2 + sp.leaf[2]) / 4;
-      for (let c = 0; c < 3; c++) d[k + 8 + c] = (sp.leaf[c] * 0.83 + grey * 0.17) * 0.80 * Math.min(1.5, Math.max(0.65, rec.rgb[i * 3 + c] / usual[c])) ** 0.5 * light * (1 + warm * [1, 0.15, -0.6][c]);
-      d[k + 11] = crowd[i];
+      const bare = sp !== SPECIES[sp.id], gold = this.autumn > 0 && !bare ? turning(sp.id, rnd()) : null, far = gold ? Math.min(1, this.autumn * (0.5 + 0.9 * rnd())) : 0;
+      for (let c = 0; c < 3; c++) d[k + 8 + c] = bare ? sp.leaf[c] * (0.8 + 0.4 * light) * 0.80 : (sp.leaf[c] * 0.83 + grey * 0.17) * 0.80 * Math.min(1.5, Math.max(0.65, rec.rgb[i * 3 + c] / usual[c])) ** 0.5 * light * (1 + warm * [1, 0.15, -0.6][c]);
+      if (gold) for (let c = 0; c < 3; c++) d[k + 8 + c] += (gold[c] * light * 0.72 - d[k + 8 + c]) * far;
+      d[k + 11] = rec.grove[i] ? 0.8 : crowd[i];
       f[j * 3] = sp.cards; f[j * 3 + 1] = size(h, r); f[j * 3 + 2] = stays(h);
     }
     starts.push(n);
@@ -136,11 +154,12 @@ export class Trees {
     this.tex = new THREE.DataTexture(d, PER * 3, rows, THREE.RGBAFormat, THREE.FloatType);
     this.tex.needsUpdate = true;
 
-    const total = HEAD + this.present.length * VARS * TEXELS, w = new Float32Array(WIDE * Math.ceil(total / WIDE) * 4);
+    const total = HEAD + this.present.length * ROWS * TEXELS, w = new Float32Array(WIDE * Math.ceil(total / WIDE) * 4);
     this.present.forEach((id, i) => {
-      const sp = SPECIES[id];
-      w.set([sp.r, sp.h, sp.cards, sp.form === 'palm' ? 1 : 0, ...sp.bark[0], sp.skin, ...sp.bark[1], sp.through, sp.gloss, sp.base, 0, 0], i * 16);
-      for (let v = 0; v < VARS; v++) grow(sp, v, w, HEAD + (i * VARS + v) * TEXELS);
+      const sp = this.sorts[id];
+      w.set([sp.r, sp.h, sp.cards, sp.form === 'palm' ? 1 : 0, ...sp.bark[0], sp.skin, ...sp.bark[1], sp.through, sp.gloss, sp.base * (sp.form === 'limbs' && sp.base < 0.38 ? 0.6 : 0.9), 0, 0], i * 16);
+      for (let v = 0; v < VARS; v++) grow(sp, v, w, HEAD + (i * ROWS + v) * TEXELS);
+      if (groves(sp)) grove(sp, [0, 1, 2].map((v) => HEAD + (i * ROWS + v) * TEXELS), w, HEAD + (i * ROWS + VARS) * TEXELS);
     });
     this.wood = new THREE.DataTexture(w, WIDE, w.length / WIDE / 4, THREE.RGBAFormat, THREE.FloatType);
     this.wood.needsUpdate = true;
@@ -157,14 +176,14 @@ export class Trees {
   // -------------------------------------------------------------------------------------------- parts of a tree
 
   /** A corner of a spray in its tree's own frame (metres, foot at 0), and what the leaf there is like. */
-  private leafAt(slot: N, R: N, H: N, want: N): { p: N; n: N; u: N; v: N; uv: N; occ: N; tone: N; sway: N } {
+  private leafAt(slot: N, R: N, H: N, want: N, there: N = float(1)): { p: N; n: N; u: N; v: N; uv: N; occ: N; tone: N; sway: N } {
     const g = positionGeometry, card = int(g.x.add(0.5)), o = slot.mul(TEXELS).add(HEAD).add(card.mul(CARD_TEXELS));
     const t0 = this.at(o).toVar(), t1 = this.at(o.add(1)).toVar(), t2 = this.at(o.add(2)).toVar(), scale = pow(H.mul(R).mul(R), 1 / 3);
-    const all = this.at(slot.div(VARS).mul(4)).z;
-    const keep = clamp(want.mul(1.06).sub(g.x).div(want.mul(0.12)), 0, 1), bigger = pow(all.div(min(want, all)), 0.44).mul(keep).mul(scale);
+    const all = this.at(slot.div(ROWS).mul(4)).z;
+    const keep = clamp(want.mul(1.06).sub(g.x).div(want.mul(0.12)), 0, 1), bigger = pow(all.div(min(want, all)), 0.44).mul(keep).mul(scale).mul(clamp(there.mul(1.2).sub(fract(g.x.mul(0.618034))).mul(5), 0, 1));
     const p = vec3(t0.x.mul(R), t0.y.mul(H), t0.z.mul(R)).add(t1.xyz.mul(g.y).add(t2.xyz.mul(g.z)).mul(bigger));
     const u = normalize(t1.xyz), v = normalize(t2.xyz), face = cross(u, v), open = unpackDir(t2.w);
-    const n = normalize(open.add(face.mul(sign(dot(face, open))).mul(0.40)));
+    const n = normalize(open.add(face.mul(sign(dot(face, open))).mul(0.24)));
     const slice = floor(t1.w.div(16)), cell = t1.w.sub(slice.mul(16)), k = unpack3(t0.w);
     const along = g.z.mul(0.5).add(0.5), y = select(slice.greaterThan(0.5), slice.sub(1).add(along).div(5), along);
     const pad = 0.006, st = vec2(g.y.mul(0.5 - pad).add(0.5).add(cell.mod(SHEET)), oneMinus(y.mul(1 - 2 * pad).add(pad)).add(floor(cell.div(SHEET)))).div(SHEET);
@@ -172,16 +191,16 @@ export class Trees {
   }
 
   /** A point on the skin of the trunk or a limb. */
-  private barkAt(slot: N, R: N, H: N): { p: N; n: N; run: N; occ: N; sway: N } {
+  private barkAt(slot: N, R: N, H: N, there: N = float(1)): { p: N; n: N; run: N; occ: N; sway: N } {
     const g = positionGeometry, o = slot.mul(TEXELS).add(HEAD).add(int(g.x.add(0.5)));
     const t0 = this.at(o).toVar(), t1 = this.at(o.add(1)).toVar(), scale = pow(H.mul(R).mul(R), 1 / 3);
     const t = unpackDir(t1.x), a = normalize(unpackDir(t1.w)), b = cross(t, a), n = normalize(a.mul(g.y).add(b.mul(g.z))), k = unpack3(t1.y);
-    return { p: vec3(t0.x.mul(R), t0.y.mul(H), t0.z.mul(R)).add(n.mul(t0.w.mul(scale))), n, run: vec3(t1.z.mul(scale), t0.w.mul(scale), select(g.x.lessThan(LIMB_AT - 0.5), 2, 1)), occ: k.x, sway: k.z };
+    return { p: vec3(t0.x.mul(R), t0.y.mul(H), t0.z.mul(R)).add(n.mul(t0.w.mul(scale).mul(there))), n, run: vec3(t1.z.mul(scale), t0.w.mul(scale), select(g.x.lessThan(LIMB_AT - 0.5), 2, 1)), occ: k.x, sway: k.z };
   }
 
   /** Bark: rgb its colour, a how far it stands out. `run`: metres along, radius, times the pattern goes round; `y`: share of the tree's height. */
   private barkSkin(slot: N, run: N, y: N): N {
-    const s = int(slot.add(0.5)).div(VARS).mul(4), light = varying(this.at(s.add(1))), dark = varying(this.at(s.add(2)));
+    const s = int(slot.add(0.5)).div(ROWS).mul(4), light = varying(this.at(s.add(1))), dark = varying(this.at(s.add(2)));
     const skin = light.w, ang = uv().x.mul(run.z), up = run.x, look = (u: number, v: number) => texture(noiseTexture(), vec2(ang.mul(u), up.mul(v)));
     // furrows run up the trunk, broken here and there; plates are as wide as tall; smooth bark is scarred across
     const furrow = look(1, 0.20).g.mul(0.66).add(look(1, 0.42).b.mul(0.34)), plate = look(0.5, 0.5).g.mul(0.6).add(look(1.0, 1.1).b.mul(0.4));
@@ -221,14 +240,14 @@ export class Trees {
     return vec3(x.mul(cs).sub(v.z.mul(sn)), v.y, x.mul(sn).add(v.z.mul(cs)));
   }
   /** Sky lost to the trees standing round, less toward the top. */
-  private crowded(crowd: N, y: N): N { return oneMinus(crowd.mul(oneMinus(smoothstep(0.05, 0.95, y))).mul(0.80)); }
+  private crowded(crowd: N, y: N): N { return oneMinus(crowd.mul(oneMinus(smoothstep(0.05, 0.95, y))).mul(0.74)); }
 
   /** Leaf colour, shine and see-through, the same for near trees and pictures. */
   private dress(m: THREE.MeshStandardNodeMaterial, col: N, leaf: N, occ: N, gloss: N, through: N): void {
     m.colorNode = vec4(col, 1);
     m.metalnessNode = float(0);
     m.roughnessNode = mix(float(0.92), float(0.58), gloss.mul(leaf)); // the sky in the leaves' wax
-    m.aoNode = pow(occ.clamp(0, 1), 0.72);
+    m.aoNode = mix(pow(occ.clamp(0, 1), 0.60).mul(SHADE), pow(occ.clamp(0, 1), 0.72), oneMinus(leaf));
     const glow = col.mul(vec3(1.35, 1.40, 0.45)).mul(through).mul(leaf).mul(smoothstep(0.12, 0.75, occ));
     m.setupLightingModel = () => new LeafLight(col, glow, gloss.mul(leaf)) as never;
   }
@@ -237,15 +256,30 @@ export class Trees {
   private dissolve(a: N, b: N): N {
     const d = length(this.eye.sub(vec3(a.x, a.y.add(a.w.mul(0.5)), a.z))), e = this.now.y.mul(this.staysNode(a.w));
     void b;
-    return varying(clamp(e.sub(d).div(e.mul(0.10)), 0, 1));
+    return clamp(e.sub(d).div(e.mul(0.10)), 0, 1);
+  }
+  /**
+   * 1, or less where the crown would hold the eye or crowd it. Below the lowest boughs the gap to them counts for more, so a
+   * tree somebody stands under keeps its crown. Shrubs may be stood nearer to than trees.
+   */
+  private clear(a: N, b: N): N {
+    const H = a.w, R = abs(b.x), base = H.mul(this.at(int(b.y.add(0.5)).div(ROWS).mul(4).add(3)).y).mul(0.8), half = H.sub(base).mul(0.5), q = this.eye.sub(vec3(a.x, a.y.add(base).add(half), a.z));
+    const k = max(length(q.div(vec3(R, half, R))), 1e-3), gap = k.sub(1).mul(length(q)).div(k).add(max(q.y.negate().sub(half).add(0.3), 0).mul(2.5));
+    const room = min(float(3.2), H.mul(0.34));
+    return smoothstep(room.mul(0.30), room, gap);
+  }
+  /** Numbers from 0 to 1, one for every pixel or so, that belong to the picture `st` and not to the screen: they hold still in the world. */
+  private grain(st: N): N {
+    const px = max(max(length(dFdx(st)), length(dFdy(st))), 1e-6), cell = floor(st.div(exp2(floor(log2(px)))));
+    return fract(sin(dot(cell, vec2(12.9898, 78.233))).mul(43758.547));
   }
   private staysNode(h: N): N { return clamp(pow(h.div(18), 0.75), 0.30, 1.5); }
 
   private leafMaterial(sky: Sky, share: number): THREE.MeshStandardNodeMaterial {
     const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
     const { a, b, c } = this.facts(), slot = int(b.y.add(0.5)), R = abs(b.x), H = a.w;
-    const d = length(this.eye.sub(vec3(a.x, a.y.add(H.mul(0.5)), a.z))), all = this.at(slot.div(VARS).mul(4)).toVar();
-    const want = mix(this.want(all.z, H, R, d).mul(share), all.z.mul(1.2), all.w), L = this.leafAt(slot, R, H, want);
+    const d = length(this.eye.sub(vec3(a.x, a.y.add(H.mul(0.5)), a.z))), all = this.at(slot.div(ROWS).mul(4)).toVar();
+    const want = mix(this.want(all.z, H, R, d).mul(share), all.z.mul(1.2), all.w), L = this.leafAt(slot, R, H, want, share < 1 ? this.clear(a, b) : this.clear(a, b).mul(this.dissolve(a, b)));
     m.positionNode = this.place(sky, a, b, L.p, L.sway);
     const st = varying(L.uv), s = texture(this.sheet, st).bias(-0.8);
     if (share < 1) {
@@ -254,9 +288,9 @@ export class Trees {
       m.shadowSide = THREE.DoubleSide;
       return m;
     }
-    const fade = this.dissolve(a, b);
-    m.maskNode = s.a.greaterThan(0.5).and(fade.greaterThan(interleavedGradientNoise(screenCoordinate.xy)));
-    const more = varying(this.at(slot.div(VARS).mul(4).add(3)).x), thr = varying(this.at(slot.div(VARS).mul(4).add(2)).w);
+    // an edge a pixel wide is let through in proportion, by grains that belong to the leaf
+    m.maskNode = s.a.greaterThan(this.grain(st.mul(384 * SHEET)).sub(0.5).mul(min(fwidth(s.a), 0.8)).mul(0.8).add(0.5));
+    const more = varying(this.at(slot.div(ROWS).mul(4).add(3)).x), thr = varying(this.at(slot.div(ROWS).mul(4).add(2)).w);
     const y = L.p.y.div(H), k = varying(vec4(L.occ, L.tone, this.crowded(c.w, y), y));
     const nW = varying(this.turn(b, L.n)), uW = varying(this.turn(b, L.u)), vW = varying(this.turn(b, L.v));
     const nm = s.gb.mul(2).sub(1.004), n = normalize(normalize(nW).add(uW.mul(nm.x).mul(0.75)).add(vW.mul(nm.y).mul(0.75)));
@@ -269,10 +303,9 @@ export class Trees {
 
   private barkMaterial(sky: Sky, caster: boolean): THREE.MeshStandardNodeMaterial {
     const m = new THREE.MeshStandardNodeMaterial({ side: caster ? THREE.DoubleSide : THREE.DoubleSide });
-    const { a, b, c } = this.facts(), slot = int(b.y.add(0.5)), B = this.barkAt(slot, abs(b.x), a.w);
+    const { a, b, c } = this.facts(), slot = int(b.y.add(0.5)), B = this.barkAt(slot, abs(b.x), a.w, caster ? this.clear(a, b) : this.clear(a, b).mul(smoothstep(0, 0.5, this.dissolve(a, b))));
     m.positionNode = this.place(sky, a, b, B.p, B.sway);
     if (caster) { m.colorNode = vec4(0, 0, 0, 1); return m; }
-    m.maskNode = this.dissolve(a, b).greaterThan(interleavedGradientNoise(screenCoordinate.xy));
     const y = B.p.y.div(a.w), k = varying(vec3(B.occ, this.crowded(c.w, y), y));
     const run = varying(B.run), skin = this.barkSkin(varying(b.y), run, k.z).toVar();
     m.normalNode = this.rough(transformNormalToView(normalize(varying(this.turn(b, B.n)))), skin.a.mul(min(run.y.mul(0.16), 0.030)));
@@ -287,18 +320,19 @@ export class Trees {
 
   /** Photograph every specimen into one sheet: on its left half how light, how leafy and how open; on its right the way it faces. */
   private shoot(renderer: THREE.WebGPURenderer): void {
-    const kinds = this.present.length, W = COLS * CW * 2, H = kinds * VARS * CH, big = { w: W * SS, h: VARS * CH * SS };
+    const kinds = this.present.length, W = COLS * CW * 2, CH = (this.tall = Math.min(TALL, Math.floor(8192 / (kinds * ROWS)))), H = kinds * ROWS * CH, big = { w: W * SS, h: ROWS * CH * SS };
     this.atlas = new THREE.RenderTarget(W, H, { type: THREE.UnsignedByteType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
     this.atlas.texture.colorSpace = THREE.NoColorSpace;
     this.atlas.texture.anisotropy = 2;
     const raw = new THREE.RenderTarget(big.w, big.h, { type: THREE.UnsignedByteType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true });
     raw.texture.colorSpace = THREE.NoColorSpace;
     const first = uniform(0), shots: number[] = [];
-    for (let v = 0; v < VARS; v++) for (let c = 0; c < COLS; c++) for (const side of [0, 1]) shots.push(v, c, side);
+    for (let v = 0; v < ROWS; v++) for (let c = 0; c < COLS; c++) for (const side of [0, 1]) shots.push(v, c, side);
     const shotAttr = new THREE.InstancedBufferAttribute(new Float32Array(shots), 3);
 
+    const broad = (slot: N): N => { const h = this.at(slot.div(ROWS).mul(4)).toVar(); return vec4(h.x.mul(select(slot.mod(ROWS).equal(VARS), GROVE, 1)), h.yzw); };
     const stage = (p: N, slot: N, sh: N): { pos: N; q: N } => {
-      const h = this.at(slot.div(VARS).mul(4)), above = step(ROUND - 0.5, sh.y), az = mix(sh.y.div(ROUND), sh.y.sub(ROUND).div(ABOVE), above).mul(6.283185), el = above.mul(TILT);
+      const h = broad(slot), above = step(ROUND - 0.5, sh.y), az = mix(sh.y.div(ROUND), sh.y.sub(ROUND).div(ABOVE), above).mul(6.283185), el = above.mul(TILT);
       const fx = sin(az), fz = cos(az), q = p.sub(vec3(0, h.y.mul(0.5), 0));
       const x = q.x.mul(fz).sub(q.z.mul(fx)), f = q.x.mul(fx).add(q.z.mul(fz)), up = q.y.mul(cos(el)).sub(f.mul(sin(el))), out = f.mul(cos(el)).add(q.y.mul(sin(el)));
       const tall = h.y.mul(0.5).mul(cos(el)).add(h.x.mul(sin(el))).mul(1.05), u = x.div(h.x.mul(PAD)), w = up.div(tall);
@@ -307,7 +341,7 @@ export class Trees {
     };
     const film = (leafy: boolean): THREE.Mesh => {
       const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false, toneMapped: false });
-      const sh = attribute('shot', 'vec3'), slot = int(first.add(sh.x).add(0.5)), h = this.at(slot.div(VARS).mul(4)).toVar(), side = varying(sh.z);
+      const sh = attribute('shot', 'vec3'), slot = int(first.add(sh.x).add(0.5)), h = broad(slot).toVar(), side = varying(sh.z);
       let n: N, k: N, tone: N, leaf: N, mask: N;
       if (leafy) {
         const L = this.leafAt(slot, h.x, h.y, h.z.mul(1.2)), s = texture(this.sheet, varying(L.uv)).bias(-0.5), c = stage(L.p, slot, sh), nm = s.gb.mul(2).sub(1.004), q = varying(c.q);
@@ -324,7 +358,7 @@ export class Trees {
         n = normalize(varying(B.n));
         k = varying(vec2(B.occ, 0));
         leaf = float(0);
-        const col = this.barkSkin(varying(first.add(sh.x)), varying(B.run), varying(B.p.y.div(h.y))).rgb, light = varying(this.at(slot.div(VARS).mul(4).add(1)));
+        const col = this.barkSkin(varying(first.add(sh.x)), varying(B.run), varying(B.p.y.div(h.y))).rgb, light = varying(this.at(slot.div(ROWS).mul(4).add(1)));
         tone = dot(col, vec3(1)).div(max(dot(light.rgb, vec3(1)), 0.01)).clamp(0, 1);
         mask = abs(q.x).lessThan(1.05).and(abs(q.y).lessThan(1.03));
       }
@@ -359,7 +393,7 @@ export class Trees {
     renderer.setRenderTarget(this.atlas);
     renderer.clear();
     for (let i = 0; i < kinds; i++) {
-      first.value = i * VARS;
+      first.value = i * ROWS;
       renderer.setRenderTarget(raw);
       renderer.clear();
       renderer.render(set, cam);
@@ -386,13 +420,13 @@ export class Trees {
     // which side of the specimen is seen, once its turn and its mirroring are undone
     const c2 = cos(b.w), s2 = sin(b.w), m = sign(b.x), tx = f.x.mul(c2).add(f.y.mul(s2)).mul(m), tz = f.y.mul(c2).sub(f.x.mul(s2));
     const turn = atan(tx, tz).div(6.283185).add(1), n = mix(float(ROUND), float(ABOVE), above), view = mod(floor(turn.mul(n).add(0.5)), n).add(above.mul(ROUND));
-    const st = vec2(view.add(g.x.mul(m).mul(0.47).add(0.5)).div(COLS * 2), b.y.add(g.y.mul(0.48).add(0.5)).div(this.present.length * VARS));
+    const st = vec2(view.add(g.x.mul(m).mul(0.47).add(0.5)).div(COLS * 2), b.y.add(g.y.mul(0.48).add(0.5)).div(this.present.length * ROWS));
     return { p, st, f, right };
   }
 
   private farMaterial(sky: Sky): THREE.MeshStandardNodeMaterial {
     const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
-    const { a, b, c } = this.facts(), slot = int(b.y.add(0.5)), head = slot.div(VARS).mul(4), mid = vec3(a.x, a.y.add(a.w.mul(0.5)), a.z);
+    const { a, b, c } = this.facts(), slot = int(b.y.add(0.5)), head = slot.div(ROWS).mul(4), mid = vec3(a.x, a.y.add(a.w.mul(0.5)), a.z);
     const see = this.card(a, b, normalize(this.eye.sub(mid))), cast = this.card(a, b, normalize(vec3(sky.sunDir)));
     m.positionNode = see.p;
     m.castShadowPositionNode = cast.p;
@@ -400,9 +434,9 @@ export class Trees {
     m.maskShadowNode = page(varying(cast.st)).a.greaterThan(0.45);
     const st = varying(see.st), s = page(st).toVar(), n4 = page(st.add(vec2(0.5, 0))), al = max(s.a, 0.02);
     // small copies average leaf with sky: ask less of them, so far crowns keep their fill
-    const px = fwidth(st).mul(vec2(COLS * 2 * CW, this.present.length * VARS * CH)), lod = clamp(log2(max(px.x, px.y)), 0, 5);
-    const fade = oneMinus(this.dissolve(a, b));
-    m.maskNode = s.a.greaterThan(mix(float(0.45), float(0.30), lod.div(4).min(1))).and(fade.greaterThanEqual(oneMinus(interleavedGradientNoise(screenCoordinate.xy))));
+    const px = fwidth(st).mul(vec2(COLS * 2 * CW, this.present.length * ROWS * this.tall)), lod = clamp(log2(max(px.x, px.y)), 0, 5);
+    const fade = varying(oneMinus(this.dissolve(a, b))), grain = this.grain(st.mul(vec2(COLS * 2 * CW, this.present.length * ROWS * this.tall)));
+    m.maskNode = s.a.greaterThan(mix(float(0.45), float(0.30), lod.div(4).min(1)).add(grain.sub(0.5).mul(min(fwidth(s.a), 0.6)).mul(0.8))).and(fade.greaterThan(grain.mul(0.98)));
     const rgb = s.rgb.div(al), leaf = rgb.g, y = varying(positionGeometry.y.mul(0.5).add(0.5));
     const light = varying(this.at(head.add(1))), dark = varying(this.at(head.add(2))), more = varying(this.at(head.add(3)).x);
     const col = mix(light.rgb.mul(rgb.r), varying(c.rgb).mul(rgb.r.mul(2)), leaf);
@@ -412,7 +446,7 @@ export class Trees {
     m.normalNode = transformNormalToView(nw);
     this.dress(m, col, leaf, occ.mul(crowd), more.mul(0.5), dark.w);
     // a flat picture can't shade itself: sprays that see little sky see little sun, more so on the side turned from it
-const self = smoothstep(0.15, 0.68, occ.add(dot(nw, vec3(sky.sunDir)).mul(0.30))).mul(mix(float(0.45), float(1), leaf)).mul(mix(float(1), crowd, 0.5));
+    const self = smoothstep(0.15, 0.68, occ.add(dot(nw, vec3(sky.sunDir)).mul(0.30))).mul(mix(float(0.45), float(1), leaf)).mul(mix(float(1), crowd, 0.5)).mul(varying(mix(float(0.62), float(1.06), smoothstep(0.2, 0.55, dark.w)))); // needles shade each other more than broad leaves do
     m.receivedShadowNode = ((shade: N) => shade.mul(self)) as never;
     m.receivedShadowPositionNode = positionWorld.add(vec3(sky.sunDir).mul(varying(abs(b.x)).mul(1.3)));
     m.shadowSide = THREE.DoubleSide;
@@ -524,8 +558,10 @@ const size = (h: number, r: number) => (Math.cbrt(h * r * r) / 6) ** 0.85;
 const stays = (h: number) => Math.min(1.5, Math.max(0.30, (h / 18) ** 0.75));
 const wants = (all: number, s: number, d: number, full: number) => all * Math.min(1.2, ((full * s) / d) ** FALL * 1.2);
 
-type Records = { n: number; xyz: Float32Array; h: Float32Array; r: Float32Array; kind: Uint8Array; seed: Uint8Array; rgb: Float32Array };
-const blank = (n: number): Records => ({ n, xyz: new Float32Array(n * 3), h: new Float32Array(n), r: new Float32Array(n), kind: new Uint8Array(n), seed: new Uint8Array(n), rgb: new Float32Array(n * 3) });
+const groves = (sp: Species) => sp.cards >= 1200; // small things need none
+
+type Records = { grove: Uint8Array; n: number; xyz: Float32Array; h: Float32Array; r: Float32Array; kind: Uint8Array; seed: Uint8Array; rgb: Float32Array };
+const blank = (n: number): Records => ({ n, grove: new Uint8Array(n), xyz: new Float32Array(n * 3), h: new Float32Array(n), r: new Float32Array(n), kind: new Uint8Array(n), seed: new Uint8Array(n), rgb: new Float32Array(n * 3) });
 
 function read(raw: ArrayBuffer, n: number): Records {
   const f = new Float32Array(raw), b = new Uint8Array(raw), t = blank(n);
@@ -553,22 +589,24 @@ const bin = (x: number, z: number, s: number) => ((Math.imul(Math.floor(x / s), 
 function part(t: Records, most: number): Records {
   const many = new Float32Array(t.n), S = 45;
   let sum = 0;
-  const share = (i: number, k: number) => Math.max(1, Math.round(many[i] * Math.min(1, k / Math.max(1, Math.hypot(t.xyz[i * 3], t.xyz[i * 3 + 2])))));
-  for (let i = 0; i < t.n; i++) { const sp = SPECIES[t.kind[i]]; many[i] = Math.min(14, (t.r[i] / (t.h[i] * (sp.r / sp.h))) ** 2 * 0.9); if (many[i] < 1.9) many[i] = 1; }
-  let reach = 6000;
-  for (let k = 0; k < 12; k++) { sum = 0; for (let i = 0; i < t.n; i++) sum += share(i, reach); if (sum <= most) break; reach *= 0.75; }
-  if (sum <= t.n) return t;
+  const reach = (i: number) => Math.hypot(t.xyz[i * 3], t.xyz[i * 3 + 2]);
+  for (let i = 0; i < t.n; i++) { const sp = SPECIES[t.kind[i]]; many[i] = (t.r[i] / (t.h[i] * (sp.r / sp.h))) ** 2 * 0.9; if (many[i] < 1.9) many[i] = 1; }
+  // far off, where nobody could count the trees, a grove at a time: a few large pictures close a slope that many small ones would not
+  let whole = 4000, each = STAND * 1.35;
+  const inGroves = (i: number) => groves(SPECIES[t.kind[i]]) && many[i] > STAND * 0.45 && reach(i) > 700;
+  const share = (i: number) => (inGroves(i) ? Math.max(1, Math.min(6, Math.round(many[i] / each))) : Math.max(1, Math.round(Math.min(many[i], 14) * Math.min(1, whole / Math.max(1, reach(i))))));
+  for (let k = 0; k < 14; k++) { sum = 0; for (let i = 0; i < t.n; i++) sum += share(i); if (sum <= most) break; whole *= 0.75; each = Math.min(STAND * 2.6, each * 1.1); }
   const head = new Int32Array(BINS).fill(-1), next = new Int32Array(t.n), out = blank(sum), r = mulberry(21);
   for (let i = 0; i < t.n; i++) { const b = bin(t.xyz[i * 3], t.xyz[i * 3 + 2], S); next[i] = head[b]; head[b] = i; }
   let o = 0;
-  const put = (x: number, y: number, z: number, h: number, rr: number, kind: number, seed: number, from: number) => {
-    out.xyz[o * 3] = x; out.xyz[o * 3 + 1] = y; out.xyz[o * 3 + 2] = z; out.h[o] = h; out.r[o] = rr; out.kind[o] = kind; out.seed[o] = seed;
+  const put = (x: number, y: number, z: number, h: number, rr: number, kind: number, seed: number, from: number, grove = 0) => {
+    out.xyz[o * 3] = x; out.xyz[o * 3 + 1] = y; out.xyz[o * 3 + 2] = z; out.h[o] = h; out.r[o] = rr; out.kind[o] = kind; out.seed[o] = seed; out.grove[o] = grove;
     for (let c = 0; c < 3; c++) out.rgb[o * 3 + c] = t.rgb[from * 3 + c];
     o++;
   };
   for (let i = 0; i < t.n; i++) {
-    const k = share(i, reach), x = t.xyz[i * 3], y = t.xyz[i * 3 + 1], z = t.xyz[i * 3 + 2];
-    if (k < 2) { put(x, y, z, t.h[i], many[i] > 1 ? Math.min(t.r[i], (t.r[i] / Math.sqrt(many[i])) * 1.7) : t.r[i], t.kind[i], t.seed[i], i); continue; }
+    const g = inGroves(i), k = share(i), x = t.xyz[i * 3], y = t.xyz[i * 3 + 1], z = t.xyz[i * 3 + 2];
+    if (k < 2 && !g) { put(x, y, z, t.h[i], many[i] > 1 ? Math.min(t.r[i], (t.r[i] / Math.sqrt(many[i])) * 1.7) : t.r[i], t.kind[i], t.seed[i], i); continue; }
     // the lie of the land, from the feet of the trees around
     let xx = 60, zz = 60, xz = 0, xy = 0, zy = 0, seen = 0, low = y, high = y;
     const near: number[] = [i];
@@ -579,11 +617,14 @@ function part(t: Records, most: number): Records {
       xx += w * dx * dx; zz += w * dz * dz; xz += w * dx * dz; xy += w * dx * dy; zy += w * dz * dy;
       near.push(j); seen++; low = Math.min(low, y + dy); high = Math.max(high, y + dy);
     }
-    const det = xx * zz - xz * xz, gx = (xy * zz - zy * xz) / det, gz = (zy * xx - xy * xz) / det, spare = Math.min(1.7, Math.sqrt(many[i] / k)), turn = r() * 6.28;
+    const det = xx * zz - xz * xz, gx = (xy * zz - zy * xz) / det, gz = (zy * xx - xy * xz) / det, turn = r() * 6.28;
+    const spare = Math.min(1.7, Math.max(0.8, Math.sqrt(many[i] / (g ? k * STAND : k))));
     for (let c = 0; c < k; c++) {
       const a = turn + c * 2.39996, q = c ? t.r[i] * Math.sqrt((c + r() * 0.8) / k) * 1.12 : 0, dx = Math.cos(a) * q, dz = Math.sin(a) * q;
       const from = c && r() < 0.35 ? near[Math.floor(r() * near.length)] : i, sp = SPECIES[t.kind[from]], h = (from === i ? t.h[i] : Math.min(t.h[from], t.h[i] * 1.15)) * (0.74 + 0.36 * r());
-      put(x + dx, Math.min(high, Math.max(low, y + gx * dx + gz * dz)), z + dz, h, h * (sp.r / sp.h) * spare * (0.82 + 0.36 * r()), t.kind[from], Math.floor(r() * 256), i);
+      const grove = g && groves(sp), rr = h * (sp.r / sp.h) * spare * (0.82 + 0.36 * r()) * (grove ? GROVE : 1);
+      // a grove on a slope is let into it, so that its lower side does not hang
+      put(x + dx, Math.min(high, Math.max(low, y + gx * dx + gz * dz)) - (grove ? Math.min(h * 0.25, Math.hypot(gx, gz) * rr * 0.45) : 0), z + dz, h, rr, t.kind[from], Math.floor(r() * 256), i, grove ? 1 : 0);
     }
   }
   return out;
