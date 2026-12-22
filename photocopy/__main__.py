@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import pickle
 import re
 import sys
 from dataclasses import replace
@@ -14,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import __version__
+from . import __version__, store
 
 
 def _place(text: str) -> tuple[float, float]:
@@ -48,7 +47,7 @@ def _ident(path: Path) -> str:
 def save(w, out: Path):
     d = dict(w.__dict__)
     d["frame"] = (w.frame.lat, w.frame.lon)
-    (out / "build.pkl").write_bytes(pickle.dumps(d, protocol=pickle.HIGHEST_PROTOCOL))
+    store.write(out / "build.pkl", d)
 
 
 def load(out: Path):
@@ -58,7 +57,7 @@ def load(out: Path):
     f = Path(out) / "build.pkl"
     if not f.is_file():
         sys.exit(f"{out} has no build.pkl; build it again with: python -m photocopy make …")
-    d = pickle.loads(f.read_bytes())
+    d = store.read(f)
     d["frame"] = geo.Frame(*d["frame"])
     return World(**d)
 
@@ -218,6 +217,9 @@ def _solve(w, path: Path, a):
     if s.bearing is not None and fit.confidence != "low" and abs((c.yaw - s.bearing + 180) % 360 - 180) > 15:
         print(f"  the phone's compass said {s.bearing:.0f}°; the place itself says {c.yaw % 360:.0f}°")
     print(f"  look at {out / f'check-{ident}.jpg'}: the drawn lines should sit on the photo's own")
+    if fit.rough_ground and fit.confidence == "medium":
+        print(f"  the ground here was only measured every {fit.survey_m:.0f} m, so the eye may be some metres too high or low, however well the far lines sit")
+        print("  to settle it, pin something within 400 m of the camera: a point on a shoreline or the foot of a building, --pin \"LAT,LON=x,y\"")
     if fit.confidence in ("low", "none"):
         print("  NOT LOCKED. Find two or more landmarks in the photo and pin them: --pin \"Name=x,y\" (pixels in the photo)")
         lm = landmarks(w)

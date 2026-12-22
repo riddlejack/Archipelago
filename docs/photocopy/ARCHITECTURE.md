@@ -11,7 +11,8 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 
 | file | what it does |
 | --- | --- |
-| `__main__.py` | the commands: `make`, `add`, `landmarks`, `view` |
+| `__main__.py` | the commands: `make`, `add`, `album`, `plate`, `landmarks`, `view`, `export` |
+| `store.py` | keeps the built world (`build.pkl`) so more photos can be solved against it |
 | `geo.py`, `raster.py` | the world's frame, the sun and moon; square rasters |
 | `sources/` | one module per open data source, each with its credit line; `net.Unavailable` means "fall back" |
 | `build.py` | `gather` downloads, `build` makes ground, water, classes, buildings and trees; every part leaves a `note` for the receipt |
@@ -21,8 +22,13 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `water.py` | rivers, lakes and the sea: level, flow, depth, colour from the satellite, and what water does to its banks |
 | `bundle.py` | writes the world folder |
 | `camera.py`, `sight.py`, `solve.py` | the camera, what it should see, and lining the two up |
+| `unfold.py` | how far off everything in the photo is, scaled to the survey, so that what no map knows can stand up. Also which guessed trees the photo sees past |
+| `people.py` | who is in the photo, whole, and how far off they stand |
+| `dress.py` | what colour the photo saw each kind of ground and leaf in; the world is repainted to match |
+| `views.py` | the best places round about to stand, by what can be seen from each |
 | `skies.py` | the photo's sky: which of it is cloud, how bright, what sort, and how hazy the air was |
 | `shots.py` | a clean copy of the photo (no EXIF) and its pose |
+| `atlas.py`, `plate.py`, `export.py` | many worlds on one globe; the named drawing to pin a photo against; one HTML file, a site or a GLB to give away |
 
 **World frame.** Metres. x east, y up, z south. The origin is the photo's spot (or the place asked for) with y = 0 at the
 ground there. Bearings and distances from the origin are exact; heights already include the Earth's curve.
@@ -55,7 +61,9 @@ three's shader nodes without types: add names there when you need them.
 | `life.ts` | animals: finds each a place, sixteen numbers apiece. `life-shape.ts` grows the beasts and `life-bird.ts` the birds, `life-skin.ts` moves and colours them in the shader. `life.held` stops their clock |
 | `water.ts`, `water-waves.ts` | water: one copy of the frame, seen through it and mirrored in it; swell and surf on the sea |
 | `finish.ts` | ambient occlusion, bounced light, contact shadow, local exposure |
-| `photo.ts` | the photo laid over the world, exact from its own camera and stuck to surfaces from anywhere else |
+| `photo.ts` | the photo laid over the world, exact from its own camera and stuck to surfaces from anywhere else; `strike` marches rays through its unfolded depth |
+| `show.ts`, `controls.ts`, `ui.ts`, `marks.ts` | the opening, flying and walking, the buttons, prints and names in the air |
+| `globe.ts`, `atlas.ts` | the page of many worlds |
 
 Rules that keep it working: ground and wall colours are linear reflectance; brightness follows `sky.exposure`; anything
 lamp-like follows `sky.darkness`; positions are world metres; nothing may depend on one place.
