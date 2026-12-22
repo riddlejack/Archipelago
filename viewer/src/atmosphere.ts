@@ -6,6 +6,9 @@ const Rg = 6360e3, Rt = 6460e3;
 const RAY = [5.802e-6, 13.558e-6, 33.1e-6], HR = 8000, HM = 1200;
 const OZ = [0.65e-6, 1.881e-6, 0.085e-6];
 
+/** Fine haze takes and sends more blue than red, though far less so than the air itself. */
+const TINT = [0.76, 1, 1.32];
+
 type V3 = [number, number, number];
 
 export interface Air { /** aerosol amount, 1 = clear day; 6 = hazy */ haze: number; altitude: number }
@@ -39,14 +42,20 @@ export class Atmosphere {
   }
 
   /** What a metre of the air at the ground here takes from light: the air itself, and the haze in it. */
-  near(): { air: V3; haze: number } {
+  near(): { air: V3; haze: V3 } {
     const r = Math.exp(-this.air.altitude / HR);
-    return { air: [RAY[0] * r, RAY[1] * r, RAY[2] * r], haze: this.mieE * this.dust(this.air.altitude) };
+    return { air: [RAY[0] * r, RAY[1] * r, RAY[2] * r], haze: TINT.map((t) => t * this.mieE * this.dust(this.air.altitude)) as V3 };
+  }
+
+  /** The haze that makes a metre of air take `much` of green light, on the way to a mountain at this altitude. */
+  static hazeFor(much: number, altitude: number): number {
+    const dust = Math.exp(-(altitude * 0.25) / HM);
+    return Math.min(16, Math.max(0.6, (much - RAY[1] * Math.exp(-altitude / HR) * 0.94) / 0.7 / (4.44e-6 * dust)));
   }
 
   private ext(h: number, out: V3): void {
     const r = Math.exp(-h / HR), m = this.dust(h), o = Math.max(0, 1 - Math.abs(h - 25000) / 15000);
-    for (let i = 0; i < 3; i++) out[i] = RAY[i] * r + this.mieE * m + OZ[i] * o;
+    for (let i = 0; i < 3; i++) out[i] = RAY[i] * r + this.mieE * TINT[i] * m + OZ[i] * o;
   }
 
   private static NT = 64;
@@ -103,7 +112,7 @@ export class Atmosphere {
           if (hitsGround(rr, m2)) T[0] = T[1] = T[2] = 0; else this.transmittance(rr, m2, T);
           const dr = Math.exp(-h / HR), dm = this.dust(h);
           for (let c = 0; c < 3; c++) {
-            const sc = RAY[c] * dr + this.mieS * dm, a = Math.exp(-e[c] * dt), w = (th[c] * (1 - a)) / e[c];
+            const sc = RAY[c] * dr + this.mieS * TINT[c] * dm, a = Math.exp(-e[c] * dt), w = (th[c] * (1 - a)) / e[c];
             L2[c] += (w * sc * T[c]) / (4 * Math.PI) / dirs;
             F[c] += (w * sc) / dirs;
             th[c] *= a;
@@ -151,7 +160,7 @@ export class Atmosphere {
       this.multiple(rr, mus, M);
       const dr = Math.exp(-h / HR), dm = this.dust(h);
       for (let c = 0; c < 3; c++) {
-        const sr = RAY[c] * dr, sm = this.mieS * dm, a = Math.exp(-e[c] * dt);
+        const sr = RAY[c] * dr, sm = this.mieS * TINT[c] * dm, a = Math.exp(-e[c] * dt);
         const S = (sr * pr + sm * pm) * T[c] + (sr + sm) * M[c];
         out[c] += (th[c] * S * (1 - a)) / e[c];
         th[c] *= a;

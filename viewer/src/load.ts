@@ -21,7 +21,7 @@ export interface PhotoDoc {
   person?: { position: [number, number, number]; height: number; cutout?: string } | null;
   old?: boolean;
   /** what its own sky held (photocopy/skies.py): the sort of cloud, how much of the sky, and a picture of it seen through the photo's own frame */
-  sky?: { kind: string; cover: number; high: number; file?: string };
+  sky?: { kind: string; cover: number; high: number; file?: string; /** what a metre of its air took of green light */ air?: number };
 }
 /** What grows near the eye here (photocopy/plants.py says how it is chosen). Numbers by class are plants a square metre. */
 export interface PlantsDoc {
@@ -39,6 +39,8 @@ export interface WorldDoc {
   time: { utc: string; offset_h: number };
   sun: { alt: number; az: number }; moon: { alt: number; az: number; lit: number };
   weather: Record<string, number> | null;
+  /** how disturbed the Earth's magnetic field was, 0 to 9; what aurora follows */
+  kp?: number | null;
   rings: Ring[]; marks?: string;
   buildings?: { vertices: number; triangles: number; count: number; stride: number; position: string; normal: string; uv: string; kind: string; index: string; building: string; facts: string; spans: string };
   trees?: { file: string; count: number };

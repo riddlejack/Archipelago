@@ -1,13 +1,15 @@
 // Sun, moon, sky, clouds, stars and the air between things.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, abs, acos, clamp, dot, exp, float, fract, length, max, min, mix, normalize, oneMinus, output, positionWorld, cameraPosition, pow, renderGroup, select, sign,
+  Fn, abs, acos, clamp, dot, exp, float, length, max, min, mix, normalize, oneMinus, output, positionWorld, cameraPosition, pow, renderGroup, select, sign,
   smoothstep, sqrt, step, texture, uniform, vec2, vec3, vec4,
 } from './nodes';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { Atmosphere } from './atmosphere';
 import { mulberry, noiseTexture, strandTexture } from './noise';
 import { Clouds } from './clouds';
+import { Glare } from './glare';
+import { Night } from './night';
 import { Shade, ShadedSun } from './shade';
 import type { PhotoDoc, Source, WorldDoc } from './load';
 
@@ -33,7 +35,7 @@ export class Sky {
   readonly key = uniform(new THREE.Vector3()).setGroup(renderGroup);
   /** what a metre of air at the ground takes: the air's own share, the haze's, and both */
   private readonly extAir = uniform(new THREE.Vector3()).setGroup(renderGroup);
-  private readonly extHaze = uniform(0).setGroup(renderGroup);
+  private readonly extHaze = uniform(new THREE.Vector3()).setGroup(renderGroup);
   private readonly ext = uniform(new THREE.Vector3()).setGroup(renderGroup);
   private readonly night = uniform(0).setGroup(renderGroup);
   private readonly townGlow = uniform(0).setGroup(renderGroup);
@@ -55,6 +57,8 @@ export class Sky {
   /** the photo whose sky this is */
   private under: PhotoDoc | null | undefined;
   readonly low: Clouds;
+  readonly dark: Night;
+  readonly glare: Glare;
   /** mountains and clouds between the land and the sun */
   readonly shade: Shade;
   private readonly table: THREE.DataTexture;
@@ -62,7 +66,7 @@ export class Sky {
   private readonly pmrem: THREE.PMREMGenerator;
   private env: THREE.RenderTarget | null = null;
   readonly groundColour = uniform(new THREE.Color(0.16, 0.15, 0.12));
-  haze: number;
+  haze = 2;
   exposure = 0.25;
   /** How much longer or shorter the photo's own camera held its shutter open than this eye would. */
   gain = 1;
@@ -71,7 +75,7 @@ export class Sky {
   /** 0 by day, 1 at night: what lamps and windows follow. */
   darkness = uniform(0).setGroup(renderGroup);
 
-  constructor(readonly scene: THREE.Scene, renderer: THREE.WebGPURenderer, readonly doc: WorldDoc) {
+  constructor(readonly scene: THREE.Scene, private readonly renderer: THREE.WebGPURenderer, readonly doc: WorldDoc) {
     (renderer as unknown as { library: { addLight(n: unknown, l: unknown): void } }).library.addLight(ShadedSun, SunLight);
     this.pmrem = new THREE.PMREMGenerator(renderer as never);
     this.table = new THREE.DataTexture(new Uint16Array(W * (H + A) * 4), W, H + A, THREE.RGBAFormat, THREE.HalfFloatType);
@@ -79,8 +83,6 @@ export class Sky {
 
     const w = doc.weather;
     this.amount(null);
-    const rh = w?.relative_humidity_2m ?? 55;
-    this.haze = 1.6 + Math.max(0, rh - 40) ** 1.6 / 90 + (w?.precipitation ? 12 : 0);
     if (w?.wind_speed_10m !== undefined) {
       const a = ((w.wind_direction_10m + 180) * Math.PI) / 180;
       this.wind.value.set(Math.sin(a) * w.wind_speed_10m, -Math.cos(a) * w.wind_speed_10m);
@@ -90,6 +92,8 @@ export class Sky {
     const q = new URLSearchParams(location.search), seed = mulberry(Math.round((doc.anchor.lat + doc.anchor.lon * 7) * 1000));
     // a still is worked out whole; a phone gets a smaller picture of the sky; everyone else what their machine turns out to manage
     this.low = new Clouds(renderer, q.has('hold'), Number(q.get('clouds')) || (q.has('hold') ? 1280 : matchMedia('(pointer: coarse)').matches ? 1024 : 2048), new THREE.Vector2(seed() * 30000, seed() * 30000), () => this.cover.value);
+    this.glare = new Glare(this.low);
+    this.dark = new Night(renderer, doc, this.low, q.has('hold'));
     this.shade = new Shade(renderer, this.low, matchMedia('(pointer: coarse)').matches ? 512 : 1024);
     (this.sun as unknown as { shade: Shade }).shade = this.shade;
 
@@ -109,7 +113,7 @@ export class Sky {
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), m);
     this.dome.frustumCulled = false;
     this.dome.renderOrder = -1000;
-    scene.add(this.dome);
+    scene.add(this.dome, this.dark.stars);
     scene.fogNode = this.fog();
   }
 
@@ -117,6 +121,8 @@ export class Sky {
   private amount(d: PhotoDoc | null): void {
     const w = this.doc.weather, s = d?.sky;
     this.cover.value = Math.min(1, s ? s.cover : w ? Math.max(w.cloud_cover_low ?? 0, (w.cloud_cover_mid ?? 0) * 0.8) / 100 : 0.28);
+    const rh = w?.relative_humidity_2m ?? 55;
+    this.haze = s?.air ? Atmosphere.hazeFor(s.air, Math.max(0, this.doc.anchor.elevation)) : 1.6 + Math.max(0, rh - 40) ** 1.6 / 90 + (w?.precipitation ? 12 : 0);
     this.high.value = s ? s.high : w ? (w.cloud_cover_high ?? 0) / 100 : 0.25;
   }
 
@@ -141,18 +147,9 @@ export class Sky {
   private glow(d: N): N {
     // what a dark sky still holds: airglow, and the town's lamps on its haze
     const y = max(d.y, 0);
-    const base = mix(vec3(0.0016, 0.0024, 0.0052), vec3(0.0006, 0.0010, 0.0028), sqrt(y));
+    const base = mix(vec3(0.0013, 0.0017, 0.0025), vec3(0.00035, 0.00055, 0.0011), sqrt(y));
     const town = vec3(0.030, 0.019, 0.010).mul(exp(y.mul(-5))).mul(this.townGlow);
     return base.add(town).mul(this.night);
-  }
-
-  private stars(d: N): N {
-    const p = d.mul(190), c = p.floor(), f = p.sub(c).sub(0.5);
-    const h = fract(dot(c, vec3(12.9898, 78.233, 37.719)).sin().mul(43758.5453));
-    const g = fract(h.mul(917.13));
-    const o = vec3(fract(h.mul(31.7)), fract(h.mul(73.1)), fract(h.mul(141.3))).sub(0.5).mul(0.6);
-    const s = smoothstep(0.11, 0.0, length(f.sub(o))).mul(step(0.986, h)).mul(pow(g, 6).mul(0.55).add(0.02));
-    return mix(vec3(0.75, 0.85, 1.15), vec3(1.15, 0.95, 0.75), g).mul(s).mul(this.night).mul(smoothstep(0.02, 0.35, d.y));
   }
 
   /** Low cloud seen toward d over radiance `back`, and high ice above it. */
@@ -181,7 +178,7 @@ export class Sky {
   /** Everything overhead. */
   whole(d: N): N {
     return Fn(() => {
-      const col = this.clear(d).add(this.glow(d)).add(this.stars(d)).toVar();
+      const col = this.clear(d).add(this.glow(d)).add(this.dark.far(d)).toVar();
       const c0 = dot(d, this.sunDir);
       const disc = smoothstep(0.9999891, 0.9999925, c0).mul(this.showDisc).mul(step(0, d.y));
       col.addAssign(this.discLight.mul(disc).mul(900));
@@ -239,12 +236,14 @@ export class Sky {
     this.discLight.value.set(T[0], T[1], T[2]).multiplyScalar(SUN);
     const { air: own, haze } = air.near();
     this.extAir.value.set(...own);
-    this.extHaze.value = haze;
-    this.ext.value.set(...own).addScalar(haze);
+    this.extHaze.value.set(...haze);
+    this.ext.value.set(own[0] + haze[0], own[1] + haze[1], own[2] + haze[2]);
     this.shade.under = 1 - over;
 
     const night = THREE.MathUtils.smoothstep(-d.y, 0.03, 0.2);
     this.night.value = night;
+    this.dark.set(night, (1 - 0.8 * moon.lit * THREE.MathUtils.smoothstep(md.y, -0.02, 0.3)) * (1 - 0.8 * this.townGlow.value));
+    const green = this.dark.cast * 0.0022;
     this.darkness.value = THREE.MathUtils.smoothstep(-d.y, -0.09, 0.07);
     const L = Math.max(...T);
     if (L > 0.004) {
@@ -278,10 +277,10 @@ export class Sky {
       }
     }
     sky = (sky / ((H / 2) * W)) * 2 * Math.PI * (Math.PI / 2) * SUN;
-    const E = this.sun.intensity * Math.max(0, this.sun.position.y) * 0.8 + sky + 0.012 + 0.024 * this.townGlow.value * night;
+    const E = this.sun.intensity * Math.max(0, this.sun.position.y) * 0.8 + sky + 0.012 + 0.024 * this.townGlow.value * night + green * 12;
     const town = this.townGlow.value * night;
     const shut = 0.85 * (1 - over * over * 0.8);
-    this.skyLight.value.set(mean[0] * SUN + 0.0014 * night + 0.003 * town, mean[1] * SUN + 0.0021 * night + 0.002 * town, mean[2] * SUN + 0.0045 * night + 0.001 * town).multiplyScalar(shut);
+    this.skyLight.value.set(mean[0] * SUN + 0.0014 * night + 0.003 * town, mean[1] * SUN + green + 0.0021 * night + 0.002 * town, mean[2] * SUN + 0.0045 * night + 0.001 * town).multiplyScalar(shut);
     this.skyLight.value.lerp(new THREE.Vector3().setScalar(this.skyLight.value.toArray().reduce((a: number, b: number) => a + b) / 3), over * 0.8);
     const g = this.groundColour.value;
     [g.r, g.g, g.b].forEach((a, c) => this.groundLight.value.setComponent(c, a * (T[c] * SUN * veil * Math.max(0, d.y) / Math.PI + mean[c] * SUN) + [0.011, 0.0068, 0.0036][c] * town));
@@ -301,7 +300,7 @@ export class Sky {
       const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
       m.colorNode = Fn(() => {
         const d = normalize(positionWorld.sub(cameraPosition)).toVar();
-        return vec4(mix(this.groundLight, this.clouds(d, this.clear(d).add(this.glow(d))), smoothstep(-0.02, 0.01, d.y)), 1);
+        return vec4(mix(this.groundLight, this.clouds(d, this.clear(d).add(this.glow(d).mul(2.2)).add(this.dark.shine(d))), smoothstep(-0.02, 0.01, d.y)), 1);
       })();
       this.envScene.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 24), m));
     }
@@ -325,6 +324,8 @@ export class Sky {
     this.low.wind.copy(this.wind.value).multiplyScalar(1.5); // it blows harder up there
     const shown = this.low.shown;
     this.low.update();
+    this.dark.update();
+    this.glare.update(camera, this.sunDir.value as THREE.Vector3, this.discLight.value as THREE.Vector3, this.renderer.reversedDepthBuffer);
     this.shade.update(this.sun.position, this.sun.intensity > 0);
     this.drift.value.copy(this.wind.value).multiplyScalar(this.low.clock * 2.5);
     if (again || shown !== this.low.shown) this.bake();

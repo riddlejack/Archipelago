@@ -20,6 +20,7 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `water.py` | rivers, lakes and the sea: level, flow, depth, colour from the satellite, and what water does to its banks |
 | `bundle.py` | writes the world folder |
 | `camera.py`, `sight.py`, `solve.py` | the camera, what it should see, and lining the two up |
+| `skies.py` | the photo's sky: which of it is cloud, how bright, what sort, and how hazy the air was |
 | `shots.py` | a clean copy of the photo (no EXIF) and its pose |
 
 **World frame.** Metres. x east, y up, z south. The origin is the photo's spot (or the place asked for) with y = 0 at the
@@ -40,7 +41,11 @@ three's shader nodes without types: add names there when you need them.
 | --- | --- |
 | `app.ts` | opens a world, owns the renderer and the frame |
 | `load.ts` | the bundle's types and file reading |
-| `sky.ts`, `atmosphere.ts` | sun, sky, cloud, stars, air, exposure. Light is in scene units with the sun above the air at 20 |
+| `sky.ts`, `atmosphere.ts` | sun, sky, air, exposure. Light is in scene units with the sun above the air at 20. The air between here and things comes from the same sums as the sky, so far land fades into it without a seam |
+| `clouds.ts` | clouds marched into a picture of the whole sky; the photo's own hang where its camera saw them |
+| `shade.ts` | what far mountains and clouds keep the sun from. All standard materials have it already; for light worked out by hand, multiply the sun by `sky.shade.at(positionWorld)` |
+| `night.ts` | stars, Milky Way, aurora (`tools/night.py` bakes the first two) |
+| `glare.ts` | the sun in the lens |
 | `terrain.ts` | ground rings and their material |
 | `facade.ts` | buildings: one mesh, one shader, sixteen facts a building |
 | `trees.ts` | grown trees near, pictures of them far |

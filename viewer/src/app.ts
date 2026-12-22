@@ -56,7 +56,10 @@ export class App {
     this.terrain.shadeFor(this.sky.sun.shadow);
     this.scene.add(this.terrain.group, this.buildings.group, this.trees.group, this.plants.group, this.water.group);
     this.sky.shade.over(this.terrain);
+    this.sky.groundColour.value.copy(this.terrain.mean);
     await this.sky.like(doc.photos[0] ?? null, this.src, this.sunAt(doc.photos[0]));
+    await this.sky.dark.load(new Source(''));
+    this.sky.dark.when(Date.parse(doc.time.utc));
     this.sky.set(doc.sun, doc.moon);
     await this.sky.ready();
     this.sky.bake();
@@ -66,7 +69,7 @@ export class App {
     const p = pass(this.scene, this.camera, { samples: 0 });
     this.finish = makeFinish(p, this.camera, { reach: [0.2, 60], middle: 0.55, sunLuminance: 1.3 });
     this.photo = new PhotoLayer(this.src);
-    const shown = renderOutput(this.finish.apply(p, screenUV));
+    const shown = renderOutput(this.sky.glare.over(this.finish.apply(p, screenUV), screenUV, p.getTextureNode('depth')));
     this.pipeline.outputNode = vec4(this.photo.over(shown.rgb, p.getTextureNode('depth').sample(screenUV).r).rgb, 1);
     this.resize();
     this.light();
@@ -87,6 +90,7 @@ export class App {
   /** Move the clock. The sky is worked out at once; the light it throws round corners follows when the hand rests. */
   time(ms: number, exact = false): void {
     const { lat, lon } = this.doc.anchor;
+    this.sky.dark.when(ms);
     this.sky.set(exact ? this.doc.sun : sun(lat, lon, ms), exact ? this.doc.moon : moon(lat, lon, ms));
     this.light();
     const now = performance.now();

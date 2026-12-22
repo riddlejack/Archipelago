@@ -297,7 +297,8 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     const nn = mix(normalize(up.add(tx.mul(rel.x)).add(tz.mul(rel.y))), normalize(up.add(side.mul(rel.x)).add(vec3(0, -1, 0).mul(rel.y))), step(0.5, steep));
     pN.assign(nn);
     pR.assign(rough);
-    pS.assign(nt.z);
+    // leaning ground turns its face from part of the sky, which the lighting knows; only what else hides it counts here
+    pS.assign(nt.z.div(n.y.mul(0.5).add(0.5)).min(1));
     return vec4(col, 1);
   })();
   mat.normalNode = transformNormalToView(pN);
@@ -309,6 +310,8 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
 export class Terrain {
   readonly group = new THREE.Group();
   readonly rings: RingMesh[] = [];
+  /** the land's own colour, all in all, for the light it throws back */
+  readonly mean = new THREE.Color(0.16, 0.15, 0.12);
   private last = new THREE.Vector3(1e9, 0, 0);
   private slip = 0;
   private readonly wide = new THREE.PerspectiveCamera(1);
@@ -328,7 +331,11 @@ export class Terrain {
       }
       return { r, h, colour, cls: new Uint8Array(cls), id };
     }));
-    const mk = await marks;
+    const mk = await marks, k = parts[Math.min(1, parts.length - 1)], g = new OffscreenCanvas(32, 32).getContext('2d', { willReadFrequently: true })!;
+    g.drawImage(k.colour.image as CanvasImageSource, 0, 0, 32, 32);
+    const px = g.getImageData(0, 0, 32, 32).data, lin = [0, 0, 0];
+    for (let i = 0; i < px.length; i++) if (i % 4 < 3) lin[i % 4] += (px[i] / 255) ** 2.2 / 1024;
+    t.mean.setRGB(lin[0], lin[1], lin[2]);
     parts.forEach((p, i) => {
       const m = new RingMesh(p.r, p.h, i ? parts[i - 1].r : null, p.colour, p.cls, p.id, layers, i === 0 ? mk : null, i, doc.ocean ? 5 : 7);
       t.rings.push(m);

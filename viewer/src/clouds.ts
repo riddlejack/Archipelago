@@ -35,7 +35,7 @@ const QUICK = 256;
 const TRIM = [0.034, 0.024, 0.025, 0.023, 0.023, 0.017, 0.012, -0.014, -0.078, -0.164, -0.25];
 
 /** Where in the picture a direction is: the zenith in the middle, the horizon round the edge of the square. */
-function place(d: N): N {
+export function place(d: N): N {
   const s = clamp(d.y, 0, 1).asin().div(Math.PI / 2), r = oneMinus(pow(s, CROWD));
   const wide = abs(d.x).greaterThan(abs(d.z)), a = select(wide, d.x, d.z), b = select(wide, d.z, d.x);
   const q = atan(b.div(select(abs(a).greaterThan(1e-6), a, float(1e-6)))).mul(4 / Math.PI);
@@ -43,7 +43,7 @@ function place(d: N): N {
 }
 
 /** The direction a place in the picture stands for. */
-function toward(at: N): N {
+export function toward(at: N): N {
   const p = at.mul(2).sub(1).toVar(), r = max(abs(p.x), abs(p.y)).toVar();
   const wide = abs(p.x).greaterThan(abs(p.y)).toVar(), a = select(wide, p.x, p.y).toVar(), b = select(wide, p.y, p.x);
   const t = b.div(select(abs(a).greaterThan(1e-6), a, float(1e-6))).mul(Math.PI / 4).toVar(), s = sign(a);
@@ -53,7 +53,7 @@ function toward(at: N): N {
 }
 
 /** How far along a ray of slope y a height is reached, over a round Earth. */
-const reach = (y: N, h: N): N => float(h).mul(2 * EARTH).add(float(h).mul(h)).div(float(y).mul(EARTH).add(sqrt(float(y).mul(y).mul(EARTH * EARTH).add(float(h).mul(2 * EARTH)))));
+export const reach = (y: N, h: N): N => float(h).mul(2 * EARTH).add(float(h).mul(h)).div(float(y).mul(EARTH).add(sqrt(float(y).mul(y).mul(EARTH * EARTH).add(float(h).mul(2 * EARTH)))));
 
 /** A finished picture and what it was made for. */
 interface Picture { to: THREE.RenderTarget; cover: number; light: THREE.Vector3; shift: THREE.Vector2; /** how far it has drifted since */ drift: N; /** how much of its light is out of date */ stale: N }
@@ -97,6 +97,8 @@ export class Clouds {
   private readonly size2 = uniform(2100);
   private readonly size3 = uniform(390);
   private readonly patchy = uniform(0);
+  /** the least stride through clear air, as a share of the way come: thin cloud slips between long ones */
+  private readonly stride = uniform(0.007);
   private readonly thr = uniform(0.5);
   private readonly gain = uniform(2.4);
   private readonly cap = uniform(1);
@@ -251,7 +253,7 @@ export class Clouds {
           left.mulAssign(oneMinus(a));
           t.addAssign(step);
         }).Else(() => {
-          stride.assign(select(t.lessThan(met), dt, clamp(v.negate().mul(this.tall).mul(0.18), max(dt, t.mul(0.007)), 500)));
+          stride.assign(select(t.lessThan(met), dt, clamp(v.negate().mul(this.tall).mul(0.18), max(dt, t.mul(this.stride)), 500)));
           t.addAssign(stride);
         });
       });
@@ -323,6 +325,7 @@ export class Clouds {
     this.size2.value = this.tiles.bubbles;
     this.size3.value = this.tiles.froth;
     this.patchy.value = flock ? 1.1 : 0;
+    this.stride.value = flock ? 0.003 : 0.007;
     this.gap.value = 1 - THREE.MathUtils.smoothstep(c, 0.7, 0.9);
     const lean = (a: number, b: number) => a + (b - a) * sheet;
     this.tall.value = lean(900, 480);
