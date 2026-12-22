@@ -8,6 +8,7 @@ import math
 import pickle
 import re
 import sys
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -162,8 +163,23 @@ def _solve(w, path: Path, a):
         people.cut(im, who).save(out / f"photo-{ident}-people.webp", quality=88, method=5)
         d["people"] = dict(file=f"photo-{ident}-people.webp", distance=a.people_at or people.distance(who, people.focal(c.vfov, arr.shape[0])))
         print(f"  people: cut out, standing {d['people']['distance']} m off")
+    up = None
+    if not a.flat and fit.confidence not in ("low", "none"):
+        from . import unfold
+        from .net import Unavailable
+        try:
+            with Image.open(out / d["file"]) as flat:
+                up = unfold.unfold(w, replace(fit.camera, k1=0.0), np.asarray(flat.convert("RGB")), people=who, eye=a.eye)
+        except Unavailable as e:
+            print(f"  the photo stays flat: {e}")
     doc = json.loads((out / "world.json").read_text())
     doc["photos"] = [p for p in doc["photos"] if p.get("id") != ident] + [d]
+    if _clear(w, ident, up):
+        from . import bundle
+        bundle.growing(w, bundle.Writer(out), doc)
+        save(w, out)
+    if up:
+        d["unfold"] = unfold.write(out / f"unfold-{ident}.gzb", up)
     cover = shots.clouds(fit.debug["seen"]) if fit.debug.get("seen") is not None and len(doc["photos"]) == 1 else None
     if cover is not None:
         doc["weather"] = {**(doc.get("weather") or {}), "cloud_cover_low": cover, "cloud_cover_mid": 0, "cloud_cover_high": 25}
@@ -181,6 +197,20 @@ def _solve(w, path: Path, a):
         if lm:
             print("  landmarks here: " + ", ".join(p["name"] for p in sorted(lm, key=lambda p: math.hypot(p["x"], p["z"]))[:24]))
     return fit
+
+
+def _clear(w, ident: str, up: dict | None) -> bool:
+    """Take away what grows only by guesswork where this photo sees past it. True if that changes the world."""
+    gone = w.data.setdefault("gone", {})
+    had = gone.pop(ident, None)
+    if up is None:
+        return had is not None
+    from . import unfold
+    T = w.data["trees"]
+    lost = unfold.gone(up, T, (w.data.get("scans") or [None])[0] is not None) if len(T) else np.zeros(0, bool)
+    gone[ident] = dict(trees=lost, low=unfold.bare(up, w))
+    print(f"  {int(lost.sum())} trees taken away where the photo sees past them")
+    return True
 
 
 def _f35(path):
@@ -310,6 +340,7 @@ def main(argv=None):
         g.add_argument("--people", help="your own mask of them, white over people")
         g.add_argument("--people-at", type=float, help="how far from the camera they stand, metres")
         g.add_argument("--no-people", action="store_true", help="do not look for people")
+        q.add_argument("--flat", action="store_true", help="leave the photo a flat picture; do not stand up what it shows")
         g = q.add_argument_group("the label")
         for k in ("title", "credit", "licence", "url"):
             g.add_argument("--" + k)

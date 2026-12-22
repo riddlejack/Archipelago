@@ -39,3 +39,5 @@ To bake them again: `cd islands/site && npm run islands:restore`, which fetches 
 [three.js](https://threejs.org), MIT, © 2010-2026 three.js authors. Its notice is written into every HTML export.
 
 People in photos are found by [U²-Net](https://github.com/xuebinqin/U-2-Net) (Qin et al. 2020), Apache 2.0, in the ONNX form that [rembg](https://github.com/danielgatis/rembg) publishes. It is downloaded once and runs on your machine.
+
+How far off things in a photo are is read by [Depth Anything V2](https://github.com/DepthAnything/Depth-Anything-V2), the small model (Yang et al. 2024), Apache 2.0, in the ONNX form that [Depth-Anything-ONNX](https://github.com/fabio-sim/Depth-Anything-ONNX) publishes. It is downloaded once and runs on your machine; the place itself gives it its metres.

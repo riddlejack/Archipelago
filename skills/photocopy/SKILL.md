@@ -64,6 +64,8 @@ Compare the still with the photo. Things worth telling the person: what was meas
 
 People in the photo are found, kept out of the matching, and cut out so they go on standing in the place. All of it happens on this machine. `--people-at 3` sets how many metres off they stand, `--people mask.png` takes a better mask, `--no-people` leaves them out.
 
+Once the camera is locked the photo is also unfolded: each thing in it stands up at its own distance when one steps away from the spot, and guessed trees the photo sees past are taken out. The builder says how much of the ground it could measure by. `--flat` turns this off, for a photo that comes out bent (glass, mirrors, a picture of a picture).
+
 ## 5. Handing it over
 
     python -m photocopy export WORLD                      # one HTML file, opens anywhere
