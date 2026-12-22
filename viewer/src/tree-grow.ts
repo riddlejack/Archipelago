@@ -364,7 +364,7 @@ const TURNS: Record<number, Rgb[]> = {
 };
 export const turning = (id: number, k: number): Rgb | null => { const t = TURNS[id]; return t ? t[Math.floor(k * t.length) % t.length] : null; };
 /** The same kind with its leaves down: a haze of twigs, grey-brown, that lets most of the sky through. */
-export const bared = (sp: Species): Species => ({ ...sp, cell: CELL.bare, leaf: sp.id === 12 ? [0.185, 0.130, 0.080] : [0.165, 0.145, 0.125], through: 0.04, gloss: 0.12, size: sp.size * 1.25, wide: sp.wide * 1.2, cards: Math.round(sp.cards * 0.30) });
+export const bared = (sp: Species): Species => ({ ...sp, cell: CELL.bare, leaf: sp.id === 12 ? [0.185, 0.130, 0.080] : [0.165, 0.145, 0.125], through: 0.04, gloss: 0.12, size: sp.size * 1.25, wide: sp.wide * 1.2, cards: Math.round(sp.cards * 0.23) });
 /**
  * How far leaves have turned, whether they are down, and how new they are, 0 to 1 each. Spring comes a day and a half later at first, and
  * three by the Arctic, and autumn's colour under two days sooner, for every degree toward the pole, and 125 m up the hill counts as a degree.
