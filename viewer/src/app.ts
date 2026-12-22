@@ -200,7 +200,8 @@ export class App {
       // nothing that stands before the photo's sky is to be mistaken for it
       if (over) for (let c = 0; c < 3; c++) ph[(y * W + x) * 4 + c] = above[(y * W + x) * 4 + c];
       hills[y * W + x] = t > 5000 && t < Infinity ? 1 : 0;
-      near[y * W + x] = t < 5000 && !this.photo.hides((x + 0.5) / W, (y + 0.5) / H, t) ? 1 : 0;
+      // where the frame is all housefront, that is what the photo has most to say about
+      near[y * W + x] = (t < 5000 && !this.photo.hides((x + 0.5) / W, (y + 0.5) / H, t)) || (t === Infinity && d.skyless) ? 1 : 0;
     }
     // WebGL hands pictures back from the bottom row up
     const up = !!(this.renderer.backend as unknown as { isWebGLBackend?: boolean }).isWebGLBackend;

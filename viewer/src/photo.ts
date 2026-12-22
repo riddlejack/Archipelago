@@ -374,7 +374,10 @@ export class PhotoLayer {
       return this.close.map((f, i) => Math.min(1, Math.max(0, b[i] + (f.value.x * b[0] + f.value.y * b[1] + f.value.z * b[2] + f.value.w - b[i]) * t)));
     };
     this.stuffs.get(this.current!)?.dispose();
-    this.stuffs.set(this.current!, (this.stuff.value = swatches(world, photo, near, print)));
+    this.stuffs.delete(this.current!);
+    this.stuff.value = UNTOUCHED;
+    // colour by colour only where the two lie on one another; the palette asks for no such thing
+    if (!['low', 'none'].includes(this.current?.fit?.confidence ?? '')) this.stuffs.set(this.current!, (this.stuff.value = swatches(world, photo, near, print)));
   }
 
   /** What is still missing between the world's sky and the photo's, smoothed: carried on past the photo's edges, it hides them. */
