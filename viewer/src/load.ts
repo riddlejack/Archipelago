@@ -40,6 +40,7 @@ export interface WorldDoc {
   rings: Ring[]; marks?: string;
   buildings?: { vertices: number; triangles: number; count: number; stride: number; position: string; normal: string; uv: string; kind: string; index: string; building: string; facts: string; spans: string };
   trees?: { file: string; count: number };
+  cliffs?: import('./cliffs').CliffsDoc;
   plants?: PlantsDoc;
   water?: import('./water').WaterDoc;
   look?: number | null;

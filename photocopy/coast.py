@@ -7,7 +7,7 @@ from __future__ import annotations
 import numpy as np
 from scipy import ndimage
 
-from . import geo, surface, water
+from . import cliffs, geo, surface, water
 from .raster import Grid, fill
 
 OUT = 260.0  # metres of beach to look for in front of the map's coast
@@ -88,13 +88,19 @@ def shape(w) -> None:
         return
     level = -w.origin_elevation
     beach = 0.0
-    for r in (0, 1):
-        g, sat, cover = w.grids[r], w.data["sats"][r], w.data["covers"][r]
+    for r in (0, 1, cliffs.WIDE):
+        g = cliffs.grid(w, r)
+        if r == cliffs.WIDE:
+            n = w.grids[1].n // 4
+            big = lambda a: None if a is None else a[n:-n, n:-n].repeat(4, 0).repeat(4, 1)
+            sat, cover = big(w.data["sats"][1]), big(w.data["covers"][1])
+        else:
+            sat, cover = w.data["sats"][r], w.data["covers"][r]
         sea = surface.rasterize([(ocean, 1)], g) > 0
         if not sea.any() or sea.all():
             continue
         curve = _curve(g)
-        h = w.ground[r] + curve - level  # above the sea
+        h = cliffs.ground(w, r) + curve - level  # above the sea
         rock = _stacks(h, sea, g.cell)
         sand = np.zeros_like(sea) if sat is None else _sand(sat, cover, sea & ~rock, g.cell)
         dry = ~sea | rock | sand
@@ -111,9 +117,17 @@ def shape(w) -> None:
         back = ndimage.distance_transform_edt(~sand) * g.cell if sand.any() else np.full(h.shape, 1e9)
         low = ~sea & (h < SLOPE * d) & (h < 3) & (back < 60)
         new = np.where(low, np.maximum(h, np.minimum(SLOPE * d, 3) * np.clip(1.5 - back / 40, 0, 1)), new)
-        w.ground[r] = (new - curve + level).astype(np.float32)
+        # no step where the map's line was
+        seam = ndimage.gaussian_filter((ndimage.binary_dilation(sea, iterations=1) & ~sea & (back < 60) & (new < 4)).astype(np.float32), 5 / g.cell)
+        seam = np.clip(seam / max(float(seam.max()), 1e-6) * 2.5, 0, 1) * dry * np.clip((5 - new) / 2, 0, 1)
+        new = new * (1 - seam) + ndimage.gaussian_filter(np.minimum(new, 5), 5 / g.cell) * seam
+        cliffs.put(w, r, new - curve + level)
         w.data["dry"][r] = (rock | sand) & sea
-        w.data["sand"][r] = sand | low
+        gy, gx = np.gradient(ndimage.gaussian_filter(new, 1), g.cell)
+        foot = ~sea & (new < 6) & (np.hypot(gx, gy) < .4) & (back < 80)  # and sand all the way in to whatever stops it
+        if cover is not None:
+            foot &= np.isin(cover, (30, 60, 80, 90, 100))
+        w.data["sand"][r] = ndimage.binary_opening(sand | low | foot, iterations=1) | sand
         if r == 0:
             beach = float(sand.sum()) * g.cell**2
     if beach > 200:

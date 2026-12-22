@@ -15,7 +15,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, coast, geo, net, plants, surface, trees, water
+from . import __version__, cliffs, coast, geo, net, plants, surface, trees, water
 from . import buildings as B
 from .raster import Grid
 from .sources import canopy, dem, imagery, lidar, overture, weather
@@ -124,6 +124,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
 
     # --- bare ground
     cc = w.place.get("cc")
+    wide = Grid(mid / 2, 2048)  # cliffs out to here are cut from a finer sheet than the middle ring's
 
     def seen(fn, g):
         try:
@@ -131,9 +132,9 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         except net.Unavailable:
             return None
     jobs = [(lambda g=g: dem.ground(fr, g, cc)) for g in w.grids] + [(lambda g=g: seen(imagery.worldcover, g)) for g in w.grids] + \
-           [(lambda g=g: seen(canopy.height, g)) for g in w.grids[:3]]
+           [(lambda g=g: seen(canopy.height, g)) for g in w.grids[:3]] + [lambda: dem.ground(fr, wide, cc)]
     got = net.many(lambda j: j(), jobs, len(jobs))
-    dems, covers, leaves = got[:4], got[4:8], got[8:]
+    dems, covers, leaves, sheet = got[:4], got[4:8], got[8:11], got[11]
     if any(c is not None for c in covers):
         w.credits["worldcover"] = imagery.CREDIT["worldcover"]
     for c, k in zip(leaves, covers):  # surf and bright sand can look like leaves
@@ -153,6 +154,9 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         for i, c in enumerate(dem.mapterhorn.credits(cc, float(np.median(dems[0].native)))):
             w.credits[f"survey{i}"] = c
     G = [dem.bare(d, g, None if r > 2 or leaves[r] is None else leaves[r].top, covers[r]) for r, (g, d) in enumerate(zip(w.grids, dems))]
+    n = w.grids[1].n // 4
+    leaf = None if leaves[1] is None else leaves[1].top[n:-n, n:-n].repeat(4, 0).repeat(4, 1)
+    G.append(dem.bare(sheet, wide, leaf, None if covers[1] is None else covers[1][n:-n, n:-n].repeat(4, 0).repeat(4, 1)))
     log(f"terrain {G[1].min():.0f} to {G[1].max():.0f} m")
 
     # --- LiDAR
@@ -194,6 +198,13 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         t = np.clip((e - 0.82) / 0.16, 0, 1)
         t = t * t * (3 - 2 * t)
         G[r] = G[r] * (1 - t) + outer * t
+    # the middle ring says of its inner half what the finer sheet does
+    x, z = w.grids[1].centres()
+    t = np.clip((1 - np.maximum(np.abs(x), np.abs(z)) / wide.half) / .08, 0, 1)
+    if scans[1] is None:
+        c = G[4].reshape(wide.n // 4, 4, wide.n // 4, 4).mean((1, 3), dtype=np.float32)
+        n = w.grids[1].n // 4
+        G[1][n:-n, n:-n] = G[1][n:-n, n:-n] * (1 - t[n:-n, n:-n]) + c * t[n:-n, n:-n]
     e0 = float(w.grids[0].sample(G[0], 0.0, 0.0))
     w.origin_elevation = e0
     curve = []
@@ -201,6 +212,8 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         x, z = g.centres()
         curve.append(geo.drop(x * x + z * z))
     w.ground = [(a - e0 - c).astype(np.float32) for a, c in zip(G, curve)]
+    x, z = wide.centres()
+    w.data["sheet"] = dict(grid=wide, ground=(G[4] - e0 - geo.drop(x * x + z * z)).astype(np.float32), native=sheet.native)
 
     # --- the map
     try:
@@ -286,6 +299,9 @@ def _classes(w: World):
         sand = w.data.get("sand", {}).get(r)
         if sand is not None:
             k[np.kron(sand, np.ones((2, 2), bool)) if r == 0 else sand] = surface.SAND
+        face = w.data.get("cliff", {}).get(r)
+        if face is not None:
+            k[np.kron(face, np.ones((2, 2), bool)) if r == 0 else face] = surface.ROCK
         wet = w.data.get("wet", {}).get(r)
         if wet is not None:
             k[np.kron(wet, np.ones((2, 2), bool)) if r == 0 else wet] = surface.BED
@@ -595,9 +611,12 @@ def _tops(w: World):
 def build(w: World, log=None) -> World:
     log = log or Log()
     coast.shape(w)
+    cliffs.sharpen(w)
     water.fill(w)
+    cliffs.find(w)
     _classes(w)
     log("ground painted")
+    cliffs.skin(w, log)
     _buildings(w, log)
     if w.data.get("buildings"):
         log(f"buildings: {len(w.data['buildings']['facts'])}, {len(w.data['buildings']['index']):,} triangles")

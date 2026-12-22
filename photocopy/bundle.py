@@ -13,7 +13,7 @@ import shapely
 import shapely.ops
 from PIL import Image
 
-from . import __version__, geo, plants, surface, water
+from . import __version__, cliffs, geo, plants, surface, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -176,7 +176,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     for r, g in enumerate(w.grids):
         c, k = w.data["colours"][r], w.data["classes"][r]
         sky = surface.sky_view(w.top[r], g.cell, 80 if r == 0 else 40 * g.cell) if r < 2 else np.ones((g.n, g.n))
-        rings.append(dict(half=g.half, cx=round(g.cx, 3), cz=round(g.cz, 3), cell=g.cell, height=W.u16(f"height{r}", w.ground[r]),
+        rings.append(dict(half=g.half, cx=round(g.cx, 3), cz=round(g.cz, 3), cell=g.cell, height=W.u16(f"height{r}", w.data.get("under", {}).get(r, w.ground[r])),
                           colour=W.image(f"colour{r}", srgb8(c), 90), classes=dict(file=W.bin(f"class{r}", k), n=k.shape[0]),
                           sky=W.image(f"sky{r}", (np.clip(sky, 0, 1) * 255).astype(np.uint8), 80) if r < 2 else None))
     w.data.setdefault("peaks", [])
@@ -213,6 +213,9 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
         o = np.argsort(T[:, 0] ** 2 + T[:, 2] ** 2)
         doc["trees"] = dict(file=W.bin("trees", rec[o]), count=len(T))
     doc["plants"] = plants.pack(w, W)
+    rock = cliffs.pack(w, W)
+    if rock:
+        doc["cliffs"] = rock
     wm = water.pack(w, W)
     if wm:
         doc["water"] = wm
