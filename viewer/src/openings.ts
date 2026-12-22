@@ -1,0 +1,73 @@
+// Where a wall's openings are. The facade shader draws windows, doors and shopfronts from a wall's row; whatever is hung
+// round them (trimmings.ts) reads the same row here. The two must say the same thing: change one, change the other.
+import { float, int, uint } from './nodes';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type N = any;
+
+const ROW = 16;
+export const BACK = 1, SIDE = 2, FRONT = 3;
+export const HOUSE = 0, SHOPS = 1, GARAGE = 2;
+
+/** A wall's row, taken apart. */
+export interface Wall {
+  row: number; b: number; L: number; ground: number; first: number; storey: number; floors: number; bays: number; face: number; low: number; units: number;
+  door: number; balcony: number; stoop: boolean; ac: boolean; escape: number; mask: number; shop: number; x0: number; z0: number; dx: number; dz: number;
+  /** width of a bay, and how high the house door stands over the ground */
+  bw: number; lift: number; f: Facts;
+}
+export interface Facts {
+  wall: number[]; trim: number[]; sash: number[]; accent: number[]; roof: number[]; skin: number; type: number; shutters: boolean; ww: number; wh: number; sill: number; arch: number;
+  surround: number; band: number; base: number; flat: boolean; balcony: number; seed: number; near: boolean; top: number;
+  /** how far the cornice stands out and how tall it is, metres, and if it is carried on brackets; nothing in older worlds */
+  out: number; tall: number; brackets: boolean;
+}
+
+export function readFacts(F: Float32Array, stride: number, b: number): Facts {
+  const o = b * stride, at = (i: number): number => F[o + i], c = Math.round(at(28)), out = (c % 100) / 100;
+  return {
+    wall: [at(0), at(1), at(2)], skin: at(3), roof: [at(4), at(5), at(6)], trim: [at(8), at(9), at(10)], sash: [at(12), at(13), at(14)], type: at(15), accent: [at(16), at(17), at(18)], shutters: at(19) > 0.5,
+    ww: at(20), wh: at(21), sill: at(22), arch: at(23), surround: at(27), band: at(29), base: at(30), top: at(33), near: at(35) > 0.5, flat: at(37) > 0.5, balcony: at(38), seed: at(39),
+    out, tall: (Math.floor(c / 100) % 1000) / 100, brackets: c >= 100000,
+  };
+}
+
+export function readWall(R: Float32Array, row: number, f: Facts): Wall {
+  const o = row * ROW, at = (i: number): number => R[o + i], code = Math.round(at(7)), dress = Math.round(at(9)), L = Math.max(at(1), 0.3), bays = at(6), stoop = (dress >> 3) % 2 === 1;
+  return {
+    row, b: at(0), L, ground: at(2), first: at(3), storey: Math.max(at(4), 1), floors: at(5), bays, face: code % 4, low: (code >> 2) % 4, units: Math.max(1, code >> 5),
+    door: at(8), balcony: dress % 8, stoop, ac: (dress >> 4) % 2 === 1, escape: (dress >> 5) - 1, mask: Math.round(at(10)), shop: Math.round(at(11)), x0: at(12), z0: at(13), dx: at(14), dz: at(15),
+    bw: L / Math.max(bays, 1), lift: stoop ? 1.05 : 0, f,
+  };
+}
+
+/** The size of the windows on a floor, and how high their feet are over it. The ground floor is `under`. */
+export function opening(w: Wall, under: boolean): { ww: number; wh: number; sill: number } {
+  const curtain = w.f.type === 1, ch = under ? w.first - w.ground : w.storey;
+  const ww = Math.max(0.3, Math.min(w.f.ww * (w.face <= 1.5 ? 0.86 : 1), w.bw - (curtain ? 0.05 : 0.36)));
+  const wh = Math.max(0.4, Math.min(w.f.wh, ch - w.f.sill - (curtain ? 0.02 : 0.28)));
+  return { ww, wh, sill: Math.max(0.05, Math.min(w.f.sill + (under ? w.lift : 0), ch - wh - 0.1)) };
+}
+
+/** Half the width of the house door, and its height. */
+export function doorway(w: Wall): { dw: number; dh: number } {
+  return { dw: Math.min(w.f.type >= 2.5 ? 0.78 : 0.52, w.bw * 0.42), dh: Math.min(w.f.type >= 2.5 ? 3 : 2.15, w.first - w.ground - w.lift - 0.35) };
+}
+
+/** The same draw between 0 and 1 for a window here and on the graphics card, whole numbers all the way. */
+export function lot(bay: number, floor: number, row: number): number {
+  let h = (Math.imul(bay + 1, 73856093) ^ Math.imul(floor + 2, 19349663) ^ Math.imul(row + 1, 83492791)) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 1540483477) >>> 0;
+  return ((h ^ (h >>> 15)) & 65535) / 65536;
+}
+export function lotNode(bay: N, floor: N, row: N): N {
+  const u = (v: N, k: number): N => uint(int(v.add(k + 0.5)));
+  let h = u(bay, 1).mul(uint(73856093)).bitXor(u(floor, 2).mul(uint(19349663))).bitXor(uint(row.add(int(1))).mul(uint(83492791))).toVar();
+  h = h.bitXor(h.shiftRight(uint(13))).mul(uint(1540483477)).toVar();
+  return float(h.bitXor(h.shiftRight(uint(15))).bitAnd(uint(65535))).div(65536);
+}
+
+/** Is there a window in this bay of this floor (-1 the ground floor)? A shed has them here and there; a side or a back lacks a few. */
+export function kept(w: Wall, bay: number, floor: number): boolean {
+  return (w.f.type !== 2 || lot(bay, 90, w.row) <= 0.55) && (w.face > 2.5 || lot(bay, floor, w.row) >= 0.06);
+}

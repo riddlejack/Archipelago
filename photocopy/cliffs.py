@@ -78,6 +78,10 @@ def sharpen(w) -> None:
             H = hi - lo
             t = np.clip((h - lo) / np.maximum(H, .5), 0, 1)
             c = np.clip((H / (2 * R) - .42) / .35, 0, 1) * np.clip((H - 5) / 6, 0, 1)
+            # a lower drop shows too, when all of it is crowded into a step or so of the survey with level ground above and below
+            gy, gx = np.gradient(f, g.cell)
+            crowded = _most(np.hypot(gx, gy), k) * 1.3 * n / np.maximum(H, 1)
+            c = np.maximum(c, np.clip((crowded - .6) / .2, 0, 1) * np.clip((H / (1.3 * n) - .75) / .4, 0, 1))
             x, z = g.centres()
             c = ndimage.gaussian_filter(c, .4 * n / g.cell) * (nat == n) * np.clip(np.hypot(x, z) / (1.5 * n + 4) - .5, 0, 1)  # not under the photographer's feet
             # a fan of fallen rock at the foot, a face, and a rounded lip

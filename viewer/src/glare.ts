@@ -1,6 +1,6 @@
 // What the sun does to a lens: a bloom of light round it, and the faint star its blades draw. Gone when something stands before it.
 import * as THREE from 'three/webgpu';
-import { Fn, abs, atan, clamp, cos, dot, float, max, min, normalize, oneMinus, pow, renderGroup, rtt, select, smoothstep, sqrt, uniform, vec2, vec3, vec4 } from './nodes';
+import { Fn, If, abs, atan, clamp, cos, dot, float, max, min, normalize, oneMinus, pow, renderGroup, rtt, select, smoothstep, sqrt, uniform, vec2, vec3, vec4 } from './nodes';
 import { metres } from './photo';
 import type { Clouds } from './clouds';
 
@@ -32,13 +32,15 @@ export class Glare {
       return vec4(sum.mul(this.low.at(this.way).a).mul(smoothstep(0.62, 0.5, out)).mul(select(s.z.lessThan(0), 1, 0)), 0, 0, 1);
     })(), 1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
     return Fn(() => {
-      const c = vec4(colour).toVar();
+      const c = vec4(colour).toVar(), sun = shows.sample(vec2(0.5)).level(0).r.mul(this.amount).toVar();
+      If(sun.greaterThan(0.0001), () => {
       const x = at.x.mul(2).sub(1).add(this.proj.z).div(this.proj.x), y = oneMinus(at.y.mul(2)).add(this.proj.w).div(this.proj.y);
       const d = normalize(vec3(x, y, -1)), a2 = max(oneMinus(dot(d, this.inView)).mul(2 * 57.3 * 57.3), 0).toVar(); // degrees from the sun, squared
       const z = max(this.inView.z.negate(), 1e-3), turn = atan(y.sub(this.inView.y.div(z)), x.sub(this.inView.x.div(z)));
       const star = pow(abs(cos(turn.mul(3).add(0.35))), 90).mul(0.7).add(pow(abs(cos(turn.mul(7).add(1.1))), 40).mul(0.18));
       const veil = float(0.34).div(a2.add(0.25)).add(float(0.012).div(sqrt(a2).add(1))).add(star.mul(float(0.16).div(a2.add(sqrt(a2)).add(0.4))));
-      c.rgb.addAssign(this.light.mul(min(veil, 2)).mul(shows.sample(vec2(0.5)).r).mul(this.amount));
+      c.rgb.addAssign(this.light.mul(min(veil, 2)).mul(sun));
+      });
       return c;
     })();
   }

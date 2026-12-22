@@ -11,17 +11,25 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 
 | file | what it does |
 | --- | --- |
-| `__main__.py` | the commands: `make`, `add`, `landmarks`, `view` |
+| `__main__.py` | the commands: `make`, `add`, `album`, `plate`, `landmarks`, `view`, `export` |
+| `store.py` | keeps the built world (`build.pkl`) so more photos can be solved against it |
 | `geo.py`, `raster.py` | the world's frame, the sun and moon; square rasters |
 | `sources/` | one module per open data source, each with its credit line; `net.Unavailable` means "fall back" |
 | `build.py` | `gather` downloads, `build` makes ground, water, classes, buildings and trees; every part leaves a `note` for the receipt |
-| `surface.py`, `buildings.py`, `roofs.py`, `trees.py` | materials, building meshes, roofs fitted to laser points, trees from the canopy |
+| `surface.py`, `trees.py` | the ground's materials; trees from the canopy |
+| `buildings.py` | every building's mesh and the two tables the shader reads: a row of 16 numbers a wall, a record of 40 a building. `roofs.py` cuts laser points into clean planes, `facades.py` holds the families of facade and which streets of the world wear them |
+| `landmarks.py` | knows a landmark from its tags, name and region and hands it to `churches.py`, `classical.py` or `towers.py`, built from `masses.py` and `ornament.py` |
 | `plants.py` | what could grow here, by climate, month and the ground's class: swards, brush, flowers, the water's edge |
 | `water.py` | rivers, lakes and the sea: level, flow, depth, colour from the satellite, and what water does to its banks |
 | `bundle.py` | writes the world folder |
 | `camera.py`, `sight.py`, `solve.py` | the camera, what it should see, and lining the two up |
-| `skies.py` | the photo's sky: which of it is cloud, how bright, what sort, and how hazy the air was |
+| `unfold.py` | how far off everything in the photo is, scaled to the survey, so that what no map knows can stand up. Also which guessed trees the photo sees past |
+| `people.py` | who is in the photo, whole, and how far off they stand |
+| `dress.py` | what colour the photo saw each kind of ground and leaf in; the world is repainted to match |
+| `views.py` | the best places round about to stand, by what can be seen from each |
+| `skies.py` | the photo's sky: which of it is cloud, how bright, what sort, and how hazy the air was. By day cloud is told by its white, at dusk by its darkness; by night only the aurora is read. The depth network's outline of the sky (`unfold.heavens`) is what makes dark photos readable |
 | `shots.py` | a clean copy of the photo (no EXIF) and its pose |
+| `atlas.py`, `plate.py`, `export.py` | many worlds on one globe; the named drawing to pin a photo against; one HTML file, a site or a GLB to give away |
 
 **World frame.** Metres. x east, y up, z south. The origin is the photo's spot (or the place asked for) with y = 0 at the
 ground there. Bearings and distances from the origin are exact; heights already include the Earth's curve.
@@ -48,12 +56,18 @@ three's shader nodes without types: add names there when you need them.
 | `tone.ts` | light into colour, keeping its hue. In `photo.ts`, `fit()` learns the photo's colours for sky and far land point for point, and at the photo's own hour its own sky (`photo-*-heaven.webp`, posts and land painted out) is laid over ours |
 | `glare.ts` | the sun in the lens |
 | `terrain.ts` | ground rings and their material |
-| `facade.ts` | buildings: one mesh, one shader, sixteen facts a building |
+| `facade.ts` | buildings: one mesh, one shader that draws windows set back in their walls, rooms behind them, doors, garages and shopfronts from the wall and building tables |
+| `trimmings.ts` | what hangs on near facades, one instanced mesh a part: `openings.ts` finds the windows the shader draws, `trimmings-lay.ts` chooses and places, `trimmings-shapes.ts` has the shapes and cut-out patterns, `signs.ts` letters the shops' names |
 | `trees.ts` | grown trees near, pictures of them far |
 | `plants.ts` | brush, flowers and reeds near the eye. `plant-grow.ts` grows them, `plant-sward.ts` is grass and stones, `plant-turf.ts` the mat under them, `plant-ground.ts` what the ground says (`freshWater` is the one place that knows where water is) |
 | `water.ts`, `water-waves.ts` | water: one copy of the frame, seen through it and mirrored in it; swell and surf on the sea |
+| `people.ts` | the crowd: one row of numbers a person, three levels, one draw each. `person-gait.ts` bakes the walks and stances into a texture, `person-body.ts` the shapes, `person-look.ts` picks and paints what each one wears |
+| `street.ts` | life on the street, a function of time alone: `roads.ts` and `walks.ts` make graphs of the streets and pavements, `traffic.ts` and `walkers.ts` step cars and people along them |
+| `furniture.ts` | lamps, signals, signs, wires and the rest, by country; shapes in `props.ts`, drawing in `instances.ts`, the lamps' light on everything else in `lamplight.ts` |
 | `finish.ts` | ambient occlusion, bounced light, contact shadow, local exposure |
-| `photo.ts` | the photo laid over the world, exact from its own camera and stuck to surfaces from anywhere else |
+| `photo.ts` | the photo laid over the world, exact from its own camera and stuck to surfaces from anywhere else; `strike` marches rays through its unfolded depth |
+| `show.ts`, `controls.ts`, `ui.ts`, `marks.ts` | the opening, flying and walking, the buttons, prints and names in the air |
+| `globe.ts`, `atlas.ts` | the page of many worlds |
 
 Rules that keep it working: ground and wall colours are linear reflectance; brightness follows `sky.exposure`; anything
 lamp-like follows `sky.darkness`; positions are world metres; nothing may depend on one place.

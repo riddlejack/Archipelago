@@ -93,6 +93,14 @@ export class Clouds {
   private readonly then = uniform(new THREE.Vector3(0, 1, 0));
   private readonly gap = uniform(0);
   private readonly aged = uniform(0);
+  /** the photo with only its sky in it, for whoever compares */
+  get heaven(): THREE.Texture | null {
+    return this.painted.value ? this.paint.value : null;
+  }
+  /** toward the sun itself, below the ground or not */
+  readonly day = new THREE.Vector3(0, 1, 0);
+  /** how far past the photo's edges its own colours go on: only where nothing drawn could carry them on */
+  private readonly wide = uniform(0);
 
   // what the picture being drawn is of
   private readonly size1 = uniform(30000);
@@ -156,12 +164,18 @@ export class Clouds {
     return vec3(q.xy.div(max(q.w, 1e-3)), select(q.w.greaterThan(1e-3), 1, 0));
   }
 
+  /** The picture's own coordinates for a place in or past the photo: past its edges it goes on mirrored, stretched and askew, so that nobody sees the mirror. */
+  private past(at: N): N {
+    const e = max(abs(at).sub(1), 0).toVar(), q = at.sub(sign(at).mul(e.mul(mix(float(1.6), float(1.12), this.wide)))).add(vec2(e.y.mul(0.5), e.x.mul(0.35)).mul(this.wide.oneMinus())).toVar();
+    const back = oneMinus(abs(oneMinus(abs(q)))).mul(sign(q));
+    return vec2(back.x.mul(0.5).add(0.5), float(0.5).sub(back.y.mul(0.5)));
+  }
+
   /** What the photo saw there: how much cloud, how bright, how sure. */
   private saw(p: N, h: N): N {
     const at = this.onto(p, h).toVar();
     // past its edges the picture goes on mirrored while it fades, so there is no seam where the photo ends
-    const rim = max(abs(at.x), abs(at.y)), back = oneMinus(abs(oneMinus(abs(at)))).mul(sign(at));
-    const s = this.photo.sample(vec2(back.x.mul(0.5).add(0.5), float(0.5).sub(back.y.mul(0.5)))).level(0).toVar();
+    const rim = max(abs(at.x), abs(at.y)), s = this.photo.sample(this.past(at.xy)).level(0).toVar();
     return vec3(s.r, s.b, s.g.mul(smoothstep(1.7, 1.02, rim)).mul(at.z).mul(this.has));
   }
 
@@ -282,17 +296,18 @@ export class Clouds {
     return this.saw(d.xz.mul(reach(max(d.y, 0), this.floor.add(h))).add(shift).sub(this.home), h);
   }
 
-  /** The sky toward d in the photo's own colours, as they go to the screen, and how far they may be used. */
-  own(d: N): N {
+  /** The photo's own sky toward d, in the colours that go to the screen, over `own`. Around it `own` is given what it `lacks`, less and less. */
+  over(d: N, own: N, lacks: N): N {
     const h = this.tall.mul(0.28), at = this.onto(d.xz.mul(reach(max(d.y, 0), this.floor.add(h))).add(this.now).sub(this.home), h).toVar();
-    const uv = vec2(at.x.mul(0.5).add(0.5), float(0.5).sub(at.y.mul(0.5))).toVar(), rim = max(abs(at.x), abs(at.y));
-    return vec4(this.paint.sample(uv).level(0).rgb, smoothstep(0.1, 0.7, this.photo.sample(uv).level(0).g).mul(smoothstep(1, 0.8, rim)).mul(at.z).mul(this.painted).mul(oneMinus(this.aged)));
+    const uv = this.past(at.xy).toVar(), rim = max(abs(at.x), abs(at.y));
+    const near = mix(own, own.add(lacks.sample(uv).rgb), smoothstep(1.9, 1, rim).mul(at.z).mul(this.painted).mul(oneMinus(this.aged)));
+    return mix(near, this.paint.sample(uv).level(0).rgb, smoothstep(0.1, 0.7, this.photo.sample(uv).level(0).g).mul(smoothstep(this.wide.mul(0.45).add(1), this.wide.mul(0.2).add(0.8), rim)).mul(at.z).mul(this.painted).mul(oneMinus(this.aged)));
   }
 
   /** Its cloud as this picture holds cloud: lit as the photo had it while its own sun is up; later, thin cloud bright and thick cloud grey. */
   private print(s: N): N {
     const b = mix(s.y, mix(float(0.75), s.y, 0.35), this.aged).toVar();
-    return vec4(vec3(b.mul(b), b.mul(0.92).add(0.04), b.mul(0.5).add(0.45)).mul(s.x), oneMinus(s.x));
+    return vec4(vec3(b.mul(b), b.mul(0.92).add(0.04), b.mul(0.7).add(0.25)).mul(s.x), oneMinus(s.x));
   }
 
   /** Toward d: sunlight that reaches the eye straight off the cloud, sunlight that wandered through it first, skylight, and how much still shows from behind. */
@@ -335,6 +350,7 @@ export class Clouds {
     if (paint) { paint.generateMipmaps = false; paint.minFilter = THREE.LinearFilter; }
     this.paint.value = paint ?? this.blank;
     this.painted.value = paint ? 1 : 0;
+    this.wide.value = s?.glow ? 1 : 0;
     this.photo.value = pic ?? this.blank;
     this.has.value = pic ? 1 : 0;
     this.then.value.copy(sun);
@@ -430,7 +446,7 @@ export class Clouds {
   private begin(m: Picture, ahead = 0): void {
     m.cover = this.cover;
     m.light.copy(this.sun);
-    this.aged.value = THREE.MathUtils.smoothstep(this.sun.angleTo(this.then.value) * 57.3, 2, 14);
+    this.aged.value = THREE.MathUtils.smoothstep(this.day.angleTo(this.then.value) * 57.3, 2, 14);
     m.shift.copy(this.seed).addScaledVector(this.wind, -this.clock - ahead);
   }
 

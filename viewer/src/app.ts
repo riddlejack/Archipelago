@@ -13,6 +13,8 @@ import { Water } from './water';
 import { PhotoLayer, aim, standing } from './photo';
 import { Show } from './show';
 import { moon, sun } from './astro';
+import { Street } from './street';
+import { Trimmings } from './trimmings';
 import { makeFinish, type Finish } from './finish';
 
 export class App {
@@ -29,10 +31,14 @@ export class App {
   trees!: Trees;
   plants!: Plants;
   water!: Water;
+  street!: Street;
+  trimmings!: Trimmings;
   photo!: PhotoLayer;
   finish!: Finish;
   show: Show | null = null;
   ready = false;
+  /** seconds, for everything that moves; runs with the clock unless the page is held */
+  clock = 0;
   private busy = false;
   private ratio = Math.min(devicePixelRatio, 2);
   private baked = 0;
@@ -59,7 +65,9 @@ export class App {
     this.water = await Water.load(this.src, doc, this.sky, this.renderer);
     this.plants = await Plants.load(this.src, doc, this.sky, this.terrain, layers, this.water);
     this.terrain.shadeFor(this.sky.sun.shadow);
-    this.scene.add(this.terrain.group, this.cliffs.group, this.buildings.group, this.trees.group, this.plants.group, this.water.group);
+    this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees);
+    this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold'));
+    this.scene.add(this.trimmings.group, this.terrain.group, this.cliffs.group, this.buildings.group, this.trees.group, this.plants.group, this.water.group, this.street.group);
     this.sky.shade.over(this.terrain);
     this.sky.groundColour.value.copy(this.terrain.mean);
     await this.sky.like(doc.photos[0] ?? null, this.src, this.sunAt(doc.photos[0]));
@@ -75,7 +83,7 @@ export class App {
     this.finish = makeFinish(p, this.camera, { reach: [0.2, 60], middle: 0.55, sunLuminance: 1.3 });
     this.photo = new PhotoLayer(this.src);
     const shown = renderOutput(vec4(film(this.sky.glare.over(this.finish.apply(p, screenUV), screenUV, p.getTextureNode('depth')).rgb, this.exposure), 1));
-    this.pipeline.outputNode = vec4(this.photo.over(shown.rgb, p.getTextureNode('depth').sample(screenUV).r, (d) => this.sky.low.own(d)).rgb, 1);
+    this.pipeline.outputNode = vec4(this.photo.over(shown.rgb, p.getTextureNode('depth').sample(screenUV).r, (d, own, lacks) => this.sky.low.over(d, own, lacks)).rgb, 1);
     this.resize();
     this.light();
     this.ready = true;
@@ -173,11 +181,15 @@ export class App {
     const rt = new THREE.RenderTarget(W * 4, H * 4, { type: THREE.UnsignedByteType });
     const cv = new OffscreenCanvas(W, H), g = cv.getContext('2d', { willReadFrequently: true })!;
     g.drawImage((await this.photo.load(d)).image as CanvasImageSource, 0, 0, W, H);
-    const ph = g.getImageData(0, 0, W, H).data, small = new Uint8Array(W * H * 4), sky = new Uint8Array(W * H), hills = new Uint8Array(W * H), way = new THREE.Vector3();
+    const ph = g.getImageData(0, 0, W, H).data, open = this.sky.low.heaven;
+    if (open) g.drawImage(open.image as CanvasImageSource, 0, 0, W, H);
+    const above = g.getImageData(0, 0, W, H).data, small = new Uint8Array(W * H * 4), sky = new Uint8Array(W * H), hills = new Uint8Array(W * H), way = new THREE.Vector3();
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       way.set(((x + 0.5) / W) * 2 - 1, 1 - ((y + 0.5) / H) * 2, 0.5).unproject(this.camera).sub(this.camera.position).normalize();
       const t = this.terrain.reach(this.camera.position, way);
       sky[y * W + x] = t === Infinity ? 1 : 0;
+      // nothing that stands before the photo's sky is to be mistaken for it
+      if (t === Infinity) for (let c = 0; c < 3; c++) ph[(y * W + x) * 4 + c] = above[(y * W + x) * 4 + c];
       hills[y * W + x] = t > 5000 && t < Infinity ? 1 : 0;
     }
     // WebGL hands pictures back from the bottom row up
@@ -220,11 +232,14 @@ export class App {
   }
 
   draw(): void {
+    if (!this.q.has('hold')) this.clock = performance.now() / 1000;
     this.terrain.update(this.camera, this.photo.fade.value > 0 || !this.show || this.show.rig.mode === 'stand' ? undefined : 0.0022);
     if (this.sky.update(this.camera)) this.light();
     this.trees.update(this.camera);
     this.plants.update(this.camera);
     this.water.update(this.camera);
+    this.street.update(this.camera, this.clock);
+    this.trimmings.update(this.camera, this.clock);
     this.photo.update(this.camera);
     this.exposure.value = this.sky.exposure;
     this.pipeline.render();

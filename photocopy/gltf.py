@@ -352,6 +352,33 @@ def add_ground(g: Glb, b: Bundle, root: int, eyes: np.ndarray, detail: float) ->
     return ([near] if near else []) + patches
 
 
+# ------------------------------------------------------------------------------------------------ cliffs
+
+def add_cliffs(g: Glb, b: Bundle, root: int):
+    """Rock faces, whose points carry their own colour."""
+    d = b.doc.get("cliffs")
+    if not d:
+        return
+    n = sum(t["points"] for t in d["tiles"])
+    P = b.bin(d["position"], np.uint8).reshape(2, 3, n)
+    P = (P[0].astype(np.uint16) << 8 | P[1]).T
+    N = b.bin(d["normal"], np.int8).reshape(4, n)[:3].T
+    C = b.bin(d["colour"], np.uint8).reshape(4, n).T
+    Q, at, v = b.bin(d["quads"], np.int32), 0, 0
+    pos, idx = [], []
+    for t in d["tiles"]:
+        k, m = t["points"], t["quads"] * 4
+        pos.append(np.cumsum(P[v:v + k], axis=0, dtype=np.uint16) * np.float32(t["step"]) + np.array(t["at"], np.float32))
+        q = np.cumsum(Q[at:at + m]).reshape(-1, 4) + v
+        idx.append(np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]))
+        v, at = v + k, at + m
+    N = N.astype(np.float32)
+    c = (C[:, :3] / 255.0) ** 2.2 * (C[:, 3:] / 255.0)  # glTF multiplies by linear colour
+    mat = g.material("Rock face", rough=0.95, both=True)
+    g.node("Rock faces", root, [g.primitive(np.concatenate(idx).astype(np.uint32), mat, POSITION=np.concatenate(pos).astype(np.float32),
+                                            NORMAL=N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-6), COLOR_0=c.astype(np.float32))])
+
+
 # ------------------------------------------------------------------------------------------------ water
 
 def add_water(g: Glb, b: Bundle, root: int, patches: list[Patch]):
@@ -384,7 +411,7 @@ def _up(P, T):
 # ------------------------------------------------------------------------------------------------ buildings
 
 WALL = 0
-#         bay m  window share of bay, of floor   panes    frame     (photocopy/buildings.py's styles, in its order)
+#         bay m  window share of bay, of floor   panes    frame     (the viewer's many facades, boiled down)
 STYLES = [("House", 3.2, 0.40, 0.55, 2, (0.95, 0.95, 0.92)), ("Masonry", 3.2, 0.40, 0.57, 2, (0.92, 0.91, 0.87)), ("Glass", 1.5, 0.93, 0.92, 1, (0.30, 0.32, 0.34)),
           ("Office", 2.3, 0.82, 0.52, 1, (0.34, 0.35, 0.36)), ("Shed", 6.6, 0.55, 0.24, 3, (0.6, 0.6, 0.6)), ("Stone", 3.3, 0.35, 0.57, 2, (0.62, 0.58, 0.5)),
           ("Civic", 4.4, 0.40, 0.66, 2, (0.8, 0.78, 0.72)), ("Tower", 3.2, 0.62, 0.55, 2, (0.5, 0.5, 0.5))]
@@ -428,26 +455,26 @@ def add_buildings(g: Glb, b: Bundle, root: int):
     m = b.doc.get("buildings")
     if not m:
         return
-    P = b.bin(m["position"], np.float32).reshape(-1, 3)
-    uv = b.bin(m["uv"], np.float16).reshape(-1, 3).astype(np.float32)
     kind, bid = b.bin(m["kind"], np.uint8), b.bin(m["building"], np.uint16).astype(int)
+    org = b.bin(m["origin"], np.float32).reshape(-1, 4)[bid]
+    P = (b.bin(m["position"], np.uint16).reshape(3, -1).T * org[:, 3:] + org[:, :3]).astype(np.float32)
+    along = b.bin(m["uv"], np.uint16).reshape(2, -1)[0] / 100
     T = b.bin(m["index"], np.uint32).reshape(-1, 3)
-    F = b.bin(m["facts"], np.float32).reshape(-1, m["stride"])
-    f = F[bid]
-    style = np.clip(np.rint(f[:, 3]).astype(int), 0, len(STYLES) - 1)
-    ground_, top, floor = f[:, 9], f[:, 10], np.maximum(f[:, 8], 2.2)
-    # the same whole bays and whole floors as the viewer's shader
-    bay = np.array([s[1] for s in STYLES])[style]
-    L = np.maximum(uv[:, 2], 0.5)
-    bays = np.maximum(np.floor(L / bay + 0.35), 1)
-    H = np.maximum(top - ground_, 2.2)
-    floors = np.maximum(np.floor((H - 0.5) / floor + 0.25), 1)
-    fh = np.maximum(H - 0.45, 2) / floors
-    shift = np.floor(f[:, 7] * 4)
-    U = np.where(L < 1.7, 0.01, uv[:, 0] / (L / bays) + shift) / 4
-    V = -(P[:, 1] - ground_) / fh / 4
+    f = b.bin(m["facts"], np.float32).reshape(-1, m["stride"])[bid]
+    w = b.bin(m["rows"], np.float32).reshape(-1, 16)[b.bin(m["row"], np.uint32)]
+    skin, walls = np.rint(f[:, 3]).astype(int), np.rint(f[:, 15]).astype(int)
+    style = np.select([walls == 1, walls == 2, walls >= 3, np.isin(skin, (15, 17)), skin == 19, skin == 23], [2, 4, 6, 0, 5, 7], 1)
+    # the viewer's own bays; its ground floor may be taller than the rest, which one straight wall can only share out evenly
+    L, ground_, first, storey, floors, bays = (w[:, i] for i in (1, 2, 3, 4, 5, 6))
+    low = (first - ground_ > 0.5).astype(int)
+    rise = np.maximum(first - ground_ + floors * storey, 1) / np.maximum(floors + low, 1)
+    shift = np.floor(f[:, 39] * 4)
+    U = np.where(bays < 1, 0.01, along / np.maximum(L / np.maximum(bays, 1), 0.3) + shift) / 4
+    V = -(P[:, 1] - ground_) / rise / 4
     wall = kind == WALL
-    col = np.where((kind == 1)[:, None] | (kind == 2)[:, None], f[:, 4:7], f[:, :3])
+    dull = np.ones(3, np.float32)
+    col = np.select([(kind == k)[:, None] for k in range(1, 13)],
+                    [f[:, 4:7], f[:, 4:7], f[:, :3], f[:, 8:11], dull * .05, f[:, 16:19], (.17, .10, .055), f[:, 16:19], (.60, .40, .14), (.8, .7, .5), (.08, .1, .11), (.30, .13, .08)], f[:, :3])
     col = np.concatenate([np.clip(col, 0, 1), np.ones((len(col), 1))], 1)
     col = (col * 255 + 0.5).astype(np.uint8)
     prims = []
@@ -757,6 +784,7 @@ def build(doc: dict, files: dict[str, bytes], detail: float = 1.0, card: bool = 
     root = g.node(doc.get("title") or "Place", extras=dict(photocopy="world", **keep))
     eyes = np.array([p["pose"]["position"] for p in doc.get("photos") or []] or [[0, 1.6, 0]], float)
     patches = add_ground(g, b, root, eyes, detail)
+    add_cliffs(g, b, root)
     add_water(g, b, root, patches)
     add_buildings(g, b, root)
     add_trees(g, b, root, eyes, detail)

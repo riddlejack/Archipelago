@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import pickle
 import re
 import sys
 from dataclasses import replace
@@ -14,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import __version__
+from . import __version__, store
 
 
 def _place(text: str) -> tuple[float, float]:
@@ -48,7 +47,7 @@ def _ident(path: Path) -> str:
 def save(w, out: Path):
     d = dict(w.__dict__)
     d["frame"] = (w.frame.lat, w.frame.lon)
-    (out / "build.pkl").write_bytes(pickle.dumps(d, protocol=pickle.HIGHEST_PROTOCOL))
+    store.write(out / "build.pkl", d)
 
 
 def load(out: Path):
@@ -58,7 +57,7 @@ def load(out: Path):
     f = Path(out) / "build.pkl"
     if not f.is_file():
         sys.exit(f"{out} has no build.pkl; build it again with: python -m photocopy make …")
-    d = pickle.loads(f.read_bytes())
+    d = store.read(f)
     d["frame"] = geo.Frame(*d["frame"])
     return World(**d)
 
@@ -181,14 +180,23 @@ def _solve(w, path: Path, a):
     from . import geo, skies
     then = datetime.fromisoformat(d["when"].replace("Z", "+00:00")) if d.get("when") else w.when
     straight = np.asarray(Image.open(out / d["file"]).convert("RGB"))
-    sky = skies.of(w, fit, straight, geo.sun(w.frame.lat, w.frame.lon, then)[0], before=None if up is None else up["free"] > 1 / 500)
+    above = up["above"] if up else None
+    if above is None:
+        from . import unfold
+        from .net import Unavailable
+        try:
+            above = unfold.heavens(straight)
+        except Unavailable:
+            pass
+    sky = skies.of(w, fit, straight, geo.sun(w.frame.lat, w.frame.lon, then)[0], above=above)
     if sky is not None:
         sky.kind = a.clouds or sky.kind
+        night = sky.glow is not None
         d["sky"] = sky.doc() | dict(file=f"photo-{ident}-sky.webp")
         d["sky"]["paint"] = f"photo-{ident}-heaven.webp"
         Image.fromarray(sky.picture()).save(out / d["sky"]["file"], lossless=True, method=5)
         Image.fromarray(sky.paint).save(out / d["sky"]["paint"], quality=90, method=5)
-        print(f"  sky: {sky.kind}, {100 * sky.cover:.0f}% cloud, {100 * sky.high:.0f}% thin")
+        print(f"  sky: night, aurora {100 * sky.glow:.0f}%" if night else f"  sky: {sky.kind}, {100 * sky.cover:.0f}% cloud, {100 * sky.high:.0f}% thin")
     doc = json.loads((out / "world.json").read_text())
     doc["photos"] = [p for p in doc["photos"] if p.get("id") != ident] + [d]
     seen = w.data.setdefault("seen", {})
@@ -207,7 +215,10 @@ def _solve(w, path: Path, a):
         save(w, out)
     if up and up["near"] is not None:
         d["unfold"] = unfold.write(out / f"unfold-{ident}.gzb", up)
-    if sky is not None:
+    if sky is not None and night:
+        doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "aurora"] + [dict(part="aurora", how="inferred", source="your photo",
+                          detail="the sky in the frame is its own; " + ("aurora as strong as in it is made up all round" if sky.glow else "it shows none, so there is none"))]
+    elif sky is not None:
         name = dict(heap="heaped", sheet="layered", flock="small high", veil="thin high")[sky.kind]
         doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "clouds"] + [dict(part="clouds", how="inferred", source="your photo",
                           detail=f"those in the frame are its own, {100 * sky.cover:.0f}% of its sky; {name} cloud like them is made up all round")]
@@ -218,6 +229,9 @@ def _solve(w, path: Path, a):
     if s.bearing is not None and fit.confidence != "low" and abs((c.yaw - s.bearing + 180) % 360 - 180) > 15:
         print(f"  the phone's compass said {s.bearing:.0f}°; the place itself says {c.yaw % 360:.0f}°")
     print(f"  look at {out / f'check-{ident}.jpg'}: the drawn lines should sit on the photo's own")
+    if fit.rough_ground and fit.confidence == "medium":
+        print(f"  the ground here was only measured every {fit.survey_m:.0f} m, so the eye may be some metres too high or low, however well the far lines sit")
+        print("  to settle it, pin something within 400 m of the camera: a point on a shoreline or the foot of a building, --pin \"LAT,LON=x,y\"")
     if fit.confidence in ("low", "none"):
         print("  NOT LOCKED. Find two or more landmarks in the photo and pin them: --pin \"Name=x,y\" (pixels in the photo)")
         lm = landmarks(w)

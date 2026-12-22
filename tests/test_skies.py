@@ -73,3 +73,50 @@ def test_says_nothing_of_a_sky_it_cannot_read():
 @pytest.mark.parametrize("place, low, high", [((68.35, 18.84), 64, 68), ((51.5, -0.1), 52, 55), ((-46.4, 168.3), 48, 54)])
 def test_magnetic_latitude(place, low, high):
     assert low < aurora.latitude(*place) < high
+
+
+def dark(im, k):
+    return (((im / 255.0) ** 2.2 * k) ** (1 / 2.2) * 255).round().astype(np.uint8)
+
+
+ABOVE = np.arange(H)[:, None] * np.ones(W) < 470
+
+
+def test_dusk_clouds_are_the_dark_ones():
+    c = puffs()
+    im = dark(photo(c, white=0.06), 0.3)
+    assert skies.read(im, np.full(W, np.nan), CAM, sun=-6) is None  # by its colours alone nobody could tell
+    s = skies.read(im, np.full(W, np.nan), CAM, sun=-6, above=ABOVE)
+    up = np.s_[5:330, 5:-5]
+    assert np.corrcoef(s.cloud[up].ravel(), c[up].ravel())[0, 1] > 0.85
+    assert 0.02 < s.cover < 0.35 and s.glow is None
+
+
+def test_night_and_its_aurora():
+    im = dark(photo(np.zeros((H, W), np.float32)), 0.02)
+    still = skies.read(im, np.full(W, np.nan), CAM, sun=-20, above=ABOVE)
+    assert still.doc() == dict(kind="night", glow=0.0)
+    im[50:400, 300:420] = (20, 190, 60)
+    s = skies.read(im, np.full(W, np.nan), CAM, sun=-20, above=ABOVE)
+    assert s.glow > 0.8 and abs(int(s.paint[200, 360, 1]) - 190) < 6
+
+
+def test_far_sea_is_not_sky():
+    im = photo(np.zeros((H, W), np.float32))
+    y = (430 + 0.01 * np.arange(W)).astype(int)
+    for x in range(W):
+        im[y[x]:470, x] = (20, 60, 110)
+    s = skies.read(im, np.full(W, np.nan), CAM, above=ABOVE)
+    assert (s.paint[450, 100].astype(int) - im[455, 100]).min() > 40
+
+
+def test_dust_on_the_glass_is_wiped_off_and_a_small_cloud_is_not():
+    im = photo(np.zeros((H, W), np.float32)).astype(np.float32)
+    y, x = np.mgrid[0:H, 0:W]
+    at = lambda a, b, r: np.exp(-((x - a) ** 2 + (y - b) ** 2) / r ** 2)[..., None]
+    im = im + 22 * at(300, 150, 6) + 20 * at(640, 220, 5) + (np.array([245, 246, 250]) - im) * at(480, 100, 10)
+    im = np.clip(im, 0, 255).round().astype(np.uint8)
+    s = skies.read(im, LINE, CAM)
+    clean = photo(np.zeros((H, W), np.float32)).astype(int)
+    assert abs(s.paint[150, 300] - clean[150, 300]).max() < 8 and abs(s.paint[220, 640] - clean[220, 640]).max() < 8
+    assert s.paint[100, 480, 0] > 200

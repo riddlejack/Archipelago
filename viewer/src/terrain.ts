@@ -7,6 +7,7 @@ import {
 import type { Ring, Source, WorldDoc } from './load';
 import { noiseTexture } from './noise';
 import type { Relief } from './relief';
+import { lampLight } from './lamplight';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -234,7 +235,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
   tiles.needsUpdate = true;
 
   // the colour is worked out first and leaves the rest for the lighting to pick up
-  const pN = property('vec3', 'gN'), pR = property('float', 'gR'), pS = property('float', 'gS');
+  const pN = property('vec3', 'gN'), pR = property('float', 'gR'), pS = property('float', 'gS'), pC = property('vec3', 'gC');
   mat.colorNode = Fn(() => {
     const p = positionWorld.toVar();
     const uv = uvOf(p.xz).toVar();
@@ -314,12 +315,14 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     pR.assign(rough);
     // leaning ground turns its face from part of the sky, which the lighting knows; only what else hides it counts here
     pS.assign(open.div(n.y.mul(0.5).add(0.5)).min(1));
+    pC.assign(col);
     return vec4(col, 1);
   })();
   mat.normalNode = transformNormalToView(pN);
   mat.roughnessNode = pR;
   mat.aoNode = pS;
   mat.metalnessNode = float(0);
+  if (!g.inner) mat.emissiveNode = pC.mul(lampLight(positionWorld));
 }
 
 export class Terrain {

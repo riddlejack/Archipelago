@@ -82,3 +82,14 @@ def test_a_photo_of_somewhere_else_is_not_locked(world):
     im = cv2.normalize(im, None, 0, 255, cv2.NORM_MINMAX)
     fit = solve.solve(world, im, vfov=50, fov_known=True, bearing=90, accuracy=5, **QUIET)
     assert fit.confidence in ("low", "none")
+
+
+def test_mountains_alone_do_not_settle_a_coarse_survey(world, camera):
+    """Far ridges can line up to the pixel over ground known only every 30 m; that is not the last word on where the eye was."""
+    from dataclasses import replace
+    rough = replace(world, data={**world.data, "scans": [None, None], "native": [np.full(world.ground[0].shape, 30.0, np.float32)]})
+    fit = solve.Fit(camera, "edges", median_px=0.8, horizon=0.9, margin=0.2, survey_m=solve.spacing(rough, 0, 0))
+    assert fit.rough_ground and fit.confidence == "medium" and fit.dict()["survey_m"] == 30
+    assert replace(fit, settled=True).confidence == "high"  # something near by was pinned
+    assert replace(fit, survey_m=1.0).confidence == "high"
+    assert replace(fit, horizon=0.1, margin=0.0).confidence == "low"
