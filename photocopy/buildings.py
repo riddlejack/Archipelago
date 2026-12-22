@@ -1069,6 +1069,6 @@ def _shops(w, jobs, close) -> list[dict]:
             name, kind = it or (None, usual)
             rng = np.random.default_rng(int(hashlib.sha1((name or f"{jobs[job].seed}.{q}").encode()).hexdigest()[:8], 16))
             jobs[job].shops.append((k, (q + 0.5) * L / units, len(out)))
-            c = fa.FASCIA[kind].split()
+            c = (fa.FASCIA[kind] if name else fa.PLAIN).split()
             out.append(dict(name=name, kind=kind, colour=c[int(rng.integers(len(c)))]))
     return out

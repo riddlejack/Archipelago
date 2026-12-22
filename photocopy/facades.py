@@ -119,9 +119,9 @@ FAMILIES = {f.name: f for f in (
     F("shophouse", "#e8d6b0 #c6d2c0 #efe4cf #d59e7a #bfcad0 #e3b9a4 #d9d2a8 #a9c4c0", skin=STUCCO, trim="#f1ece0", sash="#4f7a68 #e9e4d6 #5b4030", accent="#35604f #7a3a2c #2f4f6a", fh=3.5, gh=3.7, bay=1.75, ww=.95, wh=2.1, sill=.3, panes=(2, 3), arch=2, surround=FRAME, reveal=.2, shutters=.8, band=.6, cornice=(.35, .5), pitched=.75, pitch=.5, eaves=.2, ac=.2, roof="#9a6a4d #8a5a45 #b57350", roof_skin=TILE),
     F("tropical concrete", "#e4d7ba #d3bd98 #cfd6cc #efe8d8 #d9a98a #bfcad0 #cdb79a #e0c36a #9fc0b4 #c9877a", skin=STUCCO, trim="#e6e0d0", sash="#8a8d8c #4a4038", fh=3.0, gh=3.3, bay=3.1, ww=1.35, wh=1.3, sill=.9, panes=(3, 1), surround=NONE, reveal=.12, cornice=(0.05, .25), pitched=.25, pitch=.3, balcony=SLAB, balconies=.6, ac=.25, roof="#8a8780 #a39c90 #8a5a45", ),
     F("painted concrete", "#efece4 #e6e1d5 #e2dac4 #ece9e2 #d6dad8 #dfd8ca #d1ccc0 #c3bfb5 #e8e2d2 #dedad0 #b5b0a5 #d9cdb4 #c6d6da #cfdcd2 #9fc3c9 #8fbfb2 #b9cb98 #e6cf8c #dfa877 #d08e82 #d9b4b4 #c9ab8b #86a9c2", skin=STUCCO, trim="#f1efe8 #e4e0d6 #c9c4b8 #8fa9b8", sash="#8d9194 #d8d6ce #55585a #6a4a36", accent="#6a4a36 #3b4a55 #8a5a3a #dcdad2",
-      fh=3.0, gh=3.5, bay=2.7, ww=1.65, wh=1.5, sill=.8, panes=(3, 1), surround=NONE, reveal=.14, band=.45, cornice=(.12, .3), pitched=.12, pitch=.18, eaves=.2, balcony=SLAB, balconies=.85, ac=.35, shops=.7, roof="#4f7f9a #5d8a72 #9a4a3c #a4a8ab #8f9496", roof_skin=SEAM),
-    F("tiled front", "#e6e2d8 #dcd5c6 #cfc1ab #c6d1d4 #b6c6be #d2b39d #a9bac6 #b89c84 #a8a49b", skin=ASHLAR, trim="#f1efe8 #d8d4c8 #a9b4ba", sash="#8d9194 #3e4244 #c9c7c0", accent="#6a4a36 #3b4a55 #55585a",
-      fh=3.05, gh=3.7, bay=2.3, ww=1.85, wh=2.1, sill=.12, panes=(2, 1), surround=NONE, reveal=.12, band=.6, cornice=(.1, .35), balcony=RUNNING, balconies=.95, ac=.3, shops=.8, roof="#a8a59e #b9b6ae #8d8a84"),
+      fh=3.0, gh=3.5, bay=2.7, ww=1.65, wh=1.5, sill=.8, panes=(3, 1), surround=NONE, reveal=.14, band=.45, cornice=(.12, .3), pitched=.12, pitch=.18, eaves=.2, balcony=SLAB, balconies=.85, ac=.35, shops=.55, roof="#4f7f9a #5d8a72 #9a4a3c #a4a8ab #8f9496", roof_skin=SEAM),
+    F("tiled front", "#e6e2d8 #dcd5c6 #cfc1ab #c6d1d4 #b6c6be #d2b39d #a9bac6 #b89c84 #a8a49b", skin=CONCRETE, trim="#f1efe8 #d8d4c8 #a9b4ba", sash="#8d9194 #3e4244 #c9c7c0", accent="#6a4a36 #3b4a55 #55585a",
+      fh=3.05, gh=3.7, bay=2.3, ww=1.85, wh=2.1, sill=.12, panes=(2, 1), surround=NONE, reveal=.12, band=.6, cornice=(.1, .35), balcony=RUNNING, balconies=.95, ac=.3, shops=.65, roof="#a8a59e #b9b6ae #8d8a84"),
     F("tin roof house", "#f1efe8 #e9e2cc #cfe0e6 #8fc3cf #a9cfae #efd584 #e6b9bf #d9d5ca #c9a988", skin=STUCCO, trim="#f1efe8 #d8d4c8", sash="#6a4a36 #4f7a88 #d8d6ce #8d9194", accent="#4f7a88 #6a4a36 #4a7a58",
       fh=2.8, gh=2.9, bay=2.9, ww=1.2, wh=1.25, sill=.9, panes=(2, 2), surround=FRAME, reveal=.12, shutters=.25, cornice=(0, 0), pitched=1, pitch=.32, kind="hipped", eaves=.45, ac=.15, roof="#5b8198 #5d8a72 #94493c #a4a8ab #8f8a83 #7a5a48", roof_skin=SEAM),
     F("australian weatherboard", "#e9e6dd #d7dcd8 #c9d2d0 #e5dcc9 #b8c2ae #f0ece3 #a9b6bd", skin=CLAPBOARD, sash="#f2f0ea", fh=3.0, gh=3.1, bay=3.0, ww=1.0, wh=1.6, sill=.75, surround=FRAME, reveal=.07, cornice=(0, 0), pitched=1, pitch=.45, kind="hipped", eaves=.5, chimney=.6, roof="#8f9496 #6b7f78 #7a3f34 #a7a9a8", roof_skin=SEAM),
@@ -273,6 +273,8 @@ SHOP_WORDS = {
 }
 FASCIA = {0: "#6b1f1a #1f2a24 #2a211b #8a4a1c #18181a", 1: "#e3d7bd #3b2a20 #2f4a44 #d8c4a4 #7a4a30", 2: "#17261f #1a1a1d #3a1c18 #22303f", 3: "#1f5a34 #a5261d #d9a21b #1d4a7a", 4: "#141416 #e6e3dc #2b2b2d #8a7a68",
           5: "#caa9a4 #2a2a2c #e6e0d4 #5a7a7a", 6: "#1d3a6a #1f5a4a #a5261d #e6e3dc", 7: "#22303f #7a5a2c #2f4a3a #4a2030 #c9b48c", 8: "#1a1a1d #3a2c1e #22303f"}
+
+PLAIN = "#d8d4c8 #b9b6ae #8d9194 #55585a #2b2b2d #6a4a36 #e6e3dc #7d8f99 #2f4a55 #7a2f28"  # fronts whose owner no map names
 
 
 def shop_kind(category: str | None) -> int | None:
