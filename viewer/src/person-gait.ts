@@ -42,7 +42,7 @@ export function bindJoints(female: boolean): V3[] {
 // Reference walk (% of the gait cycle from heel strike): the knee bends ~15-20 degrees taking the weight, straightens
 // by mid-stance, bends ~40 degrees while the heel rises before toe-off at ~60% and peaks near 60 degrees early in the
 // swing. The pelvis rides highest over the stance foot and lowest just after each heel strike, ~4 cm apart.
-const DUTY = 0.6, SPREAD = 0.074, TOE_OUT = 0.08, STRIKE = -0.28, TOE_OFF = 0.72, HEEL_ROLL = 0.14, HEEL_OFF = 0.44, LEAD = 0.36, BOB = 0.025;
+const DUTY = 0.6, SPREAD = 0.074, TOE_OUT = 0.08, STRIKE = -0.28, TOE_OFF = 0.72, HEEL_ROLL = 0.14, HEEL_OFF = 0.44, LEAD = 0.36, BOB = 0.018;
 const HEEL = new V(0, -ANKLE, -0.07), TOE = new V(0, 0.02 - ANKLE, 0.135);
 
 const clamp = (x: number, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
@@ -185,7 +185,7 @@ const DOWN_LOOK = 0.42;
 interface Walk { speed: number; arm: number; stoop: number; stride: number }
 /** elder, slow, normal, brisk: metres a second for someone 1.75 m tall */
 export const WALKS: Walk[] = [
-  { speed: 0.8, arm: 0.65, stoop: 0.15, stride: 0.86 }, { speed: 0.95, arm: 0.85, stoop: 0, stride: 1 }, { speed: 1.35, arm: 1, stoop: 0, stride: 1 }, { speed: 1.75, arm: 1.12, stoop: 0, stride: 1.02 },
+  { speed: 0.8, arm: 0.65, stoop: 0.15, stride: 0.86 }, { speed: 0.95, arm: 0.85, stoop: 0, stride: 1 }, { speed: 1.35, arm: 1, stoop: 0, stride: 1 }, { speed: 1.75, arm: 1.12, stoop: 0, stride: 0.97 },
 ];
 const FINE = 160;
 export const FRAMES = 40, IDLE_FRAMES = 32, IDLE_SECONDS = 16;
@@ -245,7 +245,7 @@ function walk(female: boolean, which: number, style: ArmStyle, out: Float32Array
         const h = body.j[BONE.THIGH_L + k * 4].clone().sub(body.j[BONE.PELVIS]).applyQuaternion(turn(i));
         const flat = Math.hypot(f.a.x - sway[i] - h.x, f.a.z - h.z), top = f.a.y + Math.sqrt(Math.max(0, (0.84 * 0.997) ** 2 - flat * flat)) - h.y;
         const slack = f.swing >= 0 ? Math.min(1.4 * f.swing ** 2, 0.55 * (1 - f.swing) ** 2) : 0.018 * smooth(0.45, 1, 1 - f.contact);
-        y = smin(y, Math.max(stand - 0.12, top + slack), 0.034);
+        y = smin(y, Math.max(stand - 0.12, top + slack), 0.016);
       });
       return y;
     }), 0.045 / T);
