@@ -1,0 +1,99 @@
+"""Fronts read off a photo: a made street, drawn through a known camera, has to come back out of its picture."""
+
+from types import SimpleNamespace
+
+import cv2
+import numpy as np
+import pytest
+import shapely
+
+from photocopy import facades as fa
+from photocopy import fronts
+from photocopy.camera import Camera
+
+BRICK, CREAM, STONE = (150, 82, 62), (222, 208, 170), (120, 116, 110)
+
+
+def street():
+    """Three houses side by side to the north, and a tall slab behind them."""
+    boxes = [(-15, -5, 14.0), (-5, 5, 14.0), (5, 15, 14.0)]
+    feet = [(shapely.box(a, -40, b, -28), h, True) for a, b, h in boxes] + [(shapely.box(-12, -90, 12, -70), 60.0, True)]
+    keys = ["left", "middle", "right", "slab"]
+    facts = np.zeros((4, 38), np.float32)
+    facts[:, 36] = (1, 1, 0, 1)
+    return SimpleNamespace(data=dict(footprints=feet, footprint_keys=keys, buildings=dict(spans=[[k] for k in keys], facts=facts)),
+                           height=lambda x, z: np.zeros(len(np.atleast_1d(x))), place=dict(cc="US", rc="US-NY"), frame=SimpleNamespace(lat=40.72, lon=-73.99), origin_elevation=10.0)
+
+
+def picture(cam, right=14.0):
+    """What a camera sees of it: the houses, four windows a floor, a white cornice on the middle one, no slab, and open sky."""
+    im = np.full((int(cam.height), int(cam.width), 3), (238, 236, 230), np.uint8)
+    sky = np.ones(im.shape[:2], bool)
+
+    def patch(x0, x1, y0, y1, colour):
+        px, _ = cam.project(np.array([[x0, y0, -28], [x1, y0, -28], [x1, y1, -28], [x0, y1, -28.0]]))
+        for m, c in ((im, colour), (sky.view(np.uint8), 0)):
+            cv2.fillPoly(m, [np.round(px * 16).astype(np.int32)], c, shift=4)
+    patch(-200, 200, -20, 0, STONE)
+    for (a, b), colour, tall in (((-15, -5), BRICK, 14), ((-5, 5), BRICK, 14), ((5, 15), CREAM, right)):
+        patch(a, b, 0, tall, colour)
+        for f in range(4):
+            for c in range(4):
+                x, y = a + 1.25 + 2.5 * c, 1.0 + 3.2 * f
+                if y + 1.8 < tall - 0.8:
+                    patch(x - 0.55, x + 0.55, y, y + 1.8, (34, 38, 44))
+    patch(-5, 5, 13.0, 14, (240, 240, 236))
+    return cv2.GaussianBlur(im, (0, 0), 0.8), sky
+
+
+@pytest.fixture(scope="module")
+def seen():
+    cam = Camera(1200, 800, 6.0, 7.0, 4.0, 0, 4, 0, 900.0)
+    w = street()
+    im, sky = picture(cam)
+    return w, fronts.read(w, cam, im, dict(above=sky, free=np.ones(sky.shape, np.float32), near=None, camera=cam), old=True)
+
+
+def test_windows_are_counted(seen):
+    for key in ("left", "middle", "right"):
+        assert seen[1][key]["bay"] == pytest.approx(2.5, abs=0.15), key
+        assert seen[1][key]["fh"] == pytest.approx(3.2, abs=0.25), key
+
+
+def test_paint_keeps_its_hue_and_its_order(seen):
+    left, right = np.array(seen[1]["left"]["wall"]), np.array(seen[1]["right"]["wall"])
+    assert left[0] > 2 * left[2]
+    assert right @ fronts.LUMA > 2 * (left @ fronts.LUMA)
+
+
+def test_a_cornice_of_another_colour_is_found(seen):
+    trim = np.array(seen[1]["middle"]["trim"])
+    assert trim @ fronts.LUMA > 2 * np.array(seen[1]["middle"]["wall"]) @ fronts.LUMA
+    assert trim.max() < 1.25 * trim.min()
+    assert "trim" not in seen[1]["left"]
+
+
+def test_an_old_photo_takes_away_what_stands_in_its_sky(seen):
+    assert seen[1]["slab"] == dict(gone=True)
+    assert not any(t.get("gone") for k, t in seen[1].items() if k != "slab")
+
+
+def test_only_a_guessed_height_gives_way():
+    cam = Camera(1200, 800, 6.0, 7.0, 4.0, 0, 4, 0, 900.0)
+    w = street()
+    im, sky = picture(cam, right=8.0)
+    t = fronts.read(w, cam, im, dict(above=sky, free=np.ones(sky.shape, np.float32), near=None, camera=cam))
+    assert t["right"]["height"] == pytest.approx(8, abs=0.6)
+    assert "slab" not in t  # it was measured, and this is no old photo
+
+
+def test_a_family_takes_what_was_measured():
+    loft = fa.FAMILIES["cast iron loft"]
+    f = fronts.told(dict(wall=[0.16, 0.06, 0.04], bay=2.0, ww=0.95, fh=3.2, wh=1.7), loft, "nyc", True)
+    assert f.skin == fa.BRICK and f.bay == 2.0 and len(f.walls) == 1
+    assert fronts.told(None, loft, "nyc", True) is loft
+
+
+def test_the_photo_that_saw_more_has_the_say():
+    w = SimpleNamespace(data=dict(fronts=dict(a=dict(k=dict(wall=[.1, .1, .1], area=5.0, bay=2.0)), b=dict(k=dict(wall=[.2, .2, .2], area=9.0)))))
+    assert fronts.merge(w)["k"] == dict(wall=[.2, .2, .2], area=9.0, bay=2.0)
