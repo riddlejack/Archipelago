@@ -14,9 +14,9 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, cliffs, coast, geo, life, net, plants, surface, trees, views, water
+from . import __version__, cliffs, coast, geo, life, net, plants, relief, surface, trees, views, water
 from . import buildings as B
-from .raster import Grid
+from .raster import Grid, fill
 from .sources import aurora, canopy, dem, imagery, lidar, overture, weather
 
 BUNDLE = 1
@@ -129,7 +129,11 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
 
     # --- bare ground
     cc = w.place.get("cc")
-    wide = Grid(mid / 2, 2048)  # cliffs out to here are cut from a finer sheet than the middle ring's
+    # cliffs are cut from a finer sheet than the middle ring's, laid mostly ahead of the lens
+    lean = 0 if look is None else mid * .34
+    step = mid / 512
+    wide = Grid(mid / 2, 2048, *(0. if look is None else round(q * lean / step) * step for q in (math.sin(math.radians(look or 0)), -math.cos(math.radians(look or 0)))))
+    far_off = relief.ahead(mid, look)
 
     def seen(fn, g):
         try:
@@ -137,9 +141,9 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         except net.Unavailable:
             return None
     jobs = [(lambda g=g: dem.ground(fr, g, cc)) for g in w.grids] + [(lambda g=g: seen(imagery.worldcover, g)) for g in w.grids] + \
-           [(lambda g=g: seen(canopy.height, g)) for g in w.grids[:3]] + [lambda: dem.ground(fr, wide, cc)]
+           [(lambda g=g: seen(canopy.height, g)) for g in w.grids[:3]] + [lambda: dem.ground(fr, wide, cc), lambda: dem.ground(fr, far_off, cc)]
     got = net.many(lambda j: j(), jobs, len(jobs))
-    dems, covers, leaves, sheet = got[:4], got[4:8], got[8:11], got[11]
+    dems, covers, leaves, sheet, hills = got[:4], got[4:8], got[8:11], got[11], got[12]
     if any(c is not None for c in covers):
         w.credits["worldcover"] = imagery.CREDIT["worldcover"]
     for c, k in zip(leaves, covers):  # surf and bright sand can look like leaves
@@ -159,9 +163,8 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         for i, c in enumerate(dem.mapterhorn.credits(cc, float(np.median(dems[0].native)))):
             w.credits[f"survey{i}"] = c
     G = [dem.bare(d, g, None if r > 2 or leaves[r] is None else leaves[r].top, covers[r]) for r, (g, d) in enumerate(zip(w.grids, dems))]
-    n = w.grids[1].n // 4
-    leaf = None if leaves[1] is None else leaves[1].top[n:-n, n:-n].repeat(4, 0).repeat(4, 1)
-    G.append(dem.bare(sheet, wide, leaf, None if covers[1] is None else covers[1][n:-n, n:-n].repeat(4, 0).repeat(4, 1)))
+    under = w.grids[1].window(wide)
+    G.append(dem.bare(sheet, wide, *(None if a is None else a[under].repeat(4, 0).repeat(4, 1) for a in (leaves[1] and leaves[1].top, covers[1]))))
     log(f"terrain {G[1].min():.0f} to {G[1].max():.0f} m")
 
     # --- LiDAR
@@ -203,13 +206,11 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         t = np.clip((e - 0.82) / 0.16, 0, 1)
         t = t * t * (3 - 2 * t)
         G[r] = G[r] * (1 - t) + outer * t
-    # the middle ring says of its inner half what the finer sheet does
-    x, z = w.grids[1].centres()
-    t = np.clip((1 - np.maximum(np.abs(x), np.abs(z)) / wide.half) / .08, 0, 1)
+    # the middle ring says what the finer sheet does, where that lies on it
     if scans[1] is None:
-        c = G[4].reshape(wide.n // 4, 4, wide.n // 4, 4).mean((1, 3), dtype=np.float32)
-        n = w.grids[1].n // 4
-        G[1][n:-n, n:-n] = G[1][n:-n, n:-n] * (1 - t[n:-n, n:-n]) + c * t[n:-n, n:-n]
+        x, z = (a[under] for a in w.grids[1].centres())
+        t = np.clip((1 - np.maximum(np.abs(x - wide.cx), np.abs(z - wide.cz)) / wide.half) / .08, 0, 1)
+        G[1][under] = G[1][under] * (1 - t) + G[4].reshape(wide.n // 4, 4, wide.n // 4, 4).mean((1, 3), dtype=np.float32) * t
     e0 = float(w.grids[0].sample(G[0], 0.0, 0.0))
     w.origin_elevation = e0
     curve = []
@@ -219,6 +220,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     w.ground = [(a - e0 - c).astype(np.float32) for a, c in zip(G, curve)]
     x, z = wide.centres()
     w.data["sheet"] = dict(grid=wide, ground=(G[4] - e0 - geo.drop(x * x + z * z)).astype(np.float32), native=sheet.native)
+    w.data["ahead"] = relief.seat(far_off, hills, None, e0)
 
     # --- the map
     try:
@@ -240,8 +242,9 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     # --- colour from above
     sats = []
     try:
-        res = net.many(lambda g: imagery.reflectance(fr, g, when.month, min(when.year, datetime.now().year)), w.grids[:3], 3)
-        sats = [None if q is None else q[0] for q in res]
+        res = net.many(lambda g: imagery.reflectance(fr, g, when.month, min(when.year, datetime.now().year)), [*w.grids[:3], far_off], 4)
+        w.data["ahead"]["sat"] = None if res[3] is None else res[3][0]
+        sats = [None if q is None else q[0] for q in res[:3]]
         # what lies past the far ring is seen through so much air that each kind of land can wear its average colour
         far_c, far_s, c = covers[2], sats[2], covers[3]
         out = None
@@ -617,9 +620,24 @@ def _tops(w: World):
             np.maximum.at(w.top[r], (np.rint(rr).astype(int), np.rint(cc).astype(int)), (T[m, 1] + T[m, 3] * 0.9))
 
 
+def _stubs(w: World):
+    """Towers and thick walls that a survey took for ground would come up through the roof: no floor stands above the ground round it."""
+    for r, scope in ((0, "near"), (1, "mid")):
+        g, h = w.grids[r], w.ground[r]
+        if w.data["scans"][r] is not None:
+            continue
+        under = surface.rasterize([(f.geom.buffer(1.5 * g.cell + 1), 1) for f in w.data[scope].get("building", [])], g) > 0
+        if under.any() and under.mean() < .5:
+            low = fill(np.where(under, np.nan, h))
+            w.ground[r] = np.where(under & (h > low + 1.2), low, h).astype(np.float32)
+
+
 def build(w: World, log=None) -> World:
     log = log or Log()
+    for r, scope in ((0, "near"), (1, "mid")):
+        surface.country(w.grids[r], w.data["covers"][r], w.data[scope])
     coast.shape(w)
+    _stubs(w)
     cliffs.sharpen(w)
     surface.fit_roads(w.data["near"].get("segment", []), w.data["near"].get("building", []), w.place.get("cc"))
     water.fill(w)

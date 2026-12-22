@@ -13,7 +13,7 @@ import shapely
 import shapely.ops
 from PIL import Image
 
-from . import __version__, cliffs, dress, geo, life, plants, surface, water
+from . import __version__, cliffs, dress, geo, life, plants, relief, surface, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -49,7 +49,8 @@ class Writer:
 
 
 def _colour(w: World, W: Writer, r: int) -> str:
-    return W.image(f"colour{r}", srgb8(dress.dress(w.data["colours"][r], w.data["classes"][r], dress.tints(w.data.get("seen", {})))), 90)
+    c = relief.bands(w, w.data["colours"][r], w.ground[r], w.grids[r].cell) if r == 1 else w.data["colours"][r]
+    return W.image(f"colour{r}", srgb8(dress.dress(c, w.data["classes"][r], dress.tints(w.data.get("seen", {})))), 90)
 
 
 def growing(w: World, W: Writer, doc: dict) -> None:
@@ -74,6 +75,8 @@ def repaint(w: World, W: Writer) -> None:
     """The ground again, once a photo has had its say."""
     for r in range(len(w.grids)):
         _colour(w, W, r)
+    relief.paint(w, W)
+    cliffs.paint(w, W)
 
 
 def srgb8(lin: np.ndarray) -> np.ndarray:
@@ -239,7 +242,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     doc["views"] = w.data.get("views") or []
     doc["weather"] = w.data.get("weather")
     doc["kp"] = w.data.get("kp")
-    doc["rings"] = rings
+    doc["rings"], doc["reliefs"] = rings, relief.pack(w, W)
     if w.data["near"].get("segment"):
         doc["marks"] = W.image("marks", _marks(w), 85)
     m = w.data.get("buildings")

@@ -217,11 +217,13 @@ def _solve(w, path: Path, a):
     doc["photos"] = [p for p in doc["photos"] if p.get("id") != ident] + [d]
     seen = w.data.setdefault("seen", {})
     had = seen.pop(ident, None)
+    w.data.setdefault("seen_rock", {}).pop(ident, None)
     if up and not a.old:
         from . import dress, surface
         seen[ident] = dress.learn(w, up, pixels, who)
+        w.data.setdefault("seen_rock", {})[ident] = stone = dress.rock(w, up, pixels, who)
         t = dress.tints(seen)
-        print("  colours from the photo: " + (", ".join(k if k == "trees" else surface.NAMES[k] for k in t) or "none"))
+        print("  colours from the photo: " + (", ".join(k if k == "trees" else surface.NAMES[k] for k in t) or "none") + (", the cliffs' rock" if stone else ""))
     if had or seen.get(ident):
         from . import bundle
         bundle.repaint(w, bundle.Writer(out))

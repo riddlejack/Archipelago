@@ -11,6 +11,7 @@ import gzip
 import json
 import re
 import unicodedata
+import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -115,7 +116,8 @@ def query(ty: str, frame: Frame, half: float, idx: dict, classes: tuple[str, ...
     import pyarrow.dataset as ds
     import shapely
     w, s, e, n = frame.bbox(half)
-    key = net.CACHE / "overture" / idx["release"] / f"{ty}{'' if classes is None else '-' + classes[0]}_{w:.5f}_{s:.5f}_{e:.5f}_{n:.5f}.parquet"
+    asked = zlib.crc32(",".join(COLUMNS[ty]).encode())  # what an older version kept may lack a column this one reads
+    key = net.CACHE / "overture" / idx["release"] / f"{ty}{'' if classes is None else '-' + classes[0]}_{w:.5f}_{s:.5f}_{e:.5f}_{n:.5f}_{asked:08x}.parquet"
     import pyarrow.parquet as pq
     if key.is_file():
         t = pq.read_table(key)

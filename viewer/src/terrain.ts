@@ -6,6 +6,7 @@ import {
 } from './nodes';
 import type { Ring, Source, WorldDoc } from './load';
 import { noiseTexture } from './noise';
+import type { Relief } from './relief';
 import { lampLight } from './lamplight';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -61,7 +62,7 @@ class RingMesh {
   get count(): number { return this.seen.count; }
 
   constructor(readonly ring: Ring, readonly h: Float32Array, readonly inner: Ring | null, colour: THREE.Texture, classes: Uint8Array, sky: ImageData | null, layers: Layers,
-    marks: THREE.Texture | null, readonly index: number, bed: number) {
+    marks: THREE.Texture | null, readonly index: number, bed: number, finer: Relief | null = null) {
     const n = ring.height.n;
     this.off = slips(h, n);
     this.heightTex = new THREE.DataTexture(h, n, n, THREE.RedFormat, THREE.FloatType);
@@ -76,7 +77,7 @@ class RingMesh {
       const w = vec2(xz).toVar();
       return vec3(w.x, this.heightNode(w).sub(positionLocal.y.mul(patch.z.mul(0.04).add(0.3))), w.y);
     })();
-    groundMaterial(mat, this, colour, normals(h, n, ring.cell, sky), layers, marks, bed);
+    groundMaterial(mat, this, colour, normals(h, n, ring.cell, sky), layers, marks, bed, finer);
     this.mesh = new THREE.Mesh(this.seen.geo, mat);
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = true;
@@ -227,7 +228,7 @@ function crags(map: THREE.Texture, xz: N, n: N): N {
   return mix(lay(even), lay(odd), w).mul(vec3(2, 2, 2));
 }
 
-function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour: THREE.Texture, normal: THREE.DataTexture, L: Layers, marks: THREE.Texture | null, bed: number): void {
+function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour: THREE.Texture, normal: THREE.DataTexture, L: Layers, marks: THREE.Texture | null, bed: number, finer: Relief | null): void {
   const { cx, cz, half } = g.ring, cn = g.ring.classes.n;
   const uvOf = (p: N) => p.sub(vec2(cx - half, cz - half)).div(half * 2);
   const tiles = new THREE.DataTexture(new Float32Array(TILE.flatMap((t) => [t, 0, 0, 0])), 16, 1, THREE.RGBAFormat, THREE.FloatType);
@@ -244,7 +245,10 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     }
     const nt = texture(normal, uv).toVar();
     const nx = nt.x.mul(2).sub(1), nz = nt.y.mul(2).sub(1);
-    const n = normalize(vec3(nx, max(oneMinus(nx.mul(nx)).sub(nz.mul(nz)), 0.02).sqrt(), nz)).toVar();
+    const flat = normalize(vec3(nx, max(oneMinus(nx.mul(nx)).sub(nz.mul(nz)), 0.02).sqrt(), nz)).toVar();
+    const known = finer?.fine ? finer.within(p.xz).toVar() : float(0); // where a finer survey says which way the ground faces
+    const laid_ = finer ? finer.lay(p.xz, flat, nt.z, known) : { n: flat, sky: nt.z };
+    const n = laid_.n.toVar(), open = laid_.sky.toVar();
     const dist = length(p.sub(cameraPosition)).toVar();
 
     // which two materials meet here, and where between them
@@ -290,7 +294,8 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     const rough = mix(M.rough, O.rough, k).toVar();
 
     const big = texture(noiseTexture(), p.xz.div(97)).r.sub(0.5).mul(0.22).add(texture(noiseTexture(), p.xz.div(23)).b.sub(0.5).mul(0.12)).mul(mid).add(1);
-    const col = texture(colour, uv).rgb.mul(tint).mul(big).toVar();
+    const own = texture(colour, uv).rgb;
+    const col = (finer ? finer.colour(p.xz, own) : own).mul(tint).mul(big).toVar();
     if (marks) {
       const m = texture(marks, uv).toVar();
       const worn = smoothstep(0.25, 0.65, texture(noiseTexture(), p.xz.div(3.1)).b).mul(0.5).add(0.5);
@@ -300,7 +305,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     const up = n.toVar();
     if (g.index > 0) {
       // the survey has a point every 8 to 30 metres; between them, steep ground is cut by gullies that run the way it falls
-      const cut = smoothstep(0.97, 0.80, n.y).mul(select(same(float(2)).greaterThan(0.5), float(0.3), float(1))).toVar(); // woods hide most of it
+      const cut = smoothstep(0.97, 0.80, n.y).mul(select(same(float(2)).greaterThan(0.5), float(0.3), float(1))).mul(known.mul(-0.75).add(1)).toVar(); // woods hide most of it
       const c = crags(L.crag, p.xz, n).toVar();
       up.assign(normalize(n.sub(side.mul(c.x).add(normalize(cross(side, n)).mul(c.y)).mul(cut.mul(0.9)))));
       col.mulAssign(c.z.mul(cut).mul(0.8).add(1));
@@ -309,7 +314,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     pN.assign(nn);
     pR.assign(rough);
     // leaning ground turns its face from part of the sky, which the lighting knows; only what else hides it counts here
-    pS.assign(nt.z.div(n.y.mul(0.5).add(0.5)).min(1));
+    pS.assign(open.div(n.y.mul(0.5).add(0.5)).min(1));
     pC.assign(col);
     return vec4(col, 1);
   })();
@@ -331,7 +336,7 @@ export class Terrain {
   private readonly view = new THREE.Frustum();
   private readonly clip = new THREE.Matrix4();
 
-  static async load(src: Source, doc: WorldDoc, layers: Layers): Promise<Terrain> {
+  static async load(src: Source, doc: WorldDoc, layers: Layers, reliefs: Relief[] = []): Promise<Terrain> {
     const t = new Terrain();
     const marks = doc.marks ? src.texture(doc.marks, false) : Promise.resolve(null);
     const parts = await Promise.all(doc.rings.map(async (r) => {
@@ -350,7 +355,7 @@ export class Terrain {
     for (let i = 0; i < px.length; i++) if (i % 4 < 3) lin[i % 4] += (px[i] / 255) ** 2.2 / 1024;
     t.mean.setRGB(lin[0], lin[1], lin[2]);
     parts.forEach((p, i) => {
-      const m = new RingMesh(p.r, p.h, i ? parts[i - 1].r : null, p.colour, p.cls, p.id, layers, i === 0 ? mk : null, i, doc.ocean ? 5 : 7);
+      const m = new RingMesh(p.r, p.h, i ? parts[i - 1].r : null, p.colour, p.cls, p.id, layers, i === 0 ? mk : null, i, doc.ocean ? 5 : 7, reliefs.find((q) => q.doc.ring === i));
       t.rings.push(m);
       t.group.add(m.mesh);
       if (m.cast) t.group.add(m.cast);

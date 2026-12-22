@@ -51,6 +51,7 @@ export interface WorldDoc {
   };
   trees?: { file: string; count: number };
   cliffs?: import('./cliffs').CliffsDoc;
+  reliefs?: import('./relief').ReliefDoc[];
   plants?: PlantsDoc;
   /** which animals live here, and how they look (photocopy/life.py) */
   life?: import('./life').LifeDoc;

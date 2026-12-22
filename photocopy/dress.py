@@ -34,10 +34,13 @@ def learn(w, u: dict, image: np.ndarray, people: np.ndarray | None = None) -> di
     h, wd = free.shape
     lin = linear(cv2.resize(image, (wd, h), interpolation=cv2.INTER_AREA))
     ok = np.ones((h, wd), bool) if people is None else cv2.resize(people.astype(np.float32), (wd, h)) < 0.1
-    ok &= (lin.max(-1) < 0.92) & (lin.max(-1) > 0.004)
-    survey = u["survey"]
-    far = (survey > 1 / REACH) & (free < survey * 1.6) & (survey < 1 / 40)
-    ground = ok & ((u["lies"] & (survey > 1 / REACH)) if u["lies"] is not None else far)
+    ok &= (lin.max(-1) < 0.985) & (lin.max(-1) > 0.004)
+    survey = u["land"]
+    known = ok & (survey > 1 / REACH) & (survey < 1 / 40)
+    # a coarse survey gives the network's distances no sure scale, but one scale fits them all, and what stands in front is nearer
+    k = 1.0 if u["measured"] or not known.any() else float(np.median(free[known] / survey[known]))
+    far = known & (free < survey * k * 1.6) & (free > survey * k / 2)
+    ground = ok & (u["lies"] & (survey > 1 / REACH) if u["lies"] is not None and u["measured"] else far)
     from .unfold import _on_water
     ground &= ~_on_water(w, c, survey)
     out = {}
@@ -57,10 +60,12 @@ def learn(w, u: dict, image: np.ndarray, people: np.ndarray | None = None) -> di
             own[at] = w.data["colours"][i][(b[at] * m).astype(int), (a[at] * m).astype(int)]
         for k in np.unique(kind):
             m = kind == k
+            if k == surface.SAND:  # the foam running over it is not sand
+                m &= lin[r, q, 0] > 1.15 * lin[r, q, 2]
             if k in (255, surface.BED, surface.SNOW, surface.ROOFTOP) or m.sum() < LEAST:
                 continue
             seen = lin[r[m], q[m]]
-            key = "trees" if k == surface.FOREST and u["lies"] is None else int(k)
+            key = "trees" if k == surface.FOREST and (u["lies"] is None or not u["measured"]) else int(k)
             out[key] = (*(_parts(np.median(seen, 0)) - _parts(np.median(own[m], 0))), int(m.sum()))
     # what stands up and is green
     T = w.data["trees"]
@@ -72,14 +77,92 @@ def learn(w, u: dict, image: np.ndarray, people: np.ndarray | None = None) -> di
     return out
 
 
+def rock(w, u: dict, image: np.ndarray, people: np.ndarray | None = None) -> dict | None:
+    """What colour the cliffs are in one unfolded photo, against the world's own: `hue`, red and blue beside green for all of the
+    rock, and `beds`, how each metre and a half of height differs from the rest, at heights `y`."""
+    import cv2
+    from scipy import ndimage
+    tiles = w.data.get("cliffs")
+    if not tiles:
+        return None
+    c, free, land = u["camera"], u["free"], u["land"]
+    h, wd = free.shape
+    ok = ~ndimage.binary_dilation(u["above"], iterations=3)
+    if people is not None:
+        ok &= cv2.resize(people.astype(np.float32), (wd, h)) < .1
+    P, N, C = (np.concatenate([t[k] for t in tiles]) for k in range(3))
+    q, d = c.project(P)
+    i, j = np.floor(q[:, 0]).astype(int), np.floor(q[:, 1]).astype(int)
+    m = (d > 4) & (d < REACH) & (i >= 0) & (j >= 0) & (i < wd) & (j < h)
+    P, N, C, d, i, j = P[m], N[m], C[m], d[m], i[m], j[m]
+    front = np.full((h, wd), np.inf)
+    np.minimum.at(front, (j, i), d)
+    front = ndimage.minimum_filter(front, 7)
+    see = c.position - P
+    # steep, turned to the lens, nothing before it in the world or in the photo
+    m = P[:, 1] > (4 - w.origin_elevation if w.data.get("ocean") else -np.inf)  # not the wet foot
+    m &= ok[j, i] & (d < front[j, i] * 1.04 + 1) & (N[:, 1] < .5) & ((N * see).sum(1) > .15 * np.linalg.norm(see, axis=1))
+    m &= land[j, i] * d < 1.15 + 6 / d
+    if m.any():  # the network's distances are right but for one scale
+        near = free[j, i] * d
+        m &= near < 2 * np.median(near[m])
+    if m.sum() < 2 * LEAST:
+        return None
+    lin = linear(cv2.GaussianBlur(cv2.resize(image, (wd, h), interpolation=cv2.INTER_AREA), (0, 0), .8))[j[m], i[m]]
+    own, y = C[m], P[m, 1] + w.data["rock"].sway(*P[m].T)
+    bare = (lin[:, 1] < lin[:, 0] * 1.06) & (lin.max(1) < .95) & (lin.max(1) > .01)  # leaves say nothing about the stone
+    if bare.sum() < LEAST:
+        return None
+    lin, own, y = lin[bare], own[bare], y[bare]
+    L = lin @ LUMA
+    lit = L > np.percentile(L, 45)
+    log = lambda a: np.log(np.maximum(a, 1e-3))
+    a, b = _parts(np.median(lin[lit], 0)), _parts(np.median(own, 0))
+    k = np.floor(y / 1.5).astype(int)
+    lo = k.min()
+    k -= lo
+    n = np.bincount(k)
+    beds = np.zeros((len(n), 3))
+    for t in np.flatnonzero(n > 40):
+        v = lin[k == t]
+        l = v @ LUMA
+        beds[t] = np.median(log(v[l >= np.median(l)]), 0)
+    known = n > 40
+    beds[known] -= np.average(beds[known], axis=0, weights=np.sqrt(n[known]))
+    sure = n / (n + 60.0)
+    return dict(light=float(a[0] - b[0]), hue=[float(a[1] - b[1]), float(a[2] - b[2])], y=((np.arange(len(n)) + lo + .5) * 1.5).tolist(), beds=(beds * sure[:, None]).tolist(), n=int(bare.sum()))
+
+
+def _shared(one: dict) -> float | None:
+    """The brightness everything on the ground in a photo has in common, which is the light and the camera."""
+    a = np.array(sorted((v[0], v[3] ** 0.5) for k, v in one.items() if k != "trees"))
+    return a[np.searchsorted(np.cumsum(a[:, 1]), a[:, 1].sum() / 2), 0] if len(a) else None
+
+
+def rocks(seen: dict, ground: dict):
+    """What to multiply a cliff by, given heights, from every photo's reading of it and of the ground; None if none has seen one."""
+    much = [v["light"] - _shared(ground[k]) for k, v in seen.items() if v and ground.get(k) and _shared(ground[k]) is not None]
+    seen = [v for v in seen.values() if v]
+    if not seen:
+        return None
+    n = np.array([v["n"] for v in seen], float) ** .5
+    r, b = np.clip(np.average([v["hue"] for v in seen], axis=0, weights=n), -.7, .7) * .9
+    m = np.exp([r, 0.0, b])
+    m /= (m * LUMA).sum() / LUMA.sum()
+    m *= np.exp(np.clip(.7 * np.mean(much), -.4, .55)) if much else 1
+
+    def at(y: np.ndarray) -> np.ndarray:
+        beds = sum(k * np.stack([np.interp(y, v["y"], np.array(v["beds"])[:, q], 0, 0) for q in range(3)], -1) for k, v in zip(n, seen)) / n.sum()
+        light = (beds @ LUMA)[:, None]  # half of that may be shade
+        return m * np.exp(np.clip(beds - .55 * light, -.6, .45))
+    return at
+
+
 def tints(seen: dict) -> dict:
     """What to multiply each kind by, from every photo's reading."""
     sums: dict = {}
     for one in seen.values():
-        lum = [(v[0], v[3] ** 0.5) for k, v in one.items() if k != "trees"]
-        if lum:
-            a = np.array(sorted(lum))
-            shared = a[np.searchsorted(np.cumsum(a[:, 1]), a[:, 1].sum() / 2), 0]
+        lum, shared = [k for k in one if k != "trees"], _shared(one)
         for k, v in one.items():
             t = np.array([0.6 * (v[0] - shared) if k != "trees" and len(lum) > 1 else 0.0, v[1] * 0.8, v[2] * 0.8])
             s = sums.setdefault(k, [np.zeros(3), 0.0])
