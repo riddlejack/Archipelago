@@ -1,7 +1,7 @@
 // The ground: three rings of survey, near to horizon, drawn as patches that get finer toward the eye.
 import * as THREE from 'three/webgpu';
 import {
-  Discard, Fn, If, abs, atan, attribute, cameraPosition, cos, cross, dot, float, floor, fract, int, ivec2, length, max, mix, mod, normalize, oneMinus, positionLocal, positionWorld,
+  Discard, Fn, If, abs, atan, attribute, cameraPosition, cos, cross, dFdx, dFdy, dot, float, floor, fract, int, ivec2, length, max, mix, mod, normalize, oneMinus, positionLocal, positionWorld,
   property, select, sin, smoothstep, step, texture, textureLoad, transformNormalToView, vec2, vec3, vec4,
 } from './nodes';
 import type { Ring, Source, WorldDoc } from './load';
@@ -16,7 +16,7 @@ const SHADE = 11; // the layer of what is drawn only into the sun's shadow maps
 const SHADE_REACH = 900;
 
 /** metres one tile of each layer covers (the order is photocopy/surface.py's) */
-export const TILE = [1.8, 2.2, 3.2, 1.3, 3.2, 3.0, 7.0, 1.6, 7.0, 6.0, 3.2, 3.0, 2.0, 1.8, 5.0, 1.2];
+export const TILE = [1.8, 2.2, 3.2, 1.3, 3.2, 3.0, 3.4, 1.6, 7.0, 6.0, 3.2, 3.0, 2.0, 1.8, 5.0, 1.2];
 
 export interface Layers { albedo: THREE.DataArrayTexture; relief: THREE.DataArrayTexture; crag: THREE.Texture }
 
@@ -203,10 +203,10 @@ function normals(h: Float32Array, n: number, cell: number, sky: ImageData | null
 }
 
 /** One close-up layer at a place: relative colour (1 = none) and tilt, looked up on the plane that faces the surface. */
-export function sampleLayer(layers: Layers, uv: N, id: N): { tint: N; relief: N } {
+export function sampleLayer(layers: Layers, uv: N, id: N, slope?: [N, N]): { tint: N; relief: N } {
   const at = int(float(id).add(0)); // a chosen value loses its cast the second time it is used, and WebGPU minds
-  const a = texture(layers.albedo, uv).depth(at).rgb;
-  const r = texture(layers.relief, uv).depth(at).rgb;
+  const read = (t: THREE.DataArrayTexture) => { const q = texture(t, uv).depth(at); return (slope ? q.grad(slope[0], slope[1]) : q).rgb; };
+  const a = read(layers.albedo), r = read(layers.relief);
   return { tint: a.mul(a).mul(4), relief: vec3(r.xy.mul(2).sub(1), r.z) };
 }
 
@@ -247,7 +247,11 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     const dist = length(p.sub(cameraPosition)).toVar();
 
     // which two materials meet here, and where between them
-    const f = uv.mul(cn).sub(0.5).toVar(), i0 = floor(f), t = fract(f).toVar();
+    // (grass creeps over soil and gravel spills into grass; only what is laid by hand keeps its line)
+    const stray = vec2(texture(noiseTexture(), p.xz.div(5.3)).b, texture(noiseTexture(), p.xz.div(5.3).add(0.37)).b).sub(0.5).add(vec2(texture(noiseTexture(), p.xz.div(1.1)).b, texture(noiseTexture(), p.xz.div(1.1).add(0.61)).b).sub(0.5).mul(0.14));
+    const here = floor(textureLoad(g.classTex, ivec2(floor(uv.mul(cn))).clamp(ivec2(0), ivec2(cn - 1)), int(0)).r.mul(255).add(0.5)).toVar();
+    const laid = max(max(step(abs(here.sub(3.5)), 0.6), step(abs(here.sub(12.5)), 0.6)), step(13.5, here));
+    const f = uv.mul(cn).sub(0.5).add(stray.mul(mix(float(2.6), float(0.25), laid)).mul(cn / (half * 2))).toVar(), i0 = floor(f), t = fract(f).toVar();
     const id = (a: number, b: number) => floor(textureLoad(g.classTex, ivec2(i0).add(ivec2(a, b)).clamp(ivec2(0), ivec2(cn - 1)), int(0)).r.mul(255).add(0.5));
     const a = id(0, 0).toVar(), b = id(1, 0).toVar(), c = id(0, 1).toVar(), d = id(1, 1).toVar();
     const wa = oneMinus(t.x).mul(oneMinus(t.y)), wb = t.x.mul(oneMinus(t.y)), wc = oneMinus(t.x).mul(t.y), wd = t.x.mul(t.y);
@@ -257,23 +261,30 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     const other = select(same(a).lessThan(0.5), a, select(same(b).lessThan(0.5), b, select(same(c).lessThan(0.5), c, d))).toVar();
 
     const near = smoothstep(420, 30, dist).toVar(), mid = smoothstep(3500, 300, dist).toVar();
-    // rock and other steep ground is dressed from the side it faces
+    // what is steep is dressed from the side: north to south or east to west, whichever faces it
     const side = normalize(vec3(n.z, 0, n.x.negate()).add(vec3(1e-4, 0, 0)));
-    const steep = smoothstep(0.80, 0.62, n.y).toVar();
-    const wall = vec2(dot(p, side), p.y.negate());
-    const flat = p.xz;
+    const rag = texture(noiseTexture(), p.xz.add(p.y.mul(0.7)).div(2.3)).b.sub(0.5), ax = abs(n.x), az = abs(n.z);
+    const wall = smoothstep(0.84, 0.70, n.y.add(rag.mul(0.12))).toVar(), east = step(az.add(rag.mul(0.12)), ax).toVar();
+    const up_ = (q: N) => mix(vec2(q.x, q.y.negate()), vec2(q.z, q.y.negate()), east);
+    const dx = dFdx(p).toVar(), dy = dFdy(p).toVar();
+    const spots = [p.xz, up_(p)].map((q) => q.toVar()), sx = [dx.xz, up_(dx)].map((q) => q.toVar()), sy = [dy.xz, up_(dy)].map((q) => q.toVar());
     const layer = (cls: N) => {
-      const q = select(abs(cls.sub(11)).lessThan(0.5), float(bed), cls); // a bed is the sand or the stones of its shore
-      const s = textureLoad(tiles, ivec2(int(q), 0), int(0)).r;
-      const cuv = mix(flat, wall, step(0.5, steep)).div(s);
-      const A = sampleLayer(L, cuv, int(q));
-      const B = sampleLayer(L, cuv.mul(0.137).add(0.31), int(q));
-      const tint = mix(vec3(1), A.tint, near).mul(mix(vec3(1), B.tint, mid.mul(0.6)));
-      const rel = A.relief.xy.mul(near).add(B.relief.xy.mul(mid).mul(0.28));
-      return { tint, rel, rough: mix(float(0.9), A.relief.z, near) };
+      const q = select(abs(cls.sub(11)).lessThan(0.5), float(bed), cls).toVar(); // a bed is the sand or the stones of its shore
+      const s = textureLoad(tiles, ivec2(int(q), 0), int(0)).r.toVar();
+      const tint = vec3(0).toVar(), rel = vec4(0).toVar(), rough = float(0).toVar();
+      [oneMinus(wall), wall].forEach((share, i) => If(share.greaterThan(0.004), () => {
+        const cuv = spots[i].div(s), gx = sx[i].div(s), gy = sy[i].div(s);
+        const A = sampleLayer(L, cuv, int(q), [gx, gy]);
+        const B = sampleLayer(L, cuv.mul(0.137).add(0.31), int(q), [gx.mul(0.137), gy.mul(0.137)]);
+        const r = A.relief.xy.mul(near).add(B.relief.xy.mul(mid).mul(0.28)).mul(share);
+        tint.addAssign(mix(vec3(1), A.tint, near).mul(mix(vec3(1), B.tint, mid.mul(0.6))).mul(share));
+        rel.addAssign(i ? vec4(0, 0, r) : vec4(r, 0, 0));
+        rough.addAssign(mix(float(0.9), A.relief.z, near).mul(share));
+      }));
+      return { tint, rel, rough };
     };
     const M = layer(main), O = layer(other);
-    const k = smoothstep(0.42, 0.58, oneMinus(w)).mul(step(w, 0.999)).toVar();
+    const k = smoothstep(0.3, 0.7, oneMinus(w)).mul(step(w, 0.999)).toVar();
     const tint = mix(M.tint, O.tint, k), rel = mix(M.rel, O.rel, k).toVar();
     const rough = mix(M.rough, O.rough, k).toVar();
 
@@ -293,8 +304,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       up.assign(normalize(n.sub(side.mul(c.x).add(normalize(cross(side, n)).mul(c.y)).mul(cut.mul(0.9)))));
       col.mulAssign(c.z.mul(cut).mul(0.8).add(1));
     }
-    const tx = normalize(cross(up, vec3(0, 0, 1)).add(vec3(1e-5, 0, 0))), tz = cross(tx, up);
-    const nn = mix(normalize(up.add(tx.mul(rel.x)).add(tz.mul(rel.y))), normalize(up.add(side.mul(rel.x)).add(vec3(0, -1, 0).mul(rel.y))), step(0.5, steep));
+    const nn = normalize(up.add(vec3(rel.x, 0, rel.y)).add(mix(vec3(1, 0, 0), vec3(0, 0, 1), east).mul(rel.z)).sub(vec3(0, rel.w, 0)));
     pN.assign(nn);
     pR.assign(rough);
     pS.assign(nt.z);
