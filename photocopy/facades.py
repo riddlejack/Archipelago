@@ -92,6 +92,7 @@ FAMILIES = {f.name: f for f in (
     F("british semi", "#a4553d #b7694c #8d4a38 #c9a988 #e8e2d2 #96503c", skin=BRICK, trim="#efeadd", sash="#f4f2ec", accent="#1d2a3a #4f1a1a #17261f #e9e6dc", fh=2.7, gh=2.7, bay=3.0, ww=1.6, wh=1.25, sill=.85, panes=(3, 1), surround=LINTEL, cornice=(0, 0), pitched=1, pitch=.75, kind="hipped", eaves=.35, projecting=.55, chimney=.9, roof="#7d4634 #5c4a42 #4b4d52 #8a5040", roof_skin=SLATE),
     F("canal house", "#6b3a2e #7d4636 #4e3029 #8d5a45 #3b302c #a4705a #d8cbb2", skin=BRICK, trim="#efeadd #e4dcc8", sash="#f4f1e8", accent="#17301f #1d2a3a #4f1a1a", fh=3.3, gh=3.9, bay=1.75, ww=1.12, wh=2.1, sill=.55, panes=(2, 3), surround=LINTEL, reveal=.08, cornice=(.4, .7), pitched=.8, pitch=1.2, eaves=.05, roof="#a05a42 #5c4a42 #6b3f33", roof_skin=TILE),
     F("nordic timber", "#8e3527 #a5452f #d9b25f #e9e4d6 #c7a25a #5c7079 #c9c5b8 #7b2f25", skin=DECK, trim="#f2efe6", sash="#f4f2ea", fh=2.7, gh=2.7, bay=2.9, ww=1.05, wh=1.35, sill=.85, panes=(2, 3), surround=FRAME, reveal=.05, cornice=(0, 0), pitched=1, pitch=.8, eaves=.45, chimney=.9, roof="#3f4145 #7d4634 #4b4d52 #8a4a38", roof_skin=TILE),
+    F("nordic cabin", "#7b2f25 #8e3527 #5a3f2c #6b4a33 #4a3a2e #c79a45 #7a2c22 #64503c", skin=DECK, trim="#f2efe6 #ece7da", sash="#f4f2ea", accent="#2f4a3a #22303f #5b231d #e9e4d6", fh=2.5, gh=2.5, bay=3.1, ww=1.0, wh=1.1, sill=.9, panes=(2, 2), surround=FRAME, reveal=.05, cornice=(0, 0), pitched=1, pitch=.5, eaves=.5, chimney=.75, roof="#3f4145 #55585a #6b3026 #4a5a4c #2f3133", roof_skin=SEAM),
     F("nordic town", "#e3c48f #d9a66a #e9dcc0 #c98f6b #d8cbb2 #b7694c #e6d3a8", skin=STUCCO, trim="#eee6d2", sash="#f0ece0 #5b4a38", fh=3.3, gh=3.8, bay=2.5, ww=1.15, wh=1.8, sill=.75, panes=(2, 2), surround=FRAME, band=.4, base=.6, cornice=(.4, .5), pitched=.7, kind="mansard", roof="#5c4a42 #3f4145 #6f7f76", roof_skin=SEAM),
     # --- the Continent
     F("haussmann", "#d8ccb2 #d2c4a6 #dfd5be #cbbd9f #e3dac6", skin=ASHLAR, trim="#e0d6c0", sash="#eeeade #d9d4c6", accent="#1c2a26 #26201c #17222f", fh=3.2, gh=4.2, bay=2.35, ww=1.2, wh=2.25, sill=.12, panes=(2, 3), surround=FRAME, reveal=.22, band=.7, base=.9, cornice=(.55, .6), brackets=True, pitched=.97, kind="mansard", eaves=0, balcony=RUNNING, balconies=.95, shutters=.12, chimney=.9, roof="#7b838a #6d757d #8a9197", roof_skin=SEAM),
@@ -207,8 +208,9 @@ def pick(mix, r: float) -> str:
     return mix[-1][0]
 
 
-def choose(p: dict, height: float, area: float, where: str, rng, block: float) -> Family:
-    """`block` is a number shared by neighbours, so that a street has a character and not one of everything."""
+def choose(p: dict, height: float, area: float, where: str, rng, block: float, lone: bool = False) -> Family:
+    """`block` is a number shared by neighbours, so that a street has a character and not one of everything. `lone` buildings
+    stand in open country: no town blocks there, and in the north all is timber."""
     c, s, m = p.get("class"), p.get("subtype"), p.get("facade_material")
     r = float((rng.random() * 0.55 + block * 0.45 + rng.random() * 0.12) % 1)
     if c in HOLY or s == "religious" and c not in ("mosque", "temple", "synagogue", "shrine", "presbytery"):
@@ -217,6 +219,10 @@ def choose(p: dict, height: float, area: float, where: str, rng, block: float) -
         return FAMILIES["civic"]
     if c in SHED or s in ("industrial", "agricultural", "outbuilding") or s == "commercial" and area > 1800 and height < 11:
         return replace(FAMILIES["shed"], walls=FAMILIES["log cabin"].walls, skin=DECK, pitched=.9, pitch=.5) if where in ("mountain", "alps", "north") and area < 500 else FAMILIES["shed"]
+    if lone and where == "north" and height < 13 and m in (None, "wood") and s not in ("commercial", "transportation", "education", "medical"):
+        f = FAMILIES["nordic cabin" if area < 75 or r < .45 else "nordic timber"]
+        f = replace(f, roof_skin=SEAM, roof=FAMILIES["nordic cabin"].roof, pitch=.55)
+        return replace(f, roof=("#5f6b3c", "#6a7040"), roof_skin=STUCCO, chimney=.4) if f.name == "nordic cabin" and rng.random() < .16 else f  # turf
     if m == "glass":
         return FAMILIES["curtain wall"]
     if where == "nyc" and c in FLATS and height > 34:
@@ -229,7 +235,7 @@ def choose(p: dict, height: float, area: float, where: str, rng, block: float) -
         return FAMILIES[pick((("office ribbon", 2), ("office grid", 2), ("curtain wall", 1)), r)]
     if c in ("house", "detached", "bungalow", "cabin", "farm", "semidetached_house", "static_caravan"):
         return FAMILIES[pick(MIX[where], r)]
-    small = area < 180 and height < 9.5 if where not in ("sf", "nyc") else height < 13.5
+    small = lone and height < 12 or area < 180 and height < 9.5 if where not in ("sf", "nyc") else height < 13.5
     return FAMILIES[pick(MIX[where if small else where + "+"], r)]
 
 

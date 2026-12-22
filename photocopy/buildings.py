@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 import shapely
+from scipy.spatial import cKDTree
 
 from . import facades as fa
 from . import geo, roofs
@@ -24,7 +25,7 @@ from .facades import linear
 from .roofs import FLAT, Block, facets, rings, triangles
 
 # what a triangle is made of; the viewer's shader and photocopy/gltf.py keep this order
-WALL, PITCHED, LEVEL, BLANK, TRIM, IRON, ACCENT, TIMBER = range(8)
+WALL, PITCHED, LEVEL, BLANK, TRIM, IRON, ACCENT, TIMBER, SHEET, GILT, LAMP, GLASS, BRICKS = range(13)  # from SHEET on: domes, crosses, lit and plain glass, chimneys
 BACK, SIDE, FRONT = 1, 2, 3
 SHOP = 1
 
@@ -36,7 +37,7 @@ NAMED = {"white": "#eceae4", "black": "#2b2b2d", "grey": "#8d8d8d", "gray": "#8d
 MATERIAL = {"brick": ("#94543f", fa.BRICK), "concrete": ("#b3aea5", fa.CONCRETE), "stone": ("#c2b69f", fa.ASHLAR), "wood": ("#8b6a4a", fa.DECK), "metal": ("#a4a8ab", fa.SEAM),
             "plaster": ("#e4dccb", fa.STUCCO), "cement_block": ("#a8a49b", fa.CONCRETE), "timber_framing": ("#dcd0b8", fa.STUCCO), "sandstone": ("#c9a877", fa.ASHLAR),
             "limestone": ("#d6cbb3", fa.ASHLAR), "marble": ("#e6e2da", fa.ASHLAR), "clad": ("#cfcac0", fa.CLAPBOARD)}
-ROOF_MATERIAL = {"roof_tiles": ("#a4603f", fa.TILE), "slate": ("#4b4e54", fa.SLATE), "metal": ("#8f9496", fa.SEAM), "copper": ("#7fa592", fa.SEAM), "concrete": ("#9a968e", fa.FELT),
+ROOF_MATERIAL = {"roof_tiles": ("#a4603f", fa.TILE), "slate": ("#4b4e54", fa.SLATE), "metal": ("#8f9496", fa.SEAM), "copper": ("#6e8078", fa.SEAM), "concrete": ("#9a968e", fa.FELT),
                  "thatch": ("#9c8555", fa.SLATE), "tar_paper": ("#4a4846", fa.FELT), "gravel": ("#8f897d", fa.FELT), "grass": ("#6a7c48", fa.STUCCO), "wood": ("#7d6248", fa.SLATE),
                  "glass": ("#8aa0aa", fa.SEAM), "eternit": ("#77797b", fa.SLATE)}
 
@@ -130,8 +131,11 @@ class Mesh:
             self.upright(a, A, y0, y1, y1, kind)
             self.upright(B, b, y0, y1, y1, kind)
 
-    def turned(self, c, profile, sides=12, kind=TRIM, start=0.0):
-        """A round thing: (radius, height) from the bottom up."""
+    def turned(self, c, profile, sides=12, kind=TRIM, start=0.0, smooth=False):
+        """A round thing: (radius, height) from the bottom up. Smooth shares its corners and rounds its light."""
+        if smooth:
+            from .ornament import lathe
+            return lathe(self, c, profile, sides, kind, start)
         a = start + np.arange(sides + 1) * 2 * math.pi / sides
         ca, sa = np.cos(a), np.sin(a)
         for (r0, y0), (r1, y1) in zip(profile, profile[1:]):
@@ -232,13 +236,14 @@ def _offset(ring, out):
 
 def build_one(j: Job):
     poly = j.poly
-    if poly.is_empty or poly.area < 4:
+    if poly.is_empty or poly.area < 4 and not j.tags.get("look"):
         return None
     rng = np.random.default_rng(j.seed)
     M = Mesh()
     from . import landmarks
-    done = landmarks.build(j, M, rng) if j.near or j.height > 20 else None
+    done = landmarks.build(j, M, rng)
     if done is None:
+        M = Mesh()
         blocks, seen = shape(j, rng)
         stand(j, M, blocks, rng)
         done = (max(float(np.max(b.top(*np.asarray(b.poly.exterior.coords)[:, :2].T))) for b in blocks), seen, all(b.kind == FLAT for b in blocks))
@@ -536,10 +541,10 @@ def _above(j, M, blocks, main, rng):
                     continue
                 y = float(b.top(*e))
                 w = (0.62, 0.36) if b.kind != FLAT else (0.95, 0.36)
-                M.box(e, (d[1], -d[0]), w, y - 1.0, y + 1.15, ACCENT if f.skin != fa.BRICK else BLANK)
+                M.box(e, (d[1], -d[0]), w, y - 1.0, y + 1.15, BLANK if f.skin in (fa.BRICK, fa.STUCCO, fa.ASHLAR) else BRICKS)
                 M.box(e, (d[1], -d[0]), (w[0] + .07, w[1] + .07), y + 1.0, y + 1.17, TRIM)
                 for t in np.linspace(-w[0] * .6, w[0] * .6, 2 if w[0] < .8 else 3):
-                    M.turned((e[0] + d[1] * t, e[1] - d[0] * t), [(0.13, y + 1.15), (0.10, y + 1.55), (0, y + 1.55)], 6, ACCENT)
+                    M.turned((e[0] + d[1] * t, e[1] - d[0] * t), [(0.13, y + 1.15), (0.10, y + 1.55), (0, y + 1.55)], 6, BRICKS)
     if j.edges is not None:
         for b in main:
             if b.kind == roofs.MANSARD:
@@ -588,9 +593,12 @@ def _dormers(j, M, b, rng):
 
 def record(f: fa.Family, j: Job, colour: dict, top: float, measured: bool, flat: bool, shop: bool, rng) -> list[float]:
     shutters = 1.0 if rng.random() < f.shutters else 0.0
+    band = f.band
+    if f.name == "alpine" and j.near:  # many have their upper floors, or only the gable, boarded in wood
+        band = float(rng.choice([0, 2, 3, 3, 4]))
     return [*colour["wall"], colour["skin"], *colour["roof"], colour["roof_skin"], *colour["trim"], 1.0 if shop else 0.0, *colour["sash"], f.wall,
             *colour["accent"], shutters, f.ww * rng.uniform(.94, 1.06), f.wh * rng.uniform(.95, 1.04), f.sill, f.arch, *f.panes, f.reveal, f.surround,
-            f.pair, f.band, f.base, f.gh, j.ground, top, j.base, 1.0 if j.near else 0.0, 1.0 if measured else (0.5 if j.tags.get("height") else 0.0), 1.0 if flat else 0.0, f.balcony, (j.seed % 997) / 997]
+            f.pair, band, f.base, f.gh, j.ground, top, j.base, 1.0 if j.near else 0.0, 1.0 if measured else (0.5 if j.tags.get("height") else 0.0), 1.0 if flat else 0.0, f.balcony, (j.seed % 997) / 997]
 
 
 def colours(f: fa.Family, p: dict, rng, pitched: bool) -> dict:
@@ -600,6 +608,8 @@ def colours(f: fa.Family, p: dict, rng, pitched: bool) -> dict:
         if wall is None and skin != f.skin:
             wall = np.array(linear(h)) * rng.uniform(.88, 1.1)
     roof, roof_skin = tag_colour(p.get("roof_color")), f.roof_skin if pitched else fa.FELT
+    if roof is not None:  # mappers name a colour off a chart; weather dulls and darkens it
+        roof = (roof * 0.65 + roof.mean() * 0.35) * 0.68
     if p.get("roof_material") in ROOF_MATERIAL:
         h, roof_skin = ROOF_MATERIAL[p["roof_material"]]
         roof = np.array(linear(h)) if roof is None else roof
@@ -649,7 +659,7 @@ def assemble(jobs: list[Job], keys: list[str], workers: int | None = None) -> di
 
 def _footprints(w) -> list[tuple[dict, object, bool]]:
     """(tags, outline, near) of every building worth drawing."""
-    g0, scans, parts, seen, jobs, far = w.grids[0], w.data["scans"], {}, set(), [], []
+    g0, parts, seen, jobs, far = w.grids[0], {}, set(), [], []
     for p in w.data["near"].get("building_part", []):
         parts.setdefault(p.props.get("building_id"), []).append(p)
     for f in w.data["near"].get("building", []) + w.data["mid"].get("building", []):
@@ -668,13 +678,9 @@ def _footprints(w) -> list[tuple[dict, object, bool]]:
             seen.add(p["id"])
             tags = p | {"names": p.get("names"), "name": f.name}
             sub = [q for q in parts.get(p["id"], []) if not q.props.get("is_underground")] if p.get("has_parts") else []
-            # parts replace the outline only when nothing flew over to measure the real shape
-            if sub and (scans[0] is None or not scans[0].measured.any()):
-                own = {"class": p.get("class"), "subtype": p.get("subtype"), "names": p.get("names"), "name": f.name, "part": True}
-                for q in sub:
-                    jobs += [({**q.props, **own}, pp, True) for pp in getattr(q.geom, "geoms", [q.geom]) if pp.geom_type == "Polygon" and pp.area > 1.5]
-            else:
-                jobs.append((tags, poly, True))
+            if sub:
+                tags["parts"] = [(q.props, pp) for q in sub for pp in getattr(q.geom, "geoms", [q.geom]) if pp.geom_type == "Polygon" and pp.area > 0.04]
+            jobs.append((tags, poly, True))
     far.sort(key=lambda t: -t[0])
     for _, p, poly in far[:9000]:
         if p["id"] not in seen:
@@ -683,7 +689,31 @@ def _footprints(w) -> list[tuple[dict, object, bool]]:
     return jobs
 
 
-def _laser(w, poly, mean, height, near):
+def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
+    """Buildings the map draws in parts, taken apart. Landmarks stay whole, and so does all that the laser has measured."""
+    out, scan = [], w.data["scans"][0]
+    for i, (p, poly, near) in enumerate(raw):
+        sub = p.get("parts")
+        if i in marks:
+            p = {**p, **marks[i]}
+            for k in ("facade_color", "facade_material", "roof_color", "roof_material"):  # its largest coloured part speaks for it
+                if not p.get(k) and (t := [(g.area, str(q[k])) for q, g in sub or [] if q.get(k) and g.area > 14]):
+                    p[k] = max(t)[1]
+            c = [(q, g) for q, g in sub or [] if g.area < 14]
+            if len(c) > 24:  # many columns: each stands on its own bit of ground
+                y = w.height(np.array([g.centroid.x for _, g in c]), np.array([g.centroid.y for _, g in c]))
+                feet = {id(g): float(v) for (_, g), v in zip(c, y)}
+                p["parts"] = [({**q, "ground": feet.get(id(g))}, g) for q, g in sub]
+            out.append((p, poly, near))
+        elif sub and (scan is None or not scan.measured.any()) and any(g.area > 1.5 for _, g in sub):
+            own = {"class": p.get("class"), "subtype": p.get("subtype"), "names": p.get("names"), "name": p.get("name"), "part": True}
+            out += [({**q, **own}, g, True) for q, g in sub if g.area > 1.5]
+        else:
+            out.append(({k: v for k, v in p.items() if k != "parts"}, poly, near))
+    return out
+
+
+def _laser(w, poly, mean, height, near, tall=False):
     """What the scan says of a roof: (x, z, y, spacing) of its returns near by, or just a height further out."""
     r = 0 if near else 1
     g, scan = w.grids[r], w.data["scans"][r]
@@ -714,8 +744,8 @@ def _laser(w, poly, mean, height, near):
     med = float(np.median(y[ok])) - mean
     if height and med > 2.2 * height + 3 and poly.area < 300:
         return None, height
-    hi = np.percentile(y[ok], 97) + 4
-    ok &= y < hi
+    if not tall:  # a spire is part of a church; over a house it is a wire or a bird
+        ok &= y < np.percentile(y[ok], 97) + 4
     return (X[ok].astype(np.float64), Z[ok].astype(np.float64), y[ok].astype(np.float64), g.cell), med
 
 
@@ -784,41 +814,69 @@ def raise_all(w, log) -> None:
     """Every building of a world: w.data gets `buildings` (the mesh), `footprints` and `footprint_keys`."""
     lat, lon = w.frame.lat, w.frame.lon
     where = fa.region(w.place, lat, lon, w.origin_elevation)
+    from . import landmarks
     raw = []
-    for p, poly, near in _footprints(w):
-        poly = shapely.make_valid(poly.simplify(0.25 if near else 0.8))
+    found = _footprints(w)
+    for p, poly, near in _apart(w, found, landmarks.know(w, found)):
+        poly = shapely.make_valid(poly.simplify(0.06 if p.get("what") else 0.25 if near else 0.8))
         if poly.geom_type != "Polygon":
             poly = max((q for q in getattr(poly, "geoms", []) if q.geom_type == "Polygon"), key=lambda q: q.area, default=None)
         if poly is None or poly.area < 3:
             continue
         xy = np.asarray(poly.exterior.coords)[:-1]
         raw.append((p, shapely.Polygon(poly.exterior.coords, [h for h in poly.interiors if shapely.Polygon(h).area > 6]), near, xy))
+    houses = len(raw)
+    for t in landmarks.things(w, raw):  # statues, fountains, town walls and towers that are no building
+        key = f"{t.what}/{t.poly.centroid.x:.1f}/{t.poly.centroid.y:.1f}"
+        raw.append(({**t.props, "id": key, "what": t.what, "thing": True}, t.poly, True, np.asarray(t.poly.exterior.coords)[:-1]))
     at = np.vstack([r[3] for r in raw] + [np.zeros((0, 2))]) if raw else np.zeros((0, 2))
     gh, o = w.height(at[:, 0], at[:, 1]) if len(at) else [], 0
     # a street keeps a character: neighbours share most of the draw that picks their family
     hood = np.random.default_rng(int(abs(lat * 1000) + abs(lon * 1000)) % 2**31).random((64, 64))
     jobs, keys = [], []
-    tree = shapely.STRtree([r[1] for r in raw])
+    tree = shapely.STRtree([r[1] for r in raw[:houses]])
     pairs = tree.query([r[1] for r in raw], predicate="dwithin", distance=5)
     company = np.bincount(pairs[0], minlength=len(raw)) - 1  # how many others stand against or beside it
-    for (p, poly, near, xy), beside in zip(raw, company):
+    # open country: fewer than thirty buildings within a hundred and fifty metres
+    mid = np.array([(r[1].centroid.x, r[1].centroid.y) for r in raw]).reshape(-1, 2)
+    about = cKDTree(mid[:houses]) if houses else None
+    rural = np.array([len(q) < 30 for q in about.query_ball_point(mid, 150)]) if houses else np.zeros(len(raw), bool)
+    grounds: list[float] = []
+    for (p, poly, near, xy), beside, lone in zip(raw, company, rural):
         g = gh[o:o + len(xy)]
         o += len(xy)
         key = p["id"]
         seed = int(hashlib.sha1(key.encode()).hexdigest()[:8], 16)
         rng = np.random.default_rng(seed)
         base, mean, c = float(g.min()), float(np.median(g)), poly.centroid
-        laser, height = _laser(w, poly, mean, p.get("height"), near)
+        what = p.get("what")
+        if what in ("lighthouse", "castle", "castle tower", "observation") and mean - base > 1.5:
+            mean = float(np.quantile(g, 0.8))  # these stand on the top of the rock, on a wall where it falls away
+        if p.get("thing"):
+            if (p.get("min_height") or 0) > 1:  # it stands on something: its height counts from that building's ground
+                on = tree.query_nearest(c, max_distance=4, all_matches=False)
+                mean = grounds[int(on[0])] if len(on) else mean
+            laser, height = None, p.get("height")
+        else:
+            laser, height = _laser(w, poly, mean, h if (h := p.get("height")) and h > (0 if what else 1.9) else None, near, bool(what))
+        grounds.append(mean)
         slender = (height or 0) > 2.2 * math.sqrt(poly.area)
-        if slender and p.get("class") not in SLENDER and not p.get("num_floors") and not p.get("part"):
+        if slender and not what and p.get("class") not in SLENDER and not p.get("num_floors") and not p.get("part"):
             laser, height = None, 4.0  # what was measured is the tree over a hut
         guess = height or ((p.get("num_floors") or 0) * 3.15 + 0.6 if p.get("num_floors") else None)
         block = float(hood[int(c.y // 70) % 64, int(c.x // 70) % 64])
-        fam = fa.choose(p, guess or 8, poly.area, where, rng, block)
+        if what:
+            kin, fam = landmarks.look(what, p, where, poly.area, seed, w.place.get("cc") or "", lat)
+            p = {**p, "look": kin}
+            guess = guess or float(np.clip(0.26 * math.sqrt(poly.area) + 6, 7, 21))
+        else:
+            fam = fa.choose(p, guess or 8, poly.area, where, rng, block, bool(lone))
         if guess is None:
             low = fam.pitched >= .9 and fam.fh < 3
-            n = 1 if poly.area < (45 if beside else 110) else int(rng.choice([1, 2, 2])) if low else int(rng.choice([2, 2, 3, 3, 4]))
+            n = 1 if poly.area < (45 if beside else 110) or lone and where == "north" else int(rng.choice([1, 2, 2])) if low else int(rng.choice([2, 2, 3, 3, 4]))
             guess = {"church": 9.0, "civic": 11.0, "shed": 4.2 if poly.area < 300 else 6.5, "log cabin": 2.7 if poly.area < 90 else 3.4}.get(fam.name, fam.gh + (n - 1) * fam.fh + 0.4)
+        elif what and what != "palace":
+            pass
         elif not laser and p.get("roof_height"):
             guess = max(guess - p["roof_height"], 2.2)
         elif not laser and p.get("height") and fam.pitched >= .9 and guess < 14 and fam.kind != "mansard":
@@ -826,7 +884,7 @@ def raise_all(w, log) -> None:
         jobs.append(Job(poly, base, mean, float(guess), p.get("min_height") or 0, p.get("num_floors"), p.get("roof_shape"), fam, seed, near, p, p.get("roof_height"),
                         p.get("roof_orientation") != "across", laser, where=where))
         keys.append(key)
-    close = [i for i, j in enumerate(jobs) if j.near]
+    close = [i for i, j in enumerate(jobs) if j.near and not j.tags.get("thing")]
     if close:
         for i, e in zip(close, _surroundings(w, [(jobs[i].poly, jobs[i].ground + jobs[i].height) for i in close])):
             jobs[i].edges = e
@@ -877,6 +935,8 @@ def _shops(w, jobs, close) -> list[dict]:
     fronts, own = [], []
     for i in close:
         j = jobs[i]
+        if j.tags.get("look"):
+            continue
         if j.family.wall in (fa.CHURCH, fa.CLASSICAL, fa.SHEDS) and (j.tags.get("subtype") != "commercial") or j.family.name in ("log cabin", "alpine timber"):
             continue
         r = np.concatenate(rings(j.poly))
