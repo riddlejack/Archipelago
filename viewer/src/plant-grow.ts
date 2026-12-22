@@ -75,7 +75,7 @@ export function sprays(): THREE.DataTexture {
     twig(0, 0, 0, 246, 4, 80);
     for (let t = 0.10; t < 0.99; t += 0.047) for (const s of [-1, 1]) {
       const L = 116 * Math.sin(Math.PI * Math.min(1, 0.22 + t * 0.78)) ** 0.8, y = -t * 246, v = 96 + r() * 50;
-      for (let q = 0.06; q < 1; q += 0.075) for (const w of [-1, 1]) leaf(s * L * q, y - L * q * 0.36, s * 1.22 + w * 0.8, 8.5 * (1.1 - q * 0.75) + 1.5, 3, v * (0.8 + r() * 0.35), -0.02, 0.6);
+      for (let q = 0.06; q < 1; q += 0.075) for (const w of [-1, 1]) leaf(s * L * q, y - L * q * 0.36, s * 1.22 + w * 0.8, 8.5 * (1.1 - q * 0.75) + 1.5, 3.3, v * (0.8 + r() * 0.35), -0.02, 0.6);
     }
   });
   cell(STALK, () => { // a seeding or flowering stem
@@ -259,7 +259,7 @@ function fern(seed: number, leaf: C3): Plant {
     const a = i * GOLDEN + r() * 0.4, out = 0.55 + r() * 0.55, up = 0.72 + r() * 0.3 - out * 0.12, d = new V(Math.cos(a), 0, Math.sin(a)), w = new V(-d.z, (r() - 0.5) * 0.3, d.x).normalize(), k = 0.75 + r() * 0.5;
     const path = [0, 0.22, 0.45, 0.7, 1].map((t) => new V(d.x * out * t, (1.85 * t - 1.22 * t * t) * up * 1.05, d.z * out * t));
     g.group((i + 0.2) / n * 0.95, new V());
-    g.strap(path, () => 0.15, w, (t) => scale(leaf, k * (0.75 + 0.5 * t)), (t) => 0.3 + 0.7 * t, FROND);
+    g.strap(path, () => 0.15, w, (t) => scale(leaf, k * (0.55 + 0.42 * t)), (t) => 0.3 + 0.7 * t, FROND);
   }
   return g;
 }
@@ -279,7 +279,7 @@ function tuft(seed: number, leaf: C3, reed: boolean): Plant {
     g.group(i * 0.09, foot);
     g.tube([foot, top], 0.0035, 0.0028, 3, scale(leaf, 1.1), 0.8);
     const lo = foot.clone().lerp(top, 0.83), hi = foot.clone().lerp(top, 0.94);
-    g.tube([lo, lo.clone().lerp(hi, 0.06), lo.clone().lerp(hi, 0.94), hi], 0.0125, 0.0115, 6, [.105, .052, .022], -0.9);
+    g.tube([lo, lo.clone().lerp(hi, 0.06), lo.clone().lerp(hi, 0.94), hi], 0.0125, 0.0115, 6, [.058, .034, .019], -0.9);
   }
   return g;
 }

@@ -52,8 +52,8 @@ BLOOMS = {
     "temperate": [flower("disc", WHITE, (.25, .55), .35, (5, 8), size=.040), flower("disc", YELLOW, (.20, .45), .35, (4, 8), eye=(.5, .28, .01), size=.022),
                   flower("umbel", WHITE, (.55, 1.0), .12, (5, 7), size=.09), flower("poppy", RED, (.30, .55), .10, (5, 7), (FIELD, SOIL), size=.062), THISTLE],
     "alpine": [flower("disc", YELLOW, (.12, .30), .35, (6, 8), size=.045), flower("disc", BLUE, (.06, .14), .35, (6, 8), eye=(.6, .6, .5), size=.026),
-               flower("spike", (.50, .06, .22), (.15, .35), .10, (6, 8), size=.018), YARROW],
-    "boreal": [flower("spike", (.55, .06, .30), (.6, 1.2), .20, (7, 8), size=.026), YARROW, flower("disc", YELLOW, (.15, .35), .25, (5, 8), size=.024)],
+               flower("spike", (.30, .07, .18), (.15, .35), .10, (6, 8), size=.018), YARROW],
+    "boreal": [flower("spike", (.36, .07, .24), (.6, 1.2), .20, (7, 8), size=.026), YARROW, flower("disc", YELLOW, (.15, .35), .25, (5, 8), size=.024)],
     "tropic": [flower("disc", ORANGE, (.25, .55), .10, (1, 12), size=.040), flower("disc", WHITE, (.15, .35), .10, (1, 12), size=.024)],
     "desert": [flower("disc", YELLOW, (.15, .35), .06, (2, 5), (SCRUB, SOIL), size=.036), flower("poppy", ORANGE, (.15, .30), .08, (2, 4), (SCRUB, SOIL, GRASS), size=.045)],
 }

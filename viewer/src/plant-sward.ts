@@ -54,7 +54,9 @@ export function thin(sky: Sky, eye: N, normal: N, up: N, col: N, leaf: N, soft: 
   // straight through toward the eye it is brightest
   const ahead = clamp(dot(v, l).negate(), 0, 1).pow(4);
   const lit = normalize(mix(n.mul(select(nl.lessThan(0), float(-1), float(1))), up, soft));
-  return { col: col.mul(mix(vec3(1), vec3(1.15, 1.32, 0.50).mul(ahead.mul(1.1).add(0.85)), through)), normal: normalize(mix(n, lit, turn.mul(mix(turn, float(1), clear)))) };
+  // what lets no light through shows its shaded side to an eye that faces the sun
+  const shut = felt > 0.3 ? oneMinus(clamp(dot(v, l).negate(), 0, 1).mul(oneMinus(clear)).mul(leaf.min(1)).mul(0.62)) : float(1);
+  return { col: col.mul(shut).mul(mix(vec3(1), vec3(1.15, 1.32, 0.50).mul(ahead.mul(felt > 0.3 ? 0.4 : 1.1).add(0.85)), through)), normal: normalize(mix(n, lit, turn.mul(mix(turn, float(1), clear)))) };
 }
 
 const hash2 = (c: N): N => {
@@ -256,7 +258,7 @@ function grassMaterial(ring: Ring, S: Shared): THREE.MeshStandardNodeMaterial {
 
     // colour: the ground's own, dark at the foot and pale at the tip, some of it straw
     const under = ground.colourNode(root2).toVar(), lum = dot(under, vec3(0.3, 0.6, 0.1)).toVar();
-    const green = vec3(0.64, 1.02, 0.26).mul(min(lum, 0.12)), straw = vec3(1.62, 1.20, 0.62).mul(min(lum, mix(float(1), float(0.13), step(A.x, 0.13))).mul(1.15));
+    const green = vec3(0.64, 1.02, 0.26).mul(min(lum, 0.12)), straw = vec3(1.62, 1.20, 0.62).mul(min(lum, mix(float(1), float(0.085), step(A.x, 0.13))).mul(1.15));
     const own = mix(under, green, max(C.x, lush.mul(0.55)).mul(oneMinus(smoothstep(4, 18, dist).mul(even.mul(0.85))))).toVar();
     const vivid = max(mix(vec3(lum), own, 1.25), vec3(0.004));
     const isDry = smoothstep(0.12, -0.12, mix(r.w, h.y, A.w.mul(0.5)).sub(B.z.mul(mix(float(0.5), float(1.5), n1.b)).mul(oneMinus(lush.mul(0.75)))));

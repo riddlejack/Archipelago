@@ -97,16 +97,16 @@ export class Turf {
       const lie = this.S.sky.wind.mul(0.0006).add(vec2(0.006, 0.004)).mul(vK);
       const s = texture(this.picture, p.xz.sub(lie).div(TILE)).toVar(), big = texture(this.picture, p.xz.div(TILE * 4.3)).toVar();
       const dens = A.y.mul(mix(mix(float(0.35), float(1.25), n1.g), float(1), low)).add(lush.mul(0.25)).mul(smoothstep(0.4, 0.66, normalize(vUp).y)).mul(step(0.05, site.water)).mul(step(0.5, site.free));
-      const leave = mix(smoothstep(9, 26, dist), smoothstep(FAR * 0.45, FAR * 0.97, dist), low).max(step(0.3, vK).mul(smoothstep(NEAR * 0.5, NEAR * 0.97, dist)));
+      const leave = mix(smoothstep(3, 14, dist), smoothstep(FAR * 0.45, FAR * 0.97, dist), low).max(step(0.3, vK).mul(smoothstep(NEAR * 0.5, NEAR * 0.97, dist)));
       // a lawn is closed; a meadow's floor is a loose litter with the soil between
       const lies = mix(s.r.mul(0.62).add(big.r.mul(0.38)).sub(0.12), s.r.max(0.002).pow(0.35).mul(mix(float(0.75), float(1.2), big.r.pow(0.35))), low);
       const stands = lies.sub(oneMinus(dens.min(1)).mul(mix(float(0.95), float(0.75), low))).sub(leave.mul(0.8)).sub(oneMinus(low).mul(0.16)).toVar();
       const under = ground.colourNode(p.xz).toVar(), lum = dot(under, vec3(0.3, 0.6, 0.1)).toVar();
       const green = vec3(0.64, 1.02, 0.26).mul(min(lum, 0.12)), leaf = mix(under, green, max(C.x, lush.mul(0.55)));
-      const litter = vec3(1.42, 1.10, 0.66).mul(min(lum, 0.24)), dead = smoothstep(0.02, -0.02, big.g.sub(0.42).sub(B.z.mul(0.55))).mul(0.8).mul(oneMinus(lush.mul(0.7)));
-      const col = mix(max(mix(vec3(lum), leaf, 1.25), vec3(0.004)), litter, max(dead.mul(mix(float(1), float(0.45), low)), oneMinus(low).mul(0.35)));
+      const litter = mix(vec3(1.36, 1.10, 0.70).mul(lum), vec3(1.42, 1.10, 0.66).mul(min(lum, 0.085)), low), dead = smoothstep(0.02, -0.02, big.g.sub(0.42).sub(B.z.mul(0.55))).mul(0.8).mul(oneMinus(lush.mul(0.7)));
+      const col = mix(max(mix(vec3(lum), leaf, 1.25), vec3(0.004)), litter, max(dead.mul(mix(float(1), float(0.45), low)), oneMinus(low).mul(0.75)));
       // light gives out toward the soil; from afar only the mean of it is seen
-      const depth = mix(mix(float(0.42), float(1.25), vK), float(0.9), smoothstep(8, 30, dist));
+      const depth = mix(mix(mix(float(0.92), float(0.42), low), float(1.25), vK), float(0.95), smoothstep(5, 16, dist));
       own.assign(normalize(normalize(vUp).add(vec3(s.b.sub(0.5), 0, s.a.sub(0.5)).mul(smoothstep(14, 3, dist).mul(0.9)))));
       return vec4(col.mul(depth).mul(mix(float(0.45), float(1.15), s.g)), stands.sub(vK.mul(0.92)).mul(8).add(0.5));
     })();
@@ -114,7 +114,7 @@ export class Turf {
     m.normalNode = transformNormalToView(own);
     m.roughnessNode = float(0.95);
     m.metalnessNode = float(0);
-    m.aoNode = clamp(vK.mul(0.6).add(0.55), 0, 1);
+    m.aoNode = clamp(vK.mul(0.6).add(0.55).add(smoothstep(5, 16, length(eye.sub(positionWorld))).mul(0.4)), 0, 1);
     return m;
   }
 

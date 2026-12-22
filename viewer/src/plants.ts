@@ -17,7 +17,7 @@ type N = any;
 
 const PLOT = 16, FACTS = 6; // metres along a sown square; numbers a plant: x y z height spin width
 /** The share of a plant's sprays each level draws, and how far (in its own heights) before it starts to thin. */
-const SHARES = [1, 0.42, 0.15, 0.06], WHOLE = 4.2, FALL = 0.95;
+const SHARES = [1, 0.36, 0.12, 0.022], WHOLE = 4.2, FALL = 0.95, NEAR = 2.5; // within NEAR metres nothing thins sooner than that, however crowded the view
 const BUDGET = 300000; // triangles all of them may take; past it every plant thins sooner
 const CLEAR = 1.2; // metres left open where the photographer stood
 
@@ -156,9 +156,9 @@ export class Plants {
 
   private place(): { p: N; n: N; keep: N; at: N; h: N } {
     const at = attribute('stands', 'vec4') as N, look = attribute('looks', 'vec2') as N, hub = attribute('hub', 'vec4') as N, pos = attribute('position', 'vec3') as N, c = cos(look.x), s = sin(look.x);
-    const far = length(this.shared.eye.sub(at.xyz)).div(max1(at.w)).mul(this.strain), keep = clamp(pow(far.div(WHOLE), -FALL), 0.05, 1);
+    const away = length(this.shared.eye.sub(at.xyz)).toVar(), far = away.div(max1(at.w)).mul(mix(float(1), this.strain, clamp(away.sub(NEAR).div(NEAR * 4), 0, 1))), keep = clamp(pow(far.div(WHOLE), -FALL), 0.02, 1);
     // a spray leaves by shrinking, and those that stay grow to cover for it
-    const size = smoothstep(keep, keep.mul(0.82), hub.w.mul(0.985)).mul(pow(keep, -0.29));
+    const size = smoothstep(keep, keep.mul(0.82), hub.w.mul(0.985)).mul(pow(keep, -0.33));
     const q = hub.xyz.add(pos.sub(hub.xyz).mul(size)).toVar(), k = at.w.mul(vec3(look.y, 1, look.y)), v = attribute('normal', 'vec3') as N;
     const turn = (a: N) => vec3(a.x.mul(c).sub(a.z.mul(s)), a.y, a.x.mul(s).add(a.z.mul(c)));
     return { p: turn(q.mul(k)), n: turn(v), keep, at, h: q.y };
@@ -222,7 +222,7 @@ export class Plants {
       this.stand(e, force);
       let n = 0;
       for (const K of this.kinds) for (const l of K.levels) n += (l.n * l.geo.index!.count) / 3;
-      const s = this.strain.value, want = Math.min(4, Math.max(zoom, s * (n / BUDGET) ** 0.9));
+      const s = this.strain.value, want = Math.min(8, Math.max(zoom, s * (n / BUDGET) ** 0.9));
       // it settles over a few views, and holds still once it is near enough
       if (Math.abs(want / s - 1) < 0.12 || (n < BUDGET && s === zoom)) break;
       this.strain.value = force ? want : s + (want - s) * 0.5;
@@ -255,7 +255,7 @@ export class Plants {
         const K = this.kinds[k], p = plot[k], one = K.levels.length === 1;
         if (d > K.reach) continue;
         for (let q = 0; q < p.length; q += FACTS) {
-          const L = Math.hypot(p[q] - e.x, p[q + 1] - e.y, p[q + 2] - e.z), h = p[q + 3], far = (L / h) * this.strain.value, out = K.reach * Math.min(1, 0.45 + h * 0.6);
+          const L = Math.hypot(p[q] - e.x, p[q + 1] - e.y, p[q + 2] - e.z), h = p[q + 3], far = (L / h) * (1 + (this.strain.value - 1) * Math.min(1, Math.max(0, (L - NEAR) / (NEAR * 4)))), out = K.reach * Math.min(1, 0.45 + h * 0.6);
           if (L > out) continue;
           // the level that still holds every spray the shader keeps at this distance
           const keep = Math.min(1, (far / WHOLE) ** -FALL);
