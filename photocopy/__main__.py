@@ -388,6 +388,10 @@ def main(argv=None):
     from . import export
     export.register(sub)
 
+    argv = list(sys.argv[1:] if argv is None else argv)
+    for i in range(len(argv) - 1, 0, -1):  # the southern half of the world begins with a minus sign, which is not a flag
+        if argv[i - 1].startswith("--") and "=" not in argv[i - 1] and re.match(r"-\d", argv[i]):
+            argv[i - 1:i + 1] = [f"{argv[i - 1]}={argv[i]}"]
     a = p.parse_args(argv)
     from .net import Unavailable
     try:

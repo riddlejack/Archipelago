@@ -96,6 +96,14 @@ def _crisp(q: np.ndarray) -> np.ndarray:
     return np.where(edge, np.where(q - lo > hi - q, hi, lo), q)
 
 
+def measured(world, x: float = 0.0, z: float = 0.0) -> bool:
+    """Whether a survey fine enough to stand on was flown here: a laser's own points, or samples no more than three metres apart."""
+    if (world.data.get("scans") or [None])[0] is not None:
+        return True
+    n = (world.data.get("native") or [None])[0]
+    return n is not None and float(world.grids[0].sample(np.asarray(n, np.float32), x, z)) <= 3.0
+
+
 def _on_water(world, c: Camera, floor: np.ndarray) -> np.ndarray:
     """Whether the ray through each pixel comes down on water."""
     h, w = floor.shape
@@ -159,7 +167,7 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
     above = d < 0.012 * np.percentile(d, 99)
     if sky is not None:
         above |= cv2.resize(sky.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST) > 0
-    surveyed = (world.data.get("scans") or [None])[0] is not None
+    surveyed = measured(world, c.x, c.z)
     got = fit(d, floor, ~above) if surveyed else None
     if got is None or got[1] < 0.05:
         # a survey with a point every thirty metres can be metres out at one's feet, and most people stand on something fairly level
