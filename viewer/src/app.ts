@@ -53,8 +53,10 @@ export class App {
     [this.terrain, this.buildings, this.trees] = await Promise.all([Terrain.load(this.src, doc, layers), Buildings.load(this.src, doc, layers, this.sky), Trees.load(this.src, doc, this.sky, this.renderer)]);
     this.water = await Water.load(this.src, doc, this.sky, this.renderer);
     this.plants = await Plants.load(this.src, doc, this.sky, this.terrain, layers, this.water);
+    this.terrain.shadeFor(this.sky.sun.shadow);
     this.scene.add(this.terrain.group, this.buildings.group, this.trees.group, this.plants.group, this.water.group);
     this.sky.set(doc.sun, doc.moon);
+    await this.sky.ready();
     this.sky.bake();
 
     this.pipeline = new THREE.RenderPipeline(this.renderer);
@@ -185,7 +187,7 @@ export class App {
 
   prepare(c: THREE.PerspectiveCamera): void {
     this.terrain.update(c);
-    this.sky.update(c);
+    if (this.sky.update(c)) this.light();
     this.trees.update(c, true);
     this.plants.update(c, true);
     this.water.update(c, true);
@@ -193,7 +195,7 @@ export class App {
 
   draw(): void {
     this.terrain.update(this.camera, this.photo.fade.value > 0 || !this.show || this.show.rig.mode === 'stand' ? undefined : 0.0022);
-    this.sky.update(this.camera);
+    if (this.sky.update(this.camera)) this.light();
     this.trees.update(this.camera);
     this.plants.update(this.camera);
     this.water.update(this.camera);

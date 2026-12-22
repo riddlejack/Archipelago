@@ -164,7 +164,7 @@ def describe(w) -> dict:
 
 def ground(w) -> tuple[np.ndarray, int]:
     """One byte for each metre of the near ring: 0 nothing known, 1 to 250 a bush that many centimetres tall that the laser met,
-    254 grass that is cut, 255 a building. Also how many bushes that makes."""
+    251 (put in by `pack`) ground a photo shows to be free of bushes, 254 grass that is cut, 255 a building. Also how many bushes that makes."""
     g = w.grids[0]
     out = np.zeros((g.n, g.n), np.uint8)
     n = 0
@@ -202,5 +202,8 @@ def pack(w, out) -> dict:
     if "plants" not in w.data:
         grow(w)
     p = dict(w.data["plants"])
-    p["low"] = dict(file=out.bin("low", p["low"]), n=int(w.grids[0].n))
+    low = p["low"].copy()
+    for m in w.data.get("gone", {}).values():
+        low[(low <= 250) & m["low"]] = 251
+    p["low"] = dict(file=out.bin("low", low), n=int(w.grids[0].n))
     return p

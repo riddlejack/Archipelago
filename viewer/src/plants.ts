@@ -6,7 +6,7 @@ import {
 } from './nodes';
 import type { Source, WorldDoc } from './load';
 import { mulberry } from './noise';
-import { FOREST, GRAVEL, GRASS, MOWN, PlantGround, ROCK } from './plant-ground';
+import { FOREST, GRAVEL, GRASS, MOWN, OPEN, PlantGround, ROCK } from './plant-ground';
 import { Herbarium, PIECES, growPlants, sprays, type Bloom } from './plant-grow';
 import { Sward, shared, stoneSkin, thin, type Shared } from './plant-sward';
 import type { Sky } from './sky';
@@ -24,7 +24,7 @@ const CLEAR = 1.2; // metres left open where the photographer stood
 const FEW = 6; // pieces to one instance of the far draw
 
 interface Kind {
-  form: string; plants: number[]; per: Float32Array; most: number; h: readonly [number, number]; wide: number; wet: readonly [number, number] | null; slope: number;
+  form: string; plants: number[]; per: Float32Array; most: number; h: readonly [number, number]; wide: number; bush: boolean; wet: readonly [number, number] | null; slope: number;
   drift: number; reach: number; clear: number;
   /** the slowest and quickest water it stands beside, metres a second */
   flow: readonly [number, number];
@@ -146,7 +146,7 @@ export class Plants {
     for (const k of Object.keys(o.per)) per[+k] = o.per[k];
     const most = per.reduce((s, v) => Math.max(s, v), 0);
     if (!most) return;
-    this.kinds.push({ form, plants: growPlants(form, seed, leaf, extra, b).map((v) => this.herbs.add(v.plant, v.radius)), per, most, h: o.h, wide: o.wide ?? 1, wet: o.wet ?? null, slope: Math.tan(((o.slope ?? 38) * Math.PI) / 180),
+    this.kinds.push({ form, plants: growPlants(form, seed, leaf, extra, b).map((v) => this.herbs.add(v.plant, v.radius)), per, most, h: o.h, wide: o.wide ?? 1, bush: !!o.wide && !o.rock, wet: o.wet ?? null, slope: Math.tan(((o.slope ?? 38) * Math.PI) / 180),
       drift: o.drift ?? 0, flow: o.flow ?? [0, 99], reach: o.reach, clear: o.clear ?? CLEAR, dry: form === 'sage', seen: !!o.wide && o.h[1] > 0.6 && form !== 'fern', seed: this.kinds.length * 101 + 7, rock: !!o.rock, drawn: 0 });
     this.reach = Math.max(this.reach, o.reach);
   }
@@ -171,7 +171,7 @@ export class Plants {
       const n = K.most * PLOT * PLOT * (K.drift ? 2.4 : 1.6), m = Math.floor(n) + (r() < n % 1 ? 1 : 0);
       for (let q = 0; q < m; q++) {
         const x = x0 + r() * PLOT, z = z0 + r() * PLOT, a = r(), s = r(), c = g.classAt(x, z);
-        if (c < 0 || !K.per[c] || g.built(x, z)) continue;
+        if (c < 0 || !K.per[c] || g.built(x, z) || (K.bush && g.mark(x, z) === OPEN)) continue;
         const w = g.nearWater(x, z);
         if (K.wet ? w < K.wet[0] || w > K.wet[1] || (K.flow[1] < 99 && (g.runs(x, z) > K.flow[1] || g.runs(x, z) < K.flow[0])) : w < 0.6) continue;
         const d = drifts(x / (K.drift ? 8 : 13), z / (K.drift ? 8 : 13), K.seed), t = Math.min(1, Math.max(0, (d - 0.5) / 0.22));

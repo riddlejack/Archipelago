@@ -153,7 +153,7 @@ def marks(w) -> Lines:
 def _level(w, L: Lines) -> Lines:
     """Shores lie at the water's level, not on its bed."""
     import shapely
-    bodies = [q for q in w.data.get("water") or [] if q["level"] is not None]
+    bodies = [q for q in w.data.get("water") or [] if q.get("level") is not None]
     if bodies and len(L.P):
         t = shapely.STRtree([q["poly"] for q in bodies])
         i, j = t.query(shapely.points(L.P[:, 0], L.P[:, 2]), predicate="dwithin", distance=12)
