@@ -25,7 +25,7 @@ export interface LifeDoc { seed: number; species: Species[] }
 
 const NUM = 16, CLEAR = 27; // numbers an animal; metres nobody comes nearer to where the photographer stood
 const FIELD = 8, PAVING = 4, COBBLE = 12, ASPHALT = 3;
-const MOST = { beast: [8, 40], bird: [9, 64] } as const; // how many at once, close up and far off
+const MOST = { beast: [7, 32], bird: [8, 58] } as const; // how many at once, close up and far off
 const CLOSE = { beast: 30, bird: 22 }; // pixels tall before the finer body is worth drawing
 const D = Math.PI / 180;
 
@@ -36,6 +36,9 @@ class Site {
   readonly half: number;
   private readonly wood: Float32Array; // the top of what stands on each four metres, or nothing
   private readonly n: number;
+  private readonly sea: number;
+  /** patches a herd or a flock already has: x, z, how wide */
+  readonly taken: [number, number, number][] = [];
   private tri: { p: Float32Array; i: ArrayLike<number> }[] = [];
 
   constructor(readonly ground: PlantGround, readonly terrain: Terrain, trees: Trees, private readonly water: Water, doc: WorldDoc) {
@@ -44,6 +47,7 @@ class Site {
     if (shot) this.eye.set(...shot.position);
     this.look = shot ? shot.yaw : doc.look ?? null;
     const p = doc.photos[0];
+    this.sea = doc.ocean ? doc.ocean.level : -1e9;
     this.half = shot && p ? Math.atan(Math.tan((shot.vfov * D) / 2) * Math.min(1.8, p.width / p.height)) / D : 33;
     this.n = Math.ceil((ground.half * 2) / 4);
     this.wood = new Float32Array(this.n * this.n).fill(-1e9);
@@ -57,6 +61,7 @@ class Site {
       if (ground.built(x, z)) this.wood[j * this.n + i] = Math.max(this.wood[j * this.n + i], ground.height(x, z) + 8);
     }
     for (const m of water.group.children as THREE.Mesh[]) if (m.frustumCulled && m.geometry.index) this.tri.push({ p: m.geometry.getAttribute('position').array as Float32Array, i: m.geometry.index.array });
+    if (!shot) this.eye.y = Math.max(this.eye.y, (this.level(0, 0) ?? -1e9) + 1.6); // a photo from a boat, or from a jetty nobody mapped
   }
 
   private cell(v: number, z = 0): number { return Math.floor((v - (z ? this.ground.z0 : this.ground.x0)) / 4); }
@@ -69,7 +74,10 @@ class Site {
   /** Nothing between the eye and a point. */
   sees(x: number, y: number, z: number): boolean {
     const e = this.eye, L = Math.hypot(x - e.x, z - e.z);
-    for (let t = 6; t < L - 4; t += t < 60 ? 2.5 : 5) { const f = t / L; if (e.y + (y - e.y) * f < this.top(e.x + (x - e.x) * f, e.z + (z - e.z) * f)) return false; }
+    for (let t = 1.2; t < L - 2; t += t < 30 ? 0.8 : t < 60 ? 2.5 : 5) {
+      const f = t / L, px = e.x + (x - e.x) * f, pz = e.z + (z - e.z) * f, h = e.y + (y - e.y) * f, m = t < 30 || t > L - 12 ? this.ground.mark(px, pz) : 0;
+      if (h < (t < 6 || t > L - 5 ? this.terrain.height(px, pz) : this.top(px, pz)) + (m > 27 && m < 251 ? m / 100 : 0)) return false;
+    }
     return true;
   }
   wet(x: number, z: number): boolean { return this.water.near0?.wet(x, z) ?? false; }
@@ -98,7 +106,7 @@ class Site {
     if (on === 'edge') return w > -1.6 && w < 0.7 && s < 0.5;
     if (g.built(x, z) || !this.open(x, z)) return false;
     if (on === 'shore') return (c === SAND || c === ROCK || c === GRAVEL || c === GRASS || c === SCRUB || c === SOIL) && s < 0.7 && !this.wet(x, z) && this.shore(x, z, 26);
-    if (this.wet(x, z) || w < 1.2) return false;
+    if (this.wet(x, z) || w < 1.2 || g.height(x, z) < this.sea + 4) return false; // above the beach
     if (on === 'paving') return (c === PAVING || c === COBBLE) && s < 0.2;
     if (on === 'crag') return c !== ASPHALT && c !== PAVING && s > 0.16 && s < 0.95;
     if (on === 'rock') return (c === ROCK || c === GRAVEL || c === SCRUB || c === GRASS) && s < 0.7;
@@ -117,14 +125,15 @@ class Site {
     return k * (off < h * 0.14 ? 0.35 : off < h * 0.9 ? 1 : 0.9 * Math.exp(-(((off - h * 0.9) / 14) ** 2)) + 0.004);
   }
 
-  /** The best of many tries at a spot, or null. */
-  find(r: () => number, ok: (x: number, z: number) => boolean, high: number, best: number, slack: number, far: number, tries = 900): [number, number] | null {
+  /** The best of many tries at a spot, or null. `must` be in plain sight, or it is no good at all. */
+  find(r: () => number, ok: (x: number, z: number) => boolean, high: number, best: number, slack: number, far: number, tries = 900, must = false): [number, number] | null {
     let top = 0, at: [number, number] | null = null;
     for (let i = 0; i < tries; i++) {
       const d = CLEAR + (far - CLEAR) * r() ** 1.4, a = this.look !== null && r() < 0.8 ? (this.look + (r() + r() - 1) * this.half * 1.25) * D : r() * 6.283, x = Math.sin(a) * d, z = -Math.cos(a) * d;
-      const w = this.worth(x, z, best, slack) * (0.6 + 0.4 * r());
-      if (w <= top || !ok(x, z)) continue;
-      const v = w * (this.sees(x, this.ground.height(x, z) + high, z) ? 1 : 0.06);
+      const w0 = this.worth(x, z, best, slack) * (0.6 + 0.4 * r());
+      if (w0 <= top || this.taken.some((q) => Math.hypot(q[0] - x, q[1] - z) < q[2]) || !ok(x, z)) continue;
+      const w = w0 * Math.exp(-(((this.ground.height(x, z) - this.eye.y) / (d * 0.25 + 9)) ** 2)); // rather on the level than at the foot of a cliff
+      const v = w * (this.sees(x, this.ground.height(x, z) + high, z) ? 1 : must ? 0 : 0.06);
       if (v > top) { top = v; at = [x, z]; }
     }
     return at;
@@ -179,7 +188,7 @@ export class Life {
   /** A herd: one patch of good ground, all of them facing much the same way across the view, each on a loop of its own. */
   private graze(site: Site, s: Species, row: number, r: () => number, out: number[], tall: number[]): boolean {
     const B = beastForm(s.form), S = s.size, crag = s.on === 'crag', long = B.len * S + 0.5, best = crag ? 120 : 40 + Math.min(S, 2.2) * 11, ok = (x: number, z: number) => site.suits(s.on, x, z, 6);
-    const c = site.find(r, ok, S * 0.8, best, crag ? 90 : 34, crag ? 420 : 240, 1400) ?? (s.on === 'pasture' || s.on === 'bare' ? site.find(r, (x, z) => site.suits('grass', x, z, 6), S * 0.8, best, 50, 240) : null);
+    const c = site.find(r, ok, S * 0.8, best, crag ? 90 : 48, crag ? 420 : 240, 1400) ?? (s.on === 'pasture' || s.on === 'bare' ? site.find(r, (x, z) => site.suits('grass', x, z, 6), S * 0.8, best, 50, 240) : null);
     if (!c) return false;
     const on = site.suits(s.on, c[0], c[1], 6) ? s.on : 'grass', turnR = Math.max(1.6, S * 1.7) * (B.rear ? 2 : 1), across = Math.atan2(c[1], c[0]) + (r() < 0.5 ? 1 : -1) * Math.PI / 2, placed: [number, number][] = [];
     // the way they face: side on to the eye if the ground lets them, and room to walk on
@@ -200,6 +209,7 @@ export class Life {
       i++;
     }
     if (!placed.length) return false;
+    site.taken.push([c[0], c[1], spread * 1.9 + 4]);
     this.note(s, 'on foot', placed[0][0], site.ground.height(...placed[0]), placed[0][1]);
     return true;
   }
@@ -216,7 +226,7 @@ export class Life {
   private settle(site: Site, s: Species, n: number, row: (k: string) => number, r: () => number, out: number[], tall: number[]): number {
     const S = s.size, B = birdForm(s.form), afloat = s.on === 'water', best = afloat || S > 0.7 ? 34 + S * 10 : 30, places = s.on === 'paving' ? ['paving', 'grass'] : s.on === 'shore' ? ['shore'] : [s.on];
     let c: [number, number] | null = null, on = '';
-    for (on of places) if ((c = site.find(r, (x, z) => site.suits(on, x, z), S * 0.6, best, afloat ? 30 : 16, afloat ? 220 : 150))) break;
+    for (on of places) if ((c = site.find(r, (x, z) => site.suits(on, x, z), S * 0.6, best, afloat ? 30 : 16, afloat ? 220 : 150, 900, !!s.air))) break;
     if (!c) return 0;
     const pecks = ['grass', 'paving', 'rock'].includes(s.on) && S < 0.9 ? 1 : 0, gap = S * (afloat ? 1.6 : 1.4) + 0.2, placed: [number, number][] = [], drift = r() * 6.283, still = site.level(c[0], c[1]);
     if (afloat && still === null) return 0;
@@ -238,6 +248,7 @@ export class Life {
       placed.push([x, z]);
       i++;
     }
+    if (placed.length) site.taken.push([c[0], c[1], gap * 3 + 1]);
     if (placed.length) this.note(s, afloat ? 'afloat' : 'standing', placed[0][0], site.ground.height(...placed[0]), placed[0][1]);
     return placed.length;
   }
@@ -246,10 +257,10 @@ export class Life {
   private fly(site: Site, s: Species, n: number, row: (k: string) => number, r: () => number, out: number[], tall: number[]): void {
     if (n < 1) return;
     const B = birdForm(s.form), how = s.air!, soar = how === 'soar', salt = s.on === 'shore', S = s.size;
-    const reach = soar ? 26 + S * 14 : how === 'line' ? 150 : how === 'dart' ? 24 : 34 + S * 14, drawn = reach * (soar ? 0.12 : how === 'line' ? 0.55 : 0.42), span = reach + drawn + reach * 0.1 + (how === 'line' ? 12 : 7);
+    const reach = soar ? 22 + S * 12 : how === 'line' ? 110 : how === 'dart' ? 17 : 14 + S * 14, drawn = reach * (soar ? 0.12 : how === 'line' ? 0.55 : 0.42), span = reach + drawn + reach * 0.1 + (how === 'line' ? 12 : 6);
     let pick: { x: number; z: number; y: number; ex: number; ez: number; way: number } | null = null, top = 0;
     for (let i = 0; i < 160; i++) {
-      const d = CLEAR + span + (r() ** 1.5) * (soar ? 150 : how === 'line' ? 120 : 70), a = site.look !== null ? (site.look + (r() + r() - 1) * site.half * 1.1) * D : r() * 6.283, x = Math.sin(a) * d, z = -Math.cos(a) * d, way = r() * 6.283;
+      const d = CLEAR + span * (how === 'line' ? 1 : 0.96) + (r() ** 1.7) * (soar ? 110 : how === 'line' ? 100 : 60), a = site.look !== null ? (site.look + (r() + r() - 1) * site.half * 1.1) * D : r() * 6.283, x = Math.sin(a) * d, z = -Math.cos(a) * d, way = r() * 6.283;
       // what the path must clear, fitted by a tilted ring so that it follows a hillside
       const N = 24, need = new Array<number>(N);
       let mean = 0, ex = 0, ez = 0, wet = 0;
@@ -262,8 +273,8 @@ export class Life {
       let floor = -1e9;
       for (let k = 0; k < N; k++) floor = Math.max(floor, need[k] - ex * Math.cos((k / N) * 6.283) - ez * Math.sin((k / N) * 6.283));
       floor += how === 'dart' ? 3.5 : soar ? 14 : 6;
-      const y = Math.max(floor, site.eye.y + d * Math.tan((soar ? 7 + r() * 7 : how === 'line' ? 5 + r() * 5 : -2 + r() * 9) * D)), up = Math.atan2(y - site.eye.y, d) / D;
-      const w = site.worth(x, z, CLEAR + span + (soar ? 60 : 20), 90) * (site.sees(x, y, z) ? 1 : 0.1) * Math.exp(-(((up - 7) / 14) ** 2)) * (salt ? 0.25 + wet / N : 1);
+      const y = Math.max(floor, site.eye.y + d * Math.tan((soar ? 7 + r() * 7 : how === 'line' ? 5 + r() * 5 : salt ? -7 + r() * 15 : -1 + r() * 9) * D)), up = Math.atan2(y - site.eye.y, d) / D;
+      const w = site.worth(x, z, CLEAR + span + (soar ? 25 : 5), 60) * (site.sees(x, y, z) ? 1 : 0.1) * Math.exp(-(((up - (salt ? 3 : 7)) / 12) ** 2)) * (salt ? 0.25 + wet / N : 1);
       if (w > top) { top = w; pick = { x, z, y, ex, ez, way }; }
     }
     if (!pick) return;
@@ -272,7 +283,7 @@ export class Life {
       let along = start, beside = 0, up = 0, a = reach, rate = turn;
       if (soar) { along += r() * 6.283; up = (r() - 0.3) * 16; a *= 0.75 + r() * 0.4; rate = Math.sign(turn) * (B.fly.speed / a); up = Math.max(up, -4); }
       else if (how === 'line') { const k = Math.ceil(i / 2) * (i & 1 ? 1 : -1); along -= (Math.sign(turn) * Math.abs(k) * S * 1.5 + (r() - 0.5) * 0.6) / reach; beside = k * S * 1.25; up = Math.abs(k) * 0.05; }
-      else { along += (r() + r() - 1) * (how === 'dart' ? 2.6 : 1.5); beside = (r() - 0.5) * 11; up = r() * (how === 'dart' ? 8 : 6); }
+      else { along += (r() + r() - 1) * (how === 'dart' ? 2.6 : 1.5); beside = (r() - 0.5) * 9; up = r() * (how === 'dart' ? 8 : 6); }
       out.push(pick.x, pick.y, pick.z, row('fly'), a, drawn * (a / reach), pick.way, rate, along, beside, up, S * (0.94 + r() * 0.12), pick.ex, pick.ez, 0, r());
       tall.push(S * B.wing.span * 0.45);
     }

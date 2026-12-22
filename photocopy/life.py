@@ -101,7 +101,7 @@ SPECIES = [
          back="#6f7376", belly="#f1f0ec", head="#f2f1ed", wing="#74787b", tip="#2d2e30", under="#e9e8e3", tail="#ecebe6", bill="#74777a", leg="#d8d2bc"),
     bird("white-tailed eagle", "eagle", .85, "soar", "EU EA", "boreal arctic temperate", needs="sea|lake|river", lat=(50, 75), group=(1, 2), rank=1.4, air="soar",
          back="#6b5740", belly="#5c4936", head="#a8967c", wing="#6d5a45", tip="#2a221b", under="#4d3f32", tail="#ecebe6", bill="#d8b442", leg="#d8b442"),
-    bird("white stork", "stork", 1.05, "soar", "EU ME AF", "temperate mediterranean steppe tropic", needs="farm|open", months=(4, 8), group=(2, 5), rank=.9, lat=(0, 56), air="soar",
+    bird("white stork", "stork", 1.05, "soar", "EU ME AF", "temperate mediterranean steppe tropic", needs="farm", months=(4, 8), group=(2, 5), rank=.9, lat=(0, 56), air="soar",
          back="#efeee8", belly="#efeee9", head="#f0efe9", wing="#eeede7", tip="#1b1b1e", under="#ecebe5", tail="#ecebe5", bill="#c43f26", leg="#c5452b"),
     bird("rough-legged buzzard", "hawk", .55, "soar", "EU EA NA", "arctic", months=(5, 9), group=(1, 2), rank=1.0, air="soar",
          back="#54422f", belly="#cfc4b0", head="#c9bca4", wing="#5a4734", tip="#241c16", under="#d9d2c4", tail="#e3ddd0", bill="#33312c", leg="#c9a541"),
@@ -326,7 +326,7 @@ def choose(lat: float, lon: float, kind: str, month: int, sun: float, near: dict
         r = s["rank"] * (.8 + .4 * rng.random())
         if s["plan"] == "beast":
             built = near.get("town", 0)
-            if built > (.12 if s["wild"] else .30):
+            if built > (.45 if s["slot"] == "crag" else .12 if s["wild"] else .30):  # a village under a crag does not keep the goats off it
                 continue
             # stock where the land is worked, wild herds where it is not
             r *= .35 + 1.6 * near.get("farm", 0) if not s["wild"] else 1.15 - .9 * min(1, near.get("farm", 0) * 2)

@@ -31,7 +31,8 @@ export class Herd {
     bodies.forEach((b, s) => {
       const put = (row: number, i: number, v: readonly number[]) => tex.set(v, ((s * ROWS + row) * n + i) * 4);
       b.flesh.pts.forEach((p, i) => {
-        put(0, i, p.local); put(1, i, [p.n.x, p.n.y, p.n.z, p.occ]); put(2, i, [...p.colour, p.mark]); put(3, i, [p.p.x, p.p.y, p.p.z, 0]);
+        put(0, i, p.local); put(1, i, [p.n.x, p.n.y, p.n.z, p.occ]); const y = p.colour[0] * 0.3 + p.colour[1] * 0.6 + p.colour[2] * 0.1; // the eye's film makes every brown redder than it is
+        put(2, i, [...p.colour.map((c) => y + (c - y) * 0.8), p.mark]); put(3, i, [p.p.x, p.p.y, p.p.z, 0]);
       });
       for (let i = 0; i < b.facts.length; i += 4) put(4, i / 4, b.facts.slice(i, i + 4));
       put(4, FACTS - 1, [MARKS[marks[s]?.kind ?? ''] ?? 0, ...(marks[s]?.colour ?? [0, 0, 0])]);
@@ -155,7 +156,7 @@ function beastSkin(tex: THREE.DataTexture, clock: N, under: Under): THREE.MeshSt
       n.xy.assign(spin(nr.xy, nh));
       aroundRoot(aside);
     }).ElseIf(part.lessThan(TAIL + 0.5), () => {
-      const lift = pitch.mul(oneMinus(hop)), q = bend(f6.z, f6.w.add(lift), f7.x.add(lift), loc.x).toVar();
+      const lift = pitch.mul(mix(float(1), float(0.3), hop)), q = bend(f6.z, f6.w.add(lift), f7.x.add(lift), loc.x).toVar();
       p.xy.assign(trunk(f6.xy).add(q.xy).add(vec2(sin(q.z).negate(), cos(q.z)).mul(loc.y)));
       n.xy.assign(spin(nr.xy, q.z));
       const beat = sin(clock.mul(3.1).add(seed.mul(30)).sub(loc.x.mul(1.4))).mul(smoothstep(-0.2, 0.6, sin(clock.mul(0.43).add(seed.mul(12))))).mul(f7.w);
@@ -274,14 +275,17 @@ function dress(place: N, v: ReturnType<typeof varyings>, fur: boolean): THREE.Me
   m.positionNode = place;
   m.shadowSide = THREE.DoubleSide;
   const kind = floor(v.occ.div(2).add(0.01)), occ = v.occ.sub(kind.mul(2)), P = v.pos.xyz, noise = (q: N) => texture(noiseTexture(), q);
+  const eye = step(-2.5, v.mark.x).mul(step(v.mark.x, -1.5)), hornlike = step(v.mark.x, -2.5);
   // a feather is one sheet: from below it shows its under side
-  const n0 = normalize(v.nor), sheet = float(fur ? 0 : 1).mul(step(199, v.mark.x)), n = n0.mul(mix(float(1), sign(dot(n0, cameraPosition.sub(positionWorld))), sheet)), eye = step(-2.5, v.mark.x).mul(step(v.mark.x, -1.5)), hornlike = step(v.mark.x, -2.5);
+  // locks of hair, lying back and down; far off the picture's own small copies smooth them away
+  const lie = vec2(P.x.mul(0.8).add(P.y.mul(0.35)), P.y.sub(P.x.mul(0.3)).add(P.z.mul(1.6))).toVar(), pile = noise(lie.mul(fur ? vec2(2.4, 7) : vec2(5, 5))).b.toVar(), pile2 = noise(lie.mul(fur ? vec2(2.4, 7) : vec2(5, 5)).add(0.37)).b.toVar();
+  const n0 = normalize(v.nor.add(vec3(pile.sub(0.5), pile2.sub(0.5), pile.sub(pile2)).mul(fur ? oneMinus(max(eye, hornlike)).mul(0.62) : 0.18))), sheet = float(fur ? 0 : 1).mul(step(199, v.mark.x)), n = n0.mul(mix(float(1), sign(dot(n0, cameraPosition.sub(positionWorld))), sheet));
   m.colorNode = Fn(() => {
     const col = vec3(v.col.rgb).toVar(), mark = float(v.mark.x).toVar(), seed = float(v.col.a).toVar();
     // sampled first, outside any branch, so the picture's steps in size are right everywhere
     const big = noise(P.xy.mul(0.42).add(vec2(seed.mul(3.7), P.z.mul(0.5).add(seed)))).r.toVar(), mid = noise(P.xy.mul(vec2(1.1, 1.9)).add(P.z.mul(1.3))).r.toVar(), hair = noise(vec2(P.x.mul(0.45).add(P.z.mul(0.7)), P.y.add(P.x.mul(0.2))).mul(fur ? 5 : 9)).r.toVar();
     if (fur) {
-      col.mulAssign(big.sub(0.5).mul(0.22).add(hair.sub(0.5).mul(0.42)).add(1));
+      col.mulAssign(big.sub(0.5).mul(0.22).add(hair.sub(0.5).mul(0.34)).add(pile.sub(0.5).mul(0.9)).add(1));
       const other = vec3(v.mark.yzw).toVar(), on = float(0).toVar(), body = step(v.pos.w, NECK + 0.5).toVar();
       If(kind.greaterThan(0.5).and(mark.greaterThan(-0.5)), () => {
         const t = mark.add(mid.sub(0.5).mul(0.5)).toVar();
