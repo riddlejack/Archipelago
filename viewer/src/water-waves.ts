@@ -41,6 +41,9 @@ function tile(f: (i: number, out: number[]) => void): THREE.DataTexture {
   return t;
 }
 
+/** How high the ripple tile's waves usually stand (rms), where their slope is usually 1. */
+export const RIPPLE_HEIGHT = 0.0952;
+
 /** r, g: slope; b: slope squared, whose mean over a mip less the mean slope squared is what the pixel cannot show; a: height. */
 export function rippleTile(): THREE.DataTexture {
   const w = waves(5, 5, 44, 110, 1.15);

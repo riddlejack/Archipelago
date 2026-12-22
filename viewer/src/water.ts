@@ -11,13 +11,15 @@ import type { Source, WorldDoc } from './load';
 import { noiseTexture } from './noise';
 import { metres } from './photo';
 import type { Sky } from './sky';
-import { FarShore, laceTile, rippleTile } from './water-waves';
+import { FarShore, RIPPLE_HEIGHT, laceTile, rippleTile } from './water-waves';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
 /** How far the ground at squared distance d2 falls below the origin's level (photocopy/geo.py `drop`). */
 const FALL = (1 - 0.13) / (2 * 6371008.8);
+/** One over the usual height of the ripple tile, so that 1 is a common crest. */
+const CREST = 1 / RIPPLE_HEIGHT;
 const MW = 512, MH = 160, SWELLS = 6, G = 9.81;
 
 export interface WaterDoc {
@@ -282,7 +284,7 @@ export class Water {
         const rush = oneMinus(smoothstep(0.35, 0.62, q)), edge = oneMinus(smoothstep(0.02, 0.13, thick)).mul(smoothstep(0.0, 0.012, thick));
         const lace = edge.mul(rush.mul(0.55).add(0.3)).add(rush.mul(0.22)).add(oneMinus(q).mul(0.3)).mul(smoothstep(0.0, 0.1, Z));
         // on rock it does not run up; it breaks over the edge
-        const splash = oneMinus(m.w).mul(exp(m.y.max(0).mul(-1.1))).mul(exp(f.mul(-5)).add(0.22)).mul(smoothstep(0.1, 0.5, Z.mul(2.6))).mul(fine.mul(2).add(0.9));
+        const splash = oneMinus(m.w).mul(exp(m.y.max(0).mul(-0.6))).mul(1.25).mul(exp(f.mul(-5)).add(0.22)).mul(smoothstep(0.1, 0.5, Z.mul(2.6))).mul(fine.mul(2).add(0.9));
         out.assign(vec4(select(g.greaterThan(-0.05), film, 1), max(lace.mul(m.w).mul(smoothstep(-0.5, -0.1, g)), splash), lift, wet));
       });
       return out;
@@ -343,14 +345,14 @@ export class Water {
     })();
   }
 
-  /** Slope (xy) and the spread of slopes a pixel cannot show (z), from one tile laid `size` metres across and turned. A tile
+  /** Slope (xy), the spread of slopes a pixel cannot show (z) and the height (w, in tiles), from one tile laid `size` metres across and turned. A tile
    *  too small to be seen in a pixel is not read: its slopes are all spread. */
   private chop(p: N, size: number, turn: number, drift: N, amp: N, g?: { x: N; y: N; w: N }): N {
     const c = Math.cos(turn), s = Math.sin(turn), rot = (q: N) => vec2(q.x.mul(c).add(q.y.mul(s)), q.y.mul(c).sub(q.x.mul(s))).div(size);
-    const read = (t: N) => vec3(vec2(t.x.mul(c).sub(t.y.mul(s)), t.x.mul(s).add(t.y.mul(c))).mul(amp), max(t.z.sub(dot(t.xy, t.xy)), 0).mul(amp).mul(amp));
+    const read = (t: N) => vec4(vec2(t.x.mul(c).sub(t.y.mul(s)), t.x.mul(s).add(t.y.mul(c))).mul(amp), max(t.z.sub(dot(t.xy, t.xy)), 0).mul(amp).mul(amp), t.a);
     if (!g) return read(texture(this.ripple, rot(p.sub(drift))).toVar());
     return Fn(() => {
-      const out = vec3(0, 0, amp.mul(amp)).toVar();
+      const out = vec4(0, 0, amp.mul(amp), 0).toVar();
       If(g.w.lessThan(size * 0.16), () => { out.assign(read(texture(this.ripple, rot(p.sub(drift))).grad(rot(g.x), rot(g.y)).toVar())); });
       return out;
     })();
@@ -369,7 +371,7 @@ export class Water {
 
       // ---- the surface's shape
       const slope = vec2(0).toVar(), rough = float(0).toVar(), white = float(0).toVar(), lift = float(0).toVar(), over = float(1).toVar(), wetSand = float(0).toVar(), froth = float(0.8).toVar();
-      const put = (c: N) => { const v = c.toVar(); slope.addAssign(v.xy); rough.addAssign(v.z); };
+      const put = (c: N) => { const v = c.toVar(); slope.addAssign(v.xy); rough.addAssign(v.z); return v; };
       const broad = texture(noiseTexture(), P.xz.div(310).add(W.mul(this.clock).mul(0.002))).toVar(), wide = broad.r, bend = broad.rg.sub(0.5).mul(26).toVar(), /* no tile lies quite straight, so none can be counted */ gust = wide.mul(K.sea ? 1.1 : 0.7).add(K.sea ? 0.45 : 0.65).toVar();
       const wa = (this.sky.wind.value as THREE.Vector2), dir = Math.atan2(wa.y, wa.x);
       if (!K.sea) {
@@ -392,7 +394,7 @@ export class Water {
         const L = mix(run, run1, k0).toVar();
         white.assign(smoothstep(0.25, 0.95, rapid.mul(1.5).mul(boil.add(0.45)).add(L.g.mul(0.35)).sub(0.12)).mul(rapid.greaterThan(0.02).select(1, 0)));
       } else {
-        const m = this.swellAt(P.xz).toVar(), gx = dFdx(P.xz).toVar(), gy = dFdy(P.xz).toVar(), px = { x: gx, y: gy, w: min(length(gx), length(gy)) };
+        const m = this.swellAt(P.xz).toVar(), gx = dFdx(P.xz).toVar(), gy = dFdy(P.xz).toVar(), px = { x: gx.mul(1.7), y: gy.mul(1.7), w: min(length(gx), length(gy)) }; // a little soft: what flickers from pixel to pixel is roughness
         const wide1 = max(length(gx), length(gy)).toVar(), calm = smoothstep(1, 11, m.y).mul(m.z).toVar();
         this.swells.forEach((w, i) => {
           const k = length(w.k), ph = dot(w.k, P.xz).sub(w.p), a = w.a.mul(i < 3 ? calm : smoothstep(0.5, 4, m.y)), gone = smoothstep(0.35, 1.6, wide1.mul(k));
@@ -400,8 +402,8 @@ export class Water {
           rough.addAssign(a.mul(k).pow(2).mul(0.5).mul(gone));
         });
         const shy = smoothstep(-0.05, 2.5, m.y), s = sqrt(U.mul(0.0016).add(0.0006)).mul(gust.mul(0.6).add(0.5)).mul(shy.mul(0.7).add(0.3)).toVar();
-        put(this.chop(P.xz.add(bend), 83, dir + 0.1, W.mul(this.clock).mul(3.6), s.mul(0.72).mul(shy)));
-        put(this.chop(P.xz.add(bend), 29, dir - 0.45, W.mul(this.clock).mul(2.1), s.mul(0.85).mul(shy)));
+        const h0 = put(this.chop(P.xz.add(bend), 83, dir + 0.1, W.mul(this.clock).mul(3.6), s.mul(0.72).mul(shy), px));
+        const h1 = put(this.chop(P.xz.add(bend), 29, dir - 0.45, W.mul(this.clock).mul(2.1), s.mul(0.85).mul(shy), px));
         put(this.chop(P.xz.sub(bend.mul(0.8)), 10.3, dir + 0.5, W.mul(this.clock).mul(1.27), s, px));
         put(this.chop(P.xz.add(bend.yx.mul(0.5)), 3.7, dir - 0.2, W.mul(this.clock).mul(0.76), s, px));
         put(this.chop(P.xz, 1.23, dir + 0.8, W.mul(this.clock).mul(0.45), s.mul(0.9), px));
@@ -417,7 +419,10 @@ export class Water {
         over.assign(film.x);
         wetSand.assign(film.w);
         // foam: sheets where a wave breaks, thinning to lace as it ages, and scattered caps where the wind is up
-        const cap = smoothstep(5, 9, U).mul(smoothstep(0.80, 1.0, texture(this.lace, vec2(dot(P.xz, vec2(W.y, W.x.negate())).mul(0.45), dot(P.xz, W).sub(this.clock.mul(2.6))).div(37)).b.mul(0.55).add(wide.mul(0.25)).add(smoothstep(5, 18, U).mul(0.42)))).mul(0.62);
+        // caps sit on the crests that stand highest, as many as the wind makes (Monahan and O'Muircheartaigh: 3.84e-6 U^3.41 of the sea)
+        const crest = h0.w.mul(CREST * 0.62).add(h1.w.mul(CREST * 0.78)).add(wide.sub(0.5)), need = float(2.25).sub(U.div(11).log().mul(1.3)), seen1 = oneMinus(smoothstep(1.5, 6, wide1));
+        const cap = smoothstep(need.sub(0.35), need.add(0.75), crest).mul(0.85).mul(seen1).mul(shy).mul(step(3.5, U));
+
         const w = max(b.y, film.y).add(cap).toVar();
         froth.assign(0.7);
         If(w.greaterThan(0.02), () => {
@@ -431,6 +436,7 @@ export class Water {
           froth.assign(l1.g.mul(0.34).add(l0.g.mul(0.22)).add(l1.a.mul(0.14)).add(0.42).add(smoothstep(0.7, 1.3, w).mul(0.12)).min(1));
         });
       }
+      if (K.sea) white.addAssign(pow(U, 3.41).mul(3.84e-6).mul(0.8).mul(smoothstep(1.5, 6, length(dFdx(P.xz)).max(length(dFdy(P.xz))))));
       white.assign(white.clamp(0, 1));
 
       // ---- what lies under: how much water is looked through, first straight, then where the light really comes from
@@ -460,7 +466,7 @@ export class Water {
       const under = bed.mul(T).add(body).toVar();
 
       // ---- what it mirrors
-      const sigma = sqrt(rough.add(1e-5)).toVar(), c = clamp(dot(Nn, V), 0.0, 1).toVar();
+      const sigma = sqrt(rough.add(1e-5)).toVar(), face = dot(Nn, V), c = sqrt(face.mul(face).add(0.0012)).min(1).toVar(); // a side turned away is hidden by one that is not
       const F = float(0.02).add(pow(oneMinus(c), exp(sigma.mul(-2.69)).mul(5)).mul(0.98).div(sigma.pow(1.5).mul(22.7).add(1))).toVar();
       // seen low, the faces turned to the eye are the ones that show, by as much as their slopes spread (Cox and Munk's weight)
       const flatV = length(V.xz).toVar(), tip = min(rough.mul(0.5).mul(flatV).div(max(V.y, 0.01)), sigma.mul(0.8)).toVar();
