@@ -383,7 +383,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         col.assign(pale.mul(old.mul(0.5).add(0.72)).mul(oneMinus(seam.mul(0.35))).mul(is(8)).add(vec3(0.95, 0.60, 0.18).mul(old.mul(0.25).add(0.8)).mul(is(9))).add(vec3(mirror).mul(glazing)).add(vec3(0.21, 0.075, 0.045).mul(old.mul(0.5).add(0.7)).mul(oneMinus(course2.mul(0.3))).mul(is(12))));
         rough.assign(float(0.52).mul(is(8)).add(float(0.28).mul(is(9))).add(float(0.06).mul(glazing)).add(float(0.9).mul(is(12))));
         metal.assign(float(0.12).mul(is(8)).add(is(9)).add(glazing));
-        emit.assign(vec3(0.03, 0.036, 0.036).mul(float(sky.day)).mul(is(11)).mul(oneMinus(mirror)).add(vec3(1, 0.82, 0.5).mul(dark.mul(7).add(float(sky.day).mul(0.25))).mul(lamp)));
+        emit.assign(vec3(0.03, 0.036, 0.036).mul(float(sky.day)).mul(is(11)).mul(oneMinus(mirror)).add(vec3(1, 0.82, 0.5).mul(dark.mul(3).add(float(sky.day).mul(0.25))).mul(lamp)));
         N0.assign(n);
       });
     });

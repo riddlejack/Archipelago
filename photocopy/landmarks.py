@@ -97,6 +97,11 @@ CLASSES = {
 }
 TOWERS = {"bell_tower": "bell tower", "lighthouse": "lighthouse", "minaret": "minaret", "water_tower": "water tower", "chimney": "chimney", "silo": "silo", "storage_tank": "tank", "gasometer": "tank", "cooling": "cooling tower", "cooling_tower": "cooling tower",
           "defensive": "castle tower", "watchtower": "castle tower", "observation": "observation", "windmill": "windmill", "obelisk": "obelisk"}
+ASIA = set("CN TW HK MO JP KR KP VN TH LA KH MM MY SG ID BN PH IN NP BT LK BD PK MV MN".split())
+NEW = set("US CA AU NZ BR MX AE QA SA SG HK KR JP CN".split())
+EAST = re.compile(r"buddh|hindu|shiva|krishna|vishnu|ganesh|mandir|pagoda|zen\b|wat |shinto|sikh|jain|guru|taoist|confuc|dharma|dhamma|lama|tibet|[\u3040-\u9fff\uac00-\ud7af]", re.I)
+ZION = re.compile(r"israel|beth\b|shalom|sholom|emanu|sinai|zion|torah|jewish|hebrew|adath|shearith|b'?nai", re.I)
+GRAND = re.compile(r"palace|palazzo|palais|palast|palacio|capitol|parliament|court ?house|city hall|town ?hall|rathaus|opera|дворец|სასახლე", re.I)
 STRICT = {"lighthouse": "lighthouse", "castle": "castle", "mosque": "mosque", "synagogue": "synagogue"}
 
 
@@ -138,7 +143,7 @@ def know(w, raw) -> dict[int, dict]:
         q = tree.query_nearest(f.geom, max_distance=6 if k == "lighthouse" else 0.5, all_matches=False)
         if len(q):
             names.setdefault(near[int(q[0])], []).append(k)
-    company = None
+    cc = w.place.get("cc") or ""
     for i in near:
         p, poly = raw[i][0], raw[i][1]
         if p.get("part"):
@@ -195,6 +200,10 @@ def know(w, raw) -> dict[int, dict]:
             k = "obelisk" if slim > 5 else None
         if k in ("church", "castle", "palace") and A < 9:
             k = None
+        if k == "temple" and not EAST.search(p.get("name") or "") and cc not in ASIA:  # what a western congregation calls its house
+            k = "synagogue" if ZION.search(p.get("name") or "") else "church"
+        if k == "palace" and len(cols) < 6 and not GRAND.search(p.get("name") or "") and (h > 34 or c in ("library", "theatre", "theater") and cc in NEW):
+            k = None  # that high, or that new a country, and it is more likely an ordinary block of its time
         if k:
             out[i] = dict(what=k)
     return out
@@ -288,7 +297,7 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
         f = replace(base, walls=("#d9cbb0", "#cfc0a2", "#ddd2bb", "#c9b896") if warm else base.walls, trim=("#e4dac4", "#ddd1b8") if warm else ("#ddd8cb", "#cfc9bb"), sash=("#4a4640", "#5b5046"), roof=("#a4603f", "#9a5a3c", "#b0704c") if warm else ("#5a5f62", "#4b4e54", "#7fa592"),
                     roof_skin=fa.TILE if warm else fa.SEAM, accent=("#8d979b", "#99a2a4") if warm else ("#7fa592", "#8a8f90"), cornice=(.7, 1.0))
         if what == "obelisk":
-            f = replace(f, walls=("#a8785f", "#b98d78", "#c2b5a5"), trim=("#cfc6b6",), skin=fa.CONCRETE)
+            f = replace(f, walls=("#a98a7a", "#b59a8b", "#c2b5a5"), trim=("#cfc6b6",), skin=fa.CONCRETE)
         if what == "synagogue":
             f = replace(f, walls=("#b98d68", "#c9ab84", "#a8755a"), skin=fa.BRICK, arch=2)
             return Look("church", tower=None, cap="dome", dome="dome" if area > 350 else "", sheet=True, rose=True, order=False, strips=True, quoins=False, cote=False, cross="none", pitch=.5, old=False, clock=False), f

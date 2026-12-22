@@ -47,6 +47,11 @@ def ordinary(j, M, rng, **k):
     """The plain house under or beside a tower: walls with the family's windows."""
     from dataclasses import replace
     q = replace(j, laser=None, tags={**j.tags, "look": None}, **k)
+    if q.base < q.ground - 2:  # on the rock's edge it has a blind footing under it, not more floors
+        for ring in ms.rings(q.poly):
+            for i in range(len(ring)):
+                M.upright(ring[i], ring[(i + 1) % len(ring)], q.base - 0.4, q.ground - 0.6, q.ground - 0.6, BLANK)
+        q.base = q.ground - 0.3
     blocks, seen = B.shape(q, rng)
     B.stand(q, M, blocks, rng)
     return max(float(np.max(b.top(*np.asarray(b.poly.exterior.coords)[:, :2].T))) for b in blocks)

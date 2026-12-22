@@ -98,8 +98,10 @@ def plan(j, look, rng) -> list[Mass]:
     if j.laser is not None:
         body, tower = j.height, None
     elif told:
-        if told > 2.1 * (body + rise) or told > 26 and told > 1.45 * (body + rise) and look.tower:
-            tower = told
+        if told > 2.1 * (body + rise) or told > 0.95 * (body + rise) and told > 9 and (look.tower and poly.area > look.least or look.dome):
+            tower = told  # a mapped height is that of the highest thing on it, and the nave stays well below
+            k = min(1.0, 0.68 * told / (body + rise))
+            body, rise = body * k, rise * k
         else:
             k = told / (body + rise)
             body, rise = body * k, rise * min(k, 1.15)
@@ -186,7 +188,7 @@ def plan(j, look, rng) -> list[Mass]:
             top = tower or min((ridge - ground) + side * look.stem + cap, 75.0)
             if not tower:
                 top = max(top, (ridge - ground) * 1.25 + cap)
-            cap = min(cap, 0.55 * top)
+            cap = min(cap, 0.55 * top, max(ground + top - ridge - 0.5 * side, 0.2 * top))
             out.append(Mass(t, E0, ground + top - cap, [(0, 0, ground + top - cap)], role="tower", cap=look.cap, rise=cap))
     elif look.tower == "" or look.cote and poly.area <= look.least:
         out[0].tags = {"cote": (P(x + q * 0.6, (v0 + v1) / 2), P(-q, 0))}

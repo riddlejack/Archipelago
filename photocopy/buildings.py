@@ -914,6 +914,8 @@ def raise_all(w, log) -> None:
         if n - m - h:
             w.note("building heights", "inferred", "type, size and region", f"{n - m - h:,} of {n:,} buildings")
         w.note("building outlines", "mapped", "Overture Maps", f"{n:,}")
+        if marks := sum(bool(j.tags.get("look")) for j in jobs):
+            w.note("churches, palaces, towers and other landmarks", "invented", "", f"{marks:,}: outline, mapped parts and height are real where the map or the laser has them; mouldings, windows, caps and statues follow the kind of building and the region")
         w.note("facades", "invented", "", "windows, doors, balconies and colours follow each building's type, height and region, not its real face")
         if any(s["name"] for s in shops):
             w.note("shop names", "mapped", "Overture Maps", f"{sum(bool(s['name']) for s in shops):,} real names; the signs they are painted on are invented")
