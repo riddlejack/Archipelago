@@ -284,6 +284,7 @@ WEST = set("MT WY ID CO UT NV AZ NM TX OK KS NE SD ND".split())  # where a cowbo
 
 # cities whose streets are not like the country round them: latitude, longitude, kilometres it reaches, who lives there
 CITIES = {
+    "Boudhanath": (27.7215, 85.3620, .7, "52 nepal nepal; 48 tibetan tibet"),
     "London": (51.51, -.12, 24, "54 isles plain; 15 north-india asian-west; 14 west-africa plain; 6 levant muslim-west; 6 slav plain; 5 han-south plain"),
     "Southall": (51.506, -.377, 2.5, "68 punjabi asian-home; 14 isles plain; 10 horn muslim-west; 8 north-india india-muslim"), "Whitechapel": (51.518, -.062, 1.6, "42 isles plain; 40 bengal bengal-london; 8 west-africa plain; 10 han-south plain"),
     "Birmingham": (52.48, -1.9, 12, "50 isles plain; 32 punjabi asian-home; 11 caribbean plain; 7 levant muslim-west"), "Leicester": (52.63, -1.13, 7, "46 isles plain; 44 north-india asian-home; 10 horn muslim-west"), "Bradford": (53.79, -1.75, 7, "60 isles plain; 34 punjabi asian-home; 6 slav plain"), "Manchester": (53.48, -2.24, 9, "62 isles plain; 19 punjabi asian-west; 12 west-africa plain; 7 han-south plain"),
@@ -369,14 +370,14 @@ WOMEN = {**{k: v for ks, v in {
 CLOCKS = {
     "north": (6.8, 8, 12, 0, 16.3, 17.8, .25, 22.5), "mid": (7, 8.6, 12.4, 0, 17.3, 18.8, .40, 23), "france": (7.3, 8.8, 12.6, .10, 18, 20, .50, 23.5), "east": (6.6, 8, 12.6, 0, 16.6, 18.6, .35, 22.6), "russia": (7.4, 9, 13, 0, 18.2, 19.6, .45, 23.5),
     "italy": (7.2, 8.6, 13.1, .40, 18.6, 20.4, .85, 24), "greece": (7.2, 8.6, 14, .50, 19, 21.6, .90, 25), "spain": (7.8, 9, 14.3, .50, 19.6, 21.6, 1, 25.2), "turk": (7.6, 9, 12.8, .05, 18.4, 19.5, .80, 24.3),
-    "arab": (6.8, 8.3, 13.6, .50, 17, 20.6, 1, 24.6), "gulf": (6.2, 7.6, 13, .60, 17, 21, 1, 25.2), "iran": (6.8, 8, 13, .45, 17.6, 21, .95, 24.2),
+    "arab": (6.8, 8.3, 13.6, .50, 17, 20.6, 1, 24.6), "gulf": (6.2, 7.6, 13, .60, 17, 21, 1, 25.2), "iran": (6.8, 8, 13, .45, 17.6, 21, .95, 24.2), "kabul": (5.3, 8, 12.6, .15, 16.6, 19, .25, 21.2),
     "india": (6, 10, 13.3, .20, 18, 20.8, .90, 22.8), "steppe": (7, 9, 13, .05, 18, 19.6, .45, 22.8), "china": (6.1, 8.5, 12, .25, 17.8, 18.3, .75, 22.8), "japan": (7, 9, 12.3, 0, 18.4, 19.3, .60, 24.3), "korea": (7.2, 9, 12.3, 0, 18.5, 19.3, .85, 25.2),
     "tropics": (5.3, 8, 12, .35, 17, 18.8, .85, 22.5), "viet": (5, 7.5, 11.5, .50, 17, 18.6, .90, 22.6), "africa": (5.4, 8, 13, .10, 17, 19.4, .45, 21.3), "guinea": (5.6, 8, 13, .15, 17.5, 20, .75, 23),
     "mexico": (6.4, 9, 14.6, .05, 18.6, 20.8, .75, 23.4), "andes": (5.8, 8.5, 12.8, .15, 18.2, 19.4, .50, 22.4), "carib": (5.8, 8, 12.5, .10, 16.6, 19, .65, 23), "brazil": (6.2, 8.2, 12.3, 0, 17.8, 20, .70, 24), "plata": (7.4, 9, 13, .10, 18.6, 21.6, .85, 25.5),
 }
 CLOCK = {k: c for c, ks in {
     "north": "SE NO DK FI IS FO GL NL AX SJ", "france": "FR BE LU MC CH NC PF RE GP MQ GF BL PM YT", "east": "PL CZ SK HU BY EE LV LT RO BG MD RS SI", "russia": "RU UA GE AM", "italy": "IT SM VA MT HR AL ME MK BA XK PT", "greece": "GR CY", "spain": "ES AD GI", "turk": "TR AZ",
-    "arab": "EG JO SY LB PS IQ LY DZ TN MA MR EH SD YE", "gulf": "SA AE QA KW BH OM", "iran": "IR AF", "india": "IN PK BD NP LK BT MV", "steppe": "KZ KG UZ TJ TM MN", "china": "CN HK MO TW KP", "japan": "JP", "korea": "KR",
+    "arab": "EG JO SY LB PS IQ LY DZ TN MA MR EH SD YE", "gulf": "SA AE QA KW BH OM", "iran": "IR", "kabul": "AF", "india": "IN PK BD NP LK BT MV", "steppe": "KZ KG UZ TJ TM MN", "china": "CN HK MO TW KP", "japan": "JP", "korea": "KR",
     "tropics": "TH LA MM KH MY SG BN ID TL PH PG SB VU FJ KI MH FM NR PW GU MP WS TO TV AS CK NU TK WF CX CC", "viet": "VN", "guinea": "SN GM GW GN SL LR CI GH TG BJ NG CM GQ GA CG CD ML BF NE TD CV ST AO",
     "africa": "KE TZ UG RW BI ET ER SO DJ SS CF ZM MW MZ ZW BW NA LS SZ MG KM SC MU ZA", "mexico": "MX GT HN SV NI", "andes": "PE BO EC CO", "carib": "CU DO HT JM PR BB BS AG DM GD KN LC VC TT GY SR BZ CR PA VE AW CW BQ KY VG VI TC MS AI SX MF BM",
     "brazil": "BR", "plata": "AR UY PY CL"}.items() for k in ks.split()}
@@ -416,9 +417,15 @@ MIDSUMMER = "SE FI AX"  # the Friday and Saturday of midsummer empty their towns
 
 # ------------------------------------------------------------------------------------------------ strangers
 # of the visitors a place gets, how many are of the country itself. Half where nothing is said
+# where people put on what their grandparents wore to be seen in it: how near, what, and the share of women and men who do.
+# Kimono are hired by the thousand in the old streets of Kyoto and by the temple of Asakusa, and hanbok let you into the palaces of Seoul free
+DRESSUP = [(34.998, 135.779, 1.6, "yukata", .13, .04), (35.7125, 139.795, .7, "yukata", .10, .03), (37.579, 126.980, 1.1, "hanbok", .22, .12), (35.815, 127.153, .8, "hanbok", .20, .12)]
+# where hardly anybody goes to see the sights just now
+SHUNNED = "AF YE SO SS HT LY SD ML BF NE TD CF ER KP SY UA"
 HOME = {k: v for ks, v in {
-    "CN IN": 96, "US BR RU ID PK BD NG": 86, "JP KR PH IR AU": 74, "DE GB AR MX CO CL": 64, "FR SE NO PL FI CA NZ ZA TR": 54, "IT ES VN TW DZ": 44, "PE UA KZ RO SA EG": 42, "TH MY PT DK NL CZ AT CH HU": 28, "GR HR KE MA TN NP LK IL JO GE AM AL": 18, "KH LA MM IS IE BE CY MT TZ CU DO JM CR PA AE QA UZ KG MN BT": 10,
-    "MV SC MU FJ PF AW BS BB AG LC KY TC VG VI GD KN VA MC AD SM CK WS SG HK MO": 5, "AQ": 0}.items() for k in ks.split()}
+    "CN IN": 96, "US BR RU ID PK BD NG": 86, "JP KR PH AU": 74, "IR AF YE SY SO SS HT LY SD ML BF NE TD CF KP IQ": 94, "DE GB AR MX CO CL": 64, "FR SE NO PL FI CA NZ ZA TR": 54, "IT ES VN TW DZ": 44, "PE UA KZ RO SA EG": 42, "TH MY PT DK NL CZ AT CH HU": 28, "GR HR KE MA TN NP LK IL JO GE AM AL": 18, "KH LA MM IS IE BE CY MT TZ CU DO JM CR PA AE QA UZ KG MN BT": 10,
+    "MV SC MU FJ PF AW BS BB AG LC KY TC VG VI GD KN VA MC AD SM CK WS SG HK MO": 5, "AQ": 0,
+    "ID-BA ES-IB ES-CN GR-L GR-M PT-08 PT-20 EG-JS EG-BA TH-83 TH-81 TH-84": 26, "MX-ROO MX-BCS TR-07 PE-CUS IN-LA IN-GA": 45, "TZ-13 TZ-02 TZ-07 TZ-11 TZ-06 TZ-08 TZ-10 KE-33 BW-NW": 9, "CN-XZ": 94}.items() for k in ks.split()}
 # where the rest come from, by the part of the world they have come to
 FROM = {
     "europe": "66 west hike-lite; 17 han-north plain; 9 mestizo plain; 8 north-india plain", "east-asia": "66 han-north plain; 17 west hike-lite; 17 thai plain", "south-east-asia": "46 han-north plain; 34 west sunny; 20 malay sunny", "south-asia": "54 west hike-lite; 28 bengal plain; 18 han-south plain",

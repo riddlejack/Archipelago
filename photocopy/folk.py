@@ -80,13 +80,17 @@ def where(w) -> SimpleNamespace:
     km2 = _built(w)
     # 0 is open country, .3 a village, .6 a town, 1 the middle of a large city
     town = float(np.clip((math.log10(km2 + .05) + .45) / 1.95, 0, 1))
+    # fields at the edge of a town are fields
+    c, near = (w.data.get("covers") or [None])[0], w.data.get("near") or {}
+    if c is not None and near:
+        town *= float(np.clip(.3 + 5 * (c == 50).mean() + len(near.get("place", [])) / 60 + len(near.get("building", [])) / 500, 0, 1))
     near = []
     for name, (la, lo, reach, _) in T.CITIES.items():
         d = math.hypot((la - lat) * 111.2, (lo - lon) * 111.2 * math.cos(math.radians(lat)))
         if d < reach:
             near.append((reach, name))
     p = SimpleNamespace(lat=lat, lon=lon, cc=cc, rc=rc, height=float(w.origin_elevation), local=local, hour=local.hour + local.minute / 60, month=local.month, week=(local.weekday() + 1) % 7,
-                        town=town, km2=km2, city=min(near)[1] if near else None, part=T.PARTS.get(cc, "africa"), pious=cc in T.MOSLEM.split())
+                        town=town, km2=km2, city=min(near)[1] if near else None, part=T.PARTS.get(cc, "africa"), pious=cc in T.MOSLEM.split() and rc not in ("ID-BA", "ID-NT", "ID-SA", "ID-PA", "ID-PB", "TR-62", "SS"))
     p.off = T.OFF.get(rc) or T.OFF.get(cc) or (6, 0)
     if cc == "NP" and local.date() >= date(2026, 4, 5):
         p.off = (6, 0)
@@ -251,7 +255,9 @@ def _white(w, day, m, p) -> bool:
     k = (w.data.get("classes") or [None])[0]
     if k is not None and float((k == 9).mean()) > .3:
         return True
-    return day["warm"] < -2.5 and m["wet"].mean() > .06
+    if day["warm"] < 2.5 and any(f.props.get("subtype") == "winter_sports" for f in (w.data.get("near") or {}).get("land_use", [])):
+        return True  # runs are kept white
+    return day["warm"] < -2.5 and m["wet"][m["warm"] < 0].sum() > .04
 
 
 def _light(alt: np.ndarray) -> tuple[float, float]:
@@ -281,7 +287,7 @@ def idle(p, a, feels=None) -> np.ndarray:
     """The same for sitting about, which wants more warmth; northerners are content with less."""
     f = a.feels if feels is None else np.asarray(feels, float)
     f = np.where(f < 24, f + np.clip((14 - a.usual) * .5, 0, 5), f - .3 * max(0, a.warm - 26))
-    return np.interp(f, [2, 9, 15, 20, 30, 35, 42], [.02, .12, .5, 1, 1, .6, .2])
+    return np.interp(f, [2, 9, 15, 20, 30, 35, 40, 45], [.02, .12, .5, 1, 1, .6, .22, .04])
 
 
 # ------------------------------------------------------------------------------------------------ the hours
@@ -289,8 +295,8 @@ def idle(p, a, feels=None) -> np.ndarray:
 def hours(p, a, strangers: float = 0.) -> dict[str, np.ndarray]:
     """Clocks by what is done, each the share of its own busiest hour."""
     up, start, noon, siesta, stop, dine, stroll, bed = T.CLOCKS[T.CLOCK.get(p.cc, "mid")]
-    if p.city in T.SLEEPLESS or (p.town > .9 and p.cc in ("KR", "EG", "JP", "VN")) or (p.city is None and p.rc == "US-NV" and p.town > .8):
-        bed += 1.2
+    awake_city = p.city in T.SLEEPLESS or p.town > .9 and p.cc in ("KR", "EG", "JP", "VN") or p.rc == "US-NV" and p.town > .8
+    bed += 1.2 * awake_city
     dawn, dusk = a.light
     late = p.week in (5, 6) if p.off == (6, 0) or 6 in p.off else p.week in (4, 5)  # a night before a day off
     bed += .8 if late else 0
@@ -305,7 +311,7 @@ def hours(p, a, strangers: float = 0.) -> dict[str, np.ndarray]:
     if a.alt.max() < 3 or a.alt.min() > -8:
         lamp = np.maximum(lamp, .8 * _span(up, bed - 1.5))
     out = {}
-    eve = (.25 + .85 * stroll) * _span(stop + .6, dine + 2.2 * stroll + .3, 1.2) + .8 * stroll * _bump(dine + 1.4, 1.5)
+    eve = (.25 + .85 * stroll) * _span(stop + .6, dine + 2.2 * stroll + .3 + town * (.9 * late + 1.3 * awake_city), 1.2) + .8 * stroll * _bump(dine + 1.4, 1.5)
     awake = np.maximum(_span(up - .3, bed, .9), .035 if town > .7 else .008)
     early = p.part in ("east-asia", "south-east-asia", "south-asia", "africa")
     rest = 1 - siesta * .75 * _span(noon + .8, noon + 3.2, .8) * (1 if a.feels.max() > 24 else .45)
@@ -318,18 +324,21 @@ def hours(p, a, strangers: float = 0.) -> dict[str, np.ndarray]:
     out["street"] = (go * rest + eve) * awake * warm * lamp
     out["work"] = _span(start, stop, .6) * (1 - .35 * _bump(noon + .4, .6)) * (1 - siesta * .5 * _span(noon + .5, noon + 2.5)) * warm
     out["school"] = _bump(start - .2, .4) + .6 * _bump(noon + .2, .5) + _bump(min(stop - 2, 15.2), .7) + .12 * _span(start, 15)
-    out["leisure"] = (_span(start + 1.8, stop + 1.2, 1.8) * (.65 + .35 * _bump(15.2, 2.4)) if p.rest else .4 * _span(start + 1, stop, 1.2) + .85 * _bump(stop + .7, 1.4) + .25 * _bump(noon + .4, .7)) * sit * np.maximum(lit, .06)
+    out["leisure"] = (_span(start + 1.8, stop + 1.2, 1.8) * (.65 + .35 * _bump(15.2, 2.4)) if p.rest else .4 * _span(start + 1, stop, 1.2) + .85 * _bump(stop + .7, 1.4) + .25 * _bump(noon + .4, .7))
+    # where the day is too hot to sit out, parks fill after dark
+    hot = float(np.clip((a.feels.max() - 36) / 6, 0, 1)) * town
+    out["leisure"] = (out["leisure"] + hot * _span(dusk, bed - 1.2)) * sit * np.maximum(lit, .06 + .8 * hot)
     meals = 1.0 * _bump(noon + .4, .75) + .95 * _bump(dine + .3, 1.1) + (.35 + .25 * p.rest) * _span(start + 1, dine, 1.5) + .3 * _bump(up + 1.6, .8)
     if p.fast:
         meals = meals * np.where((HOUR > dawn - 1) & (HOUR < dusk - .1), 1 - .95 * p.fast, 1) + 1.1 * _bump(dusk + .6, .8)
     out["meals"] = meals * np.maximum(sit, .15 * (a.feels > 5))
-    out["evening"] = (_span(stop + 1, bed - .6, 1.4) * (.55 + .45 * _bump(dine + 1.6, 1.6))) * warm
+    out["evening"] = (_span(min(stop + 1 - 1.5 * p.rest, dusk - 1.2), bed - .6, 1.4) * (.55 + .45 * _bump(dine + 1.6, 1.6))) * warm
     out["night"] = _span(dine + 1, bed + 2.2, 1.6) * (.45 + .55 * _bump(min(dine + 3.2, bed), 2.0))
     out["worship"] = np.zeros(24)
-    out["mosque"], out["church"] = prayers(p, a), (_bump(10.6, 1.0) + .45 * _bump(18.4, .7) if p.week == 0 or (p.feast and not p.pious) else .5 * _bump(8.2, .8) + .6 * _bump(18.2, .8) + .16 * _span(9, 18))
+    out["mosque"], out["church"] = prayers(p, a), (_bump(7.8 if p.cc in ("ET", "ER") else 9.4 if p.part == "africa" else 10.6, 1.5 if p.part == "africa" else 1.0) + .45 * _bump(18.4, .7) if p.week == 0 or (p.feast and not p.pious) else .5 * _bump(8.2, .8) + .6 * _bump(18.2, .8) + .16 * _span(9, 18))
     out["temple"] = _bump(dawn + .9, 1.1) + .8 * _bump(dusk + .3, 1.0) + .30 * _span(dawn, dusk + 1.5)
     out["synagogue"] = _bump(9.8, 1.2) if p.week == 6 else _bump(dusk - .4, .7) if p.week == 5 else .6 * _bump(7.2, .7) + .6 * _bump(dusk, .6)
-    main = "mosque" if p.pious else "synagogue" if p.cc == "IL" else "temple" if p.cc in ("IN", "NP", "BT", "LK", "MM", "TH", "LA", "KH", "MN", "JP", "TW", "CN", "VN", "MU", "KR", "HK", "MO") else "church"
+    main = "mosque" if p.pious else "temple" if p.rc == "ID-BA" else "synagogue" if p.cc == "IL" else "temple" if p.cc in ("IN", "NP", "BT", "LK", "MM", "TH", "LA", "KH", "MN", "JP", "TW", "CN", "VN", "MU", "KR", "HK", "MO") else "church"
     out["worship"] = out[main]
     shy = p.part in ("east-asia", "south-east-asia", "south-asia")
     swim = np.maximum(.75 * _bump(max(dawn + .8, 6), 1.0), _bump(min(dusk - 1.2, 17.2), 1.4)) + .25 * _span(8, 17) if shy else _bump(14.2 if stop < 19 else 16, 2.6) + .15 * _span(8, 19)
@@ -350,7 +359,7 @@ def hours(p, a, strangers: float = 0.) -> dict[str, np.ndarray]:
     trade = {"east-asia": (6.2, .75), "south-east-asia": (6.3, .85), "south-asia": (10.5, .95), "middle-east": (10.8, .85), "gulf": (9.5, 1.2), "africa": (10.5, .25), "inner-asia": (11, .1), "latin-america": (10.6, .15), "caribbean": (9.5, .15)}.get(p.part, (10.8, 0))
     out["market"] = (_bump(trade[0], 1.8 if trade[0] < 8 else 2.3) + .42 * _span(max(trade[0] - 1, 7), stop, 1) * rest + trade[1] * _bump(dine + .2, 1.6) + (.9 * _bump(dusk - 1.6, 1.2) if p.fast else 0)) * warm * lamp
     out["ski"] = _span(9.2, 16, .8) * (.75 + .25 * _bump(11.3, 1.3)) * np.maximum(lit, .1)
-    out["bus"] = _bump(start - .7, .8) + .9 * _bump(stop + .3, 1.1) + .35 * _span(up, bed - 1, 1) if not p.rest else _span(up + 1.5, bed - 1, 1.5)
+    out["bus"] = _bump(start - .7, .8) + .9 * _bump(stop + .3, 1.1) + .35 * _span(up, bed - 1, 1) if not p.rest else _span(up + 1.5, bed - 1, 1.5) * (1 - .6 * _span(20.5, bed + 2, 1.5))
     out["always"] = np.ones(24)
     return {k: v / max(v.max(), 1e-6) if v.max() > 1e-4 else np.zeros(24) for k, v in out.items()}
 
@@ -398,6 +407,13 @@ def _groups(p) -> list[tuple[float, str, str]]:
     return got or find(T.PEOPLE, p.cc) or _far(p)
 
 
+def _nation(p) -> list[tuple[float, str, str]]:
+    if p.cc == "US":
+        return [(1., "west", "american")]
+    s = next((v for k, v in T.PEOPLE.items() if p.cc in k.split()), None)
+    return [(float(a), b, c) for a, b, c in (q.split() for q in s.split(";"))] if s else _far(p)
+
+
 def _far(p) -> list[tuple[float, str, str]]:
     """Out at sea or somewhere without a country."""
     return [(100, "west", "plain")]
@@ -432,7 +448,8 @@ def _dress(p, a, way: dict, visitor: bool = False) -> tuple[dict, dict]:
         dressy = 1.45 if p.feast and not p.feast.endswith("Eve") else 1.18 if p.pious and p.week == 5 or p.part == "africa" and p.week == 0 else 1
         own = {k: min(v * (1 if k in REGALIA and v > .4 or visitor else dressy), .97) for k, v in own.items()}
         left = 1 - min(sum(own.values()), 1)
-        smart = min(.05 + (.20 * t * OFFICE.get(p.cc, 1.) if office else .03 * t) + (.10 if p.week == 0 and p.part in ("africa", "caribbean", "latin-america") and p.hour < 14 else 0), .55) * (.5 if p.hour > 21 else 1)
+        drinks = not p.rest and 18 <= p.hour and OFFICE.get(p.cc, 1.) > 1.1  # still in the suit
+        smart = min(.05 + (.20 * t * OFFICE.get(p.cc, 1.) * (1 if office else .7) if office or drinks else .03 * t) + ({"africa": .14, "caribbean": .10, "latin-america": .04}.get(p.part, 0) if p.week == 0 and p.hour < 14 else 0), .55) * (.5 if p.hour > 21 and not drinks else 1) * float(np.interp(a.now, [26, 35], [1, .6]))
         plain = dict(smart=smart, street=(.05 + .14 * t) * (1.2 if p.rest or p.hour > 17 else .9), sport=.03 + .06 * rich * (1.3 if p.rest else 1), work=(.02 if office else .01) + .05 * (1 - rich) * (who == "m") + .03 * (1 - t) * (who == "m" and office), hivis=(.012 if office else .003) * (who == "m") * (.4 + .6 * rich))
         if visitor:
             wild = max(0, 1 - 2.2 * t)
@@ -443,6 +460,10 @@ def _dress(p, a, way: dict, visitor: bool = False) -> tuple[dict, dict]:
         own["everyday"] = max(1 - sum(own.values()), 0)
         wear[who] = own
         on = _mix(way.get("h" + who, ""), t)
+        # hats against the sun come off with it
+        shade = float(np.clip((np.interp(p.hour, HOUR, a.alt) + 2) / 10, .1, 1))
+        chill = float(np.interp(a.now, [8, 20], [1, .1]))
+        on = {k: v * (shade if k in ("sunhat", "straw", "conical") else (1 + shade) / 2 if k == "cap" else chill if k in ("beanie", "fur", "chullo") else 1) for k, v in on.items()}
         s = sum(on.values())
         on = {k: v / max(s, 1) for k, v in on.items()}
         on["none"] = max(1 - s, 0)
@@ -505,10 +526,15 @@ def _kin(p, a, ident: str, share: float, look: str, way: str, visitor: bool = Fa
     if WOMEN_BY_WAY.get(way):
         women = WOMEN_BY_WAY[way]
     elif p.part == "gulf" or visitor:
-        women = .62 if look == "filipino" else .46
+        women = .62 if look == "filipino" else min(.46, women + .06) if visitor else .46
     if p.hour > 20 or p.hour < 5.5:
         women *= 1 - .9 * (.52 - women) - .1 if women < .5 else .92
     wear, cover = _dress(p, a, T.WAYS[way], visitor)
+    if visitor and 9 < p.hour < 19:
+        for la, lo, reach, what, her, his in T.DRESSUP:
+            if math.hypot((la - p.lat) * 111.2, (lo - p.lon) * 111.2 * math.cos(math.radians(p.lat))) < reach:
+                for who, v in (("f", her), ("m", his)):
+                    wear[who] = {**{k: round(q * (1 - v), 3) for k, q in wear[who].items()}, what: v}
     heavy = .10 + .0145 * (fig[5] or 20)
     if look in ("han-north", "han-south", "japanese", "korean", "viet", "thai"):
         heavy = min(heavy, .24)
@@ -526,12 +552,16 @@ def kin(p, a, strangers: float) -> list[dict]:
     out = [_kin(p, a, "local" if i == 0 else f"local{i + 1}", (1 - strangers) * s / whole, look, way) for i, (s, look, way) in enumerate(own)]
     if strangers < .015:
         return out
-    home = T.HOME.get(p.cc, 50 if p.part != "africa" else 35) / 100
-    some = [(home, own[0][1], "american" if own[0][2] == "cowboy" else own[0][2])] if home > .04 else []
+    home = T.HOME.get(p.rc, T.HOME.get(p.cc, 50 if p.part != "africa" else 35)) / 100
+    far = max(_nation(p))  # from all over the country, not from hereabouts, but for the countries that are continents
+    some = [(home, *far[1:])] if home > .04 else []
+    if p.cc in ("IN", "CN", "ID") and p.rc != "ID-BA" and own[0][1:] != far[1:]:
+        some = [(home / 2, *own[0][1:]), (home / 2, *far[1:])]
     total = 0
     abroad = [(float(s), look, way) for s, look, way in (q.split() for q in T.FROM[p.part].split(";"))]
     total = sum(s for s, *_ in abroad)
     some += [(max(1 - home, .02) * s / total, look, way) for s, look, way in abroad if (1 - home) * s / total > .02]
+    some = [q for q in some if strangers * q[0] > .004] or some[:1]
     whole = sum(s for s, *_ in some)
     for i, (s, look, way) in enumerate(some):
         out.append(_kin(p, a, "visitor" if i == 0 else f"visitor{i + 1}", strangers * s / whole, look, way, True))
@@ -563,6 +593,7 @@ def pull(w, p) -> tuple[float, float, float]:
     v *= 1 if a < 24 else float(np.interp(season, [1, 3, 5, 7, 8, 10, 12], [.6, .75, .95, 1.1, 1.1, .9, .65]))
     if p.hour < 9:  # they breakfast late
         v *= float(np.interp(p.hour, [5, 7, 9], [.25, .4, 1]))
+    v = max(v, .85) if p.cc == "VA" else v * .3 if p.cc in T.SHUNNED.split() else v
     return float(np.clip(v, 0, .93)), n / ((2 * w.grids[0].half / 100) ** 2) / 5., 1 - math.exp(-drawn / 45)
 
 
@@ -575,8 +606,8 @@ def street(p, a, strangers: float, close: float, fame: float) -> float:
     """How busy pavements are beside a usual town's at the same hour; the hour itself is in `hours`."""
     k = np.interp(p.town, [0, .3, .6, 1], [.30, .6, 1, 1.55]) * CROWDED.get(p.part, 1.)
     k *= walked(p)
-    k *= np.interp(close, [0, .2, 1, 3, 10], [.75, .9, 1, 1.25, 1.6])
-    k *= 1 + max(strangers - .1, 0) * (.5 + 1.1 * fame)
+    k *= np.interp(close, [0, .2, 1, 3, 10], [.75, .9, 1, 1.15, 1.4])
+    k *= 1 + max(strangers - .1, 0) * (.5 + .9 * fame)
     if p.rest and not p.feast and p.week == 0 and p.week in p.off:
         k *= 1 - (1 - T.SHUT.get(p.cc, .9)) * (1 - strangers)
     elif p.week == 6:
@@ -586,7 +617,7 @@ def street(p, a, strangers: float, close: float, fame: float) -> float:
     k *= np.interp(a.wind, [0, 9, 14, 20], [1, 1, .7, .3])
     if p.part == "europe" and p.month == 8 and p.cc in ("FR", "IT", "ES") and p.town > .8:
         k *= .75 + .4 * strangers  # everybody is at the sea
-    return round(float(np.clip(k, 0, 5)), 2)
+    return round(float(4 * math.tanh(max(k, 0) / 4)), 2)  # a pavement holds only so many
 
 
 # ------------------------------------------------------------------------------------------------ all of it

@@ -72,7 +72,8 @@ export interface SpotDoc {
   n: number;
   /** which clock they keep: a key of `hours` */
   hours: string;
-  /** points as x, z, yaw (radians, 0 faces +z, positive toward +x) one after another */
+  /** points as x, z, yaw (radians, 0 faces +z, positive toward +x) one after another. For 'cafe' they come in twos that face each other,
+   *  the table standing midway. There are often more points than people: fill them from the first */
   at?: number[];
   /** the outline of an area as x, z one after another */
   area?: number[];
@@ -82,6 +83,10 @@ export interface SpotDoc {
   kin?: string;
   /** the way of dressing this doing asks for, over what the kin would wear */
   wear?: Style;
+  /** what they have on their heads for it: a straw hat in the paddies, a helmet on the piste */
+  cover?: Cover;
+  /** for 'football', which ball game it is when it is another one: cricket, baseball, rugby, gridiron, volleyball, hockey */
+  sport?: string;
   /** what the map calls it, for the notes */
   name?: string;
 }
@@ -94,6 +99,6 @@ export interface FolkDoc {
   /** how busy pavements are beside a usual town's: 1 is usual, 0 nobody */
   street: number;
   /** 0 Sunday .. 6 Saturday; rest is a day most people here are off work */
-  day: { week: number; rest: boolean; month: number };
+  day: { week: number; rest: boolean; month: number; feast?: string }; // feast: the holiday it is, by name
   spots: SpotDoc[];
 }

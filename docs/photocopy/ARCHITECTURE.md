@@ -11,7 +11,7 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 
 | file | what it does |
 | --- | --- |
-| `__main__.py` | the commands: `make`, `add`, `album`, `plate`, `landmarks`, `view`, `export` |
+| `__main__.py` | the commands: `make`, `add`, `album`, `plate`, `landmarks`, `folk`, `view`, `export` |
 | `store.py` | keeps the built world (`build.pkl`) so more photos can be solved against it |
 | `geo.py`, `raster.py` | the world's frame, the sun and moon; square rasters |
 | `sources/` | one module per open data source, each with its credit line; `net.Unavailable` means "fall back" |
@@ -25,6 +25,9 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `camera.py`, `sight.py`, `solve.py` | the camera, what it should see, and lining the two up |
 | `unfold.py` | how far off everything in the photo is, scaled to the survey, so that what no map knows can stand up. Also which guessed trees the photo sees past |
 | `people.py` | who is in the photo, whole, and how far off they stand |
+| `folk.py` | who would be about: `describe` writes the object in `viewer/src/folk.ts`. People and dress by country and region, clocks from the sun, the weekday, the prayers and the feasts, how busy it is. `folk_tables.py` is what it looks up; a rate in it is what is worn or done now |
+| `folk_spots.py` | where they do what they do, off the map and out of the built ground: every point is on open ground that a street or path leads to. `folk_show.py` prints a place's people and draws them on a plan: `python -m photocopy folk --at LAT,LON --when … --map plan.png` |
+| `sources/climate.py` | what a month is like anywhere, from weather stations boiled down to `climate.npz`; used when the hour's own weather is not known |
 | `dress.py` | what colour the photo saw each kind of ground and leaf in; the world is repainted to match |
 | `views.py` | the best places round about to stand, by what can be seen from each |
 | `skies.py` | the photo's sky: which of it is cloud, how bright, what sort, and how hazy the air was. By day cloud is told by its white, at dusk by its darkness; by night only the aurora is read. The depth network's outline of the sky (`unfold.heavens`) is what makes dark photos readable |
