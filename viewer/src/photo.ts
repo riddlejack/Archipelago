@@ -1,4 +1,5 @@
 // The photo itself, laid over the world: exact from where it was taken, and stuck to what it saw from anywhere else.
+import { palette } from './palette';
 import * as THREE from 'three/webgpu';
 import { Break, Fn, If, Loop, abs, dot, float, floor, normalize, max, min, mix, oneMinus, screenUV, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from './nodes';
 import { noiseTexture } from './noise';
@@ -95,6 +96,10 @@ export class PhotoLayer {
   /** how the photo's camera saw the colours of the sky and of far land: red, green and blue, each out of all three and a constant */
   private readonly film = plain();
   private readonly land = plain();
+  /** and of what stands nearer, where nothing lies point on point and only the palette can be learnt */
+  private readonly close = plain();
+  /** how much further apart light and dark lie in the photo than in the world near by, and about which grey */
+  private readonly punch = uniform(new THREE.Vector2(1, 0.5));
   /** what those leave over, sky by sky */
   private readonly rest = texture(NONE);
   private readonly rests = new Map<PhotoDoc, THREE.Texture>();
@@ -227,7 +232,10 @@ export class PhotoLayer {
       const view = vec3(at.x.mul(2).sub(1).add(this.proj.z).div(this.proj.x).mul(far), oneMinus(at.y.mul(2)).add(this.proj.w).div(this.proj.y).mul(far), far.negate());
       // near ground is leant toward the photo; sky and far land, which stand in the same place in both, are given its colours
       const point = vec4(shown, 1).toVar(), seenAs = (f: N[]) => vec3(...f.map((c) => dot(c, point))), learnt = min(this.match.mul(1.43), 1);
-      const own = mix(mix(shown, shown.max(0).pow(this.bend).mul(this.gain[0]), this.match), mix(shown, mix(seenAs(this.land), seenAs(this.film), sky), learnt), smoothstep(2500, 7000, z)).clamp(0, 1).toVar();
+      // black and white stay where they are, and what lies between is drawn toward them
+      const mid = shown.clamp(0, 1).pow(this.bend).toVar(), g = this.punch.y;
+      const bent = vec4(mix(mid.div(g).pow(this.punch.x).mul(g), oneMinus(oneMinus(mid).div(g.oneMinus()).pow(this.punch.x).mul(g.oneMinus())), step(vec3(g), mid)), 1).toVar(), tinted = mix(bent.rgb, vec3(...this.close.map((c) => dot(c, bent))).max(0), smoothstep(0, 0.16, bent.g)); // black stays black
+      const own = mix(mix(shown, tinted, this.match), mix(shown, mix(seenAs(this.land), seenAs(this.film), sky), learnt), smoothstep(2500, 7000, z)).clamp(0, 1).toVar();
 
       // where the photo's camera sees this point; what lies in the sky keeps its direction however far one walks
       const w = this.world.mul(vec4(view, sky.oneMinus())).toVar();
@@ -284,13 +292,14 @@ export class PhotoLayer {
   }
 
   graded(): number[] {
-    return [...[...this.gain, ...this.lift, ...this.film, ...this.land].flatMap((u) => u.value.toArray()), this.bend.value];
+    return [...[...this.gain, ...this.lift, ...this.film, ...this.land, ...this.close].flatMap((u) => u.value.toArray()), this.bend.value, ...this.punch.value.toArray()];
   }
 
   regrade(v: number[]): void {
     [...this.gain, ...this.lift].forEach((u, i) => u.value.fromArray(v, i * 3));
-    [...this.film, ...this.land].forEach((u, i) => u.value.fromArray(v, 12 + i * 4));
-    this.bend.value = v[36];
+    [...this.film, ...this.land, ...this.close].forEach((u, i) => u.value.fromArray(v, 12 + i * 4));
+    this.bend.value = v[48];
+    this.punch.value.set(v[49], v[50]);
     this.rest.value = (this.current && this.rests.get(this.current)) ?? NONE;
   }
 
@@ -319,13 +328,15 @@ export class PhotoLayer {
       });
       this.gain[s].value.set(1, 1, 1);
       this.lift[s].value.set(0, 0, 0);
-      if (!s) this.bend.value = 1;
+      if (!s) { this.bend.value = 1; this.punch.value.set(1, 0.5); }
       if (lum[0].length < isSky.length * 0.04) continue;
       const [u, v] = lum.map((a) => a.sort((x, y) => x - y)), q = (a: number[], f: number) => a[Math.floor((a.length - 1) * f)];
       // tone: the spread and the middle; a print is never far off, and what is far off is a different thing in view
       if (!s) { // near by, only the middle is moved: a straight line would drive the shade under every bush to black
         const mid = (a: number[]) => Math.min(0.8, Math.max(0.08, q(a, 0.5)));
-        this.bend.value = hold(Math.log(mid(v)) / Math.log(mid(u)), 0.3);
+        const e = (this.bend.value = hold(Math.log(mid(v)) / Math.log(mid(u)), 0.3)), wide = (a: number[], e: number) => q(a, 0.9) ** e - q(a, 0.1) ** e;
+        // only part of the way, and never less than there is: a housefront in shade is not to turn into a woodcut
+        this.punch.value.set(Math.min(1.4, Math.max(1, ((wide(v, 1) + 0.05) / (wide(u, e) + 0.05)) ** 0.6)), mid(v));
       }
       const g = s ? hold((q(v, 0.85) - q(v, 0.15) + 0.1) / (q(u, 0.85) - q(u, 0.15) + 0.1), 0.1) : 1, l = s ? Math.min(0.06, Math.max(-0.06, q(v, 0.5) - q(u, 0.5) * g)) : 0;
       // warmth: the balance of the channels, with brightness taken out
@@ -335,7 +346,12 @@ export class PhotoLayer {
     }
     if (!this.current?.sky || this.current.sky.glow !== undefined || !this.develop(this.film, world, isSky, photo)) this.lean(this.film, 1);
     if (this.current?.sky) this.leave(world, isSky, photo);
-    if (!this.develop(this.land, world, hills, photo)) this.lean(this.land, 0);
+    const [k, g] = this.punch.value.toArray(), curve = (x: number) => (x < g ? g * (x / g) ** k : 1 - (1 - g) * ((1 - x) / (1 - g)) ** k);
+    const near = (im: ArrayLike<number>, tone: (x: number) => number) => { const out: number[][] = []; for (let i = 0; i < isSky.length; i++) if (!isSky[i]) out.push([0, 1, 2].map((c) => tone(im[i * 4 + c] / 255))); return out; };
+    const mine = near(world, (x) => curve(x ** this.bend.value));
+    if (mine.length < isSky.length * 0.04) this.lean(this.close, 0);
+    else palette(mine, near(photo, (x) => x)).forEach((v, c) => this.close[c].value.set(...v));
+    if (!this.develop(this.land, world, hills, photo)) this.land.forEach((f, c) => f.value.copy(this.close[c].value));
   }
 
   /** What is still missing between the world's sky and the photo's, smoothed: carried on past the photo's edges, it hides them. */

@@ -129,7 +129,7 @@ def test_everything_the_builder_imports_is_asked_for():
 def test_everybody_is_credited():
     from photocopy.sources import canopy, dem, imagery, lidar, overture, weather
     page = (ROOT / "CREDITS.md").read_text()
-    for name, _ in [*dem.CREDIT.values(), *imagery.CREDIT.values(), lidar.CREDIT, canopy.CREDIT, overture.CREDIT, weather.CREDIT]:
+    for name, _ in [*dem.CREDIT.values(), *imagery.CREDIT.values(), lidar.CREDIT, canopy.CREDIT, overture.CREDIT, weather.CREDIT, weather.ERA5_CREDIT]:
         assert name.split(" (")[0] in page, name
     baked = set(re.findall(r'scan\("(\w+)"', (ROOT / "viewer/tools/detail.py").read_text()))
     assert baked and all(f"polyhaven.com/a/{n}" in page for n in baked)

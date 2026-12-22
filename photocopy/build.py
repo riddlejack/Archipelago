@@ -253,9 +253,8 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     w.data.update(scans=scans, covers=covers, sats=sats, aerial=aerial, lidar_year=survey.year if scans[0] is not None else None)
 
     try:
-        w.data["weather"] = weather.at(lat, lon, when)
-        w.credits["weather"] = weather.CREDIT
-        w.note("sky and wind", "surveyed", "Open-Meteo reanalysis", "the hour of the photo")
+        w.data["weather"], w.credits["weather"] = weather.at(lat, lon, when)
+        w.note("sky and wind", "surveyed", "ERA5 reanalysis" if w.credits["weather"] is weather.ERA5_CREDIT else "Open-Meteo reanalysis", "the hour of the photo")
     except net.Unavailable as e:
         w.data["weather"] = None
         w.note("sky and wind", "invented", "", "fair weather assumed: " + str(e))
