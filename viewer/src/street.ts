@@ -14,11 +14,14 @@ import type { WorldDoc } from './load';
 import type { Sky } from './sky';
 import type { Terrain } from './terrain';
 import type { Trees } from './trees';
+import type { Water } from './water';
+import { Life } from './life';
+import { Site } from './life-site';
 
 /** steps run before anything is seen, so that queues have formed and nobody starts from a standstill */
 const WARM = 150;
 /** how far cars and people are drawn, and how many at most */
-const CAR_REACH = 420, CARS = 120, FOOT_REACH = 260, FOOT = 300;
+const CAR_REACH = 420, CARS = 120, FOOT_REACH = 260, FOOT = 420;
 
 export class Street {
   readonly group = new THREE.Group();
@@ -27,6 +30,8 @@ export class Street {
   private cars: Cars | null = null;
   private people: People | null = null;
   private furniture: Furniture | null = null;
+  /** everybody who is doing something other than walking down the street */
+  life: Life | null = null;
   private traffic!: Traffic;
   private walkers!: Walkers;
   private start: () => void = () => {};
@@ -42,10 +47,11 @@ export class Street {
   private readonly shownPeople: PersonAt[] = [];
 
   /** `buildings` keeps people out of walls and says where a place is busy; without it everywhere is open country. Nothing is put where `trees` has a trunk. */
-  static async load(doc: WorldDoc, terrain: Terrain, sky: Sky, buildings: Buildings | null = null, trees: Trees | null = null): Promise<Street> {
+  static async load(doc: WorldDoc, terrain: Terrain, sky: Sky, buildings: Buildings | null = null, trees: Trees | null = null, water: Water | null = null): Promise<Street> {
     const s = new Street();
     s.terrain = terrain;
-    if (!doc.streets.length && !doc.things.length) return s;
+    s.offset = doc.time.offset_h;
+    if (!doc.streets.length && !doc.things.length && !doc.folk?.spots.length) return s;
     const cc = (doc.place.cc ?? '').toUpperCase(), at = new Date(doc.time.utc), hour = at.getUTCHours() + at.getUTCMinutes() / 60 + doc.time.offset_h;
     const plan = (s.plan = new Plan(doc.rings[0], buildings)), roads = new Roads(doc, plan), walks = new Walks(doc, roads, terrain, plan);
     roads.lay();
@@ -53,7 +59,7 @@ export class Street {
     s.start = () => {
       for (const c of roads.crosses) c.on = c.want = c.cars = c.patience = 0;
       s.traffic = new Traffic(roads, plan, hour, (seed) => pickCar(cc, seed));
-      s.walkers = new Walkers(walks, roads, s.traffic, terrain, hour);
+      s.walkers = new Walkers(walks, roads, s.traffic, terrain, hour, doc.folk);
     };
     s.start();
 
@@ -73,15 +79,22 @@ export class Street {
       if (parked.length) s.notes.push({ part: 'parked cars', how: 'invented', source: 'Photocopy', detail: `${parked.length} along kerbs wide enough to park at, clear of junctions, crossings, hydrants and stops` });
       if (s.traffic.cars.length) s.notes.push({ part: 'traffic', how: 'invented', source: 'Photocopy', detail: `${s.traffic.cars.length} cars, as many as the size of each road and the hour suggest, on the ${roads.left ? 'left' : 'right'}; lights where the map has them, their timing made up` });
     }
-    if (s.walkers.list.length || s.walkers.standing.length) {
+    if (s.walkers.list.length || s.walkers.standing.length || doc.folk?.spots.length) {
       s.people = new People(sky);
       s.group.add(s.people.group);
+    }
+    if (s.walkers.list.length || s.walkers.standing.length) {
       s.notes.push({ part: 'people', how: 'invented', source: 'Photocopy', detail: `${s.walkers.list.reduce((n, w) => n + w.size, 0) + s.walkers.standing.length} on pavements and paths, as many as the hour and what is round them suggest` });
     }
     const trunks: [number, number][] = [], ring = doc.rings[0];
     if (trees?.data) for (let i = 0; i < trees.data.length; i += 12) if (trees.data[i + 3] > 1.5 && Math.abs(trees.data[i] - ring.cx) < ring.half && Math.abs(trees.data[i + 2] - ring.cz) < ring.half) trunks.push([trees.data[i], trees.data[i + 2]]);
     const f = (s.furniture = new Furniture(doc, terrain, sky, roads, walks, plan, trunks)), n = f.count;
     s.group.add(f.group);
+    if (doc.folk?.spots.length && s.people) {
+      const site = new Site(doc, terrain, plan, water, trunks, f.benches, roads, (x, z, r) => f.clear(x, z, r)), l = (s.life = new Life(doc.folk, s.people, site, cc, Math.PI - (doc.sun.az * Math.PI) / 180, hour));
+      s.group.add(l.group);
+      if (l.size) s.notes.push({ part: 'people', how: 'invented', source: 'Photocopy', detail: `${l.size} at the busiest, at ${[...new Set(doc.folk.spots.map((q) => q.do))].join(', ')}: made up, where the map and the hour suggest them` });
+    }
     if (n.lamps + n.mapped) s.notes.push({ part: 'street furniture', how: 'mapped', source: 'OpenStreetMap contributors, via Overture Maps', detail: `where ${n.lamps + n.mapped} lamps, benches, stops, hydrants and the like stand; how they look is the usual for the country` });
     if (n.filled) s.notes.push({ part: 'street lamps', how: 'invented', source: 'Photocopy', detail: `${n.filled} at the usual spacing where the map has none` });
     if (n.poles + n.signs + n.covers) s.notes.push({ part: 'poles, wires, signs and covers', how: 'invented', source: 'Photocopy', detail: `${n.poles} poles, ${n.signs} signs and ${n.covers} covers and drains, where such streets usually have them` });
@@ -114,6 +127,13 @@ export class Street {
     return Math.max(0, Math.min(1, 1 - (this.t0 + this.k * DT - time) / DT));
   }
 
+  /** The hour by the clock there: who is out changes with it. */
+  hour(ms: number): void {
+    const at = new Date(ms);
+    this.life?.hour((at.getUTCHours() + at.getUTCMinutes() / 60 + this.offset + 24) % 24);
+  }
+  private offset = 0;
+
   update(camera: THREE.PerspectiveCamera, time: number, height = innerHeight): void {
     if (!this.furniture) return;
     this.furniture.update(camera, time, height);
@@ -130,7 +150,7 @@ export class Street {
       this.cars.update(camera, time);
     }
     if (this.people) {
-      this.crowd(camera, a);
+      this.crowd(camera, a, time);
       this.people.set(this.shownPeople);
       this.people.update(camera, time);
     }
@@ -151,9 +171,11 @@ export class Street {
   }
 
   /** People go in ones, twos and small groups: two abreast where there is room, one behind the other where there is not. */
-  private crowd(camera: THREE.PerspectiveCamera, a: number): void {
+  private crowd(camera: THREE.PerspectiveCamera, a: number, time: number): void {
     const e = camera.position, out = this.shownPeople, pool = this.walking, near = this.near, T = this.terrain;
     near.length = out.length = 0;
+    // those doing something first; whoever walks by has what is left
+    this.life?.update(camera, time, out);
     // in a crowd, those behind the camera's back are the first to be left out
     const [bx, , bz] = camera.matrixWorld.elements.slice(8, 11);
     const see = (w: { x: number; z: number }): void => {
@@ -163,8 +185,9 @@ export class Street {
     this.walkers.list.forEach(see);
     this.walkers.standing.forEach(see);
     near.sort((p, q) => p.d - q.d);
+    let n0 = 0;
     const put = (x: number, z: number, yaw: number, speed: number, phase: number, seed: number, pace: number): void => {
-      const o = (pool[out.length] ??= { x: 0, y: 0, z: 0, yaw: 0, speed: 0, phase: 0, seed: 0 }) as PersonAt & { pace?: number };
+      const o = (pool[n0++] ??= { x: 0, y: 0, z: 0, yaw: 0, speed: 0, phase: 0, seed: 0 }) as PersonAt & { pace?: number };
       o.x = x; o.y = T.height(x, z); o.z = z; o.yaw = yaw; o.speed = speed; o.phase = phase; o.seed = seed % 1000; o.pace = pace;
       out.push(o);
     };

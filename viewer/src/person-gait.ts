@@ -45,8 +45,8 @@ export const FRAMES = 32, IDLE_FRAMES = 24, IDLE_SECONDS = 16;
 /** Walking with something to carry, push or lean on, or on a slope: which walk, what the arms do, how much the ground climbs a metre. */
 const WAYS = {
   headload: { walk: 1, arm: 'head' }, shoulder: { walk: 2, arm: 'shoulder' }, push: { walk: 2, arm: 'push' }, hold: { walk: 1, arm: 'hold' }, held: { walk: 2, arm: 'held' }, wade: { walk: 0, arm: 'wade' },
-  hike: { walk: 2, arm: 'poles' }, hikeUp: { walk: 1, arm: 'poles', grade: 0.22 }, hikeDown: { walk: 2, arm: 'poles', grade: -0.20 },
-  up: { walk: 2, arm: 'swing', grade: 0.17 }, steep: { walk: 1, arm: 'swing', grade: 0.42 }, down: { walk: 2, arm: 'swing', grade: -0.17 }, drop: { walk: 1, arm: 'swing', grade: -0.40 },
+  hike: { walk: 2, arm: 'poles' }, hikeUp: { walk: 2, arm: 'poles', grade: 0.22 }, hikeDown: { walk: 2, arm: 'poles', grade: -0.20 },
+  up: { walk: 2, arm: 'swing', grade: 0.17 }, steep: { walk: 2, arm: 'swing', grade: 0.42 }, down: { walk: 2, arm: 'swing', grade: -0.17 }, drop: { walk: 2, arm: 'swing', grade: -0.40 },
 } satisfies Record<string, { walk: number; arm: Load; grade?: number }>;
 export type Way = keyof typeof WAYS;
 /** Running: metres a second and metres a cycle for someone 1.75 m tall. */
