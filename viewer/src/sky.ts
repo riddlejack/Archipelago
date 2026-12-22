@@ -186,9 +186,9 @@ export class Sky {
   private fog(): N {
     return Fn(() => {
       const v = positionWorld.sub(cameraPosition), dist = length(v), d = v.div(max(dist, 0.001));
-      const hS = float(1500), a = cameraPosition.y.max(-200), b = positionWorld.y.max(-200), dy = b.sub(a);
-      const ea = exp(a.max(0).div(hS).negate()), eb = exp(b.max(0).div(hS).negate());
-      const mean = select(abs(dy).greaterThan(2), ea.sub(eb).mul(hS).div(select(abs(dy).greaterThan(2), dy, float(1))).abs(), ea).clamp(0, 1);
+      const hS = float(1500), a = cameraPosition.y.max(-2000), b = positionWorld.y.max(-2000), dy = b.sub(a);
+      const ea = exp(a.div(hS).negate()), eb = exp(b.div(hS).negate());
+      const mean = select(abs(dy).greaterThan(2), ea.sub(eb).mul(hS).div(select(abs(dy).greaterThan(2), dy, float(1))).abs(), ea).clamp(0, 4);
       const t = exp(this.ext.mul(dist).mul(mean).negate());
       const behind = this.clear(normalize(vec3(d.x, max(d.y, 0.012), d.z))).add(this.glow(vec3(d.x, 0.02, d.z)));
       return vec4(output.rgb.mul(t).add(behind.mul(oneMinus(t))), output.a);

@@ -119,7 +119,7 @@ export class App {
 
   /** Stand exactly where a photo was taken. `fill` crops the photo to the window; otherwise all of it shows. */
   async stand(d: PhotoDoc, fill = false): Promise<void> {
-    await this.photo.use(d, this.renderer, this.scene, (c) => this.prepare(c));
+    await this.photo.use(d, this.renderer, this.scene, (c) => this.prepare(c), (x, z) => this.terrain.height(x, z));
     aim(this.camera, { ...d.pose, vfov: fovFor(d, this.camera.aspect, fill) });
   }
 

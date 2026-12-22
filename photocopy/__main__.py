@@ -132,12 +132,28 @@ def _solve(w, path: Path, a):
     at = tuple(float(v) for v in w.frame.xz(*at))
     if math.hypot(*at) > 3500:
         sys.exit(f"{path.name} was taken {math.hypot(*at) / 1000:.1f} km from the middle of this world; make it one of its own")
+    who, ignore = None, mask(a.ignore)
+    if not a.no_people:
+        from . import people
+        from .net import Unavailable
+        try:
+            busy, who = people.find(arr)
+            if a.people:
+                who = np.asarray(Image.open(a.people).convert("L").resize(im.size), np.float32) / 255
+            ignore = (busy > 0.5) | (0 if ignore is None else ignore) | (0 if who is None else who > 0.5)
+        except Unavailable as e:
+            print(f"  people not looked for: {e}")
     fit = solve.solve(w, arr, at=at, vfov=vfov, fov_known=known, bearing=a.bearing if a.bearing is not None else s.bearing, accuracy=a.accuracy or min(max(s.accuracy_m or 8, 3), 60),
-                      eye=a.eye, sky=mask(a.sky), ignore=mask(a.ignore), pins=pins, lens=a.lens)
+                      eye=a.eye, sky=mask(a.sky), ignore=ignore, pins=pins, lens=a.lens)
     ident = _ident(path)
     out = Path(a.out)
     Image.fromarray(solve.overlay(fit)).save(out / f"check-{ident}.jpg", quality=88)
     d = shots.embed(out, im, fit, ident, title=a.title, when=s.utc or (json.loads((out / "world.json").read_text())["time"]["utc"] if a.fn is make else None), credit=a.credit, licence=a.licence, url=a.url, old=a.old)
+    if who is not None:
+        c = fit.camera
+        people.cut(im, who).save(out / f"photo-{ident}-people.webp", quality=88, method=5)
+        d["people"] = dict(file=f"photo-{ident}-people.webp", distance=a.people_at or people.distance(who, people.focal(c.vfov, arr.shape[0])))
+        print(f"  people: cut out, standing {d['people']['distance']} m off")
     doc = json.loads((out / "world.json").read_text())
     doc["photos"] = [p for p in doc["photos"] if p.get("id") != ident] + [d]
     cover = shots.clouds(fit.debug["seen"]) if fit.debug.get("seen") is not None and len(doc["photos"]) == 1 else None
@@ -269,6 +285,10 @@ def main(argv=None):
         g.add_argument("--ignore", help="mask image, white over people and other things that are not the place")
         g.add_argument("--lens", action="store_true", help="also work out the lens's distortion")
         g.add_argument("--old", action="store_true", help="a historical photo: things may have changed")
+        g = q.add_argument_group("people in the photo, who go on standing in the place")
+        g.add_argument("--people", help="your own mask of them, white over people")
+        g.add_argument("--people-at", type=float, help="how far from the camera they stand, metres")
+        g.add_argument("--no-people", action="store_true", help="do not look for people")
         g = q.add_argument_group("the label")
         for k in ("title", "credit", "licence", "url"):
             g.add_argument("--" + k)
