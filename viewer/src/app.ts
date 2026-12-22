@@ -4,6 +4,7 @@ import { film } from './tone';
 import { Source, detailLayers, type PhotoDoc, type Pose, type WorldDoc } from './load';
 import { Sky } from './sky';
 import { Terrain } from './terrain';
+import { Cliffs } from './cliffs';
 import { Buildings } from './facade';
 import { Trees } from './trees';
 import { Plants } from './plants';
@@ -26,6 +27,7 @@ export class App {
   doc!: WorldDoc;
   sky!: Sky;
   terrain!: Terrain;
+  cliffs!: Cliffs;
   buildings!: Buildings;
   trees!: Trees;
   plants!: Plants;
@@ -61,7 +63,7 @@ export class App {
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.sky = new Sky(this.scene, this.renderer, doc);
     const layers = await detailLayers(new Source(''));
-    [this.terrain, this.buildings, this.trees] = await Promise.all([Terrain.load(this.src, doc, layers), Buildings.load(this.src, doc, layers, this.sky), Trees.load(this.src, doc, this.sky, this.renderer)]);
+    [this.terrain, this.cliffs, this.buildings, this.trees] = await Promise.all([Terrain.load(this.src, doc, layers), Cliffs.load(this.src, doc, layers), Buildings.load(this.src, doc, layers, this.sky), Trees.load(this.src, doc, this.sky, this.renderer)]);
     this.water = await Water.load(this.src, doc, this.sky, this.renderer);
     this.plants = await Plants.load(this.src, doc, this.sky, this.terrain, layers, this.water);
     this.terrain.shadeFor(this.sky.sun.shadow);
@@ -69,7 +71,7 @@ export class App {
     this.life = Life.load(doc, this.terrain, this.plants, this.trees, this.water);
     this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees);
     this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold'));
-    this.scene.add(this.trimmings.group, this.terrain.group, this.buildings.group, this.trees.group, this.plants.group, this.water.group, this.street.group, this.rocks.group, this.life.group);
+    this.scene.add(this.trimmings.group, this.terrain.group, this.cliffs.group, this.buildings.group, this.trees.group, this.plants.group, this.water.group, this.street.group, this.rocks.group, this.life.group);
     this.sky.shade.over(this.terrain);
     this.sky.groundColour.value.copy(this.terrain.mean);
     await this.sky.like(doc.photos[0] ?? null, this.src, this.sunAt(doc.photos[0]));
