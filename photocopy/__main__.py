@@ -172,7 +172,8 @@ def _solve(w, path: Path, a):
         from .net import Unavailable
         try:
             with Image.open(out / d["file"]) as flat:
-                up = unfold.unfold(w, replace(fit.camera, k1=0.0), np.asarray(flat.convert("RGB")), people=who, eye=a.eye)
+                pixels = np.asarray(flat.convert("RGB"))
+            up = unfold.unfold(w, replace(fit.camera, k1=0.0), pixels, people=who, eye=a.eye)
         except Unavailable as e:
             print(f"  the photo stays flat: {e}")
     from datetime import datetime
@@ -190,6 +191,16 @@ def _solve(w, path: Path, a):
         print(f"  sky: {sky.kind}, {100 * sky.cover:.0f}% cloud, {100 * sky.high:.0f}% thin")
     doc = json.loads((out / "world.json").read_text())
     doc["photos"] = [p for p in doc["photos"] if p.get("id") != ident] + [d]
+    seen = w.data.setdefault("seen", {})
+    had = seen.pop(ident, None)
+    if up and not a.old:
+        from . import dress, surface
+        seen[ident] = dress.learn(w, up, pixels, who)
+        t = dress.tints(seen)
+        print("  colours from the photo: " + (", ".join(k if k == "trees" else surface.NAMES[k] for k in t) or "none"))
+    if had or seen.get(ident):
+        from . import bundle
+        bundle.repaint(w, bundle.Writer(out))
     if _clear(w, ident, up):
         from . import bundle
         bundle.growing(w, bundle.Writer(out), doc)

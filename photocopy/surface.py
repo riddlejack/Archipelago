@@ -45,14 +45,19 @@ def rasterize(shapes, grid: Grid, dtype=np.uint8, all_touched=False, fill=0):
     return out
 
 
-def freezing(lat: float, month: int, elevation: np.ndarray) -> np.ndarray:
-    """Where snow could lie: the month's usual warmth at this latitude, less 6.5 degrees a kilometre, near or under freezing."""
+def warmth(lat: float, month: float, elevation):
+    """The month's usual temperature inland at this latitude, less 6.5 degrees a kilometre."""
     a = abs(lat)
     year = 27.5 - .0085 * a**2
     swing = min(a * .33, 17)
     peak = 7.5 if lat >= 0 else 1.5  # the warmest month
     t = year + swing * np.cos((month - peak) / 12 * 2 * np.pi)
-    return t - .0065 * np.maximum(elevation, 0) < 7
+    return t - .0065 * np.maximum(elevation, 0)
+
+
+def freezing(lat: float, month: int, elevation: np.ndarray) -> np.ndarray:
+    """Where snow could lie: near or under freezing, with room for a cold year."""
+    return warmth(lat, month, elevation) < 7
 
 
 def width_of(seg) -> float:
@@ -136,6 +141,9 @@ def colour(grid: Grid, k: np.ndarray, sat: np.ndarray | None, detail: np.ndarray
             m = k == c
             pure = m if grid.cell >= 8 else ndimage.uniform_filter(m.astype(np.float32), w) > 0.86
             built = c in (ASPHALT, PAVING, COBBLE, ROOFTOP, DECK)
+            if c == SNOW:  # brighter than the satellite's scale goes: only its shades are news
+                base[m] = ALBEDO[c] * np.clip(lum_s[m] / .34, .75, 1)[:, None]
+                continue
             if pure.sum() < 30:
                 continue
             seen = np.median(sat[pure], 0)

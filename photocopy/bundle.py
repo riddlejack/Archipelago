@@ -13,7 +13,7 @@ import shapely
 import shapely.ops
 from PIL import Image
 
-from . import __version__, geo, plants, surface, water
+from . import __version__, dress, geo, plants, surface, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -48,15 +48,19 @@ class Writer:
         return f.name
 
 
+def _colour(w: World, W: Writer, r: int) -> str:
+    return W.image(f"colour{r}", srgb8(dress.dress(w.data["colours"][r], w.data["classes"][r], dress.tints(w.data.get("seen", {})))), 90)
+
+
 def growing(w: World, W: Writer, doc: dict) -> None:
     """Trees and low plants, without those a photo has shown are not there (unfold.py)."""
-    T = w.data["trees"]
+    T, tint = w.data["trees"], dress.tints(w.data.get("seen", {}))
     if len(T):
         rng = np.random.default_rng(3)
         rec = np.zeros(len(T), dtype=[("p", "<f4", 3), ("a", "u1", 4), ("c", "u1", 4)])
         rec["p"] = T[:, :3]
         rec["a"] = np.column_stack([np.clip(T[:, 3] * 3, 1, 255), np.clip(T[:, 4] * 20, 1, 255), T[:, 5], rng.integers(0, 256, len(T))]).astype(np.uint8)
-        rec["c"][:, :3] = srgb8(T[:, 6:9])
+        rec["c"][:, :3] = srgb8(T[:, 6:9] * tint.get("trees", 1))
         for m in w.data.get("gone", {}).values():
             rec["a"][m["trees"], 0] = 0
         # nearest first, so a device with less to spend can stop early
@@ -64,6 +68,12 @@ def growing(w: World, W: Writer, doc: dict) -> None:
         o = o[rec["a"][o, 0] > 0]
         doc["trees"] = dict(file=W.bin("trees", rec[o]), count=len(o))
     doc["plants"] = plants.pack(w, W)
+
+
+def repaint(w: World, W: Writer) -> None:
+    """The ground again, once a photo has had its say."""
+    for r in range(len(w.grids)):
+        _colour(w, W, r)
 
 
 def srgb8(lin: np.ndarray) -> np.ndarray:
@@ -195,7 +205,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
         c, k = w.data["colours"][r], w.data["classes"][r]
         sky = surface.sky_view(w.top[r], g.cell, 80 if r == 0 else 40 * g.cell) if r < 2 else np.ones((g.n, g.n))
         rings.append(dict(half=g.half, cx=round(g.cx, 3), cz=round(g.cz, 3), cell=g.cell, height=W.u16(f"height{r}", w.ground[r]),
-                          colour=W.image(f"colour{r}", srgb8(c), 90), classes=dict(file=W.bin(f"class{r}", k), n=k.shape[0]),
+                          colour=_colour(w, W, r), classes=dict(file=W.bin(f"class{r}", k), n=k.shape[0]),
                           sky=W.image(f"sky{r}", (np.clip(sky, 0, 1) * 255).astype(np.uint8), 80) if r < 2 else None))
     w.data.setdefault("peaks", [])
     doc = dict(photocopy=BUNDLE, builder=__version__, id=ident or Path(out).name, title=title, place=w.place)
