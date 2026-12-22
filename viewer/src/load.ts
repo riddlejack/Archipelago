@@ -28,7 +28,8 @@ export interface WorldDoc {
   trees?: { file: string; count: number };
   water?: { position: string; index: string; bodies: { name: string | null; kind: string; level: number | null; area: number }[] };
   ocean: { level: number } | null;
-  streets: { c: string; w: number; n: string | null; p: number[] }[];
+  /** c class, w width, n name, p x y z ..., o one way: 1 along the line, -1 against it */
+  streets: { c: string; w: number; n: string | null; p: number[]; o?: -1 | 1 }[];
   things: [string, number, number, number][];
   labels: { name: string; kind: string; x: number; y: number; z: number }[];
   photos: PhotoDoc[];
