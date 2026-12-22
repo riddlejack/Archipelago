@@ -126,7 +126,7 @@ def _strip_png(raw: bytes) -> bytes:
 # ------------------------------------------------------------------------------------------------ a world fit to hand over
 
 _LAT, _LON = {"lat", "latitude", "gpslatitude"}, {"lon", "lng", "long", "longitude", "gpslongitude"}
-_PAIR = re.compile(r"-?\d{1,3}\.\d{3,}\s*°?\s*[NSns]?\s*[,/ ]\s*-?\d{1,3}\.\d{3,}\s*°?\s*[EWew]?")
+_PAIR = re.compile(r"-?\d{1,3}\.\d{3,}(?:\s*°?\s*[NSns])?°?\s*[,/ ]\s*-?\d{1,3}\.\d{3,}(?:\s*°?\s*[EWew]\b)?°?")
 
 
 def _round_places(v, digits: int):

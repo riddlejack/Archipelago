@@ -1,0 +1,61 @@
+"""The solver, asked where a picture of the valley was taken from when the answer is known."""
+
+import math
+
+import numpy as np
+import pytest
+
+import place
+from photocopy import solve
+
+QUIET = dict(log=lambda *_: None)
+
+
+def out_by(world, truth, found):
+    """How far, in pixels of a 1600-pixel photo, the solved camera puts what the real one saw."""
+    u, v = np.meshgrid(np.linspace(40, truth.width - 40, 40), np.linspace(40, truth.height - 40, 30))
+    P, d = place.trace(world, truth, np.column_stack([u.ravel(), v.ravel()]))
+    P = P[(d > 150) & np.isfinite(d)]
+    s = solve.WORK / truth.width
+    a, b = truth.project(P)[0] * s, found.scaled(truth.width).project(P)[0] * s
+    return np.median(np.hypot(*(a - b).T))
+
+
+def moved(truth, found):
+    return math.hypot(truth.x - found.x, truth.z - found.z)
+
+
+def test_a_phone_photo_with_a_bad_compass(world, camera, picture):
+    fit = solve.solve(world, picture, vfov=50.6, fov_known=True, bearing=40, accuracy=5, **QUIET)
+    assert fit.confidence == "high"
+    assert out_by(world, camera, fit.camera) < 3
+    assert moved(camera, fit.camera) < 4
+
+
+def test_a_scanned_print_that_says_nothing(world, camera, picture):
+    fit = solve.solve(world, picture, vfov=60, fov_known=False, bearing=None, accuracy=5, **QUIET)
+    assert out_by(world, camera, fit.camera) < 4
+    assert fit.camera.vfov == pytest.approx(camera.vfov, abs=1)
+
+
+def test_named_peaks_are_enough(world, camera):
+    """Pins alone, on a photo with nothing else to read in it."""
+    P = np.array([[p["x"], p["y"], p["z"]] for p in world.data["peaks"]])
+    uv, d = camera.project(P)
+    on = np.flatnonzero((d > 0) & (uv[:, 0] > 0) & (uv[:, 0] < camera.width) & (uv[:, 1] > 0) & (uv[:, 1] < camera.height))
+    pins = [dict(name=str(i), world=P[i].tolist(), px=uv[i].tolist()) for i in on]
+    assert len(pins) >= 4
+    blank = np.full((int(camera.height), int(camera.width), 3), 128, np.uint8)
+    fit = solve.solve(world, blank, vfov=58, fov_known=False, accuracy=5, pins=pins, **QUIET)
+    assert fit.method == "pins" and fit.rms_px < 3
+    assert (fit.camera.yaw - camera.yaw + 180) % 360 - 180 == pytest.approx(0, abs=0.3)
+
+
+def test_a_photo_of_somewhere_else_is_not_locked(world):
+    """Noise that belongs to no place must not come back as a sure answer."""
+    rng = np.random.default_rng(3)
+    import cv2
+    im = cv2.GaussianBlur(rng.integers(0, 255, (800, 1200, 3), np.uint8), (0, 0), 9)
+    im = cv2.normalize(im, None, 0, 255, cv2.NORM_MINMAX)
+    fit = solve.solve(world, im, vfov=50, fov_known=True, bearing=90, accuracy=5, **QUIET)
+    assert fit.confidence in ("low", "none")
