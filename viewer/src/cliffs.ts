@@ -14,6 +14,8 @@ const ROCK = 6;
 export interface CliffsDoc {
   /** 0 one mass of rock, 1 flat beds */
   bedded: number;
+  /** the pile of beds, bottom to top: colour, and which way the rock leans; how many metres it covers, and how it dips to x and z */
+  beds: string; pile: number; dip: [number, number];
   /** one per square of faces: its corner, the size of a step, and how much of the files is its own */
   tiles: { at: [number, number, number]; step: number; points: number; quads: number }[];
   position: string; normal: string; colour: string; quads: string;
@@ -25,9 +27,9 @@ export class Cliffs {
   static async load(src: Source, doc: WorldDoc, layers: Layers): Promise<Cliffs> {
     const c = new Cliffs(), d = doc.cliffs;
     if (!d) return c;
-    const [pos, nor, col, quads] = await Promise.all([src.bin(d.position), src.bin(d.normal), src.bin(d.colour), src.bin(d.quads)]);
+    const [pos, nor, col, quads, beds] = await Promise.all([d.position, d.normal, d.colour, d.quads, d.beds].map((f) => src.bin(f)));
     const P = new Uint8Array(pos), M = new Int8Array(nor), C = new Uint8Array(col), Q = new Int32Array(quads);
-    const n = d.tiles.reduce((s, t) => s + t.points, 0), mat = rock(layers, d.bedded);
+    const n = d.tiles.reduce((s, t) => s + t.points, 0), mat = rock(layers, d, new Uint8Array(beds));
     let v = 0, q = 0;
     for (const t of d.tiles) {
       const k = t.points, xyz = new Float32Array(k * 3), nk = new Int8Array(k * 4), rgba = new Uint8Array(k * 4);
@@ -37,10 +39,9 @@ export class Cliffs {
           const j = a * n + v + i;
           u = (u + (P[j] << 8) + P[3 * n + j]) & 65535;
           xyz[i * 3 + a] = t.at[a] + u * t.step;
-          nk[i * 4 + a] = M[j];
         }
       }
-      for (let a = 0; a < 4; a++) for (let i = 0; i < k; i++) rgba[i * 4 + a] = C[a * n + v + i];
+      for (let a = 0; a < 4; a++) for (let i = 0; i < k; i++) { rgba[i * 4 + a] = C[a * n + v + i]; nk[i * 4 + a] = M[a * n + v + i]; }
       const idx = new Uint32Array(t.quads * 6), r = [0, 0, 0, 0];
       let u = 0;
       for (let i = 0; i < t.quads; i++) {
@@ -66,12 +67,17 @@ export class Cliffs {
   }
 }
 
-function rock(L: Layers, bedded: number): THREE.MeshStandardNodeMaterial {
+function rock(L: Layers, d: CliffsDoc, pile: Uint8Array): THREE.MeshStandardNodeMaterial {
+  const strata = new THREE.DataTexture(pile, pile.length / 4, 1, THREE.RGBAFormat);
+  strata.wrapS = THREE.RepeatWrapping;
+  strata.magFilter = THREE.LinearFilter;
+  strata.minFilter = THREE.LinearMipmapLinearFilter;
+  strata.generateMipmaps = strata.needsUpdate = true;
   const mat = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
-  const paint = varying(attribute('paint', 'vec4')) as N, gn = varying((attribute('nk', 'vec4') as N).xyz) as N;
+  const paint = varying(attribute('paint', 'vec4')) as N, nk = varying(attribute('nk', 'vec4')) as N;
   const pN = property('vec3', 'cN'), pR = property('float', 'cR'), pA = property('float', 'cA');
   mat.colorNode = Fn(() => {
-    const p = positionWorld.toVar(), n = normalize(gn).toVar(), dist = length(p.sub(cameraPosition)).toVar();
+    const p = positionWorld.toVar(), n = normalize(nk.xyz).toVar(), dist = length(p.sub(cameraPosition)).toVar();
     const near = smoothstep(160, 12, dist).toVar(), mid = smoothstep(1400, 120, dist).toVar();
     // the grain is laid on from the two sides and from above, whichever the rock faces
     const w = abs(n).pow(vec3(4)).toVar();
@@ -84,11 +90,15 @@ function rock(L: Layers, bedded: number): THREE.MeshStandardNodeMaterial {
     const tint = mix(vec3(1), sum(a, (q) => q.tint), near.mul(0.85)).mul(mix(vec3(1), sum(b, (q) => q.tint), mid.mul(0.6)));
     // each side's tilt, turned to lie along it
     const lean = (q: { relief: N }[]) => vec3(0, q[0].relief.y.negate(), q[0].relief.x).mul(w.x).add(vec3(q[1].relief.x, 0, q[1].relief.y).mul(w.y)).add(vec3(q[2].relief.x, q[2].relief.y.negate(), 0).mul(w.z));
-const thin = texture(noiseTexture(), vec2(dot(p.xz, vec2(0.017, 0.021)), p.y.div(26))).b.sub(0.5).mul(bedded); // beds thinner than the mesh can hold
+    // beds thinner than the mesh can hold, printed plainer in some places than in others
+    const plain = texture(noiseTexture(), vec2(dot(p.xz, vec2(0.7, 0.72)).div(170), p.y.div(90))).r.mul(1.5).add(0.1).clamp(0.25, 1).toVar();
+    const bed = texture(strata, vec2(p.y.add(dot(p.xz, vec2(...d.dip))).add(nk.w.mul(1.1)).div(d.pile), 0.5)).toVar();
+    n.y.addAssign(bed.a.sub(0.502).mul(2.6).mul(plain).mul(mid.mul(0.7).add(0.3)).mul(smoothstep(0.85, 0.5, abs(n.y))));
+    n.assign(normalize(n));
     pN.assign(normalize(n.add(lean(a).mul(near.mul(0.75))).add(lean(b).mul(mid.mul(0.45)))));
     pR.assign(mix(float(0.92), sum(a, (q) => q.relief.z), near.mul(0.6)));
     pA.assign(paint.a);
-    return vec4(paint.rgb.mul(paint.rgb).mul(tint).mul(thin.mul(mid).mul(0.7).add(1)), 1);
+    return vec4(paint.rgb.mul(paint.rgb).mul(tint).mul(mix(vec3(1), bed.rgb.mul(255 / 128), plain)), 1);
   })();
   mat.normalNode = transformNormalToView(pN);
   mat.roughnessNode = pR;

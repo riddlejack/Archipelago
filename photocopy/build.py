@@ -124,7 +124,10 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
 
     # --- bare ground
     cc = w.place.get("cc")
-    wide = Grid(mid / 2, 2048)  # cliffs out to here are cut from a finer sheet than the middle ring's
+    # cliffs are cut from a finer sheet than the middle ring's, laid mostly ahead of the lens
+    lean = 0 if look is None else mid * .34
+    step = mid / 512
+    wide = Grid(mid / 2, 2048, *(0. if look is None else round(q * lean / step) * step for q in (math.sin(math.radians(look or 0)), -math.cos(math.radians(look or 0)))))
 
     def seen(fn, g):
         try:
@@ -154,9 +157,8 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         for i, c in enumerate(dem.mapterhorn.credits(cc, float(np.median(dems[0].native)))):
             w.credits[f"survey{i}"] = c
     G = [dem.bare(d, g, None if r > 2 or leaves[r] is None else leaves[r].top, covers[r]) for r, (g, d) in enumerate(zip(w.grids, dems))]
-    n = w.grids[1].n // 4
-    leaf = None if leaves[1] is None else leaves[1].top[n:-n, n:-n].repeat(4, 0).repeat(4, 1)
-    G.append(dem.bare(sheet, wide, leaf, None if covers[1] is None else covers[1][n:-n, n:-n].repeat(4, 0).repeat(4, 1)))
+    under = w.grids[1].window(wide)
+    G.append(dem.bare(sheet, wide, *(None if a is None else a[under].repeat(4, 0).repeat(4, 1) for a in (leaves[1] and leaves[1].top, covers[1]))))
     log(f"terrain {G[1].min():.0f} to {G[1].max():.0f} m")
 
     # --- LiDAR
@@ -198,13 +200,11 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         t = np.clip((e - 0.82) / 0.16, 0, 1)
         t = t * t * (3 - 2 * t)
         G[r] = G[r] * (1 - t) + outer * t
-    # the middle ring says of its inner half what the finer sheet does
-    x, z = w.grids[1].centres()
-    t = np.clip((1 - np.maximum(np.abs(x), np.abs(z)) / wide.half) / .08, 0, 1)
+    # the middle ring says what the finer sheet does, where that lies on it
     if scans[1] is None:
-        c = G[4].reshape(wide.n // 4, 4, wide.n // 4, 4).mean((1, 3), dtype=np.float32)
-        n = w.grids[1].n // 4
-        G[1][n:-n, n:-n] = G[1][n:-n, n:-n] * (1 - t[n:-n, n:-n]) + c * t[n:-n, n:-n]
+        x, z = (a[under] for a in w.grids[1].centres())
+        t = np.clip((1 - np.maximum(np.abs(x - wide.cx), np.abs(z - wide.cz)) / wide.half) / .08, 0, 1)
+        G[1][under] = G[1][under] * (1 - t) + G[4].reshape(wide.n // 4, 4, wide.n // 4, 4).mean((1, 3), dtype=np.float32) * t
     e0 = float(w.grids[0].sample(G[0], 0.0, 0.0))
     w.origin_elevation = e0
     curve = []
@@ -587,14 +587,14 @@ def _trees(w: World):
             w.note("street trees", "mapped", "Overture Maps", f"{len(xy):,}; species and heights are inferred")
     # woods beyond the scan, as tall as the canopy map says
     seen, leaves = 0, w.data.get("canopy") or [None] * 3
-    faces = w.data.get("cliff") or [None] * 3
+    faces = w.data.get("cliff") or {}
     for r, g in enumerate(w.grids[:3]):
         if leaves[r] is None or (r < 2 and scans[r] is not None):
             continue
         h, share = _leaves(w, r)
         if r < 2:
             share = np.where(built[r], 0, share)
-        if faces[r] is not None:
+        if faces.get(r) is not None:
             share = np.where(faces[r], 0, share)
         if r:
             share = np.where(w.grids[r - 1].contains(*g.centres()), 0, share)

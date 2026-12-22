@@ -87,13 +87,11 @@ def shape(w) -> None:
     if ocean is None:
         return
     level = -w.origin_elevation
-    beach = 0.0
+    beach, laid = 0.0, False
     for r in (0, 1, cliffs.WIDE):
         g = cliffs.grid(w, r)
         if r == cliffs.WIDE:
-            n = w.grids[1].n // 4
-            big = lambda a: None if a is None else a[n:-n, n:-n].repeat(4, 0).repeat(4, 1)
-            sat, cover = big(w.data["sats"][1]), big(w.data["covers"][1])
+            sat, cover = cliffs.over_sheet(w, w.data["sats"][1]), cliffs.over_sheet(w, w.data["covers"][1])
         else:
             sat, cover = w.data["sats"][r], w.data["covers"][r]
         sea = surface.rasterize([(ocean, 1)], g) > 0
@@ -113,6 +111,17 @@ def shape(w) -> None:
         lie = np.maximum(ndimage.gaussian_filter(lie, 3 / g.cell), .15 + .012 * d)
         new = np.where(sand, lie, h)
         new = np.where(sea & ~rock & ~sand, np.minimum(h, 0), new)
+        # sand the map knows and nobody scanned has a step of metres at the sea, since a cell there is wider than the slope
+        strand, dl = water._strand(w, g), ndimage.distance_transform_edt(~(sea & ~sand & ~rock)) * g.cell
+        strand &= ndimage.binary_propagation(strand & (dl < 3 * g.cell + 4), mask=strand)
+        if strand.any():
+            off = ndimage.distance_transform_edt(~strand) * g.cell
+            wave = np.minimum(dl * .066, 1.9 + dl * .012) + np.maximum(off - g.cell, 0) * .45
+            cut = ~sea & (off < 25) & (dl < 150) & (new > wave)
+            if r in (0, 1) and w.data["scans"][r] is not None:
+                cut &= ~w.data["scans"][r].measured
+            new = np.where(cut, wave, new)
+            laid |= bool(cut.any())
         # the map's own strip of shore is as low as the survey's last returns; let the beach run on through it
         back = ndimage.distance_transform_edt(~sand) * g.cell if sand.any() else np.full(h.shape, 1e9)
         low = ~sea & (h < SLOPE * d) & (h < 3) & (back < 60)
@@ -127,8 +136,10 @@ def shape(w) -> None:
         foot = ~sea & (new < 6) & (np.hypot(gx, gy) < .4) & (back < 80)  # and sand all the way in to whatever stops it
         if cover is not None:
             foot &= np.isin(cover, (30, 60, 80, 90, 100))
-        w.data["sand"][r] = ndimage.binary_opening(sand | low | foot, iterations=1) | sand
+        w.data["sand"][r] = ndimage.binary_opening(sand | low | foot, iterations=1) | sand | strand
         if r == 0:
             beach = float(sand.sum()) * g.cell**2
     if beach > 200:
         w.note("beach", "surveyed", "Sentinel-2", f"{beach / 1e4:.1f} ha of dry sand seen in front of the mapped coast; its slope is inferred")
+    if laid:
+        w.note("beach", "inferred", "Overture Maps", "mapped sand laid at the slope waves leave it; the survey's cells are wider than the beach's edge")
