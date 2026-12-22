@@ -20,7 +20,7 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `water.py` | rivers, lakes and the sea: level, flow, depth, colour from the satellite, and what water does to its banks |
 | `bundle.py` | writes the world folder |
 | `camera.py`, `sight.py`, `solve.py` | the camera, what it should see, and lining the two up |
-| `skies.py` | the photo's sky: which of it is cloud, how bright, what sort, and how hazy the air was |
+| `skies.py` | the photo's sky: which of it is cloud, how bright, what sort, and how hazy the air was. By day cloud is told by its white, at dusk by its darkness; by night only the aurora is read. The depth network's outline of the sky (`unfold.heavens`) is what makes dark photos readable |
 | `shots.py` | a clean copy of the photo (no EXIF) and its pose |
 
 **World frame.** Metres. x east, y up, z south. The origin is the photo's spot (or the place asked for) with y = 0 at the
