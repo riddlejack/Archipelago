@@ -32,11 +32,22 @@ class Fit:
     horizon: float = 0.0  # share of the world's far skyline, as seen from here, that the photo has an edge along
     margin: float = 0.0  # how much better than the best other direction, 0..1
     moved_m: float = 0.0
+    survey_m: float | None = None  # how far apart the ground was measured where the camera stands
+    settled: bool = False  # something near by was pinned
     notes: list[str] = field(default_factory=list)
     debug: dict = field(default_factory=dict)
 
     @property
+    def rough_ground(self) -> bool:
+        """Mountains can line up to a pixel while the eye is metres too high or low: only near things tell, and there the survey is a blur."""
+        return (self.survey_m or 0) > 5 and not self.settled
+
+    @property
     def confidence(self) -> str:
+        c = self._lines_up()
+        return "medium" if c == "high" and self.rough_ground else c
+
+    def _lines_up(self) -> str:
         if self.method == "pins":
             return "high" if (self.rms_px or 99) < 6 else "medium" if (self.rms_px or 99) < 15 else "low"
         if self.method == "exif":
@@ -47,7 +58,15 @@ class Fit:
 
     def dict(self) -> dict:
         return dict(method=self.method, confidence=self.confidence, median_px=_r(self.median_px), rms_px=_r(self.rms_px), at_px=WORK, points=self.points,
-                    explained=round(self.explained, 3), horizon=round(self.horizon, 3), margin=round(self.margin, 3), moved_m=round(self.moved_m, 1), notes=self.notes)
+                    explained=round(self.explained, 3), horizon=round(self.horizon, 3), margin=round(self.margin, 3), moved_m=round(self.moved_m, 1), survey_m=_r(self.survey_m), notes=self.notes)
+
+
+def spacing(world, x: float, z: float) -> float | None:
+    """Metres between the samples the ground at a point was measured by; None if nothing says."""
+    if (world.data.get("scans") or [None])[0] is not None:
+        return 1.0
+    n = (world.data.get("native") or [None])[0]
+    return None if n is None else float(world.grids[0].sample(np.asarray(n, np.float32), x, z))
 
 
 def _r(v):
@@ -446,7 +465,8 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
     if guess is not None:
         base = guess.scaled(W)
     P = [dict(q, px=[q["px"][0] * s, q["px"][1] * s]) for q in pins or []]
-    fit = Fit(base, "exif")
+    fit = Fit(base, "exif", survey_m=spacing(world, *at))
+    fit.settled = any(math.hypot(q["world"][0] - at[0], q["world"][2] - at[1]) < 400 for q in P)
     fit.debug["seen"] = seen
 
     # --- which way
@@ -509,7 +529,8 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
     eye0 = np.array([at[0], ground + eye, at[1]])
     angle = dict(yaw=2.0, pitch=2.0, roll=1.5)
     foc = dict(f=0.03 if fov_known else 0.25)
-    move = dict(x=accuracy, y=0.7, z=accuracy)
+    # where the ground is a blur, a pin near by has the say on how high the eye was
+    move = dict(x=accuracy, y=4.0 if fit.settled and (fit.survey_m or 0) > 5 else 0.7, z=accuracy)
     cam, info = refine(seen, base, lines, angle | foc, eye0, 22, P, rounds=2)
     if accuracy > 2:
         if horizon(seen, cam, world) > 0.4:

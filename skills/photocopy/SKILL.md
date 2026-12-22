@@ -35,7 +35,7 @@ Useful when the photo cannot say: `--when 2025-08-08T16:08` (local time, sets th
 The last lines say how the photo was matched and how sure it is, and name a `check-….jpg`. **Always open the check image.** The drawn lines are the real place as seen by the solved camera: red is the skyline, yellow ridges and roofs, blue shores, violet roads. They should lie on the photo's own edges, all the way across.
 
 - `confidence high` and the lines sit: done.
-- `medium`: believe your eyes. If the lines sit, done.
+- `medium`: believe your eyes. If the lines sit, done. If it says the ground was only measured every 30 m or so, the far lines can sit while the eye is metres too high or low: pin one thing near the camera, best a point on a shoreline or the foot of a building.
 - `low` or `none`, or lines that miss: pin it.
 
 **Pinning.** Two landmarks are enough when the focal length is known, three when it is not.
