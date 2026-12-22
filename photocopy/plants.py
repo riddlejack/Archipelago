@@ -74,7 +74,7 @@ BUSHES = {
     # wind and salt keep an open southern shore to the knee: daisy bush, coast beard-heath, cushion bush, tussock
     "coast": [bush("cushion", (.052, .064, .030), (.25, .65), {SCRUB: .75, GRASS: .40, ROCK: .12, SOIL: .20, FOREST: .3}, 1.35), bush("cushion", (.150, .165, .120), (.25, .55), {SCRUB: .18, GRASS: .10, ROCK: .05, SOIL: .06}, 1.2),
               bush("shrub", (.044, .062, .022), (.7, 1.6), {SCRUB: .10, GRASS: .035, FOREST: .10}, 1.3)],
-    "heath": [bush("cushion", (.056, .050, .028), (.20, .45), {SCRUB: 1.7, ROCK: .14, GRASS: .16}, 1.3), bush("cushion", (.052, .080, .026), (.14, .30), {SCRUB: .5, GRASS: .08, FOREST: .5}, 1.2), bush("shrub", (.040, .054, .020), (.6, 1.4), {SCRUB: .035, FOREST: .03}), FERN],
+    "heath": [bush("cushion", (.056, .050, .028), (.20, .45), {SCRUB: 1.4, ROCK: .14, GRASS: .16}, 1.45), bush("cushion", (.052, .080, .026), (.14, .30), {SCRUB: .5, GRASS: .08, FOREST: .5}, 1.2), bush("shrub", (.052, .057, .030), (.6, 1.4), {SCRUB: .035, FOREST: .03}), FERN],
     "temperate": [bush("shrub", (.036, .066, .016), (.6, 1.5), {SCRUB: .20, FOREST: .05, GRASS: .001}), FERN, bush("cushion", (.040, .066, .020), (.10, .26), {FOREST: .55, SCRUB: .10}, 1.5)],
     "alpine": [bush("cushion", (.040, .056, .024), (.15, .40), {SCRUB: .5, GRASS: .05, ROCK: .035}, 1.5)],
     "boreal": [bush("cushion", (.050, .068, .027), (.14, .32), {FOREST: .8, SCRUB: 1.3, ROCK: .05, GRASS: .10}, 1.2), WILLOW, FERN],
@@ -261,7 +261,7 @@ def describe(w) -> dict:
         T[GRASS] = [.30, .55, 3.0, .80, .50, .10, .35, 0]
         T[SCRUB] = [.28, .35, 2.8, .85, .50, .10, .40, 0]
     elif kind == "heath":
-        T[SCRUB] = [.32, .64, 3.0, .70, .48, .08, .45, 0]
+        T[SCRUB] = [.32, .42, 3.4, .70, .48, .08, .45, 0]
         T[GRASS] = [.32, .92, 3.4, .55, .50, .08, .30, 0]
     if shares["town"] > .25:  # between houses grass is cut unless the map says meadow
         T[GRASS] = [.11, 1.0, 8.0, .12, .70, .02, .10, 0]

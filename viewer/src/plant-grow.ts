@@ -7,10 +7,10 @@ import { stone } from './plant-sward';
 type R = () => number;
 type C3 = readonly [number, number, number];
 const V = THREE.Vector3, UP = new V(0, 1, 0), GOLDEN = Math.PI * (3 - Math.sqrt(5));
-const SAGE = 0, SMALL = 1, BROAD = 2, HEATH = 3, FROND = 4, STALK = 5, SOLID = 6, LITTER = 7, BODY = 8, TWIG = 10, BLOT = 11, COLS = 4, ROWS = 3, CELL = 256;
+const SAGE = 0, SMALL = 1, BROAD = 2, HEATH = 3, FROND = 4, STALK = 5, SOLID = 6, LITTER = 7, BODY = 8, NET = 9, TWIG = 10, BLOT = 11, COLS = 4, ROWS = 3, CELL = 256;
 const SU = 0.625, SV = 1.5 / ROWS; // the middle of the plain cell
-/** pieces of a bush's shell and the shade under it, which take over from its sprays far off, and how much of it is still drawn when they start to */
-export const SHELL = 15, SHELL_IN = 0.12;
+/** pieces of a bush's shade and body, and with the leaves over them; these take over from its sprays far off, starting when so much of it is still drawn */
+export const CORE = 15, SHELL = 29, SHELL_IN = 0.09;
 
 /** Pictures of sprays, foot at the bottom: rgb = light and hue over the leaf's own colour (half is 1), a = leaf. */
 export function sprays(): THREE.DataTexture {
@@ -91,10 +91,17 @@ export function sprays(): THREE.DataTexture {
     for (let k = 0; k < 90; k++) twig((r() - 0.5) * 236, -8 - r() * 236, r() * 6.283, 14 + r() * 34, 1.8 + r() * 1.6, 60 + r() * 80);
     for (let k = 0; k < 75; k++) { const a = r() * 6.283, q = Math.sqrt(r()) * 104; leaf(Math.cos(a) * q, -126 + Math.sin(a) * q, r() * 6.283, 26 + r() * 24, 6 + r() * 6, 60 + r() * 130, 0.02 + r() * 0.16, 0.55); }
   });
-  for (const i of [BODY, BODY + 1]) cell(i, () => { // the skin of a bush seen from too far to part its leaves: all leaf, no gaps
-    g.fillStyle = grey(34);
-    g.fillRect(-CELL / 2, -CELL, CELL, CELL * 1.1);
-    for (let k = 0; k < 620; k++) leaf((r() - 0.5) * 262, -r() * 262 + 14, (r() - 0.5) * 2.6, 24 + r() * 22, 6 + r() * 5, 30 + (k / 620) * 95 + r() * 95, (r() - 0.4) * 0.10, 0.6);
+  // the skin of a bush seen from too far to part its leaves: all leaf, no gaps, and the ragged outermost of them to lay over it
+  for (const i of [BODY, NET]) cell(i, () => {
+    if (i === BODY) { g.fillStyle = grey(34); g.fillRect(-CELL / 2, -CELL, CELL, CELL * 1.1); }
+    // in clumps, lit on top and dark between, which is what is left of it from afar
+    const clump = Array.from({ length: 30 }, () => [(r() - 0.5) * 262, -r() * 262 + 6, 20 + r() * 18]);
+    for (let k = 0; k < 760; k++) {
+      const x = (r() - 0.5) * 262, y = -r() * 262 + 14, lit = clump.reduce((s, [a, b, q]) => Math.max(s, Math.max(0, 1 - ((x - a) ** 2 + (y - b) ** 2) / q ** 2) * (0.62 - ((y - b) / q) * 0.5)), 0);
+      if (i === NET && (lit < 0.12 || k % 3)) continue;
+      const big = i === NET ? 1.4 : 1.15;
+      leaf(x, y, (r() - 0.5) * 2.2, (22 + r() * 20) * big, (6 + r() * 5) * big, 24 + (k / 760) * 26 + r() * 44 + lit * 190, (r() - 0.4) * 0.10, 0.6);
+    }
   });
   cell(TWIG, () => { // a bare spray of dwarf birch, forking, buds at its joints
     const fork = (x: number, y: number, a: number, len: number, w: number, n: number) => {
@@ -124,6 +131,8 @@ export function sprays(): THREE.DataTexture {
   return t;
 }
 
+const mixed = (a: C3, b: C3, t: number): C3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+
 /** Triangles in groups; a group has a middle to shrink to and a rank, and the lowest ranks are kept longest. */
 export class Plant {
   p: number[] = []; n: number[] = []; u: number[] = []; hub: number[] = []; tint: number[] = [];
@@ -144,22 +153,27 @@ export class Plant {
 
   /** The whole of a bush in a few faces, for when its sprays are too few and too far to close, and the shade at its foot.
    * `lobes` are its masses; the shell is drawn through their outline. Ranks below 0 come in as the rest thins out (plants.ts). */
-  shell(lobes: { c: THREE.Vector3; r: THREE.Vector3 }[], leaf: C3, r: R): void {
+  shell(lobes: { c: THREE.Vector3; r: THREE.Vector3 }[], leaf: C3, r: R, top: C3 = leaf): void {
     this.solid = true;
-    const hub = new V(0, 0.12, 0), K = 6, a0 = r() * 6.283, rings: number[][] = [], full = (x: number, y: number, z: number) => lobes.some((l) => ((x - l.c.x) / l.r.x) ** 2 + ((y - l.c.y) / l.r.y) ** 2 + ((z - l.c.z) / l.r.z) ** 2 < 1);
+    const hub = new V(0, 0.12, 0), K = 6, a0 = r() * 6.283, full = (x: number, y: number, z: number) => lobes.some((l) => ((x - l.c.x) / l.r.x) ** 2 + ((y - l.c.y) / l.r.y) ** 2 + ((z - l.c.z) / l.r.z) ** 2 < 1);
     const wide = Math.max(...lobes.map((l) => Math.hypot(l.c.x, l.c.z) + Math.max(l.r.x, l.r.z)));
     let spread = 0;
-    this.group(-1, hub);
-    for (const [y, at, up, occ, k] of [[-0.10, 0.22, 0.35, 0.12, 0.72], [0.42, 0.42, 0.9, 0.52, 0.94], [0.80, 0.74, 2.2, 1, 0.90]]) rings.push(Array.from({ length: K }, (_, i) => {
-      const a = a0 + ((i + (y > 0.6 ? 0.5 : 0)) / K) * 6.283 + (r() - 0.5) * 0.45, x = Math.cos(a), z = Math.sin(a), f = 0.72 + r() * 0.40;
-      let q = wide;
-      while (q > 0.14 && !full(x * q, at, z * q)) q -= 0.03;
-      if (y < 0.6) spread += q;
-      return this.vert(x * q * k, y * (y > 0.6 ? 0.82 + r() * 0.3 : 1), z * q * k, new V(x + (r() - 0.5) * 0.5, up, z + (r() - 0.5) * 0.5).normalize(), (BODY % COLS) / COLS + 0.02 + ((i % 2) * 0.44), (2 + 0.96 - Math.max(0, y) * 1.05) / ROWS, [leaf[0] * f, leaf[1] * f, leaf[2] * f], -occ);
-    }));
-    for (const [lo, hi] of [[rings[0], rings[1]], [rings[1], rings[2]]]) for (let i = 0; i < K; i++) { const e = (i + 1) % K; this.tri(lo[i], lo[e], hi[e], lo[i], hi[e], hi[i]); }
-    const t = rings[2];
-    this.tri(t[0], t[1], t[2], t[0], t[2], t[3], t[0], t[3], t[4], t[0], t[4], t[5]);
+    const tall = Math.min(1.05, 0.5 / wide); // leaves as long as they are broad, on a low bush too
+    for (const net of [false, true]) {
+      const rings: number[][] = [], out = net ? 1.18 : 0.80;
+      this.group(net ? -1 : -1.2, hub);
+      for (const [y, at, up, occ, k] of [[-0.10, 0.22, 0.35, 0.12, 0.72], [0.42, 0.42, 0.9, 0.52, 0.94], [0.80, 0.74, 2.2, 1, 0.90]]) rings.push(Array.from({ length: K }, (_, i) => {
+        const a = a0 + ((i + (y > 0.6 ? 0.5 : 0)) / K) * 6.283 + (r() - 0.5) * 0.45, x = Math.cos(a), z = Math.sin(a), f = 0.72 + r() * 0.40;
+        let q = wide;
+        while (q > 0.14 && !full(x * q, at, z * q)) q -= 0.03;
+        if (y < 0.6 && !net) spread += q;
+        const hue = y > 0.3 ? mixed(leaf, top, y > 0.6 ? 0.8 : 0.4) : leaf;
+        return this.vert(x * q * k * out, y * (y > 0.6 ? 0.82 + r() * 0.3 : 1) * (net ? 1.12 : 0.88), z * q * k * out, new V(x + (r() - 0.5) * 0.5, up, z + (r() - 0.5) * 0.5).normalize(), ((net ? NET : BODY) % COLS) / COLS + 0.03 + (((i + (y > 0.6 ? 0.5 : 0)) % 2) * 0.13), (2 + 0.96 - Math.max(0, y) * tall) / ROWS, [hue[0] * f, hue[1] * f, hue[2] * f], -occ);
+      }));
+      for (const [lo, hi] of [[rings[0], rings[1]], [rings[1], rings[2]]]) for (let i = 0; i < K; i++) { const e = (i + 1) % K; this.tri(lo[i], lo[e], hi[e], lo[i], hi[e], hi[i]); }
+      const t = rings[2];
+      this.tri(t[0], t[1], t[2], t[0], t[2], t[3], t[0], t[3], t[4], t[0], t[4], t[5]);
+    }
     this.group(-2, hub);
     const u = (BLOT % COLS) / COLS, w = Math.min(wide, spread / (K * 2)) * 1.05, o = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => this.vert(x * w, 0, z * w, UP, u + 0.125 + x * 0.118, (2.5 + z * 0.482) / ROWS, [1, 1, 1], -1));
     this.tri(o[0], o[1], o[2], o[0], o[2], o[3]);
@@ -296,7 +310,7 @@ function mound(kind: string, seed: number, leaf: C3, bloom: C3 | null): Plant {
     for (let k = 1; k <= 7; k++) if (inside(q.copy(p).addScaledVector(w, k * 0.075), 0.92)) deep++;
     return s + Math.exp(-deep * 0.42);
   }, 0) / 5;
-  g.shell(L, scale(leaf, 0.85), r);
+  g.shell(L, scale(leaf, 0.85), r, bloom ? mixed(leaf, bloom, bloom[1] > 0.3 ? 0.2 : 0.7) : undefined);
   const area = L.reduce((s, l) => s + l.r.x * l.r.y, 0), f = new V(), n = new V(), ax = new V(), wd = new V(), feet: THREE.Vector3[] = [];
   L.forEach((l, li) => {
     const m = Math.round((o.cards * 1.7 * l.r.x * l.r.y) / area), ph = r() * 6.283;

@@ -7,7 +7,7 @@ import {
 import type { Source, WorldDoc } from './load';
 import { mulberry } from './noise';
 import { FOREST, GRAVEL, GRASS, MOWN, OPEN, PlantGround, ROCK } from './plant-ground';
-import { Herbarium, PIECES, SHELL, SHELL_IN, growPlants, sprays, type Bloom } from './plant-grow';
+import { Herbarium, CORE, PIECES, SHELL, SHELL_IN, growPlants, sprays, type Bloom } from './plant-grow';
 import { Sward, shared, stoneSkin, thin, type Shared } from './plant-sward';
 import type { Sky } from './sky';
 import type { Layers, Terrain } from './terrain';
@@ -19,7 +19,7 @@ type N = any;
 const PLOT = 16, FACTS = 10; // metres along a sown square; numbers a plant: x y z height, spin width tone which, slope across and down
 /** How far, in its own heights, before a plant starts to thin, how fast, and the least of it that is ever drawn. */
 const WHOLE = 4.2, FALL = 0.95, LEAST = 0.004, NEAR = 2.5; // within NEAR metres nothing thins sooner than that, however crowded the view
-const BUDGET = 270000; // triangles all of them may take; past it every plant thins sooner
+const BUDGET = 400000; // triangles all of them may take, shadows and all; past it every plant thins sooner
 const CLEAR = 1.2; // metres left open where the photographer stood
 const FEW = 5; // pieces to one instance of the far draw
 
@@ -229,7 +229,7 @@ export class Plants {
     // a spray leaves by shrinking, and those that stay grow to cover for it; what ranks 0 is the body of the thing, and keeps its size
     const size = smoothstep(keep, keep.mul(0.82), B.w.mul(0.985)).mul(mix(float(1), pow(keep, -0.33).min(mix(float(9), float(2.5), solid)), step(0.001, B.w))).toVar();
     // the shell swells out from inside the sprays as they thin
-    size.assign(mix(size, smoothstep(SHELL_IN, SHELL_IN * 0.35, keep), step(B.w, -0.5)));
+    size.assign(mix(size, smoothstep(SHELL_IN, SHELL_IN * 0.6, keep), step(B.w, -0.5)));
     const shade = step(B.w, -1.5).toVar();
     const q = C.xyz.add(A.xyz.sub(C.xyz).mul(size)).toVar(), k = at.w.mul(vec3(look.y, 1, look.y));
     const turn = (a: N) => vec3(a.x.mul(c).sub(a.z.mul(s)), a.y, a.x.mul(s).add(a.z.mul(c)));
@@ -239,7 +239,7 @@ export class Plants {
     const sun = this.shared.sky.sunDir, cast = sun.xz.div(sun.y.max(0.3)).mul(at.w.mul(-0.42)).mul(smoothstep(0.02, 0.12, sun.y)).toVar();
     p.x.addAssign(cast.x.mul(shade).mul(step(0, dot(p.xz, cast)))); p.z.addAssign(cast.y.mul(shade).mul(step(0, dot(p.xz, cast))));
     p.y.addAssign(dot(lie, p.xz).clamp(at.w.mul(-0.6).sub(shade.mul(3)), at.w.mul(0.6).add(shade.mul(3))).add(shade.mul(away.mul(0.0016).add(0.03))));
-    return { p, n: turn(three(A.w).mul(2).sub(1)), at, h: q.y, col: hue.mul(hue).mul(look.w), uv: vec2(mod(B.y, 4096), floor(B.y.div(4096))).div(4095), occ: B.z, shade, leafy: mix(step(0, B.z), float(0.3), step(B.w, -0.5).mul(oneMinus(shade))) };
+    return { p, n: turn(three(A.w).mul(2).sub(1)), at, h: q.y, col: hue.mul(hue).mul(look.w), uv: vec2(mod(B.y, 4096), floor(B.y.div(4096))).div(4095), occ: B.z, shade, leafy: mix(step(0, B.z), float(0.14), step(B.w, -0.5).mul(oneMinus(shade))) };
   }
 
   private material(sky: Sky): THREE.MeshStandardNodeMaterial {
@@ -298,8 +298,8 @@ export class Plants {
     const zoom = Math.min(1, Math.max(0.12, tan / 0.466)); // a long lens sees far plants large
     for (let i = 0; i < (force ? 6 : 1); i++) {
       this.stand(e, force);
-      const n = this.close.triangles + this.far.triangles;
-      const s = this.strain.value, want = Math.min(8, Math.max(zoom, s * (n / BUDGET) ** 0.9));
+      const n = this.close.triangles * 2 + this.far.triangles;
+      const s = this.strain.value, want = Math.min(14, Math.max(zoom, s * (n / BUDGET) ** 0.9));
       // it settles over a few views, and holds still once it is near enough
       if (Math.abs(want / s - 1) < 0.12 || (n < BUDGET && s === zoom)) break;
       this.strain.value = force ? want : s + (want - s) * 0.5;
@@ -336,10 +336,13 @@ export class Plants {
           const L = Math.hypot(p[q] - e.x, p[q + 1] - e.y, p[q + 2] - e.z), h = p[q + 3], far = (L / h) * (1 + (this.strain.value - 1) * Math.min(1, Math.max(0, (L - NEAR) / (NEAR * 4)))), out = K.reach * Math.min(1, 0.45 + h * 0.6);
           if (L > out) continue;
           // the pieces the shader keeps at this distance, which come first
+          // what is but a few dots across stands for its neighbours too: some go, and those that stay are broader for it; in a crowd they go first, so that what is near can keep its leaves
+          const dots = (h / L) * this.shared.px.value, small = 9 * this.strain.value ** 0.5, share = Math.max(0.25 / Math.max(1, this.strain.value) ** 0.5, Math.min(1, dots / small)), lot = (p[q + 4] * 7.3) % 1, stays = K.bush ? Math.min(1, Math.max(0, (share * 1.15 - lot) / 0.15)) : 1;
+          if (!stays) continue;
           const P = this.herbs.plants[p[q + 7]], R = P.ranks, keep = kept(far, P.solid), skip = P.solid && keep >= SHELL_IN ? SHELL : 0;
           let a = 0, b = R.length;
           while (a < b) { const m = (a + b) >> 1; if (R[m] * 0.985 <= keep) a = m + 1; else b = m; }
-          const count = Math.max(a, Math.min(FEW, R.length)), now = h * Math.min(1, (out - L) / (out * 0.12));
+          const count = P.solid && dots < small && keep < SHELL_IN * 0.6 ? CORE : Math.max(a, Math.min(FEW, R.length)), now = h * Math.min(1, (out - L) / (out * 0.12)) * (K.bush ? stays * Math.min(1.6, share ** -0.3) : 1);
           K.drawn += (K.rock ? this.rocks : count > 120 ? this.close : this.far).add(p, q, now, P.first + skip, count - skip);
         }
       }

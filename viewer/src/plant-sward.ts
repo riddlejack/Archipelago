@@ -22,7 +22,7 @@ const GRASSES: Ring[] = [
   { size: 1, per: FULL, rows: [0, 0.42, 0.8, 1], band: [-2, -1, 2.6, 5.2], face: 0.3 },
   { size: 4, per: 132, rows: [0, 0.55, 1], band: [2.6, 5.2, 16, 27], face: 0.8 },
   { size: 16, per: 20, rows: [0, 1], band: [16, 27, 70, 105], face: 1 },
-  { size: 32, per: 0.95, rows: [0, 1], band: [70, 105, 260, 400], face: 1 }, // no longer blades: whole tufts, each a pixel or two
+  { size: 32, per: 0.8, rows: [0, 1], band: [70, 105, 260, 400], face: 1 }, // no longer blades: whole tufts, each a pixel or two
 ];
 const STONES: Ring[] = [
   { size: 2, per: 19, rows: [], band: [-2, -1, 5, 8], face: 0, stone: true },
