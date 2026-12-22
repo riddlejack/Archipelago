@@ -548,24 +548,12 @@ function bloom(b0: Bloom, seed: number): Plant {
   return g;
 }
 
-function boulder(seed: number): Plant {
-  const r = mulberry(seed), g = new Plant(), s = stone(2, r, 0.24, 0.72), n = new V();
-  g.group(0, new V());
-  for (let i = 0; i < s.p.length / 3; i++) {
-    n.fromArray(s.n, i * 3);
-    g.vert(s.p[i * 3] * 0.62, s.p[i * 3 + 1] * 0.62 + 0.28, s.p[i * 3 + 2] * 0.62, n, 0.625, 0.75, [1, 1, 1], -Math.min(1, Math.max(0.3, 0.62 + s.p[i * 3 + 1])));
-  }
-  g.tri(...s.idx);
-  return g;
-}
-
 /** One form, grown `seed` ways where it is worth it; radius is how far it spreads in its own heights. */
 export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | null, b?: Bloom): { plant: Plant; radius: number }[] {
   if (form === 'sage') return [[0.55, 0.78], [0.9, 0.98], [1.0, 0.8], [1.25, 1.28]].map(([H, R], i) => ({ plant: sagebrush(seed + i * 7, leaf, H, R), radius: R }));
   if (form in MOUNDS) return [0, 1].map((i) => ({ plant: mound(form, seed + i * 7, leaf, extra), radius: MOUNDS[form].wide }));
   if (form === 'fern') return [0, 1].map((i) => ({ plant: fern(seed + i * 7, leaf), radius: 0.8 }));
   if (form === 'reed' || form === 'sedge') return [{ plant: tuft(seed, leaf, form === 'reed'), radius: 0.4 }];
-  if (form === 'boulder') return [0, 1, 2].map((i) => ({ plant: boulder(seed + i * 7), radius: 0.7 }));
   if (form === 'sapling') return [0, 1, 2].map((i) => ({ plant: sapling(seed + i * 7, leaf), radius: 0.4 }));
   if (form === 'litter') return [0, 1, 2].map((i) => ({ plant: litter(seed + i * 7), radius: 0.7 }));
   if (form === 'driftwood') return [0, 1, 2].map((i) => ({ plant: driftwood(seed + i * 7), radius: 0.5 }));
