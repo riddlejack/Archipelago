@@ -166,6 +166,40 @@ def _bodies(w):
     return out, ocean
 
 
+def _strand(w, g: Grid) -> np.ndarray:
+    """Cells the map calls beach."""
+    land = w.data["near"].get("land", []) + w.data["near"].get("land_use", [])
+    return surface.rasterize([(f.geom, 1) for f in land if (f.props.get("class") or f.props.get("subtype")) in ("beach", "sand", "shingle") and f.geom.geom_type in ("Polygon", "MultiPolygon")], g) > 0
+
+
+def _beaches(w, ocean) -> None:
+    """A survey from space has a step of metres where a beach meets the sea, since its cells are wider than the slope.
+    Where nobody scanned it, lay the mapped sand the way waves leave it: a foreshore of about 1 in 14 and a flatter top."""
+    if ocean is None or ocean == "far":
+        return
+    done = False
+    for r in (0, 1):
+        g = w.grids[r]
+        sand, sea = _strand(w, g), surface.rasterize([(ocean, 1)], g) > 0
+        if not sand.any() or not sea.any():
+            continue
+        scan = w.data["scans"][r]
+        over = w.ground[r] + _curve(g) + w.origin_elevation
+        dl, do = ndimage.distance_transform_edt(~sea) * g.cell, ndimage.distance_transform_edt(~sand) * g.cell
+        sand &= ndimage.binary_propagation(sand & (dl < 3 * g.cell + 4), mask=sand)  # only sand that reaches the sea
+        if not sand.any():
+            continue
+        do = ndimage.distance_transform_edt(~sand) * g.cell
+        lie = np.minimum(dl * .072, 1.9 + dl * .012) + np.maximum(do - g.cell, 0) * .45
+        m = ~sea & (do < 25) & (dl < 150) & (over > lie)
+        if scan is not None:
+            m &= ~scan.measured
+        w.ground[r] = np.where(m, w.ground[r] - over + lie, w.ground[r]).astype(np.float32)
+        done |= bool(m.any())
+    if done:
+        w.note("beach", "inferred", "Overture Maps", "sand laid at the slope waves leave it; the survey's cells are wider than the beach's edge")
+
+
 def _dark(scan, lab: np.ndarray, G: np.ndarray, cell: float) -> tuple[np.ndarray, np.ndarray]:
     """Water swallows the laser, so the holes in a scan draw a river's edge to the metre on the day it was flown.
     Gives the mapped bodies moved onto those holes, and the ground with each hole at the height of its nearest bank."""
@@ -202,6 +236,7 @@ def fill(w) -> None:
     if ocean is None and cover is not None and ((cover == 80) & (np.abs(abs2) < 6)).mean() > 0.002 and w.origin_elevation < 2500:
         ocean = "far"
     n = len(w.grids)
+    _beaches(w, ocean)
     before = [a.copy() for a in w.ground]
     w.data["wet_far"] = {}  # metres to shore and depth, for the next ring in
     levels, wets, flows, seas = [None] * n, [None] * n, [None] * n, [None] * n
@@ -482,6 +517,10 @@ def _bed(w, r: int, c: np.ndarray, both: np.ndarray) -> np.ndarray:
     sea = _spread(w.data["water_sea"][r], both)[..., None]
     base = np.where(sea, surface.ALBEDO[surface.SAND] * .8, surface.ALBEDO[surface.GRAVEL] * .75)
     bed = (base * .6 + np.clip(bank, .05, .45) * .4).astype(np.float32)
+    # still water lets silt and weed settle: past the wash of the waves its floor is dark
+    deep = np.where(both, w.data["water_level"][r] - w.ground[r], 0)
+    calm = _spread(np.hypot(*w.data["water_flow"][r]) == 0, both) & ~sea[..., 0]
+    bed = np.where(calm[..., None], bed + (np.array([.060, .058, .040]) - bed) * np.clip((deep - .5) / 2.2, 0, .85)[..., None], bed).astype(np.float32)
     t = both.astype(np.float32)[..., None]
     if two:
         bed, t = bed.repeat(2, 0).repeat(2, 1), t.repeat(2, 0).repeat(2, 1)
@@ -497,9 +536,22 @@ def damp(w, r: int, k: np.ndarray, c: np.ndarray) -> np.ndarray:
     g = w.grids[r]
     c = _bed(w, r, c, both)
     if r:
-        return c
+        return c * (1 - .42 * both[..., None]).astype(np.float32)  # as wet as the ring inside it
     over = w.ground[r] - _spread(w.data["water_level"][r], both)
     dist = ndimage.distance_transform_edt(~both) * g.cell
+    if w.data.get("ocean"):  # the satellite's pixels along a beach are half sea: take the sand's colour from higher up
+        two = c.shape[0] == 2 * g.n
+        sand = (k[::2, ::2] if two else k) == surface.SAND
+        dry, near = sand & (dist > 24), sand & (dist > 0) & (dist <= 24)
+        if dry.sum() > 50 and near.any():
+            s = c[::2, ::2] if two else c
+            t = ndimage.gaussian_filter(np.where(near, np.clip((26 - dist) / 10, 0, 1), 0), 1)[..., None]
+            wide = np.stack([ndimage.gaussian_filter(np.where(dry, s[..., b], 0), 18) for b in range(3)], -1) / np.maximum(ndimage.gaussian_filter(dry.astype(np.float32), 18), 1e-4)[..., None]
+            ok = ndimage.gaussian_filter(dry.astype(np.float32), 18) > .01
+            t = np.where(ok[..., None], t, 0)
+            if two:
+                wide, t = wide.repeat(2, 0).repeat(2, 1), t.repeat(2, 0).repeat(2, 1)
+            c = (c * (1 - t) + wide * t).astype(np.float32)
     sea = _spread(w.data["water_sea"][r], both)
     t = np.clip(1 - over / np.where(sea, .55, .16), 0, 1) * np.clip(1 - dist / np.where(sea, 12, 2.5), 0, 1)
     t = ndimage.gaussian_filter(np.where(both, 1, t), .8)
@@ -513,7 +565,8 @@ def optics(seen: np.ndarray) -> tuple[list, list]:
     Red is taken mostly by the water itself, whatever is in it, so red's brightness says how much it scatters back;
     the other two then say what is dissolved in it.
     """
-    R = np.clip(np.asarray(seen, float) - .006, [.0015, .003, .003], [.22, .24, .24])
+    # some of what comes up is the sky, mirrored
+    R = np.clip(np.asarray(seen, float) - [.006, .009, .011], [.0015, .003, .003], [.22, .24, .24])
     b = 2 * R[0] * PURE[0] / (1 - 2 * R[0])
     a = np.maximum(b / (2 * R) - b, PURE)
     a = np.minimum(a, 3.0)
@@ -547,17 +600,27 @@ def _open_sea(w) -> dict:
         return dict(fetch=30.0, toward=0.0, swell=0.4)
     x, z = g.centres()
     d = np.where(sea, np.hypot(x, z), np.inf)
-    i = np.unravel_index(int(np.argmin(d)), d.shape)
+    i = near = np.unravel_index(int(np.argmin(d)), d.shape)
     ang = np.radians(np.arange(0, 360, 7.5))
-    run = []
     t = np.arange(1, 1000)
-    for a in ang:  # compass bearing looked along
-        ii = np.clip(np.round(i[0] - np.cos(a) * t).astype(int), 0, g.n - 1)
-        jj = np.clip(np.round(i[1] + np.sin(a) * t).astype(int), 0, g.n - 1)
-        land = ~sea[ii, jj]
-        land = land & np.roll(land, 1)
-        run.append((t[np.argmax(land)] if land.any() else 1000) * g.cell / 1000)
-    run = np.array(run)
+
+    def runs(i):  # how far the water goes on along each compass bearing, km
+        out = []
+        for a in ang:
+            ii = np.clip(np.round(i[0] - np.cos(a) * t).astype(int), 0, g.n - 1)
+            jj = np.clip(np.round(i[1] + np.sin(a) * t).astype(int), 0, g.n - 1)
+            land = ~sea[ii, jj]
+            land = land & np.roll(land, 1)
+            out.append((t[np.argmax(land)] if land.any() else 1000) * g.cell / 1000)
+        return np.array(out)
+    # the swell is the open sea's, a few kilometres out; what reaches each shore of it is `waves`' affair
+    run, reach = runs(near), int(6000 / g.cell)
+    lab, _ = ndimage.label(sea[max(0, near[0] - reach):near[0] + reach, max(0, near[1] - reach):near[1] + reach])
+    o = max(0, near[0] - reach), max(0, near[1] - reach)
+    for y, xx in np.argwhere(lab == lab[near[0] - o[0], near[1] - o[1]])[::331]:
+        q = runs((y + o[0], xx + o[1]))
+        if np.clip((q - 4) / 24, 0, 1).sum() > np.clip((run - 4) / 24, 0, 1).sum() + .3:
+            run = q
     openness = np.clip((run - 4) / 24, 0, 1)
     vx, vy = (openness * np.sin(ang)).sum(), (openness * np.cos(ang)).sum()
     to = math.degrees(math.atan2(vx, vy)) % 360 if openness.sum() else 0.0
@@ -565,7 +628,114 @@ def _open_sea(w) -> dict:
     wide = float(openness.mean())
     U, frm = _wind(w)
     up = run[int(np.argmin(np.abs((np.degrees(ang) - frm + 180) % 360 - 180)))]
-    return dict(fetch=round(float(max(up, 1) * (4 if up > 28 else 1)), 1), toward=round((to + 180) % 360, 1), swell=round(.15 + 1.5 * min(1, wide * 2) ** 2 * (.5 if 30 < w.frame.lat < 46 and -6 < w.frame.lon < 36.5 else 1), 2))
+    # the Mediterranean is calm on most days
+    inner = .16 if 30 < w.frame.lat < 46 and -6 < w.frame.lon < 36.5 else 1
+    big = min(1, wide * 2) ** 2 * inner
+    return dict(fetch=round(float(max(up, 1) * (4 if up > 28 else 1)), 1), toward=round((to + 180) % 360, 1), swell=round(.15 + 1.5 * big, 2), period=round(4 + 5.5 * big ** .6, 1))
+
+
+def _eikonal(slow: np.ndarray, fixed: np.ndarray, value: np.ndarray, cell: float) -> np.ndarray:
+    """When a front gets anywhere, given how slow each cell is and when it passes the fixed ones: |grad t| = slow."""
+    n = slow.shape[0]
+    if n > 128:
+        half = lambda a: a.reshape(n // 2, 2, n // 2, 2)
+        f = half(fixed).any((1, 3))
+        v = np.where(half(fixed), half(value), 0).sum((1, 3)) / np.maximum(half(fixed).sum((1, 3)), 1)
+        u = ndimage.zoom(_eikonal(half(slow).mean((1, 3)), f, v, cell * 2), 2, order=1, grid_mode=True, mode="nearest")
+        rounds = {256: 140, 512: 90}.get(n, 50)
+    else:
+        u, rounds = np.full((n, n), 1e6), 500
+    s = slow * cell
+    u = np.where(fixed, value, u)
+    p = np.full((n + 2, n + 2), 1e6)
+    for _ in range(rounds):
+        p[1:-1, 1:-1] = u
+        a, b = np.minimum(p[1:-1, :-2], p[1:-1, 2:]), np.minimum(p[:-2, 1:-1], p[2:, 1:-1])
+        d = a - b
+        u = np.where(np.abs(d) >= s, np.minimum(a, b) + s, (a + b + np.sqrt(np.maximum(2 * s * s - d * d, 0))) / 2)
+        u[fixed] = value[fixed]
+    return u
+
+
+def waves(w, sea: dict, out) -> list | None:
+    """How the swell comes in: when each crest arrives (it slows over shoals and bends toward the shore, by the wave's
+    own law over the bed we have), how much of the open sea's swell gets there, how deep it is, and sand or rock."""
+    seas = w.data["water_sea"]
+    if seas[1] is None or not seas[1].any():
+        return None
+    T, H = sea["period"], sea["swell"]
+    om = 2 * math.pi / T
+    a = math.radians(sea["toward"])
+    way = np.array([math.sin(a), -math.cos(a)])
+    k0 = om * om / 9.81
+    maps, times, share = [None, None], {}, None
+    for r in (1, 0):
+        g, wet = w.grids[r], seas[r]
+        if wet is None or not wet.any():
+            continue
+        x, z = g.centres()
+        x, z = np.broadcast_to(x, wet.shape), np.broadcast_to(z, wet.shape)
+        deep = -w.origin_elevation - _curve(g) - w.ground[r]
+        h = np.maximum(np.where(wet, deep, .4) + .3 * H, .5)
+        h = ndimage.gaussian_filter(h, max(1, 10 / g.cell))
+        q = om * np.sqrt(h / 9.81)
+        k = q * q * (1 - np.exp(-q ** 2.4908)) ** -.4015 / h  # Guo's fit to the dispersion law
+        k = np.where(wet, k, k * 2.5)
+        rim = np.zeros_like(wet)
+        if r == 1:
+            if way[0] > .05: rim[:, 0] = True
+            if way[0] < -.05: rim[:, -1] = True
+            if way[1] > .05: rim[0] = True
+            if way[1] < -.05: rim[-1] = True
+            rim &= wet
+            v = (x * way[0] + z * way[1]) * k0 / (2 * math.pi)
+        else:
+            rim[[0, -1]] = rim[:, [0, -1]] = True
+            v = w.grids[1].sample(times[1], x, z) if 1 in times else (x * way[0] + z * way[1]) * k0 / (2 * math.pi)
+        if not rim.any():
+            continue
+        t = _eikonal(k / (2 * math.pi), rim, v, g.cell)
+        times[r] = t
+        if r == 1:
+            # what the land lets through, over the spread of ways a swell comes from
+            f = 4
+            m = wet.reshape(g.n // f, f, g.n // f, f).mean((1, 3)) > .4
+            i, j = np.indices(m.shape)
+            e, total = np.zeros(m.shape), 0.
+            for off, p in ((0, 1), (18, .9), (-18, .9), (36, .65), (-36, .65), (55, .35), (-55, .35)):
+                b = a + math.radians(off)
+                free = np.ones(m.shape, bool)
+                for s in np.unique(np.geomspace(1.5, m.shape[0], 90).round(1)):
+                    ii, jj = np.round(i + math.cos(b) * s).astype(int), np.round(j - math.sin(b) * s).astype(int)
+                    ok = (ii >= 0) & (jj >= 0) & (ii < m.shape[0]) & (jj < m.shape[1])
+                    free &= ~ok | m[np.clip(ii, 0, m.shape[0] - 1), np.clip(jj, 0, m.shape[1] - 1)]
+                e += p * free
+                total += p
+            e = np.sqrt(_spread(e, m) / total)
+            share = Grid(g.half, m.shape[0], g.cx, g.cz), ndimage.gaussian_filter(e, 1.5)
+        got = share[0].sample(share[1], x, z)
+        # sand or rock: mapped, or read from how steep the land behind the edge is
+        dl, near = ndimage.distance_transform_edt(~wet, return_indices=True)[0] * g.cell, None
+        rise = np.where((dl > 0) & (dl < 4 * g.cell + 6), np.clip(-deep, 0, 40) / np.maximum(dl, g.cell), np.nan)
+        ok = np.isfinite(rise)
+        sand = np.where(_strand(w, g), 1, np.clip(1.6 - rise / .11, 0, 1) * .8)
+        num, den = ndimage.gaussian_filter(np.where(ok, sand, 0), 9 / g.cell + 1), ndimage.gaussian_filter(ok.astype(float), 9 / g.cell + 1)
+        sand = ndimage.gaussian_filter(_spread(num / np.maximum(den, 1e-3), den > .05), 9 / g.cell + 1)
+        # the last wave the sea sees is the one that runs up the sand
+        t = _spread(t, wet)
+        f = 2 if r == 0 else 1
+        side = g.n // f
+        cut = lambda v: v.reshape(side, f, side, f).mean((1, 3))
+        mid = float(np.median(t[wet & (deep < 3)])) if (wet & (deep < 3)).any() else float(np.median(t[wet]))
+        far = cut(dl) > 60  # nothing asks what lies further up
+        fine = 256 if r == 0 else 64
+        step = lambda v: np.diff(np.where(far, 0, v).astype(np.int64), axis=1, prepend=0) & 65535  # each less the one before it, as heights are
+        n16 = step(np.clip(np.round((cut(t) - round(mid)) * fine) + 32768, 0, 65535))
+        d16 = step(np.clip(np.round((cut(deep) + 8) * (500 if r == 0 else 100)), 0, 65535))
+        L = [n16 >> 8, n16 & 255, d16 >> 8, d16 & 255, np.round(np.clip(cut(got), 0, 1) * 255), np.round(np.clip(cut(sand), 0, 1) * 255)]
+        maps[r] = dict(file=out.bin(f"w_surf{r}", np.stack([p.astype(np.uint8) for p in L])), n=side, waves=round(mid), fine=fine, deep=500 if r == 0 else 100)
+    w.note("swell and surf", "inferred", "", "crests bent by the depth, broken where the water is shallow; the swell's size is guessed from how open the sea is")
+    return maps
 
 
 def pack(w, out) -> dict | None:
@@ -673,6 +843,7 @@ def pack(w, out) -> dict | None:
             c = np.maximum(c - max(c[0] - .010, 0) * .9, .002)
         back, takes = optics(c if c is not None else CLEAR["sea"])
         doc["sea"] = dict(level=round(-w.origin_elevation, 2), back=back, takes=takes, **_open_sea(w))
+        doc["sea"]["surf"] = waves(w, doc["sea"], out)
     # one map a ring: flow east, flow south (128 is still), metres in from the shore, and how it breaks (rapids) or how open it lies (sea)
     maps = []
     for r, g in enumerate(w.grids):
@@ -683,6 +854,8 @@ def pack(w, out) -> dict | None:
         d = ndimage.distance_transform_edt(both) * g.cell - g.cell * .5
         dl = ndimage.distance_transform_edt(~both) * g.cell
         keep = dl < max(6, g.cell * 1.6)
+        if r == 0 and doc.get("sea") and seas[r] is not None and seas[r].any():  # as far up as a wave runs
+            keep |= (dl < 45) & (w.ground[r] + _curve(g) + w.origin_elevation < .6 + 1.1 * doc["sea"]["swell"]) & _spread(seas[r], both)
         b = np.where(both, 1 + 254 * np.sqrt(np.clip(d, 0, FAR) / FAR), np.where(keep, 1, 0))
         M = np.zeros((g.n, g.n, 4), np.uint8)
         M[..., :2] = 128

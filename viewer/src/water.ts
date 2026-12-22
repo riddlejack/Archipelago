@@ -3,32 +3,35 @@
 // solid world is drawn: the bed is seen through it, bent, and the far bank is mirrored by marching along it.
 import * as THREE from 'three/webgpu';
 import {
-  Break, Discard, Fn, If, Loop, abs, attribute, cameraFar, cameraNear, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, cos, dot, exp, float, floor, fract,
+  Break, Discard, Fn, If, Loop, abs, attribute, dFdx, dFdy, cameraFar, cameraNear, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, cos, dot, exp, float, floor, fract,
   interleavedGradientNoise, int, length, max, min, mix, normalize, oneMinus, positionGeometry, positionWorld, pow, reflect, renderGroup, screenCoordinate, screenUV, select, sin,
-  smoothstep, sqrt, step, texture, time, uniform, uv, varying, vec2, vec3, vec4, viewportDepthTexture, viewportSharedTexture, atan,
+  smoothstep, sqrt, step, texture, uniform, uv, varying, vec2, vec3, vec4, viewportDepthTexture, viewportSharedTexture, atan,
 } from './nodes';
 import type { Source, WorldDoc } from './load';
 import { noiseTexture } from './noise';
 import { metres } from './photo';
 import type { Sky } from './sky';
-import { laceTile, rippleTile } from './water-waves';
+import { FarShore, RIPPLE_HEIGHT, laceTile, rippleTile } from './water-waves';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
 /** How far the ground at squared distance d2 falls below the origin's level (photocopy/geo.py `drop`). */
 const FALL = (1 - 0.13) / (2 * 6371008.8);
-const MW = 512, MH = 160, SWELLS = 7, G = 9.81;
+/** One over the usual height of the ripple tile, so that 1 is a common crest. */
+const CREST = 1 / RIPPLE_HEIGHT;
+const MW = 512, MH = 160, SWELLS = 6, G = 9.81;
 
 export interface WaterDoc {
   bodies: { name: string | null; kind: string; level: number | null; area: number; back: number[]; takes: number[]; fetch: number }[];
   wind: number;
   position?: string; index?: string; body?: string;
-  sea?: { level: number; back: number[]; takes: number[]; fetch: number; toward: number; swell: number };
+  sea?: { level: number; back: number[]; takes: number[]; fetch: number; toward: number; swell: number; period?: number; surf?: (Surf | null)[] | null };
   maps: ({ file: string; n: number } | null)[];
   reach: number;
 }
 
+interface Surf { file: string; n: number; waves: number; fine: number; deep: number }
 interface Kind { sea: boolean; back: N; takes: N; fetch: N; runs: N }
 
 export class Water {
@@ -47,7 +50,14 @@ export class Water {
   private readonly meshes: { mesh: THREE.Mesh; full: THREE.Material; plain: THREE.Material }[] = [];
   private seaMesh: THREE.Mesh | null = null;
   private painted = { t: -1e9, sun: new THREE.Vector3() };
-  private readonly clock0 = performance.now();
+  private readonly surfs: ({ t: THREE.DataTexture; cx: number; cz: number; half: number; waves: number } | null)[] = [];
+  private readonly far = new FarShore();
+  /** levels to look for near the eye: x, z, height */
+  private readonly shores: number[] = [];
+  private readonly beat = uniform(0).setGroup(renderGroup);
+  private readonly clock = uniform(0).setGroup(renderGroup);
+  /** Seconds to hold the water at, for a still; null lets it run. */
+  hold: number | null = null;
 
   /** The near ring's map, for whatever needs to know where water is without a shader. */
   get near0(): { wet(x: number, z: number): boolean; speed(x: number, z: number): number } | null {
@@ -105,6 +115,7 @@ export class Water {
         back.set([...q.back, q.fetch], v * 4);
         takes.set([...q.takes, q.level === null ? 1 : 0], v * 4);
       }
+      for (let v = 0, k = Math.max(1, Math.floor(n / 1500)); v < n; v += k) if (d.bodies[who[v]].area > 4000) w.shores.push(P[v * 3], P[v * 3 + 2], P[v * 3 + 1]);
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(P, 3));
       g.setAttribute('back', new THREE.BufferAttribute(back, 4));
@@ -115,9 +126,13 @@ export class Water {
     }
     if (d.sea) {
       w.swell(d.sea, d.wind);
+      const parts = await Promise.all((d.sea.surf ?? []).map((m) => (m ? src.bin(m.file) : null)));
+      (d.sea.surf ?? []).forEach((m, i) => w.surfs.push(m ? { t: swellMap(new Uint8Array(parts[i]!), m), waves: m.waves, cx: doc.rings[i].cx, cz: doc.rings[i].cz, half: doc.rings[i].half } : null));
       w.seaMesh = w.add(disc(), { sea: true, back: vec3(...d.sea.back), takes: vec3(...d.sea.takes), fetch: float(Math.min(d.sea.fetch, 200)), runs: float(0) });
     }
     w.blow(d.wind);
+    // the far land's image can come after the world has opened
+    void Promise.all(doc.rings.slice(1, 3).map(async (r) => ({ r, h: await src.heights(r.height), c: await src.bitmap(r.colour) }))).then((q) => { for (const { r, h, c } of q) w.far.add(h, c, r); }).catch(() => undefined);
     return w;
   }
 
@@ -144,8 +159,10 @@ export class Water {
   private swell(s: NonNullable<WaterDoc['sea']>, U: number): void {
     const wind = Math.atan2(this.sky.wind.value.y, this.sky.wind.value.x), from = ((s.toward - 90) * Math.PI) / 180;
     const F = Math.max(1, s.fetch) * 1000, wp = Math.max(22 * (G / U) * ((G * F) / U ** 2) ** -0.33, (0.855 * G) / U), windH = Math.min(0.0016 * Math.sqrt(F / G) * U, 0.21 * U * U / G);
+    const w0 = (2 * Math.PI) / (s.period ?? 10);
+    // the first of them is the one that comes ashore: `surge` has it, bent by the bed
     const set: [number, number, number][] = [ // height share, frequency, direction
-      [s.swell * 0.62, 0.62, from], [s.swell * 0.42, 0.74, from + 0.16], [s.swell * 0.36, 0.55, from - 0.13], [s.swell * 0.22, 0.95, from - 0.3],
+      [s.swell * 0.36, w0 * 1.17, from + 0.16], [s.swell * 0.30, w0 * 0.87, from - 0.13], [s.swell * 0.22, w0 * 1.5, from - 0.3],
       [windH * 0.6, wp, wind], [windH * 0.45, wp * 1.22, wind + 0.42], [windH * 0.4, wp * 1.45, wind - 0.38],
     ];
     set.forEach(([H, w, a], i) => {
@@ -180,14 +197,15 @@ export class Water {
     const at = Fn(() => {
       const p = positionGeometry.xz.add(this.centre).toVar(), y = float(lvl).sub(dot(p, p).mul(FALL)).toVar(), move = vec2(0).toVar();
       if (waves) {
-        const far = length(positionGeometry.xz).toVar(), shore = this.shore(this.near(p).b).toVar(), calm = smoothstep(2, 45, shore).mul(0.9).add(0.1).toVar();
-        for (const s of this.swells) {
-          const k = length(s.k), ph = dot(s.k, p).sub(s.p), a = s.a.mul(calm).mul(oneMinus(smoothstep(1.2, 5, far.mul(k).mul(0.035)))).toVar();
+        const far = length(positionGeometry.xz).toVar(), m = this.swellAt(p).toVar(), calm = smoothstep(1, 11, m.y).mul(m.z).toVar();
+        this.swells.forEach((s, i) => {
+          const k = length(s.k), ph = dot(s.k, p).sub(s.p), a = s.a.mul(i < 3 ? calm : smoothstep(0.5, 4, m.y)).mul(oneMinus(smoothstep(1.2, 5, far.mul(k).mul(0.035)))).toVar();
           y.addAssign(sin(ph).mul(a));
           move.addAssign(s.k.div(max(k, 1e-5)).mul(cos(ph)).mul(a).mul(0.8));
-        }
-        const b = this.surf(p, shore).toVar();
-        y.addAssign(b.x.mul(oneMinus(smoothstep(60, 260, far))));
+        });
+        const b = this.surge(p, m, far.mul(0.05)).toVar();
+        y.addAssign(b.x.mul(oneMinus(smoothstep(500, 1300, far))));
+        y.addAssign(this.sheet(p, m, far).z);
       }
       return vec3(p.x.add(move.x), y, p.y.add(move.y));
     })();
@@ -198,21 +216,79 @@ export class Water {
     return b.mul(b).mul((this.doc.water as WaterDoc).reach);
   }
 
-  /** The surf `d` metres out: x how high the water stands, y how white it is. Waves come in sets, never quite straight. */
-  private surf(p: N, d: N): N {
-    const H = Math.min(1.6, 0.25 + ((this.doc.water as WaterDoc).sea?.swell ?? 0.4) * 1.1);
+  /** The swell at p: x how many waves out in time (each crest passes when the beat reaches it), y depth, z how much of the open sea's swell gets here, w 1 sand to 0 rock. */
+  private swellAt(p: N): N {
+    const d = (this.doc.water as WaterDoc).sea!, w0 = (2 * Math.PI) / (d.period ?? 10), from = ((d.toward - 90) * Math.PI) / 180, k = (w0 * w0) / G / (2 * Math.PI);
     return Fn(() => {
-      const wob = texture(noiseTexture(), p.div(190)).level(0).r.sub(0.5).mul(1.6).add(texture(noiseTexture(), p.div(47)).level(0).r.sub(0.5).mul(0.35));
-      const T = 8.2, q = d.div(d.mul(0.055).add(9)).add(wob).add(time.div(T)).toVar(), f = fract(q).toVar(), id = floor(q);
-      const big = fract(sin(id.mul(91.7)).mul(437.5)).mul(0.7).add(0.45).mul(texture(noiseTexture(), p.div(120).add(id.mul(0.37))).level(0).r.add(0.45)).toVar();
-      const zone = smoothstep(0.5, 6, d).mul(oneMinus(smoothstep(H * 20, H * 42, d))).toVar();
-      // f runs 0 at the crest to 1 just ahead of the next one: steep toward the shore, long behind
-      const back = exp(f.mul(-5.5)), face = smoothstep(0.90, 1, f);
-      const crest = max(back, face).mul(big).mul(zone);
-      const wash = sin(time.mul(6.2832 / T).add(wob.mul(6.2832)).add(d.mul(-0.22))).mul(0.5).add(0.5).mul(exp(d.div(-5))).mul(0.32 * H);
-      const broke = oneMinus(smoothstep(H * 13, H * 26, d)).toVar();
-      const white = max(exp(f.mul(-3.2)).mul(big).mul(1.5), face.mul(1.2)).mul(broke).mul(smoothstep(0.15, 1.2, d)).add(exp(d.div(-2.2)).mul(0.55)).add(face.mul(big).mul(zone).mul(0.5));
-      return vec2(crest.mul(H * 0.62).add(wash), clamp(white, 0, 1.4));
+      const open = p.x.mul(Math.cos(from) * k).add(p.y.mul(Math.sin(from) * k));
+      const out = vec4(open, 60, 1, 0).toVar(), found = float(0).toVar();
+      if (!this.surfs.length) { // a world built before the swell was: count waves in from the shore
+        const s = this.shore(this.near(p).b).toVar();
+        out.assign(vec4(s.div(s.mul(0.055).add(9)).negate(), pow(s, 0.72).mul(0.35).sub(0.05), 1, 0.5));
+      }
+      for (const m of this.surfs) {
+        if (!m) continue;
+        const u = p.sub(vec2(m.cx - m.half, m.cz - m.half)).div(m.half * 2);
+        If(found.lessThan(0.5).and(max(abs(u.x.sub(0.5)), abs(u.y.sub(0.5))).lessThan(0.5 - 1.5 / m.t.image.width)), () => {
+          found.assign(1);
+          out.assign(texture(m.t, u).level(0));
+          out.x.addAssign(m.waves);
+        });
+      }
+      return out;
+    })();
+  }
+
+  /** How big the wave numbered `id` is here, against the usual: they come in sets, and no crest is even along its length. */
+  private size(p: N, id: N): N {
+    const n = texture(noiseTexture(), p.div(230).add(vec2(id.mul(0.377), id.mul(0.219)))).level(0).r;
+    return fract(sin(id.mul(12.9898)).mul(437.585)).mul(0.5).add(0.55).mul(n.mul(1.1).add(0.42));
+  }
+
+  /** The swell coming in. x how high it stands, y how white, z rise a beat, w how nearly it breaks. `blur` is what a pixel or a triangle spans, metres.
+   *  It grows as the bed comes up (Green's law), leans forward, breaks where it is higher than 0.78 of the depth, and goes on as a bore. */
+  private surge(p: N, m: N, blur: N): N {
+    const d = (this.doc.water as WaterDoc).sea!, T = d.period ?? 10, H0 = d.swell * 0.8;
+    return Fn(() => {
+      const deep = max(m.y, 0).toVar(), t = this.beat.sub(m.x).add(texture(noiseTexture(), p.div(83)).level(0).r.sub(0.5).mul(0.13).mul(oneMinus(smoothstep(2, 9, deep)))).toVar(), id = floor(t.add(0.5)).toVar(), u = t.sub(id).toVar(); // u: 0 at the crest, less before it comes
+      const big = this.size(p, id).mul(m.z).mul(H0).mul(pow(float(12).div(max(deep, 0.6)), 0.25).clamp(0.92, 1.7)).toVar(), room = deep.add(0.06).mul(0.78).toVar();
+      const near = big.div(room).toVar(), lean = smoothstep(0.3, 1.05, near).toVar(), broke = smoothstep(0.95, 1.3, near).toVar();
+      const H = min(big, room.mul(mix(float(1), float(0.72), broke))).toVar(), span = blur.div(sqrt(deep.add(0.4).min(16).mul(G)).mul(T)).toVar();
+      const ahead = mix(float(0.27), float(0.026), lean).max(span), behind = mix(float(0.27), float(0.13), lean).max(span);
+      const hump = (q: N) => { const w = select(q.lessThan(0), ahead, behind), z = q.div(w); return exp(z.mul(z).mul(-0.75)); };
+      const flat = ahead.add(behind).mul(1.02), h = hump(u).toVar(), rise = hump(u.add(0.004)).sub(hump(u.sub(0.004))).div(0.008);
+      const fade = smoothstep(0, 0.25, deep);
+      // white on the falling face, then left behind to thin out
+      const after = max(u, 0).mul(T), roller = smoothstep(ahead.mul(-1.5), ahead.mul(-0.5), u).mul(exp(after.mul(-0.55)));
+      const old = u.add(1).mul(T).mul(-0.17).exp().mul(0.55); // the wave before's
+      const white = broke.mul(max(roller.mul(1.25), max(exp(after.mul(-0.27)).mul(0.72).mul(step(0, u)), old))).add(smoothstep(0.8, 1, near).mul(smoothstep(0.93, 1, h)).mul(0.5));
+      return vec4(h.sub(flat).mul(H).mul(fade), white.mul(smoothstep(0, 0.12, big)), rise.mul(H).mul(fade), near);
+    })();
+  }
+
+  /** The last of each wave, up the sand and back. x how thick the water is over the ground, y how white, z what it adds to the surface's height, w how wet the sand is where it has gone. */
+  private sheet(p: N, m: N, dist: N): N {
+    const d = (this.doc.water as WaterDoc).sea!, R = Math.min(1.15, 0.05 + d.swell * 0.62);
+    return Fn(() => {
+      const out = vec4(1, 0, 0, 0).toVar();
+      If(m.y.lessThan(2.2), () => {
+        const g = m.y.negate().toVar(), t = this.beat.sub(m.x).toVar(), id = floor(t).toVar(), f = t.sub(id).toVar(), q = min(f.div(0.9), 1).toVar();
+        const fine = texture(noiseTexture(), p.div(31).add(id.mul(0.13))).level(0).r.sub(0.5).mul(0.34).add(texture(noiseTexture(), p.div(7.3).sub(id.mul(0.21))).level(0).r.sub(0.5).mul(0.07)).toVar();
+        const up = (i: N) => { const h = this.size(p, i).add(0.25).mul(m.z).mul(m.w.mul(0.75).add(0.25)).mul(R).mul(fine.add(1)); return h.div(h.mul(0.2).add(1)); }; // where that wave got to
+        const Z = up(id).toVar(), z = Z.mul(q.mul(oneMinus(q)).mul(4)).toVar(), thick = max(z.sub(g), 0).toVar();
+        const wash = z.mul(exp(min(g, 0).mul(1.7))), onto = smoothstep(-0.12, 0.3, g);
+        const film = thick.mul(mix(float(1), float(0.42), onto)).toVar();
+        // sand the water has left: from this wave if it has turned, and from the one before
+        const line = max(select(q.greaterThan(0.5), Z, z), up(id.sub(1)).sub(f.mul(0.1))), wet = smoothstep(0, 0.09, line.sub(g)).mul(smoothstep(-0.05, 0.01, g)).mul(m.w);
+        // the skin lies on the sand all the way up, or its triangles would show where it ends; a pixel with nothing on it shows the sand
+        const lift = select(g.lessThan(-0.02), wash, g.add(film).add(0.01)).add(select(g.greaterThan(-0.02), dist.mul(0.0011), 0));
+        const rush = oneMinus(smoothstep(0.35, 0.62, q)), edge = oneMinus(smoothstep(0.02, 0.13, thick)).mul(smoothstep(0.0, 0.012, thick));
+        const lace = edge.mul(rush.mul(0.55).add(0.3)).add(rush.mul(0.22)).add(oneMinus(q).mul(0.3)).mul(smoothstep(0.0, 0.1, Z));
+        // on rock it does not run up; it breaks over the edge
+        const splash = oneMinus(m.w).mul(exp(m.y.max(0).mul(-0.6))).mul(1.25).mul(exp(f.mul(-5)).add(0.22)).mul(smoothstep(0.1, 0.5, Z.mul(2.6))).mul(fine.mul(2).add(0.9));
+        out.assign(vec4(select(g.greaterThan(-0.05), film, 1), max(lace.mul(m.w).mul(smoothstep(-0.5, -0.1, g)), splash), lift, wet));
+      });
+      return out;
     })();
   }
 
@@ -221,60 +297,66 @@ export class Water {
   /** The sky toward d, blurred as a rough surface blurs it. */
   private skyIn(d: N, rough: N): N {
     const u = atan(d.z, d.x).div(Math.PI * 2), v = sqrt(clamp(d.y, 0, 1).asin().div(Math.PI / 2));
-    return texture(this.mirror.texture, vec2(fract(u.add(1)), clamp(v, 0.01, 0.99)).flipY()).level(rough.mul(5)).rgb;
+    const land = texture(this.far.texture, vec2(fract(u.add(1)), clamp(v, 0.008, 0.99))).level(rough.mul(4)).toVar();
+    return texture(this.mirror.texture, vec2(fract(u.add(1)), clamp(v, 0.01, 0.99)).flipY()).level(rough.mul(5)).rgb.mul(oneMinus(land.a)).add(land.rgb);
+  }
+
+  /** Is there far land about as high as d looks, or a little under? */
+  private landAt(d: N, less = 0.07): N {
+    return texture(this.far.texture, vec2(fract(atan(d.z, d.x).div(Math.PI * 2).add(1)), sqrt(max(d.y.sub(less), 0).div(Math.PI / 2)).max(0.008))).level(0).a;
   }
 
   private viewZ(at: N): N {
     return metres(this.depth.sample(at).r, cameraNear, cameraFar, this.reversed);
   }
 
-  /** March from p (view space) along r until something stands in the way. xy: where on screen, z: how sure. */
-  private march(p: N, r: N, tilt: N): N {
-    const STEPS = 26;
+  /** March from p (view space) along r, in even steps over the screen, until something stands in the way. xy: where on screen, z: how sure. */
+  private march(p: N, r: N): N {
+    const STEPS = 16;
     return Fn(() => {
-      const out = vec3(0).toVar(), t = float(0).toVar(), last = float(0).toVar();
-      const far = min(p.z.negate().mul(9).add(60), float(5000)).toVar(), j = interleavedGradientNoise(screenCoordinate.xy).toVar();
-      const seen = (s: N) => {
-        const q = p.add(r.mul(s)).toVar(), c = cameraProjectionMatrix.mul(vec4(q, 1)).toVar();
-        const at = vec2(c.x.div(c.w).mul(0.5).add(0.5), float(0.5).sub(c.y.div(c.w).mul(0.5))).toVar();
-        return { q, at };
-      };
+      const out = vec3(0).toVar(), j = interleavedGradientNoise(screenCoordinate.xy).toVar();
+      // as far as the ray stays before the eye
+      const len = select(r.z.greaterThan(0), min(p.z.add(0.4).negate().div(max(r.z, 1e-5)), float(9000)), float(9000)).toVar();
+      const a = cameraProjectionMatrix.mul(vec4(p, 1)).toVar(), b = cameraProjectionMatrix.mul(vec4(p.add(r.mul(len)), 1)).toVar();
+      const ka = float(1).div(a.w).toVar(), kb = float(1).div(b.w).toVar(), sa = a.xy.mul(ka).toVar(), sb = b.xy.mul(kb).toVar(), run = sb.sub(sa).toVar();
+      // and stop at the edge of the picture
+      const room = select(run.greaterThan(0), vec2(1).sub(sa), sa.add(1)).div(max(abs(run), vec2(1e-5))), s1 = min(min(room.x, room.y), 1).toVar();
+      const za = p.z.negate().mul(ka).toVar(), zb = p.z.add(r.z.mul(len)).negate().mul(kb).toVar();
+      const seen = (s: N) => { const c = sa.add(run.mul(s)).toVar(); return { at: vec2(c.x.mul(0.5).add(0.5), float(0.5).sub(c.y.mul(0.5))), z: mix(za, zb, s).div(mix(ka, kb, s)) }; };
+      const last = float(0).toVar();
       Loop({ start: int(0), end: int(STEPS), type: 'int' }, ({ i }: N) => {
-        const f = float(i).add(j).add(0.35).div(STEPS);
-        t.assign(far.mul(f.mul(f).mul(f).mul(0.985).add(f.mul(0.015))));
-        const { q, at } = seen(t);
-        If(q.z.greaterThan(-0.2).or(at.x.lessThan(0)).or(at.x.greaterThan(1)).or(at.y.lessThan(0)).or(at.y.greaterThan(1)), () => { Break(); });
-        const gap = q.z.negate().sub(this.viewZ(at)).toVar();
-        If(gap.greaterThan(0), () => {
+        const f = float(i).add(j).add(0.2).div(STEPS), s = f.mul(f.mul(0.6).add(0.4)).mul(s1).toVar(), q = seen(s);
+        If(q.z.greaterThan(this.viewZ(q.at)), () => {
           // close in on where the ray went behind it
-          const a = last.toVar(), b = t.toVar();
-          for (let k = 0; k < 5; k++) {
-            const m = a.add(b).mul(0.5).toVar(), s = seen(m);
-            const over = step(this.viewZ(s.at), s.q.z.negate());
-            b.assign(mix(b, m, over));
-            a.assign(mix(m, a, over));
+          const lo = last.toVar(), hi = s.toVar();
+          for (let k = 0; k < 4; k++) {
+            const m = lo.add(hi).mul(0.5).toVar(), n = seen(m), over = step(this.viewZ(n.at), n.z);
+            hi.assign(mix(hi, m, over));
+            lo.assign(mix(m, lo, over));
           }
-          const s = seen(b), z = this.viewZ(s.at), g2 = s.q.z.negate().sub(z).toVar();
-          const thick = b.sub(last).mul(0.12).add(z.mul(0.02)).add(0.4);
-          If(g2.lessThan(thick), () => {
-            const e = smoothstep(0, 0.07, s.at.x).mul(smoothstep(1, 0.93, s.at.x)).mul(smoothstep(0, 0.09, s.at.y));
-            out.assign(vec3(s.at, e));
+          const e = seen(hi), z = this.viewZ(e.at).toVar(), was = seen(lo).z;
+          If(e.z.sub(z).lessThan(z.mul(0.02).add(0.4).add(e.z.sub(was))), () => {
+            out.assign(vec3(e.at, smoothstep(0, 0.07, e.at.x).mul(smoothstep(1, 0.93, e.at.x)).mul(smoothstep(0, 0.09, e.at.y))));
             Break();
           });
         });
-        last.assign(t);
+        last.assign(s);
       });
-      void tilt;
       return out;
     })();
   }
 
-  /** Slope (xy) and the spread of slopes a pixel cannot show (z), from one tile laid `size` metres across and turned. */
-  private chop(p: N, size: number, turn: number, drift: N, amp: N): N {
-    const c = Math.cos(turn), s = Math.sin(turn);
-    const q = p.sub(drift), t = texture(this.ripple, vec2(q.x.mul(c).add(q.y.mul(s)), q.y.mul(c).sub(q.x.mul(s))).div(size)).toVar();
-    const m = vec2(t.x.mul(c).sub(t.y.mul(s)), t.x.mul(s).add(t.y.mul(c)));
-    return vec3(m.mul(amp), max(t.z.sub(dot(t.xy, t.xy)), 0).mul(amp).mul(amp));
+  /** Slope (xy), the spread of slopes a pixel cannot show (z) and the height (w, in tiles), from one tile laid `size` metres across and turned. A tile
+   *  too small to be seen in a pixel is not read: its slopes are all spread. */
+  private chop(p: N, size: number, turn: number, drift: N, amp: N, g?: { x: N; y: N; w: N }): N {
+    const c = Math.cos(turn), s = Math.sin(turn), rot = (q: N) => vec2(q.x.mul(c).add(q.y.mul(s)), q.y.mul(c).sub(q.x.mul(s))).div(size);
+    const read = (t: N) => vec4(vec2(t.x.mul(c).sub(t.y.mul(s)), t.x.mul(s).add(t.y.mul(c))).mul(amp), max(t.z.sub(dot(t.xy, t.xy)), 0).mul(amp).mul(amp), t.a);
+    if (!g) return read(texture(this.ripple, rot(p.sub(drift))).toVar());
+    return Fn(() => {
+      const out = vec4(0, 0, amp.mul(amp), 0).toVar();
+      If(g.w.lessThan(size * 0.16), () => { out.assign(read(texture(this.ripple, rot(p.sub(drift))).grad(rot(g.x), rot(g.y)).toVar())); });
+      return out;
+    })();
   }
 
   private material(K: Kind): THREE.NodeMaterial {
@@ -289,15 +371,15 @@ export class Water {
       const U = length(this.wind).toVar(), W = this.wind.div(max(U, 0.01)).toVar();
 
       // ---- the surface's shape
-      const slope = vec2(0).toVar(), rough = float(0).toVar(), white = float(0).toVar(), lift = float(0).toVar();
-      const put = (c: N) => { const v = c.toVar(); slope.addAssign(v.xy); rough.addAssign(v.z); };
-      const wide = texture(noiseTexture(), P.xz.div(310).add(W.mul(time).mul(0.002))).r.toVar(), gust = wide.mul(1.1).add(0.45).toVar();
+      const slope = vec2(0).toVar(), rough = float(0).toVar(), white = float(0).toVar(), lift = float(0).toVar(), over = float(1).toVar(), wetSand = float(0).toVar(), froth = float(0.8).toVar();
+      const put = (c: N) => { const v = c.toVar(); slope.addAssign(v.xy); rough.addAssign(v.z); return v; };
+      const broad = texture(noiseTexture(), P.xz.div(310).add(W.mul(this.clock).mul(0.002))).toVar(), wide = broad.r, bend = broad.rg.sub(0.5).mul(26).toVar(), /* no tile lies quite straight, so none can be counted */ gust = wide.mul(K.sea ? 1.1 : 0.7).add(K.sea ? 0.45 : 0.65).toVar();
       const wa = (this.sky.wind.value as THREE.Vector2), dir = Math.atan2(wa.y, wa.x);
       if (!K.sea) {
         // running water carries its ripples; two copies take turns so none is stretched for long
         const flow = here.xy.sub(0.502).mul(255 / 31).mul(K.runs).toVar(), v = length(flow).toVar(), rapid = here.a.mul(K.runs).toVar();
-        const T = 2.6, ph = time.div(T).add(texture(noiseTexture(), P.xz.div(61)).a.mul(0.15)).toVar(), f0 = fract(ph).toVar(), f1 = fract(ph.add(0.5)).toVar(), k0 = abs(f0.mul(2).sub(1)).toVar();
-        const boil = texture(noiseTexture(), P.xz.sub(flow.mul(time).mul(0.35)).div(17)).r.toVar();
+        const T = 2.6, ph = this.clock.div(T).add(texture(noiseTexture(), P.xz.div(61)).a.mul(0.15)).toVar(), f0 = fract(ph).toVar(), f1 = fract(ph.add(0.5)).toVar(), k0 = abs(f0.mul(2).sub(1)).toVar();
+        const boil = texture(noiseTexture(), P.xz.sub(flow.mul(this.clock).mul(0.35)).div(17)).r.toVar();
         const quick = v.mul(0.036).add(0.012).add(rapid.mul(0.16)).mul(boil.mul(1.5).add(0.25)).mul(smoothstep(0.1, 2.5, shore).mul(0.7).add(0.3)).mul(K.runs).toVar();
         for (const [f, w, o] of [[f0, oneMinus(k0), 0], [f1, k0, 7.3]] as [N, N, number][]) {
           const d = flow.mul(f.sub(0.5)).mul(T).add(o);
@@ -306,42 +388,62 @@ export class Water {
         // still water takes what the wind gives it over its own length
         const F = max(K.fetch, 0.02), blow = clamp(F.mul(3), 0, 1).sqrt().mul(oneMinus(K.runs).mul(0.85).add(0.15)).mul(smoothstep(0.2, 9, shore).mul(0.75).add(0.25)).mul(gust).toVar();
         const s = sqrt(U.mul(0.0021).add(0.0004)).mul(blow).toVar();
-        put(this.chop(P.xz, 9.7, dir + 0.2, W.mul(time).mul(1.25), s.mul(clamp(F.mul(0.8), 0, 0.8))));
-        put(this.chop(P.xz, 3.1, dir - 0.35, W.mul(time).mul(0.71), s.mul(0.8)));
-        put(this.chop(P.xz, 1.07, dir + 0.55, W.mul(time).mul(0.42), s.mul(0.85)));
+        put(this.chop(P.xz.add(bend), 9.7, dir + 0.2, W.mul(this.clock).mul(1.25), s.mul(clamp(F.mul(0.8), 0, 0.8))));
+        put(this.chop(P.xz.sub(bend.mul(0.6)), 3.1, dir - 0.35, W.mul(this.clock).mul(0.71), s.mul(0.8)));
+        put(this.chop(P.xz, 1.07, dir + 0.55, W.mul(this.clock).mul(0.42), s.mul(0.85)));
         const run = texture(this.lace, P.xz.sub(flow.mul(f0.sub(0.5)).mul(T)).div(3.7)).toVar(), run1 = texture(this.lace, P.xz.sub(flow.mul(f1.sub(0.5)).mul(T)).div(3.7).add(0.4)).toVar();
         const L = mix(run, run1, k0).toVar();
         white.assign(smoothstep(0.25, 0.95, rapid.mul(1.5).mul(boil.add(0.45)).add(L.g.mul(0.35)).sub(0.12)).mul(rapid.greaterThan(0.02).select(1, 0)));
       } else {
-        for (const w of this.swells) {
-          const k = length(w.k), ph = dot(w.k, P.xz).sub(w.p), a = w.a.mul(smoothstep(2, 45, shore).mul(0.9).add(0.1)), gone = smoothstep(0.25, 1.1, dist.mul(k).mul(0.0022).div(max(V.y, 0.02)));
+        const m = this.swellAt(P.xz).toVar(), gx = dFdx(P.xz).toVar(), gy = dFdy(P.xz).toVar(), px = { x: gx.mul(1.7), y: gy.mul(1.7), w: min(length(gx), length(gy)) }; // a little soft: what flickers from pixel to pixel is roughness
+        const wide1 = max(length(gx), length(gy)).toVar(), calm = smoothstep(1, 11, m.y).mul(m.z).toVar();
+        this.swells.forEach((w, i) => {
+          const k = length(w.k), ph = dot(w.k, P.xz).sub(w.p), a = w.a.mul(i < 3 ? calm : smoothstep(0.5, 4, m.y)), gone = smoothstep(0.35, 1.6, wide1.mul(k));
           slope.addAssign(w.k.mul(cos(ph)).mul(a).mul(oneMinus(gone)));
           rough.addAssign(a.mul(k).pow(2).mul(0.5).mul(gone));
-        }
-        const s = sqrt(U.mul(0.0016).add(0.0006)).mul(gust.mul(0.6).add(0.5)).mul(smoothstep(0, 14, shore).mul(0.6).add(0.4)).toVar();
-        put(this.chop(P.xz, 83, dir + 0.1, W.mul(time).mul(3.6), s.mul(0.72)));
-        put(this.chop(P.xz, 29, dir - 0.45, W.mul(time).mul(2.1), s.mul(0.85)));
-        put(this.chop(P.xz, 10.3, dir + 0.5, W.mul(time).mul(1.27), s));
-        put(this.chop(P.xz, 3.7, dir - 0.2, W.mul(time).mul(0.76), s));
-        put(this.chop(P.xz, 1.23, dir + 0.8, W.mul(time).mul(0.45), s.mul(0.9)));
-        const b = this.surf(P.xz, shore).toVar(), e = 0.7;
-        const near = oneMinus(smoothstep(160, 420, dist)).toVar();
-        If(shore.lessThan(75).and(near.greaterThan(0)), () => {
-          const bx = this.surf(P.xz.add(vec2(e, 0)), this.shore(this.near(P.xz.add(vec2(e, 0))).b)).x, bz = this.surf(P.xz.add(vec2(0, e)), this.shore(this.near(P.xz.add(vec2(0, e))).b)).x;
-          slope.addAssign(vec2(bx.sub(b.x), bz.sub(b.x)).div(e).clamp(-0.9, 0.9).mul(near));
         });
-        lift.assign(b.x);
-        // foam: sheets where a wave breaks, thinning to lace, and scattered caps where the wind is up
-        const l0 = texture(this.lace, P.xz.div(9.1).add(vec2(sin(time.mul(0.11)), time.mul(0.02)).mul(0.04))).toVar(), l1 = texture(this.lace, P.xz.div(2.7)).g;
-        const lace = max(l0.g, l1.mul(0.8)).toVar(), cap = smoothstep(0.93, 1.12, texture(this.lace, vec2(dot(P.xz, vec2(W.y, W.x.negate())).mul(0.35), dot(P.xz, W).sub(time.mul(3.1))).div(41)).b.mul(0.62).add(texture(this.lace, P.xz.sub(W.mul(time).mul(1.7)).div(13)).b.mul(0.38)).add(smoothstep(5, 16, U).mul(0.42)).add(wide.sub(0.5).mul(0.3))).mul(smoothstep(5, 9, U)).mul(0.75);
-        const w = b.y.add(cap.mul(lace)).toVar();
-        white.assign(smoothstep(0.0, 0.42, w.sub(oneMinus(lace).mul(0.95)).add(w.mul(w).mul(0.35))));
+        const shy = smoothstep(-0.05, 2.5, m.y), s = sqrt(U.mul(0.0016).add(0.0006)).mul(gust.mul(0.6).add(0.5)).mul(shy.mul(0.7).add(0.3)).toVar();
+        const h0 = put(this.chop(P.xz.add(bend), 83, dir + 0.1, W.mul(this.clock).mul(3.6), s.mul(0.72).mul(shy), px));
+        const h1 = put(this.chop(P.xz.add(bend), 29, dir - 0.45, W.mul(this.clock).mul(2.1), s.mul(0.85).mul(shy), px));
+        put(this.chop(P.xz.sub(bend.mul(0.8)), 10.3, dir + 0.5, W.mul(this.clock).mul(1.27), s, px));
+        put(this.chop(P.xz.add(bend.yx.mul(0.5)), 3.7, dir - 0.2, W.mul(this.clock).mul(0.76), s, px));
+        put(this.chop(P.xz, 1.23, dir + 0.8, W.mul(this.clock).mul(0.45), s.mul(0.9), px));
+        rough.addAssign(0.0016);
+        const b = this.surge(P.xz, m, wide1).toVar(), e = 2;
+        // the waves' own slope: how fast it rises, times how the crests lie
+        If(b.z.abs().greaterThan(0.002), () => {
+          const way = vec2(this.swellAt(P.xz.add(vec2(e, 0))).x.sub(m.x), this.swellAt(P.xz.add(vec2(0, e))).x.sub(m.x)).div(-e).clamp(-0.2, 0.2).toVar();
+          slope.addAssign(way.mul(b.z).clamp(-1.1, 1.1));
+        });
+        lift.assign(b.x.max(0));
+        const film = this.sheet(P.xz, m, dist).toVar();
+        over.assign(film.x);
+        wetSand.assign(film.w);
+        // foam: sheets where a wave breaks, thinning to lace as it ages, and scattered caps where the wind is up
+        // caps sit on the crests that stand highest, as many as the wind makes (Monahan and O'Muircheartaigh: 3.84e-6 U^3.41 of the sea)
+        const crest = h0.w.mul(CREST * 0.62).add(h1.w.mul(CREST * 0.78)).add(wide.sub(0.5)), need = float(2.25).sub(U.div(11).log().mul(1.3)), seen1 = oneMinus(smoothstep(1.5, 6, wide1));
+        const cap = smoothstep(need.sub(0.35), need.add(0.75), crest).mul(0.85).mul(seen1).mul(shy).mul(step(3.5, U));
+
+        const w = max(b.y, film.y).add(cap).toVar();
+        froth.assign(0.7);
+        If(w.greaterThan(0.02), () => {
+          const sway = slope.mul(1.4), grain = (size: number, o: N) => texture(this.lace, P.xz.add(sway).div(size).add(o)).grad(gx.div(size), gy.div(size));
+          const n = texture(noiseTexture(), P.xz.div(13).add(this.clock.mul(0.006))).level(0).toVar();
+          const l0 = grain(7.7, n.rg.mul(0.16)).toVar(), l1 = grain(2.3, n.gr.mul(0.22)).toVar();
+          const net = l0.g.mul(0.62).add(l1.g.mul(0.42)).add(n.b.sub(0.5).mul(0.35)).toVar(), soft = smoothstep(0.12, 1.1, wide1).toVar();
+          // how much is white here: a cut through the net, or far off just its share
+          const cut = oneMinus(w.min(1.1)), sharp = smoothstep(cut.sub(0.13), cut.add(0.17), net), share = w.mul(w).mul(0.95);
+          white.assign(mix(sharp, share, soft).mul(smoothstep(0.02, 0.16, w)));
+          froth.assign(l1.g.mul(0.34).add(l0.g.mul(0.22)).add(l1.a.mul(0.14)).add(0.42).add(smoothstep(0.7, 1.3, w).mul(0.12)).min(1));
+        });
       }
+      if (K.sea) white.addAssign(pow(U, 3.41).mul(3.84e-6).mul(0.8).mul(smoothstep(1.5, 6, length(dFdx(P.xz)).max(length(dFdy(P.xz))))));
       white.assign(white.clamp(0, 1));
 
       // ---- what lies under: how much water is looked through, first straight, then where the light really comes from
       const straight = this.viewZ(screenUV).sub(zW).max(0).mul(dist.div(zW)).mul(V.y.abs()).toVar();
-      const cover = smoothstep(0.0, 0.07, straight).toVar();
+      if (K.sea) straight.assign(min(straight, over.lessThan(1).select(over, 1e6)));
+      const cover = smoothstep(0.0, K.sea ? 0.045 : 0.07, straight).toVar();
       slope.mulAssign(cover.mul(0.85).add(0.15));
       const Nn = normalize(vec3(slope.x.negate(), 1, slope.y.negate())).toVar(), nView = cameraViewMatrix.mul(vec4(Nn.sub(vec3(0, 1, 0)), 0)).xy;
       const bent = screenUV.add(nView.mul(vec2(1, -1)).mul(clamp(straight, 0, 2.5)).mul(0.22).div(max(zW, 1).mul(0.6).add(0.6))).clamp(0.001, 0.999).toVar();
@@ -352,8 +454,12 @@ export class Water {
       const path = min(deep, float(400)).toVar(), T = exp(K.takes.negate().mul(path.div(down).add(path.div(sunDown).mul(0.75)))).toVar();
       const bed = this.frame.sample(bent).rgb.toVar();
       // light gathered by the ripples plays on a shallow bed
-      const net = texture(this.lace, P.xz.sub(V.xz.mul(deep.mul(0.7))).div(2.9).add(time.mul(0.021))).r.min(texture(this.lace, P.xz.sub(V.xz.mul(deep.mul(0.7))).div(-3.7).add(time.mul(0.017))).r);
-      bed.mulAssign(mix(float(1), net.mul(1.25).add(0.35), smoothstep(0.08, 0.5, deep).mul(exp(deep.mul(-0.55))).mul(oneMinus(smoothstep(20, 70, dist))).mul(smoothstep(0.02, 0.25, sky.sunDir.y)).mul(0.8)));
+      const near = oneMinus(smoothstep(20, 70, dist)).toVar(), cg = { x: dFdx(P.xz).toVar(), y: dFdy(P.xz).toVar() };
+      If(near.greaterThan(0).and(deep.lessThan(7)), () => {
+      const play = (by: number, k: number) => texture(this.lace, P.xz.sub(V.xz.mul(deep.mul(0.7))).div(by).add(this.clock.mul(k))).grad(cg.x.div(by), cg.y.div(by)).r;
+      const net = play(2.9, 0.021).min(play(-3.7, 0.017));
+      bed.mulAssign(mix(float(1), net.mul(1.25).add(0.35), smoothstep(0.08, 0.5, deep).mul(exp(deep.mul(-0.55))).mul(near).mul(smoothstep(0.02, 0.25, sky.sunDir.y)).mul(0.8)));
+      });
       const day = sky.key.mul(max(sky.sunDir.y, 0)).add(sky.clear(vec3(0.01, 1, 0)).mul(2.2)).div(Math.PI).toVar();
       // a wave with the light behind it glows
       const through = K.sea ? max(lift, 0).mul(pow(clamp(dot(V, sky.sunDir.negate()), 0, 1), 3)).mul(0.5) : float(0);
@@ -361,27 +467,43 @@ export class Water {
       const under = bed.mul(T).add(body).toVar();
 
       // ---- what it mirrors
-      const sigma = sqrt(rough.add(1e-5)).toVar(), c = clamp(dot(Nn, V), 0.0, 1).toVar();
+      const sigma = sqrt(rough.add(1e-5)).toVar(), face = dot(Nn, V), c = sqrt(face.mul(face).add(0.0012)).min(1).toVar(); // a side turned away is hidden by one that is not
       const F = float(0.02).add(pow(oneMinus(c), exp(sigma.mul(-2.69)).mul(5)).mul(0.98).div(sigma.pow(1.5).mul(22.7).add(1))).toVar();
-      // seen low, the faces turned to the eye are the ones that show
-      const lean = normalize(Nn.add(vec3(V.x, 0, V.z).mul(sigma).mul(oneMinus(V.y)).mul(0.9))).toVar();
-      const R = reflect(V.negate(), lean).toVar();
-      R.y.assign(max(R.y, 0.004));
+      // seen low, the faces turned to the eye are the ones that show, by as much as their slopes spread (Cox and Munk's weight)
+      const flatV = length(V.xz).toVar(), tip = min(rough.mul(0.5).mul(flatV).div(max(V.y, 0.01)), sigma.mul(0.8)).toVar();
+      const lean = normalize(vec3(slope.x.negate(), 1, slope.y.negate()).add(vec3(V.x, 0, V.z).div(max(flatV, 1e-3)).mul(tip))).toVar();
+      const R = reflect(V.negate(), lean).toVar(), ease = sigma.mul(0.45).add(0.002);
+      // what would look down meets another wave, which looks up again
+      R.y.assign(sqrt(R.y.mul(R.y).add(ease.mul(ease))));
       R.assign(normalize(R));
-      const seen = this.skyIn(R, clamp(sigma.mul(2.4), 0, 0.8)).toVar();
-      const hit = this.march(cameraViewMatrix.mul(vec4(P, 1)).xyz, cameraViewMatrix.mul(vec4(R, 0)).xyz, sigma).toVar();
-      seen.assign(mix(seen, this.frame.sample(hit.xy).rgb, hit.z));
+      const seen = this.skyIn(R, clamp(sigma.mul(2.4), 0, 0.8)).toVar(), hit = vec3(0).toVar();
+      // look along the frame only where there is a shore to find and enough of it would show
+      const about = (K.sea ? smoothstep(157, 120, shore).add(this.landAt(R)) : float(1)).toVar();
+      If(F.greaterThan(0.028).and(about.greaterThan(0.002)).and(white.lessThan(0.95)), () => {
+        hit.assign(this.march(cameraViewMatrix.mul(vec4(P, 1)).xyz, cameraViewMatrix.mul(vec4(R, 0)).xyz));
+        // far off a rough face mirrors a whole patch of hillside, which the panorama blurs and the frame does not
+        hit.z.mulAssign(smoothstep(0.028, 0.045, F).mul(about.min(1)).mul(oneMinus(smoothstep(0.04, 0.14, sigma).mul(smoothstep(200, 1200, dist)).mul(0.6))));
+        If(hit.z.greaterThan(0), () => { seen.assign(mix(seen, this.frame.sample(hit.xy).rgb, hit.z)); });
+      });
 
       // ---- the sun on it
       const H = normalize(V.add(sky.sunDir)), s2 = rough.mul(0.5).add(0.00006).toVar(), at = vec2(H.x, H.z).div(max(H.y, 0.05)).negate().sub(slope).toVar();
       const facing = exp(dot(at, at).div(s2.mul(-2))).div(s2.mul(Math.PI * 2));
       const fh = float(0.02).add(pow(oneMinus(clamp(dot(H, V), 0, 1)), 5).mul(0.98));
-      const glint = sky.key.mul(fh).mul(facing).div(max(V.y, sigma.mul(0.5).add(0.02)).mul(4).mul(pow(max(H.y, 0.3), 4))).mul(oneMinus(hit.z)).mul(step(0.0, sky.sunDir.y)).min(vec3(400));
+      // unless a hill, or what the mirror shows just there, stands before the sun
+      const clear = oneMinus(max(this.landAt(sky.sunDir, 0), hit.z.mul(smoothstep(0.94, 0.99, dot(R, sky.sunDir)))));
+      const glint = sky.key.mul(fh).mul(facing).div(max(V.y, sigma.mul(0.5).add(0.02)).mul(4).mul(pow(max(H.y, 0.3), 4))).mul(clear).mul(step(0.0, sky.sunDir.y)).min(vec3(400));
 
-      const foam = day.mul(0.78).toVar();
+      // foam is lit as the wave's own side is
+      const foam = sky.key.mul(max(dot(normalize(vec3(slope.x.mul(-0.7), 1, slope.y.mul(-0.7))), sky.sunDir), 0)).add(sky.clear(vec3(0.01, 1, 0)).mul(2.2)).div(Math.PI).mul(froth.mul(0.80)).toVar();
       const col = mix(under, seen, F).add(glint).toVar();
       col.assign(mix(col, foam, white));
-      return vec4(mix(this.frame.sample(screenUV).rgb, col, cover.max(white.mul(smoothstep(0, 0.02, straight)))), 1);
+      const bare = this.frame.sample(screenUV).rgb.toVar();
+      if (K.sea) { // sand a wave has left: darker, and still shining
+        const shine = float(0.02).add(pow(oneMinus(clamp(V.y, 0, 1)), 5).mul(0.6));
+        bare.assign(mix(bare, bare.mul(0.60).mul(oneMinus(shine)).add(this.skyIn(normalize(vec3(V.x.negate(), V.y.add(0.02), V.z.negate())), float(0.25)).mul(shine)), wetSand.mul(0.9)));
+      }
+      return vec4(mix(bare, col, cover.max(white.mul(smoothstep(0, 0.012, straight)))), 1);
     })();
     return m;
   }
@@ -394,12 +516,16 @@ export class Water {
     for (const m of this.meshes) m.mesh.material = plain ? m.plain : m.full;
     if (this.seaMesh) this.centre.value.set(camera.position.x, camera.position.z);
     if (plain) return;
-    const t = (performance.now() - this.clock0) / 1000;
-    for (const s of this.swells) s.p.value = (Water.clock() * s.w) % (Math.PI * 2);
+    const t = this.hold ?? performance.now() / 1000, now = performance.now() / 1000;
+    this.clock.value = t;
+    this.beat.value = (t / ((this.doc.water as WaterDoc).sea?.period ?? 10)) % 1024;
+    for (const s of this.swells) s.p.value = (t * s.w) % (Math.PI * 2);
     const sun = this.sky.sunDir.value as THREE.Vector3;
+    const table = this.sky['table'].image;
+    this.far.update(camera.position, this.level(camera.position), now, { key: this.sky.key.value as THREE.Vector3, dir: sun, ext: this.sky['ext'].value as THREE.Vector3, table: { data: table.data as unknown as Uint16Array, w: table.width, h: table.height } });
     // the mirrored sky is painted again when the sun has moved or the cloud has drifted
-    if (t - this.painted.t > 4 || sun.distanceToSquared(this.painted.sun) > 1e-6) {
-      this.painted.t = t;
+    if (now - this.painted.t > 4 || sun.distanceToSquared(this.painted.sun) > 1e-6) {
+      this.painted.t = now;
       this.painted.sun.copy(sun);
       const old = this.renderer.getRenderTarget(), tone = this.renderer.toneMapping, disc = this.sky.showDisc.value;
       this.sky.showDisc.value = 0;
@@ -412,17 +538,25 @@ export class Water {
     }
   }
 
-  /** Seconds, the same the shaders' own clock runs on. */
-  private static clock(): number {
-    return performance.now() / 1000;
+  /** How high the water nearest the eye stands. */
+  private level(eye: THREE.Vector3): number {
+    const s = this.shores, sea = (this.doc.water as WaterDoc).sea;
+    let best = 1e18, y = sea?.level ?? 0;
+    for (let i = 0; i < s.length; i += 3) {
+      if (s[i + 2] > eye.y) continue;
+      const d = (s[i] - eye.x) ** 2 + (s[i + 1] - eye.z) ** 2;
+      if (d < best) { best = d; y = s[i + 2]; }
+    }
+    return sea && best > 160000 ? sea.level : y;
   }
 }
 
 /** The sea's grid: rings about the eye, close together near it and reaching past the horizon. */
 function disc(): THREE.BufferGeometry {
-  const A = 192, R = 170, p: number[] = [0, 0, 0], idx: number[] = [];
+  const A = 256, NEAR = 250, R = 285, p: number[] = [0, 0, 0], idx: number[] = [];
   for (let r = 0; r < R; r++) {
-    const d = 0.4 * (130000 / 0.4) ** ((r / (R - 1)) ** 1.0);
+    // three in a hundred of the way out as far as a breaker can be made out, then as coarse as the horizon allows
+    const d = r < NEAR ? 0.5 * (900 / 0.5) ** (r / (NEAR - 1)) : 900 * (130000 / 900) ** ((r - NEAR + 1) / (R - NEAR));
     for (let a = 0; a < A; a++) p.push(Math.cos((a / A) * Math.PI * 2) * d, 0, Math.sin((a / A) * Math.PI * 2) * d);
   }
   for (let a = 0; a < A; a++) idx.push(0, 1 + ((a + 1) % A), 1 + a);
@@ -434,4 +568,25 @@ function disc(): THREE.BufferGeometry {
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
   g.setIndex(idx);
   return g;
+}
+
+/** The builder's swell map, unpacked: waves in time, depth, share, sand (photocopy/water.py `waves`). */
+function swellMap(b: Uint8Array, m: Surf): THREE.DataTexture {
+  const n = m.n, k = n * n, out = new Uint16Array(k * 4), H = THREE.DataUtils.toHalfFloat;
+  for (let j = 0; j < n; j++) {
+    let u = 0, d = 0;
+    for (let i = 0; i < n; i++) {
+      const o = j * n + i;
+      u = (u + (b[o] << 8) + b[k + o]) & 65535;
+      d = (d + (b[2 * k + o] << 8) + b[3 * k + o]) & 65535;
+      out[o * 4] = H((u - 32768) / m.fine);
+      out[o * 4 + 1] = H(d / m.deep - 8);
+      out[o * 4 + 2] = H(b[4 * k + o] / 255);
+      out[o * 4 + 3] = H(b[5 * k + o] / 255);
+    }
+  }
+  const t = new THREE.DataTexture(out, n, n, THREE.RGBAFormat, THREE.HalfFloatType);
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
 }
