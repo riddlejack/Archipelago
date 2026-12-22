@@ -296,7 +296,7 @@ def fill(w) -> None:
             keep = [sl[0].start == 0, sl[0].stop == g.n, sl[1].start == 0, sl[1].stop == g.n]
             a = np.pad(m, 1)
             L, u, v = _run_open(m, pad(G + curve), g.cell, None if head is None else head + pad(curve), keep)
-            c = m[1:-1, 1:-1]
+            c = m[1:-1, 1:-1] & np.isfinite(L + u + v)[1:-1, 1:-1]  # a scrap of river with no fall to follow is left as ground
             lev[sl][c] = (L[1:-1, 1:-1] - curve[sl])[c]
             fx[sl][c], fz[sl][c] = u[1:-1, 1:-1][c], v[1:-1, 1:-1][c]
             wet[sl] |= c

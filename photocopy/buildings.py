@@ -798,7 +798,10 @@ def raise_all(w, log) -> None:
     # a street keeps a character: neighbours share most of the draw that picks their family
     hood = np.random.default_rng(int(abs(lat * 1000) + abs(lon * 1000)) % 2**31).random((64, 64))
     jobs, keys = [], []
-    for p, poly, near, xy in raw:
+    tree = shapely.STRtree([r[1] for r in raw])
+    pairs = tree.query([r[1] for r in raw], predicate="dwithin", distance=5)
+    company = np.bincount(pairs[0], minlength=len(raw)) - 1  # how many others stand against or beside it
+    for (p, poly, near, xy), beside in zip(raw, company):
         g = gh[o:o + len(xy)]
         o += len(xy)
         key = p["id"]
@@ -814,7 +817,7 @@ def raise_all(w, log) -> None:
         fam = fa.choose(p, guess or 8, poly.area, where, rng, block)
         if guess is None:
             low = fam.pitched >= .9 and fam.fh < 3
-            n = (1 if poly.area < 45 else int(rng.choice([1, 2, 2]))) if low else 1 if poly.area < 35 else int(rng.choice([2, 2, 3, 3, 4]))
+            n = 1 if poly.area < (45 if beside else 110) else int(rng.choice([1, 2, 2])) if low else int(rng.choice([2, 2, 3, 3, 4]))
             guess = {"church": 9.0, "civic": 11.0, "shed": 4.2 if poly.area < 300 else 6.5, "log cabin": 2.7 if poly.area < 90 else 3.4}.get(fam.name, fam.gh + (n - 1) * fam.fh + 0.4)
         elif not laser and p.get("roof_height"):
             guess = max(guess - p["roof_height"], 2.2)
