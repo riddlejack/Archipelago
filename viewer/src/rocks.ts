@@ -221,13 +221,13 @@ export class Rocks {
   }
 
   /** How many of the most that ever lie here lie at xz, how round they are, and how deep they sit. */
-  private lies(x: number, z: number, tier: number): { much: number; worn: boolean; deep: number; fell: boolean } | null {
+  private lies(x: number, z: number, tier: number): { much: number; worn: boolean; deep: number; fell: boolean; most: number } | null {
     const g = this.ground, c = g.classAt(x, z), y = g.height(x, z);
     if (c < 0 || g.built(x, z) || y < g.shoreline(x, z) - 1.4) return null;
     const k = this.fall.cell(x, z), fell = k < 0 ? 0 : this.fall.thick[k], w = g.nearWater(x, z), slope = g.slope(x, z), salt = y - this.sea;
     const river = w < 45 && salt > 0.4 && g.runs(x, z) > 0.12;
     if (salt < -3 || (salt > 0.4 && w < (river ? -9 : -0.5) && fell < 0.1)) return null;
-    let much = 0, deep = 0.28, worn = false;
+    let much = 0, deep = 0.28, worn = false, most = 9;
     if (c === ROCK || c === GRAVEL || c === SOIL || c === SCRUB || c === GRASS || c === FOREST || c === SAND || c === SNOW || c === BED) much = c === SAND ? fell * smooth(0.35, 0.9, fell) * 0.5 : fell * (c === FOREST || c === GRASS ? 0.6 : 1);
     const byFall = much;
     if (slope < 1.5) {
@@ -239,14 +239,15 @@ export class Rocks {
     }
     if (river && much < 0.3) {
       // floods sort a river's stones: cobbles all over the bars in streaks, thinning up the bank and out into the current,
-      // and here and there one too big to have moved since the ice left
+      // and as big as the current can roll them: a slow river has gravel, a torrent has boulders
+      const push = smooth(1.1, 2.6, g.runs(x, z));
       const near = w < 0 ? smooth(-9, -1, w) * 0.7 : 1 - smooth(4, 45, w) * 0.8, streak = drifts(x / 11, z / 11, 3) * 0.6 + drifts(x / 4, z / 4, 8) * 0.4;
-      const bed = c === GRAVEL || c === SAND || c === BED ? 1 : c === SOIL ? 0.5 : w < 5 ? 0.3 : 0, lay = bed * near * (tier === 0 ? 0.03 + 0.5 * smooth(0.46, 0.72, streak) : tier === 1 ? 0.02 + 0.28 * smooth(0.52, 0.75, streak) : 0.03);
-      if (lay > much) { much = lay; worn = true; deep = 0.24; }
+      const bed = c === GRAVEL || c === SAND || c === BED ? 1 : c === SOIL ? 0.5 : w < 5 ? 0.3 : 0, lay = bed * near * (tier === 0 ? 0.03 + 0.5 * smooth(0.46, 0.72, streak) : tier === 1 ? push * (0.05 + 0.4 * smooth(0.52, 0.75, streak)) : push * 0.12);
+      if (lay > much) { much = lay; worn = true; deep = 0.24; most = 0.3 + push * 9; }
     }
     // along a rocky coast the sea has piled up what it could not carry off
     if (salt > -2 && salt < 2.4 && (c === ROCK || c === GRAVEL) && much < 0.5) much = Math.max(much, 0.5 * smooth(0.42, 0.62, drifts(x / 17, z / 17, 21)));
-    return much > 0.002 ? { much, worn, deep, fell: byFall >= much && byFall > 0.02 } : null;
+    return much > 0.002 ? { much, worn, deep, fell: byFall >= much && byFall > 0.02, most } : null;
   }
 
   private sow(t: number, i: number, j: number): Float32Array {
@@ -257,6 +258,7 @@ export class Rocks {
       const lie = this.lies(x, z, t);
       if (!lie || roll > lie.much) continue;
       const size = (T.from ** -STEEPEST + u * (T.to ** -STEEPEST - T.from ** -STEEPEST)) ** (-1 / STEEPEST);
+      if (size > lie.most) continue;
       // nothing guessed may stand in front of what the photo looks at, nor on the photographer's toes
       if (Math.hypot(x, z) < CLEAR + size * 1.6 || (size > 0.35 && g.mark(x, z) === OPEN)) continue;
       // it lies on its lowest side, so that no edge hangs in the air
@@ -321,7 +323,7 @@ export class Rocks {
       own.assign(normalize(mix(own, vec3(0, 1, 0), snow.mul(0.5))));
       rough.assign(mix(mix(float(0.9), float(0.34), wet), float(0.8), snow));
       // little sky reaches the crease where it meets the ground
-      shut.assign(smoothstep(-0.05, 0.55, above).mul(0.6).add(0.4).mul(clamp(S.tint.g.mul(0.5).add(0.5), 0.55, 1)));
+      shut.assign(smoothstep(-0.05, 0.4, above).mul(0.45).add(0.55).mul(clamp(S.tint.g.mul(0.5).add(0.5), 0.55, 1)));
       return vec4(col, 1);
     })();
     m.normalNode = transformNormalToView(own);

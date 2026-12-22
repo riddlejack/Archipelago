@@ -465,14 +465,14 @@ def _trees(w: World):
             w.note("street trees", "mapped", "Overture Maps", f"{len(xy):,}; species and heights are inferred")
     # woods beyond the scan, as tall as the canopy map says
     seen, leaves = 0, w.data.get("canopy") or [None] * 3
-    faces = w.data.get("cliff") or [None] * 3
+    faces = w.data.get("cliff") or {}
     for r, g in enumerate(w.grids[:3]):
         if leaves[r] is None or (r < 2 and scans[r] is not None):
             continue
         h, share = _leaves(w, r)
         if r < 2:
             share = np.where(built[r], 0, share)
-        if faces[r] is not None:
+        if faces.get(r) is not None:
             share = np.where(faces[r], 0, share)
         if r:
             share = np.where(w.grids[r - 1].contains(*g.centres()), 0, share)
