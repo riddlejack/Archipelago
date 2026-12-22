@@ -55,14 +55,14 @@ const D = { uneven: 0.35, flat: 0.75, stems: 1, lean: 0.03, lift: 0.25, through:
 // The first five keep the numbers they had when there were only five.
 export const SPECIES: Species[] = [
   { ...D, id: 0, name: 'oak or maple', h: 16, r: 6.2, form: 'limbs', base: 0.20, peak: 0.42, low: 2.3, high: 2.0, clumps: 58, clump: 0.23, leader: 0.42, climb: 0.10, trunk: 0.33, cards: 2000, size: 0.58, wide: 0.54, cell: CELL.oak, leaf: [0.062, 0.115, 0.022], bark: [[0.15, 0.125, 0.10], [0.045, 0.036, 0.028]] },
-  { ...D, id: 1, name: 'spruce or fir', h: 22, r: 2.9, form: 'spire', base: 0.07, peak: 0.06, low: 2, high: 1.12, uneven: 0.4, clumps: 0, clump: 0, leader: 1, climb: -0.35, trunk: 0.24, lean: 0.01, cards: 2000, size: 0.56, wide: 0.42, lift: 0, cell: CELL.spruce, leaf: [0.026, 0.056, 0.024], through: 0.15, gloss: 0.3, bark: [[0.16, 0.13, 0.11], [0.06, 0.047, 0.04]], skin: 2 },
-  { ...D, id: 2, name: 'palm', h: 11, r: 3.0, form: 'palm', base: 0.7, peak: 0.5, low: 2, high: 2, clumps: 0, clump: 0, leader: 1, climb: 0, trunk: 0.19, lean: 0.10, cards: 230, size: 0.45, wide: 0.55, cell: CELL.palm, leaf: [0.062, 0.110, 0.030], through: 0.35, gloss: 0.6, bark: [[0.25, 0.21, 0.165], [0.10, 0.08, 0.06]], skin: 3 },
-  { ...D, id: 3, name: 'Italian cypress', h: 14, r: 1.15, form: 'column', base: 0.035, peak: 0.30, low: 2.4, high: 1.55, uneven: 0.25, clumps: 0, clump: 0, leader: 1, climb: 0.9, trunk: 0.16, lean: 0.01, cards: 1000, size: 0.52, wide: 0.27, lift: 0.9, cell: CELL.cypress, leaf: [0.022, 0.046, 0.018], through: 0.08, gloss: 0.2, bark: [[0.19, 0.16, 0.13], [0.07, 0.055, 0.045]] },
+  { ...D, id: 1, name: 'spruce or fir', h: 22, r: 2.9, form: 'spire', base: 0.07, peak: 0.06, low: 2, high: 1.12, uneven: 0.4, clumps: 0, clump: 0, leader: 1, climb: -0.35, trunk: 0.19, lean: 0.01, cards: 2000, size: 0.56, wide: 0.42, lift: 0, cell: CELL.spruce, leaf: [0.026, 0.056, 0.024], through: 0.15, gloss: 0.3, bark: [[0.115, 0.092, 0.075], [0.04, 0.031, 0.026]], skin: 2 },
+  { ...D, id: 2, name: 'palm', h: 11, r: 3.0, form: 'palm', base: 0.7, peak: 0.5, low: 2, high: 2, clumps: 0, clump: 0, leader: 1, climb: 0, trunk: 0.19, lean: 0.10, cards: 470, size: 0.45, wide: 0.46, cell: CELL.palm, leaf: [0.062, 0.110, 0.030], through: 0.35, gloss: 0.6, bark: [[0.25, 0.21, 0.165], [0.10, 0.08, 0.06]], skin: 3 },
+  { ...D, id: 3, name: 'Italian cypress', h: 14, r: 1.15, form: 'column', base: 0.035, peak: 0.30, low: 2.4, high: 1.55, uneven: 0.25, clumps: 0, clump: 0, leader: 0.8, climb: 0.9, trunk: 0.13, lean: 0.01, cards: 2000, size: 0.30, wide: 0.20, lift: 0.9, cell: CELL.cypress, leaf: [0.022, 0.046, 0.018], through: 0.08, gloss: 0.2, bark: [[0.19, 0.16, 0.13], [0.07, 0.055, 0.045]] },
   { ...D, id: 4, name: 'shrub', h: 2.2, r: 1.25, form: 'bush', base: 0.05, peak: 0.42, low: 2.2, high: 2.1, uneven: 0.4, clumps: 26, clump: 0.32, leader: 0.03, climb: 0.35, stems: 5, trunk: 0.025, cards: 420, size: 0.24, wide: 0.21, lift: 0.4, cell: CELL.shrub, leaf: [0.055, 0.105, 0.024], bark: [[0.14, 0.115, 0.09], [0.05, 0.04, 0.03]] },
   { ...D, id: 5, name: 'cottonwood or poplar', h: 22, r: 3.0, form: 'limbs', base: 0.21, peak: 0.52, low: 1.75, high: 1.7, uneven: 0.62, clumps: 50, clump: 0.27, flat: 1.2, leader: 0.72, climb: 0.52, trunk: 0.27, lean: 0.045, cards: 2000, size: 0.43, wide: 0.39, lift: 0.45, cell: CELL.cottonwood, leaf: [0.070, 0.122, 0.030], through: 0.6, gloss: 0.55, bark: [[0.36, 0.34, 0.295], [0.115, 0.10, 0.085]] },
   { ...D, id: 6, name: 'aspen or birch', h: 15, r: 2.2, form: 'limbs', base: 0.34, peak: 0.45, low: 1.9, high: 1.7, uneven: 0.45, clumps: 46, clump: 0.28, flat: 0.95, leader: 0.93, climb: 0.30, trunk: 0.12, lean: 0.03, cards: 1700, size: 0.36, wide: 0.33, cell: CELL.aspen, leaf: [0.080, 0.140, 0.034], through: 0.65, gloss: 0.5, bark: [[0.55, 0.53, 0.47], [0.05, 0.043, 0.037]], skin: 1 },
-  { ...D, id: 7, name: 'pine', h: 20, r: 3.3, form: 'limbs', base: 0.36, peak: 0.34, low: 1.7, high: 1.35, uneven: 0.6, clumps: 52, clump: 0.21, flat: 0.5, leader: 0.97, climb: -0.02, trunk: 0.26, lean: 0.02, cards: 1900, size: 0.36, wide: 0.36, lift: 0.5, cell: CELL.pine, leaf: [0.042, 0.080, 0.030], through: 0.2, gloss: 0.4, bark: [[0.255, 0.150, 0.092], [0.075, 0.046, 0.034]], skin: 2 },
-  { ...D, id: 8, name: 'umbrella pine', h: 17, r: 5.4, form: 'limbs', base: 0.68, peak: 0.36, low: 1.5, high: 2.6, uneven: 0.25, clumps: 58, clump: 0.21, flat: 0.62, leader: 0.60, climb: 0.30, trunk: 0.30, lean: 0.05, cards: 2000, size: 0.4, wide: 0.4, lift: 0.7, cell: CELL.pine, leaf: [0.046, 0.090, 0.030], through: 0.2, gloss: 0.4, bark: [[0.235, 0.150, 0.105], [0.08, 0.05, 0.038]], skin: 2 },
+  { ...D, id: 7, name: 'pine', h: 20, r: 3.3, form: 'limbs', base: 0.36, peak: 0.34, low: 1.7, high: 1.35, uneven: 0.6, clumps: 52, clump: 0.21, flat: 0.5, leader: 0.97, climb: -0.02, trunk: 0.26, lean: 0.02, cards: 1900, size: 0.36, wide: 0.36, lift: 0.5, cell: CELL.pine, leaf: [0.042, 0.080, 0.030], through: 0.2, gloss: 0.4, bark: [[0.235, 0.135, 0.082], [0.055, 0.034, 0.026]], skin: 2 },
+  { ...D, id: 8, name: 'umbrella pine', h: 17, r: 5.4, form: 'limbs', base: 0.75, peak: 0.30, low: 1.3, high: 2.3, uneven: 0.25, clumps: 58, clump: 0.21, flat: 0.5, leader: 0.60, climb: 0.42, trunk: 0.30, lean: 0.05, cards: 2000, size: 0.4, wide: 0.4, lift: 0.7, cell: CELL.pine, leaf: [0.046, 0.090, 0.030], through: 0.2, gloss: 0.4, bark: [[0.235, 0.150, 0.105], [0.08, 0.05, 0.038]], skin: 2 },
   { ...D, id: 9, name: 'olive', h: 6, r: 2.7, form: 'limbs', base: 0.25, peak: 0.45, low: 2.1, high: 1.9, uneven: 0.5, clumps: 44, clump: 0.27, flat: 0.8, leader: 0.24, climb: 0.25, trunk: 0.20, lean: 0.09, cards: 1200, size: 0.31, wide: 0.27, cell: CELL.olive, leaf: [0.108, 0.142, 0.078], through: 0.25, gloss: 0.45, bark: [[0.21, 0.19, 0.165], [0.06, 0.052, 0.045]] },
   { ...D, id: 10, name: 'eucalyptus', h: 25, r: 4.8, form: 'limbs', base: 0.40, peak: 0.55, low: 1.6, high: 1.8, uneven: 0.7, clumps: 40, clump: 0.24, flat: 0.7, leader: 0.58, climb: 0.48, trunk: 0.32, lean: 0.05, cards: 1900, size: 0.52, wide: 0.43, lift: -0.55, cell: CELL.eucalyptus, leaf: [0.064, 0.098, 0.045], through: 0.35, gloss: 0.5, bark: [[0.50, 0.44, 0.37], [0.21, 0.15, 0.115]], skin: 1 },
   { ...D, id: 11, name: 'tropical broadleaf', h: 24, r: 6.6, form: 'limbs', base: 0.46, peak: 0.45, low: 1.9, high: 2.4, uneven: 0.45, clumps: 58, clump: 0.23, flat: 0.62, leader: 0.56, climb: 0.26, trunk: 0.33, cards: 2000, size: 0.64, wide: 0.6, lift: 0.3, cell: CELL.tropical, leaf: [0.042, 0.095, 0.020], through: 0.4, gloss: 0.7, bark: [[0.27, 0.245, 0.205], [0.09, 0.08, 0.065]], skin: 1 },
@@ -203,9 +203,9 @@ export function grow(kind: Species, seed: number, out: Float32Array, at: number)
       const pt = (s: number): V3 => [o[0] + dx * L * s, y - L * (sag * s * 1.25 - up * s * s * s), o[2] + dz * L * s];
       const p = [0, 0.25, 0.5, 0.75, 1].map((s) => pt(s * 0.92));
       big.push({ L, l: { p, r: [1, 0.8, 0.6, 0.4, 0.2].map((q) => q * (0.010 * L + 0.006)), load: L } });
-      const n = Math.max(3, Math.round(3 + 9.5 * (L / RR))), shade = r();
+      const n = Math.max(3, Math.round(4 + 10 * (L / RR))), shade = r();
       for (let k = 0; k < n; k++) {
-        const s = 1 - 0.80 * ((k + r() * 0.8) / n) ** 0.9, side = k % 2 ? 1 : -1, q = pt(s), e = pt(Math.min(1.05, s + 0.12)), ax = norm(sub(e, q));
+        const s = 1 - 0.93 * ((k + r() * 0.8) / n) ** 0.9, side = k % 2 ? 1 : -1, q = pt(s), e = pt(Math.min(1.05, s + 0.12)), ax = norm(sub(e, q));
         const sz = sp.size * (0.30 + 0.80 * Math.min(1, L / RR + 0.05)) * (0.8 + r() * 0.4) * (0.75 + 0.35 * (1 - s) * 2);
         if (k === 0 || r() < 0.24) { // out along the bough, and what hangs from it
           const hang = k > 0, v = norm(add(ax, [0, -1, 0], hang ? 0.55 : 0)), u = hang ? square([0, 1, 0], v) : square([-dz, (r() - 0.5) * 0.5, dx], v);
@@ -221,7 +221,7 @@ export function grow(kind: Species, seed: number, out: Float32Array, at: number)
     for (const b of big.slice(0, LIMBS)) limbs.push(b.l);
   } else if (sp.form === 'column') {
     for (let k = 0; k < sp.cards; k++) {
-      const t = r() ** 0.85, a = r() * 6.2832, y = H * (sp.base + (0.965 - sp.base) * t), o = heart(y), q = RR * outline(t) * lobe(a, t) * (0.45 + 0.42 * Math.sqrt(r()));
+      const t = r() ** 0.85, a = r() * 6.2832, y = H * (sp.base + (0.965 - sp.base) * t), o = heart(y), q = RR * outline(t) * lobe(a, t) * (0.30 + 0.60 * Math.sqrt(r()));
       const ox = Math.cos(a), oz = Math.sin(a);
       spray([o[0] + ox * q, y, o[2] + oz * q], norm(add([ox * 0.42, 1, oz * 0.42], dir(r), 0.28)), r(), 0.5 * t);
     }
@@ -248,17 +248,16 @@ export function grow(kind: Species, seed: number, out: Float32Array, at: number)
     put(add(p, v, sp.size * s * 0.45), u, v, sp.size * s, sp.wide * s, tone, sway, sp.cell, 0, undefined, out);
   }
   function palm(): void {
-    const crown = heart(top), n = 34, SEG = 5;
+    const crown = heart(top), n = 44, SEG = 5;
     for (let i = 0; i < n; i++) {
       const f = i / n, a = i * 2.39996 + (r() - 0.5) * 0.3, dx = Math.cos(a), dz = Math.sin(a), old = f > 0.86;
       // young ones stand, older ones arch, the oldest hang against the trunk
       const el = old ? -1.05 : 1.25 - f * 1.55, L = RR * (old ? 0.62 : 1.12) * (0.88 + r() * 0.24), fall = old ? 0.35 : 0.85 + 0.5 * f;
-      let p: V3 = [crown[0] + dx * 0.08, crown[1], crown[2] + dz * 0.08], e = el, roll = (r() - 0.5) * 0.7;
+      let p: V3 = [crown[0] + dx * 0.08, crown[1], crown[2] + dz * 0.08], e = el, roll = (r() - 0.5) * 0.6;
       for (let s = 0; s < SEG; s++) {
         const q: V3 = [p[0] + dx * Math.cos(e) * (L / SEG), p[1] + Math.sin(e) * (L / SEG), p[2] + dz * Math.cos(e) * (L / SEG)], v = norm(sub(q, p));
-        const u0: V3 = [-dz, 0, dx], nn = cross(u0, v), u = norm(add(u0, nn, roll));
-        const m: V3 = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
-        put(m, u, v, (L / SEG) * 0.505, sp.wide * RR * 0.36, old ? 0.0 : 0.3 + r() * 0.5, 0.4 + s * 0.12, sp.cell, 1 + s, norm(add([dx * 0.35, 0.8, dz * 0.35], nn, nn[1] > 0 ? 0.5 : -0.5)));
+        const u0: V3 = [-dz, 0, dx], nn = cross(u0, v), m: V3 = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2], up = nn[1] > 0 ? 1 : -1, tone = old ? 0 : 0.25 + r() * 0.55;
+        for (const fold of [-0.42, 0.42]) put(m, norm(add(u0, nn, roll + fold)), v, (L / SEG) * 0.505, sp.wide * RR * 0.36, tone, 0.4 + s * 0.12, sp.cell, 1 + s, norm(add(add([dx * 0.35, 0.8, dz * 0.35], nn, 0.5 * up), u0, fold * up)));
         p = q;
         e -= (fall / SEG) * (1 + s * 0.35);
         roll *= 1.15;

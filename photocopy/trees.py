@@ -168,7 +168,7 @@ def several(T: np.ndarray, kind: np.ndarray, grid: Grid, height: np.ndarray, rng
     """Where one top owns far more canopy than one tree of its kind could fill, there are several trees under it: stand the
     rest where the canopy was measured, as tall as it is there, and share the ground out."""
     usual = np.maximum(T[:, 2], 3) * SHAPE[kind, 1] * 1.12
-    n = np.where(T[:, 2] > 6, np.clip(np.rint((T[:, 3] / usual) ** 2 * .85), 1, 7), 1).astype(int)
+    n = np.where(T[:, 2] > 6, np.clip(np.rint((T[:, 3] / usual) ** 2 * 1.15), 1, 8), 1).astype(int)
     i = np.repeat(np.arange(len(T)), n - 1)
     a, q = rng.random(len(i)) * 2 * np.pi, T[i, 3] * np.sqrt(rng.uniform(.12, 1.1, len(i)))
     x, z = T[i, 0] + np.cos(a) * q, T[i, 1] + np.sin(a) * q

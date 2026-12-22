@@ -144,7 +144,7 @@ export function leafSheet(size = 384): THREE.DataTexture {
   cell(CELL.shrub, spray({ leaf: 'oval', len: 25, wid: 13, twigs: 10, angle: 0.82, reach: 0.42, sub: 3, gap: 12.5, off: 3 }));
   cell(CELL.spruce, fan(17, 0.95, 0.47, 4, (x, y, a, L, tone) => needles(x, y, a, L, 10.5, 0.62, 2.3, 0.95, tone)));
   cell(CELL.cedar, fan(17, 0.8, 0.44, 5, (x, y, a, L, tone) => needles(x, y, a, L, 8, 0.6, 3.2, 0.7, tone)));
-  cell(CELL.cypress, fan(17, 0.42, 0.44, 4, (x, y, a, L, tone) => needles(x, y, a, L, 7.5, 0.55, 3.6, 0.6, tone)));
+  cell(CELL.cypress, fan(24, 0.46, 0.46, 5, (x, y, a, L, tone) => needles(x, y, a, L, 7.5, 0.55, 3.6, 0.6, tone)));
   cell(CELL.pine, () => { // tufts of long needles at the ends of a few twigs
     const tuft = (x: number, y: number, a: number, q: number, tone: number) => {
       for (let i = 0; i < 74; i++) {
@@ -165,10 +165,10 @@ export function leafSheet(size = 384): THREE.DataTexture {
     ends.sort((a, b) => a[4] - b[4]).forEach(([x, y, a, q, d]) => tuft(x, y, a, q * 0.86, 0.36 + 0.64 * d));
   });
   cell(CELL.palm, () => { // a whole frond, foot to tip
-    for (let k = 0; k < 96; k++) for (const s of [-1, 1]) {
-      const t = 0.03 + 0.95 * (k / 96), y = -372 * t, a = -Math.PI / 2 + s * (1.18 - 0.62 * t + (r() - 0.5) * 0.14), L = 384 * 0.50 * Math.sin(Math.PI * Math.min(1, 0.16 + t * 0.80)) ** 0.7 * (0.9 + 0.18 * r()) + 6, v = 0.45 + 0.45 * r();
+    for (let k = 0; k < 74; k++) for (const s of [-1, 1]) {
+      const t = 0.03 + 0.95 * ((k + r() * 0.5) / 74), y = -372 * t, a = -Math.PI / 2 + s * (1.18 - 0.62 * t + (r() - 0.5) * 0.14), L = 384 * 0.50 * Math.sin(Math.PI * Math.min(1, 0.16 + t * 0.80)) ** 0.7 * (0.9 + 0.18 * r()) + 6, v = 0.45 + 0.45 * r();
       g.save(); g.translate(0, y); g.rotate(a);
-      for (const q of [-1, 1]) { g.fillStyle = ink(v * (q > 0 ? 1.05 : 0.8), q * 0.4 * Math.cos(a), s * q * 0.4); half('lance', L, 5.6, q); }
+      for (const q of [-1, 1]) { g.fillStyle = ink(v * (q > 0 ? 1.05 : 0.8), q * 0.4 * Math.cos(a), s * q * 0.4); half('lance', L, 4.2, q); }
       g.restore();
     }
     line(0, 0, 0, -372, 5, 0.62);

@@ -11,8 +11,8 @@
 // Shadows are cast by a thinner copy of the near trees, and by the cards of the far ones turned to face the sun.
 import * as THREE from 'three/webgpu';
 import {
-  abs, atan, attribute, clamp, cos, cross, dot, float, floor, fwidth, int, interleavedGradientNoise, ivec2, length, log2, max, min, mix, mod, normalView,
-  normalize, oneMinus, positionGeometry, positionViewDirection, positionWorld, pow, renderGroup, screenCoordinate, select, sign, sin, smoothstep, step, texture, textureLoad,
+  abs, atan, attribute, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fwidth, int, interleavedGradientNoise, ivec2, length, log2, max, min, mix, mod, normalView,
+  normalize, oneMinus, positionGeometry, positionView, positionViewDirection, positionWorld, pow, renderGroup, screenCoordinate, select, sign, sin, smoothstep, step, texture, textureLoad,
   time, transformNormalToView, uniform, uv, varying, vec2, vec3, vec4,
 } from './nodes';
 import type { Source, WorldDoc } from './load';
@@ -176,21 +176,27 @@ export class Trees {
     const g = positionGeometry, o = slot.mul(TEXELS).add(HEAD).add(int(g.x.add(0.5)));
     const t0 = this.at(o).toVar(), t1 = this.at(o.add(1)).toVar(), scale = pow(H.mul(R).mul(R), 1 / 3);
     const t = unpackDir(t1.x), a = normalize(unpackDir(t1.w)), b = cross(t, a), n = normalize(a.mul(g.y).add(b.mul(g.z))), k = unpack3(t1.y);
-    return { p: vec3(t0.x.mul(R), t0.y.mul(H), t0.z.mul(R)).add(n.mul(t0.w.mul(scale))), n, run: vec2(t1.z.mul(scale), t0.w.mul(scale)), occ: k.x, sway: k.z };
+    return { p: vec3(t0.x.mul(R), t0.y.mul(H), t0.z.mul(R)).add(n.mul(t0.w.mul(scale))), n, run: vec3(t1.z.mul(scale), t0.w.mul(scale), select(g.x.lessThan(LIMB_AT - 0.5), 2, 1)), occ: k.x, sway: k.z };
   }
 
-  private barkColour(slot: N, run: N, y: N): N {
-    // `run`: metres along, radius; `y`: share of the tree's height
+  /** Bark: rgb its colour, a how far it stands out. `run`: metres along, radius, times the pattern goes round; `y`: share of the tree's height. */
+  private barkSkin(slot: N, run: N, y: N): N {
     const s = int(slot.add(0.5)).div(VARS).mul(4), light = varying(this.at(s.add(1))), dark = varying(this.at(s.add(2)));
-    const ang = uv().x, skin = light.w;
-    const furrow = texture(noiseTexture(), vec2(ang.mul(3).add(run.x.mul(0.05)), run.x.mul(0.22))).g, plate = texture(noiseTexture(), vec2(ang.mul(1.0), run.x.mul(0.45))).r;
-    const mark = texture(noiseTexture(), vec2(ang.mul(0.33), run.x.mul(1.1))).b;
-    const rough = smoothstep(0.25, 0.75, mix(furrow, plate.mul(0.6).add(furrow.mul(0.4)), clamp(skin.sub(1), 0, 1)));
-    // smooth bark: pale, with dark scars, rough only at the foot
-    const foot = smoothstep(0.16, 0.02, y), smooth_ = oneMinus(smoothstep(0.60, 0.74, mark)).mul(oneMinus(foot.mul(0.7).mul(rough.oneMinus()))).mul(plate.mul(0.35).add(0.78));
-    const rings = sin(run.x.mul(42)).mul(0.25).add(0.6).add(plate.sub(0.5).mul(0.6));
-    const k = select(skin.greaterThan(2.5), rings, select(abs(skin.sub(1)).lessThan(0.5), smooth_, rough.mul(mix(float(0.65), float(1), smoothstep(0.05, 0.35, y)))));
-    return mix(dark.rgb, light.rgb, clamp(k, 0, 1));
+    const skin = light.w, ang = uv().x.mul(run.z), up = run.x, look = (u: number, v: number) => texture(noiseTexture(), vec2(ang.mul(u), up.mul(v)));
+    // furrows run up the trunk, broken here and there; plates are as wide as tall; smooth bark is scarred across
+    const furrow = look(1, 0.20).g.mul(0.66).add(look(1, 0.42).b.mul(0.34)), plate = look(0.5, 0.5).g.mul(0.6).add(look(1.0, 1.1).b.mul(0.4));
+    const rough = smoothstep(0.30, 0.72, mix(furrow, plate, clamp(skin.sub(1), 0, 1)));
+    const scar = smoothstep(0.58, 0.70, look(0.25, 1.3).b), foot = smoothstep(0.20, 0.03, y).mul(oneMinus(rough));
+    const smooth_ = oneMinus(max(scar, foot.mul(0.8))).mul(look(0.5, 0.3).r.mul(0.35).add(0.80));
+    const rings = sin(up.mul(46).add(look(0.5, 0.2).r.mul(3))).mul(0.28).add(0.55).add(look(1, 1).b.sub(0.5).mul(0.7));
+    const k = clamp(select(skin.greaterThan(2.5), rings, select(abs(skin.sub(1)).lessThan(0.5), smooth_, rough.mul(mix(float(0.72), float(1), smoothstep(0.05, 0.35, y))))), 0, 1);
+    return vec4(mix(dark.rgb, light.rgb, k), k);
+  }
+
+  /** A normal tipped by how fast `h` (metres) changes across the screen. */
+  private rough(n: N, h: N): N {
+    const px = dFdx(positionView), py = dFdy(positionView), a = cross(py, n), b = cross(n, px), det = dot(px, a);
+    return normalize(n.mul(abs(det)).sub(a.mul(dFdx(h)).add(b.mul(dFdy(h))).mul(sign(det))));
   }
 
   // -------------------------------------------------------------------------------------------- the near ones
@@ -266,8 +272,9 @@ export class Trees {
     if (caster) { m.colorNode = vec4(0, 0, 0, 1); return m; }
     m.maskNode = this.dissolve(a, b).greaterThan(interleavedGradientNoise(screenCoordinate.xy));
     const y = B.p.y.div(a.w), k = varying(vec3(B.occ, this.crowded(c.w, y), y));
-    m.normalNode = transformNormalToView(normalize(varying(this.turn(b, B.n))));
-    m.colorNode = vec4(this.barkColour(varying(b.y), varying(B.run), k.z), 1);
+    const run = varying(B.run), skin = this.barkSkin(varying(b.y), run, k.z).toVar();
+    m.normalNode = this.rough(transformNormalToView(normalize(varying(this.turn(b, B.n)))), skin.a.mul(min(run.y.mul(0.16), 0.030)));
+    m.colorNode = vec4(skin.rgb, 1);
     m.roughnessNode = float(0.93);
     m.metalnessNode = float(0);
     m.aoNode = k.x.mul(k.y);
@@ -315,7 +322,7 @@ export class Trees {
         n = normalize(varying(B.n));
         k = varying(vec2(B.occ, 0));
         leaf = float(0);
-        const col = this.barkColour(varying(first.add(sh.x)), varying(B.run), varying(B.p.y.div(h.y))), light = varying(this.at(slot.div(VARS).mul(4).add(1)));
+        const col = this.barkSkin(varying(first.add(sh.x)), varying(B.run), varying(B.p.y.div(h.y))).rgb, light = varying(this.at(slot.div(VARS).mul(4).add(1)));
         tone = dot(col, vec3(1)).div(max(dot(light.rgb, vec3(1)), 0.01)).clamp(0, 1);
         mask = abs(q.x).lessThan(1.05).and(abs(q.y).lessThan(1.03));
       }
@@ -403,7 +410,7 @@ export class Trees {
     m.normalNode = transformNormalToView(nw);
     this.dress(m, col, leaf, occ.mul(crowd), more.mul(0.5), dark.w);
     // a flat picture can't shade itself: sprays that see little sky see little sun, more so on the side turned from it
-    const self = smoothstep(0.02, 0.55, occ.add(dot(nw, vec3(sky.sunDir)).mul(0.28))).mul(mix(float(1), crowd, 0.5));
+const self = smoothstep(0.15, 0.68, occ.add(dot(nw, vec3(sky.sunDir)).mul(0.30))).mul(mix(float(0.45), float(1), leaf)).mul(mix(float(1), crowd, 0.5));
     m.receivedShadowNode = ((shade: N) => shade.mul(self)) as never;
     m.receivedShadowPositionNode = positionWorld.add(vec3(sky.sunDir).mul(varying(abs(b.x)).mul(1.3)));
     m.shadowSide = THREE.DoubleSide;
