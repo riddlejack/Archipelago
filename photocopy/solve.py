@@ -51,13 +51,14 @@ class Fit:
 
     def _lines_up(self) -> str:
         if self.method == "pins":
-            return "high" if (self.rms_px or 99) < 6 else "medium" if (self.rms_px or 99) < 15 else "low"
+            # three pins fit almost any camera: one that leans over to reach them is not to be believed
+            return "high" if (self.rms_px or 99) < 6 and (self.points > 4 or abs(self.camera.roll) < 4) else "medium" if (self.rms_px or 99) < 15 else "low"
         if self.method == "exif":
             return "none"
         if self.method == "given":
             return "medium"
         if self.cover_px is not None and self.cover_px < COVERED and self.lead_px > 6:
-            return "high" if self.cover_px < 20 and self.lead_px > 10 else "medium"
+            return "medium"  # the right place and direction; how the near ground lies is only as good as the survey
         if self.horizon > 0.62 and self.margin > 0.03 or self.explained > 0.30 and self.margin > 0.08:
             return "high"
         return "medium" if self.horizon > 0.45 and self.margin > 0.02 or self.explained > 0.18 and self.margin > 0.04 else "low"
@@ -360,7 +361,7 @@ def stand(world, U: Hulls, c: Camera, accuracy: float, eye: float) -> tuple[floa
 
     def at(q):
         base, x, z = q
-        v, b = cover(world, U, replace(base, x=x, z=z, y=float(world.height(x, z)[0]) + eye))
+        v, b = cover(world, U, replace(base, x=x, z=z, y=world.footing(x, z) + eye))
         return v + ((x - x0) ** 2 + (z - z0) ** 2) / accuracy**2, b
 
     step = max(accuracy / 6, 1.5)

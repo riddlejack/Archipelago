@@ -91,7 +91,7 @@ def _pins(w, items: list[str], fit_size: tuple[int, int], spot: tuple[float, flo
         ray = re.fullmatch(r"skyline (\d+(?:\.\d+)?)°?", what.strip().lower())
         if ray:
             b, y0, name = float(ray[1]), float(w.height(spot[0], spot[1])[0]) + eye, what
-            F = sight.fan(w, np.array([spot[0], y0, spot[1]]), b, b + 0.1, 0.1, start=90)
+            F = sight.fan(w, np.array([spot[0], y0, spot[1]]), b, b + 0.1, 0.1, start=sight.FAR)
             r = float(F.skyline_distance()[0])
             x, y, z = spot[0] + math.sin(math.radians(b)) * r, y0 + r * math.tan(math.radians(float(F.skyline[0]))), spot[1] - math.cos(math.radians(b)) * r
         elif q and len(q) >= 2:
