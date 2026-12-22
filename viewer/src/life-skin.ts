@@ -54,7 +54,8 @@ export class Herd {
     this.geo.instanceCount = 0;
     this.mesh = new THREE.Mesh(this.geo, plan === 'beast' ? beastSkin(t, clock, under) : birdSkin(t, clock, under));
     this.mesh.frustumCulled = false;
-    this.mesh.castShadow = this.mesh.receiveShadow = true;
+    this.mesh.castShadow = plan === 'beast'; // a bird's shadow is too small and quick to be missed, and costs four more draws
+    this.mesh.receiveShadow = true;
     this.mesh.visible = false;
   }
 
