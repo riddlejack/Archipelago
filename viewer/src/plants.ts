@@ -121,7 +121,7 @@ export class Plants {
     p.shared = shared(p.ground, sky, d);
     p.sward = new Sward(d, p.shared, layers);
     p.group.add(p.sward.group);
-    d.bushes.forEach((b, i) => p.kind(b.form, 31 + i * 17, b.leaf, b.bloom, { per: b.per, h: b.h, wide: b.wide, wet: b.wet, fed: b.fed, slope: b.slope, reach: b.form === 'twigs' || b.form === 'stems' ? 90 : b.h[1] > 0.6 ? 360 : 220, clear: b.form === 'twigs' || b.form === 'stems' ? 0.6 : undefined }));
+    d.bushes.forEach((b, i) => p.kind(b.form, 31 + i * 17, b.leaf, b.bloom, { per: b.per, h: b.h, wide: b.wide, wet: b.wet, fed: b.fed, slope: b.slope, reach: b.form === 'twigs' || b.form === 'stems' || b.form === 'broad' ? 90 : b.h[1] > 0.6 ? 360 : 220, clear: b.form === 'twigs' || b.form === 'stems' ? 0.6 : undefined }));
     d.flowers.forEach((f, i) => p.kind(f.form, 91 + i * 13, f.colour, null, { per: f.per, h: f.h, drift: 1, reach: f.form === 'thistle' ? 50 : 32, clear: 0.9 }, f as Bloom));
     if (d.edge) {
       const all = (v: number) => Object.fromEntries([GRASS, 0, 2, 6, 10].map((c) => [c, v]));
@@ -150,7 +150,7 @@ export class Plants {
     const most = per.reduce((s, v) => Math.max(s, v), 0);
     if (!most) return;
     this.kinds.push({ form, plants: growPlants(form, seed, leaf, extra, b).map((v) => this.herbs.add(v.plant, v.radius)), per, most, h: o.h, wide: o.wide ?? 1, bush: !!o.wide && !o.rock, wet: o.wet ?? null, fed: o.fed ?? null, slope: Math.tan(((o.slope ?? 38) * Math.PI) / 180),
-      drift: o.drift ?? 0, flow: o.flow ?? [0, 99], reach: o.reach, clear: o.clear ?? CLEAR, dry: form === 'sage', seen: !!o.wide && o.h[1] > 0.6 && !['fern', 'wand', 'twigs', 'stems'].includes(form), seed: this.kinds.length * 101 + 7, rock: !!o.rock, drawn: 0 });
+      drift: o.drift ?? 0, flow: o.flow ?? [0, 99], reach: o.reach, clear: o.clear ?? CLEAR, dry: form === 'sage', seen: !!o.wide && o.h[1] > 0.6 && !['fern', 'wand', 'twigs', 'stems', 'broad'].includes(form), seed: this.kinds.length * 101 + 7, rock: !!o.rock, drawn: 0 });
     this.reach = Math.max(this.reach, o.reach);
   }
 
@@ -239,7 +239,7 @@ export class Plants {
     const sun = this.shared.sky.sunDir, cast = sun.xz.div(sun.y.max(0.3)).mul(at.w.mul(-0.42)).mul(smoothstep(0.02, 0.12, sun.y)).toVar();
     p.x.addAssign(cast.x.mul(shade).mul(step(0, dot(p.xz, cast)))); p.z.addAssign(cast.y.mul(shade).mul(step(0, dot(p.xz, cast))));
     p.y.addAssign(dot(lie, p.xz).clamp(at.w.mul(-0.6).sub(shade.mul(3)), at.w.mul(0.6).add(shade.mul(3))).add(shade.mul(away.mul(0.0016).add(0.03))));
-    return { p, n: turn(three(A.w).mul(2).sub(1)), at, h: q.y, col: hue.mul(hue).mul(look.w), uv: vec2(mod(B.y, 4096), floor(B.y.div(4096))).div(4095), occ: B.z, shade, leafy: mix(step(0, B.z), float(0.4), step(B.w, -0.5).mul(oneMinus(shade))) };
+    return { p, n: turn(three(A.w).mul(2).sub(1)), at, h: q.y, col: hue.mul(hue).mul(look.w), uv: vec2(mod(B.y, 4096), floor(B.y.div(4096))).div(4095), occ: B.z, shade, leafy: mix(step(0, B.z), float(0.3), step(B.w, -0.5).mul(oneMinus(shade))) };
   }
 
   private material(sky: Sky): THREE.MeshStandardNodeMaterial {

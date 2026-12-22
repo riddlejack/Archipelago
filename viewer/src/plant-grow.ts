@@ -10,7 +10,7 @@ const V = THREE.Vector3, UP = new V(0, 1, 0), GOLDEN = Math.PI * (3 - Math.sqrt(
 const SAGE = 0, SMALL = 1, BROAD = 2, HEATH = 3, FROND = 4, STALK = 5, SOLID = 6, LITTER = 7, BODY = 8, TWIG = 10, BLOT = 11, COLS = 4, ROWS = 3, CELL = 256;
 const SU = 0.625, SV = 1.5 / ROWS; // the middle of the plain cell
 /** pieces of a bush's shell and the shade under it, which take over from its sprays far off, and how much of it is still drawn when they start to */
-export const SHELL = 15, SHELL_IN = 0.2;
+export const SHELL = 15, SHELL_IN = 0.12;
 
 /** Pictures of sprays, foot at the bottom: rgb = light and hue over the leaf's own colour (half is 1), a = leaf. */
 export function sprays(): THREE.DataTexture {
@@ -150,8 +150,8 @@ export class Plant {
     const wide = Math.max(...lobes.map((l) => Math.hypot(l.c.x, l.c.z) + Math.max(l.r.x, l.r.z)));
     let spread = 0;
     this.group(-1, hub);
-    for (const [y, at, up, occ, k] of [[-0.10, 0.22, 0.35, 0.18, 0.72], [0.42, 0.42, 0.9, 0.66, 0.94], [0.80, 0.74, 2.2, 1, 0.90]]) rings.push(Array.from({ length: K }, (_, i) => {
-      const a = a0 + ((i + (y > 0.6 ? 0.5 : 0)) / K) * 6.283 + (r() - 0.5) * 0.45, x = Math.cos(a), z = Math.sin(a), f = 0.92 + r() * 0.5;
+    for (const [y, at, up, occ, k] of [[-0.10, 0.22, 0.35, 0.12, 0.72], [0.42, 0.42, 0.9, 0.52, 0.94], [0.80, 0.74, 2.2, 1, 0.90]]) rings.push(Array.from({ length: K }, (_, i) => {
+      const a = a0 + ((i + (y > 0.6 ? 0.5 : 0)) / K) * 6.283 + (r() - 0.5) * 0.45, x = Math.cos(a), z = Math.sin(a), f = 0.72 + r() * 0.40;
       let q = wide;
       while (q > 0.14 && !full(x * q, at, z * q)) q -= 0.03;
       if (y < 0.6) spread += q;
@@ -520,6 +520,28 @@ function tuft(seed: number, leaf: C3, reed: boolean): Plant {
   return g;
 }
 
+/** Great paddle leaves from one root, as gingers, heliconias and young bananas have them: folded along the rib, torn at the edge, drooping at the tip. */
+function broad(seed: number, leaf: C3): Plant {
+  const r = mulberry(seed), g = new Plant(), n = 11;
+  for (let i = 0; i < n; i++) {
+    const a = i * GOLDEN + r() * 0.5, d = new V(Math.cos(a), 0, Math.sin(a)), s = new V(-d.z, 0, d.x), young = i / n, up = 0.62 + r() * 0.36, out = 0.16 + (1 - young) * 0.42 + r() * 0.1, k = 0.72 + r() * 0.5, old = r() < 0.12;
+    const at = (t: number) => new V(d.x * (0.03 + out * t * t), up * (1.5 * t - 0.5 * t ** 3 - (out > 0.4 ? 0.28 : 0.1) * t ** 4), d.z * (0.03 + out * t * t)), from = 0.42, wide = 0.085 + r() * 0.04;
+    g.group(i / n * 0.10, new V());
+    g.tube([at(0), at(0.2), at(from)], 0.011, 0.007, 4, scale(leaf, 1.1), 0.5);
+    const rows = 7, last: number[][] = [];
+    for (let q = 0; q <= rows; q++) {
+      const f = q / rows, p = at(from + (1 - from) * f), w = wide * Math.sin(Math.PI * Math.min(1, 0.06 + f * 0.94)) ** 0.55 * (1 - f * 0.15), lift = 0.42 - f * 0.35;
+      const row = [-1, 0, 1].map((e) => {
+        const o = p.clone().addScaledVector(s, e * w).add(new V(0, e ? w * lift + (r() - 0.5) * 0.02 : 0, 0)), c = old ? scale([.20, .17, .06], k) : scale(leaf, k * (e ? 0.86 + (q % 2) * 0.22 : 1.25) * (0.75 + 0.35 * f));
+        return g.vert(o.x, o.y, o.z, new V(-d.x * 0.25 - s.x * e * 0.5, 0.9, -d.z * 0.25 - s.z * e * 0.5).normalize(), SU, SV, c, 0.45 + 0.5 * f + (1 - f) * young * 0.2);
+      });
+      last.push(row);
+      if (q) for (const e of [0, 1]) { const b = last[q - 1]; g.tri(b[e], b[e + 1], row[e + 1], b[e], row[e + 1], row[e]); }
+    }
+  }
+  return g;
+}
+
 /** A few dead stalks and leaves of last year's grass, as they stand out of snow. */
 function stems(seed: number, leaf: C3): Plant {
   const r = mulberry(seed), g = new Plant(), n = 17;
@@ -647,6 +669,7 @@ export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | nul
   if (form === 'reed' || form === 'sedge') return [{ plant: tuft(seed, leaf, form === 'reed'), radius: 0.4 }];
   if (form === 'boulder') return [0, 1, 2].map((i) => ({ plant: boulder(seed + i * 7), radius: 0.7 }));
   if (form === 'wand' || form === 'twigs') return [0, 1, 2].map((i) => ({ plant: wands(seed + i * 7, leaf, form === 'twigs'), radius: 0.45 }));
+  if (form === 'broad') return [0, 1].map((i) => ({ plant: broad(seed + i * 7, leaf), radius: 0.6 }));
   if (form === 'stems') return [0, 1].map((i) => ({ plant: stems(seed + i * 7, leaf), radius: 0.4 }));
   if (form === 'sapling') return [0, 1, 2].map((i) => ({ plant: sapling(seed + i * 7, leaf), radius: 0.4 }));
   if (form === 'litter') return [0, 1, 2].map((i) => ({ plant: litter(seed + i * 7), radius: 0.7 }));

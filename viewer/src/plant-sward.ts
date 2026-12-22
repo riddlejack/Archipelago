@@ -40,7 +40,7 @@ export function swardTable(d: PlantsDoc): THREE.DataTexture {
   d.sward.forEach((s, i) => {
     t.set([s[0], s[1], s[2] / 1000, s[3]], i * 4);
     t.set([s[4], s[5], s[6], s[7]], (ROWS + i) * 4);
-    t.set([own[i] ?? 0.12, stones[i] ?? 0, s[8] ?? 0, 0], (ROWS * 2 + i) * 4);
+    t.set([s[9] ?? own[i] ?? 0.12, stones[i] ?? 0, s[8] ?? 0, 0], (ROWS * 2 + i) * 4);
   });
   const x = new THREE.DataTexture(t, ROWS, 3, THREE.RGBAFormat, THREE.FloatType);
   x.needsUpdate = true;

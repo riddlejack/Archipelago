@@ -305,7 +305,7 @@ def _classes(w: World):
         k = water.banks(w, r, k)
         c = water.damp(w, r, k, surface.colour(grid, k, sat, det, w.data["aerial"] if r == 0 else None))
         if r == 0:
-            c = plants.shores(w, k, c)
+            c = plants.shores(w, k, plants.floor(w, k, c))
         K.append(k)
         C.append(c)
     w.data["classes"], w.data["colours"] = K, C
