@@ -450,7 +450,7 @@ export class Trees {
     m.normalNode = transformNormalToView(nw);
     this.dress(m, col, leaf, occ.mul(crowd), more.mul(0.5), dark.w);
     // a flat picture can't shade itself: sprays that see little sky see little sun, more so on the side turned from it
-    const self = smoothstep(0.15, 0.68, occ.add(dot(nw, vec3(sky.sunDir)).mul(0.30))).mul(mix(float(0.45), float(1), leaf)).mul(mix(float(1), crowd, 0.5)).mul(varying(mix(float(0.62), float(1.06), smoothstep(0.2, 0.55, dark.w)))); // needles shade each other more than broad leaves do
+    const self = smoothstep(0.15, 0.68, occ.add(dot(nw, vec3(sky.sunDir)).mul(0.30))).mul(mix(float(0.45), float(1), leaf)).mul(mix(float(1), crowd, 0.5)).mul(varying(mix(float(0.50), float(0.84), smoothstep(0.2, 0.55, dark.w)))); // needles shade each other more than broad leaves do
     m.receivedShadowNode = ((shade: N) => shade.mul(self)) as never;
     m.receivedShadowPositionNode = positionWorld.add(vec3(sky.sunDir).mul(varying(abs(b.x)).mul(1.3)));
     m.shadowSide = THREE.DoubleSide;
