@@ -13,7 +13,7 @@ import shapely
 import shapely.ops
 from PIL import Image
 
-from . import __version__, geo, surface
+from . import __version__, geo, plants, surface
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -247,6 +247,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
         # nearest first, so a device with less to spend can stop early
         o = np.argsort(T[:, 0] ** 2 + T[:, 2] ** 2)
         doc["trees"] = dict(file=W.bin("trees", rec[o]), count=len(T))
+    doc["plants"] = plants.pack(w, W)
     wm = _water_mesh(w)
     if wm:
         doc["water"] = dict(position=W.bin("w_pos", wm[0]), index=W.bin("w_idx", wm[1]), bodies=wm[2])
