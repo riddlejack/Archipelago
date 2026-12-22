@@ -5,6 +5,7 @@ import { Sky } from './sky';
 import { Terrain } from './terrain';
 import { Buildings } from './facade';
 import { Trees } from './trees';
+import { Plants } from './plants';
 import { PhotoLayer, aim, fovFor } from './photo';
 import { makeFinish, type Finish } from './finish';
 
@@ -19,6 +20,7 @@ export class App {
   terrain!: Terrain;
   buildings!: Buildings;
   trees!: Trees;
+  plants!: Plants;
   photo!: PhotoLayer;
   finish!: Finish;
   ready = false;
@@ -40,7 +42,8 @@ export class App {
     this.sky = new Sky(this.scene, this.renderer, doc);
     const layers = await detailLayers(new Source(''));
     [this.terrain, this.buildings, this.trees] = await Promise.all([Terrain.load(this.src, doc, layers), Buildings.load(this.src, doc, layers, this.sky), Trees.load(this.src, doc, this.sky, this.renderer)]);
-    this.scene.add(this.terrain.group, this.buildings.group, this.trees.group);
+    this.plants = await Plants.load(this.src, doc, this.sky, this.terrain, layers);
+    this.scene.add(this.terrain.group, this.buildings.group, this.trees.group, this.plants.group);
     this.sky.set(doc.sun, doc.moon);
     this.sky.bake();
 
@@ -118,12 +121,14 @@ export class App {
     this.terrain.update(c.position);
     this.sky.update(c);
     this.trees.update(c, true);
+    this.plants.update(c, true);
   }
 
   draw(): void {
     this.terrain.update(this.camera.position);
     this.sky.update(this.camera);
     this.trees.update(this.camera);
+    this.plants.update(this.camera);
     this.photo.update(this.camera);
     this.renderer.toneMappingExposure = this.sky.exposure;
     this.pipeline.render();

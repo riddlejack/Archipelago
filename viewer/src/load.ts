@@ -17,6 +17,16 @@ export interface PhotoDoc {
   person?: { position: [number, number, number]; height: number; cutout?: string } | null;
   old?: boolean;
 }
+/** What grows near the eye here (photocopy/plants.py says how it is chosen). Numbers by class are plants a square metre. */
+export interface PlantsDoc {
+  kind: string; season: number; straw: number; scanned: boolean; sward: number[][];
+  bushes: { form: string; leaf: Rgb; h: [number, number]; per: Record<string, number>; wide: number; bloom: Rgb | null; wet: [number, number] | null; slope: number }[];
+  flowers: { form: string; colour: Rgb; eye: Rgb; size: number; h: [number, number]; per: Record<string, number>; months: [number, number] }[];
+  edge: { reed: number; sedge: number; h: [number, number]; leaf: Rgb } | null;
+  /** a byte a metre of the near ring: 0 nothing known, 1-250 a bush's height in cm, 254 cut grass, 255 built on */
+  low?: { file: string; n: number };
+}
+type Rgb = [number, number, number];
 export interface WorldDoc {
   id: string; title: string | null; place: Record<string, string>;
   anchor: { lat: number; lon: number; elevation: number; precise: boolean };
@@ -26,6 +36,7 @@ export interface WorldDoc {
   rings: Ring[]; marks?: string;
   buildings?: { vertices: number; triangles: number; count: number; stride: number; position: string; normal: string; uv: string; kind: string; index: string; building: string; facts: string; spans: string };
   trees?: { file: string; count: number };
+  plants?: PlantsDoc;
   water?: { position: string; index: string; bodies: { name: string | null; kind: string; level: number | null; area: number }[] };
   ocean: { level: number } | null;
   streets: { c: string; w: number; n: string | null; p: number[] }[];
