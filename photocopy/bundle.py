@@ -217,6 +217,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     doc["time"] = dict(utc=t.isoformat(), offset_h=t.astimezone(zone(w.frame.lat, w.frame.lon)).utcoffset().total_seconds() / 3600)
     doc["sun"], doc["moon"] = dict(alt=round(alt, 3), az=round(az, 3)), dict(alt=round(ma, 2), az=round(mz, 2), lit=round(lit, 3))
     doc["look"] = w.look
+    doc["views"] = w.data.get("views") or []
     doc["weather"] = w.data.get("weather")
     doc["kp"] = w.data.get("kp")
     doc["rings"] = rings

@@ -15,7 +15,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, geo, net, plants, surface, trees, water
+from . import __version__, geo, net, plants, surface, trees, views, water
 from . import buildings as B
 from .raster import Grid
 from .sources import aurora, canopy, dem, imagery, lidar, overture, weather
@@ -289,7 +289,7 @@ def _classes(w: World):
         if r == 0:
             slope = np.kron(slope, np.ones((2, 2), np.float32))
         over = w.data["near"] if r == 0 else (w.data["mid"] if r == 1 else {})
-        k = surface.classify(grid, cov, slope, over)
+        k = surface.classify(grid, cov, slope, over, sat)
         wet = w.data.get("wet", {}).get(r)
         if wet is not None:
             k[np.kron(wet, np.ones((2, 2), bool)) if r == 0 else wet] = surface.BED
@@ -716,4 +716,7 @@ def build(w: World, log=None) -> World:
     log(f"trees: {len(w.data['trees']):,}")
     plants.grow(w)
     _tops(w)
+    w.data["views"] = views.find(w)
+    if w.data["views"]:
+        log("best views: " + "; ".join(v["name"] for v in w.data["views"]))
     return w
