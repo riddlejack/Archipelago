@@ -155,7 +155,7 @@ def blocks(rows, cols, gap, bond=0.5, seed=1, jitter=0.0):
 
 
 L = []
-leaves, grass = scan("brown_mud_leaves_01", 1.25), scan("leafy_grass", 1.1)
+leaves, grass = scan("brown_mud_leaves_01", 1.25, .1), scan("leafy_grass", 1.1, .1)
 h, who, deep = stones([(260, 2, 6), (36, 5, 13)], 40, sink=.45)  # 0 soil: crumbs and grit, a stone here and there
 crumb = noise(48, 4, .72, 41); clod = noise(14, 4, .6, 42)
 on = np.clip((h + 1.2) * 1.4 - .15 * crumb, 0, 1)
@@ -180,7 +180,7 @@ rows = np.sin(X * 2 * np.pi * 10)  # 8 field: drilled rows
 f = noise(64, 3, .6, 9)
 L.append(layer(1 + .22 * rows + .16 * f, 1.5 * rows + .6 * f, 1.2, .95))
 L.append(drifts(11))  # 9 snow
-g = scan("leafy_grass", 1.4); d = scan("brown_mud_leaves_01")  # 10 scrub: dry grass over soil
+g = scan("leafy_grass", 1.4, .1); d = scan("brown_mud_leaves_01", chroma=.1)  # 10 scrub: dry grass over soil
 k = np.clip(noise(6, 4, .6, 10) * .5 + .5, 0, 1)[..., None]
 L.append(None if g is None or d is None else (g[0] * k + d[0] * (1 - k), g[1] * k[..., 0] + d[1] * (1 - k[..., 0]), g[2] * k[..., 0] + d[2] * (1 - k[..., 0]), g[3]))
 L.append(scan("sand_03"))  # 11 bed

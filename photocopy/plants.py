@@ -263,6 +263,12 @@ def describe(w) -> dict:
     elif kind == "heath":
         T[SCRUB] = [.32, .42, 3.4, .70, .48, .08, .45, 0]
         T[GRASS] = [.32, .92, 3.4, .55, .50, .08, .30, 0]
+    if kind in ("temperate", "boreal", "heath", "coast", "mediterranean"):
+        # rough ground is only half bare where it is half brown: seen green from above, its grasses close over
+        lush = float(np.clip((.52 - straw) / .30, 0, 1))
+        for q, most in ((SCRUB, .92), (GRASS, .97)):
+            T[q][1] += (most - T[q][1]) * lush * (T[q][1] < most)
+            T[q][3] *= 1 - .4 * lush
     if shares["town"] > .25:  # between houses grass is cut unless the map says meadow
         T[GRASS] = [.11, 1.0, 8.0, .12, .70, .02, .10, 0]
     for q in (GRASS, SCRUB, SOIL, FOREST, ROCK, GRAVEL):
