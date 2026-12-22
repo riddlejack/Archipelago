@@ -156,7 +156,7 @@ def _straighten(q: np.ndarray, lab: np.ndarray, boxes, size: np.ndarray) -> np.n
 
 def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None, people: np.ndarray | None = None, eye: float = 1.6, log=print) -> dict:
     """Inverse depth of every pixel in metres (`near`; 0: sky, or too far or too close to stand), which of them are ground (`lies`),
-    and how far one sees through each (`free`). Without enough ground to measure by, only the last."""
+    how far one sees through each (`free`) and what the ground alone would give (`survey`). Without enough ground to measure by, only the last."""
     d = nearness(image)
     h, w = d.shape
     c = cam.scaled(w)
@@ -186,7 +186,7 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
     past = above | (d < 1.25 * np.percentile(d[hills], 35)) if hills.mean() > 0.01 else above
     if got is None or got[1] < 0.11:
         log("  the photo stays flat: too little ground in it to measure by")
-        return dict(near=None, lies=None, share=0.0, free=np.where(past, 0, 1.0).astype(np.float32), camera=c)
+        return dict(near=None, lies=None, share=0.0, free=np.where(past, 0, 1.0).astype(np.float32), camera=c, survey=survey)
     a, share = got
     scales = [a]
     if surveyed:
@@ -286,7 +286,7 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
     body = ndimage.binary_opening(q > 0, np.ones((5, 5)))
     q[body & ~ndimage.binary_erosion(q > 0, border_value=1)] = 0
     log(f"  unfolded: {share:.0%} of what could be ground fits the network's reading, {(stands & (q > 0)).mean():.0%} of the frame stands up from it")
-    return dict(near=q, lies=lies & (q > 0), share=share, free=free, camera=c)
+    return dict(near=q, lies=lies & (q > 0), share=share, free=free, camera=c, survey=floor)
 
 
 def seen_through(u: dict, P: np.ndarray, slack: float = 1.45, before: bool = False) -> tuple[np.ndarray, np.ndarray]:
