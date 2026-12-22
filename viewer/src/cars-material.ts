@@ -5,7 +5,7 @@
 // (https://github.com/mrdoob/slop-newyork), MIT License, Copyright (c) 2026 Mr.doob.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, abs, attribute, cameraPosition, clamp, cos, dot, float, floor, fract, length, max, min, mix, normalize, oneMinus, property, select, sin, smoothstep, sqrt, step,
+  Fn, If, abs, attribute, cameraPosition, clamp, cos, dot, float, floor, fract, length, max, min, mix, normalize, oneMinus, property, reflect, select, sin, smoothstep, sqrt, step,
   texture, transformNormalToView, uniform, varying, vec2, vec3, vec4, renderGroup,
 } from './nodes';
 import { PART, type Level, type Shape } from './cars-body';
@@ -144,7 +144,8 @@ export function carMaterial(sh: Shape, sheet: Sheet, k: Shared, level: Level): T
     const ofGlass = mix(mix(E, U, smoothstep(0.15, 0.3, n.y)), S, smoothstep(0.45, 0.62, abs(n.x)));
     const t = mix(ofBody, ofGlass, isGlass).toVar();
     const glass = clamp(t.b.sub(max(t.r, t.g)).sub(0.04).mul(1.1), 0, 1).mul(oneMinus(t.a)).mul(shell).toVar();
-    t.b.subAssign(glass);
+    // the key colour must not show where glass blends into its black edge
+    t.b.assign(mix(t.b.sub(glass), min(t.b.sub(glass), max(t.r, t.g).mul(1.4)), shell));
     const bare = oneMinus(t.a).mul(shell).mul(oneMinus(glass)).toVar();
     const lampW = smoothstep(0.72, 0.95, min(t.r, min(t.g, t.b))).mul(bare).mul(inEnd).mul(ahead), lampR = max(t.r.sub(t.g.mul(3.2)), 0).mul(bare).mul(oneMinus(ahead));
     const bright = max(t.r, max(t.g, t.b));
@@ -217,6 +218,9 @@ export function carMaterial(sh: Shape, sheet: Sheet, k: Shared, level: Level): T
     const under = smoothstep(-0.25, -0.6, n.y).mul(shell);
     col.assign(mix(col, vec3(0.008), under));
     pO.assign(mix(smoothstep(-0.1, 1.15, p.y).mul(0.72).add(0.28), float(1), smoothstep(0.2, 0.8, n.y)).mul(oneMinus(under.mul(0.8))));
+
+    // what a flank mirrors is the street, not the open sky the reflections are taken from
+    coat.mulAssign(mix(float(0.3), float(1), smoothstep(0.02, 0.5, reflect(dir, n).y)));
 
     const dark = k.sky.darkness, on = lamps.mul(dark);
     pE.assign(vec3(1, 0.93, 0.82).mul(lampW).mul(on.mul(9).add(lamps.mul(1.2)))
