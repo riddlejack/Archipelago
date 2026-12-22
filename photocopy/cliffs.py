@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from scipy import ndimage
 
-from . import surface
+from . import relief, surface
 from .raster import Grid, fill
 
 STEEP = (.85, 1.35)  # a slope is a face from here (40 degrees) and wholly one from here (53)
@@ -120,7 +120,8 @@ def _out_to_sea(w, r, h: np.ndarray, face: np.ndarray, n: float) -> np.ndarray:
     land, _ = ndimage.label(~sea)
     isle = (np.bincount(land.ravel()) * g.cell**2)[land] < 1.5e4
     share = ndimage.mean(grown, lab, np.arange(k + 1))
-    zone = ((size > 0) & (size < 25 * 25 * n * n) & (share > .4))[lab] & ~isle
+    drowned = ndimage.mean(h - level < 4, lab, np.arange(k + 1)) > .06  # the survey took it for sea; a harbour or a foot of scree is higher
+    zone = ((size > 0) & (size < 60 * n * n) & (share > .4) & drowned)[lab] & ~isle
     lost = ~sea & isle & (off < 12 * n) & (ndimage.maximum_filter(h, max(3, int(20 / g.cell))) - level < 4)
     if zone.any():
         gone = sea | sand | lost | zone | ndimage.binary_dilation(zone, iterations=max(1, int(1.2 * n / g.cell))) & (h - level < .9 * high)
@@ -336,7 +337,11 @@ class Rock:
 
 
 def _bedded(w) -> float:
-    """Flat ground behind the brink is the best sign from above that the beds below it lie flat."""
+    """Whether the rock lies in flat beds: told by the mountainsides where there are any, or else by flat ground behind the brink."""
+    known = [relief.layered(a["ground"], a["grid"].cell) if a and np.median(a["native"]) < 10 else None for a in (w.data.get("sheet"), w.data.get("ahead"))]
+    w.data["layered"] = max([q for q in known if q is not None], default=None)
+    if w.data["layered"] is not None:
+        return w.data["layered"]
     for r in SHEETS:
         m, g = w.data["cliff"].get(r), grid(w, r)
         if m is None or m.sum() < 200 / g.cell:
@@ -368,14 +373,35 @@ def _tint(w, r: int, bedded: float) -> np.ndarray:
         L = lum[bare]
         q = c[bare][(L >= np.percentile(L, 55)) & (L <= np.percentile(L, 95))].mean(0)
         l = q @ [.3, .6, .1]
-        # dry grass and soil on the ledges are browner than the stone: only a strong colour is the rock's
-        q = l + (q - l) * np.interp(q[0] / max(q[2], 1e-3), [1.35, 1.9], [.35, 1])
+        # dry grass and soil on the ledges are browner than the stone: only a strong colour is the rock's, or any in a desert
+        cov = w.data["covers"][r]
+        desert = 0 if cov is None else float(np.isin(cov[ndimage.binary_dilation(face, iterations=2)], (20, 60)).mean())
+        q = l + (q - l) * max(np.interp(q[0] / max(q[2], 1e-3), [1.35, 1.9], [.35, 1]), min(1, 1.6 * desert))
         out = out * .2 + q / max(l, 1e-3) * np.clip(1.05 * l, .19, .40) * .8
         out *= .84 + .16 * bedded
     return np.clip(out, .06, .62)
 
 
 # ----------------------------------------------------------------------------------------------------------------- the mesh
+
+def _layers(w):
+    """The colour of each bed as the satellite saw it, by height: heights, and how much each differs from the rock's usual colour."""
+    b, a, sat = w.data.get("layered") or 0, w.data["sheet"], over_sheet(w, w.data["colours"][1])
+    if b < .2 or sat is None:
+        return None
+    g, h = a["grid"], a["ground"]
+    _, on = relief.slopes(h, g.cell)
+    x, z = g.centres()
+    on &= (np.hypot(x, z) < 2200) & np.isin(over_sheet(w, w.data["classes"][1]), (surface.ROCK, surface.SOIL, surface.GRAVEL, surface.SCRUB, surface.GRASS))
+    if on.sum() < 5000:
+        return None
+    y, c = h[on][::3], sat[on][::3]
+    q = ((y - y.min()) / 5).astype(int)
+    n = np.bincount(q) + 1e-3
+    p = np.stack([ndimage.gaussian_filter1d(np.bincount(q, c[:, k]), 1) for k in range(3)], 1) / ndimage.gaussian_filter1d(n, 1)[:, None]
+    p = np.where((n > 40)[:, None], p, c.mean(0))
+    return y.min() + (np.arange(len(p)) + .5) * 5, np.clip((np.maximum(p, .01) / np.maximum(c.mean(0), .01)) ** (1.5 * b), .4, 2.2)
+
 
 def _nets(f: np.ndarray):
     """Surface nets: a point in every voxel the surface passes through, and a quad across every edge it cuts. Points in voxels."""
@@ -516,6 +542,10 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look):
     _, deep, _ = rock.out(x, y, z, v, 1.0)
     n = rock.n
     c = np.tile(tint, (len(x), 1))
+    if look["layers"] is not None:
+        at_, much = look["layers"]
+        s = y + rock.sway(x, y, z)
+        c *= np.stack([np.interp(s, at_, much[:, k]) for k in range(3)], 1)
     rust = .35 * np.clip(n[1](x / 9, y / 14, z / 9) - .25, 0, 1)
     c *= np.stack([1 + .10 * rust, 1 - .10 * rust, 1 - .34 * rust], 1)
     c *= (1 + .10 * n[0](x / 5, y / 5, z / 5) + .07 * n[2](x / 1.1, y / 1.1, z / 1.1))[:, None]
@@ -594,6 +624,9 @@ def skin(w, log=None) -> None:
         looks[r] = dict(grid=g, native=native, top=_most(ground(w, r), max(3, int(26 / g.cell) | 1)), sea=-w.origin_elevation if w.data.get("ocean") else None, green=np.median(c[gr], 0) if gr.mean() > .01 else None,
                         loose=1.0 + .6 * float(np.clip((native - 2) / 4, 0, 1)))
     tint = _tint(w, 0 if face[0].any() else 1, b)
+    beds = _layers(w)
+    for q in looks.values():
+        q["layers"] = beds
 
     def one(q):
         (r, x0, z0, side, _, _), v = q

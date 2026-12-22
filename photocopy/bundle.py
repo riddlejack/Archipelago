@@ -49,7 +49,8 @@ class Writer:
 
 
 def _colour(w: World, W: Writer, r: int) -> str:
-    return W.image(f"colour{r}", srgb8(dress.dress(w.data["colours"][r], w.data["classes"][r], dress.tints(w.data.get("seen", {})))), 90)
+    c = relief.bands(w, w.data["colours"][r], w.ground[r], w.grids[r].cell) if r == 1 else w.data["colours"][r]
+    return W.image(f"colour{r}", srgb8(dress.dress(c, w.data["classes"][r], dress.tints(w.data.get("seen", {})))), 90)
 
 
 def growing(w: World, W: Writer, doc: dict) -> None:

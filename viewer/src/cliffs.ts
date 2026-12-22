@@ -98,9 +98,11 @@ function rock(L: Layers, d: CliffsDoc, pile: Uint8Array, finer: Relief | null): 
     const sides = [vec2(p.z, p.y.negate()), p.xz, vec2(p.x, p.y.negate())], dx = dFdx(p).toVar(), dy = dFdy(p).toVar();
     const sx = [vec2(dx.z, dx.y.negate()), dx.xz, vec2(dx.x, dx.y.negate())], sy = [vec2(dy.z, dy.y.negate()), dy.xz, vec2(dy.x, dy.y.negate())];
     const size = [exp2(k0.mul(STEP)).mul(s * 0.45).toVar(), exp2(k0.add(1).mul(STEP)).mul(s * 0.45).toVar()];
-    const [a, b] = size.map((q, m) => sides.map((uv, i) => sampleLayer(L, uv.div(q).add(k0.add(m).mul(0.37)), int(ROCK), [sx[i].div(q), sy[i].div(q)])));
+    // its lines wander, more so in the great blocks, or it would look laid by a mason
+    const stray = size.map((q) => { const t = texture(noiseTexture(), vec2(p.x.add(p.z), p.y.add(p.x.sub(p.z).mul(0.6))).div(q.mul(2.6))).level(1); return vec2(t.r, t.g).sub(0.5).mul(0.16).toVar(); });
+    const [a, b] = size.map((q, m) => sides.map((uv, i) => sampleLayer(L, uv.div(q).add(k0.add(m).mul(0.37)).add(stray[m]), int(ROCK), [sx[i].div(q), sy[i].div(q)])));
     const sum = (q: { tint: N; relief: N }[], f: (t: { tint: N; relief: N }) => N) => f(q[0]).mul(w.x).add(f(q[1]).mul(w.y)).add(f(q[2]).mul(w.z));
-    const tint = mix(vec3(1), mix(sum(a, (q) => q.tint), sum(b, (q) => q.tint), up), mid.mul(0.35).add(0.5));
+    const tint = mix(vec3(1), mix(sum(a, (q) => q.tint), sum(b, (q) => q.tint), up), mid.mul(0.45).add(0.35));
     // each side's tilt, turned to lie along it
     const lean = (q: { relief: N }[]) => vec3(0, q[0].relief.y.negate(), q[0].relief.x).mul(w.x).add(vec3(q[1].relief.x, 0, q[1].relief.y).mul(w.y)).add(vec3(q[2].relief.x, q[2].relief.y.negate(), 0).mul(w.z));
     // beds thinner than the mesh can hold, printed plainer in some places than in others
