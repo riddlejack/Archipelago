@@ -20,8 +20,8 @@ def test_views_are_open_dry_and_apart(world):
 
 def test_a_view_is_not_of_a_wall(world):
     for v in views.find(world, many=3):
-        value, _, _, az, _ = views._score(world, v["x"], v["z"])
-        i = int(np.abs((az - v["yaw"] + 180) % 360 - 180).argmin())
+        value, _, f = views._score(world, v["x"], v["z"])
+        i = int(np.abs((f.az - v["yaw"] + 180) % 360 - 180).argmin())
         assert value[i] >= np.median(value)
 
 

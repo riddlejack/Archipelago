@@ -38,14 +38,18 @@ def _candidates(w, reach: float) -> np.ndarray:
     if wet is not None:
         ok &= w.grids[0].sample(wet.astype(np.float32), x, z) < .01
     P = P[ok]
-    if len(P) > 170:  # the nearest ones, and a fair draw of the rest
+    if len(P) > 170:  # the nearest ones, those on a brink or by the water's edge, and a fair draw of the rest
         near = np.argsort(np.hypot(*P.T))
-        P = P[np.concatenate([near[:50], rng.choice(near[50:], 120, replace=False)])]
+        rest = near[40:]
+        x, z = P[rest].T
+        fall = np.max([w.height(x, z) - w.height(x + 45 * math.sin(a), z - 45 * math.cos(a), "top") for a in np.arange(0, 2 * np.pi, .52)], 0)
+        rest = rest[np.argsort(-fall)]
+        P = P[np.concatenate([near[:40], rest[:60], rng.choice(rest[60:], 70, replace=False)])]
     return P
 
 
 def _score(w, x: float, z: float):
-    """How much there is to see each way from a spot: (value of a look centred on each ray, water share, horizon, bearings)."""
+    """How much there is to see each way from a spot: the value of a look centred on each ray, its share of water, and the rays."""
     eye = np.array([x, float(w.height(x, z)[0]) + EYE, z])
     f = sight.fan(w, eye, 0, 360 - STEP, STEP, far=60000)
     e, seen = f.elev, f.elev > f.best
@@ -72,23 +76,26 @@ def _score(w, x: float, z: float):
     k = np.ones(n) / n
     wrap = lambda v: np.convolve(np.concatenate([v[-(n // 2):], v, v[:n // 2]]), k, "valid")
     relief = np.sqrt(np.maximum(wrap(sky**2) - wrap(sky) ** 2, 0)) * ~wall
-    value = 1.1 * wrap(layers) + .5 * wrap(np.log10(np.maximum(far, 10)) / 5) + .9 * np.clip(wrap(relief) / 4, 0, 1) + .8 * np.sqrt(wrap(wet)) - 1.6 * wrap(wall.astype(float))
+    # a drop: how much of the look lies far off and below the feet
+    gap = np.maximum(e - np.maximum(f.best, -40), 0) * (seen & (f.d > 200) & (e < -1.5))
+    drop = np.clip(gap.sum(1) / 8, 0, 1)
+    value = 1.3 * wrap(layers) + .9 * wrap(np.clip(np.log10(np.maximum(far, 100)) / 2.5 - .8, 0, 1)) + .9 * wrap(drop) + .9 * np.clip(wrap(relief) / 4, 0, 1) + .8 * np.sqrt(wrap(wet)) - 1.6 * wrap(wall.astype(float))
     value += .25 * np.clip(wrap(np.clip(sky, 0, 20)) / 10, 0, 1)
-    return value, wrap(wet), sky, f.az, far
+    return value, wrap(wet), f
 
 
-def _name(w, x, z, yaw, water) -> str:
+def _name(w, yaw, water, f) -> str:
     """What the look is of: a named summit or building in the middle of it, else the water, else only the way it faces."""
-    best = None
+    best, (x, y, z) = None, f.eye
     for p in (w.data.get("peaks") or []):
-        px, pz = (p["x"], p["z"]) if isinstance(p, dict) else (p.x, p.z)
-        d = math.hypot(px - x, pz - z)
-        off = _between(math.degrees(math.atan2(px - x, -(pz - z))), yaw)
-        if off < 20 and d > 200:
-            name = p["name"] if isinstance(p, dict) else p.name
-            s = off / 20 + d / 30000
+        d = math.hypot(p["x"] - x, p["z"] - z)
+        to = math.degrees(math.atan2(p["x"] - x, -(p["z"] - z)))
+        up = math.degrees(math.atan2(p["y"] - y, d))
+        off = _between(to, yaw)
+        if off < 24 and 200 < d < 40000 and f.sees(np.array([[p["x"], p["y"], p["z"]]]), .15)[0]:
+            s = off / 24 + d / 30000 - up / 15
             if best is None or s < best[0]:
-                best = (s, name)
+                best = (s, p["name"])
     way = COMPASS[int(round(yaw / 45)) % 8]
     if best:
         return f"Towards {best[1]}"
@@ -101,24 +108,27 @@ def find(w, reach: float = 380, many: int = 5) -> list[dict]:
     rows = []
     sun = geo.sun(w.frame.lat, w.frame.lon, w.when)
     for x, z in P:
-        v, wet, sky, az, far = _score(w, x, z)
+        v, wet, f = _score(w, x, z)
+        az, sky = f.az, f.skyline
         v = v - .45 * math.hypot(x, z) / reach - .5 * min(abs(float(w.height(x, z)[0])) / 80, 1)  # still the place that was asked for
         if sun[0] > 0:  # not straight into the sun, unless it is low enough to be the picture
             v = v - (.25 if sun[0] > 12 else 0) * (_between(az, sun[1]) < 25)
         if w.look is not None:
             v = v - .9 * np.clip((_between(az, w.look) - 20) / 60, 0, 1)
         for i in np.argsort(-v)[:3]:
-            rows.append((float(v[i]), x, z, float(az[i]), float(wet[i]), float(np.median(sky[_between(az, az[i]) < WIDE / 2])), float(far[i])))
+            rows.append((float(v[i]), x, z, float(az[i]), float(wet[i]), float(np.median(sky[_between(az, az[i]) < WIDE / 2])), f))
     rows.sort(key=lambda r: -r[0])
     out, names = [], set()
-    for v, x, z, yaw, wet, sky, far in rows:
+    for v, x, z, yaw, wet, level, f in rows:
+        if out and v < out[0]["score"] - 1.1:
+            break
         if any(math.hypot(x - o["x"], z - o["z"]) < 90 and _between(yaw, o["yaw"]) < 80 or math.hypot(x - o["x"], z - o["z"]) < 25 for o in out):
             continue
-        name = _name(w, x, z, yaw, wet)
+        name = _name(w, yaw, wet, f)
         if name in names:
             continue
         names.add(name)
-        out.append(dict(name=name, x=round(float(x), 2), z=round(float(z), 2), y=round(float(w.height(x, z)[0]) + EYE, 2), yaw=round(yaw, 1), pitch=round(float(np.clip(sky * .35 - 1, -7, 9)), 1), score=round(v, 3)))
+        out.append(dict(name=name, x=round(float(x), 2), z=round(float(z), 2), y=round(float(w.height(x, z)[0]) + EYE, 2), yaw=round(yaw, 1), pitch=round(float(np.clip(level * .35 - 1, -7, 9)), 1), score=round(v, 3)))
         if len(out) == many:
             break
     return out
