@@ -274,13 +274,14 @@ export class Water {
       If(m.y.lessThan(2.2), () => {
         const g = m.y.negate().toVar(), t = this.beat.sub(m.x).toVar(), id = floor(t).toVar(), f = t.sub(id).toVar(), q = min(f.div(0.9), 1).toVar();
         const fine = texture(noiseTexture(), p.div(31).add(id.mul(0.13))).level(0).r.sub(0.5).mul(0.34).add(texture(noiseTexture(), p.div(7.3).sub(id.mul(0.21))).level(0).r.sub(0.5).mul(0.07)).toVar();
-        const up = (i: N) => this.size(p, i).add(0.25).mul(m.z).mul(m.w.mul(0.75).add(0.25)).mul(R).mul(fine.add(1)); // where that wave got to
+        const up = (i: N) => { const h = this.size(p, i).add(0.25).mul(m.z).mul(m.w.mul(0.75).add(0.25)).mul(R).mul(fine.add(1)); return h.div(h.mul(0.2).add(1)); }; // where that wave got to
         const Z = up(id).toVar(), z = Z.mul(q.mul(oneMinus(q)).mul(4)).toVar(), thick = max(z.sub(g), 0).toVar();
         const wash = z.mul(exp(min(g, 0).mul(1.7))), onto = smoothstep(-0.12, 0.3, g);
         const film = thick.mul(mix(float(1), float(0.42), onto)).toVar();
         // sand the water has left: from this wave if it has turned, and from the one before
         const line = max(select(q.greaterThan(0.5), Z, z), up(id.sub(1)).sub(f.mul(0.1))), wet = smoothstep(0, 0.09, line.sub(g)).mul(smoothstep(-0.05, 0.01, g)).mul(m.w);
-        const lift = select(g.lessThan(-0.02), wash, select(thick.greaterThan(0.004), g.add(film).add(0.012), select(wet.greaterThan(0.01), g.add(0.008), g.sub(0.35)))).add(select(g.greaterThan(-0.02), dist.mul(0.0011), 0));
+        // the skin lies on the sand all the way up, or its triangles would show where it ends; a pixel with nothing on it shows the sand
+        const lift = select(g.lessThan(-0.02), wash, g.add(film).add(0.01)).add(select(g.greaterThan(-0.02), dist.mul(0.0011), 0));
         const rush = oneMinus(smoothstep(0.35, 0.62, q)), edge = oneMinus(smoothstep(0.02, 0.13, thick)).mul(smoothstep(0.0, 0.012, thick));
         const lace = edge.mul(rush.mul(0.55).add(0.3)).add(rush.mul(0.22)).add(oneMinus(q).mul(0.3)).mul(smoothstep(0.0, 0.1, Z));
         // on rock it does not run up; it breaks over the edge

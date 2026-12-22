@@ -855,7 +855,7 @@ def pack(w, out) -> dict | None:
         dl = ndimage.distance_transform_edt(~both) * g.cell
         keep = dl < max(6, g.cell * 1.6)
         if r == 0 and doc.get("sea") and seas[r] is not None and seas[r].any():  # as far up as a wave runs
-            keep |= (dl < 45) & (w.ground[r] + _curve(g) + w.origin_elevation < .4 + 1.1 * doc["sea"]["swell"]) & _spread(seas[r], both)
+            keep |= (dl < 45) & (w.ground[r] + _curve(g) + w.origin_elevation < .6 + 1.1 * doc["sea"]["swell"]) & _spread(seas[r], both)
         b = np.where(both, 1 + 254 * np.sqrt(np.clip(d, 0, FAR) / FAR), np.where(keep, 1, 0))
         M = np.zeros((g.n, g.n, 4), np.uint8)
         M[..., :2] = 128
