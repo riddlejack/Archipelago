@@ -7,7 +7,7 @@ import { mulberry } from './noise';
 type R = () => number;
 type V3 = [number, number, number];
 
-export const CARDS = 2000, RINGS = 14, SIDES = 9, LIMBS = 60, LRINGS = 5;
+export const CARDS = 2000, RINGS = 14, SIDES = 9, LIMBS = 62, LRINGS = 5;
 export const CARD_TEXELS = 3, RING_TEXELS = 2;
 export const TRUNK_AT = CARDS * CARD_TEXELS, LIMB_AT = TRUNK_AT + RINGS * RING_TEXELS;
 export const TEXELS = LIMB_AT + LIMBS * LRINGS * RING_TEXELS;
@@ -91,8 +91,12 @@ interface Limb { p: V3[]; r: number[]; load: number }
 
 // ---------------------------------------------------------------------------------------------------- the grower
 
-/** One tree, written into `out` (TEXELS of rgba) in units of its own height and crown radius. */
-export function grow(sp: Species, seed: number, out: Float32Array, at: number): void {
+/**
+ * One tree, written into `out` (TEXELS of rgba) in units of its own height and crown radius. Specimen 0 grew in the open and
+ * kept its low boughs; the last grew in a closed wood and lost them.
+ */
+export function grow(kind: Species, seed: number, out: Float32Array, at: number): void {
+  const sp = { ...kind, base: kind.base * (kind.form === 'limbs' && kind.base < 0.38 ? [0.45, 0.90, 1.30] : [0.9, 1, 1.1])[seed % 3] };
   const r = mulberry(sp.id * 977 + seed * 131 + 7), cards: Card[] = [], limbs: Limb[] = [];
   const H = sp.h, RR = sp.r;
   // the crown's outline is pushed in and out by a few slow waves round it and up it
@@ -131,6 +135,7 @@ export function grow(sp: Species, seed: number, out: Float32Array, at: number): 
       }
       if (best) clumps.push({ c: best, r: RR * sp.clump * (0.70 + r() * 0.65) * (1 - 0.35 * bt), t: bt });
     }
+    if (sp.leader > 0.9) for (const [t, q] of [[0.985, 0.45], [0.93, 0.6], [0.87, 0.75]]) clumps.push({ c: inside(t, r() * 6.28, 0.25), r: RR * sp.clump * q, t });
     // the skeleton: every clump is reached from the nearest wood below it
     interface Node { p: V3; d: V3; limb: number; k: number; run: number }
     const nodes: Node[] = [];

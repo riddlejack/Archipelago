@@ -42,11 +42,12 @@ def from_canopy(grid: Grid, height: np.ndarray, mask: np.ndarray, min_h: float =
 
 
 def scatter(grid: Grid, weight: np.ndarray, per_ha: float, rng, limit: int) -> np.ndarray:
-    """Points thrown by a density raster (0 to 1 of per_ha), jittered inside their cells. Rows of x, z."""
+    """Points thrown by a density raster (0 to 1 of per_ha), jittered inside their cells. Rows of x, z and the ground, m2, each
+    one stands for."""
     p = weight * per_ha * grid.cell**2 / 1e4
     total = p.sum()
     if total <= 0:
-        return np.zeros((0, 2), np.float32)
+        return np.zeros((0, 3), np.float32)
     if total > limit:
         p = p * (limit / total)
     n = rng.poisson(p)
@@ -54,21 +55,22 @@ def scatter(grid: Grid, weight: np.ndarray, per_ha: float, rng, limit: int) -> n
     r, c = np.repeat(r, n[r, c]), np.repeat(c, n[r, c])
     x = (c + rng.random(len(c))) * grid.cell - grid.half + grid.cx
     z = (r + rng.random(len(r))) * grid.cell - grid.half + grid.cz
-    return np.column_stack([x, z]).astype(np.float32)
+    return np.column_stack([x, z, grid.cell**2 / p[r, c]]).astype(np.float32)
 
 
 def spread(grid: Grid, height: np.ndarray, mask: np.ndarray, rng, limit: int) -> np.ndarray:
-    """Trees for a canopy seen too coarsely to tell them apart: one or so a cell, as tall as the cell says, fewer and
-    broader further out. Rows of x, z, height, crown radius."""
+    """Trees for a canopy seen too coarsely to tell them apart: one or so a cell, as tall as the cell says, fewer
+    further out. The crown is all the canopy a record stands for; the viewer parts one too broad for its kind into several
+    trees. Rows of x, z, height, crown radius."""
     x, z = grid.centres()
     keep = np.clip(900 / np.maximum(np.hypot(x, z), 1), 0.28, 1)
-    p = np.where(mask, keep * grid.cell**2 / 62, 0)
+    p = np.where(mask, keep, 0)
     p *= min(1, limit / max(p.sum(), 1))
     n = np.floor(p + rng.random(p.shape)).astype(int)
     r, c = np.nonzero(n)
     r, c = np.repeat(r, n[r, c]), np.repeat(c, n[r, c])
     h = height[r, c] * rng.uniform(0.72, 1.04, len(r))
-    out = np.column_stack([x[r, c] + (rng.random(len(r)) - 0.5) * grid.cell, z[r, c] + (rng.random(len(r)) - 0.5) * grid.cell, h, np.clip(h * 0.21, 1.2, 6) / np.sqrt(p[r, c].clip(0.25, 1))])
+    out = np.column_stack([x[r, c] + (rng.random(len(r)) - 0.5) * grid.cell, z[r, c] + (rng.random(len(r)) - 0.5) * grid.cell, h, np.clip(np.sqrt(0.9 * grid.cell**2 / np.pi / p[r, c].clip(0.05, 1)), 1.2, WIDEST)])
     return out.astype(np.float32)
 
 
@@ -76,6 +78,9 @@ def spread(grid: Grid, height: np.ndarray, mask: np.ndarray, rng, limit: int) ->
 
 MEDITERRANEAN = {"IT", "ES", "GR", "PT", "HR", "ME", "AL", "TR", "CY", "MT", "IL", "LB", "SY", "TN", "DZ", "MA", "LY", "MC", "SM", "VA", "GI", "PS", "JO", "FR", "SI", "BA", "MK"}
 AMERICA = {"US", "CA", "MX"}
+
+
+WIDEST = 12.7  # what the bundle's byte holds
 
 
 def _mix(**share) -> np.ndarray:
@@ -139,16 +144,17 @@ def _patches(x, z, k: int, rng) -> np.ndarray:
     return out
 
 
-def species(T: np.ndarray, fl: dict, river: np.ndarray, town: np.ndarray, dark: np.ndarray | None, rng, measured: bool) -> np.ndarray:
+def species(T: np.ndarray, fl: dict, river: np.ndarray, town: np.ndarray, dark: np.ndarray | None, rng, measured: int) -> np.ndarray:
     """A species for each tree (rows of x, z, height, crown radius): what grows here, weighed by how tall and how slender it was
-    measured to be, how dark its wood is from above (needles are), whether it stands by a river (0 to 1) or among houses."""
+    measured to be, how dark its wood is from above (needles are), whether it stands by a river (0 to 1) or among houses.
+    measured: 0 nothing, 1 its height, 2 its height and crown."""
     river, town = river[:, None], town[:, None]
     w = fl["land"] * (1 - river) * (1 - town) + fl["river"] * river * (1 - .5 * town) + fl["town"] * town * (1 - .5 * river)
     w = w * np.exp(1.7 * _patches(T[:, 0], T[:, 1], len(NAMES), rng))
     if measured:
         h, slim = np.maximum(T[:, 2:3], .5), np.log(T[:, 3:4] / np.maximum(T[:, 2:3], .5))
         up = np.log(h / (SHAPE[:, 0] * max(fl["tall"], .8)))  # a young tree is shorter than its kind gets, never much taller
-        w = w * np.exp(-.5 * (np.where(up > 0, up / .32, up / .75)) ** 2) * np.exp(-.5 * ((slim - np.log(SHAPE[:, 1])) / .62) ** 2)
+        w = w * np.exp(-.5 * (np.where(up > 0, up / .32, up / .75)) ** 2) * (np.exp(-.5 * ((slim - np.log(SHAPE[:, 1])) / .62) ** 2) if measured > 1 else 1)
         small = np.clip((5.5 - h) / 2, 0, 1)
         w[:, [WILLOW]] += small * river * .5
         w[:, [NAMES.index(fl["low"])]] += np.clip((4 - h) / 1.5, 0, 1) * (1 - river) * .5
@@ -174,8 +180,20 @@ def several(T: np.ndarray, kind: np.ndarray, grid: Grid, height: np.ndarray, rng
     return np.vstack([T, more]).astype(np.float32), np.concatenate([kind, kind[i][ok]])
 
 
-def full_size(kind: np.ndarray, fl: dict, rng) -> tuple[np.ndarray, np.ndarray]:
-    """Heights and crowns for trees nobody measured, as their species grow."""
+def undergrowth(T: np.ndarray, kind: np.ndarray, river: np.ndarray, rng) -> tuple[np.ndarray, np.ndarray]:
+    """What stands in the shade of tall trees, where nothing flying over can see it: saplings and tall scrub, more by a river."""
+    i = np.nonzero((T[:, 2] > 8) & (rng.random(len(T)) < .30 + .55 * river))[0]
+    a, q = rng.random(len(i)) * 2 * np.pi, T[i, 3] * rng.uniform(.5, 1.5, len(i))
+    young = rng.random(len(i)) < .35
+    k = np.where(young, kind[i], np.where(rng.random(len(i)) < river[i] * 1.2, WILLOW, SHRUB))
+    h = np.minimum(np.where(young, rng.uniform(2.5, 7.5, len(i)), rng.uniform(1.8, 4.5, len(i))), T[i, 2] * .5)
+    r = h * SHAPE[k, 1] * np.exp(rng.normal(.1, .2, len(i))) * np.where(young, 1.35, 1)
+    return np.column_stack([T[i, 0] + np.cos(a) * q, T[i, 1] + np.sin(a) * q, h, r]).astype(np.float32), k
+
+
+def full_size(kind: np.ndarray, fl: dict, rng, ground=None) -> tuple[np.ndarray, np.ndarray]:
+    """Heights and crowns for trees nobody measured, as their species grow; or, given the canopy each stands for (m2), that."""
     n = len(kind)
     h = SHAPE[kind, 0] * np.where(SHAPE[kind, 0] > 5, fl["tall"], 1) * np.exp(rng.normal(-.10, .24, n)) * np.where(rng.random(n) < .16, rng.uniform(.4, .8, n), 1)
-    return h, h * SHAPE[kind, 1] * np.exp(rng.normal(0, .16, n))
+    r = h * SHAPE[kind, 1] * np.exp(rng.normal(0, .16, n))
+    return h, r if ground is None else np.maximum(r, np.minimum(np.sqrt(ground * .85 / np.pi), WIDEST))
