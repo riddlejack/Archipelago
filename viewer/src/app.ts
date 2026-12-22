@@ -5,6 +5,7 @@ import { Sky } from './sky';
 import { Terrain } from './terrain';
 import { Buildings } from './facade';
 import { Trees } from './trees';
+import { Street } from './street';
 import { PhotoLayer, aim, fovFor } from './photo';
 import { makeFinish, type Finish } from './finish';
 
@@ -19,9 +20,12 @@ export class App {
   terrain!: Terrain;
   buildings!: Buildings;
   trees!: Trees;
+  street!: Street;
   photo!: PhotoLayer;
   finish!: Finish;
   ready = false;
+  /** seconds, for everything that moves; runs with the clock unless the page is held */
+  time = 0;
   private pipeline!: THREE.RenderPipeline;
 
   constructor(base: string) {
@@ -40,7 +44,8 @@ export class App {
     this.sky = new Sky(this.scene, this.renderer, doc);
     const layers = await detailLayers(new Source(''));
     [this.terrain, this.buildings, this.trees] = await Promise.all([Terrain.load(this.src, doc, layers), Buildings.load(this.src, doc, layers, this.sky), Trees.load(this.src, doc, this.sky, this.renderer)]);
-    this.scene.add(this.terrain.group, this.buildings.group, this.trees.group);
+    this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees);
+    this.scene.add(this.terrain.group, this.buildings.group, this.trees.group, this.street.group);
     this.sky.set(doc.sun, doc.moon);
     this.sky.bake();
 
@@ -121,9 +126,11 @@ export class App {
   }
 
   draw(): void {
+    if (!this.q.has('hold')) this.time = performance.now() / 1000;
     this.terrain.update(this.camera.position);
     this.sky.update(this.camera);
     this.trees.update(this.camera);
+    this.street.update(this.camera, this.time);
     this.photo.update(this.camera);
     this.renderer.toneMappingExposure = this.sky.exposure;
     this.pipeline.render();
