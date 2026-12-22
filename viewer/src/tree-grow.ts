@@ -46,7 +46,7 @@ export interface Species {
   /** linear reflectance of a leaf, its lights and shades; how much light comes through; how it shines */
   leaf: Rgb; through: number; gloss: number;
   bark: [Rgb, Rgb];
-  /** 0 furrowed, 1 smooth and pale with dark marks, 2 plated, 3 ringed */
+  /** 0 furrowed, 1 smooth and pale with dark marks, 2 plated, 3 ringed, 4 smooth and peeling in patches */
   skin: number;
 }
 
@@ -64,8 +64,8 @@ export const SPECIES: Species[] = [
   { ...D, id: 7, name: 'pine', h: 20, r: 3.3, form: 'limbs', base: 0.36, peak: 0.34, low: 1.7, high: 1.35, uneven: 0.6, clumps: 52, clump: 0.21, flat: 0.5, leader: 0.97, climb: -0.02, trunk: 0.26, lean: 0.02, cards: 1900, size: 0.36, wide: 0.36, lift: 0.5, cell: CELL.pine, leaf: [0.042, 0.080, 0.030], through: 0.2, gloss: 0.4, bark: [[0.235, 0.135, 0.082], [0.055, 0.034, 0.026]], skin: 2 },
   { ...D, id: 8, name: 'umbrella pine', h: 17, r: 5.4, form: 'limbs', base: 0.75, peak: 0.30, low: 1.3, high: 2.3, uneven: 0.25, clumps: 58, clump: 0.21, flat: 0.5, leader: 0.60, climb: 0.42, trunk: 0.30, lean: 0.05, cards: 2000, size: 0.4, wide: 0.4, lift: 0.7, cell: CELL.pine, leaf: [0.046, 0.090, 0.030], through: 0.2, gloss: 0.4, bark: [[0.235, 0.150, 0.105], [0.08, 0.05, 0.038]], skin: 2 },
   { ...D, id: 9, name: 'olive', h: 6, r: 2.7, form: 'limbs', base: 0.25, peak: 0.45, low: 2.1, high: 1.9, uneven: 0.5, clumps: 44, clump: 0.27, flat: 0.8, leader: 0.24, climb: 0.25, trunk: 0.20, lean: 0.09, cards: 1200, size: 0.31, wide: 0.27, cell: CELL.olive, leaf: [0.108, 0.142, 0.078], through: 0.25, gloss: 0.45, bark: [[0.21, 0.19, 0.165], [0.06, 0.052, 0.045]] },
-  { ...D, id: 10, name: 'eucalyptus', h: 25, r: 4.8, form: 'limbs', base: 0.40, peak: 0.55, low: 1.6, high: 1.8, uneven: 0.7, clumps: 40, clump: 0.24, flat: 0.7, leader: 0.58, climb: 0.48, trunk: 0.32, lean: 0.05, cards: 1900, size: 0.52, wide: 0.43, lift: -0.55, cell: CELL.eucalyptus, leaf: [0.064, 0.098, 0.045], through: 0.35, gloss: 0.5, bark: [[0.50, 0.44, 0.37], [0.21, 0.15, 0.115]], skin: 1 },
-  { ...D, id: 11, name: 'tropical broadleaf', h: 24, r: 6.6, form: 'limbs', base: 0.46, peak: 0.45, low: 1.9, high: 2.4, uneven: 0.45, clumps: 58, clump: 0.23, flat: 0.62, leader: 0.56, climb: 0.26, trunk: 0.33, cards: 2000, size: 0.64, wide: 0.6, lift: 0.3, cell: CELL.tropical, leaf: [0.042, 0.095, 0.020], through: 0.4, gloss: 0.7, bark: [[0.27, 0.245, 0.205], [0.09, 0.08, 0.065]], skin: 1 },
+  { ...D, id: 10, name: 'eucalyptus', h: 25, r: 4.8, form: 'limbs', base: 0.40, peak: 0.55, low: 1.6, high: 1.8, uneven: 0.7, clumps: 40, clump: 0.24, flat: 0.7, leader: 0.58, climb: 0.48, trunk: 0.32, lean: 0.05, cards: 1900, size: 0.52, wide: 0.43, lift: -0.55, cell: CELL.eucalyptus, leaf: [0.064, 0.098, 0.045], through: 0.35, gloss: 0.5, bark: [[0.50, 0.44, 0.37], [0.21, 0.15, 0.115]], skin: 4 },
+  { ...D, id: 11, name: 'tropical broadleaf', h: 24, r: 6.6, form: 'limbs', base: 0.46, peak: 0.45, low: 1.9, high: 2.4, uneven: 0.45, clumps: 58, clump: 0.23, flat: 0.62, leader: 0.56, climb: 0.26, trunk: 0.33, cards: 2000, size: 0.64, wide: 0.6, lift: 0.3, cell: CELL.tropical, leaf: [0.042, 0.095, 0.020], through: 0.4, gloss: 0.7, bark: [[0.27, 0.245, 0.205], [0.09, 0.08, 0.065]], skin: 4 },
   { ...D, id: 12, name: 'willow or riparian scrub', h: 3.4, r: 1.7, form: 'bush', base: 0.04, peak: 0.55, low: 1.7, high: 2.0, uneven: 0.5, clumps: 36, clump: 0.28, flat: 1.2, leader: 0.03, climb: 0.62, stems: 7, trunk: 0.03, cards: 620, size: 0.31, wide: 0.23, lift: 0.75, cell: CELL.willow, leaf: [0.084, 0.135, 0.044], through: 0.55, gloss: 0.4, bark: [[0.19, 0.155, 0.10], [0.07, 0.055, 0.04]] },
   { ...D, id: 13, name: 'dry evergreen shrub', h: 1.4, r: 0.95, form: 'bush', base: 0.10, peak: 0.55, low: 1.9, high: 2.2, uneven: 0.55, clumps: 26, clump: 0.32, flat: 0.8, leader: 0.03, climb: 0.35, stems: 6, trunk: 0.028, cards: 480, size: 0.17, wide: 0.13, lift: 0.7, cell: CELL.sage, leaf: [0.140, 0.158, 0.098], through: 0.25, gloss: 0.2, bark: [[0.17, 0.15, 0.125], [0.06, 0.05, 0.04]] },
 ];
@@ -194,9 +194,9 @@ export function grow(kind: Species, seed: number, out: Float32Array, at: number)
     });
   } else if (sp.form === 'spire') {
     // boughs in loose whorls: long, sagging and lifting again at the tip; some short, some gone
-    const y0 = H * (sp.base + r() * 0.06), boughs = 185, big: { l: Limb; L: number }[] = [];
+    const y0 = H * (sp.base + r() * 0.06), boughs = 200, big: { l: Limb; L: number }[] = [];
     for (let i = 0; i < boughs; i++) {
-      const f = ((i + r() * 1.3) / boughs) ** 1.12, y = y0 + (H * 0.985 - y0) * Math.min(f, 0.995), a = i * 2.39996 + (r() - 0.5) * 1.1, t = (y - y0) / (H - y0);
+      const f = ((i + r() * 1.3) / boughs) ** 0.95, y = y0 + (H * 0.985 - y0) * Math.min(f, 0.995), a = i * 2.39996 + (r() - 0.5) * 1.1, t = (y - y0) / (H - y0);
       let L = RR * ((1 - t) ** (1 / 1.12) * lobe(a, t) * (0.70 + r() * 0.45) + 0.035) * (t < 0.10 ? 0.55 + 4.5 * t : 1);
       if (r() < 0.10 * sp.uneven * 2) L *= 0.45;
       const o = heart(y), dx = Math.cos(a), dz = Math.sin(a), sag = (0.16 + 0.30 * (1 - t)) * (0.75 + r() * 0.5) * (t > 0.86 ? -1.6 : 1), up = 0.20 + r() * 0.14;
@@ -216,7 +216,7 @@ export function grow(kind: Species, seed: number, out: Float32Array, at: number)
         }
       }
     }
-    for (let k = 0; k < 16; k++) put(heart(H * (0.93 + 0.055 * r())), norm([r() - 0.5, 0, r() - 0.5]), norm([(r() - 0.5) * 0.5, 1, (r() - 0.5) * 0.5]), sp.size * 0.55, sp.size * 0.28, r(), 0.8);
+    for (let k = 0; k < 9; k++) put(heart(H * (0.94 + 0.045 * r())), norm([r() - 0.5, 0, r() - 0.5]), norm([(r() - 0.5) * 0.5, 1, (r() - 0.5) * 0.5]), sp.size * 0.42, sp.size * 0.20, r(), 0.8);
     big.sort((a, b) => b.L - a.L);
     for (const b of big.slice(0, LIMBS)) limbs.push(b.l);
   } else if (sp.form === 'column') {

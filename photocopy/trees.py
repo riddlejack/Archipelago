@@ -98,7 +98,9 @@ def flora(lat: float, lon: float, elev: float, cc: str | None, wooded: float) ->
     north = lat > 0
     med = (cc in MEDITERRANEAN and 29 < lat < 45.2 and a < 50) or (cc == "US" and lon < -117 and 32 < lat < 40 and a < 46) or (cc == "CL" and -38 < lat < -30) or \
           (cc == "ZA" and lat < -32 and lon < 21)
+    # few trees means little rain only where the land's interior is dry; elsewhere it means fields and streets
     west = cc in AMERICA and lon < -100 and lat > 25
+    inland = west or (45 < lon < 115 and 30 < lat < 52) or (-72 < lon < -62 and -52 < lat < -28)
     if cc == "AU" or (cc == "NZ" and a < 36):
         if abs(lat) < 19 and a < 24:
             return dict(land=_mix(eucalyptus=.5, tropical=.4, palm=.1), river=_mix(tropical=.6, palm=.25, willow=.15), town=_mix(palm=.3, tropical=.4, eucalyptus=.3), low="shrub", tall=0.9)
@@ -116,14 +118,14 @@ def flora(lat: float, lon: float, elev: float, cc: str | None, wooded: float) ->
                         town=_mix(oak=.4, palm=.2 * k + .01, eucalyptus=.15 * k + .01, cypress=.08, pine=.17), low="dry", tall=.72)
         return dict(land=_mix(oak=.46, pine=.24, umbrella=.09 * k + .005, olive=.14 * k + .005, cypress=.05 * k + .005), river=_mix(cottonwood=.45, willow=.2, oak=.35),
                     town=_mix(umbrella=.20, cypress=.17, olive=.22, pine=.12, oak=.22, palm=.07 * k + .001), low="dry", tall=.66)
-    if a < 34:
-        if dry > 0.75:
+    if a < (38 if west else 34):
+        if dry > (0.5 if west else 0.75):
             return dict(land=_mix(olive=.65, palm=.15, dry=.2), river=_mix(palm=.4, cottonwood=.35, willow=.25), town=_mix(palm=.6, olive=.3, cypress=.1), low="dry", tall=.55)
         return dict(land=_mix(oak=.46, pine=.34, tropical=.14, palm=.06), river=_mix(oak=.5, willow=.15, cottonwood=.2, tropical=.15), town=_mix(oak=.55, palm=.2, pine=.25), low="shrub", tall=.95)
-    if west or (dry > 0.6 and a > 36):
+    if west or (dry > 0.6 and inland):
         # dry country with cold winters: needles on the slopes, cottonwood and willow along the rivers, little between
         high = float(np.clip((a - 50) / 12, 0, 1))
-        wet = float(np.clip((wooded - 0.5) / 0.3, 0, 1)) if west and lon < -115 else 0
+        wet = (1.0 if lat > 42 and lon < -121 else float(np.clip((wooded - 0.5) / 0.3, 0, 1))) if west and lon < -115 else 0
         return dict(land=_mix(pine=.62 - .27 * high, spruce=.18 + .42 * max(high, wet), aspen=.03 + .10 * high, oak=.10 * (1 - high) + .001, dry=.04), river=_mix(cottonwood=.70, willow=.12, aspen=.06, spruce=.02 + .12 * high, pine=.02),
                     town=_mix(cottonwood=.35, oak=.25 * (1 - high) + .02, spruce=.25, pine=.13, aspen=.1), low="dry", tall=.95)
     if a < 57:

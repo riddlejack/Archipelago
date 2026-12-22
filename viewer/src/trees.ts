@@ -35,9 +35,9 @@ const LEVELS = [
   { cards: 380, limbs: 12, sides: 5, skip: 2, thick: 3 }, { cards: 210, limbs: 6, sides: 4, skip: 3, thick: 3 }, { cards: 90, limbs: 2, sides: 4, skip: 3, thick: 3 },
 ];
 const CASTS = [{ cards: 460, limbs: 14, sides: 4, skip: 3, thick: 3 }, { cards: 130, limbs: 5, sides: 4, skip: 3, thick: 3 }];
-const CAST_SHARE = 0.26;
+const CAST_SHARE = 0.24;
 const FALL = 1.15; // how fast sprays are let go with distance
-const BUDGET = 200_000; // sprays drawn near and in the middle, all trees together
+const BUDGET = 180_000; // sprays drawn near and in the middle, all trees together
 const CAST_FAR = 720; // past here the sun's maps hold nothing
 const NEAR_CAST = 6, FAR_CAST = 7; // layers only the sun's cameras see
 /** the far pictures: eight from the side, four from above, and one's size */
@@ -122,7 +122,7 @@ export class Trees {
       d[k + 4] = rnd() < 0.5 ? -r : r; d[k + 5] = slot[sp.id] * VARS + Math.min(VARS - 1, Math.max(0, Math.floor((crowd[i] * 1.5 + ((s / 255) - 0.5) * 1.1) * VARS))); d[k + 6] = rnd(); d[k + 7] = rnd() * 6.283;
       // half its kind's own green, half what the satellite saw there
       const grey = (sp.leaf[0] + sp.leaf[1] * 2 + sp.leaf[2]) / 4;
-      for (let c = 0; c < 3; c++) d[k + 8 + c] = (sp.leaf[c] * 0.78 + grey * 0.22) * 0.80 * Math.min(1.5, Math.max(0.65, rec.rgb[i * 3 + c] / usual[c])) ** 0.5 * light * (1 + warm * [1, 0.15, -0.6][c]);
+      for (let c = 0; c < 3; c++) d[k + 8 + c] = (sp.leaf[c] * 0.83 + grey * 0.17) * 0.80 * Math.min(1.5, Math.max(0.65, rec.rgb[i * 3 + c] / usual[c])) ** 0.5 * light * (1 + warm * [1, 0.15, -0.6][c]);
       d[k + 11] = crowd[i];
       f[j * 3] = sp.cards; f[j * 3 + 1] = size(h, r); f[j * 3 + 2] = stays(h);
     }
@@ -189,7 +189,9 @@ export class Trees {
     const scar = smoothstep(0.58, 0.70, look(0.25, 1.3).b), foot = smoothstep(0.20, 0.03, y).mul(oneMinus(rough));
     const smooth_ = oneMinus(max(scar, foot.mul(0.8))).mul(look(0.5, 0.3).r.mul(0.35).add(0.80));
     const rings = sin(up.mul(46).add(look(0.5, 0.2).r.mul(3))).mul(0.28).add(0.55).add(look(1, 1).b.sub(0.5).mul(0.7));
-    const k = clamp(select(skin.greaterThan(2.5), rings, select(abs(skin.sub(1)).lessThan(0.5), smooth_, rough.mul(mix(float(0.72), float(1), smoothstep(0.05, 0.35, y))))), 0, 1);
+    // peeling bark (eucalyptus, big tropical trees): long pale and dark patches, no scars
+    const peel = smoothstep(0.34, 0.62, look(0.5, 0.09).g.mul(0.7).add(look(1, 0.3).b.mul(0.3))).mul(0.62).add(0.38).mul(oneMinus(foot.mul(0.5)));
+    const k = clamp(select(skin.greaterThan(3.5), peel, select(skin.greaterThan(2.5), rings, select(abs(skin.sub(1)).lessThan(0.5), smooth_, rough.mul(mix(float(0.72), float(1), smoothstep(0.05, 0.35, y)))))), 0, 1);
     return vec4(mix(dark.rgb, light.rgb, k), k);
   }
 
@@ -467,22 +469,24 @@ const self = smoothstep(0.15, 0.68, occ.add(dot(nw, vec3(sky.sunDir)).mul(0.30))
     const zoom = Math.min(4, Math.tan((25 * Math.PI) / 180) / Math.tan((camera.fov * Math.PI) / 360));
     // what lies outside the view is left out, except that what is near enough to throw a shadow into it still does
     const half = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * Math.hypot(1, camera.aspect)) + 0.24, cosH = Math.cos(Math.min(half, Math.PI));
-    const reach = this.reach[1] * zoom, near: number[] = [], how: number[] = [], out = this.far.ids.array as Float32Array, out2 = this.farther.ids.array as Float32Array, T = this.tiles;
+    const most = this.reach[1] * zoom, near: number[] = [], how: number[] = [], out = this.far.ids.array as Float32Array, out2 = this.farther.ids.array as Float32Array, T = this.tiles;
     let m = 0, m2 = 0;
     for (let q = 0; q < T.length; q += 6) {
       const tx = T[q + 2] - e.x, ty = T[q + 3] - e.y, tz = T[q + 4] - e.z, tr = T[q + 5], D = Math.sqrt(tx * tx + ty * ty + tz * tz);
       if (D > tr + 110 && tx * dir.x + ty * dir.y + tz * dir.z < cosH * D - tr * 1.5) continue;
-      if (D - tr > Math.max(CAST_FAR, reach * 1.5 + step_)) { for (let i = T[q]; i < T[q + 1]; i++) out2[m2++] = i; continue; }
+      if (D - tr > Math.max(CAST_FAR, most * 1.5 + step_)) { for (let i = T[q]; i < T[q + 1]; i++) out2[m2++] = i; continue; }
       for (let i = T[q]; i < T[q + 1]; i++) {
         const o = i * 12, h = d[o + 3], dx = d[o] - e.x, dy = d[o + 1] + h * 0.5 - e.y, dz = d[o + 2] - e.z, L = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        const seen = dx * dir.x + dy * dir.y + dz * dir.z > cosH * L - h, lim = reach * f[i * 3 + 2];
+        const seen = dx * dir.x + dy * dir.y + dz * dir.z > cosH * L - h, lim = most * f[i * 3 + 2];
         if (L < lim + step_ && (seen || L < 110)) { near.push(i); how.push(seen ? L : -L); }
         if (seen && L > lim * 0.90 - step_) { if (L < CAST_FAR) out[m++] = i; else out2[m2++] = i; }
       }
     }
-    // too much leaf for one frame: every tree gives some up
-    let full = this.reach[0] * zoom, sum = 0;
-    for (let j = 0; j < near.length; j++) if (how[j] > 0) sum += wants(f[near[j] * 3], f[near[j] * 3 + 1], how[j], full) + 40;
+    // too much leaf for one frame: the pictures come nearer, and then every tree gives some leaf up
+    let full = this.reach[0] * zoom, reach = most, sum = 0;
+    const count = () => { sum = 0; for (let j = 0; j < near.length; j++) if (how[j] > 0 && how[j] < reach * f[near[j] * 3 + 2]) sum += wants(f[near[j] * 3], f[near[j] * 3 + 1], how[j], full) + 40; };
+    count();
+    if (sum > BUDGET) { reach *= Math.max(0.5, BUDGET / sum); count(); }
     if (sum > BUDGET) full *= (BUDGET / sum) ** (1 / FALL);
     this.now.value.set(full, reach);
     for (const b of [...this.levels, ...this.casts]) b.n = 0;
@@ -492,9 +496,12 @@ const self = smoothstep(0.15, 0.68, occ.add(dot(nw, vec3(sky.sunDir)).mul(0.30))
       for (; l < set.length; l++) if (set[l].n < set[l].ids.count) { (set[l].ids.array as Float32Array)[set[l].n++] = i; return; }
     };
     for (let j = 0; j < near.length; j++) {
-      const i = near[j], L = Math.abs(how[j]), all = f[i * 3], w = wants(all, f[i * 3 + 1], Math.max(0.1, L - step_), full) * 1.07;
+      const i = near[j], L = Math.abs(how[j]), all = f[i * 3], lim = reach * f[i * 3 + 2];
+      if (how[j] > 0 && L > lim * 0.90 - step_ && L <= most * f[i * 3 + 2] * 0.90 - step_) out[m++] = i;
+      if (L > lim + step_) continue;
+      const w = wants(all, f[i * 3 + 1], Math.max(0.1, L - step_), full) * 1.07;
       if (how[j] > 0) put(this.levels, LEVELS, Math.min(all, w), i);
-      if (L < reach * f[i * 3 + 2] * 0.95) put(this.casts, CASTS, Math.min(all, w * CAST_SHARE), i);
+      if (L < lim * 0.95) put(this.casts, CASTS, Math.min(all, w * CAST_SHARE), i);
     }
     this.far.n = m;
     this.farther.n = m2;
@@ -563,20 +570,20 @@ function part(t: Records, most: number): Records {
     const k = share(i, reach), x = t.xyz[i * 3], y = t.xyz[i * 3 + 1], z = t.xyz[i * 3 + 2];
     if (k < 2) { put(x, y, z, t.h[i], many[i] > 1 ? Math.min(t.r[i], (t.r[i] / Math.sqrt(many[i])) * 1.7) : t.r[i], t.kind[i], t.seed[i], i); continue; }
     // the lie of the land, from the feet of the trees around
-    let xx = 60, zz = 60, xz = 0, xy = 0, zy = 0, seen = 0;
+    let xx = 60, zz = 60, xz = 0, xy = 0, zy = 0, seen = 0, low = y, high = y;
     const near: number[] = [i];
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let j = head[bin(x + a * S, z + b * S, S)]; j >= 0 && seen < 24; j = next[j]) {
       const dx = t.xyz[j * 3] - x, dz = t.xyz[j * 3 + 2] - z, dy = t.xyz[j * 3 + 1] - y, q = dx * dx + dz * dz;
       if (j === i || q > 4 * S * S) continue;
       const w = 1 / (1 + q / 400);
       xx += w * dx * dx; zz += w * dz * dz; xz += w * dx * dz; xy += w * dx * dy; zy += w * dz * dy;
-      near.push(j); seen++;
+      near.push(j); seen++; low = Math.min(low, y + dy); high = Math.max(high, y + dy);
     }
     const det = xx * zz - xz * xz, gx = (xy * zz - zy * xz) / det, gz = (zy * xx - xy * xz) / det, spare = Math.min(1.7, Math.sqrt(many[i] / k)), turn = r() * 6.28;
     for (let c = 0; c < k; c++) {
       const a = turn + c * 2.39996, q = c ? t.r[i] * Math.sqrt((c + r() * 0.8) / k) * 1.12 : 0, dx = Math.cos(a) * q, dz = Math.sin(a) * q;
       const from = c && r() < 0.35 ? near[Math.floor(r() * near.length)] : i, sp = SPECIES[t.kind[from]], h = (from === i ? t.h[i] : Math.min(t.h[from], t.h[i] * 1.15)) * (0.74 + 0.36 * r());
-      put(x + dx, y + gx * dx + gz * dz, z + dz, h, h * (sp.r / sp.h) * spare * (0.82 + 0.36 * r()), t.kind[from], Math.floor(r() * 256), i);
+      put(x + dx, Math.min(high, Math.max(low, y + gx * dx + gz * dz)), z + dz, h, h * (sp.r / sp.h) * spare * (0.82 + 0.36 * r()), t.kind[from], Math.floor(r() * 256), i);
     }
   }
   return out;
@@ -600,10 +607,17 @@ function crowding(t: Records): Float32Array {
 
 /** The order that puts neighbours together, and where each square of ground begins in it. */
 function tiles(t: Records): { order: Uint32Array; starts: number[] } {
-  const key = new Float64Array(t.n), order = new Uint32Array(t.n), starts: number[] = [];
-  for (let i = 0; i < t.n; i++) { key[i] = (Math.floor(t.xyz[i * 3] / TILE) + 5000) * 10000 + Math.floor(t.xyz[i * 3 + 2] / TILE) + 5000; order[i] = i; }
-  order.sort((a, b) => key[a] - key[b]);
-  for (let i = 0; i < t.n; i++) if (!i || key[order[i]] !== key[order[i - 1]]) starts.push(i);
+  const of = new Int32Array(t.n), names = new Map<number, number>(), many: number[] = [];
+  for (let i = 0; i < t.n; i++) {
+    const k = (Math.floor(t.xyz[i * 3] / TILE) + 5000) * 10000 + Math.floor(t.xyz[i * 3 + 2] / TILE) + 5000;
+    let q = names.get(k);
+    if (q === undefined) { names.set(k, (q = many.length)); many.push(0); }
+    many[(of[i] = q)]++;
+  }
+  const order = new Uint32Array(t.n), starts: number[] = [], at: number[] = [];
+  let sum = 0;
+  for (const m of many) { starts.push(sum); at.push(sum); sum += m; }
+  for (let i = 0; i < t.n; i++) order[at[of[i]]++] = i;
   return { order, starts };
 }
 

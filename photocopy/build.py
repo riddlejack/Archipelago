@@ -574,7 +574,7 @@ def _trees(w: World):
             continue
         shrub = g.sample((c == 20).astype(np.float32), P[:, 0], P[:, 1], 0) > 0.5
         k = np.where(shrub, trees.NAMES.index(fl["low"]), kinds(P, w.data["sats"][r], g, 0))
-        h, cr = trees.full_size(k, fl, rng, np.where(shrub, 0, P[:, 2]))
+        h, cr = trees.full_size(k, fl, rng, np.where(shrub, 0, P[:, 2]) if r else None)
         out.append(np.column_stack([P[:, :2], h, cr, k]))
         invented += len(P)
     if invented:
