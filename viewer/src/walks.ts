@@ -133,7 +133,7 @@ export class Walks {
     const at: At = { x: 0, z: 0, dx: 0, dz: 0 }, r0: At = { x: 0, z: 0, dx: 0, dz: 0 };
     let on: Road | null = null, s0 = 0, mid = 0, low = 0;
     const close = (s1: number): void => {
-      if (on && low < on.w * 0.3 && s1 - s0 < 45) w.over.push({ s0, s1, cross: roads.addCross(on, mid) });
+      if (on && low < on.w * 0.3 && s1 - s0 < 45) w.over.push({ s0, s1, cross: roads.addCross(on, mid, w.c === 'pavement') });
       on = null;
     };
     for (let s = 0; ; s = Math.min(w.len, s + 0.5)) {

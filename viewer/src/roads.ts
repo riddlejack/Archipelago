@@ -30,7 +30,7 @@ export interface Road {
   bays: [boolean, boolean]; rank: number;
 }
 /** Where people cross a road. */
-export interface Cross { id: number; road: Road; s: number; node: Node | null; arm: Arm | null; /** walkers on it, waiting at it, cars holding it */ on: number; want: number; cars: number; patience: number }
+export interface Cross { id: number; road: Road; s: number; node: Node | null; arm: Arm | null; /** walkers on it, waiting at it, cars holding it */ on: number; want: number; cars: number; patience: number; /** worked out from the streets, not drawn on the map */ made: boolean }
 export interface Signal { nodes: Node[]; x: number; z: number; cycle: number; split: number; offset: number }
 export interface Slot { x: number; z: number; yaw: number; road: Road; side: 0 | 1 }
 
@@ -334,9 +334,9 @@ export class Roads {
   }
 
   /** People cross here. Close to a junction it belongs to that junction. */
-  addCross(road: Road, s: number): Cross {
-    for (const c of this.crosses) if (c.road === road && Math.abs(c.s - s) < 3.2) return c;
-    const c: Cross = { id: this.crosses.length, road, s, node: null, arm: null, on: 0, want: 0, cars: 0, patience: 0 };
+  addCross(road: Road, s: number, made = false): Cross {
+    for (const c of this.crosses) if (c.road === road && Math.abs(c.s - s) < 3.2) { c.made &&= made; return c; }
+    const c: Cross = { id: this.crosses.length, road, s, node: null, arm: null, on: 0, want: 0, cars: 0, patience: 0, made };
     this.crosses.push(c);
     return c;
   }
@@ -399,7 +399,7 @@ export class Roads {
         for (let i = 0; i < n; i++) put(d, i, mid + (i - (n - 1) / 2) * lw * keep * (d ? -1 : 1));
       } else {
         const n = free >= 17 ? 3 : free >= 11 ? 2 : 1, lw = Math.min(n > 1 ? 3.5 : 3.3, free / 2 / n);
-        for (let i = 0; i < n; i++) { const o = Math.max(1.09, (i + 0.5) * lw) * keep; put(0, i, mid + o); put(1, i, mid - o); }
+        for (let i = 0; i < n; i++) { const o = Math.max(1.03, (i + 0.5) * lw) * keep; put(0, i, mid + o); put(1, i, mid - o); }
       }
     }
     for (const x of this.crosses) if (!x.arm) for (const d of [0, 1] as const) for (const l of x.road.lanes[d]) {
@@ -565,7 +565,7 @@ export class Roads {
     for (const r of this.roads) for (const side of [0, 1] as const) {
       if (!r.bays[side]) continue;
       const L = r.line.len, end = (e: 0 | 1): number => { const n = this.nodes[e ? r.b : r.a]; return n.arms.find((a) => a.road === r && a.end === e)!.cut + (n.arms.length > 2 ? 4.5 : 1.5); };
-      const off = (side ? 1 : -1) * (r.w / 2 - 0.98), s1 = L - end(1) - 2.6;
+      const off = (side ? 1 : -1) * (r.w / 2 - 0.95), s1 = L - end(1) - 2.6;
       // cars stand facing the way their side of the road runs
       const back = r.oneway ? r.oneway < 0 : (side === 1) === this.left;
       for (let s = end(0) + 2.6; s <= s1; s += 5.5 + hash(out.length, 9) * 0.5) {
@@ -579,7 +579,7 @@ export class Roads {
         for (const [u, v] of [[0, 0], [2, 0.6], [2, -0.6], [-2, 0.6], [-2, -0.6]]) if (ok && ground.classAt(x + p.dx * u - p.dz * v, z + p.dz * u + p.dx * v) !== ASPHALT) ok = false;
         if (ok) track.near(x, z, 5, (t) => {
           const ex = t[0] - x, ez = t[1] - z, f = ex * p.dx + ez * p.dz, h = -ex * p.dz + ez * p.dx, m = Math.abs(p.dx * t[2] + p.dz * t[3]) / (Math.hypot(t[2], t[3]) || 1);
-          if (Math.abs(f) < 3.2 && Math.abs(h) < (m > 0.98 ? 1.93 : 2.6)) ok = false;
+          if (Math.abs(f) < 3.2 && Math.abs(h) < (m > 0.98 ? 1.97 : 2.6)) ok = false;
         });
         if (ok) out.push({ x, z, yaw: Math.atan2(back ? -p.dx : p.dx, back ? -p.dz : p.dz), road: r, side });
       }

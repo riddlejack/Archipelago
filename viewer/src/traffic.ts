@@ -5,7 +5,7 @@ import { Cells, along, hash, lampsAt, type At, type Built, type Cross, type Lane
 
 export const DT = 0.1;
 /** length and width, metres */
-export const SIZE: Record<string, [number, number]> = { sedan: [4.7, 1.83], suv: [4.75, 1.9], hatch: [4.1, 1.78], van: [5.4, 1.98], pickup: [5.6, 1.98], taxi: [4.7, 1.83], bus: [11.5, 2.5] };
+export const SIZE: Record<string, [number, number]> = { sedan: [4.7, 1.86], suv: [4.65, 1.92], hatch: [4.1, 1.8], minivan: [4.95, 1.95], van: [5.7, 2], pickup: [5.7, 2.02], taxi: [4.7, 1.86], bus: [12, 2.55] };
 const FLOW: Record<string, number> = { motorway: 16, trunk: 15, primary: 11, secondary: 9, tertiary: 6.5, unclassified: 4, residential: 3.4, living_street: 1, service: 0.6, unknown: 0.4 };
 const HOURS = [0.25, 0.15, 0.1, 0.08, 0.1, 0.2, 0.45, 0.8, 1, 0.9, 0.8, 0.8, 0.85, 0.85, 0.85, 0.9, 1, 1, 0.95, 0.8, 0.65, 0.5, 0.4, 0.3];
 export const byHour = (table: number[], hour: number): number => { const h = ((hour % 24) + 24) % 24, i = Math.floor(h); return table[i] + (table[(i + 1) % 24] - table[i]) * (h - i); };
@@ -55,7 +55,7 @@ export class Traffic {
     wish.reduce((a, b, i) => (sum[i] = a + b), 0);
     for (let i = 0, tries = 0, seed = 1000; i < n && tries < n * 6; tries++) {
       const r = hash(tries, 77) * sum[sum.length - 1], l = lanes[sum.findIndex((v) => v >= r)], s = 4 + hash(tries, 78) * Math.max(0.1, l.len - 9);
-      const k = pick(seed), [len, wid] = SIZE[k.kind] ?? SIZE.sedan;
+      const k = l.bus && hash(tries, 80) < 0.05 ? { kind: 'bus' as CarKind, colour: [0xe9e9e6, 0x2a5a94, 0xb3261e, 0x3f7d52][Math.floor(hash(0, l.road.id % 3) * 4)] } : pick(seed), [len, wid] = SIZE[k.kind] ?? SIZE.sedan;
       if (k.kind === 'bus' && !l.bus) { seed++; continue; }
       if (this.on[l.id].some((c) => Math.abs(c.s - s) < (c.len + len) / 2 + 5)) continue;
       const c: Car = { id: i, kind: k.kind, colour: k.colour, len, wid, seed: seed++, keen: 0.88 + hash(i, 79) * 0.24, lane: l, turn: null, prev: [], plan: [], sure: 0, held: [], s, v: 0, brake: 0, came: 0, wait: 0, stuck: false, patience: 0,
