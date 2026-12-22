@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import gzip
-import hashlib
 import json
 import math
 import time
@@ -289,140 +288,6 @@ def _classes(w: World):
     w.note("ground materials", "inferred", "Overture land use, WorldCover, slope", "texture close up is invented; its colour is measured")
 
 
-def _buildings(w: World, log):
-    rng_place = w.place
-    pal = B.palette(rng_place.get("cc"), rng_place.get("rc"), w.origin_elevation)
-    old = True
-    jobs = []
-    g0, g1 = w.grids[0], w.grids[1]
-    scans = w.data["scans"]
-    parts = {}
-    for p in w.data["near"].get("building_part", []):
-        parts.setdefault(p.props.get("building_id"), []).append(p)
-    seen = set()
-    shops = [f for f in w.data["near"].get("place", []) if f.geom.geom_type == "Point" and (f.props.get("confidence") or 0) > 0.5]
-    shop_tree = shapely.STRtree([f.geom for f in shops]) if shops else None
-
-    feats = [(f, True) for f in w.data["near"].get("building", [])] + [(f, False) for f in w.data["mid"].get("building", [])]
-    far = []
-    for f, is_near in feats:
-        p = f.props
-        if p["id"] in seen or p.get("is_underground"):
-            continue
-        for poly in getattr(f.geom, "geoms", [f.geom]):
-            if poly.geom_type != "Polygon" or poly.area < 6:
-                continue
-            c = poly.centroid
-            d = math.hypot(c.x, c.y)
-            inside = bool(g0.contains(c.x, c.y, 6))
-            if not inside:
-                # keep what covers the most of the view: height times width over distance
-                h = p.get("height") or (p.get("num_floors") or 0) * 3.2 or 7
-                far.append((h * math.sqrt(poly.area) / max(d, 60) ** 1.1 / max(d, 60) ** 0.35, f, poly))
-                continue
-            seen.add(p["id"])
-            sub = [q for q in parts.get(p["id"], []) if not q.props.get("is_underground")] if p.get("has_parts") else []
-            # parts replace the outline only when nothing flew over to measure the real shape
-            if sub and (scans[0] is None or not scans[0].measured.any()):
-                for q in sub:
-                    for pp in getattr(q.geom, "geoms", [q.geom]):
-                        if pp.geom_type == "Polygon" and pp.area > 1.5:
-                            jobs.append((q.props | {"class": p.get("class"), "subtype": p.get("subtype"), "id": q.props["id"], "names": p.get("names")}, pp, True))
-            else:
-                jobs.append((p, poly, True))
-    far.sort(key=lambda t: -t[0])
-    for _, f, poly in far[:9000]:
-        if f.props["id"] in seen:
-            continue
-        seen.add(f.props["id"])
-        jobs.append((f.props, poly, False))
-
-    items, blocks = [], []
-    outlier = 0
-    for p, poly, near in jobs:
-        key = p["id"]
-        seed = int(hashlib.sha1(key.encode()).hexdigest()[:8], 16)
-        rng = np.random.default_rng(seed)
-        poly = shapely.make_valid(poly.simplify(0.15 if near else 0.8))
-        if poly.geom_type != "Polygon":
-            poly = max((q for q in getattr(poly, "geoms", []) if q.geom_type == "Polygon"), key=lambda q: q.area, default=None)
-            if poly is None:
-                continue
-        xy = np.asarray(poly.exterior.coords)[:-1]
-        gh = w.height(np.append(xy[:, 0], poly.centroid.x), np.append(xy[:, 1], poly.centroid.y))
-        base, mean = float(gh.min()), float(np.median(gh))
-        height = p.get("height")
-        r = 0 if near else 1
-        g, scan = w.grids[r], scans[r]
-        patch, org = None, None
-        if scan is not None:
-            m = 3 if near else 1
-            r0, c0 = g.rc(poly.bounds[0], poly.bounds[1])
-            r1, c1 = g.rc(poly.bounds[2], poly.bounds[3])
-            r0, c0, r1, c1 = int(max(r0 - m, 0)), int(max(c0 - m, 0)), int(min(r1 + m + 1, g.n)), int(min(c1 + m + 1, g.n))
-            if not near and r1 - r0 > 1 and c1 - c0 > 1:
-                # eight-metre cells are too coarse for a roof's shape but good for its height
-                lab = shapely.contains_xy(poly, *np.meshgrid((np.arange(c0, c1) + 0.5) * g.cell - g.half, (np.arange(r0, r1) + 0.5) * g.cell - g.half))
-                h = (scan.surface - scan.ground)[r0:r1, c0:c1][lab]
-                if len(h) and np.percentile(h, 70) > 2.5:
-                    seen_h = float(np.percentile(h, 70))
-                    height = seen_h if height is None or abs(seen_h - height) < 0.5 * height or poly.area > 600 else height
-            elif r1 - r0 > 2 and c1 - c0 > 2:
-                drop = geo.drop(poly.centroid.x**2 + poly.centroid.y**2)
-                patch = (scan.surface[r0:r1, c0:c1] - w.origin_elevation - drop).astype(np.float32)
-                veg = scan.veg[r0:r1, c0:c1] > 0.4
-                if scan.roof.max() > 0:
-                    veg &= scan.roof[r0:r1, c0:c1] < 0.3
-                patch = np.where(veg, np.nan, patch)
-                on = shapely.contains_xy(poly, *np.meshgrid((np.arange(c0, c1) + 0.5) * g.cell - g.half + g.cx, (np.arange(r0, r1) + 0.5) * g.cell - g.half + g.cz))
-                seen_h = np.nanmedian(np.where(on, patch, np.nan)) - mean if (on & ~veg).any() else np.inf
-                if (on & ~veg).sum() < 0.35 * on.sum() or (height and seen_h > 2.2 * height + 3 and poly.area < 300):
-                    patch = None  # a canopy hides the roof
-                org = ((c0 + 0.5) * g.cell - g.half + g.cx, (r0 + 0.5) * g.cell - g.half + g.cz, g.cell)
-        slender = max((height or 0), (float(np.nanmedian(patch)) - mean) if patch is not None and np.isfinite(patch).any() else 0) > 2.2 * math.sqrt(poly.area)
-        if slender and p.get("class") not in ("tower", "chimney", "lighthouse", "monument", "silo", "church", "cathedral", "minaret", "bell_tower") and not p.get("num_floors"):
-            patch, height = None, 4.0  # what was measured is the tree over a hut
-        style = B.style_of(p, height, poly.area, pal, rng, old)
-        shop = 0
-        if near and shop_tree is not None and len(shop_tree.query(poly.buffer(2), predicate="intersects")):
-            shop = 1
-        wall = B.tag_colour(p.get("facade_color")) or (B.linear(B.MATERIAL[p["facade_material"]]) if p.get("facade_material") in B.MATERIAL else None)
-        if wall is None:
-            if style == B.GLASS:
-                wall = B.linear(rng.choice(["#5f7480", "#6d7f86", "#54656f", "#7f8c8f", "#4a5a63"]))
-            elif style in (B.OFFICE, B.TOWER):
-                wall = B.linear(rng.choice(["#b9b3a7", "#a39c90", "#c9c4ba", "#8f8a83", "#b7a58c", "#d3cdc1", "#7e6a5c"]))
-            elif style == B.SHED:
-                wall = B.linear(rng.choice(["#a7a9a8", "#b9b4a8", "#8f9698", "#c2bfb7"]))
-            elif style == B.CIVIC:
-                wall = B.linear(rng.choice(["#cfc5b1", "#c4b69c", "#d8d0c0", "#b7ac98"]))
-            else:
-                wall = B.linear(rng.choice(pal["walls"]))
-            wall = [v * float(rng.uniform(0.86, 1.1)) for v in wall]
-        pitched = bool(rng.random() < pal["pitched"]) and style in (B.HOUSE, B.STONE, B.MASONRY) and (height or 8) < 22
-        roof = B.tag_colour(p.get("roof_color")) or (B.linear(B.ROOF_MATERIAL[p["roof_material"]]) if p.get("roof_material") in B.ROOF_MATERIAL else None)
-        if roof is None:
-            roof = B.linear(rng.choice(pal["roofs"])) if pitched or patch is not None and style in (B.HOUSE, B.STONE) else B.linear(rng.choice(["#8d8a84", "#a8a59e", "#75736f", "#bdbab3", "#5e5c5a"]))
-        items.append((B.Job(poly, base, mean, height, p.get("min_height") or 0, p.get("num_floors"), p.get("roof_shape"), pitched, style, seed, [], patch, org, near,
-                            along=(p.get("roof_orientation") != "across")), dict(wall=wall, roof=roof, shop=shop, near=1 if near else 0, key=key)))
-    log(f"fitting {len(items)} roofs")
-    mesh = B.assemble(items)
-    if mesh:
-        F = mesh["facts"]
-        m, h, n = int((F[:, 14] == 1).sum()), int((F[:, 14] == 0.5).sum()), len(F)
-        if m:
-            w.note("roof shapes and heights", "surveyed", "USGS LiDAR", f"{m:,} of {n:,} buildings")
-        if h:
-            w.note("building heights", "mapped", "Overture Maps", f"{h:,} of {n:,} buildings")
-        if n - m - h:
-            w.note("building heights", "inferred", "type, size and region", f"{n - m - h:,} of {n:,} buildings")
-        w.note("building outlines", "mapped", "Overture Maps", f"{n:,}")
-        w.note("facades", "invented", "", "windows, doors and shopfronts follow each building's type and floors, not its real face")
-    w.data["buildings"] = mesh
-    w.data["footprints"] = [(j.poly, (j.height or 8), j.near) for j, _ in items]
-    w.data["footprint_keys"] = [f["key"] for _, f in items]
-
-
 def _trees(w: World):
     rng = np.random.default_rng(7)
     g0, g1 = w.grids[0], w.grids[1]
@@ -575,7 +440,7 @@ def build(w: World, log=None) -> World:
     water.fill(w)
     _classes(w)
     log("ground painted")
-    _buildings(w, log)
+    B.raise_all(w, log)
     if w.data.get("buildings"):
         log(f"buildings: {len(w.data['buildings']['facts'])}, {len(w.data['buildings']['index']):,} triangles")
     _trees(w)

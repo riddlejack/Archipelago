@@ -171,6 +171,23 @@ def _labels(w: World) -> list:
     return out[:400]
 
 
+def _houses(W: Writer, m: dict) -> dict:
+    """The buildings' mesh. Corners are whole steps from each building's own low corner, which keeps millimetres in half the bytes."""
+    P, b = m["position"], m["building"].astype(int)
+    count = len(m["facts"])
+    lo, hi = np.full((count, 3), 1e9), np.full((count, 3), -1e9)
+    np.minimum.at(lo, b, P)
+    np.maximum.at(hi, b, P)
+    step = np.maximum((hi - lo).max(1) / 65535, 0.002)
+    q = np.round((P - lo[b]) / step[b, None]).astype(np.uint16)
+    return dict(vertices=len(P), triangles=len(m["index"]), count=count, walls=len(m["rows"]), lo=P.min(0).tolist(), hi=P.max(0).tolist(),
+                position=W.bin("b_pos", q.T), origin=W.bin("b_org", np.column_stack([lo, step]).astype(np.float32)), normal=W.bin("b_nor", np.round(m["normal"] * 127).astype(np.int8)),
+                uv=W.bin("b_uv", np.round(m["uv"] * 100).clip(0, 65535).astype(np.uint16).T), kind=W.bin("b_kind", m["kind"]), index=W.bin("b_idx", m["index"].astype(np.uint32)),
+                building=W.bin("b_id", b.astype(np.uint16)), row=W.bin("b_row", m["row"].astype(np.uint32)), rows=W.bin("b_rows", m["rows"].astype(np.float32)),
+                facts=W.bin("b_facts", m["facts"]), stride=m["facts"].shape[1], spans=W.bin("b_spans", np.array([[s[1], s[2], *s[3:]] for s in m["spans"]], np.float32)),
+                shops=m.get("shops") or [], shop_row=m.get("shop_row", 0))
+
+
 def write(w: World, out: Path, title: str | None = None, ident: str | None = None, photos: list | None = None, precise: bool = True) -> dict:
     W = Writer(out)
     fine: Grid = w.data["fine"]
@@ -197,13 +214,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
         doc["marks"] = W.image("marks", _marks(w), 85)
     m = w.data.get("buildings")
     if m:
-        n = len(m["position"])
-        lo, hi = m["position"].min(0), m["position"].max(0)
-        doc["buildings"] = dict(vertices=n, triangles=len(m["index"]), count=len(m["facts"]), lo=lo.tolist(), hi=hi.tolist(),
-                                position=W.bin("b_pos", m["position"]), normal=W.bin("b_nor", np.round(m["normal"] * 127).astype(np.int8)),
-                                uv=W.bin("b_uv", m["uv"].astype(np.float16)), kind=W.bin("b_kind", m["kind"]), index=W.bin("b_idx", m["index"]),
-                                building=W.bin("b_id", m["building"].astype(np.uint16)), facts=W.bin("b_facts", m["facts"]), stride=m["facts"].shape[1],
-                                spans=W.bin("b_spans", np.array([[s[1], s[2], *s[3:]] for s in m["spans"]], np.float32)))
+        doc["buildings"] = _houses(W, m)
     T = w.data["trees"]
     if len(T):
         rng = np.random.default_rng(3)

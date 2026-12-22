@@ -38,7 +38,10 @@ export interface WorldDoc {
   sun: { alt: number; az: number }; moon: { alt: number; az: number; lit: number };
   weather: Record<string, number> | null;
   rings: Ring[]; marks?: string;
-  buildings?: { vertices: number; triangles: number; count: number; stride: number; position: string; normal: string; uv: string; kind: string; index: string; building: string; facts: string; spans: string };
+  buildings?: {
+    vertices: number; triangles: number; count: number; walls: number; stride: number; position: string; origin: string; normal: string; uv: string; kind: string; index: string; building: string;
+    row: string; rows: string; facts: string; spans: string; shops: { n: string | null; k: number; c: string }[]; shop_row: number;
+  };
   trees?: { file: string; count: number };
   plants?: PlantsDoc;
   water?: import('./water').WaterDoc;
