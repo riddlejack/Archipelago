@@ -1,0 +1,156 @@
+// The photo itself, laid over the world: exact from where it was taken, and stuck to what it saw from anywhere else.
+import * as THREE from 'three/webgpu';
+import { Fn, abs, float, max, min, mix, oneMinus, screenUV, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from './nodes';
+import type { PhotoDoc, Pose, Source } from './load';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type N = any;
+const NOTHING = 1e8;
+
+export function aim(camera: THREE.PerspectiveCamera, p: Pose, aspect = camera.aspect): void {
+  camera.position.set(...p.position);
+  camera.rotation.set((p.pitch * Math.PI) / 180, (-p.yaw * Math.PI) / 180, (-p.roll * Math.PI) / 180, 'YXZ');
+  camera.fov = p.vfov;
+  camera.aspect = aspect;
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
+}
+
+/** The field of view that shows a whole photo, edge to edge, in a window of another shape. */
+export function fovFor(d: PhotoDoc, aspect: number, fill = false): number {
+  const t = Math.tan((d.pose.vfov * Math.PI) / 360), a = d.width / d.height;
+  const wide = a > aspect !== fill;
+  return (Math.atan(wide ? (t * a) / aspect : t) * 360) / Math.PI;
+}
+
+/** Metres along the view axis from a raw depth, whichever way round the buffer runs. */
+export function metres(d: N, near: N, far: N, reversed: N): N {
+  const r = near.mul(far).div(far.sub(near).mul(d).add(near)), p = near.mul(far).div(far.sub(far.sub(near).mul(d)));
+  const none = reversed.greaterThan(0.5).select(d.lessThanEqual(1e-7), d.greaterThanEqual(1 - 1e-7));
+  return none.select(float(NOTHING), reversed.greaterThan(0.5).select(r, p));
+}
+
+export class PhotoLayer {
+  /** 0 the world, 1 the photo */
+  readonly fade = uniform(0);
+  /** The copier's lamp: where it is across the window (0 left, 1 right), and how bright. */
+  readonly lamp = uniform(new THREE.Vector2(-1, 0));
+  /** What shows ahead of the lamp and behind it: 1 photo, 0 world. */
+  readonly ahead = uniform(1);
+  readonly behind = uniform(1);
+  /** How far the world's own picture is pulled to the photo's colours. */
+  readonly match = uniform(0);
+  current: PhotoDoc | null = null;
+
+  private readonly shot = new THREE.PerspectiveCamera(50, 1, 0.3, 160000);
+  private readonly depth: THREE.RenderTarget;
+  private readonly picture: N;
+  private readonly blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+  private readonly toShot = uniform(new THREE.Matrix4());
+  private readonly focal = uniform(new THREE.Vector2(1, 1));
+  private readonly centre = uniform(new THREE.Vector2());
+  private readonly nf = uniform(new THREE.Vector2(0.3, 160000));
+  private readonly reversed = uniform(1);
+  private readonly moved = uniform(0);
+  private readonly world = uniform(new THREE.Matrix4());
+  private readonly proj = uniform(new THREE.Vector4(1, 1, 0, 0));
+  private readonly gain = [uniform(new THREE.Vector3(1, 1, 1)), uniform(new THREE.Vector3(1, 1, 1))];
+  private readonly lift = [uniform(new THREE.Vector3()), uniform(new THREE.Vector3())];
+  private readonly cache = new Map<string, Promise<THREE.Texture>>();
+
+  constructor(private readonly src: Source) {
+    this.depth = new THREE.RenderTarget(1024, 768, { depthTexture: new THREE.DepthTexture(1024, 768, THREE.FloatType), type: THREE.UnsignedByteType });
+    this.picture = texture(this.blank);
+    this.blank.needsUpdate = true;
+  }
+
+  load(d: PhotoDoc): Promise<THREE.Texture> {
+    let t = this.cache.get(d.file);
+    if (!t) this.cache.set(d.file, (t = this.src.texture(d.file, false).then((x) => ((x.generateMipmaps = true), (x.minFilter = THREE.LinearMipmapLinearFilter), x))));
+    return t;
+  }
+
+  /** Make a photo the one that is laid over the world, and see what of the world it could see. */
+  async use(d: PhotoDoc, renderer: THREE.WebGPURenderer, scene: THREE.Scene, before: (c: THREE.PerspectiveCamera) => void): Promise<void> {
+    this.picture.value = await this.load(d);
+    this.current = d;
+    aim(this.shot, d.pose, d.width / d.height);
+    const p = this.shot.projectionMatrix.elements, s = d.pose.shift ?? [0, 0];
+    this.focal.value.set(p[0] / 2, p[5] / 2);
+    this.centre.value.set(0.5 + s[0], 0.5 + s[1]);
+    this.toShot.value.copy(this.shot.matrixWorldInverse);
+    this.reversed.value = renderer.reversedDepthBuffer ? 1 : 0;
+    const k = 1280 / Math.max(d.width, d.height);
+    this.depth.setSize(Math.round(d.width * k), Math.round(d.height * k));
+    if (s[0] || s[1]) this.shot.setViewOffset(d.width, d.height, -s[0] * d.width, -s[1] * d.height, d.width, d.height);
+    else this.shot.clearViewOffset();
+    before(this.shot);
+    const old = renderer.getRenderTarget();
+    renderer.setRenderTarget(this.depth);
+    renderer.clear();
+    renderer.render(scene, this.shot);
+    renderer.setRenderTarget(old);
+  }
+
+  /** Call each frame, before drawing. */
+  update(camera: THREE.PerspectiveCamera): void {
+    const p = camera.projectionMatrix.elements;
+    this.proj.value.set(p[0], p[5], p[8], p[9]);
+    this.world.value.copy(camera.matrixWorld);
+    this.nf.value.set(camera.near, camera.far);
+    this.moved.value = camera.position.distanceTo(this.shot.position);
+  }
+
+  get distance(): number {
+    return this.moved.value;
+  }
+
+  /** The finished picture: `shown` is the world after its tone curve, `depthAt` reads the raw depth under a pixel. */
+  over(shown: N, raw: N): N {
+    return Fn(() => {
+      const at = screenUV, z = metres(raw, this.nf.x, this.nf.y, this.reversed).toVar();
+      const sky = step(NOTHING * 0.5, z).toVar();
+      const far = min(z, this.nf.y.mul(0.9));
+      const view = vec3(at.x.mul(2).sub(1).add(this.proj.z).div(this.proj.x).mul(far), oneMinus(at.y.mul(2)).add(this.proj.w).div(this.proj.y).mul(far), far.negate());
+      const own = mix(shown, shown.mul(mix(this.gain[0], this.gain[1], sky)).add(mix(this.lift[0], this.lift[1], sky)), this.match).clamp(0, 1).toVar();
+
+      // where the photo's camera sees this point; what lies in the sky keeps its direction however far one walks
+      const w = this.world.mul(vec4(view, sky.oneMinus())).toVar();
+      const q = this.toShot.mul(w).toVar(), qz = q.z.negate().toVar();
+      const uv = vec2(this.centre.x.add(q.x.div(max(qz, 1e-4)).mul(this.focal.x)), this.centre.y.sub(q.y.div(max(qz, 1e-4)).mul(this.focal.y))).toVar();
+      const rim = min(min(uv.x, oneMinus(uv.x)), min(uv.y, oneMinus(uv.y)));
+      const away = smoothstep(0.05, 1.5, this.moved).toVar();
+      const inside = step(0, rim).mul(mix(float(1), smoothstep(0, 0.03, rim), away)).mul(step(1e-3, qz));
+      const saw = metres(texture(this.depth.depthTexture as THREE.Texture, uv).r, this.nf.x, this.nf.y, this.reversed).toVar();
+      const same = mix(oneMinus(smoothstep(0.012, 0.03, abs(saw.sub(qz)).sub(0.25).div(max(qz, 1)))), step(NOTHING * 0.5, saw), sky);
+      const seen = inside.mul(mix(float(1), same, away));
+
+      const side = smoothstep(-0.0015, 0.0015, at.x.sub(this.lamp.x));
+      const k = seen.mul(this.fade).mul(mix(this.behind, this.ahead, side));
+      const col = mix(own, texture(this.picture, uv).rgb, k).toVar();
+      // the lamp: a hard bright line, and its light spilling on the page
+      const d = abs(at.x.sub(this.lamp.x));
+      const glow = smoothstep(0.004, 0.0008, d).mul(1.2).add(smoothstep(0.10, 0, d).pow(2).mul(0.45)).mul(this.lamp.y);
+      return vec4(col.add(vec3(0.72, 1.0, 0.94).mul(glow)), 1);
+    })();
+  }
+
+  /** Pull the world's colours to the photo's, ground and sky apart, from small copies of both seen from the same spot. */
+  fit(world: Uint8Array, isSky: Uint8Array, photo: Uint8ClampedArray): void {
+    for (const s of [0, 1]) {
+      const a: number[][] = [[], [], []], b: number[][] = [[], [], []];
+      for (let i = 0; i < isSky.length; i++) if ((isSky[i] ? 1 : 0) === s) for (let c = 0; c < 3; c++) { a[c].push(world[i * 4 + c] / 255); b[c].push(photo[i * 4 + c] / 255); }
+      const few = a[0].length < isSky.length * 0.04;
+      const g = [1, 1, 1], l = [0, 0, 0];
+      if (!few) for (let c = 0; c < 3; c++) {
+        const q = (v: number[], f: number) => v[Math.floor((v.length - 1) * f)];
+        const u = a[c].slice().sort((x, y) => x - y), v = b[c].slice().sort((x, y) => x - y);
+        // match the spread between the quarter points, held to what a print could be off by
+        g[c] = Math.min(1.7, Math.max(0.55, (q(v, 0.8) - q(v, 0.2) + 0.08) / (q(u, 0.8) - q(u, 0.2) + 0.08)));
+        l[c] = Math.min(0.25, Math.max(-0.25, q(v, 0.5) - q(u, 0.5) * g[c]));
+      }
+      this.gain[s].value.set(g[0], g[1], g[2]);
+      this.lift[s].value.set(l[0], l[1], l[2]);
+    }
+  }
+}

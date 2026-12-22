@@ -213,6 +213,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
         rings.append(dict(half=g.half, cx=round(g.cx, 3), cz=round(g.cz, 3), cell=g.cell, height=W.u16(f"height{r}", w.ground[r]),
                           colour=W.image(f"colour{r}", srgb8(c), 90), classes=dict(file=W.bin(f"class{r}", k), n=k.shape[0]),
                           sky=W.image(f"sky{r}", (np.clip(sky, 0, 1) * 255).astype(np.uint8), 80) if r < 2 else None))
+    w.data.setdefault("peaks", [])
     doc = dict(photocopy=BUNDLE, builder=__version__, id=ident or Path(out).name, title=title, place=w.place)
     t = w.when.astimezone(timezone.utc)
     alt, az = geo.sun(w.frame.lat, w.frame.lon, t)
@@ -249,6 +250,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
         doc["water"] = dict(position=W.bin("w_pos", wm[0]), index=W.bin("w_idx", wm[1]), bodies=wm[2])
     doc["ocean"] = dict(level=round(-w.origin_elevation, 2)) if w.data.get("ocean") else None
     doc["streets"], doc["things"], doc["labels"] = _streets(w), _things(w), _labels(w)
+    doc["peaks"] = [dict(name=p["name"], x=round(p["x"], 1), y=round(p["y"], 1), z=round(p["z"], 1), elevation=p.get("elevation")) for p in w.data["peaks"]]
     doc["photos"] = photos or []
     doc["receipt"] = w.receipt
     doc["credits"] = [dict(name=n, url=u) for n, u in w.credits.values()]

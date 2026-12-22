@@ -258,6 +258,12 @@ export class Terrain {
     for (const r of this.rings) r.select(eye, detail);
   }
 
+  /** Is the way toward d open, ground only? */
+  clear(o: THREE.Vector3, d: THREE.Vector3): boolean {
+    for (let t = 20; t < 60000; t *= 1.05) if (o.y + d.y * t < this.height(o.x + d.x * t, o.z + d.z * t)) return false;
+    return true;
+  }
+
   /** First ground along a ray. */
   hit(o: THREE.Vector3, d: THREE.Vector3, far = 60000): THREE.Vector3 | null {
     let t = 0.2, prev = 0;

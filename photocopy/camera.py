@@ -77,8 +77,8 @@ class Camera:
 
     def pose(self) -> dict:
         """What the viewer reads."""
-        return dict(position=[round(float(v), 3) for v in (self.x, self.y, self.z)], yaw=round(self.yaw % 360, 4), pitch=round(self.pitch, 4),
-                    roll=round(self.roll, 4), vfov=round(self.vfov, 4), shift=[round((self.cx - self.width / 2) / self.width, 5), round((self.cy - self.height / 2) / self.height, 5)])
+        return dict(position=[round(float(v), 3) for v in (self.x, self.y, self.z)], yaw=round(float(self.yaw) % 360, 4), pitch=round(float(self.pitch), 4),
+                    roll=round(float(self.roll), 4), vfov=round(self.vfov, 4), shift=[round((self.cx - self.width / 2) / self.width, 5), round((self.cy - self.height / 2) / self.height, 5)])
 
 
 def rotation(yaw: float, pitch: float, roll: float) -> np.ndarray:

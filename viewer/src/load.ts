@@ -8,6 +8,8 @@ export interface Ring {
 }
 export interface Pose {
   position: [number, number, number]; yaw: number; pitch: number; roll: number; vfov: number;
+  /** where the lens's axis falls, as a share of the frame away from its middle */
+  shift?: [number, number];
 }
 export interface PhotoDoc {
   file: string; thumb?: string; width: number; height: number; title?: string; pose: Pose; when?: string; credit?: string; licence?: string; url?: string;
