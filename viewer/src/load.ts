@@ -10,6 +10,8 @@ export interface Pose {
   position: [number, number, number]; yaw: number; pitch: number; roll: number; vfov: number;
   /** where the lens's axis falls, as a share of the frame away from its middle */
   shift?: [number, number];
+  /** the window slid over the picture plane, in window heights: how a cropped photo is held in the middle */
+  slide?: [number, number];
 }
 export interface PhotoDoc {
   /** the people in it, cut out, and how far from the camera they stood */

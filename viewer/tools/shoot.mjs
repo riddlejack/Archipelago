@@ -33,7 +33,8 @@ for (const s of steps.length ? steps : ['']) {
   const r = await page.evaluate(async (s) => {
     const a = window.photocopy;
     await new Function('a', `return (async()=>{${s}})()`)(a);
-    for (let k = 0; k < 3; k++) await a.draw();
+    // three draws the scene once a browser frame, however often it is asked
+    for (let k = 0; k < 3; k++) { a.draw(); await new Promise((r) => requestAnimationFrame(r)); }
     const c = document.getElementById('view'), info = a.renderer.info.render;
     a.draw();
     return { png: c.toDataURL('image/jpeg', 0.92), calls: info.drawCalls ?? info.calls, tris: info.triangles };

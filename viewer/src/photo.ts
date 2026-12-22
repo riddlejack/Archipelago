@@ -12,8 +12,23 @@ export function aim(camera: THREE.PerspectiveCamera, p: Pose, aspect = camera.as
   camera.rotation.set((p.pitch * Math.PI) / 180, (-p.yaw * Math.PI) / 180, (-p.roll * Math.PI) / 180, 'YXZ');
   camera.fov = p.vfov;
   camera.aspect = aspect;
+  slide(camera, p.slide);
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
+}
+
+/** Hold the picture plane off centre, as a rising lens does. */
+export function slide(camera: THREE.PerspectiveCamera, by: [number, number] | undefined): void {
+  const h = 1000, w = h * camera.aspect;
+  if (by && (Math.abs(by[0]) > 1e-4 || Math.abs(by[1]) > 1e-4)) camera.setViewOffset(w, h, by[0] * h, by[1] * h, w, h);
+  else if (camera.view?.enabled) camera.clearViewOffset();
+}
+
+/** Where to stand to see a photo whole in a window of this shape. */
+export function standing(d: PhotoDoc, aspect: number, fill = false): Pose {
+  const vfov = fovFor(d, aspect, fill), s = d.pose.shift ?? [0, 0];
+  const tall = Math.tan((d.pose.vfov * Math.PI) / 360) / Math.tan((vfov * Math.PI) / 360); // the photo's height in window heights
+  return { ...d.pose, vfov, slide: [-s[0] * tall * (d.width / d.height), -s[1] * tall] };
 }
 
 /** The field of view that shows a whole photo, edge to edge, in a window of another shape. */

@@ -450,7 +450,7 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
     fit.debug["seen"] = seen
 
     # --- which way
-    if guess is None and len(P) < (2 if fov_known else 3):
+    if guess is None and len(P) < 2:
         # once with everything standing, once looking past what is near: a gate or a parked car is not the horizon
         fans = [sight.fan(world, base.position, 0, 359.9, 0.1, start=near) for near in (1.5, 90)]
         fs = [f0] if fov_known else [f0 * k for k in (0.55, 0.65, 0.77, 0.9, 1.0, 1.15, 1.35, 1.6, 2.0, 2.6)]
@@ -470,6 +470,8 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
         if tried and bearing is not None and tried[0]["horizon"] < 0.4 and tried[0]["agree"] < 0.15:
             # nothing stands out: better the best reading near where the phone said it pointed than a chance match behind it
             tried = [b for b in tried if abs((b["camera"].yaw - bearing + 180) % 360 - 180) < 35 and b["horizon"] > 0.2]
+        for q in P:  # one pin cannot place a camera, but it can say which readings are wrong
+            tried = [b for b in tried if math.hypot(*(b["camera"].project(np.array([q["world"]], float))[0][0] - q["px"])) < 60] or tried
         fit.debug["found"] = tried
         if tried:
             b = tried[0]
@@ -482,7 +484,7 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
         else:
             log("no skyline to go by")
     elif guess is None:
-        base = _from_pins(base, P, accuracy, fov_known, guess is not None, bearing)
+        base = _from_pins(base, P, accuracy, fov_known, guess is not None)
         fit.method = "pins"
     if fit.method == "exif" and guess is None and not P:
         fit.camera = base
@@ -572,14 +574,18 @@ def _outline(world, c: Camera, half: float, step: float, fan=None):
     return sight.silhouettes(fan) + past.take(hidden)
 
 
-def _from_pins(base: Camera, pins: list, accuracy: float, fov_known: bool, have_guess: bool, bearing: float | None) -> Camera:
-    """A camera from matched points alone, tried from every bearing so no first guess is needed."""
+def _from_pins(base: Camera, pins: list, accuracy: float, fov_known: bool, have_guess: bool) -> Camera:
+    """A camera from matched points alone, with no first guess. Two are enough: how far apart they stand gives the lens."""
     X, u = np.array([p["world"] for p in pins], float), np.array([p["px"] for p in pins], float)
-    toward = math.degrees(math.atan2(*(np.array([1, -1]) * (X[:, [0, 2]].mean(0) - [base.x, base.z]))))
+    d = X - [base.x, base.y, base.z]
+    az, up = np.degrees(np.arctan2(d[:, 0], -d[:, 2])), np.degrees(np.arctan2(d[:, 1], np.hypot(d[:, 0], d[:, 2])))
     best = None
-    for yaw in ([base.yaw] if have_guess else [toward, toward - 25, toward + 25] + ([] if bearing is None else [bearing])):
-        for k in (1.0,) if fov_known or have_guess else (0.6, 1.0, 1.7):
-            c0 = replace(base, yaw=yaw, f=base.f * k)
+    for k in (1.0,) if fov_known or have_guess else (0.35, 0.5, 0.7, 1.0, 1.4, 2.0, 3.0, 4.5):
+        # for each lens, turned so that one of the pins is where it belongs: the rest then says whether the lens is right
+        for i in range(1 if have_guess else min(len(pins), 3)):
+            f = base.f * k
+            yaw, pitch = az[i] - math.degrees(math.atan((u[i, 0] - base.cx) / f)), up[i] + math.degrees(math.atan((u[i, 1] - base.cy) / f))
+            c0 = base if have_guess else replace(base, yaw=yaw, pitch=pitch, f=f)
 
             def cam(v):
                 return replace(c0, x=c0.x + v[0] * accuracy, y=c0.y + v[1] * 0.8, z=c0.z + v[2] * accuracy, yaw=c0.yaw + v[3] * 10, pitch=c0.pitch + v[4] * 10, roll=c0.roll + v[5] * 4,

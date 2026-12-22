@@ -5,7 +5,7 @@ import { Sky } from './sky';
 import { Terrain } from './terrain';
 import { Buildings } from './facade';
 import { Trees } from './trees';
-import { PhotoLayer, aim, fovFor } from './photo';
+import { PhotoLayer, aim, standing } from './photo';
 import { Show } from './show';
 import { moon, sun } from './astro';
 import { makeFinish, type Finish } from './finish';
@@ -120,7 +120,7 @@ export class App {
   /** Stand exactly where a photo was taken. `fill` crops the photo to the window; otherwise all of it shows. */
   async stand(d: PhotoDoc, fill = false): Promise<void> {
     await this.photo.use(d, this.renderer, this.scene, (c) => this.prepare(c), (x, z) => this.terrain.height(x, z));
-    aim(this.camera, { ...d.pose, vfov: fovFor(d, this.camera.aspect, fill) });
+    aim(this.camera, standing(d, this.camera.aspect, fill));
   }
 
   /** Match the world's colours to the photo it stands behind. */
@@ -136,7 +136,8 @@ export class App {
     const W = 96, H = Math.max(8, Math.round((96 * d.height) / d.width)), keep = this.camera.clone();
     const m = this.photo.match.value, f = this.photo.fade.value;
     this.photo.match.value = this.photo.fade.value = 0;
-    aim(this.camera, d.pose, d.width / d.height);
+    this.camera.aspect = d.width / d.height;
+    aim(this.camera, standing(d, this.camera.aspect));
     const rt = new THREE.RenderTarget(W * 4, H * 4, { type: THREE.UnsignedByteType });
     const cv = new OffscreenCanvas(W, H), g = cv.getContext('2d', { willReadFrequently: true })!;
     g.drawImage((await this.photo.load(d)).image as CanvasImageSource, 0, 0, W, H);
@@ -171,6 +172,7 @@ export class App {
     this.photo.match.value = m;
     this.photo.fade.value = f;
     this.camera.copy(keep);
+    if (!keep.view?.enabled) this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
     this.busy = false;
   }

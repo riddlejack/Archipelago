@@ -65,6 +65,15 @@ def test_named_peaks_are_enough(world, camera):
     assert (fit.camera.yaw - camera.yaw + 180) % 360 - 180 == pytest.approx(0, abs=0.3)
 
 
+def test_two_pins_give_the_lens_too():
+    from dataclasses import replace
+    true = solve.Camera(1000, 750, 0, 1.6, 0, 255, 6, 1, 1500, 500, 375)
+    X = np.array([[-900.0, 160, 60], [-1500, 330, 700]])
+    pins = [dict(world=x.tolist(), px=u.tolist()) for x, u in zip(X, true.project(X)[0])]
+    got = solve._from_pins(replace(true, yaw=0, pitch=0, roll=0, f=700), pins, 5, False, False)
+    assert abs((got.yaw - 255 + 180) % 360 - 180) < 1 and abs(got.f / 1500 - 1) < 0.05
+
+
 def test_a_photo_of_somewhere_else_is_not_locked(world):
     """Noise that belongs to no place must not come back as a sure answer."""
     rng = np.random.default_rng(3)

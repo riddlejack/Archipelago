@@ -4,7 +4,7 @@ import type { App } from './app';
 import { Rig, type Mode } from './controls';
 import type { PhotoDoc, Pose } from './load';
 import { Marks } from './marks';
-import { fovFor } from './photo';
+import { standing } from './photo';
 import { Ui } from './ui';
 
 const HOUR = 3600000;
@@ -128,7 +128,7 @@ export class Show {
     this.ui.lamp(null);
     this.ui.tip(null);
     this.ui.current(d);
-    const there: Pose = { ...d.pose, vfov: fovFor(d, a.camera.aspect) };
+    const there = standing(d, a.camera.aspect);
     if (a.photo.current !== d) {
       if (!cut) await this.animate(0.3, (k) => { a.photo.fade.value = (1 - k) * a.photo.fade.value; });
       if (this.run !== id) return;

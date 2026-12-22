@@ -1,6 +1,7 @@
 // Getting about: on foot, or in the air. One rig, so every move flows into the next.
 import * as THREE from 'three/webgpu';
 import type { Pose } from './load';
+import { slide } from './photo';
 import type { Terrain } from './terrain';
 
 export type Mode = 'stand' | 'walk' | 'air';
@@ -9,7 +10,7 @@ const EYE = 1.65;
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
-interface Flight { t: number; s: number; from: THREE.Vector3; to: THREE.Vector3; qa: THREE.Quaternion; qb: THREE.Quaternion; fa: number; fb: number; lift: number; done: () => void; mode: Mode }
+interface Flight { t: number; s: number; from: THREE.Vector3; to: THREE.Vector3; qa: THREE.Quaternion; qb: THREE.Quaternion; fa: number; fb: number; oa: [number, number]; ob: [number, number]; lift: number; done: () => void; mode: Mode }
 
 export class Rig {
   mode: Mode = 'stand';
@@ -18,6 +19,7 @@ export class Rig {
   pitch = 0;
   roll = 0;
   fov = 50;
+  private off: [number, number] = [0, 0];
   /** what the air view turns round, and how far off it is */
   readonly focus = new THREE.Vector3();
   reach = 200;
@@ -80,6 +82,7 @@ export class Rig {
     this.vel.set(0, 0, 0);
     this.pos.set(...p.position);
     this.yaw = p.yaw; this.pitch = p.pitch; this.roll = p.roll; this.fov = p.vfov;
+    this.off = p.slide ?? [0, 0];
     this.setMode(mode);
     if (mode === 'air') this.findFocus();
     this.apply();
@@ -101,7 +104,7 @@ export class Rig {
     return new Promise((done) => {
       this.flight = {
         t: 0, s: this.still ? 0.01 : seconds ?? clamp(1.1 + Math.log2(1 + d / 12) * 0.62, 1.1, 6), from: this.pos.clone(), to, qa: this.camera.quaternion.clone(), qb: q(p.yaw, p.pitch, p.roll),
-        fa: this.fov, fb: p.vfov, lift: d < 25 ? 0 : Math.min(d * 0.22, 900), done, mode,
+        fa: this.fov, fb: p.vfov, oa: this.off, ob: p.slide ?? [0, 0], lift: d < 25 ? 0 : Math.min(d * 0.22, 900), done, mode,
       };
     });
   }
@@ -110,6 +113,7 @@ export class Rig {
     this.camera.position.copy(this.pos);
     this.camera.rotation.set(this.pitch * D, -this.yaw * D, -this.roll * D, 'YXZ');
     if (Math.abs(this.camera.fov - this.fov) > 1e-4) { this.camera.fov = this.fov; this.camera.updateProjectionMatrix(); }
+    slide(this.camera, this.off);
     this.camera.updateMatrixWorld();
   }
 
@@ -208,7 +212,9 @@ export class Rig {
       this.camera.position.copy(this.pos);
       this.camera.quaternion.slerpQuaternions(f.qa, f.qb, ease(clamp(f.t * 1.15 - 0.05, 0, 1)));
       this.fov = f.fa + (f.fb - f.fa) * k;
+      this.off = [f.oa[0] + (f.ob[0] - f.oa[0]) * k, f.oa[1] + (f.ob[1] - f.oa[1]) * k];
       this.camera.fov = this.fov;
+      slide(this.camera, this.off);
       this.camera.updateProjectionMatrix();
       this.camera.updateMatrixWorld();
       const e = new THREE.Euler().setFromQuaternion(this.camera.quaternion, 'YXZ');
@@ -235,6 +241,7 @@ export class Rig {
     // roll and a photo's lens ease away once one looks about
     const settle = Math.exp(-dt * 2.2);
     this.roll *= settle;
+    this.off = [this.off[0] * settle, this.off[1] * settle];
     const want = this.mode === 'air' ? 45 : 60;
     this.fov = want + (this.fov - want) * settle;
 
