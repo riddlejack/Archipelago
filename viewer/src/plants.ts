@@ -2,7 +2,7 @@
 // squares of ground sown once each, always the same way, from the builder's list of what grows here.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, attribute, clamp, cos, dot, float, length, mix, pow, sin, smoothstep, step, texture, time, transformNormalToView, uv, varyingProperty, vec3, vec4,
+  Fn, attribute, clamp, cos, dot, float, length, mix, pow, renderGroup, sin, smoothstep, step, texture, time, transformNormalToView, uniform, uv, varyingProperty, vec3, vec4,
 } from './nodes';
 import type { Source, WorldDoc } from './load';
 import { mulberry } from './noise';
@@ -17,7 +17,8 @@ type N = any;
 
 const PLOT = 16, FACTS = 6; // metres along a sown square; numbers a plant: x y z height spin width
 /** The share of a plant's sprays each level draws, and how far (in its own heights) before it starts to thin. */
-const SHARES = [1, 0.45, 0.20, 0.08], WHOLE = 4.5, FALL = 0.88;
+const SHARES = [1, 0.42, 0.15, 0.06], WHOLE = 4.2, FALL = 0.95;
+const BUDGET = 480000; // triangles all of them may take; past it every plant thins sooner
 const CLEAR = 1.2; // metres left open where the photographer stood
 
 interface Kind {
@@ -50,6 +51,8 @@ export class Plants {
   private readonly m = new THREE.Matrix4();
   private readonly ball = new THREE.Sphere();
   private reach = 0;
+  /** how much sooner than usual plants thin, so that a thicket costs no more than a meadow */
+  private readonly strain = uniform(1).setGroup(renderGroup);
 
   static async load(src: Source, doc: WorldDoc, sky: Sky, terrain: Terrain, layers: Layers): Promise<Plants> {
     const p = new Plants(), d = doc.plants;
@@ -62,7 +65,7 @@ export class Plants {
     p.group.add(p.sward.group);
     const leafy = p.material(sky), rock = p.rock(layers);
     d.bushes.forEach((b, i) => p.kind(b.form, growPlant(b.form, 31 + i * 17, b.leaf, b.bloom), leafy, { per: b.per, h: b.h, wide: b.wide, wet: b.wet, slope: b.slope, reach: 100 }));
-    d.flowers.forEach((f, i) => p.kind(f.form, growPlant(f.form, 91 + i * 13, f.colour, null, f as Bloom), leafy, { per: f.per, h: f.h, drift: 1, reach: f.form === 'thistle' ? 60 : 38, clear: 0.9, shades: f.form === 'thistle' ? 1 : 0 }));
+    d.flowers.forEach((f, i) => p.kind(f.form, growPlant(f.form, 91 + i * 13, f.colour, null, f as Bloom), leafy, { per: f.per, h: f.h, drift: 1, reach: f.form === 'thistle' ? 50 : 32, clear: 0.9, shades: f.form === 'thistle' ? 1 : 0 }));
     if (d.edge) {
       const all = (v: number) => Object.fromEntries([GRASS, GRAVEL, 0, 2, 6, 10, 11].map((c) => [c, v]));
       if (d.edge.sedge) p.kind('sedge', growPlant('sedge', 5, d.edge.leaf, null), leafy, { per: all(d.edge.sedge), h: [0.35, 0.75], wet: [0.3, 5], drift: 0.6, reach: 60, shades: 0 });
@@ -153,7 +156,7 @@ export class Plants {
 
   private place(): { p: N; n: N; keep: N; at: N; h: N } {
     const at = attribute('stands', 'vec4') as N, look = attribute('looks', 'vec2') as N, hub = attribute('hub', 'vec4') as N, pos = attribute('position', 'vec3') as N, c = cos(look.x), s = sin(look.x);
-    const far = length(this.shared.eye.sub(at.xyz)).div(max1(at.w)), keep = clamp(pow(far.div(WHOLE), -FALL), 0.066, 1);
+    const far = length(this.shared.eye.sub(at.xyz)).div(max1(at.w)).mul(this.strain), keep = clamp(pow(far.div(WHOLE), -FALL), 0.05, 1);
     // a spray leaves by shrinking, and those that stay grow to cover for it
     const size = smoothstep(keep, keep.mul(0.82), hub.w.mul(0.985)).mul(pow(keep, -0.29));
     const q = hub.xyz.add(pos.sub(hub.xyz).mul(size)).toVar(), k = at.w.mul(vec3(look.y, 1, look.y)), v = attribute('normal', 'vec3') as N;
@@ -175,7 +178,7 @@ export class Plants {
       return at.xyz.add(p).add(vec3(w.x, 0, w.y));
     })();
     const s = texture(sheet, uv()).bias(-1.8), base = vCol.mul(s.rgb.mul(2)).mul(mix(float(0.26), float(1.12), vOcc.x));
-    const f = thin(sky, S.eye, vNor, vec3(0, 1, 0), base, vOcc.y.mul(vOcc.x.mul(0.6).add(0.4)), float(0.12));
+    const f = thin(sky, S.eye, vNor, vec3(0, 1, 0), base, vOcc.y.mul(vOcc.x.mul(0.6).add(0.4)), float(0.12), vOcc.y.mul(0.55));
     m.colorNode = vec4(f.col, s.a.mul(1.2));
     m.alphaTest = 0.4;
     m.normalNode = transformNormalToView(f.normal);
@@ -213,7 +216,16 @@ export class Plants {
     camera.updateMatrixWorld();
     this.view.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
     this.sward.select(e, this.view);
-    this.stand(e, force);
+    for (let i = 0; i < (force ? 5 : 1); i++) {
+      this.stand(e, force);
+      let n = 0;
+      for (const K of this.kinds) for (const l of K.levels) n += (l.n * l.geo.index!.count) / 3;
+      const s = this.strain.value, want = Math.min(4, Math.max(1, s * (n / BUDGET) ** 0.9));
+      // it settles over a few views, and holds still once it is near enough
+      if (Math.abs(want / s - 1) < 0.12 || (n < BUDGET && s === 1)) break;
+      this.strain.value = force ? want : s + (want - s) * 0.5;
+      if (!force) { this.last.x = 1e9; break; }
+    }
   }
 
   /** Hand the graphics card the plants in view, each at the level its size on screen asks for. */
@@ -241,7 +253,7 @@ export class Plants {
         const K = this.kinds[k], p = plot[k], one = K.levels.length === 1;
         if (d > K.reach) continue;
         for (let q = 0; q < p.length; q += FACTS) {
-          const L = Math.hypot(p[q] - e.x, p[q + 1] - e.y, p[q + 2] - e.z), h = p[q + 3], far = L / h, out = K.reach * Math.min(1, 0.45 + h * 0.6);
+          const L = Math.hypot(p[q] - e.x, p[q + 1] - e.y, p[q + 2] - e.z), h = p[q + 3], far = (L / h) * this.strain.value, out = K.reach * Math.min(1, 0.45 + h * 0.6);
           if (L > out) continue;
           // the level that still holds every spray the shader keeps at this distance
           const keep = Math.min(1, (far / WHOLE) ** -FALL);

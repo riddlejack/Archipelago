@@ -19,17 +19,17 @@ MOWN_USE = {"grass", "park", "garden", "lawn", "village_green", "cemetery", "gra
 SWARD = {
     SOIL:   (.15, .06, 3.0, .75, .50, .10, .50, 0),
     GRASS:  (.34, .90, 4.2, .35, .50, .06, .18, 0),
-    FOREST: (.17, .16, 3.6, .55, .75, .00, .25, 0),
+    FOREST: (.17, .26, 3.8, .55, .75, .00, .25, 0),
     SAND:   (.30, .012, 3.4, .90, .45, .10, .40, 0),
     ROCK:   (.11, .05, 3.0, .85, .50, .06, .40, 0),
     GRAVEL: (.17, .03, 3.2, .85, .45, .10, .40, 0),
     FIELD:  (.45, 1.0, 7.0, .10, .35, .25, .20, .18),
     SCRUB:  (.27, .34, 3.2, .80, .42, .14, .50, 0),
-    PITCH:  (.035, 1.0, 3.2, .00, .30, .00, .03, 0),
-    MOWN:   (.065, 1.0, 3.4, .05, .45, .00, .06, 0),
+    PITCH:  (.050, 1.0, 10.0, .00, .75, .00, .03, 0),
+    MOWN:   (.085, 1.0, 11.0, .05, .80, .00, .06, 0),
 }
 
-DARK, OLIVE, SILVER, GREEN = (.030, .048, .015), (.058, .068, .024), (.074, .080, .044), (.045, .080, .020)
+DARK, OLIVE, SILVER, GREEN = (.038, .058, .019), (.058, .068, .024), (.074, .080, .044), (.045, .080, .020)
 
 
 def bush(form, leaf, h, per, wide=1.0, bloom=None, wet=None, slope=46):
@@ -58,12 +58,12 @@ BLOOMS = {
     "desert": [flower("disc", YELLOW, (.15, .35), .06, (2, 5), (SCRUB, SOIL), size=.036), flower("poppy", ORANGE, (.15, .30), .08, (2, 4), (SCRUB, SOIL, GRASS), size=.045)],
 }
 WILLOW = bush("shrub", (.046, .072, .024), (.7, 1.9), {GRASS: .05, SCRUB: .05, GRAVEL: .012}, wet=(.8, 16))
-FERN = bush("fern", GREEN, (.35, .75), {FOREST: .16}, 1.0)
+FERN = bush("fern", GREEN, (.35, .75), {FOREST: .30}, 1.0)
 BUSHES = {
     "steppe": [bush("sage", SILVER, (.45, 1.15), {SCRUB: .26, GRASS: .03, SOIL: .07, ROCK: .02}, 1.05), WILLOW,
                bush("cushion", (.095, .088, .046), (.22, .42), {SCRUB: .10, SOIL: .06, GRASS: .012})],
     "mediterranean": [bush("shrub", DARK, (.6, 1.6), {SCRUB: .13, ROCK: .04, FOREST: .05, SOIL: .02}), bush("cushion", (.075, .086, .046), (.30, .75), {SCRUB: .26, ROCK: .08, SOIL: .03, GRASS: .01})],
-    "heath": [bush("cushion", (.048, .050, .022), (.20, .45), {SCRUB: 1.5, ROCK: .12, GRASS: .015}, 1.1), bush("shrub", (.030, .056, .014), (.7, 1.5), {SCRUB: .05, FOREST: .03}), FERN],
+    "heath": [bush("cushion", (.048, .050, .022), (.20, .45), {SCRUB: 1.0, ROCK: .10, GRASS: .015}, 1.3), bush("shrub", (.030, .056, .014), (.7, 1.5), {SCRUB: .05, FOREST: .03}), FERN],
     "temperate": [bush("shrub", (.036, .066, .016), (.6, 1.5), {SCRUB: .20, FOREST: .05, GRASS: .001}), FERN],
     "alpine": [bush("cushion", (.040, .056, .024), (.15, .40), {SCRUB: .5, GRASS: .05, ROCK: .035}, 1.5)],
     "boreal": [bush("cushion", (.040, .070, .020), (.14, .32), {FOREST: .8, SCRUB: .9, ROCK: .04}, 1.2), WILLOW, FERN],
@@ -129,7 +129,7 @@ def describe(w) -> dict:
     elif kind == "heath":
         T[SCRUB] = [.30, .30, 2.8, .80, .45, .10, .55, 0]
     if shares["town"] > .25:  # between houses grass is cut unless the map says meadow
-        T[GRASS] = [.10, .92, 3.4, .12, .50, .02, .10, 0]
+        T[GRASS] = [.11, 1.0, 8.0, .12, .70, .02, .10, 0]
     for q in (GRASS, SCRUB, SOIL, FOREST, ROCK, GRAVEL):
         T[q][6] = float(np.clip(T[q][6] * (.35 + 1.5 * straw), 0, .95))
     # crops: green and short in spring, tall and ripe in high summer, stubble after
@@ -144,12 +144,15 @@ def describe(w) -> dict:
 
     bushes = [dict(b) for b in BUSHES[kind]]
     if kind == "heath" and season in (7, 8, 9, 10):
-        bushes[0]["bloom"] = (.36, .10, .30)
+        bushes[0]["bloom"] = (.235, .085, .180)
     if kind == "mediterranean" and season in (3, 4, 5, 6):
         bushes[1]["bloom"] = (.70, .62, .60)
     flowers = [f for f in BLOOMS.get(kind) or BLOOMS["temperate"] if f["months"][0] <= season <= f["months"][1]][:4]
     if kind == "heath":
         flowers = [f for f in BLOOMS["temperate"] if f["months"][0] <= season <= f["months"][1]][:3]
+    # a flower stands up out of the grass it grows in
+    lift = T[GRASS][0]
+    flowers = [f if f["h"][1] > lift * 1.2 else dict(f, h=(round(lift * .85, 2), round(lift * 1.35, 2))) for f in flowers]
     water = [q for q in w.data.get("water", [])]
     still = [q for q in water if q.get("level") is not None and q.get("kind") not in ("ocean", "sea")]
     edge = None

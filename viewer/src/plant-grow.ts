@@ -71,11 +71,11 @@ export function sprays(): THREE.DataTexture {
       for (let t = 0.12; t < 1; t += 0.02) for (const s of [-1, 1]) leaf(ex * t, ey * t, a + s * (0.55 + r() * 0.4), 12 + r() * 6, 2.3, 74 + r() * 80 + t * 18, 0, 0.8);
     }
   });
-  cell(FROND, () => { // foot at the bottom, tip at the top: pinnae either side, each cut to the rib
-    twig(0, 0, 0, 246, 4, 96);
-    for (let t = 0.05; t < 0.99; t += 0.034) for (const s of [-1, 1]) {
-      const L = 118 * Math.sin(Math.PI * Math.min(1, 0.17 + t * 0.83)) ** 0.8, y = -t * 246, v = 104 + r() * 38;
-      for (let q = 0.08; q < 1; q += 0.085) for (const w of [-1, 1]) leaf(s * L * q, y - L * q * 0.32, s * 1.25 + w * 0.95, 12 * (1.15 - q * 0.75) + 2, 4, v * (0.86 + r() * 0.25), -0.02, 0.6);
+  cell(FROND, () => { // foot at the bottom, tip at the top: leaflets either side with air between them, each cut to its rib
+    twig(0, 0, 0, 246, 4, 80);
+    for (let t = 0.10; t < 0.99; t += 0.047) for (const s of [-1, 1]) {
+      const L = 116 * Math.sin(Math.PI * Math.min(1, 0.22 + t * 0.78)) ** 0.8, y = -t * 246, v = 96 + r() * 50;
+      for (let q = 0.06; q < 1; q += 0.075) for (const w of [-1, 1]) leaf(s * L * q, y - L * q * 0.36, s * 1.22 + w * 0.8, 8.5 * (1.1 - q * 0.75) + 1.5, 3, v * (0.8 + r() * 0.35), -0.02, 0.6);
     }
   });
   cell(STALK, () => { // a seeding or flowering stem
@@ -116,11 +116,11 @@ export class Plant {
   tri(...i: number[]): void { this.cur.idx.push(...i); }
 
   /** A spray: its foot, the way it points, the way its width runs, and how the crown faces there. */
-  card(foot: THREE.Vector3, axis: THREE.Vector3, wide: THREE.Vector3, cell: number, n: THREE.Vector3, c: C3, occ: number): void {
+  card(foot: THREE.Vector3, axis: THREE.Vector3, wide: THREE.Vector3, cell: number, n: THREE.Vector3, c: C3, occ: number, tip: C3 = c): void {
     const u0 = (cell % COLS) / COLS, v0 = Math.floor(cell / COLS) / 2, o: number[] = [];
     for (const [s, t] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) {
       o.push(this.vert(foot.x + axis.x * t + wide.x * s, foot.y + axis.y * t + wide.y * s, foot.z + axis.z * t + wide.z * s, n,
-        u0 + ((s + 1) / 2) * 0.236 + 0.007, v0 + (1 - t) * 0.482 + 0.009, c, occ * (0.5 + 0.5 * t)));
+        u0 + ((s + 1) / 2) * 0.236 + 0.007, v0 + (1 - t) * 0.482 + 0.009, t ? tip : c, occ * (0.5 + 0.5 * t)));
     }
     this.tri(o[0], o[1], o[2], o[0], o[2], o[3]);
   }
@@ -190,7 +190,7 @@ interface Mound { cards: number; size: number; lobes: number; wide: number; unde
 const MOUNDS: Record<string, Mound> = {
   sage: { cards: 2500, size: 0.078, lobes: 8, wide: 0.72, under: 0.16, up: 0.85, bare: 0.34, stems: 11, kink: 0.09, cells: [SAGE], stalks: 26, wood: [.075, .062, .052], aspect: 0.5 },
   shrub: { cards: 1700, size: 0.112, lobes: 9, wide: 0.58, under: 0.14, up: 0.45, bare: 0.22, stems: 9, kink: 0.05, cells: [SMALL, BROAD, SMALL], stalks: 0, wood: [.085, .068, .050], aspect: 0.48 },
-  cushion: { cards: 1000, size: 0.22, lobes: 6, wide: 0.98, under: 0.02, up: 0.8, bare: 0.10, stems: 6, kink: 0.08, cells: [HEATH, SMALL, HEATH], stalks: 0, wood: [.070, .055, .042], aspect: 0.45 },
+  cushion: { cards: 1700, size: 0.16, lobes: 6, wide: 0.98, under: 0.02, up: 0.8, bare: 0.10, stems: 6, kink: 0.08, cells: [HEATH, SMALL, HEATH], stalks: 0, wood: [.070, .055, .042], aspect: 0.45 },
 };
 
 /** A bush: lobes of different heights, sprays on their faces, dark crooked stems from one foot. */
@@ -224,11 +224,11 @@ function mound(kind: string, seed: number, leaf: C3, bloom: C3 | null): Plant {
       ax.copy(n).multiplyScalar(1 - o.up * 0.6).addScaledVector(UP, o.up).add(dirOn(r).multiplyScalar(0.42)).normalize();
       wd.set(Math.cos(b), 0, Math.sin(b)).cross(ax).normalize().multiplyScalar(len * o.aspect);
       const occ = Math.min(1, sky(f) * (deep > 0.8 ? 1 : 0.55)), top = f.y > 0.45 && n.y > 0.1;
-      const c = bloom && top && r() < 0.62 ? scale(bloom, 0.8 + r() * 0.5) : scale(leaf, 0.78 + r() * 0.44, (r() - 0.45) * 0.14);
+      const c = scale(leaf, 0.78 + r() * 0.44, (r() - 0.45) * 0.14), tip = bloom && top && r() < (bloom[1] > 0.3 ? 0.22 : 0.7) ? scale(bloom, 0.7 + r() * 0.6) : c;
       f.addScaledVector(ax, -len * 0.45);
       if (i % 9 === 0) feet.push(f.clone());
       g.group(r(), f);
-      g.card(f, ax.multiplyScalar(len), wd, o.cells[Math.floor(r() * o.cells.length)], n.clone().multiplyScalar(0.8).add(dirOn(r).multiplyScalar(0.35)).addScaledVector(UP, 0.35).normalize(), c, 0.16 + 0.84 * occ);
+      g.card(f, ax.multiplyScalar(len), wd, o.cells[Math.floor(r() * o.cells.length)], n.clone().multiplyScalar(0.8).add(dirOn(r).multiplyScalar(0.35)).addScaledVector(UP, 0.35).normalize(), c, 0.16 + 0.84 * occ, tip);
     }
   });
   for (let i = 0; i < o.stems; i++) {
@@ -254,12 +254,12 @@ function mound(kind: string, seed: number, leaf: C3, bloom: C3 | null): Plant {
 }
 
 function fern(seed: number, leaf: C3): Plant {
-  const r = mulberry(seed), g = new Plant(), n = 11;
+  const r = mulberry(seed), g = new Plant(), n = 15;
   for (let i = 0; i < n; i++) {
     const a = i * GOLDEN + r() * 0.4, out = 0.55 + r() * 0.55, up = 0.72 + r() * 0.3 - out * 0.12, d = new V(Math.cos(a), 0, Math.sin(a)), w = new V(-d.z, (r() - 0.5) * 0.3, d.x).normalize(), k = 0.75 + r() * 0.5;
     const path = [0, 0.22, 0.45, 0.7, 1].map((t) => new V(d.x * out * t, (1.85 * t - 1.22 * t * t) * up * 1.05, d.z * out * t));
     g.group((i + 0.2) / n * 0.95, new V());
-    g.strap(path, () => 0.17, w, (t) => scale(leaf, k * (0.75 + 0.5 * t)), (t) => 0.3 + 0.7 * t, FROND);
+    g.strap(path, () => 0.15, w, (t) => scale(leaf, k * (0.75 + 0.5 * t)), (t) => 0.3 + 0.7 * t, FROND);
   }
   return g;
 }

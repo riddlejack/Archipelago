@@ -2,12 +2,12 @@
 // times over; the vertex shader plants each blade, asks the ground what grows there and drops the ones that don't.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, attribute, clamp, cos, cross, dot, float, floor, fract, int, ivec2, length, max, min, mix, normalize, oneMinus, positionWorld, renderGroup, select, sign, sin,
+  Fn, attribute, clamp, cos, cross, dot, float, floor, fract, int, ivec2, length, max, min, mix, normalize, oneMinus, positionWorld, property, renderGroup, select, sign, sin,
   smoothstep, step, texture, textureLoad, time, transformNormalToView, uniform, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
 import type { PlantsDoc } from './load';
 import { mulberry, noiseTexture } from './noise';
-import { BED, FOREST, GRAVEL, GRASS, PlantGround, ROCK, SAND, SCRUB, SOIL } from './plant-ground';
+import { BED, FOREST, GRAVEL, GRASS, MOWN, PlantGround, ROCK, SAND, SCRUB, SOIL } from './plant-ground';
 import type { Sky } from './sky';
 import { sampleLayer, type Layers } from './terrain';
 
@@ -16,11 +16,11 @@ type N = any;
 
 /** tile metres, things a square metre, rows of a blade, [in, in, out, out] metres from the eye, how far a blade turns to face it */
 interface Ring { size: number; per: number; rows: number[]; band: [number, number, number, number]; face: number; stone?: boolean }
-const FULL = 600; // blades a square metre where the sward is whole
+const FULL = 1100; // blades a square metre where the sward is whole
 const GRASSES: Ring[] = [
-  { size: 2, per: FULL, rows: [0, 0.34, 0.66, 0.86, 1], band: [-2, -1, 4.5, 8.5], face: 0.3 },
-  { size: 8, per: 100, rows: [0, 0.55, 1], band: [4.5, 8.5, 20, 32], face: 0.8 },
-  { size: 16, per: 24, rows: [0, 1], band: [20, 32, 75, 120], face: 1 },
+  { size: 2, per: FULL, rows: [0, 0.42, 0.8, 1], band: [-2, -1, 3, 6.2], face: 0.3 },
+  { size: 4, per: 150, rows: [0, 0.55, 1], band: [3, 6.2, 16, 27], face: 0.8 },
+  { size: 16, per: 20, rows: [0, 1], band: [16, 27, 75, 120], face: 1 },
 ];
 const STONES: Ring[] = [
   { size: 2, per: 15, rows: [], band: [-2, -1, 9, 14], face: 0, stone: true },
@@ -32,26 +32,28 @@ export interface Shared { eye: N; px: N; gust: (xz: N) => N; ground: PlantGround
 
 /** The builder's swards as a texture: height, fullness, width, tussocks; bend, seed, dry, rows; its own green, stones. */
 export function swardTable(d: PlantsDoc): THREE.DataTexture {
-  const t = new Float32Array(ROWS * 3 * 4), own: Record<number, number> = { [SOIL]: 0.5, [FOREST]: 0.6, [SAND]: 0.6, [ROCK]: 0.5, [GRAVEL]: 0.6, [SCRUB]: 0.25 };
+  const t = new Float32Array(ROWS * 3 * 4), own: Record<number, number> = { [SOIL]: 0.5, [FOREST]: 0.6, [SAND]: 0.6, [ROCK]: 0.5, [GRAVEL]: 0.6, [SCRUB]: 0.25, [MOWN]: 0.55, 13: 0.55 };
   const stones: Record<number, number> = { [GRAVEL]: 1, [BED]: 1, [ROCK]: 0.35, [SOIL]: 0.12, [SCRUB]: 0.06, [SAND]: 0.02, [GRASS]: 0.012, [FOREST]: 0.02 };
   d.sward.forEach((s, i) => {
     t.set([s[0], s[1], s[2] / 1000, s[3]], i * 4);
     t.set([s[4], s[5], s[6], s[7]], (ROWS + i) * 4);
-    t.set([own[i] ?? 0.1, stones[i] ?? 0, 0, 0], (ROWS * 2 + i) * 4);
+    t.set([own[i] ?? 0.12, stones[i] ?? 0, 0, 0], (ROWS * 2 + i) * 4);
   });
   const x = new THREE.DataTexture(t, ROWS, 3, THREE.RGBAFormat, THREE.FloatType);
   x.needsUpdate = true;
   return x;
 }
 
-/** Light on something thin: it takes the sun on whichever side it falls, and glows when that is the far side. */
-export function thin(sky: Sky, eye: N, normal: N, up: N, col: N, leaf: N, soft: N): { col: N; normal: N } {
+/** Light on something thin: it takes the sun on whichever side it falls (as far as `turn` lets it), and glows when that is the far side. */
+export function thin(sky: Sky, eye: N, normal: N, up: N, col: N, leaf: N, soft: N, turn: N = leaf): { col: N; normal: N } {
   const n = normalize(normal), v = normalize(eye.sub(positionWorld)), l = sky.sunDir;
-  const nl = dot(n, l), through = smoothstep(0.12, -0.2, nl.mul(sign(dot(n, v)))).mul(leaf).mul(smoothstep(0.25, 0.7, col.g.sub(col.b).div(max(col.g, 1e-3))));
-  // (felted grey leaves let little of it through) straight through toward the eye it is brightest
+  // green lets light through; felted grey leaves and wood let little
+  const clear = smoothstep(0.25, 0.7, col.g.sub(col.b).div(max(col.g, 1e-3)));
+  const nl = dot(n, l), through = smoothstep(0.12, -0.2, nl.mul(sign(dot(n, v)))).mul(leaf).mul(clear);
+  // straight through toward the eye it is brightest
   const ahead = clamp(dot(v, l).negate(), 0, 1).pow(4);
   const lit = normalize(mix(n.mul(select(nl.lessThan(0), float(-1), float(1))), up, soft));
-  return { col: col.mul(mix(vec3(1), vec3(1.15, 1.32, 0.50).mul(ahead.mul(1.1).add(0.85)), through)), normal: normalize(mix(n, lit, leaf)) };
+  return { col: col.mul(mix(vec3(1), vec3(1.15, 1.32, 0.50).mul(ahead.mul(1.1).add(0.85)), through)), normal: normalize(mix(n, lit, turn.mul(mix(turn, float(1), clear)))) };
 }
 
 const hash2 = (c: N): N => {
@@ -196,7 +198,7 @@ const share = (ring: Ring, d: N): N => smoothstep(ring.band[0], ring.band[1], d)
 
 function grassMaterial(ring: Ring, S: Shared): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }), { ground, sky } = S;
-  const vCol = varyingProperty('vec3', 'vBladeCol') as N, vNor = varyingProperty('vec3', 'vBladeNor') as N, vUp = varyingProperty('vec3', 'vBladeUp') as N, vT = varyingProperty('vec3', 'vBladeT') as N;
+  const vCol = varyingProperty('vec3', 'vBladeCol') as N, vNor = varyingProperty('vec3', 'vBladeNor') as N, vUp = varyingProperty('vec3', 'vBladeUp') as N, vT = varyingProperty('vec4', 'vBladeT') as N;
   m.positionNode = Fn(() => {
     const { xz, r, rank } = placed(ring), blade = attribute('blade', 'vec2') as N, t = blade.x, across = blade.y;
     // the class is asked a step to one side, so that one kind of ground frays into the next
@@ -225,7 +227,7 @@ function grassMaterial(ring: Ring, S: Shared): THREE.MeshStandardNodeMaterial {
     const dens = mix(full, tuft, smoothstep(0.35, 0.75, A.w)).mul(site.free).mul(smoothstep(0.35, 0.62, up.y)).mul(step(0.05, site.water)).toVar();
 
     const seed = step(r.w, B.y.mul(mix(float(0.4), float(1.8), n2.r))).toVar();
-    const wide = A.z.mul((FULL / ring.per) ** 0.85).mul(mix(float(0.7), float(1.3), r.z)).mul(mix(float(1), float(0.62), seed)).toVar();
+    const wide = A.z.mul((FULL / ring.per) ** 0.62).mul(mix(float(0.7), float(1.3), r.z)).mul(mix(float(1), float(0.62), seed)).min(dist.div(S.px).mul(3.5).add(A.z.mul(1.3))).toVar();
     const widen = max(1, float(MIN_PX).div(max(wide.mul(S.px).div(dist), 0.02))).toVar();
     const keep = dens.mul(share(ring, dist)).div(widen);
     const shown = clamp(keep.sub(rank).div(0.08), 0, 1).toVar();
@@ -252,8 +254,8 @@ function grassMaterial(ring: Ring, S: Shared): THREE.MeshStandardNodeMaterial {
 
     // colour: the ground's own, dark at the foot and pale at the tip, some of it straw
     const under = ground.colourNode(root2).toVar(), lum = dot(under, vec3(0.3, 0.6, 0.1)).toVar();
-    const green = vec3(0.62, 1.12, 0.30).mul(lum), straw = vec3(1.62, 1.20, 0.62).mul(lum.mul(1.15));
-    const own = mix(under, green, max(C.x, lush.mul(0.55))).toVar();
+    const green = vec3(0.62, 1.12, 0.30).mul(min(lum, 0.12)), straw = vec3(1.62, 1.20, 0.62).mul(lum.mul(1.15));
+    const own = mix(under, green, max(C.x, lush.mul(0.55)).mul(oneMinus(smoothstep(4, 18, dist).mul(even.mul(0.85))))).toVar();
     const vivid = max(mix(vec3(lum), own, 1.25), vec3(0.004));
     const isDry = smoothstep(0.12, -0.12, mix(r.w, h.y, A.w.mul(0.5)).sub(B.z.mul(mix(float(0.5), float(1.5), n1.b)).mul(oneMinus(lush.mul(0.75)))));
     const tone = mix(float(0.72), float(1.28), r.x).mul(mix(float(0.85), float(1.15), h.x));
@@ -263,10 +265,12 @@ function grassMaterial(ring: Ring, S: Shared): THREE.MeshStandardNodeMaterial {
     vCol.assign(col.mul(mix(dark, dark.mul(0.35).add(0.68), smoothstep(12, 70, dist))));
     vNor.assign(normalize(cross(side, tan).add(side.mul(across.mul(0.55)))));
     vUp.assign(up);
-    vT.assign(vec3(t, smoothstep(10, 60, dist), isDry));
+    vT.assign(vec4(t, smoothstep(10, 60, dist), isDry, across.mul(smoothstep(0.005, 0.009, A.z)).mul(smoothstep(9, 4, dist))));
     return select(shown.lessThan(0.004), vec3(root.x, root.y.sub(3), root.z), root.add(P).add(side.mul(across.mul(half))));
   })();
-  const f = thin(sky, S.eye, vNor, vUp, vCol, oneMinus(vT.z.mul(0.45)), mix(float(0.35), float(0.8), vT.y));
+  // a broad strap in a lawn stands for the few narrow blades it is split into
+  const split = oneMinus(smoothstep(0.22, 0.05, vT.w.mul(1.5).fract().sub(0.5).abs()).mul(0.55).mul(smoothstep(0, 0.3, vT.w.abs())));
+  const f = thin(sky, S.eye, vNor, vUp, vCol.mul(split), oneMinus(vT.z.mul(0.45)), mix(float(0.35), float(0.8), vT.y), float(1));
   m.colorNode = vec4(f.col, 1);
   m.normalNode = transformNormalToView(f.normal);
   m.roughnessNode = mix(float(0.55), float(0.92), max(vT.y, vT.z));
@@ -277,9 +281,12 @@ function grassMaterial(ring: Ring, S: Shared): THREE.MeshStandardNodeMaterial {
 
 /** Rock's own close-up pattern on a tinted stone. */
 export function stoneSkin(m: THREE.MeshStandardNodeMaterial, L: Layers, col: N, nor: N, wet: N): void {
-  const p = positionWorld, w = p.xz.add(p.y.mul(vec2(0.8, 0.6))).div(1.7), a = sampleLayer(L, w, int(ROCK)), n = normalize(nor);
-  m.colorNode = vec4(col.mul(mix(vec3(1), a.tint, 0.8)).mul(mix(float(1), float(0.5), wet)), 1);
-  m.normalNode = transformNormalToView(n);
+  const p = positionWorld, a = sampleLayer(L, p.xz.add(p.y.mul(vec2(0.8, 0.6))).div(1.7), int(ROCK)), own = property('vec3', 'stoneN');
+  m.colorNode = Fn(() => {
+    own.assign(normalize(normalize(nor).add(vec3(a.relief.x, 0, a.relief.y).mul(0.4))));
+    return vec4(col.mul(mix(vec3(1), a.tint, 0.7)).mul(mix(float(1), float(0.5), wet)), 1);
+  })();
+  m.normalNode = transformNormalToView(own);
   m.roughnessNode = mix(float(0.88), float(0.32), wet);
   m.metalnessNode = float(0);
 }
@@ -299,7 +306,7 @@ function pebbleMaterial(ring: Ring, S: Shared, L: Layers): THREE.MeshStandardNod
     const spin = (q: N) => vec3(q.x.mul(c).sub(q.z.mul(s)), q.y, q.x.mul(s).add(q.z.mul(c)));
     const hue = mix(vec3(1.10, 0.98, 0.86), vec3(0.88, 0.98, 1.08), r.y);
     vCol.assign(mix(ground.colourNode(xz), vec3(0.255, 0.235, 0.200), 0.6).mul(hue).mul(mix(float(0.6), float(1.4), r.x)).mul(clamp(v.y.mul(0.6).add(0.75), 0.35, 1)));
-    vNor.assign(normalize(spin(n)));
+    vNor.assign(normalize(spin(n).add(vec3(0, 0.6, 0)))); // light off the ground fills the shaded side of small things
     vWet.assign(vec2(smoothstep(0.5, -0.4, site.water), v.y));
     return select(shown.lessThan(0.004), vec3(xz.x, g.y.sub(3), xz.y), vec3(xz.x, g.y, xz.y).add(spin(v).mul(size)).add(g.up.mul(size.mul(0.22))));
   })();
