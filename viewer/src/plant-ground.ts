@@ -42,6 +42,7 @@ export class PlantGround {
   private readonly classes: Uint8Array;
   private readonly cn: number;
   private edge!: Int32Array;
+  private readonly seen: Uint8Array;
 
   constructor(readonly terrain: Terrain, doc: WorldDoc, colour: ImageBitmap, readonly low: Uint8Array | null, private readonly map: { wet(x: number, z: number): boolean; speed(x: number, z: number): number } | null) {
     const r = (this.ring = terrain.rings[0]), { cx, cz, half } = r.ring;
@@ -63,6 +64,7 @@ export class PlantGround {
       f[k * 4 + 1] = v === BUILT ? 0 : 255;
       f[k * 4 + 2] = v === CUT ? 255 : 0;
     }
+    this.seen = px;
     const tex = (d: Uint8Array) => {
       const t = new THREE.DataTexture(d, M, M);
       t.magFilter = t.minFilter = THREE.LinearFilter;
@@ -100,6 +102,11 @@ export class PlantGround {
     if (k < 0 || !this.map) return 0;
     const e = this.edge[k];
     return this.map.speed(this.x0 + ((e % M) + 0.5) * this.cell, this.z0 + (Math.floor(e / M) + 0.5) * this.cell);
+  }
+  /** How green the ground was seen to be, 0 (straw, soil) to 1 (watered grass). */
+  green(x: number, z: number): number {
+    const k = this.at(x, z) * 4;
+    return k < 0 ? 0 : Math.min(1, Math.max(0, ((this.seen[k + 1] - this.seen[k]) / Math.max(12, this.seen[k + 1]) - 0.02) / 0.09));
   }
   /** What the builder's map says of this metre: a low bush's height (cm), or cut, or built on. */
   mark(x: number, z: number): number { const k = this.at(x, z); return k < 0 ? BUILT : this.low ? this.low[k] : 0; }

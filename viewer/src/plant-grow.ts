@@ -1,5 +1,5 @@
 // Brush, ferns, flowers and reeds, each grown from a seed in units of its own height. Every spray knows how early it may be
-// dropped, so one plant's first few thousand triangles, or its first forty, are the whole plant drawn more simply.
+// dropped, so one plant's first few pieces, however few, are the whole plant drawn more simply.
 import * as THREE from 'three/webgpu';
 import { mulberry } from './noise';
 import { stone } from './plant-sward';
@@ -7,7 +7,7 @@ import { stone } from './plant-sward';
 type R = () => number;
 type C3 = readonly [number, number, number];
 const V = THREE.Vector3, UP = new V(0, 1, 0), GOLDEN = Math.PI * (3 - Math.sqrt(5));
-const SAGE = 0, SMALL = 1, BROAD = 2, HEATH = 3, FROND = 4, STALK = 5, SOLID = 6, COLS = 4, CELL = 256;
+const SAGE = 0, SMALL = 1, BROAD = 2, HEATH = 3, FROND = 4, STALK = 5, SOLID = 6, LITTER = 7, COLS = 4, CELL = 256;
 
 /** Pictures of sprays, foot at the bottom: rgb = light and hue over the leaf's own colour (half is 1), a = leaf. */
 export function sprays(): THREE.DataTexture {
@@ -43,17 +43,16 @@ export function sprays(): THREE.DataTexture {
     draw();
     g.restore();
   };
-  // sagebrush: small felted leaves, blunt at the end, in loose bunches up a few twigs, with daylight between them
+  // sagebrush: an upright shoot and its side shoots, crowded with narrow felted leaves that broaden to a blunt tip
   cell(SAGE, () => {
-    const ends = [[0, 0, 0.05, 190], [2, -34, -0.62, 140], [2, -52, 0.60, 135], [5, -92, -0.38, 100], [5, -98, 0.42, 100]];
-    for (const [x, y, a, L] of ends) twig(x, y, a, L, 3, 78);
-    const all: [number, number, number, number][] = [];
-    for (const [x, y, a, L] of ends) for (let t = 0.22; t < 1.05; t += 0.17) {
-      const n = t > 0.95 ? 6 : 3 + Math.floor(r() * 2);
-      for (let k = 0; k < n; k++) all.push([x + Math.sin(a) * L * t, y - Math.cos(a) * L * t, a + ((k + 0.5) / n - 0.5) * 2.3 + (r() - 0.5) * 0.5, r()]);
+    const ends = [[0, 0, 0.03, 206], [1, -26, -0.44, 150], [1, -40, 0.42, 150], [3, -84, -0.32, 120], [3, -92, 0.34, 116]];
+    for (const [x, y, a, L] of ends) twig(x, y, a, L, 2.4, 92);
+    const all: [number, number, number, number, number][] = [];
+    for (const [x, y, a, L] of ends) for (let t = 0.14; t < 1.02; t += 0.062) for (const s of [-1, 1]) {
+      all.push([x + Math.sin(a) * L * t, y - Math.cos(a) * L * t, a + s * (0.95 - t * 0.62) * (0.55 + r() * 0.75), r(), t]);
     }
     all.sort((p, q) => p[3] - q[3]);
-    all.forEach(([x, y, a, v], i) => leaf(x, y, a, 30 + v * 26, 5 + r() * 2.2, 46 + (i / all.length) * 120 + r() * 40, 0.02 + r() * 0.04, 0.95));
+    all.forEach(([x, y, a, v, t], i) => leaf(x, y, a, 26 + v * 20 - t * 5, 3.1 + r() * 1.5, 66 + (i / all.length) * 82 + t * 42 + r() * 30, 0.02 + r() * 0.05, 0.98));
   });
   const leafy = (n: number, len: number, wid: number, spread: number, lo: number, hi: number) => () => {
     const arms = [[0, 0, 0, 200], [0, -45, -0.75, 135], [0, -60, 0.72, 135], [0, -115, -0.5, 100], [0, -120, 0.5, 100]];
@@ -73,9 +72,10 @@ export function sprays(): THREE.DataTexture {
   });
   cell(FROND, () => { // foot at the bottom, tip at the top: leaflets either side with air between them, each cut to its rib
     twig(0, 0, 0, 246, 4, 80);
-    for (let t = 0.10; t < 0.99; t += 0.047) for (const s of [-1, 1]) {
-      const L = 116 * Math.sin(Math.PI * Math.min(1, 0.22 + t * 0.78)) ** 0.8, y = -t * 246, v = 96 + r() * 50;
-      for (let q = 0.06; q < 1; q += 0.075) for (const w of [-1, 1]) leaf(s * L * q, y - L * q * 0.36, s * 1.22 + w * 0.8, 8.5 * (1.1 - q * 0.75) + 1.5, 3.3, v * (0.8 + r() * 0.35), -0.02, 0.6);
+    for (let t = 0.09; t < 0.99; t += 0.05) for (const s of [-1, 1]) {
+      const L = 116 * Math.sin(Math.PI * Math.min(1, 0.22 + t * 0.78)) ** 0.8, y = -t * 246, v = 96 + r() * 50, a = s * 1.22;
+      leaf(0, y, a, L, Math.min(4.6, L * 0.10), v, -0.02, 0.35);
+      for (let q = 0.1; q < 0.95; q += 0.1) for (const w of [-1, 1]) leaf(Math.sin(a) * L * q, y - Math.cos(a) * L * q, a + w * 0.9, 7.5 * (1.1 - q * 0.8) + 2, 3.6, v * (0.85 + r() * 0.3), -0.02, 0.6);
     }
   });
   cell(STALK, () => { // a seeding or flowering stem
@@ -83,6 +83,10 @@ export function sprays(): THREE.DataTexture {
       twig(0, 0, a, 235, 3, 120);
       for (let t = 0.35; t < 1; t += 0.03) leaf(Math.sin(a) * 235 * t, -Math.cos(a) * 235 * t, a + (r() - 0.5) * 1.8, 15, 3.4, 90 + r() * 80, 0.05, 0.6);
     }
+  });
+  cell(LITTER, () => { // what lies under trees: dead leaves every way up, needles and bits of twig
+    for (let k = 0; k < 90; k++) twig((r() - 0.5) * 236, -8 - r() * 236, r() * 6.283, 14 + r() * 34, 1.8 + r() * 1.6, 60 + r() * 80);
+    for (let k = 0; k < 75; k++) { const a = r() * 6.283, q = Math.sqrt(r()) * 104; leaf(Math.cos(a) * q, -126 + Math.sin(a) * q, r() * 6.283, 26 + r() * 24, 6 + r() * 6, 60 + r() * 130, 0.02 + r() * 0.16, 0.55); }
   });
   g.fillStyle = 'rgb(128,128,128)';
   g.fillRect((SOLID % COLS) * CELL, CELL, CELL, CELL);
@@ -125,17 +129,21 @@ export class Plant {
     this.tri(o[0], o[1], o[2], o[0], o[2], o[3]);
   }
 
-  tube(path: THREE.Vector3[], r0: number, r1: number, sides: number, c: C3, occ: number): void {
+  tube(path: THREE.Vector3[], r0: number, r1: number, sides: number, c: C3, occ: number, worn?: R): void {
     const t = new V(), a = new V(), b = new V(), n = new V(), base: number[][] = [];
+    let streak: number[][] | undefined;
     path.forEach((q, i) => {
       t.subVectors(path[Math.min(i + 1, path.length - 1)], path[Math.max(i - 1, 0)]).normalize();
       a.set(Math.abs(t.x) > 0.8 ? 0 : 1, 0, Math.abs(t.x) > 0.8 ? 1 : 0);
       b.crossVectors(t, a).normalize(); a.crossVectors(b, t);
       const r = r0 + (r1 - r0) * (i / (path.length - 1)), row: number[] = [];
+      streak ??= worn && Array.from({ length: sides }, () => [0.55 + worn() * 0.8, 0.86 + worn() * 0.26]);
       for (let s = 0; s < sides; s++) {
         const w = (s / sides) * Math.PI * 2;
         n.copy(a).multiplyScalar(Math.cos(w)).addScaledVector(b, Math.sin(w));
-        row.push(this.vert(q.x + n.x * r, q.y + n.y * r, q.z + n.z * r, n, 0.625, 0.75, c, occ));
+        // old wood is fluted, and split and stained along its length
+        const [dark, deep] = streak ? streak[s] : [1, 1], k = streak ? dark * (0.8 + worn!() * 0.4) : 1, l = r * deep;
+        row.push(this.vert(q.x + n.x * l, q.y + n.y * l, q.z + n.z * l, n, 0.625, 0.75, streak ? [c[0] * k, c[1] * k, c[2] * k] : c, occ));
       }
       base.push(row);
     });
@@ -160,20 +168,53 @@ export class Plant {
     });
   }
 
-  /** The plant, and how much of its index each share of its ranks takes. */
-  build(shares: number[]): { geometry: THREE.BufferGeometry; counts: number[] } {
+  /** The plant as four-cornered pieces, those kept longest first: what each corner holds, and each piece's rank. */
+  quads(): { corners: Float32Array; ranks: Float32Array } {
     this.groups.sort((a, b) => a.rank - b.rank);
-    const idx: number[] = [], counts = shares.map(() => 0);
-    for (const g of this.groups) {
-      idx.push(...g.idx);
-      shares.forEach((s, i) => { if (g.rank <= s) counts[i] = idx.length; });
+    const at: number[] = [], ranks: number[] = [];
+    for (const g of this.groups) for (let i = 0; i < g.idx.length; i += 3) {
+      const a = g.idx.slice(i, i + 3), b = g.idx.slice(i + 3, i + 6), lone = a.findIndex((v) => !b.includes(v)), other = b.find((v) => !a.includes(v));
+      if (b.length === 3 && lone >= 0 && other !== undefined && a.filter((v) => b.includes(v)).length === 2) { at.push(a[(lone + 2) % 3], a[lone], a[(lone + 1) % 3], other); i += 3; } else at.push(a[0], a[1], a[2], a[2]);
+      ranks.push(g.rank);
     }
-    const g = new THREE.BufferGeometry();
-    for (const [k, a, n] of [['position', this.p, 3], ['normal', this.n, 3], ['uv', this.u, 2], ['hub', this.hub, 4], ['tint', this.tint, 4]] as [string, number[], number][]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n));
-    g.setIndex(idx);
-    return { geometry: g, counts };
+    const o = new Float32Array(at.length * 12), byte = (v: number, m: number) => Math.round(Math.min(1, Math.max(0, v)) * m);
+    at.forEach((v, i) => {
+      const c = this.tint, k = v * 4;
+      // two and three small numbers to a float: whole numbers up to 2^24 are held exactly
+      const way = byte(this.n[v * 3] * 0.5 + 0.5, 255) + byte(this.n[v * 3 + 1] * 0.5 + 0.5, 255) * 256 + byte(this.n[v * 3 + 2] * 0.5 + 0.5, 255) * 65536;
+      const hue = byte(Math.sqrt(c[k]), 255) + byte(Math.sqrt(c[k + 1]), 255) * 256 + byte(Math.sqrt(c[k + 2]), 255) * 65536;
+      o.set([this.p[v * 3], this.p[v * 3 + 1], this.p[v * 3 + 2], way, hue, byte(this.u[v * 2], 4095) + byte(this.u[v * 2 + 1], 4095) * 4096, c[k + 3], this.hub[k + 3], this.hub[k], this.hub[k + 1], this.hub[k + 2], 0], i * 12);
+    });
+    return { corners: o, ranks: Float32Array.from(ranks) };
   }
 }
+
+/** Every plant of a place in one picture of numbers, so that one draw can hold them all. Three texels a corner, 1024 corners to three rows. */
+export class Herbarium {
+  readonly plants: { first: number; ranks: Float32Array; radius: number }[] = [];
+  private readonly parts: Float32Array[] = [];
+  private n = 0;
+
+  /** radius: how far it spreads, in its own heights */
+  add(p: Plant, radius: number): number {
+    const { corners, ranks } = p.quads(), whole = Math.ceil(ranks.length / PIECES) * PIECES, d = new Float32Array(whole * 48);
+    d.set(corners);
+    this.parts.push(d);
+    this.plants.push({ first: this.n, ranks, radius });
+    this.n += whole;
+    return this.plants.length - 1;
+  }
+
+  texture(): THREE.DataTexture {
+    const rows = Math.ceil((this.n * 4) / 1024) * 3, d = new Float32Array(1024 * rows * 4);
+    let v = 0;
+    for (const p of this.parts) for (let i = 0; i < p.length; i += 12, v++) for (let k = 0; k < 3; k++) for (let c = 0; c < 4; c++) d[((((v >> 10) * 3 + k) << 10) + (v & 1023)) * 4 + c] = p[i + k * 4 + c];
+    const t = new THREE.DataTexture(d, 1024, rows, THREE.RGBAFormat, THREE.FloatType);
+    t.needsUpdate = true;
+    return t;
+  }
+}
+export const PIECES = 32; // four-cornered pieces to one instance of the near draw
 
 const dirOn = (r: R, out = new V()): THREE.Vector3 => {
   const z = r() * 2 - 1, a = r() * 6.283, q = Math.sqrt(1 - z * z);
@@ -188,8 +229,7 @@ const bend = (r: R, a: THREE.Vector3, b: THREE.Vector3, n: number, kink: number)
 
 interface Mound { cards: number; size: number; lobes: number; wide: number; under: number; up: number; bare: number; stems: number; kink: number; cells: number[]; stalks: number; wood: C3; aspect: number }
 const MOUNDS: Record<string, Mound> = {
-  sage: { cards: 2500, size: 0.078, lobes: 8, wide: 0.72, under: 0.16, up: 0.85, bare: 0.34, stems: 11, kink: 0.09, cells: [SAGE], stalks: 26, wood: [.075, .062, .052], aspect: 0.5 },
-  shrub: { cards: 1700, size: 0.112, lobes: 9, wide: 0.58, under: 0.14, up: 0.45, bare: 0.22, stems: 9, kink: 0.05, cells: [SMALL, BROAD, SMALL], stalks: 0, wood: [.085, .068, .050], aspect: 0.48 },
+  shrub: { cards: 1700, size: 0.112, lobes: 11, wide: 0.66, under: 0.03, up: 0.45, bare: 0.17, stems: 13, kink: 0.05, cells: [SMALL, BROAD, SMALL], stalks: 0, wood: [.085, .068, .050], aspect: 0.48 },
   cushion: { cards: 1700, size: 0.16, lobes: 6, wide: 0.98, under: 0.02, up: 0.8, bare: 0.10, stems: 6, kink: 0.08, cells: [HEATH, SMALL, HEATH], stalks: 0, wood: [.070, .055, .042], aspect: 0.45 },
 };
 
@@ -224,7 +264,7 @@ function mound(kind: string, seed: number, leaf: C3, bloom: C3 | null): Plant {
       ax.copy(n).multiplyScalar(1 - o.up * 0.6).addScaledVector(UP, o.up).add(dirOn(r).multiplyScalar(0.42)).normalize();
       wd.set(Math.cos(b), 0, Math.sin(b)).cross(ax).normalize().multiplyScalar(len * o.aspect);
       const occ = Math.min(1, sky(f) * (deep > 0.8 ? 1 : 0.55)), top = f.y > 0.45 && n.y > 0.1;
-      const c = scale(leaf, (kind === 'sage' ? 0.76 : 0.85) * (0.78 + r() * 0.44), (r() - 0.45) * 0.14), tip = bloom && top && r() < (bloom[1] > 0.3 ? 0.22 : 0.7) ? scale(bloom, 0.7 + r() * 0.6) : c;
+      const c = scale(leaf, 0.85 * (0.78 + r() * 0.44), (r() - 0.45) * 0.14), tip = bloom && top && r() < (bloom[1] > 0.3 ? 0.22 : 0.7) ? scale(bloom, 0.7 + r() * 0.6) : c;
       f.addScaledVector(ax, -len * 0.45);
       if (i % 9 === 0) feet.push(f.clone());
       g.group(r(), f);
@@ -234,7 +274,7 @@ function mound(kind: string, seed: number, leaf: C3, bloom: C3 | null): Plant {
   for (let i = 0; i < o.stems; i++) {
     const l = L[i % L.length], a = (i / o.stems) * 6.283 + r(), e = l.c.clone().add(new V((r() - 0.5) * l.r.x, l.r.y * 0.35, (r() - 0.5) * l.r.z));
     const path = bend(r, new V(Math.cos(a) * 0.05, -0.05, Math.sin(a) * 0.05), e, 5, o.kink), thick = 0.020 + r() * 0.016;
-    g.group(0.05 + r() * 0.2, e.clone().multiplyScalar(0.5));
+    g.group(i < 2 ? 0.09 : 0.06 + r() * 0.5, e.clone().multiplyScalar(0.5));
     g.tube(path, thick, thick * 0.35, 5, scale(o.wood, 0.7 + r() * 0.7), -0.55);
     for (let k = 0; k < 3; k++) {
       const s = path[2 + Math.floor(r() * 3)], to = feet.length ? feet[Math.floor(r() * feet.length)] : e;
@@ -249,6 +289,135 @@ function mound(kind: string, seed: number, leaf: C3, bloom: C3 | null): Plant {
     const len = 0.12 + r() * 0.14, ax2 = dirOn(r).multiplyScalar(0.22).add(UP).normalize().multiplyScalar(len), b = r() * 6.283;
     g.group(0.25 + r() * 0.75, s);
     g.card(s, ax2, new V(Math.cos(b), 0, Math.sin(b)).multiplyScalar(len * 0.16), STALK, UP, scale([.19, .168, .105], 0.8 + r() * 0.4), 0.95);
+  }
+  return g;
+}
+
+/**
+ * Big sagebrush, after the plants of the wyoming island: several lobes of different heights, never a dome; a shaggy skin of
+ * upright sprays, long and short, over dark crooked wood that shows where the crown is open; dry flower stalks above it.
+ * H: how tall it is meant to stand, metres; R: how far it spreads, in its own heights.
+ */
+function sagebrush(seed: number, leaf: C3, H: number, R: number): Plant {
+  const r = mulberry(seed), g = new Plant(), m = 1 / H, L: { c: THREE.Vector3; r: THREE.Vector3 }[] = [], gauss = () => (r() + r() + r() - 1.5) * 1.15;
+  const K = Math.round(4 + R * H * 3.2), a0 = r() * 6.283, shy = r() * 6.283;
+  for (let k = 0; k < K; k++) {
+    const mid = k === 0, a = a0 + (k / (K - 1)) * 6.283 + (r() - 0.5) * 0.9, thin = Math.cos(a - shy) > 0.6 ? 0.75 : 1;
+    const off = mid ? R * 0.08 : R * (0.42 + r() * 0.26) * thin, w = mid ? R * 0.52 : (R - off) * (0.86 + r() * 0.3), top = mid ? 0.95 : 0.50 + r() * 0.44, low = top * (0.03 + r() * 0.17);
+    L.push({ c: new V(Math.cos(a) * off, (top + low) / 2, Math.sin(a) * off), r: new V(w * (0.85 + r() * 0.3), (top - low) / 2, w * (0.85 + r() * 0.3)) });
+  }
+  const inside = (p: THREE.Vector3, k: number, skip = -1) => L.some((l, i) => i !== skip && ((p.x - l.c.x) / l.r.x) ** 2 + ((p.y - l.c.y) / l.r.y) ** 2 + ((p.z - l.c.z) / l.r.z) ** 2 < k);
+  const ways = [new V(0, 1, 0), new V(0.65, 0.76, 0), new V(-0.65, 0.76, 0), new V(0, 0.76, 0.65), new V(0, 0.76, -0.65)], q = new V();
+  const sky = (p: THREE.Vector3) => ways.reduce((s, w, i) => {
+    let deep = 0;
+    for (let k = 0; k < 6; k++) if (inside(q.copy(p).addScaledVector(w, (0.02 + k * 0.09) * m), 0.90)) deep++;
+    return s + Math.exp(-deep * 0.62) * (i ? 1 : 2);
+  }, 0) / 6;
+  const lumps = (p: THREE.Vector3, f: number, o: number) => Math.sin(p.x * H * f + o + Math.sin(p.z * H * f * 0.7 + o)) * Math.sin(p.y * H * f * 1.1 + o * 2.3) * Math.sin(p.z * H * f + o * 1.7 + Math.sin(p.x * H * f * 0.6));
+  const f = new V(), n = new V(), ax = new V(), wd = new V(), feet: THREE.Vector3[] = [], gap = 0.050 * m * Math.min(1.35, Math.max(1, Math.sqrt(R * H))), tone = 0.92 + r() * 0.16;
+  L.forEach((l, li) => {
+    const area = 4 * Math.PI * (((l.r.x * l.r.y) ** 1.6 * 2 + (l.r.x * l.r.z) ** 1.6) / 3) ** (1 / 1.6), N = Math.ceil((area / gap ** 2) * 1.35), ph = r() * 6.283;
+    for (let i = 0; i < N; i++) {
+      const v = 1 - (2 * (i + 0.5)) / N, s = Math.sqrt(1 - v * v), th = i * GOLDEN + ph, body = r() < 0.26, deep = body ? 0.62 + r() * 0.2 : 1;
+      f.set(l.c.x + s * Math.cos(th) * l.r.x * deep, l.c.y + v * l.r.y * deep, l.c.z + s * Math.sin(th) * l.r.z * deep);
+      n.set((s * Math.cos(th)) / l.r.x, v / l.r.y, (s * Math.sin(th)) / l.r.z).normalize();
+      if (n.y < -0.42 || (n.y < -0.1 && r() < 0.5)) continue;
+      const rough = lumps(f, 4.2, seed) * 0.085 + lumps(f, 11, seed + 3) * 0.035;
+      if (!body && lumps(f, 3.1, seed + 9) > 0.46 + r() * 0.12) continue; // open here: the wood shows through
+      f.addScaledVector(n, rough * m);
+      if (f.y < 0.035 || inside(f, 0.80, li)) continue;
+      const len = 0.142 * m * (0.55 + r() * 0.95) * (body ? 1.1 : 1), lean = 0.52 * (1 - 0.45 * Math.max(0, n.y)), b = r() * 6.283;
+      ax.set(n.x * lean + gauss() * 0.2, 1 + Math.min(0, n.y) * 0.5, n.z * lean + gauss() * 0.2).normalize();
+      wd.set(Math.cos(b), 0, Math.sin(b)).cross(ax).normalize().multiplyScalar(len * 0.46);
+      const light = Math.min(1, sky(f) * (body ? 0.6 : 1.1)), k = tone * (0.84 + r() * 0.36), old = r() < 0.08;
+      const foot = old ? scale([.150, .120, .082], k * 0.8) : scale(leaf, k * 0.62, 0.05), tip = old ? scale([.24, .20, .135], k) : scale(leaf, k * 1.16, (r() - 0.5) * 0.10);
+      f.addScaledVector(ax, -len * 0.62);
+      if (i % 11 === 0) feet.push(f.clone().addScaledVector(ax, len * 0.2));
+      g.group(body ? 0.25 + r() * 0.75 : r() ** 1.15, f);
+      g.card(f, ax.multiplyScalar(len), wd, SAGE, n.clone().multiplyScalar(0.75).add(dirOn(r).multiplyScalar(0.4)).addScaledVector(UP, 0.4).normalize(), foot, 0.10 + 0.90 * light, tip);
+    }
+  });
+  // wood: several stems from their own feet, each forking in angles to the lobes and on to the sprays
+  const wood = (k: number): C3 => scale(r() < 0.2 ? [.20, .18, .155] : [.082, .070, .058], k);
+  for (let i = 0; i < K + 4; i++) {
+    const l = L[i % K], a = Math.atan2(l.c.z, l.c.x) + gauss() * 0.4, fr = R * (0.04 + r() * 0.07), e = l.c.clone().add(new V(gauss() * l.r.x * 0.5, l.r.y * (0.1 + r() * 0.4), gauss() * l.r.z * 0.5));
+    const path = bend(r, new V(Math.cos(a) * fr, -0.05, Math.sin(a) * fr), e, 6, 0.10), thick = (0.014 + r() * 0.012) * m * Math.min(1.3, R * H + 0.4);
+    g.group(i < 2 ? 0.03 : 0.06 + r() * 0.5, e.clone().multiplyScalar(0.5));
+    g.tube(path, thick, thick * 0.45, 5, wood(0.8 + r() * 0.5), -0.62);
+    const close = feet.filter((v) => v.distanceTo(e) < R * 0.55);
+    for (let k = 0; k < 9 && close.length; k++) {
+      const s = path[2 + Math.floor(r() * 5)], to = close[Math.floor(r() * close.length)];
+      g.group(0.15 + r() * 0.7, s);
+      g.tube(bend(r, s, to, 3, 0.05), thick * 0.42, 0.0022 * m, 3, wood(0.9 + r() * 0.7), -0.7);
+    }
+  }
+  // stalks of this year and last, on the parts of the crown that flower, leaning the way the plant leans
+  const way = new V(gauss() * 0.16, 1, gauss() * 0.16);
+  for (let i = 0; i < 70 * R * H; i++) {
+    const l = L[Math.floor(r() * K)], a = r() * 6.283, d = Math.sqrt(r()) * 0.8, s = new V(l.c.x + Math.cos(a) * d * l.r.x, l.c.y + l.r.y * Math.sqrt(1 - d * d), l.c.z + Math.sin(a) * d * l.r.z);
+    if (inside(s, 0.7) || lumps(s, 2.2, seed + 5) < -0.05) continue;
+    const len = (0.12 + 0.24 * r() ** 1.3) * m, b = r() * 6.283;
+    s.y -= len * 0.12;
+    g.group(0.2 + r() * 0.8, s);
+    g.card(s, way.clone().add(dirOn(r).multiplyScalar(0.2)).normalize().multiplyScalar(len), new V(Math.cos(b), 0, Math.sin(b)).multiplyScalar(len * 0.17), STALK, UP, scale(r() < 0.25 ? [.17, .155, .13] : [.29, .25, .155], 0.8 + r() * 0.4), 0.95);
+  }
+  return g;
+}
+
+/** A young tree: one thin stem and a few open tiers. */
+function sapling(seed: number, leaf: C3): Plant {
+  const r = mulberry(seed), g = new Plant(), top = new V((r() - 0.5) * 0.16, 1, (r() - 0.5) * 0.16), path = bend(r, new V(0, -0.03, 0), top, 5, 0.02);
+  g.group(0, new V());
+  g.tube(path, 0.009, 0.003, 5, [.075, .062, .046], -0.7);
+  for (let i = 0; i < 15; i++) {
+    const t = 0.24 + (i / 15) * 0.72, a = i * GOLDEN + r() * 0.5, from = path[Math.floor(t * 5)].clone().lerp(path[Math.floor(t * 5) + 1] ?? top, (t * 5) % 1), out = (0.34 - 0.26 * t) * (0.8 + r() * 0.4), end = from.clone().add(new V(Math.cos(a) * out, out * (0.35 + r() * 0.3), Math.sin(a) * out));
+    g.group(0.05 + r() * 0.3, from);
+    g.tube([from, end], 0.0032, 0.0014, 3, [.07, .058, .042], -0.7);
+    for (let k = 0; k < 6; k++) {
+      const s = from.clone().lerp(end, 0.35 + (k / 6) * 0.65), len = 0.085 + r() * 0.05, ax = new V(Math.cos(a), 0.25, Math.sin(a)).add(dirOn(r).multiplyScalar(0.8)).normalize(), wd = new V(-ax.z, (r() - 0.5) * 0.6, ax.x).normalize().multiplyScalar(len * 0.5);
+      g.group(r(), s);
+      g.card(s, ax.multiplyScalar(len), wd, r() < 0.5 ? BROAD : SMALL, new V(ax.x * 0.3, 1, ax.z * 0.3).normalize(), scale(leaf, 0.8 + r() * 0.5, (r() - 0.4) * 0.12), 0.7 + 0.3 * t);
+    }
+  }
+  return g;
+}
+
+/** What has fallen, a square pace of it: dead leaves in patches, twigs lying across each other, now and then a longer branch. */
+function litter(seed: number): Plant {
+  const r = mulberry(seed), g = new Plant(), lie = (d: number) => { const a = r() * 6.283, q = Math.sqrt(r()) * d; return new V(Math.cos(a) * q, 0, Math.sin(a) * q); };
+  for (let i = 0; i < 10; i++) {
+    const at = lie(0.55), a = r() * 6.283, l = 0.30 + r() * 0.22, ax = new V(Math.cos(a) * l, 0, Math.sin(a) * l), w = new V(-Math.sin(a) * l * 0.5, 0.01, Math.cos(a) * l * 0.5);
+    at.y = 0.012 + i * 0.002;
+    g.group(0.2 + r() * 0.8, at);
+    g.card(at, ax, w, LITTER, UP, scale([.098, .074, .046], 0.6 + r() * 0.8, (r() - 0.5) * 0.2), 1);
+  }
+  for (let i = 0; i < 16; i++) {
+    const at = lie(0.6), a = r() * 6.283, l = i < 2 ? 0.5 + r() * 0.5 : 0.12 + r() * 0.3, th = i < 2 ? 0.009 : 0.003 + r() * 0.003, e = at.clone().add(new V(Math.cos(a) * l, 0, Math.sin(a) * l)), c = scale([.105, .082, .060], 0.6 + r() * 0.9);
+    at.y = th * 0.6; e.y = th * 0.6 + r() * 0.05;
+    const p = bend(r, at, e, 4, 0.05);
+    g.group(i < 2 ? 0.02 : r() * 0.6, at);
+    g.tube(p, th, th * 0.5, 4, c, -0.9);
+    if (l > 0.25) for (let k = 0; k < 2; k++) { const s = p[1 + k], b = a + (r() < 0.5 ? -1 : 1) * (0.5 + r() * 0.5); g.tube([s, s.clone().add(new V(Math.cos(b) * l * 0.35, 0.015, Math.sin(b) * l * 0.35))], th * 0.6, th * 0.25, 3, c, -0.9); }
+  }
+  return g;
+}
+
+/** A log a flood left: barkless and grey, broken limbs, its root end flared. Its length is one. */
+function driftwood(seed: number): Plant {
+  const r = mulberry(seed), g = new Plant(), c = scale([.30, .275, .240], 0.85 + r() * 0.3), th = 0.030 + r() * 0.022, a = new V(-0.5, th * 0.75, 0), b = new V(0.5, th * 0.6 + r() * 0.05, (r() - 0.5) * 0.16), path = bend(r, a, b, 14, 0.030);
+  path.forEach((q, i) => { if (i && i < 14) q.y = Math.max(th * 0.45, q.y - 0.01); });
+  g.group(0, new V());
+  g.tube(path, th, th * 0.45, 13, c, -0.95, r);
+  g.tube([b, b.clone().add(new V(0.006, 0, 0))], th * 0.45, 0.001, 13, scale(c, 0.6), -0.8);
+  for (let i = 0; i < 7; i++) { // roots
+    const w = (i / 7) * 6.283 + r(), l = 0.06 + r() * 0.09, e = a.clone().add(new V(-0.03 - r() * 0.05, Math.max(0.0, Math.sin(w) * l + a.y), Math.cos(w) * l));
+    g.group(0.05 + r() * 0.3, a);
+    g.tube(bend(r, a.clone().add(new V(0.02, 0, 0)), e, 3, 0.02), th * 0.55, th * 0.12, 4, scale(c, 0.7 + r() * 0.4), -0.8);
+  }
+  for (let i = 0; i < 6; i++) {
+    const s = path[4 + Math.floor(r() * 10)], w = r() * 3.1416, l = 0.05 + r() * 0.16, e = s.clone().add(new V(l * 0.7, Math.sin(w) * l * 0.8, Math.cos(w) * l));
+    g.group(0.1 + r() * 0.5, s);
+    g.tube(bend(r, s, e, 3, 0.02), th * 0.32, th * 0.12, 4, scale(c, 0.8 + r() * 0.4), -0.9);
   }
   return g;
 }
@@ -380,7 +549,7 @@ function bloom(b0: Bloom, seed: number): Plant {
 }
 
 function boulder(seed: number): Plant {
-  const r = mulberry(seed), g = new Plant(), s = stone(3, r, 0.24, 0.72), n = new V();
+  const r = mulberry(seed), g = new Plant(), s = stone(2, r, 0.24, 0.72), n = new V();
   g.group(0, new V());
   for (let i = 0; i < s.p.length / 3; i++) {
     n.fromArray(s.n, i * 3);
@@ -390,10 +559,15 @@ function boulder(seed: number): Plant {
   return g;
 }
 
-export function growPlant(form: string, seed: number, leaf: C3, extra: C3 | null, b?: Bloom): Plant {
-  if (form in MOUNDS) return mound(form, seed, leaf, extra);
-  if (form === 'fern') return fern(seed, leaf);
-  if (form === 'reed' || form === 'sedge') return tuft(seed, leaf, form === 'reed');
-  if (form === 'boulder') return boulder(seed);
-  return bloom(b!, seed);
+/** One form, grown `seed` ways where it is worth it; radius is how far it spreads in its own heights. */
+export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | null, b?: Bloom): { plant: Plant; radius: number }[] {
+  if (form === 'sage') return [[0.55, 0.78], [0.9, 0.98], [1.0, 0.8], [1.25, 1.28]].map(([H, R], i) => ({ plant: sagebrush(seed + i * 7, leaf, H, R), radius: R }));
+  if (form in MOUNDS) return [0, 1].map((i) => ({ plant: mound(form, seed + i * 7, leaf, extra), radius: MOUNDS[form].wide }));
+  if (form === 'fern') return [0, 1].map((i) => ({ plant: fern(seed + i * 7, leaf), radius: 0.8 }));
+  if (form === 'reed' || form === 'sedge') return [{ plant: tuft(seed, leaf, form === 'reed'), radius: 0.4 }];
+  if (form === 'boulder') return [0, 1, 2].map((i) => ({ plant: boulder(seed + i * 7), radius: 0.7 }));
+  if (form === 'sapling') return [0, 1, 2].map((i) => ({ plant: sapling(seed + i * 7, leaf), radius: 0.4 }));
+  if (form === 'litter') return [0, 1, 2].map((i) => ({ plant: litter(seed + i * 7), radius: 0.7 }));
+  if (form === 'driftwood') return [0, 1, 2].map((i) => ({ plant: driftwood(seed + i * 7), radius: 0.5 }));
+  return [{ plant: bloom(b!, seed), radius: 0.4 }];
 }
