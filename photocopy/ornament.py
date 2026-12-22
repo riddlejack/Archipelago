@@ -352,7 +352,8 @@ def opening(M, a, d, u, w, y0, y1, arch=2, kind=IRON, frame=0.18, proud=0.10, o=
     P = lambda x, y, k: (a[0] + d[0] * (u + x) + n[0] * (o + k), y, a[1] + d[1] * (u + x) + n[1] * (o + k))
     curve = (8 if w > 1.5 else 6) if fine else 4
     q = arc(w, y0, y1, arch, curve)
-    M.face([P(x, y, 0.035) for x, y in q], (n[0], 0, n[1]), kind, [(x + 2, y % 64) for x, y in q])
+    if kind is not None:  # without one it is a blind arch: a moulding alone
+        M.face([P(x, y, 0.035) for x, y in q], (n[0], 0, n[1]), kind, [(x + 2, y % 64) for x, y in q])
     if frame:
         g = arc(w + 2 * frame, y0, y1 + frame, arch, curve)
         m = len(q)
@@ -454,6 +455,8 @@ def clock(M, c, d, y, r, dark=False, fine=True):
 
 def cross(M, c, y, h, d=(1.0, 0.0), form="latin", ball=True, kind=GILT):
     """On its ball, arms along d. An Orthodox one has a short upper arm and a slanting lower one."""
+    if form == "none":  # a house of prayer that bears none
+        return finial(M, c, y, h * 0.5, kind)
     t = max(0.045, h * 0.035)
     if ball:
         r = h * 0.12

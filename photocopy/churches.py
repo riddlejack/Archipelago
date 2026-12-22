@@ -320,6 +320,14 @@ def _supply(j, A, look, rng):
         e = apse[0].poly.centroid
         k = float((np.array([e.x, e.y]) - c) @ d)
         d = -d if k > 0.25 * L else d
+    # the height mapped for the whole church runs to the tip of the cross; parts often stop at the drawn dome
+    crown = max(A, key=lambda m: m.peak)
+    if crown.role == "drum" and j.tags.get("height") and j.laser is None:
+        short = j.ground + j.tags["height"] - crown.peak - float(np.clip(0.3 * math.sqrt(crown.poly.area), 0.8, 6.0))
+        if 0.04 * j.tags["height"] < short < 0.3 * j.tags["height"]:
+            crown.eave += 0.5 * short
+            crown.rise += 0.5 * short
+            crown.block.planes = crown.planes = [(0, 0, crown.eave)]
     for m in A:
         m.tags = {**m.tags, "front": tuple(d)}
         side = math.sqrt(m.poly.area)

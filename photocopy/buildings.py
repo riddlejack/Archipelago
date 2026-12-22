@@ -243,6 +243,8 @@ def build_one(j: Job):
     from . import landmarks
     done = landmarks.build(j, M, rng)
     if done is None:
+        if j.tags.get("thing"):
+            return None  # a tower or a statue that cannot be told is left out: no house stands there
         M = Mesh()
         blocks, seen = shape(j, rng)
         stand(j, M, blocks, rng)
@@ -609,7 +611,7 @@ def colours(f: fa.Family, p: dict, rng, pitched: bool) -> dict:
             wall = np.array(linear(h)) * rng.uniform(.88, 1.1)
     roof, roof_skin = tag_colour(p.get("roof_color")), f.roof_skin if pitched else fa.FELT
     if roof is not None:  # mappers name a colour off a chart; weather dulls and darkens it
-        roof = (roof * 0.65 + roof.mean() * 0.35) * 0.68
+        roof = (roof * 0.5 + roof.mean() * 0.5) * 0.7
     if p.get("roof_material") in ROOF_MATERIAL:
         h, roof_skin = ROOF_MATERIAL[p["roof_material"]]
         roof = np.array(linear(h)) if roof is None else roof

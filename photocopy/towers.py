@@ -381,12 +381,57 @@ def city_wall(j, M, look, rng):
     return y + 1.2, False, True
 
 
+def lookout(j, M, H, r):
+    """A tower for the view: four leaning posts, braces, stairs, a covered deck."""
+    c, _ = middle(j)
+    g, d = j.ground, axis(j.poly)
+    y1, w = g + max(H - 2.8, H * 0.6), 0.11 + H * 0.004
+    lo, hi = o.square(c, d, r), o.square(c, d, r * 0.72)
+    leg = lambda i, y: tuple(np.array(lo[i % 4]) + (np.array(hi[i % 4]) - lo[i % 4]) * (y - g) / (g + H - g))
+    n = max(2, round((y1 - g) / 3.2))
+    beam = lambda p, y0, q, y2, t: _beam(M, p, y0, q, y2, t)
+    for i in range(4):
+        beam(lo[i], j.base - 0.3, leg(i, g + H - 0.4), g + H - 0.4, w)
+        for k in range(n):
+            a, b = g + (y1 - g) * k / n + 0.2, g + (y1 - g) * (k + 1) / n
+            beam(leg(i, a), a, leg(i + 1, b), b, w * 0.55)
+            beam(leg(i + 1, a), a, leg(i, b), b, w * 0.55)
+            beam(leg(i, b), b, leg(i + 1, b), b, w * 0.7)
+    for k in range(n):  # a flight a storey, to and fro
+        a, b = g + (y1 - g) * k / n, g + (y1 - g) * (k + 1) / n
+        s = 0.55 * r * (1 if k % 2 else -1)
+        p, q = o.at(c, d, -s, 0.2 * r), o.at(c, d, s, 0.2 * r)
+        beam(p, a, q, b, 0.3)
+    o.slab(M, o.square(c, d, r * 1.05), y1 - 0.14, y1, TIMBER)
+    q = o.square(c, d, r * 1.02)
+    for i in range(4):
+        for h in (0.55, 1.1):
+            beam(q[i], y1 + h, q[(i + 1) % 4], y1 + h, 0.05)
+    o.tent(M, o.square(c, d, r * 1.2), g + H - 0.45, (c[0], g + H, c[1]), PITCHED)
+    return g + H, False, False
+
+
+def _beam(M, p, y0, q, y1, t):
+    """A square timber from one point in space to another."""
+    a, b = np.array([p[0], y0, p[1]], float), np.array([q[0], y1, q[1]], float)
+    v = b - a
+    l = np.linalg.norm(v)
+    if l < 0.05:
+        return
+    v /= l
+    e = np.cross(v, (0, 1, 0) if abs(v[1]) < 0.9 else (1, 0, 0))
+    e /= np.linalg.norm(e)
+    f = np.cross(v, e)
+    for s, u in ((e, f), (f, -e), (-e, -f), (-f, e)):
+        o.pane(M, [a + (s - u) * t, b + (s - u) * t, b + (s + u) * t, a + (s + u) * t], TIMBER, (a + b) / 2)
+
+
 def observation(j, M, look, rng):
     """A slim shaft with a pod near its top."""
     c, r = middle(j)
-    H = mapped(j) or j.height or 25
-    if H < 12 or H / r < 5:
-        return None
+    H = mapped(j) or (j.height if j.laser is not None else 14.0)
+    if H < 25 or H / r < 5:
+        return lookout(j, M, H, min(r * 0.8, 2.6)) if j.poly.area < 90 else None
     s, g = max(r * 0.45, H * 0.022), j.ground
     o.lathe(M, c, [(s * 1.7, j.base - 0.4), (s * 1.15, g + H * 0.25), (s, g + H * 0.72)], 20, BLANK)
     y = g + H * 0.7
@@ -811,7 +856,7 @@ def silo(j, M, look, rng):
     if j.near:
         for k in range(int(min(12, H // 1.5))):
             y = g + (k + 0.6) * (H - r) / max(1, int(min(12, H // 1.5)))
-            o.lathe(M, c, [(r + 0.04, y), (r + 0.04, y + 0.07)], o.sides_for(r, True), IRON)
+            o.lathe(M, c, [(r * 1.004 + 0.07, y), (r * 1.004 + 0.07, y + 0.08)], o.sides_for(r, True), IRON)
         M.box((c[0] + r + 0.15, c[1]), (0, 1), (0.25, 0.06), g + 1, g + H - r * 0.4, IRON)
     o.lathe(M, c, [(r * 1.02, g + H - r * 0.55), (r * 0.95, g + H - r * 0.35), (r * 0.6, g + H - r * 0.1), (0, g + H)], o.sides_for(r, j.near), TRIM)
     return g + H, False, False
@@ -827,7 +872,7 @@ def tank(j, M, look, rng):
     o.lathe(M, c, [(r, j.base - 0.4), (r, g + H * 0.94), (r * 1.01, g + H * 0.94), (r * 1.01, g + H * 0.955), (r * 0.5, g + H * 0.985), (0, g + H)], n, TRIM, crease=0.5)
     if j.near and r > 3:
         for k in range(1, int(H / 2.4)):
-            o.lathe(M, c, [(r + 0.02, g + k * 2.4), (r + 0.02, g + k * 2.4 + 0.05)], n, IRON)
+            o.lathe(M, c, [(r * 1.004 + 0.05, g + k * 2.4), (r * 1.004 + 0.05, g + k * 2.4 + 0.07)], n, TRIM)
         k = max(6, int(H * 1.6))
         for i in range(k):  # a stair winding up it
             a = i * H * 0.95 / k / (r * 0.75)
@@ -880,6 +925,10 @@ def windmill(j, M, look, rng):
     M.box((c[0] + f[0] * (t * 0.6 + 0.4), c[1] + f[1] * (t * 0.6 + 0.4)), f, (t * 0.6 + 0.5, 0.14), yh - 0.14, yh + 0.14, TIMBER)
     R = min(H * 0.55, yh - g - 0.8)
     P = lambda u, v, q=0.0: (hub[0] + d[0] * u + f[0] * q, yh + v, hub[1] + d[1] * u + f[1] * q)
+    def both(v, kind):
+        M.face(v, (f[0], 0, f[1]), kind)
+        M.face(v[::-1], (-f[0], 0, -f[1]), kind)
+
     for k in range(4 if not south else 8):
         a = 0.4 + k * o.TAU / (4 if not south else 8)
         e, s = (math.cos(a), math.sin(a)), (-math.sin(a), math.cos(a))
@@ -888,13 +937,15 @@ def windmill(j, M, look, rng):
             b = [q(0, -0.07, z), q(R, -0.05, z), q(R, 0.05, z), q(0, 0.07, z)]
             M.face(b if sg > 0 else b[::-1], (f[0] * sg, 0, f[1] * sg), TIMBER)
         if south:
-            M.face([q(R * .3, 0), q(R * .98, 0), q(R * .98, R * .22)], (f[0], 0, f[1]), TRIM)
+            both([q(R * .3, 0), q(R * .98, 0), q(R * .98, R * .22)], TRIM)
         else:
             m = 9
             for i in range(m + 1):
                 l = R * (0.18 + 0.8 * i / m)
-                M.face([q(l, 0), q(l + .06, 0), q(l + .06, R * .17), q(l, R * .17)], (f[0], 0, f[1]), TIMBER)
-            M.face([q(R * .18, R * .16), q(R * .98, R * .16), q(R * .98, R * .175), q(R * .18, R * .175)], (f[0], 0, f[1]), TIMBER)
+                both([q(l, 0), q(l + .09, 0), q(l + .09, R * .19), q(l, R * .19)], TIMBER)
+            for w in (.09, .175):
+                both([q(R * .18, R * w), q(R * .98, R * w), q(R * .98, R * w + .08), q(R * .18, R * w + .08)], TIMBER)
+            both([q(R * .18, R * .095), q(R * .98, R * .095), q(R * .98, R * .17), q(R * .18, R * .17)], TRIM)  # half its cloth set
     if j.near:
         for k in range(3):
             y = g + 0.2 + k * (y1 - g) * 0.32
