@@ -1,0 +1,321 @@
+// Growing trees as numbers: a branch skeleton that reaches clumps of leaf, and sprays of leaf on the clumps. No three, no
+// DOM. Every species shares one layout (so many sprays, so many limbs), which is what lets a whole forest be one draw call:
+// the shader looks each tree's parts up in a texture. Sprays come in a shuffled order, so the first n of them are always a
+// fair thinning of the tree: seen from further off a tree is the same tree with fewer, larger sprays.
+import { mulberry } from './noise';
+
+type R = () => number;
+type V3 = [number, number, number];
+
+export const CARDS = 1600, RINGS = 14, SIDES = 9, LIMBS = 60, LRINGS = 5;
+export const CARD_TEXELS = 3, RING_TEXELS = 2;
+export const TRUNK_AT = CARDS * CARD_TEXELS, LIMB_AT = TRUNK_AT + RINGS * RING_TEXELS;
+export const TEXELS = LIMB_AT + LIMBS * LRINGS * RING_TEXELS;
+
+/** Which picture on the leaf sheet a spray wears. */
+export const CELL = { oak: 0, aspen: 1, cottonwood: 2, spruce: 3, pine: 4, cypress: 5, olive: 6, eucalyptus: 7, tropical: 8, palm: 9, willow: 10, sage: 11, maquis: 12, shrub: 13, cedar: 14 } as const;
+
+type Rgb = [number, number, number];
+export interface Species {
+  id: number; name: string;
+  /** a usual tree's height and crown radius, metres */
+  h: number; r: number;
+  form: 'limbs' | 'spire' | 'column' | 'palm' | 'bush';
+  /** where the crown starts, share of the height */
+  base: number;
+  /** crown outline: how far up it is widest, and how full it is below and above that (2 is an ellipse, 1 a cone) */
+  peak: number; low: number; high: number;
+  /** how uneven the outline is, 0 to 1 */
+  uneven: number;
+  clumps: number;
+  /** a clump's radius as a share of the crown's, and how flat it is */
+  clump: number; flat: number;
+  /** how far up the trunk stays a trunk, share of the height */
+  leader: number;
+  /** the least a limb climbs for its length: -1 hangs, 0 level, 1 straight up */
+  climb: number;
+  stems: number;
+  /** trunk radius at breast height, metres, and its lean */
+  trunk: number; lean: number;
+  cards: number;
+  /** half the length and half the width of a spray, metres */
+  size: number; wide: number;
+  /** where sprays point: 1 up, -1 down */
+  lift: number;
+  cell: number;
+  /** linear reflectance of a leaf, its lights and shades; how much light comes through; how it shines */
+  leaf: Rgb; through: number; gloss: number;
+  bark: [Rgb, Rgb];
+  /** 0 furrowed, 1 smooth and pale with dark marks, 2 plated, 3 ringed */
+  skin: number;
+}
+
+const D = { uneven: 0.35, flat: 0.75, stems: 1, lean: 0.03, lift: 0.25, through: 0.5, gloss: 0.35, skin: 0 };
+
+// The first five keep the numbers they had when there were only five.
+export const SPECIES: Species[] = [
+  { ...D, id: 0, name: 'oak or maple', h: 16, r: 6.2, form: 'limbs', base: 0.20, peak: 0.42, low: 2.3, high: 2.0, clumps: 58, clump: 0.23, leader: 0.42, climb: 0.10, trunk: 0.33, cards: 1600, size: 0.58, wide: 0.54, cell: CELL.oak, leaf: [0.062, 0.115, 0.022], bark: [[0.15, 0.125, 0.10], [0.045, 0.036, 0.028]] },
+  { ...D, id: 1, name: 'spruce or fir', h: 22, r: 2.9, form: 'spire', base: 0.07, peak: 0.06, low: 2, high: 1.12, uneven: 0.4, clumps: 0, clump: 0, leader: 1, climb: -0.35, trunk: 0.24, lean: 0.01, cards: 1600, size: 0.56, wide: 0.42, lift: 0, cell: CELL.spruce, leaf: [0.026, 0.056, 0.024], through: 0.15, gloss: 0.3, bark: [[0.16, 0.13, 0.11], [0.06, 0.047, 0.04]], skin: 2 },
+  { ...D, id: 2, name: 'palm', h: 11, r: 3.0, form: 'palm', base: 0.7, peak: 0.5, low: 2, high: 2, clumps: 0, clump: 0, leader: 1, climb: 0, trunk: 0.19, lean: 0.10, cards: 230, size: 0.45, wide: 0.55, cell: CELL.palm, leaf: [0.062, 0.110, 0.030], through: 0.35, gloss: 0.6, bark: [[0.25, 0.21, 0.165], [0.10, 0.08, 0.06]], skin: 3 },
+  { ...D, id: 3, name: 'Italian cypress', h: 14, r: 1.15, form: 'column', base: 0.035, peak: 0.30, low: 2.4, high: 1.55, uneven: 0.25, clumps: 0, clump: 0, leader: 1, climb: 0.9, trunk: 0.16, lean: 0.01, cards: 1000, size: 0.52, wide: 0.27, lift: 0.9, cell: CELL.cypress, leaf: [0.022, 0.046, 0.018], through: 0.08, gloss: 0.2, bark: [[0.19, 0.16, 0.13], [0.07, 0.055, 0.045]] },
+  { ...D, id: 4, name: 'shrub', h: 2.2, r: 1.25, form: 'bush', base: 0.05, peak: 0.42, low: 2.2, high: 2.1, uneven: 0.4, clumps: 26, clump: 0.32, leader: 0.03, climb: 0.35, stems: 5, trunk: 0.025, cards: 420, size: 0.24, wide: 0.21, lift: 0.4, cell: CELL.shrub, leaf: [0.055, 0.105, 0.024], bark: [[0.14, 0.115, 0.09], [0.05, 0.04, 0.03]] },
+  { ...D, id: 5, name: 'cottonwood or poplar', h: 22, r: 3.3, form: 'limbs', base: 0.21, peak: 0.52, low: 1.75, high: 1.7, uneven: 0.62, clumps: 50, clump: 0.27, flat: 1.2, leader: 0.72, climb: 0.52, trunk: 0.27, lean: 0.045, cards: 1600, size: 0.47, wide: 0.43, lift: 0.45, cell: CELL.cottonwood, leaf: [0.070, 0.122, 0.030], through: 0.6, gloss: 0.55, bark: [[0.36, 0.34, 0.295], [0.115, 0.10, 0.085]] },
+  { ...D, id: 6, name: 'aspen or birch', h: 15, r: 2.2, form: 'limbs', base: 0.34, peak: 0.45, low: 1.9, high: 1.7, uneven: 0.45, clumps: 46, clump: 0.28, flat: 0.95, leader: 0.93, climb: 0.30, trunk: 0.12, lean: 0.03, cards: 1300, size: 0.36, wide: 0.33, cell: CELL.aspen, leaf: [0.080, 0.140, 0.034], through: 0.65, gloss: 0.5, bark: [[0.55, 0.53, 0.47], [0.05, 0.043, 0.037]], skin: 1 },
+  { ...D, id: 7, name: 'pine', h: 20, r: 3.3, form: 'limbs', base: 0.36, peak: 0.34, low: 1.7, high: 1.35, uneven: 0.6, clumps: 52, clump: 0.21, flat: 0.5, leader: 0.97, climb: -0.02, trunk: 0.26, lean: 0.02, cards: 1500, size: 0.36, wide: 0.36, lift: 0.5, cell: CELL.pine, leaf: [0.042, 0.080, 0.030], through: 0.2, gloss: 0.4, bark: [[0.255, 0.150, 0.092], [0.075, 0.046, 0.034]], skin: 2 },
+  { ...D, id: 8, name: 'umbrella pine', h: 17, r: 5.4, form: 'limbs', base: 0.68, peak: 0.36, low: 1.5, high: 2.6, uneven: 0.25, clumps: 58, clump: 0.21, flat: 0.62, leader: 0.60, climb: 0.30, trunk: 0.30, lean: 0.05, cards: 1600, size: 0.4, wide: 0.4, lift: 0.7, cell: CELL.pine, leaf: [0.046, 0.090, 0.030], through: 0.2, gloss: 0.4, bark: [[0.235, 0.150, 0.105], [0.08, 0.05, 0.038]], skin: 2 },
+  { ...D, id: 9, name: 'olive', h: 6, r: 2.7, form: 'limbs', base: 0.25, peak: 0.45, low: 2.1, high: 1.9, uneven: 0.5, clumps: 44, clump: 0.27, flat: 0.8, leader: 0.24, climb: 0.25, trunk: 0.20, lean: 0.09, cards: 1200, size: 0.31, wide: 0.27, cell: CELL.olive, leaf: [0.108, 0.142, 0.078], through: 0.25, gloss: 0.45, bark: [[0.21, 0.19, 0.165], [0.06, 0.052, 0.045]] },
+  { ...D, id: 10, name: 'eucalyptus', h: 25, r: 4.8, form: 'limbs', base: 0.40, peak: 0.55, low: 1.6, high: 1.8, uneven: 0.7, clumps: 40, clump: 0.24, flat: 0.7, leader: 0.58, climb: 0.48, trunk: 0.32, lean: 0.05, cards: 1500, size: 0.52, wide: 0.43, lift: -0.55, cell: CELL.eucalyptus, leaf: [0.064, 0.098, 0.045], through: 0.35, gloss: 0.5, bark: [[0.50, 0.44, 0.37], [0.21, 0.15, 0.115]], skin: 1 },
+  { ...D, id: 11, name: 'tropical broadleaf', h: 24, r: 6.6, form: 'limbs', base: 0.46, peak: 0.45, low: 1.9, high: 2.4, uneven: 0.45, clumps: 58, clump: 0.23, flat: 0.62, leader: 0.56, climb: 0.26, trunk: 0.33, cards: 1600, size: 0.64, wide: 0.6, lift: 0.3, cell: CELL.tropical, leaf: [0.042, 0.095, 0.020], through: 0.4, gloss: 0.7, bark: [[0.27, 0.245, 0.205], [0.09, 0.08, 0.065]], skin: 1 },
+  { ...D, id: 12, name: 'willow or riparian scrub', h: 3.4, r: 1.7, form: 'bush', base: 0.04, peak: 0.55, low: 1.7, high: 2.0, uneven: 0.5, clumps: 36, clump: 0.28, flat: 1.2, leader: 0.03, climb: 0.62, stems: 7, trunk: 0.03, cards: 620, size: 0.31, wide: 0.23, lift: 0.75, cell: CELL.willow, leaf: [0.084, 0.135, 0.044], through: 0.55, gloss: 0.4, bark: [[0.19, 0.155, 0.10], [0.07, 0.055, 0.04]] },
+  { ...D, id: 13, name: 'dry evergreen shrub', h: 1.4, r: 0.95, form: 'bush', base: 0.10, peak: 0.55, low: 1.9, high: 2.2, uneven: 0.55, clumps: 26, clump: 0.32, flat: 0.8, leader: 0.03, climb: 0.35, stems: 6, trunk: 0.028, cards: 480, size: 0.17, wide: 0.13, lift: 0.7, cell: CELL.sage, leaf: [0.140, 0.158, 0.098], through: 0.25, gloss: 0.2, bark: [[0.17, 0.15, 0.125], [0.06, 0.05, 0.04]] },
+];
+export const KINDS = SPECIES.length;
+
+// ---------------------------------------------------------------------------------------------------- small maths
+
+const add = (a: V3, b: V3, s = 1): V3 => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
+const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const len = (a: V3) => Math.hypot(a[0], a[1], a[2]);
+const norm = (a: V3): V3 => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const dir = (r: R): V3 => { const z = r() * 2 - 1, a = r() * 6.2832, q = Math.sqrt(1 - z * z); return [q * Math.cos(a), z, q * Math.sin(a)]; };
+/** v with its part along unit n taken out */
+const square = (v: V3, n: V3): V3 => { const d = v[0] * n[0] + v[1] * n[1] + v[2] * n[2]; return norm(add(v, n, -d)); };
+
+/** Two numbers of 0..1 (or one unit vector) in one float, exactly. */
+const pack3 = (a: number, b: number, c: number) => Math.round(Math.min(1, Math.max(0, a)) * 255) * 65536 + Math.round(Math.min(1, Math.max(0, b)) * 255) * 256 + Math.round(Math.min(1, Math.max(0, c)) * 255);
+const packDir = (n: V3) => pack3(n[0] * 0.5 + 0.5, n[1] * 0.5 + 0.5, n[2] * 0.5 + 0.5);
+
+interface Card { c: V3; u: V3; v: V3; tone: number; sway: number; cell: number; slice: number; n?: V3; out?: V3 }
+interface Limb { p: V3[]; r: number[]; load: number }
+
+// ---------------------------------------------------------------------------------------------------- the grower
+
+/** One tree, written into `out` (TEXELS of rgba) in units of its own height and crown radius. */
+export function grow(sp: Species, seed: number, out: Float32Array, at: number): void {
+  const r = mulberry(sp.id * 977 + seed * 131 + 7), cards: Card[] = [], limbs: Limb[] = [];
+  const H = sp.h, RR = sp.r;
+  // the crown's outline is pushed in and out by a few slow waves round it and up it
+  const w = Array.from({ length: 4 }, (_, i) => [1 + (i % 3), 1.5 + r() * 4, r() * 6.28, r() * 6.28, 0.5 + r() * 0.5]);
+  const lobe = (a: number, t: number) => 1 + sp.uneven * 0.42 * (w.reduce((s, q) => s + Math.sin(a * q[0] + q[2]) * Math.sin(t * q[1] * 2 + q[3]) * q[4], 0) - 0.25);
+  const outline = (t: number) => (t < sp.peak ? (1 - ((sp.peak - t) / sp.peak) ** sp.low) ** (1 / sp.low) : (1 - Math.min(1, (t - sp.peak) / (1 - sp.peak)) ** sp.high) ** (1 / sp.high));
+  const bend = r() * 6.28, lean = sp.lean * H * (0.5 + r()), wob = [r() * 6.28, r() * 6.28];
+  const heart = (y: number): V3 => { // the trunk's line at a height
+    const t = y / H, s = lean * t + Math.sin(t * 5 + wob[0]) * 0.012 * H * t, q = Math.sin(t * 7 + wob[1]) * 0.010 * H * t;
+    return [Math.cos(bend) * s - Math.sin(bend) * q, y, Math.sin(bend) * s + Math.cos(bend) * q];
+  };
+
+  let trunk: V3[] = [], trunkR: number[] = [];
+  const top = H * Math.min(sp.leader, 0.985);
+  for (let i = 0; i < RINGS; i++) {
+    const f = (i / (RINGS - 1)) ** 1.25, y = -0.02 * H + (top + 0.02 * H) * f;
+    trunk.push(heart(y));
+  }
+
+  if (sp.form === 'limbs' || sp.form === 'bush') {
+    // clumps of leaf spread through the crown, each as far from the rest as chance allows
+    const clumps: { c: V3; r: number; t: number }[] = [];
+    const inside = (t: number, a: number, k: number): V3 => {
+      const y = H * (sp.base + (1 - sp.base) * t), q = RR * outline(t) * Math.max(0.35, lobe(a, t)) * k, o = heart(y);
+      return [o[0] + Math.cos(a) * q, y, o[2] + Math.sin(a) * q];
+    };
+    const flatY = (H * (1 - sp.base)) / (RR * 2); // so spacing is even in a tall crown too
+    for (let i = 0; i < sp.clumps; i++) {
+      let best: V3 | null = null, far = -1, bt = 0;
+      for (let k = 0; k < 14; k++) {
+        const t = 0.05 + 0.86 * r(), a = r() * 6.2832, c = inside(t, a, (sp.form === 'bush' ? 0.72 : 0.78) * Math.sqrt(0.10 + 0.9 * r()));
+        if (r() > outline(t) + 0.25) continue;
+        let d = 1e9;
+        for (const o of clumps) d = Math.min(d, Math.hypot(c[0] - o.c[0], (c[1] - o.c[1]) / Math.sqrt(flatY), c[2] - o.c[2]) / (0.7 + o.r / RR));
+        if (d > far) { far = d; best = c; bt = t; }
+      }
+      if (best) clumps.push({ c: best, r: RR * sp.clump * (0.70 + r() * 0.65) * (1 - 0.35 * bt), t: bt });
+    }
+    // the skeleton: every clump is reached from the nearest wood below it
+    interface Node { p: V3; d: V3; limb: number; k: number; run: number }
+    const nodes: Node[] = [];
+    if (sp.stems > 1) for (let i = 0; i < sp.stems; i++) {
+      const a = (i / sp.stems) * 6.283 + r(), q = RR * 0.16 * Math.sqrt(r());
+      nodes.push({ p: [Math.cos(a) * q, -0.01 * H, Math.sin(a) * q], d: norm([Math.cos(a) * 0.5, 1, Math.sin(a) * 0.5]), limb: -1, k: 0, run: 0 });
+    } else for (let i = 0; i < 26; i++) {
+      const f = i / 25, y = H * sp.base * 0.72 + (top - H * sp.base * 0.72) * f;
+      nodes.push({ p: heart(y), d: [0, 1, 0], limb: -1, k: Math.round(((y + 0.02 * H) / (top + 0.02 * H)) ** 0.8 * (RINGS - 1)), run: y * 0.2 });
+    }
+    const order = clumps.map((c, i) => ({ i, d: Math.hypot(c.c[0], c.c[2]) + Math.abs(c.c[1] - Math.min(c.c[1], top)) })).sort((a, b) => a.d - b.d);
+    for (const { i } of order.slice(0, LIMBS)) {
+      const c = clumps[i].c;
+      let best = nodes[0], cost = 1e9;
+      for (const n of nodes) {
+        const d = sub(c, n.p), l = len(d) + 1e-3, rise = d[1] / l;
+        const q = l * (1 + 2.2 * Math.max(0, sp.climb + 0.08 - rise) + 0.6 * Math.max(0, rise - 0.93)) + 0.22 * n.run + (n.limb < 0 ? 0 : 0.10 * RR);
+        if (q < cost) { cost = q; best = n; }
+      }
+      const d = sub(c, best.p), l = len(d), out2 = norm([d[0] + 1e-4, d[1] * (sp.climb < 0.1 ? 0.7 : 0.35), d[2]]);
+      const st = norm(add(add([out2[0], out2[1], out2[2]], best.d, best.limb < 0 ? 0.25 : 0.7), dir(r), 0.22));
+      const m = add(add(best.p, st, l * 0.5), dir(r), l * 0.06), p: V3[] = [];
+      for (let k = 0; k < LRINGS; k++) {
+        const t = k / (LRINGS - 1), a = (1 - t) * (1 - t), b = 2 * t * (1 - t), e = t * t;
+        p.push([best.p[0] * a + m[0] * b + c[0] * e, best.p[1] * a + m[1] * b + c[1] * e, best.p[2] * a + m[2] * b + c[2] * e]);
+      }
+      const li = limbs.length;
+      limbs.push({ p, r: [], load: 0 });
+      parents.push(best);
+      for (let k = 1; k < LRINGS; k++) nodes.push({ p: p[k], d: norm(sub(p[k], p[k - 1])), limb: li, k, run: best.run + (l * k) / (LRINGS - 1) });
+      // what a limb carries, its forebears carry too
+      const own = clumps[i].r ** 2;
+      let q: Node | null = best;
+      limbs[li].load += own;
+      while (q && q.limb >= 0) { limbs[q.limb].load += own; q = parents[q.limb]; }
+    }
+    const all = clumps.reduce((s, c) => s + c.r ** 2, 0), foot = sp.stems > 1 ? sp.trunk * Math.sqrt(sp.stems) : sp.trunk;
+    limbs.forEach((l, i) => {
+      const q = parents[i], room = q.limb >= 0 ? limbs[q.limb].r[Math.min(q.k, LRINGS - 1)] * 0.92 : 1e9;
+      const r0 = Math.min(room, foot * Math.sqrt(l.load / all) * 0.95);
+      for (let k = 0; k < LRINGS; k++) l.r.push(r0 * (1 - 0.72 * (k / (LRINGS - 1)) ** 0.8));
+    });
+    parents.length = 0;
+    // sprays on every clump, most of them on its outside
+    const share = clumps.map((c) => c.r ** 2 * (0.75 + r() * 0.5)), sum = share.reduce((a, b) => a + b, 0);
+    clumps.forEach((cl, i) => {
+      const n = Math.round((sp.cards * share[i]) / sum), shade = r(), o = heart(cl.c[1]);
+      const away = norm([cl.c[0] - o[0], (cl.t - 0.42) * RR * 1.4, cl.c[2] - o[2]]);
+      for (let k = 0; k < n; k++) {
+        let d = dir(r);
+        if (d[1] < -0.25 && r() < 0.6) d = [d[0], -d[1] * 0.7, d[2]];
+        const rad = cl.r * (0.25 + 0.80 * Math.sqrt(r()));
+        const p: V3 = [cl.c[0] + d[0] * rad, cl.c[1] + d[1] * rad * sp.flat, cl.c[2] + d[2] * rad];
+        spray(p, norm(add(add(add(d, away, 0.55), [0, 1, 0], sp.lift * 1.3), dir(r), 0.65)), 0.55 * shade + 0.45 * r(), 0.45 + 0.5 * cl.t, norm(add(d, away, 0.5)));
+      }
+    });
+  } else if (sp.form === 'spire') {
+    // boughs in loose whorls: long, sagging and lifting again at the tip; some short, some gone
+    const y0 = H * (sp.base + r() * 0.06), boughs = 150, big: { l: Limb; L: number }[] = [];
+    for (let i = 0; i < boughs; i++) {
+      const f = ((i + r() * 1.3) / boughs) ** 1.12, y = y0 + (H * 0.985 - y0) * Math.min(f, 0.995), a = i * 2.39996 + (r() - 0.5) * 1.1, t = (y - y0) / (H - y0);
+      let L = RR * ((1 - t) ** (1 / 1.12) * lobe(a, t) * (0.70 + r() * 0.45) + 0.035) * (t < 0.10 ? 0.55 + 4.5 * t : 1);
+      if (r() < 0.10 * sp.uneven * 2) L *= 0.45;
+      const o = heart(y), dx = Math.cos(a), dz = Math.sin(a), sag = (0.16 + 0.30 * (1 - t)) * (0.75 + r() * 0.5) * (t > 0.86 ? -1.6 : 1), up = 0.20 + r() * 0.14;
+      const pt = (s: number): V3 => [o[0] + dx * L * s, y - L * (sag * s * 1.25 - up * s * s * s), o[2] + dz * L * s];
+      const p = [0, 0.25, 0.5, 0.75, 1].map((s) => pt(s * 0.92));
+      big.push({ L, l: { p, r: [1, 0.8, 0.6, 0.4, 0.2].map((q) => q * (0.010 * L + 0.006)), load: L } });
+      const n = Math.max(3, Math.round(3 + 9.5 * (L / RR))), shade = r();
+      for (let k = 0; k < n; k++) {
+        const s = 1 - 0.80 * ((k + r() * 0.8) / n) ** 0.9, side = k % 2 ? 1 : -1, q = pt(s), e = pt(Math.min(1.05, s + 0.12)), ax = norm(sub(e, q));
+        const sz = sp.size * (0.30 + 0.80 * Math.min(1, L / RR + 0.05)) * (0.8 + r() * 0.4) * (0.75 + 0.35 * (1 - s) * 2);
+        if (k === 0 || r() < 0.24) { // out along the bough, and what hangs from it
+          const hang = k > 0, v = norm(add(ax, [0, -1, 0], hang ? 0.55 : 0)), u = hang ? square([0, 1, 0], v) : square([-dz, (r() - 0.5) * 0.5, dx], v);
+          put(add(q, v, sz * 0.35), u, v, sz * (hang ? 0.85 : 0.9), sz * 0.72, 0.45 * shade + 0.55 * r(), 0.35 + 0.4 * s);
+        } else {
+          const v = norm([ax[0] * 0.75 - dz * side * 0.85, ax[1] - 0.10 - r() * 0.22, ax[2] * 0.75 + dx * side * 0.85]);
+          put(add(q, v, sz * 0.72), square([-v[2], (r() - 0.5) * 0.7, v[0]], v), v, sz, sz * 0.70, 0.45 * shade + 0.55 * r(), 0.35 + 0.4 * s);
+        }
+      }
+    }
+    for (let k = 0; k < 16; k++) put(heart(H * (0.93 + 0.055 * r())), norm([r() - 0.5, 0, r() - 0.5]), norm([(r() - 0.5) * 0.5, 1, (r() - 0.5) * 0.5]), sp.size * 0.55, sp.size * 0.28, r(), 0.8);
+    big.sort((a, b) => b.L - a.L);
+    for (const b of big.slice(0, LIMBS)) limbs.push(b.l);
+  } else if (sp.form === 'column') {
+    for (let k = 0; k < sp.cards; k++) {
+      const t = r() ** 0.85, a = r() * 6.2832, y = H * (sp.base + (0.965 - sp.base) * t), o = heart(y), q = RR * outline(t) * lobe(a, t) * (0.45 + 0.42 * Math.sqrt(r()));
+      const ox = Math.cos(a), oz = Math.sin(a);
+      spray([o[0] + ox * q, y, o[2] + oz * q], norm(add([ox * 0.42, 1, oz * 0.42], dir(r), 0.28)), r(), 0.5 * t);
+    }
+    for (let k = 0; k < 14; k++) spray(heart(H * (0.92 + 0.04 * r())), norm(add([0, 1, 0], dir(r), 0.12)), r(), 0.6);
+  } else {
+    palm();
+  }
+
+  // trunk: thick at the foot, thinning with what is left to carry
+  for (let i = 0; i < RINGS; i++) {
+    const y = trunk[i][1], t = Math.max(0, y) / top, flare = 1 + 0.55 * Math.exp(-Math.max(0, y) / (sp.trunk * 2.2));
+    const taper = sp.form === 'palm' ? 1 - 0.28 * t : sp.leader > 0.9 ? 1 - 0.95 * t ** 1.1 : 1 - (sp.form === 'bush' ? 0.8 : 0.52) * t;
+    trunkR.push(sp.trunk * flare * Math.max(taper, 0.03) * (sp.form === 'bush' ? 0.8 : 1));
+  }
+
+  write();
+
+  // -- helpers that share the tree --
+  function put(c: V3, u: V3, v: V3, half: number, wide: number, tone: number, sway: number, cell = sp.cell, slice = 0, n?: V3, out?: V3): void {
+    if (cards.length < CARDS) cards.push({ c, u: [u[0] * wide, u[1] * wide, u[2] * wide], v: [v[0] * half, v[1] * half, v[2] * half], tone, sway, cell, slice, n, out });
+  }
+  function spray(p: V3, v: V3, tone: number, sway: number, out?: V3): void {
+    const s = 0.72 + r() * 0.56, u = square(dir(r), v);
+    put(add(p, v, sp.size * s * 0.45), u, v, sp.size * s, sp.wide * s, tone, sway, sp.cell, 0, undefined, out);
+  }
+  function palm(): void {
+    const crown = heart(top), n = 34, SEG = 5;
+    for (let i = 0; i < n; i++) {
+      const f = i / n, a = i * 2.39996 + (r() - 0.5) * 0.3, dx = Math.cos(a), dz = Math.sin(a), old = f > 0.86;
+      // young ones stand, older ones arch, the oldest hang against the trunk
+      const el = old ? -1.05 : 1.25 - f * 1.55, L = RR * (old ? 0.62 : 1.12) * (0.88 + r() * 0.24), fall = old ? 0.35 : 0.85 + 0.5 * f;
+      let p: V3 = [crown[0] + dx * 0.08, crown[1], crown[2] + dz * 0.08], e = el, roll = (r() - 0.5) * 0.7;
+      for (let s = 0; s < SEG; s++) {
+        const q: V3 = [p[0] + dx * Math.cos(e) * (L / SEG), p[1] + Math.sin(e) * (L / SEG), p[2] + dz * Math.cos(e) * (L / SEG)], v = norm(sub(q, p));
+        const u0: V3 = [-dz, 0, dx], nn = cross(u0, v), u = norm(add(u0, nn, roll));
+        const m: V3 = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
+        put(m, u, v, (L / SEG) * 0.505, sp.wide * RR * 0.36, old ? 0.0 : 0.3 + r() * 0.5, 0.4 + s * 0.12, sp.cell, 1 + s, norm(add([dx * 0.35, 0.8, dz * 0.35], nn, nn[1] > 0 ? 0.5 : -0.5)));
+        p = q;
+        e -= (fall / SEG) * (1 + s * 0.35);
+        roll *= 1.15;
+      }
+    }
+    for (let k = 0; k < 40; k++) { // the stubs of old fronds under the crown
+      const a = r() * 6.283, y = top - r() * 0.9;
+      limbsStub(a, y);
+    }
+  }
+  function limbsStub(a: number, y: number): void {
+    if (limbs.length >= LIMBS) return;
+    const o = heart(y), q = sp.trunk * 0.7, dx = Math.cos(a), dz = Math.sin(a);
+    limbs.push({ p: [0, 0.25, 0.5, 0.75, 1].map((s) => [o[0] + dx * (q + 0.30 * s), y + 0.34 * s, o[2] + dz * (q + 0.30 * s)] as V3), r: [0.05, 0.045, 0.04, 0.03, 0.012], load: 1 });
+  }
+
+  /** How open each spray is to the sky, found by looking out through the crown it is in; then everything into the texture. */
+  function write(): void {
+    const n = 14, grid = new Float32Array(n * n * n), lo: V3 = [-RR * 1.35, -0.02 * H, -RR * 1.35], sz: V3 = [(RR * 2.7) / n, (H * 1.06) / n, (RR * 2.7) / n];
+    const cellOf = (p: V3) => {
+      const x = Math.floor((p[0] - lo[0]) / sz[0]), y = Math.floor((p[1] - lo[1]) / sz[1]), z = Math.floor((p[2] - lo[2]) / sz[2]);
+      return x < 0 || y < 0 || z < 0 || x >= n || y >= n || z >= n ? -1 : (y * n + z) * n + x;
+    };
+    const vol = sz[0] * sz[1] * sz[2];
+    for (const c of cards) { const i = cellOf(c.c); if (i >= 0) grid[i] += (len(c.u) * len(c.v) * 4 * 0.5 * 0.5) / vol; } // leaf area facing any one way, per metre
+    const looks: { d: V3; w: number }[] = [];
+    for (let i = 0; i < 14; i++) { const y = 1 - (i + 0.5) / 14 * 1.45, a = i * 2.39996, q = Math.sqrt(1 - y * y); looks.push({ d: [q * Math.cos(a), y, q * Math.sin(a)], w: 0.35 + 0.65 * Math.max(0, y) }); }
+    const step = Math.max(sz[0], RR * 0.16), W = looks.reduce((s, q) => s + q.w, 0);
+    const open = (p: V3): { n: V3; o: number } => {
+      const s: V3 = [0, 0, 0];
+      let o = 0;
+      for (const { d, w } of looks) {
+        let depth = 0;
+        for (let k = 0.6; k < 9; k++) {
+          const i = cellOf(add(p, d, step * k));
+          if (i < 0) break;
+          depth += grid[i] * step;
+        }
+        const t = Math.exp(-0.85 * depth) * w;
+        o += t;
+        s[0] += d[0] * t; s[1] += d[1] * t; s[2] += d[2] * t;
+      }
+      return { n: norm(add(s, [0, 1e-3, 0])), o: o / W };
+    };
+    for (let i = cards.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [cards[i], cards[j]] = [cards[j], cards[i]]; }
+    const scale = Math.cbrt(H * RR * RR);
+    cards.forEach((c, i) => {
+      const k = (at + i * CARD_TEXELS) * 4, q = open(c.c), face = c.n ?? (c.out ? norm(add(q.n, c.out, 0.9)) : q.n);
+      out.set([c.c[0] / RR, c.c[1] / H, c.c[2] / RR, pack3(q.o, c.tone, c.sway),
+        c.u[0] / scale, c.u[1] / scale, c.u[2] / scale, c.cell + 16 * c.slice, c.v[0] / scale, c.v[1] / scale, c.v[2] / scale, packDir(face)], k);
+    });
+    const tube = (p: V3[], rr: number[], o: number, sway: number) => { let side = dir(r), run = 0; p.forEach((q, i) => {
+      const t = norm(sub(p[Math.min(i + 1, p.length - 1)], p[Math.max(i - 1, 0)])), k = (at + o + i * RING_TEXELS) * 4;
+      // one seam all the way along: each ring's first side is the last ring's, turned as little as may be
+      side = square(side, t);
+      if (i) run += len(sub(q, p[i - 1]));
+      out.set([q[0] / RR, q[1] / H, q[2] / RR, rr[i] / scale, packDir(t), pack3(open(q).o, 0, sway * (q[1] / H)), run / scale, packDir(side)], k);
+    }); };
+    tube(trunk, trunkR, TRUNK_AT, 0.25);
+    // thickest first, so that the first few are the ones that show from far off
+    limbs.sort((a, b) => b.r[0] * len(sub(b.p[4], b.p[0])) - a.r[0] * len(sub(a.p[4], a.p[0])));
+    limbs.slice(0, LIMBS).forEach((l, i) => tube(l.p, l.r, LIMB_AT + i * LRINGS * RING_TEXELS, 0.4));
+  }
+}
+const parents: { p: V3; d: V3; limb: number; k: number; run: number }[] = [];
