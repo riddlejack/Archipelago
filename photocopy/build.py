@@ -15,7 +15,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, cliffs, coast, geo, net, plants, surface, trees, water
+from . import __version__, cliffs, coast, geo, net, plants, relief, surface, trees, water
 from . import buildings as B
 from .raster import Grid, fill
 from .sources import canopy, dem, imagery, lidar, overture, weather
@@ -128,6 +128,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     lean = 0 if look is None else mid * .34
     step = mid / 512
     wide = Grid(mid / 2, 2048, *(0. if look is None else round(q * lean / step) * step for q in (math.sin(math.radians(look or 0)), -math.cos(math.radians(look or 0)))))
+    far_off = relief.ahead(mid, look)
 
     def seen(fn, g):
         try:
@@ -135,9 +136,9 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         except net.Unavailable:
             return None
     jobs = [(lambda g=g: dem.ground(fr, g, cc)) for g in w.grids] + [(lambda g=g: seen(imagery.worldcover, g)) for g in w.grids] + \
-           [(lambda g=g: seen(canopy.height, g)) for g in w.grids[:3]] + [lambda: dem.ground(fr, wide, cc)]
+           [(lambda g=g: seen(canopy.height, g)) for g in w.grids[:3]] + [lambda: dem.ground(fr, wide, cc), lambda: dem.ground(fr, far_off, cc)]
     got = net.many(lambda j: j(), jobs, len(jobs))
-    dems, covers, leaves, sheet = got[:4], got[4:8], got[8:11], got[11]
+    dems, covers, leaves, sheet, hills = got[:4], got[4:8], got[8:11], got[11], got[12]
     if any(c is not None for c in covers):
         w.credits["worldcover"] = imagery.CREDIT["worldcover"]
     for c, k in zip(leaves, covers):  # surf and bright sand can look like leaves
@@ -214,6 +215,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     w.ground = [(a - e0 - c).astype(np.float32) for a, c in zip(G, curve)]
     x, z = wide.centres()
     w.data["sheet"] = dict(grid=wide, ground=(G[4] - e0 - geo.drop(x * x + z * z)).astype(np.float32), native=sheet.native)
+    w.data["ahead"] = relief.seat(far_off, hills, None, e0)
 
     # --- the map
     try:
@@ -235,8 +237,9 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     # --- colour from above
     sats = []
     try:
-        res = net.many(lambda g: imagery.reflectance(fr, g, when.month, min(when.year, datetime.now().year)), w.grids[:3], 3)
-        sats = [None if q is None else q[0] for q in res]
+        res = net.many(lambda g: imagery.reflectance(fr, g, when.month, min(when.year, datetime.now().year)), [*w.grids[:3], far_off], 4)
+        w.data["ahead"]["sat"] = None if res[3] is None else res[3][0]
+        sats = [None if q is None else q[0] for q in res[:3]]
         # what lies past the far ring is seen through so much air that each kind of land can wear its average colour
         far_c, far_s, c = covers[2], sats[2], covers[3]
         out = None

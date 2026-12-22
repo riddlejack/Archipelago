@@ -1,0 +1,69 @@
+// Which way the ground faces, finer than its mesh: pictures made by photocopy/relief.py where the survey knows more than a ring holds.
+import * as THREE from 'three/webgpu';
+import { abs, max, mix, normalize, oneMinus, smoothstep, texture, vec2, vec3 } from './nodes';
+import type { Source, WorldDoc } from './load';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type N = any;
+
+export interface ReliefDoc {
+  /** the ring it is finer than */
+  ring: number;
+  half: number; cx: number; cz: number; cell: number;
+  /** metres between the survey's own points */
+  native: number;
+  /** lean to x, lean to z and open sky, one under another */
+  lie: string | null;
+  colour: string | null;
+}
+
+export class Relief {
+  private constructor(readonly doc: ReliefDoc, private readonly lie: THREE.Texture | null, private readonly tint: THREE.Texture | null) {}
+
+  static load(src: Source, doc: WorldDoc): Promise<Relief[]> {
+    return Promise.all((doc.reliefs ?? []).map(async (d) => {
+      const [bmp, tint] = await Promise.all([d.lie ? src.bitmap(d.lie) : null, d.colour ? src.texture(d.colour, true) : null]);
+      return new Relief(d, bmp && unfold(bmp), tint);
+    }));
+  }
+
+  private uv(xz: N): N {
+    return xz.sub(vec2(this.doc.cx - this.doc.half, this.doc.cz - this.doc.half)).div(this.doc.half * 2);
+  }
+
+  /** 1 well inside, 0 at the rim and past it. */
+  within(xz: N): N {
+    const { cx, cz, half } = this.doc;
+    return smoothstep(half * 0.995, half * 0.93, max(abs(xz.x.sub(cx)), abs(xz.y.sub(cz))));
+  }
+
+  /** The way the ground faces and the sky it sees, laid over what is known already. */
+  lay(xz: N, n: N, sky: N, share: N): { n: N; sky: N } {
+    if (!this.lie) return { n, sky };
+    const t = texture(this.lie, this.uv(xz)).toVar(), x = t.x.mul(2).sub(1), z = t.y.mul(2).sub(1);
+    const own = vec3(x, max(oneMinus(x.mul(x)).sub(z.mul(z)), 0.02).sqrt(), z);
+    return { n: normalize(mix(n, own, share)), sky: mix(sky, t.z, share) };
+  }
+
+  colour(xz: N, was: N): N {
+    return this.tint ? mix(was, texture(this.tint, this.uv(xz)).rgb, this.within(xz)) : was;
+  }
+
+  get fine(): boolean { return this.lie !== null; }
+}
+
+function unfold(bmp: ImageBitmap): THREE.DataTexture {
+  const n = bmp.width, out = new Uint8Array(n * n * 4).fill(255), c = new OffscreenCanvas(n, n), g = c.getContext('2d', { willReadFrequently: true })!;
+  for (let k = 0; k < 3; k++) {
+    g.drawImage(bmp, 0, -k * n);
+    const d = g.getImageData(0, 0, n, n).data;
+    for (let i = 0; i < n * n; i++) out[i * 4 + k] = d[i * 4];
+  }
+  bmp.close();
+  const t = new THREE.DataTexture(out, n, n);
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = t.needsUpdate = true;
+  t.anisotropy = 8;
+  return t;
+}

@@ -43,6 +43,7 @@ export interface WorldDoc {
   buildings?: { vertices: number; triangles: number; count: number; stride: number; position: string; normal: string; uv: string; kind: string; index: string; building: string; facts: string; spans: string };
   trees?: { file: string; count: number };
   cliffs?: import('./cliffs').CliffsDoc;
+  reliefs?: import('./relief').ReliefDoc[];
   plants?: PlantsDoc;
   water?: import('./water').WaterDoc;
   look?: number | null;

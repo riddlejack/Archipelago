@@ -4,6 +4,7 @@ import {
   Fn, abs, attribute, cameraPosition, dot, float, int, length, mix, normalize, positionWorld, property, smoothstep, texture, transformNormalToView, varying, vec2, vec3, vec4,
 } from './nodes';
 import type { Source, WorldDoc } from './load';
+import type { Relief } from './relief';
 import { noiseTexture } from './noise';
 import { TILE, sampleLayer, type Layers } from './terrain';
 
@@ -24,12 +25,12 @@ export interface CliffsDoc {
 export class Cliffs {
   readonly group = new THREE.Group();
 
-  static async load(src: Source, doc: WorldDoc, layers: Layers): Promise<Cliffs> {
+  static async load(src: Source, doc: WorldDoc, layers: Layers, reliefs: Relief[] = []): Promise<Cliffs> {
     const c = new Cliffs(), d = doc.cliffs;
     if (!d) return c;
     const [pos, nor, col, quads, beds] = await Promise.all([d.position, d.normal, d.colour, d.quads, d.beds].map((f) => src.bin(f)));
     const P = new Uint8Array(pos), M = new Int8Array(nor), C = new Uint8Array(col), Q = new Int32Array(quads);
-    const n = d.tiles.reduce((s, t) => s + t.points, 0), mat = rock(layers, d, new Uint8Array(beds));
+    const n = d.tiles.reduce((s, t) => s + t.points, 0), mat = rock(layers, d, new Uint8Array(beds), reliefs.find((q) => q.doc.ring === 1 && q.fine && q.doc.native < 4) ?? null);
     let v = 0, q = 0;
     for (const t of d.tiles) {
       const k = t.points, xyz = new Float32Array(k * 3), nk = new Int8Array(k * 4), rgba = new Uint8Array(k * 4);
@@ -67,7 +68,7 @@ export class Cliffs {
   }
 }
 
-function rock(L: Layers, d: CliffsDoc, pile: Uint8Array): THREE.MeshStandardNodeMaterial {
+function rock(L: Layers, d: CliffsDoc, pile: Uint8Array, finer: Relief | null): THREE.MeshStandardNodeMaterial {
   const strata = new THREE.DataTexture(pile, pile.length / 4, 1, THREE.RGBAFormat);
   strata.wrapS = THREE.RepeatWrapping;
   strata.magFilter = THREE.LinearFilter;
@@ -78,6 +79,13 @@ function rock(L: Layers, d: CliffsDoc, pile: Uint8Array): THREE.MeshStandardNode
   const pN = property('vec3', 'cN'), pR = property('float', 'cR'), pA = property('float', 'cA');
   mat.colorNode = Fn(() => {
     const p = positionWorld.toVar(), n = normalize(nk.xyz).toVar(), dist = length(p.sub(cameraPosition)).toVar();
+    // far off the mesh is coarser than the survey, which then says how the rock is cut up
+    const open = float(1).toVar();
+    if (finer) {
+      const known = finer.lay(p.xz, n, open, finer.within(p.xz).mul(smoothstep(250, 900, dist)).mul(0.8));
+      open.assign(known.sky);
+      n.assign(known.n);
+    }
     const near = smoothstep(160, 12, dist).toVar(), mid = smoothstep(1400, 120, dist).toVar();
     // the grain is laid on from the two sides and from above, whichever the rock faces
     const w = abs(n).pow(vec3(4)).toVar();
@@ -97,7 +105,7 @@ function rock(L: Layers, d: CliffsDoc, pile: Uint8Array): THREE.MeshStandardNode
     n.assign(normalize(n));
     pN.assign(normalize(n.add(lean(a).mul(near.mul(0.75))).add(lean(b).mul(mid.mul(0.45)))));
     pR.assign(mix(float(0.92), sum(a, (q) => q.relief.z), near.mul(0.6)));
-    pA.assign(paint.a);
+    pA.assign(paint.a.mul(open.mul(0.6).add(0.4)));
     return vec4(paint.rgb.mul(paint.rgb).mul(tint).mul(mix(vec3(1), bed.rgb.mul(255 / 128), plain)), 1);
   })();
   // a shadow map's cells grow with distance, as the steps of the rock do: ask a little way out from the face
