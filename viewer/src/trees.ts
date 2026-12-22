@@ -32,10 +32,10 @@ const MOST = 330_000; // trees, once the far records are parted
 const PER = 1023; // trees along a row of the texture of trees, three texels each
 /** sprays, limbs, trunk sides and ring step of each level; then of the two that only cast shadows */
 const LEVELS = [
-  { cards: CARDS, limbs: LIMBS, sides: 9, skip: 1, thick: 4 }, { cards: 1500, limbs: 34, sides: 7, skip: 1, thick: 3 }, { cards: 800, limbs: 22, sides: 6, skip: 2, thick: 3 },
+  { cards: CARDS, limbs: LIMBS, sides: 9, skip: 1, thick: 4 }, { cards: 2100, limbs: 46, sides: 8, skip: 1, thick: 3 }, { cards: 1500, limbs: 34, sides: 7, skip: 1, thick: 3 }, { cards: 800, limbs: 22, sides: 6, skip: 2, thick: 3 },
   { cards: 440, limbs: 12, sides: 5, skip: 2, thick: 3 }, { cards: 230, limbs: 6, sides: 4, skip: 3, thick: 3 }, { cards: 100, limbs: 6, sides: 4, skip: 3, thick: 3 },
 ];
-const CASTS = [{ cards: 460, limbs: 14, sides: 4, skip: 3, thick: 3 }, { cards: 130, limbs: 5, sides: 4, skip: 3, thick: 3 }];
+const CASTS = [{ cards: 460, limbs: 14, sides: 4, skip: 3, thick: 3 }, { cards: 100, limbs: 3, sides: 3, skip: 4, thick: 3 }];
 const CAST_SHARE = 0.24;
 const FALL = 1.15; // how fast sprays are let go with distance
 const BUDGET = 210_000; // sprays drawn near and in the middle, all trees together
@@ -366,7 +366,7 @@ export class Trees {
       }
       m.colorNode = vec4(mix(vec3(tone, leaf, k.x), n.mul(0.5).add(0.5), step(0.5, side)), 1);
       m.maskNode = mask;
-      const g = new THREE.InstancedBufferGeometry(), src = leafy ? cardGeometry(CARDS) : barkGeometry(LEVELS[1]);
+      const g = new THREE.InstancedBufferGeometry(), src = leafy ? cardGeometry(CARDS) : barkGeometry(LEVELS[2]);
       g.index = src.index;
       g.setAttribute('position', src.getAttribute('position'));
       g.setAttribute('uv', src.getAttribute('uv'));
@@ -482,7 +482,7 @@ export class Trees {
       return { mesh, ids, n: 0 };
     };
     const leaf = this.leafMaterial(sky, 1), bark = this.barkMaterial(sky, false), leafCast = this.leafMaterial(sky, CAST_SHARE), barkCast = this.barkMaterial(sky, true);
-    LEVELS.forEach((l, i) => this.levels.push(batch([cardGeometry(l.cards), barkGeometry(l)], [leaf, bark], Math.min(n, [600, 1500, 3000, 6000, 12000, 24000][i]))));
+    LEVELS.forEach((l, i) => this.levels.push(batch([cardGeometry(l.cards), barkGeometry(l)], [leaf, bark], Math.min(n, [600, 900, 1500, 3000, 6000, 12000, 24000][i]))));
     CASTS.forEach((l, i) => this.casts.push(batch([cardGeometry(l.cards), barkGeometry(l)], [leafCast, barkCast], Math.min(n, [3000, 30000][i]), NEAR_CAST)));
     const card = this.farMaterial(sky);
     this.far = batch([squareGeometry()], [card], n);
@@ -539,7 +539,7 @@ export class Trees {
       if (L > lim + step_) continue;
       const w = wants(all, f[i * 3 + 1], Math.max(0.1, L - step_), full) * 1.07;
       if (how[j] > 0) put(this.levels, LEVELS, Math.min(all, w), i);
-      if (L < lim * 0.95) put(this.casts, CASTS, Math.min(all, w * CAST_SHARE), i);
+      if (L < lim * 0.95 && (how[j] > 0 || L < 15 + 3.5 * d[i * 12 + 3])) put(this.casts, CASTS, Math.min(all, w * CAST_SHARE), i);
     }
     this.far.n = m;
     this.farther.n = m2;
@@ -599,7 +599,7 @@ function part(t: Records, most: number): Records {
   let whole = 4000, each = STAND * 1.35;
   const inGroves = (i: number) => groves(SPECIES[t.kind[i]]) && many[i] > STAND * 0.45 && reach(i) > 700;
   const share = (i: number) => (inGroves(i) ? Math.max(1, Math.min(6, Math.round(many[i] / each))) : Math.max(1, Math.round(Math.min(many[i], 14) * Math.min(1, whole / Math.max(1, reach(i))))));
-  for (let k = 0; k < 14; k++) { sum = 0; for (let i = 0; i < t.n; i++) sum += share(i); if (sum <= most) break; whole *= 0.75; each = Math.min(STAND * 2.6, each * 1.1); }
+  for (let k = 0; ; k++) { sum = 0; for (let i = 0; i < t.n; i++) sum += share(i); if (sum <= most || k > 14) break; whole *= 0.75; each = Math.min(STAND * 2.6, each * 1.1); }
   const head = new Int32Array(BINS).fill(-1), next = new Int32Array(t.n), out = blank(sum), r = mulberry(21);
   for (let i = 0; i < t.n; i++) { const b = bin(t.xyz[i * 3], t.xyz[i * 3 + 2], S); next[i] = head[b]; head[b] = i; }
   let o = 0;

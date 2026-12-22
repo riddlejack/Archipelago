@@ -434,7 +434,7 @@ def _trees(w: World):
     out = []  # x, z, height, crown, kind
 
     # ground that running water feeds: not far from it, less so for a stream than a river, and not far above it
-    wets = []
+    wets, shore = [], None  # shore: the low ground of the near ring that high water reaches, where willow scrub stands
     for r, g in enumerate((g0, g1)):
         for kind, reach in (("river", 260), ("stream", 45)):
             shp = [(f.geom.buffer(g.cell * 0.7), 1) for f in w.data["near" if r == 0 else "mid"].get("water", []) if f.props.get("subtype") == kind and f.geom.geom_type != "Point"]
@@ -442,16 +442,13 @@ def _trees(w: World):
             if wet.any():
                 d, (ri, ci) = ndimage.distance_transform_edt(~wet, return_indices=True)
                 over = ndimage.gaussian_filter(w.ground[r], 1.5) - w.data["water_level"][r][ri, ci]
+                if r == 0:
+                    shore = np.maximum(0 if shore is None else shore, np.clip(1.6 - d * g.cell / reach, 0, 1) * np.clip(2.6 - over, 0, 1))
                 wets.append((g, (np.clip(1.6 - d * g.cell / reach, 0, 1) * np.clip(1.6 - over / 5, 0, 1)).astype(np.float32)))
     houses = ndimage.gaussian_filter(built[1].astype(np.float32), 5)
 
     def watered(T):
         return np.max([q.sample(a, T[:, 0], T[:, 1], 0) for q, a in wets], 0) if wets else np.zeros(len(T))
-
-    def watered_at(g):
-        """The same, for every cell of a grid."""
-        x, z = g.centres()
-        return watered(np.column_stack([x.ravel(), z.ravel()])).reshape(x.shape)
 
     def kinds(T, sat, g, seen):
         dark = None if sat is None else np.clip(1.5 - np.stack([g.sample(sat[..., b], T[:, 0], T[:, 1]) for b in range(3)], -1).sum(-1) / 0.16, 0, 1)
@@ -481,8 +478,9 @@ def _trees(w: World):
                 more = trees.gaps(T, g, over, (over > 2.6) & ~built[r], rng)
                 if len(more):
                     T, k = np.vstack([T, more]), np.concatenate([k, kinds(more, w.data["sats"][r], g, 1)])
-                low = trees.scrub(g, np.where(built[r], 0, h), s.veg, watered_at(g), rng)
-                T, k = np.vstack([T, low]), np.concatenate([k, np.full(len(low), trees.WILLOW)])
+                if shore is not None:
+                    low = trees.scrub(g, np.where(built[r], 0, h), s.veg, shore, rng)
+                    T, k = np.vstack([T, low]), np.concatenate([k, np.full(len(low), trees.WILLOW)])
             out.append(np.column_stack([T, k]))
     if measured:
         w.note("trees", "surveyed", "USGS LiDAR", f"{measured:,} with their own place, height and crown; species is inferred")

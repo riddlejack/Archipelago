@@ -200,19 +200,19 @@ def cover(T: np.ndarray, grid: Grid, full: float = .85) -> np.ndarray:
 
 def gaps(T: np.ndarray, grid: Grid, height: np.ndarray, mask: np.ndarray, rng) -> np.ndarray:
     """Trees for the measured canopy that no drawn crown covers yet, so a closed wood stays closed: one in the middle of each
-    bare patch, as tall as the canopy is there and as broad as the patch, until little is left. Rows of x, z, height, radius."""
+    bare patch, as tall as the canopy is there and as broad as the patch, until only slivers are left. Rows of x, z, height, radius."""
     new = []
     have = cover(T, grid)
-    for _ in range(4):
+    for least in (1.7, 1.2, .9):
         left = mask & ~have
         d = ndimage.distance_transform_edt(left) * grid.cell + rng.random(left.shape) * .05
-        r, c = np.nonzero(left & (d >= ndimage.maximum_filter(d, max(3, int(3.4 / grid.cell) | 1))))
+        r, c = np.nonzero(left & (d >= least) & (d >= ndimage.maximum_filter(d, max(3, int(3.4 / grid.cell) | 1))))
         if len(r) < 8:
             break
         h = height[r, c] * rng.uniform(.88, 1.03, len(r))
         x = (c + rng.random(len(c))) * grid.cell - grid.half + grid.cx
         z = (r + rng.random(len(r))) * grid.cell - grid.half + grid.cz
-        more = np.column_stack([x, z, h, np.clip(d[r, c] * 1.5, .11 * h, .20 * h + .5)]).astype(np.float32)
+        more = np.column_stack([x, z, h, np.clip(d[r, c] * 1.45, .11 * h, .20 * h + .6)]).astype(np.float32)
         new.append(more)
         have |= cover(more, grid)
     return np.vstack(new) if new else np.zeros((0, 4), np.float32)
