@@ -60,7 +60,10 @@ def _marks(w: World, n: int = 4096) -> np.ndarray:
     F = 16  # sub-pixel bits for cv2
     us = w.place.get("cc") in ("US", "CA")
 
-    def draw(img, line, width, dash=None):
+    def draw(img, line, width, dash=None, aside=0.0):
+        """A stripe along `line`, moved `aside` metres to its left. A road cut by junctions comes in several pieces."""
+        if aside:
+            line = shapely.unary_union([ln.offset_curve(aside) for ln in getattr(line, "geoms", [line]) if ln.geom_type == "LineString" and ln.length > 0.5])
         if line.is_empty:
             return
         pieces = []
@@ -93,13 +96,13 @@ def _marks(w: World, n: int = 4096) -> np.ndarray:
         big = s.props["class"] in ("primary", "secondary", "trunk", "motorway", "tertiary")
         if big or wd > 8.5:
             if us and big:
-                draw(yellow, line.offset_curve(0.12), 0.12)
-                draw(yellow, line.offset_curve(-0.12), 0.12)
+                draw(yellow, line, 0.12, aside=0.12)
+                draw(yellow, line, 0.12, aside=-0.12)
             else:
                 draw(yellow if us else white, line, 0.13, (3, 6))
         if wd >= 11:
             for o in (-wd / 4, wd / 4):
-                draw(white, line.offset_curve(o), 0.12, (3, 9))
+                draw(white, line, 0.12, (3, 9), o)
     # crossings: bars along the road's direction, laid across its width
     if main:
         tree = shapely.STRtree([s.geom for s in main])
