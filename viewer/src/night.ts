@@ -63,11 +63,23 @@ export class Night {
     this.stars.frustumCulled = false;
     this.stars.renderOrder = -999;
 
+    this.like();
+  }
+
+  /** As much aurora as a night photo shows, or without one as much as the night's own unrest brings here. */
+  like(glow?: number): void {
+    const { doc } = this;
     // the oval lies nearer the equator the more the field is disturbed; where nobody measured it, a quiet ordinary night
     const { lat, lon } = doc.anchor, g = magnetic(lat, lon), kp = doc.kp ?? 2.3, middle = 68 - 1.6 * kp;
     this.pole.value.set(Math.sin(g.toPole), -Math.cos(g.toPole));
     this.arc.value.set((middle - g.lat) * 111, Math.min(1, 0.25 + 0.14 * kp), 1 / (2 * Math.tan(g.lat * R)));
     this.aurora.value = 1 - THREE.MathUtils.smoothstep(Math.abs(middle - g.lat), 3.5, 7);
+    if (glow !== undefined) {
+      if (this.aurora.value < 0.9) this.arc.value.x = 0;
+      this.arc.value.y = 0.3 + 0.7 * glow;
+      this.aurora.value = Math.min(1, glow * 4);
+    }
+    this.drawn = false;
   }
 
   async load(src: Source): Promise<void> {

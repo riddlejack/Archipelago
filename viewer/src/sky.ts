@@ -119,11 +119,11 @@ export class Sky {
 
   /** How much cloud there is: by the photo's own sky, or the weather of the hour, or a fair day. */
   private amount(d: PhotoDoc | null): void {
-    const w = this.doc.weather, s = d?.sky;
-    this.cover.value = Math.min(1, s ? s.cover : w ? Math.max(w.cloud_cover_low ?? 0, (w.cloud_cover_mid ?? 0) * 0.8) / 100 : 0.28);
+    const w = this.doc.weather, s = d?.sky?.cover === undefined ? null : d.sky;
+    this.cover.value = Math.min(1, s ? s.cover! : w ? Math.max(w.cloud_cover_low ?? 0, (w.cloud_cover_mid ?? 0) * 0.8) / 100 : 0.28);
     const rh = w?.relative_humidity_2m ?? 55;
     this.haze = s?.air ? Atmosphere.hazeFor(s.air, Math.max(0, this.doc.anchor.elevation)) : 1.6 + Math.max(0, rh - 40) ** 1.6 / 90 + (w?.precipitation ? 12 : 0);
-    this.high.value = s ? s.high : w ? (w.cloud_cover_high ?? 0) / 100 : 0.25;
+    this.high.value = s ? s.high ?? 0 : w ? (w.cloud_cover_high ?? 0) / 100 : 0.25;
   }
 
   /** Bring back the sky a photo was taken under. */
@@ -131,6 +131,7 @@ export class Sky {
     if (this.under === d) return;
     this.under = d;
     this.amount(d);
+    this.dark.like(d?.sky?.glow);
     await this.low.like(d, src, dirOf(sun.alt, sun.az));
   }
 
@@ -242,7 +243,9 @@ export class Sky {
 
     const night = THREE.MathUtils.smoothstep(-d.y, 0.03, 0.2);
     this.night.value = night;
-    this.dark.set(night, (1 - 0.8 * moon.lit * THREE.MathUtils.smoothstep(md.y, -0.02, 0.3)) * (1 - 0.8 * this.townGlow.value));
+    // moon and stars are outshone until the last of the twilight goes
+    const late = THREE.MathUtils.smoothstep(-d.y, 0.09, 0.24);
+    this.dark.set(late, (1 - 0.8 * moon.lit * THREE.MathUtils.smoothstep(md.y, -0.02, 0.3)) * (1 - 0.8 * this.townGlow.value));
     const green = this.dark.cast * 0.0022;
     this.darkness.value = THREE.MathUtils.smoothstep(-d.y, -0.09, 0.07);
     const L = Math.max(...T);
@@ -254,16 +257,17 @@ export class Sky {
     } else {
       this.sun.position.copy(md.y > 0.03 ? md : new THREE.Vector3(0.2, 1, 0.1).normalize());
       this.sun.color.setRGB(0.72, 0.82, 1);
-      this.sun.intensity = md.y > 0.03 ? 0.05 * moon.lit * night : 0;
-      this.key.value.set(0.036, 0.041, 0.05).multiplyScalar(moon.lit * night);
+      this.sun.intensity = md.y > 0.03 ? 0.05 * moon.lit * late : 0;
+      this.key.value.set(0.036, 0.041, 0.05).multiplyScalar(moon.lit * late);
     }
     // the clouds keep the sun a little longer than the ground does
     const up = air.transmittance(6362e3 + Math.max(0, this.doc.anchor.elevation), Math.max(d.y, -0.022), [0, 0, 0]), still = THREE.MathUtils.smoothstep(d.y, -0.034, -0.016);
     // the last light has also come through and off a great deal of other air, so it is never as red as one straight ray
     const pale = (up[0] + up[1] + up[2]) / 3, wash = 0.28 * (1 - THREE.MathUtils.smoothstep(d.y, -0.02, 0.06));
     if (still > 0) this.aloft.value.set(up[0], up[1], up[2]).lerp(new THREE.Vector3(pale, pale, pale), wash).multiplyScalar(SUN * still);
-    else this.aloft.value.set(0.036, 0.041, 0.05).multiplyScalar(moon.lit * night * THREE.MathUtils.smoothstep(md.y, -0.02, 0.08));
+    else this.aloft.value.set(0.02, 0.023, 0.028).multiplyScalar(moon.lit * late * THREE.MathUtils.smoothstep(md.y, -0.02, 0.08));
     this.low.sun.copy(still > 0 ? d : md);
+    this.low.day.copy(d);
     this.aloftDir.value.copy(this.low.sun);
     // the eye opens as the light goes, though not all the way: dusk should look like dusk
     let sky = 0;
