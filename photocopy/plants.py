@@ -29,7 +29,7 @@ SWARD = {
     MOWN:   (.085, 1.0, 11.0, .05, .80, .00, .06, 0),
 }
 
-DARK, OLIVE, SILVER, GREEN = (.038, .058, .019), (.058, .068, .024), (.074, .080, .044), (.045, .080, .020)
+DARK, OLIVE, SILVER, GREEN = (.038, .058, .019), (.058, .068, .024), (.165, .176, .108), (.045, .080, .020)
 
 
 def bush(form, leaf, h, per, wide=1.0, bloom=None, wet=None, slope=46):
@@ -60,7 +60,7 @@ BLOOMS = {
 WILLOW = bush("shrub", (.046, .072, .024), (.7, 1.9), {GRASS: .05, SCRUB: .05, GRAVEL: .012}, wet=(.8, 16))
 FERN = bush("fern", GREEN, (.35, .75), {FOREST: .30}, 1.0)
 BUSHES = {
-    "steppe": [bush("sage", SILVER, (.45, 1.15), {SCRUB: .26, GRASS: .03, SOIL: .07, ROCK: .02}, 1.05), WILLOW,
+    "steppe": [bush("sage", SILVER, (.35, 1.40), {SCRUB: .24, GRASS: .022, SOIL: .06, ROCK: .02}, 1.0), WILLOW,
                bush("cushion", (.095, .088, .046), (.22, .42), {SCRUB: .10, SOIL: .06, GRASS: .012})],
     "mediterranean": [bush("shrub", DARK, (.6, 1.6), {SCRUB: .13, ROCK: .04, FOREST: .05, SOIL: .02}), bush("cushion", (.075, .086, .046), (.30, .75), {SCRUB: .26, ROCK: .08, SOIL: .03, GRASS: .01})],
     "heath": [bush("cushion", (.048, .050, .022), (.20, .45), {SCRUB: 1.0, ROCK: .10, GRASS: .015}, 1.3), bush("shrub", (.030, .056, .014), (.7, 1.5), {SCRUB: .05, FOREST: .03}), FERN],
@@ -194,7 +194,7 @@ def grow(w) -> None:
     p["scanned"] = bool((w.data.get("scans") or [None])[0] is not None)
     if n:
         w.note("bushes", "surveyed", "USGS LiDAR", f"{n:,} low bushes stand where the laser met them, as tall as it measured; their species is invented")
-    w.note("grass, flowers and stones", "invented", "", f"every blade, bloom and pebble: a {p['kind']} mix for this latitude, height, land cover and month, in the ground's measured colour")
+    w.note("grass, flowers and stones", "invented", "", f"every blade, bloom, pebble, fallen twig and drift log: a {p['kind']} mix for this latitude, height, land cover and month, in the ground's measured colour")
 
 
 def pack(w, out) -> dict:

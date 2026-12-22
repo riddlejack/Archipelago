@@ -7,7 +7,7 @@ import {
 } from './nodes';
 import type { PlantsDoc } from './load';
 import { mulberry, noiseTexture } from './noise';
-import { BED, FOREST, GRAVEL, GRASS, MOWN, PlantGround, ROCK, SAND, SCRUB, SOIL } from './plant-ground';
+import { BED, FOREST, GRAVEL, MOWN, PlantGround, ROCK, SAND, SCRUB, SOIL } from './plant-ground';
 import type { Sky } from './sky';
 import { Turf } from './plant-turf';
 import { sampleLayer, type Layers } from './terrain';
@@ -16,17 +16,19 @@ import { sampleLayer, type Layers } from './terrain';
 type N = any;
 
 /** tile metres, things a square metre, rows of a blade, [in, in, out, out] metres from the eye, how far a blade turns to face it */
-interface Ring { size: number; per: number; rows: number[]; band: [number, number, number, number]; face: number; stone?: boolean }
+interface Ring { size: number; per: number; rows: number[]; band: [number, number, number, number]; face: number; stone?: boolean; thin?: boolean }
 const FULL = 1100; // blades a square metre where the sward is whole
 const GRASSES: Ring[] = [
-  { size: 2, per: FULL, rows: [0, 0.42, 0.8, 1], band: [-2, -1, 3, 6.2], face: 0.3 },
-  { size: 4, per: 132, rows: [0, 0.55, 1], band: [3, 6.2, 16, 27], face: 0.8 },
-  { size: 16, per: 20, rows: [0, 1], band: [16, 27, 75, 120], face: 1 },
+  { size: 1, per: FULL, rows: [0, 0.42, 0.8, 1], band: [-2, -1, 2.6, 5.2], face: 0.3 },
+  { size: 4, per: 132, rows: [0, 0.55, 1], band: [2.6, 5.2, 16, 27], face: 0.8 },
+  { size: 16, per: 20, rows: [0, 1], band: [16, 27, 70, 105], face: 1 },
+  { size: 32, per: 1.5, rows: [0, 1], band: [70, 105, 260, 400], face: 1 }, // no longer blades: whole tufts, each a pixel or two
 ];
 const STONES: Ring[] = [
-  { size: 2, per: 15, rows: [], band: [-2, -1, 9, 14], face: 0, stone: true },
-  { size: 8, per: 0.5, rows: [], band: [-2, -1, 45, 65], face: 0, stone: true },
+  { size: 2, per: 15, rows: [], band: [-2, -1, 5, 8], face: 0, stone: true },
+  { size: 8, per: 4, rows: [], band: [5, 8, 40, 62], face: 0, stone: true },
 ];
+const LIGHT = 0.42; // tiles where nothing is fuller than this draw only the first half of their blades
 const ROWS = 17, MIN_PX = 1.15;
 
 export interface Shared { eye: N; px: N; gust: (xz: N) => N; ground: PlantGround; sky: Sky; table: THREE.DataTexture }
@@ -34,7 +36,7 @@ export interface Shared { eye: N; px: N; gust: (xz: N) => N; ground: PlantGround
 /** The builder's swards as a texture: height, fullness, width, tussocks; bend, seed, dry, rows; its own green, stones. */
 export function swardTable(d: PlantsDoc): THREE.DataTexture {
   const t = new Float32Array(ROWS * 3 * 4), own: Record<number, number> = { [SOIL]: 0.5, [FOREST]: 0.6, [SAND]: 0.6, [ROCK]: 0.5, [GRAVEL]: 0.6, [SCRUB]: 0.25, [MOWN]: 0.55, 13: 0.55 };
-  const stones: Record<number, number> = { [GRAVEL]: 1, [BED]: 1, [ROCK]: 0.35, [SOIL]: 0.12, [SCRUB]: 0.06, [SAND]: 0.02, [GRASS]: 0.012, [FOREST]: 0.02 };
+  const stones: Record<number, number> = { [GRAVEL]: 1, [BED]: 1, [ROCK]: 0.35, [SOIL]: 0.20, [SCRUB]: 0.10, [SAND]: 0.02, [FOREST]: 0.02 };
   d.sward.forEach((s, i) => {
     t.set([s[0], s[1], s[2] / 1000, s[3]], i * 4);
     t.set([s[4], s[5], s[6], s[7]], (ROWS + i) * 4);
@@ -73,9 +75,10 @@ class Tiles {
   private readonly order: Int16Array;
   count = 0;
 
-  constructor(readonly ring: Ring, readonly any: Uint8Array, readonly side: number, mat: THREE.Material, shape: THREE.BufferGeometry) {
+  constructor(readonly ring: Ring, readonly any: Uint8Array, readonly side: number, mat: THREE.Material, shape: THREE.BufferGeometry, readonly want = 0) {
     for (const k of Object.keys(shape.attributes)) this.geo.setAttribute(k, shape.getAttribute(k));
-    this.geo.index = shape.index;
+    // the blades come in the order they are dropped in, so the first half is a thinner sward
+    this.geo.index = want === 1 ? new THREE.BufferAttribute(shape.index!.array.slice(0, Math.floor(shape.index!.count / 6) * 3), 1) : shape.index;
     const R = Math.ceil(ring.band[3] / ring.size) + 1, o: [number, number, number][] = [];
     for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) {
       const d = Math.hypot(Math.max(0, Math.abs(i) - 1), Math.max(0, Math.abs(j) - 1)) * ring.size;
@@ -100,7 +103,7 @@ class Tiles {
     let n = 0;
     for (let q = 0; q < this.order.length; q += 2) {
       const i = ci + this.order[q], j = cj + this.order[q + 1];
-      if (i < 0 || j < 0 || i >= this.side || j >= this.side || !this.any[j * this.side + i]) continue;
+      if (i < 0 || j < 0 || i >= this.side || j >= this.side || !this.any[j * this.side + i] || (this.want && this.any[j * this.side + i] !== this.want)) continue;
       const x = g.x0 + i * s, z = g.z0 + j * s, cx = x + s / 2, cz = z + s / 2, y = g.height(cx, cz);
       const d = Math.hypot(cx - e.x, y - e.y, cz - e.z), r = s * 0.95 + 0.4;
       if (d - r > far || d + r < near) continue;
@@ -173,9 +176,17 @@ export function stone(detail: number, r: () => number, rough = 0.16, flat = 0.62
   return { p: g.getAttribute('position').array as Float32Array, n: g.getAttribute('normal').array as Float32Array, idx };
 }
 
+/** The same from afar: the top of a stone in eight faces. */
+function lump(r: () => number): { p: Float32Array; n: Float32Array; idx: number[] } {
+  const p: number[] = [0, 0.6, 0], sx = 0.8 + r() * 0.4, idx: number[] = [], K = 5;
+  for (let i = 0; i < K; i++) { const a = (i / K) * 6.283 + r() * 0.5, q = 0.85 + r() * 0.25; p.push(Math.cos(a) * q * sx, -0.12 - r() * 0.1, (Math.sin(a) * q) / sx); idx.push(0, 1 + ((i + 1) % K), 1 + i); }
+  const n = p.map((v, i) => (i % 3 === 1 ? (i === 1 ? 1 : 0.45) : i < 3 ? 0 : v * 0.9));
+  return { p: Float32Array.from(p), n: Float32Array.from(n), idx };
+}
+
 function pebbles(ring: Ring): THREE.BufferGeometry {
-  const n = Math.round(ring.per * ring.size ** 2), r = mulberry(ring.size * 3 + 5), at = scatter(n, r), detail = ring.size > 4 ? 1 : 0;
-  const kinds = Array.from({ length: 5 }, () => stone(detail, r)), vs = kinds[0].p.length / 3;
+  const n = Math.round(ring.per * ring.size ** 2), r = mulberry(ring.size * 3 + 5), at = scatter(n, r), far = ring.size > 4;
+  const kinds = Array.from({ length: 5 }, () => (far ? lump(r) : stone(1, r, 0.10))), vs = kinds[0].p.length / 3;
   const p = new Float32Array(n * vs * 3), b = new Float32Array(n * vs * 3), nn = new Float32Array(n * vs * 3), q = new Float32Array(n * vs * 4), idx: number[] = [];
   for (let i = 0; i < n; i++) {
     const h = [r(), r(), r(), r()], k = kinds[i % kinds.length], o = i * vs;
@@ -202,6 +213,7 @@ const share = (ring: Ring, d: N): N => smoothstep(ring.band[0], ring.band[1], d)
 function grassMaterial(ring: Ring, S: Shared): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }), { ground, sky } = S;
   const vCol = varyingProperty('vec3', 'vBladeCol') as N, vNor = varyingProperty('vec3', 'vBladeNor') as N, vUp = varyingProperty('vec3', 'vBladeUp') as N, vT = varyingProperty('vec4', 'vBladeT') as N;
+  const tufts = ring.size > 16;
   m.positionNode = Fn(() => {
     const { xz, r, rank } = placed(ring), blade = attribute('blade', 'vec2') as N, t = blade.x, across = blade.y;
     // the class is asked a step to one side, so that one kind of ground frays into the next
@@ -221,22 +233,23 @@ function grassMaterial(ring: Ring, S: Shared): THREE.MeshStandardNodeMaterial {
 
     const g = ground.groundNode(root2), root = vec3(root2.x, g.y.sub(0.015), root2.y).toVar(), up = g.up.toVar();
     const to = S.eye.sub(root), dist = max(length(to), 0.2).toVar();
+    if (tufts) root.y.addAssign(dist.mul(0.0007)); // far ground is drawn that much off its true height
 
     // how much of the sward stands here
     const patchy = mix(float(0.35), float(1.45), n1.r).mul(mix(float(0.55), float(1.3), n2.g));
     const even = smoothstep(0.3, 0.05, A.x);
     const full = A.y.mul(mix(patchy, float(1), even)).mul(lush.mul(0.5).add(1)).toVar();
-    const tuft = step(h.z, full).mul(mix(float(0.55), float(1.1), h.x));
+    const tuft = step(h.z, full).mul(mix(float(0.55), float(1.1), h.x)).mul(mix(float(0.45), float(1), smoothstep(LIGHT - 0.02, LIGHT + 0.1, A.y)));
     const dens = mix(full, tuft, smoothstep(0.35, 0.75, A.w)).mul(site.free).mul(smoothstep(0.35, 0.62, up.y)).mul(step(0.05, site.water)).toVar();
 
     const seed = step(r.w, B.y.mul(mix(float(0.4), float(1.8), n2.r))).toVar();
-    const wide = A.z.mul((FULL / ring.per) ** 0.62).mul(mix(float(0.7), float(1.3), r.z)).mul(mix(float(1), float(0.62), seed)).min(dist.div(S.px).mul(3.5).add(A.z.mul(1.3))).toVar();
+    const wide = A.z.mul((FULL / ring.per) ** (tufts ? 0.74 : 0.62)).mul(mix(float(0.7), float(1.3), r.z)).mul(mix(float(1), float(0.62), seed)).min(dist.div(S.px).mul(3.5).add(A.z.mul(1.3))).toVar();
     const widen = max(1, float(MIN_PX).div(max(wide.mul(S.px).div(dist), 0.02))).toVar();
     // short grass further off is the mat's business (plant-turf.ts)
     const keep = dens.mul(share(ring, dist)).div(widen).mul(oneMinus(step(A.x, 0.13).mul(smoothstep(7, 16, dist))));
     const shown = clamp(keep.sub(rank).div(0.08), 0, 1).toVar();
 
-    const tall = A.x.mul(mix(mix(float(0.6), float(0.32), A.w), float(1.25), mix(r.x, r.x.mul(h.x.mul(0.6).add(0.55)), A.w))).mul(mix(mix(float(0.65), float(1.35), n1.g), float(1), even)).mul(lush.mul(0.45).add(1)).mul(seed.mul(0.45).add(1)).mul(shown.sqrt()).toVar();
+    const tall = A.x.mul(mix(mix(float(0.6), float(0.32), A.w), float(1.25), mix(r.x, r.x.mul(h.x.mul(0.6).add(0.55)), A.w))).mul(mix(mix(float(0.65), float(1.35), n1.g), float(1), even)).mul(lush.mul(0.45).add(1)).mul(seed.mul(0.45).add(1)).mul(shown.sqrt()).mul(tufts ? 1.45 : 1).toVar();
 
     // its lie, and the wind's
     const turn = r.y.mul(6.2832), any = vec2(cos(turn), sin(turn)), outDir = normalize(out.add(any.mul(0.03)));
@@ -266,7 +279,7 @@ function grassMaterial(ring: Ring, S: Shared): THREE.MeshStandardNodeMaterial {
     const col = mix(vivid, straw, max(isDry, seed.mul(step(0.7, t)).mul(0.8))).mul(tone);
     const dark = mix(float(0.42), float(1.5), t.pow(0.75));
     // far blades melt into the ground's own brightness
-    vCol.assign(col.mul(mix(dark, dark.mul(0.35).add(0.68), smoothstep(12, 70, dist))));
+    vCol.assign(col.mul(tufts ? mix(float(0.55), float(1.5), t) : mix(dark, dark.mul(0.45).add(0.58), smoothstep(12, 70, dist))));
     vNor.assign(normalize(cross(side, tan).add(side.mul(across.mul(0.55)))));
     vUp.assign(up);
     vT.assign(vec4(t, smoothstep(10, 60, dist), isDry, across.mul(smoothstep(0.005, 0.009, A.z)).mul(smoothstep(9, 4, dist))));
@@ -284,11 +297,11 @@ function grassMaterial(ring: Ring, S: Shared): THREE.MeshStandardNodeMaterial {
 }
 
 /** Rock's own close-up pattern on a tinted stone. */
-export function stoneSkin(m: THREE.MeshStandardNodeMaterial, L: Layers, col: N, nor: N, wet: N): void {
+export function stoneSkin(m: THREE.MeshStandardNodeMaterial, L: Layers, col: N, nor: N, wet: N, grain = 1): void {
   const p = positionWorld, a = sampleLayer(L, p.xz.add(p.y.mul(vec2(0.8, 0.6))).div(1.7), int(ROCK)), own = property('vec3', 'stoneN');
   m.colorNode = Fn(() => {
-    own.assign(normalize(normalize(nor).add(vec3(a.relief.x, 0, a.relief.y).mul(0.4))));
-    return vec4(col.mul(mix(vec3(1), a.tint, 0.7)).mul(mix(float(1), float(0.5), wet)), 1);
+    own.assign(normalize(normalize(nor).add(vec3(a.relief.x, 0, a.relief.y).mul(0.4 * grain))));
+    return vec4(col.mul(mix(vec3(1), a.tint, 0.7 * grain)).mul(mix(float(1), float(0.5), wet)), 1);
   })();
   m.normalNode = transformNormalToView(own);
   m.roughnessNode = mix(float(0.88), float(0.32), wet);
@@ -303,18 +316,22 @@ function pebbleMaterial(ring: Ring, S: Shared, L: Layers): THREE.MeshStandardNod
     const site = ground.siteNode(xz), g = ground.groundNode(xz), dist = length(S.eye.sub(vec3(xz.x, g.y, xz.y)));
     const n1 = texture(noiseTexture(), xz.div(11)).level(0).toVar();
     // on a river's bed they show along its margin; in deep water they are the bed's own business
-    const dens = textureLoad(S.table, ivec2(row, int(2)), int(0)).y.mul(smoothstep(0.25, 0.75, n1.g).mul(1.3).add(0.12)).mul(smoothstep(-9, -5, site.water)).mul(site.free).mul(smoothstep(0.5, 0.75, g.up.y));
-    const small = big ? mix(float(0.05), float(0.17), r.z.pow(4)) : mix(float(0.010), float(0.045), r.z.pow(3));
+    const shore = smoothstep(26, 1, site.water).toVar(), n2 = texture(noiseTexture(), xz.div(3.7).add(0.3)).level(0).toVar();
+    // thick where the water sorts them, in drifts and streaks further up
+    const dens = textureLoad(S.table, ivec2(row, int(2)), int(0)).y.mul(mix(smoothstep(0.42, 0.72, n1.g).mul(smoothstep(0.3, 0.6, n2.r)).mul(0.75).add(0.06), smoothstep(0.15, 0.5, n2.r).mul(0.7).add(0.4), shore)).mul(smoothstep(-9, -5, site.water)).mul(site.free).mul(smoothstep(0.5, 0.75, g.up.y));
+    const small = big ? mix(float(0.045), float(0.17), r.z.pow(4)) : mix(float(0.016), float(0.115), r.z.pow(3.2));
     const shown = clamp(dens.mul(share(ring, dist)).sub(rank).div(0.06), 0, 1), size = small.mul(shown).toVar();
     const a = r.w.mul(6.2832), c = cos(a), s = sin(a), v = attribute('blade', 'vec3') as N, n = attribute('normal', 'vec3') as N;
     const spin = (q: N) => vec3(q.x.mul(c).sub(q.z.mul(s)), q.y, q.x.mul(s).add(q.z.mul(c)));
-    const hue = mix(vec3(1.10, 0.98, 0.86), vec3(0.88, 0.98, 1.08), r.y);
-    vCol.assign(mix(ground.colourNode(xz), vec3(0.255, 0.235, 0.200), 0.6).mul(hue).mul(mix(float(0.6), float(1.4), r.x)).mul(clamp(v.y.mul(0.6).add(0.75), 0.35, 1)));
+    // greys for the most part, some tan, a few rusty, a few all but black or white
+    const h1 = fract(r.y.mul(17.3)), hue = mix(mix(vec3(0.97, 1.0, 1.02), vec3(1.14, 1.0, 0.80), smoothstep(0.55, 0.75, r.y)), vec3(1.28, 0.92, 0.72), step(0.93, r.y));
+    const tone = mix(float(0.62), float(1.25), r.x).mul(mix(float(1), float(0.5), step(0.90, h1))).mul(mix(float(1), float(1.7), step(h1, 0.05)));
+    vCol.assign(mix(ground.colourNode(xz), vec3(0.235, 0.222, 0.200), 0.6).mul(hue).mul(tone).mul(clamp(v.y.mul(0.6).add(0.75), 0.35, 1)));
     vNor.assign(normalize(spin(n).add(vec3(0, 0.6, 0)))); // light off the ground fills the shaded side of small things
     vWet.assign(vec2(smoothstep(0.5, -0.4, site.water), v.y));
-    return select(shown.lessThan(0.004), vec3(xz.x, g.y.sub(3), xz.y), vec3(xz.x, g.y, xz.y).add(spin(v).mul(size)).add(g.up.mul(size.mul(0.22))));
+    return select(shown.lessThan(0.004), vec3(xz.x, g.y.sub(3), xz.y), vec3(xz.x, g.y, xz.y).add(spin(v).mul(size)).add(g.up.mul(size.mul(mix(float(-0.12), float(0.30), fract(r.x.mul(7.7)))))));
   })();
-  stoneSkin(m, L, vCol, vNor, vWet.x);
+  stoneSkin(m, L, vCol, vNor, vWet.x, 0.3);
   m.aoNode = smoothstep(-0.5, 0.35, vWet.y).mul(0.7).add(0.3);
   return m;
 }
@@ -335,9 +352,9 @@ export class Sward {
       if (!a) {
         const n = Math.floor((g.half * 2) / size), k = Math.max(1, size / 4);
         any.set(key, (a = new Uint8Array(n * n)));
-        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) for (let q = 0; q <= size && !a[j * n + i]; q += k) for (let p = 0; p <= size; p += k) {
+        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) for (let q = 0; q <= size && !(stone && a[j * n + i]); q += k) for (let p = 0; p <= size; p += k) {
           const x = g.x0 + i * size + p, z = g.z0 + j * size + q, c = g.classAt(x, z);
-          if (c >= 0 && (stone ? table[(ROWS * 2 + c) * 4 + 1] > 0.05 && g.nearWater(x, z) > -10 : table[c * 4 + 1] > 0.004)) { a[j * n + i] = 1; break; }
+          if (c >= 0 && (stone ? table[(ROWS * 2 + c) * 4 + 1] > 0.05 && g.nearWater(x, z) > -10 : table[c * 4 + 1] > 0.004)) { a[j * n + i] = Math.max(a[j * n + i], stone || table[c * 4 + 1] <= LIGHT ? 1 : 2); if (stone) break; }
         }
       }
       return a;
@@ -346,9 +363,12 @@ export class Sward {
     this.turf = new Turf(S);
     this.group.add(this.turf.mesh);
     for (const r of [...GRASSES, ...STONES]) {
-      const a = has(r.size, !!r.stone), t = new Tiles(r, a, Math.sqrt(a.length), r.stone ? pebbleMaterial(r, S, layers) : grassMaterial(r, S), r.stone ? pebbles(r) : blades(r));
-      this.tiles.push(t);
-      this.group.add(t.mesh);
+      const a = has(r.size, !!r.stone), mat = r.stone ? pebbleMaterial(r, S, layers) : grassMaterial(r, S), shape = r.stone ? pebbles(r) : blades(r);
+      for (const want of !r.stone && r.size < 16 ? [2, 1] : [0]) {
+        const t = new Tiles(r, a, Math.sqrt(a.length), mat, shape, want);
+        this.tiles.push(t);
+        this.group.add(t.mesh);
+      }
     }
   }
 

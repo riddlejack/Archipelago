@@ -6,6 +6,9 @@ own colour divided out, because in a world the colour is measured from above and
 
   albedo.webp   rgb = colour relative to the layer's mean (0.5 grey = no change)
   relief.webp   r,g = normal x,y   b = roughness
+
+  python detail.py <folder of scans>     everything
+  python detail.py --stones              only the gravel, put into the sheets there are (no scans needed)
 """
 import sys
 from pathlib import Path
@@ -91,6 +94,64 @@ def blocks(rows, cols, gap, bond=0.5, seed=1, jitter=0.0):
     return np.clip(e / gap - 0.5, 0, 1), ident, e
 
 
+def stones(seed=8):
+    """River gravel: rounded stones of every size lying over one another in sand. The tile is 1.6 m, so 3 mm a pixel."""
+    r = np.random.default_rng(seed)
+    sand = noise(128, 2, .8, 40)
+    h = 1.2 * noise(4, 3, .5, 41) + .35 * sand
+    tone = np.array([1.06, 1.0, .88]) * (.86 + .10 * sand + .05 * noise(16, 3, .6, 42))[..., None]
+    hues = np.array([[1, 1, .97], [.97, 1, 1.01], [1.12, 1, .82], [1.2, .96, .78], [1.04, 1, .92]])
+    # (how many, least and most half-length in pixels): cobbles first, then what lies between and on them
+    for n, lo, hi, lift in ((16, 17, 25, 0), (230, 8, 16, 1), (900, 4.5, 9, 1), (2600, 2, 4.5, .6)):
+        for _ in range(n):
+            a = lo * (hi / lo) ** (r.random() ** 1.5)
+            b, t, cx, cy, sq = a * r.uniform(.58, .95), r.random() * np.pi, r.random() * N, r.random() * N, r.uniform(1.9, 2.7)
+            k = int(a * 1.25) + 2
+            y, x = np.mgrid[int(cy) - k:int(cy) + k + 1, int(cx) - k:int(cx) + k + 1]
+            dx, dy = x - cx, y - cy
+            u, v = (dx * np.cos(t) + dy * np.sin(t)) / a, (dy * np.cos(t) - dx * np.sin(t)) / b
+            w = np.arctan2(v, u)
+            rho = (np.abs(u) ** sq + np.abs(v) ** sq) ** (1 / sq) * (1 + .06 * np.sin(2 * w + r.random() * 6) + .05 * np.sin(3 * w + r.random() * 6))
+            at = np.ix_(y[:, 0] % N, x[0] % N)
+            dome = b * .62 * np.clip(1 - rho ** 2.6, 0, 1) ** .5 * (rho < 1)
+            # it lies on what is there, sunk by a third or more
+            top = np.median(h[at][rho < 1]) * lift * .55 + dome - b * r.uniform(.10, .34) + .06 * (u * r.normal() + v * r.normal()) * b
+            on = (rho < 1) & (top > h[at])
+            val = np.clip(r.normal(.98, .22), .5, 1.6)
+            c = hues[r.choice(5, p=[.38, .24, .2, .06, .12])] * val
+            band = 1 + .07 * np.sin((u * np.cos(w[0, 0]) + v) * r.uniform(3, 9) + r.random() * 6) * (r.random() < .35)
+            q = tone[at]
+            q[on] = (c * (band * (1 + .05 * sand[at]) * (.72 + .28 * np.sqrt(np.clip(1 - rho ** 4, 0, 1))))[..., None])[on]
+            tone[at] = q
+            h[at] = np.where(on, top, h[at])
+    hole = sum(ndimage.gaussian_filter(h, s, mode="wrap") - h for s in (2.5, 6)) / 2  # little light gets down between them
+    t = tone * np.clip(1.06 - .17 * np.clip(hole, 0, 5), .3, 1.1)[..., None]
+    nx, ny = normal(h, 1.0)
+    return t, nx, ny, np.clip(.80 + .04 * sand, 0, 1)
+
+
+def put(A, R, q, one):
+    t, nx, ny, ro = one
+    r, c = q // 6, q % 6
+    t = t / t.mean((0, 1), keepdims=True)
+    s = np.s_[r * N:(r + 1) * N, c * N:(c + 1) * N]
+    A[s] = np.clip(np.sqrt(np.clip(t, 0, 4) / 4) * 255, 0, 255)
+    R[s] = np.clip(np.stack([nx * .5 + .5, ny * .5 + .5, np.broadcast_to(ro, (N, N))], -1) * 255, 0, 255)
+
+
+def save(A, R):
+    OUT.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(A).save(OUT / "albedo.webp", quality=84, method=6)
+    Image.fromarray(R).save(OUT / "relief.webp", quality=86, method=6)
+    print([(f.name, f.stat().st_size) for f in OUT.iterdir()])
+
+
+if sys.argv[1] == "--stones":
+    A, R = (np.array(Image.open(OUT / f"{n}.webp").convert("RGB")) for n in ("albedo", "relief"))
+    put(A, R, 7, stones())
+    save(A, R)
+    sys.exit()
+
 L = []
 soil, leaves, grass = scan("brown_mud_leaves_01"), scan("brown_mud_leaves_01", 1.25), scan("leafy_grass", 1.1)
 L.append(soil)  # 0 soil
@@ -103,9 +164,7 @@ f = noise(64, 3, .6, 5)
 L.append(layer((1 + .10 * (i - .5) + .05 * f + .05 * noise(4, 4, .5, 6)) * (.55 + .45 * m), 1.2 * m + .08 * f, 1.4, .8))
 L.append(scan("sand_03"))  # 5 sand
 L.append(scan("cliff_side", 1.1))  # 6 rock
-d1, e1, v1 = cells(38, 8)  # 7 gravel
-h = np.sqrt(np.clip(1 - (d1 * 1.15) ** 2, 0, 1)) * np.clip(e1 * 4, 0, 1)
-L.append(layer((.55 + .6 * v1) * (.45 + .55 * h), h * 3, 2.2, .85))
+L.append(stones())  # 7 gravel
 rows = np.sin(X * 2 * np.pi * 10)  # 8 field: drilled rows
 f = noise(64, 3, .6, 9)
 L.append(layer(1 + .22 * rows + .16 * f, 1.5 * rows + .6 * f, 1.2, .95))
@@ -153,13 +212,6 @@ L.append(layer(1 + .05 * noise(4, 5, .6, 32) + .04 * noise(64, 3, .7, 33) - .10 
 
 A = np.zeros((4 * N, 6 * N, 3), np.uint8)
 R = np.zeros((4 * N, 6 * N, 3), np.uint8)
-for q, (t, nx, ny, ro) in enumerate(L):
-    r, c = q // 6, q % 6
-    t = t / t.mean((0, 1), keepdims=True)
-    s = np.s_[r * N:(r + 1) * N, c * N:(c + 1) * N]
-    A[s] = np.clip(np.sqrt(np.clip(t, 0, 4) / 4) * 255, 0, 255)
-    R[s] = np.clip(np.stack([nx * .5 + .5, ny * .5 + .5, ro], -1) * 255, 0, 255)
-OUT.mkdir(parents=True, exist_ok=True)
-Image.fromarray(A).save(OUT / "albedo.webp", quality=84, method=6)
-Image.fromarray(R).save(OUT / "relief.webp", quality=86, method=6)
-print(len(L), [f.stat().st_size for f in OUT.iterdir()])
+for q, one in enumerate(L):
+    put(A, R, q, one)
+save(A, R)
