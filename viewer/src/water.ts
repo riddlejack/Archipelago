@@ -80,6 +80,47 @@ export class Water {
     };
   }
 
+  /** tops of rivers and lakes near by, in squares of 16 m: x, y, z */
+  private tops: Map<number, number[]> | null = null;
+  private mesh: Float32Array | null = null;
+  /** How high still water stands in the near ring at a spot known to be wet; null where nobody knows. */
+  top(x: number, z: number): number | null {
+    const sea = (this.doc.water as WaterDoc | undefined)?.sea, cell = (v: number) => Math.floor(v / 16) + 4096;
+    if (!this.tops) {
+      this.tops = new Map();
+      const P = this.mesh, r = this.doc.rings[0];
+      if (P) for (let i = 0; i < P.length; i += 3) if (Math.abs(P[i] - r.cx) < r.half && Math.abs(P[i + 2] - r.cz) < r.half) { const k = cell(P[i]) * 8192 + cell(P[i + 2]), l = this.tops.get(k); if (l) l.push(P[i], P[i + 1], P[i + 2]); else this.tops.set(k, [P[i], P[i + 1], P[i + 2]]); }
+    }
+    let best = 24 * 24, y: number | null = null;
+    for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) {
+      const l = this.tops.get((cell(x) + i) * 8192 + cell(z) + j);
+      if (l) for (let k = 0; k < l.length; k += 3) { const d = (l[k] - x) ** 2 + (l[k + 2] - z) ** 2; if (d < best) { best = d; y = l[k + 1]; } }
+    }
+    return y ?? (sea ? sea.level - (x * x + z * z) * FALL : null);
+  }
+  /** A half-float picture read between its pixels; `u` and `v` run 0 to 1. */
+  private static read(t: THREE.DataTexture, u: number, v: number, c: number): number {
+    const n = t.image.width as number, d = t.image.data as unknown as Uint16Array, H = THREE.DataUtils.fromHalfFloat, x = (u - Math.floor(u)) * n - 0.5, y = (v - Math.floor(v)) * n - 0.5, i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j;
+    const at = (p: number, q: number) => H(d[(((q + n) % n) * n + ((p + n) % n)) * 4 + c]);
+    return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b;
+  }
+  /** How high the waves have the sea at a spot in the near ring and a time, against still water, metres: the swells, and the surf coming in
+   *  (`surge` below, for one point). The last of each wave on the sand is left out. */
+  lift(x: number, z: number, time: number): number {
+    const sea = (this.doc.water as WaterDoc | undefined)?.sea, m = this.surfs[0];
+    if (!sea) return 0;
+    let calm = 1, deep = 60, y = 0, out = 0;
+    if (m) { const u = (x - m.cx) / m.half / 2 + 0.5, v = (z - m.cz) / m.half / 2 + 0.5; if (u > 0 && v > 0 && u < 1 && v < 1) { out = Water.read(m.t, u, v, 0) + m.waves; deep = Water.read(m.t, u, v, 1); calm = Water.read(m.t, u, v, 2); } }
+    const ease = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); }, mix = (a: number, b: number, k: number) => a + (b - a) * k;
+    const t = this.hold ?? time;
+    this.swells.forEach((s, i) => { const k = s.k.value; y += Math.sin(k.x * x + k.y * z - ((t * s.w) % (Math.PI * 2))) * s.a.value * (i < 3 ? ease(1, 11, deep) * calm : ease(0.5, 4, deep)); });
+    if (!m) return y;
+    const N = noiseTexture(), d = Math.max(deep, 0), beat = (t / (sea.period ?? 10)) % 1024 - out + (Water.read(N, x / 83, z / 83, 0) - 0.5) * 0.13 * (1 - ease(2, 9, d)), id = Math.floor(beat + 0.5), u = beat - id, luck = Math.sin(id * 12.9898) * 437.585;
+    const size = ((luck - Math.floor(luck)) * 0.5 + 0.55) * (Water.read(N, x / 230 + id * 0.377, z / 230 + id * 0.219, 0) * 1.1 + 0.42), big = size * calm * sea.swell * 0.8 * Math.min(1.7, Math.max(0.92, (12 / Math.max(d, 0.6)) ** 0.25)), room = (d + 0.06) * 0.78, near = big / room, lean = ease(0.3, 1.05, near);
+    const H = Math.min(big, room * mix(1, 0.72, ease(0.95, 1.3, near))), ahead = mix(0.27, 0.026, lean), behind = mix(0.27, 0.13, lean), q = u / (u < 0 ? ahead : behind);
+    return y + (Math.exp(q * q * -0.75) - (ahead + behind) * 1.02) * H * ease(0, 0.25, d);
+  }
+
   private constructor(private readonly doc: WorldDoc, private readonly sky: Sky, private readonly renderer: THREE.WebGPURenderer) {
     // the sky as the water sees it: round the horizon across, up from it as the square root, so the low sky is sharp
     const m = new THREE.NodeMaterial();
@@ -110,7 +151,7 @@ export class Water {
     doc.rings.forEach((r, i) => w.maps.push(maps[i] ? { t: maps[i]!, cx: r.cx, cz: r.cz, half: r.half } : null));
     if (d.position && d.index && d.body && d.bodies.length) {
       const [p, i, b] = await Promise.all([src.bin(d.position), src.bin(d.index), src.bin(d.body)]);
-      const P = new Float32Array(p), who = new Uint8Array(b), n = P.length / 3, back = new Float32Array(n * 4), takes = new Float32Array(n * 4);
+      const P = (w.mesh = new Float32Array(p)), who = new Uint8Array(b), n = P.length / 3, back = new Float32Array(n * 4), takes = new Float32Array(n * 4);
       for (let v = 0; v < n; v++) {
         const q = d.bodies[who[v]];
         back.set([...q.back, q.ice ?? q.fetch], v * 4);

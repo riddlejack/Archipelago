@@ -66,6 +66,7 @@ three's shader nodes without types: add names there when you need them.
 | `water.ts`, `water-waves.ts` | water: one copy of the frame, seen through it and mirrored in it; swell and surf on the sea |
 | `people.ts` | the crowd: one row of numbers a person, three levels, one draw each. `person-gait.ts` bakes the walks and stances into a texture, `person-body.ts` the shapes, `person-look.ts` picks and paints what each one wears |
 | `street.ts` | life on the street, a function of time alone: `roads.ts` and `walks.ts` make graphs of the streets and pavements, `traffic.ts` and `walkers.ts` step cars and people along them |
+| `life.ts` | everybody who is doing something in particular, from the `folk` the builder writes (`folk.ts`), each party a function of time alone: `life-lay.ts` those who stay put, `life-lines.ts` those who go along a path, over water or down a hill, `life-games.ts` games, played out once and shown again. `life-site.ts` says where there is room, `life-cast.ts` who is in a party, `life-props.ts` and `life-gear.ts` make and draw their things. `person-acts.ts` is what bodies do, solved by `person-rig.ts` |
 | `furniture.ts` | lamps, signals, signs, wires and the rest, by country; shapes in `props.ts`, drawing in `instances.ts`, the lamps' light on everything else in `lamplight.ts` |
 | `finish.ts` | ambient occlusion, bounced light, contact shadow, local exposure |
 | `photo.ts` | the photo laid over the world, exact from its own camera and stuck to surfaces from anywhere else; `strike` marches rays through its unfolded depth |

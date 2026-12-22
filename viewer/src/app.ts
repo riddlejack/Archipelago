@@ -61,7 +61,7 @@ export class App {
     this.water = await Water.load(this.src, doc, this.sky, this.renderer);
     this.plants = await Plants.load(this.src, doc, this.sky, this.terrain, layers, this.water);
     this.terrain.shadeFor(this.sky.sun.shadow);
-    this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees);
+    this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water);
     this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold'));
     this.scene.add(this.trimmings.group, this.terrain.group, this.buildings.group, this.trees.group, this.plants.group, this.water.group, this.street.group);
     this.sky.shade.over(this.terrain);
@@ -101,6 +101,7 @@ export class App {
     const { lat, lon } = this.doc.anchor;
     this.sky.dark.when(ms);
     this.sky.set(exact ? this.doc.sun : sun(lat, lon, ms), exact ? this.doc.moon : moon(lat, lon, ms));
+    this.street.hour(ms);
     this.light();
     const now = performance.now();
     if (now - this.baked > 90) { this.sky.bake(); this.baked = now; } else { clearTimeout(this.settle); this.settle = window.setTimeout(() => this.sky.bake(), 120); }

@@ -10,7 +10,7 @@ type V3 = [number, number, number];
 const lin = new THREE.Color();
 
 /** Collects painted pieces into one geometry. */
-class Kit {
+export class Kit {
   private p: number[] = []; private n: number[] = []; private c: number[] = []; private m: number[] = []; private i: number[] = [];
   private col: V3 = [0.5, 0.5, 0.5]; private rough = 0.6; private metal = 0; private glow = 0;
   constructor(readonly seg = 10) {}
@@ -20,7 +20,7 @@ class Kit {
     this.col = [lin.r, lin.g, lin.b]; this.rough = rough; this.metal = metal; this.glow = glow;
     return this;
   }
-  private put(g: THREE.BufferGeometry, m: THREE.Matrix4): this {
+  protected put(g: THREE.BufferGeometry, m: THREE.Matrix4): this {
     const P = g.attributes.position, N = g.attributes.normal, b = this.p.length / 3, v = new THREE.Vector3(), nm = new THREE.Matrix3().getNormalMatrix(m);
     for (let i = 0; i < P.count; i++) {
       v.fromBufferAttribute(P, i).applyMatrix4(m); this.p.push(v.x, v.y, v.z);

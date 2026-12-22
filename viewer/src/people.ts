@@ -2,9 +2,10 @@
 // are three textures made when the world opens; a crowd at one distance is one draw.
 import * as THREE from 'three/webgpu';
 import { renderGroup, uniform } from './nodes';
-import { ARMS, FRAMES, IDLES, IDLE_FRAMES, IDLE_SECONDS, TALL, bakePoses, cycleOf, type ArmStyle, type IdleStyle } from './person-gait';
+import { ARMS, BONES, FRAMES, IDLES, IDLE_FRAMES, IDLE_SECONDS, TALL, bakePoses, cycleOf, type ArmStyle, type Doable, type IdleStyle } from './person-gait';
 import { buildShapes } from './person-body';
 import { LOOK_TEXELS, contactMaterial, person, personMaterial, type Person } from './person-look';
+import type { Style } from './folk';
 import type { Sky } from './sky';
 
 export interface PersonAt {
@@ -22,13 +23,26 @@ export interface PersonAt {
   height?: number; female?: boolean; child?: boolean;
   /** 'photo' is taking a picture; or one of the ways of standing: 'phone', 'pockets', 'talk' ... */
   look?: string;
+  /** which of the world's kinds of people they are (folk.ts), and the way of dressing that what they do asks for */
+  kin?: string; wear?: Style;
+  /** what the whole body does instead of walking or standing about, and how far round it they are (by the clock when left out) */
+  act?: Doable; turn?: number;
+  /** what they are going over into, where in it, and how far they have got: 0 to 1 */
+  next?: Doable; nextTurn?: number; over?: number;
+  /** no bags: both hands and the back are free for something else. False: nothing in the hands, but maybe on the back */
+  free?: boolean;
+  /** these stay the same person for as long as this object lives, so they need looking up only once */
+  same?: boolean;
 }
 
 /** Levels: how far each reaches (m, at a 50 degree view) and how many of it are drawn at most. */
-const REACH = [18, 70, 250], CAP = [48, 420, 900], SHADOW = 45, MOST = 1024;
+const REACH = [18, 70, 250], CAP = [48, 420, 900], SHADOW = 45, MOST = 2048;
 
 interface Level { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; a: Float32Array; b: Float32Array; c: Float32Array; at: THREE.InstancedBufferAttribute[]; n: number; cast: number }
-interface Known { who: Person; row: number; arm: ArmStyle; idle: IdleStyle; walk: number }
+interface Known { who: Person; row: number; arm: ArmStyle; idle: IdleStyle; walk: number; key: string }
+/** whom an unchanging person turned out to be */
+const FOUND = Symbol('known');
+type Marked = PersonAt & { [FOUND]?: Known };
 
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -42,6 +56,8 @@ export class People {
   private readonly looks = new Float32Array(MOST * LOOK_TEXELS * 4);
   private readonly looksTex: THREE.DataTexture;
   private readonly known = new Map<string, Known>();
+  private readonly rows: (Known | undefined)[] = [];
+  private last = 0;
   private readonly levels: Level[];
   private readonly contact: THREE.InstancedBufferGeometry;
   private readonly clock = uniform(0).setGroup(renderGroup);
@@ -106,38 +122,94 @@ export class People {
   }
 
   private know(p: PersonAt): Known {
-    const key = `${p.seed}|${p.female ?? ''}|${p.child ?? ''}|${p.look ?? ''}`;
+    const found = (p as Marked)[FOUND];
+    if (found && p.same && this.rows[found.row] === found) return found;
+    const key = `${p.seed}|${p.female ?? ''}|${p.child ?? ''}|${p.look ?? ''}|${p.free ?? ''}|${p.kin ?? ''}|${p.wear ?? ''}`;
     let k = this.known.get(key);
-    if (k) return k;
-    const who = person(p.seed, this.warm, p), row = this.known.size % MOST, r = who.r, r2 = (r * 17.31) % 1, cold = this.warm < 0.45;
+    if (k) { if (p.same) (p as Marked)[FOUND] = k; return k; }
+    const who = person(p.seed, this.warm, p);
+    // what hangs from a hand would be waved about with it
+    if (p.free || (p.free === false && (who.prop === 'handbag' || who.prop === 'shopping'))) { who.prop = 'none'; who.row[5] = 0; }
+    const row = this.last++ % MOST, gone = this.rows[row], r = who.r, r2 = (r * 17.31) % 1, cold = this.warm < 0.45;
+    // the longest known makes room
+    if (gone) this.known.delete(gone.key);
     this.looks.set(who.row, row * LOOK_TEXELS * 4);
     this.looksTex.needsUpdate = true;
     const carries = who.prop === 'handbag' || who.prop === 'shopping', strap = who.prop === 'backpack' || who.prop === 'tote';
-    const arm: ArmStyle = carries ? 'bag' : who.prop === 'tote' ? 'strap' : strap && r < 0.35 ? 'strap' : who.child ? 'swing' : r < (cold ? 0.34 : 0.10) ? 'pockets' : r < (cold ? 0.44 : 0.20) ? 'pocket' : r > 0.86 ? 'phone' : 'swing';
-    const ways: IdleStyle[] = carries ? ['bag'] : strap && r < 0.6 ? ['strap', 'phone'] : who.child ? ['left', 'right', 'left', 'right', 'behind', 'talk'] : ['left', 'right', 'pockets', 'phone', 'phone', 'crossed', 'clasped', 'talk', 'hip', 'behind', 'pockets'];
+    const arm: ArmStyle = p.free ? 'swing' : carries ? 'bag' : who.prop === 'tote' ? 'strap' : strap && r < 0.35 ? 'strap' : who.child ? 'swing' : r < (cold ? 0.34 : 0.10) ? 'pockets' : r < (cold ? 0.44 : 0.20) ? 'pocket' : r > 0.86 ? 'phone' : 'swing';
+    const ways: IdleStyle[] = p.free ? ['left', 'right', 'hip', 'behind'] : carries ? ['bag'] : strap && r < 0.6 ? ['strap', 'phone'] : who.child ? ['left', 'right', 'left', 'right', 'behind', 'talk'] : ['left', 'right', 'pockets', 'phone', 'phone', 'crossed', 'clasped', 'talk', 'hip', 'behind', 'pockets'];
     const wish = p.look as IdleStyle, idle = IDLES.includes(wish) ? wish : ways[Math.floor(r2 * ways.length)];
-    this.known.set(key, (k = { who, row, arm: ARMS.includes(wish as ArmStyle) ? (wish as ArmStyle) : arm, idle, walk: who.old ? 0 : -1 }));
+    this.known.set(key, (k = { who, row, arm: ARMS.includes(wish as ArmStyle) ? (wish as ArmStyle) : arm, idle, walk: who.old ? 0 : -1, key }));
+    this.rows[row] = k;
+    if (p.same) (p as Marked)[FOUND] = k;
     return k;
   }
 
+  /** Which rows of the poses somebody is between: into `at` as two rows, how far between, a third and how much of it. */
+  private frame(p: PersonAt, k: Known, s: number, time: number): Float64Array {
+    const at = this.at, T = this.poses, small = k.who.female || k.who.child;
+    if (p.act) {
+      const A = T.loops[p.act], r = A.row[small ? 1 : 0];
+      let u = p.turn ?? (A.metres ? 0 : time / A.length + ((p.seed * 0.618) % 1));
+      u = (u - Math.floor(u)) * A.frames;
+      const j = Math.floor(u) % A.frames;
+      at[0] = r + j; at[1] = r + ((j + 1) % A.frames); at[2] = u - Math.floor(u); at[3] = r; at[4] = 0;
+    } else {
+      const move = smooth(0.02, 0.45, p.speed);
+      // standing: a slow loop, each at their own point in it
+      const t = ((time / IDLE_SECONDS + ((p.seed * 0.618) % 1) + 1) % 1) * IDLE_FRAMES, i0 = Math.floor(t) % IDLE_FRAMES, stand = T.idleRow(small, k.idle);
+      at[0] = at[3] = stand + i0; at[1] = stand + ((i0 + 1) % IDLE_FRAMES); at[2] = t - Math.floor(t); at[4] = 0;
+      if (move > 0) {
+        const pace = (p.pace ?? p.speed) / s, w = k.walk >= 0 ? k.walk : pace < 1.12 ? 1 : pace < 1.55 ? 2 : 3, c = p.phase / (cycleOf(w) * s), u = (c - Math.floor(c)) * FRAMES, j = Math.floor(u) % FRAMES, row = T.walkRow(small, w, k.arm);
+        at[0] = row + j; at[1] = row + ((j + 1) % FRAMES); at[2] = u - Math.floor(u); at[4] = 1 - move;
+      }
+    }
+    if (p.next && p.over && p.over > at[4]) { const B = T.loops[p.next], v = p.nextTurn ?? 0; at[3] = B.row[small ? 1 : 0] + (Math.round((v - Math.floor(v)) * B.frames) % B.frames); at[4] = p.over; }
+    return at;
+  }
+  private readonly at = new Float64Array(5);
+
+  /** Where a bone of somebody has got to: how it is turned and where a point of it is, the point given as in the modelled body. World metres. */
+  bone(p: PersonAt, b: number, time: number, point: THREE.Vector3, turned: THREE.Quaternion): THREE.Vector3 {
+    const k = this.know(p), s = (p.height ?? k.who.height) / TALL, at = this.frame(p, k, s, time), D = this.poses.data, o = b * 8, q = this.sum;
+    q.fill(0);
+    let sx = 0, sy = 0, sz = 0, sw = 0;
+    for (let i = 0; i < 3; i++) {
+      const w = i === 2 ? at[4] : (1 - at[4]) * (i ? at[2] : 1 - at[2]), r = at[i === 2 ? 3 : i] * BONES * 8 + o;
+      if (!w) continue;
+      const g = i && D[r] * sx + D[r + 1] * sy + D[r + 2] * sz + D[r + 3] * sw < 0 ? -w : w;
+      if (!i) { sx = D[r]; sy = D[r + 1]; sz = D[r + 2]; sw = D[r + 3]; }
+      for (let c = 0; c < 4; c++) q[c] += D[r + c] * g;
+      for (let c = 4; c < 7; c++) q[c] += D[r + c] * w;
+    }
+    turned.set(q[0], q[1], q[2], q[3]).normalize();
+    point.applyQuaternion(turned);
+    point.set((point.x + q[4]) * s, (point.y + q[5]) * s, (point.z + q[6]) * s);
+    const c = Math.cos(p.yaw), n = Math.sin(p.yaw), x = point.x * c + point.z * n;
+    point.set(x + p.x, point.y + p.y, point.z * c - point.x * n + p.z);
+    turned.premultiply(this.spin.set(0, Math.sin(p.yaw / 2), 0, Math.cos(p.yaw / 2)));
+    return point;
+  }
+  private readonly sum = new Float64Array(7);
+  private readonly spin = new THREE.Quaternion();
+  /** How long one round of an act is: seconds, or metres for someone of the usual height. */
+  round(a: Doable): number { return this.poses.loops[a].length; }
+  /** How big they are against the body the poses are for. */
+  scale(p: PersonAt): number { return (p.height ?? this.know(p).who.height) / TALL; }
+
   /** Writes one person into a level's row. */
   private put(L: Level, i: number, p: PersonAt, time: number): void {
-    const k = this.know(p), s = (p.height ?? k.who.height) / TALL, f = k.who.female || k.who.child, o = i * 4;
-    const pace = (p.pace ?? p.speed) / s, w = k.walk >= 0 ? k.walk : pace < 1.12 ? 1 : pace < 1.55 ? 2 : 3;
-    const move = smooth(0.02, 0.45, p.speed), T = this.poses;
-    // standing: a slow loop, each at their own point in it
-    const t = ((time / IDLE_SECONDS + ((p.seed * 0.618) % 1) + 1) % 1) * IDLE_FRAMES, i0 = Math.floor(t) % IDLE_FRAMES, stand = T.idleRow(f, k.idle);
-    let r0 = stand + i0, r1 = stand + ((i0 + 1) % IDLE_FRAMES), mix = t - Math.floor(t);
-    if (move > 0) {
-      const c = p.phase / (cycleOf(w) * s), u = (c - Math.floor(c)) * FRAMES, j = Math.floor(u) % FRAMES, row = T.walkRow(f, w, k.arm);
-      r0 = row + j; r1 = row + ((j + 1) % FRAMES); mix = u - Math.floor(u);
-    }
+    const k = this.know(p), s = (p.height ?? k.who.height) / TALL, o = i * 4, sex = k.who.female || k.who.child ? 3 : 0, at = this.frame(p, k, s, time);
     L.a[o] = p.x; L.a[o + 1] = p.y; L.a[o + 2] = p.z; L.a[o + 3] = p.yaw;
-    L.b[o] = r0; L.b[o + 1] = r1; L.b[o + 2] = mix; L.b[o + 3] = s;
-    // each hand: open, round a phone, or closed on a strap or a handle
-    const phone = move > 0.5 ? k.arm === 'phone' : k.idle === 'phone' || k.idle === 'photo', strap = move > 0.5 ? k.arm === 'strap' : k.idle === 'strap', bag = k.who.prop === 'handbag' || k.who.prop === 'shopping';
-    const sex = f ? 3 : 0, left = sex + (strap ? 2 : 0), right = sex + (phone ? 1 : bag ? 2 : 0);
-    L.c[o] = k.row; L.c[o + 1] = left + right * 8; L.c[o + 2] = stand + i0; L.c[o + 3] = move > 0 ? 1 - move : 0;
+    L.b[o] = at[0]; L.b[o + 1] = at[1]; L.b[o + 2] = at[2]; L.b[o + 3] = s;
+    let left: number, right: number;
+    if (p.act) [left, right] = this.poses.loops[p.act].hands;
+    else {
+      // each hand: open, round a phone, or closed on a strap or a handle
+      const goes = p.speed > 0.23, phone = goes ? k.arm === 'phone' : k.idle === 'phone' || k.idle === 'photo', strap = goes ? k.arm === 'strap' : k.idle === 'strap', bag = k.who.prop === 'handbag' || k.who.prop === 'shopping';
+      left = strap ? 2 : 0; right = phone ? 1 : bag ? 2 : 0;
+    }
+    L.c[o] = k.row; L.c[o + 1] = sex + left + (sex + right) * 8; L.c[o + 2] = at[3]; L.c[o + 3] = at[4];
   }
 
   update(camera: THREE.PerspectiveCamera, time: number): void {

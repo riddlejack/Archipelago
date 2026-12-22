@@ -42,6 +42,8 @@ export interface WorldDoc {
   time: { utc: string; offset_h: number };
   sun: { alt: number; az: number }; moon: { alt: number; az: number; lit: number };
   weather: Record<string, number> | null;
+  /** who is about here and what they do */
+  folk?: import('./folk').FolkDoc;
   /** how disturbed the Earth's magnetic field was, 0 to 9; what aurora follows */
   kp?: number | null;
   rings: Ring[]; marks?: string;
