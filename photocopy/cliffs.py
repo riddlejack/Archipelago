@@ -137,13 +137,16 @@ def find(w) -> None:
         if sand is not None:
             no |= sand & (s < .8)
         m = ndimage.binary_closing(m & ~no, iterations=1) & ~no
+        gap, n = ndimage.label(~m)  # a shelf in the middle of a face is part of it
+        shelf = (np.bincount(gap.ravel()) * g.cell**2 < 500)[gap] & ~m & ~no
+        m |= shelf
         lab, n = ndimage.label(m, np.ones((3, 3)))
         if n:
             size = np.bincount(lab.ravel())
             size[0] = 0
             m = (size * g.cell**2 > (60 if r == 0 else 160))[lab]
         t = np.clip((s - STEEP[0]) / (STEEP[1] - STEEP[0]), 0, 1)
-        t = np.where(ndimage.binary_dilation(m, iterations=1) & ~no, t * t * (3 - 2 * t), 0)
+        t = np.where(ndimage.binary_dilation(m, iterations=1) & ~no, np.maximum(t * t * (3 - 2 * t), shelf * .7), 0)
         w.data["cliff"][r] = m & (t > .3)
         w.data["cliff_steep"][r] = ndimage.gaussian_filter(t.astype(np.float32), .7)
     w.data["cliff"][1] = under_sheet(w, w.data["cliff"][WIDE], "mean") > .4
@@ -314,7 +317,7 @@ def _tint(w, r: int, bedded: float) -> np.ndarray:
     if bare.sum() > 40:
         L = lum[bare]
         q = c[bare][(L >= np.percentile(L, 55)) & (L <= np.percentile(L, 95))].mean(0)
-        out = out * .2 + q / max(q @ [.3, .6, .1], 1e-3) * .29 * .8
+        out = out * .2 + q / max(q @ [.3, .6, .1], 1e-3) * np.clip(1.05 * q @ [.3, .6, .1], .20, .40) * .8
         out *= .84 + .16 * bedded
     return np.clip(out, .06, .62)
 
@@ -404,8 +407,8 @@ def _tile(w, r, rock: Rock, tint, x0: float, z0: float, side: float, v: float, l
     # how far off the slope a point is, across it
     inv = 1 / np.sqrt(1 + ndimage.gaussian_filter(np.hypot(gx, gz), .7) ** 2)
     b = (y[None, :, None] - h[:, None, :]) * inv[:, None, :]
-    band = (b > -1.7 * v - .4) & (b < 5.2 + v) & near[:, None, :]
-    f = np.where(b > 0, 9., -9.).astype(np.float32)
+    band = (b > -2.6 * v - .1) & (b < 5.2 + v) & near[:, None, :]
+    f = (b - 1).astype(np.float32)
     I = np.nonzero(band)
     px, py, pz = X[I[0], I[2]], y[I[1]], Z[I[0], I[2]]
     # a low bank breaks into small steps, a wall into great ones
@@ -414,9 +417,11 @@ def _tile(w, r, rock: Rock, tint, x0: float, z0: float, side: float, v: float, l
     out, deep, bed = rock.out(px, py, pz, v, size)
     M = S[I[0], I[2]]
     keep = np.clip((M - .12) / .5, 0, 1)
+    cap = ndimage.maximum_filter(h, max(3, int(round(2.4 / v)) * 2 + 1))[I[0], I[2]]
+    worn = np.clip((cap - py) / 2.2, 0, 1)  # weather rounds the brink
+    out = out * (.3 + .7 * worn) + .3 * (1 - worn)
     f[I] = b[I] - np.maximum(out, .12) * keep + (1 - keep) * (.45 + .3 * v)
     # it grows outward, never up: nothing stands above the ground behind the brink
-    cap = ndimage.maximum_filter(h, max(3, int(round(2.4 / v)) * 2 + 1))[I[0], I[2]]
     f[I] = np.maximum(f[I], py - cap - .10 + .35 * np.clip(deep, 0, 1))
     got = _nets(f)
     if got is None or not len(got[1]):

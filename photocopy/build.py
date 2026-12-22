@@ -17,7 +17,7 @@ from scipy import ndimage
 
 from . import __version__, cliffs, coast, geo, net, plants, surface, trees, water
 from . import buildings as B
-from .raster import Grid
+from .raster import Grid, fill
 from .sources import canopy, dem, imagery, lidar, overture, weather
 
 BUNDLE = 1
@@ -716,9 +716,22 @@ def _tops(w: World):
             np.maximum.at(w.top[r], (np.rint(rr).astype(int), np.rint(cc).astype(int)), (T[m, 1] + T[m, 3] * 0.9))
 
 
+def _stubs(w: World):
+    """Towers and thick walls that a survey took for ground would come up through the roof: no floor stands above the ground round it."""
+    for r, scope in ((0, "near"), (1, "mid")):
+        g, h = w.grids[r], w.ground[r]
+        if w.data["scans"][r] is not None:
+            continue
+        under = surface.rasterize([(f.geom.buffer(1.5 * g.cell + 1), 1) for f in w.data[scope].get("building", [])], g) > 0
+        if under.any() and under.mean() < .5:
+            low = fill(np.where(under, np.nan, h))
+            w.ground[r] = np.where(under & (h > low + 1.2), low, h).astype(np.float32)
+
+
 def build(w: World, log=None) -> World:
     log = log or Log()
     coast.shape(w)
+    _stubs(w)
     cliffs.sharpen(w)
     water.fill(w)
     cliffs.find(w)

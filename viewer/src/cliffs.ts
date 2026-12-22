@@ -100,6 +100,9 @@ function rock(L: Layers, d: CliffsDoc, pile: Uint8Array): THREE.MeshStandardNode
     pA.assign(paint.a);
     return vec4(paint.rgb.mul(paint.rgb).mul(tint).mul(mix(vec3(1), bed.rgb.mul(255 / 128), plain)), 1);
   })();
+  // a shadow map's cells grow with distance, as the steps of the rock do: ask a little way out from the face
+  const off = length(positionWorld.sub(cameraPosition)).mul(0.006).add(0.12);
+  mat.receivedShadowPositionNode = positionWorld.add(normalize(nk.xyz).mul(off)) as never;
   mat.normalNode = transformNormalToView(pN);
   mat.roughnessNode = pR;
   mat.aoNode = pA;
