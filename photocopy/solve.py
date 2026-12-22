@@ -29,6 +29,7 @@ class Fit:
     median_px: float | None = None
     points: int = 0
     explained: float = 0.0  # share of the photo's skyline the world accounts for
+    horizon: float = 0.0  # share of the world's far skyline, as seen from here, that the photo has an edge along
     margin: float = 0.0  # how much better than the best other direction, 0..1
     moved_m: float = 0.0
     notes: list[str] = field(default_factory=list)
@@ -40,13 +41,13 @@ class Fit:
             return "high" if (self.rms_px or 99) < 6 else "medium" if (self.rms_px or 99) < 15 else "low"
         if self.method == "exif":
             return "none"
-        if self.explained > 0.30 and self.margin > 0.08:
+        if self.horizon > 0.62 and self.margin > 0.03 or self.explained > 0.30 and self.margin > 0.08:
             return "high"
-        return "medium" if self.explained > 0.18 and self.margin > 0.04 else "low"
+        return "medium" if self.horizon > 0.45 and self.margin > 0.02 or self.explained > 0.18 and self.margin > 0.04 else "low"
 
     def dict(self) -> dict:
         return dict(method=self.method, confidence=self.confidence, median_px=_r(self.median_px), rms_px=_r(self.rms_px), at_px=WORK, points=self.points,
-                    explained=round(self.explained, 3), margin=round(self.margin, 3), moved_m=round(self.moved_m, 1), notes=self.notes)
+                    explained=round(self.explained, 3), horizon=round(self.horizon, 3), margin=round(self.margin, 3), moved_m=round(self.moved_m, 1), notes=self.notes)
 
 
 def _r(v):
@@ -63,6 +64,7 @@ class Seen:
     gy: np.ndarray
     sky_y: np.ndarray  # the skyline's row in each column, NaN where there is none
     sky_w: np.ndarray  # how sure, 0..1
+    hole: np.ndarray  # people and the like, not the place
 
 
 def look(image: np.ndarray, sky: np.ndarray | None = None, ignore: np.ndarray | None = None) -> Seen:
@@ -90,7 +92,7 @@ def look(image: np.ndarray, sky: np.ndarray | None = None, ignore: np.ndarray | 
     inside = np.isfinite(y)
     bad = inside & hole[np.clip(np.nan_to_num(y).astype(int), 0, H - 1), x]
     y[bad], conf[bad] = np.nan, 0
-    return Seen(im, gx, gy, y, conf)
+    return Seen(im, gx, gy, y, conf, hole)
 
 
 def _mixture(X: np.ndarray, rng, k: int = 5):
@@ -190,71 +192,66 @@ def skyline(im: np.ndarray, mask: np.ndarray | None = None) -> tuple[np.ndarray,
 
 # ------------------------------------------------------------------------------------------------ which way
 
-def bearings(seen: Seen, az: np.ndarray, sky: np.ndarray, f: list[float], cx: float, cy: float, prior: tuple[float, float] | None = None, steep: bool = False) -> list[dict]:
-    """Every direction, tilt and lens scored by how well the terrain's skyline lies on edges in the photo; best first.
+def bearings(seen: Seen, az: np.ndarray, sky: np.ndarray, f: list[float], cx: float, cy: float, prior: tuple[float, float] | None = None, count: int = 14) -> list[dict]:
+    """Every direction, tilt and lens, a quarter of a degree at a time, scored by the share of the terrain's skyline
+    that lies on an edge in the photo; best first.
 
     A compass bearing only breaks ties: a phone in a car or by a railing can be forty degrees out.
     It asks the photo for edges and not for a finished skyline, because a hazy range and the sky behind it are often
-    the same blue, and a near tree line is a stronger edge than the mountains."""
+    the same blue, and a near tree line is a stronger edge than the mountains. Edges count as there or not there, so a
+    gate post does not outvote a faint ridge."""
+    from concurrent.futures import ThreadPoolExecutor
     H, W = seen.rgb.shape[:2]
-    k = 4
+    k = 2
     h, w = H // k, W // k
     m = np.hypot(seen.gx, seen.gy)
-    e = np.clip((m - 0.8) / 2.6, 0, 1) * np.abs(seen.gy) / np.maximum(m, 1e-6)
-    e = cv2.dilate(e, np.ones((k, 1), np.uint8))
-    e = cv2.resize(e, (w, h), interpolation=cv2.INTER_AREA)
-    # the traced line adds its own vote where it is sure
-    x = np.nonzero(np.isfinite(seen.sky_y) & (seen.sky_w > 0.3))[0]
-    vote = np.zeros((h, w), np.float32)
-    vote[np.clip(seen.sky_y[x] / k, 0, h - 1).astype(int), np.clip(x / k, 0, w - 1).astype(int)] = 0.8
-    e = np.maximum(e, vote)
-    e = cv2.GaussianBlur(e, (0, 0), 0.8) * 1.5
-    # sky is smooth: an edge with nothing busy above it is a likelier skyline
-    busy = np.cumsum(cv2.blur(np.clip(m - 1.2, 0, 1), (15, 1))[::k, ::k][:h, :w], 0)
-    e = (e * (0.8 + 0.2 * np.exp(-np.pad(busy, ((3, 0), (0, 0)))[:h] / (0.05 * h)))).astype(np.float32)
+    e = ((np.abs(seen.gy) > 0.6 * m) & (m > 1.0) & ~seen.hole).astype(np.uint8)
+    e = cv2.dilate(e, np.ones((3, 1), np.uint8))[: h * k, : w * k].reshape(h, k, w, k).max((1, 3))
     pad = h
-    E = np.zeros((h + 2 * pad, w + 2), np.float32)
+    E = np.zeros((h + 2 * pad, w + 2), np.uint8)
     E[pad:pad + h, 1:-1] = e
     E = E.ravel()
-
     A, S = np.concatenate([az - 360, az, az + 360]), np.tile(sky, 3)
-    yaws = np.arange(0, 360, 0.5)
+    yaws = np.arange(0, 360, 0.25)
     out = []
     for foc in f:
         fk = foc / k
         half = math.degrees(math.atan(w / 2 / fk))
-        off = np.linspace(-half * 1.05, half * 1.05, 140)
+        off = np.linspace(-half, half, 220)
         el = np.interp((yaws[:, None] + off) % 360, A, S).astype(np.float32)
         ce, se = np.cos(np.radians(el)), np.sin(np.radians(el))
         X, Y, Z = np.sin(np.radians(off)) * ce, se, -np.cos(np.radians(off)) * ce
-        wob = np.std(el, 1)
-        slide = np.arange(-round(6.2 * fk / 57.3), round(6.2 * fk / 57.3) + 1)
-        for p0 in (0, -12, 12) if not steep else (-24, 24):
-            for r0 in (0, -2.5, 2.5):
-                R = rotation(0, p0, r0)
-                a, b, c = (X * R[0, i] + Y * R[1, i] + Z * R[2, i] for i in range(3))
-                d = np.maximum(-c, 0.05)
-                u = np.clip(np.rint(cx / k + fk * a / d), -1, w).astype(np.int32) + 1
-                v = np.clip(np.rint(cy / k - fk * b / d), -pad // 2, h + pad // 2).astype(np.int32) + pad
-                i = v * (w + 2) + u
-                sc = np.stack([E.take(np.clip(i + int(q) * (w + 2), 0, E.size - 1)).mean(1) for q in slide], 1)
-                sc = sc * (0.6 + 0.4 * np.clip(wob / 0.7, 0, 1))[:, None] - 0.0006 * np.abs(p0 - slide / fk * 57.3) - 0.004 * abs(r0)
-                # a straight roof or a beam fits a flat horizon wherever you look; a true match falls apart a few degrees on
-                peak = ndimage.maximum_filter1d(sc, 7, axis=1)
-                beside = np.max([np.roll(peak, q, 0) for q in (-13, -9, -6, 6, 9, 13)], 0)
-                sc = sc - 0.75 * beside
-                if prior is not None:
-                    sc = sc + 0.02 * np.exp(-0.5 * (((yaws - prior[0] + 180) % 360 - 180) / prior[1]) ** 2)[:, None]
-                j = sc.argmax(1)
-                q = sc[np.arange(len(j)), j]
-                for n in np.argsort(-q)[:25]:
-                    out.append(dict(yaw=float(yaws[n] % 360), pitch=float(p0 + math.degrees(math.atan(slide[j[n]] / fk))), roll=float(r0), f=foc, score=float(q[n])))
+        n = round(8.2 * fk / 57.3)
+        slide = np.arange(-n, n + 1)
+
+        def scores(tilt):
+            R = rotation(0, *tilt)
+            a, b, c = (X * R[0, i] + Y * R[1, i] + Z * R[2, i] for i in range(3))
+            d = np.maximum(-c, 0.05)
+            u = np.clip(np.rint(cx / k + fk * a / d), -1, w).astype(np.int32) + 1
+            v = np.clip(np.rint(cy / k - fk * b / d), -pad // 2, h + pad // 2).astype(np.int32) + pad
+            i = v * (w + 2) + u
+            return np.stack([E.take(i + int(q) * (w + 2), mode="clip").mean(1, dtype=np.float32) for q in slide], 1)
+
+        tilts = [(p, r) for p in (-8, 8) for r in (-3, -2, -1, 0, 1, 2, 3)]
+        with ThreadPoolExecutor(4) as ex:
+            got = list(ex.map(scores, tilts))
+        for (p0, r0), sc in zip(tilts, got):
+            # a straight roof or a beam fits a flat horizon wherever you look; a true match falls apart a few degrees on
+            peak = ndimage.maximum_filter1d(sc, 9, axis=1)
+            sc = sc - np.mean([np.roll(peak, q, 0) for q in (-24, -16, -10, -6, 6, 10, 16, 24)], 0)
+            if prior is not None:
+                sc = sc + 0.02 * np.exp(-0.5 * (((yaws - prior[0] + 180) % 360 - 180) / prior[1]) ** 2)[:, None]
+            j = sc.argmax(1)
+            q = sc[np.arange(len(j)), j]
+            for t in np.argsort(-q)[:25]:
+                out.append(dict(yaw=float(yaws[t]), pitch=float(p0 + math.degrees(math.atan(slide[j[t]] / fk))), roll=float(r0), f=foc, score=float(q[t])))
     out.sort(key=lambda o: -o["score"])
     keep = []
     for o in out:
-        if all(abs((o["yaw"] - q["yaw"] + 180) % 360 - 180) > 3 or abs(o["pitch"] - q["pitch"]) > 2 or abs(math.log(o["f"] / q["f"])) > 0.12 for q in keep):
+        if all(abs((o["yaw"] - q["yaw"] + 180) % 360 - 180) > 1.5 or abs(o["pitch"] - q["pitch"]) > 2 or abs(math.log(o["f"] / q["f"])) > 0.12 for q in keep):
             keep.append(o)
-        if len(keep) >= 14:
+        if len(keep) >= count:
             break
     return keep
 
@@ -279,6 +276,70 @@ def agreement(seen: Seen, cam: Camera, L, within: float = 2.5) -> float:
     here = hit(0, 0)
     luck = np.mean(sorted(hit(dx, dy) for dx, dy in ((37, 14), (-41, 17), (23, -19), (-29, -13), (0, 27), (0, -24), (55, 0), (-60, 0), (105, 0), (-115, 0)))[-5:])
     return float(np.clip((here - luck) / max(1 - luck, 0.2), 0, 1))
+
+
+def _along(seen: Seen, cam: Camera, world, start: float = 90) -> tuple[np.ndarray, np.ndarray, np.ndarray, sight.Fan]:
+    """The far skyline over whatever is near: its pixels, which of them the photo could show, and each one's edge there."""
+    H, W = seen.rgb.shape[:2]
+    half = math.degrees(math.atan(W / 2 / cam.f)) + 1
+    F = sight.fan(world, cam.position, cam.yaw - half, cam.yaw + half, max(0.03, 2 * half / 700), start=start)
+    a, e = np.radians(F.az), np.radians(F.skyline)
+    uv, d = cam.project(cam.position + np.column_stack([np.sin(a) * np.cos(e), np.sin(e), -np.cos(a) * np.cos(e)]) * 1e5)
+    ok = (d > 0) & (uv[:, 0] > 3) & (uv[:, 0] < W - 4) & (uv[:, 1] > 3) & (uv[:, 1] < H - 4)
+    q = np.clip(np.rint(uv).astype(int), 0, [W - 1, H - 1])
+    return uv, ok & ~seen.hole[q[:, 1], q[:, 0]], F.skyline, F
+
+
+def horizon(seen: Seen, cam: Camera, world) -> float:
+    """How much of the far skyline the photo has an edge along, less what a wrong one would find, 0 to 1. Its columns
+    all count alike, so one long ridge says as much as it should beside a face full of texture."""
+    H, W = seen.rgb.shape[:2]
+    uv, ok, _, _ = _along(seen, cam, world)
+    if ok.sum() < 0.25 * W * len(uv) / W:
+        return 0.0
+    uv = uv[ok]
+    T = np.gradient(uv, axis=0)
+    n = np.column_stack([-T[:, 1], T[:, 0]]) / np.maximum(np.hypot(*T.T), 1e-6)[:, None]
+
+    def hit(dx, dy):
+        p = uv + [dx, dy]
+        on = (p[:, 0] > 3) & (p[:, 0] < W - 4) & (p[:, 1] > 3) & (p[:, 1] < H - 4)
+        return float((_slide(seen, p[on], n[on], 3)[1] > 1.0).mean()) if on.sum() > 60 else 0.0
+
+    luck = np.mean(sorted(hit(dx, dy) for dx, dy in ((0, 14), (0, -14), (0, 26), (0, -26), (60, 0), (-60, 0), (120, 0), (-120, 0), (200, 0), (-200, 0)))[-4:])
+    return float(np.clip((hit(0, 0) - luck) / max(1 - luck, 0.25), 0, 1))
+
+
+def _clear(world, seen: Seen, cam: Camera, accuracy: float, log) -> Camera:
+    """Where the photo plainly shows a far ridge, nothing near can stand before it. If the ground at the given spot
+    does (a coarse survey under a lookout, a GPS fix behind the edge), move the least that clears the view."""
+    from concurrent.futures import ThreadPoolExecutor
+    uv, ok, far, F = _along(seen, cam, world)
+    n = np.tile([0.0, 1.0], (len(uv), 1))
+    shown = ok & (_slide(seen, uv, n, 4)[1] > 0.9)
+    if shown.sum() < 60:
+        return cam
+    az, need = F.az[shown], far[shown]
+
+    def hidden(p):
+        c = replace(cam, x=cam.x + p[0], z=cam.z + p[1], y=float(world.height(cam.x + p[0], cam.z + p[1])[0]) + p[2] + (cam.y - g0))
+        G = sight.fan(world, c.position, az[0], az[-1], max((az[-1] - az[0]) / 240, 0.05), far=90)
+        return float((np.interp(az, G.az, G.skyline) > need + 0.15).mean()), c
+
+    g0 = float(world.height(cam.x, cam.z)[0])
+    now = hidden((0, 0, 0))[0]
+    if now < 0.06:
+        return cam
+    r = np.array([0, 0.5, 1.0, 1.6]) * accuracy
+    spots = [(q * math.sin(t), q * math.cos(t), up) for up in (0, 1.5, 3, 6, 10, 16) for q in r for t in (np.arange(8) * math.pi / 4 if q else [0])]
+    with ThreadPoolExecutor(4) as ex:
+        got = list(ex.map(hidden, spots))
+    cost = [h + 0.012 * p[2] + 0.10 * (math.hypot(p[0], p[1]) / accuracy) ** 2 for (h, _), p in zip(got, spots)]
+    i = int(np.argmin(cost))
+    if got[i][0] > now - 0.05:
+        return cam
+    log(f"  the ground here hid {now:.0%} of a ridge the photo shows; {math.hypot(*spots[i][:2]):.0f} m over and {spots[i][2]:g} m up it hides {got[i][0]:.0%}")
+    return got[i][1]
 
 
 # ------------------------------------------------------------------------------------------------ sliding onto the edges
@@ -372,16 +433,16 @@ def refine(seen: Seen, cam: Camera, lines, sigma: dict, eye0: np.ndarray, reach:
 
 
 def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: bool = False, bearing: float | None = None, bearing_sigma: float = 15.0, accuracy: float = 8.0, eye: float = 1.6,
-          centre: tuple[float, float] | None = None, sky: np.ndarray | None = None, ignore: np.ndarray | None = None, pins: list | None = None, guess: Camera | None = None, lens: bool = False, log=print) -> Fit:
-    """`pins` are dicts with `world` (x, y, z) and `px` (x, y in the photo's own pixels)."""
+          at: tuple[float, float] = (0.0, 0.0), centre: tuple[float, float] | None = None, sky: np.ndarray | None = None, ignore: np.ndarray | None = None, pins: list | None = None, guess: Camera | None = None, lens: bool = False, log=print) -> Fit:
+    """`at` is the given spot in world metres (east, south). `pins` are dicts with `world` (x, y, z) and `px` (x, y in the photo's own pixels)."""
     h, w = image.shape[:2]
     s = WORK / max(h, w)
     H, W = round(h * s), round(w * s)
     cx, cy = (W / 2, H / 2) if centre is None else (centre[0] * W, centre[1] * H)
     seen = look(image, sky, ignore)
     f0 = H / 2 / math.tan(math.radians(vfov or 50) / 2)
-    ground = float(world.height(0, 0)[0])
-    base = Camera(W, H, 0, ground + eye, 0, bearing or 0, 0, 0, f0, cx, cy)
+    ground = float(world.height(*at)[0])
+    base = Camera(W, H, at[0], ground + eye, at[1], bearing or 0, 0, 0, f0, cx, cy)
     if guess is not None:
         base = guess.scaled(W)
     P = [dict(q, px=[q["px"][0] * s, q["px"][1] * s]) for q in pins or []]
@@ -389,26 +450,33 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
     fit.debug["seen"] = seen
 
     # --- which way
-    if guess is None and len(P) < (2 if fov_known else 3):
+    if guess is None and len(P) < 2:
         # once with everything standing, once looking past what is near: a gate or a parked car is not the horizon
         fans = [sight.fan(world, base.position, 0, 359.9, 0.1, start=near) for near in (1.5, 90)]
         fs = [f0] if fov_known else [f0 * k for k in (0.55, 0.65, 0.77, 0.9, 1.0, 1.15, 1.35, 1.6, 2.0, 2.6)]
         found = sorted((b for F in fans for b in bearings(seen, F.az, F.skyline, fs, cx, cy, None if bearing is None else (bearing, bearing_sigma))), key=lambda b: -b["score"])
         # the best few are each slid onto the edges, and the one that explains most of the outline wins
         tried = []
-        for b in found[:12]:
+        for i, b in enumerate(found[:12]):
+            if any(abs((b["yaw"] - q["yaw"] + 180) % 360 - 180) < 1 and abs(b["pitch"] - q["pitch"]) < 1 and b["f"] == q["f"] for q in found[:i]):
+                continue
             c = replace(base, yaw=b["yaw"], pitch=b["pitch"], roll=b["roll"], f=b["f"])
             half = math.degrees(math.atan(W / 2 / c.f)) + 6
             L = _outline(world, c, half, 0.06)
             for reach in (14, 7):
                 c, _ = refine(seen, c, lambda _: L, dict(yaw=2.0, pitch=2.0, roll=1.5, f=0.03 if fov_known else 0.12), c.position, reach, sky_only=False, rounds=2)
-            tried.append(dict(b, camera=c, agree=agreement(seen, c, L)))
-        tried.sort(key=lambda b: -b["agree"])
+            tried.append(dict(b, camera=c, agree=agreement(seen, c, L), horizon=horizon(seen, c, world)))
+        tried.sort(key=lambda b: -b["agree"] - 0.5 * b["horizon"] - b["score"])
+        if tried and bearing is not None and tried[0]["horizon"] < 0.4 and tried[0]["agree"] < 0.15:
+            # nothing stands out: better the best reading near where the phone said it pointed than a chance match behind it
+            tried = [b for b in tried if abs((b["camera"].yaw - bearing + 180) % 360 - 180) < 35 and b["horizon"] > 0.2]
+        for q in P:  # one pin cannot place a camera, but it can say which readings are wrong
+            tried = [b for b in tried if math.hypot(*(b["camera"].project(np.array([q["world"]], float))[0][0] - q["px"])) < 60] or tried
         fit.debug["found"] = tried
         if tried:
             b = tried[0]
             apart = [q for q in tried[1:] if abs((q["camera"].yaw - b["camera"].yaw + 180) % 360 - 180) > 2 or abs(q["camera"].pitch - b["camera"].pitch) > 1.5]
-            fit.margin = b["agree"] - (apart[0]["agree"] if apart else 0)
+            fit.margin = max(b["agree"] - (apart[0]["agree"] if apart else 0), 0.5 * (b["horizon"] - max((q["horizon"] for q in apart), default=0)))
             fit.explained = b["agree"]
             base = b["camera"]
             fit.method = "skyline"
@@ -416,7 +484,7 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
         else:
             log("no skyline to go by")
     elif guess is None:
-        base = _from_pins(base, P, accuracy, fov_known, guess is not None, bearing)
+        base = _from_pins(base, P, accuracy, fov_known, guess is not None)
         fit.method = "pins"
     if fit.method == "exif" and guess is None and not P:
         fit.camera = base
@@ -435,24 +503,26 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
         # far off, a shore or a kerb a metre wide is not an edge anybody can see
         return (sight.silhouettes(fan) if near else _outline(world, c, half, step, fan)) + L
 
-    eye0 = np.array([0, ground + eye, 0])
+    eye0 = np.array([at[0], ground + eye, at[1]])
     angle = dict(yaw=2.0, pitch=2.0, roll=1.5)
     foc = dict(f=0.03 if fov_known else 0.25)
     move = dict(x=accuracy, y=0.7, z=accuracy)
     cam, info = refine(seen, base, lines, angle | foc, eye0, 22, P, rounds=2)
     if accuracy > 2:
+        if horizon(seen, cam, world) > 0.4:
+            cam = _clear(world, seen, cam, accuracy, log)
         cam = _shuffle(world, seen, cam, lines, accuracy, eye, log)
     eye0 = np.array([cam.x, cam.y, cam.z])
     for reach, rounds in ((16, 3), (8, 3), (4.5, 3)):
         cam, info = refine(seen, cam, lines, {k: v * (0.5 if reach < 16 else 1) for k, v in (angle | foc | move).items()}, eye0, reach, P, rounds=rounds, lens=lens and reach < 8)
         r = np.abs(info["residual"])
-        log(f"  within {reach:g} px: median {np.median(r):.1f} px over {info['n']} points, moved {math.hypot(cam.x, cam.z):.1f} m")
+        log(f"  within {reach:g} px: median {np.median(r):.1f} px over {info['n']} points, moved {math.hypot(cam.x - at[0], cam.z - at[1]):.1f} m")
     fit.camera = cam
     r, ww = info["residual"], info["weight"]
     fit.points = int(len(r))
     fit.median_px = float(np.median(np.abs(r))) if len(r) else None
     fit.rms_px = float(np.sqrt(np.average(np.minimum(r**2, 144), weights=ww))) if len(r) else None
-    fit.explained = agreement(seen, cam, lines(cam))
+    fit.explained, fit.horizon = agreement(seen, cam, lines(cam)), horizon(seen, cam, world)
     if fit.method == "skyline":
         fit.method = "edges"
     if P:
@@ -464,7 +534,7 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
         for q, d in zip(P, e):
             if d > 12:
                 fit.notes.append(f"pin {q.get('name', '')} is {d:.0f} px out; check it")
-    fit.moved_m = math.hypot(cam.x, cam.z)
+    fit.moved_m = math.hypot(cam.x - at[0], cam.z - at[1])
     fit.debug.update(info=info, lines=lines)
     return fit
 
@@ -473,12 +543,12 @@ def _shuffle(world, seen: Seen, cam: Camera, lines, accuracy: float, eye: float,
     """Mountains say which way; only what is near says exactly where. Try standing at a grid of spots inside the GPS's
     own error, and take the one from which the near things line up best."""
     from concurrent.futures import ThreadPoolExecutor
-    step = max(1.5, accuracy / 4)
+    step, up = max(1.5, accuracy / 4), cam.y - float(world.height(cam.x, cam.z)[0])
     t = np.arange(-math.ceil(1.6 * accuracy / step), math.ceil(1.6 * accuracy / step) + 1) * step
     spots = [(cam.x + dx, cam.z + dz) for dx in t for dz in t if math.hypot(dx, dz) <= 1.6 * accuracy + 0.1]
 
     def score(p):
-        c = replace(cam, x=p[0], z=p[1], y=float(world.height(p[0], p[1])[0]) + eye)
+        c = replace(cam, x=p[0], z=p[1], y=float(world.height(p[0], p[1])[0]) + up)
         L = lines(c, near=True)
         d = np.hypot(L.P[:, 0] - c.x, L.P[:, 2] - c.z)
         L = L.take(np.nonzero(d < 250)[0])
@@ -504,14 +574,18 @@ def _outline(world, c: Camera, half: float, step: float, fan=None):
     return sight.silhouettes(fan) + past.take(hidden)
 
 
-def _from_pins(base: Camera, pins: list, accuracy: float, fov_known: bool, have_guess: bool, bearing: float | None) -> Camera:
-    """A camera from matched points alone, tried from every bearing so no first guess is needed."""
+def _from_pins(base: Camera, pins: list, accuracy: float, fov_known: bool, have_guess: bool) -> Camera:
+    """A camera from matched points alone, with no first guess. Two are enough: how far apart they stand gives the lens."""
     X, u = np.array([p["world"] for p in pins], float), np.array([p["px"] for p in pins], float)
-    toward = math.degrees(math.atan2(*(np.array([1, -1]) * (X[:, [0, 2]].mean(0) - [base.x, base.z]))))
+    d = X - [base.x, base.y, base.z]
+    az, up = np.degrees(np.arctan2(d[:, 0], -d[:, 2])), np.degrees(np.arctan2(d[:, 1], np.hypot(d[:, 0], d[:, 2])))
     best = None
-    for yaw in ([base.yaw] if have_guess else [toward, toward - 25, toward + 25] + ([] if bearing is None else [bearing])):
-        for k in (1.0,) if fov_known or have_guess else (0.6, 1.0, 1.7):
-            c0 = replace(base, yaw=yaw, f=base.f * k)
+    for k in (1.0,) if fov_known or have_guess else (0.35, 0.5, 0.7, 1.0, 1.4, 2.0, 3.0, 4.5):
+        # for each lens, turned so that one of the pins is where it belongs: the rest then says whether the lens is right
+        for i in range(1 if have_guess else min(len(pins), 3)):
+            f = base.f * k
+            yaw, pitch = az[i] - math.degrees(math.atan((u[i, 0] - base.cx) / f)), up[i] + math.degrees(math.atan((u[i, 1] - base.cy) / f))
+            c0 = base if have_guess else replace(base, yaw=yaw, pitch=pitch, f=f)
 
             def cam(v):
                 return replace(c0, x=c0.x + v[0] * accuracy, y=c0.y + v[1] * 0.8, z=c0.z + v[2] * accuracy, yaw=c0.yaw + v[3] * 10, pitch=c0.pitch + v[4] * 10, roll=c0.roll + v[5] * 4,

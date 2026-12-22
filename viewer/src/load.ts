@@ -10,13 +10,27 @@ export interface Pose {
   position: [number, number, number]; yaw: number; pitch: number; roll: number; vfov: number;
   /** where the lens's axis falls, as a share of the frame away from its middle */
   shift?: [number, number];
+  /** the window slid over the picture plane, in window heights: how a cropped photo is held in the middle */
+  slide?: [number, number];
 }
 export interface PhotoDoc {
-  file: string; thumb?: string; width: number; height: number; title?: string; pose: Pose; when?: string; credit?: string; licence?: string; url?: string;
-  fit?: { method: string; rms_px?: number; at_px?: number; points?: number; confidence?: string };
+  /** the people in it, cut out, and how far from the camera they stood */
+  people?: { file: string; distance: number };
+  id?: string; file: string; thumb?: string; width: number; height: number; title?: string; pose: Pose; when?: string; credit?: string; licence?: string; url?: string;
+  fit?: { method: string; rms_px?: number; at_px?: number; median_px?: number; points?: number; confidence?: string };
   person?: { position: [number, number, number]; height: number; cutout?: string } | null;
   old?: boolean;
 }
+/** What grows near the eye here (photocopy/plants.py says how it is chosen). Numbers by class are plants a square metre. */
+export interface PlantsDoc {
+  kind: string; season: number; straw: number; scanned: boolean; sward: number[][];
+  bushes: { form: string; leaf: Rgb; h: [number, number]; per: Record<string, number>; wide: number; bloom: Rgb | null; wet: [number, number] | null; slope: number }[];
+  flowers: { form: string; colour: Rgb; eye: Rgb; size: number; h: [number, number]; per: Record<string, number>; months: [number, number] }[];
+  edge: { reed: number; sedge: number; h: [number, number]; leaf: Rgb } | null;
+  /** a byte a metre of the near ring: 0 nothing known, 1-250 a bush's height in cm, 254 cut grass, 255 built on */
+  low?: { file: string; n: number };
+}
+type Rgb = [number, number, number];
 export interface WorldDoc {
   id: string; title: string | null; place: Record<string, string>;
   anchor: { lat: number; lon: number; elevation: number; precise: boolean };
@@ -26,18 +40,21 @@ export interface WorldDoc {
   rings: Ring[]; marks?: string;
   buildings?: { vertices: number; triangles: number; count: number; stride: number; position: string; normal: string; uv: string; kind: string; index: string; building: string; facts: string; spans: string };
   trees?: { file: string; count: number };
-  water?: { position: string; index: string; bodies: { name: string | null; kind: string; level: number | null; area: number }[] };
+  plants?: PlantsDoc;
+  water?: import('./water').WaterDoc;
+  look?: number | null;
   ocean: { level: number } | null;
   streets: { c: string; w: number; n: string | null; p: number[] }[];
   things: [string, number, number, number][];
   labels: { name: string; kind: string; x: number; y: number; z: number }[];
+  peaks?: { name: string; x: number; y: number; z: number; elevation: number | null }[];
   photos: PhotoDoc[];
   receipt: { part: string; how: 'surveyed' | 'mapped' | 'inferred' | 'invented'; source: string; detail: string }[];
   credits: { name: string; url: string }[];
 }
 
 /** Files packed inside a single-file export, by name; empty when the world is a folder. */
-const packed: Record<string, string> = (globalThis as { __PHOTOCOPY__?: Record<string, string> }).__PHOTOCOPY__ ?? {};
+export const packed: Record<string, string> = (globalThis as { __PHOTOCOPY__?: Record<string, string> }).__PHOTOCOPY__ ?? {};
 
 export class Source {
   done = 0;
@@ -106,7 +123,7 @@ export class Source {
 }
 
 /** The shared close-up layers (viewer/public/detail), cut from their sheets into array textures. */
-export async function detailLayers(src: Source): Promise<{ albedo: THREE.DataArrayTexture; relief: THREE.DataArrayTexture }> {
+export async function detailLayers(src: Source): Promise<{ albedo: THREE.DataArrayTexture; relief: THREE.DataArrayTexture; crag: THREE.Texture }> {
   const cut = async (name: string) => {
     const bmp = await src.bitmap(name);
     const N = 512, cols = bmp.width / N, rows = bmp.height / N;
@@ -124,6 +141,8 @@ export async function detailLayers(src: Source): Promise<{ albedo: THREE.DataArr
     t.needsUpdate = true;
     return t;
   };
-  const [albedo, relief] = await Promise.all([cut('detail/albedo.webp'), cut('detail/relief.webp')]);
-  return { albedo, relief };
+  const [albedo, relief, crag] = await Promise.all([cut('detail/albedo.webp'), cut('detail/relief.webp'), src.texture('detail/crag.webp', false)]);
+  crag.wrapS = crag.wrapT = THREE.RepeatWrapping;
+  crag.needsUpdate = true;
+  return { albedo, relief, crag };
 }

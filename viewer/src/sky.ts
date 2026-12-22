@@ -1,13 +1,14 @@
 // Sun, moon, sky, clouds, stars and the air between things.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, abs, acos, clamp, dot, exp, float, fract, length, max, mix, normalize, oneMinus, output, positionWorld, cameraPosition, pow, renderGroup, select, sign,
-  smoothstep, sqrt, step, texture, time, uniform, vec2, vec3, vec4,
+  Fn, abs, acos, clamp, dot, exp, float, fract, length, max, min, mix, normalize, oneMinus, output, positionWorld, cameraPosition, pow, renderGroup, select, sign,
+  smoothstep, sqrt, step, texture, uniform, vec2, vec3, vec4,
 } from './nodes';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
 import { Atmosphere } from './atmosphere';
-import { noiseTexture, smoothNoise } from './noise';
+import { mulberry, noiseTexture, strandTexture } from './noise';
+import { Clouds } from './clouds';
 import type { WorldDoc } from './load';
 
 /** Brightness of the sun above the air, in scene units. Everything lit in the scene follows from it. */
@@ -33,10 +34,21 @@ export class Sky {
   private readonly night = uniform(0).setGroup(renderGroup);
   private readonly townGlow = uniform(0).setGroup(renderGroup);
   private readonly moonLit = uniform(0).setGroup(renderGroup);
+  /** the part of the sky that low cloud covers */
   readonly cover = uniform(0.3);
   readonly high = uniform(0.2);
   readonly wind = uniform(new THREE.Vector2(6, 2));
   readonly showDisc = uniform(1);
+  /** sunlight, or moonlight, up where the clouds are, and where it comes from; and what reaches them from all round and from below */
+  private readonly aloft = uniform(new THREE.Vector3()).setGroup(renderGroup);
+  private readonly aloftDir = uniform(new THREE.Vector3(0, 1, 0)).setGroup(renderGroup);
+  private readonly skyLight = uniform(new THREE.Vector3()).setGroup(renderGroup);
+  private readonly groundLight = uniform(new THREE.Vector3()).setGroup(renderGroup);
+  private readonly drift = uniform(new THREE.Vector2()).setGroup(renderGroup);
+  private readonly strands = strandTexture();
+  private at: [{ alt: number; az: number }, { alt: number; az: number; lit: number }] | null = null;
+  private setFor = -1;
+  readonly low: Clouds;
   private readonly table: THREE.DataTexture;
   private readonly envScene = new THREE.Scene();
   private readonly pmrem: THREE.PMREMGenerator;
@@ -44,6 +56,8 @@ export class Sky {
   readonly groundColour = uniform(new THREE.Color(0.16, 0.15, 0.12));
   haze: number;
   exposure = 0.25;
+  /** How much longer or shorter the photo's own camera held its shutter open than this eye would. */
+  gain = 1;
   /** Daylight outside, 1 in full sun: how bright a room by a window is. */
   day = uniform(1).setGroup(renderGroup);
   /** 0 by day, 1 at night: what lamps and windows follow. */
@@ -66,6 +80,10 @@ export class Sky {
       this.wind.value.set(Math.sin(a) * w.wind_speed_10m, -Math.cos(a) * w.wind_speed_10m);
     }
     this.townGlow.value = doc.buildings ? Math.min(1, doc.buildings.count / 5000) : 0;
+
+    const q = new URLSearchParams(location.search), seed = mulberry(Math.round((doc.anchor.lat + doc.anchor.lon * 7) * 1000));
+    // a still is worked out whole; a phone gets a smaller picture of the sky; everyone else what their machine turns out to manage
+    this.low = new Clouds(renderer, q.has('hold'), Number(q.get('clouds')) || (q.has('hold') ? 1280 : matchMedia('(pointer: coarse)').matches ? 1024 : 2048), new THREE.Vector2(seed() * 30000, seed() * 30000), () => this.cover.value);
 
     const s = this.sun.shadow;
     this.sun.castShadow = true;
@@ -114,47 +132,26 @@ export class Sky {
     return mix(vec3(0.75, 0.85, 1.15), vec3(1.15, 0.95, 0.75), g).mul(s).mul(this.night).mul(smoothstep(0.02, 0.35, d.y));
   }
 
-  /** How thick the cloud is over a point of the cloud floor: 0 none, 1 a full heap. */
-  private cloudDepth(p: N, detail: number): N {
-    const q = p.add(this.wind.mul(time));
-    const big = smoothNoise(q.div(26000)).r, mid = smoothNoise(q.div(7300).add(0.37)).g;
-    let shape = big.mul(0.55).add(mid.mul(0.45));
-    if (detail > 0) shape = shape.add(smoothNoise(q.div(2100).add(vec2(0.13, 0.71))).g.sub(0.5).mul(0.22));
-    if (detail > 1) shape = shape.add(smoothNoise(q.div(620)).g.sub(0.5).mul(0.10)).add(smoothNoise(q.div(170)).g.sub(0.5).mul(0.035));
-    return clamp(shape.sub(oneMinus(this.cover).mul(0.42).add(0.27)).mul(3.4), 0, 1);
-  }
-
-  /** Low cloud seen toward d over radiance `back`: heaps on a level floor, found by sliding along the ray to where it meets them. */
+  /** Low cloud seen toward d over radiance `back`, and high ice above it. */
   private clouds(d: N, back: N): N {
     return Fn(() => {
-      const col = vec3(back).toVar();
-      If(d.y.greaterThan(0.012), () => {
-        const c0 = dot(d, this.sunDir);
-        const phase = float(0.62).add(pow(clamp(c0, 0, 1), 9).mul(1.1)).toVar();
-        const amb = this.clear(vec3(0.02, 1, 0)).mul(0.75).add(this.clear(vec3(d.x, 0.06, d.z)).mul(0.5)).add(this.glow(vec3(0, 0.1, 0)).mul(1.2)).toVar();
-        const base = d.xz.div(d.y.add(0.045)).mul(1500).toVar(), lean = d.xz.div(d.y.add(0.30)).mul(700).toVar();
-        const h0 = this.cloudDepth(base.add(lean.mul(0.5)), 1).toVar();
-        const h1 = this.cloudDepth(base.add(lean.mul(oneMinus(h0))), 1).toVar();
-        const p = base.add(lean.mul(oneMinus(h1.mul(0.7).add(h0.mul(0.3))))).toVar();
-        const h = this.cloudDepth(p, 2).toVar();
-        const s = this.sunDir.xz.div(max(this.sunDir.y, 0.25)).toVar();
-        // cloud that stands higher toward the sun shades what is behind it
-        const sh = max(this.cloudDepth(p.add(s.mul(260)), 1).sub(h.mul(0.75)), 0).add(max(this.cloudDepth(p.add(s.mul(800)), 1).sub(h.mul(0.6)), 0).mul(0.8)).add(h.mul(0.55));
-        const lit = this.key.mul(0.30).mul(phase).mul(exp(sh.mul(-1.7)).mul(0.92).add(0.08)).add(amb.mul(mix(float(0.92), float(0.55), h)));
-        const a = oneMinus(exp(h.mul(-7))).toVar();
-        const trans = oneMinus(a);
-        // edges glow where the sun is behind them
-        const rim = a.mul(trans).mul(4).mul(pow(clamp(c0, 0, 1), 24)).mul(this.key).mul(0.7);
-        // far cloud sinks into the horizon's haze
-        const far = exp(float(-0.055).div(d.y));
-        col.assign(mix(col, col.mul(trans).add(lit.mul(a)).add(rim), far));
-        // high ice, thin and drawn out
-        const q = d.xz.div(d.y.add(0.12)).mul(9000).add(this.wind.mul(time));
-        const ice = smoothNoise(vec2(q.x.mul(0.35).add(q.y.mul(0.2)), q.y).div(42000)).r.mul(smoothNoise(vec2(q.x.mul(0.25), q.y.sub(q.x.mul(0.3))).div(16000)).g).mul(1.6);
-        const ci = smoothstep(oneMinus(this.high).mul(0.7).add(0.12), 1.15, ice).mul(0.5).mul(smoothstep(0.02, 0.3, d.y)).mul(trans);
-        col.assign(mix(col, this.key.mul(0.10).mul(phase.add(0.6)).add(this.clear(d)), ci));
-      });
-      return col;
+      const m = this.low.at(d).toVar(), c0 = dot(d, this.aloftDir).toVar();
+      // a lit cloud flares round the sun and glows a little straight away from it; light that has wandered inside has forgotten most of that
+      const lobe = (g: number) => float(1 - g * g).div(pow(float(1 + g * g).sub(c0.mul(2 * g)), 1.5));
+      const straight = min(lobe(0.8).mul(0.5).add(lobe(-0.2).mul(0.5)), 9).mul(0.07), wandered = lobe(0.25).mul(0.6).add(0.4).mul(0.17);
+      const y = max(d.y, 0.003), own = oneMinus(m.a);
+
+      // high ice: fibres in the light, brightest round the sun
+      const p = d.xz.div(y.add(0.05)).mul(9000).sub(this.drift).toVar();
+      const w = normalize(this.wind.add(vec2(0.01, 0))), q = vec2(dot(p, w), p.y.mul(w.x).sub(p.x.mul(w.y))).toVar();
+      const where = texture(this.strands, q.div(vec2(150000, 96000))).level(0).g, strand = texture(this.strands, q.div(vec2(64000, 40000))).r.mul(0.65).add(texture(this.strands, q.div(vec2(27000, 15000)).add(0.4)).r.mul(0.35));
+      const ice = smoothstep(oneMinus(this.high.mul(1.1)), float(1.45).sub(this.high.mul(0.6)), where.add(strand.sub(0.5).mul(0.6))).mul(strand.mul(0.75).add(0.25)).mul(this.high.mul(0.4).add(0.45)).mul(smoothstep(0.0, 0.16, d.y));
+      const col = mix(back, this.clear(d).mul(0.75).add(this.aloft.mul(min(lobe(0.6).mul(0.6).add(0.45), 5)).mul(0.22)), ice).toVar();
+
+      const lit = this.aloft.mul(m.r.mul(straight).add(m.g.mul(wandered))).add(this.skyLight.mul(m.b)).add(this.groundLight.mul(own.sub(m.b.mul(0.8)).max(0)).mul(0.6));
+      // the air before it takes some and adds its own, until far cloud is only the horizon's haze
+      const far = exp(this.ext.mul(-1000).div(y));
+      return col.mul(m.a).add(lit.mul(far)).add(this.clear(d).add(this.glow(d)).mul(own).mul(oneMinus(far)));
     })();
   }
 
@@ -176,9 +173,9 @@ export class Sky {
   private fog(): N {
     return Fn(() => {
       const v = positionWorld.sub(cameraPosition), dist = length(v), d = v.div(max(dist, 0.001));
-      const hS = float(1500), a = cameraPosition.y.max(-200), b = positionWorld.y.max(-200), dy = b.sub(a);
-      const ea = exp(a.max(0).div(hS).negate()), eb = exp(b.max(0).div(hS).negate());
-      const mean = select(abs(dy).greaterThan(2), ea.sub(eb).mul(hS).div(select(abs(dy).greaterThan(2), dy, float(1))).abs(), ea).clamp(0, 1);
+      const hS = float(1500), a = cameraPosition.y.max(-2000), b = positionWorld.y.max(-2000), dy = b.sub(a);
+      const ea = exp(a.div(hS).negate()), eb = exp(b.div(hS).negate());
+      const mean = select(abs(dy).greaterThan(2), ea.sub(eb).mul(hS).div(select(abs(dy).greaterThan(2), dy, float(1))).abs(), ea).clamp(0, 4);
       const t = exp(this.ext.mul(dist).mul(mean).negate());
       const behind = this.clear(normalize(vec3(d.x, max(d.y, 0.012), d.z))).add(this.glow(vec3(d.x, 0.02, d.z)));
       return vec4(output.rgb.mul(t).add(behind.mul(oneMinus(t))), output.a);
@@ -188,18 +185,26 @@ export class Sky {
   /** Put the sun and moon somewhere and work the sky out again. */
   set(sun: { alt: number; az: number }, moon: { alt: number; az: number; lit: number }): void {
     const d = dirOf(sun.alt, sun.az), md = dirOf(moon.alt, moon.az);
+    this.at = [{ ...sun }, { ...moon }];
+    this.setFor = this.cover.value;
     this.sunDir.value.copy(d);
     this.moonDir.value.copy(md);
     this.moonLit.value = moon.lit;
     const over = Math.max(0, this.cover.value - 0.55) / 0.45;
     const air = new Atmosphere({ haze: this.haze, altitude: Math.max(0, this.doc.anchor.elevation) });
     const t = air.table([d.x, d.y, d.z], W, H);
+    // three colours cannot tell the blue that ozone leaves overhead after sunset from violet, so lean it back
+    const dusk = THREE.MathUtils.smoothstep(-d.y, 0.0, 0.06);
+    if (dusk > 0) for (let j = H / 2; j < H; j++) {
+      const k = dusk * Math.min(1, (((j + 0.5) / H) * 2 - 1) * 1.6);
+      for (let i = 0; i < W; i++) { t[(j * W + i) * 4] *= 1 - 0.42 * k; t[(j * W + i) * 4 + 1] *= 1 + 0.12 * k; }
+    }
     // an overcast sky is bright and grey: blend the clear one toward its own mean
     const px = this.table.image.data as unknown as Uint16Array;
     let mr = 0, mg = 0, mb = 0;
     for (let i = (H / 2) * W * 4; i < t.length; i += 4) { mr += t[i]; mg += t[i + 1]; mb += t[i + 2]; }
-    const n = (H / 2) * W, grey = ((mr + mg + mb) / 3 / n) * 1.25;
-    for (let i = 0; i < t.length; i += 4) for (let c = 0; c < 3; c++) px[i + c] = THREE.DataUtils.toHalfFloat(t[i + c] * (1 - over * 0.85) + grey * [0.97, 1, 1.05][c] * over * 0.85);
+    const n = (H / 2) * W, grey = ((mr + mg + mb) / 3 / n) * 0.95;
+    for (let i = 0; i < t.length; i += 4) for (let c = 0; c < 3; c++) px[i + c] = THREE.DataUtils.toHalfFloat(t[i + c] * (1 - over * 0.85) + grey * [0.985, 1, 1.025][c] * over * 0.85);
     this.table.needsUpdate = true;
     const T = air.sunlight([d.x, d.y, d.z]);
     const veil = 1 - over * 0.94;
@@ -222,16 +227,41 @@ export class Sky {
       this.sun.intensity = md.y > 0.03 ? 0.05 * moon.lit * night : 0;
       this.key.value.set(0.036, 0.041, 0.05).multiplyScalar(moon.lit * night);
     }
+    // the clouds keep the sun a little longer than the ground does
+    const up = air.transmittance(6362e3 + Math.max(0, this.doc.anchor.elevation), Math.max(d.y, -0.022), [0, 0, 0]), still = THREE.MathUtils.smoothstep(d.y, -0.034, -0.016);
+    // the last light has also come through and off a great deal of other air, so it is never as red as one straight ray
+    const pale = (up[0] + up[1] + up[2]) / 3, wash = 0.28 * (1 - THREE.MathUtils.smoothstep(d.y, -0.02, 0.06));
+    if (still > 0) this.aloft.value.set(up[0], up[1], up[2]).lerp(new THREE.Vector3(pale, pale, pale), wash).multiplyScalar(SUN * still);
+    else this.aloft.value.set(0.036, 0.041, 0.05).multiplyScalar(moon.lit * night * THREE.MathUtils.smoothstep(md.y, -0.02, 0.08));
+    this.low.sun.copy(still > 0 ? d : md);
+    this.aloftDir.value.copy(this.low.sun);
     // the eye opens as the light goes, though not all the way: dusk should look like dusk
     let sky = 0;
+    const mean = [0, 0, 0];
     for (let j = H / 2; j < H; j++) {
       const q = ((j + 0.5) / H) * 2 - 1, el = q ** 3 * (Math.PI / 2);
-      for (let i = 0; i < W; i++) sky += t[(j * W + i) * 4 + 1] * Math.sin(el) * Math.cos(el) * q * q * 3;
+      for (let i = 0; i < W; i++) {
+        sky += t[(j * W + i) * 4 + 1] * Math.sin(el) * Math.cos(el) * q * q * 3;
+        // columns crowd toward the sun, so each counts for the width of sky it stands for
+        for (let c = 0; c < 3; c++) mean[c] += (t[(j * W + i) * 4 + c] * Math.cos(el) * q * q * 3 * (Math.PI / 2) * 1.5 * Math.sqrt((i + 0.5) / W)) / W / (H / 2);
+      }
     }
     sky = (sky / ((H / 2) * W)) * 2 * Math.PI * (Math.PI / 2) * SUN;
-    const E = this.sun.intensity * Math.max(0, this.sun.position.y) * 0.8 + sky + 0.012;
+    const E = this.sun.intensity * Math.max(0, this.sun.position.y) * 0.8 + sky + 0.012 + 0.024 * this.townGlow.value * night;
+    const town = this.townGlow.value * night;
+    const shut = 0.85 * (1 - over * over * 0.8);
+    this.skyLight.value.set(mean[0] * SUN + 0.0014 * night + 0.003 * town, mean[1] * SUN + 0.0021 * night + 0.002 * town, mean[2] * SUN + 0.0045 * night + 0.001 * town).multiplyScalar(shut);
+    this.skyLight.value.lerp(new THREE.Vector3().setScalar(this.skyLight.value.toArray().reduce((a: number, b: number) => a + b) / 3), over * 0.8);
+    const g = this.groundColour.value;
+    [g.r, g.g, g.b].forEach((a, c) => this.groundLight.value.setComponent(c, a * (T[c] * SUN * veil * Math.max(0, d.y) / Math.PI + mean[c] * SUN) + [0.011, 0.0068, 0.0036][c] * town));
     this.day.value = Math.min(1.2, E / 17);
-    this.exposure = 0.30 * Math.pow(17 / E, 0.80);
+    // and with the sun on the horizon a camera is set for the sky, not for the ground
+    const low = THREE.MathUtils.smoothstep(d.y, -0.16, -0.04) * (1 - THREE.MathUtils.smoothstep(d.y, 0.05, 0.3));
+    const open = 0.24 * Math.pow(17 / E, 0.80) * (1 - 0.34 * low);
+    this.exposure = open * this.gain;
+    // sheets lie thick enough that little comes through; and an eye opened for dim ground must not bleach the cloud that still has the sun
+    const glare = Math.max(...this.aloft.value.toArray()) * open;
+    this.aloft.value.multiplyScalar((1 - over * over * 0.6) * Math.min(1, ((5.5 - 2 * low) / Math.max(glare, 1e-6)) ** 0.8));
   }
 
   /** Light from all round, taken from the dome itself with the ground's own colour under it. */
@@ -250,9 +280,23 @@ export class Sky {
     this.scene.environmentIntensity = 1;
   }
 
-  update(camera: THREE.PerspectiveCamera): void {
+  /** Clouds that are ready to be seen. */
+  ready(): Promise<void> {
+    return this.low.ready();
+  }
+
+  /** Call before drawing. True when the light had to be worked out again, because somebody changed how much cloud there is. */
+  update(camera: THREE.PerspectiveCamera): boolean {
     this.dome.position.copy(camera.position);
     this.dome.scale.setScalar(camera.far * 0.95);
     this.dome.updateMatrixWorld();
+    const again = !!this.at && this.setFor !== this.cover.value;
+    if (again) this.set(...this.at!);
+    this.low.wind.copy(this.wind.value).multiplyScalar(1.5); // it blows harder up there
+    const shown = this.low.shown;
+    this.low.update();
+    this.drift.value.copy(this.wind.value).multiplyScalar(this.low.clock * 2.5);
+    if (again || shown !== this.low.shown) this.bake();
+    return again;
   }
 }

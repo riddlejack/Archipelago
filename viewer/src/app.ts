@@ -5,7 +5,11 @@ import { Sky } from './sky';
 import { Terrain } from './terrain';
 import { Buildings } from './facade';
 import { Trees } from './trees';
-import { PhotoLayer, aim, fovFor } from './photo';
+import { Plants } from './plants';
+import { Water } from './water';
+import { PhotoLayer, aim, standing } from './photo';
+import { Show } from './show';
+import { moon, sun } from './astro';
 import { makeFinish, type Finish } from './finish';
 
 export class App {
@@ -19,9 +23,16 @@ export class App {
   terrain!: Terrain;
   buildings!: Buildings;
   trees!: Trees;
+  plants!: Plants;
+  water!: Water;
   photo!: PhotoLayer;
   finish!: Finish;
+  show: Show | null = null;
   ready = false;
+  private busy = false;
+  private ratio = Math.min(devicePixelRatio, 2);
+  private baked = 0;
+  private slow = { t: 0, n: 0, wait: 0, top: 9 };
   private pipeline!: THREE.RenderPipeline;
 
   constructor(base: string) {
@@ -40,8 +51,11 @@ export class App {
     this.sky = new Sky(this.scene, this.renderer, doc);
     const layers = await detailLayers(new Source(''));
     [this.terrain, this.buildings, this.trees] = await Promise.all([Terrain.load(this.src, doc, layers), Buildings.load(this.src, doc, layers, this.sky), Trees.load(this.src, doc, this.sky, this.renderer)]);
-    this.scene.add(this.terrain.group, this.buildings.group, this.trees.group);
+    this.water = await Water.load(this.src, doc, this.sky, this.renderer);
+    this.plants = await Plants.load(this.src, doc, this.sky, this.terrain, layers, this.water);
+    this.scene.add(this.terrain.group, this.buildings.group, this.trees.group, this.plants.group, this.water.group);
     this.sky.set(doc.sun, doc.moon);
+    await this.sky.ready();
     this.sky.bake();
 
     this.pipeline = new THREE.RenderPipeline(this.renderer);
@@ -56,6 +70,43 @@ export class App {
     this.ready = true;
   }
 
+  /** Move the clock. The sky is worked out at once; the light it throws round corners follows when the hand rests. */
+  time(ms: number, exact = false): void {
+    const { lat, lon } = this.doc.anchor;
+    this.sky.set(exact ? this.doc.sun : sun(lat, lon, ms), exact ? this.doc.moon : moon(lat, lon, ms));
+    this.light();
+    const now = performance.now();
+    if (now - this.baked > 90) { this.sky.bake(); this.baked = now; } else { clearTimeout(this.settle); this.settle = window.setTimeout(() => this.sky.bake(), 120); }
+  }
+  private settle = 0;
+  private readonly graded = new Map<PhotoDoc, { gain: number; colour: number[] }>();
+
+  /** Run until the page goes: move, draw, and keep the pixels to what this machine can carry. */
+  run(): void {
+    let last = performance.now();
+    this.renderer.setAnimationLoop((now: number) => {
+      const dt = Math.max(0.001, (now - last) / 1000);
+      last = now;
+      if (this.busy) return;
+      this.show?.update(dt);
+      this.draw();
+      this.govern(dt);
+    });
+  }
+
+  private govern(dt: number): void {
+    const s = this.slow;
+    if (dt > 0.25) return;
+    s.t += dt; s.n++;
+    if (s.t < 0.7) return;
+    const ms = (s.t / s.n) * 1000;
+    s.t = s.n = 0;
+    if (s.wait > 0) s.wait--;
+    const lo = 0.55, hi = Math.min(devicePixelRatio, 2);
+    if (ms > 21 && this.ratio > lo) { s.top = this.ratio; this.ratio = Math.max(lo, this.ratio * Math.max(0.72, Math.sqrt(17 / ms))); s.wait = 14; this.resize(); }
+    else if (ms < 17.6 && s.wait === 0 && this.ratio < Math.min(hi, s.top * 0.97)) { this.ratio = Math.min(hi, this.ratio * 1.08); s.wait = 3; this.resize(); }
+  }
+
   /** After the sun moves. */
   light(): void {
     this.finish.sun.value.copy(this.sky.sun.position).normalize();
@@ -63,7 +114,7 @@ export class App {
   }
 
   resize(w = innerWidth, h = innerHeight): void {
-    this.renderer.setPixelRatio(1);
+    this.renderer.setPixelRatio(this.q.has('hold') ? 1 : this.ratio);
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -75,55 +126,78 @@ export class App {
 
   /** Stand exactly where a photo was taken. `fill` crops the photo to the window; otherwise all of it shows. */
   async stand(d: PhotoDoc, fill = false): Promise<void> {
-    await this.photo.use(d, this.renderer, this.scene, (c) => this.prepare(c));
-    aim(this.camera, { ...d.pose, vfov: fovFor(d, this.camera.aspect, fill) });
+    await this.photo.use(d, this.renderer, this.scene, (c) => this.prepare(c), (x, z) => this.terrain.height(x, z));
+    aim(this.camera, standing(d, this.camera.aspect, fill));
   }
 
   /** Match the world's colours to the photo it stands behind. */
   async grade(): Promise<void> {
     const d = this.photo.current;
     if (!d) return;
-    const W = 96, H = Math.max(8, Math.round((96 * d.height) / d.width)), keep = this.camera.clone(), size = this.renderer.getSize(new THREE.Vector2());
+    const done = this.graded.get(d);
+    this.sky.exposure *= (done?.gain ?? 1) / this.sky.gain;
+    this.sky.gain = done?.gain ?? 1;
+    this.light();
+    if (done) return this.photo.regrade(done.colour);
+    this.busy = true;
+    const W = 96, H = Math.max(8, Math.round((96 * d.height) / d.width)), keep = this.camera.clone();
     const m = this.photo.match.value, f = this.photo.fade.value;
     this.photo.match.value = this.photo.fade.value = 0;
-    aim(this.camera, d.pose, d.width / d.height);
+    this.camera.aspect = d.width / d.height;
+    aim(this.camera, standing(d, this.camera.aspect));
     const rt = new THREE.RenderTarget(W * 4, H * 4, { type: THREE.UnsignedByteType });
-    this.renderer.setRenderTarget(rt);
-    this.draw();
-    this.renderer.setRenderTarget(null);
-    const px = (await this.renderer.readRenderTargetPixelsAsync(rt, 0, 0, W * 4, H * 4)) as Uint8Array;
-    rt.dispose();
-    void size;
     const cv = new OffscreenCanvas(W, H), g = cv.getContext('2d', { willReadFrequently: true })!;
     g.drawImage((await this.photo.load(d)).image as CanvasImageSource, 0, 0, W, H);
-    const ph = g.getImageData(0, 0, W, H).data, small = new Uint8Array(W * H * 4), sky = new Uint8Array(W * H);
-    const up = new THREE.Vector3();
+    const ph = g.getImageData(0, 0, W, H).data, small = new Uint8Array(W * H * 4), sky = new Uint8Array(W * H), way = new THREE.Vector3();
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const k = (y * W + x) * 4;
-      for (let c = 0; c < 3; c++) {
-        let s = 0;
-        for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) s += px[((y * 4 + j) * W * 4 + x * 4 + i) * 4 + c];
-        small[k + c] = s / 16;
-      }
-      up.set((x + 0.5) / W * 2 - 1, 1 - ((y + 0.5) / H) * 2, 0.5).unproject(this.camera).sub(this.camera.position).normalize();
-      sky[y * W + x] = this.terrain.clear(this.camera.position, up) ? 1 : 0;
+      way.set(((x + 0.5) / W) * 2 - 1, 1 - ((y + 0.5) / H) * 2, 0.5).unproject(this.camera).sub(this.camera.position).normalize();
+      sky[y * W + x] = this.terrain.clear(this.camera.position, way) ? 1 : 0;
     }
+    // WebGL hands pictures back from the bottom row up
+    const up = !!(this.renderer.backend as unknown as { isWebGLBackend?: boolean }).isWebGLBackend;
+    const look = async () => {
+      this.renderer.setRenderTarget(rt);
+      this.draw();
+      this.renderer.setRenderTarget(null);
+      const px = (await this.renderer.readRenderTargetPixelsAsync(rt, 0, 0, W * 4, H * 4)) as Uint8Array;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (let c = 0; c < 3; c++) {
+        let s = 0;
+        for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) s += px[((up ? H * 4 - 1 - y * 4 - j : y * 4 + j) * W * 4 + x * 4 + i) * 4 + c];
+        small[(y * W + x) * 4 + c] = s / 16;
+      }
+    };
+    // first the shutter, then what is left
+    await look();
+    const by = Math.min(1.7, Math.max(0.55, this.photo.brighter(small, sky, ph) ** 0.8));
+    this.sky.gain *= by;
+    this.sky.exposure *= by;
+    this.light();
+    await look();
+    rt.dispose();
     this.photo.fit(small, sky, ph);
+    this.graded.set(d, { gain: this.sky.gain, colour: this.photo.graded() });
     this.photo.match.value = m;
     this.photo.fade.value = f;
     this.camera.copy(keep);
+    if (!keep.view?.enabled) this.camera.clearViewOffset();
+    this.camera.updateProjectionMatrix();
+    this.busy = false;
   }
 
-  private prepare(c: THREE.PerspectiveCamera): void {
-    this.terrain.update(c.position);
-    this.sky.update(c);
+  prepare(c: THREE.PerspectiveCamera): void {
+    this.terrain.update(c);
+    if (this.sky.update(c)) this.light();
     this.trees.update(c, true);
+    this.plants.update(c, true);
+    this.water.update(c, true);
   }
 
   draw(): void {
-    this.terrain.update(this.camera.position);
-    this.sky.update(this.camera);
+    this.terrain.update(this.camera, this.photo.fade.value > 0 || !this.show || this.show.rig.mode === 'stand' ? undefined : 0.0022);
+    if (this.sky.update(this.camera)) this.light();
     this.trees.update(this.camera);
+    this.plants.update(this.camera);
+    this.water.update(this.camera);
     this.photo.update(this.camera);
     this.renderer.toneMappingExposure = this.sky.exposure;
     this.pipeline.render();

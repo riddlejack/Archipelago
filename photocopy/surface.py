@@ -45,6 +45,16 @@ def rasterize(shapes, grid: Grid, dtype=np.uint8, all_touched=False, fill=0):
     return out
 
 
+def freezing(lat: float, month: int, elevation: np.ndarray) -> np.ndarray:
+    """Where snow could lie: the month's usual warmth at this latitude, less 6.5 degrees a kilometre, near or under freezing."""
+    a = abs(lat)
+    year = 27.5 - .0085 * a**2
+    swing = min(a * .33, 17)
+    peak = 7.5 if lat >= 0 else 1.5  # the warmest month
+    t = year + swing * np.cos((month - peak) / 12 * 2 * np.pi)
+    return t - .0065 * np.maximum(elevation, 0) < 7
+
+
 def width_of(seg) -> float:
     p = seg.props
     for r in p.get("width_rules") or []:

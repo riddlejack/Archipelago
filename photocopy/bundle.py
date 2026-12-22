@@ -13,8 +13,9 @@ import shapely
 import shapely.ops
 from PIL import Image
 
-from . import __version__, geo, surface
+from . import __version__, geo, plants, surface, water
 from .build import BUNDLE, World
+from .photo import zone
 from .raster import Grid
 
 
@@ -60,10 +61,7 @@ def _marks(w: World, n: int = 4096) -> np.ndarray:
     F = 16  # sub-pixel bits for cv2
     us = w.place.get("cc") in ("US", "CA")
 
-    def draw(img, line, width, dash=None, aside=0.0):
-        """A stripe along `line`, moved `aside` metres to its left. A road cut by junctions comes in several pieces."""
-        if aside:
-            line = shapely.unary_union([ln.offset_curve(aside) for ln in getattr(line, "geoms", [line]) if ln.geom_type == "LineString" and ln.length > 0.5])
+    def draw(img, line, width, dash=None):
         if line.is_empty:
             return
         pieces = []
@@ -96,13 +94,13 @@ def _marks(w: World, n: int = 4096) -> np.ndarray:
         big = s.props["class"] in ("primary", "secondary", "trunk", "motorway", "tertiary")
         if big or wd > 8.5:
             if us and big:
-                draw(yellow, line, 0.12, aside=0.12)
-                draw(yellow, line, 0.12, aside=-0.12)
+                draw(yellow, shapely.offset_curve(line, 0.12), 0.12)
+                draw(yellow, shapely.offset_curve(line, -0.12), 0.12)
             else:
                 draw(yellow if us else white, line, 0.13, (3, 6))
         if wd >= 11:
             for o in (-wd / 4, wd / 4):
-                draw(white, line, 0.12, (3, 9), o)
+                draw(white, shapely.offset_curve(line, o), 0.12, (3, 9))
     # crossings: bars along the road's direction, laid across its width
     if main:
         tree = shapely.STRtree([s.geom for s in main])
@@ -122,41 +120,6 @@ def _marks(w: World, n: int = 4096) -> np.ndarray:
                 cx, cz = f.geom.x - dz * o, f.geom.y + dx * o
                 draw(white, shapely.LineString([(cx - dx * 1.4, cz - dz * 1.4), (cx + dx * 1.4, cz + dz * 1.4)]), 0.5)
     return np.stack([white, yellow, np.zeros_like(white)], -1)
-
-
-def _water_mesh(w: World):
-    pos, idx, meta, n = [], [], [], 0
-    for q in w.data.get("water", []):
-        p = q["poly"].simplify(0.5 if q["poly"].area < 2e5 else 3)
-        if p.is_empty or p.geom_type != "Polygon":
-            continue
-        try:
-            tris = [t for t in shapely.constrained_delaunay_triangles(p.segmentize(30) if q["level"] is None else p).geoms]
-        except (shapely.errors.GEOSException, AttributeError):
-            continue
-        if not tris:
-            continue
-        V = np.array([np.asarray(t.exterior.coords)[:3] for t in tris]).reshape(-1, 2)
-        U, inv = np.unique(np.round(V, 3), axis=0, return_inverse=True)
-        if q["level"] is None:
-            # a river's surface follows its bed, smoothed so that it falls and never climbs in steps
-            y = w.height(U[:, 0], U[:, 1]) + 0.55
-            from scipy.spatial import cKDTree
-            near = cKDTree(U).query(U, k=min(12, len(U)))[1]
-            y = np.median(y[near], axis=1) if near.ndim == 2 else y
-        else:
-            y = np.full(len(U), q["level"])
-        T = inv.reshape(-1, 3)
-        a, b, c = U[T[:, 0]], U[T[:, 1]], U[T[:, 2]]
-        up = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0]) > 0
-        T[up] = T[up][:, ::-1]
-        pos.append(np.column_stack([U[:, 0], y, U[:, 1]]))
-        idx.append(T + n)
-        n += len(U)
-        meta.append(dict(name=q["name"], kind=q["kind"], level=q["level"], area=round(p.area)))
-    if not pos:
-        return None
-    return np.vstack(pos).astype(np.float32), np.vstack(idx).astype(np.uint32), meta
 
 
 def _streets(w: World) -> list[dict]:
@@ -223,8 +186,9 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     ma, mz, lit = geo.moon(w.frame.lat, w.frame.lon, t)
     nd = 6 if precise else 2
     doc["anchor"] = dict(lat=round(w.frame.lat, nd), lon=round(w.frame.lon, nd), elevation=round(w.origin_elevation, 1), precise=precise)
-    doc["time"] = dict(utc=t.isoformat(), offset_h=w.data.get("offset_h", round(w.frame.lon / 15)))
+    doc["time"] = dict(utc=t.isoformat(), offset_h=t.astimezone(zone(w.frame.lat, w.frame.lon)).utcoffset().total_seconds() / 3600)
     doc["sun"], doc["moon"] = dict(alt=round(alt, 3), az=round(az, 3)), dict(alt=round(ma, 2), az=round(mz, 2), lit=round(lit, 3))
+    doc["look"] = w.look
     doc["weather"] = w.data.get("weather")
     doc["rings"] = rings
     if w.data["near"].get("segment"):
@@ -248,9 +212,10 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
         # nearest first, so a device with less to spend can stop early
         o = np.argsort(T[:, 0] ** 2 + T[:, 2] ** 2)
         doc["trees"] = dict(file=W.bin("trees", rec[o]), count=len(T))
-    wm = _water_mesh(w)
+    doc["plants"] = plants.pack(w, W)
+    wm = water.pack(w, W)
     if wm:
-        doc["water"] = dict(position=W.bin("w_pos", wm[0]), index=W.bin("w_idx", wm[1]), bodies=wm[2])
+        doc["water"] = wm
     doc["ocean"] = dict(level=round(-w.origin_elevation, 2)) if w.data.get("ocean") else None
     doc["streets"], doc["things"], doc["labels"] = _streets(w), _things(w), _labels(w)
     doc["peaks"] = [dict(name=p["name"], x=round(p["x"], 1), y=round(p["y"], 1), z=round(p["z"], 1), elevation=p.get("elevation")) for p in w.data["peaks"]]

@@ -128,14 +128,38 @@ def _solve(w, path: Path, a):
         vfov = math.degrees(2 * math.atan(s.height * k / 2 / ((a.f35 or _f35(path)) / photo.DIAGONAL_35 * math.hypot(ow, oh))))
     mask = lambda f: None if not f else np.asarray(Image.open(f).convert("L").resize(im.size)) > 127
     pins = _pins(w, a.pin or [], im.size)
-    fit = solve.solve(w, arr, vfov=vfov, fov_known=known, bearing=a.bearing if a.bearing is not None else s.bearing, accuracy=a.accuracy or min(max(s.accuracy_m or 8, 3), 60),
-                      eye=a.eye, sky=mask(a.sky), ignore=mask(a.ignore), pins=pins, lens=a.lens)
+    at = getattr(a, "at", None) or ((s.lat, s.lon) if s.lat is not None else (w.frame.lat, w.frame.lon))
+    at = tuple(float(v) for v in w.frame.xz(*at))
+    if math.hypot(*at) > 3500:
+        sys.exit(f"{path.name} was taken {math.hypot(*at) / 1000:.1f} km from the middle of this world; make it one of its own")
+    who, ignore = None, mask(a.ignore)
+    if not a.no_people:
+        from . import people
+        from .net import Unavailable
+        try:
+            busy, who = people.find(arr)
+            if a.people:
+                who = np.asarray(Image.open(a.people).convert("L").resize(im.size), np.float32) / 255
+            ignore = (busy > 0.5) | (0 if ignore is None else ignore) | (0 if who is None else who > 0.5)
+        except Unavailable as e:
+            print(f"  people not looked for: {e}")
+    fit = solve.solve(w, arr, at=at, vfov=vfov, fov_known=known, bearing=a.bearing if a.bearing is not None else s.bearing, accuracy=a.accuracy or min(max(s.accuracy_m or 8, 3), 60),
+                      eye=a.eye, sky=mask(a.sky), ignore=ignore, pins=pins, lens=a.lens)
     ident = _ident(path)
     out = Path(a.out)
     Image.fromarray(solve.overlay(fit)).save(out / f"check-{ident}.jpg", quality=88)
-    d = shots.embed(out, im, fit, ident, title=a.title, when=s.utc, credit=a.credit, licence=a.licence, url=a.url, old=a.old)
+    d = shots.embed(out, im, fit, ident, title=a.title, when=s.utc or (json.loads((out / "world.json").read_text())["time"]["utc"] if a.fn is make else None), credit=a.credit, licence=a.licence, url=a.url, old=a.old)
+    if who is not None:
+        c = fit.camera
+        people.cut(im, who).save(out / f"photo-{ident}-people.webp", quality=88, method=5)
+        d["people"] = dict(file=f"photo-{ident}-people.webp", distance=a.people_at or people.distance(who, people.focal(c.vfov, arr.shape[0])))
+        print(f"  people: cut out, standing {d['people']['distance']} m off")
     doc = json.loads((out / "world.json").read_text())
     doc["photos"] = [p for p in doc["photos"] if p.get("id") != ident] + [d]
+    cover = shots.clouds(fit.debug["seen"]) if fit.debug.get("seen") is not None and len(doc["photos"]) == 1 else None
+    if cover is not None:
+        doc["weather"] = {**(doc.get("weather") or {}), "cloud_cover_low": cover, "cloud_cover_mid": 0, "cloud_cover_high": 25}
+        doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "clouds"] + [dict(part="clouds", how="inferred", source="your photo", detail=f"{cover:.0f}% of its sky is cloud; their shapes are made up")]
     (out / "world.json").write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False, default=float))
     c = fit.camera
     print(f"\n{path.name}: {fit.method}, confidence {fit.confidence}, median {fit.median_px or 0:.1f} px of {solve.WORK}")
@@ -183,11 +207,72 @@ def add(a):
         _solve(w, Path(p), a)
 
 
+def album(a):
+    """A folder of photos into as few worlds as will hold them, each lined up from its own spot."""
+    import copy
+
+    from . import atlas, build, bundle, photo
+    shots, lost = [], []
+    for p in atlas.photos_in(a.photo):
+        try:
+            s = photo.read(p)
+        except OSError:
+            continue
+        s.path = p
+        (shots if s.lat is not None else lost).append(s)
+    if not shots:
+        sys.exit("none of these photos say where they were taken; give each its place with: make PHOTO --at LAT,LON")
+    groups = atlas.sort(shots)
+    print(f"{len(shots)} photos in {len(groups)} places" + (f"; {len(lost)} have no location and were left out: " + ", ".join(s.path.name for s in lost[:8]) if lost else ""))
+    a.out.mkdir(parents=True, exist_ok=True)
+    loose = []
+    for i, g in enumerate(groups):
+        la, lo = sum(s.lat for s in g) / len(g), sum(s.lon for s in g) / len(g)
+        g.sort(key=lambda s: s.utc or "")
+        out = a.out / f"{la:.4f}_{lo:.4f}".replace("-", "m").replace(".", "p")
+        print(f"\n[{i + 1} of {len(groups)}] {len(g)} photo{'s' if len(g) > 1 else ''} at {la:.5f},{lo:.5f}")
+        try:
+            if not (out / "build.pkl").is_file():
+                w = build.gather(la, lo, _local(la, lo, datetime.fromisoformat(g[0].utc) if g[0].utc else None), g[0].bearing if len(g) == 1 else None)
+                build.build(w)
+                bundle.write(w, out, w.place.get("locality") or w.place.get("county") or w.place.get("region") or "World")
+                save(w, out)
+            w = load(out)
+            have = {p["id"] for p in json.loads((out / "world.json").read_text())["photos"]}
+            for s in g:
+                if _ident(s.path) in have:
+                    continue
+                b = copy.copy(a)
+                b.out = out
+                if _solve(w, s.path, b).confidence in ("low", "none"):
+                    loose.append((out, s.path))
+        except Exception as e:  # one bad place should not cost the rest of the album
+            print(f"  left out: {type(e).__name__}: {e}")
+    if loose:
+        print("\nplaced only roughly; pin two landmarks in each to lock it:")
+        for out, p in loose:
+            print(f"  python -m photocopy add {out} {p} --pin \"Name=x,y\" --pin \"Name=x,y\"")
+    print(f"\nopen the map: python -m photocopy view {a.out}")
+
+
 def show_landmarks(a):
     w = load(a.world)
     for p in sorted(landmarks(w), key=lambda p: math.hypot(p["x"], p["z"])):
         d = math.hypot(p["x"], p["z"])
         print(f"{p['name']:40s} {d / 1000:7.2f} km  bearing {math.degrees(math.atan2(p['x'], -p['z'])) % 360:5.1f}°")
+
+
+def make_plate(a):
+    from . import photo, plate
+    w, s, im = load(a.out), photo.read(a.photo), photo.load(a.photo)
+    at = a.at or ((s.lat, s.lon) if s.lat is not None else (w.frame.lat, w.frame.lon))
+    bearing = a.bearing if a.bearing is not None else s.bearing
+    f = photo.vfov_from_35(a.f35 or _f35(a.photo), im.width, im.height)
+    hfov = math.degrees(2 * math.atan(math.tan(math.radians(f) / 2) * im.width / im.height))
+    to = a.out / f"plate-{_ident(a.photo)}.jpg"
+    plate.draw(w, im, tuple(float(v) for v in w.frame.xz(*at)), bearing, hfov, landmarks(w), a.eye).save(to, quality=90)
+    print(f"{to}\nfind two or three of the drawing's things in the photo, read their pixels off the grid, then:")
+    print(f"  python -m photocopy add {a.out} {a.photo} --pin \"Name=x,y\" --pin \"Name=x,y\"")
 
 
 def view(a):
@@ -213,6 +298,10 @@ def main(argv=None):
         g.add_argument("--ignore", help="mask image, white over people and other things that are not the place")
         g.add_argument("--lens", action="store_true", help="also work out the lens's distortion")
         g.add_argument("--old", action="store_true", help="a historical photo: things may have changed")
+        g = q.add_argument_group("people in the photo, who go on standing in the place")
+        g.add_argument("--people", help="your own mask of them, white over people")
+        g.add_argument("--people-at", type=float, help="how far from the camera they stand, metres")
+        g.add_argument("--no-people", action="store_true", help="do not look for people")
         g = q.add_argument_group("the label")
         for k in ("title", "credit", "licence", "url"):
             g.add_argument("--" + k)
@@ -231,17 +320,34 @@ def main(argv=None):
     q = sub.add_parser("add", help="line more photos up with a world you built")
     q.add_argument("out", type=Path, metavar="WORLD")
     q.add_argument("photo", nargs="+")
+    q.add_argument("--at", type=_place, metavar="LAT,LON", help="where it was taken, if the photo does not say")
     camera_options(q)
     q.set_defaults(fn=add)
+
+    q = sub.add_parser("album", help="a folder of photos into a map of places to jump between")
+    q.add_argument("photo", nargs="+", type=Path, help="photos, or folders of them")
+    q.add_argument("--out", type=Path, default=Path("worlds"))
+    camera_options(q)
+    q.set_defaults(fn=album)
 
     q = sub.add_parser("landmarks", help="named things a photo can be pinned to")
     q.add_argument("world", type=Path)
     q.set_defaults(fn=show_landmarks)
 
-    q = sub.add_parser("view", help="open a world in the browser")
+    q = sub.add_parser("plate", help="draw a photo over what stands round its spot, to find landmarks to pin")
+    q.add_argument("out", type=Path, metavar="WORLD")
+    q.add_argument("photo", type=Path)
+    q.add_argument("--at", type=_place, metavar="LAT,LON")
+    camera_options(q)
+    q.set_defaults(fn=make_plate)
+
+    q = sub.add_parser("view", help="open a world, or a folder of worlds as a map")
     q.add_argument("world", type=Path)
     q.add_argument("--port", type=int, default=4173)
     q.set_defaults(fn=view)
+
+    from . import export
+    export.register(sub)
 
     a = p.parse_args(argv)
     from .net import Unavailable

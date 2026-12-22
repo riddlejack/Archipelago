@@ -1,63 +1,66 @@
-# Archipelago
+# Photocopy: turn any photo into the real place in 3D
 
-A WebGPU/WebGL2 real-terrain world engine built with Three.js and TSL, plus the survey pipeline and coding-agent skill for turning real locations into full-detail interactive 3D islands.
+Give it a photo. It works out where the camera stood and which way it faced, builds that place from laser surveys, satellite pictures and open maps, and lines the two up so that from the exact spot the photo and the world are one picture. Then you can walk out of the frame.
 
-Every island in this repository is built from national LiDAR/DEM elevation, OpenStreetMap footprints, historical weather, exact astronomical sun angles, multi-scale PBR rock and ground shaders, real-time shallow-water ocean physics, dynamic wind-swaying regional flora, and wildlife or crowd touches. None of my personal photographs are in this repo; all six finished 3D worlds run locally at full production quality.
+<!-- hero -->
 
-[Six finished islands](#six-finished-islands) · [Run all six locally](#run-all-six-islands-locally) · [Build your own with an agent](#build-your-own-full-detail-island-with-a-coding-agent) · [Engine architecture](#engine-architecture) · [Sources and license](#sources-and-license)
+No photo? A latitude and longitude is enough for your block or your town. A folder of photos becomes a globe, with every picture hanging over the spot it was taken.
 
+## Try it
 
-> **Commit history:** `main` is kept squashed for fast cloning; the full 2,678-commit scrubbed development history lives on the [`history`](../../tree/history) branch.
+    git clone https://github.com/riddlejack/archipelago && cd archipelago
+    pip install -e .
+    python -m photocopy make holiday.jpg
+    python -m photocopy view worlds/holiday
 
-## Six finished islands
+Python 3.11 or later. No accounts, no keys, no graphics card to build with; a world takes one to three minutes.
 
-Captured live from the WebGPU engine (`npm run islands`):
+**With an agent:** point Claude Code, Codex or any coding agent at this repository, hand it a photo and say "make this place". [The skill](skills/photocopy/SKILL.md) tells it how to find out where a photo was taken when the file does not say, how to check the match with its own eyes, and what to do when a photo is hard.
 
 | | |
-| :---: | :---: |
-| ![Twelve Apostles, Australia — Geoscience Australia LiDAR cliffs, real-time Stelling-Duinmeijer shallow-water surf and breaking foam](docs/screenshots/australia.jpg)<br/>**Australia (Twelve Apostles)** · 5 m LiDAR cliffs, real-time shallow-water surf, breaking foam lace, coastal heath, gulls | ![St. Peter's Square, Vatican — OSM plan, Letarouilly dome surveys, travertine colonnade, dusk light, crowd](docs/screenshots/vatican.jpg)<br/>**Vatican (St. Peter's Square)** · OSM plan + architectural surveys, Bernini colonnade, obelisk, animated crowd & palms |
-| ![Cap de Formentor, Mallorca — IGN 5 m DEM limestone cliffs, Ma-2210 road, lighthouse, Aleppo pines, Mediterranean ocean](docs/screenshots/mallorca.jpg)<br/>**Mallorca (Cap de Formentor)** · IGN 5 m DEM limestone cliffs, winding Ma-2210 road, lighthouse, Aleppo pines, ocean | ![Hallstatt, Austria — BEV 1 m ALS LiDAR terrain and roofs, forest canopy, Hallstätter See, dawn light](docs/screenshots/hallstatt.jpg)<br/>**Hallstatt, Austria** · BEV 1 m ALS DTM + DSM (surveyed roof shapes & tree heights), Alpine village, dawn shadow line |
-| ![Abisko, Sweden — Arctic night, geomagnetic aurora borealis, cracked frozen lake ice, husky sled team](docs/screenshots/abisko.jpg)<br/>**Abisko, Sweden** · Real geomagnetic Kp aurora borealis, clickable cracking lake ice, birch woods, husky sled team | ![Grand Teton, Wyoming — USGS DEM peaks, wind-swept sagebrush, wildflowers, conifers, elk & riders](docs/screenshots/wyoming.jpg)<br/>**Wyoming (Grand Teton)** · USGS DEM range, instanced wind-swept sagebrush & conifers, elk, horseback riders |
+| --- | --- |
+| `make PHOTO` | a world from a photo |
+| `make --at 48.8584,2.2945` | a world from a place alone |
+| `album FOLDER` | many photos, sorted into places, on one globe |
+| `add WORLD PHOTO` | another photo in a world you have |
+| `plate WORLD PHOTO` | the photo over a named drawing of the view, to pin a hard one by two landmarks |
+| `view WORLD` | open one world, or a folder of them |
+| `export WORLD` | one HTML file to send to anybody, a GLB with the solved camera for Blender, or a website from a folder of worlds |
 
-## Run all six islands locally
+## What you can do in there
 
-Requires **Node.js 22+**.
+- **Slide between the photo and the place.** Drag the light across. They share every ridge and roofline.
+- **Walk out of the frame**, or rise above it, with the photo left hanging where it was taken.
+- **Leave the people in.** Whoever was in the picture goes on standing there, cut out, in the real place.
+- **Move the sun.** The light is the true light for that hour, day and spot. So are the moon and the dark.
+- **Read the names** of the peaks and towers in view.
+- **See what is real.** Every world carries a receipt: what was surveyed, what was mapped, what was worked out from its surroundings and what was made up.
+- **Take it away** as a side-by-side still, a short film, a link to one exact view, or a single file.
 
-```bash
-cd site
-npm install
-npm run islands:restore   # downloads & checksum-verifies baked terrain + CC0 PBR textures (~99 MB)
-npm run islands
-```
+## How it lines a photo up
 
-Open **http://localhost:4321/viewer.html** and use the top-right switcher to orbit, zoom, and interact with all six finished worlds at full detail (click the ice in Abisko to crack it and send the sled team, click the sea in Australia for waves, or click St. Peter's Square for wind gusts).
+A phone's compass can be 45 degrees out inside a car. So the compass is only a hint. Photocopy marches rays out from the spot over the surveyed ground, 120 km in every direction, to get the skyline that must be there. It slides that skyline over the photo's edges at every quarter of a degree, every tilt and roll, and takes the one that fits and falls apart on either side. Then the whole outline of the place, ridges, tree tops, roofs, shores and roads, is drawn onto the photo's own edges until position, direction and lens settle. On clear mountain views it ends within a pixel at 1600 across. Every result comes with a picture of the lines over the photo, so you can judge for yourself.
 
-## Build your own full-detail island with a coding agent
+Photos in a street or a wood often have no skyline to go by. Those need two landmarks pinned, which is what `plate` is for. Indoor photos cannot be matched to anything.
 
-[`skills/photo-to-island/SKILL.md`](skills/photo-to-island/SKILL.md) is an end-to-end skill for Claude Code, Codex, and Antigravity. Instead of stopping at a bare elevation mesh, it guides an agent to build a Mallorca- or Hallstatt-grade world from openly licensed sources:
+## Where the world comes from
 
-- **Location, sun, and historical atmosphere:** reads EXIF GPS/UTC/bearing (or anchors from map landmarks), pulls exact historical weather & wind from Open-Meteo Archive, swell from Open-Meteo Marine, and geomagnetic Kp from GFZ Potsdam, then places the real astronomical sun (`site/src/islands/sun.ts`).
-- **Highest-resolution national LiDAR & OSM vectors:** prefers open 1–5 m national LiDAR (USGS 3DEP, BEV Austria DTM+DSM, IGN Spain, Geoscience Australia, DEFRA, swissALTI3D) plus Overpass building footprints, roads, and coastlines (`pipeline/island_heights.py`, `pipeline/island_high_places_town.py`), with a zero-API-key global fallback (`starter/make_island.py`) for fast prototyping.
-- **Openly licensed field research & regional ecology:** pulls Wikimedia Commons and Mapillary photos to read rock strata, cliff color, sand grain, and local architecture; queries iNaturalist and GBIF around the coordinate for the actual trees, scrub, grasses, and wildlife of that region and season; fetches matched CC0 2K PBR textures from Poly Haven (`pipeline/island_textures.py`).
-- **Full engine composition:** wires multi-scale triplanar TSL rock/ground shaders (`ground.ts`), real-time shallow-water ocean physics & breaking foam (`water/`), wind-swaying instanced regional plants with ground shade pools (`kit/plants/`), extruded architecture, and wildlife/crowd touches (`touches/`).
-- **Camera-vantage alignment & headless WebGPU QA:** solves camera `(east, north, height, yaw, pitch, fov)` against DEM ridgelines (`pipeline/australia_vantage/`, `pipeline/holy_cities_vantage/`), captures headless screenshots across 5+ angles (`tools/page-checks/`), and fixes seams, tiling, NaN pixels, or post-reveal shader compiles before sign-off.
+| | |
+| --- | --- |
+| Ground, trees and roofs | USGS 3DEP laser survey in the United States; Copernicus and national elevation models elsewhere |
+| Colour of the land | Sentinel-2, from the photo's own month |
+| Buildings, roads, water, names | Overture Maps, OpenStreetMap |
+| Kind of land | ESA WorldCover |
+| Sun, moon, sky | worked out for the minute, the air scattered in physical units |
 
-## Engine architecture
+All open, all fetched for you and credited inside each world. Coverage differs: most of the United States has every tree at its measured height, while much of the world has mapped footprints on a 30 metre survey. The receipt says which you got.
 
-- **Renderer & continuous LOD (`site/src/islands/`):** Three.js `WebGPURenderer` + TSL with automatic WebGL2 fallback (`renderer.ts`), zero-pop CDLOD terrain patches (`cdlod.ts`), lean cut-slab skirts and plinth (`slab.ts`), and a live frame-budget governor (`governor.ts`) that steps render scale before dropping frames.
-- **Ground & rock materials (`ground.ts`, `rock-detail.ts`):** multi-scale triplanar PBR layering with `fwidth` frequency filtering to prevent tiling and moire, slope/altitude/cavity masks, sedimentary bedding, and wet shoreline bands.
-- **Real-time shallow water (`water/`):** Stelling–Duinmeijer (2003) staggered conservative shallow-water wave solver (`solver.ts`), Bruneton / Cox–Munk wind-ripple Fresnel surface (`surface.ts`), depth absorption, and semi-Lagrangian shore foam (`foam.ts`, `lace.ts`).
-- **Dynamic flora & living touches (`kit/plants/`, `touches/`):** wind-swaying instanced vegetation seated on `ctx.groundHeight(xz)` with projected canopy shade pools, plus animated gulls, sled dogs, elk, riders, ferries, and crowds.
-- **Survey pipeline & headless checks (`pipeline/`, `tools/page-checks/`):** Python LiDAR/DEM/OSM/texture bakers, camera-vantage ridgeline solvers, and automated WebGPU screenshot and shader-compile verification.
+## Your photos stay yours
 
-## What is in this repo (and what is not)
+Everything runs on your computer. The only things sent out are requests for map tiles round the spot. Exports remove what the camera wrote into the file and round the location to about a kilometre unless you ask otherwise. A place is still recognisable to anyone who knows it, so think before you publish your own front door.
 
-- **Included in Git:** the full WebGPU island engine (`site/src/islands/`), all six island implementations, the standalone 6-island viewer (`site/viewer.html`), the `skills/photo-to-island/` agent skill, the `pipeline/` survey tools, the `starter/make_island.py` global DEM quick-prototyper, and `tools/`. The full scrubbed development history since September 29, 2026 lives on the `history` branch.
-- **Included via `npm run islands:restore` (`islands-v1` release):** the 100 gitignored baked heightfields, geometry meshes, and CC0 Poly Haven PBR textures (~99 MB) needed to run all six finished islands at full quality.
-- **Not included:** my personal photographs (they live on the website, never in Git), pre-rendered fallback videos, and personal likeness meshes.
+## Also here
 
-## Sources and license
+[`islands/`](islands/README.md) holds six islands made by hand for [the photography pages](https://jackriddle.com) this grew out of. Their code stands alone.
 
-Every third-party dataset, national LiDAR survey, architectural reference, and CC0 texture is credited in [`site/src/islands/SOURCES.md`](site/src/islands/SOURCES.md).
-
-Code in this repository is MIT licensed ([LICENSE](LICENSE)). Third-party datasets, maps, and textures remain under their respective licenses.
+MIT licensed. The data, the scans and the code it stands on have their own terms, all listed in [CREDITS.md](CREDITS.md); each world carries the credits it needs.
