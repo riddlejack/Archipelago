@@ -517,6 +517,10 @@ def _bed(w, r: int, c: np.ndarray, both: np.ndarray) -> np.ndarray:
     sea = _spread(w.data["water_sea"][r], both)[..., None]
     base = np.where(sea, surface.ALBEDO[surface.SAND] * .8, surface.ALBEDO[surface.GRAVEL] * .75)
     bed = (base * .6 + np.clip(bank, .05, .45) * .4).astype(np.float32)
+    # still water lets silt and weed settle: past the wash of the waves its floor is dark
+    deep = np.where(both, w.data["water_level"][r] - w.ground[r], 0)
+    calm = _spread(np.hypot(*w.data["water_flow"][r]) == 0, both) & ~sea[..., 0]
+    bed = np.where(calm[..., None], bed + (np.array([.060, .058, .040]) - bed) * np.clip((deep - .5) / 2.2, 0, .85)[..., None], bed).astype(np.float32)
     t = both.astype(np.float32)[..., None]
     if two:
         bed, t = bed.repeat(2, 0).repeat(2, 1), t.repeat(2, 0).repeat(2, 1)
@@ -535,6 +539,19 @@ def damp(w, r: int, k: np.ndarray, c: np.ndarray) -> np.ndarray:
         return c
     over = w.ground[r] - _spread(w.data["water_level"][r], both)
     dist = ndimage.distance_transform_edt(~both) * g.cell
+    if w.data.get("ocean"):  # the satellite's pixels along a beach are half sea: take the sand's colour from higher up
+        two = c.shape[0] == 2 * g.n
+        sand = (k[::2, ::2] if two else k) == surface.SAND
+        dry, near = sand & (dist > 24), sand & (dist > 0) & (dist <= 24)
+        if dry.sum() > 50 and near.any():
+            s = c[::2, ::2] if two else c
+            t = ndimage.gaussian_filter(np.where(near, np.clip((26 - dist) / 10, 0, 1), 0), 1)[..., None]
+            wide = np.stack([ndimage.gaussian_filter(np.where(dry, s[..., b], 0), 18) for b in range(3)], -1) / np.maximum(ndimage.gaussian_filter(dry.astype(np.float32), 18), 1e-4)[..., None]
+            ok = ndimage.gaussian_filter(dry.astype(np.float32), 18) > .01
+            t = np.where(ok[..., None], t, 0)
+            if two:
+                wide, t = wide.repeat(2, 0).repeat(2, 1), t.repeat(2, 0).repeat(2, 1)
+            c = (c * (1 - t) + wide * t).astype(np.float32)
     sea = _spread(w.data["water_sea"][r], both)
     t = np.clip(1 - over / np.where(sea, .55, .16), 0, 1) * np.clip(1 - dist / np.where(sea, 12, 2.5), 0, 1)
     t = ndimage.gaussian_filter(np.where(both, 1, t), .8)
