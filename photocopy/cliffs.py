@@ -99,10 +99,60 @@ def sharpen(w) -> None:
             if n >= 12:
                 h = _out_to_sea(w, r, h, ndimage.binary_dilation(c > .3, iterations=2), float(n))
         put(w, r, h)
+    done |= _crags(w)
     if done:
         # the middle ring moves with the sheet that lies on it
         w.ground[1] = (w.ground[1] + under_sheet(w, ground(w, WIDE) - was, "mean")).astype(np.float32)
         w.note("cliffs", "inferred", "", "the survey's points are too far apart to show a face; steep drops were given back their edge, within its own error")
+
+
+def _crags(w) -> bool:
+    """Steep bare ground is ledges and short walls, never a smooth ramp; a survey with a point every few metres only cuts their corners
+    off. Heights are drawn together into steps, broken along joints, each no taller than what the survey could have missed."""
+    any_ = False
+    cover1, sat1 = w.data["covers"][1], w.data["sats"][1]
+    for r in SHEETS:
+        g, h = grid(w, r), ground(w, r)
+        native = float(np.median(w.data["sheet"]["native"] if r == WIDE else w.data["native"][0]))
+        cov, sat = (w.data["covers"][0], w.data["sats"][0]) if r == 0 else (over_sheet(w, cover1), over_sheet(w, sat1))
+        if native < 3 or sat is None or (w.data["scans"][0 if r == 0 else 1] is not None):  # laser points show their own ledges
+            continue
+        if sat.shape[0] != g.n:
+            sat = sat[::sat.shape[0] // g.n, ::sat.shape[0] // g.n]
+        f = ndimage.gaussian_filter(h, max(1, .4 * native / g.cell))
+        gy, gx = np.gradient(f, g.cell)
+        s = np.hypot(gx, gy)
+        soft = ndimage.gaussian_filter(sat, (6 / g.cell, 6 / g.cell, 0))
+        bare = np.clip((1.10 - soft[..., 1] / np.maximum(soft[..., 0], .004)) / .12, 0, 1)
+        if cov is not None:
+            bare = np.where(cov == 60, np.maximum(bare, .8), bare) * ~np.isin(cov, (10, 40, 50, 70, 80, 90, 95))
+        much = np.clip((s - .38) / .3, 0, 1) * bare
+        scope = w.data["near" if r == 0 else "mid"]
+        keep = [(q.geom.buffer(surface.width_of(q) / 2 + 5), 1) for q in scope.get("segment", []) if q.props.get("subtype") == "road" and not surface.raised(q)]
+        keep += [(q.geom.buffer(6), 1) for q in scope.get("building", [])]
+        much *= surface.rasterize(keep, g) == 0
+        for k in ("sand", "sea"):
+            m = w.data.get(k, {}).get(r)
+            if m is not None:
+                much *= ~m
+        x, z = g.centres()
+        much = ndimage.gaussian_filter(much, 2.5 / g.cell) * np.clip(np.hypot(x, z) / 12 - .7, 0, 1)
+        if (much > .3).sum() * g.cell**2 < 2000:
+            continue
+        tall = float(np.clip(1.9 + .28 * native, 2, 9))
+        zero = np.zeros_like(x)
+        n = [Noise(40 + i) for i in range(3)]
+        jog = n[0](x / 9, zero, z / 9)
+        own, _ = _blocks((x + 2 * jog) / (3 * tall), zero + .5, (z - 2 * jog) / (2.4 * tall), 11)
+        t = (h + tall * (1.2 * n[1](x / 40, zero, z / 40) + .75 * own + .25 * n[2](x / 4, zero, z / 4))) / tall
+        u = t - np.floor(t)
+        v = np.clip((u - .5) / .42 + .5, 0, 1)
+        new = h + (v * v * (3 - 2 * v) - u) * tall * .85 * much
+        put(w, r, new.astype(np.float32))
+        any_ = True
+    if any_:
+        w.note("crags", "invented", "", "steep bare slopes broken into ledges a few metres high; the survey rounds them off")
+    return any_
 
 
 def _out_to_sea(w, r, h: np.ndarray, face: np.ndarray, n: float) -> np.ndarray:
@@ -562,6 +612,7 @@ def _undercut(look, rock: Rock, h, X, Z, v: float, w, r):
     lo, hi = ndimage.minimum_filter(h, k), ndimage.maximum_filter(h, k)
     tall = hi - np.maximum(lo, sea)
     far = np.clip((sea + 13 - lo) / 5, 0, 1) * np.clip((tall - 10) / 14, 0, 1) * min(1, look["native"] / 10)
+    far = far * np.clip(np.hypot(X, Z) / 30 - 1, 0, 1)  # nothing pushed out under the photographer's feet
     if far.max() < .1:
         return None
     n = rock.n
