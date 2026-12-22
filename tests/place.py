@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from photocopy import build, camera, sight, surface  # noqa: E402
 from photocopy.raster import Grid  # noqa: E402
-from photocopy.sources import dem, imagery, overture, weather  # noqa: E402
+from photocopy.sources import canopy, dem, imagery, overture, weather  # noqa: E402
 
 LAT, LON = 46.61234, 8.41321  # empty hillside; nothing here depends on what is really there
 WHEN = datetime(2025, 7, 15, 13, 20, 41, tzinfo=timezone.utc)
@@ -92,8 +92,14 @@ def _on(grid):
     return _raster(grid.half, grid.n, grid.cx, grid.cz)
 
 
-def _ground(frame, grid):
-    return _on(grid).copy(), ["copernicus"]
+def _ground(frame, grid, cc=None):
+    a = _on(grid).copy()
+    return dem.Ground(a, np.full(a.shape, 1, np.float32), np.zeros(a.shape, bool), ["copernicus"])
+
+
+def _leaves(frame, grid):
+    top = np.where(_cover(frame, grid) == 10, 12, 0).astype(np.float32)
+    return canopy.Canopy(top, (top > 0).astype(np.float32))
 
 
 def _cover(frame, grid):
@@ -120,7 +126,8 @@ WEATHER = dict(temperature_2m=18.0, relative_humidity_2m=40, cloud_cover=0, clou
 @contextlib.contextmanager
 def patched():
     """The valley where the downloads were."""
-    with mock.patch.object(dem, "ground", _ground), mock.patch.object(imagery, "worldcover", _cover), mock.patch.object(imagery, "reflectance", _seen), \
+    with mock.patch.object(dem, "ground", _ground), mock.patch.object(canopy, "height", _leaves), \
+         mock.patch.object(imagery, "worldcover", _cover), mock.patch.object(imagery, "reflectance", _seen), \
          mock.patch.object(overture, "index", lambda *a, **k: dict(release="test")), mock.patch.object(overture, "query", _query), \
          mock.patch.object(weather, "at", lambda *a: dict(WEATHER)), mock.patch.object(build, "locate_names", lambda fr: dict(locality="Testdorf", region="Valley", country="Nowhere", cc="CH", neighborhood="Upper End")):
         yield

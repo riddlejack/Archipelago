@@ -1,10 +1,15 @@
-"""Bare-ground elevation for anywhere: USGS 3DEP 10 m in the United States, Terrarium and Copernicus everywhere."""
+"""Bare-ground elevation for anywhere, the sharpest open survey first.
+
+National laser surveys come from Mapterhorn, two-metre stereo models from the poles (polar.py), and where neither can be
+reached, USGS 3DEP 10 m in the United States and Terrarium and Copernicus everywhere.
+"""
 
 from __future__ import annotations
 
 import io
 import math
 import os
+from dataclasses import dataclass
 
 import numpy as np
 from PIL import Image
@@ -26,7 +31,7 @@ CREDIT = {
 }
 
 GDAL_ENV = dict(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif", GDAL_HTTP_MULTIRANGE="YES",
-                GDAL_HTTP_MERGE_CONSECUTIVE_RANGES="YES", GDAL_CACHEMAX=256, GDAL_HTTP_MAX_RETRY="3", GDAL_HTTP_RETRY_DELAY="1", GDAL_HTTP_TIMEOUT="60")
+                GDAL_HTTP_MERGE_CONSECUTIVE_RANGES="YES", GDAL_CACHEMAX=256 << 20, GDAL_HTTP_MAX_RETRY="3", GDAL_HTTP_RETRY_DELAY="1", GDAL_HTTP_TIMEOUT="60")
 
 
 def cog_env():
@@ -117,30 +122,121 @@ def in_us(lat: float, lon: float) -> bool:
     return (24 < lat < 49.6 and -125.5 < lon < -66.5) or (51 < lat < 72 and -170 < lon < -129) or (18 < lat < 23 and -161 < lon < -154)
 
 
-def ground(frame: Frame, grid: Grid) -> tuple[np.ndarray, list[str]]:
-    """The best bare ground for a ring, and the names of the sources it came from."""
-    used, out = [], None
-    if in_us(frame.lat, frame.lon) and grid.cell < 60:
+# Where the older tiles hold a sharper cut of the same national survey than Mapterhorn does: Australia's 5 m coast.
+OLDER = {"AU"}
+
+
+@dataclass
+class Ground:
+    height: np.ndarray
+    native: np.ndarray  # metres between the survey's own samples
+    canopy: np.ndarray  # True where the survey saw treetops, not the ground under them
+    used: list[str]
+
+
+def _despike(t: np.ndarray, c: np.ndarray) -> np.ndarray:
+    """Terrarium holds a few wild values, one or two samples wide and along its seams; the Copernicus model says where."""
+    wild = np.isfinite(c) & (np.abs(t - c) > 120)
+    m = ndimage.median_filter(t, 9)
+    wild |= (t < -8) & (t < m - 12)  # only pits: a sea stack stands out from what is round it just as a spike does
+    if not wild.any():
+        return t
+    return np.where(ndimage.binary_dilation(wild, iterations=3), np.where(np.isfinite(c), c, m), t)
+
+
+def _older(frame: Frame, grid: Grid, m: np.ndarray, native: np.ndarray) -> np.ndarray:
+    """Mapterhorn melts a coast's survey into the coarse sea round it; the older tiles stop it dead, stacks and all."""
+    t = terrarium(frame, grid)
+    c = copernicus(frame, grid)
+    t = _despike(t, m if c is None else c)
+    # where they stop is a staircase of the next tile's seabed; keep only what stands on the survey or beside it
+    land = ndimage.binary_opening(t > .3, iterations=max(1, int(2 / grid.cell)))
+    near = ndimage.binary_dilation(land, iterations=max(1, int(12 / grid.cell)))
+    return np.where(native >= 4, np.where(near, np.where(land, t, np.minimum(np.maximum(t, 0), m)), np.where(m < 12, 0, m)), m)
+
+
+def ground(frame: Frame, grid: Grid, cc: str | None = None) -> Ground:
+    """The best bare ground for a ring."""
+    used: list[str] = []
+    out = native = None
+    seen_top = np.zeros((grid.n, grid.n), bool)
+    try:
+        out, native = mapterhorn.elevation(frame, grid)
+        used.append("mapterhorn")
+        seen_top = native > 20
+    except net.Unavailable:
+        pass
+    if out is None and in_us(frame.lat, frame.lon) and grid.cell < 60:
         try:
-            out = usgs13(frame, grid)
-            if out is not None and np.isfinite(out).mean() > 0.02:
+            a = usgs13(frame, grid)
+            if a is not None and np.isfinite(a).mean() > 0.02:
+                out, native = a, np.full(a.shape, 10.0, np.float32)
                 used.append("usgs13")
-            else:
-                out = None
         except net.Unavailable:
-            out = None
+            pass
     if out is None or not np.isfinite(out).all():
         t = terrarium(frame, grid)
-        if grid.cell < 60:  # the tiles hold a few wild values; the Copernicus model says where
+        if grid.cell < 60:
             try:
                 c = copernicus(frame, grid)
                 if c is not None:
-                    wild = np.isfinite(c) & (np.abs(t - c) > 120)
-                    if wild.any():
-                        t = np.where(ndimage.binary_dilation(wild, iterations=3), np.where(np.isfinite(c), c, t), t)
+                    d = _despike(t, c)
+                    if d is not t:
+                        t = d
                         used.append("copernicus")
             except net.Unavailable:
                 pass
-        out = t if out is None else np.where(np.isfinite(out), out, t)
+        if out is None:
+            out, native = t, np.full(t.shape, 30.0, np.float32)
+        else:
+            m = np.isfinite(out)
+            out, native = np.where(m, out, t), np.where(m, native, 30.0)
         used.append("terrarium")
-    return out.astype(np.float32), used
+    elif cc in OLDER and grid.cell < 16 and (native >= 4).any():
+        try:
+            out = _older(frame, grid, out, native)
+            used.append("terrarium")
+        except net.Unavailable:
+            pass
+    if grid.cell < 16 and polar.which(frame.lat) and np.median(native) >= 5:
+        try:
+            a = polar.elevation(frame, grid, out)
+            if a is not None:
+                shore = ndimage.binary_dilation(np.abs(out) > .5, iterations=int(40 / grid.cell))
+                m = np.isfinite(a) & (native >= 5) & shore & ((np.abs(out) > .5) | (a > 4))  # the open sea is only noise to it
+                f = np.clip(ndimage.distance_transform_edt(m) * grid.cell / 25, 0, 1)
+                out = np.where(m, a * f + out * (1 - f), out)
+                native = np.where(m, 2.0, native)
+                seen_top |= m
+                used.append(polar.which(frame.lat))
+        except net.Unavailable:
+            pass
+    return Ground(out.astype(np.float32), native.astype(np.float32), seen_top, used)
+
+
+def bare(g: Ground, grid: Grid, canopy: np.ndarray | None, cover: np.ndarray | None) -> np.ndarray:
+    """The ground under a survey that saw the tops of things: less the trees by their measured height, less the houses by
+    what the streets between them say."""
+    if not g.canopy.any():
+        return g.height
+    h, coarse = g.height, float(np.median(g.native[g.canopy]))
+    if canopy is not None and canopy.max() > 2:
+        c = ndimage.gaussian_filter(canopy, max(coarse / 2, 2) / grid.cell)  # as blurred as the survey was
+        h = h - np.where(g.canopy, c * (.75 if coarse > 10 else .9), 0)
+    if cover is not None and (cover == 50).any():
+        k = max(3, int(round(140 / grid.cell)))
+        step = max(1, k // 12)  # block by block is close enough, and quick
+        n = grid.n // step * step
+        low = h[:n, :n].reshape(n // step, step, n // step, step).min((1, 3))
+        low = ndimage.grey_opening(low, max(3, k // step))
+        low = ndimage.gaussian_filter(ndimage.zoom(low, step, order=1, grid_mode=True, mode="nearest"), 25 / grid.cell)
+        low = np.pad(low, ((0, grid.n - n),) * 2, mode="edge")
+        gy, gx = np.gradient(low, grid.cell)
+        w = ndimage.gaussian_filter(((cover == 50) & g.canopy).astype(np.float32), 20 / grid.cell) * np.clip(1.5 - np.hypot(gx, gy) / .25, 0, 1)
+        h = h * (1 - w) + np.minimum(h, low + .5) * w
+    return h.astype(np.float32)
+
+
+from . import mapterhorn, polar  # noqa: E402  (they read files with read_cog, above)
+
+CREDIT.update(mapterhorn=mapterhorn.CREDIT, **polar.CREDIT)
