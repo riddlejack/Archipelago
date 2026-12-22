@@ -81,8 +81,8 @@ def _sand(sat: np.ndarray, cover: np.ndarray | None, sea: np.ndarray, cell: floa
 
 def shape(w) -> None:
     """Beaches and stacks put back in front of the map's coast, and everything else out there taken down to the sea.
-    Leaves `w.data["dry"]`: for each ring, what the sea must keep off though the map calls it ocean, and `w.data["sand"]`."""
-    w.data["dry"], w.data["sand"] = {}, {}
+    Leaves, for each ring, `w.data["dry"]`: what the sea must keep off though the map calls it ocean; `w.data["sea"]`; and `w.data["sand"]`."""
+    w.data["dry"], w.data["sand"], w.data["sea"] = {}, {}, {}
     _, ocean = water._bodies(w)
     if ocean is None:
         return
@@ -131,7 +131,7 @@ def shape(w) -> None:
         seam = np.clip(seam / max(float(seam.max()), 1e-6) * 2.5, 0, 1) * dry * np.clip((5 - new) / 2, 0, 1)
         new = new * (1 - seam) + ndimage.gaussian_filter(np.minimum(new, 5), 5 / g.cell) * seam
         cliffs.put(w, r, new - curve + level)
-        w.data["dry"][r] = (rock | sand) & sea
+        w.data["dry"][r], w.data["sea"][r] = (rock | sand) & sea, sea & ~rock & ~sand
         gy, gx = np.gradient(ndimage.gaussian_filter(new, 1), g.cell)
         foot = ~sea & (new < 6) & (np.hypot(gx, gy) < .4) & (back < 80)  # and sand all the way in to whatever stops it
         if cover is not None:

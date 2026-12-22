@@ -154,7 +154,9 @@ def colour(grid: Grid, k: np.ndarray, sat: np.ndarray | None, detail: np.ndarray
             if built and grid.cell < 8:
                 base[m] = mean
             else:  # nature varies: keep the satellite's own variation
-                local = sat[m] / np.maximum(lum_s[m].mean(), 1e-3) * (mean @ np.array([.3, .6, .1]))
+                rel = lum_s[m] / np.maximum(lum_s[m].mean(), 1e-3)
+                lift = np.where(rel < .62, .62 - (.62 - rel) * .3, rel) / np.maximum(rel, 1e-3)  # a cliff's shadow, the morning it was seen, is not the colour of the ground
+                local = (sat[m] * lift[:, None]) / np.maximum(lum_s[m].mean(), 1e-3) * (mean @ np.array([.3, .6, .1]))
                 base[m] = mean * 0.25 + local * 0.75 if not built else mean * .5 + sat[m] * .5
     if aerial is not None:
         # aerial photographs are display-referred: undo the curve, then fit their blur to the base's

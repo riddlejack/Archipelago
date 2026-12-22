@@ -15,7 +15,7 @@ import numpy as np
 from scipy import ndimage
 
 from . import surface
-from .raster import Grid
+from .raster import Grid, fill
 
 STEEP = (.85, 1.35)  # a slope is a face from here (40 degrees) and wholly one from here (53)
 MOST = 520_000  # quads in a world
@@ -92,9 +92,53 @@ def sharpen(w) -> None:
             if c.max() > .3:
                 done = True
             h = np.where(nat == n, new, h)
+            if n >= 12:
+                h = _out_to_sea(w, r, h, ndimage.binary_dilation(c > .3, iterations=2), float(n))
         put(w, r, h)
     if done:
         w.note("cliffs", "inferred", "", "the survey's points are too far apart to show a face; steep drops were given back their edge, within its own error")
+
+
+def _out_to_sea(w, r, h: np.ndarray, face: np.ndarray, n: float) -> np.ndarray:
+    """A survey this coarse can be a point or two out, and then a cliff that drops into the sea gets a strip of low meadow at its
+    foot. Where the map's coast is that near, and what grows there is what grows on top, the face goes out to the coast."""
+    g, sea, sand = grid(w, r), w.data.get("sea", {}).get(r), w.data.get("sand", {}).get(r)
+    if sea is None or not sea.any() or not face.any():
+        return h
+    level = -w.origin_elevation
+    out = ndimage.distance_transform_edt(~sea) * g.cell
+    off = ndimage.distance_transform_edt(~face) * g.cell
+    cover = over_sheet(w, w.data["covers"][1]) if r == WIDE else w.data["covers"][r]
+    grown = np.ones_like(sea) if cover is None else ndimage.gaussian_filter((~np.isin(cover, (60, 80)) | sea).astype(np.float32), 12 / g.cell) > .45
+    high = _most(h, int(5 * n / g.cell)) - level
+    low = ~sea & ~sand & (off < 5 * n) & (out < 5 * n) & (h - level < .5 * high) & (high > 15)
+    lab, k = ndimage.label(low)
+    if not k:
+        return h
+    size = np.bincount(lab.ravel()) * g.cell**2
+    size[0] = 0
+    land, _ = ndimage.label(~sea)
+    isle = (np.bincount(land.ravel()) * g.cell**2)[land] < 1.5e4
+    share = ndimage.mean(grown, lab, np.arange(k + 1))
+    zone = ((size > 0) & (size < 25 * 25 * n * n) & (share > .4))[lab] & ~isle
+    lost = ~sea & isle & (off < 12 * n) & (ndimage.maximum_filter(h, max(3, int(20 / g.cell))) - level < 4)
+    if zone.any():
+        gone = sea | sand | lost | zone | ndimage.binary_dilation(zone, iterations=max(1, int(1.2 * n / g.cell))) & (h - level < .9 * high)
+        tall = np.maximum(fill(np.where(gone, np.nan, h)) - level, 0) if not gone.all() else high * 0
+        reach = gone & ~sea & ~sand & ~lost
+        t = np.clip(out / (.16 * tall + 2), 0, 1)
+        new = level + tall * (.1 * t + .9 * t * t * (3 - 2 * t))
+        h = np.where(reach & (new > h + .5), new, h)
+        w.note("cliffs by the sea", "inferred", "Overture Maps, WorldCover", f"the {n:.0f} m survey lost a strip of clifftop; it was carried out to the mapped coast")
+    if lost.any():  # a stack on the map and only sea in the survey
+        lab, k = ndimage.label(lost)
+        wide = np.sqrt(np.bincount(lab.ravel()))[lab] * g.cell
+        x, z = g.centres()
+        rough = Noise(7)(x / 9, x * 0 + .5, z / 9)
+        rise = (.55 * wide + 4) * np.clip(out / (.13 * wide + 1.5), 0, 1) ** 1.5 * (1 + .25 * rough)
+        h = np.where(lost, np.maximum(h, level + rise), h)
+        w.note("sea stacks", "invented", "", f"{k} on the map that the survey saw as sea; their height is a guess from their width")
+    return h.astype(np.float32)
 
 
 def _most(a: np.ndarray, k: int) -> np.ndarray:
@@ -136,6 +180,11 @@ def find(w) -> None:
         no |= surface.rasterize(near, g) > 0
         if sand is not None:
             no |= sand & (s < .8)
+        leaf = w.data.get("canopy") or [None] * 2  # woods hold on to very steep ground, and hide what is under them
+        leaf = [None if q is None else (q.top > 3.5) & (q.cover > .3) for q in leaf[:2]]
+        leaf = leaf[0] if r == 0 else over_sheet(w, leaf[1])
+        if leaf is not None:
+            no |= (ndimage.gaussian_filter(leaf.astype(np.float32), 5 / g.cell) > .45) & (s < 2.4)
         m = ndimage.binary_closing(m & ~no, iterations=1) & ~no
         gap, n = ndimage.label(~m)  # a shelf in the middle of a face is part of it
         shelf = (np.bincount(gap.ravel()) * g.cell**2 < 500)[gap] & ~m & ~no
@@ -311,13 +360,17 @@ def _tint(w, r: int, bedded: float) -> np.ndarray:
         c, k = c[::2, ::2], k[::2, ::2]
     lum = c @ np.array([.3, .6, .1], np.float32)
     green = c[..., 1] / np.maximum(c[..., 0], 1e-3)
-    reach = ndimage.binary_dilation(face, iterations=max(2, int(25 / g.cell)))
-    bare = reach & (green < 1.02) & ~np.isin(k, (surface.ASPHALT, surface.PAVING, surface.BED, surface.SNOW))
-    out = np.array([.30, .27, .225])
+    fair = (green < 1.04) & ~np.isin(k, (surface.ASPHALT, surface.PAVING, surface.BED, surface.SNOW))
+    broad = ndimage.binary_erosion(face, iterations=max(1, int(6 / g.cell)))
+    bare = (broad if (broad & fair).sum() * g.cell**2 > 2e4 else ndimage.binary_dilation(face, iterations=max(2, int(25 / g.cell)))) & fair
+    out = np.array([.27, .26, .235])
     if bare.sum() > 40:
         L = lum[bare]
         q = c[bare][(L >= np.percentile(L, 55)) & (L <= np.percentile(L, 95))].mean(0)
-        out = out * .2 + q / max(q @ [.3, .6, .1], 1e-3) * np.clip(1.05 * q @ [.3, .6, .1], .20, .40) * .8
+        l = q @ [.3, .6, .1]
+        # dry grass and soil on the ledges are browner than the stone: only a strong colour is the rock's
+        q = l + (q - l) * np.interp(q[0] / max(q[2], 1e-3), [1.35, 1.9], [.35, 1])
+        out = out * .2 + q / max(l, 1e-3) * np.clip(1.05 * l, .19, .40) * .8
         out *= .84 + .16 * bedded
     return np.clip(out, .06, .62)
 
