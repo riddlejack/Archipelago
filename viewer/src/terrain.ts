@@ -29,7 +29,7 @@ class RingMesh {
   private readonly off: Float32Array[];
 
   constructor(readonly ring: Ring, readonly h: Float32Array, readonly inner: Ring | null, colour: THREE.Texture, classes: Uint8Array, sky: ImageData | null, layers: Layers,
-    marks: THREE.Texture | null, readonly index: number) {
+    marks: THREE.Texture | null, readonly index: number, bed: number) {
     const n = ring.height.n;
     this.off = slips(h, n);
     this.heightTex = new THREE.DataTexture(h, n, n, THREE.RedFormat, THREE.FloatType);
@@ -61,7 +61,7 @@ class RingMesh {
       const w = vec2(xz).toVar();
       return vec3(w.x, this.heightNode(w).sub(positionLocal.y.mul(patch.z.mul(0.04).add(0.3))), w.y);
     })();
-    groundMaterial(mat, this, colour, normals(h, n, ring.cell, sky), layers, marks);
+    groundMaterial(mat, this, colour, normals(h, n, ring.cell, sky), layers, marks, bed);
     this.mesh = new THREE.Mesh(this.geo, mat);
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = true;
@@ -199,7 +199,7 @@ function crags(map: THREE.Texture, xz: N, n: N): N {
   return mix(lay(even), lay(odd), w).mul(vec3(2, 2, 2));
 }
 
-function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour: THREE.Texture, normal: THREE.DataTexture, L: Layers, marks: THREE.Texture | null): void {
+function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour: THREE.Texture, normal: THREE.DataTexture, L: Layers, marks: THREE.Texture | null, bed: number): void {
   const { cx, cz, half } = g.ring, cn = g.ring.classes.n;
   const uvOf = (p: N) => p.sub(vec2(cx - half, cz - half)).div(half * 2);
   const tiles = new THREE.DataTexture(new Float32Array(TILE.flatMap((t) => [t, 0, 0, 0])), 16, 1, THREE.RGBAFormat, THREE.FloatType);
@@ -235,7 +235,8 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     const steep = smoothstep(0.80, 0.62, n.y).toVar();
     const wall = vec2(dot(p, side), p.y.negate());
     const flat = p.xz;
-    const layer = (q: N) => {
+    const layer = (cls: N) => {
+      const q = select(abs(cls.sub(11)).lessThan(0.5), float(bed), cls); // a bed is the sand or the stones of its shore
       const s = textureLoad(tiles, ivec2(int(q), 0), int(0)).r;
       const cuv = mix(flat, wall, step(0.5, steep)).div(s);
       const A = sampleLayer(L, cuv, int(q));
@@ -302,7 +303,7 @@ export class Terrain {
     }));
     const mk = await marks;
     parts.forEach((p, i) => {
-      const m = new RingMesh(p.r, p.h, i ? parts[i - 1].r : null, p.colour, p.cls, p.id, layers, i === 0 ? mk : null, i);
+      const m = new RingMesh(p.r, p.h, i ? parts[i - 1].r : null, p.colour, p.cls, p.id, layers, i === 0 ? mk : null, i, doc.ocean ? 5 : 7);
       t.rings.push(m);
       t.group.add(m.mesh);
     });
