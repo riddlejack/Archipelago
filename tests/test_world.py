@@ -127,9 +127,28 @@ def test_everything_the_builder_imports_is_asked_for():
 
 
 def test_everybody_is_credited():
-    from photocopy.sources import dem, imagery, lidar, overture, weather
+    from photocopy.sources import canopy, dem, imagery, lidar, overture, weather
     page = (ROOT / "CREDITS.md").read_text()
-    for name, _ in [*dem.CREDIT.values(), *imagery.CREDIT.values(), lidar.CREDIT, overture.CREDIT, weather.CREDIT]:
+    for name, _ in [*dem.CREDIT.values(), *imagery.CREDIT.values(), lidar.CREDIT, canopy.CREDIT, overture.CREDIT, weather.CREDIT]:
         assert name.split(" (")[0] in page, name
     baked = set(re.findall(r'scan\("(\w+)"', (ROOT / "viewer/tools/detail.py").read_text()))
     assert baked and all(f"polyhaven.com/a/{n}" in page for n in baked)
+
+
+def test_tiles_are_found_by_number():
+    """The numbers a PMTiles archive files its tiles under, and heights that melt nowhere into the sea."""
+    from photocopy.sources import mapterhorn as M
+    assert [M._id(*q) for q in ((0, 0, 0), (1, 0, 0), (1, 0, 1), (1, 1, 1), (1, 1, 0), (2, 0, 0))] == [0, 1, 2, 3, 4, 5]
+    assert M._id(12, 3423, 1763) == 19078479  # from the format's own test
+
+
+def test_the_ground_under_treetops():
+    from photocopy.raster import Grid
+    from photocopy.sources import dem
+    g = Grid(128, 256)
+    x, z = g.centres()
+    leaves = np.where(np.hypot(x, z) < 60, 20.0, 0).astype(np.float32)
+    seen = dem.Ground((x * .1 + leaves).astype(np.float32), np.full(x.shape, 2.0), np.ones(x.shape, bool), [])
+    assert np.abs(dem.bare(seen, g, leaves, None) - x * .1)[np.hypot(x, z) < 40].max() < 3
+    laser = dem.Ground(seen.height, seen.native, np.zeros(x.shape, bool), [])
+    assert (dem.bare(laser, g, leaves, None) == seen.height).all()

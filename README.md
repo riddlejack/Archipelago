@@ -48,7 +48,7 @@ Photos in a street or a wood often have no skyline to go by. Those need two land
 
 | | |
 | --- | --- |
-| Ground, trees and roofs | USGS 3DEP laser survey in the United States; Copernicus and national elevation models elsewhere |
+| Ground, trees and roofs | Laser surveys of some forty countries, two-metre models of the Arctic and Antarctic, Copernicus elsewhere; tree heights from a 1 m map of the whole world |
 | Colour of the land | Sentinel-2, from the photo's own month |
 | Buildings, roads, water, names | Overture Maps, OpenStreetMap |
 | Kind of land | ESA WorldCover |

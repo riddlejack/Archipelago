@@ -18,7 +18,7 @@ from scipy import ndimage
 from . import __version__, geo, net, plants, surface, trees, water
 from . import buildings as B
 from .raster import Grid
-from .sources import dem, imagery, lidar, overture, weather
+from .sources import canopy, dem, imagery, lidar, overture, weather
 
 BUNDLE = 1
 
@@ -123,12 +123,36 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     w.grids = [Grid(near, 1024, cx, cz), Grid(mid, 1024), Grid(far, 2048), Grid(far * 4, 1024)]
 
     # --- bare ground
-    dems = net.many(lambda g: dem.ground(fr, g), w.grids, 4)
-    for ring, g, (a, used) in zip(("near", "middle", "far", "horizon"), w.grids, dems):
-        for u in used:
+    cc = w.place.get("cc")
+
+    def seen(fn, g):
+        try:
+            return fn(fr, g)
+        except net.Unavailable:
+            return None
+    jobs = [(lambda g=g: dem.ground(fr, g, cc)) for g in w.grids] + [(lambda g=g: seen(imagery.worldcover, g)) for g in w.grids] + \
+           [(lambda g=g: seen(canopy.height, g)) for g in w.grids[:3]]
+    got = net.many(lambda j: j(), jobs, len(jobs))
+    dems, covers, leaves = got[:4], got[4:8], got[8:]
+    if any(c is not None for c in covers):
+        w.credits["worldcover"] = imagery.CREDIT["worldcover"]
+    for c, k in zip(leaves, covers):  # surf and bright sand can look like leaves
+        if c is not None and k is not None:
+            wet = ndimage.binary_dilation(k == 80, iterations=2)
+            c.top[wet], c.cover[wet] = 0, 0
+    if leaves[0] is not None:
+        w.credits["canopy"] = canopy.CREDIT
+        w.note("height of trees and scrub", "surveyed", canopy.CREDIT[0], "1 m, from satellite pictures")
+    w.data["canopy"], w.data["native"] = leaves, [d.native for d in dems]
+    for ring, g, d in zip(("near", "middle", "far", "horizon"), w.grids, dems):
+        for u in d.used:
             w.credits[u] = dem.CREDIT[u]
-        w.note(f"{ring} terrain", "surveyed", ", ".join(dem.CREDIT[u][0] for u in used), f"{g.cell:.0f} m samples out to {g.half / 1000:.3g} km")
-    G = [d[0] for d in dems]
+        own = float(np.median(d.native))
+        w.note(f"{ring} terrain", "surveyed", ", ".join(dem.CREDIT[u][0] for u in d.used), f"{g.cell:.0f} m samples out to {g.half / 1000:.3g} km" + (f", from a survey with a point every {own:g} m" if g.cell < 16 else ""))
+    if "mapterhorn" in dems[0].used:
+        for i, c in enumerate(dem.mapterhorn.credits(cc, float(np.median(dems[0].native)))):
+            w.credits[f"survey{i}"] = c
+    G = [dem.bare(d, g, None if r > 2 or leaves[r] is None else leaves[r].top, covers[r]) for r, (g, d) in enumerate(zip(w.grids, dems))]
     log(f"terrain {G[1].min():.0f} to {G[1].max():.0f} m")
 
     # --- LiDAR
@@ -196,13 +220,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         log(f"no map ({e})")
 
     # --- colour from above
-    covers, sats = [], []
-    for r, g in enumerate(w.grids):
-        try:
-            covers.append(imagery.worldcover(fr, g))
-            w.credits["worldcover"] = imagery.CREDIT["worldcover"]
-        except net.Unavailable:
-            covers.append(None)
+    sats = []
     try:
         res = net.many(lambda g: imagery.reflectance(fr, g, when.month, min(when.year, datetime.now().year)), w.grids[:3], 3)
         sats = [None if q is None else q[0] for q in res]
