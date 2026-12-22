@@ -45,7 +45,7 @@ const NEAR_CAST = 6, FAR_CAST = 7; // layers only the sun's cameras see
 const ROUND = 8, ABOVE = 4, COLS = ROUND + ABOVE, CW = 112, TALL = 168, TILT = 0.72, SS = 2, PAD = 1.10;
 
 /** Leaves hang every way at once, so a crown in the sun is darker than a wall of its leaves; and light goes round inside it, so its shade is lighter. */
-const SUNLIT = 0.80, SHADE = 1.5;
+const SUNLIT = 0.80, SHADE = 1.85;
 
 /** The light a leaf lets through, on top of what it sends back. */
 class LeafLight extends THREE.PhysicalLightingModel {
@@ -252,7 +252,7 @@ export class Trees {
     return vec3(x.mul(cs).sub(v.z.mul(sn)), v.y, x.mul(sn).add(v.z.mul(cs)));
   }
   /** Sky lost to the trees standing round, less toward the top. */
-  private crowded(crowd: N, y: N): N { return oneMinus(crowd.mul(oneMinus(smoothstep(0.05, 0.95, y))).mul(0.66)); }
+  private crowded(crowd: N, y: N): N { return oneMinus(crowd.mul(oneMinus(smoothstep(0.05, 0.95, y))).mul(0.58)); }
 
   /** Leaf colour, shine and see-through, the same for near trees and pictures. */
   private dress(m: THREE.MeshStandardNodeMaterial, col: N, leaf: N, occ: N, gloss: N, through: N): void {
