@@ -1,0 +1,173 @@
+// A clear sky worked out from the air itself: Rayleigh, aerosol and ozone, with light scattered more than once.
+// After Hillaire, "A Scalable and Production Ready Sky and Atmosphere Rendering Technique" (2020), run once on the CPU
+// for the sun's true height, since in a photograph's world the sun stands still.
+
+const Rg = 6360e3, Rt = 6460e3;
+const RAY = [5.802e-6, 13.558e-6, 33.1e-6], HR = 8000, HM = 1200;
+const OZ = [0.65e-6, 1.881e-6, 0.085e-6];
+
+type V3 = [number, number, number];
+
+export interface Air { /** aerosol amount, 1 = clear day; 6 = hazy */ haze: number; altitude: number }
+
+function top(r: number, mu: number, R: number): number {
+  const d = r * r * (mu * mu - 1) + R * R;
+  return d < 0 ? -1 : -r * mu + Math.sqrt(d);
+}
+function hitsGround(r: number, mu: number): boolean {
+  return mu < 0 && r * r * (mu * mu - 1) + Rg * Rg >= 0;
+}
+
+export class Atmosphere {
+  private T: Float32Array;
+  private M: Float32Array;
+  private mieS: number;
+  private mieE: number;
+
+  constructor(readonly air: Air) {
+    this.mieS = 3.996e-6 * air.haze;
+    this.mieE = 4.44e-6 * air.haze;
+    this.T = this.transmittanceTable();
+    this.M = this.multipleTable();
+  }
+
+  private ext(h: number, out: V3): void {
+    const r = Math.exp(-h / HR), m = Math.exp(-h / HM), o = Math.max(0, 1 - Math.abs(h - 25000) / 15000);
+    for (let i = 0; i < 3; i++) out[i] = RAY[i] * r + this.mieE * m + OZ[i] * o;
+  }
+
+  private static NT = 64;
+  private transmittanceTable(): Float32Array {
+    const N = Atmosphere.NT, t = new Float32Array(N * N * 3), e: V3 = [0, 0, 0];
+    for (let j = 0; j < N; j++) {
+      const r = Rg + ((j / (N - 1)) ** 2) * (Rt - Rg) + 1;
+      for (let i = 0; i < N; i++) {
+        const s = (i / (N - 1)) * 2 - 1, mu = Math.sign(s) * s * s;
+        const k = (j * N + i) * 3;
+        if (hitsGround(r, mu)) continue;
+        const L = top(r, mu, Rt), n = 40;
+        const a: V3 = [0, 0, 0];
+        for (let q = 0; q < n; q++) {
+          const x = ((q + 0.5) / n) * L;
+          this.ext(Math.sqrt(r * r + x * x + 2 * r * x * mu) - Rg, e);
+          for (let c = 0; c < 3; c++) a[c] += (e[c] * L) / n;
+        }
+        for (let c = 0; c < 3; c++) t[k + c] = Math.exp(-a[c]);
+      }
+    }
+    return t;
+  }
+
+  /** Light left after crossing the air from height r toward a direction of cosine mu. */
+  transmittance(r: number, mu: number, out: V3): V3 {
+    const N = Atmosphere.NT;
+    const u = (Math.sign(mu) * Math.sqrt(Math.abs(mu)) * 0.5 + 0.5) * (N - 1), v = Math.sqrt(Math.min(1, Math.max(0, (r - Rg) / (Rt - Rg)))) * (N - 1);
+    const i = Math.min(N - 2, u | 0), j = Math.min(N - 2, v | 0), fu = u - i, fv = v - j;
+    for (let c = 0; c < 3; c++) {
+      const a = this.T[(j * N + i) * 3 + c], b = this.T[(j * N + i + 1) * 3 + c], d = this.T[((j + 1) * N + i) * 3 + c], e = this.T[((j + 1) * N + i + 1) * 3 + c];
+      out[c] = (a * (1 - fu) + b * fu) * (1 - fv) + (d * (1 - fu) + e * fu) * fv;
+    }
+    return out;
+  }
+
+  private static NM = 24;
+  private multipleTable(): Float32Array {
+    const N = Atmosphere.NM, out = new Float32Array(N * N * 3), dirs = 48, steps = 16;
+    const e: V3 = [0, 0, 0], T: V3 = [0, 0, 0];
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const r = Rg + 1 + (j / (N - 1)) ** 2 * (Rt - Rg - 2), mus = (i / (N - 1)) * 1.2 - 0.2;
+      const L2: V3 = [0, 0, 0], F: V3 = [0, 0, 0];
+      for (let d = 0; d < dirs; d++) {
+        const z = 1 - (2 * (d + 0.5)) / dirs, phi = d * 2.399963, q = Math.sqrt(1 - z * z);
+        const dx = q * Math.cos(phi), dy = z;
+        const sx = Math.sqrt(Math.max(0, 1 - mus * mus)), g = hitsGround(r, dy);
+        const L = g ? -r * dy - Math.sqrt(Math.max(0, r * r * (dy * dy - 1) + Rg * Rg)) : top(r, dy, Rt);
+        const th: V3 = [1, 1, 1], dt = L / steps;
+        for (let s = 0; s < steps; s++) {
+          const x = (s + 0.5) * dt, py = r + dy * x, px = dx * x, rr = Math.hypot(py, px), h = Math.max(0, rr - Rg);
+          this.ext(h, e);
+          const m2 = (px * sx + py * mus) / rr;
+          if (hitsGround(rr, m2)) T[0] = T[1] = T[2] = 0; else this.transmittance(rr, m2, T);
+          const dr = Math.exp(-h / HR), dm = Math.exp(-h / HM);
+          for (let c = 0; c < 3; c++) {
+            const sc = RAY[c] * dr + this.mieS * dm, a = Math.exp(-e[c] * dt), w = (th[c] * (1 - a)) / e[c];
+            L2[c] += (w * sc * T[c]) / (4 * Math.PI) / dirs;
+            F[c] += (w * sc) / dirs;
+            th[c] *= a;
+          }
+        }
+        if (g) {
+          const n = Math.max(0, mus);
+          this.transmittance(Rg + 1, mus, T);
+          for (let c = 0; c < 3; c++) L2[c] += (th[c] * T[c] * n * 0.25) / Math.PI / dirs;
+        }
+      }
+      for (let c = 0; c < 3; c++) out[(j * N + i) * 3 + c] = L2[c] / (1 - Math.min(0.95, F[c]));
+    }
+    return out;
+  }
+
+  private multiple(r: number, mus: number, out: V3): V3 {
+    const N = Atmosphere.NM;
+    const u = Math.min(1, Math.max(0, (mus + 0.2) / 1.2)) * (N - 1), v = Math.sqrt(Math.min(1, Math.max(0, (r - Rg) / (Rt - Rg)))) * (N - 1);
+    const i = Math.min(N - 2, u | 0), j = Math.min(N - 2, v | 0), fu = u - i, fv = v - j;
+    for (let c = 0; c < 3; c++) {
+      out[c] = (this.M[(j * N + i) * 3 + c] * (1 - fu) + this.M[(j * N + i + 1) * 3 + c] * fu) * (1 - fv)
+        + (this.M[((j + 1) * N + i) * 3 + c] * (1 - fu) + this.M[((j + 1) * N + i + 1) * 3 + c] * fu) * fv;
+    }
+    return out;
+  }
+
+  /** Radiance from a direction, for a sun of irradiance 1 at the top of the air. `dir` and `sun` are y up. */
+  radiance(dir: V3, sun: V3, out: V3): V3 {
+    const r = Rg + Math.max(10, this.air.altitude), mu = dir[1], steps = 32;
+    const L = hitsGround(r, mu) ? -r * mu - Math.sqrt(Math.max(0, r * r * (mu * mu - 1) + Rg * Rg)) : top(r, mu, Rt);
+    const c0 = dir[0] * sun[0] + dir[1] * sun[1] + dir[2] * sun[2], g = 0.78;
+    const pr = (3 / (16 * Math.PI)) * (1 + c0 * c0);
+    const pm = ((3 / (8 * Math.PI)) * (1 - g * g) * (1 + c0 * c0)) / ((2 + g * g) * Math.pow(1 + g * g - 2 * g * c0, 1.5));
+    const e: V3 = [0, 0, 0], T: V3 = [0, 0, 0], M: V3 = [0, 0, 0], th: V3 = [1, 1, 1];
+    out[0] = out[1] = out[2] = 0;
+    let x0 = 0;
+    for (let s = 0; s < steps; s++) {
+      const x1 = L * ((s + 1) / steps) ** 2, dt = x1 - x0, x = (x0 + x1) / 2;
+      x0 = x1;
+      const px = dir[0] * x, py = r + dir[1] * x, pz = dir[2] * x, rr = Math.hypot(px, py, pz), h = Math.max(0, rr - Rg);
+      const mus = (px * sun[0] + py * sun[1] + pz * sun[2]) / rr;
+      this.ext(h, e);
+      if (hitsGround(rr, mus)) T[0] = T[1] = T[2] = 0; else this.transmittance(rr, mus, T);
+      this.multiple(rr, mus, M);
+      const dr = Math.exp(-h / HR), dm = Math.exp(-h / HM);
+      for (let c = 0; c < 3; c++) {
+        const sr = RAY[c] * dr, sm = this.mieS * dm, a = Math.exp(-e[c] * dt);
+        const S = (sr * pr + sm * pm) * T[c] + (sr + sm) * M[c];
+        out[c] += (th[c] * S * (1 - a)) / e[c];
+        th[c] *= a;
+      }
+    }
+    return out;
+  }
+
+  sunlight(sun: V3): V3 {
+    const r = Rg + Math.max(10, this.air.altitude), o: V3 = [0, 0, 0];
+    // the disc is half a degree tall, so it sets over a couple of minutes and not at once
+    const part = Math.min(1, Math.max(0, (sun[1] + 0.0145) / 0.0093));
+    this.transmittance(r, Math.max(sun[1], 0.0005), o);
+    return [o[0] * part, o[1] * part, o[2] * part];
+  }
+
+  /** The dome as a table: columns run from the sun's bearing to opposite it, rows from the nadir to the zenith, finest at the horizon. */
+  table(sun: V3, W = 64, H = 96): Float32Array {
+    const out = new Float32Array(W * H * 4), c: V3 = [0, 0, 0], s: V3 = [Math.hypot(sun[0], sun[2]), sun[1], 0];
+    for (let j = 0; j < H; j++) {
+      const t = ((j + 0.5) / H) * 2 - 1, el = Math.sign(t) * t * t * (Math.PI / 2);
+      for (let i = 0; i < W; i++) {
+        const a = ((i + 0.5) / W) ** 1.5 * Math.PI;
+        // under the horizon the table holds the horizon's own light, which is what haze fades to
+        const y = Math.max(el, 0.0015);
+        this.radiance([Math.cos(y) * Math.cos(a), Math.sin(y), Math.cos(y) * Math.sin(a)], s, c);
+        out.set([c[0], c[1], c[2], 1], (j * W + i) * 4);
+      }
+    }
+    return out;
+  }
+}

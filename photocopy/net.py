@@ -1,0 +1,80 @@
+"""Downloads with an on-disk cache. Everything Photocopy reads is open data that needs no key."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import requests
+
+USER_AGENT = "photocopy/1.0 (open-data world builder)"
+CACHE = Path(os.environ.get("PHOTOCOPY_CACHE", Path.home() / ".cache" / "photocopy"))
+
+_local = threading.local()
+
+
+class Unavailable(RuntimeError):
+    """A source could not be reached. Callers fall back to the next one and note it on the receipt."""
+
+
+def session() -> requests.Session:
+    if not hasattr(_local, "s"):
+        _local.s = requests.Session()
+        _local.s.headers["User-Agent"] = USER_AGENT
+    return _local.s
+
+
+def cache_path(url: str, suffix: str = "") -> Path:
+    h = hashlib.sha1(url.encode()).hexdigest()
+    return CACHE / h[:2] / (h + suffix)
+
+
+def get(url: str, *, params: dict | None = None, cache: bool = True, timeout: float = 60, tries: int = 3,
+        missing_ok: bool = False) -> bytes | None:
+    """Fetch a URL, cached. Returns None for a 403/404 when missing_ok (public buckets answer 403 for absent keys)."""
+    full = requests.Request("GET", url, params=params).prepare().url
+    p = cache_path(full)
+    if cache and p.is_file():
+        return p.read_bytes()
+    last: Exception | None = None
+    for attempt in range(tries):
+        try:
+            r = session().get(full, timeout=timeout)
+            if r.status_code in (403, 404):
+                if missing_ok:
+                    return None
+                raise Unavailable(f"{r.status_code} from {url}")
+            if r.status_code == 429 or r.status_code >= 500:
+                raise requests.HTTPError(f"{r.status_code} from {url}")
+            r.raise_for_status()
+            if cache:
+                p.parent.mkdir(parents=True, exist_ok=True)
+                tmp = p.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
+                tmp.write_bytes(r.content)
+                tmp.replace(p)
+            return r.content
+        except requests.exceptions.ProxyError as e:
+            raise Unavailable(f"the network does not allow {url.split('/')[2]}") from e
+        except (requests.RequestException, OSError) as e:
+            last = e
+            time.sleep(1.5 * 2**attempt)
+    raise Unavailable(f"{url}: {last}")
+
+
+def get_json(url: str, **kw):
+    raw = get(url, **kw)
+    return None if raw is None else json.loads(raw)
+
+
+def many(fn, items, workers: int = 16) -> list:
+    """Run fn over items in threads, in order."""
+    items = list(items)
+    if not items:
+        return []
+    with ThreadPoolExecutor(min(workers, len(items))) as ex:
+        return list(ex.map(fn, items))

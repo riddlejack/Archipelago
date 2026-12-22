@@ -31,3 +31,9 @@ __pycache__/
 # standalone viewer build & restored islands-v1 stamp
 site/dist-viewer/
 site/public/_islands/.restored-islands-v1
+
+# Photocopy: worlds people build, the download cache, and anyone's photos
+/worlds/
+/.cache/
+/photos/
+site/public/_islands/custom/

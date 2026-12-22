@@ -1,0 +1,175 @@
+"""What the ground is made of and what colour it is, on each ring."""
+
+from __future__ import annotations
+
+import numpy as np
+from scipy import ndimage
+
+from .raster import Grid
+
+# the viewer's material table (viewer/src/ground.ts) keeps the same order
+SOIL, GRASS, FOREST, ASPHALT, PAVING, SAND, ROCK, GRAVEL, FIELD, SNOW, SCRUB, BED, COBBLE, PITCH, ROOFTOP, DECK = range(16)
+NAMES = "soil grass forest asphalt paving sand rock gravel field snow scrub bed cobble pitch rooftop deck".split()
+
+# linear albedo where nothing measured says otherwise
+ALBEDO = np.array([
+    [.17, .125, .085], [.075, .115, .035], [.055, .06, .03], [.075, .075, .077], [.26, .25, .235], [.40, .33, .23], [.23, .215, .195], [.24, .215, .18],
+    [.16, .14, .065], [.80, .82, .85], [.13, .125, .06], [.12, .115, .09], [.17, .16, .15], [.07, .13, .05], [.2, .2, .2], [.2, .15, .1]], np.float32)
+
+WC = {10: FOREST, 20: SCRUB, 30: GRASS, 40: FIELD, 50: PAVING, 60: SOIL, 70: SNOW, 80: BED, 90: GRASS, 95: FOREST, 100: SCRUB}
+
+LAND_USE = {
+    "grass": GRASS, "park": GRASS, "garden": GRASS, "lawn": GRASS, "village_green": GRASS, "cemetery": GRASS, "grave_yard": GRASS, "meadow": GRASS, "golf_course": GRASS,
+    "fairway": GRASS, "green": PITCH, "bunker": SAND, "beach": SAND, "sand": SAND, "dune": SAND, "forest": FOREST, "wood": FOREST, "scrub": SCRUB, "heath": SCRUB,
+    "pitch": PITCH, "playground": SAND, "farmland": FIELD, "orchard": GRASS, "vineyard": SOIL, "allotments": GRASS, "bare_rock": ROCK, "rock": ROCK, "stone": ROCK,
+    "scree": GRAVEL, "shingle": GRAVEL, "glacier": SNOW, "wetland": GRASS, "grassland": GRASS, "pedestrian": PAVING, "plaza": PAVING, "pier": DECK, "track": PITCH,
+    "parking": ASPHALT, "runway": ASPHALT, "taxiway": ASPHALT, "apron": ASPHALT, "construction": SOIL, "quarry": GRAVEL, "recreation_ground": GRASS, "fell": SCRUB,
+    "tree_row": GRASS, "cliff": ROCK,
+}
+
+ROAD_WIDTH = {"motorway": 15, "trunk": 13, "primary": 12, "secondary": 10.5, "tertiary": 9, "residential": 8, "living_street": 6, "unclassified": 6, "service": 4.5,
+              "pedestrian": 6, "track": 3, "footway": 2, "path": 1.4, "cycleway": 2.4, "bridleway": 2, "steps": 2.2, "unknown": 5}
+CARRIAGE = {"motorway", "trunk", "primary", "secondary", "tertiary", "residential", "living_street", "unclassified", "service", "unknown"}
+SURFACE = {"paved": ASPHALT, "paving_stones": PAVING, "unpaved": GRAVEL, "gravel": GRAVEL, "dirt": SOIL}
+
+
+def rasterize(shapes, grid: Grid, dtype=np.uint8, all_touched=False, fill=0):
+    """Burn (geometry, value) pairs, later ones on top."""
+    from rasterio.features import rasterize as burn
+    from rasterio.transform import Affine
+    shapes = [(g, v) for g, v in shapes if g is not None and not g.is_empty]
+    out = np.full((grid.n, grid.n), fill, dtype)
+    if shapes:
+        t = Affine(grid.cell, 0, grid.cx - grid.half, 0, grid.cell, grid.cz - grid.half)
+        burn(shapes, out=out, transform=t, all_touched=all_touched)
+    return out
+
+
+def width_of(seg) -> float:
+    p = seg.props
+    for r in p.get("width_rules") or []:
+        if r.get("value"):
+            return float(min(r["value"], 40))
+    return ROAD_WIDTH.get(p.get("class"), 4)
+
+
+def raised(seg) -> bool:
+    """On a bridge or in a tunnel for most of its length."""
+    p = seg.props
+    if any((r.get("value") or 0) != 0 and not r.get("between") for r in p.get("level_rules") or []):
+        return True
+    return any(set(r.get("values") or []) & {"is_bridge", "is_tunnel"} and not r.get("between") for r in p.get("road_flags") or [])
+
+
+def classify(grid: Grid, wc: np.ndarray | None, slope: np.ndarray, over: dict, snowline: float | None = None, height: np.ndarray | None = None) -> np.ndarray:
+    """The material of every cell: land cover, then land use, then roads and paths, then what is too steep to hold soil."""
+    k = np.full((grid.n, grid.n), GRASS, np.uint8)
+    if wc is not None:
+        for v, m in WC.items():
+            k[wc == v] = m
+    order = []
+    for f in over.get("land_use", []) + over.get("land", []):
+        c = f.props.get("class") or f.props.get("subtype")
+        if c in LAND_USE and f.geom.geom_type in ("Polygon", "MultiPolygon"):
+            order.append((f.geom.area, f.geom, LAND_USE[c]))
+    order.sort(key=lambda t: -t[0])
+    base = rasterize([(g, m + 1) for _, g, m in order], grid)
+    k = np.where(base > 0, base - 1, k).astype(np.uint8)
+    # steep ground sheds its soil; the threshold wanders so the edge is not a contour line
+    rng = np.random.default_rng(1)
+    wob = ndimage.gaussian_filter(rng.standard_normal(k.shape), max(1.0, 12 / grid.cell))
+    wob /= max(wob.std(), 1e-6)
+    natural = ~np.isin(k, (ASPHALT, PAVING, SAND, SNOW, BED))
+    k[natural & (slope > np.tan(np.radians(43 + 4 * wob)))] = ROCK
+    if grid.cell <= 8:
+        roads = []
+        town = wc is not None and (wc == 50).mean() > 0.2 and grid.cell <= 1
+        for s in over.get("segment", []):
+            c = s.props.get("class")
+            if s.props.get("subtype") != "road" or raised(s) or c is None:
+                continue
+            surf = next((SURFACE[r["value"]] for r in s.props.get("road_surface") or [] if r.get("value") in SURFACE), None)
+            w = width_of(s)
+            if c in CARRIAGE or c == "cycleway":
+                m = surf if surf is not None else ASPHALT
+                rank = 2 + w / 100
+            elif c in ("track", "path", "bridleway"):
+                m, rank = surf if surf not in (None, ASPHALT) else GRAVEL, 1
+            else:
+                m, rank = surf if surf not in (None, ASPHALT) else PAVING, 1
+            if town and c in ("primary", "secondary", "tertiary", "residential", "unclassified", "living_street"):
+                roads.append((0, s.geom.buffer(w / 2 + 2.4), PAVING + 1))
+            if w >= grid.cell * 0.8 or grid.cell <= 1:
+                roads.append((rank, s.geom.buffer(w / 2, cap_style="flat"), m + 1))
+        roads.sort(key=lambda t: t[0])
+        r = rasterize([(g, m) for _, g, m in roads], grid)
+        k = np.where(r > 0, r - 1, k).astype(np.uint8)
+    return k
+
+
+def colour(grid: Grid, k: np.ndarray, sat: np.ndarray | None, detail: np.ndarray | None, aerial: np.ndarray | None) -> np.ndarray:
+    """Linear albedo of every cell.
+
+    The satellite says what colour this place's grass, rock and streets are (each 10 m pixel is a blend, so a class
+    takes its colour from pixels that are purely it). A finer picture, aerial or LiDAR brightness, gives the detail.
+    """
+    rgb = ALBEDO[k].copy()
+    if sat is None:
+        base = rgb
+    else:
+        base = rgb.copy()
+        w = max(3, int(round(14 / grid.cell)) | 1)
+        lum_s = sat @ np.array([.3, .6, .1], np.float32)
+        for c in np.unique(k):
+            m = k == c
+            pure = m if grid.cell >= 8 else ndimage.uniform_filter(m.astype(np.float32), w) > 0.86
+            built = c in (ASPHALT, PAVING, COBBLE, ROOFTOP, DECK)
+            if pure.sum() < 30:
+                continue
+            seen = np.median(sat[pure], 0)
+            trust = 0.35 if built else 0.85
+            if built:
+                seen = seen.mean() * np.array([1.01, 1.0, 0.985])
+            mean = ALBEDO[c] * (1 - trust) + seen * trust
+            if built and grid.cell < 8:
+                base[m] = mean
+            else:  # nature varies: keep the satellite's own variation
+                local = sat[m] / np.maximum(lum_s[m].mean(), 1e-3) * (mean @ np.array([.3, .6, .1]))
+                base[m] = mean * 0.25 + local * 0.75 if not built else mean * .5 + sat[m] * .5
+    if aerial is not None:
+        # aerial photographs are display-referred: undo the curve, then fit their blur to the base's
+        a = np.clip(aerial, 0, 1) ** 2.2
+        s = 16 / grid.cell
+        lo = np.stack([ndimage.gaussian_filter(a[..., b], s) for b in range(3)], -1)
+        blo = np.stack([ndimage.gaussian_filter(base[..., b], s) for b in range(3)], -1)
+        g = ndimage.gaussian_filter
+        gain = np.clip(blo / np.maximum(lo, 0.01), 0.3, 3)
+        base = np.clip(a * gain, 0.012, 0.9)
+    elif detail is not None:
+        for c in np.unique(k):
+            m = k == c
+            mu = np.median(detail[m])
+            f = np.clip(detail[m] / max(mu, 0.05), 0.35, 2.2)
+            base[m] *= (f ** (0.75 if c in (ASPHALT, PAVING, COBBLE, GRAVEL) else 0.45))[:, None]
+    return np.clip(base, 0.01, 0.92).astype(np.float32)
+
+
+def sky_view(surface: np.ndarray, cell: float, reach: float = 60, dirs: int = 12) -> np.ndarray:
+    """How much of the sky each point sees, 0 to 1, from the horizon in a dozen directions."""
+    out = np.zeros_like(surface, np.float32)
+    steps = np.unique(np.round(np.geomspace(1, max(2, reach / cell), 9)).astype(int))
+    n, m = surface.shape
+    pad = steps.max()
+    big = np.pad(surface, pad, mode="edge")
+    for d in range(dirs):
+        a = 2 * np.pi * d / dirs
+        best = np.zeros_like(surface)
+        for s in steps:
+            i, j = int(round(np.sin(a) * s)), int(round(np.cos(a) * s))
+            r = np.hypot(i, j) * cell
+            if r == 0:
+                continue
+            h = big[pad + i: pad + i + n, pad + j: pad + j + m] - surface
+            np.maximum(best, h / r, out=best)
+        out += 1 / (1 + best**2)
+    return out / dirs

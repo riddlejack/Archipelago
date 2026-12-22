@@ -1,0 +1,8 @@
+// three's shader nodes with their types let go: the published types can't follow swizzles and mixed arithmetic yet, and
+// the shaders are checked by being compiled and looked at.
+import * as TSL from 'three/tsl';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const {
+  Break, Continue, Discard, Fn, If, Loop, Return, abs, acos, all, any, atan, attribute, blendColor, bool, cameraFar, cameraNear, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, clamp, color, convertToTexture, cos, cross, cubeTexture, dFdx, dFdy, depth, dot, equal, exp, exp2, faceDirection, float, floor, fract, frameId, fwidth, getViewPosition, greaterThan, hash, instanceIndex, int, interleavedGradientNoise, ivec2, ivec3, length, lessThan, linearDepth, log2, mat3, mat4, max, min, mix, mod, modelWorldMatrix, mrt, nodeObject, normalGeometry, normalLocal, normalView, normalWorld, normalize, not, oneMinus, output, pass, perspectiveDepthToViewZ, positionGeometry, positionLocal, positionView, positionViewDirection, positionWorld, pow, premultiplyAlpha, property, reflect, reflector, refract, renderGroup, renderOutput, rotate, rotateUV, round, rtt, sRGBTransferEOTF, sRGBTransferOETF, screenCoordinate, screenSize, screenUV, select, shadowPositionWorld, sign, sin, smoothstep, sqrt, step, storage, tan, texture, textureLoad, textureSize, time, transformNormalToView, triNoise3D, uint, uniform, uniformArray, uniformTexture, uv, uvec2, varying, vec2, vec3, vec4, velocity, vertexColor, viewZToPerspectiveDepth, viewportDepthTexture, viewportSharedTexture, viewportUV,
+} = TSL as any;

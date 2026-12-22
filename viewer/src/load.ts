@@ -1,0 +1,127 @@
+// Reads a world bundle: one JSON and a few gzipped arrays.
+import * as THREE from 'three/webgpu';
+
+export interface Ring {
+  half: number; cx: number; cz: number; cell: number;
+  height: { file: string; min: number; max: number; n: number };
+  colour: string; classes: { file: string; n: number }; sky: string | null;
+}
+export interface Pose {
+  position: [number, number, number]; yaw: number; pitch: number; roll: number; vfov: number;
+}
+export interface PhotoDoc {
+  file: string; thumb?: string; width: number; height: number; title?: string; pose: Pose; when?: string; credit?: string; licence?: string; url?: string;
+  fit?: { method: string; rms_px?: number; at_px?: number; points?: number; confidence?: string };
+  person?: { position: [number, number, number]; height: number; cutout?: string } | null;
+  old?: boolean;
+}
+export interface WorldDoc {
+  id: string; title: string | null; place: Record<string, string>;
+  anchor: { lat: number; lon: number; elevation: number; precise: boolean };
+  time: { utc: string; offset_h: number };
+  sun: { alt: number; az: number }; moon: { alt: number; az: number; lit: number };
+  weather: Record<string, number> | null;
+  rings: Ring[]; marks?: string;
+  buildings?: { vertices: number; triangles: number; count: number; stride: number; position: string; normal: string; uv: string; kind: string; index: string; building: string; facts: string; spans: string };
+  trees?: { file: string; count: number };
+  water?: { position: string; index: string; bodies: { name: string | null; kind: string; level: number | null; area: number }[] };
+  ocean: { level: number } | null;
+  streets: { c: string; w: number; n: string | null; p: number[] }[];
+  things: [string, number, number, number][];
+  labels: { name: string; kind: string; x: number; y: number; z: number }[];
+  photos: PhotoDoc[];
+  receipt: { part: string; how: 'surveyed' | 'mapped' | 'inferred' | 'invented'; source: string; detail: string }[];
+  credits: { name: string; url: string }[];
+}
+
+/** Files packed inside a single-file export, by name; empty when the world is a folder. */
+const packed: Record<string, string> = (globalThis as { __PHOTOCOPY__?: Record<string, string> }).__PHOTOCOPY__ ?? {};
+
+export class Source {
+  done = 0;
+  total = 0;
+  onProgress: (f: number) => void = () => {};
+  constructor(readonly base: string) {}
+
+  url(name: string): string {
+    return packed[name] ?? this.base + name;
+  }
+
+  private async track<T>(p: Promise<T>): Promise<T> {
+    this.total++;
+    try {
+      return await p;
+    } finally {
+      this.done++;
+      this.onProgress(this.done / this.total);
+    }
+  }
+
+  async json<T>(name: string): Promise<T> {
+    const r = await fetch(this.url(name));
+    if (!r.ok) throw new Error(`${name}: ${r.status}`);
+    return r.json() as Promise<T>;
+  }
+
+  bin(name: string): Promise<ArrayBuffer> {
+    return this.track((async () => {
+      const r = await fetch(this.url(name));
+      if (!r.ok) throw new Error(`${name}: ${r.status}`);
+      return new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    })());
+  }
+
+  bitmap(name: string): Promise<ImageBitmap> {
+    return this.track((async () => {
+      const r = await fetch(this.url(name));
+      if (!r.ok) throw new Error(`${name}: ${r.status}`);
+      return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none' });
+    })());
+  }
+
+  async texture(name: string, srgb: boolean): Promise<THREE.Texture> {
+    const t = new THREE.Texture(await this.bitmap(name));
+    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    t.flipY = false;
+    t.anisotropy = 8;
+    t.needsUpdate = true;
+    return t;
+  }
+
+  async heights(h: Ring['height']): Promise<Float32Array> {
+    const b = new Uint8Array(await this.bin(h.file));
+    const n = h.n, k = n * n, out = new Float32Array(k), s = (h.max - h.min) / 65535;
+    for (let r = 0; r < n; r++) {
+      let v = 0;
+      for (let c = 0; c < n; c++) {
+        const i = r * n + c;
+        v = (v + (b[i] << 8) + b[k + i]) & 65535;
+        out[i] = h.min + v * s;
+      }
+    }
+    return out;
+  }
+}
+
+/** The shared close-up layers (viewer/public/detail), cut from their sheets into array textures. */
+export async function detailLayers(src: Source): Promise<{ albedo: THREE.DataArrayTexture; relief: THREE.DataArrayTexture }> {
+  const cut = async (name: string) => {
+    const bmp = await src.bitmap(name);
+    const N = 512, cols = bmp.width / N, rows = bmp.height / N;
+    const cv = new OffscreenCanvas(bmp.width, bmp.height);
+    const g = cv.getContext('2d', { willReadFrequently: true })!;
+    g.drawImage(bmp, 0, 0);
+    const data = new Uint8Array(N * N * 4 * cols * rows);
+    for (let i = 0; i < cols * rows; i++) data.set(g.getImageData((i % cols) * N, Math.floor(i / cols) * N, N, N).data, i * N * N * 4);
+    const t = new THREE.DataArrayTexture(data, N, N, cols * rows);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.magFilter = THREE.LinearFilter;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.generateMipmaps = true;
+    t.anisotropy = 8;
+    t.needsUpdate = true;
+    return t;
+  };
+  const [albedo, relief] = await Promise.all([cut('detail/albedo.webp'), cut('detail/relief.webp')]);
+  return { albedo, relief };
+}
