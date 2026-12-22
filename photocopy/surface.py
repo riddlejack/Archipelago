@@ -213,6 +213,20 @@ def _roads(grid: Grid, k: np.ndarray, wc: np.ndarray | None, over: dict) -> np.n
     return np.where(r > 0, r - 1, k).astype(np.uint8)
 
 
+def beach(sat: np.ndarray, sand: np.ndarray) -> np.ndarray:
+    """Sand by the sea in one colour, its own. A satellite takes red, green and blue a moment apart, and waves move in between:
+    where surf came near, the beach is left with the fringes of a rainbow."""
+    lum = sat.mean(-1)
+    dry = sand & (sat[..., 0] > 1.15 * sat[..., 1]) & (sat[..., 1] > 1.1 * sat[..., 2])
+    if dry.sum() < 40:
+        dry = sand & (sat[..., 0] > sat[..., 1]) & (sat[..., 1] > sat[..., 2])
+    if dry.sum() < 40:
+        return sat
+    own = np.median(sat[dry], 0)
+    k = np.clip(lum / own.mean(), 0.8, 1.2)[..., None] ** 0.6
+    return np.where(sand[..., None], own * k, sat).astype(np.float32)
+
+
 def classify(grid: Grid, wc: np.ndarray | None, slope: np.ndarray, over: dict, sat: np.ndarray | None = None) -> np.ndarray:
     """The material of every cell: land cover, then land use, then roads and paths, then what is too steep to hold soil."""
     k = np.full((grid.n, grid.n), GRASS, np.uint8)
