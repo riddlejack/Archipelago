@@ -24,6 +24,7 @@ CREDIT = {
 
 
 def _tiles(frame: Frame, half: float) -> list[str]:
+    """The MGRS squares under a square of ground, nearest first."""
     import mgrs
     m = mgrs.MGRS()
     out = {}
@@ -83,14 +84,19 @@ def reflectance(frame: Frame, grid: Grid, month: int, year: int) -> tuple[np.nda
                 break
         return out, used
 
-    out, used = None, []
-    for a, u in net.many(one, _tiles(frame, grid.half + max(abs(grid.cx), abs(grid.cz)))[:16], 8):
-        if a is None:
-            continue
-        if out is None:
-            out, used = a, used + u
-        elif (np.isfinite(a).all(0) & ~np.isfinite(out).all(0)).any():
-            out, used = np.where(np.isfinite(out), out, a), used + u
+    out, used, r = None, [], grid.half + max(abs(grid.cx), abs(grid.cz))
+    first = _tiles(frame, r)[:16]
+    # each picture reaches ten kilometres past its square, and a square that is mostly sea may have none of its own
+    for tiles in (first, [t for t in _tiles(frame, r + 9000) if t not in first][:8]):
+        for a, u in net.many(one, tiles, 8):
+            if a is None:
+                continue
+            if out is None:
+                out, used = a, used + u
+            elif (np.isfinite(a).all(0) & ~np.isfinite(out).all(0)).any():
+                out, used = np.where(np.isfinite(out), out, a), used + u
+        if out is not None and np.isfinite(out).mean() > .98:
+            break
     if out is None:
         return None
     from ..raster import fill
