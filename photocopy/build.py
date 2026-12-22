@@ -740,6 +740,8 @@ def _stubs(w: World):
 
 def build(w: World, log=None) -> World:
     log = log or Log()
+    for r, scope in ((0, "near"), (1, "mid")):
+        surface.country(w.grids[r], w.data["covers"][r], w.data[scope])
     coast.shape(w)
     _stubs(w)
     cliffs.sharpen(w)
