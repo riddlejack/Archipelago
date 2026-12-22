@@ -501,7 +501,7 @@ def banks(w, r: int, k: np.ndarray) -> np.ndarray:
                 q = I.shape[0] // g.n
                 I = I[:q * g.n, :q * g.n].reshape(g.n, q, g.n, q).mean((1, 3))
             I = ndimage.gaussian_filter(ndimage.median_filter(I, 3), 1 / g.cell)
-            plain = near & scan.measured & (w.top[r] - w.ground[r] < .4) if scan.measured.shape == near.shape else near
+            plain = near & scan.measured & (scan.surface - scan.ground < .4) if scan.measured.shape == near.shape else near
             stones, grass = plain & (over < .3) & (dist > 1.5), plain & (green > .05)
             if min(stones.sum(), grass.sum()) > 200:
                 lo, hi = np.median(I[stones]), np.median(I[grass])
