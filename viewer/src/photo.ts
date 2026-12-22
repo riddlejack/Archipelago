@@ -119,7 +119,7 @@ export class PhotoLayer {
   /** Make a photo the one that is laid over the world, and see what of the world it could see. */
   async use(d: PhotoDoc, renderer: THREE.WebGPURenderer, scene: THREE.Scene, before: (c: THREE.PerspectiveCamera) => void, ground: (x: number, z: number) => number): Promise<void> {
     const u = d.unfold;
-    const [pic, who, near] = await Promise.all([this.load(d), d.people && !u ? this.src.texture(d.people.file, false) : null, u ? this.unfolded(u).catch(() => null) : null]);
+    const [pic, who, near] = await Promise.all([this.load(d), d.people ? this.src.texture(d.people.file, false) : null, u ? this.unfolded(u).catch(() => null) : null]);
     if (this.near.value !== this.flat) this.near.value.dispose();
     this.near.value = near ?? this.flat;
     this.fold.value.set(u?.width ?? 1, u?.height ?? 1, near ? 1 : 0);
@@ -132,7 +132,7 @@ export class PhotoLayer {
     this.centre.value.set(0.5 + s[0], 0.5 + s[1]);
     this.toShot.value.copy(this.shot.matrixWorldInverse);
     this.reversed.value = renderer.reversedDepthBuffer ? 1 : 0;
-    if (d.people && !u) { // their feet are where the ground is, however the frame cut them off
+    if (d.people) { // their feet are where the ground is, however the frame cut them off
       const D = d.people.distance, y = (d.pose.yaw * Math.PI) / 180, [x, h, z] = d.pose.position, t = Math.tan((-d.pose.pitch * Math.PI) / 180);
       const foot = (h - ground(x + Math.sin(y) * D, z - Math.cos(y) * D)) / D;
       this.stand.value.set(D, this.centre.value.y + Math.max(0, foot - t) * this.focal.value.y, 1);

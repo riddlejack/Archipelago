@@ -63,6 +63,35 @@ def find(image: np.ndarray) -> tuple[np.ndarray, np.ndarray | None]:
     return back(m), back(p)
 
 
+def whole(who: np.ndarray, near: np.ndarray) -> np.ndarray:
+    """The same people with their trousers on: what hangs together with them at their own distance is theirs too.
+
+    `near` is the relative inverse depth that unfold.nearness reads, at any size."""
+    h, w = near.shape
+    m = cv2.resize(who.astype(np.float32), (w, h), interpolation=cv2.INTER_AREA)
+    n, lab, stat, _ = cv2.connectedComponentsWithStats((m > 0.5).astype(np.uint8))
+    out = m.copy()
+    for i in range(1, n):
+        x, y, bw, bh, area = stat[i]
+        if area < 0.002 * h * w:
+            continue
+        own = lab == i
+        rows = own.sum(1)[own.any(1)]
+        body = max(5, int(np.percentile(rows, 60) * 0.22)) | 1  # a railing they lean on is thinner than they are
+        at = np.median(near[own])
+        like = (np.abs(near / max(at, 1e-6) - 1) < 0.22)
+        like[:y] = False
+        like = cv2.morphologyEx((like | own).astype(np.uint8), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (body, body)))
+        like[y + bh:] &= np.uint8(own.any(0) | (cv2.dilate(own.any(0).astype(np.uint8)[None], np.ones((1, body), np.uint8))[0] > 0))
+        _, l2 = cv2.connectedComponents(like)
+        hit = np.unique(l2[own & (like > 0)])
+        more = np.isin(l2, hit[hit > 0])
+        if more.sum() < 2.2 * area:
+            out = np.maximum(out, more.astype(np.float32))
+        out[own & (near < 0.62 * at)] = 0  # the view between two of them
+    return cv2.resize(out, who.shape[::-1], interpolation=cv2.INTER_LINEAR)
+
+
 def distance(mask: np.ndarray, f_px: float) -> float:
     """How far off they stand, from how wide they are: shoulders with a coat on are about half a metre."""
     on = (mask > 0.5).astype(np.int8)

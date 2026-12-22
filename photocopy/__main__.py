@@ -147,6 +147,9 @@ def _solve(w, path: Path, a):
         from .net import Unavailable
         try:
             busy, who = people.find(arr)
+            if who is not None and not a.people:
+                from . import unfold
+                who = people.whole(who, unfold.nearness(arr))
             if a.people:
                 who = np.asarray(Image.open(a.people).convert("L").resize(im.size), np.float32) / 255
             ignore = (busy > 0.5) | (0 if ignore is None else ignore) | (0 if who is None else who > 0.5)
@@ -189,7 +192,7 @@ def _solve(w, path: Path, a):
         from . import bundle
         bundle.growing(w, bundle.Writer(out), doc)
         save(w, out)
-    if up:
+    if up and up["near"] is not None:
         d["unfold"] = unfold.write(out / f"unfold-{ident}.gzb", up)
     if sky is not None:
         name = dict(heap="heaped", sheet="layered", flock="small high", veil="thin high")[sky.kind]
