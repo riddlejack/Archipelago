@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu';
 
 const N = 14; // shades a side
-const LIGHT = 0.1, HUE = 0.045; // how far off a colour may be and still be the same stuff
+const LIGHT = 0.11, HUE = 0.07; // how far off a colour may be and still be the same stuff
 
 const table = (v?: Float32Array): THREE.Data3DTexture => {
   const px = new Uint16Array(N ** 3 * 4);
@@ -31,7 +31,7 @@ export function swatches(world: ArrayLike<number>, photo: ArrayLike<number>, use
     const a = tone([world[i * 4] / 255, world[i * 4 + 1] / 255, world[i * 4 + 2] / 255]);
     P.push([(a[0] + a[1] + a[2]) / 3, a[0] - a[1], a[2] - a[1], ...[0, 1, 2].map((c) => photo[i * 4 + c] / 255 - a[c])]);
   }
-  const out = new Float32Array(N ** 3 * 4), few = Math.max(8, P.length * 0.006);
+  const out = new Float32Array(N ** 3 * 4), few = Math.max(4, P.length * 0.0015);
   for (let b = 0, i = 0; b < N; b++) for (let g = 0; g < N; g++) for (let r = 0; r < N; r++, i += 4) {
     const [R, G, B] = [r, g, b].map((v) => v / (N - 1)), l = (R + G + B) / 3, sum = [0, 0, 0];
     let n = 0;

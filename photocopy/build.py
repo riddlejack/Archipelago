@@ -330,6 +330,8 @@ def _classes(w: World):
             snow &= surface.freezing(w.frame.lat, w.when.month, ground.repeat(2, 0).repeat(2, 1) + w.origin_elevation if r == 0 else ground + w.origin_elevation)
             k[snow & (k != surface.ASPHALT)] = surface.SNOW
             sat = surface.relight(sat, k, np.kron(ground, np.ones((2, 2), np.float32)) if r == 0 else ground, grid.cell)
+        if sat is not None and sand is not None:
+            sat = surface.beach(sat, k == surface.SAND)
         det = None
         scan = w.data["scans"][r] if r < 2 else None
         if r == 0 and scan is not None:
