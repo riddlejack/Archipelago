@@ -280,7 +280,7 @@ export class Water {
         const line = max(select(q.greaterThan(0.5), Z, z), up(id.sub(1)).sub(f.mul(0.1))), wet = smoothstep(0, 0.09, line.sub(g)).mul(smoothstep(-0.05, 0.01, g)).mul(m.w);
         const lift = select(g.lessThan(-0.02), wash, select(thick.greaterThan(0.004), g.add(film).add(0.012), select(wet.greaterThan(0.01), g.add(0.008), g.sub(0.35)))).add(select(g.greaterThan(-0.02), dist.mul(0.0011), 0));
         const rush = oneMinus(smoothstep(0.35, 0.62, q)), edge = oneMinus(smoothstep(0.02, 0.13, thick)).mul(smoothstep(0.0, 0.012, thick));
-        const lace = edge.mul(rush.mul(0.75).add(0.35)).add(rush.mul(0.42)).add(oneMinus(q).mul(0.35)).mul(smoothstep(0.0, 0.1, Z));
+        const lace = edge.mul(rush.mul(0.55).add(0.3)).add(rush.mul(0.22)).add(oneMinus(q).mul(0.3)).mul(smoothstep(0.0, 0.1, Z));
         // on rock it does not run up; it breaks over the edge
         const splash = oneMinus(m.w).mul(exp(m.y.max(0).mul(-1.1))).mul(exp(f.mul(-5)).add(0.22)).mul(smoothstep(0.1, 0.5, Z.mul(2.6))).mul(fine.mul(2).add(0.9));
         out.assign(vec4(select(g.greaterThan(-0.05), film, 1), max(lace.mul(m.w).mul(smoothstep(-0.5, -0.1, g)), splash), lift, wet));
@@ -299,8 +299,8 @@ export class Water {
   }
 
   /** Is there far land about as high as d looks, or a little under? */
-  private landAt(d: N): N {
-    return texture(this.far.texture, vec2(fract(atan(d.z, d.x).div(Math.PI * 2).add(1)), sqrt(max(d.y.sub(0.07), 0).div(Math.PI / 2)).max(0.008))).level(0).a;
+  private landAt(d: N, less = 0.07): N {
+    return texture(this.far.texture, vec2(fract(atan(d.z, d.x).div(Math.PI * 2).add(1)), sqrt(max(d.y.sub(less), 0).div(Math.PI / 2)).max(0.008))).level(0).a;
   }
 
   private viewZ(at: N): N {
@@ -370,7 +370,7 @@ export class Water {
       // ---- the surface's shape
       const slope = vec2(0).toVar(), rough = float(0).toVar(), white = float(0).toVar(), lift = float(0).toVar(), over = float(1).toVar(), wetSand = float(0).toVar(), froth = float(0.8).toVar();
       const put = (c: N) => { const v = c.toVar(); slope.addAssign(v.xy); rough.addAssign(v.z); };
-      const wide = texture(noiseTexture(), P.xz.div(310).add(W.mul(this.clock).mul(0.002))).r.toVar(), gust = wide.mul(1.1).add(0.45).toVar();
+      const broad = texture(noiseTexture(), P.xz.div(310).add(W.mul(this.clock).mul(0.002))).toVar(), wide = broad.r, bend = broad.rg.sub(0.5).mul(26).toVar(), /* no tile lies quite straight, so none can be counted */ gust = wide.mul(K.sea ? 1.1 : 0.7).add(K.sea ? 0.45 : 0.65).toVar();
       const wa = (this.sky.wind.value as THREE.Vector2), dir = Math.atan2(wa.y, wa.x);
       if (!K.sea) {
         // running water carries its ripples; two copies take turns so none is stretched for long
@@ -385,8 +385,8 @@ export class Water {
         // still water takes what the wind gives it over its own length
         const F = max(K.fetch, 0.02), blow = clamp(F.mul(3), 0, 1).sqrt().mul(oneMinus(K.runs).mul(0.85).add(0.15)).mul(smoothstep(0.2, 9, shore).mul(0.75).add(0.25)).mul(gust).toVar();
         const s = sqrt(U.mul(0.0021).add(0.0004)).mul(blow).toVar();
-        put(this.chop(P.xz, 9.7, dir + 0.2, W.mul(this.clock).mul(1.25), s.mul(clamp(F.mul(0.8), 0, 0.8))));
-        put(this.chop(P.xz, 3.1, dir - 0.35, W.mul(this.clock).mul(0.71), s.mul(0.8)));
+        put(this.chop(P.xz.add(bend), 9.7, dir + 0.2, W.mul(this.clock).mul(1.25), s.mul(clamp(F.mul(0.8), 0, 0.8))));
+        put(this.chop(P.xz.sub(bend.mul(0.6)), 3.1, dir - 0.35, W.mul(this.clock).mul(0.71), s.mul(0.8)));
         put(this.chop(P.xz, 1.07, dir + 0.55, W.mul(this.clock).mul(0.42), s.mul(0.85)));
         const run = texture(this.lace, P.xz.sub(flow.mul(f0.sub(0.5)).mul(T)).div(3.7)).toVar(), run1 = texture(this.lace, P.xz.sub(flow.mul(f1.sub(0.5)).mul(T)).div(3.7).add(0.4)).toVar();
         const L = mix(run, run1, k0).toVar();
@@ -400,10 +400,10 @@ export class Water {
           rough.addAssign(a.mul(k).pow(2).mul(0.5).mul(gone));
         });
         const shy = smoothstep(-0.05, 2.5, m.y), s = sqrt(U.mul(0.0016).add(0.0006)).mul(gust.mul(0.6).add(0.5)).mul(shy.mul(0.7).add(0.3)).toVar();
-        put(this.chop(P.xz, 83, dir + 0.1, W.mul(this.clock).mul(3.6), s.mul(0.72).mul(shy)));
-        put(this.chop(P.xz, 29, dir - 0.45, W.mul(this.clock).mul(2.1), s.mul(0.85).mul(shy)));
-        put(this.chop(P.xz, 10.3, dir + 0.5, W.mul(this.clock).mul(1.27), s, px));
-        put(this.chop(P.xz, 3.7, dir - 0.2, W.mul(this.clock).mul(0.76), s, px));
+        put(this.chop(P.xz.add(bend), 83, dir + 0.1, W.mul(this.clock).mul(3.6), s.mul(0.72).mul(shy)));
+        put(this.chop(P.xz.add(bend), 29, dir - 0.45, W.mul(this.clock).mul(2.1), s.mul(0.85).mul(shy)));
+        put(this.chop(P.xz.sub(bend.mul(0.8)), 10.3, dir + 0.5, W.mul(this.clock).mul(1.27), s, px));
+        put(this.chop(P.xz.add(bend.yx.mul(0.5)), 3.7, dir - 0.2, W.mul(this.clock).mul(0.76), s, px));
         put(this.chop(P.xz, 1.23, dir + 0.8, W.mul(this.clock).mul(0.45), s.mul(0.9), px));
         rough.addAssign(0.0016);
         const b = this.surge(P.xz, m, wide1).toVar(), e = 2;
@@ -474,7 +474,8 @@ export class Water {
       const about = (K.sea ? smoothstep(157, 120, shore).add(this.landAt(R)) : float(1)).toVar();
       If(F.greaterThan(0.028).and(about.greaterThan(0.002)).and(white.lessThan(0.95)), () => {
         hit.assign(this.march(cameraViewMatrix.mul(vec4(P, 1)).xyz, cameraViewMatrix.mul(vec4(R, 0)).xyz));
-        hit.z.mulAssign(smoothstep(0.028, 0.045, F).mul(about.min(1)));
+        // far off a rough face mirrors a whole patch of hillside, which the panorama blurs and the frame does not
+        hit.z.mulAssign(smoothstep(0.028, 0.045, F).mul(about.min(1)).mul(oneMinus(smoothstep(0.04, 0.14, sigma).mul(smoothstep(200, 1200, dist)).mul(0.6))));
         If(hit.z.greaterThan(0), () => { seen.assign(mix(seen, this.frame.sample(hit.xy).rgb, hit.z)); });
       });
 
@@ -482,7 +483,9 @@ export class Water {
       const H = normalize(V.add(sky.sunDir)), s2 = rough.mul(0.5).add(0.00006).toVar(), at = vec2(H.x, H.z).div(max(H.y, 0.05)).negate().sub(slope).toVar();
       const facing = exp(dot(at, at).div(s2.mul(-2))).div(s2.mul(Math.PI * 2));
       const fh = float(0.02).add(pow(oneMinus(clamp(dot(H, V), 0, 1)), 5).mul(0.98));
-      const glint = sky.key.mul(fh).mul(facing).div(max(V.y, sigma.mul(0.5).add(0.02)).mul(4).mul(pow(max(H.y, 0.3), 4))).mul(oneMinus(hit.z)).mul(step(0.0, sky.sunDir.y)).min(vec3(400));
+      // unless a hill, or what the mirror shows just there, stands before the sun
+      const clear = oneMinus(max(this.landAt(sky.sunDir, 0), hit.z.mul(smoothstep(0.94, 0.99, dot(R, sky.sunDir)))));
+      const glint = sky.key.mul(fh).mul(facing).div(max(V.y, sigma.mul(0.5).add(0.02)).mul(4).mul(pow(max(H.y, 0.3), 4))).mul(clear).mul(step(0.0, sky.sunDir.y)).min(vec3(400));
 
       // foam is lit as the wave's own side is
       const foam = sky.key.mul(max(dot(normalize(vec3(slope.x.mul(-0.7), 1, slope.y.mul(-0.7))), sky.sunDir), 0)).add(sky.clear(vec3(0.01, 1, 0)).mul(2.2)).div(Math.PI).mul(froth.mul(0.80)).toVar();

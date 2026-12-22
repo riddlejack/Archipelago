@@ -536,7 +536,7 @@ def damp(w, r: int, k: np.ndarray, c: np.ndarray) -> np.ndarray:
     g = w.grids[r]
     c = _bed(w, r, c, both)
     if r:
-        return c
+        return c * (1 - .42 * both[..., None]).astype(np.float32)  # as wet as the ring inside it
     over = w.ground[r] - _spread(w.data["water_level"][r], both)
     dist = ndimage.distance_transform_edt(~both) * g.cell
     if w.data.get("ocean"):  # the satellite's pixels along a beach are half sea: take the sand's colour from higher up
@@ -565,7 +565,8 @@ def optics(seen: np.ndarray) -> tuple[list, list]:
     Red is taken mostly by the water itself, whatever is in it, so red's brightness says how much it scatters back;
     the other two then say what is dissolved in it.
     """
-    R = np.clip(np.asarray(seen, float) - .006, [.0015, .003, .003], [.22, .24, .24])
+    # some of what comes up is the sky, mirrored
+    R = np.clip(np.asarray(seen, float) - [.006, .009, .011], [.0015, .003, .003], [.22, .24, .24])
     b = 2 * R[0] * PURE[0] / (1 - 2 * R[0])
     a = np.maximum(b / (2 * R) - b, PURE)
     a = np.minimum(a, 3.0)
@@ -627,7 +628,8 @@ def _open_sea(w) -> dict:
     wide = float(openness.mean())
     U, frm = _wind(w)
     up = run[int(np.argmin(np.abs((np.degrees(ang) - frm + 180) % 360 - 180)))]
-    inner = .5 if 30 < w.frame.lat < 46 and -6 < w.frame.lon < 36.5 else 1
+    # the Mediterranean is calm on most days
+    inner = .16 if 30 < w.frame.lat < 46 and -6 < w.frame.lon < 36.5 else 1
     big = min(1, wide * 2) ** 2 * inner
     return dict(fetch=round(float(max(up, 1) * (4 if up > 28 else 1)), 1), toward=round((to + 180) % 360, 1), swell=round(.15 + 1.5 * big, 2), period=round(4 + 5.5 * big ** .6, 1))
 
