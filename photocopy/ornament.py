@@ -1,0 +1,656 @@
+"""What grand buildings are put together from: mouldings, columns, openings, balustrades, domes, spires, crosses.
+
+Everything here adds triangles to a buildings.Mesh. Sizes are metres; `d` is the way a wall runs, left to right seen from
+outside, and its outside is (-dz, dx). Round things get as many sides as their size calls for, and smooth normals.
+"""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+
+# what a triangle is made of, as in buildings.py, and more that few but landmarks have
+WALL, PITCHED, LEVEL, BLANK, TRIM, IRON, ACCENT, TIMBER, SHEET, GILT, LAMP, GLASS, BRICKS = range(13)
+TAU = 2 * math.pi
+
+
+def out(d):
+    return -d[1], d[0]
+
+
+def at(a, d, u, o=0.0):
+    """u metres along a wall from a, o metres out from it."""
+    return a[0] + d[0] * u - d[1] * o, a[1] + d[1] * u + d[0] * o
+
+
+def afford(M, what: str, n: int, most: int) -> bool:
+    """Spend n of what one building may have of a costly thing; past the limit it gets the plain kind."""
+    spent = M.__dict__.setdefault("spent", {})
+    if spent.get(what, 0) + n > most:
+        return False
+    spent[what] = spent.get(what, 0) + n
+    return True
+
+
+def sides_for(r: float, fine: bool = True) -> int:
+    """Sides that keep a round thing round from as near as anybody gets."""
+    n = 6 + 9 * math.sqrt(max(r, 0.02)) if fine else 6 + 4 * math.sqrt(max(r, 0.02))
+    return int(min(40, max(6, round(n / 2) * 2)))
+
+
+# ---------------------------------------------------------------------------------------------------- plain pieces
+
+def pane(M, pts, kind, away=None):
+    """A flat face in space. `away` is a point it faces from; roofs hang their tiles from its top edge."""
+    p = np.asarray(pts, float)
+    n = np.zeros(3)
+    for i in range(1, len(p) - 1):
+        n += np.cross(p[i] - p[0], p[i + 1] - p[0])
+    l = np.linalg.norm(n)
+    if l < 1e-6:
+        return
+    n /= l
+    if away is not None and np.dot(p.mean(0) - np.asarray(away, float), n) < 0:
+        p, n = p[::-1], -n
+    h = math.hypot(n[0], n[2])
+    t = np.array([n[2] / h, 0.0, -n[0] / h]) if h > 1e-3 else np.array([1.0, 0.0, 0.0])
+    b = np.cross(n, t)
+    c = p.mean(0)
+    u0, v0 = float(c @ t) // 8 * 8 - 80, float(c @ b) // 8 * 8 - 80
+    M.face([tuple(q) for q in p], tuple(n), kind, [(float(q @ t) - u0, -(float(q @ b) - v0) + 160) for q in p])
+
+
+def sheet(M, P, N, kind, uv=None):
+    """A curved surface: m x n points with their normals, corners shared between neighbours."""
+    m, n = P.shape[:2]
+    o = len(M.P)
+    M.P += [tuple(p) for p in P.reshape(-1, 3).tolist()]
+    M.N += [tuple(p) for p in N.reshape(-1, 3).tolist()]
+    M.U += [tuple(p) for p in uv.reshape(-1, 2).tolist()] if uv is not None else [(0.0, 0.0)] * (m * n)
+    M.K += [kind] * (m * n)
+    M.R += [0] * (m * n)
+    i, k = np.meshgrid(np.arange(m - 1), np.arange(n - 1), indexing="ij")
+    a, b, c, e = (i * n + k).ravel(), (i * n + n + k).ravel(), (i * n + n + k + 1).ravel(), (i * n + k + 1).ravel()
+    Q = P.reshape(-1, 3)
+    for t in (np.column_stack([a, b, c]), np.column_stack([a, c, e])):
+        ar = np.linalg.norm(np.cross(Q[t[:, 1]] - Q[t[:, 0]], Q[t[:, 2]] - Q[t[:, 0]]), axis=1)
+        M.T += [tuple(q) for q in (t[ar > 1e-7] + o).tolist()]
+
+
+def lathe(M, c, profile, sides=16, kind=TRIM, start=0.0, sweep=TAU, crease=0.6, lobes=0, depth=0.0):
+    """A round thing with smooth sides, from (radius, height) going up. Turns sharper than `crease` stay edges.
+    `lobes` ribs it like a melon, `depth` of its radius deep."""
+    q = [np.array(p, float) for p in profile]
+    q = [p for i, p in enumerate(q) if i == 0 or np.hypot(*(p - q[i - 1])) > 1e-4]
+    if len(q) < 2:
+        return
+    d = [(b - a) / np.hypot(*(b - a)) for a, b in zip(q, q[1:])]
+    n = [np.array([s[1], -s[0]]) for s in d]
+    a = start + np.arange(sides + 1) * sweep / sides
+    ca, sa = np.cos(a), np.sin(a)
+    f = 1 + depth * (np.abs(np.cos(a * lobes / 2)) - 1) if lobes else np.ones_like(a)
+    runs, run = [], [0]
+    for i in range(1, len(q) - 1):  # smooth stretches between the edges
+        run.append(i)
+        if math.acos(min(1, max(-1, float(d[i - 1] @ d[i])))) > crease:
+            runs.append(run)
+            run = [i]
+    runs.append(run + [len(q) - 1])
+    v = np.cumsum([0] + [np.hypot(*(y - x)) for x, y in zip(q, q[1:])])
+    for r in runs:
+        N = []
+        for k, i in enumerate(r):
+            w = n[r[k - 1]] if k == len(r) - 1 else n[i] if k == 0 else n[r[k - 1]] + n[i]
+            N.append(w / max(np.hypot(*w), 1e-9))
+        P3 = np.array([[(c[0] + x * q[i][0] * g, q[i][1], c[1] + z * q[i][0] * g) for x, z, g in zip(ca, sa, f)] for i in r])
+        N3 = np.array([[(x * m[0], m[1], z * m[0]) for x, z in zip(ca, sa)] for m in N])
+        big = max(float(q[i][0]) for i in r)
+        uv = np.array([[((t - start) * big, (v[-1] - v[i]) % 600) for t in a] for i in r])
+        sheet(M, P3, N3, kind, uv)
+
+
+def mitre(path, closed=False):
+    """For each point of a path, the step that moves both its walls one metre outward."""
+    p = np.asarray(path, float)
+    k = len(p)
+    e = (np.roll(p, -1, 0) - p) if closed else np.diff(p, axis=0)
+    e /= np.maximum(np.hypot(e[:, 0], e[:, 1]), 1e-9)[:, None]
+    n = np.column_stack([-e[:, 1], e[:, 0]])
+    m = np.zeros((k, 2))
+    for i in range(k):
+        a = n[i - 1] if closed or i else n[0]
+        b = n[i] if closed or i < k - 1 else n[-1]
+        s = a + b
+        q = float(s @ s) / 2
+        m[i] = s / q if q > 0.3 else b
+    return m
+
+
+def moulding(M, path, profile, closed=False, kind=TRIM, ends=True):
+    """A shape drawn along a wall: `profile` is (metres out, height) from the bottom up, `path` runs left to right seen
+    from outside. This is every cornice, plinth, string course and rail."""
+    p = np.asarray(path, float)
+    if len(p) < 2:
+        return
+    m = mitre(p, closed)
+    for i in range(len(p) if closed else len(p) - 1):
+        j = (i + 1) % len(p)
+        d = p[j] - p[i]
+        L = math.hypot(*d)
+        if L < 0.05:
+            continue
+        nx, nz = -d[1] / L, d[0] / L
+        A = [(p[i][0] + m[i][0] * o, y, p[i][1] + m[i][1] * o) for o, y in profile]
+        B = [(p[j][0] + m[j][0] * o, y, p[j][1] + m[j][1] * o) for o, y in profile]
+        for k in range(len(profile) - 1):
+            do, dy = profile[k + 1][0] - profile[k][0], profile[k + 1][1] - profile[k][1]
+            l = math.hypot(do, dy)
+            if l < 1e-4:
+                continue
+            q = (nx * dy / l, -do / l, nz * dy / l)
+            M.face([A[k], B[k], B[k + 1], A[k + 1]], q, kind, [(0, 0), (L % 600, 0), (L % 600, l), (0, l)])
+    if ends and not closed:
+        for s, i, o in ((-1, 0, 0), (1, len(p) - 1, -1)):
+            d = p[1] - p[0] if s < 0 else p[-1] - p[-2]
+            d = d / math.hypot(*d) * s
+            q = [(p[i][0] + m[i][0] * r, y, p[i][1] + m[i][1] * r) for r, y in profile]
+            q = q if s < 0 else q[::-1]
+            M.face(q[::-1], (d[0], 0.0, d[1]), kind)
+
+
+def slab(M, pts, y0, y1, kind=TRIM, top=None):
+    """An upright block over any outline, clockwise or not."""
+    p = [tuple(v) for v in np.asarray(pts, float)]
+    a = sum(p[i][0] * p[(i + 1) % len(p)][1] - p[(i + 1) % len(p)][0] * p[i][1] for i in range(len(p)))
+    p = p if a < 0 else p[::-1]
+    for i in range(len(p)):
+        M.upright(p[i], p[(i + 1) % len(p)], y0, y1, y1, kind)
+    M.level(p, y1, kind if top is None else top)
+
+
+def square(c, d, l, w=None):
+    """Four corners round c, anticlockwise from above the way walls run: l each way along d, w across it."""
+    w = l if w is None else w
+    return [(c[0] + d[0] * s * l - d[1] * t * w, c[1] + d[1] * s * l + d[0] * t * w) for s, t in ((-1, -1), (-1, 1), (1, 1), (1, -1))]
+
+
+def ngon(c, r, n, start=0.0):
+    a = start - np.arange(n) * TAU / n
+    return [(c[0] + r * math.cos(t), c[1] + r * math.sin(t)) for t in a]
+
+
+def tent(M, pts, y, apex, kind=PITCHED, over=0.0, y_over=None):
+    """Flat faces from an outline up to one point, with a lip hanging over the wall by `over`."""
+    p = np.asarray(pts, float)
+    c = (apex[0], y, apex[2])
+    if over:
+        m = mitre(p, True)
+        p = p + m * over
+        y = y - over * 0.35 if y_over is None else y_over
+    q = [(a[0], y, a[1]) for a in p]
+    for i in range(len(q)):
+        pane(M, [q[i], q[(i + 1) % len(q)], apex], kind, c)
+    if over:
+        M.level([tuple(a) for a in p], y, TRIM, up=False)
+
+
+# ---------------------------------------------------------------------------------------------------- columns
+
+def column(M, c, y0, y1, r, order="corinthian", d=(1.0, 0.0), sides=None, start=0.0, sweep=TAU, fine=True):
+    """A column with its base and capital. `r` is half the thickness at the foot. With a sweep of less than a whole turn it
+    is a column half sunk in a wall."""
+    n = sides or sides_for(r, fine)
+    n = n if sweep > 6 else max(6, round(n * sweep / TAU))
+    H = y1 - y0
+    base = min(r, H * 0.08)
+    cap = r * (2.3 if order == "corinthian" else 0.95)
+    lathe(M, c, [(r * 1.34, y0 + base * 0.35), (r * 1.38, y0 + base * 0.55), (r * 1.18, y0 + base * 0.72), (r * 1.22, y0 + base * 0.9), (r, y0 + base)] if fine else [(r * 1.3, y0 + base * 0.36), (r, y0 + base)],
+          n, TRIM, start, sweep, 1.2)
+    M.box(c, d, (r * 1.4, r * 1.4), y0, y0 + base * 0.37, TRIM)
+    top = y1 - cap
+    lathe(M, c, [(r, y0 + base), (r * 0.985, y0 + H * 0.36), (r * 0.86, top)] if fine else [(r, y0 + base), (r * 0.86, top)], n, TRIM, start, sweep)
+    if order == "corinthian":
+        R = r * 0.86
+        bell = [(R * 1.1, top), (R * 1.12, top + cap * 0.05), (R * 1.0, top + cap * 0.07), (R * 1.04, top + cap * 0.55), (R * 1.42, top + cap * 0.88)]
+        lathe(M, c, bell if fine else [bell[0], bell[1], bell[2], bell[4]][0::3] if r < 0.5 else [bell[0], bell[3], bell[4]], n, TRIM, start, sweep, 1.0)
+        if fine and (r > 0.42 or afford(M, "leaves", 1, 8)):  # two rows of leaves and the scrolls at the corners
+            k = 8
+            for row, (lo, hi, o, w) in enumerate(((0.08, 0.40, 0.34, 0.30), (0.34, 0.68, 0.40, 0.30))):
+                for i in range(k):
+                    a = start + (i + 0.5 * row + 0.25) * TAU / k
+                    if sweep < 6 and not -0.05 <= (a - start) % TAU <= sweep + 0.05:
+                        continue
+                    leaf(M, c, a, R * 1.03, top + cap * lo, top + cap * hi, R * o, R * w)
+            for s, t in ((-1, -1), (-1, 1), (1, 1), (1, -1)):
+                x, z = (d[0] * s - d[1] * t) / math.sqrt(2), (d[1] * s + d[0] * t) / math.sqrt(2)
+                if sweep < 6 and (math.atan2(z, x) - start) % TAU > sweep:
+                    continue
+                q = (c[0] + x * R * 1.42, c[1] + z * R * 1.42)
+                M.box(q, (x, z), (R * 0.24, R * 0.13), top + cap * 0.62, top + cap * 0.9, TRIM, under=True)
+        M.box(c, d, (r * 1.32, r * 1.32), y1 - cap * 0.12, y1, TRIM, under=True)
+    else:
+        neck = [(r * 0.86, top), (r * 0.92, top + cap * 0.12), (r * 0.87, top + cap * 0.2), (r * 0.88, top + cap * 0.42), (r * 1.16, top + cap * 0.66)]
+        lathe(M, c, neck if fine else neck[3:], n, TRIM, start, sweep, 0.9)
+        M.box(c, d, (r * 1.24, r * 1.24), y1 - cap * 0.36, y1, TRIM, under=True)
+
+
+def leaf(M, c, a, r, y0, y1, o, w):
+    """An acanthus leaf boiled down to a strip that stands up and bends out at its tip."""
+    ca, sa = math.cos(a), math.sin(a)
+    p = lambda rr, y, s: (c[0] + ca * rr - sa * s, y, c[1] + sa * rr + ca * s)
+    rows = [(r, y0, w), (r * 1.08, y0 + (y1 - y0) * 0.7, w * 0.95), (r + o, y1, w * 0.6), (r + o * 1.05, y1 - (y1 - y0) * 0.22, w * 0.15)]
+    P = np.array([[p(rr, y, -s), p(rr, y, s)] for rr, y, s in rows])
+    N = []
+    for i in range(len(rows)):
+        j, k = max(0, i - 1), min(len(rows) - 1, i + 1)
+        dr, dy = rows[k][0] - rows[j][0], rows[k][1] - rows[j][1]
+        l = math.hypot(dr, dy) or 1
+        s = 1 if dy >= 0 else 0.4
+        nr, ny = abs(dy) / l * s + 0.2, -dr / l if i < 2 else 0.5
+        N.append([(ca * nr - sa * t, ny, sa * nr + ca * t) for t in (-0.35, 0.35)])
+    N = np.array(N)
+    sheet(M, P, N / np.linalg.norm(N, axis=2, keepdims=True), TRIM)
+
+
+def strip(M, a, d, u, w, y0, y1, o, kind=TRIM):
+    """The least a pilaster can be: a flat strip that stands out from the wall."""
+    h, k = w / 2, [at(a, d, u - w / 2), at(a, d, u - w / 2, o), at(a, d, u + w / 2, o), at(a, d, u + w / 2)]
+    for p, q in zip(k, k[1:]):
+        M.upright(p, q, y0, y1, y1, kind)
+
+
+def pilaster(M, a, d, u, w, y0, y1, o, rich=True):
+    """A flat column on a wall, centred u along it."""
+    p, q = at(a, d, u - w / 2), at(a, d, u + w / 2)
+    H = y1 - y0
+    base, cap = min(w * 0.5, H * 0.07), min(w * (1.0 if rich else 0.42), H * 0.14)
+    M.ledge(p, q, y0, y0 + base, o * 1.35)
+    M.ledge(p, q, y0 + base, y1 - cap, o)
+    if rich:
+        A, B = at(a, d, u - w * 0.5), at(a, d, u + w * 0.5)
+        moulding(M, [A, B], [(o, y1 - cap), (o * 1.25, y1 - cap * 0.92), (o * 1.05, y1 - cap * 0.85), (o * 1.3, y1 - cap * 0.4), (o * 1.75, y1 - cap * 0.14), (o * 1.75, y1), (0, y1)], ends=True)
+    else:
+        M.ledge(at(a, d, u - w * 0.58), at(a, d, u + w * 0.58), y1 - cap, y1, o * 1.4)
+
+
+def entablature(M, path, y, h, o, closed=False, dentils=False, back=0.0, fine=True):
+    """Architrave, frieze and cornice: h high, its top edge standing out by about 0.45 h."""
+    k = o + h * 0.42
+    if not fine:
+        moulding(M, path, [(o, y), (o + h * 0.05, y + h * 0.30), (o, y + h * 0.33), (o, y + h * 0.68), (k, y + h * 0.82), (k, y + h), (-back, y + h + 0.02)], closed)
+        return
+    moulding(M, path, [(-back, y), (o, y), (o, y + h * 0.13), (o + h * 0.03, y + h * 0.13), (o + h * 0.03, y + h * 0.27), (o + h * 0.07, y + h * 0.31), (o, y + h * 0.33), (o, y + h * 0.66),
+                       (o + h * 0.10, y + h * 0.71), (o + h * 0.10, y + h * 0.77), (k * 0.92, y + h * 0.80), (k * 0.92, y + h * 0.90), (k, y + h), (-back, y + h + 0.02)], closed)
+    if dentils:
+        p = np.asarray(path, float)
+        for i in range(len(p) if closed else len(p) - 1):
+            a, b = p[i], p[(i + 1) % len(p)]
+            L = math.hypot(*(b - a))
+            step = max(h * 0.22, 0.4)
+            n = min(int(L / step), 90)
+            if n < 2 or not afford(M, "dentils", n, 150):
+                continue
+            d = (b - a) / L
+            for c in range(n):
+                u = (c + 0.5) * L / n
+                q = at(a, d, u, o + h * 0.15)
+                M.box(q, d, (step * 0.27, h * 0.12), y + h * 0.70, y + h * 0.80, TRIM)
+
+
+def cornice(M, path, y, h, o, closed=False, kind=TRIM):
+    """The simple kind, for a house, a tower or a church wall."""
+    moulding(M, path, [(0, y - h), (o * 0.35, y - h), (o * 0.4, y - h * 0.55), (o * 0.8, y - h * 0.4), (o, y - h * 0.15), (o, y), (-0.25, y + 0.03)], closed, kind)
+
+
+def pediment(M, a, b, y, rise, o, h, kind=TRIM, statue=False):
+    """A low gable over a front from a to b: the field, and the cornice up both slopes. o is how far the front stands out."""
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    L = math.hypot(*(b - a))
+    d = (b - a) / L
+    n = out(d)
+    c = (a + b) / 2
+    P = lambda u, yy, oo: (a[0] + d[0] * u + n[0] * oo, yy, a[1] + d[1] * u + n[1] * oo)
+    M.face([P(0, y, o), P(L, y, o), P(L / 2, y + rise, o)], (n[0], 0, n[1]), kind)
+    k = h * 0.9
+    for s in (0, 1):
+        e, f = (-k * 0.6, L / 2) if s == 0 else (L + k * 0.6, L / 2)
+        r = rise * (1 + k * 0.6 / (L / 2))
+        y0, y1 = y + rise - r, y + rise
+        q = [(o + k, 0), (o + k, h), (0, h)]
+        A = [P(e, y0 + v, w) for w, v in q]
+        B = [P(f, y1 + v, w) for w, v in q]
+        away = (c[0], y - 5, c[1])
+        M.face([A[0], B[0], B[1], A[1]] if s == 0 else [B[0], A[0], A[1], B[1]], (n[0], 0, n[1]), kind)
+        pane(M, [A[1], B[1], B[2], A[2]], PITCHED if L > 6 else kind, away)
+        pane(M, [P(e, y0, 0), P(f, y1, 0), P(f, y1, o + k), P(e, y0, o + k)], kind, (c[0], y + 1e3, c[1]))
+        M.face([P(e, y0, 0), P(e, y0 + h, 0), P(e, y0 + h, o + k), P(e, y0, o + k)], (-d[0] if s == 0 else d[0], 0, -d[1] if s == 0 else d[1]), kind)
+
+
+# ---------------------------------------------------------------------------------------------------- openings
+
+def arc(w, y0, y1, arch, n=8):
+    """The outline of an opening as (across, height), anticlockwise from its lower left. arch: 0 flat, 2 round, 3 pointed."""
+    h = w / 2
+    if arch in (2, 3):
+        rise = h if arch == 2 else h * 1.45
+        rise = min(rise, (y1 - y0) * 0.8)
+        s = y1 - rise
+        if arch == 2:
+            t = [(h * math.cos(a), s + rise * math.sin(a)) for a in np.linspace(0, math.pi, n + 1)]
+        else:
+            t = [(h * (1 - k) ** 0.62 if k < 1 else 0.0, s + rise * k) for k in np.linspace(0, 1, n // 2 + 1)]
+            t += [(-x, y) for x, y in t[-2::-1]]
+        return [(-h, y0), (h, y0)] + t if s > y0 + 0.02 else t
+    return [(-h, y0), (h, y0), (h, y1), (-h, y1)]
+
+
+def opening(M, a, d, u, w, y0, y1, arch=2, kind=IRON, frame=0.18, proud=0.10, o=0.0, fine=True, sill=True, slats=0):
+    """A dark opening in a wall with a moulding round it, centred u along from a. It is laid on the wall, not cut in it: the
+    frame stands out and the opening is a pane just clear of the wall, which from a few metres reads as depth."""
+    n = out(d)
+    P = lambda x, y, k: (a[0] + d[0] * (u + x) + n[0] * (o + k), y, a[1] + d[1] * (u + x) + n[1] * (o + k))
+    curve = (8 if w > 1.5 else 6) if fine else 4
+    q = arc(w, y0, y1, arch, curve)
+    if kind is not None:  # without one it is a blind arch: a moulding alone
+        M.face([P(x, y, 0.035) for x, y in q], (n[0], 0, n[1]), kind, [(x + 2, y % 64) for x, y in q])
+    if frame:
+        g = arc(w + 2 * frame, y0, y1 + frame, arch, curve)
+        m = len(q)
+        if len(g) == m:
+            for i in range(m):
+                k = (i + 1) % m
+                if i == 0 and m > 3 and q[0][1] == q[1][1]:
+                    continue  # the foot is the sill's
+                M.face([P(*q[i], proud), P(*g[i], proud), P(*g[k], proud), P(*q[k], proud)], (n[0], 0, n[1]), TRIM)
+                if fine:
+                    for r, s in ((q, -1), (g, 1)) if w > 1.1 else ((g, 1),):
+                        dx, dy = r[k][0] - r[i][0], r[k][1] - r[i][1]
+                        l = math.hypot(dx, dy)
+                        if l < 1e-4:
+                            continue
+                        nx, ny = dy / l * s, -dx / l * s
+                        M.face([P(*r[i], 0), P(*r[k], 0), P(*r[k], proud), P(*r[i], proud)], (d[0] * nx, ny, d[1] * nx), TRIM)
+        if sill:
+            M.ledge(at(a, d, u - w / 2 - frame * 1.4, o), at(a, d, u + w / 2 + frame * 1.4, o), y0 - frame * 0.9, y0, proud * 1.7 + 0.03)
+    for i in range(slats):
+        y = y0 + (i + 0.6) * (y1 - y0 - (w / 2 if arch else 0)) / slats
+        M.ledge(at(a, d, u - w / 2, o), at(a, d, u + w / 2, o), y, y + 0.06, 0.09, kind=TIMBER, ends=False)
+
+
+def lights(M, a, d, u, w, y0, y1, many, arch=2, fine=True, **k):
+    """An opening of several narrow arches side by side with little columns between, as in an old bell tower."""
+    one = w / many
+    for i in range(many):
+        opening(M, a, d, u - w / 2 + (i + 0.5) * one, one * 0.74, y0, y1, arch, frame=one * 0.13, sill=False, fine=fine, **k)
+    M.ledge(at(a, d, u - w / 2 - 0.12), at(a, d, u + w / 2 + 0.12), y0 - 0.2, y0, 0.2)
+    if fine:
+        for i in range(1, many):
+            c = at(a, d, u - w / 2 + i * one, 0.10)
+            lathe(M, c, [(one * 0.10, y0), (one * 0.09, y1 - one * 0.62), (one * 0.16, y1 - one * 0.45)], 6)
+
+
+def door(M, a, d, u, w, y0, h, arch=2, steps=0, hood=False, fine=True, y_ground=None):
+    """A great door: two leaves in an arch, a deep surround, perhaps a gabled hood and steps."""
+    opening(M, a, d, u, w, y0, y0 + h, arch, TIMBER, frame=0.16 * w ** 0.6 + 0.08, proud=0.22, sill=False, fine=fine)
+    if fine:
+        M.ledge(at(a, d, u - 0.035), at(a, d, u + 0.035), y0, y0 + h * (0.97 if arch else 1), 0.09, kind=IRON, ends=False)
+        if arch:
+            M.ledge(at(a, d, u - w / 2), at(a, d, u + w / 2), y0 + h - w * 0.5, y0 + h - w * 0.5 + 0.16, 0.14, ends=False)
+    if hood:
+        A, B = at(a, d, u - w * 0.85), at(a, d, u + w * 0.85)
+        pediment(M, A, B, y0 + h + 0.45, w * 0.42, 0.25, 0.18)
+        M.ledge(A, B, y0 + h + 0.22, y0 + h + 0.45, 0.42)
+    lo = y0 if y_ground is None else y_ground
+    for i in range(steps):
+        t = 0.32 * (steps - i)
+        M.box(at(a, d, u, t / 2), d, (w * 0.75 + t, t / 2 + 0.2), lo - 0.5, y0 - (steps - 1 - i) * 0.16 - 0.02 - 0.16 * 0, TRIM) if False else \
+            M.box(at(a, d, u, t / 2), d, (w * 0.75 + t, t / 2 + 0.2), min(lo, y0) - 0.6, y0 - 0.16 * (steps - i), TRIM)
+
+
+def wheel(M, a, d, u, y, r, spokes=8, fine=True, kind=IRON, o=0.0):
+    """A round window with stone spokes; with no spokes, a bull's eye."""
+    n = out(d)
+    k = 24 if fine and r > 0.8 else 12
+    P = lambda t, rr, q: (a[0] + d[0] * (u + rr * math.cos(t)) + n[0] * (o + q), y + rr * math.sin(t), a[1] + d[1] * (u + rr * math.cos(t)) + n[1] * (o + q))
+    A = [i * TAU / k for i in range(k)]
+    N = (n[0], 0, n[1])
+    M.face([P(t, r, 0.035) for t in A], N, kind)
+    for i in range(k):
+        s, t = A[i], A[i] + TAU / k
+        M.face([P(s, r, 0.14), P(s, r * 1.22, 0.14), P(t, r * 1.22, 0.14), P(t, r, 0.14)], N, TRIM)
+        if fine:
+            m = (s + t) / 2
+            M.face([P(s, r * 1.22, 0), P(t, r * 1.22, 0), P(t, r * 1.22, 0.14), P(s, r * 1.22, 0.14)], (d[0] * math.cos(m), math.sin(m), d[1] * math.cos(m)), TRIM)
+    for i in range(spokes):
+        t, w = i * TAU / spokes, min(0.09, r * 0.07)
+        e = w / r
+        M.face([P(t - e * 4, r * 0.25, 0.09), P(t - e, r, 0.09), P(t + e, r, 0.09), P(t + e * 4, r * 0.25, 0.09)], N, TRIM)
+    if spokes:
+        M.face([P(t, r * 0.27, 0.10) for t in A[::2]], N, TRIM)
+
+
+def clock(M, c, d, y, r, dark=False, fine=True):
+    """A clock on a wall: c is the point of the wall it hangs on."""
+    n = out(d)
+    k = 24 if fine else 12
+    P = lambda t, rr, q: (c[0] + d[0] * rr * math.sin(t) + n[0] * q, y + rr * math.cos(t), c[1] + d[1] * rr * math.sin(t) + n[1] * q)
+    N = (n[0], 0, n[1])
+    A = [-i * TAU / k for i in range(k)]
+    M.face([P(t, r * 1.1, 0.10) for t in A], N, IRON if not dark else GILT)
+    M.face([P(t, r, 0.115) for t in A], N, IRON if dark else TRIM)
+    if not fine:
+        return
+    mark = GILT if dark else IRON
+    for i in range(12):
+        t, w = i * TAU / 12, 0.035 if i % 3 else 0.055
+        M.face([P(t - w, r * 0.76, 0.125), P(t + w, r * 0.76, 0.125), P(t + w * 0.85, r * 0.93, 0.125), P(t - w * 0.85, r * 0.93, 0.125)], N, mark)
+    for t, l, w in ((0.92, 0.5, 0.06), (5.0, 0.78, 0.04)):  # ten past ten or so
+        s, e = (math.sin(t), math.cos(t)), (math.cos(t), -math.sin(t))
+        q = [(-e[0] * w, -e[1] * w), (e[0] * w, e[1] * w), (s[0] * l, s[1] * l)]
+        M.face([(c[0] + d[0] * x * r + n[0] * 0.13, y + yy * r, c[1] + d[1] * x * r + n[1] * 0.13) for x, yy in q], N, mark)
+
+
+# ---------------------------------------------------------------------------------------------------- tops
+
+def cross(M, c, y, h, d=(1.0, 0.0), form="latin", ball=True, kind=GILT):
+    """On its ball, arms along d. An Orthodox one has a short upper arm and a slanting lower one."""
+    if form == "none":  # a house of prayer that bears none
+        return finial(M, c, y, h * 0.5, kind)
+    t = max(0.045, h * 0.035)
+    if ball:
+        r = h * 0.12
+        lathe(M, c, [(0, y - r * 0.2), (r * 0.8, y + r * 0.2), (r, y + r * 0.8), (r * 0.7, y + r * 1.5), (0, y + r * 1.8)], 8, kind)
+        y += r * 1.6
+    M.box(c, d, (t, t), y, y + h, kind)
+    M.box(c, d, (h * 0.29, t), y + h * 0.62, y + h * 0.62 + 2 * t, kind, under=True)
+    if form == "orthodox":
+        M.box(c, d, (h * 0.15, t), y + h * 0.80, y + h * 0.80 + 1.7 * t, kind, under=True)
+        a, b = at(c, d, -h * 0.17, t), at(c, d, h * 0.17, t)
+        for s in (1, -1):
+            n = out(d)
+            q = [(a[0], y + h * 0.36, a[1]), (b[0], y + h * 0.24, b[1]), (b[0], y + h * 0.24 + 2 * t, b[1]), (a[0], y + h * 0.36 + 2 * t, a[1])]
+            M.face(q, (n[0] * s, 0, n[1] * s), kind)
+
+
+def finial(M, c, y, h, kind=TRIM):
+    """An urn or a ball on a post."""
+    r = h * 0.22
+    lathe(M, c, [(r * 0.9, y), (r * 0.5, y + h * 0.2), (r, y + h * 0.5), (r * 0.75, y + h * 0.72), (r * 0.25, y + h * 0.8), (0, y + h)], 8, kind, crease=1.2)
+
+
+def vane(M, c, y, h, kind=GILT):
+    M.box(c, (1, 0), (0.03, 0.03), y, y + h, IRON)
+    M.box((c[0] + 0.25, c[1]), (1, 0), (0.35, 0.015), y + h * 0.75, y + h * 0.95, kind)
+
+
+def statue(M, c, y, h, yaw=0.0, seed=0, fine=True):
+    """A robed figure with a post under it: enough of one to be seen against the sky."""
+    f, g = (math.sin(yaw), math.cos(yaw)), (math.cos(yaw), -math.sin(yaw))
+    b = h * 0.10
+    M.box(c, g, (h * 0.17, h * 0.15), y, y + b, TRIM)
+    y += b
+    h -= b
+    n = 8 if fine else 5
+    s = 1 if seed % 2 else -1
+    q = [(0.155, 0), (0.135, 0.12), (0.115, 0.34), (0.13, 0.52), (0.145, 0.70), (0.105, 0.81), (0.045, 0.845)] if fine else [(0.15, 0), (0.12, 0.35), (0.15, 0.7), (0.04, 0.85)]
+    lean = 0.03 * s
+    lathe(M, c, [(r * h, y + v * h) for r, v in q], n, TRIM, yaw, crease=2)
+    k = (c[0] + g[0] * lean * h, c[1] + g[1] * lean * h)
+    lathe(M, k, [(0, y + 0.835 * h), (0.055 * h, y + 0.875 * h), (0.055 * h, y + 0.935 * h), (0, y + 0.985 * h)], 6 if fine else 4, TRIM, crease=2)
+    if fine:  # one arm out, a fold of the cloak down the other side
+        a, e = seed // 2 % 3, s
+        p = lambda u, v, w: (c[0] + g[0] * u * h + f[0] * w * h, y + v * h, c[1] + g[1] * u * h + f[1] * w * h)
+        ends = [(0.27, 0.62, 0.10), (0.24, 0.86, 0.05), (0.17, 0.55, 0.17)][a]
+        A, B = (0.11 * e, 0.74, 0.02), (ends[0] * e, ends[1], ends[2])
+        for w in ((0.035, 0), (0, 0.035)):
+            q = [p(A[0] - w[0], A[1] - w[1] - 0.02, A[2]), p(B[0] - w[0], B[1] - w[1], B[2]), p(B[0] + w[0], B[1] + w[1], B[2]), p(A[0] + w[0], A[1] + w[1] + 0.02, A[2])]
+            pane(M, q, TRIM, p(0, 0.5, -0.5))
+        if a == 0:
+            M.box(p(B[0], 0, B[2])[::2], g, (h * 0.012, h * 0.012), y, y + h * 1.02, TRIM)  # a staff
+
+
+def balustrade(M, path, y, h=1.05, closed=False, fine=True, every=4.0, posts=True, budget=400):
+    """A stone rail on little columns. Only as many of those as the budget allows: past it, a panelled parapet."""
+    p = np.asarray(path, float)
+    n = len(p) if closed else len(p) - 1
+    L = [math.hypot(*(p[(i + 1) % len(p)] - p[i])) for i in range(n)]
+    open_ = fine and sum(L) / 0.36 < budget and afford(M, "balusters", int(sum(L) / 0.36), 420)
+    t = 0.13
+    moulding(M, path, [(-t, y + h * 0.84), (t, y + h * 0.84), (t * 1.5, y + h * 0.9), (t * 1.5, y + h), (-t * 1.5, y + h), (-t * 1.5, y + h * 0.9), (-t, y + h * 0.84)], closed)
+    moulding(M, path, [(t * 1.2, y), (t * 1.2, y + h * 0.18), (-t * 1.2, y + h * 0.18), (-t * 1.2, y)], closed)
+    if not open_:
+        moulding(M, path, [(t * 0.5, y + h * 0.16), (t * 0.5, y + h * 0.86)], closed)
+        moulding(M, path, [(-t * 0.5, y + h * 0.86), (-t * 0.5, y + h * 0.16)], closed)
+    for i in range(n):
+        a = p[i]
+        d = (p[(i + 1) % len(p)] - a) / max(L[i], 1e-6)
+        k = max(1, round(L[i] / every))
+        if posts:
+            for s in range(k + (0 if closed else i == n - 1)):
+                M.box(at(a, d, s * L[i] / k), d, (0.2, 0.2), y, y + h * 1.04, TRIM)
+        if open_:
+            m = max(1, round(L[i] / 0.36))
+            for s in range(m):
+                c = at(a, d, (s + 0.5) * L[i] / m)
+                q = square(c, d, 0.065)
+                for e in range(4):
+                    M.upright(q[e], q[(e + 1) % 4], y + h * 0.18, y + h * 0.84, y + h * 0.84, TRIM)
+
+
+def battlements(M, path, y, h=1.3, thick=0.5, closed=True, kind=BLANK, step=1.6, fine=True, proud=0.12):
+    """A parapet with gaps. The wall stands `proud` of the path on a small corbel."""
+    moulding(M, path, [(0, y - 0.35), (proud, y - 0.1), (proud, y + h * 0.45), (proud - thick, y + h * 0.45), (proud - thick, y - 0.05)], closed, kind)
+    p = np.asarray(path, float)
+    for i in range(len(p) if closed else len(p) - 1):
+        a, b = p[i], p[(i + 1) % len(p)]
+        L = math.hypot(*(b - a))
+        if L < 0.6:
+            continue
+        d = (b - a) / L
+        k = max(1, int(round(L / step - 0.5)))
+        w = L / (2 * k + 1) if L < 40 or fine else 1.2
+        for s in range(k + 1):
+            u = (2 * s + 0.5) * w
+            M.box(at(a, d, u, proud - thick / 2), d, (w / 2, thick / 2), y + h * 0.4, y + h, kind)
+
+
+def pinnacle(M, c, d, w, y, h, kind=BLANK):
+    """A post with a stone spike, as on a Gothic buttress or a tower's corner."""
+    M.box(c, d, (w / 2, w / 2), y, y + h * 0.42, kind)
+    M.box(c, d, (w * 0.62, w * 0.62), y + h * 0.38, y + h * 0.42, TRIM, under=True)
+    tent(M, square(c, d, w / 2), y + h * 0.42, (c[0], y + h, c[1]), TRIM)
+
+
+def buttress(M, a, d, u, w, o, y0, y1, fine=True, pin=0.0):
+    """A pier against a wall in two steps, each with a sloping top."""
+    n = out(d)
+    P = lambda x, k, y: (a[0] + d[0] * (u + x) + n[0] * k, y, a[1] + d[1] * (u + x) + n[1] * k)
+    H = y1 - y0
+    for k0, k1, lo, hi, s in ((o, o * 0.55, y0, y0 + H * 0.55, 0.45), (o * 0.55, 0.0, y0 + H * 0.5, y0 + H * 0.9, 0.9)):
+        h = w / 2
+        t = hi + (k0 - k1) * 1.3
+        M.upright(at(a, d, u - h, k0), at(a, d, u + h, k0), lo, hi, hi, BLANK)
+        for x in (-h, h):
+            N = (-d[0], 0, -d[1]) if x < 0 else (d[0], 0, d[1])
+            q = [P(x, 0, lo), P(x, k0, lo), P(x, k0, hi), P(x, k1, t), P(x, 0, t)]
+            M.face(q if x < 0 else q[::-1], N, BLANK, [(k + 1, 0) for k in range(5)])
+        pane(M, [P(-h - 0.06, k0 + 0.08, hi - 0.05), P(h + 0.06, k0 + 0.08, hi - 0.05), P(h + 0.06, k1, t), P(-h - 0.06, k1, t)], TRIM, P(0, -5, lo))
+    if pin:
+        pinnacle(M, at(a, d, u, o * 0.3), d, w * 0.8, y0 + H * 0.9, pin)
+
+
+def dome_profile(r, y, rise, n=9, open_=0.0):
+    """A pointed-oval dome; `open_` leaves room for a lantern of that radius."""
+    k = math.acos(min(0.95, open_ / r)) if open_ else math.pi / 2
+    return [(r * math.cos(t), y + rise * math.sin(t) / math.sin(k)) for t in np.linspace(0, k, n)]
+
+
+def onion_profile(r, y, h):
+    """From a neck of radius r, out to the bulb and in to the point."""
+    q = [(0.92, 0), (1.0, 0.03), (1.16, 0.10), (1.25, 0.19), (1.24, 0.28), (1.12, 0.38), (0.90, 0.47), (0.62, 0.56), (0.38, 0.65), (0.20, 0.76), (0.09, 0.88), (0.0, 1.0)]
+    return [(r * a, y + h * b) for a, b in q]
+
+
+def ribs(M, c, prof, count, w, kind=TRIM, start=0.0, proud=0.12):
+    """Raised bands up a dome."""
+    for i in range(count):
+        a = start + i * TAU / count
+        ca, sa = math.cos(a), math.sin(a)
+        rows = []
+        for k, (r, y) in enumerate(prof):
+            q, p = prof[max(0, k - 1)], prof[min(len(prof) - 1, k + 1)]
+            dr, dy = p[0] - q[0], p[1] - q[1]
+            l = math.hypot(dr, dy) or 1
+            nr, ny = dy / l, -dr / l
+            ww = w * (0.35 + 0.65 * r / prof[0][0])
+            rows.append((r, y, nr, ny, ww))
+        P = np.array([[(c[0] + ca * (r + nr * e) - sa * s * ww, y + ny * e, c[1] + sa * (r + nr * e) + ca * s * ww) for s, e in ((-1, 0), (-0.8, proud), (0.8, proud), (1, 0))] for r, y, nr, ny, ww in rows])
+        N = np.array([[(ca * nr * u - sa * s, ny * u + 1e-3, sa * nr * u + ca * s) for s, u in ((-0.8, 0.6), (-0.25, 1), (0.25, 1), (0.8, 0.6))] for r, y, nr, ny, ww in rows])
+        sheet(M, P, N / np.linalg.norm(N, axis=2, keepdims=True), kind)
+
+
+def drum(M, c, r, y0, y1, windows=8, fine=True, columns=False, arch=2, start=0.0, kind=BLANK, sides=None):
+    """A round or many-sided wall with a window on every side or between columns, and a cornice."""
+    n = sides or max(windows * 2, sides_for(r, fine))
+    h = y1 - y0
+    if sides:
+        q = ngon(c, r, sides, start)
+        for i in range(sides):
+            M.upright(q[i], q[(i + 1) % sides], y0, y1, y1, kind)
+    else:
+        lathe(M, c, [(r, y0), (r, y1)], n, kind, start)
+    t = min(TAU / windows * r * 0.42, h * 0.32, 2.6)
+    for i in range(windows):
+        a = start - (i + 0.5) * TAU / windows
+        d = (math.sin(a), -math.cos(a))
+        rr = r * (math.cos(math.pi / sides) if sides and sides == windows else math.cos(math.pi / n) if not sides else math.cos(math.pi / n))
+        p = (c[0] + math.cos(a) * rr, c[1] + math.sin(a) * rr)
+        opening(M, p, d, 0, t, y0 + h * 0.18, y0 + h * 0.18 + min(h * 0.66, t * 3.2), arch, frame=t * 0.16 + 0.04, fine=fine, proud=0.12, o=0.02)
+        if columns:
+            for e in (-0.5,) if r < 8 else (-0.62, -0.38):
+                b = a + e * TAU / windows
+                cr = r * 0.028 + 0.12
+                column(M, (c[0] + math.cos(b) * (r + cr * 1.6), c[1] + math.sin(b) * (r + cr * 1.6)), y0, y1 - h * 0.13, cr, "corinthian", (math.cos(b), math.sin(b)), fine=False, sides=8)
+    o = (r * 0.028 + 0.12) * 2.9 if columns else 0.0
+    if columns:
+        lathe(M, c, [(r, y1 - h * 0.13), (r + o, y1 - h * 0.13), (r + o, y1 - h * 0.05), (r + o + h * 0.05, y1 - h * 0.03), (r + o + h * 0.05, y1), (r, y1 + 0.02)], n, TRIM, start, crease=0.3)
+    else:
+        k = 0.12 + h * 0.03
+        lathe(M, c, [(r, y1 - k * 2.4), (r + k * 0.5, y1 - k * 2.0), (r + k * 0.6, y1 - k), (r + k * 1.5, y1 - k * 0.6), (r + k * 1.5, y1), (r * 0.9, y1 + 0.03)], sides or n, TRIM, start, crease=0.3)
+    return o
+
+
+def lantern(M, c, r, y, h, sides=8, kind=SHEET, fine=True, bulb=False):
+    """The little open house on top of a dome or a tower. Returns the height of its roof's tip."""
+    b = y + h * 0.5
+    lathe(M, c, [(r * 1.25, y), (r * 1.25, y + h * 0.07), (r * 0.8, y + h * 0.08)], sides, TRIM, crease=0.3)
+    lathe(M, c, [(r * 0.72, y + h * 0.05), (r * 0.72, b)], sides, IRON)
+    if fine:
+        for i in range(sides):
+            a = (i + 0.5) * TAU / sides
+            lathe(M, (c[0] + math.cos(a) * r * 0.95, c[1] + math.sin(a) * r * 0.95), [(r * 0.13, y + h * 0.07), (r * 0.11, b)], 6, TRIM)
+    lathe(M, c, [(r * 0.8, b - h * 0.02), (r * 1.12, b), (r * 1.2, b + h * 0.05), (r * 0.95, b + h * 0.06)], sides * 2, TRIM, crease=0.3)
+    q = onion_profile(r * 0.72, b + h * 0.05, h * 0.45) if bulb else [(r * 0.98, b + h * 0.05), (r * 0.8, b + h * 0.16), (r * 0.42, b + h * 0.26), (r * 0.2, b + h * 0.36), (0.02, y + h)]
+    lathe(M, c, q, sides * 2, kind, crease=1.0)
+    return y + h
