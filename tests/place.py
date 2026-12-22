@@ -130,7 +130,7 @@ def patched():
          mock.patch.object(imagery, "worldcover", _cover), mock.patch.object(imagery, "reflectance", _seen), \
          mock.patch.object(overture, "index", lambda *a, **k: dict(release="test")), mock.patch.object(overture, "query", _query), \
          mock.patch.object(aurora, "kp", lambda *a: 2.0), \
-         mock.patch.object(weather, "at", lambda *a: dict(WEATHER)), mock.patch.object(build, "locate_names", lambda fr: dict(locality="Testdorf", region="Valley", country="Nowhere", cc="CH", neighborhood="Upper End")):
+         mock.patch.object(weather, "at", lambda *a: (dict(WEATHER), weather.CREDIT)), mock.patch.object(build, "locate_names", lambda fr: dict(locality="Testdorf", region="Valley", country="Nowhere", cc="CH", neighborhood="Upper End")):
         yield
 
 
