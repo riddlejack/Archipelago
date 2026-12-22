@@ -13,7 +13,7 @@ import shapely
 import shapely.ops
 from PIL import Image
 
-from . import __version__, geo, plants, surface
+from . import __version__, geo, plants, surface, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -122,41 +122,6 @@ def _marks(w: World, n: int = 4096) -> np.ndarray:
     return np.stack([white, yellow, np.zeros_like(white)], -1)
 
 
-def _water_mesh(w: World):
-    pos, idx, meta, n = [], [], [], 0
-    for q in w.data.get("water", []):
-        p = q["poly"].simplify(0.5 if q["poly"].area < 2e5 else 3)
-        if p.is_empty or p.geom_type != "Polygon":
-            continue
-        try:
-            tris = [t for t in shapely.constrained_delaunay_triangles(p.segmentize(30) if q["level"] is None else p).geoms]
-        except (shapely.errors.GEOSException, AttributeError):
-            continue
-        if not tris:
-            continue
-        V = np.array([np.asarray(t.exterior.coords)[:3] for t in tris]).reshape(-1, 2)
-        U, inv = np.unique(np.round(V, 3), axis=0, return_inverse=True)
-        if q["level"] is None:
-            # a river's surface follows its bed, smoothed so that it falls and never climbs in steps
-            y = w.height(U[:, 0], U[:, 1]) + 0.55
-            from scipy.spatial import cKDTree
-            near = cKDTree(U).query(U, k=min(12, len(U)))[1]
-            y = np.median(y[near], axis=1) if near.ndim == 2 else y
-        else:
-            y = np.full(len(U), q["level"])
-        T = inv.reshape(-1, 3)
-        a, b, c = U[T[:, 0]], U[T[:, 1]], U[T[:, 2]]
-        up = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0]) > 0
-        T[up] = T[up][:, ::-1]
-        pos.append(np.column_stack([U[:, 0], y, U[:, 1]]))
-        idx.append(T + n)
-        n += len(U)
-        meta.append(dict(name=q["name"], kind=q["kind"], level=q["level"], area=round(p.area)))
-    if not pos:
-        return None
-    return np.vstack(pos).astype(np.float32), np.vstack(idx).astype(np.uint32), meta
-
-
 def _streets(w: World) -> list[dict]:
     out = []
     g = w.grids[0]
@@ -248,9 +213,9 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
         o = np.argsort(T[:, 0] ** 2 + T[:, 2] ** 2)
         doc["trees"] = dict(file=W.bin("trees", rec[o]), count=len(T))
     doc["plants"] = plants.pack(w, W)
-    wm = _water_mesh(w)
+    wm = water.pack(w, W)
     if wm:
-        doc["water"] = dict(position=W.bin("w_pos", wm[0]), index=W.bin("w_idx", wm[1]), bodies=wm[2])
+        doc["water"] = wm
     doc["ocean"] = dict(level=round(-w.origin_elevation, 2)) if w.data.get("ocean") else None
     doc["streets"], doc["things"], doc["labels"] = _streets(w), _things(w), _labels(w)
     doc["peaks"] = [dict(name=p["name"], x=round(p["x"], 1), y=round(p["y"], 1), z=round(p["z"], 1), elevation=p.get("elevation")) for p in w.data["peaks"]]

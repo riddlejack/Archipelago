@@ -41,7 +41,7 @@ export interface WorldDoc {
   buildings?: { vertices: number; triangles: number; count: number; stride: number; position: string; normal: string; uv: string; kind: string; index: string; building: string; facts: string; spans: string };
   trees?: { file: string; count: number };
   plants?: PlantsDoc;
-  water?: { position: string; index: string; bodies: { name: string | null; kind: string; level: number | null; area: number }[] };
+  water?: import('./water').WaterDoc;
   look?: number | null;
   ocean: { level: number } | null;
   streets: { c: string; w: number; n: string | null; p: number[] }[];

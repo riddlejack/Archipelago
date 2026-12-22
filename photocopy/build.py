@@ -15,7 +15,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, geo, net, plants, surface, trees
+from . import __version__, geo, net, plants, surface, trees, water
 from . import buildings as B
 from .raster import Grid
 from .sources import dem, imagery, lidar, overture, weather
@@ -247,73 +247,6 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
 
 # ---------------------------------------------------------------------------------------------------------------------
 
-def _water(w: World):
-    """Water bodies with a level each, and the beds carved under them so depth shades true."""
-    out, ocean = [], None
-    seen = set()
-    sea_y = -w.origin_elevation
-    g1 = w.grids[1]
-    for scope in ("near", "mid"):
-        for f in w.data[scope].get("water", []):
-            if f.props["id"] in seen or f.geom.geom_type not in ("Polygon", "MultiPolygon"):
-                continue
-            seen.add(f.props["id"])
-            c, s = f.props.get("class"), f.props.get("subtype")
-            if s == "ocean" or c in ("ocean", "sea", "bay", "strait") or (f.props.get("is_salt") and f.geom.area > 5e6):
-                ocean = f.geom if ocean is None else ocean.union(f.geom)
-                continue
-            if f.geom.area < 12:
-                continue
-            geom = f.geom.intersection(shapely.box(-g1.half, -g1.half, g1.half, g1.half)).buffer(0)
-            for p in getattr(geom, "geoms", [geom]):
-                if p.geom_type == "Polygon" and p.area > 12:
-                    out.append(dict(poly=p, kind=s or "lake", cls=c, name=f.name, id=f.props["id"]))
-    cover = w.data["covers"][2]
-    far_sea = cover is not None and ((cover == 80) & (np.abs(w.ground[2] + w.origin_elevation) < 6)).mean() > 0.002
-    if ocean is None and far_sea and w.origin_elevation < 2500:
-        ocean = "far"
-    # rivers follow their fall; still water is level
-    for q in out:
-        p = q["poly"]
-        lines = p.boundary.segmentize(6 if p.area < 1e5 else 25)
-        xy = np.vstack([np.asarray(l.coords) for l in getattr(lines, "geoms", [lines])])
-        h = w.height(xy[:, 0], xy[:, 1])
-        flowing = q["kind"] in ("river", "stream", "canal") and np.ptp(np.percentile(h, [10, 90])) > 1.2
-        q["level"] = None if flowing else float(np.percentile(h, 12))
-    # carve
-    for r, g in enumerate(w.grids[:2]):
-        shp = [(q["poly"], i + 1) for i, q in enumerate(out)]
-        lab = surface.rasterize(shp, g, np.int32)
-        sea = np.zeros_like(lab, bool)
-        if ocean is not None and ocean != "far":
-            sea = surface.rasterize([(ocean, 1)], g) > 0
-        elif ocean == "far" and cover is not None:
-            sea = (w.data["covers"][r] == 80) & (w.ground[r] + w.origin_elevation < 2.5) & (lab == 0)
-        wet = (lab > 0) | sea
-        if not wet.any():
-            continue
-        d = ndimage.distance_transform_edt(wet) * g.cell
-        lev = np.zeros_like(w.ground[r])
-        for i, q in enumerate(out):
-            m = lab == i + 1
-            if m.any():
-                lev[m] = q["level"] if q["level"] is not None else ndimage.uniform_filter(w.ground[r], 9)[m] - 0.1
-        lev[sea] = sea_y - geo.drop(np.square(g.centres()[0]) + np.square(g.centres()[1]))[sea]
-        depth = np.where(sea, np.minimum(0.4 + d * 0.06, 18), np.minimum(0.25 + d * 0.12, 5))
-        w.ground[r] = np.where(wet, np.minimum(w.ground[r], lev - depth), w.ground[r]).astype(np.float32)
-        w.data.setdefault("wet", {})[r] = wet
-    if ocean is not None:
-        for r, g in enumerate(w.grids[2:], 2):
-            if w.data["covers"][r] is None:
-                continue
-            sea = (w.data["covers"][r] == 80) & (w.ground[r] + w.origin_elevation + geo.drop(np.square(g.centres()[0]) + np.square(g.centres()[1])) < 4)
-            w.ground[r] = np.where(sea, w.ground[r] - 25, w.ground[r]).astype(np.float32)
-    w.data["water"] = out
-    w.data["ocean"] = ocean is not None
-    if out or ocean is not None:
-        w.note("water", "mapped", "Overture Maps", "outlines and levels; depths are inferred from the distance to shore")
-
-
 def _classes(w: World):
     fine = Grid(w.grids[0].half, 2048, w.grids[0].cx, w.grids[0].cz)
     w.data["fine"] = fine
@@ -347,7 +280,8 @@ def _classes(w: World):
         scan = w.data["scans"][r] if r < 2 else None
         if r == 0 and scan is not None:
             det = ndimage.zoom(scan.intensity, 2, order=1, grid_mode=True, mode="nearest")
-        c = surface.colour(grid, k, sat, det, w.data["aerial"] if r == 0 else None)
+        k = water.banks(w, r, k)
+        c = water.damp(w, r, surface.colour(grid, k, sat, det, w.data["aerial"] if r == 0 else None))
         K.append(k)
         C.append(c)
     w.data["classes"], w.data["colours"] = K, C
@@ -506,7 +440,7 @@ def _trees(w: World):
             wet = surface.rasterize(shp, g, all_touched=True) > 0 if shp else np.zeros((g.n, g.n), bool)
             if wet.any():
                 d, (ri, ci) = ndimage.distance_transform_edt(~wet, return_indices=True)
-                over = ndimage.gaussian_filter(w.ground[r], 1.5) - w.ground[r][ri, ci]
+                over = ndimage.gaussian_filter(w.ground[r], 1.5) - w.data["water_level"][r][ri, ci]
                 wets.append((g, (np.clip(1.6 - d * g.cell / reach, 0, 1) * np.clip(1.6 - over / 5, 0, 1)).astype(np.float32)))
     houses = ndimage.gaussian_filter(built[1].astype(np.float32), 5)
 
@@ -637,7 +571,7 @@ def _tops(w: World):
 
 def build(w: World, log=None) -> World:
     log = log or Log()
-    _water(w)
+    water.fill(w)
     _classes(w)
     log("ground painted")
     _buildings(w, log)
