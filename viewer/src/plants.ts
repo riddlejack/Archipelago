@@ -203,6 +203,17 @@ export class Plants {
         put(k, x, z, short ? 0.2 + 0.24 * s : K.h[0] + (K.h[1] - K.h[0]) * Math.min(1, s * s * 0.65 + Math.max(0, d - 0.2) * 0.5), r);
       }
     });
+    // something in flower a few steps before whoever stands to look, a little off the middle, where such a thing would grow
+    const blooms = this.kinds.flatMap((K, k) => (K.drift === 1 && K.form !== 'cushion' ? [k] : [])).sort((a, b) => this.kinds[b].h[1] - this.kinds[a].h[1]);
+    this.stands.forEach(([sx, sz, , yaw], n) => {
+      const r = mulberry(977 + n * 131);
+      for (let q = 0; q < 7 && blooms.length; q++) {
+        const way = (((yaw ?? 0) + (q % 2 ? 1 : -1) * (7 + r() * 13)) * Math.PI) / 180, d = 1.9 + r() * 1.5, x = sx + Math.sin(way) * d, z = sz - Math.cos(way) * d, c = g.classAt(x, z), t = r();
+        if (Math.floor((x - g.x0) / PLOT) !== i || Math.floor((z - g.z0) / PLOT) !== j || c < 0 || g.built(x, z) || g.nearWater(x, z) < 0.6) continue;
+        const k = blooms.find((v) => this.kinds[v].per[c] && !this.kinds[v].wet);
+        if (k !== undefined) put(k, x, z, this.kinds[k].h[0] + (this.kinds[k].h[1] - this.kinds[k].h[0]) * (0.4 + 0.5 * t), r);
+      }
+    });
     if (this.scanned) {
       // where the laser met something low, stand a bush that tall
       const r = mulberry((i * 73856093) ^ (j * 19349663) ^ 4242);

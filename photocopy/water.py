@@ -388,7 +388,7 @@ def fill(w) -> None:
             o = w.grids[r + 1]
             d = np.where(both, np.minimum(d, np.maximum(o.sample(w.data["wet_far"][r + 1][0], x, z) + o.cell, g.cell * .5)), d)
         width = 2 * ndimage.maximum_filter(d, max(3, int(60 / g.cell)) | 1)
-        most = np.where(runs, np.clip(.32 * np.maximum(width, 2) ** .45, .3, 5), np.clip(.09 * np.maximum(width, 2) ** .8, .5, 90))
+        most = np.where(runs, np.clip(.36 * np.maximum(width, 2) ** .45, .3, 5), np.clip(.09 * np.maximum(width, 2) ** .8, .5, 90))
         bank = np.where(runs, np.clip(s * .7, .035, .8), np.clip(s * .7, .05, 1.2))
         deep = _depth(d, bank, most)
         if sea.any():
@@ -672,7 +672,7 @@ def _seen(w, r: int, m: np.ndarray, part=(slice(None), slice(None))):
     return np.percentile(v, 35, axis=0) if len(v) >= 6 else None
 
 
-CLEAR = dict(sea=(.006, .022, .040), lake=(.012, .034, .034), river=(.018, .042, .050))
+CLEAR = dict(sea=(.006, .022, .040), lake=(.012, .034, .034), river=(.007, .021, .034))
 
 
 def _wind(w) -> tuple[float, float]:

@@ -78,6 +78,28 @@ def scan(name, contrast=1.0, chroma=0.3):
     return t * (0.35 + 0.65 * ao), n[..., 0], n[..., 1], a[..., 1]
 
 
+def drifts(seed, side=6.0):
+    """Wind-blown snow, `side` metres across: long drifts with a steep lee side, ripples on their backs and a little grain."""
+    r, f = np.random.default_rng(seed), np.fft.fftfreq(N, side / N)
+    fx, fy = np.meshgrid(f, f)
+
+    def field(across, along):
+        k = np.hypot(fx * across, fy * along)
+        a = np.fft.ifft2(np.fft.fft2(r.normal(size=(N, N))) * k ** 1.5 * np.exp(-(k * 1.1) ** 2)).real
+        return a / a.std()
+
+    def lean(h, by):  # push the tops downwind
+        j = np.arange(N)[None] - by * N / side * h
+        j0, i = np.floor(j).astype(int), np.arange(N)[:, None]
+        return h[i, j0 % N] * (1 - j + j0) + h[i, (j0 + 1) % N] * (j - j0)
+
+    drift, ripple, grain = lean(field(1.7, 3.4), .09), lean(field(.26, .7), .018), field(.035, .035)
+    h = .045 * drift + .0042 * ripple * np.clip(.9 + .7 * drift, .1, 2) + .0009 * grain  # metres
+    gx, gy = ((np.roll(h, -1, a) - np.roll(h, 1, a)) * N / side / 2 for a in (1, 0))
+    tone = np.clip(1 + .07 * drift + .024 * ripple + .024 * grain, .6, 1.3)  # hollows are a touch bluer and darker
+    return np.stack([tone ** 1.15, tone, tone ** .8], -1), -gx, -gy, np.clip(.80 - .03 * grain, 0, 1)
+
+
 def stones(sizes, seed, flat=0.0, sink=0.6, sharp=2.3):
     """Loose stones dropped on a tile and seen from above: (height, which stone, how deep between them).
 
@@ -157,7 +179,7 @@ L.append(layer(dye(who, .9, 9) * (.32 + .68 * deep[..., None]) * (1 + .05 * nois
 rows = np.sin(X * 2 * np.pi * 10)  # 8 field: drilled rows
 f = noise(64, 3, .6, 9)
 L.append(layer(1 + .22 * rows + .16 * f, 1.5 * rows + .6 * f, 1.2, .95))
-L.append(scan("snow_02"))  # 9 snow
+L.append(drifts(11))  # 9 snow
 g = scan("leafy_grass", 1.4); d = scan("brown_mud_leaves_01")  # 10 scrub: dry grass over soil
 k = np.clip(noise(6, 4, .6, 10) * .5 + .5, 0, 1)[..., None]
 L.append(None if g is None or d is None else (g[0] * k + d[0] * (1 - k), g[1] * k[..., 0] + d[1] * (1 - k[..., 0]), g[2] * k[..., 0] + d[2] * (1 - k[..., 0]), g[3]))

@@ -482,8 +482,8 @@ def _trees(w: World):
         h, share = _leaves(w, r)
         if r < 2:
             share = np.where(built[r], 0, share)
-        if faces.get(r) is not None:
-            share = np.where(faces[r], 0, share)
+        if faces.get(r) is not None:  # woods climb rock by its ledges, where the map saw them, until it is too steep to root in
+            share = np.where(faces[r], share * np.clip((2.7 - np.hypot(*np.gradient(w.ground[r], g.cell))) / 1.1, 0, 1), share)
         if r:
             share = np.where(w.grids[r - 1].contains(*g.centres()), 0, share)
         if r:
