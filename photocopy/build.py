@@ -330,6 +330,8 @@ def _classes(w: World):
             snow &= surface.freezing(w.frame.lat, w.when.month, ground.repeat(2, 0).repeat(2, 1) + w.origin_elevation if r == 0 else ground + w.origin_elevation)
             k[snow & (k != surface.ASPHALT)] = surface.SNOW
             sat = surface.relight(sat, k, np.kron(ground, np.ones((2, 2), np.float32)) if r == 0 else ground, grid.cell)
+        if sat is not None and sand is not None:
+            sat = surface.beach(sat, k == surface.SAND)
         det = None
         scan = w.data["scans"][r] if r < 2 else None
         if r == 0 and scan is not None:
@@ -545,6 +547,13 @@ def _trees(w: World):
         w.data["trees"] = np.zeros((0, 9), np.float32)
         return
     T = np.vstack(out).astype(np.float32)
+    near = g0.contains(T[:, 0], T[:, 1])
+    roads = [(q, surface.width_of(f) / 2) for f in w.data["near"].get("segment", []) if f.props.get("subtype") == "road" and f.props.get("class") in surface.CARRIAGE and not surface.raised(f)
+             for q in getattr(f.geom, "geoms", [f.geom]) if q.length > 2]
+    hard = np.isin(w.data["classes"][0], (surface.ASPHALT, surface.PAVING)).astype(np.float32)
+    lined = trees.kerbside(T[near], roads, lambda x, z: w.data["fine"].sample(hard, x, z, 0) > .5, fl["town"], rng)
+    r, c = (np.clip(np.rint(v).astype(int), 0, g0.n - 1) for v in g0.rc(lined[:, 0], lined[:, 1]))
+    T = np.vstack([T[~near], lined[~built[0][r, c]]]).astype(np.float32)
     N = T[g0.contains(T[:, 0], T[:, 1])]
     if len(N):
         U, k = trees.undergrowth(N, N[:, 4].astype(int), watered(N), rng)
@@ -568,6 +577,22 @@ def _trees(w: World):
         q = np.clip(q, 0.01, 0.14)
         col[m] = col[m] * (1 - 0.65 * green) + q * 0.65 * green
     w.data["trees"] = np.column_stack([T[:, 0], y, T[:, 1], T[:, 2:], col]).astype(np.float32)
+
+
+def carve(w: World, low: np.ndarray, at: tuple[float, float]) -> None:
+    """Take the near ground down by `low` where a photo taken from `at` saw over it, and make its faces and colours again."""
+    g = w.grids[0]
+    w.data.setdefault("stood", []).append(at)
+    w.ground[0] = (w.ground[0] - low).astype(np.float32)
+    cliffs.find(w)
+    _classes(w)
+    cliffs.skin(w)
+    T = w.data["trees"]
+    if len(T):
+        m = g.contains(T[:, 0], T[:, 2], g.cell)
+        T[m, 1] -= g.sample(low, T[m, 0], T[m, 2])
+    _tops(w)
+    w.note("the brink", "inferred", "your photo", f"the ground was taken down by up to {low.max():.0f} m near the camera, where the photo sees over it")
 
 
 def _tops(w: World):
@@ -662,6 +687,7 @@ def build(w: World, log=None) -> World:
     _stubs(w)
     _squares(w)
     cliffs.sharpen(w)
+    surface.fit_roads(w.data["near"].get("segment", []), w.data["near"].get("building", []), w.place.get("cc"))
     water.fill(w)
     cliffs.find(w)
     _classes(w)

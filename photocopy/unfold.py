@@ -340,6 +340,39 @@ def gone(u: dict, trees: np.ndarray, surveyed: bool) -> np.ndarray:
     return out
 
 
+def in_the_way(u: dict, world, reach: float = 90.0) -> np.ndarray | None:
+    """How much too high the ground of the near ring is, cell by cell, seeing what the photo saw over it; None where it is not.
+
+    A survey rounds a brink off, and what is made of it since can be metres out: enough to bury a photographer who stood on the
+    edge. Every line of sight clears the ground it passes over. Each is believed for only half its length, the depth network being
+    no better than that, which on ground that lies right leaves it alone."""
+    if u["near"] is None:
+        return None
+    c, g, free = u["camera"], world.grids[0], u["free"]
+    h, w = free.shape
+    r, q = (a.ravel() for a in np.mgrid[2:h:4, 2:w:4])
+    d = c.rays(np.column_stack([q + 0.5, r + 0.5]))
+    long = np.minimum(0.5 / np.maximum(free[r, q], 1e-4) / (d @ -c.rotation()[:, 2]), reach)
+    least = np.full((g.n, g.n), np.inf, np.float32)
+    t = 0.4
+    while t < reach:
+        on = long > t
+        P = c.position + d[on] * t
+        i, j = np.floor((P[:, 2] - g.cz + g.half) / g.cell).astype(int), np.floor((P[:, 0] - g.cx + g.half) / g.cell).astype(int)
+        ok = (i >= 0) & (j >= 0) & (i < g.n) & (j < g.n)
+        np.minimum.at(least, (i[ok], j[ok]), P[ok, 1].astype(np.float32))
+        t += max(0.35, t * 0.02)
+    ground = world.ground[0]
+    x, z = g.centres()
+    under = np.hypot(x - c.x, z - c.z) < 1.2  # and there are feet under the eye
+    least = np.where(under, np.minimum(least, c.y - 1.2), least)
+    least = np.minimum(least, -cv2.dilate(-np.where(np.isfinite(least), least, 1e6).astype(np.float32), np.ones((3, 3), np.uint8)))
+    low = np.maximum(ground - (least - 0.25), 0)
+    if (low > 0.4).sum() * g.cell**2 < 3:
+        return None
+    return np.maximum(low, cv2.GaussianBlur(low, (0, 0), 1.2 / g.cell)).astype(np.float32)
+
+
 def bare(u: dict, world, reach: float = 40.0) -> np.ndarray:
     """The cells of the near ring where the photo sees over the ground at knee height, so that no bush can stand there."""
     c, g = u["camera"], world.grids[0]

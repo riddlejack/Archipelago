@@ -51,13 +51,14 @@ class Fit:
 
     def _lines_up(self) -> str:
         if self.method == "pins":
-            return "high" if (self.rms_px or 99) < 6 else "medium" if (self.rms_px or 99) < 15 else "low"
+            # three pins fit almost any camera: one that leans over to reach them is not to be believed
+            return "high" if (self.rms_px or 99) < 6 and (self.points > 4 or abs(self.camera.roll) < 4) else "medium" if (self.rms_px or 99) < 15 else "low"
         if self.method == "exif":
             return "none"
         if self.method == "given":
             return "medium"
-        if self.cover_px is not None and self.cover_px < COVERED and self.lead_px > 6:
-            return "high" if self.cover_px < 20 and self.lead_px > 10 else "medium"
+        if self.cover_px is not None and _covered(self.cover_px, self.lead_px):
+            return "medium"  # the right place and direction; how the near ground lies is only as good as the survey
         if self.horizon > 0.62 and self.margin > 0.03 or self.explained > 0.30 and self.margin > 0.08:
             return "high"
         return "medium" if self.horizon > 0.45 and self.margin > 0.02 or self.explained > 0.18 and self.margin > 0.04 else "low"
@@ -274,7 +275,11 @@ class Hulls:
 
 
 FAR_OFF = 30.0  # half pixels; being further out than this is no worse
-COVERED = 24.0  # pixels at WORK size: outlines this close all over the photo are the same place
+
+
+def _covered(px: float, lead: float) -> bool:
+    """Whether outlines this many pixels apart (at WORK size) all over the photo are the same place, seeing how much worse the next direction does."""
+    return px < 21 and lead > 6 or px < 27 and lead > 10
 
 
 def hulls(seen: Seen, near: np.ndarray) -> Hulls:
@@ -360,7 +365,7 @@ def stand(world, U: Hulls, c: Camera, accuracy: float, eye: float) -> tuple[floa
 
     def at(q):
         base, x, z = q
-        v, b = cover(world, U, replace(base, x=x, z=z, y=float(world.height(x, z)[0]) + eye))
+        v, b = cover(world, U, replace(base, x=x, z=z, y=world.footing(x, z) + eye))
         return v + ((x - x0) ** 2 + (z - z0) ** 2) / accuracy**2, b
 
     step = max(accuracy / 6, 1.5)
@@ -710,19 +715,20 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
             # far edges do not settle it: go and stand all round the spot, in each likely direction, and see what covers the photo's outlines
             some = []
             for b in sorted(tried, key=lambda b: b["cover"] - 20 * b["depth"]):
-                if all(abs((b["camera"].yaw - q["camera"].yaw + 180) % 360 - 180) > 8 for q in some):
+                if all(abs((b["camera"].yaw - q["camera"].yaw + 180) % 360 - 180) > 2.5 for q in some):
                     some.append(b)
-            for b in some[:4]:
+            for b in some[:6]:
                 v, c = stand(world, U, b["camera"], accuracy, eye)
                 L = _dry(world, _outline(world, c, math.degrees(math.atan(W / 2 / c.f)) + 6, 0.06))
                 stood = dict(b, camera=c, cover=v, agree=agreement(seen, c, L, 10), horizon=horizon(seen, c, world), depth=depths(world, seen, c, near), stood=True)
                 tried.append(stood)
-            rank = lambda b: b["cover"] - 12 * b["depth"] - 20 * b["agree"] - 10 * b["horizon"]
+            rank = lambda b: b["cover"] - 12 * b["depth"] - 20 * b["agree"] - 10 * b["horizon"] + abs(b["camera"].roll)  # people hold a camera level
             stood = sorted((b for b in tried if b.get("stood")), key=rank)
-            lead = 2 * (rank(stood[1]) - rank(stood[0])) if len(stood) > 1 else 0.0
-            log(f"  stood round the spot in {len(stood)} directions: from bearing {stood[0]['camera'].yaw % 360:.0f} the outlines lie {2 * stood[0]['cover']:.0f} px apart" + (f", from {stood[1]['camera'].yaw % 360:.0f} {2 * stood[1]['cover']:.0f}" if len(stood) > 1 else ""))
+            other = [b for b in stood[1:] if abs((b["camera"].yaw - stood[0]["camera"].yaw + 180) % 360 - 180) > 6]
+            lead = 2 * (rank(other[0]) - rank(stood[0])) if other else 0.0
+            log(f"  stood round the spot in {len(stood)} directions: from bearing {stood[0]['camera'].yaw % 360:.0f} the outlines lie {2 * stood[0]['cover']:.0f} px apart" + (f", from {other[0]['camera'].yaw % 360:.0f} {2 * other[0]['cover']:.0f}" if other else ""))
             tried = [b for b in tried if not b.get("stood")]
-            if 2 * stood[0]["cover"] < COVERED and lead > 6:
+            if _covered(2 * stood[0]["cover"], lead):
                 tried = [stood[0]] + tried
                 fit.cover_px, fit.lead_px = 2 * stood[0]["cover"], lead
         for q in P:  # one pin cannot place a camera, but it can say which readings are wrong

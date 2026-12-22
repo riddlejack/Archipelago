@@ -9,6 +9,7 @@ import {
 } from './nodes';
 import { HAIR_NAMES, HATS, OUTFITS, OUTFIT_NAMES, PROPS, SHOES, TEX_W, Part, Set } from './person-body';
 import { HIP_X } from './person-gait';
+import { lampLight } from './lamplight';
 import { mulberry, noiseTexture } from './noise';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -211,7 +212,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
   // what the painting leaves for the light
   const row = int(vW.add(0.5)), l = (k: number) => look(T, k, row);
   const part = floor(vU.w.add(0.5)), q = vP.xyz, ao = vP.w, is = (k: number) => part.equal(k);
-  const rough = property('float', 'oR'), slope = property('vec2', 'oS');
+  const rough = property('float', 'oR'), slope = property('vec2', 'oS'), worn = property('vec3', 'oC');
 
   mat.colorNode = Fn(() => {
     const lC = l(2).toVar(), lD = l(3).toVar(), lE = l(4).toVar(), lF = l(5).toVar(), lG = l(6).toVar(), lH = l(7).toVar();
@@ -479,7 +480,8 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     }
     const grazing = oneMinus(facing);
     c.mulAssign(grazing.pow(3).mul(0.30).mul(cloth_).add(1));
-    return c.mul(ao.mul(0.45).add(0.55));
+    worn.assign(c.mul(ao.mul(0.45).add(0.55)));
+    return worn;
   })();
   mat.normalNode = Fn(() => {
     const n = normalize(vN).toVar();
@@ -493,6 +495,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
   if (near) mat.maskNode = Fn(() => part.notEqual(Part.HAIR).or(texture(noiseTexture(), vec2(vU.x.mul(27), vU.y.mul(1.6))).b.mul(1.5).sub(0.25).greaterThan(vU.z.mul(1.1).sub(0.25))))();
   mat.roughnessNode = rough;
   mat.aoNode = ao;
+  mat.emissiveNode = worn.mul(lampLight(positionWorld, q.y)).mul(ao);
   return mat;
 }
 

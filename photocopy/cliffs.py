@@ -18,6 +18,7 @@ from . import relief, surface
 from .raster import Grid, fill
 
 STEEP = (.85, 1.35)  # a slope is a face from here (40 degrees) and wholly one from here (53)
+STOOD = 9.0  # metres round the photographer that stay plain ground
 MOST = 520_000  # quads in a world
 PILE = 163.84  # metres of beds before they come round again
 
@@ -241,6 +242,7 @@ def find(w) -> None:
         scope = w.data["near" if r == 0 else "mid"]
         near = [(q.geom.buffer(surface.width_of(q) / 2 + 1.5), 1) for q in scope.get("segment", []) if q.props.get("class") in surface.CARRIAGE and q.props.get("subtype") == "road" and not surface.raised(q)]
         no |= surface.rasterize(near, g) > 0
+        no |= _stood(w, *g.centres(), STOOD)
         no |= (surface.rasterize([(q.geom.buffer(2), 1) for q in scope.get("building", [])], g) > 0) & (s < 2)
         if sand is not None:
             no |= sand & (s < .8)
@@ -682,6 +684,11 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look):
     return np.clip(c, .008, .85), np.clip(1 - .6 * deep, .3, 1)
 
 
+def _stood(w, x: np.ndarray, z: np.ndarray, reach: float) -> np.ndarray:
+    """Where somebody stood and saw past the ground: a face would grow out into the lens there."""
+    return np.any([np.hypot(x - a, z - b) < reach for a, b in [(0, 0), *w.data.get("stood", [])]], 0)
+
+
 def skin(w, log=None) -> None:
     """Mesh every face near enough to matter: `w.data["cliffs"]`, and the ground drawn back behind them, `w.data["under"]`."""
     w.data["cliffs"], w.data["under"] = [], {}
@@ -694,6 +701,8 @@ def skin(w, log=None) -> None:
     a = w.ground[0]
     below = a < ndimage.maximum_filter(a, 3) - 1.2  # the brink itself stays, or there would be a slot behind the skin
     w.data["under"][0] = np.where((w.data["cliff_steep"][0] > .55) & below, ndimage.grey_erosion(a, (3, 3)) - .3, a - .12 * w.data["cliff_steep"][0]).astype(np.float32)
+    here = _stood(w, *w.grids[0].centres(), STOOD + 1)
+    w.data["under"][0][here] = a[here]
     # the middle ring's own cells are far wider than a face: keep it clear behind
     a, q = w.ground[1], w.data["sheet"]
     near = ndimage.binary_dilation(under_sheet(w, w.data["cliff_steep"][WIDE]) > .4, iterations=1)
@@ -753,6 +762,13 @@ def skin(w, log=None) -> None:
         if got is not None and r == WIDE:  # the near ring has its own
             at, N, C, A, Q = got
             Q = Q[~g0.contains(at[Q, 0], at[Q, 2], 2).all(1)]
+            if not len(Q):
+                return None
+            use, inv = np.unique(Q, return_inverse=True)
+            got = at[use], N[use], C[use], A[use], inv.reshape(-1, 4)
+        elif got is not None and (lens := _stood(w, got[0][:, 0], got[0][:, 2], STOOD)).any():
+            at, N, C, A, Q = got
+            Q = Q[~lens[Q].any(1)]
             if not len(Q):
                 return None
             use, inv = np.unique(Q, return_inverse=True)

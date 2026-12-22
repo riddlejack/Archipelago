@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+import shapely
 from scipy import ndimage
 
 from .raster import Grid
@@ -29,6 +30,9 @@ LAND_USE = {
 
 ROAD_WIDTH = {"motorway": 15, "trunk": 13, "primary": 12, "secondary": 10.5, "tertiary": 9, "residential": 8, "living_street": 6, "unclassified": 6, "service": 4.5,
               "pedestrian": 6, "track": 3, "footway": 2, "path": 1.4, "cycleway": 2.4, "bridleway": 2, "steps": 2.2, "unknown": 5}
+# streets laid out for parked cars on both sides and two lanes between
+WIDE = {"residential": 11, "tertiary": 13, "secondary": 15, "primary": 17, "unclassified": 8}
+WIDE_LANDS = {"US", "CA", "AU", "NZ", "MX", "AR", "UY", "PY", "ZA"}
 CARRIAGE = {"motorway", "trunk", "primary", "secondary", "tertiary", "residential", "living_street", "unclassified", "service", "unknown"}
 SURFACE = {"paved": ASPHALT, "paving_stones": PAVING, "unpaved": GRAVEL, "gravel": GRAVEL, "dirt": SOIL}
 
@@ -62,6 +66,8 @@ def freezing(lat: float, month: int, elevation: np.ndarray) -> np.ndarray:
 
 def width_of(seg) -> float:
     p = seg.props
+    if p.get("fits"):
+        return p["fits"]
     for r in p.get("width_rules") or []:
         if r.get("value"):
             return float(min(r["value"], 40))
@@ -96,6 +102,28 @@ def _surfaces(seg) -> list[tuple]:
     if at < 1 - 1e-3:
         out.append((substring(line, at, 1, normalized=True), None))
     return out
+
+
+def fit_roads(segments, buildings, cc: str | None) -> None:
+    """Settle how wide each road is, once for everything that asks: as mapped, else as this country builds them, and never
+    wider than the houses on either side leave room for."""
+    roads = [s for s in segments if s.props.get("subtype") == "road" and s.props.get("class") in CARRIAGE and s.geom.length > 1]
+    walls = [q for f in buildings if not f.props.get("is_underground") and f.geom.area > 25 for q in getattr(f.geom, "geoms", [f.geom])]
+    tree = shapely.STRtree(walls) if walls else None
+    for s in roads:
+        p, c = s.props, s.props["class"]
+        p.pop("fits", None)
+        wide = width_of(s)
+        told = any(r.get("value") for r in p.get("width_rules") or [])
+        if not told and cc in WIDE_LANDS and c in WIDE and not raised(s):
+            wide = min(WIDE[c], 9.5) if one_way(s) else WIDE[c]
+        if tree is not None and not raised(s):
+            at = shapely.points([s.geom.interpolate(d).coords[0][:2] for d in np.arange(min(6, s.geom.length / 2), s.geom.length, 9)])
+            i, d = tree.query_nearest(at, max_distance=20, return_distance=True, all_matches=False)
+            # a corner or a gatehouse may stand in the way at one spot; a tenth of the street may not
+            if len(d) > .35 * len(at):
+                wide = min(wide, max(2.8, 2 * float(np.quantile(np.concatenate([d, np.full(len(at) - len(d), 20.0)]), .1)) - 2.2))
+        p["fits"] = round(float(wide), 2)
 
 
 def one_way(seg) -> int:
@@ -183,6 +211,20 @@ def _roads(grid: Grid, k: np.ndarray, wc: np.ndarray | None, over: dict) -> np.n
             out = np.where((rasterize(middles, grid) > 0) & (near > -.1) & keep & np.isin(r, (GRAVEL + 1, SOIL + 1)), np.where(k == SOIL, SOIL, GRASS), out)
         return out.astype(np.uint8)
     return np.where(r > 0, r - 1, k).astype(np.uint8)
+
+
+def beach(sat: np.ndarray, sand: np.ndarray) -> np.ndarray:
+    """Sand by the sea in one colour, its own. A satellite takes red, green and blue a moment apart, and waves move in between:
+    where surf came near, the beach is left with the fringes of a rainbow."""
+    lum = sat.mean(-1)
+    dry = sand & (sat[..., 0] > 1.15 * sat[..., 1]) & (sat[..., 1] > 1.1 * sat[..., 2])
+    if dry.sum() < 40:
+        dry = sand & (sat[..., 0] > sat[..., 1]) & (sat[..., 1] > sat[..., 2])
+    if dry.sum() < 40:
+        return sat
+    own = np.median(sat[dry], 0)
+    k = np.clip(lum / own.mean(), 0.8, 1.2)[..., None] ** 0.6
+    return np.where(sand[..., None], own * k, sat).astype(np.float32)
 
 
 def classify(grid: Grid, wc: np.ndarray | None, slope: np.ndarray, over: dict, sat: np.ndarray | None = None) -> np.ndarray:

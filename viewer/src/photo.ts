@@ -1,7 +1,8 @@
 // The photo itself, laid over the world: exact from where it was taken, and stuck to what it saw from anywhere else.
 import * as THREE from 'three/webgpu';
-import { Break, Fn, If, Loop, abs, dot, float, floor, normalize, max, min, mix, oneMinus, screenUV, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from './nodes';
+import { Break, Fn, If, Loop, abs, dot, float, floor, normalize, max, min, mix, oneMinus, screenUV, smoothstep, step, texture, texture3D, uniform, vec2, vec3, vec4 } from './nodes';
 import { noiseTexture } from './noise';
+import { SCALE, SHIFT, UNTOUCHED, swatches } from './swatches';
 import type { PhotoDoc, Pose, Source } from './load';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -98,6 +99,8 @@ export class PhotoLayer {
   /** what those leave over, sky by sky */
   private readonly rest = texture(NONE);
   private readonly rests = new Map<PhotoDoc, THREE.Texture>();
+  private readonly stuff = texture3D(UNTOUCHED);
+  private readonly stuffs = new Map<PhotoDoc, THREE.Data3DTexture>();
   private readonly cache = new Map<string, Promise<THREE.Texture>>();
 
   constructor(private readonly src: Source) {
@@ -227,7 +230,9 @@ export class PhotoLayer {
       const view = vec3(at.x.mul(2).sub(1).add(this.proj.z).div(this.proj.x).mul(far), oneMinus(at.y.mul(2)).add(this.proj.w).div(this.proj.y).mul(far), far.negate());
       // near ground is leant toward the photo; sky and far land, which stand in the same place in both, are given its colours
       const point = vec4(shown, 1).toVar(), seenAs = (f: N[]) => vec3(...f.map((c) => dot(c, point))), learnt = min(this.match.mul(1.43), 1);
-      const own = mix(mix(shown, shown.max(0).pow(this.bend).mul(this.gain[0]), this.match), mix(shown, mix(seenAs(this.land), seenAs(this.film), sky), learnt), smoothstep(2500, 7000, z)).clamp(0, 1).toVar();
+      const toned = shown.max(0).pow(this.bend).mul(this.gain[0]).clamp(0, 1).toVar();
+      const near = toned.add(this.stuff.sample(toned.mul(SCALE).add(SHIFT)).level(0).rgb);
+      const own = mix(mix(shown, near, learnt), mix(shown, mix(seenAs(this.land), seenAs(this.film), sky), learnt), smoothstep(2500, 7000, z)).clamp(0, 1).toVar();
 
       // where the photo's camera sees this point; what lies in the sky keeps its direction however far one walks
       const w = this.world.mul(vec4(view, sky.oneMinus())).toVar();
@@ -283,6 +288,15 @@ export class PhotoLayer {
     })();
   }
 
+  /** Whether the photo has something close to the lens, a person or a car's window frame, where the ground is `far` metres off. */
+  hides(u: number, v: number, far: number): boolean {
+    const t = this.near.value as THREE.DataTexture;
+    if (t === this.flat) return false;
+    const { data, width, height } = t.image, i = Math.floor(v * height) * width + Math.floor(u * width);
+    const q = THREE.DataUtils.fromHalfFloat((data as unknown as Uint16Array)[i * 2]);
+    return q > 1 / 12 && q * far > 2;
+  }
+
   graded(): number[] {
     return [...[...this.gain, ...this.lift, ...this.film, ...this.land].flatMap((u) => u.value.toArray()), this.bend.value];
   }
@@ -292,6 +306,7 @@ export class PhotoLayer {
     [...this.film, ...this.land].forEach((u, i) => u.value.fromArray(v, 12 + i * 4));
     this.bend.value = v[36];
     this.rest.value = (this.current && this.rests.get(this.current)) ?? NONE;
+    this.stuff.value = (this.current && this.stuffs.get(this.current)) ?? UNTOUCHED;
   }
 
   /** How much brighter the photo is than the world, as light on the sensor: the ground decides, the sky has a say. */
@@ -308,7 +323,7 @@ export class PhotoLayer {
   }
 
   /** Lean the world's light and warmth toward the photo's, ground and sky apart, from small copies of both seen from the same spot. */
-  fit(world: Uint8Array, isSky: Uint8Array, photo: Uint8ClampedArray, hills: Uint8Array): void {
+  fit(world: Uint8Array, isSky: Uint8Array, photo: Uint8ClampedArray, hills: Uint8Array, near: Uint8Array): void {
     const hold = (v: number, r: number) => Math.min(1 + r, Math.max(1 / (1 + r), v));
     for (const s of [0, 1]) {
       const lum: [number[], number[]] = [[], []], sum = [[0, 0, 0], [0, 0, 0]];
@@ -336,6 +351,9 @@ export class PhotoLayer {
     if (!this.current?.sky || this.current.sky.glow !== undefined || !this.develop(this.film, world, isSky, photo)) this.lean(this.film, 1);
     if (this.current?.sky) this.leave(world, isSky, photo);
     if (!this.develop(this.land, world, hills, photo)) this.lean(this.land, 0);
+    const g = this.gain[0].value.toArray(), e = this.bend.value;
+    this.stuffs.get(this.current!)?.dispose();
+    this.stuffs.set(this.current!, (this.stuff.value = swatches(world, photo, near, (c) => c.map((v, i) => Math.min(1, v ** e * g[i])))));
   }
 
   /** What is still missing between the world's sky and the photo's, smoothed: carried on past the photo's edges, it hides them. */
