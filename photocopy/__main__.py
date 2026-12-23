@@ -191,6 +191,15 @@ def _solve(w, path: Path, a):
     ident = _ident(path)
     out = Path(a.out)
     from . import build, bundle, close
+    if fit.confidence not in ("low", "none") and likely is not None and getattr(w, "_fresh", None):
+        from . import parts, strand
+        shore = strand.read(w, fit.camera, parts.kinds(arr), who)
+        if shore and build.again(w, shore):
+            print(f"  the shore is laid where the photo has it, with {len(shore['rocks'])} rocks in the surf")
+            doc = json.loads((out / "world.json").read_text())
+            bundle.write(w, out, doc["title"], precise=doc["anchor"]["precise"])
+            save(w, out)
+        w._fresh = None
     nearer = fit.confidence not in ("low", "none") and close.follow(w, fit.camera.x, fit.camera.z)
     Image.fromarray(solve.overlay(fit)).save(out / f"check-{ident}.jpg", quality=88)
     if fit.camera.kx or fit.camera.ky:  # from here on, what the lens saw
@@ -290,7 +299,7 @@ def _solve(w, path: Path, a):
         from . import cliffs, strata, surface, verge
         seen[ident] = chart
         w.data.setdefault("seen_rock", {})[ident] = stone = dress.rock(w, up, pixels, who, geo.sun(w.frame.lat, w.frame.lon, then))
-        stood, grown = strata.hold(w, ident, up, pixels, who, named), verge.lay(w, ident, up, pixels)
+        stood, grown = strata.hold(w, ident, up, pixels, who, named), verge.lay(w, ident, up, pixels, sun=geo.sun(w.frame.lat, w.frame.lon, then))
         if stood or grown:
             if stood:
                 cliffs.skin(w)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import gzip
 import json
 import math
+import pickle
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -16,7 +17,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, bridges, cliffs, close, coast, column, drywall, embank, falls, flora, fronts, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, solid, stairs, strata, surface, trees, upright, views, water
+from . import __version__, bigwall, bridges, cliffs, close, coast, column, drywall, embank, falls, flora, fronts, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, solid, stairs, strata, surface, trees, upright, views, water
 from . import buildings as B
 from .raster import Grid, fill
 from .sources import aurora, canopy, dem, gbif, heights, imagery, lidar, overture, weather
@@ -983,8 +984,24 @@ def _covers(w: World):
     w.data["covers"][0] = cov
 
 
+def again(w: World, shore: dict) -> bool:
+    """The place once more from what was gathered, with its shore as a photo has it. Only for the first photo: later ones find it as it is."""
+    if getattr(w, "_fresh", None) is None:
+        return False
+    d = pickle.loads(w._fresh)
+    for k in ("wall_files", "witness"):
+        if k in w.data:
+            d["data"][k] = w.data[k]
+    w.__dict__.clear()
+    w.__dict__.update(d)
+    w.data["strand"] = shore
+    build(w)
+    return True
+
+
 def build(w: World, log=None) -> World:
     log = log or Log()
+    fresh = pickle.dumps({k: v for k, v in w.__dict__.items() if k[0] != "_"}, 5) if not w.data.get("strand") else None
     roads.settle(w, log)
     for r, scope in ((0, "near"), (1, "mid")):
         surface.country(w.grids[r], w.data["covers"][r], w.data[scope])
@@ -992,12 +1009,17 @@ def build(w: World, log=None) -> World:
     _unshade(w)
     _covers(w)
     coast.shape(w)
+    w._fresh = fresh if w.data["sea"].get(0) is not None else None  # one photo of the shore may ask for it all again (strand.py)
     _stubs(w)
     _squares(w)
     falls.plunge(w)
     cliffs.sharpen(w)
-    strata.bring(w, w.data.get("wall_files") or [])
+    big, near = bigwall.sort(w.data.get("wall_files") or [])
+    strata.bring(w, near)
     upright.rounds(w, log)
+    if big:
+        bigwall.bring(w, big)
+        log(f"walls scanned from the ground: {len(big)}")
     w.ground[1] = cliffs.plumb(w.ground[1], w.grids[1].cell)
     if w.data.get("ahead"):
         w.data["ahead"]["ground"] = cliffs.plumb(w.data["ahead"]["ground"], w.data["ahead"]["grid"].cell)

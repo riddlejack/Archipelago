@@ -76,6 +76,7 @@ export interface WorldDoc {
   };
   trees?: { file: string; count: number; library?: import('./tree-bank').BankDoc[] };
   cliffs?: import('./cliffs').CliffsDoc;
+  bigwalls?: import('./bigwall').BigWallDoc[];
   /** surfaces lent by the library (materials.ts): `steep` is the slope that the full swing of a tilt stands for */
   materials?: { steep: number; list: import('./materials').Surface[] };
   column?: import('./afar').ColumnDoc | null;

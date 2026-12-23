@@ -7,7 +7,7 @@ from __future__ import annotations
 import numpy as np
 from scipy import ndimage
 
-from . import cliffs, geo, surface, water
+from . import cliffs, geo, strand, surface, water
 from .raster import Grid, fill
 
 OUT = 260.0  # metres of beach to look for in front of the map's coast
@@ -152,6 +152,10 @@ def shape(w) -> None:
             w.data["reef"][r] = reef & fine
             sand = np.where(fine, ndimage.binary_opening(out & ~reef, iterations=1), sand)
         dry = ~sea | rock | sand
+        told = strand.shore(w, g, sea, dry, rock | (~sea & (h > 3.5)))
+        if told is not None:
+            dry = told[0] | ~sea
+            sand = dry & sea & ~rock
         h = np.where(_slivers(h, sea, g.cell), 0, h)
         d = ndimage.distance_transform_edt(dry) * g.cell
         # from the ground behind down to the waterline, no steeper than sand lies
@@ -163,11 +167,14 @@ def shape(w) -> None:
         met = sand & fine & (h > .1) & (h < 8)
         new = np.where(sand, np.where(ndimage.binary_opening(met, iterations=2), h, lie), h)
         new = np.where(sea & ~rock & ~sand, np.minimum(h, 0), new)
+        if told is not None:  # up from where the last wave reached, no steeper than sand lies
+            up = told[1]
+            new = np.where(sand & (up < 60), np.minimum(np.maximum(new, .1 + .03 * up), .15 + .085 * np.maximum(up, 0)), new)
         # sand the map knows and nobody scanned has a step of metres at the sea, since a cell there is wider than the slope
-        strand, dl = water._strand(w, g), ndimage.distance_transform_edt(~(sea & ~sand & ~rock)) * g.cell
-        strand &= ndimage.binary_propagation(strand & (dl < 3 * g.cell + 4), mask=strand)
-        if strand.any():
-            off = ndimage.distance_transform_edt(~strand) * g.cell
+        shelf, dl = water._strand(w, g), ndimage.distance_transform_edt(~(sea & ~sand & ~rock)) * g.cell
+        shelf &= ndimage.binary_propagation(shelf & (dl < 3 * g.cell + 4), mask=shelf)
+        if shelf.any():
+            off = ndimage.distance_transform_edt(~shelf) * g.cell
             wave = np.minimum(dl * .066, 1.9 + dl * .012) + np.maximum(off - g.cell, 0) * .45
             cut = ~sea & (off < 25) & (dl < 150) & (new > wave)
             if r in (0, 1) and w.data["scans"][r] is not None:
@@ -195,10 +202,12 @@ def shape(w) -> None:
         foot = ~sea & (new < 6) & (np.hypot(gx, gy) < .4) & (back < 80)  # and sand all the way in to whatever stops it
         if cover is not None:
             foot &= np.isin(cover, (30, 60, 80, 90, 100))
-        w.data["sand"][r] = (ndimage.binary_opening(sand | low | foot, iterations=1) | sand | strand) & ~mole
+        w.data["sand"][r] = (ndimage.binary_opening(sand | low | foot, iterations=1) | sand | shelf) & ~mole
         if r == 0:
             beach = float(sand.sum()) * g.cell**2
     if beach > 200:
         w.note("beach", "surveyed", "Sentinel-2", f"{beach / 1e4:.1f} ha of dry sand seen in front of the mapped coast; its slope is inferred")
+    if w.data.get("strand"):
+        w.note("the water's edge", "surveyed", "your photo", "beaches change with every storm: this is where the sea stood when the photo was taken")
     if laid:
         w.note("beach", "inferred", "Overture Maps", "mapped sand laid at the slope waves leave it; the survey's cells are wider than the beach's edge")

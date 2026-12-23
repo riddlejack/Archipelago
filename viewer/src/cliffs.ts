@@ -5,6 +5,7 @@ import {
 } from './nodes';
 import type { Source, WorldDoc } from './load';
 import type { Afar } from './afar';
+import { BigWall } from './bigwall';
 import type { Relief } from './relief';
 import { noiseTexture } from './noise';
 import { loadStone, loadWalls, readStone, readWalls, type StoneDoc } from './stone';
@@ -52,9 +53,13 @@ export class Cliffs {
   }
   /** the faces within reach of the eye, drawn with their true relief */
   near: NearFace | null = null;
+  /** walls that were scanned from the ground */
+  great: BigWall[] = [];
 
   static async load(src: Source, doc: WorldDoc, layers: Layers, reliefs: Relief[] = [], grain: Grain | null = null, sun: N | null = null, afar: Afar | null = null): Promise<Cliffs> {
     const c = new Cliffs(), d = doc.cliffs;
+    c.great = await Promise.all((doc.bigwalls ?? []).map((q) => BigWall.load(src, q, grain, sun, afar)));
+    for (const q of c.great) c.group.add(q.group);
     if (!d) return c;
     const [pos, nor, col, quads, beds] = await Promise.all([d.position, d.normal, d.colour, d.quads, d.beds].map((f) => src.bin(f)));
     const P = new Uint8Array(pos), M = new Int8Array(nor), C = new Uint8Array(col), Q = new Int32Array(quads);
@@ -117,7 +122,10 @@ export class Cliffs {
     return c;
   }
 
-  update(camera: THREE.PerspectiveCamera, tall: number): void { this.near?.update(camera, tall); }
+  update(camera: THREE.PerspectiveCamera, tall: number): void {
+    this.near?.update(camera, tall);
+    for (const q of this.great) q.update(camera, tall);
+  }
 }
 
 /** Gives every corner the way the mesh itself faces there, `gk`. The survey's `nk` is finer, and says how the light falls; but stone laid on by it

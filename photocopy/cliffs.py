@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from scipy import ndimage
 
-from . import column, panels, relief, strata, surface, upright
+from . import bigwall, column, panels, relief, strata, surface, upright
 from .raster import Grid, fill
 
 STEEP = (.85, 1.35)  # a slope is a face from here (40 degrees) and wholly one from here (53)
@@ -327,6 +327,7 @@ def find(w) -> None:
         near = [(q.geom.buffer(surface.width_of(q) / 2 + 1.5), 1) for q in scope.get("segment", []) if q.props.get("class") in surface.CARRIAGE and q.props.get("subtype") == "road" and not surface.raised(q)]
         no |= surface.rasterize(near, g) > 0
         no |= _stood(w, *g.centres(), STOOD)
+        no |= bigwall.zone(w, *g.centres())
         w.data["bank"][r] = bank = banks(w, g, h, scope)
         no |= bank
         no |= (surface.rasterize([(q.geom.buffer(2), 1) for q in scope.get("building", [])], g) > 0) & (s < 2)
@@ -372,10 +373,32 @@ def find(w) -> None:
         t = np.where(ndimage.binary_dilation(m, iterations=1) & ~no, np.maximum(t * t * (3 - 2 * t), shelf * .7), 0)
         w.data["cliff"][r] = m & (t > .3)
         w.data["cliff_steep"][r] = np.maximum(ndimage.gaussian_filter(t.astype(np.float32), .7), t.astype(np.float32))  # a sheer wall may be one cell wide
+    _shoulders(w)
     w.data["cliff"][1] = under_sheet(w, w.data["cliff"][WIDE], "mean") > .4
     w.data["bank"][1] = under_sheet(w, w.data["bank"][WIDE], "mean") > .4
     if earth:
         w.note("river banks", "inferred", "", "low cuts in flat ground beside a river are drawn as earth, not rock; their shape is the survey's")
+
+
+def _shoulders(w) -> None:
+    """Over a wall of soft level beds the ground leans back, and is earth and heath down to the very brink: it is no face, however steep."""
+    if w.data.get("column") or _bedded(w) < .5:
+        return
+    for r in (0, WIDE):
+        g, h, face = grid(w, r), ground(w, r), w.data["cliff"][r]
+        if not face.any():
+            continue
+        f = ndimage.gaussian_filter(h, 2.2 / g.cell)
+        s = np.hypot(*np.gradient(f, g.cell))
+        k = int(44 / g.cell) | 1
+        lo, hi = ndimage.minimum_filter(f, k), ndimage.maximum_filter(f, k)
+        lean = face & (s < 1.35) & (hi - lo > 14) & (f - lo > .62 * (hi - lo))
+        lean = ndimage.binary_opening(lean, iterations=max(1, int(1.5 / g.cell)))
+        lab, n = ndimage.label(lean)
+        if n:
+            lean = (np.bincount(lab.ravel()) * g.cell**2 > 40)[lab] & lean
+        face &= ~lean
+        w.data["cliff_steep"][r] = np.where(lean, 0, w.data["cliff_steep"][r]).astype(np.float32)
 
 
 # ----------------------------------------------------------------------------------------------------------- what is on them
@@ -549,7 +572,12 @@ def _bedded(w) -> float:
 
 
 def _tint(w, r: int, bedded: float) -> np.ndarray:
-    """The rock's own colour. From above a face is a sliver in its own shadow, so most is learnt from what fell off it."""
+    """The rock's own colour. From above a face is a sliver in its own shadow, so most is learnt from what fell off it. Mountainsides
+    are broad enough to be asked themselves."""
+    broad = {q: _mountain(w, q) for q in (0, 1)}
+    for q in (r, 1 - r):
+        if broad[q] is not None:
+            return broad[q]
     g, face = w.grids[r], w.data["cliff"][r]
     c, k = w.data["colours"][r], w.data["classes"][r]
     if c.shape[0] != g.n:
@@ -571,6 +599,27 @@ def _tint(w, r: int, bedded: float) -> np.ndarray:
         out = out * .2 + q / max(l, 1e-3) * np.clip(1.05 * l, .19, .40) * .8
         out *= .84 + .16 * bedded
     return np.clip(out, .06, .62)
+
+
+def _mountain(w, r: int) -> np.ndarray | None:
+    """The colour of the bare rock on faces broader than what the satellite blurs together, or None where there are none. What grows
+    in the cracks tints them all, so the least green of them speak."""
+    g, face, c, k = w.grids[r], w.data["cliff"][r], w.data["colours"][r], w.data["classes"][r]
+    if face is None or not face.any():
+        return None
+    if c.shape[0] != g.n:
+        c, k = c[::2, ::2], k[::2, ::2]
+    core = ndimage.binary_erosion(face, iterations=max(1, int(12 / g.cell))) & ~np.isin(k, (surface.SNOW, surface.BED, surface.SAND))
+    v = c[core & (c[..., 0] > .02)]
+    if len(v) * g.cell**2 < 4e4:
+        return None
+    green = v[:, 1] / v[:, 0]
+    v = v[green <= max(np.percentile(green, 25), 1.02 * np.median(green[green <= np.percentile(green, 25)]))]
+    lum = v @ np.array([.3, .6, .1])
+    q = np.median(v[(lum >= np.percentile(lum, 30)) & (lum <= np.percentile(lum, 90))], 0)
+    l = float(q @ [.3, .6, .1])
+    strong = np.interp(q[0] / max(q[2], 1e-3), [1.4, 2.2], [.45, 1])
+    return np.clip((l + (q - l) * strong) * 1.08, .06, .62)  # its cracks are dark, and are drawn by themselves
 
 
 # ----------------------------------------------------------------------------------------------------------------- the mesh

@@ -34,6 +34,7 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `flora.py` | which real species belong here: the ecoregion (`sources/ecoregions.py`), the height, the month and the ground's classes in, a handful of named plants, grasses and trees out. `flora_where.py` sorts the world's ecoregions into floras, `flora_plants.py` is the catalogue of brush and flowers, `flora_trees.py` the trees; what each column means is at the top of each. Every choice is checked against Kew's World Checklist of Vascular Plants (`sources/natives.py`, baked by `viewer/tools/natives.py`: run that again after adding a species): a species that Kew does not have in the state or country gives way to a native cousin or is left out |
 | `plants.py` | dresses that choice for the viewer: swards, brush, flowers, the water's edge; and how well a river feeds each metre (`feed`), with the colours of bars and forest floors |
 | `coast.py` | where the land stops: dry sand the satellite saw, stacks the map left out, mapped sand laid at the slope waves leave it |
+| `strand.py` | the sea's edge as one photo has it: a beach is another one after every storm, so where the photo's sand ends moves the waterline (`shore`), rocks that stand in the surf are measured off their outlines (`_rocks`), and stacks are held to theirs (`same`). A photo of the shore builds the world once more with this |
 | `close.py` | the 256 m square round the photographer in quarter metres, kept as what a dense laser says more than the near ring |
 | `sources/national.py` | finer surveys straight from a country (Italy 1 m, Victoria 2.5 m with the sea bed), and GeoTIFFs of your own (`--ground`) |
 | `cliffs.py` | rock faces: given back their edge where the survey is coarse, found, then meshed in all three directions with beds, joints and overhangs; a river's cut in its own plain is told apart and stays earth |
@@ -41,6 +42,7 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `panels.py` | each wall that was photographed keeps its own picture, taken off the wall square on, and wears it where it stands; the rest of the cliffs wear the common stone |
 | `verge.py` | what grows on a photographed wall: bushes along the brink, in its hollows and at its foot, found by their green against the wall's own colour at that height, as tall as the photo has them |
 | `upright.py` | where a wall really stands. A survey from the air draws a slope from brink to foot; walls measured from the side say how far off it is at each height, for themselves and for their neighbours (`shift`). Stacks seen from the side replace the survey's cones (`rounds`) |
+| `bigwall.py` | whole mountainsides scanned from the ground (`--wall` with cells of 15 cm and up, El Capitan): the land is cut away behind them, two scans meet where the first one ends, gaps and the foot carry on as the rock round them does, and `pack` writes them as a sheet of heights and colours |
 | `drywall.py` | terrace walls stood up from a fine survey's own steps, in dry stone |
 | `column.py` | layered land's pile of beds, read off the survey: every slope laid back to the height it formed at (dip and warp are solved for), how hard each 2 m of the pile stands and its colour as cliff and as slope, the satellite's blur undone; then painted back on, sharp, on every wall |
 | `relief.py` | light and colour finer than the mesh out to 16 km; whether the rock lies in beds; where the finer sheet lies, so that it takes in the great walls in view. Where the survey knows ridges that the rings are a pixel or more off, those sheets are drawn as ground of their own, between the rings (`settle`): 2 m to 2 km and 8 m to 8 km about the view |
@@ -97,6 +99,7 @@ three's shader nodes without types: add names there when you need them.
 | `glare.ts` | the sun in the lens |
 | `terrain.ts` | ground rings, the finer square laid into the first of them, and their material |
 | `cliffs.ts` | the rock faces and their material: broken alike at every size, beds from a strip a few centimetres fine |
+| `bigwall.ts` | scanned walls, in tiles of five sizes of mesh by distance, with the scan's finest shapes as light and shade and the library's stone finer than that |
 | `relief.ts` | which way the ground faces, from pictures finer than the rings |
 | `afar.ts` | rock and scrub too far off for a mesh of their own, worked out for every pixel: the pile of beds by height (`column.py`), the library's stone drawn as large as fills a few hundred pixels, and bushes as balls that the line of sight and the sun's meet |
 | `facade.ts` | buildings: one mesh, one shader that draws windows set back in their walls, rooms behind them, doors, garages and shopfronts from the wall and building tables |
