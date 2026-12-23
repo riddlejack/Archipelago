@@ -16,7 +16,7 @@ import shapely
 import shapely.ops
 
 from . import facades as fa
-from . import quays, stairs, surface
+from . import drywall, embank, quays, stairs, surface
 
 
 @dataclass
@@ -233,6 +233,7 @@ class Thing:
 
 def things(w, raw) -> list[Thing]:
     """Statues, fountains, towers and town walls of the near square, less what stands there as a building already."""
+    from . import spans
     g = w.grids[0]
     tree = shapely.STRtree([r[1] for r in raw]) if raw else None
     out: list[Thing] = []
@@ -291,6 +292,9 @@ def things(w, raw) -> list[Thing]:
         out.append(Thing(what, shape, props))
     out += [Thing("steps", shape, props) for shape, props in stairs.things(w)]
     out += [Thing("sea wall", shape, {**props, "sea": -w.origin_elevation}) for shape, props in quays.things(w)]
+    out += [Thing("terrace wall", shape, {**props, "earth": drywall.earth(w, props["line"])}) for shape, props in drywall.things(w)]
+    out += [Thing("embankment", shape, props) for shape, props in embank.things(w)]
+    out += [Thing("bridge", shape, props) for shape, props in spans.things(w)]
     return out
 
 
@@ -307,6 +311,9 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
     name = p.get("name") or ""
     pick = lambda *o: o[int(r.integers(len(o)))]
     F = fa.FAMILIES["church"]
+    if what == "bridge":
+        from . import spans
+        return Look(what), spans.family(p["bridge"], where, F)
     if what == "church":
         return _church(name, p, where, area, r, pick, F, cc, lat)
     if what in ("palace", "colonnade", "column", "obelisk", "synagogue"):
@@ -338,7 +345,9 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
         return Look("castle", crown=True, arch=2, tower="corner", cap=pick("flat", "flat", "cone") if where in ("france", "germany", "east_europe") else "flat", cross="none", cock=True), f
     f = {"lighthouse": replace(fa.FAMILIES["civic"], walls=("#f1efe8", "#f4f2ec"), skin=fa.STUCCO, trim=("#f3f1ea", "#e6dfce"), sash=("#4a4640",), accent=("#c4c9c8", "#8f9a96", "#dcdcd6", "#4a5a54") if where in ("iberia", "italy", "greece", "latin", "france") else ("#9c2f26", "#2f4a3a", "#22262a"), roof=("#a4603f",) if where in ("iberia", "italy", "greece", "latin", "france") else ("#8e3527", "#4b4e54"), roof_skin=fa.TILE, cornice=(.25, .35), wall=fa.PUNCHED),
          "canopy": replace(fa.FAMILIES["shed"], trim=("#dcdcd8", "#c9cbc8", "#e6e4de")), "platform": replace(F, trim=("#d3c9b5", "#c4bcab")),
+         "embankment": embank.stone(where, F),
          "sea wall": replace(F, walls=("#b3aea2",), skin=fa.CONCRETE, trim=("#c4bfb3",)),
+         "terrace wall": replace(F, walls=("#8f8778", "#857c6c", "#988f7a"), skin=fa.DRYSTONE, trim=("#8a8578", "#7d786c"), accent=(p.get("earth") or "#6f6a50",)),
          "steps": replace(F, trim=("#cfcabf", "#c6c0b3", "#d4cfc4") if where in ("italy", "france", "iberia", "levant") else ("#e3e0d8", "#d8d4ca") if where in ("cyclades", "greece") else ("#a9a59c", "#b3afa6", "#9d9a93"), accent=("#a39d91", "#9c968a") if where in ("italy", "france", "iberia", "levant") else ("#c4c0b5",) if where in ("cyclades", "greece") else ("#7f7c75", "#88847c")),
          "windmill": replace(F, walls=("#efeadd", "#8a4a38", "#e4dccb"), skin=fa.STUCCO, trim=("#efeadd",), roof=("#4a4038",), accent=("#3b2a20",)),
          "greenhouse": replace(fa.FAMILIES["shed"], trim=("#e6e8e6",)),
@@ -428,8 +437,15 @@ def build(j, M, rng):
     from . import churches, classical, towers
     if l.what == "steps":
         return stairs.flight(j, M, l, rng)
+    if l.what == "embankment":
+        return embank.raise_wall(j, M, l, rng)
+    if l.what == "bridge":
+        from . import spans
+        return spans.raise_bridge(j, M, l, rng)
     if l.what == "sea wall":
         return quays.raise_wall(j, M, l, rng)
+    if l.what == "terrace wall":
+        return drywall.raise_wall(j, M, l, rng)
     if l.what == "church":
         if l.grand and j.tags.get("parts") and j.laser is None:
             return classical.raise_palace(j, M, l, rng)

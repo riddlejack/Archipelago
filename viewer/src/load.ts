@@ -79,7 +79,9 @@ export interface WorldDoc {
   stands?: [number, number, number, number | null][];
   ocean: { level: number } | null;
   /** c class, w width, n name, p x y z ..., o one way: 1 along the line, -1 against it */
-  streets: { c: string; w: number; n: string | null; p: number[]; o?: -1 | 1 }[];
+  streets: { c: string; w: number; n: string | null; p: number[]; o?: -1 | 1; /** it runs over a bridge */ b?: 1 }[];
+  /** the decks of bridges: x, y, z of the middle and half the width, station by station; and the two edges of the carriageway, metres to the right */
+  decks?: { p: number[]; road: [number, number] | null }[];
   things: [string, number, number, number][];
   labels: { name: string; kind: string; x: number; y: number; z: number }[];
   peaks?: { name: string; x: number; y: number; z: number; elevation: number | null }[];
@@ -161,7 +163,7 @@ export class Source {
 export async function detailLayers(src: Source): Promise<{ albedo: THREE.DataArrayTexture; relief: THREE.DataArrayTexture; crag: THREE.Texture }> {
   const cut = async (name: string) => {
     const bmp = await src.bitmap(name);
-    const N = 512, cols = bmp.width / N, rows = bmp.height / N, layers = Math.min(cols * rows, 25); // the last row is not full
+    const N = 512, cols = bmp.width / N, rows = bmp.height / N, layers = Math.min(cols * rows, 26); // the last row is not full
     const cv = new OffscreenCanvas(bmp.width, bmp.height);
     const g = cv.getContext('2d', { willReadFrequently: true })!;
     g.drawImage(bmp, 0, 0);

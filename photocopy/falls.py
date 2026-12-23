@@ -221,7 +221,7 @@ def find(w, bodies) -> list[dict]:
             f["known"] = any(shapely.LineString([lip, foot]).distance(shapely.Point(x, z)) < 40 for x, z, _ in points)
         if f is None or f["high"] < (2.5 if ring == 0 else 8):
             continue
-        if ring == 0 and f["air"] < .04 and not f["known"]:
+        if f["air"] < .04 and not f["known"]:
             continue  # a stream running quickly over boulders
         near = sorted((math.hypot(x - f["foot"][0], z - f["foot"][2]), i) for i, (x, z, _) in enumerate(points))
         if near and near[0][0] < 60 + f["high"]:

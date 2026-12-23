@@ -46,7 +46,7 @@ def scenes(tile: str, month: int, year: int, want: int = 3) -> list[tuple[float,
     """Clear scenes over an MGRS square from the given month (or its neighbours) of recent years: (cloud %, url base)."""
     zone, band, sq = tile[:-3].lstrip("0"), tile[-3], tile[-2:]
     found: list[tuple[float, str]] = []
-    years = sorted(range(2018, year + 1), key=lambda y: abs(y - year))
+    years = sorted(range(2018, max(year, 2023) + 1), key=lambda y: abs(y - year))  # a photo older than the satellite gets its first years
     for spread in (0, 1, -1):
         for y in years[:5]:
             m = (month - 1 + spread) % 12 + 1
