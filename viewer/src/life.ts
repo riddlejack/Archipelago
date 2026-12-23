@@ -177,7 +177,8 @@ export class Life {
     const site = new Site(ground, terrain, trees, water, doc), r = mulberry(d.seed + 11);
     const bodies = { beast: [] as ((fine: boolean) => ReturnType<typeof growBeast>)[], bird: [] as ((fine: boolean) => ReturnType<typeof growBeast>)[] }, marks: Marks[] = [];
     const list = { beast: [] as number[], bird: [] as number[] }, tall = { beast: [] as number[], bird: [] as number[] };
-    for (const s of d.species) {
+    // the tallest first: it takes the near ground, where grass would hide a small one
+    for (const s of [...d.species].sort((a, b) => (b.plan === 'beast' ? b.size : 0) - (a.plan === 'beast' ? a.size : 0))) {
       if (s.plan === 'beast') {
         const row = bodies.beast.length, got = L.graze(site, s, row, r, list.beast, tall.beast);
         if (!got) continue;
@@ -207,10 +208,12 @@ export class Life {
 
   /** A herd: one patch of good ground, all of them facing much the same way across the view, each on a loop of its own. */
   private graze(site: Site, s: Species, row: number, r: () => number, out: number[], tall: number[]): boolean {
-    const B = beastForm(s.form), S = s.size, crag = s.on === 'crag', long = B.len * S + 0.5, best = crag ? 90 : 40 + Math.min(S, 2.2) * 11;
+    const B = beastForm(s.form), S = s.size, crag = s.on === 'crag', long = B.len * S + 0.5, before = this.roll.filter((q) => q.how === 'on foot').length;
+    // one herd near enough to look at, and any others behind it
+    const best = crag ? 90 : before ? 34 + before * 16 + Math.min(S, 2.2) * 8 : 24 + Math.min(S, 2.2) * 9;
     // room to walk side on to the eye is the best way to be seen; on a crag good ground comes in scraps and a turn will do
     const shy = s.on === 'pasture' ? 0 : crag ? 80 : 30, side = Math.max(1.6, S * 1.7), room0 = (on: string, L: number, x: number, z: number) => this.loop(site, on, x, z, site.across(x, z) + 1.571, L, side) > 0.75;
-    const seek = (on: string, L: number, shy: number) => site.find(r, (x, z) => site.suits(on, x, z, 6) && site.lonely(x, z, shy) && (!L || room0(on, L, x, z)), S * 0.8, best, crag ? 90 : 48, crag ? 420 : 240, 1400);
+    const seek = (on: string, L: number, shy: number) => site.find(r, (x, z) => site.suits(on, x, z, 6) && site.lonely(x, z, shy) && (!L || room0(on, L, x, z)), S * 0.8, best, crag ? 90 : before ? 40 : 16, crag ? 420 : 240, 1400);
     const c = seek(s.on, crag ? 2 : 10, shy) ?? seek(s.on, 0, shy / 2) ?? (s.on === 'pasture' || s.on === 'bare' ? seek('grass', 0, shy) : null);
     if (!c) return false;
     const on = site.suits(s.on, c[0], c[1], 6) ? s.on : 'grass', turnR = Math.max(1.6, S * 1.7) * (B.rear ? 2 : 1), across = site.across(c[0], c[1]) + (r() < 0.5 ? 1 : -1) * Math.PI / 2, placed: [number, number][] = [];
