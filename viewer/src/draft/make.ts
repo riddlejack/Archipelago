@@ -13,6 +13,7 @@ import { roads } from './roads';
 import { seen } from './sat';
 import { skyline, towers } from './towers';
 import { trees } from './trees';
+import { bare } from './bare';
 import { below, vista } from './vistas';
 import { water } from './water';
 import { yards } from './yards';
@@ -130,6 +131,7 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
   for (const s of [...buildings, ...segments, ...base, ...places]) (map[s.layer] ??= []).push(s);
   // (what cooks underground gets no roof, and nobody walks on a tunnel)
   map.building = (map.building ?? []).filter((b) => b.props.is_underground !== true);
+  const roofed = H.native > 12 ? bare(H.lands, map.building, REACH) : 0;
   const plot: Plot = { frame, kit, living: how, yards: null, shore: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, ground: overland(H.lands) }, sats = [sat, sat, wide, wide], files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
   // the coarser maps say the least where the finer ones begin: each ring its own, the near one with the middle's under it
   const layers = [[...mid.filter((s) => s.layer === 'land_cover'), ...base], mid, far, hor];
@@ -200,6 +202,7 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
     peaks: peaks(plot, [...base, ...mid, ...far]), overlooked: [],
     receipt: [
       { part: 'terrain', how: 'surveyed', source: 'Mapterhorn terrain tiles, from open national elevation surveys', detail: `a point every ${H.native < 2 ? H.native.toFixed(1) : Math.round(H.native)} m here` },
+      ...(roofed > 1 ? [{ part: 'ground under the town', how: 'inferred', source: 'Mapterhorn terrain tiles, Overture Maps', detail: `the survey was made from orbit and saw roofs: up to ${Math.round(roofed)} m of them are taken off, down to the lowest ground round about` }] : []),
       ...(sat ? [{ part: 'ground colour', how: 'surveyed', source: 'Contains modified Copernicus Sentinel-2 data', detail: sat.from.join(', ') }] : []),
       ...(land.column ? [{ part: 'layers of the rock', how: 'surveyed', source: 'Mapterhorn terrain tiles and Copernicus Sentinel-2', detail: `${Math.round(land.column.tall)} m of beds laid back to where they formed; height alone tells ${Math.round(land.column.told * 100)}% of where cliffs stand` }] : []),
       { part: 'the draft', how: 'invented', source: 'Photocopy', detail: `made in this browser from the map; walls, windows, trees and people follow what is usual round ${kit.place.locality || kit.id}, and not what really stands here` },

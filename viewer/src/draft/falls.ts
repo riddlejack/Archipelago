@@ -134,7 +134,7 @@ function sheet(plot: Plot, { lip, foot, high, big, ring }: Drop, known: boolean,
     return line.map(([s, y], q) => {
       let d = 0;
       for (const top = ring ? 16 : 9; q && d < top && [-1.3, 0, 1.3].some((k) => plot.ground(lip[0] + nx * (c[i] + k) + wx * (s + d), lip[1] + nz * (c[i] + k) + wz * (s + d)) > y - 0.1); d += 0.5);
-      return (most = Math.max(most, d >= (ring ? 16 : 9) ? 0 : d + (d ? 0.5 : 0))) * clamp((line[0][1] - y) / (0.08 * drop + 0.1), 0, 1);
+      return (most = Math.max(most, d + (d ? 0.5 : 0))) * clamp((line[0][1] - y) / (0.08 * drop + 0.1), 0, 1);
     });
   }), even = Array.from({ length: rows }, (_, q) => soft(jut.map((v) => v[q]), 1.2));
   grid.forEach((line, i) => line.forEach((v, q) => { v[0] += Math.max(even[q][i], 0.7 * jut[i][q]) * clamp((line[rows - 1][1] - v[1]) / (-0.06 * drop - 0.1), 0, 1); }));
