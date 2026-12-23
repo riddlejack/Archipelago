@@ -284,8 +284,10 @@ def banks(w, g: Grid, h: np.ndarray, scope: dict) -> np.ndarray:
     lie = ndimage.uniform_filter(np.hypot(gx, gy), max(3, int(200 / (s * g.cell)) | 1))
     # a plain a river laid stands higher than that where the river has cut it, but no steeper than earth can
     sy, sx = np.gradient(f, g.cell)
-    sheer = np.hypot(sx, sy)[:n * s, :n * s].reshape(n, s, n, s).max((1, 3)) > 1.75
-    rocky = ndimage.uniform_filter(sheer.astype(np.float32), max(3, int(160 / (s * g.cell)) | 1)) > .004
+    # (or for a few metres where the river has just undercut it: rock is sheer along a good part of what is steep)
+    steep, wide = np.hypot(sx, sy)[:n * s, :n * s].reshape(n, s, n, s), max(3, int(160 / (s * g.cell)) | 1)
+    share = lambda q: ndimage.uniform_filter(q.astype(np.float32), wide)
+    rocky = (share(steep.max((1, 3)) > 1.75) > .004) & (share((steep > 1.75).mean((1, 3))) > .12 * share((steep > 1).mean((1, 3))))
     out = up(((drop < LOW) | (drop < 2.4 * LOW) & ~rocky) & (lie < GENTLE))
     rock = [(q.geom.buffer(120), 1) for q in scope.get("land", []) if q.props.get("class") in ("cliff", "bare_rock", "rock", "stone")]
     if rock:

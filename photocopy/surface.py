@@ -282,6 +282,28 @@ def true_to(picture: np.ndarray, sat: np.ndarray, cell: float) -> np.ndarray:
     return np.clip(a * np.clip(far(sat) / np.maximum(far(a), 0.01), 0.3, 3), 0.005, 0.95)
 
 
+def sunlit(picture: np.ndarray, cell: float) -> np.ndarray:
+    """A picture from the air with the sun let into its shadows. It was taken on some bright noon: behind every tree, bush and bank the ground
+    lies dark and blue, lit by the sky alone. This world casts shadows of its own, so there the ground takes the colour it has in the sun beside."""
+    a = np.clip(picture, 0.004, 1).astype(np.float32) ** 2.2
+    blur = lambda v, m: cv2.GaussianBlur(v.astype(np.float32), (0, 0), m / cell)
+    grey = np.array([.3, .6, .1], np.float32)
+    light, blue = blur(a, .35) @ grey, lambda q: q[..., 2] / np.maximum(q[..., 0], 1e-4)
+    dark = np.zeros(light.shape, bool)
+    for _ in range(3):  # what is in the sun, on the whole, is better known once the shadows are out of it
+        lit = (~dark).astype(np.float32)
+        lit *= light  # (and water, dark as it is, has little say in the colour of its bank)
+        much = blur(lit, 9)
+        sun = blur(a * lit[..., None], 9) / np.maximum(much, 1e-4)[..., None]
+        dark = (light < .5 * (sun @ grey)) & (blue(blur(a, .35)) > 1.12 * blue(sun)) & (much > .003)
+    dark = dark.astype(np.float32)
+    shade = np.exp(blur(np.log(light) * dark, 2) / np.maximum(blur(dark, 2), 1e-3))
+    raised = .85 * sun * np.clip(np.sqrt(light / np.maximum(shade, 1e-5)), .75, 1.2)[..., None]
+    dark = cv2.dilate(dark, np.ones((3, 3), np.uint8))
+    t = blur(dark, .5)[..., None]
+    return np.clip(a * (1 - t) + raised * t, 0, 1) ** (1 / 2.2)
+
+
 def sharper(c: np.ndarray, picture: np.ndarray, cell: float) -> np.ndarray:
     """A ring's colours with the fields, tracks and single bushes of a finer picture of it from the air: its own colours, the picture's shades."""
     n = picture.shape[0]
