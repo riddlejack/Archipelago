@@ -410,7 +410,7 @@ export class Plants {
         const held = K.bush && !K.dry && !K.wet && !K.fed ? this.holds(k, x, z, c) : 1;
         if (a * K.most > per * like * more * held * (1 + 1.5 * gale) * (K.dry ? 1 - 0.95 * g.green(x, z) : 1)) continue;
         put(k, x, z, short ? (K.dry ? 0.32 + 0.48 * s : 0.2 + 0.24 * s) : // (a laser goes through a sagebrush more often than not)
-          (K.h[0] + (K.h[1] - K.h[0]) * Math.min(1, s * s * 0.65 + Math.max(0, d - 0.2) * 0.5)) * (K.fed && c === GRAVEL ? 0.3 + 0.7 * more * more : 1), r); // (on bare stones they are this year's seedlings)
+          (K.h[0] + (K.h[1] - K.h[0]) * Math.min(1, s * s * 0.65 + Math.max(0, d - 0.2) * 0.5)) * (K.fed && c === GRAVEL ? 0.16 + 0.6 * more ** 3 : 1), r); // (on bare stones they are this year's seedlings)
       }
     });
     // something in flower a few steps before whoever stands to look, a little off the middle, where such a thing would grow
