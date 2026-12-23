@@ -8,6 +8,7 @@ the houses are lime-washed, that tree fell years ago. Each such thing is a line 
     {"house": "LAT,LON", "wall": "#c99c58", "floor": 3.2}              one house; the words are those of houses.py
     {"plant": "Quercus robur", "at": "LAT,LON", "height": 14}          a tree
     {"clear": "trees", "at": "LAT,LON", "within": 12}                  what grows there is taken away
+    {"gathering": "the cup final", "at": "LAT,LON", "from": "19:30", "to": "22:15", "people": 8000}    what filled the square that day (gatherings.py)
 
 A correction to a fact (dossier.py lists their names) reaches everything built from it: say it there rather than house by house. The
 strongest word on houses is which kinds stand here, by their names in facades.FAMILIES:
@@ -29,7 +30,7 @@ import shapely
 
 from . import almanac, dossier
 
-KINDS = ("fact", "road", "house", "plant", "clear")
+KINDS = ("fact", "road", "house", "plant", "clear", "gathering")
 ROAD = {**{k: k for k in ("paved", "gravel")}, "stones": "paving_stones", "earth": "dirt", "unpaved": "unpaved"}
 
 

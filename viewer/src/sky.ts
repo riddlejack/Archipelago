@@ -10,6 +10,7 @@ import { Atmosphere, PLAIN } from './atmosphere';
 import { mulberry, noiseTexture, strandTexture } from './noise';
 import { Clouds, reach } from './clouds';
 import { Glare } from './glare';
+import type { Hollow } from './hollow';
 import { Night } from './night';
 import { Shade, ShadedSun } from './shade';
 import { SunMaps, asOne } from './sun-maps';
@@ -61,6 +62,14 @@ export class Sky {
   private readonly groundLight = uniform(new THREE.Vector3()).setGroup(renderGroup);
   /** What comes from all round, sky above and ground below, onto a face whose slope up is `y`. */
   around(y: N): N { return mix(this.groundLight, this.skyLight, y.mul(0.5).add(0.5)); }
+  /** Tell those who ask what is hidden from the sky how much light comes from where. */
+  light(h: Hollow): void {
+    h.sky.value.copy(this.skyLight.value);
+    h.ground.value.copy(this.groundLight.value);
+    h.sun.value.copy(this.key.value);
+    h.amount.value = 1 - THREE.MathUtils.smoothstep(this.night.value as number, 0.5, 1);
+    h.tone();
+  }
   private readonly drift = uniform(new THREE.Vector2()).setGroup(renderGroup);
   private readonly strands = strandTexture();
   private at: [{ alt: number; az: number }, { alt: number; az: number; lit: number }] | null = null;

@@ -2,7 +2,9 @@
 
 Give it a photo. It works out where the camera stood and which way it faced, builds that place from laser surveys, satellite pictures and open maps, and lines the two up so that from the exact spot the photo and the world are one picture. Then you can walk out of the frame.
 
-<!-- hero -->
+![Left, Ansel Adams' photograph of the Tetons and the Snake River. Right, the same place from the same spot, built by Photocopy. The ridges, the terrace and the river run on across the line between them.](docs/photocopy/pictures/adams-1942.jpg)
+
+*Left: Ansel Adams, "The Tetons and the Snake River", 1942 (public domain). Right: what `make` built from it and a rough guess at the place. It found his spot, his lens and his tilt by itself, and cut the woods back to their height in 1942.*
 
 No photo? A latitude and longitude is enough for your block or your town. A folder of photos becomes a globe, with every picture hanging over the spot it was taken.
 
@@ -13,7 +15,7 @@ No photo? A latitude and longitude is enough for your block or your town. A fold
     python -m photocopy make holiday.jpg
     python -m photocopy view worlds/holiday
 
-Python 3.11 or later. No accounts, no keys, no graphics card to build with; a world takes two to five minutes. The download is some 330 MB: scanned stone, bark, earth and plants that every world draws on, and the six islands.
+Python 3.11 or later and about 6 GB of free memory. No accounts, no keys, no graphics card to build with; a world takes two to five minutes. The download is some 330 MB: scanned stone, bark, earth and plants that every world draws on, and the six islands.
 
 **With an agent:** point Claude Code, Codex or any coding agent at this repository, hand it a photo and say "make this place". [The skill](skills/photocopy/SKILL.md) tells it how to find out where a photo was taken when the file does not say, how to check the match with its own eyes, and what to do when a photo is hard.
 

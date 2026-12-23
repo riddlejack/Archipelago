@@ -6,7 +6,8 @@ import {
   vec2, vec3, vec4, viewportDepthTexture,
 } from './nodes';
 import { SPECS, Shape, carGeometry, type Level } from './cars-body';
-import { paintSheet, trimSheet, type PlateStyle, type Sheet } from './cars-paint';
+import type { PlateStyle } from './cars-paint';
+import { paintSheet, trimSheet, type Sheet } from './cars-sheet';
 import { carMaterial, shared, toCar, toWorld, type Shared } from './cars-material';
 import { mulberry } from './noise';
 import { metres } from './photo';
@@ -178,12 +179,19 @@ export class Cars {
     this.moving = list;
   }
 
+  /** Cars of these kinds will come: have them painted, so that the first of each is not blank. */
+  expect(kinds: Iterable<CarKind>): void { for (const k of new Set(kinds)) this.sheet(k); }
+
+  private sheet(kind: CarKind): Sheet {
+    const art = kind === 'taxi' ? 'sedan' : kind, sheet = this.sheets.get(art) ?? paintSheet(art, this.k.rhd);
+    this.sheets.set(art, sheet);
+    return sheet;
+  }
+
   private fleet(kind: CarKind, cap: number): Fleet {
     let f = this.fleets.get(kind);
     if (!f) {
-      const shape = new Shape(SPECS[kind]), art = kind === 'taxi' ? 'sedan' : kind;
-      let sheet = this.sheets.get(art);
-      if (!sheet) this.sheets.set(art, (sheet = paintSheet(shape, this.k.rhd)));
+      const shape = new Shape(SPECS[kind]), sheet = this.sheet(kind);
       const levels = ([0, 1, 2] as Level[]).map((level) => {
         const mesh = new THREE.Mesh(carGeometry(shape, level), carMaterial(shape, sheet, this.k, level));
         mesh.castShadow = level === 1;

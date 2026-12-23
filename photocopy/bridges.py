@@ -795,12 +795,30 @@ def carriageway(w, geom, width: float) -> float:
 
 
 def pack(w) -> list[dict]:
-    """The decks for the viewer, which stands cars and people on them: x, y, z of the middle, half the width, the carriageway's two edges."""
+    """The decks for the viewer, which stands cars and people on them: x, y, z of the middle, half the width, the carriageway's two edges;
+    and what is for people alone, over the cars."""
     out = []
     for b in w.data.get("bridges") or []:
         a = np.column_stack([b.c[:, 0], b.y, b.c[:, 1], b.half])
         k = _thin(a)
         out.append(dict(p=np.round(a[k], 2).ravel().tolist(), road=[round(q, 2) for q in b.road] if b.road and not b.rail else None))
+        # where it is known which side is for people on foot; the map may only know a cycleway there
+        if foot := [q[:2] for q in b.strips or [] if q[3] == "foot" and q[2] < 1]:
+            out[-1]["foot"] = [round(q, 2) for q in foot[0]]
+        if lift := b.more.get("prom"):  # Brooklyn's boards, and the way round the middle shaft of each tower (greats.py)
+            from .spans import _main
+            a[:, 1], a[:, 3] = a[:, 1] + lift, b.more["planes"][1] - .35
+            out.append(dict(p=np.round(a[k], 2).ravel().tolist(), road=None, walk=True))
+            for t in _main(b, .22, 1300)[:2]:
+                s = np.linspace(t - 13, t + 13, 5)
+                out.append(dict(p=np.round(np.column_stack([b.at(s, 0), b.deck(s) + lift, np.full(5, 6.2)])[:, [0, 2, 1, 3]], 2).ravel().tolist(), road=None, walk=True))
+        if b.more.get("build") == "tower bridge":  # one walks round each tower on its pier
+            half = float(np.median(b.half)) + 11
+            at = sorted(b.more.get("piers") or [])
+            for t in at if len(at) == 2 and at[1] - at[0] > .15 * b.length else (.385 * b.length, .655 * b.length):
+                s = np.linspace(t - 10.6, t + 10.6, 3)
+                lid = min(float(b.deck(t)) - .35, float(np.min(b.deck(s[[0, 2]]))) - .3)
+                out.append(dict(p=np.round(np.column_stack([b.at(s, 0), np.full(3, lid), np.full(3, half)])[:, [0, 2, 1, 3]], 2).ravel().tolist(), road=None, walk=True))
     return out
 
 

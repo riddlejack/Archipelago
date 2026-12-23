@@ -1,7 +1,7 @@
 // The leaf sheet: twenty-one sprays drawn when the world opens, one for each kind of foliage. Each stands on its twig, foot at
 // the bottom of its square. Red is how light a leaf is (under about a quarter it is twig), green and blue the way it is
 // tilted, alpha where there is any. `sheetOf` in tree-bank.ts lays them out with the library's and makes the smaller copies.
-import { mulberry } from './noise';
+import { mulberry } from './random';
 import { CELL } from './tree-grow';
 
 export const SHEET = 5;
@@ -16,8 +16,7 @@ interface Spray {
 }
 
 export function leafSheet(size: number): Uint8Array {
-  const S = size / 384, cv = document.createElement('canvas');
-  cv.width = cv.height = size * SHEET;
+  const S = size / 384, cv = new OffscreenCanvas(size * SHEET, size * SHEET);
   const g = cv.getContext('2d', { willReadFrequently: true })!;
   let r = mulberry(4);
   g.lineCap = 'round';

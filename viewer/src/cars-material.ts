@@ -9,8 +9,10 @@ import {
   Fn, If, abs, attribute, cameraPosition, clamp, cos, dot, float, floor, fract, length, max, min, mix, normalize, oneMinus, property, reflect, select, sin, smoothstep, sqrt, step,
   texture, transformNormalToView, uniform, varying, vec2, vec3, vec4, renderGroup,
 } from './nodes';
+import { solid } from './casters';
 import { PART, type Level, type Shape } from './cars-body';
-import { SHEET, TRIM_SHEET, wheelsFor, type PlateStyle, type Region, type Sheet } from './cars-paint';
+import { SHEET, TRIM_SHEET, wheelsFor, type PlateStyle, type Region } from './cars-paint';
+import type { Sheet } from './cars-sheet';
 import { noiseTexture } from './noise';
 import type { Sky } from './sky';
 import { lampLight } from './lamplight';
@@ -113,7 +115,7 @@ function cabin(sh: Shape, sheet: Sheet, side: (a: N, b: N) => N, o: N, d: N, has
 
 /** Instance attributes: carA = x y z yaw; carB = pitch, turn of the wheels, lamps + 2 * brake, seed; carC = paint, speed. */
 export function carMaterial(sh: Shape, sheet: Sheet, k: Shared, level: Level): THREE.MeshStandardNodeMaterial {
-  const s = sh.spec, m = level ? new THREE.MeshPhysicalNodeMaterial() : new THREE.MeshStandardNodeMaterial();
+  const s = sh.spec, m = solid(level ? new THREE.MeshPhysicalNodeMaterial() : new THREE.MeshStandardNodeMaterial());
   const A = attribute('carA', 'vec4'), B = attribute('carB', 'vec4'), C = attribute('carC', 'vec4'), P = attribute('position', 'vec3'), kind = attribute('part', 'vec2');
   const axF = u1(sh.axles[0]), axR = u1(sh.axles[1]), wr = u1(s.wheelRadius), seed = B.w;
   const isWheel = step(abs(kind.x.sub((PART.TYRE + PART.WHEEL) / 2)), 0.6);

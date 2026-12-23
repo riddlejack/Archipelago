@@ -2,12 +2,14 @@
 // that the geology of the place says, out of the library (library/make/stone.py): some metres of wall, drawn larger than life from afar; a block, a
 // metre or two of it; and the skin, half a millimetre a pixel. Each comes in once a fair part of it can be made out.
 import {
-  If, abs, atan, cos, cross, dFdx, dFdy, dot, float, floor, fract, length, log2, max, min, mix, mod, normalize, select, sin, smoothstep, step, texture, uniform, vec2, vec3,
+  If, abs, atan, cos, cross, dFdx, dFdy, dot, float, floor, fract, length, log2, max, min, mix, mod, normalize, select, sign, sin, smoothstep, step, texture, uniform, vec2, vec3, vec4,
 } from './nodes';
 import { Vector3 } from 'three/webgpu';
 import { noiseTexture } from './noise';
 import { chance, dice } from './pick';
+import { PATCH, PIECE, type Broad } from './bulge';
 import type { Surfaces } from './materials';
+import { SIDE } from './surface-sums';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -15,13 +17,23 @@ type N = any;
 /** Metres from the eye at which the true relief of a wall is gone, and to which it is whole (near-face.ts). */
 export const REACH = 26, WHOLE = 9;
 
+/** Three numbers from 0 to 1 for a pair of whole ones, the same on every machine (bulge.ts does it too): a sine is not. */
+const chaos = (k: N): N => {
+  const p = fract(vec3(k.x, k.y, k.x).mul(vec3(0.1031, 0.103, 0.0973))).toVar();
+  p.addAssign(dot(p, p.yxz.add(33.33)));
+  return fract(p.xxy.add(p.yzz).mul(p.zyx));
+};
+
 /** Directions a wall can be read along, over half a turn. */
 const WAYS = 8;
 const GREAT = 5.3, FAR = 70; // from afar the greatest square is drawn so many times too large, or till it covers so many metres
 
-/** Where a point is and which way it looks, on the wall as it was measured, which way the mesh faces there (`g`, else `n`), and where it is and looks once
+/** Where a point is and which way it looks, on the wall as it was measured, which way the mesh faces there (`g`, else `n`; `b` with its big forms in it), and where it is and looks once
  *  the greater relief has moved it (`p2`, `n2`). */
-export interface Spot { p: N; n: N; g?: N; p2?: N; n2?: N; /** which way the moved mesh truly stands, all its relief in it and smooth from corner to corner */ s2?: N; /** steps of `p2` to the next pixels, which cannot be asked for inside a branch */ d2?: [N, N] }
+export interface Spot { p: N; n: N; g?: N; b?: N; p2?: N; n2?: N; /** which way the moved mesh truly stands, all its relief in it and smooth from corner to corner */ s2?: N; /** steps of `p2` to the next pixels, which cannot be asked for inside a branch */ d2?: [N, N];
+  /** where it was before its big forms moved it (bulge.ts), which way it faced, and the steps to the next pixels there: the broadest size is read from
+   *  there, the forms being its own. All that is finer lies on the wall as it now stands, or it would be pulled out long on their flanks */ was?: { p: N; g: N; dx: N; dy: N };
+  /** it lies on the wall and is no part of it: every size goes by how the face truly stands */ loose?: boolean }
 
 /** One way of looking at a wall: `T` runs along the picture, `B` up it. */
 interface Side { w: N; T: N; B: N; uv: N }
@@ -57,17 +69,20 @@ export class Grain {
   /** How much each size shows where a pixel covers `foot` metres: it comes in once a fair part of it can be made out, and the one
    *  drawn larger than life stays as its broad forms alone, those that are wider than what the wall itself has. */
   private shows(foot: N): N[] {
-    const [a, ...rest] = this.steps.map((s) => smoothstep(s.metres / 110, s.metres / 420, foot));
+    // (the wall's own cracks stay in till they are a pixel's breadth: without them it is clay)
+    const [a, ...rest] = this.steps.map((s, i) => (i === 1 ? smoothstep(s.metres / 28, s.metres / 160, foot) : smoothstep(s.metres / 110, s.metres / 420, foot)));
     return [a, ...rest];
   }
 
-  /** From which sides point `p` of a face that looks towards `n` is dressed: two directions along a wall and one from above, with how much of each. */
-  private sides(p: N, n: N): Side[] {
+  /** From which sides point `p` of a face that looks towards `n` is dressed: two directions along a wall and one from above, with how much of each.
+   *  With `slopes` the two along the wall lean back or over halfway where it does: from upright or level alone, grass and grit on a slope are combed out. */
+  private sides(p: N, n: N, slopes = false): Side[] {
     const rag = texture(noiseTexture(), vec2(p.x.add(p.y.mul(0.6)), p.z.sub(p.y.mul(0.8))).div(7.3)).level(1).b.sub(0.5).toVar();
-    const top = smoothstep(0.66, 0.72, abs(n.y).add(rag.mul(0.25))).toVar();
+    const top = (slopes ? smoothstep(0.9, 0.94, abs(n.y).add(rag.mul(0.1))) : smoothstep(0.66, 0.72, abs(n.y).add(rag.mul(0.25)))).toVar(), leans = slopes ? step(0.38, abs(n.y).add(rag.mul(0.25))).mul(sign(n.y)).toVar() : null;
     const f = fract(atan(n.z, n.x.add(1e-5)).div(Math.PI).add(1.5)).mul(WAYS).add(rag.mul(0.5)).toVar(), k = floor(f), t = smoothstep(0.46, 0.54, fract(f)).toVar();
     const walls = [0, 1].map((i) => {
-      const m = mod(k.add(i), WAYS).toVar(), a = m.mul(Math.PI / WAYS), q = this.along(vec3(cos(a), 0, sin(a)).toVar(), vec3(0, 1, 0));
+      const m = mod(k.add(i), WAYS).toVar(), a = m.mul(Math.PI / WAYS), T = vec3(cos(a), 0, sin(a)).toVar();
+      const B = leans ? normalize(vec3(0, 1, 0).sub(vec3(T.z.negate(), 0, T.x).mul(step(0, dot(n.xz, vec2(T.z.negate(), T.x))).mul(2).sub(1)).mul(leans))).toVar() : vec3(0, 1, 0), q = this.along(T, B);
       return { ...q, w: (i ? t : float(1).sub(t)).mul(float(1).sub(top)).toVar(), uv: vec2(dot(p, q.T).add(m.mul(17.3)), dot(p, q.B).negate()).toVar() };
     });
     const q = this.along(vec3(1, 0, 0), vec3(0, 0, -1));
@@ -83,13 +98,28 @@ export class Grain {
     return { T: T.mul(u.y).sub(B.mul(u.x)).toVar(), B: T.mul(u.x).add(B.mul(u.y)).toVar() };
   }
 
-  /** No two bays of a wall are alike: band after ragged band, each less than a square high, is laid from somewhere else in it, and half of them the other
-   *  way round (`z` is then -1). The bands of a rock in beds lie as the beds do, those of any other aslant. Both places, and how far over to the second. */
+  /** No two bays of a wall are alike: each is laid from somewhere else in the square, and half of them the other way round (`zw` are then -1). A rock in
+   *  beds has ragged bands, each less than a square high, that lie as the beds do, in pieces. Any other has patches with no order in them: bands would run along
+   *  some slant of the square sooner or later, and show the same crack every few steps. Both places, and how far over to the second. */
   private bays(uv: N, metres: number): { a: N; b: N; t: N } {
-    const wave = texture(noiseTexture(), uv.div(vec2(metres * (this.turns ? 5.2 : 9), metres * 5.2))).level(0).r.mul(this.turns ? 7 : 5);
-    const q = (this.turns ? dot(uv, vec2(0.66, 0.84)) : uv.y).div(metres * 0.83).add(wave).toVar(), i = floor(q), t = smoothstep(0.44, 0.56, fract(q)).toVar();
-    const at = (k: N) => { const h = fract(sin(k.mul(vec2(127.1, 311.7))).mul(43.7585)); return vec3(h.x, h.y, step(0.5, fract(k.mul(0.5))).mul(2).sub(1)); };
-    return { a: at(i).toVar(), b: at(i.add(1)).toVar(), t };
+    const wave = texture(noiseTexture(), uv.div(vec2(metres * (this.turns ? 5.2 : 9), metres * 5.2))).level(0);
+    if (this.turns) {
+      const q = uv.div(metres * PATCH).add(wave.rg.sub(0.5).mul(1.6)).toVar(), c = floor(q).toVar(), near = vec3(9, 0, 0).toVar(), next = vec3(9, 0, 0).toVar();
+      for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) {
+        const k = c.add(vec2(x, y)).toVar(), h = chaos(k).toVar(), d = length(k.add(h.xy.mul(0.7).add(0.15)).sub(q)).toVar();
+        If(d.lessThan(near.x), () => { next.assign(near); near.assign(vec3(d, k)); }).ElseIf(d.lessThan(next.x), () => { next.assign(vec3(d, k)); });
+      }
+      const at = (k: N) => { const h = chaos(k.add(71.5)).toVar(); return vec4(h.xy, step(0.5, fract(h.z.mul(7))).mul(2).sub(1), step(0.5, h.z).mul(2).sub(1)); };
+      return { a: at(near.yz).toVar(), b: at(next.yz).toVar(), t: float(1).sub(smoothstep(0, 0.09, next.x.sub(near.x))).mul(0.5).toVar() };
+    }
+    // a band is cut across as well, and its pieces shoved along it: the beds run on from one to the next
+    const q = uv.y.div(metres * 0.83).add(wave.r.mul(5)).toVar(), i = floor(q).toVar(), f = q.sub(i).toVar();
+    const r = (k: N) => uv.x.div(metres * PIECE).add(wave.g.mul(3)).add(k.mul(0.381966));
+    const x = r(i).toVar(), j = floor(x).toVar(), g = x.sub(j).toVar(), up = min(f, f.oneMinus()).mul(0.83).toVar(), over = min(g, g.oneMinus()).mul(PIECE).toVar();
+    const at = (k: N, l: N) => { const h = chaos(vec2(k, l)).toVar(); return vec4(h.x, fract(k.mul(0.56984)), step(0.5, h.z).mul(2).sub(1), 1); };
+    const k = i.add(step(0.5, f).mul(2).sub(1)).toVar(), beside = up.greaterThan(over).toVar();
+    const b = at(select(beside, i, k), select(beside, j.add(step(0.5, g).mul(2).sub(1)), floor(r(k)))).toVar();
+    return { a: at(i, j).toVar(), b, t: float(1).sub(smoothstep(0, 0.05, min(up, over))).mul(0.5).toVar() };
   }
 
   /** The rock at a point of the mesh. `dx`, `dy` are its steps to the next pixels, `known` the metres of the finest thing that was measured there (0 where
@@ -97,7 +127,7 @@ export class Grain {
   lay(at: Spot, dx: N, dy: N, foot: N, known: N, sun: N | null): Laid & { lit: N } {
     const tint = vec3(1).toVar(), grad = vec3(0).toVar(), open = float(1).toVar(), lit = float(1).toVar(), S = this.set;
     const show = this.shows(foot).map((q) => q.toVar()), pick = (q: Side[]) => (chance.on ? one(q) : q);
-    let p = at.p, face = at.g ?? at.n, ledge: N = float(0), stands = face;
+    let p = at.p, face = at.g ?? at.n, ledge: N = float(0), stands = at.b ?? face;
     if (at.p2) {
       // where its own relief has turned it right round, on a ledge or in a crack, it is dressed as it stands now: drawn on from the wall as it was, it would
       // be a few pixels pulled out long
@@ -106,14 +136,14 @@ export class Grain {
       stands = at.s2 ?? at.n2;
       // (in the sides of a deep pit a facet can stand far from what its corners say, and is dressed by itself: a chip shows less than a smear)
       const flat = normalize(cross(dx, dy)).toVar(), turn = dot(flat, stands).toVar();
-      stands = select(abs(turn).lessThan(0.72), flat.mul(select(turn.lessThan(0), float(-1), float(1))), stands).toVar();
+      stands = select(abs(turn).lessThan(0.85), flat.mul(select(turn.lessThan(0), float(-1), float(1))), stands).toVar();
       ledge = smoothstep(0.78, 0.6, abs(dot(stands, face))).toVar();
       grad.assign(at.n.sub(at.n2).mul(ledge));
-      face = select(ledge.greaterThan(0.5), stands, face).toVar();
     }
-    const wall = pick(this.sides(p, face)), last = this.steps.length - 1, fine = at.p2 ? pick(this.sides(p, stands)) : wall;
+    if (at.p2 || at.b) face = select(abs(dot(stands, face)).lessThan(0.69), stands, face).toVar();
+    const last = this.steps.length - 1, fine = pick(this.sides(p, stands, true)), now = at.loose ? fine : pick(this.sides(p, face)), here = [dx, dy];
     this.steps.forEach((s, i) => If(show[i].greaterThan(0.01), () => {
-      const sides = i === last ? fine : wall, n = at.n2 ?? at.n;
+      const was = i === 0 ? at.was : undefined, sides = was ? pick(this.sides(was.p, was.g)) : i === last ? fine : now, n = at.n2 ?? at.n, [dx, dy] = was ? [was.dx, was.dy] : here;
       const c = vec3(0).toVar(), g = vec3(0).toVar(), o = float(0).toVar();
       // what is coarser than this was measured, and is taken out of it again
       const level = log2(max(known.mul(2.5).div(s.metres / 1024), 1)).toVar(), much = select(level.greaterThan(8.5), float(0), float(1)).toVar();
@@ -124,7 +154,7 @@ export class Grain {
           if (i === 0) { const soft = max(show[1].mul(s.metres / 40).div(foot), 1).toVar(); gx.mulAssign(soft); gy.mulAssign(soft); }
           if (chance.on) bay.t.assign(step(dice(3), bay.t));
           const lay = (at: N, w: N) => If(w.greaterThan(0.02), () => {
-            const over = vec2(at.z, 1), to = uv.mul(over).add(at.xy).toVar(), r = S.read(s.layer, to, gx.mul(over), gy.mul(over)), slope = r.slope.mul(over).toVar(), col = r.tint.toVar(), op = r.open.toVar();
+            const over = at.zw, to = uv.mul(over).add(at.xy).toVar(), r = S.read(s.layer, to, gx.mul(over), gy.mul(over)), slope = r.slope.mul(over).toVar(), col = r.tint.toVar(), op = r.open.toVar();
             If(known.greaterThan(0), () => {
               const b = S.broad(s.layer, to, level);
               col.assign(col.div(max(b.tint, 0.05)));
@@ -140,8 +170,8 @@ export class Grain {
             const L = vec3(dot(sun, q.T), dot(sun, q.B), dot(sun, n));
             If(L.z.greaterThan(0), () => {
               const level = max(log2(max(foot.div(s.metres / 1024), 1)), 0.5);
-              const at = select(bay.t.lessThan(0.5), bay.a, bay.b).toVar(), over = vec2(at.z, 1);
-              const shade = S.shadow(s.layer, uv.mul(over).add(at.xy), vec3(L.x.mul(at.z), L.yz), level, float(s.metres));
+              const at = select(bay.t.lessThan(0.5), bay.a, bay.b).toVar(), over = at.zw;
+              const shade = S.shadow(s.layer, uv.mul(over).add(at.xy), vec3(L.xy.mul(at.zw), L.z), level, float(s.metres));
               lit.mulAssign(mix(float(1), shade, show[i].mul(smoothstep(s.metres / 260, s.metres / 420, foot))));
             });
           });
@@ -175,7 +205,7 @@ export class Grain {
         for (const q of sides) If(q.w.greaterThan(0.02), () => {
           const uv = q.uv.div(s.metres).toVar(), bay = this.bays(q.uv, s.metres);
           const one = (at: N, w: N) => If(w.greaterThan(0.02), () => {
-            const over = vec2(at.z, 1), to = uv.mul(over).add(at.xy).toVar(), z = this.set.height(s.layer, to, level).toVar();
+            const over = at.zw, to = uv.mul(over).add(at.xy).toVar(), z = this.set.height(s.layer, to, level).toVar();
             If(known.greaterThan(0), () => { z.subAssign(this.set.height(s.layer, to, max(coarse, level))); });
             h.addAssign(z.mul(w));
             if (lean) { const b = this.set.broad(s.layer, to, max(level, 3)).slope.mul(over); g.addAssign(q.T.mul(b.x).add(q.B.mul(b.y)).mul(w)); }
@@ -192,9 +222,17 @@ export class Grain {
         all.addAssign(U.mul(high(wall[1], false).sub(h)).add(W.mul(high(wall[2], false).sub(h))).div(gap).mul(by));
         p2.addAssign(n.mul(h.mul(by)));
         n2.assign(normalize(n2.sub(g.sub(n.mul(dot(g, n))).mul(by).mul(select(known.greaterThan(0), float(0.3), float(1))))));
-      } else skin.assign(high(this.sides(p2, n2), false).mul(by));
+      } else skin.assign(high(this.sides(p2, n2, true), false).mul(by));
     }));
     return { p2, n2, s2: normalize(face.sub(all)), skin };
+  }
+
+  /** Its broadest step as numbers, for the wall's own shape (bulge.ts). */
+  async broad(): Promise<Broad> {
+    await this.set.there;
+    const s = this.steps[0], side = SIDE / 8, from = this.set.relief.image.data as unknown as Uint8Array, o = s.layer * SIDE * SIDE * 4, heights = new Float32Array(side * side);
+    for (let j = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++) heights[(j >> 3) * side + (i >> 3)] += from[o + (j * SIDE + i) * 4 + 2] / (64 * 255);
+    return { heights, side, metres: s.metres, depth: s.depth, turns: this.turns, ways: WAYS, lie: this.lie };
   }
 
   /** The deepest and highest it may stand, metres. */

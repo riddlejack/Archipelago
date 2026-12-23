@@ -239,15 +239,15 @@ def wall_row(M: Mesh, a, d, L, g: Grid, bays, face, low=0, attic=0, units=0, doo
     return M.row(0, L, g.ground, g.first, g.storey, g.floors, bays, face + 4 * low + 16 * attic + 32 * units, door, dress, mask, shop, a[0], a[1], d[0], d[1])
 
 
-def _match(p, q, E):
-    """Which outline edge a block's edge lies on, or -1."""
+def _match(p, q, E, off=0.08):
+    """Which outline edge a block's edge lies on, or no further from it than `off`; or -1."""
     a, d, L = E
     mx, mz = (p[0] + q[0]) / 2, (p[1] + q[1]) / 2
     rx, rz = mx - a[:, 0], mz - a[:, 1]
     t, s = rx * d[:, 0] + rz * d[:, 1], np.abs(-rx * d[:, 1] + rz * d[:, 0])
     dx, dz = q[0] - p[0], q[1] - p[1]
     l = math.hypot(dx, dz)
-    ok = (t > -0.05) & (t < L + 0.05) & (s < 0.08) & ((dx * d[:, 0] + dz * d[:, 1]) / l > 0.97)
+    ok = (t > -0.05) & (t < L + 0.05) & (s < off) & ((dx * d[:, 0] + dz * d[:, 1]) / l > 0.97)
     return int(np.argmin(np.where(ok, s, 9e9))) if ok.any() else -1
 
 

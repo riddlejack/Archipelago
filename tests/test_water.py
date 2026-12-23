@@ -79,3 +79,17 @@ def test_stones_never_dam_a_river():
     way = water._thread(run, bar, dry, 1.0)
     assert ndimage.label(run & ~(bar & ~way))[1] == 1
     assert way[100, 21] and not way[100, 32]
+
+
+def test_a_shoreline_runs_evenly_and_a_slit_between_two_outlines_is_water():
+    i, j = np.mgrid[:80, :80]
+    wet = (i - .4 * j) < 30  # an oblique shore, in steps
+    wet[:, 20] &= i[:, 20] > 12  # a slit a cell wide, where two outlines leave a gap
+    inside, told = water._line(wet, 1.2)
+    assert (inside[:12, 20] > 0).all() and told[2:10, 20].all()
+    true = (30 - (i - .4 * j)) / np.hypot(1, .4)
+    near = told & (np.abs(true) < 1) & (j > 28) & (j < 74)
+    assert np.ptp((inside - true)[near]) < .2  # where the cells alone are off by as much as one
+    thread = np.zeros((40, 40), bool)
+    thread[19:21] = True
+    assert not water._line(thread, 1.2)[1].any()  # a brook would be lost: left as it is

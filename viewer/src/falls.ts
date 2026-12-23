@@ -18,7 +18,7 @@ type N = any;
 /** How much light a fresh fall or its spray throws back of what reaches it: nothing on Earth but snow is whiter. */
 const WHITE = 0.85;
 /** and how much more reaches it than would a wall there, from its own spray */
-const ALL = 2.1;
+const ALL = 2.25;
 /** sheets one behind another */
 const SHEETS = 2;
 /** metres out from the rock at which the light on it is asked for */
@@ -31,6 +31,9 @@ export class Falls {
   private readonly clock = uniform(0).setGroup(renderGroup);
   /** turns the grain of the cloud from frame to frame, where frames are gathered (temporal.ts) */
   readonly phase = uniform(0).setGroup(renderGroup);
+  /** 1 while the water's mirror is drawn, where the depth that can be read is the frame's own and says nothing of what stands before the spray */
+  private readonly mirrored = uniform(0).setGroup(renderGroup);
+  private cloudy: THREE.Material | null = null;
 
   constructor(private readonly sky: Sky, private readonly viewZ: (at: N) => N, private readonly weave: Weave) {}
 
@@ -59,6 +62,12 @@ export class Falls {
     return mix(all, vec3(dot(all, vec3(0.2126, 0.7152, 0.0722))).mul(vec3(1.01, 1, 0.985)), 0.7);
   }
 
+  /** Before and after the water's mirror is drawn. In it the cloud is as deep as its foot, and what stands nearer hides it. */
+  mirror(on: boolean): void {
+    this.mirrored.value = on ? 1 : 0;
+    if (this.cloudy) this.cloudy.depthTest = on;
+  }
+
   private water(): THREE.Material {
     const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }), sky = this.sky;
     const S = varying(attribute('sheet', 'vec4')) as N, down = varying(attribute('along', 'float')) as N, nor = varying(attribute('normal', 'vec3')) as N, sheet = varying(float(instanceIndex)) as N, zv = varying(float(0), 'vFallZ') as N;
@@ -76,19 +85,22 @@ export class Falls {
       const u = S.x.add(sheet.mul(5.31)).toVar(), t = S.y.toVar(), when = this.clock.sub(t).add(sheet.mul(1.13)).toVar();
       // the pattern, the same laid small for whoever stands near, and laid large: it comes over in pulses
       const a = this.weave.at(u, when, t).toVar(), b = this.weave.at(u.add(3.7), when.add(0.4), t, 0.31, 0.45).toVar(), c = this.weave.at(u.mul(0.93).add(9.1), when.add(1.7), t, 2.7).toVar();
-      // the lip lets more over in some places than in others, and always the same ones; lower down it has mixed
-      const lip = texture(noiseTexture(), vec2(S.x.div(61).add(0.13), 0.31)).level(smoothstep(0, 3, t).mul(2.5)).r.mul(0.72).add(texture(noiseTexture(), vec2(S.x.div(19), 0.77)).level(smoothstep(0, 3, t).mul(2.5)).r.mul(0.38)).toVar();
+      // the lip lets more over in some places than in others, and always the same ones: they stand as columns with dark rock between, and only far down have they mixed
+      const over = (m: number, k: number) => texture(noiseTexture(), vec2(S.x.add(t.sub(0.8).max(0).mul(b.x.sub(0.5).mul(0.35).add(c.x.sub(0.5).mul(0.8)))).div(m).add(k), 0.31 + k)).level(smoothstep(0.6, 4.2, t).mul(1.6).add(1)).r;
+      const lip = over(61, 0.13).mul(0.3).add(over(17, 0.46).mul(0.62)).add(over(6.3, 0.71).mul(0.12)).toVar();
       const ragged = texture(noiseTexture(), vec2(when.mul(0.11), t.mul(0.09).add(S.x.div(90)))).r.sub(0.5).mul(t.min(2).mul(0.30).add(0.12));
       const side = smoothstep(0, mix(float(0.16), float(0.42), t.mul(0.5).min(1)), S.w.add(ragged)).mul(smoothstep(0, 0.10, S.w)).toVar();
-      const share = smoothstep(0.44, 0.60, lip).toVar(), pulse = mix(float(1), c.x.mul(1.5).add(0.12), smoothstep(0.1, 1, t).mul(0.85));
-      const much = mix(share.mul(1.05).add(0.55), share.mul(0.45).add(0.75), smoothstep(0.3, 3.6, t)).mul(pulse).mul(side).mul(select(sheet.lessThan(0.5), float(1.0), float(0.62))).toVar();
+      const share = smoothstep(0.42, 0.58, lip).toVar(), pulse = mix(float(1), c.x.mul(1.5).add(0.22), smoothstep(0.1, 1, t).mul(mix(float(0.75), float(0.4), share)));
+      const much = mix(share.mul(2.9).add(0.22), share.mul(2.2).add(0.42), smoothstep(0.3, 3.6, t)).mul(pulse).mul(side).mul(select(sheet.lessThan(0.5), float(1.0), float(0.62))).toVar();
       // each clump is tongues, and to whoever stands near each tongue is threads and drops
       const wide = max(length(dFdx(positionWorld)), length(dFdy(positionWorld))).toVar(), close = smoothstep(0.05, 0.012, wide).toVar(), d = vec4(0.5, 0.5, 0, 0).toVar();
       If(close.greaterThan(0), () => { d.assign(this.weave.at(u.add(1.9), when.add(2.1), t, 0.12, 0.35)); });
-      const fine = mix(float(0.40), float(1.75), smoothstep(0.12, 0.80, b.x)).mul(mix(float(1), mix(float(0.45), float(1.6), smoothstep(0.12, 0.8, d.x)), close.mul(0.8))).toVar();
+      const fine = mix(float(0.58), float(1.5), smoothstep(0.12, 0.80, b.x)).mul(mix(float(1), mix(float(0.45), float(1.6), smoothstep(0.12, 0.8, d.x)), close.mul(0.8))).toVar();
       const rope = oneMinus(oneMinus(a.x).max(0.004).pow(much.mul(fine).mul(2.1))).toVar(), mist = oneMinus(oneMinus(a.y).max(0.01).pow(much.mul(0.65))).toVar();
-      const front = smoothstep(0, 0.9, this.viewZ(screenUV).sub(zv)), near = smoothstep(0.3, 2.5, zv); // it wraps whatever stands in it, and has no edge there
-      const alpha = oneMinus(oneMinus(rope).mul(oneMinus(mist))).mul(front).mul(near).mul(smoothstep(0, 0.02, down)).mul(smoothstep(1.0, 0.93, down)).toVar();
+      const front = smoothstep(0, 0.9, this.viewZ(screenUV).sub(zv)).max(this.mirrored), near = smoothstep(0.3, 2.5, zv); // it wraps whatever stands in it, and has no edge there
+      const there = front.mul(near).mul(smoothstep(0, 0.02, down)).mul(smoothstep(1.0, 0.93, down)).toVar(), thick = oneMinus(oneMinus(rope).mul(oneMinus(mist))).mul(there).toVar();
+      // rock behind a fall is wet and in its shade, whatever grows beside it
+      const wet = sheet.lessThan(0.5).select(smoothstep(0.02, 0.5, S.w).mul(0.72).mul(there), float(0)), alpha = oneMinus(oneMinus(thick).mul(oneMinus(wet))).toVar();
       If(alpha.lessThan(0.008), () => { Discard(); });
       // how the clumps stand out of the sheet, and so which way each side of them looks
       const P = positionWorld, N0 = normalize(vec3(nor.x, nor.y.abs().mul(0.3).add(0.12), nor.z)).toVar();
@@ -98,12 +110,12 @@ export class Falls {
       // (the map of shade is coarse, and takes the foot of a wall for the inside of the hill: ask well out from it)
       const sunny = sky.shade ? sky.shade.at(P.add(normalize(vec3(N0.x, 0, N0.z)).mul(OUT))) : float(1), nl = dot(n, sky.sunDir).toVar(), back = clamp(dot(N0, sky.sunDir).negate(), 0, 1);
       // light goes in and is thrown about: the lit side is soft, thin water glows from behind, and hollows between clumps are dim
-      const hollow = mix(float(0.24), float(1.08), smoothstep(0.16, 0.74, a.x.mul(0.38).add(mix(b.x, d.x, close.mul(0.35)).mul(0.40)).add(c.x.mul(0.22)).mul(share.mul(0.3).add(0.8)))).toVar();
+      const hollow = mix(mix(float(0.34), float(0.56), share), float(1.12), smoothstep(0.16, 0.74, a.x.mul(0.38).add(mix(b.x, d.x, close.mul(0.35)).mul(0.40)).add(c.x.mul(0.22)).mul(share.mul(0.3).add(0.8)))).toVar();
       const sun = sky.key.mul(sunny).mul(max(nl.mul(0.78).add(0.22), 0).add(back.mul(oneMinus(rope).mul(0.5).add(0.12)))).mul(smoothstep(-0.02, 0.06, sky.sunDir.y));
       const white = sun.div(Math.PI).add(this.round(n.y).mul(ALL)).mul(hollow).mul(WHITE).toVar();
       // whole water at the brink is dark and green, and shows the sky
       const glass = sky.clear(vec3(0.01, 1, 0)).mul(vec3(0.10, 0.17, 0.17));
-      return vec4(mix(glass, white, smoothstep(-0.10, 0.22, t.add(a.x.sub(0.5).mul(0.4)))), alpha);
+      return vec4(mix(glass, white, smoothstep(-0.10, 0.22, t.add(a.x.sub(0.5).mul(0.4)))).mul(thick.div(alpha)), alpha);
     })();
     return m;
   }
@@ -129,7 +141,11 @@ export class Falls {
     const half = (a: N, b: N) => vec3(b.z.add(a.w.mul(0.75)), a.w.mul(0.52), a.w.mul(0.72)), middle = (a: N) => vec3(0, a.w.mul(0.27), a.w.mul(0.52));
     m.vertexNode = Fn(() => {
       const a = attribute('at', 'vec4') as N, b = attribute('how', 'vec4') as N, q = (attribute('position', 'vec3') as N).mul(2).mul(half(a, b)).add(middle(a)).toVar();
-      return cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(a.x.sub(b.y.mul(q.x)).add(b.x.mul(q.z)), a.y.add(q.y), a.z.add(b.x.mul(q.x)).add(b.y.mul(q.z)), 1));
+      const place = (x: N, y: N, z: N) => vec3(a.x.sub(b.y.mul(x)).add(b.x.mul(z)), a.y.add(y), a.z.add(b.x.mul(x)).add(b.y.mul(z))), see = (p: N) => cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(p, 1)).toVar();
+      const P = place(q.x, q.y, q.z).toVar(), at = see(P), mid = see(place(float(0), a.w.mul(0.15), a.w.mul(0.4))).w;
+      // the mirror's depth slopes with the water, so each corner is asked for the depth its own ray has where the foot is
+      const flat = see(mix(cameraPosition, P, mid.div(at.w.max(0.1))));
+      return vec4(at.xy, select(this.mirrored.greaterThan(0.5).and(mid.greaterThan(0.1)).and(at.w.greaterThan(0.1)), flat.z.div(flat.w.max(0.1)).mul(at.w), at.z), at.w);
     })();
     const STEPS = 14;
     m.colorNode = Fn(() => {
@@ -138,7 +154,7 @@ export class Falls {
       const ray = looking().toVar(), o = local(cameraPosition.sub(a.xyz)).toVar(), r = local(ray).toVar();
       // in and out of the box, and no further than what stands there
       const inv = vec3(1).div(select(r.abs().lessThan(1e-5), vec3(1e-5), r)).toVar(), t0 = C.sub(E).sub(o).mul(inv).toVar(), t1 = C.add(E).sub(o).mul(inv).toVar(), lo = min(t0, t1), hi = max(t0, t1);
-      const z = this.viewZ(screenUV).toVar(), ahead = cameraViewMatrix.mul(vec4(ray, 0)).z.negate().toVar();
+      const z = this.viewZ(screenUV).add(this.mirrored.mul(1e6)).toVar(), ahead = cameraViewMatrix.mul(vec4(ray, 0)).z.negate().toVar();
       const from = max(max(lo.x, lo.y), max(lo.z, 0)).toVar(), till = min(min(hi.x, hi.y), min(hi.z, z.div(ahead))).toVar();
       If(till.lessThanEqual(from), () => { Discard(); });
       const step = till.sub(from).div(STEPS).toVar(), j = fract(interleavedGradientNoise(screenCoordinate.xy).add(this.phase)).toVar();
@@ -176,6 +192,7 @@ export class Falls {
       col.addAssign(day.mul(bow).mul(0.20).mul(glow.x));
       return vec4(col.div(alpha), alpha);
     })();
+    this.cloudy = m;
     const mesh = new THREE.Mesh(g, m);
     mesh.frustumCulled = false;
     mesh.renderOrder = 7;

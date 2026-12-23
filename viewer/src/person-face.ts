@@ -84,7 +84,12 @@ export function headAt(kit: Kit, clock: N, level: 0 | 1 | 2, from: N, kind: N, l
     line.assign(uv.x); beard.assign(uv.y); // where on the ball it is, whichever way it looks
     uv.subAssign(g.mul(vec2(0.16, 0.05)));
   });
-  return { p, n, at, sky: byte(a.y, 16), uv, crease: byte(a.w, 24).sub(0.5).mul(0.12), extra: vec4(line, beard, tag, kind) };
+  // with few points left, the inside of a nostril or a mouth would spread its shade and its slant over half the face
+  if (level) If(kind.lessThan(0.5), () => {
+    const inner = smoothstep(0.050, 0.028, at.x.abs()).mul(smoothstep(1.525, 1.545, at.y)).mul(smoothstep(1.650, 1.625, at.y)).mul(smoothstep(0.045, 0.065, at.z)).toVar();
+    n.assign(normalize(mix(n, normalize(vec3(at.x.mul(13), at.y.sub(1.605).mul(5), 1)), inner.mul(0.85))));
+  });
+  return { p, n, at, sky: level ? byte(a.y, 16).max(0.68) : byte(a.y, 16), uv, crease: byte(a.w, 24).sub(0.5).mul(0.12), extra: vec4(line, beard, tag, kind) };
 }
 
 // ------------------------------------------------------------------------------------------------ in the fragment shader
@@ -156,7 +161,7 @@ export function paintHead(B: Bare): void {
     const cr = B.crease.toVar(), thick = smoothstep(-0.004, 0.013, cr.add(fine.sub(0.5).mul(0.020))), wisp = near ? smoothstep(0.60, 0.72, fine).mul(smoothstep(-0.013, 0.002, cr)).mul(0.45) : float(0);
     const roots = max(thick.mul(grain), wisp).mul(shade).mul(select(abs(shade.sub(0.45)).lessThan(0.01), smoothstep(1.722, 1.695, fy).mul(1.7), 1)).toVar();
     c.assign(mix(c, mix(hair.mul(0.75), c.mul(hair).mul(1.6), 0.25), roots)); kinds.x.mulAssign(oneMinus(roots.mul(0.7))); rough.assign(mix(rough, float(0.75), roots));
-    if (level < 2) {
+    if (near) {
       // the edge of the lids: lashes root along the upper one, the lower is pink and wet; and the dark where the lips meet
       const rim = smoothstep(0.30, 0.95, line), upper = smoothstep(1.6290, 1.6335, fy), eyes = smoothstep(1.600, 1.608, fy);
       c.mulAssign(mix(vec3(1), mix(mix(vec3(0.80, 0.55, 0.52), vec3(0.62, 0.52, 0.50), dark), mix(vec3(0.26, 0.20, 0.19), vec3(0.13, 0.10, 0.10), female.mul(oneMinus(few))), upper), rim.mul(eyes).mul(mix(float(0.55), float(1), upper))));
@@ -164,7 +169,7 @@ export function paintHead(B: Bare): void {
       c.mulAssign(mix(vec3(1), vec3(0.66, 0.50, 0.48), at(0.0245, 1.5625, 0.0075, 0.0055)));
       rough.assign(mix(rough, float(0.30), smoothstep(0.55, 0.9, line).mul(eyes).mul(oneMinus(upper))));
     }
-    If(tag.greaterThan(0.5), () => { c.assign(select(tag.greaterThan(1.5), flesh.mul(vec3(0.75, 0.5, 0.45)), mix(mix(vec3(0.045, 0.012, 0.011), vec3(0.20, 0.065, 0.058), smoothstep(1.560, 1.550, fy)), flesh.mul(vec3(0.42, 0.24, 0.23)), smoothstep(0.011, 0.019, fx)))); kinds.x.assign(0); rough.assign(1); });
+    if (near) If(tag.greaterThan(0.5), () => { c.assign(select(tag.greaterThan(1.5), flesh.mul(vec3(0.75, 0.5, 0.45)), mix(mix(vec3(0.045, 0.012, 0.011), vec3(0.20, 0.065, 0.058), smoothstep(1.560, 1.550, fy)), flesh.mul(vec3(0.42, 0.24, 0.23)), smoothstep(0.011, 0.019, fx)))); kinds.x.assign(0); rough.assign(1); });
     if (near) {
       // pores, seen only from close to
       const fineness = smoothstep(0.0016, 0.0005, w), round = q.x.atan(q.z.add(0.012)).mul(0.085).toVar(), po = noise(vec2(round, fy).mul(21)).toVar(), po2 = noise(vec2(round, fy).mul(74)).toVar();
@@ -208,7 +213,12 @@ export function paintHead(B: Bare): void {
 export function paintHair(B: Bare): void {
   const { l, unpack, c, uv, kit, near, rough, slope, q, seed, kinds, crease } = B, hair = unpack(l(2).y).toVar();
   c.assign(hair); rough.assign(select(l(8).y.greaterThan(0.5), 0.96, 0.82)); kinds.y.assign(1);
-  if (!near) { c.mulAssign(0.65); return; } // the shade between the hairs
+  if (!near) {
+    // the shade between the hairs, and from a few metres off the hairs themselves, in strands that lie the way the shell runs
+    c.mulAssign(0.65);
+    if (B.level === 1) { const s = noise(vec2(uv.x.mul(38), uv.y.mul(0.8).add(seed))).b, t = noise(vec2(uv.x.mul(11), uv.y.mul(0.6).add(seed))).r; c.mulAssign(s.sub(0.5).mul(1.7).add(1).max(0.2).mul(t.sub(0.5).mul(1.2).add(1))); kinds.y.assign(s.mul(1.3)); }
+    return;
+  }
   If(crease.greaterThan(1.9), () => {
     // a lock: each hair its own shade, dark at the root and between the locks, lighter toward the ends
     const m = texture(kit.marks, uv).g, t = crease.sub(2).div(0.9), s = noise(vec2(uv.x.mul(21).add(t.mul(7)), uv.y.mul(1.3))).b, along = fract(uv.y.mul(2)).toVar(), grey = dot(hair, vec3(0.3, 0.6, 0.1));

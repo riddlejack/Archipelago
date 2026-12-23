@@ -455,3 +455,11 @@ def test_the_far_sheet_goes_to_where_the_peaks_are():
     assert abs(bare.cx - usual.cx) < 300 and abs(bare.cz - usual.cz) < 300
     behind = relief.ahead(4096, 90, peak, 32768)  # nobody looks there
     assert behind.cx > 0
+
+
+def test_pale_rock_on_a_warm_day_is_not_snow():
+    up = np.array([2100., 4800.])
+    at = lambda **h: build._thawed(SimpleNamespace(data=dict(weather=h), origin_elevation=2100.), up).tolist()
+    assert at(temperature_2m=20., snow_depth=0.) == [True, False]
+    assert at(temperature_2m=20., snow_depth=.3) == [False, False]
+    assert at() == [False, False]

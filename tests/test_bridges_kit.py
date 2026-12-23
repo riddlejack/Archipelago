@@ -1,8 +1,10 @@
 """What bridges are put together from: members and solids, packed for the page and taken apart again for exports."""
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
-from photocopy import greats, kit, spans
+from photocopy import bridges, greats, kit, spans
 from photocopy.bridges import FAMOUS, Bridge
 from photocopy.buildings import ACCENT, BLANK, TRIM
 from photocopy.facades import FAMILIES
@@ -83,6 +85,36 @@ def test_known_decks_lie_the_right_way_round():
     east = [q for q in b.strips if (b.at(500, (q[0] + q[1]) / 2) - b.at(500))[0] > 0]
     assert any(q[3] == "foot" for q in east)
     assert [q[0] for q in b.strips] == sorted(q[0] for q in b.strips)
+
+
+def test_people_walk_over_the_cars_on_brooklyns_boards():
+    f = facts("brooklyn bridge")
+    b = bridge(L=f["main"] + 2 * f["side"] + 60, **f)
+    w = SimpleNamespace(data={"bridges": [b]})
+    cars, boards, *towers = bridges.pack(w)
+    assert cars["road"] and "walk" not in cars and len(towers) == 2 and all(d["walk"] and d["road"] is None for d in [boards, *towers])
+    p, q = (np.reshape(d["p"], (-1, 4)) for d in (cars, boards))
+    assert np.allclose(q[:, 1] - p[:, 1], f["prom"], atol=.011) and q[:, 3].max() < 3 < p[:, 3].min()
+    for d in towers:
+        r = np.reshape(d["p"], (-1, 4))
+        s = (r[:, 0] * .6 + r[:, 2] * .8)
+        assert np.allclose(r[:, 1], 70 + f["prom"], atol=.02) and 0 < s.min() and s.max() < b.length
+        assert np.abs(r[:, 0] * -.8 + r[:, 2] * .6).max() < .02 and r[0, 3] > 5
+
+
+def test_one_can_walk_round_the_towers_of_tower_bridge():
+    b = bridge(L=320.0, half=9.2, build="tower bridge", piers=[205.0, 122.0])
+    _, *lids = bridges.pack(SimpleNamespace(data={"bridges": [b]}))
+    for d, at in zip(lids, (122, 205), strict=True):
+        r = np.reshape(d["p"], (-1, 4))
+        assert d["walk"] and np.allclose(r[1, [0, 2]], b.at(at), atol=.01) and (r[:, 1] < 70 - .3).all() and r[0, 3] == pytest.approx(20.2)
+
+
+def test_the_golden_gate_is_walked_on_the_bays_side():
+    b = bridge(**facts("golden gate bridge"))
+    greats.layout(b)
+    d, = bridges.pack(SimpleNamespace(data={"bridges": [b]}))
+    assert 2.5 < d["foot"][1] - d["foot"][0] < 4 and (b.at(500, sum(d["foot"]) / 2) - b.at(500))[0] > 0
 
 
 def test_a_lookout_is_level_and_hangs_from_the_rock():
@@ -167,5 +199,59 @@ def test_tower_bridges_arch_is_as_wide_all_the_way_round():
     P, at = np.array(M.P), greats.Place(b, 80)
     v, h = (P - at(0, 0, 0)) @ np.array([at.n[0], 0, at.n[1]]), P[:, 1] - at.y
     out = np.hypot(v, h - 2)[h > 2.2]
-    for edge in (6.6 + .95, 6.6 + 1.14, 6.6 + 1.30):  # hollow and hood keep their distance from the opening
+    for edge in (6.6 + 1.10, 6.6 + 1.24, 6.6 + 1.32):  # the hood's edges keep their distance from the opening
         assert (np.abs(out - edge) < .02).sum() > 100
+
+
+def test_tower_bridges_windows_lie_open():
+    """The glass of a tower's great windows lies back in its walls, and nothing but its own mullions stands before it."""
+    from photocopy.buildings import GLASS
+    b = bridge(L=244.0, half=9.0, **facts("tower bridge"))
+    M = kit.Kit(kit.skins(FAMILIES["church"]))
+    greats._london_tower(M, b, 80.0, 9.0)
+    P, I = np.array(M.P), np.array(M.T)
+    K, T, at = np.array(M.K)[I[:, 0]], P[I], greats.Place(b, 80.0)
+    side = np.array([[at.d[0], 0, at.d[1]], [0, 1, 0], [at.n[0], 0, at.n[1]]])
+    T = (T - at(0, 0, 0)) @ side.T
+    N = np.array(M.N)[I[:, 0]] @ side.T
+    seen = 0
+    for axis, other in ((0, 2), (2, 0)):
+        for f in (1, -1):
+            flat = (np.ptp(T[:, :, axis], axis=1) < .01) & (N[:, axis] * f > .5)
+            glass, wall = T[flat & (K == GLASS)], T[flat & (K == BLANK)]
+            for t in glass[(glass[:, :, axis].mean(1) * f > 3) & (glass[:, :, 1].min(1) > 8) & (glass[:, :, 1].max(1) < 47)]:  # (what is higher stands behind the gables)
+                c = t.mean(0)
+                q = wall[(wall[:, :, axis].mean(1) * f > c[axis] * f)][:, :, [other, 1]] - c[[other, 1]]
+                x = [q[:, i, 0] * q[:, (i + 1) % 3, 1] - q[:, i, 1] * q[:, (i + 1) % 3, 0] for i in range(3)]
+                assert not (np.all(np.array(x) > 1e-9, 0) | np.all(np.array(x) < -1e-9, 0)).any(), (axis, f, c)
+                seen += 1
+    assert seen > 40
+
+
+def test_brooklyns_collars_hold_ropes():
+    """Every iron collar in the boards round a tower has a rope through it."""
+    b = bridge(**facts("brooklyn bridge"))
+    M, floor = built(b), 70 + b.more["prom"]
+    ropes = np.array([[*q[:3], *q[4:7]] for q in M.members if q[8] == kit.ROPE], float)
+    small = np.array([np.mean([q[:3], q[4:7]], 0) for q in M.members if q[8] == kit.ROD and abs(q[3] - .15) < 1e-6 and np.hypot(*np.subtract(q[:3], q[4:7])[[0, 2]]) < .2 and abs(q[1] - floor) < .5], float)
+    assert len(small) > 8
+    d = ropes[:, 3:] - ropes[:, :3]
+    for c in small:
+        u = np.clip(((c - ropes[:, :3]) * d).sum(1) / (d * d).sum(1), 0, 1)
+        assert np.linalg.norm(ropes[:, :3] + d * u[:, None] - c, axis=1).min() < .03
+
+
+def test_boards_lie_with_the_slope_of_the_deck():
+    """Where a deck climbs, the tops of the boards make one surface and no stair."""
+    b = bridge(**facts("brooklyn bridge"))
+    b.y = 70 + b.s * .03
+    m = [q for q in built(b).members if q[8] == kit.PLANK]
+    only = kit.Kit({})
+    only.members = m
+    P, _, _ = kit.solid(kit.pack(only), .05)
+    P = P.reshape(-1, 8, 3)
+    s = P[..., 0] * .6 + P[..., 2] * .8
+    over = P[..., 1] - b.deck(s.ravel()).reshape(s.shape)  # how high each corner is over the deck
+    assert len(P) > 5000
+    assert np.abs(np.sort(over, 1)[:, 4:] - np.sort(over, 1)[:, 7:]).max() < 1e-3  # four corners of each on it, from edge to edge
+    assert np.ptp(over.max(1)) < 5e-3

@@ -82,7 +82,10 @@ The program guesses what no map says, from what is usual round there, and it kee
     [{"fact": "house.wall_colour", "value": {"white": 0.6, "yellow": 0.3, "pink": 0.1}, "why": "seven of ten fronts"},
      {"road": "Rua das Flores", "surface": "stones", "width": 5},
      {"house": "41.14313,-8.61260", "floor": 3.6, "wall": "#c9d2cf", "hoods": "frame"},
-     {"plant": "Platanus × hispanica", "at": "41.1433,-8.6128", "height": 16}]
+     {"plant": "Platanus × hispanica", "at": "41.1433,-8.6128", "height": 16},
+     {"gathering": "the cup final on the big screen", "at": "41.1486,-8.6109", "toward": "41.1490,-8.6107", "from": "19:30", "to": "22:15", "people": 8000, "why": "the city's paper of that day"}]
+
+People are guessed from the season, the weekday, the weather and the hour. What nobody can guess is what else went on: search the web for the place and the date (a match, a Mass, a concert, a market, a protest) and write it down as a `gathering`; the square fills up for those hours. A few great ones, such as the Pope's Wednesday audience, are known already (photocopy/gatherings.py).
 
 Then run the same `make` again: the downloads are kept, and the touches are laid over the new build. Correct a fact before single houses, since everything of its kind follows. Say only what you saw in a photo or know from a source, and put that under `why`. Two rounds are usually enough; stop when the list no longer names anything you can see is wrong. If a guess is wrong the same way in many places, the table behind it is wrong: fix that.
 

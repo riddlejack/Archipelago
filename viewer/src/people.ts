@@ -2,12 +2,14 @@
 // are three textures made when the world opens; a crowd at one distance is one draw.
 import * as THREE from 'three/webgpu';
 import { renderGroup, uniform } from './nodes';
-import { ARMS, BONES, FRAMES, IDLES, IDLE_FRAMES, IDLE_SECONDS, TALL, bakePoses, cycleOf, type ArmStyle, type Doable, type IdleStyle } from './person-gait';
+import { ARMS, BONES, FRAMES, IDLES, IDLE_FRAMES, IDLE_SECONDS, TALL, cycleOf, layPoses, type ArmStyle, type Doable, type IdleStyle } from './person-gait';
 import { HANDS, NAMES, Set as Kind, Shapes } from './person-body';
 import type { Kit } from './person-kit';
 import { LOOK_TEXELS, anyplace, person, type Person, type Place, type Wish } from './person-dress';
 import { contactMaterial, personMaterial } from './person-look';
 import type { Cover, SpotDoc, Style } from './folk';
+import { aside, later } from './aside';
+import { PHONES } from './person-past';
 import type { Sky } from './sky';
 import { FOR_FIRST, FOR_SECOND, MOVE_THIRD, SunMaps } from './sun-maps';
 
@@ -45,10 +47,12 @@ export interface PersonAt {
 }
 
 /** Levels: how far each reaches (m, at a 50 degree view) and how many of it are drawn at most. */
-const REACH = [18, 70, 250], CAP = [48, 420, 900], SHADOW = 45, MOST = 2048;
+const REACH = [18, 70, 250], CAP = [36, 640, 900], SECOND = 84, SHADOW = 45, MOST = 2048;
 
 interface Level { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; a: Float32Array; b: Float32Array; c: Float32Array; at: THREE.InstancedBufferAttribute[]; n: number; cast: number }
-interface Known { who: Person; row: number; arm: ArmStyle; idle: IdleStyle; walk: number; key: string }
+interface Known { who: Person; row: number; arm: ArmStyle; idle: IdleStyle; walk: number; key: string; stays?: boolean }
+/** More people in their far shape than the street has, written by whoever asked for them (throng.ts). */
+export interface Crowd { a: Float32Array; b: Float32Array; c: Float32Array; draw(n: number): void }
 /** Where in a row (person-dress.ts) the numbers of shapes stand, and which set each is from. */
 const SHAPES: [at: number, set: Kind][] = [[0, Kind.TOP], [2, Kind.HAIR], [3, Kind.HAT], [4, Kind.SHOE], [5, Kind.PROP], [36, Kind.BOTTOM], [37, Kind.DRAPE]];
 /** what is done with hands laid flat, on something or against one another */
@@ -62,16 +66,31 @@ const smooth = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
+let laid: Promise<Float32Array> | null = null;
+/** The poses are the same in every world: ask for them as soon as it is known that somebody lives in this one. */
+export function posesAhead(): void { laid ??= aside('bakePoses', undefined); }
+
+/** Every pose there is, worked out aside, as a picture and as its numbers. */
+function posed(): { texture: THREE.DataTexture; data: Float32Array } {
+  const { rows } = layPoses(), data = new Float32Array(rows * BONES * 8), texture = new THREE.DataTexture(data, BONES * 2, rows, THREE.RGBAFormat, THREE.FloatType);
+  posesAhead();
+  later(laid!.then((d) => { data.set(d); texture.needsUpdate = true; }));
+  laid = null;
+  return { texture, data };
+}
+
 export class People {
   readonly group = new THREE.Group();
   private list: PersonAt[] = [];
-  private readonly poses = bakePoses();
+  private readonly poses = { ...layPoses(), ...posed() };
   private readonly looks = new Float32Array(MOST * LOOK_TEXELS * 4);
   private readonly looksTex: THREE.DataTexture;
   private readonly known = new Map<string, Known>();
   private readonly rows: (Known | undefined)[] = [];
   private last = 0;
   private readonly levels: Level[];
+  /** where more stand close by than can all be drawn at their best: the next ones */
+  private readonly second: Level;
   private readonly shades: Level[];
   private readonly maps: SunMaps | null;
   private readonly contact: THREE.InstancedBufferGeometry;
@@ -93,8 +112,8 @@ export class People {
     this.looksTex = new THREE.DataTexture(this.looks, LOOK_TEXELS, MOST, THREE.RGBAFormat, THREE.FloatType);
     this.looksTex.needsUpdate = true;
     const shapes = (this.shapes = new Shapes(kit, this.wanted(spots))), T = { kit, shapes: shapes.texture, poses: this.poses.texture, looks: this.looksTex, clock: this.clock };
-    this.levels = shapes.levels.map((base, i) => {
-      const cap = CAP[i] + (i === 1 ? CAP[0] + 200 : 0), geo = new THREE.InstancedBufferGeometry();
+    const make = (base: THREE.BufferGeometry, cap: number, material: THREE.Material, name: string, casts: boolean): Level => {
+      const geo = new THREE.InstancedBufferGeometry();
       geo.index = base.index;
       for (const k of ['position', 'at']) geo.setAttribute(k, base.getAttribute(k));
       const at = ['pa', 'pb', 'pc'].map((k) => {
@@ -103,20 +122,21 @@ export class People {
         return q;
       });
       geo.instanceCount = 0;
-      const mesh = new THREE.Mesh(geo, personMaterial(T, i as 0));
-      mesh.name = ['people near', 'people', 'people far'][i];
+      const mesh = new THREE.Mesh(geo, material);
+      mesh.name = name;
       mesh.frustumCulled = false;
       mesh.receiveShadow = true;
-      mesh.castShadow = i > 1;
-      const L: Level = { mesh, geo, a: at[0].array as Float32Array, b: at[1].array as Float32Array, c: at[2].array as Float32Array, at, n: 0, cast: 0 };
+      mesh.castShadow = casts;
       this.group.add(mesh);
-      return L;
-    });
+      return { mesh, geo, a: at[0].array as Float32Array, b: at[1].array as Float32Array, c: at[2].array as Float32Array, at, n: 0, cast: 0 };
+    };
+    this.levels = shapes.levels.map((base, i) => make(base, CAP[i] + (i === 1 ? CAP[0] + SECOND + 200 : 0), personMaterial(T, i as 0), ['people near', 'people', 'people far'][i], i > 1));
+    this.second = make(shapes.close, SECOND, this.levels[0].mesh.material as THREE.Material, 'people close by', false);
     // the shadows of the near and the middle ones, and of those just out of view: the middle shape, once for each of the sun's maps they fall into (sun-maps.ts)
     const maps = _sky?.sun.shadow as unknown;
     this.maps = maps instanceof SunMaps ? maps : null;
     this.shades = [[FOR_FIRST, ...(this.maps ? [] : [MOVE_THIRD])], [FOR_SECOND], [MOVE_THIRD]].map((on, i) => {
-      const from = this.levels[1], geo = new THREE.InstancedBufferGeometry(), cap = CAP[0] + CAP[1] + 200;
+      const from = this.levels[1], geo = new THREE.InstancedBufferGeometry(), cap = CAP[0] + SECOND + CAP[1] + 200;
       geo.index = from.geo.index;
       for (const k of ['position', 'at']) geo.setAttribute(k, from.geo.getAttribute(k));
       const at = ['pa', 'pb', 'pc'].map((k) => {
@@ -183,6 +203,7 @@ export class People {
     const who = person(p.seed, this.place, p);
     // what hangs from a hand would be waved about with it
     if (p.free || (p.free === false && (who.prop === 'handbag' || who.prop === 'shopping' || who.prop === 'umbrella'))) { who.prop = 'none'; who.row[5] = who.row[61] = 0; }
+    while (this.rows[this.last % MOST]?.stays) this.last++;
     const row = this.last++ % MOST, gone = this.rows[row], r = who.r, r2 = (r * 17.31) % 1, cold = this.place.air.feels < 12, umbrella = who.prop === 'umbrella';
     // the longest known makes room
     if (gone) this.known.delete(gone.key);
@@ -194,15 +215,21 @@ export class People {
     const caped = /blanket|poncho|agbada|shawl/.test(who.wears.drape), pockets = !caped && !/Legs|Sari|Sarong|Wrap|Lungi|Chima|Skirt|Corte|Kit|Brief|Trunks/.test(who.wears.bottom);
     const arm: ArmStyle = umbrella ? 'strap' : p.free ? 'swing' : carries ? 'bag' : who.prop === 'tote' ? 'strap' : strap && r < 0.35 ? 'strap' : who.child || caped ? 'swing' : pockets && r < (cold ? 0.34 : 0.10) ? 'pockets' : pockets && r < (cold ? 0.44 : 0.20) ? 'pocket' : r > 0.86 && !p.nth ? 'phone' : 'swing'; // of those out together, only the first looks at a phone
     const ways: IdleStyle[] = umbrella ? ['strap'] : p.free ? ['left', 'right', 'hip', 'behind'] : carries ? ['bag'] : strap && r < 0.6 ? ['strap', 'phone'] : who.child ? ['left', 'right', 'left', 'right', 'behind', 'talk'] : ['left', 'right', 'pockets', 'phone', 'phone', 'crossed', 'clasped', 'talk', 'hip', 'behind', 'pockets'].filter((w) => (pockets || w !== 'pockets') && (!caped || !/hip|behind|crossed/.test(w)) && (who.wears.drape !== 'agbada' || /left|right/.test(w))) as IdleStyle[];
-    const wish = p.look as IdleStyle, idle = IDLES.includes(wish) ? wish : ways[Math.floor(r2 * ways.length)];
-    this.known.set(key, (k = { who, row, arm: ARMS.includes(wish as ArmStyle) ? (wish as ArmStyle) : arm, idle, walk: who.old ? 0 : -1, key }));
+    const wish = p.look as IdleStyle, idle = this.then(IDLES.includes(wish) ? wish : ways[Math.floor(r2 * ways.length)]) as IdleStyle;
+    this.known.set(key, (k = { who, row, arm: this.then(ARMS.includes(wish as ArmStyle) ? (wish as ArmStyle) : arm) as ArmStyle, idle, walk: who.old ? 0 : -1, key }));
     this.rows[row] = k;
     if (p.same) (p as Marked)[FOUND] = k;
     return k;
   }
 
+  /** Before there were telephones to look at, or to take pictures with, hands did something else. */
+  private then(a: string): string {
+    return (this.place.year ?? 9999) >= PHONES ? a : a === 'photo' ? 'hip' : a === 'phone' ? 'crossed' : a;
+  }
+
   /** Nobody in a skirt to the knee sits on the ground with knees up or apart: they kneel. */
   private acts(a: Doable, k: Known): Doable {
+    a = this.then(a) as Doable;
     return (a === 'kneesUp' || a.startsWith('tailor')) && (/Pollera|Knee|Pencil|Pleated/.test(k.who.wears.bottom) || /fDress|fShift|cDress/.test(k.who.wears.top)) ? 'kneel' : a;
   }
 
@@ -259,7 +286,7 @@ export class People {
   scale(p: PersonAt): number { return (p.height ?? this.know(p).who.height) / TALL; }
 
   /** Writes one person into a level's row. */
-  private put(L: Level, i: number, p: PersonAt, time: number, shade = false): void {
+  private put(L: Pick<Level, 'a' | 'b' | 'c'>, i: number, p: PersonAt, time: number, shade = false): void {
     const k = this.know(p), s = (p.height ?? k.who.height) / TALL, o = i * 4, sex = k.who.female || k.who.child ? HANDS.length : 0, at = this.frame(p, k, s, time);
     L.a[o] = p.x; L.a[o + 1] = p.y; L.a[o + 2] = p.z; L.a[o + 3] = p.yaw;
     L.b[o] = at[0]; L.b[o + 1] = at[1]; L.b[o + 2] = at[2]; L.b[o + 3] = s;
@@ -277,6 +304,29 @@ export class People {
     L.c[o] = k.row; L.c[o + 1] = sex + left + (sex + right) * 32 + (talks ? 1024 : 0) + (shade ? 2048 : 0); L.c[o + 2] = at[3]; L.c[o + 3] = at[4];
   }
 
+  /** Somebody who is to keep their row for good; which one it is. */
+  keep(p: PersonAt): number { const k = this.know(p); k.stays = true; return k.row; }
+  /** What the shaders read the clothes and skin of a row from. */
+  get faces(): THREE.DataTexture { return this.looksTex; }
+  /** Room for so many more, drawn as those far off are. */
+  crowd(most: number): Crowd {
+    const from = this.levels[2], geo = new THREE.InstancedBufferGeometry();
+    geo.index = from.geo.index;
+    for (const k of ['position', 'at']) geo.setAttribute(k, from.geo.getAttribute(k));
+    const at = ['pa', 'pb', 'pc'].map((k) => { const q = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute; geo.setAttribute(k, q); return q; });
+    geo.instanceCount = 0;
+    const mesh = new THREE.Mesh(geo, from.mesh.material);
+    mesh.name = 'a crowd'; mesh.frustumCulled = mesh.visible = false; mesh.receiveShadow = mesh.castShadow = true;
+    this.group.add(mesh);
+    return { a: at[0].array as Float32Array, b: at[1].array as Float32Array, c: at[2].array as Float32Array, draw(n) {
+      geo.instanceCount = n;
+      mesh.visible = n > 0;
+      if (n) for (const q of at) { q.clearUpdateRanges(); q.addUpdateRange(0, n * 4); q.needsUpdate = true; }
+    } };
+  }
+  /** Writes one of a crowd. */
+  write(a: Float32Array, b: Float32Array, c: Float32Array, i: number, p: PersonAt, time: number): void { this.put({ a, b, c }, i, p, time); }
+
   private readonly close: number[] = [];
   update(camera: THREE.PerspectiveCamera, time: number): void {
     this.clock.value = time;
@@ -284,8 +334,8 @@ export class People {
     const e = camera.position, zoom = Math.tan((25 * Math.PI) / 180) / Math.tan((camera.fov * Math.PI) / 360);
     camera.updateMatrixWorld();
     this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
-    const [near, mid, far] = this.levels, later: PersonAt[] = [];
-    near.n = mid.n = far.n = 0;
+    const [near, mid, far] = this.levels, next = this.second, later: PersonAt[] = [];
+    near.n = next.n = mid.n = far.n = 0;
     for (const s of this.shades) s.n = 0;
     const shade = (p: PersonAt, inside: boolean): void => {
       const on = this.maps ? this.maps.stands(p.x, p.y, p.z, 2) : 1;
@@ -294,18 +344,19 @@ export class People {
     // of more than can be drawn at their best, the nearest are
     const close = this.close;
     close.length = 0;
-    for (const p of this.list) { const d = Math.hypot(p.x - e.x, p.y + 0.9 - e.y, p.z - e.z); if (d < REACH[0] * zoom) close.push(d); }
-    const best = close.length > CAP[0] ? close.sort((a, b) => a - b)[CAP[0]] : Infinity;
+    for (const p of this.list) { const d = Math.hypot(p.x - e.x, p.y + 0.9 - e.y, p.z - e.z); this.ball.center.set(p.x, p.y + 0.9, p.z); if (d < REACH[0] * zoom && this.frustum.intersectsSphere(this.ball)) close.push(d); }
+    close.sort((a, b) => a - b);
+    const best = close[CAP[0]] ?? Infinity;
     for (const p of this.list) {
       const d = Math.hypot(p.x - e.x, p.y + 0.9 - e.y, p.z - e.z);
       if (d > REACH[2] * zoom) continue;
       this.ball.center.set(p.x, p.y + 0.9, p.z);
-      const seen = this.frustum.intersectsSphere(this.ball), level = !seen ? -1 : d < REACH[0] * zoom && d < best && near.n < CAP[0] ? 0 : d < REACH[1] * zoom && mid.n < CAP[1] ? 1 : 2;
+      const seen = this.frustum.intersectsSphere(this.ball), by = d < REACH[0] * zoom, level = !seen ? -1 : by && d < best && near.n < CAP[0] ? 0 : by && d < (close[CAP[0] + SECOND] ?? Infinity) && next.n < SECOND ? 0.5 : d < REACH[1] * zoom && mid.n < CAP[1] ? 1 : 2;
       if (level === 2) { if (far.n < CAP[2]) this.put(far, far.n++, p, time); }
       else if (level === 1) { this.put(mid, mid.n++, p, time); shade(p, false); }
       else {
-        if (level === 0) this.put(near, near.n++, p, time);
-        if (level === 0 || d < SHADOW) { later.push(p); shade(p, true); }
+        if (level === 0) this.put(near, near.n++, p, time); else if (level > 0) this.put(next, next.n++, p, time);
+        if (level >= 0 || d < SHADOW) { later.push(p); shade(p, true); }
       }
     }
     // after the middle ones, for the dark under their shoes: the near, then those just out of view
@@ -326,7 +377,7 @@ export class People {
       this.lean.clearUpdateRanges(); this.lean.addUpdateRange(0, mid.cast * 2); this.lean.needsUpdate = true;
     }
     for (const s of this.shades) s.cast = s.n;
-    for (const L of [...this.levels, ...this.shades]) {
+    for (const L of [...this.levels, this.second, ...this.shades]) {
       const n = Math.max(L.n, L.cast);
       L.geo.instanceCount = L.n;
       L.mesh.visible = n > 0;
