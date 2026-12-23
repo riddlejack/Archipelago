@@ -184,7 +184,7 @@ def test_a_gate_the_network_bends_stands_up_straight():
     bent = np.where(m, true * (1 + .12 * np.sin(5 * y)), 0).astype(np.float32)
     lab, n = ndimage.label(m)
     q = bent.copy()
-    assert U._upright(q, lab, ndimage.find_objects(lab), np.bincount(lab.ravel()), c) == 1
+    assert U._upright(q, lab, ndimage.find_objects(lab), np.bincount(lab.ravel()), c)[0] == 1
     off = lambda v: np.abs(v[m] / true[m] - 1)
     assert off(q).max() < .1 < off(bent).max()  # its foot on the ground sets the rest right
     for post in (slice(200, 216), slice(600, 616)):  # and each post as far off at its top as at its foot
@@ -224,4 +224,4 @@ def test_a_gate_with_one_rail_out_of_the_picture_is_still_whole():
     q[120:128, 220:] = 1 / 9  # a rail that runs on past the right edge
     q[150:, 130:134] = q[150:156, 110:150] = 1 / 5  # a thistle with its foot below the picture
     sawn = unfold.by_the_frame(q, q > 0)
-    assert not sawn[:145, :].any() and sawn[152, 115:145].all()
+    assert not sawn[:145, :280].any() and sawn[122, 296:].all() and sawn[152, 115:145].all()

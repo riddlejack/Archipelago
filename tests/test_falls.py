@@ -47,6 +47,16 @@ def test_a_stream_over_a_step_falls_from_brink_to_foot():
     assert f["tris"].max() < len(v)
 
 
+def test_a_stream_that_dries_up_falls_only_in_its_wet_months():
+    w = Place()
+    w.data["near"]["water"][0].props["is_intermittent"] = True
+    w.frame, w.origin_elevation, w.credits = SimpleNamespace(lat=37.72, lon=-119.64), 1210, {}
+    w.when = SimpleNamespace(month=8)
+    assert falls.find(w, []) == [] and w.receipt[-1][0] == "dry falls"
+    w.when = SimpleNamespace(month=2)
+    assert 0 < falls.find(w, [])[0]["flow"] < 1
+
+
 def test_level_ground_has_no_falls():
     w = Place()
     w.ground = [np.zeros_like(a) for a in w.ground]

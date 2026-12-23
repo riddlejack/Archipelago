@@ -329,11 +329,12 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
             round_ = imagery.naip(fr, Grid(mid, 3072))
         except net.Unavailable:
             pass
-    # a map draws a river between its banks; how much of that is stones at low water the infrared can tell, where no laser has
+    # a map draws a river between its banks; how much of that is stones at low water the infrared can tell, where no laser has. And
+    # it tells the water's own colour from the sun's glitter on it
     w.data["infrared"] = [None, None]
-    if any(f.geom.area > 4000 for f in w.data["mid"].get("water", []) if f.props.get("subtype") in water.RUNS and f.geom.geom_type in ("Polygon", "MultiPolygon")):
+    if any(f.geom.area > 4000 for f in w.data["mid"].get("water", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")):
         seen_in = lambda g: imagery.green_and_infrared(fr, g, when.month, min(when.year, datetime.now().year))
-        w.data["infrared"] = [None if scans[r] is not None else seen(lambda _, g: seen_in(g), w.grids[r]) for r in (0, 1)]
+        w.data["infrared"] = [seen(lambda _, g: seen_in(g), w.grids[r]) for r in (0, 1)]
     w.data.update(scans=scans, covers=covers, sats=sats, aerial=aerial, aerial_round=None if round_ is None else np.round(round_ * 255).astype(np.uint8), lidar_year=survey.year if scans[0] is not None else None)
 
     try:
@@ -535,6 +536,23 @@ def _maquis(w: World, built: list, fl: dict, rng) -> np.ndarray:
     return np.vstack(out).astype(np.float32) if out else np.zeros((0, 5), np.float32)
 
 
+def _drowned(w, x, z) -> np.ndarray:
+    """Which of these points are in open water, where only a mangrove roots: what a scan or the satellite took for a tree there is a mast, a pile or a
+    crane, or a crown on the bank that reaches over the water."""
+    out, done = np.zeros(len(x), bool), np.zeros(len(x), bool)
+    for r, g in enumerate(w.grids[:3]):
+        m = g.contains(x, z) & ~done
+        done |= m
+        wet, cover = w.data.get("wet", {}).get(r), w.data["covers"][r]
+        if wet is None or not m.any():
+            continue
+        out[m] = g.sample(wet.astype(np.float32), x[m], z[m], 0) > .5
+        if cover is not None:
+            c = Grid(g.half, cover.shape[0], g.cx, g.cz)
+            out[m] &= c.sample(cover, x[m], z[m], 0) != 95
+    return out
+
+
 def _trees(w: World):
     rng = np.random.default_rng(7)
     g0, g1 = w.grids[0], w.grids[1]
@@ -704,6 +722,7 @@ def _trees(w: World):
     lean = np.hypot(*(w.height(T[:, 0] + 2 * a, T[:, 1] + 2 * b) - w.height(T[:, 0] - 2 * a, T[:, 1] - 2 * b) for a, b in ((1, 0), (0, 1)))) / 4
     T[:, 2] = np.maximum(T[:, 2] - 1.6 * np.maximum(lean - .5, 0), np.minimum(T[:, 2], 1.8))
     T = T[lean < 1.05 + .5 * rng.random(len(T))]
+    T = T[~_drowned(w, T[:, 0], T[:, 1])]
     near = g0.contains(T[:, 0], T[:, 1])
     roads = [(q, surface.width_of(f) / 2) for f in w.data["near"].get("segment", []) if f.props.get("subtype") == "road" and f.props.get("class") in surface.CARRIAGE and not surface.raised(f)
              for q in getattr(f.geom, "geoms", [f.geom]) if q.length > 2]
@@ -1036,6 +1055,7 @@ def build(w: World, log=None) -> World:
     _houses_off(w)
     _unshade(w)
     _covers(w)
+    quays.stand(w)
     coast.shape(w)
     w._fresh = fresh if w.data["sea"].get(0) is not None else None  # one photo of the shore may ask for it all again (strand.py)
     _stubs(w)

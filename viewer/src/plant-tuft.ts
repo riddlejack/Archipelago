@@ -84,13 +84,13 @@ export function tuftShape(ring: typeof TUFTS[number]): THREE.BufferGeometry {
 }
 
 /** Leaves alive, and withered: what the satellite sees of dry grass is some of both. */
-const GREEN = [0.085, 0.125, 0.038], STRAW = [0.36, 0.27, 0.14];
+export const GREEN = [0.085, 0.125, 0.038], STRAW = [0.36, 0.27, 0.14];
 
 /** the same where leaves are felted or waxed against the drought */
 const GREY = [0.112, 0.126, 0.066];
 
 /** How much of the grass is dead where the ground is seen to be of this colour, and its live leaves are `leaf`. */
-const withered = (c: N, leaf: N): N => { const q = c.r.div(max(c.g, 1e-3)); return clamp(q.mul(leaf.g).sub(leaf.r).div(max(float(STRAW[0]).sub(leaf.r).sub(q.mul(float(STRAW[1]).sub(leaf.g))), 0.02)), 0.02, 0.96); };
+export const withered = (c: N, leaf: N): N => { const q = c.r.div(max(c.g, 1e-3)); return clamp(q.mul(leaf.g).sub(leaf.r).div(max(float(STRAW[0]).sub(leaf.r).sub(q.mul(float(STRAW[1]).sub(leaf.g))), 0.02)), 0.02, 0.96); };
 
 export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftSheet): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }), { ground, sky } = S;
@@ -162,7 +162,7 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     const dry = max(withered(base, alive), B.z).mul(oneMinus(lush.mul(0.6))).toVar();
     const some = clamp(dry.add(mix(r.w, h.y, A.w.mul(0.6)).sub(0.5).mul(0.55).mul(smoothstep(0, 0.3, dry)).mul(smoothstep(1, 0.7, dry))), 0.02, 0.97).toVar();
     const ratio = vec3(...(STRAW as [number, number, number])).div(alive).toVar(), leaf = base.div(mix(vec3(1), ratio, dry)).toVar();
-    const tone = mix(float(0.80), float(1.22), r.x).mul(mix(float(0.88), float(1.13), h.x));
+    const tone = mix(float(0.74), float(1.28), r.x).mul(mix(float(0.84), float(1.18), h.x));
     vGreen.assign(leaf.mul(tone));
     // (part of the red seen from above was the earth's: withered grass is straw wherever it grows)
     const straw = mix(leaf.mul(ratio), vec3(...(STRAW as [number, number, number])).mul(0.8), dry.mul(0.6)).toVar();
@@ -180,7 +180,7 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
   const pCol = property('vec3', 'tuftCol'), pNor = property('vec3', 'tuftNor'), pAO = property('float', 'tuftAO'), pDead = property('float', 'tuftDead');
   m.colorNode = Fn(() => {
     const uv = vUV.xy.toVar(), layer = int(vUV.z.add(0.5)).toVar();
-    const a = texture(sheet.colour, uv).depth(layer).toVar(), f = texture(sheet.facts, uv).depth(layer).toVar();
+    const a = texture(sheet.colour, uv).depth(layer).bias(chance.on ? -1.1 : -0.4).toVar(), f = texture(sheet.facts, uv).depth(layer).bias(chance.on ? -1.1 : -0.4).toVar(); // (blades are finer than a dot: the frames of a view, not the picture's small sizes, take their mean)
     // what it is: a stem or a head, or a leaf that withers when its turn comes
     const leafy = smoothstep(0.14, 0.26, f.b), turn = clamp(f.b.sub(0.3).div(0.7), 0, 1), dead = smoothstep(-0.03, 0.03, vStraw.w.sub(oneMinus(turn))).toVar();
     // (the scan's blades were alive: of the withered ones only light and dark are theirs)
@@ -189,7 +189,7 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     // in the picture its own leaves shade its foot; the neighbours do the rest
     const deep = smoothstep(0.02, 0.62, uv.y).toVar();
     pAO.assign(mix(float(1), deep.mul(0.75).add(0.25), vUp.w));
-    col.mulAssign(mix(float(1), deep.mul(0.62).add(0.55), vUp.w));
+    col.mulAssign(mix(float(1), deep.mul(0.74).add(0.45), vUp.w));
     const n = f.xy.mul(2).sub(1).toVar(), out = normalize(cross(vSide, vAlong));
     pNor.assign(normalize(vSide.mul(n.x).add(vAlong.mul(n.y)).add(out.mul(max(oneMinus(dot(n, n)), 0.01).sqrt()))));
     pDead.assign(max(dead, oneMinus(leafy)));
