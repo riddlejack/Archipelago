@@ -24,6 +24,7 @@ import { NEAR, PhotoLayer, aim, standing } from './photo';
 import { Show } from './show';
 import { moon, sun } from './astro';
 import { Paving } from './paving';
+import { posesAhead } from './people';
 import { Street } from './street';
 import { Trimmings } from './trimmings';
 import { Rooftops } from './rooftops';
@@ -89,6 +90,7 @@ export class App {
     document.title = `${doc.title ?? 'Photocopy'} · Photocopy`;
     this.src.ahead(files(doc));
     const column = this.q.get('afar') === 'off' ? null : doc.column ?? null, lands = Terrain.survey(this.src, doc, column);
+    if (doc.folk || doc.streets) void (lands.near ?? lands.rings[0]).then(posesAhead, () => undefined);
     const canvas = document.getElementById('view') as HTMLCanvasElement;
     this.renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL: this.q.has('webgl'), powerPreference: 'high-performance', reversedDepthBuffer: !this.q.has('norev') } as never);
     await this.renderer.init();

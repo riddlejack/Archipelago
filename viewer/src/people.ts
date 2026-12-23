@@ -63,10 +63,16 @@ const smooth = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
+let laid: Promise<Float32Array> | null = null;
+/** The poses are the same in every world: ask for them as soon as it is known that somebody lives in this one. */
+export function posesAhead(): void { laid ??= aside('bakePoses', undefined); }
+
 /** Every pose there is, worked out aside, as a picture and as its numbers. */
 function posed(): { texture: THREE.DataTexture; data: Float32Array } {
   const { rows } = layPoses(), data = new Float32Array(rows * BONES * 8), texture = new THREE.DataTexture(data, BONES * 2, rows, THREE.RGBAFormat, THREE.FloatType);
-  later(aside('bakePoses', undefined).then((d) => { data.set(d); texture.needsUpdate = true; }));
+  posesAhead();
+  later(laid!.then((d) => { data.set(d); texture.needsUpdate = true; }));
+  laid = null;
   return { texture, data };
 }
 

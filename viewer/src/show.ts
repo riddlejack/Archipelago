@@ -291,7 +291,7 @@ export class Show {
     this.app.photo.fade.value = 1;
     this.lampTo(1, 0);
     this.ui.lamp(null);
-    this.app.draw();
+    await this.app.whole();
     const t0 = performance.now(), id = this.run;
     cover();
     const cut = () => this.run !== id && !this.comparing;

@@ -50,7 +50,8 @@ const plain = new WeakMap<THREE.Material, THREE.Material>();
 export function depthOnly(renderer: THREE.WebGPURenderer, draw: () => void): void {
   if (FULL) return draw();
   const old = renderer.getRenderObjectFunction();
-  renderer.setRenderObjectFunction(((o: THREE.Object3D, m: THREE.NodeMaterial, ...rest: unknown[]) => {
+  type Rest = [group: unknown, lights: unknown, clipping: unknown, pass: unknown];
+  renderer.setRenderObjectFunction(((o: THREE.Object3D, scene: THREE.Scene, camera: THREE.Camera, shape: THREE.BufferGeometry, m: THREE.NodeMaterial, ...rest: Rest) => {
     if (!m.depthWrite) return;
     let p: THREE.Material | undefined = m;
     if (known.has(m) && !(m.alphaTest > 0) && !(m as { map?: unknown }).map) {
@@ -63,7 +64,7 @@ export function depthOnly(renderer: THREE.WebGPURenderer, draw: () => void): voi
         plain.set(m, (p = b));
       }
     }
-    (renderer as unknown as { renderObject(...a: unknown[]): void }).renderObject(o, p, ...rest);
+    (renderer as unknown as { renderObject(...a: unknown[]): void }).renderObject(o, scene, camera, shape, p, ...rest);
   }) as never);
   try { draw(); } finally { renderer.setRenderObjectFunction(old); }
 }
