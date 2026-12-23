@@ -531,9 +531,11 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
       u.air.value = spec.air;
     },
     meter: async (renderer) => {
-      const { width: w, height: h } = wideA, px = (await renderer.readRenderTargetPixelsAsync(wideA, 0, 0, w, h)) as Uint16Array, row = px.length / h;
+      const { width: w, height: h } = wideA, px = (await renderer.readRenderTargetPixelsAsync(wideA, 0, 0, w, h)) as Uint16Array;
+      // WebGPU fills every row up to 256 bytes, but the last: so not the whole length by the number of rows
+      const row = (px.length - w * 4) / Math.max(1, h - 1);
       let sum = 0, n = 0;
-      for (let y = 2; y < h; y += 5) for (let x = 2; x < w; x += 5) { sum += DataUtils.fromHalfFloat(px[Math.floor(y * row) + x * 4 + 3]); n++; }
+      for (let y = 2; y < h; y += 5) for (let x = 2; x < w; x += 5) { sum += DataUtils.fromHalfFloat(px[y * row + x * 4 + 3]); n++; }
       return sum / Math.max(1, n) - Math.log2(spec.middle);
     },
     dispose: () => {
