@@ -66,13 +66,30 @@ def choose(w) -> tuple[str, str, str, str]:
     return first, "inferred", f"{told.source}, {by}" if told else by, f"{score[first]:.0%} sure; else {second}"
 
 
+MOSS = ((.050, .072, .016), (.135, .112, .040))  # wet, and dried on top, in linear light
+
+
+def grown(w) -> float:
+    """How much of a wall moss and turf cover, from 0 to 1: they need rain on most days, and summers that are not hot."""
+    wet, warm = w.fact("climate.wet"), w.fact("climate.warm")
+    if not wet or not warm:
+        return 0.
+    return round(float(np.clip((wet.value - .34) / .26, 0, 1) * np.interp(warm.value, [-6, 0, 14, 20], [0, 1, 1, .5])), 2)
+
+
 def lend(w, doc: dict, out) -> int:
     """Write the place's rock into a world that has cliffs. Gives its size in bytes."""
     if not doc.get("cliffs"):
         return 0
     kind, how, source, more = choose(w)
     lent, size = library.lend_surfaces(PACK, [kind], out)
-    doc["cliffs"]["kind"] = kind
     doc.setdefault("materials", dict(steep=lent["steep"], list=[]))["list"] += lent["list"]
+    doc["cliffs"]["kind"] = kind
+    if (much := grown(w)) > .05:
+        moss, little = library.lend_surfaces("growth", ["moss"], out)
+        doc["materials"]["list"] += moss["list"]
+        doc["cliffs"]["coat"] = dict(kind="moss", much=much, colours=MOSS)
+        size += little
+        w.note("moss on the rock", "inferred", w.fact("climate.wet").source, f"it rains or snows on {w.fact('climate.wet').value:.0%} of days here; which ledges it sits on is drawn")
     w.note("kind of rock", how, source, "; ".join(q for q in (f"{lent['list'][0]['name']}: how it breaks and what it is like close by comes from the library, not from this place", more) if q))
     return size
