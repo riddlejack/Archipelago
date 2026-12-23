@@ -337,8 +337,9 @@ export class PhotoLayer {
       const stays = mix(float(1), oneMinus(smoothstep(0.5, 4, this.moved)), sky);
       const side = smoothstep(-0.0015, 0.0015, at.x.sub(this.lamp.x));
       // the people: a print of them, cut out and stood up at their own distance, its margin showing once one steps aside
-      const ray = view.div(far), o = this.toShot.mul(vec4(this.world.mul(vec4(0, 0, 0, 1)).xyz, 1)).xyz, r = this.toShot.mul(vec4(this.world.mul(vec4(ray, 0)).xyz, 0)).xyz;
-      const off = smoothstep(0.15, 0.8, this.moved), back = step(0, r.z); // from behind, the bare side of the paper
+      // (all of these are read in more than one If, so they have to be worked out before the first)
+      const ray = view.div(far).toVar(), o = this.toShot.mul(vec4(this.world.mul(vec4(0, 0, 0, 1)).xyz, 1)).xyz.toVar(), r = this.toShot.mul(vec4(this.world.mul(vec4(ray, 0)).xyz, 0)).xyz.toVar();
+      const off = smoothstep(0.15, 0.8, this.moved).toVar(), back = step(0, r.z).toVar(); // from behind, the bare side of the paper
       for (const lot of this.stand) If(lot.z.mul(this.people).greaterThan(0), () => {
         const t = lot.x.negate().sub(o.z).div(r.z.abs().lessThan(1e-5).select(float(1e-5), r.z)).toVar();
         const h = o.add(r.mul(t)), pu = this.centre.x.add(h.x.div(lot.x).mul(this.focal.x)).toVar(), pv = this.centre.y.sub(h.y.div(lot.x).mul(this.focal.y)).toVar();
@@ -462,8 +463,9 @@ export class PhotoLayer {
       this.gain[s].value.set(...([0, 1, 2].map((c) => g * hold((b[c] + 0.02) / (a[c] + 0.02), 0.06)) as [number, number, number]));
       this.lift[s].value.set(l, l, l);
     }
-    if (!this.current?.sky || this.current.sky.glow !== undefined || !this.develop(this.film, world, isSky, photo)) this.lean(this.film, 1);
-    if (this.current?.sky) this.leave(world, isSky, photo);
+    const told = this.current?.sky?.kind === 'dusk' ? undefined : this.current?.sky; // a scrap is too little to learn colours from
+    if (!told || told.glow !== undefined || !this.develop(this.film, world, isSky, photo)) this.lean(this.film, 1);
+    if (told) this.leave(world, isSky, photo);
     const [k, g] = this.punch.value.toArray(), e = this.bend.value, curve = (x: number) => { const y = Math.min(1, Math.max(0, x)) ** e; return y < g ? g * (y / g) ** k : 1 - (1 - g) * ((1 - y) / (1 - g)) ** k; };
     const ground = (im: ArrayLike<number>, tone: (x: number) => number) => { const out: number[][] = []; for (let i = 0; i < isSky.length; i++) if (!isSky[i]) out.push([0, 1, 2].map((c) => tone(im[i * 4 + c] / 255))); return out; };
     const mine = ground(world, curve);

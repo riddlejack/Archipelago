@@ -489,7 +489,7 @@ def merge(w) -> dict:
     return out
 
 
-def told(t: dict | None, f: fa.Family, where: str, tall: bool) -> fa.Family:
+def told(t: dict | None, f: fa.Family, where: str, tall: bool, year: int | None = None) -> fa.Family:
     """A building's family once the photo has had its say: the region's own that comes nearest, then the measured numbers."""
     if not t or "wall" not in t or f.wall != fa.PUNCHED:
         return f
@@ -501,10 +501,11 @@ def told(t: dict | None, f: fa.Family, where: str, tall: bool) -> fa.Family:
     def far(g: fa.Family) -> float:
         d = min(np.linalg.norm((_lab(_srgb(np.array(fa.linear(c))))[0] - lab) * (0.6, 1, 1)) for c in g.walls) / 16
         d += 0.7 * (brick and g.skin in (fa.STUCCO, fa.CONCRETE)) + 0.7 * (warm < 6 and g.skin == fa.BRICK)
+        d += 0.9 * (lab[0] > 62 and max(_lab(_srgb(np.array(fa.linear(c))))[0][0] for c in g.walls) < 60)  # bare timber goes grey, never as pale as plaster
         if "bay" in t:
             d += abs(math.log(g.bay / t["bay"])) / 0.35 + abs(math.log(g.ww / t["ww"])) / 0.5 + abs(math.log(g.fh / t["fh"])) / 0.3
         return d
-    mix = [fa.FAMILIES[n] for n, _ in fa.MIX[where + "+" if tall else where]]
+    mix = [fa.FAMILIES[n] for n, _ in fa.standing(fa.MIX[where + "+" if tall else where], year)]
     if f.name in {g.name for g in mix}:
         best = min(mix, key=far)
         if far(best) < far(f) - 0.4:

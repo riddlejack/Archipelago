@@ -947,19 +947,32 @@ def _surroundings(w, near: list[tuple[object, float]]) -> list[np.ndarray]:
     return out
 
 
+def era(w: World) -> int:
+    """The year the houses are to look like: the world's own, or that of the old photos it was built to match."""
+    old = w.data.get("eras") or {}
+    return min(w.when.year, max(old.values())) if old else w.when.year
+
+
 def raise_all(w, log) -> None:
     """Every building of a world: w.data gets `buildings` (the mesh), `footprints` and `footprint_keys`."""
     lat, lon = w.frame.lat, w.frame.lon
     where = fa.region(w.place, lat, lon, w.origin_elevation)
     from . import landmarks
     raw = []
-    said = fronts.merge(w)
-    found = [q for q in _footprints(w) if not said.get(q[0]["id"], {}).get("gone")]
+    said, year = fronts.merge(w), era(w)
+    # the foot of a hung bridge's tower is on the map as a house; the bridge brings its own
+    towers = [b.outline for b in w.data.get("bridges") or [] if b.kind in ("suspension", "stayed", "towers", "anchorage") and b.outline is not None]
+    if towers:
+        from .bridges import supports
+        towers = [shapely.union_all([b, *(p for p in supports(w) if p.intersects(b))]) for b in towers]
+    found = [q for q in _footprints(w) if q[0].get("class") != "bridge_structure" and not said.get(q[0]["id"], {}).get("gone")]
     for p, poly, near in _apart(w, found, landmarks.know(w, found)):
         poly = shapely.make_valid(poly.simplify(0.06 if p.get("what") else 0.25 if near else 0.8))
         if poly.geom_type != "Polygon":
             poly = max((q for q in getattr(poly, "geoms", []) if q.geom_type == "Polygon"), key=lambda q: q.area, default=None)
         if poly is None or poly.area < 3:
+            continue
+        if any(poly.intersection(b).area > .6 * poly.area for b in towers):
             continue
         xy = np.asarray(poly.exterior.coords)[:-1]
         raw.append((p, shapely.Polygon(poly.exterior.coords, [h for h in poly.interiors if shapely.Polygon(h).area > 6]), near, xy))
@@ -1015,9 +1028,9 @@ def raise_all(w, log) -> None:
             fam = fronts.painted(said.get(key), fam)
             guess = guess or float(np.clip(0.26 * math.sqrt(poly.area) + 6, 7, 21))
         else:
-            fam = fa.choose(p, guess or seen or 8, poly.area, where, rng, block, bool(lone), bool(count > 160))
+            fam = fa.choose(p, guess or seen or 8, poly.area, where, rng, block, bool(lone), bool(count > 160), year)
             read = said.get(key) or {}
-            fam = fronts.told(said.get(key), fam, where, (guess or seen or 8) >= 13.5)
+            fam = fronts.told(said.get(key), fam, where, (guess or seen or 8) >= 13.5, year)
             if read.get("height"):  # the photo saw how high it stands
                 guess, seen = read["height"], None
         if seen and fam.wall in (fa.PUNCHED, fa.CURTAIN):  # whole floors
