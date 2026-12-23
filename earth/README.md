@@ -50,7 +50,7 @@ To take a place out again, revert its commit.
 
 ## The finished worlds
 
-`python -m photocopy publish ID_OR_CELL...` (or `--all`) builds places into `site-out/`, a folder that any web host can serve: the worlds, `worlds/index.json` that lists them, `atlas.json` for the globe, and the review's pictures before and after. It builds a world again only if its words, a neighbour's touch that reaches it, or Photocopy itself have changed. `--dry-run` says what it would do.
+`python -m photocopy publish ID_OR_CELL...` (or `--all`) builds places into `site-out/`, a folder that any web host can serve: the worlds, `files/` with what several of them have out of the library, `worlds/index.json` that lists them, `atlas.json` for the globe, and the review's pictures before and after. It builds a world again only if its words, a neighbour's touch that reaches it, or Photocopy itself have changed. `--dry-run` says what it would do.
 
 The robot does this for each place that comes in, and keeps the worlds with the run for 14 days (Actions, the run, `worlds`). To build some again, give their ids or cells, or `all`, to "Run workflow" of Worlds (`worlds.yml`). A run begins no new world after 230 minutes and names what is left. Reviews go on while it builds.
 
