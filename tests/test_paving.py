@@ -1,0 +1,72 @@
+"""Kerbs, pavements, lanes and paint, on a made-up crossroads."""
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+import shapely
+
+from photocopy import paving, stairs
+from photocopy.raster import Grid
+from photocopy.sources.overture import Feature
+
+
+def road(points, c="residential", **props):
+    return Feature(shapely.LineString(points), {"subtype": "road", "class": c, **props})
+
+
+def town(cc="US", extra=()):
+    """Two streets that cross, houses six metres back from their kerbs, and an alley between two of them."""
+    streets = [road([(-90, 0), (0, 0)]), road([(0, 0), (90, 0)]), road([(0, -90), (0, 0)]), road([(0, 0), (0, 90)]), road([(45, 8), (45, 80)], "pedestrian")]
+    houses = [Feature(shapely.box(sx * x - 9, sz * z - 9, sx * x + 9, sz * z + 9), {"id": f"{x}{z}{sx}{sz}"}) for x in (20, 60) for z in (20, 42, 64) for sx in (1, -1) for sz in (1, -1)]
+    g = Grid(120, 240)
+    return SimpleNamespace(place={"cc": cc}, grids=[g], ground=[np.zeros((g.n, g.n), np.float32)], receipt=[], note=lambda *a: None, height=lambda x, z: np.zeros(np.broadcast(x, z).shape),
+                           data={"near": {"segment": streets + list(extra), "building": houses, "infrastructure": []}, "scans": [None]})
+
+
+def rows(w, r):
+    return w.data["kerbs"][r[0]:r[0] + r[1]]
+
+
+def test_kerbs_run_beside_the_road_and_look_away_from_it():
+    w = town()
+    paving.lay(w)
+    kerbed = [rows(w, r) for r in w.data["kerb_runs"] if rows(w, r)[:, 5].max() > .08]
+    assert sum(len(k) for k in kerbed) > 400
+    k = np.concatenate(kerbed)
+    k = k[abs(k[:, :2]).max(1) < 85]  # not across the ends
+    streets = shapely.union_all([s.geom for s in w.data["near"]["segment"][:4]])
+    d0 = shapely.distance(shapely.points(k[:, 0], k[:, 1]), streets)
+    d1 = shapely.distance(shapely.points(k[:, 0] + k[:, 2], k[:, 1] + k[:, 3]), streets)
+    assert d0.min() > 2.5 and (d1 > d0).mean() > .97
+    assert np.hypot(k[:, 2], k[:, 3]) == pytest.approx(1, abs=1e-3)
+
+
+def test_a_street_for_walking_is_paved_from_wall_to_wall():
+    w = town("IT")
+    paving.lay(w)
+    lanes = [rows(w, r) for r in w.data["kerb_runs"] if rows(w, r)[:, 5].max() < .05]
+    k = np.concatenate([q for q in lanes if abs(q[:, 0] - 45).max() < 12])
+    wide = k[(k[:, 1] > 14) & (k[:, 1] < 26), 4]
+    assert len(wide) and wide.max() < 30
+
+
+def test_a_country_paints_its_own_lines():
+    colours = {cc: set(np.unique(town_paint(cc)[:, 5])) for cc in ("US", "FR")}
+    assert paving.YELLOW not in colours["FR"]
+    assert paving.WHITE in colours["US"]
+
+
+def town_paint(cc):
+    w = town(cc)
+    paving.lay(w)
+    return w.data["paint"]
+
+
+def test_broad_steps_do_not_cross_a_street():
+    steps = road([(-60, -100), (-60, -88)], "steps")
+    w = town(extra=[steps])
+    w.height = lambda x, z: np.asarray(z) * .2
+    w.data["near"]["land_use"] = [Feature(shapely.box(-110, -88, 40, -70), {"class": "plaza"})]
+    (shape, props), = stairs.things(w)
+    streets = shapely.union_all([s.geom.buffer(3) for s in w.data["near"]["segment"][:4]])
+    assert props["wide"] <= 36.1 and not shape.intersects(streets)

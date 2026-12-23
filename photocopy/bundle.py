@@ -10,10 +10,9 @@ from pathlib import Path
 
 import numpy as np
 import shapely
-import shapely.ops
 from PIL import Image
 
-from . import __version__, cliffs, dress, geo, life, plants, relief, surface, water
+from . import __version__, cliffs, dress, geo, life, paving, plants, relief, surface, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -85,72 +84,25 @@ def srgb8(lin: np.ndarray) -> np.ndarray:
 
 
 def _marks(w: World, n: int = 4096) -> np.ndarray:
-    """Painted lines on the near ring: red channel white paint, green channel yellow."""
+    """Painted lines on the near ring as seen from afar: red channel white paint, green channel yellow."""
     import cv2
     g = Grid(w.grids[0].half, n, w.grids[0].cx, w.grids[0].cz)
     white, yellow = np.zeros((n, n), np.uint8), np.zeros((n, n), np.uint8)
     F = 16  # sub-pixel bits for cv2
-    us = w.place.get("cc") in ("US", "CA")
-
-    def draw(img, line, width, dash=None):
-        if line.is_empty:
-            return
-        pieces = []
-        for ln in getattr(line, "geoms", [line]):
-            if ln.geom_type != "LineString":
-                continue
-            if dash:
-                on, off = dash
-                pieces += [shapely.ops.substring(ln, s, min(s + on, ln.length)) for s in np.arange(1, ln.length - 1, on + off)]
-            else:
-                pieces.append(ln)
-        for ln in pieces:
-            if ln.geom_type == "LineString":
-                r, c = g.rc(*np.asarray(ln.coords).T[:2])
-                cv2.polylines(img, [np.round(np.column_stack([c, r]) * F).astype(np.int32)], False, 255, max(1, round(width / g.cell)), cv2.LINE_AA, 4)
-
-    roads = [s for s in w.data["near"].get("segment", []) if s.props.get("subtype") == "road" and s.props.get("class") in surface.CARRIAGE and not surface.raised(s)]
-    main = [s for s in roads if s.props["class"] not in ("service", "living_street", "unknown")]
-    ends = {}
-    for s in main:
-        for q in (s.geom.coords[0], s.geom.coords[-1]) if s.geom.geom_type == "LineString" else []:
-            k = (round(q[0]), round(q[1]))
-            ends[k] = ends.get(k, 0) + 1
-    knots = [shapely.Point(k) for k, v in ends.items() if v >= 3]
-    boxes = shapely.unary_union([p.buffer(9) for p in knots]) if knots else None
-    for s in main:
-        wd, line = surface.width_of(s), s.geom
-        if boxes is not None:
-            line = line.difference(boxes)
-        big = s.props["class"] in ("primary", "secondary", "trunk", "motorway", "tertiary")
-        if big or wd > 8.5:
-            if us and big:
-                draw(yellow, shapely.offset_curve(line, 0.12), 0.12)
-                draw(yellow, shapely.offset_curve(line, -0.12), 0.12)
-            else:
-                draw(yellow if us else white, line, 0.13, (3, 6))
-        if wd >= 11:
-            for o in (-wd / 4, wd / 4):
-                draw(white, shapely.offset_curve(line, o), 0.12, (3, 9))
-    # crossings: bars along the road's direction, laid across its width
-    if main:
-        tree = shapely.STRtree([s.geom for s in main])
-        for f in w.data["near"].get("infrastructure", []):
-            if f.props.get("class") != "crossing" or f.geom.geom_type != "Point":
-                continue
-            i = tree.query_nearest(f.geom, max_distance=6)
-            if not len(i):
-                continue
-            s = main[int(i[0])]
-            t = s.geom.project(f.geom)
-            a, b = s.geom.interpolate(max(t - 1, 0)), s.geom.interpolate(t + 1)
-            L = math.hypot(b.x - a.x, b.y - a.y) or 1
-            dx, dz = (b.x - a.x) / L, (b.y - a.y) / L
-            half = surface.width_of(s) / 2 - 0.3
-            for o in np.arange(-half + 0.3, half, 1.05):
-                cx, cz = f.geom.x - dz * o, f.geom.y + dx * o
-                draw(white, shapely.LineString([(cx - dx * 1.4, cz - dz * 1.4), (cx + dx * 1.4, cz + dz * 1.4)]), 0.5)
+    for x0, z0, x1, z1, width, colour in w.data.get("paint", ()):
+        r, c = g.rc(np.array([x0, x1]), np.array([z0, z1]))
+        # a line finer than a pixel is drawn fainter instead
+        cv2.polylines(yellow if colour == paving.YELLOW else white, [np.round(np.column_stack([c, r]) * F).astype(np.int32)], False, int(255 * min(1, width / g.cell)), max(1, round(width / g.cell)), cv2.LINE_AA, 4)
     return np.stack([white, yellow, np.zeros_like(white)], -1)
+
+
+def _paving(w: World, W: Writer) -> dict | None:
+    """Kerbs and pavements, and the paint: see paving.py for what the numbers are."""
+    k, p = w.data.get("kerbs"), w.data.get("paint")
+    if k is None or not len(k) and not len(p):
+        return None
+    return dict(points=len(k), kerbs=W.bin("p_kerbs", k.astype(np.float32)), runs=[[int(v) if i < 3 else round(float(v), 3) for i, v in enumerate(r)] for r in w.data["kerb_runs"]],
+                strips=len(p), paint=W.bin("p_paint", p.astype(np.float32)))
 
 
 def _streets(w: World) -> list[dict]:
@@ -245,6 +197,8 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     doc["rings"], doc["reliefs"] = rings, relief.pack(w, W)
     if w.data["near"].get("segment"):
         doc["marks"] = W.image("marks", _marks(w), 85)
+        if laid := _paving(w, W):
+            doc["paving"] = laid
     m = w.data.get("buildings")
     if m:
         doc["buildings"] = _houses(W, m)

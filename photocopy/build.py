@@ -14,7 +14,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, cliffs, coast, fronts, geo, infill, life, net, plants, quays, relief, stairs, surface, trees, views, water
+from . import __version__, cliffs, coast, fronts, geo, infill, life, net, paving, plants, quays, relief, stairs, surface, trees, views, water
 from . import buildings as B
 from .raster import Grid, fill
 from .sources import aurora, canopy, dem, gbif, heights, imagery, lidar, overture, weather
@@ -360,6 +360,8 @@ def _classes(w: World):
             slope = np.kron(slope, np.ones((2, 2), np.float32))
         over = w.data["near"] if r == 0 else (w.data["mid"] if r == 1 else {})
         k = surface.classify(grid, cov, slope, over, sat)
+        if r == 0 and w.data.get("corners") is not None:
+            k[(surface.rasterize([(w.data["corners"], 1)], grid) > 0) & (k != surface.BED)] = surface.ASPHALT
         sand = w.data.get("sand", {}).get(r)
         if sand is not None:
             k[np.kron(sand, np.ones((2, 2), bool)) if r == 0 else sand] = surface.SAND
@@ -762,6 +764,7 @@ def build(w: World, log=None) -> World:
     water.fill(w)
     quays.lay(w)
     cliffs.find(w)
+    paving.lay(w)
     _classes(w)
     log("ground painted")
     cliffs.skin(w, log)

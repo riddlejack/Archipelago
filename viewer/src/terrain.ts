@@ -62,7 +62,7 @@ class RingMesh {
   get count(): number { return this.seen.count; }
 
   constructor(readonly ring: Ring, readonly h: Float32Array, readonly inner: Ring | null, colour: THREE.Texture, classes: Uint8Array, sky: ImageData | null, layers: Layers,
-    marks: THREE.Texture | null, readonly index: number, bed: number, finer: Relief | null = null) {
+    marks: THREE.Texture | null, readonly index: number, bed: number, finer: Relief | null = null, crisp = false) {
     const n = ring.height.n;
     this.off = slips(h, n);
     this.heightTex = new THREE.DataTexture(h, n, n, THREE.RedFormat, THREE.FloatType);
@@ -77,7 +77,7 @@ class RingMesh {
       const w = vec2(xz).toVar();
       return vec3(w.x, this.heightNode(w).sub(positionLocal.y.mul(patch.z.mul(0.04).add(0.3))), w.y);
     })();
-    groundMaterial(mat, this, colour, normals(h, n, ring.cell, sky), layers, marks, bed, finer);
+    groundMaterial(mat, this, colour, normals(h, n, ring.cell, sky), layers, marks, bed, finer, crisp);
     this.mesh = new THREE.Mesh(this.seen.geo, mat);
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = true;
@@ -228,7 +228,7 @@ function crags(map: THREE.Texture, xz: N, n: N): N {
   return mix(lay(even), lay(odd), w).mul(vec3(2, 2, 2));
 }
 
-function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour: THREE.Texture, normal: THREE.DataTexture, L: Layers, marks: THREE.Texture | null, bed: number, finer: Relief | null): void {
+function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour: THREE.Texture, normal: THREE.DataTexture, L: Layers, marks: THREE.Texture | null, bed: number, finer: Relief | null, crisp: boolean): void {
   const { cx, cz, half } = g.ring, cn = g.ring.classes.n;
   const uvOf = (p: N) => p.sub(vec2(cx - half, cz - half)).div(half * 2);
   const tiles = new THREE.DataTexture(new Float32Array(TILE.flatMap((t) => [t, 0, 0, 0])), 16, 1, THREE.RGBAFormat, THREE.FloatType);
@@ -297,7 +297,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     const own = texture(colour, uv).rgb;
     const col = (finer ? finer.colour(p.xz, own) : own).mul(tint).mul(big).toVar();
     if (marks) {
-      const m = texture(marks, uv).toVar();
+      const m = texture(marks, uv).mul(crisp ? smoothstep(120, 190, dist) : float(1)).toVar(); // near by it is laid as strips (paving.ts)
       const worn = smoothstep(0.25, 0.65, texture(noiseTexture(), p.xz.div(3.1)).b).mul(0.5).add(0.5);
       col.assign(mix(col, vec3(0.62, 0.62, 0.60), m.r.mul(worn).mul(0.85)));
       col.assign(mix(col, vec3(0.60, 0.36, 0.05), m.g.mul(worn).mul(0.85)));
@@ -355,7 +355,7 @@ export class Terrain {
     for (let i = 0; i < px.length; i++) if (i % 4 < 3) lin[i % 4] += (px[i] / 255) ** 2.2 / 1024;
     t.mean.setRGB(lin[0], lin[1], lin[2]);
     parts.forEach((p, i) => {
-      const m = new RingMesh(p.r, p.h, i ? parts[i - 1].r : null, p.colour, p.cls, p.id, layers, i === 0 ? mk : null, i, doc.ocean ? 5 : 7, reliefs.find((q) => q.doc.ring === i));
+      const m = new RingMesh(p.r, p.h, i ? parts[i - 1].r : null, p.colour, p.cls, p.id, layers, i === 0 ? mk : null, i, doc.ocean ? 5 : 7, reliefs.find((q) => q.doc.ring === i), !!doc.paving);
       t.rings.push(m);
       t.group.add(m.mesh);
       if (m.cast) t.group.add(m.cast);

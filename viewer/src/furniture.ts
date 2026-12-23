@@ -2,9 +2,10 @@
 // put where that country would have them.
 import * as THREE from 'three/webgpu';
 import * as P from './props';
+import { Rows, motorcycle, scooter } from './scooters';
 import { Glow, Stock, halos, plates, propMaterial, wires, type Halo, type Plate, type Wire } from './instances';
 import { castLamps, lampPower, type Light } from './lamplight';
-import { ASPHALT, Cells, along, hash, lampsAt, walkAt, type Arm, type At, type Built, type Ground, type Node, type Road, type Roads, type Signal } from './roads';
+import { ASPHALT, Cells, along, hash, lampsAt, walkAt, type Arm, type At, type Built, type Ground, type Node, type Road, type Roads, type Signal, type Slot } from './roads';
 import type { Walks } from './walks';
 import type { WorldDoc } from './load';
 import type { Sky } from './sky';
@@ -26,7 +27,7 @@ const facing = (dx: number, dz: number): number => Math.atan2(dx, dz);
 export class Furniture {
   readonly group = new THREE.Group();
   /** how many of each came from the map and how many did not */
-  readonly count = { lamps: 0, filled: 0, mapped: 0, poles: 0, signals: 0, signs: 0, covers: 0 };
+  readonly count = { lamps: 0, filled: 0, mapped: 0, poles: 0, signals: 0, signs: 0, covers: 0, bikes: 0 };
   private readonly stocks = new Map<string, Stock>();
   private readonly lights: Light[] = [];
   private readonly glows: Halo[] = [];
@@ -44,7 +45,7 @@ export class Furniture {
   private readonly rc: string;
   private readonly keep: number;
 
-  constructor(private readonly doc: WorldDoc, private readonly ground: Ground, private readonly sky: Sky, private readonly roads: Roads, private readonly walks: Walks, private readonly built: Built, trunks: [number, number][] = []) {
+  constructor(private readonly doc: WorldDoc, private readonly ground: Ground, private readonly sky: Sky, private readonly roads: Roads, private readonly walks: Walks, private readonly built: Built, trunks: [number, number][] = [], slots: Slot[] = [], rows: Rows | null = null, bikes: Set<number> = new Set()) {
     this.cc = (doc.place.cc ?? '').toUpperCase();
     this.rc = (doc.place.rc ?? '').toUpperCase();
     this.keep = roads.left ? -1 : 1;
@@ -55,6 +56,7 @@ export class Furniture {
     this.signs();
     this.poles();
     this.fill();
+    if (rows) this.twoWheelers(rows, slots, bikes);
     this.lids();
 
     this.glow = new Glow(sky, this.clocks.length, AMERICA.has(this.cc));
@@ -147,6 +149,17 @@ export class Furniture {
       this.take(at.x, at.z, k === 'racks' ? 1.1 : k === 'bench' ? 0.8 : 0.3);
     });
     for (const [i, at] of stops.entries()) this.stop(at, i, stops);
+  }
+
+  /** Scooters and motorcycles, where the country has them. */
+  private twoWheelers(rows: Rows, slots: Slot[], bikes: Set<number>): void {
+    const put = (kind: 'scooter' | 'motorcycle', x: number, z: number, yaw: number, tint: number): void => {
+      if (this.before(x, z)) return;
+      this.stock(kind, kind === 'scooter' ? scooter : motorcycle).add(x, this.ground.height(x, z), z, yaw, { tint });
+      this.count.bikes++;
+    };
+    rows.bays(slots, bikes, put);
+    rows.strips(put, (x, z, r, on) => this.clear(x, z, 0.35) && (on || this.open(x, z, r)), (r) => this.span(r, 3));
   }
 
   /** Hoops, and whichever bicycles are locked to them. */
