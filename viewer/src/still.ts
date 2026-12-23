@@ -21,7 +21,7 @@ async function take(app: App, line: string, aspect: number): Promise<void> {
   if (d) {
     if (d !== photo.current) await app.stand(d);
     await app.grade();
-    photo.match.value = 0.7;
+    photo.match.value = n('match', 0.7);
     photo.fade.value = n('lay');
     photo.truth.value = w.get('colours') === 'photo' || n('lay') ? 0 : 1;
   }
