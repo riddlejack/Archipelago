@@ -11,6 +11,9 @@ const MOST = 14, REACH = 170;
 const where = Array.from({ length: MOST }, () => new THREE.Vector4()), tone = Array.from({ length: MOST }, () => new THREE.Vector4());
 const lampsN = (uniformArray as N)(where, 'vec4').setGroup(renderGroup), tonesN = (uniformArray as N)(tone, 'vec4').setGroup(renderGroup), many = uniform(0, 'int').setGroup(renderGroup) as N;
 
+/** The same lamps for whoever asks what stands before them (finish.ts). */
+export const nearLamps = { many, at: (i: N): N => lampsN.element(i), tone: (i: N): N => tonesN.element(i) };
+
 /** What a car shines with: where, which way it faces, and how brightly it is braking. */
 export interface Beam { x: number; y: number; z: number; yaw: number; kind: string; lights?: number }
 

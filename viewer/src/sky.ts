@@ -77,7 +77,6 @@ export class Sky {
     h.sky.value.copy(this.skyLight.value);
     h.ground.value.copy(this.groundLight.value);
     h.sun.value.copy(this.key.value);
-    h.amount.value = 1 - THREE.MathUtils.smoothstep(this.night.value as number, 0.5, 1);
     h.tone();
   }
   private readonly drift = uniform(new THREE.Vector2()).setGroup(renderGroup);
@@ -109,6 +108,8 @@ export class Sky {
   day = uniform(1).setGroup(renderGroup);
   /** 0 by day, 1 at night: what lamps and windows follow. */
   darkness = uniform(0).setGroup(renderGroup);
+  /** how much street lamps count beside what the sky still sends: they are lit long before that */
+  lamplit = 0;
 
   constructor(readonly scene: THREE.Scene, private readonly renderer: THREE.WebGPURenderer, readonly doc: WorldDoc) {
     (renderer as unknown as { library: { addLight(n: unknown, l: unknown): void } }).library.addLight(ShadedSun, SunLight);
@@ -222,7 +223,7 @@ export class Sky {
     // what a dark sky still holds: airglow, and the town's lamps on its haze
     const y = max(d.y, 0);
     const base = mix(vec3(0.0013, 0.0017, 0.0025), vec3(0.00035, 0.00055, 0.0011), sqrt(y));
-    const town = vec3(0.025, 0.0185, 0.0125).mul(exp(y.mul(-5))).mul(this.townGlow).mul(this.sent);
+    const town = vec3(0.0125, 0.0094, 0.0066).mul(this.cover.mul(0.9).add(0.7)).mul(exp(y.mul(-5))).mul(this.townGlow).mul(this.sent);
     return base.add(town).mul(this.night);
   }
 
@@ -259,6 +260,8 @@ export class Sky {
       // the whole sky's light has thinned itself on its way through the whole of the air; what lies before the cloud has not
       const all = oneMinus(exp(this.extAir.mul(8000).add(this.extHaze.mul(this.thin)).mul(reach(y, 8000).div(-8000))));
       const seen = lit.mul(far).add(dull(open.add(this.glow(d))).mul(own).mul(this.airLit).mul(min(oneMinus(far).div(max(all, 0.02)), 1.5))).toVar();
+      // the air before a gap lies in the same shade: far off, where air is all one sees, cloud and gap are one (else they stand over the sea like bars)
+      col.assign(mix(dull(col).mul(this.airLit), col, far));
       // three colours stand in for all of light, and white cloud behind blue air comes out pink of them, which by day it never is
       seen.y.assign(mix(seen.y, max(seen.y, seen.x.add(seen.z).mul(0.5)), this.prints.y));
       return col.mul(m.a).add(seen);
@@ -367,12 +370,14 @@ export class Sky {
     this.shade.under = 1 - over;
 
     const night = THREE.MathUtils.smoothstep(-d.y, 0.03, 0.2);
-    this.night.value = night;
     // moon and stars are outshone until the last of the twilight goes
     const late = THREE.MathUtils.smoothstep(-d.y, 0.09, 0.24);
+    // and a town's glow comes with them: while the west is still blue it is lost in it
+    this.night.value = late;
     this.dark.set(late, (1 - 0.8 * moon.lit * THREE.MathUtils.smoothstep(md.y, -0.02, 0.3)) * (1 - 0.8 * this.townGlow.value));
     const green = this.dark.cast * 0.0022;
     this.darkness.value = THREE.MathUtils.smoothstep(-d.y, -0.09, 0.07);
+    this.lamplit = THREE.MathUtils.smoothstep(-d.y, 0, 0.17) ** 1.3;
     const L = Math.max(...T);
     if (L > 0.004) {
       this.sun.position.copy(d);
@@ -406,7 +411,7 @@ export class Sky {
       }
     }
     sky = (sky / ((H / 2) * W)) * 2 * Math.PI * (Math.PI / 2) * SUN;
-    const E = this.sun.intensity * Math.max(0, this.sun.position.y) * 0.8 + sky + 0.012 + 0.024 * this.townGlow.value * night + green * 12;
+    const E = this.sun.intensity * Math.max(0, this.sun.position.y) * 0.8 + sky + 0.0025 + (0.0095 + 0.024 * this.townGlow.value) * late + green * 12; // (what the lamps throw counts once the sky no longer does)
     const town = this.townGlow.value * night;
     const shut = 0.85 * (1 - over * over * 0.8);
     this.skyLight.value.set(mean[0] * SUN + 0.0014 * night + 0.003 * town, mean[1] * SUN + green + 0.0021 * night + 0.002 * town, mean[2] * SUN + 0.0045 * night + 0.001 * town).multiplyScalar(shut);

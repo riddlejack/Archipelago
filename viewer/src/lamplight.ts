@@ -154,6 +154,6 @@ function hang(ring: Ring): void {
 
 /** After the sky changes. A lamp's light on the ground is held to what the eye is open to, and is hardly seen while there is day left. */
 export const lampPower = (sky: Sky): void => {
-  power.value = (15 * sky.darkness.value ** 4) / sky.exposure;
+  power.value = (15 * sky.lamplit) / sky.exposure;
   indoors.value = (1.35 * sky.darkness.value ** 1.5) / sky.exposure;
 };
