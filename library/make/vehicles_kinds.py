@@ -133,8 +133,8 @@ def grille(k: Build, d):
                 cuts.append(CS.square((x1 - x0 + .2, t)).translate((x0 - .1, y - t / 2)))
         if st in ("mesh", "posts"):
             t = g.get("t2", g.get("t", .010)); m = g.get("m", 14)
-            for i in range(m + 1):
-                x = (x1) * i / m
+            for i in range(m):
+                x = x1 * (i + .5) / m
                 cuts.append(CS.square((t, y1 - y0 + .1)).translate((x - t / 2, y0 - .05)))
         if k.lod == MID and st == "mesh":
             cuts = cuts[:n]
@@ -379,7 +379,7 @@ def seen_wheels(b, d):
 
 
 def design(**k):
-    d = NS(plate_out=0, cab_back=-.5, plate_nose=None, most=.2, kind="sedan", year=2018, where=None, share=1, grid=.011, tris=(420, 900, 3600), first=None, band=[], panes=[], screens=[], gaps=[], patches=[], grilles=[], lamps=[], handles=[], mirror=None, seats=[], dash=None, wheel=None, inner_mirror=None, extras=None,
+    d = NS(plate_out=0, cab_back=-.5, plate_nose=None, most=.2, kind="sedan", year=2018, where=None, share=1, grid=.011, tris=(420, 1500, 3400), first=None, band=[], panes=[], screens=[], gaps=[], patches=[], grilles=[], lamps=[], handles=[], mirror=None, seats=[], dash=None, wheel=None, inner_mirror=None, extras=None,
            modern=True, trimmed=None, belt_y=.8, wall=.3, nose_y=.5, tail_y=.6, plates=(.42, .7), sign=None, driver=None, wheels=["w_five"], high=1.45, liner=1.15)
     d.__dict__.update(k)
     return d

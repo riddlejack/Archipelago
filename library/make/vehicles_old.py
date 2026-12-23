@@ -5,7 +5,7 @@ from __future__ import annotations
 from vehicles_cars import _bed, car, face_aero, face_plain, face_round, face_square, face_upright, bar, rect, step_bumper, tail_block, tail_strip, tail_tall, tail_wide
 
 # noses and tails that stand upright, with bumpers proud of them
-PLAN = dict(plan=(.07, .13, 6), rplan=(.06, .11, 6))
+PLAN = dict(plan=(.07, .13, 6), rplan=(.06, .11, 6), flat=.55)
 OLD = dict(modern=False, k_end=.025, k_corner=.08, soft=.4, crown=.03, trim=None)
 
 
@@ -66,15 +66,15 @@ def van_old():
     H = 2.06
     return car("van", 1988, zf=2.50, zr=-2.60, axle=(1.62, -1.55), r=.35, tw=.215, half=.98, sill=.34, bonnet=(1.00, 1.09, 1.14), cowl=(1.66, 1.15), screen=(1.10, 1.86), peak=(-.40, H), glass=((-2.42, H - .03), (-2.55, 1.25)), box2=True, back=-2.55,
                belt=((1.3, 1.11), (-2.4, 1.15)), rear_line=((.46, 1.12), (.46, 1.9)), dlo_top=1.80, face=(face_square, .90, dict(n=4)), tail=(tail_strip, .98, dict(h=.34, u=.90, w=.12)), pillars=(.40, None), doors=2, tuck=(.09, .08), shelf=.03, hip=.78,
-               nose=[(.34, 2.38), (.40, 2.46), (.48, 2.50), (.70, 2.50), (.73, 2.45), (.97, 2.44), (1.03, 2.39), (1.12, 2.2)], bumper=(.44, .70), creases=_press(-2.60, 2.0, 1.08), wheels=("w_hub", "w_cover"), rear_plate=.62, lamp_u=.72,
+               nose=[(.34, 2.38), (.40, 2.46), (.48, 2.50), (.70, 2.50), (.73, 2.45), (.97, 2.44), (1.03, 2.39), (1.12, 2.2)], bumper=(.44, .70), creases=_press(-2.60, 2.0, 1.08), wheels=("w_hub", "w_cover"), rear_plate=.62, lamp_u=.72, glass_up=.16, glass_w=(.76, .70),
                more_gaps=[("side", [(.33, .5), (.33, 1.95)], .01), ("side", [(-.75, .5), (-.75, 1.95)], .01), ("tail", [(.0, .5), (.0, 1.95)], .011)], **{**PLAN, "rplan": (.03, .06, 6)}, **OLD)
 
 
 def pickup_old():
     """The American full-size pickup of the eighties: 5.4 m long and 2 wide, a high flat bonnet over a nose that stands straight up, flat sides."""
     zb, zt, W = -.52, -2.76, .985
-    return car("pickup", 1987, zf=2.52, zr=-2.85, axle=(1.68, -1.66), r=.368, tw=.235, half=W, sill=.37, bonnet=(1.075, 1.125, 1.145), cowl=(1.17, 1.155), screen=(.73, 1.70), peak=(.36, 1.778), glass=((-.34, 1.762), (-.46, 1.165)), boot=1.155,
-               belt=((1.1, 1.13), (-.4, 1.14)), face=(face_upright, .895), tail=(tail_strip, .90, dict(h=.34, u=.752, w=.072)), pillars=(-.20, None), doors=2, tuck=(.13, .10), shelf=.055, first=_bed(zb, zt, W, .74, 1.155), taper=(.018, .008), flat=.35, inset=.050, arch=.055, flare=(.008, .10),
+    return car("pickup", 1987, zf=2.52, zr=-2.85, axle=(1.68, -1.66), r=.368, tw=.235, half=W, sill=.37, bonnet=(1.075, 1.125, 1.145), cowl=(1.17, 1.155), screen=(.73, 1.70), peak=(.36, 1.778), glass=((-.34, 1.762), (-.46, 1.165)), boot=1.158,
+               belt=((1.1, 1.13), (-.4, 1.14)), face=(face_upright, .895), tail=(tail_strip, .90, dict(h=.34, u=.752, w=.072)), pillars=(-.20, None), rear_line=((-.35, 1.14), (-.285, 1.70)), doors=2, tuck=(.13, .10), shelf=.055, first=_bed(zb, zt, W, .74, 1.155), taper=(.018, .008), flat=.35, seam=.17, inset=.050, arch=.055, flare=(.008, .10),
                section=[(.35, .055), (.42, .022), (.55, .004), (.66, .0), (.92, .0), (1.02, .006), (1.10, .020), (1.2, .06)], creases=[([(-2.8, .93), (2.4, .93)], .008, .015, .05, [(-2.8, .9), (2.4, .9)])],
                nose=[(.36, 2.36), (.42, 2.40), (.47, 2.42), (.72, 2.425), (1.00, 2.415), (1.05, 2.395), (1.09, 2.33), (1.14, 2.15)], rump=[(.38, -2.80), (.45, -2.845), (.70, -2.85), (.95, -2.85), (1.10, -2.85), (1.16, -2.842)], plate_nose=[.525, 2.545, 0], cab_back=-.2,
                rear=lambda b, hw: (("rear", [(-hw + .15, 1.25), (hw - .15, 1.25), (hw - .20, 1.63), (-hw + .20, 1.63)], .04), [("side", [(-.50, .42), (-.50, 1.19)], .02), ("tail", [(-.1, .68), (.775, .68), (.775, 1.22)], .03)]),

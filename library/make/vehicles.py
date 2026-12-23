@@ -38,7 +38,7 @@ class Build:
 
     speck = False
 
-    def __init__(self, body: Body, skin: Skin, lod: int, tris=(420, 900, 3600), most=.2):
+    def __init__(self, body: Body, skin: Skin, lod: int, tris=(420, 1500, 3400), most=.2):
         self.most = most  # the longest edge left in paint
         self.b, self.skin, self.lod, self.n = body, skin, lod, tris[lod]
         self.tags: dict[int, tuple[str, bool]] = {}
