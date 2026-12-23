@@ -6,19 +6,19 @@ import { Fn, attribute, clamp, float, floor, fract, fwidth, int, length, max, mi
 import { solid } from './casters';
 import type { Light } from './lamplight';
 import type { WorldDoc } from './load';
-import { SIDE, paint } from './screens-art';
+import { ROWS, SIDE, paint } from './screens-art';
 import type { Sky } from './sky';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 /** x, y, z of its middle, where its right hand points (x, z), width, height, shape, lit 0 or printed 1, seed */
 export type Board = [number, number, number, number, number, number, number, number, number, number];
-const BLADE = 4, TURN = 9;
+const BLADE = 4, TICKER = 5, TURN = 9;
 
 /** What the boards throw on the street after dark, as lamps a few steps before them. */
 export function boardLights(boards: Board[] | undefined): Light[] {
   const tones: [number, number, number][] = [[1, 0.35, 0.25], [0.35, 0.65, 1], [1, 0.8, 0.45], [0.9, 0.4, 0.85], [0.95, 0.95, 1], [0.4, 1, 0.75]];
-  return (boards ?? []).filter((b) => b[7] !== BLADE && b[1] - b[6] / 2 < 16).map(([x, , z, dx, dz, w, h, , printed, seed]) => ({ x: x - dz * 6, z: z + dx * 6, y: 8, ground: 0, lumen: Math.min(w * h, 160) * (printed ? 0.012 : 0.04), tone: tones[seed % tones.length] }));
+  return (boards ?? []).filter((b) => b[7] !== BLADE && b[1] - b[6] / 2 < 16).map(([x, , z, dx, dz, w, h, , printed, seed]) => ({ x: x - dz * 6, z: z + dx * 6, y: 8, ground: 0, lumen: Math.min(w * h, 90) * (printed ? 0.004 : 0.013), tone: tones[seed % tones.length] }));
 }
 
 export class Screens {
@@ -40,10 +40,12 @@ export class Screens {
     map.needsUpdate = true;
 
     const g = new THREE.InstancedBufferGeometry(), box = new THREE.BoxGeometry(1, 1, 1), n = boards.length, at = new Float32Array(n * 4), size = new Float32Array(n * 4), show = new Float32Array(n * 4);
+    const shown = [0, 0, 0, 0, 0, 0];
     boards.forEach((b, i) => {
+      const many = album.many[b[7]], k = shown[b[7]]++, mine = (k * (many > 4 ? 3 : 1) + Math.floor(k / many)) % many; // they lie nearest first, so no two alike hang together
       at.set([b[0], b[1], b[2], Math.atan2(b[4], b[3])], i * 4);
       size.set([b[5], b[6], b[7] === BLADE ? 0.22 : b[8] ? 0.16 : 0.45, b[7]], i * 4);
-      show.set([album.first[b[7]], album.many[b[7]], b[8], b[9] / 10000], i * 4);
+      show.set([album.first[b[7]] + mine / 64, many, b[8], b[9] / 10000], i * 4);
     });
     g.setAttribute('position', box.attributes.position); g.setAttribute('normal', box.attributes.normal); g.setIndex(box.index);
     g.setAttribute('at', new THREE.InstancedBufferAttribute(at, 4)); g.setAttribute('size', new THREE.InstancedBufferAttribute(size, 4)); g.setAttribute('show', new THREE.InstancedBufferAttribute(show, 4));
@@ -68,27 +70,31 @@ export class Screens {
     m.normalNode = transformNormalToView(normalize(varying(turn(n0)) as N));
     // a picture's place on its board, from the left and from the top, whichever side it is read from
     const seen = (): { uv: N; face: N; edge: N; on: N; metres: N } => {
-      const back = step(nl.z, -0.5), blade = step(BLADE - 0.5, size.w), face = step(0.5, nl.z).add(back.mul(blade)).toVar();
+      const back = step(nl.z, -0.5), blade = step(BLADE - 0.5, size.w).mul(step(size.w, BLADE + 0.5)), face = step(0.5, nl.z).add(back.mul(blade)).toVar();
       const uv = vec2(mix(q.x, q.x.negate(), back).add(0.5), float(0.5).sub(q.y)).toVar(), metres = uv.mul(size.xy).toVar(), rim = mix(float(0.10), float(0.05), blade);
       const edge = min(min(metres.x, size.x.sub(metres.x)), min(metres.y, size.y.sub(metres.y))).toVar(), on = clamp(edge.sub(rim).div(max(fwidth(edge), 1e-4)).add(0.5), 0, 1).mul(face).toVar();
       return { uv: uv.mul(size.xy).sub(rim).div(size.xy.sub(rim.mul(2))).clamp(0, 1).toVar(), face, edge, on, metres };
     };
-    const picture = (s: { uv: N }): N => {
-      const printed = show.z, first = floor(show.x.add(0.5)), many = floor(show.y.add(0.5)), blade = step(BLADE - 0.5, size.w), still = max(printed, blade).toVar();
-      const go = this.time.div(TURN).mul(show.w.mul(0.5).add(0.8)).add(show.w.mul(97)).toVar(), k = mix(floor(go), float(0), still).toVar(), f = mix(fract(go), float(0), still).toVar(), start = floor(show.w.mul(9973));
+    const picture = (s: { uv: N; metres: N }): N => {
+      const printed = show.z, first = floor(show.x.add(0.001)).toVar(), mine = floor(fract(show.x.add(0.001)).mul(64).add(0.01)), many = floor(show.y.add(0.5)), blade = step(BLADE - 0.5, size.w).mul(step(size.w, BLADE + 0.5)), still = max(printed, blade).toVar();
+      const go = this.time.div(TURN).add(show.w).toVar(), k = mix(floor(go), float(0), still).toVar(), f = mix(fract(go), float(0), still).toVar(), start = mine;
       const one = first.add(mod(start.add(k), many)).toVar(), two = first.add(mod(start.add(k).add(1), many)).toVar();
       // it comes slowly nearer while it is up, and gives way to the next from one side or by fading
       const near = f.mul(0.07).oneMinus(), uv1 = s.uv.sub(0.5).mul(near).add(0.5).toVar(), over = smoothstep(0.94, 1, f), wipe = step(s.uv.x, over.mul(1.001)), way = mix(over, wipe, step(0.5, fract(show.w.mul(31)))).toVar();
       const dx = s.uv.dFdx(), dy = s.uv.dFdy();
       const a = (texture(map, uv1) as N).depth(int(one)).grad(dx, dy).rgb, b = (texture(map, s.uv) as N).depth(int(two)).grad(dx, dy).rgb;
-      return mix(a, b, way.mul(oneMinus(still)));
+      const board = mix(a, b, way.mul(oneMinus(still))).toVar();
+      // the words that run: a row holds ROWS times its height of them, and they go by at a walk
+      const along = s.metres.x.div(size.y).add(this.time.mul(1.15)).add(show.w.mul(50)).div(ROWS).toVar(), row = mod(floor(along), ROWS), at = vec2(fract(along), row.add(s.uv.y).div(ROWS)), run = size.y.mul(ROWS);
+      const words = (texture(map, at) as N).depth(int(first.add(mine))).grad(vec2(s.metres.x.dFdx().div(run), s.metres.y.dFdx().div(run)), vec2(s.metres.x.dFdy().div(run), s.metres.y.dFdy().div(run))).rgb;
+      return mix(board, words, step(TICKER - 0.5, size.w));
     };
     m.colorNode = Fn(() => {
       const s = seen(), paper = show.z.mul(s.on);
       return mix(mix(vec3(0.05, 0.052, 0.056), vec3(0.012), s.on), picture(s).mul(0.82), paper);
     })();
     m.emissiveNode = Fn(() => {
-      const s = seen(), c = picture(s).toVar(), lit = oneMinus(show.z), blade = step(BLADE - 0.5, size.w), dark = this.sky.darkness as N;
+      const s = seen(), c = picture(s).toVar(), lit = oneMinus(show.z), blade = step(BLADE - 0.5, size.w).mul(step(size.w, BLADE + 0.5)), dark = this.sky.darkness as N;
       // rows of diodes, 16 mm from one to the next, for whoever is near enough to tell them apart
       const pitch = float(0.016), w = max(fwidth(s.metres.x), fwidth(s.metres.y)).div(pitch), cell = fract(s.metres.div(pitch)).sub(0.5), dot1 = smoothstep(0.46, 0.22, length(cell)).mul(2.6), dots = mix(dot1, float(1), smoothstep(0.18, 0.5, w));
       // panels as big as a door never match to a hair

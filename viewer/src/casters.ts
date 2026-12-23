@@ -29,6 +29,16 @@ export function solid<M extends THREE.Material>(m: M, there: N | null = null): M
 const maskOf = (m: THREE.NodeMaterial): N | null => known.get(m)?.there ?? m.maskNode ?? null;
 const black = (mask: N | null): N => (mask ? Fn(() => { mask.not().discard(); return vec4(0, 0, 0, 1); })() : null);
 
+/** A material that only adds light. The frame's alpha says what a surface is to the passes that follow (finish.ts, temporal.ts), and light in the air leaves it alone. */
+export function adds<M extends THREE.Material>(m: M): M {
+  m.blending = THREE.CustomBlending;
+  m.blendSrc = m.blendDst = THREE.OneFactor;
+  m.blendSrcAlpha = THREE.ZeroFactor;
+  m.blendDstAlpha = THREE.OneFactor;
+  m.userData.adds = true;
+  return m;
+}
+
 /** Have the renderer ask solid materials for no more than their shape when it draws the sun's maps. */
 export function castPlainly(renderer: THREE.WebGPURenderer): void {
   if (FULL) return;

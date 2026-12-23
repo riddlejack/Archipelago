@@ -230,7 +230,9 @@ const PLAY: Design[][] = [
 ];
 const FORM = [4, 2, 1, 0.5];
 export const SIDE = 512;
-/** Of each shape, which pictures are its own: the first, and how many. */
+/** A line of running words lies in a picture as so many rows, one after the other. */
+export const ROWS = 8;
+/** Of each shape, which pictures are its own: the first, and how many. After the five shapes come the running words. */
 export interface Album { data: Uint8Array; count: number; first: number[]; many: number[] }
 
 /** A board that stands out: its word from top to bottom, in tubes of light on something dark, or dark on something lit. */
@@ -244,8 +246,21 @@ function stand(g: G, w: number, h: number, i: number, k: Words): void {
 }
 
 /** Paint them all. */
+/** What runs round the corner over the shops: the hour, the weather and good wishes, once round in ROWS rows. */
+function running(i: number, k: Words, now: Parameters<Design>[5]): OffscreenCanvas {
+  const H = SIDE / ROWS, long = SIDE * ROWS, strip = new OffscreenCanvas(long, H), g = strip.getContext('2d')!, cv = new OffscreenCanvas(SIDE, SIDE), o = cv.getContext('2d')!;
+  const time = `${now.h}:${String(now.m).padStart(2, '0')}`, say = i ? [k.hello, now.place, k.tonight, time, k.listen, k.fly, now.warm, k.show] : [now.place, time, now.warm, k.hello, k.fresh, k.look, k.drive, k.tonight];
+  g.fillStyle = i ? '#05070c' : '#0c0503'; g.fillRect(0, 0, long, H);
+  g.font = `800 ${H * 0.62}px "Helvetica Neue", Arial, "Noto Sans CJK SC", sans-serif`; g.textBaseline = 'middle';
+  const said = say.filter(Boolean).map((s) => s.toUpperCase()), wide = said.map((s) => g.measureText(s).width), sum = wide.reduce((a, b) => a + b, 0), times = Math.max(1, Math.floor(long / (sum + said.length * H))), gap = (long / times - sum) / said.length;
+  let x = gap / 2;
+  for (let t = 0; t < times; t++) said.forEach((s, j) => { g.fillStyle = i ? ['#f4f7ff', '#5fd0ff'][j % 2] : ['#ffb020', '#ff5a36'][j % 2]; g.fillText(s, x, H * 0.54); x += wide[j]; g.fillStyle = i ? '#ffd84a' : '#fff2d0'; g.beginPath(); g.arc(x + gap / 2, H / 2, H * 0.09, 0, 7); g.fill(); x += gap; });
+  for (let r = 0; r < ROWS; r++) o.drawImage(strip, r * SIDE, 0, SIDE, H, 0, r * H, SIDE, H);
+  return cv;
+}
+
 export function paint(cc: string, now: Parameters<Design>[5]): Album {
-  const k = wordsOf(cc), stands = 8, count = PLAY.reduce((n, p) => n + p.length, 0) + stands, data = new Uint8Array(SIDE * SIDE * 4 * count), first: number[] = [], many: number[] = [];
+  const k = wordsOf(cc), stands = 8, count = PLAY.reduce((n, p) => n + p.length, 0) + stands + 2, data = new Uint8Array(SIDE * SIDE * 4 * count), first: number[] = [], many: number[] = [];
   const out = new OffscreenCanvas(SIDE, SIDE), o = out.getContext('2d', { willReadFrequently: true })!;
   let at = 0, seed = 7;
   const r: R = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -257,5 +272,7 @@ export function paint(cc: string, now: Parameters<Design>[5]): Album {
   });
   first.push(at); many.push(stands);
   for (let i = 0; i < stands; i++) { const cv = new OffscreenCanvas(256, 1024); stand(cv.getContext('2d')!, 256, 1024, i, k); keep(cv); }
+  first.push(at); many.push(2);
+  for (let i = 0; i < 2; i++) keep(running(i, k, now));
   return { data, count, first, many };
 }

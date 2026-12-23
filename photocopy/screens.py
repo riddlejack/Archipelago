@@ -24,7 +24,7 @@ BRIGHT = (
     ("Obelisco", -34.6037, -58.3816, 170, .6, .1, 28, 1950), ("Callao", 40.4201, -3.7058, 90, .6, 0, 24, 1950), ("Orchard Road", 1.3040, 103.8318, 240, .25, .1, 26, 1985),
 )
 SHAPES = (4.0, 2.0, 1.0, .5, .25)  # what a board is, as many times as wide as it is high; the last is one that stands out over the pavement
-BLADE = 4
+BLADE, TICKER = 4, 5  # and a band of running words, as long as it likes
 LIT, PAPER = 0, 1  # a screen, or a printed sheet with lamps on it
 MOST = 420
 
@@ -85,17 +85,25 @@ def hang(w, jobs, year: int | None = None) -> list[list[float]]:
                     continue  # it looks into the next house
                 rng = np.random.default_rng(j.seed + 7919 * i)
                 to = max(float(n @ (mid - m)) / max(far, 1), 0)  # does it look to the middle?
-                if rng.random() > share * (1 - .55 * (far / reach) ** 2) * (.55 + .45 * to):
+                ahead = shapely.LineString([m + n * 14, m + n * 26])
+                wide_open = not any(near[q].height > 5 for q in tree.query(ahead, predicate="intersects") if q != k)  # on the avenue or the square, not down a side street
+                if rng.random() > share * (1 - .5 * (far / reach) ** 2) * (1.15 if wide_open else .25 + .4 * to):
                     continue
                 head = l < 24 and to > .8 and j.height > 40 and share > .7  # the narrow end of a block at the head of the square: boards to the roof
                 top = j.ground + min(j.height - .6, j.height if head else high * rng.uniform(.6, 1.1))
+                foot = j.ground + 5.2
+                if share > .75 and wide_open and l > 9 and rng.random() < (.9 if head else .55):
+                    tall = float(rng.uniform(.95, 1.5))
+                    at = a + d * l / 2 + n * .8
+                    made.append([far, *map(float, (at[0], foot + tall / 2, at[1], d[0], d[1], l - .3, tall)), TICKER, LIT, int(rng.integers(0, 9999))])
+                    foot += tall + .25
                 columns = 1 if head else max(1, round(l / rng.uniform(11, 22)))
                 wide = l / columns
                 for c in range(columns):
                     u = (c + .5) * wide
-                    if not head and columns > 1 and rng.random() < .22:
+                    if not head and columns > 1 and rng.random() < .15:
                         continue
-                    y = j.ground + rng.uniform(5.2, 7.2)
+                    y = foot + rng.uniform(.1, 1.4)
                     while top - y > 2.4:
                         W = wide - (.5 if head else rng.choice((.5, .5, 1.2, 2.4)))
                         if W < 2.5:

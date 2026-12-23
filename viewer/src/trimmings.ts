@@ -7,7 +7,7 @@ import {
   Fn, If, abs, attribute, cameraPosition, clamp, cos, dot, float, floor, fract, fwidth, int, length, max, min, mix, mod, normalize, oneMinus, positionGeometry, positionWorld, property, renderGroup, select, sin, smoothstep, sqrt, step,
   texture, transformNormalToView, uniform, varying, vec2, vec3, vec4,
 } from './nodes';
-import { solid } from './casters';
+import { adds, solid } from './casters';
 import * as S from './trimmings-shapes';
 import { EACH, Layout, PARTS, SIGN, SKIN, faceOf, type Part, type Place } from './trimmings-lay';
 import { Lettering, REACH, TALL, WIDE, shown } from './signs';
@@ -376,7 +376,7 @@ export class Trimmings {
 
   /** The light a lantern or a sign's lamp lays on the wall. Nothing really shines, the wall is painted lighter. */
   private pools(): THREE.MeshBasicNodeMaterial {
-    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), q = this.place(false), anchor = attribute('anchor', 'vec3') as N;
+    const m = adds(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false })), q = this.place(false), anchor = attribute('anchor', 'vec3') as N;
     m.positionNode = q.world;
     const s = varying(anchor.xy.sub(vec2(0, 0.5)).mul(2)) as N, wall = varying(q.tint.rgb) as N, cone = varying(q.more.z) as N;
     const round = oneMinus(length(s.mul(vec2(1, 0.9)).add(vec2(0, -0.15)))).max(0), fall = oneMinus(clamp(oneMinus(s.y).mul(0.5), 0, 1)), beam = oneMinus(clamp(abs(s.x).div(mix(float(0.95), float(0.35), fall)), 0, 1)).mul(smoothstep(0, 0.12, oneMinus(fall))).mul(fall.add(0.25));
