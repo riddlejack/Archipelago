@@ -455,7 +455,13 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
     free = np.where(past, np.minimum(q, 1 / 600), q)
     if surveyed and open_ground is not None:  # water, road and bare earth lie flat: one sees as far as the place has them, whatever the network reads there
         seen = cv2.resize(open_ground.astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR) > 0.5
-        free = np.where(seen & (survey > 0), np.minimum(free, survey), free)
+        seen &= survey > 0
+        # and what stands beside it is out by as much as it is: woods beyond a river are not nearer than the river
+        out_by = np.where(seen, np.clip(survey / np.maximum(q, 1e-5), 1e-3, 1), 0).astype(np.float32)
+        small = lambda v: cv2.resize(v.astype(np.float32), (w // 4, h // 4), interpolation=cv2.INTER_AREA)
+        near_by, much = (cv2.GaussianBlur(small(v), (0, 0), w / 4 / 12) for v in (np.where(seen, np.log(np.maximum(out_by, 1e-3)), 0), seen))
+        factor = np.exp(cv2.resize(near_by / np.maximum(much, 1e-3) * np.clip(much / 0.05, 0, 1), (w, h), interpolation=cv2.INTER_LINEAR))
+        free = np.where(seen, np.minimum(free, survey), np.where((q > 0) & ~above, free * factor, free)).astype(np.float32)
     hung = np.zeros_like(lies)
     # a dashboard, a window frame, a thumb: whatever hangs before the lens and stands on nothing
     for i in np.flatnonzero(size > 0):
@@ -596,6 +602,23 @@ def gone(u: dict, trees: np.ndarray, surveyed: bool, old: bool = False) -> np.nd
             out[near[beside]] |= (over >= 1) & (over > 0.6 * reach)
             if old:  # nobody sets a tripod up inside a thicket
                 out[near[beside]] = True
+        # a tall one a few steps off fills the frame with a short length of itself, and every point above falls outside: look all the way up it
+        tall = np.flatnonzero(away[near] < (60 if old else 25))
+        if len(tall):
+            t, up = T[tall], np.linspace(0.04, 0.96, 45)
+            across = np.stack([-(t[:, 2] - c.z), t[:, 0] - c.x], -1) / np.maximum(away[near[tall]], 0.1)[:, None]
+            for way in (0, -0.6, 0.6, *((-1, 1) if old else ())):  # its stem, and its boughs to either side
+                r = way * t[:, 4]
+                P = np.stack([np.repeat((t[:, 0] + r * across[:, 0])[:, None], 45, 1), t[:, 1:2] + up * t[:, 3:4], np.repeat((t[:, 2] + r * across[:, 1])[:, None], 45, 1)], -1)
+                if way:
+                    P = P[:, 3:]  # (a spruce has boughs down to its foot)
+                into, past_ = (v.reshape(P.shape[:2]) for v in seen_through(u, P.reshape(-1, 3)))
+                reach, over = into.sum(1), past_.sum(1)
+                out[near[tall]] |= (reach >= 4) & (over > 0.75 * reach)
+                if old:  # it may have been there and small, but where the photo has sky and hills behind its upper half it was not yet so tall
+                    rank = np.cumsum(into[:, ::-1], 1)[:, ::-1]  # 1 for the highest point in the frame
+                    upper = into & (rank <= np.maximum(reach, 1)[:, None] * 0.4 + 1)
+                    out[near[tall]] |= (reach >= 4) & ((past_ & upper).sum(1) >= 0.85 * upper.sum(1))
         if not surveyed:  # a tree thrown in by guesswork, where the photo has a real one to stand up
             inside, past = (v.reshape(P.shape[:2])[:, :3] for v in seen_through(u, P.reshape(-1, 3), 0.62))
             out[near] |= (inside.sum(1) >= 2) & (past.sum(1) >= 2)
@@ -709,6 +732,25 @@ def cut_out(image: np.ndarray, stands: np.ndarray, reach: float = 3.0) -> np.nda
     return (np.where(held[lab], a, 0) * 255).astype(np.uint8)
 
 
+def by_the_frame(q: np.ndarray, stands: np.ndarray, far: float = 45.0) -> np.ndarray:
+    """What stands close by and is cut off by the left, right or bottom edge of the photo: half a bush, a thistle without its foot.
+    On the photo's own spot nobody can tell; from a few steps aside it hangs in the air, sawn through."""
+    near = stands & (q > 1 / far)
+    # (one thing ends where the distance leaps)
+    leap = np.abs(np.diff(np.log(np.maximum(q, 1e-4)), axis=1, prepend=0)) > 0.25
+    leap[:, 0] = False
+    lab, n = ndimage.label(ndimage.binary_dilation(near & ~leap, iterations=9) & (near | ~stands))  # a thistle's heads belong to it, however thin the stalk
+    lab[~near] = 0
+    h = 3
+    count = lambda part: np.bincount(part.ravel(), minlength=n + 1)
+    foot = count(lab[-h:]) > 6  # without its foot it hangs, however little is missing
+    # a bush cut down its middle is spoiled; a gate with one brace or a fence running out of the picture is still a gate
+    size, met = np.sqrt(count(lab)), np.maximum(count(lab[:, :h]), count(lab[:, -h:])) / h
+    met = foot | ((met > 2) & (met > 0.4 * size))
+    met[0] = False
+    return ndimage.binary_dilation(met[lab], iterations=2) & near
+
+
 def _grown(q: np.ndarray, stands: np.ndarray, by: int = 3) -> tuple[np.ndarray, np.ndarray]:
     """What stands, carried on a little past its edge at the distance it has there, for the cut to fall in."""
     q, on = q.copy(), stands.copy()
@@ -738,7 +780,9 @@ def write(path, u: dict, world, image: np.ndarray | None = None) -> dict:
         name = path.stem + "-cut.webp"
         q, on = _grown(q, stands)
         known = known & ~(on & ~rim)
-        Image.fromarray(cut_out(image, stands)).save(path.with_name(name), quality=82, method=5)
+        a = cut_out(image, stands)
+        broken = cv2.resize(ndimage.binary_dilation(by_the_frame(q, stands), iterations=5).astype(np.uint8) * 255, (a.shape[1], a.shape[0]), interpolation=cv2.INTER_NEAREST)
+        Image.fromarray(np.dstack([a, broken, a])).save(path.with_name(name), quality=88, method=5)
         more = dict(cut=name)
     v = (np.round(q / max(top, 1e-6) * 32767).astype(np.uint16) << 1) | known.astype(np.uint16)
     e = v.copy()

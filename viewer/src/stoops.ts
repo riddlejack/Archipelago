@@ -12,7 +12,7 @@ export function stoops(doc: WorldDoc, b: Buildings | null, ground: Ground & { he
     const o = r * 16, x0 = R[o + 12], z0 = R[o + 13];
     if (R[o + 7] % 4 !== FRONT || R[o + 8] < 0 || Math.abs(x0 - ring.cx) > ring.half || Math.abs(z0 - ring.cz) > ring.half) continue;
     const w = readWall(R, r, readFacts(b.facts, b.stride, R[o]));
-    if (!w.f.near || w.f.type === 3 || (w.low !== HOUSE && w.low !== GARAGE)) continue;
+    if (!w.f.near || w.f.type === 3 || w.deck || (w.low !== HOUSE && w.low !== GARAGE)) continue;
     const at = (u: number, d: number): [number, number] => [x0 + w.dx * u - w.dz * d, z0 + w.dz * u + w.dx * d];
     const u = (w.door + 0.5) * w.bw, top = w.ground + w.lift, rise = top - ground.height(...at(u, 0.35)), wide = doorway(w).dw + 0.4;
     if (rise < 0.4) continue; // a step, which anybody takes

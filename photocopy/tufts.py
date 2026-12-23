@@ -37,10 +37,12 @@ def lay(table: list, names: list[dict], tropic: bool) -> dict[int, str]:
     return {q: k for q, k in out.items() if q < len(table) and table[q][1] > 0}
 
 
-def lend(plants: dict, there: set[int], out: Path) -> int:
-    """Put into a world's plants the tufts its ground wears: `tufts` lists them, `tuft` says for each row of the swards which. Gives their bytes."""
-    want = {q: k for q, k in lay(plants["sward"], plants["flora"]["grasses"], plants["kind"] == "tropic").items() if q in there or q == MOWN and GRASS in there}
-    order = sorted(set(want.values()), key=lambda k: -sum(v == k for v in want.values()) - 9 * (k == want.get(GRASS)))[:MOST]
+def lend(plants: dict, much: dict[int, float], out: Path) -> int:
+    """`much`: the share of the ground that is of each kind. Put into a world's plants the tufts its ground wears: `tufts` lists them, `tuft` says for each row of the swards which. Gives their bytes."""
+    want = {q: k for q, k in lay(plants["sward"], plants["flora"]["grasses"], plants["kind"] == "tropic").items() if q in much or q == MOWN and GRASS in much}
+    # (a kind for less than a hundredth of the ground is not worth its download)
+    some = {k for q, k in want.items() if much.get(q, 1) >= .01} or set(want.values())
+    order = sorted(some, key=lambda k: -sum(v == k for v in want.values()) - 9 * (k == want.get(GRASS)))[:MOST]
     stands = {"savanna": "moor", "moor": "bunch", "sedge": "moor", "cereal": "meadow", "broad": "meadow"}
     held = {e["id"]: e for e in library.surfaces(PACK)["kinds"]}
     of = [-1] * len(plants["sward"])
