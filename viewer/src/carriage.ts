@@ -11,7 +11,7 @@ import { glints } from './glint';
 import { lampLight, thrownLight } from './lamplight';
 import type { Surfaces } from './materials';
 import { noiseTexture } from './noise';
-import { wheels } from './snow';
+import { heaped, wheels } from './snow';
 import { sampleLayer, type Layers } from './terrain';
 import type { RoadLook } from './road-doc';
 import type { Ground } from './roads';
@@ -241,7 +241,8 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
     // (the picture's own way up is away from z)
     pN.assign(normalize(attribute('normal', 'vec3').add(vec3(slope.x.negate(), 0, slope.y).mul(smoothstep(30, 4, dist).mul(0.55).add(0.12)))));
     pR.assign(clamp(rough, 0.3, 1));
-    wheels.assign(track); // (snow lies between them)
+    wheels.assign(track); // (snow lies between them, and the plough heaps it along the kerb)
+    heaped.assign(smoothstep(1.25, 0.45, edge.add(n3.b.sub(0.5).mul(0.9)).add(n1.g.sub(0.5).mul(0.3))).mul(town).mul(oneMinus(beside)));
     pC.assign(col);
     pE.assign(glints(p, pN, oneMinus(rough).mul(1.6)).mul(mix(float(1), T.open.add(0.5), near)));
     return four(col, 1);

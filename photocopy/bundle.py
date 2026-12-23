@@ -308,7 +308,8 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     ma, mz, lit = geo.moon(w.frame.lat, w.frame.lon, t)
     nd = 6 if precise else 2
     doc["anchor"] = dict(lat=round(w.frame.lat, nd), lon=round(w.frame.lon, nd), elevation=round(w.origin_elevation, 1), precise=precise)
-    doc["time"] = dict(utc=t.isoformat(), offset_h=t.astimezone(zone(w.frame.lat, w.frame.lon)).utcoffset().total_seconds() / 3600)
+    there = zone(w.frame.lat, w.frame.lon)
+    doc["time"] = dict(utc=t.isoformat(), offset_h=t.astimezone(there).utcoffset().total_seconds() / 3600) | ({"zone": there.key} if hasattr(there, "key") else {})
     doc["sun"], doc["moon"] = dict(alt=round(alt, 3), az=round(az, 3)), dict(alt=round(ma, 2), az=round(mz, 2), lit=round(lit, 3))
     doc["look"] = w.look
     if (year := buildings.era(w)) < 2000:
@@ -316,6 +317,9 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     doc["views"] = w.data.get("views") or []
     doc["stands"] = w.data.get("stands") or []
     doc["weather"] = w.data.get("weather")
+    if w.data.get("year"):  # the year round it, for whoever asks for another day (sources/archive.py)
+        said, hours = w.data["year"]
+        doc["year"] = dict(file=W.bin("year", hours), **said)
     doc["air"] = w.data.get("air")
     doc["toward_sun"] = w.data.get("toward_sun")
     doc["kp"] = w.data.get("kp")

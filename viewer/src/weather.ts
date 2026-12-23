@@ -83,7 +83,7 @@ function lie(r: Rows, n: number, town: number): Lying {
   const out: Lying = { deep: row(), things: row(), twigs: row(), paved: row(), road: row(), wet: row() };
   // centimetres of snow on each, and millimetres of water on the ground
   let open = at('snow_depth', 0) * 100, things = Math.min(open, 3), twigs = 0, paved = open * 0.2, road = 0, water = 0;
-  const swept = 1 - Math.exp(-1 / (22 - 17 * town)), walked = 1 - Math.exp(-1 / (30 - 20 * town));
+  const swept = 1 - Math.exp(-1 / (22 - 18.5 * town)), walked = 1 - Math.exp(-1 / (30 - 22 * town));
   for (let i = 0; i < n; i++) {
     const t = at('temperature_2m', i, 10), white = at('snowfall_water_equivalent', i), rain = Math.max(0, at('precipitation', i) - white), wind = Math.hypot(at('wind_u_component_10m', i), at('wind_v_component_10m', i));
     // a centimetre of snow holds a millimetre of water when it is cold, more when it is about to melt
@@ -94,8 +94,8 @@ function lie(r: Rows, n: number, town: number): Lying {
     if (known >= 0) open += (Math.max(open, known) - open) * (i ? 0.25 : 1);
     things = clamp(things + fell - thaw * 1.7 - things * 0.012 * (1 + clamp(t + 4, 0, 8)), 0, Math.max(open, fell));
     twigs = clamp(twigs + fell - thaw * 3 - twigs * (0.05 + 0.02 * wind + 0.1 * clamp((t + 2) / 3)), 0, 4);
-    paved = Math.max(0, paved + fell - thaw * 1.5 - paved * walked - 0.25 * town);
-    road = Math.max(0, road + fell - thaw * 1.5 - road * swept - (t > -9 ? 0.35 : 0.1) * town); // (salt)
+    paved = clamp(paved + fell - thaw * 1.5 - paved * walked - 0.2 * town, 0, 30 - 24 * town); // (and there it is shovelled)
+    road = clamp(road + fell - thaw * 1.5 - road * swept - (t > -9 ? 0.4 : 0.1) * town, 0, 30 - 26 * town); // (salt, and the plough comes when there is a hand's breadth)
     const drip = Math.min(1.5, thaw * 0.9 + (t > -9 && road > 0.05 ? 0.3 : 0)) * (open > 0.2 ? 1 : 0);
     water = clamp(water + rain + drip - (0.05 + 0.03 * wind) * clamp(0.25 + t / 14, 0.25, 2.2) - water * 0.12, 0, 4);
     out.deep[i] = open / 100;
@@ -238,7 +238,7 @@ const WINDS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 
 export function words(h: Hour, miles: boolean): { sky: string; degrees: string; wind: string } {
   const r = h.record, t = r.temperature_2m, low = Math.max(r.cloud_cover_low, r.cloud_cover_mid * 0.8), mph = r.wind_speed_10m * (miles ? 2.237 : 3.6);
   const much = (v: number, a: number, b: number): 0 | 1 | 2 => (v < a ? 0 : v < b ? 1 : 2);
-  const sky = h.snowfall > 0 ? ['Light snow', 'Snow', 'Heavy snow'][much(h.snowfall, 0.5, 2)] : h.rain > 0 ? (h.rain < 0.3 ? 'Drizzle' : ['Light rain', 'Rain', 'Heavy rain'][much(h.rain, 1.2, 6)])
+  const sky = h.snowfall > 0 ? ['Light snow', 'Snow', 'Heavy snow'][much(h.snowfall, 0.5, 1.5)] : h.rain > 0 ? (h.rain < 0.3 ? 'Drizzle' : ['Light rain', 'Rain', 'Heavy rain'][much(h.rain, 1.2, 6)])
     : h.haze > 3.9e-3 ? 'Fog' : h.haze > 7e-4 ? 'Mist and haze' : low > 85 ? 'Overcast' : low > 55 ? 'Mostly cloudy' : low > 22 ? 'Partly cloudy' : r.cloud_cover_high > 60 ? 'High thin cloud' : 'Clear';
   return { sky, degrees: `${Math.round(miles ? t * 1.8 + 32 : t).toString().replace('-', '\u2212')} °${miles ? 'F' : 'C'}`, wind: mph < (miles ? 2 : 3) ? 'calm' : `${Math.round(mph)} ${miles ? 'mph' : 'km/h'} from the ${WINDS[Math.round(r.wind_direction_10m / 45) % 8]}` };
 }

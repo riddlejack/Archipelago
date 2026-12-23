@@ -7,7 +7,7 @@
 // glass, screens). Nothing said is 'things': roofs, cars, walls, rocks.
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import { Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, dot, float, fract, int, ivec2, length, max, mix, normalView, normalWorld, normalize, oneMinus, positionGeometry, positionWorld, property, renderGroup, sin, smoothstep, step, texture, textureLoad, uniform, varying, vec2, vec3, vec4 } from './nodes';
+import { Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, dot, float, floor, fract, int, ivec2, length, max, mix, normalView, normalWorld, normalize, oneMinus, positionGeometry, positionWorld, property, renderGroup, sin, smoothstep, step, texture, textureLoad, uniform, varying, vec2, vec3, vec4 } from './nodes';
 import { depthOnly, onlyDepth } from './casters';
 import { lampLight, thrownLight } from './lamplight';
 import { noiseTexture } from './noise';
@@ -21,6 +21,8 @@ export type Lies = 'open' | 'things' | 'paved' | 'road' | 'twigs';
 export function snowy<M extends THREE.Material>(m: M, kind: Lies | false): M { m.userData.snow = kind; return m; }
 /** Where wheels have run on a road, 0 to 1: a road's own shader may write it. */
 export const wheels: N = property('float', 'snowWheels');
+/** Where a road's plough leaves its snow, 0 to 1. */
+export const heaped: N = property('float', 'snowHeap');
 
 const { diffuseColor, diffuseContribution, roughness, metalness, specularColorBlended, clearcoat, normalViewGeometry } = TSL as N;
 const SIDE = 1024, HALF = 110, HIGH = 700, RANGE = 1000;
@@ -42,6 +44,20 @@ const over = (p: N): N => {
 let on = false;
 const WHITE = vec3(0.83, 0.85, 0.88), SLUSH = vec3(0.30, 0.29, 0.28);
 
+/** Soles pressed into it: which way the snow leans at p (x, y) and how deep in one it is (z). */
+const footprints = (p: N, near: N): N => Fn(() => {
+  const out = vec3(0).toVar();
+  for (const [cell, turn, share] of [[0.47, 0, 0.8], [0.39, 5.3, 0.6]]) {
+    const q = p.add(turn).div(cell).toVar(), id = floor(q).toVar(), h = fract(sin(vec3(dot(id, vec2(127.1, 311.7)), dot(id, vec2(269.5, 183.3)), dot(id, vec2(419.2, 371.9)))).mul(43758.5453)).toVar();
+    // most go along the street or across it, some their own way
+    const a = h.x.mul(6.2832), way = vec2(sin(a), sin(a.add(1.5708))).toVar(), d = fract(q).sub(h.yz.mul(0.3).add(0.35)).mul(cell).toVar(), l = vec2(d.x.mul(way.y).sub(d.y.mul(way.x)), d.x.mul(way.x).add(d.y.mul(way.y))).toVar();
+    const e = length(l.div(vec2(oneMinus(smoothstep(-0.02, -0.08, l.y).mul(0.3)).mul(0.052), 0.142))).toVar(), on = step(h.x.mul(7.3).add(h.y).fract(), share).mul(near).toVar();
+    const rim = smoothstep(0.7, 0.95, e).mul(smoothstep(1.35, 1.0, e)).mul(on), side = vec2(l.x.mul(way.y).mul(6).add(l.y.mul(way.x)), l.y.mul(way.y).sub(l.x.mul(way.x).mul(6)));
+    out.addAssign(vec3(side.div(max(length(side), 1e-4)).mul(rim).mul(-0.75), smoothstep(1.05, 0.85, e).mul(on)));
+  }
+  return out;
+})();
+
 /** Lay it over what the material has worked out, before any light falls on it. Gives how much of the pixel it is. */
 function lay(m: THREE.MeshStandardNodeMaterial, kind: Lies): N {
   const p = positionWorld, n1 = texture(noiseTexture(), p.xz.div(6.1)).toVar(), n2 = texture(noiseTexture(), p.xz.div(0.77)).toVar(), n3 = texture(noiseTexture(), p.xz.div(43)).r;
@@ -50,11 +66,14 @@ function lay(m: THREE.MeshStandardNodeMaterial, kind: Lies): N {
   // what hangs over a place keeps it bare; the wind carries some in under the edge
   const dry = kind === 'twigs' || kind === 'road' ? float(0) : smoothstep(0.3, 0.6, over(p.add(vec3(n2.g.sub(0.5).mul(0.9), 0, n2.b.sub(0.5).mul(0.9))))).toVar();
   let much = c.mul(oneMinus(dry)).toVar();
-  if (kind === 'road') much = much.mul(1.15).sub(wheels.mul(oneMinus(c.mul(0.65)))).max(0).toVar();
+  if (kind === 'road' && !m.transparent) much = max(much.mul(1.15).sub(wheels.mul(oneMinus(c.mul(0.65)))), heaped.mul(smoothstep(0.35, 0.9, fill)).mul(1.1).mul(smoothstep(0.02, 0.3, amount.things))).max(0).toVar();
+  // where people have walked each step has pressed it down
+  const foot = kind === 'paved' ? footprints(p.xz, smoothstep(16, 7, length(p.sub(cameraPosition)))) : null;
   const k = smoothstep(patch.mul(0.78).add(0.02), patch.mul(0.78).add(0.27), much).mul(hold).toVar();
   // trodden and driven on it goes grey
-  const trod = kind === 'road' ? float(0.75).sub(c.mul(0.45)).add(wheels.mul(0.3)) : kind === 'paved' ? n1.g.mul(0.5).mul(oneMinus(c.mul(0.8))) : float(0);
+  const steps = smoothstep(0.42, 0.62, n2.g.mul(0.6).add(n1.r.mul(0.4))), trod = kind === 'road' ? float(0.62).sub(c.mul(0.42)).add(wheels.mul(0.45)).add(steps.mul(0.12)) : kind === 'paved' ? steps.mul(0.34).mul(oneMinus(c.mul(0.45))).add(n1.g.mul(0.12)) : float(0);
   const white = mix(WHITE, SLUSH, trod.mul(n2.b.mul(0.5).add(0.6)).clamp(0, 1)).mul(n2.r.sub(0.5).mul(0.06).add(1)).toVar();
+  if (foot) white.mulAssign(oneMinus(foot.z.mul(0.16)));
   diffuseColor.rgb.assign(mix(diffuseColor.rgb, white, k));
   metalness.assign(metalness.mul(oneMinus(k)));
   diffuseContribution.assign(diffuseColor.rgb.mul(oneMinus(metalness)));
@@ -64,7 +83,10 @@ function lay(m: THREE.MeshStandardNodeMaterial, kind: Lies): N {
   if (kind !== 'twigs') {
     // it fills the small and rounds the large, and has soft waves of its own
     const e = 0.09, a = texture(noiseTexture(), p.xz.div(3.3)), b = texture(noiseTexture(), p.xz.add(vec2(e, 0)).div(3.3)), d = texture(noiseTexture(), p.xz.add(vec2(0, e)).div(3.3));
-    const lean = vec3(a.b.sub(b.b), 0, a.b.sub(d.b)).mul(1.5).mul(smoothstep(60, 12, length(p.sub(cameraPosition))));
+    const far = length(p.sub(cameraPosition)).toVar(), lean = vec3(a.b.sub(b.b), 0, a.b.sub(d.b)).mul(1.5).mul(smoothstep(60, 12, far)).toVar();
+    if (foot) lean.addAssign(vec3(foot.x, 0, foot.y));
+    // feet and wheels leave it lumpy
+    if (kind === 'paved' || kind === 'road') { const s = 0.02, q = p.xz.div(0.77), x = texture(noiseTexture(), q.add(vec2(s, 0))).g, z = texture(noiseTexture(), q.add(vec2(0, s))).g; lean.addAssign(vec3(n2.g.sub(x), 0, n2.g.sub(z)).mul(1.6).mul(smoothstep(22, 5, far))); }
     const own = normalize(normalViewGeometry.mul(m.side === THREE.DoubleSide ? dot(normalViewGeometry, normalView).sign() : float(1)).add(cameraViewMatrix.transformDirection(vec3(0, 1, 0)).mul(0.4)).add(cameraViewMatrix.mul(vec4(lean, 0)).xyz));
     normalView.assign(normalize(mix(normalView, own, k.mul(mix(float(0.55), float(0.97), fill)))));
   }
@@ -166,7 +188,7 @@ export class Snow {
     for (const g of away) g.visible = false;
     renderer.setRenderTarget(to);
     renderer.clear();
-    depthOnly(renderer, () => renderer.render(this.scene, cam));
+    depthOnly(renderer, () => renderer.render(this.scene, cam), true); // (whoever draws with more than its shape may ask this very map)
     renderer.setRenderTarget(back);
     this.scene.background = dome;
     for (const g of away) g.visible = true;

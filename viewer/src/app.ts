@@ -283,6 +283,8 @@ export class App {
       if (doc.folk) this.street.weather({ air: doc.folk.air, day: doc.folk.day, out: doc.folk.out, sit: doc.folk.sit }, true);
       this.grow(Date.parse(doc.time.utc));
       this.street.offset = doc.time.offset_h;
+      const there = new Date(Date.parse(doc.time.utc) + doc.time.offset_h * 3600000);
+      if (doc.weather) this.screens.tell(there.getUTCHours(), there.getUTCMinutes(), doc.weather.temperature_2m);
       await this.under(this.photo.current ?? doc.photos[0]);
       return true;
     }
@@ -318,6 +320,8 @@ export class App {
       const week = new Date(ms + this.offset(ms) * 3600000).getUTCDay();
       this.street.weather({ air: h.folk, high: h.high, day: { week, rest: week === 0 || week === 6 }, out: h.out, sit: h.sit }, now);
       this.grow(ms);
+      const there = new Date(ms + this.offset(ms) * 3600000);
+      this.screens.tell(there.getUTCHours(), there.getUTCMinutes(), h.record.temperature_2m);
     }
     return anew;
   }

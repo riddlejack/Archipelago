@@ -21,7 +21,7 @@ from . import __version__, above, bigwall, bridges, cliffs, close, coast, column
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
-from .sources import air, aurora, canopy, dem, gbif, heights, imagery, lidar, overture, weather
+from .sources import air, archive, aurora, canopy, dem, gbif, heights, imagery, lidar, overture, weather
 
 BUNDLE = 1
 
@@ -360,6 +360,13 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     except net.Unavailable as e:
         w.data["weather"] = None
         w.note("sky and wind", "invented", "", "fair weather assumed: " + str(e))
+    try:
+        w.data["year"] = archive.year(lat, lon, when)
+        w.credits["year"] = archive.CREDIT
+        w.note("the weather of other days", "surveyed", "ERA5 reanalysis", "hour by hour; how deep snow lies and where, and how soon it is cleared away, is worked out from what fell")
+    except net.Unavailable:
+        w.data["year"] = None
+        w.note("the weather of other days", "surveyed", "ERA5 reanalysis", "read when somebody asks for a day")
     try:
         w.data["air"], same = air.at(lat, lon, when, (w.data["weather"] or {}).get("relative_humidity_2m"))
         w.credits["air"] = air.CREDIT

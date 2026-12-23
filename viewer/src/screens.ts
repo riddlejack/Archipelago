@@ -19,11 +19,14 @@ export class Screens {
   private readonly time = uniform(0).setGroup(renderGroup) as N;
   private readonly screen = uniform(1).setGroup(renderGroup) as N;
 
+  /** What the boards say of the hour and the warmth, on another day than the one the world was made for. */
+  tell: (h: number, m: number, degrees: number) => void = () => undefined;
+
   constructor(doc: WorldDoc, private readonly sky: Sky) {
     const boards = doc.screens;
     if (!boards?.length) return;
     const there = new Date(Date.parse(doc.time.utc) + doc.time.offset_h * 3.6e6), cc = (doc.place?.cc ?? '').toUpperCase(), t = (doc.weather as Record<string, number> | null | undefined)?.temperature_2m, here = doc.place ?? {}, name = here.microhood ?? here.neighborhood ?? here.macrohood ?? here.locality ?? Object.values(here)[0] ?? '';
-    const album = paint(cc, { h: there.getUTCHours(), m: there.getUTCMinutes(), place: name.toUpperCase(), warm: t == null ? '' : cc === 'US' ? `${Math.round(t * 1.8 + 32)}°F` : `${Math.round(t)}°C` });
+    const said = (t: number): string => cc === 'US' ? `${Math.round(t * 1.8 + 32)}°F` : `${Math.round(t)}°C`, drawn = (h: number, m: number, t: number | null | undefined) => paint(cc, { h, m, place: name.toUpperCase(), warm: t == null ? '' : said(t) }), album = drawn(there.getUTCHours(), there.getUTCMinutes(), t);
     const map = new THREE.DataArrayTexture(album.data, SIDE, SIDE, album.count);
     map.colorSpace = THREE.SRGBColorSpace;
     map.generateMipmaps = true;
@@ -31,6 +34,8 @@ export class Screens {
     map.anisotropy = 8;
     map.flipY = false;
     map.needsUpdate = true;
+    let shows = '';
+    this.tell = (h, m, t) => { if (shows === (shows = `${h}${said(t)}`)) return; (map.image as { data: unknown }).data = drawn(h, m, t).data; map.needsUpdate = true; };
 
     const g = new THREE.InstancedBufferGeometry(), box = new THREE.BoxGeometry(1, 1, 1), n = boards.length, at = new Float32Array(n * 4), size = new Float32Array(n * 4), show = new Float32Array(n * 4);
     const starts: number[] = [];

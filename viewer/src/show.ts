@@ -52,6 +52,10 @@ export class Show {
     this.rig.claim = (_x, _y, e) => this.ride.press(e);
     this.ride.onBump = () => this.sound.step('stone');
     doc.receipt.push({ part: 'rain when asked for', how: 'invented', source: 'Photocopy', detail: 'press K; puddles lie where the ground measured lowest, but it did not rain so at that hour unless the weather record says it did' });
+    if (!doc.year) { // (one that brings no year along reads each day from the public archive)
+      doc.receipt.push({ part: 'the weather of other days', how: 'surveyed', source: 'ERA5 reanalysis', detail: 'hour by hour, when somebody asks for a day; how deep snow lies and where is worked out from what fell' });
+      doc.credits.push({ name: "Other days' weather: ERA5, ERA5-Land and CAMS, Copernicus, as kept by Open-Meteo.com (CC BY 4.0)", url: 'https://open-meteo.com/en/license' });
+    }
     doc.receipt.push({ part: 'errands', how: 'invented', source: 'Photocopy', detail: 'a game; the streets are the real ones, but nobody there is waiting for anything' });
     doc.receipt.push({ part: 'sounds', how: 'invented', source: 'Photocopy', detail: 'worked out from what is there, the country, the month and the hour; none of them was recorded here' });
     this.ui = new Ui(doc, {
