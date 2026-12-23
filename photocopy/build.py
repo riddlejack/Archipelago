@@ -14,10 +14,10 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, cliffs, close, coast, fronts, geo, life, net, plants, relief, stairs, surface, trees, views, water
+from . import __version__, cliffs, close, coast, fronts, geo, infill, life, net, plants, quays, relief, stairs, surface, trees, views, water
 from . import buildings as B
 from .raster import Grid, fill
-from .sources import aurora, canopy, dem, gbif, imagery, lidar, overture, weather
+from .sources import aurora, canopy, dem, gbif, heights, imagery, lidar, overture, weather
 
 BUNDLE = 1
 
@@ -275,6 +275,16 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     except (net.Unavailable, OSError) as e:
         w.data["near"], w.data["mid"] = {}, {}
         log(f"no map ({e})")
+    if w.data["near"]:
+        try:
+            if sky := heights.maps(fr, w.grids):
+                near_, mid_ = w.data["near"]["building"], w.data["mid"]["building"]
+                made = infill.fill(sky, w.data["near"], w.data["mid"])
+                n, k = heights.lift(sky, near_, mid_)
+                w.credits["heights"] = heights.CREDIT
+                log(f"heights of {n} more buildings from satellite pictures" + (f", times {k:.2f} to agree with the mapped ones" if abs(k - 1) > .02 else "") + (f"; {made} houses where no map has drawn any" if made else ""))
+        except (net.Unavailable, OSError) as e:
+            log(f"no satellite heights ({e})")
 
     # --- colour from above
     sats = []
@@ -380,7 +390,7 @@ def _classes(w: World):
         scan = w.data["scans"][r] if r < 2 else None
         if r == 0 and scan is not None:
             det = ndimage.zoom(scan.intensity, 2, order=1, grid_mode=True, mode="nearest")
-        k = water.banks(w, r, k)
+        k = quays.pave(w, r, water.banks(w, r, k))
         c = water.damp(w, r, k, surface.colour(grid, k, sat, det, w.data["aerial"] if r == 0 else None))
         K.append(k)
         C.append(c)
@@ -757,6 +767,7 @@ def build(w: World, log=None) -> World:
     stairs.climb(w)
     surface.fit_roads(w.data["near"].get("segment", []), w.data["near"].get("building", []), w.place.get("cc"))
     water.fill(w)
+    quays.lay(w)
     cliffs.find(w)
     _classes(w)
     log("ground painted")

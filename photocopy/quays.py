@@ -1,0 +1,106 @@
+"""Where a crowded town meets the sea it ends in a wall, not a beach: made ground, level to the edge, and deep enough water
+for boats right under it. No survey from space is fine enough to see that, and the map only has the line."""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import shapely
+from scipy import ndimage
+
+from . import facades, surface, water
+
+TOP, FOOT = 1.25, -1.7  # metres over the sea: the made ground, and the bed under the wall
+PIECE = 24.0
+WALLED = {"s_asia", "se_asia", "tropics", "caribbean", "latin", "china", "arid"}  # elsewhere a town may as well end in rock, sand or boathouses
+
+
+def _town(w, g) -> np.ndarray:
+    """Cells of dense town: a fifth of the ground round about is under roofs."""
+    b = w.data["near" if g.cell < 4 else "mid"].get("building", [])
+    a = surface.rasterize([(f.geom, 1) for f in b if f.geom.geom_type in ("Polygon", "MultiPolygon")], g).astype(np.float32)
+    return ndimage.uniform_filter(a, int(120 / g.cell) | 1)
+
+
+def lay(w) -> None:
+    """Level the ground behind the walls and dredge in front of them. w.data gets `quays`: lines along the near shore."""
+    w.data["quays"], w.data["made_ground"] = [], {}
+    if facades.region(w.place, w.frame.lat, w.frame.lon, w.origin_elevation) not in WALLED:
+        return
+    _, ocean = water._bodies(w)
+    if ocean is None or not w.data["near"].get("building"):
+        return
+    curbs = None
+    for r in (0, 1):
+        g, scan = w.grids[r], w.data["scans"][r]
+        sea = w.data["water_sea"][r]
+        if sea is None or not sea.any() or sea.all() or scan is not None:
+            continue
+        over = w.ground[r] + water._curve(g) + w.origin_elevation
+        dl, ds = ndimage.distance_transform_edt(~sea) * g.cell, ndimage.distance_transform_edt(sea) * g.cell
+        roof = _town(w, g) / np.maximum(ndimage.uniform_filter((~sea).astype(np.float32), int(120 / g.cell) | 1), .15)
+        sand = ndimage.distance_transform_edt(~water._strand(w, g)) * g.cell
+        rock = ndimage.maximum_filter(np.where((dl > 0) & (dl < 25), over, 0), int(30 / g.cell) | 1) > 6  # a cliff needs no wall
+        wall = (roof > .14) & (sand > 14) & ~rock
+        soft = np.clip(ndimage.gaussian_filter(wall.astype(np.float32), 6 / g.cell) * 2 - .5, 0, 1)
+        if soft.max() == 0:
+            continue
+        lie = np.where(sea, np.where(ds < 14, np.minimum(over, FOOT), over), np.where(dl < 60, np.maximum(over, TOP + np.minimum(dl, 40) * .006), over))
+        lie = np.where(~sea & (dl < 10), np.minimum(lie, TOP + .5 + dl * .1), lie)
+        w.ground[r] = (w.ground[r] + (lie - over) * soft).astype(np.float32)
+        w.data["made_ground"][r] = ~sea & (soft > .5) & (dl < 30)
+        if r == 0:
+            curbs = wall
+    if curbs is None:
+        return
+    g = w.grids[0]
+    edge = ocean.boundary.intersection(shapely.box(g.cx - g.half + 5, g.cz - g.half + 5, g.cx + g.half - 5, g.cz + g.half - 5))
+    for ln in getattr(shapely.line_merge(edge) if edge.geom_type == "MultiLineString" else edge, "geoms", [edge]):
+        if ln.geom_type != "LineString" or ln.length < 4:
+            continue
+        ln = ln.simplify(.3)
+        k = max(1, round(ln.length / PIECE))
+        for i in range(k):
+            q = shapely.ops.substring(ln, i * ln.length / k, (i + 1) * ln.length / k)
+            m = q.interpolate(.5, normalized=True)
+            a, b = (int(np.clip(round(float(v)), 0, g.n - 1)) for v in g.rc(m.x, m.y))
+            if curbs[a, b]:
+                w.data["quays"].append(np.asarray(q.coords)[:, :2])
+    if w.data["quays"]:
+        w.note("sea wall", "invented", "", f"{sum(math.hypot(*d) for q in w.data['quays'] for d in np.diff(q, axis=0)):,.0f} m along the mapped shore of the town; its height is an ordinary one")
+
+
+def pave(w, r: int, k: np.ndarray) -> np.ndarray:
+    """No sand on made ground."""
+    m = (w.data.get("made_ground") or {}).get(r)
+    if m is None:
+        return k
+    m = np.kron(m, np.ones((2, 2), bool)) if k.shape[0] == 2 * m.shape[0] else m
+    return np.where(m & np.isin(k, (surface.SAND, surface.BED, surface.SOIL, surface.GRAVEL, surface.ROCK)), surface.PAVING, k).astype(k.dtype)
+
+
+def things(w):
+    """(outline, tags) of each piece of wall."""
+    for q in w.data.get("quays") or []:
+        yield shapely.LineString(q).buffer(.5, cap_style="flat", join_style="mitre"), {"line": q}
+
+
+def raise_wall(j, M, look, rng):
+    """A plain concrete wall with a cap, knee high over the ground behind it."""
+    from . import ornament as o
+    from .buildings import BLANK, TRIM
+    ln = j.tags["line"]
+    m = o.mitre(ln)
+    y = j.tags["sea"] + TOP + .75
+    for half, y0, y1, kind in ((.34, j.tags["sea"] + FOOT - .8, y - .16, BLANK), (.42, y - .16, y, TRIM)):
+        L, R = ln + m * half, ln - m * half
+        for side in (L, R[::-1]):
+            for a, b in zip(side, side[1:]):
+                M.upright(a, b, y0, y1, y1, kind)
+        for a, b in ((R[0], L[0]), (L[-1], R[-1])):
+            M.upright(a, b, y0, y1, y1, kind)
+        if kind == TRIM:
+            for i in range(len(ln) - 1):
+                M.level([tuple(L[i]), tuple(L[i + 1]), tuple(R[i + 1]), tuple(R[i])], y1, TRIM)
+    return y, False, True
