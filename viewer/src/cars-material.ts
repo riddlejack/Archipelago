@@ -22,11 +22,11 @@ export interface Shared { sky: Sky; unit: N; sheet: THREE.DataTexture; dirt: N; 
 /** By material: colour, how rough; how far a metal, how much lacquer, how much dirt it takes. The paints' colours come with each car. */
 const LOOKS: Record<string, [r: number, g: number, b: number, rough: number, metal: number, coat: number, dirt?: number]> = {
   paint: [1, 1, 1, 0.42, 0, 1, 1], paint2: [1, 1, 1, 0.42, 0, 1, 1], white: [0.66, 0.66, 0.64, 0.38, 0, 0.6, 1], box: [0.62, 0.62, 0.60, 0.5, 0, 0.25, 1],
-  gloss: [0.006, 0.006, 0.007, 0.16, 0, 0.8, 0.6], plastic: [0.020, 0.020, 0.021, 0.58, 0, 0, 1], rubber: [0.017, 0.0168, 0.0165, 0.82, 0, 0, 1], chrome: [0.66, 0.67, 0.69, 0.09, 1, 0, 0.5],
-  alloy: [0.46, 0.47, 0.485, 0.30, 0.85, 0.25, 0.8], steel: [0.10, 0.10, 0.105, 0.45, 0.4, 0, 1], disc: [0.20, 0.185, 0.17, 0.38, 0.9, 0], gap: [0.006, 0.006, 0.006, 0.9, 0, 0],
+  gloss: [0.006, 0.006, 0.007, 0.16, 0, 0.8, 0.6], plastic: [0.020, 0.020, 0.021, 0.58, 0, 0, 1], rubber: [0.017, 0.0168, 0.0165, 0.82, 0, 0, 0.45], chrome: [0.66, 0.67, 0.69, 0.09, 1, 0, 0.5],
+  alloy: [0.50, 0.51, 0.525, 0.28, 0.9, 0.25, 0.55], steel: [0.10, 0.10, 0.105, 0.45, 0.4, 0, 1], disc: [0.20, 0.185, 0.17, 0.38, 0.9, 0], gap: [0.006, 0.006, 0.006, 0.9, 0, 0],
   trim: [0.036, 0.035, 0.034, 0.8, 0, 0], liner: [0.26, 0.25, 0.235, 0.95, 0, 0], seat: [0.040, 0.040, 0.042, 0.85, 0, 0], dash: [0.017, 0.017, 0.018, 0.72, 0, 0], screen: [0.012, 0.012, 0.013, 0.12, 0, 0],
-  glass: [0.010, 0.012, 0.012, 0.05, 0, 1, 0.3], tinted: [0.006, 0.006, 0.006, 0.05, 0, 1, 0.3], lens: [0.30, 0.31, 0.32, 0.08, 0.3, 1, 0.4], reflector: [0.58, 0.59, 0.61, 0.20, 0.95, 0], beam: [0.62, 0.65, 0.68, 0.1, 0.3, 0.5], drl: [0.62, 0.64, 0.66, 0.30, 0, 0.3],
-  tail: [0.16, 0.006, 0.007, 0.16, 0, 1, 0.5], tail_lit: [0.36, 0.010, 0.012, 0.24, 0, 0.6, 0.5], amber: [0.50, 0.15, 0.012, 0.24, 0, 0.6, 0.5], reverse: [0.50, 0.50, 0.50, 0.24, 0, 0.6, 0.5],
+  glass: [0.010, 0.012, 0.012, 0.05, 0, 1, 0.3], tinted: [0.006, 0.006, 0.006, 0.05, 0, 1, 0.3], lens: [0.30, 0.31, 0.32, 0.08, 0.3, 1, 0.4], reflector: [0.58, 0.59, 0.61, 0.20, 0.95, 0], beam: [0.62, 0.65, 0.68, 0.1, 0.3, 0.5], drl: [0.42, 0.44, 0.46, 0.30, 0, 0.3],
+  tail: [0.16, 0.006, 0.007, 0.16, 0, 1, 0.5], tail_lit: [0.36, 0.010, 0.012, 0.24, 0, 0.6, 0.5], amber: [0.34, 0.085, 0.006, 0.24, 0, 0.6, 0.5], reverse: [0.50, 0.50, 0.50, 0.24, 0, 0.6, 0.5],
   under: [0.008, 0.008, 0.008, 0.95, 0, 0], skin: [0.40, 0.25, 0.18, 0.6, 0, 0], cloth: [0.05, 0.055, 0.08, 0.9, 0, 0], hair: [0.02, 0.014, 0.01, 0.8, 0, 0],
   sign: [0.7, 0.6, 0.4, 0.4, 0, 0.3], mirror: [0.72, 0.74, 0.76, 0.03, 1, 0], plate_f: [1, 1, 1, 0.42, 0, 0, 0.7], plate_r: [1, 1, 1, 0.42, 0, 0, 0.7],
 };
@@ -126,10 +126,10 @@ export function carMaterial(k: Shared, wheel = false, far = false): THREE.MeshPh
         col.mulAssign(g.sub(0.5).mul(0.35).mul(drop(7, 2, L)).add(1));
       });
       // road dirt: low down, behind the wheels and up the tail, more on some cars than others
-      const take = more.z.mul(k.dirt).mul(dusty.x.mul(1.5).add(0.25)), y = wheel ? p.y.mul(0.6) : p.y;
-      const grit = texture(noiseTexture(), vec2(p.z.add(p.x.mul(0.7)).mul(0.45).add(dusty.y.mul(9)), p.y.mul(0.22))).b.mul(0.7).add(texture(noiseTexture(), vec2(p.z.mul(0.9), p.y.sub(p.x)).mul(0.13).add(dusty.y)).g.mul(0.6)).sub(0.1);
+      const take = more.z.mul(k.dirt).mul(dusty.x.mul(dusty.x).mul(1.5).add(0.2)), y = wheel ? p.y.mul(0.6) : p.y, u = vec2(p.z.add(p.x.mul(0.6)), p.y.add(p.x.mul(0.35)));
+      const grit = texture(noiseTexture(), u.mul(vec2(0.33, 0.24)).add(dusty.y.mul(9))).b.mul(0.6).add(texture(noiseTexture(), u.mul(1.7).add(dusty.y)).g.mul(0.4)).toVar();
       // a film over all of it, thickest on what faces up, and splashes along the foot
-      const film = max(nW.y, 0).mul(0.10).add(0.05), splash = drop(0.85, 0.2, y).mul(grit).mul(1.3);
+      const film = max(nW.y, 0).mul(0.10).add(0.05), splash = drop(float(0.80), float(0.18), y.add(grit.sub(0.5).mul(0.35))).mul(grit.mul(0.7).add(0.25)).mul(0.75);
       const dirt = clamp(film.mul(grit.add(0.5)).add(splash).mul(take).mul(1.6), 0, 0.8).toVar();
       col.assign(mix(col, vec3(0.16, 0.143, 0.118), dirt));
       rough.assign(mix(rough, float(0.9), dirt));

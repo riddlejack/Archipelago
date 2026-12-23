@@ -34,7 +34,7 @@ NEAR, MID, FAR = 2, 1, 0
 class Build:
     """One car at one level of detail, being cut and put together."""
 
-    def __init__(self, body: Body, skin: Skin, lod: int, tris=(420, 2000, 9000)):
+    def __init__(self, body: Body, skin: Skin, lod: int, tris=(420, 1150, 6400)):
         self.b, self.skin, self.lod, self.n = body, skin, lod, tris[lod]
         self.tags: dict[int, tuple[str, bool]] = {}
         self.pieces = [[self.tag(skin.solid(self.n), "paint", True), None]]
@@ -94,7 +94,7 @@ class Build:
         if half:
             m = m.trim_by_plane((1, 0, 0), 0)
         # a cut leaves many needles, and the light comes from the field anyway
-        m = m.simplify((.006, .0018, .0004)[self.lod])
+        m = m.simplify((.007, .0035, .0006)[self.lod])
         if m.is_empty():
             return []
         q = m.to_mesh()
@@ -286,7 +286,8 @@ def main(argv):
     look = None
     if "--look" in argv:
         i = argv.index("--look"); look = argv[i + 1]; argv = argv[:i] + argv[i + 2:]
-    import vehicles_kinds as K
+    import vehicles_cars as K
+    import vehicles_kinds as D
     import vehicles_wheels as W
     names = argv or [*K.KINDS, *W.WHEELS]
     for name in names:
@@ -294,7 +295,7 @@ def main(argv):
         if name in W.WHEELS:
             info, levels = W.make(name)
         else:
-            info, levels = K.make(name)
+            info, levels = D.dress(K.KINDS[name](), name)
         z, raw = write(name, info, levels)
         n = {l: sum(len(v[4]) * (2 if h else 1) for a, h, v in levels if a == l) for l in (2, 1, 0)}
         print(f"{name}: {n[2]} / {n[1]} / {n[0]} triangles, {z / 1024:.0f} KB, {time.time() - t0:.0f} s", flush=True)

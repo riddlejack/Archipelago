@@ -96,6 +96,7 @@ class Body:
     arch_drop: float = 0.0  # how far their middle is under the hub
     more: object = None  # anything else: f(x, y, z, d) to d
     power: float = 2.6
+    trail: float = .10  # how far inside the ends the glasshouse stops; at 0 it runs right to the tail
 
     def __post_init__(self):
         for k in ("top", "half", "nose", "tail", "drop", "sill", "roof", "cab", "belt", "k_rail", "k_side"):
@@ -138,7 +139,8 @@ class Body:
             bow = np.where(z > self.mid, self.screen_bow, -self.back_bow) * x * x
             rf = y - (self.roof(z + bow) - self.crown * (ax / 0.6) ** 2)
             g = rmax(s2, rf, self.k_rail(z))
-            g = np.maximum(g, np.maximum(self.sill(z) + 0.3 - y, ends + 0.10))
+            g = np.maximum(g, self.sill(z) + 0.3 - y)
+            g = np.maximum(g, ends + self.trail) if self.trail else rmax(g, ends, 0.055)
             d = rmin(d, g, self.k_cab)
         if self.more:
             d = self.more(ax, y, z, d)

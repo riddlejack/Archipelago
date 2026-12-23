@@ -1,4 +1,4 @@
-"""Every design: the curves of its body, and where its windows, lamps, doors and grille are. See vehicles_shape.py for the frames:
+"""Dressing a body: its windows, lamps, doors, grille, mirrors and seats, by a table of where they are. See vehicles_shape.py for the frames:
 `side` outlines are (z, y), `top` ones (z, x), nose and tail ones (u, y) with u running along the bumper from the middle and on round the corner.
 """
 from __future__ import annotations
@@ -13,6 +13,10 @@ from vehicles_shape import CS, M, Body, C, Skin, Wrap, above, ahead, band, box, 
 
 RND = mf.JoinType.Round
 grow = lambda c, d: c.offset(d, RND, quality=16)
+
+
+def shape(p, r=0.0):
+    return p if isinstance(p, CS) else poly(p, r)
 
 
 def arc(z, y, r, a0, a1, n=12):
@@ -38,25 +42,25 @@ def hollow(k: Build, d):
     if k.lod == FAR:
         return
     f, r, floor = d.cabin
-    s = k.tag(k.skin.solid(max(500, k.n // 5), level=-.042), "trim", True)
+    s = k.tag(k.skin.solid(max(320, k.n // 6), level=-.042), "trim", True)
     roof = d.liner
     lo = k.tag(M.cube((3, roof - floor, f - r)).translate((-1.5, floor, r)), "trim")
     hi = k.tag(M.cube((3, 3, f - r)).translate((-1.5, roof, r)), "liner")
     inn = (s ^ lo)
     k.pieces = [[m - inn, q] for m, q in k.pieces]
-    s2 = k.tag(k.skin.solid(max(500, k.n // 5), level=-.042), "liner", True)
+    s2 = k.tag(k.skin.solid(max(320, k.n // 6), level=-.042), "liner", True)
     k.pieces = [[m - (s2 ^ hi), q] for m, q in k.pieces]
 
 
 def windows(k: Build, d):
     """Side glass, one black band with panes let into it, a screen and a back window."""
-    out = [poly(p, r) for p, r in d.band]
+    out = [shape(p, r) for p, r in d.band]
     for c, (p, r) in zip(out, d.band):
         if d.trimmed and k.lod >= MID:
-            k.rim(side(grow(c, .011) - grow(c, -.001)), d.trimmed, .003, .01)
+            k.rim(side(grow(c, .011) - grow(c, -.001)), d.trimmed, .003, .01, 2)
         k.sink(side(c), "gloss", .003, "rubber")
     for p, r, *t in d.panes:
-        c = poly(p, r)
+        c = shape(p, r)
         tint = t[0] if t else "glass"
         if k.lod == FAR:
             k.flush(side(c), tint); continue
@@ -77,7 +81,7 @@ def gaps(k: Build, d, w=.0050):
     w = w if k.lod == NEAR else .0075
     for frame, pts, *o in d.gaps:
         r = o[0] if o else .03; closed = len(o) > 1 and o[1]
-        c = band(pts, w, closed, r)
+        c = pts - grow(pts, -w) if isinstance(pts, CS) else band(pts, w, closed, r)
         cut = dict(side=lambda c: side(c, .45), top=lambda c: above(c, d.belt_y - .25), nose=lambda c: k.nose(c, .2, .1), tail=lambda c: k.back(c, .2, .1))[frame](c)
         k.sink(cut, "gap", .013)
 
@@ -85,7 +89,7 @@ def gaps(k: Build, d, w=.0050):
 def patches(k: Build, d):
     """Bare plastic and other colours, level with the paint or let in a little."""
     for frame, p, r, mat, deep in d.patches:
-        c = p if isinstance(p, CS) else poly(p, r)
+        c = shape(p, r)
         cut = dict(side=lambda c: side(c, .45), top=lambda c: above(c, d.belt_y - .3), nose=lambda c: k.nose(c, .3), tail=lambda c: k.back(c, .3))[frame](c)
         k.flush(cut, mat) if not deep else k.sink(cut, mat, deep)
 
@@ -93,11 +97,14 @@ def patches(k: Build, d):
 def grille(k: Build, d):
     for g in d.grilles:
         W = k.nose if g.get("at", "nose") == "nose" else k.back
-        c = poly(g["p"], g.get("r", .02))
+        c = shape(g["p"], g.get("r", .02))
         if g.get("frame"):
             fw = g.get("fw", .012)
             k.rim(W(grow(c, fw) - grow(c, -.002)), g["frame"], .005, .02)
-        k.sink(W(c), "gap", g.get("deep", .05), "plastic")
+        if k.lod == MID:
+            k.flush(W(c), "gap")
+        else:
+            k.sink(W(c), "gap", g.get("deep", .05), "plastic")
         x0, y0, x1, y1 = c.bounds()
         st = g.get("style", "bars"); mat = g.get("mat", "gloss")
         if k.lod == FAR or not st:
@@ -119,6 +126,11 @@ def grille(k: Build, d):
         if k.lod == MID and st == "mesh":
             cuts = cuts[:n]
         plan = CS.batch_boolean(cuts, mf.OpType.Add) ^ c
+        if k.lod == MID:
+            k.flush(W(plan), mat)
+            for y, t in g.get("chrome", []):
+                k.flush(W(CS.square((x1 + .3, t)).translate((-.1, y - t / 2)) ^ c), g.get("frame") or "chrome")
+            continue
         a = k.tag(k.skin.solid(k.n // 2, g.get("in_", .010)), mat, True)
         z = k.tag(k.skin.solid(k.n // 2, g.get("in_", .010) + .014), "drop", True)
         k.half.append((a - z) ^ k.tag(W(plan), mat))
@@ -133,7 +145,7 @@ def lamps(k: Build, d):
     """A pit in the body with bowls, projectors and light guides in it, under a clear cover that follows the skin."""
     for g in d.lamps:
         W = k.nose if g["at"] == "nose" else k.back
-        c = poly(g["p"], g.get("r", .015))
+        c = shape(g["p"], g.get("r", .015))
         cut = W(c, .5, .12)
         rear = g["at"] == "tail"
         if g.get("flank"):  # round the corner, where the bumper's own direction no longer reaches
@@ -142,6 +154,15 @@ def lamps(k: Build, d):
             k.flush(cut, "tail" if rear else "reflector"); continue
         deep = g.get("deep", .055 if not rear else .035)
         inside = g.get("mat", "gloss" if not rear else "tail")
+        if k.lod == MID:
+            k.flush(cut, inside)
+            for mat, pts, w, *o in g.get("lines", []):
+                k.flush(W(band(pts, w * 1.2, False, 0) ^ grow(c, -.003), .5, .1), mat)
+            for mat, p, *o in g.get("panes", []):
+                k.flush(W(shape(p) ^ grow(c, -.003), .5, .1), mat)
+            for kind, u, y, r, *o in g.get("bits", []):
+                k.flush(W(CS.circle(r, 7).translate((u, y)) ^ grow(c, -.003), .5, .1), "beam" if kind == "projector" else "reflector" if kind == "bowl" else "beam")
+            continue
         k.sink(cut, inside, deep, inside)
         k.cover(cut, g.get("cover", "lens" if not rear else "lens"), .003)
         for kind, u, y, r, *o in g.get("bits", []):
@@ -168,7 +189,7 @@ def lamps(k: Build, d):
             z = k.tag(k.skin.solid(k.n // 2, dp + .010), "drop", True)
             k.half.append((a - z) ^ k.tag(W(q, .5, .1), mat))
         for mat, p, *o in g.get("panes", []):
-            q = poly(p, .006) ^ grow(c, -.003)
+            q = shape(p, .006) ^ grow(c, -.003)
             dp = o[0] if o else .010
             a = k.tag(k.skin.solid(k.n // 2, dp), mat, True)
             z = k.tag(k.skin.solid(k.n // 2, dp + .008), "drop", True)
@@ -330,7 +351,7 @@ def seen_wheels(b, d):
 
 
 def design(**k):
-    d = NS(kind="sedan", year=2018, where=None, share=1, grid=.011, tris=(420, 2000, 9000), first=None, band=[], panes=[], screens=[], gaps=[], patches=[], grilles=[], lamps=[], handles=[], mirror=None, seats=[], dash=None, wheel=None, inner_mirror=None, extras=None,
+    d = NS(kind="sedan", year=2018, where=None, share=1, grid=.011, tris=(420, 1150, 6400), first=None, band=[], panes=[], screens=[], gaps=[], patches=[], grilles=[], lamps=[], handles=[], mirror=None, seats=[], dash=None, wheel=None, inner_mirror=None, extras=None,
            modern=True, trimmed=None, belt_y=.8, wall=.3, nose_y=.5, tail_y=.6, plates=(.42, .7), sign=None, driver=None, wheels=["w_five"], high=1.45, liner=1.15)
     d.__dict__.update(k)
     return d
@@ -355,74 +376,3 @@ def wipers(k, z0, y0, rake=27, w=1, base=(.03, -.55), L=(.62, .50)):
             pts.append((x, lo + .012, z))
         out.append((tube(pts, .007, 5), "plastic", True, NEAR))
     return out
-
-
-# ------------------------------------------------------------------------------------------------ designs
-
-def sedan():
-    b = Body(
-        zf=2.36, zr=-2.44, axles=(1.41, -1.41), wheel=(.335, .225),
-        top=[(-2.44, 1.02), (-2.30, 1.055), (-1.9, 1.065), (-1.5, 1.05), (.6, .98), (.95, .985), (1.3, .945), (1.75, .87), (2.1, .785), (2.36, .70)],
-        drop=[(-2.4, .05), (-1.9, .06), (.5, .07), (1.2, .055), (2.2, .07)],
-        half=[(-2.44, .865), (-2.1, .895), (-1.4, .918), (0, .922), (1.4, .915), (2.0, .885), (2.36, .84)],
-        section=[(.16, .12), (.22, .065), (.30, .040), (.45, .026), (.60, .008), (.72, .000), (.82, .010), (.90, .042), (.97, .085), (1.05, .15)],
-        creases=[([(-2.3, .87), (-1.3, .845), (0, .80), (1.3, .755), (2.0, .72)], .016, .045, .13, [(-2.35, .4), (-1.8, 1), (1.0, .8), (1.7, .1)]),
-                 ([(-1.0, .43), (1.0, .335)], .020, .030, .12, [(-1.15, 0), (-.7, 1), (.6, 1), (1.05, 0)])],
-        nose=[(.16, 2.20), (.22, 2.29), (.32, 2.345), (.46, 2.36), (.56, 2.352), (.66, 2.315), (.74, 2.24), (.82, 2.10)],
-        tail=[(.20, -2.30), (.28, -2.38), (.40, -2.435), (.54, -2.44), (.62, -2.425), (.75, -2.395), (.90, -2.375), (1.0, -2.40), (1.045, -2.43)],
-        nose_plan=(.17, .22, 6), tail_plan=(.13, .17, 6), sill=[(-2.44, .27), (-1.6, .20), (1.6, .18), (2.36, .19)],
-        k_side=[(-2.4, .05), (-1.0, .05), (1.0, .05), (1.6, .07)], k_end=.045, k_corner=.10,
-        roof=[(-2.10, 1.02), (-1.95, 1.075), (-1.62, 1.225), (-1.15, 1.372), (-.80, 1.425), (-.40, 1.446), (0, 1.425), (.14, 1.385), (.60, 1.175), (1.05, .945), (1.2, .86)],
-        cab=[(-2.2, .66), (-1.6, .755), (-.9, .805), (0, .82), (.6, .80), (1.1, .74)], belt=[(-2, 1.03), (-1.2, 1.0), (.9, .945)],
-        lean=(.30, .42), crown=.04, k_rail=[(-1.9, .06), (-1.2, .075), (-.4, .08), (.2, .05), (.9, .035)], k_cab=.035,
-    )
-    R, X = b.arch, .905
-    belt = lambda z: .985 + (.6 - z) * .022
-    band_ = [(.80, .985), (.60, 1.075), (.12, 1.292), (-.12, 1.332), (-.50, 1.352), (-.95, 1.328), (-1.35, 1.225), (-1.60, 1.115), (-1.62, 1.075), (-1.35, belt(-1.35)), (-.5, belt(-.5))]
-    pane1 = [(.55, .998), (.58, 1.068), (.10, 1.278), (-.12, 1.318), (-.29, 1.330), (-.27, 1.013)]
-    pane2 = [(-.40, 1.016), (-.42, 1.335), (-.62, 1.334), (-.95, 1.312), (-1.14, 1.262), (-1.09, 1.03)]
-    pane3 = [(-1.135, 1.034), (-1.18, 1.245), (-1.36, 1.195), (-1.55, 1.108), (-1.52, 1.062)]
-    hw = lambda z: z
-    front = lambda s: [(.94, s * -.735), (.98, s * -.4), (1.0, 0)]
-    screen = [(.90, -.80), (.965, -.45), (.985, 0), (.965, .45), (.90, .80), (.70, .745), (.16, .600), (.135, .3), (.13, 0), (.135, -.3), (.16, -.600), (.70, -.745)]
-    rear = [(-1.12, -.56), (-1.105, 0), (-1.12, .56), (-1.55, .615), (-1.83, .635), (-1.875, .3), (-1.88, 0), (-1.875, -.3), (-1.83, -.635), (-1.55, -.615)]
-    door_f = [(.88, 1.03), (.96, .80), (.965, .55), (.90, .285), (.82, .245), (-.24, .245), (-.29, .55), (-.335, .985), (-.355, 1.345)]
-    over = arc(-1.41, .335, R + .055, 8, 78, 9)
-    door_r = [(-.24, .245), (-.86, .245), (-.965, .30), *over[1:], (-1.25, .93), (-1.36, 1.05)]
-    lid = [(-1.93, .655), (-2.20, .655), (-2.5, .64)]
-    d = design(
-        kind="sedan", body=b, wheelX=X, cabin=(1.02, -1.62, .30), wheels=["w_five", "w_ten", "w_twin", "w_cover"],
-        band=[(band_, .02)], panes=[(pane1, .025), (pane2, .025), (pane3, .02)], trimmed="chrome",
-        screens=[("top", screen, .05), ("top", rear, .06)],
-        gaps=[("side", door_f, .05), ("side", door_r, .04), ("side", [(.84, 1.03), (.12, 1.345), (-.15, 1.375), (-.50, 1.392), (-.98, 1.37), (-1.36, 1.27), (-1.50, 1.20)], .1),
-              ("side", [(-1.535, .765), (-1.695, .765), (-1.695, .915), (-1.535, .915)], .03, True),
-              ("side", [(1.80, .715), (1.80, .62), (1.735, .52)], .04), ("side", [(-1.98, .80), (-1.90, .70), (-1.80, .56)], .05),
-              ("top", [(.98, .705), (1.6, .690), (2.05, .600), (2.30, .43), (2.33, 0), (2.33, -.2)], .12),
-              ("top", lid, .02), ("tail", [(.645, 1.08), (.64, .80), (.60, .63), (.54, .60), (-.1, .60)], .05)],
-        patches=[("top", [(.95, -.74), (1.10, -.73), (1.135, 0), (1.10, .73), (.95, .74), (.98, 0)], .02, "plastic", .006),
-                 ("side", [(-.90, .1), (.95, .1), (.95, .222), (-.90, .222)], .01, "plastic", 0),
-                 ("tail", [(-.1, .1), (.78, .1), (.74, .335), (.62, .375), (-.1, .375)], .02, "plastic", .004),
-                 ("tail", [(.62, .455), (.80, .460), (.80, .475), (.62, .470)], .004, "tail", .003)],
-        grilles=[dict(p=[(-.2, .575), (.36, .575), (.425, .625), (.42, .690), (-.2, .705)], n=4, t=.012, frame="chrome", fw=.010),
-                 dict(p=[(-.2, .255), (.52, .255), (.60, .33), (.52, .455), (-.2, .455)], n=4, t=.012, mat="plastic", deep=.06),
-                 dict(p=[(.72, .30), (.93, .33), (.90, .46), (.70, .42)], style="bars", n=2, mat="plastic", deep=.04)],
-        lamps=[dict(at="nose", p=[(.475, .640), (.47, .722), (.75, .762), (1.05, .795), (1.22, .800), (1.12, .725), (.90, .655)], r=.012,
-                    bits=[("projector", .60, .690, .034), ("projector", .76, .702, .034)], lines=[("drl", [(.485, .660), (.90, .672), (1.14, .742)], .011), ("drl", [(.485, .655), (.49, .72)], .011), ("amber", [(1.02, .745), (1.13, .775)], .03, .02)]),
-               dict(at="tail", p=[(.42, .775), (.42, .87), (.72, .905), (1.02, .925), (1.20, .915), (1.16, .855), (.95, .785)], r=.018,
-                    lines=[("tail_lit", [(.44, .855), (.75, .885), (1.03, .905), (1.13, .89), (1.05, .845), (.80, .815)], .013)], panes=[("reverse", [(.45, .785), (.58, .785), (.60, .825), (.45, .825)]), ("amber", [(.61, .787), (.76, .787), (.78, .83), (.63, .826)])])],
-        handles=[(-.13, .865), (-1.13, .89)], mirror=(.70, 1.035),
-        seats=[(.02, .52, .50, .60, .37), (-.82, .50, 1.24, .56, 0)], dash=(.60, .925, .70), wheel=(.37, .86, .46), driver=(.37, .52, .02), inner_mirror=(.30, 1.27),
-        plates=(.505, .725), nose_y=.50, tail_y=.60, head=(.68, .70), taillight=(.8, .86), sign=[-.35, 1.44], high=1.446,
-        extras=lambda k: wipers(k, .93, .97) + [
-            (box(.28, .012, .018, .004, (0, .815, -2.392)), "chrome", True, NEAR),
-            (M.batch_hull([box(.036, .012, .15, 0, (0, 1.415, -1.0)), box(.004, .05, .03, 0, (0, 1.45, -1.05))]), "paint", True, NEAR),
-        ],
-    )
-    return d
-
-
-KINDS = {"sedan": sedan}
-
-
-def make(name):
-    return dress(KINDS[name](), name)

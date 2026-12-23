@@ -24,8 +24,8 @@ def tyre(rim, w, seg, near):
     r0, h = rim * R, R
     prof = [(r0 - .004, -.018), (r0 + .006, -.008), (r0 + .012, -.004), ((r0 + h) / 2, .004), (h - .030, .001), (h - .016, -.006), (h - .006, -.017), (h, -.034)]
     if near:
-        prof = [(r0 - .004, -.018), (r0 + .004, -.010), (r0 + .008, -.004), (r0 + .013, -.003), (r0 + .018, .0005), ((r0 + h) / 2, .004), (h - .036, .0025), (h - .034, .0045), (h - .028, .0045), (h - .026, .001), (h - .016, -.005), (h - .007, -.015), (h - .001, -.028)]
-        for c in (.28, .5, .72):  # grooves round the tread
+        prof = [(r0 - .004, -.018), (r0 + .004, -.010), (r0 + .012, -.003), ((r0 + h) / 2, .004), (h - .034, .0040), (h - .027, .0035), (h - .016, -.005), (h - .007, -.015), (h - .001, -.028)]
+        for c in (.33, .67):  # grooves round the tread
             x = -w * c
             prof += [(h, x + .007), (h - .007, x + .0045), (h - .007, x - .0045), (h, x - .007)]
         prof += [(h - .001, -w + .028)]
@@ -37,7 +37,7 @@ def make(name):
     import vehicles as V
     s = WHEELS[name]; w = .215 * s.get("wide", 1); levels = []
     for lod in (2, 1):
-        near = lod == 2; seg = 56 if near else 22; rr = s["rim"] * R
+        near = lod == 2; seg = 40 if near else 16; rr = s["rim"] * R
         parts = [(tyre(s["rim"], w, seg, near), "rubber")]
         lip = [(rr + .003, -.006), (rr + .004, -.001), (rr - .006, -.002), (rr - .012, -.010)]
         barrel = lip + [(rr - .016, -.05), (rr - .030, -.10), (rr - .022, -w + .02), (rr - .016, -w + .015), (rr - .004, -w + .015), (rr - .004, -.02)] if near else \
@@ -92,6 +92,8 @@ def make(name):
         for m, mat in parts:
             q = m.to_mesh(); v = np.asarray(q.vert_properties, float)[:, :3]; p = v[np.asarray(q.tri_verts)]
             e = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]); a = np.linalg.norm(e, axis=1); ok = a > 1e-11
+            if not near and mat != "rubber":  # from where this one is seen, its back never shows
+                ok &= e[:, 0] > -.2 * a
             p, e, a = p[ok], e[ok], a[ok]
             # nobody sees the back of a wheel but from under the car
             n = V.creased(p, e / a[:, None], a, limit=.75)
