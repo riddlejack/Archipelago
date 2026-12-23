@@ -409,7 +409,7 @@ def _classes(w: World):
         bank = w.data.get("bank", {}).get(r)
         if bank is not None and r == 0:
             bank = np.kron(bank, np.ones((2, 2), bool))
-        k = surface.classify(grid, cov, slope, over, sat, bank)
+        k = surface.classify(grid, cov, slope, over, sat, bank, w.place.get("cc"))
         if r == 0 and w.data.get("terraces") is not None:
             walls, land = (np.kron(q, np.ones((2, 2), bool)) for q in w.data["terraces"])
             k[land & (k == surface.ROCK)] = surface.SCRUB
