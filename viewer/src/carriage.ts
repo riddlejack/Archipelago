@@ -165,7 +165,7 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
     rough.subAssign(pool.mul(0.12));
 
     // ---- how it was laid: seams along the street and, where a day's work ended, across it
-    const seams = look.seams ? 1 : 0.25, along = line(abs(abs(v0).sub(hw)), float(0.007), pt).mul(driven).mul(step(0.4, edge)), cut = abs(fract(s.div(83).add(seed.mul(7)).add(0.5)).sub(0.5)).mul(83), day = line(cut, float(0.008), ps);
+    const seams = look.seams ? 1 : 0.25, along = line(abs(abs(v0).sub(hw)), float(0.007), pt).mul(driven).mul(step(0.4, edge)).mul(step(5.6, wide)) /* a lane is laid in one pass */, cut = abs(fract(s.div(83).add(seed.mul(7)).add(0.5)).sub(0.5)).mul(83), day = line(cut, float(0.008), ps);
     const frayed = smoothstep(0.3, 0.62, noise(vec2(s.div(3.1), seed.mul(5))).b).toVar();
     col.mulAssign(max(along.mul(frayed.mul(0.7).add(0.3)).mul(seams), day).mul(-0.5).add(1));
 
@@ -230,8 +230,9 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
     const bite = n1.b.mul(0.5).add(n3.g.mul(0.5)).toVar(), dust = smoothstep(0.55, 0.0, edge.add(bite.sub(0.5).mul(0.5))).mul(wild).mul(oneMinus(beside));
     col.assign(mix(col, soil.mul(1.25), dust.mul(0.55)));
     // the paver leaves it nearly straight: it frays by a finger's breadth, and here and there a wheel has broken a piece off
-    const nib = noise(p.xz.div(0.23)).b, broken = smoothstep(0.62, 0.70, n1.b.mul(0.75).add(n3.g.mul(0.25))).mul(nib.mul(0.10).add(0.09));
-    Discard(wild.mul(oneMinus(beside)).greaterThan(0.5).and(edge.lessThan(nib.mul(0.05).add(n3.g.mul(0.05)).add(broken).sub(0.02))));
+    const nib = noise(p.xz.div(0.23)).b, lane = step(wide, 5.6), /* most of all beside a lane where two cars meet with a wheel in the grass */
+      broken = smoothstep(lane.mul(-0.12).add(0.62), 0.70, n1.b.mul(0.75).add(n3.g.mul(0.25))).mul(nib.mul(0.10).add(0.09)).mul(lane.mul(0.7).add(1));
+    Discard(wild.mul(oneMinus(beside)).greaterThan(0.5).and(edge.lessThan(nib.mul(0.05).add(n3.g.mul(0.05)).mul(lane.add(1)).add(broken).sub(0.02))));
     If(beside.greaterThan(0.5), () => {
       const off = edge.negate().div(hw).clamp(0, 1), G = sampleLayer(layers, p.xz.div(loose ? 0.5 : 0.9), float(loose ? 7 : 0) as never); // chippings are a finger's breadth, not cobbles
       Discard(off.greaterThan(bite.mul(1.5).sub(0.1)));

@@ -3,7 +3,7 @@
 // jacket, a face or a pair of jeans is painted in the modelled pose began as slop-newyork's.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, abs, attribute, cameraPosition, clamp, cos, cross, dot, exp, float, floor, fract, fwidth, int, ivec2, length, max, mix, normalWorld, normalize, oneMinus, positionWorld, property, select, sin, smoothstep, step, texture,
+  Fn, If, abs, attribute, cameraPosition, clamp, cos, cross, dot, exp, float, floor, fract, frontFacing, fwidth, int, ivec2, length, max, mix, normalWorld, normalize, oneMinus, positionWorld, property, select, sin, smoothstep, step, texture,
   textureLoad, transformNormalToView, uniform, varying, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
 import { solid } from './casters';
@@ -119,7 +119,8 @@ const look = (T: Tables, k: number, row: N): N => textureLoad(T.looks, ivec2(int
 export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardNodeMaterial {
   const mat = solid(new THREE.MeshStandardNodeMaterial({ metalness: 0 })), near = level === 0, kit = T.kit;
   mat.userData.snow = false;
-  if (level === 1) mat.side = THREE.DoubleSide; // where a sleeve meets the chest so few points leave a slit, and cloth behind it is better than sky
+  // where a robe hangs open one sees its inside; from a few metres on
+  if (level < 2) mat.side = THREE.DoubleSide; // where a sleeve meets the chest so few points leave a slit, and cloth behind it is better than sky
   const vP = varyingProperty('vec4', 'pP') as N, vN = varyingProperty('vec4', 'pN') as N, vU = varyingProperty('vec4', 'pU') as N, vA = varyingProperty('vec3', 'pA') as N, vW = varyingProperty('float', 'pW') as N, vX = varyingProperty('vec4', 'pX') as N;
 
   mat.positionNode = Fn(() => {
@@ -174,7 +175,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
       extra.assign(vec4(loose, extra.yzw)); loose.assign(0);
     });
     // the plain head comes through hair this coarse unless it stands off a little
-    if (level) If(isV(Part.HAIR), () => { p.addAssign(n.mul(smoothstep(0.7, 0.2, s3.w)).mul(0.003)); });
+    if (level) If(isV(Part.HAIR), () => { p.addAssign(n.mul(smoothstep(0.7, 0.2, s3.w)).mul(0.0055)); });
     // hair lies flat under a hat, though not in a hood
     If(isV(Part.HAIR).and(l0.w.greaterThan(0.5)).and(l16.z.lessThan(0.5)), () => { p.assign(p.sub(vec3(0, 1.63, -0.012)).mul(mix(float(1), float(0.82), smoothstep(1.622, 1.672, p.y))).add(vec3(0, 1.63, -0.012))); });
     // under a hood only what shows at the brow keeps its height; long hair falls behind a hood that lies on the back
@@ -206,20 +207,21 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     // its shoulders and upper sleeves keep under the wide gown over them
     If(isV(Part.TOP).or(isV(Part.SLEEVE)).and(y0.greaterThan(1.15)), () => { const lay = look(T, 14, row).w; p.subAssign(n.mul(smoothstep(1.15, 1.25, y0).mul(smoothstep(0.055, 0.095, abs(p.x))).mul(select(abs(lay.sub(0.4)).greaterThan(0.05).and(abs(lay.sub(0.4)).lessThan(0.15)), float(0.026), float(0))))); });
     // a strap or a shawl lies on whatever is worn under it, and over a woman's chest; a hood that is up is not also down
-    If(isV(Part.STRAP).or(isV(Part.BAG)).or(isV(Part.DRAPE)).and(free.not()), () => { p.xz.addAssign(normalize(p.xz).mul(ease.sub(0.013).max(0).add(isV(Part.STRAP).select(l16.z.mul(0.022).mul(smoothstep(1.20, 1.27, p.y)).add(look(T, 6, row).w.mul(smoothstep(1.13, 1.20, p.y)).mul(smoothstep(1.37, 1.29, p.y)).mul(smoothstep(0.0, 0.05, p.z)).mul(0.020)), 0)).mul(step(1.05, p.y)).mul(isV(Part.DRAPE).select(oneMinus(smoothstep(1.44, 1.50, p.y).mul(0.5)), 1)))); });
+    If(isV(Part.STRAP).or(isV(Part.BAG)).or(isV(Part.DRAPE)).and(free.not()), () => { p.xz.addAssign(normalize(p.xz).mul(ease.sub(0.013).max(0).add(isV(Part.STRAP).select(l16.z.mul(0.022).mul(smoothstep(1.20, 1.27, p.y)).add(look(T, 6, row).w.mul(smoothstep(1.13, 1.20, p.y)).mul(smoothstep(1.37, 1.29, p.y)).mul(smoothstep(0.0, 0.05, p.z)).mul(0.020)), 0)).mul(select(isV(Part.DRAPE), step(1.05, p.y), smoothstep(0.80, 0.95, p.y).mul(1.3))).mul(isV(Part.DRAPE).select(oneMinus(smoothstep(1.44, 1.50, p.y).mul(0.5)), 1)))); });
     If(isV(Part.VEIL), () => { p.xz.addAssign(normalize(p.xz).mul(ease.sub(0.010).max(0).mul(smoothstep(1.54, 1.46, p.y)))); });
     If(isV(Part.COLLAR).and(l16.z.greaterThan(0.5)), () => { p.assign(vec3(0, 1.45, -0.01)); });
     // what only throws a shadow keeps under the skin of who is drawn in full
-    if (level) p.addAssign(n.mul(level === 1 ? select(C.y.mod(4096).greaterThan(2047), float(-0.004), float(0.0025)) : 0.006));
+    if (level) p.addAssign(n.mul(level === 1 ? select(C.y.mod(4096).greaterThan(2047), select(free, float(-0.016), float(-0.004)), float(0.0025)) : 0.006));
     if (level) If(isV(Part.VEIL), () => { p.addAssign(n.mul(level === 1 ? 0.007 : 0.014)); });
     if (level > 1) If(isV(Part.HAT), () => { p.addAssign(n.mul(0.007)); });
     If(head.or(isV(Part.HAIR)).or(isV(Part.HAT)).or(isV(Part.VEIL).and(p.y.greaterThan(1.52))), () => { p.assign(p.sub(vec3(0, 1.52, -0.012)).mul(l1.w).add(vec3(0, 1.52, -0.012))); });
     const wb = s2.w.toVar(), wc = fract(s3.x).toVar(), wa = oneMinus(wb.add(wc)).toVar(), b1 = code.div(32).mod(32).toVar(), b2 = code.div(1024).toVar();
-    const a = boneAt(T, code.mod(32), B, C, eyes), out = qrot(a.q, p).add(a.t).mul(wa).toVar(), no = qrot(a.q, n).mul(wa).toVar(), axis = isV(Part.HAIR).select(extra.xyz, vec3(0, 1, 0)).toVar(), up = qrot(a.q, axis).mul(wa).toVar();
+    // (a collar stays as it lies while the neck turns in it, and a neck turns the less the lower down)
+    const looks = select(isV(Part.COLLAR).or(isV(Part.TOP)), vec4(0, 0, 0, 1), select(head, normalize(mix(vec4(0, 0, 0, 1), eyes, smoothstep(1.470, 1.545, y0))), eyes)).toVar(), a = boneAt(T, code.mod(32), B, C, looks), out = qrot(a.q, p).add(a.t).mul(wa).toVar(), no = qrot(a.q, n).mul(wa).toVar(), axis = isV(Part.HAIR).select(extra.xyz, vec3(0, 1, 0)).toVar(), up = qrot(a.q, axis).mul(wa).toVar();
     // straight out from the leg, or from both side by side
     const from = isV(Part.PANTS).select(p.x.sign().mul(HIP_X), p.x.clamp(-HIP_X, HIP_X)), ray = vec3(p.x.sub(from), 0, p.z), rad = ray.div(length(ray).max(0.001)).toVar(), away = qrot(a.q, rad).mul(wa).toVar();
     const more = (b: N, w: N) => If(w.greaterThan(0.002), () => {
-      const g = boneAt(T, b, B, C, eyes);
+      const g = boneAt(T, b, B, C, looks);
       out.addAssign(qrot(g.q, p).add(g.t).mul(w)); no.addAssign(qrot(g.q, n).mul(w)); up.addAssign(qrot(g.q, axis).mul(w)); away.addAssign(qrot(g.q, rad).mul(w));
     });
     // cloth over the knees goes with the shins from there down
@@ -251,12 +253,15 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     vA.assign(turn(up));
     vW.assign(C.x);
     vX.assign(vec4(extra.xy, select(free, float(0), extra.z), extra.w));
-    return turn(out).mul(B.w).add(A.xyz);
+    const place = turn(out).mul(B.w).add(A.xyz).toVar();
+    // A strap, and a hood or collar on the back, lie on cloth that swells as it likes: they are drawn a little nearer, along the line of sight, so they never sink in.
+    if (level < 2) place.addAssign(normalize(cameraPosition.sub(place)).mul(select(isV(Part.STRAP), float(0.045), select(isV(Part.COLLAR), smoothstep(1.50, 1.45, y0).mul(smoothstep(-0.03, -0.06, s0.z)).mul(0.035).add(0.016), float(0)))));
+    return place;
   })();
 
   // what the painting leaves for the light
   const row = int(vW.add(0.5)), l = (k: number) => look(T, k, row);
-  const part = floor(vU.w.add(0.5)), q = vP.xyz, sky = vN.w, ao = vP.w.mul(sky), is = (k: number) => part.equal(k);
+  const part = floor(vU.w.add(0.5)), q = vP.xyz, sky = vN.w, inside = level < 2 ? frontFacing.not() : float(0).greaterThan(1), ao = (level < 2 ? select(inside, max(vP.w, 0.55), vP.w) : vP.w).mul(sky), is = (k: number) => part.equal(k);
   const rough = property('float', 'oR'), slope = property('vec2', 'oS'), worn = property('vec3', 'oC'), kinds = property('vec3', 'oK');
 
   mat.colorNode = Fn(() => {
@@ -334,6 +339,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     });
     const grazing = oneMinus(facing);
     c.mulAssign(grazing.pow(3).mul(0.30).mul(cloth_).add(1));
+    if (level < 2) c.mulAssign(select(inside, float(0.62), float(1)));
     worn.assign(c.mul(vP.w.mul(0.45).add(0.55)).mul(sky.mul(0.86).add(0.14)));
     return worn;
   })();
@@ -343,6 +349,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
       const t = normalize(cross(vA, n).add(vec3(1e-5, 0, 0))), b = cross(n, t);
       n.assign(normalize(n.sub(t.mul(slope.x)).sub(b.mul(slope.y))));
     }
+    if (level < 2) n.mulAssign(select(inside, float(-1), float(1)));
     return transformNormalToView(n);
   })();
   // under an open jacket there is a shirt as far as the belt, and nothing behind the gap of a waistcoat; hair ends in strands, not in an edge
@@ -353,6 +360,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     // of oneself: no head, chest or bag, but both arms from near the shoulder on. (In the pose of the mould they hang a little out, so a slanting line parts them from the ribs.)
     const off = length(cameraPosition.sub(positionWorld)).toVar(), ribs = float(0.118).add(float(1.4).sub(q.y).mul(0.141));
     gone.assign(gone.or(off.lessThan(blind).and(off.lessThan(select(part.equal(Part.SLEEVE), float(0.12), float(0.47))).or(part.equal(Part.STRAP)).or(part.equal(Part.BAG)).or(q.y.greaterThan(1.33)).or(q.y.greaterThan(0.93).and(part.notEqual(Part.SLEEVE)).and(abs(q.x).lessThan(ribs))))));
+    if (near) gone.assign(gone.or(frontFacing.not().and(part.notEqual(Part.DRAPE)).and(part.notEqual(Part.SKIRT))));
     if (level > 1) return gone.not();
     // seen along its edge hair is single strands with air between them, never the edge of a shell
     const rim = dot(normalize(vN.xyz), normalize(cameraPosition.sub(positionWorld))), wild = texture(noiseTexture(), vec2(vU.x.mul(near ? 61 : 40), vU.y.mul(2.3).add(vW.mul(0.37)))).b;

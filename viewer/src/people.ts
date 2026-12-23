@@ -456,17 +456,18 @@ export class People {
       const plain = this.shades.length > 3 && Math.hypot(p.x - e.x, p.z - e.z) > CAST_WELL * zoom;
       this.shades.forEach((s, i) => { if ((i === 3 ? plain && on & 1 : !(plain && i === 0) && on & (1 << i)) && s.n < s.a.length / 4) this.put(s, s.n++, p, time, inside); });
     };
-    // of more than can be drawn at their best, the nearest are
+    // of more than can be drawn at their best, the nearest are; and a face counts for more than the back of a head
+    const rank = (p: PersonAt, d: number): number => { const to = (Math.sin(p.yaw) * (e.x - p.x) + Math.cos(p.yaw) * (e.z - p.z)) / (d || 1); return d < 2.5 ? d : d * (to > 0.15 ? 0.6 : 1.1); };
     const close = this.close;
     close.length = 0;
-    for (const p of this.list) { const d = Math.hypot(p.x - e.x, p.y + 0.9 - e.y, p.z - e.z); this.ball.center.set(p.x, p.y + 0.9, p.z); if (d < REACH[0] * zoom && this.frustum.intersectsSphere(this.ball)) close.push(d); }
+    for (const p of this.list) { const d = Math.hypot(p.x - e.x, p.y + 0.9 - e.y, p.z - e.z); this.ball.center.set(p.x, p.y + 0.9, p.z); if (d < REACH[0] * zoom && this.frustum.intersectsSphere(this.ball)) close.push(rank(p, d)); }
     close.sort((a, b) => a - b);
     const whole = Math.min(CAP[0], close.findIndex((d) => d > LIGHT * zoom) >>> 0), best = Math.min(close[CAP[0]] ?? Infinity, LIGHT * zoom), last = close[whole + SECOND] ?? Infinity, land = Horizon.now;
     for (const p of this.list) {
       const d = Math.hypot(p.x - e.x, p.y + 0.9 - e.y, p.z - e.z);
       if (d > REACH[2] * zoom || (d > 45 && land?.lost(p.x, p.z, p.y + 2.2, 2.5))) continue;
       this.ball.center.set(p.x, p.y + 0.9, p.z);
-      const seen = this.frustum.intersectsSphere(this.ball), by = d < REACH[0] * zoom, level = !seen ? -1 : by && d < best && near.n < CAP[0] ? 0 : by && d < last && next.n < SECOND ? 0.5 : d < REACH[1] * zoom && mid.n < CAP[1] ? 1 : 2;
+      const seen = this.frustum.intersectsSphere(this.ball), by = d < REACH[0] * zoom, r = by ? rank(p, d) : d, level = !seen ? -1 : by && r < best && near.n < CAP[0] ? 0 : by && r < last && next.n < SECOND ? 0.5 : d < REACH[1] * zoom && mid.n < CAP[1] ? 1 : 2;
       if (level >= 0 && level < 2 && this.rain.value) { const k = this.know(p); if (k.who.row[61] > 16.5 && k.who.row[61] < 18) this.clear.add(this.bone(p, BONE.CHEST, time, this.top.fromArray(TOP), this.held), this.held, this.scale(p), smooth(k.opens, k.opens + 0.07, this.rain.value as number)); }
       if (level === 2) { if (far.n < CAP[2]) { this.put(far, far.n++, p, time); if (!CROWD_WHOLE) shade(p, false); } }
       else if (level === 1) { this.put(mid, mid.n++, p, time); shade(p, false); }
