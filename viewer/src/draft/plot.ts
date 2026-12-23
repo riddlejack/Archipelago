@@ -41,9 +41,18 @@ export interface Part { files: Files; doc: Partial<WorldDoc> }
 /** Half-widths and cells of the four squares, as `photocopy make` has them. */
 export const RINGS = [{ half: 512, n: 1024 }, { half: 4096, n: 1024 }, { half: 32768, n: 2048 }, { half: 131072, n: 1024 }] as const;
 
+/** The door of a garage: the middle of its foot, the way out of it, half its width; and how much of the wall is the garage's, to either side of that. */
+export interface Garage { x: number; z: number; nx: number; nz: number; half: number; a: number; b: number }
+/** Whose garage it is: a house by its number on the map. */
+export type Yards = Record<string, Garage>;
+export type Living = 'city' | 'suburb' | 'country';
 export interface Plot {
   frame: Frame;
   kit: Kit;
+  /** how people live on the spot: between walls, on lawns, or far apart */
+  living: Living;
+  /** the garages of a suburb; nothing where a house's own kit says whether it has one */
+  yards: Yards | null;
   seed: number;
   /** one a ring, all round the spot */
   lands: Land[];

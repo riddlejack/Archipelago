@@ -30,9 +30,11 @@ export interface Road {
   cls: string; sub: string; name: string | null; p: number[]; w: number; one: -1 | 0 | 1;
   /** on a bridge, under the ground */
   up: boolean; deep: boolean;
+  /** a footway with walls close on both sides, as in an old town */
+  alley?: boolean;
   /** through open country; and with no town round about either */
   country: boolean; apart: boolean;
-  said: Set<string>; seed: number; kerbed: boolean; x: Strip[] | null; rail: boolean;
+  said: Set<string>; seed: number; kerbed: boolean; /** grass comes up to its kerb */ lawn?: boolean; x: Strip[] | null; rail: boolean;
   /** places along it, in metres, where the map joins it to others */
   joins: { id: string; at: number }[];
 }
@@ -254,7 +256,7 @@ export function roadsOf(plot: Plot, houses: Houses, half: number): Road[] {
           said: new Set(said.filter(holds).map((v) => String(v.value)).filter((v) => v !== 'unknown')), seed: 0,
           joins: s.cut && s.p.length > 1 ? [] : joins.filter((j) => j.at * L >= a - 0.1 && j.at * L <= b + 0.1).map((j) => ({ id: j.connector_id, at: Math.min(b, Math.max(a, j.at * L)) - a })),
         };
-        r.seed = seedOf(r);
+        r.seed = seedOf(name ?? `${s.id}/${i}`);
         const told_ = widths.find((v) => typeof v.value === 'number' || (v.value && typeof v.value === 'object'))?.value, own = typeof told_ === 'object' ? told_.value : Number(told_ ?? 0);
         r.w = rail ? 3.4 : fit(r, own, houses, cc, look.width_open ?? {});
         out.push(r);
@@ -283,15 +285,14 @@ function unsaid(plot: Plot, roads: Road[]): void {
   for (const r of roads) {
     const m = had.get(lot(r.cls));
     if (r.said.size || r.rail || r.up || !m || !CARRIAGE.has(r.cls)) continue;
-    let all = 5, u = dice('laid', r.name ?? `${Math.round(r.p[0] / 150)},${Math.round(r.p[1] / 150)}`); // (sealed, as far as five would tell)
+    let all = 5, u = dice('laid', r.name ?? r.seed.toFixed(6)); // (sealed, as far as five would tell)
     for (const n of m.values()) all += n;
     for (const k of ['paving_stones', 'gravel', 'dirt']) { u -= (m.get(k) ?? 0) / all; if (u < 0) { r.said.add(k); break; } }
   }
 }
 
 /** The number a street goes by: its name's, so that all pieces of it are alike. */
-function seedOf(r: Road): number {
-  const n = r.name ?? `${r.p[0].toFixed(0)}${r.p[1].toFixed(0)}`;
+function seedOf(n: string): number {
   let h = 0, i = 0;
   for (const ch of n) h += ch.codePointAt(0)! * (i++ * 7 + 3);
   return (h * 0.61803398875) % 1;
