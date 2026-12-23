@@ -154,7 +154,7 @@ def lamps(k: Build, d):
             k.flush(cut, "tail" if rear else "reflector"); continue
         deep = g.get("deep", .055 if not rear else .035)
         inside = g.get("mat", "gloss" if not rear else "tail")
-        if k.lod == MID:
+        if k.lod == MID or rear:
             k.flush(cut, inside)
             for mat, pts, w, *o in g.get("lines", []):
                 k.flush(W(band(pts, w * 1.2, False, 0) ^ grow(c, -.003), .5, .1), mat)
@@ -308,7 +308,7 @@ def dress(d, name):
         cabin(k, d)
         small(k, d)
         wheels = seen_wheels(b, d)
-        levels += V.finish(k, 64, wheels)
+        levels += V.finish(k, 160, wheels)
     lamp = lambda W, u, y: [round(float(W.at(u)[0]), 3), round(y, 3), round(float(W.at(u)[1]), 3)]
     plate = lambda W, y: _plate(b, y, W.s)
     info = dict(kind=d.kind, year=d.year, zf=b.zf, zr=b.zr, half=round(b.w0 + b.flare[0], 3), high=round(d.high, 3), axles=list(b.axles), wheelR=b.wheel[0], wheelW=b.wheel[1], wheelX=d.wheelX, wheels=d.wheels,
@@ -351,7 +351,7 @@ def seen_wheels(b, d):
 
 
 def design(**k):
-    d = NS(kind="sedan", year=2018, where=None, share=1, grid=.011, tris=(420, 1150, 6400), first=None, band=[], panes=[], screens=[], gaps=[], patches=[], grilles=[], lamps=[], handles=[], mirror=None, seats=[], dash=None, wheel=None, inner_mirror=None, extras=None,
+    d = NS(kind="sedan", year=2018, where=None, share=1, grid=.011, tris=(420, 1150, 5600), first=None, band=[], panes=[], screens=[], gaps=[], patches=[], grilles=[], lamps=[], handles=[], mirror=None, seats=[], dash=None, wheel=None, inner_mirror=None, extras=None,
            modern=True, trimmed=None, belt_y=.8, wall=.3, nose_y=.5, tail_y=.6, plates=(.42, .7), sign=None, driver=None, wheels=["w_five"], high=1.45, liner=1.15)
     d.__dict__.update(k)
     return d

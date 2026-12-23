@@ -29,12 +29,13 @@ from vehicles_mats import MATS  # noqa: E402
 ID = {m: i for i, m in enumerate(MATS)}
 
 NEAR, MID, FAR = 2, 1, 0
+SHINY = {"paint", "paint2", "gloss", "white", "box"}
 
 
 class Build:
     """One car at one level of detail, being cut and put together."""
 
-    def __init__(self, body: Body, skin: Skin, lod: int, tris=(420, 1150, 6400)):
+    def __init__(self, body: Body, skin: Skin, lod: int, tris=(420, 1150, 5600)):
         self.b, self.skin, self.lod, self.n = body, skin, lod, tris[lod]
         self.tags: dict[int, tuple[str, bool]] = {}
         self.pieces = [[self.tag(skin.solid(self.n), "paint", True), None]]
@@ -138,10 +139,51 @@ class Build:
                     n = creased(p, f, a, half)
                 l = np.linalg.norm(n, axis=2, keepdims=True)
                 n = np.where(np.isfinite(l) & (l > 1e-6), n / np.maximum(l, 1e-9), f[:, None])
+                if skin and self.lod and mat in SHINY:
+                    p, n = fuller(p, n, self.b.grad, *((3.5, .03, .20, 3) if self.lod == NEAR else (7, .08, .5, 1)))
                 P.append(p); N.append(n); K.append(np.full(len(p), ID[mat]))
         if not P:
             return np.zeros((0, 3, 3)), np.zeros((0, 3, 3)), np.zeros(0, int)
         return np.concatenate(P), np.concatenate(N), np.concatenate(K)
+
+
+def fuller(p, n, grad, limit, least, most, times):
+    """Splits edges whose middle faces elsewhere than its two ends say, so that light runs evenly over big triangles. Points stay on the old
+    edges, so nothing opens between neighbours."""
+    for _ in range(times):
+        a, b = p.reshape(-1, 3), p[:, [1, 2, 0]].reshape(-1, 3)
+        na, nb = n.reshape(-1, 3), n[:, [1, 2, 0]].reshape(-1, 3)
+        l = np.linalg.norm(a - b, axis=1); long = l > least
+        mid, m = (a + b) / 2, na + nb
+        m /= np.maximum(np.linalg.norm(m, axis=1, keepdims=True), 1e-9)
+        g = m.copy()
+        g[long] = grad(mid[long])[0]
+        dot = np.einsum("ij,ij->i", g, m)
+        cut = long & ((dot < np.cos(np.radians(limit))) & (dot > .5) | (l > most)) & (np.abs(mid[:, 0]) > 1e-4)
+        if not cut.any():
+            break
+        # both sides of an edge see the same middle, so they agree unless a crease lies along it
+        cut, g, mid = cut.reshape(-1, 3), g.reshape(-1, 3, 3), mid.reshape(-1, 3, 3)
+        c = cut.sum(1)
+        P, N = [p[c == 0]], [n[c == 0]]
+
+        def put(*tri):
+            P.append(np.stack([t[0] for t in tri], 1)); N.append(np.stack([t[1] for t in tri], 1))
+        for r in range(3):
+            i, j, k = r, (r + 1) % 3, (r + 2) % 3
+            V = lambda s_, q: (p[s_, q], n[s_, q])
+            E = lambda s_, q: (mid[s_, q], g[s_, q])
+            one = (c == 1) & cut[:, i]
+            put(V(one, i), E(one, i), V(one, k)); put(E(one, i), V(one, j), V(one, k))
+            two = (c == 2) & ~cut[:, i]  # the edge from i to j stays whole
+            put(V(two, i), V(two, j), E(two, j)); put(V(two, i), E(two, j), E(two, k)); put(E(two, k), E(two, j), V(two, k))
+        al = c == 3
+        V = lambda q: (p[al, q], n[al, q]); E = lambda q: (mid[al, q], g[al, q])
+        for r in range(3):
+            put(V(r), E(r), E((r + 2) % 3))
+        put(E(0), E(1), E(2))
+        p, n = np.concatenate(P), np.concatenate(N)
+    return p, n
 
 
 def creased(p, f, a, half=False, limit=0.8):
@@ -170,13 +212,12 @@ def creased(p, f, a, half=False, limit=0.8):
 
 # ------------------------------------------------------------------------------------------------ how much light gets in
 
-def occlusion(p, n, sc, rays=48, foot=None, seed=3):
+def occlusion(p, n, sc, rays=48, foot=None):
     """Share of the light from all round that reaches each point; the road under a car gives next to none."""
     from embreex import rtcore_scene as rs
     from embreex.mesh_construction import TriangleMesh
     scene = rs.EmbreeScene()
     TriangleMesh(scene, sc.astype(F))
-    r = np.random.default_rng(seed)
     i = np.arange(rays) + 0.5
     phi, z = i * 2.399963, np.sqrt(1 - i / rays)  # evenly, weighed by the cosine
     s = np.sqrt(1 - z * z)
@@ -185,13 +226,11 @@ def occlusion(p, n, sc, rays=48, foot=None, seed=3):
     a = np.cross(up, n); a /= np.linalg.norm(a, axis=1, keepdims=True)
     b = np.cross(n, a)
     out = np.zeros(len(p))
-    turn = r.random(len(p)) * 6.283
-    ca, sa = np.cos(turn)[:, None], np.sin(turn)[:, None]
-    a, b = a * ca + b * sa, b * ca - a * sa
+    # the same rays from everywhere: what error is left changes as smoothly as the skin does
     for k in range(rays):
         v = a * d[k, 0] + b * d[k, 1] + n * d[k, 2]
         o = p + n * 0.003 + v * 0.002
-        t = scene.run(o.astype(F), v.astype(F), distance=np.full(len(p), 4.0, F)) if False else scene.run(o.astype(F), v.astype(F))
+        t = scene.run(o.astype(F), v.astype(F))
         free = np.where(np.asarray(t) < 0, 1.0, 0.0)
         if foot:
             down = v[:, 1] < -1e-3

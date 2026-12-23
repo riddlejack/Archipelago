@@ -71,6 +71,7 @@ class Bench {
   /** Stand these cars there: by design (`name`), or by kind and seed. */
   async stand(list: Ask[]): Promise<{ design: string; kind: string }[]> {
     const c = this.cars.choice, kit = (this.cars as unknown as { kit: { index: Record<string, { kind: CarKind }> } }).kit.index, all: CarAt[] = [], drive: CarAt[] = [];
+    (c as unknown as { seen: Map<number, unknown> }).seen.clear();
     list.forEach((a, i) => {
       const kind = a.name ? kit[a.name].kind : a.kind ?? 'sedan';
       let seed = a.seed ?? 1 + i * 17;
