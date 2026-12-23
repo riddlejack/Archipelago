@@ -77,16 +77,38 @@ def lay(w) -> dict:
     dry = straw > .5 or kind in ("desert", "steppe")
     out = {
         FOREST: [*under, .85],
-        GRASS: ["straw", earth, .25, .50] if dry else ["turf", "thin-turf", .40, .15],
-        SCRUB: [earth, "straw", .65 if kind == "tropic" else .45, .20] if dry else ["thin-turf" if kind != "heath" else "moss-and-leaves", earth, .35, .25],
-        SOIL: [earth, "cracked-clay" if kind == "desert" else "straw" if dry else "thin-turf", .25, .10],
-        FIELD: ["tilth", "straw", .5 if season in (8, 9, 10) else .15, .10],
+        GRASS: ["straw", earth, .25, .25] if dry else ["turf", "thin-turf", .40, .15],
+        SCRUB: [earth, "straw", .65 if kind == "tropic" else .45, 0.] if dry else ["thin-turf" if kind != "heath" else "moss-and-leaves", earth, .35, .15],
+        SOIL: [earth, "cracked-clay" if kind == "desert" else "straw" if dry else "thin-turf", .25, 0.],
+        FIELD: ["tilth", "straw", .5 if season in (8, 9, 10) else .15, 0.],
     }
     black = earth == "dark-grit"
-    out[GRAVEL] = [*stones(k, w.grids[0].cell * w.grids[0].n / k.shape[0], black), .15]
+    out[GRAVEL] = [*stones(k, w.grids[0].cell * w.grids[0].n / k.shape[0], black), 0.]
     out[SAND] = ["lava-gravel", "wet-sand", .10, .35] if black else ["sand", "desert-ground" if kind in ("desert", "steppe") else "pebble-beach", .12, .20]
-    there = {q for q in out if (k == q).any()}
-    return {int(q): [a, b, round(float(s), 2), own] for q, (a, b, s, own) in out.items() if q in there}
+    much = {q: v for q, v in shares(k).items() if q in out}
+    return {int(q): [a, b, round(float(s), 2), own] for q, (a, b, s, own) in thrift(out, much).items()}
+
+
+def shares(k: np.ndarray) -> dict[int, float]:
+    """How much of the ground is of each kind, in all of the square round the viewer or in the middle of it, whichever is more."""
+    n = k.shape[0]
+    whole, inner = (np.bincount(a.ravel(), minlength=256) / a.size for a in (k, k[n * 3 // 8:n * 5 // 8, n * 3 // 8:n * 5 // 8]))
+    return {int(q): float(max(whole[q], inner[q])) for q in np.flatnonzero(whole)}
+
+
+def thrift(out: dict, much: dict[int, float]) -> dict:
+    """What is hardly there borrows a square that is lent anyway: each is half a megabyte for whoever opens the world. `much`: the share of the ground that is of each kind."""
+    kept: dict = {}
+    for q in sorted(much, key=lambda q: -much[q]):
+        a, b, s, own = out[q]
+        held = [i for r in kept.values() for i in r[:2]]
+        stone = q in (GRAVEL, SAND)
+        if a not in held and much[q] < .01 and not stone:  # (stones are not to be taken for soil, however few)
+            a = next((i for i in (out[SOIL][0], out[SCRUB][0]) if i in held), a)
+        if b not in held and b != a and much[q] * s < .012:
+            b, s = a, 0.
+        kept[q] = [a, b, s, own]
+    return kept
 
 
 def lend(floor: dict, doc: dict, out: Path) -> int:

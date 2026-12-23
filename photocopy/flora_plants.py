@@ -206,7 +206,7 @@ lowbush blueberry | Vaccinium angustifolium | dwarf | #4f6d38 | .15-.45 | 1.1 | 
 bunchberry | Cornus canadensis | dwarf | #4b6b2e | .08-.18 | 1.3 | F.9 S.3 | northwoods borealna! nrockies:.5 pnw:.4 japan:.2 siberia:.15 | bloom=#dedede@5-7 aut=#a03a2a
 sheep laurel | Kalmia angustifolia | shrub | #55693e | .3-.9 | .9 | S.12 F.05 | northwoods:.7 barrens:.7 borealna:.3 | bloom=#c0508a@6-7
 hobblebush | Viburnum lantanoides | broad | #56763a | 1-2.4 | .9 | F.05 | northwoods:.7 appalachia:.3 | bloom=#dedede@5-5 aut=#8a4038 bare
-eastern bracken | Pteridium aquilinum latiusculum | bracken | #56752c | .5-1.1 | 1 | F.22 S.35 G.02 | northwoods barrens! eastern:.3 southeast:.7 borealna:.2 texas:.1 | aut=#9a6a34 bare
+eastern bracken | Pteridium aquilinum latiusculum | bracken | #7a9032 | .5-1.1 | 1 | F.22 S.35 G.02 | northwoods barrens! eastern:.3 southeast:.7 borealna:.2 texas:.1 | aut=#9a6a34 bare
 wild lupine | Lupinus perennis | lupine | #6d63bc | .3-.6 | 1 | G.12 S.10 A.03 | barrens tallgrass:.2 northwoods:.4 | m=5-6 size=.014
 beach plum | Prunus maritima | shrub | #4c6436 | .7-2 | 1.2 | A.05 S.05 G.004 | barrens | sea bloom=#dedede@5-5 aut=#9a5a34 bare
 black huckleberry | Gaylussacia baccata | dwarf | #526a34 | .3-.9 | .8 | F.45 S.5 | barrens eastern:.2 | aut=#a8301c bare
@@ -268,7 +268,7 @@ red campion | Silene dioica | disc | #c86a9c | .3-.8 | 1 | F.12 S.08 G.04 | celt
 # ---- Britain and Ireland, western and central Europe
 bell heather | Erica cinerea | heather | #3e4a2c | .15-.4 | 1.1 | S.7 R.18 G.14 | heath! england:.7 celtic:.35 atlheath! cantabria:.6 | bloom=#a0407c@7-9
 cross-leaved heath | Erica tetralix | heather | #55614a | .15-.4 | 1 | S.45 G.18 | heath:.8 england:.5 atlheath:.6 celtic:.2 | bloom=#cf98b0@7-9
-bracken | Pteridium aquilinum | bracken | #56752c | .5-1.4 | 1 | S.45 F.30 G.05 | celtic! england! heath:.6 atlheath! europe:.4 cantabria iberia:.2 medwest:.15 caucasus:.3 | aut=#96602c bare e=0-650
+bracken | Pteridium aquilinum | bracken | #7a9032 | .5-1.4 | 1 | S.45 F.30 G.05 | celtic! england! heath:.6 atlheath! europe:.4 cantabria iberia:.2 medwest:.15 caucasus:.3 | aut=#96602c bare e=0-650
 common gorse | Ulex europaeus | gorse | #46592a | .7-2 | 1 | S.14 G.006 F.01 | celtic! england! atlheath! heath:.35 cantabria:.7 laurel:.4 nzsouth:.25 nznorth:.3 nztussock:.2 | bloom=#ddb118@2-6 e=0-600
 western gorse | Ulex gallii | gorse | #465a2b | .3-.8 | 1.2 | S.22 G.012 | celtic! atlheath:.8 heath:.2 | bloom=#ddb118@7-10
 bramble | Rubus fruticosus | shrub | #44602a | .5-1.4 | 1.4 | S.18 F.09 G.0025 | england! europe! celtic atlheath nznorth:.2 nzsouth:.2 | bloom=#d9cfd4@6-8 aut=#7a4030 e=0-1100
@@ -759,7 +759,7 @@ spinifex of the dunes | Spinifex sericeus | tussock | #93a07e | .25-.5 | 1.1 | A
 sweet bursaria | Bursaria spinosa | shrub | #50683a | .9-3 | .9 | S.05 F.05 G.004 | aucoast:.6 auwoodland! aueast:.5 tasmania:.4 mallee:.3 | bloom=#dedccc@6-9
 silver banksia | Banksia marginata | protea | #5e6f4c | .9-3 | .9 | S.07 F.05 G.004 | aucoast tasmania! aualp:.1 mallee:.2 | bloom=#cfc06a@8-12
 common heath | Epacris impressa | heather | #4a5f3a | .3-1 | .7 | F.16 S.18 G.02 | aucoast! tasmania:.7 aueast:.2 | bloom=#cc6a88@11-5
-austral bracken | Pteridium esculentum | bracken | #57723a | .5-1.4 | 1 | F.20 S.18 G.015 | aucoast! aueast! tasmania! nznorth! nzsouth! nztussock:.4 auwoodland:.3 kwongan:.3 aualp:.1 wettropics:.1 pacific:.1 | aut=#8a6d3a
+austral bracken | Pteridium esculentum | bracken | #7a9032 | .5-1.4 | 1 | F.20 S.18 G.015 | aucoast! aueast! tasmania! nznorth! nzsouth! nztussock:.4 auwoodland:.3 kwongan:.3 aualp:.1 wettropics:.1 pacific:.1 | aut=#8a6d3a
 austral grass tree | Xanthorrhoea australis | yucca | #667a4a | .8-2 | 1.2 | F.05 S.05 G.006 | aucoast:.7 aueast! tasmania:.3 | bloom=#dbd4b8@4-6
 spiny-headed mat-rush | Lomandra longifolia | tussock | #627c42 | .5-1 | .8 | F.18 S.10 G.05 R.04 | aueast! aucoast:.7 tasmania:.6 auwoodland:.5 wettropics:.1 | 
 coastal rosemary | Westringia fruticosa | shrub | #6a7c66 | .6-1.8 | 1.1 | R.06 S.14 G.02 | aueast! | sea bloom=#dedee2@1-12 slope=66
@@ -889,7 +889,7 @@ huizache | Vachellia schaffneri | gorse | #63753e | .9-2.8 | 1.1 | S.06 G.010 T.
 tejocote | Crataegus mexicana | shrub | #55703a | 1.2-3.2 | .8 | S.05 F.03 G.003 | madrean | bloom=#dedede@2-4 e=1800-3000
 willow ragwort | Barkleyanthus salicifolius | shrub | #67824a | .9-2.6 | .9 | S.10 F.04 G.012 T.03 | madrean! mexico:.7 zacaton:.4 | bloom=#dfb626@10-4 e=1200-3400
 Texas madrone | Arbutus xalapensis | sclero | #4d6636 | 1.2-3.2 | .8 | S.05 F.04 | madrean | e=1500-3000
-bracken of the Americas | Pteridium caudatum | bracken | #5a7a36 | .6-1.8 | 1 | S.22 F.09 G.015 | neocloud madrean! neowet:.3 antilles:.05 cerrado:.05 | 
+bracken of the Americas | Pteridium caudatum | bracken | #7a9032 | .6-1.8 | 1 | S.22 F.09 G.015 | neocloud madrean! neowet:.3 antilles:.05 cerrado:.05 | 
 Mexican sunflower | Tithonia tubaeformis | aster | #df9a1c | .8-2 | 1 | T.08 G.05 S.05 C.03 | mexico! madrean neodry:.4 | m=7-11 size=.075 eye=#b07a14
 pineapple sage | Salvia elegans | spike | #c62a28 | .5-1.4 | 1 | F.08 S.06 | madrean! zacaton:.3 | m=8-2 size=.028
 Mexican lupine | Lupinus montanus | lupine | #6a66b4 | .4-1 | 1 | G.14 F.09 S.08 | zacaton! madrean:.5 | m=6-11 size=.018 e=2800-4200
