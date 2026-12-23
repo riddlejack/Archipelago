@@ -1,7 +1,7 @@
 // Lamps and headlights as a road mirrors them. The map in lamplight.ts knows how much light falls on a spot but not from where;
 // the stones of a worn road, seen from low down, throw much of it straight on, and draw a long streak toward whoever looks.
 import * as THREE from 'three/webgpu';
-import { Fn, If, Loop, cameraPosition, clamp, dot, float, max, mix, normalize, oneMinus, renderGroup, smoothstep, uniform, uniformArray, vec3 } from './nodes';
+import { Fn, If, Loop, cameraPosition, clamp, dot, float, max, mix, normalize, oneMinus, renderGroup, smoothstep, uniform, uniformArray, vec2, vec3 } from './nodes';
 import { lampStrength, type Light } from './lamplight';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -52,13 +52,15 @@ export function chooseGlints(camera: THREE.Camera, lamps: readonly Light[], cars
 export const glints = (p0: N, n0: N, shine0: N, from: N = cameraPosition, film: N | null = null): N => (Fn as N)(() => {
   const p = vec3(p0).toVar(), n = vec3(n0).toVar(), sum = vec3(0).toVar(), v = normalize(from.sub(p)).toVar();
   const a = float(film ?? mix(float(0.6), float(0.13), clamp(shine0, 0, 1))).toVar(), a2 = a.mul(a).toVar(), nv = max(dot(n, v), 0.02).toVar();
+  // a dry road scatters nearly all of it: of a dipped beam only a faint sheen comes on to the eye, and wet it is the whole streak
+  const dry = film ? vec2(1) : mix(vec2(0.55, 0.07), vec2(1), smoothstep(0.75, 1.15, shine0)).toVar();
   If(many.greaterThan(0), () => {
     Loop({ start: 0, end: many, type: 'int' }, ({ i }: { i: N }) => {
       const w = lampsN.element(i).toVar(), c = tonesN.element(i).toVar(), to = w.xyz.sub(p).toVar(), d2 = max(dot(to, to), 0.3).toVar(), l = to.div(d2.sqrt()).toVar();
       const h = normalize(l.add(v)).toVar(), nl = max(dot(n, l), 0).toVar(), nh = clamp(dot(n, h), 0, 1), f = nh.mul(nh).mul(a2.sub(1)).add(1);
       const see = float(0.5).div(max(nl.mul(nv.mul(oneMinus(a2)).add(a)).add(nv.mul(nl.mul(oneMinus(a2)).add(a))), 1e-3));
       // a street lamp is hooded; a headlight throws its light ahead, and low
-      const hood = smoothstep(0.10, 0.34, l.y), front = smoothstep(0.35, 0.97, l.x.mul(w.w.sin()).add(l.z.mul(w.w.cos())).negate()).mul(2.2);
+      const hood = smoothstep(0.10, 0.34, l.y).mul(dry.x), front = smoothstep(0.35, 0.97, l.x.mul(w.w.sin()).add(l.z.mul(w.w.cos())).negate()).mul(2.2).mul(dry.y);
       sum.addAssign(c.rgb.mul(mix(hood, front, c.w)).mul(a2.div(f.mul(f))).mul(see).mul(float(0.04).add(float(0.96).mul(float(1).sub(clamp(dot(v, h), 0, 1)).pow(5)))).mul(nl).div(d2));
     });
   });

@@ -387,6 +387,121 @@
    ]
   },
   {
+   "id": "indiana-rock-face",
+   "name": "quarry-faced Indiana limestone in courses of many heights, pitched to a line",
+   "for": [
+    "indiana limestone",
+    "bedford limestone",
+    "bedford stone",
+    "rock-faced limestone",
+    "quarry-faced limestone",
+    "collegiate gothic",
+    "romanesque revival",
+    "bloomington"
+   ],
+   "colour": [
+    0.43,
+    0.385,
+    0.3
+   ],
+   "rough": 0.92,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 4.0,
+     "of": "Poly Haven, rock_06, rough_block_wall, sandstone_blocks_05",
+     "depth": 0.0908,
+     "level": 0.3976,
+     "beds": [
+      0.0,
+      0.21,
+      0.53,
+      0.7,
+      1.1,
+      1.34,
+      1.64,
+      1.8,
+      2.16,
+      2.42,
+      2.62,
+      3.04,
+      3.26,
+      3.6,
+      3.78
+     ],
+     "files": {
+      "colour": "indiana-rock-face-courses.webp",
+      "relief": "indiana-rock-face-courses-relief.webp"
+     },
+     "bytes": 687482
+    },
+    {
+     "metres": 1.0,
+     "of": "Poly Haven, marble_cliff_05",
+     "depth": 0.0625,
+     "level": 0.5655,
+     "files": {
+      "colour": "indiana-rock-face-block.webp",
+      "relief": "indiana-rock-face-block-relief.webp"
+     },
+     "bytes": 747682
+    }
+   ]
+  },
+  {
+   "id": "indiana-limestone",
+   "name": "smooth sawn Indiana limestone, large blocks and joints like a drawn line",
+   "for": [
+    "indiana limestone",
+    "bedford limestone",
+    "smooth limestone",
+    "sawn limestone",
+    "limestone panels",
+    "art deco limestone",
+    "modern limestone",
+    "university",
+    "courthouse"
+   ],
+   "colour": [
+    0.52,
+    0.47,
+    0.378
+   ],
+   "rough": 0.88,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 4.0,
+     "depth": 0.0105,
+     "level": 0.6582,
+     "beds": [
+      0.0,
+      0.62,
+      1.22,
+      1.86,
+      2.46,
+      3.08,
+      3.68
+     ],
+     "files": {
+      "colour": "indiana-limestone-courses.webp",
+      "relief": "indiana-limestone-courses-relief.webp"
+     },
+     "bytes": 268372
+    },
+    {
+     "metres": 1.0,
+     "depth": 0.0051,
+     "level": 0.4687,
+     "files": {
+      "colour": "indiana-limestone-block.webp",
+      "relief": "indiana-limestone-block-relief.webp"
+     },
+     "bytes": 537192
+    }
+   ]
+  },
+  {
    "id": "roman-stucco",
    "name": "pale old stucco in ochre limewash",
    "for": [

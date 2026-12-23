@@ -47,6 +47,8 @@ export interface PlantsDoc {
   sparse?: number;
   /** bushes a photo shows, also where nothing taller than a knee would stand before a viewpoint: x, z, how tall, how broad */
   shown?: [number, number, number, number][];
+  /** flowers and bushes put by hand (touches.py): which of the kinds each is, x, z and how tall */
+  set?: { kinds: (PlantsDoc['bushes'][number] & Partial<PlantsDoc['flowers'][number]>)[]; at: [number, number, number, number][] };
   /** squares in which a photo says how tall a bush may be, in twentieths of a metre, 255 where it does not (unfold.py, `ceiling`) */
   ceiling?: { x: number; z: number; cell: number; n: number; tops: string }[];
   /** leaves that lie on the ground (plant-leaves.ts) */
@@ -126,9 +128,11 @@ export interface WorldDoc {
   views?: ViewDoc[];
   /** where somebody stands to look: x, z, eye height, compass bearing or null */
   stands?: [number, number, number, number | null][];
+  /** car parks' bays: x, z, which way whoever stands there faces, and 1 where the laser met a car or -1 where nobody knows (photocopy/carparks.py) */
+  bays?: [number, number, number, 1 | -1][];
   ocean: { level: number } | null;
   /** c class, w width, n name, p x y z ..., o one way: 1 along the line, -1 against it */
-  streets: { c: string; w: number; n: string | null; p: number[]; o?: -1 | 1; /** it runs over a bridge */ b?: 1; /** through open country, no town near */ f?: 1; /** its strips from left to right: photocopy/lanes.py */ x?: [number, number, StripUse, -1 | 0 | 1][] }[];
+  streets: { c: string; w: number; n: string | null; p: number[]; o?: -1 | 1; /** it runs over a bridge */ b?: 1; /** through open country, no town near */ f?: 1; /** on a campus, its wires under the ground */ u?: 1; /** its strips from left to right: photocopy/lanes.py */ x?: [number, number, StripUse, -1 | 0 | 1][] }[];
   /** how roads look here (road_tables.py) and what drives on them (traffic_tables.py) */
   roads?: import('./road-doc').RoadLook;
   traffic?: import('./road-doc').TrafficLook;
@@ -136,8 +140,12 @@ export interface WorldDoc {
   decks?: { p: number[]; road: [number, number] | null; /** for people only: cars go under it */ walk?: boolean; /** where on it one walks, if that is known: metres to the right */ foot?: [number, number];
     /** what lies across it: from, to (metres right of its middle), metres over the deck, use, lanes along it and back (lanes.py, strips_of) */
     strips?: [number, number, number, StripUse | 'shared', number, number][]; /** kinds that may not go over it */ barred?: string[] }[];
-  things: [string, number, number, number][];
+  things: [string, number, number, number, { sort: string; colour?: string; letters?: string }?][];
+  /** which lamps stand along the footpaths, where somebody has looked */
+  lamps?: string;
   labels: { name: string; kind: string; x: number; y: number; z: number }[];
+  /** true things to be told at a spot, written by people (photocopy/touches.py) */
+  stories?: { title: string; text: string; x: number; y: number; z: number }[];
   peaks?: { name: string; x: number; y: number; z: number; elevation: number | null }[];
   photos: PhotoDoc[];
   /** files that lie elsewhere because other worlds have the same: name, and address from the world's folder or the site's root */
@@ -239,7 +247,7 @@ export function files(doc: WorldDoc): Set<string> {
   const out = new Set<string>(), look = (v: unknown): void => {
     if (typeof v === 'string') { if (/^[\w-]+(\.[\w-]+)*\.(gzb|webp)$/.test(v)) out.add(v); } else if (v && typeof v === 'object') for (const x of Object.values(v)) look(x);
   };
-  for (const [k, v] of Object.entries(doc)) if (!['photos', 'files', 'receipt', 'credits', 'peaks', 'folk', 'streets', 'labels'].includes(k)) look(v);
+  for (const [k, v] of Object.entries(doc)) if (!['photos', 'files', 'receipt', 'credits', 'peaks', 'folk', 'streets', 'labels', 'stories'].includes(k)) look(v);
   return out;
 }
 

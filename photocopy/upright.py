@@ -137,7 +137,7 @@ def rounds(w, log=None) -> None:
         low = np.arange(math.ceil(3 / STEP), 0, -1)  # and on down under the water
         R = np.concatenate([R[:1] + .5 * STEP * low[:, None], R])
         Y = np.r_[q["y"][0] - STEP * low, q["y"]]
-        _seat(w, q["x"], q["z"], Y, _cut(w, Y, R, q["x"], q["z"]))
+        _seat(w, q["x"], q["z"], Y, _cut(w, Y, R, q["x"], q["z"], .45))  # (what the surf rolls over is worn)
     if w.data["rounds"]:
         w.note("the stacks photographs measured", "surveyed", "", f"{len(w.data['rounds'])} stand as they were seen from the side; their far sides are inferred")
         if log:
@@ -154,7 +154,7 @@ def _in_beds(w) -> bool:
     return sum(v * stones.BEDS[k] for k, v in known.items()) > .5 * sum(known.values()) > 0
 
 
-def _cut(w, Y: np.ndarray, R: np.ndarray, x: float, z: float) -> np.ndarray:
+def _cut(w, Y: np.ndarray, R: np.ndarray, x: float, z: float, much: float = 1) -> np.ndarray:
     """A stack of beds has no soft outline: each course of it breaks off upright, hard ones stick out square and soft ones sit back, and round the
     stack a course is broken into blocks at its joints. Photographs from half a mile off show the great steps and round off the rest. The courses are told
     by the height alone, so that all the stacks of a bay have the same."""
@@ -165,7 +165,7 @@ def _cut(w, Y: np.ndarray, R: np.ndarray, x: float, z: float) -> np.ndarray:
     out = np.where(rng.random(500) < .22, -1.0, rng.uniform(-.25, .75, 500))  # one in five or so is soft
     level = Y + w.origin_elevation
     k = np.searchsorted(tops, level)
-    size, n = np.clip(np.nanmedian(R) / 9, .25, 1), R.shape[1]
+    size, n = much * np.clip(np.nanmedian(R) / 9, .25, 1), R.shape[1]
     own = np.random.default_rng(int(abs(x) * 31 + abs(z) * 17))
     done = R.copy()
     for c in np.unique(k):
@@ -244,6 +244,15 @@ def _seat(w, x0: float, z0: float, Y: np.ndarray, R: np.ndarray) -> None:
                 reef |= on
             if sand is not None:
                 sand &= ~on
+                lab, n = ndimage.label(sand & (d < reach + 60))  # a few metres of sand at its foot, with the sea all round, were foam or wet rock
+                size = np.bincount(lab.ravel(), minlength=n + 1) * g.cell**2
+                bar = (size < 400)[lab] & (lab > 0) & near
+                if bar.any():
+                    sand &= ~bar
+                    dry &= ~bar
+                    sea |= bar
+                    h[bar] = np.minimum(h[bar], -w.origin_elevation - .3)
+                    bare = np.where(bar[m], np.minimum(bare, -w.origin_elevation - .3), bare)
         h[m] = np.maximum(bare, top)
 
 

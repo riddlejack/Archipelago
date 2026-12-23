@@ -8,7 +8,7 @@ import numpy as np
 from scipy import ndimage
 
 from . import cliffs, geo, strand, surface, water
-from .raster import Grid, fill
+from .raster import Grid, closed, fill
 
 OUT = 260.0  # metres of beach to look for in front of the map's coast
 SLOPE = .055  # how a beach climbs from the water; most lie between .02 and .12
@@ -177,7 +177,7 @@ def shape(w) -> None:
         if under:  # a survey that went on under the water says itself where the water starts
             out = walked & (h > .1)
             if scan is not None and scan.measured.shape == out.shape:  # under a bridge or a pier it saw nothing, which is no bank
-                out &= ndimage.binary_closing(scan.measured, iterations=2)
+                out &= closed(scan.measured, 2)
             reef = _reef(h, out, sea, g.cell)
             rock = np.where(fine, reef | (mole & sea), rock)
             w.data["reef"][r] = reef & fine

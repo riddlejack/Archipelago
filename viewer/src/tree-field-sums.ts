@@ -92,20 +92,28 @@ function part(t: Records, most: number, kinds: Species[]): Records {
   return out;
 }
 
-/** How closed the wood is over each tree, 0 to 1: the crowns standing round it that reach as high. */
-function crowding(t: Records): Float32Array {
-  const S = 7, tall = [0, 5, 10, 16, 24], Q = tall.length, sum = new Float32Array(BINS * Q), out = new Float32Array(t.n);
+/** How closed the wood is over each tree, 0 to 1: the crowns standing round it that reach as high. And `lone`, how closed on its most open side: a tree at a wood's edge keeps its low boughs. */
+function crowding(t: Records): { crowd: Float32Array; lone: Float32Array } {
+  const S = 7, tall = [0, 5, 10, 16, 24], Q = tall.length, sum = new Float32Array(BINS * Q), out = new Float32Array(t.n), lone = new Float32Array(t.n);
   for (let i = 0; i < t.n; i++) {
     const b = bin(t.xyz[i * 3], t.xyz[i * 3 + 2], S) * Q, a = Math.PI * t.r[i] ** 2;
     for (let q = 0; q < Q && tall[q] < t.h[i]; q++) sum[b + q] += a;
   }
+  const cell = S * S * 7 * 0.75;
   for (let i = 0; i < t.n; i++) {
     let q = 0, s = 0;
+    const own = Math.PI * t.r[i] ** 2, side = [0, 0, 0, 0];
     while (q + 1 < Q && tall[q + 1] < t.h[i] * 0.85) q++;
-    for (let x = -1; x <= 1; x++) for (let z = -1; z <= 1; z++) s += sum[bin(t.xyz[i * 3] + x * S, t.xyz[i * 3 + 2] + z * S, S) * Q + q] * (x || z ? 0.75 : 1);
-    out[i] = Math.min(1, Math.max(0, (s - Math.PI * t.r[i] ** 2) / (S * S * 7) / 0.75));
+    for (let x = -1; x <= 1; x++) for (let z = -1; z <= 1; z++) {
+      const a = sum[bin(t.xyz[i * 3] + x * S, t.xyz[i * 3 + 2] + z * S, S) * Q + q] * (x || z ? 0.75 : 1);
+      s += a;
+      if (x) side[x < 0 ? 0 : 1] += a;
+      if (z) side[z < 0 ? 2 : 3] += a;
+    }
+    out[i] = Math.min(1, Math.max(0, (s - own) / cell));
+    lone[i] = Math.min(out[i], out[i] * 0.3 + Math.min(...side) / (cell * 0.32) * 0.7);
   }
-  return out;
+  return { crowd: out, lone };
 }
 
 /** The order that puts neighbours together, and where each square of ground begins in it. */
@@ -144,23 +152,25 @@ export function treeField(ask: FieldAsk): { n: number; data: Float32Array; facin
   const present = kinds.filter((s) => seen[s.id]).map((s) => s.id);
   const slot = new Int32Array(256).fill(0);
   present.forEach((k, i) => (slot[k] = i));
-  const crowd = crowding(rec), rnd = mulberry(5), usual = [0.050, 0.072, 0.024];
+  const { crowd, lone } = crowding(rec), rnd = mulberry(5), usual = [0.050, 0.072, 0.024];
   const { order, starts } = tiles(rec);
   for (let j = 0; j < n; j++) {
-    const i = order[j], k = j * 12, sp = sorts[rec.kind[i]], s = rec.seed[i], light = 0.76 + 0.52 * rnd(), warm = (rnd() - 0.36) * 0.28, h = rec.h[i] * (0.97 + 0.06 * rnd()), r = rec.r[i], now = when[Math.min(199, Math.max(0, Math.round(rec.xyz[i * 3 + 1] / 40) + 100))];
+    const i = order[j], k = j * 12, sp = sorts[rec.kind[i]], s = rec.seed[i], light = 0.76 + 0.52 * rnd(), warm = (rnd() - 0.42) * 0.20, h = rec.h[i] * (0.97 + 0.06 * rnd()), r = rec.r[i], now = when[Math.min(199, Math.max(0, Math.round(rec.xyz[i * 3 + 1] / 40) + 100))];
     d[k] = rec.xyz[i * 3]; d[k + 1] = rec.xyz[i * 3 + 1]; d[k + 2] = rec.xyz[i * 3 + 2]; d[k + 3] = h;
-    d[k + 4] = rnd() < 0.5 ? -r : r; d[k + 5] = slot[sp.id] * ROWS + (rec.grove[i] ? VARS : 0) + (rec.grove[i] ? 0 : 1) * Math.min(VARS - 1, Math.max(0, Math.floor((crowd[i] * 1.5 + ((s / 255) - 0.5) * 1.1) * VARS))); d[k + 6] = rnd(); d[k + 7] = rnd() * 6.283 + (rec.snow[i] ? SNOWED : 0);
+    d[k + 4] = rnd() < 0.5 ? -r : r; d[k + 5] = slot[sp.id] * ROWS + (rec.grove[i] ? VARS : 0) + (rec.grove[i] ? 0 : 1) * Math.min(VARS - 1, Math.max(0, Math.floor((lone[i] * 1.5 + ((s / 255) - 0.5) * 1.1) * VARS))); d[k + 6] = rnd(); d[k + 7] = rnd() * 6.283 + (rec.snow[i] ? SNOWED : 0);
     // half its kind's own green, half what the satellite saw there
     const grey = (sp.leaf[0] + sp.leaf[1] * 2 + sp.leaf[2]) / 4;
     const bare = sp !== kinds[sp.id], gold = now.autumn > 0 && !bare ? turning(kinds[sp.id], rnd()) : null, far = gold ? Math.min(1, now.autumn * (0.5 + 0.9 * rnd())) : 0;
-    for (let c = 0; c < 3; c++) d[k + 8 + c] = bare ? sp.leaf[c] * (0.8 + 0.4 * light) * 0.80 : (sp.leaf[c] * 0.80 + grey * 0.20) * LEAF * Math.min(1.5, Math.max(0.65, rec.rgb[i * 3 + c] / usual[c])) ** 0.5 * light * (1 + warm * [1, 0.15, -0.6][c]);
+    // (how light it was, for the most part: at ten metres a pixel its hue is half that of the dry grass and the paving beside the tree)
+    const hues = [0, 1, 2].map((c) => rec.rgb[i * 3 + c] / usual[c]), lum = Math.max(1e-4, hues[0] * 0.3 + hues[1] * 0.55 + hues[2] * 0.15);
+    for (let c = 0; c < 3; c++) d[k + 8 + c] = bare ? sp.leaf[c] * (0.8 + 0.4 * light) * 0.80 : (sp.leaf[c] * 0.80 + grey * 0.20) * LEAF * Math.min(1.5, Math.max(0.65, lum)) ** 0.5 * Math.min(1.6, Math.max(0.6, hues[c] / lum)) ** 0.2 * light * (1 + warm * [1, 0.15, -0.6][c]);
     if (gold) for (let c = 0; c < 3; c++) d[k + 8 + c] += (gold[c] * light * 0.72 - d[k + 8 + c]) * far;
     // up the hill the leaves are down, or not out yet, while they hang here: only the colour says so
     const early = !bare && sp.turns ? now.bare ** 1.5 * (0.5 + 0.5 * rnd()) : 0;
     if (early) for (let c = 0; c < 3; c++) d[k + 8 + c] += ([0.108, 0.096, 0.056][c] * light - d[k + 8 + c]) * early;
-    // new leaves are thin and yellow, and no two trees are as far along
+    // new leaves are thin: half the green in them gives back as much more red as green, so they are light and fresh, not yellow; and no two trees are as far along
     const young = !bare && now.fresh > 0 && sp.turns ? now.fresh * (0.35 + 0.65 * rnd()) : 0;
-    if (young) for (let c = 0; c < 3; c++) d[k + 8 + c] *= 1 + young * [1.8, 1.25, 0.1][c];
+    if (young) for (let c = 0; c < 3; c++) d[k + 8 + c] *= 1 + young * [1.2, 1.25, 0.3][c];
     d[k + 11] = rec.grove[i] ? 0.8 : crowd[i];
     f[j * 3] = sp.cards; f[j * 3 + 1] = size(h, r); f[j * 3 + 2] = stays(h);
   }

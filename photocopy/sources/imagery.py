@@ -169,7 +169,7 @@ def naip(frame: Frame, grid: Grid, patience: float = 20) -> np.ndarray | None:
     def part(q):
         i, j = q
         x0, y1 = mx - r + i * side, my + r - j * side
-        raw = net.get(NAIP, params=dict(bbox=f"{x0},{y1 - side},{x0 + side},{y1}", bboxSR=3857, imageSR=3857, size=f"{px},{px}", format="jpgpng", bandIds="0,1,2", f="image"), **(dict(timeout=120) if n == 1 else dict(timeout=max(30, patience * 1.5), tries=1)))
+        raw = net.get(NAIP, params=dict(bbox=f"{x0},{y1 - side},{x0 + side},{y1}", bboxSR=3857, imageSR=3857, size=f"{px},{px}", format="jpgpng", bandIds="0,1,2", f="image"), **(dict(timeout=120) if n == 1 else dict(timeout=max(30, patience * 1.5), tries=2)))
         return np.asarray(Image.open(io.BytesIO(raw)).convert("RGB"))
     todo = [(i, j) for j in range(n) for i in range(n)]
     start = time.monotonic()

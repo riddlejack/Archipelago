@@ -46,11 +46,15 @@ What you send is one file, `earth/CELL/NAME/place.json`. It holds words and numb
 In order of how much each one changes, so begin at the top:
 
 1. **`fact`**: something true of the whole place: `house.wall`, `house.wall_colour`, `house.roof`, `house.roof_shape`, `house.floors`, `house.family` (the kind of house, by name), the same for `flats`, `road.residential.surface` and the like, `rock`. `python -m photocopy dossier --at LAT,LON` shows what the program believes and how sure it is. A value is one word, or a mix with shares.
-2. **`road`**: a street by its name or a point on it: `surface`, `width`.
-3. **`house`**: one house by a point inside it: `height`, `floor`, `wall`, `trim`, `family`, `window`, `cornice`, ... `"gone": true` for one that is not there any more.
-4. **`plant`** and **`clear`**: one tree that matters, or trees that are not there. `python -m photocopy library LAT,LON` lists what grows here.
-5. **`thing`**: a landmark that the program does not know, told in parts (below).
-6. **`gathering`**: a crowd that came together on a day (`on`, `from`, `to`, `people`). It shows only in worlds of that day, and a person checks it.
+2. **`road`**: a street by its name or a point on it: `surface`, `width`, `lanes` (how many are driven in, both ways together; three with two ways means one for turning), `parking` (`parallel`, `angled`, `square` to the kerb or `none`; or by side: `{"north": "angled", "south": "parallel"}`). With a point, `"block": true` says it of that one block alone. Aerial photos show all four.
+3. **`house`**: one house by a point inside it: `height`, `floor`, `wall`, `laid` (what the wall is built of), `roof` (its colour), `covered` (with what), `trim`, `family`, `window`, `cornice`, ... `"gone": true` for one that is not there any more.
+4. **`patch`**: a stretch of ground by its corners, `line`, in metres east and south of its spot: `laid` with bricks (in rows), herringbone, stone, sett, concrete, asphalt, gravel, dirt or grass, and its `colour`. The fact `walk.blocks` is the colour of the bricks they walk on everywhere there, `walk.bond` how they lie (`running`, `herringbone`), `walk.lamps` which lamps stand along the footpaths (`acorn`, `saucer`, `column`, `candelabrum`, `slim`).
+5. **`lamps`**: lamp posts that stand along paths, each `[metres east, metres south]` of the spot in `line` (up to 120), of one `sort`: `acorn`, `saucer`, `crook` (bent over like a shepherd's staff; it takes a `colour` and one or two initials, `letters`), `column`, `candelabrum`, `slim`. They turn to the nearest path by themselves.
+6. **`plant`** and **`clear`**: one tree that matters, or trees that are not there. `python -m photocopy library LAT,LON` lists what grows here.
+7. **`thing`**: a landmark that the program does not know, told in parts (below).
+8. **`gathering`**: a crowd that came together on a day (`on`, `from`, `to`, `people`). It shows only in worlds of that day, and a person checks it.
+
+7. **`story`**: something true that happened at one spot, in at most 300 letters, with a `title`: whoever walks or rides by is told it. `why` names where it can be read. Nothing about people who are alive and not public, and your own words, not a copied sentence.
 
 `place check` names every word that may stand in each. Correct a fact before single houses: everything of its kind follows.
 
@@ -63,7 +67,9 @@ In order of how much each one changes, so begin at the top:
   {"is": "roof", "of": "slate", "colour": "#a8552f", "size": [5, 5], "at": [0, 11, 0], "tall": 2.5, "hip": 1}]}
 ```
 
-Metres, on axes of its own: right, up, and towards whoever looks at its front, which faces south until `turn` (clockwise). `instead` takes away what the map has standing there. The parts are block, prism, round, dome, column, roof, wall and bar; `python -c "import photocopy.things as t; print(t.__doc__)"` has every word of them. Take the outline and size from the map, count floors, arches and windows in photos, and get the outline seen against the sky right first: that is what one knows a building by. There are no letters or flags.
+Several things may share a spot when their names agree up to a comma ("The clock tower", "The clock tower, dome").
+
+Metres, on axes of its own: right, up, and towards whoever looks at its front, which faces south until `turn` (clockwise). `instead` takes away what the map has standing there. The parts are block, prism, round, dome, column, roof, wall (whose holes can be glazed and have a moulded ring), clock, jet (of water), flowers (a bed planted full) and bar. `glass` is leaded in small panes, as in a church, and `glazing` hangs in large sheets; `concrete` shows the boards it was cast in, and `precast` is smooth. `python -c "import photocopy.things as t; print(t.__doc__)"` has every word of them. Take the outline and size from the map, count floors, arches and windows in photos, and get the outline seen against the sky right first: that is what one knows a building by. There are no letters or flags.
 
 ## What is turned back
 

@@ -174,6 +174,8 @@ export class Sound implements Ear {
   // ---------------------------------------------------------------- what others may ask for
 
   /** The bell on the handlebars, or what a machine has instead. */
+  /** two small notes for something found */
+  found(): void { this.here('bell-cycle', 74, 0, 1, 1.5, 0.12); }
   bell(): void { if (this.ride?.kind === 'motorcycle') this.here('horn-beep', 78, 0, 1, 1, 0.5); else this.here('bell-cycle', 72, 0, 1, 1, 0.35); }
   /** One footstep. */
   step(surface: Ground): void { this.left = -this.left; this.here(`step-${surface}`, surface === 'gravel' || surface === 'snow' ? 55 : 51, this.left * 0.1); }
