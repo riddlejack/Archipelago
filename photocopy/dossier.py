@@ -139,7 +139,8 @@ def _climate(w, put):
 
 def _rock(w, put):
     from .almanac import rock
-    r = rock.at(w.frame.lat, w.frame.lon)
+    from .sources import climate
+    r = rock.at(w.frame.lat, w.frame.lon, float(climate.months(w.frame.lat, w.frame.lon, w.origin_elevation)["wet"].mean()))
     if not r["kinds"]:
         return
     kinds = r["kinds"]
