@@ -57,19 +57,22 @@ def fact(w, name: str) -> Fact | None:
     """What is known of one thing here, or None. What an agent told comes before all else."""
     said = (w.data.get("told") or {}).get(name)
     if said is not None:
-        return _told(said)
+        return _told(said, name)
     f = (w.data.get("dossier") or {}).get(name)
     return Fact(**f) if f else None
 
 
-def _told(said) -> Fact:
+def _told(said, name: str = "") -> Fact:
     v = said.get("value", said) if isinstance(said, dict) else said
     why = said.get("why", "") if isinstance(said, dict) and "value" in said else ""
     if isinstance(v, dict):
         total = sum(v.values()) or 1
         s = dict(sorted(((k, round(n / total, 3)) for k, n in v.items()), key=lambda t: -t[1]))
-        return Fact(next(iter(s)), "told", "the agent", .95, s, detail=why)
-    return Fact(v, "told", "the agent", .95, {v: 1.0} if isinstance(v, str) else {}, detail=why)
+    else:
+        s = {v: 1.0} if isinstance(v, str) else {}
+    if s:  # whoever reads it may ask after every choice there is
+        s.update({k: 0.0 for k in almanac.TABLES.get(name.rpartition(".")[2], ((), ()))[1] if k not in s})
+    return Fact(next(iter(s)) if isinstance(v, dict) else v, "told", "the agent", .95, s, detail=why)
 
 
 # ------------------------------------------------------------------------------------------------ gathering

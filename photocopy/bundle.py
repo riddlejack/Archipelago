@@ -199,6 +199,15 @@ def _houses(W: Writer, m: dict) -> dict:
                 shops=m.get("shops") or [], shop_row=m.get("shop_row", 0), **(dict(items=W.bin("b_items", m["items"])) if len(m.get("items", ())) else {}))
 
 
+def lends(w: World, photos: list) -> None:
+    """Houses somebody has told of are built as told, and need not borrow the photo's picture of them when it is put away."""
+    fronts = w.data.get("fronts") or {}
+    for p in photos:
+        p.pop("fronts", None)
+        if any(t.get("kept") and k in fronts.get("told", {}) for k, t in fronts.get(p["id"], {}).items()):
+            p["fronts"] = False
+
+
 def _spans(w: World, W: Writer) -> dict | None:
     """What carries the bridges (kit.py): solid parts, and members one by one."""
     m, out = w.data.get("spans"), {}
@@ -213,15 +222,6 @@ def _spans(w: World, W: Writer) -> dict | None:
         lent["list"].sort(key=lambda q: held.index(q["id"]))
         out["stone"], W.bytes = lent, W.bytes + size
     return out | dict(tide=bridges.tide(w))
-
-
-def lends(w: World, photos: list) -> None:
-    """Houses somebody has told of are built as told, and need not borrow the photo's picture of them when it is put away."""
-    fronts = w.data.get("fronts") or {}
-    for p in photos:
-        p.pop("fronts", None)
-        if any(t.get("kept") and k in fronts.get("told", {}) for k, t in fronts.get(p["id"], {}).items()):
-            p["fronts"] = False
 
 
 def write(w: World, out: Path, title: str | None = None, ident: str | None = None, photos: list | None = None, precise: bool = True) -> dict:
