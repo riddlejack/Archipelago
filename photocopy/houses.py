@@ -33,7 +33,7 @@ WORDS = {
     "wall": "colour, #rrggbb, as it is in plain daylight", "trim": "of the stone or iron round windows and doors", "sash": "of the window frames", "door": "of doors and shutters", "laid": "a wall material of the library, e.g. brick-buff-face",
     "cornice": "[how far it stands out, how tall], metres; 0 out: a bare strip of wall over the windows", "top": "colour of the cornice or that strip; a strip is brick where the colour is a brick's, render where it is a gray", "brackets": "true or false", "pediment": "arch: a round gable on the cornice",
     "blind": "every how many windows one is bricked up", "stripes": "string courses of darker brick: true", "belts": "darker courses at the feet and heads of the windows: true", "frieze": "metres of smooth band right over the top windows, in the trim's colour", "arched": "which floor has round heads, counted from the top", "band": "0 to 1, how strong the line between floors is",
-    "stairhead": "false: no box or tank stands on the roof", "escape": "a fire escape on the front: true or false, or true with its paint: black, rust or trim", "landing": "which window, counted from 0 at the left, the fire escape's landings begin at", "shop": "true or false", "shops": "what the shops are, from left to right, each by its trade (DELI GROCERY, PHARMACY, BAR, SHOES ...) or as [trade, name on the sign]; for a corner house {\"north\": [...], \"west\": [...]}, by where each front looks", "stoop": "steps up to the door: true or false", "units": "0 to 1, windows with an air conditioner", "with": "the start of the key of the house next to it, when both are one building behind one front", "cross": "false: no cross on a church's spire", "moved": "[metres east, metres north] from where the map has it, half a metre or so",
+    "stairhead": "false: no box or tank stands on the roof", "escape": "a fire escape on the front: true or false, or true with its paint: black, rust or trim; for a corner house {\"east\": \"rust\"}, by where the front with it looks", "landing": "which window, counted from 0 at the left, the fire escape's landings begin at, or that by where the front looks", "shop": "true or false", "shops": "what the shops are, from left to right, each by its trade (DELI GROCERY, PHARMACY, BAR, SHOES ...) or as [trade, name on the sign]; for a corner house {\"north\": [...], \"west\": [...]}, by where each front looks", "stoop": "steps up to the door: true or false", "units": "0 to 1, windows with an air conditioner", "with": "the start of the key of the house next to it, when both are one building behind one front", "cross": "false: no cross on a church's spire", "moved": "[metres east, metres north] from where the map has it, half a metre or so",
     "gone": "true: it does not stand there",
 }
 
@@ -132,7 +132,8 @@ def dressed(t: dict | None, f: fa.Family) -> fa.Family:
             n[field] = float(bool(q[word]))
     if q.get("shops"):
         n["shops"] = 1.0
-    n["iron"] = PAINT.get(q.get("escape"), 0)
+    iron = q.get("escape")
+    n["iron"] = PAINT.get(next(iter(iron.values()), None) if isinstance(iron, dict) else iron, 0)
     if "window" in q:
         n.update(zip(("ww", "wh", "sill"), q["window"]))
     if "panes" in q:

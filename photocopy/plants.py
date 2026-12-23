@@ -492,6 +492,8 @@ def pack(w, out) -> dict:
     for r, c, *_ in w.data.get("trodden", {}).values():  # nothing stands on a track the photo shows
         on = ~np.isin(w.data["classes"][0][r, c], (surface.GRASS, surface.SCRUB, surface.FIELD, surface.FOREST))
         low[r[on] * n // fine, c[on] * n // fine] = 255
+    if w.data.get("paved"):  # nor on a road or between kerbs, whatever the ground's coarser map says lies there: no stone, no tuft in the gutter
+        low[surface.rasterize([(q, 1) for q in w.data["paved"]], w.grids[0]) > 0] = 255
     shown = [m["bushes"] for m in w.data.get("gone", {}).values() if m.get("bushes") is not None and len(m["bushes"])]
     if shown:  # bushes a photo shows stand where it shows them
         S, g = np.concatenate(shown), w.grids[0]
@@ -502,6 +504,8 @@ def pack(w, out) -> dict:
             for j in (-1, 0, 1):
                 low[r + i, c + j] = np.where(low[r + i, c + j] <= 250, 251, low[r + i, c + j])
         p["shown"] = [[round(float(v), 2) for v in q] for q in S]
+    if tops := [m["ceiling"] for m in w.data.get("gone", {}).values() if m.get("ceiling")]:  # and no other bush hides what a photo shows
+        p["ceiling"] = tops
     p["low"] = dict(file=out.bin("low", low), n=int(w.grids[0].n))
     if (sown := p.pop("garden", None)) is not None:
         p["garden"] = dict(kinds=sown["kinds"], file=out.bin("garden", sown["stand"]))

@@ -528,6 +528,8 @@ _states("US", "CA AZ NV CO MA IL MO IA DC KY VA CT", signals=dict(housing="black
 _states("US", "TX NM NE", signals=dict(mount="horizontal", housing="yellow", backplate=(True, "none")))
 _states("US", "CA", crossing=("lines", .3, 2.4, 3), signs=dict(post="wood", post_colour="wood"), posts=[_post("flat", 1.2, .10, "white", [], [("white", "near", "bar")], 60, .2)], words=["STOP", "AHEAD", "SLOW", "SCHOOL", "XING", "KEEP CLEAR", "BUS ONLY"], clues=["words painted on the road", "wooden sign posts", "black lights with broad black boards", "raised dots instead of paint between lanes on old freeways"], lane=(3.65, 10.95, .10))
 _states("US", "NY PA IL WA OR DC MA GA CO", crossing=("zebra", .6, .6, 3))
+_states("US", "CA", kerb_paint=[("red", "no stopping: hydrants, corners, stops", .16), ("yellow", "loading", .03), ("white", "picking up", .02), ("blue", "disabled bay", .01), ("green", "short stay", .015)])
+_states("US", "NY NJ CT MA RI NH VT ME DC", kerb_paint=[("yellow", "no parking, fire hydrant", .015)])
 _states("US", "WA OR ID MT", signs=dict(post="wood", post_colour="wood"))
 _states("US", "WA", posts=[_post("flat", 1.2, .10, "white", [], [("white", "near", "bar"), ("silver", "far", "dot"), ("silver", "far", "dot")], 60, .3)])
 _states("US", "OR", posts=[_post("flat", 1.2, .10, "white", [], [("white", "near", "bar")], 60, .25)])

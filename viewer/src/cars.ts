@@ -11,6 +11,7 @@ import type { Walls } from './vehicle-walls';
 import { Choice, type CarKind, type Look } from './vehicle-choice';
 import { plateStyle, type PlateStyle } from './vehicle-plates';
 import { carMaterial, glassMaterial, shared, toCar, toWorld, wall, type Shared } from './cars-material';
+import { adds } from './casters';
 import { drop } from './vehicle-street';
 import { metres } from './photo';
 import type { WorldDoc } from './load';
@@ -82,8 +83,10 @@ class Slots {
     this.mesh.visible = this.n > 0;
     if (this.over) { (this.over.geometry as THREE.InstancedBufferGeometry).instanceCount = n; this.over.visible = n > 0; }
     if (to <= from) return;
+    // what an update before this one meant to send and no picture has fetched yet goes along
+    const owed = this.buffer.updateRanges[0], start = Math.min(from, owed?.start ?? from), end = Math.max(to, owed ? owed.start + owed.count : to);
     this.buffer.clearUpdateRanges();
-    this.buffer.addUpdateRange(from, to - from);
+    this.buffer.addUpdateRange(start, end - start);
     this.buffer.needsUpdate = true;
   }
 }
@@ -471,7 +474,7 @@ function patchMaterial(open: N): THREE.MeshBasicNodeMaterial {
   return m;
 }
 
-const additive = (): THREE.MeshBasicNodeMaterial => new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
+const additive = (): THREE.MeshBasicNodeMaterial => adds(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false }));
 
 /**
  * What the low beams reach: a box ahead of the car, brightening whatever the frame already holds inside it. Multiplying

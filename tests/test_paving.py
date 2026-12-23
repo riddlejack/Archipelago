@@ -94,3 +94,18 @@ def test_slabs_lie_straight_and_turn_only_at_corners():
     way = np.unwrap(np.arctan2(*np.gradient(p, axis=0).T[::-1]))
     own = paving._straights(p, way)
     assert len(set(own)) == 2 and own[0] == own[17] and own[-1] == own[-18] and (np.diff(own) >= 0).all()
+
+
+def test_an_open_place_ends_at_the_kerb():
+    # a kerb along z = 0, the pavement 4 m broad on its south side; a place lies on the middle of it
+    n = 41
+    x = np.linspace(0, 40, n)
+    points = np.column_stack([x, np.zeros(n), np.zeros(n), np.ones(n), np.full(n, 4.0), np.full(n, .14), x, np.zeros(n), np.zeros((n, 2)), np.full(n, .14)]).astype(np.float32)
+    run = [0, n, paving.CONCRETE, .2, .2, .2, .3, .3, .3, .3, .3, .3, 0, .5, 1]
+    k, runs = paving.border(None, points, [run], [(shapely.box(10.5, 0, 30.5, 20), paving.SLABS)], lambda laid, x, z: (.1, .1, .1))
+    assert [r[2] for r in runs] == [paving.CONCRETE, paving.SLABS, paving.CONCRETE]
+    assert sum(r[1] for r in runs) == len(k) and [r[0] for r in runs] == list(np.cumsum([0] + [r[1] for r in runs[:-1]]))
+    a = k[runs[1][0]:runs[1][0] + runs[1][1]]
+    assert (a[:-1, 4] <= paving.BORDER + 1e-6).all() and (a[:-1, 7] == 2).all() and (a[:, 5] > .1).all()  # it stands as high, and the place goes on behind it
+    assert k[runs[0][0] + runs[0][1] - 1, 0] == a[0, 0]  # no gap between one and the next
+    assert runs[0][-1] == runs[1][-1] == 1

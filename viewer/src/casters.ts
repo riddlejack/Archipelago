@@ -29,6 +29,16 @@ export function solid<M extends THREE.Material>(m: M, there: N | null = null): M
 const maskOf = (m: THREE.NodeMaterial): N | null => known.get(m)?.there ?? m.maskNode ?? null;
 const black = (mask: N | null): N => (mask ? Fn(() => { mask.not().discard(); return vec4(0, 0, 0, 1); })() : null);
 
+/** A material that only adds light. The frame's alpha says what a surface is to the passes that follow (finish.ts, temporal.ts), and light in the air leaves it alone. */
+export function adds<M extends THREE.Material>(m: M): M {
+  m.blending = THREE.CustomBlending;
+  m.blendSrc = m.blendDst = THREE.OneFactor;
+  m.blendSrcAlpha = THREE.ZeroFactor;
+  m.blendDstAlpha = THREE.OneFactor;
+  m.userData.adds = true;
+  return m;
+}
+
 /** Have the renderer ask solid materials for no more than their shape when it draws the sun's maps. */
 export function castPlainly(renderer: THREE.WebGPURenderer): void {
   if (FULL) return;
@@ -64,6 +74,23 @@ export function dropColours(renderer: THREE.WebGPURenderer): void {
       for (const [k, v] of [['loadOp', 'clear'], ['storeOp', 'discard']]) Object.defineProperty(q, k, { get: () => v, set: () => undefined, enumerable: true });
     }
     return d;
+  };
+}
+
+/** Lists that change now and then (which trees, which signs, which passers-by) are marked DynamicDrawUsage, and three sends such a list to the graphics card
+ *  again, all of it, in every pass that draws from it, changed or not: 11 megabytes a frame in Times Square. Here it is sent when it has changed, which whoever
+ *  changes it has to say anyway (`needsUpdate`), and then only the stretch that has. `?lists=always` as three does it. */
+export function sendOnce(renderer: THREE.WebGPURenderer): void {
+  type Lists = { get(a: object): { version?: number }; update(a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, type: number): void };
+  const lists = (renderer as unknown as { _attributes?: Lists })._attributes, update = lists?.update;
+  if (new URLSearchParams(location.search).get('lists') === 'always') return;
+  if (!lists || !update) return console.warn('this three.js keeps its lists elsewhere: they are sent in every pass');
+  lists.update = function (a, type) {
+    const had = lists.get(a).version, b = (a as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute ? (a as THREE.InterleavedBufferAttribute).data : a as THREE.BufferAttribute;
+    if (had !== undefined && had >= b.version) return;
+    // changed twice since it was last sent: the stretch that is named is only the last one's
+    if (had !== undefined && had + 1 < b.version) b.clearUpdateRanges();
+    update.call(this, a, type);
   };
 }
 

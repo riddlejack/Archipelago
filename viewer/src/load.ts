@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu';
 import { aside } from './aside';
 import { heights } from './ground-sums';
+import { wayOf } from './squeeze-sums';
 
 export interface Ring {
   half: number; cx: number; cz: number; cell: number;
@@ -46,6 +47,8 @@ export interface PlantsDoc {
   sparse?: number;
   /** bushes a photo shows, also where nothing taller than a knee would stand before a viewpoint: x, z, how tall, how broad */
   shown?: [number, number, number, number][];
+  /** squares in which a photo says how tall a bush may be, in twentieths of a metre, 255 where it does not (unfold.py, `ceiling`) */
+  ceiling?: { x: number; z: number; cell: number; n: number; tops: string }[];
   /** leaves that lie on the ground (plant-leaves.ts) */
   fallen?: import('./plant-leaves').FallenDoc;
   /** the tufts its grass is drawn with, and which of them each row of `sward` wears (photocopy/tufts.py) */
@@ -95,6 +98,10 @@ export interface WorldDoc {
     /** what stands on the roofs (photocopy/rooftops.py) */
     items?: string;
   };
+  /** lit boards on the fronts of a bright square (photocopy/screens.py) */
+  screens?: import('./screens').Board[];
+  /** the moving water of fountains (photocopy/fountains.py) */
+  fountains?: import('./fountains').FountainDoc[];
   /** what carries the bridges (photocopy/kit.py) */
   bridges?: import('./bridges').BridgesDoc;
   trees?: { file: string; count: number; library?: import('./tree-bank').BankDoc[] };
@@ -138,7 +145,8 @@ export interface WorldDoc {
 }
 
 /** Files packed inside a single-file export, by name; empty when the world is a folder. */
-export const packed: Record<string, string> = (globalThis as { __PHOTOCOPY__?: Record<string, string> }).__PHOTOCOPY__ ?? {};
+export const packed: Record<string, string> = (globalThis as { __PHOTOCOPY__?: Record<string, string> }).__PHOTOCOPY__
+  ?? (new URLSearchParams(location.search).has('joined') ? (parent as unknown as { photocopyStage?: { giving: Record<string, string> | null } }).photocopyStage?.giving : null) ?? {}; // (or handed to a frame by stage.ts)
 
 export class Source {
   done = 0;
@@ -188,7 +196,9 @@ export class Source {
   }
 
   async bin(name: string): Promise<ArrayBuffer> {
-    return new Response((await this.take(name)).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    const file = await this.take(name), way = wayOf(new Uint8Array(await file.slice(0, 22).arrayBuffer()));
+    const raw = await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    return way ? aside('unturn', { raw, way }, [raw]) : raw;
   }
 
   async bitmap(name: string): Promise<ImageBitmap> {

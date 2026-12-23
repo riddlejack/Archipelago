@@ -120,6 +120,8 @@ export class Shapes {
   private readonly first: number[];
   private readonly base: number[] = [];
   private readonly room: number[] = [];
+  /** how much of the farthest shape comes before its umbrellas */
+  dry = 0;
   private readonly slots: Map<number, number>[] = Array.from({ length: SETS }, () => new Map());
   private readonly flips: (boolean | undefined)[] = [];
 
@@ -274,7 +276,7 @@ export class Shapes {
   }
 
   private level(level: number, sparse: 0 | 1 | 2 = 0): THREE.BufferGeometry {
-    const at: number[] = [], index: number[] = [];
+    const at: number[] = [], index: number[] = [], last: number[] = [];
     // heads are not among the shapes but have a texture of their own (person-kit.ts): `at` says where in it, and whether skin, eye, lash, glasses or beard
     const { index: heads, eye, lash, glass, bristle, half } = this.kit, used = new Map<number, number>();
     for (const i of heads[sparse > 1 ? 3 : level]) { if (sparse && i % half >= bristle) continue; let v = used.get(i); if (v === undefined) { used.set(i, (v = used.size)); const k = i % half; at.push(i * HEAD_TEXELS, k < eye ? 0 : k < lash ? 1 : k < glass ? 2 : k < bristle ? 3 : 4, Set.HEAD, k < eye ? Part.HEAD : Part.EYE); } index.push(v); }
@@ -294,9 +296,13 @@ export class Shapes {
       for (let r = 0; r < L.rows.length - 1; r++) for (let c = 0; c < nc - 1; c++) {
         const a = v0 + r * nc + c, b = a + 1, d = a + nc, e = d + 1;
         // rows go down and columns to the left of the one who wears them
-        if (this.flips[gi]) index.push(a, b, d, b, e, d); else index.push(a, d, b, b, d, e);
+        const to = level === 2 && g.part === Part.BAG ? last : index;
+        if (this.flips[gi]) to.push(a, b, d, b, e, d); else to.push(a, d, b, b, d, e);
       }
     });
+    // umbrellas of those far off come last, so that they can be left out while it is dry
+    if (level === 2) this.dry = index.length;
+    for (const i of last) index.push(i);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('at', new THREE.Float32BufferAttribute(at, 4));
     geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array((at.length / 4) * 3), 3));
