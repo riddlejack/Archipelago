@@ -12,8 +12,8 @@ import { BodyLight, bodyOf, Kind, headAt, paintFoot, paintHair, paintHand, paint
 import { HEAD_TEXELS, type Kit } from './person-kit';
 import { FOLD_H, FOLD_W, Fold, folds } from './person-figure';
 import { ARM_SPREAD } from './person-form';
-import { HIP_X } from './person-gait';
-import { BONE } from './person-rig';
+import { ABREAST, HIP_X } from './person-gait';
+import { BONE, BONES } from './person-rig';
 import { Cut, Low, ShoePaint, paintBag, paintBottom, paintDrape, paintHat, paintShoe, paintTop, type Paint } from './person-weave';
 import { lampShape } from './lamplight';
 import { mulberry, noiseTexture } from './noise';
@@ -80,10 +80,22 @@ export const pa = () => attribute('pa', 'vec4') as N, pb = () => attribute('pb',
 /** pt = how far they lean over to their right and back with what they ride, and whether they ride at all. */
 const pt = () => attribute('pt', 'vec3') as N;
 
-const pose = (T: Tables, bone: N, k: number, row: N): N => textureLoad(T.poses, ivec2(bone.mul(2).add(k), row), int(0));
+const pose = (T: Tables, bone: N, k: number, row: N): N => textureLoad(T.poses, ivec2(row.mod(ABREAST).mul(BONES * 2).add(bone.mul(2)).add(k), row.div(ABREAST)), int(0));
 
-/** What a bone does to the body now: a turn and a shift. */
-function boneAt(T: Tables, bone: N, B: N, C: N): { q: N; t: N } {
+/** The middle of the neck, which a head turns about. */
+const NECK = vec3(0, 1.505, -0.022);
+const qmul = (a: N, b: N): N => vec4(a.xyz.mul(b.w).add(b.xyz.mul(a.w)).add(cross(a.xyz, b.xyz)), a.w.mul(b.w).sub(dot(a.xyz, b.xyz)));
+/** Where somebody looks while the rest of them stays as it is: for some seconds one way, then another; mostly ahead, and now and then down. `how` holds how
+ *  far they turn at most (0 to 3) and a number of their own (people.ts). */
+function glance(clock: N, how: N): N {
+  const much = how.mod(4).toVar(), own = floor(how.div(4)).toVar(), t = clock.div(fract(own.mul(0.137)).mul(4).add(3.5)).add(own.mul(1.7)).toVar(), i = floor(t).toVar(), k = smoothstep(0, 0.14, fract(t)).toVar();
+  const luck = (n: N, by: number): N => fract(sin(n.mod(977).mul(12.9898).add(own.mul(by))).mul(4375.85)), side = (n: N): N => { const h = luck(n, 4.137).mul(2).sub(1).toVar(); return h.sign().mul(smoothstep(0.25, 1.05, abs(h))); };
+  const yaw = mix(side(i.sub(1)), side(i), k).mul(much).mul(0.62).mul(0.5), nod = mix(smoothstep(0.80, 0.90, luck(i.sub(1), 7.31)), smoothstep(0.80, 0.90, luck(i, 7.31)), k).mul(0.34).sub(0.05).mul(much.min(1)).mul(0.5);
+  return qmul(vec4(0, sin(yaw), 0, cos(yaw)), vec4(sin(nod), 0, 0, cos(nod)));
+}
+
+/** What a bone does to the body now: a turn and a shift; `look` is how the head is turned on its neck. */
+function boneAt(T: Tables, bone: N, B: N, C: N, look?: N): { q: N; t: N } {
   const r0 = int(B.x.add(0.5)), r1 = int(B.y.add(0.5));
   const q = mix(pose(T, bone, 0, r0), pose(T, bone, 0, r1), B.z).toVar(), t = mix(pose(T, bone, 1, r0).xyz, pose(T, bone, 1, r1).xyz, B.z).toVar();
   If(C.w.greaterThan(0.001), () => {
@@ -91,6 +103,7 @@ function boneAt(T: Tables, bone: N, B: N, C: N): { q: N; t: N } {
     q.assign(mix(q, qs.mul(select(dot(q, qs).lessThan(0), float(-1), float(1))), C.w));
     t.assign(mix(t, pose(T, bone, 1, s).xyz, C.w));
   });
+  if (look) If(bone.equal(int(BONE.HEAD)), () => { const w = normalize(q).toVar(); q.assign(qmul(w, look)); t.addAssign(qrot(w, NECK).sub(qrot(q, NECK))); });
   return { q: normalize(q), t };
 }
 
@@ -105,7 +118,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
   mat.positionNode = Fn(() => {
     const at = attribute('at', 'vec4') as N, A = pa(), B = pb().toVar(), C = pc().toVar(), row = int(C.x.add(0.5)), which = int(at.z.add(0.5));
     const l0 = look(T, 0, row), l1 = look(T, 1, row).toVar(), l9 = look(T, 9, row).toVar(), lH = look(T, 7, row).toVar(), l16 = look(T, 16, row).toVar(), part = at.w.toVar(), isV = (k: number) => part.equal(k);
-    const hands = C.y.mod(1024), right = floor(hands.div(32)), left = hands.sub(right.mul(32));
+    const eyes = glance(T.clock, floor(C.y.div(4096))).toVar(), hands = C.y.mod(1024), right = floor(hands.div(32)), left = hands.sub(right.mul(32));
     const model = select(which.lessThan(Set.SHOE), select(which.lessThan(Set.HAIR), select(which.equal(Set.TOP), l0.x, l0.y), select(which.equal(Set.HAIR), l0.z, l0.w)),
       select(which.lessThan(Set.HAND_L), select(which.equal(Set.SHOE), l1.x, l1.y), select(which.lessThan(Set.BOTTOM), select(which.equal(Set.HAND_L), left, right), select(which.equal(Set.BOTTOM), l9.x, l9.y))));
     const first = int(at.x.add(0.5)).add(int(model.add(0.5)).mul(int(at.y.add(0.5)))).toVar(), tx = first.mod(TEX_W), ty = first.div(TEX_W);
@@ -127,6 +140,10 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
         s3.assign(vec4(0, h.uv, h.crease)); s2.w.assign(smoothstep(1.545, 1.475, h.at.y)); code.assign(BONE.HEAD + BONE.CHEST * 32 + BONE.HEAD * 1024);
       }).Else(() => { p.addAssign(h.p.sub(h.at).mul(isV(Part.HAT).select(1, smoothstep(1.505, 1.545, p.y)))); });
     });
+    // cloth is rumpled finer than so few points can follow: they would make ribs of it
+    if (level) If(isV(Part.TOP).or(isV(Part.SLEEVE)), () => { const chest = isV(Part.TOP).select(smoothstep(1.42, 1.33, s0.y), 0.6); n.assign(normalize(vec3(n.x, n.y.mul(oneMinus(chest.mul(0.8))), n.z))); });
+    // nor does hair lie as smooth as a cap
+    if (level) If(isV(Part.HAIR), () => { const own = look(T, 5, row).w.mul(31), lump = sin(s3.y.mul(23).add(own)).add(sin(s3.y.mul(51).sub(own).add(s0.y.mul(70)))).add(sin(s0.y.mul(95).add(own.mul(1.7)))); p.addAssign(n.mul(lump.mul(0.0032).mul(oneMinus(s3.w.clamp(0, 1))))); });
     const y0 = s0.y.toVar(), ease = look(T, 8, row).x.toVar(), loose = select(on.greaterThan(0.5), float(0), floor(s3.x).div(1000)).toVar();
     // which folds it has and how deep, and how far the knee or the elbow is bent
     const folds = floor(s1.w.add(0.5).div(32768)).toVar();
@@ -181,16 +198,16 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     If(isV(Part.VEIL), () => { p.xz.addAssign(normalize(p.xz).mul(ease.sub(0.010).max(0).mul(smoothstep(1.54, 1.46, p.y)))); });
     If(isV(Part.COLLAR).and(l16.z.greaterThan(0.5)), () => { p.assign(vec3(0, 1.45, -0.01)); });
     // what only throws a shadow keeps under the skin of who is drawn in full
-    if (level) p.addAssign(n.mul(level === 1 ? select(C.y.greaterThan(2047), float(-0.004), float(0.0025)) : 0.006));
+    if (level) p.addAssign(n.mul(level === 1 ? select(C.y.mod(4096).greaterThan(2047), float(-0.004), float(0.0025)) : 0.006));
     if (level) If(isV(Part.VEIL), () => { p.addAssign(n.mul(level === 1 ? 0.007 : 0.014)); });
     if (level > 1) If(isV(Part.HAT), () => { p.addAssign(n.mul(0.007)); });
     If(head.or(isV(Part.HAIR)).or(isV(Part.HAT)).or(isV(Part.VEIL).and(p.y.greaterThan(1.52))), () => { p.assign(p.sub(vec3(0, 1.52, -0.012)).mul(l1.w).add(vec3(0, 1.52, -0.012))); });
     const wb = s2.w.toVar(), wc = fract(s3.x).toVar(), wa = oneMinus(wb.add(wc)).toVar(), b1 = code.div(32).mod(32).toVar(), b2 = code.div(1024).toVar();
-    const a = boneAt(T, code.mod(32), B, C), out = qrot(a.q, p).add(a.t).mul(wa).toVar(), no = qrot(a.q, n).mul(wa).toVar(), axis = isV(Part.HAIR).select(extra.xyz, vec3(0, 1, 0)).toVar(), up = qrot(a.q, axis).mul(wa).toVar();
+    const a = boneAt(T, code.mod(32), B, C, eyes), out = qrot(a.q, p).add(a.t).mul(wa).toVar(), no = qrot(a.q, n).mul(wa).toVar(), axis = isV(Part.HAIR).select(extra.xyz, vec3(0, 1, 0)).toVar(), up = qrot(a.q, axis).mul(wa).toVar();
     // straight out from the leg, or from both side by side
     const from = isV(Part.PANTS).select(p.x.sign().mul(HIP_X), p.x.clamp(-HIP_X, HIP_X)), ray = vec3(p.x.sub(from), 0, p.z), rad = ray.div(length(ray).max(0.001)).toVar(), away = qrot(a.q, rad).mul(wa).toVar();
     const more = (b: N, w: N) => If(w.greaterThan(0.002), () => {
-      const g = boneAt(T, b, B, C);
+      const g = boneAt(T, b, B, C, eyes);
       out.addAssign(qrot(g.q, p).add(g.t).mul(w)); no.addAssign(qrot(g.q, n).mul(w)); up.addAssign(qrot(g.q, axis).mul(w)); away.addAssign(qrot(g.q, rad).mul(w));
     });
     // cloth over the knees goes with the shins from there down
@@ -271,19 +288,25 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     kinds.x.assign(max(kinds.x, bared));
     // cloth creases: finer than the mesh, and the light and dark they make
     const cloth_ = part.lessThan(Part.LEG - 0.5).or(is(Part.HAT)).or(is(Part.BAG)).or(part.greaterThan(Part.STRAP + 0.5)).select(1, 0).mul(select(is(Part.PANTS).and(lF.y.equal(Low.TIGHT)), float(0.35), float(1))).mul(oneMinus(bared)).toVar();
+    const amt = select(is(Part.VEIL), float(0.22), vU.z).mul(cloth_).toVar(), weft = float(1).toVar();
     if (near) {
       const tile = (v: N): N => texture(clothTexture(), vec2(v.x, v.y.mul(0.5))).depth(int(0));
-      const amt = select(is(Part.VEIL), float(0.22), vU.z).mul(cloth_), a = tile(uv.mul(1.9).add(vec2(seed.mul(0.37), seed.mul(0.61)))), b = tile(vec2(uv.x.mul(4.75), uv.y.mul(4.1)).add(seed.mul(0.23)));
-      slope.addAssign(a.rg.sub(0.502).mul(1.5).add(b.rg.sub(0.502).mul(0.55)).mul(amt));
+      const a = tile(uv.mul(1.9).add(vec2(seed.mul(0.37), seed.mul(0.61)))), b = tile(vec2(uv.x.mul(4.75), uv.y.mul(4.1)).add(seed.mul(0.23)));
+      slope.addAssign(a.rg.sub(0.502).mul(1.5).add(b.rg.sub(0.502).mul(0.55)).mul(amt)); weft.assign(a.b);
+    }
+    // so many of a crowd are seen from ten or thirty metres that they need them too
+    {
       // the folds of the garment itself, unrolled: round it from the middle of the back, and down from its top
       const sleeve = is(Part.SLEEVE), pants = is(Part.PANTS), skirt = is(Part.SKIRT), scarf = is(Part.VEIL), laid = is(Part.DRAPE), wide = vX.y.greaterThan(14.5), kind = select(wide, float(Fold.SKIRT), floor(vX.y.add(0.5))).toVar(), way = select(sleeve, uv.x.sign(), select(pants, q.x.sign(), select(is(Part.TOP), fract(seed.mul(7.31)).sub(0.5).sign(), float(1)))).toVar(), belt = select(skirt, select(lH.x.greaterThan(1.2), float(1.285), float(1.02)), float(1.50));
       const round = select(sleeve, uv.x.div(0.05).sub(way.mul(7)), select(pants, uv.x.div(0.075).sub(4), select(laid, uv.x.div(0.22), select(scarf, uv.x.div(mix(float(0.095), float(0.17), smoothstep(0.1, 0.5, uv.y))), select(wide, uv.x.mul(0.5), uv.x).sub(floor(uv.x.div(10).add(0.5)).mul(10)).div(0.16754).mul(way))))).div(6.28318).add(0.5);
       const down = select(sleeve, uv.y.div(0.56), select(pants, float(1.02).sub(y).div(0.97), select(laid, float(1.50).sub(y).div(1.42), select(scarf, vU.z, belt.sub(y).div(belt.sub(select(skirt, fract(l(11).z).mul(2), lH.x)).max(0.1)))))).clamp(0.003, 0.997);
-      const lies = texture(clothTexture(), vec2(round, down)).depth(int(kind)).rgb, bent = texture(clothTexture(), vec2(round, down)).depth(int(kind.add(sleeve.or(pants).select(1, 0)))).rgb, fold = mix(lies, bent, vX.w).sub(0.502).toVar(), much = vX.z.mul(cloth_).toVar();
-      slope.addAssign(fold.rg.mul(vec2(way, 1)).mul(2.4).mul(much));
-      c.mulAssign(fold.b.mul(1.5).mul(much).add(1).clamp(0.45, 1.2));
+      const at = (k: N): N => texture(clothTexture(), vec2(round, down)).depth(int(k)).rgb, lies = at(kind), fold = (near ? mix(lies, at(kind.add(sleeve.or(pants).select(1, 0))), vX.w) : lies).sub(0.502).toVar(), much = vX.z.mul(cloth_).toVar();
+      slope.addAssign(fold.rg.mul(vec2(way, 1)).mul(near ? 2.4 : 3.2).mul(much));
+      c.mulAssign(fold.b.mul(near ? 1.5 : 2.4).mul(much).add(1).clamp(0.45, 1.2));
+    }
+    if (near) {
       slope.addAssign(vec2(fuzz.sub(0.5), 0).mul(cloth_).mul(0.10));
-      c.mulAssign(mix(float(1), a.b.mul(1.1).add(0.31).min(1.12), amt.min(1).mul(0.75)));
+      c.mulAssign(mix(float(1), weft.mul(1.1).add(0.31).min(1.12), amt.min(1).mul(0.75)));
       // wool and cotton are never one flat colour
       c.mulAssign(mix(float(1), fuzz.mul(0.5).add(0.75), cloth_.mul(select(lF.y.equal(Low.JEANS).and(is(Part.PANTS)), float(0.8), float(0.24)))));
     }
@@ -304,7 +327,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
   })();
   mat.normalNode = Fn(() => {
     const n = normalize(vN).toVar();
-    if (near) {
+    {
       const t = normalize(cross(vA, n).add(vec3(1e-5, 0, 0))), b = cross(n, t);
       n.assign(normalize(n.sub(t.mul(slope.x)).sub(b.mul(slope.y))));
     }

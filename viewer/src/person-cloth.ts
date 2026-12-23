@@ -295,7 +295,7 @@ grid(Part.TOP, Set.TOP, TC, TR, (m, heavy, c, r, _s, o) => {
   o.loose = y < 0.98 ? (O.hem < 0.88 ? off(O, heavy, o.p) : 0) : y > 1.2 && !under ? round_(O, heavy, a, y) : 1.5;
   o.s = trunkSkin(o.p.x, y, O.hem);
   return true;
-}, { cols: [0, 4, 8, 11, 14, 16, 18, 20, 22, 25, 28, 32, 36], rows: [1, 4, 6, 9, 14, 18, 22, 25, 28] }, { cols: [0, 9, 18, 27, 36], rows: [1, 5, 15, 28] });
+}, { cols: [0, 4, 8, 11, 14, 16, 18, 20, 22, 25, 28, 32, 36], rows: [1, 4, 6, 9, 14, 18, 22, 25, 28] }, { cols: [0, 6, 12, 18, 24, 30, 36], rows: [1, 5, 15, 20, 24, 28] });
 
 // --------------------------------------------- sleeves
 
@@ -537,7 +537,7 @@ grid(Part.LEG, Set.BOTTOM, 12, 14, (m, heavy, c, r, sd, o) => {
   o.ao = (1 - (O.ease?.[1] ? 0.6 * smooth(top - 0.12, top, y) : 0)) * (1 - 0.5 * smooth(0.1, -0.8, sin(a)) * smooth(0.55, 0.78, y)); o.u = a * 0.05; o.v = y; o.crease = 0;
   if (y > 0.60 && !(O.leg && !O.ease![1])) { const H = hipSkin(o.p.x, max(y, 0.66), 0.035, 1), k = smooth(0.60, 0.70, y), T = sd > 0 ? BONE.THIGH_L : BONE.THIGH_R; o.s = { a: H.a, b: T, c: sd > 0 ? BONE.THIGH_R : BONE.THIGH_L, wb: lerp(1, H.wb, k), wc: H.wc * k }; } else o.s = legSkin(y, sd);
   return true;
-}, { cols: [0, 2, 4, 6, 8, 10, 12], rows: [0, 4, 6, 9, 14] }, { cols: [0, 4, 8, 12], rows: [0, 14] }, { mirror: true });
+}, { cols: [0, 2, 4, 6, 8, 10, 12], rows: [0, 4, 6, 9, 14] }, { cols: [0, 4, 8, 12], rows: [0, 6, 14] }, { mirror: true });
 
 // ------------------------------------------------------------------------------------------------ cloth laid over it all
 
@@ -585,6 +585,8 @@ export const DRAPES: Record<string, Drape> = {
   agbada: { frame: 'm', fold: 2.4, many: 14, round: { wide: [[1.52, 0.072], [1.495, 0.118], [1.475, 0.170], [1.45, 0.218], [1.40, 0.250], [1.30, 0.274], [1.15, 0.306], [1.0, 0.336], [0.85, 0.356], [0.6, 0.345], [0.3, 0.325]], off: 0.044, hem: (a) => lerp(0.34, 0.83, smooth(0.70, 0.99, abs(sin(a)))), arm: 0.62 } },
   // what a priest wears over his alb at Mass: a wide oval with a hole for the head, to the wrists at the sides and below the knees before and behind
   chasuble: { frame: 'm', fold: 1.5, many: 9, round: { wide: [[1.52, 0.070], [1.495, 0.114], [1.475, 0.166], [1.45, 0.212], [1.40, 0.244], [1.30, 0.264], [1.15, 0.284], [1.0, 0.300], [0.85, 0.312], [0.6, 0.310], [0.3, 0.300]], off: 0.038, hem: (a) => lerp(0.40, 0.80, smooth(0.45, 1, abs(sin(a)))), arm: 0.70 } },
+  // worn over a cassock in choir: white, thin, to the thighs, with wide sleeves
+  surplice: { frame: 'm', fold: 1.7, many: 13, round: { wide: [[1.52, 0.074], [1.495, 0.116], [1.475, 0.164], [1.45, 0.208], [1.40, 0.236], [1.30, 0.250], [1.15, 0.262], [1.0, 0.270], [0.6, 0.280]], off: 0.034, hem: () => 0.735, arm: 0.62 } },
   waistcoat: { frame: 'm', fold: 0.2, over: t('m', 0.026, 0.66, 0.905, 0, [0, 0], 'none', 'vee', 0, 0.2, { open: [[1.50, 0.060], [1.42, 0.058], [1.30, 0.030], [1.22, 0.006], [1.0, 0.006], [0.9, 0.030]] }) }, vest: { frame: 'm', fold: 0.3, over: t('m', 0.034, 0.88, 0.850, 0, [0, 0], 'none', 'vee', 0, 0.3, { open: [[1.50, 0.060], [1.30, 0.012], [0.85, 0.014]] }) }, vestF: { frame: 'f', fold: 0.3, over: t('f', 0.032, 0.84, 0.850, 0, [0, 0], 'none', 'vee', 0, 0.3, { open: [[1.50, 0.060], [1.30, 0.012], [0.85, 0.014]] }) },
   gilet: { frame: 'm', fold: 0, over: t('m', 0.044, 0.84, 0.885, 0, [0, 0], 'none', 'band', 0, 0, { quilt: 0.012, open: gap(0.045, 0.05, 0.07, 0.88) }) },
   apron: { frame: 'f', fold: 0.5, many: 5, strip: [[[-1.05, 1.06, 0.010], [-1.0, 0.98, 0.014], [-0.98, 0.9, 0.022], [-0.95, 0.8, 0.030], [-0.93, 0.7, 0.036], [-0.92, 0.6, 0.042], [-0.9, 0.52, 0.046]], [[1.05, 1.06, 0.010], [1.0, 0.98, 0.014], [0.98, 0.9, 0.022], [0.95, 0.8, 0.030], [0.93, 0.7, 0.036], [0.92, 0.6, 0.042], [0.9, 0.52, 0.046]]] },
@@ -673,7 +675,7 @@ grid(Part.DRAPE, Set.DRAPE, DC, DR, (m, heavy, c, r, _s, o) => {
     return true;
   }
   return false;
-}, { cols: [0, 3, 5, 8, 11, 13, 15, 18, 21, 23, 26], rows: [0, 4, 8, 12, 16, 20, 23] });
+}, { cols: [0, 3, 5, 8, 11, 13, 15, 18, 21, 23, 26], rows: [0, 4, 8, 12, 16, 20, 23] }, { cols: [0, 5, 10, 13, 16, 21, 26], rows: [0, 6, 12, 18, 23] });
 
 /** The garments' tables of falls are only for building. */
 export const doneHanging = (): void => { hung.clear(); rowsOf.clear(); };

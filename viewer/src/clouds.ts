@@ -319,8 +319,8 @@ export class Clouds {
     const h = this.tall.mul(0.28), at = this.onto(d.xz.mul(reach(max(d.y, 0), this.floor.add(h))).add(this.now).sub(this.home), h).toVar();
     const uv = this.past(at.xy).toVar(), rim = max(abs(at.x), abs(at.y));
     const near = mix(own, own.add(lacks.sample(uv).rgb), smoothstep(1.9, 1, rim).mul(at.z).mul(this.painted).mul(oneMinus(this.aged)).mul(oneMinus(this.fair)));
-    // of a fair day's sky only the clouds are taken: its blue is a smooth thing that needs no picture, and in the picture there are specks and seams on it
-    const s = this.photo.sample(uv).level(0).toVar(), what = mix(float(1), smoothstep(0.15, 0.45, s.r), this.fair);
+    // of a fair day's sky nothing is laid over: its blue is a smooth thing that needs no picture, and its clouds already stand in `own`, where they were and lit as ours are, so that there is one white for all
+    const s = this.photo.sample(uv).level(0).toVar(), what = oneMinus(this.fair);
     return mix(near, bare(this.paint.sample(uv).level(0).rgb), smoothstep(0.1, 0.7, s.g).mul(what).mul(smoothstep(this.wide.mul(0.45).add(1), this.wide.mul(0.6).add(0.6), rim)).mul(at.z).mul(this.painted).mul(oneMinus(this.aged)));
   }
 
@@ -329,7 +329,9 @@ export class Clouds {
     const b = mix(s.y, mix(float(0.75), s.y, 0.35), this.aged).toVar();
     // black and white has no colour of its own to lay over this, so all of a storm's weight has to be in here
     const heavy = vec3(0, pow(b, 1.9).mul(0.62).add(0.01), b.mul(0.35).add(0.05));
-    return vec4(mix(vec3(b.mul(b), b.mul(0.92).add(0.04), b.mul(0.7).add(0.25)), heavy, this.bare).mul(s.x), oneMinus(s.x));
+    // a heap in the sun is white where the sun strikes it, and grey-blue underneath, where only the sky's light comes
+    const lit = mix(vec3(b.mul(b), b.mul(0.92).add(0.04), b.mul(0.7).add(0.25)), vec3(b.mul(b), b.mul(b).mul(0.8), b.mul(0.55).add(0.35)), this.fair.mul(oneMinus(this.aged)));
+    return vec4(mix(lit, heavy, this.bare).mul(s.x), oneMinus(s.x));
   }
 
   /** Toward d: sunlight that reaches the eye straight off the cloud, sunlight that wandered through it first, skylight, and how much still shows from behind. */
