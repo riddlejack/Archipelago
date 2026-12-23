@@ -8,7 +8,7 @@ import type { Step } from './make';
 import type { Ask, Word } from './maker';
 
 export type { Step };
-export interface Options { /** where kits/ and lib/ lie */ data: string; name?: string; onStep?: (s: Step) => void; signal?: AbortSignal }
+export interface Options { /** where kits/ and lib/ lie */ data: string; name?: string; stories?: Ask['stories']; onStep?: (s: Step) => void; signal?: AbortSignal }
 
 export async function draft(lat: number, lon: number, o: Options): Promise<Record<string, string>> {
   const data = new URL(o.data.replace(/\/?$/, '/'), location.href).href, w = new Maker();
@@ -19,7 +19,7 @@ export async function draft(lat: number, lon: number, o: Options): Promise<Recor
       o.signal?.addEventListener('abort', stop, { once: true });
       w.onerror = (e) => no(new Error(e.message || 'the maker of drafts did not start'));
       w.onmessage = (e: MessageEvent<Word>) => { if ('step' in e.data) o.onStep?.(e.data.step); else if ('made' in e.data) done(e.data.made); else no(new Error(e.data.error)); };
-      w.postMessage({ lat, lon, data, name: o.name } satisfies Ask);
+      w.postMessage({ lat, lon, data, name: o.name, stories: o.stories } satisfies Ask);
     });
     console.info('draft made, ms from the start:', JSON.stringify(took));
     const out: Record<string, string> = {}, put = (n: string, b: BlobPart, type = '') => { out[n] = URL.createObjectURL(new Blob([b], { type })); };

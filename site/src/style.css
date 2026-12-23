@@ -227,7 +227,7 @@ dialog::backdrop { background: #131313a6; }
   /* under the thumb, with the dock on top of it */
   .bar .main { position: fixed; left: 8px; right: 8px; bottom: 8px; }
   .panel { top: auto; left: 0; width: auto; height: 56dvh; padding: 20px 20px 26px; transform: translateY(100%); border-top: 2px solid var(--ink); }
-  body[data-better] > iframe { transform: translateY(-24dvh); }
+  body[data-better] > iframe { height: 44dvh !important; }
   .panel h2, .about h2 { font-size: 28px; }
   .original { top: 74px; left: 8px; border-width: 4px; width: 108px; }
   .original[data-large] { width: calc(100vw - 16px); }

@@ -96,7 +96,7 @@ function meets(s: Shape, r: number): boolean {
 }
 const count = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
 
-export async function make(lat: number, lon: number, o: { data: string; name?: string; /** a sum done beside the rest, and its answer as a picture */ aside: (a: Aside) => Promise<Blob>; /** the houses, put up beside the rest */ raise: typeof raise }, step: (s: Step) => void): Promise<Made> {
+export async function make(lat: number, lon: number, o: { data: string; name?: string; stories?: { title: string; text: string; lat: number; lon: number }[]; /** a sum done beside the rest, and its answer as a picture */ aside: (a: Aside) => Promise<Blob>; /** the houses, put up beside the rest */ raise: typeof raise }, step: (s: Step) => void): Promise<Made> {
   const frame = new Frame(lat, lon), t0 = performance.now(), took: Record<string, number> = {}, mark = (w: string) => { took[w] = Math.round(performance.now() - t0); };
   const rows = (index ??= json<KitIndex>(`${o.data}kits/index.json`)).then((all) => find(all, all.cells, lat, lon));
   const called = names(frame).catch(() => ({}) as Awaited<ReturnType<typeof names>>).then((n) => { step({ part: 'map', done: 0, name: n.part ?? n.town }); return n; });
@@ -170,6 +170,7 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
     ...(kit.doc.plants ? { plants: { ...kit.doc.plants, low: { file: 'low.gzb', n: 1024 }, feed: undefined, shown: undefined } } : {}),
     streets: [], things: [], labels: [], photos: [], ocean: null,
     ...wet.doc, ...way.doc, ...built.doc, ...green.doc, views,
+    stories: (o.stories ?? []).flatMap(({ title, text, lat: a, lon: b }) => { const [x, z] = frame.plan(a, b); return Math.max(Math.abs(x), Math.abs(z)) < 520 ? [{ title, text, x: +x.toFixed(1), y: +plot.ground(x, z).toFixed(1), z: +z.toFixed(1) }] : []; }),
     folk: kit.doc.folk ? { ...(kit.doc.folk as object), spots: spots(plot) } : undefined,
     peaks: peaks(plot, [...base, ...mid, ...far]), overlooked: [],
     receipt: [

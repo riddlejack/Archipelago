@@ -3,11 +3,12 @@
 /** Where kits, their files and the place search lie. Another host will do: set VITE_DATA when building. */
 export const DATA: string = new URL((import.meta.env.VITE_DATA as string | undefined) || './data/', location.href).href;
 
+export interface Story { title: string; text: string; lat: number; lon: number }
 export interface Spot { name: string; lat: number; lon: number }
 /** A world built in full, out of worlds/index.json. */
 export interface World { id: string; name: string; at: [number, number]; within: number; path: string; picture?: string; version?: string; built?: string }
 /** A place people have worked on, out of earth/index.json. */
-export interface Improved { id: string; name: string; at: [number, number]; within: number; by: string[]; touches: number; things: string[]; view?: { at: [number, number]; bearing?: number } }
+export interface Improved { id: string; name: string; at: [number, number]; within: number; by: string[]; touches: number; things: string[]; view?: { at: [number, number]; bearing?: number }; stories?: { title: string; text: string; at: [number, number] }[] }
 
 const D = Math.PI / 180;
 export const metres = (a: { lat: number; lon: number }, b: { lat: number; lon: number }): number =>
@@ -33,6 +34,11 @@ export class Places {
   /** The finished world that has a spot in it, the one whose middle is nearest first. */
   world(at: { lat: number; lon: number }): World | null {
     return this.best(this.worlds, at);
+  }
+  /** What people have told of spots round here, for a draft to tell on. */
+  stories(at: { lat: number; lon: number }): Story[] {
+    return this.improved.flatMap((q) => (metres({ lat: q.at[0], lon: q.at[1] }, at) < 5000 && Array.isArray(q.stories) ? q.stories : []))
+      .map((s) => ({ title: plain(s.title, 60), text: String(s.text ?? '').slice(0, 300), lat: Number(s.at?.[0]), lon: Number(s.at?.[1]) })).filter((s) => s.text && metres(s, at) < 700);
   }
   /** What people have worked on at a spot. */
   work(at: { lat: number; lon: number }): Improved | null {
