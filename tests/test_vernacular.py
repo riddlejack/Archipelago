@@ -191,3 +191,22 @@ def test_a_tall_building_is_not_a_tall_cottage():
     home = v.local({"cc": "AU"}, -27.47, 153.02)  # Brisbane
     blocks = [fa._choose({}, 20, 500, "australia", np.random.default_rng(i), .5, False, True, home).name for i in range(100)]
     assert "queenslander" not in blocks
+
+
+def test_a_wing_does_not_come_out_of_a_hipped_end():
+    """An L whose wing meets the main roof near its sloping end."""
+    poly = shapely.Polygon([(0, 0), (20, 0), (20, 18), (12, 18), (12, 10), (0, 10)])
+    blocks = roofs.inferred(poly, 5.0, "hipped", 1.0, None, 9.0)
+    assert len(blocks) == 2
+    wing = blocks[1]  # the main roof stands over x from 12 to 20
+    inner = [min(a * x + b * z + c for a, b, c in wing.planes) for x, z in ((15.95, 5), (15, 5))]
+    assert inner[0] < 5.4 and inner[1] < 6.5  # low where it ends, under the main roof
+    assert min(a * 10 + b * 5 + c for a, b, c in wing.planes) > 8.5  # and its full height outside
+
+
+def test_old_paris_is_not_modern():
+    known = v.Counted(48.853, 2.3469)
+    mix = dict(known.lean(fa.MIX["france+"], "flats"))
+    assert mix["modern infill"] < .08 * sum(mix.values()) and mix["old french town"] > .15 * sum(mix.values())
+    big = fa.FAMILIES["haussmann"]
+    assert v.roofed(big, known, 18, "FR", np.random.default_rng(1)) is big

@@ -82,11 +82,13 @@ def mossy(w) -> tuple:
 
 
 def grown(w) -> float:
-    """How much of a wall moss and turf cover, from 0 to 1: they need rain on most days, and summers that are not hot."""
+    """How much of a wall moss and turf cover, from 0 to 1: they need rain on most days, and summers that are not hot. Where faces are
+    broad enough for the satellite to have seen how green they are, there is no more of it than that: a wet mountain may be bare all the same."""
     wet, warm = w.fact("climate.wet"), w.fact("climate.warm")
     if not wet or not warm:
         return 0.
-    return round(float(np.clip((wet.value - .34) / .26, 0, 1) * np.interp(warm.value, [-6, 0, 14, 20], [0, 1, 1, .5])), 2)
+    can = float(np.clip((wet.value - .34) / .26, 0, 1) * np.interp(warm.value, [-6, 0, 14, 20], [0, 1, 1, .5]))
+    return round(min(can, max(getattr(w, "data", {}).get("rock_grown", 1.), .15)), 2)  # (what sits in the seams is not seen from above)
 
 
 def lend(w, doc: dict, out) -> int:

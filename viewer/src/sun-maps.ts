@@ -28,6 +28,8 @@ export const MOVERS = 12;
 export const NEARBY = 13;
 /** What only throws shadows, in place of something one sees: into the live maps, the kept ones, one map or the other; and those who move, into the third. */
 export const FOR_LIVE = 14, FOR_KEPT = 15, FOR_FIRST = 16, FOR_SECOND = 17, FOR_THIRD = 18, MOVE_THIRD = 19;
+/** What only the water's mirror sees (mirror.ts), in place of something finer. */
+export const FOR_MIRROR = 20;
 /** what is drawn over the kept maps, when somebody is about */
 export const OVER = [[MOVERS, MOVE_THIRD], [MOVERS]];
 /** what each camera sees besides the world itself */
