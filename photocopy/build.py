@@ -15,7 +15,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, cliffs, close, coast, drywall, fronts, geo, infill, life, net, paving, plants, quays, relief, stairs, surface, trees, views, water
+from . import __version__, cliffs, close, coast, drywall, fronts, geo, infill, life, net, paving, plants, quays, relief, stairs, surface, trees, upright, views, water
 from . import buildings as B
 from .raster import Grid, fill
 from .sources import aurora, canopy, dem, gbif, heights, imagery, lidar, overture, weather
@@ -844,6 +844,7 @@ def build(w: World, log=None) -> World:
     _stubs(w)
     _squares(w)
     cliffs.sharpen(w)
+    upright.rounds(w, log)
     w.ground[1] = cliffs.plumb(w.ground[1], w.grids[1].cell)
     if w.data.get("ahead"):
         w.data["ahead"]["ground"] = cliffs.plumb(w.data["ahead"]["ground"], w.data["ahead"]["grid"].cell)
