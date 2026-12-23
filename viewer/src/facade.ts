@@ -278,7 +278,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const arched1 = mod(floor(said.div(16)), 8).toVar(), vaulted = step(0.5, arched1).mul(step(abs(floors.sub(arched1).sub(iv)), 0.5)).toVar();
         const arch = mix(f5.w, float(2), vaulted).toVar();
         // a window bricked up long ago, told by every so many from the right
-        const each1 = mod(said, 8), blank1 = step(0.5, each1).mul(step(1.5, face)).mul(oneMinus(under)).mul(step(abs(mod(bays.sub(1).sub(iu), max(each1, 1)).sub(each1.sub(1))), 0.5)).toVar(), bricked = col.toVar();
+        const each1 = mod(said, 8), blank1 = step(0.5, each1).mul(step(1.5, face)).mul(oneMinus(under)).mul(step(abs(mod(bays.sub(1).sub(iu), max(each1, 1)).sub(each1.sub(1))), 0.5)).toVar(), bricked = col.toVar(), brickedN = N0.toVar();
         const crown = (x: N): N => { // how far the head of the opening drops at x
           const k = clamp(x.sub(x0.add(x1).mul(0.5)).div(ww.mul(0.5)), -1, 1), k2 = k.mul(k);
           return select(arch.lessThan(0.5), float(0), select(arch.lessThan(1.5), k2.mul(ww).mul(0.10), select(arch.lessThan(2.5), oneMinus(sqrt(max(oneMinus(k2), 0))).mul(ww).mul(0.5), abs(k).pow(1.61).mul(ww).mul(0.72))));
@@ -427,10 +427,10 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         col.assign(mix(col, mix(coat.mul(fres), coat.mul(cloth).mul(0.42).add(fres), hung), glass));
         rough.assign(mix(rough, mix(float(0.045), float(0.22), church), glass));
         metal.assign(mix(metal, oneMinus(hung), glass));
-        col.assign(mix(col, bricked.mul(0.92), pane.mul(blank1)));
-        N0.assign(normalize(mix(N0, gN, glass)));
+        col.assign(mix(col, bricked.mul(0.96), pane.mul(blank1)));
+        N0.assign(normalize(mix(mix(N0, gN, glass), brickedN, pane.mul(blank1))));
         sunny.assign(mix(sunny, sunPane, pane).mul(lit1));
-        ao.mulAssign(mix(float(1), shade.mul(0.5).add(0.45), pane)).mulAssign(oneMinus(jamb.mul(mix(float(0.35), float(0.5), inset)))).mulAssign(oneMinus(pane.mul(inset).mul(0.4)));
+        ao.mulAssign(mix(float(1), shade.mul(0.5).add(0.45), pane.mul(oneMinus(blank1.mul(0.7))))).mulAssign(oneMinus(jamb.mul(mix(float(0.35), float(0.5), inset)))).mulAssign(oneMinus(pane.mul(inset).mul(0.4)));
         // the front of a balcony cut into the wall: a parapet, glass or bars
         If(inset.greaterThan(0.5), () => {
           const zone1 = cover(fu, float(0), bw, du).mul(cover(fv, float(0), float(1.05), dv)).mul(inGrid).toVar(), top1 = cover(fv, float(0.99), float(1.05), dv);
