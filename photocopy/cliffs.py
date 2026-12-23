@@ -297,6 +297,38 @@ def banks(w, g: Grid, h: np.ndarray, scope: dict) -> np.ndarray:
     return out
 
 
+def raw(w) -> np.ndarray | None:
+    """Where a river is still eating into its bank, on the cells of the near ring: the earth lies there as steep as it can and nothing
+    has rooted in it. A picture from the air shows it paler than the plain above it; without one only what is steeper than earth can rest is taken."""
+    bank, wet, g, h = w.data.get("bank", {}).get(0), (w.data.get("wet") or {}).get(0), w.grids[0], w.ground[0]
+    if bank is None or wet is None or not (bank & ~wet).any():
+        return None
+    s = np.hypot(*np.gradient(ndimage.gaussian_filter(h, .8), g.cell))
+    by = ndimage.distance_transform_edt(~wet) * g.cell < 45
+    if w.data.get("sand", {}).get(0) is not None:
+        by &= ~w.data["sand"][0]
+    air = w.data.get("aerial")
+    if air is None:
+        m = by & (s > .8)
+    else:
+        n = air.shape[0] // g.n
+        a = np.clip(air[: g.n * n, : g.n * n, :3], 0, 1).astype(np.float32).reshape(g.n, n, g.n, n, 3).mean((1, 3)) ** 2.2
+        lum, dry = a @ np.array([.3, .6, .1], np.float32), (~wet).astype(np.float32)
+        k = int(90 / g.cell) | 1
+        usual = ndimage.uniform_filter(lum * dry, k) / np.maximum(ndimage.uniform_filter(dry, k), .05)
+        green = 2 * a[..., 1] - a[..., 0] - a[..., 2] > .1 * a.sum(-1)
+        lum = ndimage.gaussian_filter(lum, 1 / g.cell)
+        m = by & ((s > .4) & (lum > 1.08 * usual) & ~green | (s > .5) & (lum < .6 * usual) & ~green | (s > .9))  # pale, or in its own shade
+    m = ndimage.binary_closing(m, iterations=max(1, round(2 / g.cell))) & ~wet & (s > .3)
+    lab, n = ndimage.label(m, np.ones((3, 3)))
+    if not n:
+        return None
+    at = np.arange(1, n + 1)
+    tall = ndimage.maximum(h, lab, at) - ndimage.minimum(h, lab, at) > 1.5
+    m = np.r_[False, tall & (ndimage.sum(m, lab, at) * g.cell**2 > 40)][lab]
+    return m if m.any() else None
+
+
 def _sheer(s: np.ndarray, cell: float) -> np.ndarray:
     """Near something steeper than earth or scree can stand. They lie at forty-five degrees too, and are no cliff for it."""
     return ndimage.uniform_filter((s > 1.4).astype(np.float32), max(3, int(18 / cell) | 1)) > .1

@@ -461,6 +461,10 @@ def _classes(w: World):
         if r == 0:
             k[(k == surface.PAVING) & (slope > (1.1 if bank is not None else .5))] = surface.ROCK if bank is None else surface.SOIL  # nobody lays flagstones up a bank
             k = plants.openings(w, k)
+            if (torn := cliffs.raw(w)) is not None:
+                w.data["raw"] = torn
+                k[np.kron(torn, np.ones((2, 2), bool)) & np.isin(k, (surface.GRASS, surface.SCRUB, surface.FOREST, surface.FIELD, surface.ROCK))] = surface.SOIL
+                w.note("cut banks", "surveyed", "", f"{torn.sum() * g.cell**2:,.0f} m² of bank the river is cutting: bare earth, as steep as the survey has it")
         if sat is not None:  # snow lies where the satellite saw it in the photo's month
             s = sat
             snow = (s.min(-1) > 0.30) & (np.ptp(s, axis=-1) < 0.08) & (ground.repeat(2, 0).repeat(2, 1) if r == 0 else ground).__gt__(-1e9)
