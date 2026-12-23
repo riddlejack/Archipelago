@@ -44,6 +44,23 @@ def test_clear_and_closed_skies():
     assert shut.kind == "sheet" and shut.cover > 0.95
 
 
+def test_cloud_is_found_without_colour():
+    """Black and white: open sky is smooth with brighter cloud round it, and a smooth place under dark cloud is rain."""
+    c, all_ = puffs(), np.ones((H, W), bool)
+    mono = lambda im: np.repeat(cv2.cvtColor(im, cv2.COLOR_RGB2GRAY)[..., None], 3, -1)
+    s = skies.read(mono(photo(c)), LINE, CAM, above=all_, bare=True, record=.2)
+    up = np.s_[5:440, 5:-5]
+    assert np.corrcoef(s.cloud[up].ravel(), c[up].ravel())[0, 1] > 0.9 and s.paint is None
+    plain = mono(photo(np.zeros((H, W), np.float32)))
+    for record, cloud in ((.1, 0), (.95, 1)):  # nothing in it to tell by
+        assert abs(skies.read(plain, LINE, CAM, above=all_, bare=True, record=record).cloud[up].mean() - cloud) < 0.02
+    y, x = np.mgrid[0:H, 0:W]
+    storm = np.where(y < 250 + 20 * np.sin(x / 60), 40 + 22 * np.sin(x / 23 + y / 31) * np.sin(y / 17), 95)
+    storm[470:] = 20
+    s = skies.read(np.repeat(storm[..., None].astype(np.uint8), 3, -1), LINE, CAM, above=all_, bare=True, record=.8)
+    assert s.cloud[up].min() > 0.95 and s.light[60:200].mean() < s.light[300:430].mean() and 0.7 < s.cover < 0.85
+
+
 def test_a_beam_across_the_sky_is_not_a_cloud():
     im = photo(np.zeros((H, W), np.float32))
     im[200:225] = (95, 62, 40)
