@@ -202,7 +202,8 @@ function beastSkin(tex: THREE.DataTexture, clock: N, under: Under): THREE.MeshSt
 
 /**
  * A bird. lifeA: the middle of its path x, y, z, its row. lifeB: the path's reach, how far it is drawn out, which way, turns a second (radians).
- * lifeC: where along it, how far beside and above the flock's middle, size. lifeD: how the path tilts, x and z; 0 flying 1 standing 2 afloat; seed.
+ * lifeC: where along it, how far beside and above the flock's middle, size. lifeD: how the path tilts, x and z; 0 flying 1 standing 2 afloat 3 swimming; seed.
+ * A swimmer's height above the middle is the seconds from one breath to the next instead.
  * Standing, lifeB is: how much it pecks, 0, the way it faces, 0. `pixel` is how wide a pixel is a metre off.
  */
 function birdSkin(tex: THREE.DataTexture, clock: N, pixel: N): THREE.MeshStandardNodeMaterial {
@@ -211,7 +212,7 @@ function birdSkin(tex: THREE.DataTexture, clock: N, pixel: N): THREE.MeshStandar
     const who = attribute('position', 'vec3') as N, A = attribute('lifeA', 'vec4') as N, B = attribute('lifeB', 'vec4') as N, C = attribute('lifeC', 'vec4') as N, E = attribute('lifeD', 'vec4') as N, row = int(A.w.add(0.5)).mul(ROWS).toVar(), vi = int(who.x.add(0.5)).toVar();
     const load = (r: number, i: N) => textureLoad(tex, ivec2(i, row.add(int(r))), int(0)), fact = (i: number) => load(4, int(i)).toVar();
     const loc = load(0, vi).toVar(), nr = load(1, vi).toVar(), rest = load(3, vi).toVar(), part = float(who.y).toVar();
-    const [f0, f1, f2, f3, f4] = [0, 1, 2, 3, 4].map(fact), seed = E.w, S = C.w, stands = step(0.5, E.z).mul(step(E.z, 1.5)).toVar(), floats = step(1.5, E.z).toVar(), flies = oneMinus(step(0.5, E.z)).toVar();
+    const [f0, f1, f2, f3, f4] = [0, 1, 2, 3, 4].map(fact), seed = E.w, S = C.w, stands = step(0.5, E.z).mul(step(E.z, 1.5)).toVar(), floats = step(1.5, E.z).toVar(), flies = oneMinus(step(0.5, E.z)).toVar(), dives = step(2.5, E.z).toVar();
 
     // the path: a ring drawn out into an oval, with a lobe or three so that no two laps look alike
     const th = clock.mul(B.w).add(C.x).toVar(), a3 = B.x.mul(0.10).toVar(), p3 = th.mul(3).add(B.z.mul(2)).toVar();
@@ -227,7 +228,7 @@ function birdSkin(tex: THREE.DataTexture, clock: N, pixel: N): THREE.MeshStandar
     // wingbeats come in bouts, more or fewer by kind
     const beat = f1.w.mul(6.2832).mul(clock).mul(fract(seed.mul(5.7)).mul(0.16).add(0.92)).add(seed.mul(60)).toVar(), share = f2.x;
     const flap = smoothstep(-0.18, 0.18, sin(clock.mul(0.47).add(seed.mul(70))).add(share.mul(2).sub(1).mul(1.2))).mul(flies).toVar();
-    const y0 = A.y.add(E.x.mul(cos(th))).add(E.y.mul(sin(th))).add(C.z).add(sin(clock.mul(nu).mul(0.63).add(seed.mul(11))).mul(wide).mul(0.35));
+    const y0 = A.y.add(E.x.mul(cos(th))).add(E.y.mul(sin(th))).add(C.z.mul(oneMinus(dives))).add(sin(clock.mul(nu).mul(0.63).add(seed.mul(11))).mul(wide).mul(0.35));
     const y = y0.add(floats.mul(sin(clock.mul(1.7).add(seed.mul(20))).mul(0.012).sub(f3.y.mul(S)))).toVar();
 
     const p = vec3(rest.xyz).toVar(), n = vec3(nr.xyz).toVar(), wing = step(WINGL - 0.5, part).mul(step(part, WINGR + 0.5)).toVar();
@@ -256,6 +257,17 @@ function birdSkin(tex: THREE.DataTexture, clock: N, pixel: N): THREE.MeshStandar
     });
     p.y.subAssign(sin(beat).mul(flap).mul(0.035));
 
+    // a dolphin rolls: up through the skin of the sea, back arched, and under again; now and then one comes right out
+    const turnOf = clock.div(max(C.z, 1)).add(seed), breath = clamp(fract(turnOf).div(float(2.6).div(max(C.z, 1))), 0, 1).toVar(), rise = sin(breath.mul(Math.PI)).toVar(), arch = rise.mul(rise).mul(dives).toVar();
+    const jump = step(0.86, fract(sin(floor(turnOf).mul(12.99).add(seed.mul(78.2))).mul(4375.85))).mul(step(S, 4)).mul(arch).toVar();
+    If(dives.greaterThan(0.5), () => {
+      const aft = max(p.x.negate(), 0).toVar(), beatOf = sin(clock.mul(5.5).add(seed.mul(40)).add(p.x.mul(4))).mul(aft).mul(aft).mul(oneMinus(arch).mul(0.32)), nose = sin(breath.mul(6.2832)).mul(jump.mul(0.25).add(0.36)).toVar();
+      p.y.addAssign(beatOf.sub(p.x.mul(p.x).mul(arch).mul(0.42)));
+      n.xy.assign(spin(n.xy, p.x.mul(arch).mul(-0.84)));
+      p.xy.assign(spin(p.xy, nose)); n.xy.assign(spin(n.xy, nose));
+      p.y.addAssign(arch.mul(0.62).sub(0.55).add(jump.mul(0.34)));
+    });
+
     // bank into the turn, then face along the path
     const cr = cos(roll).toVar(), sr = sin(roll).toVar(), set = (q: N) => { const b = vec3(q.x, q.y.mul(cr).sub(q.z.mul(sr)), q.z.mul(cr).add(q.y.mul(sr))).toVar(); return vec3(b.x.mul(head.x).sub(b.z.mul(head.y)), b.y, b.x.mul(head.y).add(b.z.mul(head.x))); };
     v.nor.assign(set(n));
@@ -278,7 +290,7 @@ function dress(place: N, v: ReturnType<typeof varyings>, fur: boolean): THREE.Me
   m.positionNode = place;
   m.shadowSide = THREE.DoubleSide;
   const kind = floor(v.occ.div(2).add(0.01)), occ = v.occ.sub(kind.mul(2)), P = v.pos.xyz, noise = (q: N) => texture(noiseTexture(), q);
-  const eye = step(-2.5, v.mark.x).mul(step(v.mark.x, -1.5)), hornlike = step(v.mark.x, -2.5);
+  const eye = step(-2.5, v.mark.x).mul(step(v.mark.x, -1.5)), hornlike = step(v.mark.x, -2.5), wet = step(v.mark.x, -4.5);
   // a feather is one sheet: from below it shows its under side
   // locks of hair, lying back and down; far off the picture's own small copies smooth them away
   const lie = vec2(P.x.mul(0.8).add(P.y.mul(0.35)), P.y.sub(P.x.mul(0.3)).add(P.z.mul(1.6))).toVar(), pile = noise(lie.mul(fur ? vec2(2.4, 7) : vec2(5, 5))).b.toVar(), pile2 = noise(lie.mul(fur ? vec2(2.4, 7) : vec2(5, 5)).add(0.37)).b.toVar();
@@ -341,7 +353,7 @@ function dress(place: N, v: ReturnType<typeof varyings>, fur: boolean): THREE.Me
     return vec4(col, 1);
   })();
   m.normalNode = transformNormalToView(n);
-  m.roughnessNode = mix(mix(float(fur ? 0.86 : 0.74), float(0.5), hornlike), float(0.08), eye);
+  m.roughnessNode = mix(mix(float(fur ? 0.86 : 0.74), float(0.5), hornlike), float(0.08), eye).sub(wet.mul(0.30));
   m.specularIntensityNode = mix(float(fur ? 0.28 : 0.4), float(1), max(eye, hornlike.mul(0.5)));
   m.metalnessNode = float(0);
   m.aoNode = occ;
