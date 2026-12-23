@@ -183,7 +183,7 @@ export const stone = (cap: number, body = 0xd9d6cb): Prop => both((k, near) => {
 export const meter = (s: Side): Prop => both((k, near) => {
   if (!s.american) { // one machine for the street
     k.paint(s.cc === 'FR' ? 0x3f5c4e : 0x34434f, 0.45, 0.3).box(0.3, 1.42, 0.24, 0, 0.71, 0).paint(0x2b5c96, 0.5).box(0.31, 0.2, 0.25, 0, 1.52, 0);
-    if (near) k.paint(0x8fa39a, 0.2).tile(0.15, 0.09, 0, 1.2, 0.121).paint(0xb8bbbb, 0.3, 0.8).tile(0.2, 0.2, 0, 0.98, 0.121).paint(dark, 0.6).tile(0.06, 0.012, 0, 0.8, 0.1212).tile(0.11, 0.05, 0, 0.62, 0.1212).paint(0xe2e2dc, 0.5).box(0.1, 0.13, 0.256, 0, 1.52, 0);
+    if (near) k.paint(0x8fa39a, 0.2).tile(0.15, 0.09, 0, 1.2, 0.121).paint(0x8b8f90, 0.5, 0.6).tile(0.2, 0.2, 0, 0.98, 0.121).paint(dark, 0.6).tile(0.06, 0.012, 0, 0.8, 0.1212).tile(0.11, 0.05, 0, 0.62, 0.1212).paint(0xe2e2dc, 0.5).box(0.1, 0.13, 0.256, 0, 1.52, 0);
     return;
   }
   k.paint(0x7c8184, 0.45, 0.6).bar([[0, 0, 0], [0, 0.5, 0], [0, 1.06, 0]], 0.03, 0.03, near ? 10 : 4);

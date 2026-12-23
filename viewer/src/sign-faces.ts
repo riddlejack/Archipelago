@@ -93,7 +93,7 @@ export function faceOf(name: string, s: Side): Face {
       const words = signs.stop[1].split(' ').filter(Boolean);
       if (signs.stop[0] === 'triangle') return { out: 'down', w: 80, h: 70, px: 6.4, ground: RED, draw: (g, w) => {
         g.strokeStyle = WHITE; g.lineWidth = 1.3; g.lineJoin = 'round'; g.beginPath(); g.moveTo(7.4, 3.9); g.lineTo(w - 7.4, 3.9); g.lineTo(w / 2, 62); g.closePath(); g.stroke();
-        text(g, words[0], w / 2, 26, 14, WHITE, {}, 42); text(g, words[1] ?? '', w / 2, 37.5, 5.6, WHITE, { bold: 16 });
+        text(g, words[0], w / 2, 25.5, 12.5, WHITE, {}, 36); text(g, words[1] ?? '', w / 2, 37.5, 5.6, WHITE, { bold: 16 });
       } };
       const palm = /hand/.test(signs.stop[1]), lines = palm ? [] : words.length ? words : ['STOP'];
       return { out: signs.stop[0] === 'circle' ? 'disc' : 'octagon', w: 76, h: 76, px: 6.6, ground: WHITE, draw: (g, w) => {

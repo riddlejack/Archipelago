@@ -483,7 +483,7 @@ export class Furniture {
   }
   /** The globe that marks a British zebra. */
   beacon(at: Spot, seed: number): void {
-    this.stock('beacon', S.beacon).add(at.x, this.ground.height(at.x, at.z), at.z, at.yaw, { tint: 0xffb347, power: 0.5 + hash(seed, 452) * 0.2 });
+    this.stock('beacon', S.beacon).add(at.x, this.ground.height(at.x, at.z), at.z, at.yaw, { tint: 0xff9a1e, power: 0.07 + hash(seed, 452) * 0.02 });
     this.take(at.x, at.z, 0.3);
     this.count.small++;
   }

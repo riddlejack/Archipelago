@@ -89,13 +89,21 @@ export class Signs {
     return s;
   }
 
-  /** Room for a post beside a road near s, on the pavement and clear of what is there. */
-  room(r: Road, s: number, side: number, out = 0.5, r0 = 0.25, tries = [0, 0.8, -0.8, 1.6, -1.6, 2.6]): Spot | null {
-    for (const d of tries) {
+  /** Room for a post beside a road near s, on the pavement and clear of what is there; if it can be, with no pole before it for those who come from `to`. */
+  room(r: Road, s: number, side: number, out = 0.5, r0 = 0.25, to: { dx: number; dz: number } | null = null): Spot | null {
+    let any: Spot | null = null;
+    for (const d of [0, 0.8, -0.8, 1.6, -1.6, 2.6]) {
       const q = this.f.kerb(r, s + d, side, out);
-      if (this.f.open(q.x, q.z, r) && this.f.clear(q.x, q.z, r0)) return q;
+      if (!this.f.open(q.x, q.z, r) || !this.f.clear(q.x, q.z, r0)) continue;
+      if (!to || this.seen(q, to)) return q;
+      any ??= q;
     }
-    return null;
+    return any;
+  }
+  /** Nothing stands between a post here and a driver twenty metres off, a lane's width out from the kerb. */
+  private seen(q: Spot, to: { dx: number; dz: number }): boolean {
+    for (let d = 0.9; d < 9; d += 0.7) if (!this.f.clear(q.x + to.dx * d + Math.sin(q.yaw) * d * 0.17, q.z + to.dz * d + Math.cos(q.yaw) * d * 0.17, 0.3)) return false;
+    return true;
   }
   private town(x: number, z: number): boolean { return this.f.built.density(x, z) > 0.03; }
   private low(town: boolean): number { return town ? (this.f.side.american ? 2.13 : 2.2) : 1.5; }
@@ -109,14 +117,14 @@ export class Signs {
     for (const a of arms) {
       const r = a.road, stop = STOPS.has(side.cc) || this.luck(id, a.end, 1) < 0.14, share = BARE.has(side.cc) && r.rank < 3 ? 0.3 : side.american || !town ? 1 : sure;
       if (this.luck(id, r.id, 2) > share) continue;
-      const k = this.room(r, at(a, 0.2), near(a), 0.55);
+      const k = this.room(r, at(a, 0.2), near(a), 0.55, 0.25, a);
       if (!k) continue;
       this.stand(k, a.dx, a.dz, stop && all && side.american ? ['stop', 'allway'] : [stop ? 'stop' : 'yield'], low, n);
     }
     // the yellow square that says the road goes first
     if (arms.length && !all && PRIORITY.has(side.cc)) for (const a of real) {
       if (arms.includes(a) || a.road.rank < 3 || !a.road.lanes[a.end ? 0 : 1].length || this.luck(id, a.road.id, 3) > (town ? 0.35 : 0.6)) continue;
-      const k = this.room(a.road, at(a, town ? 6 : 40), near(a), town ? 0.5 : 1.3);
+      const k = this.room(a.road, at(a, town ? 6 : 40), near(a), town ? 0.5 : 1.3, 0.25, a);
       if (k) this.stand(k, a.dx, a.dz, ['priority'], low);
     }
     for (const a of real) {
@@ -125,14 +133,14 @@ export class Signs {
       if (way < 0) { // out of here comes traffic: nobody goes in
         for (const e of [near(a) * -1, near(a)]) {
           if (e === near(a) && (r.w < 6.5 || this.luck(id, r.id, 4) < 0.35) || this.luck(id, r.id, 5) > sure * 0.9) continue;
-          const k = this.room(r, at(a, 1.4), e, 0.5);
+          const k = this.room(r, at(a, 1.4), e, 0.5, 0.25, { dx: -a.dx, dz: -a.dz });
           if (k) this.stand(k, -a.dx, -a.dz, ['noentry'], low);
         }
       } else if (ARROWS.has(side.cc)) {
         for (const o of real) if (o !== a && Math.abs(dot(a, o)) < 0.6 && o.road.lanes[o.end ? 0 : 1].length && this.luck(id, o.road.id, 6) < sure) {
           // beyond the crossing, before whoever comes along the arm o
           along(r.line, at(a, 0.6), this.p);
-          const e = (-this.p.dz * o.dx + this.p.dx * o.dz) > 0 ? -1 : 1, k = this.room(r, at(a, 0.9), e, 0.5);
+          const e = (-this.p.dz * o.dx + this.p.dx * o.dz) > 0 ? -1 : 1, k = this.room(r, at(a, 0.9), e, 0.5, 0.25, o);
           // a driver on o heads the other way than o points; their right hand is (-tz, tx)
           if (k) this.stand(k, o.dx, o.dz, [`oneway:${a.dx * o.dz - a.dz * o.dx > 0 ? 'R' : 'L'}`], low);
         }
@@ -143,7 +151,7 @@ export class Signs {
     for (const a of real) {
       const r = a.road;
       if (!r.lanes[a.end ? 1 : 0].length || r.line.len < 45 || r.rank < (town ? 3 : 2) && !(side.american && this.luck(id, r.id, 8) < 0.16) || !big && town || this.luck(id, r.id, 9) > (town ? 0.4 : 0.8) * sure) continue;
-      const k = this.room(r, at(a, town ? 13 : 30), -near(a), town ? 0.5 : 1.4);
+      const k = this.room(r, at(a, town ? 13 : 30), -near(a), town ? 0.5 : 1.4, 0.25, { dx: -a.dx, dz: -a.dz });
       if (k) this.stand(k, -a.dx, -a.dz, [this.speed(r, town)], low);
     }
     if (!town && roads.roads.length) this.ways(n, real);

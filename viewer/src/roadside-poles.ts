@@ -28,7 +28,7 @@ export const pole = (s: Side, can: Can): Prop => {
   const p = poleLook(s), { h, material } = p, wood = material === 'wood', steel = material.startsWith('steel'), seg = p.octagon ? 8 : 12;
   return both((k, near) => {
     const n = near ? seg : 5, r0 = wood ? 0.155 : steel ? 0.12 : material === 'concrete_round' ? (p.octagon ? 0.17 : 0.18) : 0.15, r1 = r0 * (wood ? 0.68 : 0.58);
-    const at = (y: number): number => r0 + ((r1 - r0) * y) / h;
+    const at = (y: number): number => (steel ? r0 * (y < h * 0.45 ? 1 : y < h * 0.76 ? 0.8 : 0.6) : r0 + ((r1 - r0) * y) / h); // steel comes in three lengths, each let into the one below
     if (p.stobie) { // two steel channels with a slab of concrete between, narrow along the line
       k.paint(0xb3aea2, 0.9).taper(0.13, 0.42, 0.13, 0.2, 0, h).paint(0x8b8f8e, 0.6, 0.4);
       for (const z of [-1, 1]) k.leg(0.17, 0.045, h, 0.215 * z, 0.105 * z);

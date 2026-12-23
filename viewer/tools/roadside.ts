@@ -104,6 +104,8 @@ async function shot([x, y, z, yaw, pitch, fov]: number[], w = 1600, h = 1000): P
 }
 /** Stand `far` metres before a thing, round it by some degrees, and look at it. */
 function before(name: string, i: number, far: number, round: number, up: number, fov: number, mid = 0): number[] {
+  const lid = ['cover', 'drain'].indexOf(name); // from above, standing over it
+  if (lid >= 0) { const c = (now!.f as unknown as { covers: { x: number; y: number; z: number; yaw: number; kind: number }[] }).covers.filter((q2) => q2.kind === lid)[i], a = c.yaw + (round * Math.PI) / 180; return [c.x + Math.sin(a) * far, c.y + up, c.z + Math.cos(a) * far, ((Math.atan2(-Math.sin(a), Math.cos(a)) * 180) / Math.PI + 360) % 360, (-Math.atan2(up, far) * 180) / Math.PI, fov]; }
   const sign = (signsAt() as [string, number[]][]).filter(([k]) => k === name)[i]?.[1], st = (now!.f as unknown as { stocks: Map<string, { at: number[]; prop: { mid: number } }> }).stocks.get(name), at = sign ?? (st && [st.at[i * 4], st.at[i * 4 + 1] + (mid || st.prop.mid), st.at[i * 4 + 2], st.at[i * 4 + 3]]);
   if (!at) throw new Error(`no ${name}`);
   const a = at[3] + (round * Math.PI) / 180, x = at[0] + Math.sin(a) * far, z = at[2] + Math.cos(a) * far, y = at[1] + up;
