@@ -207,7 +207,6 @@ def _solve(w, path: Path, a):
             up = unfold.unfold(w, replace(fit.camera, k1=0.0), pixels, people=who, eye=a.eye)
         except Unavailable as e:
             print(f"  the photo stays flat: {e}")
-    from datetime import datetime
 
     from . import geo, skies
     then = datetime.fromisoformat(d["when"].replace("Z", "+00:00")) if d.get("when") else w.when

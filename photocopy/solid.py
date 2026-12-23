@@ -29,11 +29,21 @@ def _before(V: np.ndarray, close: float) -> np.ndarray:
 def draw(P: np.ndarray, index: np.ndarray, cam: Camera, close: float = CLOSE, chunk: int = 4_000_000) -> np.ndarray:
     """One over the distance along the view of the nearest triangle under each pixel of the camera's picture; 0 where there is none.
     That number runs evenly across a flat surface in a picture, so it is filled in from the corners alone."""
-    w, h = round(cam.width), round(cam.height)
-    out = np.zeros(w * h, np.float32)
     T = _before(((P - cam.position) @ cam.rotation())[index], close)
     q = 1 / -T[..., 2]
-    x, y = cam.cx + cam.f * T[..., 0] * q - 0.5, cam.cy - cam.f * T[..., 1] * q - 0.5
+    return _fill(cam.cx + cam.f * T[..., 0] * q - 0.5, cam.cy - cam.f * T[..., 1] * q - 0.5, q, round(cam.width), round(cam.height), 0.0, chunk)
+
+
+def roofs(P: np.ndarray, index: np.ndarray, g) -> np.ndarray:
+    """How high the triangles reach over every cell of a grid, seen from straight above; -inf where there are none."""
+    T = P[index]
+    y, x = g.rc(T[..., 0], T[..., 2])
+    return _fill(x, y, T[..., 1], g.n, g.n, -np.inf)
+
+
+def _fill(x: np.ndarray, y: np.ndarray, q: np.ndarray, w: int, h: int, nothing: float, chunk: int = 4_000_000) -> np.ndarray:
+    """The greatest of the triangles' values under each cell; `q` is that value at their corners."""
+    out = np.full(w * h, nothing, np.float32)
     area = (x[:, 1] - x[:, 0]) * (y[:, 2] - y[:, 0]) - (x[:, 2] - x[:, 0]) * (y[:, 1] - y[:, 0])
     x0, x1 = np.ceil(x.min(1)).clip(0, w), np.floor(x.max(1)).clip(-1, w - 1)
     y0, y1 = np.ceil(y.min(1)).clip(0, h), np.floor(y.max(1)).clip(-1, h - 1)
