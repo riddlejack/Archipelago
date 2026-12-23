@@ -204,6 +204,19 @@ def _spread(a: np.ndarray, m: np.ndarray) -> np.ndarray:
     return a[tuple(i)]
 
 
+def seen(f) -> bool:
+    """Whether this water lies open to the sky: a town's reservoir often has a roof on it, and a stream a street."""
+    t = dict(f.props.get("source_tags") or [])
+    return not (t.get("covered") == "yes" or t.get("location") in ("underground", "indoor") or t.get("man_made") == "reservoir_covered" or t.get("tunnel") not in (None, "no"))
+
+
+def _streets(w, g: Grid) -> np.ndarray:
+    """Where a street or a path runs on the ground: no water stands there, whatever lies beside it."""
+    from . import bridges
+    on = [f.geom.buffer(max(bridges._wide(f) / 2, g.cell * .6)) for f in w.data["near"].get("segment", []) if f.geom.geom_type == "LineString" and not bridges._flags(f)]
+    return surface.rasterize([(q, 1) for q in on], g) > 0 if on else np.zeros((g.n, g.n), bool)
+
+
 def _bodies(w):
     """What the map calls water: standing and running polygons, and the sea."""
     out, ocean, seen = [], None, set()
@@ -615,7 +628,8 @@ def fill(w) -> None:
             L = _spread(lev, wet)
             dry = G > L + (.30 if r == 0 else .9)
             dry = ndimage.binary_opening(dry & scan.measured, iterations=2 if r == 0 else 1)
-            low = (G < L + .06) & scan.measured & ~air
+            # (what lies a man's height below it is dry: a pond on a hill does not run down into the street)
+            low = (G < L + .06) & (G > L - 1.5) & scan.measured & ~air & ~_streets(w, g)
             if ocean is not None and ocean != "far":  # what lies lower on that side is the sea
                 low &= surface.rasterize([(ocean, 1)], g) == 0
             reach = ndimage.binary_dilation(wet, iterations=max(1, int(28 / g.cell)))
