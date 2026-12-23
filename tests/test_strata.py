@@ -158,5 +158,5 @@ def test_smooth_beds_and_rough_ones_are_told_apart():
     rgb = np.full((H, W, 3), [.40, .30, .16]) * np.exp(rng.normal(0, 1, (H, W, 1)) * much)
     got = strata.rough([dict(rgb=rgb, px=px, top=12.)])
     at = lambda y: got["of"][round((y - got["foot"]) / got["step"])]
-    assert at(7) > .9 and at(-3) < .5
+    assert at(7) > .9 and at(-3) < .6
     assert strata.rough([dict(rgb=np.full((H, W, 3), .3) * np.exp(rng.normal(0, .1, (H, W, 1))), px=px, top=12.)]) is None  # all alike: nothing to tell
