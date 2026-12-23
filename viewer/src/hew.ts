@@ -327,7 +327,7 @@ export class Hew {
 
   private finer(t: Tile): THREE.BufferGeometry {
     const c = t.cuts, src = t.plain, I = src.index!.array as Uint32Array, quads = I.length / 6;
-    const P = src.getAttribute('position').array as Float32Array, G = src.getAttribute('bk').array as Int8Array, n = P.length / 3;
+    const P = src.getAttribute('position').array as Float32Array, G = src.getAttribute(this.ends && src.getAttribute('gk') ? 'gk' : 'bk').array as Int8Array, n = P.length / 3;
     const rest = ['nk', 'paint', 'way', 'who', 'big', 'gk'].map((name) => ({ name, a: src.getAttribute(name) as THREE.BufferAttribute | undefined })).filter((q) => q.a).map((q) => ({ name: q.name, a: q.a!.array as Float32Array, w: q.a!.itemSize, norm: q.a!.normalized }));
     // how finely each edge on the rim may be cut: as finely as whoever is on its other side
     const mates = this.tiles.filter((q) => q !== t && q.plain.boundingBox!.intersectsBox(src.boundingBox!)), edgeCuts = new Map<number, number>();
