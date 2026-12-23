@@ -197,6 +197,15 @@ def _solve(w, path: Path, a):
     ident = _ident(path)
     out = Path(a.out)
     from . import build, bundle, close
+    if fit.confidence not in ("low", "none") and likely is not None and getattr(w, "_fresh", None):
+        from . import parts, strand
+        shore = strand.read(w, fit.camera, parts.kinds(arr), who)
+        if shore and build.again(w, shore):
+            print(f"  the shore is laid where the photo has it, with {len(shore['rocks'])} rocks in the surf")
+            doc = json.loads((out / "world.json").read_text())
+            bundle.write(w, out, doc["title"], precise=doc["anchor"]["precise"])
+            save(w, out)
+        w._fresh = None
     nearer = fit.confidence not in ("low", "none") and close.follow(w, fit.camera.x, fit.camera.z)
     Image.fromarray(solve.overlay(fit)).save(out / f"check-{ident}.jpg", quality=88)
     if fit.camera.kx or fit.camera.ky:  # from here on, what the lens saw
@@ -216,16 +225,17 @@ def _solve(w, path: Path, a):
     up = None
     if not a.flat and fit.confidence not in ("low", "none"):
         from . import unfold
-        from .parts import WATER
+        from .parts import EARTH, ROAD, SAND, WATER
         from .net import Unavailable
         try:
             with Image.open(out / d["file"]) as flat:
                 pixels = np.asarray(flat.convert("RGB"))
-            up = unfold.unfold(w, replace(fit.camera, k1=0.0), pixels, people=who, eye=a.eye, water=None if likely is None else likely[..., WATER])
+            up = unfold.unfold(w, replace(fit.camera, k1=0.0), pixels, people=who, eye=a.eye, water=None if likely is None else likely[..., WATER],
+                               open_ground=None if likely is None else likely[..., [WATER, ROAD, EARTH, SAND]].sum(-1))
         except Unavailable as e:
             print(f"  the photo stays flat: {e}")
 
-    from . import geo, skies
+    from . import geo, match, skies
     then = datetime.fromisoformat(d["when"].replace("Z", "+00:00")) if d.get("when") else w.when
     straight = np.asarray(Image.open(out / d["file"]).convert("RGB"))
     above = up["above"] if up else None
@@ -237,11 +247,14 @@ def _solve(w, path: Path, a):
         except Unavailable:
             pass
     night = False
+    grey = match.colourless(straight)  # black and white: it says nothing of colours, and stands nowhere in a world that has them
     if above is not None and above.mean() < 0.04:
         d["skyless"] = True
     alt = geo.sun(w.frame.lat, w.frame.lon, then)[0]
-    sky = skies.of(w, fit, straight, alt, above=above)
-    if sky is None and (sky := skies.guess(straight, alt, w.data.get("weather"), above)) is not None:
+    sky = None if grey else skies.of(w, fit, straight, alt, above=above)
+    if grey:
+        print("  sky: black and white, so the weather of that day says what it was like")
+    elif sky is None and (sky := skies.guess(straight, alt, w.data.get("weather"), above)) is not None:
         sky.kind = a.clouds or sky.kind
         d["sky"] = sky.doc()
         print("  sky: too little of it to read, but the light is " + ("that of an overcast day" if sky.cover > 0.9 else "plain sun"))
@@ -267,7 +280,6 @@ def _solve(w, path: Path, a):
         build.carve(w, low, (up["camera"].x, up["camera"].z))
         doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
         save(w, out)
-    grey = np.percentile(np.ptp(straight[::4, ::4].astype(np.float32), -1), 90) < 14  # black and white: it says nothing of colours, and stands nowhere in a world that has them
     chart = named = None
     if up and geo.sun(w.frame.lat, w.frame.lon, then)[0] > -2:  # later the lamps have coloured it
         from . import dress
@@ -298,7 +310,7 @@ def _solve(w, path: Path, a):
         from . import cliffs, strata, surface, verge
         seen[ident] = chart
         w.data.setdefault("seen_rock", {})[ident] = stone = dress.rock(w, up, pixels, who, geo.sun(w.frame.lat, w.frame.lon, then))
-        stood, grown = strata.hold(w, ident, up, pixels, who, named), verge.lay(w, ident, up, pixels)
+        stood, grown = strata.hold(w, ident, up, pixels, who, named), verge.lay(w, ident, up, pixels, sun=geo.sun(w.frame.lat, w.frame.lon, then))
         if stood or grown:
             if stood:
                 cliffs.skin(w)
@@ -318,7 +330,7 @@ def _solve(w, path: Path, a):
         d["people"]["apart"] = dict(file=f"photo-{ident}-apart.png", distances=lots[1])
         print("  they stand " + ", ".join(f"{v:g}" for v in lots[1]) + " m off")
     if up and up["near"] is not None and not grey:
-        d["unfold"] = unfold.write(out / f"unfold-{ident}.gzb", up, w)
+        d["unfold"] = unfold.write(out / f"unfold-{ident}.gzb", up, w, straight)
     if sky is not None and night:
         doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "aurora"] + [dict(part="aurora", how="inferred", source="your photo",
                           detail="the sky in the frame is its own; " + ("aurora as strong as in it is made up all round" if sky.glow else "it shows none, so there is none"))]
