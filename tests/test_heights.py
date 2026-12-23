@@ -85,3 +85,17 @@ def test_no_sea_wall_in_the_north():
     w = N(place={"cc": "NO"}, frame=N(lat=68.0, lon=13.0), origin_elevation=3.0, data={})
     quays.lay(w)
     assert w.data["quays"] == []
+
+
+def test_a_bell_tower_drawn_in_parts_is_as_tall_as_its_parts_say():
+    """The outline takes in the stairs beside it: raised as one tower, it would stand twice as high."""
+    from photocopy import landmarks
+    from photocopy.buildings import Job, build_one
+    whole, tower, porch = shapely.box(0, 0, 16, 9), shapely.box(0, 0, 9, 9), shapely.box(9, 1, 16, 8)
+    p = dict(parts=[(dict(height=32.0, roof_shape="pyramidal", roof_height=6.0), tower), (dict(height=12.0, roof_shape="gabled", roof_height=2.0), porch)])
+    look, family = landmarks.look("bell tower", p, "caucasus", whole.area, 7, "GE", 41.7)
+    j = Job(whole, 0.0, 0.0, 9.0, 0, None, None, family, 7, True, {**p, "look": look})
+    top = build_one(j)[0][:, 1].max()
+    assert 32 <= top < 36
+    x, z, side, _, eave, peak = j.tags["towers"][0]
+    assert (side, eave, peak) == pytest.approx((9, 26, 32), abs=0.1)
