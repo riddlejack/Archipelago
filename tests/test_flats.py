@@ -58,3 +58,12 @@ def test_tree_tops_before_the_river_stand_on_the_near_bank():
     assert len(new) and new[:, 0].max() < 3 and new[:, 2].min() > -41
     top, _ = u["camera"].project(new[:, :3] + np.array([[0, 1, 0]]) * new[:, 3:4])
     assert top[:, 1].min() > H - 42
+
+
+def test_a_scrap_of_a_far_crown_is_as_far_as_its_wood():
+    q = np.zeros((200, 300), np.float32)
+    q[100:] = 1 / 130
+    q[96:102, 200:206] = 1 / 43  # leaves at the top of it, misread
+    q[120:, 20:60] = 1 / 12  # and a post that stands before it
+    out = unfold._of_the_wood(q, q > 0)
+    assert np.allclose(out[96:102, 200:206], 1 / 130) and np.allclose(out[120:, 20:60], 1 / 12)
