@@ -246,8 +246,8 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null): THREE.MeshS
       const swell = mix(float(0.22), float(0.46), rock).toVar();
       tilt.assign(vec2(slopeX, slopeY).mul(swell).add(vec2(id.sub(0.5), id2.sub(0.5)).mul(mix(float(0.03), float(0.22), max(rock, rubble)))).mul(seen));
       const lip = rock.mul(smoothstep(0.10, 0.02, px)).mul(laid).toVar(); // and near its joint a rough block falls away sharply
-      tilt.addAssign(vec2(smoothstep(0.05, 0.004, ex).mul(select(dx.greaterThan(0), float(1), float(-1))), smoothstep(0.05, 0.004, ey).mul(select(dy.greaterThan(0), float(1), float(-1)))).mul(0.75).mul(lip));
-      ao.mulAssign(oneMinus(smoothstep(0.055, 0.0, edge).mul(0.50).mul(lip)));
+      tilt.addAssign(vec2(smoothstep(0.05, 0.004, ex).mul(select(dx.greaterThan(0), float(1), float(-1))), smoothstep(0.05, 0.004, ey).mul(select(dy.greaterThan(0), float(1), float(-1)))).mul(0.62).mul(lip));
+      ao.mulAssign(oneMinus(smoothstep(0.05, 0.0, edge).mul(0.26).mul(lip)));
       if (S) If(px.lessThan(0.2), () => { // the face of the stone itself, cut out of a scan: each block from its own place in it
         const g = smoothstep(0.2, 0.05, px).toVar(), layer = int(rock.add(rubble).lessThan(0.5)), m = mix(float(S.metres[0]), float(S.metres[1]), float(layer)).mul(1.25).toVar();
         // turned about and drawn out by lot, two places in it together, and what stands out most held back: or the one crack in the scan shows on every other block
@@ -266,7 +266,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null): THREE.MeshS
         const speck = texture(noiseTexture(), vec2(u, v).div(0.13)).g; // crystals
         col.mulAssign(speck.sub(0.5).mul(0.34).mul(smoothstep(0.012, 0.002, px)).add(1));
       });
-      col.assign(mix(col, col.mul(mix(mix(float(0.66), float(0.42), lip), float(0.62), brick)), joint));
+      col.assign(mix(col, col.mul(mix(mix(float(0.70), float(0.60), lip), float(0.62), brick)), joint));
       ao.mulAssign(oneMinus(smoothstep(rim.mul(0.5), 0, edge).mul(seen).mul(0.15).mul(max(rock, rubble))));
       // rain and soot
       const broad = texture(noiseTexture(), vec2(u.div(9), v.div(97))).r, grime = max(smoothstep(0.42, 0.82, run.mul(0.6).add(cloud.mul(0.4))), smoothstep(0.52, 0.80, broad).mul(oneMinus(flat)).mul(0.9)).toVar();
