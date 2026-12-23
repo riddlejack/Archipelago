@@ -404,13 +404,15 @@ function cobbleSkin(m: THREE.MeshStandardNodeMaterial, col: N, nor: N, wet: N, a
     k.divAssign(k.x.add(k.y).add(k.z));
     // seen from three sides, so that nothing is drawn out down a steep one
     const grain = (f: number) => T.sample(q.zy.mul(f)).mul(k.x).add(T.sample(q.xz.mul(f)).mul(k.y)).add(T.sample(q.xy.mul(f)).mul(k.z)).toVar();
-    const fine = grain(7.3), mid = grain(1.9), granite = step(kind, 0.42), plain = step(0.42, kind).mul(step(kind, 0.86)), bedded = step(0.86, kind);
+    const fine = grain(7.3), mid = grain(1.9), mica = grain(26), granite = step(kind, 0.42), plain = step(0.42, kind).mul(step(kind, 0.86)), bedded = step(0.86, kind);
     const c = col.mul(fine.r.sub(0.5).mul(mix(float(0.30), float(0.95), granite)).add(mid.g.sub(0.5).mul(0.55)).add(1)).toVar();
+    // granite: pale and black crystals, a few millimetres each; the rest are rubbed and pitted finer still
+    c.mulAssign(mix(mica.r.add(mica.b).sub(1).mul(0.35).add(1), smoothstep(0.60, 0.68, mica.g).mul(0.45).sub(smoothstep(0.42, 0.34, mica.g).mul(0.6)).add(1), granite));
     const way = normalize(vec3(kind.mul(91).sin(), kind.mul(57).cos(), kind.mul(33).sin())), beds = q.dot(way).mul(mix(float(70), float(190), kind.mul(47).fract())).add(mid.r.mul(5)).sin();
     c.mulAssign(beds.mul(bedded).mul(0.16).add(1));
     // a vein of quartz in one of a dozen
     c.assign(mix(c, vec3(0.55, 0.53, 0.49), smoothstep(0.035, 0.012, abs(mid.b.sub(0.5))).mul(plain).mul(step(kind.mul(13).fract(), 0.2)).mul(0.6)));
-    own.assign(normalize(n.add(vec3(fine.g, fine.b, fine.r).sub(0.5).mul(0.35))));
+    own.assign(normalize(n.add(vec3(fine.g, fine.b, fine.r).sub(0.5).mul(0.28).add(vec3(mica.g, mica.r, mica.b).sub(0.5).mul(0.45)))));
     return vec4(c.mul(mix(vec3(1), vec3(0.42, 0.355, 0.275), wet)), 1);
   })();
   m.normalNode = transformNormalToView(own);
