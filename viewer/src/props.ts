@@ -297,7 +297,7 @@ export const hydrant = (cc: string, rc: string): Prop => {
 };
 
 export const bench = (cc: string): Prop => both((k, near) => {
-  const wood = cc === 'US' ? 0x4d5a3c : 0x7a5233, n = near ? 4 : 1;
+  const wood = cc === 'US' ? 0x4d5a3c : 0x604a35, n = near ? 4 : 1;
   k.paint(wood, 0.8);
   for (let i = 0; i < n; i++) k.box(1.7, 0.035, near ? 0.09 : 0.42, 0, 0.45, near ? -0.15 + i * 0.11 : 0.02).box(1.7, near ? 0.09 : 0.36, 0.03, 0, near ? 0.56 + i * 0.105 : 0.72, -0.23 - (near ? i : 1.5) * 0.028, -0.22);
   k.paint(IRON, 0.5, 0.4);

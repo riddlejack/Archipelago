@@ -346,7 +346,10 @@ def _fronts(w, ident: str, fit, image, up: dict | None, above, people, then, old
     t = fronts.read(w, fit.camera, image, u, people, geo.sun(w.frame.lat, w.frame.lon, then)[:2], old, chart)
     for key, some in fronts.towers(w, u).items():
         t.setdefault(key, {})["towers"] = some
-    if not t and not had:
+    from . import buildings
+    eras, was = w.data.setdefault("eras", {}), buildings.era(w)
+    eras[ident] = then.year if old else 9999
+    if not t and not had and was == buildings.era(w):
         return False
     if t:
         every[ident] = t

@@ -14,7 +14,8 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 import shapely
-from scipy import ndimage
+from scipy import ndimage, sparse
+from scipy.sparse.linalg import splu
 
 from . import surface
 
@@ -25,14 +26,14 @@ OLD = {"france", "italy", "iberia", "britain", "low", "germany", "alps", "east_e
 
 # name, country: what it is. spans are the openings between abutments; tower is metres over the deck; paint is the colour of its metal
 FAMOUS: list[tuple[str, str, dict]] = [
-    (r"golden gate bridge", "US", dict(kind="suspension", tower=160, main=1280, side=343, paint="#b8402c")),
-    (r"brooklyn bridge", "US", dict(kind="suspension", tower=48, main=486, side=284, towers="stone", stays=True, paint="#9c9078", stone="#a09a8e")),
-    (r"manhattan bridge", "US", dict(kind="suspension", tower=62, main=448, side=221, paint="#4f7390")),
+    (r"golden gate bridge", "US", dict(kind="suspension", tower=152, main=1280, side=343, deck=77, paint="#b8402c")),
+    (r"brooklyn bridge", "US", dict(kind="suspension", tower=48, main=486, deck=43, side=284, towers="stone", stays=True, paint="#9c9078", stone="#a09a8e")),
+    (r"manhattan bridge", "US", dict(kind="suspension", tower=62, main=448, side=221, deck=45, paint="#4f7390")),
     (r"williamsburg bridge", "US", dict(kind="suspension", tower=60, main=488, side=182, paint="#7b5c55")),
-    (r"george washington bridge", "US", dict(kind="suspension", tower=118, main=1067, side=190, paint="#8f979b")),
-    (r"verrazz?ano", "US", dict(kind="suspension", tower=140, main=1298, side=370, paint="#8f979b")),
+    (r"george washington bridge", "US", dict(kind="suspension", tower=118, main=1067, side=190, deck=69, paint="#8f979b")),
+    (r"verrazz?ano", "US", dict(kind="suspension", tower=140, main=1298, side=370, deck=74, paint="#8f979b")),
     (r"bay bridge", "US", dict(kind="suspension", tower=90, main=704, side=354, paint="#8f979b")),
-    (r"tower bridge", "GB", dict(kind="towers", tower=42, paint="#5f93b3", stone="#b7ab93")),
+    (r"tower bridge", "GB", dict(kind="towers", tower=50, paint="#5f93b3", stone="#b7ab93")),
     (r"westminster bridge", "GB", dict(kind="ribs", spans=7, paint="#4c7a5a")),
     (r"lambeth bridge", "GB", dict(kind="ribs", spans=5, paint="#9a3b32")),
     (r"southwark bridge", "GB", dict(kind="ribs", spans=5, paint="#5c8a75")),
@@ -83,7 +84,7 @@ class Bridge:
     ends: tuple[bool, bool] = (True, True)  # does it come to the ground there, or go on as another bridge
     rail: bool = False  # trains
     kind: str = "beam"
-    more: dict = field(default_factory=dict)
+    more: dict = field(default_factory=dict)  # "legs": where a suspension bridge's towers stand and how tall, as the laser saw them
     avoid: object = None  # roads beneath, where no pier may stand
     clear: float = 0.0
     outline: object = None
@@ -125,14 +126,23 @@ def split(over: dict) -> None:
     """Cut the streets where they go onto a bridge or into a tunnel, so that each is wholly one or the other."""
     from shapely.ops import substring
     out = []
+    decks = [f.geom for f in over.get("infrastructure", []) if f.geom.geom_type in ("Polygon", "MultiPolygon") and f.props.get("class") in ("bridge", "viaduct", "aqueduct", "bridge_support")]
+    decks = shapely.union_all(decks).buffer(.5) if decks else None
     for f in over.get("segment", []):
         fl = [q for q in _flags(f) if q[2] - q[1] < .999]
         if not fl or f.geom.geom_type != "LineString" or f.geom.length < 1:
             out.append(f)
             continue
+        L, up = f.geom.length, []
+        for _, a, b in sorted(q for q in fl if q[0] == "bridge"):  # under a gatehouse or over an anchorage the map often forgets that it is on a bridge
+            if up and decks is not None and 0 <= a - up[-1][1] < 160 / L and decks.contains(shapely.MultiPoint([f.geom.interpolate(t, normalized=True) for t in np.linspace(up[-1][1], a, 5)])):
+                up[-1][1] = b
+            else:
+                up.append([a, b])
+        fl = [("bridge", a, b) for a, b in up] + [q for q in fl if q[0] != "bridge" and not any(a <= (q[1] + q[2]) / 2 <= b for a, b in up)]
         cuts = sorted({0.0, 1.0, *(q for _, a, b in fl for q in (a, b))})
         for a, b in zip(cuts, cuts[1:]):
-            if (b - a) * f.geom.length < .3:
+            if (b - a) * L < .3:
                 continue
             m = (a + b) / 2
             what = next((k for k, u, v in fl if u <= m <= v), None)
@@ -174,10 +184,13 @@ def _sources(w):
     """The outlines of bridges and the lines that cross them."""
     near = w.data["near"]
     outlines, extra = [], []
+    decks = shapely.union_all([f.geom for f in near.get("infrastructure", []) if f.props.get("class") in ("bridge", "viaduct", "aqueduct") and f.geom.geom_type in ("Polygon", "MultiPolygon")])
     for f in near.get("infrastructure", []):
         if f.props.get("subtype") != "bridge":
             continue
         t = _tags(f)
+        if f.props.get("class") == "bridge_support" and f.geom.intersection(decks).area > .25 * f.geom.area:
+            continue  # a pier under a deck; one that stands between two carries the road itself
         if f.geom.geom_type in ("Polygon", "MultiPolygon"):
             if t.get("man_made") == "bridge" or f.props.get("class") not in ("bridge",) and f.geom.area > 20:
                 outlines += [(shapely.make_valid(q), f.name, {**t, "class": f.props.get("class")}) for q in getattr(f.geom, "geoms", [f.geom]) if q.area > 6]
@@ -194,6 +207,8 @@ def _axis(poly, lines):
     if lines:
         m = linemerge(shapely.union_all(lines)) if len(lines) > 1 else lines[0]
         best = max(_straight(m), key=lambda q: q.intersection(poly).length, default=None)
+        if best is not None and (d := np.hypot(*(np.asarray(best.coords)[:, :2] - best.coords[0][:2]).T))[-1] < .3 * best.length and len(d) > 2:  # out one track and back the other
+            best = shapely.LineString(np.asarray(best.coords)[:int(d.argmax()) + 1])
     box = np.asarray(shapely.oriented_envelope(poly).exterior.coords)[:4] if poly.area > 0 else None
     if box is None or len(box) < 4:
         return best
@@ -331,7 +346,16 @@ def find(w) -> None:
         ways = [f.geom for f in group if f.props.get("class") in surface.CARRIAGE or f.props.get("subtype") == "rail"] or [f.geom for f in group]
         others = [extra[i] for i in more.query(poly, predicate="intersects") if extra[i][0].intersection(poly).length > .55 * extra[i][0].length] if more is not None else []
         add(poly, _axis(poly, ways), None, {}, group, others)
+    for p in supports(w):  # the piers the map does have
+        for b in out:
+            if p.area > 30 and b.length > 40 and b.outline.intersection(p).area > .25 * p.area:
+                b.more.setdefault("piers", []).append(float(b.s[np.argmin(((b.c - np.array(p.centroid.coords[0])) ** 2).sum(1))]))
     w.data["bridges"] = out
+
+
+def supports(w) -> list:
+    """The outlines of piers and towers of bridges, where the map has them."""
+    return [f.geom for f in w.data["near"].get("infrastructure", []) if f.props.get("class") == "bridge_support" and f.geom.geom_type in ("Polygon", "MultiPolygon")]
 
 
 def _abreast(lines) -> list[list]:
@@ -434,6 +458,10 @@ def lay(w) -> None:
 
     for i, b in enumerate(B):
         for e in (0, 1):
+            if (i, e) not in free and scans and b.length > 200:
+                _carry_on(w, b, e, scans, ground, [o.outline for o in B if o is not b])
+    for i, b in enumerate(B):
+        for e in (0, 1):
             if (i, e) not in free and .5 < (far := landing(b, e)[1]) < 13:
                 _longer(b, e, far + .6)
         a, z = b.c, b.n
@@ -458,6 +486,9 @@ def lay(w) -> None:
             b.more["on"] = on
         b.ends = ((i, 0) not in free, (i, 1) not in free)
         b.kind, b.more = _kind(b, where, b.more)
+    for (i, _), (o, _) in list(free.items()) * 3:  # what leads up to a great bridge wears its paint
+        if B[o].more.get("paint") and not (B[i].name and "stone" in B[i].more):
+            B[i].more.setdefault("paint", B[o].more["paint"])
     for b in B:
         if scans:
             _scanned(w, scans, b)
@@ -466,6 +497,11 @@ def lay(w) -> None:
     for i, b in enumerate(B):
         for e in (0, 1):
             Y[i, e] = b.y[-e] if b.more.get("seen") else landing(b, e)[0] if (i, e) not in free else float(b.low[0 if e == 0 else -1])
+    for i, b in enumerate(B):  # no road runs down to the water: an end that seems to was never measured, and lies about as high as the other
+        if b.length > 200 and not b.more.get("seen"):
+            Y[i] = np.maximum(Y[i], Y[i].max() - .025 * b.length)
+            if "deck" in b.more and "water" in b.more:
+                Y[i] = np.maximum(Y[i], b.more["water"] + b.more["deck"] * .8)
     need = [_beneath(w, b, i) for i, b in enumerate(B)]
     thick = [depth(b) for b in B]
     over = [max([h + thick[i] + float(b.ground(np.clip((s0 + s1) / 2, 0, b.length))) for s0, s1, h in need[i]], default=-1e9) for i, b in enumerate(B)]
@@ -522,15 +558,50 @@ def lay(w) -> None:
            + (f"; the height of {surveyed} from the laser" if surveyed else "") + ". How many arches or piers, and their ornaments, follow the kind, the length and the country")
 
 
-def _longer(b, e, by) -> None:
-    """Carry a deck on, straight, to where the bank begins."""
+def _carry_on(w, b, e, scans, ground, others) -> None:
+    """A great bridge that is still in the air where the map near by ends goes on along the road, as far as the laser sees it over the ground."""
+    from . import geo
+    end = b.c[-e]
+    if (g := w.grids[0]).contains(*np.atleast_2d(end).T, 0).all():
+        return
+    out = (b.c[-e] - b.c[5 if e == 0 else -6]) / max(np.hypot(*(b.c[-e] - b.c[5 if e == 0 else -6])), 1e-6)
+    most, way = 700.0, None
+    p = shapely.Point(end)
+    for f in (w.data.get("mid") or {}).get("segment", []):
+        if f.props.get("class") in surface.CARRIAGE and f.geom.geom_type == "LineString" and f.geom.distance(p) < 15:
+            at = f.geom.project(p)
+            for sign in (1, -1):
+                q = np.array([f.geom.interpolate(at + sign * d).coords[0] for d in np.arange(0, most, STEP) if 0 <= at + sign * d <= f.geom.length])
+                if len(q) > 20 and (q[10] - q[0]) @ out > 0 and (way is None or len(q) > len(way)):
+                    way = q + (end - q[0])
+    if way is None:
+        way = end + out * np.arange(0, most, STEP)[:, None]
+    g, scan, _ = scans[-1]
+    x, z = way.T
+    r, c = (np.clip(np.rint(q).astype(int), 0, g.n - 1) for q in g.rc(x, z))
+    over = np.where(g.contains(x, z, g.cell), ndimage.median_filter(scan.surface, 3)[r, c] - w.origin_elevation - geo.drop(x**2 + z**2) - ground(x, z), 0)
+    air = ndimage.median_filter((over > 3).astype(int), 15, mode="nearest") > 0
+    if others:
+        air &= ~shapely.contains_xy(shapely.union_all(others), x, z)
+    far = int(np.argmin(air)) if not air.all() else len(air)
+    if far * STEP > 12:
+        _longer(b, e, 0, way[1:far + 1])
+
+
+def _longer(b, e, by, new=None) -> None:
+    """Carry a deck on, straight or along `new`, to where the bank begins."""
     k, j = (0, 1) if e == 0 else (-1, -2)
     t = (b.c[k] - b.c[j]) / max(np.hypot(*(b.c[k] - b.c[j])), 1e-6)
-    many = max(1, round(by / STEP))
-    step = (np.arange(1, many + 1) / many * by)[:, None] * t
+    many = max(1, round(by / STEP)) if new is None else len(new)
     put = (lambda a, new: np.concatenate([new[::-1], a])) if e == 0 else (lambda a, new: np.concatenate([a, new]))
-    b.c = put(b.c, b.c[k] + step)
-    b.n, b.half = put(b.n, np.repeat(b.n[k][None], many, 0)), put(b.half, np.repeat(b.half[k], many))
+    if new is None:
+        new, turned = b.c[k] + (np.arange(1, many + 1) / many * by)[:, None] * t, np.repeat(b.n[k][None], many, 0)
+    else:
+        d = np.gradient(ndimage.gaussian_filter1d(np.vstack([b.c[k], new]), 4, axis=0, mode="nearest"), axis=0)[1:] * (-1 if e == 0 else 1)
+        turned = np.column_stack([-d[:, 1], d[:, 0]]) / np.maximum(np.hypot(*d.T), 1e-6)[:, None]
+        turned *= np.sign(turned[0] @ b.n[k])
+    b.c = put(b.c, new)
+    b.n, b.half = put(b.n, turned), put(b.half, np.repeat(b.half[k], many))
     b.s = np.r_[0, np.cumsum(np.hypot(*np.diff(b.c, axis=0).T))]
     b.y = b.low = np.zeros(len(b.s))
     b.outline = shapely.Polygon(np.vstack([b.c + b.n * b.half[:, None], (b.c - b.n * b.half[:, None])[::-1]])).buffer(0)
@@ -552,6 +623,8 @@ def _scanned(w, scans, b) -> bool:
         h = np.where(np.isnan(h) & g.contains(x, z, 2 * g.cell), scan.surface[r, c] - w.origin_elevation - geo.drop(x**2 + z**2), h)
     if np.isfinite(h).mean() < .6:
         return False
+    if b.length > 300:
+        return _long(b, h)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         h = np.nanpercentile(h, 35, axis=1)  # cars and trusses stand over the deck
@@ -570,6 +643,43 @@ def _scanned(w, scans, b) -> bool:
         return False
     b.y = np.maximum(h, b.low - 3)
     b.more["seen"] = True
+    return True
+
+
+def _long(b, h) -> bool:
+    """A long deck and what stands on it, told apart: the deck is what runs on smoothly beneath towers, cables and trucks."""
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        low, top = np.nanpercentile(h, 25, axis=1), np.nanmax(h, axis=1)
+    k = np.arange(len(low))
+    ok = np.isfinite(low)
+    low, top = np.interp(k, k[ok], low[ok]), np.interp(k, k[ok], np.where(np.isfinite(top), top, low)[ok])
+    if np.median(low - b.low) < 2:
+        return False
+    n = len(k)
+    y = ndimage.percentile_filter(ndimage.median_filter(low, 9, mode="nearest"), 35, size=min(n // 2, 180), mode="nearest")
+    D = sparse.diags([1.0, -2.0, 1.0], [0, 1, 2], shape=(n - 2, n)).tocsc()
+    for near in (9, 6, 4, 2.5, 1.5, 1.2):
+        use = np.abs(low - y) < near
+        if use.mean() < .25:
+            return False
+        y = splu((sparse.diags(use + 1e-6) + 3e4 * (D.T @ D)).tocsc()).solve(np.where(use, low, 0) + 1e-6 * y)
+    if np.abs(np.diff(y)).max() > .1 * STEP:
+        return False
+    b.y = np.maximum(y, b.low - 3)
+    b.more["seen"] = True
+    if b.kind == "suspension":  # its two towers
+        up = ndimage.median_filter(top - y, 7, mode="nearest")
+        first = int(np.argmax(up))
+        apart = np.abs(k - first) > .3 * n
+        second = int(np.argmax(np.where(apart, up, 0)))
+        if up[second] > .75 * up[first] and up[first] > 15:
+            mid = []
+            for q in (first, second):
+                near = np.flatnonzero((up > .8 * up[q]) & (np.abs(k - q) < .1 * n))
+                mid.append(float(b.s[near].mean()))
+            b.more["legs"] = (min(mid), max(mid), float(up[second]))
     return True
 
 
@@ -693,7 +803,7 @@ def _kind(b, where, had) -> tuple[str, dict]:
     more = dict(had)
     for rx, _, facts in FAMOUS:
         if name and facts and re.search(rx, name) and L > 25:
-            if L < .8 * facts.get("main", 0):  # the way up to it
+            if L < .8 * facts.get("main", 0) or "viaduct" in str(t.get("bridge")):  # the way up to it
                 return ("arch" if facts.get("towers") == "stone" else "beam"), more | {k: v for k, v in facts.items() if k in ("stone", "paint")}
             more |= {k: v for k, v in facts.items() if k != "kind"}
             return facts["kind"], more
@@ -703,6 +813,10 @@ def _kind(b, where, had) -> tuple[str, dict]:
         return "boardwalk", more
     if "covered" in s or t.get("covered") == "yes":
         return ("covered" if L < 90 else "beam"), more
+    if t.get("bridge") == "viaduct" and ("suspension" in s or "stayed" in s):
+        return "trestle", more  # it leads up to one
+    if re.search(r"\banchor(age)?\b", name) and L < 200:
+        return "anchorage", more
     if "suspension" in s:
         return ("suspension" if L > 45 and "simple" not in s else "rope"), more
     if "cable-stayed" in s or "stayed" in s:

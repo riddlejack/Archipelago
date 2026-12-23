@@ -10,7 +10,7 @@ import shapely
 from scipy import ndimage
 
 from . import surface
-from .ornament import ACCENT, IRON, TRIM
+from .ornament import BLANK, IRON
 
 RISER = 0.165
 GRAND = {"church", "cathedral", "basilica", "temple", "mosque", "synagogue", "palace", "theatre", "opera", "museum", "library", "government", "courthouse"}
@@ -153,39 +153,52 @@ def things(w) -> list[tuple[shapely.Polygon, dict]]:
             continue
         shape = f.geom.buffer(wide / 2, cap_style="flat")
         if shape.geom_type == "Polygon" and shape.area > 0.5:
-            out.append((shapely.Polygon(shape.exterior), dict(run=(at, n, y), wide=wide, class_="steps", height=None, min_height=0.0, name=f.name, tags={})))
+            low = [w.height(*(at + n * (wide / 2 + .1) * o).T) for o in (-1, 1)]
+            out.append((shapely.Polygon(shape.exterior), dict(run=(at, n, y), wide=wide, low=low, class_="steps", height=None, min_height=0.0, name=f.name, tags={})))
     return out
 
 
-def _put(M, pts, n, kind):
+def _put(M, pts, n, kind, uv=None):
     """A face turned so that it is seen from the side n points to."""
     p = np.array(pts, float)
     if np.dot(np.cross(p[1] - p[0], p[2] - p[0]), n) < 0:
-        pts = pts[::-1]
-    M.face([tuple(map(float, q)) for q in pts], tuple(map(float, n)), kind)
+        pts, uv = pts[::-1], uv[::-1] if uv else None
+    M.face([tuple(map(float, q)) for q in pts], tuple(map(float, n)), kind, uv)
+
+
+LAP = .025  # a tread stands out over its riser, which puts a line of shade under every step
 
 
 def flight(j, M, look, rng):
     """Treads and risers along the line, cheeks down into the ground, and a rail where the climb is long."""
+    from .spans import FLAGS
     at, n, y = j.tags["run"]
-    half = j.tags["wide"] / 2
+    half, low = j.tags["wide"] / 2, j.tags.get("low")
+    low = [y - 1.2, y - 1.2] if low is None else low
     count = max(2, round((y[-1] - y[0]) / RISER))
     r = (y[-1] - y[0]) / count
     cut = [0] + [int(np.searchsorted(y, y[0] + r * k - r * 0.5)) for k in range(1, count + 1)] + [len(y) - 1]
+    along = np.r_[0, np.cumsum(np.hypot(*np.diff(at, axis=0).T))] + (j.seed % 50) * .9
+    W = 2 * half
     for k in range(count + 1):
         i, e = cut[k], cut[k + 1]
         top = float(y[0] + r * k) + 0.05
-        if k and i < len(at):  # the riser
-            a, b = at[i] - n[i] * half, at[i] + n[i] * half
+        if k and i < len(at):  # the riser, and the edge of the tread over it
             back = at[max(i - 1, 0)] - at[i]
             back = back / max(np.hypot(*back), 1e-6)
-            _put(M, [(a[0], top - r, a[1]), (b[0], top - r, b[1]), (b[0], top, b[1]), (a[0], top, a[1])], (back[0], 0, back[1]), ACCENT)
+            a, b = at[i] - n[i] * half, at[i] + n[i] * half
+            A, B = a + back * LAP, b + back * LAP
+            face, down = (back[0], 0, back[1]), top - .05
+            _put(M, [(a[0], top - r, a[1]), (b[0], top - r, b[1]), (b[0], down, b[1]), (a[0], down, a[1])], face, BLANK, [(20, 0), (20 + W, 0), (20 + W, 1), (20, 1)])
+            _put(M, [(A[0], down, A[1]), (B[0], down, B[1]), (B[0], top, B[1]), (A[0], top, A[1])], face, FLAGS, [(0, along[i]), (W, along[i]), (W, along[i] + .05), (0, along[i] + .05)])
+            _put(M, [(A[0], top, A[1]), (B[0], top, B[1]), (b[0], top, b[1]), (a[0], top, a[1])], (0, 1, 0), FLAGS, [(0, along[i]), (W, along[i]), (W, along[i]), (0, along[i])])
         for i0, i1 in zip(q := sorted({i, *range(i, e, 8), e}), q[1:]):
             a, b, c, d = at[i0] - n[i0] * half, at[i0] + n[i0] * half, at[i1] + n[i1] * half, at[i1] - n[i1] * half
             if k:
-                _put(M, [(v[0], top, v[1]) for v in (a, b, c, d)], (0, 1, 0), TRIM)
-            for s, p, q_ in ((-1, a, d), (1, b, c)):
-                _put(M, [(p[0], top - 1.2, p[1]), (q_[0], top - 1.2, q_[1]), (q_[0], top, q_[1]), (p[0], top, p[1])], (n[i0][0] * s, 0, n[i0][1] * s), TRIM)
+                _put(M, [(v[0], top, v[1]) for v in (a, b, c, d)], (0, 1, 0), FLAGS, [(0, along[i0]), (W, along[i0]), (W, along[i1]), (0, along[i1])])
+            for s, p, q_, g in ((-1, a, d, low[0]), (1, b, c, low[1])):
+                f0, f1 = min(float(g[i0]), top - r) - .15, min(float(g[i1]), top - r) - .15
+                _put(M, [(p[0], f0, p[1]), (q_[0], f1, q_[1]), (q_[0], top, q_[1]), (p[0], top, p[1])], (n[i0][0] * s, 0, n[i0][1] * s), BLANK, [(along[i0], 0), (along[i1], 0), (along[i1], 1), (along[i0], 1)])
     if y[-1] - y[0] > 1.2 and half < 6:
         m = max(2, round(len(at) * 0.25 / 1.8))
         ii = np.linspace(0, len(at) - 1, m + 1).astype(int)
@@ -193,10 +206,10 @@ def flight(j, M, look, rng):
         for s in (side,) if half < 1.6 else (-1, 1):
             q = [(at[i] + n[i] * (half - 0.08) * s, float(y[i]) + 0.05) for i in ii]
             for c, h in q:
-                M.box(tuple(c), (1, 0), (0.02, 0.02), h - 0.2, h + 0.92, IRON)
+                M.box(tuple(c), (1, 0), (0.016, 0.016), h - 0.2, h + 0.92, IRON)
             for (c0, h0), (c1, h1) in zip(q, q[1:]):
                 t = (c1 - c0) / max(np.hypot(*(c1 - c0)), 1e-6)
                 for up in (0.92, 0.5):
-                    for o_, nn in (((-t[1] * 0.025, t[0] * 0.025), (-t[1], 0, t[0])), ((t[1] * 0.025, -t[0] * 0.025), (t[1], 0, -t[0]))):
-                        _put(M, [(c0[0] + o_[0], h0 + up - 0.03, c0[1] + o_[1]), (c1[0] + o_[0], h1 + up - 0.03, c1[1] + o_[1]), (c1[0] + o_[0], h1 + up + 0.02, c1[1] + o_[1]), (c0[0] + o_[0], h0 + up + 0.02, c0[1] + o_[1])], nn, IRON)
+                    for o_, nn in (((-t[1] * 0.017, t[0] * 0.017), (-t[1], 0, t[0])), ((t[1] * 0.017, -t[0] * 0.017), (t[1], 0, -t[0]))):
+                        _put(M, [(c0[0] + o_[0], h0 + up - 0.018, c0[1] + o_[1]), (c1[0] + o_[0], h1 + up - 0.018, c1[1] + o_[1]), (c1[0] + o_[0], h1 + up + 0.016, c1[1] + o_[1]), (c0[0] + o_[0], h0 + up + 0.016, c0[1] + o_[1])], nn, IRON)
     return float(y[-1]), False, True

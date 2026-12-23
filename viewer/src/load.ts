@@ -52,6 +52,8 @@ export interface WorldDoc {
   sun: { alt: number; az: number }; moon: { alt: number; az: number; lit: number };
   weather: Record<string, number> | null;
   /** who is about here and what they do */
+  /** the year it is to look like, where that is before 2000 */
+  era?: number;
   folk?: import('./folk').FolkDoc;
   /** how disturbed the Earth's magnetic field was, 0 to 9; what aurora follows */
   kp?: number | null;

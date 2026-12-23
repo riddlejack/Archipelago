@@ -105,3 +105,36 @@ def test_the_viewer_gets_the_deck_and_the_street_on_it():
     d, = bridges.pack(w)
     assert len(d["p"]) % 4 == 0 and d["road"][0] < 0 < d["road"][1]
     assert np.isnan(bridges.deck_height(w, [0.0], [40.0])[0]) and bridges.deck_height(w, [0.0], [0.0])[0] > -.5
+
+
+def test_a_street_forgotten_over_an_anchorage_is_still_on_the_bridge():
+    flags = [dict(values=["is_bridge"], between=[.1, .4]), dict(values=["is_tunnel"], between=[.4, .5]), dict(values=["is_bridge"], between=[.5, .9])]
+    near = dict(segment=[road([(0, 0), (400, 0)], "trunk", road_flags=flags)],
+                infrastructure=[Feature(shapely.box(30, -9, 370, 9), dict(subtype="bridge", **{"class": "bridge"}))])
+    bridges.split(near)
+    on = [f for f in near["segment"] if bridges.on_bridge(f)]
+    assert len(on) == 1 and abs(on[0].geom.length - 320) < 1
+
+
+def test_a_great_deck_is_told_from_its_towers_and_cables():
+    s = np.arange(0, 2000.0, 2)
+    deck = 60 + 14 * np.sin(np.pi * s / 2000)
+    rng = np.random.default_rng(2)
+    h = deck[:, None] + rng.normal(0, .5, (len(s), 5))
+    for t in (350, 1630):  # towers, and the cables coming down from them
+        far = np.abs(s - t)
+        h[far < 45] += 150
+        h[:, 3:] = np.maximum(h[:, 3:], (deck + 150 - far * .9)[:, None])
+    c = np.column_stack([s, 0 * s])
+    b = bridges.Bridge(s, c, np.tile([0.0, 1.0], (len(s), 1)), np.full(len(s), 13.0), 0 * s, 0 * s, (-11.0, 11.0), "Great Bridge", {}, kind="suspension")
+    assert bridges._long(b, h)
+    assert np.abs(b.y - deck).max() < 2.5
+    a, z, high = b.more["legs"]
+    assert abs(a - 350) < 12 and abs(z - 1630) < 12 and abs(high - 150) < 8
+
+
+def test_a_viaduct_that_leads_up_to_a_hung_bridge_is_no_hung_bridge():
+    w = valley([road([(-90, 0), (90, 0)], "trunk", road_flags=BRIDGE)], half=80)
+    b, = laid(w)
+    b.tags.update({"bridge": "viaduct", "bridge:structure": "suspension"})
+    assert bridges._kind(b, "us_west", {})[0] == "trestle"

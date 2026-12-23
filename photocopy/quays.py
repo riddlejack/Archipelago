@@ -72,12 +72,22 @@ def lay(w) -> None:
 
 
 def pave(w, r: int, k: np.ndarray) -> np.ndarray:
-    """No sand on made ground."""
+    """No sand on made ground, and none between the houses of a town but where the map has a beach: what looks like it from above is
+    a yard, a ramp for boats or a little square, and has been paved for as long as people have lived there."""
+    g, bare = w.grids[r], np.isin(k, (surface.SAND, surface.SOIL, surface.GRAVEL))
+    twice = lambda m: np.kron(m, np.ones((2, 2), bool)) if k.shape[0] == 2 * m.shape[0] else m
     m = (w.data.get("made_ground") or {}).get(r)
-    if m is None:
+    if m is not None:
+        k = np.where(twice(m) & (bare | np.isin(k, (surface.BED, surface.ROCK))), surface.PAVING, k).astype(k.dtype)
+    houses = [(f.geom, 1) for f in w.data["near"].get("building", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")] if r == 0 else []
+    if len(houses) < 40 or not bare.any():
         return k
-    m = np.kron(m, np.ones((2, 2), bool)) if k.shape[0] == 2 * m.shape[0] else m
-    return np.where(m & np.isin(k, (surface.SAND, surface.BED, surface.SOIL, surface.GRAVEL, surface.ROCK)), surface.PAVING, k).astype(k.dtype)
+    wet = (w.data.get("wet") or {}).get(0)
+    land = 1 if wet is None else np.maximum(ndimage.uniform_filter((~wet).astype(np.float32), int(120 / g.cell) | 1), .25)
+    near = ndimage.distance_transform_edt(surface.rasterize(houses, g) == 0) * g.cell < 14
+    lie = np.hypot(*np.gradient(ndimage.gaussian_filter(w.ground[0], 1.5), g.cell)) < .4
+    beach = ndimage.binary_dilation(water._strand(w, g), iterations=int(3 / g.cell))
+    return np.where(twice((_town(w, g) / land > .22) & near & lie & ~beach) & bare, surface.PAVING, k).astype(k.dtype)
 
 
 def things(w):

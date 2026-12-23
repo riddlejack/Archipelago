@@ -6,7 +6,7 @@ import { People, type PersonAt } from './people';
 import { loadKit } from './person-kit';
 import { Furniture } from './furniture';
 import { Plan } from './buildings-plan';
-import { Roads, hash } from './roads';
+import { PAVING, Roads, hash } from './roads';
 import { Decks } from './decks';
 import { Rows } from './scooters';
 import { Walks } from './walks';
@@ -17,6 +17,7 @@ import type { WorldDoc } from './load';
 import type { Sky } from './sky';
 import type { Terrain } from './terrain';
 import type { Trees } from './trees';
+import { BED } from './plant-ground';
 import type { Water } from './water';
 import { Doings } from './doings';
 import { Site, kept } from './doings-site';
@@ -137,6 +138,12 @@ export class Street {
     return d !== null && (up || d - g < 1.1) ? d : g + (foot ? this.lift(x, z) : 0);
   }
 
+  /** The map has some riverside paths a step out from the quay they run on, at the foot of its wall in the water. */
+  private astray(x: number, z: number): boolean {
+    const T = this.terrain, c = T.classAt(x, z);
+    return c === BED || (c === PAVING && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([i, j]) => T.classAt(x + i, z + j) === BED && T.height(x, z) < T.height(x + i, z + j) + 0.5));
+  }
+
   private site: Site | null = null;
   /** Those on the pavement keep clear of whoever has sat down there. */
   private among(): void {
@@ -242,6 +249,7 @@ export class Street {
     near.sort((p, q) => p.d - q.d);
     let n0 = 0;
     const put = (x: number, z: number, yaw: number, speed: number, phase: number, seed: number, pace: number, clan?: number, blood?: boolean, child?: boolean, female?: boolean, up = false): void => {
+      if (!up && this.astray(x, z)) return;
       const o = (pool[n0++] ??= { x: 0, y: 0, z: 0, yaw: 0, speed: 0, phase: 0, seed: 0 }) as PersonAt;
       o.x = x; o.y = this.ground(x, z, up); o.z = z; o.yaw = yaw; o.speed = speed; o.phase = phase; o.seed = seed % 1000; o.pace = pace; o.clan = clan; o.blood = blood; o.child = child; o.female = female;
       out.push(o);

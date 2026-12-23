@@ -77,6 +77,9 @@ export class Paving {
       if (i >= 0 && j >= 0 && i < this.n && j < this.n) up[j * this.n + i] = Math.max(up[j * this.n + i], Math.round(h * 500));
     };
     for (const [first, count, surface, r, g, b, kr, kg, kb, lr, lg, lb, band, seed] of runs) {
+      // a lane paved from wall to wall, or across a square, has neither kerb nor channel
+      let flat = true;
+      for (let i = first; i < first + count && flat; i++) flat = P[i * POINT + 5] < 0.05;
       for (let i = first; i < first + count - 1; i++) {
         const o = i * POINT, q = o + POINT, t = tiles.at(P[o], P[o + 1]), base = t.n, more = Math.max(1, Math.ceil(Math.max(P[o + 4], P[q + 4]) / 1.8)), row = 8 + more + 1;
         for (const e of [o, q]) {
@@ -102,7 +105,7 @@ export class Paving {
           put(open, high + Math.min(0.05, (open - STONE) * 0.012), 3); put(end, wall > 0.5 ? high + Math.min(0.05, (end - STONE) * 0.012) : -0.05, 3);
         }
         // strips between the two rows; the last is nothing where a wall ends it
-        for (const k of [0, 2, 4, ...Array.from({ length: more }, (_, m) => 6 + m), 7 + more]) t.index.push(base + k, base + k + row, base + k + 1, base + k + 1, base + k + row, base + k + row + 1);
+        for (const k of [...(flat ? [] : [0, 2, 4]), ...Array.from({ length: more }, (_, m) => 6 + m), 7 + more]) t.index.push(base + k, base + k + row, base + k + 1, base + k + 1, base + k + row, base + k + row + 1);
         const W = P[o + 4], H = P[o + 5], len = Math.hypot(P[q] - P[o], P[q + 1] - P[o + 1]);
         for (let f = 0; f < 1; f += 0.4 / Math.max(len, 0.4)) for (let w = 0.05; w < W; w += 0.4) mark(P[o] + (P[q] - P[o]) * f + P[o + 2] * w, P[o + 1] + (P[q + 1] - P[o + 1]) * f + P[o + 3] * w, H);
       }

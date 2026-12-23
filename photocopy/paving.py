@@ -297,6 +297,7 @@ def lanes(w, plan: Plan, first: int = 0) -> tuple[np.ndarray, list]:
 def level(w, plan: Plan) -> None:
     """A street is laid true: the lumps a survey leaves in it, of cars and rubbish it took for ground, are pressed out."""
     walk = [q for q in w.data["near"].get("segment", []) if q.props.get("class") in ("pedestrian", "living_street") and q.geom.geom_type == "LineString" and not surface.raised(q)]
+    _paths(w)
     if not plan.kerbed and not walk:
         return
     shapes = [(q.geom.buffer(surface.width_of(q) / 2 + 8), 1) for q in plan.kerbed] + [(q.geom.buffer(surface.width_of(q) / 2 + 3), 1) for q in walk]
@@ -317,8 +318,27 @@ def level(w, plan: Plan) -> None:
     _grade(w, [(q, surface.width_of(q) / 2 + 3.2) for q in plan.kerbed] + [(q, surface.width_of(q) / 2 + 5) for q, _ in unkerbed(w, plan)])
 
 
-def _grade(w, streets: list[tuple]) -> None:
-    """Streets climb along their length and hardly at all across it, whatever a survey makes of the foot of the walls."""
+def _paths(w) -> None:
+    """A path across a hillside is a shelf cut into it, which a survey with a point every few metres has smoothed away."""
+    out = []
+    for s in w.data["near"].get("segment", []):
+        if s.props.get("class") not in ("footway", "path", "cycleway", "track", "pedestrian", "living_street") or s.props.get("subclass") in ("sidewalk", "crosswalk", "cycle_crossing") or \
+                s.geom.geom_type != "LineString" or s.geom.length < 4 or surface.raised(s):
+            continue
+        n = max(3, int(s.geom.length / 3) + 1)
+        p = shapely.get_coordinates(shapely.line_interpolate_point(s.geom, np.linspace(0, s.geom.length, n)))[:, :2]
+        t = np.gradient(p, axis=0)
+        t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
+        o = np.stack([-t[:, 1], t[:, 0]], 1) * 1.5
+        if np.quantile(np.abs(w.height(*(p + o).T) - w.height(*(p - o).T)) / 3, .8) > .14:
+            out.append((s, max(surface.width_of(s) / 2, .7) + .3))
+    if out:
+        _grade(w, out, 1.3)
+
+
+def _grade(w, streets: list[tuple], soft: float = 2.5) -> None:
+    """Streets climb along their length and hardly at all across it, whatever a survey makes of the foot of the walls.
+    Each with how far from its middle it is level; `soft` metres further out the ground is its own again."""
     at, up, broad = [], [], []
     for s, reach in streets:
         n = max(3, round(s.geom.length / 1.5) + 1)
@@ -335,21 +355,21 @@ def _grade(w, streets: list[tuple]) -> None:
     at, up, broad = np.concatenate(at), np.concatenate(up), np.concatenate(broad)
     g = w.grids[0]
     x, z = g.centres()
-    near = surface.rasterize([(shapely.MultiPoint(at[a:a + 400]).buffer(broad[a:a + 400].max() + 2.5), 1) for a in range(0, len(at), 400)], g) > 0
+    near = surface.rasterize([(shapely.MultiPoint(at[a:a + 400]).buffer(broad[a:a + 400].max() + soft), 1) for a in range(0, len(at), 400)], g) > 0
     x, z = x[near], z[near]
     tree = spatial.cKDTree(at)
     d, i = tree.query(np.column_stack([x, z]), k=6)
     i = np.minimum(i, len(at) - 1)
     k = 1 / np.maximum(d, .3) ** 3
     target, reach = (up[i] * k).sum(1) / k.sum(1), (broad[i] * k).sum(1) / k.sum(1)
-    t = np.clip((reach + 2.5 - d[:, 0]) / 2.5, 0, 1)
+    t = np.clip((reach + soft - d[:, 0]) / soft, 0, 1)
     more = target - w.ground[0][near]
     keep = np.clip(more * .15, -.15, .15)
     level = np.clip((4 - np.abs(more)) / 2, 0, 1)  # farther off than that it is another street, or the river
     w.ground[0][near] += (np.clip(more - keep, -1.6, 1.6) * t * t * (3 - 2 * t) * level).astype(w.ground[0].dtype)
     # and on out to the walls that line it, where a survey takes steps, stalls and the foot of a front for a bank of earth
     walls = [(q, 1) for f in w.data["near"].get("building", []) if not f.props.get("is_underground") for q in (f.geom.buffer(2.6).difference(f.geom.buffer(-2)),) if not q.is_empty]
-    if not walls:
+    if not walls or soft < 2:
         return
     foot = surface.rasterize(walls, g) > 0
     x, z = (q[foot] for q in g.centres())
