@@ -110,3 +110,16 @@ def test_records_are_read(monkeypatch):
     monkeypatch.setattr(gbif.net, "get_json", answer)
     assert gbif.seen(43.8, -110.56, "mammals", 12) == [gbif.Kind("Bison bison", "American Bison", "Bovidae", 9)]
     assert asked[0][1]["month"] == [11, 12, 1] and asked[0][1]["geoDistance"] == "43.80,-110.56,25km"
+
+
+@pytest.mark.parametrize("lat,lon,kind,month,near,never", [
+    (64.0, -21.0, "arctic", 7, dict(open=.9, sea=.2, river=.1), {"rough-legged buzzard", "barn swallow", "golden eagle", "common tern", "reindeer"}),  # Iceland's west
+    (37.72, -119.66, "alpine", 7, dict(open=.4, wood=.6, river=.1, crag=.5), {"common tern", "elk", "herring gull"}),  # Yosemite Valley
+    (43.8, -110.56, "steppe", 8, dict(open=.9, river=.1), {"common tern", "herring gull"}),  # Jackson Hole
+    (44.1, 9.7, "mediterranean", 6, dict(open=.5, sea=.3, town=.1, crag=.3), {"herring gull", "carrion crow", "wild goat", "griffon vulture", "chamois"}),  # Cinque Terre
+    (39.96, 3.21, "mediterranean", 4, dict(open=.5, sea=.4, crag=.4), {"oystercatcher", "roe deer", "herring gull"}),  # Formentor
+])
+def test_nobody_is_where_they_never_were(lat, lon, kind, month, near, never):
+    seen = {s["name"] for seed in range(25) for s in life.choose(lat, lon, kind, month, 40, near, seed=seed)}
+    assert seen and not seen & never, seen
+    assert set(life.RANGE) <= {s["name"] for s in life.SPECIES}

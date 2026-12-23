@@ -247,7 +247,7 @@ def _solve(w, path: Path, a):
         build.carve(w, low, (up["camera"].x, up["camera"].z))
         doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
         save(w, out)
-    chart = None
+    chart = named = None
     if up and geo.sun(w.frame.lat, w.frame.lon, then)[0] > -2:  # later the lamps have coloured it
         from . import dress
         from .net import Unavailable
@@ -256,6 +256,10 @@ def _solve(w, path: Path, a):
             named = parts.kinds(pixels)
         except Unavailable:
             named = None
+        from . import tread
+        if fit.confidence not in ("low", "none") and tread.lay(w, ident, up, pixels, named, who):
+            doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
+            save(w, out)
         chart = dress.learn(w, up, pixels, who, named, geo.sun(w.frame.lat, w.frame.lon, then))
     if fit.confidence not in ("low", "none") and _fronts(w, ident, fit, straight, up, above, who, then, a.old, chart):
         from . import bundle
@@ -293,6 +297,18 @@ def _solve(w, path: Path, a):
         name = dict(heap="heaped", sheet="layered", flock="small high", veil="thin high")[sky.kind]
         doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "clouds"] + [dict(part="clouds", how="inferred", source="your photo",
                           detail=f"those in the frame are its own, {100 * sky.cover:.0f}% of its sky; {name} cloud like them is made up all round")]
+    from . import calm
+    still = w.data.setdefault("calm", {})
+    had = still.pop(ident, None)
+    if fit.confidence not in ("low", "none") and above is not None and named is not None:
+        got = calm.read(w, replace(fit.camera, k1=0.0), straight, above, people=who, named=named)
+        if got:
+            still[ident] = got
+            print(f"  the water mirrors as it does in the photo: ripples lean {math.degrees(math.atan(got['slope'])):.1f}°")
+    if still:
+        calm.lay(w, doc)
+    if still or had:
+        save(w, out)
     (out / "world.json").write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False, default=float))
     c = fit.camera
     how = f"{fit.street:.0%} of the roof lines found" if fit.street is not None else f"median {fit.median_px or 0:.1f} px of {solve.WORK}"

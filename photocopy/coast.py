@@ -95,6 +95,17 @@ def _sand(sat: np.ndarray, cover: np.ndarray | None, sea: np.ndarray, cell: floa
     return soft & sea
 
 
+def _decks(w, ocean) -> list:
+    """Bridges and piers over the sea. From above they are as pale and dry as sand."""
+    out = []
+    for scope in ("near", "mid"):
+        for f in w.data[scope].get("segment", []) + w.data[scope].get("infrastructure", []):
+            over = any("is_bridge" in (r.get("values") or []) for r in (f.props.get("road_flags") or []) + (f.props.get("rail_flags") or []))
+            if (over or f.props.get("class") in ("bridge", "pier")) and f.geom.intersects(ocean):
+                out.append(f.geom.buffer(16))  # its own breadth, and as much again of a pixel's blur
+    return out
+
+
 def shape(w) -> None:
     """Beaches and stacks put back in front of the map's coast, and everything else out there taken down to the sea.
     Leaves, for each ring, `w.data["dry"]`: what the sea must keep off though the map calls it ocean; `w.data["sea"]`; and `w.data["sand"]`."""
@@ -106,6 +117,7 @@ def shape(w) -> None:
     beach, laid = 0.0, False
     # breakwaters are heaps of stone in the sea, however pale the satellite saw them
     moles = [f.geom for f in w.data["near"].get("infrastructure", []) + w.data["mid"].get("infrastructure", []) if f.props.get("class") in surface.MOLES and f.geom.area > 0]
+    decks = _decks(w, ocean)
     for r in (0, 1, cliffs.WIDE):
         g = cliffs.grid(w, r)
         if r == cliffs.WIDE:
@@ -121,11 +133,20 @@ def shape(w) -> None:
         mole = surface.rasterize([(m, 1) for m in moles], g) > 0 if moles else np.zeros_like(sea)
         rock |= mole & sea
         sand = np.zeros_like(sea) if sat is None else _sand(sat, cover, sea & ~rock, g.cell)
+        if decks and sand.any():
+            sand &= surface.rasterize([(d, 1) for d in decks], g) == 0
+        scan = w.data["scans"][r] if r in (0, 1) else None
+        if scan is not None and scan.measured.shape == sand.shape:  # what the laser met lower than the sea was water
+            sand &= ~(scan.measured & (h < 0))
+            lab, _ = ndimage.label(ndimage.binary_opening(sand, iterations=max(1, int(2 / g.cell))))
+            sand = (np.bincount(lab.ravel())[lab] * g.cell**2 > 800) & (lab > 0)
         fine = cliffs.native(w, r) <= 2.5
         walked = sea & fine
         under = bool(walked.any() and (h[walked] < -.5).mean() > .5)
         if under:  # a survey that went on under the water says itself where the water starts
             out = walked & (h > .1)
+            if scan is not None and scan.measured.shape == out.shape:  # under a bridge or a pier it saw nothing, which is no bank
+                out &= ndimage.binary_closing(scan.measured, iterations=2)
             reef = _reef(h, out, sea, g.cell)
             rock = np.where(fine, reef | (mole & sea), rock)
             w.data["reef"][r] = reef & fine
