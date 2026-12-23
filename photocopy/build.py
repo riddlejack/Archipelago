@@ -731,7 +731,7 @@ def restand(w: World) -> None:
     if painted:
         w.note("fronts", "inferred", "your photo", f"{painted} in the photo have the colour it shows, and {counted} its windows, as many and as tall as it was possible to count")
     if gone or lower:
-        w.note("buildings taken away", "inferred", "your photo", f"{gone} are left out and {lower} made lower, where the photo has open sky")
+        w.note("buildings taken away", "inferred", "your photo", f"{gone} are left out, and {lower} made as tall as the photo shows them")
     _tops(w)
 
 

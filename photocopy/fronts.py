@@ -255,6 +255,14 @@ def read(w, cam: Camera, image: np.ndarray, u: dict | None = None, people: np.nd
         dark.append(np.percentile(_linear(f[body]), 1, axis=0))
         facing = 0.0 if light is None else max(0.0, float(np.dot(light, a.n)))
         seen.append(dict(key=a.key, area=float(body.sum()) / FINE**2, wall=wall, trim=_cap(f[:, c], mine[:, c], sky[:, c], wall, r.start + int(np.flatnonzero(g["mask"].any(1))[0]) if sure else None, over), facing=facing, grid={k: v for k, v in g.items() if k != "mask"} if sure else None))
+    tall = {k: float(h) for (_, h, _), k in zip(w.data["footprints"], w.data["footprint_keys"])}
+    for key, over in tops(w, W, cam, u).items():
+        t = out.setdefault(key, {})
+        # a flat roof is set right by moving the wall's top; a ridge is a thing of its own
+        if 0.4 < abs(over) < 4 and not t and max(a.top - a.h for a in W if a.key == key) < 2.5 and tall[key] - over > 2.5:
+            t["height"] = round(tall[key] - over, 2)
+        elif not t:
+            del out[key]
     if not seen:
         return out
     veil = np.min(dark, 0) * 0.8  # a lens lays a little of all the light in the frame over its darkest places
@@ -341,6 +349,38 @@ def _standing(w, W: list[Wall], ids: np.ndarray, small: Camera, u: dict | None, 
             out[key] = dict(gone=True)
         elif top < h - 1.5:
             out[key] = dict(height=round(top, 1))
+    return out
+
+
+def tops(w, W: list[Wall], cam: Camera, u: dict | None) -> dict:
+    """By building: how many metres its roof stands above the one in the photo (below, if negative), where the photo shows both the wall and what is over it.
+    The map's walls give the photo its distances (unfold.by_houses); going up a wall, the photo's reading leaves it at the real roof line."""
+    if u is None or u.get("walls") is None:
+        return {}
+    Q, near, on, above, c = u["built"], u["read"], u["walls"], u["above"], u["camera"]
+    ids, _ = shown(W, c, Q.shape[1])
+    ids = ids[:Q.shape[0], :Q.shape[1]]
+    found: dict = {}
+    for i in np.unique(ids[ids >= 0]):
+        a = W[i]
+        m = (ids == i) & on
+        xs = np.flatnonzero(m.sum(0) >= 12)
+        for x in xs[::max(1, len(xs) // 60)]:
+            foot = int(np.flatnonzero(m[:, x])[len(np.flatnonzero(m[:, x])) // 2])
+            r = foot
+            while r > 0 and Q[r - 1, x] > 0 and abs(Q[r - 1, x] / Q[r, x] - 1) < 0.05:
+                r -= 1
+            s, q = foot, Q[foot, x]
+            while s > 0 and not above[s - 1, x] and abs(near[s - 1, x] / (Q[s - 1, x] if s > r else q) - 1) < 0.25:
+                s -= 1
+                q = Q[s, x] if s >= r else q
+            if min(r, s) > 3:
+                found.setdefault(a.key, []).append((s - r) / c.f / Q[foot, x])
+    out = {}
+    for key, v in found.items():
+        lo, mid, hi = np.percentile(v, [25, 50, 75])
+        if len(v) >= 10 and hi - lo < 1.2:
+            out[key] = float(mid)
     return out
 
 
