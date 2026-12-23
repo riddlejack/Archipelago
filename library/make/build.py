@@ -37,6 +37,9 @@ HOME = Path(__file__).resolve().parents[2] / "photocopy/library/build"
 def save(ident):
     share, (gx, gy, z), facts = finish(ident)
     HOME.mkdir(parents=True, exist_ok=True)
+    if MADE[ident]["fits"]["skin"] in ("stucco", "clapboard"):  # what is painted takes its colour from the house, and a grey patch on ochre would be a blue one on a pink wall
+        grey = share @ np.float32([.21, .72, .07])
+        share = grey[..., None] + .3 * (share - grey[..., None])
     byte = lambda a: (np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)
     A, R = HOME / f"{ident}.webp", HOME / f"{ident}-relief.webp"
     Image.fromarray(byte(np.sqrt(share) / 2)).save(A, quality=78, method=6)

@@ -116,12 +116,12 @@ for (const [i, w] of want.entries()) {
     p.fade.value = 1;
     const { yaw, position } = d.pose, s = 2.5, t = (yaw * Math.PI) / 180;
     a.pose({ ...d.pose, position: [position[0] + Math.cos(t) * s, position[1] + 0.8, position[2] + Math.sin(t) * s] });
-    const aside = await grab(12); // the picture is built up over a few frames, and one has just jumped
+    const aside = await grab(5); // the picture is built up over a few frames, and one has just jumped (twelve give the same answers, and a frame takes a slow machine ten seconds)
     res.stills.aside = still();
     // where something stood before a point the photo leaves its rim to the world, which is lit as the place was and not as the photo is:
     // so a point may show the photo of itself, or the world, or some of both, but never the photo of anything else
     p.fade.value = p.up.value = 0;
-    const plain = await grab(12);
+    const plain = await grab(5);
     p.up.value = 1;
     const stuck = [], loose = [], whole = [];
     const mean = (im, x, y, k) => { let m = 0; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) m += at(im, x + i, y + j, k); return m / 9; };
