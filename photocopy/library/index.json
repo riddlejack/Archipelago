@@ -1,0 +1,264 @@
+{
+ "photocopy_library": 1,
+ "licence": "CC0-1.0",
+ "assets": {
+  "acer-platanoides": {
+   "name": "Norway maple",
+   "latin": "Acer platanoides",
+   "kind": "tree",
+   "look": "oak",
+   "h": 17,
+   "r": 5.8,
+   "sprays": 2700,
+   "leaf": [
+    0.0759,
+    0.1619,
+    0.0291
+   ],
+   "twig": [
+    0.1122,
+    0.1026,
+    0.047
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.18,
+   "frond": false,
+   "bark": [
+    [
+     0.2016,
+     0.1746,
+     0.1384
+    ],
+    [
+     0.0437,
+     0.0356,
+     0.0273
+    ]
+   ],
+   "skin": 0,
+   "size": 331463,
+   "cover": [
+    0.476,
+    0.428,
+    0.316
+   ],
+   "for": []
+  },
+  "cupressus-sempervirens": {
+   "name": "Italian cypress",
+   "latin": "Cupressus sempervirens",
+   "kind": "tree",
+   "look": "cypress",
+   "h": 15,
+   "r": 1.25,
+   "sprays": 2700,
+   "leaf": [
+    0.0384,
+    0.077,
+    0.0281
+   ],
+   "twig": [
+    0.1168,
+    0.0574,
+    0.0211
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.03,
+   "frond": false,
+   "bark": [
+    [
+     0.227,
+     0.162,
+     0.1095
+    ],
+    [
+     0.0513,
+     0.0356,
+     0.0252
+    ]
+   ],
+   "skin": 0,
+   "size": 365748,
+   "cover": [
+    0.334,
+    0.291,
+    0.184
+   ],
+   "for": []
+  },
+  "jacaranda-mimosifolia": {
+   "name": "jacaranda",
+   "latin": "Jacaranda mimosifolia",
+   "kind": "tree",
+   "look": "oak",
+   "h": 12,
+   "r": 6.5,
+   "sprays": 1900,
+   "leaf": [
+    0.1158,
+    0.2569,
+    0.0458
+   ],
+   "twig": [
+    0.1285,
+    0.1693,
+    0.0631
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.24,
+   "frond": false,
+   "bark": [
+    [
+     0.2582,
+     0.2159,
+     0.1746
+    ],
+    [
+     0.0612,
+     0.0467,
+     0.0356
+    ]
+   ],
+   "skin": 0,
+   "size": 410497,
+   "cover": [
+    0.419,
+    0.497,
+    0.473
+   ],
+   "for": []
+  },
+  "picea-abies": {
+   "name": "Norway spruce",
+   "latin": "Picea abies",
+   "kind": "tree",
+   "look": "spruce",
+   "h": 28,
+   "r": 3.9,
+   "sprays": 2800,
+   "leaf": [
+    0.038,
+    0.0691,
+    0.024
+   ],
+   "twig": [
+    0.1165,
+    0.0605,
+    0.0221
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.05,
+   "frond": false,
+   "bark": [
+    [
+     0.2051,
+     0.1301,
+     0.0865
+    ],
+    [
+     0.0437,
+     0.0252,
+     0.016
+    ]
+   ],
+   "skin": 0,
+   "size": 482635,
+   "cover": [
+    0.235,
+    0.237,
+    0.258
+   ],
+   "for": []
+  },
+  "pinus-sylvestris": {
+   "name": "Scots pine",
+   "latin": "Pinus sylvestris",
+   "kind": "tree",
+   "look": "pine",
+   "h": 22,
+   "r": 4.0,
+   "sprays": 1700,
+   "leaf": [
+    0.0697,
+    0.1272,
+    0.0641
+   ],
+   "twig": [
+    0.2227,
+    0.1122,
+    0.0504
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.42,
+   "frond": false,
+   "bark": [
+    [
+     0.4793,
+     0.1651,
+     0.0685
+    ],
+    [
+     0.1022,
+     0.0423,
+     0.0232
+    ]
+   ],
+   "skin": 0,
+   "size": 349862,
+   "cover": [
+    0.225,
+    0.241,
+    0.168
+   ],
+   "for": []
+  },
+  "quercus-robur": {
+   "name": "English oak",
+   "latin": "Quercus robur",
+   "kind": "tree",
+   "look": "oak",
+   "h": 20,
+   "r": 8.2,
+   "sprays": 2800,
+   "leaf": [
+    0.0969,
+    0.1682,
+    0.0326
+   ],
+   "twig": [
+    0.1313,
+    0.0949,
+    0.0529
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.2,
+   "frond": false,
+   "bark": [
+    [
+     0.2664,
+     0.2195,
+     0.1651
+    ],
+    [
+     0.0467,
+     0.0356,
+     0.0252
+    ]
+   ],
+   "skin": 0,
+   "size": 335765,
+   "cover": [
+    0.406,
+    0.359,
+    0.507
+   ],
+   "for": []
+  }
+ }
+}

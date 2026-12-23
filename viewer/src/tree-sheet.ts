@@ -1,8 +1,6 @@
 // The leaf sheet: fifteen sprays drawn when the world opens, one for each kind of foliage. Each stands on its twig, foot at
 // the bottom of its square. Red is how light a leaf is (under about a quarter it is twig), green and blue the way it is
-// tilted, alpha where there is any. Its smaller copies are made here too, each holding the same share of leaf as the first,
-// so a crown neither thins nor thickens as it goes away.
-import * as THREE from 'three/webgpu';
+// tilted, alpha where there is any. `sheetOf` in tree-bank.ts lays them out with the library's and makes the smaller copies.
 import { mulberry } from './noise';
 import { CELL } from './tree-grow';
 
@@ -17,7 +15,7 @@ interface Spray {
   gap: number; off: number; hang?: number;
 }
 
-export function leafSheet(size = 384): THREE.DataTexture {
+export function leafSheet(size: number): Uint8Array {
   const S = size / 384, cv = document.createElement('canvas');
   cv.width = cv.height = size * SHEET;
   const g = cv.getContext('2d', { willReadFrequently: true })!, r = mulberry(4);
@@ -189,44 +187,7 @@ export function leafSheet(size = 384): THREE.DataTexture {
   });
 
   // straight colours with the holes filled by a middling leaf, so small copies keep their colour at the edges
-  const N = size * SHEET, im = g.getImageData(0, 0, N, N).data, base = new Uint8Array(im.buffer);
+  const N = size * SHEET, base = new Uint8Array(g.getImageData(0, 0, N, N).data.buffer);
   for (let i = 0; i < base.length; i += 4) if (base[i + 3] < 24) { base[i] = 135; base[i + 1] = base[i + 2] = 128; }
-  const mips = [{ data: base, width: N, height: N }];
-  const CUT = 128, want = new Float32Array(SHEET * SHEET);
-  const cover = (d: Uint8Array, n: number, c: number, k: number) => {
-    const q = n / SHEET, x0 = (c % SHEET) * q, y0 = Math.floor(c / SHEET) * q;
-    let s = 0;
-    for (let y = y0; y < y0 + q; y++) for (let i = (y * n + x0) * 4 + 3, e = i + q * 4; i < e; i += 4) if (d[i] * k >= CUT) s++;
-    return s / (q * q);
-  };
-  for (let c = 0; c < SHEET * SHEET; c++) want[c] = cover(base, N, c, 1);
-  let soft = base; // each copy is halved from the unsharpened one above it
-  for (let n = N >> 1; n >= SHEET * 3; n >>= 1) {
-    const m = n * 2, d = new Uint8Array(n * n * 4);
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-      const a = (y * 2 * m + x * 2) * 4, b = a + 4, c = a + m * 4, e = c + 4, o = (y * n + x) * 4;
-      const wa = soft[a + 3] + 2, wb = soft[b + 3] + 2, wc = soft[c + 3] + 2, we = soft[e + 3] + 2, w = wa + wb + wc + we;
-      for (let k = 0; k < 3; k++) d[o + k] = (soft[a + k] * wa + soft[b + k] * wb + soft[c + k] * wc + soft[e + k] * we) / w;
-      d[o + 3] = w / 4 - 2;
-    }
-    soft = d;
-    const sharp = d.slice();
-    for (let c = 0; c < SHEET * SHEET; c++) {
-      if (!want[c]) continue;
-      let lo = 0.3, hi = 5;
-      for (let i = 0; i < 9; i++) { const k = (lo + hi) / 2; if (cover(d, n, c, k) < want[c]) lo = k; else hi = k; }
-      const q = n / SHEET, x0 = (c % SHEET) * q, y0 = Math.floor(c / SHEET) * q;
-      for (let y = y0; y < y0 + q; y++) for (let x = x0; x < x0 + q; x++) { const i = (y * n + x) * 4 + 3; sharp[i] = Math.min(255, d[i] * hi); }
-    }
-    mips.push({ data: sharp, width: n, height: n });
-  }
-  const t = new THREE.DataTexture(base, N, N);
-  t.mipmaps = mips as never;
-  t.magFilter = THREE.LinearFilter;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.generateMipmaps = false;
-  t.anisotropy = 4;
-  t.colorSpace = THREE.NoColorSpace;
-  t.needsUpdate = true;
-  return t;
+  return base;
 }
