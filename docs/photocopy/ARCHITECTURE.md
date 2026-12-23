@@ -72,6 +72,7 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `library.py` | the finished trees and shrubs in `photocopy/library/` (made by `library/make`, see `library/README.md`): which entry each real species is planted as, and `cast`, which gives every tree of a world its species. A world carries only the entries it wears, twelve at the most; column 11 of `w.data["trees"]` is the number of the entry, -1 for none, and a record's kind is that plus 64. A species with no entry and no kin is grown from its outline by `tree-grow.ts` |
 | `parts.py`, `match.py` | what each part of a photo shows (water, sand, rock, tree, house, road, person …) by a small segmentation network, fetched once and run here; and the map under the spot held against that all round the compass, for a direction, and from spots near by (`ashore`), for where on a bank the water shows as it does in the photo |
 | `unfold.py` | how far off everything in the photo is, scaled to the survey, so that what no map knows can stand up. Also which guessed trees the photo sees past, and how the things in it are cut out: `cut_out` lets the photo's own pixels say where a post ends, since the network's grid is twice as coarse |
+| `sticks.py` | posts, poles, rails and braces that a photo shows, as real round logs: `find` takes a mask of what stands apart into straight things of an even width, `wood` lays the photo along each one straight and takes the light off it, `stand` puts them up in the world, down to the ground where the frame or a bush hides the foot |
 | `people.py` | who is in the photo, whole, and how far off they stand: together, or in up to four lots by the ground at their shoes and what the depth network says (`apart`) |
 | `roads.py` | puts the map's open roads where the picture from the air shows them, a few metres over, before anything is built on them |
 | `tread.py` | the ground near the camera as the photo lays it: tracks, bare earth, sand and the grass's edge burnt into the near ring, in their own hue |
@@ -161,6 +162,7 @@ three's shader nodes without types: add names there when you need them.
 | `pick.ts` | one texture read where a blend would take many: each pixel throws dice every frame for its side, size and kind, and temporal.ts averages. Use it for any new blend of surfaces |
 | `shutter.ts` | long exposures: the mean of every frame drawn while it is open, with the brightest moment of passing lamps kept as a line. `App.expose` steps the clock through the seconds |
 | `photo.ts` | the photo laid over the world, exact from its own camera and stuck to surfaces from anywhere else; `strike` marches rays through its unfolded depth |
+| `sticks.ts` | those logs, with their grain and their sawn ends |
 | `still.ts` | pictures to keep: each view drawn many times over, every time part of a pixel aside, and the mean of them (`App.still`; the button in the page uses it too). `photocopy/still.py` opens the page out of sight and saves what it hands back |
 | `show.ts`, `controls.ts`, `ui.ts`, `marks.ts` | the opening, flying and walking, the buttons, prints and names in the air |
 | `globe.ts`, `atlas.ts` | the page of many worlds |

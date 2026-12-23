@@ -83,6 +83,8 @@ export function tuftShape(ring: typeof TUFTS[number]): THREE.BufferGeometry {
   return pack({ position: [p, 3], blade: [b, 3], rnd: [q, 4] }, idx);
 }
 
+/** The pictures hold their scans' own green, on the mean. The ground has that already, as it was seen here: taken twice it is a green no grass has. */
+const EVEN = [1.007, 0.916, 2.10] as const;
 /** Leaves alive, and withered: what the satellite sees of dry grass is some of both. */
 export const GREEN = [0.085, 0.125, 0.038], STRAW = [0.36, 0.27, 0.14];
 
@@ -184,7 +186,7 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     // what it is: a stem or a head, or a leaf that withers when its turn comes
     const leafy = smoothstep(0.14, 0.26, f.b), turn = clamp(f.b.sub(0.3).div(0.7), 0, 1), dead = smoothstep(-0.03, 0.03, vStraw.w.sub(oneMinus(turn))).toVar();
     // (the scan's blades were alive: of the withered ones only light and dark are theirs)
-    const own = a.rgb.mul(a.rgb).mul(4).toVar(), pale = max(dead.mul(0.85), oneMinus(leafy).mul(0.6));
+    const own = a.rgb.mul(a.rgb).mul(4).mul(vec3(...EVEN)).toVar(), pale = max(dead.mul(0.85), oneMinus(leafy).mul(0.6));
     const col = mix(vHead, mix(vGreen, vStraw.rgb, dead), leafy).mul(mix(own, vec3(dot(own, vec3(0.3, 0.6, 0.1))), pale)).toVar();
     // in the picture its own leaves shade its foot; the neighbours do the rest
     const deep = smoothstep(0.02, 0.62, uv.y).toVar();

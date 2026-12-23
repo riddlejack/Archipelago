@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import { Fn, attribute, cross, dFdx, dFdy, float, length, max, mix, normalize, property, smoothstep, texture, transformNormalToView, varying, vec2 } from './nodes';
 import type { PhotoDoc, Source, Stick } from './load';
 import { mulberry, noiseTexture } from './noise';
+import { solid } from './casters';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -54,7 +55,7 @@ export class Sticks {
       sheet.minFilter = THREE.LinearMipmapLinearFilter;
       sheet.anisotropy = 8;
       sheet.wrapS = THREE.MirroredRepeatWrapping;
-      const mesh = new THREE.Mesh(shape(each, own.height, eye), bark(sheet));
+      const mesh = new THREE.Mesh(shape(each, own.height, eye), solid(bark(sheet)));
       mesh.name = 'sticks';
       mesh.castShadow = mesh.receiveShadow = true;
       s.group.add(mesh);
