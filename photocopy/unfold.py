@@ -168,10 +168,10 @@ def _straighten(q: np.ndarray, lab: np.ndarray, boxes, size: np.ndarray) -> np.n
     return out
 
 
-def _upright(q: np.ndarray, lab: np.ndarray, boxes, size: np.ndarray, c: Camera) -> int:
+def _upright(q: np.ndarray, lab: np.ndarray, boxes, size: np.ndarray, c: Camera) -> tuple[int, np.ndarray]:
     """A gate, a fence, a signpost: things one sees past are built upright and flat, and the network bends them. Whatever hangs together, is thin all
-    over and reads as nearly one upright plane (or two or three) is put on it, in place. How many planes were laid."""
-    F, made = -c.rotation()[:, 2], 0
+    over and reads as nearly one upright plane (or two or three) is put on it, in place. How many planes were laid, and where."""
+    F, made, laid = -c.rotation()[:, 2], 0, np.zeros(q.shape, bool)
     side = np.array([-F[2], 0, F[0]]) / max(np.hypot(F[0], F[2]), 1e-6)
     ahead = np.array([F[0], 0, F[2]]) / max(np.hypot(F[0], F[2]), 1e-6)
     rng = np.random.default_rng(0)
@@ -214,7 +214,8 @@ def _upright(q: np.ndarray, lab: np.ndarray, boxes, size: np.ndarray, c: Camera)
             left &= ~on
             made += 1
         q[box][m] = out
-    return made
+        laid[box][m] = ~left
+    return made, laid
 
 
 def by_walls(d: np.ndarray, Q: np.ndarray, use: np.ndarray) -> tuple[np.ndarray, float] | None:
@@ -419,7 +420,7 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
         if surveyed and s < 1.7:
             by[i] = s
     q = _straighten(q, lab, boxes, size)
-    planes = _upright(q, lab, boxes, size, c)
+    planes, laid = _upright(q, lab, boxes, size, c)
     if planes:
         log(f"  {planes} thin things stood up straight")
     # the rims between things go with the neighbour they are most like
@@ -433,8 +434,11 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
             off = np.where(l2 > 0, np.abs(np.log((r2 + 1e-5) / (raw + 1e-5))), np.inf)
             take = rim & (off < best)
             best[take] = off[take]
-            q[take] = (np.maximum(raw, r2) * by[l2])[take]  # as near as the thing itself, not half way to what is behind it
+            # as near as the thing itself, not half way to what is behind it; and the rim of a post is as straight as the post
+            q[take] = (np.where(np.roll(laid, (dy, dx), (0, 1)), r2, np.maximum(raw, r2)) * by[l2])[take]
     if surveyed:
+        rim &= q < floor  # nothing is behind the ground it hides
+        q[rim] = np.maximum(raw[rim], floor[rim])
         q[lies] = floor[lies]
         if (world.data.get("scans") or [None])[0] is not None:
             q, crowns = by_crowns(world, c, q, stands)

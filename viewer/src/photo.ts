@@ -15,6 +15,7 @@ const NOTHING = 1e8;
 export const NEAR = 0.3;
 /** So many pixels of the photo to a metre of a wall, and the photo has nothing more to say of it than the front made up for it, which is sharp; and so many, and it has the last word. */
 const BLURRED = 4, CLEAR = 5;
+const EMPTY = 0.3; // so much of a pixel of the photo has to be a thing for the thing to be met there
 const STEPS = 110, LEVELS = 6; // of the search along a line of sight, and of the squares it goes by: 1, 2, 4 … 32 pixels wide
 /** How far the patches in which the photo wears away move over with every metre up a wall. */
 const UPHILL = vec2(0.73, 0.41);
@@ -56,7 +57,7 @@ function squares(q: Float32Array, w: number, h: number): THREE.DataTexture {
     if (y) beside(q[(y - 1) * w + x]);
     if (y < h - 1) beside(q[(y + 1) * w + x]);
     hi[y * W + x] = a;
-    lo[y * W + x] = b * 0.985;
+    lo[y * W + x] = b * (1 - Math.min(0.015, Math.max(0.002, (2 * (a - b)) / v))); // leaves are thick enough to be met; a smooth post no thicker than it is, or its side is stairs
   }
   for (let l = 0, cw = W, ch = H, x0 = 0, y0 = 0; l < LEVELS; l++) {
     for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) { const o = ((y0 + y) * S + x0 + x) * 2; out[o] = half(hi[y * cw + x]); out[o + 1] = half(lo[y * cw + x]); }
@@ -306,15 +307,17 @@ export class PhotoLayer {
         const at = cell.add(vec2(step(0.5, level).mul(this.sheet.x), step(0.5, level).mul(this.sheet.y).mul(oneMinus(exp2(level.negate().add(1))))));
         const v = textureLoad(this.steps, ivec2(int(at.x), int(at.y)), int(0)).rg.toVar();
         const met = v.x.greaterThanEqual(min(k0, k1)).and(v.y.lessThanEqual(max(k0, k1))).toVar();
-        // round what stands lies a rim of its distance with nothing in it, for the cut to fall in: what is behind shows through that
+        // round what stands lies a rim of its distance with nothing in it, for the cut to fall in: what is behind shows through that, and through
+        // what is mostly empty too, or the soft edge of a rail hides the post behind it
+        const found = vec4(0).toVar();
         If(met.and(level.lessThan(0.5)), () => {
-          const mid = cell.add(0.5).div(this.fold.xy);
-          met.assign(max(texture(this.near, mid).level(0).g, texture(this.cut, mid).level(0).r).greaterThan(0.04));
+          const m = mix(s, next, clamp(v.x.add(v.y).mul(0.5).sub(k0).div(safe(k1.sub(k0))), 0, 1)).toVar(), w = a.add(run.mul(m)).toVar();
+          found.assign(vec4(w.xy, w.w.div(max(w.z, 1e-6)), 1));
+          met.assign(max(texture(this.near, cell.add(0.5).div(this.fold.xy)).level(0).g, texture(this.cut, w.xy).level(0).r).greaterThan(EMPTY));
         });
         If(met, () => {
           If(level.lessThan(0.5), () => {
-            const m = mix(s, next, clamp(v.x.add(v.y).mul(0.5).sub(k0).div(safe(k1.sub(k0))), 0, 1)).toVar(), w = a.add(run.mul(m)).toVar();
-            hit.assign(vec4(w.xy, w.w.div(max(w.z, 1e-6)), 1));
+            hit.assign(found);
             Break();
           });
           level.subAssign(1);
@@ -444,7 +447,7 @@ export class PhotoLayer {
         // what the frame has sawn through is whole only to somebody who stands where it was taken
         // (and what it has cut at the side, to nobody who has put the photo away: a window wider than the photo looks past that edge)
         const sawn = max(step(0.25, cut.g).mul(smoothstep(0.1, 0.28, this.moved.div(max(hit.z, 1)))), step(0.75, cut.g).mul(oneMinus(this.fade))).mul(this.sawing).mul(oneMinus(ours));
-        const share = hit.w.mul(max(ours, cut.r)).mul(oneMinus(sawn)).mul(turn).mul(first).mul(whole).mul(mix(max(max(stands, front), lawn), oneMinus(ours.mul(wall).mul(oneMinus(this.fronts))), away.mul(this.fade))).mul(mix(float(1), plenty, front)).mul(some).toVar();
+        const share = hit.w.mul(max(ours, smoothstep(EMPTY, 0.75, cut.r))).mul(oneMinus(sawn)).mul(turn).mul(first).mul(whole).mul(mix(max(max(stands, front), lawn), oneMinus(ours.mul(wall).mul(oneMinus(this.fronts))), away.mul(this.fade))).mul(mix(float(1), plenty, front)).mul(some).toVar();
         col.assign(mix(col, plainly(texture(this.picture, hit.xy).level(0).rgb).mul(this.dim), share));
         k.assign(max(k, share));
       });
