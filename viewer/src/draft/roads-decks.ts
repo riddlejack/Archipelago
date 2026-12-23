@@ -1,0 +1,156 @@
+// BRIDGES OF A DRAFT: a plain slab of concrete from bank to bank, with a parapet on both sides and legs where it is long. What kind of
+// bridge it really is nobody has told; photocopy/bridges.py knows of many more.
+import type { WorldDoc } from '../load';
+import type { Files } from './plot';
+import { within, type Plot } from './plot';
+import type { Field } from './roads-field';
+import { BIG, CARRIAGE, Files as Filed, Line, type Road, type Way } from './roads-net';
+
+/** Whether open water lies there. */
+export function wetness(plot: Plot, half: number): (x: number, z: number) => boolean {
+  const by = new Filed<Float64Array[]>(64);
+  for (const s of plot.map.water ?? []) if (s.kind === 3) {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < s.p[0].length; i += 2) { x0 = Math.min(x0, s.p[0][i]); x1 = Math.max(x1, s.p[0][i]); z0 = Math.min(z0, s.p[0][i + 1]); z1 = Math.max(z1, s.p[0][i + 1]); }
+    if (x1 > -half && x0 < half && z1 > -half && z0 < half) by.put(s.p, Math.max(x0, -half), Math.max(z0, -half), Math.min(x1, half), Math.min(z1, half));
+  }
+  return (x, z) => by.at(x, z).some((p) => within(p, x, z));
+}
+
+export interface Span { line: Line; /** how far it reaches to its left and to its right */ side: [number, number]; /** another deck lies right beside it there */ open: [boolean, boolean]; road: Road; deck: (s: number) => number; /** its way, if cars go over it */ way: Way | null; wet: boolean }
+
+/** Which pieces said to be up in the air really are: the others are put back on the ground (`up` false), so that they have one. */
+export function settle(roads: Road[], plot: Plot, wet: (x: number, z: number) => boolean): void {
+  // pieces that follow each other are one bridge
+  const ends = new Map<string, Road[]>(), key = (x: number, z: number) => `${Math.round(x * 2)},${Math.round(z * 2)}`, up = roads.filter((r) => r.up);
+  for (const r of up) for (const i of [0, r.p.length - 2]) { const k = key(r.p[i], r.p[i + 1]), l = ends.get(k); if (l) l.push(r); else ends.set(k, [r]); }
+  const seen = new Set<Road>();
+  for (const r of up) {
+    if (seen.has(r)) continue;
+    const lot = [r];
+    seen.add(r);
+    for (let i = 0; i < lot.length; i++) for (const k of [0, lot[i].p.length - 2]) for (const o of ends.get(key(lot[i].p[k], lot[i].p[k + 1])) ?? []) if (!seen.has(o)) { seen.add(o); lot.push(o); }
+    let gap = 0, water = false;
+    for (const q of lot) { const l = new Line(q.p), a = plot.ground(...l.at(0)), b = plot.ground(...l.at(l.length)); for (let s = 1; s < l.length; s += 2) { const p = l.at(s); gap = Math.max(gap, a + ((b - a) * s) / l.length - plot.ground(p[0], p[1])); water ||= wet(p[0], p[1]); } }
+    if (gap < 1.2 && !water) for (const q of lot) q.up = false;
+  }
+}
+
+/** Two one-way roads side by side on a bridge are no wider than leaves room for the other. */
+export function slim(roads: Road[]): void {
+  const up = roads.filter((r) => r.up && r.one && CARRIAGE.has(r.cls)), lines = new Map(up.map((r) => [r, new Line(r.p)]));
+  for (const r of up) {
+    const a = lines.get(r)!, m = a.at(a.length / 2), u = a.way(a.length / 2, 3);
+    for (const o of up) if (o !== r) { const b = lines.get(o)!, n = b.near(m[0], m[1]), v = b.way(n.s, 3); if (n.s > 1 && n.s < b.length - 1 && Math.abs(u[0] * v[0] + u[1] * v[1]) > 0.97 && n.d > 4 && n.d < (r.w + o.w) / 2 + 1) r.w = Math.min(r.w, +n.d.toFixed(2)); }
+  }
+}
+
+/** Heights of the decks: from bank to bank, with room below for what goes under. */
+export function spans(ways: Way[], walks: Road[], ground: Way[], plot: Plot, wet: (x: number, z: number) => boolean): Span[] {
+  const all: { line: Line; side: [number, number]; open: [boolean, boolean]; with: number; road: Road; way: Way | null; y: [number, number]; at: [string, string]; bump: number; wet: boolean }[] = [], key = (p: [number, number]) => `${Math.round(p[0])},${Math.round(p[1])}`;
+  for (const q of ways) all.push({ line: q.line, side: [q.half + (q.town ? 1.7 : 0.6), q.half + (q.town ? 1.7 : 0.6)], open: [false, false], with: -1, road: q.roads[0].r, way: q, y: [0, 0], at: ['', ''], bump: 0, wet: false });
+  for (const r of walks) { const line = new Line(r.p); all.push({ line, side: [Math.max(1, r.w / 2), Math.max(1, r.w / 2)], open: [false, false], with: -1, road: r, way: null, y: [0, 0], at: ['', ''], bump: 0, wet: false }); }
+  // what runs beside a road on the same bridge: its pavement, or the road the other way
+  all.forEach((a, i) => {
+    for (let j = 0; j < all.length && a.with < 0; j++) {
+      const b = all[j];
+      if (i === j || !b.way || b.with >= 0 || (a.way && j > i)) continue;
+      let t = 0, ok = true, n = 0;
+      for (const f of [0.1, 0.3, 0.5, 0.7, 0.9]) { const [x, z] = a.line.at(a.line.length * f), v = b.line.near(x, z); if (v.s < 0.5 || v.s > b.line.length - 0.5) { n++; continue; } if (v.d > b.way.half + (a.way ? a.way.half + 1.2 : 4)) ok = false; t += v.t / 5; }
+      if (!ok || n > 2) continue;
+      a.with = j;
+      const k = t > 0 ? 1 : 0;
+      if (!a.way) { b.side[k] = Math.max(b.side[k], Math.abs(t) * 5 / (5 - n) + a.side[0]); continue; }
+      const d = (Math.abs(t) * 5) / (5 - n), u = a.line.way(a.line.length / 2, 3), v = b.line.way(b.line.near(...a.line.at(a.line.length / 2)).s, 3), mine = u[0] * v[0] + u[1] * v[1] > 0 ? 1 - k : k;
+      b.side[k] = d - a.way.half; b.open[k] = true;
+      if (b.side[k] < b.way.half) b.side[k] = b.way.half;
+      a.side[mine] = a.way.half; a.open[mine] = true;
+    }
+  });
+  // an end that only other decks share hangs between them
+  const nodes = new Map<string, { y: number; fast: boolean; of: { b: string; l: number }[]; x: number; z: number }>();
+  for (const a of all) {
+    const p = [a.line.at(0), a.line.at(a.line.length)] as const;
+    a.at = [key(p[0]), key(p[1])];
+    p.forEach(([x, z], i) => { const w = a.line.way(i ? a.line.length : 0, 1), d = i ? 1 : -1, out = [2, 5, 9].map((e) => plot.ground(x + w[0] * e * d, z + w[1] * e * d)).sort((p, q) => p - q)[1], k = a.at[i], v = nodes.get(k) ?? { y: Math.max(plot.ground(x, z), Math.min(out, plot.ground(x, z) + 6)), fast: true, of: [], x, z }; v.of.push({ b: a.at[1 - i], l: Math.max(a.line.length, 1) }); nodes.set(k, v); });
+  }
+  const lands = new Set<string>();
+  for (const q of ground) for (const s of [0, q.line.length]) lands.add(key(q.line.at(s)));
+  for (const [k, v] of nodes) v.fast = v.of.length < 2 || lands.has(k) || (Math.max(Math.abs(v.x), Math.abs(v.z)) > 508 && !wet(v.x, v.z));
+  for (let i = 0; i < 60; i++) for (const v of nodes.values()) if (!v.fast) { let a = 0, b = 0; for (const o of v.of) { a += nodes.get(o.b)!.y / o.l; b += 1 / o.l; } v.y = a / b; }
+  const got: Span[] = all.map((a) => {
+    const L = a.line.length, y0 = nodes.get(a.at[0])!.y, y1 = nodes.get(a.at[1])!.y;
+    let bump = 0;
+    for (let s = 2; s < L - 2; s += 2) {
+      const [x, z] = a.line.at(s), u = s / L, g = plot.ground(x, z), w = wet(x, z), under = ground.some((q) => BIG.has(q.cls) && q.line.near(x, z).d < q.half);
+      a.wet ||= w;
+      if (!under && !w && (u < 0.12 || u > 0.88)) continue; // the bank itself
+      bump = Math.max(bump, (g + (under ? 5.2 : w ? 1.6 : 0.15) - (y0 + (y1 - y0) * u)) / (4 * u * (1 - u)));
+    }
+    bump = Math.min(Math.max(bump, 0.004 * L), Math.max(0.5, 0.025 * L)); // nobody drives over a hump
+    return { line: a.line, side: a.side, open: a.open, road: a.road, way: a.way, wet: a.wet, deck: (s) => { const u = Math.min(1, Math.max(0, s / L)); return y0 + (y1 - y0) * u + bump * 4 * u * (1 - u); } };
+  });
+  all.forEach((a, i) => { if (a.with >= 0) { const o = got[a.with], l = got[i].line; got[i].deck = (s) => o.deck(o.line.near(...l.at(s)).s) + (a.way ? 0 : 0.13); } });
+  // the ground is brought up to where a bridge begins
+  const { h, n, cell, half } = plot.lands[0];
+  got.forEach((b, i) => { if (all[i].with < 0 && b.way) for (const [s, d] of [[0, -1], [b.line.length, 1]]) {
+    const [x, z] = b.line.at(s), w = b.line.way(s, 1), y = b.deck(s), far = Math.max(...b.side) + 1;
+    for (let j = Math.max(0, Math.floor((z - 18 + half) / cell)); j <= Math.min(n - 1, Math.floor((z + 18 + half) / cell)); j++) for (let c = Math.max(0, Math.floor((x - 18 + half) / cell)); c <= Math.min(n - 1, Math.floor((x + 18 + half) / cell)); c++) {
+      const ox = (c + 0.5) * cell - half - x, oz = (j + 0.5) * cell - half - z, e = (ox * w[0] + oz * w[1]) * d, t = Math.abs(oz * w[0] - ox * w[1]);
+      if (e < -0.6 || e > 14 || t > far + 1.5) continue;
+      const k = Math.min(1, (far + 1.5 - t) / 1.5) * Math.min(1, (14 - e) / 6), o = j * n + c;
+      if (h[o] < y - 0.03) h[o] += (y - 0.03 - h[o]) * k;
+    }
+  } });
+  return got.filter((_, i) => all[i].way || all[i].with < 0 || ((got[i].side = [0, 0]), true));
+}
+
+/** Their bodies, and what world.json says of them. */
+export function decks(all: Span[], plot: Plot, field: Field): { doc: Pick<WorldDoc, 'decks' | 'bridges'>; files: Files } {
+  const P: number[] = [], N: number[] = [], C: number[] = [], W: number[] = [], T: number[][] = [], out: NonNullable<WorldDoc['decks']> = [], grey = [0.36, 0.35, 0.325].map((v) => Math.round(Math.sqrt(v) * 255));
+  const quad = (p: number[][], water: number): void => {
+    const [a, b, c, d] = p, u = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], v = [d[0] - b[0], d[1] - b[1], d[2] - b[2]], m = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(m[0], m[1], m[2]);
+    if (l < 1e-6) return;
+    const o = P.length / 3;
+    for (const q of p) { P.push(...q); N.push(...m.map((e) => Math.round((e / l) * 127))); C.push(...grey); W.push(water); }
+    T.push([o, o + 1, o + 2], [o, o + 2, o + 3]);
+  };
+  for (const b of all) {
+    if (!b.side[0]) continue; // the pavement of a road that has it
+    const L = b.line.length, n = Math.max(1, Math.ceil(L / 6)), S = [...Array.from({ length: n + 1 }, (_, i) => (L * i) / n), ...b.line.s.subarray(1, b.line.n - 1)].sort((p, q) => p - q).filter((v, i, l) => !i || v - l[i - 1] > 0.2), [hl, hr] = b.side, thick = b.way ? Math.min(1.5, Math.max(0.55, L / 26)) : 0.35, foot = -1e4, road = b.way?.half ?? 0, lip = b.way ? 0.13 : 0.01, rail = b.way ? 0.95 : 1.05, wide = b.way ? 0.22 : 0.08, mid = (hr - hl) / 2, half = (hl + hr) / 2;
+    // across it, from the left hand to the right: the outer face of one parapet and so on, and home along its underside; each a face from one corner to the next
+    const edge = (h: number, open: boolean): [number, number][] => (open ? [[h, -thick], [h, 0]] : [[h, -thick], [h, rail], [h - wide, rail], [h - wide, lip], ...(b.way && h - road > 0.7 ? [[road, lip], [road, 0]] as [number, number][] : [[h - wide, 0]] as [number, number][])]);
+    const ring: [number, number][] = [...edge(hl, b.open[0]).map(([t, y]): [number, number] => [-t, y]), ...edge(hr, b.open[1]).reverse(), [mid + half * 0.55, -thick - 0.25], [mid - half * 0.55, -thick - 0.25]];
+    const at = (s: number, [t, y]: [number, number]): number[] => { const p = b.line.at(s, t); return [p[0], b.deck(s) + y, p[1]]; };
+    for (let i = 0; i + 1 < S.length; i++) ring.forEach((a, j) => { const c = ring[(j + 1) % ring.length]; quad([at(S[i], a), at(S[i], c), at(S[i + 1], c), at(S[i + 1], a)], foot); });
+    for (const [s, turn] of [[0, 1], [L, -1]] as const) { const f = [[-hl, 0], [hr, 0], [hr, -thick], [-hl, -thick]].map((q) => at(s, q as [number, number])); quad(turn > 0 ? f : f.reverse(), foot); }
+    // legs, where nobody drives
+    const k = Math.floor(L / 27);
+    for (let i = 1; i <= k; i++) {
+      let s = (L * i) / (k + 1);
+      const free = (v: number): boolean => { const p = b.line.at(v); return field.read(p[0], p[1]) > 1.2; };
+      if (!free(s)) { const o = [3, -3, 6, -6, 9, -9].find((d) => s + d > 4 && s + d < L - 4 && free(s + d)); if (o === undefined) continue; s += o; }
+      const top = b.deck(s) - thick, [x, z] = b.line.at(s), low = Math.min(plot.ground(x, z), top) - 2.5;
+      if (top - low < 4) continue;
+      const w = half * 0.6, e = b.way ? 0.6 : 0.3, c = [[-e, -w], [e, -w], [e, w], [-e, w]].map(([d, t]) => { const q = b.line.at(s + d, mid + t); return q; }), water = b.wet && plot.sea > low ? plot.sea : foot;
+      for (let j = 0; j < 4; j++) { const p = c[j], q = c[(j + 1) % 4]; quad([[p[0], low, p[1]], [p[0], top, p[1]], [q[0], top, q[1]], [q[0], low, q[1]]], water); }
+    }
+    const p: number[] = [];
+    for (const s of S) { const [x, z] = b.line.at(s, mid); p.push(+x.toFixed(2), +b.deck(s).toFixed(2), +z.toFixed(2), +half.toFixed(2)); }
+    out.push({ p, road: b.way ? [+(-road - mid).toFixed(2), +(road - mid).toFixed(2)] : null, strips: b.way ? b.way.x.map(([a, z, use, d]) => [+(a - mid).toFixed(2), +(z - mid).toFixed(2), 0, use, d >= 0 ? 1 : 0, d <= 0 ? 1 : 0]) : [[+(-half + 0.15).toFixed(2), +(half - 0.15).toFixed(2), 0, 'foot', 1, 1]] });
+  }
+  if (!out.length) return { doc: {}, files: {} };
+  // drawn in squares of the plan
+  const by = new Map<string, number[][]>();
+  for (const t of T) { const k = `${Math.floor(P[t[0] * 3] / 480)},${Math.floor(P[t[0] * 3 + 2] / 480)}`, l = by.get(k); if (l) l.push(t); else by.set(k, [t]); }
+  const index: number[] = [], spans_: number[] = [], n = P.length / 3;
+  for (const l of by.values()) {
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], first = index.length;
+    for (const t of l) for (const v of t) { index.push(v); for (let c = 0; c < 3; c++) { lo[c] = Math.min(lo[c], P[v * 3 + c]); hi[c] = Math.max(hi[c], P[v * 3 + c]); } }
+    spans_.push(first, index.length - first, ...lo, ...hi);
+  }
+  return {
+    doc: { decks: out, bridges: { mesh: { vertices: n, position: 'br_position.gzb', normal: 'br_normal.gzb', stuff: 'br_stuff.gzb', colour: 'br_colour.gzb', size: 'br_size.gzb', water: 'br_water.gzb', index: 'br_index.gzb', spans: 'br_spans.gzb' }, tide: 0.4 } },
+    files: { 'br_position.gzb': new Float32Array(P), 'br_normal.gzb': new Int8Array(N), 'br_stuff.gzb': new Uint8Array(n).fill(2), 'br_colour.gzb': new Uint8Array(C), 'br_size.gzb': new Uint8Array(n), 'br_water.gzb': new Float32Array(W), 'br_index.gzb': new Uint32Array(index), 'br_spans.gzb': new Float32Array(spans_) },
+  };
+}

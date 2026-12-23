@@ -184,6 +184,9 @@ export function buildBlocksOnce(): void {
 }
 let once = false;
 
+/** What detail materials draw, as a share of a pixel: in a picture of many frames to keep, and in the running one, which holds fewer. */
+const CRISP = { kept: 0.5, live: 0.7 };
+
 /** The Halton sequence's nth term in a base, 0..1. */
 const halton = (n: number, base: number): number => {
   let f = 1;
@@ -250,6 +253,8 @@ export function markMoving(material: Material): (() => void) | null {
   const m = material as Marked;
   if (m.transparent) {
     if (m.blending !== NormalBlending && m.blending !== CustomBlending) return null;
+    // light in the air (casters.ts `adds`) hides nothing: its whole square would else count as see-through, and shade be left out of it
+    if (m.userData.adds) return null;
     const was = { blending: m.blending, blendSrc: m.blendSrc, blendDst: m.blendDst, blendEquation: m.blendEquation, blendSrcAlpha: m.blendSrcAlpha, blendDstAlpha: m.blendDstAlpha, blendEquationAlpha: m.blendEquationAlpha };
     if (m.blending === NormalBlending) {
       m.blendSrc = m.premultipliedAlpha ? OneFactor : SrcAlphaFactor;
@@ -565,7 +570,9 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
     const [jx, jy] = pattern[step];
     uJitter.value.set(averaged ? 0 : jx, averaged ? 0 : jy);
     uPhase.value = (uPhase.value + 0.61803398875) % 1;
-    const share = Math.min(1, height / Math.max(1, size.y));
+    // Shown is the mean of frames drawn a part of a pixel aside, and that mean is what keeps detail finer than a pixel from sparkling. A picture softened for
+    // one frame alone would be softened twice: the finest grain of rock came out with a third of its contrast in photographs
+    const share = Math.min(1, height / Math.max(1, size.y)) * ((window as any).SH ?? (averaged ? CRISP.kept : CRISP.live));
     uShare.value = share;
     uBias.value = Math.log2(share);
     // three turns a camera's projection to the renderer's kind of depth in its first render: before that there is nothing yet to move

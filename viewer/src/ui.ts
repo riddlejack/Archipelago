@@ -127,7 +127,7 @@ export class Ui {
     tool('sound', 'Sound (M)', (b) => on.sound(flip(b))).setAttribute('aria-pressed', 'false');
     tool('shutter', 'Long exposure (L)', () => on.shutter());
     tool('still', 'Save a picture', () => on.still());
-    if (typeof MediaRecorder !== 'undefined') tool('film', 'Film a short clip', () => on.film());
+    if (typeof MediaRecorder !== 'undefined') tool('film', 'Film a short clip, or the ride (J)', () => on.film());
     tool('link', 'Copy a link to this exact view', () => on.link());
     this.dock.append(this.strip, day, tools);
     this.sheet = this.receipt();

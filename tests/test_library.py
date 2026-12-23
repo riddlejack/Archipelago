@@ -3,6 +3,9 @@
 import gzip
 import json
 import struct
+import subprocess
+import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -10,6 +13,7 @@ import pytest
 from photocopy import flora, library, trees
 
 ALL = library.assets()
+ROOT = Path(__file__).parent.parent
 
 
 def test_every_entry_is_whole_and_small():
@@ -178,3 +182,10 @@ def test_no_trunk_stands_in_the_crown_of_a_tree_as_tall():
     assert left.mean() > .6
     assert np.array_equal(out[5], T[5]) and np.array_equal(out[:, 2], T[:, 2])
     assert np.hypot(*(out[:, :2] - T[:, :2]).T).max() < 1.7
+
+
+@pytest.mark.parametrize("recipe", ["stone", "masonry", "loose", "growth"])
+def test_every_recipe_still_loads(recipe):
+    # they borrow from each other, and nothing else here runs them
+    done = subprocess.run([sys.executable, "-c", f"import {recipe}"], cwd=ROOT / "library" / "make", capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr

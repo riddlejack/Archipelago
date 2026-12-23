@@ -100,6 +100,88 @@ class Slab:
 
     # ------------------------------------------------------------------------------------------------------- weathering
 
+    def cuts(self, each, sets, ratio=.5, wave=.03, small=.02, least=.35):
+        """The face cut again and again along the directions `sets` (degrees over the level), each new crack ending at an older one, till pieces are
+        about `each` metres. Gives a number for each piece, how far the nearest crack is, and how old that is (0 the oldest, near 1 the youngest)."""
+        x, y = self.warp(self.size / 2, wave, small, .9)
+        x, y = x + .022 * self.size * self.ring(self.y, self.size, self.size / 3), y + .022 * self.size * self.ring(self.x, self.size, self.size / 3)  # so that the square's own edge is no straight line
+        X, Y = (x % self.size).ravel(), (y % self.size).ravel()
+        who = np.zeros(self.n**2, np.int32)
+        near = np.minimum(np.minimum(X, self.size - X), np.minimum(Y, self.size - Y)).astype(F)
+        age = np.full(self.n**2, .6, F)
+        count, todo = [1], [(np.arange(self.n**2), 0)]
+        while todo:
+            at, depth = todo.pop()
+            area = len(at) * self.px**2
+            if area < each**2 * self.rng.uniform(least, 2.2) or len(at) < 64:
+                continue
+            px, py = X[at], Y[at]
+            # across its longer way, as stone does
+            best = None
+            for a in self.rng.permutation(sets)[:3]:
+                r = math.radians(a + self.rng.normal(0, 7))
+                d = -math.sin(r) * px + math.cos(r) * py
+                w = np.ptp(d)
+                if best is None or w > best[0]:
+                    best = w, d, r
+            w, d, r = best
+            t = math.cos(r) * px + math.sin(r) * py
+            c = np.quantile(d[:: max(1, len(d) // 4000)], self.rng.uniform(.5 - ratio / 2, .5 + ratio / 2))
+            d = d - c + wave * .6 * self.ring(t, self.size / 3, small, 1.0) * min(1, w / each)
+            old = min(1, depth / 8)
+            s = np.abs(d)
+            m = s < near[at]
+            near[at] = np.where(m, s, near[at])
+            age[at] = np.where(m, old, age[at])
+            up = d > 0
+            who[at[up]] = count[0]
+            count[0] += 1
+            todo += [(at[up], depth + 1), (at[~up], depth + 1)]
+        q = (self.n, self.n)
+        return who.reshape(q), near.reshape(q), age.reshape(q)
+
+    def discs(self, each, radius, share=1.0, spread=.6, ragged=.25, where=None):
+        """Lichen: patches that grow outward from a point and stop where they meet. Gives how far in (0 outside, 1 the middle) and which."""
+        p = self.seeds(each)
+        r = (radius * np.exp(self.rng.normal(0, spread, len(p))) * (self.rng.random(len(p)) < share)).astype(F)
+        if where is not None:
+            j = (((self.size - p[:, 1]) / self.px).astype(int) % self.n, (p[:, 0] / self.px).astype(int) % self.n)
+            r *= where[j]
+        d, i = self.near(p, 4)
+        frill = 1 + ragged * self.noise(radius * .8, radius * .12, 1.0)
+        best, who = np.zeros((self.n, self.n), F), np.zeros((self.n, self.n), np.int32)
+        for k in range(4):
+            R = r[i[..., k]]
+            t = 1 - d[..., k] * frill / np.maximum(R, 1e-9)
+            m = t > best
+            best, who = np.where(m, t, best), np.where(m, i[..., k], who)
+        return best, who
+
+    def pits(self, each, radius, spread=.5, deep=.6, share=1.0, flat=1.0, lip=0.0, where=None):
+        """Round holes about `radius` metres wide, a share of one every `each` metres. Metres (0 or less), and how far in one is."""
+        p = self.seeds(each)
+        r = (radius * np.exp(self.rng.normal(0, spread, len(p))) * (self.rng.random(len(p)) < share)).astype(F)
+        if where is not None:
+            j = (((self.size - p[:, 1]) / self.px).astype(int) % self.n, (p[:, 0] / self.px).astype(int) % self.n)
+            r *= where[j]
+        x, y = self.warp(radius * 4, radius * .22, radius * .3)
+        h, hole = np.zeros_like(x), np.zeros_like(x)
+        d, i = self.near(p, 3, (x, y), flat)
+        for k in range(3):
+            R = np.maximum(r[i[..., k]], 1e-9)
+            t = np.clip(1 - d[..., k] / R, 0, 1)
+            h = np.minimum(h, -deep * R * np.sqrt(t * (2 - t)))
+            hole = np.maximum(hole, step(0, .35, t))
+        return h, hole
+
+    def scabs(self, big, small, share, deep, edge=.002, rough=1.15, along=1.0, turn=0.0, field=None):
+        """Where the skin has come off: a `share` of the face lies `deep` metres lower behind a ragged edge. Gives metres (0 or less) and where."""
+        q = self.noise(big, small, rough, along, turn) if field is None else field
+        cut = float(np.quantile(q[::4, ::4], share))
+        slope = max(float(np.abs(np.gradient(q, self.px)[0]).mean()), 1e-6)
+        off = 1 - step(cut - edge * slope, cut + edge * slope, q)
+        return -deep * off, off
+
     def hollow(self, h, metres):
         """How far below its surroundings a point lies, in shares of `metres`: over 0 in hollows, under 0 on edges."""
         return (self.blur(h, metres) - h) / metres

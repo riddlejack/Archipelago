@@ -1110,3 +1110,8 @@ montbretia | Crocosmia x crocosmiiflora | lily | #d96a1c | .4-.8 | 1 | G.05 S.05
 Kerguelen buttercup | Ranunculus biternatus | clover | #dcc63a | .03-.08 | 1 | G.12 V.04 | subantarctic! | m=4-7 size=.012
 sea cabbage | Senecio candidans | disc | #dfb62c/#a4aea0 | .3-.8 | 1 | A.05 G.02 R.02 | patagonia:.4 valdivia:.2 | sea lat=-56..-45 m=5-8 size=.03
 """
+
+# never sown of itself: weeds and garden plants that a photo shows and somebody sets by hand (touches.py). No flora, no density
+BY_HAND = """
+musk thistle | Carduus nutans | thistle | #9a3f8e/#66735a | .6-1.5 | 1 | | | m=6-9 size=.055
+"""
