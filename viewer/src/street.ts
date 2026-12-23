@@ -11,7 +11,7 @@ import { Decks } from './decks';
 import { cycleOf } from './person-gait';
 import { smooth } from './doings-cast';
 import { Rows } from './scooters';
-import { Riders } from './riders';
+import { Riders, type Placed } from './riders';
 import { fullness, parking, type Pick } from './parking';
 import { FOUR, colourOf } from './vehicle-choice';
 import { PLAIN, TWO, drawn, kindOf } from './vehicles';
@@ -45,7 +45,7 @@ const ALL = 45;
 const HALF = DT / 2;
 
 /** What somebody who rides through the place sits on, and where it is: the car's own fields say how it goes (traffic.ts). */
-export interface Mount { car: Car; at: CarAt }
+export interface Mount { car: Car; at: CarAt; placed?: Placed }
 
 /** Somebody who may have to make way: whether they can, and how far they are about to. */
 interface Aside { o: PersonAt; free: boolean; up: boolean; x: number; z: number; mx: number; mz: number }
@@ -246,6 +246,9 @@ export class Street {
     return { car, at: { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, kind: kind as CarKind, colour: 0, seed: 7919, lights: 1, brake: 0, speed: 0 } };
   }
 
+  /** Something that goes along on the visitor's own bicycle. */
+  saddled(o: THREE.Object3D): void { this.mounts?.group.add(o); }
+
   /** How far p is over the ground, or over or beside the deck of a bridge, which the ground knows nothing of. */
   over(p: THREE.Vector3): number {
     const g = Math.max(0, p.y - this.terrain.height(p.x, p.z));
@@ -398,7 +401,7 @@ export class Street {
       this.settle(o, aloft(c), c.y);
       this.mounts!.put(c, a, o, time, this.shownPeople);
     }, (): CarAt => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, kind: 'sedan', colour: 0, seed: 0, lights: 1, brake: 0, speed: 0 }));
-    if (this.rider) this.mounts.put(this.rider.car, 1, this.rider.at, time, this.shownPeople);
+    if (this.rider) this.mounts.put(this.rider.car, 1, this.rider.at, time, this.shownPeople, this.rider.placed);
     this.mounts.end();
   }
   /** Where one is `a` of the way through a step. */

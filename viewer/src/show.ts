@@ -41,6 +41,7 @@ export class Show {
     this.marks = new Marks(doc, app.terrain, url, document.body);
     this.sound = new Sound(app);
     this.ride = new Ride(app, this.rig);
+    this.ride.hour = () => this.localHour();
     this.rig.driver = (dt, y, p) => { this.ride.glance(y, p); this.ride.update(dt); };
     this.rig.claim = (_x, _y, e) => this.ride.press(e);
     this.ride.onBump = () => this.sound.step('stone');

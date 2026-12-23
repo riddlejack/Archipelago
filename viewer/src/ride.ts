@@ -8,6 +8,7 @@ import { hash, nearestOn, along, lampsAt, type At, type Lane, type Path, type Tu
 import type { CarAt } from './cars';
 import { SIZE } from './vehicles';
 import type { Mount } from './street';
+import { Cockpit } from './cockpit';
 
 const G = 9.81, D = Math.PI / 180, STEP = 1 / 120;
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
@@ -56,6 +57,9 @@ export class Ride {
   private readonly back = new THREE.Vector3();
   private left = 0;
   private mount: Mount | null = null;
+  private cockpit: Cockpit | null = null;
+  /** the hour on the phone, as the page tells it */
+  hour: () => number = () => 12;
   private trunks: Map<number, number[]> | null = null;
   private readonly finger = { id: -1, x0: 0, y0: 0, x: 0, y: 0 };
   private bumped = 0;
@@ -68,6 +72,7 @@ export class Ride {
     const { street, terrain } = this.app, p = this.rig.mode === 'air' ? this.rig.focus : this.rig.pos;
     this.kind = kind;
     this.mount = await street.mount(kind).catch(() => null);
+    this.fit();
     this.x = p.x; this.z = p.z; this.yaw = Math.PI - this.rig.yaw * D;
     this.way = null;
     const l = this.nearestLane(p.x, p.z, 120, this.yaw);
@@ -87,8 +92,18 @@ export class Ride {
     return true;
   }
 
+  /** A phone on the bars, where there are bars for one. */
+  private fit(): void {
+    this.cockpit?.hide();
+    if (!this.mount || (this.kind !== 'bicycle' && this.kind !== 'ebike')) return;
+    this.cockpit ??= new Cockpit(this.app);
+    this.app.street.saddled(this.cockpit.mesh);
+    this.mount.placed = this.cockpit.placed;
+  }
+
   stop(): void {
     this.on = false;
+    this.cockpit?.hide();
     this.app.street.rider = null;
     this.app.saddle = 0;
     this.finger.id = -1;
@@ -109,6 +124,7 @@ export class Ride {
   async resume(s: Ride['state']): Promise<void> {
     this.kind = s.kind;
     this.mount = await this.app.street.mount(s.kind).catch(() => null);
+    this.fit();
     Object.assign(this, { x: s.x, z: s.z, yaw: s.yaw, v: s.v, led: s.led, own: s.own, lean: s.lean, came: s.came });
     const l = s.aside === null ? null : this.nearestLane(s.x, s.z, 16, s.yaw), a = l && this.at(l.lane, l.s, s.aside!);
     if (a) { this.x = a.x; this.z = a.z; this.yaw += turnOf(Math.atan2(a.dx, a.dz) - s.yaw) * 0.5; }
@@ -288,6 +304,7 @@ export class Ride {
     let best = 12;
     if (near) near.near(this.x, this.z, 12, (q) => { const d = Math.hypot(q.x - this.x, q.z - this.z); if (d < best && q.road.name) { best = d; this.street = q.road.name; } });
     if (best >= 12) this.street = null;
+    if (this.mount?.placed) this.cockpit?.tell({ x: this.x, z: this.z, yaw: this.yaw, v: this.v, street: this.street, miles: /^(US|GB|LR|MM)$/i.test(this.app.doc.place.cc ?? ''), hour: this.hour() }, this.app.clock);
   }
 
   private eye(dt: number): void {
