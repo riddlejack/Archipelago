@@ -116,7 +116,15 @@ export async function roads(plot: Plot): Promise<Roads> {
   if (plot.living === 'city') { // (a pavement runs level to the edge of a quay)
     const high = new Filed<number>(8);
     for (let o = 0; o < K.p.length; o += POINT) if (K.p[o + 10] > 0.05) high.put(o, K.p[o] + K.p[o + 2] * K.p[o + 4], K.p[o + 1] + K.p[o + 3] * K.p[o + 4]);
-    for (const w of plot.shore?.walls ?? []) w.up = w.p.map(([x, z], i) => { let d = 6, h = 0; for (const o of high.near(x + w.n[i][0], z + w.n[i][1], 6)) { const e = Math.hypot(K.p[o] + K.p[o + 2] * K.p[o + 4] - x, K.p[o + 1] + K.p[o + 3] * K.p[o + 4] - z); if (e < d) { d = e; h = K.p[o + 10]; } } return h; });
+    for (const w of plot.shore?.walls ?? []) {
+      w.up = []; w.to = [];
+      w.p.forEach(([x, z], i) => {
+        const [u, v] = w.n[i];
+        let d = 6, h = 0, to = 0;
+        for (const o of high.near(x + u, z + v, 6)) { const a = K.p[o] + K.p[o + 2] * K.p[o + 4] - x, b = K.p[o + 1] + K.p[o + 3] * K.p[o + 4] - z, e = Math.hypot(a, b); if (e < d) { d = e; h = K.p[o + 10]; to = a * u + b * v; } }
+        w.up!.push(h); w.to!.push(to > 0.2 && to < 4 ? to : 0);
+      });
+    }
   }
   const bridges = decks(over, plot, field, (draw) => { climbs = stairs(all, plot, houses, draw, HALF); walls = hold(held, cc, draw); });
   Object.assign(files, bridges.files); Object.assign(doc, bridges.doc);

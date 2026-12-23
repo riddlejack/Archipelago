@@ -141,6 +141,13 @@ export function quays(plot: Plot, draw: Quad, bridged: (x: number, z: number) =>
       look = [0, 1, 0];
       quad([at(i, -0.43, a + 0.03), at(i, back, a + 0.03), at(j, back, b + 0.03), at(j, -0.43, b + 0.03)], foot, STONE, cap, 0);
       if (fence) { look = [w.n[i][0], 0, w.n[i][1]]; quad([at(i, back, a + 0.03), at(i, back, top[i] - 0.3), at(j, back, top[j] - 0.3), at(j, back, b + 0.03)], foot, stuff, face, course); look = [0, 1, 0]; }
+      // where a pavement comes near, the stones run on to it, level
+      const far = [w.to?.[i] ?? 0, w.to?.[j] ?? 0];
+      if (far[0] && far[1] && lift[i] > 0.05 && lift[j] > 0.05) {
+        const e = [i, j].map((k, q) => { const t = Math.max(back + 0.02, far[q] + 0.12), g = at(k, t, 0); return at(k, t, plot.ground(g[0], g[2]) + lift[k] - 0.012); });
+        quad([at(i, back, top[i] + lift[i] + 0.03), e[0], e[1], at(j, back, top[j] + lift[j] + 0.03)], foot, STONE, cap, 0);
+        continue;
+      }
       const in_ = [at(i, 1.35, 0), at(j, 1.35, 0)];
       quad([at(i, back, top[i] + lift[i] + 0.03), at(i, 1.35, Math.min(top[i], plot.ground(in_[0][0], in_[0][2])) - 0.05), at(j, 1.35, Math.min(top[j], plot.ground(in_[1][0], in_[1][2])) - 0.05), at(j, back, top[j] + lift[j] + 0.03)], foot, CONCRETE, cap, 0);
     }
