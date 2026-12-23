@@ -226,7 +226,7 @@ def air(light, image):
 
 # ------------------------------------------------------------------------------------------------ what things are made of
 
-def leaves(t, bsdf):
+def leaves(t, bsdf, lit=1.5):
     """Light comes through leaves, and their two sides are one."""
     N = t.nodes.new
     geo, turn = N("ShaderNodeNewGeometry"), N("ShaderNodeVectorMath")
@@ -243,7 +243,7 @@ def leaves(t, bsdf):
         its = bsdf.inputs["Base Color"].links[0].from_socket
         t.links.new(its, bright.inputs["Color"])
         more = N("ShaderNodeHueSaturation")  # light that goes from leaf to leaf, which a handful of cards does not do
-        more.inputs["Value"].default_value = 1.5
+        more.inputs["Value"].default_value = lit
         t.links.new(its, more.inputs["Color"])
         link(t, more, 0, bsdf, "Base Color")
     link(t, bright, 0, through, "Color")
@@ -264,7 +264,7 @@ def leaves(t, bsdf):
     link(t, add, 0, cut, 2)
     # a crown here is a few hundred cards and not a hundred thousand leaves, and a card would shade the next far too hard
     ray, thin, some = N("ShaderNodeLightPath"), N("ShaderNodeBsdfTransparent"), N("ShaderNodeMixShader")
-    link(t, sums(t, "MULTIPLY", (ray, "Is Shadow Ray"), 0.6), 0, some, 0)
+    link(t, sums(t, "MULTIPLY", (ray, "Is Shadow Ray"), 0.8), 0, some, 0)
     link(t, cut, 0, some, 1)
     link(t, thin, 0, some, 2)
     return some
@@ -370,7 +370,7 @@ def materials(light, veil, doc=None, data=None):
             if light and (bsdf.inputs["Emission Color"].links or max(bsdf.inputs["Emission Color"].default_value[:3]) > 0):
                 bsdf.inputs["Emission Strength"].default_value /= light["exposure"][1]  # lamps are as bright in the picture as in the viewer
             if m.name.startswith(("Leaves", "Trees far off")):
-                end = leaves(t, bsdf).outputs[0]
+                end = leaves(t, bsdf, 1.5 if "brush" in m.name else 1.8).outputs[0]
             if m.name.startswith("Water"):
                 water(t, bsdf)
             if m.name in near:
@@ -446,7 +446,8 @@ def film(first, seconds: float):
     return o
 
 
-def render(how, first, flight):
+def settle(how):
+    """How it is drawn, for the pictures asked for here and for whoever presses F12 later."""
     scene, r = bpy.context.scene, bpy.context.scene.render
     eevee = how.get("engine", "cycles").lower() == "eevee"
     if eevee:
@@ -460,11 +461,15 @@ def render(how, first, flight):
     else:
         r.engine = "CYCLES"
         scene.cycles.samples, scene.cycles.use_denoising = int(how.get("samples", 64)), True
-        scene.cycles.max_bounces, scene.cycles.transparent_max_bounces = 6, 24
+        scene.cycles.max_bounces, scene.cycles.transparent_max_bounces = 6, 64  # a wood is many leaves deep
         r.use_persistent_data = True  # the place stands still, so a film need not load it for every frame
     if "size" in how:
         w = int(how["size"])
         r.resolution_y, r.resolution_x = round(r.resolution_y * w / r.resolution_x / 2) * 2, w // 2 * 2
+
+
+def render(how, first, flight):
+    scene, r = bpy.context.scene, bpy.context.scene.render
     if "still" in how:
         scene.camera = first
         r.image_settings.file_format = "PNG" if how["still"].lower().endswith(".png") else "JPEG"
@@ -540,6 +545,7 @@ def main():
                 v.shading.use_compositor = "ALWAYS"
                 v.shading.use_scene_lights = v.shading.use_scene_world = True
     print(f"{path.name}: {len(cams)} camera(s) and one for a film; press numpad 0 to look through the photo's own")
+    settle(how)
     if "save" in how:
         bpy.ops.wm.save_as_mainfile(filepath=str(Path(how["save"]).resolve()), compress=True)
     render(how, first, flight)
