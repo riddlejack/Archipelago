@@ -13,6 +13,7 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | --- | --- |
 | `__main__.py` | the commands: `make`, `add`, `album`, `plate`, `landmarks`, `folk`, `view`, `export` |
 | `store.py` | keeps the built world (`build.pkl`) so more photos can be solved against it |
+| `squeeze.py` | packs a world's numbers for the way to whoever looks: each file is turned the way that makes it smallest (columns apart, differences, heights told from their neighbours), then gzipped, and says in its head which way. The same bytes come out in the viewer (`squeeze-sums.ts`, in a worker). Places and lengths are rounded to a millimetre first, far trees to a quarter of a pixel. Times Square: 60 to 47 MB. A new list goes through `Writer.bin` with one row to a line of the array, so that its columns are found |
 | `geo.py`, `raster.py` | the world's frame, the sun and moon; square rasters |
 | `sources/` | one module per open data source, each with its credit line; `net.Unavailable` means "fall back" |
 | `build.py` | `gather` downloads, `build` makes ground, water, classes, buildings and trees; every part leaves a `note` for the receipt |

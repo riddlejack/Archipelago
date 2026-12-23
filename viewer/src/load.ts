@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu';
 import { aside } from './aside';
 import { heights } from './ground-sums';
+import { wayOf } from './squeeze-sums';
 
 export interface Ring {
   half: number; cx: number; cz: number; cell: number;
@@ -187,7 +188,9 @@ export class Source {
   }
 
   async bin(name: string): Promise<ArrayBuffer> {
-    return new Response((await this.take(name)).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    const file = await this.take(name), way = wayOf(new Uint8Array(await file.slice(0, 22).arrayBuffer()));
+    const raw = await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    return way ? aside('unturn', { raw, way }, [raw]) : raw;
   }
 
   async bitmap(name: string): Promise<ImageBitmap> {
