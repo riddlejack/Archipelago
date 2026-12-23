@@ -48,17 +48,42 @@ def worth(p: dict, parts) -> bool:
     return max([number(p.get("height")) or number(p.get("num_floors")) * 3.4, *(number(q.get("height")) for q, _ in parts)]) >= TALL
 
 
-def _pontoon(w, p: dict, poly) -> float | None:
-    """A nameless building that has water nearly all round it is a landing stage, and one the map calls a houseboat is that. The height of its water, or None."""
-    wet, boat = (w.data.get("wet") or {}).get(0), p.get("class") == "houseboat"
-    if wet is None or not 20 < poly.area < 4000 or not boat and (p.get("num_floors") or p.get("class") not in (None, "pier", "ferry_terminal", "transportation") or p.get("name") or (p.get("names") or {}).get("primary") or poly.area < 50):
-        return None
+def _wet_round(w, poly) -> float:
+    """What share of the line nine metres off a building lies in water."""
+    wet = (w.data.get("wet") or {}).get(0)
+    if wet is None:
+        return 0.0
     r = poly.buffer(9).exterior
     x, z = np.array([r.interpolate(k / 32, normalized=True).coords[0] for k in range(32)]).T
     g = w.grids[0]
     i, j = (np.rint(q).astype(int) for q in g.rc(x, z))
     ok = (i >= 0) & (i < g.n) & (j >= 0) & (j < g.n)
-    if not ok.all() or np.asarray(wet)[i, j].mean() < .7:
+    return float(np.asarray(wet)[i, j].mean()) if ok.all() else 0.0
+
+
+def _stages(w, found) -> dict[int, float]:
+    """Which buildings are landing stages, by place in the list, and how high the water stands there: what floats by itself, and the halls and gangways that reach from it to the quay."""
+    got = {i: at for i, (p, poly, near) in enumerate(found) if near and not ships.afloat(p, poly) and (at := _pontoon(w, p, poly)) is not None}
+    fresh = [i for i in got if found[i][0].get("class") != "houseboat"]
+    if not fresh:
+        return got
+    tree = shapely.STRtree([poly for _, poly, _ in found])
+    while fresh:
+        i = fresh.pop()
+        for k in map(int, tree.query(found[i][1], predicate="dwithin", distance=2.5)):
+            p, poly, near = found[k]
+            if near and k not in got and poly.area < 420 and p.get("subtype") != "residential" and p.get("class") not in ("apartments", "house", "detached", "terrace") and (p.get("num_floors") or 1) < 3 and _wet_round(w, poly) > .2:
+                got[k] = got[i]
+                fresh.append(k)
+    return got
+
+
+def _pontoon(w, p: dict, poly) -> float | None:
+    """A nameless building that has water nearly all round it is a landing stage, and one the map calls a houseboat is that. The height of its water, or None."""
+    wet, boat = (w.data.get("wet") or {}).get(0), p.get("class") == "houseboat"
+    if wet is None or not 20 < poly.area < 4000 or not boat and (p.get("num_floors") or p.get("class") not in (None, "pier", "ferry_terminal", "transportation") or p.get("name") or (p.get("names") or {}).get("primary") or poly.area < 50):
+        return None
+    if _wet_round(w, poly) < .7:
         return None
     return ships.water_at(w, poly)
 
@@ -114,7 +139,7 @@ def _down(p: dict, g, whole) -> np.ndarray:
 
 def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[tuple[dict, object, bool]], dict]:
     """`found` with its tall buildings taken apart; landmarks that have a builder of their own (`marks`, by place in the list) stay whole. The list, and the marks by their places in it."""
-    out, sheer, n, kept = [], [], 0, {}
+    out, sheer, n, kept, stages = [], [], 0, {}, _stages(w, found)
     for i, (p, poly, near) in enumerate(found):
         sub = p.get("parts")
         if ships.afloat(p, poly):
@@ -123,7 +148,7 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
             sheer.append(dict(is_="ship", p=p, g=poly, parts=[(_told(q, 0), g) for q, g in sub or [] if g.geom_type == "Polygon" and _told(q, 0).get("height")], at=at, colour=colour))
             out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": at, "whole": 3.0, "height": 2.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, ships.core(p, poly), near))
             continue
-        if near and (at := _pontoon(w, p, poly)) is not None:
+        if (at := stages.get(i)) is not None:
             sheer.append(dict(is_="pontoon", g=poly, at=at, boat=p.get("class") == "houseboat", seed=sum(map(ord, p["id"]))))
             out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": at, "whole": 3.0, "height": 1.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, poly.buffer(-1.6), near))
             continue
