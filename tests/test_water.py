@@ -229,3 +229,12 @@ def test_a_river_runs_on_to_the_edge_of_its_ring():
     assert (lab[85:115] > 0).all()
     hole[90:93, 50:53] = False  # and a gap is still closed
     assert closed(hole, 2)[80:120].all() and not closed(hole, 2)[:80].any()
+
+
+def test_a_harbour_wall_keeps_the_swell_out():
+    wet = np.ones((200, 200), bool)
+    wet[:40] = False  # land to the north, and a swell from the south
+    wet[80:84, 40:120] = False  # a wall lying before it
+    m, e = water._let_in(wet, 2, np.radians(0))
+    assert m.shape == (100, 100) and e[70, 50] > .95  # out at sea
+    assert e[30, 40] < .45 < e[25, 90]  # behind the wall, and past its end

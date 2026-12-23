@@ -478,9 +478,9 @@ export class Water {
         // the skin lies on the sand all the way up, or its triangles would show where it ends; a pixel with nothing on it shows the sand
         const lift = select(g.lessThan(-0.02), wash, g.add(film).add(0.01)).add(select(g.greaterThan(-0.02), dist.mul(0.0011), 0));
         const rush = oneMinus(smoothstep(0.35, 0.62, q)), edge = oneMinus(smoothstep(0.02, 0.13, thick)).mul(smoothstep(0.0, 0.012, thick));
-        const lace = edge.mul(rush.mul(0.55).add(0.3)).add(rush.mul(0.22)).add(oneMinus(q).mul(0.3)).mul(smoothstep(0.0, 0.1, Z));
+        const lace = edge.mul(rush.mul(0.55).add(0.3)).add(rush.mul(0.22)).add(oneMinus(q).mul(0.3)).mul(smoothstep(0.05, 0.28, Z)); // (in shelter the water only laps, and leaves no white)
         // on rock it does not run up; it breaks over the edge
-        const splash = oneMinus(m.w).mul(exp(m.y.max(0).mul(-0.6))).mul(1.25).mul(exp(f.mul(-5)).add(0.22)).mul(smoothstep(0.1, 0.5, Z.mul(2.6))).mul(fine.mul(2).add(0.9)).mul(oneMinus(smoothstep(0.1, 0.8, g)));
+        const splash = oneMinus(m.w).mul(exp(m.y.max(0).mul(-0.6))).mul(1.25).mul(exp(f.mul(-5)).add(0.22)).mul(smoothstep(0.3, 1.1, Z.mul(2.6))).mul(fine.mul(2).add(0.9)).mul(oneMinus(smoothstep(0.1, 0.8, g)));
         out.assign(vec4(select(g.greaterThan(-0.05), film, 1), max(lace.mul(m.w).mul(smoothstep(-0.5, -0.1, g)), splash), lift, wet));
       });
       return out;
@@ -730,7 +730,8 @@ out.assign(vec3(e.at, 1));
       const bent = screenUV.add(nView.mul(vec2(1, -1)).mul(clamp(straight, 0, 2.5)).mul(0.22).div(max(zW, 1).mul(0.6).add(0.6))).clamp(0.001, 0.999).toVar();
       // ripples too fine to draw each bend it their own way: the deeper a stone lies the more its outline is shaken, and at the waterline it is whole
       const jog = vec2(fract(interleavedGradientNoise(screenCoordinate.xy.add(17)).add(this.phase)), fract(interleavedGradientNoise(screenCoordinate.yx.add(5)).add(this.phase.mul(1.7)))).sub(0.5).mul(sqrt(rough.add(0.002))).mul(1.9);
-      bent.assign(bent.add(jog.mul(clamp(straight, 0, 2.5)).mul(0.22).div(max(zW, 1).mul(0.6).add(0.6))).clamp(0.001, 0.999));
+      // (and what lies deeper still, a boat's shadow too, is blurred away)
+      bent.assign(bent.add(jog.mul(clamp(straight, 0, 2.5).add(clamp(straight.sub(2.5), 0, 8).mul(1.6))).mul(0.22).div(max(zW, 1).mul(0.6).add(0.6))).clamp(0.001, 0.999));
       const zB = this.viewZ(bent).toVar();
       bent.assign(select(zB.lessThan(zW), screenUV, bent));
       const deep = select(zB.lessThan(zW), straight, zB.sub(zW).mul(dist.div(zW)).mul(V.y.abs().max(0.03))).toVar();
