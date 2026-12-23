@@ -174,12 +174,13 @@ export class Rain {
       // the drops between here and there: on three round walls about the eye, each a sheet of short streaks
       If(falling.greaterThan(0.01), () => {
         const flat = length(look.xz), az = atan(look.x, look.z), tall = look.y.div(max(flat, 0.05));
-        for (const [r, w, fall, much] of [[1.6, 0.010, 7.6, 0.55], [4.2, 0.017, 8.1, 0.5], [10, 0.032, 8.6, 0.42]] as const) {
+        // (as long as the eye keeps a drop: a hand's breadth or two close by, where a longer one would stand across a third of the picture)
+        for (const [r, w, fall, much, long] of [[1.6, 0.006, 7.6, 0.34, 0.13], [4.2, 0.013, 8.1, 0.44, 0.22], [10, 0.030, 8.6, 0.42, 0.34]] as const) {
           If(far.greaterThan(sqrt(float(1).add(tall.mul(tall))).mul(r)).and(abs(tall).lessThan(2.2)), () => {
             const side = vec2(look.z, look.x.negate()).div(max(flat, 0.05)), lean = dot(this.slant, side), y = tall.mul(r), u = az.mul(r).add(y.mul(lean)).div(w), col = floor(u), h1 = hash(vec2(col, r)), v = y.add(this.eye.y).add(time.mul(fall)).div(1.7).add(h1.mul(37)), row = floor(v), h2 = hash(vec2(col, row.add(r)));
-            const a = abs(fract(u).sub(0.5)), b = fract(v), line = smoothstep(0.5, 0.12, a).mul(smoothstep(0, 0.10, b)).mul(smoothstep(0.42, 0.16, b)).mul(select(h2.lessThan(falling.mul(0.16)), 1, 0)).mul(smoothstep(2.2, 1.2, abs(tall)));
+            const a = abs(fract(u).sub(0.5)), b = fract(v), line = smoothstep(0.5, 0.12, a).mul(smoothstep(0, long * 0.25, b)).mul(smoothstep(long, long * 0.4, b)).mul(select(h2.lessThan(falling.mul(0.19)), 1, 0)).mul(smoothstep(2.2, 1.2, abs(tall)));
             // a drop shows what is behind it upside down, so against a bright sky it is dark and before a dark wall it is bright
-            out.assign(mix(out, grey.mul(2.4).add(out.mul(0.35)), line.mul(much)));
+            out.assign(mix(out, grey.mul(2.1).add(out.mul(0.4)), line.mul(much)));
             moves.assign(select(line.greaterThan(0.15), min(moves, 0.2), moves));
           });
         }
