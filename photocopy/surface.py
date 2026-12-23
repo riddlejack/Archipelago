@@ -234,8 +234,9 @@ def beach(sat: np.ndarray, sand: np.ndarray) -> np.ndarray:
     return np.where(sand[..., None], own * k, sat).astype(np.float32)
 
 
-def classify(grid: Grid, wc: np.ndarray | None, slope: np.ndarray, over: dict, sat: np.ndarray | None = None) -> np.ndarray:
-    """The material of every cell: land cover, then land use, then roads and paths, then what is too steep to hold soil."""
+def classify(grid: Grid, wc: np.ndarray | None, slope: np.ndarray, over: dict, sat: np.ndarray | None = None, bank: np.ndarray | None = None) -> np.ndarray:
+    """The material of every cell: land cover, then land use, then roads and paths, then what is too steep to hold soil: rock,
+    or bare earth where `bank` says there is no rock."""
     k = np.full((grid.n, grid.n), GRASS, np.uint8)
     if wc is not None:
         for v, m in WC.items():
@@ -257,7 +258,8 @@ def classify(grid: Grid, wc: np.ndarray | None, slope: np.ndarray, over: dict, s
     natural = ~np.isin(k, (ASPHALT, PAVING, SAND, SNOW, BED))
     # woods hold on to ground that grass would slide off
     holds = np.where(wc == 10, 60, 43) if wc is not None else 43
-    k[natural & (slope > np.tan(np.radians(holds + 4 * wob)))] = ROCK
+    steep = natural & (slope > np.tan(np.radians(holds + 4 * wob)))
+    k[steep] = ROCK if bank is None else np.where(bank, SOIL, ROCK)[steep]
     if grid.cell <= 8:
         k = _roads(grid, k, wc, over)
     return k
