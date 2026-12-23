@@ -911,7 +911,7 @@ def cupola(j, M, A, m, look, front):
             o.drum(M, c, r, y1 - seen, y1, w, near and first, columns=big and first and near and look.order, arch=2)
         else:
             o.lathe(M, c, [(r, y0), (r, y1 - 0.4), (r * 1.05, y1 - 0.2), (r * 1.05, y1)], n, TRIM, crease=0.3)
-    tip = y1 + rise
+    tip, great = y1 + rise, False
     if m.cap == "cone":
         if near and look.dome == "cone":  # a small gable over each arch of the drum, and the cone's folds
             o.lathe(M, c, [(r * 1.0, y1 - 0.02), (r * 1.13, y1 + 0.02), (r * 1.13, y1 + 0.14)], n, TRIM, crease=0.3)
@@ -939,9 +939,10 @@ def cupola(j, M, A, m, look, front):
                     o.eye(M, c, (i + 0.5) * o.TAU / 16, float(np.interp(y + w, Y, R)), y, w, w * 0.45)
         elif near and look.ribs and r > 2:
             o.ribs(M, c, pr, 8, r * 0.042 + 0.05, skin, proud=0.05 + r * 0.022)
+        great = bool(lamp and not room and big and first)  # its lantern has a ball of its own
         if lamp and not room:
-            tip = o.great_lantern(M, c, r * 0.24, y1 + rise - 0.1, r * 0.74, kind=skin) if big and first else o.lantern(M, c, r * 0.18, y1 + rise - 0.1, r * 0.85, 8, skin, near and (first or r > 5))
+            tip = o.great_lantern(M, c, r * 0.24, y1 + rise - 0.1, r * 0.74, kind=skin) if great else o.lantern(M, c, r * 0.18, y1 + rise - 0.1, r * 0.85, 8, skin, near and (first or r > 5))
         elif room:
             tip = None
     if near and tip is not None and not any(q.role == "pole" and q.poly.distance(shapely.Point(c)) < 1 for q in A):
-        o.cross(M, c, tip - 0.1, float(np.clip(r * 0.55, 0.8, 4.5)), (front[1], -front[0]), look.cross)
+        o.cross(M, c, tip - 0.1, float(np.clip(r * 0.55, 0.8, 4.5)), (front[1], -front[0]), look.cross, ball=not great)

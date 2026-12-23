@@ -372,7 +372,8 @@ PLAIN = re.compile(r"baptist|methodist|gospel|pentecost|adventist|quaker|friends
 
 
 # words cut into a front, as anybody can read them there
-INSCRIBED = {"st peter's basilica": "IN·HONOREM·PRINCIPIS·APOST·PAVLVS·V·BVRGHESIVS·ROMANVS·PONT·MAX·AN·MDCXII·PONT·VII", "pantheon": "M AGRIPPA L F COS TERTIVM FECIT",
+# what is written on them; a stroke where the frieze steps and the words were cut in two
+INSCRIBED = {"st peter's basilica": "IN/HONOREM/PRINCIPIS·APOST/PAVLVS·V·BVRGHESIVS·ROMANVS/PONT·MAX·AN·MD/CXII·PONT/VII", "pantheon": "M AGRIPPA L F COS TERTIVM FECIT",
              "panthéon": "AUX GRANDS HOMMES LA PATRIE RECONNAISSANTE", "la madeleine": "D O M SVB INVOC S M MAGDALENAE"}
 
 
