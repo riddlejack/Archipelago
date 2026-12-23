@@ -189,7 +189,7 @@ def _solve(w, path: Path, a):
     from . import build, bundle, close
     nearer = fit.confidence not in ("low", "none") and close.follow(w, fit.camera.x, fit.camera.z)
     Image.fromarray(solve.overlay(fit)).save(out / f"check-{ident}.jpg", quality=88)
-    d = shots.embed(out, im, fit, ident, title=a.title, when=taken, credit=a.credit, licence=a.licence, url=a.url, old=a.old)
+    d = shots.embed(out, im, fit, ident, title=a.title, when=taken, credit=a.credit, licence=a.licence, url=a.url, old=a.old, shutter=a.shutter or s.shutter)
     if own := corners.clear(w, fit.camera):
         d["pose"]["clear"] = own
     if who is not None and not getattr(a, "strangers", False):
@@ -255,7 +255,8 @@ def _solve(w, path: Path, a):
     seen = w.data.setdefault("seen", {})
     had = seen.pop(ident, None)
     w.data.setdefault("seen_rock", {}).pop(ident, None)
-    if up and not a.old:
+    lit = geo.sun(w.frame.lat, w.frame.lon, then)[0] > -2  # later the lamps have coloured it
+    if up and not a.old and lit:
         from . import dress, surface
         from .net import Unavailable
         try:
@@ -496,6 +497,7 @@ def main(argv=None):
         g.add_argument("--sky", help="mask image, white where the photo is sky")
         g.add_argument("--ignore", help="mask image, white over people and other things that are not the place")
         g.add_argument("--lens", action="store_true", help="also work out the lens's distortion")
+        g.add_argument("--shutter", type=float, metavar="SECONDS", help="how long the shutter stood open, if the photo does not say: half a second or more is shown as it was, with streaks and smooth water")
         g.add_argument("--old", action="store_true", help="a historical photo: things may have changed")
         g.add_argument("--clouds", choices=("heap", "sheet", "flock", "veil"), help="the sort in the photo, if the guess is wrong: heaped, layered, small high dapples, or thin ice only")
         g = q.add_argument_group("people in the photo, who go on standing in the place")

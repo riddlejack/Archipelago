@@ -44,6 +44,7 @@ export class Show {
       asItWas: () => this.time(this.then(app.photo.current)),
       link: () => void this.link(),
       still: () => void this.still(),
+      shutter: () => void this.expose(),
       film: () => void this.film(),
     }, url, back);
     this.marks.onOpen = (d) => void this.open(d);
@@ -61,6 +62,7 @@ export class Show {
       else if (e.code === 'KeyP') this.ui.pressed('photo');
       else if (e.code === 'KeyU') this.ui.pressed('unfold');
       else if (e.code === 'KeyN') this.ui.pressed('names');
+      else if (e.code === 'KeyL') void this.expose();
       else if (e.code === 'KeyH') document.body.toggleAttribute('data-ui');
       else if (e.code === 'Space' && app.photo.current) { e.preventDefault(); if (this.comparing) void this.sweep(this.lampAt > 0.5 ? 0 : 1); else void this.open(app.photo.current); }
       else if (n >= 1 && doc.photos[n - 1]) void this.open(doc.photos[n - 1]);
@@ -173,6 +175,9 @@ export class Show {
     if (cut) return;
     this.lampTo(0, 0.3);
     a.photo.fade.value = 1;
+    // a photo of seconds shows seconds of the place
+    if (d.shutter && !calm) { this.ui.tip(`The shutter is open, as it was for ${Math.round(d.shutter) || 'half a'} second${d.shutter >= 1.5 ? 's' : ''}.`); await a.expose(d.shutter); }
+    if (this.run !== id) return;
     await this.sweep(1);
     if (this.comparing) this.ui.tip('Drag the light across. Scroll or press F to step back.');
   }
@@ -230,6 +235,7 @@ export class Show {
     for (const a of [...this.anims]) if (!a(dt)) this.anims.delete(a);
     this.rig.update(dt);
     const a = this.app, L = a.photo;
+    if (a.shutter.open.value && this.rig.moving) { a.shut(); this.ui.tip(null); }
     if (!this.comparing && L.current && this.rig.mode !== 'stand') {
       const want = this.stick ? 1 : 0;
       L.fade.value += (want - L.fade.value) * (1 - Math.exp(-dt * 3));
@@ -322,6 +328,15 @@ export class Show {
     a.download = name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+  }
+
+  /** Fifteen seconds in one picture, or as long as this photo's own shutter took. It stays until one moves or asks again. */
+  private async expose(): Promise<void> {
+    const a = this.app;
+    if (a.shutter.open.value) { a.shut(); this.ui.tip(null); return; }
+    const s = (this.comparing && a.photo.current?.shutter) || 15;
+    this.ui.tip(`The shutter is open for ${s < 1.5 ? 'a second' : `${Math.round(s)} seconds`}. Stand still.`);
+    this.ui.tip((await a.expose(s)) ? 'A long exposure. Move, or press L, to let time run again.' : null);
   }
 
   /** The view as it is; standing at a photo, the photo and the place side by side. */
