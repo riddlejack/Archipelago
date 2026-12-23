@@ -287,7 +287,7 @@ def find(w) -> None:
         if (q := _ribbon(poly, axis)) is None:
             return
         s, p, n, half = q
-        b = Bridge(s, p, n, half, np.zeros(len(s)), np.zeros(len(s)), None, name, dict(tags), outline=poly)
+        b = Bridge(s, p, n, half, np.zeros(len(s)), np.zeros(len(s)), None, name, {k: v for k, v in tags.items() if k != "level"}, outline=poly)  # (the map's own `level` is a word; ours, below, is a number)
         for f in members:
             m = np.asarray(f.geom.segmentize(4).coords)[:, :2]
             i = np.argmin(((m[:, None] - p[None]) ** 2).sum(-1), 1)

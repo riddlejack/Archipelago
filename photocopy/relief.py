@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 from scipy import ndimage
 
-from . import dress, geo, surface
+from . import column, dress, geo, surface
 from .raster import Grid
 
 
@@ -60,30 +60,42 @@ def seat(g: Grid, dem, sat, e0: float) -> dict:
     return dict(grid=g, ground=(dem.height - e0 - geo.drop(x * x + z * z)).astype(np.float32), native=dem.native, sat=sat)
 
 
-def heights(v: np.ndarray, h: np.ndarray, on: np.ndarray, cell: float, side: float = 2048, bin_: float = 6) -> np.ndarray:
-    """What `v` (rows, columns, values) usually is at each point's height, going by the slopes `on` within a kilometre or so.
-    Beds lie flat for miles, so what a satellite smears over ten metres of map is sharp again once it is read by height."""
-    n, k = h.shape[0], max(8, int(side / cell / 2))
-    out, w = np.zeros(v.shape, np.float32), np.full(h.shape, 1e-4, np.float32)
-    ramp = np.sin((np.arange(2 * k) + .5) / (2 * k) * np.pi) ** 2
-    for j in range(-k, n, k):
-        for i in range(-k, n, k):
-            a, b = slice(max(j, 0), min(j + 2 * k, n)), slice(max(i, 0), min(i + 2 * k, n))
-            m = on[a, b]
-            if m.mean() < .15:
-                continue
-            y = h[a, b]
-            lo = float(y.min())
-            q = ((y - lo) / bin_).astype(int)
-            c = ndimage.gaussian_filter1d(np.bincount(q[m], minlength=q.max() + 1).astype(np.float32), 1) + 1e-3
-            f = np.outer(ramp[a.start - j:a.stop - j], ramp[b.start - i:b.stop - i]).astype(np.float32)
-            at = (y - lo) / bin_ - .5
-            for d in range(v.shape[2]):
-                p = ndimage.gaussian_filter1d(np.bincount(q[m], v[a, b, d][m], q.max() + 1), 1) / c
-                out[a, b, d] += f * np.interp(at, np.arange(len(p)), p)
-            w[a, b] += f * (c[q] > 20)
-    out /= np.maximum(w, 1e-4)[..., None]
-    return np.where((w > .02)[..., None], out, v)
+OVER = {"near": (1, "sheet"), "far": (2, "ahead")}  # each finer sheet, by the ring that it lies over
+RIM = .06  # of its half, over which it settles into that ring
+
+
+def settle(w) -> None:
+    """Which of the finer sheets are to be drawn as ground of their own, `w.data["lands"]`: those of a survey that knows ridges and ledges which the
+    ring under them is a pixel or more off. What the build has since done to the ring (a road laid, a bed cut) goes for them too."""
+    w.data["lands"] = {}
+    for name, (r, key) in OVER.items():
+        a, was = w.data.get(key), (w.data.get("lay") or {}).get(r)
+        if a is None or was is None or np.median(a["native"]) > .5 * w.grids[r].cell:
+            continue
+        g, ring = a["grid"], w.grids[r]
+        x, z = g.centres()
+        now = ring.sample(w.ground[r], x, z).astype(np.float32)
+        off = np.percentile(np.abs(a["ground"] - now)[::3, ::3], 95)
+        if off < .0006 * (.45 * g.half):
+            continue
+        done = ring.sample(w.ground[r] - was, x, z).astype(np.float32)
+        kept = np.clip((.6 - np.abs(done)) / .3, 0, 1)  # a road or a river's bed is as the ring has it
+        edge = np.maximum(np.abs(x - g.cx), np.abs(z - g.cz)) / g.half
+        kept *= np.clip((1 - edge) / RIM, 0, 1)
+        w.data["lands"][name] = dict(ring=r, grid=g, ground=(now + (a["ground"] + done - now) * kept).astype(np.float32))
+
+
+def more(w, x: np.ndarray, z: np.ndarray) -> np.ndarray:
+    """What the finer sheets say beyond the rings at these points."""
+    out, free = np.zeros(np.shape(x)), np.ones(np.shape(x), bool)
+    lands = w.data.get("lands") or {}
+    for r, ring in enumerate(w.grids):
+        for a in lands.values():
+            if a["ring"] == r and (m := free & a["grid"].contains(x, z, a["grid"].cell)).any():
+                m &= ring.contains(x, z, ring.cell)
+                out[m] = a["grid"].sample(a["ground"], x[m], z[m]) - ring.sample(w.ground[r], x[m], z[m])
+        free &= ~ring.contains(x, z, ring.cell)
+    return out
 
 
 def slopes(h: np.ndarray, cell: float) -> tuple[np.ndarray, np.ndarray]:
@@ -112,17 +124,6 @@ def layered(h: np.ndarray, cell: float) -> float | None:
     return float(np.clip((np.median(got) - .24) / .16, 0, 1)) if len(got) > 1 else None
 
 
-def bands(w, c: np.ndarray, h: np.ndarray, cell: float) -> np.ndarray:
-    """The colours of beds, sharp along the lines where the ground cuts them."""
-    b = w.data.get("layered") or 0
-    if b < .2:
-        return c
-    _, on = slopes(h, cell)
-    own = heights(np.log(np.maximum(c, .01)), h, on, cell)
-    sharp = own - np.stack([ndimage.gaussian_filter(own[..., k], 22 / cell) for k in range(3)], -1)
-    return np.clip(c * np.exp(1.6 * b * sharp * ndimage.gaussian_filter(on.astype(np.float32), 40 / cell)[..., None]), .01, .92)
-
-
 def _picture(h: np.ndarray, cell: float) -> np.ndarray:
     """Three grey squares one under another: how far the ground leans to x, to z, and how much of the sky it sees."""
     gy, gx = np.gradient(h, cell)
@@ -131,7 +132,21 @@ def _picture(h: np.ndarray, cell: float) -> np.ndarray:
     return np.clip(q * 255 + .5, 0, 255).astype(np.uint8)
 
 
-def _colour(w, a: dict) -> np.ndarray | None:
+def _near(w, a: dict) -> np.ndarray | None:
+    """Layered land's beds on the finer sheet, which the middle ring has too few points for."""
+    if not w.data.get("column"):
+        return None
+    g, o = a["grid"], w.grids[1]
+    x, z = g.centres()
+    was = np.stack([o.sample(w.data["colours"][1][..., b], x, z) for b in range(3)], -1).astype(np.float32)
+    kinds = w.data["classes"][1]
+    f = kinds.shape[0] / o.n
+    j, i = (np.clip(np.rint((q + .5) * f - .5).astype(int), 0, kinds.shape[0] - 1) for q in o.rc(x, z))
+    kinds = kinds[j, i]
+    return column.paint(w, g, a["ground"], dress.dress(was, kinds, dress.tints(w.data.get("seen", {}), w.data.get("witness"))), kinds)
+
+
+def _far(w, a: dict) -> np.ndarray | None:
     """The satellite's own ten metres for the far ring's colours, which are stored at thirty."""
     g, o = a["grid"], w.grids[2]
     if a["sat"] is None or w.data["sats"][2] is None:
@@ -139,16 +154,19 @@ def _colour(w, a: dict) -> np.ndarray | None:
     x, z = g.centres()
     told = dress.dress(w.data["colours"][2], w.data["classes"][2], dress.tints(w.data.get("seen", {}), w.data.get("witness")))
     j, i = (np.clip(np.rint(q).astype(int), 0, o.n - 1) for q in o.rc(x, z))
-    s = surface.relight(a["sat"], w.data["classes"][2][j, i], a["ground"], g.cell)
+    kinds = w.data["classes"][2][j, i]
+    s = surface.relight(a["sat"], kinds, a["ground"], g.cell)
     c = np.stack([o.sample(told[..., b], x, z) for b in range(3)], -1)
     soft = lambda q: ndimage.gaussian_filter(q, (12, 12, 0))
-    return bands(w, np.clip(s * np.clip(soft(c) / np.maximum(soft(s), .004), .3, 3), .01, .92), a["ground"], g.cell)
+    c = np.clip(s * np.clip(soft(c) / np.maximum(soft(s), .004), .3, 3), .01, .92)
+    return column.paint(w, g, a["ground"], c, kinds, a["sat"])
 
 
-def paint(w, out) -> str | None:
+def paint(w, out, name: str) -> str | None:
     from .bundle import srgb8
-    c = _colour(w, w.data["ahead"]) if w.data.get("ahead") else None
-    return None if c is None else out.image("colour_far", srgb8(c), 84)
+    a = w.data.get(dict(near="sheet", far="ahead")[name])
+    c = dict(near=_near, far=_far)[name](w, a) if a else None
+    return None if c is None else out.image(f"colour_{name}", srgb8(c), 84)
 
 
 def pack(w, out) -> list[dict]:
@@ -158,9 +176,13 @@ def pack(w, out) -> list[dict]:
         if a is None:
             continue
         g, native = a["grid"], float(np.median(a["native"]))
-        fine = native < .75 * w.grids[ring].cell
-        c = paint(w, out) if ring == 2 else None
-        if fine or c:
+        fine, land = native < .75 * w.grids[ring].cell, (w.data.get("lands") or {}).get(name)
+        c = paint(w, out, name)
+        if land:  # drawn as ground of its own, whose shape says how light falls on it
+            h = w.data.get("under", {}).get(name, land["ground"])
+            sky = out.image(f"sky_{name}", np.clip(surface.sky_view(land["ground"], g.cell, 40 * g.cell) * 255 + .5, 0, 255).astype(np.uint8), 72)
+            got.append(dict(ring=ring, half=g.half, cx=g.cx, cz=g.cz, cell=g.cell, native=round(native, 1), lie=None, colour=c, height=out.u16(f"height_{name}", h, g.cell / 100), sky=sky))
+        elif fine or c:
             got.append(dict(ring=ring, half=g.half, cx=g.cx, cz=g.cz, cell=g.cell, native=round(native, 1), lie=out.image(f"lie_{name}", _picture(a["ground"], g.cell), 72) if fine else None,
                             colour=c))
     return got

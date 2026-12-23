@@ -183,3 +183,22 @@ def test_a_pale_house_in_the_alps_is_plastered():
         got = fronts.told(dict(wall=[0.478, 0.438, 0.38]), fa.FAMILIES[before], "alps", False)
         assert got.skin == fa.STUCCO, before
     assert fronts.told(dict(wall=[0.16, 0.11, 0.07]), fa.FAMILIES["alpine timber"], "alps", False).skin == fa.DECK
+
+
+def test_floors_and_bays_are_told_from_the_top_down(seen):
+    t = seen[1]["left"]
+    assert t["bays"] == 4 and t["head"] == pytest.approx(12.4, abs=0.3)  # sills at 1.0, 4.2, 7.4 and 10.6
+    assert t["floors"] == 3  # over the ground floor
+    x0, z0, x1, z1 = t["front"]
+    assert (abs(x1 - x0), z0, z1) == (10, -28, -28)
+
+
+def test_a_blank_wall_has_no_windows():
+    r = np.random.default_rng(1)
+    for wide in (72, 96, 130, 144):
+        f = np.full((210, wide, 3), (140, 95, 80), np.float32)
+        for soft, much in ((1, 14), (4, 14), (12, 16), (30, 14)):  # bricks, stains, a tree's shade
+            n = cv2.GaussianBlur(r.normal(size=f.shape[:2]).astype(np.float32), (0, 0), soft)
+            f += (n / n.std() * much)[..., None]
+        g = fronts.windows(np.clip(f, 0, 255).astype(np.uint8), np.ones(f.shape[:2], bool), 15.0)
+        assert g is None or not fronts.sure_of(g)

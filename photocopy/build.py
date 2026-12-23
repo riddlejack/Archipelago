@@ -5,11 +5,10 @@ from __future__ import annotations
 import gzip
 import json
 import math
-import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
 import cv2
@@ -17,10 +16,11 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, bridges, cliffs, close, coast, drywall, embank, falls, flora, fronts, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, solid, stairs, strata, surface, trees, upright, views, water
+from . import __version__, above, bridges, cliffs, close, coast, column, dossier, drywall, embank, falls, flora, fronts, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, solid, stairs, strata, surface, touches, trees, upright, views, water
 from . import buildings as B
+from .almanac import nature
 from .raster import Grid, fill
-from .sources import aurora, canopy, dem, gbif, heights, imagery, lidar, overture, weather
+from .sources import air, aurora, canopy, dem, gbif, heights, imagery, lidar, overture, weather
 
 BUNDLE = 1
 
@@ -44,6 +44,10 @@ class World:
         """how: surveyed (measured there), mapped (someone drew it), inferred (worked out), invented (made up to fill in)."""
         self.receipt.append(dict(part=part, how=how, source=source, detail=detail))
 
+    def fact(self, name: str):
+        """What the place's sheet of facts says of something, an agent's corrections first: dossier.py lists the names. None if nothing."""
+        return dossier.fact(self, name)
+
     def height(self, x, z, what="ground"):
         """Ground (or top) at world points, from the finest ring that holds them."""
         x, z = np.atleast_1d(np.asarray(x, float)), np.atleast_1d(np.asarray(z, float))
@@ -52,7 +56,7 @@ class World:
             m = np.isnan(out) & g.contains(x, z, g.cell)
             if m.any():
                 out[m] = g.sample(a, x[m], z[m])
-        return np.nan_to_num(out) + close.more(self, x, z)
+        return np.nan_to_num(out) + relief.more(self, x, z) + close.more(self, x, z)
 
     def footing(self, x: float, z: float) -> float:
         """What somebody at this spot stands on: the ground, a bridge, or a jetty or a boat where the map says still water."""
@@ -137,7 +141,7 @@ def _peaks(w: World, feats) -> list[dict]:
 
 
 def gather(lat: float, lon: float, when: datetime, look: float | None = None, near: float = 512, mid: float = 4096, far: float = 32768, log=None,
-           use_lidar: bool = True, own: list | None = None) -> World:
+           use_lidar: bool = True, own: list | None = None, chosen: bool = False) -> World:
     log = log or Log()
     fr = geo.Frame(lat, lon)
     w = World(fr, when, look)
@@ -328,11 +332,19 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
 
     try:
         w.data["weather"], w.credits["weather"] = weather.at(lat, lon, when)
-        w.note("sky and wind", "surveyed", "ERA5 reanalysis" if w.credits["weather"] is weather.ERA5_CREDIT else "Open-Meteo reanalysis", "the hour of the photo")
+        w.note("sky and wind", "surveyed", "ERA5 reanalysis" if w.credits["weather"] is weather.ERA5_CREDIT else "Open-Meteo reanalysis",
+               f"a fair day the place really had: {when:%-d %B %Y}, {when:%H:%M} UTC" if chosen else "the hour of the photo")
         w.data["toward_sun"] = _toward_sun(lat, lon, when)
     except net.Unavailable as e:
         w.data["weather"] = None
         w.note("sky and wind", "invented", "", "fair weather assumed: " + str(e))
+    try:
+        w.data["air"], same = air.at(lat, lon, when, (w.data["weather"] or {}).get("relative_humidity_2m"))
+        w.credits["air"] = air.CREDIT
+        w.note("haze", "surveyed" if same else "inferred", "GEFS-Aerosols", "that very day" if same else "what is usual there at that time of year")
+    except net.Unavailable as e:
+        w.data["air"] = None
+        w.note("haze", "invented", "", "clean country air assumed: " + str(e))
     if aurora.latitude(lat, lon) > 45:  # nearer the equator it is hardly ever seen
         try:
             w.data["kp"] = aurora.kp(when)
@@ -346,8 +358,9 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         w.credits["gbif"] = gbif.CREDIT
         log("recorded here: " + ", ".join(f"{len(g)} kinds of {q}" for q, g in w.data["records"].items()))
     except net.Unavailable as e:
-        w.data["records"] = {}
-        log(f"no species records ({e})")
+        w.data["records"], w.data["records_from"] = {g: nature.met(lat, lon, g, None if g == "plants" else when.month) for g in nature.GROUPS}, "iNaturalist"
+        w.credits["nature"] = nature.CREDIT
+        log("met round here: " + ", ".join(f"{len(g)} kinds of {q}" for q, g in w.data["records"].items()) + f", from the copy that ships with Photocopy ({e})")
     return w
 
 
@@ -678,6 +691,10 @@ def _trees(w: World):
         w.data["trees"] = np.zeros((0, 12), np.float32)
         return
     T = np.vstack(out).astype(np.float32)
+    # from the air a cliff's own edge passes for a tree as tall as the drop: nothing roots in a face, and on a steep slope less is tree than it seems
+    lean = np.hypot(*(w.height(T[:, 0] + 2 * a, T[:, 1] + 2 * b) - w.height(T[:, 0] - 2 * a, T[:, 1] - 2 * b) for a, b in ((1, 0), (0, 1)))) / 4
+    T[:, 2] = np.maximum(T[:, 2] - 1.6 * np.maximum(lean - .5, 0), np.minimum(T[:, 2], 1.8))
+    T = T[lean < 1.05 + .5 * rng.random(len(T))]
     near = g0.contains(T[:, 0], T[:, 1])
     roads = [(q, surface.width_of(f) / 2) for f in w.data["near"].get("segment", []) if f.props.get("subtype") == "road" and f.props.get("class") in surface.CARRIAGE and not surface.raised(f)
              for q in getattr(f.geom, "geoms", [f.geom]) if q.length > 2]
@@ -936,13 +953,11 @@ def _unshade(w: World):
     air, g = w.data.get("aerial"), w.grids[0]
     if air is not None and 2 * g.half / air.shape[0] < 1.5 and len(w.data["near"].get("building", [])) < 40:  # (in a town the streets are painted by rule)
         w.data["aerial"] = surface.sunlit(air, 2 * g.half / air.shape[0])
-    days = sorted({m for m in re.findall(r"_(20\d{6})_", " ".join(w.data.get("passes") or []))})
-    if not days:
+    sun = surface.passing(w.data.get("passes"), w.frame.lat, w.frame.lon)
+    w.data["sat_mid"] = w.data["sats"][1]
+    if sun is None:
         return
-    lat, lon = w.frame.lat, w.frame.lon
-    at = [geo.sun(lat, lon, datetime.strptime(d, "%Y%m%d").replace(tzinfo=timezone.utc) + timedelta(hours=10.6 - lon / 15)) for d in days]
-    high = float(np.mean([a[0] for a in at]))
-    way = math.atan2(sum(math.sin(math.radians(a[1])) for a in at), sum(math.cos(math.radians(a[1])) for a in at))
+    high, way = sun
     if high < 8:
         return
     for r in (0, 1):
@@ -987,6 +1002,11 @@ def build(w: World, log=None) -> World:
     roads.settle(w, log)
     for r, scope in ((0, "near"), (1, "mid")):
         surface.country(w.grids[r], w.data["covers"][r], w.data[scope])
+    dossier.learn(w)
+    touches.correct(w)
+    above.look(w)
+    dossier.unsaid(w)
+    log(f"facts about the place: {len(w.data['dossier'])}")
     _houses_off(w)
     _unshade(w)
     _covers(w)
@@ -1000,6 +1020,7 @@ def build(w: World, log=None) -> World:
     w.ground[1] = cliffs.plumb(w.ground[1], w.grids[1].cell)
     if w.data.get("ahead"):
         w.data["ahead"]["ground"] = cliffs.plumb(w.data["ahead"]["ground"], w.data["ahead"]["grid"].cell)
+    w.data["lay"] = {r: w.ground[r].copy() for r in (1, 2) if r < len(w.ground)}
     stairs.climb(w)
     bridges.split(w.data["near"])
     bridges.find(w)
@@ -1014,6 +1035,9 @@ def build(w: World, log=None) -> World:
     embank.sharp(w)
     _classes(w)
     log("ground painted")
+    column.find(w, log)
+    relief.settle(w)
+    w.data.pop("lay")
     if strata.lay(w):
         log(f"the cliffs' stone as photographs show it: {len(w.data['walls'])} walls")
     cliffs.skin(w, log)
@@ -1025,8 +1049,11 @@ def build(w: World, log=None) -> World:
     plants.grow(w)
     life.grow(w)
     _tops(w)
+    if touches.houses(w):
+        restand(w)
     w.data["views"] = views.find(w)
     if w.data["views"]:
         log("best views: " + "; ".join(v["name"] for v in w.data["views"]))
     _part(w)
+    touches.green(w)
     return w

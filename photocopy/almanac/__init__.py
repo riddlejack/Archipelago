@@ -41,6 +41,10 @@ TABLES = {"wall": (HOMES, WALLS), "roof_shape": (HOMES, SHAPES), "roof": (HOMES,
 DAMP = .3
 HOLD = dict(land=6, wide=6, round=3, cell=2, here=1.5)
 
+# What is odd is written down more often than its share: how many times more, found by setting the hundredths of a degree where five houses
+# or fewer were described against those where a hundred were, land by land (viewer/tools/almanac/check.py loud).
+LOUD = {"wall": (.8, .7, .9, 1.1, 2.3, 2.7, 13.7), "roof": (.8, 1.9, .8, .5, .8, 1.3, 5.8, 11.3), "roof_shape": (1.1, .9, .8, 1.3, 1.2, .9, 8.0)}
+
 # how alike a guess and the truth were in check.py, by the weight of the evidence near by: 1 would be the very same mix
 TRUST = (0, 1.2, 3.5, 7.5, 15, 30, 80), (.50, .62, .68, .77, .82, .87, .92)
 
@@ -148,14 +152,17 @@ def pack(name: str, N: np.ndarray, lands: list[str], land: np.ndarray) -> bytes:
     at = np.flatnonzero(flat)
     much = np.clip(np.round(np.log2(1 + flat[at]) * 10), 1, 255).astype(np.uint8)
     step = np.diff(at, prepend=0).astype("<u4").view(np.uint8).reshape(-1, 4).T
-    D = damp(N)
+    D = damp(N, name)
     L = np.stack([np.bincount(land.ravel(), weights=D[:, :, i, j].ravel(), minlength=len(lands)) for i in range(N.shape[2]) for j in range(N.shape[3])], -1).astype("<f4")
     return lzma.compress(json.dumps(dict(n=len(at), lands=lands)).encode() + b"\n" + step.tobytes() + much.tobytes() + L.tobytes(), preset=9 | lzma.PRESET_EXTREME)
 
 
-def damp(N: np.ndarray) -> np.ndarray:
+def damp(N: np.ndarray, name: str = "") -> np.ndarray:
+    """Counts as so many witnesses. With a table's name, the odd are brought back to their share: wholly where a handful of things were
+    described, not at all where thousands were."""
     n = N.sum(-1, keepdims=True)
-    return np.where(n > 0, N / np.maximum(n, 1e-9) * n ** DAMP, 0)
+    w = np.where(n > 0, N / np.maximum(n, 1e-9) * n ** DAMP, 0)
+    return w / np.asarray(LOUD[name], w.dtype) ** np.clip((3.5 - np.log10(np.maximum(n, 1))) / 2, 0, 1).astype(w.dtype) if name in LOUD else w
 
 
 def lean(prior: np.ndarray, seen: np.ndarray, hold: float) -> np.ndarray:
@@ -182,13 +189,13 @@ def likely(name: str, kind: str, lat: float, lon: float, land: str | None = None
                 v = np.zeros(C)
                 v[at[i:j] - a] = much[i:j]
                 cells[r - r0, c - c0] = v
-    near = lambda d: sum((damp(v) for (r, c), v in cells.items() if max(abs(r), abs(c)) <= d), np.zeros(C))
+    near = lambda d: sum((damp(v, name) for (r, c), v in cells.items() if max(abs(r), abs(c)) <= d), np.zeros(C))
     p = world[k] / max(world[k].sum(), 1e-9)
     p = lean(p, lands[land][k] if land in lands else np.zeros(C), HOLD["land"])
     for d, hold in ((4, HOLD["wide"]), (1, HOLD["round"]), (0, HOLD["cell"])):
         p = lean(p, near(d), hold)
     here = np.array([float((told or {}).get(c, 0)) for c in choices])
-    p = lean(p, damp(here), HOLD["here"])
+    p = lean(p, damp(here, name), HOLD["here"])
     weigh = near(1).sum() + 4 * damp(here).sum()
     order = np.argsort(-p)
     return Answer({choices[i]: round(float(p[i]), 3) for i in order}, round(float(np.interp(weigh, *TRUST)), 2), round(float(sum(v.sum() for (r, c), v in cells.items() if max(abs(r), abs(c)) <= 1)), 0), int(here.sum()))

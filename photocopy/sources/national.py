@@ -1,7 +1,8 @@
 """Surveys that a country gives away itself and that are finer than what the shared tiles hold of them, and any survey you
 hand over yourself.
 
-Italy flew its coasts, rivers and many of its towns with a laser (1 m); its archive cuts out a square on request. Victoria's
+The United States hand out every one of their laser surveys as ground in 1 m steps, a project at a time; shared tiles hold the older ones, and
+between them ground of 10 m or 30 m that passes for as fine. Italy flew its coasts, rivers and many of its towns with a laser (1 m); its archive cuts out a square on request. Victoria's
 whole coast lies in one archive, the land and the sea bed off it alike (2.5 m), and a file can be taken out of its middle.
 """
 
@@ -10,9 +11,11 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import re
 import threading
 import time
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
 
@@ -27,8 +30,24 @@ from ..raster import Grid, fill
 ITALY = "https://sim.mase.gov.it/core/api/pst-ms"
 VICTORIA = "https://cl-isd-prd-datashare-s3-delivery.s3.amazonaws.com/PrePackages/VicCoastDEM2021_250cm.zip"
 TILE = 5000.0  # metres along one of Victoria's
+AMERICA = "https://prd-tnm.s3.amazonaws.com/"
+PROJECTS = "StagedProducts/Elevation/1m/Projects/"
+# west, south, east and north of each state, for a project's name begins with the states it was flown over
+STATES = {k: v for k, *v in (
+    ("AK", -170, 51, -129, 72), ("AL", -88.6, 30.1, -84.8, 35.1), ("AR", -94.7, 33, -89.6, 36.6), ("AZ", -114.9, 31.3, -109, 37.1), ("CA", -124.5, 32.5, -114.1, 42.1),
+    ("CO", -109.1, 36.9, -102, 41.1), ("CT", -73.8, 40.9, -71.7, 42.1), ("DC", -77.2, 38.7, -76.9, 39), ("DE", -75.8, 38.4, -75, 39.9), ("FL", -87.7, 24.4, -80, 31.1),
+    ("GA", -85.7, 30.3, -80.8, 35.1), ("HI", -160.3, 18.8, -154.7, 22.3), ("IA", -96.7, 40.3, -90.1, 43.6), ("ID", -117.3, 41.9, -111, 49.1), ("IL", -91.6, 36.9, -87, 42.6),
+    ("IN", -88.1, 37.7, -84.7, 41.8), ("KS", -102.1, 36.9, -94.5, 40.1), ("KY", -89.6, 36.4, -81.9, 39.2), ("LA", -94.1, 28.9, -88.8, 33.1), ("MA", -73.6, 41.2, -69.9, 42.9),
+    ("MD", -79.5, 37.8, -75, 39.8), ("ME", -71.1, 42.9, -66.9, 47.5), ("MI", -90.5, 41.6, -82.1, 48.3), ("MN", -97.3, 43.4, -89.4, 49.4), ("MO", -95.8, 35.9, -89, 40.7),
+    ("MS", -91.7, 30.1, -88, 35.1), ("MT", -116.1, 44.3, -104, 49.1), ("NC", -84.4, 33.8, -75.4, 36.6), ("ND", -104.1, 45.9, -96.5, 49.1), ("NE", -104.1, 39.9, -95.3, 43.1),
+    ("NH", -72.6, 42.6, -70.6, 45.4), ("NJ", -75.6, 38.9, -73.8, 41.4), ("NM", -109.1, 31.3, -103, 37.1), ("NV", -120.1, 35, -114, 42.1), ("NY", -79.8, 40.4, -71.8, 45.1),
+    ("OH", -84.9, 38.4, -80.5, 42), ("OK", -103.1, 33.6, -94.4, 37.1), ("OR", -124.7, 41.9, -116.4, 46.3), ("PA", -80.6, 39.7, -74.6, 42.3), ("PR", -68, 17.8, -65.2, 18.6),
+    ("RI", -71.9, 41.1, -71.1, 42.1), ("SC", -83.4, 32, -78.5, 35.3), ("SD", -104.1, 42.4, -96.4, 46), ("TN", -90.4, 34.9, -81.6, 36.7), ("TX", -106.7, 25.8, -93.5, 36.6),
+    ("UT", -114.1, 36.9, -109, 42.1), ("VA", -83.7, 36.5, -75.2, 39.5), ("VT", -73.5, 42.7, -71.4, 45.1), ("WA", -124.8, 45.5, -116.9, 49.1), ("WI", -92.9, 42.4, -86.7, 47.1),
+    ("WV", -82.7, 37.1, -77.7, 40.7), ("WY", -111.1, 40.9, -104, 45.1))}
 
 CREDIT = {
+    "america": ("USGS 3D Elevation Program, 1 metre digital elevation model", "https://www.usgs.gov/3d-elevation-program"),
     "italy": ("Piano Straordinario di Telerilevamento Ambientale, Ministero dell'Ambiente e della Sicurezza Energetica (CC BY 4.0)", "https://sim.mase.gov.it/portalediaccesso/"),
     "victoria": ("Victorian Coastal Digital Elevation Model 2021, © State of Victoria, Department of Energy, Environment and Climate Action (CC BY 4.0)",
                  "https://discover.data.vic.gov.au/dataset/victorian-coastal-digital-elevation-model-2021-vcdem-250cm"),
@@ -127,6 +146,54 @@ def victoria(frame: Frame, grid: Grid) -> np.ndarray | None:
     return np.where(gap & (ndimage.distance_transform_edt(gap) * grid.cell < 120), bed, out).astype(np.float32)
 
 
+def _listed(prefix: str, folders: bool = False) -> list[str]:
+    """What the American archive holds under a name."""
+    out, more = [], ""
+    while True:
+        q = {"list-type": "2", "prefix": prefix, **({"delimiter": "/"} if folders else {}), **({"continuation-token": more} if more else {})}
+        raw = net.get(AMERICA, params=q, missing_ok=True)
+        text = (raw or b"").decode("utf8", "replace")
+        out += re.findall(r"<Prefix>([^<]+/)</Prefix>" if folders else r"<Key>([^<]+)</Key>", text)
+        m = re.search(r"<NextContinuationToken>([^<]+)<", text)
+        if not m:
+            return out
+        more = m[1]
+
+
+def flown(project: str) -> int:
+    """The year in a project's name."""
+    return max([int(y) for y in re.findall(r"(?<!\d)(20[0-3]\d)(?!\d)", project)] + [2000 + int(y) for y in re.findall(r"_[A-D](\d\d)(?!\d)", project)], default=2008)
+
+
+def america(frame: Frame, grid: Grid) -> np.ndarray | None:
+    """Every project's 1 m ground that reaches in here, the newest on top."""
+    from pyproj import Transformer
+
+    from .dem import read_cog
+    here = {k for k, (w, s, e, n) in STATES.items() if w - .1 < frame.lon < e + .1 and s - .1 < frame.lat < n + .1}
+    if not here:
+        return None
+    zone = int((frame.lon + 180) // 6) + 1
+    a = np.array([-1, 0, 1]) * grid.half
+    x, z = (q.ravel() for q in np.meshgrid(a + grid.cx, a + grid.cz))
+    E, N = Transformer.from_crs(frame.crs, f"EPSG:{26900 + zone}", always_xy=True).transform(x, -z)
+    cols = range(int(E.min() // 1e4), int(E.max() // 1e4) + 1)
+    rows = {k + 1 for k in range(int(N.min() // 1e4), int(N.max() // 1e4) + 1)}  # a tile goes by its north-west corner
+    projects = [p for p in _listed(PROJECTS, True) if here & set(re.findall(r"(?:^|_)([A-Z]{2})(?=_)", p[len(PROJECTS):].split("/")[0] + "_"))]
+    keys = [k for got in net.many(_listed, [f"{p}TIFF/USGS_{how}_x{c}y" for p in projects for how in (f"1M_{zone}", "one_meter") for c in cols]) for k in got or []]
+    keys = [k for k in keys if k.endswith(".tif") and (m := re.search(r"_x\d+y(\d+)_", k)) and int(m[1]) in rows]
+    if not keys:
+        return None
+    keys.sort(key=lambda k: -flown(k.split("/")[4]))
+    out = np.full((grid.n, grid.n), np.nan, np.float32)
+    with ThreadPoolExecutor(6) as pool:
+        for a in pool.map(lambda k: read_cog([AMERICA + k], frame, grid), keys):
+            if a is not None:
+                a = np.where((a[0] < -500) | (a[0] > 9000), np.nan, a[0])
+                out = np.where(np.isfinite(out), out, a)
+    return out if np.isfinite(out).mean() > .005 else None
+
+
 def _ask(ring: list[tuple[float, float]], patience: float) -> list[Path]:
     """Italy's archive takes an order, cuts it while you wait, and hands it over."""
     wkt = "POLYGON((" + ",".join(f"{lo:.5f} {la:.5f}" for lo, la in [*ring, ring[0]]) + "))"
@@ -208,6 +275,9 @@ def files(paths, frame: Frame, grid: Grid) -> tuple[np.ndarray, float] | None:
 
 def finer(frame: Frame, grid: Grid, cc: str | None, native: float) -> tuple[np.ndarray, float, str] | None:
     """Heights (NaN where it has none), metres between its samples and its name, if a country has better than `native` here."""
+    if cc in ("US", "PR") and grid.cell < 16:  # whatever the shared tiles make themselves out to be
+        a = america(frame, grid)
+        return None if a is None else (a, 1.0, "america")
     if cc in ("IT", "VA", "SM") and native > 1.5 and grid.cell < 1.5:
         a = italy(frame, grid)
         return None if a is None else (a, 1.0, "italy")
