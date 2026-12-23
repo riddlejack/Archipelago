@@ -320,6 +320,9 @@ def inscribed(tags: dict) -> str:
     return next((t for k, t in INSCRIBED.items() if k in plain), "")
 
 
+CHAPEL = re.compile(r"(the )?\w*\s?\b(cappella|chapelle|capilla|capela|ermita|kapelle|chapel)\b", re.I)
+
+
 def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", lat: float = 45.0) -> tuple[Look, fa.Family]:
     """The habits of a region for this kind of building, and the family that colours it."""
     r = np.random.default_rng(seed + 77)
@@ -330,7 +333,10 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
         from . import spans
         return Look(what), spans.family(p["bridge"], where, F)
     if what == "church":
-        return _church(name, p, where, area, r, pick, F, cc, lat)
+        l, f = _church(name, p, where, area, r, pick, F, cc, lat)
+        if p.get("class") == "chapel" or CHAPEL.match(p.get("name") or ""):  # the Sistine Chapel has no bell tower: at most a small bell hangs over the gable
+            l = replace(l, tower="" if l.tower and area < 400 else None)
+        return l, f
     if what in ("palace", "colonnade", "column", "obelisk", "synagogue"):
         base = fa.FAMILIES["civic"]
         warm = where in ("italy", "iberia", "latin", "greece", "levant", "arid", "france", "caucasus", "balkans")
