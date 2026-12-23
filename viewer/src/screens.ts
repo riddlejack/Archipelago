@@ -54,7 +54,7 @@ export class Screens {
       for (let c = 0; c < many; c++) {
         const start = (c + i * 3) % many;
         let met = 0;
-        for (const j of round) for (let t = 0; t < 12; t++) if (shows(i, start, t) === shows(j, starts[j], t)) met += t ? 1 : 4;
+        for (const j of round) for (let t = 0; t < 12; t++) for (const late of [0, 1, -1]) if (shows(i, start, t + 1) === shows(j, starts[j], t + 1 + late)) met += (late ? 0.6 : 1) * (t ? 1 : 4); // (they do not all turn over at the same moment)
         if (met < least) { least = met; mine = start; }
       }
       starts.push(mine);
