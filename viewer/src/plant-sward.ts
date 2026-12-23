@@ -48,7 +48,7 @@ export function swardTable(d: PlantsDoc): THREE.DataTexture {
 
 /** The sward's first two rows as the river has changed them: on a bar next to nothing where floods wash it, seedlings above and turf at the top of it; elsewhere a meadow kept full and tall. */
 export function watered(row: N, A: N, B: N, C: N, feed: N): void {
-  const bar = step(row.toFloat().sub(GRAVEL).abs(), 0.5).toVar(), up = smoothstep(0.62, 1.0, feed).toVar(), rich = mix(smoothstep(0.1, 0.7, feed), up, bar).toVar();
+  const bar = step(row.toFloat().sub(GRAVEL).abs(), 0.5).toVar(), up = smoothstep(0.70, 1.04, feed).toVar(), rich = mix(smoothstep(0.1, 0.7, feed), up, bar).toVar();
   A.assign(vec4(A.x.mul(mix(float(1), mix(float(1.15), float(1.7), bar), rich)), max(A.y, mix(rich.mul(0.98), up.mul(up).mul(1.05), bar)), mix(A.z, float(0.0050), rich), mix(A.w, float(0.42), rich)));
   B.z.assign(B.z.mul(oneMinus(rich.mul(0.7))));
   C.x.assign(mix(C.x, float(0.35), rich));

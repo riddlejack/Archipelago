@@ -3,7 +3,7 @@
 // (photocopy/column.py). And rock is cut up alike at every size, so the walls of the library's stone, drawn many times larger, are the cracks and
 // corners of a mountainside: always as large as fills a few hundred pixels.
 import * as THREE from 'three/webgpu';
-import { If, abs, dot, exp2, float, floor, fract, int, length, log2, max, mix, normalize, sin, smoothstep, step, texture, vec2, vec3, vec4 } from './nodes';
+import { If, abs, dot, exp, exp2, float, floor, fract, int, length, log2, max, mix, normalize, sin, smoothstep, step, texture, vec2, vec3, vec4 } from './nodes';
 import type { Source } from './load';
 import type { Surfaces } from './materials';
 import { noiseTexture } from './noise';
@@ -97,7 +97,7 @@ const SCRUBBY: Record<string, readonly [number, number, number, number]> = {
   temperate: [0.8, 0.2, 0.15, 0.05], tropic: [0.9, 0.4, 0.3, 0.1],
 };
 /** a square's side in metres, what of 5.2 m of a bush's breadth it has, its colour, and the share of the ground they cover where every square has one */
-const STANDS: Record<string, readonly [number, number, readonly [number, number, number], number]> = { steppe: [2.5, 0.72, [0.088, 0.098, 0.066], 0.26] };
+const STANDS: Record<string, readonly [number, number, readonly [number, number, number], number]> = { steppe: [2.5, 0.72, [0.106, 0.114, 0.081], 0.26] };
 const LOOSE = [5.2, 1, [0.052, 0.062, 0.030], 0.075] as const;
 
 /** The colour of one of them. */
@@ -129,7 +129,12 @@ export function scrub(climate: string, sun: N, p: N, n: N, eye: N, foot: N, kind
       });
       shade.assign(max(shade, smoothstep(r.add(foot.mul(0.6)), max(r.mul(0.8).sub(foot.mul(0.6)), 0), length(m.sub(sun.mul(dot(m, sun))))).mul(here).mul(step(0, dot(m, sun)))));
     }
-    on.assign(best);
+    // from low down they stand one behind another, and hide the ground between them long before each can be told from the next
+    const down = dot(sight, n).negate().clamp(0.02, 1).toVar(), crowd = exp(thick.mul(cover).mul(down.mul(down).oneMinus().sqrt().div(down).mul(0.6).add(1)).negate()).oneMinus();
+    const many = crowd.mul(smoothstep(0.3, 1.2, foot.div(SQUARE))).toVar();
+    on.assign(max(best, many));
+    // of a crowd one sees the lit tops as much as the sides turned this way
+    out.assign(normalize(mix(out, n.sub(sight.mul(0.25)), many.div(max(on, 1e-3)).mul(0.8))));
     // the ground was seen from above with its bushes on it: without them it is as much lighter
     const covered = thick.mul(cover).toVar();
     tint.assign(vec3(float(1).add(covered.mul(0.8))).mul(shade.mul(0.45).oneMinus()));
