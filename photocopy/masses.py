@@ -243,6 +243,8 @@ def sides(j, all_: list[Mass], m: Mass, E=None, draw=None, kind=o.BLANK) -> list
                 continue
             k = B._match(tuple(p), tuple(q), E)
             face, beside = (int(info[k][0]), float(info[k][1])) if k >= 0 and info is not None else (B.SIDE, -1e9)
+            if k < 0 and info is not None and (k := B._match(tuple(p), tuple(q), E, 2.5)) >= 0:  # a mapped part drawn a little off its building
+                face = int(info[k][0])
             party = beside > min(ys) - 2.0
             if draw:
                 for a in range(len(ts) - 1):
