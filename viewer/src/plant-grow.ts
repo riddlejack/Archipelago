@@ -4,7 +4,8 @@ import type * as THREE from 'three/webgpu';
 import { mulberry } from './noise';
 import { mixed, GOLDEN, Plant, UP, V, bend, dirOn, scale, type C3 } from './plant-body';
 import { FLOWERS, wildflower } from './plant-bloom';
-import { LOOKS, shrubby, type Grown } from './plant-bush';
+import { great, type Great } from './plant-great';
+import { LOOKS, dressed, shrubby, type BrushDoc, type Grown } from './plant-bush';
 import { BROAD, FROND, LITTER, PADDLE, SMALL, SOLID, STALK, TWIG, onSheet } from './plant-sheet';
 import { stone } from './plant-sward';
 import { bamboo, barrel, bracken, cholla, fanpalm, hummock, ocotillo, pricklypear, rosette, saguaro, tussock, yucca } from './plant-wild';
@@ -251,7 +252,7 @@ function bloom(b0: Bloom, seed: number): Plant {
 }
 
 /** One form, grown a few ways: `radius` is how far each spreads in its own heights, `tall` how tall it was meant to be, metres. `h` is how tall this kind stands here. */
-export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | null, b?: Bloom, h: readonly [number, number] = [0.5, 1.5]): Grown[] {
+export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | null, b?: Bloom, h: readonly [number, number] = [0.5, 1.5], own?: { doc: BrushDoc; cells: number[] }): Grown[] {
   const at = (t: number) => h[0] + (h[1] - h[0]) * t, ways = (n: number, f: (s: number) => Plant, radius: number): Grown[] => Array.from({ length: n }, (_, i) => ({ plant: f(seed + i * 7), radius, tall: 0 }));
   if (form === 'sage') return [[0.12, 0.72], [0.42, 1.0], [0.62, 0.74], [0.95, 1.05]].map(([t, R], i) => shrubby(form, seed + i * 7, leaf, extra, at(t), R));
   if (form === 'fern') return ways(2, (s) => fern(s, leaf), 0.8);
@@ -270,7 +271,8 @@ export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | nul
   if (form === 'ocotillo') return [0.3, 0.8].map((t, i) => ocotillo(seed + i * 7, leaf, extra, at(t)));
   if (form === 'reed' || form === 'sedge') return ways(1, (s) => tuft(s, leaf, form === 'reed'), 0.4);
   if (form === 'wand' || form === 'twigs') return ways(3, (s) => wands(s, leaf, form === 'twigs'), 0.45);
-  if (form === 'broad') return ways(2, (s) => broad(s, leaf), 0.6);
+  if (form === 'great' && own) return [0.25, 0.6, 0.9].map((t, i) => { const p = great(seed + i * 7, leaf, extra, own.cells, own.doc.look as Great, at(t), own.doc.bloom); return { plant: p, radius: 0.55, tall: at(t) }; });
+  if (form === 'broad' || form === 'great') return ways(2, (s) => broad(s, leaf), 0.6);
   if (form === 'stems') return ways(2, (s) => stems(s, leaf), 0.4);
   if (form === 'sapling') return ways(3, (s) => sapling(s, leaf), 0.4);
   if (form === 'litter') return ways(3, (s) => litter(s), 0.7);
@@ -278,5 +280,5 @@ export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | nul
   if (b && FLOWERS.includes(form)) return [0, 1].map((i) => wildflower(b, seed + i * 7));
   if (b) return ways(1, (s) => bloom(b, s), 0.4);
   const o = LOOKS[form] ? form : 'shrub';
-  return [0.2, 0.75].map((t, i) => shrubby(o, seed + i * 7, leaf, extra, at(t), LOOKS[o].broad?.[i] ?? [0.7, 0.62][i]));
+  return [0.2, 0.75].map((t, i) => shrubby(o, seed + i * 7, leaf, extra, at(t), LOOKS[o].broad?.[i] ?? [0.7, 0.62][i], own && dressed(o, own.doc, own.cells, at(t))));
 }

@@ -180,6 +180,36 @@ def _patch(x: np.ndarray, z: np.ndarray, name: str) -> np.ndarray:
     return out
 
 
+LEAFY = ("shrub", "broadshrub", "sclero", "broad")  # the outlines of low plants (flora_plants.py) that twigs can be put on; the rest are drawn as what they are
+
+
+@functools.lru_cache(1)
+def brush() -> dict[str, dict]:
+    """The shrubs: made by library/make/brush.py."""
+    f = HOME / "brush" / "brush.json"
+    return json.loads(f.read_text(encoding="utf-8"))["assets"] if f.is_file() else {}
+
+
+@functools.lru_cache(None)
+def twigs(latin: str, form: str) -> str | None:
+    """Whose twigs a low plant wears: its own, its nearest kin's, or None if its outline isn't a leafy bush's or nothing here is like it."""
+    if form not in LEAFY:
+        return None
+    kin = [(99 if a["latin"] == latin else len(p.replace("*", "")), k) for k, a in brush().items() for p in (a["latin"], *a["for"]) if fnmatchcase(latin, p)]
+    return max(kin)[1] if kin else None
+
+
+def lend_twigs(held: list[str], out: Path) -> tuple[dict[str, dict], int]:
+    """The same for shrubs as `lend` does for trees: what the viewer is to know of each entry by its name, and how many bytes were copied."""
+    rows, size = {}, 0
+    for ident in dict.fromkeys(held):
+        a, raw = brush()[ident], (HOME / "brush" / f"{ident}.webp").read_bytes()
+        (Path(out) / f"brush_{ident}.webp").write_bytes(raw)
+        size += len(raw)
+        rows[ident] = dict(file=f"brush_{ident}.webp", look=a["look"], **(dict(bloom=a["bloom"]) if "bloom" in a else {}))
+    return rows, size
+
+
 def lend(held: list[str], out: Path) -> tuple[list[dict], int]:
     """Copy entries into a world's own folder, so that it stands by itself. What the viewer is to know of each, and how many bytes they are."""
     rows, size = [], 0

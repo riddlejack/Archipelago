@@ -15,7 +15,7 @@ ALL = library.assets()
 def test_every_entry_is_whole_and_small():
     head = json.loads((library.HOME / "index.json").read_text(encoding="utf-8"))
     assert head["licence"] == "CC0-1.0" and len(ALL) >= 70
-    assert {f.name for f in library.HOME.iterdir()} == {"index.json"} | {f.name for k in ALL for f in library.files(k).values()}
+    assert {f.name for f in library.HOME.iterdir()} == {"index.json", "brush"} | {f.name for k in ALL for f in library.files(k).values()}
     for k, a in ALL.items():
         assert a["look"] in trees.NAMES, k
         assert sum(f.stat().st_size for f in library.files(k).values()) < 900_000, k
@@ -91,3 +91,34 @@ def test_a_tree_is_as_wide_as_its_species_and_the_wood_stays_closed():
     assert np.allclose(P[:100, 3] / P[:100, 2], slim["r"] / slim["h"] * 1.25)
     assert (P[100:200, 3] > T[100:200, 3]).all() and (P[200:300] == T[200:]).all()
     assert len(P) - 300 >= 200 and np.hypot(P[300:, 0] - T[i[300:], 0], P[300:, 1]).max() <= 18 * .22 + 1e-3
+
+
+# ---------------------------------------------------------------------------------------- shrubs and great herbs
+
+def test_every_shrub_is_whole_and_small():
+    from PIL import Image
+    here = library.HOME / "brush"
+    assert {f.name for f in here.iterdir()} == {"brush.json"} | {f"{k}.webp" for k in library.brush()}
+    for k, a in library.brush().items():
+        assert a["body"] in ("shrub", "broadshrub", "sclero", "great"), k
+        im = Image.open(here / f"{k}.webp")
+        n = im.height // 2
+        assert im.mode == "RGBA" and im.width == n * (3 if "bloom" in a else 2) and a["size"] == (here / f"{k}.webp").stat().st_size < 90_000, k
+        p = np.asarray(im, float)
+        for j in range(2):  # as light on the whole as what it stands in for, so that a species keeps the colour its table says
+            c, leaf = p[:n, j * n:j * n + n], p[:n, j * n:j * n + n, 3] > 127
+            assert .15 < leaf.mean() < .85 and .36 < c[leaf][:, :3].mean() / 255 < .43, k
+
+
+@pytest.mark.parametrize("latin, form, ident", [("Corylus avellana", "broadshrub", "corylus-avellana"), ("Rosa rugosa", "shrub", "rosa-canina"), ("Rhododendron simsii", "shrub", "rhododendron-kaempferi"),
+                                                ("Rhododendron maximum", "broadshrub", "rhododendron-ponticum"), ("Musa balbisiana", "broad", "musa-acuminata"), ("Rhus glabra", "broad", "rhus-typhina"),
+                                                ("Artemisia tridentata", "sage", None), ("Rubus fruticosus", "twigs", None), ("Nobody knowsii", "shrub", None)])
+def test_a_shrub_wears_its_own_twigs_or_its_kins(latin, form, ident):
+    assert library.twigs(latin, form) == ident
+
+
+def test_shrubs_travel_with_the_world(tmp_path):
+    rows, size = library.lend_twigs(["rosa-canina", "pistacia-lentiscus", "rosa-canina"], tmp_path)
+    assert sorted(f.name for f in tmp_path.iterdir()) == ["brush_pistacia-lentiscus.webp", "brush_rosa-canina.webp"]
+    assert size == sum(f.stat().st_size for f in tmp_path.iterdir())
+    assert rows["rosa-canina"]["bloom"]["share"] > 0 and "bloom" not in rows["pistacia-lentiscus"]
