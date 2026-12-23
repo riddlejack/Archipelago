@@ -68,6 +68,11 @@ export function headAt(kit: Kit, clock: N, level: 0 | 1 | 2, from: N, kind: N, l
 
 const noise = (uv: N): N => texture(noiseTexture(), uv);
 
+/** What a neck, arms and legs are, beside what the picture of a face makes of the same skin. */
+export const bodyOf = (flesh: N): N => {
+  const much = vec3(0.92, 0.84, 0.83), dark = smoothstep(0.20, 0.06, dot(flesh, vec3(0.3, 0.6, 0.1)));
+  return flesh.mul(mix(much, much.pow(vec3(0.8)), dark));
+};
 export function paintHead(B: Bare): void {
   const { l, unpack, c, flesh, uv, x, kit, near, rough, slope, q, w, seed, kinds, level } = B;
   const lG = l(6).toVar(), lC = l(2), age = l(8).w.toVar(), hair = unpack(lC.y).toVar(), female = lG.w, line = x.x, tag = x.z, kind = x.w, luma = dot(flesh, vec3(0.3, 0.6, 0.1)).toVar(), dark = smoothstep(0.20, 0.06, luma).toVar();
@@ -76,6 +81,7 @@ export function paintHead(B: Bare): void {
     const u = uv.x.clamp(0.006, 0.994), old = smoothstep(0.42, 0.80, age).toVar(), tile = (k: N): N => { const t = texture(kit.skin, vec2(u.add(k).mul(0.25), uv.y)).rgb; return t.mul(t).mul(2); };
     const much = mix(tile(female), tile(female.add(2)), old).toVar();
     // what colours pale skin shows less in dark, and the furrows show as much
+    much.assign(mix(much, vec3(0.92, 0.84, 0.83), smoothstep(1.550, 1.505, fy)));
     const grey = dot(much, vec3(0.3, 0.6, 0.1));
     c.assign(flesh.mul(mix(much, mix(vec3(grey), much, 0.55).pow(vec3(0.8)), dark)));
     kinds.x.assign(1);

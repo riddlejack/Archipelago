@@ -3,7 +3,8 @@
 // who somebody is (`faceOf`) and stands in their row, and the vertex shader adds it up. All heads share one mesh.
 import * as THREE from 'three/webgpu';
 import { packed } from './load';
-import { HEAD_Z, along, clamp, lerp, smooth } from './person-form';
+import { HEAD_Z, along, clamp, lerp, scalp, smooth } from './person-form';
+import { loadFigure, type Frame } from './person-figure';
 
 type Kind = 'f4' | 'i2' | 'u2' | 'i1' | 'u1' | 'webp';
 interface Doc {
@@ -35,13 +36,25 @@ export const hairline = (a: number, back = 0): number => {
   return along([[0, 1.7185], [-14, 1.7175], [-28, 1.7135], [-40, 1.706], [-54, 1.690], [-64, 1.668], [-73, 1.640], [-80, 1.613], [-86, 1.612], [-92, 1.640], [-100, 1.648], [-114, 1.632], [-130, 1.585], [-150, 1.553], [-180, 1.548]], -d)[1] + back * smooth(75, 30, d);
 };
 
+const _s = new THREE.Vector3();
+/** How far the skin of a neck is from the trunk's middle: people.py made all necks alike but for how thick they are. */
+const neck = (f: Frame, heavy: number, a: number, y: number): number => {
+  const thick = (f === 'm' ? 0.98 : f === 'f' ? 0.83 : 0.72) * (heavy ? 1.10 : 1), at = (q: number): number => { scalp(q, y, _s); _s.x *= thick; _s.z = HEAD_Z + (_s.z - HEAD_Z) * thick; return Math.atan2(_s.x, _s.z); };
+  let q = a;
+  for (let i = 0; i < 6; i++) q = clamp(q + a - at(q), 0, Math.PI);
+  at(q);
+  return Math.hypot(_s.x, _s.z);
+};
+
 /** Fetches it, the first time it is asked for. */
 export function loadKit(): Promise<Kit> {
   return (coming ??= (async () => {
-    const r = await fetch(packed['people/people.bin'] ?? 'people/people.bin');
+    const figure = loadFigure(neck), r = await fetch(packed['people/people.bin'] ?? 'people/people.bin');
     if (!r.ok) throw new Error(`people.bin: ${r.status}`);
     const raw = await new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-    return (kit = await unpack(raw));
+    const k = await unpack(raw);
+    await figure;
+    return (kit = k);
   })().catch((e) => { coming = null; throw e; }));
 }
 
