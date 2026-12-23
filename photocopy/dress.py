@@ -126,6 +126,15 @@ def edit(one: dict, hue: tuple[float, float], but=None) -> tuple[np.ndarray, flo
     return s / (n + 1e-9), n / (n + 40.0)
 
 
+def unedited(one: dict, seen: np.ndarray) -> np.ndarray:
+    """What to multiply a linear colour in a photo by to have it as it is, going by the things in the photo whose colour is known."""
+    hue, off = _parts(seen)[1:], np.zeros(2)
+    for _ in range(3):  # what it was before the edit says which part of the edit was its
+        e, sure = edit(one, hue - off)
+        off = e * sure
+    return np.exp([-off[0], 0.0, -off[1]])
+
+
 def left(one: dict, off, hue: tuple[float, float], but=None, most: float = OFF) -> np.ndarray:
     """What a photo says of a colour once its edit is taken off: redder and bluer than measured by so much."""
     e, sure = edit(one, hue, but)

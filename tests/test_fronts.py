@@ -115,3 +115,18 @@ def test_a_roof_line_is_measured_on_the_photo():
     over = fronts.tops(w, W, cam, u)
     assert abs(over["middle"] - 1.5) < 0.15
     assert abs(over["left"]) < 0.15 and abs(over["right"]) < 0.15
+
+
+def test_an_edited_photo_gives_the_same_paint():
+    """Oranges pushed in the edit are on the ground too, whose colour is measured: that much comes off the walls."""
+    cam = Camera(1200, 800, 6.0, 7.0, 4.0, 0, 4, 0, 900.0)
+    w = street()
+    im, sky = picture(cam)
+    push = np.array([1.3, 1.0, 0.75])
+    warm = fronts._srgb(fronts._linear(im) * push).round().astype(np.uint8)
+    up = dict(above=sky, free=np.ones(sky.shape, np.float32), near=None, camera=cam)
+    chart = {k: (0.0, float(np.log(push[0])), float(np.log(push[2])), 40000, a, b) for k, a, b in ((1, 1.2, -0.9), (2, 0.2, -0.4))}
+    plain, pushed, mended = (np.array(fronts.read(w, cam, i, up, old=True, chart=c)["left"]["wall"]) for i, c in ((im, None), (warm, None), (warm, chart)))
+    ratio = lambda v: np.log([v[0] / v[1], v[2] / v[1]])
+    assert np.abs(ratio(pushed) - ratio(plain)).max() > 0.2
+    assert np.abs(ratio(mended) - ratio(plain)).max() < 0.08

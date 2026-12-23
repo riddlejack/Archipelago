@@ -950,6 +950,7 @@ def raise_all(w, log) -> None:
     where = fa.region(w.place, lat, lon, w.origin_elevation)
     from . import landmarks
     raw = []
+    w.data["shopfronts"] = []  # where the shops open on the street, for whoever sits outside them (folk_spots.py)
     said = fronts.merge(w)
     found = [q for q in _footprints(w) if not said.get(q[0]["id"], {}).get("gone")]
     for p, poly, near in _apart(w, found, landmarks.know(w, found)):
@@ -1152,5 +1153,5 @@ def _shops(w, jobs, close) -> list[dict]:
                 a, b = (np.array(fronts[i].interpolate(t).coords[0][:2]) for t in ((q + 0.5) * L / units, (q + 0.6) * L / units))
                 u = (b - a)[::-1] * (1, -1) / math.hypot(*(b - a))
                 u = -u if jobs[job].poly.contains(shapely.Point(a + u * 0.3)) else u
-                w.data.setdefault("fronts", []).append((name, kind, float(a[0]), float(a[1]), float(u[0]), float(u[1])))
+                w.data.setdefault("shopfronts", []).append((name, kind, float(a[0]), float(a[1]), float(u[0]), float(u[1])))
     return out
