@@ -228,7 +228,9 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const a = rec(14).toVar(), b = rec(15).toVar(), sun = sky.sunDir;
         const q = facing(lent, { layer: a.x, metres: a.y, depth: a.z, level: a.w, grit: b.x, gritMetres: b.y }, vec2(u.add(floor(seed.mul(64)).mul(0.731)), p.y.negate()), vec3(dot(sun, T), sun.y, dot(sun, n)));
         // across a street the joints of a wall hardly tell any more, only that one brick is not the next
-        col.mulAssign(mix(vec3(1), q.tint, mix(float(0.55), float(1), smoothstep(42, 6, dist))));
+        // (the blocks of a great old front, cut from many quarries and patched since, do)
+        const great1 = step(rec(17).y, -0.01).toVar();
+        col.mulAssign(mix(vec3(1), pow(max(q.tint, vec3(0.02)), vec3(great1.mul(0.9).add(1))), mix(mix(float(0.55), float(0.95), great1), float(1), smoothstep(42, 6, dist))));
         // years of it: cleaner where somebody pointed or mended the wall, in whole bricks; dull and uneven elsewhere
         const block1 = step(abs(f0.w.sub(19)), 0.5), old = smoothstep(0.10, 0.17, rec(12).x).mul(step(0.5, abs(f0.w.sub(18)))).mul(oneMinus(block1.mul(0.75))).toVar(), whole = vec2(floor(u.div(0.215)).mul(0.215), floor(p.y.div(0.075)).mul(0.075)).toVar(); // not on plaster
         const where1 = texture(noiseTexture(), whole.div(vec2(23, 17)).add(seed.mul(3))).level(0).r, where2 = texture(noiseTexture(), whole.div(vec2(5.3, 7.9)).add(seed.mul(5))).level(0).g;
@@ -773,7 +775,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
       if (lent) If(laid.greaterThan(0.5).and(kind.lessThan(2.5)), () => {
         const a = rec(15).toVar(), b = rec(16).toVar(), sun = sky.sunDir, w = ways(p, n, wallA.xy);
         const q = facing(lent, { layer: a.z, metres: a.w, depth: b.x, level: b.y, grit: b.z, gritMetres: b.w }, wallA.xy.add(vec2(floor(seed.mul(64)).mul(0.731), 0)), vec3(dot(sun, w.along), dot(sun, w.down).negate(), dot(sun, n)));
-        col.mulAssign(pow(max(q.tint, vec3(0.02)), vec3(mix(float(1), float(1.75), step(rec(17).y, -0.01))))); // the great old fronts were faced from many quarries, and patched
+        col.mulAssign(q.tint);
         rough.assign(min(q.rough, shine));
         N0.assign(normalize(mix(n, N0, flat.mul(0.5)).sub(w.along.mul(q.slope.x)).add(w.down.mul(q.slope.y))));
         ao.mulAssign(q.open);
@@ -793,7 +795,8 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const seamD = line(abs(fract(high1.div(2.3)).sub(0.5)).sub(0.5).mul(2.3), 0.009, dv).mul(whole).toVar();
         col.mulAssign(mix(float(1), own1.mul(0.24).add(0.87), whole).mul(oneMinus(seamD.mul(0.6))));
         // the blocks of a column hardly tell apart across a square; what is carved is of one piece, dark where rain never washes it
-        col.mulAssign(mix(vec3(1), q.tint, mix(float(0.42), float(0.9), smoothstep(70, 8, dist)).mul(oneMinus(carved.mul(0.75))).mul(oneMinus(ofWall.mul(0.45)))));
+        const great1 = step(c.y, -0.01).mul(ofWall).toVar(); // but the wall's own blocks do, and in a great old front they come from many quarries
+        col.mulAssign(mix(vec3(1), pow(max(q.tint, vec3(0.02)), vec3(great1.mul(0.9).add(1))), mix(mix(float(0.42), float(0.9), smoothstep(70, 8, dist)).mul(oneMinus(carved.mul(0.75))).mul(oneMinus(ofWall.mul(0.45))), float(0.95), great1)));
         col.mulAssign(mix(vec3(1), mix(vec3(0.42, 0.39, 0.35), vec3(1.03), smoothstep(0.12, 0.72, day1)), carved));
         rough.assign(q.rough);
         N0.assign(normalize(n.sub(X1.mul(q.slope.x).add(Y1.mul(q.slope.y)).mul(oneMinus(carved.mul(0.85))).mul(step(0.5, abs(c.y)).mul(0.6).add(0.4)).mul(oneMinus(ofWall.mul(0.5)))))); // a sill or a lintel was rubbed smooth: it has the grain of its stone, not the lumps
