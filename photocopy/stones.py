@@ -69,7 +69,7 @@ def choose(w) -> tuple[str, str, str, str]:
     return first, "inferred", f"{told.source}, {by}" if told else by, f"{score[first]:.0%} sure; else {second}"
 
 
-MOSS = ((.050, .072, .016), (.135, .112, .040))  # wet, and dried on top, in linear light
+MOSS = ((.044, .062, .013), (.098, .082, .021))  # wet, and dried on top, in linear light
 
 
 def grown(w) -> float:

@@ -40,7 +40,8 @@ export class Grain {
   private readonly steps: { layer: number; metres: number; depth: number }[];
   private readonly turns: boolean;
 
-  constructor(readonly set: Surfaces, id: string) {
+  /** `lie` is which way the top of a bed looks, where they don't lie level. */
+  constructor(readonly set: Surfaces, id: string, private readonly lie?: readonly [number, number, number]) {
     const k = set.at(id), it = set.list.find((q) => q.id === id)!, by = Math.min(GREAT, FAR / set.metres[k]);
     this.turns = !!it.turns;
     this.steps = it.sizes.map((_, i) => ({ layer: k + i, metres: set.metres[k + i], depth: set.depth[k + i] }));
@@ -54,10 +55,10 @@ export class Grain {
   near(p: N): N { return smoothstep(REACH, WHOLE, length(p.sub(this.eye))); }
 
   /** How much each size shows where a pixel covers `foot` metres: it comes in once a fair part of it can be made out, and the one
-   *  drawn larger than life goes again as the wall itself comes. */
+   *  drawn larger than life stays as its broad forms alone, those that are wider than what the wall itself has. */
   private shows(foot: N): N[] {
-    const [a, ...rest] = this.steps.map((s) => smoothstep(s.metres / 110, s.metres / 420, foot)), next = this.steps[1].metres;
-    return [a.mul(smoothstep(next / 700, next / 160, foot)), ...rest];
+    const [a, ...rest] = this.steps.map((s) => smoothstep(s.metres / 110, s.metres / 420, foot));
+    return [a, ...rest];
   }
 
   /** From which sides point `p` of a face that looks towards `n` is dressed: two directions along a wall and one from above, with how much of each. */
@@ -66,10 +67,20 @@ export class Grain {
     const top = smoothstep(0.66, 0.72, abs(n.y).add(rag.mul(0.25))).toVar();
     const f = fract(atan(n.z, n.x.add(1e-5)).div(Math.PI).add(1.5)).mul(WAYS).add(rag.mul(0.5)).toVar(), k = floor(f), t = smoothstep(0.46, 0.54, fract(f)).toVar();
     const walls = [0, 1].map((i) => {
-      const m = mod(k.add(i), WAYS).toVar(), a = m.mul(Math.PI / WAYS), T = vec3(cos(a), 0, sin(a)).toVar();
-      return { w: (i ? t : float(1).sub(t)).mul(float(1).sub(top)).toVar(), T, B: vec3(0, 1, 0), uv: vec2(dot(p, T).add(m.mul(17.3)), p.y.negate()).toVar() };
+      const m = mod(k.add(i), WAYS).toVar(), a = m.mul(Math.PI / WAYS), q = this.along(vec3(cos(a), 0, sin(a)).toVar(), vec3(0, 1, 0));
+      return { ...q, w: (i ? t : float(1).sub(t)).mul(float(1).sub(top)).toVar(), uv: vec2(dot(p, q.T).add(m.mul(17.3)), dot(p, q.B).negate()).toVar() };
     });
-    return [...walls, { w: top, T: vec3(1, 0, 0), B: vec3(0, 0, -1), uv: p.xz.toVar() }];
+    const q = this.along(vec3(1, 0, 0), vec3(0, 0, -1));
+    return [...walls, { ...q, w: top, uv: vec2(dot(p, q.T), dot(p, q.B).negate()).toVar() }];
+  }
+
+  /** The two ways of a plane turned so that `B` runs from bed to bed, as they come out in it. */
+  private along(T: N, B: N): { T: N; B: N } {
+    if (!this.lie || this.turns) return { T, B };
+    const b = vec3(...this.lie), q = vec2(dot(b, T), dot(b, B)).toVar(), u = q.div(max(length(q), 0.02)).toVar();
+    // (a plane that is itself a bed shows none)
+    u.assign(normalize(mix(vec2(0, 1), u, smoothstep(0.05, 0.25, length(q)))));
+    return { T: T.mul(u.y).sub(B.mul(u.x)).toVar(), B: T.mul(u.x).add(B.mul(u.y)).toVar() };
   }
 
   /** No two bays of a wall are alike: band after ragged band, each less than a square high, is laid from somewhere else in it, and half of them the other
@@ -136,7 +147,7 @@ export class Grain {
           });
         });
         // once its own pixels are palms wide it is a blur, and only a hint of it stays under what is finer
-        const w = show[i].mul(i === 0 ? 0.8 : 1).mul(i < last ? smoothstep(s.metres / 9000, s.metres / 2400, foot).mul(0.7).add(0.3) : 1).toVar();
+        const w = show[i].mul(i === 0 ? 0.8 : 1).mul(i > 0 && i < last ? smoothstep(s.metres / 9000, s.metres / 2400, foot).mul(0.7).add(0.3) : 1).toVar();
         // a scan's cracks are dark in its colour as well as deep in its relief: here only the relief darkens them
         const deep = smoothstep(0.46, 0.2, o).mul(i < last ? 0.7 : 0.35);
         tint.mulAssign(mix(vec3(1), mix(c, max(c, 0.85), deep), w));

@@ -458,6 +458,8 @@ def make(a):
     w.data["touches"], wrong = touches.read(getattr(a, "touches", None) or out / "touches")
     if getattr(a, "rock", None):
         w.data["told"] = {**(w.data.get("told") or {}), "rock": a.rock}
+    if getattr(a, "beds", None):
+        w.data["told"] = {**(w.data.get("told") or {}), "beds": a.beds}
     build.build(w)
     for line in wrong + w.data.pop("touches_wrong", []):
         print(f"  touch left out: {line}", file=sys.stderr)
@@ -781,6 +783,7 @@ def main(argv=None):
     q.add_argument("--no-lidar", action="store_true")
     q.add_argument("--ground", type=Path, action="append", metavar="FILE.tif", help="a survey of the bare ground you have yourself, as a GeoTIFF; it goes before every other (repeat for more tiles)")
     q.add_argument("--wall", type=Path, action="append", metavar="FILE.npz", help="a cliff's face as it was matched across many photos (repeat for more)")
+    q.add_argument("--beds", type=lambda s: tuple(float(v) for v in s.split(",")), metavar="DIP,TOWARD", help="how the rock's beds stand, where they were folded: degrees from level, and the compass bearing they go down to")
     q.add_argument("--rock", choices=("granite", "limestone", "karst", "sandstone", "basalt", "gneiss", "slate", "conglomerate", "tuff", "chalk"), help="the kind of rock the cliffs are made of, where the world's rock map has it wrong")
     q.add_argument("--touches", type=Path, metavar="FOLDER", help="corrections to lay over the build, if not in the world's own touches/ (photocopy/touches.py says what they can be)")
     q.add_argument("--coarse", action="store_true", help="round the world's latitude and longitude to about a kilometre")

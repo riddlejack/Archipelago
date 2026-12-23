@@ -27,10 +27,10 @@ export function coat(d: CoatDoc, G: Grain, p: N, n: N, face: N, moved: Pick<Spot
   const at = (m: number, s = 0) => texture(noiseTexture(), uv.div(m).add(s));
   const field = at(83), mid = at(17, 0.31), low = at(3.1, 0.67), fine = at(0.43, 0.13);
   const sits = n.y.sub(face.y).mul(0.75).add(face.y.mul(0.8)).toVar(), seam = smoothstep(0.75, 0.25, open).mul(0.14);
-  const s = float(d.much).mul(0.50).sub(0.07).add(sits.mul(0.6)).add(seam).add(field.r.sub(0.5).mul(0.6)).add(mid.g.sub(0.5).mul(0.45)).add(low.r.sub(0.5).mul(0.4)).add(fine.g.sub(0.5).mul(0.22));
+  const s = float(d.much).mul(0.53).sub(0.07).add(sits.mul(0.6)).add(seam).add(field.r.sub(0.5).mul(0.6)).add(mid.g.sub(0.5).mul(0.45)).add(low.r.sub(0.5).mul(0.4)).add(fine.g.sub(0.5).mul(0.22));
   const soft = max(foot.mul(0.25), 0.03).min(0.2).toVar(), on = smoothstep(float(0.5).sub(soft), float(0.5).add(soft), s).mul(smoothstep(-0.55, -0.15, n.y)).toVar();
-  const dry = smoothstep(0.3, 0.75, field.g.mul(0.5).add(mid.r.mul(0.5)).add(sits.mul(0.25)));
-  const colour = mix(vec3(...d.colours[0]), vec3(...d.colours[1]), dry).mul(low.g.mul(0.4).add(0.8)).toVar(), grad = vec3(0).toVar(), lies = float(1).toVar();
+  const dry = smoothstep(0.32, 0.82, field.g.mul(0.5).add(mid.r.mul(0.5)).add(sits.mul(0.25)));
+  const colour = mix(vec3(...d.colours[0]), vec3(...d.colours[1]), dry).mul(low.g.mul(0.5).add(0.75)).mul(at(9.7, 0.53).b.mul(0.7).add(0.65)).toVar(), grad = vec3(0).toVar(), lies = float(1).toVar();
   If(on.greaterThan(0.01), () => {
     const m = G.lay({ p, n: face, ...moved }, dx, dy, foot, float(0), null);
     colour.mulAssign(m.tint);
