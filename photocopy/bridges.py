@@ -802,6 +802,9 @@ def pack(w) -> list[dict]:
         a = np.column_stack([b.c[:, 0], b.y, b.c[:, 1], b.half])
         k = _thin(a)
         out.append(dict(p=np.round(a[k], 2).ravel().tolist(), road=[round(q, 2) for q in b.road] if b.road and not b.rail else None))
+        # where it is known which side is for people on foot; the map may only know a cycleway there
+        if foot := [q[:2] for q in b.strips or [] if q[3] == "foot" and q[2] < 1]:
+            out[-1]["foot"] = [round(q, 2) for q in foot[0]]
         if lift := b.more.get("prom"):  # Brooklyn's boards, and the way round the middle shaft of each tower (greats.py)
             from .spans import _main
             a[:, 1], a[:, 3] = a[:, 1] + lift, b.more["planes"][1] - .35

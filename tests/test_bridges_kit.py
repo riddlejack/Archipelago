@@ -102,6 +102,13 @@ def test_people_walk_over_the_cars_on_brooklyns_boards():
         assert np.abs(r[:, 0] * -.8 + r[:, 2] * .6).max() < .02 and r[0, 3] > 5
 
 
+def test_the_golden_gate_is_walked_on_the_bays_side():
+    b = bridge(**facts("golden gate bridge"))
+    greats.layout(b)
+    d, = bridges.pack(SimpleNamespace(data={"bridges": [b]}))
+    assert 2.5 < d["foot"][1] - d["foot"][0] < 4 and (b.at(500, sum(d["foot"]) / 2) - b.at(500))[0] > 0
+
+
 def test_a_lookout_is_level_and_hangs_from_the_rock():
     b = bridge(L=24.0, half=1.5, on=np.zeros(80, bool))
     b.road, b.kind, b.more = None, "lookout", {"juts": 1}

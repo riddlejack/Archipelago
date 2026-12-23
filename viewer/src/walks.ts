@@ -51,6 +51,22 @@ export class Walks {
       lines[l] = m;
     });
 
+    // the walk over a known bridge, which a map may have as a cycleway
+    const sights = new Set<number>();
+    for (const { p, foot } of doc.decks ?? []) {
+      if (!foot) continue;
+      const mid: number[] = [], v = (foot[0] + foot[1]) / 2;
+      for (let i = 0; i < p.length; i += 4) {
+        const i0 = Math.max(0, i - 4), i1 = Math.min(p.length - 4, i + 4), dx = p[i1] - p[i0], dz = p[i1 + 2] - p[i0 + 2], d = Math.hypot(dx, dz) || 1;
+        mid.push(p[i] - (dz / d) * v, p[i + 2] + (dx / d) * v);
+      }
+      const q = pathOf(mid, 20), near: At = { x: 0, z: 0, dx: 0, dz: 0 };
+      let has = 0, n = 0;
+      for (let s = 10; s < q.len; s += 20) { n++; along(q, s, near); const { x, z } = near; if (lines.some((l, k) => up[k] && nearestOn(pathOf(l, 20), x, z).d < 5)) has++; }
+      if (has > n / 2) continue;
+      sights.add(lines.length); halves.set(lines.length, Math.max(0.4, (foot[1] - foot[0]) / 2 - 0.5)); up[lines.length] = true; lines.push(mid); names.push('footway');
+    }
+
     // pavements either side of a street, unless the map already has one there; their ends meet round each corner and across each arm
     const mapped = new Cells<{ x: number; z: number; dx: number; dz: number }>(8);
     lines.forEach((p, l) => {
@@ -135,6 +151,8 @@ export class Walks {
       this.corners[s.b].walks.push(w);
       this.across(w, roads);
       this.life(w);
+      // people come from far away for these
+      if (sights.has(s.from)) w.busy = 22;
     }
     this.bridges();
     this.squares(ground);
