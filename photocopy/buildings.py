@@ -273,7 +273,7 @@ def build_one(j: Job):
         done = (max(float(np.max(b.top(*np.asarray(b.poly.exterior.coords)[:, :2].T))) for b in blocks), seen, all(b.kind == FLAT for b in blocks))
     if not M.T:
         return None
-    return *M.arrays(), *done, M.items
+    return *M.arrays(), *done, M.items, j.tags.get("towers")
 
 
 def shape(j: Job, rng) -> tuple[list[Block], bool]:
@@ -757,10 +757,13 @@ def assemble(jobs: list[Job], keys: list[str], workers: int | None = None) -> di
     out = {k: [] for k in ("position", "normal", "uv", "kind", "row", "index", "building", "rows", "facts", "spans")}
     nv = nt = nr = 0
     things: list[tuple] = []
+    told: dict = {}
     for j, key, r in zip(jobs, keys, res):
         if r is None:
             continue
-        P, N, U, K, R, T, rows, top, seen, flat, items = r
+        P, N, U, K, R, T, rows, top, seen, flat, items, towers = r
+        if towers and j.near and j.laser is None:
+            told[key] = towers
         i = len(out["facts"])
         things += items
         rng = np.random.default_rng(j.seed + 1)
@@ -780,7 +783,7 @@ def assemble(jobs: list[Job], keys: list[str], workers: int | None = None) -> di
         return {}
     spans = out.pop("spans")
     facts = np.array(out.pop("facts"), np.float32)
-    return {k: np.concatenate(v) for k, v in out.items()} | dict(facts=facts, spans=spans, items=np.array(things, np.float32).reshape(-1, rooftops.EACH))
+    return {k: np.concatenate(v) for k, v in out.items()} | dict(facts=facts, spans=spans, items=np.array(things, np.float32).reshape(-1, rooftops.EACH), towers=told)
 
 
 def _footprints(w) -> list[tuple[dict, object, bool]]:
@@ -1008,7 +1011,7 @@ def raise_all(w, log) -> None:
             kin, fam = landmarks.look(what, p, where, poly.area, seed, w.place.get("cc") or "", lat)
             if p.get("belled") and kin.tower:
                 kin = replace(kin, tower=None)
-            p = {**p, "look": kin}
+            p = {**p, "look": kin, "seen_towers": (said.get(key) or {}).get("towers")}
             fam = fronts.painted(said.get(key), fam)
             guess = guess or float(np.clip(0.26 * math.sqrt(poly.area) + 6, 7, 21))
         else:
@@ -1079,6 +1082,7 @@ def raise_all(w, log) -> None:
         if any(s["name"] for s in shops):
             w.note("shop names", "mapped", "Overture Maps", f"{sum(bool(s['name']) for s in shops):,} real names; the signs they are painted on are invented")
     w.data["buildings"] = mesh
+    w.data["towers"] = mesh.pop("towers", {})  # for a photo to measure (fronts.towers)
     w.data["footprints"] = [(j.poly, j.height, j.near) for j in jobs]
     w.data["footprint_keys"] = keys
     w.data["footprint_laser"] = {k for j, k in zip(jobs, keys) if j.laser is not None}  # their roofs were measured: no photo knows better

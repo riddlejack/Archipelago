@@ -106,3 +106,24 @@ def test_an_edited_photo_does_not_repaint_the_place():
     # the cliff beside them: its rock keeps its own colour too
     rock = dict(light=0.2, hue=[float(x) for x in push((0.1, -0.3))], own=[0.1, -0.3], beds=None, n=20000)
     assert np.abs(dress.left(one, rock["hue"], rock["own"], most=0.24)).max() < 0.12
+
+
+def test_a_wood_across_the_river_stands_upright():
+    from types import SimpleNamespace
+
+    from photocopy import unfold
+    from photocopy.camera import Camera
+    # twenty metres of trees begin a hundred metres off; the network has their tops leaning a third farther back
+    c = Camera(300, 200, 0.0, 2.0, 0.0, 0, 4, 0, 400.0)
+    height = lambda x, z, what="ground": np.where((np.asarray(z, float) < -100) & (what == "top"), 20.0, 0.0) * np.ones(np.shape(np.atleast_1d(x)))
+    w = SimpleNamespace(height=lambda x, z, what="ground": np.atleast_1d(height(x, np.atleast_1d(z), what)))
+    Y, X = np.mgrid[0:200, 0:300]
+    top, foot = c.project(np.array([[0, 20.0, -100.0]]))[0][0, 1], c.project(np.array([[0, 0.0, -100.0]]))[0][0, 1]
+    stands = (Y > top) & (Y < foot - 2)
+    lean = 1 / (100 * (1 + 0.33 * (foot - Y) / (foot - top)))
+    q = np.where(stands, lean, 0).astype(np.float32)
+    out, on = unfold.by_crowns(w, c, q, stands)
+    assert on[stands].mean() > 0.97
+    P = c.rays(np.column_stack([X[on] + .5, Y[on] + .5]))
+    z = P[:, 2] / (P @ -c.rotation()[:, 2]) / out[on]
+    assert np.abs(z + 100).max() < 4

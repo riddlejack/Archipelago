@@ -301,8 +301,34 @@ def raise_church(j, M, look, rng):
         _supply(j, A, look, rng)
     else:
         A, measured = plan(j, look, rng), False
+    if not measured:
+        _as_seen(j, A, look)
+    j.tags["towers"] = [(m.poly.centroid.x, m.poly.centroid.y, math.sqrt(m.poly.area), roofs.principal(m.poly)[0], m.eave, m.peak) for m in A if m.role == "tower"]
     dress(j, M, A, look, rng)
     return max(m.peak for m in A), measured, False
+
+
+def _as_seen(j, A, look):
+    """The tower as wide and as tall as a photo has it (fronts.towers), and a pair of them alike."""
+    towers = [m for m in A if m.role == "tower"]
+    for x, z, side, eave, peak in j.tags.get("seen_towers") or []:
+        if not towers:
+            return
+        its = min(towers, key=lambda m: math.hypot(m.poly.centroid.x - x, m.poly.centroid.y - z))
+        old, was = its.eave, math.sqrt(its.poly.area)
+        for m in towers:
+            if abs(m.eave - old) > 0.5 or abs(math.sqrt(m.poly.area) - was) > 0.5:
+                continue
+            k, rise = side / was, peak - eave
+            m.poly = shapely.affinity.scale(m.poly, k, k, origin="centroid")
+            m.eave = eave
+            if rise > 0.35 * side:
+                m.cap = m.cap if m.cap not in (None, "flat", "none") else look.cap if look.cap not in ("flat", "none") else "broach" if rise > side else "pyramid"
+                m.rise = rise
+            else:
+                m.cap, m.rise = "flat", 0.0
+            m.kind, m.planes = roofs.FLAT, [(0, 0, eave)]
+            m.__post_init__()
 
 
 def _supply(j, A, look, rng):

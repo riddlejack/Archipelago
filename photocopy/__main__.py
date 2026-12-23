@@ -312,18 +312,20 @@ def _fronts(w, ident: str, fit, image, up: dict | None, above, people, then, old
     from . import build, fronts, geo
     every = w.data.setdefault("fronts", {})
     had = every.pop(ident, None)
-    if any("gone" in t or "height" in t for t in (had or {}).values()):
+    if any("gone" in t or "height" in t or "towers" in t for t in (had or {}).values()):
         build.restand(w)  # what it took away before has to stand again to be looked at
     if not w.data.get("footprints"):
         return False
     u = up or (dict(above=above, free=np.ones(above.shape, np.float32), near=None, share=0.0, camera=fit.camera.scaled(above.shape[1])) if above is not None else None)
     t = fronts.read(w, fit.camera, image, u, people, geo.sun(w.frame.lat, w.frame.lon, then)[:2], old, chart)
+    for key, some in fronts.towers(w, u).items():
+        t.setdefault(key, {})["towers"] = some
     if not t and not had:
         return False
     if t:
         every[ident] = t
         say = [(sum("wall" in q for q in t.values()), "painted as the photo has them"), (sum("bay" in q for q in t.values()), "with their windows counted"),
-               (sum("height" in q for q in t.values()), "made as tall as it shows them"), (sum("gone" in q for q in t.values()), "taken away")]
+               (sum("height" in q for q in t.values()), "made as tall as it shows them"), (sum("towers" in q for q in t.values()), "with a tower measured in it"), (sum("gone" in q for q in t.values()), "taken away")]
         print("  buildings: " + ", ".join(f"{n} {what}" for n, what in say if n))
     build.restand(w)
     return True

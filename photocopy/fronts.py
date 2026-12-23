@@ -14,6 +14,7 @@ from dataclasses import dataclass, replace
 import cv2
 import numpy as np
 import shapely
+from scipy import ndimage
 
 from . import dress
 from . import facades as fa
@@ -400,6 +401,71 @@ def tops(w, W: list[Wall], cam: Camera, u: dict | None) -> dict:
     return out
 
 
+def towers(w, u: dict | None) -> dict:
+    """By building: how its tower stands in the photo, where the photo has it clear of what is behind: `side`, how wide its shaft is;
+    `eave`, how high in the world the shaft ends and the spire begins; and `peak`, the tip of that. The map knows none of the three."""
+    if u is None or (r := u.get("read") if u.get("read") is not None else u.get("near") if _trusted(u) else None) is None:
+        return {}
+    c, (h, wide), out = u["camera"], r.shape, {}
+    fwd = -c.rotation()[:, 2]
+    for key, some in (w.data.get("towers") or {}).items():
+        for x, z, side, ang, eave, peak in some:
+            base = float(w.height(x, z)[0])
+            px, d = c.project(np.array([[x, y, z] for y in (base, eave, peak)]))
+            far = float(d[1])
+            if not 20 < far < 600 or side * c.f / far < 9 or not 0 <= px[1, 0] < wide:
+                continue
+            on = (r * far > 0.72) & (r * far < 1.45)
+            row = lambda y: int(np.clip(round(y), 0, h - 1))
+            guess, mid = side * c.f / far, px[1, 0]
+            runs, at, lost = [], mid, 0  # from under its eave up: the stretch of pixels as far off as it is, that goes on from the last one
+            start = row(px[1, 1] + 0.35 * (px[0, 1] - px[1, 1]))
+            for y in range(start, -1, -1):
+                k = int(round(np.clip(at, 0, wide - 1)))
+                near = np.flatnonzero(on[y, max(k - round(guess * .6), 0):k + round(guess * .6) + 1])
+                if not len(near):
+                    lost += 1
+                    if lost > 3:
+                        break
+                    continue
+                k = max(k - round(guess * .6), 0) + int(near[np.argmin(np.abs(near - min(k, round(guess * .6))))])
+                off = np.flatnonzero(~on[y, :k])
+                a = off[-1] + 1 if len(off) else 0
+                off = np.flatnonzero(~on[y, k:])
+                b = k + off[0] if len(off) else wide
+                lost = 0
+                runs.append((y, a, b))
+                if b - a < 2.2 * guess:
+                    at = (a + b) / 2
+            R = np.array(runs, float)
+            if len(R) < 8 or R[-1, 0] < 3:  # its tip is not in the frame
+                continue
+            n = R[:, 2] - R[:, 1]
+            free = n < 2.2 * guess
+            first = len(n) - int(np.argmin(np.r_[free[::-1], False]))  # from here up it stands clear of the roofs
+            R, n = R[first:], ndimage.median_filter(n[first:], 5)
+            if len(n) < max(8, guess):
+                continue
+            shaft = float(np.median(n[:max(4, round(.25 * len(n)))]))
+            under = np.flatnonzero(n > 0.92 * shaft)
+            tip = len(n) - 1
+            e = int(under[-1])
+            # seen from a corner a square is wider than its side
+            turn = math.atan2(z - c.z, x - c.x) - ang
+            broad = shaft * far / c.f / (abs(math.cos(turn)) + abs(math.sin(turn)))
+            if not 0.5 < broad / side < 1.8 or e < 0.3 * shaft:
+                continue
+
+            def up(i, nearer):
+                v = c.rays(np.array([[(R[i, 1] + R[i, 2]) / 2, R[i, 0] + 0.5]]))[0]
+                return float(c.y + v[1] * (far - nearer) / float(v @ fwd))
+            y0, y1 = up(e, broad / 2), up(tip, 0.0)
+            if y1 - y0 > 6.5 * broad or y0 - base < 1.2 * broad:
+                continue
+            out.setdefault(key, []).append([round(v, 2) for v in (x, z, broad, y0, max(y1, y0))])
+    return out
+
+
 def _region(w) -> float:
     """How much of the light an ordinary front of these parts gives back."""
     where = fa.region(w.place, w.frame.lat, w.frame.lon, w.origin_elevation)
@@ -448,8 +514,19 @@ def told(t: dict | None, f: fa.Family, where: str, tall: bool) -> fa.Family:
 
 
 def painted(t: dict | None, f: fa.Family) -> fa.Family:
-    """A landmark keeps its make, and takes the colour of its stone from the photo."""
-    return replace(f, walls=(_hex(np.array(t["wall"])),)) if t and "wall" in t else f
+    """A landmark keeps its make, and takes the colour of its stone from the photo: as warm and as bright as that is. Between
+    green and purple stones hardly differ, and photos do, so there it is held to the line from white marble to brown sandstone."""
+    if not t or "wall" not in t:
+        return f
+    v = np.array(t["wall"])
+    warm = math.log(v[0] / v[2])
+    if -0.1 < warm < 1.1:
+        a = np.linspace(0, 0.45, 91)
+        a = float(np.interp(max(warm, 0.05), np.log((1 + a) / (1 - 1.4 * a)), a))
+        stone = np.array([1 + a, 1, 1 - 1.4 * a])
+        v = stone * float(v @ LUMA) / float(stone @ LUMA)
+    trim = np.minimum((v + float(v @ LUMA)) / 2 * 1.2, 0.72)  # dressed stone, washed whiter by the rain
+    return replace(f, walls=(_hex(v),), trim=(_hex(trim),))
 
 
 def _srgb(v: np.ndarray) -> np.ndarray:
