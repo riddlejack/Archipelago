@@ -310,8 +310,12 @@ export function contactMaterial(T: Tables): THREE.MeshBasicNodeMaterial {
       high.push(heel.y.min(toe.y).max(0));
     }
     vH.assign(vec2(high[0], high[1]));
-    const p = vec3(g.x.mul(cs).add(g.y.mul(sn)), 0.012, g.y.mul(cs).sub(g.x.mul(sn))).mul(B.w).add(A.xyz);
-    return p;
+    const p = vec3(g.x.mul(cs).add(g.y.mul(sn)), 0.012, g.y.mul(cs).sub(g.x.mul(sn))).mul(B.w).toVar();
+    p.y.addAssign(p.xz.dot(attribute('lean', 'vec2')));
+    p.addAssign(A.xyz);
+    // a little toward the eye, more from far off, so that no pebble stands through it (the bias of a material turns round where depth is reversed)
+    const see = cameraPosition.sub(p).toVar(), far = length(see).toVar();
+    return p.add(see.div(far).mul(far.mul(0.006).add(0.012).min(0.25)));
   })();
   m.colorNode = Fn(() => {
     // how far from the edge of the sole, which is a stroke 10 cm wide from heel to toe; a lifted foot shades less, and wider
@@ -325,8 +329,5 @@ export function contactMaterial(T: Tables): THREE.MeshBasicNodeMaterial {
     const r = length(vG), body = oneMinus(smoothstep(0.12, 0.66, r)).mul(0.26);
     return vec4(vec3(0), oneMinus(oneMinus(feet).mul(oneMinus(body))).mul(smoothstep(0.66, 0.5, r)));
   })();
-  m.polygonOffset = true;
-  m.polygonOffsetFactor = -2;
-  m.polygonOffsetUnits = -2;
   return m;
 }
