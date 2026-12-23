@@ -261,6 +261,17 @@ export class Plants {
     return out.map((v) => Float32Array.from(v));
   }
 
+  /** Every bush that hides a sheep within r metres of a spot: x, z, how high its top stands in the world, half its width. */
+  thickets(x: number, z: number, r: number): [number, number, number, number][] {
+    const g = this.ground, out: [number, number, number, number][] = [], at = (v: number, o: number) => Math.floor((v - o) / PLOT), side = Math.floor((g.half * 2) / PLOT);
+    for (let j = Math.max(0, at(z - r, g.z0)); j <= Math.min(side - 1, at(z + r, g.z0)); j++) for (let i = Math.max(0, at(x - r, g.x0)); i <= Math.min(side - 1, at(x + r, g.x0)); i++) {
+      const key = j * side + i, plot = this.plots.get(key) ?? this.sow(i, j);
+      this.plots.set(key, plot);
+      for (const p of plot) for (let k = 0; k < p.length; k += FACTS) if (p[k + 3] > 0.6) out.push([p[k], p[k + 2], p[k + 1] + p[k + 3] * 0.9, p[k + 3] * p[k + 5] * this.herbs.plants[p[k + 7]].radius * 0.85]);
+    }
+    return out;
+  }
+
   /** What the numbers in the picture say of this corner, and where it stands. */
   private place() {
     const at = attribute('stands', 'vec4') as N, look = attribute('looks', 'vec4') as N, lie = attribute('lies', 'vec2') as N, c = cos(look.x), s = sin(look.x);

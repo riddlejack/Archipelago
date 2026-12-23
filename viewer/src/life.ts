@@ -39,14 +39,17 @@ class Site {
   private readonly sea: number;
   /** patches a herd or a flock already has: x, z, how wide */
   readonly taken: [number, number, number][] = [];
+  /** bushes about the eye: x, z, top, half their width */
+  private readonly bushes: [number, number, number, number][];
   private tri: { p: Float32Array; i: ArrayLike<number> }[] = [];
 
-  constructor(readonly ground: PlantGround, readonly terrain: Terrain, trees: Trees, private readonly water: Water, doc: WorldDoc) {
+  constructor(readonly ground: PlantGround, readonly terrain: Terrain, trees: Trees, private readonly water: Water, plants: Plants, doc: WorldDoc) {
     const shot = doc.photos.find((p) => !p.old && Math.hypot(p.pose.position[0], p.pose.position[2]) < 60)?.pose;
     // with no photo, whoever comes is first set down at the best of the place's own views
     const first = shot ? undefined : doc.views?.[0], near = first && Math.max(Math.abs(first.x), Math.abs(first.z)) < ground.half * 0.7 ? first : undefined, x0 = near?.x ?? 0, z0 = near?.z ?? 0;
     this.eye.set(x0, terrain.height(x0, z0) + 1.6, z0);
     if (shot) this.eye.set(...shot.position);
+    this.bushes = plants.thickets(x0, z0, 90);
     this.look = shot ? shot.yaw : near?.yaw ?? doc.look ?? null;
     const p = doc.photos[0];
     this.sea = doc.ocean ? doc.ocean.level : -1e9;
@@ -79,6 +82,10 @@ class Site {
     for (let t = 1.2; t < L - 2; t += t < 30 ? 0.8 : t < 60 ? 2.5 : 5) {
       const f = t / L, px = e.x + (x - e.x) * f, pz = e.z + (z - e.z) * f, h = e.y + (y - e.y) * f, m = t < 30 || t > L - 12 ? this.ground.mark(px, pz) : 0;
       if (h < (t < 6 || t > L - 5 ? this.terrain.height(px, pz) : this.top(px, pz)) + (m > 27 && m < 251 ? m / 100 : 0)) return false;
+    }
+    for (const [bx, bz, top, wide] of this.bushes) {
+      const t = ((bx - e.x) * (x - e.x) + (bz - e.z) * (z - e.z)) / L; // how far along the line of sight it stands
+      if (t > 0 && t < L + wide && Math.abs((bx - e.x) * (z - e.z) - (bz - e.z) * (x - e.x)) / L < wide && e.y + ((y - e.y) * Math.min(t, L)) / L < top) return false;
     }
     return true;
   }
@@ -174,7 +181,7 @@ export class Life {
   static load(doc: WorldDoc, terrain: Terrain, plants: Plants, trees: Trees, water: Water): Life {
     const L = new Life(), d = doc.life, ground = plants['ground'] as PlantGround | undefined;
     if (!d?.species.length || !ground) return L;
-    const site = new Site(ground, terrain, trees, water, doc), r = mulberry(d.seed + 11);
+    const site = new Site(ground, terrain, trees, water, plants, doc), r = mulberry(d.seed + 11);
     const bodies = { beast: [] as ((fine: boolean) => ReturnType<typeof growBeast>)[], bird: [] as ((fine: boolean) => ReturnType<typeof growBeast>)[] }, marks: Marks[] = [];
     const list = { beast: [] as number[], bird: [] as number[] }, tall = { beast: [] as number[], bird: [] as number[] };
     // the tallest first: it takes the near ground, where grass would hide a small one
