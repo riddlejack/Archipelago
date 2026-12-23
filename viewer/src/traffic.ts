@@ -447,7 +447,7 @@ export class Traffic {
     if (!c.turn && c.plan[0] && c.plan[0].from !== c.lane && c.lane.len - c.s < 16 && this.leads(c, c.lane)) c.plan.length = 0; // too late to change lanes
     if (c.wait && c.plan[c.sure]) for (const x of this.over(c.plan[c.sure])) if (x) x.patience = Math.max(x.patience, c.wait);
     // where in the lane: its own place, but round whoever goes along the edge
-    let lat = this.rest(c, c.turn ? c.turn.to : c.lane);
+    let lat = this.rest(c, c.turn ? c.turn.to : c.lane), met = 0;
     if (!c.two) {
       const w = c.lane, lo = -w.room[0] + c.wid / 2 + 0.1, hi = w.room[1] - c.wid / 2 - 0.1;
       if (!c.turn && w.shared === 1) {
@@ -456,7 +456,7 @@ export class Traffic {
         lat = c.s > 12 && w.len - c.s > 20 ? mid * 0.75 : own;
         if (o) for (const q of [...this.on[o.id], ...this.by[o.id]]) {
           const d = (o.r0 + (o.r1 - o.r0) * (q.s / o.len) - at) * go;
-          if (d > -half - 3 && d < 55) { lat = own; if (d < 26 && d > 0) want = Math.min(want, 4.2); }
+          if (d > -half - 3 && d < 55) { lat = own; met = Math.sign(mid); if (d < 26 && d > 0) want = Math.min(want, 4.2); }
         }
       }
       if (lo < hi) lat = Math.max(lo, Math.min(hi, lat));
@@ -479,6 +479,7 @@ export class Traffic {
     if (c.patience < 0) c.patience = Math.min(0, c.patience + DT);
     else if (foot && c.v < 0.5 && (c.patience += DT) > 3) c.patience = -5;
     else if (!foot) c.patience = Math.max(0, c.patience - DT);
+    if (met && lat * met > 0) lat = 0; // there is no going round anybody while somebody comes the other way
     c.v = this.follow(c, want, gap, u);
     // nobody rolls over a line that is not theirs
     const d = Math.min(c.v * DT, Math.max(0, line));
