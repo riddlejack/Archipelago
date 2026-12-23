@@ -3,6 +3,7 @@
 A village on the sea is not itself without them, and no map draws one. So they lie where boats must: within a few lengths of the shore of a town, where most
 ways out to open water are shut; and ashore on paving that is all but level, near the water and little above it, clear of houses, roads and walls.
 What they are like goes by the coast: double-ended and painted in the Mediterranean, clinker and tarred farther north, long and narrow in Asia.
+In a town built on canals they lie alongside, bow to stern, tied to the quay.
 """
 
 from __future__ import annotations
@@ -25,7 +26,10 @@ PAINT = {
               ("#2f74b5", "#f0eee6", "#c9a26a"), ("#e9e7df", "#2f6ea3", "#c9a26a"), ("#2a8f8a", "#efe9d8", "#b98a55"), ("#3f86c4", "#c23a2c", "#b98a55"), ("#eceae2", "#a8382e", "#b98a55"), ("#3d7d55", "#efe9d8", "#c09560"),
               ("#69b3cf", "#f0eee6", "#c9a26a"), ("#b83a2d", "#efe9d8", "#c09560"), ("#e8c65a", "#2f6ea3", "#b98a55"), ("#234f86", "#e8c65a", "#c9a26a"), ("#e9e7df", "#2c6a48", "#c09560")),
     "north": (("#20262c", "#c9c6bb", "#8a6a47"), ("#24405c", "#e6e3d8", "#8a6a47"), ("#e6e3d8", "#24405c", "#97764f"), ("#3c5a45", "#d9d5c8", "#8a6a47"), ("#7a2f28", "#e6e3d8", "#8a6a47"), ("#8d6b45", "#5b4029", "#8a6a47"), ("#dcdad3", "#8d9294", "#9a9a94")),
+    "canal": (("#1f2a26", "#c9b58a", "#8f6a42"), ("#1d2c44", "#e9e4d6", "#9a7448"), ("#23262a", "#7d2b26", "#8a6a47"), ("#e4e0d4", "#24405c", "#97764f"), ("#6b4326", "#3a2517", "#a07a4c"), ("#2c4a3a", "#e0d9c4", "#8f6a42"), ("#8b9196", "#24282c", "#7d766a"),
+              ("#33404a", "#c9c6bb", "#8f6a42"), ("#74302a", "#e6e0d0", "#8f6a42")),
 }
+ALONG = 55  # most boats tied up along the canals of a town
 COVERS = ("#2f5f94", "#3a6f8f", "#4d7a5f", "#c9ccc8", "#8fa6b3", "#35506b", "#b7a98c")
 
 
@@ -53,12 +57,66 @@ def _spread(x, z, room: float, most: int, had: list, rng) -> list[int]:
     return out
 
 
+def _in_canals(where: str, lat: float, lon: float) -> bool:
+    """Towns whose canals are streets: those of the Low Countries, Venice and its islands, Copenhagen."""
+    return where == "low" or 45.2 < lat < 45.6 and 12.0 < lon < 12.7 or 55.6 < lat < 55.75 and 12.5 < lon < 12.7
+
+
+def _alongside(w, wet: np.ndarray, level: np.ndarray, houses: list) -> list[dict]:
+    """Along the mapped banks of a town's canals: a few boats end to end, then a gap, never under a bridge or in the narrows."""
+    near, g = w.data["near"], w.grids[0]
+    water = near.get("water", [])
+    runs = shapely.union_all([f.geom for f in water if f.geom.geom_type in ("LineString", "MultiLineString") and f.props.get("subtype") == "canal"])
+    banks = [f.geom for f in water if f.geom.geom_type in ("Polygon", "MultiPolygon") and f.geom.intersection(runs).length > 8]
+    if not banks:
+        return []
+    over = shapely.union_all([f.geom.buffer(surface.width_of(f) / 2 + 2.5) for f in near.get("segment", []) if f.geom.geom_type == "LineString"])
+    free = shapely.union_all(banks).difference(over)
+    town = shapely.STRtree(houses)
+    mean = lambda a, x, z: g.sample(a.astype(np.float32), x, z)
+    rng = np.random.default_rng(int(abs(w.frame.lat * 1e4) + abs(w.frame.lon * 1e4)) + 5)
+    out = []
+    for q in getattr(shapely.union_all(banks), "geoms", [shapely.union_all(banks)]):
+        for ring in (q.exterior, *q.interiors):
+            s = 0.0
+            while s < ring.length:
+                if rng.random() < .28:  # room for somebody to come in, or a stretch where nobody may tie up
+                    s += rng.uniform(4, 26)
+                long = float(rng.choice([rng.uniform(4.4, 5.6), rng.uniform(5.4, 7.6)]))
+                a, b = (np.array(ring.interpolate(v).coords[0]) for v in (s, min(s + long, ring.length)))
+                s += long + rng.uniform(.5, 1.6)
+                t = b - a
+                if np.hypot(*t) < long * .97 or np.hypot(*(a + b)) / 2 > g.half - 14:  # round a corner, or out of sight
+                    continue
+                t /= np.hypot(*t)
+                n = np.array([-t[1], t[0]])
+                m = (a + b) / 2
+                n = n if shapely.contains_xy(q, *(m + n)) else -n
+                m = m + n * (long * .19 + .55)
+                hull = shapely.LineString([m - t * long / 2, m + t * long / 2]).buffer(long * .19, cap_style="flat")
+                if not free.contains(hull) or not shapely.contains_xy(q, *(m + n * long * .9)) or (mean(wet, *np.array([m - t * long * .4, m, m + t * long * .4]).T) < .9).any():
+                    continue
+                if not len(town.query(shapely.Point(*m), predicate="dwithin", distance=34)):
+                    continue
+                if rng.random() < .5:
+                    t = -t
+                out.append(dict(at=(float(m[0]), float(mean(level, *m[:, None])[0]), float(m[1])), way=(float(t[0]), float(t[1])), long=long, ashore=False, look=int(rng.integers(1 << 30)), kind="canal", bank=(float(-n[0]), float(-n[1]))))
+    return sorted(out, key=lambda b: math.hypot(b["at"][0], b["at"][2]))[:ALONG]
+
+
 def moor(w) -> None:
     """Where they lie. w.data gets `boats`."""
     w.data["boats"] = []
     near, g = w.data["near"], w.grids[0]
+    if w.when.year < 1700:
+        return
+    if (w.data.get("water_level") or [None])[0] is not None and _in_canals(facades.region(w.place, w.frame.lat, w.frame.lon, w.origin_elevation), w.frame.lat, w.frame.lon):
+        w.data["boats"] = tied = _alongside(w, np.asarray(w.data["water_wet"][0]), np.asarray(w.data["water_level"][0]), [f.geom for f in near.get("building", []) if f.geom.geom_type in ("Polygon", "MultiPolygon") and f.geom.area > 20])
+        if tied:
+            w.note("small boats", "invented", "", f"{len(tied)} tied up along the canals")
+            return
     wet, sea = (w.data.get("wet") or {}).get(0), (w.data.get("water_sea") or [None])[0]
-    if wet is None or sea is None or w.when.year < 1700:
+    if wet is None or sea is None:
         return
     wet, level = np.asarray(wet) & np.asarray(sea), np.full(np.shape(wet), -float(w.origin_elevation))
     houses = [f.geom for f in near.get("building", []) if f.geom.geom_type in ("Polygon", "MultiPolygon") and f.geom.area > 20]
@@ -166,7 +224,7 @@ def boat(b: dict) -> K.Kit:
         M.face([tuple(p) for p in q], (-c[0], 0.0, -c[1]), WALE)
         M.face([tuple(p) for p in q[::-1]], (c[0], 0.0, c[1]), DECK_)
     inside = lambda a: float(np.interp(a, along, half))
-    if rng.random() < (.62 if b["ashore"] else .42):  # a tarpaulin over all of it, high along the middle and tied down at the sides
+    if rng.random() < (.62 if b["ashore"] else .34 if b["kind"] == "canal" else .42):  # a tarpaulin over all of it, high along the middle and tied down at the sides
         k = np.linspace(-1, 1, 7)
         crest = L * .075 * np.sin(np.pi * np.clip(t * 1.0, .04, .96)) ** .5
         fold = rng.normal(0, .012, (len(t), 7)) * (np.abs(k) < .99)
@@ -200,6 +258,14 @@ def boat(b: dict) -> K.Kit:
             p, q = at(m, -B * .24, 0), at(m, B * .24, 0)
             g0 = b["at"][1] + .07 + m * tilt
             M.bar((p[0], g0, p[2]), (q[0], g0, q[2]), .16, .14, kind=DECK_)
+    elif bank := b.get("bank"):  # tied fore and aft to the quay it lies against, with a fender or two between
+        for u, i in ((-.46, 0), (.46, len(t) - 1)):
+            p = at(u * L, 0.0, float(sheer[i]) - .03)
+            M.bar(p, p + np.array([bank[0] * (B / 2 + .5) + c[0] * u, .5, bank[1] * (B / 2 + .5) + c[1] * u]), .022, sort=K.ROPE, kind=DECK_)
+        for u in (-.2, .22):
+            side = 1 if s[0] * bank[0] + s[1] * bank[1] > 0 else -1
+            f = at(u * L, side * (inside(u * L) + .09), float(np.interp(u * L, along, sheer)) - .1)
+            M.bar(f, f - (0, .42, 0), .15, sort=K.ROD, kind=COVER)
     else:  # its line to the shore, dipping into the water
         p = at(along[-1], 0.0, float(sheer[-1]) - .05)
         q = p + np.array([c[0] * 2.4, -(p[1] - b["at"][1]) - .1, c[1] * 2.4])
