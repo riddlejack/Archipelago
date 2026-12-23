@@ -22,6 +22,7 @@ from .camera import Camera
 
 REACH = 260.0  # metres; past this a front is a smudge
 FINE = 12  # samples a metre
+KEPT = 5.0  # pixels of the photo to a metre of wall: from here up the front keeps the photo itself (viewer/src/photo.ts, CLEAR)
 WINDOW = .45  # how much more than the wall round it a spot has to look like a window to be counted as one
 LUMA = np.array([.3, .6, .1])
 SKYLIGHT = np.array([.86, 1.0, 1.22])
@@ -283,7 +284,8 @@ def _cap(f: np.ndarray, ok: np.ndarray, sky: np.ndarray, wall: np.ndarray, head:
 
 
 def read(w, cam: Camera, image: np.ndarray, u: dict | None = None, people: np.ndarray | None = None, sun: tuple[float, float] | None = None, old: bool = False, chart: dict | None = None) -> dict:
-    """By building: `wall` and `trim` colours (linear, in plain light), its windows (_counted), a new `height`, or `gone`.
+    """By building: `wall` and `trim` colours (linear, in plain light), its windows (_counted), a new `height`, `gone`, or `kept` where the
+    photo itself is the front for most of a wall, fire escapes and all, and nothing is to be hung before it.
     `image` is the photo with its lens's bending taken out, `cam` its camera, `u` what unfold.py made of it, `chart` how it has the colours of the ground against what they measure (dress.learn):
     a photo whose oranges were pushed pushes the oranges of its walls as well, and that much is taken off again."""
     cam = replace(cam.scaled(image.shape[1]), k1=0.0)
@@ -355,7 +357,7 @@ def read(w, cam: Camera, image: np.ndarray, u: dict | None = None, people: np.nd
             continue
         dark.append(np.percentile(_linear(f[body]), 1, axis=0))
         facing = 0.0 if light is None else max(0.0, float(np.dot(light, a.n)))
-        seen.append(dict(key=a.key, far=grain < 7, area=float(body.sum()) / FINE**2, wall=wall, trim=_cap(f[:, c], mine[:, c], sky[:, c], wall, int(np.flatnonzero(g["mask"].any(1))[0]) if sure else None, over), facing=facing, grid=_counted(g, a) if sure else None))
+        seen.append(dict(key=a.key, far=grain < 7, area=float(body.sum()) / FINE**2, kept=grain > KEPT and body.sum() > .4 * FINE**2 * a.long * max(a.h - 4, 2), wall=wall, trim=_cap(f[:, c], mine[:, c], sky[:, c], wall, int(np.flatnonzero(g["mask"].any(1))[0]) if sure else None, over), facing=facing, grid=_counted(g, a) if sure else None))
     tall = {k: float(h) for (_, h, _), k in zip(w.data["footprints"], w.data["footprint_keys"])}
     for key, over in tops(w, W, cam, u).items():
         t = out.setdefault(key, {})
@@ -397,6 +399,8 @@ def read(w, cam: Camera, image: np.ndarray, u: dict | None = None, people: np.nd
             continue
         t = out.setdefault(q["key"], {})
         t.update(wall=got, area=round(max(q["area"], t.get("area", 0)), 1))
+        if q["kept"]:
+            t["kept"] = True
         if q["trim"] is not None:
             t["trim"] = paint(q["trim"])
         if q["grid"]:

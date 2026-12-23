@@ -12,7 +12,7 @@ const NOTHING = 1e8;
 /** Nothing closer to the lens than this many metres is drawn. */
 export const NEAR = 0.3;
 /** So many pixels of the photo to a metre of a wall, and the photo has nothing more to say of it than the front made up for it, which is sharp; and so many, and it has the last word. */
-const BLURRED = 6, CLEAR = 12;
+const BLURRED = 4, CLEAR = 5;
 const STEPS = 110, LEVELS = 6; // of the search along a line of sight, and of the squares it goes by: 1, 2, 4 … 32 pixels wide
 /** How far the patches in which the photo wears away move over with every metre up a wall. */
 const UPHILL = vec2(0.73, 0.41);
