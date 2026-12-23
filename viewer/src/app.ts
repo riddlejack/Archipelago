@@ -14,6 +14,7 @@ import { Plants } from './plants';
 import { Water } from './water';
 import { Life } from './life';
 import { Rocks } from './rocks';
+import { Afar } from './afar';
 import { NEAR, PhotoLayer, aim, standing } from './photo';
 import { Show } from './show';
 import { moon, sun } from './astro';
@@ -90,7 +91,8 @@ export class App {
     const reliefs = await Relief.load(this.src, doc);
     const surfaces = doc.materials && this.q.get('rock') !== 'old' ? await Surfaces.load(this.src, doc.materials.list, doc.materials.steep) : null;
     const grain = surfaces && doc.cliffs?.kind && surfaces.at(doc.cliffs.kind) >= 0 ? new Grain(surfaces, doc.cliffs.kind) : null;
-    [this.terrain, this.cliffs, this.buildings, this.trees] = await Promise.all([Terrain.load(this.src, doc, layers, reliefs), Cliffs.load(this.src, doc, layers, reliefs, grain, this.sky.sunDir), Buildings.load(this.src, doc, layers, this.sky), Trees.load(this.src, doc, this.sky, this.renderer)]);
+    const afar = this.q.get('afar') === 'off' ? null : await Afar.load(this.src, doc.column, surfaces, doc.cliffs?.kind, doc.plants?.kind ?? '', this.sky.sunDir);
+    [this.terrain, this.cliffs, this.buildings, this.trees] = await Promise.all([Terrain.load(this.src, doc, layers, reliefs, afar), Cliffs.load(this.src, doc, layers, reliefs, grain, this.sky.sunDir, afar), Buildings.load(this.src, doc, layers, this.sky), Trees.load(this.src, doc, this.sky, this.renderer)]);
     this.water = await Water.load(this.src, doc, this.sky, this.renderer);
     this.plants = await Plants.load(this.src, doc, this.sky, this.terrain, layers, this.water);
     this.terrain.shadeFor(this.sky.sun.shadow);
@@ -236,8 +238,8 @@ export class App {
     if (done) return this.photo.refit();
     this.busy = true;
     const W = 96, H = Math.max(8, Math.round((96 * d.height) / d.width)), keep = this.camera.clone();
-    const m = this.photo.match.value, f = this.photo.fade.value;
-    this.photo.match.value = this.photo.fade.value = 0;
+    const m = this.photo.match.value, f = this.photo.fade.value, u = this.photo.up.value;
+    this.photo.match.value = this.photo.fade.value = this.photo.up.value = 0; // the world alone, without the fronts the photo lends it
     this.camera.aspect = d.width / d.height;
     aim(this.camera, standing(d, this.camera.aspect));
     const rt = new THREE.RenderTarget(W * 4, H * 4, { type: THREE.UnsignedByteType });
@@ -285,6 +287,7 @@ export class App {
     this.graded.set(d, this.sky.gain);
     this.photo.match.value = m;
     this.photo.fade.value = f;
+    this.photo.up.value = u;
     this.camera.copy(keep);
     if (!keep.view?.enabled) this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();

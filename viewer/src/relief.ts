@@ -1,7 +1,7 @@
 // Which way the ground faces, finer than its mesh: pictures made by photocopy/relief.py where the survey knows more than a ring holds.
 import * as THREE from 'three/webgpu';
 import { abs, max, mix, normalize, oneMinus, smoothstep, texture, vec2, vec3 } from './nodes';
-import type { Source, WorldDoc } from './load';
+import type { Ring, Source, WorldDoc } from './load';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -15,6 +15,8 @@ export interface ReliefDoc {
   /** lean to x, lean to z and open sky, one under another */
   lie: string | null;
   colour: string | null;
+  /** set where the finer survey is drawn as ground of its own (terrain.ts) */
+  height?: Ring['height']; sky?: string;
 }
 
 export class Relief {
@@ -49,7 +51,7 @@ export class Relief {
     return this.tint ? mix(was, texture(this.tint, this.uv(xz)).rgb, this.within(xz)) : was;
   }
 
-  get fine(): boolean { return this.lie !== null; }
+  get fine(): boolean { return this.lie !== null || !!this.doc.height; }
 }
 
 function unfold(bmp: ImageBitmap): THREE.DataTexture {
