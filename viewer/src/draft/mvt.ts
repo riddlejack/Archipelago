@@ -7,6 +7,9 @@ export interface Layer { extent: number; features: Raw[] }
 
 const text = new TextDecoder();
 
+/** What is said of each thing and never used here: most of a tile's text. */
+const IDLE = new Set(['sources', 'version', 'websites', 'socials', 'phones', 'emails', 'hierarchies', 'update_time', 'address_levels']);
+
 export function read(buf: ArrayBuffer, want?: Set<string>): Record<string, Layer> {
   const b = new Uint8Array(buf), dv = new DataView(buf);
   let p = 0;
@@ -35,7 +38,7 @@ export function read(buf: ArrayBuffer, want?: Set<string>): Record<string, Layer
   while (p < b.length) {
     const t = v();
     if (t >> 3 !== 3) { skip(t & 7); continue; }
-    const end = v() + p, keys: string[] = [], values: (string | number | boolean)[] = [], at: number[] = [];
+    const end = v() + p, keys: string[] = [], values: (string | number | boolean | undefined)[] = [], from: number[] = [], at: number[] = [];
     let name = '', extent = 4096;
     while (p < end) {
       const f = v();
@@ -43,7 +46,7 @@ export function read(buf: ArrayBuffer, want?: Set<string>): Record<string, Layer
         case 1: name = str(v()); break;
         case 2: { const n = v(); at.push(p, p + n); p += n; break; }
         case 3: keys.push(str(v())); break;
-        case 4: { const e = v() + p; values.push(value(e)); p = e; break; }
+        case 4: { const e = v() + p; from.push(p, e); p = e; break; } // (read when something wants it)
         case 5: extent = v(); break;
         default: skip(f & 7);
       }
@@ -57,7 +60,15 @@ export function read(buf: ArrayBuffer, want?: Set<string>): Record<string, Layer
       while (p < at[i + 1]) {
         const f = v();
         switch (f >> 3) {
-          case 2: { const e = v() + p; while (p < e) { const k = keys[v()]; props[k] = values[v()]; } break; }
+          case 2: { const e = v() + p;
+            while (p < e) {
+              const k = keys[v()], q = v();
+              if (IDLE.has(k)) continue;
+              if (values[q] === undefined) { const was = p; p = from[q * 2]; values[q] = value(from[q * 2 + 1]); p = was; }
+              props[k] = values[q]!;
+            }
+            break;
+          }
           case 3: kind = v(); break;
           case 4: { const n = v(); g0 = p; g1 = p += n; break; }
           default: skip(f & 7);

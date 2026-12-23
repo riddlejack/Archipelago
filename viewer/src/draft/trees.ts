@@ -1,0 +1,122 @@
+// TREES OF A DRAFT: those the map has one by one, and the rest sown where woods, scrub, gardens and streets are, in the kinds and sizes that
+// the kit says grow there.
+import { BED, FOREST, GRASS, PAVING, PITCH, SCRUB, SOIL, green, type Grounds } from './ground';
+import { RINGS, dice, type Kit, type Part, type Plot } from './plot';
+import { lumps } from './raster';
+import type { Seen } from './sat';
+
+type Kind = Kit['trees']['kinds'][number];
+const MOST = 210_000;
+
+export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { count: number } {
+  const { kit, frame } = plot, by = (w: Kind['where']) => kit.trees.kinds.filter((k) => k.where === w && k.share > 0);
+  const wood = by('wood'), street = by('street').length ? by('street') : wood, garden = by('garden').length ? by('garden') : street, scrub = by('scrub').length ? by('scrub') : wood;
+  if (!kit.trees.kinds.length) return { files: {}, doc: {}, count: 0 };
+  const T: { x: number; z: number; k: Kind; h: number; r: number; s: number; d: number; c: number }[] = [];
+  let seed = plot.seed * 7919 + 17;
+  const rnd = () => { seed = (Math.imul(seed ^ (seed >>> 15), 2246822519) + 0x9e3779b9) | 0; const t = Math.imul(seed ^ (seed >>> 13), 3266489917); return ((t ^ (t >>> 16)) >>> 0) / 4294967296; };
+  // woods are not mixed evenly: one kind leads in each part of them
+  const pick = (l: Kind[], x: number, z: number, size: number): Kind => {
+    let all = 0;
+    const w = l.map((k, i) => { const v = k.share * (0.25 + 2 * lumps(x, z, size, i + 5) ** 2); all += v; return v; });
+    let t = rnd() * all;
+    for (let i = 0; i < l.length; i++) { t -= w[i]; if (t <= 0) return l[i]; }
+    return l[l.length - 1];
+  };
+  const put = (x: number, z: number, k: Kind, size: number, gap: number, wide = 1) => {
+    const [lo, hi] = k.h, h = Math.max(1, (lo + (hi - lo) * (0.35 * rnd() + 0.65 * Math.sqrt(rnd()))) * size);
+    T.push({ x, z, k, h, r: h * k.r * (0.85 + 0.3 * rnd()) * wide, s: gap, d: x * x + z * z, c: 0.86 + 0.28 * rnd() });
+  };
+  const H = RINGS[0].half, near = on.classes[0], mid = on.classes[1], M = RINGS[1].half, cls = (x: number, z: number): number => { const e = Math.max(Math.abs(x), Math.abs(z)); return e < H ? near[Math.floor((z + H) * 2) * 2048 + Math.floor((x + H) * 2)] : e < M ? mid[Math.floor((z + M) / 8) * 1024 + Math.floor((x + M) / 8)] : BED; };
+  const built = (x: number, z: number): boolean => Math.max(Math.abs(x), Math.abs(z)) < H && on.low[Math.floor(z + H) * 1024 + Math.floor(x + H)] === 255;
+  // no crown through a wall
+  const clear = (x: number, z: number, r: number): boolean => { if (Math.max(Math.abs(x), Math.abs(z)) > H - 4) return true; for (let i = 0; i < 6; i++) if (built(x + Math.cos(i * 1.047) * r, z + Math.sin(i * 1.047) * r)) return false; return !built(x, z); };
+  const taken = new Set<number>(), cell = (x: number, z: number) => Math.floor((x + 6000) / 4) * 4000 + Math.floor((z + 6000) / 4);
+
+  // ---- the map's own
+  const leaf = (s: { props: Record<string, unknown> }): Kind[] => { const t = String(s.props.source_tags ?? ''), need = /needleleaved/.test(t), l = [...street, ...garden, ...wood]; const f = need ? l.filter((k) => k.r < 0.26) : street; return f.length ? f : street; };
+  for (const s of plot.map.land ?? []) {
+    const c = String(s.props.class);
+    if (s.kind === 1 && c === 'tree') {
+      const [x, z] = s.p[0];
+      if (Math.max(Math.abs(x), Math.abs(z)) > plot.reach || built(x, z)) continue;
+      const told = Number((/"height":\s*"?([\d.]+)/.exec(String(s.props.source_tags ?? '')) ?? [])[1]) || Number(s.props.height) || 0, k = pick(leaf(s), x, z, 60), open = clear(x, z, 2.2);
+      put(x, z, k, open ? 1 : 0.75, 0, open ? 1 : 0.7);
+      if (told > 1.5 && told < 60) { const t = T[T.length - 1]; t.r *= told / t.h; t.h = told; }
+      taken.add(cell(x, z));
+    } else if (s.kind === 2 && c === 'tree_row') {
+      const k = pick(leaf(s), s.p[0][0], s.p[0][1], 200);
+      for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) { const d = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]), step = Math.max(4.5, k.h[1] * k.r * 1.3); for (let t = step / 2; t < d; t += step * (0.92 + 0.16 * rnd())) { const x = p[i] + ((p[i + 2] - p[i]) * t) / d, z = p[i + 1] + ((p[i + 3] - p[i + 1]) * t) / d; if (!built(x, z) && !taken.has(cell(x, z))) { put(x, z, k, 0.85, 0); taken.add(cell(x, z)); } } }
+    }
+  }
+  const mapped = T.length;
+
+  // ---- along the streets, where people plant them and the map is silent: fewer the narrower the street
+  const shy = mapped > 400 ? 0 : { city: 0.5, town: 0.4, country: 0.12, wild: 0 }[kit.kind] ?? 0.3;
+  if (shy) for (const s of plot.map.segment ?? []) {
+    const c = String(s.props.class);
+    if (s.kind !== 2 || !['primary', 'secondary', 'tertiary', 'residential', 'unclassified', 'living_street'].includes(c)) continue;
+    const w = (kit.sections[c]?.w ?? 7) / 2 + 1.6, luck = dice(s.id, 'trees'), gap = 9 + 7 * dice(s.id, 'gap');
+    if (luck > shy * (c === 'residential' ? 1 : 1.35)) continue;
+    const k = pick(street, s.p[0][0], s.p[0][1], 300);
+    for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) {
+      const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], d = Math.hypot(dx, dz);
+      for (let t = gap / 2; t < d; t += gap) for (const e of [-1, 1]) {
+        const x = p[i] + (dx * t) / d - (dz / d) * w * e, z = p[i + 1] + (dz * t) / d + (dx / d) * w * e, q = cls(x, z);
+        if (Math.max(Math.abs(x), Math.abs(z)) > plot.reach || rnd() < 0.18 || ![PAVING, GRASS, SOIL, 12].includes(q) || !clear(x, z, 2) || taken.has(cell(x, z))) continue;
+        put(x, z, k, 0.8, 0); taken.add(cell(x, z));
+      }
+    }
+  }
+
+  // ---- woods, scrub, gardens and parks, thinner the farther off
+  const s0 = sats[0] ?? sats[1], cold = Math.abs(frame.lat) > 60;
+  let share = 0;
+  for (let o = 0; o < mid.length; o += 97) if (mid[o] === FOREST) share++;
+  share /= mid.length / 97;
+  const far = Math.max(13, Math.sqrt((share * 6.7e7) / 90_000));
+  for (const [from, to, gap] of [[0, 420, 5.2], [420, 1100, 7.5], [1100, M - 20, far]]) {
+    for (let z = -to; z < to; z += gap) for (let x = -to; x < to; x += gap) {
+      const X = x + rnd() * gap * 0.94, Z = z + rnd() * gap * 0.94;
+      if (Math.max(Math.abs(X), Math.abs(Z)) < from || Math.max(Math.abs(X), Math.abs(Z)) >= to) continue;
+      const c = cls(X, Z);
+      if (c !== FOREST && c !== SCRUB && c !== GRASS && c !== SOIL) continue;
+      const g = s0 ? green(s0, X, Z) : 0.5;
+      let l: Kind[], keep: number, size = 1, wide = 1;
+      if (c === FOREST) { l = wood; keep = 0.93; wide = gap > 9 ? Math.min(1.7, gap / 8) : 1; size = 0.72 + 0.45 * lumps(X, Z, 70); }
+      else if (c === SCRUB) { l = scrub; keep = (cold ? 0.05 : 0.13) * (0.3 + 1.6 * g) * (gap / 6); size = 0.8; }
+      else {
+        // gardens: where houses are near; open grass has a tree here and there, in clumps
+        const lawn = plot.map.building?.length ? around(on, X, Z) : 0;
+        l = lawn > 0.04 ? garden : wood; keep = lawn > 0.04 ? 0.05 + 0.3 * g : 0.012 + 0.06 * Math.max(0, lumps(X, Z, 130, 9) - 0.6) * g * 4;
+        if (c === SOIL) keep *= 0.4;
+        keep *= Math.min(3, (gap / 6) ** 2); size = 0.8;
+      }
+      if (!l.length || rnd() > keep || taken.has(cell(X, Z))) continue;
+      const k = pick(l, X, Z, 90), r = k.h[1] * k.r * size;
+      if (c !== FOREST && !clear(X, Z, Math.min(3, r * 0.6))) continue;
+      if (c === FOREST && !clear(X, Z, 1.6)) continue;
+      put(X, Z, k, size, c === FOREST ? gap : 0, wide);
+    }
+  }
+  void PITCH;
+  T.sort((a, b) => a.d - b.d);
+  const n = Math.min(MOST, T.length), raw = new ArrayBuffer(n * 20), f = new DataView(raw);
+  for (let i = 0; i < n; i++) {
+    const t = T[i], o = i * 20;
+    f.setFloat32(o, t.x, true); f.setFloat32(o + 4, plot.ground(t.x, t.z) - 0.05, true); f.setFloat32(o + 8, t.z, true);
+    f.setUint8(o + 12, Math.min(255, Math.round(t.h * 3))); f.setUint8(o + 13, Math.min(255, Math.max(2, Math.round(t.r * 20)))); f.setUint8(o + 14, t.k.kind); f.setUint8(o + 15, Math.floor(rnd() * 256));
+    for (let c = 0; c < 3; c++) f.setUint8(o + 16 + c, Math.min(255, Math.round(t.k.colour[c] * t.c)));
+    f.setUint8(o + 19, Math.min(127, Math.round(t.s)));
+  }
+  return { files: { 'trees.gzb': raw }, doc: { trees: { file: 'trees.gzb', count: n, library: kit.trees.library as never } }, count: n };
+}
+
+/** Whether houses stand round a spot: the share of a ring of points that are built on. */
+function around(on: Grounds, x: number, z: number): number {
+  const H = RINGS[0].half;
+  if (Math.max(Math.abs(x), Math.abs(z)) > H - 26) return on.built;
+  let s = 0;
+  for (let i = 0; i < 10; i++) { const r = i & 1 ? 12 : 24; if (on.low[Math.floor(z + H + Math.sin(i * 0.628) * r) * 1024 + Math.floor(x + H + Math.cos(i * 0.628) * r)] === 255) s++; }
+  return s / 10;
+}

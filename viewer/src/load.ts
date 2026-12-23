@@ -196,6 +196,7 @@ export class Source {
   }
 
   async bin(name: string): Promise<ArrayBuffer> {
+    if (packed[name]?.endsWith('#raw')) return (await this.take(name)).arrayBuffer(); // (made in this browser a moment ago: draft/)
     const file = await this.take(name), way = wayOf(new Uint8Array(await file.slice(0, 22).arrayBuffer()));
     const raw = await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     return way ? aside('unturn', { raw, way }, [raw]) : raw;

@@ -792,12 +792,13 @@ def index(out: Path) -> dict:
     """kits/index.json: every kit, and for each half degree of the Earth the number of the one that is most like it. A row of cells runs from 180 W
     to 180 E, rows from the north pole down, each written as kit, how many cells, kit, how many cells and so on."""
     from . import folk
+    from .bundle import zone
     from .sources import ecoregions, natives
     held = []
     for p in sorted((Path(out) / "kits").glob("*.json")):
         if p.name != "index.json":
             k = json.loads(p.read_text())
-            held.append({q: k.get(q) for q in ("id", "at", "cc", "rc", "eco", "biome", "kind", "month")})
+            held.append({q: k.get(q) for q in ("id", "at", "cc", "rc", "eco", "biome", "kind", "month")} | dict(tz=str(zone(*k["at"]))))
     if not held:
         return {}
     names, realm = ecoregions.regions(), []
