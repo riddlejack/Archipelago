@@ -331,6 +331,8 @@ def score(U: Upright, V: View, yaw: np.ndarray, rise: float = 0.0) -> np.ndarray
 
 
 WEIGHT = np.array([1.4, 0.8, 0.7, 6.0, 8.0, 0.0])
+ROOFS = 40.0
+FLOORS = (4.6, 7.8, 11.0, 14.2, 17.4, 20.6)  # metres up: a window on each floor, or a low roof
 
 
 @dataclass
@@ -338,6 +340,11 @@ class Found:
     camera: Camera
     total: float
     parts: np.ndarray
+
+    @property
+    def worth(self) -> float:
+        """Its points, and what the share of roof lines it explains is worth beside them: chance finds score points, but rarely that."""
+        return self.total + ROOFS * float(self.parts[5])
 
 
 def _within(T: Town, x: float, y: float, z: float) -> tuple[int, float] | None:
@@ -361,10 +368,10 @@ def _stand(world, T: Town, x: float, z: float, up: float) -> tuple[np.ndarray, i
     return None if own is None or own[1] > 4 else (np.array([x, y, z]), own[0])
 
 
-def locate(world, im: np.ndarray, fs: list[float], cx: float, cy: float, at: tuple[float, float], accuracy: float, eye: float, sky: np.ndarray | None = None,
+def locate(world, im: np.ndarray, fs: list[float], cx: float, cy: float, at: tuple[float, float], accuracy: float, eye: float | tuple[float, ...], sky: np.ndarray | None = None,
            near: np.ndarray | None = None, hole: np.ndarray | None = None, old: bool = False, bearing: float | None = None, count: int = 6) -> list[Found]:
     """The likeliest cameras, best first. `fs` are the focal lengths to try, in the photo's pixels; `bearing` a compass reading, which may be wrong.
-    `near` is the depth network's reading (unfold.nearness), `old` says that some of the map may have been built since."""
+    `eye` is the height of the lens above the ground, or a few to choose from. `near` is the depth network's reading (unfold.nearness), `old` says that some of the map may have been built since."""
     H, W = im.shape[:2]
     S = edges(im, hole)
     T = town(world, at)
@@ -373,7 +380,7 @@ def locate(world, im: np.ndarray, fs: list[float], cx: float, cy: float, at: tup
     reach = 1.6 * accuracy
     step = max(2.0, reach / 9)
     t = np.arange(-math.ceil(reach / step), math.ceil(reach / step) + 1) * step
-    spots = [s for a in t for b in t if math.hypot(a, b) <= reach + 0.1 if (s := _stand(world, T, at[0] + a, at[1] + b, eye))]
+    spots = [s for a in t for b in t if math.hypot(a, b) <= reach + 0.1 for up in np.atleast_1d(eye) if (s := _stand(world, T, at[0] + a, at[1] + b, float(up)))]
     yaw = np.arange(0, 360, 1.0)
     doubt = lambda y: 0.0 if bearing is None else 3 * (1 - np.exp(-0.5 * (((y - bearing + 180) % 360 - 180) / 25) ** 2))
     level = _Levelled(im, S, cx, cy, sky, near, old=old)
@@ -394,11 +401,11 @@ def locate(world, im: np.ndarray, fs: list[float], cx: float, cy: float, at: tup
     with ThreadPoolExecutor(4) as ex:
         got = sorted((g for r in ex.map(look, spots) for g in r), key=lambda g: -g[0])
         first = _apart(got, 20, 3.0, 1.5 * step)
-        rough = sorted(ex.map(lambda g: _climb(world, T, level, g, at, reach, eye, [(450, 1.5, step / 2, 45)]), first), key=lambda g: -g[0])
+        rough = sorted(ex.map(lambda g: _climb(world, T, level, g, at, reach, [(450, 1.5, step / 2, 45)]), first), key=lambda g: -g[0])
         finer = [(900, 0.8, step / 4, 50), (900, 0.5, 0.35, 50), (900, 0.3, 0.15, 60)]
         some = _apart(rough, 3)
         some += [g for g in _apart(rough, 20) if some and _elsewhere(g, some[0])][:2]  # how well some other street does is the measure of the best
-        done = sorted(ex.map(lambda g: _climb(world, T, level, g, at, reach, eye, finer), some), key=lambda g: -g[0])
+        done = sorted(ex.map(lambda g: _climb(world, T, level, g, at, reach, finer), some), key=lambda g: -g[0] - ROOFS * g[4][5])
     return [Found(Camera(W, H, *g[1][0], g[2] % 360, g[3].pitch, g[3].roll, g[3].f0, cx, cy), g[0], g[4]) for g in _apart(done, count)]
 
 
@@ -409,8 +416,8 @@ def _elsewhere(g: tuple, q: tuple) -> bool:
 def lead(found: list[Found]) -> float:
     """How far the best is ahead of the best that stands or looks somewhere else."""
     a = found[0].camera
-    rest = [g.total for g in found[1:] if abs((g.camera.yaw - a.yaw + 180) % 360 - 180) > 8 or math.hypot(g.camera.x - a.x, g.camera.z - a.z) > 8]
-    return found[0].total - max(rest, default=0.0)
+    rest = [g.worth for g in found[1:] if abs((g.camera.yaw - a.yaw + 180) % 360 - 180) > 8 or math.hypot(g.camera.x - a.x, g.camera.z - a.z) > 8]
+    return found[0].worth - max(rest, default=0.0)
 
 
 def sure(found: list[Found]) -> bool:
@@ -469,10 +476,11 @@ class _Levelled:
             return self.made[k]
 
 
-def _climb(world, T: Town, level: _Levelled, start, at, reach: float, eye_height: float, passes) -> tuple:
+def _climb(world, T: Town, level: _Levelled, start, at, reach: float, passes) -> tuple:
     """Walk, turn and zoom from a rough find to the best one near by."""
     _, (eye, skip), yaw, U, _ = start
     f = U.f0
+    eye_height = eye[1] - world.footing(eye[0], eye[2])
     loose = 1.5 if eye_height > 4 else 0.25  # out of a window: nobody knows quite how high
 
     def best(eye, own, f, yaw, size, half):
