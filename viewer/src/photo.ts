@@ -181,12 +181,12 @@ export class PhotoLayer {
   }
 
   private async unfolded(u: NonNullable<PhotoDoc['unfold']>, apart?: string): Promise<THREE.DataTexture> {
-    const b = new Uint8Array(await this.src.bin(u.file)), k = u.width * u.height, out = new Uint16Array(k * 4), q = new Float32Array(k), one = THREE.DataUtils.toHalfFloat(1), two = THREE.DataUtils.toHalfFloat(2);
+    const b = new Uint8Array(await this.src.bin(u.file)), k = u.width * u.height, out = new Uint16Array(k * 4), q = new Float32Array(k), one = THREE.DataUtils.toHalfFloat(1), two = THREE.DataUtils.toHalfFloat(2), log = THREE.DataUtils.toHalfFloat(3);
     for (let r = 0; r < u.height; r++) for (let c = 0, v = 0; c < u.width; c++) {
       const i = r * u.width + c;
       v = (v + (b[i] << 8) + b[k + i]) & 65535;
       out[i * 4] = THREE.DataUtils.toHalfFloat((q[i] = ((v >> 1) / 32767) * u.top));
-      out[i * 4 + 1] = v & 1 ? (b[2 * k + i] ? two : one) : 0;
+      out[i * 4 + 1] = v & 1 ? (b[2 * k + i] === 2 ? log : b[2 * k + i] ? two : one) : 0;
     }
     // a dashboard, a wall or somebody's sleeve cut off the bottom of the frame: how far down each column the photo goes
     const last = new Float32Array(u.width).fill(1);
@@ -312,7 +312,8 @@ export class PhotoLayer {
         If(met.and(level.lessThan(0.5)), () => {
           const m = mix(s, next, clamp(v.x.add(v.y).mul(0.5).sub(k0).div(safe(k1.sub(k0))), 0, 1)).toVar(), w = a.add(run.mul(m)).toVar();
           found.assign(vec4(w.xy, w.w.div(max(w.z, 1e-6)), 1));
-          met.assign(max(texture(this.near, cell.add(0.5).div(this.fold.xy)).level(0).g, texture(this.cut, w.xy).level(0).r).greaterThan(EMPTY));
+          const g = texture(this.near, cell.add(0.5).div(this.fold.xy)).level(0).g.toVar();
+          met.assign(max(g, texture(this.cut, w.xy).level(0).r).greaterThan(EMPTY).and(g.lessThan(2.5))); // (a post that stands in the world is met there)
         });
         If(met, () => {
           If(level.lessThan(0.5), () => {
@@ -430,7 +431,7 @@ export class PhotoLayer {
         turn.mulAssign(mix(float(1), near, smoothstep(25, 45, length(p)).mul(oneMinus(lies))));
         // seen from above, a row of trees is no wall with trees painted on it
         turn.mulAssign(mix(oneMinus(smoothstep(0.1, 0.24, abs(this.rise).div(max(hit.z, 1)))), float(1), lies));
-        const known = texture(this.near, floor(hit.xy.mul(this.fold.xy)).add(0.5).div(this.fold.xy)).level(0).g.toVar(); // 1 ground or a house, which the world has; 2 a front the photo shows clean and whole
+        const known = texture(this.near, floor(hit.xy.mul(this.fold.xy)).add(0.5).div(this.fold.xy)).level(0).g.toVar(); // 1 ground or a house, which the world has; 2 a front the photo shows clean and whole; 3 a post or a rail, which stands in the world (sticks.ts)
         const ours = step(0.5, known).toVar(), wall = steep(hit.xy).toVar();
         // a house keeps such a front when the photo is put away, and no other has any of the photo then (far off, its distances are only written down to a metre or two)
         const front = step(1.5, known).mul(this.fronts).mul(oneMinus(smoothstep(0.7, 1.4, abs(hit.z.sub(z)).sub(z.mul(0.012))))).toVar(), grain = fine(hit.xy).toVar();
