@@ -782,7 +782,7 @@ def ocean(seen: np.ndarray, estuary: bool = False) -> tuple[list, list]:
     C, S, G = np.meshgrid(np.geomspace(.08, 12, 26), np.geomspace(12, 40, 22) if estuary else np.r_[0, np.geomspace(.05, 30, 22)], np.linspace(-.008, .09, 50), indexing="ij")
     a = PURE + np.stack([.012 * C ** .65 + .004 * S, .012 * C ** .65 + .019 * S, .042 * C ** .65 + .048 * S], -1)
     if estuary:  # brown with leaves and grit
-        a = a + np.array([.35, .5, .95])
+        a = a + np.array([.55, .5, .65])
     b = np.array([.0004, .0009, .0022]) + (.0022 * C ** .62)[..., None] * [.85, 1, 1.15] + (.011 * S)[..., None] * [1.05, 1.05, 1]
     R = .5 * b / (a + b)
     miss = (((R + G[..., None] - np.asarray(seen, float)) / .004) ** 2).sum(-1) + (np.log(C / .35) / 1.3) ** 2 + (np.log1p(S) / 1.6) ** 2 + (G / .03) ** 2
