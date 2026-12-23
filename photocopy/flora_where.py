@@ -188,7 +188,7 @@ stormisles  | tropic | stormisles | 0:9000 | 35 8 30 | bermudagrass | .5 | shrub
 # name | the grass that rules it | on open ground, then on scrub: height m, blades (1 is a full sward), blade mm, tussocks 0..1, bend,
 #      | share in seed, share of dead straw | how much of its green is grey, and how much is new leaf | dead straw against the year's mean: winter, spring, summer, autumn
 SWARDS = """
-fescue        | Idaho fescue, Festuca idahoensis          | .32 .86 3.6 .55 .45 .14 .25 | .27 .40 2.8 .80 .40 .20 .50 | .75 0 | 1.6 .5 .9 1.5
+fescue        | Idaho fescue, Festuca idahoensis          | .32 .86 3.6 .55 .45 .14 .25 | .28 .68 3.0 .72 .42 .18 .42 | .75 0 | 1.6 .5 .9 1.5
 bluebunch     | bluebunch wheatgrass, Pseudoroegneria spicata | .42 .80 3.2 .72 .38 .18 .30 | .38 .48 3.0 .85 .36 .20 .50 | .6 0 | 1.6 .4 1.1 1.5
 pinegrass     | pinegrass, Calamagrostis rubescens        | .32 .90 4.0 .40 .60 .06 .20 | .28 .50 3.6 .55 .55 .06 .30 | .2 0 | 1.6 .6 .8 1.4
 alpinesedge   | blackroot sedge, Carex elynoides          | .09 .80 2.4 .40 .50 .06 .20 | .11 .45 2.4 .60 .50 .06 .28 | .25 0 | 1.6 1 .7 1.4

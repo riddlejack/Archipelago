@@ -454,11 +454,11 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
     if water is not None:  # nor does what is mirrored in it stand anywhere
         wet = cv2.resize(water.astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR) > 0.5
         q[wet], lies[wet], earth[wet] = 0, False, False
-    if walls:  # scraps between the roofs, that were read as neither one house nor the next
+    if walls:  # scraps over and between the roofs, that were read as neither one house nor the next: the town has roofs, tanks and gables of its own
         loose = (q > 0) & ~front & ~lies
         bits, k = ndimage.label(loose)
         thick = ndimage.binary_opening(loose, np.ones((9, 9)))
-        small = np.bincount(bits.ravel(), thick.ravel(), k + 1) < 0.0025 * h * w
+        small = np.bincount(bits.ravel(), thick.ravel(), k + 1) < 0.03 * h * w
         small[np.unique(bits[ndimage.binary_dilation(lies, iterations=3)])] = False  # what stands on the ground may be a person or a post
         small[0] = False
         q[small[bits]] = 0
@@ -493,6 +493,13 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
             seam = both & (q < 0.8 * np.minimum(one, two))
             whole[seam] = np.maximum(whole, np.maximum(one, two))[seam]
     q = whole
+    # a crumb at a thing's rim that was read as farther off, half leaf and half what shines behind it, belongs to the thing
+    firm = ndimage.binary_opening((q > 0) & (np.abs(q / np.maximum(cv2.medianBlur(q.astype(np.float32), 5), 1e-6) - 1) < 0.05), np.ones((7, 7)))
+    away, (r, i) = ndimage.distance_transform_edt(~firm, return_indices=True)
+    crumb = (q > 0) & ~firm & ~lies & ~faced & (away < 0.03 * h) & (q < 0.93 * q[r, i]) & (q[r, i] > 1 / 40)
+    bits, k = ndimage.label(crumb, np.ones((3, 3)))
+    crumb &= (np.bincount(bits.ravel(), minlength=k + 1) < 0.0004 * h * w)[bits]
+    q[crumb] = q[r, i][crumb]
     if people is not None:
         q[cv2.resize(ndimage.maximum_filter(people, 9).astype(np.float32), (w, h)) > 0.3] = 0  # they have a print of their own
     q[(q > 1 / NEAR) | (q < 1 / FAR)] = 0

@@ -572,6 +572,34 @@ def still(a):
         sys.exit(1)
 
 
+def tell_houses(a):
+    """Lay the fronts a photo shows flat, to be looked at; or stand the houses again as somebody who has looked says they are."""
+    from PIL import Image
+
+    from . import build, bundle, houses
+    from .camera import Camera
+    w = load(a.world)
+    doc = json.loads((a.world / "world.json").read_text())
+    if a.sheet:
+        d = next((p for p in doc["photos"] if a.photo in (None, p["id"])), None)
+        if d is None:
+            sys.exit("this world has no such photo")
+        q = d["pose"]
+        cam = Camera(d["width"], d["height"], *q["position"], q["yaw"], q["pitch"], q["roll"], d["height"] / 2 / math.tan(math.radians(q["vfov"]) / 2))
+        keys = houses.sheet(w, cam, np.array(Image.open(a.world / d["file"]).convert("RGB")), a.sheet)
+        print(f"{a.sheet}: {len(keys)} fronts, a line at the side every metre, the key of its house over each")
+        print("write what you see of each into a file, and give it to `photocopy houses WORLD FILE.json`. The words it knows:")
+        for k, v in houses.WORDS.items():
+            print(f"  {k:9} {v}")
+    if a.file:
+        for line in houses.tell(w, houses.read(a.file)):
+            print("  " + line, file=sys.stderr)
+        build.restand(w)
+        bundle.write(w, a.world, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
+        save(w, a.world)
+        print(f"{len(w.data['fronts']['told'])} houses stand as you say")
+
+
 def show_folk(a):
     from . import folk, folk_show
     if a.world:
@@ -688,6 +716,13 @@ def main(argv=None):
     q.add_argument("world", type=Path)
     q.add_argument("--port", type=int, default=4173)
     q.set_defaults(fn=view)
+
+    q = sub.add_parser("houses", help="lay the house fronts in a photo flat to look at, and stand the houses again as you say they are")
+    q.add_argument("world", type=Path)
+    q.add_argument("file", nargs="?", type=Path, metavar="FILE.json", help="what you saw, a list with an entry for each house")
+    q.add_argument("--sheet", type=Path, metavar="FILE.jpg", help="draw the fronts there, square on and with a metre rule; also says which words a file may use")
+    q.add_argument("--photo", metavar="ID", help="which photo, if the world has more than one")
+    q.set_defaults(fn=tell_houses)
 
     q = sub.add_parser("still", help="fine pictures of a world, saved to files with no window open")
     q.add_argument("world", type=Path)

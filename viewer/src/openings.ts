@@ -23,15 +23,19 @@ export interface Facts {
   out: number; tall: number; brackets: boolean;
   /** a tall building's: how windows share the wall, how far its frame stands out, which bays have balconies cut into the wall or hung on it */
   rhythm: number; proud: number; slab: number; balconies: number;
+  /** what somebody told of it: the colour of its cornice, every how many windows one is bricked up, which floor from the top has round heads */
+  crown: number[]; blind: number; arched: number;
 }
 
 export function readFacts(F: Float32Array, stride: number, b: number): Facts {
+  const told = stride > 64, say = told ? Math.max(0, Math.round(F[b * stride + 55])) : 0;
   const o = b * stride, at = (i: number): number => F[o + i], c = Math.round(at(28)), out = (c % 100) / 100;
   return {
     wall: [at(0), at(1), at(2)], skin: at(3), roof: [at(4), at(5), at(6)], trim: [at(8), at(9), at(10)], sash: [at(12), at(13), at(14)], type: at(15), accent: [at(16), at(17), at(18)], shutters: at(19) > 0.5,
     ww: at(20), wh: at(21), sill: at(22), arch: at(23), surround: at(27), band: at(29), base: at(30), top: at(33), near: at(35) > 0.5, flat: at(37) > 0.5, balcony: at(38), seed: at(39),
     out, tall: (Math.floor(c / 100) % 1000) / 100, brackets: c >= 100000,
     rhythm: stride > 40 ? at(40) % 8 : 0, proud: stride > 40 ? at(41) : 0, slab: stride > 40 ? at(42) : 0, balconies: stride > 40 ? Math.round(at(49)) : 0,
+    crown: told && at(52) >= 0 ? [at(52), at(53), at(54)] : [at(8), at(9), at(10)], blind: say % 8, arched: say >> 4,
   };
 }
 
@@ -90,4 +94,10 @@ export function lotNode(bay: N, floor: N, row: N): N {
 /** Is there a window in this bay of this floor (-1 the ground floor)? A shed has them here and there; a side or a back lacks a few. */
 export function kept(w: Wall, bay: number, floor: number): boolean {
   return (w.f.type !== 2 || lot(bay, 90, w.row) <= 0.55) && (w.face > 2.5 || lot(bay, floor, w.row) >= 0.06);
+}
+
+/** Has this window been bricked up? */
+export function bricked(w: Wall, bay: number, floor: number): boolean {
+  const e = w.f.blind;
+  return e > 0 && w.face > 1.5 && floor >= 0 && (w.bays - 1 - bay) % e === e - 1;
 }

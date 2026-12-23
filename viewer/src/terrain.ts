@@ -7,6 +7,7 @@ import {
 import type { Ring, Source, WorldDoc } from './load';
 import { noiseTexture } from './noise';
 import { chance, dice } from './pick';
+import { Horizon, MOVE } from './horizon';
 import type { Relief } from './relief';
 import { lampLight } from './lamplight';
 import { loadStone, readStone, type StoneDoc } from './stone';
@@ -16,7 +17,7 @@ type N = any;
 
 const Q = 16; // quads along a patch
 const MAX_PATCHES = 1500, MAX_CAST = 500;
-const SHADE = 11; // the layer of what is drawn only into the sun's shadow maps
+export const SHADE = 11; // the layer of what is drawn only into the sun's shadow maps
 const SHADE_REACH = 900;
 
 /** metres one tile of each layer covers (the order is photocopy/surface.py's) */
@@ -56,8 +57,11 @@ class RingMesh {
   readonly cast: THREE.Mesh | null = null;
   readonly heightTex: THREE.DataTexture;
   readonly classTex: THREE.DataTexture;
-  /** how wrong each patch would be, by level */
+  /** how wrong each patch would be, by level: straight up, and square to the ground, which is what shows on a slope */
   private readonly off: Float32Array[];
+  private readonly shows: Float32Array[];
+  /** the lowest and highest of each patch, by level */
+  private readonly spans: Float32Array[];
   private readonly seen = new Patches(MAX_PATCHES);
   private readonly shade = new Patches(MAX_CAST);
 
@@ -67,7 +71,8 @@ class RingMesh {
   constructor(readonly ring: Ring, readonly h: Float32Array, readonly inner: Ring | null, colour: THREE.Texture, classes: Uint8Array, sky: ImageData | null, layers: Layers,
     marks: THREE.Texture | null, readonly index: number, bed: number, finer: Relief | null = null, crisp = false, readonly skin: Ring = ring, stone: Stone | null = null) {
     const n = ring.height.n;
-    this.off = slips(h, n);
+    [this.off, this.shows] = slips(h, n, ring.cell);
+    this.spans = spans(h, n);
     this.heightTex = new THREE.DataTexture(h, n, n, THREE.RedFormat, THREE.FloatType);
     this.heightTex.needsUpdate = true;
     this.classTex = new THREE.DataTexture(classes, ring.classes.n, ring.classes.n, THREE.RedFormat, THREE.UnsignedByteType);
@@ -119,14 +124,15 @@ class RingMesh {
   }
 
   /** Lay out patches so that no ground in view stands further than `slip` radians from where the survey has it. */
-  select(eye: THREE.Vector3, slip: number, view: THREE.Frustum): void {
-    for (let k = 0, q = slip; k < 8 && !this.lay(this.seen, eye, q, Math.min(0.04, this.ring.cell * 0.06), view, Infinity); k++) q *= 1.4;
+  select(eye: THREE.Vector3, slip: number, view: THREE.Frustum, land: Horizon): void {
+    for (let k = 0, q = slip; k < 8 && !this.lay(this.seen, eye, q, Math.min(0.04, this.ring.cell * 0.06), view, Infinity, land); k++) q *= 1.4;
     if (this.cast) for (let k = 0, q = 0.004; k < 8 && !this.lay(this.shade, eye, q, 0.08, null, SHADE_REACH); k++) q *= 1.4;
   }
 
-  private lay(to: Patches, eye: THREE.Vector3, slip: number, least: number, view: THREE.Frustum | null, reach: number): boolean {
+  private lay(to: Patches, eye: THREE.Vector3, slip: number, least: number, view: THREE.Frustum | null, reach: number, land: Horizon | null = null): boolean {
     const r = this.ring, out = to.slot.array as Float32Array, inner = this.inner, left = r.cx - r.half, top = r.cz - r.half;
     let n = 0, full = false;
+    const errors = view ? this.shows : this.off;
     const visit = (x: number, z: number, s: number, level: number): void => {
       if (full) return;
       if (inner) {
@@ -134,15 +140,16 @@ class RingMesh {
         if (x > inner.cx - m && z > inner.cz - m && x + s < inner.cx + m && z + s < inner.cz + m) return;
       }
       if (view) {
-        box.min.set(x, r.height.min - 5, z);
-        box.max.set(x + s, r.height.max, z + s);
-        if (!view.intersectsBox(box)) return;
+        const g = this.spans[level], w = Math.round(Math.sqrt(g.length / 2)), k = (Math.min(w - 1, Math.round((z - top) / s)) * w + Math.min(w - 1, Math.round((x - left) / s))) * 2;
+        box.min.set(x, g[k] - 5, z);
+        box.max.set(x + s, g[k + 1], z + s);
+        if (!view.intersectsBox(box) || land?.hides(x, z, x + s, z + s, g[k + 1])) return;
       }
       let e = 0;
       if (level > 0 || reach < Infinity) {
         const dx = Math.max(x - eye.x, 0, eye.x - x - s), dz = Math.max(z - eye.z, 0, eye.z - z - s);
         const dy = Math.max(0, eye.y - this.height(x + s / 2, z + s / 2) - s * 0.5);
-        const d = Math.hypot(dx, dz, dy), g = this.off[level], w = Math.round(Math.sqrt(g.length));
+        const d = Math.hypot(dx, dz, dy), g = errors[level], w = Math.round(Math.sqrt(g.length));
         e = g[Math.min(w - 1, Math.round((z - top) / s)) * w + Math.min(w - 1, Math.round((x - left) / s))];
         if (d > reach) return;
         if (level > 0 && (e > d * slip + least || s > d * 4)) {
@@ -164,26 +171,56 @@ class RingMesh {
 
 const box = new THREE.Box3();
 
-/** For every patch at every fineness, how far its ground is off the survey at worst, in metres. Each level has quads twice the size of the last. */
-function slips(h: Float32Array, n: number): Float32Array[] {
-  const out = [new Float32Array((n / Q) ** 2)];
+/** For every patch at every fineness, the lowest and the highest ground on it. */
+function spans(h: Float32Array, n: number): Float32Array[] {
+  const w0 = n / Q, first = new Float32Array(w0 * w0 * 2), out = [first];
+  for (let b = 0; b < w0; b++) for (let a = 0; a < w0; a++) {
+    let lo = Infinity, hi = -Infinity; // (half a cell over each side, as heightNode reads it)
+    for (let j = Math.max(0, b * Q - 1); j <= Math.min(n - 1, b * Q + Q); j++) for (let i = Math.max(0, a * Q - 1); i <= Math.min(n - 1, a * Q + Q); i++) { const v = h[j * n + i]; if (v < lo) lo = v; if (v > hi) hi = v; }
+    first[(b * w0 + a) * 2] = lo; first[(b * w0 + a) * 2 + 1] = hi;
+  }
+  for (let w = w0 / 2; w >= 1; w /= 2) {
+    const g = new Float32Array(w * w * 2), f = out[out.length - 1];
+    for (let b = 0; b < w; b++) for (let a = 0; a < w; a++) {
+      const of = [0, 1, w * 2, w * 2 + 1].map((q) => ((b * 2) * w * 2 + a * 2 + q) * 2);
+      g[(b * w + a) * 2] = Math.min(...of.map((q) => f[q])); g[(b * w + a) * 2 + 1] = Math.max(...of.map((q) => f[q + 1]));
+    }
+    out.push(g);
+  }
+  return out;
+}
+
+/**
+ * For every patch at every fineness, how far its ground is off the survey at worst, in metres: straight up, and square to the ground.
+ * Each level has quads twice the size of the last.
+ */
+function slips(h: Float32Array, n: number, cell: number): [Float32Array[], Float32Array[]] {
+  const out = [new Float32Array((n / Q) ** 2)], square = [new Float32Array((n / Q) ** 2)];
   for (let c = 2; c * Q <= n; c *= 2) {
-    const w = n / (Q * c), g = new Float32Array(w * w), finer = out[out.length - 1], skip = Math.max(1, c / 4);
+    const w = n / (Q * c), g = new Float32Array(w * w), sq = new Float32Array(w * w), skip = Math.max(1, c / 4);
     for (let j = 0; j < n; j += skip) {
       const j0 = Math.floor(j / c) * c, j1 = Math.min(n - 1, j0 + c), v = (j - j0) / c, row = Math.floor(j / (Q * c)) * w;
       for (let i = 0; i < n; i += skip) {
         const i0 = Math.floor(i / c) * c, i1 = Math.min(n - 1, i0 + c), u = (i - i0) / c, k = row + Math.floor(i / (Q * c));
         const e = Math.abs((h[j0 * n + i0] * (1 - u) + h[j0 * n + i1] * u) * (1 - v) + (h[j1 * n + i0] * (1 - u) + h[j1 * n + i1] * u) * v - h[j * n + i]);
         if (e > g[k]) g[k] = e;
+        if (e > sq[k]) {
+          const q = j * n + i, gx = (h[i < n - 1 ? q + 1 : q] - h[i ? q - 1 : q]) / (2 * cell), gz = (h[j < n - 1 ? q + n : q] - h[j ? q - n : q]) / (2 * cell);
+          const s = e / Math.sqrt(1 + gx * gx + gz * gz);
+          if (s > sq[k]) sq[k] = s;
+        }
       }
     }
-    for (let k = 0; k < g.length; k++) {
-      const j = Math.floor(k / w) * 2, i = (k % w) * 2;
-      g[k] = Math.max(g[k], finer[j * w * 2 + i], finer[j * w * 2 + i + 1], finer[(j + 1) * w * 2 + i], finer[(j + 1) * w * 2 + i + 1]);
+    for (const [mine, all] of [[g, out], [sq, square]] as const) {
+      const finer = all[all.length - 1];
+      for (let k = 0; k < mine.length; k++) {
+        const j = Math.floor(k / w) * 2, i = (k % w) * 2;
+        mine[k] = Math.max(mine[k], finer[j * w * 2 + i], finer[j * w * 2 + i + 1], finer[(j + 1) * w * 2 + i], finer[(j + 1) * w * 2 + i + 1]);
+      }
+      all.push(mine);
     }
-    out.push(g);
   }
-  return out;
+  return [out, square];
 }
 
 /** x and z of the ground's normal, and how much sky it sees. */
@@ -287,7 +324,8 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
         const cuv = spots[i].div(s), gx = sx[i].div(s), gy = sy[i].div(s);
         const A = sampleLayer(L, cuv, int(q), [gx, gy]);
         const B = sampleLayer(L, cuv.mul(0.137).add(0.31), int(q), [gx.mul(0.137), gy.mul(0.137)]);
-        const r = A.relief.xy.mul(near).add(B.relief.xy.mul(mid).mul(0.28)).mul(share);
+        // (a bank of earth is smoothed by every rain: it has not the clods of a field)
+        const r = A.relief.xy.mul(near).add(B.relief.xy.mul(mid).mul(0.28)).mul(share).mul(i ? select(q.lessThan(0.5), float(0.45), float(1)) : 1);
         tint.addAssign(mix(vec3(1), A.tint, near).mul(mix(vec3(1), B.tint, mid.mul(0.6))).mul(share));
         rel.addAssign(i ? vec4(0, 0, r) : vec4(r, 0, 0));
         rough.addAssign(mix(float(0.9), A.relief.z, near).mul(share));
@@ -354,6 +392,11 @@ export class Terrain {
   readonly mean = new THREE.Color(0.16, 0.15, 0.12);
   private last = new THREE.Vector3(1e9, 0, 0);
   private slip = 0;
+  /** what the land hides from the eye (?horizon=off: nothing) */
+  readonly horizon = new Horizon();
+  /** how many times it has been looked at */
+  looks = 0;
+  readonly hiding = new URLSearchParams(location.search).get('horizon') !== 'off';
   private readonly wide = new THREE.PerspectiveCamera(1);
   private readonly view = new THREE.Frustum();
   private readonly clip = new THREE.Matrix4();
@@ -416,7 +459,7 @@ export class Terrain {
   update(camera: THREE.PerspectiveCamera, slip = 0.0009): void {
     const eye = camera.position, wide = this.wide;
     const turned = wide.quaternion.angleTo(camera.quaternion) > 0.05 || camera.fov > wide.fov - 12 || Math.abs(camera.aspect - wide.aspect) > 0.01;
-    if (this.last.distanceTo(eye) < 1.5 && !turned && slip === this.slip) return;
+    if (this.last.distanceTo(eye) < MOVE && !turned && slip === this.slip) return;
     this.slip = slip;
     this.last.copy(eye);
     // a little more than is in view, so small turns need nothing new
@@ -429,8 +472,10 @@ export class Terrain {
     wide.updateProjectionMatrix();
     wide.updateMatrixWorld();
     this.view.setFromProjectionMatrix(this.clip.multiplyMatrices(wide.projectionMatrix, wide.matrixWorldInverse));
-    this.close?.select(eye, slip, this.view);
-    for (const r of this.rings) r.select(eye, slip, this.view);
+    this.looks++;
+    if (this.hiding) this.horizon.look(wide, (x, z) => this.height(x, z));
+    this.close?.select(eye, slip, this.view, this.horizon);
+    for (const r of this.rings) r.select(eye, slip, this.view, this.horizon);
   }
 
   /** Is the way toward d open, ground only? */

@@ -319,20 +319,30 @@ def wings(poly) -> tuple[float, list[tuple[float, float, float, float]]]:
     return ang, done
 
 
-def inferred(poly, eave: float, kind: str, pitch: float, along: bool = True, most: float | None = None) -> list[Block]:
-    """Blocks for a roof nobody measured. `kind` is OpenStreetMap's name for it, `pitch` is rise over run."""
+def inferred(poly, eave: float, kind: str, pitch: float, along: bool = True, most: float | None = None, way: tuple | None = None) -> list[Block]:
+    """Blocks for a roof nobody measured. `kind` is OpenStreetMap's name for it, `pitch` is rise over run, `way` where the
+    ridge is to run, if a region has a habit there."""
     if kind == "flat" or poly.area < 9:
         return [Block(poly, [(0, 0, eave)], FLAT)]
     ang, rects = wings(poly)
-    if poly.area < 0.6 * sum((b[2] - b[0]) * (b[3] - b[1]) for b in rects):
-        return [Block(poly, [(0, 0, eave)], FLAT)]
+    if poly.area < 0.6 * sum((b[2] - b[0]) * (b[3] - b[1]) for b in rects):  # no rectangles in its own frame: one roof over all of it
+        q = np.asarray(poly.minimum_rotated_rectangle.exterior.coords)[:, :2]
+        e = q[1:3] - q[:2]
+        d = e[int(np.hypot(*e.T).argmax())]
+        ang = math.atan2(d[1], d[0])
+        box = shapely.transform(poly, lambda p: np.column_stack(_uv(p, ang))).bounds
+        if poly.area < .45 * (box[2] - box[0]) * (box[3] - box[1]) or poly.area > 400:
+            return [Block(poly, [(0, 0, eave)], FLAT)]
+        rects = [box]
     out, main = [], rects[0]
     for i, (u0, v0, u1, v1) in enumerate(rects):
         L, W = u1 - u0, v1 - v0
         if i and min(L, W) < 2:
-            out += [Block(p, [(0, 0, eave)], FLAT) for p in _parts(_box(u0, v0, u1, v1, ang).intersection(poly))]
+            out += [_lean(p, out, eave) for p in _parts(_box(u0, v0, u1, v1, ang).intersection(poly))]
             continue
         lies = L >= W if along else L < W  # does the ridge run along u
+        if way is not None and not i:
+            lies = abs(way[0] * math.cos(ang) + way[1] * math.sin(ang)) > .707
         if i:  # a wing's ridge points at the main roof and runs on under it
             m = main
             lies = min(abs(u0 - m[2]), abs(u1 - m[0])) < min(abs(v0 - m[3]), abs(v1 - m[1]))
@@ -363,8 +373,18 @@ def inferred(poly, eave: float, kind: str, pitch: float, along: bool = True, mos
         out += [Block(p, P, k) for p in _parts(area)]
     # corners the rectangles missed
     left = poly.difference(shapely.unary_union([_box(*r, ang) for r in rects]).buffer(0.05))
-    out += [Block(p, [(0, 0, eave)], FLAT) for p in _parts(left, 2)]
+    out += [_lean(p, out, eave) for p in _parts(left, 2)]
     return out
+
+
+def _lean(p, blocks, eave) -> Block:
+    """A bit that stands out from the main block: its roof runs on down over it, where that leaves headroom."""
+    main = next((b for b in blocks if b.kind in (GABLE, HIP)), None)
+    if main is not None:
+        y = main.top(*np.asarray(p.exterior.coords)[:, :2].T)
+        if float(np.min(y)) > eave - 1.0:
+            return Block(p, main.planes, main.kind)
+    return Block(p, [(0, 0, eave)], FLAT)
 
 
 # ------------------------------------------------------------------------------------------------ cutting a roof into its planes
