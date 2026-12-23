@@ -268,7 +268,8 @@ def stand(u: dict, world, image: np.ndarray, alpha: np.ndarray, shown: dict | No
         if not 0.7 < long < 40 or rad.max() > 0.6:
             continue
         over = [float(e[1] - np.ravel(world.height(e[0], e[2]))[0]) for e in E]
-        if max(over) < 0.55:  # a bank of grass, the kerb
+        level = abs(E[1][1] - E[0][1]) < 0.3 * long
+        if max(over) < 0.55 or level and max(over) < 0.9 and rad.mean() > 0.08:  # a bank of grass, the kerb
             continue
         # a foot in the grass, or past the edge of the photo, stands on the ground all the same
         on_past = _foot(E, bool(s.cut[0]), world)
@@ -280,7 +281,7 @@ def stand(u: dict, world, image: np.ndarray, alpha: np.ndarray, shown: dict | No
         y0 += ROWS + 4
         poly = lambda grow: np.vstack([m + n for m, n in ((s.a + tt * (s.b - s.a), side * grow * np.array([-(s.b - s.a)[1], (s.b - s.a)[0]]) / s.long) for side, tts in ((1, (0, 1)), (-1, (1, 0))) for tt in tts)])
         over = np.zeros((H, W), np.uint8)
-        cv2.fillPoly(over, [np.int32(np.round(poly(1.3 * float(s.r.max()) + 0.8 * k)))], 1)
+        cv2.fillPoly(over, [np.int32(np.round(poly(1.1 * float(s.r.max()) + 0.5 * k)))], 1)
         over = cv2.resize(over, (w, h), interpolation=cv2.INTER_AREA) > 0
         yy, xx = np.nonzero(over)
         al = np.clip((((np.column_stack([xx, yy]) + 0.5) - ends[0]) @ (ends[1] - ends[0])) / ((ends[1] - ends[0]) ** 2).sum(), 0, 1)
@@ -294,13 +295,24 @@ def stand(u: dict, world, image: np.ndarray, alpha: np.ndarray, shown: dict | No
     return out, np.concatenate(strips), taken > 0
 
 
+def without(alpha: np.ndarray, taken: np.ndarray) -> np.ndarray:
+    """What still stands of the photo once the sticks have taken over: neither they nor the knots, the bark and the soft pixels along their edges."""
+    H, W = alpha.shape
+    k = W / taken.shape[1]
+    of = cv2.resize(taken.astype(np.uint8), (W, H), interpolation=cv2.INTER_NEAREST)
+    size = lambda v: np.ones((2 * max(1, round(v * k / 2)) + 1,) * 2, np.uint8)
+    rest = ((alpha > 40) & (of == 0)).astype(np.uint8)
+    body = cv2.dilate(cv2.morphologyEx(rest, cv2.MORPH_OPEN, size(2)), size(2))
+    return np.where((of > 0) | (body == 0) & (cv2.dilate(of, size(10)) > 0), 0, alpha).astype(np.uint8)
+
+
 def _foot(E: np.ndarray, cut: bool, world) -> float:
     """How far a stick goes on below its lower end, in metres."""
     d = (E[0] - E[1]) / np.linalg.norm(E[0] - E[1])
     if d[1] > -0.35:
         return 0.0
     over = lambda s: (p := E[0] + d * s)[1] - float(np.ravel(world.height(p[0], p[2]))[0])
-    if not cut and over(0) > 1.2:  # it hangs, or leans on something
+    if not cut and over(0) > (2.0 if d[1] < -0.95 else 1.2):  # it hangs, or leans on something; an upright one stands behind whatever hides its foot
         return 0.0
     for s in np.arange(0, 14, 0.1):
         if over(s) < -0.3:

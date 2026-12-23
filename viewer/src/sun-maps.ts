@@ -78,7 +78,7 @@ export class SunMaps extends (SunLightShadow as unknown as new () => THREE.Light
     this.camera.near = 0.5;
     this.camera.far = 700;
     s._viewportCount = MAPS;
-    s._frameExtents.set(2, 2);
+    s._frameExtents.set(1, 1); // each has a layer to itself (kept-shadow.ts)
     while (s._cameras.length < MAPS) {
       s._cameras.push(new THREE.OrthographicCamera());
       s._matrices.push(new THREE.Matrix4());
@@ -104,7 +104,7 @@ export class SunMaps extends (SunLightShadow as unknown as new () => THREE.Light
     if (!view) return;
     const s = this as unknown as Inside, V = view as THREE.PerspectiveCamera, size = this.mapSize.x, C = this.camera;
     const inset = Math.min(0.25, (Math.ceil(s.radius) + 1) / size), pixels = size * (1 - 2 * inset);
-    for (let i = 0; i < MAPS; i++) s._viewports[i].set((i % 2) + inset, (i >> 1) + inset, 1 - 2 * inset, 1 - 2 * inset);
+    for (let i = 0; i < MAPS; i++) s._viewports[i].set(inset, inset, 1 - 2 * inset, 1 - 2 * inset);
     const near = V.near, far = Math.max(near + 1e-6, Math.min(C.far, V.far)), ends = this.ends(near, far);
     ends.forEach((v, i) => { s._cascadeSplits[i] = v; });
 

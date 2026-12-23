@@ -2,7 +2,7 @@
 // that the geology of the place says, out of the library (library/make/stone.py): some metres of wall, drawn larger than life from afar; a block, a
 // metre or two of it; and the skin, half a millimetre a pixel. Each comes in once a fair part of it can be made out.
 import {
-  If, abs, atan, cos, cross, dFdx, dFdy, dot, float, floor, fract, length, log2, max, min, mix, mod, normalize, select, sin, smoothstep, step, texture, uniform, vec2, vec3, vec4,
+  If, abs, atan, cos, cross, dFdx, dFdy, dot, float, floor, fract, length, log2, max, min, mix, mod, normalize, select, sign, sin, smoothstep, step, texture, uniform, vec2, vec3, vec4,
 } from './nodes';
 import { Vector3 } from 'three/webgpu';
 import { noiseTexture } from './noise';
@@ -28,9 +28,12 @@ const chaos = (k: N): N => {
 const WAYS = 8;
 const GREAT = 5.3, FAR = 70; // from afar the greatest square is drawn so many times too large, or till it covers so many metres
 
-/** Where a point is and which way it looks, on the wall as it was measured, which way the mesh faces there (`g`, else `n`), and where it is and looks once
+/** Where a point is and which way it looks, on the wall as it was measured, which way the mesh faces there (`g`, else `n`; `b` with its big forms in it), and where it is and looks once
  *  the greater relief has moved it (`p2`, `n2`). */
-export interface Spot { p: N; n: N; g?: N; p2?: N; n2?: N; /** which way the moved mesh truly stands, all its relief in it and smooth from corner to corner */ s2?: N; /** steps of `p2` to the next pixels, which cannot be asked for inside a branch */ d2?: [N, N] }
+export interface Spot { p: N; n: N; g?: N; b?: N; p2?: N; n2?: N; /** which way the moved mesh truly stands, all its relief in it and smooth from corner to corner */ s2?: N; /** steps of `p2` to the next pixels, which cannot be asked for inside a branch */ d2?: [N, N];
+  /** where it was before its big forms moved it (bulge.ts), which way it faced, and the steps to the next pixels there: the broadest size is read from
+   *  there, the forms being its own. All that is finer lies on the wall as it now stands, or it would be pulled out long on their flanks */ was?: { p: N; g: N; dx: N; dy: N };
+  /** it lies on the wall and is no part of it: every size goes by how the face truly stands */ loose?: boolean }
 
 /** One way of looking at a wall: `T` runs along the picture, `B` up it. */
 interface Side { w: N; T: N; B: N; uv: N }
@@ -71,13 +74,15 @@ export class Grain {
     return [a, ...rest];
   }
 
-  /** From which sides point `p` of a face that looks towards `n` is dressed: two directions along a wall and one from above, with how much of each. */
-  private sides(p: N, n: N): Side[] {
+  /** From which sides point `p` of a face that looks towards `n` is dressed: two directions along a wall and one from above, with how much of each.
+   *  With `slopes` the two along the wall lean back or over halfway where it does: from upright or level alone, grass and grit on a slope are combed out. */
+  private sides(p: N, n: N, slopes = false): Side[] {
     const rag = texture(noiseTexture(), vec2(p.x.add(p.y.mul(0.6)), p.z.sub(p.y.mul(0.8))).div(7.3)).level(1).b.sub(0.5).toVar();
-    const top = smoothstep(0.66, 0.72, abs(n.y).add(rag.mul(0.25))).toVar();
+    const top = (slopes ? smoothstep(0.9, 0.94, abs(n.y).add(rag.mul(0.1))) : smoothstep(0.66, 0.72, abs(n.y).add(rag.mul(0.25)))).toVar(), leans = slopes ? step(0.38, abs(n.y).add(rag.mul(0.25))).mul(sign(n.y)).toVar() : null;
     const f = fract(atan(n.z, n.x.add(1e-5)).div(Math.PI).add(1.5)).mul(WAYS).add(rag.mul(0.5)).toVar(), k = floor(f), t = smoothstep(0.46, 0.54, fract(f)).toVar();
     const walls = [0, 1].map((i) => {
-      const m = mod(k.add(i), WAYS).toVar(), a = m.mul(Math.PI / WAYS), q = this.along(vec3(cos(a), 0, sin(a)).toVar(), vec3(0, 1, 0));
+      const m = mod(k.add(i), WAYS).toVar(), a = m.mul(Math.PI / WAYS), T = vec3(cos(a), 0, sin(a)).toVar();
+      const B = leans ? normalize(vec3(0, 1, 0).sub(vec3(T.z.negate(), 0, T.x).mul(step(0, dot(n.xz, vec2(T.z.negate(), T.x))).mul(2).sub(1)).mul(leans))).toVar() : vec3(0, 1, 0), q = this.along(T, B);
       return { ...q, w: (i ? t : float(1).sub(t)).mul(float(1).sub(top)).toVar(), uv: vec2(dot(p, q.T).add(m.mul(17.3)), dot(p, q.B).negate()).toVar() };
     });
     const q = this.along(vec3(1, 0, 0), vec3(0, 0, -1));
@@ -122,7 +127,7 @@ export class Grain {
   lay(at: Spot, dx: N, dy: N, foot: N, known: N, sun: N | null): Laid & { lit: N } {
     const tint = vec3(1).toVar(), grad = vec3(0).toVar(), open = float(1).toVar(), lit = float(1).toVar(), S = this.set;
     const show = this.shows(foot).map((q) => q.toVar()), pick = (q: Side[]) => (chance.on ? one(q) : q);
-    let p = at.p, face = at.g ?? at.n, ledge: N = float(0), stands = face;
+    let p = at.p, face = at.g ?? at.n, ledge: N = float(0), stands = at.b ?? face;
     if (at.p2) {
       // where its own relief has turned it right round, on a ledge or in a crack, it is dressed as it stands now: drawn on from the wall as it was, it would
       // be a few pixels pulled out long
@@ -131,14 +136,14 @@ export class Grain {
       stands = at.s2 ?? at.n2;
       // (in the sides of a deep pit a facet can stand far from what its corners say, and is dressed by itself: a chip shows less than a smear)
       const flat = normalize(cross(dx, dy)).toVar(), turn = dot(flat, stands).toVar();
-      stands = select(abs(turn).lessThan(0.72), flat.mul(select(turn.lessThan(0), float(-1), float(1))), stands).toVar();
+      stands = select(abs(turn).lessThan(0.85), flat.mul(select(turn.lessThan(0), float(-1), float(1))), stands).toVar();
       ledge = smoothstep(0.78, 0.6, abs(dot(stands, face))).toVar();
       grad.assign(at.n.sub(at.n2).mul(ledge));
-      face = select(ledge.greaterThan(0.5), stands, face).toVar();
     }
-    const wall = pick(this.sides(p, face)), last = this.steps.length - 1, fine = at.p2 ? pick(this.sides(p, stands)) : wall;
+    if (at.p2 || at.b) face = select(abs(dot(stands, face)).lessThan(0.69), stands, face).toVar();
+    const last = this.steps.length - 1, fine = pick(this.sides(p, stands, true)), now = at.loose ? fine : pick(this.sides(p, face)), here = [dx, dy];
     this.steps.forEach((s, i) => If(show[i].greaterThan(0.01), () => {
-      const sides = i === last ? fine : wall, n = at.n2 ?? at.n;
+      const was = i === 0 ? at.was : undefined, sides = was ? pick(this.sides(was.p, was.g)) : i === last ? fine : now, n = at.n2 ?? at.n, [dx, dy] = was ? [was.dx, was.dy] : here;
       const c = vec3(0).toVar(), g = vec3(0).toVar(), o = float(0).toVar();
       // what is coarser than this was measured, and is taken out of it again
       const level = log2(max(known.mul(2.5).div(s.metres / 1024), 1)).toVar(), much = select(level.greaterThan(8.5), float(0), float(1)).toVar();
@@ -217,7 +222,7 @@ export class Grain {
         all.addAssign(U.mul(high(wall[1], false).sub(h)).add(W.mul(high(wall[2], false).sub(h))).div(gap).mul(by));
         p2.addAssign(n.mul(h.mul(by)));
         n2.assign(normalize(n2.sub(g.sub(n.mul(dot(g, n))).mul(by).mul(select(known.greaterThan(0), float(0.3), float(1))))));
-      } else skin.assign(high(this.sides(p2, n2), false).mul(by));
+      } else skin.assign(high(this.sides(p2, n2, true), false).mul(by));
     }));
     return { p2, n2, s2: normalize(face.sub(all)), skin };
   }

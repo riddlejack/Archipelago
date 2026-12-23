@@ -171,6 +171,12 @@ export class Street {
     return d !== null && (up || d - g < 1.1) ? d : g + (foot ? this.lift(x, z) : 0);
   }
 
+  /** How far p is over the ground, or over or beside the deck of a bridge, which the ground knows nothing of. */
+  over(p: THREE.Vector3): number {
+    const g = Math.max(0, p.y - this.terrain.height(p.x, p.z));
+    return this.decks?.any && g > 3 ? Math.min(g, this.decks.from(p)) : g;
+  }
+
   /** The map has some riverside paths a step out from the quay they run on, at the foot of its wall in the water. */
   private astray(x: number, z: number): boolean {
     const T = this.terrain, c = T.classAt(x, z);
