@@ -79,16 +79,20 @@ def windows(k: Build, d):
         k.hole(cut(c), "rubber"); k.cover(cut(c), tint, .005)
 
 
-def gaps(k: Build, d, w=.0042):
+def gaps(k: Build, d, w=.0044):
     """The shut lines, all of one width: two doors that share an edge share its line."""
     if k.lod == FAR:
         return
-    w = w if k.lod == NEAR else .0065
+    w = w if k.lod == NEAR else .0085
     for frame, pts, *o in d.gaps:
         r = o[0] if o else .03; closed = len(o) > 1 and o[1]
         c = grow(pts, w / 2) - grow(pts, -w / 2) if isinstance(pts, CS) else band(pts, w, closed, r)
-        cut = dict(side=lambda c: side(c, .45), top=lambda c: above(c, d.belt_y - .25), nose=lambda c: k.nose(c, .2, .1), tail=lambda c: k.back(c, .2, .1))[frame](c)
-        k.sink(cut - k.lit if frame == "side" else cut, "gap", .012)
+        cut = dict(side=lambda c: side(c, .45), top=lambda c: above(c, d.belt_y - .25), deck=lambda c: above(c, d.belt_y + .10), nose=lambda c: k.nose(c, .2, .1), tail=lambda c: k.back(c, .2, .1))[frame](c)
+        if frame == "side":  # it ends at a lamp, and does not go on behind it
+            cut = cut - k.lit
+            if len(o) > 2 and len(rest := cut.decompose()) > 1:
+                cut = max(rest, key=lambda m: m.volume())
+        k.sink(cut, "gap", .012)
 
 
 def patches(k: Build, d):

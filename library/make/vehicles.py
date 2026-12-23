@@ -100,7 +100,7 @@ class Build:
             m = m.trim_by_plane((1, 0, 0), 0)
         # a cut leaves many needles, and the light comes from the field anyway
         # and the skin's points are where they are for the light's sake
-        m = m.simplify(.025 if self.speck else (.010, .0045, .00018 if skin else .0008)[self.lod])
+        m = m.simplify(.025 if self.speck else (.010, .0018 if skin else .0045, .00018 if skin else .0008)[self.lod])
         if m.is_empty():
             return []
         q = m.to_mesh()
