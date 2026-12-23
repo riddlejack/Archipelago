@@ -11,7 +11,7 @@ VIEWER = Path(__file__).parent.parent / "viewer"
 RUN = """
 import { createRequire } from 'node:module';
 const [,, viewer, dir] = process.argv, { buildSync } = createRequire(viewer + '/x.js')('esbuild');
-buildSync({ stdin: { contents: "export { broadest, covered } from './sails';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: dir + '/s.mjs' });
+buildSync({ stdin: { contents: "export { broadest, covered } from './broad';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: dir + '/s.mjs' });
 const { broadest, covered } = await import(dir + '/s.mjs'), still = { level: 12, area: 5e6 }, n = 60;
 // a lake 2 km by 1, as two triangles, and dry land all round it
 const on = covered(new Float32Array([500, 0, 2500, 0, 2500, 1000, 500, 0, 2500, 1000, 500, 1000]), n, 100, 3000), cells = [...on].flatMap((v, k) => (v ? [[(k % n + .5) * 100 - 3000, (Math.floor(k / n) + .5) * 100 - 3000]] : []));

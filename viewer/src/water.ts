@@ -18,7 +18,7 @@ import { iceMaterial } from './water-ice';
 import { Mirror } from './mirror';
 import { oneCopy } from './screen-copy';
 import type { Horizon } from './horizon';
-import { broadest } from './sails';
+import { broadest } from './broad';
 import { FarShore, RIPPLE_HEIGHT, laceTile, rippleTile } from './water-waves';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
