@@ -21,7 +21,7 @@ import numpy as np
 from scipy import ndimage
 
 sys.path.insert(0, str(Path(__file__).parent))
-from stone import STEEP, lichens, pack  # noqa: E402
+from stone import STEEP, pack  # noqa: E402
 from stone_kit import F, Slab, lit, mix, step  # noqa: E402
 from stone_scan import fetch, picture  # noqa: E402
 
@@ -29,6 +29,29 @@ OUT = Path(__file__).resolve().parents[2] / "photocopy" / "library" / "masonry"
 N = 2048
 c = lambda *q: np.array(q, F)
 KINDS: dict = {}
+
+
+def lichens(s: Slab, h, col, kinds, where=None):
+    """Lichen on what stands out and gets light. `kinds`: colour, radius, metres between them, share, how thick, how it grows."""
+    for tint, radius, each, share, thick, look in kinds:
+        t, who = s.discs(each, radius, share, .55, .3, where)
+        on = step(0, .06, t)
+        n = s.noise(radius * .5, s.px * 2, 1.4)
+        if look == "rim":     # grey middle, pale edge, black fruit dots
+            _, dots = s.pits(max(radius * .13, s.px * 5), max(radius * .035, s.px * 1.6), .3, .3, .75)
+            q = mix(np.array(tint, F), np.array(tint, F) * 1.5, step(.22, .05, t))
+            q = mix(q, c(.03, .03, .03), dots * step(.2, .4, t) * .9)
+        elif look == "leaf":  # lobes at the edge, worn out in the middle
+            q = np.array(tint, F) * (1 + .22 * n[..., None])
+            on = on * (1 - step(.55, .8, t + .12 * n) * .8)
+        else:                 # a thin crust that breaks up into specks
+            m = s.noise(radius * .55, radius * .06, 1.2)
+            q = np.array(tint, F) * (1 + .12 * m[..., None])
+            on = on * step(-.05, .12, m * .5 + 2.4 * t - .45)
+        q = q * s.each(who, .8, 1.2)[..., None]
+        col = mix(col, q, on)
+        h = h + on * thick * (.7 + .3 * n)
+    return h, col
 
 
 def kind(name, title, of, colour, rough=.9, metres=4.0):
