@@ -88,6 +88,9 @@ class Job:
     rail: list = field(default_factory=list)  # the deck's open sides
 
 
+OWN = 390.0  # how far along a moulding lies when it means: of the stone of the wall behind it (facade.ts)
+
+
 class Mesh:
     """Triangles, and the rows their walls refer to."""
 
@@ -95,10 +98,13 @@ class Mesh:
         self.P, self.N, self.U, self.K, self.R, self.T, self.rows = [], [], [], [], [], [], []
         self.items: list[tuple] = []  # what stands on the roof (rooftops.py)
         self.lie = (0.0, 0.0, 1.0, 0.0)  # a middle and a way for flat roofs' coverings to run
+        self.plain = False  # while it is, mouldings are of the wall's own stone, not the paler kind (OWN); "half": of a colour between the two
         self.rows.append([0.0] * ROW)  # row 0: roofs, trim, all that is not a wall with openings
 
     def face(self, pts, n, kind, uv=None, row=0):
         """A flat convex face, its corners anticlockwise seen from the side n points to."""
+        if self.plain and kind == TRIM:
+            uv = [(OWN if self.plain is True else OWN + 1, 0.0)] * len(pts)
         o = len(self.P)
         self.P += pts
         self.N += [n] * len(pts)
@@ -623,11 +629,11 @@ def _stacks(j, M, p, d, L, g, n):
 
 def _pediment(M, p, d, L, top, tall, out):
     """A round gable standing on the middle of a cornice: a thick moulded rim, a row of blocks under it, a face set deep in it; it is a board of tin with nothing behind it."""
-    r, n = min(.34 * L, 3.4), 24
+    r, n = min(.28 * L, 3.0), 24
     nx, nz = -d[1], d[0]
     at = lambda s, y, o: (p[0] + d[0] * s + nx * o, y, p[1] + d[1] * s + nz * o)
     a = np.linspace(math.pi, 0, n + 1)
-    flat, wide = .5, min(.3 * tall, .34)  # lower than a half circle
+    flat, wide = .54, min(.3 * tall, .34)  # lower than a half circle
     ring = lambda R: [(L / 2 + R * math.cos(t), top + flat * R * math.sin(t)) for t in a]
     O, I, front, back, face = ring(r), ring(r - wide), out * .85, -.25, .05
     for (s0, y0), (s1, y1), (S0, Y0), (S1, Y1) in zip(O, O[1:], I, I[1:]):
@@ -638,6 +644,11 @@ def _pediment(M, p, d, L, top, tall, out):
         M.face([at(S1, Y1, front), at(S0, Y0, front), at(S0, Y0, face), at(S1, Y1, face)], (-d[0] * up[0], -up[1], -d[1] * up[0]), TRIM)
         M.face([at(L / 2, top, face), at(S1, Y1, face), at(S0, Y0, face)], (nx, 0.0, nz), TRIM)
         M.face([at(L / 2, top, back), at(s0, y0, back), at(s1, y1, back)], (-nx, 0.0, -nz), TRIM)
+    for s in (-.24, .24):  # the block on its crown
+        M.face([at(L / 2 + s, top + flat * r - .04, front + .05), at(L / 2 + s, top + flat * r + .26, front + .05), at(L / 2 + s, top + flat * r + .26, front - .4), at(L / 2 + s, top + flat * r - .04, front - .4)], (d[0] * math.copysign(1, s), 0.0, d[1] * math.copysign(1, s)), TRIM)
+    for o, k in ((front + .05, 1), (front - .4, -1)):
+        M.face([at(L / 2 - .24, top + flat * r - .04, o), at(L / 2 + .24, top + flat * r - .04, o), at(L / 2 + .24, top + flat * r + .26, o), at(L / 2 - .24, top + flat * r + .26, o)], (nx * k, 0.0, nz * k), TRIM)
+    M.face([at(L / 2 - .24, top + flat * r + .26, front + .05), at(L / 2 + .24, top + flat * r + .26, front + .05), at(L / 2 + .24, top + flat * r + .26, front - .4), at(L / 2 - .24, top + flat * r + .26, front - .4)], (0.0, 1.0, 0.0), TRIM)
     mid, less = ring(r - wide * .55), ring(r - wide - .3)
     for (s0, y0), (s1, y1), (S0, Y0), (S1, Y1) in zip(mid, mid[1:], less, less[1:]):  # a second step in the rim, and every other piece of it a block
         k = math.hypot(s1 - s0, y1 - y0)
@@ -935,9 +946,16 @@ def assemble(jobs: list[Job], keys: list[str], workers: int | None = None) -> di
 
 def _footprints(w) -> list[tuple[dict, object, bool]]:
     """(tags, outline, near) of every building worth drawing."""
+    from . import skyline
     g0, parts, seen, jobs, far = w.grids[0], {}, set(), [], []
-    for p in w.data["near"].get("building_part", []):
-        parts.setdefault(p.props.get("building_id"), []).append(p)
+    told = set()
+    for p in w.data["near"].get("building_part", []) + w.data["mid"].get("building_part", []):
+        if p.props.get("id") not in told and not p.props.get("is_underground"):
+            told.add(p.props.get("id"))
+            parts.setdefault(p.props.get("building_id"), []).append(p)
+
+    def split(p):
+        return [(q.props, pp) for q in parts.get(p["id"], []) for pp in getattr(q.geom, "geoms", [q.geom]) if pp.geom_type == "Polygon" and pp.area > 0.04] if p.get("has_parts") else []
     for f in w.data["near"].get("building", []) + w.data["mid"].get("building", []):
         p = f.props
         if p["id"] in seen or p.get("is_underground"):
@@ -953,15 +971,14 @@ def _footprints(w) -> list[tuple[dict, object, bool]]:
                 continue
             seen.add(p["id"])
             tags = p | {"names": p.get("names"), "name": f.name}
-            sub = [q for q in parts.get(p["id"], []) if not q.props.get("is_underground")] if p.get("has_parts") else []
-            if sub:
-                tags["parts"] = [(q.props, pp) for q in sub for pp in getattr(q.geom, "geoms", [q.geom]) if pp.geom_type == "Polygon" and pp.area > 0.04]
+            if sub := split(p):
+                tags["parts"] = sub
             jobs.append((tags, poly, True))
     far.sort(key=lambda t: -t[0])
     for _, p, poly in far[:9000]:
         if p["id"] not in seen:
             seen.add(p["id"])
-            jobs.append((p, poly, False))
+            jobs.append((p | {"parts": sub} if (sub := split(p)) and skyline.worth(p, sub) else p, poly, False))
     return jobs
 
 
@@ -1124,7 +1141,7 @@ def raise_all(w, log) -> None:
     if home := vernacular.local(w.place, lat, lon):
         home = vernacular.counted(home, known)
     home = vernacular.told(home, getattr(w, "fact", lambda name: None))
-    from . import landmarks
+    from . import landmarks, skyline
     raw = []
     said, year = fronts.merge(w), era(w)
     # the foot of a hung bridge's tower is on the map as a house; the bridge brings its own
@@ -1134,11 +1151,13 @@ def raise_all(w, log) -> None:
         towers = [shapely.union_all([b, *(p for p in supports(w) if p.intersects(b))]) for b in towers]
     decks = [b for b in w.data.get("bridges") or [] if b.outline is not None]
     found = [q for q in _footprints(w) if q[0].get("class") != "bridge_structure"]
+    # a map is right to half a metre, and a photo shows better how a house stands to its neighbours
+    found = told_of.placed(found, said)
     before = once.rows(w, found, said)
     found = [q for q in found if not said.get(q[0]["id"], {}).get("gone")] + before
     if before:
         w.note("houses before the towers", "invented", "", f"{len(before)} old houses on the lots of what was built after the photo, as high as the row they stand in")
-    for p, poly, near in _apart(w, found, landmarks.know(w, found)):
+    for p, poly, near in _apart(w, *skyline.sort(w, found, landmarks.know(w, found))):
         poly = shapely.make_valid(poly.simplify(0.06 if p.get("what") else 0.25 if near else 0.8))
         if poly.geom_type != "Polygon":
             poly = max((q for q in getattr(poly, "geoms", []) if q.geom_type == "Polygon"), key=lambda q: q.area, default=None)
@@ -1176,7 +1195,7 @@ def raise_all(w, log) -> None:
         g = gh[o:o + len(xy)]
         o += len(xy)
         key = p["id"]
-        seed = int(hashlib.sha1(key.encode()).hexdigest()[:8], 16)
+        seed = int(hashlib.sha1((p.get("kin") or key).encode()).hexdigest()[:8], 16)  # the steps of a tower are all of one kind
         rng = np.random.default_rng(seed)
         base, mean, c = float(g.min()), float(np.median(g)), poly.centroid
         what = p.get("what")
@@ -1189,6 +1208,8 @@ def raise_all(w, log) -> None:
             laser, height = None, p.get("height")
         elif p.get("once"):
             laser, height = None, p["height"]  # the laser came after it, and saw what stands there now
+        elif p.get("stands") is not None:  # a part of a tall building stands on the ground of the whole of it
+            laser, height, mean = None, p["height"], p["stands"]
         else:
             laser, height = _laser(w, poly, mean, h if (h := p.get("height")) and h > (0 if what else 1.9) else None, near, bool(what))
         grounds.append(mean)
@@ -1209,6 +1230,7 @@ def raise_all(w, log) -> None:
             kin, fam = landmarks.look(what, p, where, poly.area, seed, w.place.get("cc") or "", lat)
             if p.get("belled") and kin.tower:
                 kin = replace(kin, tower=None)
+            kin = replace(kin, cross="none") if p.get("crossless") else kin
             p = {**p, "look": kin, "seen_towers": (said.get(key) or {}).get("towers")}
             fam = fronts.painted(said.get(key), fam)
             guess = guess or float(np.clip(0.26 * math.sqrt(poly.area) + 6, 7, 21))
@@ -1216,8 +1238,8 @@ def raise_all(w, log) -> None:
             if guess is None and not seen:  # its floors come first: a house of four is not of a kind that has two
                 floors = known.storeys(home, poly.area, count > 70 and beside > 1, np.random.default_rng(seed + 9))
                 floors = min(floors, 3) if lone or apart else floors
-            fam = fa.choose(p, guess or seen or (floors * 2.9 + .5 if home else 8), poly.area, where, rng, block, bool(lone), bool(count > 160), year, quay if near and shore and shore(xy[:, 0], xy[:, 1])[0].min() < 9 else home, known.lean, max(0.0, mean - base))
-            if not home:
+            fam = fa.choose(p, p.get("whole") or guess or seen or (floors * 2.9 + .5 if home else 8), poly.area, where, rng, block, bool(lone), bool(count > 160), year, quay if near and shore and shore(xy[:, 0], xy[:, 1])[0].min() < 9 else home, known.lean, max(0.0, mean - base))
+            if not home or known.roofs:
                 fam = vernacular.roofed(fam, known, guess or seen or 8, w.place.get("cc") or "", np.random.default_rng(seed + 11))
             fam = known.painted(fam, "flats" if poly.area > 420 else "house", seed)
             read = said.get(key) or {}

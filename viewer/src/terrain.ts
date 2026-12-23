@@ -9,11 +9,11 @@ import { noiseTexture } from './noise';
 import { chance, dice } from './pick';
 import { Horizon, MOVE } from './horizon';
 import type { Relief } from './relief';
-import { bushy, scrub, type Afar, type ColumnDoc } from './afar';
+import { bushy, patches, scree, scrub, type Afar, type ColumnDoc } from './afar';
 import { yonder } from './yonder';
 import type { Grain } from './grain';
 import { FOR_KEPT, FOR_LIVE, FOR_MIRROR, SunMaps } from './sun-maps';
-import { lampLight } from './lamplight';
+import { lampLight, thrownLight } from './lamplight';
 import type { Floor } from './floor';
 import { GroundLight } from './leaf-light';
 import { loadStone, readStone, type StoneDoc } from './stone';
@@ -285,7 +285,10 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     const stray = vec2(texture(noiseTexture(), p.xz.div(5.3)).b, texture(noiseTexture(), p.xz.div(5.3).add(0.37)).b).sub(0.5).add(vec2(texture(noiseTexture(), p.xz.div(1.1)).b, texture(noiseTexture(), p.xz.div(1.1).add(0.61)).b).sub(0.5).mul(0.14));
     const here = floor(textureLoad(g.classTex, ivec2(floor(uv.mul(cn))).clamp(ivec2(0), ivec2(cn - 1)), int(0)).r.mul(255).add(0.5)).toVar();
     const laid = max(max(step(abs(here.sub(3.5)), 0.6), step(abs(here.sub(12.5)), 0.6)), step(13.5, here));
-    const astray = stray.mul(mix(float(1.4), float(0.25), laid)).div(half * 2).toVar();
+    // (and where a square of the map is wide, as wide as that, or its steps show from miles away)
+    const step_ = (half * 2) / cn, far_ = (by: number, at: number) => { const q = p.xz.div(step_ * by).add(at); return vec2(texture(noiseTexture(), q.div(8)).r, texture(noiseTexture(), q.div(8).add(0.43)).g).sub(0.5); };
+    const loose_ = step_ > 3 ? far_(5.7, 0.2).mul(step_ * 2.2).add(far_(1.9, 0.7).mul(step_ * 1.3)).mul(oneMinus(laid)) : vec2(0);
+    const astray = stray.mul(mix(float(1.4), float(0.25), laid)).add(loose_).div(half * 2).toVar();
     const f = uv.add(astray).mul(cn).sub(0.5).toVar(), i0 = floor(f), t = fract(f).toVar();
     const id = (a: number, b: number) => floor(textureLoad(g.classTex, ivec2(i0).add(ivec2(a, b)).clamp(ivec2(0), ivec2(cn - 1)), int(0)).r.mul(255).add(0.5));
     const a = id(0, 0).toVar(), b = id(1, 0).toVar(), c = id(0, 1).toVar(), d = id(1, 1).toVar();
@@ -336,11 +339,13 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
         If(steep.greaterThan(0.004), () => {
           if (!lying) return old(1, steep);
           // earth is earth on a bank too; what lies loose on it does not stay there
-          If(lying.lies(q).greaterThan(0.5), () => {
-            const g = lying.read(q, spots[1], sx[1], sy[1], vec3(0, -1, 0));
+          const e = lying.bank(q).toVar();
+          If(lying.lies(e).greaterThan(0.5), () => {
+            const g = lying.read(e, spots[1], sx[1], sy[1], vec3(0, -1, 0));
             tint.addAssign(g.tint.mul(steep));
             rel.addAssign(vec4(0, 0, g.lean.mul(steep).mul(0.7)));
             rough.addAssign(g.rough.mul(steep));
+            self.assign(mix(self, vec4(g.own, lying.say(e).mul(near_)), steep));
           }).Else(() => old(1, steep));
         });
       });
@@ -357,9 +362,17 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     // (its rim gives up its finer grain in patches, so that no line shows where the next ring takes over)
     const rim = g.index === 0 ? smoothstep(110, 10, float(half).sub(max(abs(p.x.sub(g.skin.cx)), abs(p.z.sub(g.skin.cz)))).add(texture(noiseTexture(), p.xz.div(61)).b.sub(0.5).mul(130))) : float(0);
     const seen = texture(colour, uv.add(astray)).bias(rim.mul(2.4)).rgb.toVar(); // the colour goes with its kind of ground, whichever way that has crept
+    const lain = vec4(seen, 1).toVar(), gully = float(0).toVar(); // as it was seen, with its snow
+    // (what is laid, wooded or under water has no such patches)
+    const open_ = (q: number) => step(abs(main.sub(q)), 0.5), wintry = open_(0).add(open_(1)).add(open_(6)).add(open_(7)).add(open_(9)).add(open_(10)).min(1).toVar();
+    if (wild?.snow) {
+      const off = smoothstep(60, 260, dist).mul(wintry).toVar();
+      seen.assign(patches(wild.snow, p, seen, float(0), float(1), float(0), float(1), off).bare);
+    }
     if (grain) {
       // bare rock, and whatever is too steep to be anything else, is the stone of the place, but for what was seen to be green
-      const is = (q: number) => step(abs(main.sub(q)), 0.5), wood = max(is(2), is(9));
+      // (and near by, where the builder could tell a bank of earth from rock, earth stays earth)
+      const is = (q: number) => step(abs(main.sub(q)), 0.5), wood = g.index === 0 ? max(is(2), is(9)).max(is(0)) : max(is(2), is(9));
       const at = texture(noiseTexture(), p.xz.div(9)).g.sub(0.5).mul(0.1), grown = smoothstep(1.02, 1.12, green(seen));
       const on = max(is(6), smoothstep(0.80, 0.68, n.y.add(at)).mul(oneMinus(wood)).mul(oneMinus(grown))).mul(oneMinus(laid)).toVar();
       If(on.greaterThan(0.02), () => {
@@ -390,6 +403,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       const c = crags(L.crag, p.xz, n).toVar();
       up.assign(normalize(n.sub(side.mul(c.x).add(normalize(cross(side, n)).mul(c.y)).mul(cut.mul(0.9)))));
       col.mulAssign(c.z.mul(cut).mul(0.8).add(1));
+      gully.assign(c.z.mul(cut).negate());
     }
     if (stone) {
       // a wall too far off to have a mesh of its own (cliffs.ts) is the same rock as those that have one
@@ -407,6 +421,13 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       up.assign(normalize(up.sub(far.grad)));
       open.mulAssign(far.open);
     }
+    if (wild?.snow) {
+      const off = smoothstep(60, 260, dist).mul(wintry).toVar(), foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5));
+      const lies_ = patches(wild.snow, p, lain.rgb, n.y.sub(up.y), up.y, gully.add(texture(normal, lies).level(3).z.sub(nt.z)), foot, off);
+      col.assign(mix(col, vec3(...wild.snow.white), lies_.snow));
+      up.assign(normalize(mix(up, n, lies_.snow.mul(0.7)))); // it fills the cracks it lies in
+      open.assign(mix(open, open.max(0.8), lies_.snow));
+    }
     if (wild && g.index === 2) {
       const y = yonder(p, up, cameraPosition, wild.sun, min(length(dx), length(dy)), same(float(2)).mul(step(0.72, n.y)), same(float(4)).mul(step(0.8, n.y)), col); // (nothing so large stands on a rock face)
       col.assign(y.col);
@@ -415,6 +436,9 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     }
     if (wild) {
       const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5));
+      const fell = scree(wild.sun, p, n, cameraPosition, foot, same(float(7)).mul(smoothstep(0.965, 0.92, n.y)).mul(smoothstep(40, 130, dist)));
+      col.mulAssign(fell.tint);
+      up.assign(normalize(mix(up, fell.n, fell.on)));
       const green = smoothstep(0.82, 1.08, seen.g.div(max(seen.r, 0.004)));
       const b = scrub(wild.climate, wild.sun, p, n, cameraPosition, foot, main, green, smoothstep(110, 260, dist).mul(smoothstep(5200, 3000, dist)));
       col.mulAssign(b.tint);
@@ -454,7 +478,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
   mat.aoNode = pS;
   mat.metalnessNode = float(0);
   mat.setupLightingModel = () => new GroundLight(pM) as never;
-  if (g.index === 0) mat.emissiveNode = pC.mul(lampLight(positionWorld));
+  if (g.index === 0) mat.emissiveNode = pC.mul(lampLight(positionWorld).add(thrownLight(positionWorld, vec3(0, 1, 0), float(0))));
 }
 
 interface Stone { doc: StoneDoc; seen: THREE.Texture[] }

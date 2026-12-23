@@ -6,7 +6,7 @@ import {
   Discard, Fn, abs, attribute, cameraPosition, dFdx, dFdy, dot, float, floor, fract, fwidth, int, length, max, min, mix, normalize, oneMinus, positionWorld, property, select, sign, sin, smoothstep, step, texture, uniformArray,
   transformNormalToView, vec2, vec3, vec4,
 } from './nodes';
-import { lampLight } from './lamplight';
+import { lampLight, thrownLight } from './lamplight';
 import { noiseTexture } from './noise';
 import { sampleLayer, type Layers, type Terrain } from './terrain';
 import { Bed, clear, layPaint, layRoad, smear, type CarriageDoc } from './carriage';
@@ -266,7 +266,7 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
   })();
   mat.normalNode = transformNormalToView(pN);
   mat.roughnessNode = pR;
-  mat.emissiveNode = pC.mul(lampLight(positionWorld)).add(pE);
+  mat.emissiveNode = pC.mul(lampLight(positionWorld).add(thrownLight(positionWorld, vec3(0, 1, 0), float(0)))).add(pE);
   mat.side = THREE.DoubleSide;
   mat.shadowSide = THREE.FrontSide;
   return mat;
@@ -305,7 +305,7 @@ function layMats(mats: number[][], stand: (x: number, z: number) => number): THR
   })();
   mat.normalNode = transformNormalToView(pN);
   mat.roughnessNode = float(0.8);
-  mat.emissiveNode = pC.mul(lampLight(positionWorld));
+  mat.emissiveNode = pC.mul(lampLight(positionWorld).add(thrownLight(positionWorld, vec3(0, 1, 0), float(0))));
   const m = new THREE.Mesh(g, mat);
   m.receiveShadow = true;
   m.matrixAutoUpdate = false;

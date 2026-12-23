@@ -9,6 +9,7 @@ import { chance, dice } from './pick';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
+const KINDS = 17, BANK = 16; // surface.py's sixteen, and the raw face of a bank that a river has cut
 const STEPS = 8, DEEP = 0.0032; // metres a pixel covers, under which there is depth
 
 /** What a spot looks like: its colour as a share of the usual one, how it leans across and along, how rough, how high (0 to 1), whether the sun gets
@@ -16,12 +17,14 @@ const STEPS = 8, DEEP = 0.0032; // metres a pixel covers, under which there is d
 export interface Lie { tint: N; lean: N; rough: N; high: N; lit: N; own: N }
 
 export class Floor {
-  /** sixteen rows of `of`, sixteen of how dark it lies under its grass, then two a square: metres, depth, roughness; its usual colour. In one, for a stage may have but fourteen of them under WebGL. */
+  /** a row for each kind of ground and one for a bank's sheer, as many of how dark it lies under its grass, then two a square: metres, depth, roughness; its usual colour. In one, for a stage may have but fourteen of them under WebGL. */
   private readonly known: N;
+  private readonly banks: boolean;
 
-  /** `of`: by kind of ground (surface.py's number) the square on most of it, the one in patches, the share of that, how much of its own colour it wears */
+  /** `of`: by kind of ground (surface.py's number) the square on most of it, the one in patches, the share of that, how much of its own colour it wears; under `bank` the same for the raw face of a bank */
   constructor(private readonly set: Surfaces, of: Record<string, [string, string, number, number]>, private readonly sun: N, sward: number[][] = []) {
-    const rows = Array.from({ length: 16 }, (_, c) => { const r = of[c]; return r ? new THREE.Vector4(set.at(r[0]), set.at(r[1]), r[2], r[3]) : new THREE.Vector4(-1, -1, 0, 0); });
+    this.banks = !!of.bank;
+    const rows = Array.from({ length: KINDS }, (_, c) => { const r = of[c === BANK ? 'bank' : c]; return r ? new THREE.Vector4(set.at(r[0]), set.at(r[1]), r[2], r[3]) : new THREE.Vector4(-1, -1, 0, 0); });
     const usual = set.list.flatMap((q) => q.sizes.map(() => q.colour));
     set.second.forEach((to, i) => { usual[to] = usual[i]; });
     this.known = uniformArray([...rows, ...rows.map((_, c) => new THREE.Vector4(1 - 0.5 * Math.min(1, sward[c]?.[1] ?? 0) ** 1.5, 0, 0, 0)), ...set.metres.flatMap((m, i) => [new THREE.Vector4(m, set.depth[i], set.rough[i], 0), new THREE.Vector4(...usual[i], 0)])], 'vec4');
@@ -39,7 +42,7 @@ export class Floor {
     // which of the two squares: patches a metre or three wide with crumbled edges
     const n1 = texture(noiseTexture(), xz.div(6.7)).level(0).toVar(), n2 = texture(noiseTexture(), xz.div(1.3).add(0.37)).level(0).toVar();
     const which = step(n1.g.mul(0.62).add(n2.b.mul(0.38)), row.z.sub(0.5).mul(0.62).add(0.5));
-    const id = int(select(which.greaterThan(0.5), row.y, row.x)).toVar(), F = this.known.element(id.mul(2).add(32)).toVar();
+    const id = int(select(which.greaterThan(0.5), row.y, row.x)).toVar(), F = this.known.element(id.mul(2).add(KINDS * 2)).toVar();
     // the square starts somewhere else in every patch, and between two of them the higher lies on top
     const k = n1.r.mul(9).add(n2.r.mul(0.5)).toVar(), k0 = floor(k).toVar();
     const start = (q: N) => fract(sin(vec2(q.mul(12.9898), q.mul(78.233))).mul(43.7)).toVar();
@@ -88,7 +91,7 @@ export class Floor {
       lit.assign(mix(float(1), lit, smoothstep(DEEP * 0.8, DEEP * 0.4, near)));
     });
     // the picture's own way up is away from z
-    return { tint: r.tint, lean: vec2(r.slope.x.negate(), r.slope.y).toVar(), rough: F.z, high: r.h, lit, own: this.known.element(id.mul(2).add(33)).rgb.toVar() };
+    return { tint: r.tint, lean: vec2(r.slope.x.negate(), r.slope.y).toVar(), rough: F.z, high: r.h, lit, own: this.known.element(id.mul(2).add(KINDS * 2 + 1)).rgb.toVar() };
   }
 
   /** Where the square starts anew: the other of the two as well, the higher on top. */
@@ -102,9 +105,12 @@ export class Floor {
     });
   }
 
+  /** What a steep piece of this ground is laid with. */
+  bank(cls: N): N { return this.banks ? select(cls.lessThan(0.5), float(BANK), cls) : cls; }
+
   /** How much of its own colour a kind of ground wears where the eye is near. */
   say(cls: N): N { return this.known.element(int(cls)).w; }
 
   /** What the grass on it leaves of the light. */
-  shade(cls: N): N { return this.known.element(int(cls).add(16)).x; }
+  shade(cls: N): N { return this.known.element(int(cls).add(KINDS)).x; }
 }

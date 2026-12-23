@@ -302,6 +302,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     doc["kp"] = w.data.get("kp")
     doc["rings"], doc["reliefs"] = rings, relief.pack(w, W)
     doc["column"] = column.pack(w, W)
+    doc["snow"] = surface.patchy(w)
     doc["close"] = close.pack(w, W)
     if w.data["near"].get("segment"):
         doc["marks"] = W.image("marks", _marks(w), 85)
@@ -328,8 +329,8 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     doc["ocean"] = dict(level=round(-w.origin_elevation, 2)) if w.data.get("ocean") else None
     if w.data.get("bridges"):
         doc["decks"] = bridges.pack(w)
-        if held := _spans(w, W):
-            doc["bridges"] = held
+    if held := _spans(w, W):  # bridges, and things told in parts
+        doc["bridges"] = held
     doc["roads"], doc["traffic"] = asdict(lanes.look(w)), lanes.facts(w)
     doc["streets"], doc["things"], doc["labels"] = _streets(w), _things(w), _labels(w)
     doc["peaks"] = [dict(name=p["name"], x=round(p["x"], 1), y=round(p["y"], 1), z=round(p["z"], 1), elevation=p.get("elevation")) for p in w.data["peaks"]]

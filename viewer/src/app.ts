@@ -130,7 +130,7 @@ export class App {
     const [layers, reliefs] = await Promise.all([detailLayers(new Source('')), Relief.load(this.src, doc)]);
     const lying = surfaces && doc.floor ? new Floor(surfaces, doc.floor, this.sky.sunDir, doc.plants?.sward) : null;
     const on = doc.cliffs?.coat?.kind, moss = surfaces && on && surfaces.at(on) >= 0 ? new Grain(surfaces, on) : null;
-    const afar = this.q.get('afar') === 'off' ? null : await Afar.load(this.src, doc.column, surfaces, doc.cliffs?.kind, doc.plants?.kind ?? '', this.sky.sunDir);
+    const afar = this.q.get('afar') === 'off' ? null : await Afar.load(this.src, doc.column, surfaces, doc.cliffs?.kind, doc.plants?.kind ?? '', this.sky.sunDir, doc.snow, doc.cliffs?.bedded);
     const rest = Promise.all([Cliffs.load(this.src, doc, tiles, layers, reliefs, grain, this.sky.sunDir, afar, moss), Buildings.load(this.src, doc, layers, this.sky, lent), Bridges.load(this.src, doc, layers), trees]);
     rest.catch(() => undefined);
     this.terrain = await Terrain.load(this.src, doc, lands, layers, reliefs, afar, lying, grain);
@@ -147,7 +147,7 @@ export class App {
     this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold'));
     this.rooftops = await Rooftops.load(this.src, doc, this.sky);
     this.sticks = this.q.get('sticks') === 'off' ? new Sticks() : await Sticks.load(doc.photos, this.src);
-    this.scene.add(this.sticks.group, this.trimmings.group, this.rooftops.group, this.terrain.group, this.paving.group, this.cliffs.group, this.buildings.group, this.bridges.group, this.trees.group, this.plants.group, this.water.group, this.street.group, this.rocks.group, this.life.group);
+    this.scene.add(this.sticks.group, this.trimmings.group, this.rooftops.group, this.terrain.group, this.paving.group, this.cliffs.group, this.buildings.group, this.buildings.casters, this.bridges.group, this.trees.group, this.plants.group, this.water.group, this.street.group, this.rocks.group, this.life.group);
     this.sky.shade.over(this.terrain);
     this.sky.groundColour.value.copy(this.terrain.mean);
     await this.sky.like(doc.photos[0] ?? null, this.src, this.sunAt(doc.photos[0]));
@@ -157,6 +157,8 @@ export class App {
     await this.sky.ready();
     this.sky.bake();
 
+    // what stands about is drawn before the houses, those before the pavement, and the ground last of all: whatever is behind something is then never painted
+    if (this.q.get('order') !== 'off') for (const [g, k] of [[this.cliffs.group, 0.3], [this.paving.group, 0.4], [this.terrain.group, 0.5]] as [THREE.Object3D, number][]) g.traverse((o) => { if ((o as THREE.Mesh).isMesh && !o.renderOrder) o.renderOrder = k; }); // (a group with an order of its own would come after everything else, the sky too)
     this.pipeline = new THREE.RenderPipeline(this.renderer);
     this.pipeline.outputColorTransform = false;
     const p = (this.world = pass(this.scene, this.camera, { samples: 0 }));
@@ -164,10 +166,10 @@ export class App {
     this.finish = makeFinish(p, this.camera, { reach: [0.2, 60], local: 0.24, middle: 0.55, sunLuminance: 1.3, hollow: this.hollow });
     this.photo = new PhotoLayer(this.src);
     this.photo.sun.value = this.sunAt(doc.photos[0]).alt;
-    this.shutter = new Shutter(p.getTexture('output'));
+    this.shutter = new Shutter(p.getTextureNode('output'));
     // light into colour, and the photo stuck to the world, for a pixel of the world as drawn
     const develop = (c: unknown) => {
-      const shown = renderOutput(vec4(film(this.sky.glare.over(this.finish.apply(this.shutter.over(c), screenUV), screenUV, p.getTextureNode('depth')).rgb, this.exposure), 1), THREE.NoToneMapping, THREE.SRGBColorSpace);
+      const shown = renderOutput(vec4(film(this.sky.glare.over(this.finish.apply(c, screenUV), screenUV, p.getTextureNode('depth')).rgb, this.exposure), 1), THREE.NoToneMapping, THREE.SRGBColorSpace);
       return this.photo.over(shown.rgb, p.getTextureNode('depth').sample(screenUV).r, (d, own, lacks, bare) => this.sky.low.over(d, own, lacks, bare));
     };
     if (builtUp) {
@@ -410,12 +412,19 @@ export class App {
     const mirrors = !!this.water.mirrors;
     if (seen.land !== terrain.looks || seen.mirrors !== mirrors) for (const q of [this.bridges, this.paving]) q.behind(mirrors ? null : terrain.horizon);
     seen.mirrors = mirrors;
+    // the nearest houses first
+    if (seen.land !== terrain.looks && this.q.get('order') !== 'off') {
+      const { x, z } = this.camera.position, at = (m: THREE.Object3D): number => { const b = (m as THREE.Mesh).geometry.boundingBox; return b ? Math.hypot(Math.max(b.min.x - x, 0, x - b.max.x), Math.max(b.min.z - z, 0, z - b.max.z)) : 0; };
+      for (const m of this.buildings.group.children) m.renderOrder = 0.1 + Math.min(0.1, at(m) * 1e-5);
+    }
     seen.land = terrain.looks;
     if (!kept) return;
     kept.hollow = this.hollow;
     if (seen.trees !== trees.chosen) kept.stale(seen.turns === trees.turns);
     seen.trees = trees.chosen;
     seen.turns = trees.turns;
+    if (seen.crowd !== this.street.thronged) kept.stale(true);
+    seen.crowd = this.street.thronged;
     if (seen.sown !== plants.settled) kept.stale();
     seen.sown = plants.settled;
     // (from a little nearer than the third map begins, for the length of a shadow)
@@ -424,7 +433,7 @@ export class App {
     kept.lively[1] = off(ends[3] * 0.9);
     for (const g of [...this.street.goers, ...this.life.goers]) g.traverse((o) => { if (o.layers.mask === 1) o.layers.set(MOVERS); });
   }
-  private readonly seen = { mirrors: false, land: -1, trees: -1, turns: -1, sown: 0 };
+  private readonly seen = { crowd: 0, mirrors: false, land: -1, trees: -1, turns: -1, sown: 0 };
 
   /** A frame of a picture that is built up over many. */
   private built(t: Temporal, exposing: boolean): void {
@@ -438,7 +447,7 @@ export class App {
     was.at.copy(camera.position);
     was.turn.copy(camera.quaternion);
     const size = renderer.getDrawingBufferSize(new THREE.Vector2()), s = this.world.getResolutionScale();
-    t.begin(renderer, Math.max(1, Math.floor(size.x * s)), Math.max(1, Math.floor(size.y * s)), exposing || this.posing || (this.shutter.open.value as number) > 0);
+    t.begin(renderer, Math.max(1, Math.floor(size.x * s)), Math.max(1, Math.floor(size.y * s)), exposing || this.posing || this.shutter.open.value > 0);
     this.photo.shifted(camera);
     this.finish.phase.value = this.water.phase.value = t.phase.value;
     chance.turn.value = (chance.turn.value + 1) % 1024;

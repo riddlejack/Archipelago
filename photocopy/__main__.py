@@ -81,6 +81,12 @@ def _local(la: float, lo: float, t: datetime | None) -> datetime:
     return t.astimezone(timezone.utc)
 
 
+def _there(la: float, lo: float, t: datetime) -> datetime:
+    """The same moment by the clocks of a place."""
+    from .bundle import zone
+    return t.astimezone(zone(la, lo))
+
+
 def _pins(w, items: list[str], fit_size: tuple[int, int], spot: tuple[float, float] = (0.0, 0.0), eye: float = 1.6) -> list[dict]:
     """'Grand Teton=395,582' by name, or '43.7412,-110.8024=395,582', or '43.7412,-110.8024,3.5=…' with a height above the ground,
     or 'skyline 252=395,582': the far skyline as it stands on that bearing, as the plate draws it."""
@@ -225,13 +231,16 @@ def _solve(w, path: Path, a):
     up = None
     if not a.flat and fit.confidence not in ("low", "none"):
         from . import unfold
-        from .parts import EARTH, ROAD, SAND, WATER
+        from .parts import BUSH, EARTH, GRASS, HILL, ROAD, ROCK, SAND, TREE, WATER
         from .net import Unavailable
         try:
             with Image.open(out / d["file"]) as flat:
                 pixels = np.asarray(flat.convert("RGB"))
             up = unfold.unfold(w, replace(fit.camera, k1=0.0), pixels, people=who, eye=a.eye, water=None if likely is None else likely[..., WATER],
                                open_ground=None if likely is None else likely[..., [WATER, ROAD, EARTH, SAND]].sum(-1))
+            if up["near"] is not None and likely is not None:
+                import cv2
+                up["leafy"] = cv2.resize(likely[..., [TREE, BUSH, GRASS, EARTH, ROCK, HILL]].sum(-1).astype(np.float32), up["near"].shape[::-1])
         except Unavailable as e:
             print(f"  the photo stays flat: {e}")
 
@@ -412,7 +421,7 @@ def _clear(w, ident: str, up: dict | None, old: bool = False, image=None) -> boo
     from . import unfold
     T = w.data["trees"]
     lost = unfold.gone(up, T, (w.data.get("scans") or [None])[0] is not None, old) if len(T) else np.zeros(0, bool)
-    gone[ident] = dict(trees=lost, low=unfold.bare(up, w), over=unfold.overlooked(up, w))
+    gone[ident] = dict(trees=lost, low=unfold.bare(up, w), over=unfold.overlooked(up, w), bushes=unfold.bushes(up, w))
     if old and len(T):  # the woods of its own day
         share, lost = unfold.as_they_were(up, T, lost, image=image)
         gone[ident].update(trees=lost, share=share, stood=unfold.as_they_stood(up, w, T[~lost], image) if image is not None else None)
@@ -463,19 +472,35 @@ def make(a):
     out = Path(a.out)
     from . import touches
     w.data["touches"], wrong = touches.read(getattr(a, "touches", None) or out / "touches")
+    if not getattr(a, "alone", False):
+        from . import earth
+        shared, places = earth.laid(*at, _there(*at, when))
+        w.data["touches"] = shared + w.data["touches"]  # whoever builds the world has the last word
+        if shared:
+            who = list(dict.fromkeys(h for q in reversed(places) for h in q["by"]))
+            w.note("put right by people who looked", "surveyed", "the shared world", f"{len(shared)} touches from {', '.join(q['name'] for q in reversed(places))}, by {', '.join(who)}")
+            print(f"  from the shared world: {len(shared)} touches, by {', '.join(who)}")
     if getattr(a, "rock", None):
         w.data["told"] = {**(w.data.get("told") or {}), "rock": a.rock}
     if getattr(a, "beds", None):
         w.data["told"] = {**(w.data.get("told") or {}), "beds": a.beds}
     build.build(w)
-    for line in wrong + w.data.pop("touches_wrong", []):
+    if a.houses:  # before the photo is looked at: what stands up in it is told from the houses behind it
+        from . import houses
+        houses.tell(w, houses.read(a.houses))
+        build.restand(w)
+    left = wrong + w.data.pop("touches_wrong", [])
+    for line in left:
         print(f"  touch left out: {line}", file=sys.stderr)
     _ask_others(w, a)
     doc = bundle.write(w, out, a.title or name, precise=not a.coarse)
     save(w, out)
+    (out / "left-out.json").write_text(json.dumps(left, ensure_ascii=False), encoding="utf-8")
     print(f"\n{out}: {doc['bytes'] / 1e6:.1f} MB")
     if a.photo:
         _solve(w, Path(a.photo), a)
+        if a.houses:  # the photo may have taken some away, and what stood there before them can be told of too
+            _tell(w, a.houses, out)
     print(f"\nopen it: python -m photocopy view {out}")
 
 
@@ -611,11 +636,22 @@ def still(a):
         sys.exit(1)
 
 
+def _tell(w, file: Path, out: Path):
+    from . import build, bundle, houses
+    for line in houses.tell(w, houses.read(file)):
+        print("  " + line, file=sys.stderr)
+    build.restand(w)
+    doc = json.loads((out / "world.json").read_text())
+    bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
+    save(w, out)
+    print(f"{len(w.data['fronts']['told'])} houses stand as you say")
+
+
 def tell_houses(a):
     """Lay the fronts a photo shows flat, to be looked at; or stand the houses again as somebody who has looked says they are."""
     from PIL import Image
 
-    from . import build, bundle, houses
+    from . import houses
     from .camera import Camera
     w = load(a.world)
     doc = json.loads((a.world / "world.json").read_text())
@@ -631,12 +667,7 @@ def tell_houses(a):
         for k, v in houses.WORDS.items():
             print(f"  {k:9} {v}")
     if a.file:
-        for line in houses.tell(w, houses.read(a.file)):
-            print("  " + line, file=sys.stderr)
-        build.restand(w)
-        bundle.write(w, a.world, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
-        save(w, a.world)
-        print(f"{len(w.data['fronts']['told'])} houses stand as you say")
+        _tell(w, a.file, a.world)
 
 
 def show_dossier(a):
@@ -793,6 +824,8 @@ def main(argv=None):
     q.add_argument("--beds", type=lambda s: tuple(float(v) for v in s.split(",")), metavar="DIP,TOWARD", help="how the rock's beds stand, where they were folded: degrees from level, and the compass bearing they go down to")
     q.add_argument("--rock", choices=("granite", "limestone", "karst", "sandstone", "basalt", "gneiss", "slate", "conglomerate", "tuff", "chalk"), help="the kind of rock the cliffs are made of, where the world's rock map has it wrong")
     q.add_argument("--touches", type=Path, metavar="FOLDER", help="corrections to lay over the build, if not in the world's own touches/ (photocopy/touches.py says what they can be)")
+    q.add_argument("--houses", type=Path, metavar="FILE.json", help="what you have seen of some of the houses, to stand them by from the start (the words `photocopy houses` knows)")
+    q.add_argument("--alone", action="store_true", help="leave out what others have put right here (the shared world, earth/)")
     q.add_argument("--coarse", action="store_true", help="round the world's latitude and longitude to about a kilometre")
     camera_options(q)
     q.set_defaults(fn=make)
@@ -892,8 +925,9 @@ def main(argv=None):
     q.add_argument("--sprays", type=int, help="the most twigs a tree in those files may have (at most 2800)")
     q.set_defaults(fn=show_library)
 
-    from . import export
+    from . import export, place
     export.register(sub)
+    place.register(sub, _place)
 
     argv = list(sys.argv[1:] if argv is None else argv)
     for i in range(len(argv) - 1, 0, -1):  # the southern half of the world begins with a minus sign, which is not a flag

@@ -391,6 +391,9 @@ function lay(m: number): Float32Array {
 
 const cards: number[] = [];
 for (let i = 0; i < LOCKS; i++) for (let r = 0; r < DOWN - 1; r++) { const a = (i * DOWN + r) * ACROSS, b = a + 1, d = a + ACROSS, e = d + 1; cards.push(a, b, d, b, e, d); }
+/** the same with every other bend of a lock: with fewer it sinks into the skull */
+const straighter: number[] = [];
+for (let i = 0; i < LOCKS; i++) for (let r = 0; r < DOWN - 1; r += 2) { const a = (i * DOWN + r) * ACROSS, b = a + 1, d = a + ACROSS * 2, e = d + 1; straighter.push(a, b, d, b, e, d); }
 mesh(Part.HAIR, Set.HAIR, LOCKS * DOWN * ACROSS, (m, _w, v, _r, _s, o) => {
   const H = hairs[m];
   if (!H.comb) return false;
@@ -408,6 +411,6 @@ mesh(Part.HAIR, Set.HAIR, LOCKS * DOWN * ACROSS, (m, _w, v, _r, _s, o) => {
   o.ao = lerp(0.72, 1, smooth(0, 0.5, t) * 0.4 + 0.6 * L[q + 11]) * (H.hang && o.p.y < 1.56 ? 0.92 : 1);
   o.s = H.hang || H.plaits ? { a: BONE.HEAD, b: BONE.CHEST, c: BONE.HEAD, wb: hung(o.p.y), wc: 0 } : one(BONE.HEAD);
   return true;
-}, cards);
+}, cards, { second: straighter });
 /** The locks are in the texture by now; their paths need not be kept. */
 export const doneCombing = (): void => locks.clear();

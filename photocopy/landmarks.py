@@ -212,6 +212,8 @@ def know(w, raw) -> dict[int, dict]:
             k = None  # that high, that small, or in that new a country, and it is more likely an ordinary building of its time and place
         if k:
             out[i] = dict(what=k)
+    from . import forecourt
+    forecourt.find(w, raw, near, out)
     # a church whose bells hang in a tower of its own, standing near by on the map, is not given another
     bells = [raw[i][1] for i, q in out.items() if q["what"] == "bell tower"]
     bells += [f.geom for f in w.data["near"].get("infrastructure", []) if TOWERS.get(f.props.get("class")) == "bell tower"]
@@ -308,7 +310,7 @@ PLAIN = re.compile(r"baptist|methodist|gospel|pentecost|adventist|quaker|friends
 
 
 # words cut into a front, as anybody can read them there
-INSCRIBED = {"st peter's basilica": "IN HONOREM PRINCIPIS APOST PAVLVS V BVRGHESIVS ROMANVS PONT MAX AN MDCXII PONT VII", "pantheon": "M AGRIPPA L F COS TERTIVM FECIT",
+INSCRIBED = {"st peter's basilica": "IN·HONOREM·PRINCIPIS·APOST·PAVLVS·V·BVRGHESIVS·ROMANVS·PONT·MAX·AN·MDCXII·PONT·VII", "pantheon": "M AGRIPPA L F COS TERTIVM FECIT",
              "panthéon": "AUX GRANDS HOMMES LA PATRIE RECONNAISSANTE", "la madeleine": "D O M SVB INVOC S M MAGDALENAE"}
 
 
@@ -368,8 +370,10 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
         if soft:
             return look("palace", p, where, area, seed, cc, lat)
         return Look("castle", crown=True, arch=2, tower="corner", cap=pick("flat", "flat", "cone") if where in ("france", "germany", "east_europe") else "flat", cross="none", cock=True), f
+    from . import forecourt
     f = {"lighthouse": replace(fa.FAMILIES["civic"], walls=("#f1efe8", "#f4f2ec"), skin=fa.STUCCO, trim=("#f3f1ea", "#e6dfce"), sash=("#4a4640",), accent=("#c4c9c8", "#8f9a96", "#dcdcd6", "#4a5a54") if where in ("iberia", "italy", "greece", "latin", "france") else ("#9c2f26", "#2f4a3a", "#22262a"), roof=("#a4603f",) if where in ("iberia", "italy", "greece", "latin", "france") else ("#8e3527", "#4b4e54"), roof_skin=fa.TILE, cornice=(.25, .35), wall=fa.PUNCHED),
-         "canopy": replace(fa.FAMILIES["shed"], trim=("#dcdcd8", "#c9cbc8", "#e6e4de")), "platform": replace(F, trim=("#d3c9b5", "#c4bcab")),
+         "canopy": replace(fa.FAMILIES["shed"], trim=("#dcdcd8", "#c9cbc8", "#e6e4de")),
+         "filling station": replace(fa.FAMILIES["shed"], trim=("#eceae4", "#e4e3de"), accent=(forecourt.brand(p.get("fuel"), seed)[0],)), "platform": replace(F, trim=("#d3c9b5", "#c4bcab")),
          "embankment": embank.stone(where, F),
          "sea wall": replace(F, walls=("#b3aea2",), skin=fa.CONCRETE, trim=("#c4bfb3",)),
          "terrace wall": replace(F, walls=("#8f8778", "#857c6c", "#988f7a"), skin=fa.DRYSTONE, trim=("#8a8578", "#7d786c"), accent=(p.get("earth") or "#6f6a50",)),
@@ -462,7 +466,9 @@ def build(j, M, rng):
     l = j.tags.get("look")
     if l is None:
         return None
-    from . import churches, classical, towers
+    from . import churches, classical, forecourt, towers
+    if l.what == "filling station":
+        return forecourt.filling_station(j, M, l, rng)
     if l.what == "steps":
         return stairs.flight(j, M, l, rng)
     if l.what == "embankment":

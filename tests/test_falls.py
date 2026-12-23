@@ -108,3 +108,19 @@ def test_water_stands_clear_of_rock_grown_through_it():
     out = falls.stand_clear(V.reshape(-1, 8), (0, 1), rock).reshape(cols, rows, 8)
     assert np.abs(out[:, 0] - V[:, 0]).max() < .02  # it lies on the brink
     assert (out[:, -3:, 2] > 2.8).all() and (out[:, 1:3, 2] < 1).all()
+
+
+def test_the_brink_is_one_smooth_line_and_time_runs_from_it():
+    """A survey steps from cell to cell along a brink; water does not. And what is just over it has not been falling for long."""
+    w = Place()
+    x, z = np.broadcast_arrays(*w.grids[0].centres())
+    ragged = np.where(np.floor(x / 2) % 2 > 0, 2.0, -1.0)
+    w.ground[0] = (40 * (z <= ragged) - z * .01).astype(np.float32)
+    f = falls.find(w, [dict(poly=shapely.box(-6, -120, 6, 120), kind="river")])[0]
+    v = f["verts"]
+    q = v.reshape(-1, int(np.argmax(v[1:, 7] == 0)) + 1, 8)
+    wet = q[:, 0, 6] > 0
+    brink = q[:, 0, 2]
+    assert np.abs(np.diff(brink[wet])).max() < .6
+    assert q[wet, 0, 4].max() < .15 and (np.diff(q[..., 4], axis=1) >= 0).all()
+    assert (np.diff(q[wet][:, :, 7], axis=1) > 0).all() and q[0, 1, 7] < 1 / (q.shape[1] - 1)  # finer where it bends

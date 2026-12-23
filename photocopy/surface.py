@@ -81,6 +81,28 @@ def freezing(lat: float, month: int, elevation: np.ndarray) -> np.ndarray:
     return warmth(lat, month, elevation) < 7
 
 
+def patchy(w) -> dict | None:
+    """What the viewer needs to lay the snow of a mountain in patches where the satellite blends it with the rock between: from what height it lies,
+    and the colour of that rock. A cell counts as all snow from the brightness at which it would have been called so (build.py)."""
+    low, bare = [], []
+    for r in range(1, min(len(w.grids), 3)):  # (further out the land lies lower for the Earth's own curve)
+        k, c = w.data["classes"][r], w.data["colours"][r]
+        snow = k == SNOW
+        if snow.sum() < 40:
+            continue
+        low.append(float(np.percentile(w.ground[r][snow], 4)))
+        near = ndimage.binary_dilation(snow, iterations=max(2, int(400 / w.grids[r].cell))) & np.isin(k, (ROCK, SOIL, GRAVEL)) & (w.ground[r] > low[-1])
+        if near.sum() > 200:
+            lum = c[near] @ np.array([.3, .6, .1], np.float32)
+            bare.append(np.median(c[near][lum <= np.percentile(lum, 12)], 0))  # what lies bare at that height, and not what is half white
+    if not low:
+        return None
+    rock = np.mean(bare, 0) if bare else ALBEDO[ROCK]
+    grey = float(rock @ np.array([.3, .6, .1]))
+    rock = (rock / max(grey, 1e-3) * .5 + .5) * np.clip(grey, .10, .24)  # (never as dark as a shadow, nor as green as what grows about it)
+    return dict(low=round(min(low) - 120, 1), bare=[round(float(v), 4) for v in rock], white=[round(float(v), 4) for v in ALBEDO[SNOW]], full=.36)
+
+
 def width_of(seg) -> float:
     p = seg.props
     lane = p.get("country") and p.get("class") in ("residential", "unclassified", "living_street")
@@ -531,7 +553,7 @@ def colour(grid: Grid, k: np.ndarray, sat: np.ndarray | None, detail: np.ndarray
             if pure.sum() < 30:
                 continue
             seen = np.median(sat[pure], 0)
-            trust = 0.35 if built else 0.85
+            trust = 0.35 if built else .97 if c == SAND else 0.85  # (a beach has been cleaned of surf and shade, and sand is as many colours as rock)
             if c == ASPHALT and grid.cell < 8:
                 # a road is narrower than the pixel: what is seen of it is half pavement, roofs and glare
                 base[m] = ALBEDO[c] * np.clip(seen.mean() / .12, .85, 1.35)
@@ -573,6 +595,29 @@ def colour(grid: Grid, k: np.ndarray, sat: np.ndarray | None, detail: np.ndarray
             # over a street the laser's brightness jumps from one flight to the next, and with every car and painted line
             base[m] *= (f ** (.12 if c == ASPHALT else .2 if c == PAVING else .75 if c in (COBBLE, GRAVEL) else .45))[:, None]
     return np.clip(base, 0.01, 0.92).astype(np.float32)
+
+
+def bare_edges(c: np.ndarray, k: np.ndarray, cell: float) -> np.ndarray:
+    """Where rock meets a wood or a meadow the satellite's squares hold some of both, and the rock there would come out mint or orange. It
+    is given the hue that the same rock has farther in, and keeps its own light."""
+    m = k == ROCK
+    if m.mean() < .002 or cell > 10:
+        return c
+    d = ndimage.distance_transform_edt(m).astype(np.float32) * cell
+    lum = c @ np.array([.3, .6, .1], np.float32)
+    inside = (d > 14).astype(np.float32)
+    if inside.sum() < 50:
+        return c
+    hue = c / np.maximum(lum, 1e-4)[..., None]
+    inside *= np.where(hue[..., 1] > 1.04 * hue[..., 0], .1, 1)  # moss has a say only where there is little else
+    usual = np.median(hue[inside > (.5 if (inside > .5).sum() > 50 else 0)], 0)
+    step = max(1, round(6 / cell))
+    s = 60 / (cell * step)
+    few = lambda v: ndimage.gaussian_filter((v * inside)[::step, ::step], s)
+    n = few(np.ones_like(lum)) + .02
+    near = np.stack([cv2.resize((few(hue[..., b]) + .02 * usual[b]) / n, k.shape[::-1], interpolation=cv2.INTER_LINEAR) for b in range(3)], -1)
+    t = (np.clip((20 - d) / 12, 0, 1) * m)[..., None]
+    return (c + (near * lum[..., None] - c) * t * .85).astype(np.float32)
 
 
 def _off_the_road(rgb: np.ndarray, k: np.ndarray, cell: float) -> np.ndarray:
@@ -621,7 +666,7 @@ def relight(sat: np.ndarray, k: np.ndarray, ground: np.ndarray, cell: float) -> 
 
 def terraces(h: np.ndarray, cell: float, sat: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
     """The walls of a hillside cut into steps, and the whole of that hillside, where the survey is fine enough to show them: rows of short steep rises with level ground between,
-    one above another. A rough slope has steep places too, but not a flat one below each."""
+    three or more one above another. A rough slope has steep places too, but not a flat one below each."""
     slope = lambda s: np.hypot(*np.gradient(ndimage.gaussian_filter(h, s / cell), cell))
     fine, broad = slope(.5), slope(6)
     rise = (fine > 1.2 * broad + .06) & (fine > .7)
@@ -631,6 +676,22 @@ def terraces(h: np.ndarray, cell: float, sat: np.ndarray | None = None) -> tuple
     lab, n = ndimage.label(rise, np.ones((3, 3)))
     rise &= np.array([0] + [np.hypot(*(b.stop - b.start for b in q)) for q in ndimage.find_objects(lab)])[lab] * cell > 9
     land = (broad > .25) & (broad < 1.3) & (share(rise) > .05) & (share(tread) > .10)
+    if (rise & land).any():
+        # one step between two flats is the bank a river cuts, or a road's: straight down the hill there must be another, and another
+        gy, gx = np.gradient(ndimage.gaussian_filter(h, 6 / cell), cell)
+        i, j = np.nonzero(rise & land)
+        d = np.column_stack([gy[i, j], gx[i, j]]) / np.maximum(broad[i, j], 1e-6)[:, None]
+        steps, was = np.ones(len(i), np.int8), np.ones(len(i), bool)
+        for way in (1, -1):
+            was[:], gap = True, np.zeros(len(i), np.int8)
+            for t in np.arange(cell, 45, cell):
+                on = rise[np.clip(np.rint(i + way * d[:, 0] * t / cell).astype(int), 0, h.shape[0] - 1), np.clip(np.rint(j + way * d[:, 1] * t / cell).astype(int), 0, h.shape[1] - 1)]
+                gap = np.where(on, 0, gap + 1)
+                steps += on & ~was
+                was = np.where(on, True, was & (gap * cell < 1.5))
+        many = np.zeros(h.shape, np.float32)
+        many[i, j] = steps >= 3
+        land &= share(many) > .5 * share(rise & land)
     if sat is not None:  # sea rocks come in steps as well, and nothing grows on them
         land &= greenness(sat, cell) > .1
     return rise & land, ndimage.binary_closing(land, iterations=max(1, int(4 / cell)))

@@ -11,7 +11,7 @@ import math
 import numpy as np
 from scipy import ndimage
 
-from . import embank, geo, net, surface
+from . import embank, geo, net, surface, water
 from .raster import Grid
 from .sources import dem, lidar
 
@@ -102,6 +102,7 @@ def lay(w, spots: list[tuple[float, float]] = ((0.0, 0.0),)) -> bool:
     w.receipt[:] = [r for r in w.receipt if r["part"] != PART]
     w.note(PART, "surveyed", what[0], f"{g.cell * 100:.0f} cm samples over {2 * HALF:.0f} m; {what[1]}")
     embank.sharp(w)
+    water.sharp_banks(w)
     return True
 
 
@@ -125,6 +126,8 @@ def more(w, x, z) -> np.ndarray:
         out[m] = g.sample(q["more"], x[m], z[m]) * _untouched(w, x[m], z[m])
         if q.get("edge") is not None:  # by a wall the ground is level up to it (embank.py)
             out[m] = out[m] * (g.sample(q["quiet"].astype(np.float32), x[m], z[m], 0) < .5) + g.sample(q["edge"], x[m], z[m])
+        if q.get("bank") is not None:  # and where a river has cut its bank the step is a sheer one (water.py)
+            out[m] += g.sample(q["bank"], x[m], z[m])
     return out
 
 

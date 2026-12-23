@@ -146,6 +146,10 @@ def test_a_fair_sky_is_rid_of_crumbs_and_of_the_shine_on_the_glass():
     cloud[110:160, 126:142] = np.where(seen[110:160, 126:142], 0, 0.5)  # and the smear that filling it left
     out = skies._tidy(cloud, el, seen)
     assert out[85, 134] > 0.7 and out[130:160, 134].max() < 0.05
+    veil, seen = np.full_like(cloud, 0.25), np.ones_like(cloud, bool)
+    seen[200:212, 100:130] = False  # a gap in a thin veil is no window onto the blue
+    out = skies._tidy(veil, el, seen)
+    assert abs(out[206, 115] - out[206, 200]) < 0.02
 
 
 def test_the_sky_behind_a_tree_is_mended_with_its_own_kind():
