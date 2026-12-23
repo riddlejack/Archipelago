@@ -552,9 +552,10 @@ def _strapped(sticks: list[tuple[Stick, np.ndarray]], image: np.ndarray) -> list
     H, W = image.shape[:2]
     lab = cv2.cvtColor(cv2.GaussianBlur(image, (0, 0), 1.2).astype(np.float32) / 255, cv2.COLOR_RGB2LAB)
     out = list(sticks)
-    for s, near in sticks:
+    broad = [s.r.mean() / near.mean() if abs((s.b - s.a)[1]) > 0.95 * s.long else 0 for s, near in sticks]
+    for (s, near), wide in zip(sticks, broad):
         r = float(s.r.mean())
-        if r < 7 or abs((s.b - s.a)[1]) < 0.95 * s.long:
+        if r < 7 or wide < 0.55 * max(broad):  # (only what carries the rest is held like that)
             continue
         low, foot = (1, s.b) if s.b[1] > s.a[1] else (0, s.a)
         d = (foot - (s.a if low else s.b)) / s.long
