@@ -45,6 +45,28 @@ export function castPlainly(renderer: THREE.WebGPURenderer): void {
   };
 }
 
+const bare = new WeakSet<object>();
+/** Nobody looks at this target's colour: it is neither fetched nor kept. three cannot do without one. */
+export function onlyDepth<T extends THREE.RenderTarget>(t: T): T {
+  bare.add(t);
+  return t;
+}
+
+/** See `onlyDepth`. A chip that draws in tiles is spared a round trip to memory for every pass. */
+export function dropColours(renderer: THREE.WebGPURenderer): void {
+  const b = renderer.backend as unknown as { isWebGPUBackend?: boolean; _getRenderPassDescriptor?(c: { renderTarget: object | null }, ...a: unknown[]): { colorAttachments: object[] } }, whole = b._getRenderPassDescriptor;
+  if (FULL || !b.isWebGPUBackend || !whole) return;
+  const done = new WeakSet<object>();
+  b._getRenderPassDescriptor = function (c, ...a) {
+    const d = whole.call(this, c, ...a);
+    if (c.renderTarget && bare.has(c.renderTarget)) for (const q of d.colorAttachments) if (!done.has(q)) {
+      done.add(q);
+      for (const [k, v] of [['loadOp', 'clear'], ['storeOp', 'discard']]) Object.defineProperty(q, k, { get: () => v, set: () => undefined, enumerable: true });
+    }
+    return d;
+  };
+}
+
 const plain = new WeakMap<THREE.Material, THREE.Material>();
 /** Draw something of which only the depth is wanted: what is solid without its paint, what leaves no depth not at all. */
 export function depthOnly(renderer: THREE.WebGPURenderer, draw: () => void): void {

@@ -177,7 +177,7 @@ export class PhotoLayer {
 
   load(d: PhotoDoc): Promise<THREE.Texture> {
     let t = this.cache.get(d.file);
-    if (!t) this.cache.set(d.file, (t = this.src.texture(d.file, false).then((x) => ((x.generateMipmaps = true), (x.minFilter = THREE.LinearMipmapLinearFilter), x))));
+    if (!t) this.cache.set(d.file, (t = this.src.texture(d.file, false).then((x) => ((x.generateMipmaps = x.userData.kept = true), (x.minFilter = THREE.LinearMipmapLinearFilter), x))));
     return t;
   }
 

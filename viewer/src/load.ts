@@ -61,6 +61,7 @@ type Rgb = [number, number, number];
 export interface ViewDoc { name: string; x: number; y: number; z: number; yaw: number; pitch: number }
 export interface TowardSun { az: number; km: number[]; low: number[]; mid: number[]; high: number[] }
 
+export type StripUse = 'cars' | 'turn' | 'bus' | 'cycle' | 'park' | 'angled' | 'square' | 'half' | 'edge' | 'foot' | 'rail' | 'tram' | 'verge';
 export interface WorldDoc {
   id: string; title: string | null; place: Record<string, string>;
   anchor: { lat: number; lon: number; elevation: number; precise: boolean };
@@ -112,9 +113,14 @@ export interface WorldDoc {
   stands?: [number, number, number, number | null][];
   ocean: { level: number } | null;
   /** c class, w width, n name, p x y z ..., o one way: 1 along the line, -1 against it */
-  streets: { c: string; w: number; n: string | null; p: number[]; o?: -1 | 1; /** it runs over a bridge */ b?: 1 }[];
+  streets: { c: string; w: number; n: string | null; p: number[]; o?: -1 | 1; /** it runs over a bridge */ b?: 1; /** through open country, no town near */ f?: 1; /** its strips from left to right: photocopy/lanes.py */ x?: [number, number, StripUse, -1 | 0 | 1][] }[];
+  /** how roads look here (road_tables.py) and what drives on them (traffic_tables.py) */
+  roads?: import('./road-doc').RoadLook;
+  traffic?: import('./road-doc').TrafficLook;
   /** the decks of bridges: x, y, z of the middle and half the width, station by station; and the two edges of the carriageway, metres to the right */
-  decks?: { p: number[]; road: [number, number] | null; /** for people only: cars go under it */ walk?: boolean; /** where on it one walks, if that is known: metres to the right */ foot?: [number, number] }[];
+  decks?: { p: number[]; road: [number, number] | null; /** for people only: cars go under it */ walk?: boolean; /** where on it one walks, if that is known: metres to the right */ foot?: [number, number];
+    /** what lies across it: from, to (metres right of its middle), metres over the deck, use, lanes along it and back (lanes.py, strips_of) */
+    strips?: [number, number, number, StripUse | 'shared', number, number][]; /** kinds that may not go over it */ barred?: string[] }[];
   things: [string, number, number, number][];
   labels: { name: string; kind: string; x: number; y: number; z: number }[];
   peaks?: { name: string; x: number; y: number; z: number; elevation: number | null }[];

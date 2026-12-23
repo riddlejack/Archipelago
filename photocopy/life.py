@@ -486,6 +486,8 @@ LATIN = {  # a genus alone stands for any of its kinds: this body and coat do fo
     "Muscovy duck": "Cairina moschata", "upland goose": "Chloephaga picta", "weka": "Gallirallus australis", "southern lapwing": "Vanellus chilensis", "ostrich": "Struthio", "moorhen": "Gallinula", "eider": "Somateria mollissima",
     "night heron": "Nycticorax", "snowy egret": "Egretta thula", "grey seal": "Halichoerus", "harbour seal": "Phoca vitulina", "sea lion": "Zalophus|Otaria|Neophoca|Phocarctos|Arctocephalus|Eumetopias"}
 TWO_COATS = {"ptarmigan", "black-headed gull", "mountain hare"}  # in the table twice, for summer and winter
+KEPT = {"sheep": "Ovis aries", "cow": "Bos taurus", "brown cow": "Bos taurus", "range cattle": "Bos taurus", "zebu cattle": "Bos taurus indicus|Bos indicus",
+        "horse": "Equus caballus|Equus ferus caballus", "steppe horse": "Equus caballus|Equus ferus caballus"}  # few write stock down, so a record speaks for a kind and none says nothing
 ENOUGH = dict(bird=400, beast=60)  # records of a class, past which a kind that nobody wrote down is taken not to be there
 
 
@@ -495,7 +497,7 @@ def lives(name: str, lat: float, lon: float) -> bool:
 
 def recorded(name: str, records: list) -> int:
     """How often a kind of ours was written down among gbif.Kind records."""
-    want = LATIN[name].split("|")
+    want = (LATIN.get(name) or KEPT[name]).split("|")
     return sum(r.count for r in records if any(r.name == q or r.name.startswith(q + " ") for q in want))
 
 
@@ -549,7 +551,11 @@ def choose(lat: float, lon: float, kind: str, month: int, sun: float, near: dict
             if built > (.45 if s["slot"] == "crag" else .12 if s["wild"] else .30):  # a village under a crag does not keep the goats off it
                 continue
             # stock where the land is worked, wild herds where it is not
-            r *= .35 + 1.6 * near.get("farm", 0) if not s["wild"] else 1.15 - .9 * min(1, near.get("farm", 0) * 2)
+            seen = min(1, math.log1p(recorded(s["name"], (records or {}).get("mammals") or [])) / math.log1p(12)) if s["name"] in KEPT else 0
+            r *= 1 + seen
+            if s["name"] == "sheep" and near.get("crag", 0) > .25 and kind != "alpine":  # rough hills are left to them; high meadows are for cows
+                r *= 1.3
+            r *= max(seen, .35 + 1.6 * near.get("farm", 0)) if not s["wild"] else 1.15 - .9 * min(1, near.get("farm", 0) * 2)
             r *= 1.4 if s["slot"] == "crag" and near.get("crag", 0) > .25 else 1
         if s["slot"] == "flock" and "sea" in s["needs"] and near.get("sea", 0) > .1:
             r *= 1.5

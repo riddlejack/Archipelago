@@ -89,19 +89,95 @@ def width_of(seg) -> float:
     for r in p.get("width_rules") or []:
         if r.get("value"):
             return float(min(r["value"], 40))
-    w = ROAD_WIDTH.get(p.get("class"), 4)
+    w = p.get("open") or ROAD_WIDTH.get(p.get("class"), 4)
     return min(w, 5.5) if lane else w
 
 
 def country(grid: Grid, wc: np.ndarray | None, over: dict) -> None:
-    """Mark the roads that run through open country (`country` in their properties): narrower, and seldom kerbed."""
+    """Mark the roads that run through open country (`country` in their properties): narrower, and seldom kerbed. One that comes in
+    from far off is judged by what of it is on the map. `apart` is said of those with no town round about either: an avenue through
+    a city's park, or along its water, is built as the city builds."""
     if wc is None:
         return
-    built = ndimage.gaussian_filter((wc == 50).astype(np.float32), 50 / grid.cell)
+    built, about = (ndimage.gaussian_filter((wc == 50).astype(np.float32), d / grid.cell, truncate=2.5) for d in (50, min(250, grid.half / 3)))
     for s in over.get("segment", []):
-        q = s.geom.interpolate(.5, normalized=True) if s.geom.geom_type == "LineString" else s.geom.centroid
-        j, i = (int(np.clip(np.rint(float(a)), 0, grid.n - 1)) for a in grid.rc(q.x, q.y))
-        s.props["country"] = bool(built[j, i] < .12)
+        x, z = _along(s.geom)
+        on = grid.contains(x, z)
+        x, z = (x[on], z[on]) if on.any() else (x, z)
+        j, i = (np.clip(np.rint(a).astype(int), 0, grid.n - 1) for a in grid.rc(x, z))
+        s.props["country"] = bool(np.median(built[j, i]) < .12)
+        s.props["apart"] = s.props["country"] and bool(np.median(about[j, i]) < .25)
+
+
+def _along(geom, step: float = 12) -> tuple[np.ndarray, np.ndarray]:
+    if geom.geom_type != "LineString" or geom.length < 1e-6:
+        q = geom.centroid
+        return np.array([q.x]), np.array([q.y])
+    at = np.arange(min(step, geom.length) / 2, geom.length, step)
+    xy = shapely.get_coordinates(shapely.line_interpolate_point(geom, at))
+    return xy[:, 0], xy[:, 1]
+
+
+def walled(geom, grid: Grid, ground: np.ndarray) -> float:
+    """How much of a road runs with a rock wall or a slope too steep to stand on close by on both hands, as in a gorge."""
+    if geom.geom_type != "LineString" or geom.length < 20:
+        return 0.0
+    at = np.arange(5, geom.length - 5, 10)
+    a, b = (shapely.get_coordinates(shapely.line_interpolate_point(geom, at + d)) for d in (-4, 4))
+    c, t = (a + b) / 2, b - a
+    t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
+    n, here = np.column_stack([-t[:, 1], t[:, 0]]), grid.contains(c[:, 0], c[:, 1], 45)
+    if not here.any():
+        return 0.0
+    c, n = c[here], n[here]
+    base, both = grid.sample(ground, c[:, 0], c[:, 1]), np.ones(len(c), bool)
+    for side in (-1, 1):
+        rise = np.array([(grid.sample(ground, *(c + n * side * d).T) - base) / d for d in (14, 20, 28, 40)])
+        both &= rise.max(0) > .8
+    return float(both.mean())
+
+
+OPEN_ONE_WAY = {"trunk": 9.5, "primary": 8, "secondary": 7}  # half of a road with a strip between its two ways
+
+
+# what lies between the tar and what grows, and how wide: in a land that mows its verges, next to nothing
+BESIDE = {"none": (GRASS, 0), "grass": (SOIL, .35), "soil": (SOIL, 1.3), "paved": (GRAVEL, .9)}
+
+
+def open_roads(w) -> None:
+    """How wide the roads through open country are where the map does not say: as whoever looked told us, or as that country builds
+    them, which is two lanes. A gorge's road is no street either, however much bare rock looks like roofs from space, and is
+    narrower still."""
+    from . import dossier, road_tables
+
+    look = road_tables.look(w.place.get("cc"), w.place.get("rc"))
+    usual = dict(look.width_open)
+    usual["trunk"] = usual["primary"] + .5
+    said = {}
+    for c in usual:
+        f = dossier.fact(w, f"road.{c}.width")
+        if f and f.how == "told" and isinstance(f.value, (int, float)):
+            said[c] = float(f.value)
+    houses = [f.geom for f in w.data["near"].get("building", [])]
+    tree, tight = shapely.STRtree(houses) if houses else None, 0
+    for r, scope in ((0, "near"), (1, "mid")):
+        for s in w.data[scope].get("segment", []):
+            p, c = s.props, s.props.get("class")
+            p.pop("open", None)
+            p["beside"] = BESIDE.get(look.shoulder_open, (GRASS, 0)) if look.shoulder_open != "gravel" else (GRAVEL, look.shoulder_width + .5)
+            if p.get("subtype") != "road" or c not in CARRIAGE or raised(s) and s.geom.length > 60:
+                continue
+            gorge = c not in ("motorway", "service") and walled(s.geom, w.grids[r], w.ground[r]) > .3
+            if gorge and not p.get("country"):  # a street between tall houses, where the ground was taken from their roofs?
+                x, z = _along(s.geom, 20)
+                gorge = tree is None or len(np.unique(tree.query(shapely.points(x, z), predicate="dwithin", distance=25)[0])) < .3 * len(x)
+            if gorge:
+                p["country"] = p["apart"] = True
+                tight += r == 0
+            if p.get("apart") and c in usual:
+                p["open"] = said.get(c) or (min(OPEN_ONE_WAY.get(c, 4.5), usual[c] + 2) if one_way(s) else min(usual[c], 6.4) if gorge else usual[c])
+    if tight:
+        w.note("road through a gorge", "inferred", "", f"{tight} pieces of road have rock on both hands: laid as two narrow lanes with no kerbs")
 
 
 def _surfaces(seg) -> list[tuple]:
@@ -133,7 +209,7 @@ def fit_roads(segments, buildings, cc: str | None) -> None:
         p.pop("fits", None)
         wide = width_of(s)
         told = any(r.get("value") for r in p.get("width_rules") or [])
-        if not told and cc in WIDE_LANDS and c in WIDE and not raised(s):
+        if not told and not p.get("open") and cc in WIDE_LANDS and c in WIDE and not raised(s):
             wide = min(WIDE[c], 9.5) if one_way(s) else WIDE[c]
         if tree is not None and not raised(s):
             at = shapely.points([s.geom.interpolate(d).coords[0][:2] for d in np.arange(min(6, s.geom.length / 2), s.geom.length, 9)])
@@ -207,7 +283,9 @@ def _roads(grid: Grid, k: np.ndarray, wc: np.ndarray | None, over: dict) -> np.n
             if w >= grid.cell * 0.8 or fine:
                 roads.append((rank, line.buffer(w / 2, cap_style="flat"), m + 1))
             if fine and wild and m == ASPHALT and c in CARRIAGE:
-                sides.append((line.buffer(w / 2 + 1.5, cap_style="flat"), 1))
+                what, far = s.props.get("beside", (GRAVEL, 1.5))
+                if far:
+                    sides.append((line.buffer(w / 2 + far, cap_style="flat"), what + 1))
             if fine and wild and m in (GRAVEL, SOIL) and c != "path" and w < 6:
                 middles.append((line.buffer(.42, cap_style="flat"), 1))
     roads.sort(key=lambda t: t[0])
@@ -223,7 +301,8 @@ def _roads(grid: Grid, k: np.ndarray, wc: np.ndarray | None, over: dict) -> np.n
         r = ndimage.map_coordinates(r, at, order=0, mode="nearest")
         near = noise(2.2)
         if sides:
-            k = np.where((rasterize(sides, grid) > 0) & (near > -.25) & ~np.isin(k, (PAVING, SAND, ROCK, SNOW)), GRAVEL, k)
+            by = rasterize(sides, grid)
+            k = np.where((by > 0) & (near > -.25) & ~np.isin(k, (PAVING, SAND, ROCK, SNOW)), by.astype(int) - 1, k)
         out = np.where(r > 0, r - 1, k)
         if middles:
             keep = np.isin(k, (GRASS, FIELD, SCRUB, FOREST, SOIL))
@@ -352,6 +431,25 @@ def opened(cell: float, wc: np.ndarray, seen: np.ndarray, top: np.ndarray | None
     return out
 
 
+def earthly(c: np.ndarray, classes: np.ndarray) -> np.ndarray:
+    """Teal and turquoise lie on no dry land and on no river's bed. Where a picture from the air shows them it saw water, foam or a
+    cliff's blue shade, and the ground there takes the hue of what lies round it."""
+    n = c.shape[0]
+    k = np.kron(classes, np.ones((n // classes.shape[0],) * 2, classes.dtype)) if classes.shape[0] < n else classes[:: classes.shape[0] // n, :: classes.shape[0] // n]
+    r, g, b = np.moveaxis(c.astype(np.float32), -1, 0)
+    odd = np.clip((b / np.maximum(r, 1e-3) - 1.25) / .5, 0, 1) * np.clip((g / np.maximum(r, 1e-3) - 1.15) / .35, 0, 1) * (k != SNOW)
+    if not (odd > .02).any():
+        return c
+    # that hue, from near by where there is any and from the whole of it where there is not
+    lum = c.astype(np.float32) @ np.float32([.2126, .7152, .0722])
+    ok = (odd < .02).astype(np.float32)
+    small = lambda a: cv2.resize(a, (n // 8, n // 8), interpolation=cv2.INTER_AREA)
+    num, den, all_ = cv2.GaussianBlur(small(c * ok[..., None]), (0, 0), 6), cv2.GaussianBlur(small(ok), (0, 0), 6)[..., None], c[ok > 0].mean(0) if ok.any() else np.float32([.12, .10, .07])
+    hue = cv2.resize(((num + .02 * all_) / (den + .02)).astype(np.float32), (n, n), interpolation=cv2.INTER_LINEAR)
+    hue /= np.maximum(hue @ np.float32([.2126, .7152, .0722]), 1e-4)[..., None]
+    return np.where(odd[..., None] > 0, c * (1 - odd[..., None]) + hue * lum[..., None] * odd[..., None], c).astype(c.dtype)
+
+
 def ashore(wc: np.ndarray, wet: np.ndarray) -> np.ndarray:
     """The land cover with its ten-metre squares of water taken off ground that stands dry: each is what the nearest land is."""
     if wet.shape != wc.shape:
@@ -461,6 +559,7 @@ def colour(grid: Grid, k: np.ndarray, sat: np.ndarray | None, detail: np.ndarray
                 if m.any():
                     f = base[m].mean(-1) / np.maximum(laid[m].mean(-1), 1e-3)
                     base[m] = laid[m] * (np.clip(f / max(float(np.median(f)), 1e-3), .4, 2) ** keep)[:, None]
+            base = _off_the_road(base, k, grid.cell)
     elif detail is not None:
         for c in np.unique(k):
             m = k == c
@@ -469,6 +568,19 @@ def colour(grid: Grid, k: np.ndarray, sat: np.ndarray | None, detail: np.ndarray
             # over a street the laser's brightness jumps from one flight to the next, and with every car and painted line
             base[m] *= (f ** (.12 if c == ASPHALT else .2 if c == PAVING else .75 if c in (COBBLE, GRAVEL) else .45))[:, None]
     return np.clip(base, 0.01, 0.92).astype(np.float32)
+
+
+def _off_the_road(rgb: np.ndarray, k: np.ndarray, cell: float) -> np.ndarray:
+    """The picture's road lies a step or two beside the map's, so that the verge would be grey: what grows there takes the colour
+    of what grows a little farther off."""
+    road, grows = k == ASPHALT, np.isin(k, (GRASS, FOREST, SCRUB, FIELD, SOIL))
+    if not road.any() or not grows.any():
+        return rgb
+    d = ndimage.distance_transform_edt(~road).astype(np.float32) * cell
+    away = (grows & (d > 3.5)).astype(np.float32)
+    n = ndimage.gaussian_filter(away, 3.5 / cell)
+    t = np.clip((4.6 - d) / 1.6, 0, 1) * grows * (n > .04)
+    return np.stack([rgb[..., b] + (ndimage.gaussian_filter(rgb[..., b] * away, 3.5 / cell) / np.maximum(n, 1e-3) - rgb[..., b]) * t for b in range(3)], -1)
 
 
 def relight(sat: np.ndarray, k: np.ndarray, ground: np.ndarray, cell: float) -> np.ndarray:

@@ -62,6 +62,7 @@ export const STYLES = [
   'sari', 'sarong', // longyi, lungi, sarong, kain with a shirt or blouse
   'wrapper', // West and Central African printed cloth: wrapped skirt and top, or a dress
   'boubou', 'shuka', 'poncho', 'pollera', 'deel', 'chuba', 'aodai', 'yukata', 'hanbok', 'monk', 'habit', 'cassock',
+  'vestment', // what a priest or a bishop says Mass in, white
 ] as const;
 export type Style = (typeof STYLES)[number];
 
@@ -119,4 +120,6 @@ export interface ThrongDoc {
   n: number; seated: number;
   /** what share of them has brought a flag, and which: v or h for bands upright or lying, and their colours */
   flags?: [number, string[]];
+  /** the place at the head of the steps before them, the middle of it, and how those are dressed who have chairs there: on the one side, and on the other */
+  stage?: { area: number[]; at: [number, number]; wear: Style[] };
 }

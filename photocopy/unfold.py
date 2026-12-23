@@ -862,6 +862,29 @@ def level(u: dict, image: np.ndarray, size: tuple[int, int]) -> np.ndarray:
     return (cv2.GaussianBlur(out, (0, 0), 2) * 255).astype(np.uint8)
 
 
+def lone(q: np.ndarray, alpha: np.ndarray, taken: np.ndarray | None = None) -> np.ndarray:
+    """Every small thing that stands by itself, a sign on its hooks, a lamp, at one distance: read pixel by pixel, its edge trails off toward what is behind."""
+    h, w = q.shape
+    on = cv2.resize((alpha > 40).astype(np.uint8), (w, h), interpolation=cv2.INTER_AREA) > 0
+    n, tag, stat, _ = cv2.connectedComponentsWithStats(on.astype(np.uint8), connectivity=8)
+    q = q.copy()
+    for i in range(1, n):
+        x, y, wide, tall, size = stat[i]
+        if max(wide, tall) > .06 * w or size < 6 or min(x, y) < 3 or x + wide > w - 3 or y + tall > h - 3:
+            continue
+        box = np.s_[y - 3:y + tall + 3, x - 3:x + wide + 3]
+        own = tag[box] == i
+        v = q[box][own]
+        v = v[v > 0]
+        if len(v) < 4:
+            continue
+        about = ndimage.binary_dilation(own, iterations=2) & (own | (tag[box] == 0))
+        if taken is not None:
+            about &= ~taken[box]
+        q[box][about] = np.median(v)
+    return q
+
+
 def _grown(q: np.ndarray, stands: np.ndarray, by: int = 3) -> tuple[np.ndarray, np.ndarray]:
     """What stands, carried on a little past its edge at the distance it has there, for the cut to fall in."""
     q, on = q.copy(), stands.copy()
@@ -899,7 +922,8 @@ def write(path, u: dict, world, image: np.ndarray | None = None, shown: dict | N
             sticks.save(path.with_name(more["sticks"]["file"]), got[1])
             round_ = got[2]
             known = known | round_
-            a = np.where(cv2.resize(round_.astype(np.uint8), (a.shape[1], a.shape[0]), interpolation=cv2.INTER_NEAREST) > 0, 0, a).astype(np.uint8)
+            a = sticks.without(a, round_)
+        q = lone(q, a, round_)
         Image.fromarray(np.dstack([a, broken, level(u, image, a.shape)])).save(path.with_name(name), quality=88, method=5)
         more["cut"] = name
     v = (np.round(q / max(top, 1e-6) * 32767).astype(np.uint16) << 1) | known.astype(np.uint16)
