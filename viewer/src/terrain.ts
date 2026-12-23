@@ -371,7 +371,8 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     }
     if (grain) {
       // bare rock, and whatever is too steep to be anything else, is the stone of the place, but for what was seen to be green
-      const is = (q: number) => step(abs(main.sub(q)), 0.5), wood = max(is(2), is(9));
+      // (and near by, where the builder could tell a bank of earth from rock, earth stays earth)
+      const is = (q: number) => step(abs(main.sub(q)), 0.5), wood = g.index === 0 ? max(is(2), is(9)).max(is(0)) : max(is(2), is(9));
       const at = texture(noiseTexture(), p.xz.div(9)).g.sub(0.5).mul(0.1), grown = smoothstep(1.02, 1.12, green(seen));
       const on = max(is(6), smoothstep(0.80, 0.68, n.y.add(at)).mul(oneMinus(wood)).mul(oneMinus(grown))).mul(oneMinus(laid)).toVar();
       If(on.greaterThan(0.02), () => {
