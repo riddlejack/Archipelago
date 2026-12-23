@@ -17,8 +17,9 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, bridges, cliffs, close, coast, drywall, embank, falls, flora, fronts, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, solid, stairs, strata, surface, trees, upright, views, water
+from . import __version__, above, bridges, cliffs, close, coast, dossier, drywall, embank, falls, flora, fronts, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, solid, stairs, strata, surface, touches, trees, upright, views, water
 from . import buildings as B
+from .almanac import nature
 from .raster import Grid, fill
 from .sources import aurora, canopy, dem, gbif, heights, imagery, lidar, overture, weather
 
@@ -43,6 +44,10 @@ class World:
     def note(self, part: str, how: str, source: str, detail: str = ""):
         """how: surveyed (measured there), mapped (someone drew it), inferred (worked out), invented (made up to fill in)."""
         self.receipt.append(dict(part=part, how=how, source=source, detail=detail))
+
+    def fact(self, name: str):
+        """What the place's sheet of facts says of something, an agent's corrections first: dossier.py lists the names. None if nothing."""
+        return dossier.fact(self, name)
 
     def height(self, x, z, what="ground"):
         """Ground (or top) at world points, from the finest ring that holds them."""
@@ -346,8 +351,9 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         w.credits["gbif"] = gbif.CREDIT
         log("recorded here: " + ", ".join(f"{len(g)} kinds of {q}" for q, g in w.data["records"].items()))
     except net.Unavailable as e:
-        w.data["records"] = {}
-        log(f"no species records ({e})")
+        w.data["records"], w.data["records_from"] = {g: nature.met(lat, lon, g, None if g == "plants" else when.month) for g in nature.GROUPS}, "iNaturalist"
+        w.credits["nature"] = nature.CREDIT
+        log("met round here: " + ", ".join(f"{len(g)} kinds of {q}" for q, g in w.data["records"].items()) + f", from the copy that ships with Photocopy ({e})")
     return w
 
 
@@ -987,6 +993,11 @@ def build(w: World, log=None) -> World:
     roads.settle(w, log)
     for r, scope in ((0, "near"), (1, "mid")):
         surface.country(w.grids[r], w.data["covers"][r], w.data[scope])
+    dossier.learn(w)
+    touches.correct(w)
+    above.look(w)
+    dossier.unsaid(w)
+    log(f"facts about the place: {len(w.data['dossier'])}")
     _houses_off(w)
     _unshade(w)
     _covers(w)
@@ -1025,8 +1036,11 @@ def build(w: World, log=None) -> World:
     plants.grow(w)
     life.grow(w)
     _tops(w)
+    if touches.houses(w):
+        restand(w)
     w.data["views"] = views.find(w)
     if w.data["views"]:
         log("best views: " + "; ".join(v["name"] for v in w.data["views"]))
     _part(w)
+    touches.green(w)
     return w

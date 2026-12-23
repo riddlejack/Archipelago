@@ -36,14 +36,15 @@ def likely(colour, bedded: float) -> str:
 
 def choose(w) -> tuple[str, str, str, str]:
     """The kind, and for the receipt how it is known, where from, and more of it."""
-    told = w.fact("rock") if hasattr(w, "fact") else None
-    kind = told.get("kind") if isinstance(told, dict) else told
-    if kind in KINDS:
-        return kind, "measured" if isinstance(told, dict) and told.get("sure", 0) > .8 else "inferred", (isinstance(told, dict) and told.get("source")) or "geological map", ""
+    told = w.fact("rock")
+    if told and told.value in KINDS and (told.how == "told" or told.sure > .7):
+        return told.value, "surveyed" if told.how == "told" else "mapped", told.source, told.detail
     faces = w.data["cliffs"]
     many = np.concatenate([t[2][:: max(1, len(t[2]) // 500)] for t in faces])
     kind = likely(np.median(many, 0), w.data["rock"].bedded)
-    return kind, "inferred", "colour from above, and how the slope is stepped", "a guess: no geological map was asked"
+    if told and told.value in KINDS and told.shares.get(kind, 0) < .12:  # the world's map of rocks is coarse, but knows what is not there
+        return told.value, "inferred", "the world's map of rock kinds", "a guess: " + ", ".join(f"{k} {v:.0%}" for k, v in list(told.shares.items())[:3])
+    return kind, "inferred", "colour from above, and how the slope is stepped" + (", among the rocks the world's map has here" if told else ""), "a guess: no finer geological map was asked"
 
 
 def lend(w, doc: dict, out) -> int:
