@@ -683,7 +683,7 @@ export class App {
   private reflect(way: unknown, open: boolean): void {
     const p = this.sky.street, c = this.camera.position, still = this.posing || open || this.q.has('still') || !this.open;
     if (!p || way === undefined || this.q.get('probe') === 'off') return;
-    const high = this.doc.buildings ? c.y - this.terrain.height(c.x, c.z) : null, n = p.due(c, high, still, !!this.water.mirrors);
+    const high = this.doc.buildings ? c.y - this.terrain.height(c.x, c.z) : null, n = p.due(c, high, still, !!this.water.mirrors, this.sky.exposure);
     if (!n) return;
     const also = this.camera.userData.also, whole = still || n > 1;
     const look = whole ? (v: THREE.PerspectiveCamera): void => { this.terrain.update(v); this.trees.update(v); this.plants.update(v); this.rocks.update(v); } : null;

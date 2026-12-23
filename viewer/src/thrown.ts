@@ -5,7 +5,7 @@
 // of shade up to its top, is written into the cells before it: which way it lies and how wide it stands there, between which
 // heights it is lit, how far off it is and what colour. A shader then needs two looks at the plan and the height it is at.
 // Pavement in the sun does the same for the shaded fronts along it, from below: a third look tells how much of it lies before them.
-import { floorKey, openMap, thrownKey, thrownMap } from './lamplight';
+import { floorKey, hollowed, openMap, thrownKey, thrownMap } from './lamplight';
 import type { Buildings } from './facade';
 import type { Ring } from './load';
 import type { Sky } from './sky';
@@ -49,6 +49,7 @@ export class Thrown {
 
   /** `now`: all at once and here, for a picture; otherwise in a worker, begun again when the sun has moved. */
   update(now = false): void {
+    hollowed.value = this.sky.hollowed;
     if (!this.W.length) return;
     const d = this.sky.sunDir.value, moved = Math.acos(Math.min(1, d.x * this.at[0] + d.y * this.at[1] + d.z * this.at[2])), { tops, feet, cell, x0, z0, ring, W } = this;
     if (this.seen !== 'done' && (now || !this.seen)) {

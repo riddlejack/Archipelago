@@ -23,7 +23,23 @@ export const indoors = uniform(0).setGroup(renderGroup) as N;
 export const thrownKey = uniform(new THREE.Vector3()).setGroup(renderGroup) as N;
 /** and what a sunlit pavement sends up */
 export const floorKey = uniform(new THREE.Vector3()).setGroup(renderGroup) as N;
+/** 1 while the finish darkens what lies between houses, 0 where it doesn't */
+export const hollowed = uniform(0).setGroup(renderGroup) as N;
 const lampAt = (x: N, z: N): N => vec2(x.sub(frame.x).mul(frame.z).clamp(0, 1 - 0.5 / SIZE).mul(SIZE / WIDE), z.sub(frame.y).mul(frame.z));
+
+/**
+ * How much of the sky before it a surface at p that looks along n still sees between the houses, 1 all of it. High on a front
+ * nearly everything, at its foot in a narrow street a sliver: so shade deepens on the way down.
+ */
+export const openSky = (at0: N, n0: N, above0: N): N => (Fn as N)(() => {
+  const p = vec3(at0).toVar(), n = vec3(n0).toVar(), above = max(float(above0), 0).toVar();
+  const uv = vec2(p.x.add(n.x.mul(1.2)).sub(frame.x), p.z.add(n.z.mul(1.2)).sub(frame.y)).mul(frame.z).toVar(), held = uv.clamp(0.5 / PLAN, 1 - 0.5 / PLAN).toVar(), inside = step(length(uv.sub(held)), 1e-6);
+  const at = (row: number): N => map.sample(vec2(held.x.mul(PLAN).add(SIZE + PLAN).div(WIDE), held.y.mul(PLAN).add(row * PLAN).div(SIZE))).level(0);
+  // to the east, south, west and north: the height of what stands highest against the sky there, and how far off it is
+  const high = at(0).mul(64).sub(above).max(0).toVar(), far = at(1).mul(40).max(1).toVar(), hid = high.div(sqrt(high.mul(high).add(far.mul(far)))).toVar();
+  const flat = vec4(max(n.x, 0), max(n.z, 0), max(n.x.negate(), 0), max(n.z.negate(), 0)).add(max(n.y, 0).mul(0.5)).toVar(), w = flat.mul(flat).toVar();
+  return mix(float(1), oneMinus(dot(hid, w).div(dot(w, vec4(1)).max(1e-3))), inside);
+})();
 
 /**
  * What sunlit walls and pavements round about throw on a surface at p that looks along n, `above` metres over the ground, as the sun stands
@@ -41,8 +57,12 @@ export const thrownLight = (at0: N, n0: N, above0: N): N => (Fn as N)(() => {
   const flat = vec4(max(n.x, 0), max(n.z, 0), max(n.x.negate(), 0), max(n.z.negate(), 0)).add(max(n.y.negate(), 0).mul(0.5)).toVar(), w = flat.mul(flat).toVar();
   const under = dot(map.sample(vec2(held.x.mul(PLAN).add(SIZE + PLAN * 2).div(WIDE), held.y.mul(PLAN).div(SIZE))).level(0), w).div(dot(w, vec4(1)).max(1e-3));
   const up = floorKey.mul(under).mul(oneMinus(n.y).clamp(0, 2)).mul(oneMinus(above.div(length(vec2(above, 12)))));
+  // one wall's paint does not stain the next: part of what it throws has been to the pavement and other walls first
+  const paint = b.rgb.mul(b.rgb).toVar(), thrown = mix(paint, vec3(dot(paint, vec3(0.2126, 0.7152, 0.0722))), 0.35);
+  // the finish takes its share off all that lies between houses, for the sky they hide (hollow.ts). This light comes from those very houses, so it is given that much more beforehand
+  const kept = mix(float(1), openSky(p, n, above).mul(0.65).add(0.35), hollowed);
   // half of it, as a wall sees it, and a third more for what goes to and fro between the two
-  return b.rgb.mul(b.rgb).mul(thrownKey).mul(upright.add(level)).mul(smoothstep(0.012, 0.03, much)).add(up).mul(inside).mul((0.5 * 1.33) / Math.PI);
+  return thrown.mul(thrownKey).mul(upright.add(level)).mul(smoothstep(0.012, 0.03, much)).add(up).mul(inside).mul((0.5 * 1.33) / Math.PI).div(kept);
 })();
 
 /** Light from lamps falling at p, which is `above` metres over the ground. Multiply by the colour of what it falls on. */
@@ -90,20 +110,6 @@ export const mirrored = (at0: N, ray0: N, n0: N, above0: N): N => (Fn as N)(() =
   const speed = dot(ray.xz, to).toVar(), y = above.add(ray.y.mul(far.div(speed.max(0.05)))).toVar(), soft = far.mul(0.02).add(0.15);
   const hit = smoothstep(a.z.mul(64).sub(soft), a.z.mul(64).add(soft), y).mul(oneMinus(smoothstep(a.w.mul(64).sub(soft), a.w.mul(64).add(soft), y))).mul(smoothstep(0.08, 0.25, speed)).mul(smoothstep(0.02, 0.05, much)).mul(inside);
   return vec4(b.rgb.mul(b.rgb).mul(thrownKey).mul(0.75 / Math.PI), hit);
-})();
-
-/**
- * How much of the sky before it a surface at p that looks along n still sees between the houses, 1 all of it. High on a front
- * nearly everything, at its foot in a narrow street a sliver: so shade deepens on the way down.
- */
-export const openSky = (at0: N, n0: N, above0: N): N => (Fn as N)(() => {
-  const p = vec3(at0).toVar(), n = vec3(n0).toVar(), above = max(float(above0), 0).toVar();
-  const uv = vec2(p.x.add(n.x.mul(1.2)).sub(frame.x), p.z.add(n.z.mul(1.2)).sub(frame.y)).mul(frame.z).toVar(), held = uv.clamp(0.5 / PLAN, 1 - 0.5 / PLAN).toVar(), inside = step(length(uv.sub(held)), 1e-6);
-  const at = (row: number): N => map.sample(vec2(held.x.mul(PLAN).add(SIZE + PLAN).div(WIDE), held.y.mul(PLAN).add(row * PLAN).div(SIZE))).level(0);
-  // to the east, south, west and north: the height of what stands highest against the sky there, and how far off it is
-  const high = at(0).mul(64).sub(above).max(0).toVar(), far = at(1).mul(40).max(1).toVar(), hid = high.div(sqrt(high.mul(high).add(far.mul(far)))).toVar();
-  const flat = vec4(max(n.x, 0), max(n.z, 0), max(n.x.negate(), 0), max(n.z.negate(), 0)).add(max(n.y, 0).mul(0.5)).toVar(), w = flat.mul(flat).toVar();
-  return mix(float(1), oneMinus(dot(hid, w).div(dot(w, vec4(1)).max(1e-3))), inside);
 })();
 
 /**
