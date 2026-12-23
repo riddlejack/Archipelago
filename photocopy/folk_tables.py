@@ -371,13 +371,13 @@ CLOCKS = {
     "north": (6.8, 8, 12, 0, 16.3, 17.8, .25, 22.5), "mid": (7, 8.6, 12.4, 0, 17.3, 18.8, .40, 23), "france": (7.3, 8.8, 12.6, .10, 18, 20, .50, 23.5), "east": (6.6, 8, 12.6, 0, 16.6, 18.6, .35, 22.6), "russia": (7.4, 9, 13, 0, 18.2, 19.6, .45, 23.5),
     "italy": (7.2, 8.6, 13.1, .40, 18.6, 20.4, .85, 24), "greece": (7.2, 8.6, 14, .50, 19, 21.6, .90, 25), "spain": (7.8, 9, 14.3, .50, 19.6, 21.6, 1, 25.2), "turk": (7.6, 9, 12.8, .05, 18.4, 19.5, .80, 24.3),
     "arab": (6.8, 8.3, 13.6, .50, 17, 20.6, 1, 24.6), "gulf": (6.2, 7.6, 13, .60, 17, 21, 1, 25.2), "iran": (6.8, 8, 13, .45, 17.6, 21, .95, 24.2), "kabul": (5.3, 8, 12.6, .15, 16.6, 19, .25, 21.2),
-    "india": (6, 10, 13.3, .20, 18, 20.8, .90, 22.8), "steppe": (7, 9, 13, .05, 18, 19.6, .45, 22.8), "china": (6.1, 8.5, 12, .25, 17.8, 18.3, .75, 22.8), "japan": (7, 9, 12.3, 0, 18.4, 19.3, .60, 24.3), "korea": (7.2, 9, 12.3, 0, 18.5, 19.3, .85, 25.2),
+    "india": (6, 10, 13.3, .20, 18, 20.8, .90, 22.8), "nepal": (5, 9.3, 12.4, .05, 17.4, 19.4, .60, 21.6), "steppe": (7, 9, 13, .05, 18, 19.6, .45, 22.8), "china": (6.1, 8.5, 12, .25, 17.8, 18.3, .75, 22.8), "japan": (7, 9, 12.3, 0, 18.4, 19.3, .60, 24.3), "korea": (7.2, 9, 12.3, 0, 18.5, 19.3, .85, 25.2),
     "tropics": (5.3, 8, 12, .35, 17, 18.8, .85, 22.5), "viet": (5, 7.5, 11.5, .50, 17, 18.6, .90, 22.6), "africa": (5.4, 8, 13, .10, 17, 19.4, .45, 21.3), "guinea": (5.6, 8, 13, .15, 17.5, 20, .75, 23),
     "mexico": (6.4, 9, 14.6, .05, 18.6, 20.8, .75, 23.4), "andes": (5.8, 8.5, 12.8, .15, 18.2, 19.4, .50, 22.4), "carib": (5.8, 8, 12.5, .10, 16.6, 19, .65, 23), "brazil": (6.2, 8.2, 12.3, 0, 17.8, 20, .70, 24), "plata": (7.4, 9, 13, .10, 18.6, 21.6, .85, 25.5),
 }
 CLOCK = {k: c for c, ks in {
     "north": "SE NO DK FI IS FO GL NL AX SJ", "france": "FR BE LU MC CH NC PF RE GP MQ GF BL PM YT", "east": "PL CZ SK HU BY EE LV LT RO BG MD RS SI", "russia": "RU UA GE AM", "italy": "IT SM VA MT HR AL ME MK BA XK PT", "greece": "GR CY", "spain": "ES AD GI", "turk": "TR AZ",
-    "arab": "EG JO SY LB PS IQ LY DZ TN MA MR EH SD YE", "gulf": "SA AE QA KW BH OM", "iran": "IR", "kabul": "AF", "india": "IN PK BD NP LK BT MV", "steppe": "KZ KG UZ TJ TM MN", "china": "CN HK MO TW KP", "japan": "JP", "korea": "KR",
+    "arab": "EG JO SY LB PS IQ LY DZ TN MA MR EH SD YE", "gulf": "SA AE QA KW BH OM", "iran": "IR", "kabul": "AF", "india": "IN PK BD LK MV", "nepal": "NP BT", "steppe": "KZ KG UZ TJ TM MN", "china": "CN HK MO TW KP", "japan": "JP", "korea": "KR",
     "tropics": "TH LA MM KH MY SG BN ID TL PH PG SB VU FJ KI MH FM NR PW GU MP WS TO TV AS CK NU TK WF CX CC", "viet": "VN", "guinea": "SN GM GW GN SL LR CI GH TG BJ NG CM GQ GA CG CD ML BF NE TD CV ST AO",
     "africa": "KE TZ UG RW BI ET ER SO DJ SS CF ZM MW MZ ZW BW NA LS SZ MG KM SC MU ZA", "mexico": "MX GT HN SV NI", "andes": "PE BO EC CO", "carib": "CU DO HT JM PR BB BS AG DM GD KN LC VC TT GY SR BZ CR PA VE AW CW BQ KY VG VI TC MS AI SX MF BM",
     "brazil": "BR", "plata": "AR UY PY CL"}.items() for k in ks.split()}

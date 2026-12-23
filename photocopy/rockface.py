@@ -307,6 +307,8 @@ def agree(seen: list[tuple[np.ndarray, np.ndarray]], turns: int = 10, most: int 
     apart = np.where(w > .05, apart, 0).sum(0) / np.maximum((w > .05).sum(0), 1)
     # fine detail from the photos that saw it best and agree, not from the average, which blurs
     fit = (w / np.maximum(w.max(0), 1e-6)) ** 6 * w * np.exp(-(np.abs(A - m[None]).mean(-1) / .3) ** 2)
+    # and each photo fades out toward the edge of what it saw, or its outline would stand on the rock like a stamp
+    fit = fit * np.stack([_inward(q > .05, 10) for q in w])
     top = np.exp(np.where(fit.sum(0)[..., None] > 1e-6, (A * fit[..., None]).sum(0) / np.maximum(fit.sum(0), 1e-6)[..., None], m))
     return np.nan_to_num(top), (w > .05).sum(0), apart, list(zip(g[:, 0], k[:, 0]))
 
@@ -396,6 +398,114 @@ def steady(f: Face, seen: list[tuple[np.ndarray, np.ndarray]], looks: list, broa
     return out, drop.sum((1, 2)) / np.maximum(have.sum((1, 2)), 1)
 
 
+def hone(f: Face, shots: list[Shot], pics: list[np.ndarray], keep: list[np.ndarray] | None = None, fine: float = 4.0, start: float = 20.0, turns: int = 7,
+         most: float = 30.0, pairs: int = 10, log=None) -> Face:
+    """Sharpen a rough shape until the photos agree on it. Where the rock stands further out than the face says, two photos taken
+    from different spots each show it slid along the face, one more than the other; that slide, read between them everywhere at
+    once, is the missing depth. Against a laser scan of El Capitan three holiday photos from a kilometre away found the bays and
+    pillars that a survey from the air knows nothing of.
+
+    `keep` says, for each photo, which cells show rock (see `leafy`). Detail runs from `start` down to `fine` photo pixels. A
+    camera that points a little wrong slides everything alike; that much is taken off first, so the broad shape stays the survey's."""
+    import cv2
+    from concurrent.futures import ThreadPoolExecutor
+    first, known = f.stand.copy(), np.isfinite(f.stand)
+    H, W = f.shape
+    t = np.stack([-f.out[:, 1], f.out[:, 0]], 1)
+    if np.median((np.gradient(f.path, axis=0) * t).sum(1)) < 0:
+        t = -t
+    v, u = np.mgrid[:H, :W].astype(np.float32)
+    a, b = (u / W - .5).ravel(), (v / H - .5).ravel()
+    plane = np.stack([np.ones(H * W, np.float32), a, b, a * a, b * b, a * b], 1)
+    grain = [float(np.median(np.linalg.norm(f.path - s.eye[[0, 2]], axis=1)) / s.f) for s in shots]
+    unit = max(float(np.median(grain)), f.cell)
+
+    def G(q, s):
+        return cv2.GaussianBlur(q.astype(np.float32), (0, 0), max(s / f.cell, .3))
+
+    def view(i):
+        c, w = look(f, shots[i], pics[i], slack=2.5 + unit * start)
+        m = (w > .02) & (True if keep is None else keep[i])
+        v_ = shots[i].eye - f.points()
+        o = v_[..., 0] * f.out[None, :, 0] + v_[..., 2] * f.out[None, :, 1]
+        o = np.maximum(o, .15 * np.linalg.norm(v_, axis=-1))
+        lum, mf = np.log(np.clip(c.mean(-1), 2e-3, 1)), m.astype(np.float32)
+        d = np.where(m, lum - G(np.where(m, lum, 0), 6 * unit) / np.maximum(G(mf, 6 * unit), 1e-3), 0)
+        d = d / (np.sqrt(G(d * d, 12 * unit) / np.maximum(G(mf, 12 * unit), 1e-3)) + .03)
+        return np.clip(128 + 45 * d, 0, 255).astype(np.uint8), m, (v_[..., 0] * t[None, :, 0] + v_[..., 2] * t[None, :, 1]) / o, v_[..., 1] / o
+
+    def slide(two):
+        (A, ma, ua, va), (B, mb, ub, vb) = two
+        both = cv2.erode((ma & mb).astype(np.uint8), np.ones((3, 3), np.uint8), iterations=max(1, int(5 * unit / f.cell)))
+        if both.sum() < 2000:
+            return None
+        flow = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
+        flow.setFinestScale(1)
+        A, B = np.where(both > 0, A, 128).astype(np.uint8), np.where(both > 0, B, 128).astype(np.uint8)
+        d, e = flow.calc(A, B, None), flow.calc(B, A, None)
+        back = cv2.remap(e, u + d[..., 0], v + d[..., 1], cv2.INTER_LINEAR)
+        ok = (both > 0) & (np.linalg.norm(d + back, axis=-1) * f.cell < .8 * unit)
+        i = np.flatnonzero(ok.ravel())[::37]
+        if len(i) < 50:
+            return None
+        r = []
+        for k in (0, 1):  # what is alike over the whole face is the camera's
+            q, w = d[..., k].ravel() * f.cell, np.ones(len(i))
+            for _ in range(6):
+                fit = np.linalg.lstsq(plane[i] * w[:, None], q[i] * w, rcond=None)[0]
+                w = 1 / (1 + ((q[i] - plane[i] @ fit) / (.6 * unit)) ** 2)
+            r.append((q - plane @ fit).reshape(H, W))
+        left = np.hypot(*r)
+        du, dv = np.clip(ub - ua, -1.5, 1.5), np.clip(vb - va, -1.5, 1.5)
+        slant = np.maximum(np.abs(ua), np.abs(ub))
+        w = (ok & (left < 10 * unit)) * np.clip(cv2.distanceTransform(both, cv2.DIST_L2, 3) * f.cell / (10 * unit), 0, 1) * np.clip(1.6 - slant, .05, 1)
+        return -(r[0] * du + r[1] * dv) * w, (du * du + dv * dv) * w, float(np.median(left[ok]))
+    use = None
+    with ThreadPoolExecutor(4) as ex:
+        for turn, s in enumerate(np.geomspace(start, fine, turns) * unit):
+            f.data["normals"] = f.normals(2.5 * unit)
+            seen = list(ex.map(view, range(len(shots))))
+            if use is None:  # the pairs that share the most rock and look at it from the most different sides
+                say = {}
+                for i in range(len(shots)):
+                    for j in range(i):
+                        m = (seen[i][1] & seen[j][1])[::6, ::6]
+                        d = [np.minimum(np.abs(seen[i][k][::6, ::6] - seen[j][k][::6, ::6]), .6) for k in (2, 3)]
+                        say[j, i] = float((np.hypot(*d) * m).sum()) / max(grain[i], grain[j])
+                use = [k for k in sorted(say, key=say.get, reverse=True)[:pairs] if say[k] > 0]
+            got = [g for g in ex.map(slide, [(seen[i], seen[j]) for i, j in use]) if g]
+            if not got:
+                break
+            n, w = G(sum(g[0] for g in got), s), G(sum(g[1] for g in got), s)
+            step = np.where(known, n / (w + .006 * max(1, len(got) / 3)), 0) * (.8 if turn else 1)
+            f.stand = np.where(known, first + np.clip(f.stand + step - first, -most, most), np.nan).astype(np.float32)
+            f.data["honed"] = w
+            if log:
+                log(f"photos {np.median([g[2] for g in got]):.2f} m apart on the rock, moved it {np.median(np.abs(step[w > .02])) if (w > .02).any() else 0:.2f} m")
+    return f
+
+
+def leafy(f: Face, colour: np.ndarray, sure: np.ndarray, tall: float = .45, least: float = 1500.0) -> np.ndarray:
+    """Trees that stand before a wall in one photo: green or nearly black, big, and rooted in its lower part (`tall`, a share of
+    its height). What is under them is hidden as well."""
+    import cv2
+    m = sure > .02
+    q = cv2.GaussianBlur(colour, (0, 0), 1.2)
+    lum = q.mean(-1)
+    up = m & (np.arange(f.rows)[:, None] > tall * f.rows)
+    if not up.any():
+        return np.zeros(m.shape, bool)
+    usual = np.median(lum[up])
+    k = m & (((q[..., 1] > np.maximum(q[..., 0], q[..., 2])) & (q[..., 2] < .9 * q[..., 1]) & (lum < usual)) | (lum < .13 * usual))
+    k = cv2.morphologyEx(k.astype(np.uint8), cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+    n, name, st, _ = cv2.connectedComponentsWithStats(cv2.dilate(k, np.ones((9, 9), np.uint8)))
+    big = np.zeros(n, bool)
+    big[1:] = (st[1:, 4] * f.cell ** 2 > least) & (st[1:, 1] < tall * f.rows)
+    k = big[name]
+    top = np.where(k.any(0), f.rows - 1 - np.argmax(k[::-1], 0), -1)
+    return k | (np.arange(f.rows)[:, None] <= top[None])
+
+
 def calm(f: Face, along: float = 1.6, up: float = .06, step: float = .25, guide: float | None = None) -> Face:
     """Take the lumps off a shape matched from photos. A stereo match is noisy in patches as wide as its window, while ledges
     run level for metres: so depths are averaged far along the wall and hardly at all up it, and only with depths on the same
@@ -461,6 +571,8 @@ def from_light(colour: np.ndarray, sure: np.ndarray, cell: float, fine: float = 
     s = fine / 2.355 / cell
     d, r = (np.where(ok, a - broad(a, s), 0) for a in (lg.mean(-1), lg[..., 0] - lg[..., 2]))
     d = np.clip(d - (d[ok] * r[ok]).sum() / max((r[ok] ** 2).sum(), 1e-6) * r, -.8, .5)
+    near = cv2.GaussianBlur(m, (0, 0), 2)  # an unseen spot is given its neighbours' tone, not a step
+    d = np.where(ok, d, cv2.GaussianBlur(d.astype(np.float32), (0, 0), 2) / np.maximum(near, .05))
     D = np.pad(d, 32, mode="reflect")
     F = np.fft.rfft2(D)
     wy, wx = 2 * np.pi * np.fft.fftfreq(D.shape[0], cell)[:, None], 2 * np.pi * np.fft.rfftfreq(D.shape[1], cell)[None]
@@ -468,8 +580,16 @@ def from_light(colour: np.ndarray, sure: np.ndarray, cell: float, fine: float = 
     G = 1j * slope * wy + hollow * w
     back = np.conj(G) / (np.abs(G) ** 2 + (doubt * np.maximum(w, 1)) ** 2)
     h, shade = (np.fft.irfft2(F * q, D.shape)[32:-32, 32:-32].astype(np.float32) for q in (back, back * G))
-    h = np.where(ok, h - broad(h, s), 0)
+    h = np.where(ok, h - broad(h, s), 0) * _inward(ok, max(3, .25 / cell))
     return (limit * np.tanh(h / limit)).astype(np.float32), np.where(ok, shade, 0).astype(np.float32)
+
+
+def _inward(m: np.ndarray, cells: float) -> np.ndarray:
+    """From nearly nothing at the edge of a mask up to one, `cells` further in. Pinholes do not count as an edge."""
+    import cv2
+    m = cv2.morphologyEx(m.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+    d = np.clip(cv2.distanceTransform(m, cv2.DIST_L2, 3) / cells, 0, 1)
+    return np.maximum(d * d * (3 - 2 * d), 1e-3).astype(np.float32)
 
 
 def _middle(a: np.ndarray, w: np.ndarray) -> np.ndarray:
@@ -491,6 +611,16 @@ def by_height(f: Face, colour: np.ndarray, sure: np.ndarray, step: float = .5) -
         if k.sum() > 40:
             out[i] = np.median(colour[i * r:i * r + r][k], 0)
     return out
+
+
+def firm(sure: np.ndarray, cell: float, least: float = .22, size: float = .15) -> np.ndarray:
+    """`sure` without its ragged rims. Round every spot that a branch or a railing hid from most photos, one or two stragglers
+    still show it, each in its own tint; that rim is as good as unseen, and is better closed from the rock beside it."""
+    import cv2
+    k = max(size / cell, .5)
+    good = cv2.GaussianBlur((sure > least).astype(np.float32), (0, 0), k) > .6
+    good = cv2.morphologyEx(good.astype(np.uint8), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * int(k) + 1,) * 2)) > 0
+    return np.where(good, np.maximum(sure, least), 0).astype(np.float32)
 
 
 def bluer(colour: np.ndarray, sure: np.ndarray, by: float = .7) -> np.ndarray:

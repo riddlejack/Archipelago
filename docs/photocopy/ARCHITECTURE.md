@@ -16,6 +16,11 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `geo.py`, `raster.py` | the world's frame, the sun and moon; square rasters |
 | `sources/` | one module per open data source, each with its credit line; `net.Unavailable` means "fall back" |
 | `build.py` | `gather` downloads, `build` makes ground, water, classes, buildings and trees; every part leaves a `note` for the receipt |
+| `dossier.py` | the sheet of facts, written before anything is built: walls, roofs, floors, colours, roads by kind, rock, climate, people, plants and animals, each with how it is known, how sure it is and the runners-up. Builders ask `w.fact("house.wall")` and fall back on their own tables when it is None. `unsaid` gives streets nobody described the surface usual there. `photocopy dossier --at LAT,LON` prints it for any spot in some ten seconds |
+| `almanac/` | what the facts are read from where the map is silent: every described building (47 million) and road (96 million) in Overture Maps, the world's map of rock kinds, and 285 million sightings on iNaturalist, counted by quarter degree. `likely` weighs what is told on the spot, then the quarter degree, 40 km, 120 km, the land and the world. Baked and checked by `viewer/tools/almanac/`: `check.py` hides each quarter degree and guesses it. Numbers below |
+| `above.py` | the colour of the roofs from the satellite: roof, street and garden told apart in each half kilometre by how much of each pixel the map says they fill. Every building gets `props["roof_seen"]` |
+| `touches.py` | corrections by whoever looked, plain files in `WORLD/touches/` laid over every build: a fact, a road, a house (`houses.py`), a tree |
+| `review.py` | where a look pays most: the share of the picture each fact decides from where people stand, times how unsure it is, with openly licensed photos from round there to compare |
 | `surface.py`, `trees.py` | the ground's materials, terrace walls, and the shadows cliffs threw on the satellite picture taken out of its colour; trees from the canopy |
 | `kerbside.py` | street trees: the map's own, by their botanical names, heights and girths, and what each country plants (`STREETS`) |
 | `buildings.py` | every building's mesh and the two tables the shader reads: a row of 16 numbers a wall, a record of 52 a building (the last twelve: the frame of a tall one, its loggias, how it has weathered, what covers its roof). `roofs.py` cuts laser points into clean planes, `facades.py` holds the families of facade and which streets of the world wear them |
@@ -27,7 +32,9 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `quays.py` | the wall a crowded town meets the sea with, the level ground behind it and the deep water in front |
 | `embank.py` | walls that hold a town's ground up: a river's quays, a street above a street. Found as steps in the survey, or along the water of a dense town, with the ground carried level up to them |
 | `bridges.py` | every bridge on the map: which pieces are one, its deck as the laser saw it or as its ends and what it clears demand, its kind; well-known ones by name (`FAMOUS`) |
-| `spans.py` | builds a bridge of any of fifteen kinds (`MAKE`), from a boardwalk to a suspension bridge, with its road, pavements and railings |
+| `spans.py` | the deck of a bridge, and what carries one of any of fifteen kinds (`MAKE`), from a boardwalk to a cable-stayed bridge |
+| `greats.py` | long suspension bridges part by part (towers of six styles, trusses, cables, stays, piers) and Tower Bridge; `layout` says what runs where on a deck that is known |
+| `kit.py` | what bridges are put together from: solid parts, each corner knowing its material, and members (bars, laced girders, ropes, railings) kept as two ends and a size |
 | `corners.py` | where a photo among houses was taken: the photo set upright by its plumb lines, then house corners, roof lines, the run of the walls and far-and-near held against the map from every spot round the given one. `solve.py` asks it when no far skyline settles things |
 | `seaside.py` | where a photo over the sea was taken: the level horizon gives the tilt, and the outline of the land against the water, held against the survey from every spot round the given one, gives the rest. `solve.py` asks it first wherever such an outline shows |
 | `solid.py` | the built houses as a camera sees them: how far off the nearest triangle under each pixel is. `unfold.py` sets the depth network's reading right by it, and lays the photo on the walls themselves |
@@ -44,7 +51,7 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `verge.py` | what grows on a photographed wall: bushes along the brink, in its hollows and at its foot, found by their green against the wall's own colour at that height, as tall as the photo has them |
 | `crag.py`, `cracks.py`, `stereo.py`, `together.py` | `photocopy cliff PLACE --photos FOLDER`: photos of one cliff by many people, matched crack by crack, give every camera and then the rock itself; the survey says where it stands |
 | `scan.py` | `photocopy cliff PLACE --scan FILE.las`: a laser scan laid on the survey, also when the file does not say where the scanner stood, and the sun of that hour worked out and taken off its colours |
-| `rockface.py` | a cliff laid flat, which both of these fill: how far the rock stands out in every cell, and its colour as all photos agree on it. Also what keeps it from looking like clay: a stack's line that follows its rock (`settle`), noise averaged where points disagree and ledges kept (`calm`), detail only from photos that agree (`steady`), and the smallest relief read from its light (`from_light`). `grain_m` in the file says how fine each cell really is; finer than that is for the library |
+| `rockface.py` | a cliff laid flat, which both of these fill: how far the rock stands out in every cell, and its colour as all photos agree on it. Also what keeps it from looking like clay: a stack's line that follows its rock (`settle`), photos compared to bring out what the survey missed (`hone`), noise averaged where points disagree and ledges kept (`calm`), detail only from photos that agree (`steady`), and the smallest relief read from its light (`from_light`). `grain_m` in the file says how fine each cell really is; finer than that is for the library |
 | `upright.py` | where a wall really stands. A survey from the air draws a slope from brink to foot; walls measured from the side say how far off it is at each height, for themselves and for their neighbours (`shift`). Stacks seen from the side replace the survey's cones (`rounds`) |
 | `drywall.py` | terrace walls stood up from a fine survey's own steps, in dry stone |
 | `column.py` | layered land's pile of beds, read off the survey: every slope laid back to the height it formed at (dip and warp are solved for), how hard each 2 m of the pile stands and its colour as cliff and as slope, the satellite's blur undone; then painted back on, sharp, on every wall |
@@ -63,6 +70,7 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `calm.py` | how still a lake lay, by holding the photo against its own mirror image in the water |
 | `folk.py` | who would be about: `describe` writes the object in `viewer/src/folk.ts`. People and dress by country and region, clocks from the sun, the weekday, the prayers and the feasts, how busy it is. `folk_tables.py` is what it looks up; a rate in it is what is worn or done now |
 | `folk_spots.py` | where they do what they do, off the map and out of the built ground: every point is on open ground that a street or path leads to. `folk_show.py` prints a place's people and draws them on a plan: `python -m photocopy folk --at LAT,LON --when … --map plan.png` |
+| `sources/weather.py`, `sources/air.py` | the hour's weather, with how high its cloud began and how high the warm air was stirred (ERA5, Open-Meteo); and its haze: how much hung near the ground and in all, of what colour, how much of it dust (NOAA's GEFS-Aerosols, kept since autumn 2020; for older days what is usual). `weather.fair` picks a real fair day for a place with no photo and no hour |
 | `sources/climate.py` | what a month is like anywhere, from weather stations boiled down to `climate.npz`; used when the hour's own weather is not known |
 | `dress.py` | what colour the photo saw each kind of ground, leaf and rock in, with the photo's edit worked out from the satellite's measured colours of all that is in view and taken off (`edit`, `left`); one rock colour for every cliff |
 | `witness.py` | the same question put to up to 24 openly licensed photos others took near by, none of them lined up: what they agree on is believed as far as they agree (`agree`). `--no-others` leaves it out |
@@ -91,8 +99,8 @@ three's shader nodes without types: add names there when you need them.
 | --- | --- |
 | `app.ts` | opens a world, owns the renderer and the frame |
 | `load.ts` | the bundle's types and file reading |
-| `sky.ts`, `atmosphere.ts` | sun, sky, air, exposure. Light is in scene units with the sun above the air at 20. The air between here and things comes from the same sums as the sky, so far land fades into it without a seam. A white card that faces the sun comes out just under white and rock of a quarter grey in the middle; the balance of colours follows the light as a camera's does (`balance`), and `App.meter` opens the eye part of the way in a shaded street |
-| `clouds.ts` | clouds marched into a picture of the whole sky; the photo's own hang where its camera saw them |
+| `sky.ts`, `atmosphere.ts` | sun, sky, air, exposure. Light is in scene units with the sun above the air at 20. The air between here and things comes from the same sums as the sky, so far land fades into it without a seam. A white card that faces the sun comes out just under white and rock of a quarter grey in the middle; the balance of colours follows the light as a camera's does (`balance`), and `App.meter` opens the eye part of the way in a shaded street. The sky is printed for itself (`printed`): deep blue lifted, the glare round the sun held back, as an eye and any phone do it. How hazy a photo looks may move the haze only so far from that day's record |
+| `clouds.ts` | clouds marched into a picture of the whole sky; the photo's own hang where its camera saw them, and made-up ones of the same sort stand past its edges and where little of the sky was seen. The floor they stand on is the recorded one (`record`); middle cloud that starts where the day's warm air ends is heaps on a high floor, as over any desert |
 | `afterglow.ts` | whether a low sun's light gets in under the cloud: followed back through the cloud the weather record had toward the sun (`toward_sun` in world.json), and at the photo's own hour overruled by how red its clouds are (`sky.blush`) |
 | `shade.ts` | what far mountains and clouds keep the sun from. All standard materials have it already; for light worked out by hand, multiply the sun by `sky.shade.at(positionWorld)` |
 | `leaf-light.ts` | how light falls on anything thin: the sun and the sky come through leaves as well as off them, so shade and backlight stay green. Trees, bushes, undergrowth and grass all use it |
@@ -116,6 +124,7 @@ three's shader nodes without types: add names there when you need them.
 | `falls.ts` | falling water and its spray, moved by the seconds `falls.py` wrote at every point |
 | `people.ts` | the crowd: one row of numbers a person, three levels, one draw each. `person-gait.ts` bakes the walks and stances into a texture, `person-body.ts` the shapes, those the place needs first and the rest as they are asked for. `person-dress.ts` makes somebody of a seed, the place's `kin` and its air, and lists the row's numbers. `person-figure.ts` is the body under the clothes, real ones measured by `tools/bodies.py` into `public/people/bodies.bin`, with pictures of how cloth of each kind folds (`tools/folds.py` hangs it in Blender). `person-form.ts` holds what shapes are worked out with, `person-cloth.ts` cuts tops, bottoms and drapes by name round that figure, `person-veil.ts` lays scarves and veils over the head, `person-gear.ts` has hats, shoes and bags. Each point of a hat or scarf knows the point of the head under it and moves with it, so it fits whoever wears it. `person-hair.ts` caps of hair and, near by, 380 locks on them, combed over the plain head. Heads, hands and bare feet come from `public/people/people.bin` (`tools/people.py` bakes it from MakeHuman's shapes): `person-kit.ts` unpacks it and says which shapes somebody's head has, `person-face.ts` puts heads together in the shader and paints faces, hands and hair; the pictures hold half a face, and brows and beards as the rank of each hair, so that the shader says how many show. `person-look.ts` drapes and paints it all, `person-weave.ts` the cloth |
 | `paving.ts` | kerbs, pavements and road paint near by; its `lift` says how far a pavement stands over the ground, for whatever stands on it |
+| `bridges.ts` | draws those: cut stone (each block faced from a scan in `library/masonry`; `spans.QUARRY` says which country builds of what), riveted plate, lacing and planks up close; ropes blended by the share of a pixel they cover, so that thin lines never break |
 | `decks.ts` | how high the deck of a bridge is at a spot, for the cars, people and lamps on it |
 | `street.ts` | life on the street, a function of time alone: `roads.ts` and `walks.ts` make graphs of the streets and pavements, `traffic.ts` and `walkers.ts` step cars and people along them, people round the front steps `stoops.ts` tells of, round whoever strolls about in company, and never across what a photo looks at; `scooters.ts` is what is parked on two wheels |
 | `doings.ts` | everybody who is doing something in particular, from the `folk` the builder writes (`folk.ts`), each party a function of time alone: `doings-lay.ts` those who stay put, `doings-lines.ts` those who go along a path, over water or down a hill, `doings-games.ts` games, played out once and shown again. `doings-site.ts` says where there is room, `doings-cast.ts` who is in a party, `doings-props.ts` and `doings-gear.ts` make and draw their things. `person-acts.ts` is what bodies do, solved by `person-rig.ts` |
@@ -123,7 +132,8 @@ three's shader nodes without types: add names there when you need them.
 | `finish.ts` | ambient occlusion, bounced light, contact shadow, local exposure |
 | `temporal.ts` | the picture built up over frames: each frame draws the world with the camera a part of a pixel aside, at as little as half the window's size, and adds it to what earlier frames saw. That smooths every edge and is where the governor in `app.ts` saves. `App.steady()` draws until a still has settled: use it before taking one. `?temporal=off` draws each frame by itself. The photo on its own spot is laid on afterwards at full sharpness (`PhotoLayer.print`); from beside it, it is built up with the world. Something that goes by fast marks its material (`markMoving`) |
 | `horizon.ts` | what the land hides: a fan of looks from the eye outward over the ground. Ground patches, cliff tiles and squares of trees that lie wholly behind it are not drawn. It hides too little rather than too much. `?horizon=off` draws everything |
-| `kept-shadow.ts` | the sun's far shadow map, kept from one frame to the next: what stands still is drawn into it only when the view leaves it, the sun moves or the trees are chosen anew, and moving cars and people are drawn over it. They are on their own layer (`MOVERS`). `?farshadow=every` draws all of it in every frame |
+| `sun-maps.ts` | the sun's four shadow maps and which stretch of the view each holds: on foot to 26, 75, 220 and 700 m, at 2.5, 7, 21 and 70 cm a pixel, further out from higher up. Whoever draws many things at once asks `touches` which of the two close maps a thing can throw a shadow into (trees, ground) and leaves the rest out. Small things that throw none beyond 75 m go on the layer `NEARBY` |
+| `kept-shadow.ts` | draws them into one texture. The two close by are drawn in every frame. The two far ones are kept from one frame to the next: what stands still is drawn into them only when the view leaves them, the sun moves or the trees are chosen anew, and cars, people and beasts on the move are drawn over them. Those are on their own layer (`MOVERS`), and `behind` in `app.ts` says when any are so far off. `?farshadow=every`: three's own two maps, all drawn in every frame |
 | `pick.ts` | one texture read where a blend would take many: each pixel throws dice every frame for its side, size and kind, and temporal.ts averages. Use it for any new blend of surfaces |
 | `shutter.ts` | long exposures: the mean of every frame drawn while it is open, with the brightest moment of passing lamps kept as a line. `App.expose` steps the clock through the seconds |
 | `photo.ts` | the photo laid over the world, exact from its own camera and stuck to surfaces from anywhere else; `strike` marches rays through its unfolded depth |
@@ -143,3 +153,25 @@ lamp-like follows `sky.darkness`; positions are world metres; nothing may depend
     node tools/shoot.mjs --world ../worlds/bend --out /tmp/a.jpg --step "a.pose({position:[0,1.7,0],yaw:269,pitch:-3,roll:0,vfov:50})"
 
 Software rendering takes a few seconds a frame. Its frame rate says nothing; draw calls and triangles do.
+
+## What the almanac knows, and how well
+
+Every quarter degree of the world with enough described things was hidden in turn and guessed from its surroundings
+(`python viewer/tools/almanac/check.py SCRATCH`). "Alike" is how much of the guessed mix and the counted one is the same.
+
+| | right, one guess for the world | right, one for each land | right, the almanac | alike |
+|---|---|---|---|---|
+| walls of houses | 31% | 56% | 65% | 70% |
+| walls of flats | 37% | 60% | 63% | 69% |
+| roofing of houses | 62% | 74% | 78% | 77% |
+| roof shape of houses | 68% | 69% | 70% | 81% |
+| floors of houses | 61% | 66% | 69% | 85% |
+| wall colour of houses | 38% | 42% | 43% | 62% |
+| surface of residential streets | 54% | 71% | 75% | 82% |
+| width of residential streets | 38% | 42% | 44% | 68% |
+
+What it does not know: things are described by people who find them worth describing. Turf roofs are written down eleven times more
+often than their share, glass walls fourteen; that is measured (`LOUD`) and taken off, and so is the habit of noting only the odd
+unpaved street (`unsaid`). The rock map knows sediment from granite, and not one cliff from the next; the finer map it would ask
+(Macrostrat) was out of reach when this was written, so that path is untested. Colour from above tells a red roof from a grey one but not
+iron from slate.

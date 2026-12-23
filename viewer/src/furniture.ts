@@ -30,7 +30,8 @@ export class Furniture {
   /** how many of each came from the map and how many did not */
   readonly count = { lamps: 0, filled: 0, mapped: 0, poles: 0, signals: 0, signs: 0, covers: 0, bikes: 0 };
   private readonly stocks = new Map<string, Stock>();
-  private readonly lights: Light[] = [];
+  /** every street lamp's light */
+  readonly lights: Light[] = [];
   private readonly glows: Halo[] = [];
   private readonly lines: Wire[] = [];
   private readonly covers: Plate[] = [];

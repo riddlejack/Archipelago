@@ -9,7 +9,9 @@ import { noiseTexture } from './noise';
 import { chance, dice } from './pick';
 import { Horizon, MOVE } from './horizon';
 import type { Relief } from './relief';
-import { scrub, type Afar } from './afar';
+import { bushy, scrub, type Afar } from './afar';
+import type { Grain } from './grain';
+import { FOR_KEPT, FOR_LIVE, SunMaps } from './sun-maps';
 import { lampLight } from './lamplight';
 import type { Floor } from './floor';
 import { GroundLight } from './leaf-light';
@@ -24,7 +26,7 @@ export const SHADE = 11; // the layer of what is drawn only into the sun's shado
 const SHADE_REACH = 900;
 
 /** metres one tile of each layer covers (the order is photocopy/surface.py's) */
-export const TILE = [1.8, 2.2, 3.2, 1.3, 3.2, 3.0, 3.4, 2.1, 7.0, 6.0, 3.2, 3.0, 2.0, 1.8, 5.0, 1.2];
+export const TILE = [1.8, 2.2, 3.2, 1.3, 3.2, 3.0, 3.4, 1.0, 7.0, 6.0, 3.2, 3.0, 2.0, 1.8, 5.0, 1.2];
 
 export interface Layers { albedo: THREE.DataArrayTexture; relief: THREE.DataArrayTexture; crag: THREE.Texture }
 
@@ -59,7 +61,7 @@ class Patches {
 class RingMesh {
   readonly mesh: THREE.Mesh;
   /** the same ground, coarser, for the sun's shadow maps */
-  readonly cast: THREE.Mesh | null = null;
+  readonly cast: THREE.Mesh[] = [];
   readonly heightTex: THREE.DataTexture;
   readonly classTex: THREE.DataTexture;
   /** how wrong each patch would be, by level: straight up, and square to the ground, which is what shows on a slope */
@@ -68,13 +70,15 @@ class RingMesh {
   /** the lowest and highest of each patch, by level */
   private readonly spans: Float32Array[];
   private readonly seen = new Patches(MAX_PATCHES);
+  /** for the kept maps, and for the live ones (sun-maps.ts), which take less ground */
   private readonly shade = new Patches(MAX_CAST);
+  private readonly shadeNear = new Patches(MAX_CAST);
 
   get count(): number { return this.seen.count; }
 
   /** `skin` is the ring whose colours and materials this one wears, when it has none of its own */
   constructor(readonly ring: Ring, readonly h: Float32Array, readonly inner: readonly Square[], colour: THREE.Texture, classes: Uint8Array, sky: ImageData | null, layers: Layers,
-    marks: THREE.Texture | null, readonly index: number, bed: number, finer: Relief | null = null, crisp = false, readonly skin: Ring = ring, stone: Stone | null = null, afar: Afar | null = null, floor_: Floor | null = null) {
+    marks: THREE.Texture | null, readonly index: number, bed: number, finer: Relief | null = null, crisp = false, readonly skin: Ring = ring, stone: Stone | null = null, afar: Afar | null = null, floor_: Floor | null = null, grain: Grain | null = null) {
     const n = ring.height.n;
     [this.off, this.shows] = slips(h, n, ring.cell);
     this.spans = spans(h, n);
@@ -90,7 +94,7 @@ class RingMesh {
       const w = vec2(xz).toVar();
       return vec3(w.x, this.heightNode(w).sub(positionLocal.y.mul(patch.z.mul(0.04).add(0.3))), w.y);
     })();
-    groundMaterial(mat, this, colour, normals(h, ring, sky, index > 0 ? afar : null), layers, marks, bed, finer, crisp, index > 0 ? stone : null, index > 0 ? afar : null, index > 0 ? null : floor_);
+    groundMaterial(mat, this, colour, normals(h, ring, sky, index > 0 ? afar : null), layers, marks, bed, finer, crisp, index > 0 ? stone : null, index > 0 ? afar : null, index > 0 ? null : floor_, index < 3 ? grain : null);
     this.mesh = new THREE.Mesh(this.seen.geo, mat);
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = true;
@@ -101,10 +105,13 @@ class RingMesh {
       // sunk by as much as it may be wrong, so that rough ground never shades itself
       return vec3(w.x, this.heightNode(w).sub(patch.w).sub(positionLocal.y.mul(patch.z.mul(0.04).add(0.3))), w.y);
     })();
-    this.cast = new THREE.Mesh(this.shade.geo, dark);
-    this.cast.frustumCulled = false;
-    this.cast.castShadow = true;
-    this.cast.layers.set(SHADE);
+    for (const [p, layer] of [[this.shade, FOR_KEPT], [this.shadeNear, FOR_LIVE]] as const) {
+      const c = new THREE.Mesh(p.geo, dark);
+      c.frustumCulled = false;
+      c.castShadow = true;
+      c.layers.set(layer);
+      this.cast.push(c);
+    }
   }
 
   /** Ground height at xz, as the mesh draws it. */
@@ -129,12 +136,14 @@ class RingMesh {
   }
 
   /** Lay out patches so that no ground in view stands further than `slip` radians from where the survey has it. */
-  select(eye: THREE.Vector3, slip: number, view: THREE.Frustum, land: Horizon): void {
+  select(eye: THREE.Vector3, slip: number, view: THREE.Frustum, land: Horizon, maps: SunMaps | null): void {
     for (let k = 0, q = slip; k < 8 && !this.lay(this.seen, eye, q, Math.min(0.04, this.ring.cell * 0.06), view, Infinity, land); k++) q *= 1.4;
-    if (this.cast) for (let k = 0, q = 0.004; k < 8 && !this.lay(this.shade, eye, q, 0.08, null, SHADE_REACH); k++) q *= 1.4;
+    if (!this.cast.length) return;
+    for (let k = 0, q = 0.004; k < 8 && !this.lay(this.shade, eye, q, 0.08, null, SHADE_REACH); k++) q *= 1.4;
+    if (maps) for (let k = 0, q = 0.004; k < 8 && !this.lay(this.shadeNear, eye, q, 0.08, null, SHADE_REACH, null, maps); k++) q *= 1.4;
   }
 
-  private lay(to: Patches, eye: THREE.Vector3, slip: number, least: number, view: THREE.Frustum | null, reach: number, land: Horizon | null = null): boolean {
+  private lay(to: Patches, eye: THREE.Vector3, slip: number, least: number, view: THREE.Frustum | null, reach: number, land: Horizon | null = null, maps: SunMaps | null = null): boolean {
     const r = this.ring, out = to.slot.array as Float32Array, inner = this.inner, left = r.cx - r.half, top = r.cz - r.half;
     let n = 0, full = false;
     const errors = view ? this.shows : this.off;
@@ -144,11 +153,13 @@ class RingMesh {
         const m = o.half - o.cell * 3;
         if (x > o.cx - m && z > o.cz - m && x + s < o.cx + m && z + s < o.cz + m) return;
       }
-      if (view) {
+      if (view || maps) {
         const g = this.spans[level], w = Math.round(Math.sqrt(g.length / 2)), k = (Math.min(w - 1, Math.round((z - top) / s)) * w + Math.min(w - 1, Math.round((x - left) / s))) * 2;
+        // (no shadow of it falls into the maps that are drawn anew: the ball round it, and what the eye may move and turn till it is asked again)
+        if (maps && !(maps.touches(x + s / 2, (g[k] + g[k + 1]) / 2, z + s / 2, Math.hypot(s * 0.71, (g[k + 1] - g[k]) / 2), MOVE, 0.06) & 3)) return;
         box.min.set(x, g[k] - 5, z);
         box.max.set(x + s, g[k + 1], z + s);
-        if (!view.intersectsBox(box) || land?.hides(x, z, x + s, z + s, g[k + 1])) return;
+        if (view && (!view.intersectsBox(box) || land?.hides(x, z, x + s, z + s, g[k + 1]))) return;
       }
       let e = 0;
       if (level > 0 || reach < Infinity) {
@@ -273,7 +284,7 @@ function crags(map: THREE.Texture, xz: N, n: N): N {
   return mix(lay(even), lay(odd), w).mul(vec3(2, 2, 2));
 }
 
-function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour: THREE.Texture, normal: THREE.DataTexture, L: Layers, marks: THREE.Texture | null, bed: number, finer: Relief | null, crisp: boolean, stone: Stone | null, afar: Afar | null, lying: Floor | null): void {
+function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour: THREE.Texture, normal: THREE.DataTexture, L: Layers, marks: THREE.Texture | null, bed: number, finer: Relief | null, crisp: boolean, stone: Stone | null, afar: Afar | null, lying: Floor | null, grain: Grain | null): void {
   const { half } = g.skin, cn = g.skin.classes.n;
   const uvIn = (r: Ring) => (p: N) => p.sub(vec2(r.cx - r.half, r.cz - r.half)).div(r.half * 2);
   const uvOf = uvIn(g.skin), own = uvIn(g.ring);
@@ -366,8 +377,22 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     const M = layer(chance.on ? select(both.not().and(dice(1).lessThan(k)), other, main) : main, w.greaterThanEqual(0)), O = layer(other, chance.on ? both : k.greaterThan(0.002));
     if (chance.on) k.assign(select(both, k, float(0)));
     if (lying) k.assign(clamp(k.add(O.high.sub(M.high).mul(k.mul(oneMinus(k)).mul(2.4)).mul(near_)), 0, 1)); // the higher of the two lies on top
-    const tint = mix(M.tint, O.tint, k), rel = mix(M.rel, O.rel, k).toVar();
-    const rough = mix(M.rough, O.rough, k).toVar();
+    const tint = mix(M.tint, O.tint, k).toVar(), rel = mix(M.rel, O.rel, k).toVar();
+    const rough = mix(M.rough, O.rough, k).toVar(), hides = float(1).toVar(), turns = vec3(0).toVar();
+    if (grain) {
+      // bare rock, and whatever is too steep to be anything else, is the stone of the place
+      const is = (q: number) => step(abs(main.sub(q)), 0.5), wood = max(is(2), is(9));
+      const at = texture(noiseTexture(), p.xz.div(9)).g.sub(0.5).mul(0.1), on = max(is(6), smoothstep(0.80, 0.68, n.y.add(at)).mul(oneMinus(wood))).mul(oneMinus(laid)).toVar();
+      If(on.greaterThan(0.02), () => {
+        const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5)).toVar();
+        const r = grain.lay({ p, n }, dx, dy, foot, float(0), null);
+        tint.assign(mix(tint, r.tint, on));
+        rel.mulAssign(oneMinus(on));
+        rough.assign(mix(rough, r.rough, on));
+        hides.assign(mix(float(1), r.open, on));
+        turns.assign(r.grad.sub(n.mul(dot(r.grad, n))).mul(on));
+      });
+    }
 
     const big = texture(noiseTexture(), p.xz.div(97)).r.sub(0.5).mul(0.22).add(texture(noiseTexture(), p.xz.div(23)).b.sub(0.5).mul(0.12)).mul(mid).add(1);
     // (its rim gives up its finer grain in patches, so that no line shows where the next ring takes over)
@@ -376,6 +401,8 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     // over a wood the picture from above shows crowns; what lies beneath them has a colour of its own
     const base = finer ? finer.colour(p.xz, seen) : seen;
     const col = (lying ? mix(mix(base, M.self.rgb, M.self.a), mix(base, O.self.rgb, O.self.a), k) : base).mul(tint).mul(big).toVar();
+    // gravel is stone, whatever little grows in it that the picture from the air has mixed with it
+    col.assign(mix(col, vec3(1.06, 1, 0.90).mul(col.dot(vec3(0.3, 0.6, 0.1))), step(abs(here.sub(7)), 0.5).mul(near).mul(0.7)));
     if (marks) {
       const m = texture(marks, uv).mul(crisp ? smoothstep(120, 190, dist) : float(1)).toVar(); // near by it is laid as strips (paving.ts)
       const worn = smoothstep(0.25, 0.65, texture(noiseTexture(), p.xz.div(3.1)).b).mul(0.5).add(0.5);
@@ -407,9 +434,9 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       open.mulAssign(far.open);
       const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5));
       const green = smoothstep(0.82, 1.08, seen.g.div(max(seen.r, 0.004)));
-      const b = scrub(afar.climate, afar.sun, p, n, cameraPosition, foot, main, green, smoothstep(140, 320, dist).mul(smoothstep(5200, 3000, dist)));
+      const b = scrub(afar.climate, afar.sun, p, n, cameraPosition, foot, main, green, smoothstep(110, 260, dist).mul(smoothstep(5200, 3000, dist)));
       col.mulAssign(b.tint);
-      col.assign(mix(col, vec3(0.052, 0.062, 0.030).mul(texture(noiseTexture(), p.xz.div(29)).g.mul(0.9).add(0.55)), b.on));
+      col.assign(mix(col, bushy(afar.climate).mul(texture(noiseTexture(), p.xz.div(29)).g.mul(0.9).add(0.55)), b.on));
       up.assign(normalize(mix(up, b.n, b.on)));
     }
     // a steep pasture is all steps a foot or two high, trodden level by sheep or slipped so of itself, and between them it is mossy or worn
@@ -428,13 +455,13 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       up.assign(normalize(up.add(vec3(0, tread.mul(0.5), 0))));
       col.assign(mix(col, col.mul(vec3(1.34, 1.02, 0.80)), smoothstep(0.48, 0.66, texture(noiseTexture(), p.xz.add(p.y).div(71)).g.mul(0.6).add(n3.b.mul(0.4))).mul(turfy).mul(0.75)));
     });
-    const nn = normalize(up.add(vec3(rel.x, 0, rel.y)).add(mix(vec3(1, 0, 0), vec3(0, 0, 1), east).mul(rel.z)).sub(vec3(0, rel.w, 0)));
+    const nn = normalize(up.add(vec3(rel.x, 0, rel.y)).add(mix(vec3(1, 0, 0), vec3(0, 0, 1), east).mul(rel.z)).sub(vec3(0, rel.w, 0)).sub(turns));
     pN.assign(nn);
     pR.assign(rough);
     // leaning ground turns its face from part of the sky, which the lighting knows; only what else hides it counts here
     // living and loose ground is matt; paving and rock shine a little
     pM.assign(select(main.lessThan(2.5).or(abs(main.sub(8)).lessThan(0.5)).or(abs(main.sub(10)).lessThan(0.5)).or(abs(main.sub(13)).lessThan(0.5)), float(0.22), float(0.7)));
-    pS.assign(open.div(n.y.mul(0.5).add(0.5)).min(1));
+    pS.assign(open.mul(hides).div(n.y.mul(0.5).add(0.5)).min(1));
     pC.assign(col);
     return vec4(col, 1);
   })();
@@ -468,7 +495,7 @@ export class Terrain {
   private readonly view = new THREE.Frustum();
   private readonly clip = new THREE.Matrix4();
 
-  static async load(src: Source, doc: WorldDoc, layers: Layers, reliefs: Relief[] = [], afar: Afar | null = null, floor_: Floor | null = null): Promise<Terrain> {
+  static async load(src: Source, doc: WorldDoc, layers: Layers, reliefs: Relief[] = [], afar: Afar | null = null, floor_: Floor | null = null, grain: Grain | null = null): Promise<Terrain> {
     const t = new Terrain();
     const marks = doc.marks ? src.texture(doc.marks, false) : Promise.resolve(null);
     const lie = async (r: Pick<Ring, 'height' | 'sky'>) => {
@@ -492,7 +519,7 @@ export class Terrain {
     t.mean.setRGB(lin[0], lin[1], lin[2]);
     const bed = doc.ocean ? 5 : 7, add = (m: RingMesh): RingMesh => {
       t.group.add(m.mesh);
-      if (m.cast) t.group.add(m.cast);
+      for (const c of m.cast) t.group.add(c);
       t.all.push(m);
       return m;
     };
@@ -505,10 +532,10 @@ export class Terrain {
     parts.forEach((p, i) => {
       const f = reliefs.find((q) => q.doc.ring === i), own = sheets.find((o) => o.q === f);
       if (own) {
-        add(new RingMesh({ ...p.r, ...own.q.doc, colour: p.r.colour, sky: null, height: own.q.doc.height! }, own.h, [...inside], p.colour, p.cls, own.id, layers, null, i, bed, f, false, p.r, stone, afar));
+        add(new RingMesh({ ...p.r, ...own.q.doc, colour: p.r.colour, sky: null, height: own.q.doc.height! }, own.h, [...inside], p.colour, p.cls, own.id, layers, null, i, bed, f, false, p.r, stone, afar, null, grain));
         inside.push(own.q.doc);
       }
-      t.rings.push(add(new RingMesh(p.r, p.h, [...inside], p.colour, p.cls, p.id, layers, i === 0 ? mk : null, i, bed, own ? null : f, !!doc.paving, p.r, stone, afar, floor_)));
+      t.rings.push(add(new RingMesh(p.r, p.h, [...inside], p.colour, p.cls, p.id, layers, i === 0 ? mk : null, i, bed, own ? null : f, !!doc.paving, p.r, stone, afar, floor_, grain)));
       inside.push(p.r);
     });
     return t;
@@ -529,14 +556,18 @@ export class Terrain {
 
   /** Let the sun's shadow maps see what is there only for them. */
   shadeFor(shadow: unknown): void {
-    for (const i of [0, 1]) (shadow as { getCamera(i: number): THREE.Camera }).getCamera(i).layers.enable(SHADE);
+    for (const c of (shadow as { _cameras: THREE.Camera[] })._cameras) c.layers.enable(SHADE);
+    this.maps = shadow instanceof SunMaps ? shadow : null;
   }
+  private maps: SunMaps | null = null;
+  private shape = -1;
 
   /** `slip` is how far off, in radians, ground may be drawn: a pixel's worth behind a photo, a little more on the move. */
   update(camera: THREE.PerspectiveCamera, slip = 0.0009): void {
     const eye = camera.position, wide = this.wide;
     const turned = wide.quaternion.angleTo(camera.quaternion) > 0.05 || camera.fov > wide.fov - 12 || Math.abs(camera.aspect - wide.aspect) > 0.01;
-    if (this.last.distanceTo(eye) < MOVE && !turned && slip === this.slip) return;
+    if (this.last.distanceTo(eye) < MOVE && !turned && slip === this.slip && this.shape === (this.maps?.shape ?? -1)) return;
+    this.shape = this.maps?.shape ?? -1;
     this.slip = slip;
     this.last.copy(eye);
     // a little more than is in view, so small turns need nothing new
@@ -551,7 +582,7 @@ export class Terrain {
     this.view.setFromProjectionMatrix(this.clip.multiplyMatrices(wide.projectionMatrix, wide.matrixWorldInverse));
     this.looks++;
     if (this.hiding) this.horizon.look(wide, (x, z) => this.height(x, z));
-    for (const r of this.all) r.select(eye, slip, this.view, this.horizon);
+    for (const r of this.all) r.select(eye, slip, this.view, this.horizon, this.maps);
   }
 
   /** Is the way toward d open, ground only? */

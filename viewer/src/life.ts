@@ -39,14 +39,17 @@ class Site {
   private readonly sea: number;
   /** patches a herd or a flock already has: x, z, how wide */
   readonly taken: [number, number, number][] = [];
+  /** bushes about the eye: x, z, top, half their width */
+  private readonly bushes: [number, number, number, number][];
   private tri: { p: Float32Array; i: ArrayLike<number> }[] = [];
 
-  constructor(readonly ground: PlantGround, readonly terrain: Terrain, trees: Trees, private readonly water: Water, doc: WorldDoc) {
+  constructor(readonly ground: PlantGround, readonly terrain: Terrain, trees: Trees, private readonly water: Water, plants: Plants, doc: WorldDoc) {
     const shot = doc.photos.find((p) => !p.old && Math.hypot(p.pose.position[0], p.pose.position[2]) < 60)?.pose;
     // with no photo, whoever comes is first set down at the best of the place's own views
     const first = shot ? undefined : doc.views?.[0], near = first && Math.max(Math.abs(first.x), Math.abs(first.z)) < ground.half * 0.7 ? first : undefined, x0 = near?.x ?? 0, z0 = near?.z ?? 0;
     this.eye.set(x0, terrain.height(x0, z0) + 1.6, z0);
     if (shot) this.eye.set(...shot.position);
+    this.bushes = plants.thickets(x0, z0, 90);
     this.look = shot ? shot.yaw : near?.yaw ?? doc.look ?? null;
     const p = doc.photos[0];
     this.sea = doc.ocean ? doc.ocean.level : -1e9;
@@ -80,8 +83,21 @@ class Site {
       const f = t / L, px = e.x + (x - e.x) * f, pz = e.z + (z - e.z) * f, h = e.y + (y - e.y) * f, m = t < 30 || t > L - 12 ? this.ground.mark(px, pz) : 0;
       if (h < (t < 6 || t > L - 5 ? this.terrain.height(px, pz) : this.top(px, pz)) + (m > 27 && m < 251 ? m / 100 : 0)) return false;
     }
+    for (const [bx, bz, top, wide] of this.bushes) {
+      const t = ((bx - e.x) * (x - e.x) + (bz - e.z) * (z - e.z)) / L; // how far along the line of sight it stands
+      if (t > 0 && t < L + wide && Math.abs((bx - e.x) * (z - e.z) - (bz - e.z) * (x - e.x)) / L < wide && e.y + ((y - e.y) * Math.min(t, L)) / L < top) return false;
+    }
     return true;
   }
+  /** How much of something so broad and high, side on to the eye, is in plain sight. */
+  shows(x: number, z: number, high: number, broad: number): number {
+    const L = Math.hypot(x - this.eye.x, z - this.eye.z), dx = (z - this.eye.z) / L, dz = (this.eye.x - x) / L;
+    let n = 0;
+    for (const k of broad ? [-1, -0.5, 0, 0.5, 1] : [0]) { const px = x + dx * k * broad, pz = z + dz * k * broad; if (this.sees(px, this.ground.height(px, pz) + high, pz)) n++; }
+    return n / (broad ? 5 : 1);
+  }
+  /** Whether a bush stands within r metres. */
+  bushy(x: number, z: number, r: number): boolean { return this.bushes.some((b) => Math.hypot(b[0] - x, b[1] - z) < b[3] + r); }
   wet(x: number, z: number): boolean { return this.water.near0?.wet(x, z) ?? false; }
   /** Water, salt or fresh, within r metres. */
   shore(x: number, z: number, r: number): boolean {
@@ -137,14 +153,14 @@ class Site {
   }
 
   /** The best of many tries at a spot, or null. `must` be in plain sight, or it is no good at all. */
-  find(r: () => number, ok: (x: number, z: number) => boolean, high: number, best: number, slack: number, far: number, tries = 900, must = false): [number, number] | null {
+  find(r: () => number, ok: (x: number, z: number) => boolean, high: number, best: number, slack: number, far: number, tries = 900, must = false, broad = 0): [number, number] | null {
     let top = 0, at: [number, number] | null = null;
     for (let i = 0; i < tries; i++) {
       const d = CLEAR + (far - CLEAR) * r() ** 1.4, a = this.look !== null && r() < 0.8 ? (this.look + (r() + r() - 1) * this.half * 1.25) * D : r() * 6.283, x = this.eye.x + Math.sin(a) * d, z = this.eye.z - Math.cos(a) * d;
       const w0 = this.worth(x, z, best, slack) * (0.6 + 0.4 * r());
       if (w0 <= top || this.taken.some((q) => Math.hypot(q[0] - x, q[1] - z) < q[2]) || !ok(x, z)) continue;
       const w = w0 * Math.exp(-(((this.ground.height(x, z) - this.eye.y) / (d * 0.2 + 6)) ** 2)); // rather on the level than at the foot of a cliff
-      const v = w * (this.sees(x, this.ground.height(x, z) + high, z) ? 1 : must ? 0 : 0.06);
+      const v = w * Math.max(this.shows(x, z, high, broad) ** 2, must ? 0 : 0.06);
       if (v > top) { top = v; at = [x, z]; }
     }
     return at;
@@ -174,7 +190,7 @@ export class Life {
   static load(doc: WorldDoc, terrain: Terrain, plants: Plants, trees: Trees, water: Water): Life {
     const L = new Life(), d = doc.life, ground = plants['ground'] as PlantGround | undefined;
     if (!d?.species.length || !ground) return L;
-    const site = new Site(ground, terrain, trees, water, doc), r = mulberry(d.seed + 11);
+    const site = new Site(ground, terrain, trees, water, plants, doc), r = mulberry(d.seed + 11);
     const bodies = { beast: [] as ((fine: boolean) => ReturnType<typeof growBeast>)[], bird: [] as ((fine: boolean) => ReturnType<typeof growBeast>)[] }, marks: Marks[] = [];
     const list = { beast: [] as number[], bird: [] as number[] }, tall = { beast: [] as number[], bird: [] as number[] };
     // the tallest first: it takes the near ground, where grass would hide a small one
@@ -213,7 +229,7 @@ export class Life {
     const best = crag ? 90 : before ? 34 + before * 16 + Math.min(S, 2.2) * 8 : 24 + Math.min(S, 2.2) * 9;
     // room to walk side on to the eye is the best way to be seen; on a crag good ground comes in scraps and a turn will do
     const shy = s.on === 'pasture' ? 0 : crag ? 80 : 30, side = Math.max(1.6, S * 1.7), room0 = (on: string, L: number, x: number, z: number) => this.loop(site, on, x, z, site.across(x, z) + 1.571, L, side) > 0.75;
-    const seek = (on: string, L: number, shy: number) => site.find(r, (x, z) => site.suits(on, x, z, 6) && site.lonely(x, z, shy) && (!L || room0(on, L, x, z)), S * 0.8, best, crag ? 90 : before ? 40 : 16, crag ? 420 : 240, 1400);
+    const seek = (on: string, L: number, shy: number) => site.find(r, (x, z) => site.suits(on, x, z, 6) && site.lonely(x, z, shy) && (!L || room0(on, L, x, z)), S * 0.8, best, crag ? 90 : before ? 40 : 16, crag ? 420 : 240, 1400, false, crag ? 0 : Math.min(long * 0.85 * Math.sqrt(s.count), 9));
     const c = seek(s.on, crag ? 2 : 10, shy) ?? seek(s.on, 0, shy / 2) ?? (s.on === 'pasture' || s.on === 'bare' ? seek('grass', 0, shy) : null);
     if (!c) return false;
     const on = site.suits(s.on, c[0], c[1], 6) ? s.on : 'grass', turnR = Math.max(1.6, S * 1.7) * (B.rear ? 2 : 1), across = site.across(c[0], c[1]) + (r() < 0.5 ? 1 : -1) * Math.PI / 2, placed: [number, number][] = [];
@@ -230,6 +246,7 @@ export class Life {
       const a = r() * 6.283, q = Math.sqrt(r()) * spread * (1 + t / 250), u = Math.cos(a) * q * 1.5, v = Math.sin(a) * q * 0.8, x = i ? c[0] + Math.cos(face) * u - Math.sin(face) * v : c[0], z = i ? c[1] + Math.sin(face) * u + Math.cos(face) * v : c[1];
       const h = face + (r() + r() - 1) * 0.45, turn = turnR * hand;
       if (placed.some((p) => Math.hypot(p[0] - x, p[1] - z) < long * 1.15) || this.loop(site, on, x, z, h, straight, turn) < (t > 250 ? 0.6 : 0.95)) continue;
+      if (t < 300 && !crag && (site.bushy(x, z, long * 0.3) || site.shows(x, z, S * 0.6, long * 0.4) < 0.8)) continue;
       const male = i < males ? 1 : 0, size = S * (male ? s.male!.size : 0.93 + r() * 0.12);
       const k = out.length;
       out.push(x, z, h, row + male, size, r(), (pace * size) / S, r(), straight, turn, steps, 0.16 + (male ? 0.2 : 0) + r() * 0.12, 0, 0, 0, 0);
@@ -336,6 +353,12 @@ export class Life {
   }
 
   get triangles(): number { return this.plans.reduce((s, p) => s + p.fine.count * p.fine.triangles + p.plain.count * p.plain.triangles, 0); }
+
+  /** those that walk about and throw a shadow (a bird throws none), and whether any of them is further off than d */
+  get goers(): THREE.Object3D[] { return this.plans.flatMap((p) => (p.fine.plan === 'beast' ? [p.fine.mesh, p.plain.mesh] : [])); }
+  beyond(e: THREE.Vector3, d: number): boolean {
+    return this.plans.some((p) => p.fine.plan === 'beast' && Array.from({ length: p.n }, (_, i) => Math.hypot(p.all[i * NUM] - e.x, p.all[i * NUM + 1] - e.z)).some((L) => L > d && L < 760));
+  }
 
   update(camera: THREE.PerspectiveCamera, force = false): void {
     if (!this.plans.length) return;

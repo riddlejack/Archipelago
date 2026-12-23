@@ -232,13 +232,13 @@ def surfaces(kind: str) -> dict:
 
 
 def lend_surfaces(kind: str, held: list[str], out: Path, only: int | None = None) -> tuple[dict, int]:
-    """Copy surfaces of a pack into a world's own folder: the world's `materials`, and how many bytes they are. `only`: one size of each, 0 the coarsest."""
+    """Copy surfaces of a pack into a world's own folder: the world's `materials`, and how many bytes they are. `only`: one size of each, 0 the coarsest and -1 the finest."""
     pack, rows, size = surfaces(kind), [], 0
     for q in pack["kinds"]:
         if q["id"] not in held:
             continue
         sizes = []
-        for z in q["sizes"] if only is None else q["sizes"][only:only + 1]:
+        for z in q["sizes"] if only is None else [q["sizes"][only]]:
             named = {}
             for part, f in z["files"].items():
                 raw = (HOME / kind / f).read_bytes()
