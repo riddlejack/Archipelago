@@ -138,7 +138,7 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> np.ndarray:
                 continue
             shut[id(q)].append((min(s, s + away * (mouth + .4)), max(s, s + away * (mouth + .4))))
             arms.append((q, s, away, mouth, length, k, signal, RANK.get(q.cls, 9) > top, len(here)))
-    cross = []  # (way, metres along, marked how)
+    cross, plain = [], []  # (way, metres along, marked how), and where people cross with no paint at all
     kind, bar, gap, deep = look.crossing
     sealed = [s for s in plan.main if id(s) in home]
     if sealed:
@@ -146,7 +146,10 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> np.ndarray:
         for f in plan.crossings:
             tag = dict(f.props.get("source_tags") or [])
             i = tree.query_nearest(f.geom, max_distance=6, all_matches=False)
-            if len(i) and tag.get("crossing") not in ("unmarked", "no") and tag.get("crossing:markings") != "no":
+            if len(i) and tag.get("crossing") == "unmarked" or len(i) and tag.get("crossing:markings") == "no":
+                q, at = home[id(sealed[int(i[0])])]
+                plain.append((q, at + sealed[int(i[0])].geom.project(f.geom)))
+            elif len(i) and tag.get("crossing") != "no":
                 s = sealed[int(i[0])]
                 q, at = home[id(s)]
                 at += s.geom.project(f.geom)
@@ -161,8 +164,10 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> np.ndarray:
         if found is None and q.town and busy and length > mouth + 14 and (signal or luck(q, 3 + round(s) % 7) < look.crossing_share) and RANK.get(q.cls, 9) < 8:
             found = (q, s + away * (mouth + .9 + deep / 2), kind, signal)
             cross.append(found)
+        elif found is None and q.town and length > mouth + 6:  # a corner lets the kerb down whether it is painted or not
+            plain.append((q, s + away * (mouth + .9 + deep / 2)))
         mouths[id(q), round(s, 1), away] = found
-    w.data["crossed"] = [c[:2] for c in cross]  # where the kerb is let down (paving.ramps)
+    w.data["crossed"] = [*(c[:2] for c in cross), *plain]  # where the kerb is let down (paving.ramps)
     for q, at, how, _ in cross:
         _crossing(P, q, at, how, bar if how != "lines" or kind == "lines" else .3, gap, deep, luck(q, 5))
         shut[id(q)].append((at - deep / 2 - .5, at + deep / 2 + .5))
@@ -225,6 +230,8 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> np.ndarray:
         for (a0, z0, u0, d0), (a1, z1, u1, d1) in zip(x, x[1:]):
             v = z0
             pair = {u0, u1}
+            if q.bridge is not None and big and a1 - z0 > .6:  # girders stand between
+                continue
             if u0 in DRIVEN and u1 in DRIVEN:
                 if "turn" in pair:  # one may turn off from here, not drive on: broken inside
                     side = 1 if u1 == "turn" else -1
@@ -233,6 +240,9 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> np.ndarray:
                 elif d0 == d1:
                     if "bus" in pair and u0 != u1:
                         P.along(q, free, v, .2 if t.bus_lane else .15, "white", None if luck(q, 13) < .6 else (3, 1), old)
+                    elif q.bridge is not None and w.place.get("cc") == "US" and q.length > 250 and z0 - a0 < 3.5:
+                        P.along(q, free, v, .13, "white", None, old)  # on a long narrow bridge one stays in lane; beside the line are the marks of an older one
+                        P.along(q, [(a, min(a + 12, b)) for a, b in free for a in np.arange(a, b, 12) if luck(q, a // 12 + 40) < .45], v + .24, .13, "white", (.07, .11), .35)
                     elif striped or q.one:
                         P.along(q, free, v, look.lane[2], "white", look.lane[:2], old)
                 elif striped and roadway >= look.middle_from:
@@ -249,6 +259,12 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> np.ndarray:
                 if (big or q.bridge is not None) and (q.bridge is not None or luck(q, 16) < share + .5 * (share >= .3 and q.cls in ("motorway", "trunk"))):
                     inner = q.one and (v < 0) == (q.one * keep > 0)  # beside the median
                     P.along(q, free, v, width or .1, look.median_edge if inner else colour, (on, off) if k_ == "dash" else None, old * .7)
+        if q.bridge is not None and big:  # beside a girder there is a line too
+            for i, (a, b, use, _) in enumerate(x):
+                for t_, o in ((a + .16, x[i - 1] if i else None), (b - .16, x[i + 1] if i + 1 < len(x) else None)):
+                    if use in DRIVEN and (o is None or max(a - o[1], o[0] - b) > .6):
+                        inner = q.one and i == 0
+                        P.along(q, free, t_, .12, look.median_edge if inner else look.edge_open[0] or "white", None, old)
         # by the kerb of a town: a line now and then, and where one may not stop
         if q.town and q.bridge is None and big and x[0][2] in DRIVEN and x[-1][2] in DRIVEN and luck(q, 16) < look.edge_town[5]:
             for v in (a + .45, z - .45):
