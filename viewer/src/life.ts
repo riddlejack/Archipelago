@@ -503,8 +503,8 @@ export class Life {
         p.fine.put(p.all, at * NUM);
         p.px[at] = -1;
       }
-      // a bird in the air under four pixels from tip to tip reads as dirt on the picture
-      for (let i = 0; i < p.n; i++) if (p.px[i] > (beast || p.all[i * NUM + 14] === 1 ? 0.8 : 1.6)) p.plain.put(p.all, i * NUM);
+      // a bird in the air under eight pixels from tip to tip reads as dirt on the picture
+      for (let i = 0; i < p.n; i++) if (p.px[i] > (beast || p.all[i * NUM + 14] === 1 ? 0.8 : 3.6)) p.plain.put(p.all, i * NUM);
       p.fine.done(); p.plain.done();
     }
   }

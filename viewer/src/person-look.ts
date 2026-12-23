@@ -71,7 +71,7 @@ function clothTexture(): THREE.DataArrayTexture {
 // ------------------------------------------------------------------------------------------------ shaders
 
 const HEART = vec3(0, 1.628, -0.012);
-export interface Tables { shapes: THREE.DataTexture; poses: THREE.DataTexture; looks: THREE.DataTexture; clock: N; /** how hard it rains on them, 0 to 1 */ rain: N; kit: Kit }
+export interface Tables { shapes: THREE.DataTexture; poses: THREE.DataTexture; looks: THREE.DataTexture; clock: N; /** how hard it rains on them, 0 to 1 */ rain: N; /** and how much snow lies on them */ snow: N; kit: Kit }
 
 const qrot = (q: N, v: N): N => v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w))).mul(2));
 
@@ -286,6 +286,16 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
       // wool and cotton are never one flat colour
       c.mulAssign(mix(float(1), fuzz.mul(0.5).add(0.75), cloth_.mul(select(lF.y.equal(Low.JEANS).and(is(Part.PANTS)), float(0.8), float(0.24)))));
     }
+    // snow falls on what faces up: hat, hair and shoulders, unless there is an umbrella over them; more on those who have been out longer
+    If(T.snow.greaterThan(0.001), () => {
+      const roof = is(Part.BAG).toVar(), cover = step(6.5, l(15).y).toVar(), high = smoothstep(1.02, 1.30, y).mul(0.75).add(0.25);
+      const on = select(is(Part.HAT).or(is(Part.VEIL)).or(roof), float(1), select(is(Part.HAIR), float(0.8), select(part.lessThan(Part.COLLAR + 0.5).or(is(Part.DRAPE)).or(is(Part.STRAP)), high, select(is(Part.SHOE), float(0.5), float(0))))).mul(select(roof, float(1), oneMinus(cover))).toVar();
+      const much = T.snow.mul(fract(seed.mul(3.7)).mul(0.6).add(0.4)).mul(on).toVar(), grain = near ? texture(noiseTexture(), uv.mul(31).add(seed)).b.sub(0.5).mul(0.9).add(fuzz.sub(0.5).mul(0.5)) : float(0);
+      const white = smoothstep(float(1.02).sub(much.mul(0.52)), float(1.20).sub(much.mul(0.42)), normalize(vN).y.add(grain)).mul(much.mul(3).min(1)).mul(0.92).toVar();
+      c.assign(mix(c, vec3(0.78, 0.82, 0.88), white));
+      rough.assign(mix(rough, float(0.95), white));
+      kinds.x.mulAssign(oneMinus(white));
+    });
     const grazing = oneMinus(facing);
     c.mulAssign(grazing.pow(3).mul(0.30).mul(cloth_).add(1));
     worn.assign(c.mul(ao.mul(0.45).add(0.55)));
@@ -304,7 +314,9 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     const gone = vU.x.greaterThan(0.9).and(part.equal(Part.DRAPE).or(part.equal(Part.VEIL)).or(part.equal(Part.TOP).and(vU.x.lessThan(19.4)).and(q.y.lessThan(0.945).or(vU.x.greaterThan(10.6))))).toVar();
     const kind = l(7).y, slit = part.equal(Part.TOP).and(kind.greaterThan(3.5)).and(abs(q.x).greaterThan(0.08)).and(abs(q.z.add(0.004)).lessThan(select(kind.greaterThan(4.5), smoothstep(1.03, 0.25, q.y).mul(0.055), smoothstep(0.80, 0.50, q.y).mul(0.022))));
     gone.assign(gone.or(slit).or(part.equal(Part.TOP).and(vX.x.lessThan([0.97, 0.05, 0.4][level])).or(part.equal(Part.DRAPE).and(vX.x.lessThan(1.04)))));
-    gone.assign(gone.or(length(cameraPosition.sub(positionWorld)).lessThan(blind).and(q.y.greaterThan(1.0).or(q.y.greaterThan(0.93).and(abs(q.x).lessThan(0.19))))));
+    // of oneself: no head, chest or bag, but both arms from near the shoulder on. (In the pose of the mould they hang a little out, so a slanting line parts them from the ribs.)
+    const off = length(cameraPosition.sub(positionWorld)).toVar(), ribs = float(0.118).add(float(1.4).sub(q.y).mul(0.141));
+    gone.assign(gone.or(off.lessThan(blind).and(off.lessThan(0.47).or(part.equal(Part.STRAP)).or(part.equal(Part.BAG)).or(q.y.greaterThan(1.33)).or(q.y.greaterThan(0.93).and(part.notEqual(Part.SLEEVE)).and(abs(q.x).lessThan(ribs))))));
     if (level > 1) return gone.not();
     if (!near) return gone.or(part.equal(Part.HAIR).and(vU.z.greaterThan(0.6))).not();
     // a lock is as many hairs as there are in its picture, and what is under the locks thins out toward its edge

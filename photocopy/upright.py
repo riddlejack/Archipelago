@@ -11,7 +11,7 @@ import numpy as np
 from scipy import ndimage
 from scipy.spatial import cKDTree
 
-from . import strand, trees
+from . import stones, strand, trees
 
 STEP = .5  # metres, along the wall and up it, at which its place is kept
 REACH = 26.0  # metres before and behind the measured line that belong to it
@@ -127,7 +127,7 @@ def rounds(w, log=None) -> None:
         R *= np.clip((a["top"] - Y) / 1.2, 0, 1)[:, None] ** .5
         if (q := strand.same(w.data.get("strand"), a["x"], a["z"], float(np.nanmax(R)) + 5)) is not None:
             Y, R = _outlined(Y, R, T, q)
-        _seat(w, a["x"], a["z"], Y, R)
+        _seat(w, a["x"], a["z"], Y, _cut(w, Y, R, a["x"], a["z"]))
     known = list(w.data["rounds"])
     for q in (w.data.get("strand") or {}).get("rocks") or []:  # what stands in the surf, as one photo has it
         if any(math.hypot(q["x"] - o["x"], q["z"] - o["z"]) < o["reach"] + 5 or strand.same(dict(rocks=[q], eye=w.data["strand"].get("eye", (0, 0))), o["x"], o["z"], o["reach"] + 5) for o in known):
@@ -136,11 +136,51 @@ def rounds(w, log=None) -> None:
         R = strand.round_of(q, T)
         low = np.arange(math.ceil(3 / STEP), 0, -1)  # and on down under the water
         R = np.concatenate([R[:1] + .5 * STEP * low[:, None], R])
-        _seat(w, q["x"], q["z"], np.r_[q["y"][0] - STEP * low, q["y"]], R)
+        Y = np.r_[q["y"][0] - STEP * low, q["y"]]
+        _seat(w, q["x"], q["z"], Y, _cut(w, Y, R, q["x"], q["z"], .45))  # (what the surf rolls over is worn)
     if w.data["rounds"]:
         w.note("the stacks photographs measured", "surveyed", "", f"{len(w.data['rounds'])} stand as they were seen from the side; their far sides are inferred")
         if log:
             log(f"stacks measured from the side: {len(w.data['rounds'])}")
+
+
+def _in_beds(w) -> bool:
+    """Whether a map or somebody says that the rock here lies in beds. (What it looks like from above is told only later.)"""
+    told = w.fact("rock") if hasattr(w, "fact") else None
+    if not told:
+        return False
+    shares = {told.value: 1.0} if told.how == "told" or not told.shares else told.shares
+    known = {k: v for k, v in shares.items() if k in stones.BEDS}
+    return sum(v * stones.BEDS[k] for k, v in known.items()) > .5 * sum(known.values()) > 0
+
+
+def _cut(w, Y: np.ndarray, R: np.ndarray, x: float, z: float, much: float = 1) -> np.ndarray:
+    """A stack of beds has no soft outline: each course of it breaks off upright, hard ones stick out square and soft ones sit back, and round the
+    stack a course is broken into blocks at its joints. Photographs from half a mile off show the great steps and round off the rest. The courses are told
+    by the height alone, so that all the stacks of a bay have the same."""
+    if not _in_beds(w):
+        return R
+    rng = np.random.default_rng(11)
+    tops = -400 + np.cumsum(np.clip(rng.lognormal(.72, .42, 500), 1, 4.5))
+    out = np.where(rng.random(500) < .22, -1.0, rng.uniform(-.25, .75, 500))  # one in five or so is soft
+    level = Y + w.origin_elevation
+    k = np.searchsorted(tops, level)
+    size, n = much * np.clip(np.nanmedian(R) / 9, .25, 1), R.shape[1]
+    own = np.random.default_rng(int(abs(x) * 31 + abs(z) * 17))
+    done = R.copy()
+    for c in np.unique(k):
+        m = k == c
+        if np.isfinite(R[m]).all(1).sum() < 2:
+            continue
+        mean = np.nanmean(R[m], 0)
+        # blocks a few metres wide between joints, none quite as far out as the next
+        wide = max(int(n * 3.5 / max(2 * np.pi * float(np.median(mean)), 7)), 4)
+        at = np.sort(own.choice(n, max(n // wide, 3), replace=False))
+        which = np.searchsorted(at, np.arange(n), "right") % len(at)
+        block = ndimage.gaussian_filter1d(own.uniform(-.35, .35, len(at))[which], .7, mode="wrap")
+        done[m] = R[m] * .2 + mean * .8 + size * (.62 * out[c] + block)
+    done = done * (free := np.clip((Y[-1] - Y) / 2.5, 0, 1)[:, None]) + R * (1 - free)
+    return np.where(np.isfinite(R), np.maximum(done, .55 * R), R)
 
 
 def _outlined(Y: np.ndarray, R: np.ndarray, T: np.ndarray, q: dict) -> tuple[np.ndarray, np.ndarray]:
@@ -204,6 +244,15 @@ def _seat(w, x0: float, z0: float, Y: np.ndarray, R: np.ndarray) -> None:
                 reef |= on
             if sand is not None:
                 sand &= ~on
+                lab, n = ndimage.label(sand & (d < reach + 60))  # a few metres of sand at its foot, with the sea all round, were foam or wet rock
+                size = np.bincount(lab.ravel(), minlength=n + 1) * g.cell**2
+                bar = (size < 400)[lab] & (lab > 0) & near
+                if bar.any():
+                    sand &= ~bar
+                    dry &= ~bar
+                    sea |= bar
+                    h[bar] = np.minimum(h[bar], -w.origin_elevation - .3)
+                    bare = np.where(bar[m], np.minimum(bare, -w.origin_elevation - .3), bare)
         h[m] = np.maximum(bare, top)
 
 

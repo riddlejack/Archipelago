@@ -22,7 +22,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: "World, camera and exports", python: "3.11", what: "tests --ignore tests/test_solve.py" }
+          - { name: "World, camera and exports, A to G", python: "3.11", what: "tests/test_[a-g]*.py" }
+          - { name: "World, camera and exports, H to Z", python: "3.11", what: "tests/test_[h-z]*.py --deselect tests/test_solve.py" }
           - { name: "Solver", python: "3.13", what: "tests/test_solve.py" }
     steps:
       - uses: actions/checkout@v4
@@ -124,3 +125,19 @@ jobs:
       - name: Build standalone WebGPU island viewer
         working-directory: islands/site
         run: npm run build:islands
+
+  site:
+    name: Shared world site
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: "*/package-lock.json"
+      - run: npm ci --no-audit --no-fund
+        working-directory: viewer
+      - run: npm ci --no-audit --no-fund && npm run build
+        working-directory: site

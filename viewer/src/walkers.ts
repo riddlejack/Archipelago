@@ -1,6 +1,6 @@
 // People on foot, stepped with the traffic: along the walks, waiting at the kerb, crossing when they may, stepping round each other.
 import { DT, byHour, type Traffic } from './traffic';
-import { ASPHALT, Cells, along, hash, walkAt, type At, type Cross, type Ground, type Roads } from './roads';
+import { ASPHALT, Cells, along, hash, walkAt, walkTime, type At, type Cross, type Ground, type Roads } from './roads';
 import type { Walk, Walks } from './walks';
 import type { FolkDoc } from './folk';
 
@@ -50,7 +50,7 @@ export class Walkers {
     this.deep = cut.deep;
     // few set out where there is no going on
     // where there is always a crowd it keeps hours of its own
-    const usual = Math.max(0.02, h / Math.max(full, 1e-6)), much = (this.much = Float32Array.from(all, (w) => Math.max(w.busy * full, w.crush ? w.crush.n * byHour(w.crush.by.hours, hour) / usual : 0)));
+    const usual = Math.max(0.02, h / Math.max(full, 1e-6)), much = (this.much = Float32Array.from(all, (w) => Math.max(w.busy * full, w.crush ? (w.crush.n * (folk?.usual ?? 1) * byHour(w.crush.by.hours, hour)) / usual : 0)));
     const ask = all.map((w) => Math.min(1, (this.deep[0][w.id] + this.deep[1][w.id]) / 160) * ((w.len - this.shut[w.id].reduce((q, [a, b]) => q + b - a, 0)) / 100) * much[w.id]), far = all.map((w) => Math.hypot(w.x[w.n >> 1], w.z[w.n >> 1]));
     // as many as there would be for as far out as they last, and ever fewer beyond; by the busiest hour, so that whoever is about at a quiet one is there at a busy one too
     let r = 1e5;
@@ -182,6 +182,8 @@ export class Walkers {
 
   private may(c: Cross, width: number, time: number, k: Walker): boolean {
     const m = c.arm?.cross ?? c, g = m.node?.signal;
+    // where everybody crosses at once nobody steps off before the last car is out of the way; but one that is stuck there doesn't hold them for ever
+    if (g?.all && walkTime(g, 0, time)[0] < 16 && !this.traffic.emptied(g)) return false;
     // on red, some look whether anything comes at all, and go
     if (g && (m.arm || g.all)) return m.cars === 0 && (walkAt(g, m.arm?.phase ?? 0, width, time) === 1 || (!g.all && width < 13 && k.v < 0.1 && hash(k.id * 17 + k.turns, 94) < (this.roads.doc.traffic?.rules ? this.roads.doc.traffic.jaywalk * 0.4 : 0) && !this.traffic.near(m, 1 + width / 1.3)));
     m.want = 1;

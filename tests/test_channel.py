@@ -1,0 +1,74 @@
+"""A river as an old photo has it: found in the picture, carried to the map, and laid there."""
+
+from types import SimpleNamespace
+
+import numpy as np
+
+from photocopy import channel
+from photocopy.camera import Camera
+from photocopy.raster import Grid
+
+HIGH = 40.0
+
+
+def _place():
+    """A level river 60 m wide that runs east at 100 to 160 m north of a lens 40 m up, on a flat a metre over the water."""
+    g = Grid(256, 512)
+    x, z = np.broadcast_arrays(*g.centres())
+    wet = (z < -100) & (z > -160)
+    ground = np.where(wet, -HIGH - 1.5, -HIGH + 1.0).astype(np.float32)
+    w = SimpleNamespace(grids=[g], ground=[ground], data=dict(water_wet=[wet, None], water_level=[np.where(wet, -HIGH, 0).astype(np.float32), None]))
+    w.grids.append(Grid(2048, 512))
+    return w, g, wet
+
+
+def _photo(far_bank: float, near_bank: float):
+    c = Camera(width=1280, height=960, x=0, y=0, z=0, yaw=0, pitch=-16, f=1100.0)
+    Y, X = np.mgrid[0:960, 0:1280]
+    R = c.rays(np.column_stack([X.ravel() + .5, Y.ravel() + .5]))
+    t = np.where(R[:, 1] < -.02, -HIGH / np.minimum(R[:, 1], -.02), np.inf)
+    z = (R[:, 2] * t).reshape(X.shape)
+    depth = (t * (R @ -c.rotation()[:, 2])).reshape(X.shape)
+    rng = np.random.default_rng(0)
+    v = np.where((z < near_bank) & (z > far_bank), 210 + rng.normal(0, 3, X.shape), 70 + rng.normal(0, 16, X.shape))
+    land = np.where(np.isfinite(depth), 1 / np.where(np.isfinite(depth), depth, 1), 0).astype(np.float32)
+    return np.repeat(np.clip(v, 0, 255).astype(np.uint8)[..., None], 3, 2), dict(camera=c, land=land, free=land), z
+
+
+def test_the_river_is_seen_where_it_ran():
+    w, g, wet = _place()
+    image, u, z = _photo(-160, -118)  # the near bank stood 18 m further out
+    seen = channel.water(w, u, image)
+    river = (z < -118) & (z > -160)
+    assert (seen & river).sum() > .93 * river.sum()
+    assert (seen & ~river).sum() < .05 * river.sum()
+
+
+def test_a_bank_that_moved_is_moved_back():
+    w, g, wet = _place()
+    image, u, _ = _photo(-180, -118)
+    q = channel.read(w, u, image)
+    x, z = np.broadcast_arrays(*g.centres())
+    middle = np.abs(x) < 30
+    assert q["dry"][middle & (z > -115) & (z < -103)].mean() > .9
+    assert q["wet"][middle & (z < -163) & (z > -177)].mean() > .9
+    assert not q["wet"][middle & (z > -95)].any() and not q["dry"][middle & (z < -122)].any()
+    w.data["channel"] = q
+    now, more, ground = channel.then(w, g, wet, w.data["water_level"][0], w.ground[0])
+    assert not now[middle & (z > -115) & (z < -103)].any() and now[middle & (z < -163) & (z > -177)].mean() > .9
+    assert (ground[middle & (z > -115) & (z < -103)] > -HIGH).mean() > .9  # stones, dry
+    assert (ground[more] < -HIGH).all()
+
+
+def test_a_river_that_has_not_moved_stays():
+    w, g, wet = _place()
+    image, u, _ = _photo(-160, -100)
+    assert channel.read(w, u, image)["much"] < 300
+
+
+def test_no_river_nothing_to_say():
+    w, g, wet = _place()
+    image, u, _ = _photo(-160, -100)
+    w.data["water_wet"] = [np.zeros_like(wet), None]
+    assert channel.read(w, u, image) is None
+    assert channel.then(w, g, wet, wet * 1.0, w.ground[0]) is None
