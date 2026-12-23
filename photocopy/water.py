@@ -209,6 +209,8 @@ def _bodies(w):
     out, ocean, seen = [], None, set()
     g = w.grids[2]
     box = shapely.box(-g.half, -g.half, g.half, g.half)
+    pools = lambda f: f.props.get("class") in ("swimming_pool", "pool")
+    houses = shapely.STRtree([f.geom for scope in ("near", "mid") for f in w.data[scope].get("building", [])]) if any(pools(f) for scope in ("near", "mid") for f in w.data[scope].get("water", [])) else None
     for scope in ("near", "mid"):
         for f in w.data[scope].get("water", []):
             if f.props["id"] in seen or f.geom.geom_type not in ("Polygon", "MultiPolygon"):
@@ -220,6 +222,8 @@ def _bodies(w):
                 continue
             if s == "physical" or f.geom.area < 12 or c in ("swimming_pool", "pool") and f.geom.area < 12:
                 continue
+            if houses is not None and pools(f) and len(houses.query(f.geom.representative_point(), predicate="within")):
+                continue  # up on a roof, or indoors: at street level it would flood the block
             geom = f.geom.intersection(box).buffer(0)
             for p in getattr(geom, "geoms", [geom]):
                 if p.geom_type == "Polygon" and p.area > 12:
@@ -581,10 +585,17 @@ def fill(w) -> None:
             L = _spread(lev, wet)
             dry = G > L + (.30 if r == 0 else .9)
             dry = ndimage.binary_opening(dry & scan.measured, iterations=2 if r == 0 else 1)
+            if any(q["poly"].area > 1e5 and not q["runs"] for q in out):  # a great lake has waves on the day it is flown over: what stands out of it low and small is one of them
+                piece, many = ndimage.label(dry & wet)
+                if many:
+                    n_, top = np.arange(1, many + 1), G - L
+                    wave = (ndimage.sum_labels(np.ones_like(piece), piece, n_) * g.cell**2 < 600) & (ndimage.maximum(top, piece, n_) < 1.6) & (ndimage.minimum(ndimage.distance_transform_edt(wet) * g.cell, piece, n_) > 6)
+                    dry &= ~np.isin(piece, n_[wave])
             low = (G < L + .06) & scan.measured & ~air
             if ocean is not None and ocean != "far":  # what lies lower on that side is the sea
                 low &= surface.rasterize([(ocean, 1)], g) == 0
-            reach = ndimage.binary_dilation(wet, iterations=max(1, int(28 / g.cell)))
+            basin = np.isin(lab, [i + 1 for i, q in enumerate(out) if q["kind"] == "human_made" and q["poly"].area < 2500])  # a pool has a rim, and what lies lower round it is dry
+            reach = ndimage.binary_dilation(wet & ~basin, iterations=max(1, int(28 / g.cell))) | wet
             more = ndimage.binary_propagation(wet & ~dry, mask=(wet & ~dry) | (low & reach))
             lev, fx, fz = np.where(more, L, lev), np.where(more, _spread(fx, wet), fx), np.where(more, _spread(fz, wet), fz)
             wet = more

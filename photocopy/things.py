@@ -24,7 +24,11 @@ A thing has its own axes: metres to the right (x), up from the ground at `at` (y
     bar     one straight piece `from` [x, y, z] `to`, `wide` (and `deep`); "sort": box, laced, open, rolled, rope, cable, rod, plank; or rail, net, fence, a panel `wide` tall
 
 `turn` turns a part about its own spot. `times` repeats one: {"n": 12, "step": [2.4, 0, 0]} in a row, or {"n": 28, "round": [0, 0], "through": 180} about a
-point. `of` is one of STUFF, `colour` its colour in plain daylight, `stones` how large its blocks are. There are no letters: what a sign says is left out.
+point. A part `of` storeys may say how its windows are laid out: "front": {"bay": 1.5, "pier": 0.5, "storey": 3.9, "band": 1.1, "foot": 9, "deep": 0.4, "sunk": 0.7,
+"bars": 2, "glass": "#5b5046", "bands": "#3a3632"}, metres all but `sunk`: from pier to pier and how wide one is, from floor to floor and how much of that is wall,
+how high up the rows begin (below is a lobby, all glass), how far back the glass stands and what share of that the bands do, sheets of glass between two piers, and
+the colours of the glass and of the bands. Stone towers of the twenties have piers and sunk bands; `pier` 0 gives ribbon windows, `band` 0 glass from top to bottom.
+`of` is one of STUFF, `colour` its colour in plain daylight, `stones` how large its blocks are. There are no letters: what a sign says is left out.
 """
 
 from __future__ import annotations
@@ -42,7 +46,7 @@ from . import ornament as o
 from .buildings import BLANK, TRIM, triangles
 
 STUFF = {"rock": K.ROCK, "stone": K.STONE, "concrete": K.CONCRETE, "plate": K.PLATE, "slate": K.SLATE, "metal": K.METAL, "gold": K.GOLD, "glass": K.PANE, "wood": K.WOOD, "brick": K.BRICK, "rubble": K.RUBBLE,
-         "plaster": K.PLASTER, "tile": K.TILE, "glazing": K.GLAZING, "storeys": K.STOREYS}  # painted walls, rows of roof tiles, the glass skin of an office tower, a wall of it with rows of windows (`stones` is how far one pane, tile or window is from the next)
+         "plaster": K.PLASTER, "tile": K.TILE, "glazing": K.GLAZING, "storeys": K.STOREYS, "mirror": K.MIRROR}  # painted walls, rows of roof tiles, the glass skin of an office tower, a wall of it with rows of windows (`stones` is how far one pane, tile or window is from the next), and steel polished until the city shows in it
 SORTS = {"box": K.BOX, "laced": K.LACED, "open": K.OPEN, "rolled": K.ROLLED, "rope": K.ROPE, "cable": K.CABLE, "rod": K.ROD, "plank": K.PLANK, "rail": K.RAIL, "net": K.NET, "fence": K.FENCE}
 STONES = {K.ROCK: .5, K.STONE: .6, K.RUBBLE: .35, K.GLAZING: 1.5, K.STOREYS: 3.0, K.TILE: .24}
 PLANS = {"round": [(math.cos(a), math.sin(a)) for a in np.linspace(0, 2 * math.pi, 49)[:-1]], "square": [(-1, -1), (1, -1), (1, 1), (-1, 1)]}
@@ -85,6 +89,16 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
             kinds[k](q)
         return v
 
+    def front(v):
+        kinds = {"bay": number(.4, 40), "pier": number(0, 20), "storey": number(2, 40), "band": number(0, 30), "foot": number(0, 200), "deep": number(0, 3), "sunk": number(0, 1), "bars": number(1, 12, True), "glass": colour, "bands": colour}
+        if not isinstance(v, dict) or not v or not set(v) <= set(kinds):
+            raise No(f"may have {', '.join(kinds)}")
+        for k, q in v.items():
+            kinds[k](q)
+        if v.get("pier", .6) > .95 * v.get("bay", 3) or v.get("band", 1.2) > .95 * v.get("storey", 3.7):
+            raise No("leaves no room for windows")
+        return v
+
     def form(v):
         if isinstance(v, str):
             return among(*PLANS)(v)
@@ -105,7 +119,7 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
             raise No("has to rise from ring to ring")
         return v
     up, tall = number(-30, TALL), size(TALL)
-    anywhere = {"of": among(*STUFF), "colour": colour}, {"stones": number(.05, 5), "turn": number(-360, 360), "times": times}
+    anywhere = {"of": among(*STUFF), "colour": colour}, {"stones": number(.05, 5), "turn": number(-360, 360), "times": times, "front": front}
     return anywhere, {
         "block": ({"size": several(size(), tall, size())}, {"at": at3, "top": number(0, 3)}),
         "prism": ({"line": plan, "tall": tall}, {"foot": up, "top": number(0, 3)}),
@@ -192,6 +206,7 @@ def moved(M: K.Kit, turn: float, by=(0.0, 0.0, 0.0), about=(0.0, 0.0)) -> K.Kit:
         P, N = np.asarray(M.P, float), np.asarray(M.N, float)
         x, z = _turned(P[:, 0], P[:, 2], turn, about)
         M.P = [tuple(q) for q in np.column_stack([x + by[0], P[:, 1] + by[1], z + by[2]]).tolist()]
+        M.F = [f + by[1] if isinstance(s, K.Front) else f for s, f in zip(M.S, M.F)]
         x, z = _turned(N[:, 0], N[:, 2], turn)
         M.N = [tuple(q) for q in np.column_stack([x, N[:, 1], z]).tolist()]
     old, M.members = M.members, []
@@ -376,7 +391,9 @@ def _wall(M, p: dict) -> None:
 
 def _part(p: dict) -> K.Kit:
     stuff = STUFF[p["of"]]
-    look = (stuff, p["colour"], float(p.get("stones", STONES.get(stuff, 0))))
+    if stuff == K.STOREYS and p.get("front"):
+        stuff = K.Front(**p["front"])
+    look = (stuff, p["colour"], float(p.get("stones", 0 if isinstance(stuff, K.Front) else STONES.get(stuff, 0))))
     M, s = K.Kit({BLANK: look, TRIM: look}), p["is"]
     at = [float(v) for v in p.get("at", (0, 0, 0))]
     own = (at[0], at[-1])
@@ -421,7 +438,27 @@ def _part(p: dict) -> K.Kit:
         a, b = (np.array(p[k], float) for k in ("from", "to"))
         own = tuple(((a + b) / 2)[[0, 2]])
         M.bar(a, b, float(p["wide"]), float(p.get("deep", p["wide"])), SORTS[p.get("sort", "box")], BLANK)
+    if isinstance(stuff, K.Front) and M.T:
+        _whole_bays(M, stuff.bay)
     return moved(M, float(p["turn"]), about=own) if p.get("turn") else M
+
+
+def _whole_bays(M: K.Kit, bay: float) -> None:
+    """Count along every face from its own corner, and stretch the count a little so that a whole number of bays fits."""
+    T, U = np.array(M.T), np.array(M.U, float)
+    own = np.arange(len(U))
+    for _ in range(64):  # corners that hang together are one face
+        low = own[T].min(1)
+        new = own.copy()
+        np.minimum.at(new, T.ravel(), np.repeat(low, 3))
+        if (new == own).all():
+            break
+        own = new
+    for k in np.unique(own):
+        at = own == k
+        a, L = U[at, 0].min(), np.ptp(U[at, 0])
+        U[at, 0] = (U[at, 0] - a) * (max(round(L / bay), 1) * bay / max(L, 1e-6))
+    M.U = [tuple(q) for q in U.tolist()]
 
 
 def make(parts: list[dict]) -> K.Kit:
