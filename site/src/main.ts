@@ -342,7 +342,7 @@ function dress(f: HTMLIFrameElement): void {
   s.textContent = `@font-face{font-family:Franklin;src:url(${FONT}) format("woff2");font-weight:100 900}
 :root{color-scheme:light;--ink:#131313;--dim:#585856;--pane:#f4f4f2;--line:#0000;--lamp:#087a3c}
 body{font-family:Franklin,"Helvetica Neue",Arial,sans-serif;font-weight:450}
-header{display:none}[data-k="link"]{display:none!important}
+header,.was{display:none}[data-k="link"],[data-k="ride"],[data-k="receipt"],[data-k="shutter"]{display:none!important}
 .dock,.sheet,.toast{background:#f4f4f2;color:#131313;backdrop-filter:none;border:0;border-radius:0}
 .dock{padding:0;gap:0;align-items:stretch}.strip{gap:0;padding:0 6px}.day{padding:0 14px;border-left:1px solid #c9c9c5}.tools{gap:0;border-left:1px solid #c9c9c5}
 .day output{font-weight:650;font-size:15px}.day input{accent-color:#131313}.day input:focus-visible{accent-color:#087a3c}
@@ -355,7 +355,7 @@ header{display:none}[data-k="link"]{display:none!important}
 @media(hover:hover){.tools button:hover,.pass:hover,.spot:hover{background:#131313;color:#f4f4f2}}
 @media(max-width:860px){.dash{top:76px}.dock{width:auto;max-width:calc(100vw - 16px);bottom:8px}.tools{border-left:0;overflow-x:auto}.hint,.toast{bottom:124px}}
 .marks{mask-image:linear-gradient(#0000 76px,#000 104px)}
-[data-side] .dock,[data-side] .hint,[data-side] .toast{left:calc(50% - 215px)}[data-side] .dock{flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 460px)}
+[data-side] .dock,[data-side] .hint,[data-side] .toast{left:calc(50% - 215px)}[data-side] .strip{display:none}[data-side] .day{border:0}
 @media(max-width:1000px){[data-side] .dock,[data-side] .hint{visibility:hidden}}`;
   d.head.append(s);
   d.addEventListener('keydown', (e) => { if (e.key === 'Escape' && better.open) better.show(false); if (e.key === 'h' || e.key === 'H') setTimeout(() => document.body.toggleAttribute('data-bare', !d.body.hasAttribute('data-ui'))); });
