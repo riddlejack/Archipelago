@@ -118,6 +118,8 @@ export class PhotoLayer {
   readonly people = uniform(1);
   /** 1 to stand up what the photo shows, at its own distance, once one leaves the spot */
   readonly up = uniform(1);
+  /** whether houses keep the fronts it has of them when it is put away; not where somebody has said what they are, and they are built so */
+  readonly fronts = uniform(1);
   /** What is left of the light they were taken in: 1 at the photo's own hour, little at night. */
   readonly dim = uniform(1);
   current: PhotoDoc | null = null;
@@ -213,6 +215,7 @@ export class PhotoLayer {
     this.sheet.value.set(near ? this.steps.value.image.width / 1.5 : 1, near ? this.steps.value.image.height : 1);
     if (near) near.userData.q = null;
     this.wide.value = d.width;
+    this.fronts.value = d.fronts === false ? 0 : 1;
     this.fold.value.set(u?.width ?? 1, u?.height ?? 1, near ? 1 : 0);
     this.picture.value = pic;
     this.who.value = who ?? this.blank;
@@ -408,7 +411,7 @@ export class PhotoLayer {
         const known = texture(this.near, floor(hit.xy.mul(this.fold.xy)).add(0.5).div(this.fold.xy)).level(0).g.toVar(); // 1 ground or a house, which the world has; 2 a front the photo shows clean and whole
         const ours = step(0.5, known).toVar(), wall = steep(hit.xy).toVar();
         // a house keeps such a front when the photo is put away, and no other has any of the photo then (far off, its distances are only written down to a metre or two)
-        const front = step(1.5, known).mul(oneMinus(smoothstep(0.7, 1.4, abs(hit.z.sub(z)).sub(z.mul(0.012))))).toVar(), grain = fine(hit.xy).toVar();
+        const front = step(1.5, known).mul(this.fronts).mul(oneMinus(smoothstep(0.7, 1.4, abs(hit.z.sub(z)).sub(z.mul(0.012))))).toVar(), grain = fine(hit.xy).toVar();
         // and walked up to, till each of the photo's pixels would cover several of ours, it gives way to the wall as it is drawn, whose bricks and frames are sharp
         const plenty = smoothstep(BLURRED, CLEAR, grain).mul(smoothstep(0.24, 0.42, grain.mul(step1).mul(hit.z))).toVar();
         // (what grows within a few steps hides the ground it grows on, and lies as near as that does)
