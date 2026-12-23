@@ -198,7 +198,7 @@ def species(T: np.ndarray, fl: dict, river: np.ndarray, town: np.ndarray, dark: 
         w[:, [WILLOW]] += small * river * .5
         w[np.arange(len(T)), fl["low"]] += (np.clip((4 - h) / 1.5, 0, 1) * (1 - river) * .5)[:, 0]
     if dark is not None:
-        w = w * np.exp(2.4 * (dark[:, None] - .5) * (SHAPE[:, 2] - .45))
+        w = w * np.exp(4.5 * (dark[:, None] - .5) * (SHAPE[:, 2] - .45))
     c = np.cumsum(w, 1)
     return np.argmax(c > rng.random((len(T), 1)) * c[:, -1:], 1)
 

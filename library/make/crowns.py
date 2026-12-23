@@ -270,7 +270,10 @@ def broad(sp: dict, rng, open_: float) -> Tree:
         path = follow(i)
         used[path] = True
         starts += [(k, j) for j in path for k in kids[j] if not used[k]]
-        r = rad[path]
+        r = rad[path].copy()
+        r[-1] = min(r[-1], .0035)  # it ends as a bud and not as a pipe
+        if len(r) > 2:
+            r[-2] *= .7
         paths.append((np.vstack([pos[p:p + 1], pos[path]]) if p >= 0 else pos[path], np.concatenate([[min(rad[p], r[0] * 1.45)], r]) if p >= 0 else r))
     tree.limbs = _pieces(paths)
 
@@ -297,7 +300,7 @@ def broad(sp: dict, rng, open_: float) -> Tree:
         patch = shade.setdefault(key, rng.random())
         turn = rng.uniform(0, 6.283)
         for j in range(c):
-            size = S * float(np.clip(rng.lognormal(0, .22), .6, 1.5))
+            size = S * float(np.clip(rng.lognormal(0, .18), .7, 1.3))
             t = 0 if end and j == 0 else rng.random()
             foot_ = pos[i] + (pos[parent[i]] - pos[i]) * t
             away = unit((foot_ - mid) * [1, .8, 1] + 1e-3)
@@ -328,19 +331,45 @@ def broad(sp: dict, rng, open_: float) -> Tree:
                     reach -= size * .93
                 continue
             tree.twig(foot_, v, up, size, breadth, tone, sway, int(rng.random() * 2) if "flower" in sp else 0, away, rng.random() < .5)
-    if len(tree.cards) > SPRAYS:
-        tree.cards = [tree.cards[i] for i in np.sort(rng.permutation(len(tree.cards))[:SPRAYS])]
+    spare = _leader(tree, heart, top, S, breadth, rng) if lead >= .9 and not many else []
+    if len(tree.cards) > SPRAYS - len(spare):
+        tree.cards = [tree.cards[i] for i in np.sort(rng.permutation(len(tree.cards))[:SPRAYS - len(spare)])]
+    tree.cards += spare
     return tree
 
 
+def _leader(tree: Tree, heart, top: float, S: float, breadth: float, rng) -> list:
+    """The year's shoot and the young whorls under it, which cover a trunk that runs on past its last boughs: without them it ends as a bare pole."""
+    C = np.array([c[0] for c in tree.cards])
+    on = np.hypot(*(C - np.array([heart(y) for y in C[:, 1]]))[:, [0, 2]].T) < S * .8
+    high = np.sort(C[on, 1])
+    y = high[-min(len(high), 12)] if len(high) else top * .9
+    held, tree.cards = tree.cards, []
+    while y < top:
+        f, a = (top - y) / S, rng.uniform(0, 6.28)
+        for j in range(5):
+            d = np.array([math.cos(a + j * 1.257), .75 + rng.normal(0, .15), math.sin(a + j * 1.257)])
+            tree.twig(heart(y), d, [0, 1, 0] + _any(rng) * .3, S * min(.9, .38 + .22 * f) * rng.uniform(.8, 1.15), breadth, rng.random(), .8, 0, d * [1, .5, 1], j % 2 == 0)
+        y += S * .24
+    for j in range(3):
+        tree.twig(heart(top) - np.array([0, S * .22, 0]), np.array([0, 1, 0]) + _any(rng) * .22, _any(rng), S * .45, breadth * .8, rng.random(), .85, 0, None, j % 2 == 0)
+    tree.cards, spare = held, tree.cards
+    return spare
+
+
 def _pieces(paths) -> list:
-    """Paths of (points, radii) cut into lengths of LRINGS rings that follow on from one another, the stoutest first."""
+    """Paths of (points, radii) cut into lengths of LRINGS rings that follow on from one another, the stoutest first. Where that would make
+    more than LIMBS, the slender ones are cut into longer lengths, and then the shortest go."""
+    paths = [q for q in paths if len(q[0]) > 1]
+    slim, long = float(np.median([r[0] for _, r in paths] or [0])), 7
+    while long < 24 and sum(max(1, round((len(p) - 1) / (long if r[0] <= slim else 7))) for p, r in paths) > LIMBS:
+        long += 1
     out = []
     for p, r in paths:
         L = len(p)
         if L < 2:
             continue
-        cut = max(1, round((L - 1) / 7))
+        cut = max(1, round((L - 1) / (long if r[0] <= slim else 7)))
         # through the points smoothly, not from one to the next
         s = np.linspace(0, L - 1, cut * (LRINGS - 1) + 1)
         i = np.minimum(s.astype(int), L - 2)

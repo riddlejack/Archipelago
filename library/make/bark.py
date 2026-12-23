@@ -130,9 +130,9 @@ def aspen(rng, X, Y, W, H):
     while y < .97:  # one here, two close together there, then none for a while
         x, big = rng.random(), rng.choice([.45, .7, 1.0, 1.5], p=[.3, .3, .28, .12]) * rng.uniform(.8, 1.2)
         eye, brow = _scar(X, Y, x, y, .042 * big, .0135 * big, wob)
-        c -= 1.05 * np.clip(eye * 1.7, 0, 1) + .45 * brow
+        c -= 1.10 * np.clip(eye * 3.2 - .3, 0, 1) + .85 * np.clip(brow * 2.2 - .4, 0, 1)
         height += .30 * np.clip(eye, 0, .6) - .25 * np.clip(eye - .6, 0, 1) + .14 * brow
-        y += rng.choice([.02, .05, .09, .17], p=[.25, .35, .3, .1]) * rng.uniform(.7, 1.3)
+        y += rng.choice([.02, .05, .09, .17], p=[.25, .35, .3, .1]) * rng.uniform(.5, .95)
     for _ in range(46):
         dx, dy = _spot(X, Y, rng.random(), rng.random(), rng.uniform(.006, .035), rng.uniform(.0008, .0022))
         c -= .50 * np.clip(1.4 - np.hypot(dx, dy) + wob, 0, 1)
@@ -170,15 +170,15 @@ def white_poplar(rng, X, Y, W, H):
     height = .50 + .05 * _noise(rng, W, H, 60, 120, 3)
     grain, edge = _noise(rng, W, H, 70, 120, 4), (_noise(rng, W, H, 34, 60, 4) - .5) * 1.3
     dark = np.zeros((H, W))
-    for y in np.cumsum(rng.uniform(.010, .040, 70)):
+    for y in np.cumsum(rng.uniform(.007, .024, 150)):
         if y > 1:
             break
         big, close, x = rng.uniform(.6, 1.6), rng.uniform(.026, .09), rng.random()
         for i in range(int(rng.uniform(.25, .95) / close)):
             a = .0135 * big * rng.lognormal(0, .42)
-            dx, dy = _spot(X, Y, (x + i * close * rng.uniform(.8, 1.2)) % 1, y + rng.normal(0, .0035), a, a * rng.uniform(.45, .85))
-            dark = np.maximum(dark, np.clip((1 - np.abs(dx) - np.abs(dy) + edge * .6) * 2.6, 0, 1))
-    c = c * (1 - dark) + dark * (.12 + .30 * grain)
+            dx, dy = _spot(X, Y, (x + i * close * rng.uniform(.8, 1.2)) % 1, y + rng.normal(0, .0025), a, a * rng.uniform(.40, .70))
+            dark = np.maximum(dark, np.clip((1 - np.abs(dx) - np.abs(dy) + edge * .45) * 7, 0, 1))
+    c = c * (1 - dark) + dark * (.07 + .26 * grain)
     return height + dark * (.55 * grain - .02), np.clip(c, .06, 1.25), None
 
 
@@ -188,10 +188,10 @@ def plane(rng, X, Y, W, H):
     def field(across, up):
         f = _noise(rng, W, H, across, up, 6)
         return f + .10 * (_noise(rng, W, H, 22, 40, 3) - .5)
-    old, mid = field(7, 9), field(8, 11)
+    old, mid = field(12, 15), field(14, 19)
     old, mid = np.clip((old - .56) / .012, 0, 1), np.clip((mid - .47) / .014, 0, 1)
     fine, speck = _noise(rng, W, H, 60, 110, 4), _noise(rng, W, H, 26, 50, 4)
-    cream, olive, brown = np.array([1.48, 1.40, 1.06]), np.array([.72, .77, .44]), np.array([.40, .34, .26])
+    cream, olive, brown = np.array([1.36, 1.29, 1.00]), np.array([.84, .86, .56]), np.array([.55, .48, .38])
     c = cream * (1 - mid[..., None]) + olive * mid[..., None]
     c = c * (1 - old[..., None]) + brown * old[..., None]
     c = c * (1 + .22 * (fine - .5) + .16 * (speck - .5))[..., None]

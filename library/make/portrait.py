@@ -75,6 +75,7 @@ def shots(path: str, out: str, views: list[str], px: int = int(os.environ.get('P
     s = stage(path)
     tree = [o for o in bpy.data.objects if o.type == "MESH" and any(m and m.name.startswith(("Bark", "Leaves", "Twigs")) for m in o.data.materials)]
     P = np.vstack([np.array([o.matrix_world @ v.co for v in o.data.vertices]) for o in tree])
+    W = np.vstack([np.array([o.matrix_world @ v.co for v in o.data.vertices]) for o in tree if any(m and m.name.startswith("Bark") for m in o.data.materials)] or [P])
     lo, hi = P.min(0), P.max(0)
     H, R = hi[2], max(hi[0] - lo[0], hi[1] - lo[1]) / 2
     cam, ims = s.camera, []
@@ -101,7 +102,7 @@ def shots(path: str, out: str, views: list[str], px: int = int(os.environ.get('P
             at = to + mathutils.Vector(look) * 1.7
         elif v == "trunk":
             cam.data.angle = math.radians(40)
-            low = P[(P[:, 2] > 1) & (P[:, 2] < 2) & (np.linalg.norm(P[:, :2], axis=1) < R * .6)]
+            low = W[(W[:, 2] > 1) & (W[:, 2] < 2) & (np.linalg.norm(W[:, :2], axis=1) < R * .6)]
             r = np.median(np.linalg.norm(low[:, :2] - np.median(low[:, :2], 0), axis=1)) if len(low) else .3
             to = mathutils.Vector((*np.median(low[:, :2], 0), 1.6)) if len(low) else mathutils.Vector((0, 0, 1.6))
             at = to + mathutils.Vector((-.4, -1, .05)).normalized() * (r + 1.4 + r * 1.6)

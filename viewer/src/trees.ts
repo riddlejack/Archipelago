@@ -16,7 +16,7 @@ import * as THREE from 'three/webgpu';
 import { alsoSeen, type Also } from './mirror';
 import {
   Fn, If, abs, atan, attribute, clamp, cos, cross, dFdx, dFdy, dot, exp, exp2, float, floor, fract, fwidth, int, ivec2, length, log2, max, min, mix, mod,
-  normalize, oneMinus, positionGeometry, positionView, positionWorld, pow, renderGroup, select, sign, sin, smoothstep, sqrt, step, texture, textureLoad,
+  normalize, oneMinus, positionGeometry, positionView, positionWorld, pow, renderGroup, screenCoordinate, select, sign, sin, smoothstep, sqrt, step, texture, textureLoad,
   time, transformNormalToView, uniform, uv, varying, vec2, vec3, vec4,
 } from './nodes';
 import type { Source, WorldDoc } from './load';
@@ -61,7 +61,7 @@ const STOUT = 170;
 /** a recipe's green is a leaf as a photo shows it, held to the light; measured, a leaf gives back about a tenth of green light and less of the rest */
 const LEAF = 0.58;
 /** the far pictures: eight from the side, four from above, and one's size */
-const ROUND = 8, ABOVE = 4, COLS = ROUND + ABOVE, CW = 144, TALL = 320, SHEET = 8192, TILT = 0.72, SS = 2, PAD = 1.10;
+const ROUND = 8, ABOVE = 4, COLS = ROUND + ABOVE, CW = 144, TALL = 320, SHEET = 8192, TILT = 0.72, SS = 2;
 
 const unpack3 = (v: N): N => { const a = floor(v.div(65536)), r = v.sub(a.mul(65536)), b = floor(r.div(256)); return vec3(a, b, r.sub(b.mul(256))).div(255); };
 /** A direction that points up, or level, as two numbers, and back. */
@@ -215,7 +215,7 @@ export class Trees {
     this.present.forEach((id, i) => {
       const sp = this.sorts[id], bare = sp.cell === CELL.bare, pack = id < BANK ? null : this.packs[id - BANK], twig = this.sheet.drawn.get(sp.cell) ?? 0, tile = pack?.doc.tile;
       this.woody[i] = kinds[id].cards / sp.cards;
-      w.set([sp.r, sp.h, sp.cards, sp.form === 'palm' ? 1 : 0, ...sp.bark[0], sp.skin, ...sp.bark[1], sp.through, sp.gloss, sp.base, bare ? 1 : 0, stand(sp).wide, ...(sp.bloom ?? sp.twig ?? [0.070, 0.052, 0.036]), 0, ...(sp.twig ?? [0.070, 0.052, 0.036]), pack?.units[0]?.n && !bare ? 1 : 0,
+      w.set([sp.r, sp.h, sp.cards, sp.form === 'palm' ? 1 : 0, ...sp.bark[0], sp.skin, ...sp.bark[1], sp.through, sp.gloss, sp.base, bare ? 1 : 0, stand(sp).wide, ...(sp.bloom ?? sp.twig ?? [0.070, 0.052, 0.036]), 1.1, ...(sp.twig ?? [0.070, 0.052, 0.036]), pack?.units[0]?.n && !bare ? 1 : 0,
         tile ? this.barks.layer.get(tile.file)! : -1, tile ? tile.metres[1] / tile.metres[0] : 1, tile?.depth ?? 0, tile ? pack.doc.flute ?? 0.03 : 0, pack && !pack.doc.frond && !bare ? 1 : 0, 0, this.rooms[i].at / this.high, this.rooms[i].tall / this.high,
         ...(pack?.doc.upper ?? [0, 0, 0, 0]), ...(pack?.doc.under ?? [1.18, 1.12, 1.35]), pack?.doc.slim ?? 0.024], i * FACTS * 4);
       for (let v = 0; v < VARS; v++) {
@@ -226,6 +226,13 @@ export class Trees {
       // how stout the trunk is, for its folds
       const girth = Array.from({ length: RINGS }, (_, k) => w[(HEAD + i * ROWS * TEXELS + TRUNK_AT + k * RING_TEXELS) * 4 + 3]).sort((a, b) => a - b)[RINGS >> 1];
       w[(i * FACTS + 7) * 4 + 1] = girth;
+      // how far its boughs reach past its usual radius: as much has to fit into its far pictures
+      const out: number[] = [], long = Math.cbrt(sp.h / sp.r);
+      for (let v = 0; v < VARS; v++) for (let c = 0; c < w[i * FACTS * 4 + 2]; c++) {
+        const k = (HEAD + (i * ROWS + v) * TEXELS + c * CARD_TEXELS) * 4;
+        out.push(Math.hypot(w[k], w[k + 2]) + 0.7 * long * Math.hypot(w[k + 8], w[k + 9], w[k + 10]));
+      }
+      if (out.length) w[(i * FACTS + 4) * 4 + 3] = Math.min(1.7, Math.max(1.05, out.sort((a, b) => a - b)[Math.floor(out.length * 0.997)]));
       if (groves(sp)) grove(sp, [0, 1, 2].map((v) => HEAD + (i * ROWS + v) * TEXELS), w, HEAD + (i * ROWS + VARS) * TEXELS);
     });
     this.wood = new THREE.DataTexture(w, WIDE, w.length / WIDE / 4, THREE.RGBAFormat, THREE.FloatType);
@@ -525,10 +532,10 @@ export class Trees {
 
     const broad = (slot: N): N => { const h = this.at(slot.div(ROWS).mul(FACTS)).toVar(); return vec4(h.x.mul(select(slot.mod(ROWS).equal(VARS), this.at(slot.div(ROWS).mul(FACTS).add(3)).w, 1)), h.yzw); };
     const stage = (p: N, slot: N, sh: N): { pos: N; q: N } => { // `q`: where on the picture, and how far toward the camera
-      const h = broad(slot), above = step(ROUND - 0.5, sh.y), az = mix(sh.y.div(ROUND), sh.y.sub(ROUND).div(ABOVE), above).mul(6.283185), el = above.mul(TILT);
+      const h = broad(slot), pad = this.at(slot.div(ROWS).mul(FACTS).add(4)).w, above = step(ROUND - 0.5, sh.y), az = mix(sh.y.div(ROUND), sh.y.sub(ROUND).div(ABOVE), above).mul(6.283185), el = above.mul(TILT);
       const fx = sin(az), fz = cos(az), q = p.sub(vec3(0, h.y.mul(0.5), 0));
       const x = q.x.mul(fz).sub(q.z.mul(fx)), f = q.x.mul(fx).add(q.z.mul(fz)), up = q.y.mul(cos(el)).sub(f.mul(sin(el))), out = f.mul(cos(el)).add(q.y.mul(sin(el)));
-      const tall = h.y.mul(0.5).mul(cos(el)).add(h.x.mul(sin(el))).mul(1.05), u = x.div(h.x.mul(PAD)), w = up.div(tall);
+      const tall = h.y.mul(0.5).mul(cos(el)).add(h.x.mul(sin(el))).mul(1.05), u = x.div(h.x.mul(pad)), w = up.div(tall);
       const cx = sh.y.add(sh.z.mul(COLS)).add(u.mul(0.47).add(0.5)), cy = sh.x.add(w.mul(0.48).add(0.5));
       return { pos: vec3(cx.mul(CW * SS), cy.mul(CH * SS).mul(share), out), q: vec3(u, w, out.div(this.deep(h.x, h.y, el)).mul(0.5).add(0.5)) };
     };
@@ -546,7 +553,7 @@ export class Trees {
         bloom = smoothstep(0.78, 0.92, f.z);
         leaf = smoothstep(0.40, 0.60, f.z).mul(oneMinus(bloom));
         tone = mix(float(0.3), dot(pow(s.rgb, vec3(2.2)), vec3(0.3, 0.55, 0.15)).mul(k.y.mul(0.40).add(0.80)), max(leaf, bloom));
-        mask = s.a.greaterThan(0.5).and(abs(q.x).lessThan(1.05)).and(abs(q.y).lessThan(1.03));
+        mask = s.a.greaterThan(fract(dot(screenCoordinate.xy, vec2(0.754878, 0.569840)).add(varying(positionGeometry.x).mul(0.618034))).mul(0.8).add(0.1)).and(abs(q.x).lessThan(1.05)).and(abs(q.y).lessThan(1.03));
       } else {
         const B = this.barkAt(slot, h.x, h.y), c = stage(B.p, slot, sh), q = varying(c.q);
         m.positionNode = c.pos;
@@ -628,17 +635,18 @@ export class Trees {
     const above = step(b.z.mul(0.16).add(0.30), high), el = above.mul(TILT), cs = cos(el), sn = sin(el);
     const right = vec3(f.y, 0, f.x.negate()), up = vec3(f.x.mul(sn).negate(), cs, f.y.mul(sn).negate());
     const tall = a.w.mul(0.5).mul(cs).add(R.mul(sn)).mul(1.05);
-    const p = vec3(a.x, a.y.add(a.w.mul(0.5)), a.z).add(right.mul(g.x.mul(R).mul(PAD))).add(up.mul(g.y.mul(tall)));
+    const pad = this.at(int(b.y.add(0.5)).div(ROWS).mul(FACTS).add(4)).w.toVar();
+    const p = vec3(a.x, a.y.add(a.w.mul(0.5)), a.z).add(right.mul(g.x.mul(R).mul(pad))).add(up.mul(g.y.mul(tall)));
     // which side of the specimen is seen, once its turn and its mirroring are undone
     const c2 = cos(b.w), s2 = sin(b.w), m = sign(b.x), tx = f.x.mul(c2).add(f.y.mul(s2)).mul(m), tz = f.y.mul(c2).sub(f.x.mul(s2));
     const turn = atan(tx, tz).div(6.283185).add(1), n = mix(float(ROUND), float(ABOVE), above), view = mod(floor(turn.mul(n).add(0.5)), n).add(above.mul(ROUND));
     const slot = floor(b.y.add(0.5)), room = this.at(int(slot).div(ROWS).mul(FACTS).add(7)).zw.toVar();
     const st = vec2(view.add(g.x.mul(m).mul(0.47).add(0.5)).div(COLS * 2), room.x.add(slot.mod(ROWS).add(g.y.mul(0.48).add(0.5)).mul(room.y)));
     // a step of one crown's breadth toward the sun, on the picture and in its depth
-    const way = vec3(dot(sun, right).div(PAD).mul(m).mul(0.47 / (COLS * 2)), dot(sun, up).mul(R).div(tall).mul(0.48).mul(room.y), dot(sun, vec3(f.x.mul(cs), sn, f.y.mul(cs))).mul(R).div(this.deep(R, a.w, el)).mul(0.5));
+    const way = vec3(dot(sun, right).div(pad).mul(m).mul(0.47 / (COLS * 2)), dot(sun, up).mul(R).div(tall).mul(0.48).mul(room.y), dot(sun, vec3(f.x.mul(cs), sn, f.y.mul(cs))).mul(R).div(this.deep(R, a.w, el)).mul(0.5));
     // The picture was taken a little to one side of where the eye is, and lower or higher. How far to go on it for what stands half its depth in front.
     const aside = turn.mul(n).add(0.5).fract().sub(0.5).div(n).mul(6.283185), over = clamp(high.sub(el), -0.6, 0.6), thick = this.deep(R, a.w, el);
-    const lean = vec2(sin(aside).mul(thick).div(R.mul(PAD)).mul(0.47 / (COLS * 2)), sin(over).mul(thick).div(tall).mul(0.48).mul(room.y));
+    const lean = vec2(sin(aside).mul(thick).div(R.mul(pad)).mul(0.47 / (COLS * 2)), sin(over).mul(thick).div(tall).mul(0.48).mul(room.y));
     return { p, st, way, room, lean };
   }
 
@@ -652,13 +660,14 @@ export class Trees {
     m.maskShadowNode = page(varying(cast.st)).a.greaterThan(0.45);
     // Each part of the crown stands as near as the picture says, so it moves against what is behind it as one walks past.
     const st0 = varying(see.st), room = varying(see.room), lean = varying(see.lean), gx = dFdx(st0), gy = dFdy(st0), sheet = vec2(COLS * 2 * CW, this.high);
-    const cell = (p: N) => floor(vec2(p.x.mul(COLS * 2), p.y.sub(room.x).div(room.y))), here = cell(st0).toVar(), still = (p: N) => texture(this.atlas.texture, p.flipY()).grad(gx, gy);
+    const cell = (p: N) => floor(vec2(p.x.mul(COLS * 2), p.y.sub(room.x).div(room.y))), here = cell(st0).toVar(), still = (p: N) => texture(this.atlas.texture, p.flipY()).grad(gx.mul(0.6), gy.mul(0.6));
+    const wide = max(max(length(gx.mul(sheet)), length(gy.mul(sheet))).mul(2), 16), broadly = (p: N) => texture(this.atlas.texture, p.flipY()).level(log2(wide)); // the lie of its boughs and not of every leaf
     const st = Fn(() => {
       const at = st0.toVar();
       If(max(fwidth(st0.x).mul(sheet.x), fwidth(st0.y).mul(sheet.y)).lessThan(2.5), () => {
         for (let i = 0; i < 2; i++) {
-          const q = still(at), d = still(at.add(vec2(0.5, 0))).z.div(max(q.a, 0.02)).sub(0.5).mul(2).mul(smoothstep(0.1, 0.5, q.a));
-          at.assign(st0.add(lean.mul(clamp(d, -1, 1))));
+          const q = broadly(at), d = broadly(at.add(vec2(0.5, 0))).z.div(max(q.a, 0.02)).sub(0.5).mul(2).mul(smoothstep(0.1, 0.5, q.a));
+          at.assign(st0.add(lean.mul(clamp(d, -1, 1)).mul(0.3)));
         }
       });
       return at;
@@ -669,7 +678,7 @@ export class Trees {
     const odd = varying(vec4(oneMinus(this.dissolve(a, b)), this.at(head.add(3)).z, positionGeometry.y.mul(0.5).add(0.5), this.at(head.add(3)).x)), fade = odd.x, grain = this.grain(st.mul(sheet));
     // bare twigs are thinner than a texel: as many grains as there is twig
     const thin = odd.y;
-    m.maskNode = cell(st).equal(here).all().and(s.a.greaterThan(mix(mix(float(0.45), float(0.30), lod.div(4).min(1)).add(grain.sub(0.5).mul(min(fwidth(s.a), 0.6)).mul(0.8)), grain.mul(0.85).add(0.08), thin))).and(fade.greaterThan(grain.mul(0.98)));
+    m.maskNode = cell(st).equal(here).all().and(s.a.greaterThan(mix(float(0.45).add(grain.sub(0.5).mul(min(fwidth(s.a), 0.6)).mul(0.8)), grain.mul(0.85).add(0.08), max(thin, clamp(lod.add(0.5), 0, 1).mul(1))))).and(fade.greaterThan(grain.mul(0.98)));
     const rgb = s.rgb.div(al), leaf = rgb.g, y = odd.z;
     const light = varying(this.at(head.add(1))), dark = varying(this.at(head.add(2)).w), more = odd.w, own = varying(vec4(c));
     const bloom = clamp(n4.a.div(al), 0, 1), petals = varying(this.at(head.add(4))).rgb;
@@ -677,22 +686,24 @@ export class Trees {
     const way = varying(see.way), deep = n4.z.div(al);
     // and where a leaf is smaller than what the picture holds, light and shade still go from leaf to leaf
     const speck = mix(float(1), grain.mul(0.9).add(0.55), leaf.mul(oneMinus(lod.div(2).min(1))).mul(0.8));
-    const crowd = this.crowded(own.w, y), occ = rgb.b.mul(speck).toVar();
+    const crowd = this.crowded(own.w, y), occ = pow(rgb.b, 0.8).mul(mix(float(1), speck, 0.7)).toVar();
     const spin = varying(vec4(cos(b.w), sin(b.w), sign(b.x), b.w)), nt = unfolded(n4.xy.div(al).mul(2).sub(1)), nx = nt.x.mul(spin.z);
     const nw = normalize(vec3(nx.mul(spin.x).sub(nt.z.mul(spin.y)), nt.y, nx.mul(spin.y).add(nt.z.mul(spin.x))));
     m.normalNode = transformNormalToView(nw);
     const dense = mix(float(1), crowd, 0.5).mul(mix(float(0.50), float(0.84), smoothstep(0.2, 0.55, dark))); // needles shade each other more than broad leaves do
     // the picture knows how near each part of it is, so it can shade itself: from each point two steps toward the sun, and is there crown in the way?
     let open: N = float(1);
-    for (const [t, hides] of [[0.14, 0.75], [0.55, 0.9]] as const) {
+    for (const [t, hides] of [[0.07, 0.5], [0.2, 0.65], [0.55, 0.85]] as const) {
       const p = st.add(way.xy.mul(t)), q = still(p), there = q.a.mul(select(cell(p).equal(here).all(), 1, 0));
       const front = still(p.add(vec2(0.5, 0))).z.div(max(q.a, 0.02)).sub(deep.add(way.z.mul(t)));
-      open = open.mul(oneMinus(smoothstep(0.25, 0.75, there).mul(smoothstep(0.01, 0.06, front)).mul(hides)));
+      open = open.mul(oneMinus(smoothstep(0.25, 0.75, there).mul(smoothstep(0.02, 0.12, front)).mul(hides)));
     }
-    const self = smoothstep(0.06, 0.50, occ).mul(open.mul(0.9).add(0.1)).mul(mix(float(0.45), float(1), max(leaf, bloom))).mul(dense);
+    const self = smoothstep(-0.05, 0.25, occ).mul(open.mul(0.9).add(0.1)).mul(mix(float(0.45), float(1), max(leaf, bloom))).mul(dense);
     const snow = snowed(spin.w, nw.y.add(rgb.r.mul(0.5)).sub(0.35).sub(thin.mul(0.35)), occ).toVar();
-    this.dress(m, sky, mix(col, SNOW, snow), max(leaf, bloom), occ.mul(crowd).mul(0.85), more.mul(0.5), dark.mul(oneMinus(snow)), y, self, dense.mul(1.3).mul(open.mul(0.8).add(0.2)));
-    m.receivedShadowPositionNode = positionWorld.add(vec3(sky.sunDir).mul(varying(abs(b.x)).mul(1.3)));
+    this.dress(m, sky, mix(col, SNOW, snow), max(leaf, bloom), occ.mul(crowd).mul(0.85), more.mul(0.5), dark.mul(oneMinus(snow)), y, self, dense.mul(1.5).mul(open.mul(0.8).add(0.2)));
+    // shade from elsewhere falls on the boughs where they stand, in front of this flat card or behind it
+    const near = this.eye.sub(positionWorld), thick = varying(this.deep(abs(b.x), a.w, float(0)));
+    m.receivedShadowPositionNode = positionWorld.add(normalize(near).mul(deep.sub(0.5).mul(2).mul(thick))).add(vec3(sky.sunDir).mul(varying(abs(b.x)).mul(0.3)));
     m.shadowSide = THREE.DoubleSide;
     return m;
   }

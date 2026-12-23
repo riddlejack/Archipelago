@@ -174,9 +174,9 @@ def make(ident: str, sp: dict, tmp: Path) -> dict:
     twigs, boxes = [], []
     bake.begin(20)
     # how long one blade is in its unit's picture, and so how high it is pleated there, and in the whole twig's
-    blade = (sp["compound"]["size"] if sp.get("compound") else 1 - sp.get("stalk", .15)) * sp.get("sprig", {}).get("leaf", 1) / sp.get("sprig", {}).get("reach", 1)
+    blade = (sp["compound"]["size"] if sp.get("compound") else 1 - sp.get("stalk", .15)) * sp.get("sprig", {}).get("leaf", 1) / sp.get("sprig", {}).get("reach", sp.get("past", 1))
     high = sp.get("pleat", .022) * blade if "shape" in sp else 0
-    look = lambda k: bake.looks(sp.get("veins", .80 if not sp.get("compound") else .40) if "shape" in sp else .15, sp.get("ribs", 8), under=under(sp), pleat=high * k)
+    look = lambda k: bake.looks(sp.get("veins", .50 if not sp.get("compound") else .30) if "shape" in sp else .15, sp.get("ribs", 8), under=under(sp), pleat=high * k)
     mats = look(1)
     raw: list[list] = []  # by sheet: (shots, column, row)
 
