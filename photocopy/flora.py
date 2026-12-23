@@ -28,7 +28,7 @@ from .surface import FIELD, FOREST, GRASS, GRAVEL, ROCK, SAND, SCRUB, SOIL
 GROUND = {"S": SCRUB, "G": GRASS, "F": FOREST, "T": SOIL, "A": SAND, "R": ROCK, "V": GRAVEL, "C": FIELD, "M": 16}  # 16: plants.MOWN
 # the looks the viewer can grow (viewer/src/plant-grow.ts), and how far a bush of each spreads from its foot, in its own heights
 BUSH = dict(sage=.95, shrub=.66, cushion=.98, fern=.8, broad=.6, wand=.45, rabbitbrush=.65, heather=1.1, gorse=.7, broom=.6, bracken=.5, hummock=1.2, tussock=.8, creosote=.7, ocotillo=.35,
-            rosette=.8, yucca=.35, pricklypear=.9, cholla=.5, saguaro=.12, barrel=.45, fanpalm=.8, sclero=.7, lavender=.8, dwarf=1.7, krummholz=1.4, saltbush=.9, protea=.55, broadshrub=.7, bamboo=.4, mangrove=.8)
+            rosette=.8, yucca=.35, pricklypear=.9, cholla=.5, saguaro=.12, barrel=.45, fanpalm=.8, sclero=.7, lavender=.8, dwarf=1.7, krummholz=1.4, saltbush=.9, protea=.55, banksia=.6, broadshrub=.7, bamboo=.4, mangrove=.8)
 FLOWER = set("thistle disc spike poppy umbel lupine paintbrush balsamroot foxglove bell cotton iris lily aster tulip everlasting fireweed goldenrod clover mossy".split())
 TWIG, OCHRE = (.095, .075, .055), "#94803c"
 

@@ -11,6 +11,7 @@ is looked up in `wear` as each face comes in, and a bridge may change that on th
 from __future__ import annotations
 
 import math
+from typing import NamedTuple
 
 import numpy as np
 
@@ -18,12 +19,33 @@ from .buildings import ACCENT, BLANK, BRICKS, GILT, GLASS, IRON, LEVEL, PITCHED,
 from .facades import linear
 
 # what a face is made of, as the shader counts them
-ROCK, STONE, CONCRETE, PLATE, SLATE, METAL, GOLD, PANE, WOOD, BRICK, RUBBLE, PLASTER, TILE, GLAZING, STOREYS, PRECAST = range(16)
+ROCK, STONE, CONCRETE, PLATE, SLATE, METAL, GOLD, PANE, WOOD, BRICK, RUBBLE, PLASTER, TILE, GLAZING, STOREYS, PRECAST, MIRROR, STEEL = range(18)
 # sorts of members. BOX: riveted plates on all sides. LACED: two solid sides, the others flat bars crossing. OPEN: all four sides laced. ROLLED: an I or a channel. PLANK: a board. ROD: round and smooth. PIERCED: a panel of quatrefoils
 BOX, LACED, OPEN, ROLLED, BAR, ROPE, CABLE, RAIL, NET, FENCE, PLANK, ROD, PIERCED = range(13)
 ROUND, FLAT = (ROPE, CABLE, ROD), (RAIL, NET, FENCE)
 CELL = 480.0  # metres to a side of what is drawn in one go
 MEMBER = 12  # numbers a member
+FRONTS = 32  # a stuff from here up is a row of windows laid out by hand: the number of its Front, plus this
+MOST_FRONTS = 220  # of them in one world: a stuff is one byte
+
+
+class Front(NamedTuple):
+    """How the windows of a tower are laid out, where STOREYS is too plain: a stuff of its own, so that no wall has to know of it but the shader."""
+
+    bay: float = 3.0  # metres from the middle of one pier to the next. A wall holds a whole number of them, with half a pier at each corner
+    pier: float = .6  # how wide a pier is
+    storey: float = 3.7
+    band: float = 1.2  # how much of a storey is wall, below the window
+    foot: float = 0.0  # how high over its own ground the first storey begins
+    deep: float = .25  # how far the glass is set back behind the piers
+    sunk: float = 0.0  # and the bands: 0 as far out as the piers, 1 as far back as the glass
+    bars: int = 1  # sheets of glass between two piers
+    glass: str = "#5b6a72"  # what the panes tint the sky they give back
+    bands: str = ""  # the colour of the bands, if not the wall's own
+
+    def row(self) -> list[float]:
+        g, b = linear(self.glass), linear(self.bands) if self.bands else (-1, -1, -1)
+        return [round(float(v), 4) for v in (self.bay, self.pier, self.storey, self.band, self.foot, self.deep, self.sunk, self.bars, *g, 0, *b, 0)]
 
 
 class Kit(Mesh):
@@ -39,7 +61,7 @@ class Kit(Mesh):
         self.S += [stuff] * k
         self.C += [colour] * k
         self.G += [size] * k
-        self.F += [self.water] * k
+        self.F += [0.0 if isinstance(stuff, Front) else self.water] * k  # storeys are counted from the ground a tower stands on (things.moved)
 
     def bar(self, p, q, w, h=None, sort=BOX, kind=ACCENT, up=None, along=0.0, size=0.0):
         """A member from p to q. `up` is the way its height runs, as near as it can; `along` where its rivets start counting."""
@@ -103,14 +125,17 @@ def pack(kit: Kit) -> dict | None:
         bend = np.minimum.reduce([(N[T[:, i]] * N[T[:, (i + 1) % 3]]).sum(1) for i in range(3)])
         turns = T[(bend < .9995) & (bend > .85) & (np.abs(N[T][:, :, 1]).max(1) < .85)].ravel()
         arc[turns] = -np.asarray(kit.U, np.float32)[turns, 0]
-        S = np.asarray(kit.S)
-        own = np.isin(S, (TILE, GLAZING, STOREYS))  # rows of tiles and of panes are told where they lie, whichever way their face looks
+        fronts = {f: i for i, f in enumerate(dict.fromkeys(s for s in kit.S if isinstance(s, Front)))}
+        S = np.array([(FRONTS + fronts[s] if fronts[s] < MOST_FRONTS else STOREYS) if isinstance(s, Front) else s for s in kit.S])
+        own = np.isin(S, (TILE, GLAZING, STOREYS)) | (S >= FRONTS)  # rows of tiles and of panes are told where they lie, whichever way their face looks
         arc[own] = np.asarray(kit.U, np.float32)[own, 0]
         C = {c: linear(c) for c in set(kit.C)}
         col = np.array([C[c] for c in kit.C])
-        out |= dict(position=P, normal=np.round(np.asarray(kit.N, float) * 127).astype(np.int8), stuff=np.asarray(kit.S, np.uint8),
+        out |= dict(position=P, normal=np.round(np.asarray(kit.N, float) * 127).astype(np.int8), stuff=S.astype(np.uint8),
                     colour=np.round(np.sqrt(np.clip(col, 0, 1)) * 255).astype(np.uint8), size=np.round(np.asarray(kit.G, float) * 50).clip(0, 255).astype(np.uint8),
                     water=np.asarray(kit.F, np.float32), arc=arc, index=T.astype(np.uint32), spans=np.asarray(spans, np.float32))
+        if fronts:
+            out["fronts"] = [f.row() for f in fronts][:MOST_FRONTS]
     if kit.members:
         M = np.zeros((len(kit.members), MEMBER), np.float32)
         for i, m in enumerate(kit.members):

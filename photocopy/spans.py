@@ -1141,7 +1141,13 @@ def canopy(M, b, where, rng):
                 bar(M, P[i - 1, j], P[i, j + (i % 2)], .08)
 
 
-MAKE = {"arch": arch, "lookout": lookout, "ribs": ribs, "beam": girder, "truss": truss, "trestle": trestle, "anchorage": anchorage, "suspension": suspension, "rope": rope_bridge, "stayed": stayed, "through": through, "cantilever": cantilever,
+def opening(M, b, where, rng):
+    """Leaves that turn up on their piers to let ships by (bascule.py)."""
+    from .bascule import bascule
+    bascule(M, b, where, rng)
+
+
+MAKE = {"arch": arch, "bascule": opening, "lookout": lookout, "ribs": ribs, "beam": girder, "truss": truss, "trestle": trestle, "anchorage": anchorage, "suspension": suspension, "rope": rope_bridge, "stayed": stayed, "through": through, "cantilever": cantilever,
         "boardwalk": boardwalk, "timber": timber, "covered": covered, "towers": towers, "canopy": canopy, "ribbon": girder}
 
 
@@ -1174,7 +1180,8 @@ def raise_all(w) -> None:
         rng = np.random.default_rng(int(abs(b.c[0][0] * 7 + b.c[-1][1] * 13)) + i)
         (greats.MAKE.get(b.more.get("build")) or MAKE[b.kind])(M, b, where, rng)
         out.join(M)
-    from . import fences, harbour, skyline, things
+    from . import elevated, fences, harbour, skyline, things
+    elevated.stand(w, out)
     skyline.stand(w, out)
     harbour.moor(w)
     harbour.stand(w, out)

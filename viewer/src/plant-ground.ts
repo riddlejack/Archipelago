@@ -147,6 +147,13 @@ export class PlantGround {
     const k = this.at(x, z), c = this.classAt(x, z);
     return k < 0 || c < 0 || c > 15 ? 1 : Math.min(2.4, Math.max(0.25, 1 + 5 * (1 - this.light(k) / this.usual[c])));
   }
+  wind: { cut: Uint8Array; n: number; cell: number; scrub?: boolean } | null = null;
+  /** How hard the wind off the sea cuts what grows here, 0 to 1. */
+  blown(x: number, z: number): number {
+    const w = this.wind; if (!w) return 0;
+    const i = Math.floor((x - this.x0) / w.cell), j = Math.floor((z - this.z0) / w.cell);
+    return i < 0 || j < 0 || i >= w.n || j >= w.n ? 0 : w.cut[j * w.n + i] / 255;
+  }
   /** How well a river feeds what grows here, 0 to 1. */
   feed(x: number, z: number): number { const k = this.at(x, z); return k < 0 || !this.fed ? 0 : this.fed[k] / 255; }
   /** The colour the ground was seen to have, linear. */

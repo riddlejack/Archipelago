@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+import shapely
 from scipy import ndimage, spatial
 
 from . import flora
@@ -307,6 +308,34 @@ def elbow_room(T: np.ndarray, kind: np.ndarray, alone: np.ndarray, near: float =
     return T
 
 
+def off_road(T: np.ndarray, alone: np.ndarray, roads: list[tuple], most: float = 3) -> np.ndarray:
+    """No trunk stands in the road, whose crown a laser saw reach over it. `roads`: a line each, and how far from it the bark of the first trunk may be.
+    One that is too near steps aside, or where that is more than `most` metres it goes: its crown is 0."""
+    T = np.array(T, np.float32)
+    if not roads or not len(T):
+        return T
+    lines, room = [q for q, _ in roads], np.array([r for _, r in roads])
+    thick = np.clip(.022 * T[:, 2], .1, .8)  # half a trunk, where it goes into the ground
+    tree = shapely.STRtree(lines)
+    for turn in range(3):  # out of one road, and maybe into the next
+        at = shapely.points(T[:, 0].astype(float), T[:, 1].astype(float))
+        a, b = tree.query(at, predicate="dwithin", distance=room.max() + .8)
+        on = alone[a] & (T[a, 3] > 0) & (shapely.distance(at[a], np.asarray(lines, object)[b]) < room[b] + thick[a])
+        a, b = a[on], b[on]
+        if not len(a):
+            break
+        a, first = np.unique(a, return_index=True)
+        b = b[first]
+        p = T[a, :2].astype(float)
+        foot = np.array([lines[k].interpolate(lines[k].project(shapely.Point(q))).coords[0][:2] for k, q in zip(b, p)])
+        away, d = p - foot, np.hypot(*(p - foot).T)
+        out = room[b] + thick[a] + .05 - d
+        gone = (out > most) | (d < .05) | (turn == 2)
+        T[a, :2] = np.where(gone[:, None], p, p + away / np.maximum(d, .05)[:, None] * out[:, None])
+        T[a[gone], 3] = 0
+    return T
+
+
 def undergrowth(T: np.ndarray, kind: np.ndarray, river: np.ndarray, rng) -> tuple[np.ndarray, np.ndarray]:
     """What stands in the shade of tall trees, where nothing flying over can see it: saplings and tall scrub, thick where the
     ground is fed by a river."""
@@ -328,11 +357,14 @@ def full_size(kind: np.ndarray, fl: dict, rng, ground=None) -> tuple[np.ndarray,
     return h, r if ground is None else np.maximum(r, np.minimum(np.sqrt(ground * 1.25 / np.pi), WIDEST))
 
 
-def no_taller(T: np.ndarray, kind: np.ndarray, tall: np.ndarray | float, town: np.ndarray, rng) -> np.ndarray:
+def no_taller(T: np.ndarray, kind: np.ndarray, tall: np.ndarray | float, town: np.ndarray, rng, giants: np.ndarray | None = None) -> np.ndarray:
     """No tree stands far above what its kind grows to, and a town's, in its square of soil, hardly above the usual: beside a tower
-    the survey's cell is the tower. town: 0 in open country to 1 among houses. Heights and crowns, put right."""
+    the survey's cell is the tower. town: 0 in open country to 1 among houses; giants: what the tallest species of each kind grows to
+    here, where it is known, as in a grove of redwoods. Heights and crowns, put right."""
     usual = SHAPE[kind, 0] * np.where(SHAPE[kind, 0] > 5, tall, 1)
     most = usual * (1.75 - .75 * town)
+    if giants is not None:
+        most = np.maximum(most, 1.35 * giants[kind] * (1 - town))
     over = T[:, 2] > most
     T = T.copy()
     T[over, 2] = (most * rng.uniform(.68, 1, len(T)))[over]

@@ -1,0 +1,36 @@
+{
+  "photocopy": 1,
+  "name": "Crown Fountain",
+  "at": [41.88149, -87.62374],
+  "within": 110,
+  "by": ["riddlejack"],
+  "terms": "CC0-1.0",
+  "view": {"at": [41.88159, -87.62381], "bearing": 172, "when": "2025-09-20T11:00"},
+  "sources": [
+    {"url": "https://en.wikipedia.org/wiki/Crown_Fountain", "for": "15.2 m high towers of glass brick, the pool of black granite, 70.7 by 14.6 m"},
+    {"url": "https://www.flickr.com/search/?text=crown%20fountain%20millennium%20park&license=1%2C2%2C4%2C5%2C9%2C10", "for": "the grey green brick, the screens and what they show"},
+    {"url": "https://www.openstreetmap.org/copyright", "for": "where it stands, its outline and how it is turned"}
+  ],
+  "touches": [
+    {"thing": "Crown Fountain", "at": "41.881490,-87.623740", "turn": 0, "instead": true, "why": "two towers 15.2 m high, 6.9 by 4.6 m on the map, screens facing over the pool; a new face every few minutes. The water from the mouth, on and off in the warm months, is left out. The faces are of nobody: portraits of our own modelled people", "parts": [
+      {"is": "block", "of": "stone", "colour": "#3a3b3c", "size": [15.4, 0.55, 71.6], "at": [-0.4, -0.52, 0.35], "stones": 0.9},
+      {"is": "block", "of": "mirror", "colour": "#33373a", "size": [14.6, 0.1, 70.7], "at": [-0.4, -0.05, 0.35]},
+      {"is": "block", "of": "stone", "colour": "#7f8984", "size": [6.9, 15.14, 4.6], "at": [-1.1, -0.1, -25.15], "stones": 0.128},
+      {"is": "block", "of": "metal", "colour": "#3a3e3f", "size": [6.4, 0.16, 4.1], "at": [-1.1, 15.04, -25.15]},
+      {"is": "block", "of": "metal", "colour": "#4b5051", "size": [0.16, 0.2, 4.64], "at": [-4.48, 15.04, -25.15]},
+      {"is": "block", "of": "metal", "colour": "#4b5051", "size": [0.16, 0.2, 4.64], "at": [2.28, 15.04, -25.15]},
+      {"is": "block", "of": "metal", "colour": "#4b5051", "size": [6.92, 0.2, 0.16], "at": [-1.1, 15.045, -27.39]},
+      {"is": "block", "of": "metal", "colour": "#4b5051", "size": [6.92, 0.2, 0.16], "at": [-1.1, 15.045, -22.91]},
+      {"is": "block", "of": "stone", "colour": "#3f4442", "size": [6.88, 15, 0.05], "at": [-1.1, 0, -22.82], "stones": 0.128},
+      {"is": "block", "of": "stone", "colour": "#7f8984", "size": [6.9, 15.14, 4.4], "at": [0.4, -0.1, 26.05], "stones": 0.128},
+      {"is": "block", "of": "metal", "colour": "#3a3e3f", "size": [6.4, 0.16, 3.9], "at": [0.4, 15.04, 26.05]},
+      {"is": "block", "of": "metal", "colour": "#4b5051", "size": [0.16, 0.2, 4.44], "at": [-2.98, 15.04, 26.05]},
+      {"is": "block", "of": "metal", "colour": "#4b5051", "size": [0.16, 0.2, 4.44], "at": [3.78, 15.04, 26.05]},
+      {"is": "block", "of": "metal", "colour": "#4b5051", "size": [6.92, 0.2, 0.16], "at": [0.4, 15.045, 23.91]},
+      {"is": "block", "of": "metal", "colour": "#4b5051", "size": [6.92, 0.2, 0.16], "at": [0.4, 15.045, 28.19]},
+      {"is": "block", "of": "stone", "colour": "#3f4442", "size": [6.88, 15, 0.05], "at": [0.4, 0, 23.82], "stones": 0.128},
+      {"is": "screen", "of": "metal", "colour": "#15181a", "size": [6.6, 14.3], "at": [-1.1, 0.55, -22.72], "shows": "faces"},
+      {"is": "screen", "of": "metal", "colour": "#15181a", "size": [6.6, 14.3], "at": [0.4, 0.55, 23.72], "turn": 180, "shows": "faces"}
+    ]}
+  ]
+}

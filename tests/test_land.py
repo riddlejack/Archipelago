@@ -418,9 +418,10 @@ def test_ledges_lie_back_where_the_photo_is_dark():
     from photocopy import strata
     y = np.arange(400)[:, None] * np.ones((1, 600))
     out = np.where((y > 200) & (y < 212), -.05, 0.) + np.random.default_rng(2).normal(0, .003, y.shape)  # one dark band, half a metre high
-    a = strata.ledges(dict(out=out, px=.05), True)
-    assert a.shape == (80, 120)
-    assert a[41].mean() < 128 - 30 and abs(a[10].mean() - 128) < 12
+    a = strata.ledges(dict(out=out, px=.05, rgb=np.full((*y.shape, 3), .3)), True)
+    assert a.shape == (160, 240)
+    assert a[82].mean() < 128 - 50 and abs(a[20].mean() - 128) < 12  # and with a lip, not a swelling: down to its depth in a quarter of a metre
+    assert a[78].mean() - a[80].mean() > 80
 
 
 def test_steep_earth_is_no_cliff():
