@@ -36,6 +36,9 @@ cliffs = [
   "pycolmap>=4.0",
   "contourpy>=1.3",
 ]
+judge = [
+  "anthropic>=0.80",
+]
 test = ["pytest>=8"]
 usd = [
     "usd-core>=24.8",

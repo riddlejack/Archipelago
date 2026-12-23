@@ -3,7 +3,7 @@
 import * as THREE from 'three/webgpu';
 import { renderGroup, uniform } from './nodes';
 import { ARMS, BONES, FRAMES, IDLES, IDLE_FRAMES, IDLE_SECONDS, TALL, cycleOf, layPoses, type ArmStyle, type Doable, type IdleStyle } from './person-gait';
-import { HANDS, NAMES, Set as Kind, Shapes } from './person-body';
+import { PEOPLE_FULL, HANDS, NAMES, Set as Kind, Shapes } from './person-body';
 import type { Kit } from './person-kit';
 import { LOOK_TEXELS, anyplace, person, type Person, type Place, type Wish } from './person-dress';
 import { contactMaterial, personMaterial } from './person-look';
@@ -51,7 +51,9 @@ export interface PersonAt {
 }
 
 /** Levels: how far each reaches (m, at a 50 degree view) and how many of it are drawn at most. */
-const REACH = [18, 70, 250], CAP = [36, 640, 900], SECOND = 84, SHADOW = 45, MOST = 2048;
+const REACH = [PEOPLE_FULL ? 18 : 22, 70, 250], CAP = [36, 640, 900], SHADOW = 45, MOST = 2048;
+/** Of the first, those beyond so many metres are drawn in the light shape, and so many at most. */
+const LIGHT = PEOPLE_FULL ? Infinity : 6, SECOND = PEOPLE_FULL ? 84 : 110;
 
 interface Level { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; a: Float32Array; b: Float32Array; c: Float32Array; t: Float32Array; at: THREE.InstancedBufferAttribute[]; n: number; cast: number }
 interface Known { who: Person; row: number; arm: ArmStyle; idle: IdleStyle; walk: number; key: string; stays?: boolean }
@@ -93,13 +95,13 @@ export class People {
   private readonly rows: (Known | undefined)[] = [];
   private last = 0;
   private readonly levels: Level[];
-  /** where more stand close by than can all be drawn at their best: the next ones */
+  /** whoever is close by, but not within arm's reach or not among the first: a lighter shape */
   private readonly second: Level;
   private readonly shades: Level[];
   private readonly maps: SunMaps | null;
   private readonly contact: THREE.InstancedBufferGeometry;
   /** the bodies alone, without the dark under their shoes */
-  get bodies(): THREE.Object3D[] { return this.levels.map((l) => l.mesh); }
+  get bodies(): THREE.Object3D[] { return [...this.levels, this.second].map((l) => l.mesh); }
   /** how the ground rises to the east and to the south under each of them, which the dark under the shoes lies on */
   private readonly lean: THREE.InstancedBufferAttribute;
   /** how high the ground is, for those who come with one */
@@ -354,12 +356,12 @@ export class People {
     close.length = 0;
     for (const p of this.list) { const d = Math.hypot(p.x - e.x, p.y + 0.9 - e.y, p.z - e.z); this.ball.center.set(p.x, p.y + 0.9, p.z); if (d < REACH[0] * zoom && this.frustum.intersectsSphere(this.ball)) close.push(d); }
     close.sort((a, b) => a - b);
-    const best = close[CAP[0]] ?? Infinity, land = Horizon.now;
+    const whole = Math.min(CAP[0], close.findIndex((d) => d > LIGHT * zoom) >>> 0), best = Math.min(close[CAP[0]] ?? Infinity, LIGHT * zoom), last = close[whole + SECOND] ?? Infinity, land = Horizon.now;
     for (const p of this.list) {
       const d = Math.hypot(p.x - e.x, p.y + 0.9 - e.y, p.z - e.z);
       if (d > REACH[2] * zoom || (d > 45 && land?.lost(p.x, p.z, p.y + 2.2, 2.5))) continue;
       this.ball.center.set(p.x, p.y + 0.9, p.z);
-      const seen = this.frustum.intersectsSphere(this.ball), by = d < REACH[0] * zoom, level = !seen ? -1 : by && d < best && near.n < CAP[0] ? 0 : by && d < (close[CAP[0] + SECOND] ?? Infinity) && next.n < SECOND ? 0.5 : d < REACH[1] * zoom && mid.n < CAP[1] ? 1 : 2;
+      const seen = this.frustum.intersectsSphere(this.ball), by = d < REACH[0] * zoom, level = !seen ? -1 : by && d < best && near.n < CAP[0] ? 0 : by && d < last && next.n < SECOND ? 0.5 : d < REACH[1] * zoom && mid.n < CAP[1] ? 1 : 2;
       if (level === 2) { if (far.n < CAP[2]) { this.put(far, far.n++, p, time); if (!CROWD_WHOLE) shade(p, false); } }
       else if (level === 1) { this.put(mid, mid.n++, p, time); shade(p, false); }
       else {

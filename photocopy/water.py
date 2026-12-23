@@ -815,8 +815,13 @@ def cut_banks(w) -> None:
     k = ramp(T, 1.0, 1.6) * ramp(T, 17, 13) * ramp(lean, .42, .6) * ramp(beyond / np.maximum(T, .1), 2.0, 1.5) * ramp(dist, 2.6 * T + 7, 2 * T + 3)
     k *= ndimage.uniform_filter(bank.astype(np.float32), far(5)) * ~both
     made = np.isin(w.data["covers"][0], (40, 50)) if w.data["covers"][0] is not None else np.zeros_like(both)
-    if w.data.get("embanked") and w.data["embanked"][0] is not None:
-        made |= w.data["embanked"][0] > 0
+    quay = np.zeros(made.shape, np.uint8)
+    for line, *_ in w.data.get("embanked") or []:  # behind a quay wall (embank.py) the ground was laid by people
+        q = shapely.LineString(line)
+        r, c = (np.rint(v).astype(int) for v in g.rc(*np.array([q.interpolate(t).coords[0][:2] for t in np.arange(0, q.length, g.cell)]).T))
+        on = (r >= 0) & (c >= 0) & (r < made.shape[0]) & (c < made.shape[1])
+        quay[r[on], c[on]] = 1
+    made |= cv2.dilate(quay, np.ones((far(24), far(24)), np.uint8)) > 0
     k *= 1 - np.clip(ndimage.uniform_filter(made.astype(np.float32), far(7)) * 3, 0, 1)
     if (k > .3).sum() * g.cell ** 2 < 25:
         return
@@ -825,13 +830,62 @@ def cut_banks(w) -> None:
     rough = sum(a * (v := ndimage.gaussian_filter(rng.standard_normal(h.shape), m / g.cell)) / v.std() for a, m in ((.06, 1.3), (.07, 4)))
     T = np.maximum(T, .1)
     step = np.minimum(.75 * T, 2.4) * np.clip(1 + 4 * rough, .5, 1.5)
-    q, lip = over / T, 1 - .6 * step / T
+    lip = 1 - .6 * step / T
     half = np.clip(.65 * np.maximum(g.cell, .8) * lean / T, .02, .2)  # a cell or two from its foot to its lip
-    face = ramp(q, lip - half, lip + half)
-    face = face * face * (3 - 2 * face)
-    now = T * (np.minimum(q / lip, 1) * (1 - step / T) * (1 - face) + face * np.maximum(q, .97))
+    now = _stepped(over, T, step, lip, half)
     w.ground[0] = np.where(both, h, h + (now - over) * k).astype(h.dtype)
-    w.data["bank_cut"] = k * (abs(now - over) > .15) > .3
+    w.data["bank_shape"] = {n: v.astype(np.float16) for n, v in dict(over=over, T=T, step=step, lean=lean, k=np.where(both, 0, k), now=over + (now - over) * np.where(both, 0, k)).items()}
+    sharp_banks(w)
+
+
+def _stepped(over, T, step, lip, half):
+    """How high a cut bank stands where the survey has it `over` the water: its fallen earth, the sheer, and the turf on top."""
+    q = over / T
+    face = np.clip((q - lip + half) / (2 * half), 0, 1)
+    face = face * face * (3 - 2 * face)
+    return T * (np.minimum(q / lip, 1) * (1 - step / T) * (1 - face) + face * np.maximum(q, .97))
+
+
+def sharp_banks(w) -> None:
+    """The same step in the quarter-metre ground round the photographer (close.py), where it can be sheer: its lip runs in and out as clods have
+    come away, and the earth below is broken."""
+    f, s = w.data.get("close"), w.data.get("bank_shape")
+    if f is None or s is None:
+        return
+    f["bank"] = None
+    g, c = w.grids[0], f["grid"]
+    x, z = c.centres()
+    at = {n: g.sample(v.astype(np.float32), x, z) for n, v in s.items()}
+    if (at["k"] > .3).sum() * c.cell ** 2 < 4:
+        return
+    rng = np.random.default_rng(11)
+    stray = lambda m: (v := ndimage.gaussian_filter(rng.standard_normal(x.shape), m / c.cell)) / v.std()
+    each = np.maximum(at["lean"], .2) / at["T"]  # what a metre toward the water is worth of its height
+    lip = 1 - .6 * at["step"] / at["T"] + each * (.34 * stray(1.6) + .14 * stray(.45))
+    now = _stepped(at["over"], at["T"], at["step"], np.clip(lip, .15, .97), .26 * each)
+    sheer = (now < .9 * at["T"]) & (now > .9 * (at["T"] - at["step"]))
+    now = now + sheer * (.09 * stray(.5) + .05 * stray(.25))
+    edge = ndimage.uniform_filter(np.pad(np.ones(np.array(x.shape) - 34, np.float32), 17), 33)
+    f["bank"] = ((at["over"] + (now - at["over"]) * at["k"] - at["now"]) * edge * (at["k"] > 0)).astype(np.float32)
+
+
+def turfed(w, k: np.ndarray) -> np.ndarray:
+    """The kinds of ground on a bank the river has cut: raw earth down the sheer and below it, and brush, whose roots hold the lip, along its top."""
+    s, g = w.data.get("bank_shape"), w.grids[0]
+    if s is None:
+        return k
+    q = k.shape[0] // g.n
+    big = lambda v: v if q == 1 else ndimage.zoom(v.astype(np.float32), q, order=1, grid_mode=True, mode="nearest")
+    h, T, step, on = big(s["now"]), big(s["T"]), big(s["step"]), big(s["k"]) > .3
+    wild = np.isin(k, (surface.GRASS, surface.SCRUB, surface.SOIL, surface.FIELD, surface.GRAVEL))
+    top = h > T - .3 * step
+    raw = on & ~top & (h > T - 1.25 * step)
+    lip = top & (ndimage.distance_transform_edt(~raw) * g.cell / q < 2.6) & (T > 1.2)
+    k = k.copy()
+    k[raw & (wild | (k == surface.FOREST))] = surface.SOIL
+    k[lip & np.isin(k, (surface.SOIL, surface.GRAVEL))] = surface.SCRUB
+    w.data["lip"] = lip[::q, ::q]
+    return k
 
 
 def banks(w, r: int, k: np.ndarray) -> np.ndarray:
