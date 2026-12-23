@@ -45,7 +45,7 @@ const WHITE = '#ffffff', CREAM = '#fff4e2';
 const PLAY: Card[][] = [
   [
     { file: 'fire', say: 'fly', box: [0.06, 0.30, 0.42, 0.40], ink: WHITE, to: -1, small: [['meridia', 0.94, 0.80, 0.055, WHITE, 1]] },
-    { file: 'nightdrive', say: 'drive', box: [0.06, 0.36, 0.40, 0.24], ink: WHITE, to: -1, small: [['halden', 0.06, 0.18, 0.055, WHITE, -1], ['halden2', 0.06, 0.82, 0.06, WHITE, -1]] },
+    { file: 'nightdrive', say: 'drive', box: [0.05, 0.27, 0.36, 0.22], ink: WHITE, to: -1, small: [['halden', 0.05, 0.14, 0.055, WHITE, -1], ['halden2', 0.05, 0.90, 0.055, WHITE, -1]] },
     { file: 'macarons', kin: 'cake' },
     { file: 'bund' },
     { file: 'ribbon' },
@@ -53,7 +53,7 @@ const PLAY: Card[][] = [
   [
     { file: 'citrus', say: 'fresh', box: [0.10, 0.36, 0.80, 0.28], ink: WHITE, small: [['grove', 0.5, 0.90, 0.032, '#7a3300']] },
     { file: 'veiled', say: 'soon', box: [0.25, 0.075, 0.50, 0.062], ink: WHITE, small: [['halden', 0.5, 0.92, 0.024, '#ffffffb0']] },
-    { file: 'hills', say: 'wild', box: [0.07, 0.62, 0.40, 0.18], ink: WHITE, to: -1, small: [['farholt', 0.07, 0.88, 0.034, WHITE, -1]] },
+    { file: 'hills', say: 'wild', box: [0.07, 0.58, 0.40, 0.19], ink: WHITE, to: -1, small: [['farholt', 0.07, 0.88, 0.034, WHITE, -1]] },
     { file: 'phone', say: 'fresh2', box: [0.07, 0.34, 0.30, 0.26], ink: WHITE, to: -1, small: [['ovelo', 0.07, 0.18, 0.05, WHITE, -1], ['ovelo2', 0.07, 0.76, 0.034, '#ffffffc0', -1]] },
     { file: 'pocketwatch', say: 'time', box: [0.07, 0.36, 0.38, 0.22], ink: CREAM, to: -1, small: [['aldren', 0.07, 0.80, 0.034, CREAM, -1], ['aldren2', 0.07, 0.86, 0.026, '#fff4e2b0', -1]] },
     { file: 'piazza' },
@@ -74,13 +74,13 @@ const PLAY: Card[][] = [
   ],
   [
     { file: 'perfume', small: [['solenne', 0.5, 0.075, 0.034, CREAM], ['solenne2', 0.5, 0.115, 0.018, CREAM]] },
-    { file: 'soda', say: 'cold', box: [0.08, 0.045, 0.84, 0.16], ink: WHITE, small: [['yuza2', 0.5, 0.955, 0.02, WHITE]] },
+    { file: 'soda', say: 'cold', box: [0.08, 0.045, 0.84, 0.16], ink: WHITE, small: [['yuza2', 0.5, 0.97, 0.018, WHITE]] },
     { file: 'caramel', small: [['clou', 0.5, 0.5, 0.036, CREAM]], kin: 'cake' },
     { file: 'jewel', say: 'shine', box: [0.12, 0.07, 0.76, 0.09], ink: WHITE, small: [['verrane', 0.5, 0.94, 0.03, WHITE]] },
     { file: 'shades', say: 'look', box: [0.12, 0.07, 0.76, 0.16], ink: WHITE, small: [['brack', 0.5, 0.93, 0.02, WHITE], ['brack2', 0.5, 0.965, 0.017, WHITE]] },
     { file: 'falls', say: 'breathe', box: [0.14, 0.80, 0.72, 0.05], ink: WHITE, kin: 'pines' },
     { file: 'iced', small: [['kohaku', 0.5, 0.075, 0.026, CREAM]] },
-    { file: 'tower', say: 'ripe', box: [0.10, 0.05, 0.80, 0.12], ink: CREAM, small: [['grove', 0.5, 0.955, 0.02, CREAM]], kin: 'citrus' },
+    { file: 'tower', say: 'ripe', box: [0.14, 0.04, 0.72, 0.075], ink: CREAM, small: [['grove', 0.5, 0.955, 0.02, CREAM]], kin: 'citrus' },
   ],
 ];
 const FORM = [4, 2, 1, 0.5], STANDS = 8;

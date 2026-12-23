@@ -41,7 +41,7 @@ github.com/google/fonts); the fonts themselves are not here.
 
 ```
 cd tools/screens
-pip install bpy numpy pillow fonttools opencv-python-headless
+pip install bpy numpy pillow fonttools skia-pathops opencv-python-headless
 python scenes.py /tmp/shots               # path traced in Blender, some minutes each; QUICK=.4 for a rough look; a name for one of them
 python places.py /tmp/shots               # cut out of the panoramas
 python pack.py /tmp/shots ../../viewer/public/screens

@@ -1,6 +1,6 @@
 """What the boards say, drawn once as outlines, so that every visitor sees the same lettering whatever fonts they have.
 
-    pip install fonttools
+    pip install fonttools skia-pathops
     python letters.py ../../viewer/public/screens/say
 
 For each language one file: each line as its words, each word as the size of its box and the path in it, in hundredths of a letter's height (an
@@ -15,9 +15,10 @@ import sys
 import urllib.request
 from pathlib import Path
 
+import pathops
 from fontTools.misc.transform import Transform
 from fontTools.pens.boundsPen import BoundsPen
-from fontTools.pens.recordingPen import DecomposingRecordingPen
+from fontTools.pens.recordingPen import RecordingPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.subset import Options, Subsetter
 from fontTools.ttLib import TTFont
@@ -103,8 +104,11 @@ def outline(text: str, how) -> list:
         if g is None:
             raise SystemExit(f"{path} has no {c!r}")
         x += kern(was, g) * k
-        pen = DecomposingRecordingPen(glyphs)
-        glyphs[g].draw(TransformPen(pen, Transform(k, 0, 0, -k, x, 0)))
+        whole = pathops.Path()  # strokes that lie over each other become one: a tube of neon runs round the letter, not through it
+        glyphs[g].draw(TransformPen(whole.getPen(glyphSet=glyphs), Transform(k, 0, 0, -k, x, 0)))
+        whole.simplify(fix_winding=True)
+        pen = RecordingPen()
+        whole.draw(pen)
         rec += pen.value
         x += glyphs[g].width * k + track * EM
         was = g
