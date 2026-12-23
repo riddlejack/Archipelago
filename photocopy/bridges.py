@@ -511,7 +511,8 @@ def lay(w) -> None:
     for b in B:
         if scans:
             if _scanned(w, scans, b) and b.more.get("rest") and np.median(b.y - b.low) < 2:
-                del b.more["seen"]  # that was the ground
+                b.more["flat"] = b.more.pop("seen")  # that was the ground
+    _stacked(B, free)
     # ends on the ground are known, and those the laser saw; the others settle between their neighbours
     Y = np.zeros((len(B), 2))
     for i, b in enumerate(B):
@@ -594,7 +595,9 @@ def lay(w) -> None:
         if b.kind == "boardwalk":
             y = np.maximum(y, b.low + .45)
         b.y = y
-    from . import greats
+    _beside(B)
+    from . import bascule, greats
+    bascule.settle(w, B)
     for b in B:
         greats.layout(b)
     del w.data["_unders"], w.data["_under"]
@@ -604,6 +607,49 @@ def lay(w) -> None:
     named = [b.name for b in B if b.name]
     w.note("bridges", "mapped", "OpenStreetMap contributors, via Overture Maps", f"{len(B)}" + (f", {', '.join(dict.fromkeys(named))[:160]}" if named else "") + ": where they are, their outline and often their kind"
            + (f"; the height of {surveyed} from the laser" if surveyed else "") + ". How many arches or piers, and their ornaments, follow the kind, the length and the country")
+
+
+def _stacked(B, free) -> None:
+    """Where a town has built its streets one over another, the survey takes the upper one for the ground, and what the laser saw on it is the deck
+    all the same: if either end comes to the ground or to a deck that was seen as high as this, no other height fits. (A bridge newer than the
+    flight has the ground seen in its place as well, but leads to something higher.)"""
+    left = [i for i, b in enumerate(B) if b.more.pop("flat", None) and not any(q[2] in ("motorway", "trunk") or q[2] in RAILS for q in b.lines)]
+    for turn in range(4):  # one after another, along a street that the map cuts into pieces
+        for i in list(left):
+            b, good, bad = B[i], 0, 0
+            for e in (0, 1):
+                if (i, e) in free:
+                    o, at = free[i, e]
+                    if B[o].more.get("seen"):
+                        near = abs(float(B[o].y[-int(-1 - at)] if at < 0 else B[o].deck(at)) - b.y[-e]) < 2.5
+                        good, bad = good + near, bad + (not near)
+                else:
+                    good += 1
+            if good and not bad:
+                b.more["seen"] = True
+                left.remove(i)
+
+
+def _beside(B) -> None:
+    """A pavement that no outline holds and no laser was sure of floats no higher than the road deck it runs along."""
+    roads = [o for o in B if o.road or any(q[2] in surface.CARRIAGE for q in o.lines)]
+    for b in B:
+        if not b.more.get("rest") or b.more.get("seen") or b.wide(b.length / 2) > 8 or any(q[2] in surface.CARRIAGE or q[2] in RAILS for q in b.lines):
+            continue
+        off = np.full(len(b.s), np.nan)
+        for o in roads:
+            if o is b or o.outline.distance(b.outline) > 4:
+                continue
+            line = shapely.LineString(o.c)
+            p = shapely.points(b.c)
+            s = shapely.line_locate_point(line, p)
+            n = np.stack([np.interp(s, o.s, o.n[:, k]) for k in (0, 1)], 1)
+            along = (shapely.distance(o.outline, p) < 4 + b.half) & (np.abs((n * b.n).sum(1)) > .94) & (s > 0) & (s < o.length)
+            off = np.where(along & (np.isnan(off) | (o.more.get("seen") is not None)), np.interp(s, o.s, o.y) - b.y, off)
+        on = ~np.isnan(off)
+        if on.mean() > .25 and np.median(off[on]) < -.8:
+            b.y = b.y + np.minimum(np.interp(b.s, b.s[on], off[on]), 0)
+            b.more["along"] = True
 
 
 def _carry_on(w, b, e, scans, ground, others) -> None:
@@ -952,6 +998,9 @@ def _kind(b, where, had) -> tuple[str, dict]:
                 return ("arch" if facts.get("towers") == "stone" else "beam"), more | {k: v for k, v in facts.items() if k in ("stone", "paint")}
             more |= {k: v for k, v in facts.items() if k != "kind"}
             return facts["kind"], more
+    from .bascule import opens
+    if opens(t) and L > 6:
+        return "bascule", more
     s = " ".join(str(t.get(k, "")) for k in ("bridge:structure", "structure", "bridge", "class")).lower()
     wood = "wood" in f"{t.get('surface', '')} {t.get('material', '')} {t.get('bridge:material', '')}"
     if "boardwalk" in s or wood and b.road is None and t.get("wet", 0) < .3 and L > 25:
@@ -974,7 +1023,7 @@ def _kind(b, where, had) -> tuple[str, dict]:
         return "trestle", more
     if "tied" in s or "bow" in s:
         return "through", more | dict(spans=1)
-    if "movable" in s or "bascule" in s or "swing" in s or "lift" in s:
+    if "movable" in s or "swing" in s or "lift" in s:
         return "beam", more
     old = where in OLD
     heritage = any(k.startswith(("heritage", "ref:mhs", "listed")) for k in t) or t.get("historic") or (m := re.match(r"\d{4}", str(t.get("start_date", "")))) and int(m[0]) < 1900

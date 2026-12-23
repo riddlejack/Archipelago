@@ -31,6 +31,7 @@ import { chooseGlints } from './glint';
 import { castLamps } from './lamplight';
 import { Site, arrival, kept } from './doings-site';
 import { Throng } from './throng';
+import { Boats } from './boats';
 import { stoops } from './stoops';
 
 /** steps run before anything is seen, so that queues have formed and nobody starts from a standstill */
@@ -66,6 +67,7 @@ export class Street {
   doings: Doings | null = null;
   /** those who fill a whole square at some hour (throng.ts) */
   throng: Throng | null = null;
+  private boats: Boats | null = null;
   /** share of children among those out and about */
   private young = 0.1;
   private traffic!: Traffic;
@@ -73,7 +75,7 @@ export class Street {
   private start: () => void = () => {};
   private crew: () => void = () => {};
   /** what of it goes by too fast to be built up over frames; people stand about too much to be left as rough as that leaves them */
-  get movers(): THREE.Object3D[] { return [...[this.cars, this.mounts].flatMap((q) => (q ? [q.group] : [])), ...(this.mounts ? this.people!.bodies : [])]; }
+  get movers(): THREE.Object3D[] { return [...[this.cars, this.mounts, this.boats].flatMap((q) => (q ? [q.group] : [])), ...(this.mounts ? this.people!.bodies : [])]; }
   /** Is anybody about, on foot or on wheels, further than `d` from `e`? */
   beyond(e: THREE.Vector3, d: number): boolean {
     const off = (q: { x: number; z: number }) => Math.hypot(q.x - e.x, q.z - e.z) > d;
@@ -85,7 +87,7 @@ export class Street {
   get passing(): readonly CarAt[] { return this.shownCars; }
   get about(): readonly PersonAt[] { return this.shownPeople; }
   /** everybody and everything here that goes from place to place */
-  get goers(): THREE.Object3D[] { return [this.cars, this.people, this.mounts].flatMap((q) => (q ? [q.group] : [])); }
+  get goers(): THREE.Object3D[] { return [this.cars, this.people, this.mounts, this.boats].flatMap((q) => (q ? [q.group] : [])); }
   /** Whether anybody goes on two wheels: not if nobody can be drawn, for no car should wait behind what cannot be seen. */
   riding = true;
   /** those on two wheels as they are now: kind, x, z, yaw, y (the road's height), v, brake, colour and seed of each */
@@ -163,7 +165,8 @@ export class Street {
       if (parked.length) s.notes.push({ part: 'parked cars', how: 'invented', source: 'Photocopy', detail: `${parked.length} in the bays each street has room for, as the country parks, clear of junctions, crossings, hydrants and stops` });
       if (s.traffic.cars.length) s.notes.push({ part: 'traffic', how: 'invented', source: 'Photocopy', detail: `${s.traffic.cars.length} cars${s.traffic.riders.length ? ` and ${s.traffic.riders.length} on two wheels` : ''}, of the kinds the country drives and as many as the size of each road and the hour suggest, on the ${roads.left ? 'left' : 'right'}; lights where the map has them, their timing made up` });
     }
-    const kit = s.traffic.riders.length || s.walkers.list.length || s.walkers.standing.length || doc.folk?.spots.length ? await heads : null;
+    if (doc.boats) s.group.add((s.boats = new Boats(doc.boats, water, hour)).group);
+    const kit = s.traffic.riders.length || s.boats?.list.length || s.walkers.list.length || s.walkers.standing.length || doc.folk?.spots.length ? await heads : null;
     if (kit) {
       s.people = new People(sky, kit, doc.folk ? { air: doc.folk.air, kin: doc.folk.kin, cc, year: doc.folk.year } : undefined, doc.folk?.spots);
       s.people.ground = (x, z) => s.ground(x, z, false);
@@ -306,6 +309,7 @@ export class Street {
     const at = new Date(ms), h = (at.getUTCHours() + at.getUTCMinutes() / 60 + this.offset + 24) % 24;
     this.doings?.hour(h);
     this.throng?.hour(h);
+    this.boats?.hour(h);
     this.lamps();
     // the street is begun again for every quarter of an hour the clock is moved
     if (Math.abs(((h - this.now + 36) % 24) - 12) >= 0.24) { this.now = h; this.stale = true; }
@@ -348,6 +352,7 @@ export class Street {
     if (!this.furniture) return;
     this.furniture.update(camera, time, height);
     chooseGlints(camera, this.furniture.lights, this.shownCars, this.furniture.night);
+    if (!this.people) this.boats?.update(camera, time, null);
     if (!this.cars && !this.people) return;
     const e = camera.position;
     this.hush(e);
@@ -365,6 +370,7 @@ export class Street {
     if (this.people) {
       this.crowd(camera, time);
       this.ride(camera, time);
+      this.boats?.update(camera, time, this.shownPeople);
       this.people.set(this.shownPeople);
       this.people.update(camera, time);
     }
@@ -399,6 +405,7 @@ export class Street {
     if (this.mounts) this.mounts.group.visible = !yes;
     if (this.doings) this.doings.group.visible = !yes;
     if (this.throng) this.throng.group.visible = !yes;
+    if (this.boats) this.boats.group.visible = !yes;
   }
 
   /** The closest of a list, written into objects that are used again. */

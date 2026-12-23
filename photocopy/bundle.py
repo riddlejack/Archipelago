@@ -13,7 +13,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, bigwall, bridges, buildings, calm, cliffs, close, column, dress, facing, floor, folk, geo, lanes, library, life, paving, plants, relief, stones, surface, tufts, upright, water
+from . import __version__, bigwall, boats, bridges, buildings, calm, cliffs, close, column, dress, facing, floor, folk, geo, lanes, library, life, paving, plants, relief, stones, surface, tufts, upright, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -157,7 +157,7 @@ def _streets(w: World) -> list[dict]:
     for s in w.data["near"].get("segment", []):
         c = s.props.get("class")
         over = bridges.on_bridge(s) and w.data.get("bridges")
-        if s.props.get("subtype") != "road" or c is None or surface.raised(s) and not over:
+        if s.props.get("subtype") != "road" or c is None or surface.raised(s) and not over or s.props.get("below"):
             continue
         ln = s.geom.intersection(box)
         for l in getattr(ln, "geoms", [ln]):
@@ -337,6 +337,8 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     doc["photos"] = photos or []
     lends(w, doc["photos"])
     doc["folk"] = folk.describe(w)
+    if on := boats.pack(w, doc["folk"]):
+        doc["boats"] = on
     doc["receipt"] = w.receipt
     doc["credits"] = [dict(name=n, url=u) for n, u in w.credits.values()]
     (W.out / "world.json").write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False))

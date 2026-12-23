@@ -1139,7 +1139,13 @@ def canopy(M, b, where, rng):
                 bar(M, P[i - 1, j], P[i, j + (i % 2)], .08)
 
 
-MAKE = {"arch": arch, "lookout": lookout, "ribs": ribs, "beam": girder, "truss": truss, "trestle": trestle, "anchorage": anchorage, "suspension": suspension, "rope": rope_bridge, "stayed": stayed, "through": through, "cantilever": cantilever,
+def opening(M, b, where, rng):
+    """Leaves that turn up on their piers to let ships by (bascule.py)."""
+    from .bascule import bascule
+    bascule(M, b, where, rng)
+
+
+MAKE = {"arch": arch, "bascule": opening, "lookout": lookout, "ribs": ribs, "beam": girder, "truss": truss, "trestle": trestle, "anchorage": anchorage, "suspension": suspension, "rope": rope_bridge, "stayed": stayed, "through": through, "cantilever": cantilever,
         "boardwalk": boardwalk, "timber": timber, "covered": covered, "towers": towers, "canopy": canopy, "ribbon": girder}
 
 

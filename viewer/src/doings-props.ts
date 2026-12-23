@@ -11,7 +11,7 @@ const OWN = 0, A = 1, B = 2, LIT = 3, /** alight after dark in its own colour */
 export interface Gear { near: THREE.BufferGeometry; far: THREE.BufferGeometry; /** as it is in one's hand, and up to how far away */ hand?: THREE.BufferGeometry; arm: number; /** how far the near one reaches, and any of it at all */ reach: [number, number]; /** a ball round it, for telling whether it is in view */ mid: number; r: number; /** how far off it still throws a shadow */ cast: number }
 
 /** The kit for street furniture, with rounded edges, cloth, and parts that turn as the thing rolls along. */
-class Soft extends Kit {
+export class Soft extends Kit {
   private spin: number[] = [];
   private axle: V3 = [0, 0, 0];
   constructor(seg: number, readonly near: boolean) { super(seg); }
@@ -64,7 +64,7 @@ class Soft extends Kit {
   override done(): THREE.BufferGeometry { const g = super.done(), P = g.attributes.position; g.setAttribute('spin', new THREE.Float32BufferAttribute(this.spin, 3)); g.setAttribute('to', new THREE.Float32BufferAttribute(new Float32Array(P.count * 3), 3)); return g; }
 }
 
-const gear = (make: (k: Soft, near: boolean, hand: boolean) => void, near: number, far: number, mid: number, r: number, cast = 40, arm = 0): Gear => {
+export const gear = (make: (k: Soft, near: boolean, hand: boolean) => void, near: number, far: number, mid: number, r: number, cast = 40, arm = 0): Gear => {
   const a = new Soft(10, true), b = new Soft(5, false), c = arm ? new Soft(10, true) : null;
   make(a, true, false); make(b, false, false);
   if (c) make(c, true, true);
