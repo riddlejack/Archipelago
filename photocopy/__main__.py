@@ -240,7 +240,7 @@ def _solve(w, path: Path, a):
         bundle.growing(w, bundle.Writer(out), doc)
         save(w, out)
     if up and up["near"] is not None:
-        d["unfold"] = unfold.write(out / f"unfold-{ident}.gzb", up)
+        d["unfold"] = unfold.write(out / f"unfold-{ident}.gzb", up, w)
     if sky is not None and night:
         doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "aurora"] + [dict(part="aurora", how="inferred", source="your photo",
                           detail="the sky in the frame is its own; " + ("aurora as strong as in it is made up all round" if sky.glow else "it shows none, so there is none"))]

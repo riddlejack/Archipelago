@@ -290,7 +290,8 @@ export class PhotoLayer {
         const eye = this.world.mul(vec4(0, 0, 0, 1)).xz, down = eye.add(this.world.mul(vec4(ray, 0)).xz.mul(hit.z));
         const lies = oneMinus(smoothstep(0.05, 0.14, abs(hit.z.div(max(z, 0.1)).sub(1)))); // on our ground, not standing over it
         const whole = mix(float(1), wear(down, min(min(hit.x, oneMinus(hit.x)), oneMinus(hit.y))), lies);
-        const stands = oneMinus(lies).mul(step(hit.z.mul(1.12), z)).mul(smoothstep(2.6, 3.4, hit.z)).mul(oneMinus(smoothstep(60, 90, hit.z)));
+        const ours = texture(this.near, floor(hit.xy.mul(this.fold.xy)).add(0.5).div(this.fold.xy)).level(0).g; // ground or a house, which the world has
+        const stands = oneMinus(max(lies, ours)).mul(step(hit.z.mul(1.12), z)).mul(smoothstep(2.6, 3.4, hit.z)).mul(oneMinus(smoothstep(60, 90, hit.z)));
         col.assign(mix(col, texture(this.picture, hit.xy).level(0).rgb.mul(this.dim), hit.w.mul(turn).mul(first).mul(whole).mul(mix(stands, float(1), away)).mul(some)));
       });
       // the lamp: a hard bright line, and its light spilling on the page
