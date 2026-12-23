@@ -363,7 +363,7 @@ def _palest(a: dict) -> np.ndarray:
 
 def _wood(tubes: list, metres: list[float], flute: float, foot: float, tone: dict) -> dict:
     """Trunk and limbs as one mesh with bark laid round them. flute: how deep the trunk's folds are, as a share of its radius.
-    tone: its colour at the `foot`, its colour `above` some height `y`, and that of its `twig`s, which its thinnest branches still have."""
+    tone: its colour at the `foot`, its colour `above` some height `y`, and that of its `twig`s, which branches `slim` metres thick (their radius) begin to have."""
     P, N, T, F, R, at = [], [], [], [], [], 0
     rng = np.random.default_rng(4)
     for j, (line, rad, way, _) in enumerate(tubes):
@@ -413,7 +413,7 @@ def _wood(tubes: list, metres: list[float], flute: float, foot: float, tone: dic
     out = dict(tri=F, POSITION=P.astype(np.float32), NORMAL=N.astype(np.float32), TEXCOORD_0=np.vstack(T).astype(np.float32))
     a = np.arctan2(P[:, 2], P[:, 0])  # it gives way in tongues, not along a line
     t = np.clip((P[:, 1] / tone["y"] - 1 + .16 * np.sin(a * 3 + 1) + .10 * np.sin(a * 7 + P[:, 1] * 2)) / .3 + .5, 0, 1)[:, None]
-    slim = np.clip((.024 - np.concatenate(R)) / .017, 0, 1)[:, None]
+    slim = np.clip((tone["slim"] - np.concatenate(R)) / (tone["slim"] * .7), 0, 1)[:, None]
     c = tone["foot"] + (tone["above"] - tone["foot"]) * t
     out["COLOR_0"] = (np.column_stack([c + (tone["twig"] - c) * slim, np.ones(len(P))]) * 255 + .5).astype(np.uint8)
     return out
@@ -455,7 +455,7 @@ def _leaves(s: dict, rng, most: int, back=None) -> tuple[dict, dict]:
         # its own way of hanging: tipped, rolled and curled unlike its fellows on the next twig
         x = x + (rng.normal(0, .16, x.shape) - [0, .10, 0]) * L
         x *= L / np.linalg.norm(x, axis=1)[:, None]
-        z = np.cross(x, y)
+        z = np.cross(x, y) * np.sign(np.linalg.det(M) + 1e-12)[i][:, None]  # half the twigs are mirrored, and their leaves would lie on their faces
         z /= np.maximum(np.linalg.norm(z, axis=1), 1e-9)[:, None]
         wide = np.linalg.norm(y, axis=1)[:, None]
         y = np.cross(z, x) / L * wide + z * wide * rng.normal(0, .22, (len(i), 1))
@@ -544,7 +544,7 @@ def glb(ident: str, out: Path, which: int = 0, sprays: int | None = None, leaves
     skin = g.material("Bark", g.texture(colour, "Bark", repeat=True), rough=.92)
     g.doc["materials"][skin]["normalTexture"] = dict(index=g.texture(lean, "Bark relief", repeat=True, quality=92))
     most, up = _palest(a), a.get("upper", [*a["bark"][0], 1])
-    tone = dict(foot=np.array(a["bark"][0]) / most, above=np.array(up[:3]) / most, y=up[3] * a["h"], twig=np.array(a["twig"]) / most)
+    tone = dict(foot=np.array(a["bark"][0]) / most, above=np.array(up[:3]) / most, y=up[3] * a["h"], twig=np.array(a["twig"]) / most, slim=a.get("slim", .024))
     meshes.append((_wood(s["tubes"], metres, a.get("flute", .03), float(np.median(s["tubes"][0][1])), tone), skin))
     g.node(f"{a['name']} ({a['latin']})", None, [g.primitive(m.pop("tri"), w, **m) for m, w in meshes if len(m["POSITION"])])
     g.doc["asset"]["copyright"] = "CC0 1.0. Bark from photographs by Poly Haven (CC0)"

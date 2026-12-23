@@ -288,7 +288,7 @@ def clad(sp: dict) -> dict:
     """What its trunk wears: a bark, its colours, and where another colour takes over higher up (`upper`)."""
     lin = lambda h: [round(float(v), 4) for v in leaves.linear(h)]
     up = sp.get("upper")
-    return dict(bark=[lin(sp["bark"][0]), lin(sp["bark"][1])], scan=scan(sp), flute=sp.get("flute", .03)) | (dict(upper=[*lin(up["colour"]), up["above"]]) if up else {})
+    return dict(bark=[lin(sp["bark"][0]), lin(sp["bark"][1])], scan=scan(sp), flute=sp.get("flute", .03)) | (dict(slim=sp["slim"]) if "slim" in sp else {}) | (dict(upper=[*lin(up["colour"]), up["above"]]) if up else {})
 
 
 def reshape(ident: str, sp: dict) -> dict:
@@ -300,8 +300,17 @@ def reshape(ident: str, sp: dict) -> dict:
     body, _ = standing(ident, sp)
     f.write_bytes(gzip.compress(raw[:4 + struct.unpack_from("<I", raw)[0]] + body + near, 9, mtime=0))
     row = json.loads((OUT / "index.json").read_text())["assets"][ident]
-    row.pop("upper", None)
+    row.pop("upper", None), row.pop("slim", None)
     return row | dict(h=sp["h"], r=sp["r"], base=sp.get("base", .2)) | clad(sp)
+
+
+def pitched(ident: str, sp: dict) -> dict:
+    """How steep its twigs stand on the tree, as the sine of the angle: what hangs, hangs to the ground, not to the back of its twig."""
+    if "strands" in sp or sp["form"] == "palm":
+        return sp
+    t = FORMS[sp["form"]](sp, np.random.default_rng(seeded(ident)), 1.0)
+    v = np.array([c[2] for c in t.cards])
+    return dict(pitch=float(np.clip(np.median(v[:, 1] / np.linalg.norm(v, axis=1)), -.98, .98))) | sp
 
 
 def _one(ident: str) -> tuple[str, dict]:
@@ -309,7 +318,7 @@ def _one(ident: str) -> tuple[str, dict]:
     if os.environ.get("SHAPE"):
         return ident, reshape(ident, SPECIES[ident])
     with tempfile.TemporaryDirectory() as tmp:
-        return ident, make(ident, leaves.grouped(SPECIES[ident]), Path(tmp))
+        return ident, make(ident, leaves.grouped(pitched(ident, SPECIES[ident])), Path(tmp))
 
 
 def main(names: list[str]) -> None:

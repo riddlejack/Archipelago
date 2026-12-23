@@ -32,40 +32,40 @@ GOLD, YELLOW, RED, BROWN = ("#b98a2c", "#a9702a", "#c0a03c"), ("#d0ae35", "#c29a
 # ------------------------------------------------------------------------------------------------------------ broad leaves that fall
 
 tree("English oak", "Quercus robur", "oak", 20, 8.2, .55, "#527038", "#6b5a45", ("#86827a", "#3f3b35"), ("Quercus petraea*", "Quercus pubescens*", "Quercus alba", "Quercus macrocarpa", "Quercus cerris*", "Quercus garryana", "Quercus lobata", "Quercus faginea*", "Quercus pyrenaica", "Quercus *", "Castanea *"),
-     leader=.42, limbs=8, scan="furrowed", uneven=.7, climb=.05, wild=.26, crook=.02, droop=.05, sprays=2800, spray=.8, loose=.8,
+     leader=.42, limbs=8, scan="furrowed", uneven=.7, climb=.05, wild=.26, crook=.02, droop=.05, sprays=2800, spray=.9, loose=.8,
      crown=[(0, .5), (.1, .85), (.3, 1), (.6, 1), (.8, .88), (.92, .66), (1, .25)], shape="~robur", wide=1.1, long=.115, open=1.0, hang=.45, stalk=.05,
-     twigs=T(8, .42, .55, sub=0, end=6), autumn=BROWN, heads=.1, fill=.58)
+     twigs=T(8, .42, .55, sub=0, end=6), autumn=BROWN, heads=.1, fill=.58, tufts=70, gather=.3)
 tree("red oak", "Quercus rubra", "oak", 21, 7.0, .40, "#4e7443", "#6a5442", ("#95928a", "#3c3930"), ("Quercus coccinea", "Quercus palustris", "Quercus velutina", "Quercus falcata", "Quercus texana", "Quercus shumardii", "Quercus buckleyi", "Quercus nigra", "Quercus phellos"),
      leader=.6, uneven=.5, climb=.24, crown=[(0, .5), (.12, .85), (.35, 1), (.62, 1), (.8, .88), (.92, .64), (1, .25)], shape="red oak", wide=.83, long=.195, open=.95, hang=.65,
-     stalk=.2, twigs=T(6, .42, .55, end=3), autumn=RED, scan="ridged", upper=dict(colour="#a29f97", above=.45), heads=.1, fill=.52)
+     stalk=.2, twigs=T(6, .42, .55, end=3), autumn=RED, scan="furrowed", upper=dict(colour="#a29f97", above=.45), heads=.1, fill=.52)
 tree("Norway maple", "Acer platanoides", "oak", 17, 5.8, .32, "#55804a", "#6a5946", ("#857b6e", "#463e34"), ("Acer pseudoplatanus", "Acer saccharum*", "Acer macrophyllum", "Acer campestre", "Acer *"),
      base=.18, leader=.62, uneven=.3, climb=.30, wild=.12, loose=.7, crown=[(0, .4), (.12, .82), (.35, 1), (.6, .93), (.8, .68), (.94, .32), (1, .04)], shape="maple", long=.205,
      opposite=True, hang=.9, stalk=.38, ribs=4, twigs=T(5), autumn=YELLOW + ("#b9702c",), scan="camphor", fill=.56, heads=.15)
 tree("red maple", "Acer rubrum", "oak", 19, 5.2, .30, "#4c7340", "#8a5548", ("#98938c", "#4b4642"), ("Acer saccharinum", "Acer freemanii", "Acer pictum*", "Acer mono"),
-     leader=.66, uneven=.42, climb=.38, crown=TALL, shape="red maple", long=.145, opposite=True, hang=1.0, stalk=.42, stem=c("#a8584a"), ribs=5, twigs=T(5, .42, .55), autumn=RED,
+     leader=.66, uneven=.3, climb=.38, crown=TALL, shape="red maple", long=.145, opposite=True, hang=1.0, stalk=.42, stem=c("#a8584a"), ribs=5, twigs=T(5, .42, .55), autumn=RED,
      scan="willow_old", fill=.42, back="#94a884", upper=dict(colour="#aca79f", above=.42), spray=.75, heads=.15)
-tree("Japanese maple", "Acer palmatum", "oak", 6.5, 3.6, .11, "#4f7f38", "#6f4a3c", ("#9a958c", "#5f5b52"), ("Acer japonicum", "Acer amoenum", "Acer sieboldianum", "Acer circinatum"),
+tree("Japanese maple", "Acer palmatum", "oak", 6.5, 3.6, .11, "#5a8a3e", "#6f4a3c", ("#9a958c", "#5f5b52"), ("Acer japonicum", "Acer amoenum", "Acer sieboldianum", "Acer circinatum"),
      base=.36, leader=.05, uneven=.45, climb=.4, wild=.24, sprays=1800, spray=.48, layer=.65, crown=[(0, .45), (.2, .82), (.45, 1), (.7, .95), (.87, .7), (1, .25)], shape="fingers",
-     long=.095, opposite=True, open=1.0, hang=.75, stalk=.3, ribs=5, twigs=T(5, .44, .6), autumn=("#b03320", "#c4562a", "#96261f"), fill=.4, scan="maple", limbs=5, heads=.1, tufts=45,
-     gather=.45)
+     long=.095, opposite=True, open=1.0, hang=.75, stalk=.3, ribs=5, twigs=T(5, .44, .6), autumn=("#b03320", "#c4562a", "#96261f"), fill=.33, scan="maple", limbs=5, heads=.1, tufts=75,
+     gather=.3, fork=.4, crook=.03)
 tree("silver birch", "Betula pendula", "aspen", 18, 3.9, .16, "#668c48", "#5a4338", ("#6d665d", "#26221e"), ("Betula papyrifera", "Betula platyphylla", "Betula utilis*", "Betula *", "Cercidiphyllum *"),
-     base=.3, leader=.93, uneven=.6, climb=.42, droop=.12, crown=TALL, sprays=2800, spray=.56, hang_sprays=.9, lift=0, loose=.55, shape="~birch", teeth=11, long=.065, hang=1.1,
-     stalk=.32, twigs=T(5, .5, .62, sub=0, up=-.1), skin=1, scan="birch", autumn=YELLOW, wide=1.12, bite=.022, fill=.55, upper=dict(colour="#f4f1ea", above=.03), leafy=3,
-     strands=dict(long=1.6, clear=.12), heads=.15)
+     base=.3, leader=.93, uneven=.6, climb=.42, droop=.12, crown=[(0, .5), (.12, .85), (.35, 1), (.6, .86), (.8, .6), (.93, .3), (1, .05)], sprays=2800, spray=.56, hang_sprays=.9,
+     lift=0, loose=.55, shape="~birch", teeth=11, long=.065, hang=1.1, stalk=.32, twigs=T(5, .5, .62, sub=0, up=-.1), skin=1, scan="birch", autumn=YELLOW, wide=1.12, bite=.03,
+     fill=.55, upper=dict(colour="#f4f1ea", above=.03), leafy=3, strands=dict(long=1.6, clear=.12), heads=.15, slim=.05)
 tree("quaking aspen", "Populus tremuloides", "aspen", 16, 2.7, .14, "#7d9f5c", "#6f6555", ("#cfcabd", "#46413a"), ("Populus tremula*", "Populus grandidentata", "Populus davidiana", "Betula ermanii"),
-     base=.46, tufts=34, gather=.5, leader=.93, uneven=.75, climb=.32, crown=TALL, sprays=1300, fill=.4, spray=.6, shape="~aspen", wide=1.0, teeth=18, bite=.005, long=.09, open=1.0,
+     base=.44, tufts=45, gather=.35, leader=.93, uneven=.75, climb=.32, crown=TALL, sprays=1500, fill=.4, spray=.6, shape="~aspen", wide=1.0, teeth=18, bite=.005, long=.09, open=1.0,
      hang=1.15, stalk=.46, twigs=T(8, .42, .6), skin=1, scan="aspen", autumn=("#d9ae2a", "#cf9826", "#dcbc48"), back="#a4b596", heads=.15, crook=.02, lean=.05)
-tree("eastern cottonwood", "Populus deltoides", "cottonwood", 24, 9.0, .50, "#5c8242", "#8a7a5c", ("#a09c94", "#4a4742"), ("Populus fremontii*", "Populus nigra", "Populus trichocarpa*", "Populus euphratica", "Populus x canadensis", "Populus *"),
+tree("eastern cottonwood", "Populus deltoides", "cottonwood", 24, 9.0, .50, "#5c8242", "#8a7a5c", ("#a09a8e", "#46423b"), ("Populus fremontii*", "Populus nigra", "Populus trichocarpa*", "Populus euphratica", "Populus x canadensis", "Populus *"),
      leader=.2, uneven=.75, climb=.44, wild=.22, crown=[(0, .4), (.15, .72), (.4, .95), (.65, 1), (.83, .88), (.94, .64), (1, .25)], spray=1.05, shape="~cottonwood", teeth=16,
-     bite=.014, long=.165, open=1.0, hang=1.2, stalk=.44, twigs=T(7, .42, .55), autumn=("#d3a92e", "#c08f28"), fill=.5, limbs=5, scan="rough", flute=.07, stem=c("#b9b060"),
+     bite=.022, long=.165, open=1.0, hang=1.2, stalk=.44, twigs=T(7, .42, .55), autumn=("#d3a92e", "#c08f28"), fill=.5, limbs=5, scan="furrowed", flute=.07, stem=c("#b9b060"),
      upper=dict(colour="#b7b1a1", above=.5), heads=.1)
 tree("narrowleaf cottonwood", "Populus angustifolia", "cottonwood", 15, 4.0, .22, "#7a9a55", "#bcb19c", ("#9b968a", "#4d4238"), ("Populus laurifolia", "Populus balsamifera*"),
-     base=.12, leader=.6, uneven=.6, climb=.36, wild=.16, crown=TALL, sprays=2600, spray=.6, shape="~narrowleaf", wide=1.05, long=.105, open=.95, hang=.8, stalk=.12,
+     base=.12, leader=.6, uneven=.45, climb=.36, wild=.16, crown=TALL, sprays=2600, spray=.6, shape="~narrowleaf", wide=1.05, long=.105, open=.95, hang=.8, stalk=.12,
      twigs=T(6, .42, .6, sub=0, end=5, bare=.4, clear=.3), autumn=("#d8a92c", "#cf9a24", "#dcb544"), teeth=16, bite=.006, limbs=7, scan="furrowed",
      upper=dict(colour="#cbc4af", above=.36), fill=.45, stem=c("#9a6a4c"), heads=.15)
-tree("Lombardy poplar", "Populus nigra 'Italica'", "cypress", 25, 2.6, .32, "#4f7840", "#8a7a5c", ("#857c70", "#3a342b"), ("Populus simonii*", "Populus afghanica*", "Populus alba 'Pyramidalis'"),
+tree("Lombardy poplar", "Populus nigra 'Italica'", "cypress", 25, 2.6, .32, "#4f7840", "#8a7a5c", ("#776f62", "#3a342b"), ("Populus simonii*", "Populus afghanica*", "Populus alba 'Pyramidalis'"),
      form="column", base=.05, uneven=.25, crown=[(0, .5), (.1, .85), (.35, 1), (.7, .93), (.86, .68), (.95, .36), (1, .06)], sprays=2800, spray=1.1, fan=.18, shape="~rhomb", long=.105,
-     hang=1.1, stalk=.4, twigs=T(5, .42, .6, sub=0), autumn=YELLOW, wide=1.0, teeth=13, bite=.01, scan="willow_old", flute=.09, fill=.45, breadth=.42)
+     hang=1.1, stalk=.4, twigs=T(5, .42, .6, sub=0), autumn=YELLOW, wide=1.0, teeth=13, bite=.01, scan="furrowed", flute=.09, fill=.45, breadth=.42)
 tree("white poplar", "Populus alba", "cottonwood", 20, 7.0, .36, "#5d7d50", "#a8a394", ("#cfd0c2", "#4a423b"), ("Populus x canescens", "Populus tomentosa"),
      leader=.25, uneven=.6, climb=.36, crown=[(0, .5), (.12, .85), (.35, 1), (.62, 1), (.8, .88), (.92, .66), (1, .3)], shape="white poplar", long=.11, hang=1.0, stalk=.36, ribs=4,
      twigs=T(8), skin=1, autumn=YELLOW, scan="white_poplar", limbs=5, base=.24, fill=.5, back="#d6dace", heads=.1, spray=.7)
@@ -238,7 +238,7 @@ tree("white spruce", "Picea glauca", "spruce", 20, 4.0, .26, "#567050", "#8c7758
      form="spire", base=.04, sprays=2800, spray=1.05, breadth=.46, bough=dict(many=180, low=-.16, high=.6, sag=.12, tip=.24, hang=.15, dish=-.02), long=.12, open=.75, hang=-.05,
      thick=.0045, needle=dict(many=165, long=.13, wide=.014, open=.76, twig=.012, bare=0), twigs=FLAT, through=.2,
      crown=[(0, .72), (.07, .95), (.15, 1), (.4, .78), (.65, .52), (.85, .26), (.95, .12), (1, .03)], scan="plane")
-tree("Colorado blue spruce", "Picea pungens", "spruce", 18, 4.4, .26, "#7c918d", "#a87648", ("#8d8581", "#4c4340"), ("Abies concolor", "Picea pungens*"),
+tree("Colorado blue spruce", "Picea pungens", "spruce", 18, 4.4, .26, "#73897b", "#94704c", ("#8d8581", "#4c4340"), ("Abies concolor", "Picea pungens*"),
      form="spire", base=.02, sprays=2800, spray=1.15, breadth=.48, bough=dict(many=165, low=-.1, high=.6, sag=.1, tip=.2, hang=.1, dish=.02, whorl=17), long=.15, open=.75, hang=-.15,
      thick=.0055, needle=SPRUCE | dict(long=.19, open=1.1, many=130, wide=.015), twigs=T(13, .46, .52, sub=2, bare=.05, clear=0, shape=.25, deep=.25), through=.15,
      crown=[(0, .72), (.07, .95), (.15, 1), (.4, .78), (.65, .52), (.85, .26), (.95, .12), (1, .03)], scan="camphor")

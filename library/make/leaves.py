@@ -73,7 +73,7 @@ OUTLINES = {
 HANDS = {
     "cecropia": dict(lobes=[(0, 1), (40, .98), (80, .9), (120, .78), (158, .62)], cut=[.54, .52, .48, .42, .34], edge=[(0, 1), (.18, 1.14), (.42, 1.27), (.64, 1.2), (.82, .9), (.94, .48), (1, 0)]),
     "maple": dict(lobes=[(0, 1), (45, .93), (86, .7), (128, .4)], cut=[.54, .52, .4, .1], edge=[(0, 1), (.2, .93), (.38, 1.1), (.43, .7), (.6, .62), (.66, .36), (.84, .15), (1, 0)]),
-    "red maple": dict(lobes=[(0, 1), (43, .84), (88, .48)], cut=[.58, .42, .16], edge=[(0, 1), (.1, 1.08), (.14, .93), (.26, .95), (.3, .78), (.44, .76), (.48, .57), (.62, .48), (.66, .34), (.8, .22), (1, 0)]),
+    "red maple": dict(lobes=[(0, 1), (43, .84), (88, .48)], cut=[.58, .42, .16], edge=[(0, 1), (.08, 1.12), (.11, .92), (.2, 1.02), (.23, .8), (.32, .88), (.35, .66), (.45, .72), (.48, .5), (.6, .5), (.63, .33), (.76, .28), (.79, .15), (1, 0)]),
     "plane": dict(lobes=[(0, 1), (47, .93), (94, .66)], cut=[.58, .52, .18], edge=[(0, 1), (.18, .96), (.34, 1.04), (.4, .68), (.6, .62), (.66, .34), (1, 0)]),
     "fingers": dict(lobes=[(0, 1), (32, .96), (68, .8), (108, .52)], cut=[.33, .31, .25, .08], edge=[(0, 1), (.12, 1.18), (.25, 1.36), (.28, 1.22), (.41, 1.22), (.44, 1.05), (.56, .9), (.59, .74), (.71, .52), (.74, .38), (.86, .18), (1, 0)]),
     "white poplar": dict(lobes=[(0, 1), (46, .78), (90, .53)], cut=[.55, .46, .2], edge=[(0, 1), (.16, 1.02), (.24, .86), (.42, .88), (.5, .7), (.68, .62), (.75, .44), (.9, .32), (.97, .14), (1, 0)]),
@@ -490,17 +490,18 @@ def _spray(sp: dict, rng, closer: float = 1) -> Spray:
     wood, at, turn, light = [], [], [], []
     hang, open_, depth = sp.get("hang", .2), sp.get("open", .9), S.get("deep", .28)
     gap = S.get("gap", .55) * size * closer  # between one leaf and the next
-    pendent = sp.get("hang_sprays", 0) > .5 or bool(sp.get("strands"))
-    down = np.array([0, 1., -.15]) if pendent else np.array([0, 0, -1.])
+    pitch = sp.get("pitch", -.98 if sp.get("strands") else 0.) if "shape" in sp else -.98 * (sp.get("hang_sprays", 0) > .5)  # how steep twigs stand on the tree
+    pendent, steep = pitch < -.4, pitch < -.4 or pitch > .6
+    down = -np.array([0, pitch, math.sqrt(1 - pitch**2)])
     droop, flat, stray = S.get("droop", .5 if not pendent else .05), S.get("flat", .55), S.get("stray", .30)
     leafy = "needle" not in sp and "scale" not in sp
 
     def put(p, d, k=1.0, shade=1.0):
         d = unit(np.asarray(d) + rng.normal(0, stray * .5, 3))
-        up = np.array([0, 0, 1.]) + rng.normal(0, stray, 3)
+        up = np.array([0, 0, 1.]) - down * .5 + rng.normal(0, stray, 3)
         if leafy:
             d = unit(d + down * hang * rng.uniform(.45, 1.6))
-            if pendent:  # whips have no upper side: their leaves face any way that is out
+            if steep:  # an upright or a hanging twig has no upper side: its leaves face any way that is out
                 up = np.array([rng.normal(0, .8), 0, 1.]) + rng.normal(0, stray, 3)
         order.append(p[2])
         at.append(p)
