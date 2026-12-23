@@ -1,5 +1,6 @@
 // The ground: three rings of survey, near to horizon, drawn as patches that get finer toward the eye.
 import * as THREE from 'three/webgpu';
+import type { Also } from './mirror';
 import {
   Discard, Fn, If, abs, atan, attribute, cameraPosition, cos, cross, dFdx, dFdy, dot, float, floor, fract, int, ivec2, length, max, mix, mod, normalize, oneMinus, positionLocal, positionWorld,
   property, select, sin, smoothstep, step, texture, textureLoad, transformNormalToView, uniformArray, vec2, vec3, vec4,
@@ -134,14 +135,14 @@ class RingMesh {
   }
 
   /** Lay out patches so that no ground in view stands further than `slip` radians from where the survey has it. */
-  select(eye: THREE.Vector3, slip: number, view: THREE.Frustum, land: Horizon, maps: SunMaps | null): void {
-    for (let k = 0, q = slip; k < 8 && !this.lay(this.seen, eye, q, Math.min(0.04, this.ring.cell * 0.06), view, Infinity, land); k++) q *= 1.4;
+  select(eye: THREE.Vector3, slip: number, view: THREE.Frustum, land: Horizon, maps: SunMaps | null, also?: THREE.Frustum): void {
+    for (let k = 0, q = slip; k < 8 && !this.lay(this.seen, eye, q, Math.min(0.04, this.ring.cell * 0.06), view, Infinity, land, null, also); k++) q *= 1.4;
     if (!this.cast.length) return;
     for (let k = 0, q = 0.004; k < 8 && !this.lay(this.shade, eye, q, 0.08, null, SHADE_REACH); k++) q *= 1.4;
     if (maps) for (let k = 0, q = 0.004; k < 8 && !this.lay(this.shadeNear, eye, q, 0.08, null, SHADE_REACH, null, maps); k++) q *= 1.4;
   }
 
-  private lay(to: Patches, eye: THREE.Vector3, slip: number, least: number, view: THREE.Frustum | null, reach: number, land: Horizon | null = null, maps: SunMaps | null = null): boolean {
+  private lay(to: Patches, eye: THREE.Vector3, slip: number, least: number, view: THREE.Frustum | null, reach: number, land: Horizon | null = null, maps: SunMaps | null = null, also?: THREE.Frustum): boolean {
     const r = this.ring, out = to.slot.array as Float32Array, inner = this.inner, left = r.cx - r.half, top = r.cz - r.half;
     let n = 0, full = false;
     const errors = view ? this.shows : this.off;
@@ -157,7 +158,7 @@ class RingMesh {
         if (maps && !(maps.touches(x + s / 2, (g[k] + g[k + 1]) / 2, z + s / 2, Math.hypot(s * 0.71, (g[k + 1] - g[k]) / 2), MOVE, 0.06) & 3)) return;
         box.min.set(x, g[k] - 5, z);
         box.max.set(x + s, g[k + 1], z + s);
-        if (view && (!view.intersectsBox(box) || land?.hides(x, z, x + s, z + s, g[k + 1]))) return;
+        if (view && ((!view.intersectsBox(box) && !also?.intersectsBox(box)) || land?.hides(x, z, x + s, z + s, g[k + 1]))) return;
       }
       let e = 0;
       if (level > 0 || reach < Infinity) {
@@ -523,6 +524,7 @@ export class Terrain {
     this.shape = this.maps?.shape ?? -1;
     this.slip = slip;
     this.last.copy(eye);
+    const also = (camera.userData.also as Also | undefined)?.view;
     // a little more than is in view, so small turns need nothing new
     wide.position.copy(eye);
     wide.quaternion.copy(camera.quaternion);
@@ -535,7 +537,7 @@ export class Terrain {
     this.view.setFromProjectionMatrix(this.clip.multiplyMatrices(wide.projectionMatrix, wide.matrixWorldInverse));
     this.looks++;
     if (this.hiding) this.horizon.look(wide, (x, z) => this.height(x, z));
-    for (const r of this.all) r.select(eye, slip, this.view, this.horizon, this.maps);
+    for (const r of this.all) r.select(eye, slip, this.view, this.horizon, this.maps, also);
   }
 
   /** Is the way toward d open, ground only? */
