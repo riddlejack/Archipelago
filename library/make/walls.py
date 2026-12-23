@@ -323,7 +323,7 @@ def _(t):
     return H, mix(col, lin("#a58f80"), .10 * step(.6, 2.4, t.noise(.3, .004, .8)))
 
 
-@material("stone-golden", "Honey coloured limestone, roughly squared, in lime", 2.2, "#c8ac7a", .92, dict(skin="ashlar", families=["stone village", "levant stone"]))
+@material("stone-golden", "Honey coloured limestone, roughly squared, in lime", 2.2, "#c8ac7a", .92, dict(skin="ashlar"))
 def _(t):
     S = Stones(t, coursed(t, [.24, .20, .28, .22, .26, .19, .25, .30, .22], (.26, .52), .013, .0055, .4), .011, .0022, (.05, .003))
     fine, mid = t.noise(.005, None, .4), t.noise(.03, .003, .8)
@@ -607,7 +607,7 @@ def blowholes(t, much=1.0):
     return np.maximum(np.maximum(a * .35, b), c * step(-.2, .4, drift) * much)
 
 
-@material("concrete-board", "Bare concrete cast against rough boards", 2.4, "#a8a297", .88, dict(skin="concrete", families=["stalinka", "concrete grid tower"]))
+@material("concrete-board", "Bare concrete cast against rough boards", 2.4, "#a8a297", .88, dict(skin="concrete", families=["concrete grid tower", "office ribbon"]))
 def _(t):
     r = t.rng()
     fine, mid = t.noise(.005, None, .4), t.noise(.03, .003, .8)

@@ -92,6 +92,6 @@ def _(t):
     return bricks(t, flemish(t, .225, .1125, 26), .010, [("#b59a6a", .34), ("#a5895c", .26), ("#c2aa7a", .12), ("#8d7350", .14), ("#9b7a5a", .08), ("#6d5a45", .06)], "#b3a78f", slop=.03, wear=1.3, soot=.75, grit=.9, burnt=.05)
 
 
-@material("brick-red-common", "Red brick, common bond, as in New York", 1.728, "#8f4a38", .9, dict(skin="brick", families=["tenement", "rowhouse brick", "brick loft", "red brick tower"], regions=["US", "CA"], to=1945))
+@material("brick-red-common", "Red brick, common bond, as in New York", 1.728, "#8f4a38", .9, dict(skin="brick", families=["tenement", "rowhouse brick", "brick loft", "red brick tower"]))
 def _(t):
     return bricks(t, common(t, .216, 24), .010, [("#97503c", .36), ("#8a4433", .26), ("#a65d45", .16), ("#7a3b2e", .12), ("#b06a4e", .06), ("#6a3630", .04)], "#a89c8a", slop=.02, wear=1.0, soot=.65, grit=.6, burnt=.03)
