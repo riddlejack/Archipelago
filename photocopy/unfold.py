@@ -374,8 +374,20 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
         small[np.unique(bits[ndimage.binary_dilation(lies, iterations=3)])] = False  # what stands on the ground may be a person or a post
         small[0] = False
         q[small[bits]] = 0
+    if surveyed:  # nothing is seen through measured ground: a bush read as beyond the bank it grows on stands on the bank
+        for i, box in enumerate(ndimage.find_objects(lab), 1):
+            if box is None:
+                continue
+            m = (lab[box] == i) & (q[box] > 0) & ~lies[box]
+            hid = m & (survey[box] > 1.04 * q[box])
+            if hid.sum() > max(60, .05 * m.sum()):
+                q[box][m] *= min(float(np.percentile((survey[box][hid] / q[box][hid]), 80)), 2.0) * 1.03
     # a rim whose thing is gone goes too
     q[(lab == 0) & ~lies & ~ndimage.binary_dilation((q > 0) & ((lab > 0) | lies), iterations=5)] = 0
+    # between a thing and the brink it grows on a crack may be left, through which one would see down to the river
+    away, (r, i) = ndimage.distance_transform_edt(q == 0, return_indices=True)
+    beside = q[r, i]
+    q = np.where((q == 0) & (away < 0.022 * h) & ~above & (floor < 0.6 * beside) & (free > 0.6 * beside) & (free < 1.7 * beside), beside, q)
     if people is not None:
         q[cv2.resize(ndimage.maximum_filter(people, 9).astype(np.float32), (w, h)) > 0.3] = 0  # they have a print of their own
     q[(q > 1 / NEAR) | (q < 1 / FAR)] = 0
@@ -423,36 +435,17 @@ def gone(u: dict, trees: np.ndarray, surveyed: bool) -> np.ndarray:
     return out
 
 
-def _ring(g, c, reach: float) -> tuple:
-    """The cells of a grid round about the camera."""
-    x, z = g.centres()
-    return np.nonzero(np.hypot(x - c.x, z - c.z) < reach)
-
-
 def in_the_way(u: dict, world, reach: float = 90.0) -> np.ndarray | None:
     """How much too high the ground of the near ring is, cell by cell, seeing what the photo saw over it; None where it is not.
 
     A survey rounds a brink off, and what is made of it since can be metres out: enough to bury a photographer who stood on the
     edge. Every line of sight clears the ground it passes over. Each is believed for only half its length, the depth network being
-    no better than that, which on ground that lies right leaves it alone.
-
-    What a laser measured close by is so, whatever a picture suggests, but for one thing: a river eats at its banks, and the flight
-    may be ten years old."""
+    no better than that, which on ground that lies right leaves it alone."""
     c, g, free = u["camera"], world.grids[0], u["free"]
     from .solve import spacing
     apart = spacing(world, c.x, c.z) or 0
-    if u["near"] is None:
+    if u["near"] is None or apart < 3 or measured(world, c.x, c.z):  # what a laser measured close by is so, whatever a picture suggests
         return None
-    bank = None
-    if apart < 3 or measured(world, c.x, c.z):
-        wet = world.data.get("wet", {}).get(0)
-        if wet is None or not wet.any() or world.data.get("ocean"):
-            return None
-        bank = ndimage.distance_transform_edt(~wet.astype(bool)) * g.cell
-        bank = np.clip((14 - bank) / 4, 0, 1)
-        if bank[tuple(np.clip(((np.array([c.z - g.cz, c.x - g.cx]) + g.half) / g.cell).astype(int), 0, g.n - 1))] == 0 and not (bank[_ring(g, c, 12)] > 0).any():
-            return None
-        apart = 3.5
     h, w = free.shape
     r, q = (a.ravel() for a in np.mgrid[2:h:4, 2:w:4])
     d = c.rays(np.column_stack([q + 0.5, r + 0.5]))
@@ -472,8 +465,6 @@ def in_the_way(u: dict, world, reach: float = 90.0) -> np.ndarray | None:
     least = np.where(under, np.minimum(least, c.y - 1.2), least)
     least = np.minimum(least, -cv2.dilate(-np.where(np.isfinite(least), least, 1e6).astype(np.float32), np.ones((3, 3), np.uint8)))
     low = np.clip(ground - (least - 0.25), 0, 0.8 * apart)  # no further than such a survey can be out
-    if bank is not None:
-        low = low * bank * (np.hypot(x - c.x, z - c.z) < 25)
     if (low > 0.4).sum() * g.cell**2 < 3:
         return None
     return np.maximum(low, cv2.GaussianBlur(low, (0, 0), 1.2 / g.cell)).astype(np.float32)

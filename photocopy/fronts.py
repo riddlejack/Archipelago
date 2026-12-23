@@ -15,6 +15,7 @@ import cv2
 import numpy as np
 import shapely
 
+from . import dress
 from . import facades as fa
 from .camera import Camera
 
@@ -192,9 +193,10 @@ def _cap(f: np.ndarray, ok: np.ndarray, sky: np.ndarray, wall: np.ndarray, head:
     return c if np.linalg.norm((_lab(c) - _lab(wall))[0] * (0.7, 1, 1)) > 11 else None
 
 
-def read(w, cam: Camera, image: np.ndarray, u: dict | None = None, people: np.ndarray | None = None, sun: tuple[float, float] | None = None, old: bool = False) -> dict:
+def read(w, cam: Camera, image: np.ndarray, u: dict | None = None, people: np.ndarray | None = None, sun: tuple[float, float] | None = None, old: bool = False, chart: dict | None = None) -> dict:
     """By building: `wall` and `trim` colours (linear, in plain light), `bay`, `ww`, `fh`, `wh` in metres, a new `height`, or `gone`.
-    `image` is the photo with its lens's bending taken out, `cam` its camera, `u` what unfold.py made of it."""
+    `image` is the photo with its lens's bending taken out, `cam` its camera, `u` what unfold.py made of it, `chart` how it has the colours of the ground against what they measure (dress.learn):
+    a photo whose oranges were pushed pushes the oranges of its walls as well, and that much is taken off again."""
     cam = replace(cam.scaled(image.shape[1]), k1=0.0)
     W = walls(w, cam)
     if not W:
@@ -295,6 +297,8 @@ def read(w, cam: Camera, image: np.ndarray, u: dict | None = None, people: np.nd
             v = np.maximum(_linear(rgb) - veil, 1e-4)
             if shade:  # only the blue of the sky falls there
                 v = v / SKYLIGHT
+            if chart:
+                v = v * dress.unedited(chart, v)
             l = max(float(v @ LUMA), 1e-4)
             v = v / l * plain * math.exp((math.log(l) - e - usual) * settle)
             return np.maximum(v * min(1, 0.62 / float(v.max())), 0.012).round(4).tolist()

@@ -106,3 +106,10 @@ def test_an_edited_photo_does_not_repaint_the_place():
     # the cliff beside them: its rock keeps its own colour too
     rock = dict(light=0.2, hue=[float(x) for x in push((0.1, -0.3))], own=[0.1, -0.3], beds=None, n=20000)
     assert np.abs(dress.left(one, rock["hue"], rock["own"], most=0.24)).max() < 0.12
+
+
+def test_nothing_is_seen_through_measured_ground(stood):
+    u = stood["u"]
+    if u["measured"]:
+        stands = (u["near"] > 0) & ~u["lies"]
+        assert (u["land"][stands] > 1.3 * u["near"][stands]).mean() < 0.05

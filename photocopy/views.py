@@ -161,6 +161,8 @@ def _falls(w, reach: float) -> list[tuple]:
     wet = {r: m for r, m in w.data.get("wet", {}).items() if m is not None}
     for q in w.data.get("falls") or []:
         foot, high = np.array(q["foot"], float), float(q["high"])
+        if not (q.get("known") or q.get("name")) and (high < 6 or q["wide"] < 3):
+            continue  # a gully's trickle, which may be dry the day one comes
         if high < 4 or math.hypot(foot[0], foot[2]) > 1.6 * reach + 2 * high:
             continue
         way, best = math.atan2(q["way"][0], -q["way"][1]), None
