@@ -99,13 +99,14 @@ class Body:
     arch_drop: float = 0.0  # how far their middle is under the hub
     more: object = None  # anything else: f(x, y, z, d) to d
     power: float = 2.6
+    soft: float = 1.0  # how far the long curves are rubbed down: less for one drawn with a ruler
     trail: float = .10  # how far inside the ends the glasshouse stops; at 0 it runs right to the tail
 
     def __post_init__(self):
         for k in ("top", "half", "nose", "tail", "drop", "sill", "roof", "cab", "belt", "k_rail", "k_side"):
             v = getattr(self, k)
             if v is not None:
-                setattr(self, k, curve(v, {"roof": 0.08, "half": 0.20, "top": 0.12, "nose": 0.02, "tail": 0.02, "cab": 0.20, "drop": 0.15, "k_rail": 0.15, "k_side": 0.15}.get(k, 0.03)))
+                setattr(self, k, curve(v, {"roof": 0.05 + 0.03 * self.soft, "half": 0.20 * self.soft, "top": 0.12 * self.soft, "nose": 0.02, "tail": 0.02, "cab": 0.20, "drop": 0.15, "k_rail": 0.15, "k_side": 0.15}.get(k, 0.03)))
         self.section = curve(self.section, 0.032)
         self.creases = [(curve(y, 0.25), d, a, b, curve(s, 0.12)) for y, d, a, b, s in self.creases]
         self.arch = self.arch or self.wheel[0] + 0.045
@@ -142,7 +143,7 @@ class Body:
             rf = y - (self.roof(z + bow) - self.crown * (ax / 0.6) ** 2)
             g = rmax(s2, rf, self.k_rail(z))
             g = np.maximum(g, self.sill(z) + 0.3 - y)
-            g = np.maximum(g, ends + self.trail) if self.trail else rmax(g, ends, 0.055)
+            g = np.maximum(g, ends + self.trail) if self.trail else rmax(g, ends, min(0.12, self.k_corner))
             d = rmin(d, g, self.k_cab)
         if self.more:
             d = self.more(ax, y, z, d)
@@ -323,15 +324,14 @@ class Wrap:
     def __init__(self, b: Body, y: float, front=True):
         s = 1 if front else -1
         # follow the outline: from the middle out, at one height
-        pts, zc = [], (min(b.axles[0] + 0.2, b.zf - 0.6) if front else max(b.axles[1] - 0.2, b.zr + 0.6))
-        for a in np.linspace(0, np.pi / 2 * 1.35, 400):
-            d = np.array([np.sin(a), s * np.cos(a)])
-            lo, hi = 0.0, 3.5
-            for _ in range(26):
-                m = (lo + hi) / 2
-                lo, hi = (m, hi) if float(b(d[0] * m, y, zc + d[1] * m)) < 0 else (lo, m)
-            pts.append([d[0] * lo, zc + d[1] * lo])
-        p = np.array(pts)
+        zc = (min(b.axles[0] + 0.2, b.zf - 0.6) if front else max(b.axles[1] - 0.2, b.zr + 0.6))
+        a = np.linspace(0, np.pi / 2 * 1.35, 400)
+        dx, dz, lo, hi = np.sin(a), s * np.cos(a), np.zeros(400), np.full(400, 3.5)
+        for _ in range(26):
+            m = (lo + hi) / 2
+            inn = b(dx * m, np.full(400, y), zc + dz * m) < 0
+            lo, hi = np.where(inn, m, lo), np.where(inn, hi, m)
+        p = np.stack([dx * lo, zc + dz * lo], 1)
         u = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
         g = np.linspace(0, u[-1], 300)
         self.px = CubicSpline(g, gaussian_filter1d(np.interp(g, u, p[:, 0]), 5, mode="nearest"))

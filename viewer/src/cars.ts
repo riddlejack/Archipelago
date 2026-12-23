@@ -429,9 +429,9 @@ function patchMaterial(open: N): THREE.MeshBasicNodeMaterial {
     const edge = drop(pad, pad * 0.55, d);
     // but it does not lie over the foot of a tyre that stands between it and the road
     const down = normalize(raised.sub(eye)).toVar(), bare = float(1).toVar();
-    for (const h of [0.015, 0.04, 0.07]) {
+    for (const h of [0.02, 0.032, 0.048, 0.07]) {
       const p = raised.add(down.mul(raised.y.sub(h).div(down.y.negate().max(0.05)))), side = abs(p.x), at = min(abs(p.z.sub(axles.x)), abs(p.z.sub(axles.y)));
-      bare.mulAssign(oneMinus(step(box.w, side).mul(step(side, box.x.sub(0.035))).mul(step(at, Math.sqrt(0.66 * h)))));
+      bare.mulAssign(oneMinus(step(box.w, side).mul(step(side, box.x.sub(0.04))).mul(drop(0.01, -0.02, at.sub(Math.sqrt(0.66 * (h - 0.012)))))));
     }
     return vec4(0, 0, 0, shut.mul(bare).mul(edge).min(0.97).mul(drop(300, 180, length(positionWorld.sub(cameraPosition)))));
   })();

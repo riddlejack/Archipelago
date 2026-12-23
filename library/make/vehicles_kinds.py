@@ -88,7 +88,7 @@ def gaps(k: Build, d, w=.0042):
         r = o[0] if o else .03; closed = len(o) > 1 and o[1]
         c = grow(pts, w / 2) - grow(pts, -w / 2) if isinstance(pts, CS) else band(pts, w, closed, r)
         cut = dict(side=lambda c: side(c, .45), top=lambda c: above(c, d.belt_y - .25), nose=lambda c: k.nose(c, .2, .1), tail=lambda c: k.back(c, .2, .1))[frame](c)
-        k.sink(cut, "gap", .013)
+        k.sink(cut - k.lit if frame == "side" else cut, "gap", .012)
 
 
 def patches(k: Build, d):
@@ -150,6 +150,7 @@ def grille(k: Build, d):
 
 def lamps(k: Build, d):
     """A pit in the body with bowls, projectors and light guides in it, under a clear cover that follows the skin."""
+    k.lit = M()
     for g in d.lamps:
         W = k.nose if g["at"] == "nose" else k.back
         c = shape(g["p"], g.get("r", .015))
@@ -157,6 +158,7 @@ def lamps(k: Build, d):
         rear = g["at"] == "tail"
         if g.get("flank"):  # round the corner, where the bumper's own direction no longer reaches
             cut = cut + side(poly(g["flank"], g.get("r", .015)), .55)
+        k.lit += cut
         if k.lod == FAR:
             k.flush(cut, "tail" if rear else "reflector"); continue
         deep = g.get("deep", .055 if not rear else .035)
@@ -232,13 +234,13 @@ def mirrors(k: Build, d):
     cx = x + reach + w / 2
     if k.lod == FAR:
         k.half.append(k.tag(box(w, h, t, at=(cx, y, z)), mat)); return
-    r = min(h, t) * .46
-    seg = 16 if k.lod == NEAR else 8
-    s = M.sphere(r, seg)
-    # fuller toward the front, cut flat behind, a little smaller outside
-    pts = [s.translate((sx * (w / 2 - r), sy * (h / 2 - r) * (1 if sx < 0 else .8) + (.008 if sx > 0 else 0), t / 2 - r - (.03 if sx > 0 else 0))) for sx in (-1, 1) for sy in (-1, 1)]
-    pts += [M.cube((.004, .004, .004), True).translate((sx * (w / 2 - .004), sy * (h / 2 - .006) * (1 if sx < 0 else .86) + (.006 if sx > 0 else 0), -t / 2)) for sx in (-1, 1) for sy in (-1, 1)]
-    head = M.batch_hull(pts)
+    # half an egg, squarish round its rim, cut flat behind and lower at its outer end
+    n, rings = (28, 7) if k.lod == NEAR else (12, 3)
+    a = np.linspace(0, 2 * np.pi, n, endpoint=False)
+    px, py = (np.sign(f(a)) * np.abs(f(a)) ** .55 for f in (np.cos, np.sin))
+    pts = [np.stack([px * w / 2 * s, py * h / 2 * s * (1 - .11 * (px * s + 1)) + .012 * (px * s + 1), np.full(n, z) - .02 * (px + 1) * (z > -t / 2)], 1)
+           for s, z in [(.985, -t / 2)] + [(np.cos(q) ** .62, -t / 2 + .012 + (t - .012) * np.sin(q)) for q in np.linspace(0, np.pi / 2 * .97, rings)]]
+    head = M.hull_points(np.concatenate(pts))
     back = box(w - .035, h - .035, .02, 0, at=(0, 0, -t / 2))
     turn = lambda m: m.rotate((0, -7, 0)).translate((cx, y, z))
     k.half.append(k.tag(turn(head), mat) - k.tag(turn(back), "plastic"))
@@ -297,11 +299,11 @@ def underside(k: Build, d):
 def dress(d, name):
     b = d.body
     skin = Skin(b, d.grid)
-    levels = []
+    levels, wraps = [], (Wrap(b, d.nose_y, True), Wrap(b, d.tail_y, False))
     for lod in (NEAR, MID, FAR, SPECK):
         k = Build(b, skin, min(lod, FAR) if lod == SPECK else lod, (d.tris[0] * 2 // 5, *d.tris[1:]) if lod == SPECK else d.tris, d.most)
         k.speck = lod == SPECK
-        k.nose, k.back = Wrap(b, d.nose_y, True), Wrap(b, d.tail_y, False)
+        k.nose, k.back = wraps
         arches(k, d)
         if d.first:
             d.first(k)
@@ -389,6 +391,6 @@ def wipers(k, z0, y0, rake=27, w=1, base=(.03, -.55), L=(.62, .50)):
             for _ in range(24):
                 m = (lo + hi) / 2
                 lo, hi = (m, hi) if float(b(np.float32(x), np.float32(m), np.float32(z))) < 0 else (lo, m)
-            pts.append((x, lo + .012, z))
-        out.append((tube(pts, .007, 5), "plastic", True, NEAR))
+            pts.append((x, lo + .008, z))
+        out.append((tube(pts, .005, 5), "plastic", True, NEAR))
     return out
