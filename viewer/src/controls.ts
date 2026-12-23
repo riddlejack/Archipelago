@@ -30,6 +30,9 @@ export class Rig {
   /** What moves the eye while riding (ride.ts), told how far the hand has turned the head. */
   driver: ((dt: number, dyaw: number, dpitch: number) => void) | null = null;
   held(code: string): boolean { return this.keys.has(code); }
+  /** keys held down, to go on with where another page had them */
+  get holding(): string[] { return [...this.keys]; }
+  hold(codes: string[]): void { for (const c of codes) this.keys.add(c); }
   /** The last time a person touched anything, for cutting an intro short. */
   touched = 0;
   still = false;

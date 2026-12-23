@@ -17,10 +17,10 @@ const EMPTY: At = { x: 0, z: 0, dx: 0, dz: 0 };
 /** What each does: kilos with whoever is on it; watts given, and flat out; the most push, m/s²; square metres of air it moves (Cd·A); how high the eyes are,
  *  and how far ahead of the middle; the least circle it turns in. */
 const KINDS = {
-  bicycle: { mass: 86, power: 330, sprint: 760, push: 2.3, air: 0.42, eye: 1.60, ahead: 0.10, circle: 2.1 },
-  ebike: { mass: 98, power: 560, sprint: 900, push: 2.6, air: 0.45, eye: 1.60, ahead: 0.10, circle: 2.1 },
-  scooter: { mass: 185, power: 5200, sprint: 7600, push: 3.2, air: 0.62, eye: 1.52, ahead: 0.02, circle: 2.4 },
-  motorcycle: { mass: 230, power: 9000, sprint: 15000, push: 4.2, air: 0.66, eye: 1.56, ahead: 0.05, circle: 2.7 },
+  bicycle: { mass: 86, power: 330, sprint: 760, push: 2.3, air: 0.42, eye: 1.58, ahead: -0.22, circle: 2.1 },
+  ebike: { mass: 98, power: 560, sprint: 900, push: 2.6, air: 0.45, eye: 1.58, ahead: -0.22, circle: 2.1 },
+  scooter: { mass: 185, power: 5200, sprint: 7600, push: 3.2, air: 0.62, eye: 1.50, ahead: -0.27, circle: 2.4 },
+  motorcycle: { mass: 230, power: 9000, sprint: 15000, push: 4.2, air: 0.66, eye: 1.53, ahead: -0.27, circle: 2.7 },
 };
 export type Kind = keyof typeof KINDS;
 
@@ -86,6 +86,7 @@ export class Ride {
   stop(): void {
     this.on = false;
     this.app.street.rider = null;
+    this.app.saddle = 0;
     this.finger.id = -1;
   }
 
@@ -283,14 +284,15 @@ export class Ride {
 
   private eye(dt: number): void {
     const K = KINDS[this.kind], r = this.rig, fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), yaw = 180 - this.yaw / D, tilt = Math.atan(this.slope) / D, s = Math.abs(this.v);
-    const fov = 62 + 10 * clamp((s - 5) / 14, 0, 1);
+    const fov = 66 + 8 * clamp((s - 5) / 14, 0, 1);
+    this.app.saddle = this.own && r.mode === 'ride' ? 0.5 : 0; // hands and bars are farther than that, the head nearer
     r.fov += (fov - r.fov) * (dt ? 1 - Math.exp(-dt * 2) : 1);
     if (this.own) {
       // the head stays more upright than the wheels, looks into the bend, and is carried along by the slope
       const out = Math.sin(this.lean) * K.eye * 0.85;
       r.pos.set(this.x + fx * K.ahead - fz * out, this.y + K.eye * Math.cos(this.lean) + this.slope * K.ahead + (this.kind === 'bicycle' || this.kind === 'ebike' ? 0.006 * Math.sin((this.came / 4.6) * 4 * Math.PI) * clamp(this.pushed, 0, 1) : 0), this.z + fz * K.ahead + fx * out);
       r.yaw = yaw + this.look.yaw + this.steer * clamp(s / 3, 0, 1) * 9;
-      r.pitch = clamp(tilt * 0.72 - 7 + this.look.pitch, -80, 75);
+      r.pitch = clamp(tilt * 0.72 - 15 + this.look.pitch, -80, 75);
       r.roll = (this.lean / D) * 0.42;
       return;
     }
@@ -348,14 +350,24 @@ export class Ride {
       for (let i = 0; i < 3 && s > p.len && n; i++) { s -= p.len; p = n.p; off = n.off; n = this.after(n); }
       return this.at(p, s, off);
     };
-    const a = spot(reach), err = turnOf(Math.atan2(a.x - this.x, a.z - this.z) - this.yaw), d = Math.hypot(a.x - this.x, a.z - this.z) || 1, rate = (2 * Math.abs(this.v) * Math.sin(err)) / d;
+    const a = spot(reach), fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+    // a door's width clear of whatever is parked
+    let left = 0, right = 0;
+    for (const o of this.app.street.parked) {
+      const ex = o.x - this.x, ez = o.z - this.z, f = ex * fx + ez * fz, side = ez * fx - ex * fz;
+      if (f < -2 || f > 11 || Math.abs(side) > 4 || Math.abs(o.y - this.y) > 2) continue;
+      const short = 1.35 - (Math.abs(side) - (SIZE[o.kind] ?? SIZE.sedan)[1] / 2);
+      if (short > 0) { if (side > 0) left = Math.max(left, short); else right = Math.max(right, short); }
+    }
+    const aside = clamp(right - left, -1.6, 1.6);
+    a.x -= a.dz * aside; a.z += a.dx * aside;
+    const err = turnOf(Math.atan2(a.x - this.x, a.z - this.z) - this.yaw), d = Math.hypot(a.x - this.x, a.z - this.z) || 1, rate = (2 * Math.abs(this.v) * Math.sin(err)) / d;
     const s = Math.max(1, Math.abs(this.v));
     h.turn = clamp(-rate / Math.min(s / KINDS[this.kind].circle, 4.9 / s), -1, 1);
     if (Math.abs(err) > 1.4) h.turn = -Math.sign(err);
     // how fast the bend ahead lets it go
     const b = spot(reach + 7), c = spot(reach + 12), bend = Math.abs(turnOf(Math.atan2(c.x - b.x, c.z - b.z) - Math.atan2(a.dx, a.dz)));
     let want = Math.min(this.kind === 'scooter' || this.kind === 'motorcycle' ? 9.5 : 6.8, 9.5 / (0.6 + bend * 1.9)) * (Math.abs(err) > 0.5 ? 0.5 : 1);
-    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
     for (const o of this.app.street.passing) {
       const ex = o.x - this.x, ez = o.z - this.z, f = ex * fx + ez * fz, side = Math.abs(ex * fz - ez * fx);
       if (f > 0 && f < 7 + this.v * 1.6 && side < 1.75 && Math.abs(o.y - this.y) < 2) want = Math.min(want, Math.max(0, (f - 4.6) * 0.9 + (Math.cos(o.yaw - this.yaw) > 0.4 ? o.speed * 0.8 : 0)));

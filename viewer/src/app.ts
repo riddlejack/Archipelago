@@ -216,6 +216,21 @@ export class App {
   private readonly exposure = uniform(new THREE.Vector3(1, 1, 1));
   private readonly graded = new Map<PhotoDoc, number>();
 
+  /** Go by another world's clock from here on, with eyes as used to the light as they were there (stage.ts). */
+  carry(clock: number, eye: number): void { this.clock = clock; this.lost = performance.now() / 1000 - clock; this.eye = eye; }
+  get used(): number { return this.eye; }
+  halt(): void { this.renderer.setAnimationLoop(null); }
+  /** Let go of the graphics card and all that lies on it. */
+  quit(): void {
+    this.halt();
+    this.show?.sound.stop();
+    this.show = null;
+    this.busy = true;
+    const b = this.renderer.backend as unknown as { device?: { destroy(): void }; gl?: WebGL2RenderingContext };
+    this.scene.clear();
+    if (b.device) b.device.destroy(); else b.gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+
   /** Run until the page goes: move, draw, and keep the pixels to what this machine can carry. */
   run(): void {
     let last = performance.now();
@@ -389,12 +404,15 @@ export class App {
     this.life.update(c, true);
   }
 
+  /** metres before the eye where nothing is drawn: in the saddle, one's own head and shoulders */
+  saddle = 0;
+
   /** A photo out of a window stands inside a house: draw what lies beyond its walls, until the camera has left them behind. */
   private lean(): void {
     const own = this.photo.current?.pose, c = this.camera;
     // with the nose against a cliff its blocks stand nearer than anything else may; a depth kept the other way round loses nothing by it
     const least = this.cliffs.near?.squares && this.renderer.reversedDepthBuffer ? NEAR / 5 : NEAR;
-    const near = own?.clear ? Math.max(least, own.clear - Math.hypot(c.position.x - own.position[0], c.position.y - own.position[1], c.position.z - own.position[2])) : least;
+    const near = this.saddle || own?.clear ? Math.max(least, this.saddle, !own?.clear ? 0 : own.clear - Math.hypot(c.position.x - own.position[0], c.position.y - own.position[1], c.position.z - own.position[2])) : least;
     if (Math.abs(near - c.near) < 1e-3) return;
     c.near = near;
     c.updateProjectionMatrix();

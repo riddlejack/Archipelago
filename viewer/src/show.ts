@@ -7,6 +7,7 @@ import { Marks } from './marks';
 import { standing } from './photo';
 import { Ride } from './ride';
 import { Sound } from './sound';
+import { inside, plan, spot, Stage, type Baton } from './stage';
 import { Ui } from './ui';
 
 const HOUR = 3600000;
@@ -70,6 +71,7 @@ export class Show {
     this.rig.onTap = (x, y) => this.tap(x, y);
     this.lampHandle();
     if (app.q.has('sound')) this.listen();
+    if (app.q.has('day')) { this.chosen = true; this.pass(app.q.get('day') !== 'hold'); }
     this.hour(this.localHour(), false);
     addEventListener('keydown', (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).tagName === 'INPUT') return;
@@ -135,9 +137,72 @@ export class Show {
   private elapse(dt: number): void {
     if (!this.passing || this.comparing || this.rig.flying) return;
     this.due += dt;
-    if (this.due < 0.25) return;
+    if (this.due < 0.5) return;
     this.time(this.ms + this.due * (1440 / Show.DAY) * 1000, true);
     this.due = 0;
+  }
+
+  // ---------------------------------------------------------------- on into the next place (stage.ts)
+
+  private readonly stage = Stage.of(new URLSearchParams(location.search));
+  private looked = 0;
+  private leaving = false;
+  private baton(x = this.rig.pos.x, z = this.rig.pos.z): Baton {
+    const { rig, app, ride } = this, a = app.doc.anchor;
+    return { ...spot(a, x, z), up: a.elevation, mode: ride.on ? 'ride' : 'walk', pose: rig.pose(), ride: ride.on ? ride.state : null, keys: rig.holding, ms: this.ms, passing: this.passing, chosen: this.chosen, clock: app.clock, eye: app.used, sound: this.sound.on, bare: !document.body.hasAttribute('data-ui') };
+  }
+  /** Look ahead for the edge, have what lies beyond it opened, and go over once there is more to see there than here. */
+  private onward(dt: number): void {
+    const { stage, rig, app, ride } = this;
+    if (!stage || this.leaving || (rig.mode !== 'ride' && rig.mode !== 'walk') || app.shutter.open.value) return;
+    if ((this.looked += dt) < 0.4) return;
+    this.looked = 0;
+    const r = app.doc.rings[0], { x, z } = rig.pos, way = ride.on ? ride.state.yaw : Math.PI - (rig.yaw * Math.PI) / 180, fx = Math.sin(way), fz = Math.cos(way), here = inside(r, x, z);
+    const n = stage.next?.ready;
+    if (n) {
+      const at = spot(app.doc.anchor, x, z), p = plan(n.doc.anchor, at.lat, at.lon);
+      if (inside(n.doc.rings[0], p.x, p.z) > Math.max(here, 40) + 12) {
+        this.leaving = true;
+        app.halt();
+        void stage.over(app, this.baton()).catch((e) => { console.warn(e); this.leaving = false; app.run(); });
+      }
+      return;
+    }
+    // metres to the edge the way one goes
+    const off = Math.min(fx ? (r.half + Math.sign(fx) * (r.cx - x)) / Math.abs(fx) : 1e9, fz ? (r.half + Math.sign(fz) * (r.cz - z)) / Math.abs(fz) : 1e9);
+    if (off > 460 && here > 200) return;
+    const to = Math.max(off, 0) + 170, a = spot(app.doc.anchor, x + fx * to, z + fz * to), seen = Math.max(0, off - 160);
+    void stage.ahead(a.lat, a.lon, app.src.base, this.baton(x + fx * seen, z + fz * seen));
+  }
+  /** Out of sight yet: stand where the other world will hand over, at its hour, and draw until nothing new is left to make. */
+  async warm(b: Baton): Promise<void> {
+    this.settle(b);
+    if (b.ride) await this.app.street.mount(b.ride.kind).catch(() => null);
+    this.app.carry(b.clock, b.eye);
+    const yaw = this.rig.yaw;
+    for (const d of [0, 95, 180, -95, 0]) { this.rig.yaw = yaw + d; this.rig.set(this.rig.pose(), 'stand'); await this.app.whole(); }
+  }
+  /** Take over from the other world, from this frame on. */
+  async take(b: Baton): Promise<void> {
+    this.settle(b);
+    this.chosen = b.chosen;
+    this.pass(b.passing);
+    if (b.ride) {
+      const p = this.rig.pos;
+      await this.ride.resume({ ...b.ride, x: p.x, z: p.z, y: b.ride.y + b.up - this.app.doc.anchor.elevation });
+      this.rig.setMode('ride');
+    } else this.rig.setMode('walk');
+    this.rig.hold(b.keys);
+    this.ui.show(!b.bare);
+    this.app.carry(b.clock, b.eye);
+    if (b.sound) this.ui.pressed('sound');
+    this.app.run();
+    for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r));
+  }
+  private settle(b: Baton): void {
+    const p = plan(this.app.doc.anchor, b.lat, b.lon), y = b.pose.position[1] + b.up - this.app.doc.anchor.elevation;
+    this.rig.set({ ...b.pose, position: [p.x, y, p.z] }, 'stand');
+    this.time(b.ms);
   }
 
   // ---------------------------------------------------------------- moving through it
@@ -310,6 +375,7 @@ export class Show {
     for (const a of [...this.anims]) if (!a(dt)) this.anims.delete(a);
     this.rig.update(dt);
     this.elapse(dt);
+    this.onward(dt);
     if (this.ride.on && this.rig.mode === 'ride') {
       const r = this.ride;
       this.ui.dash(r.v, r.street);

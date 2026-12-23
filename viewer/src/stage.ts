@@ -1,0 +1,147 @@
+// One place after another: going on past the edge of a world into its neighbour, without a stop. While one draws near the edge of the
+// square that has its streets in full, the next world is opened out of sight, in a frame of its own laid over the page, and drawn as it
+// will be seen from there. Once the next has more to show around one than this has, it takes over: the same spot on Earth, the same
+// speed and hour, the same keys held down. Then the first is let go.
+//
+// Which world comes next: a finished one of the atlas (atlas.json) that covers the ground ahead; else whatever `draft` gives.
+// Switch: ?join=off, or ?join=on where it would be left out (phones, which have no room for two worlds).
+import type { App } from './app';
+import type { AtlasDoc } from './atlas';
+import type { Pose } from './load';
+import type { Ride } from './ride';
+
+type Ring = { half: number; cx: number; cz: number };
+type RideState = Ride['state'];
+
+/** All that goes on from one world to the next. `up`: metres above the sea of whatever `y` in here is counted from. */
+export interface Baton {
+  lat: number; lon: number; up: number;
+  mode: 'ride' | 'walk'; pose: Pose; ride: RideState | null; keys: string[];
+  ms: number; passing: boolean; chosen: boolean; clock: number; eye: number; sound: boolean; bare: boolean;
+}
+
+const D = Math.PI / 180, A = 6378137, E2 = 0.00669437999014;
+/** World metres (geo.py's plan, to a few millimetres within two kilometres of the anchor) of a place, and back. */
+export function plan(a: { lat: number; lon: number }, lat: number, lon: number): { x: number; z: number } {
+  const p = lat * D, m = ((lat + a.lat) / 2) * D, w = 1 - E2 * Math.sin(m) ** 2, l = (lon - a.lon) * D;
+  const N = A / Math.sqrt(1 - E2 * Math.sin(p) ** 2), M = (A * (1 - E2)) / w ** 1.5;
+  return { x: l * N * Math.cos(p), z: -((lat - a.lat) * D * M + 0.5 * N * l * l * Math.sin(p) * Math.cos(p)) };
+}
+export function spot(a: { lat: number; lon: number }, x: number, z: number): { lat: number; lon: number } {
+  let lat = a.lat - z / 111132, lon = a.lon + x / (111320 * Math.cos(a.lat * D));
+  for (let i = 0; i < 4; i++) { const q = plan(a, lat, lon); lat += (q.z - z) / 111132; lon += (x - q.x) / (111320 * Math.cos(lat * D)); }
+  return { lat, lon };
+}
+/** How far inside a ring a spot is; below zero outside. */
+export const inside = (r: Ring, x: number, z: number): number => r.half - Math.max(Math.abs(x - r.cx), Math.abs(z - r.cz));
+
+type Files = Record<string, string>;
+interface Next { frame: HTMLIFrameElement; at: string; app: Promise<App | null>; ready: App | null }
+
+export class Stage {
+  /** Asked for the world around a spot where there is no finished one: its address, or its files by name as in a single-file export, each an address. */
+  draft: ((lat: number, lon: number) => Promise<string | Files | null>) | null = null;
+  /** files for the frame that is being opened, taken by load.ts in there */
+  giving: Files | null = null;
+  next: Next | null = null;
+  /** the frame that is seen, once it is not the page itself */
+  private shown: HTMLIFrameElement | null = null;
+  private worlds: Promise<{ path: string; at: { lat: number; lon: number }; ring: Ring | null }[]> | null = null;
+  private readonly bad = new Set<string>();
+  private wait: ((a: App) => void) | null = null;
+
+  constructor(private readonly root: Window, private readonly q: URLSearchParams) {}
+
+  /** The one of this page: made by the first world, found by those in frames. */
+  static of(q: URLSearchParams): Stage | null {
+    const w = window as unknown as { photocopyStage?: Stage; parent: { photocopyStage?: Stage } };
+    if (q.has('joined')) return w.parent.photocopyStage ?? null;
+    if (q.get('join') === 'off' || q.has('still') || (q.get('join') !== 'on' && matchMedia('(pointer: coarse)').matches)) return null;
+    return (w.photocopyStage ??= new Stage(window, q));
+  }
+
+  private known(): NonNullable<Stage['worlds']> {
+    return (this.worlds ??= fetch(this.q.get('atlas') ?? './atlas.json').then((r) => (r.ok && r.headers.get('content-type')?.includes('json') ? (r.json() as Promise<AtlasDoc>) : null)).catch(() => null)
+      .then((d) => d?.worlds.map((w) => ({ path: w.path, at: w, ring: w.ground?.find((g) => g.half <= 600) ?? null })) ?? []));
+  }
+
+  /** Whatever covers a spot best, other than `not`. */
+  private async find(lat: number, lon: number, not: string): Promise<string | Files | null> {
+    let best: string | null = null, deep = 60;
+    for (const w of await this.known()) {
+      if (same(w.path, not) || this.bad.has(w.path) || Math.abs(lat - w.at.lat) > 0.02 || Math.abs(lon - w.at.lon) > 0.04) continue;
+      if (!w.ring) w.ring = await fetch(`${w.path.replace(/\/?$/, '/')}world.json`).then((r) => r.json()).then((d: { rings: Ring[] }) => d.rings[0], () => ({ half: 0, cx: 0, cz: 0 }));
+      const p = plan(w.at, lat, lon), d = inside(w.ring!, p.x, p.z);
+      if (d > deep) { deep = d; best = w.path; }
+    }
+    return best ?? (await this.draft?.(lat, lon).catch(() => null)) ?? null;
+  }
+
+  private asking = false;
+  /** Have the world around a spot opened, out of sight; `from` is as things will be there. */
+  async ahead(lat: number, lon: number, here: string, from: Baton): Promise<void> {
+    if (this.asking) return;
+    this.asking = true;
+    try {
+      const w = await this.find(lat, lon, here), at = typeof w === 'string' ? w : w ? `${lat.toFixed(4)},${lon.toFixed(4)}` : '';
+      if (!w || (this.next && same(this.next.at, at))) return;
+      this.drop();
+      const doc = this.root.document, frame = doc.createElement('iframe'), u = new URL(this.root.location.href);
+      u.hash = '';
+      for (const k of ['photo', 'ride', 'sound', 'day']) u.searchParams.delete(k);
+      u.searchParams.set('world', typeof w === 'string' ? w : './');
+      u.searchParams.set('joined', '');
+      this.giving = typeof w === 'string' ? null : w;
+      frame.allow = 'autoplay; fullscreen; clipboard-write; gamepad';
+      frame.title = 'The next place';
+      frame.tabIndex = -1;
+      frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;opacity:0;pointer-events:none;z-index:20;transition:opacity .28s linear';
+      const next: Next = { frame, at, ready: null, app: new Promise((done) => { this.wait = done; setTimeout(() => done(null as never), 240000); }) };
+      this.next = next;
+      frame.src = u.href;
+      doc.body.append(frame);
+      const app = await next.app;
+      if (this.next !== next) return;
+      if (!app?.show) { this.bad.add(at); this.drop(); return; }
+      await app.show.warm(from);
+      if (this.next === next) next.ready = app;
+    } catch (e) {
+      console.warn('the next place did not open', e);
+      if (this.next) this.bad.add(this.next.at);
+      this.drop();
+    } finally {
+      this.asking = false;
+    }
+  }
+  /** Said by a world in a frame once it is open. */
+  arrived(a: App): void { this.wait?.(a); this.wait = null; }
+  failed(): void { this.wait?.(null as never); this.wait = null; }
+
+  private drop(): void { this.next?.frame.remove(); this.next = null; }
+
+  /** Go over into the next one. */
+  async over(from: App, b: Baton): Promise<void> {
+    const n = this.next, app = n?.ready;
+    if (!n || !app?.show) return;
+    this.next = null;
+    await app.show.take(b);
+    n.frame.style.opacity = '1';
+    n.frame.style.pointerEvents = 'auto';
+    n.frame.contentWindow?.focus();
+    const was = this.shown;
+    this.shown = n.frame;
+    (this.root as unknown as { photocopy: App }).photocopy = app;
+    this.root.document.title = n.frame.contentDocument?.title ?? this.root.document.title;
+    // a link to the page is one to where one is now
+    const u = new URL(this.root.location.href);
+    u.hash = '';
+    if (!/^-?\d/.test(n.at)) { u.searchParams.set('world', n.at); this.root.history.replaceState(null, '', u); }
+    setTimeout(() => {
+      from.quit();
+      if (was) was.remove();
+      else for (const e of [...this.root.document.body.children]) if (e !== this.shown && e !== this.next?.frame && e.tagName !== 'SCRIPT') e.remove();
+    }, 420);
+  }
+}
+
+const same = (a: string, b: string): boolean => a.replace(/\/$/, '') === b.replace(/\/$/, '');

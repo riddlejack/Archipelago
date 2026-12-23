@@ -134,7 +134,8 @@ export interface WorldDoc {
 }
 
 /** Files packed inside a single-file export, by name; empty when the world is a folder. */
-export const packed: Record<string, string> = (globalThis as { __PHOTOCOPY__?: Record<string, string> }).__PHOTOCOPY__ ?? {};
+export const packed: Record<string, string> = (globalThis as { __PHOTOCOPY__?: Record<string, string> }).__PHOTOCOPY__
+  ?? (new URLSearchParams(location.search).has('joined') ? (parent as unknown as { photocopyStage?: { giving: Record<string, string> | null } }).photocopyStage?.giving : null) ?? {}; // (or handed to a frame by stage.ts)
 
 export class Source {
   done = 0;
