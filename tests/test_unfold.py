@@ -184,7 +184,7 @@ def test_a_gate_the_network_bends_stands_up_straight():
     bent = np.where(m, true * (1 + .12 * np.sin(5 * y)), 0).astype(np.float32)
     lab, n = ndimage.label(m)
     q = bent.copy()
-    assert U._upright(q, lab, ndimage.find_objects(lab), np.bincount(lab.ravel()), c) == 1
+    assert U._upright(q, lab, ndimage.find_objects(lab), np.bincount(lab.ravel()), c)[0] == 1
     off = lambda v: np.abs(v[m] / true[m] - 1)
     assert off(q).max() < .1 < off(bent).max()  # its foot on the ground sets the rest right
     for post in (slice(200, 216), slice(600, 616)):  # and each post as far off at its top as at its foot

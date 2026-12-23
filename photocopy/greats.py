@@ -931,7 +931,7 @@ def _london_tower(M, b, s, W):
         with _painted(M, "#33566f"):  # steel ribs carry the vault
             for a in np.linspace(-l + .9, l - .9, 5):
                 inner = [(v * .965, 2 + (h - 2) * .955) for v, h in rim]
-                for p0, p1 in zip([(6.6 * .965, .1), *inner], [*inner, (-6.6 * .965, .1)]):
+                for p0, p1 in zip([(6.6 * .965, -.7), *inner], [*inner, (-6.6 * .965, -.7)]):
                     M.bar(at(a, *p0), at(a, *p1), .34, .42, K.BOX, up=(at.d[0], 0, at.d[1]))
         # the pale upper storeys
         with wearing(M, BLANK=upper):
