@@ -3,6 +3,7 @@
 //   photo | photo=ID        where a photo was taken
 //   view=2                  one of the good spots the world found for itself, counted from 1
 //   at=x,y,z,yaw,pitch,vfov as in a link to a view
+//   beside=red_fox         a few steps from an animal that is there, by its name; back= says how many metres
 //   up= right= back=        metres, as seen from there;  over= metres above the ground instead of up
 //   turn= down= vfov=       degrees;  hour= the clock there
 //   lay=1                   with the photo laid on the place;  colours=photo  the photo as it was edited, not as the place is
@@ -35,6 +36,13 @@ async function take(app: App, line: string, aspect: number): Promise<void> {
     const v = w.get('at')!.split(',').map(Number);
     if (v.length < 5 || !v.every(Number.isFinite)) throw new Error(`not a place to stand: ${w.get('at')}`);
     p = { position: [v[0], v[1], v[2]], yaw: v[3], pitch: v[4], roll: 0, vfov: v[5] || 48 };
+  } else if (w.has('beside')) {
+    const name = w.get('beside')!.replaceAll('_', ' '), a = app.life.roll.find((q) => q.name === name);
+    if (!a) throw new Error(`no ${name} here; there are: ${[...new Set(app.life.roll.map((q) => q.name))].join(', ') || 'no animals'}`);
+    // from the side its photographer stands on, as low as the animal is
+    const from = d?.pose.position ?? app.camera.position.toArray(), away = Math.hypot(from[0] - a.at[0], from[2] - a.at[2]) || 1, far = n('back', 1.5 + a.size * 5), ux = (from[0] - a.at[0]) / away, uz = (from[2] - a.at[2]) / away;
+    const x = a.at[0] + ux * far, z = a.at[2] + uz * far, y = Math.max(app.terrain.height(x, z) + 0.3 + a.size * 0.8, a.at[1] - far * 0.2);
+    return void app.pose({ position: [x, y, z], yaw: Math.atan2(-ux, uz) / RAD, pitch: Math.atan2(a.at[1] + a.size * 0.5 - y, far) / RAD, roll: 0, vfov: n('vfov', 32) });
   } else {
     const v = doc.views?.[n('view', 1) - 1];
     if (!v) throw new Error(`this world has ${doc.views?.length ?? 0} views of its own`);
