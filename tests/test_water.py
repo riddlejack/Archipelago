@@ -148,3 +148,14 @@ def test_a_bridge_seen_from_above_is_no_gravel_bar():
     assert bar[spit].mean() > .7 and not bar[under & (np.abs(x) < 30)].any()
     w.data["bridges"] = []
     assert water._bars(w, 0, run, [])[under & (np.abs(x) < 30)].any()  # as it was
+
+
+def test_a_fountain_basin_is_no_pond_and_a_small_pond_lies_at_the_height_the_finer_survey_gives_it():
+    from types import SimpleNamespace
+    ring, basin = Grid(512, 1024), shapely.Point(40, 30).buffer(5)
+    of = lambda geom, id, **p: SimpleNamespace(geom=geom, name=None, props=dict(id=id, **p))
+    w = SimpleNamespace(grids=[ring, Grid(4096, 1024), Grid(32768, 2048)], data=dict(mid={}, near=dict(
+        infrastructure=[of(basin, "a", **{"class": "fountain"})], water=[of(basin, "b", **{"class": "water"}), of(shapely.Point(-60, 0).buffer(5), "c", **{"class": "pond"})])))
+    assert [q["id"] for q in water._bodies(w)[0]] == ["c"]
+    level = np.full(80, 3.2)
+    assert water.fall_ok(level, whole=True) and not water.fall_ok(level) and not water.fall_ok(np.linspace(0, 4, 80), whole=True)

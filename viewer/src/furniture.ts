@@ -7,6 +7,8 @@ import * as S from './roadside-shapes';
 import { Rows, motorcycle, scooter } from './scooters';
 import { Glow, Lid, Stock, halos, plates, propMaterial, wires, type Halo, type Plate, type Wire } from './instances';
 import { castLamps, lampPower, type Light } from './lamplight';
+import { fountainLights } from './fountains';
+import { boardLights } from './screens';
 import { ASPHALT, PAVING, Cells, along, hash, lampsAt, walkAt, type Arm, type At, type Built, type Ground, type Node, type Road, type Roads, type Signal, type Slot } from './roads';
 import { paint, sideOf, type Side } from './roadside-look';
 import { UMBRELLA, leaves, pole, poleLook, strings, type Can, type Line } from './roadside-poles';
@@ -97,6 +99,7 @@ export class Furniture {
     if (this.lines.length) this.group.add(wires(this.lines, this.glow));
     if (this.covers.length) this.group.add(plates(this.covers, this.cc));
     if (this.glows.length) { this.halo = halos(this.glows, this.glow); this.group.add(this.halo); }
+    this.lights.push(...boardLights(doc.screens), ...fountainLights(doc.fountains));
     if (this.lights.length) castLamps(this.lights, doc.rings[0]);
   }
 
@@ -541,12 +544,14 @@ export class Furniture {
   private poles(): void {
     const { side } = this, us = side.american, look = poleLook(side), east = EAST.has(this.cc), lampsOnPoles = !us && look.arms > 0 && (east || look.swags || !look.material.startsWith('wood')), ribs = UMBRELLA.has(this.cc);
     if (side.wires < 0.03) return;
+    const bright = this.doc.screens ?? [];
     const ends = new Map<string, number[]>(), wires1 = strings(side), high = leaves(side), row0 = (r: Road): number => (r.name ? [...r.name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7) : r.id);
     for (const r of this.roads.roads) {
       const m = along(r.line, r.line.len / 2, this.p), town = this.built.density(m.x, m.z), way: 1 | -1 = -m.dz * 0.53 + m.dx * 0.85 >= 0 ? 1 : -1, rural = town < 0.02 || r.open && this.dark(r, r.line.len / 2); // the same side the whole street long
       if (r.rank < 1 || r.deck || r.rank > (rural ? 5 : 3) || r.oneway && r.w > 9 || r.walls < 2.6 || rural && r.rank < 2) continue;
       // where the ground is worth most the wires went under it long ago; in the west of America later than in the east
       if (us && town > (WEST.has(this.rc) ? (r.rank > 2 ? 0.25 : 1) : 0.22)) continue;
+      if (bright.some((b) => Math.hypot(b[0] - m.x, b[2] - m.z) < 70 + r.line.len / 2)) continue; // nor has a square of lit boards any
       if (hash(row0(r), 661) > side.wires * (rural ? 0.75 : 1.15)) continue;
       const [s0, s1] = this.span(r, 1.6), L = s1 - s0, gap = rural ? 52 : east ? 30 : us ? 40 : 35;
       if (L < 3) continue;

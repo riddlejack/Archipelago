@@ -331,7 +331,15 @@ def _solve(w, path: Path, a):
                 print("  the cliffs are laid in the stone this photo shows")
         t = dress.tints(seen)
         print("  colours from the photo: " + (", ".join(k if k == "trees" else surface.NAMES[k] for k in t) or "none") + (", the cliffs' rock" if stone else ""))
-    if had or seen.get(ident):
+    from . import snowline
+    sees = fit.confidence not in ("low", "none") and alt > 0
+    moved, white = snowline.settle(w, ident, abs((then - w.when).total_seconds()) / 3600, replace(fit.camera, k1=0.0) if sees else None, straight, who, up["free"] if up else None)
+    if moved:
+        doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
+        save(w, out)
+        if white:
+            print(f"  snow on the mountains as this photo has it: {100 * white['mean']:.0f}% of the high ground it shows")
+    elif had or seen.get(ident):
         bundle.repaint(w, bundle.Writer(out))
     if _clear(w, ident, up, a.old, pixels):
         bundle.growing(w, bundle.Writer(out), doc)

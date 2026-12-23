@@ -11,6 +11,7 @@ import type { Walls } from './vehicle-walls';
 import { Choice, type CarKind, type Look } from './vehicle-choice';
 import { plateStyle, type PlateStyle } from './vehicle-plates';
 import { carMaterial, glassMaterial, shared, toCar, toWorld, wall, type Shared } from './cars-material';
+import { adds } from './casters';
 import { drop } from './vehicle-street';
 import { metres } from './photo';
 import type { WorldDoc } from './load';
@@ -473,7 +474,7 @@ function patchMaterial(open: N): THREE.MeshBasicNodeMaterial {
   return m;
 }
 
-const additive = (): THREE.MeshBasicNodeMaterial => new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
+const additive = (): THREE.MeshBasicNodeMaterial => adds(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false }));
 
 /**
  * What the low beams reach: a box ahead of the car, brightening whatever the frame already holds inside it. Multiplying

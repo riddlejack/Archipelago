@@ -354,10 +354,21 @@ def relief(M, a, d, u, w, y0, y1):
     o.opening(M, a, d, u, w, y0, y1, 0, TRIM, frame=0.24, proud=0.24)
     h = (y1 - y0) * 0.94
     n = max(3, round(w / (h * 0.42)))
-    if o.afford(M, "relief", 700 * n, 12000):
+    if o.afford(M, "relief", 700 * n, 14000):
+        k = M.__dict__["scenes"] = M.__dict__.get("scenes", -1) + 1  # no two panels tell the same story
+        rng = np.random.default_rng(k + 11)
+        q, who, chief = np.array(o.out(d)), rng.permutation(6), int(rng.integers(0, n))
+        x = np.cumsum(rng.uniform(0.7, 1.3, n))
+        x = (x - x[0]) / (x[-1] - x[0]) * (1 - 0.62 / n) - 0.5 + 0.31 / n
         for i in range(n):
-            q, t = np.array(o.out(d)), (-0.5, 0.35, -0.2, 0.55, 0.1)[i % 5]  # each turned another way
-            o.carved(M, f"f{(i * 5 + 2) % 6}", o.at(a, d, u + w * ((i + 0.5) / n - 0.5) * 0.94, 0.06), y0 + 0.02 * h, tuple(q + np.array(d) * t), (h * 1.1, h * (0.97 - 0.10 * (i * 3 % 4 == 1)), h * 0.75))
+            t = np.clip((chief - i) * 0.45, -0.8, 0.8) if i != chief else rng.uniform(-0.3, 0.3)  # they turn to the one it is about
+            tall = 0.97 if i == chief else (0.62 if abs(i - chief) == 1 and rng.random() < 0.6 else rng.uniform(0.82, 0.92))  # some kneel
+            o.carved(M, f"f{who[i % 6]}", o.at(a, d, u + w * x[i], 0.06), y0 + 0.02 * h, tuple(q + np.array(d) * t), (h * (1.1 if tall > 0.7 else 0.95), h * tall, h * 0.75))
+        side = -1 if chief >= n / 2 else 1
+        if k % 3 == 0:  # a doorway behind them
+            for v in (-0.13, 0.13):
+                M.box(o.at(a, d, u + w * (side * 0.3 + v), 0.05), d, (h * 0.045, 0.05), y0, y0 + h * 0.8, TRIM)
+            M.box(o.at(a, d, u + w * side * 0.3, 0.05), d, (w * 0.17, 0.07), y0 + h * 0.8, y0 + h * 0.9, TRIM, under=True)
 
 
 def grand_bay(M, a, d, u, b, kind, low, base, Ho, r, near, seed):
@@ -491,6 +502,9 @@ def stepped(path, closed: bool, blocks: list[tuple[float, float, float, float]])
         ends = 0.0 if not closed and k == 2 else 2.2  # at a corner the ledges of both walls need their room
         cut = sorted({0.0, L, *(u for g in got for u in g[:2] if ends < u < L - ends)})
         rise = [max([f for u0, u1, f in got if u0 - 0.01 <= (a + b) / 2 <= u1 + 0.01], default=0.0) for a, b in zip(cut, cut[1:])]
+        for i in range(1, len(rise) - 1):
+            if cut[i + 1] - cut[i] < 0.9:  # no slit between two that all but touch
+                rise[i] = max(rise[i], min(rise[i - 1], rise[i + 1]))
         if ends:
             rise[0] = rise[-1] = 0.0
         out_.pop()
@@ -523,6 +537,7 @@ def finish(M, j, C, y1: float, q: Order, look, front_, near=True, rail=True, sta
     if low < cy - 1.5 and y1 > cy - 0.5:
         wings = M.__dict__.get("wings", ()) if look.grand and front_ else ()
         p = stepped(p, closed, [(*c, 1.3 * q.r, 0.42 * q.r) for c in wings]) if wings else p  # out over a giant flat column
+        M.__dict__.setdefault("friezes", []).append([*p, p[0]] if closed else p)
         o.entablature(M, p, cy, min(q.high, max(y1 - cy, 0.6)), q.r * 0.42, closed, dentils=big and bool(front_), back=0.42 * q.r if wings else 0.0, fine=(bool(front_) or L < 60) and L < 420, own=look.grand)
         if y1 - cy - q.high > 1.5:
             k = min(0.09 * (y1 - cy - q.high), 0.9) + 0.2
@@ -542,7 +557,7 @@ def finish(M, j, C, y1: float, q: Order, look, front_, near=True, rail=True, sta
                 own = [(x - s.a[0]) * s.d[0] + (z - s.a[1]) * s.d[1] for x, z in M.__dict__.get("stands", ()) if abs((x - s.a[0]) * nn[0] + (z - s.a[1]) * nn[1]) < 4]
                 own = [x for x in own if -0.5 < x < s.L + 0.5]
                 for i, x in enumerate(own or [i * s.L / n for i in range(n + 1)]):
-                    if i in (0, n) and s.L < 6 or not o.afford(M, "statues", 1, 28):
+                    if i in (0, n) and s.L < 6 and not own or not o.afford(M, "statues", 1, 28):
                         continue
                     c = o.at(s.a, s.d, min(max(x, 0.6), s.L - 0.6), -0.35)
                     stood = M.__dict__.setdefault("stood", [])
@@ -734,7 +749,7 @@ def raise_masses(j, M, A, look, rng, measured=False):
                             blocks = [side(c, 1.3, far) for c in (on[:k], on[-k:]) if c] + [side(on[k:len(on) - k], 1.6, far + 0.4 * q.r)]
                             p, back = stepped(p, False, blocks), far
                             M.__dict__["steps out"] = far + 0.4 * q.r
-                            M.__dict__.setdefault("blocks", []).extend(blocks)
+                        M.__dict__.setdefault("friezes", []).append(p)
                         o.entablature(M, p, g + q.columns, q.high, q.r * 0.42, dentils=True, back=back, own=look.grand)
                         temple += [(o.at(s.a, s.d, x), y1, s.d) for x in axes if 1 < x < s.L - 1]
                 else:
@@ -761,18 +776,26 @@ def raise_masses(j, M, A, look, rng, measured=False):
         mid = 0.5 * (u[len(u) // 2 - 1] + u[len(u) // 2]) if len(u) % 2 == 0 else u[len(u) // 2]
         a, b = (tuple(d * v + np.array(o.out(d)) * w.max()) for v in (mid - x, mid + x))
         from .landmarks import inscribed
-        if text := inscribed(j.tags):
+        if (text := inscribed(j.tags)) and M.__dict__.get("friezes"):
             k = np.array(o.out(d)) * (q.r * 0.42 + 0.06)
             z = np.array(a) @ d
             Q = np.array([*P, *M.__dict__.get("wings", ())]) if look.grand else P  # it runs on over the wings as far as the last giant flat column
             e, n = Q @ d, np.array(o.out(d))
-            flush = [(np.array(s.a) @ d, np.array(o.at(s.a, s.d, s.L)) @ d, np.array(s.a) @ n, np.array(o.at(s.a, s.d, s.L)) @ n) for m, S, C, ahead in runs if ahead for s in C if np.dot(o.out(s.d), n) > 0.99 and s.eave > y and abs(np.array(s.a) @ n - w.max()) < 4]
+            flush = []  # how far out the ledge the letters stand on is, along the front
+            for path in M.__dict__.get("friezes", ()):
+                for p, r in zip(path, path[1:]):
+                    (u0, v0), (u1, v1) = ((np.array(c) @ d, np.array(c) @ n) for c in (p, r))
+                    if u1 - u0 > 0.2 and abs(v1 - v0) < 0.05 * (u1 - u0) and abs(v0 - w.max()) < 4:
+                        out_ = float(np.hypot(*k))  # the face stands this far before the line, and is as much wider at a break
+                        flush.append((u0 - out_, u1 + out_, v0, v1))
+
+            def depth(x):  # of the pieces there, or nearest to it, the one in front
+                u0, u1, v0, v1 = max(flush, key=lambda f: (-max(f[0] - x, x - f[1], 0.0), f[2] + f[3]))
+                return v0 + (v1 - v0) * float(np.clip((x - u0) / (u1 - u0), 0, 1))
             far = 1.1 * q.r
             across = float(e.max() - e.min()) + 2 * far
-            blocks = [(np.array(c) @ d - z, half, far) for *c, half, far in [*M.__dict__.get("blocks", ()), *((*c, 1.3 * q.r, 0.42 * q.r) for c in M.__dict__.get("wings", ()) if look.grand)]]
-            step = lambda x: max((far for c, half, far in blocks if abs(x - c) < half), default=0.0)
             o.inscribe(M, tuple(np.array(a) + k), d, float(0.5 * (e.max() + e.min()) - z), y - q.high * 0.645, q.high * 0.31, text, room=0.985 * across,
-                       back=lambda x: -step(x) if abs(x + z - mid) < 0.5 * float(np.hypot(*(np.array(b) - a))) + 0.6 else float(w.max() - step(x) - max((v0 + (v1 - v0) * (x + z - u0) / (u1 - u0) for u0, u1, v0, v1 in flush if u0 - 0.4 < x + z < u1 + 0.4), default=w.max())))
+                       back=lambda x: float(w.max() - depth(x + z)))
         beyond = q.r * 0.8 + M.__dict__.get("steps out", 0.0)
         o.pediment(M, a, b, y, min(0.36 * x, (min(t[1] for t in temple) - y) * 0.85), beyond, q.high * 0.22)
         if look.grand and j.near:
@@ -885,7 +908,7 @@ def gable(M, a, d, u, w, y):
     n, c, k = o.out(d), y - w * 0.012, 16
     P = lambda t, r, q: (*(v := o.at(a, d, u + math.cos(t) * (w * 0.155 + r), q))[:1], c + math.sin(t) * (w * 0.082 + r), v[1])
     T = [i * o.TAU / k for i in range(k)]
-    M.face([P(t, 0, 0.36) for t in T], (n[0], 0, n[1]), HOLE, [(21 + 0.5 + 0.4 * math.cos(t), 32.5 + 0.4 * math.sin(t)) for t in T])
+    M.face([P(t, 0, 0.36) for t in T], (n[0], 0, n[1]), IRON)  # open to the dark behind it: a pane that small would only flash
     for t, s in zip(T, T[1:] + T[:1]):
         M.face([P(t, 0, 0.5), P(t, 0.26, 0.5), P(s, 0.26, 0.5), P(s, 0, 0.5)], (n[0], 0, n[1]), TRIM)
         o.pane(M, [P(t, 0.26, 0.5), P(s, 0.26, 0.5), P(s, 0.26, 0), P(t, 0.26, 0)], TRIM, P(0, -w * 0.155, 0.25))
