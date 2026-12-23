@@ -20,7 +20,7 @@ import shapely
 from scipy.spatial import cKDTree
 
 from . import carpentry, facades as fa, fronts
-from . import geo, once, roofs, rooftops, vernacular
+from . import geo, once, roofs, rooftops, vernacular, victorian
 from . import houses as told_of
 from .facades import linear
 from .roofs import FLAT, Block, facets, rings, triangles
@@ -86,6 +86,7 @@ class Job:
     posts: list = field(default_factory=list)  # lines of them: x, z and the ground
     deck: object | None = None
     rail: list = field(default_factory=list)  # the deck's open sides
+    plan: dict | None = None  # what a house shares with its row (victorian.py)
 
 
 OWN = 390.0  # how far along a moulding lies when it means: of the stone of the wall behind it (facade.ts)
@@ -323,6 +324,10 @@ def shape(j: Job, rng) -> tuple[list[Block], bool]:
         x, z, y, cell = j.laser
         if len(y) >= 10:
             return roofs.measured(j.poly, x, z, y, cell, j.ground), True
+    if j.plan and j.plan["top"] == "gable":
+        way = next((np.roll(r, -1, 0) - r)[k] for r in rings(j.poly) for k in [int((j.edges[:, 0] == FRONT).argmax())])
+        wide = math.hypot(*way)
+        return roofs.inferred(j.poly, j.ground + j.height, "gabled", 2 * j.rise / wide, way=(-way[1] / wide, way[0] / wide)), j.plan["surveyed"]
     kind = {"gambrel": "gabled", "saltbox": "gabled", "half_hipped": "hipped", "onion": "dome", "sawtooth": "flat", "spherical": "dome"}.get(j.shape, j.shape)
     if kind is None:
         kind = f.kind if rng.random() < f.pitched and j.poly.area < 1400 and j.height < 26 else "flat"
@@ -496,6 +501,10 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
                     for a in range(len(ts) - 1):
                         M.upright(pts[a], pts[a + 1], foot, ys[a], ys[a + 1], BLANK)
                     continue
+                if j.plan and int(face) == FRONT and j.plan["top"] != "corner":
+                    out[-1] = 0.0 if flat else j.plan["deep"] + .2
+                    victorian.front(replace(j, plan={**j.plan, "rise": float(max(ys) - eave)}), M, p, q, d, L, foot, eave, room)
+                    continue
                 g = storeys(f, ground, eave, crown, j.floors if len(main) < 3 else None)
                 open_walls[i] = (foot, ys[0], ys[-1])
                 _wall(j, M, b, p, q, d, L, pts, ts, ys, g, int(face), foot, k, t0 * E[2][k], style, rng, beside, room)
@@ -506,6 +515,8 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
     if near:
         if j.floor is not None:
             carpentry.posts(M, j, TIMBER, BLANK if f.skin in (fa.DECK, fa.CLAPBOARD) else TIMBER)
+        if j.plan and j.plan["top"] == "corner":
+            victorian.turret(j, M, foot, j.ground + j.height)
         _above(j, M, blocks, main, rng)
 
 
@@ -1286,6 +1297,8 @@ def raise_all(w, log) -> None:
         for i, e in zip(close, _surroundings(w, [(jobs[i].poly, jobs[i].ground + jobs[i].height) for i in close])):
             jobs[i].edges = e
     shops = _shops(w, jobs, close)
+    if planned := victorian.plan(w, jobs, pairs):
+        w.note("wooden row fronts", "invented", "", f"{planned:,} narrow houses: outline, eaves and ridge are the map's and the laser's; bay, porch, stair, carving and paint are a builder's of the time, one plan to a row")
     log(f"raising {len(jobs)} buildings ({where})")
     mesh = assemble(jobs, keys)
     if mesh:
