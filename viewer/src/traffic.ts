@@ -29,6 +29,8 @@ export interface Car {
   /** now and a step ago: middle of the car, the way it points */
   x: number; z: number; yaw: number; ox: number; oz: number; oyaw: number;
   /** how high the road lies there: which of two that cross one over the other it is on */ y: number;
+  /** on two wheels, now and a step ago: how far it leans to its right, radians, and how far a foot is down, 0 to 1 */
+  lean: number; olean: number; down: number; odown: number;
 }
 
 const COMFORT = 2.2;
@@ -89,7 +91,7 @@ export class Traffic {
       if (TWO.has(k.kind) !== two || !this.may(k.kind, l)) continue;
       if ([...this.on[l.id], ...(two ? this.by[l.id] : [])].some((c) => Math.abs(c.s - s) < (c.len + len) / 2 + (two ? 1.5 : 5)) || (l.shared === 2 && this.meets(l))) continue;
       const c: Car = { id: i + salt, kind: k.kind, colour: k.colour, len, wid, seed: seed - 1, keen: 0.88 + hash(i + salt, 79) * 0.24, two, lane: l, turn: null, prev: [], plan: [], sure: 0, held: [], s, v: 0, brake: 0, came: 0, lat: 0, skew: 0,
-        bias: (hash(i + salt, 81) - 0.5) * (1.15 - this.look.lane_discipline), tail: null, wait: 0, stuck: false, patience: 0, why: '', foe: -1, x: 0, z: 0, yaw: 0, ox: 0, oz: 0, oyaw: 0, y: 0 };
+        bias: (hash(i + salt, 81) - 0.5) * (1.15 - this.look.lane_discipline), tail: null, wait: 0, stuck: false, patience: 0, why: '', foe: -1, x: 0, z: 0, yaw: 0, ox: 0, oz: 0, oyaw: 0, y: 0, lean: 0, olean: 0, down: 0, odown: 0 };
       c.v = this.pace(c, l, s) * 0.6;
       c.lat = this.rest(c, l);
       if (two) this.by[l.id].push(c); else { this.on[l.id].push(c); this.on[l.id].sort((a, b) => b.s - a.s); }
@@ -304,7 +306,13 @@ export class Traffic {
     for (const c of this.cars) if (c.s > -1e5 && !c.turn && (Math.floor(time / DT + 0.5) + c.id) % 5 === 0) this.shift(c);
     this.enter(time);
     for (const c of this.cars) if (c.s > -1e5) this.place(c);
-    for (const c of this.riders) if (c.s > -1e5) this.place(c);
+    for (const c of this.riders) if (c.s > -1e5) {
+      this.place(c);
+      c.olean = c.lean; c.odown = c.down;
+      const turn = Math.atan2(Math.sin(c.yaw - c.oyaw), Math.cos(c.yaw - c.oyaw)) / DT;
+      c.lean += (-Math.max(-0.5, Math.min(0.5, Math.atan((c.v * turn) / 9.81))) - c.lean) * 0.16;
+      c.down += Math.max(-0.3, Math.min(0.2, (c.v < 0.7 ? 1 : c.v < 1.5 ? (1.5 - c.v) / 0.8 : 0) - c.down));
+    }
   }
 
   private out(c: Car): void { const q = (c.two ? this.by : this.on)[c.lane.id]; q.splice(q.indexOf(c), 1); }

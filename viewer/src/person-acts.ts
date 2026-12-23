@@ -729,6 +729,14 @@ const PLAY = {
 
 /** How far above the ground a saddle is, and where a bicycle's bars and cranks are (doings-props.ts draws them there). */
 export const BIKE = { saddle: 0.93, saddleZ: -0.22, crankY: 0.285, crankZ: -0.06, crank: 0.17, barY: 1.02, barZ: 0.27, barX: 0.265, raceY: 0.90, raceZ: 0.41, raceX: 0.20, wheel: 0.335, axle: 0.52, /** metres a turn of the pedals takes it */ gear: 4.6 };
+/** Where whoever rides a scooter or a motorcycle goes, in its own metres (scooters.ts draws them): y up from the road, z ahead of its middle, `x` out
+ *  from it for the left hand and foot; and whoever sits behind them. */
+interface Ride { seat: [y: number, z: number]; hand: P3; foot: P3; lean: number }
+const RIDES: Record<'scooter' | 'motorcycle', Ride> = {
+  scooter: { seat: [0.82, -0.24], hand: [0.31, 1.0, 0.22], foot: [0.13, 0.345, 0.20], lean: 0.06 },
+  motorcycle: { seat: [0.83, -0.22], hand: [0.33, 0.99, 0.19], foot: [0.19, 0.33, -0.02], lean: 0.18 },
+};
+const PILLION = { seat: [0.855, -0.57], foot: [0.19, 0.31, -0.26] } as const;
 const BOARD = 0.10; // a board's top above the water
 
 const riding = (race: boolean): Make => (p, u) => {
@@ -741,6 +749,18 @@ const riding = (race: boolean): Make => (p, u) => {
     p.step(i, [0.105, y + 0.015 + ANKLE * c + f * n, z - f * c + ANKLE * n], 0.05, pitch, 0, [0.03, 0.3, 1]);
     const y1 = race ? B.raceY : B.barY, z1 = race ? B.raceZ : B.barZ, x1 = race ? B.raceX : B.barX, s = SIDES[i];
     p.grip(i, [s * x1, y1, z1], race ? [0, 0.35, 1] : [1, 0.1 * s, -0.35 * s], race ? [-s, 0, 0] : [0, -1, -0.2], [0.7, -0.6, -0.5]);
+  }
+};
+
+/** Upright on a seat with both hands on the bars. `down`: standing, and the feet are on the road. */
+const mounted = (at: Ride, down: boolean): Make => (p, u) => {
+  const n = 0.004 * sin(u);
+  p.trunk([0, at.seat[0] + (down ? 0.09 : 0.115), at.seat[1] + (down ? 0.06 : 0)], [0, at.lean * 0.7], [0, at.lean + 0.06 + n], [down ? 0.22 * sin(u) : 0.05 * sin(u), 0.04]);
+  for (const i of [L, R]) {
+    const s = SIDES[i];
+    if (down) p.step(i, [0.27, ANKLE, at.seat[1] + 0.12], 0.25, 0, 0, [0.35, 0.3, 1]);
+    else p.step(i, [at.foot[0], at.foot[1] + ANKLE, at.foot[2] - 0.05], 0.14, at.foot[2] > 0 ? -0.1 : 0.05, 0, [0.12, 0.6, 1]);
+    p.grip(i, [s * at.hand[0], at.hand[1], at.hand[2]], [1, 0.1 * s, -0.35 * s], [0, -1, -0.2], [0.7, -0.6, -0.5]);
   }
 };
 
@@ -846,6 +866,23 @@ const WET = {
   }),
   bicycle: by(32, BIKE.gear, riding(false), [FIST, FIST]),
   racer: by(32, BIKE.gear, riding(true), [FIST, FIST]),
+  /** waiting at the lights, off the saddle with both feet on the road */
+  bicycleHalt: act(4, 9, (p, u) => {
+    p.trunk([0, 0.93, 0.05], [0, 0.14], [0, 0.30], [0.25 * sin(u), 0.05]);
+    for (const i of [L, R]) {
+      const s = SIDES[i];
+      p.step(i, [i ? 0.17 : 0.21, ANKLE, i ? -0.04 : 0.09], 0.16);
+      p.grip(i, [s * BIKE.barX, BIKE.barY, BIKE.barZ], [1, 0.1 * s, -0.35 * s], [0, -1, -0.2], [0.7, -0.6, -0.5]);
+    }
+  }, [FIST, FIST]),
+  scooter: act(4, 7, mounted(RIDES.scooter, false), [FIST, FIST]),
+  scooterHalt: act(4, 9, mounted(RIDES.scooter, true), [FIST, FIST]),
+  motorcycle: act(4, 7, mounted(RIDES.motorcycle, false), [FIST, FIST]),
+  motorcycleHalt: act(4, 9, mounted(RIDES.motorcycle, true), [FIST, FIST]),
+  pillion: act(4, 8, (p, u) => {
+    p.trunk([0, PILLION.seat[0] + 0.115, PILLION.seat[1]], [0, 0.04], [0.05 * sin(u), 0.10], [0.35 * sin(u, 1, 0.1), 0.03]);
+    for (const i of [L, R]) { p.step(i, [PILLION.foot[0], PILLION.foot[1] + ANKLE, PILLION.foot[2] - 0.04], 0.14, 0.05, 0, [0.25, 0.6, 1]); p.lap(i, 0.6, 0.15); }
+  }),
   /** two turns: u 0 across the hill to their left, 0.25 the left turn's end */
   ski: act(40, 4.4, (p, u) => {
     const x = sin(u), un = Math.abs(sin(u, 1, 0.25)), low = lerp(0.24, 0.14, un ** 2);
@@ -892,7 +929,7 @@ export function bakeAct(name: Act, female: boolean, out: Float32Array, row: numb
 /** Where a pose cannot be done by a body: hands that do not get where they were sent, wrists and necks bent too far, limbs through the ground. For checking, not for the page. */
 export function faults(name: Act, female: boolean): string[] {
   const A: ActDef = ACTS[name], bad = new Map<string, number>(), p = new Pose(female), deg = (a: number) => (a * 180) / PI;
-  const wet = name in WET && !/bicycle|racer|ski|skate/.test(name), note = (k: string, v: number) => { if (v > (bad.get(k) ?? 0)) bad.set(k, v); };
+  const wet = name in WET && !/bicycle|racer|ski|skate|scooter|motorcycle|pillion/.test(name), note = (k: string, v: number) => { if (v > (bad.get(k) ?? 0)) bad.set(k, v); };
   const arm = p.arm.bind(p), shank = p.shank.bind(p);
   p.arm = (i, h) => { arm(i, h); const w = h.on === undefined ? v3([SIDES[i] * h.at[0], h.at[1], h.at[2]]) : v3(p.on(h.on, [SIDES[i] * h.at[0], h.at[1], h.at[2]])), d = w.distanceTo(p.p[BONE.HAND_L + i]); if (d > 0.025) note(`hand ${'LR'[i]} short cm`, d * 100); if (h.fingers) { const q = handTurn(SIDES[i], [SIDES[i] * h.fingers[0], h.fingers[1], h.fingers[2]], [SIDES[i] * (h.palm ?? [-1, 0, 0])[0], (h.palm ?? [-1, 0, 0])[1], (h.palm ?? [-1, 0, 0])[2]]); if (h.on !== undefined) q.premultiply(p.q[h.on]); const g = deg(q.angleTo(p.q[BONE.HAND_L + i])); if (g > 25) note(`hand ${'LR'[i]} gave deg`, g); } };
   p.shank = (i, at, k) => { const e = shank(i, at, k), d = e.distanceTo(new V(SIDES[i] * at[0], at[1], at[2])); if (d > 0.025) note(`foot ${'LR'[i]} short cm`, d * 100); return e; };

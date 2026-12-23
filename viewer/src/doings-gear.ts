@@ -28,7 +28,7 @@ function material(): THREE.MeshStandardNodeMaterial {
     return turn(v);
   })();
   m.normalNode = transformNormalToView(normalize(varying(n))).mul(faceDirection);
-  const paint = varying(attribute('paint', 'vec3')) as N, one = varying(unpack(more.x)) as N, two = varying(unpack(more.y)) as N, own = step(stuff.z, 0.5), second = step(1.5, stuff.z).mul(step(stuff.z, 2.5)), alight = step(2.5, stuff.z);
+  const paint = varying(attribute('paint', 'vec3')) as N, one = varying(unpack(more.x)) as N, two = varying(unpack(more.y)) as N, own = step(stuff.z, 0.5).add(step(3.5, stuff.z)), second = step(1.5, stuff.z).mul(step(stuff.z, 2.5)), alight = step(2.5, stuff.z);
   const dye = mix(one.mul(one), two.mul(two), second) as N, col = paint.mul(mix(dye, vec3(1), own)).toVar();
   m.colorNode = vec4(col, 1);
   m.roughnessNode = stuff.x;

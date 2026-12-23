@@ -20,6 +20,8 @@ export class Kit {
     this.col = [lin.r, lin.g, lin.b]; this.rough = rough; this.metal = metal; this.glow = glow;
     return this;
   }
+  /** What follows turns round this axle as the thing rolls along, where whoever draws it can have it so (doings-props.ts). */
+  turns(_y = 0, _z = 0, _rate = 0): this { return this; }
   protected put(g: THREE.BufferGeometry, m: THREE.Matrix4): this {
     const P = g.attributes.position, N = g.attributes.normal, b = this.p.length / 3, v = new THREE.Vector3(), nm = new THREE.Matrix3().getNormalMatrix(m);
     for (let i = 0; i < P.count; i++) {

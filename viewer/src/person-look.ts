@@ -4,7 +4,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, abs, attribute, cameraPosition, clamp, cos, cross, dot, exp, float, floor, fract, fwidth, int, ivec2, length, max, mix, normalWorld, normalize, oneMinus, positionWorld, property, select, sin, smoothstep, step, texture,
-  textureLoad, transformNormalToView, varyingProperty, vec2, vec3, vec4,
+  textureLoad, transformNormalToView, varying, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
 import { TEX_W, Part, Set } from './person-body';
 import { BodyLight, bodyOf, Kind, headAt, paintFoot, paintHair, paintHand, paintHead, type Bare } from './person-face';
@@ -72,6 +72,8 @@ const qrot = (q: N, v: N): N => v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w
 
 /** Per person: pa = x y z yaw, pb = the two frames of the pose, how far between them, scale, pc = look, hands, a standing frame and how much of it. */
 export const pa = () => attribute('pa', 'vec4') as N, pb = () => attribute('pb', 'vec4') as N, pc = () => attribute('pc', 'vec4') as N;
+/** pt = how far they lean over to their right and back with what they ride, and whether they ride at all. */
+const pt = () => attribute('pt', 'vec3') as N;
 
 const pose = (T: Tables, bone: N, k: number, row: N): N => textureLoad(T.poses, ivec2(bone.mul(2).add(k), row), int(0));
 
@@ -188,7 +190,8 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
       out.subAssign(nn.mul(lie)); out.y.subAssign(lie.mul(oneMinus(abs(nn.y)).mul(0.55)));
     });
     out.y.assign(max(out.y, float(0.010)).toVar());
-    const cs = cos(A.w), sn = sin(A.w), turn = (v: N) => vec3(v.x.mul(cs).add(v.z.mul(sn)), v.y, v.z.mul(cs).sub(v.x.mul(sn)));
+    const tilt = pt(), cr = cos(tilt.x), sr = sin(tilt.x), cp = cos(tilt.y), sp = sin(tilt.y), over = (v: N) => { const x = v.x.mul(cr).sub(v.y.mul(sr)), y = v.y.mul(cr).add(v.x.mul(sr)); return vec3(x, y.mul(cp).add(v.z.mul(sp)), v.z.mul(cp).sub(y.mul(sp))); };
+    const cs = cos(A.w), sn = sin(A.w), turn = (q: N) => { const v = over(q); return vec3(v.x.mul(cs).add(v.z.mul(sn)), v.y, v.z.mul(cs).sub(v.x.mul(sn))); };
     vP.assign(vec4(s0.xyz, s0.w));
     vU.assign(vec4(s3.yzw, at.w));
     vN.assign(turn(normalize(no)));
@@ -292,6 +295,8 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
   if (near) mat.setupLightingModel = () => new BodyLight(worn, kinds, vA) as never;
   mat.aoNode = ao;
   mat.emissiveNode = worn.mul(lampShape(positionWorld, normalWorld, q.y)).mul(ao);
+  // whoever rides goes by too fast to be built up over frames (temporal.ts)
+  mat.userData.moves = varying(pt().z);
   return mat;
 }
 
