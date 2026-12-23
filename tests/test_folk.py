@@ -256,6 +256,22 @@ def test_it_never_fails_a_build():
     assert folk.describe(bare(-45., -140., w.when, town=0))["spots"] == []
 
 
+def test_one_that_fails_costs_only_itself(town, monkeypatch, capsys):
+    from photocopy import folk_spots
+    w = copy.copy(town)
+    w.receipt = []
+    whole = folk.describe(w)["spots"]
+
+    def broken(L, S, p, a, P):
+        raise AttributeError("no attribute 'exterior'")
+
+    broken.__name__ = "parks"
+    monkeypatch.setattr(folk_spots, "parks", broken)
+    left = folk.describe(w)["spots"]
+    assert 0 < len(left) < len(whole)
+    assert "PEOPLE MISSING, parks" in capsys.readouterr().out and any("some are missing, parks" in r["detail"] for r in w.receipt)
+
+
 def test_the_valley_has_people(bundle):
     doc = json.loads((bundle / "world.json").read_text())
     assert doc["folk"]["kin"][0]["id"] == "local" and any(r["part"] == "people" and r["how"] == "invented" for r in doc["receipt"])
