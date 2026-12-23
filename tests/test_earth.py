@@ -114,6 +114,9 @@ def test_a_thing_is_drawn_the_right_way_out():
     parts = [{"is": "block", "of": "stone", "size": [3, 2, 4]}, {"is": "dome", "of": "metal", "wide": 4, "tall": 3, "at": [0, 5, 0]}, {"is": "roof", "of": "slate", "size": [8, 5], "tall": 2, "at": [0, 9, 0]},
              {"is": "prism", "of": "brick", "line": [[0, 0], [4, 0], [4, 1], [1, 1], [1, 4], [0, 4]], "tall": 3}, {"is": "round", "of": "stone", "line": [[3, 0], [2, 6], [0, 7]]},
              {"is": "wall", "of": "stone", "from": [-4, 6], "to": [4, 6], "tall": 5, "thick": 0.5, "holes": {"wide": 1, "tall": 3, "every": 2, "head": "round"}}]
+    parts += [{"is": "wall", "of": "stone", "from": [-4, 6], "to": [4, 6], "tall": 5, "thick": 0.6,
+               "holes": {"wide": 1.4, "tall": 3, "foot": .5, "every": 2.6, "head": "pointed", "rise": .8, "panes": [2, 3], "bar": .06, "bars": "#3a4038", "set": .3, "ring": [.15, .06], "sides": True}},
+              {"is": "clock", "of": "stone", "at": [0, 9, 2], "wide": 2.4, "time": [4, 30]}]
     for p in parts:
         M = things.make(things.check([dict(p, colour="#cfc8b8")]))
         P, N, T = (np.array(v, float) for v in (M.P, M.N, M.T))
@@ -121,6 +124,7 @@ def test_a_thing_is_drawn_the_right_way_out():
         c = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
         assert len(T) >= 8 and ((c * N[T[:, 0]]).sum(1) > -1e-9).mean() > .99, p["is"]
     assert things.make(things.check([{"is": "bar", "of": "metal", "colour": "#444444", "from": [0, 0, 0], "to": [0, 9, 3], "wide": 0.2}])).members
+    assert len(things.make(things.check([{"is": "jet", "of": "glass", "colour": "#e8eef0", "from": [0, 1, 0], "to": [2, .5, 0], "tall": 1.5, "wide": .08}])).members) > 4
 
 
 # ------------------------------------------------------------------------------------------------ the maker's side

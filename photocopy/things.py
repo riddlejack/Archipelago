@@ -15,11 +15,17 @@ A thing has its own axes: metres to the right (x), up from the ground at `at` (y
     dome    `wide` across and `tall`, on `at` [x, y, z]; "shape": round, pointed or onion
     column  `wide` at the foot, `tall`, with a base and a capital: "order" doric or corinthian
     roof    over `size` [across, deep] at `at`, `tall` to the ridge, which runs across; `hip` 0 (gables) to 1 (a pyramid or a full hip), `eave` how far it hangs over
-    wall    `from` [x, z] `to` [x, z], `foot`, `tall`, `thick`, and a row of `holes`: `wide`, `tall`, `foot`, `every`, "head" flat, round or pointed
+    wall    `from` [x, z] `to` [x, z], `foot`, `tall`, `thick`, and a row of `holes`: `wide`, `tall`, `foot`, `every`, "head" flat, round or pointed. Of a
+            hole: `rise` how steep its head is, in half widths (1 a half circle, 1.45 a pointed one, .6 a low Tudor arch); `panes` [across, up] glazes
+            it, with bars `bar` wide of the wall's own stone or in the colour `bars`; `set` how far behind the outer face the glass lies; `ring`
+            [wide, proud] a moulding round its head, down to where the arch springs, and with "sides": true to its foot
+    clock   a dial `wide` across on `at` [x, y, z], facing front, in the colour `of` its plate; "time" [hour, minute]
+    jet     water thrown from `from` [x, y, z] to `to`, `tall` over the higher of the two at its top, `wide` at its foot
     bar     one straight piece `from` [x, y, z] `to`, `wide` (and `deep`); "sort": box, laced, open, rolled, rope, cable, rod, plank; or rail, net, fence, a panel `wide` tall
 
 `turn` turns a part about its own spot. `times` repeats one: {"n": 12, "step": [2.4, 0, 0]} in a row, or {"n": 28, "round": [0, 0], "through": 180} about a
-point. `of` is one of STUFF, `colour` its colour in plain daylight, `stones` how large its blocks are. There are no letters: what a sign says is left out.
+point. `of` is one of STUFF, `colour` its colour in plain daylight, `stones` how large its blocks are (5.1: it is all one
+stone). There are no letters: what a sign says is left out.
 """
 
 from __future__ import annotations
@@ -71,14 +77,15 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
         return v
 
     def holes(v):
-        kinds = {"wide": size(60), "tall": size(120), "foot": number(0, 200), "every": size(100), "head": among("flat", "round", "pointed")}
+        kinds = {"wide": size(60), "tall": size(120), "foot": number(0, 200), "every": size(100), "head": among("flat", "round", "pointed"), "rise": number(.15, 4),
+                 "panes": several(number(1, 12, True), number(1, 24, True)), "bar": size(1), "bars": colour, "set": number(0, 5), "ring": several(size(3), size(2)), "sides": among(True, False)}
         if not isinstance(v, dict) or not {"wide", "tall"} <= set(v) <= set(kinds):
-            raise No("has a wide and a tall, and may have a foot, an every and a head")
+            raise No("has a wide and a tall, and may have: " + ", ".join(k for k in kinds if k not in ("wide", "tall")))
         for k, q in v.items():
             kinds[k](q)
         return v
     up, tall = number(-30, TALL), size(TALL)
-    anywhere = {"of": among(*STUFF), "colour": colour}, {"stones": number(.05, 5), "turn": number(-360, 360), "times": times}
+    anywhere = {"of": among(*STUFF), "colour": colour}, {"stones": number(.05, 5.1), "turn": number(-360, 360), "times": times}
     return anywhere, {
         "block": ({"size": several(size(), tall, size())}, {"at": at3, "top": number(0, 3)}),
         "prism": ({"line": plan, "tall": tall}, {"foot": up, "top": number(0, 3)}),
@@ -87,6 +94,8 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
         "column": ({"wide": size(12), "tall": tall}, {"at": at3, "order": among("doric", "corinthian")}),
         "roof": ({"size": several(size(), size()), "tall": tall}, {"at": at3, "hip": number(0, 1), "eave": number(0, 6)}),
         "wall": ({"from": at2, "to": at2, "tall": tall}, {"foot": up, "thick": size(30), "holes": holes}),
+        "clock": ({"wide": size(30)}, {"at": at3, "time": several(number(0, 23, True), number(0, 59, True))}),
+        "jet": ({"from": at3, "to": at3, "tall": size(80)}, {"wide": size(2)}),
         "bar": ({"from": at3, "to": at3, "wide": size(30)}, {"deep": size(30), "sort": among(*SORTS)}),
     }
 
@@ -207,6 +216,17 @@ def _roof(M, at, size, tall: float, hip: float, eave: float) -> None:
     M.level([(A[0], A[2]), (B[0], B[2]), (C[0], C[2]), (D[0], D[2])], y, BLANK, up=False)
 
 
+def _head(wide: float, foot: float, top: float, head: int, rise: float | None, n: int = 10) -> tuple[list, float]:
+    """The outline of an opening, and the height its arch springs from."""
+    q = o.arc(wide, foot, top, head, n)
+    if head and rise is not None:  # the same curve, flatter or steeper
+        usual = min(wide / 2 * (1 if head == 2 else 1.45), (top - foot) * .8)
+        k = min(rise * wide / 2, (top - foot) * .95) / usual
+        q = [(x, y if y < top - usual + 1e-6 and abs(x) > wide / 2 - 1e-6 and y <= foot + 1e-6 else top - (top - y) * k) for x, y in q]
+        return q, top - usual * k
+    return q, top - (min(wide / 2 * (1 if head == 2 else 1.45), (top - foot) * .8) if head else 0)
+
+
 def _wall(M, p: dict) -> None:
     a, b = np.array(p["from"], float), np.array(p["to"], float)
     L, y0, H, t = float(np.hypot(*(b - a))), float(p.get("foot", 0)), float(p["tall"]), float(p.get("thick", .4)) / 2
@@ -215,21 +235,63 @@ def _wall(M, p: dict) -> None:
     d = (b - a) / L
     n = np.array([-d[1], d[0]])
     face, cuts = shapely.box(0, 0, L, H), []
-    if h := p.get("holes"):
+    h = p.get("holes")
+    if h:
         every = max(float(h.get("every", L)), h["wide"] * 1.02)
         many = max(int((L - h["wide"]) / every + 1e-6) + 1, 0) if h["wide"] < L else 0
         head, foot = dict(flat=0, round=2, pointed=3)[h.get("head", "flat")], float(h.get("foot", 0))
         if foot + h["tall"] < H:
+            line, springs = _head(h["wide"], foot, foot + h["tall"], head, h.get("rise"), 10 if h["wide"] < 1.6 else 20)
             for i in range(min(many, TIMES)):
                 u = L / 2 + (i - (many - 1) / 2) * every
-                cuts.append([(u + x, y) for x, y in o.arc(h["wide"], foot, foot + h["tall"], head, 10)])
+                cuts.append([(u + x, y) for x, y in line])
     for c in cuts:
         face = face.difference(shapely.Polygon(c))
     put = lambda u, y, s: (a[0] + d[0] * u + n[0] * s, y0 + y, a[1] + d[1] * u + n[1] * s)
+    _slab(M, face, put, t, -t)
+    if not cuts or not (h.get("panes") or h.get("ring")):
+        return
+    # the outer face is the one that looks away from the thing's own middle; a wall through the middle looks to the front
+    m = (a + b) / 2
+    out = 1.0 if (float(m @ n) if abs(float(m @ n)) > .05 else n[1]) >= 0 else -1.0
+    if r := h.get("ring"):
+        wide, proud = float(r[0]), float(r[1])
+        for c in cuts:
+            q = shapely.Polygon(c)
+            band = q.buffer(wide, join_style="mitre", mitre_limit=3).difference(q)
+            low = 0.0 if h.get("sides") else springs - (.0 if head else wide)
+            band = band.intersection(shapely.box(-1, max(low, foot if h.get("sides") else 0), L + 1, H + 20))
+            _slab(M, band, put, out * (t + proud), out * (t - .01))
+    if h.get("panes"):
+        nx, ny = (int(v) for v in h["panes"])
+        w = float(h.get("bar", .07))
+        back = out * (t - float(h.get("set", t)))
+        stuff, colour, stones = M.wear[BLANK]
+        glass = (K.PANE, "#20272b", 2.4)
+        bars = (K.METAL, h["bars"], 0) if h.get("bars") else (stuff, colour, 5.1 if stuff in STONES else stones)
+        deep = min(.12, w * 1.2) if h.get("bars") else min(max(w * 1.3, .1), .3)
+        for c in cuts:
+            q = shapely.Polygon(c)
+            M.wear = {BLANK: glass, TRIM: glass}
+            for tri in triangles(q):
+                o.pane(M, [put(x, y, back) for x, y in tri], BLANK, put(float(np.mean([v[0] for v in tri])), float(np.mean([v[1] for v in tri])), back - out))
+            x0, z0, x1, z1 = q.bounds
+            lines = [shapely.box(x0 + (x1 - x0) * i / nx - w / 2, z0, x0 + (x1 - x0) * i / nx + w / 2, z1) for i in range(1, nx)]
+            lines += [shapely.box(x0, z0 + (z1 - z0) * i / ny - w / 2, x1, z0 + (z1 - z0) * i / ny + w / 2) for i in range(1, ny)]
+            net = shapely.union_all([q.difference(q.buffer(-w * .8)), *[v.intersection(q) for v in lines]])
+            M.wear = {BLANK: bars, TRIM: bars}
+            _slab(M, net, put, back + out * deep, back)
+        M.wear = {BLANK: (stuff, colour, stones), TRIM: (stuff, colour, stones)}
+
+
+def _slab(M, face, put, t: float, back: float) -> None:
+    """A flat shape with thickness, from `t` to `back` along the way the wall faces."""
     for g in getattr(face, "geoms", [face]):
+        if g.geom_type != "Polygon" or g.area < 1e-5:
+            continue
         for tri in triangles(g):
-            for s in (t, -t):
-                away = put(float(np.mean([q[0] for q in tri])), float(np.mean([q[1] for q in tri])), 0)
+            for s, off in ((t, back), (back, t)):
+                away = put(float(np.mean([q[0] for q in tri])), float(np.mean([q[1] for q in tri])), off)
                 o.pane(M, [put(q[0], q[1], s) for q in tri], BLANK, away)
         for ring in (g.exterior, *g.interiors):  # its edges, and the cheeks of its openings
             q = np.array(ring.coords)
@@ -238,7 +300,42 @@ def _wall(M, p: dict) -> None:
                 k = np.array([-(f - e)[1], (f - e)[0]]) / max(np.hypot(*(f - e)), 1e-9) * 1e-3
                 k = k if g.contains(shapely.Point(*(m + k))) else -k
                 if np.hypot(*(f - e)) > 1e-4:
-                    o.pane(M, [put(*e, t), put(*f, t), put(*f, -t), put(*e, -t)], BLANK, put(*(m + k), 0))
+                    o.pane(M, [put(*e, t), put(*f, t), put(*f, back), put(*e, back)], BLANK, put(*(m + k), (t + back) / 2))
+
+
+def _clock(M, at, wide: float, time) -> None:
+    """A dial with a ring, twelve strokes and two hands, facing front."""
+    (x, y, z), r = at, wide / 2
+    turn = lambda k, q: [(x + a * math.cos(k) + b * math.sin(k), y - a * math.sin(k) + b * math.cos(k)) for a, b in q]
+    disc = [(x + r * math.cos(k), y + r * math.sin(k)) for k in np.linspace(0, o.TAU, 41)[:-1]]
+    put = lambda u, v, s: (u, v, z + s)
+    _slab(M, shapely.Polygon(disc), put, .04, 0)
+    M.wear = {BLANK: (K.METAL, "#17191a", 0), TRIM: (K.METAL, "#17191a", 0)}
+    p = shapely.Point(x, y)
+    _slab(M, p.buffer(r * 1.05).difference(p.buffer(r * .965)), put, .09, .0)
+    _slab(M, p.buffer(r * .70).difference(p.buffer(r * .685)), put, .05, .03)
+    for i in range(12):
+        w = r * (.045 if i % 3 else .07)
+        _slab(M, shapely.Polygon(turn(i * o.TAU / 12, [(-w, r * .72), (w, r * .72), (w, r * .92), (-w, r * .92)])), put, .055, .03)
+    h, m = time
+    for k, far, w in (((h % 12 + m / 60) / 12, .5, .055), (m / 60, .8, .035)):
+        _slab(M, shapely.Polygon(turn(k * o.TAU, [(-r * w, -r * .16), (r * w, -r * .16), (r * w * .35, r * far), (-r * w * .35, r * far)])), put, .085, .06)
+
+
+def _jet(M, a, b, tall: float, wide: float) -> None:
+    """Water in the air: it leaves in one rope, breaks up at the top and falls as a loose one."""
+    a, b = np.array(a, float), np.array(b, float)
+    top = max(a[1], b[1]) + tall
+    up, down = math.sqrt(top - a[1]), math.sqrt(top - b[1])
+    n = 14
+    P = []
+    for k in np.linspace(0, 1, n + 1):  # by time, as a thing thrown goes
+        s = k * (up + down) - up
+        c = a + (b - a) * k
+        P.append((c[0], top - s * s, c[2]))
+    for i in range(n):
+        k = (i + .5) / n
+        M.bar(P[i], P[i + 1], wide * (1 + 2.6 * k), None, K.ROPE, BLANK)
 
 
 def _part(p: dict) -> K.Kit:
@@ -276,6 +373,12 @@ def _part(p: dict) -> K.Kit:
     elif s == "wall":
         own = tuple((np.array(p["from"], float) + p["to"]) / 2)
         _wall(M, p)
+    elif s == "clock":
+        _clock(M, at if len(at) == 3 else (0, 0, 0), float(p["wide"]), p.get("time", (10, 10)))
+    elif s == "jet":
+        a, b = ([float(v) for v in p[k]] for k in ("from", "to"))
+        own = ((a[0] + b[0]) / 2, (a[2] + b[2]) / 2)
+        _jet(M, a, b, float(p["tall"]), float(p.get("wide", .05)))
     else:
         a, b = (np.array(p[k], float) for k in ("from", "to"))
         own = tuple(((a + b) / 2)[[0, 2]])

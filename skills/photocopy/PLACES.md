@@ -47,7 +47,7 @@ In order of how much each one changes, so begin at the top:
 
 1. **`fact`**: something true of the whole place: `house.wall`, `house.wall_colour`, `house.roof`, `house.roof_shape`, `house.floors`, `house.family` (the kind of house, by name), the same for `flats`, `road.residential.surface` and the like, `rock`. `python -m photocopy dossier --at LAT,LON` shows what the program believes and how sure it is. A value is one word, or a mix with shares.
 2. **`road`**: a street by its name or a point on it: `surface`, `width`.
-3. **`house`**: one house by a point inside it: `height`, `floor`, `wall`, `trim`, `family`, `window`, `cornice`, ... `"gone": true` for one that is not there any more.
+3. **`house`**: one house by a point inside it: `height`, `floor`, `wall`, `laid` (what the wall is built of), `roof` (its colour), `covered` (with what), `trim`, `family`, `window`, `cornice`, ... `"gone": true` for one that is not there any more.
 4. **`plant`** and **`clear`**: one tree that matters, or trees that are not there. `python -m photocopy library LAT,LON` lists what grows here.
 5. **`thing`**: a landmark that the program does not know, told in parts (below).
 6. **`gathering`**: a crowd that came together on a day (`on`, `from`, `to`, `people`). It shows only in worlds of that day, and a person checks it.
@@ -63,7 +63,7 @@ In order of how much each one changes, so begin at the top:
   {"is": "roof", "of": "slate", "colour": "#a8552f", "size": [5, 5], "at": [0, 11, 0], "tall": 2.5, "hip": 1}]}
 ```
 
-Metres, on axes of its own: right, up, and towards whoever looks at its front, which faces south until `turn` (clockwise). `instead` takes away what the map has standing there. The parts are block, prism, round, dome, column, roof, wall and bar; `python -c "import photocopy.things as t; print(t.__doc__)"` has every word of them. Take the outline and size from the map, count floors, arches and windows in photos, and get the outline seen against the sky right first: that is what one knows a building by. There are no letters or flags.
+Metres, on axes of its own: right, up, and towards whoever looks at its front, which faces south until `turn` (clockwise). `instead` takes away what the map has standing there. The parts are block, prism, round, dome, column, roof, wall (whose holes can be glazed and have a moulded ring), clock, jet (of water) and bar; `python -c "import photocopy.things as t; print(t.__doc__)"` has every word of them. Take the outline and size from the map, count floors, arches and windows in photos, and get the outline seen against the sky right first: that is what one knows a building by. There are no letters or flags.
 
 ## What is turned back
 
