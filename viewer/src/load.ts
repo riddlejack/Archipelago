@@ -79,6 +79,8 @@ export interface TowardSun { az: number; km: number[]; low: number[]; mid: numbe
 export type StripUse = 'cars' | 'turn' | 'bus' | 'cycle' | 'park' | 'angled' | 'square' | 'half' | 'edge' | 'foot' | 'rail' | 'tram' | 'verge';
 export interface WorldDoc {
   id: string; title: string | null; place: Record<string, string>;
+  /** where a river has cut its bank (photocopy/scar.py): x, z and the bare earth's height at each point of an edge, in centimetres */
+  scars?: number[][] | null;
   anchor: { lat: number; lon: number; elevation: number; precise: boolean };
   time: { utc: string; offset_h: number; /** by its name in the tz database, for other days than the world's own */ zone?: string };
   sun: { alt: number; az: number }; moon: { alt: number; az: number; lit: number };

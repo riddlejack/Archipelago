@@ -126,10 +126,10 @@ const MATS = ['cushion', 'heather', 'dwarf', 'krummholz', 'lavender', 'hummock',
 
 export class Plants {
   readonly group = new THREE.Group();
-  private ground!: PlantGround;
+  ground!: PlantGround;
   private shared!: Shared;
   private sward!: Sward;
-  private brink!: Brink;
+  brink!: Brink;
   private scanned = false;
   /** the share of the low bushes that stand where nothing taller was measured */
   private sparse = 1;

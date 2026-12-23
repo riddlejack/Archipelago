@@ -43,6 +43,7 @@ import { SideBySide } from './side-by-side';
 import { Shutter } from './shutter';
 import { Snow } from './snow';
 import { Hollow } from './hollow';
+import { Scars } from './scar';
 import { Sticks } from './sticks';
 import type { KeptSunShadow } from './kept-shadow';
 import { MOVERS, NEARBY, SunMaps } from './sun-maps';
@@ -79,6 +80,7 @@ export class App {
   rooftops!: Rooftops;
   photo!: PhotoLayer;
   sticks = new Sticks();
+  scars = new Scars();
   finish!: Finish;
   shutter!: Shutter;
   rain!: Rain;
@@ -168,7 +170,11 @@ export class App {
     this.sails = new Sails(doc, this.sky, (x, z) => this.terrain.height(x, z), this.water.broad);
     this.rooftops = await Rooftops.load(this.src, doc, this.sky);
     this.sticks = this.q.get('sticks') === 'off' ? new Sticks() : await Sticks.load(doc.photos, this.src);
-    this.scene.add(this.sticks.group, this.trimmings.group, this.screens.group, this.fountains.group, this.sails.group, this.rooftops.group, this.terrain.group, this.paving.group, this.cliffs.group, this.buildings.group, this.buildings.casters, this.bridges.group, this.trees.group, this.plants.group, this.water.group, this.street.group, this.rocks.group, this.life.group);
+    if (this.q.get('scars') !== 'off' && doc.scars) {
+      this.scars = Scars.load(doc.scars, this.terrain, this.plants.ground, lying);
+      this.plants.brink.taken = (x, z) => this.scars.holds(x, z);
+    }
+    this.scene.add(this.sticks.group, this.scars.group, this.trimmings.group, this.screens.group, this.fountains.group, this.sails.group, this.rooftops.group, this.terrain.group, this.paving.group, this.cliffs.group, this.buildings.group, this.buildings.casters, this.bridges.group, this.trees.group, this.plants.group, this.water.group, this.street.group, this.rocks.group, this.life.group);
     this.sky.shade.over(this.terrain);
     this.sky.groundColour.value.copy(this.terrain.mean);
     await this.sky.like(doc.photos[0] ?? null, this.src, this.sunAt(doc.photos[0]));
@@ -531,6 +537,7 @@ export class App {
     this.plants.update(c, true);
     this.water.update(c, true);
     this.rocks.update(c, true);
+    this.scars.update(c.position, true);
     this.life.update(c, true);
   }
 
@@ -735,6 +742,7 @@ export class App {
     this.plants.update(this.camera);
     this.water.update(this.camera);
     this.rocks.update(this.camera);
+    this.scars.update(this.camera.position, this.posing || this.q.has('still'));
     this.life.held = this.clock; // still while a picture is taken
     this.life.update(this.camera);
     Horizon.now = this.terrain.hiding && !this.water.mirrors ? this.terrain.horizon : null;
