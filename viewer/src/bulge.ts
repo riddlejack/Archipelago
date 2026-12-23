@@ -13,6 +13,21 @@ const HOPS = 12; // corners from an open edge that still feel it
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const fract = (x: number) => x - Math.floor(x);
 
+/** Numbers the corners that tiles share. Each tile rounds its corners in its own way, a fraction of a millimetre apart, so one that lies near the edge
+ *  between two names is looked for under both: else the two sides of a seam part. */
+export function namer(): { of(x: number, y: number, z: number): number; count(): number } {
+  const names = new Map<string, number>(), both = (q: number) => { const r = q * 100, i = Math.round(r), d = r - i; return Math.abs(d) > 0.4 ? [i, i + Math.sign(d)] : [i]; };
+  return {
+    of(x, y, z) {
+      const X = both(x), Y = both(y), Z = both(z);
+      for (const i of X) for (const j of Y) for (const k of Z) { const n = names.get(`${i},${j},${k}`); if (n !== undefined) return n; }
+      names.set(`${X[0]},${Y[0]},${Z[0]}`, names.size);
+      return names.size - 1;
+    },
+    count: () => names.size,
+  };
+}
+
 /** `chaos` in grain.ts. */
 function chaos(i: number, j: number): [number, number, number] {
   let a = fract(i * 0.1031), b = fract(j * 0.103), c = fract(i * 0.0973);
@@ -98,19 +113,16 @@ function stands(b: Broad): (x: number, y: number, z: number, nx: number, ny: num
 export function bulge(tiles: THREE.BufferGeometry[], b: Broad, free: (x: number, y: number, z: number) => number): number {
   const high = stands(b), sorted = Float32Array.from(b.heights).sort(), foot = sorted[Math.floor(sorted.length * 0.1)];
   // corners on the rim of a tile are its neighbours' too: they get a number of their own
-  const names = new Map<string, number>(), all = tiles.map((g) => {
+  const names = namer(), all = tiles.map((g) => {
     const P = g.getAttribute('position').array as Float32Array, I = g.index!.array as Uint32Array, n = P.length / 3, uses = new Uint8Array(n), who = new Int32Array(n).fill(-1);
     for (let i = 0; i < I.length; i += 6) for (const k of [I[i], I[i + 1], I[i + 2], I[i + 5]]) uses[k]++;
     for (let k = 0; k < n; k++) if (uses[k] < 4) {
-      const id = `${Math.round(P[k * 3] * 100)},${Math.round(P[k * 3 + 1] * 100)},${Math.round(P[k * 3 + 2] * 100)}`;
-      let w = names.get(id);
-      if (w === undefined) names.set(id, (w = names.size));
-      who[k] = w;
+      who[k] = names.of(P[k * 3], P[k * 3 + 1], P[k * 3 + 2]);
     }
     return { g, P, I, n, who, far: new Float32Array(n).fill(1e9), out: new Float32Array(n) };
   });
   // an edge that only one square has is where the rock ends: there it stays on the ground it stands on
-  const S = names.size, edges = new Map<number, number>(), shared = new Float32Array(S).fill(1e9);
+  const S = names.count(), edges = new Map<number, number>(), shared = new Float32Array(S).fill(1e9);
   const round = (I: Uint32Array, i: number) => [I[i], I[i + 1], I[i + 2], I[i + 5]];
   for (const { I, who } of all) for (let i = 0; i < I.length; i += 6) {
     const v = round(I, i);
