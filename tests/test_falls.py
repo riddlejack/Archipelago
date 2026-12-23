@@ -47,6 +47,16 @@ def test_a_stream_over_a_step_falls_from_brink_to_foot():
     assert f["tris"].max() < len(v)
 
 
+def test_a_stream_that_dries_up_falls_only_in_its_wet_months():
+    w = Place()
+    w.data["near"]["water"][0].props["is_intermittent"] = True
+    w.frame, w.origin_elevation, w.credits = SimpleNamespace(lat=37.72, lon=-119.64), 1210, {}
+    w.when = SimpleNamespace(month=8)
+    assert falls.find(w, []) == [] and w.receipt[-1][0] == "dry falls"
+    w.when = SimpleNamespace(month=2)
+    assert 0 < falls.find(w, [])[0]["flow"] < 1
+
+
 def test_level_ground_has_no_falls():
     w = Place()
     w.ground = [np.zeros_like(a) for a in w.ground]
@@ -72,3 +82,17 @@ def test_a_brook_beside_a_river_keeps_its_own_height():
     lev, u, v = water._run(wet, h, 1.0)
     assert np.abs(lev - h)[wet].mean() < .6 and lev[60, 72] > 18 and lev[5, 15] < 4
     assert np.isfinite(u[wet]).all() and np.isfinite(v[wet]).all()
+
+
+def test_streams_beside_each_other_fall_in_step():
+    w = Place()
+    g = w.grids[0]
+    x, z = np.broadcast_arrays(*g.centres())
+    w.ground[0] = np.where((x > 0) & (z > 0) & (z < 4), 22, w.ground[0]).astype(np.float32)  # a ledge under half of it
+    f = falls.find(w, [dict(poly=shapely.box(-9, -120, 9, 120), kind="river")])[0]
+    v = f["verts"].reshape(-1, 8)
+    rows = int((v[:, 7] == 1).nonzero()[0][0]) + 1
+    v = v.reshape(-1, rows, 8)
+    assert (np.diff(v[..., 4], axis=1) >= 0).all()
+    late = [np.interp(-12, -q[:, 1], q[:, 4]) for q in v]
+    assert np.abs(np.diff(late)).max() < .12

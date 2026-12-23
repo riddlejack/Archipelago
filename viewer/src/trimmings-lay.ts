@@ -336,6 +336,7 @@ export class Layout {
 
   /** Steps from a door's sill at `top` down to whatever the pavement does there: straight out where there is room, else along the wall. */
   private steps(u: number, top: number, half: number): void {
+    if (this.w.deck) return; // the door opens on a deck
     const { w } = this, f = w.f, door = this.level(u, 0.35);
     if (top - door < 0.11) return;
     const rich = top - door > 0.7, deep = rich ? 1.0 : 0.42, wide = half + (rich ? 0.12 : 0.05), brown = f.skin === 19 || f.skin === 16;

@@ -95,7 +95,7 @@ def dress(w, doc: dict, out) -> int:
         return 0
     lent, bytes_ = library.lend_surfaces(PACK, held + grit, out)
     if any(all_[k]["pack"] == QUARRY for k in held):
-        cut, more = library.lend_surfaces(QUARRY, held, out, coarsest=True)
+        cut, more = library.lend_surfaces(QUARRY, held, out, only=0)
         lent["list"] += cut["list"]
         bytes_ += more
     at, n = {}, 0

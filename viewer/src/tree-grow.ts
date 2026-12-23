@@ -7,7 +7,7 @@ import { mulberry } from './noise';
 type R = () => number;
 type V3 = [number, number, number];
 
-export const CARDS = 2800, RINGS = 14, SIDES = 9, LIMBS = 110, LRINGS = 5;
+export const CARDS = 2800, RINGS = 20, SIDES = 9, LIMBS = 600, LRINGS = 6;
 export const CARD_TEXELS = 3, RING_TEXELS = 2;
 export const TRUNK_AT = CARDS * CARD_TEXELS, LIMB_AT = TRUNK_AT + RINGS * RING_TEXELS;
 export const TEXELS = LIMB_AT + LIMBS * LRINGS * RING_TEXELS;
@@ -102,6 +102,8 @@ const pack3 = (a: number, b: number, c: number) => Math.round(Math.min(1, Math.m
 const packDir = (n: V3) => pack3(n[0] * 0.5 + 0.5, n[1] * 0.5 + 0.5, n[2] * 0.5 + 0.5);
 
 interface Card { c: V3; u: V3; v: V3; tone: number; sway: number; cell: number; slice: number; n?: V3; out?: V3 }
+/** how far along a limb each of its rings is */
+const ALONG = Array.from({ length: LRINGS }, (_, k) => k / (LRINGS - 1));
 interface Limb { p: V3[]; r: number[]; load: number }
 
 // ---------------------------------------------------------------------------------------------------- the grower
@@ -216,8 +218,8 @@ export function grow(kind: Species, seed: number, out: Float32Array, at: number)
       if (r() < 0.10 * sp.uneven * 2) L *= 0.45;
       const o = heart(y), dx = Math.cos(a), dz = Math.sin(a), sag = (0.16 + 0.30 * (1 - t)) * (0.75 + r() * 0.5) * (t > 0.86 ? -1.6 : 1), up = 0.20 + r() * 0.14;
       const pt = (s: number): V3 => [o[0] + dx * L * s, y - L * (sag * s * 1.25 - up * s * s * s), o[2] + dz * L * s];
-      const p = [0, 0.25, 0.5, 0.75, 1].map((s) => pt(s * 0.92));
-      big.push({ L, l: { p, r: [1, 0.8, 0.6, 0.4, 0.2].map((q) => q * (0.010 * L + 0.006)), load: L } });
+      const p = ALONG.map((s) => pt(s * 0.92));
+      big.push({ L, l: { p, r: ALONG.map((s) => (1 - 0.8 * s) * (0.010 * L + 0.006)), load: L } });
       const n = Math.max(3, Math.round(4 + 10 * (L / RR))), shade = r();
       for (let k = 0; k < n; k++) {
         const s = 1 - 0.93 * ((k + r() * 0.8) / n) ** 0.9, side = k % 2 ? 1 : -1, q = pt(s), e = pt(Math.min(1.05, s + 0.12)), ax = norm(sub(e, q));
@@ -286,7 +288,7 @@ export function grow(kind: Species, seed: number, out: Float32Array, at: number)
   function limbsStub(a: number, y: number): void {
     if (limbs.length >= LIMBS) return;
     const o = heart(y), q = sp.trunk * 0.7, dx = Math.cos(a), dz = Math.sin(a);
-    limbs.push({ p: [0, 0.25, 0.5, 0.75, 1].map((s) => [o[0] + dx * (q + 0.30 * s), y + 0.34 * s, o[2] + dz * (q + 0.30 * s)] as V3), r: [0.05, 0.045, 0.04, 0.03, 0.012], load: 1 });
+    limbs.push({ p: ALONG.map((s) => [o[0] + dx * (q + 0.30 * s), y + 0.34 * s, o[2] + dz * (q + 0.30 * s)] as V3), r: ALONG.map((s) => 0.05 - 0.038 * s ** 2), load: 1 });
   }
 
   /** How open each spray is to the sky, found by looking out through the crown it is in; then everything into the texture. */
@@ -334,7 +336,7 @@ export function grow(kind: Species, seed: number, out: Float32Array, at: number)
     }); };
     tube(trunk, trunkR, TRUNK_AT, 0.25);
     // thickest first, so that the first few are the ones that show from far off
-    limbs.sort((a, b) => b.r[0] * len(sub(b.p[4], b.p[0])) - a.r[0] * len(sub(a.p[4], a.p[0])));
+    limbs.sort((a, b) => b.r[0] * len(sub(b.p[LRINGS - 1], b.p[0])) - a.r[0] * len(sub(a.p[LRINGS - 1], a.p[0])));
     limbs.slice(0, LIMBS).forEach((l, i) => tube(l.p, l.r, LIMB_AT + i * LRINGS * RING_TEXELS, 0.4));
   }
 }
@@ -382,7 +384,7 @@ const TURNS: Record<number, Rgb[]> = {
 for (const [id, t] of Object.entries(TURNS)) SPECIES[+id].turns = t;
 export const turning = (sp: Species, k: number): Rgb | null => sp.turns?.[Math.floor(k * sp.turns.length) % sp.turns.length] ?? null;
 /** The same kind with its leaves down: a haze of twigs, grey-brown, that lets most of the sky through. */
-export const bared = (sp: Species): Species => ({ ...sp, cell: CELL.bare, leaf: sp.id === 12 ? [0.185, 0.130, 0.080] : [0.165, 0.145, 0.125], through: 0.04, gloss: 0.12, size: sp.size * 1.25, wide: sp.wide * 1.2, cards: Math.round(sp.cards * 0.23) });
+export const bared = (sp: Species): Species => ({ ...sp, cell: CELL.bare, leaf: sp.id === 12 ? [0.185, 0.130, 0.080] : [0.165, 0.145, 0.125], through: 0.04, gloss: 0.12, size: sp.size * 1.25, wide: sp.wide * 1.2, cards: Math.round(sp.cards * (sp.id < 64 ? 0.23 : 0.60)) });
 /**
  * A kind that flowers before anything else about it, on the days it does: cherries and pears as the leaves come, jacarandas in
  * the spring of their own half of the world (March near the tropic, May and June further north). Null on any other day.

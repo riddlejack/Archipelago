@@ -6,15 +6,18 @@ import {
 } from './nodes';
 import type { Source, WorldDoc } from './load';
 import { mulberry } from './noise';
-import { FOREST, GRAVEL, GRASS, MOWN, OPEN, PlantGround, SAND } from './plant-ground';
+import { BED, FOREST, GRAVEL, GRASS, MOWN, OPEN, PlantGround, SAND } from './plant-ground';
 import { Herbarium, CORE, PIECES, SHELL, SHELL_IN } from './plant-body';
 import type { BrushDoc } from './plant-bush';
 import { growPlants, type Bloom } from './plant-grow';
 import { SHEET_ROWS, shelve, sprays } from './plant-sheet';
 import { LeafLight, shaded, through } from './leaf-light';
 import { Sward, shared, thin, type Shared } from './plant-sward';
+import { Brink } from './plant-brink';
+import { TuftSheet } from './plant-tuft';
+import { usualRock } from './rocks';
 import type { Sky } from './sky';
-import { NEARBY } from './sun-maps';
+import { FOR_KEPT, NEARBY } from './sun-maps';
 import type { Layers, Terrain } from './terrain';
 import type { Water } from './water';
 
@@ -41,6 +44,11 @@ interface Kind {
   seen: boolean; dry: boolean; mat: boolean; seed: number; drawn: number;
 }
 
+/** Metres: plants taller than this throw shadows from further off than `PAST` too, where the sun's far maps begin (or a little before). */
+const TALL = 1, PAST = 50;
+/** how much further to each side they are chosen than one sees, as a tangent */
+const AROUND = 0.25;
+
 /** One draw: many plants, each as many instances as it has pieces to show. */
 class Bunch {
   readonly mesh: THREE.Mesh;
@@ -48,7 +56,8 @@ class Bunch {
   private readonly facts: THREE.InstancedBufferAttribute[];
   n = 0;
 
-  constructor(readonly pieces: number, readonly cap: number, mat: THREE.Material, shades: boolean) {
+  /** `shades`: it throws shadows; `only`: and that is all it does, into the sun's far maps */
+  constructor(readonly pieces: number, readonly cap: number, mat: THREE.Material, shades: boolean, only = false) {
     const p = new Float32Array(pieces * 12), idx: number[] = [];
     for (let i = 0; i < pieces; i++) { for (let k = 0; k < 4; k++) p[(i * 4 + k) * 3] = i * 4 + k; idx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3); }
     this.geo.setAttribute('position', new THREE.BufferAttribute(p, 3));
@@ -65,7 +74,7 @@ class Bunch {
     this.mesh.visible = false;
     this.mesh.receiveShadow = true;
     this.mesh.castShadow = shades;
-    if (shades) this.mesh.layers.set(NEARBY); // the sun's far maps need not know of it
+    if (shades) this.mesh.layers.set(only ? FOR_KEPT : NEARBY); // the sun's far maps need not know of all that is close
   }
 
   get triangles(): number { return this.n * this.pieces * 2; }
@@ -96,6 +105,9 @@ function drifts(x: number, z: number, s: number): number {
   return (lattice(i, j, s) * (1 - u) + lattice(i + 1, j, s) * u) * (1 - v) + (lattice(i, j + 1, s) * (1 - u) + lattice(i + 1, j + 1, s) * u) * v;
 }
 
+/** Flowers have their fields, thirty paces wide, and are missing from most of the ground between. */
+const fields = (x: number, z: number, s: number): number => { const t = Math.min(1, Math.max(0, (drifts(x / 43, z / 43, s + 5) - 0.45) / 0.2)); return 0.08 + 1.1 * t * t; };
+
 /** scrub of dry ground, that gives way where the picture from above is green */
 const DRY = ['sage', 'rabbitbrush', 'saltbush', 'creosote', 'cholla', 'pricklypear', 'ocotillo', 'barrel', 'saguaro'];
 /** what a laser from the air sees too little of to say where it stands or how tall: loose fronds and blades, single columns and canes. These stand as thick as the catalogue says, at their full height. */
@@ -108,13 +120,22 @@ export class Plants {
   private ground!: PlantGround;
   private shared!: Shared;
   private sward!: Sward;
+  private brink!: Brink;
   private scanned = false;
+  /** the share of the low bushes that stand where nothing taller was measured */
+  private sparse = 1;
+  private dry = false;
   private stands: NonNullable<WorldDoc['stands']> = [];
   private readonly kinds: Kind[] = [];
   private readonly herbs = new Herbarium();
   private corners!: THREE.DataTexture;
   private close!: Bunch;
   private far!: Bunch;
+  /** What is tall enough to throw a shadow that shows from beyond the sun's near maps (sun-maps.ts): without it willows across a river stood pale, and on nothing. */
+  private tall!: Bunch;
+  /** counts up when all the ground in view has been sown that a turn or a jump had brought up: kept shadows are out of date */
+  settled = 0;
+  private behind = false;
   private readonly plots = new Map<number, Float32Array[]>();
   private readonly last = new THREE.Vector3(1e9, 0, 0);
   private readonly lastTurn = new THREE.Quaternion(9, 0, 0, 0);
@@ -134,17 +155,21 @@ export class Plants {
     const cells = new Map(held.map((f, i) => [f, shelve(twigs[i])])); // before anything grows, for the sheet is drawn from what was grown
     p.ground = new PlantGround(terrain, doc, colour, low ? new Uint8Array(low) : null, feed ? new Uint8Array(feed) : null, water.near0);
     p.scanned = d.scanned;
+    p.sparse = d.sparse ?? 1;
+    p.dry = (d.straw ?? 0) > 0.6;
     p.stands = doc.stands ?? [];
-    p.shared = shared(p.ground, sky, d);
-    p.sward = new Sward(d, p.shared, layers);
-    p.group.add(p.sward.group);
+    p.shared = shared(p.ground, sky, d, usualRock(doc));
+    const tufts = await TuftSheet.load(src, d.tufts ?? []);
+    p.sward = new Sward(tufts, p.shared, layers, d.fallen ? { doc: d.fallen, bytes: new Uint8Array(await src.bin(d.fallen.file)) } : null);
+    p.brink = new Brink(p.shared, tufts);
+    p.group.add(p.sward.group, p.brink.group);
     d.bushes.forEach((b, i) => p.kind(b.form, 31 + i * 17, b.leaf, b.bloom, { per: b.per, h: b.h, wide: b.wide, wet: b.wet, fed: b.fed, slope: b.slope, reach: b.form === 'twigs' || b.form === 'stems' || b.form === 'broad' ? 90 : b.form === 'great' ? 160 : b.h[1] > 3 ? 520 : b.h[1] > 0.6 ? 360 : 220, clear: b.form === 'twigs' || b.form === 'stems' ? 0.6 : undefined }, undefined, b.brush && { doc: b.brush, cells: cells.get(b.brush.file)! }));
     d.flowers.forEach((f, i) => p.kind(f.form, 91 + i * 13, f.colour, null, { per: f.per, h: f.h, drift: 1, reach: f.form === 'thistle' ? 50 : Math.min(70, Math.max(32, f.h[1] * 75)), clear: 0.9 }, f as Bloom));
     if (d.edge) {
       const all = (v: number) => Object.fromEntries([GRASS, 0, 2, 6, 10].map((c) => [c, v]));
       // stones keep both to a few: they root where silt has settled
-      if (d.edge.sedge) p.kind('sedge', 5, d.edge.leaf, null, { per: { ...all(d.edge.sedge), [GRAVEL]: d.edge.sedge * 0.10 }, h: [0.35, 0.75], wet: [0.3, 5], drift: 0.6, reach: 60, flow: [0, 0.7] });
-      if (d.edge.reed) p.kind('reed', 6, d.edge.leaf, null, { per: { ...all(d.edge.reed), 11: d.edge.reed, [GRAVEL]: d.edge.reed * 0.25 }, h: d.edge.h, wet: [-1.6, 1.2], drift: 0.8, reach: 100, flow: [0, 0.25] });
+      if (d.edge.sedge) p.kind('sedge', 5, d.edge.leaf, null, { per: { ...all(d.edge.sedge), [GRAVEL]: d.edge.sedge * 0.02 }, h: [0.35, 0.75], wet: [0.3, 5], drift: 0.6, reach: 60, flow: [0, 0.7] });
+      if (d.edge.reed) p.kind('reed', 6, d.edge.leaf, null, { per: { ...all(d.edge.reed), 11: d.edge.reed }, h: d.edge.h, wet: [-1.6, 1.2], drift: 0.8, reach: 100, flow: [0, 0.25] });
       p.kind('driftwood', 11, [1, 1, 1], null, { per: { [GRAVEL]: 0.006 }, h: [0.7, 3.4], wet: [1.2, 30], reach: 160, slope: 24, flow: [0.3, 9] });
     }
     const leaf = d.bushes.find((b) => b.form !== 'sage')?.leaf ?? [0.04, 0.07, 0.02];
@@ -154,7 +179,8 @@ export class Plants {
     const leafy = p.material(sky);
     p.close = new Bunch(PIECES, 12000, leafy, true);
     p.far = new Bunch(FEW, 30000, leafy, false);
-    p.group.add(p.close.mesh, p.far.mesh);
+    p.tall = new Bunch(PIECES, 8000, leafy, true, true);
+    p.group.add(p.close.mesh, p.far.mesh, p.tall.mesh);
     return p;
   }
 
@@ -169,7 +195,6 @@ export class Plants {
     this.reach = Math.max(this.reach, o.reach);
   }
 
-  /** Sow one square of ground: a list for each kind, the same whenever it is asked for. */
   /** How tall something may stand here: below the knee for ten metres in front of a viewpoint, or below the line of sight where the ground falls away. */
   private most(x: number, y: number, z: number, half: number): number {
     let most = 1e9;
@@ -183,6 +208,15 @@ export class Plants {
     return most;
   }
 
+  /** Brush of green country keeps to ground of its own, some fifty paces wide: here the heather, there the bracken, and little of one in the other. As much of each in all. */
+  private holds(k: number, x: number, z: number, c: number): number {
+    const own = (K: Kind) => (0.12 + drifts(x / 47, z / 47, K.seed + 9) + 0.3 * drifts(x / 11, z / 11, K.seed + 10)) ** 6;
+    let all = 0, n = 0;
+    for (const K of this.kinds) if (K.bush && !K.dry && !K.wet && !K.fed && K.per[c] > 0.12 * K.most) { all += own(K); n++; }
+    return n < 2 ? 1 : Math.min(2.6, (own(this.kinds[k]) / all) * n);
+  }
+
+  /** Sow one square of ground: a list for each kind, the same whenever it is asked for. */
   private sow(i: number, j: number): Float32Array[] {
     const g = this.ground, x0 = g.x0 + i * PLOT, z0 = g.z0 + j * PLOT, out: number[][] = this.kinds.map(() => []);
     /** broad: how wide it is known to stand, metres; 0 if nobody knows */
@@ -202,27 +236,32 @@ export class Plants {
       }
       out[k].push(x, g.height(x, z) + (K.form === 'litter' ? 0.035 : -0.02 * h), z, h, spin, by, 0.86 + r() * 0.28, w, g.height(x + 0.5, z) - g.height(x - 0.5, z), g.height(x, z + 0.5) - g.height(x, z - 0.5));
     };
+    const stony = (x: number, z: number) => [[4, 0], [-4, 0], [0, 4], [0, -4], [0, 0]].some(([a, b]) => g.classAt(x + a, z + b) === GRAVEL);
     this.kinds.forEach((K, k) => {
       const r = mulberry((i * 73856093) ^ (j * 19349663) ^ (K.seed * 83492791));
-      const short = this.scanned && K.seen; // the laser would have met a tall one, so what it has not met is knee high
-      if (short && K.wet) return;
+      const known = this.scanned && K.seen; // the laser would have met a tall one, so what it has not met is knee high
+      if (known && K.wet) return;
       const n = K.most * PLOT * PLOT * (K.drift ? 2.4 : 1.6), m = Math.floor(n) + (r() < n % 1 ? 1 : 0);
       for (let q = 0; q < m; q++) {
         const x = x0 + r() * PLOT, z = z0 + r() * PLOT, a = r(), s = r(), c = g.classAt(x, z);
+        const short = known && (this.sparse === 1 || c !== FOREST); // (from space nobody sees under a wood)
+        if (short && this.sparse < 1 && ((a * 977) % 1) > this.sparse) continue;
         if (c < 0 || !K.per[c] || g.built(x, z) || (c === SAND && g.beach(x, z)) || (K.bush && g.mark(x, z) === OPEN) || (short && g.mark(x, z) > 0)) continue;
         const w = g.nearWater(x, z);
+        if (K.form === 'reed' && stony(x, z)) continue; // they need mud
         if (K.wet ? w < K.wet[0] || w > K.wet[1] || (K.flow[1] < 99 && (g.runs(x, z) > K.flow[1] || g.runs(x, z) < K.flow[0])) : w < 0.6) continue;
         const d = drifts(x / (K.drift ? 8 : 13), z / (K.drift ? 8 : 13), K.seed), t = Math.min(1, Math.max(0, (d - 0.5) / 0.22));
-        const like = K.drift ? (1 - K.drift) * 0.4 + t * t * (3 - 2 * t) * K.drift : K.form === 'litter' ? 0.5 + d : K.dry ? 0.55 + 1.05 * t : 0.10 + 1.5 * t; // (brush of dry country keeps its distance from its like, and is everywhere)
+        const like = K.drift ? (1 - K.drift) * 0.4 + t * t * (3 - 2 * t) * K.drift * fields(x, z, K.seed) : K.form === 'litter' ? 0.5 + d : K.dry ? 0.55 + 1.05 * t : 0.10 + 1.5 * t; // (brush of dry country keeps its distance from its like, and is everywhere)
         // young willow comes in as the bar settles; brush stands thickest where the picture from above is darkest
         const more = K.fed ? Math.min(1, Math.max(0, (g.feed(x, z) - K.fed[0]) / (K.fed[1] - K.fed[0]))) * (K.per[c] === K.most ? 1 : 0.6) : K.seen || MATS.includes(K.form) ? g.shade(x, z) : K.form === 'twigs' || K.form === 'stems' ? 0.35 + 1.5 * Math.exp(-w / 12) : 1; // by a shore the wind keeps the snow thin
-        if (a * K.most > K.per[c] * like * more * (K.dry ? 1 - 0.95 * g.green(x, z) : 1)) continue;
+        const held = K.bush && !K.dry && !K.wet && !K.fed ? this.holds(k, x, z, c) : 1;
+        if (a * K.most > K.per[c] * like * more * held * (K.dry ? 1 - 0.95 * g.green(x, z) : 1)) continue;
         put(k, x, z, short ? (K.dry ? 0.28 + 0.42 * s : 0.2 + 0.24 * s) : // (a laser goes through a sagebrush more often than not)
           K.h[0] + (K.h[1] - K.h[0]) * Math.min(1, s * s * 0.65 + Math.max(0, d - 0.2) * 0.5), r);
       }
     });
     // something in flower a few steps before whoever stands to look, a little off the middle, where such a thing would grow
-    const blooms = this.kinds.flatMap((K, k) => (K.drift === 1 && K.form !== 'cushion' ? [k] : [])).sort((a, b) => this.kinds[b].h[1] - this.kinds[a].h[1]);
+    const blooms = this.dry ? [] : this.kinds.flatMap((K, k) => (K.drift === 1 && K.form !== 'cushion' ? [k] : [])).sort((a, b) => this.kinds[b].h[1] - this.kinds[a].h[1]);
     this.stands.forEach(([sx, sz, , yaw], n) => {
       const r = mulberry(977 + n * 131);
       for (let q = 0; q < 7 && blooms.length; q++) {
@@ -252,9 +291,9 @@ export class Plants {
           let s = 0;
           for (let k = 0; k < this.kinds.length; k++) {
             const K = this.kinds[k];
-            if (!K.seen || (K.wet && (water < K.wet[0] || water > K.wet[1] * (2.5 + 5 * green)))) continue;
+            if (!K.seen || (c === BED && !K.per[c]) || (K.wet && (water < K.wet[0] || water > K.wet[1] * (2.5 + 5 * green)))) continue;
             // the species whose height this is, on the ground it likes
-            const w = (K.per[c] + 0.004) * (K.wet ? 3 : 1) * (K.dry ? 1 - 0.97 * green : 1) * Math.exp(-9 * Math.max(0, v / 100 - K.h[1]) ** 2);
+            const w = (K.per[c] + 0.004) * (K.wet ? 3 : 1) * (K.dry ? 1 - 0.97 * green : K.wet || K.fed ? 1 : 0.15 + this.holds(k, x, z, c)) * Math.exp(-9 * Math.max(0, v / 100 - K.h[1]) ** 2);
             if (pass === 0) sum += w; else if (pick < 0 && (s += w) >= roll * sum) pick = k;
           }
         }
@@ -264,13 +303,16 @@ export class Plants {
     return out.map((v) => Float32Array.from(v));
   }
 
-  /** Every bush that hides a sheep within r metres of a spot: x, z, how high its top stands in the world, half its width. */
-  thickets(x: number, z: number, r: number): [number, number, number, number][] {
-    const g = this.ground, out: [number, number, number, number][] = [], at = (v: number, o: number) => Math.floor((v - o) / PLOT), side = Math.floor((g.half * 2) / PLOT);
+  /** what is too low to be made out in water (mirror.ts) */
+  get grass(): THREE.Object3D[] { return this.sward ? [this.sward.group] : []; }
+
+  /** Every bush that could hide an animal, however small, within r metres of a spot: x, z, how high its top stands in the world, half its width, its own height. */
+  thickets(x: number, z: number, r: number): [number, number, number, number, number][] {
+    const g = this.ground, out: [number, number, number, number, number][] = [], at = (v: number, o: number) => Math.floor((v - o) / PLOT), side = Math.floor((g.half * 2) / PLOT);
     for (let j = Math.max(0, at(z - r, g.z0)); j <= Math.min(side - 1, at(z + r, g.z0)); j++) for (let i = Math.max(0, at(x - r, g.x0)); i <= Math.min(side - 1, at(x + r, g.x0)); i++) {
       const key = j * side + i, plot = this.plots.get(key) ?? this.sow(i, j);
       this.plots.set(key, plot);
-      for (const p of plot) for (let k = 0; k < p.length; k += FACTS) if (p[k + 3] > 0.6) out.push([p[k], p[k + 2], p[k + 1] + p[k + 3] * 0.9, p[k + 3] * p[k + 5] * this.herbs.plants[p[k + 7]].radius * 0.85]);
+      for (const p of plot) for (let k = 0; k < p.length; k += FACTS) if (p[k + 3] > 0.12) out.push([p[k], p[k + 2], p[k + 1] + p[k + 3] * 0.9, p[k + 3] * p[k + 5] * this.herbs.plants[p[k + 7]].radius * 0.85, p[k + 3]]);
     }
     return out;
   }
@@ -354,6 +396,7 @@ export class Plants {
     this.view.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
     this.sward.select(e, this.view);
     const zoom = Math.min(1, Math.max(0.12, tan / 0.466)); // a long lens sees far plants large
+    if (!this.brink.select(e, this.view, zoom, force)) this.last.x = 1e9; // the rest next frame
     for (let i = 0; i < (force ? 6 : 1); i++) {
       this.stand(e, force);
       const n = this.close.triangles * 2 + this.far.triangles;
@@ -368,9 +411,9 @@ export class Plants {
   /** Hand the graphics card the plants in view, each at the level its size on screen asks for. */
   private stand(e: THREE.Vector3, force: boolean): void {
     const g = this.ground, side = Math.floor((g.half * 2) / PLOT), ci = Math.floor((e.x - g.x0) / PLOT), cj = Math.floor((e.z - g.z0) / PLOT), R = Math.ceil(this.reach / PLOT);
-    this.close.n = this.far.n = 0;
+    this.close.n = this.far.n = this.tall.n = 0;
     for (const K of this.kinds) K.drawn = 0;
-    let sown = 0;
+    let sown = 0, late = false;
     for (let ring = 0; ring <= R; ring++) for (let j = -ring; j <= ring; j++) for (let i = -ring; i <= ring; i += Math.abs(j) === ring || ring === 0 ? 1 : ring * 2) {
       const a = ci + i, b = cj + j;
       if (a < 0 || b < 0 || a >= side || b >= side) continue;
@@ -379,17 +422,19 @@ export class Plants {
       this.ball.center.set(x, g.height(x, z) + 0.5, z);
       this.ball.radius = PLOT * 0.95;
       // what is just out of sight still throws its shadow in
-      if (d > 6 && !this.view.intersectsSphere(this.ball)) continue;
+      const seen = d <= 6 || this.view.intersectsSphere(this.ball);
+      // and the far maps are kept until the eye has turned by ten degrees
+      if (!seen) { this.ball.radius += d * AROUND; if (!this.view.intersectsSphere(this.ball)) continue; }
       const key = b * side + a;
       let plot = this.plots.get(key);
       if (!plot) {
-        if (sown >= 12 && !force && this.plots.size > 60) { this.last.x = 1e9; continue; } // the rest next frame
+        if (sown >= 12 && !force && this.plots.size > 60) { this.last.x = 1e9; late = true; continue; } // the rest next frame
         sown++;
         this.plots.set(key, (plot = this.sow(a, b)));
       }
       for (let k = 0; k < this.kinds.length; k++) {
         const K = this.kinds[k], p = plot[k];
-        if (d > K.reach) continue;
+        if (d > K.reach || (!seen && (K.h[1] * 1.8 < TALL || d + PLOT * 1.5 < PAST))) continue;
         for (let q = 0; q < p.length; q += FACTS) {
           const L = Math.hypot(p[q] - e.x, p[q + 1] - e.y, p[q + 2] - e.z), h = p[q + 3], far = (L / (this.herbs.plants[p[q + 7]].stiff ? Math.min(h, SHORT) : h)) * (1 + (this.strain.value - 1) * Math.min(1, Math.max(0, (L - NEAR) / (NEAR * 4)))), out = K.reach * Math.min(1, 0.45 + h * 0.6);
           if (L > out) continue;
@@ -401,12 +446,15 @@ export class Plants {
           let a = 0, b = R.length;
           while (a < b) { const m = (a + b) >> 1; if (R[m] * 0.985 <= keep) a = m + 1; else b = m; }
           const count = P.solid && dots < small && keep < SHELL_IN * 0.6 ? CORE : Math.max(a, Math.min(FEW, R.length)), now = h * Math.min(1, (out - L) / (out * 0.12)) * (K.bush ? stays * (K.mat ? 1 : Math.min(1.6, share ** -0.3)) : 1);
-          K.drawn += (count > 120 ? this.close : this.far).add(p, q, now, P.first + skip, count - skip, K.mat ? Math.min(3, share ** -0.5) : 1); // a mat runs into the next one, and gets no taller
+          if (h > TALL && L > PAST) this.tall.add(p, q, now, P.first + skip, count - skip);
+          if (seen) K.drawn += (count > 120 ? this.close : this.far).add(p, q, now, P.first + skip, count - skip, K.mat ? Math.min(3, share ** -0.5) : 1); // a mat runs into the next one, and gets no taller
         }
       }
     }
     if (this.plots.size > 4200) this.plots.clear();
-    for (const b of [this.close, this.far]) b.show();
+    if (this.behind && !late) this.settled++;
+    this.behind = late;
+    for (const b of [this.close, this.far, this.tall]) b.show();
   }
 
   /** What is being drawn, for checking the budget. */
@@ -416,7 +464,6 @@ export class Plants {
     const add = (name: string, n: number) => { if (n) { by[name] = Math.round(n); draws++; triangles += n; } };
     if (this.ground) {
       this.sward.tiles.forEach((t, i) => add(`tiles${i}`, t.triangles));
-      add('turf', this.sward.turf.triangles);
       add('close', this.close.triangles);
       add('close, in shadow', this.close.triangles);
       add('far', this.far.triangles);

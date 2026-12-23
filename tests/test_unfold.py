@@ -189,3 +189,39 @@ def test_a_gate_the_network_bends_stands_up_straight():
     assert off(q).max() < .1 < off(bent).max()  # its foot on the ground sets the rest right
     for post in (slice(200, 216), slice(600, 616)):  # and each post as far off at its top as at its foot
         assert np.ptp(q[130:390, post].mean(1)) < 1e-4
+
+
+def test_a_post_is_cut_at_the_photo_s_own_edge():
+    """The network's reading is coarse and has steps; the photo knows where the wood ends."""
+    from photocopy import unfold
+    H, W = 400, 600
+    y, x = np.mgrid[0:H, 0:W].astype(np.float32)
+    true = np.abs(x - 300 - (y - 200) * 0.12) < 14  # a leaning post against a bright sky
+    rng = np.random.default_rng(3)
+    image = np.where(true[..., None], (70, 52, 38), (120, 170, 225)) + rng.normal(0, 6, (H, W, 3))
+    coarse = np.asarray([[true[r * 4 + 2, c * 4 + 2] for c in range(W // 4)] for r in range(H // 4)])
+    coarse[40:43, 74:76] = False  # and a hole in it that the photo does not show
+    cut = unfold.cut_out(np.clip(image, 0, 255).astype(np.uint8), coarse) > 127
+    steps = np.repeat(np.repeat(coarse, 4, 0), 4, 1)
+    assert (cut != true).mean() < 0.35 * (steps != true).mean()
+    assert cut[162:170, 296:303].all()
+
+
+def test_what_the_frame_saws_through_is_known():
+    from photocopy import unfold
+    q = np.zeros((200, 300), np.float32)
+    q[120:, 0:60] = 1 / 9  # a bush cut off by the left edge
+    q[60:140, 150:158] = 1 / 9  # a whole post
+    q[60:90, 240:] = 1 / 90  # a wood far off, that runs out of the frame
+    sawn = unfold.by_the_frame(q, q > 0)
+    assert sawn[150:190, 10:50].all() and not sawn[:, 140:].any()
+
+
+def test_a_gate_with_one_rail_out_of_the_picture_is_still_whole():
+    from photocopy import unfold
+    q = np.zeros((200, 300), np.float32)
+    q[40:160, 60:72] = q[40:160, 220:232] = q[40:52, 60:232] = 1 / 9  # two posts and a beam
+    q[120:128, 220:] = 1 / 9  # a rail that runs on past the right edge
+    q[150:, 130:134] = q[150:156, 110:150] = 1 / 5  # a thistle with its foot below the picture
+    sawn = unfold.by_the_frame(q, q > 0)
+    assert not sawn[:145, :280].any() and sawn[122, 296:].all() and sawn[152, 115:145].all()

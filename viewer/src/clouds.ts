@@ -7,7 +7,7 @@
 // ones of the same sort carry on past its edges. Both hang on the cloud floor, so both go with the wind.
 import * as THREE from 'three/webgpu';
 import {
-  Break, Fn, If, Loop, abs, atan, clamp, cos, dot, exp, float, floor, fract, max, min, mix, normalize, oneMinus, pow, screenCoordinate, screenUV, select, sign,
+  Break, Fn, If, Loop, abs, atan, clamp, cos, dot, exp, float, floor, fract, max, min, mix, normalize, oneMinus, positionWorld, pow, screenCoordinate, select, sign,
   sin, smoothstep, sqrt, texture, texture3D, uniform, vec2, vec3, vec4,
 } from './nodes';
 import { bubbleTexture, heapTexture } from './noise';
@@ -34,6 +34,10 @@ const CROWD = 0.75;
 const QUICK = 256;
 /** What the sum in `level` misses, for none of the sky covered, a tenth, two tenths and so on: found by making the pictures and measuring them. */
 const TRIM = [0.034, 0.024, 0.025, 0.023, 0.023, 0.017, 0.012, -0.014, -0.078, -0.164, -0.25];
+
+/** Where in the picture a pixel of the tile being drawn lies, from the top left. The tile knows it, being laid where it is drawn. Asking the screen (screenUV)
+ *  goes by a size that is told apart from the drawing, and that has come late: the whole sky was then squeezed into a corner of its picture. */
+export const laid = (): N => vec2(positionWorld.x, oneMinus(positionWorld.y));
 
 /** Where in the picture a direction is: the zenith in the middle, the horizon round the edge of the square. */
 export function place(d: N): N {
@@ -168,9 +172,10 @@ export class Clouds {
     return vec3(q.xy.div(max(q.w, 1e-3)), select(q.w.greaterThan(1e-3), 1, 0));
   }
 
-  /** The picture's own coordinates for a place in or past the photo: past its edges it goes on mirrored, stretched and askew, so that nobody sees the mirror. */
+  /** The picture's own coordinates for a place in or past the photo. A little past its edges what stands at the edge is drawn out, until made-up cloud
+   *  has taken over; at dusk, when none can, the picture goes on mirrored, stretched and askew, so that nobody sees the mirror. */
   private past(at: N): N {
-    const e = max(abs(at).sub(1), 0).toVar(), q = at.sub(sign(at).mul(e.mul(mix(float(1.6), float(1.12), this.wide)))).add(vec2(e.y.mul(0.5), e.x.mul(0.35)).mul(this.wide.oneMinus())).toVar();
+    const e = max(abs(at).sub(1), 0).toVar(), q = at.sub(sign(at).mul(e.mul(mix(float(1.1), float(1.12), this.wide)))).toVar();
     const back = oneMinus(abs(oneMinus(abs(q)))).mul(sign(q));
     return vec2(back.x.mul(0.5).add(0.5), float(0.5).sub(back.y.mul(0.5)));
   }
@@ -178,9 +183,9 @@ export class Clouds {
   /** What the photo saw there: how much cloud, how bright, how sure. */
   private saw(p: N, h: N): N {
     const at = this.onto(p, h).toVar();
-    // past its edges the picture goes on mirrored while it fades, so there is no seam where the photo ends; and soon, or a cloud and its mirror meet like the two sides of a roof
+    // past its edges the picture goes on mirrored while it fades, so there is no seam where the photo ends
     const rim = max(abs(at.x), abs(at.y)), s = this.photo.sample(this.past(at.xy)).level(0).toVar();
-    return vec3(s.r, s.b, s.g.mul(smoothstep(mix(float(1.2), float(1.7), this.wide), 1, rim)).mul(at.z).mul(this.has));
+    return vec3(s.r, s.b, s.g.mul(smoothstep(mix(float(1.18), float(1.7), this.wide), 1, rim)).mul(at.z).mul(this.has));
   }
 
   /** The heap a place belongs to, before anything has bitten into it: its shape from the ground plan and the height alone. */
@@ -236,7 +241,7 @@ export class Clouds {
 
   private march(): N {
     return Fn(() => {
-      const d = toward(screenUV).toVar();
+      const d = toward(laid()).toVar();
       const sum = vec3(0).toVar(), left = float(1).toVar();
       const top = this.floor.add(this.tall.mul(2.1));
       const t = reach(d.y, this.floor).toVar(), end = reach(d.y, top).toVar();

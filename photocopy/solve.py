@@ -880,7 +880,7 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
             log(f"  within {reach:g} px: median {np.median(r):.1f} px over {info['n']} points, moved {math.hypot(cam.x - at[0], cam.z - at[1]):.1f} m")
     if likely is not None and drawn is seen and not fit.settled and horizon(seen, cam, world) > 0.4:
         from . import match
-        moved = match.ashore(world, cam, likely, at, accuracy, log)
+        moved = match.ashore(world, cam, match.wet(image, likely), at, accuracy, log, old)
         if moved is None and not any(math.hypot(q["world"][0] - cam.x, q["world"][2] - cam.z) < 400 for q in P):
             moved = match.on_road(world, cam, likely, at, accuracy, log)
         if moved is not None:

@@ -1,7 +1,7 @@
 # The library
 
 Finished trees for any place on Earth, made once in Blender so that nobody who builds a world has to wait for Blender, or have it.
-They are ours and in the public domain (CC0): use them here, in a game, in a film, without asking.
+They are in the public domain (CC0), and so are the scans of bark they wear: use them here, in a game, in a film, without asking.
 
 ```
 photocopy library 48.8584,2.2945          what grows in Paris, and what each species is planted as
@@ -21,37 +21,59 @@ gives every species a share of the trees that visitors see. Each world's receipt
 
 ## Making one
 
-A species is one entry in [`make/species.py`](make/species.py): its height, its outline, how it branches, its leaf, its colours. Then
+Start from photos, not from memory: the whole tree, a branch at arm's length, the bark. A species is then one entry in
+[`make/species.py`](make/species.py): its height, its outline, how it branches, its leaf, its colours, its bark. Then
 
 ```
 pip install bpy pillow scipy matplotlib       # Blender 5, as a Python package
-python library/make/pack.py fagus-sylvatica   # about ten seconds
+python library/make/pack.py fagus-sylvatica   # about a minute; without a name, all of them
+SHAPE=1 python library/make/pack.py fagus-sylvatica   # only how it stands, the pictures of its twigs stay: some seconds
+photocopy library --find beech --glb out
+python library/make/portrait.py out/fagus-sylvatica.glb beech.jpg whole crown twig trunk below
 python -m pytest tests/test_library.py
 ```
 
-and look at it: `cd viewer && npx vite`, then a world of yours with `&treerow=64` in its address for its first library tree, `&treerow=0,64` for that
-beside the shape it takes the place of.
+and hold the portrait beside the photos, near and far. `portrait.py` opens the finished file, so what you see is what everybody gets. In a
+world: `cd viewer && npx vite`, then a world of yours with `&treerow=64` in its address for its first library tree.
 
 | file | what it does |
 | --- | --- |
-| `make/leaves.py` | leaves, needles, petals, and twigs set with them, as plain meshes |
-| `make/bake.py` | Blender takes three pictures of a twig: its colour, the way each point faces, and what each point is |
-| `make/crowns.py` | whole trees: a trunk, limbs that reach for light in the outline the species has, and a place for every twig |
-| `make/pack.py` | three specimens (from a field, from the edge of a wood, from inside one), two twigs and a leaf, squeezed into about 350 KB |
-| `make/portrait.py` | a whole tree with every leaf, lit by the sun, for looking at |
+| `make/leaves.py` | leaves, needles, petals, and twigs set with them, as plain meshes. Leaves sit round a twig as they do in nature, a golden angle from one to the next, turn to the light and hang by their own weight, no two alike |
+| `make/bake.py` | Blender takes pictures of a twig from thirteen sides, and of single leaves: colour, the way each point faces, and what each point is |
+| `make/crowns.py` | whole trees. Shoots grow towards free air inside the outline the species has, and join into boughs and limbs; each is as thick as what it carries asks, sags by its own weight, and twigs stand on its last ends |
+| `make/bark.py` | barks: scans made ready, and three that are drawn |
+| `make/pack.py` | three specimens (from a field, from the edge of a wood, from inside one), two twigs and their leaves, squeezed into about a megabyte |
+| `make/portrait.py` | a finished `.glb` lit by the sun and the sky, for looking at |
+
+What photos taught, and what is easy to get wrong:
+
+* A tree is few forks and long limbs, thick at the trunk and thin at the twig. Many even branches look like a bottle brush.
+* Leaves are never all one way. Most lie to the light, all hang a little, and each has its own size, angle and green.
+* A crown has holes. Leaves gather in clumps at the ends of boughs, with sky and dark wood between them.
+* No crown is one smooth dome. It has several heads (`uneven`, `heads`), and a wood of them has a ragged top.
+* The back of a leaf is paler than its face, on some kinds nearly white (`back`): that is what flickers in a white poplar or an olive.
+* A lobed leaf has a rib to every lobe and folds along each (`HANDS` in `leaves.py`: maple, plane, fig). One rib makes every leaf an oak's.
+* Bark changes up the trunk: a pine is grey at the foot and orange above, a cottonwood furrowed below and smooth and pale above (`upper`).
 
 ## What a pack is
 
-`index.json` names them all: size, colours, and `for`, the kin each may stand in for, as patterns of Latin names. Beside it, three files each:
+`index.json` names them all: size, colours, bark, and `for`, the kin each may stand in for, as patterns of Latin names. Beside it, three files each:
 
-* `<id>.webp`: two twigs and one leaf, side by side. The upper half is colour, as a share of the usual colour of that part (half grey is
-  as usual), because the world has its own say in how green its trees are. The lower half is the outline.
+* `<id>.webp`: a sheet for each of two twigs (with flowers and without, or two kinds), sixteen cells each: the twig from thirteen sides, then
+  three single leaves, or two and a truss of flowers. The upper half is colour, as a share of the usual colour of that part (half grey is as usual),
+  because the world has its own say in how green its trees are. The lower half is the outline. A palm has a living and a dead frond instead.
 * `<id>.n.webp`, half as large: red and green, the way each point faces; blue, what it is (90 twig, 178 leaf, 255 flower).
-* `<id>.bin.gz`: the specimens and the leaves of each twig as whole numbers. `read` in `photocopy/library.py` and `unpack` in
+* `<id>.bin.gz`: the specimens, and the leaves and wood of each twig, as whole numbers. `read` in `photocopy/library.py` and `unpack` in
   `viewer/src/tree-bank.ts` say what follows what.
 
-The viewer draws a twig as one flat card while it is a few metres off. Closer than that every leaf on it is its own small card, standing
-where it stood when the picture was taken, so nothing moves when one gives way to the other.
+`bark/<id>.webp` is a tile of bark, colour above and height below; `bark/bark.json` says how many metres it covers.
+
+The viewer draws a twig as one card with the picture of the side the eye is on, so that no twig is ever a sheet seen edge on. Within some
+metres every leaf on it is its own, folded along its middle, standing where it stood when the pictures were taken, so nothing moves when one
+gives way to the other.
+
+Further off a whole tree is one card with a picture of the specimen, taken as the world opens. That picture knows how near each part of the crown
+is, and so it shades itself by where the sun is: hollows between boughs are dark, and the side turned from the sun too.
 
 ## Shrubs and great-leaved herbs
 
@@ -69,7 +91,7 @@ colour a species is in each month. Lower half: which way each point leans (red r
 
 ## Carved figures and capitals
 
-`photocopy/library/carved.npz` holds six robed figures, as they stand along the tops and in the niches of churches and palaces, and a leafy
+`photocopy/library/carved.npz` holds six robed figures, as they stand along the tops and in the niches of churches and palaces, what holds up a clock on a roofline, a coat of arms, and a leafy
 (Corinthian) capital, each twice: about 2,400 triangles for near, 700 for far. Every corner also knows how much daylight reaches it, which is what
 keeps the folds dark. They are modelled in [`make/carved.py`](make/carved.py) as solids that melt into one another, copied from nobody:
 
@@ -79,3 +101,10 @@ python library/make/carved.py        # half a minute
 ```
 
 A new figure is one line in `CAST`: the leg it stands on, what either hand does, a beard or a veil. `ornament.carved` puts them on a building.
+
+## Ground and grass
+
+`photocopy/library/ground/` is soil, turf, needles, moss and fallen leaves, out of CC0 scans: one line each in [`make/ground.py`](make/ground.py).
+`photocopy/library/tuft/` is grass, ten kinds of tuft grown in Blender by [`make/tufts.py`](make/tufts.py): how many blades, how long, how they bend, what
+stands in seed. `python library/make/tufts.py CACHE savanna --look DIR` makes one in under a minute and draws a sheet of it to look at. How both are used is
+in [`docs/photocopy/MATERIALS.md`](../docs/photocopy/MATERIALS.md).

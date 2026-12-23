@@ -150,3 +150,63 @@ def test_a_roof_is_cut_on_an_outline_that_crosses_itself():
     bow = shapely.Polygon([(0, 0), (4, 4), (4, 0), (0, 4)])
     got = roofs.facets(bow, [(1, 0, 0), (-1, 0, 4)])
     assert abs(sum(p.area for p, _ in got) - 8) < .01
+
+
+def test_what_somebody_saw_wins_over_every_count():
+    from photocopy import dossier
+    say = {"house.family": dict(value={"newari house": .9, "painted concrete": .1}), "house.wall_colour": dict(value={"white": 1}), "house.plot": dict(value=4.5)}
+    fact = lambda name: dossier._told(say[name], name) if name in say else None
+    place = dict(cc="NP")
+    home = v.told(v.local(place, 27.674, 85.429), fact)
+    assert dict(home.low) == {"newari house": .9, "painted concrete": .1} == dict(home.high) and home.plot == 4.5
+    assert v.told(None, fact).low == home.low and v.told(None, lambda name: None) is None
+    c = v.Counted(27.674, 85.429, fact)
+    assert c.painted(fa.FAMILIES["painted concrete"], "house", 3).walls == (v.almanac.SWATCH["white"],)
+    assert c.painted(fa.FAMILIES["newari house"], "house", 3) is fa.FAMILIES["newari house"]  # bare brick is nobody's paint
+    say["house.wall"] = dict(value={"brick": 1})
+    mix = dict(v.Counted(27.674, 85.429, fact).lean((("newari house", 1), ("painted concrete", 3)), "house"))
+    assert mix["newari house"] > .95 * sum(mix.values())
+
+
+def test_a_country_without_a_region_takes_the_roofs_counted_there():
+    known = v.Counted(49.8, 24.0)  # Lviv
+    plain, rng = fa.FAMILIES["spanish town"], np.random.default_rng(1)
+    got = [v.roofed(plain, known, 6, "UA", rng) for _ in range(300)]
+    flat = known.shape["house"].shares["flat"]
+    assert abs(np.mean([f.pitched == 0 for f in got]) - flat) < .15
+    assert len({f.roof_skin for f in got}) > 1
+    assert v.roofed(fa.FAMILIES["church"], known, 6, "UA", rng) is fa.FAMILIES["church"]
+
+
+def test_tall_houses_are_not_all_boards():
+    home = v.local({"cc": "AT"}, 47.56, 13.65)
+    got = [fa._choose({}, 6, 120, "alps", np.random.default_rng(i), .5, False, True, home, fall=5) for i in range(200)]
+    assert all(f.skin != fa.DECK for f in got)
+
+
+def test_a_tall_building_is_not_a_tall_cottage():
+    home = v.local({"cc": "RU"}, 62.03, 129.73)  # Yakutsk
+    blocks = [fa._choose({}, 15, 900, "east_europe", np.random.default_rng(i), .5, False, True, home).name for i in range(100)]
+    assert not {"log izba", "german house"} & set(blocks)
+    home = v.local({"cc": "AU"}, -27.47, 153.02)  # Brisbane
+    blocks = [fa._choose({}, 20, 500, "australia", np.random.default_rng(i), .5, False, True, home).name for i in range(100)]
+    assert "queenslander" not in blocks
+
+
+def test_a_wing_does_not_come_out_of_a_hipped_end():
+    """An L whose wing meets the main roof near its sloping end."""
+    poly = shapely.Polygon([(0, 0), (20, 0), (20, 18), (12, 18), (12, 10), (0, 10)])
+    blocks = roofs.inferred(poly, 5.0, "hipped", 1.0, None, 9.0)
+    assert len(blocks) == 2
+    wing = blocks[1]  # the main roof stands over x from 12 to 20
+    inner = [min(a * x + b * z + c for a, b, c in wing.planes) for x, z in ((15.95, 5), (15, 5))]
+    assert inner[0] < 5.4 and inner[1] < 6.5  # low where it ends, under the main roof
+    assert min(a * 10 + b * 5 + c for a, b, c in wing.planes) > 8.5  # and its full height outside
+
+
+def test_old_paris_is_not_modern():
+    known = v.Counted(48.853, 2.3469)
+    mix = dict(known.lean(fa.MIX["france+"], "flats"))
+    assert mix["modern infill"] < .08 * sum(mix.values()) and mix["old french town"] > .15 * sum(mix.values())
+    big = fa.FAMILIES["haussmann"]
+    assert v.roofed(big, known, 18, "FR", np.random.default_rng(1)) is big

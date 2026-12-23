@@ -9,7 +9,13 @@ the houses are lime-washed, that tree fell years ago. Each such thing is a line 
     {"plant": "Quercus robur", "at": "LAT,LON", "height": 14}          a tree
     {"clear": "trees", "at": "LAT,LON", "within": 12}                  what grows there is taken away
 
-A correction to a fact (dossier.py lists their names) reaches everything built from it: say it there rather than house by house.
+A correction to a fact (dossier.py lists their names) reaches everything built from it: say it there rather than house by house. The
+strongest word on houses is which kinds stand here, by their names in facades.FAMILIES:
+
+    {"fact": "house.family", "value": {"newari house": 0.9, "painted concrete": 0.1}, "why": "brick and carved wood in every photo"}
+    {"fact": "beds", "value": [76, 315]}         how the rock's layers stand where they were folded: degrees from level, and the bearing they go down to
+    {"fact": "house.plot", "value": 4.5}          metres of street to a house, where the map draws a whole row as one outline
+
 "why" is kept for whoever comes after. What could not be understood is said back in words and does no harm.
 """
 
@@ -57,6 +63,9 @@ def _complain(w, text: str) -> None:
 def _known(name: str) -> tuple | None:
     """The choices a fact is told in, or none where any will do."""
     part, _, rest = name.partition(".")
+    if part in almanac.HOMES and rest == "family":
+        from . import facades
+        return tuple(facades.FAMILIES)
     if part in almanac.HOMES:
         return almanac.TABLES.get(rest, ((), None))[1]
     if part == "road":
@@ -66,12 +75,12 @@ def _known(name: str) -> tuple | None:
 
 def correct(w) -> None:
     """Before anything is built: facts and roads."""
-    told = {}
+    told = dict(w.data.get("told") or {})  # what the command itself said
     for t in w.data.get("touches") or []:
         if name := t.get("fact"):
             v = t.get("value")
             choices, given = _known(name), list(v) if isinstance(v, dict) else [v]
-            if name not in w.data["dossier"] and choices is None:
+            if name not in w.data["dossier"] and choices is None and name not in ("house.plot", "beds"):
                 _complain(w, f"no fact is called {name!r}")
             elif choices and (odd := [k for k in given if k not in choices]):
                 _complain(w, f"{name}: not {', '.join(map(str, odd))}; it is one of {', '.join(choices)}")
@@ -81,7 +90,7 @@ def correct(w) -> None:
             _road(w, name, t)
     w.data["told"] = told
     if told:
-        w.note("facts corrected", "surveyed", "whoever looked", "; ".join(f"{k}: {dossier.fact(w, k).value}" + (f" ({v['why']})" if v["why"] else "") for k, v in told.items()))
+        w.note("facts corrected", "surveyed", "whoever looked", "; ".join(f"{k}: {dossier.fact(w, k).value}" + (f" ({v['why']})" if isinstance(v, dict) and v.get("why") else "") for k, v in told.items()))
 
 
 def _road(w, name: str, t: dict) -> None:

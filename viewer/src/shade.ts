@@ -8,11 +8,11 @@
 //
 // All of it lies in one texture, four squares to a side of two, because ground shaders are short of places to bind more.
 import * as THREE from 'three/webgpu';
-import { Fn, If, abs, clamp, float, max, mix, oneMinus, positionWorld, renderGroup, screenUV, select, smoothstep, texture, uniform, vec2, vec4 } from './nodes';
+import { Fn, If, abs, clamp, float, max, mix, oneMinus, positionWorld, renderGroup, select, smoothstep, texture, uniform, vec2, vec4 } from './nodes';
 import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
 import { KeptSunShadow } from './kept-shadow';
 import { SunMaps } from './sun-maps';
-import type { Clouds } from './clouds';
+import { laid, type Clouds } from './clouds';
 import type { Terrain } from './terrain';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -86,7 +86,7 @@ export class Shade {
 
   /** Where in its own square a pixel of the large texture is. */
   private local(k: number): N {
-    return screenUV.mul(2).sub(vec2(...SQUARES[k]));
+    return laid().mul(2).sub(vec2(...SQUARES[k]));
   }
 
   private square(k: number, at: N): N {
@@ -100,10 +100,10 @@ export class Shade {
     this.levels = rings.map((r, k) => {
       const { cx, cz, half } = r.ring, cell = (half * 2) / n, mid = vec2(cx - half, cz - half);
       this.relief = Math.max(this.relief, r.ring.height.max);
-      const lay = this.material(Fn(() => vec4(r.heightNode(screenUV.mul(half * 2).add(mid)), 0, 0, 1))());
+      const lay = this.material(Fn(() => vec4(r.heightNode(laid().mul(half * 2).add(mid)), 0, 0, 1))());
       const look = this.pair.map((from) => this.material(Fn(() => {
-        const here = texture(from.texture, screenUV).level(0).toVar();
-        const at = screenUV.add(this.ahead.div(half * 2)).toVar(), far = this.ahead.length().toVar();
+        const here = texture(from.texture, laid()).level(0).toVar();
+        const at = laid().add(this.ahead.div(half * 2)).toVar(), far = this.ahead.length().toVar();
         const there = texture(from.texture, at).level(0).toVar();
         If(max(abs(at.x.sub(0.5)), abs(at.y.sub(0.5))).greaterThan(0.499), () => {
           // past the edge the next ring out knows, and its shade is already whole

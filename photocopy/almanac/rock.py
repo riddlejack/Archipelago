@@ -85,12 +85,20 @@ def read_words(text: str) -> dict[str, float]:
     return {k: round(v / total, 3) for k, v in raw.items()}
 
 
-def at(lat: float, lon: float) -> dict:
+def read_class(name: str, wet: float) -> dict[str, float]:
+    """What a class of the world's map is made of. The soft, pitted limestone of seashores and marl country doesn't stand up in a desert's walls:
+    there it is mostly the hard jointed kind, which the library calls karst whatever the climate. `wet` is the share of days with rain."""
+    if name == "carbonate" and wet < .2:
+        return dict(karst=.8, limestone=.2)
+    return READS[name]
+
+
+def at(lat: float, lon: float, wet: float = 1) -> dict:
     """`kinds`: shares of the library's rocks, the likeliest first; `sure`; `classes` they were read from; and `formations` where a finer map could be asked."""
     c = classes(lat, lon)
     kinds: dict[str, float] = {}
     for k, a in c.items():
-        for stone, b in READS[k].items():
+        for stone, b in read_class(k, wet).items():
             kinds[stone] = kinds.get(stone, 0) + a * b
     if 49 < lat < 51.6 and -2 < lon < 2.6 and "karst" in kinds:  # the one great country of chalk cliffs, both sides of the Channel
         kinds["chalk"] = kinds.pop("karst") + kinds.pop("limestone", 0)

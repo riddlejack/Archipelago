@@ -1,0 +1,108 @@
+"""What lies on the ground, the tufts its grass is drawn with, and the leaves that fall on it."""
+import json
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from photocopy import floor, library, plants, surface, trees, tufts
+from photocopy.raster import Grid
+
+
+def ids(pack):
+    return {q["id"] for q in library.surfaces(pack)["kinds"]}
+
+
+def test_every_ground_it_can_ask_for_is_in_the_library():
+    known, seen = ids(floor.PACK) | ids(floor.LOOSE), set()
+    pale = np.array([.1, .1, .1])
+    for kind in ("temperate", "boreal", "heath", "coast", "alpine", "steppe", "desert", "mediterranean", "tropic"):
+        for dry in (False, True):
+            seen.add(floor.soil(kind, "Somewhere", pale, 100, dry))
+        for month in range(1, 13):
+            for damp in (False, True):
+                a, b, share = floor.wood([], kind, month, damp)
+                seen |= {a, b}
+                assert 0 < share < 1
+    seen |= {floor.soil("steppe", "Iceland boreal birch forests", pale, 10), floor.soil("tropic", "Somewhere", np.array([.4, .15, .08]), 10)}
+    for black in (False, True):
+        seen |= set(floor.stones(np.full((8, 8), surface.GRAVEL, np.uint8), 1.0, black)[:2])
+    assert seen <= known, seen - known
+
+
+def test_stones_by_a_river_are_a_rivers_stones():
+    k = np.full((200, 200), surface.GRASS, np.uint8)
+    k[:, 90:110] = surface.GRAVEL
+    assert floor.stones(k, 1.0, False)[0] == "gravel"
+    k[:, 110:130] = surface.BED
+    assert floor.stones(k, 1.0, False)[0] == "river-stones"
+
+
+def test_one_size_of_a_surface_can_be_lent(tmp_path):
+    whole, n = library.lend_surfaces(floor.LOOSE, ["gravel"], tmp_path)
+    one, m = library.lend_surfaces(floor.LOOSE, ["gravel"], tmp_path, only=1)
+    assert len(whole["list"][0]["sizes"]) == 3 and len(one["list"][0]["sizes"]) == 1 and m < n
+    assert one["list"][0]["sizes"][0]["metres"] == whole["list"][0]["sizes"][1]["metres"]
+
+
+def test_tufts_say_what_they_are_and_are_there():
+    pack = json.loads((library.HOME / "tuft" / "tuft.json").read_text())
+    for q in pack["kinds"]:
+        assert 0 < q["cover"] < 1 and 0 < q["seeded"] < q["pictures"] and q["tall"] > 0 and q["wide"] > 0
+        assert all((library.HOME / "tuft" / f).is_file() for f in q["files"].values())
+
+
+def test_a_world_gets_at_most_four_tufts(tmp_path):
+    p = dict(sward=[[round(.05 + .05 * i, 2), 1.0, 4.0, (i % 5) / 5, .5, .1, .2, 0, 0] for i in range(17)], kind="temperate", flora=dict(grasses=[]))
+    size = tufts.lend(p, {q: 1 / 16 for q in range(16)}, tmp_path)
+    assert 1 <= len(p["tufts"]) <= 4 and size > 0 and len(p["tuft"]) == 17
+    assert max(p["tuft"]) < len(p["tufts"]) and all((tmp_path / f).is_file() for t in p["tufts"] for f in t["files"].values())
+
+
+def world(season=11, lat=41.0, look="oak", kind="temperate"):
+    g = Grid(64, 128)
+    T = np.zeros((1, 12), np.float32)
+    T[0] = [10, 0, -20, 14, 5, trees.NAMES.index(look), .1, .12, .04, 1, 0, -1]
+    k = np.full((256, 256), surface.GRASS, np.uint8)
+    k[:, 200:] = surface.BED
+    return SimpleNamespace(grids=[g], frame=SimpleNamespace(lat=lat, lon=0), data=dict(trees=T, classes=[k], plants=dict(low=np.zeros((128, 128), np.uint8), kind=kind)))
+
+
+def test_leaves_lie_under_the_tree_that_dropped_them():
+    a = plants.fallen(world(), 11)
+    r, c = np.unravel_index(a[..., 3].argmax(), a.shape[:2])
+    assert abs((c + .5) * 2 - 64 - 10) <= 3 and abs((r + .5) * 2 - 64 + 20) <= 3
+    assert a[r, c, 3] > .3 and a[r, c, 0] > a[r, c, 1] > a[r, c, 2]
+    assert a[0, 0, 3] < .01 and a[:, 100 // 1 + 1:, 3].max(initial=0) == 0
+
+
+@pytest.mark.parametrize("season, look, lat, kind", [(6, "oak", 41, "temperate"), (11, "spruce", 41, "temperate"), (11, "oak", 10, "tropic")])
+def test_no_leaves_in_summer_under_spruce_or_in_the_tropics(season, look, lat, kind):
+    assert plants.fallen(world(season, lat, look, kind), season) is None
+
+
+def test_grass_loses_the_blue_of_the_air_and_a_lawn_is_green():
+    seen = np.array([.062, .092, .050], np.float32)
+    k = np.full((64, 64), surface.GRASS, np.uint8)
+    w = SimpleNamespace(data=dict(colours=[np.tile(seen, (32, 32, 1))], classes=[k]))
+    cut = np.zeros((16, 16), bool)
+    cut[:, 8:] = True
+    plants.tended(w, cut)
+    c = w.data["colours"][0]
+    assert np.allclose(c[5, 2, :2], seen[:2]) and c[5, 2, 2] < .04
+    assert c[5, 28, 1] > c[5, 28, 0] * 1.4
+
+
+def test_dry_ground_is_left_alone():
+    seen = np.array([.17, .13, .10], np.float32)
+    w = SimpleNamespace(data=dict(colours=[np.tile(seen, (32, 32, 1))], classes=[np.full((64, 64), surface.GRASS, np.uint8)]))
+    plants.tended(w, np.ones((16, 16), bool))
+    assert np.allclose(w.data["colours"][0], seen)
+
+
+def test_a_corner_of_ploughland_brings_no_pictures_of_its_own():
+    out = {surface.SCRUB: ["loam", "straw", .45, .2], surface.SOIL: ["loam", "straw", .25, .1], surface.FIELD: ["tilth", "straw", .15, .1], surface.GRAVEL: ["gravel", "desert-ground", .25, .15]}
+    kept = floor.thrift(out, {surface.SCRUB: .8, surface.SOIL: .1, surface.FIELD: .003, surface.GRAVEL: .02})
+    assert kept[surface.FIELD][:2] == ["loam", "straw"] and kept[surface.SCRUB] == out[surface.SCRUB]
+    assert kept[surface.GRAVEL][:3] == ["gravel", "gravel", 0.]  # stones stay stones, without the rarer kind among them
+    assert floor.thrift(out, {surface.FIELD: .5, surface.SOIL: .5})[surface.FIELD] == out[surface.FIELD]

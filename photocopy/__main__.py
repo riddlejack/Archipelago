@@ -197,6 +197,15 @@ def _solve(w, path: Path, a):
     ident = _ident(path)
     out = Path(a.out)
     from . import build, bundle, close
+    if fit.confidence not in ("low", "none") and likely is not None and getattr(w, "_fresh", None):
+        from . import parts, strand
+        shore = strand.read(w, fit.camera, parts.kinds(arr), who)
+        if shore and build.again(w, shore):
+            print(f"  the shore is laid where the photo has it, with {len(shore['rocks'])} rocks in the surf")
+            doc = json.loads((out / "world.json").read_text())
+            bundle.write(w, out, doc["title"], precise=doc["anchor"]["precise"])
+            save(w, out)
+        w._fresh = None
     nearer = fit.confidence not in ("low", "none") and close.follow(w, fit.camera.x, fit.camera.z)
     Image.fromarray(solve.overlay(fit)).save(out / f"check-{ident}.jpg", quality=88)
     if fit.camera.kx or fit.camera.ky:  # from here on, what the lens saw
@@ -216,16 +225,17 @@ def _solve(w, path: Path, a):
     up = None
     if not a.flat and fit.confidence not in ("low", "none"):
         from . import unfold
-        from .parts import WATER
+        from .parts import EARTH, ROAD, SAND, WATER
         from .net import Unavailable
         try:
             with Image.open(out / d["file"]) as flat:
                 pixels = np.asarray(flat.convert("RGB"))
-            up = unfold.unfold(w, replace(fit.camera, k1=0.0), pixels, people=who, eye=a.eye, water=None if likely is None else likely[..., WATER])
+            up = unfold.unfold(w, replace(fit.camera, k1=0.0), pixels, people=who, eye=a.eye, water=None if likely is None else likely[..., WATER],
+                               open_ground=None if likely is None else likely[..., [WATER, ROAD, EARTH, SAND]].sum(-1))
         except Unavailable as e:
             print(f"  the photo stays flat: {e}")
 
-    from . import geo, skies
+    from . import geo, match, skies
     then = datetime.fromisoformat(d["when"].replace("Z", "+00:00")) if d.get("when") else w.when
     straight = np.asarray(Image.open(out / d["file"]).convert("RGB"))
     above = up["above"] if up else None
@@ -237,11 +247,14 @@ def _solve(w, path: Path, a):
         except Unavailable:
             pass
     night = False
+    grey = match.colourless(straight)  # black and white: it says nothing of colours, and stands nowhere in a world that has them
     if above is not None and above.mean() < 0.04:
         d["skyless"] = True
     alt = geo.sun(w.frame.lat, w.frame.lon, then)[0]
-    sky = skies.of(w, fit, straight, alt, above=above)
-    if sky is None and (sky := skies.guess(straight, alt, w.data.get("weather"), above)) is not None:
+    sky = None if grey else skies.of(w, fit, straight, alt, above=above)
+    if grey:
+        print("  sky: black and white, so the weather of that day says what it was like")
+    elif sky is None and (sky := skies.guess(straight, alt, w.data.get("weather"), above)) is not None:
         sky.kind = a.clouds or sky.kind
         d["sky"] = sky.doc()
         print("  sky: too little of it to read, but the light is " + ("that of an overcast day" if sky.cover > 0.9 else "plain sun"))
@@ -267,7 +280,6 @@ def _solve(w, path: Path, a):
         build.carve(w, low, (up["camera"].x, up["camera"].z))
         doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
         save(w, out)
-    grey = np.percentile(np.ptp(straight[::4, ::4].astype(np.float32), -1), 90) < 14  # black and white: it says nothing of colours, and stands nowhere in a world that has them
     chart = named = None
     if up and geo.sun(w.frame.lat, w.frame.lon, then)[0] > -2:  # later the lamps have coloured it
         from . import dress
@@ -298,7 +310,7 @@ def _solve(w, path: Path, a):
         from . import cliffs, strata, surface, verge
         seen[ident] = chart
         w.data.setdefault("seen_rock", {})[ident] = stone = dress.rock(w, up, pixels, who, geo.sun(w.frame.lat, w.frame.lon, then))
-        stood, grown = strata.hold(w, ident, up, pixels, who, named), verge.lay(w, ident, up, pixels)
+        stood, grown = strata.hold(w, ident, up, pixels, who, named), verge.lay(w, ident, up, pixels, sun=geo.sun(w.frame.lat, w.frame.lon, then))
         if stood or grown:
             if stood:
                 cliffs.skin(w)
@@ -310,7 +322,7 @@ def _solve(w, path: Path, a):
         print("  colours from the photo: " + (", ".join(k if k == "trees" else surface.NAMES[k] for k in t) or "none") + (", the cliffs' rock" if stone else ""))
     if had or seen.get(ident):
         bundle.repaint(w, bundle.Writer(out))
-    if _clear(w, ident, up):
+    if _clear(w, ident, up, a.old):
         bundle.growing(w, bundle.Writer(out), doc)
         save(w, out)
     if up and up["near"] is not None and "people" in d and (lots := people.apart(who, up["free"], up["camera"], w.height, d["people"]["distance"])):
@@ -318,7 +330,7 @@ def _solve(w, path: Path, a):
         d["people"]["apart"] = dict(file=f"photo-{ident}-apart.png", distances=lots[1])
         print("  they stand " + ", ".join(f"{v:g}" for v in lots[1]) + " m off")
     if up and up["near"] is not None and not grey:
-        d["unfold"] = unfold.write(out / f"unfold-{ident}.gzb", up, w)
+        d["unfold"] = unfold.write(out / f"unfold-{ident}.gzb", up, w, straight)
     if sky is not None and night:
         doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "aurora"] + [dict(part="aurora", how="inferred", source="your photo",
                           detail="the sky in the frame is its own; " + ("aurora as strong as in it is made up all round" if sky.glow else "it shows none, so there is none"))]
@@ -391,7 +403,7 @@ def _fronts(w, ident: str, fit, image, up: dict | None, above, people, then, old
     return True
 
 
-def _clear(w, ident: str, up: dict | None) -> bool:
+def _clear(w, ident: str, up: dict | None, old: bool = False) -> bool:
     """Take away what grows only by guesswork where this photo sees past it. True if that changes the world."""
     gone = w.data.setdefault("gone", {})
     had = gone.pop(ident, None)
@@ -399,7 +411,7 @@ def _clear(w, ident: str, up: dict | None) -> bool:
         return had is not None
     from . import unfold
     T = w.data["trees"]
-    lost = unfold.gone(up, T, (w.data.get("scans") or [None])[0] is not None) if len(T) else np.zeros(0, bool)
+    lost = unfold.gone(up, T, (w.data.get("scans") or [None])[0] is not None, old) if len(T) else np.zeros(0, bool)
     gone[ident] = dict(trees=lost, low=unfold.bare(up, w))
     print(f"  {int(lost.sum())} trees taken away where the photo sees past them")
     return True
@@ -446,6 +458,8 @@ def make(a):
     w.data["touches"], wrong = touches.read(getattr(a, "touches", None) or out / "touches")
     if getattr(a, "rock", None):
         w.data["told"] = {**(w.data.get("told") or {}), "rock": a.rock}
+    if getattr(a, "beds", None):
+        w.data["told"] = {**(w.data.get("told") or {}), "beds": a.beds}
     build.build(w)
     for line in wrong + w.data.pop("touches_wrong", []):
         print(f"  touch left out: {line}", file=sys.stderr)
@@ -722,7 +736,7 @@ def show_library(a):
     if a.glb:
         a.glb.mkdir(parents=True, exist_ok=True)
         for k in dict.fromkeys(r["asset"] for r in rows if r["asset"]):
-            n = library.glb(k, a.glb / f"{k}.glb", sprays=a.sprays)
+            n = library.glb(k, a.glb / f"{k}.glb", sprays=a.sprays, leaves=a.leaves)
             print(f"{a.glb / k}.glb: {n:,} triangles", file=sys.stderr)
 
 
@@ -769,6 +783,7 @@ def main(argv=None):
     q.add_argument("--no-lidar", action="store_true")
     q.add_argument("--ground", type=Path, action="append", metavar="FILE.tif", help="a survey of the bare ground you have yourself, as a GeoTIFF; it goes before every other (repeat for more tiles)")
     q.add_argument("--wall", type=Path, action="append", metavar="FILE.npz", help="a cliff's face as it was matched across many photos (repeat for more)")
+    q.add_argument("--beds", type=lambda s: tuple(float(v) for v in s.split(",")), metavar="DIP,TOWARD", help="how the rock's beds stand, where they were folded: degrees from level, and the compass bearing they go down to")
     q.add_argument("--rock", choices=("granite", "limestone", "karst", "sandstone", "basalt", "gneiss", "slate", "conglomerate", "tuff", "chalk"), help="the kind of rock the cliffs are made of, where the world's rock map has it wrong")
     q.add_argument("--touches", type=Path, metavar="FOLDER", help="corrections to lay over the build, if not in the world's own touches/ (photocopy/touches.py says what they can be)")
     q.add_argument("--coarse", action="store_true", help="round the world's latitude and longitude to about a kilometre")
@@ -820,7 +835,7 @@ def main(argv=None):
 
     q = sub.add_parser("still", help="fine pictures of a world, saved to files with no window open")
     q.add_argument("world", type=Path)
-    q.add_argument("--view", action="append", metavar="WORDS", help="where from: 'photo', 'photo=ID', 'view=2' or 'at=x,y,z,yaw,pitch,vfov', then how far aside: right= up= back= (metres), "
+    q.add_argument("--view", action="append", metavar="WORDS", help="where from: 'photo', 'photo=ID', 'view=2', 'beside=elk' (an animal that is there) or 'at=x,y,z,yaw,pitch,vfov', then how far aside: right= up= back= (metres), "
                    "over= (metres above the ground), turn= down= vfov= (degrees), hour=, lay=1 (the photo on the place), colours=photo; repeat for more")
     q.add_argument("--out", type=Path, metavar="FILE.jpg", help="more than one view: FILE-1.jpg, FILE-2.jpg ...")
     q.add_argument("--size", type=lambda s: tuple(int(v) for v in s.split("x")), default=(1920, 1200), metavar="WxH")
@@ -866,7 +881,8 @@ def main(argv=None):
     q.add_argument("--find", metavar="WORDS", help="only those whose name, Latin name or kin match")
     q.add_argument("--json", action="store_true", help="for programs")
     q.add_argument("--glb", type=Path, metavar="FOLDER", help="also write them there as .glb files, for Blender, Unity, Unreal, Godot or three.js")
-    q.add_argument("--sprays", type=int, help="thin the leaves of those files to so many cards a tree (at most 2800)")
+    q.add_argument("--leaves", type=int, default=130_000, help="the most leaves a tree in those files may have, each of 4 triangles")
+    q.add_argument("--sprays", type=int, help="the most twigs a tree in those files may have (at most 2800)")
     q.set_defaults(fn=show_library)
 
     from . import export

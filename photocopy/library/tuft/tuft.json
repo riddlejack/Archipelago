@@ -1,0 +1,289 @@
+{
+ "licence": "CC0 1.0",
+ "kinds": [
+  {
+   "id": "lawn",
+   "name": "a mown lawn: ryegrass and meadow grass, cut level",
+   "for": [
+    "Lolium",
+    "Cynodon",
+    "Poa",
+    "Zoysia",
+    "Stenotaphrum",
+    "mown"
+   ],
+   "tall": 0.085,
+   "wide": 0.2,
+   "pictures": 4,
+   "seeded": 2,
+   "of": "Poly Haven, grass_medium_01",
+   "by": [
+    "Rob Tuytel",
+    "Rico Cilliers"
+   ],
+   "files": {
+    "colour": "lawn.webp",
+    "facts": "lawn.n.webp"
+   },
+   "bytes": 462950,
+   "cover": 0.311
+  },
+  {
+   "id": "turf",
+   "name": "short grazed turf: bents and fescues, fine as hair, some of it dead",
+   "for": [
+    "Agrostis",
+    "Festuca",
+    "Nardus",
+    "Calamagrostis",
+    "grazed",
+    "fell"
+   ],
+   "tall": 0.11,
+   "wide": 0.22,
+   "pictures": 4,
+   "seeded": 2,
+   "of": "Poly Haven, grass_medium_01",
+   "by": [
+    "Rob Tuytel",
+    "Rico Cilliers"
+   ],
+   "files": {
+    "colour": "turf.webp",
+    "facts": "turf.n.webp"
+   },
+   "bytes": 453384,
+   "cover": 0.154
+  },
+  {
+   "id": "meadow",
+   "name": "a hay meadow: soft arching leaves, a few flowering stems",
+   "for": [
+    "Dactylis",
+    "Arrhenatherum",
+    "Holcus",
+    "Alopecurus",
+    "Bromus",
+    "Phleum",
+    "Elymus",
+    "Pennisetum",
+    "Cenchrus",
+    "tall"
+   ],
+   "tall": 0.52,
+   "wide": 0.6,
+   "pictures": 4,
+   "seeded": 2,
+   "of": "Poly Haven, grass_medium_01",
+   "by": [
+    "Rob Tuytel",
+    "Rico Cilliers"
+   ],
+   "files": {
+    "colour": "meadow.webp",
+    "facts": "meadow.n.webp"
+   },
+   "bytes": 383208,
+   "cover": 0.13
+  },
+  {
+   "id": "bunch",
+   "name": "a bunchgrass: hundreds of wiry leaves from one foot, and stiff stems with narrow heads",
+   "for": [
+    "Festuca",
+    "Pseudoroegneria",
+    "Hesperostipa",
+    "Stipa",
+    "Bouteloua",
+    "Koeleria",
+    "Aristida",
+    "Achnatherum",
+    "steppe",
+    "tussock"
+   ],
+   "tall": 0.6,
+   "wide": 0.52,
+   "pictures": 4,
+   "seeded": 2,
+   "of": "Poly Haven, grass_medium_01",
+   "by": [
+    "Rob Tuytel",
+    "Rico Cilliers"
+   ],
+   "files": {
+    "colour": "bunch.webp",
+    "facts": "bunch.n.webp"
+   },
+   "bytes": 319704,
+   "cover": 0.083
+  },
+  {
+   "id": "moor",
+   "name": "a moor's tussock: long leaves hanging over all round, hazy heads above",
+   "for": [
+    "Molinia",
+    "Deschampsia",
+    "Ammophila",
+    "Chionochloa",
+    "Cortaderia",
+    "dune",
+    "heath",
+    "weeping"
+   ],
+   "tall": 0.62,
+   "wide": 0.8,
+   "pictures": 4,
+   "seeded": 2,
+   "of": "Poly Haven, grass_medium_01",
+   "by": [
+    "Rob Tuytel",
+    "Rico Cilliers"
+   ],
+   "files": {
+    "colour": "moor.webp",
+    "facts": "moor.n.webp"
+   },
+   "bytes": 403812,
+   "cover": 0.107
+  },
+  {
+   "id": "savanna",
+   "name": "a savanna's grass: jointed stems with hanging rust-red clusters over a mop of curled leaves",
+   "for": [
+    "Themeda",
+    "Hyparrhenia",
+    "Heteropogon",
+    "Andropogon",
+    "Schizachyrium",
+    "Bothriochloa",
+    "Sorghastrum",
+    "prairie"
+   ],
+   "tall": 1.1,
+   "wide": 0.86,
+   "pictures": 4,
+   "seeded": 2,
+   "of": "Poly Haven, grass_medium_01",
+   "by": [
+    "Rob Tuytel",
+    "Rico Cilliers"
+   ],
+   "files": {
+    "colour": "savanna.webp",
+    "facts": "savanna.n.webp"
+   },
+   "bytes": 293964,
+   "cover": 0.066
+  },
+  {
+   "id": "sedge",
+   "name": "sedge: keeled leaves in threes, bent over in the middle",
+   "for": [
+    "Carex",
+    "Eriophorum",
+    "Scirpus",
+    "Juncus",
+    "Schoenus",
+    "Cyperus",
+    "wet"
+   ],
+   "tall": 0.5,
+   "wide": 0.66,
+   "pictures": 4,
+   "seeded": 2,
+   "of": "Poly Haven, grass_medium_01",
+   "by": [
+    "Rob Tuytel",
+    "Rico Cilliers"
+   ],
+   "files": {
+    "colour": "sedge.webp",
+    "facts": "sedge.n.webp"
+   },
+   "bytes": 407016,
+   "cover": 0.176
+  },
+  {
+   "id": "hummock",
+   "name": "spinifex: a cushion of needles",
+   "for": [
+    "Triodia",
+    "Spinifex",
+    "Stipagrostis",
+    "Panicum",
+    "desert"
+   ],
+   "tall": 0.46,
+   "wide": 0.7,
+   "pictures": 4,
+   "seeded": 2,
+   "of": "Poly Haven, grass_medium_01",
+   "by": [
+    "Rob Tuytel",
+    "Rico Cilliers"
+   ],
+   "files": {
+    "colour": "hummock.webp",
+    "facts": "hummock.n.webp"
+   },
+   "bytes": 580582,
+   "cover": 0.16
+  },
+  {
+   "id": "cereal",
+   "name": "a stand of wheat or barley",
+   "for": [
+    "Triticum",
+    "Hordeum",
+    "Secale",
+    "Avena",
+    "crop"
+   ],
+   "tall": 1.0,
+   "wide": 0.52,
+   "pictures": 4,
+   "seeded": 2,
+   "of": "Poly Haven, grass_medium_01",
+   "by": [
+    "Rob Tuytel",
+    "Rico Cilliers"
+   ],
+   "files": {
+    "colour": "cereal.webp",
+    "facts": "cereal.n.webp"
+   },
+   "bytes": 393950,
+   "cover": 0.165
+  },
+  {
+   "id": "broad",
+   "name": "a wet tropical grass: broad short leaves on creeping stems",
+   "for": [
+    "Paspalum",
+    "Axonopus",
+    "Brachiaria",
+    "Urochloa",
+    "Megathyrsus",
+    "Imperata",
+    "Saccharum",
+    "Oplismenus",
+    "tropic"
+   ],
+   "tall": 0.34,
+   "wide": 0.58,
+   "pictures": 4,
+   "seeded": 2,
+   "of": "Poly Haven, grass_medium_01",
+   "by": [
+    "Rob Tuytel",
+    "Rico Cilliers"
+   ],
+   "files": {
+    "colour": "broad.webp",
+    "facts": "broad.n.webp"
+   },
+   "bytes": 431586,
+   "cover": 0.23
+  }
+ ]
+}

@@ -2,9 +2,9 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, Loop, abs, asin, atan, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, dot, exp, float, max, min, mix, normalize, oneMinus, positionGeometry, pow, renderGroup,
-  screenUV, select, sign, sin, smoothstep, sqrt, texture, time, uniform, varying, vec2, vec3, vec4,
+  select, sign, sin, smoothstep, sqrt, texture, time, uniform, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
-import { place, reach, toward, type Clouds } from './clouds';
+import { laid, place, reach, toward, type Clouds } from './clouds';
 import { noiseTexture } from './noise';
 import type { Source, WorldDoc } from './load';
 
@@ -107,18 +107,21 @@ export class Night {
     const m = new THREE.NodeMaterial();
     const w = attribute('way', 'vec4') as N, at = positionGeometry.xy, d = this.turn.mul(vec4(w.xyz, 0)).xyz;
     const light = pow(float(10), w.w.mul(-0.4));
+    // worked out at the star's corners and handed on by name: WebGPU will not have a picture that is read there measured from the pixels
+    const seen = varyingProperty('float', 'vStarSeen') as N;
     m.vertexNode = Fn(() => {
+      const y = max(d.y, 0.01), shiver = sin(time.mul(9).add(w.x.mul(7000)).add(sin(time.mul(5.3).add(w.y.mul(9000))).mul(2)));
+      // the air near the horizon takes most of a star and shakes what it leaves
+      seen.assign(exp(float(-0.22).div(y)).mul(this.low.at(d).a).mul(shiver.mul(clamp(float(0.10).div(y), 0.05, 0.4)).add(1)).mul(clamp(pow(light, 0.78).mul(0.42), 0.0022, 0.9)));
       const to = d.toVar(), c = cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(cameraPosition.add(to.mul(100000)), 1)).toVar();
       const wide = clamp(pow(light, 0.3).mul(2.3), 1.15, 4.2);
       const q = c.xy.add(at.mul(wide).mul(this.pixel).mul(c.w));
       return select(to.y.lessThan(0.004), vec4(9, 9, 9, 1), vec4(q, c.z, c.w));
     })();
-    const y = max(d.y, 0.01), shiver = sin(time.mul(9).add(w.x.mul(7000)).add(sin(time.mul(5.3).add(w.y.mul(9000))).mul(2)));
-    // the air near the horizon takes most of a star and shakes what it leaves
-    const seen = varying(exp(float(-0.22).div(y)).mul(this.low.at(d).a).mul(shiver.mul(clamp(float(0.10).div(y), 0.05, 0.4)).add(1)).mul(clamp(pow(light, 0.78).mul(0.42), 0.0022, 0.9)));
+    // a bright sky drowns the faint ones and leaves the few that everybody knows
     m.colorNode = Fn(() => {
       const r2 = dot(at, at);
-      return vec4(mix(vec3(1), attribute('tint', 'vec3') as N, 0.8).mul(exp(r2.mul(-3.2))).mul(seen).mul(this.dark).mul(this.deep.mul(0.75).add(0.25)), 1);
+      return vec4(mix(vec3(1), attribute('tint', 'vec3') as N, 0.8).mul(exp(r2.mul(-3.2))).mul(max(seen.sub(oneMinus(this.deep).mul(0.07)), 0)).mul(this.dark).mul(this.deep.mul(0.6).add(0.4)), 1);
     })();
     m.fog = false;
     m.transparent = true;
@@ -149,7 +152,7 @@ export class Night {
    */
   private curtains(): N {
     return Fn(() => {
-      const d = toward(screenUV).toVar(), sum = vec3(0).toVar(), noise = noiseTexture(), t = this.clock;
+      const d = toward(laid()).toVar(), sum = vec3(0).toVar(), noise = noiseTexture(), t = this.clock;
       const y = max(d.y, 0.012), flat = normalize(vec2(d.x, d.z).add(vec2(1e-6, 0))).mul(sqrt(oneMinus(y.mul(y)))).toVar();
       const P = this.pole, east = vec2(P.y.negate(), P.x);
       const last = reach(y, LOW * 1000).div(1000).toVar(), was = float(0).toVar();

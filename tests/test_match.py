@@ -27,3 +27,15 @@ def test_every_kind_has_its_numbers_once():
     n = [i for v in parts._KINDS.values() for i in v]
     assert len(n) == len(set(n)) and max(n) <= 150
     assert np.allclose(match._LIKE.sum(1), 1, atol=.08)
+
+
+def test_in_black_and_white_a_road_may_be_a_river():
+    from photocopy import parts
+    said = np.zeros((4, 4, 14), np.float32)
+    said[..., parts.ROAD] = 0.8
+    said[..., parts.TREE] = 0.2
+    grey, colour = np.full((40, 40, 3), 120, np.uint8), np.full((40, 40, 3), (120, 160, 90), np.uint8)
+    assert match.wet(colour, said) is said
+    told = match.wet(grey, said)
+    assert np.allclose(told[..., parts.WATER], 0.8) and not told[..., parts.ROAD].any()
+    assert np.allclose(said[..., parts.ROAD], 0.8)

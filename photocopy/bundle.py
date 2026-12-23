@@ -12,7 +12,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, bridges, buildings, calm, cliffs, close, column, dress, facing, folk, geo, library, life, paving, plants, relief, stones, surface, upright, water
+from . import __version__, bigwall, bridges, buildings, calm, cliffs, close, column, dress, facing, floor, folk, geo, library, life, paving, plants, relief, stones, surface, tufts, upright, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -63,6 +63,8 @@ def growing(w: World, W: Writer, doc: dict) -> None:
     grown = len(T)
     if grown and (more := upright.hung(w)) is not None:
         T = np.concatenate([T, more])
+    if grown and (more := bigwall.hang(w)) is not None:
+        T = np.concatenate([T, more])
     if len(T):
         rng = np.random.default_rng(3)
         rec = np.zeros(len(T), dtype=[("p", "<f4", 3), ("a", "u1", 4), ("c", "u1", 4)])
@@ -84,6 +86,7 @@ def growing(w: World, W: Writer, doc: dict) -> None:
             doc["trees"]["library"], size = library.lend(held, W.out)
             W.bytes += size
     doc["plants"] = plants.pack(w, W)
+    W.bytes += tufts.lend(doc["plants"], floor.shares(w.data["classes"][0]), W.out)
     doc["flora"] = doc["plants"].pop("flora", None)  # the names, for people; the viewer grows from the rest
 
 
@@ -218,7 +221,7 @@ def _spans(w: World, W: Writer) -> dict | None:
     if not m:
         return None
     if "index" in m:
-        out["mesh"] = dict(vertices=len(m["position"]), **{k: W.bin(f"br_{k}", m[k]) for k in ("position", "normal", "stuff", "colour", "size", "water", "index", "spans")})
+        out["mesh"] = dict(vertices=len(m["position"]), **{k: W.bin(f"br_{k}", m[k]) for k in ("position", "normal", "stuff", "colour", "size", "water", "arc", "index", "spans")})
     if "members" in m:
         out["members"] = dict(count=len(m["members"]), file=W.bin("br_members", m["members"].T.astype(np.float32).T), groups=W.bin("br_groups", m["groups"]))
     if held := w.data.get("quarry"):  # the faces of its stones, rough and dressed
@@ -268,11 +271,15 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
         W.bytes += facing.dress(w, doc, W.out)
         doc["buildings"] = _houses(W, m)
     growing(w, W, doc)
+    doc["floor"] = floor.lay(w)
+    W.bytes += floor.lend(doc["floor"], doc, W.out)
     doc["life"] = life.pack(w)
     rock = cliffs.pack(w, W)
     if rock:
         doc["cliffs"] = rock
         W.bytes += stones.lend(w, doc, W.out)
+    if great := bigwall.pack(w, W):
+        doc["bigwalls"] = great
     wm = water.pack(w, W)
     if wm:
         doc["water"] = wm

@@ -315,6 +315,115 @@ def _dark(scan, lab: np.ndarray, G: np.ndarray, cell: float) -> tuple[np.ndarray
     return out, np.where(out > 0, _spread(G, ndimage.binary_erosion(scan.measured & ~reach, iterations=1)), G)
 
 
+def _bars(w, r: int, run: np.ndarray, over) -> np.ndarray | None:
+    """The stones that stand dry between a river's mapped banks. A satellite's pixel is ten metres wide and most of a small river's
+    hold some bank as well, so each is taken apart: how much water, stones and grass, whose green and infrared are read off
+    near by, make up what it shows."""
+    see = (w.data.get("infrared") or [None, None])[r] if r < 2 else None
+    g = w.grids[r]
+    if see is None or run.sum() * g.cell**2 < 4000 or (w.data.get("scans") or [None, None])[r] is not None:
+        return None  # where a laser has been, it has seen the stones itself
+    if np.median(w.ground[r][run]) + w.origin_elevation < 6:
+        return None  # so near the sea it is the tide that comes and goes, over mud, and one day's picture says nothing of the next
+    green, red = see
+    d, out = ndimage.distance_transform_edt(run) * g.cell, ndimage.distance_transform_edt(~run) * g.cell
+    x, z = g.centres()
+    calm = run & ~((green > .13) & (green > red * .8))  # foam is as bright as stones are
+    for f in over:
+        calm &= np.hypot(x - f["foot"][0], z - f["foot"][2]) > f["wide"] * .5 + .3 * f["high"]
+    heart, bank = calm & (d > 7), (out > 12) & (out < 60) & (red > .2)
+    if heart.sum() * g.cell**2 < 2000 or not bank.any():
+        return None
+    wet = heart & (red <= np.percentile(red[heart], 12))
+    stony = heart & (red < .55 * np.median(red[bank]))
+    stony &= green >= np.percentile(green[stony], 88) if stony.any() else False
+    if not stony.any():
+        return None
+    water, stone, grass = (np.array([np.median(green[m]), np.median(red[m])]) for m in (wet, stony, bank))
+    if stone[0] - water[0] < .012 or stone[1] - water[1] < .015:
+        return None  # it runs from bank to bank
+    M = np.stack([stone - water, grass - water], 1)
+    if abs(np.linalg.det(M)) < 1e-4:
+        return None
+    share = np.tensordot(np.linalg.inv(M), np.stack([green - water[0], red - water[1]]), 1)
+    bar = calm & (ndimage.gaussian_filter(share.clip(0, 1).sum(0), 2 / g.cell) > .5)
+    # a pixel's worth of stones is a guess; and the river goes through, whatever the light says
+    bar = ndimage.binary_opening(bar, iterations=max(1, int(3 / g.cell)))
+    lab, n = ndimage.label(bar)
+    if n:
+        bar &= (ndimage.sum_labels(bar, lab, np.arange(n + 1)) * g.cell**2 > 250)[lab]
+    if not .02 < bar.sum() / run.sum() < .85:
+        return None
+    lab, n = ndimage.label(run & ~bar)  # slivers cut off between the stones and the bank are bank
+    size = ndimage.sum_labels(run, lab, np.arange(n + 1)) * g.cell**2
+    bar = bar | (run & ((size < 300) & (np.arange(n + 1) > 0))[lab])
+    bar &= ~_thread(run, bar, share.sum(0), g.cell)
+    # Somebody drew these banks with a few straight strokes. Where a river lays stones it lays them in spits and coves.
+    steep = np.hypot(*np.gradient(ndimage.gaussian_filter(w.ground[r], 2 / g.cell), g.cell)) > .35
+    spits = run & (ndimage.distance_transform_edt(run & ~bar) * g.cell < _rough(g, run.shape) * 1.6)
+    return bar | (spits & calm & ~ndimage.binary_dilation(steep, iterations=max(1, int(3 / g.cell))))
+
+
+def _lip(g, fall, wet):
+    """The cells round a fall's brink, how far each is from it, and how high the brink stands nearest each; None where none is wet."""
+    v = fall["verts"].reshape(-1, 8)
+    v = v[v[:, 7] == 0]
+    i, j = np.clip((v[:, 2] - g.cz + g.half) / g.cell, 0, g.n - 1).astype(int), np.clip((v[:, 0] - g.cx + g.half) / g.cell, 0, g.n - 1).astype(int)
+    sl = (slice(max(0, i.min() - 40), i.max() + 41), slice(max(0, j.min() - 40), j.max() + 41))
+    if not wet[sl].any():
+        return None
+    X, Z = (np.broadcast_to(q, wet.shape)[sl] for q in g.centres())
+    d = np.array([np.hypot(X - q[0], Z - q[2]) for q in v])
+    return sl, d.min(0), v[d.argmin(0), 1]
+
+
+def _thread(run: np.ndarray, bar: np.ndarray, dry: np.ndarray, cell: float) -> np.ndarray:
+    """Where the river gets through, when the stones found would dam it: by the wettest way from piece to piece, a few metres wide."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import dijkstra
+    keep = np.zeros_like(run)
+    lab, n = ndimage.label(run)
+    size = lambda m, q, k: ndimage.sum_labels(m, q, np.arange(k + 1)) * cell**2
+    for i in np.flatnonzero(size(run, lab, n) > 2000):
+        if not i:
+            continue
+        box = ndimage.find_objects((lab == i).astype(int))[0]
+        m, b = lab[box] == i, bar[box]
+        wet, k = ndimage.label(m & ~b)
+        big = [j for j in np.flatnonzero(size(m, wet, k) > 400) if j]
+        if len(big) < 2:
+            continue
+        ids = np.full(m.shape, -1)
+        ids[m] = np.arange(m.sum())
+        cost = np.where(m & ~b, .01, .3 + np.clip(dry[box], 0, 2))
+        I, J, D = [], [], []
+        to, on, all_ = slice(None, -1), slice(1, None), slice(None)
+        for p, q, far in (((all_, to), (all_, on), 1), ((to, all_), (on, all_), 1), ((to, to), (on, on), 1.414), ((to, on), (on, to), 1.414)):
+            t = (ids[p] >= 0) & (ids[q] >= 0)
+            I.append(ids[p][t]), J.append(ids[q][t]), D.append((cost[p] + cost[q])[t] * far)
+        graph = coo_matrix((np.concatenate(D), (np.concatenate(I), np.concatenate(J))), (m.sum(),) * 2).tocsr()
+        first = max(big, key=lambda j: (wet == j).sum())
+        start = ids[wet == first][0]
+        _, back = dijkstra(graph, directed=False, indices=start, return_predecessors=True)
+        way = np.zeros(int(m.sum()), bool)
+        for j in big:
+            at = ids[wet == j][0]
+            while at >= 0 and not way[at]:
+                way[at] = True
+                at = back[at]
+        line = np.zeros_like(m)
+        line[m] = way
+        keep[box] |= m & (ndimage.distance_transform_edt(~line) * cell < 5)
+    return keep
+
+
+def _rough(g, shape) -> np.ndarray:
+    """Unevenness a few metres wide and finer, around nought and seldom past two."""
+    k = np.random.default_rng(11)
+    a, b = (ndimage.gaussian_filter(k.normal(size=shape), max(s / g.cell, .6)) for s in (5, 1.6))
+    return a / a.std() * .8 + b / b.std() * .4
+
+
 def _depth(d: np.ndarray, bank: np.ndarray, most: np.ndarray | float) -> np.ndarray:
     """How deep the bed lies d metres out: the bank's slope carried on, easing into the deepest it gets."""
     return most * -np.expm1(-(d * bank) / np.maximum(most, .05))
@@ -372,6 +481,7 @@ def fill(w) -> None:
     # a river that falls ends at the brink and begins again at the foot
     w.data["falls"] = over = falls.find(w, out)
     # from the middle ring in, so a river's near reach meets its far one
+    bared = 0.0
     for r in (2, 1, 0):
         g = w.grids[r]
         lev, wet = np.zeros((g.n, g.n), np.float32), np.zeros((g.n, g.n), bool)
@@ -388,8 +498,16 @@ def fill(w) -> None:
         if r < 2 and over:
             air = surface.rasterize([(falls.gap(f), 1) for f in over if f["ring"] <= r] or [(shapely.box(9e6, 9e6, 9.1e6, 9.1e6), 1)], g) > 0
             lab[air] = 0
+            x, z = g.centres()
+            for f in over:  # nor does the river above a fall run into the one below it past its side
+                y = G + curve - f["foot"][1] - geo.drop(f["foot"][0] ** 2 + f["foot"][2] ** 2)
+                lab[(np.hypot(x - f["foot"][0], z - f["foot"][2]) < f["wide"] + .6 * f["high"] + 10) & (y > .12 * f["high"] + 1) & (y < .8 * f["high"])] = 0
             off = ndimage.binary_dilation(air, iterations=3)
             clear = np.where(ndimage.binary_dilation(air, iterations=2), _spread(G, ~off), G)  # neither piece is to look over the edge
+        bars = _bars(w, r, np.isin(lab, [i + 1 for i, q in enumerate(out) if q["kind"] in RUNS]), over) if scan is None else None
+        if bars is not None:
+            lab[bars] = 0
+            bared += float(bars.sum()) * g.cell**2 * (r == 0)
         runs = np.zeros_like(wet)
         for i, q in enumerate(out):
             m = lab == i + 1
@@ -461,6 +579,11 @@ def fill(w) -> None:
             more = ndimage.binary_propagation(wet & ~dry, mask=(wet & ~dry) | (low & reach))
             lev, fx, fz = np.where(more, L, lev), np.where(more, _spread(fx, wet), fx), np.where(more, _spread(fz, wet), fz)
             wet = more
+        for f in over if r < 2 else []:  # a river draws down to the brink it falls over, and never stands above it
+            lip = _lip(g, f, wet)
+            if lip:
+                sl, near, high = lip
+                lev[sl] = np.where(wet[sl] & (lev[sl] > high - .5 * f["high"]) & (near < 45), np.minimum(lev[sl], high + .06 + .035 * near), lev[sl])
         sea = np.zeros_like(wet)
         if ocean is not None:
             if ocean != "far":
@@ -496,7 +619,17 @@ def fill(w) -> None:
             wide = o.sample(w.data["wet_far"][r + 1][0], x, z)  # nought where that ring has no water, such as a river four kilometres long
             d = np.where(both & (wide > 0), np.minimum(d, wide + o.cell), d)
         width = 2 * ndimage.maximum_filter(d, max(3, int(60 / g.cell)) | 1)
-        most = np.where(runs, np.clip(.36 * np.maximum(width, 2) ** .45, .3, 5), np.clip(.09 * np.maximum(width, 2) ** .8, .5, 90))
+        most = np.where(runs, np.clip(.25 * np.maximum(width, 2) ** .45, .25, 5), np.clip(.09 * np.maximum(width, 2) ** .8, .5, 90))
+        if r < 2 and (runs & wet).any():
+            # A river rolls its stones until it is just too shallow to, so a steep one is shallow: hand-sized stones let it stand about
+            # half a metre at ten metres' fall in a kilometre. Only what lands from a height digs a pool.
+            fall = np.hypot(fx, fz)
+            m = (runs & wet).astype(float)
+            grade = ndimage.gaussian_filter(np.where(m > 0, fall, 0), 12 / g.cell) / np.maximum(ndimage.gaussian_filter(m, 12 / g.cell), .02)
+            least = np.maximum(.0022 / np.maximum(grade, 3e-4), .25)
+            for f in over:
+                least = np.maximum(least, .06 * f["high"] * np.exp(-((np.hypot(x - f["foot"][0], z - f["foot"][2]) / (4 + f["wide"] * .5 + .15 * f["high"])) ** 2)))
+            most = np.where(runs, np.minimum(most, least), most)
         bank = np.where(runs, np.clip(s * .7, .035, .8), np.clip(s * .7, .05, 1.2))
         deep = _depth(d, bank, most)
         if sea.any():
@@ -517,7 +650,15 @@ def fill(w) -> None:
             t = np.clip((e - .7) / .28, 0, 1)
             t = t * t * (3 - 2 * t)
             deep = np.where(both, deep * (1 - t) + w.grids[r + 1].sample(w.data["wet_far"][r + 1][1], x, z) * t, deep)
+        for f in over if r < 2 else []:  # water runs thin over a brink, or its whole depth would stand up there above the rock
+            lip = _lip(g, f, both)
+            if lip:
+                sl, near, _ = lip
+                deep[sl] = np.minimum(deep[sl], .25 + .07 * near)
         w.data["wet_far"][r] = (np.where(both, d, 0).astype(np.float32), np.where(both, deep, 0).astype(np.float32))
+        if bars is not None:  # a flat of stones lies hardly above the water, and rises from it unevenly
+            low = _spread(lev, both) + .03 + np.minimum(dl, 14) * .03 + .05 * _rough(g, bars.shape).clip(-1, 2)
+            G = np.where(bars & ~both & (G < low + 1.2), np.clip(G, low, low + .05 * np.minimum(dl, 12)), G)
         bed = lev - np.maximum(deep, .03)
         w.ground[r] = np.where(both, np.where(sea, np.minimum(bed, np.where(d < 60, G, bed)), np.minimum(bed, G)), G).astype(np.float32)
         levels[r], wets[r], flows[r], seas[r] = np.where(both, lev, 0), wet, (fx, fz), sea
@@ -531,6 +672,8 @@ def fill(w) -> None:
     if out or ocean is not None:
         w.note("water", "mapped", "Overture Maps", "outlines; levels follow the terrain")
         w.note("water depth and flow", "inferred", "", "beds carry on the slope of the banks; rivers run downhill between them")
+        if bared:
+            w.note("river bars", "surveyed", "Sentinel-2", f"{bared:,.0f} square metres of stones stand dry between the mapped banks, by their infrared")
     _frozen(w)
 
 
@@ -804,11 +947,17 @@ def _seen(w, r: int, m: np.ndarray, part=(slice(None), slice(None))):
     if s.shape[0] != w.grids[r].n:
         return None
     v = s[part][m]
+    near = (w.data.get("infrared") or [None, None])[r] if r < 2 else None
+    if near is not None:
+        # Water lets no infrared back but what its mud throws, less than half of the red it throws. The rest is the sun and the sky
+        # mirrored on it, as bright in every colour.
+        red, dark = v[:, 0], near[1][part][m]
+        v = np.maximum(v - np.clip(red - (red - dark) / .55, 0, None)[:, None], .001)
     v = v[v.max(1) < .3]  # not cloud, not glint
     return np.percentile(v, 35, axis=0) if len(v) >= 6 else None
 
 
-CLEAR = dict(sea=(.006, .022, .040), lake=(.012, .034, .034), river=(.005, .016, .033))
+CLEAR = dict(sea=(.006, .022, .040), lake=(.012, .034, .034), river=(.0075, .0135, .0118))  # a river carries leaves' yellow, which takes the blue
 
 
 def _wind(w) -> tuple[float, float]:
@@ -1066,7 +1215,7 @@ def pack(w, out) -> dict | None:
             continue
         clear = np.array(CLEAR["river" if runs else "lake"])
         if colour is not None:  # ten-metre pixels see a river's bed and banks as well as its water
-            mud = np.clip((colour[0] - .05) / .06, 0, 1)
+            mud = np.clip((colour[0] - .03) / .04, 0, 1)
             trust = max(mud, .2 if runs else .7)
             colour = clear * (1 - trust) + colour * trust
         back, takes = optics(colour if colour is not None else clear)
@@ -1095,7 +1244,7 @@ def pack(w, out) -> dict | None:
         doc["sea"]["surf"] = waves(w, doc["sea"], out)
         if w.data.get("sea_ice") is not None:
             doc["sea"]["ice"] = round(w.data["sea_ice"], 2)
-    # one map a ring: flow east, flow south (128 is still), metres in from the shore, and how it breaks (rapids) or how open it lies (sea)
+    # one map a ring: flow east, flow south (128 is still), metres in from the shore, and how it breaks: see below
     maps = []
     for r, g in enumerate(w.grids):
         both = w.data["wet"].get(r)
@@ -1126,13 +1275,19 @@ def pack(w, out) -> dict | None:
                 k = 4 if g.cell < 4 else 1
                 u = np.stack([ndimage.gaussian_filter(_spread(q / np.maximum(s, 1e-9) * v, m), k) for q in (fx, fz)], -1)
                 M[..., :2] = np.where((both | keep)[..., None], np.clip(128 + u * 31, 1, 255), 128)
-                froude = v / np.sqrt(9.8 * depth)
-                M[..., 3] = np.where(m, np.clip((froude - .45) * 1.3, 0, .8) * np.clip(s / .012, 0, 1) * 255, 0)
+                # The first quarter says how far the bed is felt. A river leaves lying what stones it cannot roll, and those are about
+                # twelve times as large against its depth as it is steep (Shields): one that falls two metres in a kilometre slides by
+                # smooth however quick it is, and one that falls ten stands up over every stone and breaks, more at its riffles than
+                # in its pools. The rest is white of itself: a bed so steep that the water tumbles from stone to stone.
+                uneven = ndimage.gaussian_filter(np.random.default_rng(5).normal(size=m.shape), max(9 / g.cell, 1))
+                felt = np.clip((fall * np.clip(1 + .6 * uneven / uneven.std(), .3, 2.2) - .002) / .014, 0, 1)
+                felt = ndimage.gaussian_filter(_spread(felt, m), k)
+                M[..., 3] = np.where(m, np.maximum(felt * 63, np.where(fall > .045, 64 + np.clip((fall - .045) / .05, 0, .8) * 191, 0)), 0)
             for f in w.data.get("falls") or []:  # where a fall comes down the pool is white, and it streams away from there
                 x, z = g.centres()
                 far = np.hypot(x - f["foot"][0], z - f["foot"][2]) - f["wide"] * .4
-                t = np.clip(1 - far / (5 + .35 * f["high"]), 0, 1) * both
-                M[..., 3] = np.maximum(M[..., 3], t ** 1.5 * 255)
+                t = np.clip(1 - far / (4 + .22 * f["high"]), 0, 1) * both
+                M[..., 3] = np.maximum(M[..., 3], np.where(t > 0, 64 + t ** 1.3 * 171, 0))
         M[..., 2] = np.where(both | keep, np.clip(b, 1, 255), 0)
         maps.append(dict(file=out.bin(f"w_map{r}", np.moveaxis(M, -1, 0)), n=g.n))
         if doc.get("sea") and r < 3:  # one sheet of water to a place: which of it is the sea's, and which a river's or a lake's
@@ -1147,5 +1302,5 @@ def pack(w, out) -> dict | None:
             T.append(f["tris"] + n)
             n += len(f["verts"])
         doc["falls"] = dict(verts=out.bin("w_falls", np.vstack(V).astype(np.float32)), index=out.bin("w_falls_i", np.vstack(T).astype(np.uint32)),
-                            each=[dict(name=f["name"], foot=f["foot"], way=f["way"], high=round(f["high"], 1), wide=round(f["wide"], 1)) for f in over])
+                            each=[dict(name=f["name"], foot=f["foot"], way=f["way"], high=round(f["high"], 1), wide=round(f["wide"], 1), flow=round(f.get("flow", 1), 2)) for f in over])
     return doc

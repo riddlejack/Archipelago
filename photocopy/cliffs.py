@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from scipy import ndimage
 
-from . import column, panels, relief, stones, strata, surface, upright
+from . import bigwall, column, panels, relief, stones, strata, surface, upright
 from .raster import Grid, fill
 
 STEEP = (.85, 1.35)  # a slope is a face from here (40 degrees) and wholly one from here (53)
@@ -327,6 +327,7 @@ def find(w) -> None:
         near = [(q.geom.buffer(surface.width_of(q) / 2 + 1.5), 1) for q in scope.get("segment", []) if q.props.get("class") in surface.CARRIAGE and q.props.get("subtype") == "road" and not surface.raised(q)]
         no |= surface.rasterize(near, g) > 0
         no |= _stood(w, *g.centres(), STOOD)
+        no |= bigwall.zone(w, *g.centres())
         w.data["bank"][r] = bank = banks(w, g, h, scope)
         no |= bank
         no |= (surface.rasterize([(q.geom.buffer(2), 1) for q in scope.get("building", [])], g) > 0) & (s < 2)
@@ -372,10 +373,32 @@ def find(w) -> None:
         t = np.where(ndimage.binary_dilation(m, iterations=1) & ~no, np.maximum(t * t * (3 - 2 * t), shelf * .7), 0)
         w.data["cliff"][r] = m & (t > .3)
         w.data["cliff_steep"][r] = np.maximum(ndimage.gaussian_filter(t.astype(np.float32), .7), t.astype(np.float32))  # a sheer wall may be one cell wide
+    _shoulders(w)
     w.data["cliff"][1] = under_sheet(w, w.data["cliff"][WIDE], "mean") > .4
     w.data["bank"][1] = under_sheet(w, w.data["bank"][WIDE], "mean") > .4
     if earth:
         w.note("river banks", "inferred", "", "low cuts in flat ground beside a river are drawn as earth, not rock; their shape is the survey's")
+
+
+def _shoulders(w) -> None:
+    """Over a wall of soft level beds the ground leans back, and is earth and heath down to the very brink: it is no face, however steep."""
+    if w.data.get("column") or _bedded(w) < .5:
+        return
+    for r in (0, WIDE):
+        g, h, face = grid(w, r), ground(w, r), w.data["cliff"][r]
+        if not face.any():
+            continue
+        f = ndimage.gaussian_filter(h, 2.2 / g.cell)
+        s = np.hypot(*np.gradient(f, g.cell))
+        k = int(44 / g.cell) | 1
+        lo, hi = ndimage.minimum_filter(f, k), ndimage.maximum_filter(f, k)
+        lean = face & (s < 1.35) & (hi - lo > 14) & (f - lo > .62 * (hi - lo))
+        lean = ndimage.binary_opening(lean, iterations=max(1, int(1.5 / g.cell)))
+        lab, n = ndimage.label(lean)
+        if n:
+            lean = (np.bincount(lab.ravel()) * g.cell**2 > 40)[lab] & lean
+        face &= ~lean
+        w.data["cliff_steep"][r] = np.where(lean, 0, w.data["cliff_steep"][r]).astype(np.float32)
 
 
 # ----------------------------------------------------------------------------------------------------------- what is on them
@@ -441,6 +464,7 @@ class Rock:
         self.dip = (dip * math.cos(a), dip * math.sin(a))
         a = rng.uniform(0, np.pi)
         self.turn = math.cos(a), math.sin(a)
+        self.lie = None  # which way the top of a bed looks, where somebody has seen them stand on end
         thick = np.exp(rng.normal(.15, .75, 400)).clip(.25, 6)
         n = np.searchsorted(np.cumsum(thick), PILE)
         thick = thick[:n] * PILE / thick[:n].sum()
@@ -455,7 +479,22 @@ class Rock:
         """How far beds stray from the plane they were laid in, up to about a metre."""
         return .9 * self.n[0](x / 37, y / 60, z / 37) + .12 * self.n[1](x / 4, y / 9, z / 4)
 
+    def stand(self, dip: float, toward: float) -> None:
+        """Beds that dip so many degrees toward a compass bearing."""
+        d, t = math.radians(dip), math.radians(toward)
+        self.lie, self.dip = (math.sin(d) * math.sin(t), math.cos(d), -math.sin(d) * math.cos(t)), (0., 0.)
+
+    def laid(self, x, y, z):
+        """A place as it was when the beds still lay flat."""
+        if self.lie is None:
+            return x, y, z
+        b = np.array(self.lie)
+        u = np.cross(b, (0., 0., 1.)) if abs(b[2]) < .9 else np.cross(b, (1., 0., 0.))
+        u /= np.linalg.norm(u)
+        return tuple(x * q[0] + y * q[1] + z * q[2] for q in (u, b, np.cross(u, b)))
+
     def bed(self, x, y, z):
+        """The bed at a place that `laid` gave."""
         s = (y + self.dip[0] * x + self.dip[1] * z + self.sway(x, y, z)) % PILE
         i = np.minimum(np.searchsorted(self.top, s), len(self.top) - 1)
         return i, self.top[i] - s
@@ -497,6 +536,9 @@ class Rock:
             if self.stone["px"] < strata.FAR:
                 return np.broadcast_to(size, x.shape) * .5 * (1 - sure) * big + real, np.clip(-1.6 * real, 0, 1), np.zeros(len(x), int)
             # seen from miles off: its great corners are known, and not what is on them
+        if self.lie is not None:
+            x, y, z = self.laid(x, y, z)
+            X, Z = x * c - z * s, x * s + z * c
         fine = lambda metres: float(np.clip((metres / v - 1) / 1.5, 0, 1))
         i, down = self.bed(x, y, z)
         th = self.thick[i]
@@ -549,7 +591,16 @@ def _bedded(w) -> float:
 
 
 def _tint(w, r: int, bedded: float) -> np.ndarray:
-    """The rock's own colour. From above a face is a sliver in its own shadow, so most is learnt from what fell off it."""
+    """The rock's own colour. From above a face is a sliver in its own shadow, so most is learnt from what fell off it. Mountainsides
+    are broad enough to be asked themselves."""
+    w.data.pop("rock_grown", None)
+    broad = {q: _mountain(w, q) for q in ((r, 1 - r) if r in (0, 1) else (0, 1))}
+    for q in (r, 1 - r):
+        if broad[q] is not None:
+            w.data["rock_seen"] = broad[q]
+            lum, kind = np.array([.3, .6, .1]), stones.usual(w, broad[q], bedded)
+            own = broad[q] / (broad[q] @ lum)
+            return np.clip((own * .7 + kind / (kind @ lum) * .3) * (broad[q] @ lum), .06, .62)  # how pale it is was seen; its kind helps with the hue
     g, face = w.grids[r], w.data["cliff"][r]
     c, k = w.data["colours"][r], w.data["classes"][r]
     if c.shape[0] != g.n:
@@ -565,15 +616,48 @@ def _tint(w, r: int, bedded: float) -> np.ndarray:
         q = c[bare][(L >= np.percentile(L, 55)) & (L <= np.percentile(L, 95))].mean(0)
         l = q @ [.3, .6, .1]
         # dry grass and soil on the ledges are browner than the stone: only a strong colour is the rock's, or any in a desert
-        cov = w.data["covers"][r]
-        desert = 0 if cov is None else float(np.isin(cov[ndimage.binary_dilation(face, iterations=2)], (20, 60)).mean())
-        q = l + (q - l) * max(np.interp(q[0] / max(q[2], 1e-3), [1.35, 1.9], [.35, 1]), min(1, 1.6 * desert))
+        cov, wet = w.data["covers"][r], w.fact("climate.wet")
+        dry = float(np.clip((.2 - wet.value) / .08, 0, 1)) if wet else 0.  # a desert, not a dry summer
+        desert = 0 if cov is None else min(1, 1.6 * float(np.isin(cov[ndimage.binary_dilation(face, iterations=2)], (20, 60)).mean()))
+        if dry > 0:
+            # where it hardly rains nothing hides the ground, and what lies beside a wall came off it. A wall seen from above is blue with
+            # sky and shadow: its hue is that of the open ground around it
+            beside = ndimage.binary_dilation(face, iterations=max(3, int(60 / g.cell))) & ~ndimage.binary_dilation(face, iterations=2) & fair
+            if beside.sum() > 200:
+                hue = np.median(c[beside], 0)
+                q = q * (1 - dry) + dry * hue * l / max(hue @ [.3, .6, .1], 1e-3)
+                l = q @ [.3, .6, .1]
+        q = l + (q - l) * max(np.interp(q[0] / max(q[2], 1e-3), [1.35, 1.9], [.35, 1]), desert, dry)
         seen = q / max(l, 1e-3) * np.clip(1.05 * l, .05, .5) * (.84 + .16 * bedded)
         # a wide face was seen itself; of any other the kind of rock knows more than the grass and gravel round it
         w.data["rock_seen"] = seen
         much = .3 if (broad & fair).sum() * g.cell**2 > 2e4 else .65
+        much *= 1 - .8 * dry
         out = np.exp(np.log(np.maximum(seen, 1e-3)) * (1 - much) + np.log(stones.usual(w, seen, bedded)) * much)
-    return np.clip(out, .06, .62)
+    out = out * (1 - .4 * stones.grown(w))  # a wall that is seldom dry is dark, and darker for what grows in its pores
+    return np.clip(out, .04, .62)
+
+
+def _mountain(w, r: int) -> np.ndarray | None:
+    """The colour of the bare rock on faces broader than what the satellite blurs together, or None where there are none. What grows
+    in the cracks tints them all, so the least green of them speak."""
+    g, face, c, k = w.grids[r], w.data["cliff"][r], w.data["colours"][r], w.data["classes"][r]
+    if face is None or not face.any():
+        return None
+    if c.shape[0] != g.n:
+        c, k = c[::2, ::2], k[::2, ::2]
+    core = ndimage.binary_erosion(face, iterations=max(1, int(12 / g.cell))) & ~np.isin(k, (surface.SNOW, surface.BED, surface.SAND))
+    v = c[core & (c[..., 0] > .02)]
+    if len(v) * g.cell**2 < 4e4:
+        return None
+    green = v[:, 1] / v[:, 0]
+    w.data.setdefault("rock_grown", float(np.interp(np.median(green), [1.04, 1.75], [0, 1])))  # stones.grown
+    v = v[green <= max(np.percentile(green, 25), 1.02 * np.median(green[green <= np.percentile(green, 25)]))]
+    lum = v @ np.array([.3, .6, .1])
+    q = np.median(v[(lum >= np.percentile(lum, 30)) & (lum <= np.percentile(lum, 90))], 0)
+    l = float(q @ [.3, .6, .1])
+    strong = np.interp(q[0] / max(q[2], 1e-3), [1.4, 2.2], [.45, 1])
+    return np.clip((l + (q - l) * strong) * 1.08, .06, .62)  # its cracks are dark, and are drawn by themselves
 
 
 # ----------------------------------------------------------------------------------------------------------------- the mesh
@@ -905,6 +989,9 @@ def skin(w, log=None) -> None:
     rock.stone = w.data.get("stone")
     if w.data.get("column"):
         rock.dip = w.data["column"]["dip"]
+    if stands := w.fact("beds"):
+        rock.stand(*stands.value)
+        rock.bedded = b = max(b, .75)
     near, wide = w.grids[0], grid(w, WIDE)
     flat = lambda r: _smooth(w, r, _own(w, r))  # the slope that the skin is grown on
     upright.measure(w, lambda x, z: np.where(near.contains(x, z, 2), near.sample(flat(0), x, z), wide.sample(flat(WIDE), x, z)), log)
@@ -1071,4 +1158,4 @@ def pack(w, out) -> dict | None:
         stone["way"] = out.bin("c_way", np.vstack(way).T)
         if "walls" in stone:
             stone["walls"]["who"] = out.bin("c_who", np.vstack(who).T)
-    return dict(bedded=round(rock.bedded, 2), beds=out.bin("c_bed", rock.strip()), pile=PILE, dip=[round(q, 4) for q in rock.dip], tiles=meta, position=out.bin("c_pos", split(P)), normal=out.bin("c_nor", np.vstack(nor).T), colour=paint(w, out), quads=out.bin("c_quad", I), **(dict(stone=stone) if stone else {}))
+    return dict(bedded=round(rock.bedded, 2), beds=out.bin("c_bed", rock.strip()), pile=PILE, dip=[round(q, 4) for q in rock.dip], **(dict(lie=[round(q, 4) for q in rock.lie]) if rock.lie else {}), tiles=meta, position=out.bin("c_pos", split(P)), normal=out.bin("c_nor", np.vstack(nor).T), colour=paint(w, out), quads=out.bin("c_quad", I), **(dict(stone=stone) if stone else {}))

@@ -28,8 +28,20 @@ def _streams(w):
             if c == "waterfall" and f.geom.geom_type == "Point":
                 points.append((f.geom.x, f.geom.y, f.name))
             elif c in RUNS and f.geom.geom_type in ("LineString", "MultiLineString"):
-                lines += [(l, c) for l in getattr(f.geom, "geoms", [f.geom])]
+                lines += [(l, "sometimes" if f.props.get("is_intermittent") else c) for l in getattr(f.geom, "geoms", [f.geom])]
     return lines, points
+
+
+def _running(w) -> float:
+    """How much of its water a stream that dries up for part of the year has now, 0 to 1: the rain and snow of this month and the
+    last, against what the warmth takes."""
+    if not getattr(w, "when", None) or not getattr(w, "frame", None):
+        return .5
+    from .sources import climate
+    m, now = climate.months(w.frame.lat, w.frame.lon, w.origin_elevation), w.when.month - 1
+    w.credits["climate"] = climate.CREDIT
+    dry = float(m["warm"][now]) / 25 - 3.2 * float((m["wet"][now] + m["wet"][now - 1]) / 2)
+    return float(np.clip((.7 - dry) / .5, 0, 1))
 
 
 def _drops(w, lines, points):
@@ -71,7 +83,11 @@ def _drops(w, lines, points):
                     a, b = a[0], min(a[-1] + look, len(h) - 1)
                     top, foot = h[a:a + 3].max(), h[max(a, b - 3):b + 1].min()
                     if top - foot >= (3 if known[a:min(b, len(known))].any() else 5) * (1 if ring == 0 else 2.5):
-                        out.append((p[a], p[b], float(top - foot), kind, ring))
+                        # a coarse survey never saw the foot: it is veiled in spray, and the slope is drawn on through it until the valley runs level
+                        c, k10 = b, max(1, int(10 / ds))
+                        while c + k10 < len(h) and h[c] - h[c + k10] > .07 * k10 * ds and (c - a) * ds < 2.6 * (top - foot):
+                            c += 1
+                        out.append((p[a], p[b], float(top - foot), kind, ring, p[c]))
     out.sort(key=lambda t: -t[2])
     kept = []
     for t in out:
@@ -164,8 +180,9 @@ def _sheet(w, lip, foot, high, kind, ring):
         vy = vy - (9.81 * dt) * (1 - np.minimum(v / 30, 1) ** 2)
         vs = vs * (1 - .25 * dt)
         S2, Y2 = S + vs * dt, Y + vy * dt
-        rock = np.array([np.interp(S2[i], s, H[i]) for i in range(cols)]) + off
-        ahead = np.array([np.interp(S2[i] + .5, s, H[i]) for i in range(cols)]) + off
+        clear = np.clip((S2 - path[0][:, 0]) / 4, .1, 1) * off  # it lies on the brink, and stands clear of the crags below
+        rock = np.array([np.interp(S2[i], s, H[i]) for i in range(cols)]) + clear
+        ahead = np.array([np.interp(S2[i] + .5, s, H[i]) for i in range(cols)]) + clear
         hit = Y2 < rock
         a = np.clip(ahead - rock, -4, .3) / .5
         speed = np.hypot(vs, vy) * (1 - .7 * dt)
@@ -195,9 +212,17 @@ def _sheet(w, lip, foot, high, kind, ring):
         base = lip + n * c[i]
         V[i, :, 0], V[i, :, 2] = base[0] + way[0] * a[:, 0], base[1] + way[1] * a[:, 0]
         V[i, :, 1], V[i, :, 4], V[i, :, 5] = a[:, 1], a[:, 2], a[:, 3]
+    # Strips that struck a ledge have been longer on their way than those beside them. Drawn so, whatever is laid across both is torn to
+    # chevrons; real water drags what falls beside it along. So the seconds go by height, and by strip only gently.
+    if wet.sum() > 2:
+        y = np.linspace(V[wet, :, 1].max(), V[wet, :, 1].min(), 200)
+        T = np.median([np.interp(-y, -np.minimum.accumulate(v[:, 1]), v[:, 4]) for v in V[wet]], 0)
+        T = np.maximum.accumulate(ndimage.gaussian_filter1d(T, 3, mode="nearest"))
+        by = np.interp(-V[..., 1], -y, T)
+        V[..., 4] = np.maximum.accumulate(by + .5 * ndimage.gaussian_filter(V[..., 4] - by, (max(1, 5 / max(wide / (cols - 1), .1)), rows / 8), mode="nearest"), 1).clip(0)
     V[:, -1, 1] -= min(1.5, .05 * drop)  # and into the pool, wherever its surface lies
     # it frays toward its sides, and where a strip has no water
-    side = ndimage.distance_transform_edt(np.pad(wet, 1))[1:-1] - .5
+    side = ndimage.distance_transform_edt(np.pad(wet, 1))[1:-1] - 1
     V[..., 3] = c[:, None] + r.uniform(0, 50)
     V[..., 6] = (np.where(wet, side, 0) / max(1.0, wet.sum() / 2))[:, None]
     V[..., 7] = np.linspace(0, 1, rows)[None]
@@ -214,10 +239,16 @@ def find(w, bodies) -> list[dict]:
     if not lines or float(np.ptp(w.ground[1])) < 5:
         return []
     w.data["_running"] = [q["poly"] for q in bodies]
-    out = []
-    for lip, foot, high, kind, ring in _drops(w, lines, points):
+    out, sometimes, still = [], None, 0
+    for lip, foot, high, kind, ring, _ in _drops(w, lines, points):
+        if kind == "sometimes" and sometimes is None:
+            sometimes = _running(w)
+        if kind == "sometimes" and sometimes < .1:
+            still += 1
+            continue
         f = _sheet(w, np.asarray(lip), np.asarray(foot), high, kind, ring)
         if f is not None:
+            f["flow"] = .5 * sometimes if kind == "sometimes" else 1.0
             f["known"] = any(shapely.LineString([lip, foot]).distance(shapely.Point(x, z)) < 40 for x, z, _ in points)
         if f is None or f["high"] < (2.5 if ring == 0 else 8):
             continue
@@ -228,6 +259,8 @@ def find(w, bodies) -> list[dict]:
             f["name"] = points[near[0][1]][2]
         out.append(f)
     del w.data["_running"]
+    if still:
+        w.note("dry falls", "inferred", "Overture Maps, NOAA weather stations", f"{still} on streams the map says dry up for part of the year; in this month, after so little rain, they are bare rock")
     return out
 
 
@@ -239,14 +272,18 @@ def plunge(w) -> None:
     if not lines or not points:
         return
     x, z = g.centres()
-    for lip, foot, high, _, ring in _drops(w, lines, points):
+    for lip, foot, high, _, ring, level in _drops(w, lines, points):
         mid, long = (lip + foot) / 2, float(np.hypot(*(foot - lip)))
         near = min(((math.hypot(px - mid[0], pz - mid[1]), px, pz, name) for px, pz, name in points), default=None)
         if ring or high < 8 or not .45 < high / max(long, 1) < 1.8 or near[0] > .6 * long + 15:
             continue
         h = w.ground[0]
         px, pz = near[1:3]
-        top, low = (float(g.sample(h, np.array([p[0]]), np.array([p[1]]))[0]) for p in (lip, foot))
+        rise = lambda p: float(g.sample(h, np.array([p[0]]), np.array([p[1]]))[0])
+        if rise(level) < rise(foot):
+            foot = level
+            high, mid, long = rise(lip) - rise(foot), (lip + foot) / 2, float(np.hypot(*(foot - lip)))
+        top, low = rise(lip), rise(foot)
         d = np.hypot(x - mid[0], z - mid[1])
         far = .5 * long + 1.3 * high
         near_by = d < far

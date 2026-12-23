@@ -62,6 +62,7 @@ def test_rock_and_species(monkeypatch):
     monkeypatch.setattr(rock, "named", shut)
     assert next(iter(rock.at(37.734, -119.637)["kinds"])) == "granite"  # El Capitan
     assert next(iter(rock.at(63.53, -19.51)["kinds"])) == "basalt"  # Skógafoss
+    assert rock.at(31.588, -5.593, wet=.11)["kinds"] == dict(karst=.8, limestone=.2)  # the Todra's walls are hard limestone
     assert "slate" in rock.read_words("Interbedded shale and sandstone")
     met = [k.name for k in nature.met(-2.3, 34.8, "mammals")]
     assert "Crocuta crocuta" in met[:5] and "Ursus maritimus" not in met
@@ -87,7 +88,7 @@ def test_sheet_brief_and_correction():
     w.data["touches"] = [dict(fact="house.wall", value={"plaster": 3, "brick": 1}, why="as the photo shows"), dict(fact="house.wall ", value="gold"), dict(fact="flats.wall", value="gold"), dict(road="Rua A", surface="stones", width=4), dict(road="Rua Z", surface="stones")]
     touches.correct(w)
     f = w.fact("house.wall")
-    assert f.how == "told" and f.shares == {"plaster": .75, "brick": .25}
+    assert f.how == "told" and {k: s for k, s in f.shares.items() if s} == {"plaster": .75, "brick": .25} and f.shares["stone"] == 0
     assert w.data["near"]["segment"][0].props["road_surface"][0]["value"] == "paving_stones" and "road_surface" not in w.data["near"]["segment"][1].props
     assert len(w.data["touches_wrong"]) == 3
 
@@ -126,3 +127,38 @@ def test_no_picture_no_colours():
     w = world()
     w.data["mid"] = dict(building=[Feature(shapely.box(i, 0, i + 1, 1), {}) for i in range(60)], segment=[])
     assert above.look(w) is None
+
+
+def houses_on_a_lane():
+    """A lane running north between two rows of houses, with nothing measured but the ground."""
+    from photocopy import surface
+    w = world()
+    g = w.grids[0]
+    rows = [shapely.box(s * 12 - 5, z, s * 12 + 5, z + 12) for s in (-1, 1) for z in range(-120, 120, 14)]
+    flat = [np.zeros((q.n, q.n), np.float32) for q in w.grids]
+    on = surface.rasterize([(p, 1) for p in rows], g, np.int32) > 0
+    w.ground, w.top = flat, [np.where(on, 8, 0).astype(np.float32), flat[1]]
+    fine = np.full((2 * g.n, 2 * g.n), surface.GRASS, np.uint8)
+    road = np.abs(np.linspace(-g.half, g.half, 2 * g.n)) < 3
+    fine[:, road] = surface.ASPHALT
+    w.data.update(classes=[fine], views=[], footprints=[(p, 8.0, True) for p in rows], footprint_keys=[f"h{i}" for i in range(len(rows))],
+                  near=dict(building=[Feature(p, dict(id=f"h{i}", **{"class": "house"})) for i, p in enumerate(rows)],
+                            segment=[Feature(shapely.LineString([(0, -200), (0, 200)]), {"id": "s", "class": "residential", "subtype": "road"})]))
+    w.look = 0.0
+    return w
+
+
+def test_a_careful_look_is_sent_where_it_pays(tmp_path):
+    from photocopy import review
+    w = houses_on_a_lane()
+    see = review.seen(w, 0.0, 0.0, 1.65, 0.0)
+    assert abs(sum(see.values()) - 1) < 1e-6 and see["sky"] > .1
+    assert see["house.wall"] > see["house.roof"] > 0 and see["road.residential.surface"] > see["road.residential.width"] > 0
+    w.data["dossier"] = {"house.wall": dossier.Fact("plaster", "counted", "a count", .5, {"plaster": .6, "stone": .4})._asdict(),
+                       "house.wall_colour": dossier.Fact("white", "counted", "a count", .95, {"white": 1.0})._asdict()}
+    order = [q["fact"] for q in review.rank(w)]
+    assert order.index("house.wall") < order.index("house.wall_colour")
+    w.data["told"] = {"house.wall": "stone"}
+    assert "house.wall" not in [q["fact"] for q in review.rank(w)]  # what was told is not asked again
+    text = review.sheet(w, tmp_path, ask=False)
+    assert "touches" in text and (tmp_path / "review" / "look.md").read_text(encoding="utf-8").startswith("Where a look pays most")

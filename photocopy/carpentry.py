@@ -255,6 +255,46 @@ def porch(M, p, d, L, g, f, door, n, room, foot, rng, slope, wood, trim):
         M.upright(a, b, h(a) - .1, h(a) + .01, h(b) + .01, trim, y0b=h(b) - .1)
 
 
+def skirt(M, p, d, L, high, deep, slope, trim):
+    """A small roof over the ground floor, all along the front, as on houses in Japan."""
+    if L < 2 or deep < .4:
+        return
+    nx, nz, fall = -d[1], d[0], .38
+    a, b = -fall * nx, -fall * nz
+    plane = (a, b, high + .3 - a * p[0] - b * p[1])
+    at = lambda u, o: (p[0] + d[0] * u + nx * o, p[1] + d[1] * u + nz * o)
+    r = [at(0, 0), at(L, 0), at(L, deep), at(0, deep)]
+    h = lambda v: plane[0] * v[0] + plane[1] * v[1] + plane[2]
+    for t in ((r[0], r[1], r[2]), (r[0], r[2], r[3])):
+        slope(M, np.array(t), plane)
+    M.face([(c[0], h(c) - .08, c[1]) for c in r], (0.0, -1.0, 0.0), trim)
+    for a, b in ((r[3], r[2]), (r[0], r[3]), (r[2], r[1])):
+        M.upright(a, b, h(a) - .08, h(a) + .01, h(b) + .01, trim, y0b=h(b) - .08)
+
+
+def galleries(M, p, d, L, g, deep, iron, trim):
+    """A balcony as wide as the house on every floor, one over another between two columns, with a slab over the last."""
+    if L < 2.5 or deep < .7 or not g.floors:
+        return
+    nx, nz = -d[1], d[0]
+    at = lambda u, o: (p[0] + d[0] * u + nx * o, p[1] + d[1] * u + nz * o)
+    ys = [g.first + k * g.storey for k in range(g.floors)]
+    for y in (*ys, g.top - .08):
+        M.box(at(L / 2, deep / 2), d, (L / 2 - .03, deep / 2), y - .17, y, trim, under=True)
+    for u in (.16, L - .16) if L < 6.5 else (.16, L / 2, L - .16):
+        M.box(at(u, deep - .14), d, (.1, .1), ys[0], g.top - .2, trim)
+        for y in (*ys[1:], g.top - .08):
+            M.box(at(u, deep - .14), d, (.16, .16), y - .36, y - .16, trim, under=True)
+    for y in ys:
+        for a, b in ((at(.03, deep - .05), at(L - .03, deep - .05)), (at(.05, 0), at(.05, deep - .05)), (at(L - .05, 0), at(L - .05, deep - .05))):
+            long = math.dist(a, b)
+            t = ((b[0] - a[0]) / long, (b[1] - a[1]) / long)
+            M.box(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), t, (long / 2, .025), y + .92, y + .98, iron, under=True)
+            for v in np.arange(.12, long, .2):  # a flat bar each: they are many
+                c = (a[0] + t[0] * v, a[1] + t[1] * v)
+                M.upright((c[0] - t[0] * .012, c[1] - t[1] * .012), (c[0] + t[0] * .012, c[1] + t[1] * .012), y, y + .93, y + .93, iron)
+
+
 def flight(M, p, d, L, g, n, door, room, foot, kinds) -> bool:
     """Steps up to a front door on the floor above the garage, with a landing, a hood and rails. `kinds`: what the walls, the
     trim, the door, the glass and the treads are made of. False where there is no room between the wall and the pavement."""
