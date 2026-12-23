@@ -645,7 +645,7 @@ def leaflet(sp: dict, rng) -> Mesh:
     if k.get("fern"):
         return _comb(c, k["fern"], rng, k.get("pinna", .19))
     fan = "fan" in k
-    curl = (k.get("tips", .35) + .8 * bool(dry)) if fan else k.get("hang", .5) * (1.7 if dry else 1)
+    curl = k.get("tips", .35) * (.08 if dry else 1) if fan else k.get("hang", .5) * (1.7 if dry else 1)
     if not fan:
         return blade("~lance", c, k.get("breadth", .5), fold=.5, curl=curl * rng.uniform(.7, 1.3), rng=rng, fine=3)
     # a fan is one pleated sheet from its hub to near its middle: there each finger is just as broad as the room it has. Then they part, and their ends hang
@@ -660,7 +660,7 @@ def falls(sp: dict, x, much: float = 1) -> np.ndarray:
     """How far a palm's leaflet has bent by its own weight at `x`, a share of its length: (how much shorter it seems, how far down)."""
     k, dry, x = sp["frond"], sp.get("dry"), np.asarray(x, float)
     if "fan" in k:
-        curl, t = (k.get("tips", .35) + .8 * bool(dry)) * much, np.clip(x - k.get("bends", .60), 0, 1)
+        curl, t = k.get("tips", .35) * (.08 if dry else 1) * much, np.clip(x - k.get("bends", .60), 0, 1)
         return np.stack([curl * .55 * t**1.6, curl * t**1.35], -1)
     curl = k.get("hang", .5) * (1.7 if dry else 1) * much
     return np.stack([.16 * curl**2 * x**3, curl * .6 * x**2], -1)
@@ -670,7 +670,7 @@ def joint(sp: dict, j: int) -> tuple[Mesh, float]:
     """The first, second or third length of a palm's leaflet, straightened out, from 0 to 1 of itself, and how broad it is in shares of the leaflet. What hangs in a bow can't be
     one flat picture, so near by it is three."""
     k = sp["frond"]
-    straight = {q: v for q, v in sp.items() if q != "frond"} | dict(frond=k | (dict(tips=-.8 * bool(sp.get("dry"))) if "fan" in k else dict(hang=0)))
+    straight = {q: v for q, v in sp.items() if q != "frond"} | dict(frond=k | (dict(tips=0) if "fan" in k else dict(hang=0)))
     m = leaflet(straight, np.random.default_rng(5))
     a, b = joints(sp)[j:j + 2]
     x, y = m.v[:, 0], np.abs(m.v[:, 1])
@@ -708,9 +708,9 @@ def plume(sp: dict, rng) -> Spray:
     if "fan" in k:
         n, stalk = k["leaflets"], k.get("stalk", .42)
         for i in range(n):
-            a = (i / (n - 1) - .5) * k.get("span", 4.4) * (.30 if dry else 1)  # a withered one has folded up like a fan
-            d = np.array([math.sin(a), math.cos(a), -.05 + .16 * abs(math.sin(a)) + rng.normal(0, .008 if not dry else .06)])
-            put([0, stalk, 0], d, [0, 0, 1], (1 - stalk) * (1 - .14 * abs(a)) * rng.uniform(.93, 1.05))
+            a = (i / (n - 1) - .5) * k.get("span", 4.4) * (.30 if dry else 1)  # a withered one has folded up like a fan, and hangs head down with its fingers straight
+            d = np.array([math.sin(a), math.cos(a), -.05 + .16 * abs(math.sin(a)) + rng.normal(0, .008 if not dry else .09)])
+            put([0, stalk, 0], d, [0, 0, 1], (1 - stalk) * (1 - .14 * abs(a)) * rng.uniform(.93 if not dry else .80, 1.05))
             light[-1] = light[-1] * .35 + .65  # one leaf, so one colour, but for its pleats
         path = np.array([(0, stalk * t, 0) for t in np.linspace(0, 1, 5)])
         return Spray(np.array(at, float), np.array(turn), np.array(light), np.zeros(len(at), bool), [(path, np.linspace(.011, .007, 5))])

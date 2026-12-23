@@ -561,14 +561,16 @@ def column(sp: dict, rng, open_: float) -> Tree:
     near = cKDTree(spots * [1, .45, 1])
     for k in range(m):
         if k >= m * .03 and k < m * sp.get("skin_share", .62):
-            u = rng.random() ** 1.12 * .97
-            a, y = rng.uniform(0, 6.283), base + (h * .985 - base) * u
+            u = ((k * .7548777 + rng.normal(0, .004)) % 1) ** 1.12 * .97  # evenly, as chance alone would leave slits
+            a, y = k * .5698403 * 6.283 + rng.normal(0, .10), base + (h * .985 - base) * u
             to = heart(y) + np.array([math.cos(a), 0, math.sin(a)]) * R * .84 * float(outline(u)) * float(np.asarray(lobe(a, u)))
             i = near.query((to - [0, S * .55, 0]) * [1, .45, 1])[1]
             p, gap = spots[i], to - spots[i]
             away = unit((to - heart(y)) * [1, 0, 1])
             v = unit(unit(gap + [0, S * .35, 0]) + [0, .55, 0] + _any(rng) * .16)
-            tree.twig(p, v, away + _any(rng) * .4, float(np.clip(np.linalg.norm(gap) * 1.15, S * .7, S * 1.35)) * (1 - .25 * u), sp.get("breadth", .35), rng.random(), .3 + .5 * u, 0, away, rng.random() < .5)
+            size = float(np.clip(np.linalg.norm(gap) * 1.15, S * .75, S * 1.35)) * (1 - .25 * u)
+            p = p + (to - v * size * .7 - p) * [.8, .5, .8]  # its own foot is hidden among the others, and there it need not touch the limb
+            tree.twig(p, v, away + _any(rng) * .4, size, sp.get("breadth", .35), rng.random(), .3 + .5 * u, 0, away, rng.random() < .5)
             continue
         line, L = (lead, h * .2) if k < m * .03 else feet[rng.integers(len(feet))]
         low = line[0, 1] < base + h * .12  # the foot of the crown is as full as the rest
