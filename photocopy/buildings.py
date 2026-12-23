@@ -509,6 +509,11 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
         _above(j, M, blocks, main, rng)
 
 
+def faces(dx: float, dz: float) -> str:
+    """Which way a wall looks that runs along (dx, dz): east, south, west or north."""
+    return ("east", "south", "west", "north")[int(round(math.atan2(dx, -dz) / (math.pi / 2))) % 4]
+
+
 def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng, beside, room=0.0):
     """One wall on the outside, dressed for the way it faces."""
     f = j.family
@@ -542,8 +547,11 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
             dress += 8
         if style["escape"] and 3 <= g.floors <= 7 and L > 4.5:
             free = [c for c in range(n) if not mask >> c & 1 and c != 0] or [0]
-            at = (j.tags.get("told") or {}).get("landing")
-            dress += 32 * (1 + (free[len(free) // 2] if at is None else min(max(int(at), 0), n - 1)))
+            told = j.tags.get("told") or {}
+            at, on = told.get("landing"), told.get("escape")
+            at = at.get(faces(*d)) if isinstance(at, dict) else at
+            if not isinstance(on, dict) or on.get(faces(*d)):
+                dress += 32 * (1 + (free[len(free) // 2] if at is None else min(max(int(at), 0), n - 1)))
     elif face in (BACK, SIDE) and n and f.balcony in (fa.LOGGIA, fa.SLAB, fa.TIMBER) and style["balcony"] and face == BACK:
         dress = style["balcony"]
     if f.ac and n and style["chance"][3] < 0.8:
@@ -1405,7 +1413,7 @@ def _shops(w, jobs, close) -> list[dict]:
             slot[free] = (name, kind)
         usual = have[0][2]
         a, b = np.array(fronts[i].coords[0]), np.array(fronts[i].coords[-1])
-        looks = ("east", "south", "west", "north")[int(round(math.atan2(b[0] - a[0], -(b[1] - a[1])) / (math.pi / 2))) % 4]
+        looks = faces(b[0] - a[0], b[1] - a[1])
         rows = (jobs[job].tags.get("told") or {}).get("shops") or {}
         if said := rows.get(looks) or rows.get(""):  # somebody has looked
             from . import houses
