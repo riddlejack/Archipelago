@@ -60,7 +60,7 @@ export const thrownLight = (at0: N, n0: N, above0: N): N => (Fn as N)(() => {
   // one wall's paint does not stain the next: part of what it throws has been to the pavement and other walls first
   const paint = b.rgb.mul(b.rgb).toVar(), thrown = mix(paint, vec3(dot(paint, vec3(0.2126, 0.7152, 0.0722))), 0.35);
   // the finish takes its share off all that lies between houses, for the sky they hide (hollow.ts). This light comes from those very houses, so it is given that much more beforehand
-  const kept = mix(float(1), openSky(p, n, above).mul(0.65).add(0.35), hollowed);
+  const kept = mix(float(1), openSky(p, n, above).mul(0.75).add(0.25), hollowed);
   // half of it, as a wall sees it, and a third more for what goes to and fro between the two
   return thrown.mul(thrownKey).mul(upright.add(level)).mul(smoothstep(0.012, 0.03, much)).add(up).mul(inside).mul((0.5 * 1.33) / Math.PI).div(kept);
 })();

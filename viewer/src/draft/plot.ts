@@ -9,7 +9,7 @@ export type Rgb = [number, number, number];
 
 /** What a place has in common with its neighbours: photocopy/kits.py makes it, docs/photocopy/KITS.md says what is in it. */
 export interface Kit {
-  kit: number; id: string; at: [number, number]; cc: string; rc: string; kind: string; month: number; place: Record<string, string>;
+  kit: number; id: string; at: [number, number]; cc: string; rc: string; kind: string; month: number; /** the land's, as the ecoregions count them; 8 is temperate grassland */ biome: number; place: Record<string, string>;
   doc: Pick<WorldDoc, 'facing' | 'materials' | 'plants' | 'floor' | 'life' | 'roads' | 'traffic' | 'folk' | 'column'> & { flora?: unknown };
   paving: { laid: (string | null)[]; skins: { steep: number; list: unknown[] }; runs: { row: number[]; share: number }[]; carriage: number[][] };
   sections: Record<string, { w: number; x?: [number, number, string, -1 | 0 | 1][] }>;
@@ -51,7 +51,7 @@ export type Living = 'city' | 'suburb' | 'country';
 /** Water of the near square, on its cells. `level` counts only where `wet` does. */
 export interface Shore { banks: Float64Array[]; wet: Uint8Array; level: Float32Array; firm: Uint8Array | null; walls: Quay[] }
 /** A wall along the water: points of the bank, the way inland at each, the water's level and the ground's behind it. */
-export interface Quay { p: [number, number][]; n: [number, number][]; low: number[]; top: number[] }
+export interface Quay { p: [number, number][]; n: [number, number][]; low: number[]; top: number[]; /** how much higher the pavement behind it lies than the ground */ up?: number[]; /** and how far behind it that begins; 0 where it doesn't */ to?: number[] }
 
 export interface Plot {
   frame: Frame;
