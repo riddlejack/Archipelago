@@ -632,7 +632,7 @@ out.assign(vec3(e.at, 1));
             const up = room.mul(oneMinus(far)).mul(shake.mul(0.7).add(1)).mul(felt.mul(0.65).add(0.35)).mul(max(float(2).div(exp(kh).add(exp(kh.negate()))), 0.12)).toVar();
             slope.addAssign(at.xy.mul(up));
             rough.addAssign(at.z.mul(up).mul(up));
-            white.assign(at.w.mul(mix(up.min(1), float(1), smoothstep(0.3, 0.8, rapid))).min(0.92));
+            white.assign(at.w.mul(mix(up.min(1), float(1), smoothstep(0.3, 0.8, rapid))).mul(smoothstep(0.16, 0.42, up).max(smoothstep(0.1, 0.4, rapid))).min(0.92)); // a deep river has no white on it
           });
           // too far off to be made out they still scatter the light
           rough.addAssign(far.mul(smoothstep(0.6, 2, v)).mul(felt.mul(0.03).add(0.005)));
@@ -723,7 +723,7 @@ out.assign(vec3(e.at, 1));
       const under = bed.mul(T).add(body).toVar();
 
       // ---- what it mirrors
-      const sigma = sqrt(rough.add(1e-5)).toVar(), face = dot(Nn, V), c = sqrt(face.mul(face).add(0.0012)).min(1).toVar(); // a side turned away is hidden by one that is not
+      const sigma = sqrt(rough.add(1e-5)).toVar(), face = dot(Nn, V), c = sqrt(face.mul(face).add(rough.mul(0.5).add(0.0001).min(0.0012))).min(1).toVar(); // a side turned away is hidden by one that is not
       const F = float(0.02).add(pow(oneMinus(c), exp(sigma.mul(-2.69)).mul(5)).mul(0.98).div(sigma.pow(1.5).mul(22.7).add(1))).toVar();
       // seen low, the faces turned to the eye are the ones that show, by as much as their slopes spread (Cox and Munk's weight)
       const flatV = length(V.xz).toVar(), tip = min(rough.mul(0.5).mul(flatV).div(max(V.y, 0.01)), sigma.mul(0.8)).toVar();
@@ -740,7 +740,7 @@ out.assign(vec3(e.at, 1));
         // that stands between, high and low, and a tower's image is a long shaken column. Three rays share those slopes out, turned from pixel to pixel.
         const loose = sigma.greaterThan(0.02), rays = select(loose, int(3), int(1)).toVar(), steps = select(loose, int(14), int(26)).toVar();
         const j = fract(interleavedGradientNoise(screenCoordinate.xy).add(this.phase)).toVar(), got = vec4(0).toVar(), from = cameraViewMatrix.mul(vec4(P, 1)).xyz.toVar();
-        const to = vec2(V.x, V.z).div(max(flatV, 1e-3)).toVar(), where = float(60).toVar(), level = this.glass.on.greaterThan(0.5).and(abs(P.y.add(P.xz.sub(cameraPosition.xz).dot(P.xz.sub(cameraPosition.xz)).mul(FALL)).sub(this.glass.level)).lessThan(1.6)).toVar();
+        const to = vec2(V.x, V.z).div(max(flatV, 1e-3)).toVar(), where = float(60).toVar(), level = this.glass.on.greaterThan(0.5).and(abs(P.y.add(P.xz.sub(cameraPosition.xz).dot(P.xz.sub(cameraPosition.xz)).mul(FALL)).sub(this.glass.level)).lessThan(j.mul(1.9).add(0.5))).toVar(); // a river leaves the mirror's level little by little, and no line lies across it there
         Loop({ start: int(0), end: rays, type: 'int', name: 'k' }, ({ k }: N) => {
           const q = fract(j.mul(7.13).add(float(k).mul(0.618))).toVar(), u = float(k).add(j).div(float(rays)).mul(2).sub(1).toVar(); // -1..1, one ray to each third
           // the bell curve's own spread, near enough: u + 0.6 u^3 has the slopes' share of small and great
@@ -768,7 +768,7 @@ out.assign(vec3(e.at, 1));
       const fh = float(0.02).add(pow(oneMinus(clamp(dot(H, V), 0, 1)), 5).mul(0.98));
       // unless a hill, or what the mirror shows just there, stands before the sun
       const clear = oneMinus(max(this.landAt(sky.sunDir, 0), hit.z.mul(smoothstep(0.94, 0.99, dot(R, sky.sunDir)))));
-      const glint = sky.key.mul(sunny).mul(fh).mul(facing).div(max(V.y, sigma.mul(0.5).add(0.02)).mul(4).mul(pow(max(H.y, 0.3), 4))).mul(clear).mul(step(0.0, sky.sunDir.y)).min(vec3(400));
+      const glint = sky.key.mul(sunny).mul(fh).mul(facing).div(max(V.y, sigma.mul(0.5).add(0.02)).mul(4).mul(pow(max(H.y, 0.3), 4))).mul(clear).mul(step(0.0, sky.sunDir.y)).mul(oneMinus(smoothstep(0.7, 0.97, sky.cover))).min(vec3(400)); // through a closed deck comes light, and no sun to glint
 
       // foam is lit as the wave's own side is
       const foam = sky.key.mul(sunny).mul(max(dot(normalize(vec3(slope.x.mul(-0.7), 1, slope.y.mul(-0.7))), sky.sunDir), 0)).add(sky.clear(vec3(0.01, 1, 0)).mul(2.2)).div(Math.PI).mul(froth.mul(0.80)).toVar();

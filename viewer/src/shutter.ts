@@ -28,7 +28,7 @@ export class Shutter {
   constructor(private readonly drawn: THREE.Texture) {
     const now = texture(drawn).sample(screenUV) as N, was = this.mean.sample(screenUV), top = this.peak.sample(screenUV);
     const lit = now.rgb.mul(smoothstep(this.white.mul(0.15), this.white.mul(0.6), max(now.r, max(now.g, now.b))));
-    this.quads = [vec4(mix(was.rgb, now.rgb.min(4000), this.part), 1), vec4(mix(max(top.rgb, lit.min(4000)), lit.min(4000), this.part.greaterThan(0.999).select(1, 0)), 1)].map((node) => {
+    this.quads = [mix(was, vec4(now.rgb.min(4000), now.a), this.part), vec4(mix(max(top.rgb, lit.min(4000)), lit.min(4000), this.part.greaterThan(0.999).select(1, 0)), 1)].map((node) => {
       const m = new THREE.NodeMaterial();
       m.fragmentNode = node as never;
       m.depthTest = m.depthWrite = false;
@@ -43,10 +43,10 @@ export class Shutter {
 
   /** What to show of a pixel drawn as `colour`. */
   over(colour: N): N {
-    const mean = this.mean.sample(screenUV).rgb, line = max(this.peak.sample(screenUV).rgb.sub(mean), vec3(0)).mul(this.night).mul(TRAIL);
+    const mean = this.mean.sample(screenUV), line = max(this.peak.sample(screenUV).rgb.sub(mean.rgb), vec3(0)).mul(this.night).mul(TRAIL);
     // a line of light is as bright as film can hold, not as the lamp was
     const held = line.div(dot(line, vec3(0.33)).div(this.white.mul(6)).add(1));
-    return vec4(mix(colour.rgb, mean.add(held), this.open), 1);
+    return mix(colour, vec4(mean.rgb.add(held), mean.a), this.open);
   }
 
   start(): void { this.n = 0; }
