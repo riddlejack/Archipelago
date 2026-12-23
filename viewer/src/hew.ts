@@ -93,11 +93,11 @@ function slabs(doc: HewDoc): (x: number, y: number, z: number, cell: number, n: 
       const edge = Math.max(size > 1 ? 1.9 : 0.4, 1.3 * cell), u = along[0] * x + along[2] * z + 0.5 * wave(x / 7, y / 7 + 3, z / 7), v = up[0] * x + up[1] * y + up[2] * z + 0.5 * wave(x / 7 + 4, y / 7, z / 7);
       const stands = (k: number): [number, number, number] => {
         const [top, hard, thick] = packs[k], a = pieces(u, size * (3.5 + 6 * chaos(k, salt)), edge, k * 7 + salt), c = pieces(v, size * (3 + 7 * chaos(k, salt + 1)), edge, k * 7 + salt + 1);
-        return [clamp((size > 1 ? 0.4 : 0.26) * thick, 0.12, most) * (1.5 * (hard - 0.5) + 1.1 * (a[0] - 0.5) + 1.1 * (c[0] - 0.5)) * clamp((thick / Math.max(0.1, cell * turn) - 0.7) / 1.2), Math.min(a[1], c[1]), top - thick];
+        return [clamp((size > 1 ? 0.4 : 0.26) * thick, 0.12, most) * (1.5 * (hard - 0.5) + 0.3 * (a[0] - 0.5) + 0.3 * (c[0] - 0.5)) * clamp((thick / Math.max(0.1, cell * turn) - 0.7) / 1.2), Math.min(a[1], c[1]), top - thick];
       };
       const own = stands(i), lo = s - own[2], hi = packs[i][0] - s, beside = stands((i + (lo < hi ? M - 1 : 1)) % M), d = Math.min(lo, hi);
       const open = clamp(wave(x / 11 + 2, y / 11, z / 11) * 2 + 0.55), slot = Math.exp(-((d / Math.max(0.16 * size, soft * 0.7)) ** 2)) * open, crack = Math.exp(-((own[1] / Math.max(0.16, cell * 0.45)) ** 2)) * open;
-      return [own[0] + (beside[0] - own[0]) * 0.5 * (1 - smooth(0, soft, d)) - 0.55 * size * slot - 0.3 * crack + (size > 1 ? 0 : 0.2 * wave(x / 2.3, y / 2.3, z / 2.3) * clamp(2.2 - cell)), clamp(0.55 * slot + 0.3 * crack)];
+      return [own[0] + (beside[0] - own[0]) * 0.5 * (1 - smooth(0, soft, d)) - 0.33 * size * slot - 0.18 * crack + (size > 1 ? 0 : 0.2 * wave(x / 2.3, y / 2.3, z / 2.3) * clamp(2.2 - cell)), clamp(0.55 * slot + 0.3 * crack)];
     };
   }
 }

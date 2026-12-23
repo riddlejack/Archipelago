@@ -403,7 +403,7 @@ def test_what_stands_on_a_lip_is_not_planted_on_the_slope_behind_it():
     from types import SimpleNamespace
 
     c = Camera(width=1000, height=750, pitch=-12, f=800)
-    ground = lambda x, z, what="top": np.where(np.asarray(z, float) > -7, 0.0, np.maximum(-3.0, (np.asarray(z, float) + 7) * .8))
+    ground = lambda x, z, what="top": np.where(np.asarray(z, float) > -7, 0.0, np.maximum(-12.0, (np.asarray(z, float) + 7) * .8))
     near = np.zeros((750, 1000), np.float32)
     (a, b), _ = c.project(np.array([[0, 0, -5.], [0, .8, -6.6]]))
     near[int(b[1]):int(a[1]), 300:700] = .2  # a clump, from its foot to its twigs
