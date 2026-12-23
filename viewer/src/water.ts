@@ -513,14 +513,15 @@ out.assign(vec3(e.at, 1));
           const d = flow.mul(f.sub(0.5)).mul(T).add(o);
           for (const [size, turn, a] of [[6.1, 0.4, 0.8], [2.3, 2.2, 0.8], [0.83, 4.1, 0.65]]) put(this.chop(P.xz, size, turn, d, quick.mul(a).mul(w), px));
         }
-        // still water takes what the wind gives it over its own length; a stream lies low between its banks, and a river broad enough for boats is open to it, and to their wash
-        const open = smoothstep(9, 42, shore).toVar(), F = max(K.fetch, 0.0001), blow = clamp(F.mul(3), 0, 1).sqrt().mul(mix(float(1), open.mul(0.8).add(0.15), K.runs)).mul(smoothstep(0.2, 9, shore).mul(0.75).add(0.25)).mul(gust).toVar();
+        // still water takes what the wind gives it over its own length; a stream lies low between its banks, and a river
+        // broad enough for boats feels half of it over the walls and roofs, and their wash
+        const open = smoothstep(9, 42, shore).toVar(), F = max(K.fetch, 0.0001), blow = clamp(F.mul(3), 0, 1).sqrt().mul(mix(float(1), open.mul(0.5).add(0.15), K.runs)).mul(smoothstep(0.2, 9, shore).mul(0.75).add(0.25)).mul(gust).toVar();
         const s = sqrt(max(U, K.runs.mul(open).mul(4)).mul(0.0021).add(0.0004)).mul(blow).toVar();
         // short waves that cross: the wind's longest, what walls and boats send back through them, and the small ones on their backs
         put(this.chop(P.xz.sub(bend), 23, dir - 0.5, W.mul(this.clock).mul(1.9), s.mul(clamp(F.mul(0.45), 0, 0.85)), px));
         put(this.chop(P.xz.add(bend), 9.7, dir + 0.35, W.mul(this.clock).mul(1.25), s.mul(clamp(F.mul(0.8), 0, 1)), px));
         put(this.chop(P.xz.sub(bend.mul(0.6)), 3.1, dir - 1.1, W.mul(this.clock).mul(0.71), s.mul(0.8), px));
-        put(this.chop(P.xz, 1.07, dir + 0.9, W.mul(this.clock).mul(0.42), s.mul(0.7), px));
+        put(this.chop(P.xz, 1.07, dir + 0.9, W.mul(this.clock).mul(0.42), s.mul(0.55), px));
         // the waves its bed raises, which stand where they are (current.ts), shaken a little by what is carried through them
         const wide1 = max(length(gx), length(gy)).toVar(), far = smoothstep(0.35, 1.1, wide1).toVar();
         const shake = boil.sub(0.5).mul(0.5).toVar(), room = smoothstep(0.1, 1.6, shore).toVar();

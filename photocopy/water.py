@@ -579,6 +579,12 @@ def fill(w) -> None:
             more = ndimage.binary_propagation(wet & ~dry, mask=(wet & ~dry) | (low & reach))
             lev, fx, fz = np.where(more, L, lev), np.where(more, _spread(fx, wet), fx), np.where(more, _spread(fz, wet), fz)
             wet = more
+        elif r < 2 and wet.any():
+            # a coarse survey makes hollows beside a river that lie lower than its water, which would run into them: its banks hold
+            off = ndimage.distance_transform_edt(~wet) * g.cell
+            low = _spread(lev, wet) - G
+            hold = low + .05 - .02 * np.maximum(off - 12, 0)
+            G = np.where(~wet & (off < 60) & (low < 1.5) & (hold > 0) & ~air, G + hold, G).astype(np.float32)
         for f in over if r < 2 else []:  # a river draws down to the brink it falls over, and never stands above it
             lip = _lip(g, f, wet)
             if lip:
@@ -1147,7 +1153,7 @@ def pack(w, out) -> dict | None:
     boxes = [shapely.box(g.cx - g.half, g.cz - g.half, g.cx + g.half, g.cz + g.half) for g in w.grids[:3]]
     spread = [None if wets[r] is None or not wets[r].any() else _spread(levels[r], wets[r]) for r in range(3)]
 
-    def lay(p, r, still):
+    def lay(p, r, still, body=None):
         nonlocal n
         if p.is_empty or p.geom_type != "Polygon" or p.area < 4:
             return False
@@ -1166,7 +1172,7 @@ def pack(w, out) -> dict | None:
         T = np.where(((b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0]) > 0)[:, None], T[:, ::-1], T)
         pos.append(np.column_stack([U[:, 0], y, U[:, 1]]))
         idx.append(T + n)
-        who.append(np.full(len(U), len(meta), np.uint8))
+        who.append(np.full(len(U), len(meta) if body is None else body, np.uint8))
         n += len(U)
         return True
 
@@ -1178,8 +1184,9 @@ def pack(w, out) -> dict | None:
         groups.setdefault(("runs" if q["runs"] else f"{i}") + ("" if q.get("ice") is None else " ice"), []).append(q)
     order = sorted(groups.items(), key=lambda t: -sum(q["poly"].area for q in t[1]))[:200]
     U10, _ = _wind(w)
+    whose = [None if wets[r] is None else np.zeros(wets[r].shape, np.uint8) for r in range(3)]  # which body's sheet lies there
     for key, qs in order:
-        runs, laid = key.startswith("runs"), False
+        runs, laid, mine = key.startswith("runs"), False, []
         level = None if runs else qs[0]["level"]
         colour = None
         for r in (0, 1, 2):
@@ -1211,6 +1218,7 @@ def pack(w, out) -> dict | None:
                     p = p.difference(boxes[r - 1].buffer(-.4 if r == 1 else -4))
                 for part in getattr(p, "geoms", [p]):
                     laid |= lay(part, r, level)
+            mine.append((r, sl, m))
         if not laid:
             continue
         clear = np.array(CLEAR["river" if runs else "lake"])
@@ -1226,8 +1234,27 @@ def pack(w, out) -> dict | None:
                          back=back, takes=takes, fetch=round(min(math.sqrt(area) / 1000, 12) * (1 if runs else _air(w, qs[0]["poly"])), 4)))
         if qs[0].get("ice") is not None:
             meta[-1]["ice"] = round(qs[0]["ice"], 2)
+        for r, sl, m in mine:
+            whose[r][sl][m] = len(meta)
         if len(meta) >= 250:
             break
+    # Water the scan found past what the map draws, at some level of its own: it has its neighbour's look. Left out, it is a wet bed with nothing in it.
+    for r in (0, 1):
+        if whose[r] is None or not whose[r].any():
+            continue
+        g, left = w.grids[r], wets[r] & (whose[r] == 0)
+        near = whose[r][tuple(ndimage.distance_transform_edt(whose[r] == 0, return_distances=False, return_indices=True))]
+        for s, v in features.shapes(ndimage.binary_dilation(ndimage.binary_opening(left), iterations=3 if r == 0 else 1).astype(np.uint8), mask=None, transform=Affine(g.cell, 0, g.cx - g.half, 0, g.cell, g.cz - g.half)):
+            p = shapely.geometry.shape(s).simplify(g.cell * 1.1)
+            if not v or p.is_empty:
+                continue
+            q = p.representative_point()
+            body = int(near[int(np.clip((q.y - g.cz + g.half) / g.cell, 0, g.n - 1)), int(np.clip((q.x - g.cx + g.half) / g.cell, 0, g.n - 1))]) - 1
+            if r:
+                p = p.difference(boxes[0].buffer(-.4))
+            for part in getattr(p, "geoms", [p]):
+                if body < len(meta):
+                    lay(part, r, None, body)
     doc: dict = dict(bodies=meta, wind=round(U10, 1))
     if pos:
         doc.update(position=out.bin("w_pos", np.vstack(pos).astype(np.float32)), index=out.bin("w_idx", np.vstack(idx).astype(np.uint32)), body=out.bin("w_body", np.concatenate(who)))
