@@ -255,6 +255,55 @@ def porch(M, p, d, L, g, f, door, n, room, foot, rng, slope, wood, trim):
         M.upright(a, b, h(a) - .1, h(a) + .01, h(b) + .01, trim, y0b=h(b) - .1)
 
 
+def flight(M, p, d, L, g, n, door, room, foot, kinds) -> bool:
+    """Steps up to a front door on the floor above the garage, with a landing, a hood and rails. `kinds`: what the walls, the
+    trim, the door, the glass and the treads are made of. False where there is no room between the wall and the pavement."""
+    wall, trim, leaf, glass, tread = kinds
+    rise, bw = g.first - g.ground, L / n
+    steps = max(3, round(rise / .195))
+    run, land = steps * .255, 1.1
+    if room < run + land + 1.6 or bw < 1.5 or rise > 3.7:
+        return False
+    nx, nz = -d[1], d[0]
+    u, w = min(max((door + .5) * bw, .8), L - .8), .62
+    at = lambda s, o: (p[0] + d[0] * s + nx * o, p[1] + d[1] * s + nz * o)
+    top = g.first + .02
+    # the case of the door hides the window drawn behind it
+    M.box(at(u, .06), d, (.74, .1), top, top + 2.78, trim, under=True)
+    M.box(at(u, .1), d, (.47, .08), top, top + 2.08, leaf)
+    M.box(at(u, .12), d, (.27, .07), top + 1.05, top + 1.85, glass)
+    M.box(at(u, .1), d, (.47, .08), top + 2.18, top + 2.52, glass)
+    M.box(at(u, land / 2), d, (w + .1, land / 2), foot, top, wall, top=tread)
+    hood = min(top + 2.95, g.first + g.storey - .15)
+    M.box(at(u, land / 2), d, (w + .2, land / 2 + .1), hood - .24, hood, trim, under=True)
+    M.box(at(u, land / 2), d, (w + .28, land / 2 + .18), hood, hood + .09, trim, under=True)
+    for s in (-1, 1):
+        M.box(at(u + s * w, land - .08), d, (.06, .06), top, hood - .24, trim)
+    for k in range(steps):
+        y = top - (k + 1) * rise / steps
+        a = land + k * .255
+        M.box(at(u, a + .1275), d, (w, .1275), foot, y, wall, top=tread)
+        M.box(at(u, a + .15), d, (w + .02, .14), y - .04, y + .005, trim, top=tread, under=True)
+    n3 = (d[0], 0, d[1])
+    for s in (-1, 1):
+        e = u + s * (w - .04)
+        a, b = at(e, land), at(e, land + run)
+        for h, wide in ((.92, .075), (.12, .05)):
+            bar(M, (a[0], top + h, a[1]), (b[0], g.ground + h, b[1]), wide, n3, trim)
+        c, f = at(e - .035, land), at(e - .035, land + run)
+        hi = [(c[0], top + .955, c[1]), (f[0], g.ground + .955, f[1]), (f[0] + d[0] * .07, g.ground + .955, f[1] + d[1] * .07), (c[0] + d[0] * .07, top + .955, c[1] + d[1] * .07)]
+        M.face(hi, (0.0, 1.0, 0.0), trim)
+        for o in np.arange(.13, run, .13):
+            q, y = at(e, land + o), top - rise * o / run
+            bar(M, (q[0], y + .1, q[1]), (q[0], y + .92, q[1]), .035, n3, trim)
+        M.box(b, d, (.075, .075), foot, g.ground + 1.12, trim)
+        for o in np.arange(.1, land - .15, .13):
+            q = at(e, o)
+            bar(M, (q[0], top, q[1]), (q[0], top + .92, q[1]), .035, n3, trim)
+        M.box(at(e, land / 2), d, (.035, land / 2), top + .9, top + .96, trim, under=True)
+    return True
+
+
 # --------------------------------------------------------------------------------------------------------- roofs
 
 def ridge(M, b, kind, wide=.16, high=.05):

@@ -403,7 +403,7 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
         foot = j.floor - 0.32
     main = [b for b in blocks if not b.extra]
     style = dict(chance=rng.random(6), project=rng.random() < f.projecting, balcony=f.balcony if rng.random() < f.balconies else 0, escape=rng.random() < f.escape,
-                 frame=rng.random() < f.frame, porch=rng.random() < f.porch)
+                 frame=rng.random() < f.frame, porch=rng.random() < f.porch, flight=rng.random() < f.flight)
     for b in main:
         flat = b.kind == FLAT
         crown = (max(f.cornice[1], 0.2) if flat else 0.12) if near else 0.3
@@ -511,6 +511,10 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
         dress += 16
     if f.loggia:
         dress &= ~7  # its balconies are counted in bays, not hung on by the viewer
+    if street and n and j.near and style["flight"] and g.floors and not shop and not tall and not mask >> door & 1 and room > 5:
+        if carpentry.flight(M, p, d, L, g, n, door, room, foot, (BLANK, TRIM, ACCENT, GLASS, LEVEL)):
+            dress &= ~8
+            low = fa.GARAGE if n > 1 and L > 5 else low
     jetty = min(f.jetty, room - 1.2) if street and j.near and not tall and g.floors and n and not mask else 0
     attic = 1 if peak > 2.3 else 0
     if jetty > .1:  # the ground floor stands back under the others
@@ -981,9 +985,9 @@ def _surroundings(w, near: list[tuple[object, float]]) -> list[np.ndarray]:
         h = np.full(len(A), -1e9)
         np.maximum.at(h, i[m], tops[k[m]])
         beside = np.minimum(beside, h)
-    # room before each wall, up to four metres: to a neighbour, or to the wheels
-    room = np.full(len(A), 4.0)
-    q = shapely.linestrings(np.stack([mid + N * .15, mid + N * 4.0], 1))
+    # room before each wall, up to nine metres: to a neighbour, or to the wheels
+    room = np.full(len(A), 9.0)
+    q = shapely.linestrings(np.stack([mid + N * .15, mid + N * 9.0], 1))
     i, k = tree.query(q, predicate="intersects")
     m = who[i] != k
     if m.any():
@@ -1036,7 +1040,9 @@ def raise_all(w, log) -> None:
     """Every building of a world: w.data gets `buildings` (the mesh), `footprints` and `footprint_keys`."""
     lat, lon = w.frame.lat, w.frame.lon
     where = fa.region(w.place, lat, lon, w.origin_elevation)
-    home = vernacular.local(w.place, lat, lon)
+    known = vernacular.Counted(lat, lon)
+    if home := vernacular.local(w.place, lat, lon):
+        home = vernacular.counted(home, known)
     from . import landmarks
     raw = []
     said, year = fronts.merge(w), era(w)
@@ -1113,7 +1119,7 @@ def raise_all(w, log) -> None:
             fam = fronts.painted(said.get(key), fam)
             guess = guess or float(np.clip(0.26 * math.sqrt(poly.area) + 6, 7, 21))
         else:
-            fam = fa.choose(p, guess or seen or 8, poly.area, where, rng, block, bool(lone), bool(count > 160), year, quay if near and shore and shore(xy[:, 0], xy[:, 1])[0].min() < 9 else home)
+            fam = fa.choose(p, guess or seen or 8, poly.area, where, rng, block, bool(lone), bool(count > 160), year, quay if near and shore and shore(xy[:, 0], xy[:, 1])[0].min() < 9 else home, known.lean)
             read = said.get(key) or {}
             fam = fronts.told(said.get(key), fam, where, (guess or seen or 8) >= 13.5, year)
             if read.get("height"):  # the photo saw how high it stands
@@ -1127,10 +1133,9 @@ def raise_all(w, log) -> None:
         elif seen:
             guess = max(seen, 2.6)
         elif guess is None:
-            low = fam.pitched >= .9 and fam.fh < 3
-            tall = vernacular.storeys(home, poly.area, rng) if home else 0
-            n = 1 if poly.area < (45 if beside else 110) or lone and where == "north" else int(rng.choice([1, 2, 2])) if low else int(rng.choice([2, 2, 3, 3, 4]))
-            guess = {"church": 9.0, "civic": 11.0, "shed": 4.2 if poly.area < 300 else 6.5, "log cabin": 2.7 if poly.area < 90 else 3.4}.get(fam.name, fam.gh + (int(tall) - 1) * fam.fh + .3 + (max(fam.knee, .42 * fam.fh) if tall % 1 else fam.knee) if home and fam.wall != fa.SHEDS else fam.gh + (n - 1) * fam.fh + 0.4)
+            floors = known.storeys(home, poly.area, count > 160 and beside > 1, rng)
+            slope = max(fam.knee, .42 * fam.fh) if floors % 1 else fam.knee
+            guess = {"church": 9.0, "civic": 11.0, "shed": 4.2 if poly.area < 300 else 6.5, "log cabin": 2.7 if poly.area < 90 else 3.4}.get(fam.name, fam.gh + (int(floors) - 1) * fam.fh + .3 + slope)
         elif what and what != "palace":
             pass
         elif not laser and p.get("roof_height"):

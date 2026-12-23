@@ -2,8 +2,9 @@
 
 facades.py knows the whole world roughly, a mix of families for every country. Here are the places where that is not good
 enough: a fishing village in Lofoten is not Oslo, a Ligurian harbour is not Rome, the New Forest is not London. A `Local`
-gives such a place its own mix, how many storeys a house there has when nobody measured it, how wide a house in a row is
-where the map drew the whole row as one, and whether houses stand on posts at the water. The first that fits is taken.
+gives such a place its own mix, how wide a house in a row is where the map drew the whole row as one, and whether houses
+stand on posts at the water. The first that fits is taken. What was counted (how many are of brick or timber, thatched, two
+floors high) is not written here: the almanac knows it for every quarter degree, and `counted` leans the mixes toward it.
 
 To make a region look right, look at a few dozen photos of its ordinary streets, not of its sights, and write down what most
 houses share: walls, roof and pitch, storeys, windows, which side faces the street. Colours are those of the wall in
@@ -19,8 +20,8 @@ from dataclasses import dataclass, replace
 import numpy as np
 import shapely
 
-from . import facades as fa
-from .facades import (ASHLAR, BRICK, CLAPBOARD, CONCRETE, DECK, DRYSTONE, EVEN, FELT, FRAME, HOOD, JULIET, LINTEL, NONE, PAIRS, RUBBLE, RUNNING, SEAM, SLAB, SLATE, STUCCO, TILE, TIMBER, TURNS, F)
+from . import almanac, facades as fa
+from .facades import (ASHLAR, BRICK, CLAPBOARD, CONCRETE, DECK, DRYSTONE, EVEN, FELT, FRAME, HOOD, JULIET, LINTEL, NONE, PAIRS, RUBBLE, RUNNING, SEAM, SLAB, SLABS, SLATE, STUCCO, THATCH, TILE, TIMBER, TURNS, F)
 
 _COTTAGE = "#1d2a3a #17261f #4f1a1a #e9e6dc #2a2a2c"
 _THATCH = "#6f6351 #7a6d58 #5d5446 #857660"
@@ -47,9 +48,9 @@ HOUSES = (
     F("forest cottage", "#8f5a47 #96604b #864f3e #a06a54 #9a6650 #e3ddcc #ddd5c0", skin=BRICK, trim="#efeadd", sash="#f2efe7", accent=_COTTAGE, fh=2.45, gh=2.5, bay=2.7, ww=1.05, wh=1.1, sill=.8, panes=(2, 3), arch=1, surround=LINTEL, reveal=.08, cornice=(0, 0),
       pitched=1, kind="hipped", pitch=.95, eaves=.3, knee=.3, chimney=.95, porch=.45, full=.05, roof=_CLAY + " #4f5256", roof_skin=SLATE),
     F("thatched cottage", "#e9e4d6 #ece8dc #e6dfcc #e3d8bd #96604b #efe6d0", skin=STUCCO, trim="#3a2c22 #efeadd", sash="#f2efe7 #3a2c22", accent=_COTTAGE, fh=2.35, gh=2.3, bay=2.9, ww=.95, wh=.95, sill=.8, panes=(2, 3), surround=NONE, reveal=.14, cornice=(0, 0),
-      pitched=1, kind="hipped", pitch=1.15, eaves=.55, knee=.2, thick=.42, thatch=True, chimney=.95, frame=.4, boards=(0, 0, .1), roof=_THATCH, roof_skin=STUCCO),
+      pitched=1, kind="hipped", pitch=1.15, eaves=.55, knee=.2, thick=.42, thatch=True, chimney=.95, frame=.4, boards=(0, 0, .1), roof=_THATCH, roof_skin=THATCH),
     F("village villa", "#8f5a47 #96604b #864f3e #a06a54 #d9cdb2 #e3ddcc", skin=BRICK, trim="#efeadd", sash="#f2efe7", accent=_COTTAGE, fh=2.7, gh=2.8, bay=2.8, ww=1.15, wh=1.5, sill=.75, panes=(2, 2), arch=1, surround=LINTEL, reveal=.1, cornice=(0, 0), pitched=1, pitch=.85, eaves=.35, projecting=.4, chimney=.95, porch=.4, full=.05, gable=.4, roof="#4b4e54 #55575b #7d4a3a #8a5a48", roof_skin=SLATE),
-    F("cotswold", "#c3ab7c #b89f70 #cbb489 #ad9569 #bfa87c", skin=RUBBLE, trim="#d3c096 #c6b083", sash="#efeae0 #cfc8b4 #6f7f6a", accent="#4f5f4a #3a4a52 #6f7f6a #e9e6dc", fh=2.6, gh=2.6, bay=3.0, ww=1.2, wh=1.15, sill=.8, panes=(3, 2), surround=HOOD, reveal=.18, cornice=(0, 0), pitched=1, pitch=1.15, eaves=.12, knee=.3, chimney=.95, gable=.1, thick=.09, roof="#8f8469 #7d735c #9a8f76 #6f6a58", roof_skin=SLATE),
+    F("cotswold", "#c3ab7c #b89f70 #cbb489 #ad9569 #bfa87c", skin=RUBBLE, trim="#d3c096 #c6b083", sash="#efeae0 #cfc8b4 #6f7f6a", accent="#4f5f4a #3a4a52 #6f7f6a #e9e6dc", fh=2.6, gh=2.6, bay=3.0, ww=1.2, wh=1.15, sill=.8, panes=(3, 2), surround=HOOD, reveal=.18, cornice=(0, 0), pitched=1, pitch=1.15, eaves=.12, knee=.3, chimney=.95, gable=.1, thick=.09, roof="#8f8469 #7d735c #9a8f76 #6f6a58", roof_skin=SLABS),
     F("dales stone", "#8d8270 #7d7363 #988c78 #6f6759", skin=RUBBLE, trim="#a89b84 #b5a88f", sash="#f2efe7", accent=_COTTAGE, fh=2.6, gh=2.6, bay=2.9, ww=1.0, wh=1.25, sill=.8, panes=(2, 2), surround=LINTEL, reveal=.16, cornice=(0, 0), pitched=1, pitch=.7, eaves=.1, chimney=.95, gable=.05, thick=.09, roof="#6f6a5e #5f5c54 #7a7466", roof_skin=SLATE),
     F("whitewashed cottage", "#eceae2 #efede6 #e6e3d8 #eceae2 #d9c9a0 #c9d2cf #c9a79c", skin=STUCCO, trim="#eceae2 #2b2b2d #dcd6c6", sash="#f2efe7", accent="#22405f #2f5a4a #6b2320 #2b2b2d #c0a040", fh=2.5, gh=2.5, bay=3.0, ww=.9, wh=1.15, sill=.8, panes=(2, 2), surround=NONE, reveal=.18, cornice=(0, 0), pitched=1, pitch=.85, eaves=.08, chimney=.95, gable=.05, thick=.09, roof="#4b4e54 #55575b #43464b", roof_skin=SLATE),
     F("harled house", "#e6e2d6 #dcd6c6 #d3cbb8 #cfc8ba #e6d9bc", skin=STUCCO, trim="#a89f8f #8d8577", sash="#f2efe7", accent=_COTTAGE, fh=2.8, gh=2.8, bay=3.1, ww=1.0, wh=1.55, sill=.75, panes=(2, 2), surround=FRAME, reveal=.14, cornice=(0, 0), pitched=1, pitch=.9, eaves=.06, knee=.2, chimney=.95, gable=.05, thick=.09, roof="#4b4e54 #43464b #55575b", roof_skin=SLATE),
@@ -65,12 +66,12 @@ HOUSES = (
     F("salzkammergut", "#efeade #f1ede2 #ece7da #f1ede2 #e3cf9f #dcbf86 #c9a79c #d8d2c0", skin=STUCCO, trim="#e6e0d0 #6b4a30", sash="#efece2 #6b4a30", accent="#2f4034 #3f2c20 #4a5f4a #54392a #2f4034", fh=2.6, gh=2.7, bay=2.3, ww=.85, wh=1.15, sill=.8, panes=(2, 3), surround=FRAME, reveal=.18, shutters=.6, cornice=(0, 0),
       pitched=1, pitch=.95, eaves=.95, knee=.4, gable=.9, balcony=TIMBER, balconies=.6, chimney=.8, band=3, boards=(0, .1, .25, .5), roof="#6a645c #5c5650 #746d64 #57504a #7d766c", roof_skin=SLATE),
     F("salzkammergut barn", "#6f4a30 #7d5436 #5c3f2a #8a5f3e #6b5a4a #7a6a58", skin=DECK, trim="#5c3f2a #6f4a30", sash="#e6e0d0 #5c3f2a", accent="#54392a #2f4034", fh=2.5, gh=2.6, bay=2.5, ww=.8, wh=1.0, sill=.85, panes=(2, 2), surround=FRAME, reveal=.06, cornice=(0, 0), pitched=1, pitch=.95, eaves=.9, knee=.3, gable=.85, balcony=TIMBER, balconies=.5, chimney=.5, boards=(0, .2, .5), roof="#6a645c #5c5650 #746d64", roof_skin=SLATE),
-    F("walser chalet", "#5a3f2a #4a3322 #6b4e35 #3f2c1f #6f5a46", skin=DECK, trim="#4a3322", sash="#efece2", accent="#7a2f28 #3f5a3a #e6e0d0", fh=2.4, gh=2.7, bay=1.7, ww=.8, wh=1.0, sill=.8, panes=(2, 2), surround=FRAME, reveal=.06, shutters=.7, cornice=(0, 0), pitched=1, pitch=.5, eaves=1.3, gable=.9, balcony=TIMBER, balconies=.9, chimney=.8, boards=(0, .1, .3), roof="#6f6a62 #5c5852 #7d776d", roof_skin=SLATE),
-    F("engadine house", "#e9e2d0 #e3d6b8 #dcc9a0 #e6dcc4 #d3b98a", skin=STUCCO, trim="#d8cdb4 #a89a80", sash="#e6e0d0 #54392a", accent="#54392a #3f5a3a", fh=2.7, gh=3.1, bay=3.0, ww=.85, wh=.95, sill=.95, panes=(2, 2), surround=FRAME, reveal=.42, shutters=.3, cornice=(0, 0), pitched=1, pitch=.45, eaves=.5, gable=.85, chimney=.8, roof="#6f6a62 #5c5852", roof_skin=SLATE),
+    F("walser chalet", "#5a3f2a #4a3322 #6b4e35 #3f2c1f #6f5a46", skin=DECK, trim="#4a3322", sash="#efece2", accent="#7a2f28 #3f5a3a #e6e0d0", fh=2.4, gh=2.7, bay=1.7, ww=.8, wh=1.0, sill=.8, panes=(2, 2), surround=FRAME, reveal=.06, shutters=.7, cornice=(0, 0), pitched=1, pitch=.5, eaves=1.3, gable=.9, balcony=TIMBER, balconies=.9, chimney=.8, boards=(0, .1, .3), roof="#6f6a62 #5c5852 #7d776d", roof_skin=SLABS),
+    F("engadine house", "#e9e2d0 #e3d6b8 #dcc9a0 #e6dcc4 #d3b98a", skin=STUCCO, trim="#d8cdb4 #a89a80", sash="#e6e0d0 #54392a", accent="#54392a #3f5a3a", fh=2.7, gh=3.1, bay=3.0, ww=.85, wh=.95, sill=.95, panes=(2, 2), surround=FRAME, reveal=.42, shutters=.3, cornice=(0, 0), pitched=1, pitch=.45, eaves=.5, gable=.85, chimney=.8, roof="#6f6a62 #5c5852", roof_skin=SLABS),
     F("town of the middle", "#e3cf9f #d9b98a #e6dcc4 #c9b7a0 #d9a98a #c9cdb4 #b9c4c0 #e2c3a8 #d3d6cb #cf9a7a", skin=STUCCO, trim="#efe9d9", sash="#efeadd", accent="#4a3a2c #2f4a3a #5b231d", fh=3.1, gh=3.5, bay=2.3, ww=1.05, wh=1.65, sill=.75, panes=(2, 2), surround=HOOD, reveal=.16, band=.5, cornice=(.4, .45), pitched=1, pitch=.85, eaves=.2, gable=.35, chimney=.8, roof="#8e5238 #7d4634 #94614b", roof_skin=TILE),
     # --- Italy and its islands
     F("ligurian tower", "#d3a996 #c99a88 #cbb27c #d3bf92 #bd8672 #d8caaa #cfc2a2 #b3926c #d9bcae #b0705c #d6cfba #b0b39c #c9c3b2 #d8d2c2 #d3a996 #d8caaa", skin=STUCCO, trim="#e9dfc8 #dfd0b0", sash="#e8e2d2 #5b4030", accent="#24402f #2b4a36 #1f3a2c #2f4f3c", fh=3.0, gh=3.3, bay=2.35, ww=.92, wh=1.6, sill=.8, panes=(2, 3), surround=NONE, reveal=.18, shutters=.95, band=.32,
-      cornice=(.16, .22), pitched=.72, pitch=.26, eaves=.22, gable=.15, sides=.35, balcony=JULIET, balconies=.22, chimney=.5, stain=.3, thick=.09, roof="#a59d8c #989080 #b0a897 #8d8678 #a56a4c #b07a5a", roof_skin=SLATE),
+      cornice=(.16, .22), pitched=.72, pitch=.26, eaves=.22, gable=.15, sides=.35, balcony=JULIET, balconies=.22, chimney=.5, stain=.3, thick=.09, roof="#a59d8c #989080 #b0a897 #8d8678 #a56a4c #b07a5a", roof_skin=SLABS),
     F("venetian house", "#ac6853 #ba7d62 #9f5846 #c28c6c #cea980 #c8b190 #935d4d #d6c1a5", skin=STUCCO, trim="#e3dac4 #d8ceb8", sash="#5b4030 #e8e2d2", accent="#2f4a3a #4a3a2c #35503c", fh=3.3, gh=3.3, bay=2.3, ww=.95, wh=1.95, sill=.55, panes=(2, 3), arch=2, surround=FRAME, reveal=.16, shutters=.7, band=.2, base=.3, cornice=(.25, .25), pitched=.98, kind="hipped", pitch=.36, eaves=.25, chimney=.9, balcony=JULIET, balconies=.3, thick=.09, roof="#a8623f #9a5a3c #b57350 #8e5238", roof_skin=TILE),
     F("burano house", "#c2402f #2f6fa8 #d99a2f #4f9a5a #b04f8a #d96a35 #e6c83f #5fa8b8 #8a4fa0 #d98aa0 #efeade", skin=STUCCO, trim="#efece2", sash="#efece2 #5b4030", accent="#2f5a3f #4a3a2c #22405f", fh=2.8, gh=2.9, bay=2.5, ww=.95, wh=1.45, sill=.8, panes=(2, 2), surround=FRAME, reveal=.14, shutters=.85, cornice=(0, 0), pitched=1, pitch=.36, eaves=.2, gable=0, chimney=.7, thick=.09, roof="#a8623f #9a5a3c #b57350", roof_skin=TILE),
     F("tuscan stone", "#b8a27e #a8936f #c4b08c #9a8664 #d9bd8c #d3b083", skin=RUBBLE, trim="#c9b48c #a88a66", sash="#5b4030 #6f5a44", accent="#5b4030 #35503c #6b4a30", fh=3.0, gh=3.2, bay=3.3, ww=.95, wh=1.45, sill=.85, panes=(2, 2), arch=1, surround=LINTEL, reveal=.28, shutters=.45, cornice=(0, 0), pitched=1, pitch=.34, eaves=.45, gable=.1, chimney=.7, thick=.09, roof="#a56a4c #9a6044 #b07a5a #8e5840", roof_skin=TILE),
@@ -92,7 +93,7 @@ HOUSES = (
     F("red brick frame", "#9a5a42 #a5674c #8d5140 #a87258 #94604a #b9a68a", skin=BRICK, trim="#a59f92 #b0aa9c", sash="#7a5a3a #8d9194", accent="#4f6a5a #6a4a36 #3b4a55", fh=3.0, gh=3.4, bay=2.9, ww=1.05, wh=1.25, sill=.95, panes=(2, 2), surround=NONE, reveal=.12, cornice=(0, 0), proud=.05, slab=.22, pier=.13, every=(1, 2), sides=.15, balcony=SLAB, balconies=.55, ac=.2, stain=.5, shops=.4, roof="#a59d8e #8d8678"),
     F("yemen tower", "#a5714f #94634a #b08262 #8a5a44", skin=BRICK, trim="#efece2", sash="#efece2 #5b4030", accent="#5b4030", fh=2.9, gh=3.2, bay=2.4, ww=.85, wh=1.3, sill=.9, panes=(2, 2), arch=2, surround=FRAME, reveal=.2, band=.8, cornice=(.05, .3), roof="#c9b08a #b89f7c", roof_skin=STUCCO),
     # --- south and east of Asia
-    F("male block", "#e9e7e0 #e2dfd6 #efede7 #d8d6cf #dcd8cc #cfcdc6 #e9e7e0 #c2bfb7 #efede7 #e3dcc8 #b9c4c6 #d3b9a4 #a8c0c0 #c98f7a #9a9a96", skin=STUCCO, trim="", sash="#55585a #8d9194 #3e4244 #d8d6ce", accent="#6a4a36 #3b4a55 #55585a #dcdad2", fh=2.95, gh=3.3, bay=2.5, ww=1.55, wh=1.5, sill=.75, panes=(2, 1), surround=NONE, reveal=.14, band=.25, cornice=(.05, .25),
+    F("male block", "#e9e7e0 #e2dfd6 #efede7 #d8d6cf #dcd8cc #cfcdc6 #e9e7e0 #c2bfb7 #efede7 #e3dcc8 #e6e2d8 #d9d2c0 #b5b2aa #a9a79f #dedbd2 #efede7 #c9c2b2 #b9c4c6 #d3b9a4 #a8c0c0 #c08a78 #9a9a96 #e0c48c", skin=STUCCO, trim="", sash="#55585a #8d9194 #3e4244 #d8d6ce", accent="#6a4a36 #3b4a55 #55585a #dcdad2", fh=2.95, gh=3.3, bay=2.5, ww=1.55, wh=1.5, sill=.75, panes=(2, 1), surround=NONE, reveal=.14, band=.25, cornice=(.05, .25),
       rhythm=(EVEN, PAIRS, TURNS), pitched=.06, pitch=.18, eaves=.2, sides=.18, balcony=SLAB, balconies=.8, ac=.4, shops=.6, stain=.6, roof="#a4a8ab #8f9496 #4f7f9a", roof_skin=SEAM),
     F("coral house", "#ece8dc #e3dcc8 #cfe0e2 #a9cfc4 #e6cf9a #d9b4a8 #ece8dc", skin=STUCCO, trim="#efece2", sash="#6a4a36 #4f7a88", accent="#4f7a88 #6a4a36 #4a7a58", fh=2.7, gh=2.8, bay=2.9, ww=1.05, wh=1.2, sill=.9, panes=(2, 2), surround=FRAME, reveal=.14, cornice=(0, 0), pitched=1, pitch=.35, kind="hipped", eaves=.5, porch=.35, roof=_TIN + " #5b8198 #94493c", roof_skin=SEAM),
     F("tube house", "#e6dcc4 #d9c9a0 #cfdcd2 #e3cf9f #e9e4d6 #c9b48c #b9c9d2 #dcb9a0", skin=STUCCO, trim="#efece2 #e6e0d0", sash="#6a4a36 #8d9194 #d8d6ce", accent="#6a4a36 #3b4a55 #35604f", fh=3.3, gh=3.7, bay=2.0, ww=1.5, wh=2.2, sill=.12, panes=(2, 2), surround=NONE, reveal=.14, band=.7, cornice=(.15, .35), pitched=.2, pitch=.3, sides=.05, balcony=RUNNING, balconies=.95, ac=.25, shops=.6, roof="#94493c #a4a8ab #a8a59e", roof_skin=SEAM),
@@ -106,7 +107,7 @@ HOUSES = (
     F("block and tin", "#cdbfa5 #b9ab92 #d9cdb2 #a9a498 #c9a07a #b9c9b8 #d3b98a", skin=STUCCO, trim="#b9ab92 #cdbfa5", sash="#6a4a36 #3b4a55", accent="#3f6f8a #6a4a36 #4a6a4a", fh=2.7, gh=2.7, bay=3.2, ww=1.1, wh=1.05, sill=1.0, panes=(3, 1), surround=NONE, reveal=.1, cornice=(0, 0), pitched=1, pitch=.28, eaves=.35, stain=.6, roof="#a4a8ab #8f8a83 #8a6a55 #94604a #7a5a48", roof_skin=SEAM),
     F("banco house", "#a97f56 #b88d63 #9a7048 #c49a70", skin=STUCCO, trim="#a97f56", sash="#5b4030", accent="#5b4030 #4f7a88", fh=2.8, gh=2.9, bay=4.2, ww=.6, wh=.8, sill=1.3, panes=(1, 1), surround=NONE, reveal=.32, cornice=(0, .3), sides=.3, roof="#a97f56 #b88d63 #9a7048", roof_skin=STUCCO),
     F("swahili house", "#e3dcc8 #ece8dc #d3c9b0 #c9bda0 #dcc9a0", skin=STUCCO, trim="#d8cfba #c9bda0", sash="#4a3322 #5b4030", accent="#4a3322 #5b4030 #35604f", fh=3.3, gh=3.5, bay=2.8, ww=.9, wh=1.7, sill=.5, panes=(2, 3), surround=FRAME, reveal=.32, shutters=.7, cornice=(.1, .3), pitched=.6, kind="hipped", pitch=.4, eaves=.4, balcony=TIMBER, balconies=.3, sides=.3, stain=.7, roof=_TIN, roof_skin=SEAM),
-    F("cape dutch", "#f1efe8 #efece4 #f1efe8 #ece6d6", skin=STUCCO, trim="#f1efe8", sash="#f1efe8 #35503c #4a3322", accent="#35503c #2f4a36 #4a3322", fh=3.2, gh=3.3, bay=2.9, ww=1.1, wh=1.75, sill=.6, panes=(3, 4), surround=FRAME, reveal=.18, shutters=.8, cornice=(0, 0), pitched=1, pitch=1.0, eaves=.35, thick=.3, thatch=True, gable=0, chimney=.4, roof=_THATCH, roof_skin=STUCCO),
+    F("cape dutch", "#f1efe8 #efece4 #f1efe8 #ece6d6", skin=STUCCO, trim="#f1efe8", sash="#f1efe8 #35503c #4a3322", accent="#35503c #2f4a36 #4a3322", fh=3.2, gh=3.3, bay=2.9, ww=1.1, wh=1.75, sill=.6, panes=(3, 4), surround=FRAME, reveal=.18, shutters=.8, cornice=(0, 0), pitched=1, pitch=1.0, eaves=.35, thick=.3, thatch=True, gable=0, chimney=.4, roof=_THATCH, roof_skin=THATCH),
     # --- North America
     F("new england house", "#ece9e0 #efece4 #ece9e0 #c9c2ae #8d3a32 #a9b3b0 #8f9aa0 #d9c78f #7d8a86 #9c958a", skin=CLAPBOARD, trim="#f4f2ea", sash="#f4f2ea", accent="#1f1f21 #17261f #4f1a1a #1d2a3a", fh=2.7, gh=2.75, bay=2.35, ww=.9, wh=1.45, sill=.7, panes=(3, 4), surround=FRAME, reveal=.06, shutters=.55, cornice=(0, 0), pitched=1, pitch=.8, eaves=.2, gable=.3, corners=.16, chimney=.9, porch=.3, full=.4, roof="#55524e #4a4a4c #6b6660 #5a5652", roof_skin=SLATE),
     F("shingle cottage", "#8f887a #9c9588 #7f786c #a59f92 #8f887a", skin=SLATE, trim="#f1efe7", sash="#f4f2ea", accent="#1d2a3a #2f4a3a #f1efe7", fh=2.6, gh=2.65, bay=2.6, ww=.95, wh=1.35, sill=.75, panes=(3, 4), surround=FRAME, reveal=.06, shutters=.2, cornice=(0, 0), pitched=1, pitch=.9, eaves=.2, knee=.2, corners=.14, chimney=.8, porch=.25, roof="#7d776c #6b665c #8a8478", roof_skin=SLATE),
@@ -156,7 +157,7 @@ class Local:
     low: tuple  # houses of a few floors
     high: tuple  # the walk-up streets of a town
     lone: tuple  # open country and farms
-    storeys: tuple  # (how many, weight) of a house nobody measured
+    half: float  # share of the two-storey houses whose upper floor is under the slope of the roof
     plot: float  # metres of street to a house where the map drew a row as one; 0 leaves outlines alone
     most: float  # storeys; a house measured from space as higher than this was not seen well
 
@@ -169,100 +170,100 @@ def _mix(text: str) -> tuple:
     return tuple((n.rsplit(" ", 1)[0].strip(), float(n.rsplit(" ", 1)[1])) for n in text.split(";")) if text else ()
 
 
-def L(name, cc, boxes, low, high="", lone="", storeys="1 2; 2 2", plot=0.0, most=3.0):
+def L(name, cc, boxes, low, high="", lone="", half=0.0, plot=0.0, most=3.0):
     low = _mix(low)
-    return Local(name, cc, boxes if not boxes or isinstance(boxes[0], tuple) else (boxes,), low, _mix(high) or low, _mix(lone) or low, tuple((float(a), w) for a, w in _mix(storeys)), plot, most)
+    return Local(name, cc, boxes if not boxes or isinstance(boxes[0], tuple) else (boxes,), low, _mix(high) or low, _mix(lone) or low, half, plot, most)
 
 
 LOCALS = (
     # --- the north
-    L("the coast of northern Norway", "NO", (65.0, 71.4, 10.5, 31.5), "nordland house 6; rorbu 2.5", "nordland house 4; sea house 2; nordic town 1", "nordland house 5; rorbu 2; falu cottage 1", "1 2; 1.5 4; 2 2", most=2.5),
-    L("the Norwegian west", "NO", (57.8, 65.0, 4.0, 7.6), "nordland house 6; sea house 1; nordic timber 2", "nordland house 4; nordic town 3; sea house 1", "nordland house 4; falu cottage 2", "1.5 3; 2 3", most=3),
-    L("Iceland", "IS", (), "iron clad house 6; modern infill .5; harled house 1", "iron clad house 4; harled house 2; modern infill 1", "iron clad house 3; harled house 2", "1.5 3; 2 3; 1 1", most=3),
-    L("the Faroes", "FO", (), "tarred house 5; iron clad house 3", "iron clad house 3; tarred house 2", "tarred house 5; iron clad house 2", "1.5 3; 2 1", most=2.5),
-    L("Greenland and Svalbard", "GL SJ", (), "arctic cabin 1", "arctic cabin 2; panel slab 1", "arctic cabin 1", "1.5 3; 1 1; 2 1", most=3),
-    L("Denmark's old towns", "DK", (), "half timbered 2; harled house 2; german house 2; forest cottage 1", "town of the middle 4; half timbered 1; flemish house 1", "thatched cottage 1; harled house 2; german house 2", "1 3; 1.5 3; 2 2", 7.5),
-    L("the Swedish country", "SE FI AX", (), "falu cottage 6; nordic timber 2", "nordic town 5; panel slab 1; modern infill 1", "falu cottage 1", "1 1; 1.5 4; 2 2", most=3),
-    L("the Russian village", "RU BY", (50.0, 70.0, 27.0, 140.0), "log izba 5; german house 1", "", "log izba 1", "1 5; 1.5 1", most=5),
+    L("the coast of northern Norway", "NO", (65.0, 71.4, 10.5, 31.5), "nordland house 6; rorbu 2.5", "nordland house 4; sea house 2; nordic town 1", "nordland house 5; rorbu 2; falu cottage 1", 0.7, most=2.5),
+    L("the Norwegian west", "NO", (57.8, 65.0, 4.0, 7.6), "nordland house 6; sea house 1; nordic timber 2", "nordland house 4; nordic town 3; sea house 1", "nordland house 4; falu cottage 2", 0.5, most=3),
+    L("Iceland", "IS", (), "iron clad house 6; modern infill .5; harled house 1", "iron clad house 4; harled house 2; modern infill 1", "iron clad house 3; harled house 2", 0.5, most=3),
+    L("the Faroes", "FO", (), "tarred house 5; iron clad house 3", "iron clad house 3; tarred house 2", "tarred house 5; iron clad house 2", 0.8, most=2.5),
+    L("Greenland and Svalbard", "GL SJ", (), "arctic cabin 1", "arctic cabin 2; panel slab 1", "arctic cabin 1", 0.8, most=3),
+    L("Denmark's old towns", "DK", (), "half timbered 2; harled house 2; german house 2; forest cottage 1", "town of the middle 4; half timbered 1; flemish house 1", "thatched cottage 1; harled house 2; german house 2", 0.6, 7.5),
+    L("the Swedish country", "SE FI AX", (), "falu cottage 6; nordic timber 2", "nordic town 5; panel slab 1; modern infill 1", "falu cottage 1", 0.7, most=3),
+    L("the Russian village", "RU BY", (50.0, 70.0, 27.0, 140.0), "log izba 5; german house 1", "", "log izba 1", 1, most=5),
     # --- Britain and Ireland, by the stone under them
-    L("the Cotswolds", "GB", ((51.5, 52.12, -2.42, -1.45), (52.45, 52.75, -.75, -.42)), "cotswold 8; village villa 1", "cotswold 6; london stock 1", "cotswold 1", "1.5 2; 2 4", 6.5),
-    L("the Dales and the Peak", "GB", ((53.1, 54.7, -2.7, -1.45),), "dales stone 7; british semi 2", "dales stone 5; london stock 1; british semi 1", "dales stone 1", "2 1", 5.0),
-    L("Cornwall and the Welsh coast", "GB", ((49.8, 50.95, -6.5, -4.15), (51.6, 53.5, -5.4, -3.9), (54.3, 54.95, -3.7, -2.75)), "whitewashed cottage 5; dales stone 3; british semi 1", "harled house 3; whitewashed cottage 3; dales stone 2", "whitewashed cottage 3; dales stone 2", "1.5 1; 2 4", 5.0),
-    L("the Scottish cities", "GB", ((55.8, 56.0, -4.45, -4.0), (55.88, 56.0, -3.4, -3.05)), "harled house 3; scots tenement 2; british semi 2", "scots tenement 8; modern infill 1", "harled house 1", "2 1", most=5),
-    L("Scotland", "GB", (54.95, 61.0, -8.0, -0.5), "harled house 4; whitewashed cottage 3; dales stone 1", "harled house 2; scots tenement 3", "whitewashed cottage 3; harled house 3", "1.5 3; 2 2", 6.0),
-    L("the brick and thatch of the south", "GB", ((50.5, 51.5, -3.0, -.9),), "forest cottage 4; village villa 4; british semi 2; thatched cottage 1.6", "village villa 4; london stock 2; harled house 1", "forest cottage 4; thatched cottage 2.5; village villa 2", "1.5 3; 2 4", 8.0, 2.5),
-    L("the Weald and the east", "GB", ((50.7, 53.0, -.9, 1.8),), "forest cottage 3; village villa 3; british semi 3; half timbered .8; thatched cottage .4", "london stock 5; village villa 2; half timbered .6", "forest cottage 4; thatched cottage 1; half timbered 1", "1.5 1; 2 5", 8.0),
-    L("Ireland", "IE", (), "whitewashed cottage 4; harled house 3; british semi 1", "harled house 3; london stock 2; whitewashed cottage 1", "whitewashed cottage 3; harled house 1", "1 2; 1.5 1; 2 3", 6.0),
+    L("the Cotswolds", "GB", ((51.5, 52.12, -2.42, -1.45), (52.45, 52.75, -.75, -.42)), "cotswold 8; village villa 1", "cotswold 6; london stock 1", "cotswold 1", 0.3, 6.5),
+    L("the Dales and the Peak", "GB", ((53.1, 54.7, -2.7, -1.45),), "dales stone 7; british semi 2", "dales stone 5; london stock 1; british semi 1", "dales stone 1", 0, 5.0),
+    L("Cornwall and the Welsh coast", "GB", ((49.8, 50.95, -6.5, -4.15), (51.6, 53.5, -5.4, -3.9), (54.3, 54.95, -3.7, -2.75)), "whitewashed cottage 5; dales stone 3; british semi 1", "harled house 3; whitewashed cottage 3; dales stone 2", "whitewashed cottage 3; dales stone 2", 0.2, 5.0),
+    L("the Scottish cities", "GB", ((55.8, 56.0, -4.45, -4.0), (55.88, 56.0, -3.4, -3.05)), "harled house 3; scots tenement 2; british semi 2", "scots tenement 8; modern infill 1", "harled house 1", 0, most=5),
+    L("Scotland", "GB", (54.95, 61.0, -8.0, -0.5), "harled house 4; whitewashed cottage 3; dales stone 1", "harled house 2; scots tenement 3", "whitewashed cottage 3; harled house 3", 0.6, 6.0),
+    L("the brick and thatch of the south", "GB", ((50.5, 51.5, -3.0, -.9),), "forest cottage 4; village villa 4; british semi 2; thatched cottage 1.6", "village villa 4; london stock 2; harled house 1", "forest cottage 4; thatched cottage 2.5; village villa 2", 0.4, 8.0, 2.5),
+    L("the Weald and the east", "GB", ((50.7, 53.0, -.9, 1.8),), "forest cottage 3; village villa 3; british semi 3; half timbered .8; thatched cottage .4", "london stock 5; village villa 2; half timbered .6", "forest cottage 4; thatched cottage 1; half timbered 1", 0.2, 8.0),
+    L("Ireland", "IE", (), "whitewashed cottage 4; harled house 3; british semi 1", "harled house 3; london stock 2; whitewashed cottage 1", "whitewashed cottage 3; harled house 1", 0.2, 6.0),
     # --- France
-    L("Brittany", "FR", (47.2, 48.95, -5.2, -1.6), "breton granite 6; harled house 2", "breton granite 5; harled house 1", "breton granite 1", "1.5 3; 2 2", 6.5),
-    L("Normandy and Alsace", "FR", ((48.6, 50.1, -1.0, 1.7), (47.5, 49.1, 6.9, 8.3)), "half timbered 5; german house 2", "half timbered 4; town of the middle 3", "half timbered 2; german house 1", "1.5 2; 2 3; 3 1", 6.5, 4),
-    L("the Basque country", "FR ES", (42.9, 43.55, -2.6, -1.0), "basque house 1", "basque house 3; spanish town 2", "basque house 1", "2 3; 3 1", 8.0, 4),
-    L("Provence and the Riviera", "FR MC", (43.0, 44.5, 3.0, 7.7), "provence 6; stone village 1", "provence 6; italian stucco 2; apartment tower .5", "provence 3; stone village 1", "2 4; 3 2; 1 1", 6.0, 5),
-    L("Flanders", "BE FR", (50.6, 51.4, 2.2, 4.6), "flemish house 6; british semi 1", "flemish house 5; canal house 1; modern infill 1", "flemish house 1", "2 3; 3 1", 5.5, 4),
+    L("Brittany", "FR", (47.2, 48.95, -5.2, -1.6), "breton granite 6; harled house 2", "breton granite 5; harled house 1", "breton granite 1", 0.6, 6.5),
+    L("Normandy and Alsace", "FR", ((48.6, 50.1, -1.0, 1.7), (47.5, 49.1, 6.9, 8.3)), "half timbered 5; german house 2", "half timbered 4; town of the middle 3", "half timbered 2; german house 1", 0.4, 6.5, 4),
+    L("the Basque country", "FR ES", (42.9, 43.55, -2.6, -1.0), "basque house 1", "basque house 3; spanish town 2", "basque house 1", 0, 8.0, 4),
+    L("Provence and the Riviera", "FR MC", (43.0, 44.5, 3.0, 7.7), "provence 6; stone village 1", "provence 6; italian stucco 2; apartment tower .5", "provence 3; stone village 1", 0, 6.0, 5),
+    L("Flanders", "BE FR", (50.6, 51.4, 2.2, 4.6), "flemish house 6; british semi 1", "flemish house 5; canal house 1; modern infill 1", "flemish house 1", 0, 5.5, 4),
     # --- the Alps and the middle of Europe
-    L("the Salzkammergut", "AT", (47.4, 47.95, 13.1, 14.0), "salzkammergut 6; salzkammergut barn 2.5", "salzkammergut 1", "salzkammergut 3; alpine timber 2; salzkammergut barn 1", "2 3; 2.5 2; 3 1", 0, 4),
-    L("the Valais and the Bernese Oberland", "CH", ((45.9, 46.75, 7.0, 8.5),), "walser chalet 6; alpine 1", "walser chalet 3; alpine 3", "walser chalet 1", "2 2; 3 2", 0, 4),
-    L("the Engadine", "CH", (46.3, 47.0, 9.5, 10.5), "engadine house 5; walser chalet 1", "engadine house 1", "engadine house 1; walser chalet 1", "2 2; 3 2", 0, 4),
-    L("the half timbered towns of Germany", "DE", ((49.2, 52.2, 8.2, 11.5),), "german house 4; half timbered 3", "town of the middle 2; half timbered 3; gruenderzeit 3", "german house 2; half timbered 1", "1.5 2; 2 3", 7.0),
-    L("the old towns between the Elbe and the Danube", "CZ SK PL HU LT LV EE SI", (), "german house 5; town of the middle 1", "town of the middle 4; gruenderzeit 4; panel slab 1", "german house 1", "1.5 2; 2 2; 1 1", 9.0),
+    L("the Salzkammergut", "AT", (47.4, 47.95, 13.1, 14.0), "salzkammergut 6; salzkammergut barn 2.5", "salzkammergut 1", "salzkammergut 3; alpine timber 2; salzkammergut barn 1", 0.4, 0, 4),
+    L("the Valais and the Bernese Oberland", "CH", ((45.9, 46.75, 7.0, 8.5),), "walser chalet 6; alpine 1", "walser chalet 3; alpine 3", "walser chalet 1", 0, 0, 4),
+    L("the Engadine", "CH", (46.3, 47.0, 9.5, 10.5), "engadine house 5; walser chalet 1", "engadine house 1", "engadine house 1; walser chalet 1", 0, 0, 4),
+    L("the half timbered towns of Germany", "DE", ((49.2, 52.2, 8.2, 11.5),), "german house 4; half timbered 3", "town of the middle 2; half timbered 3; gruenderzeit 3", "german house 2; half timbered 1", 0.4, 7.0),
+    L("the old towns between the Elbe and the Danube", "CZ SK PL HU LT LV EE SI", (), "german house 5; town of the middle 1", "town of the middle 4; gruenderzeit 4; panel slab 1", "german house 1", 0.5, 9.0),
     # --- Italy
-    L("the Ligurian coast", "IT", ((43.95, 44.55, 8.35, 9.95), (43.75, 44.1, 7.5, 8.35)), "ligurian tower 8; italian stucco 1", "ligurian tower 1", "ligurian tower 3; italian stucco 2; stone village 1", "3 3; 4 3; 2 2", 5.6, 6),
-    L("Burano", "IT", (45.480, 45.490, 12.405, 12.425), "burano house 1", "burano house 1", "", "2 4; 3 1", 5.0, 3),
-    L("Venice", "IT", (45.35, 45.60, 12.2, 12.6), "venetian house 1", "venetian house 1", "venetian house 1", "3 2; 4 1", 8.0, 5),
-    L("Tuscany and Umbria", "IT", (42.3, 44.1, 9.9, 13.0), "tuscan stone 5; italian stucco 3", "italian stucco 4; tuscan stone 2", "tuscan stone 1", "2 3; 3 2", 7.0, 5),
-    L("Apulia and the white south", "IT MT", ((39.7, 41.95, 16.0, 18.6), (35.7, 36.2, 14.1, 14.7)), "apulian white 5; stone village 1", "apulian white 5; modern infill .5", "apulian white 2; stone village 1", "1 2; 2 3", 6.0, 4),
+    L("the Ligurian coast", "IT", ((43.95, 44.55, 8.35, 9.95), (43.75, 44.1, 7.5, 8.35)), "ligurian tower 8; italian stucco 1", "ligurian tower 1", "ligurian tower 3; italian stucco 2; stone village 1", 0, 5.6, 6),
+    L("Burano", "IT", (45.480, 45.490, 12.405, 12.425), "burano house 1", "burano house 1", "", 0, 5.0, 3),
+    L("Venice", "IT", (45.35, 45.60, 12.2, 12.6), "venetian house 1", "venetian house 1", "venetian house 1", 0, 8.0, 5),
+    L("Tuscany and Umbria", "IT", (42.3, 44.1, 9.9, 13.0), "tuscan stone 5; italian stucco 3", "italian stucco 4; tuscan stone 2", "tuscan stone 1", 0, 7.0, 5),
+    L("Apulia and the white south", "IT MT", ((39.7, 41.95, 16.0, 18.6), (35.7, 36.2, 14.1, 14.7)), "apulian white 5; stone village 1", "apulian white 5; modern infill .5", "apulian white 2; stone village 1", 0, 6.0, 4),
     # --- Spain and Portugal
-    L("the white towns of Andalusia", "ES", ((36.0, 37.6, -7.4, -1.6),), "andalusian white 7; spanish town 1", "andalusian white 4; spanish town 3; apartment tower 1", "andalusian white 1", "1 1; 2 4; 3 1", 6.0, 4),
-    L("the Balearics", "ES", (38.6, 40.2, 1.1, 4.4), "mallorcan stone 5; andalusian white 1; spanish town 1", "mallorcan stone 2; spanish town 4; apartment tower 1", "mallorcan stone 1", "2 4; 1 1", 6.5, 4),
-    L("Galicia and the north of Portugal", "ES PT", ((41.4, 43.8, -9.4, -7.2),), "granite village 5; portuguese town 2", "granite village 2; portuguese town 4", "granite village 1", "2 1", 6.0, 4),
-    L("Portugal", "PT", (), "portuguese town 5; andalusian white 2", "portuguese town 1", "andalusian white 2; portuguese town 1", "1 1; 2 3; 3 1", 5.5, 5),
+    L("the white towns of Andalusia", "ES", ((36.0, 37.6, -7.4, -1.6),), "andalusian white 7; spanish town 1", "andalusian white 4; spanish town 3; apartment tower 1", "andalusian white 1", 0, 6.0, 4),
+    L("the Balearics", "ES", (38.6, 40.2, 1.1, 4.4), "mallorcan stone 5; andalusian white 1; spanish town 1", "mallorcan stone 2; spanish town 4; apartment tower 1", "mallorcan stone 1", 0, 6.5, 4),
+    L("Galicia and the north of Portugal", "ES PT", ((41.4, 43.8, -9.4, -7.2),), "granite village 5; portuguese town 2", "granite village 2; portuguese town 4", "granite village 1", 0, 6.0, 4),
+    L("Portugal", "PT", (), "portuguese town 5; andalusian white 2", "portuguese town 1", "andalusian white 2; portuguese town 1", 0, 5.5, 5),
     # --- the Balkans, the Aegean, the Caucasus
-    L("the eastern shore of the Adriatic", "HR ME SI", (41.8, 45.6, 13.4, 19.4), "dalmatian stone 1", "dalmatian stone 5; panel slab .4", "dalmatian stone 1", "2 3; 3 2", 6.5, 5),
-    L("the Ottoman towns", "AL MK XK BA BG TR", ((40.9, 41.6, 31.5, 33.2), (39.9, 44.4, 17.2, 25.5)), "ottoman house 3; german house 2; stone village 1", "ottoman house 1; panel slab 1; aegean block 3", "stone village 1; ottoman house 1", "2 4; 1 1", 9.0, 4),
-    L("old Tbilisi", "GE", (41.66, 41.72, 44.76, 44.84), "tbilisi yard house 5; old tbilisi 3", "old tbilisi 4; tbilisi yard house 3; stalinka 1; modern infill .3", "tbilisi yard house 1", "1 1; 2 4; 3 2", 0, 6),
+    L("the eastern shore of the Adriatic", "HR ME SI", (41.8, 45.6, 13.4, 19.4), "dalmatian stone 1", "dalmatian stone 5; panel slab .4", "dalmatian stone 1", 0, 6.5, 5),
+    L("the Ottoman towns", "AL MK XK BA BG TR", ((40.9, 41.6, 31.5, 33.2), (39.9, 44.4, 17.2, 25.5)), "ottoman house 3; german house 2; stone village 1", "ottoman house 1; panel slab 1; aegean block 3", "stone village 1; ottoman house 1", 0, 9.0, 4),
+    L("old Tbilisi", "GE", (41.66, 41.72, 44.76, 44.84), "tbilisi yard house 5; old tbilisi 3", "old tbilisi 4; tbilisi yard house 3; stalinka 1; modern infill .3", "tbilisi yard house 1", 0, 0, 6),
     # --- North Africa and the Near East
-    L("Chefchaouen", "MA", (35.15, 35.19, -5.29, -5.24), "medina blue 1", "medina blue 1", "", "2 3; 3 1", 6.0, 4),
-    L("the Moroccan south", "MA", (29.0, 32.6, -10.0, -4.0), "medina rose 1", "medina rose 4; tropical concrete 1", "medina rose 1", "1 1; 2 3; 3 1", 8.0, 5),
-    L("the Maghreb's coast", "MA DZ TN LY", (), "medina white 4; arid earth 1", "medina white 3; tropical concrete 2", "arid earth 1", "1 1; 2 3; 3 1", 8.0, 6),
-    L("the Nile", "EG", (), "red brick frame 5; arid earth 1", "red brick frame 6; tropical concrete 1", "arid earth 2; red brick frame 2", "2 2; 3 3; 4 1", 9.0, 12),
-    L("the highlands of Yemen", "YE", (), "yemen tower 1", "yemen tower 1", "yemen tower 1", "3 1; 4 2; 5 1", 0, 8),
+    L("Chefchaouen", "MA", (35.15, 35.19, -5.29, -5.24), "medina blue 1", "medina blue 1", "", 0, 6.0, 4),
+    L("the Moroccan south", "MA", (29.0, 32.6, -10.0, -4.0), "medina rose 1", "medina rose 4; tropical concrete 1", "medina rose 1", 0, 8.0, 5),
+    L("the Maghreb's coast", "MA DZ TN LY", (), "medina white 4; arid earth 1", "medina white 3; tropical concrete 2", "arid earth 1", 0, 8.0, 6),
+    L("the Nile", "EG", (), "red brick frame 5; arid earth 1", "red brick frame 6; tropical concrete 1", "arid earth 2; red brick frame 2", 0, 9.0, 12),
+    L("the highlands of Yemen", "YE", (), "yemen tower 1", "yemen tower 1", "yemen tower 1", 0, 0, 8),
     # --- Africa south of the Sahara
-    L("the mud towns of the Sahel", "ML NE BF TD", (), "banco house 5; block and tin 1", "tropical concrete 2; banco house 1", "banco house 1", "1 4; 2 1", 0, 3),
-    L("the Swahili coast", "KE TZ", ((-6.2, -6.1, 39.1, 39.3), (-2.3, -2.25, 40.85, 40.95), (-4.08, -4.03, 39.65, 39.70)), "swahili house 1", "swahili house 1", "block and tin 1", "2 3; 3 2", 0, 4),
-    L("Africa between the tropics", "KE TZ UG RW BI ET SS CF CM GA CG CD AO ZM MW MZ NG BJ TG GH CI LR SL GN GW GM SN CV ST GQ MG KM", (), "block and tin 6; tropical concrete 1", "tropical concrete 4; painted concrete 2", "block and tin 1", "1 6; 2 1", 0, 6),
-    L("the Cape winelands", "ZA", (-34.8, -33.5, 18.3, 20.5), "ranch stucco 4; cape dutch 1.5", "", "cape dutch 3; ranch stucco 1", "1 4; 2 1", 0, 6),
+    L("the mud towns of the Sahel", "ML NE BF TD", (), "banco house 5; block and tin 1", "tropical concrete 2; banco house 1", "banco house 1", 0, 0, 3),
+    L("the Swahili coast", "KE TZ", ((-6.2, -6.1, 39.1, 39.3), (-2.3, -2.25, 40.85, 40.95), (-4.08, -4.03, 39.65, 39.70)), "swahili house 1", "swahili house 1", "block and tin 1", 0, 0, 4),
+    L("Africa between the tropics", "KE TZ UG RW BI ET SS CF CM GA CG CD AO ZM MW MZ NG BJ TG GH CI LR SL GN GW GM SN CV ST GQ MG KM", (), "block and tin 6; tropical concrete 1", "tropical concrete 4; painted concrete 2", "block and tin 1", 0, 0, 6),
+    L("the Cape winelands", "ZA", (-34.8, -33.5, 18.3, 20.5), "ranch stucco 4; cape dutch 1.5", "", "cape dutch 3; ranch stucco 1", 0, 0, 6),
     # --- south and east of Asia
-    L("Male", "MV", (4.165, 4.182, 73.495, 73.545), "male block 5; coral house 1", "male block 9; tiled front 1", "coral house 1", "2 2; 3 2; 4 2; 5 1", 9.0, 14),
-    L("the atolls", "MV", (), "coral house 1", "coral house 2; male block 1", "coral house 1", "1 6; 2 1", 0, 4),
-    L("the valley of Kathmandu", "NP", (27.6, 27.8, 85.2, 85.5), "newari house 3; painted concrete 2", "painted concrete 4; newari house 2; red brick frame 1", "newari house 1", "3 2; 4 2", 6.0, 6),
-    L("the towns of Vietnam", "VN", (), "tube house 5; tin roof house 1", "tube house 1", "tin roof house 2; javanese house 1", "2 2; 3 3; 4 2", 4.4, 7),
-    L("the river and forest villages of south-east Asia", "KH LA MM TH MY BN", (), "stilt house 3; tropical concrete 3; shophouse 2", "", "stilt house 3; tropical concrete 1", "1 4; 2 1", 0, 6),
-    L("Java and Bali", "ID", (-9.0, -5.7, 105.0, 116.0), "javanese house 5; tropical concrete 1", "", "javanese house 1", "1 6; 2 1", 0, 6),
-    L("Indonesia's outer islands", "ID", (), "stilt house 2; block and tin 2; tropical concrete 1", "", "stilt house 1", "1 6; 2 1", 0, 5),
-    L("the lanes of Beijing", "CN", (39.88, 39.96, 116.35, 116.44), "hutong house 1", "", "hutong house 1", "1 1", 0, 2),
-    L("south of the Yangtze", "CN", (28.5, 31.6, 116.5, 121.2), "huizhou house 4; tropical concrete 1", "", "huizhou house 1", "2 1", 0, 6),
-    L("old Kyoto", "JP", (34.96, 35.06, 135.70, 135.80), "machiya 3; japan house 3", "tokyo pencil 2; mansion block 3; machiya 1", "japan house 1", "2 1", 5.5, 5),
+    L("Male", "MV", (4.165, 4.182, 73.495, 73.545), "male block 5; coral house 1", "male block 9; tiled front 1", "coral house 1", 0, 9.0, 14),
+    L("the atolls", "MV", (), "coral house 1", "coral house 2; male block 1", "coral house 1", 0, 0, 4),
+    L("the valley of Kathmandu", "NP", (27.6, 27.8, 85.2, 85.5), "newari house 3; painted concrete 2", "painted concrete 4; newari house 2; red brick frame 1", "newari house 1", 0, 6.0, 6),
+    L("the towns of Vietnam", "VN", (), "tube house 5; tin roof house 1", "tube house 1", "tin roof house 2; javanese house 1", 0, 4.4, 7),
+    L("the river and forest villages of south-east Asia", "KH LA MM TH MY BN", (), "stilt house 3; tropical concrete 3; shophouse 2", "", "stilt house 3; tropical concrete 1", 0, 0, 6),
+    L("Java and Bali", "ID", (-9.0, -5.7, 105.0, 116.0), "javanese house 5; tropical concrete 1", "", "javanese house 1", 0, 0, 6),
+    L("Indonesia's outer islands", "ID", (), "stilt house 2; block and tin 2; tropical concrete 1", "", "stilt house 1", 0, 0, 5),
+    L("the lanes of Beijing", "CN", (39.88, 39.96, 116.35, 116.44), "hutong house 1", "", "hutong house 1", 0, 0, 2),
+    L("south of the Yangtze", "CN", (28.5, 31.6, 116.5, 121.2), "huizhou house 4; tropical concrete 1", "", "huizhou house 1", 0, 0, 6),
+    L("old Kyoto", "JP", (34.96, 35.06, 135.70, 135.80), "machiya 3; japan house 3", "tokyo pencil 2; mansion block 3; machiya 1", "japan house 1", 0, 5.5, 5),
     # --- North America
-    L("Cape Cod and the islands", "US", (41.2, 42.1, -71.2, -69.9), "shingle cottage 5; new england house 3", "new england house 2; shingle cottage 2", "shingle cottage 1", "1.5 3; 2 3", 0, 3),
-    L("New England", "US", ((41.0, 45.4, -73.4, -66.9),), "new england house 7; us house 1", "new england house 3; rowhouse brick 3; tenement 1", "new england house 1", "1.5 1; 2 5", 0, 4),
-    L("New Orleans", "US", (29.85, 30.1, -90.2, -89.9), "southern porch house 5; creole house 2", "creole house 1", "southern porch house 1", "1 4; 2 1", 0, 4),
-    L("Charleston and Savannah", "US", ((32.7, 32.85, -80.0, -79.85), (32.0, 32.1, -81.2, -81.0)), "southern porch house 4; rowhouse brick 1; creole house 1", "creole house 2; rowhouse brick 2", "southern porch house 1", "2 1", 0, 4),
-    L("Florida", "US", (24.4, 30.6, -83.5, -79.8), "florida block 6; southern porch house 1", "florida block 1; tropical concrete 1; modern infill 1", "florida block 1", "1 5; 2 1", 0, 5),
-    L("the South", "US", (29.0, 36.6, -95.0, -75.5), "southern porch house 2; us house 3; prairie brick 1", "rowhouse brick 2; prairie brick 1", "southern porch house 1; us house 1", "1 3; 2 2", 0, 4),
-    L("the adobe towns of New Mexico", "US", (31.3, 37.0, -109.1, -103.6), "adobe 5; ranch stucco 1", "adobe 1", "adobe 1", "1 5; 2 1", 0, 4),
-    L("Chicago and the lakes", "US", (41.0, 47.0, -93.5, -82.4), "us house 3; prairie brick 4; new england house 1", "rowhouse brick 3; tenement 1; prewar apartments 1", "us house 1", "1.5 2; 2 3", 0, 4),
-    L("the bungalow streets of the West Coast", "US CA", ((33.6, 34.4, -118.7, -117.0), (37.2, 38.1, -122.35, -121.7), (45.3, 49.4, -123.4, -121.9)), "craftsman bungalow 4; ranch stucco 1.5; us house 2; modern infill .3", "", "us house 1", "1 4; 1.5 1; 2 1", 0, 3),
+    L("Cape Cod and the islands", "US", (41.2, 42.1, -71.2, -69.9), "shingle cottage 5; new england house 3", "new england house 2; shingle cottage 2", "shingle cottage 1", 0.5, 0, 3),
+    L("New England", "US", ((41.0, 45.4, -73.4, -66.9),), "new england house 7; us house 1", "new england house 3; rowhouse brick 3; tenement 1", "new england house 1", 0.2, 0, 4),
+    L("New Orleans", "US", (29.85, 30.1, -90.2, -89.9), "southern porch house 5; creole house 2", "creole house 1", "southern porch house 1", 0, 0, 4),
+    L("Charleston and Savannah", "US", ((32.7, 32.85, -80.0, -79.85), (32.0, 32.1, -81.2, -81.0)), "southern porch house 4; rowhouse brick 1; creole house 1", "creole house 2; rowhouse brick 2", "southern porch house 1", 0, 0, 4),
+    L("Florida", "US", (24.4, 30.6, -83.5, -79.8), "florida block 6; southern porch house 1", "florida block 1; tropical concrete 1; modern infill 1", "florida block 1", 0, 0, 5),
+    L("the South", "US", (29.0, 36.6, -95.0, -75.5), "southern porch house 2; us house 3; prairie brick 1", "rowhouse brick 2; prairie brick 1", "southern porch house 1; us house 1", 0, 0, 4),
+    L("the adobe towns of New Mexico", "US", (31.3, 37.0, -109.1, -103.6), "adobe 5; ranch stucco 1", "adobe 1", "adobe 1", 0, 0, 4),
+    L("Chicago and the lakes", "US", (41.0, 47.0, -93.5, -82.4), "us house 3; prairie brick 4; new england house 1", "rowhouse brick 3; tenement 1; prewar apartments 1", "us house 1", 0.4, 0, 4),
+    L("the bungalow streets of the West Coast", "US CA", ((33.6, 34.4, -118.7, -117.0), (37.2, 38.1, -122.35, -121.7), (45.3, 49.4, -123.4, -121.9)), "craftsman bungalow 4; ranch stucco 1.5; us house 2; modern infill .3", "", "us house 1", 0.5, 0, 3),
     # --- Latin America and the Caribbean
-    L("the colonial towns of Mexico and Central America", "MX GT NI SV HN CU", (), "colonial town 5; tropical concrete 3", "colonial town 4; tropical concrete 2; modern infill .5", "tropical concrete 2; block and tin 1", "1 4; 2 3", 8.0, 5),
-    L("the Andes", "PE BO EC", (), "andean adobe 3; unfinished brick 4", "unfinished brick 4; tropical concrete 2; andean adobe 1", "andean adobe 1", "1 1; 2 3; 3 1", 8.0, 7),
-    L("Colombia", "CO VE", (), "colonial town 3; unfinished brick 4", "unfinished brick 3; painted concrete 2; tropical concrete 1", "colonial town 1; block and tin 1", "1 2; 2 3; 3 1", 7.0, 7),
-    L("Brazil", "BR", (), "tropical concrete 3; unfinished brick 3; brazilian colonial 2", "tropical concrete 3; unfinished brick 1; painted concrete 1", "brazilian colonial 1; block and tin 1", "1 3; 2 3", 7.0, 7),
-    L("Valparaiso and the Chilean coast", "CL", (-43.5, -32.5, -74.5, -71.3), "iron hill house 5; tin roof house 2", "iron hill house 3; tropical concrete 2", "tin roof house 1", "1 1; 2 3; 3 1", 0, 5),
-    L("Patagonia", "CL AR FK", (-56.0, -43.5, -76.0, -57.0), "iron clad house 1", "", "iron clad house 1", "1 4; 1.5 1", 0, 3),
-    L("the Caribbean", "BM BS TC KY JM HT AG AI BB BL BQ CW AW DM GD GP KN LC MF MQ MS SX TT VC VG VI", (), "caribbean cottage 4; tin roof house 3; coral house 1", "creole house 2; tropical concrete 2; caribbean cottage 1", "caribbean cottage 1", "1 4; 2 1", 0, 4),
+    L("the colonial towns of Mexico and Central America", "MX GT NI SV HN CU", (), "colonial town 5; tropical concrete 3", "colonial town 4; tropical concrete 2; modern infill .5", "tropical concrete 2; block and tin 1", 0, 8.0, 5),
+    L("the Andes", "PE BO EC", (), "andean adobe 3; unfinished brick 4", "unfinished brick 4; tropical concrete 2; andean adobe 1", "andean adobe 1", 0, 8.0, 7),
+    L("Colombia", "CO VE", (), "colonial town 3; unfinished brick 4", "unfinished brick 3; painted concrete 2; tropical concrete 1", "colonial town 1; block and tin 1", 0, 7.0, 7),
+    L("Brazil", "BR", (), "tropical concrete 3; unfinished brick 3; brazilian colonial 2", "tropical concrete 3; unfinished brick 1; painted concrete 1", "brazilian colonial 1; block and tin 1", 0, 7.0, 7),
+    L("Valparaiso and the Chilean coast", "CL", (-43.5, -32.5, -74.5, -71.3), "iron hill house 5; tin roof house 2", "iron hill house 3; tropical concrete 2", "tin roof house 1", 0, 0, 5),
+    L("Patagonia", "CL AR FK", (-56.0, -43.5, -76.0, -57.0), "iron clad house 1", "", "iron clad house 1", 1, 0, 3),
+    L("the Caribbean", "BM BS TC KY JM HT AG AI BB BL BQ CW AW DM GD GP KN LC MF MQ MS SX TT VC VG VI", (), "caribbean cottage 4; tin roof house 3; coral house 1", "creole house 2; tropical concrete 2; caribbean cottage 1", "caribbean cottage 1", 0, 0, 4),
     # --- the south seas
-    L("Queensland", "AU", (-29.2, -10.0, 138.0, 154.0), "queenslander 4; ranch stucco 2; australian weatherboard 1", "", "queenslander 1", "1 1", 0, 3),
-    L("Australia's cities", "AU", (), "federation brick 3; australian weatherboard 2; ranch stucco 2; terrace lace 1", "", "australian weatherboard 1", "1 4; 2 1", 0, 3),
+    L("Queensland", "AU", (-29.2, -10.0, 138.0, 154.0), "queenslander 4; ranch stucco 2; australian weatherboard 1", "", "queenslander 1", 0, 0, 3),
+    L("Australia's cities", "AU", (), "federation brick 3; australian weatherboard 2; ranch stucco 2; terrace lace 1", "", "australian weatherboard 1", 0, 0, 3),
 )
 
 
@@ -282,11 +283,51 @@ def waterside(home: Local) -> Local:
     return replace(home, low=mix(home.low), high=mix(home.high), lone=mix(home.lone))
 
 
-def storeys(home: Local, area: float, rng) -> float:
-    """How many floors a house nobody measured has; a half is a floor under the roof. Huts have one."""
-    if area < 28:
-        return 1.0
-    return float(fa.pick(home.storeys, float(rng.random())))
+OF_SKIN = {BRICK: "brick", STUCCO: "render", CONCRETE: "render", ASHLAR: "stone", RUBBLE: "stone", DRYSTONE: "stone", CLAPBOARD: "wood", DECK: "wood", SLATE: "wood", SEAM: "metal"}
+
+
+class Counted:
+    """What the almanac counted round a place, as this module uses it."""
+
+    def __init__(self, lat: float, lon: float):
+        ask = lambda table, kind: almanac.likely(table, kind, lat, lon)
+        self.wall, self.roof, self.floors = ({k: ask(t, k) for k in ("house", "flats")} for t in ("wall", "roof", "floors"))
+
+    def lean(self, mix: tuple, kind: str) -> tuple:
+        """A mix of families with the shares of its walls, and of thatch, moved toward the counted ones, as far as those are sure."""
+        wall, roof = self.wall[kind], self.roof[kind]
+        shares = {"render": wall.shares["plaster"] + wall.shares["concrete"], **{k: wall.shares[k] for k in ("brick", "stone", "wood", "metal")}}
+        mix = _toward(mix, lambda f: OF_SKIN.get(f.skin, "render"), shares, wall.sure)
+        if any(fa.FAMILIES[n].thatch for n, _ in mix):
+            t = roof.shares["thatch"]
+            mix = _toward(mix, lambda f: f.thatch, {True: t, False: 1 - t}, roof.sure)
+        return mix
+
+    def storeys(self, home: Local | None, area: float, dense: bool, rng) -> float:
+        """How many floors a house nobody measured has; a half is a floor under the roof. Huts have one, and in the thick of a
+        town few houses have only that."""
+        if area < 28:
+            return 1.0
+        s, most = self.floors["flats" if dense else "house"].shares, home.most if home else (6 if dense else 3)
+        q = [(n, s[k] * (.25 if dense and n == 1 else 1)) for n, k in ((1, "1"), (2, "2"), (3, "3"), (4, "4"), (5, "5-6")) if n <= most]
+        n = float(fa.pick(q, float(rng.random())))
+        return 1.5 if n == 2 and home and rng.random() < home.half else n
+
+
+def _toward(mix: tuple, of, shares: dict, sure: float) -> tuple:
+    have: dict = {}
+    for n, w in mix:
+        k = of(fa.FAMILIES[n])
+        have[k] = have.get(k, 0) + w
+    total, known = sum(have.values()), sum(shares.get(k, 0) for k in have)
+    if len(have) < 2 or known < .15:  # it counted none of what is built here
+        return mix
+    t = min(.7, max(0.0, (sure - .45) * 1.7))
+    return tuple((n, w * (1 - t + t * shares.get(k := of(fa.FAMILIES[n]), 0) / known / (have[k] / total))) for n, w in mix)
+
+
+def counted(home: Local, c: Counted) -> Local:
+    return replace(home, low=c.lean(home.low, "house"), high=c.lean(home.high, "flats"), lone=c.lean(home.lone, "house"))
 
 
 def plots(raw: list[tuple], home: Local, read: dict) -> list[tuple]:
@@ -359,10 +400,18 @@ def settle(f: fa.Family, r) -> fa.Family:
     """What houses of one family differ in, beyond the numbers in the building's record."""
     if f.name == "salzkammergut":  # plaster to the eaves, a boarded gable, or boards from the first or second floor up
         return replace(f, band=float(r.choice([0, 2, 3, 3, 4, 4])))
-    if f.name == "male block":  # no two owners bought the same windows
-        kind = r.integers(5)
-        ww, wh, sill, panes = ((1.9, 1.35, .9, (3, 1)), (1.2, 1.3, .9, (2, 1)), (.9, 1.2, .95, (1, 1)), (1.7, 2.1, .15, (2, 1)), (2.3, 1.6, .7, (4, 1)))[kind]
-        return replace(f, ww=ww, wh=wh, sill=sill, panes=panes, bay=float(max(ww + .5, r.uniform(2.3, 3.6))), fh=float(r.uniform(2.75, 3.15)), balcony=int(r.choice([SLAB, RUNNING, JULIET])))
+    if f.name == "male block":  # no two owners bought the same windows, and the newer the house the more of it is glass
+        kind = r.integers(8)
+        ww, wh, sill, panes = ((1.9, 1.35, .9, (3, 1)), (1.2, 1.3, .9, (2, 1)), (.9, 1.2, .95, (1, 1)), (1.7, 2.1, .15, (2, 1)), (2.3, 1.6, .7, (4, 1)), (2.6, 2.2, .1, (3, 1)), (.7, 1.9, .5, (1, 2)), (1.5, .6, 1.7, (3, 1)))[kind]
+        f = replace(f, ww=ww, wh=wh, sill=sill, panes=panes, bay=float(max(ww + .45, r.uniform(2.2, 3.4))), fh=float(r.uniform(2.75, 3.15)), balcony=int(r.choice([SLAB, RUNNING, RUNNING, JULIET])),
+                    surround=int(r.choice([NONE, NONE, FRAME, HOOD])), sash=(str(r.choice(["#3e4244", "#8d9194", "#e6e4dc", "#5a4a40", "#2b2b2d"])),))
+        look = r.random()
+        if look < .35:  # the frame shows, and between it another colour
+            f = replace(f, slab=float(r.uniform(.15, .3)), pier=float(r.uniform(.08, .2)), proud=float(r.uniform(.04, .1)), every=(int(r.choice([1, 1, 2])),),
+                        infill=(str(r.choice(["#8f9ba0", "#b9b1a0", "#c9a58c", "#7f8f94", "#d9d4c4", "#a0655a", "#9fb0a4", "#5f6a70"])),))
+        elif look < .5:
+            f = replace(f, rhythm=(fa.RIBBON,))
+        return f
     return f
 
 

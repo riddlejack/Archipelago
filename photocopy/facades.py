@@ -13,7 +13,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 # close-up layers, in viewer/public/detail's order
-DECK, BRICK, CLAPBOARD, STUCCO, ASHLAR, TILE, SLATE, SEAM, CONCRETE, FELT, RUBBLE, DRYSTONE = 15, 16, 17, 18, 19, 20, 21, 22, 23, 14, 24, 25
+DECK, BRICK, CLAPBOARD, STUCCO, ASHLAR, TILE, SLATE, SEAM, CONCRETE, FELT, RUBBLE, DRYSTONE, THATCH, SLABS = 15, 16, 17, 18, 19, 20, 21, 22, 23, 14, 24, 25, 26, 27
 PUNCHED, CURTAIN, SHEDS, CHURCH, CLASSICAL = range(5)  # what kind of wall the shader draws
 # round windows and doors
 NONE, FRAME, LINTEL, HOOD = range(4)
@@ -94,6 +94,7 @@ class Family:
     frame: float = 0.0  # chance that the timbers show
     porch: float = 0.0  # chance of a roofed porch along the front
     full: float = 0.6  # chance that the porch takes the whole front
+    flight: float = 0.0  # chance of steps up the front to a door on the floor above
     legs: float = 0.0  # it stands on posts this high, on level ground too
     shore: float = 0.0  # chance that it stands on posts where the ground falls away or lies under water
     boards: tuple = ()  # how its bare timber has weathered: 0 brown, 1 grey, over 1 new
@@ -107,8 +108,8 @@ GREY_ROOF = "#4a4a4c #5a5652 #3d3e42 #6b5f55"
 FAMILIES = {f.name: f for f in (
     # --- North America
     F("sf victorian", "#e9e2d2 #d8dedb #bccbd2 #e8d3b0 #b9c4b0 #f1ede4 #cdb7a3 #93a7b3 #dbb7a0 #a6b09d #d9c27e #8c98a8 #c4877a #6f8a86", skin=CLAPBOARD, trim="#f4f1e8 #f0ece0 #e9e3d3", sash="#f2efe6 #3a3230", accent="#5b231d #22303f #8a6a2c #2c3a34 #3b2a20",
-      fh=3.35, gh=3.2, bay=2.1, ww=0.86, wh=1.95, sill=0.62, surround=HOOD, reveal=0.10, cornice=(0.55, 0.75), brackets=True, pitched=.35, pitch=.75, eaves=.4, projecting=.92, stoop=.55, garage=.45, roof=GREY_ROOF, roof_skin=SLATE),
-    F("sf edwardian", "#e7dfcd #d9d3c4 #cfd6d2 #e2cda6 #c9b28e #efe9dc #b9bfb6 #d8b69a #a9b6bd", skin=CLAPBOARD, trim="#f0ece1", sash="#ece8dd", fh=3.1, gh=3.0, bay=2.3, ww=1.0, wh=1.65, sill=.75, surround=FRAME, reveal=.10, cornice=(.5, .5), brackets=True, projecting=.85, garage=.6, stoop=.3, escape=.12, roof=GREY_ROOF),
+      fh=3.35, gh=3.2, bay=2.1, ww=0.86, wh=1.95, sill=0.62, surround=HOOD, reveal=0.10, cornice=(0.55, 0.75), brackets=True, pitched=.35, pitch=.75, eaves=.4, projecting=.92, stoop=.55, garage=.45, flight=.8, corners=.13, gable=.9, sides=.25, roof=GREY_ROOF, roof_skin=SLATE),
+    F("sf edwardian", "#e7dfcd #d9d3c4 #cfd6d2 #e2cda6 #c9b28e #efe9dc #b9bfb6 #d8b69a #a9b6bd", skin=CLAPBOARD, trim="#f0ece1", sash="#ece8dd", fh=3.1, gh=3.0, bay=2.3, ww=1.0, wh=1.65, sill=.75, surround=FRAME, reveal=.10, cornice=(.5, .5), brackets=True, projecting=.85, garage=.6, stoop=.3, flight=.4, corners=.12, sides=.25, escape=.12, roof=GREY_ROOF),
     F("sf stucco", "#e9dfc8 #e3cfae #dcd6c8 #d6b99a #e8d9d0 #cfd5cd #c9d2d6 #efe6d2 #d7c08f", skin=STUCCO, sash="#e9e6dc #4a4d50", fh=2.9, gh=2.8, bay=2.6, ww=1.5, wh=1.35, sill=.85, panes=(2, 2), surround=NONE, cornice=(.18, .3), projecting=.5, garage=.85, roof="#8a8782 #a8a59e #a8623f", ),
     F("us house", "#e9e6dd #d7dcd8 #c4cfd2 #e5dcc9 #b8c2ae #f0ece3 #c9b9a6 #9fb0b8 #8f9a93 #7f8d98 #a88b6d", skin=CLAPBOARD, sash="#f2f0ea #2a2a2c", accent="#5b231d #22303f #2f3a2e #1f1f21", fh=2.8, gh=2.8, bay=2.8, ww=1.0, wh=1.45, sill=.8, surround=FRAME, reveal=.07, shutters=.3, cornice=(0, 0), pitched=1, pitch=.55, eaves=.45, garage=.15, chimney=.5, roof="#5a5652 #4a4a4c #6b5f55 #57534f #7b736a", roof_skin=SLATE),
     F("ranch stucco", "#e2d3b8 #d8c4a2 #e9dfcd #cbb492 #dcc9b4", sash="#ebe8df #4b4038", fh=2.8, gh=2.8, bay=3.4, ww=1.5, wh=1.2, sill=.95, panes=(2, 1), surround=NONE, cornice=(0, 0), pitched=.9, pitch=.32, kind="hipped", eaves=.5, garage=.3, roof="#a8623f #9a5a3c #7b736a #8a6a55", roof_skin=TILE),
@@ -318,16 +319,16 @@ def standing(mix, year: int | None):
     return [q for q in mix if SINCE.get(q[0], 0) <= (year or 9999)] or list(mix)
 
 
-def choose(p: dict, height: float, area: float, where: str, rng, block: float, lone: bool = False, town: bool = True, year: int | None = None, home=None) -> Family:
+def choose(p: dict, height: float, area: float, where: str, rng, block: float, lone: bool = False, town: bool = True, year: int | None = None, home=None, lean=lambda mix, kind: mix) -> Family:
     """What a building looks like, by what is known of it; `year` where the world is to be as it was, `home` the region with
-    houses of its own that it lies in (vernacular.py)."""
-    f = _choose(p, height, area, where, rng, block, lone, town, home)
+    houses of its own that it lies in, `lean` moves a mix toward what was counted there (both vernacular.py)."""
+    f = _choose(p, height, area, where, rng, block, lone, town, home, lean)
     if year and SINCE.get(f.name, 0) > year:
         f = FAMILIES[pick(standing(TALL[where] if height > 27 else MIX[where + "+" if height > 10 else where], year), float(rng.random()))]
     return f
 
 
-def _choose(p: dict, height: float, area: float, where: str, rng, block: float, lone: bool, town: bool, home=None) -> Family:
+def _choose(p: dict, height: float, area: float, where: str, rng, block: float, lone: bool, town: bool, home=None, lean=lambda mix, kind: mix) -> Family:
     """`block` is a number shared by neighbours, so that a street has a character and not one of everything. `lone` buildings
     stand in open country: no town blocks there, and in the north all is timber. Outside a `town`
     the villages keep to houses, large ones too."""
@@ -382,12 +383,12 @@ def _choose(p: dict, height: float, area: float, where: str, rng, block: float, 
         small = plain or lone and height < 12 or area < 180 and height < home.most * 3.1 or not town and area < 700 and height < 10.5
         return FAMILIES[pick(low if small else high, r)]
     if c in ("house", "detached", "bungalow", "cabin", "farm", "semidetached_house", "static_caravan"):
-        return FAMILIES[pick(MIX[where], r)]
+        return FAMILIES[pick(lean(MIX[where], "house"), r)]
     small = lone and height < 12 or area < 180 and height < 9.5 if where not in ("sf", "nyc") else height < 13.5
     if where == "alps" and (area > 320 or height > 11):
         return FAMILIES[pick(MIX["alps+"], r)]  # what is built all of timber is small
     small = small or not town and area < 700 and height < 10.5
-    return FAMILIES[pick(MIX[where if small else where + "+"], r)]
+    return FAMILIES[pick(lean(MIX[where if small else where + "+"], "house" if small else "flats"), r)]
 
 
 def settle(f: Family, seed: int) -> Family:
