@@ -84,7 +84,7 @@ The browser is only where a place is made. The whole of it, with its finished wa
 | `export WORLD --out place.glb` | GLB, for nearly everything else |
 | `export worlds --to site` | a folder for any web host, many worlds on one globe |
 
-Projects and films are sharpest within about a hundred metres of where the photo was taken: there every tree has its own bark, and those in reach every single leaf. `--detail 0.5` makes any of them lighter, and `--detail 2` finer and sharp for longer. Blender and Godot have been run on whole worlds. Unity's scripts were compiled against Unity's own libraries and Unreal's checked against its published interface, but neither has been opened in the program itself yet: if you try one, please say how it went. Waterfalls and the wind stay in the browser for now.
+Projects and films are sharpest within about a hundred metres of where the photo was taken: there every tree has its own bark, and those in reach every single leaf. `--detail 0.5` makes any of them lighter, and `--detail 2` finer and sharp for longer. To have it sharpest somewhere else, fly there in the browser, copy the link to that view, and hand it to `--from`: that is where the first camera stands, too. Blender and Godot have been run on whole worlds. Unity's scripts were compiled against Unity's own libraries and Unreal's checked against its published interface, but neither has been opened in the program itself yet: if you try one, please say how it went. Waterfalls and the wind stay in the browser for now.
 
 ## Your photos stay yours
 
