@@ -345,7 +345,7 @@ function dress(f: HTMLIFrameElement): void {
 body{font-family:Franklin,"Helvetica Neue",Arial,sans-serif;font-weight:450}
 header,.was{display:none}[data-k="link"],[data-k="ride"],[data-k="receipt"],[data-k="shutter"]{display:none!important}
 .dock,.sheet,.toast{background:#f4f4f2;color:#131313;backdrop-filter:none;border:0;border-radius:0}
-.dock{padding:0;gap:0;align-items:stretch}.strip{gap:0;padding:0 6px}.day{padding:0 14px;border-left:1px solid #c9c9c5}.tools{gap:0;border-left:1px solid #c9c9c5}
+.dock{padding:0;gap:0;align-items:stretch}.strip{gap:0;padding:0}.day{padding:0 14px;border-left:1px solid #c9c9c5}.tools{gap:0;border-left:1px solid #c9c9c5}
 .day output{font-weight:650;font-size:15px}.day input{accent-color:#131313}.day input:focus-visible{accent-color:#087a3c}
 .pass,.spot,.tools button{border-radius:0;opacity:1}.tools button{width:44px;height:50px}.spot{height:50px}.pass{align-self:center}
 .tools button[aria-pressed="false"]{opacity:1}.tools button[aria-pressed="true"],.pass[aria-pressed="true"],.spot[data-on]{background:#131313;color:#f4f4f2}
