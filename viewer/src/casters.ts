@@ -77,7 +77,10 @@ export function sendOnce(renderer: THREE.WebGPURenderer): void {
   if (!lists || !update) return console.warn('this three.js keeps its lists elsewhere: they are sent in every pass');
   lists.update = function (a, type) {
     const had = lists.get(a).version, b = (a as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute ? (a as THREE.InterleavedBufferAttribute).data : a as THREE.BufferAttribute;
-    if (had === undefined || had < b.version) update.call(this, a, type);
+    if (had !== undefined && had >= b.version) return;
+    // changed twice since it was last sent: the stretch that is named is only the last one's
+    if (had !== undefined && had + 1 < b.version) b.clearUpdateRanges();
+    update.call(this, a, type);
   };
 }
 
