@@ -197,15 +197,35 @@ export class Walks {
     const n = Math.ceil(w.len) + 1, most = w.c === 'pedestrian' || w.c === 'living_street' ? 7 : w.half + 0.3, at: At = { x: 0, z: 0, dx: 0, dz: 0 };
     w.room = [new Float32Array(n), new Float32Array(n)];
     if (w.deck) {
-      // what is under a bridge is in nobody's way on it; they go as far to the side as the deck is level
-      const side = [0, 1].map(() => [] as number[]);
-      for (let i = 0; i < n; i++) {
+      // what is under a bridge is in nobody's way on it; they keep to the pavement of the deck, in from its two railings
+      const side = [0, 1].map(() => [] as number[]), CLEAR = 0.85, run = (i: number): [number, number] | null => {
         along(w, Math.min(w.len, i), at);
-        const y = roads.decks.height(at.x, at.z);
+        const on = (o: number): boolean => roads.decks.paved(at.x - at.dz * o, at.z + at.dx * o);
+        let o0 = NaN;
+        for (let o = 0; o < 1.7 && o0 !== o0; o += 0.2) o0 = on(o) ? o : on(-o) ? -o : NaN;
+        if (o0 !== o0) return null;
+        let a = o0, b = o0;
+        while (a > -4 && on(a - 0.2)) a -= 0.2;
+        while (b < 4 && on(b + 0.2)) b += 0.2;
+        return [a, b];
+      };
+      // a line on the map may lie anywhere across it: down the middle, but for where it goes on over solid ground
+      const mids = Array.from(w.x, (_, i) => { const r = run(i * w.step); return r ? (r[0] + r[1]) / 2 : 0; }), solid = [w.a, w.b].map((c) => this.corners[c].walks.some((o) => !o.deck));
+      const moved = mids.map((_, i) => {
+        let m = 0, k = 0;
+        for (let j = Math.max(0, i - 2); j <= Math.min(w.n - 1, i + 2); j++) { m += mids[j]; k++; }
+        const s = i * w.step, o = (m / k) * Math.min(1, solid[0] ? s / 6 : 1, solid[1] ? Math.max(0, w.len - s) / 6 : 1);
+        along(w, Math.min(w.len, s), at);
+        return [at.x - at.dz * o, at.z + at.dx * o];
+      });
+      moved.forEach(([x, z], i) => { w.x[i] = x; w.z[i] = z; });
+      for (let i = 0; i < n; i++) {
+        const r = run(i);
         for (const k of [0, 1]) {
-          let o = 0;
-          if (y !== null) for (const e = k ? 1 : -1; o < 2.4; o += 0.2) { const h = roads.decks.height(at.x - at.dz * (o + 0.6) * e, at.z + at.dx * (o + 0.6) * e); if (h === null || Math.abs(h - y) > 0.06) break; }
-          w.room[k][i] = Math.max(w.half, o); side[k].push(w.room[k][i]);
+          let o = r ? (r[1] - r[0] < 2 * CLEAR ? (k ? 1 : -1) * (r[0] + r[1]) / 2 : k ? r[1] - CLEAR : -r[0] - CLEAR) : 0;
+          if (!r) { const y = roads.decks.height(at.x, at.z); if (y !== null) for (const e = k ? 1 : -1; o < 2.4; o += 0.2) { const h = roads.decks.height(at.x - at.dz * (o + 0.6) * e, at.z + at.dx * (o + 0.6) * e); if (h === null || Math.abs(h - y) > 0.06) break; } o = Math.max(w.half, o); }
+          // wide open, as on the pier round a tower: then the map's line is the way
+          w.room[k][i] = Math.min(r && r[1] - r[0] > 6 ? 0.8 : 2.4, o); side[k].push(w.room[k][i]);
         }
       }
       const s = side[0].map((v, i) => Math.min(v, side[1][i])).sort((p, q) => p - q);

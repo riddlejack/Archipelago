@@ -102,6 +102,14 @@ def test_people_walk_over_the_cars_on_brooklyns_boards():
         assert np.abs(r[:, 0] * -.8 + r[:, 2] * .6).max() < .02 and r[0, 3] > 5
 
 
+def test_one_can_walk_round_the_towers_of_tower_bridge():
+    b = bridge(L=320.0, half=9.2, build="tower bridge", piers=[205.0, 122.0])
+    _, *lids = bridges.pack(SimpleNamespace(data={"bridges": [b]}))
+    for d, at in zip(lids, (122, 205), strict=True):
+        r = np.reshape(d["p"], (-1, 4))
+        assert d["walk"] and np.allclose(r[1, [0, 2]], b.at(at), atol=.01) and (r[:, 1] < 70 - .3).all() and r[0, 3] == pytest.approx(20.2)
+
+
 def test_the_golden_gate_is_walked_on_the_bays_side():
     b = bridge(**facts("golden gate bridge"))
     greats.layout(b)

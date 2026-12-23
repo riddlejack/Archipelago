@@ -812,6 +812,13 @@ def pack(w) -> list[dict]:
             for t in _main(b, .22, 1300)[:2]:
                 s = np.linspace(t - 13, t + 13, 5)
                 out.append(dict(p=np.round(np.column_stack([b.at(s, 0), b.deck(s) + lift, np.full(5, 6.2)])[:, [0, 2, 1, 3]], 2).ravel().tolist(), road=None, walk=True))
+        if b.more.get("build") == "tower bridge":  # one walks round each tower on its pier
+            half = float(np.median(b.half)) + 11
+            at = sorted(b.more.get("piers") or [])
+            for t in at if len(at) == 2 and at[1] - at[0] > .15 * b.length else (.385 * b.length, .655 * b.length):
+                s = np.linspace(t - 10.6, t + 10.6, 3)
+                lid = min(float(b.deck(t)) - .35, float(np.min(b.deck(s[[0, 2]]))) - .3)
+                out.append(dict(p=np.round(np.column_stack([b.at(s, 0), np.full(3, lid), np.full(3, half)])[:, [0, 2, 1, 3]], 2).ravel().tolist(), road=None, walk=True))
     return out
 
 
