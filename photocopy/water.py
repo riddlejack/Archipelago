@@ -216,7 +216,7 @@ def _bodies(w):
             if s == "ocean" or c in SEA or (f.props.get("is_salt") and f.geom.area > 5e6):
                 ocean = f.geom if ocean is None else ocean.union(f.geom)
                 continue
-            if f.geom.area < 12 or c in ("swimming_pool", "pool") and f.geom.area < 12:
+            if s == "physical" or f.geom.area < 12 or c in ("swimming_pool", "pool") and f.geom.area < 12:
                 continue
             geom = f.geom.intersection(box).buffer(0)
             for p in getattr(geom, "geoms", [geom]):
@@ -225,10 +225,72 @@ def _bodies(w):
     return out, ocean
 
 
+def _tidal(w, out: list, ocean):
+    """Rivers that the map ends at a line but the tide does not: the East River, the Hudson, the foot of the Thames. One that opens into
+    the sea and lies as level with it as a tide goes is sea, and so is a cove or a harbour with a name and an outline of its own.
+    Gives the sea with them in it, and takes them out of the list."""
+    g, joined = w.grids[2], []
+    left = [q for q in out if "far" not in q and (q["poly"].area > 2000 if q["kind"] in RUNS else q["kind"] != "human_made" and q["cls"] not in ("swimming_pool", "pool"))]
+    edge = ocean.intersection(shapely.box(-g.half, -g.half, g.half, g.half).buffer(200))
+    while True:
+        more = []
+        for q in left:
+            if not q["poly"].dwithin(edge, 3):
+                continue
+            if "lies" not in q:  # over the sea, measured down its middle
+                p, broad = q["poly"], 2 * q["poly"].area / q["poly"].length
+                core = p.buffer(-.3 * broad)
+                core = p if core.is_empty else core
+                x0, z0, x1, z1 = core.bounds
+                step = max(4.0, math.sqrt((x1 - x0) * (z1 - z0) / 60000))
+                x, z = (a.ravel() for a in np.meshgrid(np.arange(x0, x1 + step, step), np.arange(z0, z1 + step, step)))
+                m = shapely.contains_xy(core, x, z)
+                h = w.height(x[m], z[m]) + geo.drop(x[m] ** 2 + z[m] ** 2) + w.origin_elevation if m.sum() > 5 else np.array([99.0])
+                q["lies"] = np.percentile(h, [10, 80])
+            low, high = q["lies"]
+            # it may lie at any state of the tide, or show its bed, but it does not climb
+            level = high < 1.8 or high < 2.6 and high - low < 1.6
+            if q["kind"] not in RUNS and level:  # a pond behind the beach is not
+                level = -1.5 < low and high < 1.2 or q["poly"].intersection(ocean).area > .5 * q["poly"].area
+            if level:
+                more.append(q)
+        if not more:
+            break
+        left = [q for q in left if not any(q is m for m in more)]
+        joined += more
+        edge = shapely.union_all([m["poly"] for m in more])
+    if joined:
+        out[:] = [q for q in out if not any(q is j for j in joined)]
+        # the line between two outlines is drawn twice and seldom the same
+        ocean = shapely.union_all([ocean] + [q["poly"].buffer(1.5, join_style="mitre") for q in joined])
+        rivers = [q["poly"] for q in joined if q["kind"] in RUNS]
+        here = shapely.box(-2000, -2000, 2000, 2000)
+        w.data["tidal_share"] = sum(p.intersection(here).area for p in rivers) / max(ocean.intersection(here).area, 1)
+        w.data["tidal"] = [q["name"] for q in sorted(joined, key=lambda q: -q["poly"].area) if q["name"]]
+    return ocean
+
+
 def _strand(w, g: Grid) -> np.ndarray:
     """Cells the map calls beach."""
     land = w.data["near"].get("land", []) + w.data["near"].get("land_use", [])
     return surface.rasterize([(f.geom, 1) for f in land if (f.props.get("class") or f.props.get("subtype")) in ("beach", "sand", "shingle") and f.geom.geom_type in ("Polygon", "MultiPolygon")], g) > 0
+
+
+def _piers(w, g: Grid, both: np.ndarray) -> np.ndarray:
+    """What was built in the water: a bridge's feet, a fort. Its walls go straight down, where an island of that size shelves."""
+    lab, k = ndimage.label(~both)
+    out = np.zeros_like(both)
+    if k < 2:
+        return out
+    scope = {k: w.data["near"].get(k, []) + (w.data["mid"].get(k, []) if g.cell >= 4 else []) for k in ("building", "infrastructure", "segment")}
+    made = [(f.geom, 1) for f in scope.get("building", [])] + [(f.geom.buffer(3), 1) for f in scope.get("infrastructure", []) if f.props.get("class") in ("bridge_support", "bridge", "pier", "breakwater")]
+    made += [(f.geom.buffer(5), 1) for f in scope.get("segment", []) if any("is_bridge" in (r.get("values") or []) for r in (f.props.get("road_flags") or []) + (f.props.get("rail_flags") or []))]
+    if not made:
+        return out
+    built, i = surface.rasterize(made, g) > 0, np.arange(k + 1)
+    size, share = np.bincount(lab.ravel(), minlength=k + 1) * g.cell**2, np.bincount(lab.ravel(), weights=built.ravel(), minlength=k + 1)
+    ok = (size < 6000) & (share * g.cell**2 > .35 * size) & (i > 0)
+    return ok[lab]
 
 
 def _dark(scan, lab: np.ndarray, G: np.ndarray, cell: float) -> tuple[np.ndarray, np.ndarray]:
@@ -264,8 +326,10 @@ def fill(w) -> None:
     cover, covers = w.data["covers"][2], w.data["covers"]
     g2 = w.grids[2]
     abs2 = w.ground[2] + _curve(g2) + w.origin_elevation
-    if ocean is None and cover is not None and ((cover == 80) & (np.abs(abs2) < 6)).mean() > 0.002 and w.origin_elevation < 2500:
-        ocean = "far"
+    if ocean is None and cover is not None and w.origin_elevation < 2500:
+        flat = (cover == 80) & (np.abs(abs2) < 6)  # a tidal river is as low, but nowhere as wide
+        if flat.mean() > .002 and ndimage.binary_erosion(flat, np.ones((3, 3)), iterations=max(2, int(700 / g2.cell)), border_value=1).any():
+            ocean = "far"
     n = len(w.grids)
     before = [a.copy() for a in w.ground]
     w.data["wet_far"] = {}  # metres to shore and depth, for the next ring in
@@ -300,6 +364,9 @@ def fill(w) -> None:
                 if m.sum() > 20 and abs(np.median(abs2[m])) < 1.6:
                     out.remove(q)
                     ocean = q["poly"] if ocean == "far" else ocean.union(q["poly"])
+
+        if ocean != "far":
+            ocean = _tidal(w, out, ocean)
 
     # a river that falls ends at the brink and begins again at the foot
     w.data["falls"] = over = falls.find(w, out)
@@ -387,6 +454,8 @@ def fill(w) -> None:
             dry = G > L + (.30 if r == 0 else .9)
             dry = ndimage.binary_opening(dry & scan.measured, iterations=2 if r == 0 else 1)
             low = (G < L + .06) & scan.measured & ~air
+            if ocean is not None and ocean != "far":  # what lies lower on that side is the sea
+                low &= surface.rasterize([(ocean, 1)], g) == 0
             reach = ndimage.binary_dilation(wet, iterations=max(1, int(28 / g.cell)))
             more = ndimage.binary_propagation(wet & ~dry, mask=(wet & ~dry) | (low & reach))
             lev, fx, fz = np.where(more, L, lev), np.where(more, _spread(fx, wet), fx), np.where(more, _spread(fz, wet), fz)
@@ -407,7 +476,7 @@ def fill(w) -> None:
             levels[r], wets[r], flows[r], seas[r] = lev, wet, (fx, fz), sea
             continue
         both = wet | sea
-        d = ndimage.distance_transform_edt(both) * g.cell - g.cell * .5
+        d = np.where(both, ndimage.distance_transform_edt(both | _piers(w, g, both)) * g.cell - g.cell * .5, 0)
         # the bank's slope a few metres back from the edge, smoothed along the shore
         L = _spread(lev, both)
         back = max(1, int(5 / g.cell))
@@ -423,7 +492,8 @@ def fill(w) -> None:
         if r < 2 and levels[r + 1] is not None and w.data["wet_far"].get(r + 1) is not None:
             # this ring cannot see shores beyond its rim; the next one out can
             o = w.grids[r + 1]
-            d = np.where(both, np.minimum(d, np.maximum(o.sample(w.data["wet_far"][r + 1][0], x, z) + o.cell, g.cell * .5)), d)
+            wide = o.sample(w.data["wet_far"][r + 1][0], x, z)  # nought where that ring has no water, such as a river four kilometres long
+            d = np.where(both & (wide > 0), np.minimum(d, wide + o.cell), d)
         width = 2 * ndimage.maximum_filter(d, max(3, int(60 / g.cell)) | 1)
         most = np.where(runs, np.clip(.36 * np.maximum(width, 2) ** .45, .3, 5), np.clip(.09 * np.maximum(width, 2) ** .8, .5, 90))
         bank = np.where(runs, np.clip(s * .7, .035, .8), np.clip(s * .7, .05, 1.2))
@@ -456,7 +526,7 @@ def fill(w) -> None:
         seas[3] = (covers[3] == 80) & (w.ground[3] + _curve(g) + w.origin_elevation < 4)
         w.ground[3] = np.where(seas[3], np.minimum(w.ground[3], sea_y - _curve(g) - 25), w.ground[3]).astype(np.float32)
         w.data["wet"][3] = seas[3]
-    w.data.update(water=out, ocean=ocean is not None, water_level=levels, water_flow=flows, water_sea=seas, water_wet=wets)
+    w.data.update(water=out, ocean=ocean is not None, shore=None if ocean == "far" else ocean, water_level=levels, water_flow=flows, water_sea=seas, water_wet=wets)
     if out or ocean is not None:
         w.note("water", "mapped", "Overture Maps", "outlines; levels follow the terrain")
         w.note("water depth and flow", "inferred", "", "beds carry on the slope of the banks; rivers run downhill between them")
@@ -705,11 +775,14 @@ def optics(seen: np.ndarray) -> tuple[list, list]:
     return [round(float(v), 4) for v in R], [round(float(v), 4) for v in a + 6 * b]
 
 
-def ocean(seen: np.ndarray) -> tuple[list, list]:
+def ocean(seen: np.ndarray, estuary: bool = False) -> tuple[list, list]:
     """The same for the open sea, whose own light is fainter than the haze and glint over it. Of the waters the sea can be,
-    from clear blue through green to silty, take the one whose colour, not whose brightness, was seen."""
-    C, S, G = np.meshgrid(np.geomspace(.08, 12, 26), np.r_[0, np.geomspace(.05, 30, 22)], np.linspace(-.008, .09, 50), indexing="ij")
+    from clear blue through green to silty, take the one whose colour, not whose brightness, was seen. Where rivers and tides
+    stir the bottom up nobody sees far into it, and clear green is no answer."""
+    C, S, G = np.meshgrid(np.geomspace(.08, 12, 26), np.geomspace(12, 40, 22) if estuary else np.r_[0, np.geomspace(.05, 30, 22)], np.linspace(-.008, .09, 50), indexing="ij")
     a = PURE + np.stack([.012 * C ** .65 + .004 * S, .012 * C ** .65 + .019 * S, .042 * C ** .65 + .048 * S], -1)
+    if estuary:  # brown with leaves and grit
+        a = a + np.array([.35, .5, .95])
     b = np.array([.0004, .0009, .0022]) + (.0022 * C ** .62)[..., None] * [.85, 1, 1.15] + (.011 * S)[..., None] * [1.05, 1.05, 1]
     R = .5 * b / (a + b)
     miss = (((R + G[..., None] - np.asarray(seen, float)) / .004) ** 2).sum(-1) + (np.log(C / .35) / 1.3) ** 2 + (np.log1p(S) / 1.6) ** 2 + (G / .03) ** 2
@@ -1010,7 +1083,7 @@ def pack(w, out) -> dict | None:
                 c = _seen(w, r, far > min(400, far.max() * .5))
                 if c is not None:
                     break
-        back, takes = ocean(c) if c is not None else optics(CLEAR["sea"])
+        back, takes = ocean(c, w.data.get("tidal_share", 0) > .4) if c is not None else optics(CLEAR["sea"])
         doc["sea"] = dict(level=round(-w.origin_elevation, 2), back=back, takes=takes, **_open_sea(w))
         doc["sea"]["surf"] = waves(w, doc["sea"], out)
         if w.data.get("sea_ice") is not None:
@@ -1055,6 +1128,9 @@ def pack(w, out) -> dict | None:
                 M[..., 3] = np.maximum(M[..., 3], t ** 1.5 * 255)
         M[..., 2] = np.where(both | keep, np.clip(b, 1, 255), 0)
         maps.append(dict(file=out.bin(f"w_map{r}", np.moveaxis(M, -1, 0)), n=g.n))
+        if doc.get("sea") and r < 3:  # one sheet of water to a place: which of it is the sea's, and which a river's or a lake's
+            own, other = seas[r] is not None and seas[r].any(), wets[r] is not None and wets[r].any()
+            maps[-1]["sea"] = out.bin(f"w_sea{r}", (_spread(seas[r], both) * 255).astype(np.uint8)) if own and other else int(own or not other)
     doc["maps"], doc["reach"] = maps, FAR
     over = w.data.get("falls") or []
     if over:
