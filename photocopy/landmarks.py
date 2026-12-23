@@ -348,7 +348,8 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
          "embankment": embank.stone(where, F),
          "sea wall": replace(F, walls=("#b3aea2",), skin=fa.CONCRETE, trim=("#c4bfb3",)),
          "terrace wall": replace(F, walls=("#8f8778", "#857c6c", "#988f7a"), skin=fa.DRYSTONE, trim=("#8a8578", "#7d786c"), accent=(p.get("earth") or "#6f6a50",)),
-         "steps": replace(F, trim=("#cfcabf", "#c6c0b3", "#d4cfc4") if where in ("italy", "france", "iberia", "levant") else ("#e3e0d8", "#d8d4ca") if where in ("cyclades", "greece") else ("#a9a59c", "#b3afa6", "#9d9a93"), accent=("#a39d91", "#9c968a") if where in ("italy", "france", "iberia", "levant") else ("#c4c0b5",) if where in ("cyclades", "greece") else ("#7f7c75", "#88847c")),
+         "steps": replace(F, walls=("#dedad0", "#e6e3da"), skin=fa.STUCCO, roof=("#cfccc4", "#c4c1b8")) if where in ("cyclades", "greece") else
+         replace(embank.stone(where, F), roof=("#a89f90", "#9d9587", "#b0a899") if where in ("italy", "france", "iberia", "levant") else ("#8f8c85", "#989590", "#858279")),
          "windmill": replace(F, walls=("#efeadd", "#8a4a38", "#e4dccb"), skin=fa.STUCCO, trim=("#efeadd",), roof=("#4a4038",), accent=("#3b2a20",)),
          "greenhouse": replace(fa.FAMILIES["shed"], trim=("#e6e8e6",)),
          "chimney": replace(F, walls=("#8a4a38", "#9b5743", "#a86a52"), skin=fa.BRICK, trim=("#cfc9bb",)),

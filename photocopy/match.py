@@ -191,7 +191,7 @@ def ashore(w, c: Camera, likely: np.ndarray, at: tuple[float, float], accuracy: 
 
     Mountains cannot tell a few metres; on a river bank or a clifftop a few metres hide the river or bare it."""
     hold = likely[..., [parts.PERSON, parts.OTHER, parts.CAR]].sum(-1) > .5
-    if (likely[..., parts.WATER] > .5).mean() < .04 or hold.mean() > .35:
+    if (likely[..., parts.WATER] > .5).mean() < .04 or hold.mean() > .62:
         return None
     from dataclasses import replace
     up = c.y - w.footing(c.x, c.z)

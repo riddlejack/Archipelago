@@ -27,6 +27,7 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `bridges.py` | every bridge on the map: which pieces are one, its deck as the laser saw it or as its ends and what it clears demand, its kind; well-known ones by name (`FAMOUS`) |
 | `spans.py` | builds a bridge of any of fifteen kinds (`MAKE`), from a boardwalk to a suspension bridge, with its road, pavements and railings |
 | `corners.py` | where a photo among houses was taken: the photo set upright by its plumb lines, then house corners, roof lines, the run of the walls and far-and-near held against the map from every spot round the given one. `solve.py` asks it when no far skyline settles things |
+| `seaside.py` | where a photo over the sea was taken: the level horizon gives the tilt, and the outline of the land against the water, held against the survey from every spot round the given one, gives the rest. `solve.py` asks it first wherever such an outline shows |
 | `solid.py` | the built houses as a camera sees them: how far off the nearest triangle under each pixel is. `unfold.py` sets the depth network's reading right by it, and lays the photo on the walls themselves |
 | `fronts.py` | what a photo says about the buildings it shows: each front laid flat, its wall and trim colours, how its windows are spaced, and (for a guessed height, or with `--old`) that it was lower or was not there; and how wide and tall a church's tower and spire are (`towers`). The table is `w.data["fronts"]`, by photo and building |
 | `landmarks.py` | knows a landmark from its tags, name and region and hands it to `churches.py`, `classical.py` or `towers.py`, built from `masses.py` and `ornament.py` |
@@ -45,16 +46,20 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `falls.py` | waterfalls: where a mapped stream comes down sheer, how broad it is, and the path of the water over the measured rock with its seconds since the brink. `plunge` stands a named fall up again where the survey is too coarse to |
 | `bundle.py` | writes the world folder |
 | `camera.py`, `sight.py`, `solve.py` | the camera, what it should see, and lining the two up |
+| `library.py` | the finished trees in `photocopy/library/` (made by `library/make`, see `library/README.md`): which entry each real species is planted as, and `cast`, which gives every tree of a world its species. A world carries only the entries it wears, twelve at the most; column 11 of `w.data["trees"]` is the number of the entry, -1 for none, and a record's kind is that plus 64. A species with no entry and no kin is grown from its outline by `tree-grow.ts` |
 | `parts.py`, `match.py` | what each part of a photo shows (water, sand, rock, tree, house, road, person …) by a small segmentation network, fetched once and run here; and the map under the spot held against that all round the compass, for a direction, and from spots near by (`ashore`), for where on a bank the water shows as it does in the photo |
 | `unfold.py` | how far off everything in the photo is, scaled to the survey, so that what no map knows can stand up. Also which guessed trees the photo sees past |
-| `people.py` | who is in the photo, whole, and how far off they stand |
+| `people.py` | who is in the photo, whole, and how far off they stand: together, or in up to four lots by the ground at their shoes and what the depth network says (`apart`) |
+| `roads.py` | puts the map's open roads where the picture from the air shows them, a few metres over, before anything is built on them |
+| `tread.py` | the ground near the camera as the photo lays it: tracks, bare earth, sand and the grass's edge burnt into the near ring, in their own hue |
+| `calm.py` | how still a lake lay, by holding the photo against its own mirror image in the water |
 | `folk.py` | who would be about: `describe` writes the object in `viewer/src/folk.ts`. People and dress by country and region, clocks from the sun, the weekday, the prayers and the feasts, how busy it is. `folk_tables.py` is what it looks up; a rate in it is what is worn or done now |
 | `folk_spots.py` | where they do what they do, off the map and out of the built ground: every point is on open ground that a street or path leads to. `folk_show.py` prints a place's people and draws them on a plan: `python -m photocopy folk --at LAT,LON --when … --map plan.png` |
 | `sources/climate.py` | what a month is like anywhere, from weather stations boiled down to `climate.npz`; used when the hour's own weather is not known |
 | `dress.py` | what colour the photo saw each kind of ground, leaf and rock in, with the photo's edit worked out from the satellite's measured colours of all that is in view and taken off (`edit`, `left`); one rock colour for every cliff |
 | `witness.py` | the same question put to up to 24 openly licensed photos others took near by, none of them lined up: what they agree on is believed as far as they agree (`agree`). `--no-others` leaves it out |
 | `sources/commons.py` | openly licensed photos near a place, for `nearby`: tried one by one, kept only if they line up |
-| `views.py` | the best places round about to stand, by what can be seen from each; before a waterfall, back far enough to take it in |
+| `views.py` | the best places round about to stand, by what can be seen from each; before a waterfall, back far enough to take it in; on a great bridge, looking along it |
 | `skies.py` | the photo's sky: which of it is cloud, how bright, what sort, and how hazy the air was. By day cloud is told by its white, at dusk by its darkness; by night only the aurora is read. The depth network's outline of the sky (`unfold.heavens`) is what makes dark photos readable. Where hardly any sky shows, `guess()` tells sun from overcast by the light on things (shade beside sun is darker and bluer), and the weather record settles only what that leaves open |
 | `weave.py` | mends the sky behind trees, posts and lamps out of pieces of the same sky |
 | `shots.py` | a clean copy of the photo (no EXIF) and its pose |
@@ -93,6 +98,7 @@ three's shader nodes without types: add names there when you need them.
 | `facade.ts` | buildings: one mesh, one shader that draws windows set back in their walls, rooms behind them, doors, garages and shopfronts from the wall and building tables |
 | `trimmings.ts` | what hangs on near facades, one instanced mesh a part: `openings.ts` finds the windows the shader draws, `trimmings-lay.ts` chooses and places, `trimmings-shapes.ts` has the shapes and cut-out patterns, `signs.ts` letters the shops' names |
 | `trees.ts` | grown trees near, pictures of them far, and past a kilometre or so pictures of whole groves; each record says how far it stands from the next (`c[3]`: metres, plus 128 where snow lies under it) |
+| `tree-bank.ts` | library trees: unpacks them into the same texture `tree-grow.ts` writes, so a tree costs the same whichever it came from; lays the world's twigs out on one sheet; and keeps where each leaf of a twig is, for the twigs within some metres of the eye, which `trees.ts` draws leaf by leaf (`pick`) |
 | `rooftops.ts` | the things on roofs, one instanced mesh a kind; plainer shapes farther off, nothing where a street below cannot see it |
 | `plants.ts` | brush, flowers and reeds near the eye. `plant-grow.ts` grows them, `plant-sward.ts` is grass and stones, `plant-turf.ts` the mat under them, `plant-ground.ts` what the ground says (`freshWater` is the one place that knows where water is) |
 | `rocks.ts` | loose rock: rolls it down from the steep ground to find scree, and scatters field and shore boulders by climate. Ten broken shapes, four cuts by size on the screen, a fixed cap for each cut |
@@ -111,6 +117,8 @@ three's shader nodes without types: add names there when you need them.
 | `photo.ts` | the photo laid over the world, exact from its own camera and stuck to surfaces from anywhere else; `strike` marches rays through its unfolded depth |
 | `show.ts`, `controls.ts`, `ui.ts`, `marks.ts` | the opening, flying and walking, the buttons, prints and names in the air |
 | `globe.ts`, `atlas.ts` | the page of many worlds |
+
+What decides a surface at each size, and how a scan, a photo and the library share it, is in [MATERIALS.md](MATERIALS.md).
 
 Rules that keep it working: ground and wall colours are linear reflectance; brightness follows `sky.exposure`; anything
 lamp-like follows `sky.darkness`; positions are world metres; nothing may depend on one place.

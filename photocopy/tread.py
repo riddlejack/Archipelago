@@ -10,7 +10,7 @@ import numpy as np
 from scipy import ndimage
 
 from . import parts, surface
-from .dress import linear
+from .dress import LUMA, linear
 
 FAR = 45.0
 KEEP = (surface.BED, surface.ROOFTOP, surface.DECK, surface.PITCH, surface.COBBLE, surface.PAVING, surface.SNOW)  # better known than a photo can tell
@@ -132,7 +132,11 @@ def lay(w, ident: str, up: dict, image: np.ndarray, named, people: np.ndarray | 
         mine = (new[z - r0, x - c0] == k) & ~held
         if ref_photo is not None and mine.sum() > 200:
             much = float(ref_place.mean() * np.median(light[mine], 0).mean() / max(ref_photo.mean(), 1e-4) / v.mean())
-            v = v * np.clip(np.sqrt(much), .6, 1.6)  # its hue comes later, with all the photo's others (dress.py)
+            v = v * np.clip(np.sqrt(much), .6, 1.6)
+            # its hue against that of the ground beside it, whose own is known: what the edit did to both falls out
+            hue = np.log(np.maximum(ref_place * np.median(light[mine], 0) / np.maximum(ref_photo, 1e-4), 1e-4) / v)
+            hue -= hue @ LUMA
+            v = v * np.exp(np.clip(.7 * hue, -.35, .35))
         grain = np.random.default_rng(int(k)).normal(1, .05, m.sum())[:, None]
         C[rr[m], cc[m]] = (v * grain).astype(C.dtype)
     K[rr, cc] = new[change]

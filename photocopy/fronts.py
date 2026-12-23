@@ -224,7 +224,8 @@ def read(w, cam: Camera, image: np.ndarray, u: dict | None = None, people: np.nd
             continue
         away = float(np.hypot(*((a.p + a.q) / 2 - (cam.x, cam.z))))
         square = abs(np.dot((a.p + a.q) / 2 - (cam.x, cam.z), a.n)) / away
-        if cam.f / away * square < 7:  # pixels a metre along it
+        grain = cam.f / away * square  # pixels a metre along it
+        if grain < 3:
             continue
         f, at, ok = flat(image, cam, a)
         j = np.clip((at * s).astype(int), 0, (ids.shape[1] - 1, ids.shape[0] - 1))
@@ -258,15 +259,15 @@ def read(w, cam: Camera, image: np.ndarray, u: dict | None = None, people: np.nd
         if len(r) < FINE:
             continue
         r, c = slice(r[0], r[-1] + 1), slice(c[0], c[-1] + 1)
-        g = windows(f[r, c], body[r, c])
+        g = windows(f[r, c], body[r, c]) if grain >= 7 else None  # its colour carries further than its windows
         sure = g is not None and (g["score"] > 0.08 and g["lead"] > 1.07 or g["score"] > 0.12 and g["lead"] > 1.04) and g["mask"].shape[1] / FINE > 1.7 * g["bay"]
         between = f[r, c][body[r, c] & ~g["mask"]] if sure else f[body]
         wall = _usual(between)
-        if not _paint(wall, between):
+        if not _paint(wall, between) or _lab(wall)[0, 0] < 12:  # and what is black in a photo is a hole or deep shade, whatever its paint
             continue
         dark.append(np.percentile(_linear(f[body]), 1, axis=0))
         facing = 0.0 if light is None else max(0.0, float(np.dot(light, a.n)))
-        seen.append(dict(key=a.key, area=float(body.sum()) / FINE**2, wall=wall, trim=_cap(f[:, c], mine[:, c], sky[:, c], wall, r.start + int(np.flatnonzero(g["mask"].any(1))[0]) if sure else None, over), facing=facing, grid={k: v for k, v in g.items() if k != "mask"} if sure else None))
+        seen.append(dict(key=a.key, far=grain < 7, area=float(body.sum()) / FINE**2, wall=wall, trim=_cap(f[:, c], mine[:, c], sky[:, c], wall, r.start + int(np.flatnonzero(g["mask"].any(1))[0]) if sure else None, over), facing=facing, grid={k: v for k, v in g.items() if k != "mask"} if sure else None))
     tall = {k: float(h) for (_, h, _), k in zip(w.data["footprints"], w.data["footprint_keys"])}
     for key, over in tops(w, W, cam, u).items():
         t = out.setdefault(key, {})
@@ -303,8 +304,11 @@ def read(w, cam: Camera, image: np.ndarray, u: dict | None = None, people: np.nd
             l = max(float(v @ LUMA), 1e-4)
             v = v / l * plain * math.exp((math.log(l) - e - usual) * settle)
             return np.maximum(v * min(1, 0.62 / float(v.max())), 0.012).round(4).tolist()
+        got = paint(q["wall"])
+        if q["far"] and got[0] < 0.7 * got[2]:  # blue from a long way off is air and shade more often than paint
+            continue
         t = out.setdefault(q["key"], {})
-        t.update(wall=paint(q["wall"]), area=round(max(q["area"], t.get("area", 0)), 1))
+        t.update(wall=got, area=round(max(q["area"], t.get("area", 0)), 1))
         if q["trim"] is not None:
             t["trim"] = paint(q["trim"])
         if q["grid"]:
@@ -485,7 +489,7 @@ def merge(w) -> dict:
     return out
 
 
-def told(t: dict | None, f: fa.Family, where: str, tall: bool) -> fa.Family:
+def told(t: dict | None, f: fa.Family, where: str, tall: bool, year: int | None = None) -> fa.Family:
     """A building's family once the photo has had its say: the region's own that comes nearest, then the measured numbers."""
     if not t or "wall" not in t or f.wall != fa.PUNCHED:
         return f
@@ -500,7 +504,7 @@ def told(t: dict | None, f: fa.Family, where: str, tall: bool) -> fa.Family:
         if "bay" in t:
             d += abs(math.log(g.bay / t["bay"])) / 0.35 + abs(math.log(g.ww / t["ww"])) / 0.5 + abs(math.log(g.fh / t["fh"])) / 0.3
         return d
-    mix = [fa.FAMILIES[n] for n, _ in fa.MIX[where + "+" if tall else where]]
+    mix = [fa.FAMILIES[n] for n, _ in fa.standing(fa.MIX[where + "+" if tall else where], year)]
     if f.name in {g.name for g in mix}:
         best = min(mix, key=far)
         if far(best) < far(f) - 0.4:

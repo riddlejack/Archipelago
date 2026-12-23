@@ -10,7 +10,7 @@ import shapely
 from . import facades as fa
 from . import ornament as o
 from .bridges import KERB, Bridge, _bay, depth
-from .buildings import ACCENT, BLANK, IRON, LEVEL, PITCHED, SHEET, TIMBER, TRIM, triangles
+from .buildings import ACCENT, BLANK, GILT, IRON, LEVEL, PITCHED, SHEET, TIMBER, TRIM, triangles
 
 ROAD, PAINT, FLAGS, PLANKS = 15, 16, 17, 18  # kinds of surface only a deck has: tar, lines, paving stones, boards
 MOST = 16.0  # metres between the corners of a deck at most
@@ -35,6 +35,8 @@ def family(b: Bridge, where: str, plain):
     trim = tuple(_lighter(q) for q in walls) if skin != fa.BRICK else ("#b9b2a4",)
     paint = (b.more["paint"],) if b.more.get("paint") else STEEL.get(where, ("#7f8a8e", "#6a7a76", "#8f979b"))
     roof = ("#8f8a80", "#99948a") if not b.rail else ("#8c857a",)
+    if b.kind == "towers":
+        return replace(plain, walls=walls, skin=skin, trim=("#d3ccba",), accent=paint, roof=("#5f666c",), roof_skin=fa.SLATE)
     return replace(plain, walls=walls, skin=skin, trim=trim, accent=paint, roof=roof)
 
 
@@ -214,7 +216,7 @@ def floor(M, b: Bridge, where: str) -> float:
                     p, d = b.at(q, off), b.at(min(q + .5, b.length)) - b.at(max(q - .5, 0))
                     M.box(p, d / max(np.hypot(*d), 1e-6), (.12, 1.25), b.deck(q) - .05, b.deck(q) + .06, TIMBER)
         return 0.0
-    boards = b.more.get("floor") == "planks" or b.kind in ("boardwalk", "timber", "rope", "covered") or "wood" in str(b.tags.get("surface", ""))
+    boards = b.more.get("floor") == "planks" or b.kind in ("boardwalk", "timber", "rope", "covered") or "wood" in str(b.tags.get("surface", "")) and (b.road is None or b.road[1] - b.road[0] < 6)  # else that is its footway
     if b.road is None:
         lie(M, b, s, lambda q: -b.wide(q), lambda q: b.wide(q), 0, PLANKS if boards else FLAGS)
         return 0.0
@@ -557,6 +559,70 @@ def girder(M, b, where, rng):
     railing(M, b, b.more.get("rail") or ("rails" if b.rail else "jersey" if fast else "bars" if b.road is None else ("rails" if rng.random() < .5 else "bars")))
 
 
+def trestle(M, b, where, rng):
+    """A road or a railway high up on steel: trusses under the deck, and braced towers of four legs that stand on blocks of concrete."""
+    s = _stations(b)
+    s0, s1 = _abutments(b)
+    s0, s1 = min(s0, 4.0), max(s1, b.length - 4.0)
+    high = float(np.median(b.y - b.low))
+    if high < 7:
+        return girder(M, b, where, rng)
+    bay = float(np.clip(high * 1.1, 18, 48))
+    deep = float(np.clip(bay / 6.5, 1.6, 7.2))
+    _banks(M, b, s0, s1, .3, v=.25)
+    lie(M, b, s, lambda k: -b.wide(k), lambda k: b.wide(k), -.24, BLANK, up=False)
+    for v0, v1, _ in both(b, -.02, .3):
+        beam(M, b, s, v0, v1, -.5, KERB if b.road is not None and not b.rail else .02, BLANK)
+    at = [q for q in _stands(b, bay) if s0 + 4 < q < s1 - 4]
+    edge = lambda q: float(b.wide(q)) * .8
+    w = float(np.clip(deep / 15, .16, .5))
+    for a, z in zip([s0, *at], [*at, s1]):
+        for e in (-1, 1):
+            _frame(M, b, a, z, max(deep * .95, 2.5), deep - .4, lambda q: e * edge(q), w, -deep)
+        for q in np.linspace(a, z, max(2, round((z - a) / 6)) + 1):
+            l, r, y = b.at(q, -edge(q)), b.at(q, edge(q)), float(b.deck(q))
+            bar(M, (l[0], y - .6, l[1]), (r[0], y - .6, r[1]), w * .8, w * 1.8)
+            bar(M, (l[0], y - deep, l[1]), (r[0], y - deep, r[1]), w * .7)
+    for q in at:
+        bed, top = _bed(b, q), float(b.deck(q)) - deep
+        tall = top - bed
+        if tall < 1.5:
+            continue
+        half, spread, leg = min(deep * .55, bay * .12), 1 + min(tall / 160, .3), float(np.clip(tall / 55, .28, .8))
+        P = lambda i, e, f: (lambda c: (float(c[0]), bed + .9 + (tall - .9) * f, float(c[1])))(b.at(q + i * half * (1 + (1 - f) * .5), e * edge(q) * (1 + (1 - f) * (spread - 1))))
+        many = max(1, round(tall / 13))
+        F = np.linspace(0, 1, many + 1)
+        for i, e in ((-1, -1), (-1, 1), (1, 1), (1, -1)):
+            bar(M, P(i, e, 0), P(i, e, 1), leg)
+            foot = P(i, e, 0)
+            M.box((foot[0], foot[2]), _way(b, q), (leg * 1.8, leg * 1.8), bed - 1, bed + 1.1, BLANK, top=TRIM)
+        for a, z in zip(F, F[1:]):
+            for u, v in (((-1, -1), (-1, 1)), ((1, -1), (1, 1)), ((-1, -1), (1, -1)), ((-1, 1), (1, 1))):
+                bar(M, P(*u, a), P(*v, z), leg * .4)
+                bar(M, P(*v, a), P(*u, z), leg * .4)
+                bar(M, P(*u, z), P(*v, z), leg * .5)
+    railing(M, b, b.more.get("rail") or "rails")
+
+
+def anchorage(M, b, where, rng):
+    """The block of masonry that a great bridge's cables are made fast in, with the road over it."""
+    s = _stations(b)
+    bed = np.array([_bed(b, q) for q in s])
+    for side in (1, -1):
+        stand(M, b, s, lambda q: side * b.wide(q), bed, b.deck(s) - .2, BLANK, side)
+        for f in (.33, .66, .97):  # courses that stand out a little
+            h = float(np.median(bed)) + (float(np.median(b.deck(s))) - float(np.median(bed))) * f
+            a, z = b.at(1.0, side * (b.wide(1.0) + .1)), b.at(b.length - 1, side * (b.wide(b.length - 1) + .1))
+            if h > bed.max() + 1:
+                bar(M, (a[0], h, a[1]), (z[0], h, z[1]), .5, .9, TRIM)
+    for e, way in ((0.0, -1), (b.length, 1)):
+        l, r = b.at(e, -b.wide(e)), b.at(e, b.wide(e))
+        M.upright(*((r, l) if way < 0 else (l, r)), _bed(b, e), b.deck(e) - .2, b.deck(e) - .2, BLANK)
+    for v0, v1, _ in both(b, -.02, .3):
+        beam(M, b, s, v0, v1, -.5, KERB if b.road is not None and not b.rail else .02, BLANK)
+    railing(M, b, "parapet")
+
+
 def _frame(M, b, s0, s1, panel, high, v, w=.32, low=0.0, sway=False, bow=False):
     """One side of a truss: chords, posts and diagonals. A bow has its top chord curved down to its ends."""
     k = max(2, 2 * round((s1 - s0) / panel / 2))
@@ -715,6 +781,9 @@ def _gate(b, s, high, w, thick):
 def _main(b, share: float, most: float) -> tuple[float, float, float]:
     """Where two towers stand and how far back their cables reach: the widest opening lies over the water, if there is any."""
     L = b.length
+    if (legs := b.more.get("legs")):  # as measured
+        side = b.more.get("side") or .3 * (legs[1] - legs[0])
+        return legs[0], legs[1], min(side, legs[0] - .3, L - legs[1] - .3)
     on = b.more.get("on")
     mid, wide = L / 2, L
     if on is not None and on.any():
@@ -740,7 +809,7 @@ def suspension(M, b, where, rng):
     L = b.length
     t0, t1, back = _main(b, .22 if L > 160 else .12, 1300)
     main, far = t1 - t0, back > .2 * (t1 - t0)
-    high = b.more.get("tower") or float(np.clip(main / 9, 6, 160))
+    high = b.more.get("tower") or (b.more["legs"][2] if "legs" in b.more else float(np.clip(main / 9, 6, 160)))
     big = L > 260
     stone = b.more.get("towers") == "stone"
     edge = lambda q: b.wide(q) + (.35 if not big else .9)
@@ -807,7 +876,7 @@ def suspension(M, b, where, rng):
                 M.box(c, _way(b, q), (leg * .62 * f, leg * .5 * f), a, z, ACCENT)
             M.box(foot, _way(b, q), (leg * .8, leg * .8), bed, y0 - 1, BLANK, top=TRIM)
             M.box(head, _way(b, q), (leg * .55, leg * .5), y0 + high + .6, y0 + high + .6 + leg * .35, ACCENT)
-        ties = [1.0, .74, .5] if high > 60 else [1.0, .55] if high > 22 else [.94]
+        ties = [1.0, .76, .52, .28] if high > 100 else [1.0, .74, .5] if high > 60 else [1.0, .55] if high > 22 else [.94]
         l, z = b.at(q, -out), b.at(q, out)
         for f in ties:
             h = y0 + high * f
@@ -946,39 +1015,116 @@ def covered(M, b, where, rng):
         plate(M, b, q, shapely.affinity.translate(shape, 0, float(b.deck(q))), .12, TIMBER)
 
 
+def _gothic(M, c, d, y, high, l, w):
+    """A great stone tower with turrets at its corners, a way through it along d, tall pointed windows and a steep slate roof; y is the road's height."""
+    n = np.array(o.out(d))
+    top = y + high * .70
+    corner = lambda f, e, more=0.0: c + d * f * (l + more) + n * e * (w + more)
+    # the two fronts over the road, with the arch through them, and the flanks over the river
+    way = shapely.Polygon([(-w * .62, y - 2), (w * .62, y - 2), *[(x, h) for x, h in o.arc(w * 1.24, y - 2, y + 10.5, 3, 12)[2:]]]).buffer(0)
+    front = shapely.Polygon([(-w, y - 1.4), (w, y - 1.4), (w, top), (-w, top)]).difference(way)
+    P = lambda v, h, f: (float(c[0] + n[0] * v + d[0] * f), float(h), float(c[1] + n[1] * v + d[1] * f))
+    for f in (-1, 1):
+        for g in triangles(shapely.geometry.polygon.orient(front, 1.0)):
+            q = [P(v, h, f * l) for v, h in g]
+            k = np.cross(np.subtract(q[1], q[0]), np.subtract(q[2], q[1]))
+            if (k[0] * d[0] + k[2] * d[1]) * f < 0:
+                q = q[::-1]
+            M.face(q, (float(d[0] * f), 0.0, float(d[1] * f)), BLANK, [(((p[0] - c[0]) * n[0] + (p[2] - c[1]) * n[1]) * f + 80, 0.0) for p in q])
+    ring = np.asarray(way.exterior.coords)
+    for (v0, h0), (v1, h1) in zip(ring, ring[1:]):  # the vault
+        if max(h0, h1) < y - 1.9:
+            continue
+        o.pane(M, [P(v0, h0, -l), P(v1, h1, -l), P(v1, h1, l), P(v0, h0, l)], BLANK, (2 * P((v0 + v1) / 2, 0, 0)[0] - P(0, 0, 0)[0], 2 * (h0 + h1) / 2 - (y + 4), 2 * P((v0 + v1) / 2, 0, 0)[2] - P(0, 0, 0)[2]))
+    M.level([tuple(corner(f, e)) for f, e in ((-1, -1), (-1, 1), (1, 1), (1, -1))], top, TRIM)
+    for a, wall, wide, road in ((corner(-1, 1), d, 2 * l, 0), (corner(1, -1), -d, 2 * l, 0), (corner(1, 1), -n, 2 * w, 1), (corner(-1, -1), n, 2 * w, 1)):
+        wall = tuple(float(v) for v in wall)
+        a = tuple(float(v) for v in a)
+        if (np.array(o.out(wall)) @ (np.array(a) + np.array(wall) * wide / 2 - c)) < 0:  # its outside
+            a, wall = o.at(a, wall, wide), (-wall[0], -wall[1])
+        if not road:
+            M.upright(a, o.at(a, wall, wide), y - 1.4, top, top, BLANK, u0=80)
+        m = wide / 2
+        o.lights(M, a, wall, m, wide * .46, y + high * (.30 if road else .10), y + high * (.42 if road else .27), 3, 3)
+        o.lights(M, a, wall, m, wide * .40, y + high * .475 + .6, y + high * .60, 3 if road else 2, 3)
+        for u in (m - wide * .33, m + wide * .33):
+            for lo, hi in ((.33, .41), (.49, .57)):
+                o.opening(M, a, wall, u, .95, y + high * lo, y + high * hi, 3, frame=.16)
+        # a gable over the middle of each side, with a window in it
+        g0, g1 = o.at(a, wall, m - wide * .2, .1), o.at(a, wall, m + wide * .2, .1)
+        M.box(o.at(a, wall, m, -.9), wall, (wide * .2, 1.0), top - .2, top + high * .07, BLANK)
+        o.pediment(M, g0, g1, top + high * .07, wide * .34, .06, .35, BLANK)
+        o.lights(M, a, wall, m, wide * .24, top + .5, top + high * .065, 2, 3, o=.1)
+        o.finial(M, o.at(a, wall, m), top + high * .07 + wide * .34, 1.6)
+    box = [tuple(corner(f, e)) for f, e in ((-1, -1), (-1, 1), (1, 1), (1, -1))]
+    if np.dot(o.out(np.subtract(box[1], box[0])), np.add(box[0], box[1]) / 2 - c) < 0:
+        box = box[::-1]
+    for f, h, out in ((.275, .7, .45), (.445, .7, .5), (.625, .8, .6)):
+        o.cornice(M, box, y + high * f, h, out, True)
+    o.battlements(M, box, top, 1.5, .45, True, BLANK, 1.5)
+    for f in (-1, 1):
+        for e in (-1, 1):
+            t = tuple(corner(f, e))
+            r = 1.75
+            o.lathe(M, t, [(r * 1.12, y - 1.4), (r * 1.12, y + 1.2), (r, y + 1.6), (r, top + high * .055)], 8, BLANK, start=math.pi / 8)
+            for k in (.275, .445, .625):
+                o.lathe(M, t, [(r, y + high * k - .7), (r * 1.2, y + high * k - .2), (r * 1.2, y + high * k), (r, y + high * k + .1)], 8, TRIM, start=math.pi / 8)
+            up = top + high * .055
+            o.lathe(M, t, [(r, up - .5), (r * 1.25, up), (r * 1.25, up + .5), (r * .95, up + .6), (r * .5, up + high * .09), (.08, up + high * .19)], 8, TRIM, start=math.pi / 8)
+            o.lathe(M, t, [(.05, up + high * .185), (.22, up + high * .195), (.05, up + high * .205), (.02, up + high * .23)], 6, GILT)
+            for k in (.2, .37, .54, .69):  # slits
+                for way1 in (d * f, n * e):
+                    at = np.array(t) + np.asarray(way1) * r * .93
+                    M.box(tuple(at), tuple(o.out(way1)), (.16, .06), y + high * k, y + high * k + 1.9, IRON)
+    apex = y + high * 1.03
+    base, peak = o.square(tuple(c), tuple(d), l - 1.0, w - 1.0), o.square(tuple(c), tuple(d), l * .16, w * .3)
+    lo, hi = top + .1, apex
+    for i in range(4):
+        j = (i + 1) % 4
+        o.pane(M, [(*base[i][:1], lo, base[i][1]), (*base[j][:1], lo, base[j][1]), (*peak[j][:1], hi, peak[j][1]), (*peak[i][:1], hi, peak[i][1])], PITCHED, (c[0], lo, c[1]))
+    o.lantern(M, tuple(c), 1.3, apex - .3, high * .12, 8, SHEET)
+    o.vane(M, tuple(c), apex + high * .115, 3.0)
+
+
 def towers(M, b, where, rng):
     """Tower Bridge: two stone towers with a high walk between them, and chains to the banks."""
     L = b.length
-    a, z = .335 * L, .665 * L
+    a, z = .385 * L, .655 * L
+    if len(at := sorted(b.more.get("piers") or [])) == 2 and at[1] - at[0] > .15 * L:
+        a, z = at
     high, W = b.more.get("tower") or 40.0, float(np.median(b.half))
     for q in (a, z):
+        y, bed, d = float(b.deck(q)), _bed(b, q), np.asarray(_way(b, q), float)
+        c = b.at(q)
+        M.box(c, d, (9, W + 8), bed, y - 1.4, BLANK, top=TRIM)
+        for e in (-1, 1):  # cutwaters
+            o.lathe(M, tuple(b.at(q, e * (W + 8))), [(9, bed), (9, y - 1.6), (8.2, y - 1.4), (0, y - 1.35)], 6, BLANK)
+        _gothic(M, c, d, y, high, 6.4, W + 1.0)
+    ends = max(4.0, a - 98), min(L - 4, z + 98)
+    for q in ends:  # a lesser gate at either bank
         y, bed, d = float(b.deck(q)), _bed(b, q), _way(b, q)
-        M.box(b.at(q), d, (10, W + 10), bed, y - 1.4, BLANK, top=TRIM)
-        gate = shapely.Polygon([(-W - 4.5, y - 1.4), (W + 4.5, y - 1.4), (W + 4.5, y + high * .78), (-W - 4.5, y + high * .78)]).difference(
-            shapely.Polygon([(-W + .6, y - .3), (W - .6, y - .3), (W - .6, y + 6.5), (0, y + 10.5), (-W + .6, y + 6.5)]))
-        plate(M, b, q, gate, 14, BLANK)
-        for lo in (.33, .55, .78):
-            M.box(b.at(q), d, (7.4, W + 4.9), y + high * lo - .5, y + high * lo, TRIM, under=True)
+        gate = shapely.Polygon([(-W - 3, bed), (W + 3, bed), (W + 3, y + 13), (-W - 3, y + 13)]).difference(shapely.Polygon([(-W + .6, y - .3), (W - .6, y - .3), (W - .6, y + 5.5), (0, y + 8.5), (-W + .6, y + 5.5)]))
+        plate(M, b, q, gate, 8, BLANK)
+        M.box(b.at(q), d, (4.4, W + 3.4), y + 12.4, y + 13.2, TRIM, under=True)
+        o.tent(M, o.square(b.at(q), d, 3.6, W + 2.4), y + 13.2, (float(b.at(q)[0]), y + 19, float(b.at(q)[1])), SHEET)
         for e in (-1, 1):
             for f in (-1, 1):
-                c = b.at(q + f * 6.6, e * (W + 4.1))
-                o.lathe(M, tuple(c), [(1.9, y - 1.4), (1.9, y + high * .84)], 8, BLANK)
-                o.lathe(M, tuple(c), [(2.1, y + high * .84), (.1, y + high)], 8, SHEET)
-        o.tent(M, o.square(b.at(q), d, 6, W + 3), y + high * .78, (float(b.at(q)[0]), y + high * 1.12, float(b.at(q)[1])), SHEET)
-    s = np.linspace(a + 6, z - 6, 9)
+                o.lathe(M, tuple(b.at(q + f * 3.8, e * (W + 2.8))), [(1.1, y - 1), (1.1, y + 14)], 8, BLANK)
+                o.lathe(M, tuple(b.at(q + f * 3.8, e * (W + 2.8))), [(1.25, y + 14), (.1, y + 18)], 8, SHEET)
+    s = np.linspace(a + 6, z - 6, 15)
     for side in (1, -1):
-        for h in (high * .56, high * .56 + 3.6):
+        for h in (high * .64, high * .64 + 3.6):
             for p, q in zip(s, s[1:]):
                 l, r = b.at(p, side * W * .8), b.at(q, side * W * .8)
                 bar(M, (l[0], float(b.deck(p)) + h, l[1]), (r[0], float(b.deck(q)) + h, r[1]), 3.0, .5)
         for i, (p, q) in enumerate(zip(s, s[1:])):
             l, r = b.at(p, side * W * .8), b.at(q, side * W * .8)
-            h0, h1 = (high * .56, high * .56 + 3.6) if i % 2 else (high * .56 + 3.6, high * .56)
+            h0, h1 = (high * .64, high * .64 + 3.6) if i % 2 else (high * .64 + 3.6, high * .64)
             bar(M, (l[0], float(b.deck(p)) + h0, l[1]), (r[0], float(b.deck(q)) + h1, r[1]), .35)
-        for f, g in ((a - 7, 2.0), (z + 7, L - 2)):
+        for f, g in ((a - 7, ends[0]), (z + 7, ends[1])):
             q = np.linspace(f, g, 15)
             u = np.linspace(0, 1, 15)
-            y = b.deck(q) + (high * .55) * (1 - u) + 6 * u - 4 * high * .22 * u * (1 - u)
+            y = b.deck(q) + (high * .55) * (1 - u) + 11 * u - 4 * high * .22 * u * (1 - u)
             p = b.at(q, side * (W + .4))
             for lift in (0, 1.9):
                 for i in range(14):
@@ -1009,7 +1155,7 @@ def canopy(M, b, where, rng):
                 bar(M, P[i - 1, j], P[i, j + (i % 2)], .08)
 
 
-MAKE = {"arch": arch, "ribs": ribs, "beam": girder, "truss": truss, "trestle": girder, "suspension": suspension, "rope": rope_bridge, "stayed": stayed, "through": through, "cantilever": cantilever,
+MAKE = {"arch": arch, "ribs": ribs, "beam": girder, "truss": truss, "trestle": trestle, "anchorage": anchorage, "suspension": suspension, "rope": rope_bridge, "stayed": stayed, "through": through, "cantilever": cantilever,
         "boardwalk": boardwalk, "timber": timber, "covered": covered, "towers": towers, "canopy": canopy, "ribbon": girder}
 
 

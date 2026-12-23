@@ -128,11 +128,12 @@ def _depth(arr):
         print(f"  the depth network could not be fetched, so the solver goes by edges alone: {e}")
 
 
-def _likely(arr):
+def _likely(arr, close=False):
     """What each part of the photo shows, or None without that network."""
     from . import parts
     try:
-        return parts.likely(arr, close=False)
+        v = None if close else parts.likely(arr, close=False)
+        return parts.likely(arr) if close or .04 < (v.argmax(-1) == parts.WATER).mean() else v  # a shore to go by is worth a closer look
     except Unavailable as e:
         print(f"  the network that names a photo's parts could not be fetched, so the solver goes without: {e}")
 
@@ -165,7 +166,7 @@ def _solve(w, path: Path, a):
     if not a.old and year < datetime.now().year - OLD:
         print(f"  taken in {year}: some of what the map shows may have been built since (as --old)")
         a = argparse.Namespace(**{**vars(a), "old": True})
-    who, ignore = None, mask(a.ignore)
+    who, ignore, likely = None, mask(a.ignore), None
     if not a.no_people:
         from . import people
         from .net import Unavailable
@@ -173,13 +174,15 @@ def _solve(w, path: Path, a):
             busy, who = people.find(arr)
             if who is not None and not a.people:
                 from . import unfold
-                who = people.whole(who, unfold.nearness(arr))
+                from .parts import PERSON
+                likely = _likely(arr, close=True)
+                who = people.whole(who, unfold.nearness(arr), None if likely is None else likely[..., PERSON])
             if a.people:
                 who = np.asarray(Image.open(a.people).convert("L").resize(im.size), np.float32) / 255
             ignore = (busy > 0.5) | (0 if ignore is None else ignore) | (0 if who is None else who > 0.5)
         except Unavailable as e:
             print(f"  people not looked for: {e}")
-    fit = solve.solve(w, arr, near=_depth(arr), likely=_likely(arr), at=at, vfov=vfov, fov_known=known, bearing=a.bearing if a.bearing is not None else s.bearing, accuracy=a.accuracy or min(max(s.accuracy_m or 8, 3), 60),
+    fit = solve.solve(w, arr, near=_depth(arr), likely=_likely(arr) if likely is None else likely, at=at, vfov=vfov, fov_known=known, bearing=a.bearing if a.bearing is not None else s.bearing, accuracy=a.accuracy or min(max(s.accuracy_m or 8, 3), 60),
                       eye=a.eye, sky=mask(a.sky), ignore=ignore, pins=pins, lens=a.lens, tilt=a.tilt, roll=a.roll, old=a.old)
     if getattr(a, "strict", False) and fit.confidence in ("low", "none"):
         print(f"{path.name}: does not line up, left out")
@@ -291,6 +294,10 @@ def _solve(w, path: Path, a):
     if _clear(w, ident, up):
         bundle.growing(w, bundle.Writer(out), doc)
         save(w, out)
+    if up and up["near"] is not None and "people" in d and (lots := people.apart(who, up["free"], up["camera"], w.height, d["people"]["distance"])):
+        Image.fromarray(lots[0]).save(out / f"photo-{ident}-apart.png")
+        d["people"]["apart"] = dict(file=f"photo-{ident}-apart.png", distances=lots[1])
+        print("  they stand " + ", ".join(f"{v:g}" for v in lots[1]) + " m off")
     if up and up["near"] is not None:
         d["unfold"] = unfold.write(out / f"unfold-{ident}.gzb", up, w)
     if sky is not None and night:
@@ -350,7 +357,10 @@ def _fronts(w, ident: str, fit, image, up: dict | None, above, people, then, old
     t = fronts.read(w, fit.camera, image, u, people, geo.sun(w.frame.lat, w.frame.lon, then)[:2], old, chart)
     for key, some in fronts.towers(w, u).items():
         t.setdefault(key, {})["towers"] = some
-    if not t and not had:
+    from . import buildings
+    eras, was = w.data.setdefault("eras", {}), buildings.era(w)
+    eras[ident] = then.year if old else 9999
+    if not t and not had and was == buildings.era(w):
         return False
     if t:
         every[ident] = t
@@ -544,6 +554,25 @@ def show_folk(a):
         folk_show.picture(w, q).save(a.map)
 
 
+def show_library(a):
+    from . import library
+    rows = library.belongs(*a.at, a.elevation) if a.at else [dict(asset=k, exact=True, **{q: v[q] for q in ("name", "latin", "look", "h", "r", "size")}) for k, v in library.assets().items()]
+    if a.find:
+        like = a.find.lower()
+        rows = [r for r in rows if like in f"{r['name']} {r['latin']} {r['asset']} {' '.join(library.assets().get(r['asset'], {}).get('for', []))}".lower()]
+    if a.json:
+        print(json.dumps(rows, ensure_ascii=False, indent=1))
+    else:
+        for r in rows:
+            shares = "  ".join(f"{k} {r[k]:4.0%}" for k in ("land", "river", "town")) + "   " if a.at else f"{r['h']:3} m   "
+            print(f"{shares}{r['name']} ({r['latin']})" + ("" if r["exact"] else f", planted as {library.assets()[r['asset']]['name']}" if r["asset"] else ", grown from its outline"))
+    if a.glb:
+        a.glb.mkdir(parents=True, exist_ok=True)
+        for k in dict.fromkeys(r["asset"] for r in rows if r["asset"]):
+            n = library.glb(k, a.glb / f"{k}.glb", sprays=a.sprays)
+            print(f"{a.glb / k}.glb: {n:,} triangles", file=sys.stderr)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="photocopy", description="Turn any photo into the real place in 3D.")
     p.add_argument("--version", action="version", version=__version__)
@@ -632,6 +661,15 @@ def main(argv=None):
     q.add_argument("--when", type=_when, help="local time, e.g. 2025-07-15T16:30")
     q.add_argument("--map", type=Path, metavar="PNG", help="also draw them on a plan of the place")
     q.set_defaults(fn=show_folk)
+
+    q = sub.add_parser("library", help="the finished trees that come with Photocopy: list them, ask what belongs in a place, or take one out for another program")
+    q.add_argument("at", nargs="?", type=_place, metavar="LAT,LON", help="what grows here, and what each is planted as")
+    q.add_argument("--elevation", type=float, default=0.0, metavar="M", help="how high the place lies; the woods change with height")
+    q.add_argument("--find", metavar="WORDS", help="only those whose name, Latin name or kin match")
+    q.add_argument("--json", action="store_true", help="for programs")
+    q.add_argument("--glb", type=Path, metavar="FOLDER", help="also write them there as .glb files, for Blender, Unity, Unreal, Godot or three.js")
+    q.add_argument("--sprays", type=int, help="thin the leaves of those files to so many cards a tree (at most 2800)")
+    q.set_defaults(fn=show_library)
 
     from . import export
     export.register(sub)

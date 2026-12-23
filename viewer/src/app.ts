@@ -107,6 +107,7 @@ export class App {
     const p = (this.world = pass(this.scene, this.camera, { samples: 0 }));
     this.finish = makeFinish(p, this.camera, { reach: [0.2, 60], middle: 0.55, sunLuminance: 1.3 });
     this.photo = new PhotoLayer(this.src);
+    this.photo.sun.value = this.sunAt(doc.photos[0]).alt;
     this.shutter = new Shutter(p.getTexture('output'));
     // light into colour, and the photo stuck to the world, for a pixel of the world as drawn
     const develop = (c: unknown) => {
@@ -132,6 +133,7 @@ export class App {
 
   /** Bring back the clouds of a photo's own sky. */
   under(d: PhotoDoc): Promise<void> {
+    this.photo.sun.value = this.sunAt(d).alt;
     return this.sky.like(d, this.src, this.sunAt(d));
   }
 
