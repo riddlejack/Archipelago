@@ -405,8 +405,8 @@ export class PhotoLayer {
         turn.mulAssign(mix(oneMinus(smoothstep(0.1, 0.24, abs(this.rise).div(max(hit.z, 1)))), float(1), lies));
         const known = texture(this.near, floor(hit.xy.mul(this.fold.xy)).add(0.5).div(this.fold.xy)).level(0).g.toVar(); // 1 ground or a house, which the world has; 2 a front the photo shows clean and whole
         const ours = step(0.5, known).toVar(), wall = steep(hit.xy).toVar();
-        // a house keeps such a front when the photo is put away, and no other has any of the photo then
-        const front = step(1.5, known).mul(oneMinus(smoothstep(0.7, 1.4, abs(hit.z.sub(z))))).toVar(), plenty = smoothstep(BLURRED, CLEAR, fine(hit.xy)).toVar();
+        // a house keeps such a front when the photo is put away, and no other has any of the photo then (far off, its distances are only written down to a metre or two)
+        const front = step(1.5, known).mul(oneMinus(smoothstep(0.7, 1.4, abs(hit.z.sub(z)).sub(z.mul(0.012))))).toVar(), plenty = smoothstep(BLURRED, CLEAR, fine(hit.xy)).toVar();
         // (what grows within a few steps hides the ground it grows on, and lies as near as that does)
         const close = oneMinus(smoothstep(6, 9, hit.z)).mul(oneMinus(ours)).toVar();
         const stands = oneMinus(max(lies.mul(oneMinus(close)), ours)).mul(step(hit.z.mul(mix(float(1.12), float(0.8), close)), z)).mul(smoothstep(2.6, 3.4, hit.z)).mul(oneMinus(smoothstep(60, 90, hit.z)));
