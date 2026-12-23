@@ -27,8 +27,7 @@ def find(w, plan, kinds: dict, pick) -> list[tuple]:
         if c not in OPEN or f.geom.geom_type not in ("Polygon", "MultiPolygon") or said in ("asphalt", "gravel", "grass", "dirt", "sand", "wood", "compacted", "fine_gravel", "unpaved", "ground"):
             continue
         q = shapely.make_valid(f.geom)
-        c = q.representative_point()
-        out.append((q, kinds[said] if said in kinds else pick(c.x, c.y)))
+        out.append((q, kinds[said] if said in kinds else pick(q)))
     out.sort(key=lambda t: t[0].area)  # the smaller lies on the greater
     if not out:
         return []
