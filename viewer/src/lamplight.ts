@@ -27,7 +27,9 @@ export function lampLight(p: N, above: N | null = null): N {
  * The same on something with a shape, somebody say, whose surface looks along n: the map is brighter toward a lamp, and how fast
  * tells how far aside it hangs. Lit from there, by what the ground throws back, and a little by everything round about.
  */
-export const lampShape = (p: N, n: N, above: N): N => (Fn as N)(() => {
+export const lampShape = (at0: N, n0: N, above0: N): N => (Fn as N)(() => {
+  // worked out before the condition: what is first met inside one is nought to everybody outside it
+  const p = vec3(at0).toVar(), n = vec3(n0).toVar(), above = float(above0).toVar();
   const at = (x: number, z: number): N => { const l = map.sample(vec2(p.x.add(x).sub(frame.x), p.z.add(z).sub(frame.y)).mul(frame.z)).level(0).rgb; return dot(l, l); };
   const lamp = vec3(0).toVar();
   If(power.greaterThan(0), () => {
