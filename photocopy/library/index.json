@@ -226,12 +226,6 @@
    "scan": "cypress",
    "flute": 0.03,
    "broad": 0.8,
-   "upper": [
-    0.4125,
-    0.3864,
-    0.3467,
-    0.42
-   ],
    "under": [
     4.0976,
     2.284,
@@ -263,6 +257,12 @@
     "Acer freemanii",
     "Acer pictum*",
     "Acer mono"
+   ],
+   "upper": [
+    0.4125,
+    0.3864,
+    0.3467,
+    0.42
    ]
   },
   "acer-saccharum": {
@@ -650,13 +650,6 @@
    ],
    "scan": "birch",
    "flute": 0.03,
-   "slim": 0.05,
-   "upper": [
-    0.9047,
-    0.8796,
-    0.8228,
-    0.03
-   ],
    "under": [
     1.18,
     1.12,
@@ -683,6 +676,13 @@
     "Betula utilis*",
     "Betula *",
     "Cercidiphyllum *"
+   ],
+   "slim": 0.05,
+   "upper": [
+    0.9047,
+    0.8796,
+    0.8228,
+    0.03
    ]
   },
   "camphora-officinarum": {
@@ -1442,12 +1442,6 @@
    ],
    "scan": "bluegum",
    "flute": 0.05,
-   "upper": [
-    0.624,
-    0.5711,
-    0.4678,
-    0.13
-   ],
    "under": [
     1.18,
     1.12,
@@ -1466,6 +1460,12 @@
     "Grevillea *",
     "Syncarpia *",
     "Banksia *"
+   ],
+   "upper": [
+    0.624,
+    0.5711,
+    0.4678,
+    0.13
    ]
   },
   "eucalyptus-globulus": {
@@ -1504,12 +1504,6 @@
    ],
    "scan": "bluegum",
    "flute": 0.05,
-   "upper": [
-    0.6584,
-    0.5776,
-    0.4342,
-    0.1
-   ],
    "under": [
     1.18,
     1.12,
@@ -1528,6 +1522,12 @@
     "Eucalyptus diversicolor",
     "Corymbia maculata",
     "Corymbia citriodora"
+   ],
+   "upper": [
+    0.6584,
+    0.5776,
+    0.4342,
+    0.1
    ]
   },
   "eucalyptus-pauciflora": {
@@ -3184,12 +3184,6 @@
    ],
    "scan": "pine",
    "flute": 0.03,
-   "upper": [
-    0.5271,
-    0.227,
-    0.0802,
-    0.36
-   ],
    "under": [
     1.18,
     1.12,
@@ -3207,6 +3201,12 @@
     "Pinus uncinata",
     "Pinus banksiana",
     "Pinus luchuensis"
+   ],
+   "upper": [
+    0.5271,
+    0.227,
+    0.0802,
+    0.36
    ]
   },
   "platanus-hispanica": {
@@ -3246,12 +3246,6 @@
    "scan": "plane_flaking",
    "flute": 0.05,
    "fruit": true,
-   "upper": [
-    0.5647,
-    0.5457,
-    0.4233,
-    0.1
-   ],
    "under": [
     1.18,
     1.12,
@@ -3294,6 +3288,12 @@
    "for": [
     "Platanus *",
     "Liquidambar *"
+   ],
+   "upper": [
+    0.5647,
+    0.5457,
+    0.4233,
+    0.1
    ]
   },
   "populus-alba": {
@@ -3332,12 +3332,6 @@
    ],
    "scan": "white_poplar",
    "flute": 0.03,
-   "upper": [
-    0.624,
-    0.6308,
-    0.552,
-    0.14
-   ],
    "under": [
     6.5882,
     3.4696,
@@ -3362,6 +3356,12 @@
    "for": [
     "Populus x canescens",
     "Populus tomentosa"
+   ],
+   "upper": [
+    0.624,
+    0.6308,
+    0.552,
+    0.14
    ]
   },
   "populus-angustifolia": {
@@ -3400,12 +3400,6 @@
    ],
    "scan": "furrowed",
    "flute": 0.03,
-   "upper": [
-    0.4508,
-    0.4125,
-    0.3185,
-    0.36
-   ],
    "under": [
     1.18,
     1.12,
@@ -3434,6 +3428,12 @@
    "for": [
     "Populus laurifolia",
     "Populus balsamifera*"
+   ],
+   "upper": [
+    0.4508,
+    0.4125,
+    0.3185,
+    0.36
    ]
   },
   "populus-deltoides": {
@@ -3472,12 +3472,6 @@
    ],
    "scan": "cottonwood",
    "flute": 0.07,
-   "upper": [
-    0.2831,
-    0.2582,
-    0.2016,
-    0.55
-   ],
    "under": [
     1.18,
     1.12,
@@ -3505,6 +3499,12 @@
     "Populus euphratica",
     "Populus x canadensis",
     "Populus *"
+   ],
+   "upper": [
+    0.2831,
+    0.2582,
+    0.2016,
+    0.55
    ]
   },
   "populus-nigra-italica": {
@@ -3606,12 +3606,6 @@
    ],
    "scan": "aspen",
    "flute": 0.03,
-   "upper": [
-    0.6445,
-    0.6038,
-    0.4678,
-    0.035
-   ],
    "under": [
     1.8102,
     1.3328,
@@ -3643,6 +3637,12 @@
     "Populus grandidentata",
     "Populus davidiana",
     "Betula ermanii"
+   ],
+   "upper": [
+    0.6445,
+    0.6038,
+    0.4678,
+    0.035
    ]
   },
   "prosopis-glandulosa": {
@@ -4016,12 +4016,6 @@
    "flute": 0.07,
    "stretch": 1.6,
    "broad": 1.7,
-   "upper": [
-    0.2346,
-    0.2232,
-    0.1912,
-    0.4
-   ],
    "under": [
     1.18,
     1.12,
@@ -4057,6 +4051,12 @@
     "Quercus buckleyi",
     "Quercus nigra",
     "Quercus phellos"
+   ],
+   "upper": [
+    0.2346,
+    0.2232,
+    0.1912,
+    0.4
    ]
   },
   "quercus-virginiana": {

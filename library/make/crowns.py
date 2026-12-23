@@ -271,6 +271,10 @@ def broad(sp: dict, rng, open_: float) -> Tree:
         d = d + np.array([0, step * (-droop * slim * min(3, run[i] / R * 3) + rise * (load[i] <= 3)), 0])
         new[i] = new[p] + unit(d) * np.linalg.norm(pos[i] - pos[p])
     pos = new
+    heir = np.array([max(k, key=lambda c: load[c]) if k else -1 for k in kids])
+    inner = np.nonzero((np.array(parent) >= 0) & (heir >= 0) & ~first)[0]
+    for _ in range(2):  # wood bends from one piece into the next, it does not kink
+        pos[inner] = pos[inner] * .5 + (pos[np.array(parent)[inner]] + pos[heir[inner]]) * .25
     ahead = np.array([unit(pos[i] - pos[parent[i]]) if parent[i] >= 0 else np.array([0., 1, 0]) for i in range(n)])
 
     # cut into limbs: each goes on along its stoutest child
@@ -305,6 +309,8 @@ def broad(sp: dict, rng, open_: float) -> Tree:
             r[i] = max(r[i], r[i - 1] - (s[i] - s[i - 1]) * .7)
         at = s[-1] * (np.arange(RINGS) / (RINGS - 1)) ** 1.35
         P3 = np.column_stack([np.interp(at, s, line[:, k]) for k in range(3)])
+        for _ in range(3):
+            P3[1:-1] = P3[1:-1] * .5 + (P3[2:] + P3[:-2]) * .25
         y = np.maximum(P3[:, 1], 0)
         rr = np.interp(at, s, r) * _flare(sp, y, foot)
         if sp.get("bulge"):
