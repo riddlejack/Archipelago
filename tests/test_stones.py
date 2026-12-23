@@ -116,3 +116,18 @@ def test_no_moss_within_the_spray_of_the_sea():
     shore = SimpleNamespace(fact=fact, grids=inland.grids, data=dict(cliff={0: face}, sea={0: np.arange(n)[None, :].repeat(n, 0) < 50}))
     assert stones.grown(inland) > .8
     assert stones.grown(shore) <= .15
+
+
+def test_no_sheet_of_rock_lies_on_level_ground():
+    """Behind its brink the skin of a wall goes under; the wall itself stays as it is."""
+    from photocopy import cliffs
+    from photocopy.raster import Grid
+    g = Grid(32, 64)
+    x, z = g.centres()
+    ground, steep = np.where(x < 0, 20.0, 0.0).astype(np.float32), (np.abs(x) < 2).astype(np.float32)
+    w = SimpleNamespace(grids=[g], ground=[ground], data=dict(under={0: ground}, cliff_steep={0: steep}))
+    flat = np.array([[-20, 20.1, 0], [-18, 20.1, 0], [-18, 20.1, 2], [-20, 20.1, 2]], float)
+    wall = np.array([[0, 5, 0], [0, 5, 2], [0, 8, 2], [0, 8, 0]], float)
+    N = np.repeat([[0, 1.0, 0], [1.0, 0, 0]], 4, 0)
+    at, _, _, _, Q = cliffs._tucked(w, (np.vstack([flat, wall]), N, np.zeros((8, 3)), np.zeros((8, 2)), np.arange(8).reshape(2, 4)))
+    assert len(Q) == 1 and np.allclose(at, wall)

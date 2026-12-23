@@ -1085,12 +1085,33 @@ def skin(w, log=None) -> None:
             got = at[use], N[use], C[use], A[use], inv.reshape(-1, 4)
         return got
     with ThreadPoolExecutor(4) as ex:
-        w.data["cliffs"] = [q for q in ex.map(one, zip(jobs, v)) if q is not None]
+        w.data["cliffs"] = [q for q in (_tucked(w, q) for q in ex.map(one, zip(jobs, v)) if q is not None) if q is not None]
     _cache.clear()
     n = sum(len(q[4]) for q in w.data["cliffs"])
     w.note("rock faces", "invented", "", f"{n:,} pieces of ledge and crack grown out of the surveyed slope, a few metres at most; which way the rock is bedded is a guess from the ground above it")
     if log:
         log(f"cliffs: {n:,} quads in {len(w.data['cliffs'])} tiles, {'bedded' if b > .5 else 'massive'} ({b:.2f}), rock {np.round(tint, 3)}")
+
+
+def _tucked(w, tile):
+    """A tile of the skin without what of it only lies on level ground. A wall that was moved to its true place takes the skin behind its brink
+    along, many metres back over the clifftop: a sheet of rock a hand above the turf. There it goes under, and the ground is seen."""
+    at, N, C, A, Q = tile
+    g, x, y, z = w.grids[0], *at.T
+    f = ndimage.gaussian_filter(w.ground[0], .8)
+    lies = w.data["under"][0]
+    over = y - g.sample(lies, x, z)
+    ramp = lambda v, a, b: np.clip((v - a) / (b - a), 0, 1)
+    t = ramp(N[:, 1], .55, .75) * ramp(over, 1.3, .8) * ramp(g.sample(w.data["cliff_steep"][0], x, z), .2, .05) * ramp(g.sample(np.hypot(*np.gradient(f, g.cell)), x, z), 1.0, .8) * g.contains(x, z, 2)
+    if t.max() <= 0:
+        return tile
+    at = at.copy()
+    at[:, 1] -= t * np.maximum(over + .35, 0)
+    Q = Q[~(t[Q] > .9).all(1)]
+    if not len(Q):
+        return None
+    use, inv = np.unique(Q, return_inverse=True)
+    return at[use], N[use], C[use], A[use], inv.reshape(-1, 4)
 
 
 def _order(n: int, Q: np.ndarray) -> np.ndarray:

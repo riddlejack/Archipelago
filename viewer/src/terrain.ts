@@ -392,7 +392,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       // a wall too far off to have a mesh of its own (cliffs.ts) is the same rock as those that have one
       const S = stone.doc, broad = texture(normal, lies).level(Math.max(0, Math.log2((25 * (S.px ?? 0.05)) / g.ring.cell))).rg.sub(0.5);
       const on = smoothstep(0.76, 0.52, n.y).mul(select(same(float(2)).greaterThan(0.5), float(0.25), float(1))).mul(smoothstep(1.12, 1.02, seen.g.div(max(seen.r, 0.004)))).toVar();
-      const face = readStone(S, stone.seen, p, broad);
+      const face = readStone(S, stone.seen, p, broad, n);
       col.mulAssign(mix(vec3(1), face.col, on));
       up.assign(normalize(up.add(face.tilt.mul(on))));
       open.mulAssign(mix(float(1), face.open, on.mul(0.8)));
