@@ -111,7 +111,7 @@ export function paintHead(B: Bare): void {
     much.assign(mix(much, vec3(grey.mul(0.5).add(0.5)), few.mul(0.55)));
     c.assign(flesh.mul(mix(much, mix(vec3(grey), much, 0.55).pow(vec3(0.8)), dark)));
     // blood near the surface at the nose, the cheeks and the ears; pale round the eyes, or darker there in dark skin
-    const ear = smoothstep(0.0735, 0.079, fx).mul(smoothstep(1.665, 1.655, fy)), rosy = own(seed, 1.3).toVar(), blood = at(0, 1.597, 0.032, 0.026).mul(0.8).add(at(0.043, 1.600, 0.027, 0.024).mul(few.mul(0.5).add(0.65))).add(at(0, 1.533, 0.020, 0.014).mul(0.4)).add(ear.mul(0.75)).mul(rosy.mul(0.7).add(0.45)).min(1);
+    const ear = smoothstep(0.0735, 0.079, fx).mul(smoothstep(1.665, 1.655, fy)), rosy = own(seed, 1.3).toVar(), blood = at(0, 1.597, 0.032, 0.026).mul(0.8).add(at(0.043, 1.600, 0.027, 0.024).mul(few.mul(0.5).add(0.65))).add(at(0, 1.533, 0.020, 0.014).mul(0.4)).add(ear.mul(0.75)).mul(rosy.mul(0.6).add(0.35)).min(1).mul(old.mul(-0.35).add(1));
     c.mulAssign(mix(vec3(1), mix(vec3(1.06, 0.84, 0.82), vec3(1.02, 0.90, 0.88), dark), blood));
     c.mulAssign(mix(vec3(1), mix(vec3(0.95, 0.90, 0.92), vec3(0.80, 0.78, 0.80), dark), at(0.029, 1.628, 0.021, 0.018).mul(old.mul(0.4).add(own(seed, 2.1).mul(0.5)).add(0.25))));
     c.mulAssign(mix(vec3(1), vec3(0.84, 0.82, 0.83), dark.mul(smoothstep(1.655, 1.70, fy)).mul(0.6)));
