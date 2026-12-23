@@ -69,11 +69,19 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 
 .hint, .toast { position: absolute; left: 50%; translate: -50% 0; opacity: 0; transition: opacity .4s; text-shadow: 0 1px 10px #000c; white-space: nowrap; }
 .hint { bottom: 96px; color: var(--ink); }
-.toast { bottom: 126px; background: var(--pane); padding: 7px 14px; border-radius: 9px; }
+.toast { box-sizing: border-box; width: max-content; max-width: min(560px, calc(100vw - 32px)); white-space: normal; text-align: center; text-wrap: balance; bottom: 126px; background: var(--pane); padding: 7px 14px; border-radius: 9px; }
 .hint[data-on], .toast[data-on] { opacity: 1; }
+
+.story { position: absolute; left: 28px; top: 96px; box-sizing: border-box; width: min(340px, calc(100vw - 56px)); margin: 0; padding: 14px 16px; border-radius: 10px; background: var(--pane); opacity: 0; transition: opacity .5s; }
+.story[data-on] { opacity: 1; }
+.story b { display: block; margin-bottom: 4px; font-weight: 600; }
+.story p { margin: 0; line-height: 1.45; text-wrap: pretty; }
+.story small { display: block; margin-top: 8px; opacity: .65; }
 
 .dash { position: absolute; right: 30px; bottom: 26px; display: grid; grid-template-columns: auto auto; justify-content: end; align-items: baseline; column-gap: 6px; opacity: 0; transition: opacity .4s; text-shadow: 0 1px 14px #000b; font-variant-numeric: tabular-nums; }
 .dash[data-on] { opacity: 1; }
+.ui[data-riding] .dock { transition: opacity .6s; }
+.ui[data-riding]:not([data-awake]) .dock:not(:focus-within) { opacity: 0; }
 .dash b { font-size: 44px; line-height: 1; font-weight: 500; letter-spacing: -.02em; }
 .dash i { font-style: normal; color: var(--dim); }
 .dash span { grid-column: 1 / -1; text-align: right; }

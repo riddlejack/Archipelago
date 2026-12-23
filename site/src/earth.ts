@@ -71,7 +71,9 @@ export class Earth extends Atlas {
   /** Where the whole globe hangs in the window, beside the words. */
   private lay(): void {
     const tall = this.h > this.w * 1.15;
-    this.rest = tall ? [this.w * 0.12, this.h * 0.25] : [this.w * 0.2, this.h * 0.285];
+    // on a phone it comes up below the last of the words, however many lines they take
+    const said = tall ? Math.max(0, ...[...document.querySelectorAll('.front .say')].map((e) => e.getBoundingClientRect().bottom)) : 0;
+    this.rest = tall ? [this.w * 0.12, said ? said + 12 + this.whole - this.h / 2 : this.h * 0.25] : [this.w * 0.2, this.h * 0.285];
     if (!this.flight && !this.mark && !this.bound) { this.R = this.whole; this.settle(); }
     this.dirty = true;
   }

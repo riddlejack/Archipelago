@@ -51,8 +51,8 @@ const front = el('section', { class: 'front', 'aria-label': 'Choose a place' },
   el('div', { class: 'ask' }, finder.root,
     el('p', { class: 'near' }, `${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} to come closer, then ${matchMedia('(pointer: coarse)').matches ? 'tap' : 'click'} a street to copy it. `, word('Back to the whole Earth', () => void earth.up())),
     el('p', { class: 'say' }, 'Your browser copies it in 3D from maps and satellites, and you can walk around in it.'),
-    el('p', { class: 'say' }, 'Or ', word('put a photo on the glass', () => pick.click()), '. If it knows where it was taken, you\u2019ll stand on that spot. It never leaves your computer.'),
-    el('p', { class: 'say' }, 'The first copy is rough. Anyone can make it better, and then it\u2019s better for everyone. ', made, el('button', { type: 'button', class: 'word', onclick: () => about(null) }, 'How it works'))),
+    el('p', { class: 'say' }, 'Or ', word('put a photo on the glass', () => pick.click()), ` and stand where it was taken. It never leaves your ${matchMedia('(pointer: coarse)').matches ? 'phone' : 'computer'}.`),
+    el('p', { class: 'say' }, 'The first copy is rough. Anyone can make it better for everyone. ', made, el('button', { type: 'button', class: 'word', onclick: () => about(null) }, 'How it works'))),
   pick, strips({ go: (s) => go(s), look: (s) => earth.look(s), mine }));
 
 const receipt = el('ol', { class: 'receipt' }), goingName = el('h2', { tabindex: '-1' }), goingWhere = el('p', { class: 'where' }), state = el('p', { class: 'state', role: 'status' }), acts = el('p', { class: 'acts' });
@@ -88,7 +88,7 @@ void places.ready.then(() => {
   earth.shine([...lights.values()]);
   setTimeout(() => earth.scan(), 900);
   const n = places.improved.length;
-  if (n) { made.hidden = false; made.textContent = n > 1 ? `The ${n} so far` : 'The first one'; made.after(n > 1 ? ' are in color. ' : ' is in color. '); }
+  if (n) { made.hidden = false; made.textContent = n > 1 ? `The ${n} so far` : 'The first one'; made.after(n > 1 ? ' are in color. ' : ' is in color. '); dispatchEvent(new Event('resize')); }
 });
 void finder.search.famous().then((l) => earth.write(l.filter((p) => !/^(country|region|river|wetland|sea|ocean|desert|mountains|archipelago)$/.test(p.kind)).map((p) => ({ ...p, name: p.name })))).catch(() => {});
 earth.onPick = (s) => go({ name: s.light?.name ?? '', lat: s.lat, lon: s.lon });
@@ -254,7 +254,7 @@ async function making(me: Going): Promise<Record<string, string>> {
   const did = new Map<string, number>(), all = Object.keys(PARTS).length;
   state.textContent = 'Making a rough copy';
   return draft(me.spot.lat, me.spot.lon, {
-    name: me.spot.name || undefined, signal: me.stop.signal,
+    name: me.spot.name || undefined, stories: places.stories(me.spot), signal: me.stop.signal,
     onStep: (s) => {
       if (now !== me) return;
       did.set(s.part, Math.max(did.get(s.part) ?? 0, s.done));
@@ -266,7 +266,7 @@ async function making(me: Going): Promise<Record<string, string>> {
 }
 stage.draft = async (lat, lon) => {
   const s = { lat: at5(lat), lon: at5(lon) };
-  return places.world(s)?.path ?? draft(s.lat, s.lon, {});
+  return places.world(s)?.path ?? draft(s.lat, s.lon, { stories: places.stories(s) });
 };
 stage.onDone = (f) => void forget(f);
 stage.onOver = (a) => {
@@ -351,9 +351,11 @@ header,.was{display:none}[data-k="link"],[data-k="ride"],[data-k="receipt"],[dat
 .spot path{opacity:.5}.spot[data-on]{opacity:1}.spot[data-on] path{opacity:.7}
 .hint{background:#131313;color:#f4f4f2;padding:8px 14px 9px;text-shadow:none;font-size:15px;bottom:88px}.toast{font-size:15px;padding:10px 16px;bottom:88px}
 .sheet{top:78px;border:0;padding:24px 26px}.sheet h2{font:800 28px/1 Franklin,sans-serif;letter-spacing:-.035em}.sheet h3::before{border-radius:0}
+.story{left:auto;right:14px;top:78px;border-radius:0;background:#f4f4f2;color:#131313;padding:16px 18px 18px;font-size:16px}.story b{font-weight:800;font-size:20px;line-height:1.12;letter-spacing:-.02em;margin-bottom:6px}.story small{font-size:14px;opacity:1;color:#585856}
 .surveyed{--c:#131313}.mapped{--c:#585856}.inferred{--c:#8c8c88}.invented{--c:#c9c9c5}
 @media(hover:hover){.tools button:hover,.pass:hover,.spot:hover{background:#131313;color:#f4f4f2}}
-@media(max-width:860px){.dash{top:76px}.dock{width:auto;max-width:calc(100vw - 16px);bottom:8px}.tools{border-left:0;overflow-x:auto}.hint,.toast{bottom:124px}}
+@media(max-width:860px){.dash{top:76px}.dock{flex-flow:row;justify-content:flex-start;width:calc(100vw - 16px);max-width:none;bottom:8px;overflow-x:auto;scrollbar-width:none}.dock>*{flex:none}.day{order:-1;border:0;width:auto}.day input{width:104px}.strip{border-left:1px solid #c9c9c5}.hint,.toast{bottom:78px}}
+@media(max-width:760px){.story{left:8px;right:8px;top:74px;width:auto}.dock{bottom:58px}.hint,.toast{bottom:128px}}
 .marks{mask-image:linear-gradient(#0000 76px,#000 104px)}
 [data-side] .dock,[data-side] .hint,[data-side] .toast{left:calc(50% - 215px)}[data-side] .strip{display:none}[data-side] .day{border:0}
 @media(max-width:1000px){[data-side] .dock,[data-side] .hint{visibility:hidden}}`;

@@ -23,6 +23,21 @@ def bad(q, path=PATH) -> str:
     return "; ".join(e.value.wrong)
 
 
+def test_the_list_of_places_carries_their_stories(tmp_path):
+    f = tmp_path / "n35w006/chefchaouen/place.json"
+    f.parent.mkdir(parents=True)
+    f.write_text(earth.write(good(touches=[{"story": "Every house here was painted blue in one summer.", "at": "35.1689,-5.2611", "why": "the board by the gate"}])), encoding="utf-8")
+    assert earth.index(tmp_path)[0]["stories"] == [{"title": "", "text": "Every house here was painted blue in one summer.", "at": [35.1689, -5.2611]}]
+
+
+def test_a_story_is_told_at_a_spot_and_says_where_it_was_read():
+    tale = {"story": "Every house here was painted blue in one summer.", "title": "The blue town", "at": "35.1689,-5.2611", "why": "the board by the gate"}
+    q = earth.read(earth.write(good(touches=[tale, *good()["touches"]])).encode(), PATH)
+    assert q["touches"][-1] == tale
+    assert "story" in bad(good(touches=[tale | {"story": "x" * 400}]))
+    bad(good(touches=[{k: v for k, v in tale.items() if k != "why"}]))
+
+
 def test_a_good_place_reads_and_keeps_its_order():
     q = earth.read(json.dumps(good()).encode(), PATH)
     text = earth.write(q)
