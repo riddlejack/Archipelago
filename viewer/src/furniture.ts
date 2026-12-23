@@ -26,6 +26,8 @@ const COBBLE = 12;
 /** what dirt gathers round the foot of, and how broad that is */
 const FOOT: [RegExp, number][] = [[/^lamp/, 0.17], [/^(pole|mast)/, 0.16], [/^(post|walk post|sign post|meter)/, 0.05], [/^(hydrant|bollard|bin)/, 0.16], [/^sacks/, 0.8], [/^(cabinet|cupboard)/, 0.3]];
 const EAST = set('JP KR TW');
+/** where a lamp on a wall is an iron lantern; elsewhere it is a plain head on an arm */
+const LANTERNS = new Set([...OLD, ...set('MX GT NI CR PA CU DO PR CO EC PE BO CL AR UY PY BR EG SY JO')]);
 const WEST = set('US-CA US-WA US-OR US-HI US-NV US-AZ US-NM US-TX US-ID US-AK');
 /** diodes in most of their street lamps by now, whatever the table says of the country */
 const CHANGED = set('US-CA US-NY US-MA US-WA US-IL US-DC');
@@ -348,7 +350,7 @@ export class Furniture {
         // where the map marks some lamps, a gap in them near by is more likely real
         if (known && this.mappedNear(at.x, at.z)) continue;
         if (kind === 'span') { along(r.line, s, this.p); this.hang({ x: this.p.x, z: this.p.z, yaw: at.yaw }, id); continue; }
-        if (kind === 'wall') { const w = this.onWall(r, s, side) ?? this.onWall(r, s, -side); if (w && !this.lampNear(w.x, w.z, 12)) this.lamp('wall', w, id), this.count.filled++; continue; }
+        if (kind === 'wall') { const w = this.onWall(r, s, side) ?? this.onWall(r, s, -side); if (w && !this.lampNear(w.x, w.z, 12)) this.lamp(LANTERNS.has(this.cc) || this.cc === '' ? 'wall' : 'poled', w, id), this.count.filled++; continue; }
         for (const d of [0, 1.5, -1.5, 3, -3, 5, -5]) {
           at = this.kerb(r, s + d, side, 0.55);
           if (!this.open(at.x, at.z, r) || !this.clear(at.x, at.z, 0.5) || this.overlooked(at.x, at.z) || this.lampNear(at.x, at.z, both ? 11 : 17)) continue;
@@ -404,7 +406,7 @@ export class Furniture {
     const b = this.roads.beside(at.x, at.z, 6);
     if (!b || this.lampNear(at.x, at.z, 14)) return;
     const o = [1, -1].map((side) => this.wall(b.road, b.s, side, 8));
-    if (!o[0] || !o[1]) { const w = this.onWall(b.road, b.s, o[0] ? 1 : -1); if (w) { this.lamp('wall', w, id); this.count.filled++; } return; }
+    if (!o[0] || !o[1]) { const w = this.onWall(b.road, b.s, o[0] ? 1 : -1); if (w) { this.lamp(LANTERNS.has(this.cc) || this.cc === '' ? 'wall' : 'poled', w, id); this.count.filled++; } return; }
     const { x, z, dx, dz } = this.p, y = this.ground.height(x, z) + 6.35, end = (d: number): [number, number, number] => [x - dz * d, y + 0.2, z + dx * d];
     this.lamp('span', { x, z, yaw: at.yaw }, id, 0.1);
     this.lines.push({ a: end(o[0]), b: end(-o[1]), sag: 0.35, r: 0.006 });
