@@ -4,10 +4,14 @@ import { film } from './tone';
 import { Source, detailLayers, type PhotoDoc, type Pose, type WorldDoc } from './load';
 import { Sky } from './sky';
 import { Terrain } from './terrain';
+import { Cliffs } from './cliffs';
+import { Relief } from './relief';
 import { Buildings } from './facade';
 import { Trees } from './trees';
 import { Plants } from './plants';
 import { Water } from './water';
+import { Life } from './life';
+import { Rocks } from './rocks';
 import { PhotoLayer, aim, standing } from './photo';
 import { Show } from './show';
 import { moon, sun } from './astro';
@@ -25,10 +29,13 @@ export class App {
   doc!: WorldDoc;
   sky!: Sky;
   terrain!: Terrain;
+  cliffs!: Cliffs;
   buildings!: Buildings;
   trees!: Trees;
   plants!: Plants;
   water!: Water;
+  life!: Life;
+  rocks!: Rocks;
   street!: Street;
   trimmings!: Trimmings;
   rooftops!: Rooftops;
@@ -59,14 +66,17 @@ export class App {
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.sky = new Sky(this.scene, this.renderer, doc);
     const layers = await detailLayers(new Source(''));
-    [this.terrain, this.buildings, this.trees] = await Promise.all([Terrain.load(this.src, doc, layers), Buildings.load(this.src, doc, layers, this.sky), Trees.load(this.src, doc, this.sky, this.renderer)]);
+    const reliefs = await Relief.load(this.src, doc);
+    [this.terrain, this.cliffs, this.buildings, this.trees] = await Promise.all([Terrain.load(this.src, doc, layers, reliefs), Cliffs.load(this.src, doc, layers, reliefs), Buildings.load(this.src, doc, layers, this.sky), Trees.load(this.src, doc, this.sky, this.renderer)]);
     this.water = await Water.load(this.src, doc, this.sky, this.renderer);
     this.plants = await Plants.load(this.src, doc, this.sky, this.terrain, layers, this.water);
     this.terrain.shadeFor(this.sky.sun.shadow);
+    this.rocks = Rocks.load(doc, this.plants, layers);
+    this.life = Life.load(doc, this.terrain, this.plants, this.trees, this.water);
     this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees);
     this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold'));
     this.rooftops = await Rooftops.load(this.src, doc, this.sky);
-    this.scene.add(this.trimmings.group, this.rooftops.group, this.terrain.group, this.buildings.group, this.trees.group, this.plants.group, this.water.group, this.street.group);
+    this.scene.add(this.trimmings.group, this.rooftops.group, this.terrain.group, this.cliffs.group, this.buildings.group, this.trees.group, this.plants.group, this.water.group, this.street.group, this.rocks.group, this.life.group);
     this.sky.shade.over(this.terrain);
     this.sky.groundColour.value.copy(this.terrain.mean);
     await this.sky.like(doc.photos[0] ?? null, this.src, this.sunAt(doc.photos[0]));
@@ -157,7 +167,9 @@ export class App {
 
   /** Stand exactly where a photo was taken. `fill` crops the photo to the window; otherwise all of it shows. */
   async stand(d: PhotoDoc, fill = false): Promise<void> {
-    await this.photo.use(d, this.renderer, this.scene, (c) => this.prepare(c), (x, z) => this.terrain.height(x, z));
+    // the photo sticks to what stands still, so nothing that wanders may be there while it is measured
+    await this.photo.use(d, this.renderer, this.scene, (c) => { this.prepare(c); this.life.group.visible = false; }, (x, z) => this.terrain.height(x, z));
+    this.life.group.visible = true;
     await this.under(d);
     aim(this.camera, standing(d, this.camera.aspect, fill));
   }
@@ -182,14 +194,18 @@ export class App {
     g.drawImage((await this.photo.load(d)).image as CanvasImageSource, 0, 0, W, H);
     const ph = g.getImageData(0, 0, W, H).data, open = this.sky.low.heaven;
     if (open) g.drawImage(open.image as CanvasImageSource, 0, 0, W, H);
-    const above = g.getImageData(0, 0, W, H).data, small = new Uint8Array(W * H * 4), sky = new Uint8Array(W * H), hills = new Uint8Array(W * H), way = new THREE.Vector3();
+    const above = g.getImageData(0, 0, W, H).data, small = new Uint8Array(W * H * 4), sky = new Uint8Array(W * H), hills = new Uint8Array(W * H), near = new Uint8Array(W * H), way = new THREE.Vector3();
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       way.set(((x + 0.5) / W) * 2 - 1, 1 - ((y + 0.5) / H) * 2, 0.5).unproject(this.camera).sub(this.camera.position).normalize();
       const t = this.terrain.reach(this.camera.position, way);
-      sky[y * W + x] = t === Infinity ? 1 : 0;
+      const over = t === Infinity && !d.skyless; // over the land, but what is there may be all housefronts
+      const held = this.photo.hides((x + 0.5) / W, (y + 0.5) / H, Math.min(t, 1e5));
+      sky[y * W + x] = held ? 2 : over ? 1 : 0;
       // nothing that stands before the photo's sky is to be mistaken for it
-      if (t === Infinity) for (let c = 0; c < 3; c++) ph[(y * W + x) * 4 + c] = above[(y * W + x) * 4 + c];
+      if (over) for (let c = 0; c < 3; c++) ph[(y * W + x) * 4 + c] = above[(y * W + x) * 4 + c];
       hills[y * W + x] = t > 5000 && t < Infinity ? 1 : 0;
+      // where the frame is all housefront, that is what the photo has most to say about
+      near[y * W + x] = (t < 5000 && !held) || (t === Infinity && d.skyless) ? 1 : 0;
     }
     // WebGL hands pictures back from the bottom row up
     const up = !!(this.renderer.backend as unknown as { isWebGLBackend?: boolean }).isWebGLBackend;
@@ -212,7 +228,7 @@ export class App {
     this.light();
     await look();
     rt.dispose();
-    this.photo.fit(small, sky, ph, hills);
+    this.photo.fit(small, sky, ph, hills, near);
     this.graded.set(d, { gain: this.sky.gain, colour: this.photo.graded() });
     this.photo.match.value = m;
     this.photo.fade.value = f;
@@ -228,6 +244,8 @@ export class App {
     this.trees.update(c, true);
     this.plants.update(c, true);
     this.water.update(c, true);
+    this.rocks.update(c, true);
+    this.life.update(c, true);
   }
 
   draw(): void {
@@ -237,6 +255,8 @@ export class App {
     this.trees.update(this.camera);
     this.plants.update(this.camera);
     this.water.update(this.camera);
+    this.rocks.update(this.camera);
+    this.life.update(this.camera);
     this.street.update(this.camera, this.clock);
     this.trimmings.update(this.camera, this.clock);
     this.rooftops.update(this.camera);

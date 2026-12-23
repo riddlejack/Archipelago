@@ -91,7 +91,7 @@ def _pins(w, items: list[str], fit_size: tuple[int, int], spot: tuple[float, flo
         ray = re.fullmatch(r"skyline (\d+(?:\.\d+)?)°?", what.strip().lower())
         if ray:
             b, y0, name = float(ray[1]), float(w.height(spot[0], spot[1])[0]) + eye, what
-            F = sight.fan(w, np.array([spot[0], y0, spot[1]]), b, b + 0.1, 0.1, start=90)
+            F = sight.fan(w, np.array([spot[0], y0, spot[1]]), b, b + 0.1, 0.1, start=sight.FAR)
             r = float(F.skyline_distance()[0])
             x, y, z = spot[0] + math.sin(math.radians(b)) * r, y0 + r * math.tan(math.radians(float(F.skyline[0]))), spot[1] - math.cos(math.radians(b)) * r
         elif q and len(q) >= 2:
@@ -164,7 +164,7 @@ def _solve(w, path: Path, a):
         except Unavailable as e:
             print(f"  people not looked for: {e}")
     fit = solve.solve(w, arr, near=_depth(arr), at=at, vfov=vfov, fov_known=known, bearing=a.bearing if a.bearing is not None else s.bearing, accuracy=a.accuracy or min(max(s.accuracy_m or 8, 3), 60),
-                      eye=a.eye, sky=mask(a.sky), ignore=ignore, pins=pins, lens=a.lens)
+                      eye=a.eye, sky=mask(a.sky), ignore=ignore, pins=pins, lens=a.lens, tilt=a.tilt, roll=a.roll)
     ident = _ident(path)
     out = Path(a.out)
     Image.fromarray(solve.overlay(fit)).save(out / f"check-{ident}.jpg", quality=88)
@@ -197,24 +197,45 @@ def _solve(w, path: Path, a):
             above = unfold.heavens(straight)
         except Unavailable:
             pass
-    sky = skies.of(w, fit, straight, geo.sun(w.frame.lat, w.frame.lon, then)[0], above=above)
-    if sky is not None:
+    night = False
+    if above is not None and above.mean() < 0.04:
+        d["skyless"] = True
+    alt = geo.sun(w.frame.lat, w.frame.lon, then)[0]
+    sky = skies.of(w, fit, straight, alt, above=above)
+    if sky is None and (sky := skies.guess(straight, alt, w.data.get("weather"), above)) is not None:
         sky.kind = a.clouds or sky.kind
+        d["sky"] = sky.doc()
+        print("  sky: too little of it to read, but the light is " + ("that of an overcast day" if sky.cover > 0.9 else "plain sun"))
+    elif sky is not None:
         night = sky.glow is not None
+        sky.kind = a.clouds or sky.kind
         d["sky"] = sky.doc() | dict(file=f"photo-{ident}-sky.webp")
         d["sky"]["paint"] = f"photo-{ident}-heaven.webp"
         Image.fromarray(sky.picture()).save(out / d["sky"]["file"], lossless=True, method=5)
         Image.fromarray(sky.paint).save(out / d["sky"]["paint"], quality=90, method=5)
         print(f"  sky: night, aurora {100 * sky.glow:.0f}%" if night else f"  sky: {sky.kind}, {100 * sky.cover:.0f}% cloud, {100 * sky.high:.0f}% thin")
     doc = json.loads((out / "world.json").read_text())
+    low = unfold.in_the_way(up, w) if up and not a.old else None
+    if low is not None:
+        from . import build, bundle
+        print(f"  the ground near the camera comes down by up to {low.max():.1f} m, where the photo sees over it")
+        build.carve(w, low, (up["camera"].x, up["camera"].z))
+        doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
+        save(w, out)
+    if fit.confidence not in ("low", "none") and _fronts(w, ident, fit, straight, up, above, who, then, a.old):
+        from . import bundle
+        doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
+        save(w, out)
     doc["photos"] = [p for p in doc["photos"] if p.get("id") != ident] + [d]
     seen = w.data.setdefault("seen", {})
     had = seen.pop(ident, None)
+    w.data.setdefault("seen_rock", {}).pop(ident, None)
     if up and not a.old:
         from . import dress, surface
         seen[ident] = dress.learn(w, up, pixels, who)
+        w.data.setdefault("seen_rock", {})[ident] = stone = dress.rock(w, up, pixels, who)
         t = dress.tints(seen)
-        print("  colours from the photo: " + (", ".join(k if k == "trees" else surface.NAMES[k] for k in t) or "none"))
+        print("  colours from the photo: " + (", ".join(k if k == "trees" else surface.NAMES[k] for k in t) or "none") + (", the cliffs' rock" if stone else ""))
     if had or seen.get(ident):
         from . import bundle
         bundle.repaint(w, bundle.Writer(out))
@@ -223,10 +244,13 @@ def _solve(w, path: Path, a):
         bundle.growing(w, bundle.Writer(out), doc)
         save(w, out)
     if up and up["near"] is not None:
-        d["unfold"] = unfold.write(out / f"unfold-{ident}.gzb", up)
+        d["unfold"] = unfold.write(out / f"unfold-{ident}.gzb", up, w)
     if sky is not None and night:
         doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "aurora"] + [dict(part="aurora", how="inferred", source="your photo",
                           detail="the sky in the frame is its own; " + ("aurora as strong as in it is made up all round" if sky.glow else "it shows none, so there is none"))]
+    elif sky is not None and sky.cloud is None:
+        doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "clouds"] + [dict(part="clouds", how="inferred", source="your photo",
+                          detail="hardly any sky in the frame; " + ("no sun and shade on anything, so overcast" if sky.cover > 0.9 else "sun and shade on things, so the sun was out") + "; the clouds are made up")]
     elif sky is not None:
         name = dict(heap="heaped", sheet="layered", flock="small high", veil="thin high")[sky.kind]
         doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "clouds"] + [dict(part="clouds", how="inferred", source="your photo",
@@ -247,6 +271,28 @@ def _solve(w, path: Path, a):
         if lm:
             print("  landmarks here: " + ", ".join(p["name"] for p in sorted(lm, key=lambda p: math.hypot(p["x"], p["z"]))[:24]))
     return fit
+
+
+def _fronts(w, ident: str, fit, image, up: dict | None, above, people, then, old: bool) -> bool:
+    """What this photo shows of the buildings. True if that changes them."""
+    from . import build, fronts, geo
+    every = w.data.setdefault("fronts", {})
+    had = every.pop(ident, None)
+    if any("gone" in t or "height" in t for t in (had or {}).values()):
+        build.restand(w)  # what it took away before has to stand again to be looked at
+    if not w.data.get("footprints"):
+        return False
+    u = up or (dict(above=above, free=np.ones(above.shape, np.float32), near=None, share=0.0, camera=fit.camera.scaled(above.shape[1])) if above is not None else None)
+    t = fronts.read(w, fit.camera, image, u, people, geo.sun(w.frame.lat, w.frame.lon, then)[:2], old)
+    if not t and not had:
+        return False
+    if t:
+        every[ident] = t
+        say = [(sum("wall" in q for q in t.values()), "painted as the photo has them"), (sum("bay" in q for q in t.values()), "with their windows counted"),
+               (sum("height" in q for q in t.values()), "made lower"), (sum("gone" in q for q in t.values()), "taken away")]
+        print("  buildings: " + ", ".join(f"{n} {what}" for n, what in say if n))
+    build.restand(w)
+    return True
 
 
 def _clear(w, ident: str, up: dict | None) -> bool:
@@ -278,7 +324,7 @@ def make(a):
     t = a.when or (datetime.fromisoformat(s.utc) if s and s.utc else None)
     w = build.gather(*at, _local(*at, t), look, use_lidar=not a.no_lidar)
     build.build(w)
-    name = a.title or w.place.get("locality") or w.place.get("county") or w.place.get("region") or "World"
+    name = a.title or w.place.get("village") or w.place.get("locality") or w.place.get("county") or w.place.get("region") or "World"
     a.out = a.out or Path("worlds") / _slug(a.name or (Path(a.photo).stem if a.photo else name))
     out = Path(a.out)
     doc = bundle.write(w, out, a.title or name, precise=not a.coarse)
@@ -323,7 +369,7 @@ def album(a):
             if not (out / "build.pkl").is_file():
                 w = build.gather(la, lo, _local(la, lo, datetime.fromisoformat(g[0].utc) if g[0].utc else None), g[0].bearing if len(g) == 1 else None)
                 build.build(w)
-                bundle.write(w, out, w.place.get("locality") or w.place.get("county") or w.place.get("region") or "World")
+                bundle.write(w, out, w.place.get("village") or w.place.get("locality") or w.place.get("county") or w.place.get("region") or "World")
                 save(w, out)
             w = load(out)
             have = {p["id"] for p in json.loads((out / "world.json").read_text())["photos"]}
@@ -378,6 +424,8 @@ def main(argv=None):
         g.add_argument("--bearing", type=float, help="compass bearing it faced, degrees")
         g.add_argument("--f35", type=float, help="35 mm equivalent focal length")
         g.add_argument("--vfov", type=float, help="vertical field of view, degrees")
+        g.add_argument("--tilt", type=float, help="how far up it looked, degrees. With this the camera is taken as given, and nothing is worked out")
+        g.add_argument("--roll", type=float, default=0.0, help="how far it was turned clockwise, degrees; goes with --tilt")
         g.add_argument("--uncropped", type=lambda s: tuple(int(v) for v in s.split("x")), help="the frame's size before it was cropped, e.g. 5712x4284")
         g.add_argument("--eye", type=float, default=1.6, help="lens height above the ground, metres")
         g.add_argument("--accuracy", type=float, help="how far out the given spot may be, metres")

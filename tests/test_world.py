@@ -83,7 +83,8 @@ def test_the_folder_holds_what_the_document_names(bundle, doc):
 
 def test_heights_survive_packing(world, bundle, doc):
     b = Bundle(doc, {f.name: f.read_bytes() for f in bundle.glob("height*.gzb")})
-    for r, a in zip(doc["rings"], world.ground):
+    for i, (r, a) in enumerate(zip(doc["rings"], world.ground)):
+        a = world.data.get("under", {}).get(i, a)  # behind a cliff's own mesh the ground is sunk out of its way
         step = (r["height"]["max"] - r["height"]["min"]) / 65535
         assert np.abs(b.heights(r["height"]) - a).max() <= step * 0.51 + 1e-3
 
@@ -129,7 +130,7 @@ def test_everything_the_builder_imports_is_asked_for():
 def test_everybody_is_credited():
     from photocopy.sources import canopy, dem, imagery, lidar, overture, weather
     page = (ROOT / "CREDITS.md").read_text()
-    for name, _ in [*dem.CREDIT.values(), *imagery.CREDIT.values(), lidar.CREDIT, canopy.CREDIT, overture.CREDIT, weather.CREDIT]:
+    for name, _ in [*dem.CREDIT.values(), *imagery.CREDIT.values(), lidar.CREDIT, canopy.CREDIT, overture.CREDIT, weather.CREDIT, weather.ERA5_CREDIT]:
         assert name.split(" (")[0] in page, name
     baked = set(re.findall(r'scan\("(\w+)"', (ROOT / "viewer/tools/detail.py").read_text()))
     assert baked and all(f"polyhaven.com/a/{n}" in page for n in baked)

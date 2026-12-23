@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from photocopy import build, camera, sight, surface  # noqa: E402
 from photocopy.raster import Grid  # noqa: E402
-from photocopy.sources import aurora, canopy, dem, imagery, overture, weather  # noqa: E402
+from photocopy.sources import aurora, canopy, dem, gbif, imagery, overture, weather  # noqa: E402
 
 LAT, LON = 46.61234, 8.41321  # empty hillside; nothing here depends on what is really there
 WHEN = datetime(2025, 7, 15, 13, 20, 41, tzinfo=timezone.utc)
@@ -129,8 +129,8 @@ def patched():
     with mock.patch.object(dem, "ground", _ground), mock.patch.object(canopy, "height", _leaves), \
          mock.patch.object(imagery, "worldcover", _cover), mock.patch.object(imagery, "reflectance", _seen), \
          mock.patch.object(overture, "index", lambda *a, **k: dict(release="test")), mock.patch.object(overture, "query", _query), \
-         mock.patch.object(aurora, "kp", lambda *a: 2.0), \
-         mock.patch.object(weather, "at", lambda *a: dict(WEATHER)), mock.patch.object(build, "locate_names", lambda fr: dict(locality="Testdorf", region="Valley", country="Nowhere", cc="CH", neighborhood="Upper End")):
+         mock.patch.object(aurora, "kp", lambda *a: 2.0), mock.patch.object(gbif, "seen", lambda *a: []), \
+         mock.patch.object(weather, "at", lambda *a: (dict(WEATHER), weather.CREDIT)), mock.patch.object(build, "locate_names", lambda fr: dict(locality="Testdorf", region="Valley", country="Nowhere", cc="CH", neighborhood="Upper End")):
         yield
 
 

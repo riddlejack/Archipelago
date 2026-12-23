@@ -10,6 +10,7 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
+from . import weave
 from .camera import Camera
 
 WIDE = 1024  # pixels across the picture of the clouds
@@ -22,9 +23,9 @@ class Sky:
     kind: str  # heap: fair-weather cumulus | sheet: a layer | flock: small high dapples | veil: thin ice only | night: not told
     cover: float  # share of the sky under cloud one cannot see through, 0..1
     high: float  # share under thin high cloud
-    cloud: np.ndarray  # how much of what lies behind is hidden, 0..1
-    light: np.ndarray  # how bright the cloud is among its own kind, 0..1
-    known: np.ndarray  # 1 where the photo shows sky, less the further what is there was carried in from beside
+    cloud: np.ndarray | None  # how much of what lies behind is hidden, 0..1; None when only the light on the ground told of it
+    light: np.ndarray | None  # how bright the cloud is among its own kind, 0..1
+    known: np.ndarray | None  # 1 where the photo shows sky, less the further what is there was carried in from beside
     paint: np.ndarray | None = None  # the photo with nothing but sky in it
     glow: float | None = None  # by night only: how strong its aurora is, 0..1
     air: float | None = None  # share of green light a metre of the air took, by how far mountains had faded
@@ -73,7 +74,7 @@ def _clear(blue: np.ndarray, sky: np.ndarray, el: np.ndarray, side: np.ndarray) 
 
 def _carry(a: np.ndarray, w: np.ndarray) -> np.ndarray:
     """a where w holds it, and carried on softly from there to everywhere else."""
-    w = w[..., None]
+    w = w.astype(np.float32)[..., None]
     pull = [(a.astype(np.float32).reshape(*w.shape[:2], -1) * w, w)]
     while min(pull[-1][1].shape[:2]) > 2:
         a, b = (cv2.pyrDown(v) for v in pull[-1])
@@ -86,17 +87,77 @@ def _carry(a: np.ndarray, w: np.ndarray) -> np.ndarray:
     return out
 
 
-def _fill(a: np.ndarray, sky: np.ndarray) -> np.ndarray:
-    return np.clip(_carry(a, np.clip((cv2.distanceTransform(sky.astype(np.uint8), cv2.DIST_L2, 5) - 1) / 3, 0, 1))[..., 0], 0, 1)
+def _fill(a: np.ndarray, sky: np.ndarray, mend=None) -> np.ndarray:
+    out = np.clip(_carry(a, np.clip((cv2.distanceTransform(sky.astype(np.uint8), cv2.DIST_L2, 5) - 1) / 3, 0, 1))[..., 0], 0, 1)
+    return out if mend is None else np.clip(weave.take(out, mend[0], mend[1], mend[2], _carry), 0, 1)
 
 
-def _paint(rgb: np.ndarray, sky: np.ndarray) -> np.ndarray:
-    """The photo with its sky carried on softly behind whatever stands before it."""
+def _mend(im: np.ndarray, sky: np.ndarray, behind: np.ndarray, close: float = 0.6):
+    """Where to take the sky from that something hides, `behind` being all that would be sky with nothing standing before it."""
+    clear = cv2.erode(sky.astype(np.uint8), np.ones((5, 5), np.uint8), borderValue=1)  # clear of the bright line a phone draws round things
+    n, tag, stat, _ = cv2.connectedComponentsWithStats(clear, connectivity=4)
+    small = stat[:, cv2.CC_STAT_AREA] < 0.004 * sky.size  # a scrap between two branches is not to colour all that lies behind them
+    small[0] = False
+    clear = (clear > 0) & ~small[tag]
+    away = cv2.distanceTransform((~clear).astype(np.uint8), cv2.DIST_L2, 5)
+    hole = behind & ~clear & (away < weave.REACH * sky.shape[1])
+    n, tag = cv2.connectedComponents(hole.astype(np.uint8), connectivity=4)
+    thick = np.zeros(n)
+    np.maximum.at(thick, tag.ravel(), cv2.distanceTransform(hole.astype(np.uint8), cv2.DIST_L2, 5).ravel())
+    hole &= thick[tag] > 0.009 * sky.shape[1]  # specks are filled softly; a patch would show more than it hides
+    at = weave.weave(im, clear, hole, close)
+    return None if at is None else (at, clear, hole)
+
+
+def _paint(rgb: np.ndarray, sky: np.ndarray, mend=None) -> np.ndarray:
+    """The photo with its sky carried on behind whatever stands before it: woven out of pieces of itself where that can be
+    seen, and softly below."""
     s = min(1, PAINT / rgb.shape[1])
     im = cv2.resize(rgb, None, fx=s, fy=s, interpolation=cv2.INTER_AREA) if s < 1 else rgb
     d = cv2.resize(cv2.distanceTransform(sky.astype(np.uint8), cv2.DIST_L2, 5), im.shape[1::-1])
     out = _carry(im, np.clip((d - 3) / 4, 0, 1))  # clear of the edge, where a phone draws a bright line
+    if mend is not None:
+        at, clear, hole = mend
+        H, W = out.shape[:2]
+        k = W / hole.shape[1]
+        there = np.stack(np.mgrid[:H, :W], -1).astype(np.float32)
+        go = (at - np.stack(np.mgrid[:hole.shape[0], :hole.shape[1]], -1)).astype(np.float32) * k
+        gap, clear = (cv2.resize(m.astype(np.uint8), (W, H), interpolation=cv2.INTER_NEAREST) > 0 for m in (hole, clear))
+        there += cv2.resize(go, (W, H), interpolation=cv2.INTER_NEAREST) * gap[..., None]
+        out = weave.take(out, np.clip(there, 0, (H - 1, W - 1)).astype(np.float32), clear, gap, _carry)
     return np.clip(out, 0, 255).round().astype(np.uint8)
+
+
+def _lamps(P: np.ndarray, lum: np.ndarray, sky: np.ndarray) -> np.ndarray:
+    """The glow round lamps that stand against a dark sky or shine up from behind the skyline. It belongs to the lamp and
+    not to the sky. The moon stands clear of everything, so it is left alone."""
+    H, W = sky.shape
+    out = np.zeros_like(sky)
+    if not sky.any():
+        return out
+    core = (P[..., 0] > 0.4) & (P[..., 1] > 0.3) & (lum > 2.4 * np.median(lum[sky]))  # white, yellow or red, never the green of an aurora
+    n, tag, stat, _ = cv2.connectedComponentsWithStats(cv2.dilate(core.astype(np.uint8), np.ones((3, 3), np.uint8)), connectivity=8)
+    solid = cv2.distanceTransform((sky | core).astype(np.uint8), cv2.DIST_L2, 5) < 0.012 * W
+    edge = cv2.dilate(sky.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
+    lit = [i for i in range(1, n) if 6 < stat[i, cv2.CC_STAT_AREA] < 0.02 * H * W and (edge & (tag == i)).any() and (solid & (tag == i)).any()]
+    if not lit:
+        return out
+    step = 0.004 * W
+    each = [cv2.distanceTransform((tag != i).astype(np.uint8), cv2.DIST_L2, 5) for i in lit]
+    clear = cv2.erode(sky.astype(np.uint8), np.ones((9, 9), np.uint8), borderValue=1) > 0
+    usual = _carry(lum, clear & (np.min(each, 0) > 0.07 * W))[..., 0]  # the sky as it is further off
+    for r in each:
+        reach = 0.0
+        for a in np.arange(0, 0.1 * W, step):  # out to where it is only itself again
+            on = clear & (r >= a) & (r < a + step)
+            if on.sum() < 12:
+                continue
+            if np.percentile(lum[on] / np.maximum(usual[on], 1e-4), 75) < 1.12:
+                break
+            reach = a + step
+        out |= r < reach * 1.2 + step
+    return out
+
 
 def _sort(glow: np.ndarray, sky: np.ndarray, el: np.ndarray, side: np.ndarray) -> str:
     """Tell small high dapples from large low heaps by the size of their detail, laid out flat as on the cloud's own floor."""
@@ -137,6 +198,55 @@ def of(w, fit, rgb: np.ndarray, sun: float, above: np.ndarray | None = None) -> 
     if sky is not None and f is not None and sun > 5:
         sky.air = _air(rgb, seen.sky_y, c, f)
     return sky
+
+
+def grey(rgb: np.ndarray, above: np.ndarray | None = None) -> float | None:
+    """How grey a day it was, 0 for plain sun to 1 for overcast, by the light on things alone. None where nothing tells.
+
+    What stands in the sun is lit twice as strongly as the shade beside it, or more, and it is warmer, because shade is lit by
+    the blue of the sky. Under cloud there are only dark things beside bright ones, and dark things are as often the warmer."""
+    H0, W0 = rgb.shape[:2]
+    H = round(H0 * WIDE / W0)
+    P = ((cv2.resize(rgb, (WIDE, H), interpolation=cv2.INTER_AREA if W0 > WIDE else cv2.INTER_LINEAR).astype(np.float32) + 0.5) / 255.5) ** 2.2
+    up = np.zeros((H, WIDE), np.uint8) if above is None else cv2.resize(above.astype(np.uint8), (WIDE, H), interpolation=cv2.INTER_NEAREST)
+    G = cv2.GaussianBlur(P, (0, 0), 1.6) + 0.004
+    L = np.log(G @ np.array([.3, .6, .1], np.float32))
+    gx, gy = cv2.Sobel(L, cv2.CV_32F, 1, 0) / 8, cv2.Sobel(L, cv2.CV_32F, 0, 1) / 8
+    m = np.hypot(gx, gy)
+    y, x = np.nonzero((m > 0.12) & (cv2.dilate(up, np.ones((15, 15), np.uint8)) == 0))
+    sides = []
+    for s in (7, -7):  # a little way to either side of every edge
+        sides.append(G[np.clip(np.rint(y + s * gy[y, x] / m[y, x]).astype(int), 0, H - 1), np.clip(np.rint(x + s * gx[y, x] / m[y, x]).astype(int), 0, WIDE - 1)])
+    bright, dark = sides
+    r = np.log(bright / dark)
+    ok = (r[:, 1] > 0.7) & (r[:, 1] < 2.6) & (bright.max(1) < 0.97) & (dark.min(1) > 0.008)
+    if ok.sum() < 0.003 * H * WIDE:
+        return None
+    r = r[ok]
+    warm = r[:, 0] - r[:, 2]
+    like = ((warm > 0.12 * r[:, 1]) & (warm < 1.2) & (r.min(1) > 0.3)).mean()
+    g = float(np.clip((0.36 - like) / 0.14, 0, 1) * np.clip((0.12 - np.median(warm)) / 0.12, 0, 1))
+    # a scrap of sky between two roofs says more than all of them
+    bit = cv2.erode(up, np.ones((5, 5), np.uint8), borderValue=1) > 0
+    if bit.mean() > 0.002:
+        blue = ((P[..., 2] - P[..., 0])[bit] > 0.08).mean()
+        g = min(g, 0.2) if blue > 0.5 else min(1.0, g + 0.25) if blue < 0.1 and np.median(P[bit].min(1)) > 0.3 else g
+    return g
+
+
+def guess(rgb: np.ndarray, sun: float, weather: dict | None, above: np.ndarray | None = None) -> Sky | None:
+    """The sky over a photo that shows too little of it to read: by the light on the ground, and where that leaves it open, by
+    the weather record, which knows the day but may miss the hour or the valley. None where the record can stand as it is."""
+    if sun < 5:
+        return None
+    g, w = grey(rgb, above), None if weather is None else weather.get("cloud_cover")
+    if g is None:
+        return None
+    if g > 0.75 and (w is None or w > 40):  # shade under a clear sky looks just as grey, so a clear day's record is believed
+        return Sky("sheet", 1.0, 0.0, None, None, None)
+    if g < 0.15 and w is not None and w > 45:  # the sun was out, whatever the record says
+        return Sky("heap", 0.35, 0.2, None, None, None)
+    return None
 
 
 def _air(rgb: np.ndarray, line: np.ndarray, cam: Camera, f) -> float | None:
@@ -231,14 +341,14 @@ def _embers(P: np.ndarray, lum: np.ndarray, sky: np.ndarray, el: np.ndarray, sid
     return (np.clip((fall - 0.3 * full) / (0.6 * full), 0, 1) * low).astype(np.float32)
 
 
-def _night(rgb: np.ndarray, P: np.ndarray, sky: np.ndarray) -> Sky:
+def _night(rgb: np.ndarray, P: np.ndarray, sky: np.ndarray, mend=None) -> Sky:
     """By night cloud can't be told from the dark; aurora can, by a green that nothing else up there has."""
     soft = cv2.GaussianBlur(P, (0, 0), 3)[sky]
     green = soft[:, 1] - np.maximum(soft[:, 0], soft[:, 2])
     much = (green > np.maximum(0.004, 0.25 * soft[:, 1])).mean()
     glow = float(np.clip(np.percentile(green, 98) / 0.25, 0.15, 1)) if much > 0.04 else 0.0
     none = np.zeros(sky.shape, np.float32)
-    return Sky("night", 0.0, 0.0, none, none, _trust(sky), _paint(rgb, sky), glow)
+    return Sky("night", 0.0, 0.0, none, none, _trust(sky), _paint(rgb, sky, mend), glow)
 
 
 def read(rgb: np.ndarray, line: np.ndarray, cam: Camera, far: tuple[np.ndarray, np.ndarray] | None = None, hole: np.ndarray | None = None, sun: float = 40, above: np.ndarray | None = None) -> Sky | None:
@@ -284,8 +394,12 @@ def read(rgb: np.ndarray, line: np.ndarray, cam: Camera, far: tuple[np.ndarray, 
             sky &= may
         if sky.mean() < 0.05:
             return None
+    ground = 0.2 if far is None else np.maximum(land, 0.2)
+    behind = el > ground - 1.5  # and a little of what lies below, for a ridge that is not quite where the survey has it
+    if dusk:
+        sky &= ~_lamps(P, lum, sky)
     if sun < NIGHT:
-        return _night(rgb, P, sky)
+        return _night(rgb, P, sky, _mend(im, sky, behind, 0.35))
     # a mast, a leaf, a mirror: darker than any day's sky, or of a colour it never has
     mid = np.percentile(lum[sky], 40)
     odd = (lum < 0.3 * mid) | (P[..., 1] > 1.06 * np.maximum(P[..., 2], P[..., 0])) | (P[..., 0] > 1.35 * P[..., 2])
@@ -324,8 +438,9 @@ def read(rgb: np.ndarray, line: np.ndarray, cam: Camera, far: tuple[np.ndarray, 
     if dusk:
         light = light * 0.3  # cloud after sunset is lit from nowhere
     # what stands before the sky is filled from round it
-    light = _fill(np.where(cloud > 0.15, light, _smooth(light, np.maximum(held, 1e-4), 5)), sky)
-    cloud = _fill(cloud, sky)
+    mend = _mend(np.dstack([im, cloud * 200]), sky, behind)  # dark cloud and dark low sky look alike: say which is which
+    light = _fill(np.where(cloud > 0.15, light, _smooth(light, np.maximum(held, 1e-4), 5)), sky, mend)
+    cloud = _fill(cloud, sky, mend)
     known = _trust(sky)
 
     sure = sky & (el > 3)
@@ -341,4 +456,4 @@ def read(rgb: np.ndarray, line: np.ndarray, cam: Camera, far: tuple[np.ndarray, 
         kind = "heap"
     else:
         kind = _sort(cloud * lum, sky, el, side)
-    return Sky(kind, cover, high, cloud, light, known, _paint(rgb, sky))
+    return Sky(kind, cover, high, cloud, light, known, _paint(rgb, sky, mend))

@@ -1,0 +1,481 @@
+"""Which animals live here: birds in the air, on the water and on the ground, and beasts that graze.
+
+Nobody saw these ones. The kinds are the ones people have written down round here at this time of year (sources/gbif.py) or,
+where few have, the usual ones for this part of the Earth, this height, this month and this hour. The receipt says which. The viewer grows them from a few numbers each (viewer/src/life-shape.ts holds the bodies) and
+finds each a place to be: grass for a herd, still water for a duck, a thermal for an eagle.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import math
+
+import numpy as np
+
+from . import geo, plants
+from .buildings import linear
+from .surface import ASPHALT, FIELD, FOREST, GRASS, PAVING, ROCK, SAND, SCRUB, SNOW
+
+GREEN_YEAR = (1, 12)
+WARM, COLD = "mediterranean tropic desert", "boreal arctic alpine"
+MILD = "temperate heath mediterranean steppe"
+KINDS = {"steppe", "mediterranean", "heath", "temperate", "alpine", "boreal", "tropic", "desert", "arctic"}
+
+
+def region(lat: float, lon: float) -> str:
+    """Which of the world's animal kingdoms this is, two letters. Coarse on purpose."""
+    if lat < -56:
+        return "AN"
+    if lon < -30:
+        if lat > 58 and lon > -73:
+            return "NA"
+        if lat > 24 and lon < -50:
+            return "NA"
+        return "LA" if -118 < lon < -34 or lat < -20 and lon < -65 else "OC"
+    if -48 < lat < -33 and lon > 165:
+        return "NZ"
+    if -45 < lat < -10 and 112 < lon < 155:
+        return "AU"
+    if lat > 36 and lon < 45 or lat > 45 and lon < 60:
+        return "EU"
+    if lat >= 17 and lon < 62:
+        return "ME"
+    if lon < 60:
+        return "AF"
+    if 5 < lat < 31 and lon < 92:
+        return "IN"
+    if lat > 24:
+        return "EA"
+    return "SE" if -11 < lat and 72 < lon < 151 else "OC"
+
+
+def _dress(d: dict) -> dict:
+    return {k: [round(v, 4) for v in linear(c)] for k, c in d.items()}
+
+
+def bird(name, form, size, slot, where, kinds="*", needs="", months=GREEN_YEAR, group=(1, 1), rank=1.0, air=None, rest=None, on=None, lat=(0, 90), wild=False, **dress):
+    """size: bill to tail, metres. air: how it flies (soar, loop, dart, line). rest: the share of them that sit instead, and `on` what."""
+    return dict(name=name, plan="bird", form=form, size=size, slot=slot, where=set(where.split()), kinds=KINDS if kinds == "*" else set(kinds.split()), needs=needs, months=months,
+                group=group, rank=rank, air=air, rest=rest if rest is not None else (0 if air else 1), on=on, lat=lat, wild=wild, dress=dress)
+
+
+def beast(name, form, size, where, kinds="*", needs="open", months=GREEN_YEAR, group=(4, 7), rank=1.0, slot="herd", on="grass", lat=(0, 90), lon=None, horns=None, male=None,
+          marks=None, wild=True, **dress):
+    """size: height at the shoulder, metres. horns: what all of them wear; male: how one in several differs. marks: a pattern over the coat."""
+    return dict(name=name, plan="beast", form=form, size=size, slot=slot, where=set(where.split()), kinds=KINDS if kinds == "*" else set(kinds.split()), needs=needs, months=months,
+                group=group, rank=rank, on=on, lat=lat, lon=lon, horns=horns, male=male, marks=marks, wild=wild, dress=dress)
+
+
+GULL = dict(back="#a9b0b6", belly="#f0f0ec", head="#f3f3ef", wing="#a9b0b6", tip="#2a2a2c", under="#e4e6e6", tail="#f2f2ee", bill="#d9a728", leg="#c99a86")
+CROW = dict(back="#1b1b1f", belly="#1a1a1d", head="#19191d", wing="#1c1c21", tip="#141417", under="#232327", tail="#17171a", bill="#1e1e20", leg="#1e1e20")
+SWAN = dict(back="#eceae2", belly="#efede6", head="#ece6d6", wing="#efeee8", tip="#eceae2", under="#e6e5de", tail="#edebe4")
+FAWN = dict(coat="#a27a4e", belly="#ddd2bd", rump="#e6dcc8", neck="#9a7146", face="#8d6840", leg="#8f6d48", muzzle="#33291f", mane="#8a653d", tail="#6d4d2e", horn="#6d5f4b")
+
+SPECIES = [
+    # ---- what hangs in the sky
+    bird("bald eagle", "eagle", .88, "soar", "NA", needs="river|lake|sea", lat=(33, 72), group=(1, 2), rank=1.6, air="soar",
+         back="#33261b", belly="#2e2219", head="#efece2", wing="#3a2c20", tip="#1f1813", under="#392b20", tail="#eeebe2", bill="#dba62c", leg="#d6a42e"),
+    bird("golden eagle", "eagle", .84, "soar", "NA EU EA", "alpine steppe heath boreal", group=(1, 2), rank=1.1, air="soar",
+         back="#46331f", belly="#3b2a1b", head="#7c5a34", wing="#5a432b", tip="#241b13", under="#46362a", tail="#3a2c20", bill="#3a3733", leg="#c9a03a"),
+    bird("osprey", "osprey", .58, "soar", "NA EU EA AU", needs="river|lake|sea", months=(4, 9), group=(1, 2), rank=1.0, air="soar",
+         back="#453529", belly="#eeebe2", head="#e9e4d8", mask="#3a2c21", wing="#4b3a2c", tip="#241c16", under="#cfc8ba", tail="#8a7a66", bill="#26241f", leg="#b9b6a8"),
+    bird("red-tailed hawk", "hawk", .53, "soar", "NA", "temperate mediterranean steppe desert boreal", group=(1, 2), rank=.9, air="soar",
+         back="#5a4430", belly="#d9ccb4", head="#5d452f", wing="#66503a", tip="#2e241b", under="#d3c8b4", tail="#a4582f", bill="#3a3833", leg="#cda43b"),
+    bird("buzzard", "hawk", .52, "soar", "EU EA", "temperate heath boreal steppe mediterranean", group=(1, 3), rank=1.0, air="soar",
+         back="#523d2a", belly="#a48c6c", head="#58422d", wing="#5b4631", tip="#2a2019", under="#b3a28a", tail="#8b755a", bill="#3a3833", leg="#cda43b"),
+    bird("red kite", "kite", .63, "soar", "EU", "temperate heath mediterranean", needs="farm|open", group=(1, 3), rank=.8, air="soar",
+         back="#7c4526", belly="#96542c", head="#c3bcae", wing="#7f5534", tip="#221b16", under="#8f6b4c", tail="#b5622f", bill="#c7a23c", leg="#cda43b"),
+    bird("black kite", "kite", .56, "soar", "AF IN SE ME AU EA", "tropic desert mediterranean temperate steppe", needs="town|farm|river|lake|open", group=(2, 6), rank=1.1, air="soar",
+         back="#4a3726", belly="#54402d", head="#6a5642", wing="#54412f", tip="#1f1914", under="#6b5541", tail="#59452f", bill="#33312c", leg="#c9a541"),
+    bird("griffon vulture", "vulture", 1.02, "soar", "EU ME IN", "mediterranean alpine desert steppe", needs="crag|open", group=(3, 7), rank=1.0, lat=(0, 47), air="soar",
+         back="#8d6d49", belly="#8a6946", head="#dcd3c2", wing="#96764f", tip="#28211b", under="#83684a", tail="#2a221c", bill="#8f8878", leg="#8a8478"),
+    bird("white-backed vulture", "vulture", .92, "soar", "AF", "tropic desert steppe mediterranean", needs="open", group=(4, 8), rank=1.5, air="soar",
+         back="#7d6549", belly="#8b7355", head="#4b433b", wing="#85694a", tip="#241d18", under="#c0b193", tail="#28211b", bill="#2d2a26", leg="#3a3631"),
+    bird("turkey vulture", "vulture", .72, "soar", "NA LA", "temperate mediterranean desert steppe tropic", months=GREEN_YEAR, group=(2, 5), rank=.9, lat=(0, 48), air="soar",
+         back="#2b2320", belly="#28211d", head="#a34338", wing="#30271f", tip="#4d453e", under="#6a625b", tail="#3a332d", bill="#d9d2c4", leg="#a08c80"),
+    bird("Andean condor", "vulture", 1.2, "soar", "LA", "alpine steppe desert", lat=(0, 56), needs="crag|open", group=(1, 3), rank=1.6, air="soar",
+         back="#1b1a1c", belly="#1a191b", head="#8c5a50", wing="#c9c7c2", tip="#161517", under="#222022", tail="#1b1a1c", bill="#cfc6b4", leg="#4a4643"),
+    bird("wedge-tailed eagle", "eagle", .95, "soar", "AU", "desert steppe temperate mediterranean tropic", group=(1, 2), rank=1.1, air="soar",
+         back="#2a211b", belly="#271f1a", head="#4d3422", wing="#3d2e22", tip="#1b1613", under="#33281f", tail="#241c17", bill="#b9b0a0", leg="#c8bfae"),
+    bird("white-bellied sea eagle", "eagle", .8, "soar", "AU SE IN", needs="sea", group=(1, 2), rank=1.4, air="soar",
+         back="#6f7376", belly="#f1f0ec", head="#f2f1ed", wing="#74787b", tip="#2d2e30", under="#e9e8e3", tail="#ecebe6", bill="#74777a", leg="#d8d2bc"),
+    bird("white-tailed eagle", "eagle", .85, "soar", "EU EA", "boreal arctic temperate", needs="sea|lake|river", lat=(50, 75), group=(1, 2), rank=1.4, air="soar",
+         back="#6b5740", belly="#5c4936", head="#a8967c", wing="#6d5a45", tip="#2a221b", under="#4d3f32", tail="#ecebe6", bill="#d8b442", leg="#d8b442"),
+    bird("white stork", "stork", 1.05, "soar", "EU ME AF", "temperate mediterranean steppe tropic", needs="farm", months=(4, 8), group=(2, 5), rank=.9, lat=(0, 56), air="soar",
+         back="#efeee8", belly="#efeee9", head="#f0efe9", wing="#eeede7", tip="#1b1b1e", under="#ecebe5", tail="#ecebe5", bill="#c43f26", leg="#c5452b"),
+    bird("rough-legged buzzard", "hawk", .55, "soar", "EU EA NA", "arctic", months=(5, 9), group=(1, 2), rank=1.0, air="soar",
+         back="#54422f", belly="#cfc4b0", head="#c9bca4", wing="#5a4734", tip="#241c16", under="#d9d2c4", tail="#e3ddd0", bill="#33312c", leg="#c9a541"),
+    bird("frigatebird", "frigate", .95, "soar", "LA OC SE IN AF AU", "tropic", needs="sea", lat=(0, 27), group=(3, 7), rank=1.5, air="soar",
+         back="#1b1a1f", belly="#2a282a", head="#1c1b1f", wing="#1f1d22", tip="#17161a", under="#201f22", tail="#19181c", bill="#8f8b88", leg="#7a4a44"),
+    bird("swamp harrier", "kite", .55, "soar", "NZ", needs="open|farm", group=(1, 2), air="soar",
+         back="#4a3626", belly="#9a7450", head="#573f2b", wing="#594431", tip="#2a2019", under="#a98d6c", tail="#8f7d68", bill="#33312c", leg="#cda43b"),
+    bird("skua", "gull", .55, "flock", "AN", needs="sea", months=(3, 9), group=(2, 4), air="loop", rest=.3, on="shore",
+         back="#5b4a3b", belly="#75614d", head="#6b5744", wing="#574638", tip="#2c241d", under="#5e4d3e", tail="#4a3b2f", bill="#26231f", leg="#26231f"),
+
+    # ---- what goes about in company
+    bird("herring gull", "gull", .60, "flock", "EU NA EA", needs="sea", group=(8, 14), rank=1.8, air="loop", rest=.35, on="shore", **GULL),
+    bird("silver gull", "gull", .42, "flock", "AU", needs="sea|lake", group=(8, 14), rank=1.8, air="loop", rest=.4, on="shore",
+         **{**GULL, "bill": "#b8341f", "leg": "#b8361f", "tip": "#232325"}),
+    bird("kelp gull", "gull", .58, "flock", "NZ LA AF", needs="sea", lat=(16, 60), group=(7, 12), rank=1.7, air="loop", rest=.35, on="shore",
+         **{**GULL, "back": "#26272a", "wing": "#28292c", "tip": "#1b1b1d", "under": "#cfd0ce", "leg": "#b9a94a"}),
+    bird("yellow-legged gull", "gull", .58, "flock", "EU ME", "mediterranean desert", needs="sea|town", group=(6, 12), rank=1.5, lat=(28, 46), air="loop", rest=.3, on="shore", **{**GULL, "back": "#969ea6", "wing": "#969ea6", "leg": "#c9a12d"}),
+    bird("black-headed gull", "gull", .38, "flock", "EU EA", needs="lake|river", group=(6, 11), rank=1.0, months=(3, 8), air="loop", rest=.35, on="shore",
+         **{**GULL, "head": "#3a2820", "bill": "#7c2a1e", "leg": "#9c2f20", "tip": "#46474a"}),
+    bird("black-headed gull", "gull", .38, "flock", "EU EA", needs="lake|river", group=(6, 11), rank=1.0, months=(9, 2), air="loop", rest=.35, on="shore",
+         **{**GULL, "bill": "#a3402e", "leg": "#9c2f20", "tip": "#46474a"}),
+    bird("ring-billed gull", "gull", .46, "flock", "NA", needs="lake", group=(6, 11), rank=.9, air="loop", rest=.35, on="shore", **GULL),
+    bird("common tern", "tern", .34, "flock", "EU NA EA", needs="sea|lake|river", months=(5, 8), group=(4, 7), rank=1.0, air="loop",
+         back="#b4babf", belly="#e9eaea", head="#f0f0ee", cap="#18181a", wing="#b9bfc4", tip="#6b7074", under="#eceded", tail="#f0f0ee", bill="#c43c1e", leg="#c43c1e"),
+    bird("crested tern", "tern", .46, "flock", "AU SE AF OC IN", needs="sea", group=(4, 8), rank=1.2, air="loop",
+         back="#9aa1a6", belly="#f0f0ed", head="#f0f0ec", cap="#1a1a1c", wing="#9da4a9", tip="#5e6468", under="#eceded", tail="#a5abb0", bill="#d9b63a", leg="#222224"),
+    bird("arctic tern", "tern", .34, "flock", "EU NA EA", "arctic", needs="sea|lake|river", months=(6, 8), group=(4, 8), rank=1.6, air="loop",
+         back="#aeb4ba", belly="#c3c8cc", head="#f0f0ee", cap="#18181a", wing="#b4babf", tip="#7e8488", under="#eceded", tail="#f0f0ee", bill="#b52d1c", leg="#b52d1c"),
+    bird("white tern", "tern", .30, "flock", "OC", "tropic", needs="sea", group=(4, 8), rank=1.3, air="loop",
+         back="#f2f2ef", belly="#f2f2ef", head="#f2f2ef", wing="#f2f2ef", tip="#e6e6e3", under="#f2f2ef", tail="#f2f2ef", bill="#23262c", leg="#33404c"),
+    bird("gannet", "gannet", .92, "flock", "EU NA", needs="sea", lat=(42, 66), months=(3, 9), group=(4, 7), rank=.9, air="loop",
+         back="#f0efea", belly="#f1f0eb", head="#e2c88e", wing="#efeee9", tip="#1d1d20", under="#efeee9", tail="#efeee9", bill="#a9b4bd", leg="#33332f"),
+    bird("brown pelican", "pelican", 1.2, "flock", "NA LA", WARM + " temperate", needs="sea", lat=(0, 40), group=(4, 7), rank=1.7, air="line",
+         back="#75695d", belly="#4a4038", head="#e9dfc4", wing="#7b7064", tip="#2a2522", under="#857a6e", tail="#6b6056", bill="#9a8c78", leg="#33302c"),
+    bird("swift", "swift", .17, "flock", "EU ME", months=(5, 8), group=(9, 16), rank=1.5, lat=(28, 62), air="dart", kinds="temperate mediterranean steppe heath boreal desert",
+         back="#2b2622", belly="#2b2622", head="#322c28", wing="#2b2622", tip="#1f1b18", under="#2e2925", tail="#26211e", bill="#1b1917", leg="#1b1917"),
+    bird("little swift", "swift", .13, "flock", "AF IN SE", "tropic mediterranean desert", group=(8, 14), rank=.8, air="dart",
+         back="#26221f", belly="#25211e", head="#2d2825", rump="#e9e7e1", wing="#26221f", tip="#1b1816", under="#2a2623", tail="#211d1b", bill="#1b1917", leg="#1b1917"),
+    bird("barn swallow", "swallow", .18, "flock", "EU NA EA ME", needs="farm|open|lake|river", months=(4, 9), group=(6, 10), rank=1.1, lat=(26, 66), air="dart",
+         back="#1f2c49", belly="#e6d6bd", head="#1f2c49", breast="#8a3a21", wing="#1f2a42", tip="#1b1f29", under="#cfc3b0", tail="#1c2740", bill="#1b1917", leg="#1b1917"),
+    bird("starling", "starling", .21, "flock", "EU NA AU NZ EA", needs="town|farm", group=(12, 18), rank=.9, lat=(28, 63), air="loop", rest=.3, on="grass",
+         back="#25262b", belly="#23262b", head="#22252c", wing="#2c2a2a", tip="#211f1f", under="#36322f", tail="#242225", bill="#b9a044", leg="#8c4f38"),
+    bird("raven", "crow", .63, "flock", "NA EU EA ME", COLD + " steppe desert heath", group=(2, 4), rank=1.2, air="loop", rest=.35, on="grass", **CROW),
+    bird("carrion crow", "crow", .47, "flock", "EU EA", MILD, needs="town|farm|open", group=(4, 8), rank=.9, air="loop", rest=.45, on="grass", **CROW),
+    bird("American crow", "crow", .45, "flock", "NA", "temperate mediterranean boreal", group=(4, 8), rank=.9, air="loop", rest=.45, on="grass", **CROW),
+    bird("house crow", "crow", .40, "flock", "IN SE ME", "tropic desert temperate mediterranean", needs="town|farm", group=(6, 10), rank=1.0, air="loop", rest=.4, on="paving",
+         **{**CROW, "neck": "#8d8780", "breast": "#7d7770"}),
+    bird("pied crow", "crow", .48, "flock", "AF", needs="open|town|farm", group=(3, 6), rank=.8, air="loop", rest=.4, on="grass", **{**CROW, "belly": "#efefea", "neck": "#efefea", "breast": "#efefea"}),
+    bird("alpine chough", "crow", .38, "flock", "EU EA", "alpine", needs="crag", group=(6, 12), rank=1.5, air="loop", rest=.2, on="rock", **{**CROW, "bill": "#d9b53a", "leg": "#c2482a"}),
+    bird("Canada goose", "goose", .95, "flock", "NA", "temperate boreal steppe", months=(9, 4), needs="farm|lake|river|open", group=(9, 15), rank=.9, air="line",
+         back="#6d5c49", belly="#b5a78f", head="#191919", cheek="#efece4", neck="#1a1a1a", wing="#6d5c49", tip="#332a22", under="#8d7f6d", tail="#1d1b19", bill="#1b1b1b", leg="#1f1f1f"),
+    bird("greylag goose", "goose", .82, "flock", "EU EA", months=(10, 3), needs="farm|lake|river|open", group=(9, 15), rank=.9, lat=(36, 70), air="line",
+         back="#7d7061", belly="#b8ac9b", head="#7d6f5f", neck="#85786a", wing="#8c857c", tip="#38302a", under="#a19a90", tail="#e2ded5", bill="#c77743", leg="#c58a78"),
+    bird("scarlet macaw", "parrot", .85, "flock", "LA", "tropic", needs="wood", group=(3, 6), rank=1.5, lat=(0, 18), air="loop",
+         back="#b3201b", belly="#b5221c", head="#b9241d", cheek="#eadfce", wing="#c9a51f", tip="#1f4f9c", under="#a63a22", tail="#a8261d", bill="#d9cfb9", leg="#33302e"),
+    bird("rose-ringed parakeet", "parrot", .40, "flock", "IN AF", "tropic desert mediterranean temperate", needs="wood|town|farm", group=(5, 10), rank=.9, air="loop",
+         back="#5c9a37", belly="#8ab452", head="#6aa53f", wing="#4f8d35", tip="#3a5a30", under="#8a9c52", tail="#4d94a0", bill="#a82a20", leg="#7c7468"),
+    bird("sulphur-crested cockatoo", "cockatoo", .50, "flock", "AU", "temperate mediterranean tropic", needs="wood|town|farm|open", group=(5, 9), rank=1.2, air="loop", rest=.45, on="grass",
+         back="#f1f0e9", belly="#f1f0ea", head="#f2f1ea", crest="#dcc53a", wing="#f1f0ea", tip="#ecebe2", under="#efe9b9", tail="#eeeccf", bill="#2b2a2a", leg="#4a4845"),
+    bird("galah", "cockatoo", .36, "flock", "AU", "desert steppe mediterranean", group=(6, 11), rank=1.3, air="loop", rest=.45, on="grass",
+         back="#9a9fa3", belly="#c1637a", head="#e0b3bb", wing="#a3a8ac", tip="#5d6165", under="#b9657a", tail="#7d8286", bill="#d6d2c4", leg="#5f5d59"),
+    bird("scarlet ibis", "ibis", .60, "flock", "LA", "tropic", needs="sea|river|lake", lat=(0, 14), group=(5, 9), rank=.9, air="line",
+         back="#c4301f", belly="#c6321f", head="#c4301f", wing="#c4301f", tip="#26201f", under="#c6341f", tail="#c4301f", bill="#4a2c26", leg="#b8503c"),
+
+    # ---- on the water
+    bird("trumpeter swan", "swan", 1.5, "water", "NA", "steppe boreal alpine temperate arctic", needs="lake|river", lat=(41, 70), group=(2, 4), rank=.9, bill="#1c1b1c", leg="#1c1b1c", **SWAN),
+    bird("common merganser", "merganser", .62, "water", "NA EU EA", "steppe boreal temperate alpine arctic", needs="river|lake", lat=(38, 70), group=(3, 6), rank=1.1,
+         back="#7d858a", belly="#cdd0ce", head="#7d3a22", breast="#d5d6d2", wing="#80878c", tip="#33343a", tail="#7b8287", bill="#b3301f", leg="#b8442c"),
+    bird("mallard", "duck", .56, "water", "EU NA EA NZ ME", needs="lake|river", lat=(24, 68), group=(4, 8), rank=1.1, wild=False,
+         back="#8f8a80", belly="#b8b4aa", head="#17452f", neck="#e9e7df", breast="#4d2c1d", wing="#7f776c", tip="#4a4238", tail="#dcdad2", rump="#17181a", bill="#b9a83a", leg="#c8662a",
+         female=dict(back="#7a6245", belly="#a58c68", head="#8d7352", breast="#7f6646", wing="#75603f", tip="#46392a", tail="#a89272", bill="#9a6a35", leg="#c0662f")),
+    bird("mute swan", "swan", 1.45, "water", "EU", "temperate mediterranean boreal", needs="lake|river", lat=(38, 62), group=(2, 4), rank=1.3, bill="#c65f27", mask="#1b1a1a", leg="#26251f", **SWAN),
+    bird("coot", "coot", .38, "water", "EU EA IN AU", needs="lake", group=(3, 7), rank=.6, back="#26272a", belly="#2c2d30", head="#151516", wing="#28292c", tip="#1e1f21", tail="#1e1f21", bill="#efece4", leg="#7d8a6a"),
+    bird("great northern diver", "merganser", .80, "water", "NA EU", "boreal arctic", needs="lake", months=(5, 9), group=(1, 2), rank=1.2,
+         back="#2a2c2d", belly="#eceae4", head="#15201d", neck="#c9c9c4", breast="#e4e3dd", wing="#2c2e2f", tip="#1c1d1e", tail="#1f2021", bill="#1c1d1f", leg="#1c1d1f"),
+    bird("black swan", "swan", 1.25, "water", "AU NZ", needs="lake|river", group=(2, 5), rank=1.3, back="#1f1e20", belly="#222123", head="#1b1a1c", wing="#29272a", tip="#e6e5e0", tail="#232224", bill="#b3261c", leg="#1b1a1c"),
+    bird("Pacific black duck", "duck", .55, "water", "AU NZ SE OC", needs="lake|river", group=(3, 7), rank=1.0,
+         back="#4a3d31", belly="#6d5a47", head="#c7b79a", mask="#2c241e", cap="#2c241e", breast="#5c4b3b", wing="#473a2f", tip="#2a221c", tail="#3c3128", bill="#5c6468", leg="#8d7a4a"),
+    bird("yellow-billed duck", "duck", .54, "water", "AF", needs="lake|river", group=(3, 7), rank=1.0,
+         back="#5b5148", belly="#8a7d70", head="#4a433e", breast="#75695d", wing="#574d45", tip="#2f2924", tail="#4d443c", bill="#d6b32c", leg="#5c4a40"),
+    bird("spot-billed duck", "duck", .58, "water", "IN SE EA", needs="lake|river", lat=(0, 45), group=(3, 7), rank=.9,
+         back="#5a4c3e", belly="#a39682", head="#c9bda6", cap="#3a2f26", breast="#b5a78f", wing="#574a3d", tip="#2b241d", tail="#3f352b", bill="#2a2a2a", leg="#c4562c"),
+    bird("whistling duck", "duck", .48, "water", "LA", needs="lake|river", group=(4, 9), rank=1.0,
+         back="#5c4630", belly="#241d18", head="#a4937f", breast="#8a5836", wing="#6a5138", tip="#1c1714", tail="#201a16", bill="#c94a2c", leg="#c96a58"),
+
+    # ---- at its edge
+    bird("great blue heron", "heron", 1.15, "wade", "NA", needs="river|lake|sea", lat=(18, 52), rank=1.0, on="edge",
+         back="#69737c", belly="#8c9297", head="#e9e7e1", cap="#22242a", neck="#a69a93", wing="#69737c", tip="#2f343a", tail="#626b73", bill="#c9a23a", leg="#5b5244"),
+    bird("grey heron", "heron", .95, "wade", "EU EA AF ME", needs="river|lake|sea", lat=(0, 64), rank=1.0, on="edge",
+         back="#8e979e", belly="#d6d6d2", head="#eceae5", cap="#1f2126", neck="#d2cfc9", wing="#8e979e", tip="#2c2f34", tail="#878f96", bill="#c79f42", leg="#7c6f52"),
+    bird("great egret", "heron", .95, "wade", "LA IN SE AU AF OC NZ EA ME", WARM + " temperate steppe", needs="river|lake|sea", lat=(0, 42), group=(1, 3), rank=1.1, on="edge",
+         back="#f1f1ed", belly="#f1f1ed", head="#f2f2ee", wing="#f1f1ed", tip="#efefea", tail="#f1f1ed", bill="#d6ae2e", leg="#23221f"),
+    bird("flamingo", "flamingo", 1.35, "wade", "AF ME IN", WARM, needs="lake", group=(8, 14), rank=1.3, on="edge",
+         back="#e6bdb6", belly="#ecccc5", head="#ecccc5", wing="#d98578", tip="#1f1c1d", tail="#e3b0a8", bill="#2c2526", leg="#c8757a"),
+    bird("oystercatcher", "wader", .42, "wade", "EU AU NZ EA NA", needs="sea", group=(3, 6), rank=.9, on="shore",
+         back="#1d1c1d", belly="#efeee9", head="#1a191a", breast="#1c1b1c", wing="#201f20", tip="#1a191a", tail="#1d1c1d", bill="#c84a1f", leg="#b9807a"),
+    bird("cormorant", "cormorant", .85, "wade", "EU NA EA AF AU NZ SE", needs="sea|lake|river", group=(2, 5), rank=.8, on="shore",
+         back="#26251f", belly="#1d1d1e", head="#1e1e1f", cheek="#d9d3c2", wing="#33302a", tip="#1c1b1b", tail="#1c1b1b", bill="#8d8a78", leg="#1c1b1b"),
+
+    # ---- on the ground
+    bird("pigeon", "pigeon", .33, "ground", "EU NA EA IN SE AU NZ LA AF ME OC", needs="town", lat=(0, 64), group=(9, 16), rank=1.5, air="loop", rest=.7, on="paving",
+         back="#8d939b", belly="#7d838c", head="#4a505a", neck="#4a5f58", breast="#6a6a78", wing="#9aa0a7", tip="#4a4d53", under="#cfd2d4", tail="#6c7179", bill="#33333a", leg="#a34a42"),
+    bird("magpie", "magpie", .45, "ground", "EU EA NA", MILD + " boreal", needs="town|farm|open", lat=(30, 68), group=(2, 4), rank=.8, on="grass",
+         back="#17181c", belly="#efeee8", head="#141519", breast="#15161a", wing="#1c2836", tip="#1a2430", tail="#17302e", bill="#17171a", leg="#1a1a1c"),
+    bird("Australian magpie", "crow", .41, "ground", "AU NZ", needs="town|farm|open", group=(2, 5), rank=1.1, on="grass", **{**CROW, "back": "#e9e8e2", "neck": "#e9e8e2", "tail": "#d9d8d2", "bill": "#a9b2b8"}),
+    bird("ptarmigan", "grouse", .36, "ground", "EU EA NA", "arctic alpine", months=(5, 9), lat=(44, 90), group=(3, 6), rank=1.3, on="grass",
+         back="#75624a", belly="#e6e2d8", head="#6d5a44", breast="#7d694e", wing="#d9d4c8", tip="#efeee9", tail="#26221e", bill="#23211f", leg="#e6e4dc"),
+    bird("ptarmigan", "grouse", .36, "ground", "EU EA NA", "arctic alpine", months=(10, 4), lat=(44, 90), group=(3, 7), rank=1.3, on="grass",
+         back="#efeeea", belly="#f0efeb", head="#efeeea", mask="#23211f", wing="#efeeea", tip="#efeeea", tail="#26221e", bill="#23211f", leg="#eceae4"),
+    bird("guineafowl", "grouse", .56, "ground", "AF", "tropic steppe mediterranean", needs="open", group=(6, 11), rank=1.0, on="grass",
+         back="#4a4d55", belly="#4d5058", head="#4b7fa3", breast="#5a5c66", wing="#4d5058", tip="#44474f", tail="#474a52", bill="#a8553e", leg="#3a3a3d"),
+    bird("myna", "starling", .25, "ground", "IN SE OC", needs="town|farm", group=(4, 8), rank=.9, on="grass",
+         back="#5c4030", belly="#8d6b53", head="#1b1a1c", breast="#5c4132", wing="#4d372a", tip="#231c19", tail="#231d1b", bill="#d9b02e", leg="#d6a82e"),
+    bird("cattle egret", "heron", .50, "ground", "AF IN SE LA AU", "tropic desert mediterranean temperate", needs="farm|open", lat=(0, 36), group=(4, 8), rank=1.0, on="grass",
+         back="#f1f0ea", belly="#f1f0eb", head="#ecd9b3", wing="#f1f0ea", tip="#efeee8", tail="#f1f0ea", bill="#d6a836", leg="#5c5a3a"),
+    bird("penguin", "penguin", .70, "ground", "AN", needs="sea", months=(4, 9), group=(12, 18), rank=2.0, on="shore",
+         back="#1b1d22", belly="#f1f0ec", head="#17181c", wing="#1c1e23", tip="#1c1e23", tail="#1b1c20", bill="#33211c", leg="#c08a7a"),
+
+    # ---- wild herds
+    beast("elk", "deer", 1.36, "NA", "steppe boreal alpine", lat=(33, 60), lon=(-125, -100), group=(6, 10), rank=1.4,
+          coat="#a88458", belly="#6d5138", rump="#dfcfab", neck="#66482f", face="#6a4d36", leg="#5c432f", muzzle="#211a16", mane="#4d3524", tail="#d8c6a0", horn="#6b5439", male=dict(horns="elk", size=1.13)),
+    beast("pronghorn", "pronghorn", .90, "NA", "steppe desert", lat=(26, 53), lon=(-121, -99), group=(6, 10), rank=1.1, horns="prong",
+          coat="#b0804c", belly="#efe9dc", rump="#f2eee3", neck="#a97b49", throat="#efe8da", face="#7d5a38", leg="#b99261", muzzle="#211b17", mane="#7d5631", tail="#c9a06a", horn="#201c19"),
+    beast("bison", "bison", 1.72, "NA", "steppe", lat=(35, 62), lon=(-118, -96), group=(5, 8), rank=1.0, horns="cow",
+          coat="#5e4128", belly="#3a2718", rump="#5a3e27", neck="#33221a", face="#221812", leg="#2a1d14", muzzle="#171311", mane="#3b2719", tail="#2a1c13", horn="#2f2a25"),
+    beast("mule deer", "deer", .98, "NA", "mediterranean desert steppe", lat=(22, 60), lon=(-130, -101), group=(3, 6), rank=.8, male=dict(horns="fork", size=1.08), **{**FAWN, "coat": "#8f755a", "rump": "#ebe4d4"}),
+    beast("white-tailed deer", "deer", .92, "NA LA", "temperate boreal tropic mediterranean", lon=(-106, -34), needs="open|farm|wood", group=(2, 5), rank=.9, male=dict(horns="fork", size=1.08), **{**FAWN, "coat": "#a06f42"}),
+    beast("reindeer", "reindeer", 1.08, "EU EA NA", "arctic boreal alpine", lat=(60, 90), group=(6, 11), rank=1.6, horns="reindeer",
+          coat="#7a6654", belly="#cfc5b4", rump="#e9e4d8", neck="#c6bba8", face="#5b493b", leg="#4a3b30", muzzle="#3d322a", mane="#d9d1c0", tail="#ece8dd", horn="#8a7862"),
+    beast("moose", "moose", 1.85, "NA EU EA", "boreal arctic", needs="river|lake|wood", lat=(46, 72), group=(1, 2), rank=.7, male=dict(horns="moose", size=1.05),
+          coat="#4a3526", belly="#3f2d21", rump="#4a3728", neck="#443124", face="#59442f", leg="#8d7b66", muzzle="#4a3a2c", mane="#2c2019", tail="#3d2c20", horn="#8d7350"),
+    beast("red deer", "deer", 1.18, "EU EA NZ", "heath temperate boreal alpine", needs="open", group=(5, 9), rank=.8, lat=(36, 64), male=dict(horns="elk", size=1.1),
+          coat="#8a5634", belly="#a88b68", rump="#d2ae7c", neck="#7d5335", face="#7a5a40", leg="#6d4a31", muzzle="#241c17", mane="#5c3d28", tail="#b98a58", horn="#6d5942"),
+    beast("roe deer", "roe", .70, "EU EA", "temperate boreal mediterranean steppe", needs="farm|open|wood", group=(2, 4), rank=.7, lat=(37, 64), male=dict(horns="spike"),
+          coat="#a5683a", belly="#c49a6d", rump="#eee4d0", neck="#a06a3e", face="#8a6243", leg="#a0703f", muzzle="#1d1816", mane="#99602f", tail="#eee4d0", horn="#5a4835"),
+    beast("chamois", "goat", .80, "EU", "alpine boreal temperate", needs="crag", group=(4, 8), rank=1.2, slot="crag", on="crag", lat=(36, 50), horns="hook",
+          coat="#8a6842", belly="#5c432c", rump="#dcc9a4", neck="#8a6a46", face="#e3d3b2", mask="#3a2a1e", leg="#3f2d20", muzzle="#2a211b", mane="#4d3826", tail="#33251b", horn="#1f1b18"),
+    beast("ibex", "goat", .92, "EU ME EA", "alpine desert", needs="crag", group=(3, 7), rank=.9, slot="crag", on="crag", lat=(12, 52), male=dict(horns="ibex", size=1.12), horns="spike",
+          coat="#85705a", belly="#c9bda6", rump="#a08d74", neck="#7f6a54", face="#7a6550", leg="#4d3d30", muzzle="#33291f", mane="#6a5642", tail="#3a2c21", horn="#5e5548"),
+    beast("bighorn sheep", "goat", .98, "NA", "alpine steppe desert", needs="crag", group=(4, 8), rank=1.0, slot="crag", on="crag", lat=(27, 57), lon=(-125, -102), male=dict(horns="ram", size=1.1), horns="spike",
+          coat="#8d7053", belly="#e2d9c6", rump="#efe9dc", neck="#87694d", face="#8a7058", leg="#6d5540", muzzle="#dcd2be", mane="#7d6047", tail="#4d3a2a", horn="#8a7452"),
+    beast("mountain goat", "goat", 1.0, "NA", "alpine boreal", needs="crag", group=(2, 5), rank=1.0, slot="crag", on="crag", lat=(44, 62), lon=(-155, -109), horns="spike",
+          coat="#e4dfd0", belly="#e2dccb", rump="#e6e1d3", neck="#e4dfd0", face="#e2dccc", leg="#dfd9c8", muzzle="#3a342e", mane="#e9e4d6", tail="#e4dfd0", horn="#201d1a"),
+    beast("wild goat", "goat", .74, "EU ME OC", "mediterranean desert tropic", needs="crag|open", group=(5, 9), rank=.9, slot="crag", on="crag", lat=(0, 46), horns="ibex",
+          coat="#8b6b4a", belly="#d2c2a4", rump="#94754f", neck="#7d5f42", face="#5c4532", leg="#4a3828", muzzle="#2c231c", mane="#3a2b1f", tail="#2c2018", horn="#4d453b"),
+    beast("Mongolian gazelle", "gazelle", .76, "EA ME", "steppe desert", needs="open", group=(6, 11), rank=.9, horns="lyre", **{**FAWN, "coat": "#b98d5c", "rump": "#efe8da", "belly": "#efe8da"}),
+    beast("camel", "camel", 1.85, "ME AF", "desert", needs="open|bare", group=(3, 7), rank=1.0, wild=False, on="bare",
+          coat="#b48d5e", belly="#b9966a", rump="#b08a5c", neck="#a98252", face="#b08c60", leg="#b8966a", muzzle="#8a6a4a", mane="#8d6a42", tail="#8d6a42", horn="#444444"),
+    beast("Thomson's gazelle", "gazelle", .64, "AF", "tropic steppe", lat=(0, 14), lon=(29, 42), group=(9, 14), rank=1.5, horns="lyre", marks=dict(kind="flank", colour="#241a14"),
+          coat="#b07b43", belly="#f0ebe0", rump="#efe9dd", neck="#b07c45", face="#c79c6a", mask="#3a2a1e", leg="#bd9058", muzzle="#33281f", mane="#a87440", tail="#1c1613", horn="#26211d"),
+    beast("plains zebra", "zebra", 1.30, "AF", "tropic steppe mediterranean", lat=(0, 32), lon=(13, 42), group=(5, 9), rank=1.4, marks=dict(kind="stripe", colour="#17151a"),
+          coat="#dcd6ca", belly="#e2ddd2", rump="#dcd6ca", neck="#dcd6ca", face="#cfc8bb", leg="#dcd6ca", muzzle="#1c1a1b", mane="#4a4542", tail="#2a2726", horn="#444444"),
+    beast("wildebeest", "wildebeest", 1.30, "AF", "tropic steppe mediterranean", lat=(0, 30), lon=(12, 41), group=(6, 11), rank=1.3, horns="cow", marks=dict(kind="brindle", colour="#2b2725"),
+          coat="#6d655c", belly="#4d4640", rump="#625a51", neck="#5c544c", face="#221e1c", leg="#5a4e42", muzzle="#1b1817", mane="#1e1b1a", tail="#1b1817", horn="#26221e"),
+    beast("impala", "gazelle", .90, "AF", "tropic mediterranean steppe", needs="open|wood", lat=(0, 31), lon=(12, 42), group=(6, 11), rank=.9, male=dict(horns="lyre", size=1.08),
+          coat="#a7683a", belly="#ebe2d0", rump="#d2b48a", neck="#a76b3e", face="#b07c4e", leg="#b9854f", muzzle="#241c18", mane="#a0633a", tail="#efe8da", horn="#2a2521"),
+    beast("springbok", "gazelle", .77, "AF", "desert steppe mediterranean", lat=(14, 35), lon=(12, 30), group=(7, 12), rank=1.4, horns="lyre", marks=dict(kind="flank", colour="#4a2c1a"),
+          coat="#b3804e", belly="#f1ece1", rump="#f0ebdf", neck="#b48250", face="#efe8dc", mask="#5a3a24", leg="#c39a66", muzzle="#3a2d24", mane="#b07c48", tail="#efe8dc", horn="#2a2521"),
+    beast("oryx", "antelope", 1.18, "AF ME", "desert", group=(3, 7), rank=1.2, horns="spear",
+          coat="#a39a8d", belly="#e9e4d9", rump="#a89f92", neck="#a0978a", face="#ece7dc", mask="#1f1b19", leg="#e2dccf", muzzle="#e6e0d3", mane="#2a2421", tail="#1c1817", horn="#26211e"),
+    beast("giraffe", "giraffe", 3.0, "AF", "tropic steppe", needs="open|wood", lat=(0, 26), lon=(13, 42), group=(1, 3), rank=.8, horns="knob", marks=dict(kind="mosaic", colour="#7a4b28"),
+          coat="#d9c096", belly="#dfcba6", rump="#d9c096", neck="#d9c096", face="#c9ab7d", leg="#e0cfae", muzzle="#8a735a", mane="#7a4b28", tail="#241b16", horn="#3a2b20"),
+    beast("chital", "deer", .92, "IN", "tropic temperate desert", needs="open|wood", group=(5, 9), rank=1.0, marks=dict(kind="spot", colour="#e9dfca"), male=dict(horns="fork", size=1.08), **{**FAWN, "coat": "#9d5f33"}),
+    beast("sambar", "deer", 1.2, "SE", "tropic temperate", needs="open|wood", group=(2, 5), rank=.8, male=dict(horns="fork", size=1.08), **{**FAWN, "coat": "#5c4532", "belly": "#7a634c", "rump": "#6d543c", "neck": "#4d3a2a"}),
+    beast("sika deer", "deer", .85, "EA", "temperate boreal", lat=(22, 50), needs="open|wood", group=(3, 7), rank=.9, marks=dict(kind="spot", colour="#e6d9bf"), male=dict(horns="fork", size=1.1), **{**FAWN, "coat": "#93603a", "rump": "#efe9dc"}),
+    beast("guanaco", "llama", 1.12, "LA", "steppe alpine desert", lat=(6, 56), needs="open", group=(5, 9), rank=1.5,
+          coat="#b07c4c", belly="#eee6d6", rump="#c9a57c", neck="#b58554", face="#6d6058", leg="#d9bf98", muzzle="#4d443e", mane="#b58554", tail="#a87646", horn="#444444"),
+    beast("grey kangaroo", "kangaroo", 1.35, "AU", "temperate mediterranean desert steppe tropic heath", needs="open|farm|wood", group=(4, 8), rank=1.5,
+          coat="#8a7763", belly="#c4b8a4", rump="#857260", neck="#8d7a66", face="#7d6b59", leg="#75624f", muzzle="#33291f", mane="#8a7763", tail="#5a4a3c", horn="#444444"),
+    beast("wallaby", "kangaroo", .85, "AU", "temperate tropic mediterranean", needs="wood|open", group=(2, 5), rank=.9,
+          coat="#7a5f4a", belly="#b99a75", rump="#705743", neck="#8d5f3f", face="#4f4037", leg="#4a3a30", muzzle="#221c19", mane="#7a5f4a", tail="#40342b", horn="#444444"),
+
+    # ---- kept ones
+    beast("sheep", "sheep", .72, "EU NZ AU LA ME EA IN", "temperate heath mediterranean alpine boreal steppe", needs="farm|open", group=(9, 15), rank=1.0, wild=False, on="pasture",
+          coat="#cfc6b1", belly="#beb39c", rump="#cfc6b1", neck="#cfc6b1", face="#e2dccd", leg="#c4b9a4", muzzle="#6d5f55", mane="#cfc6b1", tail="#c9bfa9", horn="#8a7a5e"),
+    beast("cow", "cattle", 1.42, "EU NA NZ AU LA EA", "temperate heath boreal steppe mediterranean", needs="farm|open", group=(5, 9), rank=1.05, wild=False, on="pasture", lat=(20, 66), marks=dict(kind="patch", colour="#1b1819"),
+          coat="#e4dfd4", belly="#e6dfd3", rump="#e4dfd4", neck="#e4dfd4", face="#e4dfd4", leg="#e0d9cc", muzzle="#a98d82", mane="#e4dfd4", tail="#e9e4da", horn="#cfc4ac"),
+    beast("brown cow", "cattle", 1.38, "EU", "temperate alpine boreal", needs="farm|open", group=(5, 8), rank=1.1, wild=False, on="pasture", lat=(43, 49), horns="cow",
+          coat="#8d7258", belly="#a68c70", rump="#8a6f56", neck="#7d644c", face="#6d5642", leg="#6a5442", muzzle="#2a2321", mane="#9a8066", tail="#3a2d24", horn="#cfc4ac"),
+    beast("range cattle", "cattle", 1.38, "NA LA AU AF", "steppe mediterranean temperate desert tropic", needs="farm|open", group=(5, 9), rank=.75, wild=False, on="pasture",
+          coat="#6b3420", belly="#74402a", rump="#6b3420", neck="#6b3420", face="#e2dacb", leg="#6d3a26", muzzle="#b08d80", mane="#74402a", tail="#e2dacb", horn="#cfc4ac"),
+    beast("zebu cattle", "zebu", 1.38, "IN AF SE LA", "tropic desert temperate mediterranean", needs="farm|open", group=(4, 8), rank=1.0, wild=False, on="pasture", horns="lyre",
+          coat="#cfc8bb", belly="#dad4c8", rump="#cfc8bb", neck="#b3aba0", face="#c9c1b4", leg="#cfc8bc", muzzle="#33302e", mane="#a8a095", tail="#33302e", horn="#4d463e"),
+    beast("water buffalo", "cattle", 1.32, "IN SE EA", "tropic temperate", needs="farm", lat=(0, 31), group=(3, 6), rank=.9, wild=False, on="pasture", horns="buffalo",
+          coat="#4a4644", belly="#5a5552", rump="#4a4644", neck="#4d4946", face="#454140", leg="#5c5652", muzzle="#2a2726", mane="#4a4644", tail="#3a3635", horn="#3a3633"),
+    beast("horse", "horse", 1.52, "EU NA LA AU NZ", "temperate heath steppe mediterranean", needs="farm|open", group=(2, 5), rank=.7, wild=False, on="pasture",
+          coat="#6a452e", belly="#6d4a32", rump="#67422b", neck="#6a452e", face="#66422c", leg="#2a1e18", muzzle="#33261f", mane="#1c1614", tail="#1c1614", horn="#444444"),
+    beast("steppe horse", "horse", 1.32, "EA", "steppe desert alpine boreal", needs="open", group=(5, 9), rank=1.4, wild=False, on="pasture",
+          coat="#a07a4e", belly="#c4a780", rump="#a07a4e", neck="#9a744a", face="#8d6a44", leg="#4a3828", muzzle="#5c4a3a", mane="#33271e", tail="#33271e", horn="#444444"),
+    beast("yak", "bison", 1.45, "EA IN", "alpine", lat=(25, 50), needs="open", group=(4, 8), rank=1.6, wild=False, on="pasture", horns="buffalo",
+          coat="#2b2320", belly="#211b19", rump="#2b2320", neck="#2a2220", face="#26201e", leg="#241e1c", muzzle="#a39a90", mane="#201a18", tail="#1c1716", horn="#8d8474"),
+]
+SHED = {"elk": (3, 4), "fork": (1, 4), "spike": (11, 3), "moose": (1, 4), "reindeer": (1, 3)}  # months (as the north has them) when antlers are off
+SLOTS = {"herd": 1, "crag": 1, "soar": 1, "flock": 2, "water": 1, "wade": 1, "ground": 1}
+
+
+def within(m: int, span: tuple) -> bool:
+    a, b = span
+    return a <= m <= b if a <= b else m >= a or m <= b
+
+
+LATIN = {  # a genus alone stands for any of its kinds: this body and coat do for them all
+    "bald eagle": "Haliaeetus leucocephalus", "golden eagle": "Aquila chrysaetos", "osprey": "Pandion", "red-tailed hawk": "Buteo jamaicensis", "buzzard": "Buteo buteo|Buteo japonicus",
+    "red kite": "Milvus milvus", "black kite": "Milvus migrans", "griffon vulture": "Gyps fulvus|Gyps himalayensis", "white-backed vulture": "Gyps africanus|Gyps rueppelli|Gyps rueppellii",
+    "turkey vulture": "Cathartes", "Andean condor": "Vultur gryphus", "wedge-tailed eagle": "Aquila audax", "white-bellied sea eagle": "Haliaeetus leucogaster|Icthyophaga leucogaster",
+    "white-tailed eagle": "Haliaeetus albicilla", "white stork": "Ciconia ciconia", "rough-legged buzzard": "Buteo lagopus", "frigatebird": "Fregata", "swamp harrier": "Circus approximans",
+    "skua": "Stercorarius|Catharacta", "herring gull": "Larus argentatus|Larus smithsonianus|Larus vegae|Larus glaucescens|Larus occidentalis", "silver gull": "Chroicocephalus novaehollandiae|Larus novaehollandiae",
+    "kelp gull": "Larus dominicanus", "yellow-legged gull": "Larus michahellis|Larus cachinnans", "black-headed gull": "Chroicocephalus ridibundus|Larus ridibundus",
+    "ring-billed gull": "Larus delawarensis|Larus californicus", "common tern": "Sterna hirundo|Sterna forsteri", "crested tern": "Thalasseus bergii", "arctic tern": "Sterna paradisaea",
+    "white tern": "Gygis", "gannet": "Morus bassanus", "brown pelican": "Pelecanus occidentalis|Pelecanus thagus", "swift": "Apus apus|Apus pallidus", "little swift": "Apus affinis|Apus nipalensis",
+    "barn swallow": "Hirundo rustica", "starling": "Sturnus vulgaris", "raven": "Corvus corax", "carrion crow": "Corvus corone", "American crow": "Corvus brachyrhynchos", "house crow": "Corvus splendens",
+    "pied crow": "Corvus albus", "alpine chough": "Pyrrhocorax graculus", "Canada goose": "Branta canadensis", "greylag goose": "Anser anser", "scarlet macaw": "Ara macao",
+    "rose-ringed parakeet": "Psittacula krameri|Alexandrinus krameri", "sulphur-crested cockatoo": "Cacatua galerita", "galah": "Eolophus roseicapilla|Eolophus roseicapillus", "scarlet ibis": "Eudocimus ruber",
+    "trumpeter swan": "Cygnus buccinator", "common merganser": "Mergus merganser", "mallard": "Anas platyrhynchos", "mute swan": "Cygnus olor", "coot": "Fulica atra", "great northern diver": "Gavia immer",
+    "black swan": "Cygnus atratus", "Pacific black duck": "Anas superciliosa", "yellow-billed duck": "Anas undulata", "spot-billed duck": "Anas poecilorhyncha|Anas zonorhyncha",
+    "whistling duck": "Dendrocygna autumnalis", "great blue heron": "Ardea herodias", "grey heron": "Ardea cinerea", "great egret": "Ardea alba|Egretta garzetta", "flamingo": "Phoenicopterus|Phoeniconaias",
+    "oystercatcher": "Haematopus", "cormorant": "Phalacrocorax|Nannopterum|Gulosus|Microcarbo", "pigeon": "Columba livia", "magpie": "Pica", "Australian magpie": "Gymnorhina tibicen", "ptarmigan": "Lagopus muta",
+    "guineafowl": "Numida meleagris", "myna": "Acridotheres tristis", "cattle egret": "Bubulcus|Ardea ibis|Ardea coromanda", "penguin": "Pygoscelis|Aptenodytes",
+    "elk": "Cervus canadensis|Cervus elaphus canadensis", "pronghorn": "Antilocapra", "bison": "Bison bison|Bos bison", "mule deer": "Odocoileus hemionus", "white-tailed deer": "Odocoileus virginianus",
+    "reindeer": "Rangifer", "moose": "Alces", "red deer": "Cervus elaphus", "roe deer": "Capreolus", "chamois": "Rupicapra", "ibex": "Capra ibex|Capra pyrenaica|Capra nubiana|Capra sibirica",
+    "bighorn sheep": "Ovis canadensis|Ovis dalli", "mountain goat": "Oreamnos", "wild goat": "Capra hircus|Capra aegagrus", "Mongolian gazelle": "Procapra", "Thomson's gazelle": "Eudorcas",
+    "plains zebra": "Equus quagga|Equus burchellii", "wildebeest": "Connochaetes", "impala": "Aepyceros", "springbok": "Antidorcas", "oryx": "Oryx", "giraffe": "Giraffa", "chital": "Axis axis",
+    "sambar": "Rusa unicolor", "sika deer": "Cervus nippon", "guanaco": "Lama guanicoe", "grey kangaroo": "Macropus giganteus|Macropus fuliginosus", "wallaby": "Notamacropus|Wallabia|Petrogale"}
+TWO_COATS = {"ptarmigan", "black-headed gull"}  # in the table twice, for summer and winter
+ENOUGH = dict(bird=400, beast=60)  # records of a class, past which a kind that nobody wrote down is taken not to be there
+
+
+def recorded(name: str, records: list) -> int:
+    """How often a kind of ours was written down among gbif.Kind records."""
+    want = LATIN[name].split("|")
+    return sum(r.count for r in records if any(r.name == q or r.name.startswith(q + " ") for q in want))
+
+
+def choose(lat: float, lon: float, kind: str, month: int, sun: float, near: dict, rain: float = 0.0, seed: int = 0, records: dict | None = None) -> list[dict]:
+    """The animals of a place. kind: plants.climate's word. month: the calendar's. sun: its height in degrees.
+    near: the shares (0 to 1) of what lies about: sea lake river town farm wood open bare crag.
+    records: what people wrote down round here at this time of year, gbif.Kind under birds and mammals. Where there are enough of
+    them they outrank the ranges in the table: a kind nobody met stays out, and the ones met most come first."""
+    a, reg = abs(lat), region(lat, lon)
+    if a > 64 and kind in ("alpine", "boreal", "temperate"):
+        kind = "arctic"
+    season = (month - 1 + (6 if lat < 0 else 0)) % 12 + 1
+    has = lambda need: not need or any(near.get(k, 0) > (.02 if k in ("sea", "lake", "river") else .10) for k in need.split("|"))
+    rng = np.random.default_rng(seed)
+    slots = dict(SLOTS)
+    if reg == "AF" and kind in ("tropic", "steppe") and near.get("town", 0) < .2 and near.get("farm", 0) < .3:
+        slots["herd"] = 3  # the plains carry more than one kind together
+    if near.get("sea", 0) > .1:
+        slots["flock"] = 2
+    book = {plan: (records or {}).get(q) or [] for plan, q in (("bird", "birds"), ("beast", "mammals"))}
+    book = {plan: rs if sum(r.count for r in rs) >= ENOUGH[plan] else [] for plan, rs in book.items()}
+    pool: dict[str, list] = {}
+    for s in SPECIES:
+        met = recorded(s["name"], book[s["plan"]]) if s["name"] in LATIN else 0
+        if met and has(s["needs"]) and (within(season, s["months"]) or s["name"] not in TWO_COATS):
+            r = s["rank"] ** .5 * (.3 + 1.7 * math.log1p(met) / math.log1p(max(met, *(q.count for q in book[s["plan"]])))) * (.9 + .2 * rng.random())
+            if s["plan"] == "beast":
+                if near.get("town", 0) > (.45 if s["slot"] == "crag" else .12):
+                    continue
+                r *= 1.15 - .9 * min(1, near.get("farm", 0) * 2)
+            pool.setdefault(s["slot"], []).append((r, dict(s, met=met)))
+            continue
+        if book[s["plan"]] and s["name"] in LATIN:
+            continue
+        if reg not in s["where"] or kind not in s["kinds"] or not s["lat"][0] <= a <= s["lat"][1] or not within(season, s["months"]) or not has(s["needs"]):
+            continue
+        if s.get("lon") and not s["lon"][0] <= lon <= s["lon"][1]:
+            continue
+        r = s["rank"] * (.8 + .4 * rng.random())
+        if s["plan"] == "beast":
+            built = near.get("town", 0)
+            if built > (.45 if s["slot"] == "crag" else .12 if s["wild"] else .30):  # a village under a crag does not keep the goats off it
+                continue
+            # stock where the land is worked, wild herds where it is not
+            r *= .35 + 1.6 * near.get("farm", 0) if not s["wild"] else 1.15 - .9 * min(1, near.get("farm", 0) * 2)
+            r *= 1.4 if s["slot"] == "crag" and near.get("crag", 0) > .25 else 1
+        if s["slot"] == "flock" and "sea" in s["needs"] and near.get("sea", 0) > .1:
+            r *= 1.5
+        pool.setdefault(s["slot"], []).append((r, s))
+
+    night, low, wet = sun < -5, sun < 8, rain > .5
+    out = []
+    for slot, n in slots.items():
+        got = sorted(pool.get(slot, []), key=lambda t: -t[0])
+        names, forms = set(), set()
+        for r, s in got:
+            if len(names) >= n:
+                break
+            if s["name"] in names or s["form"] in forms and slot == "flock":
+                continue
+            air, rest = s.get("air"), s.get("rest") or 0
+            if air and (night or air == "soar" and (sun < 12 or wet) or air == "dart" and (sun < 2 or wet)):
+                if rest < .2 or not s["on"]:
+                    continue
+                air, rest = None, 1  # it sits the dark or the rain out
+            names.add(s["name"]); forms.add(s["form"])
+            lo, hi = s["group"]
+            count = int(rng.integers(lo, hi + 1))
+            if night and s["plan"] == "bird":
+                count = max(1, round(count * .4))
+            if low and slot == "soar":
+                count = 1
+            d = dict(name=s["name"], plan=s["plan"], form=s["form"], size=s["size"], count=count, on=s["on"] or ("water" if slot == "water" else "air"), dress=_dress({k: v for k, v in s["dress"].items() if isinstance(v, str)}))
+            if s.get("met"):
+                d["met"] = s["met"]
+            if s["plan"] == "bird":
+                d["air"] = air
+                d["rest"] = round(count * rest) if air else count
+                if isinstance(s["dress"].get("female"), dict):
+                    d["female"] = _dress(s["dress"]["female"])
+            else:
+                horns, male = s["horns"], s["male"]
+                off = lambda h: h in SHED and within(season, SHED[h]) and s["form"] in ("deer", "roe", "moose", "reindeer")
+                if horns and not off(horns):
+                    d["horns"] = horns
+                if male:
+                    d["male"] = dict(size=male.get("size", 1), count=1 if count < 7 else 2, **({} if off(male["horns"]) else dict(horns=male["horns"])))
+                if s["marks"]:
+                    d["marks"] = dict(kind=s["marks"]["kind"], colour=[round(v, 4) for v in linear(s["marks"]["colour"])])
+            out.append(d)
+    return out
+
+
+def about(w) -> dict:
+    """Shares of what lies round the origin, from the ground's classes, the water and the buildings."""
+    k, g = w.data["classes"][0], w.grids[0]
+    wet, sea = w.data.get("water_wet") or [None], w.data.get("water_sea") or [None]
+    share = lambda *q: float(np.isin(k, q).mean())
+    near = dict(farm=share(FIELD), wood=share(FOREST), open=share(GRASS, SCRUB, FIELD) * 1.5, sea=0.0, lake=0.0, river=0.0)
+    if sea[0] is not None:
+        near["sea"] = float(sea[0].mean())
+    if len(sea) > 1 and sea[1] is not None:  # a cliff walk still has gulls
+        m = w.grids[1]
+        x, z = m.centres()
+        near["sea"] = max(near["sea"], float((sea[1] & (np.hypot(x, z) < 1200)).mean() * (m.half / 1200) ** 2))
+    if wet[0] is not None and wet[0].any():
+        x0, z0, x1, z1 = g.cx - g.half, g.cz - g.half, g.cx + g.half, g.cz + g.half
+        area = dict(river=0.0, lake=0.0)
+        for q in w.data.get("water") or []:
+            a, b, c, d = q["poly"].bounds
+            if a < x1 and c > x0 and b < z1 and d > z0:
+                area["river" if q.get("runs") else "lake"] += max(0, min(c, x1) - max(a, x0)) * max(0, min(d, z1) - max(b, z0))
+        total, part = sum(area.values()) or 1, float(wet[0].mean())
+        near.update({q: part * v / total for q, v in area.items()})
+    foot = sum(p.area for p, _, n in w.data.get("footprints", []) if n)
+    near["town"] = min(1.0, foot / (4 * g.half * g.half) * 4 + share(PAVING, ASPHALT) * .6)
+    cov = (w.data.get("covers") or [None, None])[1]
+    if cov is not None:
+        near["bare"] = float((cov == 60).mean())
+        near["farm"] = max(near["farm"], float((cov == 40).mean()))
+    m = w.grids[1]
+    gy, gx = np.gradient(w.ground[1], m.cell)
+    near["crag"] = float((np.hypot(gx, gy) > .7).mean()) * 2 + share(ROCK) * .5
+    return near
+
+
+def grow(w) -> None:
+    lat, lon = w.frame.lat, w.frame.lon
+    cov = (w.data.get("covers") or [None, None])[1]
+    share = lambda v: 0.0 if cov is None else float((cov == v).mean())
+    kind = plants.climate(lat, lon, w.origin_elevation, dict(bare=share(60), scrub=share(20) + share(100), grass=share(30), town=share(50)))
+    alt, _ = geo.sun(lat, lon, w.when)
+    seed = int(hashlib.sha1(f"{lat:.3f},{lon:.3f}".encode()).hexdigest()[:8], 16)
+    got = choose(lat, lon, kind, w.when.month, alt, about(w), float((w.data.get("weather") or {}).get("precipitation") or 0), seed, w.data.get("records"))
+    w.data["life"] = dict(seed=seed % 65536, species=got)
+    met, usual = [s for s in got if s.get("met")], [s for s in got if not s.get("met")]
+    if met:
+        w.note("animals", "inferred", "GBIF", ', '.join(f"{s['name']} ({s['met']:,} records)" for s in met) + ": written down round here at this time of year. How many stand here now, and where, is made up")
+    if usual:
+        w.note("animals", "invented", "", f"{', '.join(s['name'] for s in usual)}: the usual kinds for this region, month and hour. Nobody saw these ones, and where they stand and fly is made up")
+
+
+def pack(w) -> dict:
+    """The bundle's `life` field."""
+    if "life" not in w.data:
+        grow(w)
+    return w.data["life"]

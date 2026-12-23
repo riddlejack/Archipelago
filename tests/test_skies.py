@@ -120,3 +120,59 @@ def test_dust_on_the_glass_is_wiped_off_and_a_small_cloud_is_not():
     clean = photo(np.zeros((H, W), np.float32)).astype(int)
     assert abs(s.paint[150, 300] - clean[150, 300]).max() < 8 and abs(s.paint[220, 640] - clean[220, 640]).max() < 8
     assert s.paint[100, 480, 0] > 200
+
+
+def curtains():
+    """Upright streaks of green on a dark sky, over dark land."""
+    y, x = np.mgrid[0:H, 0:W].astype(np.float32)
+    g = np.clip(np.sin(x / 14 + 1.5 * np.sin(y / 160)), 0, 1) * np.clip(1 - np.abs(y - 260) / 220, 0, 1)
+    im = np.stack([0.02 + 0.03 * g, 0.03 + 0.55 * g, 0.04 + 0.1 * g], -1)
+    im[470:] = 0.01
+    return (np.clip(im, 0, 1) ** (1 / 2.2) * 255).round().astype(np.uint8)
+
+
+def test_the_sky_behind_a_tree_is_mended_with_its_own_kind():
+    whole = curtains()
+    im, above = whole.copy(), np.arange(H)[:, None].repeat(W, 1) < 470
+    im[120:470, 440:560] = 8  # a tree
+    above[120:470, 440:560] = False
+    s = skies.read(im, LINE, CAM, sun=-20, above=above)
+    paint = cv2.resize(s.paint, (W, H)).astype(float)
+    gap, beside = paint[200:320, 450:550, 1], whole[200:320, 200:300, 1].astype(float)
+    assert gap.std() > 0.7 * beside.std()  # streaks, not a smear
+    assert abs(gap.mean() - beside.mean()) < 25
+    assert np.abs(paint[100:440, 50:400] - whole[100:440, 50:400]).mean() < 3  # what was seen is left as it was
+
+
+def test_a_lamp_against_the_dusk_is_no_part_of_the_sky():
+    y, x = np.mgrid[0:H, 0:W].astype(np.float32)
+    im = np.stack([0.05 + 0 * x, 0.10 + 0 * x, 0.2 + 0 * x], -1)
+    glow = np.exp(-np.hypot(x - 500, y - 330) / 14)[..., None]
+    im += glow * (1.2, 1.0, 0.7)
+    above = y < 470
+    im[340:470, 492:508] = 0.02
+    above[340:470, 492:508] = False  # its mast
+    im[470:] = 0.01
+    s = skies.read((np.clip(im, 0, 1) ** (1 / 2.2) * 255).round().astype(np.uint8), LINE, CAM, sun=-6, above=above)
+    paint = cv2.resize(s.paint, (W, H)).astype(int)
+    assert np.abs(paint[290:370, 460:540] - paint[330, 200]).max() < 12
+
+
+def street(sunny):
+    """Stone blocks, some in shade, some dark of themselves; no sky."""
+    rng = np.random.default_rng(3)
+    im = np.full((H, W, 3), (.55, .50, .42), np.float32)
+    for _ in range(60):
+        a, b = rng.integers(0, W - 120), rng.integers(0, H - 120)
+        im[b:b + 90, a:a + 70] *= (.22, .27, .38) if sunny else (.33, .27, .22)
+    return (im ** (1 / 2.2) * 255).round().astype(np.uint8)
+
+
+def test_sun_or_cloud_is_told_by_the_light_on_things():
+    assert skies.grey(street(True)) < 0.1 and skies.grey(street(False)) > 0.9
+    closed, clear = dict(cloud_cover=95), dict(cloud_cover=3)
+    assert skies.guess(street(False), 40, closed).cover == 1
+    assert skies.guess(street(False), 40, clear) is None  # a lane in the shade
+    assert skies.guess(street(True), 40, closed).cover < 0.5  # the record missed the sun
+    assert skies.guess(street(True), 40, clear) is None
+    assert skies.guess(street(False), -3, closed) is None  # by night there is neither

@@ -55,13 +55,13 @@ def test_guessed_trees_give_way_to_what_the_photo_sees(stood, camera):
     assert U.gone(stood["u"], T, True).tolist() == [True, False, True]
 
 
-def test_it_survives_being_written_down(stood, tmp_path):
+def test_it_survives_being_written_down(stood, world, tmp_path):
     import gzip
-    d = U.write(tmp_path / "u.gzb", stood["u"])
+    d = U.write(tmp_path / "u.gzb", stood["u"], world)
     b = np.frombuffer(gzip.decompress((tmp_path / "u.gzb").read_bytes()), np.uint8).reshape(2, d["height"], d["width"]).astype(np.uint16)
     v = np.cumsum((b[0] << 8) + b[1], axis=1, dtype=np.uint16)
     assert np.abs((v >> 1) / 32767 * d["top"] - stood["u"]["near"]).max() < d["top"] / 30000
-    assert ((v & 1) == stood["u"]["lies"]).all()
+    assert (v & 1)[stood["u"]["lies"] | U.mapped(stood["u"], world)].all()
 
 
 def test_people_get_their_trousers_back():

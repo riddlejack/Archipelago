@@ -19,7 +19,7 @@ import numpy as np
 import shapely
 from scipy.spatial import cKDTree
 
-from . import facades as fa
+from . import facades as fa, fronts
 from . import geo, roofs, rooftops
 from .facades import linear
 from .roofs import FLAT, Block, facets, rings, triangles
@@ -939,7 +939,8 @@ def raise_all(w, log) -> None:
     where = fa.region(w.place, lat, lon, w.origin_elevation)
     from . import landmarks
     raw = []
-    found = _footprints(w)
+    said = fronts.merge(w)
+    found = [q for q in _footprints(w) if not said.get(q[0]["id"], {}).get("gone")]
     for p, poly, near in _apart(w, found, landmarks.know(w, found)):
         poly = shapely.make_valid(poly.simplify(0.06 if p.get("what") else 0.25 if near else 0.8))
         if poly.geom_type != "Polygon":
@@ -998,6 +999,10 @@ def raise_all(w, log) -> None:
             guess = guess or float(np.clip(0.26 * math.sqrt(poly.area) + 6, 7, 21))
         else:
             fam = fa.choose(p, guess or seen or 8, poly.area, where, rng, block, bool(lone), bool(count > 160))
+            read = said.get(key) or {}
+            fam = fronts.told(said.get(key), fam, where, (guess or seen or 8) >= 13.5)
+            if read.get("height"):  # the photo saw how high it stands
+                guess, seen = read["height"], None
         if seen and fam.wall in (fa.PUNCHED, fa.CURTAIN):  # whole floors
             seen -= 0.11 * math.sqrt(poly.area) * fam.pitch if fam.pitched >= .9 else 0  # it sees the middle of a roof
             guess = fam.gh + max(0, round((seen - .4 - fam.gh) / fam.fh)) * fam.fh + .4
