@@ -814,6 +814,10 @@ def _trees(w: World):
         ok = ~built[0][r, c] & ~np.isin(ground, (surface.ASPHALT, surface.PAVING, surface.BED, surface.SNOW, surface.PITCH))
         T = np.vstack([T, np.column_stack([U, k, np.zeros(len(U))])[ok]]).astype(np.float32)
         w.note("undergrowth", "invented", "", f"{int(ok.sum()):,} saplings and tall shrubs under the near trees, where no survey sees")
+    T = T[~falls.struck(w, T[:, 0], T[:, 1], T[:, 3])]
+    if not len(T):
+        w.data["trees"] = np.zeros((0, 12), np.float32)
+        return
     y = w.height(T[:, 0], T[:, 1])
     snow = np.zeros(len(T), bool)
     for r, g in reversed(list(enumerate(w.grids))):
