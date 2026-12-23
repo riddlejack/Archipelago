@@ -44,9 +44,10 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `folk.py` | who would be about: `describe` writes the object in `viewer/src/folk.ts`. People and dress by country and region, clocks from the sun, the weekday, the prayers and the feasts, how busy it is. `folk_tables.py` is what it looks up; a rate in it is what is worn or done now |
 | `folk_spots.py` | where they do what they do, off the map and out of the built ground: every point is on open ground that a street or path leads to. `folk_show.py` prints a place's people and draws them on a plan: `python -m photocopy folk --at LAT,LON --when … --map plan.png` |
 | `sources/climate.py` | what a month is like anywhere, from weather stations boiled down to `climate.npz`; used when the hour's own weather is not known |
-| `dress.py` | what colour the photo saw each kind of ground and leaf in; the world is repainted to match |
+| `dress.py` | what colour the photo saw each kind of ground, leaf and rock in, with the photo's edit worked out from the satellite's measured colours of all that is in view and taken off (`edit`, `left`); one rock colour for every cliff |
+| `witness.py` | the same question put to up to 24 openly licensed photos others took near by, none of them lined up: what they agree on is believed as far as they agree (`agree`). `--no-others` leaves it out |
 | `sources/commons.py` | openly licensed photos near a place, for `nearby`: tried one by one, kept only if they line up |
-| `views.py` | the best places round about to stand, by what can be seen from each |
+| `views.py` | the best places round about to stand, by what can be seen from each; before a waterfall, back far enough to take it in |
 | `skies.py` | the photo's sky: which of it is cloud, how bright, what sort, and how hazy the air was. By day cloud is told by its white, at dusk by its darkness; by night only the aurora is read. The depth network's outline of the sky (`unfold.heavens`) is what makes dark photos readable. Where hardly any sky shows, `guess()` tells sun from overcast by the light on things (shade beside sun is darker and bluer), and the weather record settles only what that leaves open |
 | `weave.py` | mends the sky behind trees, posts and lamps out of pieces of the same sky |
 | `shots.py` | a clean copy of the photo (no EXIF) and its pose |
@@ -76,7 +77,7 @@ three's shader nodes without types: add names there when you need them.
 | `leaf-light.ts` | how light falls on anything thin: the sun and the sky come through leaves as well as off them, so shade and backlight stay green. Trees, bushes, undergrowth and grass all use it |
 | `night.ts` | stars, Milky Way, aurora (`tools/night.py` bakes the first two) |
 | `tone.ts` | light into colour, keeping its hue. In `photo.ts`, `fit()` learns the photo's colours for sky and far land point for point, and at the photo's own hour its own sky (`photo-*-heaven.webp`, posts and land painted out) is laid over ours |
-| `palette.ts` | how a photo's colours part between light and shade, learnt from the near ground and laid on the world's; how light a thing is stays as it is, but for the S-curve in `photo.ts` that widens the tones as far as the photo's go. Green keeps most of its lead there, or a photo of sand and sea would grey the leaves |
+| `palette.ts` | how a photo's colours part between light and shade, learnt from the near ground and laid on the world's; how light a thing is stays as it is, but for the S-curve in `photo.ts` that widens the tones as far as the photo's go. Green keeps most of its lead there, or a photo of sand and sea would grey the leaves. All of this holds only on the photo's own spot: `truth`, and every step away, gives the land its own hues back and takes the edit off the photo too (`undo`). Sky, far land and water stay as the photo has them, since nothing else measured them that day |
 | `glare.ts` | the sun in the lens |
 | `terrain.ts` | ground rings, the finer square laid into the first of them, and their material |
 | `cliffs.ts` | the rock faces and their material: broken alike at every size, beds from a strip a few centimetres fine |
