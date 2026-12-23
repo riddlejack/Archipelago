@@ -148,8 +148,8 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     });
     // the plain head comes through hair this coarse unless it stands off a little
     if (level) If(isV(Part.HAIR), () => { p.addAssign(n.mul(smoothstep(0.7, 0.2, s3.w)).mul(0.003)); });
-    // hair lies flat under a hat
-    If(isV(Part.HAIR).and(l0.w.greaterThan(0.5)), () => { p.assign(p.sub(vec3(0, 1.63, -0.012)).mul(mix(float(1), float(0.82), smoothstep(1.622, 1.672, p.y))).add(vec3(0, 1.63, -0.012))); });
+    // hair lies flat under a hat, though not in a hood
+    If(isV(Part.HAIR).and(l0.w.greaterThan(0.5)).and(l16.z.lessThan(0.5)), () => { p.assign(p.sub(vec3(0, 1.63, -0.012)).mul(mix(float(1), float(0.82), smoothstep(1.622, 1.672, p.y))).add(vec3(0, 1.63, -0.012))); });
     // whatever is worn below keeps inside what hangs over it, and trousers go into boots
     If(isV(Part.PANTS).or(isV(Part.SKIRT)).or(isV(Part.LEG)), () => {
       const open = step(9.5, look(T, 11, row).w).toVar();
@@ -289,9 +289,9 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     // snow falls on what faces up: hat, hair and shoulders, unless there is an umbrella over them; more on those who have been out longer
     If(T.snow.greaterThan(0.001), () => {
       const roof = is(Part.BAG).toVar(), cover = step(6.5, l(15).y).toVar(), high = smoothstep(1.02, 1.30, y).mul(0.75).add(0.25);
-      const on = select(is(Part.HAT).or(is(Part.VEIL)).or(roof), float(1), select(is(Part.HAIR), float(0.8), select(part.lessThan(Part.COLLAR + 0.5).or(is(Part.DRAPE)).or(is(Part.STRAP)), high, select(is(Part.SHOE), float(0.5), float(0))))).mul(select(roof, float(1), oneMinus(cover))).toVar();
-      const much = T.snow.mul(fract(seed.mul(3.7)).mul(0.6).add(0.4)).mul(on).toVar(), grain = near ? texture(noiseTexture(), uv.mul(31).add(seed)).b.sub(0.5).mul(0.9).add(fuzz.sub(0.5).mul(0.5)) : float(0);
-      const white = smoothstep(float(1.02).sub(much.mul(0.52)), float(1.20).sub(much.mul(0.42)), normalize(vN).y.add(grain)).mul(much.mul(3).min(1)).mul(0.92).toVar();
+      const on = select(is(Part.HAT).or(is(Part.VEIL).and(uv.y.greaterThan(0.006))).or(roof), float(1), select(is(Part.HAIR), select(l(0).w.greaterThan(0.5), float(0), float(0.8)), select(part.lessThan(Part.SLEEVE + 0.5).or(is(Part.DRAPE)).or(is(Part.STRAP)), high, select(is(Part.SHOE), float(0.5), float(0))))).mul(select(roof, float(1), oneMinus(cover))).toVar();
+      const much = T.snow.mul(fract(seed.mul(3.7)).mul(0.6).add(0.4)).mul(on).toVar(), grain = near ? texture(noiseTexture(), q.xz.add(q.y.mul(0.7)).mul(17).add(seed)).b.sub(0.5).mul(0.55).add(texture(noiseTexture(), q.xz.mul(4.1).sub(seed)).b.sub(0.5).mul(0.35)) : level === 1 ? fract(sin(dot(floor(q.mul(70)), vec3(12.99, 41.7, 78.23))).mul(4375.85)).sub(0.5).mul(0.62) : float(0);
+      const white = smoothstep(float(0.98).sub(much.mul(0.46)), float(1.30).sub(much.mul(0.42)), normalize(vN).y.add(grain)).mul(much.mul(3).min(1)).mul(0.92).toVar();
       c.assign(mix(c, vec3(0.78, 0.82, 0.88), white));
       rough.assign(mix(rough, float(0.95), white));
       kinds.x.mulAssign(oneMinus(white));
