@@ -66,6 +66,8 @@ What photos taught, and what is easy to get wrong:
   far it swells under the crown.
 * Twigs begin on wood that is drawn, and a limb's lengths share their rings. A gap of a centimetre is seen from arm's length.
 * A conifer's needles sit along the whole shoot, not in a fan at its end, and most kinds have them all round it. A bough ends in a bud.
+  A pine's tuft (`lie="tuft"`) is a star from its end, so close by it wears a third picture, square to its shoot.
+* A stone pine is known by the bare limbs that fan out of its fork: `spokes` (how many, how steep, how far out they stay bare).
 * A leaf is not paper. Its ribs leave the midrib at a slant and bend toward the tip (`rise`), the blade stands up a little between them (`pleat`: .007 is a
   leaf, .032 is corrugated iron), and it shines (`gloss`). On beech, hornbeam and elm the leaves lie in two flat rows (`ranks`).
 * A trunk doesn't widen like a skirt. It goes over into separate roots, and a kapok's stand out as plates (the whole part of `flute`, in tenths).

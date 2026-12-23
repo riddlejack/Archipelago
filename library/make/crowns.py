@@ -176,9 +176,21 @@ def broad(sp: dict, rng, open_: float) -> Tree:
         may[np.searchsorted(y, np.linspace(fork, y[-1], k) + rng.uniform(-.5, .5, k) * (y[-1] - fork) / k).clip(0, len(pos) - 1)] = True
         may[-1] = True
         may &= y >= min(fork, y[-1])
+    stem, spokes = len(pos), sp.get("spokes")
+    if spokes:  # the trunk ends here, and so many limbs leave it all round, at this angle over the level, bare until they are well out
+        may[:] = False
+        for i in range(spokes[0]):
+            a, up, last = (i + rng.uniform(-.25, .25)) / spokes[0] * 6.283, spokes[1] * rng.uniform(.75, 1.25), stem - 1
+            p, d, reach = pos[last], np.array([math.cos(a) * math.cos(up), math.sin(up), math.sin(a) * math.cos(up)]), max(3, int(R * spokes[2] * rng.uniform(.7, 1.1) / step))
+            for j in range(reach):
+                d = unit(d + rng.normal(0, .10, 3))
+                p = p + d * step
+                pos.append(p); ahead.append(d); parent.append(last)
+                may = np.append(may, j > reach * .55)
+                last = len(pos) - 1
     may = list(may)
     climb, wild = sp.get("climb", .12), sp.get("wild", .14)
-    alive, forks, stem = np.ones(len(P), bool), np.zeros(len(pos), int).tolist(), len(pos)
+    alive, forks = np.ones(len(P), bool), np.zeros(len(pos), int).tolist()
     for _ in range(110):
         if not alive.any():
             break
@@ -212,7 +224,7 @@ def broad(sp: dict, rng, open_: float) -> Tree:
             kids[p].append(i)
     roots = [i for i in range(n) if parent[i] < 0]
     first = np.zeros(n, bool)  # the trunk's own line, or the stems' first pieces
-    first[:next((i for i in range(n) if i and parent[i] != i - 1 and parent[i] >= 0 or many and i >= len(roots) * max(2, int(base / step) + 1)), n)] = True
+    first[:stem if spokes else next((i for i in range(n) if i and parent[i] != i - 1 and parent[i] >= 0 or many and i >= len(roots) * max(2, int(base / step) + 1)), n)] = True
 
     # what each piece carries, and so how thick it is: from a twig's own thickness at the ends to the trunk's at the foot
     load = np.zeros(n)
@@ -276,6 +288,8 @@ def broad(sp: dict, rng, open_: float) -> Tree:
         _trunk(tree, sp, heart, top, foot, .05)
         used[first] = True
         starts = [(k, i) for i in np.nonzero(first)[0] for k in kids[i] if not first[k]]
+        moved, stem = np.zeros((n, 3)), np.nonzero(first)[0]
+        moved[stem] = np.column_stack([np.interp(pos[stem, 1], tree.trunk[0][:, 1], tree.trunk[0][:, k]) for k in range(3)]) - pos[stem]
         thick = np.interp(pos[:, 1], tree.trunk[0][:, 1], tree.trunk[1])
         for k, i in starts:  # no limb is stouter than the trunk it leaves
             rad[k] = min(rad[k], thick[i] * .55)
@@ -296,7 +310,15 @@ def broad(sp: dict, rng, open_: float) -> Tree:
             rr *= 1 + sp["bulge"] * np.sin(np.pi * np.clip(y / base, 0, 1)) ** 1.5
         P3[0, 1] = -.02 * h
         tree.trunk = (P3, rr)
+        # the trunk is drawn through fewer points than it grew by: what stands on it moves with it, or a limb would begin in the air
+        moved = np.zeros((n, 3))
+        moved[path] = np.column_stack([np.interp(s, at, P3[:, k]) for k in range(3)]) - pos[path]
         starts = [(k, i) for i in path for k in kids[i] if not used[k]]
+    if not many:
+        for i in range(n):
+            if parent[i] >= 0 and not used[i]:
+                moved[i] = moved[parent[i]]
+        pos = pos + moved
     while starts:
         i, p = starts.pop()
         path = follow(i)
@@ -393,7 +415,7 @@ def _leader(tree: Tree, heart, top: float, S: float, breadth: float, rng) -> lis
             tree.twig(heart(y), d, [0, 1, 0] + _any(rng) * .3, S * min(.9, .16 + .30 * f) * rng.uniform(.8, 1.15), breadth, rng.random(), .8, 0, d * [1, .5, 1], j % 2 == 0)
         y += S * .24
     for j in range(3):  # one spike, and two shorter beside it
-        tree.twig(heart(top) - np.array([0, S * .2, 0]), np.array([0, 1, 0]) + _any(rng) * (.05 if j == 0 else .3), _any(rng), S * (.52 if j == 0 else .24), breadth * .7, rng.random(), .85, 0, None, j % 2 == 0)
+        tree.twig(heart(top) - np.array([0, S * .2, 0]), np.array([0, 1, 0]) + _any(rng) * (.05 if j == 0 else .3), _any(rng), S * (.52 if j == 0 else .24), breadth * (.3 if j == 0 else .6), rng.random(), .85, 0, np.array([0, 1, 0]), j % 2 == 0)
     tree.cards, spare = held, tree.cards
     return spare
 
@@ -446,14 +468,14 @@ def spire(sp: dict, rng, open_: float) -> Tree:
     for i in range(n):
         f = (i + rng.random()) / n
         if whorl:
-            f = (math.floor(f * whorl) + rng.normal(.5, .07)) / whorl
+            f = (math.floor(f * whorl) + rng.normal(.5, b.get("scatter", .10) + .15 * f)) / whorl  # its tiers blur, more so toward the top
         t = float(np.clip(f, 0, .995)) ** b.get("crowd", .95)
         y, a = base + (h * .985 - base) * t, i * 2.39996 + rng.normal(0, .3)
         L = R * float(outline(t)) * float(np.clip(lobe(a, t), .35, 1.6)) * rng.uniform(.72, 1.12) + .02 * R
         if rng.random() < b.get("lost", .08):
             L *= .4
         o, d = heart(y), np.array([math.cos(a), 0, math.sin(a)])
-        el = low + (high - low) * t**1.4 + rng.normal(0, .07)
+        el = low + (high - low) * t**1.4 + rng.normal(0, .12)
         sag, lift = b.get("sag", .25) * (1 - .6 * t), b.get("tip", .2)
         line = lambda s, o=o, d=d, L=L, el=el, sag=sag, lift=lift: o + d * (L * s * math.cos(el)) + np.array([0, L * (s * math.sin(el) - sag * s**1.6 + lift * s**3.2), 0])
         r0 = b.get("thick", .011) * L + .006
@@ -475,7 +497,7 @@ def spire(sp: dict, rng, open_: float) -> Tree:
             if j == 0:
                 v, u = ax, np.cross([0, 1, 0], ax)
             elif how < b.get("hang", .2):  # what hangs from the bough
-                v = unit(ax * .4 + [0, -1, 0] + _any(rng) * .25)
+                v = unit(ax * .16 + [0, -1, 0] + _any(rng) * .12)
                 u = ax
             elif how < b.get("hang", .2) + b.get("up", 0):
                 v = unit(ax * .5 + [0, 1, 0] + _any(rng) * .3)

@@ -22,6 +22,8 @@ type N = any;
 const RINGS = [[12, 6, 0.407 / 6], [36, 5, 0.359 / 5], [64, 4, 0.234 / 4]];
 /** What stands before each ring sends back, as a share of what open ground does: low down it is mostly the street and the walls across it, with light on them; overhead the dark underside of something. */
 const WALLS = [0.45, 0.25, 0.1];
+/** How much redder light may be in there than under the open sky, red against blue. In photographs of canyon walls the darkest tenth of the rock is some 1.5 times as red as the middle of it. */
+const REDDEST = 1.6;
 const SIDE = 4, COUNT = SIDE * SIDE, SUN = COUNT - 1;
 /** Metres from the middle to the edge of the fine maps and the coarse ones, and how far up toward the light they look for something in the way. */
 /** How high street lamps and the lowest lit boards hang over what they light, metres. */
@@ -211,6 +213,9 @@ export class Hollow {
   /** The colour of light in there: that of the ground, beside that of the sky. */
   tone(): void {
     const [s, g] = [this.sky.value, this.ground.value].map((v) => { const l = Math.max(1e-6, 0.2126 * v.x + 0.7152 * v.y + 0.0722 * v.z); return [v.x / l, v.y / l, v.z / l]; });
-    this.warm.value.fromArray(g.map((x, c) => Math.min(2, Math.max(0.4, x / Math.max(s[c], 1e-3))) ** (this.amount.value as number)));
+    const by = g.map((x, c) => Math.min(2, Math.max(0.4, x / Math.max(s[c], 1e-3)))), far = by[0] / by[2];
+    // over red ground that would be five times as red as the sky's light, and every hollow in a canyon wall looked painted orange
+    const held = far > REDDEST ? Math.log(REDDEST) / Math.log(far) : 1;
+    this.warm.value.fromArray(by.map((x) => x ** (held * (this.amount.value as number))));
   }
 }

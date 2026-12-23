@@ -262,8 +262,8 @@ class Thing:
 
 def things(w, raw) -> list[Thing]:
     """Statues, fountains, towers and town walls of the near square, less what stands there as a building already."""
-    from . import spans
-    g = w.grids[0]
+    from . import spans, things as by_hand
+    g, taken = w.grids[0], [hull for _, hull in by_hand.over(w)]
     tree = shapely.STRtree([r[1] for r in raw]) if raw else None
     out: list[Thing] = []
     roads = [s.geom.buffer(surface.width_of(s) / 2 + .8, cap_style="flat") for s in w.data["near"].get("segment", []) if s.props.get("class") in surface.CARRIAGE and not surface.raised(s)]
@@ -271,7 +271,7 @@ def things(w, raw) -> list[Thing]:
     for f in w.data["near"].get("infrastructure", []):
         p, c = f.props, f.geom.centroid
         t = dict(p.get("source_tags") or [])
-        if not bool(g.contains(c.x, c.y, 6)):
+        if not bool(g.contains(c.x, c.y, 6)) or any(q.contains(c) for q in taken):
             continue
         num = lambda k: float(m[0]) if (m := re.findall(r"[-+]?\d+\.?\d*", str(t.get(k, "")))) else None
         cls, spot = p.get("class"), f.geom.geom_type == "Point"
@@ -410,7 +410,7 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
     f = {"lighthouse": replace(fa.FAMILIES["civic"], walls=("#f1efe8", "#f4f2ec"), skin=fa.STUCCO, trim=("#f3f1ea", "#e6dfce"), sash=("#4a4640",), accent=("#c4c9c8", "#8f9a96", "#dcdcd6", "#4a5a54") if where in ("iberia", "italy", "greece", "latin", "france") else ("#9c2f26", "#2f4a3a", "#22262a"), roof=("#a4603f",) if where in ("iberia", "italy", "greece", "latin", "france") else ("#8e3527", "#4b4e54"), roof_skin=fa.TILE, cornice=(.25, .35), wall=fa.PUNCHED),
          "canopy": replace(fa.FAMILIES["shed"], trim=("#dcdcd8", "#c9cbc8", "#e6e4de")),
          "filling station": replace(fa.FAMILIES["shed"], trim=("#eceae4", "#e4e3de"), accent=(forecourt.brand(p.get("fuel"), seed)[0],)), "platform": replace(F, trim=("#d3c9b5", "#c4bcab")),
-         "embankment": embank.stone(where, F),
+         "embankment": embank.stone(where, F) if not p.get("stone") else replace(embank.stone(where, F), walls=(p["stone"],), skin=fa.RUBBLE),
          "sea wall": replace(F, walls=("#b3aea2",), skin=fa.CONCRETE, trim=("#c4bfb3",)),
          "terrace wall": replace(F, walls=("#8f8778", "#857c6c", "#988f7a"), skin=fa.DRYSTONE, trim=("#8a8578", "#7d786c"), accent=(p.get("earth") or "#6f6a50",)),
          "garden wall": fences.look(p, where, F),
@@ -426,7 +426,7 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
          "torii": replace(F, walls=("#b5402a", "#bb4a2e"), skin=fa.STUCCO, trim=("#e9e4d6",)) if p.get("red") else replace(F, walls=("#a5a298", "#98958c", "#b0aca0"), skin=fa.STUCCO, trim=("#ddd6c2",)) if seed % 5 < 3 else
          replace(F, walls=("#7a6249", "#8a735a"), skin=fa.STUCCO, trim=("#ddd6c2",)),
          "paifang": replace(F, walls=("#a62a1e", "#9c2a20", "#b03324"), skin=fa.STUCCO, trim=("#cfcac0", "#c4bfb4"), accent=("#1f6f78", "#22607a", "#2a7a5e"), roof=("#2c7a55", "#2f8060", "#c08a2c") if seed % 3 else ("#c08a2c",), roof_skin=fa.TILE),
-         "statue": replace(F, trim=("#cfc6b2", "#d8d0be") if where in ("italy", "iberia", "france", "greece") else ("#5f7a6a", "#4a5a50", "#b9b2a2")), "fountain": replace(F, trim=("#cdc4b2", "#bdb5a5", "#d8d0be")), "observation": replace(F, skin=fa.CONCRETE)}.get(what)
+         "statue": replace(F, walls=("#b9b2a2", "#a59d90", "#c4bcab", "#8f8a82"), skin=fa.ASHLAR, trim=("#cfc6b2", "#d8d0be", "#5f7a6a") if where in ("italy", "iberia", "france", "greece") else ("#5f7a6a", "#4a5a50", "#3d372c", "#4b4335")), "fountain": replace(F, trim=("#cdc4b2", "#bdb5a5", "#d8d0be")), "observation": replace(F, skin=fa.CONCRETE)}.get(what)
     if f is None:  # bell towers, minarets, town walls, castle towers
         kin = "church" if what in ("bell tower", "wayside") else "mosque" if what == "minaret" else "castle"
         l, f = look(kin, {**p, "class": None}, where, 400, seed, cc, lat)

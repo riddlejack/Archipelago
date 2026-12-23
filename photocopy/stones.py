@@ -64,6 +64,8 @@ def scores(w, colour, bedded: float) -> dict[str, float]:
         hard = maps["karst"] / both * (1 - .8 * low)
         maps = {**maps, "karst": both * hard, "limestone": both * (1 - hard)}
     score = {k: seen[k] * (maps.get(k, 0) + .03) for k in KINDS}
+    if w.data.get("column"):  # a stair of flat beds miles wide (column.py): limestone that stands in one mass, as karst does, doesn't wear into one
+        score["karst"] *= .25
     total = sum(score.values())
     return {k: v / total for k, v in score.items()}
 

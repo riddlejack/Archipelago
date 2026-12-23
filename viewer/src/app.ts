@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { castPlainly, dropColours, sendOnce } from './casters';
+import { onlySeen } from './houses-seen';
 import { pass, renderOutput, screenUV, time, uniform, vec4 } from './nodes';
 import { film } from './tone';
 import { noiseTexture } from './noise';
@@ -115,6 +116,7 @@ export class App {
     dropColours(this.renderer);
     sendOnce(this.renderer);
     slim(this.renderer);
+    onlySeen(this.renderer, (c) => (c === this.camera && this.terrain.hiding ? this.terrain.horizon : null));
     const kept = () => (this.sky.sun as { kept?: KeptSunShadow }).kept;
     this.shaders = new SideBySide(this.renderer, this.scene, () => { kept()?.forget(); this.hollow?.forget(); this.temporal?.reset(); }, () => { kept()?.stale(); this.hollow?.again(); });
     this.renderer.setClearColor(0x000000, 1);
@@ -184,7 +186,7 @@ export class App {
     this.shutter = new Shutter(p.getTextureNode('output'));
     // light into colour, and the photo stuck to the world, for a pixel of the world as drawn
     const develop = (c: unknown) => {
-      const shown = renderOutput(vec4(film(this.sky.glare.over(this.finish.apply(c, screenUV), screenUV, p.getTextureNode('depth')).rgb, this.exposure), 1), THREE.NoToneMapping, THREE.SRGBColorSpace);
+      const shown = renderOutput(vec4(film(this.sky.glare.over(this.finish.apply(c, screenUV), screenUV, p.getTextureNode('depth')).rgb, this.exposure, this.opened), 1), THREE.NoToneMapping, THREE.SRGBColorSpace);
       return this.photo.over(shown.rgb, p.getTextureNode('depth').sample(screenUV).r, (d, own, lacks, bare) => this.sky.low.over(d, own, lacks, bare));
     };
     if (builtUp) {
@@ -195,6 +197,7 @@ export class App {
     this.pipeline.outputNode = vec4(this.photo.print((this.temporal ? this.temporal.picture(screenUV) : develop(p)).rgb).rgb, 1);
     this.resize();
     this.light();
+    if (this.q.has('hold') || this.q.has('still')) await this.screens.here; // a script waits for what the lit boards show
     this.ready = true;
   }
 
@@ -232,6 +235,9 @@ export class App {
   /** seconds the clock is behind the page's */
   private lost = 0;
   private readonly exposure = uniform(new THREE.Vector3(1, 1, 1));
+  private readonly opened = uniform(1);
+  private beside = 1;
+  private besideNow = 1;
   private readonly graded = new Map<PhotoDoc, number>();
 
   /** How far the sky closes for it: rain that already fills the streets still lets one see the towers down the road. */
@@ -525,9 +531,11 @@ export class App {
    *  eye, or a phone, opens nearly all the way and lets the few patches of sun go pale. By night it is the lamps that say how
    *  dark it is, and an eye among bright windows and lit boards closes for them, so that they are the brightest thing there and the street is not. */
   private async meter(): Promise<void> {
-    const over = await this.finish.meter(this.renderer).catch(() => 0);
+    const { over, best } = await this.finish.meter(this.renderer).catch(() => ({ over: 0, best: 0 }));
     const dark = this.sky.darkness.value as number;
-    this.wide = 2 ** (Math.min(3, Math.max(-0.35, -0.5 * over, -0.85 * over - 0.7)) * (1 - dark) + Math.min(0, Math.max(-1.6, -0.6 * over)) * dark);
+    // where something bright is in view, what is dark beside it stays so; deep in a wood there is nothing to be dark beside
+    this.beside = THREE.MathUtils.smoothstep(best, -2.4, -1.5);
+    this.wide = 2 ** (Math.min(3.4, Math.max(-0.35, -0.5 * over, -0.85 * over - 0.5 + 0.6 * (1 - this.beside))) * (1 - dark) + Math.min(0, Math.max(-1.6, -0.6 * over)) * dark);
   }
 
   /** A picture to keep, at any size: every pixel drawn in full `samples` times over, each time a part of a pixel aside, and the
@@ -577,7 +585,7 @@ export class App {
   }
 
   /** Draw what polished steel mirrors, if it is due (shine.ts), and set the world back to the eye's own view. */
-  private reflect(way: unknown): void {
+  private polish(way: unknown): void {
     const s = this.bridges.shine, n = s ? s.due(this.camera.position, this.sky.sunDir.value, this.frames++, this.posing || this.q.has('still') || !this.open) : 0;
     if (!s || !n) return;
     const also = this.camera.userData.also;
@@ -591,13 +599,33 @@ export class App {
   }
   private frames = 0;
 
+  /** Draw what the glass and metal of a street mirror, if it is due (probe.ts), and leave the world to be set right for the eye. */
+  private reflect(way: unknown, open: boolean): void {
+    const p = this.sky.street, c = this.camera.position, still = this.posing || open || this.q.has('still') || !this.open;
+    if (!p || way === undefined || this.q.get('probe') === 'off') return;
+    const high = this.doc.buildings ? c.y - this.terrain.height(c.x, c.z) : null, n = p.due(c, high, still, !!this.water.mirrors);
+    if (!n) return;
+    const also = this.camera.userData.also, whole = still || n > 1;
+    const look = whole ? (v: THREE.PerspectiveCamera): void => { this.terrain.update(v); this.trees.update(v); this.plants.update(v); this.rocks.update(v); } : null;
+    if (whole) for (const q of [this.bridges, this.paving]) q.behind(null);
+    this.scene.updateMatrixWorld();
+    // A square is 256 pixels wide, and blurred: what is on the roofs, a cornice's brackets and the paving far off come to nothing in it, and cost as much as in
+    // the frame itself. A picture to keep has it all (and ?probe=full always)
+    const off = (m: THREE.Object3D, far: number): boolean => { const b = (m as THREE.Mesh).geometry?.boundingBox; return !!b && b.distanceToPoint(c) > far; };
+    const small = whole || this.q.get('probe') === 'full' ? [] : [this.rooftops.group, this.trimmings.group, ...this.paving.group.children.filter((m) => off(m, 90)), ...this.bridges.group.children.filter((m) => off(m, 250)), ...this.buildings.group.children.filter((m) => off(m, 1200))];
+    this.shaders.again(() => p.draw(this.scene, c, n, this.sky.exposure, [this.sky.dome, this.sky.dark.stars, this.water.group, this.life.group, ...this.plants.grass, ...this.street.movers, ...small], look, way));
+    this.camera.userData.also = also;
+    if (whole) this.seen.land = -1;
+  }
+
   draw(): void {
     this.lean();
     const e = this.exposing;
     // the frame's own way of seeing materials is there once it has been drawn once
     const way = this.temporal ? (this.world as unknown as { _contextNodeCache: { context: unknown } | null })._contextNodeCache?.context : null;
     const full = this.q.get('mirror') === 'full'; // still water mirrors all of the world, and always, for comparing
-    if (way !== undefined) this.reflect(way);
+    if (way !== undefined) this.polish(way);
+    this.reflect(way, !!e && e.n === 0);
     this.water.plan(this.camera, way !== undefined, !!e, full);
     if (e) this.clock = e.from + (e.seconds * e.n) / e.frames;
     else if (!this.q.has('hold') && !this.q.has('still') && !this.posing) this.clock = performance.now() / 1000 - this.lost;
@@ -624,6 +652,9 @@ export class App {
     if (!this.posing && !this.busy && !e && this.meters++ % 30 === 29 && !this.q.has('hold')) void this.meter();
     this.eye += (this.busy && !this.posing ? 1 - this.eye : (this.wide - this.eye) * (this.posing ? 1 : 0.035));
     this.exposure.value.copy(this.sky.balance).multiplyScalar(this.sky.exposure * this.eye);
+    this.besideNow += (this.beside - this.besideNow) * (this.posing ? 1 : 0.035);
+    this.finish.opened.value = Math.log2(Math.max(1, this.eye)) * this.besideNow;
+    this.opened.value = 1 + (Math.min(5, Math.max(1, this.eye) ** 1.2) - 1) * this.besideNow;
     // where everything stands is worked out once a frame, and not again for each shadow map and mirror
     this.scene.updateMatrixWorld();
     this.scene.matrixWorldAutoUpdate = false;

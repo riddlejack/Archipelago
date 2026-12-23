@@ -12,7 +12,7 @@ import shapely
 from scipy import ndimage
 
 from . import geo
-from .raster import Grid
+from .raster import Grid, closed
 
 # the viewer's material table (viewer/src/ground.ts) keeps the same order
 SOIL, GRASS, FOREST, ASPHALT, PAVING, SAND, ROCK, GRAVEL, FIELD, SNOW, SCRUB, BED, COBBLE, PITCH, ROOFTOP, DECK = range(16)
@@ -51,7 +51,7 @@ SMALL_STONES = set("IT VA SM CZ SK PL AT DE HU LU BE DK SE LV LT EE PT".split())
 
 
 MOLES = {"breakwater", "groyne", "mole", "jetty"}  # stone in the sea
-LAID = MOLES | {"quay", "pier"}
+LAID = MOLES | {"quay", "pier", "parking"}
 
 
 def rasterize(shapes, grid: Grid, dtype=np.uint8, all_touched=False, fill=0):
@@ -109,7 +109,8 @@ def width_of(seg) -> float:
     if p.get("fits"):
         return min(p["fits"], 5.0) if lane else p["fits"]  # a drive across the fields is not a street, whatever the country builds in town
     for r in p.get("width_rules") or []:
-        if r.get("value"):
+        # (a main street less than three metres wide from kerb to kerb is a slip of somebody's hand)
+        if r.get("value") and (r["value"] >= 3 or p.get("class") not in ("motorway", "trunk", "primary", "secondary", "tertiary")):
             return float(min(r["value"], 40))
     w = p.get("open") or ROAD_WIDTH.get(p.get("class"), 4)
     return min(w, 5.5) if lane else w
@@ -204,16 +205,21 @@ def open_roads(w) -> None:
 
 def _surfaces(seg) -> list[tuple]:
     """A road in pieces of one surface each: (line, material or None where nobody has said)."""
+    return [(line, SURFACE.get(said)) for line, said in pieces(seg, SURFACE)]
+
+
+def pieces(seg, known) -> list[tuple]:
+    """The same with the mapper's own word, of those that are `known`."""
     from shapely.ops import substring
-    said, line = [r for r in seg.props.get("road_surface") or [] if r.get("value") in SURFACE], seg.geom
+    said, line = [r for r in seg.props.get("road_surface") or [] if r.get("value") in known], seg.geom
     if not said or line.geom_type != "LineString" or any(not r.get("between") for r in said):
-        return [(line, SURFACE[said[0]["value"]] if said else None)]
+        return [(line, said[0]["value"] if said else None)]
     out, at = [], 0.0
     for r in sorted(said, key=lambda r: r["between"][0] or 0):
         a, b = r["between"][0] or 0, r["between"][1] or 1
         if a > at + 1e-3:
             out.append((substring(line, at, a, normalized=True), None))
-        out.append((substring(line, a, b, normalized=True), SURFACE[r["value"]]))
+        out.append((substring(line, a, b, normalized=True), r["value"]))
         at = max(at, b)
     if at < 1 - 1e-3:
         out.append((substring(line, at, 1, normalized=True), None))
@@ -300,6 +306,8 @@ def _roads(grid: Grid, k: np.ndarray, wc: np.ndarray | None, over: dict) -> np.n
                 m, rank = surf if surf not in (None, ASPHALT) else SOIL if wild and c == "path" else GRAVEL, 1
             else:
                 m, rank = surf if surf not in (None, ASPHALT) else PAVING, 1
+                if fine and s.props.get("walk") and m == PAVING:  # laid stone by stone (paving.walks): here only what lies under it, clear of its edges
+                    w = max(w - 1.5, .3)
             if town and c in ("primary", "secondary", "tertiary", "residential", "unclassified", "living_street"):
                 roads.append((0, line.buffer(w / 2 + 2.4), PAVING + 1))
             if w >= grid.cell * 0.8 or fine:
@@ -742,7 +750,7 @@ def terraces(h: np.ndarray, cell: float, sat: np.ndarray | None = None) -> tuple
         land &= share(many) > .5 * share(rise & land)
     if sat is not None:  # sea rocks come in steps as well, and nothing grows on them
         land &= greenness(sat, cell) > .1
-    return rise & land, ndimage.binary_closing(land, iterations=max(1, int(4 / cell)))
+    return rise & land, closed(land, max(1, int(4 / cell)))
 
 
 def brow(h: np.ndarray, face: np.ndarray, cell: float, sat: np.ndarray | None = None) -> np.ndarray:

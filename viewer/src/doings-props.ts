@@ -322,6 +322,8 @@ const spoked = (k: Soft, near: boolean, y: number, z: number, r: number, x = 0, 
   if (near) { k.ring(r - tyre * 2.3, 0.008, x, y, z, 30, TAU, Math.PI / 2, 4); for (let i = 0; i < spokes; i++) { const a = (i / spokes) * TAU; k.bar([[x + (i % 2 ? 0.022 : -0.022), y, z], [x, y + Math.cos(a) * (r - tyre * 2), z + Math.sin(a) * (r - tyre * 2)]], 0.0012, 0.0012, 3); } }
   k.bar([[x - 0.035, y, z], [x + 0.035, y, z]], 0.014, 0.014, near ? 8 : 4).turns();
 };
+/** The phone on the bars: its middle in the bicycle's own metres, how it leans to the eye, how large its glass is. */
+export const SCREEN = { y: 1.075, z: 0.445, tilt: 0.66, w: 0.150, h: 0.076 };
 const bike = (race: boolean) => () => gear((k, near) => {
   const { wheel: r, axle: ax, crankY, crankZ, crank, saddle, saddleZ, barY, barZ, barX, raceY, raceZ, raceX, gear: G } = BIKE, t = near ? 8 : 4, front: V3 = [0, r, ax], bb: V3 = [0, crankY, crankZ], S: V3 = [0, saddle - 0.18, saddleZ + 0.045], H: V3 = [0, 0.86, 0.33], N: V3 = [0, 0.72, 0.375];
   for (const z of [-ax, ax]) spoked(k, near, r, z, r);
@@ -340,6 +342,26 @@ const bike = (race: boolean) => () => gear((k, near) => {
 }, 30, 160, 0.5, 1, 45);
 const wheeled = {
   bicycle: bike(false), racer: bike(true),
+  /** what is on the bars of the one that a visitor rides, seen from its saddle: brakes, their cables, a bell and a phone in its holder (cockpit.ts lights it) */
+  cockpit: () => gear((k) => {
+    const { barY: y, barZ: z } = BIKE, bend = (q: V3[]): V3[] => new THREE.CatmullRomCurve3(q.map((v) => new THREE.Vector3(...v))).getPoints(18).map((v) => v.toArray() as V3);
+    for (const x of [-1, 1]) {
+      k.own(0x1b1d1f, 0.55, 0.2).bar([[x * 0.168, y + 0.004, z + 0.057], [x * 0.186, y + 0.004, z + 0.053]], 0.0185, 0.0185, 14).soft(0.022, 0.018, 0.034, x * 0.179, y - 0.004, z + 0.078, 0.006);
+      k.own(0xb4b8bb, 0.28, 0.85).bar(bend([[x * 0.176, y - 0.006, z + 0.090], [x * 0.200, y - 0.010, z + 0.112], [x * 0.236, y - 0.016, z + 0.106], [x * 0.275, y - 0.020, z + 0.080], [x * 0.306, y - 0.020, z + 0.056]]), 0.0062, 0.0050, 10).ball(0.0068, 0.0068, 0.0068, x * 0.308, y - 0.020, z + 0.055, 8);
+      k.own(0x111214, 0.45).bar(bend([[x * 0.168, y - 0.002, z + 0.086], [x * 0.135, y + 0.012, z + 0.128], [x * 0.085, y + 0.004, z + 0.160], [x * 0.040, y - 0.050, z + 0.158], [x * 0.016, y - 0.130, z + 0.122], [x * 0.012, y - 0.230, z + 0.105]]), 0.0027, 0.0027, 7);
+    }
+    // the gears' cable, by the right hand (x grows to the rider's left)
+    k.bar(bend([[-0.150, y - 0.010, z + 0.064], [-0.120, y - 0.014, z + 0.112], [-0.070, y - 0.034, z + 0.142], [-0.026, y - 0.090, z + 0.128], [-0.020, y - 0.200, z + 0.098]]), 0.0024, 0.0024, 7);
+    k.own(0x1b1d1f, 0.6).bar([[-0.142, y + 0.004, z + 0.056], [-0.162, y + 0.004, z + 0.055]], 0.0205, 0.0205, 14);
+    k.own(0x202325, 0.5, 0.3).bar([[0.128, y + 0.002, z + 0.055], [0.140, y + 0.002, z + 0.055]], 0.0165, 0.0165, 12).bar([[0.134, y + 0.014, z + 0.055], [0.134, y + 0.030, z + 0.055]], 0.006, 0.006, 8);
+    k.own(0xb98a3c, 0.22, 0.95).ball(0.0245, 0.0205, 0.0245, 0.134, y + 0.024, z + 0.055, 20, 0, Math.PI / 2).ball(0.004, 0.004, 0.004, 0.134, y + 0.046, z + 0.055, 8);
+    k.own(0x9a9fa3, 0.3, 0.8).bar([[0.120, y + 0.024, z + 0.040], [0.108, y + 0.028, z + 0.026]], 0.003, 0.0045, 7);
+    // the holder: an arm out in front of the bar, four fingers round the phone
+    k.own(0x1b1d1f, 0.5, 0.25).bar([[-0.022, y - 0.012, z + 0.058], [0.022, y - 0.012, z + 0.058]], 0.0185, 0.0185, 14).bar([[0, y - 0.004, z + 0.070], [0, y + 0.010, z + 0.120], [0, SCREEN.y - 0.024, SCREEN.z + 0.004]], 0.0085, 0.0075, 9);
+    const c = Math.cos(SCREEN.tilt), n = Math.sin(SCREEN.tilt), on = (x: number, up: number, out: number): V3 => [x, SCREEN.y + up * n + out * c, SCREEN.z + up * c - out * n];
+    k.own(0x0c0d0f, 0.35, 0.1).soft(SCREEN.w + 0.009, 0.0095, SCREEN.h + 0.009, ...on(0, 0, -0.0056), 0.0042, -SCREEN.tilt);
+    k.own(0x1b1d1f, 0.6); for (const a of [-1, 1]) for (const b of [-1, 1]) k.bar([on(a * 0.03, b * 0.02, -0.014), on(a * 0.060, b * (SCREEN.h / 2 + 0.008), -0.012), on(a * 0.060, b * (SCREEN.h / 2 + 0.008), 0.002), on(a * 0.060, b * (SCREEN.h / 2 + 0.002), 0.004)], 0.0036, 0.0034, 7);
+  }, 6, 6, 1, 0.5, 0),
   scooter: () => gear((k, near) => scooterOn(k, near, A, LAMP), 32, 240, 0.6, 1.1, 60), motorcycle: () => gear((k, near) => motorcycleOn(k, near, A, LAMP), 32, 240, 0.6, 1.1, 60),
   /** its handle is over the origin; who pushes it stands behind */
   stroller: () => gear((k, near) => {

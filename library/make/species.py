@@ -32,7 +32,7 @@ GOLD, YELLOW, RED, BROWN = ("#b98a2c", "#a9702a", "#c0a03c"), ("#d0ae35", "#c29a
 # ------------------------------------------------------------------------------------------------------------ broad leaves that fall
 
 tree("English oak", "Quercus robur", "oak", 20, 8.2, .55, "#527038", "#6b5a45", ("#86827a", "#3f3b35"), ("Quercus petraea*", "Quercus pubescens*", "Quercus alba", "Quercus macrocarpa", "Quercus cerris*", "Quercus garryana", "Quercus lobata", "Quercus faginea*", "Quercus pyrenaica", "Quercus *", "Castanea *"),
-     leader=.3, limbs=6, scan="camphor", uneven=.7, climb=.05, wild=.26, crook=.03, droop=.05, sprays=2800, spray=.9, loose=.8,
+     leader=.3, limbs=6, scan="camphor", uneven=.5, climb=.05, wild=.26, crook=.03, droop=.05, sprays=2800, spray=.9, loose=.8,
      crown=[(0, .5), (.1, .85), (.3, 1), (.6, 1), (.8, .88), (.92, .66), (1, .25)], shape="~robur", wide=1.2, long=.115, open=1.0, hang=.6, stalk=.05,
      twigs=T(8, .42, .6, sub=0, end=9, vary=.28, crook=.18, flat=.2, bare=.55, clear=.35), autumn=BROWN, heads=.1, fill=.58, tufts=70, gather=.3, ribs=5, veins=.6, tip=.018, flute=.07,
      elbow=.5, pleat=.01, shoots=.4)
@@ -246,63 +246,68 @@ tree("coast sheoak", "Casuarina equisetifolia", "pine", 17, 4.8, .24, "#64785a",
 SPRUCE = dict(many=150, long=.13, wide=.013, open=.95, twig=.012, bare=0)
 BOUGH = dict(many=170, low=-.32, high=.55, sag=.22, tip=.26, hang=.42)
 FLAT = T(16, .46, .52, sub=3, bare=.05, clear=0, shape=.2, deep=.12, angle=.95)
-tree("Norway spruce", "Picea abies", "spruce", 28, 6.2, .36, "#45613a", "#8a5c36", ("#8c6e5a", "#4c382b"), ("Picea orientalis", "Picea obovata", "Picea omorika", "Picea sitchensis", "Picea rubens", "Picea *"),
-     form="spire", base=.05, sprays=2800, spray=1.4, breadth=.46, bough=dict(many=190, low=-.3, high=.5, sag=.26, tip=.38, hang=.72, bare=.04, tipward=.6, lost=.04), long=.16,
-     open=.42, hang=.05, thick=.0032, needle=SPRUCE, twigs=T(16, .46, .52, sub=3, bare=.05, clear=0, shape=.2, deep=.08, angle=.95, droop=.7), through=.2,
-     crown=[(0, .8), (.07, 1), (.2, .92), (.4, .74), (.65, .46), (.85, .2), (.95, .09), (1, .02)], scan="plane", uneven=.25)
-tree("white spruce", "Picea glauca", "spruce", 20, 4.0, .26, "#567050", "#8c7758", ("#968e86", "#574d46"), ("Picea mariana", "Picea engelmannii*", "Picea schrenkiana*", "Abies lasiocarpa*", "Abies sibirica"),
+tree("Norway spruce", "Picea abies", "spruce", 28, 6.8, .36, "#4b6a3f", "#8a5c36", ("#8c6e5a", "#4c382b"), ("Picea orientalis", "Picea obovata", "Picea omorika", "Picea sitchensis", "Picea rubens", "Picea *"),
+     form="spire", base=.05, sprays=2800, spray=1.4, breadth=.46, bough=dict(many=190, low=-.3, high=.45, sag=.28, tip=.36, hang=.78, bare=.04, tipward=.95, lost=.04), long=.16,
+     open=.42, hang=.05, thick=.0032, needle=SPRUCE, twigs=T(12, .5, .62, sub=1, bare=.05, clear=0, shape=.45, deep=.08, angle=.55, droop=.6), through=.2,
+     crown=[(0, .8), (.07, 1), (.2, .94), (.4, .79), (.65, .55), (.85, .28), (.95, .12), (1, .02)], scan="plane", uneven=.25)
+tree("white spruce", "Picea glauca", "spruce", 20, 4.3, .26, "#567050", "#8c7758", ("#968e86", "#574d46"), ("Picea mariana", "Picea engelmannii*", "Picea schrenkiana*", "Abies lasiocarpa*", "Abies sibirica"),
      form="spire", base=.04, sprays=2800, spray=1.05, breadth=.46,
-     bough=dict(many=210, low=-.12, high=.55, sag=.12, tip=.26, hang=.1, up=.15, dish=.04, bare=.04, tipward=.62, lost=.03, thick=.006), long=.12, open=.42, hang=-.05, thick=.0032,
-     needle=dict(many=130, long=.15, wide=.012, open=.95, twig=.012, bare=0), twigs=T(16, .46, .52, sub=3, bare=.05, clear=0, shape=.2, deep=.2, angle=.95, droop=.3), through=.2,
-     crown=[(0, .8), (.06, 1), (.2, .9), (.4, .68), (.65, .4), (.85, .17), (.95, .07), (1, .02)], scan="plane", uneven=.2)
-tree("Colorado blue spruce", "Picea pungens", "spruce", 18, 4.4, .26, "#72898a", "#94704c", ("#8d8581", "#4c4340"), ("Abies concolor", "Picea pungens*"),
+     bough=dict(many=210, low=-.12, high=.5, sag=.12, tip=.24, hang=.1, up=.2, dish=.04, bare=.04, tipward=.95, lost=.03, thick=.006), long=.13, open=.42, hang=-.05, thick=.0032,
+     needle=dict(many=150, long=.135, wide=.011, open=1.05, twig=.012, bare=0), twigs=T(13, .38, .62, sub=1, bare=.05, clear=0, shape=.4, deep=.2, angle=.8, droop=.2, up=.3),
+     through=.2, crown=[(0, .8), (.06, 1), (.2, .92), (.4, .74), (.65, .48), (.85, .24), (.95, .11), (1, .02)], scan="plane", uneven=.2)
+tree("Colorado blue spruce", "Picea pungens", "spruce", 18, 4.4, .26, "#7c9496", "#94704c", ("#8d8581", "#4c4340"), ("Abies concolor", "Picea pungens*"),
      form="spire", base=.02, sprays=2800, spray=1.15, breadth=.48,
-     bough=dict(many=190, low=-.1, high=.6, sag=.1, tip=.2, hang=.06, up=.12, dish=.03, whorl=24, bare=.05, tipward=.68, lost=.03, thick=.008), long=.15, open=.45, hang=-.15,
-     thick=.004, needle=dict(many=130, long=.19, wide=.012, open=1.3, twig=.014, bare=0, young=.45), twigs=T(13, .46, .52, sub=2, bare=.05, clear=0, shape=.25, deep=.25), through=.15,
+     bough=dict(many=200, low=-.1, high=.6, sag=.1, tip=.2, hang=.06, up=.12, dish=.03, whorl=30, crowd=.8, bare=.05, tipward=.8, lost=.03, thick=.008), long=.15, open=.45, hang=-.15,
+     thick=.004, needle=dict(many=130, long=.19, wide=.012, open=1.3, twig=.014, bare=0, young=.45),
+     twigs=T(11, .42, .62, sub=1, bare=.05, clear=0, shape=.3, deep=.25, angle=.8, droop=.25), through=.15,
      crown=[(0, .8), (.06, 1), (.2, .9), (.4, .68), (.65, .4), (.85, .17), (.95, .07), (1, .02)], scan="camphor", uneven=.25)
-tree("silver fir", "Abies alba", "spruce", 26, 5.0, .36, "#3b5a3b", "#867765", ("#8f8b84", "#5c5751"), ("Abies balsamea", "Abies nordmanniana*", "Abies *", "Tsuga *"),
+tree("silver fir", "Abies alba", "spruce", 26, 5.4, .36, "#3b5a3b", "#766a58", ("#8f8b84", "#5c5751"), ("Abies balsamea", "Abies nordmanniana*", "Abies *", "Tsuga *"),
      form="spire", base=.06, sprays=2800, spray=1.35, breadth=.5,
-     bough=dict(many=190, low=-.06, high=.42, sag=.12, tip=.08, hang=.03, dish=-.06, whorl=30, rough=.1, bare=.05, lost=.04),
-     crown=[(0, .75), (.08, 1), (.25, .94), (.5, .7), (.75, .42), (.9, .2), (1, .03)], long=.15, open=.6, hang=0, thick=.005,
+     bough=dict(many=230, low=-.14, high=.45, sag=.16, tip=.18, hang=.12, up=.06, dish=-.05, whorl=42, rough=.25, bare=.05, tipward=.9, lost=.06),
+     crown=[(0, .75), (.08, 1), (.25, .93), (.5, .72), (.75, .44), (.9, .2), (1, .02)], long=.15, open=.6, hang=0, thick=.005,
      needle=dict(many=90, long=.17, wide=.02, open=1.25, lie="flat", twig=.012),
-     twigs=T(12, .46, .5, sub=2, bare=.05, clear=0, shape=.2, deep=.02, angle=.9, flat=.9, stray=.12, droop=.6), through=.2, scan="maple", flute=0, uneven=.25, flare=.2)
-tree("Douglas fir", "Pseudotsuga menziesii", "spruce", 38, 7.0, .62, "#4c6840", "#7f6a50", ("#94867b", "#4c392e"), ("Pseudotsuga *", "Tsuga heterophylla", "Tsuga mertensiana", "Abies grandis", "Abies amabilis", "Abies procera", "Keteleeria *"),
+     twigs=T(12, .46, .6, sub=1, bare=.05, clear=0, shape=.2, deep=.02, angle=.85, flat=.95, stray=.1, droop=.35), through=.2, scan="maple", flute=.03, uneven=.45, flare=.4)
+tree("Douglas fir", "Pseudotsuga menziesii", "spruce", 38, 7.6, .62, "#4a6a47", "#7f6a50", ("#85746a", "#40302a"), ("Pseudotsuga *", "Tsuga heterophylla", "Tsuga mertensiana", "Abies grandis", "Abies amabilis", "Abies procera", "Keteleeria *"),
      form="spire", base=.14, uneven=.65, sprays=2800, spray=1.75, breadth=.46,
-     bough=dict(many=105, low=-.2, high=.4, sag=.22, tip=.34, hang=.5, dish=-.06, rough=.2, lost=.18, bare=.06, tipward=.65, thick=.013), long=.17, open=.42, hang=.15, thick=.003,
-     needle=dict(many=130, long=.16, wide=.012, open=1.2, twig=.011), twigs=T(16, .46, .52, sub=3, bare=.05, clear=0, shape=.2, deep=.08, angle=.95, droop=.8), through=.2,
-     crown=[(0, .6), (.08, .95), (.2, 1), (.45, .82), (.7, .58), (.88, .34), (1, .05)], scan="willow_old", flute=.06, flare=.42)
-tree("Scots pine", "Pinus sylvestris", "pine", 22, 4.8, .32, "#6c7a56", "#86694f", ("#8d7a6b", "#41332c"), ("Pinus densiflora", "Pinus resinosa", "Pinus thunbergii", "Pinus tabuliformis", "Pinus mugo*", "Pinus uncinata", "Pinus banksiana", "Pinus luchuensis"),
-     base=.46, leader=.45, uneven=.8, climb=.14, wild=.36, crook=.022, sprays=1550, spray=.85, loose=.7, lift=.5, tufts=34, gather=.58, flat=.9, leafy=3, flat_spread=.45,
-     crown=[(0, .3), (.18, .6), (.42, .9), (.68, 1), (.86, .92), (.96, .62), (1, .3)], long=.20, open=.7, hang=-.15, thick=.006,
-     needle=dict(many=90, long=.38, wide=.008, open=1.15, lie="tuft", bare=.08, twig=.014, droop=.03), twigs=T(9, .4, .9, sub=1, bare=.6, clear=.45, end=2), through=.2, limbs=9,
-     scan="pine", upper=dict(colour="#c08350", above=.36), heads=.5, flare=.35, elbow=.45)
+     bough=dict(many=105, low=-.2, high=.4, sag=.22, tip=.34, hang=.45, dish=-.06, rough=.2, lost=.15, bare=.06, tipward=.95, thick=.013), long=.17, open=.42, hang=.15, thick=.003,
+     needle=dict(many=130, long=.16, wide=.012, open=1.2, twig=.011), twigs=T(13, .42, .62, sub=1, bare=.05, clear=0, shape=.35, deep=.1, angle=.75, droop=.75), through=.2,
+     crown=[(0, .6), (.08, .95), (.2, 1), (.45, .82), (.7, .58), (.88, .34), (1, .05)], scan="camphor", flute=.09, flare=.42, broad=2.2, stretch=1.7)
+tree("Scots pine", "Pinus sylvestris", "pine", 22, 5.3, .32, "#70815f", "#86694f", ("#8d7a6b", "#41332c"), ("Pinus densiflora", "Pinus resinosa", "Pinus thunbergii", "Pinus tabuliformis", "Pinus mugo*", "Pinus uncinata", "Pinus banksiana", "Pinus luchuensis"),
+     base=.46, leader=.45, uneven=.8, climb=.14, wild=.36, crook=.022, sprays=1550, spray=.85, loose=.7, lift=.5, tufts=24, gather=.68, flat=.9, leafy=3, flat_spread=.45,
+     crown=[(0, .25), (.2, .55), (.45, .85), (.7, 1), (.88, .96), (.97, .7), (1, .4)], long=.20, open=.7, hang=-.15, thick=.006,
+     needle=dict(many=90, long=.38, wide=.008, open=1.15, lie="tuft", bare=.08, twig=.014, droop=.03),
+     twigs=T(7, .38, .9, sub=1, bare=.6, clear=.35, end=3, up=.5, angle=.75, **{"from": .45}), through=.2, limbs=9, scan="pine", upper=dict(colour="#c08350", above=.36), heads=.5,
+     flare=.35, elbow=.45)
 tree("pitch pine", "Pinus rigida", "pine", 16, 4.5, .24, "#66753f", "#6b5440", ("#776b62", "#2e2724"), ("Pinus serotina", "Pinus pungens", "Pinus echinata", "Pinus virginiana"),
-     base=.24, leader=.82, uneven=.85, climb=.04, wild=.38, crook=.04, sprays=1700, spray=.72, loose=.8, lift=.45, tufts=75, gather=.8,
+     base=.24, leader=.82, uneven=.85, climb=.04, wild=.38, crook=.04, sprays=1350, spray=.72, loose=.8, lift=.6, tufts=75, gather=.8,
      crown=[(0, .6), (.12, .92), (.32, 1), (.6, .82), (.82, .55), (.94, .32), (1, .08)], long=.22, open=.7, hang=-.1, thick=.006,
-     needle=dict(many=115, long=.42, wide=.0085, open=1.6, lie="tuft", bare=.1, twig=.018), twigs=T(9, .4, .9, sub=1, bare=.6, clear=.45, end=2), through=.2, droop=.09, tips_up=.18,
-     scan="pine", leafy=2)
+     needle=dict(many=115, long=.44, wide=.008, open=1.5, lie="tuft", bare=.4, twig=.02), twigs=T(7, .42, .9, sub=1, bare=.65, clear=.5, end=2, up=.4), through=.2, droop=.09,
+     tips_up=.18, scan="pine", leafy=2)
 tree("Aleppo pine", "Pinus halepensis", "pine", 14, 5.8, .28, "#707c4a", "#a09685", ("#8d8078", "#463a34"), ("Pinus brutia*", "Pinus pinaster", "Pinus radiata", "Pinus canariensis", "Pinus sabiniana", "Pinus roxburghii"),
-     base=.24, leader=.35, uneven=.8, climb=.22, wild=.28, crook=.04, sprays=2300, spray=.85, loose=.7, lift=.18, tufts=54, gather=.6, crown=ROUND, long=.22, open=.7, hang=-.05,
-     thick=.006, needle=dict(many=119, long=.4, wide=.0056, open=1.37, lie="tuft", bare=.25, twig=.011, droop=.18), twigs=T(10, .44, .9, sub=1, bare=.65, clear=.5, end=2, droop=.85),
-     through=.25, limbs=7, droop=.1, lean=.07, scan="pine")
-tree("stone pine", "Pinus pinea", "umbrella", 17, 7.2, .36, "#657341", "#8d6f52", ("#937868", "#35291f"), ("Pinus pinea*", "Pinus nigra pallasiana", "Pinus heldreichii"),
-     base=.58, leader=.06, uneven=.3, climb=.3, wild=.2, layer=.1, crown=[(0, .12), (.14, .42), (.32, .93), (.5, 1), (.7, .84), (.9, .5), (1, .14)], sprays=2700, spray=.95, loose=.65,
-     lift=.7, long=.22, open=.7, hang=-.2, thick=.006, needle=dict(many=119, long=.54, wide=.0072, open=1.37, lie="tuft", bare=.2, twig=.014),
-     twigs=T(9, .42, .9, sub=1, bare=.55, clear=.4, end=2), skin=2, through=.2, fork=.85, limbs=7, crook=.022, tufts=70, gather=.35, scan="pine")
-tree("ponderosa pine", "Pinus ponderosa", "pine", 30, 6.4, .48, "#66774f", "#96683f", ("#b48a6e", "#3a2b24"), ("Pinus jeffreyi", "Pinus nigra*", "Pinus taeda", "Pinus palustris", "Pinus elliottii*", "Pinus massoniana", "Pinus kesiya*", "Pinus merkusii", "Pinus caribaea*", "Pinus oocarpa", "Pinus *"),
-     base=.22, leader=.94, uneven=.5, climb=.0, wild=.2, sprays=2800, spray=1.1, loose=.7, lift=.4, tufts=95, gather=.6, flat=1.1, leafy=3,
-     crown=[(0, .68), (.1, .93), (.25, 1), (.5, .86), (.75, .62), (.92, .36), (1, .1)], long=.27, open=.75, hang=-.05, thick=.008,
-     needle=dict(many=161, long=.62, wide=.0064, open=1.56, lie="tuft", bare=.35, twig=.018, droop=.12), twigs=T(6, .40, 1.0, sub=1, bare=.7, clear=.55, end=1), skin=2, through=.2,
-     droop=.05, tips_up=.22, taper=1.35, lean=.012, scan="pine")
-tree("eastern white pine", "Pinus strobus", "pine", 29, 6.6, .40, "#5f7455", "#7c6e58", ("#756c62", "#2f2a25"), ("Pinus wallichiana", "Pinus monticola", "Pinus lambertiana", "Pinus koraiensis", "Pinus armandii", "Pinus cembra*", "Pinus sibirica", "Pinus parviflora", "Pinus flexilis", "Pinus albicaulis"),
-     base=.18, leader=.95, uneven=.65, climb=.10, wild=.18, sprays=2800, spray=1.1, loose=.55, lift=.35, tufts=95, gather=.62, flat=1.5, flat_spread=.35, layer=.3,
-     crown=[(0, .62), (.1, .9), (.28, 1), (.55, .84), (.8, .55), (.94, .28), (1, .06)], long=.20, open=.7, hang=0, thick=.006,
-     needle=dict(many=119, long=.52, wide=.0064, open=1.04, lie="tuft", bare=.2, twig=.011), twigs=T(10, .42, .75, sub=1, bare=.55, clear=.4, end=2), through=.25, taper=1.25, lean=.015,
-     tips_up=.16, scan="camphor")
-tree("lodgepole pine", "Pinus contorta", "pine", 18, 3.0, .18, "#5a6b3b", "#8a6c4c", ("#85776d", "#372c29"), ("Pinus contorta*", "Pinus clausa", "Pinus attenuata"),
-     base=.18, leader=.97, uneven=.5, climb=.24, wild=.2, sprays=2300, spray=.7, loose=.65, lift=.5, crown=[(0, .7), (.1, .95), (.25, 1), (.5, .78), (.75, .5), (.92, .26), (1, .06)],
-     long=.24, open=.7, hang=-.15, thick=.007, needle=dict(many=161, long=.30, wide=.0076, open=1.30, lie="tuft", bare=.08, twig=.013, droop=.02),
-     twigs=T(8, .42, .68, sub=1, bare=.35, clear=.15, end=1, up=.35), through=.2, tips_up=.25, lean=.012, tufts=60, gather=.6, scan="plane")
+     base=.24, leader=.35, uneven=.65, climb=.3, wild=.28, crook=.03, sprays=2500, spray=.85, loose=.7, lift=.4, tufts=42, gather=.55,
+     crown=[(0, .5), (.12, .82), (.35, 1), (.6, .97), (.8, .8), (.92, .56), (1, .2)], long=.22, open=.7, hang=-.05, thick=.0045,
+     needle=dict(many=110, long=.42, wide=.0045, open=1.25, lie="tuft", bare=.5, twig=.009, droop=.2),
+     twigs=T(8, .42, .9, sub=1, bare=.6, clear=.4, end=2, droop=.6, crook=.2, angle=.7, **{"from": .3}), through=.25, limbs=7, droop=.1, lean=.05, scan="pine", heads=.25, flat=.55,
+     leafy=3)
+tree("stone pine", "Pinus pinea", "umbrella", 17, 7.4, .36, "#657341", "#8d6f52", ("#80604f", "#241813"), ("Pinus pinea*", "Pinus nigra pallasiana", "Pinus heldreichii"),
+     base=.52, leader=.02, uneven=.25, climb=.35, wild=.2, layer=.1, crown=[(0, 0), (.4, 0), (.43, .6), (.52, .92), (.62, 1), (.76, .86), (.89, .56), (.96, .3), (1, .1)], sprays=2700,
+     spray=.95, loose=.65, lift=.95, long=.22, open=.7, hang=-.2, thick=.006, needle=dict(many=130, long=.54, wide=.006, open=1.15, lie="tuft", bare=.4, twig=.013),
+     twigs=T(9, .42, .9, sub=1, bare=.55, clear=.4, end=2), skin=2, through=.2, fork=.85, limbs=6, crook=.022, tufts=90, gather=.3, scan="pine", hollow=.2, heads=.25, leafy=2.5,
+     stretch=1.7, broad=1.2, spokes=[8, .8, .42])
+tree("ponderosa pine", "Pinus ponderosa", "pine", 30, 6.4, .48, "#66774f", "#745844", ("#b08468", "#2c1f1a"), ("Pinus jeffreyi", "Pinus nigra*", "Pinus taeda", "Pinus palustris", "Pinus elliottii*", "Pinus massoniana", "Pinus kesiya*", "Pinus merkusii", "Pinus caribaea*", "Pinus oocarpa", "Pinus *"),
+     base=.22, leader=.94, uneven=.5, climb=.0, wild=.2, sprays=2800, spray=1.1, loose=.7, lift=.5, tufts=120, gather=.72, flat=.9, leafy=3,
+     crown=[(0, .6), (.12, .88), (.3, 1), (.55, .92), (.78, .7), (.92, .42), (1, .12)], long=.27, open=.75, hang=-.05, thick=.006,
+     needle=dict(many=170, long=.62, wide=.0052, open=1.5, lie="tuft", bare=.6, twig=.012, droop=.12), twigs=T(6, .40, 1.0, sub=1, bare=.7, clear=.55, end=1), skin=2, through=.2,
+     droop=.05, tips_up=.3, taper=1.35, lean=.012, scan="pine", broad=1.4, stretch=1.6)
+tree("eastern white pine", "Pinus strobus", "pine", 29, 7.4, .40, "#5f7455", "#7c6e58", ("#6a6058", "#28221d"), ("Pinus wallichiana", "Pinus monticola", "Pinus lambertiana", "Pinus koraiensis", "Pinus armandii", "Pinus cembra*", "Pinus sibirica", "Pinus parviflora", "Pinus flexilis", "Pinus albicaulis"),
+     base=.18, leader=.95, uneven=.8, climb=.2, wild=.18, sprays=2800, spray=1.1, loose=.55, lift=.35, tufts=80, gather=.62, flat=1.2, flat_spread=.35, layer=.15,
+     crown=[(0, .6), (.12, .9), (.35, 1), (.6, .88), (.82, .62), (.94, .36), (1, .08)], long=.20, open=.7, hang=0, thick=.006,
+     needle=dict(many=130, long=.52, wide=.0052, open=1.0, lie="tuft", bare=.45, twig=.011, droop=.14), twigs=T(10, .42, .75, sub=1, bare=.55, clear=.4, end=2), through=.25,
+     taper=1.25, lean=.015, tips_up=.24, scan="pine", broad=.75, stretch=1.6, flare=.32, flute=.05)
+tree("lodgepole pine", "Pinus contorta", "pine", 18, 3.4, .18, "#5a6b3b", "#8a6c4c", ("#6e5d52", "#2a201c"), ("Pinus contorta*", "Pinus clausa", "Pinus attenuata"),
+     base=.13, leader=.97, uneven=.5, climb=.3, wild=.2, sprays=2000, spray=.8, loose=.65, lift=.65, crown=[(0, .7), (.1, .95), (.25, 1), (.5, .78), (.75, .5), (.92, .26), (1, .06)],
+     long=.34, open=.7, hang=-.15, thick=.007, needle=dict(many=260, long=.19, wide=.0052, open=1.25, lie="tuft", bare=.04, twig=.014, droop=.02),
+     twigs=T(5, .5, .7, sub=1, bare=.35, clear=.05, end=1, up=.6, angle=.7), through=.2, tips_up=.35, lean=.012, tufts=70, gather=.65, scan="plane", broad=.7, stretch=.8)
 tree("European larch", "Larix decidua", "spruce", 25, 5.4, .34, "#6d8647", "#a08a5e", ("#94867b", "#4a3a31"), ("Larix *", "Pseudolarix *"),
      form="spire", base=.12, uneven=.6, sprays=2800, spray=1.1, breadth=.46, bough=dict(many=130, low=-.2, high=.5, sag=.2, tip=.32, hang=.52, up=.1, lost=.1, thick=.012), long=.15,
      open=.6, hang=.35, thick=.0045, needle=dict(many=140, long=.21, wide=.009, lie="bunch", bunches=5, twig=.013),
@@ -324,7 +329,7 @@ tree("Japanese cedar", "Cryptomeria japonica", "spruce", 27, 4.9, .45, "#5a7046"
      needle=dict(many=150, long=.085, wide=.017, open=.68, twig=.013, droop=-.12), twigs=T(12, .46, .45, sub=2, bare=.05, clear=0, shape=.35, deep=.4, droop=.75), through=.2,
      lean=.012, crook=.006, taper=1.25, flare=.8, scan="cedar")
 tree("giant sequoia", "Sequoiadendron giganteum", "spruce", 68, 10.2, 2.5, "#64794f", "#7d6a4a", ("#79492f", "#2a1610"), ("Sequoiadendron *", "Sequoia sempervirens"),
-     base=.5, leader=.98, limbs=46, uneven=.7, climb=.10, wild=.12, onward=.55, droop=.05, tips_up=.28, clouds=dict(many=48, size=.4, near=.4, flat=.8), tip=.05,
+     base=.5, leader=.98, limbs=46, uneven=.9, climb=.10, wild=.2, onward=.4, droop=.05, tips_up=.28, clouds=dict(many=80, size=.36, near=.2, flat=1.0), tip=.05,
      crown=[(0, .45), (.1, .7), (.35, .92), (.65, 1), (.85, .95), (.95, .8), (1, .5)], sprays=2800, spray=1.9, breadth=.5, lift=.25, taper=2.3, flare=.75, flute=.10, scan="sequoia",
      long=.34, open=.55, hang=0, thick=.006, scale=dict(wide=.006, side=(20, 8), angle=.3, deep=.35), twigs=T(14, .44, .5, sub=1, bare=0, clear=0, deep=.35, flat=.25, crook=.05),
      through=.15, lean=.01, crook=.004, elbow=.1, hang_sprays=.8, stretch=2.0)
