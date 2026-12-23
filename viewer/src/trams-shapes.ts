@@ -63,11 +63,12 @@ class Hull {
     }
   }
   /** A lid over it, or a floor: flat, or up to a ridge along the middle in rows of [how far in, how high]. */
-  roof(k: Shell, rows: [number, number][]): Shell {
-    const pts = rows.map(([g, y]) => { const n = Math.ceil(this.len / 0.35), l: V3[] = []; for (let i = 0; i <= n; i++) { const [p, m] = this.on((i / n) * this.len, rows[0][1]), w = Math.min(g, Math.max(0, Math.abs(p[0]) - 0.02) / Math.max(0.05, Math.abs(m[0]) + 0.05)); l.push([p[0] - m[0] * w, y, p[2] - m[2] * Math.min(g, 0.9)]); } return l; });
+  roof(k: Shell, rows: [number, number][], /** half its width and half its length, if it goes all the way round: then each step is the outline made smaller, which never crosses itself in the corners */ round?: P2): Shell {
+    const pts = rows.map(([g, y]) => { const n = Math.ceil(this.len / (round ? 0.2 : 0.35)), l: V3[] = []; for (let i = 0; i <= n; i++) { const [p, m] = this.on((i / n) * this.len, rows[0][1]); if (round) { l.push([p[0] * (1 - g / round[0]), y, p[2] * (1 - g / round[1])]); continue; } const w = Math.min(g, Math.max(0, Math.abs(p[0]) - 0.02) / Math.max(0.05, Math.abs(m[0]) + 0.05)); l.push([p[0] - m[0] * w, y, p[2] - m[2] * Math.min(g, 0.9)]); } return l; });
+    const slope = rows.map((_, q): P2 => { const a = rows[Math.max(0, q - 1)], b = rows[Math.min(rows.length - 1, q + 1)]; return [b[1] - a[1], Math.max(0.02, b[0] - a[0])]; });
     for (let r = 1; r < pts.length; r++) for (let i = 1; i < pts[r].length; i++) {
-      const a = pts[r - 1][i - 1], b = pts[r - 1][i], c = pts[r][i], d = pts[r][i - 1], rise = rows[r][1] - rows[r - 1][1], run = Math.max(0.02, rows[r][0] - rows[r - 1][0]), m = this.on(((i - 0.5) / (pts[r].length - 1)) * this.len, rows[0][1])[1], l = Math.hypot(rise, run);
-      k.face([a, b, c, d], [(m[0] * rise) / l, run / l, (m[2] * rise) / l]);
+      const g = pts[r].length - 1, nor = (q: number, j: number): V3 => { const m = this.on((j / g) * this.len, rows[0][1])[1], [rise, run] = slope[q], l = Math.hypot(rise, run); return [(m[0] * rise) / l, run / l, (m[2] * rise) / l]; };
+      k.face([pts[r - 1][i - 1], pts[r - 1][i], pts[r][i], pts[r][i - 1]], [nor(r - 1, i - 1), nor(r - 1, i), nor(r, i), nor(r, i - 1)]);
     }
     const top = pts[pts.length - 1], n = top.length - 1;
     // (what is left in the middle: straight across, from one side to the other)
@@ -243,7 +244,7 @@ function old(k: Shell, glass: Shell | null, c: Colours): void {
   high(); h.patch(k, 0, h.len, 2.30, 2.58);
   for (const [a, b] of doors) { k.paint(GASKET, 0.7); h.patch(k, a - 0.015, a, 0.60, 2.36, -0.004); h.patch(k, b, b + 0.015, 0.60, 2.36, -0.004); h.patch(k, (a + b) / 2 - 0.006, (a + b) / 2 + 0.006, 0.60, 1.44, -0.003); k.paint(OAK, 0.75); const [p] = h.on((a + b) / 2, 0.4); k.box(0.26, 0.035, 0.72, p[0] - Math.sign(p[0]) * 0.02, 0.36, p[2]); }
   k.paint(0x3a3d40, 0.5, 0.2); h.patch(k, 0, h.len, 1.355, 1.375, -0.006); h.patch(k, 0, h.len, 0.56, 0.60, -0.008);
-  k.paint(0x8d9093, 0.7); h.roof(k, [[-0.07, 2.56], [-0.05, 2.62], [0.10, 2.72], [0.34, 2.82], [0.62, 2.89], [0.86, 2.92]]);
+  k.paint(0x8d9093, 0.7); h.roof(k, [[-0.07, 2.56], [-0.05, 2.62], [0.10, 2.72], [0.34, 2.82], [0.62, 2.89], [0.86, 2.92]], [1.17, half]);
   for (const d of [1, -1]) {
     const z = d * half;
     lamp(k, 0, 1.02, z + d * 0.01, 0.12, d, d > 0 ? SKIN.head : SKIN.plain, near);
