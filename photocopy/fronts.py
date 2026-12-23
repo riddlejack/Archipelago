@@ -49,6 +49,8 @@ def walls(w, cam: Camera, reach: float = REACH) -> list[Wall]:
     eye, out = np.array([cam.x, cam.z]), []
     highest = {s[0]: s[7] for s in w.data["buildings"]["spans"]} if w.data.get("buildings") else {}
     for (poly, h, near), key in zip(w.data["footprints"], w.data["footprint_keys"]):
+        if "/" in key:  # steps, statues: put there by us, with no front to read
+            continue
         if poly.is_empty or shapely.distance(poly, shapely.Point(eye)) > reach or poly.contains(shapely.Point(eye)):
             continue
         r = np.asarray(shapely.geometry.polygon.orient(poly.simplify(0.6)).exterior.coords)[:-1]  # anticlockwise in (x, z)
@@ -234,6 +236,13 @@ def read(w, cam: Camera, image: np.ndarray, u: dict | None = None, people: np.nd
             Y, X = np.mgrid[0:f.shape[0], 0:f.shape[1]]
             P = a.points((X.ravel() + 0.5) / FINE, a.h + 2.5 - (Y.ravel() + 0.5) / FINE)
             mine &= ~unfold.seen_through(u, P, 0.55, before=True)[1].reshape(mine.shape)
+        if u is not None and u.get("walls") is not None:  # and where the photo was found to lie on this very wall
+            c = u["camera"]
+            X, Y = np.meshgrid((np.arange(f.shape[1]) + 0.5) / FINE, a.h + 2.5 - (np.arange(f.shape[0]) + 0.5) / FINE)
+            px, d = c.project(a.points(X.ravel(), Y.ravel()))
+            q = np.clip(px.astype(int), 0, (u["built"].shape[1] - 1, u["built"].shape[0] - 1))
+            hold = (u["walls"] & (u["built"] > 0))[q[:, 1], q[:, 0]] & (np.abs(u["built"][q[:, 1], q[:, 0]] * d - 1) < 0.1)
+            mine[over + FINE:] &= hold.reshape(mine.shape)[over + FINE:]
         body = np.zeros_like(mine)
         body[over + round(1.4 * FINE):max(f.shape[0] - round(3.8 * FINE), over + round(2.5 * FINE))] = True
         body &= mine & ~sky
@@ -259,7 +268,7 @@ def read(w, cam: Camera, image: np.ndarray, u: dict | None = None, people: np.nd
     for key, over in tops(w, W, cam, u).items():
         t = out.setdefault(key, {})
         # a flat roof is set right by moving the wall's top; a ridge is a thing of its own
-        if 0.4 < abs(over) < 4 and not t and max(a.top - a.h for a in W if a.key == key) < 2.5 and tall[key] - over > 2.5:
+        if key not in (w.data.get("footprint_laser") or ()) and 0.4 < abs(over) < 4 and not t and max(a.top - a.h for a in W if a.key == key) < 2.5 and tall[key] - over > 2.5:
             t["height"] = round(tall[key] - over, 2)
         elif not t:
             del out[key]
@@ -370,6 +379,9 @@ def tops(w, W: list[Wall], cam: Camera, u: dict | None) -> dict:
             r = foot
             while r > 0 and Q[r - 1, x] > 0 and abs(Q[r - 1, x] / Q[r, x] - 1) < 0.05:
                 r -= 1
+            top = c.position + (v := c.rays(np.array([[x + 0.5, r + 0.5]]))[0]) / (Q[r, x] * float(v @ -c.rotation()[:, 2]))
+            if abs(top[1] - a.foot - a.h) > 3:  # a front with a dome or a tower behind it has a height of its own
+                continue
             s, q = foot, Q[foot, x]
             while s > 0 and not above[s - 1, x] and abs(near[s - 1, x] / (Q[s - 1, x] if s > r else q) - 1) < 0.25:
                 s -= 1
@@ -429,6 +441,11 @@ def told(t: dict | None, f: fa.Family, where: str, tall: bool) -> fa.Family:
     if "bay" in t:
         f = replace(f, bay=t["bay"], ww=min(t["ww"], t["bay"] * 0.7), fh=t["fh"], wh=min(t["wh"], t["fh"] * 0.7))
     return f
+
+
+def painted(t: dict | None, f: fa.Family) -> fa.Family:
+    """A landmark keeps its make, and takes the colour of its stone from the photo."""
+    return replace(f, walls=(_hex(np.array(t["wall"])),)) if t and "wall" in t else f
 
 
 def _srgb(v: np.ndarray) -> np.ndarray:
