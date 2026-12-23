@@ -166,7 +166,7 @@ export function bulge(tiles: THREE.BufferGeometry[], b: Broad, free: (x: number,
     }
     for (let k = 0; k < n; k++) if (who[k] >= 0) shared[who[k]] = Math.min(shared[who[k]], out[k]);
   }
-  for (const { g, P, n, who, out } of all) {
+  for (const { g, P, n, who, far, out } of all) {
     const G = g.getAttribute('gk').array as Int8Array;
     for (let k = 0; k < n; k++) {
       if (who[k] >= 0) out[k] = shared[who[k]];
@@ -174,6 +174,7 @@ export function bulge(tiles: THREE.BufferGeometry[], b: Broad, free: (x: number,
       most = Math.max(most, out[k]);
     }
     g.setAttribute('big', new THREE.BufferAttribute(out, 1));
+    g.userData.far = far; // (hew.ts goes on from here)
     g.computeBoundingSphere();
     g.computeBoundingBox();
   }

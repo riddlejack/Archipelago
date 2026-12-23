@@ -776,6 +776,11 @@ def _trees(w: World):
         k = w.data["classes"][r]
         i, j = (np.clip(np.rint(v).astype(int), 0, g.n - 1) for v in g.rc(T[m, 0], T[m, 1]))
         snow[m] = (k[::2, ::2] if r == 0 else k)[i, j] == surface.SNOW
+        if r:  # a whole grove on a steep slope would stand half in it and half in the air: one tree of it does stand there
+            gz, gx = np.gradient(w.ground[r], g.cell)
+            one = np.zeros(len(T), bool)
+            one[m] = (T[m, 5] > 0) & (np.hypot(gx, gz)[i, j] > .7)
+            T[one, 3], T[one, 5] = np.minimum(T[one, 3], .42 * T[one, 2]), 0
         if r:  # a grove on a slope is let into it, so that its lower side does not hang
             gz, gx = np.gradient(w.ground[r], g.cell)
             y[m] -= np.minimum(T[m, 2] * .25, np.hypot(gx, gz)[i, j] * T[m, 5] * .28)

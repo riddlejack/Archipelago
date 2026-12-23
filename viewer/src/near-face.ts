@@ -65,6 +65,13 @@ export class NearFace {
   /** One tile of the plain mesh: its triangles in pairs, each pair a square (cliffs.ts). */
   add(g: THREE.BufferGeometry): void { this.tiles.push({ g }); }
 
+  /** A tile has another mesh now (hew.ts). */
+  swap(from: THREE.BufferGeometry, to: THREE.BufferGeometry): void {
+    const t = this.tiles.find((q) => q.g === from);
+    if (t) t.g = to;
+    this.last.at.x = 1e9; // choose again
+  }
+
   /** Where the plain mesh goes: under the fine one, as deep as that may sink. */
   sunk(nk: N): N {
     return Fn(() => {

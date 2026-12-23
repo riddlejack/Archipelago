@@ -16,6 +16,7 @@ import type { Grain, Spot } from './grain';
 import { coat, type CoatDoc } from './coat';
 import { bulge, namer } from './bulge';
 import { NearFace } from './near-face';
+import { Hew, type HewDoc } from './hew';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -23,7 +24,7 @@ const ROCK = 6;
 /** how many doublings lie between one size of broken rock and the next */
 const STEP = 1.6;
 
-export interface CliffsDoc {
+export interface CliffsDoc extends HewDoc {
   /** 0 one mass of rock, 1 flat beds */
   bedded: number;
   /** the pile of beds, bottom to top: colour, and which way the rock leans; how many metres it covers, and how it dips to x and z */
@@ -59,6 +60,8 @@ export class Cliffs {
   }
   /** the faces within reach of the eye, drawn with their true relief */
   near: NearFace | null = null;
+  /** what cuts the faces near the eye finer than they came (?hew=off: nothing) */
+  hew: Hew | null = null;
   /** walls that were scanned from the ground */
   great: BigWall[] = [];
 
@@ -124,14 +127,37 @@ export class Cliffs {
       c.tiles.push(m);
     }
     faces(made, afar);
-    if (grain) bulge(made, grain.broad(), room(doc.water?.falls ? new Float32Array(await src.bin(doc.water.falls.verts)) : null));
+    if (grain) {
+      const free = room(doc.water?.falls ? new Float32Array(await src.bin(doc.water.falls.verts)) : null);
+      bulge(made, grain.broad(), free);
+      made.forEach(tuck);
+      if (d.weak && new URLSearchParams(location.search).get('hew') !== 'off') {
+        c.hew = new Hew(d, free, (a, b) => c.near?.swap(a, b));
+        for (const m of c.tiles) c.hew.add(m, (m.geometry.userData as { far: Float32Array }).far);
+      }
+    }
     if (c.near) c.group.add(c.near.group);
     return c;
   }
 
   update(camera: THREE.PerspectiveCamera, tall: number): void {
+    this.hew?.update(camera.position);
     this.near?.update(camera, tall);
     for (const q of this.great) q.update(camera, tall);
+  }
+}
+
+/** Where the skin of a coarse wall ends it goes under: the ground beside it is drawn in steps as wide, and a corner of the one may stand clear of the other. */
+function tuck(g: THREE.BufferGeometry): void {
+  const P = g.getAttribute('position').array as Float32Array, G = g.getAttribute('gk').array as Int8Array, I = g.index!.array as Uint32Array, far = (g.userData as { far: Float32Array }).far, deep = new Float32Array(far.length);
+  for (let i = 0; i < I.length; i += 3) for (let e = 0; e < 3; e++) {
+    const a = I[i + e] * 3, b = I[i + ((e + 1) % 3)] * 3, d = Math.hypot(P[a] - P[b], P[a + 1] - P[b + 1], P[a + 2] - P[b + 2]);
+    deep[a / 3] = Math.max(deep[a / 3], d); deep[b / 3] = Math.max(deep[b / 3], d);
+  }
+  for (let k = 0; k < far.length; k++) if (far[k] === 0 && deep[k] > 1.5) {
+    const d = Math.min(deep[k] - 1.5, 5) * 0.45;
+    for (let a = 0; a < 3; a++) P[k * 3 + a] -= (G[k * 4 + a] / 127) * d;
+    P[k * 3 + 1] -= d * 0.6;
   }
 }
 
