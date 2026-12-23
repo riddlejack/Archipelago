@@ -1,4 +1,4 @@
-"""What the buildings of a world look like from a camera, as distances: every triangle of them, not their outlines on the map."""
+"""What stands in a world as a camera sees it, as distances: every triangle of its houses and rock faces, not their outlines on the map."""
 
 from __future__ import annotations
 
@@ -88,3 +88,25 @@ def houses(w, cam: Camera, reach: float = 300.0) -> np.ndarray | None:
     I = np.concatenate([index[int(S[i, 0]):int(S[i, 0] + S[i, 1])] for i in some]).reshape(-1, 3)
     own, I = np.unique(I, return_inverse=True)
     return draw(np.asarray(b["position"])[own].astype(float), I.reshape(-1, 3), cam, max(CLOSE, clear(w, cam) or 0))
+
+
+def cliffs(w, cam: Camera, reach: float = 400.0) -> np.ndarray | None:
+    """`draw` for the rock faces that have a skin of their own (cliffs.py)."""
+    P, Q, n = [], [], 0
+    for at, _, _, _, q in w.data.get("cliffs") or []:
+        lo, hi = at.min(0), at.max(0)
+        if len(q) and np.hypot(*np.maximum(np.maximum(lo - cam.position, cam.position - hi), 0)[[0, 2]]) < reach:
+            P.append(at)
+            Q.append(q + n)
+            n += len(at)
+    if not n:
+        return None
+    q = np.concatenate(Q)
+    out = draw(np.concatenate(P).astype(float), np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]), cam)
+    return out if out.any() else None
+
+
+def standing(w, cam: Camera) -> np.ndarray | None:
+    """Houses and rock faces, whichever is nearer."""
+    some = [v for v in (houses(w, cam), cliffs(w, cam)) if v is not None]
+    return np.maximum.reduce(some) if some else None

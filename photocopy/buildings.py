@@ -1009,6 +1009,7 @@ def raise_all(w, log) -> None:
             if p.get("belled") and kin.tower:
                 kin = replace(kin, tower=None)
             p = {**p, "look": kin}
+            fam = fronts.painted(said.get(key), fam)
             guess = guess or float(np.clip(0.26 * math.sqrt(poly.area) + 6, 7, 21))
         else:
             fam = fa.choose(p, guess or seen or 8, poly.area, where, rng, block, bool(lone), bool(count > 160))
@@ -1080,6 +1081,7 @@ def raise_all(w, log) -> None:
     w.data["buildings"] = mesh
     w.data["footprints"] = [(j.poly, j.height, j.near) for j in jobs]
     w.data["footprint_keys"] = keys
+    w.data["footprint_laser"] = {k for j, k in zip(jobs, keys) if j.laser is not None}  # their roofs were measured: no photo knows better
 
 
 SLENDER = {"tower", "chimney", "lighthouse", "monument", "silo", "church", "cathedral", "minaret", "bell_tower", "storage_tank", "water_tower", "windmill", "obelisk", "mosque"}
