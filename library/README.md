@@ -88,3 +88,10 @@ python library/make/brush.py rosa-canina      # a few seconds; without a name, a
 `brush.json` says for each which body it goes on, how long its twigs are, how much it flowers, and `for`, its kin. The pictures lie side by side.
 Upper half: light, half grey being as usual, and the outline. Leaves have no hue of their own, because `photocopy/flora_plants.py` says what
 colour a species is in each month. Lower half: which way each point leans (red right, green up) and how it shines (blue).
+
+## Ground and grass
+
+`photocopy/library/ground/` is soil, turf, needles, moss and fallen leaves, out of CC0 scans: one line each in [`make/ground.py`](make/ground.py).
+`photocopy/library/tuft/` is grass, ten kinds of tuft grown in Blender by [`make/tufts.py`](make/tufts.py): how many blades, how long, how they bend, what
+stands in seed. `python library/make/tufts.py CACHE savanna --look DIR` makes one in under a minute and draws a sheet of it to look at. How both are used is
+in [`docs/photocopy/MATERIALS.md`](../docs/photocopy/MATERIALS.md).

@@ -590,10 +590,10 @@ white raisin bush | Grewia bicolor | shrub | #5f7044 | .9-2.6 | 1 | S.09 G.008 F
 candelabra euphorbia | Euphorbia candelabrum | ocotillo | #56703e | 1.6-5 | 1.4 | S.004 R.005 G.001 | eastafrica:.6 | 
 candelabra tree | Euphorbia ingens | ocotillo | #56703e | 1.6-5 | 1.4 | S.004 R.005 G.001 | horn:.4 | 
 East African wild sisal | Dracaena hanningtonii | rosette | #61754c | .5-1.3 | .9 | S.04 F.07 R.03 T.01 | horn! eastafrica:.5 escarpment:.3 | 
-lion's ear | Leonotis nepetifolia | spike | #d4702a | .7-1.8 | 1 | G.03 S.05 T.04 | eastafrica! horn:.5 sudan:.4 miombo:.4 indiadry:.1 | m=3-8 size=.05
+lion's ear | Leonotis nepetifolia | spike | #d4702a | .7-1.8 | 1 | G.008 S.02 T.04 | eastafrica! horn:.5 sudan:.4 miombo:.4 indiadry:.1 | m=3-6 size=.05
 fireball lily | Scadoxus multiflorus | clover | #cf3224 | .25-.5 | 1 | G.03 F.05 S.03 | eastafrica! miombo sudan:.6 horn guinea:.2 | m=10-4 size=.16
 yellow commelina | Commelina africana | clover | #dcb930 | .1-.3 | 1 | G.12 S.1 F.08 | eastafrica bushveld highveld:.6 miombo | m=3-9 size=.02
-African gladiolus | Gladiolus dalenii | lily | #d67a2a | .5-1.1 | 1 | G.03 S.02 | miombo! highveld eastafrica:.4 afmont:.6 natal:.7 sudan:.3 | m=5-9 size=.055
+African gladiolus | Gladiolus dalenii | lily | #d67a2a | .5-1.1 | 1 | G.03 S.02 | miombo! highveld eastafrica:.4 afmont:.6 natal:.7 sudan:.3 | m=1-6 size=.055
 tissue paper flower | Cycnium tubulosum | disc | #dcc9d6 | .1-.35 | 1 | G.12 | eastafrica! miombo:.4 | m=1-12 size=.045
 Port Royal senna | Senna italica | clover | #d9b72c/#6d8152 | .1-.4 | 1 | A.05 T.06 G.05 S.04 | sahel! sahara:.4 kalahari:.4 | m=7-11 size=.025
 Guiera | Guiera senegalensis | saltbush | #7b8570 | .7-2.2 | .9 | S.13 A.02 G.02 T.03 | sahel! sudan:.5 | 

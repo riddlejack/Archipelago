@@ -39,7 +39,7 @@ Python 3.11 or later. No accounts, no keys, no graphics card to build with; a wo
 - **Leave the people in.** Whoever was in the picture goes on standing there, cut out, in the real place.
 - **Move the sun.** The light is the true light for that hour, day and spot. So are the moon and the dark.
 - **Hold the shutter open.** Press L and fifteen seconds of the place go into one picture: water turns smooth and cars draw lines of light. A photo that was itself a long exposure is met with one just as long.
-- **Go back.** An old photo of a street takes down the towers built since.
+- **Go back.** An old photo of a street takes down the towers built since, and one of a valley clears the woods that have grown before the lens. Black and white works too: the photo stays grey, the place has its colours.
 - **Read the names** of the peaks and towers in view.
 - **See what is real.** Every world carries a receipt: what was surveyed, what was mapped, what was worked out from its surroundings and what was made up.
 - **Take it away** as a side-by-side still, a short film, a link to one exact view, or a single file.
@@ -48,7 +48,7 @@ Python 3.11 or later. No accounts, no keys, no graphics card to build with; a wo
 
 A phone's compass can be 45 degrees out inside a car. So the compass is only a hint. Photocopy marches rays out from the spot over the surveyed ground, 120 km in every direction, to get the skyline that must be there. It slides that skyline over the photo's edges at every quarter of a degree, every tilt and roll, and takes the one that fits and falls apart on either side. Then the whole outline of the place, ridges, tree tops, roofs, shores and roads, is drawn onto the photo's own edges until position, direction and lens settle. On clear mountain views it ends within a pixel at 1600 across. Every result comes with a picture of the lines over the photo, so you can judge for yourself.
 
-It also reads what each part of the photo shows, water, sand, rock, trees, houses, road, with a small network that runs on your machine, and turns the map under it until the kinds agree. On a river bank or a clifftop that finds the very spot, by how much of the water shows.
+It also reads what each part of the photo shows, water, sand, rock, trees, houses, road, with a small network that runs on your machine, and turns the map under it until the kinds agree. On a river bank or a clifftop that finds the very spot, by how much of the water shows. Given Ansel Adams' 1942 picture of the Snake River and a guess, it walked 53 metres down the slope to where his river lies in the right place.
 
 A street has no skyline worth the name. There it goes by the corners and roof lines of the houses, from every spot nearby and from the windows and roofs above it. It found by itself that a 1995 picture of Ludlow Street in New York was shot from fifteen metres up.
 

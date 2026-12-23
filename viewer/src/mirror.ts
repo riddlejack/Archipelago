@@ -5,6 +5,7 @@
 // It is drawn small, and not every frame. A ray from the water is followed into it by its depth, a few steps toward where it lands, so
 // the picture holds for waves, for water a little above or below the level, and for an eye that has moved on a bit since.
 import * as THREE from 'three/webgpu';
+import { MOVERS, NEARBY } from './sun-maps';
 import { Fn, If, dot, float, renderGroup, texture, uniform, vec2, vec3, vec4 } from './nodes';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -43,6 +44,7 @@ export class Mirror {
     const d = (this.target.depthTexture = new THREE.DepthTexture(1, 1));
     d.type = renderer.reversedDepthBuffer ? THREE.FloatType : THREE.UnsignedIntType;
     this.camera.updateProjectionMatrix = () => this.project();
+    for (const l of [MOVERS, NEARBY]) this.camera.layers.enable(l); // people, cars, and the plants close by
   }
 
   /** Before anything chooses what to draw: whether the mirror will be drawn this frame, and where it looks. `level` is null with no water in view. */
