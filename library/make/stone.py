@@ -291,8 +291,9 @@ kind("limestone", "soft pale limestone and marl", ["limestone", "calcarenit", "m
 ))
 
 kind("karst", "hard grey limestone and dolomite", ["dolomit", "dolostone", "dachstein", "dachstein limestone", "reef", "micrit", "marble", "massive limestone", "platform carbonate", "jurassic limestone", "triassic limestone", "cretaceous limestone", "devonian limestone", "carboniferous limestone", "mississippian limestone"], (.37, .365, .345), .8, dict(
-    wall=(rock(scan, "marble_cliff_04", grey=.8), 1.5, lambda r: streaks(r, .3, .6)),
-    other=(rock(scan, "marble_cliff_06", grey=.8), None, lambda r: streaks(r, .3, .6)),
+    # (both in level courses: with the upright joints of marble_cliff_04 in one of them, a bedded wall looked woven)
+    wall=(rock(scan, "marble_cliff_06", grey=.8), 1.5, lambda r: (quiet(r, .8, .8), beds(r, 1.5, .45, slot=.03, fine=.02, tint=.12, dark=.35), streaks(r, .2, .4))),
+    other=(rock(scan, "marble_cliff_03", turn=2, grey=.85), None, lambda r: (quiet(r, .8, .7), beds(r, 1.5, .45, slot=.03, fine=.02, tint=.12, dark=.35), streaks(r, .2, .4))),
     block=(rock(scan, "marble_rock_01", turn=1, grey=.93), 1, plain),
     skin=(rock(scan, "quarry_wall_02", res="8k", cut=(SKIN, .05, .6), grey=.93, plain=.4), 1, lambda r: over(r, rock(scan, "rock_01", res="8k", cut=(SKIN, .3, .3), grey=.9), 1.0, .4)),
 ))
@@ -347,8 +348,8 @@ kind("tuff", "tuff and volcanic ash", ["tuff", "ignimbrit", "pyroclastic", "ash"
 ))
 
 kind("chalk", "chalk", ["chalk", "diatomit"], (.70, .68, .62), .97, dict(
-    wall=(rock(scan, "marble_cliff_04", grey=.7, plain=.5), 1.4, lambda r: flints(r, 3.5)),
-    other=(rock(scan, "marble_cliff_06", grey=.7, plain=.5), None, lambda r: flints(r, 3.5)),
+    wall=(rock(scan, "marble_cliff_06", grey=.7, plain=.5), 1.4, lambda r: (beds(r, 1.1, .16, slot=.03, fine=.0, tint=.05), flints(r, 3.5))),
+    other=(rock(scan, "marble_cliff_03", grey=.8, plain=.6), None, lambda r: (quiet(r, .7, .5), beds(r, 1.1, .16, slot=.03, fine=.0, tint=.05), flints(r, 3.5))),
     block=(rock(scan, "marble_cliff_06", cut=(2.3, .55, .45), grey=.7, plain=.5), 1, lambda r: over(r, rock(scan, "worn_rock_natural_01", grey=.5), .5, .5)),
     skin=(rock(scan, "marble_rock_02", res="8k", cut=(SKIN, .1, .55), grey=.6), 1, lambda r: over(r, rock(scan, "sandstone_cracks", res="8k", cut=(SKIN, .3, .3), grey=.8), 1.0, .5)),
 ))

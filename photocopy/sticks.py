@@ -430,7 +430,7 @@ def stand(u: dict, world, image: np.ndarray, alpha: np.ndarray, shown: dict | No
         if not by_hand and (max(over) < 0.55 or level and rad.mean() > 0.08 and (max(over) < 0.9 or max(over) < 1.8 and rad.max() > 1.55 * rad.min())):  # a bank of grass, the kerb
             continue
         # a foot in the grass, or past the edge of the photo, stands on the ground all the same
-        on_past = 0.0 if by_hand else _foot(E, bool(s.cut[0]), world)
+        on_past = _foot(E, not by_hand and bool(s.cut[0]), world)
         few = lambda v: [round(float(x), 4) for x in np.interp(np.linspace(0, 1, min(len(v), 32)), T, v)]
         out.append(dict(a=[round(float(v), 3) for v in E[0]], b=[round(float(v), 3) for v in E[1]], r=few(rad), bend=few(bend), row=0,
                          long=strip.shape[1], past=round(on_past, 3), rough=round(rough, 2), stands=on_past > 0 or min(over) < 2, told=by_hand))
@@ -786,6 +786,8 @@ def without(alpha: np.ndarray, taken: np.ndarray) -> np.ndarray:
     thick = np.zeros(n)
     np.maximum.at(thick, tag.ravel(), cv2.distanceTransform((left > 40).astype(np.uint8), cv2.DIST_L2, 3).ravel())
     scrap |= (2 * thick < 0.0046 * W) & (count(cv2.dilate(of, size(11)) > 0) > 0.9 * stat[:, cv2.CC_STAT_AREA])
+    # nor a chip of wood that no log laid claim to
+    scrap |= (stat[:, cv2.CC_STAT_AREA] < (0.02 * W) ** 2) & (count(cv2.dilate(of, size(11)) > 0) > 0.6 * stat[:, cv2.CC_STAT_AREA])
     scrap[0] = False
     left[cv2.dilate(scrap[tag].astype(np.uint8), np.ones((3, 3), np.uint8)) > 0] = 0
     return left

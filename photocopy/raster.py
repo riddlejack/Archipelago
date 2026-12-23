@@ -8,6 +8,12 @@ import numpy as np
 from scipy import ndimage
 
 
+def closed(m: np.ndarray, n: int) -> np.ndarray:
+    """`ndimage.binary_closing` that takes the land past the edge of the picture for what lies along it. Left to itself it opens a strip of
+    `n` cells there, and a river has a sill across it where one ring of ground ends."""
+    return ndimage.binary_closing(np.pad(m, 2 * n, mode="edge"), iterations=n)[2 * n:-2 * n, 2 * n:-2 * n]
+
+
 @dataclass
 class Grid:
     """n x n samples covering the square of half-width `half` centred on (cx, cz)."""

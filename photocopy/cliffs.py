@@ -15,7 +15,7 @@ import numpy as np
 from scipy import ndimage
 
 from . import bigwall, blocks, column, panels, relief, stones, strata, surface, upright
-from .raster import Grid, fill
+from .raster import Grid, closed, fill
 
 STEEP = (.85, 1.35)  # a slope is a face from here (40 degrees) and wholly one from here (53)
 STOOD = 9.0  # metres round the photographer that stay plain ground
@@ -319,7 +319,7 @@ def raw(w) -> np.ndarray | None:
         green = 2 * a[..., 1] - a[..., 0] - a[..., 2] > .1 * a.sum(-1)
         lum = ndimage.gaussian_filter(lum, 1 / g.cell)
         m = by & ((s > .4) & (lum > 1.08 * usual) & ~green | (s > .5) & (lum < .6 * usual) & ~green | (s > .9))  # pale, or in its own shade
-    m = ndimage.binary_closing(m, iterations=max(1, round(2 / g.cell))) & ~wet & (s > .3)
+    m = closed(m, max(1, round(2 / g.cell))) & ~wet & (s > .3)
     lab, n = ndimage.label(m, np.ones((3, 3)))
     if not n:
         return None
@@ -410,7 +410,7 @@ def find(w) -> None:
         leaf = leaf[0] if r == 0 else over_sheet(w, leaf[1])
         if leaf is not None:
             no |= (ndimage.gaussian_filter(leaf.astype(np.float32), 5 / g.cell) > .45) & (s < 2.4)
-        m = ndimage.binary_closing(m & ~no, iterations=1) & ~no
+        m = closed(m & ~no, 1) & ~no
         gap, n = ndimage.label(~m)  # a shelf in the middle of a face is part of it
         shelf = (np.bincount(gap.ravel()) * g.cell**2 < 500)[gap] & ~m & ~no
         m |= shelf
@@ -1339,7 +1339,7 @@ def _follow(w, tiles) -> None:
     k = int(44 / g.cell) | 1
     lo, hi = ndimage.minimum_filter(a, k), ndimage.maximum_filter(a, k)
     on = (flat > .7) & (top - a > .15) & (top - a < 6) & (hi - lo > 14) & (top - lo > .62 * (hi - lo)) & (top < hi + .5)
-    on = ndimage.binary_opening(ndimage.binary_closing(on, iterations=2) & np.isfinite(top), iterations=1)
+    on = ndimage.binary_opening(closed(on, 2) & np.isfinite(top), iterations=1)
     level = (w.data["cliff_steep"][0] < .05) & (a - lo > .62 * (hi - lo))
     lab, n = ndimage.label(on | level)  # only what the clifftop goes on into, not a ledge in the wall
     on &= np.isin(lab, np.unique(lab[level & ndimage.binary_dilation(on, iterations=2)]))

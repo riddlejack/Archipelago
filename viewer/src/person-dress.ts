@@ -107,12 +107,15 @@ export const anyplace = (feels = 17): Place => ({ cc: '', air: { feels, wind: 2,
 const FEW_SHORTS = /^(IN|PK|BD|NP|LK|BT|AF|IR|IQ|SA|YE|OM|AE|QA|KW|BH|EG|SD|LY|DZ|MA|TN|MR|ML|NE|TD|ER|ET|SO|DJ|KE|TZ|UG|RW|NG|GH|SN|GM|GN|ZM|MW|BO|PE|EC|GT|MM|TJ|UZ|TM)$/, UMBRELLA = /^(JP|KR|CN|TW|HK|MO|SG|MY|TH|VN|PH|ID|IN|BD|LK|NP)$/;
 /** How many of those on foot put one up, elsewhere: few where it blows and everybody has a hood. Our own estimates, as the colours are. */
 const UMBRELLAS: Record<string, number> = { GB: 0.46, IE: 0.38, IS: 0.05, NO: 0.32, SE: 0.38, DK: 0.32, FI: 0.40, NL: 0.40, BE: 0.50, DE: 0.52, AT: 0.55, CH: 0.55, FR: 0.60, IT: 0.70, ES: 0.68, PT: 0.65, GR: 0.60, US: 0.52, CA: 0.45, AU: 0.48, NZ: 0.30, RU: 0.62, UA: 0.60, PL: 0.58, CZ: 0.56 };
+/** The same in snow. */
+const SNOWY: Record<string, number> = { JP: 0.62, KR: 0.60, CN: 0.42, TW: 0.8, HK: 0.8, IN: 0.35, IT: 0.40, ES: 0.45, FR: 0.28, GR: 0.35, PT: 0.45, GB: 0.22, DE: 0.17, AT: 0.17, CH: 0.15, US: 0.17, CA: 0.05, NO: 0.03, SE: 0.04, FI: 0.03, IS: 0.01, RU: 0.06, UA: 0.10, PL: 0.12, CZ: 0.14 };
 const SOBER = [0x141416, 0x141416, 0x141416, 0x141416, 0x17181d, 0x1c2438, 0x1c2438, 0x3c4046, 0x4a1a20, 0x1f3328], BRIGHT = [0xb3202c, 0x2c5f9a, 0xd8a82a, 0x2f7a5a, 0xc8708a, 0x6a4a8a, 0xc25a34, 0xe4dcc8, 0x6fa8c0, 0x8a2a4a, 0x6f7f45];
 
 export function person(seed: number, place: Place, wish: Wish = {}): Person {
   const stir = (s: number, k: number) => { const q = mulberry(Math.imul(Math.floor(s) ^ Math.floor((s % 1) * 65536), 2654435761) ^ k); for (let i = 0; i < 3; i++) q(); return q; };
   /** their own luck, and that of whoever they go about with */
-  const r = stir(seed, 0x5bd1), g = wish.clan === undefined ? stir(seed, 0x77f3) : stir(wish.clan, 0x77f3), has = (p: number) => r() < p;
+  let luckOf = stir(seed, 0x5bd1);
+  const r = () => luckOf(), g = wish.clan === undefined ? stir(seed, 0x77f3) : stir(wish.clan, 0x77f3), has = (p: number) => r() < p;
   const of = (l: Hues): number => { let s = 0; for (const q of l) s += q[1]; let x = r() * s; for (const q of l) if ((x -= q[1]) < 0) return q[0]; return l[0][0]; }, any = <T>(l: readonly T[]): T => l[Math.min(l.length - 1, Math.floor(r() * l.length))];
   /** the colour one is seen in: friends and families who go about together are not all in the same one */
   const lot = wish.nth === undefined || wish.clan === undefined ? -1 : (stir(wish.clan, 0x4d1b)() + wish.nth * 0.382) % 1, mine = (l: Hues): number => { const u = r(); let s = 0; for (const q of l) s += q[1]; let x = (lot < 0 ? u : lot) * s; for (const q of l) if ((x -= q[1]) < 0) return q[0]; return l[0][0]; };
@@ -418,7 +421,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   let cloth = -1, sort = 0;
   if (wish.rain) {
     const w = stir(seed, 0x5a1d), u = w(), v = w(), k = w();
-    const usual = (UMBRELLA.test(cc) ? 0.88 : UMBRELLAS[cc] ?? 0.55) + (f ? 0.10 : 0) - (years < 26 ? 0.12 : 0) - clamp((air.wind - 5) * 0.035, 0, 0.35) - (/pack/.test(O.prop) ? 0.15 : 0);
+    const usual = (air.snow ? SNOWY[cc] ?? 0.14 : UMBRELLA.test(cc) ? 0.88 : UMBRELLAS[cc] ?? 0.55) + (f ? 0.10 : 0) - (years < 26 ? 0.12 : 0) - clamp((air.wind - 5) * 0.035, 0, 0.35) - (/pack/.test(O.prop) ? 0.15 : 0);
     const takes = wish.brolly ?? (!child && !wish.kit && !photo && !/conical|helmet|bike|hard/.test(O.hat) && !/sport|snow|hivis|swim/.test(style) && u < (style === 'vestment' ? 0.85 : usual));
     if (takes && !wish.free) {
       O.prop = 'umbrella';
@@ -430,6 +433,8 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   }
 
   // ---- hair, beard, glasses
+  // drawn afresh from here on, so that nobody has other hair or a beard because it is colder and they have more on
+  luckOf = stir(seed, 0x2b7f);
   const rh = r(), coily = curl > 0.72, curly = curl > 0.44;
   let hair = child ? (f ? (coily ? (rh < 0.5 ? 'bun' : 'afro') : rh < 0.4 ? 'pony' : rh < 0.65 ? 'bob' : 'long') : coily ? 'buzz' : 'child')
     : f ? (coily ? (rh < 0.30 ? 'afro' : rh < 0.55 ? 'lowBun' : rh < 0.72 ? 'bun' : rh < 0.86 ? 'long' : 'buzz') : old ? (rh < 0.5 ? 'bob' : rh < 0.75 ? 'lowBun' : 'curly') : curly ? (rh < 0.5 ? 'wavy' : rh < 0.7 ? 'pony' : rh < 0.85 ? 'lowBun' : 'curly') : rh < 0.32 ? 'long' : rh < 0.46 ? 'wavy' : rh < 0.62 ? 'bob' : rh < 0.80 ? 'pony' : rh < 0.92 ? 'lowBun' : 'bun')

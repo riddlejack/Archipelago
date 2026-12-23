@@ -79,9 +79,9 @@ function slabs(doc: HewDoc): (x: number, y: number, z: number, cell: number, n: 
     }
     return packs;
   };
-  return lay(gather(1.1), 1, 0.7, 3);
+  return lay(gather(1.1), 3);
 
-  function lay(packs: number[][], size: number, most: number, salt: number): (x: number, y: number, z: number, cell: number, n: number[]) => [number, number] {
+  function lay(packs: number[][], salt: number): (x: number, y: number, z: number, cell: number, n: number[]) => [number, number] {
     const M = packs.length;
     return (x, y, z, cell, n) => {
       if (!M) return [0, 0];
@@ -89,15 +89,15 @@ function slabs(doc: HewDoc): (x: number, y: number, z: number, cell: number, n: 
       let i = 0, e = M - 1;
       while (i < e) { const m = (i + e) >> 1; if (packs[m][0] < s) i = m + 1; else e = m; }
       // metres of bed that one square goes across, and no step comes sharper than that
-      const turn = Math.sqrt(Math.max(0, 1 - (n[0] * b[0] + n[1] * b[1] + n[2] * b[2]) ** 2)), soft = Math.max((size > 1 ? 1.9 : 0.4) * turn, 0.14, 1.3 * cell * turn); // (nor steeper than about one to one: what juts out further than it is wide is a spike)
-      const edge = Math.max(size > 1 ? 1.9 : 0.4, 1.3 * cell), u = along[0] * x + along[2] * z + 0.5 * wave(x / 7, y / 7 + 3, z / 7), v = up[0] * x + up[1] * y + up[2] * z + 0.5 * wave(x / 7 + 4, y / 7, z / 7);
+      const turn = Math.sqrt(Math.max(0, 1 - (n[0] * b[0] + n[1] * b[1] + n[2] * b[2]) ** 2)), soft = Math.max(0.4 * turn, 0.14, 1.3 * cell * turn); // (nor steeper than about one to one: what juts out further than it is wide is a spike)
+      const edge = Math.max(0.4, 1.3 * cell), u = along[0] * x + along[2] * z + 0.5 * wave(x / 7, y / 7 + 3, z / 7), v = up[0] * x + up[1] * y + up[2] * z + 0.5 * wave(x / 7 + 4, y / 7, z / 7);
       const stands = (k: number): [number, number, number] => {
-        const [top, hard, thick] = packs[k], a = pieces(u, size * (3.5 + 6 * chaos(k, salt)), edge, k * 7 + salt), c = pieces(v, size * (3 + 7 * chaos(k, salt + 1)), edge, k * 7 + salt + 1);
-        return [clamp((size > 1 ? 0.4 : 0.26) * thick, 0.12, most) * (1.5 * (hard - 0.5) + 1.1 * (a[0] - 0.5) + 1.1 * (c[0] - 0.5)) * clamp((thick / Math.max(0.1, cell * turn) - 0.7) / 1.2), Math.min(a[1], c[1]), top - thick];
+        const [top, hard, thick] = packs[k], a = pieces(u, (3.5 + 6 * chaos(k, salt)), edge, k * 7 + salt), c = pieces(v, (3 + 7 * chaos(k, salt + 1)), edge, k * 7 + salt + 1);
+        return [clamp(0.26 * thick, 0.12, 0.7) * (1.5 * (hard - 0.5) + 0.3 * (a[0] - 0.5) + 0.3 * (c[0] - 0.5)) * clamp((thick / Math.max(0.1, cell * turn) - 0.7) / 1.2), Math.min(a[1], c[1]), top - thick];
       };
       const own = stands(i), lo = s - own[2], hi = packs[i][0] - s, beside = stands((i + (lo < hi ? M - 1 : 1)) % M), d = Math.min(lo, hi);
-      const open = clamp(wave(x / 11 + 2, y / 11, z / 11) * 2 + 0.55), slot = Math.exp(-((d / Math.max(0.16 * size, soft * 0.7)) ** 2)) * open, crack = Math.exp(-((own[1] / Math.max(0.16, cell * 0.45)) ** 2)) * open;
-      return [own[0] + (beside[0] - own[0]) * 0.5 * (1 - smooth(0, soft, d)) - 0.55 * size * slot - 0.3 * crack + (size > 1 ? 0 : 0.2 * wave(x / 2.3, y / 2.3, z / 2.3) * clamp(2.2 - cell)), clamp(0.55 * slot + 0.3 * crack)];
+      const open = clamp(wave(x / 11 + 2, y / 11, z / 11) * 2 + 0.55), slot = Math.exp(-((d / Math.max(0.16, soft * 0.7)) ** 2)) * open, crack = Math.exp(-((own[1] / Math.max(0.16, cell * 0.45)) ** 2)) * open;
+      return [own[0] + (beside[0] - own[0]) * 0.5 * (1 - smooth(0, soft, d)) - 0.33 * slot - 0.18 * crack + 0.2 * wave(x / 2.3, y / 2.3, z / 2.3) * clamp(2.2 - cell), clamp(0.55 * slot + 0.3 * crack)];
     };
   }
 }
