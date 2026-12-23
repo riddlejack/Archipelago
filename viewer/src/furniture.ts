@@ -3,15 +3,16 @@
 import * as THREE from 'three/webgpu';
 import * as P from './props';
 import { Rows, motorcycle, scooter } from './scooters';
-import { Glow, Stock, halos, plates, propMaterial, wires, type Halo, type Plate, type Wire } from './instances';
+import { Glow, Lid, Stock, halos, plates, propMaterial, wires, type Halo, type Plate, type Wire } from './instances';
 import { castLamps, lampPower, type Light } from './lamplight';
-import { ASPHALT, Cells, along, hash, lampsAt, walkAt, type Arm, type At, type Built, type Ground, type Node, type Road, type Roads, type Signal, type Slot } from './roads';
+import { ASPHALT, PAVING, Cells, along, hash, lampsAt, walkAt, type Arm, type At, type Built, type Ground, type Node, type Road, type Roads, type Signal, type Slot } from './roads';
 import type { Walks } from './walks';
 import type { WorldDoc } from './load';
 import type { Sky } from './sky';
 
 const set = (s: string): Set<string> => new Set(s.split(' '));
 const AMERICA = set('US CA');
+const GRATES = set('FR BE LU CH ES PT IT AR UY CL CN KR SG AE QA'), LONG = set('US CA'); // who lays iron round a street tree, and who gives it a long bed of soil
 /** a slim column, signals before the junction */
 const EUROPE = set('GB IE FR DE NL BE LU ES PT IT CH AT DK SE NO FI IS PL CZ SK HU SI HR RS BA ME MK AL GR BG RO MD UA BY LT LV EE RU GE AM AZ TR CY MT MC AD SM LI XK MA TN DZ IL');
 /** lamps on the poles that carry the wires, signals lying on their side */
@@ -58,6 +59,7 @@ export class Furniture {
     this.fill();
     if (rows) this.twoWheelers(rows, slots, bikes);
     this.lids();
+    this.pits(trunks);
 
     this.glow = new Glow(sky, this.clocks.length, AMERICA.has(this.cc));
     const mat = propMaterial(this.glow), glass = propMaterial(this.glow, true);
@@ -473,6 +475,18 @@ export class Furniture {
     }
   }
 
+  /** The square of soil or iron that a tree on paved ground stands in. */
+  private pits(trunks: [number, number][]): void {
+    const iron = GRATES.has(this.cc), g = this.ground, e = 0.7;
+    trunks.forEach(([x, z], i) => {
+      const k = g.classAt(x, z);
+      if (k !== ASPHALT && k !== PAVING) return;
+      let near = 9, yaw = 0, kerb = false;
+      this.paths.near(x, z, 9, (t) => { const d = Math.hypot(t.x - x, t.z - z); if (d < near) { near = d; yaw = facing(-t.dz, t.dx); kerb = true; } });
+      this.covers.push({ x, y: g.height(x, z), z, yaw, nx: (g.height(x - e, z) - g.height(x + e, z)) / (2 * e), nz: (g.height(x, z - e) - g.height(x, z + e)) / (2 * e), kind: iron ? Lid.iron : kerb && LONG.has(this.cc) ? Lid.bed : Lid.soil, seed: hash(i, 81) });
+    });
+  }
+
   // --------------------------------------------------------------------------------------------------------- in the road
 
   private lids(): void {
@@ -484,7 +498,7 @@ export class Furniture {
         along(r.line, s, this.p);
         const x = this.p.x - this.p.dz * off, z = this.p.z + this.p.dx * off, g = this.ground, e = 0.7;
         if (g.classAt(x, z) !== ASPHALT) return;
-        this.covers.push({ x, y: g.height(x, z), z, yaw: grate ? facing(-this.p.dz, this.p.dx) : hash(seed, 76) * 6.28, nx: (g.height(x - e, z) - g.height(x + e, z)) / (2 * e), nz: (g.height(x, z - e) - g.height(x, z + e)) / (2 * e), grate, seed: hash(seed, 77) });
+        this.covers.push({ x, y: g.height(x, z), z, yaw: grate ? facing(-this.p.dz, this.p.dx) : hash(seed, 76) * 6.28, nx: (g.height(x - e, z) - g.height(x + e, z)) / (2 * e), nz: (g.height(x, z - e) - g.height(x, z + e)) / (2 * e), kind: grate ? Lid.drain : Lid.cover, seed: hash(seed, 77) });
         this.count.covers++;
       };
       const n = Math.max(1, Math.round((s1 - s0) / 38));

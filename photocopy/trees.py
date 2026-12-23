@@ -8,11 +8,14 @@ from scipy import ndimage
 from .raster import Grid
 
 # The viewer's species, by look rather than by botany: each stands for whatever grows to that shape (viewer/src/tree-grow.ts).
-NAMES = ("oak", "spruce", "palm", "cypress", "shrub", "cottonwood", "aspen", "pine", "umbrella", "olive", "eucalyptus", "tropical", "willow", "dry")
-(OAK, SPRUCE, PALM, CYPRESS, SHRUB, COTTONWOOD, ASPEN, PINE, UMBRELLA, OLIVE, EUCALYPTUS, TROPICAL, WILLOW, DRY) = range(14)
+NAMES = ("oak", "spruce", "palm", "cypress", "shrub", "cottonwood", "aspen", "pine", "umbrella", "olive", "eucalyptus", "tropical", "willow", "dry",
+         "plane", "lime", "locust", "cherry", "jacaranda", "fig", "orange", "ginkgo", "elm")
+(OAK, SPRUCE, PALM, CYPRESS, SHRUB, COTTONWOOD, ASPEN, PINE, UMBRELLA, OLIVE, EUCALYPTUS, TROPICAL, WILLOW, DRY,
+ PLANE, LIME, LOCUST, CHERRY, JACARANDA, FIG, ORANGE, GINKGO, ELM) = range(23)
 # a grown one's height, its crown's radius as a share of that, and how dark it is from above (0 pale, 1 dark)
 SHAPE = np.array([(15, .36, .45), (20, .14, 1.0), (10, .27, .3), (12, .085, .9), (2.4, .5, .4), (20, .15, .30), (13, .15, .2), (18, .18, .75), (15, .32, .7), (5.5, .42, .2), (22, .20, .5), (22, .27, .6),
-                  (3.8, .48, .3), (1.6, .6, .3)])
+                  (3.8, .48, .3), (1.6, .6, .3),
+                  (18, .32, .35), (15, .26, .45), (12, .34, .2), (7, .38, .35), (12, .46, .4), (12, .43, .8), (4.4, .34, .7), (13, .21, .25), (15, .36, .45)])
 
 
 def from_canopy(grid: Grid, height: np.ndarray, mask: np.ndarray, min_h: float = 2.6) -> np.ndarray:
@@ -241,54 +244,6 @@ def undergrowth(T: np.ndarray, kind: np.ndarray, river: np.ndarray, rng) -> tupl
     h = np.minimum(np.where(young, rng.uniform(2.5, 7.5, len(i)), rng.uniform(1.8, 4.5, len(i))), T[i, 2] * .5)
     r = h * SHAPE[k, 1] * np.exp(rng.normal(.1, .2, len(i))) * np.where(young, 1.35, 1)
     return np.column_stack([T[i, 0] + np.cos(a) * q, T[i, 1] + np.sin(a) * q, h, r]).astype(np.float32), k
-
-
-STREET = (OAK, PALM, COTTONWOOD, ASPEN, EUCALYPTUS, TROPICAL, UMBRELLA, OLIVE)
-
-
-def kerbside(T: np.ndarray, roads: list, hard, town: np.ndarray, rng) -> np.ndarray:
-    """Trees on streets, made to stand as street trees do: in a line behind the kerb, a car's length apart, one kind to a
-    street, with trunks to walk under. What is lower than a van there is one. Rows of x, z, height, crown, kind; `roads` is
-    pairs of a line and half its width, `hard` says where the ground is paved, `town` the town's share of each species."""
-    import shapely
-    if not len(T) or not roads:
-        return T
-    tree = shapely.STRtree([r[0] for r in roads])
-    at = shapely.points(T[:, 0], T[:, 1])
-    i, d = tree.query_nearest(at, max_distance=22, return_distance=True, all_matches=False)
-    half = np.array([r[1] for r in roads])[i[1]]
-    beside = (d < half + 6) & (hard(T[i[0], 0], T[i[0], 1]) | (d < half + .6))
-    n, seg, d, half = i[0][beside], i[1][beside], d[beside], half[beside]
-    keep = np.ones(len(T), bool)
-    keep[n] = False
-    share = np.array([town[k] for k in STREET]) + 1e-6
-    share[0] += .35 * share.sum()  # planes, limes and maples line streets everywhere
-    pick = rng.choice(STREET, len(roads), p=share / share.sum())
-    out, held = [], {}
-    for a in np.argsort(-T[n, 2]):  # the tallest choose first
-        x, z, h, c, _ = T[n[a]]
-        if h < 4.6:
-            continue
-        line = roads[seg[a]][0]
-        foot = np.array(line.interpolate(line.project(at[n[a]])).coords[0][:2])
-        off = np.array([x, z]) - foot
-        l = np.hypot(*off)
-        ahead = np.array(line.interpolate(line.project(at[n[a]]) + 1).coords[0][:2]) - foot
-        off = off / l if l > .5 else np.array([-ahead[1], ahead[0]]) / max(np.hypot(*ahead), .01)
-        x, z = foot + off * max(l, half[a] + .9) if l < half[a] + .9 or l > half[a] + 2.2 and l < half[a] + 4 else (x, z)
-        if l > half[a] + 2.2 and l < half[a] + 4:
-            x, z = foot + off * (half[a] + 1.0)
-        q = (int(x // 6), int(z // 6))
-        if any((x - u) ** 2 + (z - v) ** 2 < 36 for i0 in (-1, 0, 1) for j0 in (-1, 0, 1) for u, v in held.get((q[0] + i0, q[1] + j0), ())):
-            continue
-        held.setdefault(q, []).append((x, z))
-        k = pick[seg[a]] if rng.random() < .85 else OAK
-        out.append((x, z, min(h, 17), min(max(c, .22 * h), 5.5), k))
-    if not out:
-        return T[keep]
-    out = np.array(out, T.dtype)
-    out = out[tree.query_nearest(shapely.points(out[:, 0], out[:, 1]), return_distance=True, all_matches=False)[1] > .5]
-    return np.vstack([T[keep], out])
 
 
 def full_size(kind: np.ndarray, fl: dict, rng, ground=None) -> tuple[np.ndarray, np.ndarray]:
