@@ -942,6 +942,45 @@ def level(u: dict, image: np.ndarray, size: tuple[int, int]) -> np.ndarray:
     return (cv2.GaussianBlur(out, (0, 0), 2) * 255).astype(np.uint8)
 
 
+def sprawl(q: np.ndarray, c: Camera, stands: np.ndarray) -> np.ndarray:
+    """Where what is said to stand leans back so far that it all but lies, 0 to 1: a bank of bushes read as one slope. Seen from beside the
+    camera it is a mat of streaks."""
+    h, w = q.shape
+    k = 4
+    on = (stands & (q > 0)).astype(np.float32)
+    # (each thing by itself: what is behind it has no say)
+    v = cv2.GaussianBlur(np.log(np.maximum(q, 1e-5)) * on, (0, 0), 2) / np.maximum(cv2.GaussianBlur(on, (0, 0), 2), 1e-3)
+    Y, X = np.mgrid[0:h, 0:w]
+    R = c.rays(np.column_stack([X.ravel() + .5, Y.ravel() + .5]))
+    P = (R / (R @ -c.rotation()[:, 2])[:, None]).reshape(h, w, 3) * np.exp(-v)[..., None]
+    rise = np.zeros((h, w, 3), np.float32)
+    rise[k:-k] = P[:-2 * k] - P[2 * k:]
+    whole = np.zeros((h, w), bool)
+    whole[k:-k] = (on[:-2 * k] * on[2 * k:] * on[k:-k] > 0) & (np.abs(v[:-2 * k] - v[2 * k:]) < .35)
+    lying = whole & (rise[..., 1] < .5 * np.hypot(rise[..., 0], rise[..., 2]))
+    # a rail is no slope, whatever its few rows seem to say
+    broad = cv2.dilate(cv2.morphologyEx(on.astype(np.uint8), cv2.MORPH_OPEN, np.ones((13, 13), np.uint8)), np.ones((5, 5), np.uint8))
+    lying &= broad > 0
+    some = cv2.GaussianBlur(whole.astype(np.float32), (0, 0), 5)
+    return np.where(some > .05, np.clip((cv2.GaussianBlur(lying.astype(np.float32), (0, 0), 5) / np.maximum(some, 1e-3) - .45) / .25, 0, 1), 0).astype(np.float32)
+
+
+def _swept(alpha: np.ndarray, hand: np.ndarray, q: np.ndarray, f: float) -> np.ndarray:
+    """Without the scraps along a bonnet or a dashboard (a glint, a wiper's tip), and without what is far off, long and not knee-high: a patch
+    of road. `hand`: what is as near as the lens; `f`: in pixels of `q`."""
+    h, w = alpha.shape
+    at = cv2.dilate(cv2.resize(hand.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST), np.ones((2 * (w // 45) + 1,) * 2, np.uint8)) > 0
+    lab, n = ndimage.label(alpha > 60)
+    size, near = np.bincount(lab.ravel(), minlength=n + 1), np.bincount(lab.ravel(), at.ravel(), minlength=n + 1)
+    drop = (size < (.035 * w) ** 2) & (near > .5 * size)
+    far = np.bincount(lab.ravel(), cv2.resize(q.astype(np.float32), (w, h), interpolation=cv2.INTER_NEAREST).ravel(), minlength=n + 1) / np.maximum(size, 1)
+    for i, box in enumerate(ndimage.find_objects(lab), 1):
+        tall, wide = (v.stop - v.start for v in box)
+        drop[i] |= 0 < far[i] < 1 / 40 and tall < f * w / q.shape[1] * far[i] and wide > 2.5 * tall
+    drop[0] = False
+    return np.where(cv2.dilate(drop[lab].astype(np.uint8), np.ones((5, 5), np.uint8)) > 0, 0, alpha).astype(np.uint8)
+
+
 def lone(q: np.ndarray, alpha: np.ndarray, taken: np.ndarray | None = None) -> np.ndarray:
     """Every small thing that stands by itself, a sign on its hooks, a lamp, at one distance: read pixel by pixel, its edge trails off toward what is behind."""
     h, w = q.shape
@@ -1004,6 +1043,8 @@ def write(path, u: dict, world, image: np.ndarray | None = None, shown: dict | N
             known = known | round_
             a = sticks.without(a, round_)
         q = lone(q, a, round_)
+        a = (a * (1 - cv2.resize(sprawl(q, u["camera"], stands & (cv2.resize(a, stands.shape[::-1], interpolation=cv2.INTER_AREA) > 60)), a.shape[::-1], interpolation=cv2.INTER_LINEAR))).astype(np.uint8)
+        a = _swept(a, hand | ((q <= 0) & ~u["above"] & (u["survey"] > 1 / 12)), q, u["camera"].f)
         Image.fromarray(np.dstack([a, broken, level(u, image, a.shape)])).save(path.with_name(name), quality=88, method=5)
         more["cut"] = name
     v = (np.round(q / max(top, 1e-6) * 32767).astype(np.uint16) << 1) | known.astype(np.uint16)
