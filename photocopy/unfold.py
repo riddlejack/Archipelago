@@ -899,7 +899,7 @@ def write(path, u: dict, world, image: np.ndarray | None = None, shown: dict | N
             sticks.save(path.with_name(more["sticks"]["file"]), got[1])
             round_ = got[2]
             known = known | round_
-            a = np.where(cv2.resize(round_.astype(np.uint8), (a.shape[1], a.shape[0]), interpolation=cv2.INTER_NEAREST) > 0, 0, a).astype(np.uint8)
+            a = sticks.without(a, round_)
         Image.fromarray(np.dstack([a, broken, level(u, image, a.shape)])).save(path.with_name(name), quality=88, method=5)
         more["cut"] = name
     v = (np.round(q / max(top, 1e-6) * 32767).astype(np.uint16) << 1) | known.astype(np.uint16)
