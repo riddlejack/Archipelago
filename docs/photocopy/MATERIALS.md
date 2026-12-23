@@ -37,6 +37,7 @@ world. For a surface (rock, bark, earth, plaster, brick):
 | `depth` | metres from the lowest to the highest of that height |
 | `rough` | how rough, 0 to 1, or a fourth channel of the relief |
 | `beds` | in the `masonry` pack only, and only for walls laid of cut stone: metres up at which each course begins |
+| `follows` | loose ground only: `rock` where its stones have broken off the rock near by and take that rock's colour, `own` where they were carried there or are sand |
 | `source`, `licence` | if anything in it is not our own work. Our own or CC0 only |
 
 These are plain pictures in plain units, so the page, Blender, Unity and a `.glb` can all make their own material from them. A

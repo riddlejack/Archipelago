@@ -246,7 +246,7 @@ def lend_surfaces(kind: str, held: list[str], out: Path) -> tuple[dict, int]:
                 named[part] = f"{kind}_{f}"
                 size += len(raw)
             sizes.append({k: z[k] for k in ("metres", "depth", "level", "beds") if k in z} | dict(files=named))
-        rows.append({k: q[k] for k in ("id", "name", "colour", "rough", "turns")} | dict(sizes=sizes))
+        rows.append({k: q[k] for k in ("id", "name", "colour", "rough", "turns", "follows") if k in q} | dict(sizes=sizes))
     return dict(steep=pack["steep"], list=rows), size
 
 

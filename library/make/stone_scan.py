@@ -14,6 +14,7 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
+from scipy import ndimage
 
 sys.path.insert(0, str(Path(__file__).parent))
 from stone_kit import F, Slab  # noqa: E402
@@ -65,7 +66,8 @@ def linear(col: np.ndarray) -> np.ndarray:
 def tamed(s: Slab, col, even: float, grey: float, plain: float):
     """Colour without its broad stains (a share `even` of them), without some of its hues (`grey`), and with less of its contrast (`plain`). What
     grows on it is another's to draw: leaves and moss turn to the rock's own hue."""
-    mean = col.mean((0, 1))
+    usual = lambda a: a.mean((0, 1), dtype=float).astype(F)  # so many small numbers of 32 bits do not add up right
+    mean = usual(col)
     q = col / mean
     leaf = np.clip((q[..., 1] / np.maximum(np.maximum(q[..., 0], .5 * q[..., 1]), 1e-3) - 1.16) / .2, 0, 1) * np.clip((q[..., 1] / np.maximum(q[..., 2], 1e-3) - 1.2) / .3, 0, 1)
     leaf = s.blur(leaf, 1.2 * s.px)[..., None]
@@ -73,9 +75,12 @@ def tamed(s: Slab, col, even: float, grey: float, plain: float):
     light = (col @ np.array([.21, .72, .07], F))[..., None]
     k = np.clip((light - .08) / .32, 0, 1)  # what is nearly black has no hue
     col = (col * k + light * (1 - k)) * mean
-    broad = s.blur(col, s.size / 7)
-    col = col / (broad / broad.mean((0, 1))) ** even
-    mean = col.mean((0, 1))
+    if s.n > 1024:
+        broad = np.dstack([ndimage.zoom(q, s.n / 512, order=1, mode="grid-wrap", grid_mode=True) for q in np.moveaxis(Slab(512, s.size, 1).blur(small(col, 512), s.size / 7), -1, 0)])
+    else:
+        broad = s.blur(col, s.size / 7)
+    col = col / (broad / usual(broad)) ** even
+    mean = usual(col)
     light = (col / mean) @ np.array([.21, .72, .07], F)
     return ((col * (1 - grey) + light[..., None] * mean * grey) / mean) ** (1 - plain) * mean
 

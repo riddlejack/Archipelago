@@ -83,6 +83,24 @@ and old plaster are whole scans. The shade each was photographed in and its own 
 | [Sandstone Blocks 05](https://polyhaven.com/a/sandstone_blocks_05) | Rob Tuytel | the stones of both rough granites (courses) |
 | [Yellow Brick](https://polyhaven.com/a/yellow_brick) | Rob Tuytel | London stock brick (courses) |
 
+## Loose stones and sand (`photocopy/library/loose/`)
+
+Every stone and grain of the scree, gravel, river stones, shingle, sand, cracked earth and black sand is out of scans by [Poly Haven](https://polyhaven.com), all
+[CC0](https://polyhaven.com/license): free for any use, credit not required and gladly given. `library/make/loose.py` fetches them, lays them anew at the size that is
+wanted, lets larger stones into the ground, and gives each its share of the usual colour. The ripples of the sand are ours, reckoned there.
+
+| scan | by | used for |
+| --- | --- | --- |
+| [Dry Ground Rocks](https://polyhaven.com/a/dry_ground_rocks) | Rob Tuytel | desert ground |
+| [Dry River Pebbles](https://polyhaven.com/a/dry_river_pebbles) | Amal Kumar | river stones |
+| [Ganges River Pebbles](https://polyhaven.com/a/ganges_river_pebbles) | Amal Kumar | river stones, pebble beach, lava gravel |
+| [Gray Rocks](https://polyhaven.com/a/gray_rocks) | Dimitrios Savva | scree, gravel |
+| [Low Tide Rocks](https://polyhaven.com/a/low_tide_rocks) | Dimitrios Savva | pebble beach, lava gravel |
+| [Rocks Ground 01](https://polyhaven.com/a/rocks_ground_01) | Rob Tuytel | scree, shell bits in the sand |
+| [Rocky Trail](https://polyhaven.com/a/rocky_trail) | Amal Kumar | gravel |
+| [Sand 02](https://polyhaven.com/a/sand_02) | Charlotte Baglioni | sand, desert ground, lava gravel |
+| [Sand 03](https://polyhaven.com/a/sand_03) | Charlotte Baglioni | wet sand |
+
 ## Open data (`photocopy/sources/`)
 
 | what | credit it as | terms |
