@@ -594,6 +594,8 @@ def lay(w) -> None:
         if b.kind == "boardwalk":
             y = np.maximum(y, b.low + .45)
         b.y = y
+    for i, b in enumerate(B):
+        _over_the_street(b, need[i], thick[i])
     from . import greats
     for b in B:
         greats.layout(b)
@@ -736,6 +738,18 @@ def _long(b, h) -> bool:
     return True
 
 
+def _over_the_street(b, need, thick) -> None:
+    """A short footbridge cannot climb over a street from the ground: it is a passage high up from house to house, or one that stairs lead
+    up to, and lies level above the traffic."""
+    if b.road is not None or b.rail or b.more.get("seen") or "water" in b.more or b.length > 60:
+        return
+    over = [(float(np.clip((s0 + s1) / 2, 0, b.length)), high) for s0, s1, high in need if high > 4]
+    if all(float(b.deck(m) - b.ground(m)) - thick > .55 * high for m, high in over):
+        return
+    b.y = np.full(len(b.y), max(float(b.ground(m)) + high + thick for m, high in over))
+    b.more["aloft"] = True  # nobody comes up to it from the street
+
+
 def _over_each_other(B) -> None:
     """Where one deck crosses another the upper clears the lower."""
     tree = shapely.STRtree([b.outline for b in B])
@@ -802,6 +816,8 @@ def deck_height(w, x, z):
     """How high the deck lies over these places, nan where there is none."""
     y = np.full(np.shape(x), np.nan)
     for b in w.data.get("bridges") or []:
+        if b.more.get("aloft"):
+            continue
         p = np.column_stack([np.ravel(x), np.ravel(z)])
         near = shapely.contains_xy(b.outline.buffer(.8), *p.T)
         if near.any():
@@ -887,6 +903,8 @@ def pack(w) -> list[dict]:
     over the cars."""
     out = []
     for b in w.data.get("bridges") or []:
+        if b.more.get("aloft"):
+            continue
         a = np.column_stack([b.c[:, 0], b.y, b.c[:, 1], b.half])
         k = _thin(a)
         out.append(dict(p=np.round(a[k], 2).ravel().tolist(), road=[round(q, 2) for q in b.road] if b.road and not b.rail else None))

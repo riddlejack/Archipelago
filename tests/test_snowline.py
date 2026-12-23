@@ -42,7 +42,7 @@ def _range():
 def test_snow_lies_where_the_photo_has_it():
     w, cam, image, X, Z, y = _range()
     first = w.data["classes"][2].copy()
-    moved, say = snowline.settle(w, "one", 0, cam, image)
+    moved, say = snowline.settle(w, "one", 0, cam.scaled(450), image)  # (solved on a smaller copy)
     assert moved and say["cells"] > 1000
     k, face = w.data["classes"][2], (y > 560) & (Z > -5900) & (np.abs(X) < 2200)
     assert (k[face & (y > 900)] == SNOW).mean() > .9 and (k[face & (y < 800)] == SNOW).mean() < .1

@@ -114,7 +114,7 @@ export const LOOKS: Record<string, Look> = {
   cushion: { ...PLAIN, dense: true, broad: [1.0, .9], lobes: 6, low: [-1, -.6], even: .60, rough: .02, gap: .056, cards: 4, len: [.08, .13], cells: [HEATH, ROUND, HEATH], up: .8, out: .5, gaps: .03, inner: .35, twigs: 50, tip: .0016, bloom: { cell: PETALS, share: .30, len: .05, aspect: .5, up: .5, above: .3, tuft: true } },
   // a broom of upright green stems, all much of a height, each ending in a flat gold head
   rabbitbrush: { ...PLAIN, dense: true, lobes: 5, low: [-.7, -.3], even: .74, rough: .035, gap: .070, cards: 3, len: [.17, .27], aspect: .34, cells: [NARROW, NARROW, BROOM], up: .75, out: .45, stray: .22, gaps: .12, dead: 0, inner: .15, feet: 6, spread: .10, crook: .16, wood: [.20, .185, .12], twigs: 120, foot: .66, vase: .55, lead: .10,
-    bloom: { cell: CORYMB, share: 1, len: .115, aspect: .50, up: 1.2, above: .24, tuft: true } },
+    bloom: { cell: HEADS, share: 1, len: .088, aspect: .50, up: 1.2, above: .24, tuft: true, ball: true } },
   heather: { ...PLAIN, dense: true, broad: [1.05, .9], lobes: 9, low: [-1.2, -.7], even: .62, rough: .022, gap: .046, cards: 3, len: [.085, .15], aspect: .42, cells: [HEATHER], up: .95, out: .40, stray: .30, gaps: .08, dead: .03, inner: .10, feet: 7, spread: .16, crook: .4, tip: .0013, wood: [.10, .075, .058], twigs: 60, foot: .55, lead: .20,
     bloom: { cell: BELLS, share: .78, len: .1, aspect: .4, up: 1, above: .30 } },
   gorse: { ...PLAIN, broad: [.8, .68], lobes: 8, low: [-.55, -.05], even: .50, rough: .06, gap: .088, cards: 4, len: [.11, .18], aspect: .47, cells: [GORSE], up: .55, out: .8, stray: .36, gaps: .12, dead: .02, inner: .25, wood: [.115, .088, .062], foot: .62, lead: .20, old: [.05, [.13, .095, .045]],
@@ -191,7 +191,7 @@ export function shrubby(form: string, seed: number, leaf: C3, flower: C3 | null,
   });
   const air = new Airy(Math.max(gap, 0.07) * 1.15, 0.30);
   for (const t of tufts) if (!t.dead) air.add(t.p);
-  const live = tufts.filter((t) => !t.dead), top = bloom && o.bloom && !o.bloom.tuft ? mixed(leaf, bloom, Math.min(1.1, o.bloom.share * 1.3)) : leaf;
+  const live = tufts.filter((t) => !t.dead), top = bloom && o.bloom && !o.bloom.tuft ? mixed(leaf, bloom, Math.min(1.1, o.bloom.share * 1.3)) : bloom && (o.bloom?.cell === CORYMB || o.bloom?.cell === HEADS) ? mixed(leaf, bloom, o.bloom.share * 0.6) : leaf;
   g.shell(live, scale(leaf, 0.92), mulberry(seed + 1), top, H);
   if (o.dense) g.core(live, scale(mixed(leaf, o.wood, 0.4), 0.42), mulberry(seed + 2));
   // which way is out, felt from where the others stand
@@ -233,7 +233,7 @@ export function shrubby(form: string, seed: number, leaf: C3, flower: C3 | null,
         return;
       }
       if (o.bloom.ball) {
-        const l = len * 0.5, at = t.p.clone().addScaledVector(t.way, t.len * 0.45 + l * 0.5), rank = 0.02 + r() * 0.7, spin = r() * 6.283;
+        const l = len * 0.5, at = t.p.clone().addScaledVector(t.way, t.len * 0.45 + l * 0.5), rank = 0.02 + r() * (o.bloom.cell === HEADS ? 0.2 : 0.7), spin = r() * 6.283;
         const ways: [P3, P3][] = [[new V(Math.cos(spin), 0.15, Math.sin(spin)), UP.clone()], [new V(-Math.sin(spin), -0.1, Math.cos(spin)), UP.clone()], [UP.clone(), new V(Math.cos(spin), 0, Math.sin(spin))]];
         for (const [see, y0] of ways) { // each lit as the side of the ball that it shows
           see.normalize();
@@ -257,7 +257,7 @@ export function shrubby(form: string, seed: number, leaf: C3, flower: C3 | null,
       if (o.bloom.cell === CORYMB) { // a head has a top as well as a side
         f.copy(t.p).addScaledVector(dir, len * 0.62);
         const flat = dir.clone().multiplyScalar(0.5).addScaledVector(UP, 0.6).normalize(), x = new V(1, 0, 0).cross(flat).normalize(), z = flat.clone().cross(x), k = len * 0.46, turn = r() * 6.283, ux = x.clone().multiplyScalar(Math.cos(turn)).addScaledVector(z, Math.sin(turn)), uz = flat.clone().cross(ux);
-        g.group(0.02 + r() * 0.45, f);
+        g.group(0.02 + r() * 0.16, f); // (they are what it is known by, so they go last)
         g.card(f.clone().addScaledVector(ux, -k), ux.multiplyScalar(2 * k), uz.multiplyScalar(k), HEADS, flat, c, 0.5 + 0.5 * sky, c, 1);
       }
       for (let q = 0; q < 2; q++) put(o.bloom.cell, len, o.bloom.aspect, dir.clone().add(dirOn(r).multiplyScalar(0.2)).normalize(), 0.05 + r() * 0.75, o.bloom.cell === CORYMB || o.bloom.cell === PANICLE ? mixed(leaf, c, 0.55) : c, c, 0.4 + 0.6 * sky, 0.12, 0.7);

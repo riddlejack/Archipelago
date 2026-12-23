@@ -396,6 +396,7 @@ def test_a_bush_the_photo_shows_is_planted_and_a_wall_is_not():
     assert len(U.bushes(u | dict(leafy=0 * leafy), world)) == 0
     # a meadow seen low is leaves all the way up as well, and as far off as the bare ground is
     assert len(U.bushes(u | dict(land=near), world)) == 0 and len(U.bushes(u | dict(land=near / 2), world)) == len(B)
+    assert len(U.bushes(u | dict(land=near * 2), world)) == len(B)  # (a network that takes a near bank for a far one is no reason to clear it)
 
 
 def test_nothing_is_planted_that_hides_what_the_photo_shows():

@@ -5,6 +5,7 @@ render_mode cull_disabled;
 uniform sampler2D colour : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D relief : hint_normal, filter_linear_mipmap_anisotropic;
 uniform sampler2D dull : hint_default_white, filter_linear_mipmap;
+uniform float rough = 1.0;
 uniform sampler2D share_1 : source_color, repeat_enable, filter_linear_mipmap_anisotropic; // of the most that a spot is brighter than usual
 uniform sampler2D relief_1 : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D share_2 : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
@@ -34,6 +35,6 @@ void fragment() {
 	c *= mix(vec3(1.0), texture(share_2, UV2 / metres.y).rgb * most.y, near.y);
 	NORMAL = normalize(way + along * (a.x + b.x) - down * (a.y + b.y));
 	ALBEDO = c;
-	ROUGHNESS = texture(dull, UV).g;
+	ROUGHNESS = texture(dull, UV).g * rough;
 	SPECULAR = 0.3;
 }
