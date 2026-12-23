@@ -175,7 +175,10 @@ function block(b: Uint8Array, p: number, n: number, broad: boolean, out: Float64
   }
   p = plain(p);
   const add: number[] = [];
-  for (let i = 0; i < more; i++) { const [v, q] = small(b, p); add.push(v); p = q; }
+  if (more && b[p] === 255) { // packing them would have saved nothing: they stand as they are, two bytes each
+    p++;
+    for (let i = 0; i < more; i++, p += 2) add.push(b[p] | b[p + 1] << 8);
+  } else for (let i = 0; i < more; i++) { const [v, q] = small(b, p); add.push(v); p = q; }
   for (let i = 0; i < more; i++) out[b[p + i]] += add[i] * 2 ** w;
   return p + more;
 }

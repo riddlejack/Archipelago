@@ -174,9 +174,12 @@ def _block(b: bytes, p: int, n: int, broad: bool) -> tuple[np.ndarray, int]:
         return v, p
     v, p = plain(p)
     add = []
-    for _ in range(more):
-        x, p = _small(b, p)
-        add.append(x)
+    if more and b[p] == 255:  # packing them would have saved nothing: they stand as they are, two bytes each
+        add, p = np.frombuffer(b, "<u2", more, p + 1), p + 1 + 2 * more
+    else:
+        for _ in range(more):
+            x, p = _small(b, p)
+            add.append(x)
     v[list(b[p:p + more])] += np.array(add, np.int64) << w
     return v, p + more
 

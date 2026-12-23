@@ -97,3 +97,17 @@ def test_a_year_that_nobody_has_is_said(monkeypatch):
     monkeypatch.setattr(archive, "series", lambda m, n, a, b, s, hours: np.full(hours, np.nan))
     with pytest.raises(net.Unavailable):
         archive.year(0, 0, datetime(2020, 1, 1, tzinfo=timezone.utc))
+
+
+RAW = bytes([0, 1 << 6 | 0, 2, 255]) + (300).to_bytes(2, "little") + (301).to_bytes(2, "little") + bytes([5, 127])  # nought, then a block of 128 with two exceptions
+
+
+def test_numbers_that_packing_would_not_shrink_stand_as_they_are():
+    """Where the exceptions of a block begin with 255 they follow two bytes each. Snow in New York is written so."""
+    v = archive._undo(RAW, 129, True)
+    assert v[5] == 0 and (v[6:128] == 150).all() and v[128] == -1  # up by 150 at the sixth, down by 151 at the last
+
+
+@node
+def test_the_page_reads_those_the_same(tmp_path):
+    assert _node(tmp_path, "say([...numbers(new Uint8Array(given), 129)]);", list(RAW)) == archive._undo(RAW, 129, True).tolist()
