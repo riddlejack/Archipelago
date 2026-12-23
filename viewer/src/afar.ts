@@ -282,12 +282,13 @@ export function scree(sun: N, p: N, n: N, eye: N, foot: N, much: N): { tint: N; 
   const tint = vec3(1).toVar(), out = vec3(n).toVar(), on = float(0).toVar();
   If(much.greaterThan(0.02), () => {
     const sight = normalize(p.sub(eye)).toVar(), lean = n.xz.div(max(n.y, 0.3)).negate().toVar(), shade = float(0).toVar(), tone = float(1).toVar();
-    // the great ones are few, and lie in trains below where they broke off
+    // the small ones lie in heaps with grit and earth between; the great ones are few, in trains below where they broke off
+    const heaped = smoothstep(0.38, 0.62, texture(noiseTexture(), p.xz.div(47)).r.mul(0.65).add(texture(noiseTexture(), p.zx.div(13)).g.mul(0.35))).mul(0.95).add(0.12).toVar();
     for (const [side, share, salt] of [[2.3, 0.86, 0], [7.4, 0.42, 17]] as const) {
       const clear = smoothstep(side * 0.55, side * 0.22, foot).toVar();
       If(clear.greaterThan(0.01), () => {
         const q = p.xz.sub(normalize(sight.xz.add(1e-5)).mul(side * 0.28)).div(side).sub(0.5).toVar(), i0 = floor(q).toVar();
-        const thick = much.mul(share).mul(salt ? texture(noiseTexture(), p.xz.div(83)).g.mul(1.7) : float(1)).clamp(0, 1).toVar();
+        const thick = much.mul(share).mul(salt ? texture(noiseTexture(), p.xz.div(83)).g.mul(1.7) : heaped).clamp(0, 1).toVar();
         for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
           const c = i0.add(vec2(a + salt, b)).toVar(), h = fract(sin(vec4(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)), dot(c, vec2(419.2, 371.9)), dot(c, vec2(57.3, 213.1)))).mul(43758.5)).toVar();
           const r = h.w.mul(h.w).mul(0.34).add(0.2).mul(side).toVar(), at = c.sub(vec2(salt, 0)).add(0.5).add(h.xy.sub(0.5).mul(0.62)).mul(side).sub(p.xz).toVar();
