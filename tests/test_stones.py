@@ -33,7 +33,7 @@ def test_whoever_scanned_it_is_thanked():
 
 
 def test_a_maps_words_find_their_kind():
-    for words, kind in {"Half Dome Granodiorite": "granite", "Port Campbell Limestone": "limestone", "Coconino Sandstone": "sandstone", "Tertiary basic extrusive rocks, basalt": "basalt", "Dachstein limestone": "karst", "mica schist": "slate", "Zumaia flysch": "slate"}.items():
+    for words, kind in {"Half Dome Granodiorite": "granite", "Port Campbell Limestone": "limestone", "Coconino Sandstone": "sandstone", "Tertiary basic extrusive rocks, basalt": "basalt", "Dachstein limestone": "karst", "mica schist": "slate", "Zumaia flysch": "turbidite"}.items():
         assert stones.named(words) == kind, words
     assert stones.named("open water") is None
 

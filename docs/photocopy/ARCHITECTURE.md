@@ -28,6 +28,7 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `place.py` | the maker's side of the shared world: begin a place, check it, see it as the review will, send it (`skills/photocopy/PLACES.md`) |
 | `referee.py` | the review of a place: looks at the file, builds and draws without it and with it, asks blind judges which is closer to photos, and the rules for what comes of it |
 | `keeper.py` | the shared world's side on GitHub: picks what to review, answers, merges what may be merged (`.github/workflows/places.yml`, `earth/README.md`) |
+| `publish.py` | the finished worlds of the shared world: builds the places that changed into one folder for a web host, with the lists the website and the globe read, and hands it over if a host is set (`earth/README.md`) |
 | `review.py` | where a look pays most: the share of the picture each fact decides from where people stand, times how unsure it is, with openly licensed photos from round there to compare |
 | `surface.py`, `trees.py` | the ground's materials, terrace walls, and the shadows cliffs threw on the satellite picture taken out of its colour; trees from the canopy |
 | `kerbside.py` | street trees: the map's own, by their botanical names, heights and girths, and what each country plants (`STREETS`) |

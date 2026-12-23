@@ -37,7 +37,7 @@ COLUMNS = {
     "land": ["id", "names", "subtype", "class", "elevation", "source_tags", "geometry"],
     "land_cover": ["id", "subtype", "geometry"],
     "land_use": ["id", "names", "subtype", "class", "surface", "source_tags", "geometry"],
-    "water": ["id", "names", "subtype", "class", "is_salt", "is_intermittent", "geometry"],
+    "water": ["id", "names", "subtype", "class", "is_salt", "is_intermittent", "source_tags", "geometry"],
     "place": ["id", "names", "categories", "basic_category", "operating_status", "confidence", "geometry"],
     "segment": ["id", "names", "subtype", "class", "subclass", "road_surface", "road_flags", "width_rules", "level_rules", "access_restrictions", "geometry"],
 }

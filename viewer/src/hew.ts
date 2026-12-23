@@ -24,7 +24,7 @@ const AFAR: readonly [number, number] = [950, 1.1], COARSE = 2.4;
 const CUTS = 8;
 const WIDE = 4; // metres
 /** how much of a wall of each kind stands in courses (photocopy/cliffs.py) */
-const COURSES: Record<string, number> = { basalt: 0.55, sandstone: 0.55, limestone: 0.5, karst: 0.3, tuff: 0.4, conglomerate: 0.35, chalk: 0.3 };
+const COURSES: Record<string, number> = { turbidite: 0.5, basalt: 0.55, sandstone: 0.55, limestone: 0.5, karst: 0.3, tuff: 0.4, conglomerate: 0.35, chalk: 0.3 };
 const TRIANGLES = 700_000;
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };

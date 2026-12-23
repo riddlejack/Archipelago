@@ -326,8 +326,16 @@ export class Plants {
       const near = Math.min(...ways.map(tall)), fit = ways.filter((v) => tall(v) < near + 0.05);
       out[k].push(x, g.height(x, z) - 0.02 * h, z, h, spin, by, light, fit[Math.floor(Math.abs(spin) * 97) % fit.length], g.height(x + 0.5, z) - g.height(x - 0.5, z), g.height(x, z + 0.5) - g.height(x, z - 0.5));
     }
-    for (const [x, z, h, broad] of this.shown) {
-      if (Math.floor((x - g.x0) / PLOT) !== i || Math.floor((z - g.z0) / PLOT) !== j || g.classAt(x, z) < 0 || g.built(x, z) || g.nearWater(x, z) < 0.2) continue;
+    for (const q of this.shown) {
+      const [, , h, broad] = q;
+      let [x, z] = q;
+      if (Math.floor((x - g.x0) / PLOT) !== i || Math.floor((z - g.z0) / PLOT) !== j) continue;
+      // one that hangs over a drop has its foot in the turf behind the edge
+      for (let n = 0; n < 5 && g.slope(x, z) > 1.2; n++) {
+        const a = g.height(x + 0.3, z) - g.height(x - 0.3, z), b = g.height(x, z + 0.3) - g.height(x, z - 0.3), l = Math.hypot(a, b) || 1;
+        x += (a / l) * 0.2; z += (b / l) * 0.2;
+      }
+      if (g.classAt(x, z) < 0 || g.built(x, z) || g.nearWater(x, z) < 0.2) continue;
       const r = mulberry(Math.round(x * 100) * 7919 + Math.round(z * 100)), k = which(h, g.classAt(x, z), x, z, r());
       if (k >= 0) put(k, x, z, Math.min(h, this.kinds[k].h[1] * 1.45), r, broad, true);
     }
