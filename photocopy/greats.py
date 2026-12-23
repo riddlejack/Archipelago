@@ -11,6 +11,7 @@ from contextlib import contextmanager
 
 import numpy as np
 import shapely
+from scipy.interpolate import PchipInterpolator
 
 from . import kit as K
 from . import ornament as o
@@ -988,17 +989,26 @@ def cusped(c, half, y0, y1):
     return shapely.union_all([shapely.box(c - half, y0, c + half, y), disc(-.44, 0, .56), disc(.44, 0, .56), disc(0, .58, .60)])
 
 
-def foils(c, y, r_, n=4, turn=0.0):
+def foils(c, y, r_, n=4, turn=0.0, segs=4):
     """An opening of n round leaves within a circle."""
     leaf = r_ * (.50 if n > 3 else .53)
-    return shapely.union_all([shapely.Point(c + (r_ - leaf) * math.cos(t), y + (r_ - leaf) * math.sin(t)).buffer(leaf, quad_segs=4) for t in turn + np.arange(n) * 2 * math.pi / n] + [shapely.Point(c, y).buffer(r_ * .3, quad_segs=2)])
+    return shapely.union_all([shapely.Point(c + (r_ - leaf) * math.cos(t), y + (r_ - leaf) * math.sin(t)).buffer(leaf, quad_segs=segs) for t in turn + np.arange(n) * 2 * math.pi / n] + [shapely.Point(c, y).buffer(r_ * .3, quad_segs=2)])
 
 
-def _leaves(M, c, rings, n=4, sides=24, turn=0.0, kind=TRIM):
-    """Carved leaves round a stem: rings of (radius, height, how deep the hollows between n leaves go there), lit by their true slopes."""
+def _leaves(M, c, rings, n=4, sides=24, turn=0.0, kind=TRIM, fine=0):
+    """Carved leaves round a stem: rings of (radius, height, how deep the hollows between n leaves go there), lit by their true slopes.
+    `fine` is for what stands within reach: so many rings between two, and each leaf in three lobes about a rib, none quite like the next."""
     R, H, D = np.array(rings, float).T
+    if fine:
+        t = np.concatenate([[0], np.cumsum(np.hypot(np.diff(R), np.diff(H)) + 1e-4)])
+        R, H, D = (PchipInterpolator(t, q)(np.concatenate([np.linspace(p, q_, fine, endpoint=False) for p, q_ in zip(t, t[1:])] + [t[-1:]])) for q in (R, H, D))
     a = turn + np.linspace(0, 2 * math.pi, sides + 1)
     f = 1 - D[:, None] * (1 - np.abs(np.cos((a - turn) * n / 2)) ** .7)
+    if fine:
+        leaf = (a - turn) * n / (2 * math.pi)
+        off, which = leaf - np.round(leaf), np.round(leaf).astype(int) % n
+        own = np.array([math.sin(k * 2.4 + 40 * (c[0] + c[1])) for k in range(n)])[which]  # how this leaf differs
+        f = f * (1 + D[:, None] * (.17 * np.cos(off * 6 * math.pi) * (1 - 1.2 * np.abs(off)) + .16 * np.exp(-(off / .045) ** 2) + .12 * own * np.cos(off * math.pi) ** 2))
     P = np.stack([c[0] + R[:, None] * f * np.cos(a), np.repeat(H[:, None], sides + 1, 1), c[1] + R[:, None] * f * np.sin(a)], -1)
     round_ = np.concatenate([P[:, -2:-1], P, P[:, 1:2]], 1)
     N = np.cross(np.gradient(P, axis=0), round_[:, 2:] - round_[:, :-2])
@@ -1021,16 +1031,16 @@ def _cross(M, c, y, h, way, kind=TRIM):
     _leaves(M, c, [(.04 * h, y + .80 * h, 0), (.10 * h, y + .86 * h, .4), (.075 * h, y + .93 * h, .3), (0, y + h, 0)], 4, 16)
 
 
-def _bloom(M, c, y, h, sides=24):
+def _bloom(M, c, y, h, sides=24, fine=0):
     """What stands on a carved gable: a stem, a ring, a whorl of leaves that curl out and over, and a bud."""
     _leaves(M, c, [(.10 * h, y, 0), (.075 * h, y + .16 * h, 0), (.13 * h, y + .19 * h, 0), (.13 * h, y + .22 * h, 0), (.08 * h, y + .26 * h, 0), (.12 * h, y + .34 * h, .2), (.27 * h, y + .46 * h, .55),
-                   (.31 * h, y + .52 * h, .60), (.27 * h, y + .565 * h, .60), (.13 * h, y + .55 * h, .3), (.10 * h, y + .62 * h, .1), (.16 * h, y + .72 * h, .35), (.17 * h, y + .79 * h, .4), (.09 * h, y + .92 * h, .3), (0, y + h, 0)], 4, sides)
+                   (.31 * h, y + .52 * h, .60), (.27 * h, y + .565 * h, .60), (.13 * h, y + .55 * h, .3), (.10 * h, y + .62 * h, .1), (.16 * h, y + .72 * h, .35), (.17 * h, y + .79 * h, .4), (.09 * h, y + .92 * h, .3), (0, y + h, 0)], 4, sides, fine=fine)
 
 
-def _crocket(M, c, y, h, out, sides=16):
+def _crocket(M, c, y, h, out, sides=16, fine=0):
     """A leaf that climbs a gable: it leaves the slope on a stalk and rolls over into a bud."""
     q = (c[0] + out[0] * h * .22, c[1] + out[1] * h * .22)
-    _leaves(M, q, [(.10 * h, y - .25 * h, 0), (.16 * h, y, .1), (.36 * h, y + .28 * h, .5), (.42 * h, y + .46 * h, .55), (.36 * h, y + .60 * h, .5), (.18 * h, y + .62 * h, .3), (.20 * h, y + .74 * h, .3), (0, y + .95 * h, 0)], 4, sides, math.atan2(out[1], out[0]))
+    _leaves(M, q, [(.10 * h, y - .25 * h, 0), (.16 * h, y, .1), (.36 * h, y + .28 * h, .5), (.42 * h, y + .46 * h, .55), (.36 * h, y + .60 * h, .5), (.18 * h, y + .62 * h, .3), (.20 * h, y + .74 * h, .3), (0, y + .95 * h, 0)], 4, sides, math.atan2(out[1], out[0]), fine=fine)
 
 
 def _union_flag(M, at, y, w=2.7):
@@ -1282,12 +1292,12 @@ def _shrine(M, at, f, l, v):
         front([(-.50, 2.90), (.50, 2.90), (0, 3.82)], .50)
         front([(-.52, -.02), (.52, -.02), (.52, .54), (-.52, .54)], .742)
     with of():
-        pierced(M, Q, face, shapely.Polygon([(-.50, 2.90), (.50, 2.90), (0, 3.82)]).difference(foils(0, 3.22, .185, 3, math.pi / 2)), .62, .50)
-        ring = shapely.Point(0, 3.22).buffer(.235, quad_segs=6)
-        pierced(M, Q, face, ring.difference(foils(0, 3.22, .185, 3, math.pi / 2)), .645, .60)  # a raised moulding round the leaf
+        pierced(M, Q, face, shapely.Polygon([(-.50, 2.90), (.50, 2.90), (0, 3.82)]).difference(foils(0, 3.22, .185, 3, math.pi / 2, 9)), .62, .50)
+        ring = shapely.Point(0, 3.22).buffer(.235, quad_segs=16)
+        pierced(M, Q, face, ring.difference(foils(0, 3.22, .185, 3, math.pi / 2, 9)), .645, .60)  # a raised moulding round the leaf
         pierced(M, Q, face, shapely.box(-.27, 2.02, .27, 2.52).difference(cusped(0, .235, 1.9, 2.42)), .34, .20)  # cusps hang in the head of the niche
         for q in (-.27, .27):
-            pierced(M, Q, face, shapely.box(q - .27, -.01, q + .27, .54).difference(foils(q, .265, .20)), .79, .742)
+            pierced(M, Q, face, shapely.box(q - .27, -.01, q + .27, .54).difference(foils(q, .265, .20, segs=9)), .79, .742)
     for e in (1, -1):  # its coping, a slab laid up each slope
         up, run = 3.98 - 2.88, .60
         side = (at.n[0] * e * up, run, at.n[1] * e * up)
@@ -1299,9 +1309,9 @@ def _shrine(M, at, f, l, v):
             quad(M, [at(x(.72), v + a_[0], a_[1]), at(x(.72), v, b_[1]), at(x(.60), v, b_[1]), at(x(.60), v + a_[0], a_[1])], (-side[0], -run, -side[2]), TRIM)
             for u in (.25, .5, .75):  # leaves climb it
                 h = 2.88 + up * u
-                _crocket(M, at.aside(x(.62), v + e * .60 * (1 - u)).spot, at.y + h - .02, .20, tuple(at.n * e))
+                _crocket(M, at.aside(x(.62), v + e * .60 * (1 - u)).spot, at.y + h - .02, .20, tuple(at.n * e), 48, 3)
     with of(1.03):
-        _bloom(M, at.aside(x(.62), v).spot, at.y + 3.88, .80)
+        _bloom(M, at.aside(x(.62), v).spot, at.y + 3.88, .80, 72, 4)
 
 
 def _london_tower(M, b, s, W):
