@@ -81,3 +81,14 @@ def test_rock_at_a_wood_s_edge_is_the_hue_of_the_rock():
     assert np.all(out[50:200, 124, 1] < 1.08 * out[50:200, 124, 0])
     assert np.allclose(out[50:200, 124] @ [.3, .6, .1], c[50:200, 124] @ [.3, .6, .1], rtol=.02)
     assert np.allclose(out[:, 128:], c[:, 128:]) and np.allclose(out[:, :100], c[:, :100])
+
+
+def test_a_street_is_as_wide_as_the_tracks_in_it():
+    from types import SimpleNamespace
+
+    import shapely
+    piece = lambda kind, c, y: SimpleNamespace(props={"subtype": kind, "class": c}, geom=shapely.LineString([(0, y), (80, y)]))
+    street, lane, far = piece("road", "residential", 0), piece("road", "residential", 40), piece("rail", "tram", 48)
+    surface.fit_roads([street, lane, piece("rail", "tram", -1.5), piece("rail", "tram", 2.9), far], [], "PT")
+    assert street.props["tracks"] and street.props["fits"] >= 2 * 2.9 + 2.7
+    assert "tracks" not in lane.props and lane.props["fits"] < street.props["fits"]

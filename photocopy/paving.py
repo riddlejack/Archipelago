@@ -784,10 +784,8 @@ def even(w, points: np.ndarray, runs: list) -> None:
 def sections(w, plan: Plan) -> None:
     """What every street holds from kerb to kerb (lanes.py), kept in its properties for the paint and the traffic."""
     t, kerbed = strips.traffic(w), {id(s) for s in plan.kerbed}
-    rails = shapely.union_all([q.geom for q in w.data["near"].get("segment", []) if q.props.get("subtype") == "rail" and q.props.get("class") == "tram" and not surface.raised(q)])
     for s in plan.roads:
         u = _seed(s)
-        s.props["tracks"] = not rails.is_empty and s.geom.intersection(rails.buffer(3)).length > .6 * s.geom.length
         town = id(s) in kerbed or not s.props.get("country")
         s.props["section"] = strips.section(s, t, town, lambda n: (u * (7.31 + 3.77 * n) + .137 * n) % 1)
 
