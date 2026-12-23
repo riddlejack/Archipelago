@@ -13,6 +13,7 @@ import { growPlants, type Bloom } from './plant-grow';
 import { SHEET_ROWS, shelve, sprays } from './plant-sheet';
 import { LeafLight, shaded, through } from './leaf-light';
 import { Sward, shared, thin, type Shared } from './plant-sward';
+import { TuftSheet } from './plant-tuft';
 import type { Sky } from './sky';
 import type { Layers, Terrain } from './terrain';
 import type { Water } from './water';
@@ -134,7 +135,7 @@ export class Plants {
     p.scanned = d.scanned;
     p.stands = doc.stands ?? [];
     p.shared = shared(p.ground, sky, d);
-    p.sward = new Sward(d, p.shared, layers);
+    p.sward = new Sward(await TuftSheet.load(src, d.tufts ?? []), p.shared, layers);
     p.group.add(p.sward.group);
     d.bushes.forEach((b, i) => p.kind(b.form, 31 + i * 17, b.leaf, b.bloom, { per: b.per, h: b.h, wide: b.wide, wet: b.wet, fed: b.fed, slope: b.slope, reach: b.form === 'twigs' || b.form === 'stems' || b.form === 'broad' ? 90 : b.form === 'great' ? 160 : b.h[1] > 3 ? 520 : b.h[1] > 0.6 ? 360 : 220, clear: b.form === 'twigs' || b.form === 'stems' ? 0.6 : undefined }, undefined, b.brush && { doc: b.brush, cells: cells.get(b.brush.file)! }));
     d.flowers.forEach((f, i) => p.kind(f.form, 91 + i * 13, f.colour, null, { per: f.per, h: f.h, drift: 1, reach: f.form === 'thistle' ? 50 : Math.min(70, Math.max(32, f.h[1] * 75)), clear: 0.9 }, f as Bloom));
@@ -402,7 +403,6 @@ export class Plants {
     const add = (name: string, n: number) => { if (n) { by[name] = Math.round(n); draws++; triangles += n; } };
     if (this.ground) {
       this.sward.tiles.forEach((t, i) => add(`tiles${i}`, t.triangles));
-      add('turf', this.sward.turf.triangles);
       add('close', this.close.triangles);
       add('close, in shadow', this.close.triangles);
       add('far', this.far.triangles);
