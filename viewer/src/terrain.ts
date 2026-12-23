@@ -407,8 +407,10 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     const rim = g.index === 0 ? smoothstep(110, 10, float(half).sub(max(abs(p.x.sub(g.skin.cx)), abs(p.z.sub(g.skin.cz)))).add(texture(noiseTexture(), p.xz.div(61)).b.sub(0.5).mul(130))) : float(0);
     const seen = texture(colour, uv.add(astray)).bias(rim.mul(2.4)).rgb.toVar(); // the colour goes with its kind of ground, whichever way that has crept
     const lain = vec4(seen, 1).toVar(), gully = float(0).toVar(); // as it was seen, with its snow
+    // (what is laid, wooded or under water has no such patches)
+    const open_ = (q: number) => step(abs(main.sub(q)), 0.5), wintry = open_(0).add(open_(1)).add(open_(6)).add(open_(7)).add(open_(9)).add(open_(10)).min(1).toVar();
     if (wild?.snow) {
-      const off = smoothstep(60, 260, dist).mul(oneMinus(step(0.5, same(float(2))))).toVar();
+      const off = smoothstep(60, 260, dist).mul(wintry).toVar();
       seen.assign(patches(wild.snow, p, seen, float(0), float(1), float(0), float(1), off).bare);
     }
     if (grain) {
@@ -463,7 +465,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       open.mulAssign(far.open);
     }
     if (wild?.snow) {
-      const off = smoothstep(60, 260, dist).mul(oneMinus(step(0.5, same(float(2))))).toVar(), foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5));
+      const off = smoothstep(60, 260, dist).mul(wintry).toVar(), foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5));
       const lies_ = patches(wild.snow, p, lain.rgb, n.y.sub(up.y), up.y, gully.add(texture(normal, lies).level(3).z.sub(nt.z)), foot, off);
       col.assign(mix(col, vec3(...wild.snow.white), lies_.snow));
       up.assign(normalize(mix(up, n, lies_.snow.mul(0.7)))); // it fills the cracks it lies in

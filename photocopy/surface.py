@@ -85,19 +85,21 @@ def patchy(w) -> dict | None:
     """What the viewer needs to lay the snow of a mountain in patches where the satellite blends it with the rock between: from what height it lies,
     and the colour of that rock. A cell counts as all snow from the brightness at which it would have been called so (build.py)."""
     low, bare = [], []
-    for r in range(1, len(w.grids)):
+    for r in range(1, min(len(w.grids), 3)):  # (further out the land lies lower for the Earth's own curve)
         k, c = w.data["classes"][r], w.data["colours"][r]
         snow = k == SNOW
         if snow.sum() < 40:
             continue
         low.append(float(np.percentile(w.ground[r][snow], 4)))
-        near = ndimage.binary_dilation(snow, iterations=max(2, int(400 / w.grids[r].cell))) & np.isin(k, (ROCK, SOIL, GRAVEL, GRASS, SCRUB)) & (w.ground[r] > low[-1])
+        near = ndimage.binary_dilation(snow, iterations=max(2, int(400 / w.grids[r].cell))) & np.isin(k, (ROCK, SOIL, GRAVEL)) & (w.ground[r] > low[-1])
         if near.sum() > 200:
             lum = c[near] @ np.array([.3, .6, .1], np.float32)
             bare.append(np.median(c[near][lum <= np.percentile(lum, 12)], 0))  # what lies bare at that height, and not what is half white
     if not low:
         return None
     rock = np.mean(bare, 0) if bare else ALBEDO[ROCK]
+    grey = float(rock @ np.array([.3, .6, .1]))
+    rock = (rock / max(grey, 1e-3) * .5 + .5) * np.clip(grey, .10, .24)  # (never as dark as a shadow, nor as green as what grows about it)
     return dict(low=round(min(low) - 120, 1), bare=[round(float(v), 4) for v in rock], white=[round(float(v), 4) for v in ALBEDO[SNOW]], full=.36)
 
 
