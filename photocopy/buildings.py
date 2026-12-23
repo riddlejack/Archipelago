@@ -213,6 +213,27 @@ def storeys(f: fa.Family, ground: float, eave: float, crown: float, told: int | 
     return Grid(ground, ground + f.gh * k, f.fh * k, n - 1 if f.gh else n, ground + use)
 
 
+def hang(f: fa.Family, top: float) -> fa.Family:
+    """The floors hung from where the photo shows the upper windows end, down to what is left for the ground floor. `top` is
+    how high over the pavement the wall ends."""
+    foot = f.head - f.wh  # of the upper windows
+    if not f.head or f.arch == 2 or not 2.2 < foot < top - f.wh:
+        return f
+    crown = max(f.cornice[1], 0.2)
+    sill = foot - (top - crown - f.fh)
+    if not 0.25 < sill < min(1.7, f.fh - f.wh - 0.15):  # more wall over the windows than was thought, or less
+        crown = max(0.2, top - f.fh - foot + f.sill)
+        sill = foot - (top - crown - f.fh)
+        if not 0.1 < sill < f.fh - f.wh:
+            return f
+        f = replace(f, cornice=(f.cornice[0], round(crown, 2)))
+    use = top - crown
+    n = max(1, round((use - max(f.gh, 2.6)) / f.fh))
+    if use - n * f.fh < 2.4:
+        n -= 1
+    return replace(f, sill=round(sill, 3), gh=round(use - n * f.fh, 3)) if n > 0 else f
+
+
 def wall_row(M: Mesh, a, d, L, g: Grid, bays, face, low=0, attic=0, units=0, door=-1, dress=0, mask=0, shop=0) -> int:
     """x and z of the wall's left end and the way it runs come last. The building's number is filled in when all are gathered."""
     return M.row(0, L, g.ground, g.first, g.storey, g.floors, bays, face + 4 * low + 16 * attic + 32 * units, door, dress, mask, shop, a[0], a[1], d[0], d[1])
@@ -1191,6 +1212,7 @@ def raise_all(w, log) -> None:
             guess = max(2.4, guess - min(0.22 * math.sqrt(poly.area) * fam.pitch, guess * 0.35))  # mapped heights are to the ridge
         if not what:
             fam = fa.settle(fam, seed)
+            fam = hang(fam, guess + (.9 if fam.cornice[1] > .45 else .45)) if near else fam
         stilts = None
         if near and not what and laser is None and (fam.legs or fam.shore) and len(xy) == len(g):
             others = [raw[k][1] for k in tree.query(poly, predicate="dwithin", distance=4) if raw[k][1] is not poly]

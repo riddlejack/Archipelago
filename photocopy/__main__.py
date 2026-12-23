@@ -344,6 +344,7 @@ def _solve(w, path: Path, a):
         calm.lay(w, doc)
     if still or had:
         save(w, out)
+    bundle.lends(w, doc["photos"])
     (out / "world.json").write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False, default=float))
     c = fit.camera
     how = f"{fit.street:.0%} of the roof lines found" if fit.street is not None else f"median {fit.median_px or 0:.1f} px of {solve.WORK}"
