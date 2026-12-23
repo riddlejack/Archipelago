@@ -81,6 +81,12 @@ def _local(la: float, lo: float, t: datetime | None) -> datetime:
     return t.astimezone(timezone.utc)
 
 
+def _there(la: float, lo: float, t: datetime) -> datetime:
+    """The same moment by the clocks of a place."""
+    from .bundle import zone
+    return t.astimezone(zone(la, lo))
+
+
 def _pins(w, items: list[str], fit_size: tuple[int, int], spot: tuple[float, float] = (0.0, 0.0), eye: float = 1.6) -> list[dict]:
     """'Grand Teton=395,582' by name, or '43.7412,-110.8024=395,582', or '43.7412,-110.8024,3.5=…' with a height above the ground,
     or 'skyline 252=395,582': the far skyline as it stands on that bearing, as the plate draws it."""
@@ -463,16 +469,26 @@ def make(a):
     out = Path(a.out)
     from . import touches
     w.data["touches"], wrong = touches.read(getattr(a, "touches", None) or out / "touches")
+    if not getattr(a, "alone", False):
+        from . import earth
+        shared, places = earth.laid(*at, _there(*at, when))
+        w.data["touches"] = shared + w.data["touches"]  # whoever builds the world has the last word
+        if shared:
+            who = list(dict.fromkeys(h for q in reversed(places) for h in q["by"]))
+            w.note("put right by people who looked", "surveyed", "the shared world", f"{len(shared)} touches from {', '.join(q['name'] for q in reversed(places))}, by {', '.join(who)}")
+            print(f"  from the shared world: {len(shared)} touches, by {', '.join(who)}")
     if getattr(a, "rock", None):
         w.data["told"] = {**(w.data.get("told") or {}), "rock": a.rock}
     if getattr(a, "beds", None):
         w.data["told"] = {**(w.data.get("told") or {}), "beds": a.beds}
     build.build(w)
-    for line in wrong + w.data.pop("touches_wrong", []):
+    left = wrong + w.data.pop("touches_wrong", [])
+    for line in left:
         print(f"  touch left out: {line}", file=sys.stderr)
     _ask_others(w, a)
     doc = bundle.write(w, out, a.title or name, precise=not a.coarse)
     save(w, out)
+    (out / "left-out.json").write_text(json.dumps(left, ensure_ascii=False), encoding="utf-8")
     print(f"\n{out}: {doc['bytes'] / 1e6:.1f} MB")
     if a.photo:
         _solve(w, Path(a.photo), a)
@@ -793,6 +809,7 @@ def main(argv=None):
     q.add_argument("--beds", type=lambda s: tuple(float(v) for v in s.split(",")), metavar="DIP,TOWARD", help="how the rock's beds stand, where they were folded: degrees from level, and the compass bearing they go down to")
     q.add_argument("--rock", choices=("granite", "limestone", "karst", "sandstone", "basalt", "gneiss", "slate", "conglomerate", "tuff", "chalk"), help="the kind of rock the cliffs are made of, where the world's rock map has it wrong")
     q.add_argument("--touches", type=Path, metavar="FOLDER", help="corrections to lay over the build, if not in the world's own touches/ (photocopy/touches.py says what they can be)")
+    q.add_argument("--alone", action="store_true", help="leave out what others have put right here (the shared world, earth/)")
     q.add_argument("--coarse", action="store_true", help="round the world's latitude and longitude to about a kilometre")
     camera_options(q)
     q.set_defaults(fn=make)
