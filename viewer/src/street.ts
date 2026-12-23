@@ -325,6 +325,8 @@ export class Street {
       }
     }
   }
+  /** Where the visitor is who has got on a cable car (trams.ts), at a time that may not have been drawn yet. */
+  aboard(time: number): ReturnType<Trams['aboard']> { if (!this.trams) return null; this.reach(time); return this.trams.aboard(this.back(time, 1)); }
   /** Have the cars know where the trams are. */
   private track(): void { if (this.trams) this.trams.mark((this.traffic.heavy = new Cells(12))); }
   /** How far back from the last step of one half, or of the cars, a time is: 0 at it, 1 at the one before. */

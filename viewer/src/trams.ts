@@ -30,7 +30,7 @@ const APART: Record<Make, number> = { cable: 330, old: 380, modern: 520 };
 const GO = 0.9, BRAKE = 1.0, TURN = 13, NEAR = 60, END = 1500, SHADED = 260;
 
 interface Track {
-  id: number; path: Path; len: number; make: Make | 'mixed'; stops: number[]; /** lights: where to stand, and what shows */ lights: { s: number; g: Signal; phase: 0 | 1 }[];
+  id: number; path: Path; len: number; make: Make | 'mixed'; stops: number[]; names: string[]; /** lights: where to stand, and what shows */ lights: { s: number; g: Signal; phase: 0 | 1 }[];
   /** how fast one may be at each metre, so as to be slow enough in the next bend */ cap: Float32Array;
   /** where it goes on: into another track, or by a turntable onto the start of one */ next: { to: Track; s: number; table: boolean } | null;
   /** tracks that begin on this one */ off: { s: number; to: Track }[];
@@ -70,7 +70,7 @@ export class Trams {
     d.tracks.forEach((t, id) => {
       if (t.line.length < 2) return;
       const path = pathOf(Float32Array.from(t.line.flat()), 1), stops = t.stops.map(([s]) => s * (path.len / Math.max(1, t.line.reduce((a, p, i) => (i ? a + Math.hypot(p[0] - t.line[i - 1][0], p[1] - t.line[i - 1][1]) : 0), 0))));
-      this.tracks.push({ id, path, len: path.len, make: t.make, stops, lights: this.lights(path, roads), cap: this.bends(path), next: null, off: [], open: true });
+      this.tracks.push({ id, path, len: path.len, make: t.make, stops, names: t.stops.map(([, n]) => n), lights: this.lights(path, roads), cap: this.bends(path), next: null, off: [], open: true });
     });
     this.link();
     this.dress(d);
@@ -334,6 +334,18 @@ export class Trams {
   // ------------------------------------------------------------------------------------------------------ drawing them
 
   private readonly one = new Float32Array(F);
+  /** One of the short ones, on its two axles or trucks, or on its way round on the table. */
+  private stand(c: Tram, back: number): { x: number; y: number; z: number; yaw: number; pitch: number } {
+    const s = c.s - (c.s - c.os) * back, table = c.table - (c.table - c.otable) * back, g = SIZE[c.make === 'cable' ? 'cable' : 'old'].axle, a = { ...this.on(c, s + g) }, b = { ...this.on(c, s - g) };
+    let x = (a.x + b.x) / 2, z = (a.z + b.z) / 2, yaw = Math.atan2(a.x - b.x, a.z - b.z);
+    if (table && c.t.next) {
+      const w = table * table * (3 - 2 * table), n = along(c.t.next.to.path, 0, this.at), to = Math.atan2(n.dx, n.dz), turn = ((((to - yaw) % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      x += (n.x - x) * w; z += (n.z - z) * w; yaw += turn * w;
+    }
+    const by = c.y > 1e8 ? 1e9 : c.y, fx = Math.sin(yaw) * g, fz = Math.cos(yaw) * g, ha = this.footing(x + fx, z + fz, by), hb = this.footing(x - fx, z - fz, by);
+    c.y = (ha + hb) / 2 + 0.012;
+    return { x, y: c.y, z, yaw, pitch: Math.atan2(ha - hb, 2 * g) };
+  }
   /** `back` is how far back from the last step the time is (street.ts); into `out` goes whoever rides outside. */
   update(camera: THREE.PerspectiveCamera, back: number, out: PersonAt[] | null): void {
     const { one, k: { sky } } = this, e = camera.position, zoom = Math.tan((25 * Math.PI) / 180) / Math.tan((camera.fov * Math.PI) / 360), all = Object.values(this.bodies).flatMap((l) => l.flatMap((q) => [q.near, q.far])), later: [List, Float32Array][] = [];
@@ -342,7 +354,7 @@ export class Trams {
     this.heard.length = this.spots.length = 0;
     for (const c of this.list) {
       if (c.away > 0 || this.gone) continue;
-      const s = c.s - (c.s - c.os) * back, table = c.table - (c.table - c.otable) * back, tint = this.tint[c.make]!, kinds = this.bodies[c.make]!, luck = hash(c.id, 909);
+      const s = c.s - (c.s - c.os) * back, tint = this.tint[c.make]!, kinds = this.bodies[c.make]!, luck = hash(c.id, 909);
       let x = 0, y = 0, z = 0, yaw = 0, pitch = 0, close = 1e9;
       const draw = (kind: number, back2: boolean, lamps: number): void => {
         const L = Math.hypot(x - e.x, y + 1.6 - e.y, z - e.z);
@@ -366,18 +378,10 @@ export class Trams {
           draw([0, 1, 2, 1, 0][i], last, i === 0 ? 1 : last ? 2 : 0);
         });
       } else {
-        const g = SIZE[c.make].axle, a = { ...this.on(c, s + g) }, b = { ...this.on(c, s - g) };
-        x = (a.x + b.x) / 2; z = (a.z + b.z) / 2; yaw = Math.atan2(a.x - b.x, a.z - b.z);
-        if (table && c.t.next) {
-          const w = table * table * (3 - 2 * table), n = along(c.t.next.to.path, 0, this.at), to = Math.atan2(n.dx, n.dz);
-          x += (n.x - x) * w; z += (n.z - z) * w;
-          yaw += ((((to - yaw) % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2) - Math.PI || Math.PI) * w;
-        }
-        const by = c.y > 1e8 ? 1e9 : c.y, fx = Math.sin(yaw) * g, fz = Math.cos(yaw) * g, ha = this.footing(x + fx, z + fz, by), hb = this.footing(x - fx, z - fz, by);
-        c.y = y = (ha + hb) / 2 + 0.012; pitch = Math.atan2(ha - hb, 2 * g);
+        ({ x, y, z, yaw, pitch } = this.stand(c, back));
         this.spots.push({ x, z });
         draw(0, false, 1);
-        if (c.make === 'cable' && out && close < 150) this.aboard(c, x, y, z, yaw, pitch, out);
+        if (c.make === 'cable' && out && close < 150) this.carry(c, x, y, z, yaw, pitch, out);
       }
       if (c.make !== 'cable') this.heard.push({ x, y: y + 0.6, z, yaw, kind: 'tram', seed: 710000 + c.id, brake: 0, speed: c.v });
     }
@@ -386,9 +390,37 @@ export class Trams {
     for (const l of all) l.send(shown.get(l)!);
   }
 
+  // ------------------------------------------------------------------------------------------------------ riding along
+
+  /** The visitor's place on a cable car. */
+  private guest: { c: Tram; place: number } | null = null;
+  /** Take the place at the front post, on the side of the pavement, of the cable car nearest to a spot, if one runs here. */
+  board(x: number, z: number): boolean {
+    let best = 1e9, to: Tram | null = null;
+    for (const c of this.list) if (c.make === 'cable' && !(c.away > 0) && !c.table) { const p = this.on(c, c.s), d = Math.hypot(p.x - x, p.z - z) + (c.t.len - c.s < 150 ? 400 : 0); if (d < best) { best = d; to = c; } }
+    if (!to) return false;
+    const e = this.doc.trams!.left ? 1 : -1, place = ABOARD.reduce((b, p, i) => (p.holds && Math.sign(p.x) === e && (b < 0 || p.z > ABOARD[b].z) ? i : b), -1);
+    this.alight();
+    this.guest = { c: to, place };
+    if (to.crowd[place]) to.crowd[place] = { seed: -1 } as PersonAt;
+    return true;
+  }
+  alight(): void { this.guest = null; }
+  /** Where the visitor's eyes are, the way the car goes and how it stands, how fast it goes and the next stop; or nothing once it has gone out of the world. */
+  aboard(back: number): { x: number; y: number; z: number; yaw: number; pitch: number; v: number; side: number; next: string } | null {
+    const g = this.guest;
+    if (!g || g.c.away > 0) return null;
+    const { c } = g, q = ABOARD[g.place], w = this.stand(c, back), h = q.y + 1.6, sy = Math.sin(w.yaw), cy = Math.cos(w.yaw), sp = Math.sin(w.pitch), cp = Math.cos(w.pitch), f = (q.z + 0.12) * cp - h * sp * 0.4;
+    const i = c.t.stops.findIndex((s, k) => k > c.done && s > c.s - 8);
+    return { x: w.x + cy * q.x + sy * f, y: w.y + h * cp + q.z * sp, z: w.z - sy * q.x + cy * f, yaw: w.yaw, pitch: w.pitch, v: c.v, side: Math.sign(q.x), next: i < 0 ? '' : c.t.names[i] };
+  }
+  /** Have its bell rung. */
+  bell(): void { if (this.guest) this.ring(this.guest.c); }
+
   /** Those on the benches, on the running boards and on the platform behind: people like all the others here (people.ts). */
-  private aboard(c: Tram, x: number, y: number, z: number, yaw: number, pitch: number, out: PersonAt[]): void {
+  private carry(c: Tram, x: number, y: number, z: number, yaw: number, pitch: number, out: PersonAt[]): void {
     if (!c.crowd.length) c.crowd = ABOARD.map((p, i): PersonAt | null => {
+      if (this.guest?.c === c && this.guest.place === i) return null;
       if (!p.crew && hash(c.id * 41 + i, 910) > (p.sits ? 0.35 + c.full * 0.7 : c.full * 0.75)) return null;
       const seed = 64000 + c.id * 97 + i, sits: PersonAt['act'][] = ['sit', 'sitLean', 'sitPhone', 'sit', 'sitTalkL', 'sitTalkR'], stands = ['clasped', 'hip', 'pockets', 'crossed', 'talk', 'pockets', 'hip', 'photo', 'phone'];
       return { x: 0, y: 0, z: 0, yaw: 0, speed: 0, phase: 0, seed, child: false, free: true, same: true, ...(p.sits ? { act: sits[Math.floor(hash(seed, 911) * sits.length)] } : p.holds && hash(seed, 913) < 0.85 ? { act: 'pole' } : { look: p.crew ? 'hip' : stands[Math.floor(hash(seed, 912) * stands.length)] }) } as PersonAt;

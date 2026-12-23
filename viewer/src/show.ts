@@ -51,7 +51,7 @@ export class Show {
     this.stories.onTell = (s, n, of, fresh) => { if (fresh) this.sound.found(); this.ui.story(s.title, s.text, of > 1 ? `${n} of ${of} found here` : ''); };
     errands.onSay = (t, ms) => this.ui.say(t, ms);
     errands.onDone = () => { this.sound.bell(); this.ride.reroute(); };
-    this.rig.driver = (dt, y, p) => { this.ride.glance(y, p); this.ride.update(dt); };
+    this.rig.driver = (dt, y, p) => { if (this.hop) return this.carried(dt, y, p); this.ride.glance(y, p); this.ride.update(dt); };
     this.rig.claim = (_x, _y, e) => this.ride.press(e);
     this.ride.onBump = () => this.sound.step('stone');
     doc.receipt.push({ part: 'rain when asked for', how: 'invented', source: 'Photocopy', detail: 'press K; puddles lie where the ground measured lowest, but it did not rain so at that hour unless the weather record says it did' });
@@ -60,7 +60,7 @@ export class Show {
     this.ui = new Ui(doc, {
       photo: (d) => void this.open(d),
       view: (v) => void this.visit(v),
-      mode: (m) => (m === 'ride' ? void this.mountUp() : this.go(m)),
+      mode: (m) => { if (m !== 'ride') return this.go(m); if (this.hop) this.rig.setMode('walk'); void this.mountUp(); },
       stick: (on) => { this.stick = on; },
       people: (on) => { app.photo.people.value = on ? 1 : 0; },
       unfold: (on) => { app.photo.up.value = on ? 1 : 0; },
@@ -75,12 +75,14 @@ export class Show {
       shutter: () => void this.expose(),
       film: () => void this.film(),
       errand: () => void this.errand(),
+      board: () => (this.hop ? this.rig.setMode('walk') : this.board()),
       sound: (on) => { if (on) void this.sound.start(); else this.sound.stop(); },
     }, url, back);
     this.marks.onOpen = (d) => void this.open(d);
     this.rig.onMode = (m) => {
       this.ui.mode(m);
       if (m !== 'ride' && this.ride.on) this.dismount();
+      if (m !== 'ride' && this.hop) this.alight();
       if (m !== 'stand' && this.comparing) this.leave();
     };
     this.rig.onTap = (x, y) => this.tap(x, y);
@@ -94,7 +96,9 @@ export class Show {
       const n = Number(e.key);
       if (e.code === 'KeyJ') void this.film();
       else if (e.code === 'KeyE' && this.rig.mode !== 'air') void this.errand();
-      else if (e.code === 'KeyR') { if (this.ride.on) this.go('walk'); else void this.mountUp(); }
+      else if (e.code === 'KeyB' && !this.ride.on) { if (this.hop) app.street.trams?.bell(); else this.board(); }
+      else if (this.hop && /^(Key[WASD]|Escape)$/.test(e.code)) this.rig.setMode('walk');
+      else if (e.code === 'KeyR') { if (this.ride.on) this.go('walk'); else { if (this.hop) this.rig.setMode('walk'); void this.mountUp(); } }
       else if (this.ride.on && this.riding(e.code)) e.preventDefault();
       else if (e.code === 'KeyF') this.go(this.rig.mode === 'air' ? 'walk' : 'air');
       else if (e.code === 'KeyP') this.ui.pressed('photo');
@@ -173,7 +177,7 @@ export class Show {
   /** Look ahead for the edge, have what lies beyond it opened, and go over once there is more to see there than here. */
   private onward(dt: number): void {
     const { stage, rig, app, ride } = this;
-    if (!stage || this.leaving || (rig.mode !== 'ride' && rig.mode !== 'walk') || app.shutter.open.value) return;
+    if (!stage || this.leaving || (rig.mode !== 'ride' && rig.mode !== 'walk') || app.shutter.open.value || this.hop) return;
     if ((this.looked += dt) < 0.4) return;
     this.looked = 0;
     const r = app.doc.rings[0], { x, z } = rig.pos, way = ride.on ? ride.state.yaw : Math.PI - (rig.yaw * Math.PI) / 180, fx = Math.sin(way), fz = Math.cos(way), here = inside(r, x, z);
@@ -333,6 +337,7 @@ export class Show {
 
   private go(m: Mode): void {
     if (this.rig.flying) return;
+    if (this.hop) this.rig.setMode('walk');
     if (m === 'air') {
       const p = this.rig.pose(), y = (p.yaw * Math.PI) / 180, up = Math.max(28, p.position[1] - this.app.terrain.height(p.position[0], p.position[2]) + 22);
       this.leave();
@@ -361,6 +366,44 @@ export class Show {
     this.ui.tip(matchMedia('(pointer: coarse)').matches ? 'Hold a finger down to go, slide it to steer, pull it back to brake.' : 'W to go, A and D to steer, S to brake, Shift for all you have. V to see yourself, G to be taken along, B for the bell, R to get off.');
     setTimeout(() => this.ui.tip(null), 9000);
   }
+  /** On the running board of a cable car: how one has turned one's head, and how far one has got from where one stood. */
+  private hop: { yaw: number; pitch: number; in: number; from: THREE.Vector3; turn: number } | null = null;
+  /** Hop on the nearest cable car. */
+  private board(): void {
+    const { rig, app } = this;
+    if (rig.flying || this.hop) return;
+    if (this.ride.on) this.go('walk');
+    if (!app.street.trams?.board(rig.pos.x, rig.pos.z)) return this.ui.say('No cable car runs here');
+    this.leave();
+    this.hop = { yaw: 0, pitch: 0, in: 0, from: rig.pos.clone(), turn: rig.yaw };
+    if (!this.chosen && !app.doc.photos.length) this.pass(true);
+    rig.setMode('ride');
+    app.street.trams.bell();
+    this.ui.tip(matchMedia('(pointer: coarse)').matches ? 'Hold on. Drag to look round; the walking figure lets you off.' : 'Hold on. Drag to look round, B for the bell, W to hop off.');
+    setTimeout(() => this.ui.tip(null), 7000);
+  }
+  private alight(): void {
+    const at = this.app.street.aboard(this.app.clock), p = this.rig.pos;
+    // down onto the street, on one's own side
+    if (at) { p.x += Math.cos(at.yaw) * at.side * 0.9; p.z -= Math.sin(at.yaw) * at.side * 0.9; }
+    this.hop = null;
+    this.app.street.trams?.alight();
+    this.ui.dash(null);
+  }
+  /** Each frame on the running board. */
+  private carried(dt: number, dyaw: number, dpitch: number): void {
+    const { rig } = this, h = this.hop!, at = this.app.street.aboard(this.app.clock), r = this.app.doc.rings[0];
+    if (!at || Math.max(Math.abs(at.x - r.cx), Math.abs(at.z - r.cz)) > r.half - 60) { rig.setMode('walk'); return this.ui.say('Here the streets end. All change'); }
+    h.yaw += dyaw; h.pitch = Math.max(-70, Math.min(70, h.pitch + dpitch)); h.in = Math.min(1, h.in + dt / 1.1);
+    const k = h.in * h.in * (3 - 2 * h.in), D = Math.PI / 180, to = 180 - at.yaw / D + h.yaw - at.side * 9, turn = ((((to - h.turn) % 360) + 540) % 360) - 180;
+    rig.pos.set(h.from.x + (at.x - h.from.x) * k, h.from.y + (at.y - h.from.y) * k + Math.sin(Math.PI * k) * 0.12, h.from.z + (at.z - h.from.z) * k);
+    rig.yaw = h.turn + turn * k;
+    const ahead = Math.cos((h.yaw - at.side * 9) * D);
+    rig.pitch += ((at.pitch / D) * 0.75 * ahead - 4 + h.pitch - rig.pitch) * (k < 1 ? k : 1);
+    rig.roll = (at.pitch / D) * 0.5 * Math.sin((h.yaw - at.side * 9) * D);
+    rig.fov += (66 - rig.fov) * (1 - Math.exp(-dt * 2));
+    this.ui.dash(at.v, at.next ? `Next stop ${at.next}` : null);
+  }
   /** Something to bring to somebody a few streets away; again to give it up. */
   private async errand(): Promise<void> {
     if (this.errands.on) { this.errands.end(); this.ride.reroute(); return this.ui.say('Another time, then'); }
@@ -381,7 +424,7 @@ export class Show {
   }
 
   private tap(x: number, y: number): void {
-    if (this.ride.on) return;
+    if (this.ride.on || this.hop) return;
     const { camera, terrain, renderer } = this.app, r = renderer.domElement.getBoundingClientRect();
     const d = new THREE.Vector3(((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2, 0.5).unproject(camera).sub(camera.position).normalize();
     const hit = terrain.hit(camera.position, d, this.rig.mode === 'air' ? 20000 : 260);
@@ -558,7 +601,7 @@ export class Show {
   /** Twelve seconds: the photo, the lamp, the place, and a slow turn round it. While riding: the ride itself with its sound, until asked again. */
   private async film(): Promise<void> {
     if (this.cut) return this.cut();
-    const a = this.app, d = a.photo.current ?? a.doc.photos[0], heard = this.ride.on ? this.sound.track() : null;
+    const a = this.app, d = a.photo.current ?? a.doc.photos[0], going = this.ride.on || !!this.hop, heard = going ? this.sound.track() : null;
     const type = [...(heard ? ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/webm;codecs=vp9,opus'] : ['video/mp4;codecs=avc1.640028']), 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t));
     if (!type) return this.ui.say('This browser cannot record');
     const s = a.renderer.domElement.captureStream(60);
@@ -567,7 +610,7 @@ export class Show {
     rec.ondataavailable = (e) => got.push(e.data);
     const end = new Promise<void>((r) => { rec.onstop = () => r(); });
     const keep = (): void => { this.save(new Blob(got, { type }), `${this.slug()}.${type.includes('mp4') ? 'mp4' : 'webm'}`); this.ui.say('Clip saved'); };
-    if (this.ride.on) {
+    if (going) {
       this.ui.say(matchMedia('(pointer: coarse)').matches ? 'Filming the ride. Touch the camera again to stop' : 'Filming the ride. J again to stop');
       const stop = new Promise<void>((r) => { this.cut = r; }), most = setTimeout(() => this.cut?.(), 90_000);
       rec.start(250);
