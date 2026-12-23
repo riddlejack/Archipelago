@@ -7,6 +7,13 @@ import type { Pick } from './parking';
 export const DT = 0.1;
 /** how many a lane of each kind of road carries at the busiest hour, for a hundred metres and about */
 const FLOW: Record<string, number> = { motorway: 16, trunk: 15, primary: 11, secondary: 9, tertiary: 6.5, unclassified: 4, residential: 3.4, living_street: 1, service: 0.6, unknown: 0.4 };
+/** Where a town has more cars than can be drawn, the streets round the place itself have all of theirs, and those farther off go short. */
+export function crowd(wish: number[], far: number[], room: number): number[] {
+  let a = 0, b = 1e6;
+  const with_ = (k: number): number[] => wish.map((v, i) => v * Math.min(1, k / (1 + (far[i] / 120) ** 3)));
+  for (let i = 0; i < 50; i++) { const k = (a + b) / 2; if (with_(k).reduce((s, v) => s + v, 0) > room) b = k; else a = k; }
+  return with_(a);
+}
 export const byHour = (table: number[], hour: number): number => { const h = ((hour % 24) + 24) % 24, i = Math.floor(h); return table[i] + (table[(i + 1) % 24] - table[i]) * (h - i); };
 
 /** What holds somebody back, for whoever asks why they stand. */
@@ -83,7 +90,8 @@ export class Traffic {
     const share = (b: Record<string, number>): number => { let q = 0, s = 0; for (const k in b) { s += b[k]; if (TWO.has(k)) q += b[k]; } return q / (s || 1); }, two = riding ? share(look.bodies) : 0;
     // a great bridge is on the way of a whole city, not of the streets by it: it has as many as it carries, besides those there
     const great = lanes.map((l) => l.road.deck && l.road.line.len > 300 && l.road.rank >= 4), over = wish.reduce((s, v, i) => s + (great[i] ? v : 0), 0) * h * (1 - two);
-    this.fill(lanes, wish.map((v, i) => (great[i] ? 0 : v)), Math.round(Math.min(most, all * (1 - two) - over)), pick, false);
+    const room = Math.max(0, Math.min(most, all * (1 - two) - over)), theirs = wish.map((v, i) => (great[i] ? 0 : v)), k = h * (1 - two);
+    this.fill(lanes, total * (1 - two) - over > room ? crowd(theirs, lanes.map((l) => { const p = along(l, l.len / 2, this.f); return Math.hypot(p.x, p.z); }), room / Math.max(k, 1e-6)) : theirs, Math.round(room), pick, false);
     this.fill(lanes, wish.map((v, i) => (great[i] ? v : 0)), Math.round(Math.min(most * 0.9, over)), pick, false, 250000);
     // on two wheels they keep to small streets and to their own strips more than cars do
     if (two) this.fill(lanes, lanes.map((l) => (l.ridden ? (l.len / 100) * (0.25 + 0.75 * town(l)) * (l.use === 'cycle' ? 6 : 1.5 + (FLOW[l.road.c] ?? 1) * (l.road.cycles[l.dir] ? 0.05 : 0.35)) : 0)), Math.round(Math.min(most, all * two, (most * two) / Math.max(0.05, 1 - two))), pick, true);

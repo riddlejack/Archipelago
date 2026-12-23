@@ -629,6 +629,8 @@ def _name(s: str) -> str:
     return _ALSO.get(s, s)
 
 
+# the yellow cabs keep to Manhattan, and so do most black cars for hire
+CITIES["US-NY/Manhattan"] = {**CITIES["US-NY/New York"], "mix": {**CITIES["US-NY/New York"]["mix"], "taxi": .15, "suv": .27, "box_truck": .035, "bus": .025}, "livery": dict(taxi="yellow", bus="blue/white .5, blue/yellow", bicycle="blue .4, black .3, white, grey")}
 _TOWNS: dict[tuple[str, str], str] = {(k[:2], _name(k.split("/", 1)[1])): k for k in CITIES}
 
 
