@@ -30,6 +30,8 @@ A thing has its own axes: metres to the right (x), up from the ground at `at` (y
     jet     water thrown from `from` [x, y, z] to `to`, `tall` over the higher of the two at its top, `wide` at its foot
     flowers a bed planted full: the outline `line` [[x, z], ...] on `foot`, cushions `wide` across and `tall`, in the `colours` of its blossom, leaves in `colour`
     bar     one straight piece `from` [x, y, z] `to`, `wide` (and `deep`); "sort": box, laced, open, rolled, rope, cable, rod, plank; or rail, net, fence, a panel `wide` tall
+    screen  a wall of light, `size` [across, up], the middle of its foot on `at`, that `shows` one of SHOWS after another: faces are portraits of nobody
+            (our own modelled people), a new one every minute and a half. Its light lies just behind `at`
     saying  words brushed on a board, `tall` each, the middle of their foot on `at`; `says` is one of SAYINGS, read from right to left
 
 `turn` turns a part about its own spot. `times` repeats one: {"n": 12, "step": [2.4, 0, 0]} in a row, or {"n": 28, "round": [0, 0], "through": 180} about a
@@ -65,6 +67,7 @@ SORTS = {"box": K.BOX, "laced": K.LACED, "open": K.OPEN, "rolled": K.ROLLED, "ro
 STONES = {K.ROCK: .5, K.STONE: .6, K.RUBBLE: .35, K.GLAZING: 1.5, K.STOREYS: 3.0, K.TILE: .24, K.PRECAST: 2.4}
 PLANS = {"round": [(math.cos(a), math.sin(a)) for a in np.linspace(0, 2 * math.pi, 49)[:-1]], "square": [(-1, -1), (1, -1), (1, 1), (-1, 1)]}
 MOST, TIMES, PIECES = 160, 200, 60_000  # parts to a thing, times a part may be repeated, triangles to a thing (a member counts for twelve)
+SHOWS = {"faces": 6}  # what a screen may show: the shape of board in screens.ts that shows it
 SAYINGS = {"天下為公": paifang.WORDS}  # the few that gates all over the world bear; each character's strokes
 WIDE, TALL = 400, 450  # metres: how far a thing may reach from its spot, and how high
 
@@ -181,6 +184,7 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
         "clock": ({"wide": size(30)}, {"at": at3, "time": several(number(0, 23, True), number(0, 59, True))}),
         "flowers": ({"line": plan, "tall": size(3), "colours": blossom}, {"foot": up, "wide": number(.1, 3)}),
         "jet": ({"from": at3, "to": at3, "tall": size(80)}, {"wide": size(2)}),
+        "screen": ({"size": several(size(), size(TALL)), "shows": among(*SHOWS)}, {"at": at3}),
         "saying": ({"says": among(*SAYINGS), "tall": size(6), "at": at3}, {}),
         "bar": ({"from": at3, "to": at3, "wide": size(30)}, {"deep": size(30), "sort": among(*SORTS)}),
         "letters": ({"says": says, "tall": size(30)}, {"at": at3, "wide": size(5), "deep": size(5), "down": yes}),
@@ -203,6 +207,8 @@ def check(parts) -> list[dict]:
         if any(k not in need and k not in can and k != "is" for k in p):
             raise No(f"{i + 1}: a {s} may have only: {', '.join([*need, *can])}")
         for k, v in p.items():
+            if s == "screen" and k == "times":
+                raise No(f"{i + 1}: a screen is told one by one")
             if k != "is":
                 try:
                     (need | can)[k](v)
@@ -649,6 +655,9 @@ def _part(p: dict) -> K.Kit:
         o.lathe(M, own, line, o.sides_for(r) if r < 6 else 48, BLANK, sweep=o.TAU, crease=1.2)
     elif s == "column":
         o.column(M, own, at[1], at[1] + float(p["tall"]), float(p["wide"]) / 2, p.get("order", "doric"), fine=p.get("times", {}).get("n", 1) <= 6)
+    elif s == "screen":  # its dark back; screens.ts puts the light on it (`screens`)
+        w, h = (float(v) for v in p["size"])
+        _drawn_in(M, [(at[0] + i * w / 2, at[2] + z) for i, z in ((-1, -.07), (1, -.07), (1, -.02), (-1, -.02))], at[1], at[1] + h, 1, own)
     elif s == "saying":
         signs, h = SAYINGS[p["says"]], float(p["tall"])
         F = SimpleNamespace(M=M, at=lambda x, y, z: (at[0] + x, y, at[2] + z), way=lambda x, y, z: (x, y, z))
@@ -840,6 +849,25 @@ def cut(w, outline):
 def over(w) -> list[tuple]:
     """The ground that each thing takes which is to stand in the place of what the map has: its spot and its outline."""
     return [(middle, hull) for hull, middle, _ in grounds(w)]
+
+
+def screens(w) -> list[list[float]]:
+    """The walls of light among the things: rows as those of screens.py."""
+    from .screens import LIT
+    out = []
+    for t in said(w):
+        try:
+            x, z = _spot(w, t)
+            if not w.grids[0].contains(x, z, 0):
+                continue
+            for i, p in enumerate(q for q in check(t["parts"]) if q["is"] == "screen"):
+                (a, y, b), (wide, tall), turn = (float(v) for v in p.get("at", (0, 0, 0))), (float(v) for v in p["size"]), float(t.get("turn", 0))
+                a, b = _turned(a, b, turn)
+                right = _turned(1.0, 0.0, turn + float(p.get("turn", 0)))
+                out.append([x + a, _base(w, x, z) + y + tall / 2, z + b, *right, wide, tall, SHOWS[p["shows"]], LIT, 1 + i])
+        except (ValueError, KeyError, TypeError):
+            continue  # `stand` says what is wrong with it
+    return out
 
 
 def solid(w, over: float = .5) -> list:
