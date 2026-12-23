@@ -171,13 +171,15 @@ export class Show {
         this.leaving = true;
         app.halt();
         void stage.over(app, this.baton()).catch((e) => { console.warn(e); this.leaving = false; app.run(); });
+        return;
       }
-      return;
     }
     // metres to the edge the way one goes
     const off = Math.min(fx ? (r.half + Math.sign(fx) * (r.cx - x)) / Math.abs(fx) : 1e9, fz ? (r.half + Math.sign(fz) * (r.cz - z)) / Math.abs(fz) : 1e9);
     if (off > 460 && here > 200) return;
     const to = Math.max(off, 0) + 170, a = spot(app.doc.anchor, x + fx * to, z + fz * to), seen = Math.max(0, off - 160);
+    // (the one that is ready stays, unless one has turned towards another edge)
+    if (n) { const p = plan(n.doc.anchor, a.lat, a.lon); if (inside(n.doc.rings[0], p.x, p.z) > 60) return; }
     void stage.ahead(a.lat, a.lon, app.src.base, this.baton(x + fx * seen, z + fz * seen));
   }
   /** Out of sight yet: stand where the other world will hand over, at its hour, and draw until nothing new is left to make. */

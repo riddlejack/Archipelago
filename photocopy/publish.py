@@ -6,6 +6,7 @@
     python -m photocopy publish --host r2                       hand over what lies in the folder already
 
     site-out/worlds/<id>/<key>/     a finished world, as `make` writes it, without what only its builder needs; picture.jpg in it
+    site-out/files/<hash>.webp      pictures and shapes out of the library, once for all the worlds that name them in their world.json
     site-out/worlds/index.json      the list of them: id, name, at, within, ground, path, picture, version, built
     site-out/earth/index.json       the list of improved places (earth.py), and earth/<id>/before-N.jpg, after-N.jpg from the review
     site-out/atlas.json             the same worlds for the globe, and for going on from one into the next (viewer/src/stage.ts)
@@ -42,6 +43,8 @@ from . import __version__, atlas, earth, geo
 ID = re.compile(r"[ns]\d\d[ew]\d\d\d/[a-z0-9]+(-[a-z0-9]+){0,9}")
 CELL = re.compile(r"[ns]\d\d[ew]\d\d\d")
 LISTS = ("worlds/index.json", "atlas.json", "earth/index.json")
+FILES = "files"  # beside worlds/: what several worlds have in common
+LENT = re.compile(r"(tree|build|stone|brush|ground|bark|tuft|masonry|loose|growth)[-_][\w.-]+\.(webp|gzb)")  # names of the library's own (library.py): its materials and plants
 REACH = 4096  # metres round a world's middle within which touches are laid over it (earth.laid)
 EYE = 1.65
 PICTURE, SAMPLES = (1200, 630), 12  # what a chat or a feed shows of a link
@@ -201,6 +204,26 @@ def picture(world: Path, soft: bool) -> bytes | None:
     return None
 
 
+def lend(world: Path, doc: dict, out: Path):
+    """What a world has out of the library lies once for all worlds, by what is in it, so that who has seen one place has most of the next.
+    world.json says where (`files`, viewer/src/load.ts). None of these is ever taken away: nobody here knows which other worlds have them."""
+    at, up = {}, "../" * 4  # worlds/CELL/SLUG/KEY/
+    for f in sorted(world.iterdir()):
+        if not LENT.fullmatch(f.name):
+            continue
+        name = hashlib.sha256(f.read_bytes()).hexdigest()[:20] + f.suffix
+        to = out / FILES / name
+        to.parent.mkdir(exist_ok=True)
+        if to.is_file():
+            f.unlink()
+        else:
+            f.replace(to)
+        at[f.name] = f"{up}{FILES}/{name}"
+    if at:
+        doc["files"] = at
+        (world / "world.json").write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+
 def finish(i: str, q: dict, k: str, home: Path, out: Path, made_by: str, draw=picture, soft: bool = False) -> dict:
     """Build one world and put it in its place, whole or not at all. Returns its line in the list."""
     from . import export
@@ -220,6 +243,7 @@ def finish(i: str, q: dict, k: str, home: Path, out: Path, made_by: str, draw=pi
         shutil.rmtree(raw)
         if draw and doc.get("views") and (jpg := draw(done, soft)):
             (done / "picture.jpg").write_bytes(jpg)
+        lend(done, doc, out)
         to = out / "worlds" / i / k
         shutil.rmtree(to, ignore_errors=True)
         to.parent.mkdir(parents=True, exist_ok=True)
@@ -386,6 +410,15 @@ class Bucket:
             got = self.call("copy" if here.is_dir() else "copyto", str(here), self.at(path), "--header-upload", f"Cache-Control: {for_}")
         self._must(got, f"{path} could not be sent")
 
+    def fill(self, here: Path, path: str):
+        """What of a folder is not there yet. Its files are named by what is in them, so one that is there is the same."""
+        for_ = "public, max-age=31536000, immutable"
+        if self.tool == "aws":
+            got = self.call("sync", str(here), self.at(path), "--size-only", "--only-show-errors", "--cache-control", for_)
+        else:
+            got = self.call("copy", str(here), self.at(path), "--ignore-existing", "--header-upload", f"Cache-Control: {for_}")
+        self._must(got, f"{path} could not be sent")
+
     def drop(self, path: str):
         """Everything in a folder. That there was nothing left is as good."""
         if not re.fullmatch(rf"(worlds/{ID.pattern}(/[0-9a-f]{{12}})?|earth/{ID.pattern})/", path):
@@ -400,6 +433,8 @@ def bucket(out: Path, home: Path, say=print, store: Bucket | None = None):
     round_, there = globe(_read(out / LISTS[1])), globe(store.get(LISTS[1]))
     now, drop = {q["id"]: q for q in theirs}, []
     lost = gone(theirs, home)
+    if (out / FILES).is_dir():
+        store.fill(out / FILES, f"{FILES}/")
     for q in ours:
         i, had = q["id"], now.get(q["id"])
         if i in lost or not (out / q["path"] / "world.json").is_file():
@@ -439,7 +474,7 @@ def site(built: Path, out: Path):
         raise Cannot(f"{built} is not a built website: it has no index.html")
     out.mkdir(parents=True, exist_ok=True)
     for f in built.iterdir():
-        if f.name in ("worlds", "earth", "atlas.json") or f.name.startswith("."):
+        if f.name in ("worlds", "earth", "atlas.json", FILES) or f.name.startswith("."):
             continue
         shutil.copytree(f, out / f.name, dirs_exist_ok=True) if f.is_dir() else shutil.copy2(f, out / f.name)
 

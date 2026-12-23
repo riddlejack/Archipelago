@@ -282,9 +282,14 @@ def _solve(w, path: Path, a):
         print(f"  sky: night, aurora {100 * sky.glow:.0f}%" if night else f"  sky: {sky.kind}, {100 * sky.cover:.0f}% cloud, {100 * sky.high:.0f}% thin" + (", its shapes read from black and white and its colours our own" if grey else ""))
     doc = json.loads((out / "world.json").read_text())
     low = unfold.in_the_way(up, w) if up and not a.old else None
+    from . import brink
+    if up and not a.old and fit.confidence not in ("low", "none") and (lip := brink.jut(w, up)):
+        w.data["close"]["jut"] = lip[0]
+        print(f"  the lip of the bank stands {lip[1]:.2g} m further out, as the photo has it")
+        nearer = True
     if nearer:
         doc["close"] = close.pack(w, bundle.Writer(out))
-        doc["receipt"] = [r for r in doc["receipt"] if r["part"] != close.PART] + [w.receipt[-1]]
+        doc["receipt"] = [r for r in doc["receipt"] if r["part"] != close.PART] + [r for r in w.receipt if r["part"] == close.PART][-1:]
         save(w, out)
     if low is not None:
         print(f"  the ground near the camera comes down by up to {low.max():.1f} m, where the photo sees over it")
@@ -349,7 +354,11 @@ def _solve(w, path: Path, a):
         d["people"]["apart"] = dict(file=f"photo-{ident}-apart.png", distances=lots[1])
         print("  they stand " + ", ".join(f"{v:g}" for v in lots[1]) + " m off")
     if up and up["near"] is not None and not grey:
-        d["unfold"] = unfold.write(out / f"unfold-{ident}.gzb", up, w, straight, chart, geo.sun(w.frame.lat, w.frame.lon, then))
+        from . import sticks, touches
+        logs, wrong = sticks.pointed(touches.read(out / "touches")[0] or w.data.get("touches") or [], ident)
+        for line in wrong:
+            print(f"  {line}")
+        d["unfold"] = unfold.write(out / f"unfold-{ident}.gzb", up, w, straight, chart, geo.sun(w.frame.lat, w.frame.lon, then), logs)
     if sky is not None and night:
         doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "aurora"] + [dict(part="aurora", how="inferred", source="your photo",
                           detail="the sky in the frame is its own; " + ("aurora as strong as in it is made up all round" if sky.glow else "it shows none, so there is none"))]

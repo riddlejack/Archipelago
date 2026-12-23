@@ -5,7 +5,7 @@ import { Stage } from '../../viewer/src/stage';
 import { about } from './about';
 import { compare, pairs } from './compare';
 import { calm, el, icon, wait } from './dom';
-import { draft, type Step } from './draft';
+import { draft, forget, type Step } from './draft';
 import { Earth } from './earth';
 import { Finder } from './finder';
 import { Better, clip } from './panel';
@@ -244,6 +244,7 @@ stage.draft = async (lat, lon) => {
   const s = { lat: at5(lat), lon: at5(lon) };
   return places.world(s)?.path ?? draft(s.lat, s.lon, {});
 };
+stage.onDone = (f) => void forget(f);
 stage.onOver = (a) => {
   app = a;
   const s = a.doc.anchor;

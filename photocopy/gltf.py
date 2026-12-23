@@ -592,7 +592,8 @@ def add_grass(g: Glb, sheets: dict, P, N, on, green, straw, T) -> dict:
             deep = step(.02, .62, v)  # its own leaves shade its foot
             c = c * (1 + full * (deep * .74 - .55)) * (1 + .4 * full * (deep * .75 - .75))
             k = i * 4 + j
-            c = c * [.75, .75, .52]  # the viewer lights blades through each other, which takes blue out of them; set by eye against it
+            # the viewer lights living blades through each other, which takes blue out of them; straw lets next to nothing through. Both set by eye against it
+            c = c * (np.array([.75, .75, .52]) * (1 - pale) + np.array([.46, .48, .50]) * pale)
             out[k // across * p:(k // across + 1) * p, k % across * p:(k % across + 1) * p] = np.dstack([_shown(c * most), np.clip(a[..., 3] * 1.5 * 255, 0, 255).astype(np.uint8)])
     # a tuft is of one picture and one age, or its corners would lie on different ones
     k = which * 4 + np.abs(dry - levels).argmin(1)

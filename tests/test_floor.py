@@ -146,3 +146,11 @@ def test_a_corner_of_ploughland_brings_no_pictures_of_its_own():
     assert kept[surface.FIELD][:2] == ["loam", "straw"] and kept[surface.SCRUB] == out[surface.SCRUB]
     assert kept[surface.GRAVEL][:3] == ["gravel", "gravel", 0.]  # stones stay stones, without the rarer kind among them
     assert floor.thrift(out, {surface.FIELD: .5, surface.SOIL: .5})[surface.FIELD] == out[surface.FIELD]
+
+
+@pytest.mark.parametrize("season", [1, 4, 7, 10])
+def test_a_drenched_wood_of_any_trees_lies_under_moss(season):
+    oak, spruce = SimpleNamespace(latin="Quercus petraea"), SimpleNamespace(latin="Picea sitchensis")
+    for trees_ in ([(oak, 1.)], [(spruce, 1.)], [(oak, .7), (spruce, .3)], []):
+        first, second, share = floor.wood(trees_, "temperate", season, True, drenched=True)
+        assert first == "moss-and-leaves" and second != first and 0 < share < 1

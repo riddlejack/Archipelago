@@ -6,13 +6,16 @@ export interface Step { part: 'heights' | 'map' | 'colour' | 'ground' | 'houses'
 export interface Ask { data: string; name?: string; onStep?: (s: Step) => void; signal?: AbortSignal }
 type Draft = (lat: number, lon: number, o: Ask) => Promise<Record<string, string>>;
 
-const real = import.meta.glob<{ draft: Draft }>('../../viewer/src/draft/index.ts');
+const real = import.meta.glob<{ draft: Draft; forget: (files: Record<string, string>) => void }>('../../viewer/src/draft/index.ts');
 
 export async function draft(lat: number, lon: number, o: Omit<Ask, 'data'>): Promise<Record<string, string>> {
   const load = Object.values(real)[0], ask = { ...o, data: DATA };
   if (load && !new URLSearchParams(location.search).has('stub')) return (await load()).draft(lat, lon, ask);
   return stub(ask);
 }
+
+/** Let go of what a draft was made of. */
+export async function forget(files: Record<string, string>): Promise<void> { (await Object.values(real)[0]?.())?.forget(files); }
 
 async function stub(o: Ask): Promise<Record<string, string>> {
   const at = new URL('./stub/', location.href).href, r = await fetch(`${at}world.json`);

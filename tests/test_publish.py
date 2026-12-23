@@ -66,6 +66,25 @@ def test_a_place_becomes_a_world(lab):
     assert not list(lab.out.glob(".making*"))
 
 
+def test_what_worlds_have_in_common_lies_there_once(lab, monkeypatch):
+    whole = []
+
+    def make(q, home, out, patience=0):
+        small(q, home, out)
+        Image.new("RGB", (8, 8), (150, 60, 50)).save(out / "build_brick-red.webp")
+        doc = json.loads((out / "world.json").read_text())
+        (out / "world.json").write_text(json.dumps(dict(doc, buildings=dict(skins=["build_brick-red.webp"]))))
+    monkeypatch.setattr(publish, "make", make)
+    put(lab.home, NEXT, name="Next door")
+    assert lab.go(all_=True, draw=lambda w, soft: whole.append((w / "build_brick-red.webp").is_file()) or b"\xff\xd8") == {}
+    assert whole == [True, True]  # the picture is drawn while everything still lies together
+    [one] = (lab.out / "files").iterdir()
+    for q in lab.list().values():
+        w = lab.out / q["path"]
+        at = json.loads((w / "world.json").read_text())["files"]
+        assert list(at) == ["build_brick-red.webp"] and (w / at["build_brick-red.webp"]).resolve() == one.resolve() and not (w / "build_brick-red.webp").exists()
+
+
 def test_a_visitor_lands_where_the_place_says(lab):
     q = good(view={"at": [35.16905, -5.2612 + 200 / 111_320 / .8175], "bearing": 150})
     put(lab.home, BLUE, view=q["view"])
@@ -173,7 +192,7 @@ def test_pages_wants_a_whole_site(lab, tmp_path, monkeypatch):
 
 
 class Paper:
-    """An `aws` that knows cp and rm, with its bucket in a dictionary."""
+    """An `aws` that knows cp, sync and rm, with its bucket in a dictionary."""
 
     def __init__(self):
         self.has, self.did, self.shut = {}, [], False
@@ -187,6 +206,10 @@ class Paper:
         if verb == "rm":
             self.did.append(("rm", cut(a)))
             self.has = {k: v for k, v in self.has.items() if not k.startswith(cut(a))}
+        elif verb == "sync":
+            from pathlib import Path
+            self.did.append(("sync", cut(rest[0])))
+            self.has |= {cut(rest[0]) + f.name: f.read_bytes() for f in Path(a).iterdir()}
         elif rest[0] == "-":
             if cut(a) not in self.has:
                 return SimpleNamespace(returncode=1, stdout=b"", stderr=b"fatal error: An error occurred (404) when calling the HeadObject operation: Not Found")
@@ -231,6 +254,15 @@ def test_a_host_gets_what_is_new_and_keeps_the_rest(lab, box):
     shutil.rmtree(lab.home / NEXT)
     send(lab)
     assert set(there()) == {BLUE} and not any(NEXT in k for k in paper.has)
+
+
+def test_a_host_gets_the_common_files_before_the_worlds_that_name_them(lab, box):
+    paper, send = box
+    lab.go(BLUE)
+    (lab.out / "files").mkdir(exist_ok=True)
+    (lab.out / "files/3f2a9c.webp").write_bytes(b"brick")
+    send(lab)
+    assert paper.has["files/3f2a9c.webp"] == b"brick" and paper.did[0] == ("sync", "files/") and any(k.startswith("worlds/" + BLUE) for k in paper.has)
 
 
 def test_a_host_that_does_not_answer_is_not_taken_for_an_empty_one(lab, box):

@@ -2,6 +2,8 @@
 // The builder says who, how many and where, from the map, the weather and the calendar; the viewer decides each person
 // from a seed and moves them. Everybody here is made up, and the receipt says so.
 
+import type { CrushDoc } from './crush';
+
 /** Kinds of doing. `where` in a spot is points, an area or a line, whichever that doing needs. */
 export type Doing =
   // still, at points: [x, z, yaw]
@@ -108,6 +110,8 @@ export interface FolkDoc {
   year?: number;
   /** what fills a whole square at some hour of this day (photocopy/gatherings.py); drawn by throng.ts */
   throngs?: ThrongDoc[];
+  /** the crowds that are always here (photocopy/crush.py): they walk by walkers.ts and stand by throng.ts */
+  crush?: CrushDoc[];
 }
 
 export interface ThrongDoc {
