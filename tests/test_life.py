@@ -123,3 +123,12 @@ def test_nobody_is_where_they_never_were(lat, lon, kind, month, near, never):
     seen = {s["name"] for seed in range(25) for s in life.choose(lat, lon, kind, month, 40, near, seed=seed)}
     assert seen and not seen & never, seen
     assert set(life.RANGE) <= {s["name"] for s in life.SPECIES}
+
+
+def test_records_say_which_stock_is_kept():
+    """Few write down a cow, so none on record means nothing; but where sheep are written down, sheep stand."""
+    from photocopy.sources.gbif import Kind
+    near = dict(open=.7, crag=.2)
+    herd = lambda *met: {s["name"] for k in range(12) for s in life.choose(63.5, -19.5, "heath", 7, 40, near, seed=k, records=dict(mammals=[Kind(n, "", "", c) for n, c in met])) if s["on"] == "pasture"}
+    assert herd(("Ovis aries", 16)) == {"sheep"}
+    assert herd(("Bos taurus", 16)) == {"cow"}
