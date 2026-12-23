@@ -16,7 +16,7 @@ import shapely
 import shapely.ops
 
 from . import facades as fa
-from . import arches, drywall, embank, fences, gates, paifang, quays, stairs, surface
+from . import arches, drywall, embank, fences, gates, mosques, paifang, quays, stairs, surface
 
 
 @dataclass
@@ -135,10 +135,23 @@ def civic(p: dict) -> bool:
     return p.get("subtype") in ("civic", "education") or p.get("class") in ("government", "townhall", "public", "civic", "courthouse", "university")
 
 
+def _afar(w, raw) -> dict[int, dict]:
+    """The great churches and mosques beyond the near houses: a skyline is known by them. Those the map draws in parts are taken apart instead (skyline.py)."""
+    out, cc = {}, w.place.get("cc") or ""
+    for i, (p, poly, near, *_) in enumerate(raw):
+        if near or p.get("part") or p.get("parts") or poly.area < 420 or p.get("subtype") != "religious" and p.get("class") not in ("church", "cathedral", "basilica", "mosque"):
+            continue
+        own, k = told(p.get("name")), CLASSES.get(p.get("class"))
+        k = own if own in ("church", "mosque") else k or (HERE.get(cc, "church") if p.get("class") in (None, "religious") and cc not in NEW else None)
+        if k in ("church", "mosque") and not (cc in NEW and (p.get("height") or p.get("seen_height") or 0) < 16):  # a new country's are often sheds
+            out[i] = dict(what=k, qibla=mosques.qibla(w.frame.lat, w.frame.lon))
+    return out
+
+
 def know(w, raw) -> dict[int, dict]:
     """For each of the near outlines `raw` [(tags, outline, near, corners)] that is a landmark: what it is and what is mapped in it."""
     near = [i for i, r in enumerate(raw) if r[2]]
-    out: dict[int, dict] = {}
+    out: dict[int, dict] = _afar(w, raw)
     if not near:
         return out
     tree = shapely.STRtree([raw[i][1] for i in near])
@@ -237,6 +250,9 @@ def know(w, raw) -> dict[int, dict]:
             k = "paifang"
         if k:
             out[i] = dict(what=k)
+    for q in out.values():
+        if q["what"] == "mosque":
+            q["qibla"] = mosques.qibla(w.frame.lat, w.frame.lon)
     from . import forecourt
     forecourt.find(w, raw, near, out)
     _arms(raw, near, out)
