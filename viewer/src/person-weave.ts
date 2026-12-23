@@ -150,10 +150,10 @@ export function paintTop(K: Paint): void {
     const gap = lX.w.greaterThan(9.5), coat = cutIs(Cut.COAT), seamX = coat.select(half.add(0.03), float(0.0)), quilt = lH.y.equal(3);
     c.mulAssign(oneMinus(line(ax.sub(half).sub(0.034), 0.0018).mul(step(1.18, y)).mul(step(y, 1.45)).mul(front).mul(body.and(coat).and(gap.not()).select(0.45, 0))));
     // worn open, its lapels follow the edge, with a notch and a soft shadow; a zip's teeth run down one that has them
-    const lip = ax.sub(mix(float(0.044), float(0.066), smoothstep(1.24, 1.44, y))).toVar(), wide = smoothstep(1.16, 1.36, y).mul(0.050).sub(smoothstep(1.385, 1.375, y).mul(smoothstep(1.30, 1.375, y)).mul(0.012)).toVar(), on = body.and(gap).select(front, 0).toVar(), turned = on.mul(coat.select(1, 0)).mul(step(1.18, y)).mul(step(y, 1.47)).toVar(), beyond = lip.sub(wide).toVar();
+    const lip = ax.sub(coat.select(mix(float(0.044), float(0.066), smoothstep(1.24, 1.44, y)), y.sub(1.30).mul(y.greaterThan(1.30).select(-0.025, -0.042)).add(0.045))).toVar(), wide = smoothstep(1.16, 1.36, y).mul(0.050).sub(smoothstep(1.385, 1.375, y).mul(smoothstep(1.30, 1.375, y)).mul(0.012)).toVar(), on = body.and(gap).select(front, 0).toVar(), turned = on.mul(coat.select(1, 0)).mul(step(1.18, y)).mul(step(y, 1.47)).toVar(), beyond = lip.sub(wide).toVar();
     c.mulAssign(oneMinus(smoothstep(0.018, 0.0, beyond).mul(step(0, beyond)).mul(turned).mul(0.34)).mul(edge(beyond).mul(turned).mul(0.08).add(1)).mul(oneMinus(line(y.sub(1.382).add(lip.mul(0.35)), 0.0014).mul(edge(beyond)).mul(turned).mul(0.5))));
     slope.x.subAssign(smoothstep(0.006, 0.0, abs(beyond.add(0.003))).mul(turned).mul(q.x.sign()).mul(0.5));
-    c.assign(mix(c, vec3(0.30, 0.29, 0.28), edge(lip.sub(0.006)).mul(on).mul(coat.select(0, 0.55))));
+    c.assign(mix(c, vec3(0.30, 0.29, 0.28), edge(lip.sub(0.007)).mul(on).mul(coat.select(0, 0.55))));
     // buttons on a coat, a zip on anything else; slanted pockets on both
     const side = coat.select(q.x.sub(0.045), q.x), b = length(vec2(ax.sub(0.030), fract(y.sub(0.02).div(0.135)).sub(0.5).mul(0.135))).sub(0.0105), shut = body.and(gap.not()).select(front, 0);
     c.mulAssign(oneMinus(line(side, 0.0022).mul(step(y, coat.select(float(1.2), float(1.6)))).mul(shut).mul(0.55)).mul(oneMinus(edge(b).mul(step(y, 1.22)).mul(shut).mul(coat.select(0.55, 0)))));

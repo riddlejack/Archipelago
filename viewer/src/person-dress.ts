@@ -60,7 +60,9 @@ const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x), 
 
 type Hues = readonly (readonly [number, number])[];
 const hues = (s: string): Hues => s.split(' ').map((q) => { const [h, w] = q.split(':'); return [parseInt(h, 16), Number(w ?? 1)] as const; });
-const SKIN = [0xcaa188, 0xc6997c, 0xc39474, 0xb78463, 0xa67353, 0x8f6044, 0x774c34, 0x603c29, 0x4b2f21];
+// Faces at the colours measured on 960 people: L* 56 to 61, a* 11 to 12, b* 14 to 18 on average (Xiao and others, Skin
+// Research and Technology 23, 2017). Dark skin is not in that study: the last four follow the same curve down, and are estimates.
+const SKIN = [0xc7a492, 0xbf9a87, 0xb7907d, 0xad8671, 0x9f7760, 0x8a634d, 0x75513f, 0x604235, 0x4c352c];
 const HAIR = [[0x15110f, 0x1a1512], [0x241a14, 0x2c1f17], [0x3b2a1c, 0x4d3521], [0x6b4c2c, 0x7d5c38], [0x9c7b4c, 0xb0925f], [0x6a3620, 0x7d4426]], GREY = [0x7d7b78, 0x93918d, 0xb4b2ad, 0x625f5c];
 const LIGHT = hues('17181a:25 25272b:6 e9e7e1:16 d9d5cb:4 8b8e92:9 5d6166:4 232c45:12 38465f:5 c9b99a:4 cfc6b5:3 a9bccf:3 4b5240:3 6e5a45:2'), LIGHT2 = hues('8e2f2b:14 b3403a:7 2f5f9a:13 4f87b8:9 2f6b4a:9 7d9a62:6 c98b2e:8 d9b13c:5 b5628a:7 d99aa8:8 6a4c86:6 c2613a:6 37888a:6');
 const SHIRT = hues('eceae5:26 d5dde8:12 b9c8dc:14 e3dccd:8 9fb0c2:7 6e8199:7 2f3a52:9 1c1d20:7 c9b8a4:4 74806a:4 d9c3bd:3 8a4a44:2'), KNIT = hues('1d1e21:20 23283a:16 5f646b:14 9a9b9b:9 cfc6b5:11 8b7156:7 33463c:5 6b2f34:5 4b5a72:5 b3a189:4 7a5a63:2');
@@ -350,6 +352,8 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
     else if (child) O.prop = rb < 0.10 && !G.quilt ? 'backpack' : 'none'; else if (/snow|sport|beach|hivis|monk/.test(style)) O.prop = style === 'beach' && rb < 0.15 && O.swim === Swim.NONE ? 'tote' : 'none';
     else if (f) O.prop = rb < 0.22 ? (longish ? 'handbag' : 'tote') : rb < 0.40 ? 'handbag' : rb < 0.50 && !longish ? 'crossbody' : rb < 0.58 ? 'shopping' : rb < 0.66 + (years < 30 ? 0.08 : 0) && !longish ? 'backpack' : 'none';
     else O.prop = rb < (years < 35 ? 0.24 : 0.12) && !longish ? 'backpack' : rb < 0.30 ? 'shopping' : rb < 0.36 && !longish ? 'crossbody' : 'none';
+    // a strap across the chest lies on a shirt, and would sink into anything thicker
+    if (O.prop === 'crossbody' && /Hood|Puff|Coat|Park|Rain|Zip|Jacket|Knit|Blazer/.test(O.top)) O.prop = f ? 'handbag' : 'none';
   }
   if (/bundle|agbada|poncho|blanket|shawl|gilet/.test(O.drape) && O.prop !== 'umbrella' && O.prop !== 'none') O.prop = O.drape === 'gilet' ? O.prop : 'none';
 
