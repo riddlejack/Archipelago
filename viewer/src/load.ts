@@ -62,12 +62,14 @@ export interface PlantsDoc {
    *  `now` is the month it was made for. A month tells only what differs then; a bush: its form, leaf, flowers and which of `brushes` it wears */
   year?: { now: number; wild: number[]; lawn: number[]; fallen: number[]; leafy: number; brushes: Record<string, import('./plant-bush').BrushDoc>;
     months: { straw: number; sward?: number[][]; flowers?: PlantsDoc['flowers']; edge?: Rgb; bushes: ([string, Rgb, Rgb | null, string | null] | null)[] }[] };
-  /** hedges and beds, each plant where it was put (photocopy/garden.py): seven floats for each, its kind, x, z, height, turn, width and lightness. `box`: how long and how broad a piece of hedge is, metres, and how ragged */
-  garden?: { kinds: { form: string; leaf: Rgb; bloom: Rgb | null; h: [number, number]; /** the months it flowers in, and what it is in winter: green, twigs, gone */ months?: [number, number]; winter?: string; box?: [number, number, number] }[]; file: string };
+  /** hedges and beds, each plant where it was put (photocopy/garden.py): seven floats for each, its kind, x, z, height, turn, width and lightness. `box`: how long and how broad a piece of hedge is, metres, how ragged, how long its leaves are and how they are set */
+  garden?: { kinds: { form: string; leaf: Rgb; bloom: Rgb | null; h: [number, number]; /** the months it flowers in, and what it is in winter: green, twigs, gone */ months?: [number, number]; winter?: string; box?: number[] }[]; file: string };
   /** a byte a metre of the near ring: 0 nothing known, 1-250 a bush's height in cm, 254 cut grass, 255 built on */
   low?: { file: string; n: number };
   /** the same squares: how well a river feeds what grows there, 0 to 255; on a bar, how far it is from bare stones to turf */
   feed?: { file: string; n: number };
+  /** how hard the wind off the sea cuts what grows here, 0 to 255, in squares of `cell` metres */
+  blown?: { file: string; n: number; cell: number; /** scrub closes over the grass there: no beast grazes it */ scrub?: boolean };
 }
 type Rgb = [number, number, number];
 /** One surface a world holds, by docs/photocopy/MATERIALS.md's fields. */
@@ -108,6 +110,8 @@ export interface WorldDoc {
   };
   /** lit boards on the fronts of a bright square (photocopy/screens.py) */
   screens?: import('./screens').Board[];
+  /** outlines, x z x z ..., of ground that a landmark brings with it (a fountain's pool): nobody puts up a post there */
+  bare?: number[][];
   /** the moving water of fountains (photocopy/fountains.py) */
   fountains?: import('./fountains').FountainDoc[];
   /** what carries the bridges (photocopy/kit.py) */
@@ -144,6 +148,10 @@ export interface WorldDoc {
   /** how roads look here (road_tables.py) and what drives on them (traffic_tables.py) */
   roads?: import('./road-doc').RoadLook;
   traffic?: import('./road-doc').TrafficLook;
+  /** what plies on the river (photocopy/boats.py) */
+  boats?: import('./boats').BoatsDoc;
+  /** the tracks of an elevated railway (photocopy/elevated.py), and what runs on them (trains.ts) */
+  elevated?: import('./trains').ElevatedDoc;
   /** the decks of bridges: x, y, z of the middle and half the width, station by station; and the two edges of the carriageway, metres to the right */
   decks?: { p: number[]; road: [number, number] | null; /** for people only: cars go under it */ walk?: boolean; /** where on it one walks, if that is known: metres to the right */ foot?: [number, number];
     /** what lies across it: from, to (metres right of its middle), metres over the deck, use, lanes along it and back (lanes.py, strips_of) */
@@ -154,8 +162,6 @@ export interface WorldDoc {
   labels: { name: string; kind: string; x: number; y: number; z: number }[];
   /** tracks in the streets and what runs on them (trams.ts; photocopy/trams.py) */
   trams?: import('./trams').TramsDoc;
-  /** the tracks of an elevated railway (photocopy/elevated.py), and what runs on them (trains.ts) */
-  elevated?: import('./trains').ElevatedDoc;
   /** true things to be told at a spot, written by people (photocopy/touches.py) */
   stories?: { title: string; text: string; x: number; y: number; z: number }[];
   peaks?: { name: string; x: number; y: number; z: number; elevation: number | null }[];

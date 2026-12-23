@@ -78,7 +78,11 @@ def _surveyed(w, g, town, roofs, survey) -> tuple[np.ndarray, np.ndarray]:
 
 def _mapped(w, g, town, wet=None) -> tuple[np.ndarray, np.ndarray]:
     """The same from the map alone, where a river, canal or dock runs between houses; or from the water as it lies (`wet`)."""
-    shapes = [f.geom for f in w.data["near"].get("water", []) if f.geom.geom_type in ("Polygon", "MultiPolygon") and f.props.get("subtype") in ("river", "canal", "human_made")]
+    water, sorts = w.data["near"].get("water", []), ("river", "canal", "human_made")
+    # many a canal is drawn as plain water, with the canal itself a line down its middle
+    runs = shapely.union_all([f.geom for f in water if f.geom.geom_type in ("LineString", "MultiLineString") and f.props.get("subtype") in sorts])
+    shapes = [f.geom for f in water if f.geom.geom_type in ("Polygon", "MultiPolygon") and (
+        f.props.get("subtype") in sorts or f.props.get("subtype") == "water" and f.geom.intersection(runs).length > max(8, .5 * math.sqrt(f.geom.area)))]
     if not shapes:
         return np.ones((g.n, g.n), np.float32), np.zeros((g.n, g.n), bool)
     mapped = surface.rasterize([(q, 1) for q in shapes], g) > 0
@@ -136,7 +140,7 @@ def _lines(D: np.ndarray, step: np.ndarray, g) -> list[np.ndarray]:
         if L < 7:
             continue
         shut = np.hypot(*(q[0] - q[-1])) < .01
-        if np.hypot(*np.ptp(q, axis=0)) < (34 if shut else max(6, L / 2.6)):  # a light well or a heap, not a wall that holds up a street
+        if np.hypot(*np.ptp(q, axis=0)) < (34 if shut else max(6, min(L / 2.6, 40))):  # a light well or a heap, not a wall that holds up a street (a long quay may well turn back)
             continue
         s = np.column_stack([ndimage.gaussian_filter1d(q[:, i], 2.2, mode="wrap" if shut else "nearest") for i in (0, 1)])
         s[0], s[-1] = (s[0], s[0]) if shut else (q[0], q[-1])

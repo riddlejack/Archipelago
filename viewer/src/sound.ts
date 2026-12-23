@@ -385,7 +385,7 @@ export class Sound implements Ear {
   private streets(dt: number): void {
     const { app, r, lists, own } = this, { street } = app, cc = this.air.cc;
     lists.length = 0; own.length = 0;
-    if (street) { lists.push(street.passing as readonly Goer[], street.riders as readonly Goer[]); if (street.trams) lists.push(street.trams.heard); }
+    if (street) { lists.push(street.passing as readonly Goer[], street.riders as readonly Goer[]); if (street.trains) lists.push(street.trains.heard); if (street.trams) lists.push(street.trams.heard); }
     // one's own engine is a car like the others, a little way under the ear
     if (this.ride?.kind === 'motorcycle') { this.mine.x = this.x; this.mine.y = this.y - 14; this.mine.z = this.z; this.mine.yaw = Math.atan2(this.vx, this.vz); this.mine.speed = this.ride.v; own.push(this.mine); lists.push(own); }
     this.cars.update(lists, this.x, this.y, this.z, dt);

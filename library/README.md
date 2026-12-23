@@ -56,6 +56,8 @@ What photos taught, and what is easy to get wrong:
 * Bark changes up the trunk: a pine is grey at the foot and orange above, a cottonwood furrowed below and smooth and pale above (`upper`; with `level` its edge is a clean cut, as under a royal palm's crown).
   `stretch` and `broad` say how many times longer and broader than life a bark's picture is laid.
 * A limb is not a smooth bow. Where a side branch leaves, the limb turns the other way (`elbow`), and several stems grow out of one foot.
+  But it doesn't kink like bent pipe: the grower rounds every turn, and near by the viewer draws the curve through a limb's rings, not the straight lines.
+  `climb` says how steeply limbs rise; two numbers are by the trunk and at the crown's edge, for a vase that arches over, as an elm's.
 * A feathered leaf is mostly gaps. If its leaflets are as broad as the space between them, from three metres it is a paddle, and the crown is solid.
 * A flower is a handful of round petals with a deeper throat, not a ragged scrap; a fruit is a ball (`flower=dict(ball=True, ...)`).
   `twigs` is the share of twigs in flower (half, unless you say), `girth` how stout a spike of flowers stands. A trumpet's lobes begin at its rim (`mouth`), and it hangs its head (`nod`).
@@ -65,6 +67,7 @@ What photos taught, and what is easy to get wrong:
   pleated sheet to its middle, and then fingers that hang from `bends` on. `stubs`, `booted`: how many feet of old fronds, and over what share of the stem; `neck`: how
   far it swells under the crown.
 * Twigs begin on wood that is drawn, and a limb's lengths share their rings. A gap of a centimetre is seen from arm's length.
+* A column (Italian cypress, Lombardy poplar) wears its twigs on its skin, as evenly as tiles: `skin_share` is how many of them sit there. By chance alone it gets slits one sees through.
 * A conifer's needles sit along the whole shoot, not in a fan at its end, and most kinds have them all round it. A bough ends in a bud.
   A pine's tuft (`lie="tuft"`) is a star from its end, so close by it wears a third picture, square to its shoot.
 * A stone pine is known by the bare limbs that fan out of its fork: `spokes` (how many, how steep, how far out they stay bare).
@@ -146,5 +149,5 @@ low enough and no wider than the body. A new design wants a row there.
 
 ## Shop windows
 
-`viewer/public/goods/` holds what shops show and keep on their shelves: a picture for each of thirteen kinds, set up in Blender by
+`viewer/public/goods/` holds what shops show and keep on their shelves: a picture for each of sixteen kinds, set up in Blender by
 [`make/goods/`](make/goods/README.md) from models of our own and Poly Haven's, all CC0, with makers nobody has heard of on the labels.

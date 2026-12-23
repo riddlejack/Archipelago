@@ -46,6 +46,15 @@ export class BushLight extends LeafLight {
   }
 }
 
+/** A bird. `glow` is what its open wing lets through: a hawk between the eye and the sun is brown with a bright edge to its feathers, not a hole in the sky. */
+export class FeatherLight extends LeafLight {
+  override direct(data: N, builder: N): void {
+    (super.direct as (d: N, b: N) => void)(data, builder);
+    const { lightDirection, lightColor, reflectedLight } = data;
+    reflectedLight.directDiffuse.addAssign(lightColor.mul(this.glow).mul(clamp(dot(normalView, lightDirection).negate(), 0, 1)).div(Math.PI));
+  }
+}
+
 /** The ground. `keeps` is how much of a flat surface's shine it has: blades, litter and crumbs hide the bright low sky from each other, or every field would go grey toward the horizon. */
 export class GroundLight extends THREE.PhysicalLightingModel {
   constructor(private readonly keeps: N) { super(); }

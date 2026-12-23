@@ -6,6 +6,7 @@
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
   "view": {"at": [39.1794, -86.5257], "bearing": 0, "when": "2025-10-24T16:30"},
+  "world": true,
   "sources": [
     {"url": "https://www.flickr.com/photos/w9ned/4822076063", "for": "west front, tower, gate, by W9NED"},
     {"url": "https://www.flickr.com/photos/richardschwier/4854794410", "for": "west front close by, by schwier"},
