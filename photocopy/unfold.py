@@ -51,18 +51,18 @@ def nearness(image: np.ndarray) -> np.ndarray:
     return s.run(None, {s.get_inputs()[0].name: a.transpose(2, 0, 1)[None].astype(np.float32)})[0].squeeze().astype(np.float32)
 
 
-def ground(world, cam: Camera, px: np.ndarray, far: float = 25000.0) -> np.ndarray:
-    """Inverse depth (along the view) at which the ray through each pixel meets the bare ground; 0 where it never does."""
+def ground(world, cam: Camera, px: np.ndarray, far: float = 25000.0, what: str = "ground") -> np.ndarray:
+    """Inverse depth (along the view) at which the ray through each pixel meets the bare ground (or the `top` of what is on it); 0 where it never does."""
     d = cam.rays(px)
     ahead = d @ -cam.rotation()[:, 2]
     t = [0.5]
     while t[-1] < far:
         t.append(t[-1] + max(0.15, t[-1] * (0.02 if t[-1] < 600 else 0.05)))
-    out, last = np.zeros(len(d)), np.full(len(d), max(cam.y - float(world.height(cam.x, cam.z)[0]), 0.1))
+    out, last = np.zeros(len(d)), np.full(len(d), max(cam.y - float(world.height(cam.x, cam.z, what)[0]), 0.1))
     open_, before = np.arange(len(d)), 0.0
     for q in t:
         p = cam.position + d[open_] * q
-        gap = p[:, 1] - np.asarray(world.height(p[:, 0], p[:, 2]))
+        gap = p[:, 1] - np.asarray(world.height(p[:, 0], p[:, 2], what))
         hit = gap <= 0
         i = open_[hit]
         k = last[i] / np.maximum(last[i] - gap[hit], 1e-6)
@@ -207,6 +207,31 @@ def by_walls(d: np.ndarray, Q: np.ndarray, use: np.ndarray) -> tuple[np.ndarray,
     return (np.maximum(d - 0.01 * b[3], 0) / np.maximum(lean, 0.2 * b[0])).astype(np.float32), float(fits(b[None])[0].mean())
 
 
+def by_crowns(world, c: Camera, q: np.ndarray, stands: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The reading `q` with every tree as far off as the laser has it, and which pixels that sets right.
+
+    Read by itself a wood across a river leans back, its tops farther off than its feet. The laser measured the crowns, so each
+    ray is followed to the first of them it comes to. A twig that has grown over them since goes with what is under it."""
+    h, w = q.shape
+    some = stands & (q < 1 / 30)  # nearer than that the laser's metre is too coarse for a branch
+    out, on = q.copy(), np.zeros_like(some)
+    if not some.any():
+        return out, on
+    r, k = np.nonzero(some[1::2, 1::2])
+    at = np.zeros((h // 2, w // 2), np.float32)
+    at[r, k] = ground(world, c, np.column_stack([k * 2 + 1.5, r * 2 + 1.5]), 1.6 * FAR, "top")
+    at = cv2.medianBlur(at, 5)
+    at = cv2.resize(at, (w, h), interpolation=cv2.INTER_NEAREST)
+    like = lambda a, b, much: np.abs(np.log(np.maximum(a, 1e-6) / np.maximum(b, 1e-6))) < much
+    on = some & (at > 0) & like(q, at, 0.5)
+    out[on] = at[on]
+    for y in range(h - 2, -1, -1):
+        up = some[y] & ~on[y] & on[y + 1] & like(q[y], q[y + 1], 0.04)
+        out[y, up] = out[y + 1, up]
+        on[y] |= up
+    return out, on
+
+
 def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None, people: np.ndarray | None = None, eye: float = 1.6, log=print) -> dict:
     """Inverse depth of every pixel in metres (`near`; 0: sky, or too far or too close to stand), which of them it lays on the ground (`lies`), which show
     ground, laid there or not (`earth`),
@@ -323,6 +348,11 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
             q[take] = (raw * by[l2])[take]
     if surveyed:
         q[lies] = floor[lies]
+        if (world.data.get("scans") or [None])[0] is not None:
+            q, crowns = by_crowns(world, c, q, stands)
+            q = np.where(crowns, np.maximum(q, floor), q)  # nothing is behind the ground it hides
+            if crowns.any():
+                log(f"  {crowns.sum() / stands.sum():.0%} of what stands is as far off as the laser has it")
     if walls:
         # a wall is where the world has it, all of it; and what the photo sees past one, a wall by its own reading
         read, Q = built[0][0], built[1]
@@ -382,8 +412,16 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
             hid = m & (survey[box] > 1.04 * q[box])
             if hid.sum() > max(60, .05 * m.sum()):
                 q[box][m] *= min(float(np.percentile((survey[box][hid] / q[box][hid]), 80)), 2.0) * 1.03
+        # a bank that faces the camera is seen as squarely as a wall is: it wears the photo, brush and roots and all, which nobody could guess
+        turned = np.abs(np.gradient(np.log(np.maximum(cv2.GaussianBlur(survey, (0, 0), 3), 1e-6)), axis=0)) * c.f
+        faced = ndimage.binary_opening((survey > 1 / 15) & (turned < 2.2) & ~above & (q < 1.03 * survey), np.ones((9, 9)))
+        faced |= ndimage.binary_dilation(faced, iterations=int(0.022 * h)) & (q == 0) & (survey > 1 / 15) & ~above  # up to its very brink
+        q[faced] = 1.03 * survey[faced]
+        lies &= ~faced
+    else:
+        faced = np.zeros_like(lies)
     # a rim whose thing is gone goes too
-    q[(lab == 0) & ~lies & ~ndimage.binary_dilation((q > 0) & ((lab > 0) | lies), iterations=5)] = 0
+    q[(lab == 0) & ~lies & ~faced & ~ndimage.binary_dilation((q > 0) & ((lab > 0) | lies), iterations=5)] = 0
     # between a thing and the brink it grows on a crack may be left, through which one would see down to the river
     away, (r, i) = ndimage.distance_transform_edt(q == 0, return_indices=True)
     beside = q[r, i]

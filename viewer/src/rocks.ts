@@ -237,7 +237,7 @@ export class Rocks {
     if (salt < -3 || (salt > 0.4 && w < (river ? -9 : -0.5) && fell < 0.1)) return null;
     let much = 0, deep = 0.28, worn = false, most = 9;
     if (c === ROCK || c === GRAVEL || c === SOIL || c === SCRUB || c === GRASS || c === FOREST || c === SAND || c === SNOW || c === BED) much = c === SAND ? fell * smooth(0.35, 0.9, fell) * 0.5 : fell * (c === FOREST || c === GRASS ? 0.6 : 1);
-    if (c === SAND && salt < 9) much *= 0.12 + 0.5 * smooth(0.75, 1, fell); // the sea clears a beach, or buries what fell on it, but for the foot of the cliff
+    if (c === SAND && salt < 9) much *= 0.02 + 0.4 * smooth(0.88, 1, fell); // the sea clears a beach, or buries what fell on it, but for the foot of the cliff
     const byFall = much;
     if (slope < 1.5) {
       // country rock shows in clusters: a ledge here, clean ground there
@@ -274,11 +274,12 @@ export class Rocks {
       const y = Math.min(g.height(x, z), g.height(x + size * 0.3, z), g.height(x - size * 0.3, z), g.height(x, z + size * 0.3), g.height(x, z - size * 0.3)) + size * (0.36 - lie.deep) * flat;
       const k = this.fall.cell(x, z), from = lie.fell && k >= 0 && this.fall.off[k] >= 0 ? this.fall.middle(this.fall.off[k]) : [x, z];
       g.seenAt(from[0], from[1], this.tint);
-      // where grass covers it the ground's colour is not the stone's: go most of the way to plain grey-buff of the same brightness
-      const c = g.classAt(from[0], from[1]), L = Math.min(0.42, Math.max(0.085, this.tint.r * 0.3 + this.tint.g * 0.6 + this.tint.b * 0.1)), own = c === ROCK || c === GRAVEL || c === SAND ? 0.8 : 0.2, k0 = (0.72 + tone * 0.5) * (own > 0.5 ? 1 : Math.max(1, 0.17 / L));
+      // seen from above a steep face is mostly its own shade, so what fell off it is never as dark as that;
+      // and where grass covers it the ground's colour is not the stone's: go most of the way to plain grey-buff of the same brightness
+      const c = g.classAt(from[0], from[1]), seen = this.tint.r * 0.3 + this.tint.g * 0.6 + this.tint.b * 0.1, L = Math.min(0.42, Math.max(lie.fell ? 0.19 : 0.085, seen)), lift = Math.max(1, L / Math.max(seen, 0.02)), own = c === ROCK || c === GRAVEL || c === SAND ? 0.8 : 0.2, k0 = (0.72 + tone * 0.5) * (own > 0.5 ? 1 : Math.max(1, 0.17 / L));
       // a river has gathered its stones from everywhere, so they go by its own mix and not by the bank they lie on
       const dyed = DYES[lie.worn ? pick(tone) : 0], pale = lie.worn ? Math.max(L, 0.15) : L, keep = lie.worn ? 0.25 : own, hue = lie.worn ? 0.82 + which * 0.36 : k0;
-      const mixed = (v: number, i: number) => (v * keep + pale * GREY[i] * (1 - keep)) * hue * (lie.worn ? dyed[i] : 1);
+      const mixed = (v: number, i: number) => (v * lift * keep + pale * GREY[i] * (1 - keep)) * hue * (lie.worn ? dyed[i] : 1);
       const wet = Math.max(g.shoreline(x, z), this.sea > -1e8 && g.height(x, z) < this.sea + 4 ? this.sea + 0.7 : -1e9);
       const shape = lie.worn ? SHAPES - 1 - Math.floor(which * ROUND) : Math.floor(which * (SHAPES - ROUND));
       out.push(x, y, z, size * 0.5, spin, flat, lean, shape + (g.classAt(x, z) === SNOW ? 0.5 : 0), mixed(this.tint.r, 0), mixed(this.tint.g, 1), mixed(this.tint.b, 2), wet);

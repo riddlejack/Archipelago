@@ -130,7 +130,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
 
     If(kind.lessThan(0.5).or(kind.equal(3)), () => { // -------------------------------- the skin of a wall, with openings or without
       const y = p.y.sub(f8.x);
-      const s = sampleLayer(L, vec2(u.add(seed.mul(64)), p.y.negate()).div(2), int(f0.w.add(0.5)));
+      const s = sampleLayer(L, vec2(u.add(seed.mul(64)), p.y.negate()).div(select(f0.w.greaterThan(24.5), float(3.2), float(2))), int(f0.w.add(0.5)));
       const amt = near.mul(0.9);
       col.assign(wall.mul(mix(vec3(1), s.tint, amt)));
       const rel = s.relief.xy.mul(amt).mul(select(abs(f0.w.sub(18)).lessThan(0.5), float(0.16), float(1))).toVar(); // render is smooth to anyone not touching it

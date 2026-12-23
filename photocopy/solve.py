@@ -870,6 +870,8 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
     if likely is not None and drawn is seen and not fit.settled and horizon(seen, cam, world) > 0.4:
         from . import match
         moved = match.ashore(world, cam, likely, at, accuracy, log)
+        if moved is None and not any(math.hypot(q["world"][0] - cam.x, q["world"][2] - cam.z) < 400 for q in P):
+            moved = match.on_road(world, cam, likely, at, accuracy, log)
         if moved is not None:
             was, eye0 = cam, np.array([moved.x, moved.y, moved.z])
             cam, again = refine(seen, moved, lines, angle | foc | dict(x=0.3, y=0.2, z=0.3), eye0, 4.5, P, rounds=3)

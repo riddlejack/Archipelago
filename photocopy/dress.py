@@ -9,6 +9,8 @@ taken off (`edit`). Only what is left over says something about the place, and i
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
 from . import parts, surface
@@ -16,6 +18,7 @@ from . import parts, surface
 LUMA = np.array([.3, .6, .1], np.float32)
 TRUST, OFF = 0.55, 0.16  # how much of what is left over is believed, and the most a measured colour is taken to be out by
 REACH = 1500.0  # metres; past this it is the colour of the air
+RIM = 12  # metres under the brink that a cliff may be earth and rotten stone
 LEAST = 700  # pixels, of a photo about 770 high
 
 
@@ -38,10 +41,11 @@ SHOWS = {
 }
 
 
-def learn(w, u: dict, image: np.ndarray, people: np.ndarray | None = None, named: tuple[np.ndarray, np.ndarray] | None = None) -> dict:
+def learn(w, u: dict, image: np.ndarray, people: np.ndarray | None = None, named: tuple[np.ndarray, np.ndarray] | None = None, sun: tuple[float, float] | None = None) -> dict:
     """{kind of ground, or "trees": (log brightness, red, blue against the world's own; how many pixels)} from one unfolded photo.
     `named` is what each pixel shows and how sure that is (parts.kinds). With it only grass speaks for grass, and a kind the map has a few
-    metres to one side of where the photo shows it is still learned from."""
+    metres to one side of where the photo shows it is still learned from. `sun` is how high it stood and its bearing, in degrees: what lay in
+    the shade of the land itself says nothing of its own colour."""
     import cv2
     c, free = u["camera"], u["free"]
     h, wd = free.shape
@@ -74,6 +78,10 @@ def learn(w, u: dict, image: np.ndarray, people: np.ndarray | None = None, named
             kind[at] = k[b[at], a[at]]
             m = w.data["colours"][i].shape[0] / n
             own[at] = w.data["colours"][i][(b[at] * m).astype(int), (a[at] * m).astype(int)]
+            if sun is not None and sun[0] > 4:
+                dark = surface.shadow(w.ground[i], g.cell, sun[0], math.radians(sun[1]))
+                s = dark.shape[0] / n
+                kind[at] = np.where(dark[(b[at] * s).astype(int), (a[at] * s).astype(int)], 255, kind[at])
         for k in np.unique(kind):
             m = kind == k
             if k == surface.SAND:  # the foam running over it is not sand
@@ -143,11 +151,15 @@ def left(one: dict, off, hue: tuple[float, float], but=None, most: float = OFF) 
     return np.clip((np.asarray(off, float) - e * sure) * TRUST * (0.3 + 0.7 * sure), -most, most)
 
 
-def rock(w, u: dict, image: np.ndarray, people: np.ndarray | None = None) -> dict | None:
+def rock(w, u: dict, image: np.ndarray, people: np.ndarray | None = None, sun: tuple[float, float] | None = None) -> dict | None:
     """What colour the cliffs are in one unfolded photo, against the world's own: `hue`, red and blue beside green for all of the
-    rock, and `beds`, how each metre and a half of height differs from the rest, at heights `y`."""
+    rock, `beds`, how each metre and a half of height differs from the rest, at heights `y`, and `rim`, how the earth and rotten stone
+    in each metre under the brink do, from the top down. `earth` is the colour of the bare shoulder over them, as the world would have to
+    paint it: the photo has it so much darker or redder than the wall, once the light each of them stood in is taken off."""
     import cv2
     from scipy import ndimage
+
+    from . import cliffs
     tiles = w.data.get("cliffs")
     if not tiles:
         return None
@@ -165,9 +177,10 @@ def rock(w, u: dict, image: np.ndarray, people: np.ndarray | None = None) -> dic
     np.minimum.at(front, (j, i), d)
     front = ndimage.minimum_filter(front, 7)
     see = c.position - P
+    lie = N
     # steep, turned to the lens, nothing before it in the world or in the photo
     m = P[:, 1] > (4 - w.origin_elevation if w.data.get("ocean") else -np.inf)  # not the wet foot
-    m &= ok[j, i] & (d < front[j, i] * 1.04 + 1) & (N[:, 1] < .5) & ((N * see).sum(1) > .15 * np.linalg.norm(see, axis=1))
+    m &= ok[j, i] & (d < front[j, i] * 1.04 + 1) & (N[:, 1] < .85) & ((N * see).sum(1) > .15 * np.linalg.norm(see, axis=1))
     m &= land[j, i] * d < 1.15 + 6 / d
     if m.any():  # the network's distances are right but for one scale
         near = free[j, i] * d
@@ -175,14 +188,44 @@ def rock(w, u: dict, image: np.ndarray, people: np.ndarray | None = None) -> dic
     if m.sum() < 2 * LEAST:
         return None
     lin = linear(cv2.GaussianBlur(cv2.resize(image, (wd, h), interpolation=cv2.INTER_AREA), (0, 0), .8))[j[m], i[m]]
-    own, y = C[m], P[m, 1] + w.data["rock"].sway(*P[m].T)
+    own, y, down, flat = C[m], P[m, 1] + w.data["rock"].sway(*P[m].T), cliffs.under_brink(w, *P[m].T), N[m, 1]
     bare = (lin[:, 1] < lin[:, 0] * 1.06) & (lin.max(1) < .95) & (lin.max(1) > .01)  # leaves say nothing about the stone
     if bare.sum() < LEAST:
         return None
-    lin, own, y = lin[bare], own[bare], y[bare]
+    lin, own, y, down, flat = lin[bare], own[bare], y[bare], down[bare], flat[bare]
+    light = .15 + .2 * (1 + flat)  # of the sky, beside a sun of one
+    if sun is not None and sun[0] > 0:
+        up, way = math.radians(sun[0]), math.radians(sun[1])
+        light = light + np.maximum(lie[m][bare] @ np.array([math.sin(way) * math.cos(up), math.sin(up), -math.cos(way) * math.cos(up)]), 0)
+    log = lambda a: np.log(np.maximum(a, 1e-3))
+    # the brink is no bed: it goes up and down with the land
+    wall, rim = (down > RIM) & (flat < .5), np.zeros((RIM, 3))
+    if wall.sum() < LEAST:
+        wall = flat < .5
+    else:
+        half = lambda v: np.median(log(v[(q := v @ LUMA) >= np.median(q)]), 0)  # the brighter half, out of the cracks
+        below = wall & (down < 2.2 * RIM)  # the stone just under it, and not the wall's shaded foot
+        stone, n = half(lin[below if below.sum() > LEAST else wall]), np.zeros(RIM)
+        for t in range(RIM):
+            v = lin[(down >= t) & (down < t + 1)]
+            n[t] = len(v)
+            if len(v) > 40:
+                rim[t] = (half(v) - stone) * n[t] / (n[t] + 60)
+        rim = ndimage.gaussian_filter1d(rim, .8, axis=0, mode="nearest")
+        if (n > 40).sum() < RIM / 2:
+            rim[:] = 0
+    if wall.sum() < LEAST:
+        return None
+    earth, over = None, (flat > .58) & (down < RIM)
+    if over.sum() > LEAST / 4:
+        stone = wall & (down < 3 * RIM)
+        stone = stone if stone.sum() > LEAST else wall
+        # both by their brighter half, out of the cracks and from between the bushes
+        a, b = (np.median(v[(q := v @ LUMA) >= np.median(q)], 0) for v in ((lin / light[:, None])[k] for k in (over, stone)))
+        earth = (np.median(own[stone], 0) * np.clip(a / np.maximum(b, 1e-3), .15, 1.2)).tolist()
+    lin, own, y = lin[wall], own[wall], y[wall]
     L = lin @ LUMA
     lit = L > np.percentile(L, 70)  # walls stand in their own shade more than the ground does
-    log = lambda a: np.log(np.maximum(a, 1e-3))
     a, b = _parts(np.median(lin[lit], 0)), _parts(np.median(own, 0))
     k = np.floor(y / 1.5).astype(int)
     lo = k.min()
@@ -196,7 +239,7 @@ def rock(w, u: dict, image: np.ndarray, people: np.ndarray | None = None) -> dic
     known = n > 40
     beds[known] -= np.average(beds[known], axis=0, weights=np.sqrt(n[known]))
     sure = n / (n + 60.0)
-    return dict(light=float(a[0] - b[0]), hue=[float(a[1] - b[1]), float(a[2] - b[2])], own=[float(b[1]), float(b[2])], y=((np.arange(len(n)) + lo + .5) * 1.5).tolist(), beds=(beds * sure[:, None]).tolist(), n=int(bare.sum()))
+    return dict(light=float(a[0] - b[0]), hue=[float(a[1] - b[1]), float(a[2] - b[2])], own=[float(b[1]), float(b[2])], y=((np.arange(len(n)) + lo + .5) * 1.5).tolist(), beds=(beds * sure[:, None]).tolist(), rim=rim.tolist(), earth=earth, n=int(bare.sum()))
 
 
 def _shared(one: dict) -> float | None:
@@ -206,7 +249,7 @@ def _shared(one: dict) -> float | None:
 
 
 def rocks(seen: dict, ground: dict, said: dict | None = None):
-    """What to multiply a cliff by, given heights, from every photo's reading of it and of the ground, and from what others' photos
+    """What to multiply a cliff by, given heights and metres under the brink, from every photo's reading of it and of the ground, and from what others' photos
     of these cliffs agree on (witness.py); None if none has seen one."""
     from .witness import agree
     many = agree(said or {}).get("rock")
@@ -223,13 +266,21 @@ def rocks(seen: dict, ground: dict, said: dict | None = None):
     m /= (m * LUMA).sum() / LUMA.sum()
     m *= np.exp(np.clip(.7 * np.mean(much), -.12, .55)) if much else 1  # dark may only be shade; bright can only be the stone
 
-    def at(y: np.ndarray) -> np.ndarray:
+    def at(y: np.ndarray, down: np.ndarray | None = None) -> np.ndarray:
         if not seen:
             return np.broadcast_to(m, (len(y), 3))
         beds = sum(k * np.stack([np.interp(y, v["y"], np.array(v["beds"])[:, q], 0, 0) for q in range(3)], -1) for k, v in zip(n, seen)) / n.sum()
         light = (beds @ LUMA)[:, None]  # half of that may be shade
         # one bed is redder than the next in the place too, but an edit draws them further apart
-        return m * np.exp(np.clip(.45 * light + .6 * (beds - light), -.6, .45))
+        out = m * np.exp(np.clip(.45 * light + .6 * (beds - light), -.6, .45))
+        if down is not None and any("rim" in v for v in seen):
+            rim = sum(k * np.stack([np.interp(down, np.arange(RIM) + .5, np.array(v["rim"])[:, q], right=0) for q in range(3)], -1) for k, v in zip(n, seen) if "rim" in v) / n.sum()
+            light = (rim @ LUMA)[:, None]
+            out = out * np.exp(np.clip(.75 * light + .6 * (rim - light), -1.3, .5))
+        return out
+    at.base = m
+    loam = [(k, v["earth"]) for k, v in zip(n, seen) if v.get("earth")]
+    at.earth = np.clip(np.average([q for _, q in loam], axis=0, weights=[k for k, _ in loam]) * m, .01, .6) if loam else None
     return at
 
 
@@ -257,6 +308,8 @@ def tints(seen: dict, said: dict | None = None) -> dict:
     out = {}
     for k, (t, n) in sums.items():
         l, a, b = np.clip(t / n if n else t, *((-1, 1) * np.array([[0.45, OFF, OFF]]).T).T)
+        if k == surface.SOIL and n and t[0] < 0:  # peat is a quarter as bright as dry loam, and a strip narrower than the satellite's pixels has its neighbours' colour
+            l = max(float(t[0] / n), -1.0)
         if k in others:
             a, b = _agreed((a, b), others[k], OFF if k == "trees" else 1.5 * OFF)  # leaves mirror the sky in every photo, and will here
         m = np.exp([a, 0.0, b])

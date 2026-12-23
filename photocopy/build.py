@@ -15,7 +15,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, bridges, cliffs, close, coast, embank, falls, flora, fronts, geo, infill, kerbside, life, net, paving, plants, quays, relief, solid, stairs, surface, trees, views, water
+from . import __version__, bridges, cliffs, close, coast, drywall, embank, falls, flora, fronts, geo, infill, kerbside, life, net, paving, plants, quays, relief, roads, solid, stairs, strata, surface, trees, upright, views, water
 from . import buildings as B
 from .raster import Grid, fill
 from .sources import aurora, canopy, dem, gbif, heights, imagery, lidar, overture, weather
@@ -350,6 +350,16 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
 
 # ---------------------------------------------------------------------------------------------------------------------
 
+def _lying(w: World, up: np.ndarray) -> np.ndarray:
+    """Where snow lay at that hour by the weather record, at so many metres above the sea. The satellite came another day, and sees
+    a birch wood in a white winter as dark twigs."""
+    h, here = w.data.get("weather") or {}, w.origin_elevation
+    if (h.get("snow_depth") or 0) < 0.05 or h.get("temperature_2m") is None:
+        return np.zeros(up.shape, bool)
+    # it speaks for some ten kilometres of hill and valley together: what is thawing is bare by now
+    return (h["temperature_2m"] - 0.0065 * (up - here) < 2.5) & (surface.warmth(w.frame.lat, w.when.month, up) < 2)
+
+
 def _classes(w: World):
     fine = Grid(w.grids[0].half, 2048, w.grids[0].cx, w.grids[0].cz)
     w.data["fine"] = fine
@@ -389,6 +399,11 @@ def _classes(w: World):
         face = w.data.get("cliff", {}).get(r)
         if face is not None:
             k[np.kron(face, np.ones((2, 2), bool)) if r == 0 else face] = surface.ROCK
+            if r == 0 and (brow := surface.brow(ground, face, g.cell, w.data["sats"][0])).any():
+                brow = np.where(np.isin(k, (surface.GRASS, surface.FOREST, surface.SCRUB, surface.GRAVEL)), np.kron(brow, np.ones((2, 2), np.uint8)), 0)
+                k[brow == 1], k[brow == 2] = surface.SOIL, surface.SCRUB
+        if r == 0 and (leaf := upright.leaves(w)) is not None:
+            k[np.kron(leaf, np.ones((2, 2), bool)) & np.isin(k, (surface.SAND, surface.SOIL, surface.ROCK, surface.GRAVEL, surface.GRASS))] = surface.SCRUB
         wet = w.data.get("wet", {}).get(r)
         if wet is not None:
             k[np.kron(wet, np.ones((2, 2), bool)) if r == 0 else wet] = surface.BED
@@ -403,6 +418,7 @@ def _classes(w: World):
             # beaches and salt are as bright; snow needs a month cold enough for it at that height
             snow &= surface.freezing(w.frame.lat, w.when.month, ground.repeat(2, 0).repeat(2, 1) + w.origin_elevation if r == 0 else ground + w.origin_elevation)
             k[snow & (k != surface.ASPHALT)] = surface.SNOW
+            k[_lying(w, (np.kron(ground, np.ones((2, 2), np.float32)) if r == 0 else ground) + w.origin_elevation) & (k != surface.ASPHALT)] = surface.SNOW
             sat = surface.relight(sat, k, np.kron(ground, np.ones((2, 2), np.float32)) if r == 0 else ground, grid.cell)
         if sat is not None and sand is not None:
             sat = surface.beach(sat, k == surface.SAND)
@@ -414,7 +430,7 @@ def _classes(w: World):
         c = water.damp(w, r, k, surface.colour(grid, k, sat, det, w.data["aerial"] if r == 0 else None))
         if r == 0 and w.data.get("terraces") is not None:  # a dry stone wall is all joints: greyer and darker than the ground it holds up
             m = walls & (k == surface.ROCK)
-            c[m] = (c[m] * .3 + c[m].mean(1, keepdims=True) * .7) * .6
+            c[m] = (c[m] * .3 + c[m].mean(1, keepdims=True) * .7) * .5
         if r == 0:
             c = plants.shores(w, k, plants.floor(w, k, c))
         K.append(k)
@@ -903,6 +919,7 @@ def _unshade(w: World):
 
 def build(w: World, log=None) -> World:
     log = log or Log()
+    roads.settle(w, log)
     for r, scope in ((0, "near"), (1, "mid")):
         surface.country(w.grids[r], w.data["covers"][r], w.data[scope])
     _houses_off(w)
@@ -912,6 +929,8 @@ def build(w: World, log=None) -> World:
     _squares(w)
     falls.plunge(w)
     cliffs.sharpen(w)
+    strata.bring(w, w.data.get("wall_files") or [])
+    upright.rounds(w, log)
     w.ground[1] = cliffs.plumb(w.ground[1], w.grids[1].cell)
     if w.data.get("ahead"):
         w.data["ahead"]["ground"] = cliffs.plumb(w.data["ahead"]["ground"], w.data["ahead"]["grid"].cell)
@@ -924,10 +943,13 @@ def build(w: World, log=None) -> World:
     embank.lay(w)
     bridges.lay(w)
     cliffs.find(w)
+    drywall.lay(w)
     paving.lay(w)
     embank.sharp(w)
     _classes(w)
     log("ground painted")
+    if strata.lay(w):
+        log(f"the cliffs' stone as photographs show it: {len(w.data['walls'])} walls")
     cliffs.skin(w, log)
     B.raise_all(w, log)
     if w.data.get("buildings"):
