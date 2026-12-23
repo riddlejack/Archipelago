@@ -140,6 +140,7 @@ export class PhotoLayer {
   private readonly near: N;
   /** how much of each of the photo's own pixels belongs to what stands up there (photocopy/unfold.py cut_out) */
   private readonly cut: N;
+  private readonly sawing = uniform(0);
   private readonly fold = uniform(new THREE.Vector3(1, 1, 0));
   /** the photo's width in pixels */
   private readonly wide = uniform(1);
@@ -215,6 +216,7 @@ export class PhotoLayer {
     const [pic, who, near, cut] = await Promise.all([this.load(d), d.people ? this.src.texture(d.people.file, false) : null, u ? this.unfolded(u, d.people?.apart?.file).catch(() => null) : null, u?.cut ? this.src.texture(u.cut, false) : null]);
     if (this.cut.value !== this.solid) this.cut.value.dispose();
     this.cut.value = cut ?? this.solid;
+    this.sawing.value = cut ? 1 : 0;
     if (this.near.value !== this.flat) this.near.value.dispose();
     this.near.value = near ?? this.flat;
     if (this.steps.value !== this.flat) this.steps.value.dispose();
@@ -425,7 +427,10 @@ export class PhotoLayer {
         // and the ground below its lens as far off as the photo still has a line or two for every quarter of a metre of it
         const drop = this.world.mul(vec4(0, 0, 0, 1)).y.sub(this.rise).sub(spot.y).toVar();
         const lawn = ours.mul(lies).mul(oneMinus(wall)).mul(smoothstep(2, 4, this.focal.x.mul(this.wide).mul(max(drop, 0)).div(max(hit.z.mul(hit.z), 1)))).mul(away);
-        const share = hit.w.mul(max(ours, texture(this.cut, hit.xy).level(0).r)).mul(turn).mul(first).mul(whole).mul(mix(max(max(stands, front), lawn), oneMinus(ours.mul(wall).mul(oneMinus(this.fronts))), away.mul(this.fade))).mul(mix(float(1), plenty, front)).mul(some).toVar();
+        const cut = texture(this.cut, hit.xy).level(0).toVar();
+        // what the frame has sawn through is whole only to somebody who stands where it was taken
+        const sawn = step(0.5, cut.g).mul(this.sawing).mul(oneMinus(ours)).mul(smoothstep(0.1, 0.28, this.moved.div(max(hit.z, 1))));
+        const share = hit.w.mul(max(ours, cut.r)).mul(oneMinus(sawn)).mul(turn).mul(first).mul(whole).mul(mix(max(max(stands, front), lawn), oneMinus(ours.mul(wall).mul(oneMinus(this.fronts))), away.mul(this.fade))).mul(mix(float(1), plenty, front)).mul(some).toVar();
         col.assign(mix(col, plainly(texture(this.picture, hit.xy).level(0).rgb).mul(this.dim), share));
         k.assign(max(k, share));
       });
