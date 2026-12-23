@@ -1,7 +1,7 @@
 // Rock faces: meshes grown by photocopy/cliffs.py out of the surveyed slope, dressed in rock looked at from the side.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, abs, attribute, cameraPosition, dFdx, dFdy, dot, exp2, float, floor, fract, int, length, log2, max, mix, normalize, oneMinus, positionWorld, pow, property, select, smoothstep, step, texture, transformNormalToView, varying, vec2, vec3, vec4,
+  Fn, abs, attribute, cameraPosition, cross, dFdx, dFdy, dot, exp2, float, floor, fract, int, length, log2, max, min, mix, normalize, oneMinus, positionWorld, pow, property, select, smoothstep, sqrt, step, texture, transformNormalToView, varying, vec2, vec3, vec4,
 } from './nodes';
 import { solid } from './casters';
 import { RockLight, keeps } from './rock-light';
@@ -172,13 +172,16 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
     const moved = skin.p2 ? { p2: skin.p2, n2: skin.n2, s2: skin.s2, d2: [dFdx(skin.p2).toVar(), dFdy(skin.p2).toVar()] as [N, N] } : {};
     const now = vec3(skin.now).toVar(), ex = G ? dFdx(now).toVar() : dx, ey = G ? dFdy(now).toVar() : dy;
     const gk = G ? normalize(skin.gk.xyz).toVar() : null;
-    // the great size lies as the wall did before its big forms; but on the sides of a step or a pit that were cut into it since, it would be pulled out
-    // long like fur, and there it lies as the stone stands now
-    let was = { p, g: gk, dx, dy };
-    if (gk && skin.p2) {
+    // Close by, the side of a block that stands square to the wall as it was wears the colour of its photograph, but not its relief: it lies on it pulled out long, as fur
+    const held = G && gk && skin.p2 ? mix(float(1), smoothstep(0.3, 0.68, abs(dot(normalize(cross(ex, ey)), gk))), G.near(p).mul(smoothstep(12, 6, dist))).toVar() : null;
+    if (held && S) real.tilt = real.tilt.mul(held);
+    // The great size lies as the wall did before its big forms; on the sides of a step or a pit that were cut into it since it would be fur as well, and there it
+    // lies as the stone stands now
+    let was: { p: N; g: N; dx: N; dy: N; held?: N } = { p, g: gk, dx, dy };
+    if (gk && held) {
       const s2 = normalize(skin.s2).toVar(), rag = texture(noiseTexture(), vec2(p.x.add(p.y.mul(0.7)), p.z.sub(p.y)).div(2.3)).level(0).b.sub(0.5).mul(0.2);
       const cut = abs(dot(s2, gk)).add(rag).lessThan(0.78).toVar(), [ax, ay] = moved.d2!;
-      was = { p: select(cut, skin.p2, p).toVar(), g: select(cut, s2, gk).toVar(), dx: select(cut, ax, dx).toVar(), dy: select(cut, ay, dy).toVar() };
+      was = { p: select(cut, skin.p2, p).toVar(), g: select(cut, s2, gk).toVar(), dx: select(cut, ax, dx).toVar(), dy: select(cut, ay, dy).toVar(), held: select(cut, float(1), held).toVar() };
     }
     const laid = G ? kindred(G, { p: now, n: normalize(nk.xyz).toVar(), g: gk, b: normalize(skin.bk.xyz).toVar(), was, photo: true, ...moved }, ex, ey, real.on, real.px, sun) : blocks(L, p, n, dx, dy, dist, mid, close, S ? real.on : null);
     // beds thinner than the mesh can hold, printed plainer in some places than in others
@@ -226,7 +229,8 @@ interface Laid { tint: N; lean: N; rough: N; open: N; lit: N }
 
 /** The very kind of rock it is, down to its crystals (grain.ts). Where a photograph shows the wall, only what is finer than its pixels. */
 function kindred(G: Grain, at: Spot, dx: N, dy: N, on: N, px: N, sun: N | null): Laid {
-  const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5)).toVar();
+  // (looked along, a face shows its grain still across the look: by its longer side alone a pixel would be all blur)
+  const long = max(length(dx), length(dy)).toVar(), foot = max(sqrt(long.mul(min(length(dx), length(dy)))), long.div(8)).toVar();
   const g = G.lay(at, dx, dy, foot, step(0.5, on).mul(px), sun);
   // only what turns it aside: the part along its own normal does nothing
   return { tint: g.tint, lean: g.grad.sub(at.n.mul(dot(g.grad, at.n))).negate(), rough: g.rough, open: g.open, lit: g.lit };
