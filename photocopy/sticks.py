@@ -559,34 +559,36 @@ def _strapped(sticks: list[tuple[Stick, np.ndarray]], image: np.ndarray) -> list
         low, foot = (1, s.b) if s.b[1] > s.a[1] else (0, s.a)
         d = (foot - (s.a if low else s.b)) / s.long
         side, T, O = np.array([-d[1], d[0]]), np.arange(0, int(s.long + 5 * r)), np.arange(0, int(5 * r))
-        # its wood, by hue, as it is lower down
-        Q = np.clip(np.round(s.middle(np.linspace(.1, .5, 80) if not low else np.linspace(.5, .9, 80))).astype(int), 0, (W - 1, H - 1))
-        own = lab[Q[:, 1], Q[:, 0]]
-        hue, give = np.median(own[:, 1:], 0), 5 + 1.5 * float(np.median(np.abs(own[:, 1:] - np.median(own[:, 1:], 0))))
-        light = np.percentile(own[:, 0], [5, 95]) + (-25, 25)
         axis = s.middle(np.clip(T / s.long if low else 1 - T / s.long, 0, 1)) + np.maximum(T - s.long, 0)[:, None] * d
+        # its wood, by hue, as it is at each height: its head may stand in the shade and its foot in the sun
+        A = np.round(axis[:, None] + np.linspace(-.5, .5, 7)[None, :, None] * r * side).astype(int)
+        own = lab[np.clip(A[..., 1], 0, H - 1), np.clip(A[..., 0], 0, W - 1)]
+        near_by = lambda v: ndimage.median_filter(np.median(v, 1), 2 * int(2 * r) + 1, mode="nearest")
+        hue, light = np.stack([near_by(own[..., 1]), near_by(own[..., 2])], -1), near_by(own[..., 0])
+        give = 5 + 1.5 * float(np.median(np.abs(own[..., 1:] - hue[:, None])))
         for way in (-1, 1):
             P = axis[:, None] + way * O[None, :, None] * side
             x, y = np.round(P[..., 0]).astype(int), np.round(P[..., 1]).astype(int)
             on = np.zeros(x.shape, bool)
             ok = (x >= 0) & (y >= 0) & (x < W) & (y < H)
-            v = lab[y[ok], x[ok]]
-            on[ok] = (np.hypot(*(v[:, 1:] - hue).T) < give) & (v[:, 0] > light[0]) & (v[:, 0] < light[1])
+            v, at = lab[y[ok], x[ok]], np.nonzero(ok)[0]
+            on[ok] = (np.hypot(*(v[:, 1:] - hue[at]).T) < give) & (np.abs(v[:, 0] - light[at]) < 28)
             on = ndimage.binary_closing(np.pad(on, 9), np.ones((9, 7)))[9:-9, 9:-9]  # (the dark line between the two)
             on[:, :int(.6 * r)] = True
             run = np.where(on.all(1), len(O), np.argmin(on, 1)) / r
+            run[hue[:, 0] < np.median(hue[:int(s.long), 0]) - 3] = 0  # (what is greener than the post is the grass at its foot)
             m = max(3, int(r / 2))
             run = ndimage.median_filter(run, 2 * m + 1)
             for t in range(int(s.long) // 3, len(T) - int(3 * r)):
                 here, then = float(np.median(run[max(0, t - 2 * m):t - m // 2])), run[t + m:t + m + int(3 * r)]
                 wide = float(np.median(then))
-                if not (0.7 < here < 1.35 and 0.9 < wide - here < 2.3 and np.percentile(then, 75) - np.percentile(then, 25) < 1.0):
+                if not (0.7 < here < 1.35 and 1.05 < wide - here < 2.3 and np.percentile(then, 75) - np.percentile(then, 25) < 1.0):
                     continue
                 if (wide - here) / 2 * r < 6:  # (a strip that thin is an edge, not a post)
                     continue
                 t += int(np.argmax(run[t:] > here + 0.7 * (wide - here)))
                 mid, half = way * (here + (wide - here) / 2) * r, (wide - here) / 2 * r
-                last = min(len(T) - 1, t + int(np.argmax(run[t + m:] < here + 0.4) or len(T)))
+                last = min(int(s.long + 2 * r), len(T) - 1, t + int(np.argmax(run[t + m:] < here + 0.4) or len(T)))
                 a, b = axis[max(int(s.long) - 1, last)] + mid * side, axis[t] + mid * side
                 q = (a + b) / 2
                 beside = lambda o: abs((q - o.a) @ o.side) < o.r.mean() + 0.5 * half and -0.1 < (q - o.a) @ (o.b - o.a) / o.long**2 < 1.1
