@@ -354,7 +354,8 @@ export class Trees {
     return Fn(() => {
       const out = vec4(0).toVar();
       If(layer.greaterThan(-0.5), () => {
-        const c = this.tile(at, layer, gx, gy).toVar(), k = pow(clamp(c.a.mul(1.25).sub(0.05), 0, 1), 0.8);
+        // a young limb's bark has not cracked yet
+        const c = mix(vec4(0.73, 0.73, 0.73, 0.6), this.tile(at, layer, gx, gy), smoothstep(0.02, 0.11, run.y).mul(0.65).add(0.35)).toVar(), k = pow(clamp(c.a.mul(1.25).sub(0.05), 0, 1), 0.8);
         // broad stains, so that no tile is seen to come again up a trunk
         const stain = look(0.41, 0.13).g.mul(0.55).add(0.72);
         out.assign(vec4(pow(c.rgb, vec3(2.2)).mul(2).mul(this.higher(upper, y.add(look(0.5, 0.4).g.sub(0.5).mul(0.16)), mix(dark.rgb, light.rgb, k.mul(0.65).add(0.35)), k)).mul(stain), c.a));
@@ -371,7 +372,7 @@ export class Trees {
         out.assign(vec4(mix(dark.rgb, light.rgb, k), k));
       });
       // a branch no thicker than a finger still has a twig's skin
-      out.rgb.mulAssign(oneMinus(smoothstep(0.06, 0.17, run.y).oneMinus().mul(0.28).mul(step(upper.w, 1e-4)))); // limbs are darker than the trunk, but where a kind's upper bark is known
+      out.rgb.mulAssign(oneMinus(smoothstep(0.06, 0.17, run.y).oneMinus().mul(0.36).mul(step(upper.w, 1e-4)))); // limbs are darker than the trunk, but where a kind's upper bark is known
       out.rgb.assign(mix(out.rgb, twig.mul(out.a.mul(0.3).add(0.75)), oneMinus(smoothstep(slim.mul(0.3), slim, run.y))));
       return out;
     })();
@@ -390,7 +391,7 @@ export class Trees {
         const m = run.y.mul(Math.PI * 2).div(max(run.z, 0.05)), e = 1 / 700, h0 = this.tile(at, look.x, gx, gy).a, rise = look.z.div(m.mul(e));
         out.x.assign(this.tile(at.add(vec2(e, 0)), look.x, gx, gy).a.sub(h0).mul(rise));
         out.y.assign(this.tile(at.add(vec2(0, e)), look.x, gx, gy).a.sub(h0).mul(rise).div(look.y));
-        out.assign(vec3(clamp(out.xy, -2.2, 2.2).mul(near), 1));
+        out.assign(vec3(clamp(out.xy, -2.2, 2.2).mul(near).mul(smoothstep(0.02, 0.11, run.y).mul(0.75).add(0.25)), 1));
         // in reach of a hand the same bark again, seven times finer, for its grain
         out.z.assign(mix(float(1), this.tile(at.yx.mul(vec2(1, 1)), look.x, gx.yx, gy.yx, 7).g.mul(1.1).add(0.45).clamp(0.6, 1.35), smoothstep(0.75, 1, near).mul(0.55)));
       });

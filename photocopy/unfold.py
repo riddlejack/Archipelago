@@ -838,6 +838,8 @@ def bushes(u: dict, world, reach: float = 32.0) -> np.ndarray:
     if q is None or u.get("leafy") is None:
         return none
     on = (q > 0) & (u["leafy"] > .5) & ~u["flat"]
+    if u.get("land") is not None:  # (and nearer than the bare ground behind it: a meadow seen low is leaves all the way up too)
+        on &= q > 1.1 * u["land"]
     h, w = q.shape
     # (only a broad mass: a stalk or a post has an outline too)
     broad = max(3, round(.02 * w)) | 1
@@ -879,6 +881,35 @@ def bushes(u: dict, world, reach: float = 32.0) -> np.ndarray:
         out.append((X0[k], Z0[k], v, wide))
         H[np.hypot(X - X[i, j], Z - Z[i, j]) < wide * .7] = 0
     return np.array(out, np.float32).reshape(-1, 4)
+
+
+KNEE = .42  # metres
+
+
+def ceiling(u: dict, world, reach: float = 40.0, cell: float = .5) -> dict | None:
+    """How tall a bush may be where the photo looks: whatever the world would grow there on its own must not hide what the photo has behind it.
+    A square of `n` cells whose corner is (`x`, `z`), row by row toward the south, a byte a cell: twentieths of a metre, or 255 where it does not say."""
+    c, n = u["camera"], round(2 * reach / cell)
+    x0, z0 = round(float(c.x) - reach, 2), round(float(c.z) - reach, 2)
+    X, Z = np.meshgrid(x0 + (np.arange(n) + .5) * cell, z0 + (np.arange(n) + .5) * cell)
+    away = np.hypot(X - c.x, Z - c.z)
+    r, q = np.nonzero((away < reach) & (away > 1))
+    y = np.asarray(world.height(X[r, q], Z[r, q], "ground"))
+    H = np.arange(.15, 1.96, .15)
+    u = dict(u, free=np.where(u["near"] > 0, u["near"], u["free"]))  # (over open ground `free` only says that nothing stands there)
+    seen, past = (np.stack(v) for v in zip(*(seen_through(u, np.column_stack([X[r, q], y + h, Z[r, q]]), 1.3) for h in H)))
+    # from the lowest height from which the photo sees past the place all the way up; a twig or a post somewhere before it is no bush there
+    clear = np.cumsum((seen & ~past)[::-1], 0)[::-1] <= .15 * len(H)
+    clear &= seen
+    top = np.where(clear.any(0), H[np.argmax(clear, 0)] - .1, np.inf)
+    if u.get("leafy") is not None and u.get("flat") is not None:  # knee-high brush is lost among grass: where leaves grow it may stand
+        h, w = u["leafy"].shape
+        px, d = c.project(np.column_stack([X[r, q], y + .1, Z[r, q]]))
+        a = np.clip(px, 0, (w - 1, h - 1)).astype(int)
+        top = np.where((d > .3) & (u["leafy"] > .5)[a[:, 1], a[:, 0]] & ~u["flat"][a[:, 1], a[:, 0]], np.maximum(top, KNEE), top)
+    out = np.full((n, n), 255, np.uint8)
+    out[r, q] = np.where(np.isfinite(top), np.round(np.minimum(top, 9) * 20), 255)
+    return dict(x=x0, z=z0, cell=cell, n=n, tops=base64.b64encode(out.tobytes()).decode()) if (out < 255).any() else None
 
 
 def overlooked(u: dict, world, reach: float = 160.0, cell: float = 2.5) -> dict | None:

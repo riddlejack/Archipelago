@@ -18,7 +18,7 @@ type N = any;
 /** How much light the whitest of a fresh fall throws back of what reaches it: nothing on Earth but snow is whiter. */
 const WHITE = 0.95;
 /** and its spray, which is seldom so thick */
-const SPRAY = 0.9;
+const SPRAY = 0.78;
 /** and how much more reaches it than would a wall there, from its own spray */
 const ALL = 1.5;
 /** sheets one behind another */
@@ -91,12 +91,14 @@ export class Falls {
       const sway = noise(70, 0.3, u, when.mul(0.31)).sub(0.5).mul(clamp(t.sub(0.5), 0, 3)).toVar();
       const column = noise(52, 0.13, u.add(sway.mul(1.2)), float(0.44)).mul(0.5).add(noise(17, 0.7, u.add(sway.mul(2)), float(0.81)).mul(0.5)).toVar();
       const rope = noise(9, 0.31, u.add(sway.mul(0.6)), float(0.17)).mul(0.55).add(noise(11, 0.2, u, float(0.63)).mul(0.45)).sub(0.5).toVar(), pulse = noise(38, 0.2, u.add(sway), when.mul(0.5)).sub(0.5);
+      // and threads a hand or two wide, each many times as tall: they start at the lip and are drawn out as they fall
+      const thread = noise(4.3, 0.53, u.add(sway.mul(0.4)), when.mul(0.21)).mul(0.6).add(noise(2.1, 0.11, u.add(sway.mul(0.3)), when.mul(0.33).add(0.4)).mul(0.4)).sub(0.5).mul(mix(float(1.5), float(2.6), young)).toVar();
       // what falls in them: lumps with others in their shade, of two sizes, and to whoever stands near a third
-      const a = this.weave.at(u, when, t).toVar(), b = this.weave.at(u.mul(1.07).add(9.1), when.add(1.7), t, 2.3).toVar();
+      const a = this.weave.at(u, when, t, 0.8, 3.2).toVar(), b = this.weave.at(u.mul(1.07).add(9.1), when.add(1.7), t, 1.7, 2.6).toVar();
       const wide = max(length(dFdx(positionWorld)), length(dFdy(positionWorld))).toVar(), close = smoothstep(0.05, 0.012, wide).toVar(), d = vec4(0.5, 0.5, 0.5, 0).toVar();
-      If(close.greaterThan(0), () => { d.assign(this.weave.at(u.add(1.9), when.add(2.1), t, 0.27)); });
+      If(close.greaterThan(0), () => { d.assign(this.weave.at(u.add(1.9), when.add(2.1), t, 0.27, 2)); });
       const lump = a.z.sub(0.5).mul(0.66).add(b.z.sub(0.5).mul(0.66)).add(d.z.sub(0.5).mul(close).mul(0.55)).toVar();
-      const much = column.sub(0.45).mul(4.2).add(rope.mul(mix(float(2.1), float(2.8), young))).add(pulse.mul(smoothstep(0.3, 1.8, t))).add(lump.mul(mix(float(1.5), float(0.5), young))).add(0.25).toVar();
+      const much = column.sub(0.45).mul(4.2).add(rope.mul(mix(float(2.1), float(2.8), young))).add(pulse.mul(smoothstep(0.3, 1.8, t))).add(lump.mul(mix(float(1.5), float(0.5), young))).add(thread).add(0.25).toVar();
       much.addAssign(S.w.mul(13).add(lump.mul(2.4).mul(smoothstep(0.5, 2, t))).sub(1).min(0).mul(1.4)); // frayed at its sides
       const body = smoothstep(-0.35, 0.65, much).mul(smoothstep(0, 0.05, S.w)).mul(fore.select(float(1), float(0.7))).toVar();
       body.assign(body.max(smoothstep(0.95, 0.35, t).mul(smoothstep(0, 0.12, S.w)).mul(0.98))); // whole where it bends over: no sky shows through a river
@@ -118,7 +120,7 @@ export class Falls {
       // (the map of shade is coarse, and takes the foot of a wall for the inside of the hill: ask well out from it)
       const sunny = sky.shade ? sky.shade.at(P.add(normalize(vec3(N0.x, 0, N0.z)).mul(OUT))) : float(1), nl = dot(n, sky.sunDir).toVar(), back = clamp(dot(N0, sky.sunDir).negate(), 0, 1);
       // light goes in and is thrown about: the lit side is soft, thin water glows from behind, the fullest columns are whitest, and what lies between or behind the lumps is dim
-      const own = clamp(smoothstep(-0.1, 1.6, much).mul(0.44).add(0.37).add(lump.mul(mix(float(1.35), float(0.95), young))).add(rope.mul(mix(float(0.35), float(0.75), young))), 0.05, 1.12).mul(fore.select(float(1), float(0.42)));
+      const own = clamp(smoothstep(-0.1, 1.6, much).mul(0.44).add(0.37).add(lump.mul(mix(float(1.35), float(0.95), young))).add(rope.mul(mix(float(0.35), float(0.75), young))).add(thread.mul(0.30)), 0.05, 1.12).mul(fore.select(float(1), float(0.42)));
       const hollow = mix(float(0.40), own, body.div(body.add(mist).max(0.01))).mul(oneMinus(smoothstep(1, 4, t).mul(0.2))).add(smoothstep(1, 4, t).mul(0.09)).toVar();
       const sun = sky.key.mul(sunny).mul(max(nl.mul(0.78).add(0.22), 0).add(back.mul(oneMinus(body).mul(0.5).add(0.12)))).mul(smoothstep(-0.02, 0.06, sky.sunDir.y));
       const white = sun.div(Math.PI).add(this.round(n.y).mul(ALL)).mul(hollow).mul(WHITE).toVar();
@@ -180,11 +182,12 @@ export class Falls {
         // it boils up and rolls out: each size of billow goes at its own pace
         const big = p.div(H.mul(0.62).max(3)).sub(vec3(wind.x.mul(0.004), 0.085, 0.05).mul(this.clock).mul(sqrt(float(40).div(H.max(4))))).toVar(), sm = p.div(H.mul(0.21).max(1.2)).sub(vec3(wind.x.mul(0.01), 0.21, 0.13).mul(this.clock).mul(sqrt(float(40).div(H.max(4))))).toVar();
         const n = texture3D(bubbles, fract(big)).level(0).toVar(), f = texture3D(bubbles, fract(sm.add(n.a.mul(0.35)))).level(0).toVar();
-        const billow = n.a.mul(4.0).add(n.r.mul(1.1)).add(f.g.mul(0.7)).add(f.a.mul(1.5)).sub(3.42).add(shape.min(1.6).mul(0.5)).max(0.0).toVar();
+        // (thin between its billows and never quite clear in its midst, or a gap reads as a hole cut in it)
+        const billow = n.a.mul(4.0).add(n.r.mul(1.1)).add(f.g.mul(1.0)).add(f.a.mul(2.0)).sub(3.82).add(shape.min(1.6).mul(0.5)).max(smoothstep(0.08, 0.7, shape).mul(0.07)).toVar();
         const edge = smoothstep(1, 0.6, p.x.sub(C.x).abs().div(E.x)).mul(smoothstep(1, 0.66, p.y.sub(C.y).div(E.y))).mul(smoothstep(1, 0.6, p.z.sub(C.z).div(E.z)));
-        const dens = shape.mul(billow).mul(edge).mul(b.w).mul(17).div(H.max(6)).mul(smoothstep(2, 30, s)).toVar(), cut = exp(dens.mul(step).negate()).toVar(), got = left.mul(oneMinus(cut)).toVar();
+        const dens = shape.mul(billow).mul(edge).mul(b.w).mul(12.5).div(H.max(6)).mul(smoothstep(2, 30, s)).toVar(), cut = exp(dens.mul(step).negate()).toVar(), got = left.mul(oneMinus(cut)).toVar();
         // the sun has come through what lies between, and the sky's light through what is above
-        const through = exp(shape.mul(billow.mul(0.5).add(0.25)).mul(b.w).mul(-1.15).mul(mix(float(1), float(0.55), sunIn.y.max(0)))), above = smoothstep(0, 0.55, billow).mul(0.45).add(0.6);
+        const through = exp(shape.mul(billow.mul(0.5).add(0.25)).mul(b.w).mul(-1.15).mul(mix(float(1), float(0.55), sunIn.y.max(0)))), above = smoothstep(0, 0.7, billow).mul(0.65).add(0.42);
         if (sky.shade) If(i.mod(3).equal(0), () => { sunny.assign(sky.shade!.at(cameraPosition.add(ray.mul(s)).add(vec3(b.x, 0, b.y).mul(max(float(OUT).sub(p.z.max(0)), 0))))); }); // the hill's shadow lies through the cloud too
         glow.addAssign(vec3(got.mul(through).mul(sunny), got.mul(above), 0));
         left.mulAssign(cut);

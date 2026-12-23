@@ -16,6 +16,7 @@ type N = any;
 const PLOT = 8, APART = 0.40; // metres along a square searched once; between one piece of the mat and the next
 const FACTS = 12; // numbers a piece: where, how broad, which way is along it and which is out, a number of its own, and twice its picture, one more if it has come down
 const DROP = 0.46, FLAT = 0.2, DEEP = 1.0; // metres: it falls at least this far within 60 cm, the 60 cm behind rise no more than this, and two metres out it lies this much lower
+const SOD = 0.6; // how well a kind of ground must hold together to hang over an edge at all (`turf`)
 const EARTH = 0, ROOT = 1, BLADE = 2, TUFT = 3;
 
 /** One length of mat, 60 cm along x: y up, z out over the drop. */
@@ -121,8 +122,9 @@ function skin(S: Shared, sheet: TuftSheet): THREE.MeshStandardNodeMaterial {
     // the broken edge: dark crumbs held in a net of fine roots
     const net = (k: number, turn: number) => oneMinus(smoothstep(0, 0.05, texture(noiseTexture(), vec2(uv.x.mul(k), uv.y.mul(k * 0.32)).add(uv.yx.mul(turn))).r.sub(0.5).abs()));
     const crumbs = texture(noiseTexture(), uv.mul(vec2(5.1, 2.3))).g.mul(texture(noiseTexture(), uv.mul(vec2(13, 6))).b).mul(2.6).add(0.2);
-    base.mulAssign(mix(float(1), crumbs, vUV.w));
-    base.assign(mix(base, vec3(0.20, 0.145, 0.095), max(max(net(1.7, 0.5), net(3.1, -0.9)), net(5.3, 1.4)).mul(vUV.w).mul(0.5)));
+    const torn = vUV.w.mul(smoothstep(0.42, 0.6, uv.y)).toVar(); // (its top is ground like that behind it)
+    base.mulAssign(mix(float(1), crumbs, torn));
+    base.assign(mix(base, vec3(0.20, 0.145, 0.095), max(max(net(1.7, 0.5), net(3.1, -0.9)), net(5.3, 1.4)).mul(torn).mul(0.5)));
     const lit = thin(sky, S.eye, vNor, vec3(0, 1, 0), base, alive, step(0.05, alive).mul(0.45), float(1));
     col.assign(lit.col);
     nor.assign(lit.normal);
@@ -181,7 +183,7 @@ export class Brink {
   /** How well the grass of this kind of ground holds together as turf, 0 to 1: a meadow's does, and bunches of dry grass with bare earth between them hardly. */
   private turf(c: number): number {
     const t = this.S.table.image.data as unknown as Float32Array, thick = t[c * 4 + 1];
-    return Math.min(1, Math.max(thick * Math.max(0, 1 - 1.25 * t[c * 4 + 3]) * 1.7, thick > 0.5 ? 0.45 : 0)); // (dry turf holds on too, in pieces)
+    return Math.min(1, Math.max(thick * Math.max(0, 1 - 1.25 * t[c * 4 + 3]) * 1.7, thick > 0.5 ? 0.45 : 0));
   }
 
   /** The first picture of the tufts that grow on this kind of ground, or on grass. */
@@ -206,6 +208,9 @@ export class Brink {
       const own = drop - rise, before = edge(x - dx * 0.25, z - dz * 0.25, dx, dz), after = edge(x + dx * 0.25, z + dz * 0.25, dx, dz);
       if (before[0] - before[1] > own || after[0] - after[1] > own) continue;
       const c = g.classAt(x - dx * 0.9, z - dz * 0.9);
+      if (this.turf(c) < SOD) continue; // (bunches of grass in dry country hold no sod: there the edge is bare earth, and crumbles)
+      // where the edge turns sharply a whole length of it would stick out into the air by a corner, at its rim or behind
+      if ([-0.33, 0.33].some((e) => [0.12, 0.3].some((q) => Math.abs(H(x - dz * e - dx * q, z + dx * e - dz * q) - H(x, z)) > 0.24))) continue;
       if (c !== GRASS && c !== SCRUB && c !== FOREST && c !== SOIL && c !== MOWN) continue;
       if (g.built(x, z) || g.built(x + dx, z + dz) || g.nearWater(x, z) < 0) continue;
       found.push([x, z, dx, dz, own, c]);
@@ -216,9 +221,9 @@ export class Brink {
     const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3();
     for (const f of found) if (!kept.some((q) => Math.hypot(q[0] - f[0], q[1] - f[1]) < APART)) kept.push(f);
     // where little grows little holds the edge, and here and there it has come away, some metres at a time: one piece alone hangs on to nothing
-    const holds = kept.filter(([x, z, , , , c]) => { const t = this.turf(c), run = 0.5 + 0.3 * Math.sin(x * 0.9 + 2 * Math.sin(z * 0.37)) + 0.2 * Math.sin(z * 1.3 + x * 0.5); return t > 0.35 && run < 0.15 + t; });
+    const holds = kept.filter(([x, z, , , , c]) => { const t = this.turf(c), run = 0.5 + 0.3 * Math.sin(x * 0.9 + 2 * Math.sin(z * 0.37)) + 0.2 * Math.sin(z * 1.3 + x * 0.5); return run < 0.15 + t; });
     for (const f of holds) {
-      const [x, z, dx, dz] = f, turf = this.turf(f[5]), rim = Math.min(x - x0, z - z0, x0 + PLOT - x, z0 + PLOT - z) < 0.6;
+      const [x, z, dx, dz] = f, rim = Math.min(x - x0, z - z0, x0 + PLOT - x, z0 + PLOT - z) < 0.6;
       if (!rim && !holds.some((q) => q !== f && Math.hypot(q[0] - x, q[1] - z) < APART * 1.9)) continue;
       const back = H(x - dx * 0.5, z - dz * 0.5), y = H(x, z), tilt = (r() - 0.5) * 0.24, flip = r() < 0.5 ? 1 : -1;
       // out: down the drop, a little; along: square to that, following the brink's own rise and fall
@@ -226,7 +231,7 @@ export class Brink {
       X.set(-dz, 0, dx).multiplyScalar(flip); X.y = tilt * 0.4; X.addScaledVector(Z, -X.dot(Z)).normalize();
       Y.crossVectors(Z, X); if (Y.y < 0) { X.negate(); Y.negate(); }
       lay(x + dx * 0.02, y + 0.012, z + dz * 0.02, 0.8 + r() * 0.4, X, Y, 0, f[5]);
-      if (turf < 0.6 || r() > 0.16) continue;
+      if (r() > 0.16) continue;
       // a sod that has let go lies where the bank grows less steep
       let d = 0.7, px = x + dx * d, pz = z + dz * d;
       while (d < 5 && H(px, pz) - H(px + dx * 0.5, pz + dz * 0.5) > 0.22) { d += 0.25; px = x + dx * d; pz = z + dz * d; }

@@ -97,7 +97,7 @@ def _sign(M, x: float, z: float, back, g: float, rng, small: bool) -> None:
 
 def _pump(M, c, d, g: float) -> None:
     n = (-d[1], d[0])
-    M.box(c, d, (.42, .26), g + .15, g + 1.62, SHEET)
+    M.box(c, d, (.42, .26), g + .15, g + 1.62, TRIM)
     M.box(c, d, (.45, .29), g + 1.62, g + 2.0, ACCENT)
     M.box(c, d, (.45, .29), g + .15, g + .42, IRON)
     for s in (1, -1):
@@ -142,7 +142,7 @@ def filling_station(j, M, look, rng):
             M.box(tuple(a), tuple(d), (min(2.5, .42 * L / k), .55), g - .3, g + .15, TRIM)
             for s in ((-1.05, 1.05) if L / k > 5 else (0,)):
                 _pump(M, tuple(a + d * s), tuple(d), g)
-            M.box(tuple(a), tuple(d), (.17, .17), g, g + H - deep + .05, SHEET)
+            M.box(tuple(a), tuple(d), (.17, .17), g, g + H - deep + .05, TRIM)
             for s in (-1, 1):  # lamps let into the ceiling
                 for t in (-1, 1):
                     b = a + n * s * min(1.9, W / 5) + d * t * L / k / 4

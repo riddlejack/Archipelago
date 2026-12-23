@@ -18,6 +18,7 @@ import { PLAIN, TWO, drawn, kindOf } from './vehicles';
 import { Walks, type Walk } from './walks';
 import { DT, Traffic, aloft, byHour, type Car, type Quiet } from './traffic';
 import { Walkers, type Stander, type Walker } from './walkers';
+import type { Trimmings } from './trimmings';
 import type { Buildings } from './facade';
 import type { WorldDoc } from './load';
 import type { Sky } from './sky';
@@ -27,6 +28,7 @@ import { BED } from './plant-ground';
 import type { Water } from './water';
 import { wallsOf } from './vehicle-walls';
 import { Doings } from './doings';
+import { chooseGlints } from './glint';
 import { castLamps } from './lamplight';
 import { Site, arrival, kept } from './doings-site';
 import { Throng } from './throng';
@@ -324,6 +326,10 @@ export class Street {
   private now = 12;
   private stale = false;
 
+  /** How hard it rains now, 0 to 1 (rain.ts). */
+  hard: () => number = () => 0;
+  /** what people can take shelter under (trimmings.ts) */
+  awnings: Trimmings['awnings'] = () => {};
   /** No car is drawn nearer the eye than this. */
   private readonly berth = 5;
   /** Where a photographer stood, or a view was chosen from: while the eye is there no traffic comes by, as nobody takes a photo with a
@@ -346,6 +352,7 @@ export class Street {
   update(camera: THREE.PerspectiveCamera, time: number, height = innerHeight): void {
     if (!this.furniture) return;
     this.furniture.update(camera, time, height);
+    chooseGlints(camera, this.furniture.lights, this.shownCars, this.furniture.night);
     if (!this.cars && !this.people) return;
     const e = camera.position;
     this.hush(e);
@@ -361,6 +368,11 @@ export class Street {
       this.cars.update(camera, time);
     }
     if (this.people) {
+      const hard = this.hard();
+      this.people.raining(hard);
+      this.walkers.hard = hard;
+      this.doings?.rain(hard, time, camera, this.awnings);
+      this.throng?.rain();
       this.crowd(camera, time);
       this.ride(camera, time);
       this.people.set(this.shownPeople);
@@ -468,11 +480,11 @@ export class Street {
       this.high[used] = up;
       const o = (pool[used++] ??= { x: 0, y: 0, z: 0, yaw: 0, speed: 0, phase: 0, seed: 0 }) as PersonAt;
       o.act = undefined; o.over = 0;
-      o.x = x; o.y = this.ground(x, z, up); o.z = z; o.yaw = yaw; o.speed = speed; o.phase = phase; o.seed = seed; o.pace = pace; o.clan = clan; o.nth = undefined; o.blood = blood; o.child = child; o.female = female;
+      o.x = x; o.y = this.ground(x, z, up); o.z = z; o.yaw = yaw; o.speed = speed; o.phase = phase; o.seed = seed; o.pace = pace; o.clan = clan; o.nth = undefined; o.blood = blood; o.child = child; o.female = female; o.brolly = undefined;
       out.push(o);
       return o;
     };
-    const A = [1 - this.back(time, 0), 1 - this.back(time, 1)];
+    const A = [1 - this.back(time, 0), 1 - this.back(time, 1)], wetness = smooth(0.05, 0.45, this.people!.rain.value as number);
     for (const n of near) {
       if (n.d >= line) continue;
       const w = n.o as Walker;
@@ -481,14 +493,17 @@ export class Street {
       const hill = this.hill(w.walk), wide = w.walk.half > 0.55 ? 1 : 0.35, tail = w.otail + (w.tail - w.otail) * a, fx = Math.sin(tail), fz = Math.cos(tail);
       // some that go together are a family, the grown ones first; the rest are of an age
       const kids = w.size > 1 && hash(w.id, 95) < Math.min(0.55, this.young * 2.2) ? (w.size > 2 && hash(w.id, 96) < 0.6 ? 2 : 1) : 9;
+      // two under one umbrella go close together, and those who each have one keep it off the other's
+      const one = w.size === 2 && kids > 1 && hash(w.id, 98) < 0.5, apart = 0.33 + (one ? -0.07 : 0.14) * wetness;
       for (let i = 0; i < w.size; i++) {
         // side by side in pairs, the second pair a step behind; on a narrow pavement one behind the other
-        const row = i >> 1, pair = w.size - row * 2 > 1, side = pair ? (i % 2 ? 0.33 : -0.33) * wide : 0, back = wide < 1 ? i * 0.92 + hash(w.id * 5 + i, 93) * 0.16 : row * 0.95 + (pair && i % 2 ? hash(w.id, 93) * 0.22 : 0);
+        const row = i >> 1, pair = w.size - row * 2 > 1, side = pair ? (i % 2 ? apart : -apart) * wide : 0, back = wide < 1 ? i * 0.92 + hash(w.id * 5 + i, 93) * 0.16 : row * 0.95 + (pair && i % 2 ? hash(w.id, 93) * 0.22 : 0);
         const X = x - fz * side - fx * back, Z = z + fx * side - fz * back;
         if (!w.walk.deck && this.astray(X, Z)) continue;
         const o = put(X, Z, yaw, w.v, came + hash(w.id * 5 + i, 94) * 1.4, w.id * 7 + i * 131, w.pace, w.size > 1 ? w.id : undefined, kids < 9, i >= kids, kids < 9 && i < kids ? (kids > 1 ? i === 0 : hash(w.id, 97) < 0.7) : undefined, w.walk.deck);
         o.nth = i;
-        if (hill) this.climb(o, hill[Math.max(0, Math.min(hill.length - 1, Math.round(w.s)))] * w.dir);
+        if (one) o.brolly = i === 1;
+        if (hill && !(wetness && this.people!.shelters(o))) this.climb(o, hill[Math.max(0, Math.min(hill.length - 1, Math.round(w.s)))] * w.dir);
       }
     }
     this.apart(out, out.length - used);
@@ -502,7 +517,7 @@ export class Street {
   /** Nobody walks through anybody: whoever is on their way steps aside for those they meet, a little for one who does the same and
    *  more for one who stands or is busy. How far depends only on where all are, so that it grows and goes as they pass. */
   private apart(out: PersonAt[], from: number): void {
-    const l = this.order, SHOULDERS = 0.58, CLOSE = 0.46;
+    const l = this.order, SHOULDERS = 0.58 + 0.22 * smooth(0.05, 0.45, this.people!.rain.value as number), CLOSE = 0.46;
     for (let i = 0; i < out.length; i++) {
       const o = out[i], e = (l[i] ??= { o, free: false, up: false, x: 0, z: 0, mx: 0, mz: 0 });
       e.o = o; e.free = i >= from; e.up = e.free && this.high[i - from]; e.x = o.x; e.z = o.z;

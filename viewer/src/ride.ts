@@ -17,10 +17,10 @@ const EMPTY: At = { x: 0, z: 0, dx: 0, dz: 0 };
 /** What each does: kilos with whoever is on it; watts given, and flat out; the most push, m/s²; square metres of air it moves (Cd·A); how high the eyes are,
  *  and how far ahead of the middle; the least circle it turns in. */
 const KINDS = {
-  bicycle: { mass: 86, power: 330, sprint: 760, push: 2.3, air: 0.42, eye: 1.58, ahead: -0.22, circle: 2.1 },
-  ebike: { mass: 98, power: 560, sprint: 900, push: 2.6, air: 0.45, eye: 1.58, ahead: -0.22, circle: 2.1 },
-  scooter: { mass: 185, power: 5200, sprint: 7600, push: 3.2, air: 0.62, eye: 1.50, ahead: -0.27, circle: 2.4 },
-  motorcycle: { mass: 230, power: 9000, sprint: 15000, push: 4.2, air: 0.66, eye: 1.53, ahead: -0.27, circle: 2.7 },
+  bicycle: { mass: 86, power: 330, sprint: 760, push: 2.3, air: 0.42, eye: 1.55, ahead: -0.05, circle: 2.1 },
+  ebike: { mass: 98, power: 560, sprint: 900, push: 2.6, air: 0.45, eye: 1.55, ahead: -0.05, circle: 2.1 },
+  scooter: { mass: 185, power: 5200, sprint: 7600, push: 3.2, air: 0.62, eye: 1.48, ahead: -0.10, circle: 2.4 },
+  motorcycle: { mass: 230, power: 9000, sprint: 15000, push: 4.2, air: 0.66, eye: 1.50, ahead: -0.10, circle: 2.7 },
 };
 export type Kind = keyof typeof KINDS;
 
@@ -295,7 +295,7 @@ export class Ride {
       const out = Math.sin(this.lean) * K.eye * 0.85;
       r.pos.set(this.x + fx * K.ahead - fz * out, this.y + K.eye * Math.cos(this.lean) + this.slope * K.ahead + (this.kind === 'bicycle' || this.kind === 'ebike' ? 0.006 * Math.sin((this.came / 4.6) * 4 * Math.PI) * clamp(this.pushed, 0, 1) : 0), this.z + fz * K.ahead + fx * out);
       r.yaw = yaw + this.look.yaw + this.steer * clamp(s / 3, 0, 1) * 9;
-      r.pitch = clamp(tilt * (tilt < 0 ? 0.5 : 0.8) - 11 + this.look.pitch, -80, 75);
+      r.pitch = clamp(tilt * (tilt < 0 ? 0.5 : 0.8) - 17 + this.look.pitch, -80, 75);
       r.roll = (this.lean / D) * 0.42;
       return;
     }

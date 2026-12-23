@@ -5,7 +5,7 @@ import {
   Fn, abs, atan, attribute, cameraPosition, cameraWorldMatrix, clamp, cos, cross, dot, exp2, float, floor, fract, int, ivec2, length, max, min, mix, mod, normalize, oneMinus, positionGeometry, renderGroup, select, sin,
   smoothstep, sqrt, step, texture, textureLoad, transformNormalToView, uniform, varying, vec2, vec3, vec4,
 } from './nodes';
-import { solid } from './casters';
+import { adds, solid } from './casters';
 import { noiseTexture } from './noise';
 import { GLOW, type Prop } from './props';
 import type { Sky } from './sky';
@@ -125,7 +125,8 @@ export class Stock {
   }
 }
 
-const quad = (n: number, sets: Record<string, [number[], number]>): THREE.InstancedBufferGeometry => {
+/** A flat square, one for each of `n`. */
+export const quad = (n: number, sets: Record<string, [number[], number]>): THREE.InstancedBufferGeometry => {
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
   g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -133,7 +134,7 @@ const quad = (n: number, sets: Record<string, [number[], number]>): THREE.Instan
   g.instanceCount = n;
   return g;
 };
-const still = (g: THREE.BufferGeometry, m: THREE.Material): THREE.Mesh => {
+export const still = (g: THREE.BufferGeometry, m: THREE.Material): THREE.Mesh => {
   const mesh = new THREE.Mesh(g, m);
   mesh.frustumCulled = false;
   return mesh;
@@ -146,7 +147,7 @@ export function halos(list: Halo[], g: Glow): THREE.Mesh {
   const geo = quad(list.length, {
     at: [list.flatMap((h) => [h.x, h.y, h.z, h.r]), 4], tone: [list.flatMap((h) => [...h.tone, h.power]), 4], face: [list.flatMap((h) => [...h.face, h.back]), 4], code: [list.flatMap((h) => [h.glow, h.clock]), 2],
   });
-  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+  const m = adds(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false }));
   const at = attribute('at', 'vec4') as N, tone = attribute('tone', 'vec4') as N, face = attribute('face', 'vec4') as N, code = attribute('code', 'vec2') as N;
   const to = cameraPosition.sub(at.xyz), d = length(to).toVar(), u = to.div(max(d, 0.01)), least = g.pixel.mul(d).mul(1.7), size = max(at.w, least);
   const on = select(code.x.lessThan(1.5), float(1), g.lit(code.x, code.y));

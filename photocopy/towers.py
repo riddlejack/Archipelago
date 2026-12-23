@@ -206,32 +206,8 @@ def statue(j, M, look, rng):
 
 
 def fountain(j, M, look, rng):
-    """A basin, and in a large one a second bowl or two on a stem."""
-    g = j.ground
-    c, r = middle(j)
-    wide = ms.compact(j.poly) > 0.8
-    rim = float(np.clip(r * 0.16, 0.45, 0.9))
-    w = float(np.clip(r * 0.07, 0.16, 0.45))
-    if wide:
-        n = o.sides_for(r, j.near)
-        o.lathe(M, c, [(r * 1.0, j.base - 0.3), (r, g + rim * 0.55), (r + w * 0.4, g + rim * 0.8), (r + w * 0.4, g + rim), (r - w, g + rim), (r - w, g + rim * 0.7)], n, TRIM, crease=0.5)
-        o.lathe(M, c, [(r - w, g + rim * 0.72), (0, g + rim * 0.72)], n, GLASS)
-    else:
-        q = ms.corners(shapely.convex_hull(j.poly).simplify(0.1))
-        o.moulding(M, q, [(0, j.base - 0.3), (0, g + rim * 0.6), (w * 0.4, g + rim * 0.8), (w * 0.4, g + rim), (-w, g + rim), (-w, g + rim * 0.6)], True)
-        M.level([tuple(p) for p in q], g + rim * 0.72, GLASS)
-    top = g + rim
-    if r > 1.3 and wide:
-        h = float(np.clip(r * 0.95, 1.4, 7.5))
-        y = g + rim * 0.5
-        for k, (a, b) in enumerate(((0.46, 0.52), (0.24, 0.86))[: 2 if r > 2.4 else 1]):
-            R, Y = r * a, y + h * b
-            o.lathe(M, c, [(R * 0.42, y - 0.1), (R * 0.26, y + (Y - y) * 0.25), (R * 0.22, y + (Y - y) * 0.7), (R * 0.4, Y - R * 0.32), (R * 0.86, Y - R * 0.12), (R, Y - R * 0.02), (R, Y + 0.05), (R * 0.9, Y + 0.05), (R * 0.8, Y - R * 0.06)], max(14, o.sides_for(R, j.near)), TRIM, crease=0.9)
-            o.lathe(M, c, [(R * 0.86, Y - 0.01), (0, Y - 0.01)], 16, GLASS)
-            y, top = Y - 0.1, Y
-        o.finial(M, c, top, h * 0.18)
-        top += h * 0.18
-    return top, False, False
+    from . import fountains
+    return fountains.raise_fountain(j, M, look, rng)
 
 
 # ------------------------------------------------------------------------------------------------ towers that stand alone
@@ -255,6 +231,71 @@ def bell_tower(j, M, look, rng):
     m, _ = _alone(j, H, name, rise)
     churches.tower(j, M, [m], m, look, street(j), rng)
     return m.peak, False, False
+
+
+def civic_tower(j, M, look, rng):
+    """The tower of a town hall: a plain shaft with slits up the stair, a clock to every side, an open belfry, a stepped top and a copper cap."""
+    g = j.ground
+    H = mapped(j) or (float(np.max(j.laser[2])) - g if j.laser is not None else j.height)
+    c, _ = middle(j)
+    P = [np.array(q) for q in ms.corners(shapely.minimum_rotated_rectangle(j.poly))]
+    d = (P[1] - P[0]) / np.hypot(*(P[1] - P[0]))
+    side = math.sqrt(j.poly.area)
+    ring = lambda k: o.square(c, d, side / 2 * k)
+    cap = min(.12 * H, side * .85)
+    step = min(.05 * H, side * .3)
+    bell = float(np.clip(side * .95, 3.2, .20 * H))
+    y3 = g + H - cap  # where the stone ends
+    y2 = y3 - 2 * step  # the belfry's cornice
+    y1 = y2 - bell  # the gallery round its foot
+    o.slab(M, ring(1.0), j.base - .4, y1, BLANK)
+    o.slab(M, ring(1.06), j.base - .4, g + min(3.6, .07 * H), BLANK)
+    o.cornice(M, ring(1.0), y1 - .9, .9, .55, True)
+    if j.near:
+        o.balustrade(M, ring(1.08), y1, 1.05, True, True, budget=120)
+    else:
+        o.slab(M, ring(1.08), y1, y1 + 1.0, TRIM)
+    o.slab(M, ring(.86), y1, y2, BLANK)
+    o.cornice(M, ring(.86), y2 - .6, .6, .45, True)
+    o.slab(M, ring(.70), y2, y2 + step, BLANK)
+    o.cornice(M, ring(.70), y2 + step - .35, .35, .25, True)
+    o.slab(M, ring(.52), y2 + step, y3, BLANK)
+    o.cornice(M, ring(.52), y3 - .3, .3, .25, True)
+    if rng.random() < .5 or side < 5:
+        o.tent(M, ring(.52), y3, (c[0], y3 + cap * .75, c[1]), SHEET, over=.3)
+        tip = y3 + cap * .75
+    else:
+        R = side * .26
+        o.lathe(M, c, [(R, y3), (R, y3 + cap * .12), *((R * math.cos(t), y3 + cap * (.12 + .5 * math.sin(t))) for t in np.linspace(.1, 1.35, 7))], 24 if j.near else 12, SHEET, crease=.5)
+        tip = y3 + cap * .6
+    o.finial(M, c, tip - .1, g + H - tip + .1, GILT)
+    way = street(j)
+    for i in range(4):
+        q = [np.array(v) for v in ring(1.0)]
+        a, b = q[i], q[(i + 1) % 4]
+        L = float(np.hypot(*(b - a)))
+        e = (b - a) / L
+        r = min(L * .30, 2.6)
+        yc = y1 - 1.3 - r * 1.2
+        o.clock(M, o.at(a, e, L / 2, .02), e, yc, r, fine=j.near)
+        low = g + (6.5 if float(np.dot(o.out(e), way)) > .7 else 4.5)
+        high = yc - r * 1.5
+        n = int(max(0, (high - low) // 4.6))
+        many = 1 if L < 6 else 2
+        for k in range(n):  # slits, one storey over another
+            for m in range(many):
+                u = L / 2 + (m - (many - 1) / 2) * L * .30
+                o.opening(M, a, e, u, min(.75, L * .1), low + k * (high - low) / n, low + k * (high - low) / n + 1.9, 0, frame=.12, fine=j.near and k < 6)
+        for u in (L * .07, L * .93):  # its corners stand out a hand's breadth all the way up
+            o.strip(M, a, e, u, L * .14, g, y1 - .9, .10, BLANK)
+        q = [np.array(v) for v in ring(.86)]
+        a, b = q[i], q[(i + 1) % 4]
+        L = float(np.hypot(*(b - a)))
+        o.lights(M, a, e, L / 2, L * .74, y1 + 1.0, y2 - 1.0, 3 if L > 4 else 2, 2, fine=j.near)
+        if float(np.dot(o.out(e), way)) > .7:
+            q = [np.array(v) for v in ring(1.06)]
+            o.door(M, q[i], e, L * 1.06 / .86 / 2, min(L * .3, 2.2), g + .2, min(3.1, .07 * H), 2, fine=j.near, y_ground=j.base)
+    return g + H, False, False
 
 
 def castle_tower(j, M, look, rng):

@@ -23,8 +23,11 @@ type N = any;
 
 /** how much wider than needed, of the view's own share */
 const ROOM = 0.14;
-/** how far the sun may turn, radians: at 700 metres a third of a pixel of the map */
-const TURN = 0.0004;
+/** How far the sun may turn before each is out of date, radians: what stands a hundred metres high throws its shadow a pixel of the map off by
+ *  then. Let the day pass in 24 minutes, and the sun has turned 0.002 in half a second (`?farturn=strict`: 0.0004 for both, and both at once). */
+const STRICT = new URLSearchParams(globalThis.location?.search ?? '').get('farturn') === 'strict', TURN = STRICT ? [0.0004, 0.0004] : [0.003, 0.006];
+/** and how far, before they will not do for another frame: somebody has moved the clock by hand */
+const JUMP = STRICT ? 0 : 0.015;
 /** how far the eye may go, of how far the map reaches (6 m for the third on foot, 19 m for the fourth, more from high up): what is drawn of trees, roofs and the like follows it */
 const STEP = 0.027;
 
@@ -47,6 +50,8 @@ class Kept {
   /** has it been drawn at all */
   made = false;
   drawn = 0;
+  /** radians the sun has gone since */
+  turned = 0;
   readonly eye = new THREE.Vector3(1e9, 0, 0);
   private readonly at = { left: 0, right: 0, top: 0, bottom: 0, near: 0, far: 0, position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), size: 0 };
   private readonly middle = new THREE.Vector3();
@@ -64,7 +69,8 @@ class Kept {
   /** Does the kept map still cover what the view now needs? */
   holds(shadow: Maps, w: number): boolean {
     const k = this.at, c = shadow._cameras[this.i], r = c.right;
-    if (k.size !== w || k.quaternion.angleTo(c.quaternion) > TURN) return false;
+    this.turned = k.quaternion.angleTo(c.quaternion);
+    if (k.size !== w || this.turned > Math.max(JUMP, TURN[this.i - LIVE])) return false;
     const d = this.middle.copy(c.position).sub(k.position).applyQuaternion(c.quaternion.clone().invert());
     // d.z is how much higher toward the sun the new one begins
     return Math.abs(d.x) + r <= k.right && Math.abs(d.y) + r <= k.top && d.z - c.near <= -k.near && d.z - c.far >= -k.far;
@@ -105,6 +111,11 @@ export class KeptSunShadow extends (SunShadowNode as unknown as new (light: THRE
   readonly lively = [false, false];
   /** the maps of what hides the sky, drawn in the same way and on the same occasion */
   hollow: Hollow | null = null;
+  /** called in every frame, once it is settled where the maps lie */
+  settled: ((maps: SunMaps) => void) | null = null;
+  /** where the sun stood in the last frame, and for how many it has not moved */
+  private readonly sun = new THREE.Quaternion();
+  private rested = 0;
   private readonly clear = new THREE.Scene();
   private readonly flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
@@ -148,15 +159,20 @@ export class KeptSunShadow extends (SunShadowNode as unknown as new (light: THRE
   renderShadow(frame: N): void {
     const { shadow, shadowMap, light, kept } = this as unknown as { shadow: Maps; shadowMap: THREE.RenderTarget; light: THREE.Light; kept: Kept[] }, { renderer, scene, camera } = frame;
     shadow.updateMatrices(light, camera);
+    this.settled?.(shadow as unknown as SunMaps);
     const w = shadow.mapSize.width;
     if (!kept.length) {
       for (let i = LIVE; i < MAPS; i++) kept.push(new Kept(i, w, renderer.reversedDepthBuffer));
       this.clear.add(sheet(float(renderer.reversedDepthBuffer ? 0 : 1), renderer.reversedDepthBuffer));
     }
+    // (once the sun has stood still for a second or so, they are brought up to where it is)
+    const far = shadow._cameras[LIVE].quaternion;
+    if (this.sun.angleTo(far) > 1e-6) { this.sun.copy(far); this.rested = 0; } else this.rested++;
+    const rests = this.rested > 80;
     // which of the far maps to draw again: whichever no longer covers the view, and of those merely out of date one a frame
     const again = kept.map((k) => !k.made || !k.holds(shadow, w));
     if (!again.includes(true)) {
-      const old = kept.map((k) => (k.stale || k.eye.distanceTo(camera.position) > STEP * shadow._cascadeData[k.i].y ? k.eye.distanceTo(camera.position) + (k.stale ? 1 : 0) + k.waited * 100 : -1)), most = Math.max(...old);
+      const old = kept.map((k, i) => (k.stale || k.turned > (rests ? 0.0004 : TURN[i]) || k.eye.distanceTo(camera.position) > STEP * shadow._cascadeData[k.i].y ? k.eye.distanceTo(camera.position) + (k.stale ? 1 : 0) + k.waited * 100 : -1)), most = Math.max(...old);
       if (most >= 0) { const one = old.indexOf(most); again[one] = true; kept.forEach((k, i) => { k.waited = i !== one && old[i] >= 0 ? k.waited + 1 : 0; }); }
     }
     shadowMap.setSize(w, w, MAPS);
@@ -204,7 +220,8 @@ export class KeptSunShadow extends (SunShadowNode as unknown as new (light: THRE
       draw(shadowMap, i);
     }
     renderer.autoClear = false;
-    this.hollow?.draw(renderer, scene, this.clear, this.flat);
+    // (what hides the sky can wait for a frame in which neither of the far maps was drawn)
+    this.hollow?.draw(renderer, scene, this.clear, this.flat, again.includes(true) && !STRICT);
     scene.name = name;
   }
 

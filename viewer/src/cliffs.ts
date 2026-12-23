@@ -19,7 +19,7 @@ import type { Grain, Spot } from './grain';
 import { coat, type CoatDoc } from './coat';
 import { room } from './bulge';
 import { NearFace } from './near-face';
-import { Hew, type HewDoc } from './hew';
+import { shown, Hew, type HewDoc } from './hew';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -118,7 +118,7 @@ export class Cliffs {
     }
     if (grain && d.weak && made.length && new URLSearchParams(location.search).get('hew') !== 'off') {
       const near = c.near, falls = doc.water?.falls ? new Float32Array(await src.bin(doc.water.falls.verts)) : null;
-      c.hew = new Hew(d, room(falls), (a, b) => near?.swap(a, b));
+      c.hew = new Hew(d, room(falls), (a, b) => near?.swap(a, b), S?.ledges ? shown(S, new Uint8Array(await src.bin(S.ledges.bin))) : null);
       c.tiles.forEach((m, i) => c.hew!.add(m, made[i].far!));
     }
     if (c.near) c.group.add(c.near.group);

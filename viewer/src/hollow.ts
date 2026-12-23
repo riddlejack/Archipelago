@@ -12,6 +12,7 @@
 // The maps are drawn one or two a frame, and only when the eye has gone some way: nothing they hold ever moves.
 import * as THREE from 'three/webgpu';
 import { abs, dot, float, fract, int, ivec2, max, min, mix, renderGroup, smoothstep, textureLoad, uniform, uniformArray, vec2, vec3 } from './nodes';
+import { lampLight } from './lamplight';
 import { FOR_KEPT, FOR_THIRD } from './sun-maps';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -106,9 +107,10 @@ export class Hollow {
   /** What it drew had things missing: all of it is wanted anew before the next picture. */
   forget(): void { this.again(); this.drawn = 0; }
 
-  /** Draw what is out of date; called while the sun's own maps are drawn, when every material is set to say only how deep it lies. `clear` is a sheet at the greatest depth. */
-  draw(renderer: THREE.WebGPURenderer, scene: THREE.Scene, clear: THREE.Scene, flat: THREE.Camera): void {
-    if (!this.stale.size || !this.amount.value) return;
+  /** Draw what is out of date; called while the sun's own maps are drawn, when every material is set to say only how deep it lies. `clear` is a sheet at the greatest depth. `busy`: this frame has enough to
+   *  do, and it can wait, but for the first time and for a still. */
+  draw(renderer: THREE.WebGPURenderer, scene: THREE.Scene, clear: THREE.Scene, flat: THREE.Camera, busy = false): void {
+    if (!this.stale.size || !this.amount.value || (busy && !this.whole && this.drawn >= COUNT * LEVELS.length)) return;
     const { cam, to, size } = this, back = renderer.getRenderTarget(), how = renderer.getRenderObjectFunction(), reversed = !!renderer.reversedDepthBuffer;
     this.reversed.value = reversed ? 1 : 0;
     cam.layers.set(0);
@@ -193,7 +195,9 @@ export class Hollow {
     const S = lum(this.sky).mul(up).toVar(), G = g.mul(up.oneMinus()).toVar();
     const straight = lum(this.sun).div(Math.PI).mul(max(dot(n, this.uWay.element(SUN).xyz), 0)).mul(this.sees(SUN, p, n, noise)).toVar();
     // the ground is seen all the way to the horizon, and further off some of it always has light on it
-    const left = S.mul(seen).add(g.mul(up).mul(walls.div(max(all, 1e-3)))).add(G.mul(about.mul(0.85).add(0.15))).add(straight).div(max(S.add(G).add(straight), 1e-6));
+    // and at dusk the lamps light the street whatever the sky does
+    const lamps = lum(lampLight(p)).toVar();
+    const left = S.mul(seen).add(g.mul(up).mul(walls.div(max(all, 1e-3)))).add(G.mul(about.mul(0.85).add(0.15))).add(straight).add(lamps).div(max(S.add(G).add(straight).add(lamps), 1e-6));
     return mix(float(1), left.min(1), this.amount);
   }
 

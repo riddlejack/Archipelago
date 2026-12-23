@@ -342,6 +342,13 @@ export function paintDrape(K: Paint): void {
     const neck = edge(r.sub(0.135)).mul(edge(r.sub(0.115)).oneMinus().max(edge(abs(fract(r.mul(55)).sub(0.5)).sub(0.24).mul(0.018)).mul(0.8)));
     c.assign(mix(c, B, on.max(neck).mul(front).mul(0.85)));
   });
+  If(abs(kind.sub(0.5)).lessThan(0.05), () => {
+    // a woven band down the middle before and behind, on some with two arms up to the shoulders, on some with none; a narrow one at the neck and along the hem
+    const sort = fract(seed.mul(3.77)), arms = ax.sub(y.sub(1.22).mul(0.62)).mul(0.85), wide = float(0.032), stem = abs(q.x).sub(wide), fork = select(y.greaterThan(1.22), abs(arms).sub(wide), stem), d = select(sort.lessThan(0.40), stem, select(sort.lessThan(0.72), min(fork, stem.max(y.sub(1.22))), float(1))).toVar();
+    const inside = edge(d), rim = line(d.add(0.004), 0.0028), v = fract(vec2(q.x.div(0.064).add(0.5), y.div(0.064))).sub(0.5), cross = edge(min(abs(v.x), abs(v.y)).sub(0.05).max(max(abs(v.x), abs(v.y)).sub(0.30)).mul(0.064)), r = length(vec2(ax, y.sub(1.515))), neck = line(r.sub(0.098), 0.006);
+    c.assign(mix(c, mix(c, B, 0.42), inside)); c.assign(mix(c, B, rim.max(cross.mul(inside).mul(0.8)).max(neck).mul(0.9)));
+    rough.assign(mix(float(0.80), float(0.55), inside));
+  });
   If(kind.greaterThan(1.5), () => {
     // a work vest: bands that throw light back
     const b = edge(abs(y.sub(1.09)).sub(0.025)).max(edge(abs(y.sub(0.96)).sub(0.025))).max(edge(abs(ax.sub(0.10)).sub(0.025)).mul(step(1.10, y)));
@@ -420,7 +427,7 @@ export function paintShoe(K: Paint, bare?: (skin: N) => void): void {
 }
 
 export function paintBag(K: Paint): void {
-  const { c, l, unpack, q, uv, seed, edge, line, rough, is } = K, code = l(15).y;
+  const { c, l, unpack, q, uv, seed, edge, line, rough, is } = K, said = l(15).y.toVar(), code = floor(said).mod(10).toVar(), sort = floor(said.div(10)).toVar();
   c.assign(unpack(l(4).x));
   rough.assign(0.62);
   If(is(Part.BAG), () => {
@@ -428,7 +435,12 @@ export function paintBag(K: Paint): void {
       // paper, brown or white, with a shop's mark on it
       const paper = select(fract(seed.mul(3.3)).lessThan(0.55), vec3(0.40, 0.27, 0.16), vec3(0.66, 0.65, 0.62));
       c.assign(mix(paper, c, edge(max(abs(q.z.add(0.03)).sub(0.045), abs(uv.y).sub(0.022))).mul(0.8)));
-    }).ElseIf(code.equal(7), () => { c.mulAssign(oneMinus(line(fract(uv.x).sub(0.5).abs().sub(0.5).mul(0.2), 0.002).mul(0.35))); rough.assign(0.45); })
+    }).ElseIf(code.equal(7), () => {
+      // an umbrella: a seam along each rib; or every other panel white
+      const rib = line(fract(uv.x).sub(0.5).abs().sub(0.5).mul(0.2), 0.002);
+      c.assign(mix(c, vec3(0.70, 0.69, 0.66), sort.equal(2).select(step(0.5, fract(floor(uv.x).mul(0.5))), 0)));
+      c.mulAssign(oneMinus(rib.mul(0.35))); rough.assign(0.42);
+    })
       .Else(() => { c.mulAssign(oneMinus(line(uv.y.sub(0.02), 0.002).mul(0.45)).mul(oneMinus(line(uv.y.add(0.075), 0.0016).mul(0.35)))); });
   }).Else(() => { c.mulAssign(0.82); If(code.equal(7), () => { c.assign(vec3(0.03)); }); });
 }

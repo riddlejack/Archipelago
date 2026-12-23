@@ -51,7 +51,7 @@ def face_shield(s, y, lo, **o):
     lamp = dict(at="nose", p=[q(g[0] + .055, -.050), q(g[0] + .045, .040), q(.78, .062), q(1.02, .082), q(1.20, .088), q(1.17, .015), q(1.0, -.045), q(.74, -.066)], r=.014,
                 bits=[("projector", (g[0] + .17) * s, y - .002, .034), ("projector", (g[0] + .33) * s, y + .004, .034)],
                 lines=[("drl", [q(g[0] + .06, -.044), q(.76, -.054), q(1.0, -.030), q(1.14, .030)], .013)], panes=[("amber", [q(.93, .010), q(1.10, .034), q(1.10, .062), q(.92, .050)], .02)])
-    return dict(lamps=[lamp], head=(.70 * s, y), plate=o.get("plate", y - .22), grilles=[
+    return dict(lamps=[lamp], head=(.70 * s, y), plate=o.get("plate", y - g[2] - .085), grilles=[
         dict(p=[q(-.3, -g[2]), q(g[0] * .74, -g[2]), q(g[0], -.10), q(g[1] + .05, .060), q(-.3, .070)], n=o.get("n", 6), m=o.get("m", 0), style=o.get("style", "bars"), t=.013, t2=.006, mat=o.get("mat", "gloss"), frame=o.get("frame", "chrome"), fw=.014, deep=.06),
         dict(p=[(-.3, lo), (.62 * s, lo), (.70 * s, lo + .055), (.60 * s, lo + .110), (-.3, lo + .110)], n=2, mat="plastic", deep=.05),
         dict(p=[(.78 * s, lo + .10), (.97 * s, lo + .13), (.95 * s, lo + .24), (.80 * s, lo + .20)], n=1, mat="plastic", deep=.035)],
@@ -107,12 +107,12 @@ def face_truck(s, y, lo, **o):
     q = lambda u, v: (u * s, y + v)
     h = o.get("h", .15)
     lamp = dict(at="nose", p=[q(.575, -h * .95), q(.575, h * .95), q(.93, h * .95), q(1.10, h * .80), q(1.10, -h * .55), q(.95, -h * .95)], r=.018,
-                bits=[("projector", .69 * s, y + h * .42, .040), ("projector", .69 * s, y - h * .38, .040)], lines=[("drl", [q(.60, -h * .86), q(.60, h * .86), q(1.05, h * .74)], .018)], panes=[("amber", [q(.80, -h * .74), q(1.05, -h * .52), q(1.05, h * .1), q(.80, h * .1)], .02)])
+                bits=[("projector", .69 * s, y + h * .42, .040), ("projector", .69 * s, y - h * .38, .040)], lines=[("drl", [q(.60, -h * .86), q(.60, h * .86), q(1.05, h * .74)], .018)], panes=[("amber", [q(.91, -h * .70), q(1.06, -h * .50), q(1.06, h * .1), q(.91, h * .1)], .02)])
     bm = o.get("bumper", "chrome")
     return dict(lamps=[lamp], head=(.78 * s, y), plate=o.get("plate", lo + .20), grilles=[
         dict(p=[q(-.3, -h * 1.25), q(.50, -h * 1.25), q(.545, -h * .9), q(.545, h * .95), q(-.3, h)], r=.03, n=o.get("n", 9), m=16, style="mesh", t=.010, t2=.007, mat="gloss", frame=o.get("frame", "chrome"), fw=.022, deep=.07, chrome=[(y + h * .32, .030), (y - h * .42, .030)]),
         dict(p=[(-.3, lo + .02), (.55 * s, lo + .02), (.60 * s, lo + .10), (-.3, lo + .10)], n=2, mat="plastic", deep=.05)],
-        fogs=[(.86 * s, lo + .13, .042)], patches=[("nose", poly([(-.3, lo + .115), (1.32 * s, lo + .115), (1.32 * s, y - h * 1.25 - .045), (.60 * s, y - h * 1.25 - .045), (.52 * s, y - h * 1.25 - .03), (-.3, y - h * 1.25 - .03)], .015), 0, bm, .0025)] if bm else [])
+        fogs=[(.86 * s, lo + .13, .042)], patches=[("nose", rect(-.3, 0, 1.62 * s, lo + .115), 0, "plastic", 0), ("nose", poly([(-.3, lo + .115), (1.62 * s, lo + .115), (1.62 * s, y - h * 1.25 - .045), (.60 * s, y - h * 1.25 - .045), (.52 * s, y - h * 1.25 - .03), (-.3, y - h * 1.25 - .03)], .015), 0, bm, .0025)] if bm else [])
 
 
 def face_round(s, y, lo, **o):
@@ -141,14 +141,15 @@ def face_van(s, y, lo, **o):
 def tail_strip(s, y, h=.42, u=.86, w=.15, **o):
     """Narrow upright lamps on the hind corners."""
     q = lambda a, v: (a * s, y + v * h)
+    pane = lambda a, b, i=.022: [q(u + i, a), q(u + i, b), q(u + w + .06 - i, b), q(u + w + .06 - i, a)]
     return dict(at="tail", p=[q(u, -.5), q(u, .5), q(u + w + .06, .5), q(u + w + .06, -.5)], r=.02,
-                panes=[("tail_lit", [q(u + .02, .46), q(u + .02, .12), q(u + w + .04, .12), q(u + w + .04, .46)]), ("amber", [q(u + .02, .08), q(u + .02, -.12), q(u + w + .04, -.12), q(u + w + .04, .08)]), ("reverse", [q(u + .02, -.16), q(u + .02, -.34), q(u + w + .04, -.34), q(u + w + .04, -.16)])])
+                panes=[("tail_lit", pane(.45, .20)), ("amber", pane(.12, .02)), ("reverse", pane(-.06, -.20)), ("tail_lit", pane(-.28, -.44))])
 
 
 # ------------------------------------------------------------------------------------------------ a car from its landmarks
 
 def car(kind, year, *, zf, zr, axle, r=.335, tw=.225, half=.92, sill=.19, bonnet, cowl, screen, peak, glass, boot=None, belt, face, tail, tail_x=.62, box2=False, back=None, rear_line=None, pillars, doors=4, clad=0.0, clad_y=None, hip=None,
-        trim="chrome", tuck=(.30, .42), nose=None, rump=None, plan=(.17, .22, 6), rplan=None, k_end=.045, creases=None, section=None, flare=(.016, .26), dlo_in=.052, rows=None, dirty=None, mirror=None, extras=None, wheels=("w_ten",), roof_bars=None, spoil=False, crown=.04,
+        trim="chrome", tuck=(.30, .42), nose=None, rump=None, plan=(.17, .22, 6), rplan=None, k_end=.045, k_corner=.17, soft=1.0, creases=None, section=None, flare=(.016, .26), dlo_in=.052, rows=None, dirty=None, mirror=None, extras=None, wheels=("w_ten",), roof_bars=None, spoil=False, crown=.04,
         handle="paint", tint=None, bumper=None, shelf=.10, dlo_top=None, rear=None, more_gaps=(), more_patches=(), more_panes=(), first=None, where=None, rear_drop=0.0, **more):
     """
     bonnet  (height at the nose, height halfway, height at its hind edge); cowl (z, y) of the foot of the screen on the middle line; screen (z, y) of its head
@@ -162,6 +163,7 @@ def car(kind, year, *, zf, zr, axle, r=.335, tw=.225, half=.92, sill=.19, bonnet
     (bz0, by0), (bz1, by1) = belt
     slope = (by1 - by0) / (bz1 - bz0)
     line = lambda z: by0 + (z - bz0) * slope
+    tw = min(tw, .64 * r)  # some two thirds as wide as half of it is high, as tyres are
     n0, n1, n2 = bonnet
     R = r + .045
     front, hind = axle
@@ -197,7 +199,7 @@ def car(kind, year, *, zf, zr, axle, r=.335, tw=.225, half=.92, sill=.19, bonnet
         creases=creases if creases is not None else [([(zr + .15, line(zr) - .11), (-1.2, line(-1.2) - .125), (.6, line(.6) - .13), (zf - .3, n1 - .115)], .017, .05, .10, [(zr + .1, .4), (zr + .6, 1), (.9, .9), (front + .3, .2)]),
                                                      ([(-1.1, sill + .27), (1.1, sill + .17)], .022, .03, .13, [(-1.12, 0), (-.7, 1), (.65, 1), (1.05, 0)])],
         nose=nose, tail=rump, nose_plan=plan, tail_plan=rplan or ((.10, .13, 6) if box2 else (.13, .17, 6)), sill=[(zr, sill + .07), (hind - .2, sill + .02), (front + .2, sill), (zf, sill + .01)],
-        k_side=[(zr, .05), (-1, .05), (1, .05), (front + .2, .07)], k_end=k_end, k_corner=.10, roof=roof, cab=cab, belt=[(bz1, by1 + .012), (bz0, by0 + .012)], lean=tuck, crown=crown,
+        k_side=[(zr, .05), (-1, .05), (1, .05), (front + .2, .07)], k_end=k_end, k_corner=k_corner, soft=soft, roof=roof, cab=cab, belt=[(bz1, by1 + .012), (bz0, by0 + .012)], lean=tuck, crown=crown,
         k_rail=[(zr, k_roof), (sz + .2, k_roof), (cz, .06)] if k_roof else [(min(gz, -1.2) - .3, .07), (-.4, .08), (sz + .05, .05), (cz, .035)] if not box2 else [(zr, .06), (0, .075), (sz + .05, .05), (cz, .035)], k_cab=.035, flare=flare, trail=0.0 if box2 else .10,
     )
     # ------------------------------------------------ side glass
@@ -237,17 +239,24 @@ def car(kind, year, *, zf, zr, axle, r=.335, tw=.225, half=.92, sill=.19, bonnet
     foot = sill + .055
     af = arc(front, r, R + .10, 120, 215, 8)
     df0 = min(front - R - .075, cz - .02)
-    low = poly([(df0 + .03, line(df0) + .02), (df0 + .055, line(df0) - .20), (df0 + .05, foot + .28), (df0, foot + .05), (df0 - .06, foot), (B, foot), (B, line(B) + .02)], .03)
+    y1 = line(df0) + .02
+    # its front edge is one long bow, straight up at the belt and drawn forward to the sill
+    edge = [(df0 + .035 - .07 * (1 - u) ** 2.4, foot + (y1 - foot) * u) for u in np.linspace(0, 1, 14)]
+    low = poly(edge + [(B, line(B) + .02), (B, foot)], .035)
     # below the belt the door is wider than its frame
     d1 = low + (head ^ slab(B, 3, line(B) - .05, 2.0, .035))
     gaps = [("side", poly(d1.to_polygons()[0], .012))]
     if doors >= 4:
         hub = CS.circle(R + .055, 40).translate((hind, r))
         end = (D if D is not None else hind + .02)
-        dr0 = poly([(B, foot), (max(hind + R * .55, end - .12), foot), (max(hind + R * .30, end - .09), line(hind) - .30), (end - .06, line(end) + .01), (B, line(B) + .02)], .03) - hub
+        dr0 = poly(poly([(B, foot), (end - .06, foot), (end - .06, line(end) + .01), (B, line(B) + .02)]) - hub, .035)
         d2 = dr0 + (head ^ slab(end - .06, B, line(B) - .05, 2.0, .035))
         d2 = max(d2.decompose(), key=lambda c: c.area())
         gaps.append(("side", poly(d2.to_polygons()[0], .012)))
+    if not bumper and not first and shelf > .07:  # where the bumpers end: from the arches to the lamps
+        a, c = np.cos(np.radians(38)) * (R + .004), np.sin(np.radians(38)) * (R + .004)
+        for z, y, z1, y1 in ((front + a, r + c, zf - .22, face[1] + .02), (hind - a, r + c, zr + .10, (tail[1] if tail else .9))):
+            gaps.append(("side", [(z, y), (z * .45 + z1 * .55, y + (y1 - y) * .62), (z1, y1)], .12, False, .45 if z > 0 else .90 * half))  # not round the tail, past the lamp
     # filler
     zfill = hind - .16
     yfill = line(zfill) - .16
@@ -288,7 +297,7 @@ def car(kind, year, *, zf, zr, axle, r=.335, tw=.225, half=.92, sill=.19, bonnet
     else:
         w0, w1 = hw - .22, hw - .15
         screens_b = ("top", [(gz - .035, -w0), (gz - .02, 0), (gz - .035, w0), ((gz + fz) / 2, w0 + .05), (fz + .05, w1), (fz + .01, w1 * .5), (fz, 0), (fz + .01, -w1 * .5), (fz + .05, -w1), ((gz + fz) / 2, -w0 - .05)], .06)
-        gaps += [("top", [(fz - .05, hw - .13), (zr + .22, hw - .13), (zr - .1, hw - .15)], .02), ("tail", [(-.1, boot - .37), (.50 * s, boot - .37), (.58 * s, boot - .32), (tail_x * s, boot - .20), (tail_x * s, boot + .06)], .05)]
+        gaps += [("deck", [(fz - .05, hw - .13), (zr + .42, hw - .14), (zr + .24, tail_x * s), (zr - .1, tail_x * s)], .05), ("tail", [(-.1, boot - .37), (.50 * s, boot - .37), (.58 * s, boot - .32), (tail_x * s, boot - .20), (tail_x * s, boot - .02)], .05)]
     e = .02 if shelf > .05 else .085  # where the wings run straight up into the pillars it must not run down their sides
     screen_ = [(cz - .06, -hw + e), (cz, -hw * .55), (cz + .018, 0), (cz, hw * .55), (cz - .06, hw - e), (cz - (cz - sz) * .34, hw - .085), (sz + .03, hw - .225), (sz + .005, .3), (sz, 0), (sz + .005, -.3), (sz + .03, -hw + .225), (cz - (cz - sz) * .34, -hw + .085)]
     # ------------------------------------------------ inside
@@ -320,7 +329,7 @@ def car(kind, year, *, zf, zr, axle, r=.335, tw=.225, half=.92, sill=.19, bonnet
     gaps += more_gaps; patches += more_patches; panes += more_panes
     kw = dict(
         kind=kind, first=first, where=where, year=year, body=b, wheelX=half - .015, cabin=(cz + .05, (zr + .10) if box2 else fz + .27, sill + .11), wheels=list(wheels), band=[(dlo, 0)], panes=panes, trimmed=trim,
-        screens=[("top", screen_, .05), *([screens_b] if screens_b else [])], gaps=gaps, patches=patches, grilles=f["grilles"], lamps=[*f["lamps"], *t], handles=[(B + .16, line(B) - .11, handle)] + ([((D if D is not None else hind) + .10, line(D or hind) - .105, handle)] if doors >= 4 else []),
+        screens=[("front", more.pop("upright"), .07) if "upright" in more else ("top", screen_, .05), *([screens_b] if screens_b else [])], gaps=gaps, patches=patches, grilles=f["grilles"], lamps=[*f["lamps"], *t], handles=[(B + .16, line(B) - .11, handle)] + ([((D if D is not None else hind) + .10, line(D or hind) - .105, handle)] if doors >= 4 else []),
         mirror=mirror or (zm, ym), seats=seats, dash=(cz - .37, cy - .045, hw - .12), wheel=(.37, cy - .11, cz - .51), driver=(.37, hy, hz), inner_mirror=(sz + .17, sy - .11), belt_y=line(0) - .17, liner=py - .30,
         plates=(f["plate"], more.pop("rear_plate", boot - .20 if boot else line(zr) - .20)), nose_y=.5, tail_y=.62, head=f["head"], taillight=(.8 * s, tail[1] if tail else .8), sign=[round(sz - .48, 3), py], high=py, extras=extra)
     kw.update(more)
@@ -363,7 +372,7 @@ def suv():
 def suv_big():
     """The square American kind, on a lorry's frame."""
     return car("suv", 2017, zf=2.60, zr=-2.66, axle=(1.50, -1.48), r=.40, tw=.27, half=1.01, sill=.33, bonnet=(1.13, 1.235, 1.265), cowl=(1.22, 1.28), screen=(.66, 1.80), peak=(-.40, 1.89), glass=((-2.25, 1.845), (-2.5, 1.35)), box2=True, back=-2.50,
-               belt=((.9, 1.245), (-2.2, 1.27)), rear_line=((-2.44, 1.27), (-2.30, 1.84)), face=(face_truck, .985), tail=(tail_strip, 1.12, dict(h=.52, u=.86, w=.14)), pillars=(-.06, -1.06), posts=(-1.62,), roof_bars=(.2, -2.1, "chrome"), tint=True, rows=3, tuck=(.17, .16), tail_x=.74,
+               belt=((.9, 1.245), (-2.2, 1.27)), rear_line=((-2.44, 1.27), (-2.30, 1.84)), face=(face_truck, .985, dict(bumper=None)), tail=(tail_strip, 1.12, dict(h=.52, u=.86, w=.14)), pillars=(-.06, -1.06), posts=(-1.62,), roof_bars=(.2, -2.1, "chrome"), tint=True, rows=3, tuck=(.17, .16), tail_x=.74,
                nose=[(.28, 2.42), (.34, 2.54), (.46, 2.60), (.80, 2.60), (1.02, 2.585), (1.10, 2.55), (1.18, 2.46), (1.26, 2.30)], wheels=("w_five", "w_twin", "w_dark"), where="US CA MX", share=.6, crown=.03)
 
 
@@ -388,7 +397,7 @@ def square():
     return car("sedan", 1989, zf=2.30, zr=-2.38, axle=(1.34, -1.32), r=.31, tw=.195, half=.865, sill=.21, bonnet=(.745, .835, .895), cowl=(.98, .90), screen=(.30, 1.315), peak=(-.35, 1.395), glass=((-.95, 1.365), (-1.50, 1.02)), boot=.995,
                belt=((.6, .90), (-1.2, .925)), face=(face_square, .70), tail=(tail_block, .82, dict(h=.17, u0=.40, u1=1.14)), pillars=(-.25, -1.00), tuck=(.34, .30), crown=.03, plan=(.07, .13, 6), rplan=(.06, .11, 6),
                nose=[(.18, 2.17), (.24, 2.25), (.36, 2.30), (.54, 2.30), (.575, 2.255), (.72, 2.235), (.78, 2.19), (.86, 2.02)], rump=[(.20, -2.24), (.28, -2.34), (.36, -2.38), (.55, -2.38), (.60, -2.32), (.75, -2.30), (.94, -2.28), (.985, -2.25)],
-               bumper=(.33, .565), creases=[([(-2.3, .80), (2.1, .70)], .010, .03, .10, [(-2.3, .8), (2.1, .8)])], wheels=("w_steel", "w_cover"), share=1.0, modern=False, k_end=.03, lamp_u=.70)
+               bumper=(.33, .565), creases=[([(-2.3, .80), (2.1, .70)], .010, .03, .10, [(-2.3, .8), (2.1, .8)])], wheels=("w_steel", "w_cover"), share=1.0, modern=False, k_end=.025, k_corner=.08, soft=.4, lamp_u=.70)
 
 
 def cab_london():
@@ -400,17 +409,17 @@ def cab_london():
 def cab_tokyo():
     return car("taxi", 2008, zf=2.24, zr=-2.38, axle=(1.35, -1.33), r=.31, tw=.195, half=.85, sill=.20, bonnet=(.77, .875, .935), cowl=(.95, .94), screen=(.35, 1.42), peak=(-.35, 1.51), glass=((-1.02, 1.47), (-1.52, 1.06)), boot=1.03,
                belt=((.6, .935), (-1.2, .955)), face=(face_square, .72, dict(n=6)), tail=(tail_block, .84, dict(h=.18, u0=.50, u1=1.14)), pillars=(-.18, -1.00), tuck=(.22, .26), where="JP", crown=.03, plan=(.07, .13, 6), rplan=(.06, .11, 6), trim="chrome", modern=False, wheels=("w_steel", "w_cover"),
-               bumper=(.36, .56, "paint"), creases=[([(-2.3, .81), (2.1, .72)], .010, .03, .10, [(-2.3, .8), (2.1, .8)])], k_end=.03, lamp_u=.70)
+               bumper=(.36, .56, "paint"), creases=[([(-2.3, .81), (2.1, .72)], .010, .03, .10, [(-2.3, .8), (2.1, .8)])], k_end=.025, k_corner=.09, soft=.4, lamp_u=.70)
 
 
 def kei():
     return car("kei", 2017, zf=1.70, zr=-1.70, axle=(1.23, -1.23), r=.275, tw=.155, half=.74, sill=.17, bonnet=(.82, .955, 1.02), cowl=(1.13, 1.04), screen=(.56, 1.545), peak=(-.25, 1.665), glass=((-1.48, 1.615), (-1.65, 1.1)), box2=True, back=-1.60, rows=2,
-               belt=((.9, 1.0), (-1.3, 1.02)), rear_line=((-1.56, 1.02), (-1.45, 1.60)), face=(face_plain, .78, dict(frame="chrome")), tail=(tail_strip, .98, dict(h=.36, u=.84, w=.12)), pillars=(-.05, -.95), tuck=(.12, .16), shelf=.06, trim=None, wheels=("w_cover", "w_ten", "w_steel"), hip=.60, tint=True, tail_x=.70)
+               belt=((.9, 1.0), (-1.3, 1.02)), rear_line=((-1.56, 1.02), (-1.45, 1.60)), face=(face_plain, .78, dict(frame="chrome")), tail=(tail_strip, .98, dict(h=.36, u=.84, w=.12)), pillars=(-.05, -.95), tuck=(.12, .16), shelf=.06, trim=None, wheels=("w_cover", "w_ten", "w_steel"), hip=.60, tint=True, tail_x=.70, k_corner=.09, soft=.5)
 
 
 def keivan():
-    return car("keivan", 2014, zf=1.50, zr=-1.90, axle=(1.20, -1.22), r=.275, tw=.155, half=.738, sill=.21, bonnet=(.92, 1.035, 1.075), cowl=(1.30, 1.09), screen=(.93, 1.74), peak=(-.30, 1.885), glass=((-1.70, 1.85), (-1.85, 1.2)), box2=True, back=-1.83,
-               belt=((1.0, 1.06), (-1.5, 1.07)), rear_line=((-1.76, 1.07), (-1.68, 1.76)), face=(face_plain, .80, dict(frame=None)), tail=(tail_strip, .74, dict(h=.24, u=.84, w=.12)), pillars=(.20, -.90), tuck=(.08, .08), shelf=.035, trim=None, wheels=("w_steel", "w_cover"), hip=.72, tail_x=.70, modern=False, plan=(.08, .14, 6), rplan=(.03, .06, 6), wheel=(.33, 1.02, .92))
+    return car("keivan", 2014, zf=1.56, zr=-1.90, axle=(1.09, -1.22), r=.275, tw=.155, half=.738, sill=.21, bonnet=(.92, 1.035, 1.075), cowl=(1.30, 1.09), screen=(.93, 1.74), peak=(-.30, 1.885), glass=((-1.70, 1.85), (-1.85, 1.2)), box2=True, back=-1.83,
+               belt=((1.0, 1.06), (-1.5, 1.07)), rear_line=((-1.76, 1.07), (-1.68, 1.76)), face=(face_plain, .80, dict(frame=None)), tail=(tail_strip, .74, dict(h=.24, u=.84, w=.12)), pillars=(.20, -.90), tuck=(.08, .08), shelf=.035, trim=None, wheels=("w_steel", "w_cover"), hip=.72, tail_x=.70, k_corner=.09, soft=.4, bonnet_seam="none", upright=[(-.63, 1.15), (.63, 1.15), (.565, 1.70), (-.565, 1.70)], modern=False, plan=(.08, .14, 6), rplan=(.03, .06, 6), wheel=(.33, 1.02, .92))
 
 
 def _bed(z0, z1, half, floor, rail, wall=.10):
@@ -423,7 +432,7 @@ def _bed(z0, z1, half, floor, rail, wall=.10):
 def pickup_big():
     zb, zt = -.86, -2.93  # behind the cab, and at the tailgate
     return car("pickup_big", 2018, zf=2.83, zr=-3.05, axle=(1.84, -1.84), r=.405, tw=.275, half=1.015, sill=.36, bonnet=(1.16, 1.27, 1.30), cowl=(1.52, 1.315), screen=(.98, 1.81), peak=(.10, 1.905), glass=((-.62, 1.865), (-.80, 1.40)), boot=1.325,
-               belt=((1.2, 1.285), (-.7, 1.30)), face=(face_truck, 1.01, dict(h=.175)), tail=(tail_strip, 1.10, dict(h=.42, u=.90, w=.15)), pillars=(.22, -.72), tuck=(.17, .16), crown=.03, plan=(.10, .16, 6), rplan=(.025, .06, 6), clad=0, tail_x=.86, handle="paint",
+               belt=((1.2, 1.285), (-.7, 1.30)), face=(face_truck, 1.01, dict(h=.175)), tail=(tail_strip, 1.10, dict(h=.42, u=.90, w=.15)), pillars=(.22, -.72), trim="gloss", rear_line=((-.65, 1.30), (-.55, 1.82)), tuck=(.17, .16), crown=.03, plan=(.10, .16, 6), rplan=(.025, .06, 6), clad=0, tail_x=.86, handle="paint",
                nose=[(.30, 2.62), (.37, 2.76), (.48, 2.83), (.80, 2.82), (1.05, 2.805), (1.13, 2.77), (1.21, 2.68), (1.29, 2.50)], rump=[(.38, -2.98), (.46, -3.04), (.70, -3.05), (1.0, -3.045), (1.25, -3.05), (1.33, -3.04)],
                first=_bed(zb, zt, 1.015, .78, 1.33), rear=lambda b, hw: (("rear", [(-hw + .20, 1.40), (hw - .20, 1.40), (hw - .29, 1.78), (-hw + .29, 1.78)], .05, "tinted"),
                                                                          [("side", [(-.86, .45), (-.86, 1.36)], .02), ("tail", [(-.1, .70), (.84, .70), (.84, 1.40)], .03)]),
@@ -435,10 +444,10 @@ def pickup():
     """The smaller kind most of the world works with."""
     zb, zt = -.98, -2.48
     return car("pickup", 2014, zf=2.42, zr=-2.60, axle=(1.55, -1.54), r=.375, tw=.25, half=.92, sill=.33, bonnet=(1.0, 1.11, 1.15), cowl=(1.16, 1.165), screen=(.55, 1.68), peak=(-.15, 1.775), glass=((-.78, 1.735), (-.94, 1.28)), boot=1.17,
-               belt=((.9, 1.13), (-.8, 1.155)), face=(face_shield, .90, dict(g=(.40, .36, .24), n=4, plate=.56)), tail=(tail_strip, .95, dict(h=.34, u=.90, w=.14)), pillars=(.0, -.84), tuck=(.20, .22), crown=.03, plan=(.12, .18, 6), rplan=(.025, .06, 6), tail_x=.86,
+               belt=((.9, 1.13), (-.8, 1.155)), face=(face_shield, .90, dict(g=(.40, .36, .24), n=4, plate=.56)), tail=(tail_strip, .95, dict(h=.34, u=.90, w=.14)), pillars=(.0, -.84), trim="gloss", rear_line=((-.84, 1.155), (-.76, 1.70)), tuck=(.20, .22), crown=.03, plan=(.12, .18, 6), rplan=(.025, .06, 6), tail_x=.86,
                first=_bed(zb + .02, zt, .92, .74, 1.17), rump=[(.35, -2.54), (.43, -2.59), (.65, -2.60), (.90, -2.595), (1.10, -2.60), (1.175, -2.59)],
                rear=lambda b, hw: (("rear", [(-hw + .18, 1.26), (hw - .18, 1.26), (hw - .26, 1.65), (-hw + .26, 1.65)], .05), [("side", [(-1.0, .42), (-1.0, 1.21)], .02), ("tail", [(-.1, .62), (.78, .62), (.78, 1.25)], .03)]),
-               rear_plate=.47, plate_out=.075, flare=(.03, .22), clad=.05, clad_y=.40, wheels=("w_five", "w_steel", "w_dark"), extras=lambda k, b: [(box(1.66, .09, .12, .02, at=(0, .47, -2.63)), "plastic", True, 1)])
+               rear_plate=.47, plate_out=.10, flare=(.03, .22), clad=.05, clad_y=.40, wheels=("w_five", "w_steel", "w_dark"), extras=lambda k, b: [(box(1.66, .09, .12, .02, at=(0, .47, -2.63)), "plastic", True, 1)])
 
 
 def _van(kind, year, seats=False, **o):

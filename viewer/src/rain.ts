@@ -1,6 +1,6 @@
 // RAIN. One pass over the world as it was drawn, before it is made into a picture: the ground is dark and wet and mirrors what stands
 // on it, water gathers in the low places of streets and pavements and rings where drops fall, the drops themselves come down between
-// here and things, and what is far goes grey behind them. No material knows of it, and while it is dry there is nothing of it at all:
+// here and things (the closed sky and the thick air are `Sky.rain`). No material knows of it, and while it is dry there is nothing of it at all:
 // no shader, no texture, no pass.
 //
 // What is ground is asked of the terrain, not of the picture: a map of heights and kinds, a metre a cell, made when it first rains. What
@@ -10,8 +10,9 @@ import * as THREE from 'three/webgpu';
 import type { Sky } from './sky';
 import type { Street } from './street';
 import type { Terrain } from './terrain';
+import { glints } from './glint';
 import { noiseTexture } from './noise';
-import { Break, Fn, If, Loop, abs, atan, clamp, cross, dFdx, dFdy, dot, exp, float, floor, fract, length, max, min, mix, normalize, pow, reflect, screenUV, select, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from './nodes';
+import { Break, Fn, If, Loop, abs, atan, clamp, cross, dFdx, dFdy, dot, float, floor, fract, length, max, min, mix, normalize, pow, reflect, screenUV, select, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from './nodes';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -127,8 +128,8 @@ export class Rain {
           });
           // the road's own grain lies under the film and breaks the mirror, more the thinner the water; every frame throws anew and the frames are added up
           const seed = at.mul(vec2(1931.7, 1277.3)).add(fract(time.mul(7.13)).mul(91.7)), j1 = hash(seed).sub(0.5), j2 = hash(seed.add(19.19)).sub(0.5);
-          const rough = mix(float(0.085), float(0.006), pool);
-          const n = normalize(vec3(j1.mul(rough).add(ring.x.mul(0.10).mul(mix(0.25, 1, pool))), 1, j2.mul(rough).add(ring.y.mul(0.10).mul(mix(0.25, 1, pool))))).toVar();
+          const rough = mix(float(0.06), float(0.005), pool);
+          const n = normalize(vec3(j1.mul(rough).mul(0.45).add(ring.x.mul(0.10).mul(mix(0.25, 1, pool))), 1, j2.mul(rough).add(ring.y.mul(0.10).mul(mix(0.25, 1, pool))))).toVar();
           const r = reflect(look, n).toVar();
           r.y.assign(abs(r.y));
           const cosv = clamp(dot(look.negate(), n), 0, 1), fresnel = float(0.025).add(pow(float(1).sub(cosv), 5).mul(0.975));
@@ -146,19 +147,21 @@ export class Rain {
             const a = prev.toVar(), b = d.toVar();
             Loop(5, () => { const c = a.add(b).mul(0.5).toVar(), q = where(p.add(r.mul(c))).toVar(); If(metres(q.xy).lessThan(q.z.sub(0.02)), () => { b.assign(c); }).Else(() => { a.assign(c); }); });
             const q = where(p.add(r.mul(b))).toVar(), edge = min(min(q.x, float(1).sub(q.x)), min(q.y, float(1).sub(q.y)));
-            seen.assign(mix(seen, min(max(colour.sample(q.xy).rgb, 0), vec3(60)), smoothstep(0, 0.06, edge)));
+            // on a thin film each lamp is drawn out into a streak: a few looks up and down the picture for one
+            const tall = rough.mul(b.div(b.add(far))).mul(0.55), sum = vec3(0).toVar();
+            for (const k of [-1.0, -0.45, 0, 0.45, 1.0]) sum.addAssign(min(max(colour.sample(clamp(q.xy.add(vec2(0, tall.mul(k + 0.2).add(tall.mul(j1).mul(0.6)))), 0.001, 0.999)).rgb, 0), vec3(40)));
+            seen.assign(mix(seen, sum.div(5), smoothstep(0, 0.06, edge)));
           }).Else(() => {
             // nothing in the way: the sky, if it is in the picture there
             const q = where(p.add(r.mul(4000))).toVar();
             If(q.z.greaterThan(0).and(q.x.greaterThan(0)).and(q.x.lessThan(1)).and(q.y.greaterThan(0)).and(q.y.lessThan(1)), () => { If(metres(q.xy).greaterThan(900), () => { seen.assign(mix(seen, max(colour.sample(q.xy).rgb, 0), smoothstep(0, 0.12, min(q.y, min(q.x, float(1).sub(q.x)))))); }); });
           });
           out.assign(mix(out, seen, fresnel.mul(mix(film, float(1), pool)).mul(ground)));
+          // lamps and headlights are too small and too often out of the frame for the mirror: their streaks are reckoned
+          out.addAssign(glints(p, normalize(vec3(ring.x.mul(0.05), 1, ring.y.mul(0.05))), float(1), this.eye, mix(float(0.15), float(0.055), pool)).mul(mix(film, float(1), pool)).mul(ground));
           moves.assign(select(pool.mul(close).mul(ground).greaterThan(0.25), min(moves, 0.3), moves));
         });
       });
-      // what is far goes grey behind what falls
-      const veil = float(1).sub(exp(min(far, 6000).negate().mul(falling).div(1500)));
-      out.assign(mix(out, grey.mul(1.7), veil.mul(0.92)));
       // the drops between here and there: on three round walls about the eye, each a sheet of short streaks
       If(falling.greaterThan(0.01), () => {
         const flat = length(look.xz), az = atan(look.x, look.z), tall = look.y.div(max(flat, 0.05));

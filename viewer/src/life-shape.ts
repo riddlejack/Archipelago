@@ -154,7 +154,7 @@ export interface Beast {
   ear: { len: number; wide: number; out: number; up: number };
   fore: Leg; hind: Leg; /** metres out from the middle, fore and hind */ stance: P2; foreAt: number; hindAt: number;
   tail: { len: number; r: number; tip: number; a: number; droop: number; /** thick with hair from near the root to a rounded end */ brush?: 1 };
-  hoof: number; stride: number;
+  hoof: number; stride: number; /** it walks on its whole sole, thick-legged, its shoulders and thighs under the skin of its flanks */ sole?: 1;
   /** the angle its trunk rears to when it looks up, and whether it leaps along */
   rear?: number; hop?: number;
   /** its head goes down only this far, 1 to the ground */
@@ -212,6 +212,10 @@ const paw = (y: number, k: number, up: number, long = 1): Leg => ({ joint: 4, an
 const haunch = (y: number, k: number, up: number, long = 1): Leg => ({ joint: 4, ankle: 6, at: [
   [0, y, .11 * up, .040], [.02, y - .13, .155 * up, .068], [.05, y - .27, .115 * up, .060], [.012, .46, .070 * k, .048 * k], [-.075, .33, .046 * k, .036 * k], [-.088, .22, .034 * k, .030 * k],
   [-.070, .105, .034 * k, .033 * k], [-.055, .060, .034 * k, .037 * k], [-.030 * long, .034, .037 * k, .043 * k], [.020 * long, .004, .026 * k, .036 * k]] });
+/** A heavy leg that ends in a flat foot, sole down from the heel: bears and what walks like them. */
+const bulk = (y: number, k: number, up: number, rear = 0): Leg => ({ joint: 4, ankle: 6, at: [
+  [0, y, .115 * up, .040], [.01, y * .84, .150 * up, .070], [rear ? .03 : -.01, y * .66, .115 * up, .066], [rear ? .015 : -.02, y * .52, .062 * k, .046 * k], [rear ? -.030 : -.014, y * .38, .050 * k, .042 * k], [rear ? -.035 : .0, y * .24, .042 * k, .038 * k],
+  [rear ? -.030 : .008, .105, .040 * k, .038 * k], [rear ? -.010 : .022, .064, .042 * k, .041 * k], [.035, .036, .046 * k, .045 * k], [.085, .004, .030 * k, .038 * k]] });
 /** What goes on paws and hunts: a level back, a deep chest, a waist. */
 const DOG: Beast = {
   len: 1.22, top: [[0, .80], [.04, .905], [.12, .955], [.26, .955], [.45, .945], [.62, .955], [.77, .985], [.87, .965], [.95, .90], [1, .78]], low: [[0, .74], [.05, .69], [.14, .655], [.28, .625], [.5, .53], [.70, .455], [.84, .465], [.93, .54], [1, .70]],
@@ -248,12 +252,28 @@ const FORMS: Record<string, Beast> = {
     fore: { joint: 4, ankle: 6, at: [[0, .34, .10, .05], [.01, .28, .12, .05], [.02, .23, .13, .045], [.02, .18, .13, .04], [.02, .14, .13, .035], [.01, .11, .13, .03], [-.02, .08, .13, .03], [-.08, .055, .12, .03], [-.18, .035, .10, .03], [-.32, .02, .04, .03]] },
     hind: { joint: 4, ankle: 6, at: [[0, .22, .08, .05], [-.02, .20, .08, .05], [-.05, .18, .08, .045], [-.09, .16, .08, .04], [-.14, .14, .08, .04], [-.20, .12, .09, .035], [-.27, .10, .10, .03], [-.35, .08, .11, .03], [-.44, .06, .11, .03], [-.54, .05, .06, .03]] },
     stance: [.40, .10], foreAt: .76, hindAt: .04, tail: { len: .12, r: .04, tip: .02, a: 180, droop: 0 }, stride: 0, graze: 0 },
+  // on flat feet like a man, thick all through, a hump of muscle over the shoulders and the head hung low
+  bear: { ...DOG, len: 1.50, top: [[0, .66], [.04, .80], [.12, .885], [.26, .92], [.45, .90], [.62, .935], [.76, 1.0], [.86, .975], [.94, .89], [1, .74]], low: [[0, .56], [.05, .48], [.14, .43], [.28, .40], [.5, .385], [.70, .385], [.84, .41], [.93, .48], [1, .60]],
+    wide: [[0, .10], [.05, .17], [.15, .225], [.3, .24], [.5, .25], [.66, .245], [.8, .22], [.92, .17], [1, .09]], neck: { f: .88, y: .74, len: .32, a: [2, 10], deep: [.235, .160], wide: [.185, .135], ruff: .05 }, head: { len: .47, jaw: .162, nose: .055, wide: .160, a: -20, snub: 1, crown: 1.05 }, sole: 1,
+    ear: { len: .11, wide: .062, out: 50, up: 46 }, fore: bulk(.74, 1.75, 1.15), hind: bulk(.76, 1.75, 1.35, 1), stance: [.145, .15], foreAt: .79, hindAt: .15, tail: { len: .06, r: .04, tip: .02, a: -120, droop: 0 }, stride: .56, graze: .9 },
+  // raccoons and coatis: high behind, low before, a ringed brush of a tail
+  raccoon: { ...DOG, len: 1.72, top: swell(DOG.top, (t) => .13 * Math.exp(-(((t - .28) / .26) ** 2)) - .03), low: swell(DOG.low, -.17), wide: DOG.wide.map(([t, v]) => [t, v * 1.75]), neck: { f: .89, y: .74, len: .26, a: [14, 24], deep: [.20, .165], wide: [.16, .15], ruff: .05 },
+    head: { len: .50, jaw: .165, nose: .035, wide: .185, a: -16, snub: 1 }, ear: { len: .15, wide: .080, out: 46, up: 48 }, fore: bulk(.70, 1.15, .95), hind: bulk(.76, 1.2, 1.35, 1), stance: [.11, .13], sole: 1, tail: { len: 1.0, r: .085, tip: .100, a: -152, droop: -30, brush: 1 }, stride: .60, graze: .95 },
+  coati: { ...DOG, len: 1.62, top: swell(DOG.top, (t) => .10 * Math.exp(-(((t - .30) / .26) ** 2)) - .03), low: swell(DOG.low, -.12), wide: DOG.wide.map(([t, v]) => [t, v * 1.45]), neck: { f: .89, y: .75, len: .28, a: [12, 20], deep: [.18, .13], wide: [.13, .11], ruff: .03 },
+    head: { len: .56, jaw: .120, nose: .038, wide: .110, a: -14 }, ear: { len: .08, wide: .050, out: 56, up: 40 }, fore: bulk(.70, 1.1, .95), hind: bulk(.76, 1.15, 1.25, 1), stance: [.10, .115], sole: 1, tail: { len: 1.75, r: .072, tip: .042, a: 118, droop: -30 }, stride: .62 },
   boar: { ...CATTLE, len: 1.42, top: [[0, .66], [.04, .82], [.12, .90], [.26, .935], [.45, .955], [.62, .985], [.76, 1.0], [.88, .95], [.95, .86], [1, .72]], low: [[0, .56], [.05, .47], [.14, .42], [.28, .385], [.5, .355], [.70, .36], [.84, .38], [.93, .43], [1, .54]], box: .95,
     wide: CATTLE.wide.map(([t, v]) => [t, v * .80]), neck: { f: .90, y: .70, len: .20, a: [-8, -14], deep: [.255, .200], wide: [.150, .125], mane: .05 }, head: { len: .58, jaw: .185, nose: .072, wide: .108, a: -30, crown: .85 }, ear: { len: .15, wide: .060, out: 44, up: 46 },
     fore: fore(1.05, .85, .66), hind: hind(1.05, .95, .74), tail: { len: .30, r: .016, tip: .024, a: -104, droop: 0 }, stride: .5 },
   hare: HARE,
   rabbit: { ...HARE, len: 1.60, ear: { len: .40, wide: .090, out: 16, up: 70 }, head: { ...HARE.head, len: .50 }, tail: { ...HARE.tail, r: .10, tip: .08 } },
   marmot: MARMOT,
+  // on the bank, wet and round-backed, with a bare rope of a tail
+  coypu: { ...MARMOT, len: 2.15, top: swell(HARE.top, bump(.35, .35, -.06)), wide: HARE.wide.map(([t, v]) => [t, v * 1.08]), head: { len: .62, jaw: .215, nose: .085, wide: .185, a: -12, snub: 1 }, ear: { len: .07, wide: .055, out: 60, up: 36 }, tail: { len: 1.25, r: .065, tip: .022, a: 184, droop: -4 }, rear: 10 },
+  agouti: { ...HARE, len: 1.62, top: swell(HARE.top, bump(.25, .25, -.06)), low: swell(HARE.low, .10), wide: HARE.wide.map(([t, v]) => [t, v * .82]), head: { len: .50, jaw: .150, nose: .055, wide: .125, a: -20 }, ear: { len: .12, wide: .070, out: 44, up: 50 }, tail: { len: .02, r: .012, tip: .01, a: 170, droop: 0 }, rear: 8 },
+  // a barrel on short legs, its head a box
+  capybara: { ...CATTLE, len: 1.78, top: [[0, .62], [.04, .80], [.12, .915], [.26, .985], [.45, 1.0], [.62, .985], [.76, .965], [.88, .92], [.95, .84], [1, .70]], low: [[0, .50], [.05, .37], [.14, .29], [.28, .25], [.5, .235], [.70, .25], [.84, .29], [.93, .37], [1, .52]], box: .95,
+    wide: CATTLE.wide.map(([t, v]) => [t, v * 1.12]), neck: { f: .89, y: .72, len: .34, a: [18, 26], deep: [.265, .200], wide: [.180, .140] }, head: { len: .58, jaw: .190, nose: .118, wide: .150, a: -7, crown: .85 }, ear: { len: .08, wide: .045, out: 62, up: 40 },
+    fore: bulk(.58, 1.3, .95), hind: bulk(.62, 1.35, 1.25, 1), stance: [.13, .15], hoof: 0, sole: 1, tail: { len: .02, r: .012, tip: .01, a: -110, droop: 0 }, stride: .46, graze: 1 },
   gopher: { ...MARMOT, len: 2.1, low: swell(HARE.low, .02), wide: HARE.wide.map(([t, v]) => [t, v * .78]), tail: { len: 1.0, r: .05, tip: .10, a: 178, droop: 4, brush: 1 }, rear: 60 },
   squirrel: { ...HARE, len: 1.75, low: swell(HARE.low, .05), wide: HARE.wide.map(([t, v]) => [t, v * .76]), head: { len: .46, jaw: .170, nose: .04, wide: .145, a: -14, snub: 1 }, ear: { len: .19, wide: .07, out: 24, up: 64 }, tail: { len: 1.62, r: .07, tip: .20, a: 158, droop: -84, brush: 1 }, stride: 1.7, rear: 40 },
   deer: DEER,
@@ -431,7 +451,7 @@ export function growBeast(form: string, dress: Dress, horns: string | undefined,
       const y = q[1], cling = ease(.42, .80, y / at[0][1]), a = i >= at.length - 1 && !B.hop ? -Math.PI / 2 : Math.atan2(e[1] - p[1], e[0] - p[0]);
       const depth = B.hop && id > 1 && i >= 7 ? q[2] : q[2];
       let out = z * (i === 0 ? .62 : i === 1 ? .80 : 1 + .04 * cling);
-      if (B.hoof && form !== 'sheep' && i < 4) out = Math.max(out, flank(x + q[0], y) - q[3] + [-.012, .006, .012, 0][i]);
+      if ((B.hoof || B.sole) && form !== 'sheep' && i < 4) out = Math.max(out, flank(x + q[0], y) - q[3] + [-.012, .006, .012, 0][i]);
       sl.push({ x: x + q[0], y: Math.max(y, .0), z: s * out, a, w: q[3], up: depth, dn: depth });
     });
     const from = f.loft(sl, net.leg, LEG, 1, id), seg = net.leg;
@@ -504,17 +524,18 @@ function paintBeast(f: Flesh, B: Beast, c: Dress, form: string, marks: string | 
       mark = marks === 'stripe' ? stripeOnTrunk(q, p.p.y) : marks === 'flank' ? v : q;
     } else if (p.part === NECK) {
       k = tone(neck, face, form === 'monkey' ? 0 : ease(.80, 1.0, p.t) * .5);
-      k = tone(k, coat, ease(.35, 0, p.t));
+      k = tone(k, coat, B.sole ? ease(.75, .15, p.t) : ease(.35, 0, p.t));
       if (p.v > .82 && (B.neck.mane ?? 0) > 0) k = mane;
       if (p.v < -.55) k = tone(k, white, .9 * (form === 'mule' || form === 'deer' ? ease(.58, .74, p.t) : ease(.1, .3, p.t))); // a deer's bib is at the top of its throat
       if (form === 'pronghorn' && p.v < 0 && (Math.abs(p.t - .45) < .1 || Math.abs(p.t - .8) < .08)) k = belly;
       occ = mix(.55, 1, ease(-1, .1, p.v));
       mark = p.t * B.neck.len * 11 + 40;
     } else if (p.part === HEAD) {
-      k = tone(face, muz, ease(.84, .93, p.t));
+      k = form === 'bear' ? tone(tone(face, muz, ease(.62, .74, p.t)), dark, ease(.92, .97, p.t)) : tone(face, muz, ease(.84, .93, p.t));
       if (woolly) k = tone(k, coat, ease(.16, .04, p.t));
       if (form === 'monkey') k = tone(k, coat, Math.max(ease(.50, .40, p.t), ease(.62, .80, Math.abs(p.v)) * ease(.80, .62, p.t))); // a bare face in a hood of fur
-      if (c.mask && Math.abs(p.v) < .75 && p.v > -.45 && p.t > .22 && p.t < .86) k = tone(k, c.mask, .92);
+      if (form === 'raccoon') k = tone(tone(k, [.42, .39, .35], ease(.60, .68, p.t) * ease(.92, .86, p.t)), c.mask ?? k, ease(.20, .13, Math.abs(p.t - .50)) * ease(.85, .6, p.v) * ease(-.9, -.6, p.v)); // spectacles, and a pale muzzle
+      else if (c.mask && Math.abs(p.v) < .75 && p.v > -.45 && p.t > .22 && p.t < .86) k = tone(k, c.mask, .92);
       if (p.v < -.6 && p.t < .85) k = tone(k, c.throat ?? face, .6);
       occ = mix(.6, 1, ease(-1, 0, p.v));
       mark = p.t * 5 + 60;
@@ -524,10 +545,11 @@ function paintBeast(f: Flesh, B: Beast, c: Dress, form: string, marks: string | 
     } else if (p.part === HORN) { k = tone(horn, [Math.min(1, horn[0] * 2.4), Math.min(1, horn[1] * 2.4), Math.min(1, horn[2] * 2.3)], p.t ** 2 * (B.head.crown && form !== 'moose' ? .2 : .55)); mark = -3; } else if (p.part === TAIL) {
       k = tone(tail, coat, ease(.3, 0, p.t) * (form === 'horse' ? .3 : 1));
       if (form === 'deer' || form === 'elk' || form === 'roe' || form === 'gazelle') k = tone(k, rump, p.v < 0 ? .8 : 0);
+      if (c.ring) k = p.t > .93 ? c.ring : tone(k, c.ring, .9 * ease(.35, .65, .5 + .5 * Math.cos(p.t * (form === 'coati' ? 7 : 5.2) * Math.PI * 2 / 2)));
       if (c.tag) k = tone(k, c.tag, form === 'rabbit' ? (p.v < .2 ? .95 : 0) : ease(.80, .90, p.t)); // a fox's white tip, a rabbit's white scut
       mark = p.t * 6 + 90;
     } else {
-      const y = p.p.y, hindleg = p.side > 1, high = hindleg ? .60 : .55;
+      const y = p.p.y, hindleg = p.side > 1, high = B.sole ? .44 : hindleg ? .60 : .55;
       const a = o.top(q), b = o.low(q), v = Math.min(1, Math.max(0, (y - b) / Math.max(.05, a - b))), side = tone(tone(coat, belly, ease(.34, .10, v)), neck, ease(.80, .97, q) * ease(.1, .5, v)), on = kang ? 0 : ease(0, .3, v);
       k = tone(leg, kang ? coat : tone(coat, side, on), ease(kang ? .12 : high - .20, kang ? .3 : high + .04, y));
       // the inside of a leg is paler, and in shade

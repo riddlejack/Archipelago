@@ -60,7 +60,7 @@ def test_every_kind_is_fit_to_draw():
     names = [(s["name"], s["months"]) for s in life.SPECIES]  # a gull or a ptarmigan has a summer and a winter dress
     assert len(names) == len(set(names))
     for s in life.SPECIES:
-        assert .08 < s["size"] < 3.3 and 1 <= s["group"][0] <= s["group"][1] <= 24
+        assert .05 < s["size"] < (6.5 if s["slot"] == "swim" else 3.3) and 1 <= s["group"][0] <= s["group"][1] <= 24
         for part in life._dress({k: v for k, v in s["dress"].items() if isinstance(v, str)}).values():
             assert all(0 <= v <= .9 for v in part), s["name"]
 
@@ -129,6 +129,8 @@ def test_in_the_heat_of_a_summer_day_few_of_a_herd_are_out():
     herd = lambda sun, month=8: [s["count"] for k in range(12) for s in life.choose(43.8, -110.5, "steppe", month, sun, dict(open=.8, river=.1), seed=k) if s["name"] == "elk"]
     assert max(herd(45)) <= 4 < 6 <= min(herd(12))
     assert min(herd(28, 10)) >= 6
+    out = lambda sun: [s for k in range(12) for s in life.choose(43.8, -110.5, "steppe", 8, sun, dict(open=.8, river=.1), seed=k) if s["name"] == "elk"]
+    assert all(s.get("shade") for s in out(45)) and not any(s.get("shade") for s in out(12)), "and those keep to the edge of the trees"
 
 
 def test_a_seal_met_once_in_a_while_lies_alone():
@@ -137,6 +139,40 @@ def test_a_seal_met_once_in_a_while_lies_alone():
     seals = lambda met: [s["count"] for k in range(12) for s in life.choose(-38.7, 143.1, "heath", 12, 40, near, seed=k, records=dict(mammals=[Kind("Neophoca cinerea", "", "", met), Kind("Macropus giganteus", "", "", 90)])) if s["name"] == "sea lion"]
     assert set(seals(6)) == {1}
     assert min(seals(80)) >= 5
+
+
+def test_dolphins_come_where_people_met_them():
+    """They are drawn with the birds, and written down with the beasts."""
+    from photocopy.sources.gbif import Kind
+    names = lambda met, **near: {s["name"] for k in range(6) for s in life.choose(-42.4, 173.7, "heath", 1, 45, near, seed=k, records=dict(mammals=[Kind("Aethalodelphis obscurus", "", "", met), Kind("Arctocephalus forsteri", "", "", 600)]))}
+    assert "dusky dolphin" in names(190, sea=.5, open=.4)
+    assert "dusky dolphin" not in names(190, open=.9), "nor on land"
+    assert "dusky dolphin" not in names(5, sea=.5, open=.4), "nor where one was seen once from a boat"
+    assert not {s["name"] for s in life.choose(-42.4, 173.7, "heath", 1, 45, dict(sea=.5), seed=1)} & {"dusky dolphin", "orca"}, "nor where nobody wrote any down"
+
+
+def test_a_raccoon_waits_for_dusk_and_a_bear_keeps_out_of_town():
+    from photocopy.sources.gbif import Kind
+    got = lambda sun, near, *met: {s["name"] for k in range(6) for s in life.choose(41, -74, "temperate", 6, sun, near, seed=k, records=dict(mammals=[Kind(n, "", "", c) for n, c in met]))}
+    park = dict(open=.6, wood=.4)
+    assert "raccoon" in got(4, park, ("Procyon lotor", 300), ("Sciurus carolinensis", 500))
+    assert "raccoon" not in got(50, park, ("Procyon lotor", 300), ("Sciurus carolinensis", 500))
+    assert "black bear" in got(40, park, ("Ursus americanus", 90), ("Tamias striatus", 200))
+    assert "black bear" not in got(40, park, ("Ursus americanus", 9), ("Sciurus carolinensis", 5000)), "one that strayed near once is no neighbour"
+    assert "black bear" not in got(40, dict(park, town=.1), ("Ursus americanus", 90), ("Tamias striatus", 200))
+
+
+def test_birds_sit_in_trees_and_owls_come_out_at_night():
+    from photocopy.sources.gbif import Kind
+    near = dict(wood=.6, open=.4)
+    book = dict(birds=[Kind(n, "", "", c) for n, c in (("Ramphastos ambiguus", 200), ("Bubo virginianus", 60), ("Pitangus sulphuratus", 180), ("Coragyps atratus", 200))])
+    drawn = lambda sun: [s for k in range(12) for s in life.choose(9.4, -84.1, "tropic", 2, sun, near, seed=k, records=book)]
+    got = lambda sun: {s["name"]: s for s in drawn(sun)}
+    day, night = got(45), got(-20)
+    assert day["yellow-throated toucan"]["on"] == "tree" and "great horned owl" not in day
+    assert "great horned owl" in night and "yellow-throated toucan" not in night, "by night the toucan sleeps"
+    up = [(s["perch"], s["rest"]) for s in drawn(45) if s["name"] == "great kiskadee"]
+    assert 0 < sum(a for a, _ in up) < sum(b for _, b in up) and all(a <= b for a, b in up), "some of those that feed on the ground rest in a tree, and not all"
 
 
 def test_records_say_which_stock_is_kept():

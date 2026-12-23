@@ -340,6 +340,9 @@ def relief(ident: str):
     return Image.fromarray(np.dstack([xy * 127.5 + 128, z * 127.5 + 128]).clip(0, 255).astype(np.uint8))
 
 
+YOUNG = .06  # metres: the radius below which a limb's bark is still smooth
+
+
 @functools.lru_cache(1)
 def barks() -> dict[str, dict]:
     import json
@@ -374,19 +377,19 @@ def _palest(a: dict) -> np.ndarray:
     return np.max([a["bark"][0], a["upper"][:3] if "upper" in a else a["bark"][0], a["twig"]], 0)
 
 
-def _wood(tubes: list, metres: list[float], flute: float, foot: float, tone: dict) -> dict:
-    """Trunk and limbs as one mesh with bark laid round them. flute: how deep the trunk's folds are, as a share of its radius.
+def _wood(tubes: list, metres: list[float], flute: float, foot: float, tone: dict, trunk: bool = True) -> dict:
+    """Trunk (the first of them, if there is a `trunk`) and limbs as one mesh with bark laid round them. flute: how deep the trunk's folds are, as a share of its radius.
     tone: its colour at the `foot`, its colour `above` some height `y`, and that of its `twig`s, which branches `slim` metres thick (their radius) begin to have."""
     P, N, T, F, R, at = [], [], [], [], [], 0
     rng = np.random.default_rng(4)
     for j, (line, rad, way, _) in enumerate(tubes):
-        if j == 0:  # the trunk, in closer rings
+        if j == 0 and trunk:  # the trunk, in closer rings
             s = np.linspace(0, len(line) - 1, 72)
             line, way = _curve(line, s), _curve(way, s)
             rad = _curve(rad[:, None], s)[:, 0]
         way = way / np.maximum(np.linalg.norm(way, axis=1), 1e-9)[:, None]
         big = float(rad.max())
-        sides = 64 if j == 0 else int(np.clip(big * 70, 5, 28))
+        sides = 64 if j == 0 and trunk else int(np.clip(big * 70, 5, 28))
         side = np.cross(way[0], [.31, .2, .93])
         S = []
         for d in way:
@@ -397,18 +400,22 @@ def _wood(tubes: list, metres: list[float], flute: float, foot: float, tone: dic
         W = np.cross(way, S)
         q = np.arange(sides + 1) / sides * 2 * np.pi
         r = np.repeat(rad[:, None], sides + 1, 1)
-        if j == 0:
+        if j == 0 and trunk:
             y = np.maximum(line[:, 1:2], 0)
             root = np.exp(-y / (foot * 1.8))
             folds = sum(a * np.cos(k * q + p + y * w / max(foot, .1)) for a, k, p, w in ((.5, 3, 1.1, .10), (.7, 5, .4, -.07), (.6, 7, 2.0, .05), (.4, 11, 5.0, .06)))
-            r = r * (1 + folds * (flute % 1 * (.6 + .4 * root) + .22 * root))
+            r = r * (1 + folds * (flute % 1 * (.6 + .4 * root) + .22 * root * min(1, flute % 1 / .03)))
             if flute >= 1:  # great roots that stand out as plates, as a kapok's
                 r += np.maximum(np.cos(5 * q + .4 + .5 * np.sin(2 * q)), 0) ** 6 * np.floor(flute) / 10 * foot * np.exp(-y / (foot * 2.4))
         ring = S[:, None] * np.cos(q)[None, :, None] + W[:, None] * np.sin(q)[None, :, None]
         pos = line[:, None] + ring * r[..., None]
         run = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))])
-        fine = np.clip((big / .22) ** .5, .28, 1.0 if j else 1.6)  # young bark is finer
-        turns = max(1, round(2 * np.pi * float(np.median(rad)) / metres[0] / fine)) if big > .06 else 2 * np.pi * big / metres[0] / fine
+        if j == 0 and trunk:  # where it is stouter its bark is drawn as much longer as it is drawn wider, or its foot would look combed sideways
+            wide = r.mean(1)
+            middle = float(np.interp(1.3, line[:, 1], wide))  # as stout as it is at the height of one's chest
+            run = np.concatenate([[0], np.cumsum(np.diff(run) * np.clip(2 * middle / np.maximum(wide[1:] + wide[:-1], 1e-4), .25, 2.5))])
+        fine = np.clip((big / .22) ** .5, .28, 1.0)  # young bark is finer
+        turns = max(1, round(2 * np.pi * (middle if j == 0 and trunk else float(np.median(rad))) / metres[0] / fine)) if big > .06 else 2 * np.pi * big / metres[0] / fine
         U = np.stack(np.broadcast_arrays(q[None] / (2 * np.pi) * turns + rng.random(), -run[:, None] / metres[1] / fine + rng.random()), -1)
         du, dv = np.gradient(pos, axis=1), np.gradient(pos, axis=0)
         du[:, 0] = du[:, -1] = pos[:, 1] - pos[:, -2]
@@ -429,7 +436,7 @@ def _wood(tubes: list, metres: list[float], flute: float, foot: float, tone: dic
     a = np.arctan2(P[:, 2], P[:, 0])  # it gives way in tongues, not along a line
     t = np.clip((P[:, 1] / tone["y"] - 1 + .16 * np.sin(a * 3 + 1) + .10 * np.sin(a * 7 + P[:, 1] * 2)) / .3 + .5, 0, 1)[:, None]
     slim = np.clip((tone["slim"] - np.concatenate(R)) / (tone["slim"] * .7), 0, 1)[:, None]
-    limb = 1 - .28 * np.clip((.17 - np.concatenate(R)) / .11, 0, 1)[:, None] * (0 if tone["pale"] else 1)  # limbs are darker than the trunk, but where a kind's upper bark is known
+    limb = 1 - .36 * np.clip((.17 - np.concatenate(R)) / .11, 0, 1)[:, None] * (0 if tone["pale"] else 1)  # limbs are darker than the trunk, but where a kind's upper bark is known
     c = (tone["foot"] + (tone["above"] - tone["foot"]) * t) * limb
     out["COLOR_0"] = (np.column_stack([c + (tone["twig"] - c) * slim, np.ones(len(P))]) * 255 + .5).astype(np.uint8)
     return out
@@ -507,12 +514,12 @@ def _leaves(s: dict, rng, most: int, back=None, fruit=False) -> tuple[dict, dict
             lon, lat = lon / 8 * 2 * np.pi, lat / 4 * np.pi
             ball = np.column_stack([np.cos(lat), np.sin(lat) * np.cos(lon), np.sin(lat) * np.sin(lon)])
             way = np.einsum("kj,jni->nki", ball, np.stack([xh, yh, zh])).reshape(len(b) * 16, 6, 3)
-            spot = np.stack([(col + .5 + ball[:, 1] * .3) / 4, (row + .5 - ball[:, 0] * .3 + .08) / 4], 1)
+            spot = np.stack([(3 + .5 + ball[:, 1] * .3) / 4, (3 + .5 - ball[:, 0] * .3 + .08) / 4], 1)  # fruit is the last picture of a sheet
             spot[:, 0] = (spot[:, 0] + j) / len(s["twigs"])
-            keep = ~bloom
-            v = np.concatenate([v[keep], np.repeat(mid, 16, 0)[:, None] + way * np.repeat(r, 16, 0)[:, None]])
-            nn, U = np.concatenate([nn[keep], way]), np.concatenate([U[keep], np.tile(spot.reshape(16, 6, 2), (len(b), 1, 1))])
-            tint, bloom = np.concatenate([tint[keep], np.repeat(tint[b], 16, 0)]), np.repeat([False, True], [keep.sum(), len(b) * 16])
+            leafy = ~bloom
+            v = np.concatenate([v[leafy], np.repeat(mid, 16, 0)[:, None] + way * np.repeat(r, 16, 0)[:, None]])
+            nn, U = np.concatenate([nn[leafy], way]), np.concatenate([U[leafy], np.tile(spot.reshape(16, 6, 2), (len(b), 1, 1))])
+            tint, bloom = np.concatenate([tint[leafy], np.repeat(tint[b], 16, 0)]), np.repeat([False, True], [leafy.sum(), len(b) * 16])
         elif bloom.any():  # a truss of flowers has no flat side: a second picture of it stands across the first
             b = np.nonzero(bloom)[0]
             y2 = z[b] * wide[b]
@@ -588,7 +595,15 @@ def glb(ident: str, out: Path, which: int = 0, sprays: int | None = None, leaves
     g.doc["materials"][skin]["normalTexture"] = dict(index=g.texture(lean, "Bark relief", repeat=True, quality=92))
     most, up = _palest(a), a.get("upper", [*a["bark"][0], 1])
     tone = dict(foot=np.array(a["bark"][0]) / most, above=np.array(up[:3]) / most, y=up[3] * a["h"], pale="upper" in a, twig=np.array(a["twig"]) / most, slim=a.get("slim", .024))
-    meshes.append((_wood(s["tubes"], metres, a.get("flute", .03), float(np.median(s["tubes"][0][1])), tone), skin))
+    from PIL import Image
+    flute, foot = a.get("flute", .03), float(np.median(s["tubes"][0][1]))
+    young = [t for t in s["tubes"][1:] if t[1].max() < YOUNG]  # these have not cracked yet: the same bark, all but smooth
+    meshes.append((_wood([s["tubes"][0], *(t for t in s["tubes"][1:] if t[1].max() >= YOUNG)], metres, flute, foot, tone), skin))
+    if young:
+        even = Image.blend(colour, Image.new("RGB", colour.size, tuple(np.asarray(colour).reshape(-1, 3).mean(0).astype(int).tolist())), .6).resize((256, max(1, 256 * colour.height // colour.width)))
+        smooth = g.material("Young bark", g.texture(even, "Young bark", repeat=True), rough=.85)
+        g.doc["materials"][smooth]["normalTexture"] = dict(index=g.doc["materials"][skin]["normalTexture"]["index"], scale=.25)
+        meshes.append((_wood(young, metres, flute, foot, tone, trunk=False), smooth))
     g.node(f"{a['name']} ({a['latin']})", None, [g.primitive(m.pop("tri"), w, **m) for m, w in meshes if len(m["POSITION"])])
     g.doc["asset"]["copyright"] = "CC0 1.0. Bark from photographs by Poly Haven (CC0)"
     g.write(Path(out))
