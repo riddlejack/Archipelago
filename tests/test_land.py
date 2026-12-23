@@ -337,6 +337,30 @@ def test_a_town_seen_from_orbit_gives_its_roofs_back():
     assert abs(np.median(w.ground[0][inner]) - ground) < 1 < np.median(seen[inner]) - ground
 
 
+def test_a_terrace_wall_stands_where_the_survey_has_its_step():
+    from photocopy import drywall
+    z, x = np.mgrid[0:200, 0:200].astype(float)
+    way = z + 6 * np.sin(x / 40)  # downhill, in long curves
+    k, f = np.divmod(way, 8)
+    h = 120 - 2.4 * (k + np.clip((f - 3.2) / 1.6, 0, 1))  # a step of 2.4 m every eight, blurred over a metre and a half
+    wall, land = surface.terraces(h, 1.0)
+    p = drywall.crests(h, 1.0, wall, land)
+    lines = [q for q in drywall.chains(p, 1.0) if len(q) > 60]
+    assert len(lines) > 10
+    at = np.vstack([p["at"][q] for q in lines])
+    assert np.median(np.abs(((at[:, 0] + 6 * np.sin(at[:, 1] / 40)) % 8) - 4)) < .2  # in the middle of the step
+    high = np.concatenate([p["top"][q] - p["foot"][q] for q in lines])
+    assert 1.7 < np.median(high) < 2.7
+    assert all((p["d"][q][:, 0] > .5).all() for q in lines)  # and they all look downhill
+
+
+def test_steep_earth_is_no_cliff():
+    s = np.full((90, 90), 1.07)  # forty-seven degrees all the way
+    assert not cliffs._sheer(s, 1.0).any()
+    s[40:46] = 2.5
+    assert cliffs._sheer(s, 1.0)[43].all() and not cliffs._sheer(s, 1.0)[:25].any()
+
+
 def test_snow_lies_where_the_weather_record_says_so():
     from datetime import datetime
     from types import SimpleNamespace

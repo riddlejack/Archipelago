@@ -260,7 +260,7 @@ def _solve(w, path: Path, a):
         if fit.confidence not in ("low", "none") and tread.lay(w, ident, up, pixels, named, who):
             doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
             save(w, out)
-        chart = dress.learn(w, up, pixels, who, named)
+        chart = dress.learn(w, up, pixels, who, named, geo.sun(w.frame.lat, w.frame.lon, then))
     if fit.confidence not in ("low", "none") and _fronts(w, ident, fit, straight, up, above, who, then, a.old, chart):
         from . import bundle
         doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
@@ -270,9 +270,14 @@ def _solve(w, path: Path, a):
     had = seen.pop(ident, None)
     w.data.setdefault("seen_rock", {}).pop(ident, None)
     if chart is not None and not a.old:
-        from . import surface
+        from . import cliffs, strata, surface
         seen[ident] = chart
-        w.data.setdefault("seen_rock", {})[ident] = stone = dress.rock(w, up, pixels, who)
+        w.data.setdefault("seen_rock", {})[ident] = stone = dress.rock(w, up, pixels, who, geo.sun(w.frame.lat, w.frame.lon, then))
+        if strata.hold(w, ident, up, pixels, who, named):
+            cliffs.skin(w)
+            doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
+            save(w, out)
+            print("  the cliffs are laid in the stone this photo shows")
         t = dress.tints(seen)
         print("  colours from the photo: " + (", ".join(k if k == "trees" else surface.NAMES[k] for k in t) or "none") + (", the cliffs' rock" if stone else ""))
     if had or seen.get(ident):
@@ -376,6 +381,7 @@ def make(a):
     look = a.bearing if a.bearing is not None else (s.bearing if s else None)
     t = a.when or (datetime.fromisoformat(s.utc) if s and s.utc else None)
     w = build.gather(*at, _local(*at, t), look, use_lidar=not a.no_lidar, own=a.ground)
+    w.data["wall_files"] = [str(q) for q in getattr(a, "wall", None) or []]
     build.build(w)
     _ask_others(w, a)
     name = a.title or w.place.get("village") or w.place.get("locality") or w.place.get("county") or w.place.get("region") or "World"
@@ -558,6 +564,7 @@ def main(argv=None):
     q.add_argument("--name")
     q.add_argument("--no-lidar", action="store_true")
     q.add_argument("--ground", type=Path, action="append", metavar="FILE.tif", help="a survey of the bare ground you have yourself, as a GeoTIFF; it goes before every other (repeat for more tiles)")
+    q.add_argument("--wall", type=Path, action="append", metavar="FILE.npz", help="a cliff's face as it was matched across many photos (repeat for more)")
     q.add_argument("--coarse", action="store_true", help="round the world's latitude and longitude to about a kilometre")
     camera_options(q)
     q.set_defaults(fn=make)
