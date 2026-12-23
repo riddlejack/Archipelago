@@ -54,6 +54,10 @@ const CAST_FAR = 720; // past here the sun's maps hold nothing
 const BEHIND = 300; // so far off, a tree behind a ridge throws no shadow over it that one would miss
 /** twigs this near (metres, at a usual zoom), and at most this many of them, have every leaf drawn by itself */
 const CLOSE = 8, CLOSE_MOST = 1200;
+/** of the leaves drawn one by one, how many twigs (the nearest) have theirs folded along the midrib: further off a flat leaf, lit as if folded, looks the same */
+const FOLDED = 400;
+/** the first level's limbs that are as round and as smoothly bent as can be: the stoutest. The rest, no thicker than a finger, are three-sided. */
+const STOUT = 170;
 /** a recipe's green is a leaf as a photo shows it, held to the light; measured, a leaf gives back about a tenth of green light and less of the rest */
 const LEAF = 0.58;
 /** the far pictures: eight from the side, four from above, and one's size */
@@ -95,7 +99,10 @@ export class Trees {
   private bounds!: Float32Array; // and from where to where it reaches: x, z, x, z, and its highest top
   private tex!: THREE.DataTexture;
   private wood!: THREE.DataTexture;
-  private close?: { mesh: THREE.Mesh; ids: THREE.InstancedBufferAttribute; can: boolean[] };
+  private close?: { mesh: THREE.Mesh; ids: THREE.InstancedBufferAttribute }[];
+  private can: boolean[] = [];
+  /** `?finetrees=all`: every limb round and every leaf in reach folded, for comparing */
+  private readonly whole = new URLSearchParams(globalThis.location?.search ?? '').get('finetrees') === 'all';
   /** where the close twigs were last picked from, and how near they had to be */
   private readonly picked = uniform(new THREE.Vector4(0, 0, 0, 0)).setGroup(renderGroup);
   private tall = TALL; // texels of one far picture, foot to top
@@ -675,14 +682,18 @@ export class Trees {
       return { mesh, ids, n: 0 };
     };
     const leaf = this.leafMaterial(sky, 1), bark = this.barkMaterial(sky, false), leafCast = this.leafMaterial(sky, CAST_SHARE), barkCast = this.barkMaterial(sky, true);
-    LEVELS.forEach((l, i) => this.levels.push(batch([cardGeometry(l.cards), barkGeometry(l)], [leaf, bark], Math.min(n, HOLD[i]))));
+    LEVELS.forEach((l, i) => this.levels.push(batch([cardGeometry(l.cards), barkGeometry(l, i || this.whole ? l.limbs : STOUT)], [leaf, bark], Math.min(n, HOLD[i]))));
     [[FOR_FIRST, FOR_SECOND, FOR_THIRD], [FOR_SECOND, FOR_THIRD], [FOR_THIRD]].forEach((at, k) => CASTS.forEach((l, i) => this.casts[k].push(batch([cardGeometry(l.cards), barkGeometry(l)], [leafCast, barkCast], Math.min(n, [3000, 30000][i]), at))));
     const can = this.present.map((id) => id >= BANK && this.sorts[id] === kinds[id] && (this.packs[id - BANK].units[0]?.n ?? 0) > 0);
     if (can.some(Boolean)) {
-      const b = batch([leafGeometry(LEAVES)], [this.leafMaterial(sky, 1, true)], CLOSE_MOST), ids = new THREE.InstancedBufferAttribute(new Float32Array(CLOSE_MOST), 1);
-      ids.setUsage(THREE.DynamicDrawUsage);
-      b.mesh[0].geometry.setAttribute('spray', ids);
-      this.close = { mesh: b.mesh[0], ids, can };
+      const look = this.leafMaterial(sky, 1, true);
+      this.can = can;
+      this.close = [[true, this.whole ? CLOSE_MOST : FOLDED] as const, [false, CLOSE_MOST - FOLDED] as const].map(([folded, most]) => {
+        const b = batch([leafGeometry(LEAVES, folded)], [look], most), ids = new THREE.InstancedBufferAttribute(new Float32Array(most), 1);
+        ids.setUsage(THREE.DynamicDrawUsage);
+        b.mesh[0].geometry.setAttribute('spray', ids);
+        return { mesh: b.mesh[0], ids };
+      });
     }
     const card = this.farMaterial(sky);
     this.far = batch([squareGeometry()], [card], n);
@@ -706,7 +717,7 @@ export class Trees {
       if (Math.hypot(T[q + 2] - e.x, T[q + 3] - e.y, T[q + 4] - e.z) > T[q + 5] + far) continue;
       for (let i = T[q]; i < T[q + 1]; i++) {
         const o = i * 12, slot = d[o + 5], H = d[o + 3], R = Math.abs(d[o + 4]), dx = d[o] - e.x, dz = d[o + 2] - e.z;
-        if (!C.can[Math.floor(slot / ROWS)] || slot % ROWS === VARS || Math.hypot(dx, dz) > R * 1.3 + far || d[o + 1] - e.y > far || d[o + 1] + H * 1.1 < e.y - far) continue;
+        if (!this.can[Math.floor(slot / ROWS)] || slot % ROWS === VARS || Math.hypot(dx, dz) > R * 1.3 + far || d[o + 1] - e.y > far || d[o + 1] + H * 1.1 < e.y - far) continue;
         const cs = Math.cos(d[o + 7]), sn = Math.sin(d[o + 7]), m = Math.sign(d[o + 4]), at = (HEAD + slot * TEXELS) * 4, n = this.facing[i * 3];
         for (let c = 0; c < n; c++) {
           const k = at + c * CARD_TEXELS * 4, x = w[k] * R * m, z = w[k + 2] * R, px = dx + x * cs - z * sn, py = d[o + 1] - e.y + w[k + 1] * H, pz = dz + x * sn + z * cs, L = Math.hypot(px, py, pz);
@@ -715,13 +726,29 @@ export class Trees {
       }
     }
     found.sort((a, b) => a[0] - b[0]);
-    const n = Math.min(CLOSE_MOST, found.length), trees = C.mesh.geometry.getAttribute('tree') as THREE.InstancedBufferAttribute;
-    for (let j = 0; j < n; j++) { trees.array[j] = found[j][1]; C.ids.array[j] = found[j][2]; }
-    trees.needsUpdate = C.ids.needsUpdate = true;
+    const n = Math.min(CLOSE_MOST, found.length);
     this.picked.value.set(e.x, e.y, e.z, found.length > n ? found[n][0] - 1e-4 : far);
-    (C.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = n;
-    C.mesh.visible = n > 0;
+    let from = 0;
+    for (const { mesh, ids } of C) {
+      const g = mesh.geometry as THREE.InstancedBufferGeometry, trees = g.getAttribute('tree') as THREE.InstancedBufferAttribute, many = Math.min(ids.count, n - from);
+      for (let j = 0; j < many; j++) { trees.array[j] = found[from + j][1]; ids.array[j] = found[from + j][2]; }
+      trees.needsUpdate = ids.needsUpdate = true;
+      g.instanceCount = many;
+      mesh.visible = many > 0;
+      from += many;
+    }
   }
+
+  /** Before and after the water's mirror is drawn: in it, twigs in reach are cards like the rest, and thin limbs are left out. */
+  mirror(on: boolean): void {
+    const bark = this.levels[0]?.mesh[1].geometry, L = LEVELS[0];
+    if (bark) bark.setDrawRange(0, on ? (Math.ceil((RINGS - 1) / L.skip) * L.sides + (LRINGS - 1) * L.thick * LEVELS[1].limbs) * 6 : Infinity);
+    if (!this.close) return;
+    if (on) this.reachOf = this.picked.value.w;
+    this.picked.value.w = on ? 0 : this.reachOf;
+    for (const { mesh } of this.close) mesh.visible = !on && (mesh.geometry as THREE.InstancedBufferGeometry).instanceCount > 0;
+  }
+  private reachOf = 0;
   private readonly pickedAt = { e: new THREE.Vector3(1e9, 0, 0), dir: new THREE.Vector3(), fov: 0 };
 
   /** what the land hides of them: they are chosen anew every six metres at most, so it is looked at for that */
@@ -798,7 +825,7 @@ export class Trees {
   /** Trees, draws and triangles at each level as the last update left them, for checking. */
   get stats(): Record<string, number[]> {
     const say = (b: Batch) => [b.n, b.mesh.reduce((s, o) => s + (b.n * (o.geometry.index!.count / 3)), 0)];
-    return { ...Object.fromEntries(this.levels.map((b, i) => [`level${i}`, say(b)])), ...Object.fromEntries(this.casts.flat().map((b, i) => [`cast${i}`, say(b)])), close: [this.close?.mesh.visible ? (this.close.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount : 0], far: say(this.far), farther: say(this.farther), reach: [this.now.value.x, this.now.value.y] };
+    return { ...Object.fromEntries(this.levels.map((b, i) => [`level${i}`, say(b)])), ...Object.fromEntries(this.casts.flat().map((b, i) => [`cast${i}`, say(b)])), close: (this.close ?? []).map(({ mesh }) => (mesh.visible ? (mesh.geometry as THREE.InstancedBufferGeometry).instanceCount : 0)), far: say(this.far), farther: say(this.farther), reach: [this.now.value.x, this.now.value.y] };
   }
 }
 
@@ -928,21 +955,21 @@ function cardGeometry(n: number): THREE.BufferGeometry {
   return g;
 }
 
-/** Leaves with a fold: which leaf a corner is of, how far across it (-1 to 1) and how far along. */
-function leafGeometry(n: number): THREE.BufferGeometry {
-  const p = new Float32Array(n * 18), ix = new Uint16Array(n * 12), g = new THREE.BufferGeometry();
+/** Leaves, folded along the midrib or flat: which leaf a corner is of, how far across it (-1 to 1) and how far along. */
+function leafGeometry(n: number, folded: boolean): THREE.BufferGeometry {
+  const across = folded ? [-1, 0, 1] : [-1, 1], k = across.length, p: number[] = [], ix: number[] = [], g = new THREE.BufferGeometry();
   for (let i = 0; i < n; i++) {
-    p.set([i, -1, 0, i, 0, 0, i, 1, 0, i, -1, 1, i, 0, 1, i, 1, 1], i * 18);
-    ix.set([0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4].map((k) => k + i * 6), i * 12);
+    for (const along of [0, 1]) for (const x of across) p.push(i, x, along);
+    for (let j = 0; j < k - 1; j++) { const o = i * k * 2 + j; ix.push(o, o + 1, o + 1 + k, o, o + 1 + k, o + k); }
   }
-  g.setAttribute('position', new THREE.BufferAttribute(p, 3));
-  g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 12), 2));
-  g.setIndex(new THREE.BufferAttribute(ix, 1));
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array((p.length / 3) * 2), 2));
+  g.setIndex(ix);
   return g;
 }
 
 /** Tubes: which ring of the specimen a corner is on, and which way round. */
-function barkGeometry(l: { limbs: number; sides: number; skip: number; thick: number }): THREE.BufferGeometry {
+function barkGeometry(l: { limbs: number; sides: number; skip: number; thick: number }, round = l.limbs): THREE.BufferGeometry {
   const p: number[] = [], t: number[] = [], ix: number[] = [], g = new THREE.BufferGeometry();
   const tube = (at: number, rings: number[], sides: number) => {
     const base = p.length / 3;
@@ -951,7 +978,7 @@ function barkGeometry(l: { limbs: number; sides: number; skip: number; thick: nu
   };
   const ring = (n: number, skip: number) => { const o: number[] = []; for (let i = 0; i < n - 1; i += skip) o.push(i); o.push(n - 1); return o; };
   tube(TRUNK_AT, ring(RINGS, l.skip), l.sides);
-  for (let i = 0; i < l.limbs; i++) tube(LIMB_AT + i * LRINGS * RING_TEXELS, ring(LRINGS, l.skip), l.thick);
+  for (let i = 0; i < l.limbs; i++) tube(LIMB_AT + i * LRINGS * RING_TEXELS, ring(LRINGS, i < round ? l.skip : 2), i < round ? l.thick : 3);
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(t, 2));
   g.setIndex(ix);
