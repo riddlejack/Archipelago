@@ -98,7 +98,10 @@ def lay(w) -> dict:
     out[GRAVEL] = [*stones(k, w.grids[0].cell * w.grids[0].n / k.shape[0], black), 0.]
     out[SAND] = ["lava-gravel", "wet-sand", .10, .35] if black else ["sand", "desert-ground" if kind in ("desert", "steppe") else "pebble-beach", .12, .20]
     much = {q: v for q, v in shares(k).items() if q in out}
-    return {int(q): [a, b, round(float(s), 2), own] for q, (a, b, s, own) in thrift(out, much).items()}
+    laid = {int(q): [a, b, round(float(s), 2), own] for q, (a, b, s, own) in thrift(out, much).items()}
+    if w.data.get("bank_shape") is not None:  # where a river has cut its bank: earth with its stones in it, in its own colour, for from above it is a dark line
+        laid["bank"] = ["red-earth" if earth == "red-earth" else "dark-grit" if black else "dry-earth", earth, .3, .8]
+    return laid
 
 
 def shares(k: np.ndarray) -> dict[int, float]:

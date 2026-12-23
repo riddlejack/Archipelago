@@ -125,6 +125,7 @@ export class Plants {
   private scanned = false;
   /** the share of the low bushes that stand where nothing taller was measured */
   private sparse = 1;
+  private shown: readonly (readonly [number, number, number, number])[] = [];
   private dry = false;
   private stands: NonNullable<WorldDoc['stands']> = [];
   private readonly kinds: Kind[] = [];
@@ -158,6 +159,7 @@ export class Plants {
     const stones = cutStones(p.ground);
     p.scanned = d.scanned;
     p.sparse = d.sparse ?? 1;
+    p.shown = d.shown ?? [];
     p.dry = (d.straw ?? 0) > 0.6;
     p.stands = doc.stands ?? [];
     p.shared = shared(p.ground, sky, d, usualRock(doc));
@@ -221,8 +223,8 @@ export class Plants {
   /** Sow one square of ground: a list for each kind, the same whenever it is asked for. */
   private sow(i: number, j: number): Float32Array[] {
     const g = this.ground, x0 = g.x0 + i * PLOT, z0 = g.z0 + j * PLOT, out: number[][] = this.kinds.map(() => []);
-    /** broad: how wide it is known to stand, metres; 0 if nobody knows */
-    const put = (k: number, x: number, z: number, h: number, r: () => number, broad = 0) => {
+    /** broad: how wide it is known to stand, metres; 0 if nobody knows. shown: a photo has it there, so it hides nothing the photo does not */
+    const put = (k: number, x: number, z: number, h: number, r: () => number, broad = 0, shown = false) => {
       const K = this.kinds[k], c = g.classAt(x, z), spin = r() * 6.283, turn = r();
       if (c < 0 || g.slope(x, z) > (broad ? 2.6 : K.slope)) return; // what was measured stands there, however steep
       // of the ways this form was grown, one that is as broad for its height
@@ -233,7 +235,7 @@ export class Plants {
       if (Math.hypot(x, z) < K.clear + (h > 0.4 && K.form !== 'thistle' ? h * wide(w) * by * 0.9 : 0)) return;
       // a verge is cut back before it hangs over the road
       if (h > 0.5) for (let q = 0; q < 8; q++) { const a = q * 0.785, l = Math.max(0.5, h * wide(w) * by * 0.8); if (g.classAt(x + Math.cos(a) * l, z + Math.sin(a) * l) === ASPHALT) return; }
-      if (h > 0.5) {
+      if (h > 0.5 && !shown) {
         const y = g.height(x, z), most = this.most(x, y, z, h * wide(w) * by);
         if (h > most * 2.4) return;
         h = Math.min(h, most);
@@ -275,6 +277,26 @@ export class Plants {
         if (k !== undefined) put(k, x, z, this.kinds[k].h[0] + (this.kinds[k].h[1] - this.kinds[k].h[0]) * (0.4 + 0.5 * t), r);
       }
     });
+    /** the species whose height this is, on the ground it likes */
+    const which = (v: number, c: number, x: number, z: number, roll: number): number => {
+      const water = g.nearWater(x, z), green = g.green(x, z);
+      let sum = 0, pick = -1;
+      for (const pass of [0, 1]) {
+        let s = 0;
+        for (let k = 0; k < this.kinds.length; k++) {
+          const K = this.kinds[k];
+          if (!K.seen || (c === BED && !K.per[c]) || (K.wet && (water < K.wet[0] || water > K.wet[1] * (2.5 + 5 * green)))) continue;
+          const w = (K.per[c] + 0.004) * (K.wet ? 3 : 1) * (K.dry ? 1 - 0.97 * green : K.wet || K.fed ? 1 : 0.15 + this.holds(k, x, z, c)) * Math.exp(-9 * Math.max(0, v - K.h[1]) ** 2);
+          if (pass === 0) sum += w; else if (pick < 0 && (s += w) >= roll * sum) pick = k;
+        }
+      }
+      return pick;
+    };
+    for (const [x, z, h, broad] of this.shown) {
+      if (Math.floor((x - g.x0) / PLOT) !== i || Math.floor((z - g.z0) / PLOT) !== j || g.classAt(x, z) < 0 || g.built(x, z) || g.nearWater(x, z) < 0.2) continue;
+      const r = mulberry(Math.round(x * 100) * 7919 + Math.round(z * 100)), k = which(h, g.classAt(x, z), x, z, r());
+      if (k >= 0) put(k, x, z, Math.min(h, this.kinds[k].h[1] * 1.45), r, broad, true);
+    }
     if (this.scanned) {
       // where the laser met something low, stand a bush that tall
       const r = mulberry((i * 73856093) ^ (j * 19349663) ^ 4242);
@@ -287,20 +309,9 @@ export class Plants {
         // as wide as the ground round it that stands nearly as high
         let near = 0;
         for (let q = -2; q <= 2; q++) for (let p = -2; p <= 2; p++) { const w = g.mark(x + p, z + q); if (w <= 250 && w > v * 0.45) near++; }
-        const c = g.classAt(x, z), water = g.nearWater(x, z), green = g.green(x, z);
-        if (c < 0 || water < 0.2 || c === MOWN && v < 60) continue;
-        let sum = 0, pick = -1;
-        const roll = r();
-        for (const pass of [0, 1]) {
-          let s = 0;
-          for (let k = 0; k < this.kinds.length; k++) {
-            const K = this.kinds[k];
-            if (!K.seen || (c === BED && !K.per[c]) || (K.wet && (water < K.wet[0] || water > K.wet[1] * (2.5 + 5 * green)))) continue;
-            // the species whose height this is, on the ground it likes
-            const w = (K.per[c] + 0.004) * (K.wet ? 3 : 1) * (K.dry ? 1 - 0.97 * green : K.wet || K.fed ? 1 : 0.15 + this.holds(k, x, z, c)) * Math.exp(-9 * Math.max(0, v / 100 - K.h[1]) ** 2);
-            if (pass === 0) sum += w; else if (pick < 0 && (s += w) >= roll * sum) pick = k;
-          }
-        }
+        const c = g.classAt(x, z);
+        if (c < 0 || g.nearWater(x, z) < 0.2 || c === MOWN && v < 60) continue;
+        const pick = which(v / 100, c, x, z, r());
         if (pick >= 0) put(pick, x + (r() - 0.5) * 0.7, z + (r() - 0.5) * 0.7, Math.min(v / 100, this.kinds[pick].h[1] * 1.45) * (1 + r() * 0.2), r, 0.45 + 1.13 * Math.sqrt(near));
       }
     }

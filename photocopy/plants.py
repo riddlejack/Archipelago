@@ -333,7 +333,7 @@ def describe(w) -> dict:
 
 def ground(w) -> tuple[np.ndarray, int]:
     """One byte for each metre of the near ring: 0 nothing known, 1 to 250 a bush that many centimetres tall that the laser met,
-    251 (put in by `pack`) ground a photo shows to be free of bushes, 254 grass that is cut, 255 a building. Also how many bushes that makes."""
+    251 (put in by `pack`) ground a photo shows to be free of bushes, or a bank the river is cutting, 254 grass that is cut, 255 a building. Also how many bushes that makes."""
     g = w.grids[0]
     out = np.zeros((g.n, g.n), np.uint8)
     n = 0
@@ -342,6 +342,9 @@ def ground(w) -> tuple[np.ndarray, int]:
         gy, gx = np.gradient(ndimage.gaussian_filter(s.ground, 1.0), g.cell)
         # on a slope one cell's highest return stands above its middle without anything growing there
         h = s.surface - s.ground - np.hypot(gx, gy) * .6 * g.cell - .08
+        # and along the lip of a bank the highest return is the ground above: a bush there has to stand over that
+        brow = ndimage.maximum_filter(s.ground, 3)
+        h = np.where(brow - s.ground > .9 * g.cell, s.surface - brow - .08, h)
         tall = ndimage.binary_dilation(s.surface - s.ground > 2.5, iterations=1)
         k = w.data["classes"][0]
         k = k[::k.shape[0] // h.shape[0], ::k.shape[0] // h.shape[0]]
@@ -481,10 +484,22 @@ def pack(w, out) -> dict:
     low = p["low"].copy()
     for m in w.data.get("gone", {}).values():
         low[(low <= 250) & m["low"]] = 251
+    if (torn := w.data.get("raw")) is not None:  # nothing has had the time to root in a bank the river is cutting
+        low[(low <= 250) & (torn if w.data.get("lip") is None else torn & ~w.data["lip"])] = 251
     fine, n = w.data["classes"][0].shape[0], low.shape[0]
     for r, c, *_ in w.data.get("trodden", {}).values():  # nothing stands on a track the photo shows
         on = ~np.isin(w.data["classes"][0][r, c], (surface.GRASS, surface.SCRUB, surface.FIELD, surface.FOREST))
         low[r[on] * n // fine, c[on] * n // fine] = 255
+    shown = [m["bushes"] for m in w.data.get("gone", {}).values() if m.get("bushes") is not None and len(m["bushes"])]
+    if shown:  # bushes a photo shows stand where it shows them
+        S, g = np.concatenate(shown), w.grids[0]
+        r, c = g.rc(S[:, 0], S[:, 1])
+        r, c = np.round(r).astype(int), np.round(c).astype(int)
+        S, r, c = (v[(r > 0) & (c > 0) & (r < n - 1) & (c < n - 1)] for v in (S, r, c))
+        for i in (-1, 0, 1):
+            for j in (-1, 0, 1):
+                low[r + i, c + j] = np.where(low[r + i, c + j] <= 250, 251, low[r + i, c + j])
+        p["shown"] = [[round(float(v), 2) for v in q] for q in S]
     p["low"] = dict(file=out.bin("low", low), n=int(w.grids[0].n))
     if (leaves := w.data.get("fallen")) is not None:
         lin = np.clip(leaves[..., :3], 0, 1)
