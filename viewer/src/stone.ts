@@ -61,7 +61,7 @@ export const sharp = (px: N, square: N): { px: N; on: N } => ({ px: px.div(max(s
 
 /** Walked up to, a picture taken from far off is a smear: its pixels lie spread over many of ours, and hold back the true stone at just the sizes an eye looks at. So the nearer, the
  *  less of it is believed: from here on only what is `BROAD` of its pixels wide, and all that is finer is the rock's own. */
-export const BROAD = 3;
+export const BROAD = 10;
 const broader = (px: N, foot: N): N => mix(float(BROAD), float(1), smoothstep(0.12, 0.7, foot.div(px))).toVar();
 const footOf = (gx: N, gy: N): N => max(length(gx), length(gy)).max(1e-5).toVar();
 
