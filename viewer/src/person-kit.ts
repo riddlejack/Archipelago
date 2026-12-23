@@ -22,7 +22,7 @@ export interface Kit {
   index: Uint32Array[]; eye: number; lash: number; glass: number; bristle: number; half: number;
   /** how far each shape goes at most: metres, and of a normal */
   far: Float32Array; tilt: Float32Array;
-  hands: Points[]; handNear: Uint16Array; handMid: Uint16Array; foot: Points; footNear: Uint16Array;
+  hands: Points[]; handNear: Uint16Array; handMid: Uint16Array; handSecond: Uint16Array; foot: Points; footNear: Uint16Array; footSecond: Uint16Array;
   /** four half faces side by side: what differs from plain skin, young man, young woman, old man, old woman; then brows, lips and beard (hairs by rank: the more somebody has, the lower those that show) beside eight locks of hair */
   skin: THREE.Texture; marks: THREE.Texture;
 }
@@ -68,6 +68,8 @@ async function unpack(raw: ArrayBuffer): Promise<Kit> {
   const part = <T extends Float32Array | Int16Array | Uint16Array | Int8Array | Uint8Array>(n: string): T => { const [at, k, shape] = doc.parts[n]; return new Types[k as 'f4'](raw, from + at, shape.reduce((a, b) => a * b, 1)) as unknown as T; };
   /** the same, kept as steps from one point to the next, `n` to a run */
   const run = <T extends Int16Array | Uint16Array | Int8Array>(name: string, n: number): T => { const a = part<T>(name); for (let i = 0; i < a.length; i++) if (i % n) a[i] += a[i - 1]; return a; };
+  // a pack kept by a browser from before there were these
+  const lighter = (n: string, whole: () => Uint16Array): Uint16Array => (doc.parts[n] ? part<Uint16Array>(n) : whole());
   const picture = async (n: string): Promise<THREE.Texture> => {
     const [at, , [size]] = doc.parts[n], t = new THREE.Texture(await createImageBitmap(new Blob([new Uint8Array(raw, from + at, size)], { type: 'image/webp' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }));
     t.colorSpace = THREE.NoColorSpace; t.flipY = false; t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true;
@@ -177,8 +179,8 @@ async function unpack(raw: ArrayBuffer): Promise<Kit> {
   const hands = doc.poses.map((_, k): Points => { const q: Points = { at: new Float32Array(nh * 3), facing: new Float32Array(nh * 3), sky: Float32Array.from(part<Uint8Array>('handSky').subarray(k * nh, (k + 1) * nh), (v) => v / 255), uv: first.uv, n: nh }; for (let i = 0; i < nh; i++) for (let c = 0; c < 3; c++) { q.at[i * 3 + c] = whole[(k * 3 + c) * nh + i] / doc.metre; q.facing[i * 3 + c] = face[(k * 3 + c) * nh + i] / 127; } return q; });
   const [skinMap, marks] = await Promise.all([picture('skin'), picture('marks')]);
   return {
-    heads, index: [both([...near, ...bristles]), both([...part<Uint16Array>('mid'), ...eyes]), both(part<Uint16Array>('far'))], eye: doc.eye, lash: doc.lash, glass: doc.glass, bristle: n, half, far: size, tilt,
-    hands, handNear: part<Uint16Array>('handNear'), handMid: part<Uint16Array>('handMid'), foot: points('foot', doc.parts.footSky[2][0], 0, 2), footNear: part<Uint16Array>('footNear'), skin: skinMap, marks,
+    heads, index: [both([...near, ...bristles]), both([...part<Uint16Array>('mid'), ...eyes]), both(part<Uint16Array>('far')), both([...lighter('second', () => near.subarray(0, doc.near[0])), ...near.subarray(doc.near[0], doc.near[0] + doc.near[1]), ...near.subarray(doc.near[0] + doc.near[1] + doc.near[2])])], eye: doc.eye, lash: doc.lash, glass: doc.glass, bristle: n, half, far: size, tilt,
+    hands, handNear: part<Uint16Array>('handNear'), handMid: part<Uint16Array>('handMid'), handSecond: lighter('handSecond', () => part('handNear')), foot: points('foot', doc.parts.footSky[2][0], 0, 2), footNear: part<Uint16Array>('footNear'), footSecond: lighter('footSecond', () => part('footNear')), skin: skinMap, marks,
   };
 }
 

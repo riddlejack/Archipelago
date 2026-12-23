@@ -12,13 +12,14 @@ import { Area, type Site } from './doings-site';
 import { hash } from './roads';
 import type { Style, ThrongDoc } from './folk';
 import type { People, PersonAt, Crowd } from './people';
+import { PEOPLE_FULL } from './person-body';
 import type { Doable } from './person-gait';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
 /** how far each way of drawing them reaches (m, at a 50 degree view), and how many of it at most */
-const NEAR = 32, NEARS = 420, MID = 95, MIDS = 5200, FARS = 14000, LAST = 140, LASTS = 60000;
+const NEAR = 32, NEARS = 420, MID = PEOPLE_FULL ? 95 : 62, MIDS = 5200, FARS = 14000, LAST = 140, LASTS = 60000;
 /** the squares they are kept in, metres; people as different from one another as a crowd has to be */
 const CELL = 9, FACES = 420, CAST = 60;
 /** before it begins and after it ends, hours in which they come and go */

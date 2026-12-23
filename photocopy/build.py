@@ -271,7 +271,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     try:
         idx = overture.index()
         near_types = ["building", "building_part", "infrastructure", "land", "land_use", "water", "place", "segment"]
-        far_types = ["building", "water", "land_use", "segment"]
+        far_types = ["building", "building_part", "water", "land_use", "segment"]
         reach = max(near + math.hypot(cx, cz), near)
         jobs = [("near", t, reach) for t in near_types] + [("mid", t, mid) for t in far_types]
         got = net.many(lambda j: overture.query(j[1], fr, j[2], idx), jobs, 6)
@@ -493,7 +493,7 @@ def _classes(w: World):
         if r == 0 and w.data.get("terraces") is not None:  # a dry stone wall is all joints: greyer and darker than the ground it holds up
             m = walls & (k == surface.ROCK)
             c[m] = (c[m] * .3 + c[m].mean(1, keepdims=True) * .7) * .72
-        c = talus.paint(w, r, c, k)
+        c = talus.paint(w, r, surface.bare_edges(c, k, grid.cell), k)
         if r == 0:
             c = plants.shores(w, k, plants.floor(w, k, cliffs.pale(w, c)))
         K.append(k)
