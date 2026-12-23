@@ -37,6 +37,8 @@ export interface Party {
   move(t: number): void;
   /** and what goes with them */
   show?(t: number, h: Hands): void;
+  /** a lamp they have hung up, and the ground under it */
+  lamp?: { x: number; y: number; z: number; ground: number; lumen: number; tone: [number, number, number] };
   /** what stays when they go home */
   stays?(t: number, h: Hands): void;
 }

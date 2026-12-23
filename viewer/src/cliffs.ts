@@ -1,7 +1,7 @@
 // Rock faces: meshes grown by photocopy/cliffs.py out of the surveyed slope, dressed in rock looked at from the side.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, abs, attribute, cameraPosition, dFdx, dFdy, dot, exp2, float, floor, fract, int, length, log2, max, mix, normalize, oneMinus, positionWorld, property, select, smoothstep, step, texture, transformNormalToView, varying, vec2, vec3, vec4,
+  Fn, abs, attribute, cameraPosition, dFdx, dFdy, dot, exp2, float, floor, fract, int, length, log2, max, mix, normalize, oneMinus, positionWorld, pow, property, select, smoothstep, step, texture, transformNormalToView, varying, vec2, vec3, vec4,
 } from './nodes';
 import type { Source, WorldDoc } from './load';
 import type { Afar } from './afar';
@@ -195,7 +195,8 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
     pN.assign(normalize(far ? n.add(laid.lean).sub(far.grad) : n.add(laid.lean)));
     pR.assign(laid.rough);
     pL.assign(laid.lit);
-    pA.assign(paint.a.mul(open.mul(0.6).add(0.4)).mul(S ? mix(float(1), real.open, real.on.mul(0.8)) : 1).mul(laid.open).mul(far ? far.open : 1));
+    // (the mesh knows its hollows from corner to corner; close by, the stone's own cracks are what is dark)
+    pA.assign((G ? pow(max(paint.a, 0.02), smoothstep(3, 45, dist).mul(0.7).add(0.3)) : paint.a).mul(open.mul(0.6).add(0.4)).mul(S ? mix(float(1), real.open, real.on.mul(0.8)) : 1).mul(laid.open).mul(far ? far.open : 1));
     return vec4(paint.rgb.mul(paint.rgb).mul(far ? far.tint : vec3(1)).mul(S ? mix(vec3(1), real.col, real.on) : vec3(1)).mul(laid.tint).mul(mix(vec3(1), bed.rgb.mul(255 / 128), plain)), 1);
   })();
   // a shadow map's cells grow with distance, as the steps of the rock do: ask a little way out from the face
