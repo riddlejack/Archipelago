@@ -186,7 +186,11 @@ class Ground:
 
 
 def ring(poly) -> list[float]:
-    """An outline in at most CORNERS corners, to a decimetre."""
+    """An outline in at most CORNERS corners, to a decimetre; of a shape in pieces (one cut by a street may come with stray lines), its largest."""
+    if poly.geom_type != "Polygon":
+        poly = max((q for q in shapely.get_parts(poly) if q.geom_type == "Polygon"), key=lambda q: q.area, default=None)
+        if poly is None:
+            return []
     e = shapely.Polygon(poly.exterior)
     for tol in (.4, .8, 1.5, 3, 5, 8, 13, 20, 35, 60):
         q = e.simplify(tol)
