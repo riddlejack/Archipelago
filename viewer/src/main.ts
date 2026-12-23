@@ -67,5 +67,8 @@ async function open(): Promise<void> {
 
 open().catch((e) => {
   console.error(e);
-  status.textContent = `This world could not be opened. ${e instanceof Error ? e.message : e}`;
+  const why = `This world could not be opened. ${e instanceof Error ? e.message : e}`;
+  status.textContent = why;
+  // whoever waits for pictures of it is told so, and not left waiting
+  if (q.has('still')) q.getAll('view').forEach((_, i) => { void fetch(`./still/${i}`, { method: 'POST', body: why }); });
 });

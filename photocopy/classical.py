@@ -474,13 +474,13 @@ def raise_masses(j, M, A, look, rng, measured=False):
     # figures along the top count in a mapped height
     figure = float(np.clip(0.105 * top, 1.8, 5.7)) if look.statues and near and top > 20 and j.tags.get("height") and not measured and not colonnade else 0.0
     if figure:
-        drop = figure + 1.6
+        drop, line = figure + 1.6, main.eave
         for m in A:
             if m.role == "column":
                 continue
-            if m.foot > main.eave - 1:
+            if m.foot > line - 1:
                 m.foot -= drop
-            if m.kind == roofs.FLAT and not m.cap and abs(m.eave - main.eave) < 1.5:
+            if m.kind == roofs.FLAT and not m.cap and abs(m.eave - line) < 1.5:
                 m.eave -= drop
                 m.planes = m.block.planes = [(0, 0, m.eave)]
     # which way it faces: to its mapped columns, else to the street

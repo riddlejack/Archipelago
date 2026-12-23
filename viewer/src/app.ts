@@ -95,7 +95,7 @@ export class App {
     const layers = await detailLayers(new Source(''));
     const reliefs = await Relief.load(this.src, doc);
     const surfaces = doc.materials && this.q.get('rock') !== 'old' ? await Surfaces.load(this.src, doc.materials.list, doc.materials.steep) : null;
-    const grain = surfaces && doc.cliffs?.kind && surfaces.at(doc.cliffs.kind) >= 0 ? new Grain(surfaces, doc.cliffs.kind) : null;
+    const grain = surfaces && doc.cliffs?.kind && surfaces.at(doc.cliffs.kind) >= 0 ? new Grain(surfaces, doc.cliffs.kind, doc.cliffs.lie) : null;
     const lying = surfaces && doc.floor ? new Floor(surfaces, doc.floor, this.sky.sunDir, doc.plants?.sward) : null;
     const on = doc.cliffs?.coat?.kind, moss = surfaces && on && surfaces.at(on) >= 0 ? new Grain(surfaces, on) : null;
     const afar = this.q.get('afar') === 'off' ? null : await Afar.load(this.src, doc.column, surfaces, doc.cliffs?.kind, doc.plants?.kind ?? '', this.sky.sunDir);
@@ -342,7 +342,9 @@ export class App {
   /** A photo out of a window stands inside a house: draw what lies beyond its walls, until the camera has left them behind. */
   private lean(): void {
     const own = this.photo.current?.pose, c = this.camera;
-    const near = own?.clear ? Math.max(NEAR, own.clear - Math.hypot(c.position.x - own.position[0], c.position.y - own.position[1], c.position.z - own.position[2])) : NEAR;
+    // with the nose against a cliff its blocks stand nearer than anything else may; a depth kept the other way round loses nothing by it
+    const least = this.cliffs.near?.squares && this.renderer.reversedDepthBuffer ? NEAR / 5 : NEAR;
+    const near = own?.clear ? Math.max(least, own.clear - Math.hypot(c.position.x - own.position[0], c.position.y - own.position[1], c.position.z - own.position[2])) : least;
     if (Math.abs(near - c.near) < 1e-3) return;
     c.near = near;
     c.updateProjectionMatrix();
@@ -360,19 +362,22 @@ export class App {
 
   /** Tell the cliffs what the land hides, and the sun's far shadow map when it has to be drawn again (kept-shadow.ts). */
   private behind(): void {
-    const { terrain, trees, seen } = this, kept = (this.sky.sun as { kept?: KeptSunShadow }).kept;
+    const { terrain, trees, plants, seen } = this, kept = (this.sky.sun as { kept?: KeptSunShadow }).kept;
     if (seen.land !== terrain.looks) this.cliffs.behind(terrain.horizon);
     seen.land = terrain.looks;
     if (!kept) return;
-    if (seen.trees !== trees.chosen) kept.stale();
+    if (seen.trees !== trees.chosen) kept.stale(seen.turns === trees.turns);
     seen.trees = trees.chosen;
+    seen.turns = trees.turns;
+    if (seen.sown !== plants.settled) kept.stale();
+    seen.sown = plants.settled;
     // (from a little nearer than the third map begins, for the length of a shadow)
     const ends = (this.sky.sun.shadow as unknown as { _cascadeSplits: number[] })._cascadeSplits, off = (d: number) => this.street.beyond(this.camera.position, d) || this.life.beyond(this.camera.position, d);
     kept.lively[0] = off(ends[2] * 0.85 - 10);
     kept.lively[1] = off(ends[3] * 0.9);
     for (const g of [...this.street.goers, ...this.life.goers]) g.traverse((o) => { if (o.layers.mask === 1) o.layers.set(MOVERS); });
   }
-  private readonly seen = { land: -1, trees: -1 };
+  private readonly seen = { land: -1, trees: -1, turns: -1, sown: 0 };
 
   /** A frame of a picture that is built up over many. */
   private built(t: Temporal, exposing: boolean): void {
