@@ -7,6 +7,7 @@ import { HAT_NAMES, PROPS, SHOES } from './person-gear';
 import { Cut, HatPaint, Low, ShoePaint, Swim, Weave } from './person-weave';
 import type { AirDoc, Cover, KinDoc, Style } from './folk';
 import { mulberry } from './noise';
+import { faceOf } from './person-kit';
 
 /** Where and when: all that decides what people have on. */
 export interface Place { air: AirDoc; kin: KinDoc[]; cc: string }
@@ -42,8 +43,9 @@ export interface Person {
  *  0 top, face, hair, hat (shapes) | 1 shoe, prop (shapes), weight, size of the head | 2 skin, hair, top, what is under it | 3 bottom, second colour of the top, shoe, sole | 4 bag, hat, tights, socks
  *  5 cut of the top, of the bottom, weave of the top, seed | 6 beard, glasses, years beyond sixty, female | 7 hem, collar's kind (1 a hood, 3 quilted; 4 and 5 open at the sides from the hip and from the waist), shade of the hair, dark | 8 ease, curly, head (0 African, 1 East Asian, 2 European or West or South Asian), age 0..1
  *  9 bottom, drape (shapes), pleats, kind of hat | 10 the neck: front, back, half width, shape | 11 sleeve (or less than 0: a strap), tie or kind of swimwear, kind of shoe and half the bottom's hem, open and detail | 12 bottom's second and third colour and weave, top's third colour
- *  13 drape: three colours, weave | 14 hat's second and third colour, weave, kind of drape | 15 number on the back, bag, ribbon, gloves | 16 how high trousers are tucked in, sleeves of what is under, hood is up, build of the face (African * 64 + East Asian of 63) */
-export const LOOK_TEXELS = 17;
+ *  13 drape: three colours, weave | 14 hat's second and third colour, weave, kind of drape | 15 number on the back, bag, ribbon, gloves | 16 how high trousers are tucked in, sleeves of what is under, hood is up, build of the face (African * 64 + East Asian of 63)
+ *  17-20 how much of each shape the head has (person-kit.ts), then how cheerful they are, and how the hair is done where paint must say so (1 cornrows) */
+export const LOOK_TEXELS = 21;
 
 const lin = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 /** A colour in one float: eight bits a channel of the square root of its linear value, red lowest. */
@@ -107,6 +109,8 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   const one = (s: string): string => { const l = s.split(' '), w = l.map((q) => Number(q.split(':')[1] ?? 1)); let x = r() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < l.length; i++) if ((x -= w[i]) < 0) return l[i].split(':')[0]; return l[0].split(':')[0]; };
   const weigh = (w: readonly number[], u: number): number => { let s = 0; for (const v of w) s += v; let q = u * s; for (let i = 0; i < w.length; i++) if ((q -= w[i]) < 0) return i; return 0; };
   const likely = <K extends string>(o: Partial<Record<K, number>>, none: K, u = r()): K => { const l = Object.entries(o) as [K, number][]; return l.length ? l[weigh(l.map((q) => q[1]), u)][0] : none; };
+  /** what makes a face one's own, and what it has of the family's: chance of its own, so that nothing else about anybody hangs on it */
+  const own = stir(seed, 0x3c6e), kins = wish.blood && wish.clan !== undefined ? stir(wish.clan, 0x3c6e) : null, about = (q: () => number) => (q() + q() + q() + q() - 2) * 1.73, luck = () => (kins ? about(kins) * 0.75 + about(own) * 0.66 : about(own));
   const bellish = (q: () => number) => (q() + q() + q()) / 1.5 - 1; // -1..1, thick in the middle
 
   // ---- who they are
@@ -364,7 +368,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   const cut = O.cut ?? CUT[tops] ?? Cut.PLAIN, low = O.low ?? LOW[O.bottom] ?? (G.hem < 0 ? Low.PLAIN : /Skirt|Knee|Pencil|Pleat|Gym|Sari|Sarong|Lungi|Wrap|Pollera|Chima|Corte/.test(O.bottom) ? Low.SKIRT : /Legs|none/.test(O.bottom) ? Low.PLAIN : Low.CHINO), N = G.neck, strap = STRAP[tops];
   const collar = G.collar === 'hood' ? 1 : G.quilt ? 3 : tops === 'fAodai' ? 5 : /Kurta|Kameez/.test(tops) ? 4 : 0, detail = O.chest ? 3 : clamp(O.sash, 0, 9.4), bag = PROPS.indexOf(O.prop), fold = O.drape === 'none' ? 0 : /waistcoat|gilet/.test(O.drape) ? 1 : O.drape.startsWith('vest') ? 2 : O.drape === 'agbada' ? 0.3 : /shawl|blanket|poncho/.test(O.drape) ? 0.4 : 0;
   const row = [
-    TOP_NAMES.indexOf(tops), child ? (f ? 13 : 12) : years > 60 ? (f ? 11 : 5) : (f ? 6 : 0) + Math.floor(r() * 5), HAIR_NAMES.indexOf(hair), HAT_NAMES.indexOf(hat),
+    TOP_NAMES.indexOf(tops), child || years > 60 ? 0 : r() * 0, HAIR_NAMES.indexOf(hair), HAT_NAMES.indexOf(hat),
     SHOES.indexOf(O.shoe) + (f || child ? SHOES.length : 0), bag, heavy, headScale,
     pack(skin), pack(hairHex), pack(O.A), pack(O.inner),
     pack(O.a), pack(O.B), pack(O.shoeHex), pack(O.sole),
@@ -381,6 +385,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
     pack(O.hb), pack(O.hc), O.hatWeave, fold,
     O.number, bag, O.ribbon, O.gloves < 0 ? -1 : pack(O.gloves),
     tuck, O.under ? 1 : 0, /^(hood|pointed|hijab|shayla|niqab|habit|tagelmust)$/.test(hat) ? 1 : 0, Math.round(kin.face[0] * 63) * 64 + Math.round(kin.face[1] * 63),
+    ...faceOf({ build: kin.face.map((v, i) => v * 0.35 + (i === family ? 0.65 : 0)), female: f, years, heavy, luck }), own() ** 2 * (child ? 0.8 : 0.5), hair === 'cornrows' ? 1 : 0,
   ];
   return { female: f, child, old, height, age: years / 90, build: kin.face, family, tone, curl, prop: O.prop, wears: { top: tops, bottom: O.bottom, drape: O.drape, hat, shoe: O.shoe, hair }, row, r: r() };
 }

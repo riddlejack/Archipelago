@@ -189,7 +189,9 @@ grid(Part.SHOE, Set.SHOE, 14, 14, (m, _w, c, r, side, o) => {
   let lat = pw(C, 0.62) * b[1] * k * K.slim * (S < 0 ? 1.03 : 1 - 0.12 * S * S) * (K.toe ? 1 - 0.35 * smooth(0.13, 0.2, b[0]) : 1), y = S >= 0 ? mid + (top - mid) * S ** 0.85 : mid - (mid - b[3]) * (-S) ** 0.38;
   // the big toe side of a bare foot is the longer and the higher
   let z = b[0] * k * (b[0] > 0.1 ? K.long : 1) + (r === 0 ? -0.004 : r === 14 ? 0.003 : 0);
-  if (K.foot) { const big = end < 1 ? 0.5 : smooth(0.03, -0.03, lat); z -= 0.026 * (1 - big) * smooth(0.10, 0.18, b[0]); y += (S > 0 ? 0.005 : 0) * big * bell(b[0], 0.165, 0.02); lat *= 1; if (lift && S < 0) lat *= 1.10; }
+  if (K.foot) { const big = end < 1 ? 0.5 : smooth(0.03, -0.03, lat); z -= 0.026 * (1 - big) * smooth(0.10, 0.18, b[0]); y += (S > 0 ? 0.005 : 0) * big * bell(b[0], 0.165, 0.02);
+    // near by there is a modelled foot (person-body.ts), and this is inside it; what shows below is the sole of a sandal
+    if (S >= -0.2) { lat *= 0.80; y -= 0.007; z -= 0.004; } else if (lift) { lat *= 1.12; y = min(y, -0.067); } else { lat *= 0.86; y += 0.005; } }
   const inward = 0.007 * smooth(0.05, 0.2, b[0]);
   o.p.set(HIP_X + lat * end - inward, 0.08 + lerp(mid, y, end) + toe, z);
   o.n = null; o.ao = lerp(0.55, 1, smooth(0.0, 0.03, o.p.y)) * (S > 0 && !K.foot ? lerp(0.75, 1, smooth(0.03, 0.09, b[0])) : 1); o.u = o.p.x - HIP_X + inward; o.v = o.p.y; o.crease = 0;

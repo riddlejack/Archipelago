@@ -3,7 +3,8 @@
 import * as THREE from 'three/webgpu';
 import { renderGroup, uniform } from './nodes';
 import { ARMS, BONES, FRAMES, IDLES, IDLE_FRAMES, IDLE_SECONDS, TALL, bakePoses, cycleOf, type ArmStyle, type Doable, type IdleStyle } from './person-gait';
-import { NAMES, Set as Kind, Shapes } from './person-body';
+import { HANDS, NAMES, Set as Kind, Shapes } from './person-body';
+import type { Kit } from './person-kit';
 import { LOOK_TEXELS, anyplace, person, type Person, type Place, type Wish } from './person-dress';
 import { contactMaterial, personMaterial } from './person-look';
 import type { Cover, SpotDoc, Style } from './folk';
@@ -47,6 +48,8 @@ interface Level { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; a: Float
 interface Known { who: Person; row: number; arm: ArmStyle; idle: IdleStyle; walk: number; key: string }
 /** Where in a row (person-dress.ts) the numbers of shapes stand, and which set each is from. */
 const SHAPES: [at: number, set: Kind][] = [[0, Kind.TOP], [3, Kind.HAT], [4, Kind.SHOE], [5, Kind.PROP], [36, Kind.BOTTOM], [37, Kind.DRAPE]];
+/** what is done with hands laid flat, on something or against one another */
+const FLAT = /^(sit|sitLean|tailor|kneel|kneelPray|bow|lieBack|lieFront|legsOut|recline|pray|prayOpen|shade|wave|taichi|crawl|breast|tread|float|prone|surf)$/;
 /** whom an unchanging person turned out to be */
 const FOUND = Symbol('known');
 type Marked = PersonAt & { [FOUND]?: Known };
@@ -75,12 +78,12 @@ export class People {
   private readonly shapes: Shapes;
   readonly place: Place;
 
-  /** `place`: the air and the kinds of people there are (or 0 deep winter .. 1 high summer, and anybody); `spots`: what they may be found doing. */
-  constructor(_sky: Sky, place: Place | number = 0.6, spots: readonly SpotDoc[] = []) {
+  /** `kit`: heads and hands, from `loadKit`; `place`: the air and the kinds of people there are (or 0 deep winter .. 1 high summer, and anybody); `spots`: what they may be found doing. */
+  constructor(_sky: Sky, kit: Kit, place: Place | number = 0.6, spots: readonly SpotDoc[] = []) {
     this.place = typeof place === 'number' ? anyplace(place * 34 - 6) : place;
     this.looksTex = new THREE.DataTexture(this.looks, LOOK_TEXELS, MOST, THREE.RGBAFormat, THREE.FloatType);
     this.looksTex.needsUpdate = true;
-    const shapes = (this.shapes = new Shapes(this.wanted(spots))), T = { shapes: shapes.texture, poses: this.poses.texture, looks: this.looksTex, clock: this.clock };
+    const shapes = (this.shapes = new Shapes(kit, this.wanted(spots))), T = { kit, shapes: shapes.texture, poses: this.poses.texture, looks: this.looksTex, clock: this.clock };
     this.levels = shapes.levels.map((base, i) => {
       // the middle one is drawn a second time for the near ones' shadows
       const cap = CAP[i] + (i === 1 ? CAP[0] + 200 : 0), geo = new THREE.InstancedBufferGeometry();
@@ -230,17 +233,21 @@ export class People {
 
   /** Writes one person into a level's row. */
   private put(L: Level, i: number, p: PersonAt, time: number): void {
-    const k = this.know(p), s = (p.height ?? k.who.height) / TALL, o = i * 4, sex = k.who.female || k.who.child ? 3 : 0, at = this.frame(p, k, s, time);
+    const k = this.know(p), s = (p.height ?? k.who.height) / TALL, o = i * 4, sex = k.who.female || k.who.child ? HANDS.length : 0, at = this.frame(p, k, s, time);
     L.a[o] = p.x; L.a[o + 1] = p.y; L.a[o + 2] = p.z; L.a[o + 3] = p.yaw;
     L.b[o] = at[0]; L.b[o + 1] = at[1]; L.b[o + 2] = at[2]; L.b[o + 3] = s;
     let left: number, right: number;
-    if (p.act) [left, right] = this.poses.loops[this.acts(p.act, k)].hands;
+    const doing = p.act && this.acts(p.act, k), talks = doing ? /talk/i.test(doing) : p.speed < 0.1 && k.idle === 'talk';
+    if (doing) {
+      [left, right] = this.poses.loops[doing].hands;
+      if (FLAT.test(doing)) { if (!left) left = 3; if (!right) right = 3; } else if (doing === 'point') right = 4;
+    }
     else {
       // each hand: open, round a phone, or closed on a strap or a handle
       const goes = p.speed > 0.23, phone = goes ? k.arm === 'phone' : k.idle === 'phone' || k.idle === 'photo', strap = goes ? k.arm === 'strap' : k.idle === 'strap', bag = k.who.prop === 'handbag' || k.who.prop === 'shopping';
       left = strap ? 2 : 0; right = phone ? 1 : bag ? 2 : 0;
     }
-    L.c[o] = k.row; L.c[o + 1] = sex + left + (sex + right) * 8; L.c[o + 2] = at[3]; L.c[o + 3] = at[4];
+    L.c[o] = k.row; L.c[o + 1] = sex + left + (sex + right) * 32 + (talks ? 1024 : 0); L.c[o + 2] = at[3]; L.c[o + 3] = at[4];
   }
 
   update(camera: THREE.PerspectiveCamera, time: number): void {

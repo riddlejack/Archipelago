@@ -4,7 +4,7 @@
 import * as THREE from 'three/webgpu';
 import { ARM_OUT, BONE, shoulder } from './person-rig';
 
-export const enum Part { TOP, COLLAR, SLEEVE, PANTS, SKIRT, LEG, ARM, HEAD, EAR, HAIR, HAT, HAND, SHOE, BAG, PHONE, STRAP, VEIL, DRAPE }
+export const enum Part { TOP, COLLAR, SLEEVE, PANTS, SKIRT, LEG, ARM, HEAD, EYE, HAIR, HAT, HAND, SHOE, BAG, PHONE, STRAP, VEIL, DRAPE }
 /** What is chosen on its own: any top goes with any bottom, and with whatever is laid over both. */
 export const enum Set { TOP, HEAD, HAIR, HAT, SHOE, PROP, HAND_L, HAND_R, BOTTOM, DRAPE }
 export const SETS = 10;
@@ -116,14 +116,20 @@ export function scalp(a: number, y: number, o: THREE.Vector3, thin = 1): THREE.V
 export interface Skin { a: number; b: number; c: number; wb: number; wc: number }
 export interface Point { p: THREE.Vector3; ao: number; u: number; v: number; crease: number; s: Skin;
   /** which way it faces, where the grid itself cannot tell */ n: THREE.Vector3 | null;
-  /** how far cloth stands off the leg under it, metres: what falls when the leg lies down */ loose: number }
+  /** how far cloth stands off the leg under it, metres: what falls when the leg lies down */ loose: number;
+  /** for what a heavy body does not change: the way hair runs, or where a nail is */ x: THREE.Vector3 }
 export type At = (model: number, heavy: number, c: number, r: number, side: number, out: Point) => boolean;
 export interface Level { cols: number[]; rows: number[] }
-export interface Grid { part: Part; set: Set; side: number; cols: number; rows: number; at: At; near: boolean; mid?: Level; far?: Level; puff?: number }
+export interface Grid { part: Part; set: Set; side: number; cols: number; rows: number; at: At; near: boolean; mid?: Level; far?: Level; puff?: number;
+  /** not a grid at all but `cols` + 1 loose points and the triangles between them, near and at the middle distance */ mesh?: [near: ArrayLike<number>, mid?: ArrayLike<number>] }
 
 export const grids: Grid[] = [];
 export const grid = (part: Part, set: Set, cols: number, rows: number, at: At, mid?: Level, far?: Level, o: { mirror?: boolean; near?: boolean; puff?: number; setR?: Set } = {}) => {
   for (const side of o.mirror ? [1, -1] : [1]) grids.push({ part, set: side < 0 ? o.setR ?? set : set, side, cols, rows, at, near: o.near ?? true, mid, far, puff: o.puff });
+};
+/** Points with triangles of their own. They must say which way they face. */
+export const mesh = (part: Part, set: Set, count: number, at: At, near: ArrayLike<number>, o: { mid?: ArrayLike<number>; mirror?: boolean; setR?: Set } = {}) => {
+  for (const side of o.mirror ? [1, -1] : [1]) grids.push({ part, set: side < 0 ? o.setR ?? set : set, side, cols: count - 1, rows: 0, at, near: true, mesh: [near, o.mid] });
 };
 /** The angle of a ring's column, with the seam behind. */
 export const round = (c: number, n: number) => ((c * 2) / n - 1) * PI;

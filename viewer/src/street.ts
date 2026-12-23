@@ -3,6 +3,7 @@
 import * as THREE from 'three/webgpu';
 import { Cars, pickCar, type CarAt } from './cars';
 import { People, type PersonAt } from './people';
+import { loadKit } from './person-kit';
 import { Furniture } from './furniture';
 import { Plan } from './buildings-plan';
 import { Roads, hash } from './roads';
@@ -54,6 +55,7 @@ export class Street {
     s.terrain = terrain;
     s.offset = doc.time.offset_h;
     if (!doc.streets.length && !doc.things.length && !doc.folk?.spots.length) return s;
+    const heads = loadKit().catch((e: unknown) => { console.warn('nobody can be drawn:', e); return null; });
     const cc = (doc.place.cc ?? '').toUpperCase(), at = new Date(doc.time.utc), hour = at.getUTCHours() + at.getUTCMinutes() / 60 + doc.time.offset_h;
     const plan = (s.plan = new Plan(doc.rings[0], buildings)), roads = new Roads(doc, plan), walks = new Walks(doc, roads, terrain, plan);
     roads.lay();
@@ -82,12 +84,13 @@ export class Street {
       if (parked.length) s.notes.push({ part: 'parked cars', how: 'invented', source: 'Photocopy', detail: `${parked.length} along kerbs wide enough to park at, clear of junctions, crossings, hydrants and stops` });
       if (s.traffic.cars.length) s.notes.push({ part: 'traffic', how: 'invented', source: 'Photocopy', detail: `${s.traffic.cars.length} cars, as many as the size of each road and the hour suggest, on the ${roads.left ? 'left' : 'right'}; lights where the map has them, their timing made up` });
     }
-    if (s.walkers.list.length || s.walkers.standing.length || doc.folk?.spots.length) {
-      s.people = new People(sky, doc.folk ? { air: doc.folk.air, kin: doc.folk.kin, cc } : undefined, doc.folk?.spots);
+    const kit = s.walkers.list.length || s.walkers.standing.length || doc.folk?.spots.length ? await heads : null;
+    if (kit) {
+      s.people = new People(sky, kit, doc.folk ? { air: doc.folk.air, kin: doc.folk.kin, cc } : undefined, doc.folk?.spots);
       s.young = doc.folk?.kin[0]?.ages[0] ?? 0.1;
       s.group.add(s.people.group);
     }
-    if (s.walkers.list.length || s.walkers.standing.length) {
+    if (kit && s.walkers.list.length + s.walkers.standing.length) {
       s.notes.push({ part: 'people', how: 'invented', source: 'Photocopy', detail: `${s.walkers.list.reduce((n, w) => n + w.size, 0) + s.walkers.standing.length} on pavements and paths, as many as the hour and what is round them suggest` });
     }
     const trunks: [number, number][] = [], low: [number, number, number][] = [], ring = doc.rings[0];

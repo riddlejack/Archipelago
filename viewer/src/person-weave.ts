@@ -379,17 +379,16 @@ export function paintHat(K: Paint): void {
   });
 }
 
-export function paintShoe(K: Paint): void {
-  const { c, l, unpack, q, y, uv, seed, edge, line, rough, flesh, near } = K, z = q.z, code = floor(l(11).z), codeIs = (k: number): N => code.equal(k), lD = l(3).toVar(), canvas = codeIs(ShoePaint.SNEAKER), foot = codeIs(ShoePaint.BARE).or(codeIs(ShoePaint.SANDAL)).or(codeIs(ShoePaint.FLIPFLOP));
+/** `bare` paints the modelled foot, near by. */
+export function paintShoe(K: Paint, bare?: (skin: N) => void): void {
+  const { c, l, unpack, q, y, uv, seed, edge, line, rough, flesh } = K, z = q.z, code = floor(l(11).z), codeIs = (k: number): N => code.equal(k), lD = l(3).toVar(), canvas = codeIs(ShoePaint.SNEAKER), foot = codeIs(ShoePaint.BARE).or(codeIs(ShoePaint.SANDAL)).or(codeIs(ShoePaint.FLIPFLOP));
   const thick = codeIs(ShoePaint.SNOW).or(codeIs(ShoePaint.SKI)), sole = canvas.select(float(0.030).sub(smoothstep(0.05, 0.12, z).mul(0.006)), foot.select(codeIs(ShoePaint.BARE).select(float(-1), float(0.014)), thick.select(float(0.034), float(0.013).add(step(z, -0.028).mul(codeIs(ShoePaint.SLIPPER).select(0.0, 0.010))))));
   const lace = smoothstep(0.3, 0.5, tri(z.mul(95))).mul(edge(abs(uv.x).sub(0.017))).mul(step(0.018, z)).mul(step(z, 0.098)).mul(step(0.05, y));
   c.assign(unpack(lD.z));
   If(foot, () => {
     const hide = unpack(lD.z).toVar(), skin = vec3(flesh).toVar();
-    // toes: five, with a nail on each, and lines between
-    const t = uv.x.add(0.045).mul(55), i = floor(t), v = fract(t).sub(0.5), tip = float(0.176).sub(uv.x.add(0.03).max(0).mul(0.34)), toes = smoothstep(tip.sub(0.052), tip.sub(0.030), z);
-    if (near) { skin.mulAssign(oneMinus(smoothstep(0.34, 0.5, abs(v)).mul(toes).mul(0.45))); skin.assign(mix(skin, skin.mul(1.25).add(vec3(0.05, 0.03, 0.03)), edge(length(vec2(v.mul(0.013), z.sub(tip).add(0.004).mul(0.8))).sub(0.0045)).mul(step(0.012, y)).mul(0.55))); }
-    skin.mulAssign(i.mul(0).add(1)); skin.mulAssign(mix(vec3(1), vec3(1.05, 0.90, 0.86), smoothstep(0.02, 0.0, y).max(toes.mul(0.5))));
+    if (bare) bare(skin);
+    skin.mulAssign(mix(vec3(1), vec3(1.05, 0.90, 0.86), smoothstep(0.02, 0.0, y).max(smoothstep(0.12, 0.15, z).mul(0.5))));
     // two bars and a strap round the heel; or one thong from between the toes
     const bars = edge(abs(z.sub(0.105).add(abs(uv.x).mul(0.25))).sub(0.013)).max(edge(abs(z.sub(0.045)).sub(0.012))).max(edge(abs(y.sub(0.072)).sub(0.007)).mul(step(z, 0.045))), thong = edge(abs(abs(uv.x.add(0.012)).sub(float(0.128).sub(z).mul(0.42))).sub(0.0045)).mul(step(z, 0.132)).mul(step(0.045, z)).mul(step(0.016, y)), strap = select(codeIs(ShoePaint.SANDAL), bars, codeIs(ShoePaint.FLIPFLOP).select(thong, 0));
     c.assign(mix(skin, hide, strap)); rough.assign(mix(float(0.60), float(0.55), strap));
