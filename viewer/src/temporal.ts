@@ -250,6 +250,8 @@ export function markMoving(material: Material): (() => void) | null {
   const m = material as Marked;
   if (m.transparent) {
     if (m.blending !== NormalBlending && m.blending !== CustomBlending) return null;
+    // light in the air (casters.ts `adds`) hides nothing: its whole square would else count as see-through, and shade be left out of it
+    if (m.userData.adds) return null;
     const was = { blending: m.blending, blendSrc: m.blendSrc, blendDst: m.blendDst, blendEquation: m.blendEquation, blendSrcAlpha: m.blendSrcAlpha, blendDstAlpha: m.blendDstAlpha, blendEquationAlpha: m.blendEquationAlpha };
     if (m.blending === NormalBlending) {
       m.blendSrc = m.premultipliedAlpha ? OneFactor : SrcAlphaFactor;

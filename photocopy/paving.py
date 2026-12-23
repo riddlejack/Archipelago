@@ -563,6 +563,14 @@ def unkerbed(w, plan: Plan) -> list[tuple]:
     return pick
 
 
+def _less(line, area):
+    """What of a line lies outside an area. An area that has points and lines hanging on it, or a line in pieces of several kinds, is more than the library subtracts at once."""
+    try:
+        return line.difference(area)
+    except shapely.errors.GEOSException:
+        return shapely.union_all([g.difference(area.buffer(0)) for g in getattr(line, "geoms", [line]) if "LineString" in g.geom_type])
+
+
 def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
     """Those streets, written as `kerbs` writes a pavement; but for what lies in an open square (`open_`), which is laid whole."""
     h, pick = habit(w), unkerbed(w, plan)
@@ -579,7 +587,7 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
         road = shapely.union_all([g for g in road.geoms if g.geom_type in ("Polygon", "MultiPolygon")])
     P, runs, count = [], [], first
     for k, (s, laid) in enumerate(pick):
-        line = s.geom.intersection(plan.box).difference(road)
+        line = _less(s.geom.intersection(plan.box), road)
         for piece in getattr(line, "geoms", [line]):
             if piece.geom_type != "LineString" or piece.length < 5:
                 continue
