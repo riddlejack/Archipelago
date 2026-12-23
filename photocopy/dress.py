@@ -40,7 +40,7 @@ def learn(w, u: dict, image: np.ndarray, people: np.ndarray | None = None) -> di
     # a coarse survey gives the network's distances no sure scale, but one scale fits them all, and what stands in front is nearer
     k = 1.0 if u["measured"] or not known.any() else float(np.median(free[known] / survey[known]))
     far = known & (free < survey * k * 1.6) & (free > survey * k / 2)
-    ground = ok & (u["lies"] & (survey > 1 / REACH) if u["lies"] is not None and u["measured"] else far)
+    ground = ok & (u.get("earth", u["lies"]) & (survey > 1 / REACH) if u["lies"] is not None and u["measured"] else far)
     from .unfold import _on_water
     ground &= ~_on_water(w, c, survey)
     out = {}
