@@ -142,6 +142,18 @@ def skull_share(P):
     return smooth(low, low + np.interp(a, [0, 60, 100, 180], [0.050, 0.044, 0.026, 0.030]), P[:, 1])
 
 
+_pairs = np.array(sorted({(min(a, b), max(a, b)) for f, _ in FACE for a, b in zip(f, list(f[1:]) + [f[0]])}))
+_many = np.maximum(np.bincount(_pairs.ravel(), minlength=len(V)), 1)[:, None]
+
+
+def smoothed(X, much, times=24):
+    """Each point drawn towards the middle of its neighbours, as far as `much` says, and by turns pushed out again, so that little shrinks."""
+    for i in range(times):
+        near = np.stack([np.bincount(_pairs[:, 0], X[_pairs[:, 1], k], len(V)) + np.bincount(_pairs[:, 1], X[_pairs[:, 0], k], len(V)) for k in range(3)], 1) / _many
+        X = X + (near - X) * ((-0.32 if i % 2 else 0.5) * much * (np.bincount(_pairs.ravel(), minlength=len(V)) > 0))[:, None]
+    return X
+
+
 def seated(P, neck):
     """A head of the base mesh, moved to where the viewer has its heads and brought to the plain skull, with a neck that goes into any collar."""
     e = P[np.concatenate(EYE)].mean(0)
@@ -155,6 +167,7 @@ def seated(P, neck):
     X[:, 2] += 0.0788 - front  # the plain skull there, so that one brow goes over into the other without a step
     m = skull_share(X)[:, None]
     X = X * (1 - m) + scalp_out(X) * m
+    X = smoothed(X, smooth(1.655, 1.675, X[:, 1]) * smooth(1.728, 1.706, X[:, 1]) * smooth(0.020, 0.050, X[:, 2]), 140)
     # nothing round the skull stands proud of the plain head; ears, nose and chin may
     a = np.arctan2(X[:, 0], X[:, 2] - HEAD_Z)
     back = smooth(1.0, 1.9, np.abs(a))
@@ -213,7 +226,7 @@ def slider(up, down):
 
 
 # the base mesh's middling people are a sullen lot, and its women have men's bones: what to give them all, and what to give women
-GRACE = [("mouthCorners", 0.30, 0), ("under", -0.15, 0), ("mouthOut", -0.15, 0), ("browLow", -0.10, -0.30), ("browOut", -0.10, -0.40), ("eyesBig", 0.10, 0.30), ("eyesOpen", 0.20, 0.20), ("jaw", 0, -0.35), ("chinWide", 0, -0.35), ("chinOut", 0, -0.15), ("noseWide", 0, -0.20), ("noseOut", 0, -0.20), ("noseBridge", 0, -0.20), ("lipUpper", 0, 0.12), ("cheekIn", 0, -0.2), ("browTilt", 0, 0.25)]
+GRACE = [("mouthCorners", 0.50, 0), ("under", -0.15, 0), ("mouthOut", -0.15, 0), ("browLow", -0.10, -0.30), ("browOut", -0.10, -0.40), ("eyesBig", 0.10, 0.30), ("eyesOpen", 0.20, 0.20), ("jaw", 0, -0.35), ("chinWide", 0, -0.35), ("chinOut", 0, -0.15), ("noseWide", 0, -0.20), ("noseOut", 0, -0.20), ("noseBridge", 0, -0.20), ("lipUpper", 0, 0.12), ("cheekIn", 0, -0.2), ("browTilt", 0, 0.25)]
 _by = {n: slider(u, d) for n, u, d, _ in LUCK}
 for (r, g, a, b), X in corners.items():
     X += sum(_by[n] * (k + (w if g == "female" and a in ("young", "old") else 0)) for n, k, w in GRACE)
@@ -496,10 +509,12 @@ weight = np.where(np.array([u < 0 for _, u in W]), 0.05, weight)
 NEAR = thin(T, np.array([s[:NS] for s in SHAPES]), weight, 2230, seam, line)
 # the mouth ends in a wall, or one would see through the head
 _e = {(t[a], t[b]) for t in NEAR.tolist() for a, b in ((0, 1), (1, 2), (2, 0))}
-_rim = [(a, b) for a, b in _e if (b, a) not in _e and W[a][1] == W[b][1] == -1 and M[a][2] < 0.056 and M[a][0] + M[b][0] > 1e-5]
+_shut = {(OF[a], OF[b]) for a, b in _e}
+_rim = sorted((a, b) for a, b in _e if (OF[b], OF[a]) not in _shut and W[a][1] == W[b][1] == -1 and M[a][0] + M[b][0] > 1e-5)
 _end = min({i for e in _rim for i in e}, key=lambda i: M[i][0] + 0.01 * M[i][1])
-NEAR = np.concatenate([NEAR, [[b, a, _end] for a, b in _rim if _end not in (a, b)]])
-print("triangles behind the mouth:", 2 * len(_rim))
+_wall = [[b, a, _end] for a, b in _rim if _end not in (a, b)]
+NEAR = np.concatenate([NEAR, _wall, [t[::-1] for t in _wall]])
+print("triangles behind the mouth:", 4 * len(_wall), "round", [np.round(M[a] * 1000).astype(int).tolist() for a, _ in _rim])
 # further off a seam is not seen: its points are one
 first = np.array([of_v[v][0] for v in OF])
 T1 = first[NEAR]
@@ -650,6 +665,8 @@ for age, sex in SKINS:
     wide = blurred(c, 40, ON_FACE)
     c = c / (wide.mean(-1, keepdims=True) ** 0.40 * wide ** 0.55)
     c = c / np.median(c[ON_FACE & (WHERE[..., 3] < 0.05) & (pz > 0.02) & (py > 1.56)], 0)
+    # and on the forehead, which goes over into skin with nothing on it, more of it still
+    c = c / blurred(c, 11, ON_FACE) ** (0.85 * smooth(1.648, 1.664, py) * smooth(0.02, 0.05, pz))[..., None]
     if age == "young":
         red = c[..., 0] / np.maximum(c[..., 1], 1e-3)
         lips = lips + red / 2
@@ -849,9 +866,9 @@ P[:, 0] -= 0.003
 # the leg's own end is x 0.032, ahead 0.037, behind 0.038 (person-form.ts, LEGS); the foot comes out of it a little below that
 _t = np.arctan2(P[:, 0], P[:, 2])
 _leg = lambda y: 1 / np.sqrt((np.sin(_t) / 0.0335) ** 2 + (np.cos(_t) / np.where(np.cos(_t) > 0, np.interp(y, [0.07, 0.11, 0.16], [0.045, 0.0375, 0.036]), 0.0385)) ** 2)
-_k = smooth(0.074, 0.098, P[:, 1])
+_k = smooth(0.062, 0.084, P[:, 1])
 R = np.hypot(P[:, 0], P[:, 2])
-R2 = R * (1 - _k) + _leg(P[:, 1]) * np.interp(P[:, 1], [0.085, 0.104, 0.118], [1.03, 1.005, 0.93]) * _k
+R2 = R * (1 - _k) + _leg(P[:, 1]) * np.interp(P[:, 1], [0.070, 0.082, 0.096, 0.115], [1.03, 1.0, 0.88, 0.70]) * _k
 P[:, [0, 2]] *= (R2 / np.maximum(R, 1e-6))[:, None]
 keep_ = P[:, 1] < 0.125
 FTRI = FTRI[keep_[FTRI].all(1)]
@@ -859,6 +876,11 @@ F0 = P
 FN = thin(FTRI, F0[None], 0.6 + 1.6 * smooth(0.10, 0.14, F0[:, 2]), 470, np.zeros(len(F0), bool), rimmed(FTRI, len(F0)))
 _u = np.unique(FN)
 FNORM = normals(F0, FTRI)
+# where it goes up into the leg it is lit as the leg is
+_o = np.stack([np.sin(_t), np.full(len(F0), 0.05), np.cos(_t)], 1)
+_k = smooth(0.055, 0.082, F0[:, 1])[:, None]
+FNORM = FNORM * (1 - _k) + _o * _k
+FNORM /= np.linalg.norm(FNORM, axis=1, keepdims=True)
 FUV = np.ones((len(F0), 2))
 for k in range(1, 6):  # nails again
     w = pull(f"toe{k}-{2 if k == 1 else 3}.L")[FV]
@@ -866,7 +888,7 @@ for k in range(1, 6):  # nails again
     tip, mid = F0[on][:, 2].max(), (F0[on][:, 0].min() + F0[on][:, 0].max()) / 2
     FUV[on, 0] = np.clip((F0[on][:, 0] - mid) / (0.0125 if k == 1 else 0.0070), -1.5, 1.5)
     FUV[on, 1] = np.where(FNORM[on][:, 1] > 0.1, tip - F0[on][:, 2], 1) * (0.62 if k == 1 else 1)
-FAO = open_sky(F0[_u], FNORM[_u], F0, FN, near=0.06)
+FAO = np.maximum(open_sky(F0[_u], FNORM[_u], F0, FN, near=0.06), smooth(0.060, 0.090, F0[_u][:, 1]))
 _i = np.full(len(F0), -1)
 _i[_u] = np.arange(len(_u))
 FN, F0, FNORM, FUV = _i[FN], F0[_u], FNORM[_u], FUV[_u]

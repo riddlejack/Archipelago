@@ -382,7 +382,7 @@ export function paintHat(K: Paint): void {
 /** `bare` paints the modelled foot, near by. */
 export function paintShoe(K: Paint, bare?: (skin: N) => void): void {
   const { c, l, unpack, q, y, uv, seed, edge, line, rough, flesh } = K, z = q.z, code = floor(l(11).z), codeIs = (k: number): N => code.equal(k), lD = l(3).toVar(), canvas = codeIs(ShoePaint.SNEAKER), foot = codeIs(ShoePaint.BARE).or(codeIs(ShoePaint.SANDAL)).or(codeIs(ShoePaint.FLIPFLOP));
-  const thick = codeIs(ShoePaint.SNOW).or(codeIs(ShoePaint.SKI)), sole = canvas.select(float(0.030).sub(smoothstep(0.05, 0.12, z).mul(0.006)), foot.select(codeIs(ShoePaint.BARE).select(float(-1), float(0.014)), thick.select(float(0.034), float(0.013).add(step(z, -0.028).mul(codeIs(ShoePaint.SLIPPER).select(0.0, 0.010))))));
+  const thick = codeIs(ShoePaint.SNOW).or(codeIs(ShoePaint.SKI)), sole = canvas.select(float(0.030).sub(smoothstep(0.05, 0.12, z).mul(0.006)), foot.select(codeIs(ShoePaint.BARE).select(float(-1), float(0.0155)), thick.select(float(0.034), float(0.013).add(step(z, -0.028).mul(codeIs(ShoePaint.SLIPPER).select(0.0, 0.010))))));
   const lace = smoothstep(0.3, 0.5, tri(z.mul(95))).mul(edge(abs(uv.x).sub(0.017))).mul(step(0.018, z)).mul(step(z, 0.098)).mul(step(0.05, y));
   c.assign(unpack(lD.z));
   If(foot, () => {

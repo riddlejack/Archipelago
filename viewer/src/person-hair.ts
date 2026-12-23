@@ -103,7 +103,7 @@ grid(Part.HAIR, Set.HAIR, HAIR_COLS, SHELL + HANG, (m, _w, c, r, _s, o) => {
   o.u = (a * 0.09) + 3; o.v = f * 0.16; o.s = one(BONE.HEAD);
   o.ao = lerp(0.95, 0.75, smooth(0.6, 1, f)); o.crease = smooth(0.80, 1, f) * (H.side > 0.035 ? 0.4 : 1);
   if (H.shorn) o.crease = max(o.crease, smooth(H.shorn - 0.04, H.shorn + 0.10, f + (cos(a) > 0 ? -0.22 * cos(a) : 0)));
-  if (!open && r >= SHELL) { o.p.z = lerp(o.p.z, HEAD_Z, 0.06); o.p.x *= 0.94; o.ao = 0.5; } // tucked in at the edge
+  if (!open && r >= SHELL) { o.p.z = lerp(o.p.z, HEAD_Z, 0.15); o.p.x *= 0.86; o.ao = 0.5; } // tucked in at the edge
   if (open > 0) {
     if (r === SHELL + HANG) { o.p.x *= 0.84; o.p.z = lerp(o.p.z, HEAD_Z, 0.16); }
     o.v = 0.106 + t * (H.hang! + 0.05); o.crease = abs(a) < 1.4 ? 0 : 0.9 * smooth(0.80, 1, t);
@@ -132,7 +132,7 @@ grid(Part.HAIR, Set.HAIR, 12, 9, (m, _w, c, r, _s, o) => {
 
 // ------------------------------------------------------------------------------------------------ locks
 
-export const LOCKS = 112;
+export const LOCKS = 104;
 const ACROSS = 3, DOWN = 7;
 /** The point of the hair's surface that lies in direction d from the middle of the skull, and how far down from the crown (1 is the hairline). */
 function toward(H: Hair, d: THREE.Vector3, o: THREE.Vector3): number {
