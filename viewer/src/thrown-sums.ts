@@ -37,8 +37,55 @@ export function thrownOpen({ tops, feet, cell }: { tops: Float32Array; feet: Flo
   return { high, far };
 }
 
+/** The ground of a street with sun on it, as the fronts round it see it: for the four quarters, how much of what lies before a wall there is lit.
+ *  Only as far as houses close that quarter off: open ground is in the light from all round already. */
+export function thrownFloor({ tops, feet, cell, sun: [sx, sy, sz] }: { tops: Float32Array; feet: Float32Array; cell: number; sun: [number, number, number] }): Uint8Array {
+  const out = new Uint8Array(PLAN * PLAN * 4), flat = Math.hypot(sx, sz), base = new Float32Array(PLAN * PLAN), away = new Float32Array(PLAN * PLAN).fill(1e6);
+  if (sy < 0.02) return out;
+  // the ground anywhere is that of the nearest house, near enough: handed on from cell to cell, once down the plan and once up
+  for (let k = 0; k < PLAN * PLAN; k++) if (tops[k] > -1e5) { away[k] = 0; base[k] = feet[k]; }
+  const from = (k: number, o: number, d: number): void => { if (away[o] + d < away[k]) { away[k] = away[o] + d; base[k] = base[o]; } };
+  for (let j = 1; j < PLAN - 1; j++) for (let i = 1; i < PLAN - 1; i++) { const k = j * PLAN + i; from(k, k - 1, 1); from(k, k - PLAN, 1); from(k, k - PLAN - 1, 1.41); from(k, k - PLAN + 1, 1.41); }
+  for (let j = PLAN - 2; j > 0; j--) for (let i = PLAN - 2; i > 0; i--) { const k = j * PLAN + i; from(k, k + 1, 1); from(k, k + PLAN, 1); from(k, k + PLAN + 1, 1.41); from(k, k + PLAN - 1, 1.41); }
+  const near = REACH / cell, lit = new Uint8Array(PLAN * PLAN), climb = flat > 1e-3 ? sy / flat : 1e3, ux = sx / (flat || 1), uz = sz / (flat || 1), most = Math.min(Math.ceil(90 / cell), Math.ceil(110 / climb / cell));
+  for (let j = 0; j < PLAN; j++) for (let i = 0; i < PLAN; i++) {
+    const k = j * PLAN + i;
+    if (tops[k] > -1e5 || away[k] > near) continue;
+    let sees = 1;
+    for (let s = 1; s <= most; s++) {
+      const x = Math.round(i + ux * s), z = Math.round(j + uz * s);
+      if (x < 0 || z < 0 || x >= PLAN || z >= PLAN) break;
+      if (tops[z * PLAN + x] - base[k] > s * cell * climb) { sees = 0; break; }
+    }
+    lit[k] = sees;
+  }
+  // seen from three metres up, what lies a few metres off counts most
+  const steps = Math.min(64, Math.ceil(near)), W = new Float32Array(steps + 1), F: number[] = [];
+  for (let s = 0; s <= steps; s++) { const d = s * cell + 0.8; W[s] = (3 * d * cell) / (9 + d * d) ** 1.5; }
+  for (let c = 0; c < 4; c++) for (const off of [-0.5, 0, 0.5]) F.push(Math.cos(c * Math.PI / 2 + off), Math.sin(c * Math.PI / 2 + off));
+  for (let j = 0; j < PLAN; j++) for (let i = 0; i < PLAN; i++) {
+    const k = j * PLAN + i;
+    if (away[k] > near) continue;
+    for (let c = 0; c < 4; c++) {
+      let all = 0;
+      for (let r = c * 3; r < c * 3 + 3; r++) {
+        let sum = lit[k] * W[0];
+        for (let s = 1; s <= steps; s++) {
+          const x = Math.round(i + F[r * 2] * s), z = Math.round(j + F[r * 2 + 1] * s);
+          if (x < 0 || z < 0 || x >= PLAN || z >= PLAN) break;
+          const o = z * PLAN + x;
+          if (tops[o] > -1e5) { const h = tops[o] - base[k] - 2; if (h > 0) all += (sum * h) / Math.hypot(h, s * cell); break; }
+          sum += lit[o] * W[s];
+        }
+      }
+      out[k * 4 + c] = Math.min(255, (all / 3) * 255);
+    }
+  }
+  return out;
+}
+
 /** What the walls with sun on them throw into the street before them. `W`: each stretch's middle, normal, length, foot, top, colour. */
-export function thrownCast({ W, tops, cell, x0, z0, sun: [sx, sy, sz] }: { W: Float64Array; tops: Float32Array; cell: number; x0: number; z0: number; sun: [number, number, number] }): { a: Uint8Array; b: Uint8Array } {
+export function thrownCast({ W, tops, feet, cell, x0, z0, sun: [sx, sy, sz] }: { W: Float64Array; tops: Float32Array; feet: Float32Array; cell: number; x0: number; z0: number; sun: [number, number, number] }): { a: Uint8Array; b: Uint8Array; floor: Uint8Array } {
   const top0 = (x: number, z: number): number => {
     const i = Math.floor((x - x0) / cell), j = Math.floor((z - z0) / cell);
     return i < 0 || j < 0 || i >= PLAN || j >= PLAN ? -1e6 : tops[j * PLAN + i];
@@ -69,5 +116,5 @@ export function thrownCast({ W, tops, cell, x0, z0, sun: [sx, sy, sz] }: { W: Fl
     for (let c = 0; c < 3; c++) b[o + c] = byte(Math.sqrt(sum[s + 4 + c] / m));
     b[o + 3] = byte(sum[s + 7] / m / DEEP);
   }
-  return { a, b };
+  return { a, b, floor: thrownFloor({ tops, feet, cell, sun: [sx, sy, sz] }) };
 }

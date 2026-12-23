@@ -1,7 +1,7 @@
 """Which trees of a wood are needle trees and which bear leaves, as a photo has them.
 
 No survey tells the two apart, so the world mixes them by what grows in the region. A photo does tell: needles are dark beside leaves, in
-colour or in black and white. Each tree the photo sees takes the kind its own spot in the picture has, and those behind go by the ones they
+colour or in black and white, and where a wood is all of one tone its outline tells, for firs end in spires and leaf trees in domes. Each tree the photo sees takes the kind its own spot in the picture has, and those behind go by the ones they
 stand among."""
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ NEEDLED = ("picea", "pinus", "abies", "pseudotsuga", "juniperus", "larix", "cedr
 NEAREST, FARTHEST = 25.0, 1800.0  # metres from the lens
 APART = .45  # how much darker, as a logarithm, the dark kind has to be before there are two kinds to tell
 FEWEST = .06  # of the trees in sight, the least that is a kind and not a few in the shade
+DOME, SPIRE, MEASURED = .12, .25, 8  # how far the outline of a crown falls away beside its top, of the tree's height, to be a dome or a spire (firs that stand close together are in between, and stay as they were); and of how many trees it has to be seen
 WITH = 80.0  # metres within which a hidden tree goes by those in sight
 
 
@@ -67,6 +68,33 @@ def seen(u: dict, trees: np.ndarray, image: np.ndarray) -> tuple[np.ndarray, np.
     return n > np.maximum(6, .25 * np.pi * size.prod(1)), tone, n
 
 
+def outlines(u: dict, trees: np.ndarray, there: np.ndarray, image: np.ndarray) -> np.ndarray:
+    """How far the outline of each of the trees `there` falls away an eighth of its height beside its top, as a share of its height: a spire by a third
+    and more, a dome by a tenth. NaN where a photo is too coarse to say, or something else stands there."""
+    import cv2
+    H, W = image.shape[:2]
+    c, f = u["camera"].scaled(W), cv2.GaussianBlur(image.astype(np.float32), (0, 0), 1.2)
+    out = np.full(len(trees), np.nan, np.float32)
+    if image.ndim < 3 or np.abs(f - f.mean(-1, keepdims=True)).mean() < 4:
+        return out  # (without colour a wood runs into the hill behind it)
+    green = ((f[..., 1] > 1.04 * f[..., 2]) & (f[..., 1] < 150)).astype(np.uint8)
+    px, d = c.project(trees[:, :3] + np.array([[0, .7, 0]]) * trees[:, 3:4])
+    tall = c.f * trees[:, 3] / np.maximum(d, 1)
+    for i in np.flatnonzero(there & (tall > 24)):
+        h, x = tall[i], int(px[i, 0])
+        s, y = int(.35 * h), int(min(px[i, 1] + .25 * h, H - 1))
+        if x - s < 0 or x + s >= W or y < 0:
+            continue
+        up = cv2.morphologyEx(green[max(0, int(y - 1.6 * h)):y + 1, x - s:x + s + 1][::-1], cv2.MORPH_CLOSE, np.ones((int(max(2, .05 * h)), 1), np.uint8))
+        run = np.where(up.all(0), len(up), np.argmin(up, 0))
+        if run.max() >= len(up) or run.max() < .3 * h:
+            continue
+        m, a = int(run.argmax()), int(max(2, .13 * h))
+        if m >= a and m + a < len(run):
+            out[i] = (run[m] - .5 * (run[m - a] + run[m + a])) / h
+    return out
+
+
 def tell(u: dict, trees: np.ndarray, image: np.ndarray, held: list, light: bool = False) -> tuple[np.ndarray, np.ndarray]:
     """The trees over again, each of a kind that is as dark as the photo has it, and which of them were changed. With `light`, each is
     also a little lighter or darker than the others of its kind where the photo has it so."""
@@ -84,13 +112,18 @@ def tell(u: dict, trees: np.ndarray, image: np.ndarray, held: list, light: bool 
         return trees, none
     c = u["camera"]
     tone[there] = _afar(tone[there], np.hypot(trees[there, 0] - c.x, trees[there, 2] - c.z))
-    cut = _parted(tone[there], n[there] ** .5)
-    if cut is None:
-        return trees, none
-    want = has.copy()
-    want[there] = tone[there] < cut
-    rng = np.random.default_rng(23)
+    cut, want = _parted(tone[there], n[there] ** .5), has.copy()
     spots = trees[there][:, [0, 2]]
+    if cut is not None:
+        want[there] = tone[there] < cut
+    else:  # all of one tone: by their outline, and those whose own can't be read by the three nearest whose can
+        ends = outlines(u, trees, there, image)
+        read = np.isfinite(ends)
+        if read.sum() < MEASURED or DOME < np.median(ends[read]) < SPIRE:
+            return trees, none
+        k = cKDTree(trees[read][:, [0, 2]]).query(spots, 3)[1]
+        want[there] = np.where(read[there], ends[there], np.median(ends[read][k], 1)) > SPIRE
+    rng = np.random.default_rng(23)
     rest = np.flatnonzero(known & ~there)
     near, k = cKDTree(spots).query(trees[rest][:, [0, 2]], 5, distance_upper_bound=WITH)
     much = np.isfinite(near).sum(1)

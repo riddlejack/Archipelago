@@ -407,7 +407,7 @@ def stand(u: dict, world, image: np.ndarray, alpha: np.ndarray, shown: dict | No
     told = [_told(t, c, world, W, H) for t in said or []]
     lone = [] if flat is None or not flat.any() else _seen(_laddered([p for s in _again(mask, find(mask), image) for p in _parted(image, mask, s)]), q, flat, k)
     before = cv2.resize((q > 0).astype(np.float32), (W, H), interpolation=cv2.INTER_NEAREST) > 0
-    found = _strapped(_crossed(_nailed(lone, mask), image, k * c.f), image) if lone else []
+    found = _strapped(_braced(_crossed(_nailed(lone, mask), image, k * c.f), image, k * c.f), image) if lone else []
     told = [(s, held if t["foot"] == [t["a"]] and (held := _held(s, found)) is not None else near) for (s, near), t in zip(told, said or [])]
     for s, near in [f for f in found if not any(_same(f[0], t[0]) for t in told)] + told:
         by_hand = any(s is t[0] for t in told)
@@ -473,8 +473,9 @@ def _of_one_wood(strips: list[np.ndarray], out: list[dict]) -> list[np.ndarray]:
     level = np.clip(level, np.log(np.interp(tint[:, 0] - tint[:, 2], [.5, 1.0], [.15, .08])), np.log(.34))
     done = []
     for i, v in enumerate(strips):
-        by = np.clip(lum[i] - level[i], -1, 1)
-        to = min(level[i] + by * (.4 if by > 0 else .2), np.log(0.42))
+        by = np.clip(lum[i] - level[i], -1, 1.2)
+        # (shade makes dark what is not, but nothing makes wood look far lighter than it is: that one is bleached)
+        to = min(level[i] + (.4 * min(by, .4) + .9 * max(by - .4, 0) if by > 0 else .2 * by), np.log(0.42))
         # (nor do its colours change from hand to hand: that is the sky in a windscreen, or grass shining through)
         lg = np.log(v) - mid[i]
         # but where the grey has worn off it is orange and brown: that much warmer than the rest it may be, a hand's breadth at a time
@@ -635,24 +636,32 @@ def _nailed(sticks: list[tuple[Stick, np.ndarray | None]], mask: np.ndarray) -> 
     return out
 
 
+def _edges(lum: np.ndarray, s: Stick, t: float, half: float, over: Stick | None = None) -> float:
+    """How sharply the two edges of this one stand out for `half` pixels either way of a place on it: of two that cross, those of the one in front run on.
+    Each edge where it meets the middle of the other, if that is given: two that cross aslant do so further along on one side than on the other."""
+    H, W = lum.shape
+    d, r = (s.b - s.a) / s.long, float(np.interp(t, np.linspace(0, 1, len(s.r)), s.r))
+    side, P = np.array([-d[1], d[0]]), s.middle(np.array([t]))[0]
+    e, turn = d if over is None else over.b - over.a, lambda a, b: a[0] * b[1] - a[1] * b[0]
+    skew = 0. if over is None else -turn(e, side) / turn(e, d)
+    T = P + np.linspace(-half, half, 25)[:, None] * d
+    at = lambda off: lum[tuple(np.clip(np.round(T + off * (side + skew * d)).astype(int), 0, (W - 1, H - 1)).T[::-1])]
+    best = []
+    for way in (-1, 1):  # (its edge may be a pixel or three off)
+        best.append(max(abs(float((at(way * (r + o + 2)) - at(way * (r + o - 2))).mean())) for o in np.linspace(-.2 * r - 1, .2 * r + 1, 7)))
+    return float(np.mean(best))
+
+
+def _tones(image: np.ndarray) -> np.ndarray:
+    return np.log(cv2.GaussianBlur(image.astype(np.float32), (0, 0), 1.0).mean(-1) + 8) if image.ndim == 3 else np.log(image.astype(np.float32) + 8)
+
+
 def _crossed(sticks: list[tuple[Stick, np.ndarray]], image: np.ndarray, f: float) -> list[tuple[Stick, np.ndarray]]:
     """Where a beam goes across a post one of the two lies in front, and they touch. In front is the one whose edges run on over the other.
     `f`: the photo's focal length in its own pixels."""
-    lum = np.log(cv2.GaussianBlur(image.astype(np.float32), (0, 0), 1.0).mean(-1) + 8) if image.ndim == 3 else np.log(image.astype(np.float32) + 8)
-    H, W = lum.shape
+    lum = _tones(image)
     up = lambda s: abs((s.b - s.a)[1]) > 0.9 * s.long
     out = list(sticks)
-
-    def edges(s: Stick, t: float, half: float) -> float:
-        """How sharply the two edges of this one stand out for `half` pixels either way of a place on it."""
-        d, r = (s.b - s.a) / s.long, float(np.interp(t, np.linspace(0, 1, len(s.r)), s.r))
-        side, P = np.array([-d[1], d[0]]), s.middle(np.array([t]))[0]
-        T = P + np.linspace(-half, half, 25)[:, None] * d
-        at = lambda off: lum[tuple(np.clip(np.round(T + off * side).astype(int), 0, (W - 1, H - 1)).T[::-1])]
-        best = []
-        for way in (-1, 1):  # (its edge may be a pixel or three off)
-            best.append(max(abs(float((at(way * (r + o + 2)) - at(way * (r + o - 2))).mean())) for o in np.linspace(-.2 * r - 1, .2 * r + 1, 7)))
-        return float(np.mean(best))
     for i, (s, near) in enumerate(out):
         if up(s) or s.r.mean() < 4:
             continue
@@ -670,7 +679,7 @@ def _crossed(sticks: list[tuple[Stick, np.ndarray]], image: np.ndarray, f: float
             z, mine = 1 / np.interp(v, [0, 1], theirs), 1 / np.interp(t, [0, 1], near)
             if abs(mine / z - 1) > 0.25:  # they do not meet
                 continue
-            first = edges(s, t, 0.7 * rp) >= edges(p, min(v, 1.0), 0.7 * rs)
+            first = _edges(lum, s, t, 0.7 * rp) >= _edges(lum, p, min(v, 1.0), 0.7 * rs)
             want.append((t, z + (-1 if first else 1) * 0.85 * (rs + rp) * z / f, first))
         if not want:
             continue
@@ -683,6 +692,33 @@ def _crossed(sticks: list[tuple[Stick, np.ndarray]], image: np.ndarray, f: float
             now = near + (1 / z - np.interp(t, [0, 1], near)).mean()
         if now.min() > 0 and np.abs(now / near - 1).max() < 0.35:
             out[i] = (s, now)
+    return out
+
+
+def _braced(sticks: list[tuple[Stick, np.ndarray]], image: np.ndarray, f: float) -> list[tuple[Stick, np.ndarray]]:
+    """A brace that goes slantwise over the rails of a gate lies on them, or they on it, all of them alike; the rails stay where the posts have them."""
+    lum, out = _tones(image), list(sticks)
+    lean = lambda s: abs((s.b - s.a)[1]) / s.long
+    rails = [(p, n) for p, n in sticks if lean(p) < .25]
+    for i, (s, near) in enumerate(out):
+        if not .35 < lean(s) < .93 or s.r.mean() < 4:
+            continue
+        want = []
+        for p, theirs in rails:
+            t, v = np.linalg.solve(np.column_stack([s.b - s.a, -(p.b - p.a)]), p.a - s.a)
+            if .03 < t < .97 and 0 < v < 1:
+                z, mine = 1 / np.interp(v, [0, 1], theirs), 1 / np.interp(t, [0, 1], near)
+                if abs(mine / z - 1) < .15:
+                    rs, rp = float(s.r.mean()), float(p.r.mean())
+                    want.append((t, z, .85 * (rs + rp) * z / f, _edges(lum, s, t, .7 * rp, p) - _edges(lum, p, v, .7 * rs, s)))
+        if not want:
+            continue
+        way = -1 if sum(q[3] for q in want) > 0 else 1
+        t = np.array([q[0] for q in want])
+        off = np.array([q[1] + way * q[2] for q in want]) - 1 / np.interp(t, [0, 1], near)
+        # it is moved as a whole, and only as far as it takes to clear them
+        move = way * max(0., float((way * off).max()))
+        out[i] = (s, 1 / (1 / near + move))
     return out
 
 

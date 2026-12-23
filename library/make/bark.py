@@ -333,7 +333,7 @@ def beech(rng, X, Y, W, H):
 
 
 # how, metres across and up, metres from its lowest to its highest, its usual colour
-DRAWN = dict(cottonwood=(corky, (1.4, 2.8), .045, (.27, .245, .205)), elm=(elm, (1.4, 2.8), .026, (.25, .235, .21)), honey_locust=(honey_locust, (1.2, 2.4), .016, (.23, .20, .165)),
+DRAWN = dict(elm=(elm, (1.4, 2.8), .026, (.25, .235, .21)), honey_locust=(honey_locust, (1.2, 2.4), .016, (.23, .20, .165)),
              coconut=(coconut, (.95, .95), .022, (.27, .245, .20)), aspen=(aspen, (1.0, 2.0), .008, (.52, .50, .42)), birch=(birch, (.9, 1.8), .014, (.66, .63, .57)), white_poplar=(white_poplar, (.5, 1.0), .004, (.46, .47, .40)),
              plane_flaking=(plane, (1.0, 2.0), .006, (.36, .34, .25)), beech=(beech, (1.1, 2.2), .006, (.24, .24, .21)), baobab=(baobab, (3.4, 6.8), .03, (.37, .33, .30)), boots=(boots, (1.2, 2.4), .05, (.30, .25, .19)), sequoia=(sequoia, (1.6, 3.2), .055, (.33, .19, .12)))
 

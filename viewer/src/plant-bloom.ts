@@ -4,7 +4,7 @@ import { mulberry } from './noise';
 import { GOLDEN, Plant, UP, V, bend, dirOn, mixed, petal, scale, type C3 } from './plant-body';
 import { gauss, type Grown } from './plant-bush';
 import type { Bloom } from './plant-grow';
-import { ARROW, BRACTS, CORYMB, DAISY, HEADS, HEATH, LANCE, LUPINE, PALMATE, PANICLE, PEA, PEAS, PETALS, RACEME, SOLID, SPIRE, TREFOIL, WOOL, onSheet } from './plant-sheet';
+import { ARROW, BRACTS, CORYMB, DAISY, FROND, HEADS, HEATH, LANCE, LUPINE, PALMATE, PANICLE, PEA, PEAS, PETALS, RACEME, SOLID, SPIRE, TREFOIL, WOOL, onSheet } from './plant-sheet';
 
 type P3 = THREE.Vector3;
 /** how large one flower of each is, metres, where the builder says nothing sensible */
@@ -146,7 +146,7 @@ export function wildflower(b: Bloom, seed: number): Grown {
       break;
     }
     case 'aster': { // a bushy plant, many-headed
-      const flatTop = S < 0.026 && hue[2] < 0.1, n = flatTop ? 72 : 34, R = flatTop ? Math.min(0.17, H * 0.3) : H * 0.42, m = 9, dome = flatTop ? 0.12 : 0.34, main = Array.from({ length: m }, (_, i) => { const e = spot(i, m, R * 0.72); e.y = H * (0.66 - (Math.hypot(e.x, e.z) / R) ** 2 * 0.2) * (0.86 + r() * 0.14); return stem(new V(e.x * 0.12, -0.01, e.z * 0.12), e, 0.0022, [.085, .098, .045], 0.05 + (i / m) * 0.6, 0.05); });
+      const flatTop = S < 0.026 && hue[2] < 0.1, n = flatTop ? 72 : 34, R = flatTop ? Math.min(0.17, H * 0.3) : H * 0.42, m = 9, dome = flatTop ? 0.12 : 0.34, main = Array.from({ length: m }, (_, i) => { const e = spot(i, m, R * 0.72); e.y = H * (0.66 - (Math.hypot(e.x, e.z) / R) ** 2 * 0.2) * (0.86 + r() * 0.14); return stem(new V(e.x * 0.12, -0.01, e.z * 0.12), e, flatTop ? 0.0034 : 0.0024, flatTop ? [.095, .070, .042] : [.085, .098, .045], 0.05 + (i / m) * 0.6, 0.05); });
       for (let i = 0; i < n; i++) {
         const e = spot(i, n, R); e.y = H * (0.98 - (Math.hypot(e.x, e.z) / R) ** 2 * dome) * (flatTop ? 0.93 + r() * 0.07 : 0.86 + r() * 0.14);
         const p = main.reduce((a, c) => (Math.hypot(c[4].x - e.x, c[4].z - e.z) < Math.hypot(a[4].x - e.x, a[4].z - e.z) ? c : a)), q0 = along(p, 0.55 + r() * 0.44), up = new V(e.x * 1.6, H * 0.8, e.z * 1.6).add(dirOn(r).multiplyScalar(H * 0.4)).normalize(), x = new V(1, 0, 0.01).cross(up).normalize(), z = up.clone().cross(x), k = S * 0.62 * (0.85 + r() * 0.3), c = tint(hue, 0.14);
@@ -155,7 +155,10 @@ export function wildflower(b: Bloom, seed: number): Grown {
         g.card(e.clone().addScaledVector(x, -k), x.clone().multiplyScalar(2 * k), z.clone().multiplyScalar(k), DAISY, up, c, 0.95, c, 1);
         g.card(e.clone().addScaledVector(x, -k * 0.27).addScaledVector(up, k * 0.12), x.clone().multiplyScalar(k * 0.54), z.clone().multiplyScalar(k * 0.27), HEADS, up, scale(b.eye[0] > 0.02 ? b.eye : [.5, .3, .02], 0.9), 0.95, undefined, 1);
       }
-      for (let i = 0; i < 80; i++) leaf(along(main[i % m], 0.12 + r() * 0.85), i * GOLDEN, 0.05 + r() * 0.025, 0.0065, 0.6, 0.2, tint(GREEN), 0.1 + r() * 0.8);
+      if (flatTop) for (let i = 0; i < 96; i++) { // ragwort is leafy all the way up: ragged leaves as long as a hand, cut to the rib, smaller toward the heads
+        const t = 0.04 + ((i * 0.618) % 1) * 0.9, l = Math.min(0.16, H * 0.24) * (1.1 - 0.62 * t) * (0.8 + r() * 0.4);
+        leaf(along(main[i % m], t), i * GOLDEN, l, l * 0.24, 0.75 - 0.3 * t, 0.45, tint([.050, .088, .030]), 0.03 + r() * 0.9, FROND);
+      } else for (let i = 0; i < 110; i++) leaf(along(main[i % m], 0.10 + r() * 0.87), i * GOLDEN, Math.min(0.10, H * 0.13) * (0.7 + r() * 0.5), 0.0085, 0.6, 0.2, tint(GREEN), 0.1 + r() * 0.8);
       break;
     }
     case 'tulip': {

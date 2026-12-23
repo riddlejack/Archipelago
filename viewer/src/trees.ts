@@ -42,14 +42,15 @@ const WIDE = 1024, FACTS = 10, MANY = 80, HEAD = FACTS * MANY; // the texture of
 export const GROWN = { cards: CARDS, rings: RINGS, limbs: LIMBS, along: LRINGS, facts: FACTS, head: HEAD, rows: ROWS };
 const MOST = 330_000; // trees, once the far records are parted
 /** sprays, limbs, trunk sides and ring step of each level; then of the two that only cast shadows. The first is for a tree one stands under. */
-const LEVELS = [
-  { cards: CARDS, limbs: LIMBS, sides: 64, skip: 1, thick: 5 },
-  { cards: CARDS, limbs: 170, sides: 16, skip: 2, thick: 4 }, { cards: 2100, limbs: 90, sides: 10, skip: 2, thick: 3 }, { cards: 1500, limbs: 54, sides: 8, skip: 2, thick: 3 }, { cards: 800, limbs: 34, sides: 6, skip: 3, thick: 3 },
+interface Level { cards: number; limbs: number; sides: number; skip: number; thick: number; /** the trunk's own ring step, if another: under one it bends between them */ bole?: number }
+const LEVELS: Level[] = [
+  { cards: CARDS, limbs: LIMBS, sides: 64, skip: 1, thick: 5, bole: 0.25 },
+  { cards: CARDS, limbs: 170, sides: 16, skip: 2, thick: 4, bole: 1 }, { cards: 2100, limbs: 90, sides: 10, skip: 2, thick: 3 }, { cards: 1500, limbs: 54, sides: 8, skip: 2, thick: 3 }, { cards: 800, limbs: 34, sides: 6, skip: 3, thick: 3 },
   { cards: 440, limbs: 16, sides: 5, skip: 3, thick: 3 }, { cards: 230, limbs: 8, sides: 4, skip: 4, thick: 3 }, { cards: 100, limbs: 6, sides: 4, skip: 4, thick: 3 },
 ];
 /** trees at most at each level, and how much nearer than where it has all its sprays a tree gets the first */
 const HOLD = [14, 600, 900, 1500, 3000, 6000, 12000, 24000], UNDER = 3.2;
-const CASTS = [{ cards: 460, limbs: 30, sides: 5, skip: 4, thick: 3 }, { cards: 100, limbs: 4, sides: 3, skip: 6, thick: 3 }];
+const CASTS: Level[] = [{ cards: 460, limbs: 30, sides: 5, skip: 4, thick: 3 }, { cards: 100, limbs: 4, sides: 3, skip: 6, thick: 3 }];
 const CAST_SHARE = 0.24;
 const FALL = 1.15; // how fast sprays are let go with distance
 const BUDGET = 210_000; // sprays drawn near and in the middle, all trees together
@@ -332,8 +333,14 @@ export class Trees {
   /** A point on the skin of the trunk or a limb. The trunk is folded, and spreads into its roots at the foot. */
   private barkAt(slot: N, R: N, H: N, there: N = float(1)): { p: N; n: N; way: N; run: N; occ: N; sway: N } {
     const g = positionGeometry, o = slot.mul(TEXELS).add(HEAD).add(int(g.x.add(0.5))), head = slot.div(ROWS).mul(FACTS), look = this.at(head.add(6)).toVar();
-    const t0 = this.at(o).toVar(), t1 = this.at(o.add(1)).toVar(), scale = pow(H.mul(R).mul(R), 1 / 3), trunk = step(g.x, LIMB_AT - 0.5).toVar();
-    const t = unpackDir(t1.x).toVar(), a = normalize(unpackDir(t1.w)), b = cross(t, a), n = normalize(a.mul(g.y).add(b.mul(g.z))), k = unpack3(t1.y);
+    const scale = pow(H.mul(R).mul(R), 1 / 3), trunk = step(g.x, LIMB_AT - 0.5).toVar();
+    // near by there are corners between two rings too, on the curve that runs through both: wood bends, it does not kink
+    const e = uv().y, on = o.add(int(step(1e-3, e).mul(RING_TEXELS))), here0 = this.at(o).toVar(), here1 = this.at(o.add(1)).toVar(), next0 = this.at(on).toVar(), next1 = this.at(on.add(1)).toVar();
+    const size = vec3(R, H, R), p0 = here0.xyz.mul(size), chord = next0.xyz.mul(size).sub(p0).toVar(), long = length(chord), d0 = unpackDir(here1.x).toVar(), d1 = unpackDir(next1.x), away = oneMinus(e);
+    const middle = p0.add(chord.mul(e.mul(e).mul(e.mul(-2).add(3)))).add(d0.mul(long.mul(e).mul(away).mul(away))).sub(d1.mul(long.mul(e).mul(e).mul(away)));
+    const t0 = vec4(middle.div(size), mix(here0.w, next0.w, e)).toVar(), t1 = vec4(here1.x, here1.y, mix(here1.z, next1.z, e), here1.w).toVar();
+    const t = normalize(d0.mul(away.mul(oneMinus(e.mul(3)))).add(d1.mul(e.mul(e.mul(3).sub(2)))).add(chord.div(max(long, 1e-4)).mul(e.mul(away).mul(6)))).toVar();
+    const a_ = mix(unpackDir(t1.w), unpackDir(next1.w), e), a = normalize(a_.sub(t.mul(a_.dot(t)))), b = cross(t, a), n = normalize(a.mul(g.y).add(b.mul(g.z))), k = unpack3(t1.y);
     const foot = max(this.at(head.add(7)).y.mul(scale), 0.05), y = max(t0.y.mul(H), 0), q = uv().x.mul(Math.PI * 2), root = exp(y.div(foot.mul(1.8)).negate()), flute = fract(look.w), deep = trunk.mul(flute.mul(root.mul(0.4).add(0.6)).add(root.mul(step(1e-4, look.w)).mul(0.22)));
     let sum: N = float(0), slope: N = float(0);
     for (const [m, w, p, f] of [[0.5, 3, 1.1, 0.10], [0.7, 5, 0.4, -0.07], [0.6, 7, 2.0, 0.05], [0.16, 11, 5.0, 0.06]]) { const c = q.mul(w).add(p).add(y.mul(f).div(foot)); sum = sum.add(cos(c).mul(m)); slope = slope.sub(sin(c).mul(m * w)); }
@@ -341,7 +348,7 @@ export class Trees {
     const plate = trunk.mul(floor(look.w)).mul(foot).mul(0.1).mul(exp(y.div(foot.mul(2.4)).negate())).div(max(t0.w.mul(scale), 0.01)).toVar(), pq = q.mul(5).add(0.4).add(sin(q.mul(2)).mul(0.5)), pc = max(cos(pq), 0).toVar();
     slope = slope.mul(deep).sub(pow(pc, 5).mul(sin(pq)).mul(cos(q.mul(2)).add(5)).mul(6).mul(plate));
     const swell = sum.mul(deep).add(1).add(pow(pc, 6).mul(plate)), r = t0.w.mul(scale).mul(there), turned = normalize(n.sub(cross(t, n).mul(slope.div(max(swell, 0.4)))));
-    return { p: vec3(t0.x.mul(R), t0.y.mul(H).sub(step(g.x, 0.5).mul(foot.mul(1.5))), t0.z.mul(R)).add(n.mul(r.mul(swell))), n: turned, way: t, run: vec3(t1.z.mul(scale), t0.w.mul(scale), mix(trunk.add(1), k.y.mul(255 / 16), step(-0.5, look.x))), occ: this.airy(slot, k.x), sway: k.z };
+    return { p: vec3(t0.x.mul(R), t0.y.mul(H).sub(step(g.x, 0.5).mul(foot.mul(2.4))), t0.z.mul(R)).add(n.mul(r.mul(swell))), n: turned, way: t, run: vec3(t1.z.mul(scale), t0.w.mul(scale), mix(trunk.add(1), k.y.mul(255 / 16), step(-0.5, look.x))), occ: this.airy(slot, k.x), sway: k.z };
   }
 
   /**
@@ -355,7 +362,7 @@ export class Trees {
       const out = vec4(0).toVar();
       If(layer.greaterThan(-0.5), () => {
         // a young limb's bark has not cracked yet
-        const c = mix(vec4(0.73, 0.73, 0.73, 0.6), this.tile(at, layer, gx, gy), smoothstep(0.02, 0.11, run.y).mul(0.65).add(0.35)).toVar(), k = pow(clamp(c.a.mul(1.25).sub(0.05), 0, 1), 0.8);
+        const c = mix(vec4(0.73, 0.73, 0.73, 0.6), this.tile(at, layer, gx, gy), smoothstep(0.012, 0.07, run.y).mul(0.55).add(0.45)).toVar(), k = pow(clamp(c.a.mul(1.25).sub(0.05), 0, 1), 0.8);
         // broad stains, so that no tile is seen to come again up a trunk
         const stain = look(0.41, 0.13).g.mul(0.55).add(0.72);
         out.assign(vec4(pow(c.rgb, vec3(2.2)).mul(2).mul(this.higher(upper, y, look(0.5, 0.4).g.sub(0.5).mul(0.16), mix(dark.rgb, light.rgb, k.mul(0.65).add(0.35)), k)).mul(stain), c.a));
@@ -945,17 +952,17 @@ function leafGeometry(n: number, folded: boolean): THREE.BufferGeometry {
   return g;
 }
 
-/** Tubes: which ring of the specimen a corner is on, and which way round. */
-function barkGeometry(l: { limbs: number; sides: number; skip: number; thick: number }, round = l.limbs): THREE.BufferGeometry {
+/** Tubes: which ring of the specimen a corner is on and how far on to the next, and which way round. */
+function barkGeometry(l: Level, round = l.limbs): THREE.BufferGeometry {
   const p: number[] = [], t: number[] = [], ix: number[] = [], g = new THREE.BufferGeometry();
   const tube = (at: number, rings: number[], sides: number) => {
     const base = p.length / 3;
-    for (const k of rings) for (let s = 0; s <= sides; s++) { const a = (s / sides) * Math.PI * 2; p.push(at + k * RING_TEXELS, Math.cos(a), Math.sin(a)); t.push(s / sides, 0); }
+    for (const k of rings) for (let s = 0; s <= sides; s++) { const a = (s / sides) * Math.PI * 2; p.push(at + Math.floor(k) * RING_TEXELS, Math.cos(a), Math.sin(a)); t.push(s / sides, k % 1); }
     for (let i = 0; i < rings.length - 1; i++) for (let s = 0; s < sides; s++) { const o = base + i * (sides + 1) + s; ix.push(o, o + sides + 1, o + 1, o + 1, o + sides + 1, o + sides + 2); }
   };
   const ring = (n: number, skip: number) => { const o: number[] = []; for (let i = 0; i < n - 1; i += skip) o.push(i); o.push(n - 1); return o; };
-  tube(TRUNK_AT, ring(RINGS, l.skip), l.sides);
-  for (let i = 0; i < l.limbs; i++) tube(LIMB_AT + i * LRINGS * RING_TEXELS, ring(LRINGS, i < round ? l.skip : 2), i < round ? l.thick : 3);
+  tube(TRUNK_AT, ring(RINGS, l.bole ?? l.skip), l.sides);
+  for (let i = 0; i < l.limbs; i++) tube(LIMB_AT + i * LRINGS * RING_TEXELS, ring(LRINGS, i < STOUT && l.bole! < 1 ? 0.5 : i < round ? l.skip : 2), i < round ? l.thick : 3);
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(t, 2));
   g.setIndex(ix);
