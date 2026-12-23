@@ -130,7 +130,7 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     const patchy = mix(float(0.55), float(1.4), n1.r).mul(mix(float(0.7), float(1.25), n2.g));
     const full = A.y.mul(mix(patchy, float(1), even)).mul(lush.mul(0.5).add(1)).toVar();
     const tuft = max(step(h.z, full.mul(1.2)), young.mul(0.7)).mul(mix(float(0.7), float(1.2), h.x));
-    const close = float(ring.cards > 1 ? 0.50 : 0.62).div(D.w.max(0.04)).div(wide.mul(max(wide.div(ring.stretch), 0.24))).div(ring.per);
+    const close = mix(float(1.15), float(0.62), smoothstep(0.1, 0.6, A.w)).mul(ring.cards > 1 ? 1 : 1.2).div(D.w.max(0.04)).div(wide.mul(max(wide.div(ring.stretch), 0.24))).div(ring.per);
     const dens = mix(full, tuft, smoothstep(0.35, 0.75, A.w)).mul(close).mul(site.free).mul(smoothstep(0.35, 0.62, up.y)).mul(step(0.05, site.water)).mul(step(0, D.x));
     const seen = high.mul(S.px).div(dist).toVar(), keep = dens.mul(share(ring, dist)).mul(smoothstep(1.2, 4, seen));
     const shown = clamp(keep.sub(rank).div(0.08), 0, 1).toVar(), tall = high.mul(mix(float(0.5), float(1), shown)).toVar();
@@ -153,7 +153,7 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     const under = ground.colourNode(root2).toVar(), lum = dot(under, vec3(0.3, 0.6, 0.1)).toVar();
     const green = vec3(0.64, 1.02, 0.26).mul(min(lum, 0.12)), base = max(mix(under, green, max(C.x, lush.mul(0.55))), vec3(0.004)).toVar();
     // in dry country tussock differs from tussock, straw beside grey-green
-    base.assign(mix(base, vec3(0.90, 1.06, 0.62).mul(min(lum, 0.13)).mul(1.15), C.z.mul(smoothstep(0.38, 0.62, mix(n1.b, h.x, 0.45))).mul(oneMinus(lush)).mul(0.7)));
+    base.assign(mix(base, vec3(0.90, 1.06, 0.62).mul(min(lum, 0.13)).mul(1.15), C.z.mul(smoothstep(0.38, 0.62, mix(n1.b, h.x, 0.45))).mul(oneMinus(lush)).mul(oneMinus(B.z)).mul(0.7)));
     base.mulAssign(mix(vec3(1), patches(n2, texture(noiseTexture(), root2.div(1.1)).level(0)), mown));
     const alive = mix(vec3(...(GREEN as [number, number, number])), vec3(...(GREY as [number, number, number])), C.z.mul(1.2).min(1)).toVar();
     const dry = max(withered(base, alive), B.z).mul(oneMinus(lush.mul(0.6))).toVar();
@@ -161,8 +161,10 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     const ratio = vec3(...(STRAW as [number, number, number])).div(alive).toVar(), leaf = base.div(mix(vec3(1), ratio, dry)).toVar();
     const tone = mix(float(0.80), float(1.22), r.x).mul(mix(float(0.88), float(1.13), h.x));
     vGreen.assign(leaf.mul(tone));
-    vStraw.assign(vec4(leaf.mul(ratio).mul(tone), some));
-    vHead.assign(leaf.mul(mix(vec3(1.6, 1.25, 1.5), ratio.mul(vec3(0.95, 0.86, 0.82)), smoothstep(0, 0.45, some))).mul(tone));
+    // (part of the red seen from above was the earth's: withered grass is straw wherever it grows)
+    const straw = mix(leaf.mul(ratio), vec3(...(STRAW as [number, number, number])).mul(0.8), dry.mul(0.6)).toVar();
+    vStraw.assign(vec4(straw.mul(tone), some));
+    vHead.assign(mix(leaf.mul(vec3(1.6, 1.25, 1.5)), straw.mul(vec3(1.0, 0.92, 0.88)), smoothstep(0, 0.45, some)).mul(tone));
     const picture = D.x.add(seeded.mul(2)).add(step(0.5, fract(r.z.mul(7.7).add(card.mul(0.5)))));
     vUV.assign(vec4(select(r.x.greaterThan(0.5), across, across.negate()).add(0.5), t, picture, seen));
     vSide.assign(side.mul(select(r.x.greaterThan(0.5), float(1), float(-1))));

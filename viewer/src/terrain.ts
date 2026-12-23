@@ -11,6 +11,7 @@ import { Horizon, MOVE } from './horizon';
 import type { Relief } from './relief';
 import { lampLight } from './lamplight';
 import type { Floor } from './floor';
+import { GroundLight } from './leaf-light';
 import { loadStone, readStone, type StoneDoc } from './stone';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -276,7 +277,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
   const tiles = uniformArray(TILE, 'float') as N; // a texture would be one too many: a stage may have sixteen
 
   // the colour is worked out first and leaves the rest for the lighting to pick up
-  const pN = property('vec3', 'gN'), pR = property('float', 'gR'), pS = property('float', 'gS'), pC = property('vec3', 'gC');
+  const pN = property('vec3', 'gN'), pR = property('float', 'gR'), pS = property('float', 'gS'), pM = property('float', 'gM'), pC = property('vec3', 'gC');
   mat.colorNode = Fn(() => {
     const p = positionWorld.toVar();
     const uv = uvOf(p.xz).toVar();
@@ -399,6 +400,8 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     pN.assign(nn);
     pR.assign(rough);
     // leaning ground turns its face from part of the sky, which the lighting knows; only what else hides it counts here
+    // living and loose ground is matt; paving and rock shine a little
+    pM.assign(select(main.lessThan(2.5).or(abs(main.sub(8)).lessThan(0.5)).or(abs(main.sub(10)).lessThan(0.5)).or(abs(main.sub(13)).lessThan(0.5)), float(0.22), float(0.7)));
     pS.assign(open.div(n.y.mul(0.5).add(0.5)).min(1));
     pC.assign(col);
     return vec4(col, 1);
@@ -407,6 +410,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
   mat.roughnessNode = pR;
   mat.aoNode = pS;
   mat.metalnessNode = float(0);
+  mat.setupLightingModel = () => new GroundLight(pM) as never;
   if (g.index === 0) mat.emissiveNode = pC.mul(lampLight(positionWorld));
 }
 
