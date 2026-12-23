@@ -524,6 +524,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
             const tR = min(deepR, min(select(go.x.greaterThan(0), inW.sub(gq).add(0.2), gq.sub(0.2)).div(max(abs(go.x), 1e-3)), select(go.y.greaterThan(0), tallR.sub(yq), yq).div(max(abs(go.y), 1e-3)))).max(0.05).toVar();
             const R = at(tR).toVar(), onBack = step(deepR.sub(0.01), tR), onLevel = step(R.y, 0.02).add(step(tallR.sub(0.02), R.y)).min(1).mul(oneMinus(onBack)), onFloor = step(R.y, 1).mul(onLevel);
             const wallS = mix(tR, R.x, onBack).toVar(), hang = h1(sr.add(17)).toVar(), wallC = mix(mix(vec3(0.62, 0.58, 0.50), vec3(0.34, 0.28, 0.23), step(0.55, hang)), mix(vec3(0.24, 0.33, 0.30), hue.mul(0.8).add(0.12), step(0.86, hang)), step(0.72, hang)).toVar();
+            wallC.assign(mix(wallC, vec3(0.74, 0.74, 0.70), kindIs(6))); // a chemist's is white all round
             // shelves of things of many widths and heights, a few to a row in one colour
             const rowH = mix(float(0.40), float(0.95), cloth4), rowN = floor(R.y.div(rowH)), up = fract(R.y.div(rowH)), gx2 = wallS.mul(mix(mix(float(1.6), float(4.6), h1(rowN.add(sr.mul(13)))), float(11), cloth4)), id2 = floor(gx2), one = h2(id2.add(sr.mul(31)), rowN).toVar();
             const brand = h2(floor(id2.div(3)), rowN.add(sr.mul(7))).toVar(), thing = mix(step(up, one.mul(0.66).add(0.16)), step(one.mul(0.32).add(0.14), up), cloth4).mul(step(brand.mul(0.3).add(0.08), fract(gx2).mul(oneMinus(fract(gx2))).mul(4))).mul(step(0.13, one));
