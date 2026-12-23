@@ -223,14 +223,14 @@ export class Layout {
     if (w.face === FRONT && w.bays > 0 && (f.belts || f.frieze > 0)) this.belts();
     // the line between floors stands out as much as it is drawn strong
     if (f.band >= 0.3 && !(f.band >= 0.9 && f.surround === 1)) for (let k = f.band >= 0.7 && w.face === FRONT ? 1 : 0; k <= w.floors - (w.f.out ? 1 : 0); k++) this.put('moulding', w.L / 2, w.first + k * w.storey, 0, w.L, 0.2, 0.05 + f.band * 0.09, mix(f.wall, f.trim, 0.94), SKIN.stone, 110);
-    // brackets under the cornice, in pairs or one by one
+    // brackets under the cornice, in pairs or one by one: they end where the wide mould begins, a third of the way down (buildings.py _wall), and stay behind its face
     if (w.face === FRONT && f.flat && f.brackets && f.out > 0.3 && w.L > 1.4) {
       // a tall one is built like an old temple's: at its foot three thin steps under a ledge, over them a frieze of sunk panels,
-      // wide and narrow by turns, and over every pier between the windows, and at the ends, a great console from frieze to gutter
-      const big = f.tall > 0.9, top = w.first + w.floors * w.storey + Math.max(f.tall, 0.2), foot = top - f.tall * (big ? 0.80 : 1.12), h = f.tall * (big ? 0.64 : 0.76), pairs = !big && this.house(22) < 0.4, n = big ? Math.max(1, Math.round(w.L / 1.9)) : Math.max(2, Math.round(w.L / (pairs ? 1.35 : 0.72))), a = big ? 0.24 : 0.16;
+      // wide and narrow by turns, and over every pier between the windows, and at the ends, a great console from the frieze to the underside of the gutter's mould
+      const big = f.tall > 0.9, top = w.first + w.floors * w.storey + Math.max(f.tall, 0.2), foot = top - f.tall * (big ? 0.80 : 1.12), h = f.tall * (big ? 0.46 : 0.77), pairs = !big && this.house(22) < 0.4, n = big ? Math.max(1, Math.round(w.L / 1.9)) : Math.max(2, Math.round(w.L / (pairs ? 1.35 : 0.72))), a = big ? 0.24 : 0.16;
       for (let i = 0; i <= n; i++) for (const e of pairs ? [-0.1, 0.1] : [0]) {
         const u = a + ((w.L - 2 * a) * i) / n + e;
-        if (u > 0.05 && u < w.L - 0.05) this.put('bracket', u, foot, 0, big ? 0.22 : 0.12, h, f.out * (big ? 0.86 : 0.92), f.crown as Rgb, SKIN.plain, 105);
+        if (u > 0.05 && u < w.L - 0.05) this.put('bracket', u, foot, 0, big ? 0.22 : 0.12, h, f.out * 0.8, f.crown as Rgb, SKIN.plain, 105);
       }
       if (big) {
         const y0 = top - f.tall * 1.03, step = f.tall * 0.052;
@@ -470,7 +470,7 @@ export class Layout {
     }
     const y0 = w.first + step, shop = w.low === SHOPS, foot = shop ? w.first - 0.25 : Math.max(w.ground, this.level(a + 0.4, D)) + 2.75; // over a shop it is kept drawn up, clear of the sign
     if (shop || y0 - foot > 0.6) this.cut(CUT.ladder, a + 0.42, foot, D - 0.09, 0.44, y0 + (shop ? 1.9 : 0.9) - foot, c, R);
-    if (w.f.flat) {
+    if (w.f.flat && !w.f.iron && this.house(51) < 0.45) { // from the top one a ladder to the roof, on some
       const y = w.first + last * w.storey + step, top = w.first + w.floors * w.storey + Math.max(w.f.tall, 0.2) + 0.95, z = Math.min(0.98, Math.max(0.6, w.f.out + 0.12));
       if (top - y < 8) this.cut(CUT.ladder, b - 0.45, y, z, 0.42, top - y, c, R);
     }
@@ -655,7 +655,7 @@ export class Layout {
       const row = (w.shop + i) * 16, shop = w.shop + i - first, it = list[shop];
       if (!it) continue;
       const hue: Rgb = [this.rows[row], this.rows[row + 1], this.rows[row + 2]], kind = this.rows[row + 3], u = (i + 0.5) * W, r = (k: number): number => lot(shop, k, 11), dark = light(hue) < 0.2;
-      const how = pick(MADE_OF[kind] ?? [0], r(1)), wide = W - 0.34, tall = y1 - y0, lamps = (how === SIGN.painted || (how === SIGN.raised && r(2) < 0.4)) && it.n;
+      const made0 = pick(MADE_OF[kind] ?? [0], r(1)), how = made0 === SIGN.raised && (this.doc.era ?? 2026) < 2000 && r(17) < 0.75 ? SIGN.painted : made0, wide = W - 0.34, tall = y1 - y0, lamps = (how === SIGN.painted || (how === SIGN.raised && r(2) < 0.4)) && it.n;
       let back: Rgb = hue, ink: Rgb = dark ? pick([[0.80, 0.76, 0.66], [0.85, 0.85, 0.83], [0.62, 0.42, 0.13], [0.80, 0.70, 0.45]], r(3)) : pick([[0.03, 0.03, 0.035], [0.04, 0.06, 0.13], [0.34, 0.03, 0.02], [0.05, 0.03, 0.02]], r(3));
       if (how === SIGN.lit) { back = r(4) < 0.5 ? [0.78, 0.77, 0.73] : light(hue) < 0.03 ? pick([[0.42, 0.02, 0.02], [0.02, 0.14, 0.36], [0.02, 0.25, 0.10], [0.62, 0.36, 0.02]], r(5)) : dim(hue, 1.3); ink = light(back) > 0.4 ? pick([[0.34, 0.012, 0.012], [0.012, 0.03, 0.15], [0.015, 0.015, 0.015], [0.01, 0.09, 0.03]], r(3)) : [0.85, 0.85, 0.82]; }
       if (how === SIGN.neon) { back = dim(hue, 0.35); ink = pick([[0.95, 0.10, 0.06], [0.95, 0.12, 0.40], [0.10, 0.60, 0.95], [0.98, 0.55, 0.18]], r(3)); }

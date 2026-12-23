@@ -221,6 +221,8 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> None:
     """w.data gets `carriage`: the points, the triangles, and a row for every street."""
     bed = Bed()
     asphalt = plan.asphalt
+    if getattr(plan, "brick", None):  # the drives and side streets of a brick street stop at its bricks
+        asphalt = asphalt.difference(shapely.union_all(plan.brick))
     look = lanes.look(w)
     if streets and not asphalt.is_empty:
         own = [shapely.LineString(q.c).buffer(q.half + .02, cap_style="flat", join_style="mitre") for q in streets]

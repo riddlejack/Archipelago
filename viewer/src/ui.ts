@@ -8,6 +8,7 @@ const h = (html: string): HTMLElement => {
 };
 const ICON: Record<string, string> = {
   walk: '<path d="M13 4.5a1.5 1.5 0 1 0 0-.01M9 21l2.2-6L9 12.5l1.2-4.7 3 .6L15 11l3 1M7 12l1-3.4 2.2-.8M14 21l-1.4-4.6-1.4-1.4"/>',
+  ride: '<circle cx="5.500" cy="16" r="3.700"/><circle cx="18.500" cy="16" r="3.700"/><path d="M5.500 16l4-7.500h6l3 7.500M9.500 8.500l3.200 7.500 3-7.500M8 6h3M15.500 8.500L14.600 5.500h2.700"/>',
   air: '<path d="M3 17l9 4 9-4M3 12l9 4 9-4M12 3L3 7.5l9 4 9-4z"/>',
   unfold: '<path d="M3 20h18M5 20V9l6-3v14M14 20V5l5 2.500V20"/>',
   people: '<circle cx="9" cy="8" r="3"/><path d="M3.5 20c0-3.600 2.300-6 5.500-6s5.500 2.400 5.500 6M15.500 5.300a3 3 0 0 1 0 5.400M17 14.300c2.200.700 3.500 2.900 3.500 5.700"/>',
@@ -17,7 +18,10 @@ const ICON: Record<string, string> = {
   still: '<path d="M4 7h4l1.500-2h5L16 7h4v12H4z"/><circle cx="12" cy="13" r="3.500"/>',
   shutter: '<circle cx="12" cy="12" r="8.500"/><path d="M12 3.500l4 7M20 9.500h-8M18.500 17.500l-4-7M12 20.500l-4-7M4 14.500h8M5.500 6.500l4 7"/>',
   truth: '<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3"/>',
+  pass: '<path d="M8 5.500v13l11-6.500z"/>',
+  rain: '<path d="M7 14.500a4 4 0 0 1 .6-7.950 5 5 0 0 1 9.500 1.400A3.300 3.300 0 0 1 17 14.500M8.500 17l-1 3M12.500 17l-1 3M16.500 17l-1 3"/>',
   film: '<rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 11l6-3v8l-6-3z"/>',
+  sound: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15 9.200a4 4 0 0 1 0 5.600M17.600 6.600a7.700 7.700 0 0 1 0 10.800"/>',
   photo: '<rect x="4" y="5" width="16" height="14" rx="1.500"/><path d="M4 16l5-5 4 4 2-2 5 4"/>',
 };
 const icon = (n: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
@@ -31,18 +35,21 @@ const KNOWN = {
 export interface Handlers {
   photo(d: PhotoDoc): void;
   view(v: ViewDoc): void;
-  mode(m: 'walk' | 'air'): void;
+  mode(m: 'walk' | 'air' | 'ride'): void;
   stick(on: boolean): void;
   people(on: boolean): void;
   unfold(on: boolean): void;
   names(on: boolean): void;
   hour(h: number): void;
+  pass(on: boolean): void;
+  rain(on: boolean): void;
   asItWas(): void;
   link(): void;
   still(): void;
   truth(on: boolean): void;
   shutter(): void;
   film(): void;
+  sound(on: boolean): void;
 }
 
 export class Ui {
@@ -55,6 +62,8 @@ export class Ui {
   private readonly time: HTMLElement;
   private readonly toast = h('<div class="toast" role="status"></div>');
   private readonly hint = h('<div class="hint"></div>');
+  private readonly speed = h('<div class="dash"><b></b><i></i><span></span></div>');
+  private readonly miles: boolean;
   private readonly sheet: HTMLElement;
   private readonly buttons = new Map<string, HTMLButtonElement>();
   private readonly spots = new Map<ViewDoc, HTMLElement>();
@@ -62,6 +71,7 @@ export class Ui {
 
   constructor(readonly doc: WorldDoc, readonly on: Handlers, url: (f: string) => string, back: string | null = null) {
     document.body.append(this.over, this.root);
+    this.miles = /^(US|GB|LR|MM)$/i.test(doc.place.cc ?? '');
     const place = [doc.place.locality ?? doc.place.county, doc.place.region, doc.place.country].filter((v, i, a) => v && a.indexOf(v) === i).join(', ');
     const head = h('<header><h1></h1><p></p></header>');
     head.querySelector('h1')!.textContent = doc.title ?? doc.place.locality ?? 'Somewhere real';
@@ -86,21 +96,26 @@ export class Ui {
       this.strip.append(b);
       this.spots.set(v, b);
     }
-    const day = h(`<label class="day"><output></output><input type="range" min="0" max="24" step="0.05" aria-label="Time of day"><button type="button" class="was" title="The light when it was taken">as it was</button></label>`);
+    const day = h(`<label class="day"><output></output><input type="range" min="0" max="24" step="0.05" aria-label="Time of day"><button type="button" class="pass" title="Let the day pass (T)" aria-label="Let the day pass" aria-pressed="false">${icon('pass')}</button><button type="button" class="was" title="The light when it was taken">as it was</button></label>`);
     this.clock = day.querySelector('input')!;
     this.time = day.querySelector('output')!;
     this.clock.addEventListener('input', () => on.hour(Number(this.clock.value)));
-    day.querySelector('button')!.addEventListener('click', (e) => { e.preventDefault(); on.asItWas(); });
+    day.querySelector('.was')!.addEventListener('click', (e) => { e.preventDefault(); on.asItWas(); });
+    const pass = day.querySelector('.pass') as HTMLButtonElement;
+    pass.addEventListener('click', (e) => { e.preventDefault(); on.pass(pass.getAttribute('aria-pressed') !== 'true'); });
+    this.buttons.set('pass', pass);
     const tools = h('<div class="tools"></div>');
     const tool = (k: string, label: string, f: (b: HTMLButtonElement) => void) => {
       const b = h(`<button type="button" title="${label}" aria-label="${label}">${icon(k)}</button>`) as HTMLButtonElement;
       b.addEventListener('click', () => f(b));
+      b.dataset.k = k;
       this.buttons.set(k, b);
       tools.append(b);
       return b;
     };
     const flip = (b: HTMLButtonElement) => { const v = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(v)); return v; };
     tool('walk', 'Walk (F)', () => on.mode('walk'));
+    tool('ride', 'Ride (R)', () => on.mode('ride'));
     tool('air', 'Look from the air (F)', () => on.mode('air'));
     if (doc.photos.length) tool('photo', 'Keep the photo on the place (P)', (b) => on.stick(flip(b))).setAttribute('aria-pressed', 'false');
     if (doc.photos.some((p) => p.people)) tool('people', 'The people in it', (b) => on.people(flip(b))).setAttribute('aria-pressed', 'true');
@@ -108,13 +123,15 @@ export class Ui {
     tool('names', 'Names (N)', (b) => on.names(flip(b))).setAttribute('aria-pressed', 'true');
     tool('receipt', 'What is real here', () => this.sheet.toggleAttribute('open'));
     if (doc.photos.length) tool('truth', 'The photo without its edit, in the colours of the place (C)', (b) => on.truth(flip(b)));
+    tool('rain', 'Rain (K)', (b) => on.rain(flip(b))).setAttribute('aria-pressed', 'false');
+    tool('sound', 'Sound (M)', (b) => on.sound(flip(b))).setAttribute('aria-pressed', 'false');
     tool('shutter', 'Long exposure (L)', () => on.shutter());
     tool('still', 'Save a picture', () => on.still());
     if (typeof MediaRecorder !== 'undefined') tool('film', 'Film a short clip', () => on.film());
     tool('link', 'Copy a link to this exact view', () => on.link());
     this.dock.append(this.strip, day, tools);
     this.sheet = this.receipt();
-    this.root.append(head, this.dock, this.knob, this.hint, this.toast, this.sheet);
+    this.root.append(head, this.dock, this.knob, this.speed, this.hint, this.toast, this.sheet);
     if (!doc.photos.length && !doc.views?.length) this.strip.remove();
   }
 
@@ -155,6 +172,8 @@ export class Ui {
   mode(m: string): void {
     this.buttons.get('walk')!.setAttribute('aria-pressed', String(m === 'walk'));
     this.buttons.get('air')!.setAttribute('aria-pressed', String(m === 'air'));
+    this.buttons.get('ride')!.setAttribute('aria-pressed', String(m === 'ride'));
+    this.root.toggleAttribute('data-riding', m === 'ride');
   }
 
   pressed(k: string): boolean {
@@ -173,6 +192,18 @@ export class Ui {
     const m = Math.round(v * 60) % 1440;
     this.time.textContent = `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
     this.dock.toggleAttribute('data-was', asItWas);
+  }
+
+  passing(on: boolean): void { this.buttons.get('pass')!.setAttribute('aria-pressed', String(on)); }
+
+  /** How fast it goes, and along which street; null when nobody rides. */
+  dash(v: number | null, street: string | null = null): void {
+    this.speed.toggleAttribute('data-on', v !== null);
+    if (v === null) return;
+    const n = String(Math.round(Math.abs(v) * (this.miles ? 2.237 : 3.6))), [a, b, c] = this.speed.children as unknown as HTMLElement[];
+    if (a.textContent !== n) a.textContent = n;
+    if (!b.textContent) b.textContent = this.miles ? 'mph' : 'km/h';
+    if (c.textContent !== (street ?? '')) c.textContent = street ?? '';
   }
 
   /** The lamp's handle, or none. */

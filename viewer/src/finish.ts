@@ -88,7 +88,9 @@ export interface FinishSpec {
   /** Metres at which the air has taken half of the occlusion and the contact shadow. Default 2500. */
   air?: number;
   /** How much of its light is left to a place that has its face toward n, both in world space; and the colour light has where little of the sky is seen, against the sky's. */
-  hollow?: { over(p: N, n: N, noise: N): N; warm: N } | null;
+  hollow?: { over(p: N, n: N, noise: N, cut?: N): N; warm: N } | null;
+  /** The lamps nearest to the eye, for the shadows they throw: how many there are, where each stands in the world, and in `tone` its light, with w above nought for one that doesn't count. */
+  lamps?: { many: N; at(i: N): N; tone(i: N): N } | null;
 }
 
 export const FINISH_DEFAULTS: Required<FinishSpec> = {
@@ -105,6 +107,7 @@ export const FINISH_DEFAULTS: Required<FinishSpec> = {
   white: 1.2,
   air: 2500,
   hollow: null,
+  lamps: null,
 };
 
 /** The most pixels `near`, `gather` and its blurs draw (each): 1.3 million is 1440 x 900, half of his 4000 x 2400 is held to it. */
@@ -116,6 +119,8 @@ const SKY = 1e9;
 const SLICES = 2;
 const STEPS = 4;
 const MARCH = 7;
+/** Steps toward a lamp. */
+const THROWN = 9;
 
 const LUMA = vec3(0.2126, 0.7152, 0.0722);
 
@@ -318,13 +323,41 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
         });
       });
 
+      // and toward the lamp that lights this spot most: somebody's shadow, a post's, a bin's, a few steps long
+      const cut: N = float(0).toVar();
+      if (spec.lamps && spec.hollow) {
+        const { many, at: where, tone } = spec.lamps;
+        If(many.greaterThan(0).and(z.lessThan(90)), () => {
+          const p: N = uWorld.mul(vec4(P, 1)).xyz.toVar(), n: N = uWorld.mul(vec4(nrm, 0)).xyz.toVar();
+          const most: N = float(0).toVar(), sum: N = float(1e-5).toVar(), to: N = vec3(0, 1, 0).toVar();
+          Loops({ start: int(0), end: many, type: 'int', condition: '<', name: 'm' }, ({ m }: { m: N }) => {
+            const c: N = tone(m).toVar(), way: N = where(m).xyz.sub(p).toVar(), d2: N = max(dot(way, way), 0.2).toVar();
+            const e: N = dot(c.rgb, LUMA).mul(max(dot(n, way), 0)).div(d2.mul(sqrt(d2))).mul(float(1).sub(c.w)).toVar();
+            sum.addAssign(e);
+            If(e.greaterThan(most), () => { most.assign(e); to.assign(way.div(sqrt(d2))); });
+          });
+          If(most.greaterThan(0), () => {
+            const v: N = vec4(to, 0).mul(uWorld).xyz.toVar(), found: N = float(0).toVar();
+            Loops({ start: int(0), end: int(THROWN), type: 'int', condition: '<', name: 'k' }, ({ k }: { k: N }) => {
+              const s: N = float(k).add(noise.mul(0.95)).add(0.1).div(THROWN);
+              const Q: N = P.add(nrm.mul(perPx.mul(1.5).add(0.01))).add(v.mul(s.mul(s).mul(3.4))).toVar(), zq: N = max(Q.z.negate(), 1e-3);
+              const q: N = vec2(Q.x.div(zq).mul(uProj.x).sub(uProj.z).mul(0.5).add(0.5), float(0.5).sub(Q.y.div(zq).mul(uProj.y).sub(uProj.w).mul(0.5)));
+              const under: N = zq.sub(nearAt(q));
+              // (a body is about as thick as it is taken for here; the further off it stands, the softer its shadow)
+              found.assign(max(found, under.greaterThan(perPx.mul(2).add(0.015)).and(under.lessThan(0.55)).select(float(1).sub(s.mul(s).mul(0.45)), float(0))));
+            });
+            cut.assign(found.mul(most.div(sum)).mul(0.85));
+          });
+        });
+      }
+
       // how much of each the pixel takes: its light is the sky's or the sun's, and the air stands before it
       const lum: N = dot(colourNode.sample(at).rgb, LUMA);
       const lit: N = smoothstep(u.sunLum.mul(0.35), u.sunLum, lum);
       const air: N = exp(z.div(u.air).mul(-Math.LN2)).toVar();
       const shade: N = float(1).sub(float(1).sub(open).mul(u.occlusion).mul(mix(float(1), u.sunlit, lit)).mul(air)).toVar();
       const touch: N = float(1).sub(hit.mul(u.contact).mul(lit).mul(air));
-      if (spec.hollow) shade.mulAssign(spec.hollow.over(uWorld.mul(vec4(P, 1)).xyz.toVar(), uWorld.mul(vec4(nrm, 0)).xyz.toVar(), vec2(noise, noise2)));
+      if (spec.hollow) shade.mulAssign(spec.hollow.over(uWorld.mul(vec4(P, 1)).xyz.toVar(), uWorld.mul(vec4(nrm, 0)).xyz.toVar(), vec2(noise, noise2), cut));
       out.assign(vec4(light.div(SLICES * 2).mul(u.bounce).mul(air), shade.mul(touch)));
     });
     return out;
@@ -365,7 +398,7 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
       const lum: N = dot(c, LUMA).toVar();
       const ground: N = nearAt(q).lessThan(SKY * 0.5).select(float(1), float(0));
       glare.addAssign(c.mul(max(lum.sub(u.white), 0).div(lum.add(1e-4))).mul(0.25));
-      log.addAssign(log2(max(lum, 0.004)).mul(ground));
+      log.addAssign(max(log2(max(lum, 1e-7)), u.middle.sub(7.3)).mul(ground)); // (as dark as counts, whatever the eye is open to)
       w.addAssign(ground);
     }
     // the sky counts as the middle: neither lifted nor held back, and no edge along a skyline
@@ -379,7 +412,8 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
       const sum: N = tex.sample(screenUV).toVar();
       let w = 1;
       for (let i = 1; i <= 6; i++) {
-        const g = Math.exp((-i * i) / 14);
+        // (down to nothing at its end, or a car's tail lamps sit in a square of light)
+        const g = Math.exp((-i * i) / 12) * (1 - (i / 7) ** 2);
         // two texels a read, between them: a reach of twelve
         const o: N = vec2(axis[0], axis[1]).mul(i * 2 - 0.5).div(uWide);
         sum.addAssign(tex.sample(screenUV.add(o)).add(tex.sample(screenUV.sub(o))).mul(g));
@@ -464,7 +498,7 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
           // and as spray is far brighter than wet rock, the rock's share of the light is less again than its share of the pixel)
           const shows: N = pow(c.a.clamp(0, 1), 2.5), left: N = mix(float(1), g.a, shows);
           const kept: N = mix(vec3(left), sqrt(vec3(left)), min(was.div(lum).sub(1).max(0), vec3(1)).mul(0.35)).toVar();
-          if (spec.hollow) kept.mulAssign(pow(spec.hollow.warm, vec3(left.oneMinus().clamp(0, 1).mul(0.8))));
+          if (spec.hollow) kept.mulAssign(pow(spec.hollow.warm, vec3(left.oneMinus().clamp(0, 1).mul(1.1))));
           c.rgb.assign(was.mul(kept).add(back.mul(shows)));
           const stops: N = u.middle.sub(w4.a).mul(u.local).clamp(-0.45, 0.7);
           c.rgb.mulAssign(exp2(stops));

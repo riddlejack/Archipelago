@@ -1,0 +1,102 @@
+"""Hedges and garden beds: where the map has them, what is planted, and what they keep clear of."""
+from datetime import datetime
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+import shapely
+
+from photocopy import garden, paving
+from photocopy.sources.overture import Feature
+from photocopy.surface import ASPHALT, GRASS, SOIL
+from photocopy.raster import Grid
+
+
+def _place(near, lat=37.802, lon=-122.419, month=7):
+    notes = []
+    return SimpleNamespace(data=dict(near=near, classes=[np.full((512, 512), GRASS, np.uint8)], scans=[None]), grids=[Grid(64., 128)], frame=SimpleNamespace(lat=lat, lon=lon),
+                           origin_elevation=20., when=datetime(2024, month, 10, 12), notes=notes, note=lambda *a: notes.append(a))
+
+
+def _hedge(line, **props):
+    return Feature(shapely.LineString(line), {"class": "hedge", **props})
+
+
+BED = Feature(shapely.box(10, 10, 18, 14), {"class": "flowerbed"})
+HOUSE = Feature(shapely.box(-10, -10, 0, 0), {"class": "house"})
+
+
+@pytest.mark.parametrize("lat,lon,want", [(37.80, -122.42, "cool"), (51.5, -0.1, "cool"), (43.7, 7.3, "warm"), (1.3, 103.8, "tropic"), (36.1, -115.2, "dry")])
+def test_the_gardeners_of_a_place_choose_from_its_own_list(lat, lon, want):
+    assert garden.climate(_place({}, lat, lon)) == want
+
+
+@pytest.mark.parametrize("which", list(garden.BEDS))
+def test_every_list_has_something_in_flower_in_summer_and_says_which_species_it_is(which):
+    summer, winter = garden._kinds(which, 7), garden._kinds(which, 1)
+    assert summer and winter
+    assert any(q["bloom"] is not None for q in summer)
+    assert all(q["latin"] and q["h"][0] <= q["h"][1] and q["apart"] > 0 for q in summer + winter)
+    assert sum(q["share"] for q in garden._kinds(which, 7)) > 0
+
+
+def test_a_hedge_stands_along_its_line_at_the_height_the_map_tells():
+    w = _place({"infrastructure": [_hedge([(-20, 5), (20, 5)], height="1.5")], "building": [HOUSE]})
+    p = garden.plant(w)
+    A, k = p["stand"], p["kinds"][0]
+    assert k["form"] == "hedge" and abs(k["h"][0] - 1.5) < .15
+    assert np.allclose(A[:, 2], 5, atol=1e-3)
+    x = np.sort(A[:, 1])
+    assert np.diff(x).max() < k["box"][0]  # each piece reaches the next: no gaps
+    assert x[0] - k["box"][0] / 2 < -19.8 and x[-1] + k["box"][0] / 2 > 19.8
+    assert any(n[0] == "hedges" and n[1] == "mapped" for n in w.notes)
+
+
+def test_a_hedge_leaves_the_road_free():
+    w = _place({"infrastructure": [_hedge([(-20, 5), (20, 5)])]})
+    w.data["classes"][0][:, 246:266] = ASPHALT  # a lane five metres wide, across it
+    x = garden.plant(w)["stand"][:, 1]
+    assert len(x) and not ((x > -2.4) & (x < 2.4)).any()
+
+
+def test_a_bed_is_dug_and_planted_within_its_edge():
+    w = _place({"land_use": [BED]})
+    k = garden.dig(w, w.data["classes"][0], Grid(64., 512))
+    assert (k == SOIL).sum() * .0625 == pytest.approx(32, rel=.2)
+    p = garden.plant(w)
+    A = p["stand"]
+    assert len(A) > 20 and set(A[:, 0].astype(int)) == set(range(len(p["kinds"])))
+    assert shapely.contains_xy(BED.geom, A[:, 1], A[:, 2]).all()
+    assert any(n[0] == "garden beds" and n[1] == "inferred" for n in w.notes)
+
+
+def test_a_bed_walled_in_between_two_bends_is_planted_where_the_map_has_none():
+    w = _place({"land_use": [BED]})
+    w.data["walled"] = [shapely.box(8, 8, 30, 16)]
+    A = garden.plant(w)["stand"]
+    assert ((A[:, 1] > 19) & (A[:, 1] < 30)).sum() > 20  # beyond the bed the map has
+    assert "1 beds lie where the map has them and 1 between" in next(n[3] for n in w.notes if n[0] == "garden beds")
+
+
+def test_a_small_garden_behind_a_hedge_is_a_bed_and_no_pavement():
+    ring = shapely.box(-20, 20, -8, 30)
+    w = _place({"land_use": [Feature(ring, {"class": "garden"})], "infrastructure": [_hedge(ring.exterior.coords)]})
+    assert len(garden.hedged(w)) == 1 and paving.planted(w)[0].within(ring)
+
+
+def test_no_wild_bush_comes_up_among_what_is_planted():
+    w = _place({"land_use": [BED], "infrastructure": [_hedge([(-20, 5), (-5, 5)])]})
+    low = np.full((128, 128), 40, np.uint8)
+    low[0, 0] = 255
+    garden.clear(w, low)
+    assert low[76, 78] == 251 and low[69, 52] == 251 and low[0, 0] == 255 and low[20, 20] == 40
+
+
+def test_where_the_map_has_no_garden_nothing_is_planted():
+    w = _place({"building": [HOUSE]})
+    assert garden.plant(w) is None and not w.notes
+
+
+def test_a_garden_is_the_same_every_time():
+    a, b = (garden.plant(_place({"land_use": [BED]}))["stand"] for _ in range(2))
+    assert np.array_equal(a, b)

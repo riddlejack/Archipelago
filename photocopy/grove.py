@@ -16,7 +16,7 @@ from . import library
 from .gltf import Glb, _cards
 
 #         twigs, sides each is drawn from, limbs, sides of the trunk, every how many of its rings; how far, metres, for a tree of 18 m
-LEVELS = ((2800, 0, 600, 40, 1, 12.0), (2000, 3, 170, 16, 1, 36.0), (800, 2, 34, 6, 1, 110.0), (240, 2, 8, 5, 2, 330.0))
+LEVELS = ((2800, 0, 900, 40, 1, 12.0), (2000, 3, 170, 16, 1, 36.0), (800, 2, 34, 6, 1, 110.0), (240, 2, 8, 5, 2, 330.0))
 NAMES = ("in reach", "near", "middle", "far")
 IN_REACH, EVERY_LEAF, HIGH = 6, 60_000, 8.0  # so many different trees, so many leaves on one, and up to so many metres, are drawn leaf by leaf
 SIDES, PICTURES = (0, 3, 12), (13, 14, 15)  # of a library twig's pictures: round its stem, across that, and from its end; and single leaves
@@ -90,7 +90,7 @@ def _tubes(S: dict, limbs: int, sides: int, skip: int, metres: float | None):
         if j == 0 and S["flute"] and sides >= 12:  # the trunk is folded, and spreads into its roots at the foot
             y = np.maximum(t["line"][i][:, 1:2], 0)
             root = np.exp(-y / (S["foot"] * 1.8))
-            deep = S["flute"] % 1 * (.6 + .4 * root) + .22 * root
+            deep = S["flute"] % 1 * (.6 + .4 * root) + .22 * root * min(1, S["flute"] % 1 / .03)
             plate = np.floor(S["flute"]) / 10 * S["foot"] * np.exp(-y / (S["foot"] * 2.4)) / np.maximum(t["thick"][i][:, None], .01)  # great roots, as in library.py
             pq = 5 * q[None] + .4 + .5 * np.sin(2 * q[None])
             pc = np.maximum(np.cos(pq), 0)
@@ -281,7 +281,8 @@ def _upper(G: Grove, kind: int, P: np.ndarray) -> np.ndarray | None:
     low, high = np.array(a["bark"][0]), np.array(a["upper"][:3])
     most = np.maximum(low, high)
     turn = np.arctan2(P[:, 2], P[:, 0])  # it gives way in tongues, not along a line
-    t = _step(-.12, .12, P[:, 1] / G.facts[kind, 0, 1] / a["upper"][3] - 1 + .06 * np.sin(turn * 3 + 1) + .04 * np.sin(turn * 7 + P[:, 1] * 2))[:, None]
+    y, soft = P[:, 1] / G.facts[kind, 0, 1] / abs(a["upper"][3]) - 1, a["upper"][3] > 0  # below nought: its edge is level and sharp, under a royal palm's crown
+    t = (_step(-.12, .12, y + .06 * np.sin(turn * 3 + 1) + .04 * np.sin(turn * 7 + P[:, 1] * 2)) if soft else _step(-.0015, .0015, y))[:, None]
     return (np.column_stack([low / most * (1 - t) + high / most * t, np.ones(len(P))]) * 255 + .5).astype(np.uint8)
 
 

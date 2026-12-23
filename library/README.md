@@ -41,7 +41,7 @@ world: `cd viewer && npx vite`, then a world of yours with `&treerow=64` in its 
 | `make/leaves.py` | leaves, needles, petals, and twigs set with them, as plain meshes. Leaves sit round a twig as they do in nature, a golden angle from one to the next, turn to the light and hang by their own weight, no two alike |
 | `make/bake.py` | Blender takes pictures of a twig from thirteen sides, and of single leaves: colour, the way each point faces, and what each point is |
 | `make/crowns.py` | whole trees. Shoots grow towards free air inside the outline the species has, and join into boughs and limbs; each is as thick as what it carries asks, sags by its own weight, and twigs stand on its last ends |
-| `make/bark.py` | barks: scans made ready, and six that are drawn after photographs (run it with no folder to make only those) |
+| `make/bark.py` | barks: scans made ready, and eight that are drawn after photographs (run it with no folder to make only those) |
 | `make/pack.py` | three specimens (from a field, from the edge of a wood, from inside one), two twigs and their leaves, squeezed into about a megabyte |
 | `make/portrait.py` | a finished `.glb` lit by the sun and the sky, for looking at |
 
@@ -53,11 +53,20 @@ What photos taught, and what is easy to get wrong:
 * No crown is one smooth dome. It has several heads (`uneven`, `heads`), and a wood of them has a ragged top.
 * The back of a leaf is paler than its face, on some kinds nearly white (`back`): that is what flickers in a white poplar or an olive.
 * A lobed leaf has a rib to every lobe and folds along each (`HANDS` in `leaves.py`: maple, plane, fig). One rib makes every leaf an oak's.
-* Bark changes up the trunk: a pine is grey at the foot and orange above, a cottonwood furrowed below and smooth and pale above (`upper`).
+* Bark changes up the trunk: a pine is grey at the foot and orange above, a cottonwood furrowed below and smooth and pale above (`upper`; with `level` its edge is a clean cut, as under a royal palm's crown).
+  `stretch` and `broad` say how many times longer and broader than life a bark's picture is laid.
 * A limb is not a smooth bow. Where a side branch leaves, the limb turns the other way (`elbow`), and several stems grow out of one foot.
 * A feathered leaf is mostly gaps. If its leaflets are as broad as the space between them, from three metres it is a paddle, and the crown is solid.
 * A flower is a handful of round petals with a deeper throat, not a ragged scrap; a fruit is a ball (`flower=dict(ball=True, ...)`).
-* A leaf is not paper. Its ribs leave the midrib at a slant and bend toward the tip (`rise`), the blade stands up a little between them (`pleat`: .018 is a
+  `twigs` is the share of twigs in flower (half, unless you say), `girth` how stout a spike of flowers stands.
+* Twigs don't grow only at the ends. Short shoots stand along the limbs too (`shoots`), or the inside of the crown is bare poles.
+* A palm's frond is no picture. It bends in one arch under its own weight, and is made of as many short lengths as its leaflets ask, so that each leaflet hangs
+  by itself with sky beside it (`frond`: `leaflets` to a side, each `leaflet` of the frond long, `twist`, `nuts`; `plumy`: leaflets in two planes, as on a royal palm). A fan is one
+  pleated sheet to its middle, and then fingers that hang from `bends` on. `stubs`, `booted`: how many feet of old fronds, and over what share of the stem; `neck`: how
+  far it swells under the crown.
+* Twigs begin on wood that is drawn, and a limb's lengths share their rings. A gap of a centimetre is seen from arm's length.
+* A conifer's needles sit along the whole shoot, not in a fan at its end, and most kinds have them all round it. A bough ends in a bud.
+* A leaf is not paper. Its ribs leave the midrib at a slant and bend toward the tip (`rise`), the blade stands up a little between them (`pleat`: .007 is a
   leaf, .032 is corrugated iron), and it shines (`gloss`). On beech, hornbeam and elm the leaves lie in two flat rows (`ranks`).
 * A trunk doesn't widen like a skirt. It goes over into separate roots, and a kapok's stand out as plates (the whole part of `flute`, in tenths).
 
@@ -67,7 +76,8 @@ What photos taught, and what is easy to get wrong:
 
 * `<id>.webp`: a sheet for each of two twigs (with flowers and without, or two kinds), sixteen cells each: the twig from thirteen sides, then
   three single leaves, or two and a truss of flowers. The upper half is colour, as a share of the usual colour of that part (half grey is as usual),
-  because the world has its own say in how green its trees are. The lower half is the outline. A palm has a living and a dead frond instead.
+  because the world has its own say in how green its trees are. The lower half is the outline. A palm's two twigs are a length of a live frond
+  and of a dead one (`dry` in the index), or whole fans.
 * `<id>.n.webp`, half as large: red and green, the way each point faces; blue, what it is (76 twig, 158 leaf, 255 flower: far apart, because small pictures packed hard bleed into each other).
 * `<id>.bin.gz`: the specimens, and the leaves and wood of each twig, as whole numbers. `read` in `photocopy/library.py` and `unpack` in
   `viewer/src/tree-bank.ts` say what follows what.

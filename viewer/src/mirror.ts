@@ -147,6 +147,22 @@ export class Mirror {
     this.on.value = 1;
   }
 
+  /** Does anything stand where a ray from p toward d would come, near, farther or far off? 1 or 0, for three looks, where `find` takes nine. */
+  any(p: N, d: N): N {
+    const reversed = this.renderer.reversedDepthBuffer;
+    return Fn(() => {
+      const yes = float(0).toVar();
+      Loop({ start: int(0), end: int(3), type: 'int', name: 'n' }, ({ n }: N) => {
+        const q = this.way.mul(vec4(p.add(d.mul(float(60).mul(float(9).pow(float(n))))), 1)).toVar(), s = q.xy.div(q.w).toVar();
+        If(q.w.greaterThan(0).and(s.x.abs().lessThan(0.998)).and(s.y.abs().lessThan(0.998)), () => {
+          const raw = texture(this.target.depthTexture!, vec2(s.x.mul(0.5).add(0.5), float(0.5).sub(s.y.mul(0.5)))).r.toVar();
+          If(reversed ? raw.greaterThan(1e-7) : raw.lessThan(1 - 1e-7), () => { yes.assign(1); Break(); });
+        });
+      });
+      return yes;
+    })();
+  }
+
   /** What the ray from p toward d meets: its colour, and 1; or 0 where that is the sky or out of the picture. `far` is where to look first,
    *  metres, and is left at where it was found. */
   find(p: N, d: N, far: N): N {

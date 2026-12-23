@@ -15,7 +15,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from . import buildings, geo
+from . import buildings, crush, geo
 from . import folk_tables as T
 from .sources import climate
 
@@ -642,7 +642,7 @@ def gather(w) -> SimpleNamespace:
     s = street(p, a, strangers, close, fame)
     there = SimpleNamespace(**p.__dict__, strangers=strangers, close=close, fame=fame, walked=walked(p), full=full(p, strangers, fame), busy=s, throngs=[])
     spots = folk_spots.find(w, there, a, h, k) if p.cc != "AQ" or strangers else []
-    return SimpleNamespace(place=p, air=a, hours=h, kin=k, street=s, strangers=strangers, close=close, fame=fame, spots=spots, throngs=there.throngs)
+    return SimpleNamespace(place=p, air=a, hours=h, kin=k, street=s, strangers=strangers, close=close, fame=fame, spots=spots, throngs=there.throngs, crush=crush.find(w, p, a))
 
 
 WHAT = "street work school leisure meals evening night worship beach sport market".split()
@@ -673,7 +673,7 @@ def describe(w) -> dict | None:
     if q.spots:
         n = sum(s["n"] for s in q.spots)
         w.note("what people do", "invented", "Overture Maps" if (w.data.get("near") or {}) else "", f"{len(q.spots)} places for it, where the map has benches, cafes, beaches, pitches, paths, fields, shores and temples; about {n:.0f} people there at the day's busiest")
-    then = {**(dict(year=year) if year < THEN else {}), **(dict(throngs=q.throngs) if q.throngs else {})}
+    then = {**(dict(year=year) if year < THEN else {}), **(dict(throngs=q.throngs) if q.throngs else {}), **(dict(crush=q.crush) if q.crush else {})}
     return dict(**then, air=dict(feels=round(a.now, 1), wind=round(a.wind, 1), wet=round(a.wet, 2), sun=round(a.sun, 2), snow=a.snow),
                 kin=[{k: v for k, v in g.items() if k != "look"} for g in q.kin],
                 hours={k: [round(float(v), 2) for v in q.hours[k]] for k in used}, street=q.street, day=day, spots=q.spots)

@@ -9,6 +9,8 @@ export interface Walker {
   /** the crossing it is on */ cross: Cross | null; stand: number;
   /** corners it has gone round: each turn it takes is its own luck, whoever else is about */ turns: number;
   /** till when it has stopped at the end of its way, looking about, before it goes back */ rest: number;
+  /** it has crossed one road and is still on the tar */ wade: boolean;
+  /** how far it is out of its way round something */ round: number;
   /** which half of a step it moves in, and its luck when a crowd is too large to draw */ half: 0 | 1; luck: number;
   x: number; z: number; yaw: number; ox: number; oz: number; oyaw: number;
   /** which way those who go together are strung out: it comes round after them, so that nobody is swung about at the end of a line */
@@ -34,17 +36,22 @@ export class Walkers {
   /** how far one gets into each walk from its end and from its start, on and on, before there is nothing but the way back */
   private readonly deep: [Float32Array, Float32Array];
   private readonly p: At = { x: 0, z: 0, dx: 0, dz: 0 };
+  /** how many each walk would have at the busiest hour, to 100 m: where most go is where most turn to */
+  private readonly much: Float32Array; private readonly full: number;
 
   /** `most`: how many people a world can have on foot. Where more would be about, those far from its middle are the ones left out. */
-  constructor(readonly walks: Walks, readonly roads: Roads, private readonly traffic: Traffic, ground: Ground, hour: number, folk?: FolkDoc, kept: (x: number, z: number, r?: number) => boolean = () => false, private readonly first: (x: number, z: number, r?: number) => boolean = () => false, most = 4200) {
+  constructor(readonly walks: Walks, readonly roads: Roads, private readonly traffic: Traffic, private readonly ground: Ground, hour: number, folk?: FolkDoc, kept: (x: number, z: number, r?: number) => boolean = () => false, private readonly first: (x: number, z: number, r?: number) => boolean = () => false, most = 4200) {
     const all = walks.walks, sum: number[] = [], full = folk?.street ?? 1, h = byHour(folk?.hours.street ?? HOURS, hour) * full;
     this.on = all.map(() => []);
+    this.full = full || 1;
     let cut = CUTS.get(walks);
     if (!cut) { const shut = all.map((w) => this.cuts(w, kept)); CUTS.set(walks, (cut = { shut, deep: this.ends(shut) })); }
     this.shut = cut.shut;
     this.deep = cut.deep;
     // few set out where there is no going on
-    const ask = all.map((w) => Math.min(1, (this.deep[0][w.id] + this.deep[1][w.id]) / 160) * ((w.len - this.shut[w.id].reduce((q, [a, b]) => q + b - a, 0)) / 100) * w.busy * full), far = all.map((w) => Math.hypot(w.x[w.n >> 1], w.z[w.n >> 1]));
+    // where there is always a crowd it keeps hours of its own
+    const usual = Math.max(0.02, h / Math.max(full, 1e-6)), much = (this.much = Float32Array.from(all, (w) => Math.max(w.busy * full, w.crush ? w.crush.n * byHour(w.crush.by.hours, hour) / usual : 0)));
+    const ask = all.map((w) => Math.min(1, (this.deep[0][w.id] + this.deep[1][w.id]) / 160) * ((w.len - this.shut[w.id].reduce((q, [a, b]) => q + b - a, 0)) / 100) * much[w.id]), far = all.map((w) => Math.hypot(w.x[w.n >> 1], w.z[w.n >> 1]));
     // as many as there would be for as far out as they last, and ever fewer beyond; by the busiest hour, so that whoever is about at a quiet one is there at a busy one too
     let r = 1e5;
     const thin = (i: number): number => ask[i] * Math.min(1, (r / Math.max(1, far[i])) ** 2);
@@ -52,7 +59,7 @@ export class Walkers {
     let total = 0;
     for (let i = 0; i < all.length; i++) sum.push((total += thin(i)));
     // most go alone, so 1.45 people to a party
-    const n = Math.round((total * h) / full / 1.45);
+    const n = Math.round(full ? (total * Math.max(h / full, all.some((w) => w.crush) ? 0.02 : 0)) / 1.45 : 0);
     for (let i = 0; i < n; i++) {
       const at = hash(i, 31) * total;
       let lo = 0, hi = sum.length - 1;
@@ -62,10 +69,10 @@ export class Walkers {
       const size = g < 0.68 ? 1 : g < 0.92 ? 2 : g < 0.98 ? 3 : 4;
       // to their own side where it is narrow, anywhere where it is wide
       const side = this.roads.left ? -1 : 1, slow = w.c === 'path' || w.busy < 0.6 ? 0.9 : 1, keep = side * (w.c === 'living_street' ? 0.6 + hash(i, 35) * 0.4 : hash(i, 35) * 1.3 - 0.3); // where cars come through too, along its sides
-      const k: Walker = { id: i, size, walk: w, dir: w.face && hash(i, 53) < 0.9 ? w.face : u < 0.5 ? 1 : -1, s, lat: 0, keep: hash(i, 39) < 0.3 ? -keep : keep, pace: (1.05 + hash(i, 36) * 0.5 - (size - 1) * 0.06) * slow, v: 0, came: hash(i, 37) * 40, cross: null, stand: 0.5 + hash(i, 38) * 3.4, turns: 0, rest: 0, half: (this.list.length & 1) as 0 | 1, luck: Math.sqrt(hash(i, 51)),
+      const k: Walker = { id: i, size, walk: w, dir: w.face && hash(i, 53) < 0.9 ? w.face : u < 0.5 ? 1 : -1, s, lat: 0, keep: hash(i, 39) < 0.3 ? -keep : keep, pace: (1.05 + hash(i, 36) * 0.5 - (size - 1) * 0.06) * slow, v: 0, came: hash(i, 37) * 40, cross: null, stand: 0.5 + hash(i, 38) * 3.4, turns: 0, rest: 0, wade: false, round: 0, half: (this.list.length & 1) as 0 | 1, luck: Math.sqrt(hash(i, 51)),
         x: 0, z: 0, yaw: 0, ox: 0, oz: 0, oyaw: 0, tail: 0, otail: 0 };
       k.v = k.pace;
-      k.lat = this.within(k, k.keep * w.half);
+      k.lat = this.within(k, this.own(k));
       along(w, s, this.p);
       k.x = k.ox = this.p.x - this.p.dz * k.lat * k.dir;
       k.z = k.oz = this.p.z + this.p.dx * k.lat * k.dir;
@@ -125,6 +132,13 @@ export class Walkers {
     if (e && w.len - e[1] < 9) e[1] = w.len;
     return l;
   }
+  /** The side they keep to; a crowd has all the width there is. */
+  private own(k: Walker): number {
+    const w = k.walk;
+    if (!w.crush) return k.keep * w.half;
+    const i = Math.max(0, Math.min(w.room[0].length - 1, Math.round(k.s))), right = k.dir > 0 ? 1 : 0, a = -w.room[1 - right][i], b = w.room[right][i];
+    return a + ((k.keep + 1) / 2) * (b - a);
+  }
   /** As far to one side as there is room for, going the way it goes. */
   private within(k: Walker, lat: number): number {
     const R = k.walk.room, i = Math.max(0, Math.min(R[0].length - 1, Math.round(k.s))), right = k.dir > 0 ? 1 : 0;
@@ -169,7 +183,7 @@ export class Walkers {
   private may(c: Cross, width: number, time: number, k: Walker): boolean {
     const m = c.arm?.cross ?? c, g = m.node?.signal;
     // on red, some look whether anything comes at all, and go
-    if (g && m.arm) return m.cars === 0 && (walkAt(g, m.arm.phase, width, time) === 1 || (width < 13 && k.v < 0.1 && hash(k.id * 17 + k.turns, 94) < (this.roads.doc.traffic?.rules ? this.roads.doc.traffic.jaywalk * 0.4 : 0) && !this.traffic.near(m, 1 + width / 1.3)));
+    if (g && (m.arm || g.all)) return m.cars === 0 && (walkAt(g, m.arm?.phase ?? 0, width, time) === 1 || (!g.all && width < 13 && k.v < 0.1 && hash(k.id * 17 + k.turns, 94) < (this.roads.doc.traffic?.rules ? this.roads.doc.traffic.jaywalk * 0.4 : 0) && !this.traffic.near(m, 1 + width / 1.3)));
     m.want = 1;
     if (m.patience > 8 || m.cars) return false;
     if (!m.arm && this.traffic.near(m)) return false;
@@ -178,6 +192,8 @@ export class Walkers {
   }
 
   private steps = 0;
+  /** how hard it rains: some make haste then */
+  hard = 0;
   /** strolling companies near any walk, by where they are now */
   private bands: Cells<Band> | null = null;
   private things: Round | null = null;
@@ -215,7 +231,7 @@ export class Walkers {
   private one(k: Walker, time: number): void {
     const w = k.walk;
     if (time < k.rest) { this.stay(k, time); return; }
-    let want = w.c === 'steps' ? k.pace * 0.55 : k.pace;
+    let want = (w.c === 'steps' ? k.pace * 0.55 : k.pace) * (this.hard > 0.2 ? (k.luck > 0.85 ? 1.45 : 1.08) : 1) * (w.crush ? 1 - 0.28 * Math.min(1, w.crush.n / 160) : 1);
     for (const o of w.over) {
       const near = k.dir > 0 ? o.s0 : o.s1, far = k.dir > 0 ? o.s1 : o.s0, d = (near - k.s) * k.dir, past = (k.s - far) * k.dir, m = o.cross.arm?.cross ?? o.cross;
       if (k.cross === m) {
@@ -224,12 +240,13 @@ export class Walkers {
           // where the next road begins at once there is nowhere to wait
           const q = w.over.find((v) => v !== o && Math.abs((k.dir > 0 ? v.s0 : v.s1) - far) < 2);
           m.on--;
+          k.wade = !q;
           k.cross = q ? q.cross.arm?.cross ?? q.cross : null;
           if (k.cross) k.cross.on++;
         }
       } else if (past < 0 && d < k.stand && d > -0.6) {
         // the far half of a wide road is crossed in the same go
-        if (k.cross || this.may(o.cross, o.s1 - o.s0, time, k)) { if (k.cross) k.cross.on--; k.cross = m; m.on++; } else want = 0;
+        if (k.cross || (k.wade &&= this.ground.classAt(k.x, k.z) === ASPHALT) || this.may(o.cross, o.s1 - o.s0, time, k)) { if (k.cross) k.cross.on--; k.cross = m; m.on++; } else want = 0;
       }
     }
     // where a photo looks, and where a house stands on the way, people stop a while and turn back
@@ -238,7 +255,7 @@ export class Walkers {
       if (d < 1 && d > -0.6 && ((a + b) / 2 - k.s) * k.dir > 0 && !k.cross) { if (this.stay(k, time)) return; k.dir = -k.dir as 1 | -1; k.lat = -k.lat; break; }
     }
     // keep off whoever is coming, and off the heels of whoever is slower
-    let lat = k.keep * w.half;
+    let lat = this.own(k);
     for (const o of this.on[w.id]) {
       if (o === k) continue;
       const d = (o.s - k.s) * k.dir;
@@ -256,14 +273,18 @@ export class Walkers {
       want = Math.min(want, o.v < 0.3 && k.id < o.id ? want : 0.35);
       if (o.v < 0.3) lat = k.lat + (k.id & 1 ? 0.6 : -0.6);
     }
-    const lim = w.half + (w.half > 0.5 ? 0.2 : 0);
+    const lim = w.crush ? 6 : w.half + (w.half > 0.5 ? 0.2 : 0);
     lat = this.within(k, Math.max(-lim, Math.min(lim, lat)));
     if (this.things && k.v > 0 && !k.cross && this.by(w, k.s + k.dir * 1.6)) {
-      // round a lamp, a table or a party in the way, on whichever side is nearer
-      along(w, k.s + k.dir * 1.6, this.p);
-      const at = (l: number): [number, number] => [this.p.x - this.p.dz * l * k.dir, this.p.z + this.p.dx * l * k.dir], [x, z] = at(lat);
-      if (!this.things.room(x, z, 0.3)) for (const d of [0.5, -0.5, 1, -1, 1.5, -1.5, 2.1, -2.1]) { const [u, v] = at(lat + d); if (Math.abs(lat + d) < lim + 0.7 && this.things.free(u, v, 0.32, 1)) { lat += d; break; } }
-    }
+      // round a lamp, a table or a party in the way, on whichever side is nearer; they look up for that a few times a second
+      if ((this.steps + k.id) % 4 === 0) {
+        k.round = 0;
+        along(w, k.s + k.dir * 1.6, this.p);
+        const at = (l: number): [number, number] => [this.p.x - this.p.dz * l * k.dir, this.p.z + this.p.dx * l * k.dir], [x, z] = at(lat);
+        if (!this.things.room(x, z, 0.3)) for (const d of [0.5, -0.5, 1, -1, 1.5, -1.5, 2.1, -2.1]) { const [u, v] = at(lat + d); if (Math.abs(lat + d) < lim + 0.7 && this.things.free(u, v, 0.32, 1)) { k.round = d; break; } }
+      }
+      lat += k.round;
+    } else k.round = 0;
     // round a company that stands or strolls across the way, or behind it until there is room
     if (this.bands && k.v > 0 && !k.cross) {
       const fx = Math.sin(k.yaw), fz = Math.cos(k.yaw);
@@ -323,7 +344,7 @@ export class Walkers {
     const out = c.walks.map((o) => {
       const fwd = o.a === from;
       along(o, fwd ? 0 : o.len, this.p);
-      const cos = (this.p.dx * hx + this.p.dz * hz) * (fwd ? 1 : -1), v = o === w && c.walks.length > 1 ? 0 : (o.busy + 0.03) * (1.25 + cos) * (o.face && o.face !== (fwd ? 1 : -1) ? 0.1 : 1) + 1e-4; // at the edge of a road one walks towards the cars
+      const cos = (this.p.dx * hx + this.p.dz * hz) * (fwd ? 1 : -1), v = o === w && c.walks.length > 1 ? 0 : (this.much[o.id] / this.full + 0.03) * (1.25 + cos) * (o.face && o.face !== (fwd ? 1 : -1) ? 0.1 : 1) + 1e-4; // at the edge of a road one walks towards the cars
       // hardly anybody goes where they cannot get through
       const end = this.deep[fwd ? 1 : 0][o.id], q = end < 9 ? 0 : end < 120 ? v * end * 0.002 : v;
       sum += q;
@@ -334,7 +355,7 @@ export class Walkers {
     const o = c.walks[i], dir: 1 | -1 = o === w ? (-k.dir as 1 | -1) : o.a === from ? 1 : -1;
     if (o === w && !k.cross && this.stay(k, time)) return;
     // where the next begins with a road to cross, one waits for it here
-    const wait = o !== w && !k.cross && o.over.find((v) => (dir > 0 ? v.s0 : o.len - v.s1) < 0.8);
+    const wait = o !== w && !k.cross && !(k.wade &&= this.ground.classAt(k.x, k.z) === ASPHALT) && o.over.find((v) => (dir > 0 ? v.s0 : o.len - v.s1) < 0.8);
     if (wait) {
       if (!this.may(wait.cross, wait.s1 - wait.s0, time, k)) { k.turns--; k.v = 0; k.x = k.ox; k.z = k.oz; k.s = Math.max(0.01, Math.min(w.len - 0.01, k.s - k.dir * 0.02)); return; }
       k.cross = wait.cross.arm?.cross ?? wait.cross;

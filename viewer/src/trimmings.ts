@@ -7,7 +7,7 @@ import {
   Fn, If, abs, attribute, cameraPosition, clamp, cos, dot, float, floor, fract, fwidth, int, length, max, min, mix, mod, normalize, oneMinus, positionGeometry, positionWorld, property, renderGroup, select, sin, smoothstep, sqrt, step,
   texture, transformNormalToView, uniform, varying, vec2, vec3, vec4,
 } from './nodes';
-import { solid } from './casters';
+import { adds, solid } from './casters';
 import * as S from './trimmings-shapes';
 import { EACH, Layout, PARTS, SIGN, SKIN, faceOf, type Part, type Place } from './trimmings-lay';
 import { Lettering, REACH, TALL, WIDE, shown } from './signs';
@@ -129,6 +129,15 @@ export class Trimmings {
       else if (this.letters.waiting) { const n = this.letters.waiting; this.letters.next(false); if (this.letters.waiting < n && n % 5 === 1) this.dirty.add('board'); }
     }
     pools.mesh.visible = night && (pools.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount > 0;
+  }
+
+  /** The awnings one can stand under within `r` metres: the middle of each where it meets its wall, which way it looks, how wide and how deep it is. Those of squares not worked out yet are left out. */
+  awnings(x: number, z: number, r: number, each: (x: number, y: number, z: number, yaw: number, wide: number, deep: number) => void): void {
+    for (const s of this.near) {
+      const a = s.parts?.awning;
+      // (those over windows high up are of no use to anybody down here)
+      if (a) for (let i = 0; i < a.length; i += EACH) if (Math.hypot(a[i] - x, a[i + 2] - z) < r && a[i + 15] < 256 * 14) each(a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], a[i + 6]);
+    }
   }
 
   private work(s: Square): void {
@@ -350,7 +359,7 @@ export class Trimmings {
       // letters that stand off the board throw a shadow on it, and their edges catch the light
       const drop = clamp(deep(uvOf(s.add(vec2(-0.012, 0.022)))).div(w.add(3)).add(0.5), 0, 1).mul(over).mul(raised).mul(near);
       col.mulAssign(oneMinus(drop.mul(0.55)));
-      const g = vec2(deep(uvOf(s.add(vec2(0.006, 0)))).sub(d), deep(uvOf(s.add(vec2(0, 0.006)))).sub(d)), rimmed = raised.mul(ink1).mul(near).mul(smoothstep(5, 1, d));
+      const g = vec2(deep(uvOf(s.add(vec2(0.006, 0)))).sub(d), deep(uvOf(s.add(vec2(0, 0.006)))).sub(d)), rimmed = raised.mul(ink1).mul(near).mul(smoothstep(2.0, 0.7, d)); // cut letters are flat, with a narrow worn edge
       n.assign(normalize(n.sub(T.mul(g.x.mul(0.35).mul(rimmed))).sub(vec3(0, 1, 0).mul(g.y.mul(0.35).mul(rimmed)))));
       // a neon tube runs down the middle of each stroke, or as near as it can
       const tube = clamp(float(1.5).sub(abs(d.sub(2.6))).div(w).add(0.5), 0, 1).mul(over), mist = smoothstep(-REACH, 2, d).mul(over);
@@ -376,7 +385,7 @@ export class Trimmings {
 
   /** The light a lantern or a sign's lamp lays on the wall. Nothing really shines, the wall is painted lighter. */
   private pools(): THREE.MeshBasicNodeMaterial {
-    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), q = this.place(false), anchor = attribute('anchor', 'vec3') as N;
+    const m = adds(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false })), q = this.place(false), anchor = attribute('anchor', 'vec3') as N;
     m.positionNode = q.world;
     const s = varying(anchor.xy.sub(vec2(0, 0.5)).mul(2)) as N, wall = varying(q.tint.rgb) as N, cone = varying(q.more.z) as N;
     const round = oneMinus(length(s.mul(vec2(1, 0.9)).add(vec2(0, -0.15)))).max(0), fall = oneMinus(clamp(oneMinus(s.y).mul(0.5), 0, 1)), beam = oneMinus(clamp(abs(s.x).div(mix(float(0.95), float(0.35), fall)), 0, 1)).mul(smoothstep(0, 0.12, oneMinus(fall))).mul(fall.add(0.25));
