@@ -105,7 +105,7 @@ grid(Part.HAT, Set.HAT, HC, HR, (m, _w, c, r, _s, o) => {
   o.p.set(nx * R, y, HEAD_Z + nz * R - (name === 'beanie' ? 0.012 * smooth(1.70, 1.775, y) : 0));
   if (name === 'mitre' && r < 10) {
     // up from the brow the ring goes flat; row 1 is its rim, highest in the middle, and row 0 the cloth folded in between the panels
-    const t = r ? (9 - r) / 8 : 1, half = 0.092 + 0.012 * sin(PI * 0.6 * t), rim = low + (H.crown - low) * (r ? 1 - 0.50 * abs(S) ** 1.15 : 0.50), k = smooth(0, 0.75, t);
+    const t = r ? (9 - r) / 8 : 1, half = 0.092 + 0.012 * sin(PI * 0.6 * t), rim = low + (H.crown - low) * (r ? 1 - 0.52 * abs(S) ** 1.75 : 0.48), k = smooth(0, 0.75, t);
     y = lerp(low, rim, t);
     o.p.set(lerp(nx * edge, S * half, k), y, HEAD_Z + lerp(nz * edge, r ? sign(C) * (0.030 + 0.046 * (1 - t)) * abs(C) ** 0.5 : 0, k));
   }

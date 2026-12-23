@@ -19,7 +19,7 @@ from .raster import Grid, closed, fill
 
 STEEP = (.85, 1.35)  # a slope is a face from here (40 degrees) and wholly one from here (53)
 STOOD = 9.0  # metres round the photographer that stay plain ground
-MOST = 520_000  # quads in a world
+MOST, STAIRS = 520_000, 900_000  # quads in a world, and in a layered land, which is walls for miles
 PILE = 163.84  # metres of beds before they come round again
 
 
@@ -1153,13 +1153,32 @@ def _stood(w, x: np.ndarray, z: np.ndarray, reach: float) -> np.ndarray:
     return np.any([np.hypot(x - a, z - b) < reach for a, b in [(0, 0), *w.data.get("stood", [])]], 0)
 
 
-def _steps(w, first: np.ndarray, x: np.ndarray, z: np.ndarray, far: np.ndarray, area: np.ndarray) -> np.ndarray:
+def _in_sight(w, x: np.ndarray, z: np.ndarray, side: float = 128.) -> np.ndarray:
+    """Which squares of land can be seen by someone who stands here, or who has walked or flown a few hundred metres."""
+    g = w.grids[1]
+    h, seen, t = w.ground[1], np.zeros(len(x), bool), np.linspace(.02, .96, 90)[:, None]
+    for u, v, up in [(0., 0., 3.), (0., 0., 45.)] + [(350 * math.cos(a), 350 * math.sin(a), 8.) for a in np.arange(8) * math.pi / 4]:
+        eye = float(g.sample(h, np.array([0., u]), np.array([0., v])).max()) + up  # (out there no lower than here: whoever has walked off is on the rim, or flies)
+        for dx in (-side / 3, 0, side / 3):
+            for dz in (-side / 3, 0, side / 3):
+                X, Z = x + dx, z + dz
+                y = g.sample(h, X, Z) + 2
+                seen |= (g.sample(h, u + (X - u) * t, v + (Z - v) * t) < eye + (y - eye) * t + 1).all(0)
+    return seen
+
+
+def _steps(w, first: np.ndarray, x: np.ndarray, z: np.ndarray, far: np.ndarray, area: np.ndarray, lean: np.ndarray) -> np.ndarray:
     """How fine each square of skin is meshed, metres: by how far off it is, finest where the photo looks, and all of them within what a page can hold."""
     away = np.abs((np.degrees(np.arctan2(x, -z)) - w.look + 180) % 360 - 180) if w.look is not None else None
     care, k = 1 if away is None else np.interp(away, [30, 60], [.62, 1.35]), .0021
+    least, widest, most = np.where(first, .375, .6), np.where(first, 3., 6.), MOST
+    if w.data.get("column"):  # its walls are cut in blocks (blocks.py) that want small steps from a mile off, more than its slopes do and than what no one sees. (hew.ts cuts what is near)
+        slope = np.interp(lean, [1.25, 1.9], [1, 0])
+        care = care * np.where(first, 1, (1 + 3 * slope) * np.where(_in_sight(w, x, z), 1, 2.2))
+        least, widest, most = np.where(first, .375, 2.4), np.where(first, 3., 14.), STAIRS
     for _ in range(40):
-        v = np.clip(far * k * care, np.where(first, .375, .6), np.where(first, 3, 6))
-        if (area / v**2).sum() * 1.9 < MOST:
+        v = np.clip(far * k * care, least, widest)
+        if (area / v**2).sum() * 1.9 < most:
             break
         k *= 1.1
     for q in w.data.get("rounds") or []:  # a stack stands against the sky, and each ledge of it is a step in its outline
@@ -1194,7 +1213,7 @@ def _leave(w, face: dict, land: Grid) -> None:
     for _ in range(4):  # what is left out leaves more for the others
         on = ~gone
         v = np.zeros(len(q))
-        v[on] = _steps(w, *(q[on, a] if a else q[on, 0] > 0 for a in range(5)))
+        v[on] = _steps(w, *(q[on, a] if a else q[on, 0] > 0 for a in range(6)))
         if not (more := on & far & (v > 1.6 * land.cell)).any():
             break
         worst = np.sort(v[more])[len(v[more]) // 2]
@@ -1273,7 +1292,8 @@ def skin(w, log=None) -> None:
         k = int(round(side / g.cell))
         n = g.n // k
         gy, gx = np.gradient(_smooth(w, r, 1), g.cell)
-        area = np.where(m | bare if r == WIDE else m, np.sqrt(1 + gx * gx + gy * gy), 0)[:n * k, :n * k].reshape(n, k, n, k).sum((1, 3)) * g.cell**2
+        on = m | bare if r == WIDE else m
+        area, flat = (q[:n * k, :n * k].reshape(n, k, n, k).sum((1, 3)) * g.cell**2 for q in (np.where(on, np.sqrt(1 + gx * gx + gy * gy), 0), on.astype(np.float32)))
         near = looks[r]["reach"]
         into = area > 0 if near is None else (near[:n * k, :n * k] > .3).reshape(n, k, n, k).any((1, 3)) | (area > 0)  # what stands over its foot comes in from next door
         for j, i in np.argwhere(into):
@@ -1281,10 +1301,10 @@ def skin(w, log=None) -> None:
             cx, cz = x0 + side / 2, z0 + side / 2
             if r == WIDE and abs(cx - g0.cx) + side / 2 < g0.half and abs(cz - g0.cz) + side / 2 < g0.half:
                 continue
-            jobs.append((r, x0, z0, side, max(math.hypot(cx, cz) - side * .7, 6), max(area[j, i], 1.0)))
+            jobs.append((r, x0, z0, side, max(math.hypot(cx, cz) - side * .7, 6), max(area[j, i], 1.0), area[j, i] / max(flat[j, i], 1.0)))
     if not jobs:
         return
-    v = _steps(w, np.array([q[0] == 0 for q in jobs]), *np.array([(q[1] + q[3] / 2, q[2] + q[3] / 2, q[4], q[5]) for q in jobs]).T)
+    v = _steps(w, np.array([q[0] == 0 for q in jobs]), *np.array([(q[1] + q[3] / 2, q[2] + q[3] / 2, q[4], q[5], q[6]) for q in jobs]).T)
     tint = _tint(w, 0 if face[0].any() else 1, b)
     looks[WIDE]["bare"] = bare.astype(np.float32)
     if face[0].any():  # what looks out between the skin and the ground is the same rock
@@ -1297,7 +1317,7 @@ def skin(w, log=None) -> None:
         w.data["colours"][0] = c
 
     def one(q):
-        (r, x0, z0, side, _, _), v = q
+        (r, x0, z0, side, *_), v = q
         got = _tile(w, r, rock, tint, x0, z0, side, side / round(side / v), looks[r])
         if got is not None and r == WIDE:  # the near ring has its own
             at, N, C, A, Q = got
