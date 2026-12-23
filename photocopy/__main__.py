@@ -248,7 +248,7 @@ def _solve(w, path: Path, a):
                     save(w, out)
                     nearer = close.follow(w, fit.camera.x, fit.camera.z) or nearer
                     up = stood()
-                up["river"] = ran["seen"]
+                up["river"], up["bed"] = ran["seen"], channel.bed(w, up)
             w._fresh = None
             if up["near"] is not None and likely is not None:
                 import cv2
@@ -935,7 +935,7 @@ def main(argv=None):
     q = sub.add_parser("still", help="fine pictures of a world, saved to files with no window open")
     q.add_argument("world", type=Path)
     q.add_argument("--view", action="append", metavar="WORDS", help="where from: 'photo', 'photo=ID', 'view=2', 'beside=elk' (an animal that is there) or 'at=x,y,z,yaw,pitch,vfov', then how far aside: right= up= back= (metres), "
-                   "over= (metres above the ground), turn= down= vfov= (degrees), hour=, lay=1 (the photo on the place), colours=photo; repeat for more")
+                   "over= (metres above the ground), turn= down= vfov= (degrees), hour=, lay=1 (the photo on the place), colours=photo, life=off (no animals); repeat for more")
     q.add_argument("--out", type=Path, metavar="FILE.jpg", help="more than one view: FILE-1.jpg, FILE-2.jpg ...")
     q.add_argument("--size", type=lambda s: tuple(int(v) for v in s.split("x")), default=(1920, 1200), metavar="WxH")
     q.add_argument("--samples", type=int, default=24, help="how many times each pixel is drawn")
