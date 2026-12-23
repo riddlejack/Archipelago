@@ -815,8 +815,11 @@ def cut_banks(w) -> None:
     k = ramp(T, 1.0, 1.6) * ramp(T, 17, 13) * ramp(lean, .42, .6) * ramp(beyond / np.maximum(T, .1), 2.0, 1.5) * ramp(dist, 2.6 * T + 7, 2 * T + 3)
     k *= ndimage.uniform_filter(bank.astype(np.float32), far(5)) * ~both
     made = np.isin(w.data["covers"][0], (40, 50)) if w.data["covers"][0] is not None else np.zeros_like(both)
-    if w.data.get("embanked") and w.data["embanked"][0] is not None:
-        made |= w.data["embanked"][0] > 0
+    quays = np.zeros(both.shape, np.uint8)
+    for line, *_ in w.data.get("embanked") or ():
+        r, c = g.rc(line[:, 0], line[:, 1])
+        cv2.polylines(quays, [np.round(np.column_stack([c, r])).astype(np.int32)], False, 1, max(1, round(4 / g.cell)))
+    made = made | (quays > 0)
     k *= 1 - np.clip(ndimage.uniform_filter(made.astype(np.float32), far(7)) * 3, 0, 1)
     if (k > .3).sum() * g.cell ** 2 < 25:
         return
