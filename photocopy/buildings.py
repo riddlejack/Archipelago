@@ -213,6 +213,27 @@ def storeys(f: fa.Family, ground: float, eave: float, crown: float, told: int | 
     return Grid(ground, ground + f.gh * k, f.fh * k, n - 1 if f.gh else n, ground + use)
 
 
+def hang(f: fa.Family, top: float) -> fa.Family:
+    """The floors hung from where the photo shows the upper windows end, down to what is left for the ground floor. `top` is
+    how high over the pavement the wall ends."""
+    foot = f.head - f.wh  # of the upper windows
+    if not f.head or f.arch == 2 or not 2.2 < foot < top - f.wh:
+        return f
+    crown = max(f.cornice[1], 0.2)
+    sill = foot - (top - crown - f.fh)
+    if not 0.25 < sill < min(1.7, f.fh - f.wh - 0.15):  # more wall over the windows than was thought, or less
+        crown = max(0.2, top - f.fh - foot + f.sill)
+        sill = foot - (top - crown - f.fh)
+        if not 0.1 < sill < f.fh - f.wh:
+            return f
+        f = replace(f, cornice=(f.cornice[0], round(crown, 2)))
+    use = top - crown
+    n = max(1, round((use - max(f.gh, 2.6)) / f.fh))
+    if use - n * f.fh < 2.4:
+        n -= 1
+    return replace(f, sill=round(sill, 3), gh=round(use - n * f.fh, 3)) if n > 0 else f
+
+
 def wall_row(M: Mesh, a, d, L, g: Grid, bays, face, low=0, attic=0, units=0, door=-1, dress=0, mask=0, shop=0) -> int:
     """x and z of the wall's left end and the way it runs come last. The building's number is filled in when all are gathered."""
     return M.row(0, L, g.ground, g.first, g.storey, g.floors, bays, face + 4 * low + 16 * attic + 32 * units, door, dress, mask, shop, a[0], a[1], d[0], d[1])
@@ -544,6 +565,8 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
         carpentry.timbers(M, p, d, L, g, n, f, lambda u: float(np.interp(u / L, ts, ys)), TRIM, j.seed + k, low or jetty > .1)
     if street and n and j.near and style["porch"] and low == 0 and not mask and not tall:
         carpentry.porch(M, p, d, L, g, f, door, n, room, foot if j.floor is None else j.floor - .3, rng, _slope, TIMBER, TRIM)
+    if street and n and j.near and f.skirt and g.floors and low == 0 and not mask:
+        carpentry.skirt(M, p, d, L, g.first + .12, min(f.skirt, room - .3), _slope, TRIM)
     if j.near and f.loggia and f.rail[0] == fa.OUTSIDE and n and g.floors > 1:
         _stacks(j, M, p, d, L, g, n)
     out, tall = f.cornice
@@ -1075,6 +1098,7 @@ def raise_all(w, log) -> None:
     known = vernacular.Counted(lat, lon, getattr(w, "fact", lambda name: None))
     if home := vernacular.local(w.place, lat, lon):
         home = vernacular.counted(home, known)
+    home = vernacular.told(home, getattr(w, "fact", lambda name: None))
     from . import landmarks
     raw = []
     said, year = fronts.merge(w), era(w)
@@ -1159,7 +1183,10 @@ def raise_all(w, log) -> None:
         else:
             if guess is None and not seen:  # its floors come first: a house of four is not of a kind that has two
                 floors = known.storeys(home, poly.area, count > 70 and beside > 1, np.random.default_rng(seed + 9))
-            fam = fa.choose(p, guess or seen or (floors * 2.9 + .5 if home else 8), poly.area, where, rng, block, bool(lone), bool(count > 160), year, quay if near and shore and shore(xy[:, 0], xy[:, 1])[0].min() < 9 else home, known.lean)
+            fam = fa.choose(p, guess or seen or (floors * 2.9 + .5 if home else 8), poly.area, where, rng, block, bool(lone), bool(count > 160), year, quay if near and shore and shore(xy[:, 0], xy[:, 1])[0].min() < 9 else home, known.lean, max(0.0, mean - base))
+            if not home:
+                fam = vernacular.roofed(fam, known, guess or seen or 8, w.place.get("cc") or "", np.random.default_rng(seed + 11))
+            fam = known.painted(fam, "flats" if poly.area > 420 else "house", seed)
             read = said.get(key) or {}
             fam = fronts.told(said.get(key), fam, where, (guess or seen or 8) >= 13.5, year)
             fam = told_of.dressed(read, fam)
@@ -1187,6 +1214,7 @@ def raise_all(w, log) -> None:
             guess = max(2.4, guess - min(0.22 * math.sqrt(poly.area) * fam.pitch, guess * 0.35))  # mapped heights are to the ridge
         if not what:
             fam = fa.settle(fam, seed)
+            fam = hang(fam, guess + (.9 if fam.cornice[1] > .45 else .45)) if near else fam
         stilts = None
         if near and not what and laser is None and (fam.legs or fam.shore) and len(xy) == len(g):
             others = [raw[k][1] for k in tree.query(poly, predicate="dwithin", distance=4) if raw[k][1] is not poly]

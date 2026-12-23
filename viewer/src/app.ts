@@ -95,8 +95,9 @@ export class App {
     const reliefs = await Relief.load(this.src, doc);
     const surfaces = doc.materials && this.q.get('rock') !== 'old' ? await Surfaces.load(this.src, doc.materials.list, doc.materials.steep) : null;
     const grain = surfaces && doc.cliffs?.kind && surfaces.at(doc.cliffs.kind) >= 0 ? new Grain(surfaces, doc.cliffs.kind) : null;
+    const on = doc.cliffs?.coat?.kind, moss = surfaces && on && surfaces.at(on) >= 0 ? new Grain(surfaces, on) : null;
     const afar = this.q.get('afar') === 'off' ? null : await Afar.load(this.src, doc.column, surfaces, doc.cliffs?.kind, doc.plants?.kind ?? '', this.sky.sunDir);
-    [this.terrain, this.cliffs, this.buildings, this.trees] = await Promise.all([Terrain.load(this.src, doc, layers, reliefs, afar, grain), Cliffs.load(this.src, doc, layers, reliefs, grain, this.sky.sunDir, afar), Buildings.load(this.src, doc, layers, this.sky), Trees.load(this.src, doc, this.sky, this.renderer)]);
+    [this.terrain, this.cliffs, this.buildings, this.trees] = await Promise.all([Terrain.load(this.src, doc, layers, reliefs, afar, grain), Cliffs.load(this.src, doc, layers, reliefs, grain, this.sky.sunDir, afar, moss), Buildings.load(this.src, doc, layers, this.sky), Trees.load(this.src, doc, this.sky, this.renderer)]);
     this.bridges = await Bridges.load(this.src, doc, layers);
     this.water = await Water.load(this.src, doc, this.sky, this.renderer);
     this.plants = await Plants.load(this.src, doc, this.sky, this.terrain, layers, this.water);
@@ -386,10 +387,18 @@ export class App {
     const size = renderer.getDrawingBufferSize(new THREE.Vector2()), s = this.world.getResolutionScale();
     t.begin(renderer, Math.max(1, Math.floor(size.x * s)), Math.max(1, Math.floor(size.y * s)), exposing || this.posing || (this.shutter.open.value as number) > 0);
     this.photo.shifted(camera);
-    this.finish.phase.value = t.phase.value;
+    this.finish.phase.value = this.water.phase.value = t.phase.value;
     chance.turn.value = (chance.turn.value + 1) % 1024;
     this.pipeline.render();
     t.end();
+  }
+
+  /** Draw until what is gathered from frame to frame has come to rest (tools/shoot.mjs). */
+  async steady(): Promise<void> {
+    for (let n = this.temporal ? this.temporal.settle : 1; n >= 0; n--) {
+      await new Promise((r) => requestAnimationFrame(r)); // three draws the scene for its later passes once a browser frame
+      this.draw();
+    }
   }
 
   private posing = false;
@@ -439,6 +448,9 @@ export class App {
   draw(): void {
     this.lean();
     const e = this.exposing;
+    // the frame's own way of seeing materials is there once it has been drawn once
+    const way = this.temporal ? (this.world as unknown as { _contextNodeCache: { context: unknown } | null })._contextNodeCache?.context : null;
+    this.water.plan(this.camera, way !== undefined, !!e);
     if (e) this.clock = e.from + (e.seconds * e.n) / e.frames;
     else if (!this.q.has('hold') && !this.q.has('still') && !this.posing) this.clock = performance.now() / 1000 - this.lost;
     this.aim();
@@ -450,6 +462,7 @@ export class App {
     this.plants.update(this.camera);
     this.water.update(this.camera);
     this.rocks.update(this.camera);
+    this.life.held = this.clock; // still while a picture is taken
     this.life.update(this.camera);
     this.street.berth = !this.exposing && this.photo.distance < 1.5 ? 26 : 5;
     this.street.update(this.camera, this.clock);
@@ -460,6 +473,7 @@ export class App {
     if (!this.posing && !this.busy && !e && this.meters++ % 30 === 29 && !this.q.has('hold')) void this.meter();
     this.eye += (this.busy && !this.posing ? 1 - this.eye : (this.wide - this.eye) * (this.posing ? 1 : 0.035));
     this.exposure.value.copy(this.sky.balance).multiplyScalar(this.sky.exposure * this.eye);
+    this.water.reflect(this.scene, this.tall(), [this.sky.dome, this.sky.dark.stars], way);
     this.temporal ? this.built(this.temporal, !!e) : this.pipeline.render();
     if (!e || e !== this.exposing) return;
     this.shutter.add(this.renderer);

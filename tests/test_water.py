@@ -66,3 +66,16 @@ def test_a_town_plants_what_its_own_register_counts():
     top = lambda lat, lon, up: [t.latin for t, _ in flora.trees(flora.at(lat, lon), up)["town"][:4]]
     assert "Platanus x hispanica" in top(40.7756, -73.9707, 30) and "Quercus palustris" in top(40.7756, -73.9707, 30)
     assert "Acer saccharinum" in top(41.88, -87.63, 180) and "Gleditsia triacanthos" in top(39.74, -104.99, 1600)
+
+
+def test_stones_never_dam_a_river():
+    run = np.zeros((200, 40), bool)
+    run[:, 5:35] = True
+    bar = np.zeros_like(run)
+    bar[90:110] = run[90:110]  # the light says stones from bank to bank
+    dry = np.where(bar, .8, 0.)
+    dry[:, 20:24] *= .3  # but wetter in one place
+    from scipy import ndimage
+    way = water._thread(run, bar, dry, 1.0)
+    assert ndimage.label(run & ~(bar & ~way))[1] == 1
+    assert way[100, 21] and not way[100, 32]

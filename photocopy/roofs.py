@@ -68,6 +68,12 @@ def _box(u0, v0, u1, v1, ang):
     return shapely.Polygon([(u * c - v * s, u * s + v * c) for u, v in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))])
 
 
+def _meet(a, b):
+    """What two outlines share. Where they are the same rectangle but for the last digit GEOS can answer with a point: then to the micron."""
+    out = a.intersection(b)
+    return out if out.area > 0 else shapely.intersection(a, b, grid_size=1e-6)
+
+
 def _plane(pu, pv, k, ang):
     """A plane given in the turned frame, as world coefficients."""
     c, s = math.cos(ang), math.sin(ang)
@@ -340,7 +346,7 @@ def inferred(poly, eave: float, kind: str, pitch: float, along: bool = True, mos
     for i, (u0, v0, u1, v1) in enumerate(rects):
         L, W = u1 - u0, v1 - v0
         if i and min(L, W) < 2:
-            out += [_lean(p, out, eave) for p in _parts(_box(u0, v0, u1, v1, ang).intersection(poly))]
+            out += [_lean(p, out, eave) for p in _parts(_meet(_box(u0, v0, u1, v1, ang), poly))]
             continue
         lies = L >= W if along else L < W  # does the ridge run along u
         if way is not None and not i:
@@ -371,7 +377,7 @@ def inferred(poly, eave: float, kind: str, pitch: float, along: bool = True, mos
         else:
             pl, k = [(0, 0, eave)], FLAT
         P = [_plane(*q, ang) for q in pl]
-        area = _box(*b0, ang).intersection(poly)
+        area = _meet(_box(*b0, ang), poly)
         out += [Block(p, P, k) for p in _parts(area)]
     # corners the rectangles missed
     left = poly.difference(shapely.unary_union([_box(*r, ang) for r in rects]).buffer(0.05))
