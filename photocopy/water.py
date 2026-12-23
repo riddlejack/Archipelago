@@ -227,7 +227,34 @@ def _bodies(w):
             for p in getattr(geom, "geoms", [geom]):
                 if p.geom_type == "Polygon" and p.area > 12:
                     out.append(dict(poly=p, kind=s or "lake", cls=c, name=f.name, id=f.props["id"]))
-    return out, ocean
+    lines = [f.geom for scope in ("near", "mid") for f in w.data[scope].get("water", []) if f.geom.geom_type in ("LineString", "MultiLineString")]
+    return _joined(out, lines), ocean
+
+
+def _joined(out: list, lines: list, wide: float = 60.0) -> list:
+    """The bodies, with a river whole again where the map leaves out the piece under a station or a broad bridge (the Thames at Blackfriars):
+    a gap between two of its outlines no more than `wide` across, which the river's own line runs through."""
+    runs, lines = [q for q in out if q["kind"] in RUNS and q["poly"].area > 400], shapely.STRtree(lines) if lines else None
+    if lines is None or len(runs) < 2:
+        return out
+    tree, gone = shapely.STRtree([q["poly"] for q in runs]), set()
+    for i, j in tree.query([q["poly"] for q in runs], predicate="dwithin", distance=wide).T:
+        a, b = runs[i], runs[j]
+        if i >= j or id(a) in gone or id(b) in gone or a["poly"].distance(b["poly"]) < .5:
+            continue
+        near = a["poly"].buffer(wide * 1.5).intersection(b["poly"].buffer(wide * 1.5))
+        both = shapely.union(a["poly"], b["poly"]).intersection(near.buffer(wide))
+        gap = both.buffer(wide / 2 + 1, join_style="mitre").buffer(-wide / 2 - 1, join_style="mitre").difference(both).intersection(near)
+        for p in getattr(gap, "geoms", [gap]):
+            if p.geom_type != "Polygon" or p.area < 20 or max(p.distance(a["poly"]), p.distance(b["poly"])) > .5:
+                continue
+            if any(lines.geometries[k].intersection(p).length > .5 * a["poly"].distance(b["poly"]) for k in lines.query(p, predicate="intersects")):
+                whole = shapely.union_all([a["poly"], p.buffer(.6), b["poly"]])
+                if whole.geom_type == "Polygon":
+                    b["poly"], b["name"] = whole, b["name"] or a["name"]  # (the later one, which later pairs may join again)
+                    gone.add(id(a))
+                    break
+    return [q for q in out if id(q) not in gone]
 
 
 def _tidal(w, out: list, ocean):

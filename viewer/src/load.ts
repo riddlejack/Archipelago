@@ -140,6 +140,8 @@ export interface WorldDoc {
   labels: { name: string; kind: string; x: number; y: number; z: number }[];
   peaks?: { name: string; x: number; y: number; z: number; elevation: number | null }[];
   photos: PhotoDoc[];
+  /** files that lie elsewhere because other worlds have the same: name, and address from the world's folder or the site's root */
+  files?: Record<string, string>;
   receipt: { part: string; how: 'surveyed' | 'mapped' | 'inferred' | 'invented'; source: string; detail: string }[];
   credits: { name: string; url: string }[];
 }
@@ -154,8 +156,12 @@ export class Source {
   onProgress: (f: number) => void = () => {};
   constructor(readonly base: string) {}
 
+  /** where files lie that several worlds share (`files` in world.json), by name: seen from the world's folder, or from the site's root */
+  private kept: Record<string, string> = {};
+
   url(name: string): string {
-    return packed[name] ?? this.base + name;
+    const at = this.kept[name];
+    return packed[name] ?? (at ? (at[0] === '/' ? at : this.base + at) : this.base + name);
   }
 
   private async track<T>(p: Promise<T>): Promise<T> {
@@ -192,7 +198,10 @@ export class Source {
   async json<T>(name: string): Promise<T> {
     const r = await fetch(this.url(name));
     if (!r.ok) throw new Error(`${name}: ${r.status}`);
-    return r.json() as Promise<T>;
+    const got = await r.json() as T;
+    // (never from another site, whoever wrote the world)
+    if (name === 'world.json') this.kept = Object.fromEntries(Object.entries((got as WorldDoc).files ?? {}).filter(([, at]) => typeof at === 'string' && /^(\/(?![\/\\])|\.\.?\/|\w)[\w./-]*$/.test(at)));
+    return got;
   }
 
   async bin(name: string): Promise<ArrayBuffer> {
@@ -230,7 +239,7 @@ export function files(doc: WorldDoc): Set<string> {
   const out = new Set<string>(), look = (v: unknown): void => {
     if (typeof v === 'string') { if (/^[\w-]+(\.[\w-]+)*\.(gzb|webp)$/.test(v)) out.add(v); } else if (v && typeof v === 'object') for (const x of Object.values(v)) look(x);
   };
-  for (const [k, v] of Object.entries(doc)) if (!['photos', 'receipt', 'credits', 'peaks', 'folk', 'streets', 'labels'].includes(k)) look(v);
+  for (const [k, v] of Object.entries(doc)) if (!['photos', 'files', 'receipt', 'credits', 'peaks', 'folk', 'streets', 'labels'].includes(k)) look(v);
   return out;
 }
 

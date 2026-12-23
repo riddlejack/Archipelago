@@ -428,7 +428,7 @@ def _clear(w, ident: str, up: dict | None, old: bool = False, image=None) -> boo
     had = gone.pop(ident, None)
     if up is None:
         return had is not None
-    from . import unfold
+    from . import stipple, unfold
     T = w.data["trees"]
     lost = unfold.gone(up, T, (w.data.get("scans") or [None])[0] is not None, old) if len(T) else np.zeros(0, bool)
     gone[ident] = dict(trees=lost, low=unfold.bare(up, w), over=unfold.overlooked(up, w), bushes=unfold.bushes(up, w), ceiling=None if old else unfold.ceiling(up, w))
@@ -437,6 +437,9 @@ def _clear(w, ident: str, up: dict | None, old: bool = False, image=None) -> boo
         gone[ident].update(trees=lost, share=share, stood=unfold.as_they_stood(up, w, T[~lost], image) if image is not None else None)
         if (n := len(gone[ident]["stood"] if image is not None else ())):
             print(f"  {n} trees put back where the photo shows a wood and none stands now")
+        if image is not None and len(low := stipple.grown(up, w, T, image)):
+            gone[ident]["stood"] = np.concatenate([gone[ident]["stood"], low])
+            print(f"  {len(low)} bushes on open ground, each where the photo has it")
         if (n := int((share < .97).sum())):
             print(f"  {n} trees no taller than they were then, {share[share < .97].mean():.0%} of today on average")
     print(f"  {int(lost.sum())} trees taken away where the photo sees past them")
