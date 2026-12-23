@@ -31,6 +31,9 @@ export class Falls {
   private readonly clock = uniform(0).setGroup(renderGroup);
   /** turns the grain of the cloud from frame to frame, where frames are gathered (temporal.ts) */
   readonly phase = uniform(0).setGroup(renderGroup);
+  /** 1 while the water's mirror is drawn, where the depth that can be read is the frame's own and says nothing of what stands before the spray */
+  private readonly mirrored = uniform(0).setGroup(renderGroup);
+  private cloudy: THREE.Material | null = null;
 
   constructor(private readonly sky: Sky, private readonly viewZ: (at: N) => N, private readonly weave: Weave) {}
 
@@ -57,6 +60,12 @@ export class Falls {
   private round(y: N): N {
     const all = this.sky.around(y.mul(0.4).add(0.45)).toVar();
     return mix(all, vec3(dot(all, vec3(0.2126, 0.7152, 0.0722))).mul(vec3(1.01, 1, 0.985)), 0.7);
+  }
+
+  /** Before and after the water's mirror is drawn. In it the cloud is as deep as its foot, and what stands nearer hides it. */
+  mirror(on: boolean): void {
+    this.mirrored.value = on ? 1 : 0;
+    if (this.cloudy) this.cloudy.depthTest = on;
   }
 
   private water(): THREE.Material {
@@ -87,7 +96,7 @@ export class Falls {
       If(close.greaterThan(0), () => { d.assign(this.weave.at(u.add(1.9), when.add(2.1), t, 0.12, 0.35)); });
       const fine = mix(float(0.40), float(1.75), smoothstep(0.12, 0.80, b.x)).mul(mix(float(1), mix(float(0.45), float(1.6), smoothstep(0.12, 0.8, d.x)), close.mul(0.8))).toVar();
       const rope = oneMinus(oneMinus(a.x).max(0.004).pow(much.mul(fine).mul(2.1))).toVar(), mist = oneMinus(oneMinus(a.y).max(0.01).pow(much.mul(0.65))).toVar();
-      const front = smoothstep(0, 0.9, this.viewZ(screenUV).sub(zv)), near = smoothstep(0.3, 2.5, zv); // it wraps whatever stands in it, and has no edge there
+      const front = smoothstep(0, 0.9, this.viewZ(screenUV).sub(zv)).max(this.mirrored), near = smoothstep(0.3, 2.5, zv); // it wraps whatever stands in it, and has no edge there
       const alpha = oneMinus(oneMinus(rope).mul(oneMinus(mist))).mul(front).mul(near).mul(smoothstep(0, 0.02, down)).mul(smoothstep(1.0, 0.93, down)).toVar();
       If(alpha.lessThan(0.008), () => { Discard(); });
       // how the clumps stand out of the sheet, and so which way each side of them looks
@@ -129,7 +138,11 @@ export class Falls {
     const half = (a: N, b: N) => vec3(b.z.add(a.w.mul(0.75)), a.w.mul(0.52), a.w.mul(0.72)), middle = (a: N) => vec3(0, a.w.mul(0.27), a.w.mul(0.52));
     m.vertexNode = Fn(() => {
       const a = attribute('at', 'vec4') as N, b = attribute('how', 'vec4') as N, q = (attribute('position', 'vec3') as N).mul(2).mul(half(a, b)).add(middle(a)).toVar();
-      return cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(a.x.sub(b.y.mul(q.x)).add(b.x.mul(q.z)), a.y.add(q.y), a.z.add(b.x.mul(q.x)).add(b.y.mul(q.z)), 1));
+      const place = (x: N, y: N, z: N) => vec3(a.x.sub(b.y.mul(x)).add(b.x.mul(z)), a.y.add(y), a.z.add(b.x.mul(x)).add(b.y.mul(z))), see = (p: N) => cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(p, 1)).toVar();
+      const P = place(q.x, q.y, q.z).toVar(), at = see(P), mid = see(place(float(0), a.w.mul(0.15), a.w.mul(0.4))).w;
+      // the mirror's depth slopes with the water, so each corner is asked for the depth its own ray has where the foot is
+      const flat = see(mix(cameraPosition, P, mid.div(at.w.max(0.1))));
+      return vec4(at.xy, select(this.mirrored.greaterThan(0.5).and(mid.greaterThan(0.1)).and(at.w.greaterThan(0.1)), flat.z.div(flat.w.max(0.1)).mul(at.w), at.z), at.w);
     })();
     const STEPS = 14;
     m.colorNode = Fn(() => {
@@ -138,7 +151,7 @@ export class Falls {
       const ray = looking().toVar(), o = local(cameraPosition.sub(a.xyz)).toVar(), r = local(ray).toVar();
       // in and out of the box, and no further than what stands there
       const inv = vec3(1).div(select(r.abs().lessThan(1e-5), vec3(1e-5), r)).toVar(), t0 = C.sub(E).sub(o).mul(inv).toVar(), t1 = C.add(E).sub(o).mul(inv).toVar(), lo = min(t0, t1), hi = max(t0, t1);
-      const z = this.viewZ(screenUV).toVar(), ahead = cameraViewMatrix.mul(vec4(ray, 0)).z.negate().toVar();
+      const z = this.viewZ(screenUV).add(this.mirrored.mul(1e6)).toVar(), ahead = cameraViewMatrix.mul(vec4(ray, 0)).z.negate().toVar();
       const from = max(max(lo.x, lo.y), max(lo.z, 0)).toVar(), till = min(min(hi.x, hi.y), min(hi.z, z.div(ahead))).toVar();
       If(till.lessThanEqual(from), () => { Discard(); });
       const step = till.sub(from).div(STEPS).toVar(), j = fract(interleavedGradientNoise(screenCoordinate.xy).add(this.phase)).toVar();
@@ -176,6 +189,7 @@ export class Falls {
       col.addAssign(day.mul(bow).mul(0.20).mul(glow.x));
       return vec4(col.div(alpha), alpha);
     })();
+    this.cloudy = m;
     const mesh = new THREE.Mesh(g, m);
     mesh.frustumCulled = false;
     mesh.renderOrder = 7;

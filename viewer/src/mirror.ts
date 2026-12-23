@@ -6,7 +6,7 @@
 // the picture holds for waves, for water a little above or below the level, and for an eye that has moved on a bit since.
 import * as THREE from 'three/webgpu';
 import { MOVERS, NEARBY } from './sun-maps';
-import { Fn, If, dot, float, renderGroup, texture, uniform, vec2, vec3, vec4 } from './nodes';
+import { Break, Fn, If, Loop, dot, float, int, renderGroup, texture, uniform, vec2, vec3, vec4 } from './nodes';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -32,6 +32,7 @@ export class Mirror {
   /** 1 while there is a picture to look in */
   readonly on = uniform(0).setGroup(renderGroup) as N;
   readonly level = uniform(0).setGroup(renderGroup) as N;
+  private readonly half = uniform(1).setGroup(renderGroup) as N; // half its height, as a tangent
   private readonly was = { p: new THREE.Vector3(1e9, 0, 0), q: new THREE.Quaternion(), fov: 0, t: -1e9, frame: -1e9 };
   private readonly also: Also = { dir: new THREE.Vector3(), cos: 1, view: new THREE.Frustum() };
   private readonly tan = new THREE.Vector2(1, 1);
@@ -88,6 +89,7 @@ export class Mirror {
     let a = 0.05, b = 0.05;
     for (const q of all) { q.transformDirection(c.matrixWorldInverse); const w = Math.max(0.2, -q.z); a = Math.max(a, Math.abs(q.x) / w); b = Math.max(b, Math.abs(q.y) / w); }
     this.tan.set(Math.min(a, 3.5), Math.min(b, 3.5));
+    this.half.value = this.tan.y;
     c.fov = (Math.atan(this.tan.y) * 360) / Math.PI;
     c.aspect = this.tan.x / this.tan.y;
     this.plane.set(0, 1, 0, 0).applyMatrix4(this.m.copy(c.matrixWorldInverse).setPosition(0, 0, 0));
@@ -155,6 +157,20 @@ export class Mirror {
         const w = this.back.mul(vec4(s, gl && !reversed ? raw.mul(2).sub(1) : raw, 1)).toVar();
         far.assign(none(raw).select(float(2e4), dot(w.xyz.div(w.w).sub(p), d).max(0.02)));
       }
+      // Where the water stands a little over the mirror's own level, a bar on the way there shows from below. It is no part of what is
+      // mirrored: look where the ray goes in the end, and if the bar stands there too just over it.
+      const along = () => dot(((w: N) => w.xyz.div(w.w))(this.back.mul(vec4(at.x.mul(2).sub(1), float(1).sub(at.y.mul(2)), gl && !reversed ? raw.mul(2).sub(1) : raw, 1))).sub(p), d);
+      If(far.lessThan(0.03).or(sure.lessThan(0.5)), () => {
+        const q = this.way.mul(vec4(p.add(d.mul(400)), 1)).toVar(), s = q.xy.div(q.w).toVar();
+        sure.assign(q.w.greaterThan(0).and(s.x.abs().lessThan(0.998)).and(s.y.abs().lessThan(0.998)).select(1, 0));
+        at.assign(vec2(s.x.mul(0.5).add(0.5), float(0.5).sub(s.y.mul(0.5))));
+        raw.assign(texture(this.target.depthTexture!, at).r);
+        Loop({ start: int(0), end: int(4), type: 'int' }, () => {
+          If(none(raw).or(along().greaterThan(0)), () => { Break(); });
+          at.y.subAssign(float(0.011).div(this.half));
+          raw.assign(texture(this.target.depthTexture!, at).r);
+        });
+      });
       If(sure.greaterThan(0.5).and(none(raw).not()), () => { out.assign(vec4(texture(this.target.texture, at).level(0).rgb.min(vec3(60)), 1)); });
       // in the picture, but nothing there: that is the sky, and no reason to look elsewhere
       out.w.assign(out.w.add(sure.mul(2)));

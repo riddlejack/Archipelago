@@ -717,7 +717,9 @@ out.assign(vec3(e.at, 1));
 
   /** The mirror's picture, just before the frame's own. */
   reflect(scene: THREE.Scene, height: number, sky: THREE.Object3D[], way: unknown): void {
+    this.falls?.mirror(true);
     this.glass.draw(scene, [...this.meshes.map((m) => m.mesh), ...sky], height, this.haze, way);
+    this.falls?.mirror(false);
   }
   private readonly haze = new THREE.Color(0, 0, 0);
 
