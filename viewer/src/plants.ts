@@ -13,6 +13,7 @@ import { growPlants, type Bloom } from './plant-grow';
 import { SHEET_ROWS, shelve, sprays } from './plant-sheet';
 import { LeafLight, shaded, through } from './leaf-light';
 import { Sward, shared, thin, type Shared } from './plant-sward';
+import { Brink } from './plant-brink';
 import { TuftSheet } from './plant-tuft';
 import type { Sky } from './sky';
 import { NEARBY } from './sun-maps';
@@ -112,6 +113,7 @@ export class Plants {
   private ground!: PlantGround;
   private shared!: Shared;
   private sward!: Sward;
+  private brink!: Brink;
   private scanned = false;
   /** the share of the low bushes that stand where nothing taller was measured */
   private sparse = 1;
@@ -145,8 +147,10 @@ export class Plants {
     p.dry = (d.straw ?? 0) > 0.6;
     p.stands = doc.stands ?? [];
     p.shared = shared(p.ground, sky, d);
-    p.sward = new Sward(await TuftSheet.load(src, d.tufts ?? []), p.shared, layers, d.fallen ? { doc: d.fallen, bytes: new Uint8Array(await src.bin(d.fallen.file)) } : null);
-    p.group.add(p.sward.group);
+    const tufts = await TuftSheet.load(src, d.tufts ?? []);
+    p.sward = new Sward(tufts, p.shared, layers, d.fallen ? { doc: d.fallen, bytes: new Uint8Array(await src.bin(d.fallen.file)) } : null);
+    p.brink = new Brink(p.shared, tufts);
+    p.group.add(p.sward.group, p.brink.group);
     d.bushes.forEach((b, i) => p.kind(b.form, 31 + i * 17, b.leaf, b.bloom, { per: b.per, h: b.h, wide: b.wide, wet: b.wet, fed: b.fed, slope: b.slope, reach: b.form === 'twigs' || b.form === 'stems' || b.form === 'broad' ? 90 : b.form === 'great' ? 160 : b.h[1] > 3 ? 520 : b.h[1] > 0.6 ? 360 : 220, clear: b.form === 'twigs' || b.form === 'stems' ? 0.6 : undefined }, undefined, b.brush && { doc: b.brush, cells: cells.get(b.brush.file)! }));
     d.flowers.forEach((f, i) => p.kind(f.form, 91 + i * 13, f.colour, null, { per: f.per, h: f.h, drift: 1, reach: f.form === 'thistle' ? 50 : Math.min(70, Math.max(32, f.h[1] * 75)), clear: 0.9 }, f as Bloom));
     if (d.edge) {
@@ -376,6 +380,7 @@ export class Plants {
     this.view.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
     this.sward.select(e, this.view);
     const zoom = Math.min(1, Math.max(0.12, tan / 0.466)); // a long lens sees far plants large
+    if (!this.brink.select(e, this.view, zoom, force)) this.last.x = 1e9; // the rest next frame
     for (let i = 0; i < (force ? 6 : 1); i++) {
       this.stand(e, force);
       const n = this.close.triangles * 2 + this.far.triangles;

@@ -26,7 +26,7 @@ const STONES: Ring[] = [
 /** The same three on a river's bar, where they lie packed: radii from and to, metres, and the smallest that has a shape of its own and not just a top. */
 const LEVEL = 0.058; // metres over the ground at which the small ones among them come to lie
 const HEAPS = [{ from: 0.012, to: 0.135, whole: 0.05 }, { from: 0.034, to: 0.135, whole: 9 }, { from: 0.078, to: 0.135, whole: 9 }];
-const ROWS = 17;
+export const ROWS = 17;
 
 export interface Shared { eye: N; px: N; gust: (xz: N) => N; ground: PlantGround; sky: Sky; table: THREE.DataTexture }
 
