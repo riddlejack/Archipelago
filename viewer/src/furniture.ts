@@ -258,7 +258,7 @@ export class Furniture {
     if (!r && old && this.great(at.x, at.z)) return 'candelabrum';
     if (!r) return side.diamond && !EAST.has(cc) ? 'acorn' : old ? 'column' : 'acorn';
     // the light is one thing for the length of a street
-    const white = side.lamp[1] === 'white' || CHANGED.has(this.rc) || side.lamp[1] === 'mixed' && hash([...(r.name ?? '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, r.name ? 7 : r.id), 660) < 0.5;
+    const white = +this.doc.time.utc.slice(0, 4) >= 2012 && (side.lamp[1] === 'white' || CHANGED.has(this.rc) || side.lamp[1] === 'mixed' && hash([...(r.name ?? '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, r.name ? 7 : r.id), 660) < 0.5); // lamps of diodes came to streets in the 2010s
     if (side.american) return white ? 'led' : 'cobra';
     // streets with walls close on both sides have no room for posts
     if (r.rank < 4 && r.walls < 3.2) return 'wall';

@@ -246,7 +246,7 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> np.ndarray:
                     elif striped or q.one:
                         P.along(q, free, v, look.lane[2], "white", look.lane[:2], old)
                 elif striped and roadway >= look.middle_from:
-                    _middle(P, q, free, v, look, old)
+                    _middle(P, q, free, v, look, old, d1 or 1)
             elif pair & set(PARKED) and pair & set(DRIVEN):
                 if q.town and look.parking_marks != "none" and luck(q, 14) < {"line": .4, "box": .5, "T": .2}.get(look.parking_marks, .8) * (1 if big else .6):
                     P.along(q, free, v, .1, "white", None if look.parking_marks != "box" else (1, 1), old)
@@ -349,7 +349,28 @@ def _side(q: Way, d: int, keep: int) -> tuple[float, float]:
     return (mid + .1, hi - .1) if d * keep > 0 else (lo + .1, mid - .1)
 
 
-def _middle(P: Paint, q: Way, free, v, look, old) -> None:
+SIGHT, ZONE = 190, 5  # how far one must see to pass, in metres, and the fewest pieces of road that are worth letting anybody pass on
+
+
+def _unseen(q: Way, e) -> list[tuple[bool, bool]]:
+    """For each piece of an open road between the places `e`: may those who drive along it not pass there, and those who come the other way?
+    They may where they see far enough ahead."""
+    turn = np.array([q.bend(max(c - 12, 0), min(d + 12, q.length)) for c, d in zip(e, e[1:])])
+    ahead = max(1, round(SIGHT / max(e[1] - e[0], 1)))
+    out = []
+    for t in (turn, turn[::-1]):
+        sees = np.array([t[i:i + ahead].sum() < .5 and t[i] < .3 for i in range(len(t))])
+        # too short a stretch to pass on is none
+        edge = np.flatnonzero(np.diff(np.concatenate([[0], sees.astype(int), [0]])))
+        for a, b in zip(edge[::2], edge[1::2]):
+            if b - a < min(ZONE, len(t)):
+                sees[a:b] = False
+        out.append(~sees)
+    return [(bool(a), bool(b)) for a, b in zip(out[0], out[1][::-1])]
+
+
+def _middle(P: Paint, q: Way, free, v, look, old, right=1) -> None:
+    """`right`: which way they drive who have this line on their left; 1 is along the way."""
     kind, on, off, width = look.middle_town if q.town else look.middle_open
     ban = look.middle_ban
     if kind == "none":
@@ -370,9 +391,9 @@ def _middle(P: Paint, q: Way, free, v, look, old) -> None:
                 step = 24
                 n = max(1, round((hi - lo) / step))
                 e = np.linspace(lo, hi, n + 1)
-                for c, d in zip(e, e[1:]):
-                    tight = not q.town and q.bend(max(c - 20, 0), min(d + 20, q.length)) > .32
-                    now = (ban[1], ban[0]) if tight else (kind, look.middle_colour)
+                ways = [(False, False)] * n if q.town else _unseen(q, e)
+                for c, d, shut in zip(e, e[1:], ways):
+                    now = (kind, look.middle_colour) if not any(shut) else (ban[1], ban[0]) if all(shut) or ban[1] != "double" else ("solid_dash" if shut[0] == (right > 0) else "dash_solid", ban[0])
                     if cut and cut[-1][2:] == now:
                         cut[-1] = (cut[-1][0], d, *now)
                     else:
@@ -382,9 +403,9 @@ def _middle(P: Paint, q: Way, free, v, look, old) -> None:
         for c, d, k, colour in cut:
             w_ = width or .1
             dash = (on or 3, off or 6)
-            if k in ("double", "double_dash", "solid_dash"):
+            if k in ("double", "double_dash", "solid_dash", "dash_solid"):
                 for i, o in enumerate((-.1 - w_ / 2 + .05, .1 + w_ / 2 - .05)):
-                    P.along(q, [(c, d)], v + o, w_, colour, dash if k == "double_dash" or k == "solid_dash" and i else None, old)
+                    P.along(q, [(c, d)], v + o, w_, colour, dash if k == "double_dash" or k == "solid_dash" and i == 0 or k == "dash_solid" and i else None, old)
             else:
                 P.along(q, [(c, d)], v, w_, colour, dash if k == "dash" else None, old)
 
