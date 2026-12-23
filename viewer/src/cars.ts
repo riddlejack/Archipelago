@@ -440,6 +440,7 @@ const nearer = (w: N, by: number): N => w.add(cameraPosition.sub(w).mul(by).add(
 /** The dark under a car, darkest at its tyres: how much of the sky the body hides from each spot of the road. */
 function patchMaterial(open: N): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false });
+  m.userData.lies = true;
   const A = attribute('carA', 'vec4'), B = attribute('carB', 'vec4'), C = attribute('carC', 'vec4'), P = attribute('position', 'vec3'), pad = 1.1;
   const x = P.x.mul(2).sub(1).mul(B.z.add(pad)), z = mix(C.y.sub(pad), C.x.add(pad), P.z);
   // a road that dips or crowns under a car would swallow parts of a flat sheet: it wins by some seven centimetres of height
