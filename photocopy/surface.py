@@ -25,7 +25,7 @@ LAND_USE = {
     "pitch": PITCH, "playground": SAND, "farmland": FIELD, "orchard": GRASS, "vineyard": SOIL, "allotments": GRASS, "bare_rock": ROCK, "rock": ROCK, "stone": ROCK,
     "scree": GRAVEL, "shingle": GRAVEL, "glacier": SNOW, "wetland": GRASS, "grassland": GRASS, "pedestrian": PAVING, "plaza": PAVING, "pier": DECK, "track": PITCH,
     "parking": ASPHALT, "runway": ASPHALT, "taxiway": ASPHALT, "apron": ASPHALT, "construction": SOIL, "quarry": GRAVEL, "recreation_ground": GRASS, "fell": SCRUB,
-    "tree_row": GRASS, "cliff": ROCK,
+    "tree_row": GRASS, "cliff": ROCK, "breakwater": ROCK, "groyne": ROCK, "jetty": PAVING, "mole": PAVING, "quay": PAVING,
 }
 
 ROAD_WIDTH = {"motorway": 15, "trunk": 13, "primary": 12, "secondary": 10.5, "tertiary": 9, "residential": 8, "living_street": 6, "unclassified": 6, "service": 4.5,
@@ -35,6 +35,10 @@ WIDE = {"residential": 11, "tertiary": 13, "secondary": 15, "primary": 17, "uncl
 WIDE_LANDS = {"US", "CA", "AU", "NZ", "MX", "AR", "UY", "PY", "ZA"}
 CARRIAGE = {"motorway", "trunk", "primary", "secondary", "tertiary", "residential", "living_street", "unclassified", "service", "unknown"}
 SURFACE = {"paved": ASPHALT, "paving_stones": PAVING, "unpaved": GRAVEL, "gravel": GRAVEL, "dirt": SOIL}
+
+
+MOLES = {"breakwater", "groyne", "mole", "jetty"}  # stone in the sea
+LAID = MOLES | {"quay", "pier"}
 
 
 def rasterize(shapes, grid: Grid, dtype=np.uint8, all_touched=False, fill=0):
@@ -66,13 +70,14 @@ def freezing(lat: float, month: int, elevation: np.ndarray) -> np.ndarray:
 
 def width_of(seg) -> float:
     p = seg.props
+    lane = p.get("country") and p.get("class") in ("residential", "unclassified", "living_street")
     if p.get("fits"):
-        return p["fits"]
+        return min(p["fits"], 5.0) if lane else p["fits"]  # a drive across the fields is not a street, whatever the country builds in town
     for r in p.get("width_rules") or []:
         if r.get("value"):
             return float(min(r["value"], 40))
     w = ROAD_WIDTH.get(p.get("class"), 4)
-    return min(w, 5.5) if p.get("country") and p.get("class") in ("residential", "unclassified", "living_street") else w
+    return min(w, 5.5) if lane else w
 
 
 def country(grid: Grid, wc: np.ndarray | None, over: dict) -> None:
@@ -236,7 +241,7 @@ def classify(grid: Grid, wc: np.ndarray | None, slope: np.ndarray, over: dict, s
         if grid.cell <= 8:
             k = yards(grid, k, wc == 50, slope, over, sat)
     order = []
-    for f in over.get("land_use", []) + over.get("land", []):
+    for f in over.get("land_use", []) + over.get("land", []) + [f for f in over.get("infrastructure", []) if f.props.get("class") in LAID]:
         c = f.props.get("class") or f.props.get("subtype")
         if c in LAND_USE and f.geom.geom_type in ("Polygon", "MultiPolygon"):
             order.append((f.geom.area, f.geom, LAND_USE[c]))

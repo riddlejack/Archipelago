@@ -1,0 +1,131 @@
+"""Photos other people took near a spot and gave away: Wikimedia Commons (no key).
+
+Only licences that let anybody use a picture with a credit are taken: public domain, CC0, CC BY and CC BY-SA. Each comes with
+what its camera wrote down, put back into the file that is saved, so it lines up like any photo of one's own.
+"""
+
+from __future__ import annotations
+
+import html
+import json
+import math
+import re
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+
+from .. import net
+
+API = "https://commons.wikimedia.org/w/api.php"
+WIDE = 1920  # one of the sizes they keep ready
+FREE = re.compile(r"^(cc0|public domain|pdm|no restrictions|cc[ -]by(-sa)?[ -]\d)", re.I)
+
+
+@dataclass
+class Found:
+    title: str
+    file: str  # where the picture is, at a handy size
+    full: str  # and as it was uploaded
+    page: str  # where it is described
+    by: str
+    licence: str
+    lat: float
+    lon: float
+    width: int
+    height: int
+    f35: float | None = None
+    bearing: float | None = None
+    when: str | None = None  # local clock, 2022-08-29T15:28:33
+
+    @property
+    def credit(self) -> str:
+        return f"{self.by}, Wikimedia Commons, {self.licence}"
+
+
+def _num(v) -> float | None:
+    """'367855/1122', '26' or 26 as a number."""
+    try:
+        a, _, b = str(v).partition("/")
+        return float(a) / float(b or 1)
+    except (ValueError, ZeroDivisionError):
+        return None
+
+
+def _plain(s: str) -> str:
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", s or ""))).strip()
+
+
+def parse(doc: dict) -> list[Found]:
+    """What can be used of an answer from Commons."""
+    out = []
+    for p in (doc.get("query") or {}).get("pages", []):
+        i, c = (p.get("imageinfo") or [{}])[0], (p.get("coordinates") or [{}])[0]
+        said = {k: v.get("value", "") for k, v in (i.get("extmetadata") or {}).items()}
+        lic = _plain(str(said.get("LicenseShortName", "")))
+        if i.get("mime") != "image/jpeg" or "lat" not in c or not FREE.match(lic) or c.get("type") == "object":
+            continue
+        m = {q["name"]: q["value"] for q in i.get("commonmetadata") or [] if isinstance(q, dict)}
+        t = str(m.get("DateTimeOriginal") or "")
+        title = re.sub(r"\.\w+$", "", p["title"].split(":", 1)[-1])
+        look = _num(m.get("GPSImgDirection")) if m.get("GPSImgDirectionRef") != "M" else None
+        out.append(Found(title=title, file=i.get("thumburl") or i["url"], full=i["url"], page=i.get("descriptionurl", ""), by=_plain(str(said.get("Artist", ""))) or "unknown", licence=lic,
+                         lat=float(c["lat"]), lon=float(c["lon"]), width=int(i["width"]), height=int(i["height"]), f35=_num(m.get("FocalLengthIn35mmFilm")) or None,
+                         bearing=look, when=datetime.strptime(t[:19], "%Y:%m:%d %H:%M:%S").isoformat() if re.match(r"[12]\d{3}:\d\d:\d\d \d\d:\d\d:\d\d", t) else None))
+    return out
+
+
+def near(lat: float, lon: float, reach: float = 400, most: int = 100) -> list[Found]:
+    """Every usable photo taken within `reach` metres."""
+    q = dict(action="query", generator="geosearch", ggscoord=f"{lat:.5f}|{lon:.5f}", ggsradius=int(min(max(reach, 10), 10000)), ggsnamespace=6, ggslimit=most,
+             prop="imageinfo|coordinates", colimit="max", coprop="type", iiprop="url|size|mime|extmetadata|commonmetadata", iiurlwidth=WIDE,
+             iiextmetadatafilter="LicenseShortName|Artist", format="json", formatversion=2, maxlag=5)
+    return parse(json.loads(net.get(API, params=q, tries=6)))
+
+
+def choose(found: list[Found], frame, most: int, have: list[tuple[float, float, float | None]] = ()) -> list[Found]:
+    """The ones most likely to line up, spread out over the place and round the compass."""
+    def worth(p: Found) -> float:
+        a = p.width / p.height
+        if not .5 < a < 2.1 or max(p.width, p.height) < 1400 or p.f35 is None:  # stitched, tiny, or with no word on its lens
+            return -9
+        return 1.0 * (p.bearing is not None) + .5 * (p.when is not None) + .3 * (p.f35 < 45) + .3 * min(max(p.width, p.height) / 4000, 1) + .2 * (a > 1)
+    out, taken = [], [(*q,) for q in have]
+    pool = [(worth(p), *(float(v) for v in frame.xz(p.lat, p.lon)), p) for p in found]
+    pool = [q for q in pool if q[0] > 0]
+    while pool and len(out) < most:
+        def fresh(q):
+            alike = [math.exp(-math.hypot(q[1] - x, q[2] - z) / 40) * (1 if b is None or q[3].bearing is None else math.exp(-abs((b - q[3].bearing + 180) % 360 - 180) / 40)) for x, z, b in taken]
+            return q[0] - 2 * max(alike, default=0)
+        best = max(pool, key=fresh)
+        pool.remove(best)
+        out.append(best[3])
+        taken.append((best[1], best[2], best[3].bearing))
+    return out
+
+
+def fetch(p: Found, into: Path) -> Path:
+    """Save the picture with what is known of it written into the file."""
+    import io
+
+    from PIL import ExifTags, Image, ImageOps
+    B, G = ExifTags.Base, ExifTags.GPS
+    try:
+        raw = net.get(p.file, tries=4)
+    except net.Unavailable:
+        raw = net.get(p.full, tries=4, timeout=120)
+    im = ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
+    im.thumbnail((2560, 2560), Image.LANCZOS)
+    ex = Image.Exif()
+    sub, gps = ex.get_ifd(ExifTags.IFD.Exif), ex.get_ifd(ExifTags.IFD.GPSInfo)
+    if p.f35:
+        sub[B.FocalLengthIn35mmFilm] = int(round(p.f35))
+    if p.when:
+        sub[B.DateTimeOriginal] = p.when.replace("-", ":").replace("T", " ")
+    dms = lambda v: (float(int(v)), float(int(v % 1 * 60)), round(v * 60 % 1 * 60, 4))
+    gps.update({G.GPSLatitudeRef: "N" if p.lat >= 0 else "S", G.GPSLatitude: dms(abs(p.lat)), G.GPSLongitudeRef: "E" if p.lon >= 0 else "W", G.GPSLongitude: dms(abs(p.lon))})
+    if p.bearing is not None:
+        gps.update({G.GPSImgDirectionRef: "T", G.GPSImgDirection: round(p.bearing, 2)})
+    into.mkdir(parents=True, exist_ok=True)
+    name = re.sub(r"[^a-z0-9]+", "-", p.title.lower()).strip("-")[-60:].strip("-") or "photo"
+    im.save(into / f"{name}.jpg", quality=93, exif=ex)
+    return into / f"{name}.jpg"

@@ -19,7 +19,7 @@ import numpy as np
 import shapely
 from scipy.spatial import cKDTree
 
-from . import facades as fa
+from . import facades as fa, fronts
 from . import geo, roofs
 from .facades import linear
 from .roofs import FLAT, Block, facets, rings, triangles
@@ -885,7 +885,8 @@ def raise_all(w, log) -> None:
     where = fa.region(w.place, lat, lon, w.origin_elevation)
     from . import landmarks
     raw = []
-    found = _footprints(w)
+    said = fronts.merge(w)
+    found = [q for q in _footprints(w) if not said.get(q[0]["id"], {}).get("gone")]
     for p, poly, near in _apart(w, found, landmarks.know(w, found)):
         poly = shapely.make_valid(poly.simplify(0.06 if p.get("what") else 0.25 if near else 0.8))
         if poly.geom_type != "Polygon":
@@ -943,6 +944,7 @@ def raise_all(w, log) -> None:
             guess = guess or float(np.clip(0.26 * math.sqrt(poly.area) + 6, 7, 21))
         else:
             fam = fa.choose(p, guess or 8, poly.area, where, rng, block, bool(lone), bool(count > 160))
+            fam, guess = fronts.told(said.get(key), fam, where, (guess or 8) >= 13.5), said.get(key, {}).get("height", guess)
         if guess is None:
             low = fam.pitched >= .9 and fam.fh < 3
             n = 1 if poly.area < (45 if beside else 110) or lone and where == "north" else int(rng.choice([1, 2, 2])) if low else int(rng.choice([2, 2, 3, 3, 4]))

@@ -13,6 +13,7 @@ import gzip
 import cv2
 import numpy as np
 from scipy import ndimage
+from shapely import Point as _POINT
 
 from . import net
 from .camera import Camera
@@ -118,10 +119,15 @@ def _on_water(world, c: Camera, floor: np.ndarray) -> np.ndarray:
     r, q = np.nonzero(f > 1 / FAR)
     R = c.rays(np.column_stack([q * 2 + 0.5, r * 2 + 0.5]))
     P = c.position + R * (1 / f[r, q] / (R @ -c.rotation()[:, 2]))[:, None]
-    for g, wet in zip(world.grids[:2], (world.data.get("water_wet") or [])[:2]):
+    done = np.zeros(len(r), bool)
+    for g, wet, level in zip(world.grids[:2], (world.data.get("water_wet") or [])[:2], (world.data.get("water_level") or [None] * 2)[:2]):
         if wet is not None:
-            inside = (np.abs(P[:, 0] - g.cx) < g.half) & (np.abs(P[:, 2] - g.cz) < g.half)
-            out[r[inside], q[inside]] |= g.sample(np.asarray(wet, np.float32), P[inside, 0], P[inside, 2]) > 0.5
+            inside = (np.abs(P[:, 0] - g.cx) < g.half) & (np.abs(P[:, 2] - g.cz) < g.half) & ~done  # the finer map has the last word
+            done |= inside
+            on = g.sample(np.asarray(wet, np.float32), P[inside, 0], P[inside, 2]) > 0.5
+            if level is not None:  # the map's river takes in its bars, which stand out of it
+                on &= P[inside, 1] < g.sample(np.nan_to_num(np.asarray(level, np.float32), nan=1e4), P[inside, 0], P[inside, 2]) - 0.02
+            out[r[inside], q[inside]] |= on
     return cv2.resize(out.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST) > 0
 
 
@@ -161,7 +167,8 @@ def _straighten(q: np.ndarray, lab: np.ndarray, boxes, size: np.ndarray) -> np.n
 
 
 def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None, people: np.ndarray | None = None, eye: float = 1.6, log=print) -> dict:
-    """Inverse depth of every pixel in metres (`near`; 0: sky, or too far or too close to stand), which of them are ground (`lies`),
+    """Inverse depth of every pixel in metres (`near`; 0: sky, or too far or too close to stand), which of them it lays on the ground (`lies`), which show
+    ground, laid there or not (`earth`),
     how far one sees through each (`free`) and what the ground alone would give (`survey`). Without enough ground to measure by, only the last."""
     d = nearness(image)
     h, w = d.shape
@@ -223,6 +230,7 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
     fall = lambda v: ndimage.gaussian_filter1d(ndimage.gaussian_filter(v, 2), 3, axis=0, order=1)
     lies &= fall(np.log(q + 1e-4)) > 0.45 * fall(np.log(floor + 1e-4))
     lies = ndimage.binary_opening(lies, iterations=2)
+    earth = lies.copy()
     # one thing after another: whatever hangs together at one depth, moved until its foot is on the ground
     stands = ~above & ~lies & (q > 1 / FAR)
     lab, n = ndimage.label(stands & ~low)
@@ -300,7 +308,7 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
     body = ndimage.binary_opening(q > 0, np.ones((5, 5)))
     q[body & ~ndimage.binary_erosion(q > 0, border_value=1)] = 0
     log(f"  unfolded: {share:.0%} of what could be ground fits the network's reading, {(stands & (q > 0)).mean():.0%} of the frame stands up from it")
-    return dict(near=q, lies=lies & (q > 0), share=share, free=free, above=open_, camera=c, survey=floor, land=survey, measured=surveyed)
+    return dict(near=q, lies=lies & (q > 0), earth=earth, share=share, free=free, above=open_, camera=c, survey=floor, land=survey, measured=surveyed)
 
 
 def seen_through(u: dict, P: np.ndarray, slack: float = 1.45, before: bool = False) -> tuple[np.ndarray, np.ndarray]:
@@ -389,10 +397,31 @@ def bare(u: dict, world, reach: float = 40.0) -> np.ndarray:
     return out | (away < 3.0)
 
 
-def write(path, u: dict) -> dict:
-    """16-bit inverse depth in rows of differences; the lowest bit says whether the pixel is ground."""
+def mapped(u: dict, world) -> np.ndarray:
+    """Which pixels belong to a building the map has, or lie within a cornice's reach of one: the world raises its own there."""
+    q, c = u["near"], u["camera"]
+    out = np.zeros(q.shape, bool)
+    feet = [f[0] for f in world.data.get("footprints") or []]
+    if not feet:
+        return out
+    from . import surface
+    g = world.grids[0]
+    near = surface.rasterize([(f.buffer(1.6), 1) for f in feet if f.distance(_POINT(c.x, c.z)) < 300], g) > 0
+    r, k = np.nonzero(q > 1 / 300)
+    d = c.rays(np.column_stack([k + 0.5, r + 0.5]))
+    P = c.position + d / (q[r, k] * (d @ -c.rotation()[:, 2]))[:, None]
+    on = g.contains(P[:, 0], P[:, 2], g.cell)
+    r, k, P = r[on], k[on], P[on]
+    out[r, k] = (g.sample(near.astype(np.float32), P[:, 0], P[:, 2]) > 0.5) & (P[:, 1] > np.asarray(world.height(P[:, 0], P[:, 2])) + 2.2)
+    return out
+
+
+def write(path, u: dict, world) -> dict:
+    """16-bit inverse depth in rows of differences; the lowest bit says that nothing is to stand up from the pixel: the world has it already, as ground or as a house, or it is the rim of something at the lens."""
     q, top = u["near"], float(u["near"].max())
-    v = (np.round(q / max(top, 1e-6) * 32767).astype(np.uint16) << 1) | u["lies"].astype(np.uint16)
+    hand = ndimage.binary_opening(q > 1 / 2.7, np.ones((3, 3)))  # a dashboard, a rail, a strap: its blurred edge belongs to nothing farther off
+    rim = ndimage.binary_dilation(hand, iterations=max(2, q.shape[1] // 90))
+    v = (np.round(q / max(top, 1e-6) * 32767).astype(np.uint16) << 1) | (u["lies"] | mapped(u, world) | rim).astype(np.uint16)
     e = v.copy()
     e[:, 1:] = v[:, 1:] - v[:, :-1]
     path.write_bytes(gzip.compress(np.concatenate([(e >> 8).astype(np.uint8).ravel(), (e & 255).astype(np.uint8).ravel()]).tobytes(), 9))

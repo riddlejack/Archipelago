@@ -48,7 +48,29 @@ def _candidates(w, reach: float) -> np.ndarray:
     return P
 
 
-def _score(w, x: float, z: float):
+def _houses(w, reach: float) -> np.ndarray:
+    """The tops of the houses round about, x y z, with the square metres each stands on."""
+    P = [(*f.geom.centroid.coords[0][:2], f.geom.area) for k in ("near", "mid") for f in w.data[k].get("building", []) if f.geom.area > 25]
+    P = np.array(P).reshape(-1, 3)
+    P = P[np.hypot(P[:, 0], P[:, 1]) < reach + 1500]
+    return np.column_stack([P[:, 0], w.height(P[:, 0], P[:, 1], "top") if len(P) else P[:, 0], P[:, 1], P[:, 2]])
+
+
+def _village(f, houses: np.ndarray) -> np.ndarray:
+    """How much of a town each look holds: the houses in sight that stand off a way, 0 to 1 for each ray."""
+    d = np.hypot(houses[:, 0] - f.eye[0], houses[:, 2] - f.eye[2])
+    q = (d > 70) & (d < 1500)
+    if q.sum() < 12:
+        return np.zeros(len(f.az))
+    q[q] = f.sees(houses[q, :3], 0.25)
+    to = np.degrees(np.arctan2(houses[q, 0] - f.eye[0], f.eye[2] - houses[q, 2]))
+    big = np.minimum(houses[q, 3] / 80, 3) / np.maximum(d[q] / 250, 1)  # one near counts for more than one far
+    big *= 1 + np.clip((houses[q, 1] - f.eye[1]) / d[q] * 6 + .4, 0, 1)  # a village that climbs before one shows its fronts, one below only its roofs
+    held = (_between(to[None], f.az[:, None]) < WIDE * .42) @ big
+    return 1 - np.exp(-np.maximum(held - 6, 0) / 45)
+
+
+def _score(w, x: float, z: float, houses: np.ndarray | None = None):
     """How much there is to see each way from a spot: the value of a look centred on each ray, its share of water, and the rays."""
     eye = np.array([x, float(w.height(x, z)[0]) + EYE, z])
     f = sight.fan(w, eye, 0, 360 - STEP, STEP, far=60000)
@@ -81,9 +103,12 @@ def _score(w, x: float, z: float):
     drop = np.clip(gap.sum(1) / 8, 0, 1)
     value = 1.3 * wrap(layers) + .9 * wrap(np.clip(np.log10(np.maximum(far, 100)) / 2.5 - .8, 0, 1)) + .9 * wrap(drop) + .9 * np.clip(wrap(relief) / 4, 0, 1) + .8 * np.sqrt(wrap(wet)) - 1.6 * wrap(wall.astype(float))
     value += .25 * np.clip(wrap(np.clip(sky, 0, 20)) / 10, 0, 1)
+    if houses is not None:
+        value += 1.8 * _village(f, houses)
     return value, wrap(wet), f
 
 
+POSTS = {"street_lamp", "power_pole", "power_tower", "traffic_signals", "bus_stop", "flagpole", "utility_pole", "communication_pole"}
 STREETS = {"residential", "living_street", "pedestrian", "unclassified", "tertiary", "secondary", "primary"}
 
 
@@ -130,7 +155,7 @@ def _streets(w, reach: float) -> list[tuple]:
     return out
 
 
-def _name(w, yaw, water, f) -> str:
+def _name(w, yaw, water, f, held: float = 0) -> str:
     """What the look is of: a named summit or building in the middle of it, else the water, else only the way it faces."""
     best, (x, y, z) = None, f.eye
     for p in (w.data.get("peaks") or []):
@@ -143,6 +168,9 @@ def _name(w, yaw, water, f) -> str:
             if best is None or s < best[0]:
                 best = (s, p["name"])
     way = COMPASS[int(round(yaw / 45)) % 8]
+    if held > .35:  # houses fill it
+        r = min((math.hypot(t["x"] - x, t["z"] - z), t["name"]) for t in w.data["towns"]) if w.data.get("towns") else (1e9, "")
+        return f"Over {r[1]}, {way}" if r[0] < 1300 else f"Over the houses, {way}"
     if best:
         return f"Towards {best[1]}"
     return f"Across the water, {way}" if water > .25 else f"Looking {way}"
@@ -151,14 +179,19 @@ def _name(w, yaw, water, f) -> str:
 def find(w, reach: float = 380, many: int = 5) -> list[dict]:
     """The best places to stand, best first, no two alike."""
     P = _candidates(w, reach)
-    rows = []
+    rows, houses = [], _houses(w, reach)
+    posts = np.array([f.geom.coords[0][:2] for f in w.data["near"].get("infrastructure", []) if f.geom.geom_type == "Point" and f.props.get("class") in POSTS]).reshape(-1, 2)
     sun = geo.sun(w.frame.lat, w.frame.lon, w.when)
     for x, z in P:
-        v, wet, f = _score(w, x, z)
+        v, wet, f = _score(w, x, z, houses)
         az, sky = f.az, f.skyline
         v = v - .45 * math.hypot(x, z) / reach - .5 * min(abs(float(w.height(x, z)[0])) / 80, 1)  # still the place that was asked for
         if sun[0] > 0:  # not straight into the sun, unless it is low enough to be the picture
             v = v - (.25 if sun[0] > 12 else 0) * (_between(az, sun[1]) < 25)
+        at = posts - (x, z)
+        d = np.hypot(*at.T)
+        for (a, b), r in zip(at[d < 14], d[d < 14]):  # nor with a lamp post down the middle
+            v = v - max(1 - r / 16, .3) * 1.2 * (_between(az, math.degrees(math.atan2(a, -b))) < 18)
         if w.look is not None:
             v = v - .9 * np.clip((_between(az, w.look) - 20) / 60, 0, 1)
         for i in np.argsort(-v)[:3]:
@@ -180,7 +213,7 @@ def find(w, reach: float = 380, many: int = 5) -> list[dict]:
         road = isinstance(f, str)
         if road and sum(o["name"].startswith("Along ") for o in out) == 3:
             continue
-        name = f"Along {f or 'the street'}" if road else _name(w, yaw, wet, f)
+        name = f"Along {f or 'the street'}" if road else _name(w, yaw, wet, f, float(_village(f, houses)[int(_between(f.az, yaw).argmin())]))
         if name in names:
             continue
         names.add(name)
