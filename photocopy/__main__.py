@@ -256,6 +256,10 @@ def _solve(w, path: Path, a):
             named = parts.kinds(pixels)
         except Unavailable:
             named = None
+        from . import tread
+        if fit.confidence not in ("low", "none") and tread.lay(w, ident, up, pixels, named, who):
+            doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
+            save(w, out)
         chart = dress.learn(w, up, pixels, who, named)
     if fit.confidence not in ("low", "none") and _fronts(w, ident, fit, straight, up, above, who, then, a.old, chart):
         from . import bundle
