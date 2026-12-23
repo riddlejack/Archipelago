@@ -197,6 +197,15 @@ def _solve(w, path: Path, a):
     ident = _ident(path)
     out = Path(a.out)
     from . import build, bundle, close
+    if fit.confidence not in ("low", "none") and likely is not None and getattr(w, "_fresh", None):
+        from . import parts, strand
+        shore = strand.read(w, fit.camera, parts.kinds(arr), who)
+        if shore and build.again(w, shore):
+            print(f"  the shore is laid where the photo has it, with {len(shore['rocks'])} rocks in the surf")
+            doc = json.loads((out / "world.json").read_text())
+            bundle.write(w, out, doc["title"], precise=doc["anchor"]["precise"])
+            save(w, out)
+        w._fresh = None
     nearer = fit.confidence not in ("low", "none") and close.follow(w, fit.camera.x, fit.camera.z)
     Image.fromarray(solve.overlay(fit)).save(out / f"check-{ident}.jpg", quality=88)
     if fit.camera.kx or fit.camera.ky:  # from here on, what the lens saw
@@ -301,7 +310,7 @@ def _solve(w, path: Path, a):
         from . import cliffs, strata, surface, verge
         seen[ident] = chart
         w.data.setdefault("seen_rock", {})[ident] = stone = dress.rock(w, up, pixels, who, geo.sun(w.frame.lat, w.frame.lon, then))
-        stood, grown = strata.hold(w, ident, up, pixels, who, named), verge.lay(w, ident, up, pixels)
+        stood, grown = strata.hold(w, ident, up, pixels, who, named), verge.lay(w, ident, up, pixels, sun=geo.sun(w.frame.lat, w.frame.lon, then))
         if stood or grown:
             if stood:
                 cliffs.skin(w)
@@ -725,7 +734,7 @@ def show_library(a):
     if a.glb:
         a.glb.mkdir(parents=True, exist_ok=True)
         for k in dict.fromkeys(r["asset"] for r in rows if r["asset"]):
-            n = library.glb(k, a.glb / f"{k}.glb", sprays=a.sprays)
+            n = library.glb(k, a.glb / f"{k}.glb", sprays=a.sprays, leaves=a.leaves)
             print(f"{a.glb / k}.glb: {n:,} triangles", file=sys.stderr)
 
 
@@ -869,7 +878,8 @@ def main(argv=None):
     q.add_argument("--find", metavar="WORDS", help="only those whose name, Latin name or kin match")
     q.add_argument("--json", action="store_true", help="for programs")
     q.add_argument("--glb", type=Path, metavar="FOLDER", help="also write them there as .glb files, for Blender, Unity, Unreal, Godot or three.js")
-    q.add_argument("--sprays", type=int, help="thin the leaves of those files to so many cards a tree (at most 2800)")
+    q.add_argument("--leaves", type=int, default=130_000, help="the most leaves a tree in those files may have, each of 4 triangles")
+    q.add_argument("--sprays", type=int, help="the most twigs a tree in those files may have (at most 2800)")
     q.set_defaults(fn=show_library)
 
     from . import export

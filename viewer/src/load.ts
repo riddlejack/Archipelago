@@ -37,6 +37,12 @@ export interface PhotoDoc {
 /** What grows near the eye here (photocopy/plants.py says how it is chosen). Numbers by class are plants a square metre. */
 export interface PlantsDoc {
   kind: string; season: number; straw: number; scanned: boolean; sward: number[][];
+  /** where the heights came from space and no laser: the share of the low bushes that stand where it shows nothing */
+  sparse?: number;
+  /** leaves that lie on the ground (plant-leaves.ts) */
+  fallen?: import('./plant-leaves').FallenDoc;
+  /** the tufts its grass is drawn with, and which of them each row of `sward` wears (photocopy/tufts.py) */
+  tufts?: import('./plant-tuft').TuftDoc[]; tuft?: number[];
   bushes: { form: string; leaf: Rgb; h: [number, number]; per: Record<string, number>; wide: number; bloom: Rgb | null; wet: [number, number] | null; slope: number; fed?: [number, number] | null; brush?: import('./plant-bush').BrushDoc }[];
   flowers: { form: string; colour: Rgb; eye: Rgb; size: number; h: [number, number]; per: Record<string, number>; months: [number, number] }[];
   edge: { reed: number; sedge: number; h: [number, number]; leaf: Rgb } | null;
@@ -46,6 +52,7 @@ export interface PlantsDoc {
   feed?: { file: string; n: number };
 }
 type Rgb = [number, number, number];
+/** One surface a world holds, by docs/photocopy/MATERIALS.md's fields. */
 export interface ViewDoc { name: string; x: number; y: number; z: number; yaw: number; pitch: number }
 export interface TowardSun { az: number; km: number[]; low: number[]; mid: number[]; high: number[] }
 
@@ -80,6 +87,7 @@ export interface WorldDoc {
   bridges?: import('./bridges').BridgesDoc;
   trees?: { file: string; count: number; library?: import('./tree-bank').BankDoc[] };
   cliffs?: import('./cliffs').CliffsDoc;
+  bigwalls?: import('./bigwall').BigWallDoc[];
   /** surfaces lent by the library (materials.ts): `steep` is the slope that the full swing of a tilt stands for */
   materials?: { steep: number; list: import('./materials').Surface[] };
   column?: import('./afar').ColumnDoc | null;
@@ -87,6 +95,8 @@ export interface WorldDoc {
   facing?: { steep: number; list: import('./materials').Surface[] };
   reliefs?: import('./relief').ReliefDoc[];
   plants?: PlantsDoc;
+  /** by kind of ground: the square on most of it, the one in patches between, the share of the second, how much of its colour is its own (photocopy/floor.py) */
+  floor?: Record<string, [string, string, number, number]>;
   /** which animals live here, and how they look (photocopy/life.py) */
   life?: import('./life').LifeDoc;
   water?: import('./water').WaterDoc;

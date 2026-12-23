@@ -25,8 +25,9 @@ def undo(w, ident: str) -> bool:
     return True
 
 
-def lay(w, ident: str, up: dict | None, image: np.ndarray, log=print) -> bool:
-    """Set the near ground along the brinks to scrub where the photo sees leaves. True if that changes the place."""
+def lay(w, ident: str, up: dict | None, image: np.ndarray, log=print, sun: tuple[float, float] | None = None) -> bool:
+    """Set the near ground along the brinks to scrub where the photo sees leaves, and to earth of the colour it sees between them. `sun` is how
+    high it stood and its bearing, in degrees. True if that changes the place."""
     had = undo(w, ident)
     face = (w.data.get("cliff") or {}).get(0)
     if up is None or face is None or not face.any():
@@ -84,6 +85,7 @@ def lay(w, ident: str, up: dict | None, image: np.ndarray, log=print) -> bool:
     for t, k, seen in looks:
         tall[k] = np.maximum(tall[k], t * leafy(seen))
     seen, much = np.zeros(K.shape, np.float32), np.zeros(K.shape, np.float32)
+    r_on, c_on = r[on], c[on]
     seen[r[on], c[on]], much[r[on], c[on]] = 1, leaf
     near = ndimage.gaussian_filter(seen, 1.2 / cell)
     green = ndimage.gaussian_filter(much, 1.2 / cell) / np.maximum(near, 1e-3)
@@ -104,6 +106,7 @@ def lay(w, ident: str, up: dict | None, image: np.ndarray, log=print) -> bool:
     grown &= ~np.isin(K, (surface.SAND,)) | (near > .12)
     # a bush here and there on open ground, each where it is
     lone = (ndimage.gaussian_filter(much, .5 / cell) > .3 * np.maximum(ndimage.gaussian_filter(seen, .5 / cell), .12)) & (zone & ~turf | lean) & ~grown
+    earth = zone & (top | (near > .12)) & np.isin(K, (surface.SOIL, surface.ROCK, surface.GRAVEL)) & ~grown
     r, c = np.nonzero(grown | lone)
     if len(r) * cell * cell < 20:
         return had
@@ -118,9 +121,63 @@ def lay(w, ident: str, up: dict | None, image: np.ndarray, log=print) -> bool:
         if not dead[a]:
             keep.append(a)
             dead[tree.query_ball_point((x[a], z[a]), .8 * t[a])] = True
-    r, c = np.nonzero(grown)
-    w.data["verge"][ident] = dict(was=(r, c, K[r, c].copy(), C[r, c].copy()), bush=np.column_stack([x[keep], z[keep], t[keep]]).astype(np.float32))
-    K[r, c] = surface.SCRUB
-    C[r, c] = (surface.ALBEDO[surface.SCRUB] * rng.normal(1, .06, len(r))[:, None]).astype(C.dtype)
-    log(f"  {len(r) * cell * cell:,.0f} m² of a cliff's top is green in this photo, {100 * share:.0f}% of what it sees of it")
+    tone = _earth(w, h, np.column_stack([x_, z_])[m], rock, seen, (r_on, c_on), v, leaf, sun, cell) if len(rock) > 200 else None
+    if tone is None:
+        earth[:] = False
+    bush = np.column_stack([x[keep], z[keep], t[keep]])
+    if earth.any():  # what holds that slope together is too low to be told from it: tufts of heath, thickest where the ground looks dark
+        dark = np.log(np.maximum(tone @ LUMA, 1e-3))
+        dark = np.clip((ndimage.gaussian_filter(dark, 5 / cell) - ndimage.gaussian_filter(dark, .8 / cell)) / .25, -.4, 1)
+        er, ec = np.nonzero(earth & top)
+        o = rng.permutation(len(er))[:int(len(er) * cell * cell * .8)]
+        er, ec = er[o], ec[o]
+        o = rng.random(len(er)) < .32 + .5 * dark[er, ec] + .22 * np.clip(wob[er, ec], -1, 1)
+        ex, ez = (g.cx - g.half + (ec[o] + rng.random(o.sum())) * cell, g.cz - g.half + (er[o] + rng.random(o.sum())) * cell)
+        far_off = tree.query(np.column_stack([ex, ez]))[0] > .6 if len(ex) else np.zeros(0, bool)
+        bush = np.vstack([bush, np.column_stack([ex, ez, .28 + .5 * rng.random(len(ex)) ** 2])[far_off]])
+    r, c = np.nonzero(grown | earth)
+    w.data["verge"][ident] = dict(was=(r, c, K[r, c].copy(), C[r, c].copy()), bush=bush.astype(np.float32))
+    K[grown], K[earth] = surface.SCRUB, surface.SOIL
+    base = surface.ALBEDO[surface.SCRUB] if tone is None else tone[grown]
+    C[grown] = (base * rng.normal(1, .06, grown.sum())[:, None]).astype(C.dtype)
+    if tone is not None:
+        C[earth] = (tone[earth] * rng.normal(1, .05, earth.sum())[:, None]).astype(C.dtype)
+    log(f"  {grown.sum() * cell * cell:,.0f} m² of a cliff's top is green in this photo, {100 * share:.0f}% of what it sees of it")
     return True
+
+
+def _earth(w, h: np.ndarray, at: np.ndarray, rock: np.ndarray, seen: np.ndarray, where, v: np.ndarray, leaf: np.ndarray, sun, cell: float) -> np.ndarray | None:
+    """The colour of the bare ground up there, for every cell: against the stone below it, whose own colour is known, once the light that each of
+    them stood in is taken off."""
+    g, own = w.grids[0], w.data["colours"][0]
+    stone = (w.data.get("stone") or {}).get("mean")
+    if stone is None:
+        k = own.shape[0] // h.shape[0]
+        stone = np.median(own[::k, ::k][w.data["cliff"][0]], 0)
+    f = ndimage.gaussian_filter(h, 1 / g.cell)
+    gz, gx = np.gradient(f, g.cell)
+    up = 1 / np.sqrt(1 + gx * gx + gz * gz)
+    light = .15 + .2 * (1 + up)
+    if sun is not None and sun[0] > 0:
+        a, b = np.radians(sun[0]), np.radians(sun[1])
+        light = light + np.maximum((-gx * np.sin(b) * np.cos(a) + np.sin(a) + gz * np.cos(b) * np.cos(a)) * up, 0)
+    light = light.astype(np.float32)
+    half = lambda q: np.median(q[(l := q @ LUMA) >= np.median(l)], 0)  # out of the cracks
+    stood = half(rock / g.sample(light, at[:, 0], at[:, 1])[:, None])
+    r, c = where
+    k = own.shape[0] // h.shape[0]
+    bare = v / light[r // k, c // k][:, None] * np.asarray(stone) / np.maximum(stood, 1e-3)
+    m = leaf < .5
+    if m.sum() < 200:
+        return None
+    usual = np.median(bare[m], 0)
+    pick = np.zeros((*seen.shape, 3), np.float32)
+    n = np.zeros(seen.shape, np.float32)
+    pick[r[m], c[m]], n[r[m], c[m]] = np.log(np.clip(bare[m], usual / 3, usual * 3)), 1
+    out = np.broadcast_to(np.log(usual).astype(np.float32), pick.shape).copy()
+    for s in (12, 3, .6):
+        d = ndimage.gaussian_filter(n, s / cell)
+        few = .15 * float(d.max())
+        for b in range(3):
+            out[..., b] = (ndimage.gaussian_filter(pick[..., b], s / cell) + few * out[..., b]) / (d + few)
+    return np.clip(np.exp(out), .01, .5)

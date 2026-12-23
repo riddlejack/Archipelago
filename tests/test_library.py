@@ -18,14 +18,15 @@ def test_every_entry_is_whole_and_small():
     assert {f.name for f in library.HOME.iterdir() if f.is_file()} == {"index.json"} | {f.name for k in ALL for f in library.files(k).values()}
     for k, a in ALL.items():
         assert a["look"] in trees.NAMES, k
-        assert sum(f.stat().st_size for f in library.files(k).values()) < 900_000, k
+        assert sum(f.stat().st_size for f in library.files(k).values()) < 1_500_000, k
+        assert a["scan"] in library.barks(), k
         raw = gzip.decompress(library.files(k)["shape"].read_bytes())
         n = struct.unpack_from("<I", raw)[0]
         head, at = json.loads(raw[4:4 + n]), 4 + n
         for _ in range(head["specimens"]):
             cards, limbs = struct.unpack_from("<2H", raw, at)
-            assert 40 < cards <= 2800 and limbs <= 110, k
-            at += 8 + cards * 26 + (14 + limbs * 5) * 18
+            assert 40 < cards <= 2800 and limbs <= 600, k
+            at += 8 + cards * 26 + (head["rings"] + limbs * head["lrings"]) * 18
         assert at + 20 * sum(head["units"]) == len(raw), k
 
 
@@ -66,12 +67,35 @@ def test_casting_keeps_the_trees_and_holds_only_a_few_kinds():
 
 
 def test_an_entry_can_be_taken_elsewhere(tmp_path):
-    n = library.glb("quercus-robur", tmp_path / "oak.glb", sprays=500)
+    n = library.glb("quercus-robur", tmp_path / "oak.glb", sprays=500, leaves=20_000)
     raw = (tmp_path / "oak.glb").read_bytes()
-    assert raw[:4] == b"glTF" and 1000 < n < 20000
+    assert raw[:4] == b"glTF" and 40_000 < n < 200_000
     doc = json.loads(raw[20:20 + struct.unpack_from("<I", raw, 12)[0]])
     P = doc["accessors"][doc["meshes"][0]["primitives"][0]["attributes"]["POSITION"]]
     assert -1 < P["min"][1] < 8 and 17 < P["max"][1] < 23
+
+
+def test_leaves_lie_to_the_light_and_hang():
+    """Jack's first complaint of the first trees: leaves that stood on end."""
+    for k in ("quercus-robur", "populus-tremuloides", "acer-platanoides"):
+        s = library.read(k)
+        c, t = s["cards"], s["twigs"][-1]
+        M = np.stack([c["breadth"], c["length"], c["depth"]], 2)
+        up = np.cross(t["ahead"], t["across"])
+        up /= np.linalg.norm(up, axis=1)[:, None]
+        ahead = t["ahead"] / np.linalg.norm(t["ahead"], axis=1)[:, None]
+        M = M / np.linalg.norm(M, axis=1)[:, None]
+        assert np.abs(np.einsum("nij,kj->nki", M, up)[..., 1]).mean() > .5, k  # more flat than on edge
+        assert np.einsum("nij,kj->nki", M, ahead)[..., 1].mean() < .15, k  # and their tips no higher than their feet, on the whole
+
+
+def test_wood_thins_from_the_foot_to_the_last_twig():
+    for k, a in ALL.items():
+        if a["frond"]:
+            continue
+        (line, r, *_), *limbs = library.read(k)["tubes"]
+        assert (np.diff(r[2:]) <= r.max() * .02).all(), k
+        assert max(q[1].max() for q in limbs) < r.max() * 1.4, k  # (of several stems the one that counts as the trunk need not be the stoutest)
 
 
 def test_a_world_carries_the_trees_it_wears(tmp_path):
@@ -82,15 +106,16 @@ def test_a_world_carries_the_trees_it_wears(tmp_path):
 
 def test_a_tree_is_as_wide_as_its_species_and_the_wood_stays_closed():
     rng, held = np.random.default_rng(3), ["pinus-contorta", "quercus-robur"]
-    T = np.tile(np.array([[0, 0, 18, 18 * .22]], np.float32), (300, 1))  # one crown the laser saw, twice as wide as a lodgepole's
+    slim = library.assets()["pinus-contorta"]
+    wide = 18 * 2 * slim["r"] / slim["h"]
+    T = np.tile(np.array([[0, 0, 18, wide]], np.float32), (300, 1))  # one crown the laser saw, twice as wide as a lodgepole's
     T[:, 0] = np.arange(300) * 20
     cast = np.r_[np.zeros(100, int), np.ones(100, int), np.full(100, -1)]
     P, i = library.grown(T, cast, held, np.ones(300, bool), rng)
     assert (i[:300] == np.arange(300)).all() and (cast[i[300:]] == 0).all()  # only the slender ones share theirs
-    slim = library.assets()["pinus-contorta"]
     assert np.allclose(P[:100, 3] / P[:100, 2], slim["r"] / slim["h"] * 1.25)
-    assert (P[100:200, 3] > T[100:200, 3]).all() and (P[200:300] == T[200:]).all()
-    assert len(P) - 300 >= 200 and np.hypot(P[300:, 0] - T[i[300:], 0], P[300:, 1]).max() <= 18 * .22 + 1e-3
+    assert (P[100:200, 3] >= T[100:200, 3]).all() and (P[200:300] == T[200:]).all()
+    assert len(P) - 300 >= 200 and np.hypot(P[300:, 0] - T[i[300:], 0], P[300:, 1]).max() <= wide + 1e-3
 
 
 # ---------------------------------------------------------------------------------------- shrubs and great herbs
