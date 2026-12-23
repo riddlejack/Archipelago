@@ -78,7 +78,7 @@ function figure(plain: boolean): THREE.BufferGeometry {
     rings.forEach(([y, rx, rz, z, sy, sz, of]) => {
       for (let i = 0; i < n; i++) {
         const a = ((i + 0.5) / n) * Math.PI * 2, s = Math.sin(a), c = Math.cos(a);
-        P.push(cx + s * rx, y, z + c * rz); S.push(cx * 1.15 + s * rx, sy, sz + c * rz); M.push(s, 0, c); O.push(of);
+        P.push(cx + s * rx, y, z + c * rz); S.push(cx * 1.15 + s * rx, sy, sz + c * rz); M.push(s, 0, c); O.push(c < 0.1 && y > 1.55 && of >= 2 ? 3 : of); // (from behind a head is all hair)
       }
     });
     for (let r = 0; r < rings.length - 1; r++) for (let i = 0; i < n; i++) { const a = v0 + r * n + i, b = v0 + r * n + ((i + 1) % n), d = a + n, e = b + n; I.push(a, b, d, b, e, d); }
