@@ -9,10 +9,13 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import requests
 
 USER_AGENT = "photocopy/1.0 (open-data world builder)"
+# Wikimedia asks every program to say where its makers can be found, and turns away those that do not. Nobody else is told.
+WIKIMEDIA_AGENT = "photocopy/1.0 (https://github.com/riddlejack/archipelago)"
 CACHE = Path(os.environ.get("PHOTOCOPY_CACHE", Path.home() / ".cache" / "photocopy"))
 
 _local = threading.local()
@@ -29,13 +32,22 @@ def session() -> requests.Session:
     return _local.s
 
 
+def agent(url: str) -> str:
+    host = urlsplit(url).hostname or ""
+    return WIKIMEDIA_AGENT if host == "wikimedia.org" or host.endswith(".wikimedia.org") else USER_AGENT
+
+
 def cache_path(url: str, suffix: str = "") -> Path:
     h = hashlib.sha1(url.encode()).hexdigest()
     return CACHE / h[:2] / (h + suffix)
 
 
+def kept(url: str) -> bool:
+    return cache_path(requests.Request("GET", url).prepare().url).is_file()
+
+
 def get(url: str, *, params: dict | None = None, cache: bool = True, timeout: float = 60, tries: int = 3,
-        missing_ok: bool = False) -> bytes | None:
+        missing_ok: bool = False, keep=None) -> bytes | None:
     """Fetch a URL, cached. Returns None for a 403/404 when missing_ok (public buckets answer 403 for absent keys)."""
     full = requests.Request("GET", url, params=params).prepare().url
     p = cache_path(full)
@@ -44,7 +56,7 @@ def get(url: str, *, params: dict | None = None, cache: bool = True, timeout: fl
     last: Exception | None = None
     for attempt in range(tries):
         try:
-            r = session().get(full, timeout=timeout)
+            r = session().get(full, timeout=timeout, headers={"User-Agent": agent(full)})
             if r.status_code in (403, 404):
                 if missing_ok:
                     return None
@@ -59,7 +71,7 @@ def get(url: str, *, params: dict | None = None, cache: bool = True, timeout: fl
             if r.status_code == 429 or r.status_code >= 500:
                 raise requests.HTTPError(f"{r.status_code} from {url}")
             r.raise_for_status()
-            if cache:
+            if cache and (keep is None or keep(r.content)):
                 _keep(p, r.content)
             return r.content
         except requests.exceptions.ProxyError as e:

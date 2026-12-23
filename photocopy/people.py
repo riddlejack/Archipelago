@@ -103,12 +103,78 @@ def distance(mask: np.ndarray, f_px: float) -> float:
     return round(float(np.clip(0.5 * f_px / np.percentile(runs, 40), 0.7, 25)), 2) if runs else 2.5
 
 
+def apart(who: np.ndarray, free: np.ndarray, cam, height, usual: float) -> tuple[np.ndarray, list[float]] | None:
+    """Everybody at their own distance, for a photo with somebody holding the camera and the others behind: (which of them each pixel is nearest
+    to, counted from 1; how far off each lot stands, in metres), or None where all stand together.
+
+    `free` is one over the distance the network read, whose scale is unsure this close; `cam` the photo's camera, `height(x, z)` the ground there
+    and `usual` what `distance` makes of them all. Whoever shows their feet stands where those are, and settles the scale for the rest."""
+    from scipy import ndimage
+    h, w = free.shape
+    m = cv2.resize(who.astype(np.float32), (w, h), interpolation=cv2.INTER_AREA) > .5
+    if m.sum() < 400:
+        return None
+    deep = -np.log(np.maximum(free, 1e-4))
+    # within the outline: the network blurs its edges into what lies behind
+    core = cv2.erode(m.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+    if core.sum() < 200:
+        return None
+    v = deep[core]
+    lo, hi = np.percentile(v, [1, 99])
+    if hi - lo < .3:
+        return None
+    # cut the distances where fewest of them lie, as long as each lot is somebody's size
+    count = ndimage.gaussian_filter1d(np.histogram(v, 96, (lo, hi))[0].astype(float), 2.5)
+    at, cuts = np.linspace(lo, hi, 97)[:-1] + (hi - lo) / 192, []
+    for i in np.argsort(count):
+        ends = sorted([lo, *cuts, at[i], hi])
+        share = np.histogram(v, ends)[0]
+        if len(cuts) < 3 and np.diff(ends).min() > .22 and share.min() > max(.05 * len(v), 150):
+            j = int(np.searchsorted(ends, at[i]))
+            left, right = count[(at > ends[j - 1]) & (at < at[i])], count[(at > at[i]) & (at < ends[j + 1])]
+            if len(left) and len(right) and count[i] < .55 * min(left.max(), right.max()):
+                cuts.append(at[i])
+    if not cuts:
+        return None
+    lot = np.where(core, np.digitize(deep, sorted(cuts)) + 1, 0).astype(np.uint8)
+    # a hand or a sleeve belongs to whoever it hangs on
+    for k in range(1, len(cuts) + 2):
+        n, lab, stat, _ = cv2.connectedComponentsWithStats((lot == k).astype(np.uint8))
+        for i in range(1, n):
+            if stat[i, 4] < .012 * core.sum():
+                lot[lab == i] = 0
+    if len(np.unique(lot[lot > 0])) < 2:
+        return None
+    lot = lot[tuple(ndimage.distance_transform_edt(lot == 0, return_distances=False, return_indices=True))]
+    names = np.unique(lot[m])
+    read, stood = [float(np.exp(np.median(deep[core & (lot == k)]))) for k in names], []
+    for k in names:
+        own = m & (lot == k)
+        r, c = np.nonzero(own)
+        low = r >= np.percentile(r, 99.5)
+        row, col = int(np.median(r[low])), int(np.median(c[low]))
+        under = np.s_[row + 3:row + 3 + h // 40, max(col - w // 80, 0):col + w // 80 + 1]
+        # feet show if there is open ground beneath them, not the frame's edge nor somebody else
+        if row > h - 1 - h // 40 or m[under].mean() > .15:
+            stood.append(None)
+            continue
+        ray = cam.rays(np.array([[(col + .5) * cam.width / w, (row + .5) * cam.height / h]]))[0]
+        t = np.arange(.5, 30, .05)
+        P = np.asarray(cam.position) + ray * t[:, None]
+        below = np.nonzero(P[:, 1] <= height(P[:, 0], P[:, 2]))[0]
+        stood.append(float(t[below[0]] * (ray @ -cam.rotation()[:, 2])) if len(below) else None)
+    scale = [s / d for s, d in zip(stood, read) if s and .4 < s / d < 2.5]
+    k = float(np.median(scale)) if scale else usual / float(np.exp(np.median(v)))
+    far = [round(float(np.clip(s if s and .6 < s / (d * k) < 1.6 else d * k, .45, 25)), 2) for s, d in zip(stood, read)]
+    return np.searchsorted(names, lot).astype(np.uint8) + 1, far
+
+
 def cut(image: Image.Image, mask: np.ndarray, long_side: int = 2048) -> Image.Image:
     """The people alone. Full alpha is them; half alpha is a paper margin round them, for when one walks off the spot."""
     k = min(1, long_side / max(image.size))
     size = (round(image.width * k), round(image.height * k))
     im, m = np.asarray(image.convert("RGB").resize(size, Image.LANCZOS)), cv2.resize(mask.astype(np.float32), size, interpolation=cv2.INTER_LINEAR)
-    m = np.clip((cv2.GaussianBlur(m, (0, 0), 1.0) - 0.35) / 0.4, 0, 1)
+    m = np.clip((cv2.GaussianBlur(np.clip((m - 0.4) / 0.2, 0, 1), (0, 0), 1.0) - 0.2) / 0.6, 0, 1)  # half sure is still somebody, not a ghost
     r = max(3, round(size[0] * 0.005))
     edge = cv2.GaussianBlur(cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))), (0, 0), r * 0.4)
     a = np.where(m > 0, 0.5 + 0.5 * m, 0.5 * np.clip(edge * 1.6 - 0.3, 0, 1))

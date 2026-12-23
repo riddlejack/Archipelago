@@ -6,18 +6,20 @@ import { People, type PersonAt } from './people';
 import { loadKit } from './person-kit';
 import { Furniture } from './furniture';
 import { Plan } from './buildings-plan';
-import { Roads, along, hash, type At } from './roads';
+import { PAVING, Roads, along, hash, type At } from './roads';
+import { Decks } from './decks';
 import { cycleOf } from './person-gait';
 import { smooth } from './doings-cast';
 import { Rows } from './scooters';
 import { Walks, type Walk } from './walks';
-import { DT, Traffic, byHour, type Car } from './traffic';
+import { DT, Traffic, aloft, byHour, type Car } from './traffic';
 import { Walkers, type Stander, type Walker } from './walkers';
 import type { Buildings } from './facade';
 import type { WorldDoc } from './load';
 import type { Sky } from './sky';
 import type { Terrain } from './terrain';
 import type { Trees } from './trees';
+import { BED } from './plant-ground';
 import type { Water } from './water';
 import { Doings } from './doings';
 import { Site, kept } from './doings-site';
@@ -47,9 +49,12 @@ export class Street {
   private walkers!: Walkers;
   private start: () => void = () => {};
   private crew: () => void = () => {};
+  /** what of it goes by too fast to be built up over frames; people stand about too much to be left as rough as that leaves them */
+  get movers(): THREE.Object3D[] { return this.cars ? [this.cars.group] : []; }
   private terrain!: Terrain;
   /** how far a pavement stands over the ground */
   private lift: (x: number, z: number) => number = () => 0;
+  private decks: Decks | null = null;
   /** the buildings from above */
   plan: Plan | null = null;
   /** steps done, and the time the first of them stood for */
@@ -70,8 +75,9 @@ export class Street {
     const heads = loadKit().catch((e: unknown) => { console.warn('nobody can be drawn:', e); return null; });
     const cc = (doc.place.cc ?? '').toUpperCase(), at = new Date(doc.time.utc), hour = at.getUTCHours() + at.getUTCMinutes() / 60 + doc.time.offset_h;
     s.now = hour;
-    const plan = (s.plan = new Plan(doc.rings[0], buildings)), roads = new Roads(doc, plan), walks = new Walks(doc, roads, terrain, plan, (x, z) => water?.near0?.wet(x, z) ?? false);
+    const plan = (s.plan = new Plan(doc.rings[0], buildings, doc.decks)), roads = new Roads(doc, plan), walks = new Walks(doc, roads, terrain, plan, (x, z) => water?.near0?.wet(x, z) ?? false);
     roads.lay();
+    s.decks = roads.decks;
     const slots = roads.slots(terrain), rows = new Rows(cc, roads, terrain, plan), bikes = rows.taken(slots);
     s.start = () => {
       for (const c of roads.crosses) c.on = c.want = c.cars = c.patience = 0;
@@ -117,10 +123,10 @@ export class Street {
       // nobody stands in a bush, or with their head in a low tree
       low.push([x, z, h < 6 ? Math.max(0.4, Math.abs(crown) * (h < 3.5 ? 0.85 : 0.5)) : 0.4]);
     }
-    const f = (s.furniture = new Furniture(doc, { height: (x, z) => terrain.height(x, z) + lift(x, z), classAt: (x, z) => terrain.classAt(x, z) }, sky, roads, walks, plan, trunks, slots, rows, bikes)), n = f.count;
+    const f = (s.furniture = new Furniture(doc, { height: (x, z) => s.ground(x, z, true), classAt: (x, z) => terrain.classAt(x, z) }, sky, roads, walks, plan, trunks, slots, rows, bikes)), n = f.count;
     s.group.add(f.group);
     if (s.people) {
-      s.site = new Site(doc, terrain, plan, water, [...low, ...stoops(doc, buildings, terrain)], f.benches, roads, (x, z, r) => f.clear(x, z, r), lift);
+      s.site = new Site(doc, terrain, plan, water, [...low, ...stoops(doc, buildings, terrain)], f.benches, roads, (x, z, r) => f.clear(x, z, r), lift, s.decks);
       s.among();
     }
     if (doc.folk?.spots.length && s.people && s.site) {
@@ -136,6 +142,18 @@ export class Street {
     return s;
   }
 
+  /** How high one stands here: on the bridge for those who are `up` on it, and for all where it has come down to the street; else on the ground, or its pavement. */
+  private ground(x: number, z: number, up: boolean, foot = true): number {
+    const g = this.terrain.height(x, z), d = this.decks?.any ? this.decks.height(x, z, foot) : null;
+    return d !== null && (up || d - g < 1.1) ? d : g + (foot ? this.lift(x, z) : 0);
+  }
+
+  /** The map has some riverside paths a step out from the quay they run on, at the foot of its wall in the water. */
+  private astray(x: number, z: number): boolean {
+    const T = this.terrain, c = T.classAt(x, z);
+    return c === BED || (c === PAVING && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([i, j]) => T.classAt(x + i, z + j) === BED && T.height(x, z) < T.height(x + i, z + j) + 0.5));
+  }
+
   private site: Site | null = null;
   /** Those on the pavement keep clear of whoever has sat down there. */
   private among(): void {
@@ -147,10 +165,11 @@ export class Street {
   }
 
   /** Stand a car on the ground, on both its axles. */
-  private settle(c: CarAt): void {
-    const b = c.kind === 'bus' ? 3 : 1.35, fx = Math.sin(c.yaw) * b, fz = Math.cos(c.yaw) * b, h = this.terrain.height(c.x + fx, c.z + fz), k = this.terrain.height(c.x - fx, c.z - fz);
+  private settle(c: CarAt, up = false): void {
+    const at = (x: number, z: number): number => this.ground(x, z, up, false);
+    const b = c.kind === 'bus' ? 3 : 1.35, fx = Math.sin(c.yaw) * b, fz = Math.cos(c.yaw) * b, h = at(c.x + fx, c.z + fz), k = at(c.x - fx, c.z - fz);
     // where the ground also falls away sideways, better a wheel a little deep than one in the air
-    const l = this.terrain.height(c.x + Math.cos(c.yaw) * 0.8, c.z - Math.sin(c.yaw) * 0.8), r = this.terrain.height(c.x - Math.cos(c.yaw) * 0.8, c.z + Math.sin(c.yaw) * 0.8);
+    const l = at(c.x + Math.cos(c.yaw) * 0.8, c.z - Math.sin(c.yaw) * 0.8), r = at(c.x - Math.cos(c.yaw) * 0.8, c.z + Math.sin(c.yaw) * 0.8);
     c.y = (h + k) / 2 - Math.min(0.12, Math.abs(l - r) * 0.3);
     c.pitch = Math.atan2(h - k, 2 * b); // nose up
   }
@@ -192,6 +211,9 @@ export class Street {
   private now = 12;
   private stale = false;
 
+  /** No car is drawn nearer the eye than this: whoever took a photo from the road had it to themselves for a moment. */
+  berth = 5;
+
   update(camera: THREE.PerspectiveCamera, time: number, height = innerHeight): void {
     if (!this.furniture) return;
     this.furniture.update(camera, time, height);
@@ -200,11 +222,11 @@ export class Street {
     this.reach(time);
     if (this.cars) {
       const a = 1 - this.back(time, 1);
-      this.nearest(this.traffic.cars.filter((c) => c.s > -1e5), e.x, e.z, CAR_REACH, CARS, this.shownCars, this.moving, (c: Car, o) => {
+      this.nearest(this.traffic.cars.filter((c) => c.s > -1e5 && Math.hypot(c.x - e.x, c.z - e.z) > this.berth), e.x, e.z, CAR_REACH, CARS, this.shownCars, this.moving, (c: Car, o) => {
         o.x = c.ox + (c.x - c.ox) * a; o.z = c.oz + (c.z - c.oz) * a;
         o.yaw = c.oyaw + Math.atan2(Math.sin(c.yaw - c.oyaw), Math.cos(c.yaw - c.oyaw)) * a;
         o.kind = c.kind; o.colour = c.colour; o.seed = c.seed; o.brake = c.brake; o.speed = c.v;
-        this.settle(o);
+        this.settle(o, aloft(c));
       }, (): CarAt => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, kind: 'sedan', colour: 0, seed: 0, lights: 1, brake: 0, speed: 0 }));
       this.cars.setMoving(this.shownCars);
       this.cars.update(camera, time);
@@ -240,14 +262,13 @@ export class Street {
   /** How near somebody counts as being, when not everybody can be drawn: nobody close by is ever left out, and beyond that those with the least luck are first. */
   private static rank(d: number, luck: number): number { return d < ALL ? 0 : ALL + (d - ALL) * luck; }
 
-  /** People go in ones, twos and small groups: two abreast where there is room, one behind the other where there is not. */
   private readonly hills = new Map<number, Float32Array | null>();
   /** How a walk climbs at each metre, or nothing where it is all but level. */
   private hill(w: Walk): Float32Array | null {
     let g = this.hills.get(w.id);
     if (g === undefined) {
       const n = Math.floor(w.len) + 1, h = new Float32Array(n), a: At = { x: 0, z: 0, dx: 0, dz: 0 };
-      for (let i = 0; i < n; i++) { along(w, i, a); h[i] = this.terrain.height(a.x, a.z); }
+      for (let i = 0; i < n; i++) { along(w, i, a); h[i] = this.ground(a.x, a.z, w.deck); }
       g = h.map((_, i) => { const p = Math.max(0, i - 2), q = Math.min(n - 1, i + 2); return (h[q] - h[p]) / Math.max(1, q - p); });
       this.hills.set(w.id, g.some((v) => Math.abs(v) > 0.07) ? g : (g = null));
     }
@@ -263,8 +284,9 @@ export class Street {
     if (k > 0.5) { o.act = way; o.turn = turn; o.next = 'left'; o.nextTurn = 0; o.over = still; }
     else { o.next = way; o.nextTurn = turn; o.over = k * (1 - still); }
   }
+  /** People go in ones, twos and small groups: two abreast where there is room, one behind the other where there is not. */
   private crowd(camera: THREE.PerspectiveCamera, time: number): void {
-    const e = camera.position, out = this.shownPeople, pool = this.walking, near = this.near, T = this.terrain, all = this.tally, { rank } = Street;
+    const e = camera.position, out = this.shownPeople, pool = this.walking, near = this.near, all = this.tally, { rank } = Street;
     near.length = out.length = 0;
     all.fill(0);
     const doing = this.doings?.about(camera, time) ?? [];
@@ -286,10 +308,10 @@ export class Street {
     for (let n = 0; line < 512 && (n += all[line]) <= FOOT; line++);
     this.doings?.show(camera, time, (k) => rank(k.d, k.luck) < line, out);
     let used = 0;
-    const put = (x: number, z: number, yaw: number, speed: number, phase: number, seed: number, pace: number, clan?: number, blood?: boolean, child?: boolean, female?: boolean): PersonAt => {
+    const put = (x: number, z: number, yaw: number, speed: number, phase: number, seed: number, pace: number, clan?: number, blood?: boolean, child?: boolean, female?: boolean, up = false): PersonAt => {
       const o = (pool[used++] ??= { x: 0, y: 0, z: 0, yaw: 0, speed: 0, phase: 0, seed: 0 }) as PersonAt;
       o.act = undefined; o.over = 0;
-      o.x = x; o.y = T.height(x, z) + this.lift(x, z); o.z = z; o.yaw = yaw; o.speed = speed; o.phase = phase; o.seed = seed; o.pace = pace; o.clan = clan; o.nth = undefined; o.blood = blood; o.child = child; o.female = female;
+      o.x = x; o.y = this.ground(x, z, up); o.z = z; o.yaw = yaw; o.speed = speed; o.phase = phase; o.seed = seed; o.pace = pace; o.clan = clan; o.nth = undefined; o.blood = blood; o.child = child; o.female = female;
       out.push(o);
       return o;
     };
@@ -297,7 +319,7 @@ export class Street {
     for (const n of near) {
       if (n.d >= line) continue;
       const w = n.o as Walker;
-      if (!w.walk) { const s = n.o as Stander; put(s.x, s.z, s.yaw, 0, 0, s.seed, 1.3); continue; }
+      if (!w.walk) { const s = n.o as Stander; if (s.up || !this.astray(s.x, s.z)) put(s.x, s.z, s.yaw, 0, 0, s.seed, 1.3, undefined, undefined, undefined, undefined, s.up); continue; }
       const a = A[w.half], x = w.ox + (w.x - w.ox) * a, z = w.oz + (w.z - w.oz) * a, yaw = w.oyaw + Math.atan2(Math.sin(w.yaw - w.oyaw), Math.cos(w.yaw - w.oyaw)) * a, came = w.came - w.v * DT * (1 - a);
       const hill = this.hill(w.walk), wide = w.walk.half > 0.55 ? 1 : 0.35, tail = w.otail + (w.tail - w.otail) * a, fx = Math.sin(tail), fz = Math.cos(tail);
       // some that go together are a family, the grown ones first; the rest are of an age
@@ -305,7 +327,9 @@ export class Street {
       for (let i = 0; i < w.size; i++) {
         // side by side in pairs, the second pair a step behind
         const row = i >> 1, pair = w.size - row * 2 > 1, side = pair ? (i % 2 ? 0.33 : -0.33) * wide : 0, back = row * 0.95 + (pair && i % 2 ? (1 - wide) * 1.2 + hash(w.id, 93) * 0.22 : 0);
-        const o = put(x - fz * side - fx * back, z + fx * side - fz * back, yaw, w.v, came + hash(w.id * 5 + i, 94) * 1.4, w.id * 7 + i * 131, w.pace, w.size > 1 ? w.id : undefined, kids < 9, i >= kids, kids < 9 && i < kids ? (kids > 1 ? i === 0 : hash(w.id, 97) < 0.7) : undefined);
+        const X = x - fz * side - fx * back, Z = z + fx * side - fz * back;
+        if (!w.walk.deck && this.astray(X, Z)) continue;
+        const o = put(X, Z, yaw, w.v, came + hash(w.id * 5 + i, 94) * 1.4, w.id * 7 + i * 131, w.pace, w.size > 1 ? w.id : undefined, kids < 9, i >= kids, kids < 9 && i < kids ? (kids > 1 ? i === 0 : hash(w.id, 97) < 0.7) : undefined, w.walk.deck);
         o.nth = i;
         if (hill) this.climb(o, hill[Math.max(0, Math.min(hill.length - 1, Math.round(w.s)))] * w.dir);
       }

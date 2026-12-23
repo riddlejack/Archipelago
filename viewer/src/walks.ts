@@ -14,6 +14,8 @@ export interface Walk extends Path {
   room: [Float32Array, Float32Array];
   /** the metres where there is no getting by a house or a pond */
   walled: Set<number>;
+  /** it runs over a bridge */
+  deck: boolean;
 }
 export interface Corner { x: number; z: number; walks: Walk[] }
 
@@ -29,7 +31,7 @@ export class Walks {
 
   constructor(doc: WorldDoc, roads: Roads, ground: Ground, readonly built: Built, private readonly wet: (x: number, z: number) => boolean = () => false) {
     const src = doc.streets.filter((s) => FOOT.has(s.c));
-    const lines = src.map((s) => { const q: number[] = []; for (let i = 0; i < s.p.length; i += 3) q.push(s.p[i], s.p[i + 2]); return q; }), names = src.map((s) => s.c), halves = new Map<number, number>();
+    const lines = src.map((s) => { const q: number[] = []; for (let i = 0; i < s.p.length; i += 3) q.push(s.p[i], s.p[i + 2]); return q; }), names = src.map((s) => s.c), up = src.map((s) => !!s.b), halves = new Map<number, number>();
 
     // a footway drawn closer to the road's middle than its kerb is moved out to the pavement; what crosses the road is not
     const p0: At = { x: 0, z: 0, dx: 0, dz: 0 };
@@ -39,7 +41,7 @@ export class Walks {
       for (let i = 0; i < q.n; i++) {
         let x = q.x[i], z = q.z[i];
         const b = roads.beside(x, z, 9);
-        if (b && b.road.rank && b.d > b.road.w * 0.28 && b.d < b.road.w / 2 + 0.7) {
+        if (b && b.road.rank && b.road.deck === up[l] && b.d > b.road.w * 0.28 && b.d < b.road.w / 2 + 0.7) {
           along(b.road.line, b.s, p0);
           const o = Math.min(b.road.w / 2 + 0.8, b.road.walls - 0.6);
           if (o > b.d) { x = p0.x - p0.dz * o * b.side; z = p0.z + p0.dx * o * b.side; }
@@ -77,7 +79,7 @@ export class Walks {
         mapped.near(at.x, at.z, 5, (m) => { if (Math.hypot(m.x - at.x, m.z - at.z) < 5 && Math.abs(m.dx * at.dx + m.dz * at.dz) > 0.8) near = true; });
         if (near) has++;
         const c = ground.classAt(at.x, at.z);
-        if (c === PAVING || (c === ASPHALT && r.w < r.drawn)) paved++;
+        if (c === PAVING || (r.deck && roads.decks.paved(at.x, at.z)) || (c === ASPHALT && r.w < r.drawn)) paved++;
         // the strip between the halves of a divided road is nobody's pavement
         const o = roads.beside(at.x, at.z, 14);
         if (o && o.road !== r && o.d < o.road.w / 2 + 4 && o.s > 6 && o.s < o.road.line.len - 6) has++;
@@ -88,6 +90,7 @@ export class Walks {
       for (let i = 0; i < p.n; i += 3) q.push(p.x[i], p.z[i]);
       q.push(p.x[p.n - 1], p.z[p.n - 1]);
       halves.set(lines.length, lane ? 0.4 : Math.max(0.05, Math.min(0.8, (strip[1] - strip[0]) / 2 - 0.15)));
+      up[lines.length] = r.deck;
       lines.push(q);
       names.push('pavement');
       for (const e of lane ? [1, -1] : [side]) {
@@ -122,11 +125,11 @@ export class Walks {
       }
     }
 
-    const { strands, nodes } = weave(lines, 0.9);
+    const { strands, nodes } = weave(lines, 0.9, up);
     this.corners = nodes.map((n) => ({ x: n.x, z: n.z, walks: [] }));
     for (const s of strands) {
       if (lengthOf(s.p) < 0.3) continue;
-      const c = names[s.from], path = pathOf(s.p, 1), w: Walk = { ...path, id: this.walks.length, a: s.a, b: s.b, c, half: halves.get(s.from) ?? HALF[c] ?? 0.7, busy: 0, over: [], room: [NONE, NONE], walled: new Set() };
+      const c = names[s.from], path = pathOf(s.p, 1), w: Walk = { ...path, id: this.walks.length, a: s.a, b: s.b, c, half: halves.get(s.from) ?? HALF[c] ?? 0.7, busy: 0, over: [], deck: !!up[s.from], room: [NONE, NONE], walled: new Set() };
       this.walks.push(w);
       this.corners[s.a].walks.push(w);
       this.corners[s.b].walks.push(w);
@@ -163,7 +166,7 @@ export class Walks {
         ways.push(t.a); done.add(key);
         // nobody goes dead straight over a square
         const off = (((i * 7919 + t.j * 104729) % 97) / 97 - 0.5) * 0.14 * n, mid: [number, number] = [(c.x + o.x) / 2 + (dz / l) * off, (c.z + o.z) / 2 - (dx / l) * off], bent = open(...mid) && open((mid[0] + c.x) / 2, (mid[1] + c.z) / 2) && open((mid[0] + o.x) / 2, (mid[1] + o.z) / 2);
-        const w: Walk = { ...pathOf(bent ? [c.x, c.z, ...mid, o.x, o.z] : [c.x, c.z, o.x, o.z], 1), id: this.walks.length, a: i, b: t.j, c: 'square', half: 2.6, busy: 0, over: [], room: [NONE, NONE], walled: new Set() };
+        const w: Walk = { ...pathOf(bent ? [c.x, c.z, ...mid, o.x, o.z] : [c.x, c.z, o.x, o.z], 1), id: this.walks.length, a: i, b: t.j, c: 'square', half: 2.6, busy: 0, over: [], deck: false, room: [NONE, NONE], walled: new Set() };
         w.busy = Math.max(c.walks[0].busy, 1.6) * 0.8;
         this.walks.push(w); c.walks.push(w); o.walks.push(w);
       }
@@ -174,6 +177,7 @@ export class Walks {
   private widen(w: Walk, ground: Ground): void {
     const n = Math.ceil(w.len) + 1, most = w.c === 'pedestrian' || w.c === 'living_street' ? 7 : w.half + 0.3, at: At = { x: 0, z: 0, dx: 0, dz: 0 };
     w.room = [new Float32Array(n), new Float32Array(n)];
+    if (w.deck) { w.room[0].fill(w.half); w.room[1].fill(w.half); return; } // what is under a bridge is in nobody's way on it
     for (let i = 0; i < n; i++) {
       along(w, Math.min(w.len, i), at);
       const road = ground.classAt(at.x, at.z) === ASPHALT, bad = (o: number): boolean => { const u = at.x - at.dz * o, v = at.z + at.dx * o; return this.built.solid(u, v) || this.wet(u, v) || (!road && ground.classAt(u, v) === ASPHALT); };
@@ -204,7 +208,7 @@ export class Walks {
       along(w, s, at);
       let best: Road | null = null, bs = 0, bd = 1e9;
       roads.find.near(at.x, at.z, 9, (f) => { const d = Math.hypot(f.x - at.x, f.z - at.z) / f.road.w; if (d < bd) { bd = d; best = f.road; } });
-      if (best && (best as Road).c !== 'service' && (best as Road).c !== 'living_street') {
+      if (best && (best as Road).deck === w.deck && (best as Road).c !== 'service' && (best as Road).c !== 'living_street') {
         const b = best as Road, q = nearestOn(b.line, at.x, at.z);
         along(b.line, q.s, r0);
         bs = q.s;

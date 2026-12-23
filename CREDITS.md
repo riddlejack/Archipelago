@@ -17,6 +17,10 @@ Soil, asphalt and gravel are thousands of drawn stones dropped on a tile. The ot
 
 To bake them again: `cd islands/site && npm run islands:restore`, which fetches the scans, then `python viewer/tools/detail.py islands/site/public/_islands/_textures`.
 
+## Trees (`photocopy/library/`)
+
+Every tree, twig and leaf in it is ours: drawn by the recipes in `library/make/` and baked with [Blender](https://www.blender.org). No scan, photo or model of anybody else's went in. They are given to the public domain ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)). Which species to make first was counted from Overture Maps places; none of that data is in the files.
+
 ## Open data (`photocopy/sources/`)
 
 | what | credit it as | terms |
@@ -36,6 +40,7 @@ To bake them again: `cd islands/site && npm run islands:restore`, which fetches 
 | Colour of the ground, 10 m | Contains modified Copernicus Sentinel-2 data | [free, with the credit](https://registry.opendata.aws/sentinel-2-l2a-cogs/) |
 | Kind of land, 10 m | © ESA WorldCover project 2021, contains modified Copernicus Sentinel data | [CC BY 4.0](https://esa-worldcover.org/) |
 | Which plants belong where | RESOLVE Ecoregions 2017, Dinerstein et al., packed small in `photocopy/sources/ecoregions.xz` | [CC BY 4.0](https://ecoregions.appspot.com/) |
+| Where each plant is native | World Checklist of Vascular Plants, version 16, Govaerts R. (ed.), Royal Botanic Gardens, Kew, by way of [rWCVPdata](https://github.com/matildabrown/rWCVPdata); our species only, packed small in `photocopy/sources/natives.xz` | [CC BY 4.0](https://doi.org/10.34885/nswv-8994) |
 | Aerial photographs, United States, 0.6 m | USDA NAIP aerial imagery via the USGS National Map | [public domain](https://www.usgs.gov/centers/eros/science/usgs-eros-archive-aerial-photography-national-agriculture-imagery-program-naip) |
 | Weather at the hour of the photo | Weather by Open-Meteo.com, ECMWF reanalysis | [CC BY 4.0](https://open-meteo.com/) |
 | What a month is usually like, where nobody has a record of the hour | Climate from the Global Surface Summary of the Day, NOAA National Centers for Environmental Information | [public domain](https://registry.opendata.aws/noaa-gsod/) |

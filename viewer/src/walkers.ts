@@ -14,7 +14,7 @@ export interface Walker {
   /** which way those who go together are strung out: it comes round after them, so that nobody is swung about at the end of a line */
   tail: number; otail: number;
 }
-export interface Stander { x: number; z: number; yaw: number; seed: number; luck: number }
+export interface Stander { x: number; z: number; yaw: number; seed: number; luck: number; /** on a bridge, where there is one */ up: boolean }
 
 const HOURS = [0.12, 0.07, 0.04, 0.02, 0.02, 0.05, 0.15, 0.4, 0.7, 0.7, 0.7, 0.8, 1, 0.95, 0.85, 0.85, 0.9, 1, 1, 0.85, 0.7, 0.5, 0.35, 0.2];
 /** what a walk's ways are cut by, worked out once for a world */
@@ -124,11 +124,11 @@ export class Walkers {
 
   /** People who are not going anywhere: at bus stops, by benches, talking outside shops. */
   private idle(ground: Ground, h: number, told: Set<string>, kept: (x: number, z: number, r?: number) => boolean): void {
-    const B = this.walks.built, put = (x: number, z: number, yaw: number, seed: number): void => {
+    const B = this.walks.built, put = (x: number, z: number, yaw: number, seed: number, up = true): void => {
       if (kept(x, z, 0.4) || ground.classAt(x, z) === ASPHALT || [0, 1.57, 3.14, 4.71].some((a) => B.solid(x + Math.sin(a) * 0.3, z + Math.cos(a) * 0.3))) return;
       // nobody talks to a wall
       for (let i = 0; i < 4 && B.solid(x + Math.sin(yaw) * 0.9, z + Math.cos(yaw) * 0.9); i++) yaw += 1.57;
-      this.standing.push({ x, z, yaw, seed, luck: Math.sqrt(hash(seed, 52)) });
+      this.standing.push({ x, z, yaw, seed, up, luck: Math.sqrt(hash(seed, 52)) });
     };
     this.roads.doc.things.forEach(([k, x, , z], i) => {
       // where the world itself says who waits and who sits, nobody is guessed
@@ -151,8 +151,8 @@ export class Walkers {
         const s = 2 + hash(w.id * 31 + i, 46) * (w.len - 4), side = hash(w.id * 31 + i, 47) < 0.5 ? 1 : -1, a = hash(w.id * 31 + i, 48) * 6.28, two = hash(w.id * 31 + i, 49) < 0.6;
         along(w, s, this.p);
         const x = this.p.x - this.p.dz * side * (w.half + 0.55), z = this.p.z + this.p.dx * side * (w.half + 0.55), q = 0.45;
-        put(x, z, a, 9000 + w.id * 31 + i);
-        if (two) put(x + Math.sin(a) * 2 * q, z + Math.cos(a) * 2 * q, a + Math.PI + 0.2, 9500 + w.id * 31 + i);
+        put(x, z, a, 9000 + w.id * 31 + i, w.deck);
+        if (two) put(x + Math.sin(a) * 2 * q, z + Math.cos(a) * 2 * q, a + Math.PI + 0.2, 9500 + w.id * 31 + i, w.deck);
       }
     }
   }

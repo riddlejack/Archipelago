@@ -29,15 +29,15 @@ calgrass    | mediterranean | sierra | 37:3000 | 40 3 15 | wildoats  | .72 | dry
 sierra      | temperate | sierralp | 36:3300 38:3050 41:2500 | 75 14 16 | mountainbrome | 1.1 | dry | cal | Sierra Nevada forests; Klamath-Siskiyou forests
 sierralp    | alpine | sierralp  | 0:0 | 30 10 30 | alpinesedge | .4 | shrub | na |
 redwood     | temperate | pnw    | 40:2300 | 80 18 48 | wildoats  | 1.4 | shrub | cal | Northern California coastal forests
-pnw         | temperate | cascade | 42:2300 45:1950 48:1700 52:1300 57:850 61:500 | 70 12 55 | pinegrass | 1.4 | shrub | na | Central Pacific Northwest coastal forests; Puget lowland forests; Willamette Valley oak savanna; North Cascades conifer forests; Central-Southern Cascades Forests; British Columbia coastal conifer forests; Queen Charlotte Islands conifer forests; Northern Pacific Alaskan coastal forests; Klamath-Siskiyou forests =.5
-cascade     | alpine | cascade   | 0:0 | 55 22 45 | showysedge | .4 | shrub | na |
+pnw         | temperate | cascade | 42:2300 45:1950 48:1700 52:1300 57:850 61:500 | 70 12 55 | pinegrass | 1.4 | shrub | nap | Central Pacific Northwest coastal forests; Puget lowland forests; Willamette Valley oak savanna; North Cascades conifer forests; Central-Southern Cascades Forests; British Columbia coastal conifer forests; Queen Charlotte Islands conifer forests; Northern Pacific Alaskan coastal forests; Klamath-Siskiyou forests =.5
+cascade     | alpine | cascade   | 0:0 | 55 22 45 | showysedge | .4 | shrub | nap |
 shortgrass  | steppe | rockalp   | 40:3400 48:2300 | 22 5 18 | bluegrama | .7 | dry | na | Western shortgrass prairie; Northern Shortgrass prairie; Central-Southern US mixed grasslands; Nebraska Sand Hills mixed grasslands; Tamaulipan* =.3
-tallgrass   | temperate | tundra | 40:4000 | 50 4 28 | bluestem  | .9 | shrub | na | Central Tallgrass prairie; Flint Hills tallgrass prairie; Northern Tallgrass prairie; Central US forest-grasslands transition; Upper Midwest US forest-savanna transition; Canadian Aspen forests and parklands; Cross-Timbers savanna-woodland =.7; Western Gulf coastal grasslands =.7
-texas       | temperate | madrean | 30:4000 | 50 8 28 | littlebluestem | .7 | juniper | na | Edwards Plateau savanna; Cross-Timbers savanna-woodland; Texas blackland prairies; East Central Texas forests; Western Gulf coastal grasslands
-eastern     | temperate | tundra | 35:2400 40:1700 | 65 2.5 22 | meadow    | 1.05 | shrub | na | Appalachian Piedmont forests; Eastern Great Lakes lowland forests; Interior Plateau US Hardwood Forests; Mississippi lowland forests; Northeast US Coastal forests; Ozark*; Southern Great Lakes forests; Bermuda subtropical conifer forests =.4
-barrens     | temperate | tundra | 40:1700 | 75 12 50 | littlebluestem | .7 | shrub | na | Atlantic coastal pine barrens; Northeast US Coastal forests =.5
-appalachia  | temperate | tundra | 35:2400 40:1700 | 75 6 32 | mountainoat | 1.05 | shrub | na | Appalachian mixed mesophytic forests; Appalachian-Blue Ridge forests; Allegheny Highlands forests
-northwoods  | temperate | tundra | 42:1500 45:1350 48:1000 | 70 6 35 | meadow    | .95 | shrub | na | New England-Acadian forests; Eastern Canadian Forest-Boreal transition; Western Great Lakes forests; Gulf of St. Lawrence lowland forests
+tallgrass   | temperate | tundra | 40:4000 | 50 4 28 | bluestem  | .9 | shrub | nae | Central Tallgrass prairie; Flint Hills tallgrass prairie; Northern Tallgrass prairie; Central US forest-grasslands transition; Upper Midwest US forest-savanna transition; Canadian Aspen forests and parklands; Cross-Timbers savanna-woodland =.7; Western Gulf coastal grasslands =.7
+texas       | temperate | madrean | 30:4000 | 50 8 28 | littlebluestem | .7 | juniper | tx | Edwards Plateau savanna; Cross-Timbers savanna-woodland; Texas blackland prairies; East Central Texas forests; Western Gulf coastal grasslands
+eastern     | temperate | tundra | 35:2400 40:1700 | 65 2.5 22 | meadow    | 1.05 | shrub | nae | Appalachian Piedmont forests; Eastern Great Lakes lowland forests; Interior Plateau US Hardwood Forests; Mississippi lowland forests; Northeast US Coastal forests; Ozark*; Southern Great Lakes forests; Bermuda subtropical conifer forests =.4
+barrens     | temperate | tundra | 40:1700 | 75 12 50 | littlebluestem | .7 | shrub | nae | Atlantic coastal pine barrens; Northeast US Coastal forests =.5
+appalachia  | temperate | tundra | 35:2400 40:1700 | 75 6 32 | mountainoat | 1.05 | shrub | nae | Appalachian mixed mesophytic forests; Appalachian-Blue Ridge forests; Allegheny Highlands forests
+northwoods  | temperate | tundra | 42:1500 45:1350 48:1000 | 70 6 35 | meadow    | .95 | shrub | nae | New England-Acadian forests; Eastern Canadian Forest-Boreal transition; Western Great Lakes forests; Gulf of St. Lawrence lowland forests
 southeast   | temperate | tundra | 32:3000 | 60 7 38 | wiregrass | .95 | shrub | se | Southeast US*; Piney Woods; Mid-Atlantic US coastal savannas
 florida     | tropic | tundra  | 26:4000 | 65 8 42 | sawgrass  | .8 | shrub | se | Everglades flooded grasslands; Bahamian pineyards; Bahamian-Antillean mangroves =.4
 borealna    | boreal | tundra    | 48:1100 52:1100 58:1050 62:1000 65:850 68:600 | 85 18 60 | taigagrass | .75 | willow | bor | Nearctic/6
@@ -80,7 +80,7 @@ cantabria   | temperate | alpalp  | 43:1800 | 72 14 35 | drymeadow | .8 | shrub 
 taiga       | boreal | tundra    | 60:950 63:700 66:550 69:350 | 88 14 68 | hairgrass | .8 | shrub | bor | Scandinavian and Russian taiga; Scandinavian coastal conifer forests; Western Siberian hemiboreal forests =.6; Sarmatic mixed forests =.4; Baltic mixed forests =.2; Urals montane forest and taiga; Kola Peninsula tundra =.4
 fell        | boreal | tundra    | 60:1100 62:1050 65:800 68.3:680 70:400 | 85 30 60 | hairgrass | .5 | willow | bor | Scandinavian Montane Birch forest and grasslands
 iceland     | boreal | tundra    | 64:350 66:250 | 68 26 50 | mossfescue | .3 | willow | bor | Iceland boreal birch forests and alpine tundra; Kalaallit Nunaat Arctic steppe =.4
-siberia     | boreal | tundra    | 50:1900 55:1500 62:900 68:400 | 85 14 58 | taigagrass | .75 | shrub | bor | Palearctic/6; Da Hinggan-Dzhagdy Mountains conifer forests; Trans-Baikal Bald Mountain tundra =.5; Altai montane forest and forest steppe =.6; Sayan montane conifer forests
+siberia     | boreal | tundra    | 50:1900 55:1500 62:900 68:400 | 85 14 58 | siberiangrass | .75 | shrub | bor | Palearctic/6; Da Hinggan-Dzhagdy Mountains conifer forests; Trans-Baikal Bald Mountain tundra =.5; Altai montane forest and forest steppe =.6; Sayan montane conifer forests
 
 medwest     | mediterranean | medmont | 36:2300 40:2100 43:1900 | 68 9 34 | brachypodium | .66 | dry | med | Northeast Spain and Southern France Mediterranean forests; Italian sclerophyllous and semi-deciduous forests; Tyrrhenian-Adriatic sclerophyllous and mixed forests; Corsican montane broadleaf and mixed forests; Mediterranean woodlands and forests; Illyrian deciduous forests; South Apennine mixed montane forests =.4; Iberian sclerophyllous and semi-deciduous forests =.6
 iberia      | mediterranean | medmont | 37:2400 41:2100 | 66 9 32 | wildoats  | .62 | dry | med | Iberian sclerophyllous and semi-deciduous forests; Southwest Iberian Mediterranean sclerophyllous and mixed forests; Iberian conifer forests; Northwest Iberian montane forests =.4
@@ -91,7 +91,7 @@ argania     | mediterranean | medmont | 30:3000 | 32 9 20 | dryannual | .5 | dry
 medmont     | steppe | medmont   | 0:0 | 38 14 24 | esparto   | .6 | juniper | med | Mediterranean High Atlas juniper steppe; Mediterranean conifer and mixed forests; Iberian conifer forests =.6; Southern Anatolian montane conifer and deciduous forests =.6; Pindus Mountains mixed forests =.4
 canary      | mediterranean | teide | 28:2050 33:1500 | 45 14 40 | medannual | .6 | dry | med | Canary Islands dry woodlands and forests; Madeira evergreen forests =.6; Cape Verde Islands dry forests =.5
 teide       | desert | teide     | 0:0 | 18 10 15 | dryannual | .5 | dry | med |
-laurel      | temperate | teide   | 28:1400 33:1500 38:1200 | 80 12 55 | lowmeadow | .8 | shrub | med | Madeira evergreen forests; Azores temperate mixed forests
+laurel      | temperate | teide   | 28:1400 33:1500 38:1200 | 80 12 55 | azorebent | .8 | shrub | med | Madeira evergreen forests; Azores temperate mixed forests
 
 caucasus    | temperate | caucalp | 41:2400 44:2300 | 65 5 28 | drymeadow | .95 | shrub | eu | Caucasus mixed forests; Euxine-Colchic broadleaf forests; Caspian Hyrcanian mixed forests; Northern Anatolian conifer and deciduous forests =.6; Eastern Anatolian deciduous forests =.5
 transcauc   | steppe | caucalp    | 41:2400 | 52 8 26 | beardgrass | .7 | dry | med | Azerbaijan shrub desert and steppe; Caucasus mixed forests =.4; Crimean Submediterranean forest complex =.6
@@ -178,11 +178,11 @@ hawaiiwet   | tropic | hawaiialp | 20:2700 | 74 14 55 | carpetgrass | .8 | shrub
 hawaiidry   | tropic | hawaiialp | 20:2700 | 42 12 28 | pili      | .55 | dry | trop | Hawai'i tropical dry forests; Hawai'i tropical low shrublands; Northwest Hawai'i scrub
 hawaiialp   | alpine | hawaiialp | 0:0 | 32 14 25 | pili      | .4 | shrub | trop | Hawai'i tropical high shrublands
 pacific     | tropic | malesmont | 0:9000 | 70 10 42 | carpetgrass | .8 | shrub | trop | Oceania/1; Oceania/2; Oceania/7; Christmas and Cocos Islands tropical forests; Maldives*; Cocos Island moist forests; South China Sea Islands; Lord Howe Island subtropical forests; Norfolk Island subtropical forests; New Caledonia*
-rapanui     | temperate | rapanui | 0:9000 | 25 3 20 | carpetgrass | .6 | shrub | trop | Rapa Nui*
+rapanui     | temperate | rapanui | 0:9000 | 25 3 20 | ricegrass | .6 | shrub | trop | Rapa Nui*
 
 subantarctic | alpine | subantarctic | 0:0 | 30 26 0 | subtussock | .3 | willow | none | Southern Indian Ocean Islands tundra; Antipodes Subantarctic Islands tundra; Amsterdam-Saint Paul Islands temperate grasslands; Tristan Da Cunha-Gough Islands shrub and grasslands
 antarctica  | alpine | antarctica | 0:0 | 0 0 0 | none | .2 | willow | none | Antarctica/11
-stormisles  | tropic | stormisles | 0:9000 | 35 8 30 | carpetgrass | .5 | shrub | trop | Ascension scrub and grasslands; St. Helena scrub and woodlands
+stormisles  | tropic | stormisles | 0:9000 | 35 8 30 | bermudagrass | .5 | shrub | trop | Ascension scrub and grasslands; St. Helena scrub and woodlands
 """
 
 # name | the grass that rules it | on open ground, then on scrub: height m, blades (1 is a full sward), blade mm, tussocks 0..1, bend,
@@ -207,11 +207,14 @@ mountainoat   | mountain oatgrass, Danthonia compressa    | .30 .95 3.4 .45 .55 
 wiregrass     | wiregrass, Aristida stricta               | .45 .75 1.8 .80 .65 .12 .35 | .42 .55 1.8 .85 .62 .12 .42 | .3 0 | 1.4 .8 .8 1.1
 sawgrass      | sawgrass, Cladium jamaicense              | 1.1 .72 6.5 .50 .40 .10 .30 | .60 .50 3.6 .65 .50 .10 .35 | .25 .1 | 1.2 1.2 .8 .9
 taigagrass    | bluejoint, Calamagrostis canadensis       | .40 .85 4.4 .40 .55 .08 .22 | .24 .50 3.2 .60 .52 .05 .30 | .05 0 | 1.8 1.1 .5 1.2
+siberiangrass | purple reedgrass, Calamagrostis purpurea  | .40 .85 4.4 .40 .55 .08 .22 | .24 .50 3.2 .60 .52 .05 .30 | .05 0 | 1.8 1.1 .5 1.2
 tundrasedge   | Bigelow's sedge, Carex bigelowii          | .13 .85 2.8 .50 .50 .06 .25 | .14 .50 2.8 .65 .50 .05 .32 | .15 0 | 1.5 1.3 .6 1.2
 polardesert   | polar foxtail, Alopecurus borealis        | .06 .10 2.4 .85 .45 .10 .40 | .06 .08 2.4 .90 .45 .08 .45 | .2 0 | 1.4 1.3 .6 1.2
 tuftedhair    | beach wildrye, Leymus mollis              | .55 .90 6.0 .50 .55 .10 .18 | .32 .60 4.2 .60 .52 .06 .26 | .15 0 | 1.8 1.2 .5 1.1
 guineagrass   | guinea grass, Megathyrsus maximus         | .75 .82 8.0 .55 .60 .10 .28 | .60 .60 7.0 .60 .60 .10 .34 | .1 .3 | 1.3 1.4 .7 .7
 carpetgrass   | carpet grass, Axonopus compressus         | .42 .88 7.5 .40 .62 .06 .12 | .55 .74 7.0 .50 .60 .07 .15 | 0 .55 | 1 1 1 1
+bermudagrass  | Bermuda grass, Cynodon dactylon           | .42 .88 7.5 .40 .62 .06 .12 | .55 .74 7.0 .50 .60 .07 .15 | 0 .55 | 1 1 1 1
+ricegrass     | ricegrass, Paspalum scrobiculatum         | .42 .88 7.5 .40 .62 .06 .12 | .55 .74 7.0 .50 .60 .07 .15 | 0 .55 | 1 1 1 1
 pampas        | flechilla, Nassella neesiana              | .38 .92 3.4 .55 .52 .16 .28 | .36 .55 3.2 .70 .50 .15 .36 | .25 0 | 1.2 .8 1 1
 cerrado       | trachypogon, Trachypogon spicatus         | .50 .70 3.6 .75 .48 .15 .38 | .45 .55 3.4 .80 .48 .14 .42 | .2 .2 | .7 .9 1.4 1
 dryannual     | three-awn, Aristida adscensionis          | .22 .30 2.4 .70 .45 .20 .62 | .20 .14 2.4 .80 .42 .18 .68 | .3 0 | 1.1 1.2 .9 .8
@@ -222,6 +225,7 @@ paramo        | feather reed grass of the páramo, Calamagrostis effusa | .55 .9
 molinia       | purple moor-grass, Molinia caerulea       | .32 .92 3.4 .55 .50 .08 .30 | .32 .42 3.4 .70 .48 .08 .45 | .2 0 | 1.8 1.2 .5 1.2
 matgrass      | mat-grass, Nardus stricta                 | .14 .88 2.0 .60 .45 .08 .30 | .14 .55 2.0 .70 .45 .06 .35 | .25 0 | 1.6 1.2 .6 1.1
 lowmeadow     | common bent and red fescue, Agrostis capillaris | .22 .96 4.0 .30 .50 .08 .16 | .28 .38 3.2 .70 .48 .10 .42 | .05 0 | 1.2 .7 1 1.1
+azorebent     | highland bent, Agrostis castellana        | .22 .96 4.0 .30 .50 .08 .16 | .28 .38 3.2 .70 .48 .10 .42 | .05 0 | 1.2 .7 1 1.1
 bentgrass     | sheep's fescue and bent, Festuca ovina    | .16 .97 3.2 .30 .50 .06 .14 | .26 .50 3.2 .65 .48 .08 .35 | .05 0 | 1.4 .8 .8 1.1
 drymeadow     | upright brome, Bromus erectus             | .32 .88 3.6 .50 .46 .14 .26 | .28 .40 3.2 .72 .45 .14 .46 | .2 0 | 1.3 .5 1.2 1.2
 haymeadow     | golden oat-grass, Trisetum flavescens     | .30 .97 5.0 .28 .52 .08 .12 | .26 .42 3.6 .65 .48 .08 .32 | 0 0 | 1.8 .9 .6 1.2
@@ -248,7 +252,7 @@ redoat        | red oat grass, Themeda triandra           | .52 .80 3.4 .65 .48 
 thatchgrass   | thatching grass, Hyparrhenia rufa         | 1.1 .78 4.6 .60 .45 .16 .42 | .85 .55 4.4 .65 .45 .15 .46 | .1 .1 | 1 .8 1.1 1
 kalaharigrass | Lehmann lovegrass, Eragrostis lehmanniana | .32 .34 2.4 .85 .50 .20 .55 | .30 .22 2.4 .88 .48 .18 .60 | .4 0 | 1.4 1 .7 .9
 bushmangrass  | bushman grass, Stipagrostis ciliata       | .28 .10 2.0 .94 .45 .20 .72 | .24 .07 2.0 .95 .44 .18 .74 | .4 0 | 1 .9 1.1 1
-restio        | restios, Restio and Thamnochortus         | .55 .62 1.8 .82 .28 .16 .25 | .50 .38 1.8 .88 .28 .15 .28 | .3 0 | .8 .7 1.2 1.2
+restio        | Cape restios, Restio capensis             | .55 .62 1.8 .82 .28 .16 .25 | .50 .38 1.8 .88 .28 .15 .28 | .3 0 | .8 .7 1.2 1.2
 kikuyu        | highland kikuyu grass, Cenchrus clandestinus | .22 .94 4.4 .35 .55 .05 .18 | .40 .60 4.4 .60 .55 .10 .26 | 0 .2 | 1.3 .8 .9 .9
 afalptussock  | tussock fescue, Festuca pilgeri           | .42 .88 2.4 .92 .46 .12 .42 | .38 .60 2.4 .94 .45 .12 .46 | .2 0 | 1.2 .9 .9 1
 speargrass    | spear grass, Heteropogon contortus        | .42 .70 3.2 .60 .48 .16 .42 | .38 .42 3.2 .68 .46 .15 .48 | .1 .15 | 1.2 1.6 .7 .5

@@ -153,3 +153,11 @@ def test_the_ground_under_treetops():
     assert np.abs(dem.bare(seen, g, leaves, None) - x * .1)[np.hypot(x, z) < 40].max() < 3
     laser = dem.Ground(seen.height, seen.native, np.zeros(x.shape, bool), [])
     assert (dem.bare(laser, g, leaves, None) == seen.height).all()
+
+
+def test_a_photo_older_than_the_satellite_still_gets_its_colours(monkeypatch):
+    from photocopy.sources import imagery
+    asked = []
+    monkeypatch.setattr(imagery, "_prefixes", lambda p: asked.append(p) or [])
+    imagery.scenes("18TWL", 10, 1995)
+    assert any("/2018/10/" in p for p in asked)

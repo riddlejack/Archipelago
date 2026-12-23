@@ -282,7 +282,8 @@ export class Cars {
       }
       if (!c.lights || dark < 0.02 || L > LAMPS * zoom) return;
       const h = sp.front.lamp, t = sp.rear.lamp;
-      for (const g of L < 220 * zoom ? [this.halos, this.beams] : [this.halos]) {
+      for (const g of L < (this.moving.length < 40 ? 900 : 220) * zoom ? // on an empty road at night the light on the road is all there is to see
+        [this.halos, this.beams] : [this.halos]) {
         const o = g.n++ * 16, d = g.data;
         d[o] = c.x; d[o + 1] = c.y; d[o + 2] = c.z; d[o + 3] = c.yaw;
         d[o + 4] = c.pitch; d[o + 5] = sp.zFront; d[o + 6] = sp.zRear; d[o + 7] = c.brake;
@@ -386,8 +387,8 @@ function haloMaterial(k: Shared): THREE.MeshBasicNodeMaterial {
   const size = max(mix(float(0.42), float(0.26), rear).add(L.mul(0.0025)), L.mul(0.0045));
   const right = cameraWorldMatrix.mul(vec4(1, 0, 0, 0)).xyz, upward = cameraWorldMatrix.mul(vec4(0, 1, 0, 0)).xyz;
   m.positionNode = w.add(to.div(L).mul(0.35)).add(right.mul(P.x).add(upward.mul(P.y)).mul(size));
-  // lamps throw forward: from the side there is hardly a glow
-  const beam = smoothstep(-0.05, 0.25, facing).mul(mix(facing.max(0).pow(3).mul(0.85).add(0.15), float(1), rear));
+  // lamps throw forward: from the side there is only a little glow
+  const beam = max(smoothstep(-0.05, 0.25, facing).mul(mix(facing.max(0).pow(3).mul(0.85).add(0.15), float(1), rear)), smoothstep(-0.7, -0.1, facing).mul(0.12));
   const c = varying(P.xy) as N, tint = varying(mix(vec3(1, 0.92, 0.80).mul(3), vec3(1, 0.035, 0.025).mul(B.w.mul(2).add(1)), rear).mul(beam).mul(exp(L.div(-1800)))) as N;
   m.colorNode = Fn(() => {
     const r = length(c), g = exp(r.mul(r).mul(-28)).mul(1.6).add(exp(r.mul(-5)).mul(0.28)).mul(oneMinus(smoothstep(0.7, 1, r)));

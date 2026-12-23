@@ -366,16 +366,34 @@ def terraces(h: np.ndarray, cell: float, sat: np.ndarray | None = None) -> tuple
     one above another. A rough slope has steep places too, but not a flat one below each."""
     slope = lambda s: np.hypot(*np.gradient(ndimage.gaussian_filter(h, s / cell), cell))
     fine, broad = slope(.5), slope(6)
-    rise = (fine > 1.3 * broad + .1) & (fine > .8)
-    tread = fine < .55 * broad
+    rise = (fine > 1.2 * broad + .06) & (fine > .7)
+    tread = fine < .65 * broad
     k = max(3, int(24 / cell) | 1)
     share = lambda m: ndimage.uniform_filter(m.astype(np.float32), k)
     lab, n = ndimage.label(rise, np.ones((3, 3)))
     rise &= np.array([0] + [np.hypot(*(b.stop - b.start for b in q)) for q in ndimage.find_objects(lab)])[lab] * cell > 9
-    land = (broad > .25) & (broad < 1.3) & (share(rise) > .06) & (share(tread) > .10)
+    land = (broad > .25) & (broad < 1.3) & (share(rise) > .05) & (share(tread) > .10)
     if sat is not None:  # sea rocks come in steps as well, and nothing grows on them
         land &= greenness(sat, cell) > .1
     return rise & land, ndimage.binary_closing(land, iterations=max(1, int(4 / cell)))
+
+
+def brow(h: np.ndarray, face: np.ndarray, cell: float, sat: np.ndarray | None = None) -> np.ndarray:
+    """The rounded shoulder over a high cliff: earth on its way down, too steep for turf and still too flat for rock. 1 where it is bare,
+    2 where scrub holds on."""
+    out = np.zeros(h.shape, np.uint8)
+    if not face.any() or cell > 2:
+        return out
+    k = int(40 / cell) | 1
+    lo, hi = ndimage.minimum_filter(h, k), ndimage.maximum_filter(h, k)
+    slope = np.hypot(*np.gradient(ndimage.gaussian_filter(h, 1.5 / cell), cell))
+    wob = ndimage.gaussian_filter(np.random.default_rng(3).standard_normal(h.shape), 1.6 / cell)
+    wob /= max(float(wob.std()), 1e-6)
+    m = ~face & (hi - lo > 18) & (h - lo > .6 * (hi - lo)) & (ndimage.distance_transform_edt(~face) * cell < 24) & (slope > .36 + .06 * wob)
+    if sat is not None:
+        m &= greenness(sat, cell) < .5
+    out[m] = np.where(wob[m] > .5, 2, 1)
+    return out
 
 
 def greenness(sat: np.ndarray, cell: float) -> np.ndarray:
@@ -385,10 +403,8 @@ def greenness(sat: np.ndarray, cell: float) -> np.ndarray:
     return np.clip((g / np.maximum(r, .004) - .98) / .12, 0, 1)
 
 
-def unshade(sat: np.ndarray, cover: np.ndarray | None, ground: np.ndarray, cell: float, high: float, way: float, crown=None):
-    """Colour and cover with the shadows that hills and cliffs threw on the satellite's morning taken out. `high` degrees up stood the sun, toward `way` (radians
-    from north). What lay in the shade gets the light its lit neighbours had, band by band, since shade is blue as well as dark; and what the
-    map took for woods or water only because it was dark is what lies next to it in the light."""
+def shadow(ground: np.ndarray, cell: float, high: float, way: float) -> np.ndarray:
+    """Where the land itself stands before the sun, `high` degrees up toward `way` (radians from north)."""
     k = max(1, round(4 / cell))
     n = ground.shape[0] // k * k
     h = ground[:n, :n].reshape(n // k, k, n // k, k).mean((1, 3)) if k > 1 else ground
@@ -400,13 +416,21 @@ def unshade(sat: np.ndarray, cover: np.ndarray | None, ground: np.ndarray, cell:
         a, b = slice(max(0, -i), min(h.shape[0], h.shape[0] - i)), slice(max(0, -j), min(h.shape[1], h.shape[1] - j))
         over[a, b] = np.maximum(over[a, b], h[a.start + i:a.stop + i, b.start + j:b.stop + j] - d * t - h[a, b])
     dark = over > .6
+    if k > 1:
+        dark = np.pad(np.kron(dark, np.ones((k, k), bool)), ((0, ground.shape[0] - n), (0, ground.shape[1] - n)), mode="edge")
+    return dark
+
+
+def unshade(sat: np.ndarray, cover: np.ndarray | None, ground: np.ndarray, cell: float, high: float, way: float, crown=None):
+    """Colour and cover with the shadows that hills and cliffs threw on the satellite's morning taken out. `high` degrees up stood the sun, toward `way` (radians
+    from north). What lay in the shade gets the light its lit neighbours had, band by band, since shade is blue as well as dark; and what the
+    map took for woods or water only because it was dark is what lies next to it in the light."""
+    dark = shadow(ground, cell, high, way)
     if not dark.any():
         return sat, cover
     f = max(1, round(8 / cell))
     down = lambda q: q[: q.shape[0] // f * f, : q.shape[1] // f * f].reshape(q.shape[0] // f, f, q.shape[1] // f, f).mean((1, 3))
     up = lambda q: np.pad(ndimage.zoom(q, f, order=1, grid_mode=True, mode="nearest"), ((0, sat.shape[0] % f), (0, sat.shape[1] % f)), mode="edge") if f > 1 else q
-    if k > 1:
-        dark = np.pad(np.kron(dark, np.ones((k, k), bool)), ((0, sat.shape[0] - n), (0, sat.shape[1] - n)), mode="edge")
     # its pixels are ten metres wide, and lie up to as much again beside where they should
     off = ndimage.distance_transform_edt(~dark) * cell
     lum = sat @ np.array([.3, .6, .1], np.float32)

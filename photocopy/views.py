@@ -155,6 +155,70 @@ def _streets(w, reach: float) -> list[tuple]:
     return out
 
 
+def _falls(w, reach: float) -> list[tuple]:
+    """Looks at the waterfalls, each from dry open ground before its foot, back far enough to take all of it in."""
+    out = []
+    wet = {r: m for r, m in w.data.get("wet", {}).items() if m is not None}
+    for q in w.data.get("falls") or []:
+        foot, high = np.array(q["foot"], float), float(q["high"])
+        if not (q.get("known") or q.get("name")) and (high < 6 or q["wide"] < 3):
+            continue  # a gully's trickle, which may be dry the day one comes
+        if high < 4 or math.hypot(foot[0], foot[2]) > 1.6 * reach + 2 * high:
+            continue
+        way, best = math.atan2(q["way"][0], -q["way"][1]), None
+        lip = np.array([foot[0], q["top"], foot[2]])
+        for back in (1.6, 2.0, 1.3, 2.6, 3.4, 1.0):
+            for side in (0, 18, -18, 36, -36, 54, -54):
+                a, d = way + math.radians(side), back * max(high, 9)
+                x, z = foot[0] + d * math.sin(a), foot[2] - d * math.cos(a)
+                y, top = float(w.height(x, z)[0]), float(w.height(x, z, "top")[0])
+                near = w.height(x + np.array([2.0, -2, 0, 0]), z + np.array([0, 0, 2.0, -2]))
+                r = 0 if w.grids[0].contains(x, z, 5) else 1
+                if top - y > .5 or np.abs(near - y).max() > 1.6 or r in wet and w.grids[r].sample(wet[r].astype(np.float32), np.array([x]), np.array([z]))[0] > .05:
+                    continue
+                yaw = math.degrees(math.atan2(foot[0] - x, z - foot[2])) % 360
+                f = sight.fan(w, np.array([x, y + EYE, z]), yaw - 6, yaw + 6, STEP, far=6000)
+                P = lip + (foot - lip) * np.array([.02, .25, .5, .75, .95])[:, None]
+                seen = float(np.mean(f.sees(P, 2.0)))
+                v = 1.6 * seen - .25 * abs(back - 1.8) - .006 * abs(side) - .3 * min(abs(y - foot[1]) / max(high, 9), 1)
+                if seen > .55 and (best is None or v > best[0]):
+                    best = v, x, z, yaw, math.degrees(math.atan2(foot[1] + .5 * high - y - EYE, d)), f
+        if best:
+            v, *spot = best
+            out.append((2.6 + v + .8 * min(math.log2(high / 4) / 4, 1.2) - .4 * math.hypot(foot[0], foot[2]) / reach, *spot, q.get("name")))
+    return out
+
+
+def _bridges(w, stood: list[tuple], reach: float) -> list[tuple]:
+    """Looks along or across a great bridge, or one with a name, from beside it: most of it in the frame and nothing before it."""
+    out = []
+    for b in w.data.get("bridges") or []:
+        if b.length < 60 or b.more.get("seen") or not (b.name and b.road or b.kind != "beam") or b.length < 140 and not b.name:
+            continue
+        s = np.linspace(0, b.length, 40)
+        P = np.column_stack([b.at(s)[:, 0], b.deck(s) + 2, b.at(s)[:, 1]])
+        off = np.stack([b.at(s, v) for v in (-b.half.max(), 0, b.half.max())])
+        best = None
+        for x, z, f in stood:
+            d = np.hypot(P[:, 0] - x, P[:, 2] - z)
+            if np.hypot(off[..., 0] - x, off[..., 1] - z).min() < 14 or d.min() > 4 * reach:
+                continue
+            seen = f.sees(P, 2.0)
+            if seen.mean() < .35:
+                continue
+            az = np.degrees(np.arctan2(P[:, 0] - x, z - P[:, 2]))[seen]
+            az = np.unwrap(az, period=360)
+            wide = float(np.ptp(az))
+            tall = np.degrees(np.arctan2(P[:, 1] - f.eye[1], d))[seen]
+            v = 1.3 * float(seen.mean()) + 1.1 * math.exp(-((wide - 46) / 24) ** 2) - .5 * float(np.clip(np.median(tall) / 25, 0, 1)) - .35 * math.hypot(x, z) / reach
+            if best is None or v > best[0]:
+                best = v, x, z, float((az.min() + az.max()) / 2) % 360, float(np.median(tall)), f
+        if best:
+            v, *spot = best
+            out.append((1.9 + v + .7 * min(math.log10(b.length / 60), 1.4) + (.4 if b.kind != "beam" else 0), *spot, b.name))
+    return out
+
+
 def _name(w, yaw, water, f, held: float = 0) -> str:
     """What the look is of: a named summit or building in the middle of it, else the water, else only the way it faces."""
     best, (x, y, z) = None, f.eye
@@ -179,11 +243,12 @@ def _name(w, yaw, water, f, held: float = 0) -> str:
 def find(w, reach: float = 380, many: int = 5) -> list[dict]:
     """The best places to stand, best first, no two alike."""
     P = _candidates(w, reach)
-    rows, houses = [], _houses(w, reach)
+    rows, houses, stood = [], _houses(w, reach), []
     posts = np.array([f.geom.coords[0][:2] for f in w.data["near"].get("infrastructure", []) if f.geom.geom_type == "Point" and f.props.get("class") in POSTS]).reshape(-1, 2)
     sun = geo.sun(w.frame.lat, w.frame.lon, w.when)
     for x, z in P:
         v, wet, f = _score(w, x, z, houses)
+        stood.append((x, z, f))
         az, sky = f.az, f.skyline
         v = v - .45 * math.hypot(x, z) / reach - .5 * min(abs(float(w.height(x, z)[0])) / 80, 1)  # still the place that was asked for
         if sun[0] > 0:  # not straight into the sun, unless it is low enough to be the picture
@@ -203,6 +268,10 @@ def find(w, reach: float = 380, many: int = 5) -> list[dict]:
         if w.look is not None:
             v -= .9 * float(np.clip((_between(yaw, w.look) - 20) / 60, 0, 1))
         rows.append((float(v), x, z, yaw % 360, 0.0, 12.0, street or ""))
+    for v, x, z, yaw, up, _, name in _falls(w, reach) + _bridges(w, stood, reach):
+        if w.look is not None:
+            v -= .9 * float(np.clip((_between(yaw, w.look) - 20) / 60, 0, 1))
+        rows.append((v, x, z, yaw, 0.0, up, (name or ("The waterfall" if up > 0 and not w.data.get("bridges") else "The bridge"),)))
     rows.sort(key=lambda r: -r[0])
     out, names = [], set()
     for v, x, z, yaw, wet, level, f in rows:
@@ -210,14 +279,14 @@ def find(w, reach: float = 380, many: int = 5) -> list[dict]:
             break
         if any(math.hypot(x - o["x"], z - o["z"]) < 90 and _between(yaw, o["yaw"]) < 80 or math.hypot(x - o["x"], z - o["z"]) < 25 for o in out):
             continue
-        road = isinstance(f, str)
+        road, fall = isinstance(f, str), isinstance(f, tuple)
         if road and sum(o["name"].startswith("Along ") for o in out) == 3:
             continue
-        name = f"Along {f or 'the street'}" if road else _name(w, yaw, wet, f, float(_village(f, houses)[int(_between(f.az, yaw).argmin())]))
+        name = f"Along {f or 'the street'}" if road else f[0] if fall else _name(w, yaw, wet, f, float(_village(f, houses)[int(_between(f.az, yaw).argmin())]))
         if name in names:
             continue
         names.add(name)
-        out.append(dict(name=name, x=round(float(x), 2), z=round(float(z), 2), y=round(float(w.height(x, z)[0]) + EYE, 2), yaw=round(yaw, 1), pitch=round(float(np.clip(level * .35 - 1, -7, 9)), 1), score=round(v, 3)))
+        out.append(dict(name=name, x=round(float(x), 2), z=round(float(z), 2), y=round(float(w.height(x, z)[0]) + EYE, 2), yaw=round(yaw, 1), pitch=round(float(np.clip(level - 3, -15, 40) if fall else np.clip(level * .35 - 1, -7, 9)), 1), score=round(v, 3)))
         if len(out) == many:
             break
     return out

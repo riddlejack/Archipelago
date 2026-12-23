@@ -7,13 +7,13 @@ import { mulberry } from './noise';
 type R = () => number;
 type V3 = [number, number, number];
 
-export const CARDS = 2800, RINGS = 14, SIDES = 9, LIMBS = 62, LRINGS = 5;
+export const CARDS = 2800, RINGS = 14, SIDES = 9, LIMBS = 110, LRINGS = 5;
 export const CARD_TEXELS = 3, RING_TEXELS = 2;
 export const TRUNK_AT = CARDS * CARD_TEXELS, LIMB_AT = TRUNK_AT + RINGS * RING_TEXELS;
 export const TEXELS = LIMB_AT + LIMBS * LRINGS * RING_TEXELS;
 
 /** Which picture on the leaf sheet a spray wears. */
-export const CELL = { oak: 0, aspen: 1, cottonwood: 2, spruce: 3, pine: 4, cypress: 5, olive: 6, eucalyptus: 7, tropical: 8, palm: 9, willow: 10, sage: 11, maquis: 12, shrub: 13, cedar: 14, bare: 15 } as const;
+export const CELL = { oak: 0, aspen: 1, cottonwood: 2, spruce: 3, pine: 4, cypress: 5, olive: 6, eucalyptus: 7, tropical: 8, palm: 9, willow: 10, sage: 11, maquis: 12, shrub: 13, cedar: 14, bare: 15, plane: 16, feather: 17, blossom: 18, fan: 19, heart: 20 } as const;
 
 type Rgb = [number, number, number];
 export interface Species {
@@ -48,6 +48,10 @@ export interface Species {
   bark: [Rgb, Rgb];
   /** 0 furrowed, 1 smooth and pale with dark marks, 2 plated, 3 ringed, 4 smooth and peeling in patches */
   skin: number;
+  /** what its leaves turn before they fall; a kind without keeps them */
+  turns?: Rgb[];
+  /** what colour its twigs are, and its flowers */
+  twig?: Rgb; bloom?: Rgb;
 }
 
 const D = { uneven: 0.35, flat: 0.75, stems: 1, lean: 0.03, lift: 0.25, through: 0.5, gloss: 0.35, skin: 0 };
@@ -69,6 +73,16 @@ export const SPECIES: Species[] = [
   { ...D, id: 12, name: 'willow or riparian scrub', h: 3.4, r: 1.7, form: 'bush', base: 0.04, peak: 0.55, low: 1.7, high: 2.0, uneven: 0.5, clumps: 36, clump: 0.28, flat: 1.2, leader: 0.03, climb: 0.62, stems: 7, trunk: 0.03, cards: 1150, size: 0.235, wide: 0.175, lift: 0.75, cell: CELL.willow, leaf: [0.112, 0.160, 0.046], through: 0.6, gloss: 0.4, bark: [[0.19, 0.155, 0.10], [0.07, 0.055, 0.04]] },
   { ...D, id: 13, name: 'dry evergreen shrub', h: 1.4, r: 0.95, form: 'bush', base: 0.10, peak: 0.55, low: 1.9, high: 2.2, uneven: 0.55, clumps: 26, clump: 0.32, flat: 0.8, leader: 0.03, climb: 0.35, stems: 6, trunk: 0.028, cards: 850, size: 0.13, wide: 0.10, lift: 0.7, cell: CELL.sage, leaf: [0.140, 0.158, 0.098], through: 0.25, gloss: 0.2, bark: [[0.17, 0.15, 0.125], [0.06, 0.05, 0.04]] },
   { ...D, id: 14, name: 'juniper', h: 4.8, r: 2.0, form: 'limbs', base: 0.10, peak: 0.34, low: 2.4, high: 1.7, uneven: 0.45, clumps: 44, clump: 0.28, flat: 1.1, leader: 0.55, climb: 0.35, trunk: 0.16, lean: 0.05, cards: 1500, size: 0.23, wide: 0.18, lift: 0.6, cell: CELL.cedar, leaf: [0.058, 0.080, 0.036], through: 0.10, gloss: 0.2, bark: [[0.23, 0.18, 0.14], [0.08, 0.06, 0.045]] },
+  // what towns plant; photocopy/kerbside.py says which town plants what
+  { ...D, id: 15, name: 'plane', h: 21, r: 6.6, form: 'limbs', base: 0.25, peak: 0.44, low: 2.1, high: 1.9, uneven: 0.42, clumps: 56, clump: 0.24, flat: 0.85, leader: 0.50, climb: 0.30, trunk: 0.36, lean: 0.035, cards: 2800, size: 0.52, wide: 0.50, lift: 0.1, cell: CELL.plane, leaf: [0.078, 0.128, 0.030], through: 0.55, bark: [[0.33, 0.31, 0.225], [0.125, 0.115, 0.075]], skin: 4 },
+  { ...D, id: 16, name: 'lime', h: 17, r: 4.3, form: 'limbs', base: 0.17, peak: 0.28, low: 2.3, high: 1.55, uneven: 0.22, clumps: 60, clump: 0.25, flat: 0.95, leader: 0.72, climb: 0.28, trunk: 0.27, lean: 0.02, cards: 2800, size: 0.40, wide: 0.38, lift: 0.0, cell: CELL.heart, leaf: [0.060, 0.118, 0.026], through: 0.5, bark: [[0.17, 0.155, 0.135], [0.06, 0.052, 0.045]] },
+  { ...D, id: 17, name: 'honey locust or acacia', h: 14, r: 4.8, form: 'limbs', base: 0.32, peak: 0.60, low: 1.7, high: 2.1, uneven: 0.55, clumps: 44, clump: 0.25, flat: 0.55, leader: 0.40, climb: 0.45, trunk: 0.20, lean: 0.05, cards: 2300, size: 0.42, wide: 0.42, lift: 0.1, cell: CELL.feather, leaf: [0.076, 0.150, 0.030], through: 0.7, bark: [[0.17, 0.145, 0.12], [0.055, 0.045, 0.038]] },
+  { ...D, id: 18, name: 'cherry or pear', h: 7.5, r: 2.9, form: 'limbs', base: 0.24, peak: 0.55, low: 1.8, high: 2.0, uneven: 0.4, clumps: 44, clump: 0.28, flat: 0.8, leader: 0.30, climb: 0.42, trunk: 0.13, lean: 0.05, cards: 2000, size: 0.27, wide: 0.24, cell: CELL.shrub, leaf: [0.062, 0.104, 0.028], bark: [[0.155, 0.095, 0.080], [0.05, 0.033, 0.03]], skin: 3 },
+  { ...D, id: 19, name: 'jacaranda or rain tree', h: 13, r: 6.2, form: 'limbs', base: 0.36, peak: 0.55, low: 1.6, high: 2.3, uneven: 0.4, clumps: 56, clump: 0.22, flat: 0.45, leader: 0.36, climb: 0.38, trunk: 0.28, lean: 0.05, cards: 2700, size: 0.46, wide: 0.44, lift: 0.2, cell: CELL.feather, leaf: [0.060, 0.118, 0.026], through: 0.55, bark: [[0.24, 0.215, 0.18], [0.085, 0.075, 0.062]] },
+  { ...D, id: 20, name: 'fig or laurel', h: 13, r: 5.6, form: 'limbs', base: 0.22, peak: 0.45, low: 2.5, high: 2.5, uneven: 0.18, clumps: 62, clump: 0.25, flat: 0.9, leader: 0.32, climb: 0.32, trunk: 0.38, lean: 0.03, cards: 2800, size: 0.42, wide: 0.40, lift: 0.35, cell: CELL.maquis, leaf: [0.036, 0.078, 0.020], through: 0.25, gloss: 0.75, bark: [[0.21, 0.20, 0.178], [0.10, 0.092, 0.078]], skin: 4 },
+  { ...D, id: 21, name: 'orange or privet', h: 4.6, r: 1.55, form: 'limbs', base: 0.42, peak: 0.48, low: 2.3, high: 2.3, uneven: 0.12, clumps: 34, clump: 0.34, flat: 0.95, leader: 0.45, climb: 0.35, trunk: 0.085, lean: 0.02, cards: 1500, size: 0.17, wide: 0.155, lift: 0.3, cell: CELL.maquis, leaf: [0.044, 0.094, 0.022], through: 0.25, gloss: 0.7, bark: [[0.22, 0.20, 0.17], [0.09, 0.08, 0.065]], skin: 4 },
+  { ...D, id: 22, name: 'ginkgo', h: 15, r: 3.0, form: 'limbs', base: 0.20, peak: 0.34, low: 1.9, high: 1.35, uneven: 0.6, clumps: 52, clump: 0.24, flat: 0.8, leader: 0.94, climb: 0.38, trunk: 0.20, lean: 0.02, cards: 2500, size: 0.32, wide: 0.30, lift: 0.3, cell: CELL.fan, leaf: [0.082, 0.146, 0.038], through: 0.6, bark: [[0.22, 0.20, 0.175], [0.08, 0.07, 0.06]] },
+  { ...D, id: 23, name: 'elm or zelkova', h: 17, r: 6.0, form: 'limbs', base: 0.22, peak: 0.70, low: 1.45, high: 2.2, uneven: 0.35, clumps: 58, clump: 0.23, flat: 0.7, leader: 0.26, climb: 0.60, trunk: 0.30, lean: 0.03, cards: 2800, size: 0.44, wide: 0.40, lift: 0.0, cell: CELL.shrub, leaf: [0.056, 0.108, 0.024], through: 0.5, bark: [[0.20, 0.185, 0.165], [0.075, 0.066, 0.056]] },
 ];
 export const KINDS = SPECIES.length;
 
@@ -309,7 +323,7 @@ export function grow(kind: Species, seed: number, out: Float32Array, at: number)
     cards.forEach((c, i) => {
       const k = (at + i * CARD_TEXELS) * 4, q = open(c.c), face = c.n ?? (c.out ? norm(add(q.n, c.out, 0.9)) : q.n);
       out.set([c.c[0] / RR, c.c[1] / H, c.c[2] / RR, pack3(q.o, c.tone, c.sway),
-        c.u[0] / scale, c.u[1] / scale, c.u[2] / scale, c.cell + 16 * c.slice, c.v[0] / scale, c.v[1] / scale, c.v[2] / scale, packDir(face)], k);
+        c.u[0] / scale, c.u[1] / scale, c.u[2] / scale, c.cell + 64 * c.slice, c.v[0] / scale, c.v[1] / scale, c.v[2] / scale, packDir(face)], k);
     });
     const tube = (p: V3[], rr: number[], o: number, sway: number) => { let side = dir(r), run = 0; p.forEach((q, i) => {
       const t = norm(sub(p[Math.min(i + 1, p.length - 1)], p[Math.max(i - 1, 0)])), k = (at + o + i * RING_TEXELS) * 4;
@@ -362,10 +376,24 @@ export function grove(sp: Species, from: number[], out: Float32Array, at: number
 const TURNS: Record<number, Rgb[]> = {
   0: [[0.30, 0.135, 0.020], [0.25, 0.060, 0.016], [0.20, 0.110, 0.030], [0.32, 0.200, 0.030]], 4: [[0.26, 0.110, 0.025], [0.22, 0.060, 0.022]],
   5: [[0.38, 0.260, 0.026], [0.33, 0.200, 0.022]], 6: [[0.42, 0.280, 0.022], [0.38, 0.210, 0.020]], 12: [[0.27, 0.190, 0.040], [0.22, 0.140, 0.040]],
+  15: [[0.29, 0.195, 0.045], [0.24, 0.135, 0.040], [0.20, 0.170, 0.045]], 16: [[0.40, 0.290, 0.030], [0.33, 0.220, 0.030]], 17: [[0.44, 0.320, 0.028]], 18: [[0.30, 0.085, 0.022], [0.33, 0.140, 0.022], [0.20, 0.035, 0.020]],
+  22: [[0.52, 0.370, 0.018], [0.48, 0.350, 0.024]], 23: [[0.30, 0.150, 0.026], [0.26, 0.085, 0.022], [0.33, 0.215, 0.030]],
 };
-export const turning = (id: number, k: number): Rgb | null => { const t = TURNS[id]; return t ? t[Math.floor(k * t.length) % t.length] : null; };
+for (const [id, t] of Object.entries(TURNS)) SPECIES[+id].turns = t;
+export const turning = (sp: Species, k: number): Rgb | null => sp.turns?.[Math.floor(k * sp.turns.length) % sp.turns.length] ?? null;
 /** The same kind with its leaves down: a haze of twigs, grey-brown, that lets most of the sky through. */
 export const bared = (sp: Species): Species => ({ ...sp, cell: CELL.bare, leaf: sp.id === 12 ? [0.185, 0.130, 0.080] : [0.165, 0.145, 0.125], through: 0.04, gloss: 0.12, size: sp.size * 1.25, wide: sp.wide * 1.2, cards: Math.round(sp.cards * 0.23) });
+/**
+ * A kind that flowers before anything else about it, on the days it does: cherries and pears as the leaves come, jacarandas in
+ * the spring of their own half of the world (March near the tropic, May and June further north). Null on any other day.
+ */
+export function flowering(id: number, lat: number, elevation: number, day: number): Species | null {
+  const sp = SPECIES[id], south = (((lat < 0 ? day + 182.5 : day) % 365) + 365) % 365, a = Math.abs(lat) + Math.max(0, elevation) / 125, leafing = 84 + 2 * (a - 35);
+  if (id === 18 && a > 28 && south > leafing - 19 && south < leafing + 5) return { ...sp, cell: CELL.blossom, leaf: [0.62, 0.47, 0.50], through: 0.5, gloss: 0.1 };
+  const late = lat < 0 ? [108, 162] : lat < 24 ? [45, 105] : [122, 178];
+  if (id === 19 && Math.abs(lat) > 14 && Math.abs(lat) < 42 && south > late[0] && south < late[1]) return { ...sp, cell: CELL.blossom, leaf: [0.255, 0.180, 0.50], through: 0.5, gloss: 0.1, cards: Math.round(sp.cards * 0.85) };
+  return null;
+}
 /**
  * How far leaves have turned, whether they are down, and how new they are, 0 to 1 each. Spring comes a day and a half later at first, and
  * three by the Arctic, and autumn's colour under two days sooner, for every degree toward the pole, and 125 m up the hill counts as a degree.

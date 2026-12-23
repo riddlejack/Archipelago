@@ -89,7 +89,7 @@ const PASS = 2.4;
 /** Everybody who goes along one line. */
 function lineOf(c: Ctx, spot: SpotDoc, key: number): Party[] {
   const { site } = c, kind = spot.do, wet = kind === 'row', wheels = kind === 'cycle', whole = pathOf(spot.line!, 1), out: Party[] = [], cast = new Cast(c.folk.kin, spot);
-  const parts = pieces(site, whole, wet ? (x, z) => site.afloat(x, z, 0.25) : (x, z) => !site.solid(x, z, 0.25) && !site.wet(x, z), 14).slice(0, 4);
+  const parts = pieces(site, whole, wet ? (x, z) => site.afloat(x, z, 0.25) : (x, z) => !site.solid(x, z, 0.25) && site.footing(x, z), 14).slice(0, 4);
   if (!parts.length) return out;
   const lines = parts.map(([a, b]) => new Line(site, whole, a, b, wet ? FLAT : wheels ? WHEELS : FEET)), total = lines.reduce((s, l) => s + l.len, 0), trips: Trip[][] = lines.map(() => []);
   along(whole, whole.len / 2, A);

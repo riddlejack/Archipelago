@@ -132,7 +132,8 @@ def _likely(arr):
     """What each part of the photo shows, or None without that network."""
     from . import parts
     try:
-        return parts.likely(arr, close=False)
+        v = parts.likely(arr, close=False)
+        return parts.likely(arr) if .04 < (v.argmax(-1) == parts.WATER).mean() else v  # a shore to go by is worth a closer look
     except Unavailable as e:
         print(f"  the network that names a photo's parts could not be fetched, so the solver goes without: {e}")
 
@@ -247,7 +248,21 @@ def _solve(w, path: Path, a):
         build.carve(w, low, (up["camera"].x, up["camera"].z))
         doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
         save(w, out)
-    if fit.confidence not in ("low", "none") and _fronts(w, ident, fit, straight, up, above, who, then, a.old):
+    chart = named = None
+    if up and geo.sun(w.frame.lat, w.frame.lon, then)[0] > -2:  # later the lamps have coloured it
+        from . import dress
+        from .net import Unavailable
+        try:
+            from . import parts
+            named = parts.kinds(pixels)
+        except Unavailable:
+            named = None
+        from . import tread
+        if fit.confidence not in ("low", "none") and tread.lay(w, ident, up, pixels, named, who):
+            doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
+            save(w, out)
+        chart = dress.learn(w, up, pixels, who, named, geo.sun(w.frame.lat, w.frame.lon, then))
+    if fit.confidence not in ("low", "none") and _fronts(w, ident, fit, straight, up, above, who, then, a.old, chart):
         from . import bundle
         doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
         save(w, out)
@@ -255,17 +270,15 @@ def _solve(w, path: Path, a):
     seen = w.data.setdefault("seen", {})
     had = seen.pop(ident, None)
     w.data.setdefault("seen_rock", {}).pop(ident, None)
-    lit = geo.sun(w.frame.lat, w.frame.lon, then)[0] > -2  # later the lamps have coloured it
-    if up and not a.old and lit:
-        from . import dress, surface
-        from .net import Unavailable
-        try:
-            from . import parts
-            named = parts.kinds(pixels)
-        except Unavailable:
-            named = None
-        seen[ident] = dress.learn(w, up, pixels, who, named)
-        w.data.setdefault("seen_rock", {})[ident] = stone = dress.rock(w, up, pixels, who)
+    if chart is not None and not a.old:
+        from . import cliffs, strata, surface
+        seen[ident] = chart
+        w.data.setdefault("seen_rock", {})[ident] = stone = dress.rock(w, up, pixels, who, geo.sun(w.frame.lat, w.frame.lon, then))
+        if strata.hold(w, ident, up, pixels, who, named):
+            cliffs.skin(w)
+            doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
+            save(w, out)
+            print("  the cliffs are laid in the stone this photo shows")
         t = dress.tints(seen)
         print("  colours from the photo: " + (", ".join(k if k == "trees" else surface.NAMES[k] for k in t) or "none") + (", the cliffs' rock" if stone else ""))
     if had or seen.get(ident):
@@ -273,6 +286,10 @@ def _solve(w, path: Path, a):
     if _clear(w, ident, up):
         bundle.growing(w, bundle.Writer(out), doc)
         save(w, out)
+    if up and up["near"] is not None and "people" in d and (lots := people.apart(who, up["free"], up["camera"], w.height, d["people"]["distance"])):
+        Image.fromarray(lots[0]).save(out / f"photo-{ident}-apart.png")
+        d["people"]["apart"] = dict(file=f"photo-{ident}-apart.png", distances=lots[1])
+        print("  they stand " + ", ".join(f"{v:g}" for v in lots[1]) + " m off")
     if up and up["near"] is not None:
         d["unfold"] = unfold.write(out / f"unfold-{ident}.gzb", up, w)
     if sky is not None and night:
@@ -285,6 +302,18 @@ def _solve(w, path: Path, a):
         name = dict(heap="heaped", sheet="layered", flock="small high", veil="thin high")[sky.kind]
         doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "clouds"] + [dict(part="clouds", how="inferred", source="your photo",
                           detail=f"those in the frame are its own, {100 * sky.cover:.0f}% of its sky; {name} cloud like them is made up all round")]
+    from . import calm
+    still = w.data.setdefault("calm", {})
+    had = still.pop(ident, None)
+    if fit.confidence not in ("low", "none") and above is not None and named is not None:
+        got = calm.read(w, replace(fit.camera, k1=0.0), straight, above, people=who, named=named)
+        if got:
+            still[ident] = got
+            print(f"  the water mirrors as it does in the photo: ripples lean {math.degrees(math.atan(got['slope'])):.1f}°")
+    if still:
+        calm.lay(w, doc)
+    if still or had:
+        save(w, out)
     (out / "world.json").write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False, default=float))
     c = fit.camera
     how = f"{fit.street:.0%} of the roof lines found" if fit.street is not None else f"median {fit.median_px or 0:.1f} px of {solve.WORK}"
@@ -304,23 +333,28 @@ def _solve(w, path: Path, a):
     return fit
 
 
-def _fronts(w, ident: str, fit, image, up: dict | None, above, people, then, old: bool) -> bool:
+def _fronts(w, ident: str, fit, image, up: dict | None, above, people, then, old: bool, chart: dict | None = None) -> bool:
     """What this photo shows of the buildings. True if that changes them."""
     from . import build, fronts, geo
     every = w.data.setdefault("fronts", {})
     had = every.pop(ident, None)
-    if any("gone" in t or "height" in t for t in (had or {}).values()):
+    if any("gone" in t or "height" in t or "towers" in t for t in (had or {}).values()):
         build.restand(w)  # what it took away before has to stand again to be looked at
     if not w.data.get("footprints"):
         return False
     u = up or (dict(above=above, free=np.ones(above.shape, np.float32), near=None, share=0.0, camera=fit.camera.scaled(above.shape[1])) if above is not None else None)
-    t = fronts.read(w, fit.camera, image, u, people, geo.sun(w.frame.lat, w.frame.lon, then)[:2], old)
-    if not t and not had:
+    t = fronts.read(w, fit.camera, image, u, people, geo.sun(w.frame.lat, w.frame.lon, then)[:2], old, chart)
+    for key, some in fronts.towers(w, u).items():
+        t.setdefault(key, {})["towers"] = some
+    from . import buildings
+    eras, was = w.data.setdefault("eras", {}), buildings.era(w)
+    eras[ident] = then.year if old else 9999
+    if not t and not had and was == buildings.era(w):
         return False
     if t:
         every[ident] = t
         say = [(sum("wall" in q for q in t.values()), "painted as the photo has them"), (sum("bay" in q for q in t.values()), "with their windows counted"),
-               (sum("height" in q for q in t.values()), "made as tall as it shows them"), (sum("gone" in q for q in t.values()), "taken away")]
+               (sum("height" in q for q in t.values()), "made as tall as it shows them"), (sum("towers" in q for q in t.values()), "with a tower measured in it"), (sum("gone" in q for q in t.values()), "taken away")]
         print("  buildings: " + ", ".join(f"{n} {what}" for n, what in say if n))
     build.restand(w)
     return True
@@ -345,6 +379,19 @@ def _f35(path):
     return float(Image.open(path).getexif().get_ifd(ExifTags.IFD.Exif).get(ExifTags.Base.FocalLengthIn35mmFilm) or 28)
 
 
+def _ask_others(w, a) -> None:
+    """What colour things here really are, from the photos of others. The world does without if they can't be had."""
+    from . import witness
+    from .net import Unavailable
+    if a.no_others:
+        return
+    try:
+        if witness.gather(w, a.others) < 3:
+            print("  too few photos by others here to check the colours by")
+    except Unavailable as e:
+        print(f"  colours not checked against others' photos: {e}")
+
+
 def make(a):
     from . import build, bundle, photo
     s = photo.read(a.photo) if a.photo else None
@@ -354,7 +401,9 @@ def make(a):
     look = a.bearing if a.bearing is not None else (s.bearing if s else None)
     t = a.when or (datetime.fromisoformat(s.utc) if s and s.utc else None)
     w = build.gather(*at, _local(*at, t), look, use_lidar=not a.no_lidar, own=a.ground)
+    w.data["wall_files"] = [str(q) for q in getattr(a, "wall", None) or []]
     build.build(w)
+    _ask_others(w, a)
     name = a.title or w.place.get("village") or w.place.get("locality") or w.place.get("county") or w.place.get("region") or "World"
     a.out = a.out or Path("worlds") / _slug(a.name or (Path(a.photo).stem if a.photo else name))
     out = Path(a.out)
@@ -433,6 +482,7 @@ def album(a):
             if not (out / "build.pkl").is_file():
                 w = build.gather(la, lo, _local(la, lo, datetime.fromisoformat(g[0].utc) if g[0].utc else None), g[0].bearing if len(g) == 1 else None)
                 build.build(w)
+                _ask_others(w, a)
                 bundle.write(w, out, w.place.get("village") or w.place.get("locality") or w.place.get("county") or w.place.get("region") or "World")
                 save(w, out)
             w = load(out)
@@ -493,6 +543,25 @@ def show_folk(a):
         folk_show.picture(w, q).save(a.map)
 
 
+def show_library(a):
+    from . import library
+    rows = library.belongs(*a.at, a.elevation) if a.at else [dict(asset=k, exact=True, **{q: v[q] for q in ("name", "latin", "look", "h", "r", "size")}) for k, v in library.assets().items()]
+    if a.find:
+        like = a.find.lower()
+        rows = [r for r in rows if like in f"{r['name']} {r['latin']} {r['asset']} {' '.join(library.assets().get(r['asset'], {}).get('for', []))}".lower()]
+    if a.json:
+        print(json.dumps(rows, ensure_ascii=False, indent=1))
+    else:
+        for r in rows:
+            shares = "  ".join(f"{k} {r[k]:4.0%}" for k in ("land", "river", "town")) + "   " if a.at else f"{r['h']:3} m   "
+            print(f"{shares}{r['name']} ({r['latin']})" + ("" if r["exact"] else f", planted as {library.assets()[r['asset']]['name']}" if r["asset"] else ", grown from its outline"))
+    if a.glb:
+        a.glb.mkdir(parents=True, exist_ok=True)
+        for k in dict.fromkeys(r["asset"] for r in rows if r["asset"]):
+            n = library.glb(k, a.glb / f"{k}.glb", sprays=a.sprays)
+            print(f"{a.glb / k}.glb: {n:,} triangles", file=sys.stderr)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="photocopy", description="Turn any photo into the real place in 3D.")
     p.add_argument("--version", action="version", version=__version__)
@@ -519,6 +588,8 @@ def main(argv=None):
         g.add_argument("--people", help="your own mask of them, white over people")
         g.add_argument("--people-at", type=float, help="how far from the camera they stand, metres")
         g.add_argument("--no-people", action="store_true", help="do not look for people")
+        q.add_argument("--others", type=Path, metavar="FOLDER", help="photos of the same place by other people, to learn its true colours from, instead of asking Wikimedia Commons")
+        q.add_argument("--no-others", action="store_true", help="do not look at openly licensed photos others took near by for the true colours of the place")
         q.add_argument("--flat", action="store_true", help="leave the photo a flat picture; do not stand up what it shows")
         g = q.add_argument_group("the label")
         for k in ("title", "credit", "licence", "url"):
@@ -532,6 +603,7 @@ def main(argv=None):
     q.add_argument("--name")
     q.add_argument("--no-lidar", action="store_true")
     q.add_argument("--ground", type=Path, action="append", metavar="FILE.tif", help="a survey of the bare ground you have yourself, as a GeoTIFF; it goes before every other (repeat for more tiles)")
+    q.add_argument("--wall", type=Path, action="append", metavar="FILE.npz", help="a cliff's face as it was matched across many photos (repeat for more)")
     q.add_argument("--coarse", action="store_true", help="round the world's latitude and longitude to about a kilometre")
     camera_options(q)
     q.set_defaults(fn=make)
@@ -578,6 +650,15 @@ def main(argv=None):
     q.add_argument("--when", type=_when, help="local time, e.g. 2025-07-15T16:30")
     q.add_argument("--map", type=Path, metavar="PNG", help="also draw them on a plan of the place")
     q.set_defaults(fn=show_folk)
+
+    q = sub.add_parser("library", help="the finished trees that come with Photocopy: list them, ask what belongs in a place, or take one out for another program")
+    q.add_argument("at", nargs="?", type=_place, metavar="LAT,LON", help="what grows here, and what each is planted as")
+    q.add_argument("--elevation", type=float, default=0.0, metavar="M", help="how high the place lies; the woods change with height")
+    q.add_argument("--find", metavar="WORDS", help="only those whose name, Latin name or kin match")
+    q.add_argument("--json", action="store_true", help="for programs")
+    q.add_argument("--glb", type=Path, metavar="FOLDER", help="also write them there as .glb files, for Blender, Unity, Unreal, Godot or three.js")
+    q.add_argument("--sprays", type=int, help="thin the leaves of those files to so many cards a tree (at most 2800)")
+    q.set_defaults(fn=show_library)
 
     from . import export
     export.register(sub)

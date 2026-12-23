@@ -13,7 +13,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 # close-up layers, in viewer/public/detail's order
-DECK, BRICK, CLAPBOARD, STUCCO, ASHLAR, TILE, SLATE, SEAM, CONCRETE, FELT, RUBBLE = 15, 16, 17, 18, 19, 20, 21, 22, 23, 14, 24
+DECK, BRICK, CLAPBOARD, STUCCO, ASHLAR, TILE, SLATE, SEAM, CONCRETE, FELT, RUBBLE, DRYSTONE = 15, 16, 17, 18, 19, 20, 21, 22, 23, 14, 24, 25
 PUNCHED, CURTAIN, SHEDS, CHURCH, CLASSICAL = range(5)  # what kind of wall the shader draws
 # round windows and doors
 NONE, FRAME, LINTEL, HOOD = range(4)
@@ -101,7 +101,7 @@ FAMILIES = {f.name: f for f in (
     F("log cabin", "#6b4a30 #7a5637 #5c4030 #845f3e #4e392b", skin=DECK, trim="#4a3524 #5f4530", sash="#3c5a42 #7b2f26 #e4ddcc #3a2b20", fh=2.6, gh=2.6, bay=3.0, ww=1.05, wh=1.0, sill=.95, panes=(2, 2), surround=FRAME, reveal=.1, cornice=(0, 0), pitched=1, pitch=.65, eaves=.7, chimney=.6, roof="#5a4a3c #46423e #54604e #6b5a48", roof_skin=SEAM),
     F("brownstone", "#7b5544 #6f4c3d #86604d #8f6b56 #75503f #9a7a63", skin=ASHLAR, trim="#6a4839 #84604e #5e4336", sash="#2d2320 #3a2c26 #1f2426", accent="#2b1a14 #1d2a2a #3a1c18", fh=3.5, gh=3.3, bay=1.95, ww=1.0, wh=2.05, sill=.6, surround=HOOD, reveal=.2, cornice=(.6, .8), brackets=True, stoop=.95, ac=.05, chimney=.4, roof="#8d8a84 #a8a59e #75736f"),
     F("rowhouse brick", "#8c4b3a #9b5743 #7a4437 #a4624b #6f4036 #94705c", skin=BRICK, trim="#d9d2c2 #b9aa93 #8a7d6b", sash="#eceae2 #1f2426 #2b2320", fh=3.2, gh=3.2, bay=1.95, ww=.98, wh=1.8, sill=.75, surround=LINTEL, cornice=(.45, .55), brackets=True, stoop=.7, ac=.1, chimney=.5, roof="#8d8a84 #a8a59e #75736f"),
-    F("tenement", "#8f4a38 #a35b44 #7d4236 #b98d68 #c5a37c #9c6a52 #87564a #c8b79e", skin=BRICK, trim="#d8cdb6 #b7a184 #c9b998 #8c6e58", sash="#e8e5dc #2a2f2c #4a4038", fh=3.15, gh=3.8, bay=2.1, ww=.98, wh=1.75, sill=.75, arch=0, surround=HOOD, reveal=.18, band=.5, cornice=(.6, .9), brackets=True, escape=.75, ac=.22, roof="#8d8a84 #a8a59e #bdbab3 #5e5c5a"),
+    F("tenement", "#8f4a38 #a35b44 #7d4236 #b98d68 #c5a37c #9c6a52 #87564a #c8b79e", skin=BRICK, trim="#d8cdb6 #b7a184 #c9b998 #8c6e58", sash="#e8e5dc #2a2f2c #4a4038", fh=3.15, gh=3.8, bay=2.1, ww=.98, wh=1.75, sill=.75, arch=0, surround=HOOD, reveal=.18, band=.5, cornice=(.6, .9), brackets=True, escape=.9, ac=.22, roof="#8d8a84 #a8a59e #bdbab3 #5e5c5a"),
     F("cast iron loft", "#d9d3c4 #c9c5ba #e4dfd2 #b7b8b2 #a8a69c #cdbfa5", skin=STUCCO, trim="#e6e1d4 #cfcabc", sash="#2a2f33 #3b3f41 #d6d1c4", fh=4.1, gh=4.8, bay=1.95, ww=1.5, wh=2.75, sill=.55, panes=(2, 2), surround=FRAME, reveal=.32, band=1.0, cornice=(.8, 1.1), brackets=True, escape=.5, tank=.6, arch=0, roof="#8d8a84 #a8a59e #75736f"),
     F("brick loft", "#8a4a38 #97593f #7b4537 #a0705a #b48e6c", skin=BRICK, trim="#a79a83 #c4b79e", sash="#23282b #3e4a45 #5c6b66", fh=3.9, gh=4.5, bay=3.4, ww=2.45, wh=2.35, sill=.8, panes=(4, 3), surround=LINTEL, reveal=.25, arch=1, band=.35, cornice=(.35, .6), escape=.3, tank=.6),
     F("prewar apartments", "#b98f6b #a87558 #c7ab86 #9d6b52 #cbb596 #8f5c48 #d2c2a6", skin=BRICK, trim="#d9cfb9 #cdc0a6", sash="#e2dfd5 #3a3f3c #51463c", fh=3.0, gh=4.0, bay=2.7, ww=1.25, wh=1.6, sill=.8, panes=(2, 2), surround=LINTEL, band=.25, base=.8, cornice=(.45, .8), ac=.2, tank=.75, roof="#8d8a84 #a8a59e #75736f"),
@@ -114,7 +114,7 @@ FAMILIES = {f.name: f for f in (
     F("nordic cabin", "#7b2f25 #8e3527 #5a3f2c #6b4a33 #4a3a2e #c79a45 #7a2c22 #64503c", skin=DECK, trim="#f2efe6 #ece7da", sash="#f4f2ea", accent="#2f4a3a #22303f #5b231d #e9e4d6", fh=2.5, gh=2.5, bay=3.1, ww=1.0, wh=1.1, sill=.9, panes=(2, 2), surround=FRAME, reveal=.05, cornice=(0, 0), pitched=1, pitch=.5, eaves=.5, chimney=.75, roof="#3f4145 #55585a #6b3026 #4a5a4c #2f3133", roof_skin=SEAM),
     F("nordic town", "#e3c48f #d9a66a #e9dcc0 #c98f6b #d8cbb2 #b7694c #e6d3a8", skin=STUCCO, trim="#eee6d2", sash="#f0ece0 #5b4a38", fh=3.3, gh=3.8, bay=2.5, ww=1.15, wh=1.8, sill=.75, panes=(2, 2), surround=FRAME, band=.4, base=.6, cornice=(.4, .5), pitched=.7, kind="mansard", roof="#5c4a42 #3f4145 #6f7f76", roof_skin=SEAM),
     # --- the Continent
-    F("haussmann", "#d8ccb2 #d2c4a6 #dfd5be #cbbd9f #e3dac6", skin=ASHLAR, trim="#e0d6c0", sash="#eeeade #d9d4c6", accent="#1c2a26 #26201c #17222f", fh=3.2, gh=4.2, bay=2.35, ww=1.2, wh=2.25, sill=.12, panes=(2, 3), surround=FRAME, reveal=.22, band=.7, base=.9, cornice=(.55, .6), brackets=True, pitched=.97, kind="mansard", eaves=0, balcony=RUNNING, balconies=.95, shutters=.12, chimney=.9, roof="#7b838a #6d757d #8a9197", roof_skin=SEAM),
+    F("haussmann", "#d8cfbf #d2c8b6 #ded6c9 #c9beab #e2dcd1", skin=ASHLAR, trim="#dfd7c8", sash="#eeeade #d9d4c6", accent="#1c2a26 #26201c #17222f", fh=3.2, gh=4.2, bay=2.35, ww=1.2, wh=2.25, sill=.12, panes=(2, 3), surround=FRAME, reveal=.22, band=.7, base=.9, cornice=(.55, .6), brackets=True, pitched=.97, kind="mansard", eaves=0, balcony=RUNNING, balconies=.95, shutters=.12, chimney=.9, roof="#7b838a #6d757d #8a9197", roof_skin=SEAM),
     F("gruenderzeit", "#e3cf9f #d8b98a #e6dcc4 #c9b7a0 #d9a98a #bfc4b2 #cfd0c6 #e2c3a8 #b8a68c", skin=STUCCO, trim="#ece5d3 #e3d9c2", sash="#efeadd #6a5442", fh=3.6, gh=4.1, bay=2.5, ww=1.2, wh=2.1, sill=.7, panes=(2, 3), surround=HOOD, reveal=.2, band=.7, base=1.0, cornice=(.6, .7), brackets=True, pitched=.85, kind="hipped", pitch=.6, eaves=.15, projecting=.1, canted=False, balcony=JULIET, balconies=.3, chimney=.8, roof="#8e5238 #7d4634 #5c4a42", roof_skin=TILE),
     F("german house", "#efe9dc #e8dfc8 #f3f0e8 #e3d6b8 #d8d6cc #dcc7a4", skin=STUCCO, trim="#efe9dc", sash="#f4f2ea #6b4a30", fh=2.75, gh=2.75, bay=3.0, ww=1.25, wh=1.35, sill=.85, panes=(2, 1), surround=NONE, shutters=.25, cornice=(0, 0), pitched=1, pitch=.85, eaves=.5, chimney=.8, balcony=SLAB, balconies=.3, roof="#8e5238 #7d4634 #4b4d52 #9a5a3c", roof_skin=TILE),
     F("panel slab", "#b8b2a6 #aca89f #bdb29c #a9adac #c0baac #b3a793 #a39d91", skin=CONCRETE, trim="#b7b3a9", sash="#f0efea #8a8d8c", fh=2.75, gh=2.9, bay=3.1, ww=1.55, wh=1.4, sill=.85, panes=(2, 1), surround=NONE, reveal=.1, band=0, cornice=(0.05, .3), balcony=LOGGIA, balconies=.85, proud=.03, slab=.05, pier=.03, stain=.7, ac=.12, roof="#5e5c5a #75736f"),
@@ -294,7 +294,25 @@ def pick(mix, r: float) -> str:
     return mix[-1][0]
 
 
-def choose(p: dict, height: float, area: float, where: str, rng, block: float, lone: bool = False, town: bool = True) -> Family:
+# when what was built lately began: a world as an old photo shows it has none of these
+SINCE = {"modern infill": 2000, "glass flats": 2000, "frame and brick tower": 1996, "rendered tower": 1990, "glass tower": 1984, "banded glass tower": 1980, "curtain wall": 1958, "office ribbon": 1958, "office grid": 1955,
+         "concrete grid tower": 1955, "slab edge tower": 1955, "white brick tower": 1950, "red brick tower": 1938, "postwar brick": 1946, "panel slab": 1958, "apartment tower": 1950, "mansion block": 1962, "tokyo pencil": 1970}
+
+
+def standing(mix, year: int | None):
+    """Of a list to pick from, what there was by then."""
+    return [q for q in mix if SINCE.get(q[0], 0) <= (year or 9999)] or list(mix)
+
+
+def choose(p: dict, height: float, area: float, where: str, rng, block: float, lone: bool = False, town: bool = True, year: int | None = None) -> Family:
+    """What a building looks like, by what is known of it; `year` where the world is to be as it was."""
+    f = _choose(p, height, area, where, rng, block, lone, town)
+    if year and SINCE.get(f.name, 0) > year:
+        f = FAMILIES[pick(standing(TALL[where] if height > 27 else MIX[where + "+" if height > 10 else where], year), float(rng.random()))]
+    return f
+
+
+def _choose(p: dict, height: float, area: float, where: str, rng, block: float, lone: bool, town: bool) -> Family:
     """`block` is a number shared by neighbours, so that a street has a character and not one of everything. `lone` buildings
     stand in open country: no town blocks there, and in the north all is timber. Outside a `town`
     the villages keep to houses, large ones too."""
@@ -384,4 +402,5 @@ def linear(hexcol: str) -> list[float]:
 def paint(options, rng, spread=0.10) -> np.ndarray:
     """One of a family's colours, a little aged: no two houses mixed the same pot."""
     c = np.array(linear(options[int(rng.integers(len(options)))]))
-    return np.clip(c * rng.uniform(1 - spread, 1 + spread) * rng.uniform(0.97, 1.03, 3), 0.01, 0.85)
+    warm = rng.uniform(-.035, .035)  # warmer or cooler, never greener
+    return np.clip(c * rng.uniform(1 - spread, 1 + spread) * np.array([1 + warm, 1, 1 - warm]), 0.01, 0.85)

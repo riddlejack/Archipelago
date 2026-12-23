@@ -349,7 +349,7 @@ def waits(L, S, p, a, P):
 
 def _fronts(L, P) -> list[tuple]:
     """Where places to eat and drink open on the street: name, kind, the middle of the front and the way out of it."""
-    given = L.w.data.get("fronts")
+    given = L.w.data.get("shopfronts")
     if given:
         return [(n, k, x, z, u, v) for n, k, x, z, u, v in given if k in (0, 1, 2)]
     out = []

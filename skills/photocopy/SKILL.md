@@ -14,6 +14,7 @@ Run everything from the repository's root. Nothing needs an account or a key.
     python -m photocopy make PHOTO --at LAT,LON       # one that does not
     python -m photocopy make --at LAT,LON             # no photo: a street, a block, a town
     python -m photocopy album FOLDER                  # many photos: a globe to jump between them
+    python -m photocopy nearby WORLD                  # other people's open photos of the same place, lined up too
     python -m photocopy view WORLD                    # open it
 
 A world takes one to three minutes and 10 to 25 MB, and lands in `worlds/`.
@@ -29,6 +30,8 @@ Run `make PHOTO`. If the photo carries a location, that is settled. If it stops 
 Messaging apps strip locations and shrink photos. If there is no location, ask whether they have the original.
 
 Useful when the photo cannot say: `--when 2025-08-08T16:08` (local time, sets the sun), `--bearing 270` (which way it faced), `--f35 24` (35 mm equivalent focal length), `--uncropped 5712x4284` (the frame's size before a crop; a wrong focal length spoils everything after it). The sky is read out of the photo as well: its clouds, its haze and its own colours. If the clouds made up round it are of the wrong sort, say `--clouds heap` (cumulus), `sheet`, `flock` (small high dapples) or `veil`.
+
+The colours of ground, rock and plants are the place's, not the photo's: any edit is worked out from things whose colour is measured and taken off, and photos others took near by are asked too. Press C in the viewer to compare. Do not try to match an edited photo by hand.
 
 The ground comes from the finest open survey Photocopy can reach; the receipt says which, and how far apart its points are. If that is coarse and you can find a better one (many countries give away 0.5 to 2 m bare-earth GeoTIFFs), download it and pass `--ground FILE.tif`, once for each tile. Check its licence and credit its owner.
 
@@ -50,7 +53,9 @@ This draws the photo with a pixel grid above a named drawing of what stands roun
 
 Anything with coordinates will do as a pin: `--pin "43.7412,-110.8024=544,800"`, or with metres above the ground, `--pin "43.7412,-110.8024,12=544,800"`. Where the hills have no names, pin the skyline itself: read a dip, a step or a crossing of two ridges off the drawing's scale of bearings and find it in the photo, `--pin "skyline 252=915,1715"`. Then open the new check image. If one pin is far out the output says so: that one is probably a different peak.
 
-If the camera stood on something the survey does not know (a roof, a bridge, a platform), say how high above the ground: `--eye 14`.
+If the camera stood on something the survey does not know (a roof, a bridge, a platform), say how high above the ground: `--eye 14`. Among houses it tries the windows and low roofs by itself.
+
+Two hints are worth more than any other: a compass bearing that is roughly right (`--bearing`) where the view is mostly sea or sky, and a smaller `--accuracy` when you know the spot to a few metres.
 
 ## 3. Look at the world
 
@@ -70,6 +75,8 @@ People in the photo are found, kept out of the matching, and cut out so they go 
 
 Once the camera is locked the photo is also unfolded: each thing in it stands up at its own distance when one steps away from the spot, and guessed trees the photo sees past are taken out. The builder says how much of the ground it could measure by. `--flat` turns this off, for a photo that comes out bent (glass, mirrors, a picture of a picture).
 
+`nearby` asks Wikimedia Commons for openly licensed photos taken within a few hundred metres, keeps only those that line up, and credits each. It sends the place's rough position to Wikimedia, so ask first if the place is somebody's home. People in those photos are strangers and are not cut out.
+
 ## 5. Handing it over
 
     python -m photocopy export WORLD                      # one HTML file, opens anywhere
@@ -88,6 +95,7 @@ An export rounds the location to about a kilometre and removes what the camera w
 | a part noted as `invented` or `inferred` in the receipt | a better source was out of reach; the world still works |
 | the horizon fits but the near ground does not | the survey there is coarse; try `--eye`, or a smaller `--accuracy` |
 | an indoor photo, or nothing but sky and faces | nothing to match: build the place, and say so |
-| a historical photo | add `--old`; pin things that have not moved, such as ridges and old towers |
+| a night photo with streaks of light | `--shutter 15` if the file has lost its exposure time; the viewer then holds its own shutter open as long |
+| a historical photo | give its date with `--when`; past fifteen years it is treated as `--old`, and houses built since are taken down. If it does not lock, pin things that have not moved, such as ridges and old towers |
 
 Improving the tool itself: read `docs/photocopy/ARCHITECTURE.md` first.

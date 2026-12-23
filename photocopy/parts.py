@@ -60,6 +60,7 @@ def _network():
     import onnxruntime as ort
     o = ort.SessionOptions()
     o.log_severity_level = 3
+    o.enable_cpu_mem_arena = False  # it would hold on to a gigabyte for the rest of the build
     return ort.InferenceSession(str(_weights() / "plan.onnx"), o, providers=["CPUExecutionProvider"])
 
 
@@ -97,7 +98,14 @@ def likely(image: np.ndarray, close: bool = True) -> np.ndarray:
             q = np.minimum(np.minimum(np.arange(p.shape[0]) + 1, np.arange(p.shape[0])[::-1] + 1)[:, None], np.minimum(np.arange(p.shape[1]) + 1, np.arange(p.shape[1])[::-1] + 1)[None]).astype(np.float32)[..., None]
             fine[y:y + SIDE, x:x + SIDE] += _look(p) * q
             much[y:y + SIDE, x:x + SIDE] += q
-    v = np.sqrt(np.maximum(base, 1e-4) * np.maximum(fine / much, 1e-4))
+    fine /= much
+    # small in the frame, a stony shore at dusk is water to it, and from closer it is stones: there the closer look is right
+    dry = [GRASS, SAND, EARTH, ROCK, ROAD]
+    ground = fine[..., dry].sum(-1, keepdims=True)
+    move = base[..., WATER:WATER + 1] * np.clip((ground - .3) / .3, 0, 1)
+    base[..., dry] += move * fine[..., dry] / np.maximum(ground, 1e-4)
+    base[..., WATER:WATER + 1] -= move
+    v = np.sqrt(np.maximum(base, 1e-4) * np.maximum(fine, 1e-4))
     return v / v.sum(-1, keepdims=True)
 
 

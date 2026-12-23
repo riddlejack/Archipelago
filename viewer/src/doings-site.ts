@@ -1,6 +1,7 @@
 // Where people can be: what is ground, wall, water or trunk, how high it stands, and which spots are kept clear because
 // somebody stood there and took a picture.
 import { ASPHALT, Cells, hash, type At, type Path, type Roads, along } from './roads';
+import type { Decks } from './decks';
 import type { Plan } from './buildings-plan';
 import type { WorldDoc } from './load';
 import type { Terrain } from './terrain';
@@ -25,7 +26,7 @@ export class Site {
   readonly seen: (x: number, z: number, r?: number) => boolean;
   readonly benches: Seat[];
 
-  constructor(readonly doc: WorldDoc, readonly terrain: Terrain, readonly plan: Plan, private readonly water: Water | null, trees: [x: number, z: number, r: number][], seats: Seat[], private readonly roads: Roads | null = null, private readonly clear: (x: number, z: number, r: number) => boolean = () => true, private readonly kerb: (x: number, z: number) => number = () => 0) {
+  constructor(readonly doc: WorldDoc, readonly terrain: Terrain, readonly plan: Plan, private readonly water: Water | null, trees: [x: number, z: number, r: number][], seats: Seat[], private readonly roads: Roads | null = null, private readonly clear: (x: number, z: number, r: number) => boolean = () => true, private readonly kerb: (x: number, z: number) => number = () => 0, private readonly decks: Decks | null = null) {
     this.wetMap = water?.near0 ?? null;
     for (const [x, z, r] of trees) this.take(x, z, r);
     this.benches = seats;
@@ -43,13 +44,18 @@ export class Site {
   }
   /** Room for somebody on their way: nothing put here, and no lamp or bench either. */
   room(x: number, z: number, r: number): boolean { return this.empty(x, z, r) && this.clear(x, z, r); }
-  /** What feet stand on: the ground, or the pavement over it. */
-  height(x: number, z: number): number { return this.terrain.height(x, z) + this.kerb(x, z); }
+  /** What feet stand on: a bridge where it is over water or down at the street, else the ground, or the pavement over it. */
+  height(x: number, z: number): number {
+    const g = this.terrain.height(x, z), d = this.decks?.any ? this.decks.height(x, z) : null;
+    return d !== null && (d - g < 1.1 || this.wet(x, z)) ? d : g + this.kerb(x, z);
+  }
+  /** Somewhere to put a foot without getting it wet. */
+  footing(x: number, z: number): boolean { return !this.wet(x, z) || (this.decks?.any === true && this.decks.height(x, z) !== null); }
   /** How deep the water is, 0 on land. */
   depth(x: number, z: number): number {
     if (!this.wetMap?.wet(x, z)) return 0;
     const y = this.level(x, z);
-    return y === null ? 0 : Math.max(0, y - this.height(x, z));
+    return y === null ? 0 : Math.max(0, y - this.terrain.height(x, z));
   }
   wet(x: number, z: number): boolean { return this.wetMap?.wet(x, z) ?? false; }
   private readonly swash: number;
@@ -70,7 +76,7 @@ export class Site {
     return v;
   }
   /** The water's surface, still. */
-  top(x: number, z: number): number { return this.level(x, z) ?? this.height(x, z); }
+  top(x: number, z: number): number { return this.level(x, z) ?? this.terrain.height(x, z); }
   lift(x: number, z: number, time: number): number { return this.water?.lift(x, z, time) ?? 0; }
   solid(x: number, z: number, r = 0.3): boolean {
     const s = this.plan;
@@ -80,7 +86,7 @@ export class Site {
   slope(x: number, z: number, e = 0.6): number { return Math.hypot(this.height(x + e, z) - this.height(x - e, z), this.height(x, z + e) - this.height(x, z - e)) / (2 * e); }
   /** Dry ground with room to stand, lie or put something down. */
   free(x: number, z: number, r = 0.35, steep = 0.45, road = false): boolean {
-    return !this.solid(x, z, r) && !this.wet(x, z) && (road || this.terrain.classAt(x, z) !== ASPHALT) && this.slope(x, z) < steep && !this.seen(x, z, r) && this.empty(x, z, r) && this.clear(x, z, r * 0.8);
+    return !this.solid(x, z, r) && this.footing(x, z) && (road || this.terrain.classAt(x, z) !== ASPHALT) && this.slope(x, z) < steep && !this.seen(x, z, r) && this.empty(x, z, r) && this.clear(x, z, r * 0.8);
   }
   /** Water at least so deep, clear of the banks. */
   afloat(x: number, z: number, deep: number, most = 1e9): boolean {
