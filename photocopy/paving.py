@@ -14,7 +14,7 @@ import shapely
 from shapely import ops
 from scipy import ndimage, spatial
 
-from . import carriage, embank, lanes as strips, markings, squares, surface
+from . import carriage, embank, lanes as strips, markings, road_tables, squares, surface
 
 # what a pavement is laid with; viewer/src/paving.ts keeps the order
 CONCRETE, SLABS, SMALL, SETTS, TAR, BLOCKS, STONE = range(7)
@@ -296,6 +296,8 @@ def ramps(w, plan: Plan, spots: list) -> None:
     kerb, the way in over the pavement, how long, how deep, how far in it begins, its colour, and 1 for bars in place of studs."""
     k, h = w.data["kerbs"], habit(w.place.get("cc"))
     w.data["mats"] = []
+    if strips.year(w) < road_tables.STUDS.get(w.place.get("cc"), road_tables.STUDS_ELSEWHERE):
+        h = replace(h, mat=0, guide=0)
     if not len(k):
         return
     stand = np.flatnonzero(k[:, 5] > .05)

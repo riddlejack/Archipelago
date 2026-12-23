@@ -92,7 +92,11 @@ def test_people_get_their_trousers_back():
 
 def test_an_edited_photo_does_not_colour_the_ground(world, stood):
     from photocopy import dress, surface
-    u = stood["u"]
+    u, near = stood["u"], world.data["classes"][0].copy()
+    mown = near == surface.GRASS
+    mown[:, (np.arange(near.shape[1]) // 40) % 2 == 0] = False
+    near[mown] = surface.SOIL  # ploughed strips: it takes two kinds of ground to tell one from the other
+    world = replace(world, data=dict(world.data, classes=[near, *world.data["classes"][1:]]))
     h, w = u["free"].shape
     image = np.full((h, w, 3), (150, 120, 90), np.uint8)  # a brown day
     seen = dress.learn(world, u, image)

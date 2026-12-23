@@ -155,7 +155,7 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
     col.mulAssign(n17.b.sub(0.5).mul(0.16).add(1));
 
     // ---- what the traffic does: two tracks polished by the wheels, and between them what drips
-    const sway = noise(vec2(s.div(61), seed.mul(9))).b.sub(0.5).mul(0.5), v = v0.add(sway.mul(driven)).toVar(), fromEdge = min(hw.sub(abs(v0)).div(0.35), 1);
+    const sway = sin(s.div(23).add(seed.mul(41))).mul(0.07).add(sin(s.div(59).add(seed.mul(17))).mul(0.11)), v = v0.add(sway.mul(driven)).toVar(), fromEdge = min(hw.sub(abs(v0)).div(0.35), 1);
     const track = exp(abs(v).sub(0.87).div(0.27).pow(2).negate()).mul(driven).mul(fromEdge).toVar(), waits = smoothstep(34, 1, stop).toVar();
     col.mulAssign(track.mul(age.mul(0.11).add(0.02)).add(1));
     rough.subAssign(track.mul(0.15));
@@ -197,7 +197,8 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
     // ---- cracks. Those across come every so many metres as the tar shrinks; those along follow the seams and the tracks
     const crack = (across: boolean, cell: number, share: N, thin: number, key: number, sealed: boolean): void => {
       const a = across ? s : t, b = across ? t : s, w = across ? ps : pt, c = a.div(cell).add(seed.mul(key)).toVar(), id = floor(c).toVar(), u = h2(id, seed.add(key)).toVar(), q = h2(id.add(0.4), seed.add(key)).toVar();
-      const go = noise(vec2(b.div(17).add(id.mul(0.37)), id.mul(0.173).add(seed))).b.sub(0.5).mul(across ? 1.3 : 0.7).add(noise(vec2(b.div(3.7), id.mul(0.29))).b.sub(0.5).mul(sealed ? 0.12 : 0.18)).toVar(); // it wanders; a wave shorter than a stride looks like a saw
+      // it wanders in long waves with small kinks on them; the noise's own finest waves alone would draw a saw
+      const ph = u.mul(37).add(q.mul(11)).toVar(), go = sin(b.div(2.9).add(ph)).mul(across ? 0.14 : 0.10).add(sin(b.div(1.13).add(ph.mul(2.3))).mul(0.045)).add(noise(vec2(b.div(3.2), id.mul(0.29))).r.sub(0.5).mul(sealed ? 0.10 : 0.16)).toVar();
       const d = abs(fract(c).sub(0.5).mul(cell).sub(q.sub(0.5).mul(cell * 0.4)).sub(go)).toVar();
       const upto = across ? smoothstep(-0.05, 0.05, q.mul(wide.mul(1.7)).sub(t.mul(select(u.mul(91).fract().greaterThan(0.5), 1, -1)).add(wide.mul(0.5)))) : smoothstep(0.35, 0.5, noise(vec2(s.div(47), id.mul(0.7).add(seed.mul(3)))).b);
       const half = float(thin).mul(noise(vec2(b.div(0.9), id)).g.mul(0.9).add(0.5)), on = line(d, half, w).mul(step(u, share)).mul(upto).mul(oneMinus(beside)).toVar();

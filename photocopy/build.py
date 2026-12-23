@@ -745,6 +745,9 @@ def _trees(w: World):
         w.note("mapped trees", "mapped", "Overture Maps", f"{len(own):,} where the map has them, {int((named >= 0).sum()):,} with their kind and {int(np.isfinite(own[:, 2]).sum()):,} with a height or girth; the rest take the kind of their street")
     r, c = (np.clip(np.rint(v).astype(int), 0, g0.n - 1) for v in g0.rc(lined[:, 0], lined[:, 1]))
     lined = lined[~built[0][r, c]]
+    if roads:  # nothing grows in the road itself
+        lane = shapely.STRtree([q.buffer(half + .3) for q, half in roads])
+        lined = np.delete(lined, np.unique(lane.query(shapely.points(lined[:, 0], lined[:, 1]), predicate="intersects")[0]), 0)
     T = np.vstack([T[~near], np.column_stack([lined, np.zeros(len(lined))])]).astype(np.float32)
     if not len(T):
         w.data["trees"] = np.zeros((0, 12), np.float32)

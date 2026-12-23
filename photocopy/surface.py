@@ -540,6 +540,7 @@ def colour(grid: Grid, k: np.ndarray, sat: np.ndarray | None, detail: np.ndarray
                 if m.any():
                     f = base[m].mean(-1) / np.maximum(laid[m].mean(-1), 1e-3)
                     base[m] = laid[m] * (np.clip(f / max(float(np.median(f)), 1e-3), .4, 2) ** keep)[:, None]
+            base = _off_the_road(base, k, grid.cell)
     elif detail is not None:
         for c in np.unique(k):
             m = k == c
@@ -548,6 +549,19 @@ def colour(grid: Grid, k: np.ndarray, sat: np.ndarray | None, detail: np.ndarray
             # over a street the laser's brightness jumps from one flight to the next, and with every car and painted line
             base[m] *= (f ** (.12 if c == ASPHALT else .2 if c == PAVING else .75 if c in (COBBLE, GRAVEL) else .45))[:, None]
     return np.clip(base, 0.01, 0.92).astype(np.float32)
+
+
+def _off_the_road(rgb: np.ndarray, k: np.ndarray, cell: float) -> np.ndarray:
+    """The picture's road lies a step or two beside the map's, so that the verge would be grey: what grows there takes the colour
+    of what grows a little farther off."""
+    road, grows = k == ASPHALT, np.isin(k, (GRASS, FOREST, SCRUB, FIELD, SOIL))
+    if not road.any() or not grows.any():
+        return rgb
+    d = ndimage.distance_transform_edt(~road).astype(np.float32) * cell
+    away = (grows & (d > 3.5)).astype(np.float32)
+    n = ndimage.gaussian_filter(away, 3.5 / cell)
+    t = np.clip((4.6 - d) / 1.6, 0, 1) * grows * (n > .04)
+    return np.stack([rgb[..., b] + (ndimage.gaussian_filter(rgb[..., b] * away, 3.5 / cell) / np.maximum(n, 1e-3) - rgb[..., b]) * t for b in range(3)], -1)
 
 
 def relight(sat: np.ndarray, k: np.ndarray, ground: np.ndarray, cell: float) -> np.ndarray:

@@ -701,6 +701,25 @@ for _c in "AW BA BL BQ BY CY EH GE GF GG GP GS MC MF MQ SJ SX TZ VA YT".split():
     LOOKS[_c].sure = min(LOOKS[_c].sure, .4)
 
 
+# plates that are younger than many a photograph: the first year of today's, and what was on the cars before it
+_WHITE = dict(front=("white", "blue", "us"), rear=("white", "blue", "us"))
+PLATES_BEFORE = {"US-NY": (2010, _WHITE), "US-NJ": (1993, dict(front=("blue", "yellow", "us"), rear=("blue", "yellow", "us")))}
+BLUE_BAND = 1999  # the year most of Europe's plates had got their blue end
+STUDS = {"JP": 1970, "GB": 1992, "AU": 1996}  # when studs for the blind came to crossings, where that is known
+STUDS_ELSEWHERE = 2002
+
+
+def dated(at: Look, year: int, cc: str | None = None, rc: str | None = None) -> Look:
+    """The same roads in another year, as far as that is known."""
+    rc = (rc or "").upper()
+    first, was = PLATES_BEFORE.get(rc if "-" in rc else f"{(cc or '').upper()}-{rc}", (0, {}))
+    if year < first:
+        at = _over(at, dict(plates=was))
+    if year < BLUE_BAND and at.plates.get("stripe", ("",))[0] == "blue":
+        at = _over(at, dict(plates=dict(stripe=("none", "none"))))
+    return at
+
+
 def look(cc: str | None, rc: str | None = None) -> Look:
     """How roads look in a country, given as its two letters, and in a state of it, given as "US-CA" or as "CA" alone.
     A state nobody has written about looks like its country, and an unknown country like a road of no particular place."""

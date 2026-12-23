@@ -28,8 +28,14 @@ LEAST, USUAL = 2.6, 3.15
 BUSY = ("motorway", "trunk", "primary", "secondary")
 
 
+def year(w) -> int:
+    from .buildings import era
+    return era(w) if getattr(w, "when", None) else 2026
+
+
 def look(w) -> road_tables.Look:
-    return road_tables.look(w.place.get("cc"), w.place.get("rc"))
+    place = getattr(w, "place", None) or {}
+    return road_tables.dated(road_tables.look(place.get("cc"), place.get("rc")), year(w), place.get("cc"), place.get("rc"))
 
 
 def _city(w):
