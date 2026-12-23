@@ -2,7 +2,7 @@
 
 ## slop-newyork
 
-https://github.com/mrdoob/slop-newyork. Adapted from it: the cars (`src/cars-body.ts`, `src/cars-paint.ts`, `src/cars-material.ts`), and the people's
+https://github.com/mrdoob/slop-newyork. Adapted from it: the people's
 walk and ways of standing (`src/person-gait.ts`), body profiles (`src/person-body.ts`) and painted clothes and faces (`src/person-look.ts`).
 
 MIT License

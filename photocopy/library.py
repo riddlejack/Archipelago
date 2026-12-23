@@ -247,13 +247,14 @@ def lend_surfaces(kind: str, held: list[str], out: Path, finest: bool = False, o
         sizes = []
         for z in q["sizes"][-1:] if finest else q["sizes"] if only is None else [q["sizes"][only]]:
             named = {}
-            for part, f in z["files"].items():
-                raw = (HOME / kind / f).read_bytes()
-                (Path(out) / f"{kind}_{f}").write_bytes(raw)
-                named[part] = f"{kind}_{f}"
-                size += len(raw)
-            sizes.append({k: z[k] for k in ("metres", "depth", "level", "beds") if k in z} | dict(files=named))
-        rows.append({k: q[k] for k in ("id", "name", "colour", "rough", "turns", "follows") if k in q} | dict(sizes=sizes))
+            for which in ("files", "other"):
+                for part, f in z.get(which, {}).items():
+                    raw = (HOME / kind / f).read_bytes()
+                    (Path(out) / f"{kind}_{f}").write_bytes(raw)
+                    named.setdefault(which, {})[part] = f"{kind}_{f}"
+                    size += len(raw)
+            sizes.append({k: z[k] for k in ("metres", "depth", "level", "beds") if k in z} | named)
+        rows.append({k: q[k] for k in ("id", "name", "colour", "rough", "stain", "turns", "follows") if k in q} | dict(sizes=sizes))
     return dict(steep=pack["steep"], list=rows), size
 
 

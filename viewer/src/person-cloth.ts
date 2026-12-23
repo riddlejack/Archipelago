@@ -435,7 +435,7 @@ grid(Part.COLLAR, Set.TOP, COL, CR, (m, heavy, c, row, _s, o) => {
       const u = (r - 3) / 2; lay(lerp(rim - 0.010, end + 0.012, 0.25 + u * 0.75), fat * [1, 1.05, 0.75][r - 3] + ru); _e.copy(o.p);
       if (side >= 0.3 && r === 3) { stand(rim - 0.008, 0.008 + e * 0.3 + fat); if (hypot(o.p.x, o.p.z) < hypot(_e.x, _e.z) && _e.y > rim - 0.02) o.p.copy(_e); }
     }
-    o.crease = 0.6; o.ao = r === 0 ? 0.4 : r === 1 ? 0.7 : r === CR ? 0.55 : 1;
+    o.crease = 0.6; o.ao = r === 0 ? 0.4 : r === 1 ? 0.7 : r === CR ? 0.85 : 1;
   }
   o.s = { a: BONE.CHEST, b: BONE.HEAD, c: BONE.CHEST, wb: 0.42 * smooth(1.47, 1.54, o.p.y), wc: 0 };
   return true;

@@ -2,13 +2,13 @@
 // that the geology of the place says, out of the library (library/make/stone.py): some metres of wall, drawn larger than life from afar; a block, a
 // metre or two of it; and the skin, half a millimetre a pixel. Each comes in once a fair part of it can be made out.
 import {
-  If, abs, atan, cos, cross, dFdx, dFdy, dot, float, floor, fract, length, log2, max, min, mix, mod, normalize, select, sign, sin, smoothstep, step, texture, uniform, vec2, vec3, vec4,
+  If, abs, atan, cos, cross, dFdx, dFdy, dot, exp, float, floor, fract, length, log2, max, min, mix, mod, normalize, select, sign, sin, smoothstep, step, texture, uniform, vec2, vec3, vec4,
 } from './nodes';
 import { Vector3 } from 'three/webgpu';
 import { noiseTexture } from './noise';
 import { chance, dice } from './pick';
 import { PATCH, PIECE, type Broad } from './bulge';
-import type { Surfaces } from './materials';
+import type { Layer, Surfaces } from './materials';
 import { SIDE } from './surface-sums';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -49,15 +49,17 @@ export interface Laid { tint: N; /** slope of the face in the world's axes, to b
 
 export class Grain {
   /** the sizes it is laid in, coarse to fine: which layer, and the metres a square covers */
-  private readonly steps: { layer: number; metres: number; depth: number }[];
+  private readonly steps: { layer: number; other?: number; metres: number; depth: number }[];
   private readonly turns: boolean;
+  private readonly stain?: readonly [number, number, number];
 
   /** `lie` is which way the top of a bed looks, where they don't lie level. */
   constructor(readonly set: Surfaces, id: string, private readonly lie?: readonly [number, number, number]) {
     const k = set.at(id), it = set.list.find((q) => q.id === id)!, by = Math.min(GREAT, FAR / set.metres[k]);
     this.turns = !!it.turns;
-    this.steps = it.sizes.map((_, i) => ({ layer: k + i, metres: set.metres[k + i], depth: set.depth[k + i] }));
-    this.steps.unshift({ layer: k, metres: this.steps[0].metres * by, depth: this.steps[0].depth * by });
+    this.stain = it.stain;
+    this.steps = it.sizes.map((_, i) => ({ layer: k + i, other: set.second.get(k + i), metres: set.metres[k + i], depth: set.depth[k + i] }));
+    this.steps.unshift({ layer: k, other: set.second.get(k), metres: this.steps[0].metres * by, depth: this.steps[0].depth * by });
     this.rough = set.rough[k];
   }
   readonly rough: number;
@@ -76,9 +78,11 @@ export class Grain {
 
   /** From which sides point `p` of a face that looks towards `n` is dressed: two directions along a wall and one from above, with how much of each.
    *  With `slopes` the two along the wall lean back or over halfway where it does: from upright or level alone, grass and grit on a slope are combed out. */
-  private sides(p: N, n: N, slopes = false): Side[] {
+  private sides(p: N, n: N, slopes: boolean | N = false): Side[] {
     const rag = texture(noiseTexture(), vec2(p.x.add(p.y.mul(0.6)), p.z.sub(p.y.mul(0.8))).div(7.3)).level(1).b.sub(0.5).toVar();
-    const top = (slopes ? smoothstep(0.9, 0.94, abs(n.y).add(rag.mul(0.1))) : smoothstep(0.66, 0.72, abs(n.y).add(rag.mul(0.25)))).toVar(), leans = slopes ? step(0.38, abs(n.y).add(rag.mul(0.25))).mul(sign(n.y)).toVar() : null;
+    const flat = smoothstep(0.66, 0.72, abs(n.y).add(rag.mul(0.25))), apart = smoothstep(0.9, 0.94, abs(n.y).add(rag.mul(0.1))), some = typeof slopes !== 'boolean';
+    const top = (some ? mix(flat, apart, slopes) : slopes ? apart : flat).toVar();
+    const leans = slopes ? step(0.38, abs(n.y).add(rag.mul(0.25))).mul(sign(n.y)).mul(some ? slopes : 1).toVar() : null;
     const f = fract(atan(n.z, n.x.add(1e-5)).div(Math.PI).add(1.5)).mul(WAYS).add(rag.mul(0.5)).toVar(), k = floor(f), t = smoothstep(0.46, 0.54, fract(f)).toVar();
     const walls = [0, 1].map((i) => {
       const m = mod(k.add(i), WAYS).toVar(), a = m.mul(Math.PI / WAYS), T = vec3(cos(a), 0, sin(a)).toVar();
@@ -98,9 +102,10 @@ export class Grain {
     return { T: T.mul(u.y).sub(B.mul(u.x)).toVar(), B: T.mul(u.x).add(B.mul(u.y)).toVar() };
   }
 
-  /** No two bays of a wall are alike: each is laid from somewhere else in the square, and half of them the other way round (`zw` are then -1). A rock in
+  /** No two bays of a wall are alike: each is laid from somewhere else in the square, and one without beds half the time upside down (`zw` are then -1); never as in a mirror, which an eye finds at once. A rock in
    *  beds has ragged bands, each less than a square high, that lie as the beds do, in pieces. Any other has patches with no order in them: bands would run along
-   *  some slant of the square sooner or later, and show the same crack every few steps. Both places, and how far over to the second. */
+   *  some slant of the square sooner or later, and show the same crack every few steps. Both places, and how far over to the second. A whole square
+   *  more along it (`x` from 1 on) says that it is the kind's other one that is laid there (`which`). */
   private bays(uv: N, metres: number): { a: N; b: N; t: N } {
     const wave = texture(noiseTexture(), uv.div(vec2(metres * (this.turns ? 5.2 : 9), metres * 5.2))).level(0);
     if (this.turns) {
@@ -109,18 +114,20 @@ export class Grain {
         const k = c.add(vec2(x, y)).toVar(), h = chaos(k).toVar(), d = length(k.add(h.xy.mul(0.7).add(0.15)).sub(q)).toVar();
         If(d.lessThan(near.x), () => { next.assign(near); near.assign(vec3(d, k)); }).ElseIf(d.lessThan(next.x), () => { next.assign(vec3(d, k)); });
       }
-      const at = (k: N) => { const h = chaos(k.add(71.5)).toVar(); return vec4(h.xy, step(0.5, fract(h.z.mul(7))).mul(2).sub(1), step(0.5, h.z).mul(2).sub(1)); };
+      const at = (k: N) => { const h = chaos(k.add(71.5)).toVar(); return vec4(h.x.add(step(0.5, fract(h.z.mul(7)))), h.y, vec2(step(0.5, h.z).mul(2).sub(1))); };
       return { a: at(near.yz).toVar(), b: at(next.yz).toVar(), t: float(1).sub(smoothstep(0, 0.09, next.x.sub(near.x))).mul(0.5).toVar() };
     }
     // a band is cut across as well, and its pieces shoved along it: the beds run on from one to the next
     const q = uv.y.div(metres * 0.83).add(wave.r.mul(5)).toVar(), i = floor(q).toVar(), f = q.sub(i).toVar();
     const r = (k: N) => uv.x.div(metres * PIECE).add(wave.g.mul(3)).add(k.mul(0.381966));
     const x = r(i).toVar(), j = floor(x).toVar(), g = x.sub(j).toVar(), up = min(f, f.oneMinus()).mul(0.83).toVar(), over = min(g, g.oneMinus()).mul(PIECE).toVar();
-    const at = (k: N, l: N) => { const h = chaos(vec2(k, l)).toVar(); return vec4(h.x, fract(k.mul(0.56984)), step(0.5, h.z).mul(2).sub(1), 1); };
+    const at = (k: N, l: N) => { const h = chaos(vec2(k, l)).toVar(); return vec4(h.x.add(mod(l.add(step(0.5, chaos(vec2(k, 7.5)).z)), 2)), fract(k.mul(0.56984)), 1, 1); }; // (next to each other never from the same square)
     const k = i.add(step(0.5, f).mul(2).sub(1)).toVar(), beside = up.greaterThan(over).toVar();
     const b = at(select(beside, i, k), select(beside, j.add(step(0.5, g).mul(2).sub(1)), floor(r(k)))).toVar();
     return { a: at(i, j).toVar(), b, t: float(1).sub(smoothstep(0, 0.05, min(up, over))).mul(0.5).toVar() };
   }
+
+  private which(s: { layer: number; other?: number }, at: N): Layer { return s.other === undefined ? s.layer : [s.layer, mix(float(s.layer), float(s.other), step(1, at.x)).toVar()]; }
 
   /** The rock at a point of the mesh. `dx`, `dy` are its steps to the next pixels, `known` the metres of the finest thing that was measured there (0 where
    *  nothing was), `sun` is toward the sun: the shade of its own cracks comes back in `lit`. */
@@ -136,12 +143,14 @@ export class Grain {
       stands = at.s2 ?? at.n2;
       // (in the sides of a deep pit a facet can stand far from what its corners say, and is dressed by itself: a chip shows less than a smear)
       const flat = normalize(cross(dx, dy)).toVar(), turn = dot(flat, stands).toVar();
-      stands = select(abs(turn).lessThan(0.85), flat.mul(select(turn.lessThan(0), float(-1), float(1))), stands).toVar();
+      stands = select(abs(turn).lessThan(0.86), flat.mul(select(turn.lessThan(0), float(-1), float(1))), stands).toVar();
       ledge = smoothstep(0.78, 0.6, abs(dot(stands, face))).toVar();
       grad.assign(at.n.sub(at.n2).mul(ledge));
     }
-    if (at.p2 || at.b) face = select(abs(dot(stands, face)).lessThan(0.69), stands, face).toVar();
-    const last = this.steps.length - 1, fine = pick(this.sides(p, stands, true)), now = at.loose ? fine : pick(this.sides(p, face)), here = [dx, dy];
+    // (the great sizes go by how it stands from corner to corner, not by each triangle of it, or they lie in shards)
+    const round = at.s2 ?? at.b, off = round ? select(abs(dot(round, face)).lessThan(0.7), float(1), float(0)).toVar() : null;
+    if (off) face = select(off.greaterThan(0.5), round, face).toVar();
+    const last = this.steps.length - 1, fine = pick(this.sides(p, stands, true)), now = at.loose ? fine : pick(this.sides(p, face, off ?? false)), here = [dx, dy];
     this.steps.forEach((s, i) => If(show[i].greaterThan(0.01), () => {
       const was = i === 0 ? at.was : undefined, sides = was ? pick(this.sides(was.p, was.g)) : i === last ? fine : now, n = at.n2 ?? at.n, [dx, dy] = was ? [was.dx, was.dy] : here;
       const c = vec3(0).toVar(), g = vec3(0).toVar(), o = float(0).toVar();
@@ -154,9 +163,9 @@ export class Grain {
           if (i === 0) { const soft = max(show[1].mul(s.metres / 40).div(foot), 1).toVar(); gx.mulAssign(soft); gy.mulAssign(soft); }
           if (chance.on) bay.t.assign(step(dice(3), bay.t));
           const lay = (at: N, w: N) => If(w.greaterThan(0.02), () => {
-            const over = at.zw, to = uv.mul(over).add(at.xy).toVar(), r = S.read(s.layer, to, gx.mul(over), gy.mul(over)), slope = r.slope.mul(over).toVar(), col = r.tint.toVar(), op = r.open.toVar();
+            const over = at.zw, to = uv.mul(over).add(at.xy).toVar(), r = S.read(this.which(s, at), to, gx.mul(over), gy.mul(over)), slope = r.slope.mul(over).toVar(), col = r.tint.toVar(), op = r.open.toVar();
             If(known.greaterThan(0), () => {
-              const b = S.broad(s.layer, to, level);
+              const b = S.broad(this.which(s, at), to, level);
               col.assign(col.div(max(b.tint, 0.05)));
               slope.subAssign(b.slope.mul(over));
             });
@@ -171,7 +180,7 @@ export class Grain {
             If(L.z.greaterThan(0), () => {
               const level = max(log2(max(foot.div(s.metres / 1024), 1)), 0.5);
               const at = select(bay.t.lessThan(0.5), bay.a, bay.b).toVar(), over = at.zw;
-              const shade = S.shadow(s.layer, uv.mul(over).add(at.xy), vec3(L.xy.mul(at.zw), L.z), level, float(s.metres));
+              const shade = S.shadow(this.which(s, at), uv.mul(over).add(at.xy), vec3(L.xy.mul(at.zw), L.z), level, float(s.metres));
               lit.mulAssign(mix(float(1), shade, show[i].mul(smoothstep(s.metres / 260, s.metres / 420, foot))));
             });
           });
@@ -186,6 +195,15 @@ export class Grain {
         open.assign(min(open, mix(float(1), smoothstep(0.02, 0.62, o).mul(0.7).add(0.3), w)));
       });
     }));
+    // the stains of a wall, which in a square would come back with it: drawn out along the beds, and nowhere twice
+    if (this.stain && !at.loose) {
+      const long = this.turns ? 1.3 : 4.5, spots = float(0).toVar();
+      for (const q of now) If(q.w.greaterThan(0.02), () => {
+        const cloud = (m: number, over: number) => texture(noiseTexture(), q.uv.div(vec2(m * long, m)).add(over)).grad(along(q, dx).div(vec2(m * long, m)), along(q, dy).div(vec2(m * long, m)));
+        spots.addAssign(cloud(11.3, 0.21).r.sub(0.5).mul(2.6).add(cloud(2.9, 0.57).r.sub(0.5).mul(2.6)).add(cloud(0.83, 0.83).g.sub(0.5).mul(1.6)).mul(q.w));
+      });
+      tint.mulAssign(exp(vec3(...this.stain).mul(spots).mul(select(known.greaterThan(0), float(0), float(1)))));
+    }
     // a face that has already turned from the survey's by a lot is not turned as much again
     grad.divAssign(max(dot(grad, grad).mul(0.12).add(1), 1));
     return { tint, grad, open, rough: float(this.rough).sub(smoothstep(1, 1.6, tint.g).mul(0.05)), lit };
@@ -205,10 +223,10 @@ export class Grain {
         for (const q of sides) If(q.w.greaterThan(0.02), () => {
           const uv = q.uv.div(s.metres).toVar(), bay = this.bays(q.uv, s.metres);
           const one = (at: N, w: N) => If(w.greaterThan(0.02), () => {
-            const over = at.zw, to = uv.mul(over).add(at.xy).toVar(), z = this.set.height(s.layer, to, level).toVar();
-            If(known.greaterThan(0), () => { z.subAssign(this.set.height(s.layer, to, max(coarse, level))); });
+            const over = at.zw, to = uv.mul(over).add(at.xy).toVar(), z = this.set.height(this.which(s, at), to, level).toVar();
+            If(known.greaterThan(0), () => { z.subAssign(this.set.height(this.which(s, at), to, max(coarse, level))); });
             h.addAssign(z.mul(w));
-            if (lean) { const b = this.set.broad(s.layer, to, max(level, 3)).slope.mul(over); g.addAssign(q.T.mul(b.x).add(q.B.mul(b.y)).mul(w)); }
+            if (lean) { const b = this.set.broad(this.which(s, at), to, max(level, 3)).slope.mul(over); g.addAssign(q.T.mul(b.x).add(q.B.mul(b.y)).mul(w)); }
           });
           one(bay.a, q.w.mul(float(1).sub(bay.t)));
           one(bay.b, q.w.mul(bay.t));
@@ -230,9 +248,14 @@ export class Grain {
   /** Its broadest step as numbers, for the wall's own shape (bulge.ts). */
   async broad(): Promise<Broad> {
     await this.set.there;
-    const s = this.steps[0], side = SIDE / 8, from = this.set.relief.image.data as unknown as Uint8Array, o = s.layer * SIDE * SIDE * 4, heights = new Float32Array(side * side);
-    for (let j = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++) heights[(j >> 3) * side + (i >> 3)] += from[o + (j * SIDE + i) * 4 + 2] / (64 * 255);
-    return { heights, side, metres: s.metres, depth: s.depth, turns: this.turns, ways: WAYS, lie: this.lie };
+    const s = this.steps[0], side = SIDE / 8, from = this.set.relief.image.data as unknown as Uint8Array;
+    const read = (layer: number) => {
+      const o = layer * SIDE * SIDE * 4, out = new Float32Array(side * side);
+      for (let j = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++) out[(j >> 3) * side + (i >> 3)] += from[o + (j * SIDE + i) * 4 + 2] / (64 * 255);
+      return out;
+    };
+    const heights = read(s.layer);
+    return { heights, other: s.other === undefined ? heights : read(s.other), side, metres: s.metres, depth: s.depth, turns: this.turns, ways: WAYS, lie: this.lie };
   }
 
   /** The deepest and highest it may stand, metres. */

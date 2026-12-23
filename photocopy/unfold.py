@@ -7,6 +7,7 @@ surveyed ground. The two are fitted to each other, and each thing is then moved 
 
 from __future__ import annotations
 
+import base64
 import functools
 import gzip
 from dataclasses import replace
@@ -595,6 +596,7 @@ def gone(u: dict, trees: np.ndarray, surveyed: bool, old: bool = False) -> np.nd
         ball = np.array([(0, 0.95, 0), (0, 0.7, 0), (0, 0.45, 0)] + [(q * np.cos(t), f, q * np.sin(t)) for f, q in ((0.45, 0.8), (0.65, 0.8), (0.8, 0.6), (0.92, 0.3)) for t in a])
         T = trees[near]
         P = np.stack([T[:, None, 0] + ball[:, 0] * T[:, None, 4], T[:, None, 1] + ball[:, 1] * T[:, None, 3], T[:, None, 2] + ball[:, 2] * T[:, None, 4]], -1)
+        crown = P
         inside, through = (v.reshape(P.shape[:2]) for v in seen_through(u, P.reshape(-1, 3)))
         inside = inside & ~seen_through(u, P.reshape(-1, 3), 0.8, before=True)[1].reshape(P.shape[:2])  # what somebody stands before says nothing
         out[near] |= (inside.sum(1) >= 3) & (through.sum(1) > 0.6 * inside.sum(1))
@@ -626,7 +628,7 @@ def gone(u: dict, trees: np.ndarray, surveyed: bool, old: bool = False) -> np.nd
                     upper = into & (rank <= np.maximum(reach, 1)[:, None] * 0.4 + 1)
                     out[near[tall]] |= (reach >= 4) & ((past_ & upper).sum(1) >= 0.85 * upper.sum(1))
         if not surveyed:  # a tree thrown in by guesswork, where the photo has a real one to stand up
-            inside, past = (v.reshape(P.shape[:2])[:, :3] for v in seen_through(u, P.reshape(-1, 3), 0.62))
+            inside, past = (v.reshape(crown.shape[:2])[:, :3] for v in seen_through(u, crown.reshape(-1, 3), 0.62))
             out[near] |= (inside.sum(1) >= 2) & (past.sum(1) >= 2)
         # its crown may be lost among others; the ground where its trunk would stand is plain to see
         up = np.array([0.3, 0.8, 1.3, 1.8, 2.3])
@@ -707,6 +709,61 @@ def as_they_were(u: dict, trees: np.ndarray, lost: np.ndarray, reach: float = 25
     return share, lost
 
 
+def as_they_stood(u: dict, world, trees: np.ndarray, image: np.ndarray, reach: float = 2500.0) -> np.ndarray:
+    """The trees an old photo shows where none stand now: rows like those of `trees`, each the twin of one that still grows near by, and as
+    tall as the photo leaves room for."""
+    from . import surface
+    c = u["camera"]
+    none = trees[:0]
+    if u.get("wet") is None or len(trees) < 50:
+        return none
+    from scipy.spatial import cKDTree
+    rng = np.random.default_rng(11)
+    tall = trees[trees[:, 3] > 5]
+    if len(tall) < 50:
+        return none
+    step = float(np.clip(np.median(tall[:, 4]) * 1.9, 4, 9))
+    g = np.arange(-reach, reach, step)
+    x, z = (v.ravel() for v in np.meshgrid(g, g))
+    x, z = c.x + x + rng.uniform(-.4, .4, len(x)) * step, c.z + z + rng.uniform(-.4, .4, len(z)) * step
+    away = np.hypot(x - c.x, z - c.z)
+    m = (away > 60) & (away < reach)
+    x, z = x[m], z[m]
+    h, w = u["free"].shape
+    # only what the frame holds, before anything dear
+    y = np.asarray(world.height(x, z, "ground"))
+    px, d = c.project(np.column_stack([x, y, z]))
+    m = (d > 1) & (px[:, 0] >= 0) & (px[:, 0] < w) & (px[:, 1] >= -h * .05) & (px[:, 1] < h * 1.05)
+    x, y, z = x[m], y[m], z[m]
+    old, there = cKDTree(tall[:, [0, 2]]), cKDTree(trees[:, [0, 2]])
+    near, n = old.query(np.column_stack([x, z]), 60)
+    pick = n[np.arange(len(x)), rng.integers(0, 60, len(x))]
+    ok = (near[:, 0] < 400) & (there.query(np.column_stack([x, z]))[0] > step * .8)
+    x, y, z, pick = x[ok], y[ok], z[ok], pick[ok]
+    new = tall[pick].copy()
+    new[:, 0], new[:, 1], new[:, 2] = x, y, z
+    thick = np.ones(len(new), bool)
+    pic = woods(image, (h, w))
+    for up in (.1, .5):  # it takes trees at its foot and trees at its crown
+        px, d = c.project(new[:, :3] + np.array([[0, 1, 0]]) * up * new[:, 3:4])
+        on = (d > 1) & (px[:, 0] >= 0) & (px[:, 0] < w) & (px[:, 1] >= 0) & (px[:, 1] < h)
+        i, j = np.clip(px, 0, (w - 1, h - 1)).astype(int).T
+        thick &= on & (pic[j, i] > .8) & ~u["wet"][j, i] & (u["free"][j, i] * d < 2.5)
+    wide = np.ones(len(new), bool)  # not yet told by a finer ring
+    for r, g in enumerate(world.grids):
+        kinds = world.data["classes"][r]
+        by = kinds.shape[0] // g.n
+        inside = wide & g.contains(new[:, 0], new[:, 2])
+        i, j = (np.clip(np.rint(v).astype(int), 0, g.n - 1) for v in g.rc(new[inside, 0], new[inside, 2]))
+        thick[inside] &= ~np.isin(kinds[::by, ::by][i, j], (surface.BED, surface.ASPHALT, surface.PAVING, surface.ROCK, surface.SAND))
+        wide &= ~inside
+    new = new[thick]
+    share, lost = as_they_were(u, new, np.zeros(len(new), bool))
+    new[:, 3] *= share
+    new[:, 4] *= share ** .7
+    return new[~lost & (new[:, 3] > 2)]
+
+
 def in_the_way(u: dict, world, reach: float = 90.0) -> np.ndarray | None:
     """How much too high the ground of the near ring is, cell by cell, seeing what the photo saw over it; None where it is not.
 
@@ -754,6 +811,21 @@ def bare(u: dict, world, reach: float = 40.0) -> np.ndarray:
     P = np.column_stack([X[r, q], np.asarray(world.height(X[r, q], Z[r, q])) + 0.6, Z[r, q]])
     out[r, q] = seen_through(u, P, 1.25)[1]
     return out | (away < 3.0)
+
+
+def overlooked(u: dict, world, reach: float = 160.0, cell: float = 2.5) -> dict | None:
+    """Where the photo looks out over whatever would stand seven metres tall: no lamp and no pole is made up there. A square of `n` cells
+    whose corner is (`x`, `z`), a bit a cell, row by row toward the south."""
+    c, n = u["camera"], round(2 * reach / cell)
+    x0, z0 = round(float(c.x) - reach, 2), round(float(c.z) - reach, 2)
+    X, Z = np.meshgrid(x0 + (np.arange(n) + .5) * cell, z0 + (np.arange(n) + .5) * cell)
+    away = np.hypot(X - c.x, Z - c.z)
+    r, q = np.nonzero((away < reach) & (away > 2))
+    y = np.asarray(world.height(X[r, q], Z[r, q], "ground"))
+    seen, past = (np.stack(v) for v in zip(*(seen_through(u, np.column_stack([X[r, q], y + h, Z[r, q]])) for h in (3., 4., 5., 6., 7.))))
+    out = np.zeros((n, n), bool)
+    out[r, q] = (seen.sum(0) >= 2) & (past | ~seen).all(0)
+    return dict(x=x0, z=z0, cell=cell, n=n, bits=base64.b64encode(np.packbits(out).tobytes()).decode()) if out.any() else None
 
 
 def mapped(u: dict, world) -> np.ndarray:
@@ -862,6 +934,29 @@ def level(u: dict, image: np.ndarray, size: tuple[int, int]) -> np.ndarray:
     return (cv2.GaussianBlur(out, (0, 0), 2) * 255).astype(np.uint8)
 
 
+def lone(q: np.ndarray, alpha: np.ndarray, taken: np.ndarray | None = None) -> np.ndarray:
+    """Every small thing that stands by itself, a sign on its hooks, a lamp, at one distance: read pixel by pixel, its edge trails off toward what is behind."""
+    h, w = q.shape
+    on = cv2.resize((alpha > 40).astype(np.uint8), (w, h), interpolation=cv2.INTER_AREA) > 0
+    n, tag, stat, _ = cv2.connectedComponentsWithStats(on.astype(np.uint8), connectivity=8)
+    q = q.copy()
+    for i in range(1, n):
+        x, y, wide, tall, size = stat[i]
+        if max(wide, tall) > .06 * w or size < 6 or min(x, y) < 3 or x + wide > w - 3 or y + tall > h - 3:
+            continue
+        box = np.s_[y - 3:y + tall + 3, x - 3:x + wide + 3]
+        own = tag[box] == i
+        v = q[box][own]
+        v = v[v > 0]
+        if len(v) < 4:
+            continue
+        about = ndimage.binary_dilation(own, iterations=2) & (own | (tag[box] == 0))
+        if taken is not None:
+            about &= ~taken[box]
+        q[box][about] = np.median(v)
+    return q
+
+
 def _grown(q: np.ndarray, stands: np.ndarray, by: int = 3) -> tuple[np.ndarray, np.ndarray]:
     """What stands, carried on a little past its edge at the distance it has there, for the cut to fall in."""
     q, on = q.copy(), stands.copy()
@@ -900,6 +995,7 @@ def write(path, u: dict, world, image: np.ndarray | None = None, shown: dict | N
             round_ = got[2]
             known = known | round_
             a = sticks.without(a, round_)
+        q = lone(q, a, round_)
         Image.fromarray(np.dstack([a, broken, level(u, image, a.shape)])).save(path.with_name(name), quality=88, method=5)
         more["cut"] = name
     v = (np.round(q / max(top, 1e-6) * 32767).astype(np.uint16) << 1) | known.astype(np.uint16)

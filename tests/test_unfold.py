@@ -92,7 +92,11 @@ def test_people_get_their_trousers_back():
 
 def test_an_edited_photo_does_not_colour_the_ground(world, stood):
     from photocopy import dress, surface
-    u = stood["u"]
+    u, near = stood["u"], world.data["classes"][0].copy()
+    mown = near == surface.GRASS
+    mown[:, (np.arange(near.shape[1]) // 40) % 2 == 0] = False
+    near[mown] = surface.SOIL  # ploughed strips: it takes two kinds of ground to tell one from the other
+    world = replace(world, data=dict(world.data, classes=[near, *world.data["classes"][1:]]))
     h, w = u["free"].shape
     image = np.full((h, w, 3), (150, 120, 90), np.uint8)  # a brown day
     seen = dress.learn(world, u, image)
@@ -257,3 +261,73 @@ def test_a_wood_is_told_from_open_ground_by_its_streaks():
     im = np.where(np.arange(600)[None] < 300, tall / tall.std(), flat / flat.std())
     got = woods(np.clip(110 + 35 * im, 0, 255).astype(np.uint8), (400, 600))
     assert np.median(got[60:340, 40:260]) > .9 and np.median(got[60:340, 340:560]) < .1
+
+
+def test_a_small_thing_by_itself_stands_at_one_distance():
+    from photocopy import unfold
+    q, alpha = np.full((60, 200), 1 / 400, np.float32), np.zeros((120, 400), np.uint8)
+    alpha[40:60, 60:76] = 255
+    q[20:30, 30:38] = 1 / 12
+    q[29, 30:38] = 1 / 60  # its lower edge trails off
+    alpha[90:120] = 255  # the bank below is no small thing
+    q[45:60] = np.linspace(1 / 30, 1 / 8, 15)[:, None]
+    out = unfold.lone(q, alpha)
+    assert np.allclose(out[20:30, 30:38], 1 / 12)
+    assert np.allclose(out[45:60], q[45:60])
+
+
+def test_no_pole_is_made_up_where_the_photo_looks_over_it():
+    import base64
+    from photocopy import unfold
+
+    class Flat:
+        def height(self, x, z, what="top"):
+            return np.zeros(np.shape(x))
+
+    c = Camera(width=400, height=300, x=0.0, y=1.6, z=0.0, yaw=90.0, pitch=5.0, roll=0.0, f=300.0)
+    free = np.full((300, 400), 1e-4, np.float32)
+    free[:, 200:] = 1 / 5  # on the right something stands five metres off, and hides what is behind it
+    o = unfold.overlooked(dict(camera=c, free=free), Flat())
+    on = np.unpackbits(np.frombuffer(base64.b64decode(o["bits"]), np.uint8))[:o["n"] ** 2].reshape(o["n"], o["n"])
+    at = lambda x, z: on[int((z - o["z"]) / o["cell"]), int((x - o["x"]) / o["cell"])]
+    assert at(40, -10) and not at(40, 10) and not at(-40, 0)
+
+
+def test_a_wood_felled_since_an_old_photo_stands_again():
+    from types import SimpleNamespace
+
+    from scipy import ndimage
+
+    from photocopy import surface, unfold
+    from photocopy.raster import Grid
+    from photocopy.camera import Camera
+    # an eye forty metres up; the photo is all wood on the left and all open ground on the right, and today trees stand only far off on the right
+    c, rng = Camera(600, 400, 0.0, 40.0, 0.0, 0, -8, 0, 500.0), np.random.default_rng(2)
+    n = rng.standard_normal((400, 600))
+    tall, flat = ndimage.gaussian_filter(n, (6, 1.2)), ndimage.gaussian_filter(n, (1.2, 6))
+    im = np.clip(110 + 35 * np.where(np.arange(600)[None] < 300, tall / tall.std(), flat / flat.std()), 0, 255).astype(np.uint8)
+    trees = np.zeros((400, 12), np.float32)
+    trees[:, 0], trees[:, 2], trees[:, 3], trees[:, 4] = rng.uniform(150, 260, 400), rng.uniform(-420, -300, 400), 12, 2.5
+    g = Grid(512, 512)
+    kinds = np.full((512, 512), surface.GRASS)
+    kinds[:, :240] = surface.BED  # a river takes no trees, whatever the photo looks like
+    w = SimpleNamespace(grids=[g], data=dict(classes=[kinds]), height=lambda x, z, what="ground": np.zeros(np.shape(x)))
+    Y, X = np.mgrid[0:400, 0:600]
+    R = c.rays(np.column_stack([X.ravel() + .5, Y.ravel() + .5]))
+    free = np.maximum(-R[:, 1] / 40 / (R @ -c.rotation()[:, 2]), 1 / 3000).reshape(400, 600).astype(np.float32)
+    got = unfold.as_they_stood(dict(camera=c, free=free, sure=None, wet=np.zeros((400, 600), bool)), w, trees, im, reach=600.0)
+    assert len(got) > 100 and got.shape[1] == 12
+    px = c.project(got[:, :3])[0]
+    assert (px[:, 0] < 330).all() and got[got[:, 2] > -500, 0].min() > -34
+
+
+def test_trees_by_guesswork_beside_the_lens_and_far_off_at_once():
+    from photocopy import unfold
+    from photocopy.camera import Camera
+    c = Camera(300, 200, 0.0, 1.6, 0.0, 0, 0, 0, 250.0)
+    trees = np.array([[2.5, 0, -3, 9, 2.4], [1, 0, -15, 9, 2], [-8, 0, -40, 12, 3], [10, 0, -90, 12, 3]], np.float32)
+    u = dict(camera=c, free=np.full((200, 300), 1 / 200, np.float32), near=np.zeros((200, 300), np.float32))
+    for old in (False, True):
+        for surveyed in (False, True):
+            assert unfold.gone(u, trees, surveyed, old).shape == (4,)
+    assert unfold.gone(u, trees, False)[1:].all()  # the photo sees two hundred metres
