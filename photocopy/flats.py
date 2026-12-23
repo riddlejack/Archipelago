@@ -60,12 +60,16 @@ def lay(w, ident: str, u: dict | None, image: np.ndarray, log=print) -> bool:
     H, W = image.shape[:2]
     v = np.log((image if image.ndim == 2 else image.mean(-1)).astype(np.float32) + 4)
     tone = cv2.remap(cv2.GaussianBlur(v, (0, 0), 1.0), (px[:, 0] * W / wide).astype(np.float32), (px[:, 1] * H / h).astype(np.float32), cv2.INTER_LINEAR).ravel()
-    pale = tone > np.percentile(tone, 70) - .9  # (a bank in deep shade says nothing of what lies on it)
-    i, j, tone = i[pale], j[pale], tone[pale]
+    blur = lambda m: ndimage.gaussian_filter(m.astype(np.float32), 25 / g.cell)
     has, light = np.zeros((g.n, g.n), bool), np.zeros((g.n, g.n), np.float32)
+    # a bank in deep shade says nothing of what lies on it; a dark spot among pale stones is low growth
+    has[i, j] = pale = tone > np.percentile(tone, 70) - .9
+    asked = np.zeros_like(has)
+    asked[i, j] = True
+    pale |= (blur(has) > .4 * blur(asked))[i, j]
+    i, j, tone = i[pale], j[pale], tone[pale]
     has[i, j], light[i, j] = True, tone
     # against what lies about it, for the sun does not fall on all of it alike
-    blur = lambda m: ndimage.gaussian_filter(m.astype(np.float32), 25 / g.cell)
     light = np.where(has, light - blur(np.where(has, light, 0)) / np.maximum(blur(has), 1e-3), 0)
     whole = ndimage.binary_opening(ndimage.binary_closing(has, iterations=2), iterations=2) & low  # (a bush hides a little of it)
     lab, n = ndimage.label(whole)

@@ -49,6 +49,24 @@ def test_the_page_reads_the_same(tmp_path):
         _check(b, np.array(v))
 
 
+@node
+def test_the_page_reads_exceptions_that_stand_unpacked(tmp_path):
+    # begins at 5; then four numbers of one bit (1 0 1 0), of which the second and the fourth are 300 and 40,000 times two larger
+    block = [5, 1 << 6 | 1, 2, 0b0101, 255, *(300).to_bytes(2, "little"), *(40000).to_bytes(2, "little"), 1, 3]
+    said = _node(tmp_path, "say([...numbers(new Uint8Array(given), 5)]);", block)
+    steps = [-1, 300, -1, 40000]  # up is even, down is odd
+    want = (5 + np.cumsum([0, *steps])).astype(np.int16)
+    assert said == want.tolist()
+
+
+def test_a_year_that_cannot_be_read_costs_no_more_than_itself(monkeypatch):
+    def odd(*_):
+        raise OverflowError("too large a number")
+    monkeypatch.setattr(archive, "series", odd)
+    with pytest.raises(net.Unavailable):
+        archive.year(40.7, -74., datetime(2025, 7, 1, tzinfo=timezone.utc))
+
+
 # a week with a snowstorm in it, then a thaw with rain: hours from 1 December 2020
 FROM = int(datetime(2020, 12, 1, tzinfo=timezone.utc).timestamp() // 3600)
 

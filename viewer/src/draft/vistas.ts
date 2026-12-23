@@ -1,5 +1,6 @@
 // WHERE ONE WOULD STOP AND LOOK: the spot near by with the most to see from it, for who comes to a canyon, a coast or a mountain and not to a
 // street. Viewpoints on the map come first. The rest are found by looking out from many spots, over the ground, the woods and the roofs.
+import type { FallsDoc } from '../falls';
 import type { ViewDoc } from '../load';
 import { ASPHALT, BED, FOREST, PAVING, ROOFTOP, type Grounds } from './ground';
 import { RINGS, type Plot } from './plot';
@@ -72,4 +73,32 @@ export function vista(plot: Plot, on: Grounds, wet: (Uint8Array | null)[], sun: 
   const b = all.sort((p, q) => q.score - p.score)[0];
   if (!b || b.score < { wild: 3, country: 7, town: 14, city: 22 }[kind]) return null;
   return { name: b.name ? `From ${b.name}` : `Looking ${NAMES[Math.round(b.yaw / 45) % 8]}`, x: +b.x.toFixed(2), z: +b.z.toFixed(2), y: +(plot.ground(b.x, b.z) + EYE).toFixed(2), yaw: +b.yaw.toFixed(1), pitch: +b.pitch.toFixed(1), score: +b.score.toFixed(2) };
+}
+
+/** Where one stands before a waterfall: down by its foot, far enough off to have all of it, with nothing in between. */
+export function below(plot: Plot, on: Grounds, wet: Uint8Array | null, falls: FallsDoc | undefined): ViewDoc | null {
+  const H = RINGS[0].half, n = Math.round(Math.sqrt(on.classes[0].length)), inside = (x: number, z: number): boolean => Math.max(Math.abs(x), Math.abs(z)) < H - 2, cell = (x: number, z: number): number => Math.floor(z + H) * 1024 + Math.floor(x + H);
+  const cls = (x: number, z: number): number => on.classes[0][Math.floor(((z + H) / (2 * H)) * n) * n + Math.floor(((x + H) / (2 * H)) * n)];
+  let best: ViewDoc | null = null, most = 0;
+  for (const f of falls?.each ?? []) {
+    const [fx, fy, fz] = f.foot, away = Math.hypot(fx, fz), tall = Math.min(f.high, 250);
+    if (f.high < 7 || away > 480) continue;
+    for (const turn of [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05]) for (const off of [0.75, 1, 1.3, 1.7, 2.2]) {
+      const c = Math.cos(turn), s = Math.sin(turn), u = f.way[0] * c - f.way[1] * s, v = f.way[0] * s + f.way[1] * c, d = 8 + off * tall, x = fx + u * d, z = fz + v * d;
+      if (!inside(x, z) || on.low[cell(x, z)] === 255 || wet?.[cell(x, z)]) continue;
+      const c0 = cls(x, z), y = plot.ground(x, z) + EYE, slope = Math.hypot(plot.ground(x + 2, z) - plot.ground(x - 2, z), plot.ground(x, z + 2) - plot.ground(x, z - 2)) / 4;
+      if (c0 === BED || c0 === ROOFTOP || slope > 0.8) continue;
+      let seen = 0;
+      for (const part of [0.1, 0.35, 0.65, 0.95]) {
+        let clear = true;
+        for (let t = 3; t < d - 4 && clear; t += 2) { const px = x - u * t, pz = z - v * t; clear = plot.ground(px, pz) + (on.low[cell(px, pz)] === 255 ? 7 : cls(px, pz) === FOREST ? 8 : 0) < y + ((fy + part * f.high - y) * t) / d - 0.2; }
+        if (clear) seen++;
+      }
+      const score = (seen / 4) * (6 + Math.min(12, f.high / 6)) + (f.name ? 6 : 0) - away / 60 - slope * 4 - Math.abs(off - 1.3) * 2 - Math.abs(Math.abs(turn) - 0.35) * 2 - (c0 === FOREST ? 3 : c0 === ASPHALT ? 1 : 0);
+      if (seen < 2 || score <= most) continue;
+      most = score;
+      best = { name: f.name ? `Below ${f.name}` : 'Below the falls', x: +x.toFixed(2), z: +z.toFixed(2), y: +y.toFixed(2), yaw: +((Math.atan2(-u, v) * D + 360) % 360).toFixed(1), pitch: +Math.max(-5, Math.min(24, 0.8 * Math.atan2(fy + f.high / 2 - y, d) * D)).toFixed(1), score: +score.toFixed(2) };
+    }
+  }
+  return best;
 }

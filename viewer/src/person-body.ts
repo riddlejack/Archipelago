@@ -12,7 +12,7 @@ import { doneVeiling } from './person-veil';
 import { HAT_NAMES, PROPS, SHOES, SHOE_KINDS } from './person-gear';
 
 export { Part, Set } from './person-form';
-export { HAIR_NAMES } from './person-hair';
+export { HAIRS, HAIR_NAMES } from './person-hair';
 
 const { sin, cos, abs, max, min, floor } = Math;
 

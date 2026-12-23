@@ -29,7 +29,7 @@ OUTLINES = {
     "~oval": [(0, .01), (.08, .12), (.24, .235), (.44, .27), (.64, .23), (.83, .125), (1, 0)],
     "~petal": [(0, .03), (.2, .07), (.45, .18), (.68, .29), (.85, .29), (.95, .20), (1, .07), (.985, 0)],
     "~obovate": [(0, .01), (.12, .07), (.32, .17), (.55, .255), (.73, .265), (.88, .18), (1, 0)],
-    "fan": [(0, .004), (.20, .10), (.42, .205), (.50, .205), (.66, .12), (.84, .045), (1, 0)],
+    "fan": [(0, .004), (.25, .122), (.52, .255), (.60, .27), (.72, .165), (.86, .055), (1, 0)],
     "~lance": [(0, .008), (.12, .05), (.32, .085), (.52, .085), (.74, .055), (.90, .022), (1, 0)],
     "~paddle": [(0, .012), (.05, .30), (.16, .44), (.40, .48), (.66, .46), (.84, .36), (.95, .17), (1, 0)],
     "~taro": [(.24, .012), (.10, .10), (0, .22), (.02, .33), (.16, .42), (.34, .42), (.56, .32), (.76, .18), (.92, .06), (1, 0)],
@@ -37,7 +37,7 @@ OUTLINES = {
     "~robur": [(0, .012), (.012, .035), (.045, .036), (.12, .055), (.185, .122), (.235, .150), (.275, .135), (.29, .062), (.335, .070), (.41, .195), (.47, .232), (.515, .205), (.525, .098), (.575, .108), (.655, .262), (.72, .292), (.765, .255), (.77, .132), (.815, .135), (.87, .195), (.915, .165), (.93, .115), (.965, .10), (.992, .05), (1, 0)],
     "red oak": [(0, .01), (.02, .03), (.06, .06), (.1, .088), (.13, .10), (.185, .145), (.235, .23), (.275, .305), (.285, .205), (.32, .115), (.385, .23), (.435, .355), (.46, .315), (.52, .33), (.58, .355), (.645, .405), (.62, .27), (.60, .16), (.62, .115), (.69, .155), (.75, .185), (.835, .225), (.815, .135), (.825, .085), (.89, .075), (.925, .078), (.94, .045), (1, 0)],
     "~aspen": [(0, .01), (-.015, .1), (.01, .22), (.08, .345), (.2, .43), (.36, .46), (.52, .43), (.68, .335), (.81, .205), (.895, .095), (.94, .04), (1, 0)],
-    "~cottonwood": [(0, .01), (-.02, .12), (-.015, .27), (.04, .4), (.13, .475), (.24, .485), (.38, .43), (.54, .32), (.69, .2), (.8, .105), (.885, .045), (.94, .018), (1, 0)],
+    "~cottonwood": [(0, .01), (-.02, .12), (-.015, .27), (.04, .4), (.13, .475), (.24, .485), (.38, .45), (.54, .362), (.69, .24), (.8, .13), (.885, .054), (.94, .02), (1, 0)],
     "~narrowleaf": [(0, .01), (.05, .045), (.14, .095), (.28, .14), (.42, .147), (.58, .122), (.74, .075), (.88, .028), (1, 0)],
     "~rhomb": [(0, .01), (.015, .12), (.07, .28), (.16, .39), (.26, .43), (.38, .40), (.54, .28), (.68, .17), (.8, .085), (.89, .035), (1, 0)],
     "~beech": [(0, .01), (.03, .07), (.11, .19), (.26, .3), (.45, .345), (.63, .325), (.79, .235), (.9, .115), (.965, .035), (1, 0)],
@@ -180,7 +180,7 @@ def blade(shape: str, colour, wide: float = 1, teeth: int = 0, bite: float = .01
 
 def _petiole(long: float, colour, rng) -> Mesh:
     """A leaf's stalk: never quite straight."""
-    t, y, z = np.linspace(0, 1, 7), rng.normal(0, .10) * long, rng.uniform(.04, .16) * long
+    t, y, z = np.linspace(0, 1, 7), rng.normal(0, .10) * long, rng.uniform(.04, .16) * long + rng.uniform(0, .5) * max(0, long - .25)  # a long one bows over under its leaf
     return rod(np.column_stack([t * long, y * np.sin(np.pi * t), z * np.sin(np.pi * t)]), [.0065, .005, .0042, .004, .0042, .0045, .005], colour, 4)
 
 
@@ -370,6 +370,32 @@ def scales(sp: dict, rng) -> Mesh:
     return join(parts)
 
 
+def bell(k: dict, colour, throat, rng) -> Mesh:
+    """A trumpet all of one skin: a narrow neck that swells and leans over, a mouth, and lobes joined at their feet that roll back and ruffle. Its neck is at 0, its mouth to x; `size` is 1."""
+    n, m = k["petals"], k["petals"] * 6
+    tube, mouth, flare = k["tube"], k["mouth"], k.get("cup", .75)
+    t = np.array([0, .12, .3, .5, .7, .86, 1.0, 1.14, 1.32, 1.52, 1.68])
+    a = np.arange(m + 1) * 2 * math.pi / m
+    wave, lean, rim = rng.uniform(0, 6.28, 3), rng.uniform(.10, .22), rng.normal(0, .08, n)
+    V, uv, tint = [], [], []
+    for q in t:
+        lobe = np.abs(np.cos(a * n / 2)) ** .38  # 1 along the middle of a lobe, 0 between two
+        r = mouth * np.interp(q, [0, .12, .3, .5, .7, .86, 1], [.22, .27, .55, .82, .96, .95, 1.0])
+        x = tube * (min(q, 1) - 1) * np.ones(m + 1)
+        r = r * np.ones(m + 1) * (1 + .05 * np.cos(2 * a))  # a little flat, as these are
+        if q > 1:
+            out = (q - 1) / .68 * (.25 + .75 * lobe) * (1 + rim[(np.round(a * n / 6.2832).astype(int)) % n])
+            r = r + out * k.get("wide", 1.6) * .30
+            x = x + out * flare * .34 - .20 * out**2 + .05 * out * np.sin(a * n * 1.5 + wave[0]) + .035 * out * np.sin(a * n * 3 + wave[1])
+        V.append(np.column_stack([x, r * np.cos(a), r * np.sin(a) - lean * np.clip(tube + x, 0, None) ** 2 / tube]))
+        uv.append(np.column_stack([np.full(m + 1, min(q / 1.68, 1)), 2 * np.abs((a * n / 6.2832 + .5) % 1 - .5) * 2 - 1]))
+        in_ = float(np.interp(q, [0, .6, 1, 1.25], [.92, .86, .74, 1.04]))
+        tint.append(np.tile(colour * in_ * (throat * (1 - min(1, q / 1.2)) + min(1, q / 1.2)), (m + 1, 1)) * (.93 + .10 * lobe[:, None]))
+    f = [tri for i in range(len(t) - 1) for j in range(m) for o in [i * (m + 1) + j] for tri in ((o, o + 1, o + m + 1), (o + 1, o + m + 2, o + m + 1))]
+    v = np.vstack(V).astype(np.float32)
+    return Mesh(v, np.array(f, np.int32), np.vstack(uv).astype(np.float32), np.vstack(tint).astype(np.float32), np.full(len(v), FLOWER, np.float32))
+
+
 def petals(sp: dict, rng) -> Mesh:
     """A truss of flowers: `flower` has colour, petals, size (of the unit), many, and whether they hang. Or with `ball`, a fruit."""
     k = sp["flower"]
@@ -385,8 +411,11 @@ def petals(sp: dict, rng) -> Mesh:
         a = i * 2.39996
         girth = k.get("girth", .16)  # of a spike at its foot, in shares of its length
         at = np.array([.12 + .8 * t, math.cos(a) * girth * (1.2 - t), math.sin(a) * girth * (1.2 - t)]) if k.get("spike") else np.array([k.get("at", .75) + .22 * math.cos(a) * math.sqrt(t), .30 * math.sin(a) * math.sqrt(t), .10 * (1 - t)])
-        face = unit(at - [.3 if k.get("spike") else .55, 0, 0] + rng.normal(0, .12, 3) + [0, 0, .30])  # shown from the side: they look toward us as well as up
+        face = unit(at - [.3 if k.get("spike") else .55, 0, 0] + rng.normal(0, .12, 3) + [0, 0, .30 - k.get("nod", 0)])  # shown from the side: they look toward us as well as up
         F = frame(face, [0, 0, 1])
+        if "mouth" in k:
+            parts += [bell(k, c * rng.uniform(.88, 1.1), throat, rng).moved(F * k["size"] * rng.uniform(.85, 1.1), at), rod([(max(.04, at[0] - .13), 0, 0) if k.get("spike") else (.45, 0, 0), at - F[:, 0] * k["size"] * k["tube"]], .0035, c * .35 + sp["twig"] * .5, 3)]
+            continue
         for p in range(k["petals"]):
             b = p * 6.283 / k["petals"] + a
             d = F @ np.array([k.get("cup", .35), math.cos(b), math.sin(b)])
@@ -421,7 +450,7 @@ def _leaf(sp: dict, rng) -> Mesh:
         return compound(sp, rng)
     if sp["shape"] in HANDS:
         return hand(sp["shape"], sp["colour"], sp.get("wide", 1), rng.uniform(.08, .26), rng.uniform(.10, .55) + sp.get("curl", 0), sp.get("stalk", .15), stem=sp.get("stem"), rng=rng)
-    return blade(sp["shape"], sp["colour"], sp.get("wide", 1), sp.get("teeth", 0), sp.get("bite", .012), rng.uniform(.10, .40), rng.uniform(.05, .5) + sp.get("curl", 0), rng.uniform(.0, .04), sp.get("sickle", 0) * rng.uniform(.5, 1.3), sp.get("stalk", .15), stem=sp.get("stem"), lop=sp.get("lop", 0) * rng.choice([-1, 1]), rng=rng)
+    return blade(sp["shape"], sp["colour"], sp.get("wide", 1), sp.get("teeth", 0), sp.get("bite", .012), rng.uniform(.10, .40), rng.uniform(.05, .5) + sp.get("curl", 0), rng.uniform(.0, sp.get("wave", .04)), sp.get("sickle", 0) * rng.uniform(.5, 1.3), sp.get("stalk", .15), stem=sp.get("stem"), lop=sp.get("lop", 0) * rng.choice([-1, 1]), rng=rng)
 
 
 def sprig(sp: dict, rng) -> Mesh:
@@ -616,15 +645,49 @@ def leaflet(sp: dict, rng) -> Mesh:
     if k.get("fern"):
         return _comb(c, k["fern"], rng, k.get("pinna", .19))
     fan = "fan" in k
-    curl = (k.get("tips", .35) + .8 * bool(dry)) if fan else k.get("hang", .5) * (1.7 if dry else 1)
+    curl = k.get("tips", .35) * (.08 if dry else 1) if fan else k.get("hang", .5) * (1.7 if dry else 1)
     if not fan:
         return blade("~lance", c, k.get("breadth", .5), fold=.5, curl=curl * rng.uniform(.7, 1.3), rng=rng, fine=3)
     # a fan is one pleated sheet from its hub to near its middle: there each finger is just as broad as the room it has. Then they part, and their ends hang
-    m = blade("fan", c, k.get("span", 4.4) / k["leaflets"] * 1.08 * (.45 if dry else 1), fold=.65, curl=0, rng=rng)
-    t = np.clip(m.v[:, 0] - k.get("bends", .60) - rng.normal(0, .05), 0, 1)
-    m.v[:, 2] -= curl * rng.uniform(.6, 1.4) * t ** 1.35
-    m.v[:, 0] -= curl * .55 * t ** 1.6
+    m = blade("fan", c, k.get("span", 4.4) / k["leaflets"] * (.62 if dry else 1.26), fold=.45, curl=0, rng=rng)
+    t = np.clip(m.v[:, 0] - k.get("bends", .60) - rng.normal(0, .08), 0, 1)
+    m.v[:, 2] -= curl * rng.uniform(.6, 1.4) * t ** 1.6
+    m.v[:, 0] -= curl * .55 * t ** 1.9
     return m
+
+
+def falls(sp: dict, x, much: float = 1) -> np.ndarray:
+    """How far a palm's leaflet has bent by its own weight at `x`, a share of its length: (how much shorter it seems, how far down)."""
+    k, dry, x = sp["frond"], sp.get("dry"), np.asarray(x, float)
+    if "fan" in k:
+        curl, t = k.get("tips", .35) * (.08 if dry else 1) * much, np.clip(x - k.get("bends", .60), 0, 1)
+        return np.stack([curl * .55 * t**1.9, curl * t**1.6], -1)
+    curl = k.get("hang", .5) * (1.7 if dry else 1) * much
+    return np.stack([.16 * curl**2 * x**3, curl * .6 * x**2], -1)
+
+
+def joint(sp: dict, j: int) -> tuple[Mesh, float]:
+    """The first, second or third length of a palm's leaflet, straightened out, from 0 to 1 of itself, and how broad it is in shares of the leaflet. What hangs in a bow can't be
+    one flat picture, so near by it is three."""
+    k = sp["frond"]
+    straight = {q: v for q, v in sp.items() if q != "frond"} | dict(frond=k | (dict(tips=0) if "fan" in k else dict(hang=0)))
+    m = leaflet(straight, np.random.default_rng(5))
+    a, b = joints(sp)[j:j + 2]
+    x, y = m.v[:, 0], np.abs(m.v[:, 1])
+    edge = np.vstack([m.f[:, [0, 1]], m.f[:, [1, 2]], m.f[:, [2, 0]]])
+    broad = [y[(x >= a) & (x <= b)].max(initial=.002)]
+    for c in (a, b):
+        p, q = edge[(x[edge[:, 0]] < c) & (x[edge[:, 1]] >= c)].T
+        if len(p):
+            broad.append((y[p] + (y[q] - y[p]) * (c - x[p]) / np.maximum(x[q] - x[p], 1e-9)).max())
+    m.v[:, 0] = (x - a) / (b - a)
+    return m, float(max(broad)) * 2.04
+
+
+def joints(sp: dict) -> list[float]:
+    """Where those lengths part."""
+    k = sp["frond"]
+    return [0, k.get("bends", .60) + .04, k.get("bends", .60) * .5 + .5 + .03, 1] if "fan" in k else [0, .42, .74, 1]
 
 
 def length(k: dict) -> tuple[float, float]:
@@ -645,9 +708,10 @@ def plume(sp: dict, rng) -> Spray:
     if "fan" in k:
         n, stalk = k["leaflets"], k.get("stalk", .42)
         for i in range(n):
-            a = (i / (n - 1) - .5) * k.get("span", 4.4) * (.42 if dry else 1)
-            d = np.array([math.sin(a), math.cos(a), -.05 + .16 * abs(math.sin(a)) + rng.normal(0, .02 if not dry else .2)])
-            put([0, stalk, 0], d, [0, 0, 1], (1 - stalk) * (1 - .14 * abs(a)) * rng.uniform(.93, 1.05))
+            a = (i / (n - 1) - .5) * k.get("span", 4.4) * (.17 if dry else 1)  # a withered one has folded up like a fan, and hangs head down with its fingers straight
+            d = np.array([math.sin(a), math.cos(a), -.05 + .16 * abs(math.sin(a)) + rng.normal(0, .008 if not dry else .055)])
+            put([0, stalk, 0], d, [0, 0, 1], (1 - stalk) * (1 - .14 * abs(a)) * rng.uniform(.93 if not dry else .80, 1.05))
+            light[-1] = light[-1] * .35 + .65  # one leaf, so one colour, but for its pleats
         path = np.array([(0, stalk * t, 0) for t in np.linspace(0, 1, 5)])
         return Spray(np.array(at, float), np.array(turn), np.array(light), np.zeros(len(at), bool), [(path, np.linspace(.011, .007, 5))])
     q, run = length(k)
@@ -659,4 +723,4 @@ def plume(sp: dict, rng) -> Spray:
             if dry:
                 d = d * [.55, 1, 1] + rng.normal(0, .22, 3) - [0, 0, .3]
             put([0, run * (i + .5 + .25 * s) / n, 0], d, [-.3 * s, 0, 1] + rng.normal(0, .12, 3), q * rng.uniform(.9, 1.04))
-    return Spray(np.array(at, float), np.array(turn), np.array(light), np.zeros(len(at), bool), [(np.array([(0, run * t, 0) for t in np.linspace(0, 1, 4)]), np.full(4, k.get("rib", .010) * q))])
+    return Spray(np.array(at, float), np.array(turn), np.array(light), np.zeros(len(at), bool), [(np.array([(0, run * t, 0) for t in np.linspace(0, 1, 4)]), np.full(4, 0.0 if "fern" not in k else k.get("rib", .010) * q))])  # its midrib is one of the tree's limbs, bent as a whole
