@@ -96,22 +96,22 @@
    ],
    "rough": 0.93,
    "stain": [
-    0.153,
-    0.148,
-    0.147
+    0.088,
+    0.085,
+    0.085
    ],
    "turns": false,
    "sizes": [
     {
      "metres": 9.18,
      "of": "Poly Haven, coastal_cliff_02, coastal_cliff_01",
-     "depth": 0.8336,
-     "level": 0.5059,
+     "depth": 0.7787,
+     "level": 0.5107,
      "files": {
       "colour": "limestone-wall.webp",
       "relief": "limestone-wall-relief.webp"
      },
-     "bytes": 1077352,
+     "bytes": 936070,
      "other": {
       "colour": "limestone-other.webp",
       "relief": "limestone-other-relief.webp"

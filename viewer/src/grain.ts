@@ -20,7 +20,7 @@ export const REACH = 26, WHOLE = 9;
 /** So much of the sun comes round into the shade of a crack from the rock about it. */
 const THROWN = 0.15;
 
-/** A photo shows the colour of a wall to the width of a hand, but says little of its shape: so much of the ledges of such rock is laid on what only photos measured. */
+/** A photo shows the colour of a wall to the width of a hand, but says little of its shape: so much of the ledges of such rock is shown on what only photos measured (as light and shade: pushed out as well, they fold over the wall's own and stand there as shards). */
 const LEDGES = 0.6;
 
 /** Three numbers from 0 to 1 for a pair of whole ones, the same on every machine (bulge.ts does it too): a sine is not. */
@@ -170,46 +170,44 @@ export class Grain {
     this.steps.forEach((s, i) => If(show[i].greaterThan(0.01), () => {
       const was = i === 0 ? at.was : undefined, sides = was ? pick(this.sides(was.p, was.g)) : i === last ? fine : now, n = at.n2 ?? at.n, [dx, dy] = was ? [was.dx, was.dy] : here;
       const c = vec3(0).toVar(), g = vec3(0).toVar(), o = float(0).toVar();
-      // what is coarser than this was measured, and is taken out of it again
-      const level = log2(max(known.mul(2.5).div(s.metres / 1024), 1)).toVar(), much = select(level.greaterThan(8.5), float(0), float(1)).toVar();
-      If(much.greaterThan(0), () => {
-        for (const q of sides) If(q.w.greaterThan(0.02), () => {
-          const uv = q.uv.div(s.metres).toVar(), gx = along(q, dx).div(s.metres).toVar(), gy = along(q, dy).div(s.metres).toVar(), bay = this.bays(q.uv, s.metres);
-          // two sets of cracks, one of them larger than life, are a net: beside the true ones only its broad shape is left
-          if (i === 0) { const soft = max(show[1].mul(s.metres / 40).div(foot), 1).toVar(); gx.mulAssign(soft); gy.mulAssign(soft); }
-          if (chance.on) bay.t.assign(step(dice(3), bay.t));
-          const lay = (at: N, w: N) => If(w.greaterThan(0.02), () => {
-            const over = at.zw, to = uv.mul(over).add(at.xy).toVar(), r = S.read(this.which(s, at), to, gx.mul(over), gy.mul(over)), slope = r.slope.mul(over).toVar(), col = r.tint.toVar(), op = r.open.toVar();
-            If(known.greaterThan(0), () => {
-              const b = S.broad(this.which(s, at), to, level);
-              col.assign(col.div(max(b.tint, 0.05)));
-              slope.subAssign(b.slope.mul(over).mul(cut));
-            });
-            c.addAssign(col.mul(w));
-            g.addAssign(q.T.mul(slope.x).add(q.B.mul(slope.y)).mul(w));
-            o.addAssign(op.mul(w));
+      // what is coarser than this was measured, and is taken out of it again: nothing but its mean shade, where the whole square is finer
+      const level = min(log2(max(known.mul(2.5).div(s.metres / 1024), 1)), 10).toVar();
+      for (const q of sides) If(q.w.greaterThan(0.02), () => {
+        const uv = q.uv.div(s.metres).toVar(), gx = along(q, dx).div(s.metres).toVar(), gy = along(q, dy).div(s.metres).toVar(), bay = this.bays(q.uv, s.metres);
+        // two sets of cracks, one of them larger than life, are a net: beside the true ones only its broad shape is left
+        if (i === 0) { const soft = max(show[1].mul(s.metres / 40).div(foot), 1).toVar(); gx.mulAssign(soft); gy.mulAssign(soft); }
+        if (chance.on) bay.t.assign(step(dice(3), bay.t));
+        const lay = (at: N, w: N) => If(w.greaterThan(0.02), () => {
+          const over = at.zw, to = uv.mul(over).add(at.xy).toVar(), r = S.read(this.which(s, at), to, gx.mul(over), gy.mul(over)), slope = r.slope.mul(over).toVar(), col = r.tint.toVar(), op = r.open.toVar();
+          If(known.greaterThan(0), () => {
+            const b = S.broad(this.which(s, at), to, level);
+            col.assign(col.div(max(b.tint, 0.05)));
+            slope.subAssign(b.slope.mul(over).mul(cut));
           });
-          lay(bay.a, q.w.mul(float(1).sub(bay.t)));
-          lay(bay.b, q.w.mul(bay.t));
-          if (sun && i > 0) If(q.w.greaterThan(0.5).and(foot.lessThan(s.metres / 260)).and(foot.greaterThan(i < last ? s.metres / 2600 : 0)), () => {
-            const L = vec3(dot(sun, q.T), dot(sun, q.B), dot(sun, n));
-            If(L.z.greaterThan(0), () => {
-              const level = max(log2(max(foot.div(s.metres / 1024), 1)), 0.5);
-              const at = select(bay.t.lessThan(0.5), bay.a, bay.b).toVar(), over = at.zw;
-              const shade = S.shadow(this.which(s, at), uv.mul(over).add(at.xy), vec3(L.xy.mul(at.zw), L.z), level, float(s.metres));
-              lit.mulAssign(mix(float(1), shade, show[i].mul(smoothstep(s.metres / 260, s.metres / 420, foot))));
-            });
+          c.addAssign(col.mul(w));
+          g.addAssign(q.T.mul(slope.x).add(q.B.mul(slope.y)).mul(w));
+          o.addAssign(op.mul(w));
+        });
+        lay(bay.a, q.w.mul(float(1).sub(bay.t)));
+        lay(bay.b, q.w.mul(bay.t));
+        if (sun && i > 0) If(q.w.greaterThan(0.5).and(foot.lessThan(s.metres / 260)).and(foot.greaterThan(i < last ? s.metres / 2600 : 0)), () => {
+          const L = vec3(dot(sun, q.T), dot(sun, q.B), dot(sun, n));
+          If(L.z.greaterThan(0), () => {
+            const level = max(log2(max(foot.div(s.metres / 1024), 1)), 0.5);
+            const at = select(bay.t.lessThan(0.5), bay.a, bay.b).toVar(), over = at.zw;
+            const shade = S.shadow(this.which(s, at), uv.mul(over).add(at.xy), vec3(L.xy.mul(at.zw), L.z), level, float(s.metres));
+            lit.mulAssign(mix(float(1), shade, show[i].mul(smoothstep(s.metres / 260, s.metres / 420, foot))));
           });
         });
-        // once its own pixels are palms wide it is a blur, and only a hint of it stays under what is finer
-        const w = show[i].mul(i === 0 ? 0.8 : 1).mul(i > 0 && i < last ? smoothstep(s.metres / 9000, s.metres / 2400, foot).mul(0.7).add(0.3) : 1).toVar();
-        // a scan's cracks are dark in its colour as well as deep in its relief: here only the relief darkens them
-        const deep = smoothstep(0.46, 0.2, o).mul(i < last ? 0.7 : 0.35);
-        tint.mulAssign(mix(vec3(1), mix(c, max(c, 0.85), deep), w));
-        grad.addAssign(g.mul(w).mul(i < last - 1 ? ledge.oneMinus() : 1));
-        // a crack inside a crack is not darker for each size it is drawn in
-        open.assign(min(open, mix(float(1), smoothstep(0.02, 0.62, o).mul(0.7).add(0.3), w)));
       });
+      // once its own pixels are palms wide it is a blur, and only a hint of it stays under what is finer
+      const w = show[i].mul(i === 0 ? 0.8 : 1).mul(i > 0 && i < last ? smoothstep(s.metres / 9000, s.metres / 2400, foot).mul(0.7).add(0.3) : 1).toVar();
+      // a scan's cracks are dark in its colour as well as deep in its relief: here only the relief darkens them
+      const deep = smoothstep(0.46, 0.2, o).mul(i < last ? 0.7 : 0.35);
+      tint.mulAssign(mix(vec3(1), mix(c, max(c, 0.85), deep), w));
+      grad.addAssign(g.mul(w).mul(i < last - 1 ? ledge.oneMinus() : 1));
+      // a crack inside a crack is not darker for each size it is drawn in
+      open.assign(min(open, mix(float(1), smoothstep(0.02, 0.62, o).mul(0.7).add(0.3), w)));
     }));
     // the stains of a wall, which in a square would come back with it: drawn out along the beds, and nowhere twice
     if (this.stain && !at.loose) {
@@ -242,7 +240,7 @@ export class Grain {
           const uv = q.uv.div(s.metres).toVar(), bay = this.bays(q.uv, s.metres);
           const one = (at: N, w: N) => If(w.greaterThan(0.02), () => {
             const over = at.zw, to = uv.mul(over).add(at.xy).toVar(), z = this.set.height(this.which(s, at), to, level).toVar();
-            If(known.greaterThan(0), () => { z.subAssign(this.set.height(this.which(s, at), to, max(coarse, level)).mul(1 - LEDGES)); });
+            If(known.greaterThan(0), () => { z.subAssign(this.set.height(this.which(s, at), to, max(coarse, level))); });
             h.addAssign(z.mul(w));
             if (lean) { const b = this.set.broad(this.which(s, at), to, max(level, 3)).slope.mul(over); g.addAssign(q.T.mul(b.x).add(q.B.mul(b.y)).mul(w)); }
           });

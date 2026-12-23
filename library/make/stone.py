@@ -297,8 +297,8 @@ kind("granite", "granite and its kin", ["granit", "granodiorit", "tonalit", "mon
 ), True)
 
 kind("limestone", "soft pale limestone and marl", ["limestone", "calcarenit", "marl", "coquina", "grainstone", "packstone", "wackestone", "bioclastic", "carbonate", "travertin", "calcareous"], (.47, .33, .185), .93, dict(
-    wall=(rock(flattened, "coastal_cliff_02", 5.4, (10.5, 1.2), res="8k", grey=.5), 1.7, lambda r: beds(r, .9, .45, slot=.07, fine=.03, tint=.14)),
-    other=(rock(flattened, "coastal_cliff_01", 6.5, (5, .8), res="8k", grey=.5), None, lambda r: beds(r, 1.1, .45, slot=.07, fine=.03, tint=.14)),
+    wall=(rock(flattened, "coastal_cliff_02", 5.4, (10.5, 1.2), res="8k", grey=.5), 1.7, lambda r: (quiet(r, .9, .5), beds(r, .9, .45, slot=.07, fine=.03, tint=.14))),
+    other=(rock(flattened, "coastal_cliff_01", 6.5, (5, .8), res="8k", grey=.5), None, lambda r: (quiet(r, .9, .5), beds(r, 1.1, .45, slot=.07, fine=.03, tint=.14))),
     block=(rock(scan, "rock_2", grey=.3), 1.2, lambda r: (quiet(r, 1, .45), beds(r, .21, .055, spread=.8, slot=.06, fine=.16, tint=.09), pits(r, .06, .022, .014, .14))),
     skin=(rock(scan, "rock_2", res="8k", cut=(SKIN, .55, .55), grey=.3), 1, plain),
 ))
