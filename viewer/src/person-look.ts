@@ -3,7 +3,7 @@
 // jacket, a face or a pair of jeans is painted in the modelled pose began as slop-newyork's.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, abs, attribute, cameraPosition, clamp, cos, cross, dot, float, floor, fract, fwidth, int, ivec2, length, max, mix, normalize, oneMinus, positionWorld, property, select, sin, smoothstep, step, texture,
+  Fn, If, abs, attribute, cameraPosition, clamp, cos, cross, dot, exp, float, floor, fract, fwidth, int, ivec2, length, max, mix, normalize, oneMinus, positionWorld, property, select, sin, smoothstep, step, texture,
   textureLoad, transformNormalToView, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
 import { TEX_W, Part, Set } from './person-body';
@@ -152,7 +152,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     // and a shirt inside a cloak
     If(isV(Part.TOP).and(l9.y.greaterThan(0.5)), () => { const lay = look(T, 14, row).w; p.xz.mulAssign(oneMinus(smoothstep(1.40, 1.15, y0).mul(select(abs(lay.sub(0.3)).lessThan(0.05), float(0.26), select(abs(lay.sub(0.4)).lessThan(0.05), float(0.07), float(0)))))); });
     // a strap or a shawl lies on whatever is worn under it, and over a woman's chest; a hood that is up is not also down
-    If(isV(Part.STRAP).or(isV(Part.BAG)).or(isV(Part.DRAPE)), () => { p.xz.addAssign(normalize(p.xz).mul(ease.sub(0.013).max(0).add(isV(Part.STRAP).select(l16.z.mul(0.022).mul(smoothstep(1.20, 1.27, p.y)).add(look(T, 6, row).w.mul(smoothstep(1.13, 1.20, p.y)).mul(smoothstep(1.37, 1.29, p.y)).mul(smoothstep(0.0, 0.05, p.z)).mul(0.020)), 0)).mul(step(1.05, p.y)))); });
+    If(isV(Part.STRAP).or(isV(Part.BAG)).or(isV(Part.DRAPE)), () => { p.xz.addAssign(normalize(p.xz).mul(ease.sub(0.013).max(0).add(isV(Part.STRAP).select(l16.z.mul(0.022).mul(smoothstep(1.20, 1.27, p.y)).add(look(T, 6, row).w.mul(smoothstep(1.13, 1.20, p.y)).mul(smoothstep(1.37, 1.29, p.y)).mul(smoothstep(0.0, 0.05, p.z)).mul(0.020)), 0)).mul(step(1.05, p.y)).mul(isV(Part.DRAPE).select(oneMinus(smoothstep(1.44, 1.50, p.y).mul(0.5)), 1)))); });
     If(isV(Part.VEIL), () => { p.xz.addAssign(normalize(p.xz).mul(ease.sub(0.010).max(0).mul(smoothstep(1.54, 1.46, p.y)))); });
     If(isV(Part.COLLAR).and(l16.z.greaterThan(0.5)), () => { p.assign(vec3(0, 1.45, -0.01)); });
     // what only throws a shadow keeps under the skin of who is drawn in full
@@ -298,24 +298,32 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
 /** The soft dark under each shoe: where the feet are comes from the same pose the body stands in. */
 export function contactMaterial(T: Tables): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide });
-  const vG = varyingProperty('vec2', 'cG') as N, vL = varyingProperty('vec4', 'cL') as N, vR = varyingProperty('vec4', 'cR') as N;
+  const vG = varyingProperty('vec2', 'cG') as N, vL = varyingProperty('vec4', 'cL') as N, vR = varyingProperty('vec4', 'cR') as N, vH = varyingProperty('vec2', 'cH') as N;
   m.positionNode = Fn(() => {
-    const A = pa(), B = pb().toVar(), C = pc().toVar(), g = attribute('position', 'vec3').xz.mul(0.95), cs = cos(A.w), sn = sin(A.w);
+    const A = pa(), B = pb().toVar(), C = pc().toVar(), g = attribute('position', 'vec3').xz.mul(1.32), cs = cos(A.w), sn = sin(A.w);
     vG.assign(g);
+    // of each foot: its middle, half of it from there to the toe, and how high it is
+    const high: N[] = [];
     for (const [v, bone, x] of [[vL, 9, 0.09], [vR, 13, -0.09]] as [N, number, number][]) {
-      const f = boneAt(T, int(bone), B, C), heel = qrot(f.q, vec3(x, 0, -0.06)).add(f.t), toe = qrot(f.q, vec3(x, 0, 0.11)).add(f.t);
-      v.assign(vec4(heel.x.add(toe.x).mul(0.5), heel.z.add(toe.z).mul(0.5), heel.y.max(0), toe.y.max(0)));
+      const f = boneAt(T, int(bone), B, C), heel = qrot(f.q, vec3(x, 0, -0.06)).add(f.t), toe = qrot(f.q, vec3(x, 0, 0.13)).add(f.t);
+      v.assign(vec4(heel.x.add(toe.x).mul(0.5), heel.z.add(toe.z).mul(0.5), toe.x.sub(heel.x).mul(0.5), toe.z.sub(heel.z).mul(0.5)));
+      high.push(heel.y.min(toe.y).max(0));
     }
+    vH.assign(vec2(high[0], high[1]));
     const p = vec3(g.x.mul(cs).add(g.y.mul(sn)), 0.012, g.y.mul(cs).sub(g.x.mul(sn))).mul(B.w).add(A.xyz);
     return p;
   })();
   m.colorNode = Fn(() => {
+    // how far from the edge of the sole, which is a stroke 10 cm wide from heel to toe; a lifted foot shades less, and wider
     const one = (v: N) => {
-      const d = vG.sub(v.xy), lift = mix(v.z, v.w, smoothstep(-0.1, 0.1, d.y));
-      return smoothstep(1.0, 0.0, length(d.div(vec2(lift.mul(0.6).add(0.085), lift.mul(0.6).add(0.185))))).mul(oneMinus(smoothstep(0.0, 0.16, lift)));
+      const ends = v.zw, along = vec2(v.x, v.y), run = vG.sub(along).toVar(), on = clamp(run.dot(ends).div(ends.dot(ends).max(1e-4)), -1, 1).toVar();
+      return length(run.sub(ends.mul(on))).sub(0.042).max(0);
     };
-    const whole = smoothstep(1, 0, length(vG.div(vec2(0.36, 0.42)))).mul(0.22);
-    return vec4(vec3(0), max(one(vL), one(vR)).mul(0.62).max(whole).mul(0.9));
+    const under = (v: N, up: N) => exp(one(v).div(up.mul(0.9).add(0.042)).negate()).mul(oneMinus(smoothstep(0.0, 0.2, up)));
+    const feet = max(under(vL, vH.x), under(vR, vH.y)).mul(0.78);
+    // a grown body hides about a fifth of the sky from the ground right by it, and hardly any two steps off
+    const r = length(vG), body = oneMinus(smoothstep(0.12, 0.66, r)).mul(0.26);
+    return vec4(vec3(0), oneMinus(oneMinus(feet).mul(oneMinus(body))).mul(smoothstep(0.66, 0.5, r)));
   })();
   m.polygonOffset = true;
   m.polygonOffsetFactor = -2;

@@ -29,8 +29,8 @@ const TIERS = [
 const PEBBLES = 3;
 const STEEPEST = 2.4; // the slope of the size curve: for each rock twice as wide, five half as wide
 /** Finer to coarser: how finely a ball is cut, how tall on screen it must be, and how many may be drawn. */
-const LEVELS = [{ cut: 9, px: 190, most: 30, shade: true }, { cut: 3, px: 40, most: 320, shade: true }, { cut: 1, px: 8, most: 1500, shade: true }, { cut: 0, px: 2, most: 3200, shade: false }];
-const SMALL = [{ cut: 3, px: 70, most: 160, shade: true }, { cut: 1, px: 20, most: 1500, shade: false }, { cut: 0, px: 3, most: 7000, shade: false }];
+const LEVELS = [{ cut: 9, px: 190, most: 30, shade: true }, { cut: 3, px: 40, most: 320, shade: true }, { cut: 2, px: 14, most: 1000, shade: true }, { cut: 1, px: 5, most: 2400, shade: true }, { cut: 0, px: 2, most: 3200, shade: false }];
+const SMALL = [{ cut: 3, px: 60, most: 200, shade: true }, { cut: 2, px: 22, most: 900, shade: false }, { cut: 1, px: 8, most: 4500, shade: false }, { cut: 0, px: 3, most: 5000, shade: false }];
 /** The small and the large are counted apart, so that a carpet of the one never crowds out the other. */
 interface Lot {
   levels: typeof LEVELS; tiers: number[]; heaps: Heap[];
@@ -49,14 +49,14 @@ interface Break { n: THREE.Vector3[]; d: number[]; sharp: number }
 function breaks(k: number): Break {
   const r = mulberry(911 + k * 37), worn = k >= SHAPES - ROUND, n: THREE.Vector3[] = [], d: number[] = [];
   const any = () => new THREE.Vector3(r() * 2 - 1, r() * 2 - 1, r() * 2 - 1).normalize();
-  const turn = new THREE.Quaternion().setFromAxisAngle(any(), r() * 0.5);
+  const turn = new THREE.Quaternion().setFromAxisAngle(any(), r() * (worn ? 0.2 : 0.5));
   // stone parts along three sets of joints that stand about square to one another
   for (const [x, y, z, a] of [[1, 0, 0, 1], [0, 1, 0, 0.62 + r() * 0.3], [0, 0, 1, 0.7 + r() * 0.35]]) for (const s of [-1, 1]) {
     n.push(new THREE.Vector3(x * s, y * s, z * s).add(any().multiplyScalar(worn ? 0.35 : 0.22)).normalize().applyQuaternion(turn));
     d.push(a * (0.82 + r() * 0.2));
   }
-  for (let i = 0; i < 7; i++) { n.push(any()); d.push(0.80 + r() * 0.28); } // and corners get knocked off
-  return { n, d, sharp: worn ? 3.4 : 15 + r() * 14 };
+  for (let i = 0; i < (worn ? 3 : 7); i++) { n.push(any()); d.push(0.80 + r() * 0.28); } // and corners get knocked off
+  return { n, d, sharp: worn ? 2.5 + r() * 0.5 : 15 + r() * 14 };
 }
 
 /** How far out a rock reaches in the direction q, and which way its skin faces there. */
@@ -74,7 +74,7 @@ function skin(b: Break, q: THREE.Vector3, normal: THREE.Vector3): number {
   return sum ** (-1 / b.sharp);
 }
 
-/** The places round a ball, each once. */
+/** The places round a ball, each once, and what of it can ever be seen. */
 function ball(cut: number): { v: THREE.Vector3[]; idx: number[] } {
   const src = new THREE.IcosahedronGeometry(1, cut).getAttribute('position'), key = new Map<string, number>(), v: THREE.Vector3[] = [], idx: number[] = [];
   for (let i = 0; i < src.count; i++) {
@@ -82,7 +82,15 @@ function ball(cut: number): { v: THREE.Vector3[]; idx: number[] } {
     if (!key.has(k)) { key.set(k, v.length); v.push(q); }
     idx.push(key.get(k)!);
   }
-  return { v, idx };
+  // little more than the cap of it shows, so that is where most of the places go: cut evenly, a cap has one ring of them and is a pyramid
+  for (const q of v) {
+    const a = Math.acos(Math.max(-1, Math.min(1, q.y))), b = a * (0.45 + (0.55 * a) / Math.PI), out = Math.hypot(q.x, q.z) || 1;
+    q.set((q.x / out) * Math.sin(b), Math.cos(b), (q.z / out) * Math.sin(b));
+  }
+  // the underside lies in the ground, whichever way the rock is tipped
+  const seen: number[] = [];
+  for (let i = 0; i < idx.length; i += 3) if (Math.max(v[idx[i]].y, v[idx[i + 1]].y, v[idx[i + 2]].y) > -0.55) seen.push(idx[i], idx[i + 1], idx[i + 2]);
+  return { v, idx: seen };
 }
 
 /** One draw: rocks of every shape at one fineness. A texture holds the shapes, a row for places and a row for normals each. */
@@ -251,7 +259,8 @@ export class Rocks {
     if (c === ROCK || c === GRAVEL || c === SOIL || c === SCRUB || c === GRASS || c === FOREST || c === SAND || c === SNOW || c === BED) much = c === SAND ? fell * smooth(0.35, 0.9, fell) * 0.5 : fell * (c === FOREST || c === GRASS ? 0.6 : 1);
     if (c === SAND && salt < 9) much *= 0.02 + 0.4 * smooth(0.88, 1, fell); // the sea clears a beach, or buries what fell on it, but for the foot of the cliff
     const byFall = much;
-    if (slope < 1.5) {
+    // nothing breaks through a wall, whose own rock stands before the ground here
+    if (slope < 1.1 && Math.max(g.slope(x + 2.5, z), g.slope(x - 2.5, z), g.slope(x, z + 2.5), g.slope(x, z - 2.5)) < 1.6) {
       // country rock shows in clusters: a ledge here, clean ground there
       const own = c === ROCK ? this.bare[0] : c === SCRUB ? this.bare[1] : c === GRASS ? this.bare[2] : c === FOREST ? this.bare[3] : 0;
       const d = drifts(x / 27, z / 27, 5) * 0.6 + drifts(x / 9, z / 9, 9) * 0.4;
@@ -346,7 +355,8 @@ export class Rocks {
       // earth is splashed on its foot, and the sea and the river darken it as high as they reach
       const above = vFoot.x.div(max(vFoot.y, 0.05)).toVar();
       col.assign(mix(this.ground.colourNode(positionWorld.xz).mul(0.9), col, smoothstep(-0.05, 0.32, above.add(near.r.mul(0.2)).sub(0.1)).mul(0.6).add(0.4)));
-      const wet = smoothstep(0.28, -0.12, positionWorld.y.sub(vFoot.z).add(wide.r.sub(0.5).mul(0.35))).toVar();
+      // (surf throws itself up a shore; a river wets its stones a hand high and no more)
+      const wet = smoothstep(mix(float(0.28), float(0.06), vWorn), mix(float(-0.12), float(-0.03), vWorn), positionWorld.y.sub(vFoot.z).add(wide.r.sub(0.5).mul(mix(float(0.35), float(0.06), vWorn)))).toVar();
       col.mulAssign(mix(float(1), float(0.42), wet));
       const snow = smoothstep(0.35, 0.65, own.y.add(near.r.sub(0.5).mul(0.3))).mul(vCol.w).mul(oneMinus(wet)).toVar();
       col.assign(mix(col, vec3(0.80, 0.82, 0.85), snow));
