@@ -331,6 +331,10 @@ SINCE = {"modern infill": 2000, "glass flats": 2000, "frame and brick tower": 19
          "concrete grid tower": 1955, "slab edge tower": 1955, "white brick tower": 1950, "red brick tower": 1938, "postwar brick": 1946, "panel slab": 1958, "apartment tower": 1950, "mansion block": 1962, "tokyo pencil": 1970}
 
 
+MASONRY = ("stone", "limestone", "sandstone", "granite", "marble", "terracotta")
+NEW_WORLD = ("nyc", "sf", "us_east", "us_west", "mountain", "canada")
+
+
 def standing(mix, year: int | None):
     """Of a list to pick from, what there was by then."""
     return [q for q in mix if SINCE.get(q[0], 0) <= (year or 9999)] or list(mix)
@@ -385,6 +389,8 @@ def _choose(p: dict, height: float, area: float, where: str, rng, block: float, 
         r = float((rng.random() * .8 + block * .2) % 1)
         if m == "brick":
             return FAMILIES[pick([q for q in TALL[where] if FAMILIES[q[0]].skin == BRICK] or [("red brick tower", 1)], r)]
+        if m in MASONRY and where in NEW_WORLD:  # there nobody has built so high of cut stone since the war
+            return FAMILIES["deco tower" if height > 110 or work and r < .3 else "prewar tower"]
         if m == "concrete":
             return FAMILIES[pick((("concrete grid tower", 2), ("office ribbon", 1), ("panel slab", 1)), r)]
         if work:

@@ -116,6 +116,11 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
             out.append((p, poly, near))
             continue
         cover = shapely.union_all(ground)
+        if cover.area < .85 * poly.area and number(p.get("height")) > .9 * whole and all(number(q.get("min_height")) < 3 and q["height"] > .92 * whole and not number(q.get("roof_height")) > 2 for q, _ in parts):
+            # somebody began to draw its parts and stopped: it is one building still, as high as the map says
+            most = max(parts, key=lambda t: t[1].area)[0]
+            out.append(({k: v for k, v in p.items() if k != "parts"} | {k: most[k] for k in ("facade_color", "facade_material", "roof_color", "roof_material", "num_floors") if most.get(k) and not p.get(k)}, poly, near))
+            continue
         at = p.get("stands")
         at = float(np.ravel(w.height(np.array([poly.centroid.x]), np.array([poly.centroid.y])))[0]) if at is None else at
         if p.get("roof_shape") in ("pyramidal", "cone") and number(p.get("roof_height")) > .8 * whole > 40:  # one great pyramid, however many slices somebody has put into it

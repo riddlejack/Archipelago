@@ -37,6 +37,15 @@ def test_a_tower_comes_apart_into_walls_and_a_spire():
     assert skyline.stand(w, K) >= 1
 
 
+def test_a_tower_drawn_only_in_half_is_one_building_still():
+    w = W()
+    p = tower([({"height": 88.0, "facade_material": "stone"}, shapely.box(0, 0, 18, 40))], height=86.0)
+    out, _ = skyline.sort(w, [(p, BASE, True)], {})
+    (q, g, _), = out
+    assert g is BASE and q["height"] == 86.0 and q["facade_material"] == "stone" and "parts" not in q
+    assert fa.choose(q, 86, 1000, "nyc", np.random.default_rng(1), .5).name in ("prewar tower", "deco tower")
+
+
 def test_low_houses_and_known_landmarks_stay_whole():
     w = W()
     low = tower([({"height": 9.0}, BASE)], height=9.0)
