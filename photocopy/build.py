@@ -364,7 +364,10 @@ def _classes(w: World):
         if r == 0:
             slope = np.kron(slope, np.ones((2, 2), np.float32))
         over = w.data["near"] if r == 0 else (w.data["mid"] if r == 1 else {})
-        k = surface.classify(grid, cov, slope, over, sat)
+        bank = w.data.get("bank", {}).get(r)
+        if bank is not None and r == 0:
+            bank = np.kron(bank, np.ones((2, 2), bool))
+        k = surface.classify(grid, cov, slope, over, sat, bank)
         sand = w.data.get("sand", {}).get(r)
         if sand is not None:
             k[np.kron(sand, np.ones((2, 2), bool)) if r == 0 else sand] = surface.SAND

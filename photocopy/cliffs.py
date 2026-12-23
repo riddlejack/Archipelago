@@ -24,6 +24,7 @@ PILE = 163.84  # metres of beds before they come round again
 
 
 # faces are looked for in the near ring, and further out in a sheet finer than the middle ring's own
+LOW, GENTLE = 9.0, .22  # a drop this small, in land this flat on the whole, is a bank of earth
 WIDE = "wide"
 SHEETS = (0, WIDE)
 
@@ -226,9 +227,32 @@ def _most(a: np.ndarray, k: int) -> np.ndarray:
 
 # ---------------------------------------------------------------------------------------------------------- where faces are
 
+def banks(w, g: Grid, h: np.ndarray, scope: dict) -> np.ndarray:
+    """Where a steep drop is a bank of earth and not a face of rock: low, in land that is flat or rolling, away from the sea and
+    from any rock on the map. Rivers cut such banks in their own mud and gravel."""
+    f = ndimage.gaussian_filter(h, .8)
+    s = max(1, int(8 / g.cell))  # a few metres is fine enough for the lie of the land
+    n = g.n // s
+    up = lambda a: np.pad(np.kron(a, np.ones((s, s), a.dtype)), ((0, g.n - n * s),) * 2, mode="edge")
+    q = f[:n * s, :n * s].reshape(n, s, n, s)
+    k = max(3, int(30 / (s * g.cell)) | 1)
+    drop = ndimage.maximum_filter(q.max((1, 3)), k) - ndimage.minimum_filter(q.min((1, 3)), k)
+    drop = ndimage.maximum_filter(drop, max(3, int(160 / (s * g.cell)) | 1))
+    gy, gx = np.gradient(q.mean((1, 3)), s * g.cell)
+    lie = ndimage.uniform_filter(np.hypot(gx, gy), max(3, int(200 / (s * g.cell)) | 1))
+    out = up((drop < LOW) & (lie < GENTLE))
+    rock = [(q.geom.buffer(120), 1) for q in scope.get("land", []) if q.props.get("class") in ("cliff", "bare_rock", "rock", "stone")]
+    if rock:
+        out &= surface.rasterize(rock, g) == 0
+    if w.data.get("ocean") is not None:
+        out &= h + w.origin_elevation > 12
+    return out
+
+
 def find(w) -> None:
-    """`w.data["cliff"][r]`: True on a rock face, for the near and middle rings (and the finer sheet)."""
-    w.data["cliff"], w.data["cliff_steep"] = {}, {}
+    """`w.data["cliff"][r]`: True on a rock face, for the near and middle rings (and the finer sheet), and `w.data["bank"][r]`
+    where steep ground is only earth."""
+    w.data["cliff"], w.data["cliff_steep"], w.data["bank"] = {}, {}, {}
     cov1, sand1 = w.data["covers"][1], w.data.get("sand", {}).get(1)
     for r in SHEETS:
         g, h = grid(w, r), ground(w, r)
@@ -248,6 +272,8 @@ def find(w) -> None:
         near = [(q.geom.buffer(surface.width_of(q) / 2 + 1.5), 1) for q in scope.get("segment", []) if q.props.get("class") in surface.CARRIAGE and q.props.get("subtype") == "road" and not surface.raised(q)]
         no |= surface.rasterize(near, g) > 0
         no |= _stood(w, *g.centres(), STOOD)
+        w.data["bank"][r] = bank = banks(w, g, h, scope)
+        no |= bank
         no |= (surface.rasterize([(q.geom.buffer(2), 1) for q in scope.get("building", [])], g) > 0) & (s < 2)
         if sand is not None:
             no |= sand & (s < .8)
@@ -270,6 +296,7 @@ def find(w) -> None:
         w.data["cliff"][r] = m & (t > .3)
         w.data["cliff_steep"][r] = np.maximum(ndimage.gaussian_filter(t.astype(np.float32), .7), t.astype(np.float32))  # a sheer wall may be one cell wide
     w.data["cliff"][1] = under_sheet(w, w.data["cliff"][WIDE], "mean") > .4
+    w.data["bank"][1] = under_sheet(w, w.data["bank"][WIDE], "mean") > .5
 
 
 # ----------------------------------------------------------------------------------------------------------- what is on them

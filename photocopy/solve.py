@@ -780,11 +780,15 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
         tried.sort(key=lambda b: -b["agree"] - 0.5 * b["horizon"] - b["score"] - 0.8 * b["depth"] - 0.4 * b["kinds"] + b["cover"] / 40)
         if near is not None and not P and (not tried or tried[0]["horizon"] < 0.5) and corners.street(world, at):
             # among houses the skyline is only the nearest roofs: go by where one house ends and the next begins
-            some = corners.locate(world, seen.rgb, [f0 * k for k in ((0.97, 1.0, 1.03) if fov_known else (0.77, 0.92, 1.1, 1.32, 1.58, 1.9))], cx, cy, at, accuracy, eye,
-                                  unfold.heavens(None, near) if sky is None else sky, near, seen.hole, old, bearing)
+            find = lambda up: corners.locate(world, seen.rgb, [f0 * k for k in ((0.97, 1.0, 1.03) if fov_known else (0.77, 0.92, 1.1, 1.32, 1.58, 1.9))], cx, cy, at, accuracy, up,
+                                             unfold.heavens(None, near) if sky is None else sky, near, seen.hole, old, bearing)
+            some = find(eye)
+            if eye < 3 and not corners.sure(some):  # nobody said it, but many a street is shot from a window or a roof
+                high = find(corners.FLOORS)
+                some = high if corners.sure(high) or not some else some
             if some:
                 c = some[0].camera
-                log(f"by the corners of the houses: bearing {c.yaw:.1f}, {math.hypot(c.x - at[0], c.z - at[1]):.1f} m from the spot, the photo has {some[0].parts[5]:.0%} of the roof lines in sight, {some[0].total:.0f} points, {corners.lead(some):.0f} ahead of anywhere else")
+                log(f"by the corners of the houses: bearing {c.yaw:.1f}, {math.hypot(c.x - at[0], c.z - at[1]):.1f} m from the spot, {c.y - world.footing(c.x, c.z):.1f} m up, the photo has {some[0].parts[5]:.0%} of the roof lines in sight, {some[0].total:.0f} points, {corners.lead(some):.0f} ahead of anywhere else")
                 if corners.sure(some):
                     fit.camera, fit.method, fit.street = c, "corners", float(some[0].parts[5])
                     L = lines(c)
@@ -863,6 +867,16 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
         r = np.abs(info["residual"])
         if len(r):
             log(f"  within {reach:g} px: median {np.median(r):.1f} px over {info['n']} points, moved {math.hypot(cam.x - at[0], cam.z - at[1]):.1f} m")
+    if likely is not None and drawn is seen and not fit.settled and horizon(seen, cam, world) > 0.4:
+        from . import match
+        moved = match.ashore(world, cam, likely, at, accuracy, log)
+        if moved is not None:
+            was, eye0 = cam, np.array([moved.x, moved.y, moved.z])
+            cam, again = refine(seen, moved, lines, angle | foc | dict(x=0.3, y=0.2, z=0.3), eye0, 4.5, P, rounds=3)
+            if horizon(seen, cam, world) < horizon(seen, was, world) - 0.08:
+                cam = was
+            else:
+                info = again
     if drawn is not seen:
         fit.cover_px = 2 * cover(world, hulls(seen, near), cam)[0]
     fit.camera = cam
