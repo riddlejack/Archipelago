@@ -39,7 +39,7 @@ Python 3.11 or later. No accounts, no keys, no graphics card to build with; a wo
 - **Leave the people in.** Whoever was in the picture goes on standing there, cut out, in the real place.
 - **Move the sun.** The light is the true light for that hour, day and spot. So are the moon and the dark.
 - **Hold the shutter open.** Press L and fifteen seconds of the place go into one picture: water turns smooth and cars draw lines of light. A photo that was itself a long exposure is met with one just as long.
-- **Go back.** An old photo of a street takes down the towers built since, and one of a valley clears the woods that have grown before the lens. Black and white works too: the photo stays grey, the place has its colours.
+- **Go back.** An old photo of a street takes down the towers built since, and one of a valley cuts its woods back to the height they had. Black and white works too: the photo stays grey, the place has its colours.
 - **Read the names** of the peaks and towers in view.
 - **See what is real.** Every world carries a receipt: what was surveyed, what was mapped, what was worked out from its surroundings and what was made up.
 - **Take it away** as a side-by-side still, a short film, a link to one exact view, or a single file.
