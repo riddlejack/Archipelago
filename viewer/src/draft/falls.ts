@@ -39,7 +39,10 @@ function drops(plot: Plot, lines: Stream[], named: Named[]): Drop[] {
         if (!steep[i]) continue;
         let j = i, sheer = false, said = false;
         while (j < n && steep[j]) { sheer ||= fall[j] > (known[j] ? 0.55 : 1) * (ring ? 0.75 : 1); said ||= known[j]; j++; }
-        const b = Math.min(j - 1 + look, h.length - 1), top = Math.max(...h.slice(i, i + 3).map((q) => q[2])), foot = Math.min(...h.slice(Math.max(i, b - 3), b + 1).map((q) => q[2]));
+        const b = Math.min(j - 1 + look, h.length - 1), full = h[i][2] - h[b][2], span = Math.round(24 / ds);
+        // a brook that hurries down to its brink over a hundred metres of steep hill has not begun to fall: it does where the rock drops away
+        if (!ring && full > 30) for (let q = i; q + span < b && h[i][2] - h[q][2] < 0.45 * full; q++) if (h[q][2] - h[q + span][2] > 2.2 * span * ds) { let k = q; while (k + 3 < b && h[k][2] - h[k + 3][2] < 2.4 * ds) k++; i = k; break; }
+        const top = Math.max(...h.slice(i, i + 3).map((q) => q[2])), foot = Math.min(...h.slice(Math.max(i, b - 3), b + 1).map((q) => q[2]));
         if (sheer && top - foot >= (said ? 4 : 8) * (ring ? 2.5 : 1)) {
           // a coarse survey never saw the foot: it is veiled in spray, and the slope is drawn on through it until the valley runs level
           let c = b;
@@ -87,7 +90,7 @@ function sheet(plot: Plot, { lip, foot, high, big, ring }: Drop, known: boolean,
   const cut = edge.map((_, i) => clamp(Math.round(mid([edge[Math.max(0, i - 1)], edge[i], edge[Math.min(cols - 1, i + 1)]])), 2, m - 4)), brim = H.map((h, i) => h[cut[i] - 1]);
   const level = [...brim].sort((a, b) => a - b)[Math.floor(0.3 * (cols - 1))] + 0.25, wet = brim.map((v) => v < level + (ring ? 3 : 0.9));
   if (wet.filter(Boolean).length < 2) return null;
-  const of = (v: number[]): number[] => v.filter((_, i) => wet[i]), crest = mid(of(brim)), bottom = Math.max(mid(of(H.map((h, i) => { let y = Infinity; for (let j = cut[i]; j < m; j++) y = Math.min(y, h[j]); return y; }))), crest - high * 1.35), drop = crest - bottom;
+  const of = (v: number[]): number[] => v.filter((_, i) => wet[i]), crest = mid(of(brim)), bottom = Math.max(mid(of(H.map((h, i) => { let y = Infinity; for (let j = cut[i]; j < m; j++) y = Math.min(y, h[j]); return y; }))), Math.min(crest - high * 1.35, foot[2] - 1)), drop = crest - bottom;
   if (drop < 2.5) return null;
 
   // let it go. Water comes to a brink in one smooth line, however the survey's cells step along it
@@ -97,7 +100,7 @@ function sheet(plot: Plot, { lip, foot, high, big, ring }: Drop, known: boolean,
   for (let i = 0; i < cols; i++) {
     let s = S[i], y = Y[i], vs = (1.6 + 0.25 * Math.sqrt(Math.min(wide, 40))) * rush[i], vy = 0, t = 0, air = 0;
     const path: number[][] = [[s, y, 0, 0]], h = H[i], end = s0 + (m - 1) * STEP;
-    for (let q = 0; q < 700; q++) {
+    for (let q = 0; q < 1600; q++) {
       vy -= 9.81 * dt * (1 - Math.min(Math.hypot(vs, vy) / 30, 1) ** 2); vs *= 1 - 0.25 * dt;
       s += vs * dt; y += vy * dt; t += dt;
       const clear = clamp((s - start[i]) / 4, 0.1, 1) * off, rock = read(h, along(s)) + clear, hit = y < rock;

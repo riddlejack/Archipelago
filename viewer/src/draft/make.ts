@@ -13,7 +13,7 @@ import { roads } from './roads';
 import { seen } from './sat';
 import { skyline, towers } from './towers';
 import { trees } from './trees';
-import { vista } from './vistas';
+import { below, vista } from './vistas';
 import { water } from './water';
 import { yards } from './yards';
 
@@ -171,7 +171,7 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
   const s = sun(lat, lon, ms), m = moon(lat, lon, ms), T = air?.feels ?? 20;
   if (kit.doc.plants) files['low.gzb'] = land.low;
   // a canyon or a coast is first seen from where its view is, a town from its street
-  const best = vista(plot, land, wet.wet, s.az), views = [...(best ? [best] : []), ...(way.doc.views ?? [])].slice(0, 5);
+  const best = vista(plot, land, wet.wet, s.az), falling = below(plot, land, wet.wet[0], wet.doc.water?.falls), views = [...(falling ? [falling] : []), ...(best ? [best] : []), ...(way.doc.views ?? [])].slice(0, 5);
   mark('views');
   if (land.column) files['column.gzb'] = land.column.file;
   const cliffs = stoneOf(kit, files);
