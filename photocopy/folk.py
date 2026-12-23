@@ -597,6 +597,7 @@ def pull(w, p) -> tuple[float, float, float]:
     v *= 1 if a < 24 else float(np.interp(season, [1, 3, 5, 7, 8, 10, 12], [.6, .75, .95, 1.1, 1.1, .9, .65]))
     if p.hour < 9:  # they breakfast late
         v *= float(np.interp(p.hour, [5, 7, 9], [.25, .4, 1]))
+    v *= 1 - .3 * p.town  # a great city's own people are out in its sights too, most of all in the evening
     v = max(v, .85) if p.cc == "VA" else v * .3 if p.cc in T.SHUNNED.split() else v
     return float(np.clip(v, 0, .93)), n / ((2 * w.grids[0].half / 100) ** 2) / 5., 1 - math.exp(-drawn / 45)
 
