@@ -2,7 +2,7 @@
 // squares of ground sown once each, always the same way, from the builder's list of what grows here.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, attribute, clamp, cos, cross, dFdx, dFdy, dot, float, floor, int, ivec2, length, mix, mod, normalize, oneMinus, positionWorld, pow, renderGroup, sign, sin, smoothstep, step, texture, textureLoad, time, transformNormalToView, uniform, varyingProperty, vec2, vec3, vec4,
+  Fn, attribute, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, int, ivec2, length, mix, mod, normalize, oneMinus, positionWorld, pow, renderGroup, sign, sin, smoothstep, step, texture, textureLoad, time, transformNormalToView, uniform, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
 import type { Source, WorldDoc } from './load';
 import { mulberry } from './noise';
@@ -10,7 +10,7 @@ import { ASPHALT, BED, FOREST, GRAVEL, GRASS, MOWN, OPEN, PlantGround, SAND } fr
 import { Herbarium, CORE, PIECES, SHELL, SHELL_IN } from './plant-body';
 import type { BrushDoc } from './plant-bush';
 import { growPlants, type Bloom } from './plant-grow';
-import { SHEET_ROWS, shelve } from './plant-sheet';
+import { BESIDE, SHEET_ROWS, shelve } from './plant-sheet';
 import { sprays } from './plant-sprays';
 import { LeafLight, shaded, through } from './leaf-light';
 import { Sward, cutStones, shared, thin, type Shared } from './plant-sward';
@@ -327,13 +327,16 @@ export class Plants {
     const id = look.z.mul(4).add((attribute('position', 'vec3') as N).x).toVar(), row = floor(id.div(1024)), col = int(id.sub(row.mul(1024)));
     const T = (k: number) => textureLoad(this.corners, ivec2(col, int(row.mul(3).add(k))), int(0)).toVar(), A = T(0), B = T(1), C = T(2);
     const three = (v: N) => vec3(mod(v, 256), mod(floor(v.div(256)), 256), floor(v.div(65536))).div(255), hue = three(B.x);
-    const solid = mod(C.w, 2).toVar(), stiff = step(1.5, mod(C.w, 4)).toVar(), clings = step(3.5, C.w);
+    const solid = mod(C.w, 2).toVar(), stiff = step(1.5, mod(C.w, 4)).toVar(), clings = step(3.5, mod(C.w, 8)), single = step(15.5, mod(C.w, 32));
     const away = length(this.shared.eye.sub(at.xyz)).toVar(), far = away.div(max1(at.w.min(mix(float(1e3), float(SHORT), stiff)))).mul(mix(float(1), this.strain, clamp(away.sub(NEAR).div(NEAR * 4), 0, 1))), k0 = pow(far.div(WHOLE), -FALL).min(1).toVar();
     const keep = mix(k0, k0.mul(k0.div(0.05).min(1)), solid).max(LEAST).toVar();
     // a spray leaves by shrinking, and those that stay grow to cover for it; what ranks 0 is the body of the thing, and keeps its size
-    const size = smoothstep(keep, keep.mul(0.82), B.w.mul(0.985)).mul(mix(float(1), pow(keep, -0.33).min(mix(float(6), float(2.5), solid)), step(0.001, B.w).mul(step(0, B.z)))).toVar(); // wood keeps its length
+    const grown = pow(keep, -0.33).min(mix(mix(float(6), float(1.6), single), float(2.5), solid)).toVar(), size = smoothstep(keep, keep.mul(0.82), B.w.mul(0.985)).mul(mix(float(1), grown, step(0.001, B.w).mul(step(0, B.z)))).toVar(); // wood keeps its length
     // the shell swells out from inside the sprays as they thin
     size.assign(mix(size, smoothstep(SHELL_IN, SHELL_IN * 0.6, keep), step(B.w, -0.5)));
+    // grown to twice its size, by that or because the whole bush stands taller than it was drawn, it wears the picture of many, one spray after another
+    const meant = floor(C.w.div(32)).div(100), over = mix(float(1), at.w.div(max1(meant)), step(0.01, meant));
+    const crowd = step(7.5, mod(C.w, 16)).mul(step(fract(floor(id.div(4)).mul(0.618)).mul(0.7).add(1.45), grown.mul(over)));
     const shade = step(B.w, -1.5).toVar();
     const q = C.xyz.add(A.xyz.sub(C.xyz).mul(size)).toVar(), k = at.w.mul(vec3(look.y, 1, look.y));
     const turn = (a: N) => vec3(a.x.mul(c).sub(a.z.mul(s)), a.y, a.x.mul(s).add(a.z.mul(c)));
@@ -343,12 +346,12 @@ export class Plants {
     const sun = this.shared.sky.sunDir, cast = sun.xz.div(sun.y.max(0.3)).mul(at.w.mul(-0.42)).mul(smoothstep(0.02, 0.12, sun.y)).toVar();
     p.x.addAssign(cast.x.mul(shade).mul(step(0, dot(p.xz, cast)))); p.z.addAssign(cast.y.mul(shade).mul(step(0, dot(p.xz, cast))));
     // and its crown stands level on a bank as anywhere: only what creeps lies along the slope
-    const rises = mix(float(1), float(0.2), smoothstep(0.02, 0.5, q.y).mul(solid).mul(oneMinus(clings)).mul(oneMinus(shade)));
+    const rises = mix(float(1), float(0.2), smoothstep(0.02, 0.5, q.y).mul(oneMinus(clings)).mul(oneMinus(shade)));
     p.y.addAssign(dot(lie, p.xz).clamp(at.w.mul(-0.6).sub(shade.mul(3)), at.w.mul(0.6).add(shade.mul(3))).mul(rises).add(shade.mul(away.div(this.shared.px).mul(1.3).add(0.03).min(at.w.mul(0.22)))));
     // sun and shade fall on a spray as a whole, and not on its every leaf: taken where it is held, a little out from the crown
     const n = turn(three(A.w).mul(2).sub(1)).toVar(), leafy = step(0, B.z), held = turn(C.xyz.mul(k)).add(n.mul(at.w.min(1).mul(0.07)));
     const tint = mix(vec3(1.05, 1.0, 0.93), vec3(0.96, 1.0, 1.05), mod(look.x.mul(5.3), 1)); // no two of a kind are quite one colour
-    return { p, n, at, lit: mix(p, vec3(held.x, held.y.add(p.y.sub(turn(q.mul(k)).y)), held.z).mul(0.7).add(p.mul(0.3)), leafy), h: q.y.mul(oneMinus(stiff)), col: hue.mul(hue).mul(look.w).mul(tint), uv: vec2(mod(B.y, 4096), floor(B.y.div(4096))).div(4095), occ: B.z.abs().sub(step(1.5, B.z.abs()).mul(2)).abs(), whole: step(1.5, B.z.abs()), shade, leafy: mix(step(0, B.z), float(0.14), step(B.w, -0.5).mul(oneMinus(shade))) };
+    return { p, n, at, lit: mix(p, vec3(held.x, held.y.add(p.y.sub(turn(q.mul(k)).y)), held.z).mul(0.7).add(p.mul(0.3)), leafy), h: q.y.mul(oneMinus(stiff)), col: hue.mul(hue).mul(look.w).mul(tint), uv: vec2(mod(B.y, 4096), floor(B.y.div(4096))).div(4095).add(vec2(crowd.mul(BESIDE), 0)), occ: B.z.abs().sub(step(1.5, B.z.abs()).mul(2)).abs(), whole: step(1.5, B.z.abs()), shade, leafy: mix(step(0, B.z), float(0.14), step(B.w, -0.5).mul(oneMinus(shade))) };
   }
 
   private material(sky: Sky): THREE.MeshStandardNodeMaterial {

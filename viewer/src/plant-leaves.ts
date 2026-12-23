@@ -15,7 +15,7 @@ type N = any;
 /** `file`: n by n squares over the near ring, the leaves' colour there (sRGB) and how much of the ground they hide */
 export interface FallenDoc { file: string; n: number }
 
-export const FALLEN: Ring = { size: 2, per: 70, rows: [], band: [-2, -1, 10, 17], face: 0 };
+export const FALLEN: Ring = { size: 2, per: 100, rows: [], band: [-2, -1, 11, 18], face: 0 };
 
 export function fallenMap(d: FallenDoc, bytes: Uint8Array): THREE.DataTexture {
   const t = new THREE.DataTexture(bytes as Uint8Array<ArrayBuffer>, d.n, d.n);
@@ -43,7 +43,7 @@ export function leafMaterial(ring: Ring, S: Shared, map: THREE.DataTexture, x0: 
     const { xz, r, rank } = placed(ring), here = texture(map, xz.sub(vec2(x0, z0)).div(side)).level(0).toVar(), g = ground.groundNode(xz), row = int(ground.classNode(xz)).toVar();
     const root = vec3(xz.x, g.y, xz.y).toVar(), dist = length(S.eye.sub(root)), site = ground.siteNode(xz);
     // the wind has swept them together
-    const n = texture(noiseTexture(), xz.div(5.3)).level(0), heaps = mix(float(0.35), float(1.75), smoothstep(0.35, 0.65, n.r.mul(0.6).add(n.g.mul(0.4))));
+    const n = texture(noiseTexture(), xz.div(5.3)).level(0), heaps = mix(float(0.22), float(2.3), smoothstep(0.38, 0.66, n.r.mul(0.6).add(n.g.mul(0.4))));
     const shown = clamp(here.a.mul(heaps).mul(1.15).mul(share(ring, dist)).mul(step(0, site.water)).sub(rank).div(0.05), 0, 1).toVar();
     const size = mix(float(0.024), float(0.062), r.x.mul(r.x).mul(0.5).add(r.y.mul(0.5))).mul(shown).toVar(), b = attribute('blade', 'vec3') as N;
     const a = r.w.mul(6.2832), c = cos(a), s = sin(a), up = g.up, across = normalize(cross(up, vec3(s, 0, c))).toVar(), along = normalize(cross(across, up)).toVar();
@@ -56,7 +56,7 @@ export function leafMaterial(ring: Ring, S: Shared, map: THREE.DataTexture, x0: 
     vAt.assign(vec4(b.xy, r.y, r.z));
     const h = fract(r.x.mul(13.7).add(r.w.mul(3.1)));
     // some fell today, some last week and are brown
-    vCol.assign(mix(here.rgb.mul(mix(vec3(0.80, 0.62, 0.7), vec3(0.72, 0.90, 1.0), h)), vec3(0.135, 0.070, 0.030).mul(mix(float(0.6), float(1.4), h)), smoothstep(0.5, 0.85, fract(r.z.mul(5.3).add(r.y)))));
+    vCol.assign(mix(here.rgb.mul(mix(mix(vec3(0.78, 0.50, 0.62), vec3(0.86, 0.80, 0.8), smoothstep(0.1, 0.5, h)), vec3(0.98, 1.28, 1.0), smoothstep(0.6, 0.9, h))), vec3(0.135, 0.070, 0.030).mul(mix(float(0.6), float(1.4), h)), smoothstep(0.38, 0.72, fract(r.z.mul(5.3).add(r.y)))));
     const at = across.mul(b.x).add(along.mul(b.y)).add(up.mul(lift)).mul(size);
     return select(shown.lessThan(0.01), vec3(root.x, root.y.sub(3), root.z), root.add(at).add(up.mul(high.add(size.mul(0.12)).add(0.003))));
   })();

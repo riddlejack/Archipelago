@@ -32,7 +32,15 @@ def soil(kind: str, region: str, seen: np.ndarray, elev: float, dry: bool = Fals
     return "dry-earth" if kind in ("desert", "mediterranean") or kind == "tropic" and dry or kind == "steppe" and r + g + b > .5 else "loam"
 
 
-def wood(T: list, kind: str, season: int, damp: bool) -> tuple[str, str, float]:
+RAINFOREST = re.compile(r"Pacific Northwest|Pacific Alaskan|Fiordland|Westland|temperate rain ?forest|Valdivian|Magellanic|Celtic", re.I)
+
+
+def drenched(region: str) -> bool:
+    """Do the woods of this region stand in rain most of the year? There moss lies over everything that holds still."""
+    return bool(RAINFOREST.search(region))
+
+
+def wood(T: list, kind: str, season: int, damp: bool, drenched: bool = False) -> tuple[str, str, float]:
     """What a wood of these trees lets fall: the commoner, the rarer, and the share of ground that is the rarer's."""
     total = sum(m for _, m in T) or 1
     of = lambda p: sum(m for t, m in T if p.match(t.latin)) / total
@@ -41,6 +49,8 @@ def wood(T: list, kind: str, season: int, damp: bool) -> tuple[str, str, float]:
     autumn = 9 <= season <= 12
     if kind == "tropic":
         return ("dark-mould", "laurel-litter", .45) if damp else ("laurel-litter", "straw", .40)
+    if drenched and kind != "tropic":  # moss over all of it, and what fell last where it is thin
+        return "moss-and-leaves", "needles" if needle > .4 else leaves, .28
     leaves = "laurel-litter" if green > .5 * leafy else ("pale-leaves" if pale > .5 * leafy else "leaf-litter") if autumn else "winter-leaves" if season <= 4 else "leaf-mould"
     if needle > .6:
         return "needles", "moss-and-leaves" if damp else "dry-earth" if kind in ("desert", "steppe") else "leaf-mould", .35
@@ -73,12 +83,12 @@ def lay(w) -> dict:
     seen = np.median(c[bare], 0) if c is not None and bare.sum() > 400 else np.array([.12, .10, .07])
     damp = kind in ("heath", "boreal", "coast") or kind == "temperate" and straw < .35 or kind == "tropic" and straw < .45
     earth = soil(kind, here.region.name, seen, elev, straw > .5)
-    under = wood(flora.trees(here, elev)["land"], kind, season, damp)
+    under = wood(flora.trees(here, elev)["land"], kind, season, damp, drenched(here.region.name))
     dry = straw > .5 or kind in ("desert", "steppe")
     grass = k[::k.shape[0] // len(d["low"]), ::k.shape[0] // len(d["low"])] == GRASS if "low" in d else None
     mown = float((d["low"][grass] == 254).mean()) if grass is not None and grass.any() else 0.  # (nobody rakes a meadow, and twigs lie in it)
     out = {
-        FOREST: [*under, .85],
+        FOREST: [*under, .45],  # (plants.floor has browned it already, where the crowns close)
         GRASS: ["straw", earth, .25, .25] if dry else ["thin-turf", "turf", .20, .10] if mown > .5 else ["turf", "thin-turf", .40, .15],
         SCRUB: [earth, "straw", .65 if kind == "tropic" else .45, 0.] if dry else ["thin-turf" if kind != "heath" else "moss-and-leaves", earth, .35, .15],
         SOIL: [earth, "cracked-clay" if kind == "desert" else "straw" if dry else "thin-turf", .25, 0.],
