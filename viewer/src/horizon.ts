@@ -4,8 +4,10 @@
 //
 // It errs one way only. Rays that miss a peak hide less. The eye may move by `move` before the next look, so each stretch
 // of ground counts as that much lower, and as narrow as it would seem from there. A gap narrower than two rays (some ten
-// pixels) between two nearer hills may be missed.
+// pixels) between two nearer hills may be missed. Houses are looked over with it (roofs.ts), from a few steps off and every step of the
+// way, since a house is not found by looking at every twelfth metre (`?roofs=off`: land alone).
 import type * as THREE from 'three/webgpu';
+import { OUT, type Roofs } from './roofs';
 
 const RAYS = 384, FROM = 40, GROW = 1.12, FAR = 180_000;
 const STEPS = Math.ceil(Math.log(FAR / FROM) / Math.log(GROW));
@@ -17,9 +19,14 @@ const SPARE = 0.002;
 export class Horizon {
   private readonly high = new Float32Array(STEPS * RAYS).fill(-Infinity);
   private readonly row = new Float32Array(RAYS);
-  private x = 0; private y = 0; private z = 0;
+  x = 0; z = 0; private y = 0;
   private yaw = 0; private half = 0;
   on = false;
+  /** the houses about, for everyone who looks */
+  static roofs: Roofs | null = null;
+
+  /** from where it looked last */
+  get eye(): { x: number; z: number } { return this; }
 
   /** `move`: how far the eye may go before the next look. */
   constructor(private readonly move = MOVE) {}
@@ -39,7 +46,8 @@ export class Horizon {
     this.half += wider;
     if (this.half > 1.4) this.on = false;
     if (!this.on) return;
-    const { high, row } = this, apart = (2 * this.half) / (RAYS - 1);
+    const { high, row } = this, apart = (2 * this.half) / (RAYS - 1), roofs = Horizon.roofs && Horizon.roofs.most > this.y + this.move ? Horizon.roofs : null;
+    if (roofs) this.town(roofs, apart);
     for (let s = 0, t = FROM; s < STEPS; s++, t *= GROW) {
       for (let r = 0; r < RAYS; r++) {
         const a = this.yaw - this.half + r * apart;
@@ -49,12 +57,36 @@ export class Horizon {
       for (let r = 0; r < RAYS; r++) {
         let least = Infinity;
         for (let q = Math.max(0, r - w); q <= Math.min(RAYS - 1, r + w); q++) if (row[q] < least) least = row[q];
+        if (roofs && t < OUT * GROW && houses[at + r] > least) least = houses[at + r];
         high[at + r] = s ? Math.max(high[at - RAYS + r], least) : least;
       }
     }
   }
 
-  /** Is a square of the world, no higher than `top`, behind the land? */
+  /** The same for the houses, into `houses`: how high they stand between one look and the next. */
+  private town(roofs: Roofs, apart: number): void {
+    const { row } = this;
+    houses.fill(-Infinity);
+    for (let s = 0, t = 4, to = FROM; t < OUT; ) {
+      const at = s * RAYS, from = t;
+      row.fill(-Infinity);
+      // near by, where a step to the side turns the view, each stretch is taken by itself
+      const until = Math.min(to, from * 1.25);
+      for (; t < until; t += Math.min(2.5, t * 0.2)) for (let r = 0; r < RAYS; r++) {
+        const a = this.yaw - this.half + r * apart, up = roofs.at(this.x + Math.sin(a) * t, this.z + Math.cos(a) * t) - this.y - this.move;
+        if (up > -Infinity) { const v = up / (up > 0 ? t + this.move : from); if (v > row[r]) row[r] = v; }
+      }
+      const w = Math.min(RAYS, 1 + Math.ceil(this.move / from / apart));
+      for (let r = 0; r < RAYS; r++) {
+        let least = Infinity;
+        for (let q = Math.max(0, r - w); q <= Math.min(RAYS - 1, r + w) && least > -Infinity; q++) if (row[q] < least) least = row[q];
+        if (least > houses[at + r]) houses[at + r] = least;
+      }
+      while (t >= to) { s++; to *= GROW; }
+    }
+  }
+
+  /** Is a square of the world, no higher than `top`, behind the land or the houses? */
   hides(x0: number, z0: number, x1: number, z1: number, top: number): boolean {
     if (!this.on) return false;
     const dx = Math.max(x0 - this.x, 0, this.x - x1), dz = Math.max(z0 - this.z, 0, this.z - z1), near = Math.hypot(dx, dz) - this.move;
@@ -74,5 +106,8 @@ export class Horizon {
     return true;
   }
 }
+
+/** what `town` found, by look and ray: no two look at once */
+const houses = new Float32Array(STEPS * RAYS);
 
 const turn = (a: number): number => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));

@@ -18,6 +18,7 @@ import { noiseTexture } from './noise';
 import { lampLight } from './lamplight';
 import { dice } from './pick';
 import { Surfaces, type Surface } from './materials';
+import type { Horizon } from './horizon';
 import { FOR_KEPT, FOR_LIVE } from './sun-maps';
 
 // SHADOWS. The groups above are half a kilometre wide, for few draws. The sun's two near maps (sun-maps.ts) see 26 and 75 metres and
@@ -62,10 +63,14 @@ function squares(n: number, x: (i: number) => number, z: (i: number) => number):
   return [...of.values()];
 }
 
+const TAKEN = new URLSearchParams(location.search).has('take');
+
 export class Bridges {
   readonly group = new THREE.Group();
   /** members of each group from the thickest, to leave off those too thin to matter from where one stands */
-  private readonly lots: { mesh: THREE.Mesh; thick: Float32Array; box: THREE.Box3 }[] = [];
+  private readonly lots: { mesh: THREE.Mesh; thick: Float32Array; box: THREE.Box3; hidden?: boolean }[] = [];
+  /** what of the masonry and the decks the eye sees, in the same squares as throw its shadow */
+  private readonly parts: THREE.Mesh[] = [];
 
   static async load(src: Source, doc: WorldDoc, layers: Layers): Promise<Bridges> {
     const out = new Bridges(), B = doc.bridges;
@@ -89,9 +94,9 @@ export class Bridges {
       g.setIndex(new THREE.BufferAttribute(index.slice(S[i], S[i] + S[i + 1]), 1));
       g.boundingBox = new THREE.Box3(new THREE.Vector3(S[i + 2], S[i + 3], S[i + 4]), new THREE.Vector3(S[i + 5], S[i + 6], S[i + 7]));
       g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
-      const mesh = new THREE.Mesh(g, mat);
-      mesh.receiveShadow = true;
-      this.group.add(mesh, this.caster(g, mat, FOR_KEPT));
+      // (whoever carries a world off takes each bridge in one)
+      if (TAKEN) { const mesh = new THREE.Mesh(g, mat); mesh.receiveShadow = true; this.group.add(mesh); }
+      this.group.add(this.caster(g, mat, FOR_KEPT));
       const xyz = at.array, of = index.subarray(S[i], S[i] + S[i + 1]), mean = (t: number, c: number) => (xyz[of[t * 3] * 3 + c] + xyz[of[t * 3 + 1] * 3 + c] + xyz[of[t * 3 + 2] * 3 + c]) / 3;
       for (const list of squares(of.length / 3, (t) => mean(t, 0), (t) => mean(t, 2))) {
         const part = new THREE.BufferGeometry(), idx = new Uint32Array(list.length * 3), box = new THREE.Box3(), v = new THREE.Vector3();
@@ -100,8 +105,20 @@ export class Bridges {
         part.setIndex(new THREE.BufferAttribute(idx, 1));
         part.boundingBox = box; part.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
         this.group.add(this.caster(part, mat, FOR_LIVE));
+        if (TAKEN) continue;
+        const mesh = new THREE.Mesh(part, mat);
+        mesh.receiveShadow = true;
+        this.parts.push(mesh);
+        this.group.add(mesh);
       }
     }
+  }
+
+  /** Leave out what the land and the houses hide, or with null nothing: water may still mirror it. */
+  behind(land: Horizon | null): void {
+    const gone = (b: THREE.Box3): boolean => !!land?.hides(b.min.x, b.min.z, b.max.x, b.max.z, b.max.y);
+    for (const m of this.parts) m.visible = !gone(m.geometry.boundingBox!);
+    for (const q of this.lots) q.hidden = gone(q.box);
   }
 
   /** What only throws a shadow, into the maps that see `layer`. */
@@ -164,12 +181,12 @@ export class Bridges {
 
   /** Leave off members that would fill less than a fiftieth of a pixel's width. `pixel` is metres to a pixel at one metre. */
   update(eye: THREE.Vector3, pixel: number): void {
-    for (const { mesh, thick, box } of this.lots) {
+    for (const { mesh, thick, box, hidden } of this.lots) {
       const least = box.distanceToPoint(eye) * pixel * 0.02;
       let a = 0, z = thick.length;
       while (a < z) { const m = (a + z) >> 1; if (thick[m] >= least) a = m + 1; else z = m; }
       (mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = a;
-      mesh.visible = a > 0;
+      mesh.visible = a > 0 && !hidden;
     }
   }
 }
