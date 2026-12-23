@@ -429,14 +429,15 @@ export class Roads {
       const p = along(a.road.line, a.end ? L : 0, at0), back = (n.x - p.x) * a.dx + (n.z - p.z) * a.dz;
       if (n.arms.length > 2) c = Math.max(2, c + Math.min(0, back) * 0.5);
       a.cross = null;
-      for (const x of this.crosses) {
-        const d = a.end ? L - x.s : x.s;
-        if (x.road !== a.road || x.inner || d > c + 9 || n.arms.length < 3) continue;
-        x.node = n; x.arm = a; a.cross = x;
+      // the crossings there one after the other, as far as the arm can reach back: they are one to whoever waits at them
+      const mine = this.crosses.filter((x) => x.road === a.road && !x.inner && (!x.arm || x.arm === a)).map((x) => ({ x, d: a.end ? L - x.s : x.s })).sort((p, q) => p.d - q.d || p.x.id - q.x.id);
+      if (n.arms.length > 2) for (const { x, d } of mine) {
+        if (d > c + 9 || d + 1.8 > most) break;
+        a.cross ??= x;
+        x.node = n; x.arm = a;
         c = Math.max(c, d + 2.6);
       }
       a.cut = Math.min(c, most);
-      if (a.cross && a.cut < (a.end ? L - a.cross.s : a.cross.s) + 1.8) { a.cross.node = null; a.cross.arm = null; a.cross = null; }
     }
   }
 
@@ -496,7 +497,7 @@ export class Roads {
     for (const x of this.crosses) if (!x.arm && !x.inner) for (const d of [0, 1] as const) for (const l of [...x.road.lanes[d], x.road.cycles[d], x.road.pockets[d]]) {
       if (!l) continue;
       const p = along(x.road.line, x.s, at0), s = nearestOn(l, p.x, p.z).s;
-      if (s > 2 && s < l.len - 2) l.crosses.push({ s, cross: x });
+      if (s > 0.2 && s < l.len - 0.2) l.crosses.push({ s, cross: x });
     }
     for (const l of this.lanes) l.crosses.sort((a, b) => a.s - b.s);
     for (const n of this.nodes) this.connect(n, keep);
@@ -590,26 +591,46 @@ export class Roads {
   }
 
   private connect(n: Node, keep: number): void {
-    const middle = this.crosses.filter((c) => c.inner && c.node === n), off = ([x0, z0, x1, z1]: number[], x: number, z: number): number => { const u = x1 - x0, v = z1 - z0, t = Math.max(0, Math.min(1, ((x - x0) * u + (z - z0) * v) / (u * u + v * v || 1))); return Math.hypot(x0 + u * t - x, z0 + v * t - z); };
+    // whoever else's crossing a turn comes over, as at two junctions a few steps apart
+    const paths = this.crosses.map((c) => { if (c.inner) return c.inner; const p = along(c.road.line, c.s, at0), h = c.road.w / 2; return [p.x + p.dz * h, p.z - p.dx * h, p.x - p.dz * h, p.z + p.dx * h]; });
+    const middle = this.crosses.filter((c, i) => (c.inner ? c.node === n : !n.arms.some((a) => a.cross === c) && Math.hypot((paths[i][0] + paths[i][2]) / 2 - n.x, (paths[i][1] + paths[i][3]) / 2 - n.z) < 45 && Math.abs(this.level(c.road, c.s) - n.y) < OVER));
+    const off = ([x0, z0, x1, z1]: number[], x: number, z: number): number => { const u = x1 - x0, v = z1 - z0, t = Math.max(0, Math.min(1, ((x - x0) * u + (z - z0) * v) / (u * u + v * v || 1))); return Math.hypot(x0 + u * t - x, z0 + v * t - z); };
     const a: At = { x: 0, z: 0, dx: 0, dz: 0 }, b: At = { x: 0, z: 0, dx: 0, dz: 0 };
+    // how far it is from the middle of a lane to the kerb, on the side one turns to
+    const beyond = (l: Lane, s: number, hand: number): number => {
+      const p = along(l, s, at0), x = p.x, z = p.z, side = ((l.dir ? -1 : 1) * keep * (hand > 0 ? -1 : 1)) as 1 | -1, o = along(l.road.line, nearestOn(l.road.line, x, z).s, at0);
+      return Math.max(0, this.kerb(l.road, side) - side * (-(x - o.x) * o.dz + (z - o.z) * o.dx));
+    };
     const make = (from: Lane, to: Lane, hand: -1 | 0 | 1, back: boolean, two: boolean): void => {
       along(from, from.len, a); along(to, 0, b);
       const D = a.dx * b.dz - a.dz * b.dx, ex = b.x - a.x, ez = b.z - a.z, gap = Math.hypot(ex, ez);
-      let h0 = gap / 3, h1 = gap / 3;
+      let h0 = gap / 3, h1 = gap / 3, g0 = 0, g1 = 0, round = 0;
       if (Math.abs(D) > 0.3) {
         const u = (ex * b.dz - ez * b.dx) / D, v = (ex * a.dz - ez * a.dx) / D; // where the two lanes' lines meet
-        if (u > 0.5 && -v > 0.5) { h0 = 0.5523 * u; h1 = 0.5523 * -v; }
+        if (u > 0.5 && -v > 0.5 && !back) {
+          // straight on till it is time to turn: about the corner of the kerb, not across it, and in a sweep on the far side
+          const half = Math.abs(Math.tan(Math.atan2(D, a.dx * b.dx + a.dz * b.dz) / 2)), k = Math.max(4.5 + Math.max(beyond(from, from.len, hand), beyond(to, 0, hand)), hand > 0 ? 12 : 0) * half;
+          h0 = Math.min(u, k); h1 = Math.min(-v, k);
+          g0 = u - h0; g1 = -v - h1;
+          round = Math.min(h0, h1) / half;
+          h0 *= 0.5523; h1 *= 0.5523;
+        }
       }
       if (back) h0 = h1 = 6; else { h0 = Math.min(h0, gap); h1 = Math.min(h1, gap); }
       const q: number[] = [], K = 24;
+      if (g0 > 0.1) q.push(a.x, a.z);
+      a.x += a.dx * g0; a.z += a.dz * g0;
+      const ex1 = b.x, ez1 = b.z;
+      b.x -= b.dx * g1; b.z -= b.dz * g1;
       for (let i = 0; i <= K; i++) {
         const t = i / K, m = 1 - t, c0 = m * m * m, c1 = 3 * m * m * t, c2 = 3 * m * t * t, c3 = t * t * t;
         q.push(a.x * (c0 + c1) + a.dx * h0 * c1 + b.x * (c2 + c3) - b.dx * h1 * c2, a.z * (c0 + c1) + a.dz * h0 * c1 + b.z * (c2 + c3) - b.dz * h1 * c2);
       }
+      if (g1 > 0.1) q.push(ex1, ez1);
       const p = pathOf(q, 0.7);
       if (!from.road.deck && !to.road.deck) { let hit = 0; for (let i = 2; i < p.n - 2; i++) if (this.built.solid(p.x[i], p.z[i])) hit++; if (hit) return; } // through the corner of a house
       const turn = Math.abs(Math.atan2(D, a.dx * b.dx + a.dz * b.dz));
-      const t: Turn = { ...p, id: this.turns.length, node: n, from, to, hand, inner: middle.filter((c) => p.x.some((x, i) => off(c.inner!, x, p.z[i]) < 1.7)), clash: new Set(), zip: new Set(), v: turn < 0.2 ? 26 : Math.max(2.6, Math.sqrt((2.4 * p.len) / turn)), two };
+      const t: Turn = { ...p, id: this.turns.length, node: n, from, to, hand, inner: middle.filter((c) => p.x.some((x, i) => off(paths[c.id], x, p.z[i]) < 1.7)), clash: new Set(), zip: new Set(), v: turn < 0.2 ? 26 : Math.max(2.6, Math.sqrt(2.4 * (round || p.len / turn))), two };
       this.turns.push(t); n.turns.push(t); from.turns.push(t);
     };
     for (const from of [...n.into, ...n.rides]) {

@@ -345,7 +345,18 @@ export class Traffic {
       for (const o of this.ghosts[l.id]) { const d = base + this.across(o, l); if (o !== c && d > 0 && (!c.two || beside(o, this.aside(o, l)))) see(d - (o.len + c.len) / 2, o.v); }
       return near;
     };
-    let first = c.turn ? true : !scan(c.lane, -c.s);
+    // the first crossing on a lane where somebody is, or wants to be
+    const zebra = (l: Lane, base: number): boolean => {
+      for (const x of l.crosses) {
+        const g = base + x.s - 2.4 - half;
+        if (g < -0.4 || !(x.cross.on || (x.cross.want && !x.cross.jay && x.cross.patience < 8)) || g < (c.v * c.v) / 9 - 0.3) continue;
+        see(g + 1, 0, 'people');
+        if (c.v < 0.4) x.cross.patience += DT;
+        return true;
+      }
+      return false;
+    };
+    let first = c.turn ? true : !scan(c.lane, -c.s), shown = !c.turn && zebra(c.lane, -c.s);
     if (c.tail) for (const o of this.on[c.tail.id]) { const d = o.s - this.across(c, c.tail); if (d > 0) see(d - (o.len + c.len) / 2, o.v); }
     if (c.turn) for (const h of this.holds[c.turn.node.id]) if (h.car !== c && h.turn.from === c.turn.from) {
       const o = this.gone(h);
@@ -356,6 +367,7 @@ export class Traffic {
     let far = p.len - c.s, l: Lane = c.turn ? c.turn.to : c.lane, i = 0;
     if (c.turn) {
       if (scan(l, far)) first = false;
+      shown = zebra(l, far);
       want = Math.min(want, Math.sqrt((l.v[0] * c.keen) ** 2 + 3.6 * far));
       far += l.len;
     }
@@ -380,6 +392,7 @@ export class Traffic {
       far += t.len;
       l = t.to;
       if (scan(l, far)) first = false;
+      shown ||= zebra(l, far);
       far += l.len;
       i++;
     }
@@ -388,13 +401,6 @@ export class Traffic {
     if (c.stuck && c.wait > 0 && Math.floor(c.wait / 6) !== Math.floor((c.wait - DT) / 6)) c.plan.length = c.sure;
     if (!c.turn && c.plan[0] && c.plan[0].from !== c.lane && c.lane.len - c.s < 16 && c.lane.turns.length) c.plan.length = 0; // too late to change lanes
     if (c.wait && c.plan[c.sure]) for (const x of this.over(c.plan[c.sure])) if (x) x.patience = Math.max(x.patience, c.wait);
-    if (!c.turn) for (const x of c.lane.crosses) {
-      const g = x.s - 2.4 - c.s - half;
-      if (g < -0.4 || !(x.cross.on || (x.cross.want && !x.cross.jay && x.cross.patience < 8)) || g < (c.v * c.v) / 9 - 0.3) continue;
-      see(g + 1, 0, 'people');
-      if (c.v < 0.4) x.cross.patience += DT;
-      break;
-    }
     // where in the lane: its own place, but round whoever goes along the edge
     let lat = this.rest(c, c.turn ? c.turn.to : c.lane);
     if (!c.two) {

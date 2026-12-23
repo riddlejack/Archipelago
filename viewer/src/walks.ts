@@ -138,7 +138,7 @@ export class Walks {
       this.life(w);
     }
     this.squares(ground, roads);
-    for (const w of this.walks) this.widen(w, ground);
+    for (const w of this.walks) { this.widen(w, ground); if (w.c === 'living_street') this.mouth(w, roads); }
   }
 
   /** A way that ends at a square goes on over it: from each such end to the others in sight, and to wherever else one can go from there. */
@@ -197,6 +197,16 @@ export class Walks {
     if (most > w.half + 1 && n > 3) { const s = [...w.room[0]].map((v, i) => Math.min(v, w.room[1][i])).sort((p, q) => p - q); w.half = Math.max(Math.min(w.half, 1), Math.min(5, s[n >> 1] - 0.3)); }
     // in and out of doorways and past corners by degrees
     for (const k of [0, 1]) for (let i = 1; i < n; i++) { w.room[k][i] = Math.min(w.room[k][i], w.room[k][i - 1] + 0.6); const j = n - 1 - i; w.room[k][j] = Math.min(w.room[k][j], w.room[k][j + 1] + 0.6); }
+  }
+
+  /** A lane for walkers and cars alike ends at the edge of the street it runs into, for those on foot. */
+  private mouth(w: Walk, roads: Roads): void {
+    const at: At = { x: 0, z: 0, dx: 0, dz: 0 };
+    for (let s = 0; s <= Math.ceil(w.len); s++) {
+      along(w, Math.min(s, w.len), at);
+      if (w.over.some((o) => s > o.s0 - 1 && s < o.s1 + 1)) continue;
+      roads.find.near(at.x, at.z, 9, (f) => { if (f.road.rank > 1 && f.road.c !== 'living_street' && f.road.deck === w.deck && Math.hypot(f.x - at.x, f.z - at.z) < f.road.w / 2 + 0.4) w.walled.add(s); });
+    }
   }
 
   private across(w: Walk, roads: Roads): void {
