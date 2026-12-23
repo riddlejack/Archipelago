@@ -120,7 +120,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   const f = wish.female ?? r() < kin.women, child = wish.child ?? false, m = !f, S = f ? 'f' : 'm';
   const ages = kin.ages, band = child ? 0 : 1 + weigh(ages.slice(1), wish.clan !== undefined && !wish.blood ? g() : r()), lived = wish.age ?? (child ? 3.5 + r() * 9 : band === 1 ? 14 + r() * 16 : band === 2 ? 30 + r() ** 1.15 * 30 : 60 + r() ** 1.6 * 27), years = wish.kit && lived > 44 ? 17 + (lived % 27) : lived, old = years > 63;
   const toneU = blood(), tone = clamp((weigh(kin.skin, toneU) + 0.5 + (blood() - 0.5) * 0.9 + (r() - 0.5) * 0.3) / 9, 0, 1), t9 = clamp(tone * 9 - 0.5, 0, 8), skin = blend(SKIN[Math.floor(t9)], SKIN[Math.min(8, Math.ceil(t9))], t9 % 1), dark = tone > 0.4;
-  const family = weigh(kin.face, blood()) as 0 | 1 | 2, curl = clamp((weigh(kin.curl, blood()) + r() * 0.9) / 3.6, 0, 1), born = weigh(kin.hair, blood());
+  const family = weigh(kin.face, blood()) as 0 | 1 | 2, curl = clamp((weigh(kin.curl, blood()) + r() * 0.9) / 3.6, 0, 1), fair = weigh(kin.hair, blood()), born = tone > 0.55 ? Math.min(fair, 1) : tone > 0.4 ? Math.min(fair, 2) : fair; // nobody dark is born blond
   // grey comes at about forty-five, later where hair is black; some of it is dyed
   const greys = smooth(-9, 26, years - [51, 47, 44][family] + bellish(r) * 11), dyed = f && years < 74 && has(0.55), hairHex = child || dyed ? any(HAIR[child && born > 1 ? Math.max(born, 3) : born]) : blend(any(HAIR[born]), any(GREY), greys);
   const up = child ? kin.tall[f ? 1 : 0] * (f ? 1.04 : 1) * (0.54 + (years - 3) * 0.0345) : years < 17 ? kin.tall[f ? 1 : 0] * (0.955 + (years - 14) * 0.015) : kin.tall[f ? 1 : 0] - Math.max(0, years - 55) * 0.0009;
