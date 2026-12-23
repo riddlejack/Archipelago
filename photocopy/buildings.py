@@ -1236,13 +1236,17 @@ def raise_all(w, log) -> None:
     mid = np.array([(r[1].centroid.x, r[1].centroid.y) for r in raw]).reshape(-1, 2)
     about = cKDTree(mid[:houses]) if houses else None
     crowd = about.query_ball_point(mid, 150, return_length=True) if houses else np.zeros(len(raw), int)
+    # downtown the blocks are so large that few of them stand within 150 m, and it is no open country for that
+    sizes, dense = np.array([r[1].area for r in raw[:houses]]), crowd >= 30
+    for i in np.flatnonzero(~dense & (crowd > 7)):
+        dense[i] = sizes[about.query_ball_point(mid[i], 150)].sum() > 12000
     close = about.query_ball_point(mid, 50, return_length=True) if houses else np.zeros(len(raw), int)
     grounds: list[float] = []
     shore = carpentry.shoreline(w) if home else None
     rails = halls.tracks(w)
     quay = vernacular.waterside(home) if shore else home
-    for (p, poly, near, xy), beside, count, by in zip(raw, company, crowd, close):
-        lone, apart = count < 30, by < 5
+    for (p, poly, near, xy), beside, count, by, thick in zip(raw, company, crowd, close, dense):
+        lone, apart = not thick, by < 5
         g = gh[o:o + len(xy)]
         o += len(xy)
         key = p["id"]

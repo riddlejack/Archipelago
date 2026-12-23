@@ -22,6 +22,7 @@ import json
 import math
 import os
 import re
+import sys
 import unicodedata
 from datetime import date, datetime
 from functools import lru_cache
@@ -518,7 +519,8 @@ def near(lat: float, lon: float, reach: float = 0, home: Path | None = None) -> 
         for p in sorted((home or HOME).glob(f"{c}/*/place.json")):
             try:
                 q = read(p.read_bytes())
-            except (Refused, OSError):  # merged by an older or a newer Photocopy than this
+            except (Refused, OSError) as e:  # merged by an older or a newer Photocopy than this
+                print(f"  left out, for this Photocopy cannot read it: {c}/{p.parent.name} ({e})"[:400], file=sys.stderr)
                 continue
             d = apart(q["at"], (lat, lon))
             if d < reach + q["within"]:

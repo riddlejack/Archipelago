@@ -492,7 +492,7 @@ def _flowers(M, line, foot: float, tall: float, wide: float, colours: list) -> N
     P = P[shapely.contains_xy(inner if inner.area > 0 else bed, P[:, 0], P[:, 1])][:2000]
     if not len(P):
         return
-    each = int(np.clip(15000 / len(P), 12, 260))
+    each = int(np.clip(4500 / len(P), 12, 260))
     leaf = M.wear[BLANK]
     drifts = rng.uniform((x0, z0), (x1, z1), (max(3 * len(colours), 3), 2))
     owner = np.argmin(((P[:, None] - drifts[None]) ** 2).sum(2) + rng.uniform(0, wide * wide, (len(P), len(drifts))), 1) % len(colours)
