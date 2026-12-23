@@ -83,6 +83,10 @@ and old plaster are whole scans. The shade each was photographed in and its own 
 | [Sandstone Blocks 05](https://polyhaven.com/a/sandstone_blocks_05) | Rob Tuytel | the stones of both rough granites (courses) |
 | [Yellow Brick](https://polyhaven.com/a/yellow_brick) | Rob Tuytel | London stock brick (courses) |
 
+## Moss (`photocopy/library/growth/`)
+
+Grown shoot by shoot by `library/make/growth.py`. Our own work, CC0; no picture of anybody's is in it.
+
 ## Loose stones and sand (`photocopy/library/loose/`)
 
 Every stone and grain of the scree, gravel, river stones, shingle, sand, cracked earth and black sand is out of scans by [Poly Haven](https://polyhaven.com), all
@@ -129,6 +133,8 @@ wanted, lets larger stones into the ground, and gives each its share of the usua
 | Aerial photographs, United States, 0.6 m | USDA NAIP aerial imagery via the USGS National Map | [public domain](https://www.usgs.gov/centers/eros/science/usgs-eros-archive-aerial-photography-national-agriculture-imagery-program-naip) |
 | Weather at the hour of the photo | Weather by Open-Meteo.com, ECMWF reanalysis | [CC BY 4.0](https://open-meteo.com/) |
 | What a month is usually like, where nobody has a record of the hour | Climate from the Global Surface Summary of the Day, NOAA National Centers for Environmental Information | [public domain](https://registry.opendata.aws/noaa-gsod/) |
+| On how many days of a month it rains or snows | Global Historical Climatology Network daily, NOAA National Centers for Environmental Information | [public domain](https://registry.opendata.aws/noaa-ghcn/) |
+| The same where no rain gauge is near | ERA5 reanalysis, Copernicus Climate Change Service (Hersbach et al.), as kept by WeatherBench 2 on Google Cloud | [Copernicus licence](https://cds.climate.copernicus.eu/datasets/reanalysis-era5-single-levels) |
 | The same, when Open-Meteo has had its fill of questions | Weather: ERA5 hourly reanalysis, Copernicus Climate Change Service (Hersbach et al.), via Google Cloud public data | [Copernicus licence](https://cds.climate.copernicus.eu/datasets/reanalysis-era5-single-levels) |
 | Where aurora could be seen | Kp index by GFZ Potsdam, doi:10.5880/Kp.0001 | [CC BY 4.0](https://kp.gfz.de/) |
 | The globe's day and night | NASA Earth Observatory, Blue Marble and Black Marble | [free, with the credit](https://www.nasa.gov/nasa-brand-center/images-and-media/) |

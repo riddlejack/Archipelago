@@ -68,3 +68,13 @@ def test_a_world_with_cliffs_is_lent_its_rock(tmp_path, monkeypatch):
     stones.lend(w, doc, tmp_path)
     assert doc["cliffs"]["kind"] == "slate" and notes[1][1] == "surveyed"
     assert stones.lend(w, {}, tmp_path) == 0
+
+
+def test_moss_grows_where_it_rains_most_days(tmp_path):
+    def at(wet, warm):
+        f = {"climate.wet": wet, "climate.warm": warm}
+        return stones.grown(SimpleNamespace(fact=lambda q: dossier.Fact(value=f[q], how="surveyed", sure=.9, source="weather") if q in f else None))
+    assert at(.62, 5) > .9 and at(.2, 16) == 0 and at(.6, 27) < at(.6, 9)
+    assert stones.grown(SimpleNamespace(fact=lambda q: None)) == 0
+    pack = library.surfaces("growth")
+    assert [k["id"] for k in pack["kinds"]] == ["moss"] and sum((library.HOME / "growth" / f).stat().st_size for z in pack["kinds"][0]["sizes"] for f in z["files"].values()) < 4e6

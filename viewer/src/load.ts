@@ -20,7 +20,9 @@ export interface PhotoDoc {
   /** `apart`: a picture whose shade says which lot of people each pixel is nearest to, counted from 1, and how far off each lot stands */
   people?: { file: string; distance: number; apart?: { file: string; distances: number[] } };
   /** one over the distance of each of its pixels (photocopy/unfold.py) */
-  unfold?: { file: string; width: number; height: number; top: number };
+  /** false: the houses in it have been told of, and stand on their own */
+  fronts?: boolean;
+  unfold?: { file: string; width: number; height: number; top: number; cut?: string };
   id?: string; file: string; thumb?: string; width: number; height: number; title?: string; pose: Pose; when?: string; credit?: string; licence?: string; url?: string;
   fit?: { method: string; rms_px?: number; at_px?: number; median_px?: number; points?: number; confidence?: string };
   person?: { position: [number, number, number]; height: number; cutout?: string } | null;

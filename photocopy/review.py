@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import math
+import time
 from pathlib import Path
 
 import numpy as np
@@ -127,17 +128,19 @@ def _line(i: int, q: dict) -> str:
     return f"{i}. {f'{who}: {ask}' if who else ask[0].upper() + ask[1:]}. {q['share']:.0%} of the view, {q['sure']:.0%} sure. The program has: {says}.\n   {{\"fact\": \"{q['fact']}\", \"value\": ...}}"
 
 
-def photos(w, into: Path, most: int = 6, reach: float = 500) -> list[dict]:
-    """Openly licensed photos from round here to compare with, small enough to read many at once, with their makers' names."""
+def photos(w, into: Path, most: int = 6, reach: float = 500, wait: float = 40) -> list[dict]:
+    """Openly licensed photos from round here to compare with, small enough to read many at once, with their makers' names: as many as
+    come within `wait` seconds."""
+    until = time.monotonic() + wait
     from .sources import commons
-    found = commons.near(w.frame.lat, w.frame.lon, reach)
+    found = commons.near(w.frame.lat, w.frame.lon, reach, patient=False)
     into.mkdir(parents=True, exist_ok=True)
     out, by = [], {}
     x0 = lambda p: math.hypot(*(float(v) for v in w.frame.xz(p.lat, p.lon)))
     near = sorted(found, key=x0)
     order = [q for i, q in enumerate(near) if q.by not in {p.by for p in near[:i]}]  # everybody's nearest first, then their second
     for p in order + [q for q in near if q not in order]:
-        if len(out) >= most:
+        if len(out) >= most or time.monotonic() > until:
             break
         if by.get(p.by, 0) >= 2 or not .5 < p.width / p.height < 2.4:
             continue
@@ -176,6 +179,19 @@ def side_by_side(ours: list[Path], theirs: list[Path], out: Path, tall: int = 42
         whole.save(out, quality=88)
 
 
+def _kin(w) -> dict[str, float]:
+    """The kinds of house a street here is made of, and their shares."""
+    from . import facades as fa, vernacular
+    if not any(near for _, _, near in w.data.get("footprints") or []):
+        return {}
+    at = w.place or {}, w.frame.lat, w.frame.lon
+    home = vernacular.local(*at)
+    home = vernacular.told(home and vernacular.counted(home, vernacular.Counted(*at[1:], w.fact)), w.fact)
+    mix = home.low if home else fa.MIX[fa.region(*at, w.origin_elevation or 0)]
+    whole = sum(s for _, s in mix)
+    return {k: s / whole for k, s in sorted(mix, key=lambda q: -q[1])[:6]}
+
+
 def sheet(w, world: Path, most: int = 8, pictures: list[Path] = (), ask: bool = True) -> str:
     """Write WORLD/review/ and give back its text: what to look at, the likeliest gain first, and how to say what one saw."""
     at = world / "review"
@@ -183,6 +199,9 @@ def sheet(w, world: Path, most: int = 8, pictures: list[Path] = (), ask: bool = 
     top = [q for q in rank(w) if q["gain"] > .002][:most]
     L = ["Where a look pays most, best first. Look at the photos, then write what differs into " + str(world / "touches") + "/anything.json, a list of such lines (photocopy/touches.py has the other kinds: one road, one house, a tree):", ""]
     L += [_line(i + 1, q) for i, q in enumerate(top)]
+    if kin := _kin(w):
+        L += ["", "Houses here are drawn from these kinds: " + ", ".join(f"{k} {s:.0%}" for k, s in kin.items()) + ". If the photos show others, naming them does more than any fact above:",
+              '   {"fact": "house.family", "value": {"' + next(iter(kin)) + '": 0.8, ...}}   (all of them: FAMILIES in photocopy/facades.py)']
     took = []
     if ask:
         try:

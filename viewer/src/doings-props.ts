@@ -7,7 +7,7 @@ import { Kit } from './props';
 type V3 = [number, number, number];
 /** Whose colour a painted piece takes: its own, or the first or second colour of the one drawn, darkened by its own. */
 const OWN = 0, A = 1, B = 2, LIT = 3;
-export interface Gear { near: THREE.BufferGeometry; far: THREE.BufferGeometry; /** how far the near one reaches, and any of it at all */ reach: [number, number]; /** a ball round it, for telling whether it is in view */ mid: number; r: number; /** how far off it still throws a shadow */ cast: number }
+export interface Gear { near: THREE.BufferGeometry; far: THREE.BufferGeometry; /** as it is in one's hand, and up to how far away */ hand?: THREE.BufferGeometry; arm: number; /** how far the near one reaches, and any of it at all */ reach: [number, number]; /** a ball round it, for telling whether it is in view */ mid: number; r: number; /** how far off it still throws a shadow */ cast: number }
 
 /** The kit for street furniture, with rounded edges, cloth, and parts that turn as the thing rolls along. */
 class Soft extends Kit {
@@ -27,6 +27,11 @@ class Soft extends Kit {
   /** in the first colour, and alight after dark */
   shine(hex: number): this { return this.paint(hex, 0.3, 0, LIT); }
 
+  /** A fruit, of radius r, lying some way over, with the pit its stalk grew from. What lies under it nobody sees, and it is left out. */
+  fruit(r: number, x: number, y: number, z: number, over: number, way: number): this {
+    const pts = ([[0, 0.80], [0.13, 0.86], [0.36, 0.95], [0.70, 0.76], [0.95, 0.34], [1, -0.08], [0.86, -0.52], [0.5, -0.84]] as const).map(([a, b]) => new THREE.Vector2(a * r, b * r)).reverse();
+    return this.put(new THREE.LatheGeometry(pts, 12), new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(Math.sin(way) * over, way, Math.cos(way) * over)).setPosition(x, y, z));
+  }
   /** A box with its edges taken off. */
   soft(w: number, h: number, d: number, x: number, y: number, z: number, r = 0.01, rx = 0, ry = 0, rz = 0): this {
     if (!this.near) return this.box(w, h, d, x, y, z, rx, ry, rz);
@@ -58,10 +63,11 @@ class Soft extends Kit {
   override done(): THREE.BufferGeometry { const g = super.done(), P = g.attributes.position; g.setAttribute('spin', new THREE.Float32BufferAttribute(this.spin, 3)); g.setAttribute('to', new THREE.Float32BufferAttribute(new Float32Array(P.count * 3), 3)); return g; }
 }
 
-const gear = (make: (k: Soft, near: boolean) => void, near: number, far: number, mid: number, r: number, cast = 40): Gear => {
-  const a = new Soft(10, true), b = new Soft(5, false);
-  make(a, true); make(b, false);
-  return { near: a.done(), far: b.done(), reach: [near, far], mid, r, cast };
+const gear = (make: (k: Soft, near: boolean, hand: boolean) => void, near: number, far: number, mid: number, r: number, cast = 40, arm = 0): Gear => {
+  const a = new Soft(10, true), b = new Soft(5, false), c = arm ? new Soft(10, true) : null;
+  make(a, true, false); make(b, false, false);
+  if (c) make(c, true, true);
+  return { near: a.done(), far: b.done(), hand: c?.done(), arm, reach: [near, far], mid, r, cast };
 };
 const arc = (n: number, f: (t: number) => V3): V3[] => Array.from({ length: n + 1 }, (_, i) => f(i / n));
 const rnd = (i: number, j = 0): number => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -211,12 +217,17 @@ const weave = (k: Soft, r0: number, r1: number, h: number, near: boolean, y = 0,
   k.turned(near ? [[0, y + 0.008], [r0, y], ...Array.from({ length: 9 }, (_, i): [number, number] => [r0 + (r1 - r0) * (i / 8) + (i % 2 ? 0.006 : 0), y + 0.01 + (h - 0.01) * (i / 8)]), [r1 + 0.012, y + h], [r1 + 0.012, y + h + 0.014], [r1 - 0.004, y + h + 0.012], [r1 - 0.012, y + h * 0.6], [0, y + h * 0.55]] : [[r0, y], [r1, y + h], [r1 - 0.01, y + h], [0, y + h * 0.55]], x, z, near ? 18 : 7);
 };
 /** Round things in a heap in a tray. */
-const heap = (k: Soft, near: boolean, w: number, d: number, y: number, x: number, z: number, r: number, seed: number, hues: number[], tall = 0.12): void => {
+const heap = (k: Soft, near: boolean, w: number, d: number, y: number, x: number, z: number, r: number, seed: number, hues: number[], tall = 0.12, hand = false): void => {
   if (!near) { hues.slice(0, 1).forEach((h) => k.own(h, 0.7).ball(w / 2, tall + r * 0.6, d / 2, x, y, z, 6, 0, Math.PI / 2)); return; }
   const n = Math.max(1, Math.floor(w / (r * 1.8))), m = Math.max(1, Math.floor(d / (r * 1.8)));
   for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
     const u = ((i + 0.5) / n - 0.5) * 2, v = ((j + 0.5) / m - 0.5) * 2, up = tall * Math.max(0, 1 - Math.max(u * u, v * v)), q = r * (0.88 + 0.24 * rnd(i * 13 + j, seed));
-    k.own(hues[Math.floor(rnd(i * 7 + j * 3, seed + 1) * hues.length)], 0.55).ball(q, q * 0.95, q, x + (u * w) / 2 * 0.92 + (rnd(i, j + seed) - 0.5) * r * 0.5, y + up + r * 0.5 + (rnd(j, i + seed) - 0.5) * r * 0.5, z + (v * d) / 2 * 0.92 + (rnd(i + 9, j + seed) - 0.5) * r * 0.5, 6);
+    const at: V3 = [x + (u * w) / 2 * 0.92 + (rnd(i, j + seed) - 0.5) * r * 0.5, y + up + r * 0.5 + (rnd(j, i + seed) - 0.5) * r * 0.5, z + (v * d) / 2 * 0.92 + (rnd(i + 9, j + seed) - 0.5) * r * 0.5];
+    const hue = hues[Math.floor(rnd(i * 7 + j * 3, seed + 1) * hues.length)];
+    if (!hand) { k.own(hue, 0.55).ball(q, q * 0.95, q, ...at, 6); continue; }
+    // no two quite of one colour: some riper, some paler
+    const ripe = new THREE.Color(hue).offsetHSL((rnd(i, j * 3 + seed) - 0.5) * 0.035, (rnd(j, i * 3 + seed) - 0.5) * 0.12, (rnd(i * 5, j + seed) - 0.5) * 0.09).getHex(), over = rnd(i * 3, j + seed) * 0.9, way = rnd(i, j * 5 + seed) * TAU;
+    k.own(ripe, 0.42).fruit(q, ...at, over, way);
   }
 };
 const carried = {
@@ -378,13 +389,22 @@ const planks = {
 
 // ---------------------------------------------------------------------------------------------------------------- market
 
-const crate = (k: Soft, near: boolean, x: number, y: number, z: number, w: number, d: number, tilt: number, seed: number, r: number, hues: number[]): void => {
+const crate = (k: Soft, near: boolean, x: number, y: number, z: number, w: number, d: number, tilt: number, seed: number, r: number, hues: number[], hand = false): void => {
   k.own(0xb39263, 0.9);
   if (near) { for (const q of [-1, 1]) { for (const h of [0.03, 0.085]) k.soft(w, 0.042, 0.010, x, y + h - q * tilt * d * 0.5, z + q * (d / 2), 0.003).soft(0.010, 0.042, d, x + q * (w / 2), y + h, z, 0.003, tilt); } k.soft(w, 0.008, d, x, y + 0.01, z, 0.003, tilt); }
   else k.box(w, 0.11, d, x, y + 0.055, z, tilt);
-  heap(k, near, w - 0.03, d - 0.03, y + 0.07, x, z, r, seed, hues, 0.05);
+  heap(k, near, w - 0.03, d - 0.03, y + 0.07, x, z, r, seed, hues, 0.05, hand);
 };
 const FRUIT: [number, number[]][] = [[0.04, [0xd97a16, 0xe58d1e]], [0.034, [0xb01f16, 0xc42a1a]], [0.042, [0x8fae2f, 0x9bb83a]], [0.05, [0x4a2148, 0x3a1a3a]], [0.036, [0xe0c02a, 0xd9b41e]], [0.045, [0x3d6b2a, 0x4a7a30]], [0.03, [0x7a3f20, 0x8a4c28]], [0.045, [0xd8d2b8, 0xc9c09a]]];
+/** The outline of a pot with its bends made round; the lip and the foot stay as they are. */
+const rounded = (p: [number, number][]): [number, number][] => {
+  const at = (i: number): [number, number] => p[Math.max(0, Math.min(p.length - 1, i))], out: [number, number][] = [];
+  for (let i = 0; i < p.length - 1; i++) for (let s = 0; s < (i < p.length - 2 ? 4 : 1); s++) {
+    const t = s / 4, [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+    out.push([0, 1].map((k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t ** 3)) as [number, number]);
+  }
+  return [...out, p[p.length - 1]].map(([r, y]) => [Math.max(r, 0), y]);
+};
 const stalls = {
   /** four posts and a striped roof, 2.4 m wide: who sells stands at z −0.65, who buys at z +0.95 */
   stall: () => gear((k, near) => {
@@ -402,8 +422,8 @@ const stalls = {
     k.own(0x1c1d1f, 0.8).bar([[-1.1, 2.24, 0.1], [-0.55, 2.17, 0.1], [0, 2.20, 0.1], [0.55, 2.17, 0.1], [1.1, 2.24, 0.1]], 0.004, 0.004, near ? 5 : 3);
     for (const x of [-0.55, 0.55]) { k.own(0x1c1d1f, 0.6).bar([[x, 2.17, 0.1], [x, 1.97, 0.1]], 0.004, 0.004, near ? 5 : 3).turned([[0.018, 1.93], [0.018, 1.98], [0, 1.985]], x, 0.1, near ? 10 : 5); k.shine(WHITE).turned([[0, 1.852], [0.022, 1.86], [0.034, 1.885], [0.030, 1.91], [0.018, 1.935]], x, 0.1, near ? 14 : 6); }
   }, 24, 200, 1.9, 1.3, 0),
-  fruit: () => gear((k, near) => { for (let i = 0; i < 5; i++) for (const j of [0, 1]) { const [r, h] = FRUIT[(i * 3 + j * 5) % 8]; crate(k, near, (i - 2) * 0.44 - (i === 4 ? 0.02 : 0), 0.82 + (1 - j) * 0.10, -0.03 + j * 0.40, 0.42, 0.37, 0.22, i * 2 + j, r, h); } }, 17, 110, 0.95, 1.3, 17),
-  greens: () => gear((k, near) => { for (let i = 0; i < 4; i++) for (const j of [0, 1]) { const x = (i - 1.5) * 0.55, z = -0.02 + j * 0.42; if ((i + j) % 2) crate(k, near, x, 0.82 + (1 - j) * 0.08, z, 0.5, 0.38, 0.2, i + j * 9, 0.055, [[0x3f7a28, 0x5a9a3a], [0xc4501e, 0xd9601f], [0x5a2a52, 0x3f1d3c]][(i + j) % 3]); else { k.own(0xa9864e, 0.95); weave(k, 0.15, 0.21, 0.10, near, 0.82, x, z); heap(k, near, 0.34, 0.34, 0.88, x, z, 0.05, i * 5 + j, [[0x6a9a35, 0x83b045], [0xe3d9b0, 0xcdbf8e], [0x9a1f1a, 0xb52b20]][(i * 2 + j) % 3], 0.07); } } }, 17, 110, 0.95, 1.3, 17),
+  fruit: () => gear((k, near, hand) => { for (let i = 0; i < 5; i++) for (const j of [0, 1]) { const [r, h] = FRUIT[(i * 3 + j * 5) % 8]; crate(k, near, (i - 2) * 0.44 - (i === 4 ? 0.02 : 0), 0.82 + (1 - j) * 0.10, -0.03 + j * 0.40, 0.42, 0.37, 0.22, i * 2 + j, r, h, hand); } }, 17, 110, 0.95, 1.3, 17, 7),
+  greens: () => gear((k, near, hand) => { for (let i = 0; i < 4; i++) for (const j of [0, 1]) { const x = (i - 1.5) * 0.55, z = -0.02 + j * 0.42; if ((i + j) % 2) crate(k, near, x, 0.82 + (1 - j) * 0.08, z, 0.5, 0.38, 0.2, i + j * 9, 0.055, [[0x3f7a28, 0x5a9a3a], [0xc4501e, 0xd9601f], [0x5a2a52, 0x3f1d3c]][(i + j) % 3], hand); else { k.own(0xa9864e, 0.95); weave(k, 0.15, 0.21, 0.10, near, 0.82, x, z); heap(k, near, 0.34, 0.34, 0.88, x, z, 0.05, i * 5 + j, [[0x6a9a35, 0x83b045], [0xe3d9b0, 0xcdbf8e], [0x9a1f1a, 0xb52b20]][(i * 2 + j) % 3], 0.07, hand); } } }, 17, 110, 0.95, 1.3, 17, 7),
   /** folded cloth in piles, and some hung up behind */
   textile: () => gear((k, near) => {
     const H = [0xb23a2a, 0x2f5f8a, 0xd9a62e, 0x3f7a55, 0x8a3f7a, 0xe0d6c0, 0x1f2f55, 0xc96a2e];
@@ -419,7 +439,7 @@ const stalls = {
     k.own(0xe9e6df, 0.35); for (let i = 0; i < (near ? 7 : 2); i++) k.turned([[0.06, 0.816 + i * 0.013], [0.11, 0.828 + i * 0.013], [0.105, 0.83 + i * 0.013], [0, 0.82 + i * 0.013]], -0.25, 0.45, n);
   }, 26, 110, 0.95, 1.3, 25),
   /** pots, bowls, small carved things */
-  craft: () => gear((k, near) => { for (let i = 0; i < 8; i++) for (let j = 0; j < 3; j++) { const x = (i - 3.5) * 0.28, z = -0.12 + j * 0.27, h = 0.08 + rnd(i, j) * 0.14, r = 0.05 + rnd(j, i) * 0.045; k.own([0x9a4a26, 0x2f6a8a, 0xd9cdb0, 0x6d4f30, 0x2f7a6a, 0xc98f2e][Math.floor(rnd(i * 3 + j, 7) * 6)], 0.4).turned(rnd(i + j * 7, 3) < 0.4 ? [[0.03, 0.816], [r, 0.816 + h * 0.4], [r * 1.15, 0.816 + h * 0.6], [r * 1.05, 0.816 + h * 0.6], [0, 0.816 + h * 0.2]] : [[r * 0.6, 0.816], [r, 0.816 + h * 0.35], [r * 0.85, 0.816 + h * 0.75], [r * 0.45, 0.816 + h], [r * 0.55, 0.816 + h * 1.12], [r * 0.4, 0.816 + h * 1.1], [0, 0.816 + h]], x, z, near ? 12 : 5); } }, 26, 110, 0.95, 1.3, 25),
+  craft: () => gear((k, near, hand) => { for (let i = 0; i < 8; i++) for (let j = 0; j < 3; j++) { const x = (i - 3.5) * 0.28, z = -0.12 + j * 0.27, h = 0.08 + rnd(i, j) * 0.14, r = 0.05 + rnd(j, i) * 0.045; const line = [[0.03, 0.816], [r, 0.816 + h * 0.4], [r * 1.15, 0.816 + h * 0.6], [r * 1.05, 0.816 + h * 0.6], [0, 0.816 + h * 0.2]], jar = [[r * 0.6, 0.816], [r, 0.816 + h * 0.35], [r * 0.85, 0.816 + h * 0.75], [r * 0.45, 0.816 + h], [r * 0.55, 0.816 + h * 1.12], [r * 0.4, 0.816 + h * 1.1], [0, 0.816 + h]]; const shape = (rnd(i + j * 7, 3) < 0.4 ? line : jar) as [number, number][]; k.own([0x9a4a26, 0x2f6a8a, 0xd9cdb0, 0x6d4f30, 0x2f7a6a, 0xc98f2e][Math.floor(rnd(i * 3 + j, 7) * 6)], 0.4).turned(hand ? rounded(shape) : shape, x, z, hand ? 28 : near ? 12 : 5); } }, 26, 110, 0.95, 1.3, 25, 8),
 };
 
 // ------------------------------------------------------------------------------------------------------------- fire, beasts

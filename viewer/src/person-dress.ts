@@ -79,7 +79,7 @@ const PAIRS = [[0xb5628a, 0xe8d3a8], [0x2f6b8a, 0xe0c890], [0x7a2f4a, 0xd8b86a],
 
 const CUTS: [string, Cut][] = [
   ['mBare fBare cBare', Cut.SWIM], ['mTee mTeeWide mTank mPolo fTee fTeeWide fTank fTeeIn fShort cTee cPolo fSport fLongSport', Cut.TEE], ['mShirt mShirtIn mShirtShort mShirtShortIn fShirt fBlouse cShirt mWork fWork', Cut.SHIRT],
-  ['mKnit mHood fKnit fRoll fHood cHood cKnit fCardigan', Cut.KNIT], ['mBlazer fBlazer', Cut.SUIT], ['mCoat mCoatOpen fCoat fCoatOpen fTrench', Cut.COAT], ['mJacket mZip mRain fJacket fRain mPuffer fPuffer cPuffer mPark fPark fDown mSki fSki cSki', Cut.ZIP],
+  ['mKnit mHood fKnit fRoll fHood cHood cKnit fCardigan fChompa', Cut.KNIT], ['mBlazer fBlazer', Cut.SUIT], ['mCoat mCoatOpen fCoat fCoatOpen fTrench', Cut.COAT], ['mJacket mZip mRain fJacket fRain mPuffer fPuffer cPuffer mPark fPark fDown mSki fSki cSki', Cut.ZIP],
   ['fDress fSun fShift fMidi cDress', Cut.DRESS], ['mRobe cRobe', Cut.ROBE], ['mKurta mKameez fKameez cKurta', Cut.KURTA], ['fAbaya', Cut.ABAYA], ['mDjellaba fDjellaba', Cut.DJELLABA], ['mDeel fDeel mChuba fChuba mYukata fYukata fJeogori mJeogori', Cut.CROSSED], ['mShuka fShuka mMonk', Cut.DRAPED], ['mCassock', Cut.CASSOCK], ['mJersey fJersey mHoop', Cut.JERSEY],
 ];
 const CUT: Record<string, Cut> = {};
@@ -122,7 +122,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   const f = wish.female ?? r() < kin.women, child = wish.child ?? false, m = !f, S = f ? 'f' : 'm';
   const ages = kin.ages, band = child ? 0 : 1 + weigh(ages.slice(1), wish.clan !== undefined && !wish.blood ? g() : r()), lived = wish.age ?? (child ? 3.5 + r() * 9 : band === 1 ? 14 + r() * 16 : band === 2 ? 30 + r() ** 1.15 * 30 : 60 + r() ** 1.6 * 27), years = wish.kit && lived > 44 ? 17 + (lived % 27) : lived, old = years > 63;
   const toneU = blood(), tone = clamp((weigh(kin.skin, toneU) + 0.5 + (blood() - 0.5) * 0.9 + (r() - 0.5) * 0.3) / 9, 0, 1), t9 = clamp(tone * 9 - 0.5, 0, 8), skin = blend(SKIN[Math.floor(t9)], SKIN[Math.min(8, Math.ceil(t9))], t9 % 1), dark = tone > 0.4;
-  const family = weigh(kin.face, blood()) as 0 | 1 | 2, curl = clamp((weigh(kin.curl, blood()) + r() * 0.9) / 3.6, 0, 1), fair = weigh(kin.hair, blood()), born = tone > 0.55 ? Math.min(fair, 1) : tone > 0.4 ? Math.min(fair, 2) : fair; // nobody dark is born blond
+  const family = weigh(kin.face, blood()) as 0 | 1 | 2, curl = clamp((weigh(kin.curl, blood()) + r() * 0.9) / 3.6, 0, kin.curl[3] > 0.02 ? 1 : 0.7), fair = weigh(kin.hair, blood()), born = tone > 0.55 ? Math.min(fair, 1) : tone > 0.4 ? Math.min(fair, 2) : fair; // nobody dark is born blond
   // grey comes at about forty-five, later where hair is black; some of it is dyed
   const greys = smooth(-9, 26, years - [51, 47, 44][family] + bellish(r) * 11), dyed = f && years < 74 && has(0.55), hairHex = child || dyed ? any(HAIR[child && born > 1 ? Math.max(born, 3) : born]) : blend(any(HAIR[born]), any(GREY), greys);
   const up = child ? kin.tall[f ? 1 : 0] * (f ? 1.04 : 1) * (0.54 + (years - 3) * 0.0345) : years < 17 ? kin.tall[f ? 1 : 0] * (0.955 + (years - 14) * 0.015) : kin.tall[f ? 1 : 0] - Math.max(0, years - 55) * 0.0009;
@@ -277,7 +277,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
     poncho: () => { everyday(); if (child) return; if (m) shirt('mShirt'); O.weave = 0; O.scarf = false; if (way === 'ecuador') { set({ drape: 'poncho', da: has(0.7) ? 0x1d2440 : 0x7a1e28, drapeWeave: 0, bottom: 'mWide', a: 0xe6e2d8, low: Low.PLAIN }); } else { const q = any(WOVEN); set({ drape: 'poncho', da: q[0], db: q[1], dc: q[2], drapeWeave: Weave.BANDS, bottom: 'mStraight', a: 0x23242a, low: undefined }); } feet('sandal:5 leather:3 boot:2', 0x2b2622); },
     pollera: () => {
       if (m) return make.poncho!(); if (child) return kid();
-      const h = of(LIGHT2), q = any(WOVEN); set({ top: F > 15 && has(0.4) ? 'fBlouse' : 'fCardigan', cut: undefined, A: loud(1.4) ? of(LIGHT2) : of(KNIT), inner: has(0.6) ? 0xeceae5 : of(LIGHT2), weave: 0, bottom: way === 'ecuador' ? 'fMaxiSkirt' : 'fPollera', a: way === 'ecuador' ? 0x1b1c24 : has(0.25) ? 0x1b1c20 : h, b: any([0xe8c060, 0xeae8e2, 0xc8455a, 0x2a5a44]), c: q[2], lowWeave: 0.5, tights: has(0.5) ? 0x8a6a50 : -1 }); if (has(0.62)) set({ drape: 'bundle', da: q[0], db: q[1], dc: q[2], drapeWeave: Weave.BANDS }); else if (has(0.6)) set({ drape: 'shawl', da: of(hues('8a7a62 cfc6b5 7a2f4a 2c5a58 5d6166')), drapeWeave: 0 }); feet('flat:6 sandal:3 sneaker:2');
+      const h = of(LIGHT2), q = any(WOVEN); set({ top: F > 15 && has(0.4) ? 'fBlouse' : 'fChompa', cut: undefined, A: loud(1.4) ? of(LIGHT2) : of(KNIT), inner: has(0.6) ? 0xeceae5 : of(LIGHT2), weave: 0, bottom: way === 'ecuador' ? 'fMaxiSkirt' : 'fPollera', a: way === 'ecuador' ? 0x1b1c24 : has(0.25) ? 0x1b1c20 : h, b: any([0xe8c060, 0xeae8e2, 0xc8455a, 0x2a5a44]), c: q[2], lowWeave: 0.5, tights: has(0.5) ? 0x8a6a50 : -1 }); if (has(0.62)) set({ drape: 'bundle', da: q[0], db: q[1], dc: q[2], drapeWeave: Weave.BANDS }); else if (has(0.6)) set({ drape: 'shawl', da: of(hues('8a7a62 cfc6b5 7a2f4a 2c5a58 5d6166')), drapeWeave: 0 }); feet('flat:6 sandal:3 sneaker:2');
     },
     deel: () => { if (child) return kid(); const q = of(m ? hues('23407c:4 3a3f2c:3 5a3a2a:4 4a2a34:2 1d2433:3 6b5a34:2') : hues('7a2f4a:3 23407c:3 2c5a58:3 8a3a3a:2 5a3a6a:2 b08a3a:1')); set({ top: m ? 'mDeel' : 'fDeel', bottom: m ? 'mStraight' : 'fStraight', a: 0x1d1e22, low: Low.PLAIN, A: q, B: blend(q, 0xd8b060, 0.65), C: m ? any([0xe08a1c, 0xd8b030, 0x3f7f4a]) : any([0xd8b030, 0x2c5a8a, 0xc8455a]), weave: Weave.BROCADE, sash: m ? 4.5 : 2.5 }); feet('tall:6 boot:4', 0x2b1d14); O.tuck = 0.33; },
     chuba: () => {
@@ -384,9 +384,14 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   else if (f) { if (curly && ['wavy', 'curly'].includes(hair) && now < 0.6) hair = 'curls'; else if (!curly && ['long', 'bob'].includes(hair) && now < 0.16 + 0.22 * young) hair = 'fringe'; }
   else if (coily) { if (hair === 'curly' || (hair === 'buzz' && now < 0.45 * young)) hair = now < 0.62 ? 'coils' : now < 0.8 ? 'locs' : 'cornrows'; }
   else if (['crop', 'sidePart', 'buzz', 'wavyMan'].includes(hair) && now < 0.42 * young) hair = now < 0.24 ? 'fade' : 'quiff';
+  // long straight hair in one plait down the back or in two, as is the way with what they wear
+  if (f && !coily && years > 4) {
+    const two = /pollera|chuba/.test(style) || way === 'maya', south = /sari|salwar|kurta/.test(style);
+    if (now < (style === 'pollera' ? 0.85 : two ? 0.6 : south ? (child ? 0.7 : old ? 0.2 : 0.48) : child ? 0.16 : old ? 0 : 0.045)) hair = two || (child && now < 0.5 * (south ? 0.7 : 0.16)) ? 'plaits' : 'plait';
+  }
   if (O.bald) hair = 'none';
   const bare = hair, hat = O.hat;
-  if (hat !== 'none') hair = UNDER[hat] ?? (['pony', 'bun', 'puff'].includes(hair) ? 'lowBun' : hair === 'fringe' ? 'long' : ['long', 'wavy', 'bob', 'lowBun', 'braids', 'locs', 'cornrows'].includes(hair) ? hair : hair === 'none' ? 'none' : 'buzz');
+  if (hat !== 'none') hair = UNDER[hat] ?? (['pony', 'bun', 'puff'].includes(hair) ? 'lowBun' : hair === 'fringe' ? 'long' : ['long', 'wavy', 'bob', 'lowBun', 'braids', 'locs', 'cornrows', 'plait', 'plaits'].includes(hair) ? hair : hair === 'none' ? 'none' : 'buzz');
   const beardy = way === 'sikh' || way === 'haredi' ? 1 : /pathan|pakistan|saudi|khaleej|oman/.test(way) || local === 'skullcap' ? 0.72 : family === 1 ? 0.10 : 0.34, rbz = r(), shaven = f || child || years < 18 || O.bald, whole = shaven ? 0 : rbz < beardy * 0.45 || beardy === 1 ? 2 : rbz < beardy ? 1 : 0;
   // of those with a beard some let it grow; a moustache, or that and a chin, where they are worn
   const trims = stir(seed, 0x1f35), tash = /^(IN|PK|BD|NP|LK|TR|IQ|SY|JO|EG|IR|AZ|MX|GT|HN|SV|BO|PE)$/.test(cc) ? 0.30 : 0.05, u = trims(), beard = shaven ? 0 : whole === 2 ? (beardy === 1 ? 2.35 + 0.6 * u : beardy > 0.5 ? 2 + 0.6 * u * u : u < 0.16 ? 4 : 2 + 0.3 * u * u) : u < tash * (0.5 + smooth(24, 50, years)) ? 3 : whole;
