@@ -362,8 +362,9 @@ def _heaps(cloud: np.ndarray, lum: np.ndarray, sky: np.ndarray, el: np.ndarray, 
     sure = (solid > 0.8) & sky
     if sure.sum() < 50:
         return solid, np.full_like(solid, 0.95)
-    light = np.sqrt(np.clip(lum / np.percentile(lum[sure], 92), 0, 1))  # (as the eye has it, so that forty steps are enough)
-    return solid, np.clip(go_on(light, clear * seen + 1e-4 * clear), 0.5, 1)
+    # (white is where a picture runs out of room, a camera's or ours: what is a little less bright in it was a good deal less bright)
+    light = np.clip((lum / np.percentile(lum[sure], 95) - 0.35) / 0.65, 0.02, 1) ** 0.6
+    return solid, np.clip(go_on(light, clear * seen + 1e-4 * clear), 0.2, 1)
 
 
 def _sea(lum: np.ndarray, sky: np.ndarray) -> np.ndarray:

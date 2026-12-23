@@ -329,7 +329,9 @@ export class Clouds {
     const b = mix(s.y, mix(float(0.75), s.y, 0.35), this.aged).toVar();
     // black and white has no colour of its own to lay over this, so all of a storm's weight has to be in here
     const heavy = vec3(0, pow(b, 1.9).mul(0.62).add(0.01), b.mul(0.35).add(0.05));
-    return vec4(mix(vec3(b.mul(b), b.mul(0.92).add(0.04), b.mul(0.7).add(0.25)), heavy, this.bare).mul(s.x), oneMinus(s.x));
+    // a heap in the sun is white where the sun strikes it, and grey-blue underneath, where only the sky's light comes
+    const lit = mix(vec3(b.mul(b), b.mul(0.92).add(0.04), b.mul(0.7).add(0.25)), vec3(b.mul(b), b.mul(b).mul(0.8), b.mul(0.55).add(0.35)), this.fair.mul(oneMinus(this.aged)));
+    return vec4(mix(lit, heavy, this.bare).mul(s.x), oneMinus(s.x));
   }
 
   /** Toward d: sunlight that reaches the eye straight off the cloud, sunlight that wandered through it first, skylight, and how much still shows from behind. */
