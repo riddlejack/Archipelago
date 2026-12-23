@@ -1,0 +1,438 @@
+{
+ "photocopy_bark": 1,
+ "licence": "CC0-1.0",
+ "assets": {
+  "oak": {
+   "name": "jolcham oak bark 01",
+   "metres": [
+    1.0,
+    2.0
+   ],
+   "depth": 0.03,
+   "colour": [
+    0.1119,
+    0.0857,
+    0.049
+   ],
+   "size": 834084,
+   "source": "https://polyhaven.com/a/jolcham_oak_bark_01",
+   "licence": "CC0-1.0"
+  },
+  "willow": {
+   "name": "bark willow",
+   "metres": [
+    1.0,
+    1.0
+   ],
+   "depth": 0.025,
+   "colour": [
+    0.053,
+    0.0339,
+    0.0207
+   ],
+   "size": 316684,
+   "source": "https://polyhaven.com/a/bark_willow",
+   "licence": "CC0-1.0"
+  },
+  "willow_old": {
+   "name": "bark willow 02",
+   "metres": [
+    2.1500000953674316,
+    2.15
+   ],
+   "depth": 0.04,
+   "colour": [
+    0.2505,
+    0.1967,
+    0.1523
+   ],
+   "size": 370694,
+   "source": "https://polyhaven.com/a/bark_willow_02",
+   "licence": "CC0-1.0"
+  },
+  "plane": {
+   "name": "bark platanus",
+   "metres": [
+    1.5000001192092896,
+    1.5
+   ],
+   "depth": 0.006,
+   "colour": [
+    0.0976,
+    0.0655,
+    0.0452
+   ],
+   "size": 408880,
+   "source": "https://polyhaven.com/a/bark_platanus",
+   "licence": "CC0-1.0"
+  },
+  "pine": {
+   "name": "pine bark",
+   "metres": [
+    1.9999996423721313,
+    2.0
+   ],
+   "depth": 0.035,
+   "colour": [
+    0.1392,
+    0.0874,
+    0.0508
+   ],
+   "size": 285066,
+   "source": "https://polyhaven.com/a/pine_bark",
+   "licence": "CC0-1.0"
+  },
+  "pine_knotted": {
+   "name": "knotted pine bark",
+   "metres": [
+    1.7000000476837158,
+    1.7
+   ],
+   "depth": 0.035,
+   "colour": [
+    0.0719,
+    0.0561,
+    0.0293
+   ],
+   "size": 390654,
+   "source": "https://polyhaven.com/a/knotted_pine_bark",
+   "licence": "CC0-1.0"
+  },
+  "redwood": {
+   "name": "metasequoia bark",
+   "metres": [
+    1.9399999380111694,
+    1.94
+   ],
+   "depth": 0.03,
+   "colour": [
+    0.1,
+    0.048,
+    0.0235
+   ],
+   "size": 338880,
+   "source": "https://polyhaven.com/a/metasequoia_bark",
+   "licence": "CC0-1.0"
+  },
+  "cedar": {
+   "name": "japanese cedar bark",
+   "metres": [
+    1.0,
+    2.0
+   ],
+   "depth": 0.016,
+   "colour": [
+    0.063,
+    0.0325,
+    0.0141
+   ],
+   "size": 571060,
+   "source": "https://polyhaven.com/a/japanese_cedar_bark",
+   "licence": "CC0-1.0"
+  },
+  "cypress": {
+   "name": "chinese cedar bark",
+   "metres": [
+    2.2699999809265137,
+    2.27
+   ],
+   "depth": 0.016,
+   "colour": [
+    0.0872,
+    0.0494,
+    0.0267
+   ],
+   "size": 278468,
+   "source": "https://polyhaven.com/a/chinese_cedar_bark",
+   "licence": "CC0-1.0"
+  },
+  "eucalyptus": {
+   "name": "eucalyptus bark",
+   "metres": [
+    1.809999942779541,
+    1.81
+   ],
+   "depth": 0.01,
+   "colour": [
+    0.0896,
+    0.0579,
+    0.0272
+   ],
+   "size": 384678,
+   "source": "https://polyhaven.com/a/eucalyptus_bark",
+   "licence": "CC0-1.0"
+  },
+  "bluegum": {
+   "name": "bark bluegum",
+   "metres": [
+    1.8200000524520874,
+    1.82
+   ],
+   "depth": 0.008,
+   "colour": [
+    0.1062,
+    0.0757,
+    0.0513
+   ],
+   "size": 305878,
+   "source": "https://polyhaven.com/a/bark_bluegum",
+   "licence": "CC0-1.0"
+  },
+  "palm": {
+   "name": "palm bark",
+   "metres": [
+    1.8600000143051147,
+    1.86
+   ],
+   "depth": 0.02,
+   "colour": [
+    0.0984,
+    0.0743,
+    0.0569
+   ],
+   "size": 334554,
+   "source": "https://polyhaven.com/a/palm_bark",
+   "licence": "CC0-1.0"
+  },
+  "palm_ringed": {
+   "name": "palm tree bark",
+   "metres": [
+    1.2999999523162842,
+    2.6
+   ],
+   "depth": 0.015,
+   "colour": [
+    0.3544,
+    0.2999,
+    0.2412
+   ],
+   "size": 595590,
+   "source": "https://polyhaven.com/a/palm_tree_bark",
+   "licence": "CC0-1.0"
+  },
+  "acacia": {
+   "name": "fever tree bark",
+   "metres": [
+    1.3600000143051147,
+    1.36
+   ],
+   "depth": 0.01,
+   "colour": [
+    0.0807,
+    0.0874,
+    0.0383
+   ],
+   "size": 355874,
+   "source": "https://polyhaven.com/a/fever_tree_bark",
+   "licence": "CC0-1.0"
+  },
+  "camphor": {
+   "name": "japanese camphor bark",
+   "metres": [
+    1.7999999523162842,
+    1.8
+   ],
+   "depth": 0.025,
+   "colour": [
+    0.3805,
+    0.2533,
+    0.1676
+   ],
+   "size": 467766,
+   "source": "https://polyhaven.com/a/japanese_camphor_bark",
+   "licence": "CC0-1.0"
+  },
+  "hackberry": {
+   "name": "japanese hackberry bark",
+   "metres": [
+    1.8889999389648438,
+    1.889
+   ],
+   "depth": 0.01,
+   "colour": [
+    0.2294,
+    0.1716,
+    0.086
+   ],
+   "size": 417046,
+   "source": "https://polyhaven.com/a/japanese_hackberry_bark",
+   "licence": "CC0-1.0"
+  },
+  "hackberry_warty": {
+   "name": "chinese hackberry bark",
+   "metres": [
+    1.8000000715255737,
+    3.6
+   ],
+   "depth": 0.012,
+   "colour": [
+    0.0892,
+    0.0618,
+    0.0311
+   ],
+   "size": 579678,
+   "source": "https://polyhaven.com/a/chinese_hackberry_bark",
+   "licence": "CC0-1.0"
+  },
+  "zelkova": {
+   "name": "japanese zelkova bark",
+   "metres": [
+    1.799999713897705,
+    1.8
+   ],
+   "depth": 0.008,
+   "colour": [
+    0.3387,
+    0.242,
+    0.1627
+   ],
+   "size": 374372,
+   "source": "https://polyhaven.com/a/japanese_zelkova_bark",
+   "licence": "CC0-1.0"
+  },
+  "cherry": {
+   "name": "sakura bark",
+   "metres": [
+    1.5999999046325684,
+    1.6
+   ],
+   "depth": 0.01,
+   "colour": [
+    0.208,
+    0.1453,
+    0.1
+   ],
+   "size": 364584,
+   "source": "https://polyhaven.com/a/sakura_bark",
+   "licence": "CC0-1.0"
+  },
+  "maple": {
+   "name": "trident maple bark",
+   "metres": [
+    1.8000000715255737,
+    1.8
+   ],
+   "depth": 0.012,
+   "colour": [
+    0.0757,
+    0.0439,
+    0.0207
+   ],
+   "size": 310414,
+   "source": "https://polyhaven.com/a/trident_maple_bark",
+   "licence": "CC0-1.0"
+  },
+  "sycamore": {
+   "name": "japanese sycamore",
+   "metres": [
+    1.0999999046325684,
+    2.2
+   ],
+   "depth": 0.01,
+   "colour": [
+    0.3467,
+    0.305,
+    0.2398
+   ],
+   "size": 253262,
+   "source": "https://polyhaven.com/a/japanese_sycamore",
+   "licence": "CC0-1.0"
+  },
+  "rough": {
+   "name": "bark brown 02",
+   "metres": [
+    0.9999990463256836,
+    1.0
+   ],
+   "depth": 0.025,
+   "colour": [
+    0.1292,
+    0.1054,
+    0.0618
+   ],
+   "size": 374936,
+   "source": "https://polyhaven.com/a/bark_brown_02",
+   "licence": "CC0-1.0"
+  },
+  "ridged": {
+   "name": "bark brown 01",
+   "metres": [
+    0.9999990463256836,
+    1.0
+   ],
+   "depth": 0.025,
+   "colour": [
+    0.1894,
+    0.1246,
+    0.0428
+   ],
+   "size": 343258,
+   "source": "https://polyhaven.com/a/bark_brown_01",
+   "licence": "CC0-1.0"
+  },
+  "furrowed": {
+   "name": "tree bark 03",
+   "metres": [
+    1.0,
+    1.0
+   ],
+   "depth": 0.02,
+   "colour": [
+    0.292,
+    0.2596,
+    0.1568
+   ],
+   "size": 358196,
+   "source": "https://polyhaven.com/a/tree_bark_03",
+   "licence": "CC0-1.0"
+  },
+  "coconut": {
+   "name": "coconut (drawn)",
+   "metres": [
+    0.95,
+    0.95
+   ],
+   "depth": 0.022,
+   "colour": [
+    0.27,
+    0.245,
+    0.2
+   ],
+   "size": 78210,
+   "source": "photocopy",
+   "licence": "CC0-1.0"
+  },
+  "aspen": {
+   "name": "aspen (drawn)",
+   "metres": [
+    0.9,
+    0.9
+   ],
+   "depth": 0.007,
+   "colour": [
+    0.52,
+    0.5,
+    0.42
+   ],
+   "size": 31900,
+   "source": "photocopy",
+   "licence": "CC0-1.0"
+  },
+  "birch": {
+   "name": "birch (drawn)",
+   "metres": [
+    0.8,
+    0.8
+   ],
+   "depth": 0.008,
+   "colour": [
+    0.66,
+    0.63,
+    0.57
+   ],
+   "size": 35668,
+   "source": "photocopy",
+   "licence": "CC0-1.0"
+  }
+ }
+}

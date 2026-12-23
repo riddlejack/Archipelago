@@ -59,9 +59,10 @@ def _maps(w) -> list[tuple]:
     return out
 
 
-def round_about(w, eye: np.ndarray, far: float = 60000.0) -> np.ndarray:
-    """The kind of thing seen in every direction from an eye: rows from HIGH down to LOW, columns round the compass from north."""
-    f = sight.fan(w, eye, 0, 360 - STEP, STEP, far=far)
+def round_about(w, eye: np.ndarray, far: float = 60000.0, bare: bool = False) -> np.ndarray:
+    """The kind of thing seen in every direction from an eye: rows from HIGH down to LOW, columns round the compass from north.
+    `bare`: as if nothing stood on the ground, for a day whose woods and houses were others."""
+    f = sight.fan(w, eye, 0, 360 - STEP, STEP, far=far, what="ground" if bare else "top")
     rows = np.arange(HIGH, LOW - STEP / 2, -STEP)
     run = np.maximum(f.best, f.elev)
     x, z = eye[0] + np.sin(np.radians(f.az))[:, None] * f.d, eye[2] - np.cos(np.radians(f.az))[:, None] * f.d
@@ -74,7 +75,7 @@ def round_about(w, eye: np.ndarray, far: float = 60000.0) -> np.ndarray:
     one, back = np.unique(key, return_inverse=True)
     X, Z, D = x.ravel()[one], z.ravel()[one], f.d[one % len(f.d)]
     kind, done = np.full(len(one), GREEN, np.uint8), np.zeros(len(one), bool)
-    tall = w.height(X, Z, "top") - w.height(X, Z) > 1.5
+    tall = np.zeros(len(X), bool) if bare else w.height(X, Z, "top") - w.height(X, Z) > 1.5
     for g, k, built in _maps(w):
         u, v = np.floor((X - g.cx + g.half) / g.cell).astype(int), np.floor((Z - g.cz + g.half) / g.cell).astype(int)
         on = ~done & (u >= 0) & (v >= 0) & (u < g.n) & (v < g.n)
@@ -172,47 +173,65 @@ def agree(w, c: Camera, said: tuple[np.ndarray, np.ndarray]) -> float:
     return float((say.reshape(len(say), -1)[k, np.arange(len(k))] * much.ravel()).sum() / max(much.sum(), 1e-6))
 
 
-def shores(w, c: Camera, likely: np.ndarray, across: int = 128) -> float:
-    """How much of the water in the frame, in the photo or on the map, both of them show."""
+def shores(w, c: Camera, likely: np.ndarray, across: int = 128, old: bool = False) -> float:
+    """How much of the water in the frame, in the photo or on the map, both of them show. In an old photo its own trees may stand before it."""
     v = likely
     h, wide = v.shape[:2]
     size = (across, max(4, round(across * h / wide)))
-    hide = cv2.resize(v[..., [parts.OTHER, parts.PERSON, parts.CAR, parts.BUSH]].sum(-1), size, interpolation=cv2.INTER_AREA) > .5
+    hide = cv2.resize(v[..., [parts.OTHER, parts.PERSON, parts.CAR, parts.BUSH] + [parts.TREE] * old].sum(-1), size, interpolation=cv2.INTER_AREA) > .5
     here = cv2.resize(v[..., parts.WATER], size, interpolation=cv2.INTER_AREA) > .5
-    pano = round_about(w, c.position)
+    pano = round_about(w, c.position, bare=old)
     a, e = _rays(size, c.f / c.width, c.cx / c.width, c.cy / c.width, c.pitch, c.roll)
     there = (pano[np.clip(np.rint((HIGH - e) / STEP).astype(int), 0, len(pano) - 1), np.rint((a + c.yaw) / STEP).astype(int) % pano.shape[1]] == WATER).reshape(size[1], size[0])
     either = (here | there) & ~hide
     return float((here & there & ~hide).sum() / either.sum()) if either.sum() > 40 else 0.0
 
 
-def ashore(w, c: Camera, likely: np.ndarray, at: tuple[float, float], accuracy: float, log=print) -> Camera | None:
+def colourless(image: np.ndarray) -> bool:
+    """Black and white, or one tone."""
+    return bool(np.percentile(np.ptp(image[::4, ::4].astype(np.float32), -1), 90) < 14)
+
+
+def wet(image: np.ndarray, likely: np.ndarray) -> np.ndarray:
+    """In black and white a river is as smooth and pale as a road, and is called one. The map can tell them apart, so let it count as water."""
+    if not colourless(image):
+        return likely
+    v = likely.copy()
+    v[..., parts.WATER] += v[..., parts.ROAD]
+    v[..., parts.ROAD] = 0
+    return v
+
+
+def ashore(w, c: Camera, likely: np.ndarray, at: tuple[float, float], accuracy: float, log=print, old: bool = False) -> Camera | None:
     """The spot near a camera from which the water shows where the photo has it, or None if it is no better anywhere.
 
-    Mountains cannot tell a few metres; on a river bank or a clifftop a few metres hide the river or bare it."""
+    Mountains cannot tell a few metres; on a river bank or a clifftop a few metres hide the river or bare it. An old photo is met on
+    the bare ground, since the woods of today were not there, and as far off as whoever placed it may be out."""
     hold = likely[..., [parts.PERSON, parts.OTHER, parts.CAR]].sum(-1) > .5
     if (likely[..., parts.WATER] > .5).mean() < .04 or hold.mean() > .62:
         return None
     from dataclasses import replace
     up = c.y - w.footing(c.x, c.z)
     put = lambda x, z: replace(c, x=x, z=z, y=w.footing(x, z) + up)
-    first = shores(w, c, likely)
-    reach, best = min(max(accuracy, 5.0), 14.0), (first, 0.0, c)
-    if first < .35:  # the map's water is not the photo's
+    first = shores(w, c, likely, old=old)
+    reach = min(max(accuracy, 5.0), 60.0 if old else 14.0)
+    wide = reach > 14
+    if first < .35 and not wide:  # the map's water is not the photo's
         return None
-    for step, r in ((2.0, reach), (.8, 1.7)):
+    best, dear = (first, 0.0, c), .004 * min(1, 14 / reach)
+    for step, r in ((reach / 5, reach), (reach / 15, reach / 6), (.8, 2.4)) if wide else ((2.0, reach), (.8, 1.7)):
         x0, z0 = best[2].x, best[2].z
-        t = np.arange(-math.floor(r / step), math.floor(r / step) + 1) * step
+        t = np.arange(-math.floor(r / step + 1e-6), math.floor(r / step + 1e-6) + 1) * step
         for dx in t:
             for dz in t:
                 q = put(x0 + dx, z0 + dz)
-                if math.hypot(q.x - at[0], q.z - at[1]) > 1.6 * reach or abs(q.y - c.y) > 3:
+                if math.hypot(q.x - at[0], q.z - at[1]) > (1.2 if wide else 1.6) * reach or abs(q.y - c.y) > (reach / 2 if wide else 3):
                     continue
                 away = math.hypot(q.x - c.x, q.z - c.z)
-                v = shores(w, q, likely) - .004 * away
+                v = shores(w, q, likely, old=old) - dear * away
                 if v > best[0]:
                     best = (v, away, q)
-    if best[0] < first + .03:
+    if best[0] < first + .03 or best[0] < .35:
         return None
     log(f"  the water shows where the photo has it {best[1]:.1f} m away ({first:.0%} to {best[0]:.0%})")
     return best[2]
