@@ -371,7 +371,7 @@ def joints(w, plan: Plan, points: np.ndarray, runs: list) -> np.ndarray:
     for first, n, *_ in runs:
         q = slice(first, first + n)
         if first in getattr(plan, "rows", ()):  # a carriageway of stones is laid in rows from kerb to kerb, which turn as it turns
-            out[q, 8] = ACROSS
+            out[q, 8], out[q, 9] = ACROSS, plan.rows[first]
             continue
         p, o = points[q, :2].astype(float), points[q, 2:4].astype(float)
         way = np.unwrap(np.arctan2(-o[:, 0], o[:, 1]))  # along the line, its right hand being the way out
@@ -609,7 +609,7 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
     setts = [s for s in plan.kerbed if id(s) in told]
     if not pick and not setts or not plan.houses:
         return np.zeros((0, 8), np.float32), []
-    houses, solid, plan.brick, plan.rows = shapely.STRtree(plan.houses), np.asarray(plan.houses, object), [], set()
+    houses, solid, plan.brick, plan.rows = shapely.STRtree(plan.houses), np.asarray(plan.houses, object), [], {}
     mine = {id(s) for s, _ in pick}
     road = shapely.union_all([s.geom.buffer(surface.width_of(s) / 2 + .2, cap_style="flat") for s in plan.main if id(s) not in mine] or [shapely.Polygon()])
     if open_ is not None:
@@ -705,10 +705,12 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
                         first = next((g for g in getattr(ray, "geoms", [ray]) if g.distance(shapely.Point(at[i])) < .01), None)
                         if first is not None and half < first.length < half + 6.9:
                             side[i] = first.length + .04
+                    for i, j in ((0, 1), (n - 1, n - 2)):  # the last lies along the very edge of what it opens into
+                        side[i] = max(side[i], side[j])
                     side[:] = np.minimum(side, ndimage.grey_opening(side, 3, mode="nearest") + .3)
             P.append(np.column_stack([at - out * a[:, None], out, a + b, np.full(n, .02 + k % 4 * .003), np.linspace(0, piece.length, n), np.zeros(n)]))
             runs.append([count, n, laid[0], *laid[1], *h.kerb, *h.kerb, 0.0, round(u, 3)])
-            plan.rows.add(count)
+            plan.rows[count] = (out * t).sum(1)  # how far a course that lies askew gets along the street in a metre of its own
             plan.brick.append(shapely.Polygon(np.concatenate([at - out * a[:, None], (at + out * b[:, None])[::-1]])).buffer(0))
             w.data["laid"].append((plan.brick[-1], surface.ASPHALT))
             count += n

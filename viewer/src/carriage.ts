@@ -320,11 +320,18 @@ function paintMaterial(S: Surfaces): THREE.MeshStandardNodeMaterial {
     // a whole lane of it: rubbed black in long streaks where the wheels run, dripped on between them, cracked with the tar below, and dug up in places and never painted again
     const lane = step(1.4, at.z).toVar(), wheel = smoothstep(0.42, 0.12, abs(abs(at.y).sub(0.95))).toVar(), streak = noise(vec2(at.x.div(9), at.y.div(1.1))).b.mul(0.6).add(noise(vec2(at.x.div(2.3), at.y.div(0.6))).g.mul(0.4)).toVar();
     const bay = floor(at.x.div(17)), dug = fract(sin(vec3(bay.mul(12.99), bay.mul(78.23), bay.mul(37.71)).add(code)).mul(43758.5453)).toVar(), hole = abs(vec2(at.x.div(17).fract().sub(0.5).mul(17).sub(dug.x.sub(0.5).mul(9)), at.y.sub(dug.y.sub(0.5).mul(1.6)))).sub(vec2(dug.z.mul(1.6).add(0.5), dug.x.mul(0.35).add(0.35)));
-    const patch = lane.mul(step(max(hole.x, hole.y), 0)).mul(step(0.62, fract(dug.z.mul(7.7)))).toVar(), veins = noise(p.xz.div(7.3)).b.add(n4.b.sub(0.5).mul(0.05)).toVar(), torn = lane.mul(0.3).add(0.7).mul(smoothstep(0.006, 0.0025, abs(veins.sub(0.5)))).mul(near).mul(step(0.42, n9.r)).toVar();
+    const patch = lane.mul(step(max(hole.x, hole.y), 0)).mul(step(0.62, fract(dug.z.mul(7.7)))).toVar(), veins = noise(p.xz.div(7.3)).b.add(n4.b.sub(0.5).mul(0.05)).toVar(), torn = lane.mul(0.3).add(0.7).mul(smoothstep(0.006, 0.0025, abs(veins.sub(0.5)).sub(n0.sub(0.45).max(0).mul(0.02)))).mul(near).mul(step(0.42, n9.r)).toVar();
     const rubbed = lane.mul(wheel.mul(0.55).add(0.25)).mul(smoothstep(0.32, 0.72, streak)).toVar(), dripped = lane.mul(smoothstep(0.62, 0.80, n4.r.mul(0.5).add(n9.g.mul(0.5)))).mul(smoothstep(0.8, 0.2, abs(at.y))).toVar();
     // how much of it is gone, and what goes first
     const gone = min(of.x.add(rubbed.mul(0.28)), 0.8), first = n4.b.mul(0.42).add(n0.mul(0.30)).add(n9.g.mul(0.28)).add(T.height.mul(60).clamp(-0.12, 0.12).negate().mul(near)).toVar(), soft = mix(float(0.16), float(0.055), near);
-    const least_ = gone.mul(mix(float(0.92), float(0.66), lane)).add(0.10).toVar(), keep = smoothstep(least_.sub(soft), least_.add(soft), first.mul(0.9).add(0.14));
+    const half0 = at.z.mul(0.5);
+    const least_ = gone.mul(mix(float(0.92), float(0.66), lane)).add(0.10).toVar(), broad = smoothstep(least_.sub(soft), least_.add(soft), first.mul(0.9).add(0.14));
+    // a line or a bar goes otherwise: whole for the most part, but the tops of the stones come through as specks, close together where wheels
+    // or the plough have been over it and along its edges, and here and there a flake has come away whole
+    const speck = noise(p.xz.div(0.034)).b.mul(0.62).add(n0.mul(0.38)).sub(0.5).mul(1.5).add(0.5).add(T.height.mul(70).clamp(-0.14, 0.14).negate().mul(near)).toVar(), lip = smoothstep(0.05, 0, half0.sub(abs(at.y))).mul(0.10);
+    const thinned = gone.mul(smoothstep(0.25, 0.75, n9.g.mul(0.7).add(noise(vec2(at.x.div(0.9), at.y.div(0.23))).g.mul(0.3))).mul(1.15).add(0.32)).add(lip).toVar(), upTo = thinned.mul(0.66).add(0.14);
+    const flake = smoothstep(0.02, -0.02, n4.g.mul(0.8).add(n0.mul(0.2)).sub(0.13).sub(thinned.mul(0.22)));
+    const keep = mix(smoothstep(upTo.sub(soft), upTo.add(soft), speck).mul(oneMinus(flake)), broad, lane);
     const fine = of.y, half = at.z.mul(0.5), w = fwidth(at.y).max(0.0008), rim = clamp(half.sub(abs(at.y)).div(w).add(0.5), 0, 1), thin = at.z.div(max(least, at.z));
     void fine;
     const grime = mix(float(1), float(0.72), gone.mul(0.8)).mul(n9.b.sub(0.5).mul(0.18).add(1)).mul(mix(vec3(1), T.tint, 0.38));
