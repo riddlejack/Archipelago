@@ -81,10 +81,10 @@ def cushions(size=2.4):
     big, own = domes(s, .19)
     little, one = domes(Slab(n, size, 44), .055)
     h = s.blur(big, .012) * .038 + s.blur(little, .004) * .011 + s.noise(.02, .004, 1.2) * .0012
-    dry = s.noise(.8, .02, .9)
+    dry = .6 * s.noise(.16, .01, .9)  # (nothing wider than a cushion: laid in patches, that shows where one ends)
     deep = h - s.blur(h, .035)
-    tone = np.exp((own - .5) * .45 + (one - .5) * .35 + s.noise(.012, .004, 1.3) * .16) * (.45 + .55 * step(-.012, .004, deep))
-    col = mix(np.array([.072, .092, .019], F), np.array([.130, .120, .038], F), step(-.8, 1.2, dry + (own - .5) * 1.5))
+    tone = np.exp((own - .5) * .16 + (one - .5) * .30 + s.noise(.012, .004, 1.3) * .16) * (.45 + .55 * step(-.012, .004, deep))
+    col = mix(np.array([.072, .092, .019], F), np.array([.130, .120, .038], F), step(-.8, 1.2, dry + (own - .5) * .5 + (one - .5) * .5))
     col = mix(col, np.array([.110, .070, .028], F), step(1.0, 2.0, -dry + (one - .5)) * .6) * tone[..., None]
     return h, col
 
