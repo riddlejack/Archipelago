@@ -104,7 +104,7 @@ export function carMaterial(k: Shared, wheel = false, far = false): THREE.MeshPh
     .add(vec3(1, 0.03, 0.025).mul(is('tail_lit').mul(on.mul(1.5).add(brake.mul(3.2))).add(is('tail').mul(on.mul(0.10).add(brake.mul(0.25))))))
     .add(far ? vec3(1, 0.93, 0.82).mul(is('reflector')).mul(on.mul(3).add(lamps.mul(0.4))).add(vec3(1, 0.03, 0.025).mul(is('tail')).mul(on.mul(0.6).add(brake.mul(1.6)))) : vec3(0))
     .add(vec3(1, 0.82, 0.5).mul(is('sign')).mul(lamps).mul(dark.mul(0.9).add(0.15)))) as N;
-  const kind = varying(vec4(is('plate_f').add(is('plate_r').mul(2)).add(is('sign').mul(part.w.add(3))), part.y, part.z, fract(B.w.mul(91.7)))) as N;
+  const kind = varying(vec4(is('plate_f').add(is('plate_r').mul(2)).add(is('sign').mul(part.w.add(3))), part.y, part.z, fract(sin(B.w.mul(127.1)).mul(43758.5)))) as N;
   const dusty = varying(vec2(fract(B.w.mul(29.3)), B.w)) as N, flake = varying(flaked) as N, ribbed = varying(is('tail').add(is('tail_lit')).add(is('amber')).add(is('reverse'))) as N;
 
   const pR = property('float', 'carRough'), pM = property('float', 'carMetal'), pE = property('vec3', 'carGlow'), pK = property('float', 'carCoat');

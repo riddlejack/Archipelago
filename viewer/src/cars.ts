@@ -30,7 +30,7 @@ export interface CarAt {
   /** engine running, so somebody is in it and its lamps are lit when it is dark */
   lights: 0 | 1; brake: 0 | 1;
   speed: number;
-  /** how far the front wheels are turned, radians, to its left */
+  /** how far the front wheels are turned, radians, to its right */
   steer?: number;
 }
 
@@ -266,7 +266,7 @@ export class Cars {
         const q = s.n++ * F, t = s.data;
         for (let j = 0; j < 8; j++) t[q + j] = a[o + j];
         t[q + 8] = lone ? d.wheelW / 2 : d.wheelX * e; t[q + 9] = d.wheelR; t[q + 10] = z; t[q + 11] = d.wheelR / 0.33;
-        t[q + 12] = turn * e + look.wheel + i * 2 + e; t[q + 13] = i ? 0 : steer; t[q + 14] = d.wheelW / 0.215; t[q + 15] = 0;
+        t[q + 12] = turn * e + look.wheel + i * 2 + e; t[q + 13] = i ? 0 : -steer; t[q + 14] = d.wheelW / 0.215; t[q + 15] = 0;
       }
     });
   }
@@ -407,7 +407,9 @@ function patchMaterial(open: N): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false });
   const A = attribute('carA', 'vec4'), B = attribute('carB', 'vec4'), C = attribute('carC', 'vec4'), P = attribute('position', 'vec3'), pad = 1.1;
   const x = P.x.mul(2).sub(1).mul(B.z.add(pad)), z = mix(C.y.sub(pad), C.x.add(pad), P.z);
-  m.positionNode = nearer(toWorld(vec3(x, 0.025, z), A.w, B.x, B.y).add(A.xyz), 0.004);
+  // a road that dips or crowns under a car would swallow parts of a flat sheet: it wins by some seven centimetres of height
+  const flatly = nearer(toWorld(vec3(x, 0.025, z), A.w, B.x, B.y).add(A.xyz), 0.004), up = normalize(cameraPosition.sub(flatly));
+  m.positionNode = flatly.add(up.mul(float(0.07).div(up.y.clamp(0.2, 1))));
   const q = varying(vec2(x, z)) as N, box = varying(vec4(B.z, C.x, C.y, B.w)) as N, axles = varying(C.zw) as N;
   m.colorNode = Fn(() => {
     // how far outside a rounded box a spot is; below zero, inside

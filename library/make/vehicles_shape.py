@@ -17,7 +17,6 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-sys.path.insert(0, "/tmp/bl/site")
 import fast_simplification
 import manifold3d as mf
 from scipy.interpolate import CubicSpline, PchipInterpolator, RegularGridInterpolator
