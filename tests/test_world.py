@@ -114,10 +114,10 @@ def test_what_is_hidden_is_not_seen(world, camera):
 def test_everything_the_builder_imports_is_asked_for():
     """A missing package shows up here and not two minutes into somebody's first world."""
     wanted = (ROOT / "pyproject.toml").read_text().lower()
-    names = dict(cv2="opencv-python-headless", PIL="pillow", pillow_heif="pillow-heif")
+    names = dict(cv2="opencv-python-headless", PIL="pillow", pillow_heif="pillow-heif", pxr="usd-core")
     missing = set()
     for f in (ROOT / "photocopy").rglob("*.py"):
-        if f.name == "open_in_blender.py":
+        if f.name in ("open_in_blender.py", "open_in_unreal.py"):  # those programs' own Python runs them
             continue
         for n in ast.walk(ast.parse(f.read_text())):
             mods = [a.name for a in n.names] if isinstance(n, ast.Import) else [n.module] if isinstance(n, ast.ImportFrom) and not n.level else []

@@ -115,10 +115,16 @@ Once the camera is locked the photo is also unfolded: each thing in it stands up
 ## 5. Handing it over
 
     python -m photocopy export WORLD                      # one HTML file, opens anywhere
-    python -m photocopy export WORLD --out place.glb      # for Blender, with the solved camera
+    python -m photocopy export WORLD --out place.glb      # the place with its solved camera, for most 3D programs
+    python -m photocopy export WORLD --out place.blend    # a Blender scene, lit, ready to render (needs Blender, or pip install bpy)
+    python -m photocopy export WORLD --out place.mp4      # a film from the photo's frame up and round (--seconds, --size, --samples, --engine eevee)
+    python -m photocopy export WORLD --to godot           # a game project; also --to unity and --to unreal
+    python -m photocopy export WORLD --out place.usdz     # USD (pip install usd-core)
     python -m photocopy export worlds --to site           # a folder for any web host: one world, or many on the globe
 
 For a site, `--url https://where.it/will/be` makes a posted link show the photo.
+
+All but the first and the last need a browser on this machine to carry the finished look (any Chrome, Chromium or Edge; `CHROME=` says where); without one they are plainer, and say so. They take 2 to 10 minutes; a film takes as long as Blender needs for each picture, so try `--seconds 2 --size 960 --samples 16` first. Unity and Unreal projects have not been tried in those programs yet: say so when you hand one over.
 
 An export rounds the location to about a kilometre and removes what the camera wrote into the photo. `--place exact` keeps it; `--place hidden` drops the names too. Never publish somebody's world for them. Say plainly that anyone who knows a place will recognise it, and ask before anything with their home in it goes online.
 

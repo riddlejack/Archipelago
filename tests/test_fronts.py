@@ -177,6 +177,13 @@ def test_a_landmark_takes_the_warmth_of_its_stone_but_no_pink():
     assert r * b < g * g  # neither purple nor pink
 
 
+def test_a_church_in_the_blue_shade_of_sunrise_is_no_blue_church():
+    f = fronts.painted(dict(wall=[0.14, 0.13, 0.42]), fa.FAMILIES["church"])
+    for c in (*f.walls, *f.trim):
+        v = fa.linear(c)
+        assert v[2] <= v[0] * 1.02
+
+
 def test_a_pale_house_in_the_alps_is_plastered():
     """The inn at Hallstatt, read off the photo from 170 m, stood there in brown boards."""
     for before in ("alpine", "alpine timber"):
