@@ -93,6 +93,29 @@ def locate_names(frame: geo.Frame) -> dict:
     return out
 
 
+def towns(frame: geo.Frame) -> list[dict]:
+    """Villages, hamlets and city quarters within a few kilometres, nearest first."""
+    import pyarrow.compute as pc
+    import pyarrow.dataset as ds
+    idx, la, lo = overture.index(), frame.lat, frame.lon
+    cache = net.CACHE / "names" / f"{la:.4f}_{lo:.4f}_towns.json"
+    if cache.is_file():
+        return json.loads(cache.read_text())
+    d = ds.dataset(f"{overture.BUCKET}/release/{idx['release']}/theme=divisions/type=division", filesystem=overture._fs(), format="parquet")
+    k, kx = .03, .03 / max(math.cos(math.radians(la)), .1)
+    f = (pc.field("bbox", "xmin") > lo - kx) & (pc.field("bbox", "xmax") < lo + kx) & (pc.field("bbox", "ymin") > la - k) & (pc.field("bbox", "ymax") < la + k)
+    out = []
+    for r in d.to_table(columns=["names", "subtype", "class", "geometry"], filter=f).to_pylist():
+        if r["subtype"] not in ("locality", "neighborhood", "macrohood") or not (r["names"] or {}).get("primary"):
+            continue
+        g = shapely.from_wkb(r["geometry"])
+        x, z = frame.xz(g.y, g.x)
+        out.append(dict(name=(dict(r["names"].get("common") or {}).get("en") or r["names"]["primary"]), kind=r["class"] or r["subtype"], x=round(float(x), 1), z=round(float(z), 1)))
+    out.sort(key=lambda t: math.hypot(t["x"], t["z"]))
+    cache.write_text(json.dumps(out))
+    return out
+
+
 def _peaks(w: World, feats) -> list[dict]:
     """Named summits, moved onto the terrain's own highest point nearby."""
     out = []
@@ -118,7 +141,16 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         w.place = locate_names(fr)
     except Exception as e:  # a world without a name is still a world
         log(f"no place name ({e})")
-    log("place: " + ", ".join(str(w.place[k]) for k in ("neighborhood", "locality", "region", "country") if k in w.place))
+    try:
+        w.data["towns"] = towns(fr)
+    except Exception as e:
+        w.data["towns"] = []
+        log(f"no names of villages ({e})")
+    for t in w.data["towns"]:  # the village stood in, where the map's smallest unit is a whole township
+        if t["kind"] in ("village", "town", "hamlet") and math.hypot(t["x"], t["z"]) < (400 if t["kind"] == "hamlet" else 1100):
+            w.place["village"] = t["name"]
+            break
+    log("place: " + ", ".join(str(w.place[k]) for k in ("neighborhood", "village", "locality", "region", "country") if k in w.place))
 
     # The near ring leans toward what the photo looks at, so detail is spent in front of the lens.
     cx = cz = 0.0

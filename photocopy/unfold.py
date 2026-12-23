@@ -410,9 +410,11 @@ def mapped(u: dict, world) -> np.ndarray:
 
 
 def write(path, u: dict, world) -> dict:
-    """16-bit inverse depth in rows of differences; the lowest bit says whether the world has the pixel already, as ground or as a house."""
+    """16-bit inverse depth in rows of differences; the lowest bit says that nothing is to stand up from the pixel: the world has it already, as ground or as a house, or it is the rim of something at the lens."""
     q, top = u["near"], float(u["near"].max())
-    v = (np.round(q / max(top, 1e-6) * 32767).astype(np.uint16) << 1) | (u["lies"] | mapped(u, world)).astype(np.uint16)
+    hand = ndimage.binary_opening(q > 1 / 2.7, np.ones((3, 3)))  # a dashboard, a rail, a strap: its blurred edge belongs to nothing farther off
+    rim = ndimage.binary_dilation(hand, iterations=max(2, q.shape[1] // 90))
+    v = (np.round(q / max(top, 1e-6) * 32767).astype(np.uint16) << 1) | (u["lies"] | mapped(u, world) | rim).astype(np.uint16)
     e = v.copy()
     e[:, 1:] = v[:, 1:] - v[:, :-1]
     path.write_bytes(gzip.compress(np.concatenate([(e >> 8).astype(np.uint8).ravel(), (e & 255).astype(np.uint8).ravel()]).tobytes(), 9))

@@ -324,7 +324,7 @@ def make(a):
     t = a.when or (datetime.fromisoformat(s.utc) if s and s.utc else None)
     w = build.gather(*at, _local(*at, t), look, use_lidar=not a.no_lidar)
     build.build(w)
-    name = a.title or w.place.get("locality") or w.place.get("county") or w.place.get("region") or "World"
+    name = a.title or w.place.get("village") or w.place.get("locality") or w.place.get("county") or w.place.get("region") or "World"
     a.out = a.out or Path("worlds") / _slug(a.name or (Path(a.photo).stem if a.photo else name))
     out = Path(a.out)
     doc = bundle.write(w, out, a.title or name, precise=not a.coarse)
@@ -369,7 +369,7 @@ def album(a):
             if not (out / "build.pkl").is_file():
                 w = build.gather(la, lo, _local(la, lo, datetime.fromisoformat(g[0].utc) if g[0].utc else None), g[0].bearing if len(g) == 1 else None)
                 build.build(w)
-                bundle.write(w, out, w.place.get("locality") or w.place.get("county") or w.place.get("region") or "World")
+                bundle.write(w, out, w.place.get("village") or w.place.get("locality") or w.place.get("county") or w.place.get("region") or "World")
                 save(w, out)
             w = load(out)
             have = {p["id"] for p in json.loads((out / "world.json").read_text())["photos"]}
