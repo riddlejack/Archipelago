@@ -15,7 +15,7 @@ const CAR: Make = { engine: 'petrol', idle: 27, top: 95, low: 44, high: 62, tyre
 const MAKES: Record<string, Make> = {
   van: { ...CAR, engine: 'diesel', idle: 27, top: 85, low: 52, high: 67, tyres: 68 }, bus: { engine: 'diesel', idle: 30, top: 95, low: 60, high: 75, tyres: 71, gears: [3, 5.5, 9, 14, 20] },
   motorcycle: { engine: 'twin', idle: 18, top: 95, low: 56, high: 78, tyres: 56, gears: [5, 9, 14, 20, 28] }, scooter: { engine: 'single', idle: 15, top: 62, low: 52, high: 71, tyres: 54, gears: [99] },
-  bicycle: { engine: '', idle: 0, top: 0, low: 0, high: 0, tyres: 40, gears: [99] }, tram: { engine: 'whine', idle: 0, top: 0, low: 40, high: 66, tyres: 74, gears: [99] },
+  train: { engine: 'whine', idle: 0, top: 0, low: 40, high: 70, tyres: 86, gears: [99] }, bicycle: { engine: '', idle: 0, top: 0, low: 0, high: 0, tyres: 40, gears: [99] }, tram: { engine: 'whine', idle: 0, top: 0, low: 40, high: 66, tyres: 74, gears: [99] },
 };
 for (const k of ['pickup_big', 'minibus']) MAKES[k] = MAKES.van;
 for (const k of ['truck', 'box_truck']) MAKES[k] = MAKES.bus;
