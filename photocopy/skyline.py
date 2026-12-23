@@ -152,11 +152,12 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
             sheer.append(dict(is_="pontoon", g=poly, at=at, boat=p.get("class") == "houseboat", seed=sum(map(ord, p["id"]))))
             out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": at, "whole": 3.0, "height": 1.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, poly.buffer(-1.6), near))
             continue
-        if i in marks and not (marks[i].get("what") == "palace" and number(p.get("height")) > 70 and p.get("subtype") not in ("civic", "religious", "education") and p.get("class") not in ("civic", "public", "government")):
+        # a station whose every roof over a platform is a part of its own, not one great hall
+        platforms = p.get("class") == "train_station" and len(sub or ()) > 3 and sum(g.area for q, g in sub if number(q.get("height")) < 16) > .7 * sum(g.area for _, g in sub)
+        if i in marks and not platforms and not (marks[i].get("what") == "palace" and number(p.get("height")) > 70 and p.get("subtype") not in ("civic", "religious", "education") and p.get("class") not in ("civic", "public", "government")):
             kept[len(out)] = marks[i]
             out.append((p, poly, near))
             continue
-        platforms = p.get("class") == "train_station" and len(sub or ()) > 3  # each roof over a platform is a part of its own
         if not sub or not platforms and not worth(p, sub) and not any(number(q.get("roof_height")) > STEEP for q, _ in sub):
             out.append((p, poly, near))
             continue
