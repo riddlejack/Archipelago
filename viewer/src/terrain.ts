@@ -10,6 +10,7 @@ import { chance, dice } from './pick';
 import { Horizon, MOVE } from './horizon';
 import type { Relief } from './relief';
 import { bushy, scrub, type Afar } from './afar';
+import type { Grain } from './grain';
 import { lampLight } from './lamplight';
 import { loadStone, readStone, type StoneDoc } from './stone';
 
@@ -72,7 +73,7 @@ class RingMesh {
 
   /** `skin` is the ring whose colours and materials this one wears, when it has none of its own */
   constructor(readonly ring: Ring, readonly h: Float32Array, readonly inner: readonly Square[], colour: THREE.Texture, classes: Uint8Array, sky: ImageData | null, layers: Layers,
-    marks: THREE.Texture | null, readonly index: number, bed: number, finer: Relief | null = null, crisp = false, readonly skin: Ring = ring, stone: Stone | null = null, afar: Afar | null = null) {
+    marks: THREE.Texture | null, readonly index: number, bed: number, finer: Relief | null = null, crisp = false, readonly skin: Ring = ring, stone: Stone | null = null, afar: Afar | null = null, grain: Grain | null = null) {
     const n = ring.height.n;
     [this.off, this.shows] = slips(h, n, ring.cell);
     this.spans = spans(h, n);
@@ -88,7 +89,7 @@ class RingMesh {
       const w = vec2(xz).toVar();
       return vec3(w.x, this.heightNode(w).sub(positionLocal.y.mul(patch.z.mul(0.04).add(0.3))), w.y);
     })();
-    groundMaterial(mat, this, colour, normals(h, ring, sky, index > 0 ? afar : null), layers, marks, bed, finer, crisp, index > 0 ? stone : null, index > 0 ? afar : null);
+    groundMaterial(mat, this, colour, normals(h, ring, sky, index > 0 ? afar : null), layers, marks, bed, finer, crisp, index > 0 ? stone : null, index > 0 ? afar : null, index < 3 ? grain : null);
     this.mesh = new THREE.Mesh(this.seen.geo, mat);
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = true;
@@ -271,7 +272,7 @@ function crags(map: THREE.Texture, xz: N, n: N): N {
   return mix(lay(even), lay(odd), w).mul(vec3(2, 2, 2));
 }
 
-function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour: THREE.Texture, normal: THREE.DataTexture, L: Layers, marks: THREE.Texture | null, bed: number, finer: Relief | null, crisp: boolean, stone: Stone | null, afar: Afar | null): void {
+function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour: THREE.Texture, normal: THREE.DataTexture, L: Layers, marks: THREE.Texture | null, bed: number, finer: Relief | null, crisp: boolean, stone: Stone | null, afar: Afar | null, grain: Grain | null): void {
   const { half } = g.skin, cn = g.skin.classes.n;
   const uvIn = (r: Ring) => (p: N) => p.sub(vec2(r.cx - r.half, r.cz - r.half)).div(r.half * 2);
   const uvOf = uvIn(g.skin), own = uvIn(g.ring);
@@ -338,8 +339,22 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     const k = smoothstep(0.3, 0.7, oneMinus(w)).mul(step(w, 0.999)).toVar();
     // (and one kind of the two)
     const M = layer(chance.on ? select(dice(1).lessThan(k), other, main) : main), O = chance.on ? M : layer(other);
-    const tint = mix(M.tint, O.tint, k), rel = mix(M.rel, O.rel, k).toVar();
-    const rough = mix(M.rough, O.rough, k).toVar();
+    const tint = mix(M.tint, O.tint, k).toVar(), rel = mix(M.rel, O.rel, k).toVar();
+    const rough = mix(M.rough, O.rough, k).toVar(), hides = float(1).toVar(), turns = vec3(0).toVar();
+    if (grain) {
+      // bare rock, and whatever is too steep to be anything else, is the stone of the place
+      const is = (q: number) => step(abs(main.sub(q)), 0.5), wood = max(is(2), is(9));
+      const at = texture(noiseTexture(), p.xz.div(9)).g.sub(0.5).mul(0.1), on = max(is(6), smoothstep(0.80, 0.68, n.y.add(at)).mul(oneMinus(wood))).mul(oneMinus(laid)).toVar();
+      If(on.greaterThan(0.02), () => {
+        const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5)).toVar();
+        const r = grain.lay({ p, n }, dx, dy, foot, float(0), null);
+        tint.assign(mix(tint, r.tint, on));
+        rel.mulAssign(oneMinus(on));
+        rough.assign(mix(rough, r.rough, on));
+        hides.assign(mix(float(1), r.open, on));
+        turns.assign(r.grad.sub(n.mul(dot(r.grad, n))).mul(on));
+      });
+    }
 
     const big = texture(noiseTexture(), p.xz.div(97)).r.sub(0.5).mul(0.22).add(texture(noiseTexture(), p.xz.div(23)).b.sub(0.5).mul(0.12)).mul(mid).add(1);
     // (its rim gives up its finer grain in patches, so that no line shows where the next ring takes over)
@@ -382,11 +397,11 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       col.assign(mix(col, bushy(afar.climate).mul(texture(noiseTexture(), p.xz.div(29)).g.mul(0.9).add(0.55)), b.on));
       up.assign(normalize(mix(up, b.n, b.on)));
     }
-    const nn = normalize(up.add(vec3(rel.x, 0, rel.y)).add(mix(vec3(1, 0, 0), vec3(0, 0, 1), east).mul(rel.z)).sub(vec3(0, rel.w, 0)));
+    const nn = normalize(up.add(vec3(rel.x, 0, rel.y)).add(mix(vec3(1, 0, 0), vec3(0, 0, 1), east).mul(rel.z)).sub(vec3(0, rel.w, 0)).sub(turns));
     pN.assign(nn);
     pR.assign(rough);
     // leaning ground turns its face from part of the sky, which the lighting knows; only what else hides it counts here
-    pS.assign(open.div(n.y.mul(0.5).add(0.5)).min(1));
+    pS.assign(open.mul(hides).div(n.y.mul(0.5).add(0.5)).min(1));
     pC.assign(col);
     return vec4(col, 1);
   })();
@@ -419,7 +434,7 @@ export class Terrain {
   private readonly view = new THREE.Frustum();
   private readonly clip = new THREE.Matrix4();
 
-  static async load(src: Source, doc: WorldDoc, layers: Layers, reliefs: Relief[] = [], afar: Afar | null = null): Promise<Terrain> {
+  static async load(src: Source, doc: WorldDoc, layers: Layers, reliefs: Relief[] = [], afar: Afar | null = null, grain: Grain | null = null): Promise<Terrain> {
     const t = new Terrain();
     const marks = doc.marks ? src.texture(doc.marks, false) : Promise.resolve(null);
     const lie = async (r: Pick<Ring, 'height' | 'sky'>) => {
@@ -456,10 +471,10 @@ export class Terrain {
     parts.forEach((p, i) => {
       const f = reliefs.find((q) => q.doc.ring === i), own = sheets.find((o) => o.q === f);
       if (own) {
-        add(new RingMesh({ ...p.r, ...own.q.doc, colour: p.r.colour, sky: null, height: own.q.doc.height! }, own.h, [...inside], p.colour, p.cls, own.id, layers, null, i, bed, f, false, p.r, stone, afar));
+        add(new RingMesh({ ...p.r, ...own.q.doc, colour: p.r.colour, sky: null, height: own.q.doc.height! }, own.h, [...inside], p.colour, p.cls, own.id, layers, null, i, bed, f, false, p.r, stone, afar, grain));
         inside.push(own.q.doc);
       }
-      t.rings.push(add(new RingMesh(p.r, p.h, [...inside], p.colour, p.cls, p.id, layers, i === 0 ? mk : null, i, bed, own ? null : f, !!doc.paving, p.r, stone, afar)));
+      t.rings.push(add(new RingMesh(p.r, p.h, [...inside], p.colour, p.cls, p.id, layers, i === 0 ? mk : null, i, bed, own ? null : f, !!doc.paving, p.r, stone, afar, grain)));
       inside.push(p.r);
     });
     return t;
