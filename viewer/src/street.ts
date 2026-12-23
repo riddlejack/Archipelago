@@ -325,14 +325,46 @@ export class Street {
       // some that go together are a family, the grown ones first; the rest are of an age
       const kids = w.size > 1 && hash(w.id, 95) < Math.min(0.55, this.young * 2.2) ? (w.size > 2 && hash(w.id, 96) < 0.6 ? 2 : 1) : 9;
       for (let i = 0; i < w.size; i++) {
-        // side by side in pairs, the second pair a step behind
-        const row = i >> 1, pair = w.size - row * 2 > 1, side = pair ? (i % 2 ? 0.33 : -0.33) * wide : 0, back = row * 0.95 + (pair && i % 2 ? (1 - wide) * 1.2 + hash(w.id, 93) * 0.22 : 0);
+        // side by side in pairs, the second pair a step behind; on a narrow pavement one behind the other
+        const row = i >> 1, pair = w.size - row * 2 > 1, side = pair ? (i % 2 ? 0.33 : -0.33) * wide : 0, back = wide < 1 ? i * 0.92 + hash(w.id * 5 + i, 93) * 0.16 : row * 0.95 + (pair && i % 2 ? hash(w.id, 93) * 0.22 : 0);
         const X = x - fz * side - fx * back, Z = z + fx * side - fz * back;
         if (!w.walk.deck && this.astray(X, Z)) continue;
         const o = put(X, Z, yaw, w.v, came + hash(w.id * 5 + i, 94) * 1.4, w.id * 7 + i * 131, w.pace, w.size > 1 ? w.id : undefined, kids < 9, i >= kids, kids < 9 && i < kids ? (kids > 1 ? i === 0 : hash(w.id, 97) < 0.7) : undefined, w.walk.deck);
         o.nth = i;
         if (hill) this.climb(o, hill[Math.max(0, Math.min(hill.length - 1, Math.round(w.s)))] * w.dir);
       }
+    }
+    this.apart(out, out.length - used);
+  }
+  private readonly order: { o: PersonAt; free: boolean; x: number; z: number }[] = [];
+  /** Nobody walks through anybody: whoever is on their way steps aside for those they meet, a little for one who does the same and
+   *  more for one who stands or is busy. How far depends only on where both are, so that it grows and goes as they pass. */
+  private apart(out: PersonAt[], from: number): void {
+    const l = this.order, ROOM = 0.58;
+    for (let i = 0; i < out.length; i++) { const e = (l[i] ??= { o: out[i], free: false, x: 0, z: 0 }), o = out[i]; e.o = o; e.free = i >= from; e.x = o.x; e.z = o.z; }
+    l.length = out.length;
+    l.sort((p, q) => p.x - q.x);
+    for (let i = 0; i < l.length; i++) {
+      const p = l[i];
+      if (!p.free) continue;
+      const { o } = p, fx = Math.sin(o.yaw), fz = Math.cos(o.yaw), goes = o.speed > 0.05;
+      let mx = 0, mz = 0;
+      for (const step of [-1, 1]) for (let j = i + step; j >= 0 && j < l.length; j += step) {
+        const q = l[j], dx = q.x - p.x, dz = q.z - p.z;
+        if (Math.abs(dx) > 1.5) break;
+        if (Math.abs(dz) > 1.5 || Math.abs(q.o.y - o.y) > 1.2 || (o.clan !== undefined && o.clan === q.o.clan)) continue;
+        const both = q.free && (goes ? q.o.speed > 0.05 : q.o.speed <= 0.05) ? 0.5 : 1;
+        if (goes) {
+          // past the shoulder on whichever side is nearer already
+          const f = dx * fx + dz * fz, r = dx * fz - dz * fx, k = (ROOM - Math.abs(r)) * smooth(1.45, 0.45, Math.abs(f)) * both;
+          if (k > 0) { const w = r > 0 || (r === 0 && o.seed > q.o.seed) ? -k : k; mx += fz * w; mz -= fx * w; }
+        } else if (!q.free || q.o.speed <= 0.05) {
+          const d = Math.hypot(dx, dz) || 1e-3, k = (ROOM - d) * both;
+          if (k > 0) { mx -= (dx / d) * k; mz -= (dz / d) * k; }
+        }
+      }
+      const m = Math.hypot(mx, mz), k = m > 0.5 ? 0.5 / m : 1;
+      o.x += mx * k; o.z += mz * k;
     }
   }
 }
