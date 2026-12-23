@@ -29,7 +29,8 @@ export interface WaterDoc {
   wind: number;
   position?: string; index?: string; body?: string;
   sea?: { level: number; back: number[]; takes: number[]; fetch: number; toward: number; swell: number; period?: number; surf?: (Surf | null)[] | null; ice?: number };
-  maps: ({ file: string; n: number } | null)[];
+  /** `sea`: which of the ring's water is the sea's: a map of it, or 1 for all and 0 for none. */
+  maps: ({ file: string; n: number; sea?: string | number } | null)[];
   reach: number;
   falls?: FallsDoc;
 }
@@ -50,6 +51,7 @@ export class Water {
   private readonly swells = Array.from({ length: SWELLS }, () => ({ k: uniform(new THREE.Vector2()), a: uniform(0), w: 0, p: uniform(0).setGroup(renderGroup) }));
   private readonly centre = uniform(new THREE.Vector2()).setGroup(renderGroup);
   private readonly maps: ({ t: THREE.DataTexture; cx: number; cz: number; half: number } | null)[] = [];
+  private readonly owns: (THREE.DataTexture | number)[] = [];
   private readonly meshes: { mesh: THREE.Mesh; full: THREE.Material; plain: THREE.Material }[] = [];
   private seaMesh: THREE.Mesh | null = null;
   private falls: Falls | null = null;
@@ -152,6 +154,13 @@ export class Water {
       return t;
     }));
     doc.rings.forEach((r, i) => w.maps.push(maps[i] ? { t: maps[i]!, cx: r.cx, cz: r.cz, half: r.half } : null));
+    w.owns.push(...(await Promise.all(d.maps.map(async (m) => {
+      if (typeof m?.sea !== 'string') return m?.sea ?? 1;
+      const t = new THREE.DataTexture(new Uint8Array(await src.bin(m.sea)), m.n, m.n, THREE.RedFormat);
+      t.magFilter = t.minFilter = THREE.LinearFilter;
+      t.needsUpdate = true;
+      return t;
+    }))));
     if (d.position && d.index && d.body && d.bodies.length) {
       const [p, i, b] = await Promise.all([src.bin(d.position), src.bin(d.index), src.bin(d.body)]);
       const P = (w.mesh = new Float32Array(p)), who = new Uint8Array(b), n = P.length / 3, back = new Float32Array(n * 4), takes = new Float32Array(n * 4);
@@ -195,7 +204,8 @@ export class Water {
     if (k.sea) plain.positionNode = this.seaAt(false).at;
     plain.colorNode = vec4(k.back, 1);
     const cut = this.near(positionWorld.xz);
-    plain.maskNode = cut.b.greaterThan(0.002);
+    const mine = this.mine(positionWorld.xz, k.sea);
+    plain.maskNode = mine ? cut.b.greaterThan(0.002).and(mine) : cut.b.greaterThan(0.002);
     const mesh = new THREE.Mesh(g, full);
     mesh.frustumCulled = !k.sea;
     mesh.renderOrder = k.ice ? 0 : 5;
@@ -235,6 +245,24 @@ export class Water {
   }
 
   // ---------------------------------------------------------------------------------------------- where
+
+  /** Whether the water at xz is this sheet's to draw. The sea's runs on under every river and lake near a coast, and where two
+   *  are drawn over each other the later one finds the earlier in the depth it reads, and shows the bare bed. Null where there is nothing to share. */
+  private mine(xz: N, sea: boolean): N | null {
+    if (!this.doc.water || !(this.doc.water as WaterDoc).sea || this.owns.every((o) => o === 1)) return null;
+    return Fn(() => {
+      const out = float(sea ? 1 : 0).toVar(), found = float(0).toVar();
+      this.owns.forEach((o, i) => {
+        const r = this.doc.rings[i], uvm = xz.sub(vec2(r.cx - r.half, r.cz - r.half)).div(r.half * 2);
+        const inside = step(max(abs(uvm.x.sub(0.5)), abs(uvm.y.sub(0.5))), 0.5 - 1.5 / r.classes.n);
+        If(found.lessThan(0.5).and(inside.greaterThan(0.5)), () => {
+          found.assign(1);
+          if (typeof o === 'number') { if (this.maps[i] && i < 3) out.assign(o); } else out.assign(texture(o, uvm).level(0).r);
+        });
+      });
+      return sea ? out.greaterThanEqual(0.5) : out.lessThan(0.5);
+    })() as N;
+  }
 
   /** The builder's map at xz: flow (r, g), root of the way in from the shore (b), rapids (a). Nothing where no water is near. */
   private near(xz: N): N {
@@ -435,6 +463,8 @@ export class Water {
     m.colorNode = Fn(() => {
       const P = positionWorld.toVar(), here = this.near(P.xz).toVar();
       If(here.b.lessThan(0.002), () => { Discard(); });
+      const mine = this.mine(P.xz, K.sea);
+      if (mine) If(mine.not(), () => { Discard(); });
       const toEye = cameraPosition.sub(P).toVar(), dist = length(toEye).toVar(), V = toEye.div(dist).toVar();
       const zW = cameraViewMatrix.mul(vec4(P, 1)).z.negate().toVar(), shore = this.shore(here.b).toVar();
       const U = length(this.wind).toVar(), W = this.wind.div(max(U, 0.01)).toVar();
