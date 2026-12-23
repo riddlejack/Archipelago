@@ -658,7 +658,8 @@ def grounds(w) -> list[tuple]:
 
 def covered(w, shape) -> bool:
     """Whether a thing stands in the place of this: a statue, a fountain or a pool of the map's."""
-    return any(hull.intersects(shape) and (hull.contains(shape.centroid) or hull.intersection(shape).area > .5 * shape.area > 0) for hull, *_ in grounds(w))
+    at = shape.centroid  # (a map's point for a statue may lie a step before its foot)
+    return any(hull.intersects(shape) and (hull.contains(at) or hull.intersection(shape).area > .5 * shape.area > 0) or hull.area < 400 and hull.distance(at) < 6 for hull, *_ in grounds(w))
 
 
 def cut(w, outline):

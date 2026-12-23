@@ -45,7 +45,7 @@ PLACES = """
 41.8980,-87.6242>41.8895,-87.6245 40 2600 .02 shops|the Magnificent Mile
 41.8827,-87.6233 55 1500 .28 sights|the Bean
 41.8858,-87.6279>41.8769,-87.6275 32 2600 .02 shops|State Street
-41.8882,-87.6258>41.8870,-87.6336 14 900 .10 sights|the Chicago Riverwalk
+41.8882,-87.6258>41.8870,-87.6336 14 1000 .10 sights|the Chicago Riverwalk
 41.8915,-87.6120>41.8918,-87.6002 30 2400 .10 sights|Navy Pier
 37.7844,-122.4079 70 2800 .10 bright|Powell and Market
 37.7880,-122.4075 90 2000 .06 shops|Union Square
