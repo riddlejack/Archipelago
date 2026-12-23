@@ -205,10 +205,22 @@ function views(plot: Plot, on: Road[], houses: Houses, wet: (x: number, z: numbe
       // (a wall or a roof a step away fills the picture, however far one sees past it)
       let shut = 0;
       for (let k = -4; k <= 4; k++) { const a = k * 0.16, d = clear(x, z, u[0] * Math.cos(a) - u[1] * Math.sin(a), u[1] * Math.cos(a) + u[0] * Math.sin(a)); shut += Math.max(0, 1 - d / 6) / 9; }
+      // (so does a bank or the wall that holds one)
+      const eye = plot.ground(x, z) + 1.62, over = (a: number, d: number): number => plot.ground(x + (u[0] * Math.cos(a) - u[1] * Math.sin(a)) * d, z + (u[1] * Math.cos(a) + u[0] * Math.sin(a)) * d) - eye;
+      for (let k = -4; k <= 4; k++) for (const d of [1.8, 3.2, 5]) if (over(k * 0.16, d) > 0) { shut += Math.max(0, 1 - d / 6) / 9; break; }
+      // from a street that drops away one looks out over the town, to the hills or the water behind it
+      let out = 0;
+      if (far > 120 && over(0, 110) < -8) {
+        let top = -9, last = 0;
+        for (let d = 60; d < 9000; d *= 1.2) { const e = (over(0, d) - (d * d) / 14.7e6) / d; if (e > top) { top = e; last = d; } }
+        let sea = 0;
+        for (let d = 250; d < 4000; d *= 1.3) if (plot.ground(x + u[0] * d, z + u[1] * d) < plot.sea + 0.6) sea++;
+        out = 0.7 * Math.max(0, Math.min(1, (last - 600) / 2500)) + 0.6 * Math.min(1, sea / 4);
+      }
       // life: the shops and cafés one has before one
       let busy = 0;
       for (const q of doors) { const dx = q[0] - x, dz = q[1] - z, a = dx * u[0] + dz * u[1]; if (a > 4 && a < 60 && Math.abs(dz * u[0] - dx * u[1]) < 5 + 0.5 * a && Math.abs(dz * u[0] - dx * u[1]) < 18) busy += a < 35 ? 1 : 0.5; }
-      const score = 0.7 * Math.min(1, busy / 7) - 2.2 * shut + 1.6 * Math.min(1, far / 110) + 1.3 * lined + kind - (far < 25 ? 1.5 : 0) - ((way > 0 ? l.length - s : s) < 20 ? 0.4 : 0) + 0.25 * dice(plot.seed, Math.round(x), Math.round(z));
+      const score = 0.7 * Math.min(1, busy / 7) - 2.2 * shut + 1.6 * Math.min(1, far / 110) + 1.3 * lined + out + kind - (far < 25 ? 1.5 : 0) - ((way > 0 ? l.length - s : s) < 20 ? 0.4 : 0) + 0.25 * dice(plot.seed, Math.round(x), Math.round(z));
       const ahead = Math.min(far, 60), slope = Math.atan2(plot.ground(x + u[0] * ahead, z + u[1] * ahead) - plot.ground(x, z), ahead) * D;
       all.push({ x, z, yaw: (Math.atan2(u[0], -u[1]) * D + 360) % 360, score, name: r.name ? `Along ${r.name}` : 'Along the road', pitch: Math.max(-12, Math.min(14, slope * 0.7 + 3.2)) });
     }
