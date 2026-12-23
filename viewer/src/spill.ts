@@ -16,6 +16,9 @@ export interface Pane {
   ground?: number; board?: number;
 }
 
+/** A screen's light against white paper as the eye is open there. No picture can show it: on Times Square the boards give the pavement several times what the street lamps do. */
+export const BRIGHT = 4.5;
+
 /** What each lit board throws at this moment, by its number: the colour of the picture it shows (screens.ts tells). */
 export const TELLS: ([number, number, number] | undefined)[] = [];
 
@@ -27,7 +30,7 @@ export function boardPanes(boards: Board[] | undefined, ground: (x: number, z: n
   return (boards ?? []).flatMap(([x, y, z, dx, dz, w, h, shape, printed, seed], board) => {
     if (shape === 4) return [];
     const l = Math.hypot(dx, dz) || 1, g = ground(x - (dz / l) * 5, z + (dx / l) * 5);
-    return [{ x, z, dx: dx / l, dz: dz / l, wide: w, low: Math.max(0.2, y - h / 2 - g), high: y + h / 2 - g, tone: TELLS[board] ?? by(TONES[seed % TONES.length], printed ? 0.3 : 1.3), ground: g, board }];
+    return [{ x, z, dx: dx / l, dz: dz / l, wide: w, low: Math.max(0.2, y - h / 2 - g), high: y + h / 2 - g, tone: TELLS[board] ?? by(TONES[seed % TONES.length], printed ? 1 : BRIGHT), ground: g, board }];
   });
 }
 

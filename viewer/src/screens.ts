@@ -6,7 +6,7 @@ import { Fn, attribute, clamp, float, floor, fract, fwidth, int, length, max, mi
 import { solid } from './casters';
 import { Source, type WorldDoc } from './load';
 import { ROWS, SIDE, album, faces, paint, portraits, type Album } from './screens-art';
-import { TELLS } from './spill';
+import { BRIGHT, TELLS } from './spill';
 import type { Sky } from './sky';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -105,8 +105,11 @@ export class Screens {
       });
       const tell = (time: number): void => boards.forEach((b, i) => {
         const still = b[8] || b[7] === BLADE, go = still ? 0 : time / (wall ? STAY : TURN) + b[9] / 10000, k = Math.floor(go), f = THREE.MathUtils.smoothstep(go - k, wall ? 0.985 : 0.94, 1), many = album.many[b[7]], first = album.first[b[7]];
-        const one = mean[first + ((starts[i] + k) % many)], two = mean[first + ((starts[i] + k + 1) % many)], c = (TELLS[names[i]] ??= [0, 0, 0]), much = b[8] ? 0.3 : 1.25;
-        for (let j = 0; j < 3; j++) c[j] = much * (one[j] * (1 - f) + two[j] * f) * 3.4; // (as `lampPower` counts, and what is white in them goes far beyond paper)
+        const one = mean[first + ((starts[i] + k) % many)], two = mean[first + ((starts[i] + k + 1) % many)], c = (TELLS[names[i]] ??= [0, 0, 0]), much = (b[8] ? 1 : BRIGHT) * 3;
+        for (let j = 0; j < 3; j++) c[j] = much * (one[j] * (1 - f) + two[j] * f);
+        // the walls and the air round it send it back paler than it came
+        const gray = c[0] * 0.25 + c[1] * 0.6 + c[2] * 0.15;
+        for (let j = 0; j < 3; j++) c[j] += (gray - c[j]) * 0.35;
       });
       tell(this.time.value as number);
       this.tells.push(tell);

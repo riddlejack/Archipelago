@@ -180,7 +180,7 @@ def _streets(w: World) -> list[dict]:
         for l in getattr(ln, "geoms", [ln]):
             if l.geom_type != "LineString" or l.length < 8:
                 continue
-            xy = np.asarray(l.simplify(0.4).segmentize(12).coords)[:, :2]
+            xy = np.asarray(l.simplify(0.15).segmentize(12).coords)[:, :2]
             y = w.height(xy[:, 0], xy[:, 1])
             if over:
                 deck = bridges.street_height(w, xy)
