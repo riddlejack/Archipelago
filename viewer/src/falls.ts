@@ -15,10 +15,11 @@ import { Weave } from './falls-weave';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
-/** How much light a fresh fall or its spray throws back of what reaches it: nothing on Earth but snow is whiter. */
-const WHITE = 0.85;
+/** How much light a fresh fall or its spray throws back of what reaches it: nothing on Earth but snow is whiter, but its clumps stand in each other's
+ *  shade: measured on photos of Skógafoss, a fall comes out at some seven tenths of the white it stands under. */
+const WHITE = 0.68;
 /** and how much more reaches it than would a wall there, from its own spray */
-const ALL = 2.25;
+const ALL = 1.75;
 /** sheets one behind another */
 const SHEETS = 2;
 /** metres out from the rock at which the light on it is asked for */
@@ -98,7 +99,7 @@ export class Falls {
       const fine = mix(float(0.58), float(1.5), smoothstep(0.12, 0.80, b.x)).mul(mix(float(1), mix(float(0.45), float(1.6), smoothstep(0.12, 0.8, d.x)), close.mul(0.8))).toVar();
       const rope = oneMinus(oneMinus(a.x).max(0.004).pow(much.mul(fine).mul(2.1))).toVar(), mist = oneMinus(oneMinus(a.y).max(0.01).pow(much.mul(0.65))).toVar();
       const front = smoothstep(0, 0.9, this.viewZ(screenUV).sub(zv)).max(this.mirrored), near = smoothstep(0.3, 2.5, zv); // it wraps whatever stands in it, and has no edge there
-      const there = front.mul(near).mul(smoothstep(0, 0.02, down)).mul(smoothstep(1.0, 0.93, down)).toVar(), thick = oneMinus(oneMinus(rope).mul(oneMinus(mist))).mul(there).toVar();
+      const there = front.mul(near).mul(smoothstep(0, 0.02, down)).mul(smoothstep(1.0, 0.985, down)).toVar(), thick = oneMinus(oneMinus(rope).mul(oneMinus(mist))).mul(there).toVar();
       // rock behind a fall is wet and in its shade, whatever grows beside it
       const wet = sheet.lessThan(0.5).select(smoothstep(0.02, 0.5, S.w).mul(0.72).mul(there), float(0)), alpha = oneMinus(oneMinus(thick).mul(oneMinus(wet))).toVar();
       If(alpha.lessThan(0.008), () => { Discard(); });
@@ -110,7 +111,7 @@ export class Falls {
       // (the map of shade is coarse, and takes the foot of a wall for the inside of the hill: ask well out from it)
       const sunny = sky.shade ? sky.shade.at(P.add(normalize(vec3(N0.x, 0, N0.z)).mul(OUT))) : float(1), nl = dot(n, sky.sunDir).toVar(), back = clamp(dot(N0, sky.sunDir).negate(), 0, 1);
       // light goes in and is thrown about: the lit side is soft, thin water glows from behind, and hollows between clumps are dim
-      const hollow = mix(mix(float(0.34), float(0.56), share), float(1.12), smoothstep(0.16, 0.74, a.x.mul(0.38).add(mix(b.x, d.x, close.mul(0.35)).mul(0.40)).add(c.x.mul(0.22)).mul(share.mul(0.3).add(0.8)))).toVar();
+      const hollow = mix(mix(float(0.30), float(0.50), share), float(1.16), smoothstep(0.16, 0.74, a.x.mul(0.38).add(mix(b.x, d.x, close.mul(0.35)).mul(0.40)).add(c.x.mul(0.22)).mul(share.mul(0.3).add(0.8)))).toVar();
       const sun = sky.key.mul(sunny).mul(max(nl.mul(0.78).add(0.22), 0).add(back.mul(oneMinus(rope).mul(0.5).add(0.12)))).mul(smoothstep(-0.02, 0.06, sky.sunDir.y));
       const white = sun.div(Math.PI).add(this.round(n.y).mul(ALL)).mul(hollow).mul(WHITE).toVar();
       // whole water at the brink is dark and green, and shows the sky
