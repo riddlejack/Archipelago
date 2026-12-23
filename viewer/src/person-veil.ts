@@ -194,7 +194,7 @@ grid(Part.VEIL, Set.HAT, VC, VR, (m, heavy, c, r, _s, o) => {
 }, { cols: [0, 4, 8, 12, 15, 17, 20, 24, 28, 32], rows: [1, 4, 7, 10, 13, 16, 19, 21] }, { cols: [0, 8, 16, 24, 32], rows: [1, 6, 11, 21] });
 /** The head turns in it; what lies on the shoulders goes with them. */
 function worn(p: THREE.Vector3): Skin {
-  const chest = smooth(1.575, 1.465, p.y), arm = 0.7 * smooth(0.090, 0.206, abs(p.x)) * smooth(1.21, 1.44, p.y) * smooth(1.52, 1.45, p.y);
+  const chest = smooth(1.575, 1.465, p.y), arm = 0.9 * smooth(0.090, 0.206, abs(p.x)) * smooth(1.21, 1.44, p.y) * smooth(1.52, 1.45, p.y);
   return arm > 0.002 && chest > 0.98 ? { a: BONE.CHEST, b: p.x > 0 ? BONE.UPPER_L : BONE.UPPER_R, c: BONE.CHEST, wb: arm, wc: 0 } : { a: BONE.HEAD, b: BONE.CHEST, c: BONE.HEAD, wb: chest, wc: 0 };
 }
 /** What was only needed to make them. */
