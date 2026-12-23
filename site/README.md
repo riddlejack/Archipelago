@@ -10,12 +10,12 @@ What a host has to serve, beside `dist/`:
 
 | where | what | made by |
 | --- | --- | --- |
-| `data/kits/`, `data/lib/` | what each region has in common, and the files it names | `python -m photocopy.kits all` |
+| `data/kits/`, `data/lib/` | what each region has in common, and the files it names | `python -m photocopy.kits all`; after a change to `photocopy/library`, `python -m photocopy.kits renew`, or trees of the old kind stop drafts from opening |
 | `data/places/` | the place search | `tools/places.py` |
 | `worlds/index.json`, `worlds/…` | places built in full: `[{id, name, at, within, path, picture, version, built}]`, `path` from the page | `python -m photocopy publish` |
 | `earth/index.json` | places people have worked on, and who; `earth/<id>/before-1.jpg` and `after-1.jpg` if there are pictures of the difference | the review of places |
 
-The last two may be missing. `VITE_DATA=https://elsewhere/data/ npm run build` looks for the data on another host, which then has to allow this one (CORS).
+The last two may be missing. `VITE_DATA=https://elsewhere/data/ npm run build` looks for the data on another host, which then has to allow this one (CORS). `VITE_HOME=https://the.site npm run build` puts the picture of a link (`card.jpg`, made by `tools/card.py`) into the page's head.
 
 | file | |
 | --- | --- |
@@ -29,3 +29,18 @@ The last two may be missing. `VITE_DATA=https://elsewhere/data/ npm run build` l
 Addresses: `/?at=LAT,LON&name=NAME`, with `#v=…` for an exact view and hour (Share makes these), and `&ride=led` to be taken along the streets. Names that come in an address may have been written by anybody. They are cut down to letters, numbers and plain points before they go into the page or the prompt (`plain` in `src/places.ts`), and always set as text.
 
 `?stub` plays a draft with a finished world: `node tools/serve.mjs --stub WORLD`.
+
+## Putting it up
+
+`node tools/pack.mjs out --data DIR` lays everything a host serves in `out/site`. `host/` has the settings for Cloudflare (Workers static assets):
+
+| | |
+| --- | --- |
+| `host/wrangler.jsonc` | a private preview. `gate.js` stands before every file and lets in only who opens `https://HOST/?key=KEY` once; a cookie remembers it for 30 days. `KEY` is a secret of 20 letters or more (`wrangler secret put KEY`). Without one the door stays shut |
+| `host/wrangler.public.jsonc` | the public site: files only, no code, so requests cost nothing |
+| `host/_headers` | how long browsers keep what |
+
+    npx wrangler dev -c host/wrangler.jsonc       # here, with KEY=… in host/.dev.vars (not in git)
+    npx wrangler deploy -c host/wrangler.jsonc    # needs CLOUDFLARE_API_TOKEN
+
+Finished worlds don't go along: `python -m photocopy publish --host r2` sends them to a bucket (earth/README.md).

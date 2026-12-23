@@ -6,7 +6,7 @@ import { People, type PersonAt } from './people';
 import { loadKit } from './person-kit';
 import { Furniture } from './furniture';
 import { Plan } from './buildings-plan';
-import { ASPHALT, PAVING, Roads, along, hash, type At } from './roads';
+import { ASPHALT, Cells, PAVING, Roads, along, hash, type At } from './roads';
 import { Decks } from './decks';
 import { cycleOf } from './person-gait';
 import { smooth } from './doings-cast';
@@ -27,6 +27,7 @@ import type { Terrain } from './terrain';
 import type { Trees } from './trees';
 import { BED } from './plant-ground';
 import type { Water } from './water';
+import { Trams } from './trams';
 import { wallsOf, type Walls } from './vehicle-walls';
 import { Doings } from './doings';
 import { chooseGlints } from './glint';
@@ -69,6 +70,7 @@ export class Street {
   private furniture: Furniture | null = null;
   /** what runs overhead, where there is an elevated railway */
   trains: Trains | null = null;
+  trams: Trams | null = null;
   /** everybody who is doing something other than walking down the street */
   doings: Doings | null = null;
   /** those who fill a whole square at some hour (throng.ts) */
@@ -85,11 +87,11 @@ export class Street {
   private start: () => void = () => {};
   private crew: () => void = () => {};
   /** what of it goes by too fast to be built up over frames; people stand about too much to be left as rough as that leaves them */
-  get movers(): THREE.Object3D[] { return [...[this.cars, this.mounts, this.boats, this.trains].flatMap((q) => (q ? [q.group] : [])), ...(this.mounts ? this.people!.bodies : [])]; }
+  get movers(): THREE.Object3D[] { return [...[this.cars, this.mounts, this.boats, this.trains, this.trams].flatMap((q) => (q ? [q.group] : [])), ...(this.mounts ? this.people!.bodies : [])]; }
   /** Is anybody about, on foot or on wheels, further than `d` from `e`? */
   beyond(e: THREE.Vector3, d: number): boolean {
     const off = (q: { x: number; z: number }) => Math.hypot(q.x - e.x, q.z - e.z) > d;
-    return this.shownCars.some(off) || this.shownPeople.some(off) || !!this.trains?.spots.some(off);
+    return this.shownCars.some(off) || this.shownPeople.some(off) || !!this.trains?.spots.some(off) || !!this.trams?.spots.some(off);
   }
   /** goes up when others of a great crowd throw shadows far off */
   get thronged(): number { return this.throng?.settled ?? 0; }
@@ -97,7 +99,7 @@ export class Street {
   get passing(): readonly CarAt[] { return this.shownCars; }
   get about(): readonly PersonAt[] { return this.shownPeople; }
   /** everybody and everything here that goes from place to place */
-  get goers(): THREE.Object3D[] { return [this.cars, this.people, this.mounts, this.boats, this.trains].flatMap((q) => (q ? [q.group] : [])); }
+  get goers(): THREE.Object3D[] { return [this.cars, this.people, this.mounts, this.boats, this.trains, this.trams].flatMap((q) => (q ? [q.group] : [])); }
   /** Whether anybody goes on two wheels: not if nobody can be drawn, for no car should wait behind what cannot be seen. */
   riding = true;
   /** those on two wheels as they are now: kind, x, z, yaw, y (the road's height), v, brake, colour and seed of each */
@@ -139,12 +141,12 @@ export class Street {
     s.crown = crown;
     s.offset = doc.time.offset_h;
     let walls: Walls | null = null;
-    const rails = (): void => {
+    const overhead = (): void => {
       if (!doc.elevated?.tracks.length) return;
       s.group.add((s.trains = new Trains(doc, sky, (x, z) => terrain.height(x, z), walls)).group);
       s.notes.push({ part: 'elevated trains', how: 'invented', source: 'Photocopy', detail: `trains of the kinds that run there on ${doc.elevated.tracks.length} tracks, some minutes apart; which line, how full and when are made up` });
     };
-    if (!doc.streets.length && !doc.things.length && !doc.folk?.spots.length) { rails(); return s; }
+    if (!doc.streets.length && !doc.things.length && !doc.folk?.spots.length) { overhead(); return s; }
     const heads = loadKit().catch((e: unknown) => { console.warn('nobody can be drawn:', e); return null; });
     const cc = (doc.place.cc ?? '').toUpperCase(), at = new Date(doc.time.utc), hour = at.getUTCHours() + at.getUTCMinutes() / 60 + doc.time.offset_h;
     s.now = hour;
@@ -152,24 +154,30 @@ export class Street {
     roads.lay();
     s.decks = roads.decks;
     s.roads = roads;
-    const pick = picker(doc), slots = parking(roads, terrain, pick), rows = new Rows(cc, roads, terrain, plan), bikes = rows.taken(slots);
+    const pick = picker(doc), rails = doc.trams?.tracks.length ? ((walls = wallsOf(doc.rings[0], plan, buildings, (x, z) => terrain.height(x, z))), new Trams(doc, sky, roads, (x, z, by) => s.footing(x, z, by), walls, [...doc.photos.map((p): [number, number] => [p.pose.position[0], p.pose.position[2]]), ...(doc.stands ?? []).map(([x, z]): [number, number] => [x, z]), [0, 0]])) : null, slots = parking(roads, terrain, pick).filter((p) => !rails?.fouls(p.x, p.z, p.wid)), rows = new Rows(cc, roads, terrain, plan), bikes = rows.taken(slots);
     s.start = () => {
       for (const c of roads.crosses) c.on = c.want = c.cars = c.patience = 0;
       s.traffic = new Traffic(roads, plan, s.now, pick, { weekend: [0, 6].includes(new Date(at.getTime() + doc.time.offset_h * 3.6e6).getUTCDay()), riding: s.riding, quiet: s.quiet });
       s.crew();
       s.among();
+      if (rails) { rails.reset(); s.track(); }
     };
     s.quiets = [...doc.photos.map((p) => ({ x: p.pose.position[0], z: p.pose.position[2], r: 26 })), ...(doc.stands ?? []).map(([x, z]) => ({ x, z, r: 1.5 }))];
     s.quiet = s.quiets[0] ?? null; // where it opens
     const off = kept(doc), first = arrival(doc);
     s.crew = () => { s.walkers = new Walkers(walks, roads, s.traffic, terrain, s.now, s.folk, off, first, doc.folk?.crush ? 11000 : undefined); };
     s.start();
+    if (rails) {
+      s.group.add((s.trams = rails).group);
+      s.track();
+      s.notes.push({ part: rails.cable ? 'cable cars' : 'trams', how: 'invented', source: 'Photocopy', detail: `${rails.count} on the tracks and with the stops the map has; when they come, how full they are and, but for the best known, their paint are made up` });
+    }
 
     const bays = parked(doc.bays ?? [], pick, byHour([0.1, 0.1, 0.1, 0.1, 0.1, 0.12, 0.2, 0.4, 0.6, 0.7, 0.72, 0.72, 0.72, 0.72, 0.7, 0.66, 0.6, 0.5, 0.42, 0.35, 0.28, 0.2, 0.15, 0.12], hour));
-    if (s.traffic.cars.length || slots.length || bays.length || doc.elevated) walls = wallsOf(doc.rings[0], plan, buildings, (x, z) => terrain.height(x, z));
-    rails();
+    if (s.traffic.cars.length || slots.length || bays.length || doc.elevated) walls ??= wallsOf(doc.rings[0], plan, buildings, (x, z) => terrain.height(x, z));
+    overhead();
     if (s.traffic.cars.length || slots.length || bays.length) {
-      const cars = (s.cars = await Cars.load(sky, doc, walls!));
+      const cars = (s.cars = await Cars.load(sky, doc, (walls ??= wallsOf(doc.rings[0], plan, buildings, (x, z) => terrain.height(x, z)))));
       s.group.add(cars.group);
       const home = byHour([1, 1, 1, 1, 1, 1, 0.95, 0.88, 0.8, 0.8, 0.82, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.88, 0.92, 0.95, 1, 1, 1, 1], hour), standing: CarAt[] = [];
       slots.forEach((p, i) => {
@@ -217,6 +225,7 @@ export class Street {
     setPanes([...boardPanes(doc.screens, (x, z) => terrain.height(x, z)), ...shopPanes(buildings, doc.buildings?.shop_row ?? 0)]);
     const f = (s.furniture = new Furniture(doc, { height: (x, z) => s.ground(x, z, true), classAt: (x, z) => terrain.classAt(x, z), lift: (x, z) => s.lift(x, z), under: (x, z) => (roads.decks.height(x, z) ?? -1e9) - terrain.height(x, z) > 1.1 }, sky, roads, walks, plan, trunks, slots, rows, bikes)), n = f.count;
     s.group.add(f.group);
+    s.trams?.hang(f.glow, (x, z) => plan.solid(x, z), (x, z) => s.lift(x, z) > 0.05);
     if (s.people) {
       s.site = new Site(doc, terrain, plan, water, [...low, ...stoops(doc, buildings, terrain)], f.benches, roads, (x, z, r) => f.clear(x, z, r), lift, s.decks);
       s.among();
@@ -330,9 +339,16 @@ export class Street {
       this.walkers.step(t, half);
       // drivers look out for whoever rides among them too
       if (this.rider && this.traffic.feet !== feet) this.traffic.feet.add(this.rider.car.x, this.rider.car.z, this.rider.car);
-      if (half) this.traffic.step(t);
+      if (half) {
+        this.traffic.step(t);
+        if (this.trams) { this.trams.step(t, this.traffic.cars, this.traffic.riders, this.traffic.feet, this.eye); this.track(); }
+      }
     }
   }
+  /** Where the visitor is who has got on a cable car (trams.ts), at a time that may not have been drawn yet. */
+  aboard(time: number): ReturnType<Trams['aboard']> { if (!this.trams) return null; this.reach(time); return this.trams.aboard(this.back(time, 1)); }
+  /** Have the cars know where the trams are. */
+  private track(): void { if (this.trams) this.trams.mark((this.traffic.heavy = new Cells(12))); }
   /** How far back from the last step of one half, or of the cars, a time is: 0 at it, 1 at the one before. */
   private back(time: number, half: 0 | 1): number {
     const last = this.k - 1 - ((this.k - 1 - half) & 1);
@@ -360,7 +376,8 @@ export class Street {
     this.lit = own.length;
   }
   private at = NaN;
-  private offset = 0;
+  /** hours that the clocks there are before Greenwich's, on the day it is */
+  offset = 0;
   private now = 12;
   private stale = false;
 
@@ -417,7 +434,7 @@ export class Street {
     this.furniture.update(camera, time, height);
     chooseGlints(camera, this.furniture.lights, this.shownCars, this.furniture.night);
     if (!this.people) this.boats?.update(camera, time, null);
-    if (!this.cars && !this.people) return;
+    if (!this.cars && !this.people && !this.trams) return;
     const e = camera.position;
     this.hush(e);
     this.reach(time);
@@ -441,9 +458,10 @@ export class Street {
       this.crowd(camera, time);
       this.ride(camera, time);
       this.boats?.update(camera, time, this.shownPeople);
+      this.trams?.update(camera, this.back(time, 1), this.shownPeople);
       this.people.set(this.shownPeople);
       this.people.update(camera, time);
-    }
+    } else this.trams?.update(camera, this.back(time, 1), null);
   }
 
   private readonly shownRiders: CarAt[] = [];
@@ -478,6 +496,7 @@ export class Street {
     if (this.doings) this.doings.group.visible = !yes;
     if (this.throng) this.throng.group.visible = !yes;
     if (this.boats) this.boats.group.visible = !yes;
+    this.trams?.empty(yes);
   }
 
   /** The closest of a list, written into objects that are used again. */

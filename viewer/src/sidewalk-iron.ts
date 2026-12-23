@@ -21,6 +21,7 @@ export function sheets(list: Sheet[]): THREE.Mesh {
   const geo = quad(list.length, { at: [list.flatMap((h) => [h.x, h.y, h.z, h.yaw]), 4], lie: [list.flatMap((h) => [h.nx, h.nz, h.kind, h.seed]), 4], big: [list.flatMap((h) => HALF[h.kind]), 2] });
   geo.setIndex([0, 2, 1, 0, 3, 2]); // face up
   const m = new THREE.MeshStandardNodeMaterial({ alphaTest: 0.5 });
+  m.userData.snow = 'paved';
   const at = attribute('at', 'vec4') as N, lie = attribute('lie', 'vec4') as N, half = attribute('big', 'vec2') as N, n = normalize(vec3(lie.x, 1, lie.y)), cs = cos(at.w), sn = sin(at.w), q = positionGeometry.xy.mul(half) as N;
   const x = q.x.mul(cs).add(q.y.mul(sn)), z = q.y.mul(cs).sub(q.x.mul(sn)), w = at.xyz.add(vec3(x, x.mul(lie.x).add(z.mul(lie.y)).negate(), z)), d = cameraPosition.sub(w);
   m.positionNode = select(length(d).lessThan(90), w.add(n.mul(0.01)).add(d.mul(0.006)), vec3(0, -1e4, 0));

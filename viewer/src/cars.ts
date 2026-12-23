@@ -236,7 +236,7 @@ export class Cars {
         out = add(out, lay(new THREE.BoxGeometry(f.w + 0.018, f.h + 0.018, 0.012), 0.006), MAT.plastic, 0.6);
       });
       if (d.seat[1]) for (const [g, mat] of driver(level)) out = add(out, g.translate(d.seat[0] * (this.choice.other ? -1 : 1), d.seat[1], d.seat[2]), mat, 0.45);
-    } else for (const z of d.axles) for (const s of [-1, 1]) { const n = level ? 6 : 10;
+    } else for (const z of d.axles) for (const s of [-1, 1]) { const n = level ? 7 : 14;
       const r = d.wheelR, x = d.three && z > 0 ? (s * d.wheelW) / 2 : s * d.wheelX;
       if (z > d.zf) break; // on rails
       out = add(out, new THREE.CylinderGeometry(r, r, d.wheelW, n, 1, true).rotateZ(Math.PI / 2).translate(x - (s * d.wheelW) / 2, r, z), MAT.rubber, 0.5);
@@ -440,6 +440,7 @@ const nearer = (w: N, by: number): N => w.add(cameraPosition.sub(w).mul(by).add(
 /** The dark under a car, darkest at its tyres: how much of the sky the body hides from each spot of the road. */
 function patchMaterial(open: N): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false });
+  m.userData.lies = true;
   const A = attribute('carA', 'vec4'), B = attribute('carB', 'vec4'), C = attribute('carC', 'vec4'), P = attribute('position', 'vec3'), pad = 1.1;
   const x = P.x.mul(2).sub(1).mul(B.z.add(pad)), z = mix(C.y.sub(pad), C.x.add(pad), P.z);
   // a road that dips or crowns under a car would swallow parts of a flat sheet: it wins by some seven centimetres of height
@@ -505,9 +506,13 @@ function beamMaterial(k: Shared): THREE.MeshBasicNodeMaterial {
     const head = lobe(-1).add(lobe(1)).mul(smoothstep(0.3, 1.8, z)).mul(drop(30, 12, z)); // not on its own nose
     // so many times what lies there already: where boards and shop windows light the street, a dipped beam adds next to nothing
     const lit = dot(lampLight(w, p.y.max(0)), vec3(0.3, 0.6, 0.1)).div(k.unit).toVar(), much = min(float(0.85).div(lit.add(0.15)), 4);
-    const b = f.y.sub(p.z), e = p.x.div(1.4), tail = exp(e.mul(e).negate()).mul(smoothstep(0.12, 0.7, b)).mul(exp(b.max(0).div(-1.3))).mul(drop(1.4, 0.5, p.y));
+    // the red ones behind throw most of theirs level and little down: the road is reddest a step or so behind the bumper, and hardly at that
+    const b = f.y.sub(p.z).max(0).toVar(), red = (s: number) => {
+      const to = p.sub(vec3(f.z.mul(s), 0.85, f.y)).toVar(), L = max(dot(to, to), 0.12).toVar(), r = sqrt(L).toVar();
+      return (b.div(r) as N).pow(3).mul(max(dot(n, to.div(r)).negate(), 0)).div(L);
+    }, tail = red(-1).add(red(1)).mul(drop(6, 3.5, b)).mul(drop(1.6, 0.9, p.y));
     const inside = step(abs(p.x), 9).mul(step(abs(p.y), 3)).mul(step(far, 1000));
-    return vec4(vec3(1, 0.90, 0.74).mul(head).mul(much).add(vec3(1, 0.04, 0.03).mul(tail).mul(f.w.mul(3).add(1.2))).mul(inside).mul(k.sky.lamplit), 0); // it hides nothing: markMoving takes the picture's alpha down by this one
+    return vec4(vec3(1, 0.90, 0.74).mul(head).add(vec3(1, 0.05, 0.035).mul(tail).mul(f.w.mul(0.9).add(0.2))).mul(much).mul(inside).mul(k.sky.lamplit), 0); // it hides nothing: markMoving takes the picture's alpha down by this one
   })();
   return m;
 }

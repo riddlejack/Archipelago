@@ -71,7 +71,7 @@ def windows(k: Build, d):
         k.hole(side(c, d.wall), "rubber"); k.cover(side(c, d.wall), tint, .007)
     for frame, p, r, *t in d.screens:
         c = poly(p, r)
-        cut = dict(top=lambda c: above(c, d.belt_y), nose=lambda c: k.nose(c, .3), tail=lambda c: k.back(c, .3), front=lambda c: ahead(c, max(.5, k.b.zf - 2.5), k.b.zf + 1), rear=lambda c: ahead(c, k.b.zr - 1, min(-.5, k.b.zr + 2.5)), side=lambda c: side(c, d.wall))[frame]
+        cut = dict(top=lambda c: above(c, d.belt_y), nose=lambda c: k.nose(c, .3), tail=lambda c: k.back(c, .3), front=lambda c: ahead(c, max(.5, k.b.zf - 2.5), k.b.zf + 1), rear=lambda c: ahead(c, k.b.zr - 1, min(d.cab_back, k.b.zr + 2.6)), side=lambda c: side(c, d.wall))[frame]
         tint = t[0] if t else "glass"
         if k.lod == FAR:
             k.flush(cut(c), tint); continue
@@ -79,11 +79,12 @@ def windows(k: Build, d):
         k.hole(cut(c), "rubber"); k.cover(cut(c), tint, .005)
 
 
-def gaps(k: Build, d, w=.0044):
-    """The shut lines, all of one width: two doors that share an edge share its line."""
+def gaps(k: Build, d, w=.0036):
+    """The shut lines, all of one width: two doors that share an edge share its line. Their sides are painted, so a gap is the car's own
+    colour in shadow and not a black line; from further off one broad faint line does for a narrow dark one, which would break into dashes."""
     if k.lod == FAR:
         return
-    w = w if k.lod == NEAR else .0085
+    w = w if k.lod == NEAR else .008
     for frame, pts, *o in d.gaps:
         r = o[0] if o else .03; closed = len(o) > 1 and o[1]
         c = grow(pts, w / 2) - grow(pts, -w / 2) if isinstance(pts, CS) else band(pts, w, closed, r)
@@ -93,7 +94,7 @@ def gaps(k: Build, d, w=.0044):
             cut = cut - k.lit
             if far and len(rest := cut.decompose()) > 1:
                 cut = max(rest, key=lambda m: m.volume())
-        k.sink(cut, "gap", .012)
+        k.sink(cut, "seam", .014, coarse=True)
 
 
 def patches(k: Build, d):
@@ -132,8 +133,8 @@ def grille(k: Build, d):
                 cuts.append(CS.square((x1 - x0 + .2, t)).translate((x0 - .1, y - t / 2)))
         if st in ("mesh", "posts"):
             t = g.get("t2", g.get("t", .010)); m = g.get("m", 14)
-            for i in range(m + 1):
-                x = (x1) * i / m
+            for i in range(m):
+                x = x1 * (i + .5) / m
                 cuts.append(CS.square((t, y1 - y0 + .1)).translate((x - t / 2, y0 - .05)))
         if k.lod == MID and st == "mesh":
             cuts = cuts[:n]
@@ -167,7 +168,7 @@ def lamps(k: Build, d):
         if k.lod == FAR:
             k.flush(cut, "tail" if rear else "reflector"); continue
         deep = g.get("deep", .055 if not rear else .035)
-        inside = g.get("mat", "gloss" if not rear else "tail")
+        inside = g.get("mat", "steel" if not rear else "tail")
         if k.lod == MID or rear:
             k.flush(cut, inside)
             for mat, pts, w, *o in g.get("lines", []):
@@ -176,6 +177,8 @@ def lamps(k: Build, d):
                 k.flush(W(shape(p) ^ grow(c, -.003), .5, .1), mat)
             for kind, u, y, r, *o in g.get("bits", []):
                 k.flush(W(CS.circle(r, 7).translate((u, y)) ^ grow(c, -.003), .5, .1), "beam" if kind == "projector" else "reflector" if kind == "bowl" else "beam")
+            if not rear and k.lod == MID:  # without glass over it a lamp is two dots in a hole
+                k.cover(cut, "lens", -.002)
             continue
         k.sink(cut, inside, deep, inside)
         k.cover(cut, g.get("cover", "lens" if not rear else "lens"), .003)
@@ -328,7 +331,7 @@ def dress(d, name):
     lamp = lambda W, u, y: [round(float(W.at(u)[0]), 3), round(y, 3), round(float(W.at(u)[1]), 3)]
     plate = lambda W, y, out=0: [(p := _plate(b, y, W.s))[0], round(p[1] + out * W.s, 3), 0 if out else p[2]]
     info = dict(kind=d.kind, year=d.year, zf=b.zf, zr=b.zr, half=round(b.w0 + b.flare[0], 3), high=round(d.high, 3), axles=list(b.axles), wheelR=b.wheel[0], wheelW=b.wheel[1], wheelX=d.wheelX, wheels=d.wheels,
-                head=lamp(k.nose, *d.head), tail=lamp(k.back, *d.taillight), plates=[plate(k.nose, d.plates[0]), plate(k.back, d.plates[1], d.plate_out)], seat=[round(float(v), 3) for v in (d.driver or (0, 0, 0))], roof=d.sign, floor=round(float(b.sill(np.zeros(1))[0]), 3), share=d.share)
+                head=lamp(k.nose, *d.head), tail=lamp(k.back, *d.taillight), plates=[d.plate_nose or plate(k.nose, d.plates[0]), plate(k.back, d.plates[1], d.plate_out)], seat=[round(float(v), 3) for v in (d.driver or (0, 0, 0))], roof=d.sign, floor=round(float(b.sill(np.zeros(1))[0]), 3), share=d.share)
     if d.where:
         info["where"] = d.where
     if getattr(d, "zr_all", None):  # there is more of it behind the body
@@ -336,6 +339,8 @@ def dress(d, name):
         info.update(zr=d.zr_all, tail=[x, y, z], plates=[info["plates"][0], [.70, z - .03, 0]], half=1.2 if d.kind == "box_truck" else 1.27)
     if getattr(d, "route", None):
         info["route"] = d.route
+    if getattr(d, "cab", False):
+        info["cab"] = True
     if getattr(d, "three", False):
         info["three"] = True
     return info, levels
@@ -374,7 +379,7 @@ def seen_wheels(b, d):
 
 
 def design(**k):
-    d = NS(plate_out=0, most=.2, kind="sedan", year=2018, where=None, share=1, grid=.011, tris=(420, 900, 3600), first=None, band=[], panes=[], screens=[], gaps=[], patches=[], grilles=[], lamps=[], handles=[], mirror=None, seats=[], dash=None, wheel=None, inner_mirror=None, extras=None,
+    d = NS(plate_out=0, cab_back=-.5, plate_nose=None, most=.2, kind="sedan", year=2018, where=None, share=1, grid=.011, tris=(420, 1500, 3400), first=None, band=[], panes=[], screens=[], gaps=[], patches=[], grilles=[], lamps=[], handles=[], mirror=None, seats=[], dash=None, wheel=None, inner_mirror=None, extras=None,
            modern=True, trimmed=None, belt_y=.8, wall=.3, nose_y=.5, tail_y=.6, plates=(.42, .7), sign=None, driver=None, wheels=["w_five"], high=1.45, liner=1.15)
     d.__dict__.update(k)
     return d

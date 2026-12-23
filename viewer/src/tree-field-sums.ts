@@ -170,7 +170,7 @@ export function treeField(ask: FieldAsk): { n: number; data: Float32Array; facin
     if (early) for (let c = 0; c < 3; c++) d[k + 8 + c] += ([0.108, 0.096, 0.056][c] * light - d[k + 8 + c]) * early;
     // new leaves are thin: half the green in them gives back as much more red as green, so they are light and fresh, not yellow; and no two trees are as far along
     const young = !bare && now.fresh > 0 && sp.turns ? now.fresh * (0.35 + 0.65 * rnd()) : 0;
-    if (young) for (let c = 0; c < 3; c++) d[k + 8 + c] *= 1 + young * [1.2, 1.25, 0.3][c];
+    if (young) for (let c = 0; c < 3; c++) d[k + 8 + c] *= 1 + young * [0.45, 0.48, 0.12][c];
     d[k + 11] = rec.grove[i] ? 0.8 : crowd[i];
     f[j * 3] = sp.cards; f[j * 3 + 1] = size(h, r); f[j * 3 + 2] = stays(h);
   }

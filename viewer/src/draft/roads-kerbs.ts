@@ -50,7 +50,7 @@ export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit,
       const most = (WALK[q.cls] ?? 2.6) * h.wide, reach = most * 1.5 + 2.5; // paved to the wall, where one stands not much farther back
       let hit = Infinity;
       for (let s = 0.9; s < reach; s += 0.45) if (field.read(x[i] + ox[i] * s, z[i] + oz[i] * s) < 0) { hit = s; break; }
-      const d = 0.35 + houses.ray(x[i] + ox[i] * 0.35, z[i] + oz[i] * 0.35, ox[i], oz[i], reach - 0.35);
+      const d = 0.35 + houses.room(x[i] + ox[i] * 0.35, z[i] + oz[i] * 0.35, ox[i], oz[i], reach - 0.35);
       const stands = d < (hit < Infinity ? Math.min(most, hit / 2) : reach);
       wall.push(stands ? 1 : 0); room.push(hit / 2);
       wide.push(stands ? d + 0.12 : Math.min(most, hit / 2 + 0.02));
@@ -86,10 +86,10 @@ export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit,
 /** What a street with no kerb is laid with from wall to wall, or null if it is none of those. */
 export function bareStone(r: Road, h: Habit): number | null {
   const loose = [...r.said].some((v) => LOOSE.has(v)), narrow = ['residential', 'unclassified', 'living_street', 'service', 'tertiary', 'secondary'].includes(r.cls) && r.w < 6.5;
-  if (r.country || r.up || r.deep || r.rail || loose || !(r.cls === 'pedestrian' || (narrow && !r.kerbed))) return null;
+  if (r.country || r.up || r.deep || r.rail || loose || !(r.cls === 'pedestrian' || r.alley || (narrow && !r.kerbed))) return null;
   const said = [...r.said].find((v) => v in LAID);
   if (said) return LAID[said];
-  return r.cls === 'pedestrian' || (r.seed * 5.3) % 1 < h.shared * (r.cls === 'living_street' ? 1.5 : 1) ? pick(h.foot, r.seed) : TAR;
+  return r.cls === 'pedestrian' || r.alley || (r.seed * 5.3) % 1 < h.shared * (r.cls === 'living_street' ? 1.5 : 1) ? pick(h.foot, r.seed) : TAR;
 }
 
 /** Those streets, written as `kerbs` writes a pavement. `taken`: ground that is a road with kerbs or an open square already. Hands back what of them it laid, and where. */
@@ -105,8 +105,8 @@ export function lanes(walks: Way[], stones: number[], taken: (x: number, z: numb
     for (const [s0, s1] of free) {
       const n = Math.max(5, Math.round((s1 - s0) / 1.4) + 1), step = (s1 - s0) / (n - 1), at = Array.from({ length: n }, (_, i) => q.line.at(s0 + i * step));
       let close = 0;
-      for (const [x, z] of at) close += houses.count(x, z, 40);
-      if (close / n < 3) continue;
+      for (const [x, z] of at) close += Math.max(houses.count(x, z, 40), q.cls === 'pedestrian' && houses.wall(x, z, 14) < 14 ? 3 : 0); // (a quay has houses on one side only, and great ones)
+      if (close / n < 2.5) continue;
       const way = at.map((_, i) => { // softened round bends
         let dx = 0, dz = 0;
         for (let d = -3; d <= 3; d++) { const a = at[Math.min(n - 1, Math.max(0, i + d - 1))], b = at[Math.min(n - 1, Math.max(0, i + d + 1))], g = Math.exp((-d * d) / 2.9); dx += (b[0] - a[0]) * g; dz += (b[1] - a[1]) * g; }
@@ -115,7 +115,7 @@ export function lanes(walks: Way[], stones: number[], taken: (x: number, z: numb
       });
       const hw = q.half, far = hw + (stone === TAR ? 2.2 : 7), good = at.map(([x, z]) => !solid(x, z)), sides: number[][] = [], walls: boolean[][] = [];
       for (const d of [-1, 1]) {
-        const hit = at.map(([x, z], i) => houses.ray(x, z, way[i][0] * d, way[i][1] * d, far)), wall = hit.map((v) => v < Infinity), some = hit.filter((v) => v < Infinity), rest = some.length > 0.15 * n ? median(some) : hw + 0.3, wide = hit.map((v) => (v < Infinity ? v : rest)), flat = opened(wide, false);
+        const hit = at.map(([x, z], i) => houses.room(x, z, way[i][0] * d, way[i][1] * d, far)), wall = hit.map((v) => v < Infinity), some = hit.filter((v) => v < Infinity), rest = some.length > 0.15 * n ? median(some) : hw + 0.3, wide = hit.map((v) => (v < Infinity ? v : rest)), flat = opened(wide, false);
         sides.push(wide.map((v, i) => Math.min(v, flat[i] + 0.1) + (wall[i] ? 0.2 : 0)));
         walls.push(wall);
       }

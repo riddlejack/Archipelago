@@ -21,7 +21,7 @@ from . import __version__, above, bigwall, blocks, bridges, cliffs, close, coast
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
-from .sources import air, aurora, canopy, dem, gbif, heights, imagery, lidar, overture, weather
+from .sources import air, archive, aurora, canopy, dem, gbif, heights, imagery, lidar, overture, weather
 
 BUNDLE = 1
 
@@ -365,6 +365,13 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         w.data["weather"] = None
         w.note("sky and wind", "invented", "", "fair weather assumed: " + str(e))
     try:
+        w.data["year"] = archive.year(lat, lon, when)
+        w.credits["year"] = archive.CREDIT
+        w.note("the weather of other days", "surveyed", "ERA5 reanalysis", "hour by hour; how deep snow lies and where, and how soon it is cleared away, is worked out from what fell")
+    except net.Unavailable:
+        w.data["year"] = None
+        w.note("the weather of other days", "surveyed", "ERA5 reanalysis", "read when somebody asks for a day")
+    try:
         w.data["air"], same = air.at(lat, lon, when, (w.data["weather"] or {}).get("relative_humidity_2m"))
         w.credits["air"] = air.CREDIT
         w.note("haze", "surveyed" if same else "inferred", "GEFS-Aerosols", "that very day" if same else "what is usual there at that time of year")
@@ -610,6 +617,7 @@ def _trees(w: World):
     decks = [(b.outline.buffer(5 + np.clip((b.y - b.low).max() / 5, 0, 13)), 1) for b in w.data.get("bridges") or [] if b.outline is not None and (b.y - b.low).max() > 4]
     decks += [(q, 1) for b in w.data.get("bridges") or [] for q in spans.feet(b)] + [(q, 1) for q in elevated.over(w)]
     houses = ndimage.gaussian_filter(built[1].astype(np.float32), 5)
+    quarter = ndimage.gaussian_filter(built[1].astype(np.float32), 450 / g1.cell)  # (before decks and water, where no tree stands either, are counted in)
     for r, g in enumerate(w.grids[:2]):
         wet = (w.data.get("wet") or {}).get(r)
         if decks:
@@ -641,8 +649,6 @@ def _trees(w: World):
 
     def watered(T):
         return np.max([q.sample(a, T[:, 0], T[:, 1], 0) for q, a in wets], 0) if wets else np.zeros(len(T))
-
-    quarter = ndimage.gaussian_filter(built[1].astype(np.float32), 450 / g1.cell)
 
     def settled(T):
         """0 in open country to 1 among houses. A park in the middle of a city was planted too, and has the city's trees, not the wood that stood there before."""

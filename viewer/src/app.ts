@@ -15,7 +15,7 @@ import { Surfaces } from './materials';
 import { Relief } from './relief';
 import { Bridges } from './bridges';
 import { Buildings } from './facade';
-import { Trees } from './trees';
+import { Trees, ownSnow } from './trees';
 import { Plants } from './plants';
 import { Water } from './water';
 import { Life } from './life';
@@ -40,11 +40,13 @@ import { Horizon } from './horizon';
 import { Roofs } from './roofs';
 import { SideBySide } from './side-by-side';
 import { Shutter } from './shutter';
+import { Snow } from './snow';
 import { Hollow } from './hollow';
 import { Sticks } from './sticks';
 import type { KeptSunShadow } from './kept-shadow';
 import { MOVERS, NEARBY, SunMaps } from './sun-maps';
 import { chance } from './pick';
+import { Weather, clockOf, moment, type Hour } from './weather';
 import { buildBlocksOnce, makeTemporal, markMoving, type Temporal } from './temporal';
 
 /** Pixels of the world drawn a frame while it is built up over frames, to begin with: fewer than a sharp screen has. */
@@ -78,6 +80,7 @@ export class App {
   finish!: Finish;
   shutter!: Shutter;
   rain!: Rain;
+  snow!: Snow;
   show: Show | null = null;
   ready = false;
   /** seconds, for everything that moves; runs with the clock unless the page is held */
@@ -106,6 +109,7 @@ export class App {
     const doc = (this.doc = await this.src.json<WorldDoc>('world.json'));
     document.title = `${doc.title ?? 'Photocopy'} · Photocopy`;
     this.src.ahead(files(doc));
+    const when = this.q.get('when'), then = when ? moment(doc, when) : NaN, asked = Number.isFinite(then) ? Weather.load(doc, this.src, then).catch(() => null) : null;
     const column = this.q.get('afar') === 'off' ? null : doc.column ?? null, lands = Terrain.survey(this.src, doc, column);
     if (doc.folk || doc.streets) void (lands.near ?? lands.rings[0]).then(posesAhead, () => undefined);
     const canvas = document.getElementById('view') as HTMLCanvasElement;
@@ -156,7 +160,7 @@ export class App {
     this.life = Life.load(doc, this.terrain, this.plants, this.trees, this.water);
     this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, (x, z) => this.paving.lift(x, z), (x, z) => this.paving.crown(x, z));
     if (this.q.get('roofs') !== 'off' && this.terrain.hiding) Horizon.roofs = new Roofs(this.buildings, (x, z) => this.terrain.height(x, z));
-    this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold'));
+    this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold') || this.q.has('still'));
     this.screens = new Screens(doc, this.sky);
     this.fountains = new Fountains(doc, this.sky);
     this.rooftops = await Rooftops.load(this.src, doc, this.sky);
@@ -179,7 +183,9 @@ export class App {
     if (this.q.get('hollow') !== 'off') this.hollow = new Hollow();
     this.finish = makeFinish(p, this.camera, { reach: [0.2, 60], local: 0.24, middle: 0.55, sunLuminance: 1.3, hollow: this.hollow, lamps: nearLamps });
     this.rain = new Rain(p, this.renderer, this.camera, this.sky, this.terrain, this.street, doc.rings[0]);
-    this.street.hard = () => this.rain.falling.value;
+    this.snow = new Snow(this.renderer, this.scene, this.sky, () => [this.sky.dome, this.sky.dark.stars, this.trees.group, this.plants.group, this.water.group, this.life.group, ...this.street.goers, this.snow.group]);
+    this.scene.add(this.snow.group);
+    this.street.hard = () => Math.max(this.rain.falling.value, this.snow.falling.value);
     this.street.awnings = (x, z, r, each) => this.trimmings.awnings(x, z, r, each);
     this.photo = new PhotoLayer(this.src);
     this.photo.sun.value = this.sunAt(doc.photos[0]).alt;
@@ -197,6 +203,7 @@ export class App {
     this.pipeline.outputNode = vec4(this.photo.print((this.temporal ? this.temporal.picture(screenUV) : develop(p)).rgb).rgb, 1);
     this.resize();
     this.light();
+    if (when) { const w = await asked; if (w) await this.date(then, w); else console.warn(`no weather is known for ${when}`); }
     if (this.q.has('hold') || this.q.has('still')) await this.screens.here; // a script waits for what the lit boards show
     this.ready = true;
   }
@@ -210,7 +217,7 @@ export class App {
   /** Bring back the clouds of a photo's own sky. */
   under(d: PhotoDoc): Promise<void> {
     this.photo.sun.value = this.sunAt(d).alt;
-    return this.sky.like(d, this.src, this.sunAt(d)).then(() => this.sky.rain(this.closed(this.rain.hard)));
+    return this.sky.like(this.weather ? null : d, this.src, this.sunAt(d)).then(() => this.sky.rain(this.closed(this.asked)));
   }
 
   /** the moment the sky is set to, once somebody has moved the clock */
@@ -222,6 +229,7 @@ export class App {
   time(ms: number, exact = false, slowly = false): void {
     const { lat, lon } = this.doc.anchor;
     this.ms = ms;
+    if (this.weather) this.hour(ms);
     this.sky.dark.when(ms);
     if (!slowly) this.sky.set(exact ? this.doc.sun : sun(lat, lon, ms), exact ? this.doc.moon : moon(lat, lon, ms));
     else if (!this.sky.glide(sun(lat, lon, ms), moon(lat, lon, ms))) return;
@@ -244,10 +252,97 @@ export class App {
   private closed(hard: number): number { return hard * 0.36; }
   /** Let it rain so hard (0 to 1) under a closed sky, or let it stop and give the sky back. `now`: with the street wet at once. */
   pour(hard: number, now = false): void {
-    this.rain.set(hard, now);
+    this.asked = hard;
+    this.drops(now);
     this.sky.rain(this.closed(hard));
     clearTimeout(this.settle);
     this.settle = window.setTimeout(() => this.sky.bake(), 120);
+  }
+
+  /** the rain that somebody asked for, over what the hour has */
+  asked = 0;
+  private drops(now: boolean): void {
+    const h = this.now;
+    this.rain.set(Math.max(this.asked, h ? Math.min(1, Math.sqrt(h.rain / 10)) : 0), now, h?.wet, h ? [Math.min(1, h.deep * 30), h.paved, h.road] : undefined);
+  }
+
+  // ---------------------------------------------------------------- the weather of any date (weather.ts)
+
+  /** the days that were asked for, and the hour of them it is; null while the world keeps to its own */
+  weather: Weather | null = null;
+  now: Hour | null = null;
+  private wears: Hour | null = null;
+  private seeking = false;
+  /** Hours the clocks there are before Greenwich's on that day. */
+  offset(ms: number): number { return clockOf(this.doc, ms); }
+
+  /** Have the real weather of a moment, or the world's own again with null. False if nobody has a record of it. */
+  async date(ms: number | null, known: Weather | null = null): Promise<boolean> {
+    const first = !this.weather, { doc } = this;
+    if (ms === null) {
+      if (first) return true;
+      this.weather = this.now = this.wears = null;
+      this.sky.weather(null);
+      this.snow.set(null, true);
+      ownSnow.value = 1;
+      this.drops(true);
+      if (doc.water) this.water.blow(doc.water.wind);
+      if (doc.folk) this.street.weather({ air: doc.folk.air, day: doc.folk.day, out: doc.folk.out, sit: doc.folk.sit }, true);
+      this.plants.group.position.y = 0;
+      await this.grow(Date.parse(doc.time.utc));
+      this.street.offset = doc.time.offset_h;
+      const there = new Date(Date.parse(doc.time.utc) + doc.time.offset_h * 3600000);
+      if (doc.weather) this.screens.tell(there.getUTCHours(), there.getUTCMinutes(), doc.weather.temperature_2m);
+      await this.under(this.photo.current ?? doc.photos[0]);
+      return true;
+    }
+    const w = known ?? (this.weather?.has(ms) ? this.weather : await Weather.load(doc, this.src, ms));
+    if (!w) return false;
+    this.weather = w;
+    ownSnow.value = 0;
+    if (first) await this.sky.like(null, this.src, this.doc.sun); // (the sky of a photo is another day's)
+    this.busy = true;
+    try {
+      this.wears = null;
+      const anew = this.hour(ms, true);
+      this.time(ms);
+      await this.grown;
+      if (this.open && anew) await this.whole();
+    } finally { this.busy = false; }
+    return true;
+  }
+
+  /** Go by the hour of the record that it is now. True when all shaders are to be made anew for it. */
+  private hour(ms: number, now = false): boolean {
+    const w = this.weather!, h = this.now = w.at(ms);
+    // the day passes, and the next ones are wanted
+    if (!w.has(ms + 6 * 3600000) && !this.seeking) {
+      this.seeking = true;
+      void Weather.load(this.doc, this.src, ms).then((n) => { if (n && this.weather === w) this.weather = n; }, () => undefined).finally(() => { setTimeout(() => { this.seeking = false; }, 5000); });
+    }
+    this.street.offset = this.offset(ms);
+    this.sky.weather(h);
+    this.drops(now);
+    const anew = this.snow.set(h, now), was = this.wears;
+    this.plants.group.position.y = -h.deep; // what is lower than the snow is deep is under it
+    if (this.doc.water) this.water.blow(h.record.wind_speed_10m);
+    if (now || !was || Math.abs(was.folk.feels - h.folk.feels) > 2.5 || was.folk.snow !== h.folk.snow || Math.abs(was.ms - ms) > 20 * 3600000) {
+      this.wears = h;
+      const week = new Date(ms + this.offset(ms) * 3600000).getUTCDay();
+      this.street.weather({ air: h.folk, high: h.high, day: { week, rest: week === 0 || week === 6 }, out: h.out, sit: h.sit }, now);
+      void this.grow(ms);
+      const there = new Date(ms + this.offset(ms) * 3600000);
+      this.screens.tell(there.getUTCHours(), there.getUTCMinutes(), h.record.temperature_2m);
+    }
+    return anew;
+  }
+
+  private grown: Promise<unknown> = Promise.resolve();
+  /** What grows, for that day of the year. (What cannot change yet stays as it is.) */
+  private grow(ms: number): Promise<unknown> {
+    const t = new Date(ms), month = t.getUTCMonth() + 1 + (t.getUTCDate() - 1) / 31;
+    const turn = [this.plants, this.trees].map((g) => (g as { season?(month: number): Promise<void> | void }).season?.(month));
+    return (this.grown = Promise.all(turn).catch((e: unknown) => console.warn('the season stays', e)));
   }
 
   /** Go by another world's clock from here on, with eyes as used to the light as they were there (stage.ts). */
@@ -497,7 +592,7 @@ export class App {
   private built(t: Temporal, exposing: boolean): void {
     const { was, camera, renderer } = this;
     // what moves by itself says so, and keeps a short memory (temporal.ts)
-    if (was.frames++ % 40 === 0) for (const g of [this.water.group, this.life.group, ...this.street.movers]) g.traverse((o) => {
+    if (was.frames++ % 40 === 0) for (const g of [this.water.group, this.life.group, this.snow.group, ...this.street.movers]) g.traverse((o) => {
       for (const m of [(o as THREE.Mesh).material ?? []].flat()) if (!was.marked.has(m)) { was.marked.add(m); markMoving(m); }
     });
     // another place altogether has nothing to remember, and a frame of a long exposure is held by the shutter alone
@@ -649,6 +744,7 @@ export class App {
     this.photo.update(this.camera);
     if (this.hollow) { this.hollow.whole = this.posing || this.q.has('hold'); this.sky.light(this.hollow); this.hollow.aim(this.camera, this.finish.sun.value); }
     this.behind();
+    this.snow.look(this.camera.position);
     if (!this.posing && !this.busy && !e && this.meters++ % 30 === 29 && !this.q.has('hold')) void this.meter();
     this.eye += (this.busy && !this.posing ? 1 - this.eye : (this.wide - this.eye) * (this.posing ? 1 : 0.035));
     this.exposure.value.copy(this.sky.balance).multiplyScalar(this.sky.exposure * this.eye);

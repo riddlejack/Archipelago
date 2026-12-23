@@ -121,7 +121,7 @@ export class Sound implements Ear {
     // rails in the street, and San Francisco's rope under it
     this.cabled = /san francisco/i.test(`${doc.place.locality ?? ''} ${doc.place.county ?? ''}`);
     for (const s of doc.streets) if (this.cabled ? /^(powell|hyde|mason|california|jackson|washington) st/i.test(s.n ?? '') : s.x?.some((q) => q[2] === 'tram')) for (let i = 0; i + 2 < s.p.length; i += 3) this.rails.push([s.p[i], s.p[i + 1], s.p[i + 2]]);
-    if (this.rails.length) this.wants.push([this.cabled ? 'bell-cable' : 'bell-tram', 1]);
+    if (this.rails.length || doc.trams) this.wants.push([this.cabled ? 'bell-cable' : 'bell-tram', 1]);
     if (this.bells.length) this.wants.unshift(['bell', 1], ['bell', 2]);
     this.wants.push(['step-asphalt', 1], ['step-stone', 1], ['step-grass', 1], ['bell-cycle', 1]);
   }
@@ -212,17 +212,17 @@ export class Sound implements Ear {
 
   /** Look round, twice a second. */
   private look(): void {
-    const { app, air, x, z } = this, { doc } = app, w = doc.weather ?? {}, plan = app.street?.plan, ring = doc.rings[0], inside = Math.abs(x - ring.cx) < ring.half && Math.abs(z - ring.cz) < ring.half;
+    const { app, air, x, z } = this, { doc } = app, w = app.now?.record ?? doc.weather ?? {}, plan = app.street?.plan, ring = doc.rings[0], inside = Math.abs(x - ring.cx) < ring.half && Math.abs(z - ring.cz) < ring.half;
     if (this.wants.length) { const [what, seed] = this.wants[0]; if (this.desk!.get(what, seed)) this.wants.shift(); }
     this.over = app.street?.over(app.camera.position) ?? this.y - app.terrain.height(x, z);
     // the clock there: it goes on from where it was set
-    const ms = app.ms || Date.parse(doc.time.utc), at = new Date(ms + doc.time.offset_h * 3.6e6 + this.since * 1000), then = new Date(Date.parse(doc.time.utc) + doc.time.offset_h * 3.6e6);
+    const ms = app.ms || Date.parse(doc.time.utc), at = new Date(ms + app.offset(ms) * 3.6e6 + this.since * 1000), then = new Date(Date.parse(doc.time.utc) + doc.time.offset_h * 3.6e6);
     if (ms !== this.set) { this.set = ms; this.since = 0; this.rest = this.time; }
     this.hour = at.getUTCHours() + at.getUTCMinutes() / 60 + at.getUTCSeconds() / 3600;
     const s = sun(air.lat, air.lon, ms), m = at.getUTCMonth() + 1;
     air.sun = s.alt; air.rising = s.az < 180; air.month = air.lat < 0 ? ((m + 5) % 12) + 1 : m;
     const swing = (h: number): number => 4 * Math.cos(((h - 15) / 12) * Math.PI);
-    air.warm = (w.temperature_2m ?? 15) + swing(this.hour) - swing(then.getUTCHours()); air.wet = Math.max(air.warm > 1 ? w.precipitation ?? 0 : 0, 7 * (app.rain?.falling.value ?? 0) ** 1.5); air.wind = this.blow = w.wind_speed_10m ?? (doc.water as WaterDoc | undefined)?.wind ?? 3;
+    air.warm = (w.temperature_2m ?? 15) + (app.now ? 0 : swing(this.hour) - swing(then.getUTCHours())); air.wet = Math.max(air.warm > 1 ? w.precipitation ?? 0 : 0, 7 * (app.rain?.falling.value ?? 0) ** 1.5); air.wind = this.blow = w.wind_speed_10m ?? (doc.water as WaterDoc | undefined)?.wind ?? 3;
     this.toll();
     // walls round one, in twelve directions
     let hit = 0;
@@ -385,7 +385,7 @@ export class Sound implements Ear {
   private streets(dt: number): void {
     const { app, r, lists, own } = this, { street } = app, cc = this.air.cc;
     lists.length = 0; own.length = 0;
-    if (street) { lists.push(street.passing as readonly Goer[], street.riders as readonly Goer[]); if (street.trains) lists.push(street.trains.heard); }
+    if (street) { lists.push(street.passing as readonly Goer[], street.riders as readonly Goer[]); if (street.trains) lists.push(street.trains.heard); if (street.trams) lists.push(street.trams.heard); }
     // one's own engine is a car like the others, a little way under the ear
     if (this.ride?.kind === 'motorcycle') { this.mine.x = this.x; this.mine.y = this.y - 14; this.mine.z = this.z; this.mine.yaw = Math.atan2(this.vx, this.vz); this.mine.speed = this.ride.v; own.push(this.mine); lists.push(own); }
     this.cars.update(lists, this.x, this.y, this.z, dt);
@@ -397,7 +397,7 @@ export class Sound implements Ear {
     }
     // a siren goes by some streets off, once in several minutes, in a big town
     if (this.town > 0.45 && !this.wailing && r() < (dt * (0.3 + 0.7 * this.busy)) / 330) this.wail();
-    if (this.rails.length) this.rail(dt);
+    if (this.rails.length || street?.trams) this.rail(dt);
   }
   private readonly mine: Goer & { speed: number } = { x: 0, y: 0, z: 0, yaw: 0, kind: 'motorcycle', seed: 990001, brake: 0, speed: 0 };
   private wailing = false;
@@ -409,9 +409,12 @@ export class Sound implements Ear {
   }
   private rail(dt: number): void {
     const { rails, r, q } = this;
-    let best = 1e9, at = rails[0];
+    let best = 1e9, at = rails[0] ?? [1e6, 0, 0];
     for (const p of rails) { const d = Math.hypot(p[0] - this.x, p[2] - this.z); if (d < best) { best = d; at = p; } }
     if (this.cabled) { this.place(q, at[0], at[1], at[2], 37, 30); this.L.cable.set(q, 1, dt, 0.4); }
+    // where they run one hears the bell of the one that rings it; else now and then one some streets off
+    const rung = this.app.street?.trams?.rung;
+    if (rung) { for (const b of rung.splice(0)) if (Math.hypot(b.x - this.x, b.z - this.z) < 420) this.say(b.cable ? 'bell-cable' : 'bell-tram', 84, b.x, b.y, b.z); return; }
     if (this.hour < 1 || this.hour > 6) if (r() < dt / 75) { const p = rails[Math.floor(r() * rails.length)], d = Math.hypot(p[0] - this.x, p[2] - this.z); if (d > 50 && d < 420) this.say(this.cabled ? 'bell-cable' : 'bell-tram', 84, p[0], p[1] + 3, p[2]); }
   }
 

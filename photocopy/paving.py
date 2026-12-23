@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, replace
+from types import SimpleNamespace
 
 import numpy as np
 import shapely
@@ -87,12 +88,12 @@ BIG = ("motorway", "trunk", "primary", "secondary", "tertiary")
 
 
 # what a street of stones between kerbs is laid with, where a part of a country has its own
-BRICK = (.185, .092, .068)
+BRICK = (.128, .077, .068)  # wine red to blue grey, and dark with a century of tyres
 STREET = {"US": (BLOCKS, BRICK), **dict.fromkeys(("US-NY", "US-NJ", "US-MA", "US-ME", "US-RI"), (SETTS, GREY))}
 
 
 # and a part of a country that lays its own pavements: New York's concrete is darkened with lampblack in the busy streets and grey with age in the others
-PART = {"US-NY": replace(US, tint=((.205, .20, .192), (.16, .158, .155), (.225, .22, .208), (.185, .182, .176)), slab=(.115, .115, .12), kerb=(.20, .195, .185), poured=False)}
+PART = {"US-NY": replace(US, tint=((.205, .20, .192), (.16, .158, .155), (.225, .22, .208), (.185, .182, .176)), slab=(.115, .115, .12), kerb=(.20, .198, .193), poured=False)}
 
 
 def habit(w) -> Habit:
@@ -158,6 +159,7 @@ def _seed(s) -> float:
 
 BORDER = 1.6  # how broad a place's own edge along a kerb is
 LOW = .42  # a wall that holds a bed
+ACROSS = 9.0  # instead of an angle: the courses run square to the way
 
 
 def beds(plan: Plan) -> list:
@@ -347,6 +349,9 @@ def joints(w, plan: Plan, points: np.ndarray, runs: list) -> np.ndarray:
     mids = spatial.cKDTree(a + d / 2) if len(a) else None
     for first, n, *_ in runs:
         q = slice(first, first + n)
+        if first in getattr(plan, "rows", ()):  # a carriageway of stones is laid in rows from kerb to kerb, which turn as it turns
+            out[q, 8] = ACROSS
+            continue
         p, o = points[q, :2].astype(float), points[q, 2:4].astype(float)
         way = np.unwrap(np.arctan2(-o[:, 0], o[:, 1]))  # along the line, its right hand being the way out
         loose = points[q, 5].max() < .05
@@ -496,8 +501,7 @@ def stones(w, plan: Plan) -> dict[int, tuple]:
         if s.props["class"] in ("motorway", "trunk") or said(s) - {"paving_stones", "unknown"}:
             continue
         if name(s) in bricks:
-            fall = np.abs(np.diff(w.height(*shapely.get_coordinates(shapely.line_interpolate_point(s.geom, np.arange(0, s.geom.length, 6.0)))[:, :2].T))).mean() / 6 if s.geom.length > 12 else 0
-            told[id(s)] = (HERRING if fall > .1 or _turned(s.geom) > .04 else BLOCKS), BRICK  # where a wheel pushes, they lock into each other
+            told[id(s)] = BLOCKS, BRICK
         elif "paving_stones" in said(s):
             told[id(s)] = (SETTS, GREY) if redder else usual
     plan.stones = told
@@ -547,7 +551,7 @@ def painted(w, plan: Plan) -> None:
                         c[np.abs(s - s[j]) < reach] = KERB_PAINT.index(first)
             c[~stands[q] | low[q] | (k[q, 5] < .05)] = 0
             code[q] = c
-    code[low] = KERB_PAINT.index("brick") if any(t[1] == BRICK for t in stones(w, plan).values()) else 0
+    code[low] = 0
     w.data["kerbs"] = np.column_stack([k, code]).astype(np.float32)
 
 
@@ -584,7 +588,7 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
     setts = [s for s in plan.kerbed if id(s) in told]
     if not pick and not setts or not plan.houses:
         return np.zeros((0, 8), np.float32), []
-    houses, solid, plan.brick = shapely.STRtree(plan.houses), np.asarray(plan.houses, object), []
+    houses, solid, plan.brick, plan.rows = shapely.STRtree(plan.houses), np.asarray(plan.houses, object), [], set()
     mine = {id(s) for s, _ in pick}
     road = shapely.union_all([s.geom.buffer(surface.width_of(s) / 2 + .2, cap_style="flat") for s in plan.main if id(s) not in mine] or [shapely.Polygon()])
     if open_ is not None:
@@ -659,6 +663,7 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
                 half_ += 2.2 * np.clip((d.min() + 5 - d) / 5, 0, 1) ** 2 * (d.min() < 14)
             P.append(np.column_stack([at - out * half_[:, None], out, 2 * half_, np.full(n, .02 + k % 4 * .003), np.linspace(0, piece.length, n), np.zeros(n)]))
             runs.append([count, n, laid[0], *laid[1], *h.kerb, *h.kerb, 0.0, round(u, 3)])
+            plan.rows.add(count)
             plan.brick.append(shapely.Polygon(np.concatenate([at - out * half_[:, None], (at + out * half_[:, None])[::-1]])).buffer(0))
             w.data["laid"].append((plan.brick[-1], surface.ASPHALT))
             count += n
@@ -715,23 +720,27 @@ def _paths(w) -> None:
         _grade(w, out, 1.3)
 
 
-def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: float = .15) -> None:
+def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: float = .15, most: float = 1.6) -> None:
     """Streets climb along their length and hardly at all across it, whatever a survey makes of the foot of the walls.
-    Each with how far from its middle it is level; `soft` metres further out the ground is its own again. `long`: how far a
-    rise is drawn out, in steps of 1.5 m; `own`: how much of what the survey has across it stays."""
+    Each with how far from its middle it is level, and maybe a line beside it that has its height; `soft` metres further out the ground is its own again. `long`: how far a
+    rise is drawn out, in steps of 1.5 m; `own`: how much of what the survey has across it stays; `most`: metres dug or filled."""
     at, up, broad = [], [], []
-    for s, reach in streets:
+    for s, reach, *beside in streets:
         n = max(3, round(s.geom.length / 1.5) + 1)
+        brink = np.zeros(n, bool)
         p = shapely.get_coordinates(shapely.line_interpolate_point(s.geom, np.linspace(0, s.geom.length, n)))[:, :2]
         t = np.gradient(p, axis=0)
         t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
         side = np.stack([-t[:, 1], t[:, 0]], 1)
-        y = np.array([w.height(*(p + side * o).T) for o in (-1, 0, 1)])
-        brink, y = np.ptp(y, axis=0) > 1.8, np.median(y, axis=0)  # drawn along the top of a wall by a map that is a step off: the street above or the quay below?
-        if brink.all():
-            continue
-        if brink.any():
-            y = np.interp(np.arange(n), np.flatnonzero(~brink), y[~brink])
+        if beside:
+            y = w.height(*shapely.get_coordinates(shapely.line_interpolate_point(beside[0], shapely.line_locate_point(beside[0], shapely.points(p)))).T)
+        else:
+            y = np.array([w.height(*(p + side * o).T) for o in (-1, 0, 1)])
+            brink, y = np.ptp(y, axis=0) > 1.8, np.median(y, axis=0)  # drawn along the top of a wall by a map that is a step off: the street above or the quay below?
+            if brink.all():
+                continue
+            if brink.any():
+                y = np.interp(np.arange(n), np.flatnonzero(~brink), y[~brink])
         m = min(n - 1, round(long * 3.2))
         y = ndimage.gaussian_filter1d(np.pad(y, m, mode="reflect", reflect_type="odd"), long)[m:-m]  # its ends stay where the next street begins
         at.append(p), up.append(y), broad.append(np.where(brink, -9, reach))
@@ -750,8 +759,8 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
     t = np.clip((reach + soft - d[:, 0]) / soft, 0, 1)
     more = target - w.ground[0][near]
     keep = np.clip(more * own, -.15, .15)
-    level = np.clip((4 - np.abs(more)) / 2, 0, 1)  # farther off than that it is another street, or the river
-    w.ground[0][near] += (np.clip(more - keep, -1.6, 1.6) * t * t * (3 - 2 * t) * level).astype(w.ground[0].dtype)
+    level = np.clip((most * 2.5 - np.abs(more)) / 2, 0, 1)  # farther off than that it is another street, or the river
+    w.ground[0][near] += (np.clip(more - keep, -most, most) * t * t * (3 - 2 * t) * level).astype(w.ground[0].dtype)
     # and on out to the walls that line it, where a survey takes steps, stalls and the foot of a front for a bank of earth
     walls = [(q, 1) for f in w.data["near"].get("building", []) if not f.props.get("is_underground") for q in (f.geom.buffer(2.6).difference(f.geom.buffer(-2)),) if not q.is_empty]
     if not walls or soft < 2:
@@ -766,6 +775,23 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
     lift = np.zeros(w.ground[0].shape, np.float32)
     lift[foot] = (more - np.clip(more * .15, -.15, .15)) * t
     w.ground[0] += ndimage.gaussian_filter(lift, .8 / g.cell).astype(w.ground[0].dtype)
+
+
+def even(w, points: np.ndarray, runs: list) -> None:
+    """A sidewalk lies level with the foot of its own kerb, however broad it is: what a survey has there of the bank behind it begins at its far side."""
+    out = []
+    for r in runs:
+        k = points[r[0]:r[0] + r[1]].astype(float)
+        on = (k[:, 4] > .9) & (k[:, 10] > .05) & (k[:, 10] < LOW - .02)
+        for a, b in zip(*(np.flatnonzero(np.diff(np.concatenate([[0], on, [0]])) == q) for q in (1, -1))):
+            wide = np.minimum(k[a:b, 4], 5)
+            mid = shapely.LineString(k[a:b, :2] + k[a:b, 2:4] * wide[:, None] / 2) if b - a > 2 else None
+            if mid is not None and mid.length > 6:
+                out.append((SimpleNamespace(geom=mid), float(np.median(wide)) / 2 + .2, shapely.LineString(k[a:b, :2] - k[a:b, 2:4] * .4)))
+    fine = w.data.get("close")
+    if fine and out:  # the finer survey is of the bank too
+        fine["more"] = fine["more"] * (1 - ndimage.gaussian_filter(surface.rasterize([(q.geom.buffer(reach + .3), 1) for q, reach, _ in out], fine["grid"]).astype(np.float32), 1.5))
+    _grade(w, out, .9, 1.8, most=2.8)
 
 
 def sections(w, plan: Plan) -> None:
@@ -946,6 +972,7 @@ def lay(w) -> None:
     more, also = lanes(w, plan, len(points), shapely.union_all([g for g, _ in found]) if found else None)
     w.data["kerb_runs"] = runs = runs + also
     w.data["kerbs"] = joints(w, plan, np.concatenate([points, more]).astype(np.float32), runs)
+    even(w, w.data["kerbs"], runs)
     w.data.pop("squares", None)
     squares.lay(w, plan.houses, found, tint, h.high)
     join(w, [g for g, _ in found])

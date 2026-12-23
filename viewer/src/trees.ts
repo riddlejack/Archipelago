@@ -43,7 +43,7 @@ export const GROWN = { cards: CARDS, rings: RINGS, limbs: LIMBS, along: LRINGS, 
 const MOST = 330_000; // trees, once the far records are parted
 /** sprays, limbs, trunk sides and ring step of each level; then of the two that only cast shadows. The first is for a tree one stands under. */
 const LEVELS = [
-  { cards: CARDS, limbs: LIMBS, sides: 40, skip: 1, thick: 5 },
+  { cards: CARDS, limbs: LIMBS, sides: 64, skip: 1, thick: 5 },
   { cards: CARDS, limbs: 170, sides: 16, skip: 2, thick: 4 }, { cards: 2100, limbs: 90, sides: 10, skip: 2, thick: 3 }, { cards: 1500, limbs: 54, sides: 8, skip: 2, thick: 3 }, { cards: 800, limbs: 34, sides: 6, skip: 3, thick: 3 },
   { cards: 440, limbs: 16, sides: 5, skip: 3, thick: 3 }, { cards: 230, limbs: 8, sides: 4, skip: 4, thick: 3 }, { cards: 100, limbs: 6, sides: 4, skip: 4, thick: 3 },
 ];
@@ -69,8 +69,10 @@ const unpack3 = (v: N): N => { const a = floor(v.div(65536)), r = v.sub(a.mul(65
 const folded = (n: N): N => { const y = max(n.y, 0); return n.xz.div(abs(n.x).add(abs(n.z)).add(y).max(1e-4)); };
 const unfolded = (q: N): N => normalize(vec3(q.x, max(oneMinus(abs(q.x)).sub(abs(q.y)), 0), q.y));
 const unpackDir = (v: N): N => unpack3(v).mul(2).sub(1);
+/** 1 while they wear the snow the world was made with, 0 while snow.ts lays that of another date. */
+export const ownSnow = uniform(1) as N;
 /** How much of a part is under snow: what faces up and has the sky over it. */
-const snowed = (spin: N, up: N, open: N): N => step(6.2831, spin).mul(smoothstep(0.05, 0.75, up.add(open.sub(0.45).mul(0.9)))).mul(0.92);
+const snowed = (spin: N, up: N, open: N): N => step(6.2831, spin).mul(ownSnow).mul(smoothstep(0.05, 0.75, up.add(open.sub(0.45).mul(0.9)))).mul(0.92);
 const SNOW = vec3(0.74, 0.77, 0.82);
 /** What the sun, against the blue of the sky, does to the green of a leaf. */
 const SUNNY = vec3(1.05, 1.02, 0.88);
@@ -144,8 +146,9 @@ export class Trees {
     t.packs = await openBank(src, doc.trees?.library ?? []);
     t.barks = openBarks(src, doc.trees?.library ?? []);
     kinds.length = KINDS;
-    const from = row !== null ? specimens(row) : { raw: await src.bin(doc.trees!.file), n: doc.trees!.count }, when = new Date(doc.time.utc);
-    t.month(doc, 1 + when.getUTCMonth() + when.getUTCDate() / 31);
+    const when = new Date(doc.time.utc);
+    t.month(doc, 1 + when.getUTCMonth() + when.getUTCDate() / 31); // first, for the world's own trees are kinds only from here on
+    const from = row !== null ? specimens(row) : { raw: await src.bin(doc.trees!.file), n: doc.trees!.count };
     const at = [performance.now()], lap = () => at.push(performance.now());
     await t.plant({ from, most: MOST, kinds, sorts: t.sorts, when: t.when }); lap();
     await Promise.all([noiseReady(), t.barks.there]); // bark is drawn with both
@@ -304,14 +307,14 @@ export class Trees {
    */
   private leafletAt(slot: N, R: N, H: N, num: N, want: N, there: N, seed: N, to: (c: N) => N): ReturnType<Trees['leafAt']> & { light: N; bloom: N } {
     const g = positionGeometry, S = this.spray(slot, R, H, num, want, there), row = int(floor(S.wears.div(4)).add(0.5));
-    const t = (k: number) => textureLoad(this.leaves, ivec2(int(g.x.add(0.5)).mul(3).add(k), row), int(0)).toVar(), a = t(0), b = t(1), c = t(2), here = a.w.greaterThan(0).select(1, 0);
-    const own = fract(sin(vec4(1, 2, 3, 4).mul(g.x.mul(12.9898).add(num.mul(4.1414)).add(seed.mul(311.7)).add(1.7))).mul(43758.5453)).toVar(), odd = fract(own.mul(91.7)).sub(0.5).toVar();
-    const map = (p: N) => S.u.mul(p.x).add(S.v.mul(p.y)).add(S.w.mul(p.z)).mul(2), foot = S.c.sub(S.v).add(map(a.xyz)), grow_ = own.x.mul(0.55).add(0.74).mul(here);
-    const x0 = map(b.xyz).toVar(), L = length(x0).add(1e-6).toVar(), x = normalize(x0.div(L).add(odd.xyz.mul(0.55)).sub(vec3(0, 0.10, 0))).toVar(), y0 = map(c.xyz).toVar(), broad = length(y0).add(1e-6).toVar();
+    const t = (k: number) => textureLoad(this.leaves, ivec2(int(g.x.add(0.5)).mul(3).add(k), row), int(0)).toVar(), a = t(0), b = t(1), c = t(2), here = a.w.greaterThan(0).select(1, 0), still = textureLoad(this.leaves, ivec2(WIDE_AT, row), int(0)).y.toVar(), loose = oneMinus(still);
+    const own = fract(sin(vec4(1, 2, 3, 4).mul(g.x.mul(12.9898).add(num.mul(4.1414)).add(seed.mul(311.7)).add(1.7))).mul(43758.5453)).toVar(), odd = fract(own.mul(91.7)).sub(0.5).mul(loose).toVar();
+    const map = (p: N) => S.u.mul(p.x).add(S.v.mul(p.y)).add(S.w.mul(p.z)).mul(2), foot = S.c.sub(S.v).add(map(a.xyz)), grow_ = mix(own.x.mul(0.55).add(0.74), float(1), still).mul(here);
+    const x0 = map(b.xyz).toVar(), L = length(x0).add(1e-6).toVar(), x = normalize(x0.div(L).add(odd.xyz.mul(0.55)).sub(vec3(0, loose.mul(0.10), 0))).toVar(), y0 = map(c.xyz).toVar(), broad = length(y0).add(1e-6).toVar();
     const z0 = normalize(cross(x, y0)).toVar(), z1 = z0.mul(sign(dot(z0, S.w).add(1e-9))).toVar(), bloom = step(0.5, c.w),
       // a leaf turns on its stalk until its face is to the light: up, and out of the crown; a flower or a fruit has no flat side, and is turned to the eye
       over = z1.mul(select(dot(z1, S.n.mul(0.4).add(vec3(S.c.x, 0, S.c.z).div(max(length(S.c.xz), 0.05)).mul(0.75)).add(vec3(0, 0.5, 0))).lessThan(-0.03).and(fract(own.w.mul(7.3)).lessThan(0.93)), -1, 1)), z = normalize(mix(over, to(foot), bloom)).toVar(), y = normalize(cross(z, x).add(z.mul(odd.w.mul(0.7)))).toVar(), up = normalize(cross(x, y)).toVar();
-    const l = L.mul(grow_), wide = broad.mul(grow_), flat = oneMinus(bloom), fold = own.y.mul(0.16).add(0.06).mul(flat), curl = own.z.mul(0.16).mul(flat), e = g.y, tip = g.z;
+    const l = L.mul(grow_), wide = broad.mul(grow_), flat = oneMinus(bloom), fold = mix(own.y.mul(0.16).add(0.06), float(0.12), still).mul(flat), curl = own.z.mul(0.16).mul(flat).mul(loose), e = g.y, tip = g.z;
     const p = foot.add(y.mul(wide.mul(e).mul(0.5))).add(x.mul(l.mul(tip))).add(up.mul(wide.mul(fold).mul(abs(e)).sub(l.mul(curl).mul(tip))));
     const n = normalize(up.sub(y.mul(e.mul(fold).mul(2))).add(x.mul(tip.mul(0.2))).add(S.n.mul(0.35)).add(y.mul(e).add(x.mul(tip.mul(2).sub(1))).mul(bloom.mul(0.9)))); // what blooms or is a fruit is round
     const uv_ = this.onSheet(S.wears, vec2(b.w.add(1), 3), float(1), e.mul(select(own.w.greaterThan(0.5), 1, -1)), tip);
@@ -333,7 +336,7 @@ export class Trees {
     const t = unpackDir(t1.x).toVar(), a = normalize(unpackDir(t1.w)), b = cross(t, a), n = normalize(a.mul(g.y).add(b.mul(g.z))), k = unpack3(t1.y);
     const foot = max(this.at(head.add(7)).y.mul(scale), 0.05), y = max(t0.y.mul(H), 0), q = uv().x.mul(Math.PI * 2), root = exp(y.div(foot.mul(1.8)).negate()), flute = fract(look.w), deep = trunk.mul(flute.mul(root.mul(0.4).add(0.6)).add(root.mul(step(1e-4, look.w)).mul(0.22)));
     let sum: N = float(0), slope: N = float(0);
-    for (const [m, w, p, f] of [[0.5, 3, 1.1, 0.10], [0.7, 5, 0.4, -0.07], [0.6, 7, 2.0, 0.05], [0.4, 11, 5.0, 0.06]]) { const c = q.mul(w).add(p).add(y.mul(f).div(foot)); sum = sum.add(cos(c).mul(m)); slope = slope.sub(sin(c).mul(m * w)); }
+    for (const [m, w, p, f] of [[0.5, 3, 1.1, 0.10], [0.7, 5, 0.4, -0.07], [0.6, 7, 2.0, 0.05], [0.16, 11, 5.0, 0.06]]) { const c = q.mul(w).add(p).add(y.mul(f).div(foot)); sum = sum.add(cos(c).mul(m)); slope = slope.sub(sin(c).mul(m * w)); }
     // great roots that stand out as plates, as a kapok's: the whole part of the flute, in tenths of the trunk
     const plate = trunk.mul(floor(look.w)).mul(foot).mul(0.1).mul(exp(y.div(foot.mul(2.4)).negate())).div(max(t0.w.mul(scale), 0.01)).toVar(), pq = q.mul(5).add(0.4).add(sin(q.mul(2)).mul(0.5)), pc = max(cos(pq), 0).toVar();
     slope = slope.mul(deep).sub(pow(pc, 5).mul(sin(pq)).mul(cos(q.mul(2)).add(5)).mul(6).mul(plate));
@@ -391,9 +394,13 @@ export class Trees {
         const m = run.y.mul(Math.PI * 2).div(max(run.z, 0.05)), e = 1 / 700, h0 = this.tile(at, look.x, gx, gy).a, rise = look.z.div(m.mul(e));
         out.x.assign(this.tile(at.add(vec2(e, 0)), look.x, gx, gy).a.sub(h0).mul(rise));
         out.y.assign(this.tile(at.add(vec2(0, e)), look.x, gx, gy).a.sub(h0).mul(rise).div(look.y));
-        out.assign(vec3(clamp(out.xy, -2.2, 2.2).mul(near).mul(smoothstep(0.02, 0.11, run.y).mul(0.75).add(0.25)), 1));
-        // in reach of a hand the same bark again, seven times finer, for its grain
-        out.z.assign(mix(float(1), this.tile(at.yx.mul(vec2(1, 1)), look.x, gx.yx, gy.yx, 7).g.mul(1.1).add(0.45).clamp(0.6, 1.35), smoothstep(0.75, 1, near).mul(0.55)));
+        // in reach of a hand the same bark again, five times finer: its grain is as rough for its size as the whole
+        const hand = smoothstep(0.75, 1, near).toVar(), by = at.add(vec2(0.37, 0.61)).toVar(), fine = this.tile(by, look.x, gx, gy, 5).toVar();
+        out.x.addAssign(this.tile(by.add(vec2(e / 5, 0)), look.x, gx, gy, 5).a.sub(fine.a).mul(rise).mul(hand).mul(0.55));
+        out.y.addAssign(this.tile(by.add(vec2(0, e / 5)), look.x, gx, gy, 5).a.sub(fine.a).mul(rise).div(look.y).mul(hand).mul(0.55));
+        out.assign(vec3(clamp(out.xy, -1.9, 1.9).mul(near).mul(smoothstep(0.02, 0.11, run.y).mul(0.75).add(0.25)), 1));
+        // and little light gets into its cracks
+        out.z.assign(mix(float(1), fine.g.mul(1.1).add(0.45).clamp(0.6, 1.35), hand.mul(0.55)).mul(mix(float(1), smoothstep(0.05, 0.55, h0).mul(0.45).add(0.6), near)));
       });
       return out;
     })();
@@ -468,6 +475,7 @@ export class Trees {
   /** `share`: of the sprays; under 1 only shadows are cast. `near`: the leaves of twigs close by, one by one. */
   private leafMaterial(sky: Sky, share: number, near = false): THREE.MeshStandardNodeMaterial {
     const m = solid(new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }));
+    m.userData.snow = 'twigs';
     const { a, b, c } = this.facts(), slot = int(b.y.add(0.5)), R = abs(b.x), H = a.w;
     const d = length(this.eye.sub(vec3(a.x, a.y.add(H.mul(0.5)), a.z))), all = this.at(slot.div(ROWS).mul(FACTS)).toVar();
     const want = mix(this.want(all.z, H, R, d).mul(share), all.z.mul(1.2), all.w), there = share < 1 ? this.clear(a, b) : this.clear(a, b).mul(this.dissolve(a, b));
@@ -508,6 +516,7 @@ export class Trees {
 
   private barkMaterial(sky: Sky, caster: boolean): THREE.MeshStandardNodeMaterial {
     const m = solid(new THREE.MeshStandardNodeMaterial({ side: caster ? THREE.DoubleSide : THREE.DoubleSide }));
+    m.userData.snow = 'twigs';
     const { a, b, c } = this.facts(), slot = int(b.y.add(0.5)), B = this.barkAt(slot, abs(b.x), a.w, smoothstep(0.10, 0.22, caster ? this.clear(a, b) : min(this.clear(a, b), this.dissolve(a, b))));
     m.positionNode = this.place(sky, a, b, B.p, B.sway);
     if (caster) { m.colorNode = vec4(0, 0, 0, 1); return m; }
@@ -522,6 +531,9 @@ export class Trees {
     m.aoNode = shaded(k.x.mul(k.y), float(0));
     // the trunk the sun sees has fewer sides than this one: its lit side asks from a little sunward, clear of that one's flats
     m.receivedShadowPositionNode = positionWorld.add(vec3(sky.sunDir).mul(min(run.y.mul(0.7), 1.6).add(0.04)));
+    // its far side gets none, though a ridge there may lean toward it: else the shaded side of a trunk is streaked with light
+    const turned = smoothstep(-0.06, 0.22, dot(n, vec3(sky.sunDir)));
+    m.receivedShadowNode = ((shade: N) => shade.mul(turned)) as never;
     return m;
   }
 
@@ -675,6 +687,7 @@ export class Trees {
 
   private farMaterial(sky: Sky): THREE.MeshStandardNodeMaterial {
     const m = solid(new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }));
+    m.userData.snow = 'twigs';
     const { a, b, c } = this.facts(), slot = int(b.y.add(0.5)), head = slot.div(ROWS).mul(FACTS), mid = vec3(a.x, a.y.add(a.w.mul(0.5)), a.z);
     const see = this.card(a, b, normalize(this.eye.sub(mid)), vec3(sky.sunDir)), cast = this.card(a, b, normalize(vec3(sky.sunDir)));
     m.positionNode = see.p;

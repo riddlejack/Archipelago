@@ -446,11 +446,11 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sun: N, fron
       // it is a mirror first: what it gives back of the sky, tinted, and a little of the rooms
       // coated glass takes most of the blue out again, or a tower would be bluer than the sky it stands before
       const grey = dot(tone, vec3(0.2126, 0.7152, 0.0722)).toVar();
-      col.assign(mix(mix(vec3(grey), tone, 0.35).mul(vec3(0.66, 0.60, 0.50)), vec3(1), glance)); metal.assign(1);
-      const room = max(blind, slab.mul(0.55)).mul(0.5).mul(oneMinus(glance)).toVar();
+      col.assign(mix(mix(vec3(grey), tone, 0.35).mul(vec3(0.55, 0.51, 0.44)), vec3(1), glance)); metal.assign(1);
+      const room = max(blind.mul(0.8), slab).mul(0.5).mul(oneMinus(glance)).toVar();
       col.assign(mix(col, tone.mul(0.55), room)); metal.assign(oneMinus(room.mul(0.7)));
       rough.assign(mix(float(0.05), float(0.35), room));
-      tilt.assign(vec2(id.sub(0.5), id2.sub(0.5)).mul(0.016).mul(s1).mul(s2)); // no two sheets hang quite alike
+      tilt.assign(vec2(id.sub(0.5), id2.sub(0.5)).mul(0.010).mul(s1).mul(s2)); // no two sheets hang quite alike
       col.assign(mix(col, vec3(0.30, 0.32, 0.34), bars.mul(0.8))); metal.assign(mix(metal, float(0.6), bars)); rough.assign(mix(rough, float(0.45), bars));
     }).ElseIf(stuff.equal(STOREYS), () => { // a pale skin with a row of windows to every floor, on walls that lean or bend
       const each = max(size, 1).toVar(), w = max(abs(dFdx(arc)), abs(dFdy(arc))).max(1e-4).toVar(), wy = max(abs(dFdx(p.y)), abs(dFdy(p.y))).max(1e-4).toVar(), storey = 3.7;

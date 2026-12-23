@@ -11,6 +11,7 @@ import { glints } from './glint';
 import { lampLight, thrownLight } from './lamplight';
 import type { Surfaces } from './materials';
 import { noiseTexture } from './noise';
+import { heaped, wheels } from './snow';
 import { sampleLayer, type Layers } from './terrain';
 import type { RoadLook } from './road-doc';
 import type { Ground } from './roads';
@@ -123,6 +124,7 @@ const grey = (c: readonly number[]): N => { const l = c[0] * 0.3 + c[1] * 0.6 + 
 
 function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
+  mat.userData.snow = 'road';
   mat.positionNode = clear(0);
   const pN = property('vec3', 'cwN'), pR = property('float', 'cwR'), pC = property('vec3', 'cwC'), pE = property('vec3', 'cwE');
   const rgb = (c: readonly number[]): N => vec3(c[0], c[1], c[2]), TAR = S.at('pave-asphalt'), SLAB = S.at('pave-concrete');
@@ -136,22 +138,24 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
     const n3 = noise(p.xz.div(2.9)).toVar(), n1 = noise(p.xz.div(0.83)).toVar();
 
     const T = laid(S, TAR, p.xz, dx.xz, dy.xz), near = smoothstep(70, 8, dist).toVar();
-    const tint = mix(vec3(1), T.tint, mix(float(0.55), float(1), near)).toVar(), slope = T.slope.toVar(), rough = float(0.93).toVar();
+    const tint = mix(vec3(1), T.tint, mix(float(0.5), float(0.82), near)).toVar(), slope = T.slope.toVar(), rough = float(0.93).toVar();
     // new tar is black, and goes grey as the binder wears off the stones; a street is laid anew in stretches
     const pass = h2(floor(s.div(83).add(seed.mul(7))), seed), age = clamp(worn.add(pass.sub(0.5).mul(0.24)), 0, 1).toVar();
     const old = grey(look.tar), fresh = grey(look.tar_new), col = mix(fresh, old, age.pow(0.7)).toVar();
     // it was not all mixed and rolled alike, but in passes: what is round on the ground is seen flat, and would lie across the road as bands
     const strewn = noise(vec2(s.div(140).add(seed.mul(9)), t.div(9))).r.sub(0.5).toVar();
-    col.mulAssign(strewn.mul(0.22).add(1));
+    // and a few metres at a time it has worn, dried and drunk in dust by itself: that is what one sees of a road from across it
+    const spent = noise(vec2(s.div(17).add(seed.mul(5)), t.div(5.2))).toVar(), blot = spent.g.sub(0.5).mul(0.7).add(n3.g.sub(0.5).mul(0.5)).toVar();
+    col.mulAssign(strewn.mul(0.30).add(blot.mul(age.mul(0.24).add(0.12))).add(1));
 
     // ---- what the traffic does: two tracks polished by the wheels, and between them what drips
     const sway = sin(s.div(23).add(seed.mul(41))).mul(0.07).add(sin(s.div(59).add(seed.mul(17))).mul(0.11)), v = v0.add(sway.mul(driven)).toVar(), fromEdge = min(hw.sub(abs(v0)).div(0.35), 1);
     const track = exp(abs(v).sub(0.87).div(0.27).pow(2).negate()).mul(driven).mul(fromEdge).toVar(), waits = smoothstep(34, 1, stop).toVar();
-    col.mulAssign(track.mul(age.mul(0.15).add(0.03)).add(1));
+    col.mulAssign(track.mul(age.mul(0.19).add(0.04)).add(1));
     rough.subAssign(track.mul(0.15));
     slope.mulAssign(track.mul(-0.35).add(1));
     const drip = noise(vec2(s.div(1.9), t.div(0.55)).add(seed.mul(13))).b, oil = exp(v.div(0.27).pow(2).negate()).mul(driven).mul(mix(float(0.42), float(1), waits)).mul(smoothstep(0.2, 0.75, drip.add(waits.mul(0.2))).mul(0.5).add(0.5)).toVar();
-    col.mulAssign(oil.mul(-0.27).add(1));
+    col.mulAssign(oil.mul(-0.34).add(1));
     // tyres leave some of themselves where cars brake for a line, and one now and then all of it
     const skid = smoothstep(0.70, 0.78, noise(vec2(s.div(14).add(seed), v.div(0.8))).g).mul(line(abs(abs(v).sub(0.8)), float(0.09), pt)).mul(waits).mul(driven);
     col.mulAssign(track.mul(waits).mul(-0.14).add(1).sub(skid.mul(0.3)));
@@ -183,6 +187,7 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
     mend(19, patched.mul(0.95), [0.35, 0.3], [2.4, 1.3], 11.3);
     mend(43, patched.mul(0.9), [0.28, 9], [0.7, 9], 5.7); // right across the road, from house to main
     mend(97, patched.mul(0.8).mul(town), [6, 0.28], [38, 0.6], 2.9); // and along it
+    mend(173, patched.mul(1.3).mul(town), [14, 1.5], [70, 2.3], 8.3); // a lane of it laid anew, or a strip by the kerb
 
     // ---- cracks. Those across come every so many metres as the tar shrinks; those along follow the seams and the tracks
     const crack = (across: boolean, cell: number, share: N, thin: number, key: number, sealed: boolean): void => {
@@ -224,7 +229,9 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
     // and where there is no kerb the tar crumbles into the ground beside it, which is driven over the edge
     const bite = n1.b.mul(0.5).add(n3.g.mul(0.5)).toVar(), dust = smoothstep(0.55, 0.0, edge.add(bite.sub(0.5).mul(0.5))).mul(wild).mul(oneMinus(beside));
     col.assign(mix(col, soil.mul(1.25), dust.mul(0.55)));
-    Discard(wild.mul(oneMinus(beside)).greaterThan(0.5).and(edge.lessThan(bite.mul(0.42).sub(0.13))));
+    // the paver leaves it nearly straight: it frays by a finger's breadth, and here and there a wheel has broken a piece off
+    const nib = noise(p.xz.div(0.23)).b, broken = smoothstep(0.62, 0.70, n1.b.mul(0.75).add(n3.g.mul(0.25))).mul(nib.mul(0.10).add(0.09));
+    Discard(wild.mul(oneMinus(beside)).greaterThan(0.5).and(edge.lessThan(nib.mul(0.05).add(n3.g.mul(0.05)).add(broken).sub(0.02))));
     If(beside.greaterThan(0.5), () => {
       const off = edge.negate().div(hw).clamp(0, 1), G = sampleLayer(layers, p.xz.div(loose ? 0.5 : 0.9), float(loose ? 7 : 0) as never); // chippings are a finger's breadth, not cobbles
       Discard(off.greaterThan(bite.mul(1.5).sub(0.1)));
@@ -239,6 +246,8 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
     // (the picture's own way up is away from z)
     pN.assign(normalize(attribute('normal', 'vec3').add(vec3(slope.x.negate(), 0, slope.y).mul(smoothstep(30, 4, dist).mul(0.55).add(0.12)))));
     pR.assign(clamp(rough, 0.3, 1));
+    wheels.assign(track); // (snow lies between them, and the plough heaps it along the kerb)
+    heaped.assign(smoothstep(1.75, 0.75, edge.add(n3.b.sub(0.5).mul(0.9)).add(n1.g.sub(0.5).mul(0.3))).mul(town).mul(oneMinus(beside)));
     pC.assign(col);
     pE.assign(glints(p, pN, oneMinus(rough).mul(1.6)).mul(mix(float(1), T.open.add(0.5), near)));
     return four(col, 1);
@@ -250,7 +259,7 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
 }
 
 /** Colours of road paint, linear, in the order of photocopy/markings.py. */
-const PAINTS = [[0.60, 0.595, 0.57], [0.60, 0.355, 0.035], [0.34, 0.045, 0.035], [0.035, 0.11, 0.33], [0.025, 0.19, 0.09], [0.62, 0.2, 0.02], [0.13, 0.32, 0.5], [0.04, 0.33, 0.33], [0.15, 0.065, 0.025], [0.018, 0.018, 0.018], [0.17, 0.02, 0.018], [0.30, 0.52, 0.28]];
+const PAINTS = [[0.53, 0.525, 0.505], [0.60, 0.355, 0.035], [0.34, 0.045, 0.035], [0.035, 0.11, 0.33], [0.025, 0.19, 0.09], [0.62, 0.2, 0.02], [0.13, 0.32, 0.5], [0.04, 0.33, 0.33], [0.15, 0.065, 0.025], [0.018, 0.018, 0.018], [0.17, 0.02, 0.018], [0.30, 0.52, 0.28]];
 export const STRIP = 12;
 
 /** Paint: ruler edges, for it is sprayed through a mask or laid hot between two shoes, and worn from within, first off the stones that
@@ -288,6 +297,7 @@ export function layPaint(P: Float32Array, stand: (x: number, z: number) => numbe
 
 function paintMaterial(S: Surfaces): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0, transparent: true, depthWrite: false }), TAR = S.at('pave-asphalt');
+  mat.userData.snow = 'road';
   const at = attribute('at', 'vec4'), of = attribute('kind', 'vec2'), side = attribute('normal', 'vec3');
   // a line far off is drawn as broad as a pixel and as much fainter
   const eye = positionLocal.sub(cameraPosition), far = length(eye), facing = dot(eye.div(far), side), least = far.mul(0.0011).div(max(oneMinus(facing.mul(facing)), 0.04).sqrt()), // what lies aslant of the eye is narrower still
@@ -301,17 +311,17 @@ function paintMaterial(S: Surfaces): THREE.MeshStandardNodeMaterial {
     colour.assign(mix(colour, vec3(0.115, 0.108, 0.10), step(1.4, at.z).mul(0.42))); // a whole lane of colour is driven dull within a year
     const n9 = noise(p.xz.div(2.3)).toVar(), n4 = noise(p.xz.div(0.41)).toVar(), n0 = noise(p.xz.div(0.093)).b;
     // a whole lane of it: rubbed black in long streaks where the wheels run, dripped on between them, cracked with the tar below, and dug up in places and never painted again
-    const lane = step(1.4, at.z).toVar(), wheel = smoothstep(0.42, 0.12, abs(abs(at.y).sub(0.95))).toVar(), streak = noise(vec2(at.x.div(11), at.y.div(0.62))).b.mul(0.6).add(noise(vec2(at.x.div(3.1), at.y.div(0.19))).g.mul(0.4)).toVar();
+    const lane = step(1.4, at.z).toVar(), wheel = smoothstep(0.42, 0.12, abs(abs(at.y).sub(0.95))).toVar(), streak = noise(vec2(at.x.div(9), at.y.div(1.1))).b.mul(0.6).add(noise(vec2(at.x.div(2.3), at.y.div(0.6))).g.mul(0.4)).toVar();
     const bay = floor(at.x.div(17)), dug = fract(sin(vec3(bay.mul(12.99), bay.mul(78.23), bay.mul(37.71)).add(code)).mul(43758.5453)).toVar(), hole = abs(vec2(at.x.div(17).fract().sub(0.5).mul(17).sub(dug.x.sub(0.5).mul(9)), at.y.sub(dug.y.sub(0.5).mul(1.6)))).sub(vec2(dug.z.mul(1.6).add(0.5), dug.x.mul(0.35).add(0.35)));
-    const patch = lane.mul(step(max(hole.x, hole.y), 0)).mul(step(0.62, fract(dug.z.mul(7.7)))).toVar(), veins = noise(p.xz.div(7.3)).b.add(n4.b.sub(0.5).mul(0.05)).toVar(), torn = lane.mul(smoothstep(0.006, 0.0025, abs(veins.sub(0.5)))).mul(near).mul(step(0.42, n9.r)).toVar();
+    const patch = lane.mul(step(max(hole.x, hole.y), 0)).mul(step(0.62, fract(dug.z.mul(7.7)))).toVar(), veins = noise(p.xz.div(7.3)).b.add(n4.b.sub(0.5).mul(0.05)).toVar(), torn = lane.mul(0.3).add(0.7).mul(smoothstep(0.006, 0.0025, abs(veins.sub(0.5)))).mul(near).mul(step(0.42, n9.r)).toVar();
     const rubbed = lane.mul(wheel.mul(0.55).add(0.25)).mul(smoothstep(0.32, 0.72, streak)).toVar(), dripped = lane.mul(smoothstep(0.62, 0.80, n4.r.mul(0.5).add(n9.g.mul(0.5)))).mul(smoothstep(0.8, 0.2, abs(at.y))).toVar();
     // how much of it is gone, and what goes first
     const gone = min(of.x.add(rubbed.mul(0.28)), 0.8), first = n4.b.mul(0.42).add(n0.mul(0.30)).add(n9.g.mul(0.28)).add(T.height.mul(60).clamp(-0.12, 0.12).negate().mul(near)).toVar(), soft = mix(float(0.16), float(0.055), near);
-    const keep = smoothstep(gone.mul(0.62).add(0.10).sub(soft), gone.mul(0.62).add(0.10).add(soft), first.mul(0.9).add(0.14));
+    const least_ = gone.mul(mix(float(0.92), float(0.66), lane)).add(0.10).toVar(), keep = smoothstep(least_.sub(soft), least_.add(soft), first.mul(0.9).add(0.14));
     const fine = of.y, half = at.z.mul(0.5), w = fwidth(at.y).max(0.0008), rim = clamp(half.sub(abs(at.y)).div(w).add(0.5), 0, 1), thin = at.z.div(max(least, at.z));
     void fine;
     const grime = mix(float(1), float(0.72), gone.mul(0.8)).mul(n9.b.sub(0.5).mul(0.18).add(1)).mul(mix(vec3(1), T.tint, 0.38));
-    pC.assign(mix(colour.mul(grime).mul(n9.g.sub(0.5).mul(lane).mul(0.3).add(1)), vec3(0.050, 0.047, 0.046).mul(T.tint), rubbed.mul(0.62).add(dripped.mul(0.4)).min(0.8)));
+    pC.assign(mix(colour.mul(grime).mul(n9.g.sub(0.5).mul(lane).mul(0.3).add(1)), vec3(0.058, 0.055, 0.053).mul(T.tint), rubbed.mul(0.66).add(dripped.mul(0.4)).min(0.8)));
     pR.assign(float(0.62).add(gone.mul(0.2)).add(lane.mul(0.12)).sub(rubbed.mul(0.16)));
     return vec4(pC, rim.mul(thin).mul(keep.mul(0.94).add(0.03)).mul(oneMinus(patch)).mul(oneMinus(torn.mul(0.8))));
   })();

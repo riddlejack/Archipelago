@@ -635,6 +635,7 @@
       {"is": "block", "of": "stone", "colour": "#cfc6b2", "size": [0.9, 0.16, 0.14], "at": [16.35, 9.92, -11.27], "stones": 5, "times": {"n": 2, "step": [-32.7, 0, 0]}},
       {"is": "block", "of": "stone", "colour": "#cfc6b2", "size": [0.6, 0.14, 0.12], "at": [16.35, 9.5, -11.26], "stones": 5, "times": {"n": 2, "step": [-32.7, 0, 0]}},
       {"is": "round", "of": "stone", "colour": "#cfc6b2", "at": [16.35, -11.22], "line": [[0.02, 8.7], [0.1, 8.9], [0.07, 9.05], [0.13, 9.25], [0.09, 9.45], [0.2, 9.7], [0.16, 9.95], [0.25, 10.1], [0.1, 10.25], [0, 10.26]], "stones": 5, "times": {"n": 2, "step": [-32.7, 0, 0]}}
-    ]}
+    ]},
+    {"story": "The gilded copper fish up there has turned with the wind since 1826, on two courthouses. In the 1850s the county meant to retire it, and the town protested until it stayed. Nobody knows for sure why it is a fish.", "title": "The fish on the dome", "at": "39.16672,-86.53423", "why": "told in Bloom Magazine, October 2018"}
   ]
 }
