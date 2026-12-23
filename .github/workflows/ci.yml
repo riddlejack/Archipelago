@@ -97,10 +97,9 @@ jobs:
           python tests/make_world.py worlds/valley
           photocopy export worlds/valley --out valley.html
       - name: Every shader it asks for, made by Chrome's own WebGPU
-        env:
-          CHROME: /usr/bin/google-chrome
         run: |
           npm install -g --no-audit --no-fund playwright-core@1.56.1
+          playwright-core install --only-shell chromium
           node tests/shaders.mjs valley.html
 
   islands:

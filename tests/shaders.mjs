@@ -60,8 +60,7 @@ async function asked(world) {
 /** Make them, and say what is refused. */
 async function make(page, pipes) {
   return page.evaluate(async (pipes) => {
-    const adapter = await navigator.gpu?.requestAdapter();
-    if (!adapter) return ['this browser has no WebGPU to try them on'];
+    const adapter = await navigator.gpu.requestAdapter();
     const device = await adapter.requestDevice({ requiredFeatures: [...adapter.features] }), bad = [];
     let lost = null;
     device.lost.then((l) => { lost = l.message || l.reason; });
@@ -89,11 +88,22 @@ async function make(page, pipes) {
   }, pipes);
 }
 
-const real = await pw.chromium.launch({ executablePath, args: ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--disable-vulkan-surface', '--ignore-gpu-blocklist', '--disable-gpu-watchdog'] });
-const page = await real.newPage();
-page.setDefaultTimeout(600000);
-await page.route('**/*', (r) => r.fulfill({ contentType: 'text/html', body: '<title>shaders</title>' }));
-await page.goto('http://localhost/');
+// Chrome's software card answers to different switches from one build to the next
+const soft = ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--ignore-gpu-blocklist', '--disable-gpu-watchdog'];
+const vulkan = ['--enable-features=Vulkan', '--use-vulkan=swiftshader', '--disable-vulkan-surface'];
+let real, page, found = null;
+for (const args of [[...soft, ...vulkan], soft, [...soft, ...vulkan.slice(0, 2), '--use-angle=swiftshader', '--enable-unsafe-swiftshader']]) {
+  real = await pw.chromium.launch({ executablePath, args });
+  page = await real.newPage();
+  page.setDefaultTimeout(600000);
+  await page.route('**/*', (r) => r.fulfill({ contentType: 'text/html', body: '<title>shaders</title>' }));
+  await page.goto('http://localhost/');
+  found = await page.evaluate(async () => (navigator.gpu ? !!(await navigator.gpu.requestAdapter()) : null));
+  if (found) break;
+  console.log(`     ${real.version()} gives ${found === null ? 'no WebGPU' : 'no card'} with ${args.join(' ')}`);
+  await real.close();
+}
+if (!found) { console.log('BAD  this browser has no WebGPU to try them on'); process.exit(1); }
 let worst = 0;
 for (const world of worlds) {
   const t = Date.now(), { pipes, trouble } = await asked(world), t1 = Date.now(), bad = [...trouble, ...(await make(page, pipes))];
