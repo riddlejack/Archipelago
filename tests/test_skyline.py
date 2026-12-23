@@ -83,8 +83,8 @@ def test_boards_hang_on_the_fronts_of_bright_places_only():
     made = street(Here(40.7577, -73.9857))
     assert len(made) > 20
     for x, y, z, dx, dz, wide, high, shape, lit, seed in made:
-        assert abs(dx * dx + dz * dz - 1) < 1e-6 and y - high / 2 > 3 and wide / high < 6
-        if shape < screens.BLADE:  # it faces the street between the two rows, or an end of them
+        assert abs(dx * dx + dz * dz - 1) < 1e-6 and y - high / 2 > 3 and (wide / high < 6 or shape == screens.TICKER)
+        if shape != screens.BLADE:  # it faces the street between the two rows, or an end of them
             n = np.array([-dz, dx])
             assert not any(shapely.box(a, b, a + 28, b + 30).contains(shapely.Point(*(np.array([x, z]) + n * 3))) for a in range(-120, 121, 30) for b in (-45, 15))
     assert not list(screens.spots(40.7577, -73.9857, geo.Frame(40.7577, -73.9857), 1890))

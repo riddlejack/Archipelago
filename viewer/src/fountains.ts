@@ -54,7 +54,7 @@ export class Fountains {
     });
     const g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(1, 1);
     g.setAttribute('position', q.attributes.position); g.setIndex(q.index);
-    g.setAttribute('from', new THREE.InstancedBufferAttribute(new Float32Array(from), 4)); g.setAttribute('go', new THREE.InstancedBufferAttribute(new Float32Array(go), 4)); g.setAttribute('how', new THREE.InstancedBufferAttribute(new Float32Array(how), 3));
+    g.setAttribute('source', new THREE.InstancedBufferAttribute(new Float32Array(from), 4)); g.setAttribute('go', new THREE.InstancedBufferAttribute(new Float32Array(go), 4)); g.setAttribute('how', new THREE.InstancedBufferAttribute(new Float32Array(how), 3));
     g.instanceCount = how.length / 3;
     const mesh = new THREE.Mesh(g, m);
     mesh.frustumCulled = false;
@@ -109,7 +109,7 @@ export class Fountains {
     const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
     const q = varying((positionGeometry as N).xy) as N, state = varying(vec4(0), 'vJet') as N, where = varying(vec3(0), 'vJetAt') as N;
     m.vertexNode = Fn(() => {
-      const from = attribute('from', 'vec4') as N, go = attribute('go', 'vec4') as N, how = attribute('how', 'vec3') as N, life = from.w;
+      const from = attribute('source', 'vec4') as N, go = attribute('go', 'vec4') as N, how = attribute('how', 'vec3') as N, life = from.w;
       const turn = this.time.div(life).add(how.x).toVar(), t = fract(turn).mul(life).toVar(), seed = fract(how.y.add(turn.floor().mul(0.381))).toVar();
       // no two clumps leave quite alike, nor does the pump push evenly
       const a = seed.mul(6.2832 * 7), off = vec3(cos(a), 0, sin(a)).mul(fract(seed.mul(17.3)).mul(go.w.mul(1.6).add(0.06))), push = float(1).sub(fract(seed.mul(41.7)).mul(0.09)).add(sin(this.time.mul(2.3).add(how.z)).mul(0.012));

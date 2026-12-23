@@ -42,7 +42,7 @@ export class Screens {
     const g = new THREE.InstancedBufferGeometry(), box = new THREE.BoxGeometry(1, 1, 1), n = boards.length, at = new Float32Array(n * 4), size = new Float32Array(n * 4), show = new Float32Array(n * 4);
     const shown = [0, 0, 0, 0, 0, 0];
     boards.forEach((b, i) => {
-      const many = album.many[b[7]], k = shown[b[7]]++, mine = (k * (many > 4 ? 3 : 1) + Math.floor(k / many)) % many; // they lie nearest first, so no two alike hang together
+      const many = album.many[b[7]], k = shown[b[7]]++, mine = (k * (many > 4 ? 3 : 1) + Math.floor(k / many) + b[7] * 2) % many; // they lie nearest first, so no two alike hang together
       at.set([b[0], b[1], b[2], Math.atan2(b[4], b[3])], i * 4);
       size.set([b[5], b[6], b[7] === BLADE ? 0.22 : b[8] ? 0.16 : 0.45, b[7]], i * 4);
       show.set([album.first[b[7]] + mine / 64, many, b[8], b[9] / 10000], i * 4);

@@ -124,7 +124,7 @@ def hang(w, jobs, year: int | None = None) -> list[list[float]]:
                     W = rng.uniform(.8, 1.5)
                     H = min(W * rng.uniform(2.6, 6), j.height - 4.5)
                     y = j.ground + rng.uniform(3.6, max(3.7, min(j.height - H, 13)))
-                    at = a + d * rng.uniform(.06, .94) * l + n * (.35 + W / 2)
+                    at = a + d * (rng.uniform(.0, .06) if rng.random() < .5 else rng.uniform(.94, 1)) * l + n * (.35 + W / 2)  # at an end of the front, clear of the boards
                     if H > 1.8:
                         made.append([far, *map(float, (at[0], y + H / 2, at[1], n[0], n[1], W, H)), BLADE, LIT, int(rng.integers(0, 9999))])
     made.sort(key=lambda q: q[0])

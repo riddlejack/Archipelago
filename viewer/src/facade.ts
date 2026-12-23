@@ -384,8 +384,12 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const cut = line(course.sub(0.5).abs().sub(0.5), 0.045, fwidth(yg).div(0.46).max(1e-4)).mul(groove).mul(near);
         col.assign(mix(col, mix(wall, trimC, 0.6).mul(mix(float(0.9), float(1.05), grime)), groove.mul(0.55)));
         col.mulAssign(oneMinus(cut.mul(0.45)));
-        const brushed = dado.add(sin(u.mul(1.7).add(seed)).mul(0.03)).add(sin(u.mul(7.3)).mul(0.012)); // by hand
-        col.assign(mix(col, trimC.mul(mix(float(0.84), float(1.04), grime)), oneMinus(step(brushed, yg)).mul(step(0.05, dado)).mul(oneMinus(shopZone))));
+        const cased = step(6, dado).toVar(), brushed = dado.add(sin(u.mul(1.7).add(seed)).mul(0.03).add(sin(u.mul(7.3)).mul(0.012)).mul(oneMinus(cased))); // by hand
+        // over two floors high it is no paint but the stone that an old tower's foot is cased in, in blocks (oldtowers.py)
+        const bed = yg.div(0.58).toVar(), lay = u.div(1.24).add(floor(bed).mul(0.5)).toVar(), joint = max(line(fract(bed).sub(0.5).abs().sub(0.5), 0.022, fwidth(yg).div(0.58).max(1e-4)), line(fract(lay).sub(0.5).abs().sub(0.5), 0.010, fwidth(u).div(1.24).max(1e-4)));
+        const stone = trimC.mul(mix(float(0.84), float(1.04), grime)).mul(mix(float(1), h2(floor(bed).add(floor(lay).mul(17)), seed.mul(13)).mul(0.16).add(0.92).mul(oneMinus(joint.mul(near).mul(0.45))), cased)).toVar(), clad = oneMinus(step(brushed, yg)).mul(step(0.05, dado)).mul(oneMinus(shopZone)).toVar();
+        col.assign(mix(col, stone, clad));
+        N0.assign(normalize(mix(N0, n, clad.mul(cased).mul(0.85))));
         // half columns between the bays of a grand front
         const pil = classical.mul(oneMinus(own)).mul(step(1.5, face)).mul(step(1.5, bays)).toVar(), pu = min(fu, bw.sub(fu)).toVar(), shaft = cover(pu, float(-1), float(0.36), du).mul(pil).toVar();
         col.assign(mix(col, trimC.mul(mix(float(0.88), float(1.04), grime)), max(outer.sub(win).max(0).mul(oneMinus(shed)), max(lines, shaft)).mul(0.94)));

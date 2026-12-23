@@ -20,7 +20,7 @@ import shapely
 from scipy.spatial import cKDTree
 
 from . import carpentry, facades as fa, fronts
-from . import geo, once, roofs, rooftops, vernacular
+from . import geo, oldtowers, once, roofs, rooftops, vernacular
 from . import houses as told_of
 from .facades import linear
 from .roofs import FLAT, Block, facets, rings, triangles
@@ -483,6 +483,8 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
                         row, kind = 0, BLANK
                     for a in range(len(ts) - 1):
                         M.upright(pts[a], pts[a + 1], low - 0.15, ys[a], ys[a + 1], kind, row, u0=ts[a] * L)
+                    if row and near and flat:
+                        oldtowers.front(M, p, d, L, replace(g, top=min(ys) - crown), max(1, round(L / f.bay)), j, False, whole=False)
                     continue
                 face, beside, ga, gb, room = info[k]
                 t0 = float(np.dot(np.subtract(p, E[0][k]), E[1][k])) / max(E[2][k], 0.01)
@@ -506,6 +508,7 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
     if near:
         if j.floor is not None:
             carpentry.posts(M, j, TIMBER, BLANK if f.skin in (fa.DECK, fa.CLAPBOARD) else TIMBER)
+        oldtowers.corners(M, j, main)
         _above(j, M, blocks, main, rng)
 
 
@@ -580,6 +583,8 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
         row = wall_row(M, p, d, L, g, n, face, low, attic, units, door, dress, mask + .25 * (j.floor is not None), shop)  # a quarter over: a deck before the door, no steps
     for a in range(len(ts) - 1):
         M.upright(pts[a], pts[a + 1], foot if jetty <= .1 else g.first, ys[a], ys[a + 1], WALL, row, u0=ts[a] * L)
+    if j.near and b.kind == FLAT and n:
+        oldtowers.front(M, p, d, L, g, n, j, street)
     if j.near and style["frame"]:
         carpentry.timbers(M, p, d, L, g, n, f, lambda u: float(np.interp(u / L, ts, ys)), TRIM, j.seed + k, low or jetty > .1)
     if street and n and j.near and style["porch"] and low == 0 and not mask and not tall:
@@ -1295,6 +1300,8 @@ def raise_all(w, log) -> None:
             jobs[-1].floor, jobs[-1].posts, jobs[-1].deck, jobs[-1].rail = stilts
         keys.append(key)
     vernacular.repaint(jobs, pairs, hood)
+    for j in jobs:
+        oldtowers.suit(j)
     close = [i for i, j in enumerate(jobs) if j.near and not j.tags.get("thing")]
     if close:
         for i, e in zip(close, _surroundings(w, [(jobs[i].poly, jobs[i].ground + jobs[i].height) for i in close])):
