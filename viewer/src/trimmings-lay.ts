@@ -26,6 +26,8 @@ const SPLIT = set('MV GE AM AZ TR GR CY BG RO MK AL RS BA ME HR IT ES PT MT IL P
 const WASHING = set('MV GE AM AZ TR GR IT ES PT MT CU BR MX CO PE EC CN HK MO IN BD LK NP VN KH MM TH ID PH EG MA TN DZ LB AL RS BG RO');
 const DISHES = set('GE AM AZ TR GR AL MK RS BG RO IT PT EG MA TN DZ LY SA IQ IR PK IN BD GB IE PL UA BR MX CO');
 const FLOWERS = set('CH AT DE LI FR IT SI NL BE');
+/** where a lantern by the front door is usual */
+const CARRIAGE = set('US CA GB IE FR BE LU NL DE AT CH LI DK SE NO FI IS IT ES PT MT CZ SK HU PL SI HR AU NZ ZA');
 const LACE = set('GE AM AZ TR IR'), IRON_LACE = set('AU NZ');
 
 const IRON: Rgb = [0.012, 0.013, 0.015], STEEL: Rgb = [0.33, 0.34, 0.35], CASING: Rgb = [0.60, 0.59, 0.55];
@@ -54,7 +56,7 @@ export class Layout {
     this.cc = (doc.place.cc ?? '').toUpperCase();
     this.rails = [CUT.bars, CUT.solid, (doc.era ?? 2000) < 2000 ? CUT.bars : CUT.glass, CUT.bars, CUT.solid];
     const n = doc.buildings!.shop_row;
-    for (let r = 0; r < n; r++) if (rows[r * 16 + 9] >= 32) this.escapes.add(rows[r * 16]);
+    for (let r = 0; r < n; r++) if (Math.round(rows[r * 16 + 9]) >= 32) this.escapes.add(rows[r * 16]);
   }
   static cell(): Cell { return Object.fromEntries(PARTS.map((p) => [p, [] as number[]])) as Cell; }
 
@@ -307,7 +309,7 @@ export class Layout {
       if (grand) for (const e of [-1, 1]) this.put('bracket', u + e * (dw + 0.13), head - 0.36, 0, 0.13, 0.38, 0.34, f.trim, stone, 70);
     }
     if (f.surround >= 2 && this.house(40) < 0.6) for (const e of [-1, 1]) this.put('ledge', u + e * (dw + 0.09), sill, 0, 0.17, dh + 0.6, 0.07, f.trim, stone, 60);
-    if (this.house(41) < 0.62) {
+    if (this.house(41) < (!this.cc || CARRIAGE.has(this.cc) ? 0.62 : 0.14)) {
       const two = this.house(42) < 0.35, y = sill + 1.75;
       for (const e of two ? [-1, 1] : [this.house(43) < 0.5 ? -1 : 1]) {
         const v = u + e * (dw + 0.36);
@@ -438,9 +440,9 @@ export class Layout {
   private escape(col: number, mark: (k: number, c0: number, c1: number, v: number) => void): void {
     const { w } = this, covered = (c: number): boolean => c < 0 || c >= w.bays || (c < 24 && ((w.mask >> c) & 1) === 1), D = 1.06;
     let c0 = col, c1 = col;
-    while ((c1 - c0 + 1) * w.bw < 3) { if (!covered(c1 + 1)) c1++; else if (!covered(c0 - 1)) c0--; else break; }
+    while (w.over ? c1 - c0 + 1 < w.over : (c1 - c0 + 1) * w.bw < 3) { if (!covered(c1 + 1)) c1++; else if (!covered(c0 - 1)) c0--; else break; }
     let a = c0 * w.bw + 0.12, b = (c1 + 1) * w.bw - 0.12;
-    if (b - a > 4.6) { const m = (a + b) / 2; a = m - 2.3; b = m + 2.3; }
+    if (b - a > (w.over ? 7 : 4.6)) { const m = (a + b) / 2; const h = w.over ? 3.5 : 2.3; a = m - h; b = m + h; }
     if (b - a < 2 || !this.free(a, b, D)) return;
     const o = opening(w, false), step = Math.max(0.06, o.sill - 0.34), u = (a + b) / 2, W = b - a, s = this.house(50), R = 150;
     const paint = w.f.iron || (s < 0.45 ? 1 : s < 0.72 ? 2 : s < 0.84 ? 4 : 5);
@@ -667,7 +669,7 @@ export class Layout {
       const depth = how === SIGN.lit ? 0.17 : 0.07;
       if (it.n) {
         this.put('board', u, y0, 0, Math.max(1, wide), tall, depth, [pack(back), pack(ink), how], 0, 150, { code: Math.min(tall * 0.94, 0.72), extra: shop });
-        if (lamps) for (let j = 0, m = Math.max(2, Math.round(wide / 1.7)); j < m; j++) {
+        if (lamps && !w.balcony) for (let j = 0, m = Math.max(2, Math.round(wide / 1.7)); j < m; j++) {
           const v = u + ((j + 0.5) / m - 0.5) * wide;
           this.put('swanNeck', v, y1 - 0.02, 0.02, 1, 1, 1, r(6) < 0.7 ? IRON : [0.02, 0.05, 0.035], SKIN.iron, 60);
           this.put('pool', v, y0 - 0.35, depth + 0.05, (wide / m) * 1.5, tall + 0.6, 1, back, 0, 110, { extra: 1 });

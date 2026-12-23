@@ -12,6 +12,7 @@ type N = any;
 /** `mapped`: how far in from the shore, 0 where there is no water. `snow`: the share of it under snow. `dir`: the way the wind blows, radians from east to south. */
 export function iceMaterial(mapped: (xz: N) => N, snow: N, dir: number): THREE.Material {
   const mat = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
+  mat.userData.snow = 'open';
   const along = vec2(Math.cos(dir), Math.sin(dir)), across = vec2(-Math.sin(dir), Math.cos(dir));
   const pN = property('vec3', 'iN'), pR = property('float', 'iR');
   const noise = (q: N) => texture(noiseTexture(), q);

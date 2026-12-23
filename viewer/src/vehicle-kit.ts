@@ -7,7 +7,7 @@ import { packed } from './load';
 
 /** What a surface can be; the list in library/make/vehicles_mats.py, in its order. */
 export const MATS = ('paint paint2 gloss plastic rubber chrome alloy gap trim liner seat glass tinted lens reflector beam drl tail tail_lit amber reverse '
-  + 'under disc skin cloth sign mirror steel plate_f plate_r white dash hair box screen').split(' ');
+  + 'under disc skin cloth sign mirror steel plate_f plate_r white dash hair box screen seam').split(' ');
 export const MAT = Object.fromEntries(MATS.map((m, i) => [m, i])) as Record<string, number>;
 const CLEAR = new Set([MAT.glass, MAT.tinted, MAT.lens]);
 
@@ -21,7 +21,7 @@ export interface Design {
   plates: number[][];
   /** the driver's hip; where a roof sign stands [z, y] */
   seat: number[]; roof: number[] | null;
-  /** height, place, width and height of the lit number a bus shows ahead */ route?: number[]; /** one wheel ahead and two behind */ three?: boolean;
+  /** height, place, width and height of the lit number a bus shows ahead */ route?: number[]; /** one wheel ahead and two behind */ three?: boolean; /** fleets of cabs were bought of it */ cab?: boolean;
 }
 interface Block { lod: 0 | 1 | 2 | 3; half: boolean; verts: number; tris: number; pos: number; nor: number; mat: number; idx: number; wide: boolean }
 

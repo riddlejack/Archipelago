@@ -175,6 +175,7 @@ function flags(l: number[][], which: string[], clock: N, eye: N, sun: N, light: 
   ['fa', 'fb', 'fc'].forEach((k, j) => geo.setAttribute(k, new THREE.InterleavedBufferAttribute(buf, 4, j * 4)));
   geo.instanceCount = l.length;
   const m = solid(new THREE.MeshStandardNodeMaterial({ roughness: 0.8, metalness: 0, side: THREE.DoubleSide })), A = attribute('ta', 'vec4') as N, a = attribute('fa', 'vec4') as N, b = attribute('fb', 'vec4') as N, c = attribute('fc', 'vec4') as N, of = attribute('what', 'vec2') as N, on = step(-0.5, of.x);
+  m.userData.snow = false;
   // in so little wind a flag half hangs: folds run down from the corner that is held, deeper toward the free end, and it reaches less far for them
   const t = clock.mul(2.1).add(c.w.mul(40)), slack = fract(c.w.mul(29)).mul(0.5).add(0.35) as N, run = of.x.add(of.y.mul(0.42)) as N, turnOf = run.mul(8.5).sub(t) as N, deep = of.x.mul(oneMinus(of.y.mul(0.25))).mul(slack) as N;
   const wave = sin(turnOf).mul(0.115).add(sin(turnOf.mul(2.3).add(of.y.mul(3))).mul(0.035)).mul(deep) as N, slope = cos(turnOf).mul(8.5 * 0.115).add(cos(turnOf.mul(2.3).add(of.y.mul(3))).mul(2.3 * 8.5 * 0.035)).mul(deep) as N;
@@ -289,6 +290,7 @@ export class Throng {
   /** Those far off: cloth, skin and hair from the same row that the near ones are painted from. */
   private paint(): THREE.Material {
     const m = solid(new THREE.MeshStandardNodeMaterial({ metalness: 0, roughness: 0.88 })), A = attribute('ta', 'vec4') as N, B = attribute('tb', 'vec4') as N, of = attribute('what', 'float') as N, turn = (v: N): N => vec3(v.x.mul(cos(A.w)).add(v.z.mul(sin(A.w))), v.y, v.z.mul(cos(A.w)).sub(v.x.mul(sin(A.w))));
+    m.userData.snow = false;
     // an umbrella goes up when it rains hard enough for the one who has it
     const code = textureLoad(this.people.faces, ivec2(int(15), int(B.x.add(0.5))), int(0)).y as N, has = select(floor(code).mod(10).equal(7), smoothstep(fract(code), fract(code).add(0.07), this.people.rain), float(0)) as N, on = select(of.greaterThan(5.5), has, float(1)) as N;
     const p = mix(attribute('position', 'vec3'), attribute('sat', 'vec3'), B.y) as N, top = vec3(...TOP);

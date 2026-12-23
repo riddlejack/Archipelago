@@ -12,7 +12,10 @@ export const unmerc = (u: number, v: number): [number, number] => [Math.atan(Mat
 export class Frame {
   readonly lat: number;
   readonly lon: number;
-  constructor(lat: number, lon: number) { this.lat = lat; this.lon = lon; }
+  /** A corner that all drafts hereabouts have in common, in this one's metres. Whatever is dealt by lot goes by how far it lies from there, so
+   *  that where two drafts overlap the same trees, clumps and houses stand in both. */
+  readonly corner: readonly [number, number];
+  constructor(lat: number, lon: number) { this.lat = lat; this.lon = lon; this.corner = this.far(Math.round(lat * 10) / 10, Math.round(lon * 10) / 10 - lon); }
 
   /** Metres of a place: azimuthal and equidistant, near enough within the far ring. */
   plan(lat: number, lon: number): [number, number] {

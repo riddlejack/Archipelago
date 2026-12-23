@@ -54,7 +54,7 @@ export interface Lane extends Path {
 }
 export interface Turn extends Path { id: number; node: Node; from: Lane; to: Lane; /** -1 toward the kerb side, 0 on, 1 across the other side's traffic */ hand: -1 | 0 | 1; /** those it may not share the junction with, and from where to where along this one it is in the way of each */ clash: Map<number, [number, number]>; /** turns that come into the same lane beside it, so that cars go in one after the other without stopping */ zip: Set<number>; v: number; /** for those on two wheels only */ two: boolean; /** crossings in the middle of the junction that it goes over */ inner: Cross[] }
 export interface Arm { road: Road; end: 0 | 1; /** unit vector away from the node */ dx: number; dz: number; cut: number; cross: Cross | null; phase: 0 | 1 }
-export interface Node { id: number; x: number; z: number; arms: Arm[]; gate: boolean; /** a gate because the map has the road end here, not because the world does */ short?: boolean; signal: Signal | null; turns: Turn[]; into: Lane[]; /** the strips for bicycles that end here */ rides: Lane[]; /** who goes first where there are no lights */ rule: Rule; y: number }
+export interface Node { id: number; x: number; z: number; arms: Arm[]; gate: boolean; /** a gate because the map has the road end here, not because the world does */ short?: boolean; signal: Signal | null; /** lights stand a few metres on */ byLights?: boolean; turns: Turn[]; into: Lane[]; /** the strips for bicycles that end here */ rides: Lane[]; /** who goes first where there are no lights */ rule: Rule; y: number }
 export type Rule = 'main' | 'stop' | 'right' | 'none';
 export interface Road {
   /** the map's lines it is made of */ src: number[];
@@ -866,10 +866,12 @@ export class Roads {
 
   /** Who gives way to whom, where there are no lights: the smaller road to the bigger; where all are alike, as the country has it. */
   private order(): void {
-    const way = this.doc.traffic?.priority ?? 'main', stop = way === 'all_way_stop';
+    const way = this.doc.traffic?.priority ?? 'main', all = way === 'all_way_stop';
     for (const n of this.nodes) {
       if (n.signal || n.arms.length < 3) continue;
-      const top = Math.max(...n.arms.map((a) => a.road.rank)), tops = n.arms.filter((a) => a.road.rank === top), fast = top >= 6;
+      // a few metres from lights nobody is told to stop once more
+      n.byLights = n.arms.some((a) => a.road.line.len < 30 && a.road.rank > 0 && !!(this.nodes[a.road.a].signal || this.nodes[a.road.b].signal));
+      const stop = all && !n.byLights, top = Math.max(...n.arms.map((a) => a.road.rank)), tops = n.arms.filter((a) => a.road.rank === top), fast = top >= 6;
       const lie = (a: Arm, b: Arm): number => a.dx * b.dx + a.dz * b.dz - (a.road.name && a.road.name === b.road.name ? 0.35 : 0);
       if (tops.length === n.arms.length && !fast && top > 0) {
         if (way === 'right' || way === 'none') { n.rule = way; for (const l of [...n.into, ...n.rides]) l.gives = way === 'right' ? 1 : 0; continue; }

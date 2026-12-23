@@ -11,7 +11,7 @@ import math
 
 import numpy as np
 from scipy import ndimage
-from shapely import STRtree, contains_xy, points, union_all
+from shapely import LineString, STRtree, contains_xy, distance, points, union_all
 
 from . import flora
 from .surface import ASPHALT, BED, COBBLE, DECK, PAVING, PITCH, ROCK, ROOFTOP, SNOW, SOIL, rasterize
@@ -24,7 +24,7 @@ MULCH = np.array([.088, .066, .048], np.float32)
 # kind | latin | form | leaf | height | how far apart | how much of it | flowers=colours@months | what it is in winter: green, twigs, gone
 BEDS = {
     "cool": """
-        hydrangea | Hydrangea macrophylla | hydrangea | #47702f | .6-1.15 | 1.0 | 3 | #6d86d8 #d86a9c #eceae0 #8f6fc8 @6-9 | twigs
+        hydrangea | Hydrangea macrophylla | hydrangea | #527d33 | .6-1.15 | 1.0 | 3 | #d9c2dc #c22c56 #dd86ac #a184c6 #e6e2cf #d8bcd0 #8f9ed6 @6-9 | twigs
         rose | Rosa × hybrida | rosebush | #3f6530 | .55-1.0 | .7 | 1.6 | #b3182a #e58aa4 #ece2c4 #e07a3c @5-10 | twigs
         lavender | Lavandula angustifolia | lavender | #7c8a6c | .35-.55 | .55 | 1 | #7a68b8 @6-8 | green
         shasta daisy | Leucanthemum × superbum | aster | #46682f | .4-.7 | .42 | .7 | #ece9de @6-8 | gone
@@ -104,7 +104,7 @@ def _kinds(which: str, month: int) -> list[dict]:
         bare = cold and winter == "twigs"
         for c in colours if on else [None]:
             out.append(dict(name=name, latin=latin, form="twigs" if bare else form, leaf=flora.TWIG if bare else flora._rgb(leaf), h=h, apart=float(apart),
-                            share=float(share) / (len(colours) if on else 1), bloom=flora._rgb(c) if c else None, months=months))
+                            share=float(share) / (len(colours) if on else 1), bloom=flora._rgb(c) if c else None, months=months, winter=winter))
     return out
 
 
@@ -135,6 +135,40 @@ def _mapped(w):
                 beds.append((p.difference(p.buffer(-1.3)).buffer(-.1), kind, False))
     w._garden = hedges, [b for b in beds if not b[0].is_empty]
     return w._garden
+
+
+def _on_the_wall(hedges: list, walled: list, reach: float = 1.9, inside: float = .42) -> list:
+    """The map's hedge beside a walled bed is the one that stands in it, along the top of its wall: there, and not in the gutter, it runs, and in one piece."""
+    if not hedges or not walled:
+        return hedges
+    out, taken = [], []
+    rings = [LineString(p.exterior.coords) for q in walled for p in getattr(q.buffer(-inside), "geoms", [q.buffer(-inside)]) if p.geom_type == "Polygon" and p.length > 4]
+    for ring in rings:
+        close = [(a, h) for a, h in hedges if a.distance(ring) < reach]
+        if not close:
+            continue
+        n = max(8, int(ring.length / .4))
+        spot = points([ring.interpolate(i / n, normalized=True).coords[0] for i in range(n)])
+        on = distance(spot, union_all([a for a, _ in close])) < reach
+        if on.sum() < 6:
+            continue
+        on = ndimage.binary_closing(np.r_[on, on, on], iterations=5)[n:2 * n]  # it does not stop for a gap of four metres
+        tall = [t for _, h in close if (t := _metres(h))]
+        line = np.array([q.coords[0] for q in spot])
+        if on.all():
+            runs = [np.vstack([line, line[:1]])]
+        else:
+            k = int(np.argmin(on))
+            on, line = np.roll(on, -k), np.roll(line, -k, axis=0)
+            edge = np.flatnonzero(np.diff(np.r_[0, on.astype(int), 0]))
+            runs = [line[a:b] for a, b in zip(edge[::2], edge[1::2]) if b - a > 3]
+        out += [(LineString(q), max([.65, *tall])) for q in runs]  # (a map that says 25 cm of it has measured something else: it stands to the knee, or nobody sees it behind the wall)
+        taken.append(ring.buffer(reach))
+    if not taken:
+        return hedges
+    gone = union_all(taken)
+    left = [(b, h) for a, h in hedges if not (b := a.difference(gone)).is_empty and b.length > 1.5]
+    return left + out
 
 
 def hedged(w) -> list:
@@ -189,15 +223,19 @@ def _run(line: np.ndarray, step: float) -> tuple[np.ndarray, np.ndarray]:
 def plant(w) -> dict | None:
     """Everything that was planted, each where it stands: `kinds`, and for each plant its kind, x, z, height, the way it is turned,
     how wide against how it was grown, and how light. None where the map knows of nothing."""
-    hedges, beds = _mapped(w)[0], _beds(w)
+    hedges, beds = _on_the_wall(_mapped(w)[0], w.data.get("walled") or []), _beds(w)
     if not hedges and not beds:
         return None
+    if w.data.get("walled") and hedges:  # nothing else grows in a hedge
+        full = union_all([a.buffer(.42) for a, _ in hedges])
+        beds = [(p, sort, all_) for b, sort, all_ in beds for q in [b.difference(full) if sort == "walled" else b] for p in getattr(q, "geoms", [q]) if p.geom_type == "Polygon" and p.area > .4]
     g, which, rng = w.grids[0], climate(w), np.random.default_rng(71)
     k = w.data["classes"][0]
     fine = k.shape[0] / (2 * g.half)
     at = lambda p: k[np.clip(((p[:, 1] - g.cz + g.half) * fine).astype(int), 0, k.shape[0] - 1), np.clip(((p[:, 0] - g.cx + g.half) * fine).astype(int), 0, k.shape[0] - 1)]
     inside = lambda p: (np.abs(p[:, 0] - g.cx) < g.half - 1) & (np.abs(p[:, 1] - g.cz) < g.half - 1)
     town = _town(w)
+    bedded = union_all([b.buffer(1.2) for b, _, all_ in beds if all_]) if beds else None
     scan = (w.data.get("scans") or [None])[0]
     over = None if scan is None else ndimage.maximum_filter(np.where(scan.roof > .1, 0, scan.surface - scan.ground), 3)
     kinds, rows, told, metres = [], [], 0, 0.
@@ -215,6 +253,9 @@ def plant(w) -> dict | None:
                     r, c = (np.clip(np.rint(v).astype(int), 0, g.n - 1) for v in g.rc(p[:, 0], p[:, 1]))
                     m = float(np.median(over[r, c]))
                     h = m if .35 < m < 5 else None
+                    h = h and max(h, .6) if urban else h  # (what is narrower than its dots a laser sees too low)
+            if h and h < .5 and bedded is not None and urban and bedded.intersection(geom).length > .5 * geom.length:
+                h = .5  # round shrubs that come to the hip
             h = float(np.clip(h or (1.0 if urban else 1.7), .2, 5))
             h = min((.25, .4, .6, .8, 1.0, 1.3, 1.6, 2.0, 2.6, 3.4, 4.5), key=lambda v: abs(math.log(v / h)))
             kind = HEDGES[which][0 if h < .9 else 1] if urban else HEDGES[which][2 if h > .9 else 0]
@@ -231,7 +272,7 @@ def plant(w) -> dict | None:
     choice, first, area, n_beds, n_walled = _kinds(which, month), len(kinds), 0., 0, 0
     if beds and choice:
         for n, q in enumerate(choice):
-            kinds.append({v: q[v] for v in ("form", "name", "latin", "leaf", "bloom", "h", "months")})
+            kinds.append({v: q[v] for v in ("form", "name", "latin", "leaf", "bloom", "h", "months", "winter")})
         share, apart = np.array([q["share"] for q in choice]), np.array([q["apart"] for q in choice])
         beds = sorted(beds, key=lambda b: b[0].centroid.x ** 2 + b[0].centroid.y ** 2)
         for i, (b, sort, full) in enumerate(beds):
@@ -264,7 +305,7 @@ def plant(w) -> dict | None:
 
 def clear(w, low: np.ndarray) -> None:
     """No wild bush comes up among what is planted: in the map of bushes that ground is marked as free of them."""
-    hedges, beds = _mapped(w)[0], _beds(w)
+    hedges, beds = _on_the_wall(_mapped(w)[0], w.data.get("walled") or []), _beds(w)
     shapes = [(a.buffer(.9), 1) for a, _ in hedges] + [(b.buffer(.3), 1) for b, _, full in beds if full]
     if shapes:
         low[(rasterize(shapes, w.grids[0]) > 0) & (low != 255)] = 251
