@@ -191,7 +191,8 @@ def _roads(grid: Grid, k: np.ndarray, wc: np.ndarray | None, over: dict) -> np.n
                 m = surf if surf is not None else GRAVEL if wild and (c in ("service", "unknown") or len(pieces) > 1) else ASPHALT
                 rank = 2 + w / 100
             elif c in ("track", "path", "bridleway"):
-                m, rank = surf if surf not in (None, ASPHALT) else GRAVEL, 1
+                # (a footpath nobody laid is trodden earth)
+                m, rank = surf if surf not in (None, ASPHALT) else SOIL if wild and c == "path" else GRAVEL, 1
             else:
                 m, rank = surf if surf not in (None, ASPHALT) else PAVING, 1
             if town and c in ("primary", "secondary", "tertiary", "residential", "unclassified", "living_street"):

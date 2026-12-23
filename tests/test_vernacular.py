@@ -1,0 +1,193 @@
+"""Which houses stand where, and the shapes a region adds to them."""
+import math
+from dataclasses import replace
+
+import numpy as np
+import pytest
+import shapely
+
+from photocopy import buildings as B, carpentry, facades as fa, roofs, vernacular as v
+
+
+def test_every_region_names_houses_that_exist():
+    for q in v.LOCALS:
+        assert q.low and q.high and q.lone and q.most >= 2
+        assert all(n in fa.FAMILIES and w > 0 for m in (q.low, q.high, q.lone) for n, w in m), q.name
+        assert all(s < n and w < e for s, n, w, e in q.boxes), q.name
+    for f in v.HOUSES:
+        assert all(len(c) == 7 and fa.linear(c) for c in (*f.walls, *f.trim, *f.sash, *f.accent, *f.roof)), f.name
+
+
+@pytest.mark.parametrize("cc, lat, lon, name", [
+    ("NO", 67.93, 13.09, "the coast of northern Norway"), ("NO", 59.91, 10.75, None), ("IT", 44.107, 9.727, "the Ligurian coast"), ("IT", 45.485, 12.417, "Burano"), ("IT", 45.434, 12.339, "Venice"),
+    ("IT", 41.89, 12.49, None), ("GB", 50.83, -1.70, "the brick and thatch of the south"), ("GB", 51.507, -.128, "the Weald and the east"), ("GB", 51.93, -1.72, "the Cotswolds"), ("AT", 47.562, 13.649, "the Salzkammergut"),
+    ("GE", 41.69, 44.807, "old Tbilisi"), ("MV", 4.1755, 73.509, "Male"), ("MV", 4.25, 73.4, "the atolls"), ("US", 29.96, -90.06, "New Orleans"), ("JP", 35.0, 135.77, "old Kyoto"), ("JP", 35.68, 139.7, None)])
+def test_a_place_finds_its_region(cc, lat, lon, name):
+    assert getattr(v.local({"cc": cc}, lat, lon), "name", None) == name
+
+
+def drawn(cc, lat, lon, n=300, **p):
+    home, known = v.local({"cc": cc}, lat, lon), v.Counted(lat, lon)
+    rng = np.random.default_rng(4)
+    return [fa.choose(p, 7, 90, "north" if cc == "NO" else "britain", rng, float(rng.random()), home=v.counted(home, known), lean=known.lean) for _ in range(n)]
+
+
+def test_houses_are_what_the_almanac_counted():
+    lofoten = [f.skin for f in drawn("NO", 67.93, 13.09)]
+    assert np.mean([s in (fa.DECK, fa.CLAPBOARD) for s in lofoten]) > .95
+    forest = drawn("GB", 50.83, -1.70)
+    assert .003 < np.mean([f.thatch for f in forest]) < .3 and np.mean([f.skin == fa.BRICK for f in forest]) > .5
+
+
+def test_storeys_keep_to_the_region():
+    known, home, rng = v.Counted(67.93, 13.09), v.local({"cc": "NO"}, 67.93, 13.09), np.random.default_rng(1)
+    n = [known.storeys(home, 90, False, rng) for _ in range(300)]
+    assert max(n) <= home.most and {1.0, 1.5, 2.0} == set(n)
+    assert known.storeys(home, 20, True, rng) == 1
+
+
+def test_a_row_is_cut_into_houses_and_a_house_is_not():
+    rng = np.random.default_rng(2)
+    row = shapely.affinity.rotate(shapely.box(0, 0, 40, 10), 27)
+    cells = v._cut(row, 5.6, rng, 11)
+    assert len(cells) == 7 and sum(c.area for c in cells) == pytest.approx(400, rel=.01)
+    assert shapely.union_all(cells).symmetric_difference(row).area < 1
+    assert len(v._cut(shapely.box(0, 0, 14, 9), 8, rng, 18)) == 1
+    home = v.local({"cc": "IT"}, 44.107, 9.727)
+    raw = [({"id": "a"}, row, True, None), ({"id": "b", "class": "church"}, shapely.affinity.translate(row, 100), True, None), ({"id": "c", "height": 9.0}, shapely.affinity.translate(row, 200), True, None)]
+    out = v.plots(raw, home, {"a": {}})
+    assert [q[0]["id"] for q in out[:2]] == ["a", "b"]  # a photo has read the first, and the second is a church
+    assert len(out) == 9 and len({q[0]["id"] for q in out}) == 9 and all(q[0]["row"] and 5 < q[0]["height"] < 13 for q in out[2:])
+
+
+def job(name, poly, height=5.0, room=9.0, **k):
+    f = fa.settle(replace(fa.FAMILIES[name], **k), 5)
+    n = len(poly.exterior.coords) - 1
+    face = [B.SIDE] * n
+    r = roofs.rings(poly)[0]
+    d = np.roll(r, -1, 0) - r
+    face[int(np.hypot(*d.T).argmax())] = B.FRONT
+    e = np.column_stack([face, np.full(n, -1e9), np.zeros(n), np.zeros(n), np.full(n, room)])
+    return B.Job(poly, 0.0, 0.0, height, 0, None, None, f, 5, True, {"id": "x"}, edges=e)
+
+
+def kinds(j):
+    P, N, U, K, R, T, rows, *_ = B.build_one(j)
+    assert np.isfinite(P).all() and U.min() >= 0 and U.max() < 655
+    return P, K, rows
+
+
+HOUSE = shapely.box(0, 0, 11, 8)
+
+
+@pytest.mark.parametrize("name", [f.name for f in v.HOUSES])
+def test_every_house_can_be_built(name):
+    f = fa.FAMILIES[name]
+    j = job(name, HOUSE, f.gh + f.fh + .3, frame=float(f.frame > 0), porch=float(f.porch > 0))
+    P, K, rows = kinds(j)
+    assert (K == B.WALL).any() and P[:, 1].max() < 16
+    assert (K == B.PITCHED).any() or f.pitched < 1
+
+
+def test_shapes_a_region_adds():
+    plain = kinds(job("nordland house", HOUSE, corners=0, porch=0))
+    assert len(kinds(job("nordland house", HOUSE, porch=0))[0]) > len(plain[0])  # boards down the corners
+    assert len(kinds(job("nordland house", HOUSE, porch=1))[0]) > len(plain[0]) + 100
+    P, K, _ = kinds(job("half timbered", HOUSE, 5.6))
+    walls = P[K == B.WALL]
+    low, high = walls[walls[:, 1] < 1], walls[walls[:, 1] > 4]
+    assert np.ptp(low[:, 0]) + np.ptp(low[:, 2]) <= np.ptp(high[:, 0]) + np.ptp(high[:, 2]) and (K == B.TIMBER).any()  # the upper floor stands out
+    P, K, _ = kinds(job("sf victorian", HOUSE, 9.6, flight=1, projecting=0))
+    out = P[(K == B.TRIM) & ((P[:, 0] < -3) | (P[:, 0] > 14) | (P[:, 2] < -3) | (P[:, 2] > 11))]
+    assert len(out)  # the foot of the front steps
+    assert len(kinds(job("sf victorian", HOUSE, 9.6, 3.0, flight=1, projecting=0))[0]) < len(P)  # none where the pavement is close
+
+
+class Place:
+    def height(self, x, z):
+        return np.where(np.asarray(z) > 4, -2.0, 1.0)
+
+
+def test_a_house_at_the_water_stands_on_posts():
+    f, rng = replace(fa.FAMILIES["rorbu"], shore=1.0), np.random.default_rng(3)
+    shore = lambda x, z: (np.maximum(4 - np.asarray(z, float), 0), np.zeros(np.shape(z)))
+    r = np.asarray(HOUSE.exterior.coords)[:-1]
+    ground = Place().height(r[:, 0], r[:, 1])
+    floor, posts, deck, rail = carpentry.afloat(Place(), HOUSE, f, -2.0, 0.0, ground, shore, [HOUSE], rng)
+    assert floor >= 1.75 and len(posts) >= 4 and min(p[:, 2].min() for p in posts) == -2
+    j = replace(job("rorbu", HOUSE), base=-2.0, ground=floor, floor=floor, posts=posts, deck=deck, rail=rail)
+    P, K, rows = kinds(j)
+    assert P[K == B.WALL][:, 1].min() > 1.4 and P[K == B.TIMBER][:, 1].min() < -2
+    dry = lambda x, z: (np.full(np.shape(x), 200.0), np.zeros(np.shape(x)))
+    assert carpentry.afloat(Place(), HOUSE, f, 1.0, 1.0, np.ones(4), dry, [], rng) is None
+
+
+def test_no_two_neighbours_share_a_colour():
+    jobs = [replace(job("ligurian tower", shapely.box(6 * i, 0, 6 * i + 6, 9)), seed=i) for i in range(30)]
+    pairs = np.array([(i, k) for i in range(30) for k in (i - 1, i, i + 1) if 0 <= k < 30]).T
+    v.repaint(jobs, pairs, None)
+    walls = [j.family.walls for j in jobs]
+    assert all(len(w) == 1 for w in walls) and all(a != b for a, b in zip(walls, walls[1:]))
+    male = [job("male block", HOUSE)]
+    v.repaint(male, np.zeros((2, 1), int), None)
+    assert male[0].family.trim == male[0].family.walls  # its parapet is painted with the wall
+
+
+def test_the_ridge_follows_the_habit():
+    along = lambda b: abs(b.planes[0][0]) < abs(b.planes[0][1])  # the slopes fall north and south: the ridge runs east
+    one = lambda way: roofs.inferred(shapely.box(0, 0, 8, 7), 5, "gabled", .8, way=way)[0]
+    assert along(one((1, 0))) and not along(one((0, 1)))
+    odd = shapely.Polygon([(0, 0), (9, 5), (4, 8), (1, 6), (-1, 3)])
+    assert any(b.kind != roofs.FLAT for b in roofs.inferred(odd, 5, "hipped", .8))
+
+
+def test_an_outline_that_crosses_itself_is_still_covered():
+    bow = shapely.Polygon([(0, 0), (4, 4), (4, 0), (0, 4), (-1, 2), (-2, 2)])
+    assert roofs.triangles(bow).shape[1:] == (3, 2)
+
+
+def test_a_roof_is_cut_on_an_outline_that_crosses_itself():
+    bow = shapely.Polygon([(0, 0), (4, 4), (4, 0), (0, 4)])
+    got = roofs.facets(bow, [(1, 0, 0), (-1, 0, 4)])
+    assert abs(sum(p.area for p, _ in got) - 8) < .01
+
+
+def test_what_somebody_saw_wins_over_every_count():
+    from photocopy import dossier
+    say = {"house.family": dict(value={"newari house": .9, "painted concrete": .1}), "house.wall_colour": dict(value={"white": 1}), "house.plot": dict(value=4.5)}
+    fact = lambda name: dossier._told(say[name], name) if name in say else None
+    place = dict(cc="NP")
+    home = v.told(v.local(place, 27.674, 85.429), fact)
+    assert dict(home.low) == {"newari house": .9, "painted concrete": .1} == dict(home.high) and home.plot == 4.5
+    assert v.told(None, fact).low == home.low and v.told(None, lambda name: None) is None
+    c = v.Counted(27.674, 85.429, fact)
+    assert c.painted(fa.FAMILIES["painted concrete"], "house", 3).walls == (v.almanac.SWATCH["white"],)
+    assert c.painted(fa.FAMILIES["newari house"], "house", 3) is fa.FAMILIES["newari house"]  # bare brick is nobody's paint
+    say["house.wall"] = dict(value={"brick": 1})
+    mix = dict(v.Counted(27.674, 85.429, fact).lean((("newari house", 1), ("painted concrete", 3)), "house"))
+    assert mix["newari house"] > .95 * sum(mix.values())
+
+
+def test_a_country_without_a_region_takes_the_roofs_counted_there():
+    known = v.Counted(49.8, 24.0)  # Lviv
+    plain, rng = fa.FAMILIES["spanish town"], np.random.default_rng(1)
+    got = [v.roofed(plain, known, 6, "UA", rng) for _ in range(300)]
+    flat = known.shape["house"].shares["flat"]
+    assert abs(np.mean([f.pitched == 0 for f in got]) - flat) < .15
+    assert len({f.roof_skin for f in got}) > 1
+    assert v.roofed(fa.FAMILIES["church"], known, 6, "UA", rng) is fa.FAMILIES["church"]
+
+
+def test_tall_houses_are_not_all_boards():
+    home = v.local({"cc": "AT"}, 47.56, 13.65)
+    got = [fa._choose({}, 6, 120, "alps", np.random.default_rng(i), .5, False, True, home, fall=5) for i in range(200)]
+    assert all(f.skin != fa.DECK for f in got)
+
+
+def test_a_tall_building_is_not_a_tall_cottage():
+    home = v.local({"cc": "RU"}, 62.03, 129.73)  # Yakutsk
+    blocks = [fa._choose({}, 15, 900, "east_europe", np.random.default_rng(i), .5, False, True, home).name for i in range(100)]
+    assert not {"log izba", "german house"} & set(blocks)
+    home = v.local({"cc": "AU"}, -27.47, 153.02)  # Brisbane
+    blocks = [fa._choose({}, 20, 500, "australia", np.random.default_rng(i), .5, False, True, home).name for i in range(100)]
+    assert "queenslander" not in blocks

@@ -1,7 +1,7 @@
 // The photo itself, laid over the world: exact from where it was taken, and stuck to what it saw from anywhere else.
 import { plain } from './palette';
 import * as THREE from 'three/webgpu';
-import { Break, Fn, If, Loop, abs, clamp, dot, exp2, float, floor, int, ivec2, normalize, max, min, mix, oneMinus, screenUV, smoothstep, step, texture, texture3D, textureLoad, uniform, vec2, vec3, vec4 } from './nodes';
+import { Break, Fn, If, Loop, abs, clamp, dot, exp2, float, floor, int, ivec2, length, normalize, max, min, mix, oneMinus, screenUV, smoothstep, step, texture, texture3D, textureLoad, uniform, vec2, vec3, vec4 } from './nodes';
 import { noiseTexture } from './noise';
 import { SCALE, SHIFT, UNTOUCHED, table } from './swatches';
 import type { PhotoDoc, Pose, Source } from './load';
@@ -11,6 +11,8 @@ type N = any;
 const NOTHING = 1e8;
 /** Nothing closer to the lens than this many metres is drawn. */
 export const NEAR = 0.3;
+/** So many pixels of the photo to a metre of a wall, and the photo has nothing more to say of it than the front made up for it, which is sharp; and so many, and it has the last word. */
+const BLURRED = 4, CLEAR = 5;
 const STEPS = 110, LEVELS = 6; // of the search along a line of sight, and of the squares it goes by: 1, 2, 4 … 32 pixels wide
 /** How far the patches in which the photo wears away move over with every metre up a wall. */
 const UPHILL = vec2(0.73, 0.41);
@@ -116,6 +118,8 @@ export class PhotoLayer {
   readonly people = uniform(1);
   /** 1 to stand up what the photo shows, at its own distance, once one leaves the spot */
   readonly up = uniform(1);
+  /** whether houses keep the fronts it has of them when it is put away; not where somebody has said what they are, and they are built so */
+  readonly fronts = uniform(1);
   /** What is left of the light they were taken in: 1 at the photo's own hour, little at night. */
   readonly dim = uniform(1);
   current: PhotoDoc | null = null;
@@ -134,6 +138,8 @@ export class PhotoLayer {
   /** one over the distance of every pixel of the photo, and whether it is ground; its size, and whether there is one */
   private readonly near: N;
   private readonly fold = uniform(new THREE.Vector3(1, 1, 0));
+  /** the photo's width in pixels */
+  private readonly wide = uniform(1);
   private readonly flat = new THREE.DataTexture(new Uint16Array(4), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType);
   private readonly blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);
   private readonly toShot = uniform(new THREE.Matrix4());
@@ -168,12 +174,12 @@ export class PhotoLayer {
   }
 
   private async unfolded(u: NonNullable<PhotoDoc['unfold']>, apart?: string): Promise<THREE.DataTexture> {
-    const b = new Uint8Array(await this.src.bin(u.file)), k = u.width * u.height, out = new Uint16Array(k * 4), q = new Float32Array(k), one = THREE.DataUtils.toHalfFloat(1);
+    const b = new Uint8Array(await this.src.bin(u.file)), k = u.width * u.height, out = new Uint16Array(k * 4), q = new Float32Array(k), one = THREE.DataUtils.toHalfFloat(1), two = THREE.DataUtils.toHalfFloat(2);
     for (let r = 0; r < u.height; r++) for (let c = 0, v = 0; c < u.width; c++) {
       const i = r * u.width + c;
       v = (v + (b[i] << 8) + b[k + i]) & 65535;
       out[i * 4] = THREE.DataUtils.toHalfFloat((q[i] = ((v >> 1) / 32767) * u.top));
-      out[i * 4 + 1] = v & 1 ? one : 0;
+      out[i * 4 + 1] = v & 1 ? (b[2 * k + i] ? two : one) : 0;
     }
     // a dashboard, a wall or somebody's sleeve cut off the bottom of the frame: how far down each column the photo goes
     const last = new Float32Array(u.width).fill(1);
@@ -208,6 +214,8 @@ export class PhotoLayer {
     this.steps.value = near ? squares(near.userData.q as Float32Array, u!.width, u!.height) : this.flat;
     this.sheet.value.set(near ? this.steps.value.image.width / 1.5 : 1, near ? this.steps.value.image.height : 1);
     if (near) near.userData.q = null;
+    this.wide.value = d.width;
+    this.fronts.value = d.fronts === false ? 0 : 1;
     this.fold.value.set(u?.width ?? 1, u?.height ?? 1, near ? 1 : 0);
     this.picture.value = pic;
     this.who.value = who ?? this.blank;
@@ -316,10 +324,12 @@ export class PhotoLayer {
       // The world is lit as the place was at that hour and takes no colour from the photo. A photo is a camera's taste and often
       // somebody's edit: it is shown as it was shot on its own spot only, and a few steps off its edit comes off, so that it lies on the
       // place as if the place had been painted with it. By night the light itself is coloured, and there the photo is the one that knows
-      const by = smoothstep(-9, -3, this.sun).toVar(), real = max(this.truth, smoothstep(0.4, 14, this.moved)).mul(by).toVar();
+      const by = smoothstep(-9, -3, this.sun).toVar(), real = max(max(this.truth, oneMinus(this.fade)), smoothstep(0.4, 14, this.moved)).mul(by).toVar();
       // at dusk what is bright and warm is a lamp, a lit window or a car gone by, and keeps its own colour
       const lamp = (c: N) => smoothstep(0.62, 0.85, c.r).mul(smoothstep(0.14, 0.34, c.r.sub(c.b))).mul(oneMinus(smoothstep(-1, 3, this.sun)));
-      const bare = (c: N, k: N) => c.add(this.undo.sample(c.mul(SCALE).add(SHIFT)).level(0).rgb.mul(k)).clamp(0, 1), plainly = (c: N) => bare(c, real.mul(lamp(c).oneMinus()));
+      const grown = (c: N, k: N) => c.add(this.undo.sample(c.mul(SCALE).add(SHIFT)).level(0).rgb.mul(k)).clamp(0, 1);
+      // (what a photo has in its deepest shade is mostly noise and tint, a violet hollow under every bush: there only the dark itself is kept)
+      const bare = (c: N, k: N) => { const v = grown(c, k).toVar(), l = v.dot(vec3(0.3, 0.6, 0.1)); return mix(v, vec3(l), smoothstep(0.24, 0.08, l).mul(k).mul(0.85)); }, plainly = (c: N) => bare(c, real.mul(lamp(c).oneMinus()));
       const own = shown.toVar();
 
       // where the photo's camera sees this point; what lies in the sky keeps its direction however far one walks
@@ -338,6 +348,14 @@ export class PhotoLayer {
       const steep = (at2: N) => {
         const row = (dy: number) => texture(this.near, floor(at2.mul(this.fold.xy).add(vec2(0, dy))).add(0.5).div(this.fold.xy)).level(0).r, up = row(-4).toVar(), down = row(4).toVar();
         return oneMinus(smoothstep(0.35, 0.7, down.div(max(up, 1e-5)).sub(1).abs().mul(this.fold.y).div(8))).mul(step(1e-4, min(up, down)));
+      };
+      // how many pixels the photo gave each metre of a wall, across it: far off or edge on, few
+      const fine = (at2: N) => {
+        const col = (dx: number) => texture(this.near, floor(at2.mul(this.fold.xy).add(vec2(dx, 0))).add(0.5).div(this.fold.xy)).level(0).r;
+        const q = max(col(0), 1e-5).toVar(), x = at2.x.sub(this.centre.x).div(this.focal.x).toVar(), a = col(-4).toVar(), b = col(4).toVar();
+        const slope = b.sub(a).mul(this.fold.x).mul(this.focal.x).div(8).mul(step(1e-5, min(a, b))).toVar(); // one over the distance runs evenly along a flat wall
+        const square = q.div(max(length(vec2(slope, q.sub(x.mul(slope)))).mul(x.mul(x).add(1).sqrt()), 1e-6));
+        return q.mul(this.focal.x).mul(this.wide).mul(min(square, 1));
       };
       const low = (at2: N) => mix(float(1), texture(this.near, at2).level(0).b, this.fold.z);
       const inside = step(0, rim).mul(mix(float(1), mix(wear(w.xz.add(UPHILL.mul(w.y)), min(rim, low(uv).sub(uv.y))), smoothstep(0, 0.045, rim), max(sky, steep(uv))), away)).mul(step(1e-3, qz)).toVar();
@@ -382,12 +400,24 @@ export class PhotoLayer {
         const spot = this.world.mul(vec4(ray.mul(hit.z), 1)).xyz, down = spot.xz.add(UPHILL.mul(spot.y));
         const lies = oneMinus(smoothstep(0.05, 0.14, abs(hit.z.div(max(z, 0.1)).sub(1)))); // on our ground, not standing over it
         const edge = min(min(hit.x, oneMinus(hit.x)), low(hit.xy).sub(hit.y));
-        const whole = mix(float(1), mix(wear(down, edge), smoothstep(0, 0.045, edge), steep(hit.xy)), lies);
+        const worn = wear(down, edge).toVar(); // (a bush the frame cut through leaves off as raggedly as the ground, and the world's own go on)
+        const whole = mix(mix(float(1), worn, smoothstep(0.045, 0.02, min(hit.x, oneMinus(hit.x)))), mix(worn, smoothstep(0, 0.045, edge), steep(hit.xy)), lies);
+        // trees some way off grow in the world as well: only from about where the photo was taken is its picture of them better than they are
+        const near = smoothstep(0.82, 0.94, hit.z.mul(length(r)).div(max(length(p), 0.1))).mul(smoothstep(0.985, 0.997, dot(normalize(r), normalize(p))));
+        turn.mulAssign(mix(float(1), near, smoothstep(25, 45, length(p)).mul(oneMinus(lies))));
         // seen from above, a row of trees is no wall with trees painted on it
         turn.mulAssign(mix(oneMinus(smoothstep(0.1, 0.24, abs(this.rise).div(max(hit.z, 1)))), float(1), lies));
-        const ours = texture(this.near, floor(hit.xy.mul(this.fold.xy)).add(0.5).div(this.fold.xy)).level(0).g; // ground or a house, which the world has
-        const stands = oneMinus(max(lies, ours)).mul(step(hit.z.mul(1.12), z)).mul(smoothstep(2.6, 3.4, hit.z)).mul(oneMinus(smoothstep(60, 90, hit.z)));
-        const share = hit.w.mul(turn).mul(first).mul(whole).mul(mix(stands, float(1), away)).mul(some).toVar();
+        const known = texture(this.near, floor(hit.xy.mul(this.fold.xy)).add(0.5).div(this.fold.xy)).level(0).g.toVar(); // 1 ground or a house, which the world has; 2 a front the photo shows clean and whole
+        const ours = step(0.5, known).toVar(), wall = steep(hit.xy).toVar();
+        // a house keeps such a front when the photo is put away, and no other has any of the photo then (far off, its distances are only written down to a metre or two)
+        const front = step(1.5, known).mul(oneMinus(smoothstep(0.7, 1.4, abs(hit.z.sub(z)).sub(z.mul(0.012))))).mul(this.fronts).toVar(), plenty = smoothstep(BLURRED, CLEAR, fine(hit.xy)).toVar();
+        // (what grows within a few steps hides the ground it grows on, and lies as near as that does; and ground of ours the photo sees past is not there)
+        const close = oneMinus(smoothstep(9, 13, hit.z)).mul(oneMinus(ours)).toVar();
+        const stands = oneMinus(max(lies.mul(oneMinus(close)), ours)).mul(max(step(hit.z.mul(mix(float(1.12), float(0.8), close)), z), clear.mul(close))).mul(smoothstep(2.6, 3.4, hit.z)).mul(oneMinus(smoothstep(60, 90, hit.z)));
+        // and the ground below its lens as far off as the photo still has a line or two for every quarter of a metre of it
+        const drop = this.world.mul(vec4(0, 0, 0, 1)).y.sub(this.rise).sub(spot.y).toVar();
+        const lawn = ours.mul(lies).mul(oneMinus(wall)).mul(smoothstep(2, 4, this.focal.x.mul(this.wide).mul(max(drop, 0)).div(max(hit.z.mul(hit.z), 1)))).mul(away);
+        const share = hit.w.mul(turn).mul(first).mul(whole).mul(mix(max(max(stands, front), lawn), oneMinus(ours.mul(wall).mul(oneMinus(this.fronts))), away.mul(this.fade))).mul(mix(float(1), plenty, front)).mul(some).toVar();
         col.assign(mix(col, plainly(texture(this.picture, hit.xy).level(0).rgb).mul(this.dim), share));
         k.assign(max(k, share));
       });

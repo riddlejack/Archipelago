@@ -8,6 +8,7 @@ that its height asks for. Small walls get the same grammar with fewer words.
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 import numpy as np
 import shapely
@@ -17,7 +18,7 @@ from . import masses as ms
 from . import ornament as o
 from . import roofs
 from .masses import Side
-from .ornament import BLANK, IRON, LEVEL, PITCHED, TIMBER, TRIM
+from .ornament import BLANK, GLASS, HOLE, LEVEL, PITCHED, TIMBER, TRIM
 
 
 def chains(S: list[Side], same=0.4) -> list[list[Side]]:
@@ -200,7 +201,7 @@ def wall(M, j, s: Side, y1: float, q: Order, look, front: bool, near=True, axes=
             hw = min(Ho * 0.24, ww * 2.2)
             yy = base + Ho * 0.58
             if not even:
-                o.opening(M, a, d, u, ww, yy, yy + hw, 2, IRON, frame=0.12, proud=0.08, fine=near)
+                o.opening(M, a, d, u, ww, yy, yy + hw, 2, GLASS, frame=0.12, proud=0.08, fine=near)
                 for m in range(1, 5 if near else 1):  # its bars
                     o.moulding(M, [o.at(a, d, u - ww / 2), o.at(a, d, u + ww / 2)], [(0.07, yy + hw * m / 6), (0.07, yy + hw * m / 6 + 0.07)], ends=False)
                 if near:
@@ -214,14 +215,14 @@ def wall(M, j, s: Side, y1: float, q: Order, look, front: bool, near=True, axes=
                 pw = min(b * 0.46, ph * 0.62)
                 if hollow and L < 4 * q.bay and mid:  # a passage under the wing
                     ph, pw = min(hollow * 0.92, Ho * 0.5), min(b * 0.7, hollow * 0.5)
-                o.opening(M, a, d, u, pw, low - 0.2, low + ph, 2 if i % 2 == 0 or mid else 0, IRON, frame=pw * 0.10, proud=0.3, sill=False, fine=near)
+                o.opening(M, a, d, u, pw, low - 0.2, low + ph, 2 if i % 2 == 0 or mid else 0, HOLE, frame=pw * 0.10, proud=0.3, sill=False, fine=near)
                 if near:  # small columns by the door, carrying a ledge
                     for e in (-1, 1):
                         o.column(M, o.at(a, d, u + e * pw * 0.68, 0.32), low, low + ph * 0.86, pw * 0.075, "doric", d, fine=False, sides=8)
                     o.moulding(M, [o.at(a, d, u - pw * 0.86), o.at(a, d, u + pw * 0.86)], [(0.5, low + ph * 1.02), (0.55, low + ph * 1.08), (0.85, low + ph * 1.10), (0.85, low + ph * 1.14), (0, low + ph * 1.14)])
                     r = min(ww * 0.95, b * 0.4)
                     if not mid:
-                        o.opening(M, a, d, u, r, low + ph * 1.28, low + ph * 1.28 + Ho * 0.065, 0, IRON, frame=0.32, proud=0.18, fine=near)
+                        o.opening(M, a, d, u, r, low + ph * 1.28, low + ph * 1.28 + Ho * 0.065, 0, HOLE, frame=0.32, proud=0.18, fine=near)
         elif near and Ho > 5 and (front or Ho > 9) and o.afford(M, "frames", 1, 60 if front else 34):
             aedicule(M, a, d, u, ww * 1.02, y, hi, (1 + i % 2) if Ho > 6 else 0, 0.22, rail=front and mid and base > low + 2 and o.afford(M, "balconies", 1, 3), fine=front)
     if not three and door >= 0 and near and n >= 1 and L > 5:
@@ -252,23 +253,32 @@ def wall(M, j, s: Side, y1: float, q: Order, look, front: bool, near=True, axes=
         if N and not narrow:
             ms.windows(M, s, ey + 0.1, y1 - A * 0.14, N, w * 0.8, min(A * 0.36, w * 0.9), A * 0.24, 0)
         for i, u in enumerate(bays_ if not even and not narrow else []):
-            o.opening(M, a, d, u, w if even else min(wide[i] * 0.3, A * 0.42), ey + A * 0.26, ey + A * 0.64, 0, IRON, frame=0.28, proud=0.2)
+            o.opening(M, a, d, u, w if even else min(wide[i] * 0.3, A * 0.42), ey + A * 0.26, ey + A * 0.64, 0, HOLE, frame=0.28, proud=0.2)
         for u in done:
             o.strip(M, a, d, u, q.r * 1.7, ey + 0.05, y1 - A * 0.12, max(0.1, q.r * 0.2))
     return done
 
 
 def joined(C: list[Side]) -> list[Side]:
-    """One straight wall that the map cut in pieces is dressed as one."""
+    """One wall that the map cut in pieces, all but straight, is dressed as one: along a line that clears the piece that stands
+    furthest out, or what is laid on it would be buried there."""
     out: list[Side] = []
+    turns: list[list] = []
     for s in C:
         p = out[-1] if out else None
         if p is not None and not s.party and not p.party and np.dot(p.d, s.d) > 0.999 and math.dist(o.at(p.a, p.d, p.L), s.a) < 0.5 and abs(p.eave - s.eave) < 0.4 and abs(p.low - s.low) < 1.5:
             e = o.at(s.a, s.d, s.L)
             L = math.dist(p.a, e)
             out[-1] = Side(p.a, ((e[0] - p.a[0]) / L, (e[1] - p.a[1]) / L), L, max(p.low, s.low), min(p.eave, s.eave), max(p.peak, s.peak), False, max(p.face, s.face), p.i)
+            turns[-1].append(s.a)
         else:
             out.append(s)
+            turns.append([])
+    for i, (s, t) in enumerate(zip(out, turns)):
+        n = np.array(o.out(s.d))
+        proud = max((float((np.array(p) - s.a) @ n) for p in t), default=0.0)
+        if proud > 0.005:
+            out[i] = replace(s, a=tuple(np.array(s.a) + n * proud))
     return out
 
 
@@ -276,10 +286,10 @@ def grand_bay(M, a, d, u, b, kind, low, base, Ho, r, near, seed):
     """One bay between giant columns, from the floor to the capitals. `kind`: middle, window, narrow, niche or arch."""
     clear = b - 2 * r
     rail = lambda: o.afford(M, "balconies", 1, 9)
-    door = lambda w, h, arch: o.opening(M, a, d, u, w, low - 0.2, low + h, arch, IRON, frame=w * 0.09, proud=0.3, sill=False, fine=near)
+    door = lambda w, h, arch: o.opening(M, a, d, u, w, low - 0.2, low + h, arch, HOLE, frame=w * 0.09, proud=0.3, sill=False, fine=near)
 
     def window(w, y, h, form, balcony, proud=0.42):
-        o.opening(M, a, d, u, w, y, y + h, 2, IRON, frame=0.12, proud=0.08, fine=near)
+        o.opening(M, a, d, u, w, y, y + h, 2, GLASS, frame=0.12, proud=0.08, fine=near)
         for m in range(1, 5 if near else 1):  # its bars
             o.moulding(M, [o.at(a, d, u - w / 2), o.at(a, d, u + w / 2)], [(0.07, y + h * m / 6), (0.07, y + h * m / 6 + 0.07)], ends=False)
         if near:
@@ -300,16 +310,16 @@ def grand_bay(M, a, d, u, b, kind, low, base, Ho, r, near, seed):
         window(w, y - Ho * 0.01, min(Ho * 0.215, w * 2.3), 2, True, 0.6)
         portal(min(clear * 0.52, 4.6), Ho * 0.40)
     elif kind == "window":
-        w = min(clear * 0.36, 3.0)
-        window(w, y, min(Ho * 0.19, w * 2.2), 2 if seed % 2 else 1, True, 0.5)
-        o.opening(M, a, d, u, w * 1.0, base + Ho * 0.445, base + Ho * 0.50, 0, IRON, frame=0.32, proud=0.18, fine=near)
+        w = min(clear * 0.42, 3.4)
+        window(w, y, min(Ho * 0.22, w * 2.3), 2 if seed % 2 else 1, True, 0.5)
+        o.opening(M, a, d, u, w * 1.0, base + Ho * 0.435, base + Ho * 0.50, 0, HOLE, frame=0.32, proud=0.18, fine=near)
         portal(min(clear * 0.50, 4.2), Ho * 0.33)
     elif kind == "narrow":
-        w = min(clear * 0.46, 2.6)
-        window(w, y, min(Ho * 0.175, w * 2.2), 2, False)
+        w = min(clear * 0.54, 3.0)
+        window(w, y, min(Ho * 0.205, w * 2.3), 2, False)
         if near:
             o.balustrade(M, [o.at(a, d, u - w * 0.7, 0.45), o.at(a, d, u + w * 0.7, 0.45)], y - 0.1, h=1.15, fine=True, every=9)
-        o.opening(M, a, d, u, w * 1.1, base + Ho * 0.455, base + Ho * 0.50, 0, IRON, frame=0.30, proud=0.18, fine=near)
+        o.opening(M, a, d, u, w * 1.1, base + Ho * 0.44, base + Ho * 0.50, 0, HOLE, frame=0.30, proud=0.18, fine=near)
         door(min(clear * 0.62, 3.0), Ho * 0.29, 0)
     elif kind == "niche":
         w = min(b * 0.24, 2.3)
@@ -320,10 +330,10 @@ def grand_bay(M, a, d, u, b, kind, low, base, Ho, r, near, seed):
         o.opening(M, a, d, u, w * 1.3, base + Ho * 0.42, base + Ho * 0.50, 0, TRIM, frame=0.26, proud=0.2, fine=near)
     else:  # the end: a passage the height of a house, and a window over it
         w = min(b * 0.24, 2.7)
-        window(w, y, min(Ho * 0.175, w * 2.2), 1, True, 0.4)
+        window(w * 1.15, y, min(Ho * 0.20, w * 2.6), 1, True, 0.4)
         W = min(b * 0.52, 5.8)
         h = Ho * 0.40
-        o.opening(M, a, d, u, W, low - 0.2, low + h, 2, IRON, frame=W * 0.11, proud=0.35, sill=False, fine=near)
+        o.opening(M, a, d, u, W, low - 0.2, low + h, 2, HOLE, frame=W * 0.11, proud=0.35, sill=False, fine=near)
         if near:
             for e in (-1, 1):
                 o.pilaster(M, a, d, u + e * W * 0.68, W * 0.15, low, low + h - W * 0.45, 0.3, rich=False)
@@ -596,7 +606,7 @@ def wall_attic(M, s: Side, y0, y1, q: Order, axes):
     g = [0.0] + [x for x in axes if 1 < x < s.L - 1] + [s.L]
     for x0, x1 in zip(g, g[1:]):
         if x1 - x0 > 3:
-            o.opening(M, s.a, s.d, (x0 + x1) / 2, min((x1 - x0) * 0.32, A * 0.36), y0 + A * 0.24, y0 + A * 0.64, 0, IRON, frame=0.35, proud=0.25)
+            o.opening(M, s.a, s.d, (x0 + x1) / 2, min((x1 - x0) * 0.32, A * 0.36), y0 + A * 0.24, y0 + A * 0.64, 0, HOLE, frame=0.35, proud=0.25)
     for x in axes:
         o.pilaster(M, s.a, s.d, min(max(x, q.r), s.L - q.r), q.r * 1.8, y0 + 0.05, y1 - A * 0.1, 0.3, rich=False)
 

@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from scipy import ndimage
 
-from . import bigwall, column, panels, relief, strata, surface, upright
+from . import bigwall, column, panels, relief, stones, strata, surface, upright
 from .raster import Grid, fill
 
 STEEP = (.85, 1.35)  # a slope is a face from here (40 degrees) and wholly one from here (53)
@@ -577,7 +577,8 @@ def _tint(w, r: int, bedded: float) -> np.ndarray:
     broad = {q: _mountain(w, q) for q in (0, 1)}
     for q in (r, 1 - r):
         if broad[q] is not None:
-            return broad[q]
+            w.data["rock_seen"] = broad[q]
+            return np.clip(np.exp(np.log(broad[q]) * .75 + np.log(stones.usual(w, broad[q], bedded)) * .25), .06, .62)
     g, face = w.grids[r], w.data["cliff"][r]
     c, k = w.data["colours"][r], w.data["classes"][r]
     if c.shape[0] != g.n:
@@ -596,8 +597,11 @@ def _tint(w, r: int, bedded: float) -> np.ndarray:
         cov = w.data["covers"][r]
         desert = 0 if cov is None else float(np.isin(cov[ndimage.binary_dilation(face, iterations=2)], (20, 60)).mean())
         q = l + (q - l) * max(np.interp(q[0] / max(q[2], 1e-3), [1.35, 1.9], [.35, 1]), min(1, 1.6 * desert))
-        out = out * .2 + q / max(l, 1e-3) * np.clip(1.05 * l, .19, .40) * .8
-        out *= .84 + .16 * bedded
+        seen = q / max(l, 1e-3) * np.clip(1.05 * l, .05, .5) * (.84 + .16 * bedded)
+        # a wide face was seen itself; of any other the kind of rock knows more than the grass and gravel round it
+        w.data["rock_seen"] = seen
+        much = .3 if (broad & fair).sum() * g.cell**2 > 2e4 else .65
+        out = np.exp(np.log(np.maximum(seen, 1e-3)) * (1 - much) + np.log(stones.usual(w, seen, bedded)) * much)
     return np.clip(out, .06, .62)
 
 

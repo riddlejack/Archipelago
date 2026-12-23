@@ -76,7 +76,7 @@ def test_the_folder_holds_what_the_document_names(bundle, doc):
     from photocopy.export import files_in
     names = files_in(doc, bundle)
     assert {"height0.gzb", "colour3.webp", "trees.gzb", "b_pos.gzb", "marks.webp"} <= set(names)
-    assert not [f.name for f in bundle.iterdir() if f.name not in names and f.name not in ("world.json", "build.pkl")]
+    assert not [f.name for f in bundle.iterdir() if f.name not in names and f.name not in ("world.json", "build.pkl", "dossier.json")]
     assert doc["credits"] and doc["streets"] and doc["things"][0][0] == "lamp"
     assert "Mirror Lake" in [b["name"] for b in doc["water"]["bodies"]]
 

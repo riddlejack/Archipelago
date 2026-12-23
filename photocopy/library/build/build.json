@@ -43,9 +43,9 @@
     "skin": "brick"
    },
    "colour": [
-    0.2831,
-    0.1251,
-    0.0859
+    0.2786,
+    0.1099,
+    0.0747
    ],
    "rough": 0.9,
    "turns": false,
@@ -58,7 +58,79 @@
       "colour": "brick-red-common.webp",
       "relief": "brick-red-common-relief.webp"
      },
-     "bytes": 709076
+     "bytes": 691314
+    }
+   ]
+  },
+  {
+   "id": "brick-buff-face",
+   "name": "Buff face brick with thin tight joints, as on New York fronts from 1890 to 1930",
+   "for": {
+    "skin": "brick",
+    "families": [
+     "tenement",
+     "prewar apartments"
+    ],
+    "regions": [
+     "US",
+     "CA"
+    ],
+    "to": 1935,
+    "by": "colour"
+   },
+   "colour": [
+    0.4783,
+    0.2838,
+    0.1098
+   ],
+   "rough": 0.82,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.728,
+     "depth": 0.00858,
+     "level": 0.5761,
+     "files": {
+      "colour": "brick-buff-face.webp",
+      "relief": "brick-buff-face-relief.webp"
+     },
+     "bytes": 288190
+    }
+   ]
+  },
+  {
+   "id": "brick-white-face",
+   "name": "White and grey face brick, half glazed, sooted",
+   "for": {
+    "skin": "brick",
+    "families": [
+     "tenement",
+     "prewar apartments",
+     "postwar brick"
+    ],
+    "regions": [
+     "US",
+     "CA"
+    ],
+    "by": "colour"
+   },
+   "colour": [
+    0.4399,
+    0.4006,
+    0.3275
+   ],
+   "rough": 0.55,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.728,
+     "depth": 0.00674,
+     "level": 0.4922,
+     "files": {
+      "colour": "brick-white-face.webp",
+      "relief": "brick-white-face-relief.webp"
+     },
+     "bytes": 321934
     }
    ]
   },
@@ -94,41 +166,6 @@
       "relief": "stone-paris-limestone-relief.webp"
      },
      "bytes": 267810
-    }
-   ]
-  },
-  {
-   "id": "stone-travertine",
-   "name": "Roman travertine, great blocks laid along their beds, tight joints",
-   "for": {
-    "skin": "ashlar",
-    "families": [
-     "church",
-     "civic"
-    ],
-    "regions": [
-     "IT",
-     "VA"
-    ],
-    "both": true
-   },
-   "colour": [
-    0.608,
-    0.5294,
-    0.4032
-   ],
-   "rough": 0.8,
-   "turns": false,
-   "sizes": [
-    {
-     "metres": 2.4,
-     "depth": 0.00544,
-     "level": 0.692,
-     "files": {
-      "colour": "stone-travertine.webp",
-      "relief": "stone-travertine-relief.webp"
-     },
-     "bytes": 505824
     }
    ]
   },
@@ -189,32 +226,6 @@
       "relief": "stone-brownstone-relief.webp"
      },
      "bytes": 176870
-    }
-   ]
-  },
-  {
-   "id": "stone-golden",
-   "name": "Honey coloured limestone, roughly squared, in lime",
-   "for": {
-    "skin": "ashlar"
-   },
-   "colour": [
-    0.5302,
-    0.3975,
-    0.2131
-   ],
-   "rough": 0.92,
-   "turns": false,
-   "sizes": [
-    {
-     "metres": 2.2,
-     "depth": 0.0277,
-     "level": 0.6016,
-     "files": {
-      "colour": "stone-golden.webp",
-      "relief": "stone-golden-relief.webp"
-     },
-     "bytes": 336758
     }
    ]
   },
@@ -878,6 +889,59 @@
       "relief": "wood-boards-relief.webp"
      },
      "bytes": 196462
+    }
+   ]
+  },
+  {
+   "id": "roof-stone-slab",
+   "name": "Rough stone slabs, split by hand, no two alike (lose, piode, Cotswold slate)",
+   "for": {
+    "skin": "slabs"
+   },
+   "colour": [
+    0.2462,
+    0.2223,
+    0.1836
+   ],
+   "rough": 0.92,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 2.4,
+     "depth": 0.07608,
+     "level": 0.6019,
+     "files": {
+      "colour": "roof-stone-slab.webp",
+      "relief": "roof-stone-slab-relief.webp"
+     },
+     "bytes": 594472
+    }
+   ]
+  },
+  {
+   "id": "roof-thatch",
+   "name": "Water reed thatch, dressed butts down the slope, some winters old",
+   "for": {
+    "skin": "thatch"
+   },
+   "colour": [
+    0.2192,
+    0.174,
+    0.1068
+   ],
+   "rough": 0.97,
+   "turns": false,
+   "grain": "down",
+   "sizes": [
+    {
+     "metres": 1.6,
+     "depth": 0.05281,
+     "level": 0.5085,
+     "files": {
+      "colour": "roof-thatch.webp",
+      "relief": "roof-thatch-relief.webp"
+     },
+     "bytes": 1058476
     }
    ]
   },

@@ -50,6 +50,12 @@ def save(w, out: Path):
     d = {k: v for k, v in w.__dict__.items() if k[0] != "_"}  # what a search keeps for itself is not part of the world
     d["frame"] = (w.frame.lat, w.frame.lon)
     store.write(out / "build.pkl", d)
+    (out / "dossier.json").write_text(_facts(w), encoding="utf-8")
+
+
+def _facts(w) -> str:
+    from . import dossier
+    return json.dumps({**(w.data.get("dossier") or {}), **{k: dossier.fact(w, k)._asdict() for k in w.data.get("told") or {}}}, ensure_ascii=False, indent=1)
 
 
 def load(out: Path):
@@ -270,6 +276,7 @@ def _solve(w, path: Path, a):
         build.carve(w, low, (up["camera"].x, up["camera"].z))
         doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
         save(w, out)
+    grey = np.percentile(np.ptp(straight[::4, ::4].astype(np.float32), -1), 90) < 14  # black and white: it says nothing of colours, and stands nowhere in a world that has them
     chart = named = None
     if up and geo.sun(w.frame.lat, w.frame.lon, then)[0] > -2:  # later the lamps have coloured it
         from . import dress
@@ -284,6 +291,7 @@ def _solve(w, path: Path, a):
             doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
             save(w, out)
         chart = dress.learn(w, up, pixels, who, named, geo.sun(w.frame.lat, w.frame.lon, then))
+    chart = None if grey else chart
     if sky is not None and (red := skies.blush(sky, chart)) is not None:
         d["sky"]["blush"] = red
         print(f"  its clouds " + ("do not burn" if red < 0.15 else f"burn {100 * red:.0f}% as red as the last light can make them"))
@@ -311,14 +319,14 @@ def _solve(w, path: Path, a):
         print("  colours from the photo: " + (", ".join(k if k == "trees" else surface.NAMES[k] for k in t) or "none") + (", the cliffs' rock" if stone else ""))
     if had or seen.get(ident):
         bundle.repaint(w, bundle.Writer(out))
-    if _clear(w, ident, up):
+    if _clear(w, ident, up, a.old):
         bundle.growing(w, bundle.Writer(out), doc)
         save(w, out)
     if up and up["near"] is not None and "people" in d and (lots := people.apart(who, up["free"], up["camera"], w.height, d["people"]["distance"])):
         Image.fromarray(lots[0]).save(out / f"photo-{ident}-apart.png")
         d["people"]["apart"] = dict(file=f"photo-{ident}-apart.png", distances=lots[1])
         print("  they stand " + ", ".join(f"{v:g}" for v in lots[1]) + " m off")
-    if up and up["near"] is not None:
+    if up and up["near"] is not None and not grey:
         d["unfold"] = unfold.write(out / f"unfold-{ident}.gzb", up, w)
     if sky is not None and night:
         doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "aurora"] + [dict(part="aurora", how="inferred", source="your photo",
@@ -345,6 +353,7 @@ def _solve(w, path: Path, a):
         calm.lay(w, doc)
     if still or had:
         save(w, out)
+    bundle.lends(w, doc["photos"])
     (out / "world.json").write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False, default=float))
     c = fit.camera
     how = f"{fit.street:.0%} of the roof lines found" if fit.street is not None else f"median {fit.median_px or 0:.1f} px of {solve.WORK}"
@@ -391,7 +400,7 @@ def _fronts(w, ident: str, fit, image, up: dict | None, above, people, then, old
     return True
 
 
-def _clear(w, ident: str, up: dict | None) -> bool:
+def _clear(w, ident: str, up: dict | None, old: bool = False) -> bool:
     """Take away what grows only by guesswork where this photo sees past it. True if that changes the world."""
     gone = w.data.setdefault("gone", {})
     had = gone.pop(ident, None)
@@ -399,7 +408,7 @@ def _clear(w, ident: str, up: dict | None) -> bool:
         return had is not None
     from . import unfold
     T = w.data["trees"]
-    lost = unfold.gone(up, T, (w.data.get("scans") or [None])[0] is not None) if len(T) else np.zeros(0, bool)
+    lost = unfold.gone(up, T, (w.data.get("scans") or [None])[0] is not None, old) if len(T) else np.zeros(0, bool)
     gone[ident] = dict(trees=lost, low=unfold.bare(up, w))
     print(f"  {int(lost.sum())} trees taken away where the photo sees past them")
     return True
@@ -431,13 +440,25 @@ def make(a):
         sys.exit(f"{a.photo or 'This'} does not say where it was taken. Find out (ask, or work it out from what it shows) and pass --at LAT,LON")
     look = a.bearing if a.bearing is not None else (s.bearing if s else None)
     t = a.when or (datetime.fromisoformat(s.utc) if s and s.utc else None)
-    w = build.gather(*at, _local(*at, t), look, use_lidar=not a.no_lidar, own=a.ground)
+    when, chosen = _local(*at, t), False
+    if t is None and not s:  # nobody has said when: a real day with weather worth seeing the place in
+        from .sources import weather
+        if day := weather.fair(*at, when):
+            when, chosen = day, True
+            print(f"  no hour was asked for: a fair day it really had, {when:%-d %B %Y}")
+    w = build.gather(*at, when, look, use_lidar=not a.no_lidar, own=a.ground, chosen=chosen)
     w.data["wall_files"] = [str(q) for q in getattr(a, "wall", None) or []]
-    build.build(w)
-    _ask_others(w, a)
     name = a.title or w.place.get("village") or w.place.get("locality") or w.place.get("county") or w.place.get("region") or "World"
     a.out = a.out or Path("worlds") / _slug(a.name or (Path(a.photo).stem if a.photo else name))
     out = Path(a.out)
+    from . import touches
+    w.data["touches"], wrong = touches.read(getattr(a, "touches", None) or out / "touches")
+    if getattr(a, "rock", None):
+        w.data["told"] = {**(w.data.get("told") or {}), "rock": a.rock}
+    build.build(w)
+    for line in wrong + w.data.pop("touches_wrong", []):
+        print(f"  touch left out: {line}", file=sys.stderr)
+    _ask_others(w, a)
     doc = bundle.write(w, out, a.title or name, precise=not a.coarse)
     save(w, out)
     print(f"\n{out}: {doc['bytes'] / 1e6:.1f} MB")
@@ -578,6 +599,65 @@ def still(a):
         sys.exit(1)
 
 
+def tell_houses(a):
+    """Lay the fronts a photo shows flat, to be looked at; or stand the houses again as somebody who has looked says they are."""
+    from PIL import Image
+
+    from . import build, bundle, houses
+    from .camera import Camera
+    w = load(a.world)
+    doc = json.loads((a.world / "world.json").read_text())
+    if a.sheet:
+        d = next((p for p in doc["photos"] if a.photo in (None, p["id"])), None)
+        if d is None:
+            sys.exit("this world has no such photo")
+        q = d["pose"]
+        cam = Camera(d["width"], d["height"], *q["position"], q["yaw"], q["pitch"], q["roll"], d["height"] / 2 / math.tan(math.radians(q["vfov"]) / 2))
+        keys = houses.sheet(w, cam, np.array(Image.open(a.world / d["file"]).convert("RGB")), a.sheet)
+        print(f"{a.sheet}: {len(keys)} fronts, a line at the side every metre, the key of its house over each")
+        print("write what you see of each into a file, and give it to `photocopy houses WORLD FILE.json`. The words it knows:")
+        for k, v in houses.WORDS.items():
+            print(f"  {k:9} {v}")
+    if a.file:
+        for line in houses.tell(w, houses.read(a.file)):
+            print("  " + line, file=sys.stderr)
+        build.restand(w)
+        bundle.write(w, a.world, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
+        save(w, a.world)
+        print(f"{len(w.data['fronts']['told'])} houses stand as you say")
+
+
+def show_dossier(a):
+    """The sheet of facts: of a built world, or in some ten seconds of any place on Earth."""
+    from . import dossier
+    if a.world:
+        w = load(a.world)
+    elif a.at:
+        w = dossier.scout(*a.at, _local(*a.at, a.when))
+    else:
+        sys.exit("which place? A world, or --at LAT,LON")
+    if a.json:
+        print(_facts(w))
+    else:
+        print(dossier.brief(w))
+
+
+def show_review(a):
+    """Where a careful look at a built world pays most, with real photos beside it."""
+    from . import review
+    from . import still as st
+    w = load(a.world)
+    shots = []
+    if a.draw:
+        at = a.world / "review"
+        at.mkdir(exist_ok=True)
+        for i, got in enumerate(st.take(a.world, [f"view={k + 1}" for k in range(a.draw)], (960, 640), 4)):
+            if isinstance(got, bytes):
+                shots.append(at / f"view-{i + 1}.jpg")
+                shots[-1].write_bytes(got)
+    print(review.sheet(w, a.world, a.most, shots, not a.no_photos))
+
+
 def show_folk(a):
     from . import folk, folk_show
     if a.world:
@@ -591,6 +671,49 @@ def show_folk(a):
     print(folk_show.told(q))
     if a.map:
         folk_show.picture(w, q).save(a.map)
+
+
+def cliff(a):
+    """photocopy cliff: the real rock of a place, out of many photos of it or a laser scan."""
+    from . import crag, geo
+    try:
+        import contourpy  # noqa: F401
+        if a.photos:
+            import pycolmap  # noqa: F401
+    except ImportError:
+        sys.exit("this needs one more package: pip install 'photocopy-3d[cliffs]'")
+    if a.photos and not a.photos.is_dir():
+        sys.exit(f"{a.photos} is not a folder of photos")
+    if a.scan and not a.scan.is_file():
+        sys.exit(f"there is no file {a.scan}")
+    where = a.place
+    if Path(where).is_dir():
+        d = load(Path(where)).frame
+        lat, lon = d.lat, d.lon
+    else:
+        lat, lon = _place(where)
+    frame = geo.Frame(lat, lon)
+    survey = crag.survey(frame, a.reach, a.ground)
+    if a.scan:
+        from . import scan
+        out = a.out or (Path(where) / "rock" if Path(where).is_dir() else Path("rock"))
+        try:
+            faces = scan.recover(a.scan, out, frame, survey, cell=a.cell or .25, credit={"license": a.license} if a.license else None)
+        except ValueError as e:
+            sys.exit(str(e))
+        if not faces:
+            sys.exit("the scan reaches no cliff that the survey knows")
+        print(f"{len(faces)} walls and {sum(int((f.data['many'] > 0).sum()) * f.cell ** 2 for f in faces):.0f} square metres of measured rock in {out}")
+        return
+    credits = {}
+    f = a.photos / "credits.json"
+    if f.is_file():
+        credits = {c["file"]: {k: v for k, v in c.items() if k != "file"} for c in json.loads(f.read_text())}
+    out = a.out or (Path(where) / "rock" if Path(where).is_dir() else Path("rock"))
+    faces = crag.recover(a.photos, out, frame, survey, cell=a.cell or .1, credits=credits)
+    if not faces:
+        sys.exit("no cliff could be recovered: it takes several photos of the same rock from different spots, at least three of which know where they were taken")
+    print(f"{len(faces)} walls and {sum(int((f.data['sure'] > .4).sum()) * f.cell ** 2 for f in faces):.0f} square metres of real rock in {out}")
 
 
 def show_library(a):
@@ -655,6 +778,8 @@ def main(argv=None):
     q.add_argument("--no-lidar", action="store_true")
     q.add_argument("--ground", type=Path, action="append", metavar="FILE.tif", help="a survey of the bare ground you have yourself, as a GeoTIFF; it goes before every other (repeat for more tiles)")
     q.add_argument("--wall", type=Path, action="append", metavar="FILE.npz", help="a cliff's face as it was matched across many photos (repeat for more)")
+    q.add_argument("--rock", choices=("granite", "limestone", "karst", "sandstone", "basalt", "gneiss", "slate", "conglomerate", "tuff", "chalk"), help="the kind of rock the cliffs are made of, where the world's rock map has it wrong")
+    q.add_argument("--touches", type=Path, metavar="FOLDER", help="corrections to lay over the build, if not in the world's own touches/ (photocopy/touches.py says what they can be)")
     q.add_argument("--coarse", action="store_true", help="round the world's latitude and longitude to about a kilometre")
     camera_options(q)
     q.set_defaults(fn=make)
@@ -695,6 +820,13 @@ def main(argv=None):
     q.add_argument("--port", type=int, default=4173)
     q.set_defaults(fn=view)
 
+    q = sub.add_parser("houses", help="lay the house fronts in a photo flat to look at, and stand the houses again as you say they are")
+    q.add_argument("world", type=Path)
+    q.add_argument("file", nargs="?", type=Path, metavar="FILE.json", help="what you saw, a list with an entry for each house")
+    q.add_argument("--sheet", type=Path, metavar="FILE.jpg", help="draw the fronts there, square on and with a metre rule; also says which words a file may use")
+    q.add_argument("--photo", metavar="ID", help="which photo, if the world has more than one")
+    q.set_defaults(fn=tell_houses)
+
     q = sub.add_parser("still", help="fine pictures of a world, saved to files with no window open")
     q.add_argument("world", type=Path)
     q.add_argument("--view", action="append", metavar="WORDS", help="where from: 'photo', 'photo=ID', 'view=2' or 'at=x,y,z,yaw,pitch,vfov', then how far aside: right= up= back= (metres), "
@@ -705,6 +837,20 @@ def main(argv=None):
     q.add_argument("--soft", action="store_true", help="draw without a graphics card: slow, and the same picture")
     q.set_defaults(fn=still)
 
+    q = sub.add_parser("dossier", help="what is known of a place before anybody looks: walls, roofs, roads, rock, plants, each with how sure it is; of a built world, or in ten seconds of any place on Earth")
+    q.add_argument("world", nargs="?", type=Path)
+    q.add_argument("--at", type=_place, metavar="LAT,LON")
+    q.add_argument("--when", type=_when, help="local time, e.g. 2025-07-15T16:30")
+    q.add_argument("--json", action="store_true", help="every number, for a program")
+    q.set_defaults(fn=show_dossier)
+
+    q = sub.add_parser("review", help="where a careful look at a world pays most: what fills the picture and is least sure, beside real photos from round there")
+    q.add_argument("world", type=Path)
+    q.add_argument("--most", type=int, default=8, help="how many things to ask about")
+    q.add_argument("--draw", type=int, default=0, metavar="N", help="also draw the world's N best views, to look at beside the photos")
+    q.add_argument("--no-photos", action="store_true", help="don't ask Wikimedia Commons")
+    q.set_defaults(fn=show_review)
+
     q = sub.add_parser("folk", help="who would be about in a place, what they do and where; of a built world, or of any place without building it")
     q.add_argument("world", nargs="?", type=Path)
     q.add_argument("--at", type=_place, metavar="LAT,LON")
@@ -712,6 +858,17 @@ def main(argv=None):
     q.add_argument("--map", type=Path, metavar="PNG", help="also draw them on a plan of the place")
     q.set_defaults(fn=show_folk)
 
+    q = sub.add_parser("cliff", help="the real rock of a cliff, its shape and its own colour, out of many photos of it or a laser scan")
+    q.add_argument("place", metavar="WORLD or LAT,LON")
+    how = q.add_mutually_exclusive_group(required=True)
+    how.add_argument("--scan", type=Path, metavar="FILE.las", help="a laser scan of the cliff, .las or .laz; it need not say where it was made")
+    how.add_argument("--photos", type=Path, metavar="FOLDER", help="photos of the cliff by anybody, from as many spots as possible; a credits.json beside them says whose they are")
+    q.add_argument("--reach", type=float, default=1000, help="how far from the middle to look for cliffs, metres")
+    q.add_argument("--cell", type=float, help="how fine to lay the rock out, metres (0.1 from photos, 0.25 from a scan)")
+    q.add_argument("--license", help="whose the scan is and on what terms, to be kept with the rock")
+    q.add_argument("--ground", type=Path, action="append", metavar="FILE.tif", help="a survey of your own")
+    q.add_argument("--out", type=Path)
+    q.set_defaults(fn=cliff)
     q = sub.add_parser("library", help="the finished trees that come with Photocopy: list them, ask what belongs in a place, or take one out for another program")
     q.add_argument("at", nargs="?", type=_place, metavar="LAT,LON", help="what grows here, and what each is planted as")
     q.add_argument("--elevation", type=float, default=0.0, metavar="M", help="how high the place lies; the woods change with height")

@@ -77,7 +77,7 @@ def _settle(im: np.ndarray, hole: np.ndarray, at: np.ndarray, sy: np.ndarray, sx
     return at
 
 
-def weave(rgb: np.ndarray, sky: np.ndarray, hole: np.ndarray, close: float = 0.6) -> np.ndarray | None:
+def weave(rgb: np.ndarray, sky: np.ndarray, hole: np.ndarray, close: float = 3.0) -> np.ndarray | None:
     """For every pixel of `hole`, the pixel of `sky` to take instead, as rows and columns; elsewhere each pixel itself.
     `close` is how much it matters that a piece comes from as high in the sky: much for cloud, which lies in layers, little for
     aurora, which hangs in curtains.
