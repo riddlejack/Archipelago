@@ -19,7 +19,7 @@ from fnmatch import fnmatchcase
 import numpy as np
 
 from .buildings import linear
-from .flora_plants import PLANTS
+from .flora_plants import BY_HAND, PLANTS
 from .flora_trees import TOWNS, TREES
 from .flora_where import EDGES, FLORAS, SWARDS
 from .sources import ecoregions, natives
@@ -143,8 +143,18 @@ def floras() -> dict[str, Flora]:
 
 @functools.lru_cache(1)
 def catalogue() -> tuple[Plant, ...]:
+    return _plants(PLANTS)
+
+
+def by_name(name: str) -> Plant | None:
+    """A bush or a flower by its Latin or its common name, also one of those that are only ever set by hand."""
+    name = name.strip().lower()
+    return next((q for q in (*catalogue(), *_plants(BY_HAND)) if name in (q.latin.lower(), q.name.lower())), None)
+
+
+def _plants(text: str) -> tuple[Plant, ...]:
     out = []
-    for name, latin, form, colour, h, wide, per, where, more in _rows(PLANTS):
+    for name, latin, form, colour, h, wide, per, where, more in _rows(text):
         first, _, second = colour.partition("/")
         homes = {w.rstrip("!").partition(":")[0]: float(w.rstrip("!").partition(":")[2] or 1) for w in where.split()}
         known = {}

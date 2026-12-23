@@ -1364,7 +1364,7 @@ def raise_all(w, log) -> None:
             mesh["rows"] = np.vstack([W, S])
         mesh["shops"] = [dict(n=s["name"], k=s["kind"], c=s["colour"]) for s in shops]
         mesh["shop_row"] = first
-        q = mesh["facts"][[not s[0].startswith("terrace wall/") for s in mesh["spans"]], 36]
+        q = mesh["facts"][[not s[0].startswith(("terrace wall/", "garden wall/")) for s in mesh["spans"]], 36]
         n = len(q)
         m, h = int((q == 1).sum()), int((q == 0.5).sum())
         if m:
@@ -1384,7 +1384,7 @@ def raise_all(w, log) -> None:
         w.note("building outlines", "mapped", "Overture Maps", f"{n - plots:,}")
         if plots:
             w.note("building outlines", "inferred", heights.CREDIT[0], f"{plots:,} houses where satellite pictures show buildings and no map has drawn any: where one ends and the next begins is guessed, and boxes drawn by a machine were let out to meet their neighbours")
-        if marks := sum(bool(j.tags.get("look")) and j.tags.get("what") != "terrace wall" for j in jobs):
+        if marks := sum(bool(j.tags.get("look")) and j.tags.get("what") not in ("terrace wall", "garden wall") for j in jobs):
             w.note("churches, palaces, towers and other landmarks", "invented", "", f"{marks:,}: outline, mapped parts and height are real where the map or the laser has them; mouldings, windows, caps and statues follow the kind of building and the region")
         w.note("facades", "invented", "", "windows, doors, balconies, colours and the shops without a name follow each building's type, height and region, not its real face")
         if len(mesh["items"]):
@@ -1398,7 +1398,7 @@ def raise_all(w, log) -> None:
     names = {k: j.family.name for k, j in zip(keys, jobs)}
     w.data["faces"] = [names[s[0]] for s in mesh["spans"]] if mesh else []  # for what they are faced with (facing.py)
     w.data["towers"] = mesh.pop("towers", {})  # for a photo to measure (fronts.towers)
-    stands = [i for i, j in enumerate(jobs) if not j.tags.get("bridge") and not keys[i].startswith("terrace wall/")]  # a bridge has air under it, and is in w.data["bridges"]; a terrace wall is ground
+    stands = [i for i, j in enumerate(jobs) if not j.tags.get("bridge") and not keys[i].startswith(("terrace wall/", "garden wall/"))]  # a bridge has air under it, and is in w.data["bridges"]; a terrace wall is ground
     w.data["footprints"] = [(jobs[i].plan["stands"] if jobs[i].plan else jobs[i].poly, jobs[i].height, jobs[i].near) for i in stands]
     w.data["footprint_keys"] = [keys[i] for i in stands]
     w.data["footprint_laser"] = {keys[i] for i in stands if jobs[i].laser is not None}  # their roofs were measured: no photo knows better
@@ -1414,7 +1414,7 @@ def _shops(w, jobs, close) -> list[dict]:
     for f in w.data["near"].get("place", []):
         k = fa.shop_kind(f.props.get("basic_category"))
         if k is not None and f.name and f.geom.geom_type == "Point" and (f.props.get("confidence") or 0) > 0.55 and f.props.get("operating_status") in (None, "open"):
-            places.append((f.props["confidence"], f.name, k, f.geom))
+            places.append((f.props["confidence"], fa.spelled(f.name), k, f.geom))
     if not close:
         return []
     fronts, own = [], []

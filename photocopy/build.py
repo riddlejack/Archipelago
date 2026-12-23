@@ -341,7 +341,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
             if aerial is not None:
                 w.credits["naip"] = imagery.CREDIT["naip"]
                 w.note("near ground detail", "surveyed", "NAIP aerial imagery", "0.6 m")
-            round_ = imagery.naip(fr, Grid(mid, 3072))
+            round_ = _picture_of(fr, Grid(mid, 3072), 40)
         except net.Unavailable:
             pass
     # a map draws a river between its banks; how much of that is stones at low water the infrared can tell, where no laser has. And
@@ -1195,6 +1195,7 @@ def build(w: World, log=None) -> World:
     bridges.lay(w)
     cliffs.find(w)
     water.cut_banks(w)
+    w._fences = None  # (they stand on ground that is only now what it will be)
     drywall.lay(w)
     paving.lay(w)
     embank.sharp(w)
