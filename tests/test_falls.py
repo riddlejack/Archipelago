@@ -134,3 +134,24 @@ def test_nothing_stands_in_a_fall_or_in_its_blast():
     assert falls.struck(w, x, z, np.full(3, 2.0)).tolist() == [True, False, False]
     w.data["falls"] = []
     assert not falls.struck(w, x, z, np.full(3, 2.0)).any()
+
+
+def test_a_fall_is_where_the_water_is_not_only_where_the_line_runs():
+    """The map's line keeps to one side of a brink 20 m broad; beside it the rock stands 3 m higher."""
+    w = Place()
+    w._running = None
+    for h, g in zip(w.ground, w.grids):
+        x, z = g.centres()
+        x, z = np.broadcast_arrays(x, z)
+        h[(x > 7) & (z < 0)] += 3
+    river = [dict(poly=shapely.box(-14, -120, 14, 120), kind="river")]
+    f = falls.find(w, river)[0]
+    v = f["verts"].reshape(-1, 8)
+    assert f["wide"] > 20 and f["foot"][0] < -2 and v[v[:, 6] > 0, 0].max() < 9
+
+
+def test_a_river_is_fullest_when_the_snow_melts():
+    from datetime import datetime
+    place = lambda m: SimpleNamespace(when=datetime(2025, m, 20), frame=SimpleNamespace(lat=37.73, lon=-119.55), origin_elevation=1500.0, ground=[np.full((4, 4), 700.0)], credits={})
+    got = [falls._season(place(m), 0.0) for m in range(1, 13)]
+    assert int(np.argmax(got)) in (3, 4, 5) and got[4] > 1.3 and got[8] < .9 and falls._season(SimpleNamespace(when=None), 0.0) == 1

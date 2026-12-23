@@ -189,3 +189,18 @@ def test_a_river_between_quays_lies_level_whatever_boats_the_survey_met_and_a_br
     assert np.ptp(lev[wet]) < .01 and -1.4 < lev[wet].mean() < -.7
     lev, _, fz = water._run(wet, np.where(wet, .004 * 2 * along, 5.0) + .05 * rng.standard_normal(wet.shape), 2.0)
     assert 1.8 < lev[290, 30] - lev[10, 30] < 2.8 and np.median(fz[wet]) < 0
+
+
+def test_a_stone_in_a_river_trails_a_wake_and_winds_up_no_rings():
+    m = np.ones((120, 120), bool)
+    m[58:62, 38:42] = False
+    whole, stones = water._whole(m, 1.0)
+    assert whole.all() and len(stones) == 1
+    u = np.zeros((120, 120, 2))
+    u[..., 0] = 1.6
+    t = water._wakes(stones, u, 1.0)
+    assert t[:, :36].max() < .05 and t[50:70, 45:60].max() > .3  # below it, not above
+    assert t[60, 55] < .5 * t[:, 55].max()  # a V: open in the middle
+    n = np.random.default_rng(1).normal(size=(120, 120))
+    a = water._along(n, u, 1.0)
+    assert np.abs(np.diff(a, axis=1)).mean() < 1.05 * np.abs(np.diff(a, axis=0)).mean()
