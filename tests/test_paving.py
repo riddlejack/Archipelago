@@ -109,3 +109,18 @@ def test_an_open_place_ends_at_the_kerb():
     assert (a[:-1, 4] <= paving.BORDER + 1e-6).all() and (a[:-1, 7] == 2).all() and (a[:, 5] > .1).all()  # it stands as high, and the place goes on behind it
     assert k[runs[0][0] + runs[0][1] - 1, 0] == a[0, 0]  # no gap between one and the next
     assert runs[0][-1] == runs[1][-1] == 1
+
+
+def test_tar_stops_at_a_brick_street():
+    side, drive = road([(-45, -80), (-45, 0)]), road([(45, 14), (45, 0)], "service")
+    w = town("IT", [side, drive])
+    for s in w.data["near"]["segment"][:2]:
+        s.props["road_surface"] = [{"value": "paving_stones", "between": None}]
+    paving.lay(w)
+    P, I, _ = w.data["carriage"]
+    tar = shapely.union_all([t for t in shapely.polygons(P[I][:, :, :2].astype(float)) if t.area > 1e-6])
+    for x in (-45, 45, -70):  # a side street that ends there, a drive, and no other
+        assert not tar.intersects(shapely.Point(x, 0).buffer(1.5))
+    assert tar.contains(shapely.Point(-45, -30)) and tar.contains(shapely.Point(0, 0))  # but the crossing is of tar
+    bricks = shapely.union_all([shapely.Polygon(np.concatenate([q[:, :2], (q[:, :2] + q[:, 2:4] * q[:, 4:5])[::-1]])) for r in w.data["kerb_runs"] if (q := rows(w, r))[:, 5].max() < .05])
+    assert bricks.contains(shapely.Point(-45, 0).buffer(1.5))

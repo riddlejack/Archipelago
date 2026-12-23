@@ -286,8 +286,8 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
       kerb.assign(mix(kerb, mix(ka.rgb.mul(r.tint), kb.rgb.mul(C.tint), step(1.5, part)), faced));
     }
     // in New York half of them are nosed with steel, rusted, and rubbed bright by tyres
-    const nosed = step(1.5, kb.w).mul(step(0.45, fract(kb.w.mul(7.7)))).mul(oneMinus(faced)).toVar(), nose = nosed.mul(max(step(part, 1.5), smoothstep(0.052, 0.048, t))).toVar(), rubbed = smoothstep(0.5, 0.72, texture(noiseTexture(), vec2(s.div(5.7), flat.y.div(0.21))).b.mul(0.65).add(texture(noiseTexture(), vec2(s.div(1.9), flat.y.div(0.09).add(0.4))).g.mul(0.35))).toVar();
-    kerb.assign(mix(kerb, mix(mix(vec3(0.052, 0.040, 0.031), vec3(0.10, 0.060, 0.034), n1), vec3(0.155, 0.15, 0.145), rubbed.mul(0.7)), nose));
+    const nosed = step(1.5, kb.w).mul(step(0.45, fract(kb.w.mul(7.7)))).mul(oneMinus(faced)).toVar(), nose = nosed.mul(max(step(part, 1.5), smoothstep(0.052, 0.048, t))).toVar(), rise_ = select(part.lessThan(1.5), p.y, t), rubbed = smoothstep(0.42, 0.8, texture(noiseTexture(), vec2(s.div(3.3), rise_.div(0.55))).b.mul(0.6).add(texture(noiseTexture(), vec2(s.div(1.1), rise_.div(0.4).add(0.4))).g.mul(0.4))).toVar();
+    kerb.assign(mix(kerb, mix(mix(vec3(0.052, 0.040, 0.031), vec3(0.10, 0.060, 0.034), n1), vec3(0.125, 0.119, 0.112), rubbed.mul(0.6)), nose));
     // the face takes the splashes, and is black at its foot
     kerb.mulAssign(select(part.lessThan(1.5), mix(float(0.42), float(0.84), smoothstep(0, 0.11, t.div(0.015).sub(0.25).mul(0.19).add(n3.sub(0.5).mul(0.06)))), float(1)));
     // the channel: concrete by an American kerb, else the road's own tar under a line of silt
