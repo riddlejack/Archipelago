@@ -73,7 +73,7 @@ def plan(w, jobs) -> int:
     lines, n = None, 0
     for j in jobs:
         p, f = j.tags, j.family
-        if not j.near or j.poly.area < (300 if f.name == "station" else GREAT) or p.get("thing") or p.get("part") and f.name != "station" or j.height > 26 or j.shape not in (None, "flat", "round", "sawtooth"):
+        if not j.near or j.poly.area < (300 if f.name == "station" else GREAT) or p.get("thing") or p.get("deck") or p.get("part") and f.name != "station" or j.height > 26 or j.shape not in (None, "flat", "round", "sawtooth"):
             continue
         if lines is None:
             lines = tracks(w)

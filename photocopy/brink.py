@@ -18,6 +18,10 @@ def mass(u: dict) -> tuple[np.ndarray, np.ndarray]:
     q, wet = u["near"], u.get("wet")
     on = (q > 0) & (True if wet is None else ~(np.asarray(wet) > .5)) & (True if u.get("leafy") is None else (u["leafy"] > .5) | (u["land"] > 1 / FAR))
     h = on.shape[0]
+    if u.get("leafy") is not None and wet is not None:  # a patch the network says nothing of, between twigs and the lower edge, is the shade under them
+        gap = int(.16 * h)
+        whole = ndimage.binary_closing(np.pad(on, ((gap, gap), (0, 0)), constant_values=((False, True), (False, False))), np.ones((gap, 1), bool))[gap:-gap]
+        on |= whole & (u["leafy"] > .5) & ~(np.asarray(wet) > .5)
     top = np.where(on[::-1].all(0), 0, h - np.argmin(on[::-1], 0))
     top = ndimage.median_filter(top, 2 * (on.shape[1] // 90) + 1, mode="nearest")
     return top, (h - top) / h
