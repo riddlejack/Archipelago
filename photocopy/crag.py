@@ -319,6 +319,11 @@ def recover(folder: Path, out: Path, frame=None, survey=None, known: dict[str, S
     found = compare(sp, todo, work, log)
     focal, at = told(files, frame)
     rigs = together.solve(sp, found, focal)
+    groups = []
+    for r in rigs:  # the biggest group first; it often takes in the smaller ones whole
+        if sum(any(n in g.shots for g in groups) for n in r.shots) < .6 * len(r.shots):
+            groups.append(together.join(r, sp, found, log=log))
+    rigs = groups
     log("photos that fit together: " + ", ".join(str(len(r.shots)) for r in rigs))
     faces = []
     h, x, z = survey
@@ -329,12 +334,14 @@ def recover(folder: Path, out: Path, frame=None, survey=None, known: dict[str, S
     skin = together.surface(*survey)
     for r in rigs:
         try:
-            r = together.settle(r, known) if known and sum(n in known for n in r.shots) else together.by_gps(r, at, ground)[0]
-            r, off = together.onto(r, *skin)
+            if known and any(n in known for n in r.shots):
+                r = together.settle(r, known)  # each cliff is seated on the survey later, by itself
+            else:
+                r, _ = together.onto(together.by_gps(r, at, ground)[0], *skin)
         except ValueError as e:
             log(f"a group of {len(r.shots)}: {e}")
             continue
-        log(f"a group of {len(r.shots)} lies on the survey to {off:.2f} m")
+        log(f"a group of {len(r.shots)} stands on the survey")
         dots = rock(r, folder, log=log)
         for line, ring, low, high in lines:
             for bit in pieces(line, ring):

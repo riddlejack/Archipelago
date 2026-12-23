@@ -123,6 +123,62 @@ def solve(sp: dict[str, cracks.Spots], found: dict[tuple[str, str], np.ndarray],
     return sorted(rigs, key=lambda r: -len(r.shots))
 
 
+def join(rig: Rig, sp: dict[str, cracks.Spots], found: dict[tuple[str, str], np.ndarray], least: int = 40, off: float = 5.0, rounds: int = 2, log=lambda s: None) -> Rig:
+    """Place more photos in a rig that already stands: each finds its own spot from rock the others have measured. The solver
+    gives up on many photos that this places in a second."""
+    import pycolmap as pc
+    from scipy.spatial import cKDTree
+    rig = Rig(dict(rig.shots), rig.points, [np.asarray(s) for s in rig.seen], list(rig.names), rig.miss)
+
+    def rock(n):
+        """Which point each spot of a photo is, or -1."""
+        s, k = rig.shots[n], rig.names.index(n)
+        i = np.array([a for a, w in enumerate(rig.seen) if k in w], int)
+        if len(i) < 20:
+            return None
+        u, v, _ = s.see(rig.points[i])
+        d, j = cKDTree(np.stack([u, v], 1)).query(sp[n].at)
+        return np.where(d < 2.5, i[np.minimum(j, len(i) - 1)], -1)
+    for _ in range(rounds):
+        have, told = {}, {}
+        for (a, b), m in found.items():
+            for new, old, side in ((a, b, 0), (b, a, 1)):
+                if new in rig.shots or old not in rig.shots or new not in sp or len(m) < 20:
+                    continue
+                if old not in have:
+                    have[old] = rock(old)
+                if have[old] is not None:
+                    p = have[old][m[:, 1 - side]]
+                    told.setdefault(new, []).append((m[p >= 0, side], p[p >= 0]))
+        n = len(rig.shots)
+        for new, l in told.items():
+            spot, p = np.concatenate([a for a, _ in l]), np.concatenate([b for _, b in l])
+            spot, p = np.unique(np.stack([spot, p], 1), axis=0).T if len(p) else (spot, p)
+            if len(p) < least:
+                continue
+            W, H = (int(q) for q in sp[new].size)
+            best = None
+            for f in np.geomspace(.6, 6, 14) * max(W, H):
+                cam = pc.Camera(model="SIMPLE_RADIAL", width=W, height=H, params=[f, W / 2, H / 2, 0])
+                e = pc.AbsolutePoseEstimationOptions()
+                e.ransac.max_error = off
+                got = pc.estimate_and_refine_absolute_pose(sp[new].at[spot].astype(float) + .5, rig.points[p], cam, e, {"refine_focal_length": True, "refine_extra_params": True})
+                if got and (best is None or got["num_inliers"] > best[0]):
+                    best = got["num_inliers"], got["cam_from_world"], [float(v) for v in cam.params], np.asarray(got["inlier_mask"], bool)
+            if best is None or best[0] < least * .75 or best[0] < .4 * len(p) or not .4 * max(W, H) < best[2][0] < 40 * max(W, H) or abs(best[2][3]) > .6:
+                continue
+            R = np.asarray(best[1].rotation.matrix())
+            f, cx, cy, k1 = best[2]
+            rig.shots[new] = Shot(new, (W, H), R, -R.T @ np.asarray(best[1].translation), f, cx - .5, cy - .5, k1, 0.0)
+            rig.names.append(new)
+            for q in np.unique(p[best[3]]):
+                rig.seen[q] = np.append(rig.seen[q], len(rig.names) - 1)
+        log(f"{len(rig.shots) - n} more photos found their own spot")
+        if len(rig.shots) == n:
+            break
+    return rig
+
+
 def _rig(rec) -> Rig:
     shots, at = {}, {}
     for i, im in rec.images.items():

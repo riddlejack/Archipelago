@@ -117,3 +117,29 @@ def test_a_lens_does_not_fold_the_world_back_into_the_picture():
     x = np.linspace(0, 40, 400)
     u, _, z = s.see(s.eye + (np.stack([x, 0 * x, 0 * x + 5], 1)) @ s.R)
     assert (z > 0).all() and (np.diff(u) > 0).all()
+
+
+def test_a_photo_the_solver_left_out_finds_its_own_spot():
+    pytest.importorskip("pycolmap")
+    from photocopy.cracks import Spots
+    r = rig()
+    rng = np.random.default_rng(0)
+    sp, at = {}, {}
+    for n, s in r.shots.items():
+        u, v, _ = s.see(r.points)
+        see = np.flatnonzero((u > 0) & (u < 1200) & (v > 0) & (v < 800))
+        at[n] = see
+        sp[n] = Spots(np.stack([u, v], 1)[see].astype(np.float32) + rng.normal(0, .5, (len(see), 2)).astype(np.float32), np.zeros((len(see), 1), np.float32), s.size)
+    found = {}
+    for b in ("p3", "p5"):  # what p4 shares with its neighbours, a tenth of it wrong
+        both = np.intersect1d(at["p4"], at[b])
+        m = np.stack([np.searchsorted(at["p4"], both), np.searchsorted(at[b], both)], 1)
+        m[::10, 1] = rng.permutation(m[::10, 1])
+        found["p4", b] = m
+    names = [n for n in r.names if n != "p4"]
+    seen = [np.array([names.index(r.names[i]) for i in s if r.names[i] != "p4"], int) for s in r.seen]
+    less = Rig({n: r.shots[n] for n in names}, r.points, seen, names, .5)
+    got = together.join(less, sp, found)
+    assert len(got.shots) == 9 and len(less.shots) == 8
+    assert np.linalg.norm(got.shots["p4"].eye - r.shots["p4"].eye) < .5
+    assert got.shots["p4"].f == pytest.approx(1500, rel=.01)
