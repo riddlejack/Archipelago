@@ -224,7 +224,16 @@ def make(ident: str, sp: dict, tmp: Path) -> dict:
         bake.drop(o)
         boxes.append(dict(lift=round(float(mid[2]), 4), sides=box))
         wide = []
-        for j in range(3):  # single leaves, no two alike; the last is a truss where there are flowers
+        still = dry and not sp["frond"].get("fern")  # a palm's leaflets each hang in a bow, so what is drawn of one is three lengths of it, and every one stays in its place
+        for j in range(3) if still else ():
+            one, side = leaves.joint(bare, j)
+            v = one.v
+            one = leaves.Mesh(np.column_stack([v[:, 1] / side, v[:, 0] * .96 + .02, v[:, 2]]).astype(np.float32), one.f[:, ::-1], one.uv, one.tint, one.what)
+            sheet.append((shoot(one, PX), (13 + j) % SHEET, 3))
+            wide.append(round(side, 4))
+        if still:
+            boxes[-1]["still"] = 1
+        for j in range(0 if still else 3):  # single leaves, no two alike; the last is a truss where there are flowers
             one = leaves.petals(sp, np.random.default_rng(5)) if j == 2 and k == 0 and "flower" in sp else leaves.piece(bare, np.random.default_rng(5 + j))
             if j == 2 and star:
                 one, reach = ended(one)
@@ -237,7 +246,7 @@ def make(ident: str, sp: dict, tmp: Path) -> dict:
     usual = []
     for low, high in ((133, 217), (0, 133), (217, 256)):  # leaf, twig, flower
         px = np.vstack([lin(r["colour"][..., :3])[(r["what"][..., 0] >= low) & (r["what"][..., 0] < high) & (r["what"][..., 3] > 200)] for sheet in raw[:1 if dry else 2] for r, x, y in sheet[:6]])
-        usual.append(px.mean(0) if len(px) else np.full(3, .2))
+        usual.append(px.mean(0) if len(px) else .93 * leaves.linear(sp["frond"]["stem"]) if dry and low == 0 else np.full(3, .2))  # (a palm's midribs are limbs, not twigs)
     W = PX * SHEET
     colours, facts, cover = [], [], []
     for sheet in raw:
@@ -254,7 +263,18 @@ def make(ident: str, sp: dict, tmp: Path) -> dict:
     Image.fromarray(np.hstack(facts)).save(OUT / f"{ident}.n.webp", quality=84, method=6)
     body, n = standing(ident, sp)
     near = []
-    for s in twigs:
+    for d, s in enumerate(twigs):
+        if boxes[d].get("still"):
+            kind, r = sp | dict(dry=bool(d)), np.random.default_rng(2)
+            pick = np.arange(len(s.at)) if len(s.at) <= UNITS // 3 else np.sort(r.choice(len(s.at), UNITS // 3, replace=False))
+            at, much = np.array(leaves.joints(kind)), r.uniform(.65, 1.35, len(pick))
+            bend = np.stack([leaves.falls(kind, at, float(u)) for u in much])  # leaflet, joint, (back, down)
+            P = np.stack([at[None] - bend[..., 0], np.zeros(bend.shape[:2]), -bend[..., 1]], -1)
+            P = s.at[pick][:, None] + np.einsum("nij,nkj->nki", s.turn[pick], P)
+            q = np.concatenate([P[:, :-1], np.diff(P, axis=1), np.repeat(s.turn[pick][:, None, :, 1], 3, 1)], 2).reshape(-1, 9)
+            light = np.repeat(s.light[pick], 3)
+            near.append(np.clip(np.rint(q * 20000), -32767, 32767).astype("<i2").T.tobytes() + _u8(light / 2).tobytes() + bytes(len(q)))
+            continue
         brush = "needle" in sp and sp["needle"].get("lie") != "flat" and not s.bloom.any()
         most = int(UNITS * (1.6 if "needle" in sp else 1) / (3 if star else 2 if brush else 1 + 2.3 * s.bloom.mean()))  # needles drawn too large to make up for the missing ones are seen
         pick = np.arange(len(s.at)) if len(s.at) <= most else np.sort(np.random.default_rng(2).choice(len(s.at), most, replace=False))

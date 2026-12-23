@@ -6,7 +6,7 @@ import {
   smoothstep, sqrt, step, texture, textureLoad, transformNormalToView, uniform, varying, vec2, vec3, vec4,
 } from './nodes';
 import { adds, solid } from './casters';
-import { lampShape, thrownLight } from './lamplight';
+import { lampLight, lampShape, thrownLight } from './lamplight';
 import { noiseTexture } from './noise';
 import { GLOW, type Prop } from './props';
 import type { Sky } from './sky';
@@ -193,7 +193,7 @@ export function wires(list: Wire[], g: Glow): THREE.Mesh {
 
 export interface Plate { x: number; y: number; z: number; yaw: number; nx: number; nz: number; kind: Lid; seed: number }
 /** A round cover, a drain; and round a tree's trunk a square of soil, a longer bed of it, an iron grate. */
-export const enum Lid { cover, drain, soil, bed, iron }
+export const enum Lid { cover, drain, soil, bed, iron, valve }
 
 const FILLED = new Set('DE AT CH NL PL CZ LU DK HU SK SI'.split(' ')), OBLONG = new Set('GB IE HK SG MY'.split(' ')), STUDS = new Set('US CA AU NZ PH'.split(' '));
 /** How far the iron of a cover stands up at p, 0 to 1, by what each country casts on it. */
@@ -219,16 +219,17 @@ export function plates(list: Plate[], cc: string): THREE.Mesh {
   const geo = quad(list.length, { at: [list.flatMap((h) => [h.x, h.y, h.z, h.yaw]), 4], lie: [list.flatMap((h) => [h.nx, h.nz, h.kind, h.seed]), 4] });
   geo.setIndex([0, 2, 1, 0, 3, 2]); // face up
   const m = new THREE.MeshStandardNodeMaterial({ alphaTest: 0.5 }), grille = STUDS.has(cc) ? [0.46, 0.29] : [0.25, 0.25], oblong = OBLONG.has(cc), filled = FILLED.has(cc);
-  const at = attribute('at', 'vec4') as N, lie = attribute('lie', 'vec4') as N, n = normalize(vec3(lie.x, 1, lie.y)), cs = cos(at.w), sn = sin(at.w);
-  const flat = positionGeometry.xy.mul(select(lie.z.lessThan(0.5), vec2(0.36, 0.36), select(lie.z.lessThan(1.5), vec2(...grille), select(abs(lie.z.sub(3)).lessThan(0.5), vec2(1.05, 0.62), vec2(0.64, 0.64))))) as N, tree = step(1.5, lie.z) as N;
-  const x = flat.x.mul(cs).add(flat.y.mul(sn)), z = flat.y.mul(cs).sub(flat.x.mul(sn)), w = at.xyz.add(vec3(x, x.mul(lie.x).add(z.mul(lie.y)).negate(), z)), d = cameraPosition.sub(w);
+  const at = attribute('at', 'vec4') as N, told = attribute('lie', 'vec4') as N, small = step(4.5, told.z) as N, lie = vec4(told.xy, told.z.mul(oneMinus(small)), told.w) as N, n = normalize(vec3(lie.x, 1, lie.y)), cs = cos(at.w), sn = sin(at.w);
+  const flat = positionGeometry.xy.mul(select(lie.z.lessThan(0.5), vec2(0.60, 0.60), select(lie.z.lessThan(1.5), vec2(...grille), select(abs(lie.z.sub(3)).lessThan(0.5), vec2(1.05, 0.62), vec2(0.64, 0.64))))) as N, tree = step(1.5, lie.z) as N;
+  const size = mix(float(1), float(0.4), small) as N, x = flat.x.mul(cs).add(flat.y.mul(sn)).mul(size), z = flat.y.mul(cs).sub(flat.x.mul(sn)).mul(size), w = at.xyz.add(vec3(x, x.mul(lie.x).add(z.mul(lie.y)).negate(), z)), d = cameraPosition.sub(w);
   // drawn a little toward the eye, so that ground a few millimetres off does not swallow it
   m.positionNode = select(length(d).lessThan(mix(float(70), float(180), tree)), w.add(n.mul(0.012)).add(d.mul(0.006)), vec3(0, -1e4, 0));
   const p = varying(flat) as N, kind = varying(lie.z) as N, grate = step(0.5, kind), pit = step(1.5, kind), iron = step(3.5, kind), seed = varying(lie.w), r = length(p);
+  const lid = oblong ? step(max(abs(p.x).sub(0.30), abs(p.y).sub(0.22)), 0.02) as N : step(r, 0.345) as N;
   // cast iron: what stands up is polished by tyres and shoes, what lies low holds the dirt
   const slotAt = (q: N): N => smoothstep(0.30, 0.22, abs(fract(q.x.div(0.046)).sub(0.5))).mul(step(abs(q.x), grille[0] - 0.045)).mul(step(abs(q.y), grille[1] - 0.045)).mul(step(0.014, abs(abs(q.y).sub(grille[1] > 0.27 ? 0.085 : 0))));
   const close = smoothstep(16, 5, length(cameraPosition.sub(varying(w)))) as N, high = (q: N): N => mix(casting(q, cc), oneMinus(slotAt(q)), grate), e = 0.0022, up = high(p) as N;
-  const lean = vec2(high(p.add(vec2(e, 0))).sub(high(p.sub(vec2(e, 0)))), high(p.add(vec2(0, e))).sub(high(p.sub(vec2(0, e))))).div(e * 2).mul(0.0035).mul(close).mul(oneMinus(pit)), c1 = varying(cs), s1 = varying(sn);
+  const lean = vec2(high(p.add(vec2(e, 0))).sub(high(p.sub(vec2(e, 0)))), high(p.add(vec2(0, e))).sub(high(p.sub(vec2(0, e))))).div(e * 2).mul(0.0035).mul(close).mul(oneMinus(pit)).mul(max(lid, grate)), c1 = varying(cs), s1 = varying(sn);
   m.normalNode = transformNormalToView(normalize(varying(n).sub(vec3(c1, 0, s1.negate()).mul(lean.x)).sub(vec3(s1, 0, c1).mul(lean.y))));
   const rust = texture(noiseTexture(), p.div(0.7).add(seed.mul(11))) as N, worn = mix(vec3(0.085, 0.080, 0.074), vec3(0.075, 0.052, 0.036), smoothstep(0.45, 0.75, rust.r).mul(0.7)), low = vec3(0.026, 0.023, 0.020).add(rust.g.mul(0.02));
   const poured = vec3(0.20, 0.19, 0.17).mul(rust.b.mul(0.4).add(0.75)), cover = mix(filled ? mix(poured, low, step(0.302, r)) : low, worn, up);
@@ -239,9 +240,14 @@ export function plates(list: Plate[], cc: string): THREE.Mesh {
   const setts = vec3(0.24, 0.235, 0.22).mul(fine.r.mul(0.5).add(0.7)).mul(mix(float(0.35), float(1), smoothstep(0.0, 0.012, min(edge, abs(edge.sub(0.095)))))), kerbed = step(edge, 0.095);
   const bars = step(0.42, fract(r.div(0.062))).mul(step(0.25, r)), spokes = step(abs(fract(atan(p.y, p.x).div(6.2832).mul(8)).sub(0.5)), float(0.035).div(r.max(0.1))).mul(step(0.23, r)), rimmed = max(step(edge, 0.05), step(abs(r.sub(0.24)), 0.018)), metal = clamp(max(max(bars, spokes), rimmed), 0, 1);
   const square = mix(mix(soil, setts, kerbed), mix(soil.mul(0.45), vec3(0.060, 0.056, 0.052), metal), iron);
-  m.colorNode = vec4(mix(mix(cover, mix(worn, vec3(0.003), slot), grate).mul(seed.mul(0.4).add(0.8)), square, pit), select(grate.greaterThan(0.5), float(1), oblong ? step(max(abs(p.x).sub(0.30), abs(p.y).sub(0.22)), 0.02) : step(r, 0.345)));
-  m.roughnessNode = mix(mix(float(0.85), float(0.42), up), mix(float(0.95), float(0.6), metal.mul(iron)), pit);
-  m.metalnessNode = mix(up.mul(0.5), metal.mul(iron).mul(0.35), pit);
+  // round it the tar that was cut to set it, filled again in a ring or a square, black at first
+  const luck = fract(seed.mul(7.31)) as N, far = select(fract(seed.mul(23.7)).lessThan(0.4), max(abs(p.x), abs(p.y)).add(0.03), r) as N;
+  const ring = step(far, luck.mul(0.24).add(0.32).add(rust.g.sub(0.5).mul(0.02))), tar = mix(vec3(0.030), vec3(0.085, 0.083, 0.080), fract(seed.mul(3.7))).mul(texture(noiseTexture(), p.div(0.11)).b.mul(0.5).add(0.75)) as N;
+  const shade = vec4(mix(mix(mix(tar, cover, lid), mix(worn, vec3(0.003), slot), grate).mul(seed.mul(0.4).add(0.8)), square, pit), select(grate.greaterThan(0.5), float(1), max(lid, ring))) as N;
+  m.colorNode = shade;
+  m.emissiveNode = shade.rgb.mul(lampLight(positionWorld).add(thrownLight(positionWorld, vec3(0, 1, 0), float(0))));
+  m.roughnessNode = mix(mix(float(0.88), float(0.42), up.mul(max(lid, grate))), mix(float(0.95), float(0.6), metal.mul(iron)), pit);
+  m.metalnessNode = mix(up.mul(0.5).mul(max(lid, grate)), metal.mul(iron).mul(0.35), pit);
   const mesh = still(geo, m);
   mesh.receiveShadow = true;
   return mesh;

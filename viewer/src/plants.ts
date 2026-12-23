@@ -2,30 +2,34 @@
 // squares of ground sown once each, always the same way, from the builder's list of what grows here.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, attribute, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, int, ivec2, length, mix, mod, normalize, oneMinus, positionWorld, pow, renderGroup, sign, sin, smoothstep, step, texture, textureLoad, time, transformNormalToView, uniform, varyingProperty, vec2, vec3, vec4,
+  Fn, abs, attribute, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, int, ivec2, length, mix, mod, normalize, oneMinus, positionWorld, pow, renderGroup, sign, sin, smoothstep, step, texture, textureLoad, time, transformNormalToView, uniform, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
-import type { Source, WorldDoc } from './load';
+import type { PlantsDoc, Source, WorldDoc } from './load';
 import { mulberry } from './noise';
 import { ASPHALT, BED, FOREST, GRAVEL, GRASS, MOWN, OPEN, PlantGround, SAND } from './plant-ground';
 import { Herbarium, CORE, PIECES, SHELL, SHELL_IN } from './plant-body';
 import type { BrushDoc } from './plant-bush';
 import { FLOWERS } from './plant-bloom';
 import { growPlants, type Bloom } from './plant-grow';
-import { BESIDE, SHEET_ROWS, shelve } from './plant-sheet';
+import { BESIDE, SHEET_ROWS, anew, shelve } from './plant-sheet';
 import { sprays } from './plant-sprays';
-import { LeafLight, shaded, through } from './leaf-light';
-import { Sward, cutStones, shared, thin, type Shared } from './plant-sward';
+import { BushLight, shaded, through } from './leaf-light';
+import { Sward, cutStones, shared, swardTable, thin, type Shared } from './plant-sward';
+import type { Turn } from './season-sums';
 import { Brink } from './plant-brink';
 import { TuftSheet } from './plant-tuft';
 import { usualRock } from './rocks';
 import type { Sky } from './sky';
 import { FOR_KEPT, NEARBY } from './sun-maps';
 import type { Layers, Terrain } from './terrain';
+import { season } from './tree-grow';
 import type { Water } from './water';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
+/** share of the light that a bush's leaves send back white */
+const WAXED = 0.05;
 const PLOT = 16, FACTS = 10; // metres along a sown square; numbers a plant: x y z height, spin width tone which, slope across and down
 /** How far, in its own heights, before a plant starts to thin, how fast, and the least of it that is ever drawn. */
 const WHOLE = 4.2, FALL = 0.95, LEAST = 0.004, NEAR = 2.5; // within NEAR metres nothing thins sooner than that, however crowded the view
@@ -138,8 +142,16 @@ export class Plants {
   private planted = new Float32Array(0);
   private readonly beds = new Map<number, number[]>();
   private bedKinds: number[] = [];
-  private readonly kinds: Kind[] = [];
-  private readonly herbs = new Herbarium();
+  private kinds: Kind[] = [];
+  private herbs = new Herbarium();
+  /** where on the shelf each library shrub's pictures are, by file */
+  private readonly cells = new Map<string, number[]>();
+  private doc: PlantsDoc | null = null;
+  private src!: Source;
+  private sky!: Sky;
+  private terrain!: Terrain;
+  private latitude = 0;
+  private elevation = 0;
   private corners!: THREE.DataTexture;
   private close!: Bunch;
   private far!: Bunch;
@@ -161,10 +173,11 @@ export class Plants {
 
   static async load(src: Source, doc: WorldDoc, sky: Sky, terrain: Terrain, layers: Layers, water: Water): Promise<Plants> {
     const p = new Plants(), d = doc.plants;
+    p.doc = d ?? null; p.src = src; p.sky = sky; p.terrain = terrain; p.latitude = doc.anchor.lat; p.elevation = doc.anchor.elevation;
     if (!d) return p;
     const held = [...new Set(d.bushes.flatMap((b) => (b.brush ? [b.brush.file] : [])))];
     const [colour, low, feed, garden, ...twigs] = await Promise.all([src.bitmap(doc.rings[0].colour), d.low ? src.bin(d.low.file) : null, d.feed ? src.bin(d.feed.file) : null, d.garden ? src.bin(d.garden.file) : null, ...held.map((f) => src.bitmap(f))]);
-    const cells = new Map(held.map((f, i) => [f, shelve(twigs[i])])); // before anything grows, for the sheet is drawn from what was grown
+    held.forEach((f, i) => p.cells.set(f, shelve(twigs[i]))); // before anything grows, for the sheet is drawn from what was grown
     p.ground = new PlantGround(terrain, doc, colour, low ? new Uint8Array(low) : null, feed ? new Uint8Array(feed) : null, water.near0);
     const stones = cutStones(p.ground);
     p.scanned = d.scanned;
@@ -175,27 +188,15 @@ export class Plants {
     p.stands = doc.stands ?? [];
     p.shared = shared(p.ground, sky, d, usualRock(doc));
     const tufts = await TuftSheet.load(src, d.tufts ?? []);
-    p.sward = new Sward(tufts, p.shared, layers, await stones, d.fallen ? { doc: d.fallen, bytes: new Uint8Array(await src.bin(d.fallen.file)) } : null);
+    const fell = d.fallen ? new Uint8Array(await src.bin(d.fallen.file)) : null;
+    p.strewn = fell && { bytes: fell, n: d.fallen!.n };
+    p.sward = new Sward(tufts, p.shared, layers, await stones, fell && { doc: d.fallen!, bytes: fell });
     p.brink = new Brink(p.shared, tufts);
     p.group.add(p.sward.group, p.brink.group);
-    d.bushes.forEach((b, i) => p.kind(b.form, 31 + i * 17, b.leaf, b.bloom, { per: b.per, h: b.h, wide: b.wide, wet: b.wet, fed: b.fed, slope: b.slope, reach: b.form === 'twigs' || b.form === 'stems' || b.form === 'broad' ? 90 : b.form === 'great' ? 160 : b.h[1] > 3 ? 520 : b.h[1] > 0.6 ? 360 : 220, clear: b.form === 'twigs' || b.form === 'stems' ? 0.6 : undefined }, undefined, b.brush && { doc: b.brush, cells: cells.get(b.brush.file)! }));
-    d.flowers.forEach((f, i) => { const closed = f.form === 'lupine' && Math.max(...Object.values(f.per)) >= 0.3; p.kind(f.form, 91 + i * 13, f.colour, null, { per: f.per, h: f.h, drift: 1, reach: closed ? 150 : f.form === 'thistle' ? 50 : Math.min(70, Math.max(32, f.h[1] * 75)), clear: 0.9, closed }, { ...(f as Bloom), closed }); });
-    if (d.edge) {
-      const all = (v: number) => Object.fromEntries([GRASS, 0, 2, 6, 10].map((c) => [c, v]));
-      // stones keep both to a few: they root where silt has settled
-      if (d.edge.sedge) p.kind('sedge', 5, d.edge.leaf, null, { per: { ...all(d.edge.sedge), [GRAVEL]: d.edge.sedge * 0.02 }, h: [0.35, 0.75], wet: [0.3, 5], drift: 0.6, reach: 60, flow: [0, 0.7] });
-      if (d.edge.reed) p.kind('reed', 6, d.edge.leaf, null, { per: { ...all(d.edge.reed), 11: d.edge.reed }, h: d.edge.h, wet: [-1.6, 1.2], drift: 0.8, reach: 100, flow: [0, 0.25] });
-      p.kind('driftwood', 11, [1, 1, 1], null, { per: { [GRAVEL]: 0.006 }, h: [0.7, 3.4], wet: [1.2, 30], reach: 160, slope: 24, flow: [0.3, 9] });
-    }
-    const leaf = d.bushes.find((b) => b.form !== 'sage')?.leaf ?? [0.04, 0.07, 0.02];
-    p.kind('litter', 12, [1, 1, 1], null, { per: { [FOREST]: 0.55 }, h: [0.75, 1.35], reach: 38, slope: 44, clear: 0.4 });
-    p.kind('sapling', 14, leaf, null, { per: { [FOREST]: 0.035 }, h: [0.6, 2.6], reach: 120 });
-    p.byHand = (d.set?.at ?? []).map(([k, ...at]) => [k + p.kinds.length, ...at]);
-    d.set?.kinds.forEach((b, i) => p.kind(b.form, 311 + i * 23, b.colour ?? b.leaf, b.bloom ?? null, { per: {}, h: b.h, wide: b.colour ? undefined : b.wide, slope: 70, reach: 90, clear: 0 }, b.colour ? (b as Bloom) : undefined, undefined, true));
+    p.raise(d);
     if (d.garden && garden) {
       const side = Math.floor((p.ground.half * 2) / PLOT);
       p.planted = new Float32Array(garden);
-      p.bedKinds = d.garden.kinds.map((b, i) => (p.kind(b.form, 211 + i * 19, b.leaf, b.bloom, { per: {}, h: b.h, wide: b.box ? undefined : 1, reach: b.box ? 420 : b.h[1] > 0.6 ? 260 : 170, box: b.box }, FLOWERS.includes(b.form) && b.bloom ? { form: b.form, colour: b.bloom, eye: [0.30, 0.17, 0.02], size: b.form === 'tulip' ? 0.055 : 0.05, h: b.h, leaf: b.leaf } : undefined, undefined, true), p.kinds.length - 1));
       for (let q = 0; q < p.planted.length; q += 7) {
         const key = Math.floor((p.planted[q + 2] - p.ground.z0) / PLOT) * side + Math.floor((p.planted[q + 1] - p.ground.x0) / PLOT), l = p.beds.get(key);
         if (l) l.push(q); else p.beds.set(key, [q]);
@@ -208,6 +209,86 @@ export class Plants {
     p.tall = new Bunch(PIECES, 8000, leafy, true, true);
     p.group.add(p.close.mesh, p.far.mesh, p.tall.mesh);
     return p;
+  }
+
+  /** Grow every kind that `d` tells of. */
+  private raise(d: PlantsDoc): void {
+    d.bushes.forEach((b, i) => this.kind(b.form, 31 + i * 17, b.leaf, b.bloom, { per: b.per, h: b.h, wide: b.wide, wet: b.wet, fed: b.fed, slope: b.slope, reach: b.form === 'twigs' || b.form === 'stems' || b.form === 'broad' ? 90 : b.form === 'great' ? 160 : b.h[1] > 3 ? 520 : b.h[1] > 0.6 ? 360 : 220, clear: b.form === 'twigs' || b.form === 'stems' ? 0.6 : undefined }, undefined, b.brush && { doc: b.brush, cells: this.cells.get(b.brush.file)! }));
+    d.flowers.forEach((f, i) => { const closed = f.form === 'lupine' && Math.max(...Object.values(f.per)) >= 0.3; this.kind(f.form, 91 + i * 13, f.colour, null, { per: f.per, h: f.h, drift: 1, reach: closed ? 150 : f.form === 'thistle' ? 50 : Math.min(70, Math.max(32, f.h[1] * 75)), clear: 0.9, closed }, { ...(f as Bloom), closed }); });
+    if (d.edge) {
+      const all = (v: number) => Object.fromEntries([GRASS, 0, 2, 6, 10].map((c) => [c, v]));
+      // stones keep both to a few: they root where silt has settled
+      if (d.edge.sedge) this.kind('sedge', 5, d.edge.leaf, null, { per: { ...all(d.edge.sedge), [GRAVEL]: d.edge.sedge * 0.02 }, h: [0.35, 0.75], wet: [0.3, 5], drift: 0.6, reach: 60, flow: [0, 0.7] });
+      if (d.edge.reed) this.kind('reed', 6, d.edge.leaf, null, { per: { ...all(d.edge.reed), 11: d.edge.reed }, h: d.edge.h, wet: [-1.6, 1.2], drift: 0.8, reach: 100, flow: [0, 0.25] });
+      this.kind('driftwood', 11, [1, 1, 1], null, { per: { [GRAVEL]: 0.006 }, h: [0.7, 3.4], wet: [1.2, 30], reach: 160, slope: 24, flow: [0.3, 9] });
+    }
+    const leaf = d.bushes.find((b) => b.form !== 'sage')?.leaf ?? [0.04, 0.07, 0.02];
+    this.kind('litter', 12, [1, 1, 1], null, { per: { [FOREST]: 0.55 }, h: [0.75, 1.35], reach: 38, slope: 44, clear: 0.4 });
+    this.kind('sapling', 14, leaf, null, { per: { [FOREST]: 0.035 }, h: [0.6, 2.6], reach: 120 });
+    this.byHand = (d.set?.at ?? []).map(([k, ...at]) => [k + this.kinds.length, ...at]);
+    d.set?.kinds.forEach((b, i) => this.kind(b.form, 311 + i * 23, b.colour ?? b.leaf, b.bloom ?? null, { per: {}, h: b.h, wide: b.colour ? undefined : b.wide, slope: 70, reach: 90, clear: 0 }, b.colour ? (b as Bloom) : undefined, undefined, true));
+    this.bedKinds = (d.garden?.kinds ?? []).map((b, i) => ((b as { gone?: boolean }).gone ? -1 : (this.kind(b.form, 211 + i * 19, b.leaf, b.bloom, { per: {}, h: b.h, wide: b.box ? undefined : 1, reach: b.box ? 420 : b.h[1] > 0.6 ? 260 : 170, box: b.box }, FLOWERS.includes(b.form) && b.bloom ? { form: b.form, colour: b.bloom, eye: [0.30, 0.17, 0.02], size: b.form === 'tulip' ? 0.055 : 0.05, h: b.h, leaf: b.leaf } : undefined, undefined, true), this.kinds.length - 1)));
+  }
+
+  private turning: Promise<unknown> = Promise.resolve();
+  /** what it shows now: which month's plants, and how far its colours have turned */
+  private worn: { month: number; by: Turn; lies: number } | null = null;
+  private strewn: { bytes: Uint8Array; n: number } | null = null;
+  /** Let it be another time of the year. `month`: 1 to 13, 4.5 is the middle of April. Done when everything stands as it should; nothing is half changed meanwhile. */
+  season(month: number): Promise<void> {
+    const done = this.turning.then(() => this.turn(month));
+    this.turning = done.catch(() => undefined);
+    return done;
+  }
+
+  private async turn(month: number): Promise<void> {
+    const d = this.doc, y = d?.year;
+    if (!d || !y) return;
+    const at = (((month - 1) % 12) + 12) % 12, m = Math.floor(at), now = y.now, before = this.worn ?? { month: now, by: { wild: 0, lawn: 0, autumn: 0, bare: 0 }, lies: y.fallen[now] };
+    // a month's number is for its middle
+    const on = (v: number[], x: number) => { const a = (((x - 0.5) % 12) + 12) % 12, i = Math.floor(a); return v[i] + (v[(i + 1) % 12] - v[i]) * (a - i); };
+    const woods = [now + 0.5, at].map((x) => season(this.latitude, this.elevation, x * 30.44));
+    const by: Turn = m === now ? { wild: 0, lawn: 0, autumn: 0, bare: 0 } : { wild: on(y.wild, at) - y.wild[now], lawn: on(y.lawn, at) - y.lawn[now], autumn: (woods[1].autumn - woods[0].autumn) * y.leafy, bare: (woods[1].bare - woods[0].bare) * y.leafy };
+    const lies = m === now ? y.fallen[now] : on(y.fallen, at), autumn = (at + (this.latitude < 0 ? 6 : 0)) % 12;
+    this.shared.lying.value = lies;
+    this.shared.stale.value = m === now ? 0 : autumn < 7 ? 1 : Math.min(1, Math.max(0, autumn < 9 ? 8.5 - autumn : (autumn - 10.4) / 1.2)); // by midwinter they are all brown
+    const keys = Object.keys(by) as (keyof Turn)[];
+    if (keys.some((k) => Math.abs(by[k] - before.by[k]) > 0.03) || Math.abs(lies - before.lies) > 0.05 || (m === now) !== (before.month === now)) this.ground.wear(await this.terrain.turn(by, { cut: this.ground.cut, leaves: this.strewn && { ...this.strewn, was: y.fallen[now], now: lies } }));
+    if (m !== before.month) await this.dress(d, y, m);
+    this.worn = { month: m, by, lies };
+    this.last.set(1e9, 0, 0);
+  }
+
+  /** Grow this place's plants again as they stand in month m, and change them for the old ones all at once. */
+  private async dress(d: PlantsDoc, y: NonNullable<PlantsDoc['year']>, m: number): Promise<void> {
+    const q = y.months[m], cold = this.latitude < 0 ? [5, 6, 7, 8] : [11, 0, 1, 2], here = this.latitude < -12 ? (m + 6) % 12 : m;
+    const want = q.bushes.flatMap((b) => (b?.[3] && y.brushes[b[3]] && !this.cells.has(y.brushes[b[3]].file) ? [y.brushes[b[3]].file] : []));
+    for (const f of new Set(want)) this.cells.set(f, shelve(await this.src.bitmap(f)));
+    const as: PlantsDoc = {
+      ...d, sward: q.sward ?? d.sward, straw: q.straw, flowers: q.flowers ?? d.flowers, edge: d.edge && { ...d.edge, leaf: q.edge ?? d.edge.leaf },
+      bushes: d.bushes.map((b, i) => { const n = q.bushes[i]; return n ? { ...b, form: n[0], leaf: n[1], bloom: n[2], brush: n[3] ? y.brushes[n[3]] : undefined } : b; }),
+      garden: d.garden && { ...d.garden, kinds: d.garden.kinds.map((k) => {
+        const [a, b] = k.months ?? [1, 12], blooms = a <= b ? here + 1 >= a && here + 1 <= b : here + 1 >= a || here + 1 <= b;
+        return { ...k, bloom: blooms ? k.bloom : null, ...(cold.includes(m) && k.winter === 'twigs' ? { form: 'twigs', leaf: [0.07, 0.054, 0.044] as [number, number, number] } : {}), gone: k.winter === 'gone' && !blooms };
+      }) },
+    };
+    const stood = { kinds: this.kinds, herbs: this.herbs, bedKinds: this.bedKinds, byHand: this.byHand, reach: this.reach };
+    anew();
+    Object.assign(this, { kinds: [], herbs: new Herbarium(), reach: 0 });
+    this.raise(as);
+    const grown = { kinds: this.kinds, herbs: this.herbs, bedKinds: this.bedKinds, byHand: this.byHand, reach: this.reach, corners: this.herbs.texture(), dry: q.straw > 0.6 };
+    const leaves = sprays();
+    Object.assign(this, stood); // the old ones stand until the new ones' leaves are painted
+    await leaves.ready;
+    const old = this.close.mesh.material as THREE.Material, was = this.corners;
+    Object.assign(this, grown);
+    this.plots.clear();
+    const leafy = this.material(this.sky, leaves);
+    for (const b of [this.close, this.far, this.tall]) b.mesh.material = leafy;
+    old.dispose(); was.dispose();
+    const t = this.shared.table;
+    (t.image.data as unknown as Float32Array).set(swardTable(as).image.data as unknown as Float32Array);
+    t.needsUpdate = true;
   }
 
   private kind(form: string, seed: number, leaf: readonly [number, number, number], extra: readonly [number, number, number] | null,
@@ -328,7 +409,9 @@ export class Plants {
     };
     // what people planted stands where they put it
     for (const q of this.beds.get(j * Math.floor((g.half * 2) / PLOT) + i) ?? []) {
-      const [n, x, z, h, spin, by, light] = this.planted.subarray(q, q + 7), k = this.bedKinds[n], ways = this.kinds[k].plants, tall = (v: number) => Math.abs(Math.log(h / (this.herbs.plants[v].tall || h)));
+      const [n, x, z, h, spin, by, light] = this.planted.subarray(q, q + 7), k = this.bedKinds[n];
+      if (k < 0) continue; // cut down, or not up yet
+      const ways = this.kinds[k].plants, tall = (v: number) => Math.abs(Math.log(h / (this.herbs.plants[v].tall || h)));
       const near = Math.min(...ways.map(tall)), fit = ways.filter((v) => tall(v) < near + 0.05);
       out[k].push(x, g.height(x, z) - 0.02 * h, z, h, spin, by, light, fit[Math.floor(Math.abs(spin) * 97) % fit.length], g.height(x + 0.5, z) - g.height(x - 0.5, z), g.height(x, z + 0.5) - g.height(x, z - 0.5));
     }
@@ -424,8 +507,8 @@ export class Plants {
     return { p, n, at, lit: mix(p, vec3(held.x, held.y.add(p.y.sub(turn(q.mul(k)).y)), held.z).mul(0.7).add(p.mul(0.3)), leafy), h: q.y.mul(oneMinus(stiff)), col: hue.mul(hue).mul(look.w).mul(tint).mul(mix(float(1), deep.mul(0.45).add(0.33), step(B.w, -0.5).mul(oneMinus(shade)))), uv: vec2(mod(B.y, 4096), floor(B.y.div(4096))).div(4095).add(vec2(crowd.mul(BESIDE), 0)), occ: B.z.abs().sub(step(1.5, B.z.abs()).mul(2)).abs().mul(deep), whole: step(1.5, B.z.abs()), shade, leafy: mix(step(0, B.z), float(0.14), step(B.w, -0.5).mul(oneMinus(shade))) };
   }
 
-  private material(sky: Sky): THREE.MeshStandardNodeMaterial {
-    const m = new THREE.MeshPhysicalNodeMaterial({ side: THREE.DoubleSide }), S = this.shared, { sheet, lean, rows } = sprays();
+  private material(sky: Sky, leaves = sprays()): THREE.MeshStandardNodeMaterial {
+    const m = new THREE.MeshPhysicalNodeMaterial({ side: THREE.DoubleSide }), S = this.shared, { sheet, lean, rows } = leaves;
     m.userData.snow = 'twigs';
     const vCol = varyingProperty('vec3', 'vPlantCol') as N, vNor = varyingProperty('vec3', 'vPlantNor') as N, vOcc = varyingProperty('vec3', 'vPlantOcc') as N, vUv = varyingProperty('vec2', 'vPlantUv') as N, vLit = varyingProperty('vec3', 'vPlantLit') as N;
     m.positionNode = Fn(() => {
@@ -440,21 +523,25 @@ export class Plants {
       vLit.assign(at.xyz.add(lit));
       return at.xyz.add(p).add(vec3(w.x, 0, w.y));
     })();
-    const s = texture(sheet, vUv).bias(-0.7), base = vCol.mul(s.rgb.mul(2)).mul(mix(float(0.80), float(1.05), vOcc.x));
+    const s = texture(sheet, vUv).bias(-0.7), own = texture(lean, vUv), base = vCol.mul(pow(s.rgb.mul(2).add(1e-4), vec3(step(1e-4, own.z).mul(0.45).add(1)))).mul(mix(float(0.80), float(1.05), vOcc.x));
     // a leaf of a library picture turns from its card the way it did when it was made
-    const l = texture(lean, vUv), px = dFdx(positionWorld), py = dFdy(positionWorld), ux = dFdx(vUv), uy = dFdy(vUv), side = sign(ux.x.mul(uy.y).sub(uy.x.mul(ux.y)));
+    const l = own, px = dFdx(positionWorld), py = dFdy(positionWorld), ux = dFdx(vUv), uy = dFdy(vUv), side = sign(ux.x.mul(uy.y).sub(uy.x.mul(ux.y)));
     const right = normalize(px.mul(uy.y).sub(py.mul(ux.y)).mul(side).add(1e-9)), up = normalize(px.mul(uy.x).sub(py.mul(ux.x)).mul(side).add(1e-9)), tilt = l.xy.mul(2).sub(1.004);
     const leaning = normalize(normalize(vNor).add(right.mul(tilt.x).add(up.mul(tilt.y)).mul(sign(dot(cross(right, up), vNor))).mul(1.15).mul(step(1e-4, l.z)))).toVar();
     // many leaves to a dot, and each hides the bright sky from the next: only a near one shines
     const shine = l.z.mul(oneMinus(smoothstep(0.6, 2.5, length(ux).mul(2048)))).toVar();
     const f = thin(sky, S.eye, leaning, vec3(0, 1, 0), base, vOcc.y.mul(vOcc.x.mul(0.6).add(0.4)), float(0.5), vOcc.y.mul(0.8), 0.45);
-    m.colorNode = vec4(f.col, s.a.mul(1.2).max(vOcc.z));
+    // a spray is flat, and one seen along its edge would stand there as a green stick
+    const along = abs(dot(normalize(cross(px, py).add(1e-12)), normalize(S.eye.sub(positionWorld)))), flat = smoothstep(0.16, 0.42, along.add(s.a.mul(0.08))).max(oneMinus(step(0.01, vOcc.y)));
+    m.colorNode = vec4(f.col, s.a.mul(1.2).mul(flat).max(vOcc.z));
     m.alphaTest = 0.4;
     m.normalNode = transformNormalToView(f.normal);
     m.roughnessNode = mix(float(0.85), float(0.42), shine);
     m.specularIntensityNode = mix(float(0.25), float(0.9), shine); // felted and matt: a plain surface this rough turns white against the sun
     m.metalnessNode = float(0);
-    m.setupLightingModel = () => new LeafLight(sky, through(f.col).mul(vOcc.y).mul(0.6)) as never;
+    // grey felt has its shine in its colour already
+    const wax = smoothstep(0.2, 0.55, vCol.g.sub(vCol.b).div(vCol.g.max(1e-3))).mul(vOcc.y.min(1)).mul(vOcc.x.mul(0.8).add(0.2)).mul(WAXED);
+    m.setupLightingModel = () => new BushLight(sky, through(f.col).mul(vOcc.y).mul(0.6), wax) as never;
     m.aoNode = shaded(vOcc.x, vOcc.y);
     m.receivedShadowPositionNode = vLit;
     // a crown is never dark right through: some sun comes on from leaf to leaf, more where it is open

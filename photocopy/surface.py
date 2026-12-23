@@ -232,9 +232,11 @@ def fit_roads(segments, buildings, cc: str | None) -> None:
     roads = [s for s in segments if s.props.get("subtype") == "road" and s.props.get("class") in CARRIAGE and s.geom.length > 1]
     walls = [q for f in buildings if not f.props.get("is_underground") and f.geom.area > 25 for q in getattr(f.geom, "geoms", [f.geom])]
     tree = shapely.STRtree(walls) if walls else None
+    rails = shapely.union_all([s.geom for s in segments if s.props.get("subtype") == "rail" and s.props.get("class") == "tram" and not raised(s)])
     for s in roads:
         p, c = s.props, s.props["class"]
         p.pop("fits", None)
+        p.pop("tracks", None)
         wide = width_of(s)
         told = any(r.get("value") for r in p.get("width_rules") or [])
         if not told and not p.get("open") and cc in WIDE_LANDS and c in WIDE and not raised(s):
@@ -245,6 +247,11 @@ def fit_roads(segments, buildings, cc: str | None) -> None:
             # a corner or a gatehouse may stand in the way at one spot; a tenth of the street may not
             if len(d) > .35 * len(at):
                 wide = min(wide, max(2.8, 2 * float(np.quantile(np.concatenate([d, np.full(len(at) - len(d), 20.0)]), .1)) - 2.2))
+        if not rails.is_empty and not raised(s) and s.geom.length > 4:  # tram tracks lie in the road and not over its kerb
+            along = rails.intersection(s.geom.buffer(wide / 2 + .8, cap_style="flat"))
+            if along.length > .6 * s.geom.length:
+                off = shapely.distance(s.geom, shapely.points([q.interpolate(d).coords[0][:2] for q in getattr(along, "geoms", [along]) if q.length > 1 for d in np.arange(.5, q.length, 3)]))
+                p["tracks"], wide = True, max(wide, 2 * float(np.quantile(off, .9)) + 2.8) if len(off) else wide
         p["fits"] = round(float(wide), 2)
 
 
@@ -355,7 +362,7 @@ def beach(sat: np.ndarray, sand: np.ndarray) -> np.ndarray:
     if dry.sum() < 40:
         return sat
     own = np.median(sat[dry & (lum >= np.percentile(lum[dry], 70))], 0)  # the darker of it is wet, or lay in a cliff's shade
-    full = dry & (sat[..., 0] > .97 * FULL)
+    full = dry & (np.abs(sat[..., 0] - FULL) < .03 * FULL)  # (what is brighter was told by the band itself: imagery.unclipped)
     if full.sum() > .05 * dry.sum():
         true = dry & (sat[..., 0] < .9 * FULL) & (sat[..., 0] > .5 * FULL)
         if true.sum() > 40:
@@ -365,6 +372,32 @@ def beach(sat: np.ndarray, sand: np.ndarray) -> np.ndarray:
             lum = np.where(full, sat[..., 1] * own.mean() / own[1], lum)
     k = np.clip(lum / own.mean(), 0.8, 1.2)[..., None] ** 0.6
     return np.where(sand[..., None], own * k, sat).astype(np.float32)
+
+
+def to_the_foot(k: np.ndarray, sand: np.ndarray, face: np.ndarray, high: np.ndarray, slope: np.ndarray, cell: float) -> np.ndarray:
+    """A beach under a cliff goes on to the foot of it. From above the wall's shade lies there, and reads as turf or dark soil. `high` is metres above the sea."""
+    if not sand.any() or not face.any():
+        return k
+    between = (ndimage.distance_transform_edt(~sand) * cell < 24) & (ndimage.distance_transform_edt(~face) * cell < 26) & (high < 10) & (slope < .6) & np.isin(k, (SOIL, GRASS, SCRUB, FIELD))
+    return np.where(between, SAND, k).astype(k.dtype)
+
+
+def undyed(sat: np.ndarray, wet: np.ndarray, cell: float, reach: float = 60) -> np.ndarray:
+    """The satellite's colours without the sea on dry land. Its squares are wide, its tide was another one, and shallow water over sand is turquoise: along a
+    shore that lies on rocks which are dry here. No rock and no plant is bluer than it is red, so there the land's nearest own colour is laid."""
+    if not wet.any():
+        return sat
+    near = ~wet & (ndimage.distance_transform_edt(~wet) * cell < reach)
+    off = near & (sat[..., 2] > 1.02 * sat[..., 0]) & (sat[..., 1] > 1.05 * sat[..., 0]) & (np.ptp(sat, axis=-1) > .06 * sat.mean(-1))
+    own = ~wet & ~off & (sat[..., 0] > 1.04 * sat[..., 2])
+    if not off.any() or own.sum() < 40:
+        return sat
+    far, at = ndimage.distance_transform_edt(~own, return_indices=True)
+    soft = np.stack([ndimage.gaussian_filter(np.where(own, sat[..., b], 0), 12 / cell) / np.maximum(ndimage.gaussian_filter(own.astype(np.float32), 12 / cell), 1e-3) for b in range(3)], -1)
+    laid = np.where((ndimage.gaussian_filter(own.astype(np.float32), 12 / cell) > .05)[..., None], soft, sat[tuple(at)])
+    laid = laid * np.clip(sat.mean(-1) / np.maximum(laid.mean(-1), 1e-3), .7, 1.15)[..., None]
+    much = np.clip(ndimage.gaussian_filter(off.astype(np.float32), 3 / cell) * 1.6, 0, 1) * ~wet
+    return (sat + (laid - sat) * much[..., None]).astype(np.float32)
 
 
 TOLD = (10, 20, 30, 40, 60, 90, 95, 100)  # land covers that may change places where they meet: woods, scrub, grass, fields, bare ground, marsh, mangrove, moss
