@@ -58,13 +58,16 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
   for (const v of roof) built += v;
   // where even the country is hardly green, bare earth lies wherever nobody waters it
   const city = plot.living === 'city', sandy = city && SANDY.test(plot.kit.cc), dry = !!sats[1] && usual(sats[1]) < 0.16;
+  const prairie = kit.biome === 8 && lat > 0;
   // (a terrace or a yard lies against its house: a paved patch out on a lawn is nobody's)
   const from = city ? null : distance((o) => roof[o] > 0, 1024, 1, 5);
 
   for (let r = 0; r < 4; r++) {
-    const l = lands[r], n = r === 0 ? 2048 : l.n, cell = (2 * l.half) / n, k = new Uint8Array(n * n).fill(lat < 40 && lat > -40 ? SCRUB : GRASS), told = new Uint8Array(n * n), s = sats[r], f = n / l.n;
+    const l = lands[r], n = r === 0 ? 2048 : l.n, cell = (2 * l.half) / n, k = new Uint8Array(n * n).fill(lat < 40 && lat > -40 && !prairie ? SCRUB : GRASS), told = new Uint8Array(n * n), s = sats[r], f = n / l.n;
     const cover = new Uint8Array(n * n);
     for (const q of layers[r]) if (q.layer === 'land_cover' && q.kind === 3) { const c = COVER[String(q.props.subtype ?? q.props.class)]; if (c !== undefined) fill(q.p, l.half, n, (j, a, e) => { k.fill(c, j * n + a, j * n + e + 1); cover.fill(c + 1, j * n + a, j * n + e + 1); }); }
+    // on the great plains of the north the map takes tall grass for shrubs; those stand in thickets, far apart
+    if (prairie) for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o++) if (k[o] === SCRUB) { const x = (i + 0.5) * cell - l.half - ex, z = (j + 0.5) * cell - l.half - ez; if (lumps(x, z, 45) * 0.7 + lumps(x, z, 11, 2) * 0.3 < 0.74) k[o] = GRASS; }
     // ---- a town between its houses: green where the satellite sees green, else what towns are floored with there
     if (r < 2) for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o++) {
       if (k[o] !== PAVING) continue;

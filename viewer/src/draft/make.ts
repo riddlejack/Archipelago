@@ -99,9 +99,9 @@ async function kitOf(data: string, lat: number, lon: number, land: KitRow, built
   if (row.id === land.id) { const kit = await wild; send(data, kit); return { kit, row, how }; }
   const [home, nature] = await Promise.all([open(data, row), wild]), far = (k: KitRow) => Math.hypot(k.at[0] - lat, (k.at[1] - lon) * Math.cos((lat * Math.PI) / 180));
   // the same woods, or as near: one kit will do, and there is less to fetch
-  if (row.eco === land.eco || (row.biome === land.biome && far(row) < 1.5 * far(land) + 1)) { send(data, home); return { kit: { ...home, month: land.month }, row, how }; }
+  if (row.eco === land.eco || (row.biome === land.biome && far(row) < 1.5 * far(land) + 1)) { send(data, home); return { kit: { ...home, month: land.month, biome: land.biome }, row, how }; }
   const kit: Kit = {
-    ...home, month: land.month, doc: { ...home.doc, ...Object.fromEntries(OF_LAND.map((q) => [q, nature.doc[q]])) }, trees: nature.trees, rock: nature.rock, ground: nature.ground,
+    ...home, month: land.month, biome: land.biome, doc: { ...home.doc, ...Object.fromEntries(OF_LAND.map((q) => [q, nature.doc[q]])) }, trees: nature.trees, rock: nature.rock, ground: nature.ground,
     receipt: [...home.receipt.filter((r) => !LAND.has(r.part)), ...nature.receipt.filter((r) => LAND.has(r.part))], credits: [...home.credits, ...nature.credits.filter((c) => !home.credits.some((q) => q.name === c.name))],
   };
   send(data, kit);
@@ -185,7 +185,7 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
   raising.catch(() => null); // (whoever waits for it below hears of it)
   step({ part: 'ground', done: 0.1 });
   const land = ground(plot, layers, sats, wet.wet, way.surface);
-  Object.assign(files, land.files); mark('ground');
+  Object.assign(files, land.files, way.rest(land.classes[0])); mark('ground');
   const drawing = land.asides.map(({ name, ask }) => ({ name, got: o.aside(ask) }));
   step({ part: 'ground', done: 1, say: groundOf(kit) });
   const green = trees(plot, land, sats);

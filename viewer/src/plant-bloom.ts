@@ -105,6 +105,15 @@ export function wildflower(b: Bloom, seed: number): Grown {
       break;
     }
     case 'balsamroot': { // arrowhead leaves a foot long, silver-green, all from the root; suns on bare stalks above them
+      if (H > 0.9) { // taller than a knee it is a sunflower: rough heart-shaped leaves all the way up its stalks, and a sun at the end of every branch
+        for (let i = 0; i < 3; i++) {
+          const a0 = i * 2.1 + r(), f = flat(a0).multiplyScalar(0.05 + r() * 0.08), top = f.clone().multiplyScalar(2.2).setY(H * (0.74 + r() * 0.26)), p = stem(f, top, 0.007, GREEN, i * 0.04), sun = (at: P3, a: number, k: number) => daisy(at, flat(a).multiplyScalar(0.75).addScaledVector(UP, 0.6).normalize(), S * 0.5 * k, 17, hue, [.045, .028, .012], 0.005 + i * 0.03);
+          for (let q = 0; q < 12; q++) { const t = 0.10 + q * 0.07, len = (0.21 - 0.12 * t) * (0.8 + r() * 0.35); leaf(along(p, t), q * GOLDEN + a0, len, len * 0.36, 0.55, 0.55 + r() * 0.3, tint([.075, .105, .042]), 0.1 + r() * 0.75, ARROW, 3); }
+          sun(top, a0 + gauss(r) * 0.6, 1);
+          for (let q = 0; q < 4; q++) { const at = along(p, 0.62 + q * 0.09), a = q * GOLDEN + a0 + 1, e = at.clone().addScaledVector(flat(a), H * 0.10).add(new V(0, H * (0.09 + r() * 0.05), 0)); stem(at, e, 0.0036, GREEN, 0.2 + q * 0.1); sun(e, a, 0.7 + r() * 0.25); }
+        }
+        break;
+      }
       for (let i = 0; i < 17; i++) { const a = i * GOLDEN + r() * 0.4, q = i / 17, len = H * (0.86 - q * 0.10) * (0.8 + r() * 0.3); leaf(flat(a).multiplyScalar(0.03), a, len, len * 0.30, 1.32 - q * 0.85, 0.10 + r() * 0.12, tint(GREY), (r() * 0.9) * 0.8, ARROW, 3); }
       for (let i = 0; i < 8; i++) { const a = i * GOLDEN + 1, f = flat(a).multiplyScalar(0.03), q = 0.08 + Math.sqrt(i / 8) * 0.20, top = flat(a).multiplyScalar(q).setY(H * (0.78 + r() * 0.22)); stem(f, top, 0.0028, GREY, 0.03 * i); daisy(top, flat(a + gauss(r)).multiplyScalar(0.55).addScaledVector(UP, 0.8).normalize(), S * 0.5 * (0.85 + r() * 0.25), 15, hue, [.34, .20, .015], 0.005 + i * 0.03); }
       break;

@@ -9,7 +9,7 @@ export type Rgb = [number, number, number];
 
 /** What a place has in common with its neighbours: photocopy/kits.py makes it, docs/photocopy/KITS.md says what is in it. */
 export interface Kit {
-  kit: number; id: string; at: [number, number]; cc: string; rc: string; kind: string; month: number; place: Record<string, string>;
+  kit: number; id: string; at: [number, number]; cc: string; rc: string; kind: string; month: number; /** the land's, as the ecoregions count them; 8 is temperate grassland */ biome: number; place: Record<string, string>;
   doc: Pick<WorldDoc, 'facing' | 'materials' | 'plants' | 'floor' | 'life' | 'roads' | 'traffic' | 'folk' | 'column'> & { flora?: unknown };
   paving: { laid: (string | null)[]; skins: { steep: number; list: unknown[] }; runs: { row: number[]; share: number }[]; carriage: number[][] };
   sections: Record<string, { w: number; x?: [number, number, string, -1 | 0 | 1][] }>;

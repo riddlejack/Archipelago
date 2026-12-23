@@ -1,0 +1,71 @@
+// WHAT LIES BETWEEN A PAVEMENT AND THE HOUSES when a town is paved there too: forecourts, corners, set-back fronts. It lies as high as the
+// pavement and is laid with the same stone, or every pavement would be a dam with a hollow behind it (squares.rest in photocopy/paving.py).
+import { blur } from './raster';
+import { POINT, TAR, type Kerbs } from './roads-kerbs';
+import { clipped, fill } from './roads-field';
+import { Files } from './roads-net';
+
+const PAVING = 4, FAR = 15;
+
+/** Adds it to the squares. `of`: the ground's classes, n a side; `own`: which of it a square covers; `solid`: where houses stand. Pavements that meet it are told so. */
+export function rest(k: Kerbs, sq: { at: number[]; index: number[] }, of: Uint8Array, own: Uint16Array, solid: Uint8Array, half: number, n: number): number {
+  const cells = n / (2 * half), walk = new Uint8Array(n * n), stand = new Files<number>(16), runOf = new Map<number, number>(), way: number[] = [];
+  k.runs.forEach(([first, many, stone], r) => {
+    let u = 0, v = 0;
+    for (let i = first; i < first + many; i++) {
+      const o = i * POINT, a = 4 * Math.atan2(k.p[o + 3], k.p[o + 2]);
+      u += Math.cos(a); v += Math.sin(a);
+      if (k.p[o + 10] > 0.05 && stone !== TAR) { stand.put(o, k.p[o], k.p[o + 1]); runOf.set(o, r); }
+      if (i + 1 === first + many) break;
+      const q = o + POINT, in_ = (e: number): number => Math.max(0.1, k.p[e + 4] - (k.p[e + 7] > 0.5 ? 0 : 0.45));
+      fill([[k.p[o], k.p[o + 1], k.p[o] + k.p[o + 2] * in_(o), k.p[o + 1] + k.p[o + 3] * in_(o), k.p[q] + k.p[q + 2] * in_(q), k.p[q + 1] + k.p[q + 3] * in_(q), k.p[q], k.p[q + 1]]], half, n, (j, a_, b) => { walk.fill(1, j * n + a_, j * n + b + 1); });
+    }
+    way.push(Math.atan2(v, u) / 4); // (its courses lie with most of the kerb, one way or square to it)
+  });
+  const yard = (o: number): boolean => of[o] === PAVING && !solid[o] && !walk[o] && !own[o];
+  // where the ground is covered at all; its edge, smoothed; and how far in one is from it
+  const all = new Float32Array(n * n), deep = new Float32Array(n * n);
+  for (let o = 0; o < n * n; o++) all[o] = deep[o] = of[o] === PAVING || solid[o] || walk[o] || own[o] ? 1 : 0;
+  blur(all, n, 1, 1); blur(deep, n, 4, 1);
+  const cell = (x: number, z: number): number => { const i = Math.floor((x + half) * cells), j = Math.floor((z + half) * cells); return i < 0 || j < 0 || i >= n || j >= n ? -1 : j * n + i; };
+  const smooth = (g: Float32Array, x: number, z: number): number => {
+    const u = Math.min(n - 1.001, Math.max(0, (x + half) * cells - 0.5)), v = Math.min(n - 1.001, Math.max(0, (z + half) * cells - 0.5)), i = Math.floor(u), j = Math.floor(v), s = u - i, t = v - j, o = j * n + i;
+    return (g[o] * (1 - s) + g[o + 1] * s) * (1 - t) + (g[o + n] * (1 - s) + g[o + n + 1] * s) * t;
+  };
+  const nearest = (x: number, z: number): [number, number] => {
+    let d = FAR * FAR, who = -1;
+    for (const o of stand.near(x, z, FAR)) { const a = k.p[o] - x, b = k.p[o + 1] - z, e = a * a + b * b; if (e < d) { d = e; who = o; } }
+    return [who, Math.sqrt(d)];
+  };
+  const level = (x: number, z: number): number => Math.min(1, Math.max(0, (smooth(deep, x, z) - 0.52) / 0.33));
+  const known = new Map<string, number>(), put = (x: number, z: number, r: number): number => {
+    const key = `${r} ${Math.round(x * 50)} ${Math.round(z * 50)}`;
+    let v = known.get(key);
+    if (v !== undefined) return v;
+    const [o, d] = nearest(x, z), high = o < 0 ? 0 : k.p[o + 10], out = Math.min(1, Math.max(0, (FAR - d) / 8)), h = (high + Math.min(0.05, Math.max(0, d - 0.15) * 0.012)) * out * out * (3 - 2 * out) * level(x, z), co = Math.cos(way[r]), si = Math.sin(way[r]), run = k.runs[r];
+    known.set(key, (v = sq.at.length / 9));
+    sq.at.push(x, z, 0.004 + Math.max(0, h - 0.008), x * co + z * si, -x * si + z * co, run[2], run[3], run[4], run[5]);
+    return v;
+  };
+  let laid = 0;
+  const C = 1, lim = half - 8, tri = (r: number, a: number[], b: number[], c: number[]): void => { const t = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); if (Math.abs(t) < 1e-3) return; laid += Math.abs(t) / 2; const u = put(a[0], a[1], r), v = put(b[0], b[1], r), w = put(c[0], c[1], r); if (t < 0) sq.index.push(u, v, w); else sq.index.push(u, w, v); };
+  const lay = (x: number, z: number, c: number): void => {
+    const [o] = nearest(x + c / 2, z + c / 2);
+    if (o < 0) return;
+    const r = runOf.get(o)!, pt = [[x, z], [x, z + c], [x + c, z + c], [x + c, z]], g = clipped(pt, pt.map(([a, b]) => smooth(all, a, b) - 0.5));
+    for (let v = 1; v + 1 < g.length; v++) tri(r, g[0], g[v], g[v + 1]);
+  };
+  for (let z = -lim; z < lim && laid < 90000; z += 2 * C) for (let x = -lim; x < lim; x += 2 * C) {
+    let has = 0, whole = 0;
+    const some = [0, 0, 0, 0];
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const o = cell(x + 0.25 + i / 2, z + 0.25 + j / 2); if (yard(o)) { has++; some[(j >> 1) * 2 + (i >> 1)] = 1; } if (all[o] > 0.99) whole++; }
+    if (!has) continue;
+    if (has === 16 && whole === 16) lay(x, z, 2 * C); else some.forEach((s, q) => { if (s) lay(x + (q & 1) * C, z + (q >> 1) * C, C); });
+  }
+  // a pavement goes on level where it meets some of this
+  for (const [o] of runOf) if (k.p[o + 7] < 0.5) {
+    const at = (d: number): [number, number] => [k.p[o] + k.p[o + 2] * (k.p[o + 4] + d), k.p[o + 1] + k.p[o + 3] * (k.p[o + 4] + d)], q = cell(...at(0.3));
+    if (q >= 0 && yard(q) && level(...at(0.1)) > 0.8) k.p[o + 7] = 2;
+  }
+  return laid;
+}
