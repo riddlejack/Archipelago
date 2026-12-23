@@ -91,7 +91,7 @@ STREET = {"US": (BLOCKS, BRICK), **dict.fromkeys(("US-NY", "US-NJ", "US-MA", "US
 
 
 # and a part of a country that lays its own pavements: New York's concrete is darkened with lampblack in the busy streets and grey with age in the others
-PART = {"US-NY": replace(US, tint=((.205, .20, .192), (.16, .158, .155), (.225, .22, .208), (.185, .182, .176)), slab=(.115, .115, .12), kerb=(.20, .195, .185), poured=False)}
+PART = {"US-NY": replace(US, tint=((.205, .20, .192), (.16, .158, .155), (.225, .22, .208), (.185, .182, .176)), slab=(.115, .115, .12), kerb=(.20, .198, .193), poured=False)}
 
 
 def habit(w) -> Habit:

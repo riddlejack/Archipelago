@@ -502,9 +502,13 @@ function beamMaterial(k: Shared): THREE.MeshBasicNodeMaterial {
       return exp(e.mul(e).negate()).mul(cut).mul(max(dot(n, to.div(L).negate()), 0).mul(0.79).add(0.015)).div(L.mul(L).mul(0.035).add(1));
     };
     const head = lobe(-1).add(lobe(1)).mul(smoothstep(0.3, 1.8, z)).mul(drop(32, 20, z)); // not on its own nose
-    const b = f.y.sub(p.z), e = p.x.div(1.4), tail = exp(e.mul(e).negate()).mul(smoothstep(0.12, 0.7, b)).mul(exp(b.max(0).div(-1.3))).mul(drop(1.4, 0.5, p.y));
+    // the red ones behind throw most of theirs level and little down: the road is reddest a step or so behind the bumper, and hardly at that
+    const b = f.y.sub(p.z).max(0).toVar(), red = (s: number) => {
+      const to = p.sub(vec3(f.z.mul(s), 0.85, f.y)).toVar(), L = max(dot(to, to), 0.12).toVar(), r = sqrt(L).toVar();
+      return (b.div(r) as N).pow(3).mul(max(dot(n, to.div(r)).negate(), 0)).div(L);
+    }, tail = red(-1).add(red(1)).mul(drop(6, 3.5, b)).mul(drop(1.6, 0.9, p.y));
     const inside = step(abs(p.x), 9).mul(step(abs(p.y), 3)).mul(step(far, 1000));
-    return vec4(vec3(1, 0.90, 0.74).mul(head).mul(4).add(vec3(1, 0.04, 0.03).mul(tail).mul(f.w.mul(3).add(1.2))).mul(inside).mul(k.sky.lamplit), 0); // it hides nothing: markMoving takes the picture's alpha down by this one
+    return vec4(vec3(1, 0.90, 0.74).mul(head).mul(4).add(vec3(1, 0.05, 0.035).mul(tail).mul(f.w.mul(3.4).add(0.8))).mul(inside).mul(k.sky.lamplit), 0); // it hides nothing: markMoving takes the picture's alpha down by this one
   })();
   return m;
 }
