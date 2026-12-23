@@ -18,7 +18,7 @@ from scipy import ndimage
 from scipy.special import ndtri
 
 from . import channel, falls, fountains, geo, surface
-from .raster import Grid
+from .raster import Grid, closed
 
 RUNS = ("river", "stream", "canal")
 SEA = {"ocean", "sea", "bay", "strait"}
@@ -159,6 +159,8 @@ def _course(wet: np.ndarray, ground: np.ndarray, cell: float, mouth: np.ndarray,
     for m, v in sure:
         for i in np.unique(part[ids[m & wet]]):
             Y[i], W[i] = v, W[i] * 40
+    if (slack := _slack(Y, size, at, [v for _, v in sure])) is not None:
+        return np.where(wet, slack, 0.0)
     # each reach's way down: the reach below that it touches most
     down = np.full(k, -1)
     p, q = part[I], part[J]
@@ -196,6 +198,24 @@ def _course(wet: np.ndarray, ground: np.ndarray, cell: float, mouth: np.ndarray,
     return np.where(wet, g(out * f) / np.maximum(g(f), 1e-6), 0)
 
 
+def _slack(Y: np.ndarray, size: np.ndarray, at: np.ndarray, sure: list) -> float | None:
+    """The one level of water that hardly runs, or None if it falls: a river between a town's quays, a canal, a lowland reach. What a survey
+    makes of it wavers by more than it falls, for boats, decks and wet noise."""
+    if at.max() < 12 or (sure and np.ptp(sure) > .12):
+        return None
+    pick = np.argsort(np.random.default_rng(1).random(len(Y)) / size)[:400]  # the broad reaches rather than the slivers
+    y, x = Y[pick], at[pick].astype(float)
+    i, j = np.triu_indices(len(y), 1)
+    far = np.abs(x[i] - x[j]) > .25 * at.max()
+    if far.sum() < 30:
+        return None
+    falls = np.median((y[i] - y[j])[far] / (x[i] - x[j])[far]) * at.max()
+    low, mid = np.percentile(y, [15, 60])
+    if mid - low > .6 or abs(falls) > max(.25, 1.3 * (mid - low)):  # (what truly falls spreads by less than half its fall between those two)
+        return None
+    return float(np.median(sure)) if sure else float(np.median(y[y <= mid]))
+
+
 def _spread(a: np.ndarray, m: np.ndarray) -> np.ndarray:
     """a where m, and the nearest such value elsewhere."""
     if m.all() or not m.any():
@@ -222,6 +242,8 @@ def _bodies(w):
     out, ocean, seen = [], None, set()
     g = w.grids[2]
     box = shapely.box(-g.half, -g.half, g.half, g.half)
+    pools = lambda f: f.props.get("class") in ("swimming_pool", "pool")
+    houses = shapely.STRtree([f.geom for scope in ("near", "mid") for f in w.data[scope].get("building", [])]) if any(pools(f) for scope in ("near", "mid") for f in w.data[scope].get("water", [])) else None
     basins = fountains.basins(w)
     for scope in ("near", "mid"):
         for f in w.data[scope].get("water", []):
@@ -234,6 +256,8 @@ def _bodies(w):
                 continue
             if s == "physical" or f.geom.area < 12 or c in ("swimming_pool", "pool") and f.geom.area < 12:
                 continue
+            if houses is not None and pools(f) and len(houses.query(f.geom.representative_point(), predicate="within")):
+                continue  # up on a roof, or indoors: at street level it would flood the block
             if scope == "near" and f.geom.area < 900 and f.geom.centroid.within(basins):
                 continue  # the fountain brings its own (fountains.py)
             geom = f.geom.intersection(box).buffer(0)
@@ -341,7 +365,7 @@ def _piers(w, g: Grid, both: np.ndarray) -> np.ndarray:
 def _dark(scan, lab: np.ndarray, G: np.ndarray, cell: float) -> tuple[np.ndarray, np.ndarray]:
     """Water swallows the laser, so the holes in a scan draw a river's edge to the metre on the day it was flown.
     Gives the mapped bodies moved onto those holes, and the ground with each hole at the height of its nearest bank."""
-    hole = ndimage.binary_opening(ndimage.binary_closing(~scan.measured, iterations=2), iterations=2 if cell < 3 else 1)
+    hole = ndimage.binary_opening(closed(~scan.measured, 2), iterations=2 if cell < 3 else 1)
     near = ndimage.binary_dilation(lab > 0, iterations=max(1, int(12 / cell)))
     parts, k = ndimage.label(hole & near)
     if not k:
@@ -508,7 +532,7 @@ def fill(w) -> None:
         near = surface.rasterize([(q["poly"].buffer(60), 1) for q in out], g2) > 0
         inner = np.hypot(*g2.centres()) < 3800
         sea2 = np.abs(abs2) < 9 if ocean is not None else np.zeros_like(near)
-        lab, k = ndimage.label(ndimage.binary_closing((cover == 80) & ~near & ~sea2) & ~inner)
+        lab, k = ndimage.label(closed((cover == 80) & ~near & ~sea2, 1) & ~inner)
         size = ndimage.sum_labels(np.ones_like(lab), lab, np.arange(1, k + 1))
         from rasterio import features
         from rasterio.transform import Affine
@@ -628,11 +652,18 @@ def fill(w) -> None:
             L = _spread(lev, wet)
             dry = G > L + (.30 if r == 0 else .9)
             dry = ndimage.binary_opening(dry & scan.measured, iterations=2 if r == 0 else 1)
+            if any(q["poly"].area > 1e5 and not q["runs"] for q in out):  # a great lake has waves on the day it is flown over: what stands out of it low and small is one of them
+                piece, many = ndimage.label(dry & wet)
+                if many:
+                    n_, top = np.arange(1, many + 1), G - L
+                    wave = (ndimage.sum_labels(np.ones_like(piece), piece, n_) * g.cell**2 < 600) & (ndimage.maximum(top, piece, n_) < 1.6) & (ndimage.minimum(ndimage.distance_transform_edt(wet) * g.cell, piece, n_) > 6)
+                    dry &= ~np.isin(piece, n_[wave])
             # (what lies a man's height below it is dry: a pond on a hill does not run down into the street)
             low = (G < L + .06) & (G > L - 1.5) & scan.measured & ~air & ~_streets(w, g)
             if ocean is not None and ocean != "far":  # what lies lower on that side is the sea
                 low &= surface.rasterize([(ocean, 1)], g) == 0
-            reach = ndimage.binary_dilation(wet, iterations=max(1, int(28 / g.cell)))
+            basin = np.isin(lab, [i + 1 for i, q in enumerate(out) if q["kind"] == "human_made" and q["poly"].area < 2500])  # a pool has a rim, and what lies lower round it is dry
+            reach = ndimage.binary_dilation(wet & ~basin, iterations=max(1, int(28 / g.cell))) | wet
             more = ndimage.binary_propagation(wet & ~dry, mask=(wet & ~dry) | (low & reach))
             lev, fx, fz = np.where(more, L, lev), np.where(more, _spread(fx, wet), fx), np.where(more, _spread(fz, wet), fz)
             wet = more
@@ -1373,6 +1404,10 @@ def pack(w, out) -> dict | None:
         V = np.array([np.asarray(t.exterior.coords)[:3, :2] for t in tris]).reshape(-1, 2)
         U, inv = np.unique(np.round(V, 3), axis=0, return_inverse=True)
         y = still - geo.drop((U**2).sum(1)) if still is not None else w.grids[r].sample(spread[r], U[:, 0], U[:, 1])
+        if still is None and r and spread[r - 1] is not None:  # along the seam both have the nearer ring's level, or the bed shows in the step
+            o = w.grids[r - 1]
+            on = np.maximum(abs(U[:, 0] - o.cx), abs(U[:, 1] - o.cz)) < o.half + .01
+            y[on] = o.sample(spread[r - 1], U[on, 0], U[on, 1])
         T = inv.reshape(-1, 3)
         a, b, c = U[T[:, 0]], U[T[:, 1]], U[T[:, 2]]
         T = np.where(((b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0]) > 0)[:, None], T[:, ::-1], T)
@@ -1421,7 +1456,7 @@ def pack(w, out) -> dict | None:
             for s, v in features.shapes(f.astype(np.uint8), mask=f, transform=t):
                 p = shapely.geometry.shape(s).simplify(g.cell * 1.1)
                 if r:
-                    p = p.difference(boxes[r - 1].buffer(-.4 if r == 1 else -4))
+                    p = p.difference(boxes[r - 1])  # (edge to edge: where two sheets lie over each other the upper one finds the lower at once and shows a bare bed)
                 for part in getattr(p, "geoms", [p]):
                     laid |= lay(part, r, level)
             mine.append((r, sl, m))
@@ -1457,7 +1492,7 @@ def pack(w, out) -> dict | None:
             q = p.representative_point()
             body = int(near[int(np.clip((q.y - g.cz + g.half) / g.cell, 0, g.n - 1)), int(np.clip((q.x - g.cx + g.half) / g.cell, 0, g.n - 1))]) - 1
             if r:
-                p = p.difference(boxes[0].buffer(-.4))
+                p = p.difference(boxes[0])
             for part in getattr(p, "geoms", [p]):
                 if body < len(meta):
                     lay(part, r, None, body)

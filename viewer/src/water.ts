@@ -68,6 +68,8 @@ export class Water {
   private readonly seen = { view: new THREE.Frustum(), clip: new THREE.Matrix4(), box: new THREE.Box3(), at: new THREE.Vector3() };
   private seaMesh: THREE.Mesh | null = null;
   private falls: Falls | null = null;
+  /** where water lands from a height, the nearest few: the pool runs outward from there, and heaves, and carries foam */
+  private feet: { at: number[]; high: number; wide: number; hard: number }[] = [];
   private current: Current | null = null;
   private painted = { t: -1e9, sun: new THREE.Vector3() };
   private readonly surfs: ({ t: THREE.DataTexture; cx: number; cz: number; half: number; waves: number } | null)[] = [];
@@ -186,6 +188,7 @@ export class Water {
     if (d.bodies.some((b) => b.level === null && b.ice === undefined)) w.current = await Current.load(new Source(''));
     if (d.position && d.index && d.body && d.bodies.length) {
       const [p, i, b] = await Promise.all([src.bin(d.position), src.bin(d.index), src.bin(d.body)]);
+      w.feet = [...(d.falls?.each ?? [])].sort((q, r) => Math.hypot(q.foot[0], q.foot[2]) - Math.hypot(r.foot[0], r.foot[2])).slice(0, 3).map((f) => ({ at: f.foot, high: f.high, wide: f.wide, hard: Math.min(1, 0.3 + f.high / 45) * Math.min(1, f.flow ?? 1) }));
       const P = (w.mesh = new Float32Array(p)), who = new Uint8Array(b), n = P.length / 3, back = new Float32Array(n * 4), takes = new Float32Array(n * 4);
       for (let v = 0; v < n; v++) {
         const q = d.bodies[who[v]];
@@ -609,9 +612,15 @@ out.assign(vec3(e.at, 1));
       if (!K.sea) {
         // running water carries its ripples; two copies take turns so none is stretched for long
         const flow = here.xy.sub(0.502).mul(255 / 31).mul(K.runs).toVar(), v = length(flow).toVar(), felt = here.a.mul(4).min(1).mul(K.runs).toVar(), rapid = here.a.sub(0.25).max(0).div(0.75).mul(K.runs).toVar(); // how much its bed shows in it, and how white it is of itself
+        const pound = float(0).toVar();
+        for (const f of this.feet) If(abs(P.y.sub(f.at[1])).lessThan(3), () => {
+          const off = P.xz.sub(vec2(f.at[0], f.at[2])).toVar(), r = length(off).max(0.1).toVar(), s = exp(max(r.sub(f.wide * 0.4), 0).div(-(6 + 0.45 * f.high))).toVar();
+          flow.addAssign(off.div(r).mul(s.mul(0.8 + 0.3 * Math.sqrt(f.high)))); // (thrown out by it as far as it digs)
+          pound.assign(max(pound, s.mul(f.hard)));
+        });
         const T = 2.6, ph = this.clock.div(T).add(texture(noiseTexture(), P.xz.div(420)).r.mul(1.5)).toVar(), f0 = fract(ph).toVar(), f1 = fract(ph.add(0.5)).toVar(), k0 = abs(f0.mul(2).sub(1)).toVar();
         const boil = texture(noiseTexture(), P.xz.sub(flow.mul(this.clock).mul(0.35)).div(17)).r.toVar();
-        const quick = v.mul(0.058).add(0.014).add(rapid.mul(0.16)).mul(boil.mul(1.5).add(0.25)).mul(smoothstep(0.1, 2.5, shore).mul(0.7).add(0.3)).mul(K.runs).toVar();
+        const quick = v.mul(0.058).add(0.014).add(rapid.mul(0.16)).mul(boil.mul(1.5).add(0.25)).mul(smoothstep(0.1, 2.5, shore).mul(0.7).add(0.3)).mul(K.runs).add(pound.mul(0.2)).toVar();
         for (const [f, w, o] of [[f0, oneMinus(k0), 0], [f1, k0, 7.3]] as [N, N, number][]) {
           const d = flow.mul(f.sub(0.5)).mul(T).add(o);
           for (const [size, turn, a] of [[6.1, 0.4, 0.8], [2.3, 2.2, 0.8], [0.83, 4.1, 0.65]]) put(this.chop(P.xz, size, turn, d, quick.mul(a).mul(w), px));
@@ -644,6 +653,13 @@ out.assign(vec3(e.at, 1));
           white.addAssign(far.mul(rapid.mul(0.8).add(smoothstep(1.3, 2.4, v).mul(felt).mul(0.10))));
           froth.assign(texture(this.lace, P.xz.sub(flow.mul(f0.sub(0.5)).mul(T)).div(1.7)).g.mul(k0).add(texture(this.lace, P.xz.sub(flow.mul(f1.sub(0.5)).mul(T)).div(1.7).add(0.3)).g.mul(oneMinus(k0))).mul(0.4).add(0.52).min(0.95));
           milk.assign(white.mul(0.3).add(rapid.mul(0.6)).min(0.8));
+          // foam that is thrown out is torn to strings, fewer the farther they have come
+          If(pound.greaterThan(0.04), () => {
+            const torn = (f: N, o: number) => { const q = P.xz.sub(flow.mul(f.sub(0.5)).mul(T)).add(slope.mul(1.2)).add(o), at = (size: number) => texture(this.lace, q.div(size)).grad(gx.div(size), gy.div(size)).g; return at(6.3).mul(0.62).add(at(1.9).mul(0.42)); };
+            const net = torn(f0, 0).mul(oneMinus(k0)).add(torn(f1, 3.1).mul(k0)).add(boil.sub(0.5).mul(0.4)).toVar(), w = pound.mul(pound).mul(0.9).min(1), cut = oneMinus(w);
+            white.assign(max(white, mix(smoothstep(cut.sub(0.1), cut.add(0.2), net), w.mul(w), smoothstep(0.6, 3, wide1)).mul(0.92)));
+            milk.assign(max(milk, pound.mul(pound).mul(0.8)));
+          });
         }
       } else {
         const m = this.swellAt(P.xz).toVar();

@@ -307,7 +307,7 @@ def other_days(w, p, a, clock: dict, kin: list, spots: list[dict]) -> list[dict]
     nobody lies on a beach in January, but whoever turns the world to July should find them there."""
     if not w.data.get("classes") or not w.grids:
         return spots
-    m, land = a.month, Ground(w)
+    m, land, said = a.month, Ground(w), list(w.receipt)
     high = np.asarray(m["warm"]) + .5 * np.asarray(m["swing"])
     out = [{**s, "by": [0.] * len(WARMTHS)} for s in spots]
     where = [_middle(s) for s in out]
@@ -319,7 +319,8 @@ def other_days(w, p, a, clock: dict, kin: list, spots: list[dict]) -> list[dict]
         month = int(np.argmin(near)) + 1
         white = warmth < 2 and bool(a.lies or m["warm"][month - 1] < 2)
         then = SimpleNamespace(**{**vars(a), "feels": a.feels - a.feels.max() + warmth, "temp": a.temp - a.feels.max() + warmth, "warm": float(m["warm"][month - 1]), "wet": 0., "wind": min(a.wind, 4.), "sun": max(a.sun, .5), "snow": white, "lies": white})
-        found = tried(w, f"a day of {warmth} degrees", find, w, SimpleNamespace(**{**vars(p), "month": month, "throngs": []}), then, clock, kin, land) or []
+        found = tried(w, f"a day of {warmth} degrees", find, w, SimpleNamespace(**{**vars(p), "month": month, "throngs": [], "again": True}), then, clock, kin, land) or []
+        w.receipt[:] = said  # (what there is to say was said of the day itself)
         had = set()
         for s in found:
             at = _middle(s)

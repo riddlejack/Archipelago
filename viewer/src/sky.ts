@@ -13,6 +13,7 @@ import { Clouds, reach } from './clouds';
 import { Glare } from './glare';
 import type { Hollow } from './hollow';
 import { Night } from './night';
+import { Probe } from './probe';
 import { Shade, ShadedSun } from './shade';
 import { SunMaps, asOne } from './sun-maps';
 import type { PhotoDoc, Source, WorldDoc } from './load';
@@ -500,6 +501,9 @@ export class Sky {
     return [a, b];
   }
 
+  /** what is mirrored: the sky, and in a street the street before it */
+  street: Probe | null = null;
+
   /** Light from all round, taken from the dome itself with the ground's own colour under it. */
   bake(): void {
     if (!this.envScene.children.length) {
@@ -512,7 +516,9 @@ export class Sky {
       this.envScene.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 24), m));
     }
     this.env = this.pmrem.fromScene(this.envScene, 0, 0.1, 100, { renderTarget: this.env } as never) as unknown as THREE.RenderTarget;
-    this.scene.environment = this.env.texture;
+    this.street ??= new Probe(this.renderer, () => this.env!.texture);
+    this.street.bake();
+    this.scene.environment = this.street.sheet.texture;
     this.scene.environmentIntensity = 1;
   }
 
