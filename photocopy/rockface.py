@@ -307,6 +307,8 @@ def agree(seen: list[tuple[np.ndarray, np.ndarray]], turns: int = 10, most: int 
     apart = np.where(w > .05, apart, 0).sum(0) / np.maximum((w > .05).sum(0), 1)
     # fine detail from the photos that saw it best and agree, not from the average, which blurs
     fit = (w / np.maximum(w.max(0), 1e-6)) ** 6 * w * np.exp(-(np.abs(A - m[None]).mean(-1) / .3) ** 2)
+    # and each photo fades out toward the edge of what it saw, or its outline would stand on the rock like a stamp
+    fit = fit * np.stack([_inward(q > .05, 10) for q in w])
     top = np.exp(np.where(fit.sum(0)[..., None] > 1e-6, (A * fit[..., None]).sum(0) / np.maximum(fit.sum(0), 1e-6)[..., None], m))
     return np.nan_to_num(top), (w > .05).sum(0), apart, list(zip(g[:, 0], k[:, 0]))
 
@@ -569,6 +571,8 @@ def from_light(colour: np.ndarray, sure: np.ndarray, cell: float, fine: float = 
     s = fine / 2.355 / cell
     d, r = (np.where(ok, a - broad(a, s), 0) for a in (lg.mean(-1), lg[..., 0] - lg[..., 2]))
     d = np.clip(d - (d[ok] * r[ok]).sum() / max((r[ok] ** 2).sum(), 1e-6) * r, -.8, .5)
+    near = cv2.GaussianBlur(m, (0, 0), 2)  # an unseen spot is given its neighbours' tone, not a step
+    d = np.where(ok, d, cv2.GaussianBlur(d.astype(np.float32), (0, 0), 2) / np.maximum(near, .05))
     D = np.pad(d, 32, mode="reflect")
     F = np.fft.rfft2(D)
     wy, wx = 2 * np.pi * np.fft.fftfreq(D.shape[0], cell)[:, None], 2 * np.pi * np.fft.rfftfreq(D.shape[1], cell)[None]
@@ -576,8 +580,16 @@ def from_light(colour: np.ndarray, sure: np.ndarray, cell: float, fine: float = 
     G = 1j * slope * wy + hollow * w
     back = np.conj(G) / (np.abs(G) ** 2 + (doubt * np.maximum(w, 1)) ** 2)
     h, shade = (np.fft.irfft2(F * q, D.shape)[32:-32, 32:-32].astype(np.float32) for q in (back, back * G))
-    h = np.where(ok, h - broad(h, s), 0)
+    h = np.where(ok, h - broad(h, s), 0) * _inward(ok, max(3, .25 / cell))
     return (limit * np.tanh(h / limit)).astype(np.float32), np.where(ok, shade, 0).astype(np.float32)
+
+
+def _inward(m: np.ndarray, cells: float) -> np.ndarray:
+    """From nearly nothing at the edge of a mask up to one, `cells` further in. Pinholes do not count as an edge."""
+    import cv2
+    m = cv2.morphologyEx(m.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+    d = np.clip(cv2.distanceTransform(m, cv2.DIST_L2, 3) / cells, 0, 1)
+    return np.maximum(d * d * (3 - 2 * d), 1e-3).astype(np.float32)
 
 
 def _middle(a: np.ndarray, w: np.ndarray) -> np.ndarray:
@@ -599,6 +611,16 @@ def by_height(f: Face, colour: np.ndarray, sure: np.ndarray, step: float = .5) -
         if k.sum() > 40:
             out[i] = np.median(colour[i * r:i * r + r][k], 0)
     return out
+
+
+def firm(sure: np.ndarray, cell: float, least: float = .22, size: float = .15) -> np.ndarray:
+    """`sure` without its ragged rims. Round every spot that a branch or a railing hid from most photos, one or two stragglers
+    still show it, each in its own tint; that rim is as good as unseen, and is better closed from the rock beside it."""
+    import cv2
+    k = max(size / cell, .5)
+    good = cv2.GaussianBlur((sure > least).astype(np.float32), (0, 0), k) > .6
+    good = cv2.morphologyEx(good.astype(np.uint8), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * int(k) + 1,) * 2)) > 0
+    return np.where(good, np.maximum(sure, least), 0).astype(np.float32)
 
 
 def bluer(colour: np.ndarray, sure: np.ndarray, by: float = .7) -> np.ndarray:

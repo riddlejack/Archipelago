@@ -9,6 +9,7 @@ import { LOOK_TEXELS, anyplace, person, type Person, type Place, type Wish } fro
 import { contactMaterial, personMaterial } from './person-look';
 import type { Cover, SpotDoc, Style } from './folk';
 import type { Sky } from './sky';
+import { FOR_FIRST, FOR_SECOND, MOVE_THIRD, SunMaps } from './sun-maps';
 
 export interface PersonAt {
   x: number; y: number; z: number;
@@ -71,7 +72,13 @@ export class People {
   private readonly rows: (Known | undefined)[] = [];
   private last = 0;
   private readonly levels: Level[];
+  private readonly shades: Level[];
+  private readonly maps: SunMaps | null;
   private readonly contact: THREE.InstancedBufferGeometry;
+  /** how the ground rises to the east and to the south under each of them, which the dark under the shoes lies on */
+  private readonly lean: THREE.InstancedBufferAttribute;
+  /** how high the ground is, for those who come with one */
+  ground: ((x: number, z: number) => number) | null = null;
   private readonly clock = uniform(0).setGroup(renderGroup);
   private readonly frustum = new THREE.Frustum();
   private readonly m = new THREE.Matrix4();
@@ -87,7 +94,6 @@ export class People {
     this.looksTex.needsUpdate = true;
     const shapes = (this.shapes = new Shapes(kit, this.wanted(spots))), T = { kit, shapes: shapes.texture, poses: this.poses.texture, looks: this.looksTex, clock: this.clock };
     this.levels = shapes.levels.map((base, i) => {
-      // the middle one is drawn a second time for the near ones' shadows
       const cap = CAP[i] + (i === 1 ? CAP[0] + 200 : 0), geo = new THREE.InstancedBufferGeometry();
       geo.index = base.index;
       for (const k of ['position', 'at']) geo.setAttribute(k, base.getAttribute(k));
@@ -101,20 +107,39 @@ export class People {
       mesh.name = ['people near', 'people', 'people far'][i];
       mesh.frustumCulled = false;
       mesh.receiveShadow = true;
-      mesh.castShadow = i > 0;
+      mesh.castShadow = i > 1;
       const L: Level = { mesh, geo, a: at[0].array as Float32Array, b: at[1].array as Float32Array, c: at[2].array as Float32Array, at, n: 0, cast: 0 };
-      if (i) {
-        mesh.onBeforeShadow = () => { geo.instanceCount = L.cast; };
-        mesh.onAfterShadow = () => { geo.instanceCount = L.n; };
-      }
       this.group.add(mesh);
       return L;
+    });
+    // the shadows of the near and the middle ones, and of those just out of view: the middle shape, once for each of the sun's maps they fall into (sun-maps.ts)
+    const maps = _sky?.sun.shadow as unknown;
+    this.maps = maps instanceof SunMaps ? maps : null;
+    this.shades = [[FOR_FIRST, ...(this.maps ? [] : [MOVE_THIRD])], [FOR_SECOND], [MOVE_THIRD]].map((on, i) => {
+      const from = this.levels[1], geo = new THREE.InstancedBufferGeometry(), cap = CAP[0] + CAP[1] + 200;
+      geo.index = from.geo.index;
+      for (const k of ['position', 'at']) geo.setAttribute(k, from.geo.getAttribute(k));
+      const at = ['pa', 'pb', 'pc'].map((k) => {
+        const q = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+        geo.setAttribute(k, q);
+        return q;
+      });
+      geo.instanceCount = 0;
+      const mesh = new THREE.Mesh(geo, from.mesh.material);
+      mesh.name = `people, shadow ${i + 1}`;
+      mesh.frustumCulled = mesh.visible = false;
+      mesh.castShadow = true;
+      on.forEach((l, k) => (k ? mesh.layers.enable(l) : mesh.layers.set(l)));
+      this.group.add(mesh);
+      return { mesh, geo, a: at[0].array as Float32Array, b: at[1].array as Float32Array, c: at[2].array as Float32Array, at, n: 0, cast: 0 };
     });
     // the dark under the shoes, for the near and the middle ones that are in view
     const g = (this.contact = new THREE.InstancedBufferGeometry()), mid = this.levels[1];
     g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, -0.5, 0.5, 0, -0.5, 0.5, 0, 0.5, -0.5, 0, 0.5], 3));
     g.setIndex([0, 2, 1, 0, 3, 2]);
     ['pa', 'pb', 'pc'].forEach((k, i) => g.setAttribute(k, mid.at[i]));
+    this.lean = new THREE.InstancedBufferAttribute(new Float32Array((mid.a.length / 4) * 2), 2).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+    g.setAttribute('lean', this.lean);
     g.instanceCount = 0;
     const soft = new THREE.Mesh(g, contactMaterial(T));
     soft.name = 'people contact';
@@ -261,6 +286,11 @@ export class People {
     this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
     const [near, mid, far] = this.levels, later: PersonAt[] = [];
     near.n = mid.n = far.n = 0;
+    for (const s of this.shades) s.n = 0;
+    const shade = (p: PersonAt, inside: boolean): void => {
+      const on = this.maps ? this.maps.stands(p.x, p.y, p.z, 2) : 1;
+      this.shades.forEach((s, i) => { if (on & (1 << i) && s.n < s.a.length / 4) this.put(s, s.n++, p, time, inside); });
+    };
     // of more than can be drawn at their best, the nearest are
     const close = this.close;
     close.length = 0;
@@ -272,19 +302,31 @@ export class People {
       this.ball.center.set(p.x, p.y + 0.9, p.z);
       const seen = this.frustum.intersectsSphere(this.ball), level = !seen ? -1 : d < REACH[0] * zoom && d < best && near.n < CAP[0] ? 0 : d < REACH[1] * zoom && mid.n < CAP[1] ? 1 : 2;
       if (level === 2) { if (far.n < CAP[2]) this.put(far, far.n++, p, time); }
-      else if (level === 1) this.put(mid, mid.n++, p, time);
+      else if (level === 1) { this.put(mid, mid.n++, p, time); shade(p, false); }
       else {
         if (level === 0) this.put(near, near.n++, p, time);
-        if (level === 0 || d < SHADOW) later.push(p);
+        if (level === 0 || d < SHADOW) { later.push(p); shade(p, true); }
       }
     }
-    // after the middle ones, those that only throw a shadow: the near, then those just out of view
+    // after the middle ones, for the dark under their shoes: the near, then those just out of view
     mid.cast = mid.n;
     const seenOnes = later.length;
     for (let i = 0; i < seenOnes && mid.cast < mid.a.length / 4; i++) this.put(mid, mid.cast++, later[i], time, true);
     far.cast = far.n;
     this.contact.instanceCount = mid.cast;
-    for (const L of this.levels) {
+    const { ground } = this, slope = this.lean.array as Float32Array;
+    if (ground && mid.cast) {
+      for (let i = 0; i < mid.cast; i++) {
+        const x = mid.a[i * 4], y = mid.a[i * 4 + 1], z = mid.a[i * 4 + 2], R = 0.4;
+        let u = 0, v = 0;
+        // far off it is too small to be seen lying askew; and who is up on something stands level
+        if (Math.hypot(x - e.x, z - e.z) < 40 * zoom && Math.abs(ground(x, z) - y) < 0.1) { u = (ground(x + R, z) - ground(x - R, z)) / (2 * R); v = (ground(x, z + R) - ground(x, z - R)) / (2 * R); if (Math.abs(u) > 0.7 || Math.abs(v) > 0.7) u = v = 0; }
+        slope[i * 2] = u; slope[i * 2 + 1] = v;
+      }
+      this.lean.clearUpdateRanges(); this.lean.addUpdateRange(0, mid.cast * 2); this.lean.needsUpdate = true;
+    }
+    for (const s of this.shades) s.cast = s.n;
+    for (const L of [...this.levels, ...this.shades]) {
       const n = Math.max(L.n, L.cast);
       L.geo.instanceCount = L.n;
       L.mesh.visible = n > 0;

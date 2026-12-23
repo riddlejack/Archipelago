@@ -296,6 +296,13 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   (make[style] ?? everyday)();
 
   // ---- a side's colours
+  // in hard frost nobody leaves a coat open or goes in thin shoes, and in the hardest wool gives way to down
+  if (F < -4 && !child) {
+    if (O.top === 'mCoatOpen') O.top = 'mCoat'; else if (O.top === 'fCoatOpen') O.top = 'fCoat';
+    if (F < -18 && [Cut.COAT, Cut.KNIT, Cut.SUIT].includes(CUT[O.top]) && /^(everyday|street|smart)$/.test(style) && has(CUT[O.top] === Cut.COAT ? 0.6 : 1)) outer(one(f ? 'fDown:6 fPark:3 fPuffer:1' : 'mPark:6 mPuffer:4'));
+    if (F < -10 && /^(sneaker|leather|flat|slipper)$/.test(O.shoe)) { O.shoe = F < -18 && has(0.3) ? 'snow' : 'boot'; O.shoeHex = of(hues('1b1a1a:6 3a2c22:3 5b4a38:2 8a7458:1')); }
+    if (F < -18 && /Coat|Down|Park|Puffer/.test(O.top)) O.scarf = O.scarf || has(0.4);
+  }
   if (wish.kit) { const [a, b, c, n] = wish.kit; set({ top: child ? 'cTee' : f ? 'fJersey' : 'mJersey', cut: Cut.JERSEY, A: a, B: b, C: b, weave: 0, bottom: child ? 'cShorts' : f ? 'fKit' : 'mKit', a: c, b: b, low: Low.SPORT, lowWeave: 0, drape: 'none', scarf: false, number: n, tights: -1, sock: a, shoe: 'sneaker', prop: 'none', hat: 'none' }); }
 
   // ---- what is on the head: what is worn there anyway, then what the weather asks for
@@ -338,7 +345,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   else if (rain && O.hat === 'none' && F < 27 && !wish.kit && !child) { if (!hooded && CUT[O.top] === Cut.ZIP || CUT[O.top] === Cut.TEE && F < 22) { const c = outHue(); set({ top: f ? 'fRain' : 'mRain', cut: undefined, weave: 0, A: c }); } if (TOPS[O.top].collar === 'hood' && has(0.8)) O.hat = 'hood'; }
   if (O.hat === 'hood' || O.hat === 'pointed') set({ ha: O.A, hatWeave: O.hat === 'pointed' ? O.weave % 1 ? 0 : O.weave : 0, hb: O.B });
   if (O.scarf && O.drape === 'none' && !/^(hijab|shayla|niqab|headscarf|dupatta|keffiyeh|tagelmust|hood)$/.test(O.hat)) { const c = loud(1.2) ? of(LIGHT2) : of(KNIT); set({ drape: 'scarf', da: c, db: blend(c, c >> 16 > 120 ? 0x1b1b1d : 0xe4dccb, 0.7), dc: 0xc8a878, drapeWeave: has(0.25) ? Weave.CHECK : 0 }); }
-  if (F < 1 && has(0.75)) O.gloves = has(0.8) ? of(hues('141416:7 23283a:1 2e211a:1')) : of(KNIT);
+  if (F < 1 && has(F < -15 ? 0.97 : 0.75)) O.gloves = has(0.8) ? of(hues('141416:7 23283a:1 2e211a:1')) : of(KNIT);
 
   // ---- feet
   if (O.shoeHex < 0 && O.shoe === 'sneaker' && !child && style !== 'sport' && style !== 'street' && !wish.kit) {

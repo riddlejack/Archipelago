@@ -26,14 +26,14 @@ OLD = {"france", "italy", "iberia", "britain", "low", "germany", "alps", "east_e
 
 # name, country: what it is. spans are the openings between abutments; tower is metres over the deck; paint is the colour of its metal
 FAMOUS: list[tuple[str, str, dict]] = [
-    (r"golden gate bridge", "US", dict(kind="suspension", tower=152, main=1280, side=343, deck=77, paint="#b8402c")),
-    (r"brooklyn bridge", "US", dict(kind="suspension", tower=48, main=486, deck=43, side=284, towers="stone", stays=True, paint="#9c9078", stone="#a09a8e")),
-    (r"manhattan bridge", "US", dict(kind="suspension", tower=62, main=448, side=221, deck=45, paint="#4f7390")),
+    (r"golden gate bridge", "US", dict(kind="suspension", tower=150, main=1280, side=343, deck=77, towers="deco", planes=(13.72,), truss=(-8.0, -.4), panel=7.62, every=15.24, cable=.92, near=3.0, fender=True, lamps=True, layout="goldengate", half=13.7, road=(-9.4, 9.4), paint="#a63c2b", stone="#a8a296")),
+    (r"brooklyn bridge", "US", dict(kind="suspension", tower=48, main=486, deck=43, side=284, towers="stone", stays=True, planes=(13.2, 3.1), panel=2.29, every=2.29, cable=.40, near=6.0, land=4.5, prom=4.3, layout="brooklyn", road=(-12.8, 12.8), paint="#8f7463", stone="#857c6d", timber="#7f7465")),
+    (r"manhattan bridge", "US", dict(kind="suspension", tower=62, main=448, side=221, deck=45, towers="lattice", planes=(14.6, 6.1), half=18.1, layout="manhattan", road=(-13.9, 13.9), truss=(-1.2, 6.2), panel=5.5, web="warren", every=5.5, cable=.54, near=9.0, land=7.5, paint="#61798a")),
     (r"williamsburg bridge", "US", dict(kind="suspension", tower=60, main=488, side=182, paint="#7b5c55")),
     (r"george washington bridge", "US", dict(kind="suspension", tower=118, main=1067, side=190, deck=69, paint="#8f979b")),
     (r"verrazz?ano", "US", dict(kind="suspension", tower=140, main=1298, side=370, deck=74, paint="#8f979b")),
     (r"bay bridge", "US", dict(kind="suspension", tower=90, main=704, side=354, paint="#8f979b")),
-    (r"tower bridge", "GB", dict(kind="towers", tower=50, paint="#5f93b3", stone="#b7ab93")),
+    (r"tower bridge", "GB", dict(kind="towers", build="tower bridge", tower=54, paint="#4a96b4", stone="#94897a")),
     (r"westminster bridge", "GB", dict(kind="ribs", spans=7, paint="#4c7a5a")),
     (r"lambeth bridge", "GB", dict(kind="ribs", spans=5, paint="#9a3b32")),
     (r"southwark bridge", "GB", dict(kind="ribs", spans=5, paint="#5c8a75")),
@@ -88,6 +88,7 @@ class Bridge:
     avoid: object = None  # roads beneath, where no pier may stand
     clear: float = 0.0
     outline: object = None
+    strips: list | None = None  # what goes where across it, where that is known (greats.layout)
 
     @property
     def length(self) -> float:
@@ -502,6 +503,12 @@ def lay(w) -> None:
             Y[i] = np.maximum(Y[i], Y[i].max() - .025 * b.length)
             if "deck" in b.more and "water" in b.more:
                 Y[i] = np.maximum(Y[i], b.more["water"] + b.more["deck"] * .8)
+    for i, b in enumerate(B):  # a lookout that juts out over a drop is level, and comes to the ground at one end only
+        if b.road is None and not b.rail and b.length < 120 and abs(Y[i, 0] - Y[i, 1]) > max(.3 * b.length, 4) and not b.more.get("seen"):
+            e = int(np.argmin(Y[i]))
+            if (i, e) not in free and not _met(w, b, e):
+                Y[i, e] = Y[i, 1 - e]
+                b.kind, b.more["juts"] = "lookout", e
     need = [_beneath(w, b, i) for i, b in enumerate(B)]
     thick = [depth(b) for b in B]
     over = [max([h + thick[i] + float(b.ground(np.clip((s0 + s1) / 2, 0, b.length))) for s0, s1, h in need[i]], default=-1e9) for i, b in enumerate(B)]
@@ -545,10 +552,13 @@ def lay(w) -> None:
             if on.any():
                 lift = max(lift, float(np.max((b.more["water"] + clear + thick[i] - y[on]) / hump[on])))
         steep = .10 if b.road is None else .085
-        y = y + hump * min(max(lift, 0), steep * b.length / 4 + .2)
+        y = y + hump * min(max(lift, 0), steep * b.length / 4 + .2) * (b.kind != "lookout")
         if b.kind == "boardwalk":
             y = np.maximum(y, b.low + .45)
         b.y = y
+    from . import greats
+    for b in B:
+        greats.layout(b)
     del w.data["_unders"], w.data["_under"]
     _over_each_other(B)
     _dig(w, B)
@@ -703,6 +713,18 @@ def _over_each_other(B) -> None:
                 b.y = b.y + want * np.exp(-((b.s - s) / max(want * 9, 12)) ** 2) * np.minimum(1, np.minimum(b.s, b.length - b.s) / 20 + (0 if all(b.ends) else .5))
 
 
+def _met(w, b, e) -> bool:
+    """Whether a path on the ground goes on from this end."""
+    p = shapely.Point(*b.c[-e])
+    for q in w.data["near"].get("segment", []):
+        g = q.geom
+        if g.geom_type == "LineString" and g.distance(p) < 2.5 and shapely.LineString(b.c).buffer(3).intersection(g).length < g.length - 2:
+            c = np.asarray(g.coords)
+            if np.hypot(*(c[:, :2] - b.c[-(1 - e)]).T).min() > 3 or g.length > 1.5 * b.length:  # it is not the piece that carries this deck itself
+                return True
+    return False
+
+
 def landings(w, more=14.0):
     """The outlines of all decks, carried on to the streets they come from."""
     out = []
@@ -746,6 +768,19 @@ def deck_height(w, x, z):
             q[near] = np.fmax(q[near], b.deck(s))
             y = q.reshape(np.shape(x))
     return y
+
+
+TIDES = {"GB": 5.0, "IE": 3.6, "FR": 5.0, "BE": 4.2, "NL": 2.6, "DE": 3.0, "PT": 2.8, "KR": 4.5, "IN": 3.5, "AU": 1.6, "NZ": 2.2, "CA": 3.0, "BR": 1.6, "US": 1.7, "JP": 1.3, "CN": 2.5, "NO": 1.6, "IS": 3.0}
+STILL = {"IT", "GR", "HR", "ME", "AL", "TR", "BG", "RO", "MT", "CY", "IL", "LB", "TN", "SE", "FI", "EE", "LV", "LT", "PL", "GE", "HU", "CZ", "AT", "CH"}
+
+
+def tide(w) -> float:
+    """How far the water at the foot of a pier goes up and down, metres: spring tides near the sea, else what a river's level leaves on its walls."""
+    cc = (w.place.get("cc") or "").upper()
+    levels = [b.more["water"] + w.origin_elevation for b in w.data.get("bridges") or [] if "water" in b.more]
+    if not levels or min(levels) > 7 or cc in STILL or cc in ("FR", "ES") and w.frame.lon > 3 and w.frame.lat < 45:
+        return .4
+    return TIDES.get(cc, 1.4)
 
 
 def carriageway(w, geom, width: float) -> float:
