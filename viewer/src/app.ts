@@ -128,7 +128,7 @@ export class App {
     this.pipeline.outputColorTransform = false;
     const p = (this.world = pass(this.scene, this.camera, { samples: 0 }));
     if (this.q.get('hollow') !== 'off') this.hollow = new Hollow();
-    this.finish = makeFinish(p, this.camera, { reach: [0.2, 60], local: 0.24, middle: 0.55, sunLuminance: 1.3, hollow: this.hollow && ((at, n, noise) => this.hollow!.over(at, n, noise)) });
+    this.finish = makeFinish(p, this.camera, { reach: [0.2, 60], local: 0.24, middle: 0.55, sunLuminance: 1.3, hollow: this.hollow });
     this.photo = new PhotoLayer(this.src);
     this.photo.sun.value = this.sunAt(doc.photos[0]).alt;
     this.shutter = new Shutter(p.getTexture('output'));

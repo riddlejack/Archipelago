@@ -68,6 +68,7 @@ export class Sky {
     h.ground.value.copy(this.groundLight.value);
     h.sun.value.copy(this.key.value);
     h.amount.value = 1 - THREE.MathUtils.smoothstep(this.night.value as number, 0.5, 1);
+    h.tone();
   }
   private readonly drift = uniform(new THREE.Vector2()).setGroup(renderGroup);
   private readonly strands = strandTexture();

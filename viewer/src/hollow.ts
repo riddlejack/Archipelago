@@ -6,7 +6,8 @@
 // one of these maps says is shut off from that part of the sky. The sixteenth looks from the sun, to tell which of a point's light is the
 // sun's own: that light is none of the sky's, and what hides the sky takes nothing from it.
 //
-// What the hidden part would have sent is not all lost. In its place stands a wall or a vault with some light on it, the less, the more shut in it is itself.
+// What the hidden part would have sent is not all lost. In its place stands a wall or a vault with some light on it, and that light has the
+// colour of the ground and not of the sky: shade in a street is less blue than shade in a field.
 //
 // The maps are drawn one or two a frame, and only when the eye has gone some way: nothing they hold ever moves.
 import * as THREE from 'three/webgpu';
@@ -18,6 +19,8 @@ type N = any;
 
 /** Rings of the sky: how high each stands, degrees, how many look from it, and what share of the sky each of these stands for. */
 const RINGS = [[12, 6, 0.407 / 6], [36, 5, 0.359 / 5], [64, 4, 0.234 / 4]];
+/** What stands before each ring sends back, as a share of what open ground does: low down it is mostly the street and the walls across it, with light on them; overhead the dark underside of something. */
+const WALLS = [0.45, 0.25, 0.1];
 const SIDE = 4, COUNT = SIDE * SIDE, SUN = COUNT - 1;
 /** Metres from the middle to the edge of the fine maps and the coarse ones, and how far up toward the light they look for something in the way. */
 const LEVELS = [{ half: 36, deep: 260 }, { half: 230, deep: 620 }];
@@ -29,6 +32,8 @@ export class Hollow {
   readonly sky = uniform(new THREE.Vector3()).setGroup(renderGroup);
   readonly ground = uniform(new THREE.Vector3()).setGroup(renderGroup);
   readonly sun = uniform(new THREE.Vector3()).setGroup(renderGroup);
+  /** the colour of light that has come off the ground, against light from the sky */
+  readonly warm = uniform(new THREE.Vector3(1, 1, 1)).setGroup(renderGroup);
   /** draw all that is out of date at once, for a still */
   whole = false;
   /** how many maps have been drawn, for checking */
@@ -142,38 +147,56 @@ export class Hollow {
     const d = this.uWay.element(i).xyz, r = this.uRight.element(i).xyz, u = this.uUp.element(i).xyz;
     const [fine, coarse] = LEVELS.map(({ half, deep }, l) => {
       const texel = (2 * half) / this.size, m = this.uMid.element(l * COUNT + i), q = p.add(n.mul(texel * 1.3)).sub(m.xyz).toVar();
-      const at = vec2(dot(q, r), dot(q, u)).add(noise.sub(0.5).mul(texel)).div(half).toVar();
-      return { at, w: dot(q, d).toVar(), out: max(abs(at.x), abs(at.y)), deep, l };
+      return { at: vec2(dot(q, r), dot(q, u)).toVar(), w: dot(q, d).toVar(), half, deep, texel };
     });
-    const near = fine.out.lessThan(0.985).toVar(), at = near.select(fine.at, coarse.at).toVar();
-    const uv = vec2(at.x.mul(0.5).add(0.5).add((i % SIDE)).add(near.select(0, SIDE)), at.y.mul(-0.5).add(0.5).add(Math.floor(i / SIDE))).mul(this.size).toVar();
-    const raw = textureLoad(this.to.depthTexture!, ivec2(int(uv.x), int(uv.y)), int(0)).r, deep = mix(raw, float(1).sub(raw), this.reversed);
-    const w = near.select(fine.w, coarse.w), far = near.select(float(fine.deep), float(coarse.deep));
-    return max(w.greaterThan(far.sub(deep.mul(far).mul(2)).sub(0.04)).select(1, 0), smoothstep(0.85, 0.97, coarse.out));
+    const out = (a: N, half: number) => max(abs(a.x), abs(a.y)).div(half);
+    // (a metre short of the edge, for what is asked a little to the side)
+    const near = out(fine.at, fine.half).lessThan(0.95).toVar(), pick = (k: 'half' | 'deep' | 'texel') => near.select(float(fine[k]), float(coarse[k])).toVar();
+    const at = near.select(fine.at, coarse.at).toVar(), w = near.select(fine.w, coarse.w).toVar(), half = pick('half'), deep = pick('deep'), texel = pick('texel');
+    /** how far above p, toward the light, the first thing stands that the light meets */
+    const above = (a: N): N => {
+      const uv = vec2(a.x.div(half).mul(0.5).add(0.5).clamp(0, 0.999).add(i % SIDE).add(near.select(0, SIDE)), a.y.div(half).mul(-0.5).add(0.5).clamp(0, 0.999).add(Math.floor(i / SIDE))).mul(this.size).toVar();
+      const raw = textureLoad(this.to.depthTexture!, ivec2(int(uv.x), int(uv.y)), int(0)).r;
+      return deep.sub(mix(raw, float(1).sub(raw), this.reversed).mul(deep).mul(2)).sub(w).toVar();
+    };
+    // a thing thinner than two pixels of the map is not to stand in its own way
+    const slack = texel.mul(1.6).add(0.03).toVar(), side = noise.sub(0.5).toVar();
+    const first = above(at.add(side.mul(texel))), step = (h: N) => h.lessThan(slack).select(1, 0);
+    // each looks for a whole patch of sky and not one point of it, so the higher that thing stands, the softer its edge
+    const wide = first.clamp(0, i === SUN ? 0 : 40).mul(0.45).toVar();
+    const seen = i === SUN ? step(first) : step(first).add(step(above(at.add(side.yx.mul(vec2(-1, 1)).mul(max(wide, texel)))))).add(step(above(at.add(side.mul(max(wide, texel)))))).div(3);
+    return max(seen, smoothstep(0.85, 0.97, out(coarse.at, coarse.half)));
   }
 
   /**
-   * For a place p with its face toward n: what is `left` of its light, and what comes `back` off the walls in place of the sky they hide.
+   * For a place p with its face toward n: how much is left of its light, with what comes back off the walls in place of the sky they hide.
    * `noise` is two numbers of the pixel's own.
    */
-  over(p: N, n: N, noise: N): { left: N; back: N } {
-    const all = float(0).toVar(), open = float(0).toVar(), most = float(0).toVar(), round = float(0).toVar();
+  over(p: N, n: N, noise: N): N {
+    const all = float(0).toVar(), open = float(0).toVar(), most = float(0).toVar(), round = float(0).toVar(), walls = float(0).toVar();
     // what faces down is lit off the ground, and how light the ground is there is asked from a little way below
     const from = p.add(vec3(0, min(n.y, 0).mul(1.2), 0)).toVar(), down = smoothstep(-0.2, -0.6, n.y).toVar();
     for (let i = 0; i < SUN; i++) {
       const d = this.uWay.element(i), c = dot(n, d.xyz).toVar(), s = this.sees(i, from, n, fract(noise.add(vec2(i * 0.7549, i * 0.5698)))).toVar();
       all.addAssign(max(c, 0).mul(d.w));
       open.addAssign(max(c, 0).mul(d.w).mul(s));
+      walls.addAssign(max(c, 0).mul(d.w).mul(s.oneMinus()).mul(WALLS[i < RINGS[0][1] ? 0 : i < RINGS[0][1] + RINGS[1][1] ? 1 : 2]));
       const g = d.y.mul(d.w).mul(max(smoothstep(0, 0.15, c), down));
       most.addAssign(g);
       round.addAssign(g.mul(s));
     }
     const seen = open.div(max(all, 1e-3)).toVar(), about = round.div(max(most, 1e-3)).toVar(), up = n.y.mul(0.5).add(0.5);
-    const lum = (v: N) => dot(v, vec3(0.2126, 0.7152, 0.0722));
-    const S = lum(this.sky).mul(up).toVar(), G = lum(this.ground).mul(up.oneMinus()).toVar();
-    const way = this.uWay.element(SUN).xyz, straight = lum(this.sun).div(Math.PI).mul(max(dot(n, way), 0)).toVar();
-    straight.mulAssign(this.sees(SUN, p, n, noise));
-    const left = S.mul(seen).add(G.mul(about)).add(straight).div(max(S.add(G).add(straight), 1e-6));
-    return { left: mix(float(1), left, this.amount), back: this.ground.mul(up.mul(seen.oneMinus()).mul(about)).mul(this.amount) };
+    const lum = (v: N) => dot(v, vec3(0.2126, 0.7152, 0.0722)), g = lum(this.ground).toVar();
+    const S = lum(this.sky).mul(up).toVar(), G = g.mul(up.oneMinus()).toVar();
+    const straight = lum(this.sun).div(Math.PI).mul(max(dot(n, this.uWay.element(SUN).xyz), 0)).mul(this.sees(SUN, p, n, noise)).toVar();
+    // the ground is seen all the way to the horizon, and further off some of it always has light on it
+    const left = S.mul(seen).add(g.mul(up).mul(walls.div(max(all, 1e-3)))).add(G.mul(about.mul(0.85).add(0.15))).add(straight).div(max(S.add(G).add(straight), 1e-6));
+    return mix(float(1), left.min(1), this.amount);
+  }
+
+  /** The colour of light in there: that of the ground, beside that of the sky. */
+  tone(): void {
+    const [s, g] = [this.sky.value, this.ground.value].map((v) => { const l = Math.max(1e-6, 0.2126 * v.x + 0.7152 * v.y + 0.0722 * v.z); return [v.x / l, v.y / l, v.z / l]; });
+    this.warm.value.fromArray(g.map((x, c) => Math.min(2, Math.max(0.4, x / Math.max(s[c], 1e-3))) ** (this.amount.value as number)));
   }
 }

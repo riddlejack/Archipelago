@@ -108,6 +108,8 @@ export class Clouds {
   readonly day = new THREE.Vector3(0, 1, 0);
   /** how far past the photo's edges its own colours go on: only where nothing drawn could carry them on */
   private readonly wide = uniform(0);
+  /** 1 where the photo's sky is heaps on plain blue */
+  private readonly fair = uniform(0);
 
   // what the picture being drawn is of
   private readonly size1 = uniform(30000);
@@ -183,9 +185,9 @@ export class Clouds {
   /** What the photo saw there: how much cloud, how bright, how sure. */
   private saw(p: N, h: N): N {
     const at = this.onto(p, h).toVar();
-    // past its edges the picture goes on mirrored while it fades, so there is no seam where the photo ends
+    // well inside its edges made-up cloud begins to take over, so that nothing is cut off there or drawn out; by night the picture goes on past them, mirrored
     const rim = max(abs(at.x), abs(at.y)), s = this.photo.sample(this.past(at.xy)).level(0).toVar();
-    return vec3(s.r, s.b, s.g.mul(smoothstep(mix(float(1.18), float(1.7), this.wide), 1, rim)).mul(at.z).mul(this.has));
+    return vec3(s.r, s.b, s.g.mul(smoothstep(mix(float(0.98), float(1.7), this.wide), mix(float(0.7), float(1), this.wide), rim)).mul(at.z).mul(this.has));
   }
 
   /** The heap a place belongs to, before anything has bitten into it: its shape from the ground plan and the height alone. */
@@ -310,7 +312,9 @@ export class Clouds {
     const h = this.tall.mul(0.28), at = this.onto(d.xz.mul(reach(max(d.y, 0), this.floor.add(h))).add(this.now).sub(this.home), h).toVar();
     const uv = this.past(at.xy).toVar(), rim = max(abs(at.x), abs(at.y));
     const near = mix(own, own.add(lacks.sample(uv).rgb), smoothstep(1.9, 1, rim).mul(at.z).mul(this.painted).mul(oneMinus(this.aged)));
-    return mix(near, bare(this.paint.sample(uv).level(0).rgb), smoothstep(0.1, 0.7, this.photo.sample(uv).level(0).g).mul(smoothstep(this.wide.mul(0.45).add(1), this.wide.mul(0.2).add(0.8), rim)).mul(at.z).mul(this.painted).mul(oneMinus(this.aged)));
+    // of a fair day's sky only the clouds are taken: its blue is a smooth thing that needs no picture, and in the picture there are specks and seams on it
+    const s = this.photo.sample(uv).level(0).toVar(), what = mix(float(1), smoothstep(0.05, 0.3, s.r), this.fair);
+    return mix(near, bare(this.paint.sample(uv).level(0).rgb), smoothstep(0.1, 0.7, s.g).mul(what).mul(smoothstep(this.wide.mul(0.45).add(1), this.wide.mul(0.6).add(0.6), rim)).mul(at.z).mul(this.painted).mul(oneMinus(this.aged)));
   }
 
   /** Its cloud as this picture holds cloud: lit as the photo had it while its own sun is up; later, thin cloud bright and thick cloud grey. */
@@ -363,6 +367,7 @@ export class Clouds {
     this.paint.value = paint ?? this.blank;
     this.painted.value = paint ? 1 : 0;
     this.wide.value = s?.glow ? 1 : 0;
+    this.fair.value = s?.kind === 'heap' ? 1 : 0;
     this.photo.value = pic ?? this.blank;
     this.has.value = pic ? 1 : 0;
     this.then.value.copy(sun);
