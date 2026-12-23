@@ -350,6 +350,23 @@ def relight(sat: np.ndarray, k: np.ndarray, ground: np.ndarray, cell: float) -> 
     return np.clip(sat * gain[..., None], 0, 1).astype(np.float32)
 
 
+def terraces(h: np.ndarray, cell: float, sat: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """The walls of a hillside cut into steps, and the whole of that hillside, where the survey is fine enough to show them: rows of short steep rises with level ground between,
+    one above another. A rough slope has steep places too, but not a flat one below each."""
+    slope = lambda s: np.hypot(*np.gradient(ndimage.gaussian_filter(h, s / cell), cell))
+    fine, broad = slope(.5), slope(6)
+    rise = (fine > 1.3 * broad + .1) & (fine > .8)
+    tread = fine < .55 * broad
+    k = max(3, int(24 / cell) | 1)
+    share = lambda m: ndimage.uniform_filter(m.astype(np.float32), k)
+    lab, n = ndimage.label(rise, np.ones((3, 3)))
+    rise &= np.array([0] + [np.hypot(*(b.stop - b.start for b in q)) for q in ndimage.find_objects(lab)])[lab] * cell > 9
+    land = (broad > .25) & (broad < 1.3) & (share(rise) > .06) & (share(tread) > .10)
+    if sat is not None:  # sea rocks come in steps as well, and nothing grows on them
+        land &= greenness(sat, cell) > .1
+    return rise & land, ndimage.binary_closing(land, iterations=max(1, int(4 / cell)))
+
+
 def greenness(sat: np.ndarray, cell: float) -> np.ndarray:
     """0 where the satellite saw bare ground, 1 where it saw it grown over."""
     s = max(6 / cell, .5)

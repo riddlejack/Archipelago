@@ -308,3 +308,30 @@ def test_green_slopes_keep_their_soil():
     green, bare = (np.tile(np.array(c, np.float32), (256, 256, 1)) for c in ([.05, .08, .03], [.2, .18, .15]))
     assert (surface.classify(g, None, slope, {}, green) == surface.ROCK).mean() < .2
     assert (surface.classify(g, None, slope, {}, bare) == surface.ROCK).mean() > .8
+
+
+def test_terraces_are_told_from_a_plain_slope():
+    g = Grid(128, 256)
+    x, z = g.centres()
+    even = (x * .7).astype(np.float32)
+    steps = (np.floor(x / 5) * 3.5 + np.clip((x % 5) - 3.4, 0, 1.6) / 1.6 * 3.5).astype(np.float32)  # as steep on the whole, in walls and level ground
+    rough = even + ndimage.gaussian_filter(np.random.default_rng(1).standard_normal(even.shape), 1.5).astype(np.float32) * 2
+    walls, land = surface.terraces(steps, g.cell)
+    inner = (abs(x) < 90) & (abs(z) < 90)
+    assert land[inner].mean() > .9 and .15 < walls[inner].mean() < .6
+    assert not surface.terraces(even, g.cell)[0].any()
+    assert surface.terraces(rough, g.cell)[1][inner].mean() < .1
+
+
+def test_a_town_seen_from_orbit_gives_its_roofs_back():
+    w = world()
+    g = w.grids[0]
+    x, z = g.centres()
+    homes = [_feature(shapely.box(a, b, a + 14, b + 14), height=12.0) for a in range(-120, 110, 20) for b in range(-120, 110, 20)]
+    ground = 1.5
+    seen = ndimage.gaussian_filter(ground + 12 * (surface.rasterize([(q.geom, 1) for q in homes], g) > 0), 14).astype(np.float32)
+    w.ground[0], w.data["tops"], w.data["near"] = seen.copy(), {0: seen}, {"building": homes}
+    w.origin_elevation = 0.0
+    build._houses_off(w)
+    inner = (abs(x) < 60) & (abs(z) < 60)
+    assert abs(np.median(w.ground[0][inner]) - ground) < 1 < np.median(seen[inner]) - ground

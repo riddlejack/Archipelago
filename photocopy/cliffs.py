@@ -324,6 +324,12 @@ def find(w) -> None:
             wide = ndimage.gaussian_filter(h, 5 / g.cell)
             wide = np.hypot(*np.gradient(wide, g.cell))
             no |= (surface.greenness(sat, g.cell) > .5) & (wide < 1.35) & (s < 2.4)
+        if r == 0 and np.median(w.data["native"][0]) <= 1.2:
+            walls, land = surface.terraces(h, g.cell, sat)
+            if walls.sum() * g.cell**2 > 300:
+                w.data["terraces"] = walls, land
+                no |= land
+                w.note("terraces", "surveyed", "", f"{land.sum() * g.cell**2 / 1e4:.1f} ha of hillside cut into steps, as the survey has them; that dry stone holds them up is inferred")
         leaf = w.data.get("canopy") or [None] * 2  # woods hold on to very steep ground, and hide what is under them
         leaf = [None if q is None else (q.top > 3.5) & (q.cover > .3) for q in leaf[:2]]
         leaf = leaf[0] if r == 0 else over_sheet(w, leaf[1])
