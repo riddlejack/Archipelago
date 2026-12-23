@@ -35,7 +35,7 @@ interface Kind {
   /** the slowest and quickest water it stands beside, metres a second */
   flow: readonly [number, number];
   /** it is tall enough for the laser to have met it: where a scan flew, it stands only where the scan says */
-  seen: boolean; dry: boolean; seed: number; drawn: number;
+  seen: boolean; dry: boolean; mat: boolean; seed: number; drawn: number;
 }
 
 /** One draw: many plants, each as many instances as it has pieces to show. */
@@ -67,12 +67,12 @@ class Bunch {
   get triangles(): number { return this.n * this.pieces * 2; }
 
   /** Plant q of a sown square, h metres tall now, its first `count` pieces. Returns the triangles it takes. */
-  add(p: Float32Array, q: number, h: number, first: number, count: number): number {
+  add(p: Float32Array, q: number, h: number, first: number, count: number, wide = 1): number {
     const [A, B, C] = this.facts.map((f) => f.array as Float32Array), m = Math.min(Math.ceil(count / this.pieces), this.cap - this.n);
     for (let i = 0; i < m; i++) {
       const n = this.n++;
       A[n * 4] = p[q]; A[n * 4 + 1] = p[q + 1]; A[n * 4 + 2] = p[q + 2]; A[n * 4 + 3] = h;
-      B[n * 4] = p[q + 4]; B[n * 4 + 1] = p[q + 5]; B[n * 4 + 2] = first + i * this.pieces; B[n * 4 + 3] = p[q + 6];
+      B[n * 4] = p[q + 4]; B[n * 4 + 1] = p[q + 5] * wide; B[n * 4 + 2] = first + i * this.pieces; B[n * 4 + 3] = p[q + 6];
       C[n * 2] = p[q + 8]; C[n * 2 + 1] = p[q + 9];
     }
     return m * this.pieces * 2;
@@ -91,6 +91,13 @@ function drifts(x: number, z: number, s: number): number {
   const i = Math.floor(x), j = Math.floor(z), a = x - i, b = z - j, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b);
   return (lattice(i, j, s) * (1 - u) + lattice(i + 1, j, s) * u) * (1 - v) + (lattice(i, j + 1, s) * (1 - u) + lattice(i + 1, j + 1, s) * u) * v;
 }
+
+/** scrub of dry ground, that gives way where the picture from above is green */
+const DRY = ['sage', 'rabbitbrush', 'saltbush', 'creosote', 'cholla', 'pricklypear', 'ocotillo', 'barrel', 'saguaro'];
+/** what a laser from the air sees too little of to say where it stands or how tall: loose fronds and blades, single columns and canes. These stand as thick as the catalogue says, at their full height. */
+const UNSEEN = ['fern', 'wand', 'twigs', 'stems', 'broad', 'bracken', 'tussock', 'hummock', 'ocotillo', 'bamboo', 'saguaro', 'barrel', 'yucca', 'cholla', 'rosette'];
+/** low mats, that show from above only as darker ground */
+const MATS = ['cushion', 'heather', 'dwarf', 'krummholz', 'lavender', 'hummock', 'pricklypear'];
 
 export class Plants {
   readonly group = new THREE.Group();
@@ -125,8 +132,8 @@ export class Plants {
     p.shared = shared(p.ground, sky, d);
     p.sward = new Sward(d, p.shared, layers);
     p.group.add(p.sward.group);
-    d.bushes.forEach((b, i) => p.kind(b.form, 31 + i * 17, b.leaf, b.bloom, { per: b.per, h: b.h, wide: b.wide, wet: b.wet, fed: b.fed, slope: b.slope, reach: b.form === 'twigs' || b.form === 'stems' || b.form === 'broad' ? 90 : b.h[1] > 0.6 ? 360 : 220, clear: b.form === 'twigs' || b.form === 'stems' ? 0.6 : undefined }));
-    d.flowers.forEach((f, i) => p.kind(f.form, 91 + i * 13, f.colour, null, { per: f.per, h: f.h, drift: 1, reach: f.form === 'thistle' ? 50 : 32, clear: 0.9 }, f as Bloom));
+    d.bushes.forEach((b, i) => p.kind(b.form, 31 + i * 17, b.leaf, b.bloom, { per: b.per, h: b.h, wide: b.wide, wet: b.wet, fed: b.fed, slope: b.slope, reach: b.form === 'twigs' || b.form === 'stems' || b.form === 'broad' ? 90 : b.h[1] > 3 ? 520 : b.h[1] > 0.6 ? 360 : 220, clear: b.form === 'twigs' || b.form === 'stems' ? 0.6 : undefined }));
+    d.flowers.forEach((f, i) => p.kind(f.form, 91 + i * 13, f.colour, null, { per: f.per, h: f.h, drift: 1, reach: f.form === 'thistle' ? 50 : Math.min(70, Math.max(32, f.h[1] * 75)), clear: 0.9 }, f as Bloom));
     if (d.edge) {
       const all = (v: number) => Object.fromEntries([GRASS, 0, 2, 6, 10].map((c) => [c, v]));
       // stones keep both to a few: they root where silt has settled
@@ -152,7 +159,7 @@ export class Plants {
     const most = per.reduce((s, v) => Math.max(s, v), 0);
     if (!most) return;
     this.kinds.push({ form, plants: growPlants(form, seed, leaf, extra, b, o.h).map((v) => this.herbs.add(v.plant, v.radius, v.tall)), per, most, h: o.h, wide: o.wide ?? 1, bush: !!o.wide, wet: o.wet ?? null, fed: o.fed ?? null, slope: Math.tan(((o.slope ?? 38) * Math.PI) / 180),
-      drift: o.drift ?? 0, flow: o.flow ?? [0, 99], reach: o.reach, clear: o.clear ?? CLEAR, dry: form === 'sage', seen: !!o.wide && o.h[1] > 0.6 && !['fern', 'wand', 'twigs', 'stems', 'broad'].includes(form), seed: this.kinds.length * 101 + 7, drawn: 0 });
+      drift: o.drift ?? 0, flow: o.flow ?? [0, 99], reach: o.reach, clear: o.clear ?? CLEAR, dry: DRY.includes(form), mat: ['heather', 'dwarf', 'cushion'].includes(form), seen: !!o.wide && o.h[1] > 0.6 && !UNSEEN.includes(form), seed: this.kinds.length * 101 + 7, drawn: 0 });
     this.reach = Math.max(this.reach, o.reach);
   }
 
@@ -202,7 +209,7 @@ export class Plants {
         const d = drifts(x / (K.drift ? 8 : 13), z / (K.drift ? 8 : 13), K.seed), t = Math.min(1, Math.max(0, (d - 0.5) / 0.22));
         const like = K.drift ? (1 - K.drift) * 0.4 + t * t * (3 - 2 * t) * K.drift : K.form === 'litter' ? 0.5 + d : 0.10 + 1.5 * t;
         // young willow comes in as the bar settles; brush stands thickest where the picture from above is darkest
-        const more = K.fed ? Math.min(1, Math.max(0, (g.feed(x, z) - K.fed[0]) / (K.fed[1] - K.fed[0]))) * (K.per[c] === K.most ? 1 : 0.6) : K.seen || K.form === 'cushion' ? g.shade(x, z) : K.form === 'twigs' || K.form === 'stems' ? 0.35 + 1.5 * Math.exp(-w / 12) : 1; // by a shore the wind keeps the snow thin
+        const more = K.fed ? Math.min(1, Math.max(0, (g.feed(x, z) - K.fed[0]) / (K.fed[1] - K.fed[0]))) * (K.per[c] === K.most ? 1 : 0.6) : K.seen || MATS.includes(K.form) ? g.shade(x, z) : K.form === 'twigs' || K.form === 'stems' ? 0.35 + 1.5 * Math.exp(-w / 12) : 1; // by a shore the wind keeps the snow thin
         if (a * K.most > K.per[c] * like * more * (K.dry ? 1 - 0.95 * g.green(x, z) : 1)) continue;
         put(k, x, z, short ? 0.2 + 0.24 * s : K.h[0] + (K.h[1] - K.h[0]) * Math.min(1, s * s * 0.65 + Math.max(0, d - 0.2) * 0.5), r);
       }
@@ -275,27 +282,27 @@ export class Plants {
     // sun and shade fall on a spray as a whole, and not on its every leaf: taken where it is held, a little out from the crown
     const n = turn(three(A.w).mul(2).sub(1)).toVar(), leafy = step(0, B.z), held = turn(C.xyz.mul(k)).add(n.mul(at.w.min(1).mul(0.07)));
     const tint = mix(vec3(1.05, 1.0, 0.93), vec3(0.96, 1.0, 1.05), mod(look.x.mul(5.3), 1)); // no two of a kind are quite one colour
-    return { p, n, at, lit: mix(p, vec3(held.x, held.y.add(p.y.sub(turn(q.mul(k)).y)), held.z).mul(0.7).add(p.mul(0.3)), leafy), h: q.y.mul(oneMinus(stiff)), col: hue.mul(hue).mul(look.w).mul(tint), uv: vec2(mod(B.y, 4096), floor(B.y.div(4096))).div(4095), occ: B.z, shade, leafy: mix(step(0, B.z), float(0.14), step(B.w, -0.5).mul(oneMinus(shade))) };
+    return { p, n, at, lit: mix(p, vec3(held.x, held.y.add(p.y.sub(turn(q.mul(k)).y)), held.z).mul(0.7).add(p.mul(0.3)), leafy), h: q.y.mul(oneMinus(stiff)), col: hue.mul(hue).mul(look.w).mul(tint), uv: vec2(mod(B.y, 4096), floor(B.y.div(4096))).div(4095), occ: B.z.abs().sub(step(1.5, B.z.abs()).mul(2)).abs(), whole: step(1.5, B.z.abs()), shade, leafy: mix(step(0, B.z), float(0.14), step(B.w, -0.5).mul(oneMinus(shade))) };
   }
 
   private material(sky: Sky): THREE.MeshStandardNodeMaterial {
     const m = new THREE.MeshPhysicalNodeMaterial({ side: THREE.DoubleSide }), S = this.shared, { sheet, rows } = sprays();
-    const vCol = varyingProperty('vec3', 'vPlantCol') as N, vNor = varyingProperty('vec3', 'vPlantNor') as N, vOcc = varyingProperty('vec2', 'vPlantOcc') as N, vUv = varyingProperty('vec2', 'vPlantUv') as N, vLit = varyingProperty('vec3', 'vPlantLit') as N;
+    const vCol = varyingProperty('vec3', 'vPlantCol') as N, vNor = varyingProperty('vec3', 'vPlantNor') as N, vOcc = varyingProperty('vec3', 'vPlantOcc') as N, vUv = varyingProperty('vec2', 'vPlantUv') as N, vLit = varyingProperty('vec3', 'vPlantLit') as N;
     m.positionNode = Fn(() => {
-      const { p, n, at, h, col, uv, occ, shade, leafy, lit } = this.place();
+      const { p, n, at, h, col, uv, occ, whole, shade, leafy, lit } = this.place();
       const blow = length(sky.wind).add(0.01), gust = S.gust(at.xz), sway = h.max(0).pow(1.6).mul(at.w).mul(blow.min(12).mul(0.006));
       const w = sky.wind.div(blow).mul(gust.add(0.15)).mul(sway).add(vec2sin(p, at).mul(sway).mul(0.35));
       const lum = dot(S.ground.colourNode(at.xz), vec3(0.3, 0.6, 0.1));
       vCol.assign(mix(col.mul(mix(float(1), clamp(lum.div(0.11), 0.6, 1.5), 0.3)), S.ground.colourNode(at.xz).mul(0.52), shade));
       vNor.assign(n);
-      vOcc.assign(vec2(occ.abs(), leafy));
+      vOcc.assign(vec3(occ, leafy, whole));
       vUv.assign(uv.mul(vec2(1, SHEET_ROWS / rows)));
       vLit.assign(at.xyz.add(lit));
       return at.xyz.add(p).add(vec3(w.x, 0, w.y));
     })();
     const s = texture(sheet, vUv).bias(-0.7), base = vCol.mul(s.rgb.mul(2)).mul(mix(float(0.80), float(1.05), vOcc.x));
     const f = thin(sky, S.eye, vNor, vec3(0, 1, 0), base, vOcc.y.mul(vOcc.x.mul(0.6).add(0.4)), float(0.5), vOcc.y.mul(0.8), 0.45);
-    m.colorNode = vec4(f.col, s.a.mul(1.2));
+    m.colorNode = vec4(f.col, s.a.mul(1.2).max(vOcc.z));
     m.alphaTest = 0.4;
     m.normalNode = transformNormalToView(f.normal);
     m.roughnessNode = float(0.85);
@@ -363,13 +370,13 @@ export class Plants {
           if (L > out) continue;
           // the pieces the shader keeps at this distance, which come first
           // what is but a few dots across stands for its neighbours too: some go, and those that stay are broader for it; in a crowd they go first, so that what is near can keep its leaves
-          const dots = (h / L) * this.shared.px.value, small = 9 * this.strain.value ** 0.5, share = Math.max(0.25 / Math.max(1, this.strain.value) ** 0.5, Math.min(1, dots / small)), lot = (p[q + 4] * 7.3) % 1, stays = K.bush ? Math.min(1, Math.max(0, (share * 1.15 - lot) / 0.15)) : 1;
+          const dots = (h / L) * this.shared.px.value, small = 9 * this.strain.value ** 0.5, share = Math.max((K.mat ? 0.12 : 0.25) / Math.max(1, this.strain.value) ** 0.5, Math.min(1, dots / small)), lot = (p[q + 4] * 7.3) % 1, stays = K.bush ? Math.min(1, Math.max(0, (share * 1.15 - lot) / 0.15)) : 1;
           if (!stays) continue;
           const P = this.herbs.plants[p[q + 7]], R = P.ranks, keep = kept(far, P.solid), skip = P.solid && keep >= SHELL_IN ? SHELL : 0;
           let a = 0, b = R.length;
           while (a < b) { const m = (a + b) >> 1; if (R[m] * 0.985 <= keep) a = m + 1; else b = m; }
-          const count = P.solid && dots < small && keep < SHELL_IN * 0.6 ? CORE : Math.max(a, Math.min(FEW, R.length)), now = h * Math.min(1, (out - L) / (out * 0.12)) * (K.bush ? stays * Math.min(1.6, share ** -0.3) : 1);
-          K.drawn += (count > 120 ? this.close : this.far).add(p, q, now, P.first + skip, count - skip);
+          const count = P.solid && dots < small && keep < SHELL_IN * 0.6 ? CORE : Math.max(a, Math.min(FEW, R.length)), now = h * Math.min(1, (out - L) / (out * 0.12)) * (K.bush ? stays * (K.mat ? 1 : Math.min(1.6, share ** -0.3)) : 1);
+          K.drawn += (count > 120 ? this.close : this.far).add(p, q, now, P.first + skip, count - skip, K.mat ? Math.min(3, share ** -0.5) : 1); // a mat runs into the next one, and gets no taller
         }
       }
     }

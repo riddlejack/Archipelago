@@ -6,7 +6,7 @@ import { mulberry } from './noise';
 
 export const SAGE = 0, SMALL = 1, BROAD = 2, HEATH = 3, FROND = 4, STALK = 5, SOLID = 6, LITTER = 7, BODY = 8, NET = 9, TWIG = 10, BLOT = 11, SAGE2 = 12, PANICLE = 13, HEATHER = 14, BELLS = 15,
   NEEDLE = 16, GORSE = 17, PEAS = 18, BRACKEN = 19, ROUND = 20, NARROW = 21, BROOM = 22, CREO = 23, SWORD = 24, PAD = 25, SPINES = 26, RIB = 27, FAN = 28, PALMATE = 29, PLUME = 30, WOOL = 31,
-  BARK = 32, CORYMB = 33, CANE = 34, ARROW = 35, WHORL = 36, BIGLEAF = 37, PETALS = 38, LANCE = 39, TREFOIL = 40, BRACTS = 41, PINNA = 42, SPIKELET = 43, PEASTEM = 44, HEADS = 45, LAVENDER = 46, TUFT = 47, SPIKES = 48, JOINT = 49, DAISY = 50, LUPINE = 51, RACEME = 52;
+  BARK = 32, CORYMB = 33, CANE = 34, ARROW = 35, WHORL = 36, BIGLEAF = 37, PETALS = 38, LANCE = 39, TREFOIL = 40, BRACTS = 41, PINNA = 42, SPIKELET = 43, PEASTEM = 44, HEADS = 45, LAVENDER = 46, TUFT = 47, SPIKES = 48, JOINT = 49, DAISY = 50, LUPINE = 51, RACEME = 52, PADDLE = 53;
 
 const COLS = 8, CELL = 256;
 /** rows a corner's v is counted in; the sheet has as many as it needs */
@@ -18,6 +18,13 @@ export function onSheet(cell: number, s: number, t: number): [number, number] {
   let k = slots.get(cell);
   if (k === undefined) slots.set(cell, (k = slots.size));
   return [((k % COLS) + 0.5 + s * 0.475) / COLS, (Math.floor(k / COLS) + 0.985 - t * 0.97) / SHEET_ROWS];
+}
+
+/** Is there no gap in the drawing at this place? Then it is drawn whole, however far off: a small copy of the sheet has the next drawing's gaps in it. */
+export function unbroken(u: number, v: number): boolean {
+  const k = Math.floor(v * SHEET_ROWS) * COLS + Math.floor(u * COLS);
+  for (const c of WHOLE) if (slots.get(c) === k) return true;
+  return false;
 }
 
 type G = CanvasRenderingContext2D;
@@ -477,6 +484,22 @@ function draw(g: G, cell: number, r: () => number): void {
         for (let q = 0.18; q < 0.85; q += 0.14) for (const w of [-1, 1]) { g.beginPath(); g.moveTo(0, -l * q); g.lineTo(w * 18 * Math.sin(Math.PI * Math.min(1, q + 0.18)), -l * (q + 0.14)); g.stroke(); }
         g.restore();
       }
+      break;
+    }
+    case PADDLE: { // one great leaf of a banana or a heliconia: a pale rib, veins side by side out to the edge, torn along them by the wind
+      const w = (t: number) => 118 * Math.sin(Math.PI * Math.min(1, 0.05 + t * 0.95)) ** 0.5 * (1 - t * 0.12);
+      for (const s of [-1, 1]) {
+        let tone = 100, gap = 0;
+        for (let k = 0; k < 150; k++) {
+          const t = k / 150, y = -4 - t * 246, L = w(t), rise = 16 + t * 14;
+          if (r() < 0.05) tone = 88 + r() * 34;
+          gap = r() < 0.028 ? 3 : gap - 1; // a tear, running in from the edge
+          const len = L * (gap > 0 ? 0.35 + r() * 0.3 : 1 - r() * 0.02), v = (tone + (k % 5 === 0 ? -20 : 0) + r() * 10) * (s > 0 ? 0.90 : 1.06), far = g.createLinearGradient(0, 0, s * L, 0);
+          far.addColorStop(0, grey(v * 0.86)); far.addColorStop(0.5, grey(v * 1.06)); far.addColorStop(1, grey(v * 0.90, 0.05));
+          g.strokeStyle = far; g.lineWidth = 2.6; g.beginPath(); g.moveTo(0, y); g.quadraticCurveTo(s * len * 0.6, y - rise * 0.35, s * len, y - rise * (len / Math.max(1, L)) * (1 - t * 0.7)); g.stroke();
+        }
+      }
+      g.fillStyle = 'rgb(206,204,170)'; g.beginPath(); g.moveTo(-5, 0); g.lineTo(5, 0); g.lineTo(1, -250); g.lineTo(-1, -250); g.fill();
       break;
     }
     case PETALS: // open four- and five-petalled flowers in a loose head

@@ -4,7 +4,7 @@ import type * as THREE from 'three/webgpu';
 import { mulberry } from './noise';
 import { GOLDEN, Plant, UP, V, dirOn, mixed, scale, type C3, type R } from './plant-body';
 import { gauss, limbs, wooden, type Grown } from './plant-bush';
-import { BARK, BLOT, BRACTS, CANE, CORYMB, FAN, JOINT, PAD, PETALS, PINNA, PLUME, RIB, ROUND, SOLID, SPIKELET, SPIKES, SPINES, SWORD, TUFT, onSheet } from './plant-sheet';
+import { BARK, BLOT, BRACKEN, BRACTS, CANE, CORYMB, FAN, JOINT, PAD, PETALS, PINNA, PLUME, RIB, ROUND, SOLID, SPIKELET, SPIKES, SPINES, SWORD, TUFT, onSheet } from './plant-sheet';
 
 type P3 = THREE.Vector3;
 const flat = (a: number) => new V(Math.cos(a), 0, Math.sin(a));
@@ -62,13 +62,14 @@ export function hummock(seed: number, leaf: C3, bloom: C3 | null, H: number, R: 
 
 /** Bracken: a few fronds from one creeping root, each alone on a tall stalk, its blade bent over level and three times cut. */
 export function bracken(seed: number, leaf: C3, H: number): Grown {
-  const r = mulberry(seed), g = new Plant(), tops: { p: P3; len: number }[] = [], n = 5, stalk: C3 = leaf[0] > leaf[1] ? [.14, .075, .035] : [.115, .115, .045];
+  const r = mulberry(seed), g = new Plant(), tops: { p: P3; len: number }[] = [], fronds: { neck: P3; a: number; L: number }[] = [], n = 5, stalk: C3 = leaf[0] > leaf[1] ? [.14, .075, .035] : [.115, .115, .045];
   for (let i = 0; i < n; i++) {
     const a0 = i * GOLDEN + r() * 0.8, q = i ? 0.16 + r() * 0.30 : 0, foot = new V(Math.cos(a0) * q, -0.03, Math.sin(a0) * q), a = r() * 6.283, d = flat(a), side = flat(a + 1.57), h = H * (0.62 + r() * 0.36), L = h * (0.68 + r() * 0.2), k = 0.78 + r() * 0.44, old = leaf[0] < leaf[1] && r() < 0.02, c = old ? scale([.20, .115, .035], k) : scale(leaf, k, (r() - 0.5) * 0.12);
     const neck = new V(foot.x + d.x * 0.10 * h, h * 0.62, foot.z + d.z * 0.10 * h), rib = (t: number) => new V(neck.x + d.x * L * (0.94 * t), neck.y + h * (0.52 * t - 0.34 * t * t), neck.z + d.z * L * (0.94 * t));
     g.group(0.04 + i * 0.05, foot);
     g.limb([foot, foot.clone().lerp(neck, 0.5).addScaledVector(d, -0.015), neck, rib(0.35), rib(0.75)], [0.0055, 0.0048, 0.0036, 0.0026, 0.0014], 3, stalk, -0.6, SOLID);
     for (const t of [0, 0.4, 0.9]) tops.push({ p: rib(t), len: 0.16 });
+    fronds.push({ neck, a, L });
     const pairs = 8;
     for (let j = 0; j < pairs; j++) for (const s of [-1, 1]) {
       const t = 0.02 + (j / pairs) ** 0.88 * 0.90, at = rib(t), l = L * 0.62 * (1 - t) ** 0.8 * (0.92 + r() * 0.16) + 0.02, fwd = 0.30 + t * 0.35, way = side.clone().multiplyScalar(s).addScaledVector(d, fwd).normalize(), droop = 0.10 + r() * 0.14, path = [0, 0.5, 1].map((u) => at.clone().addScaledVector(way, l * u).add(new V(0, l * (0.16 * u - (0.18 + droop) * u * u), 0))), wide = way.clone().cross(UP).addScaledVector(UP, (r() - 0.5) * 0.3).normalize();
@@ -79,7 +80,17 @@ export function bracken(seed: number, leaf: C3, H: number): Grown {
     g.group(0.03 + i * 0.03, e);
     g.card(e, way.clone().multiplyScalar(L * 0.24), side.clone().multiplyScalar(L * 0.07), PINNA, UP, c, 0.95);
   }
-  return done(g, tops, scale(leaf, 0.9), r, H);
+  // from afar each frond is one drawing, bent over at its neck; under them the same again, smaller and in the shade
+  g.solid = true;
+  for (const under of [false, true]) for (let i = 0; i < 14; i++) {
+    const f = fronds[i % n], more = i >= n, a = more ? i * GOLDEN + r() : f.a, d = flat(a), side = flat(a + 1.57), low = under ? 0.55 : more ? 0.82 : 1, L = f.L * 1.12 * (under ? 0.9 : 1), foot = more || under ? f.neck.clone().add(new V(gauss(r) * 0.12, 0, gauss(r) * 0.12)).setY(f.neck.y * low) : f.neck, rise = (more ? 0.1 : 0.22) + r() * 0.15;
+    g.group(under ? -1 : -1.2, foot);
+    g.card(foot, d.clone().multiplyScalar(L * 0.95).setY(L * rise), side.clone().multiplyScalar(L * 0.52).setY((r() - 0.5) * 0.3 * L), BRACKEN, d.clone().multiplyScalar(0.2).add(UP).normalize(), scale(leaf, (under ? 0.55 : 0.85) + r() * 0.2), under ? 0.4 : 0.95, undefined, 0.7);
+  }
+  g.group(-2, new V(0, 0.1 * H, 0));
+  const w = 0.55 * H, o = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => g.vert(x * w, 0, z * w, UP, ...onSheet(BLOT, x, 0.5 + z * 0.5), [1, 1, 1], -1));
+  g.tri(o[0], o[1], o[2], o[0], o[2], o[3]);
+  return { plant: g.sized(H), radius: Math.max(...tops.map((t) => Math.hypot(t.p.x, t.p.z) + 0.03)) / H, tall: H };
 }
 
 /** A sword leaf, stiff and guttered. */
@@ -117,7 +128,7 @@ export function yucca(seed: number, leaf: C3, bloom: C3 | null, H: number): Grow
   const r = mulberry(seed), g = new Plant(), tops: { p: P3; len: number }[] = [], L = Math.min(0.42, 0.20 + 0.06 * H), many = H < 1.8 ? 1 : H < 2.6 ? 3 : Math.round(3 + H * 1.9), ends: P3[] = [], spread = H * 0.36;
   for (let i = 0; i < many; i++) { const a = i * GOLDEN + r(), q = Math.sqrt(i / many); ends.push(new V(Math.cos(a) * q * spread + gauss(r) * 0.1, (H - L * 0.9) * (many === 1 ? 1 : 0.62 + 0.38 * (1 - q * q) * (0.8 + r() * 0.4) - r() * 0.10), Math.sin(a) * q * spread + gauss(r) * 0.1)); }
   const k = limbs(r, [{ p: new V(0, -0.05, 0), way: UP.clone() }], [new V(gauss(r) * 0.1, H * 0.34, gauss(r) * 0.1), ...ends], { crook: 0.32, step: 0.26, hug: 0.30 });
-  wooden(g, k, r, { tip: 0.055, swell: 0.36, most: 0.17, bark: () => scale([.145, .125, .10], 0.85 + r() * 0.3), dark: () => 0.72, keep: 0.4 });
+  wooden(g, k, r, { tip: 0.055, swell: 0.36, most: 0.17, bark: () => scale([.145, .125, .10], 0.85 + r() * 0.3), dark: () => 0.72, keep: 0.4, round: true });
   for (const e of ends) {
     const from = k.reduce((b, n) => (n.p.distanceToSquared(e) < b.p.distanceToSquared(e) ? n : b), k[0]), up = from.way.clone().lerp(UP, 0.35).normalize(), x = new V(1, 0, 0).cross(up).normalize(), z = up.clone().cross(x), l = L * (0.9 + r() * 0.2), rk = r() * 0.02;
     for (const s of [0.9, 0.35, -0.6]) for (let q = 0; q < 6; q++) tops.push({ p: e.clone().addScaledVector(up, s * l).addScaledVector(x, Math.cos(q * 1.05) * l * 0.75).addScaledVector(z, Math.sin(q * 1.05) * l * 0.75), len: 0.06 });

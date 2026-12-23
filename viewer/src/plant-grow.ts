@@ -2,10 +2,10 @@
 // dropped, so one plant's first few pieces, however few, are the whole plant drawn more simply.
 import type * as THREE from 'three/webgpu';
 import { mulberry } from './noise';
-import { GOLDEN, Plant, UP, V, bend, dirOn, scale, type C3 } from './plant-body';
+import { mixed, GOLDEN, Plant, UP, V, bend, dirOn, scale, type C3 } from './plant-body';
 import { FLOWERS, wildflower } from './plant-bloom';
 import { LOOKS, shrubby, type Grown } from './plant-bush';
-import { BROAD, FROND, LITTER, SMALL, SOLID, STALK, TWIG, onSheet } from './plant-sheet';
+import { BROAD, FROND, LITTER, PADDLE, SMALL, SOLID, STALK, TWIG, onSheet } from './plant-sheet';
 import { stone } from './plant-sward';
 import { bamboo, barrel, bracken, cholla, fanpalm, hummock, ocotillo, pricklypear, rosette, saguaro, tussock, yucca } from './plant-wild';
 
@@ -119,18 +119,18 @@ function tuft(seed: number, leaf: C3, reed: boolean): Plant {
 
 /** Great paddle leaves from one root, as gingers, heliconias and young bananas have them: folded along the rib, torn at the edge, drooping at the tip. */
 function broad(seed: number, leaf: C3): Plant {
-  const r = mulberry(seed), g = new Plant(), n = 11;
+  const r = mulberry(seed), g = new Plant(), n = 11, green = scale(leaf, Math.min(1, 0.125 / leaf[1])); // thick and glossy: darker than thin leaves of the same green
   for (let i = 0; i < n; i++) {
-    const a = i * GOLDEN + r() * 0.5, d = new V(Math.cos(a), 0, Math.sin(a)), s = new V(-d.z, 0, d.x), young = i / n, up = 0.62 + r() * 0.36, out = 0.16 + (1 - young) * 0.42 + r() * 0.1, k = 0.72 + r() * 0.5, old = r() < 0.12;
-    const at = (t: number) => new V(d.x * (0.03 + out * t * t), up * (1.5 * t - 0.5 * t ** 3 - (out > 0.4 ? 0.28 : 0.1) * t ** 4), d.z * (0.03 + out * t * t)), from = 0.42, wide = 0.085 + r() * 0.04;
+    const a = i * GOLDEN + r() * 0.5, d = new V(Math.cos(a), 0, Math.sin(a)), s = new V(-d.z, 0, d.x), young = i / n, up = 0.62 + r() * 0.36, out = 0.16 + (1 - young) * 0.42 + r() * 0.1, k = 0.72 + r() * 0.5, old = i < 4 && r() < 0.3;
+    const at = (t: number) => new V(d.x * (0.03 + out * t * t), up * (1.5 * t - 0.5 * t ** 3 - (out > 0.4 ? 0.28 : 0.1) * t ** 4), d.z * (0.03 + out * t * t)), from = 0.24 + young * 0.10, wide = 0.095 + r() * 0.045;
     g.group(i / n * 0.10, new V());
-    g.tube([at(0), at(0.2), at(from)], 0.011, 0.007, 4, scale(leaf, 1.1), 0.5);
-    const rows = 7, last: number[][] = [];
+    g.tube([at(0), at(0.2), at(from)], 0.012, 0.007, 4, mixed(scale(green, 0.75), [.10, .085, .035], r() * 0.5), -0.55);
+    const rows = 7, last: number[][] = [], lean = (r() - 0.5) * 0.5;
     for (let q = 0; q <= rows; q++) {
-      const f = q / rows, p = at(from + (1 - from) * f), w = wide * Math.sin(Math.PI * Math.min(1, 0.06 + f * 0.94)) ** 0.55 * (1 - f * 0.15), lift = 0.42 - f * 0.35;
+      const f = q / rows, p = at(from + (1 - from) * f), w = wide * 1.12, lift = 0.46 - f * 0.40 + (r() - 0.5) * 0.10, roll = lean * f;
       const row = [-1, 0, 1].map((e) => {
-        const o = p.clone().addScaledVector(s, e * w).add(new V(0, e ? w * lift + (r() - 0.5) * 0.02 : 0, 0)), c = old ? scale([.20, .17, .06], k) : scale(leaf, k * (e ? 0.86 + (q % 2) * 0.22 : 1.25) * (0.75 + 0.35 * f));
-        return g.vert(o.x, o.y, o.z, new V(-d.x * 0.25 - s.x * e * 0.5, 0.9, -d.z * 0.25 - s.z * e * 0.5).normalize(), ...FLAT(), c, 0.45 + 0.5 * f + (1 - f) * young * 0.2);
+        const o = p.clone().addScaledVector(s, e * w).add(new V(0, e ? w * (lift + e * roll) : 0, 0)), c = old ? scale([.20, .17, .06], k) : scale(green, k * (0.72 + 0.38 * f), (r() - 0.5) * 0.08);
+        return g.vert(o.x, o.y, o.z, new V(-d.x * 0.25 - s.x * e * 0.7, 0.9, -d.z * 0.25 - s.z * e * 0.7).normalize(), ...onSheet(PADDLE, e, f), c, 0.45 + 0.5 * f + (1 - f) * young * 0.2);
       });
       last.push(row);
       if (q) for (const e of [0, 1]) { const b = last[q - 1]; g.tri(b[e], b[e + 1], row[e + 1], b[e], row[e + 1], row[e]); }

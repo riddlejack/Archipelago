@@ -1,7 +1,7 @@
 // What a grown plant is made of: four-cornered pieces with ranks, in metres or in its own heights; its wood, its leaves, its
 // far shape; and the one picture of numbers all plants of a place are drawn from.
 import * as THREE from 'three/webgpu';
-import { BARK, BLOT, BODY, NET, SOLID, onSheet } from './plant-sheet';
+import { BARK, BLOT, BODY, NET, SOLID, onSheet, unbroken } from './plant-sheet';
 
 export type R = () => number;
 export type C3 = readonly [number, number, number];
@@ -39,17 +39,21 @@ export class Plant {
     // how far out it reaches that way at that height, and how high it stands there
     const reach = (a: number, lo: number, hi: number) => { let q = 0.10 * wide; for (const t of tufts) if (t.p.y > lo * tall && t.p.y < hi * tall) { const d = Math.hypot(t.p.x, t.p.z), c = (t.p.x * Math.cos(a) + t.p.z * Math.sin(a)) / (d || 1); if (c > 0.80) q = Math.max(q, d * c + t.len * 0.25); } return q; };
     const above = (x: number, z: number) => { let y = 0; for (const t of tufts) if (Math.hypot(t.p.x - x, t.p.z - z) < wide * 0.34) y = Math.max(y, t.p.y + t.len * 0.3); return y || tall * 0.5; };
-    const turn = Array.from({ length: K * 2 }, (_, i) => a0 + ((i / 2) / K) * 6.283 + (r() - 0.5) * 0.35), foot = turn.map((a) => reach(a, -1, 0.36)), waist = turn.map((a) => reach(a, 0.25, 0.70)), brow = turn.map((a) => reach(a, 0.62, 2)), spread = foot.reduce((t, v, i) => t + Math.max(v, waist[i] * 0.8), 0) / (K * 2), long = Math.min(1.05, (0.5 * tall) / wide);
+    const turn = Array.from({ length: K * 2 }, (_, i) => a0 + ((i / 2) / K) * 6.283 + (r() - 0.5) * 0.35), foot = turn.map((a) => reach(a, -1, 0.36)), waist = turn.map((a) => reach(a, 0.25, 0.70)), brow = turn.map((a) => reach(a, 0.62, 2)), spread = foot.reduce((t, v, i) => t + Math.max(v, waist[i] * 0.8), 0) / (K * 2);
     for (const net of [false, true]) {
-      const rings: number[][] = [], out = net ? 1.10 : 0.84;
-      this.group(net ? -1 : -1.2, hub);
+      const rings: number[][] = [], lid: number[] = [], out = net ? 1.10 : 0.84, up = Array(K).fill(0), was = Array.from({ length: K }, () => [0, 0]);
+      this.group(net ? -1.2 : -1, hub); // where there is only enough for one of the two, the leafy one
       for (const k of [0, 1, 2]) rings.push(Array.from({ length: K }, (_, i) => {
-        const j = i * 2 + (k === 2 ? 1 : 0), a = turn[j], x = Math.cos(a), z = Math.sin(a), f = 0.72 + r() * 0.40, q = [foot, waist, brow][k][j] * [0.88, 1, 0.74][k] * out, y = k === 0 ? -0.04 * tall : k === 1 ? Math.min(0.46 * tall, above(x * q, z * q) * 0.7) : above(x * q, z * q) * (net ? 1 : 0.88), hue = k ? mixed(leaf, top, k * 0.4) : leaf, share = Math.max(0, y / tall);
-        const [u, v] = onSheet(net ? NET : BODY, -0.86 + (j % 4) * 0.57, share * long);
-        return this.vert(x * q, y, z * q, new V(x + (r() - 0.5) * 0.5, [0.35, 0.9, 2.2][k], z + (r() - 0.5) * 0.5).normalize(), u, v, [hue[0] * f, hue[1] * f, hue[2] * f], -[0.26, 0.66, 1][k]);
+        const j = i * 2 + (k === 2 ? 1 : 0), a = turn[j], x = Math.cos(a), z = Math.sin(a), f = 0.72 + r() * 0.40, q = [foot, waist, brow][k][j] * [0.88, 1, 0.74][k] * out, y = k === 0 ? -0.04 * tall : k === 1 ? Math.min(0.46 * tall, above(x * q, z * q) * 0.7) : above(x * q, z * q) * (net ? 1 : 0.88), hue = k ? mixed(leaf, top, k * 0.4) : leaf;
+        if (k) up[i] += Math.hypot(was[i][0] - q, was[i][1] - y);
+        was[i] = [q, y];
+        // the drawing lies along the slope, and flat on the top, so that its tufts are as large on a mat as on a ball
+        const n = new V(x + (r() - 0.5) * 0.5, [0.35, 0.9, 2.2][k], z + (r() - 0.5) * 0.5).normalize(), c: C3 = [hue[0] * f, hue[1] * f, hue[2] * f], cell = net ? NET : BODY, seen = -[0.26, 0.66, 1][k];
+        if (k === 2) lid.push(this.vert(x * q, y, z * q, n, ...onSheet(cell, Math.max(-1, Math.min(1, (x * q) / wide)), Math.max(0, Math.min(1, 0.5 + (z * q) / wide / 2))), c, seen));
+        return this.vert(x * q, y, z * q, n, ...onSheet(cell, -0.86 + (j % 4) * 0.57, Math.min(1, (up[i] * 0.55) / wide)), c, seen);
       }));
       for (const [lo, hi] of [[rings[0], rings[1]], [rings[1], rings[2]]]) for (let i = 0; i < K; i++) { const e = (i + 1) % K; this.tri(lo[i], lo[e], hi[e], lo[i], hi[e], hi[i]); }
-      const t = rings[2];
+      const t = lid;
       this.tri(t[0], t[1], t[2], t[0], t[2], t[3], t[0], t[3], t[4], t[0], t[4], t[5]);
     }
     this.group(-2, hub);
@@ -156,7 +160,8 @@ export class Plant {
       // two and three small numbers to a float: whole numbers up to 2^24 are held exactly
       const way = byte(this.n[v * 3] * 0.5 + 0.5, 255) + byte(this.n[v * 3 + 1] * 0.5 + 0.5, 255) * 256 + byte(this.n[v * 3 + 2] * 0.5 + 0.5, 255) * 65536;
       const hue = byte(Math.sqrt(c[k]), 255) + byte(Math.sqrt(c[k + 1]), 255) * 256 + byte(Math.sqrt(c[k + 2]), 255) * 65536;
-      o.set([this.p[v * 3], this.p[v * 3 + 1], this.p[v * 3 + 2], way, hue, byte(this.u[v * 2], 4095) + byte(this.u[v * 2 + 1], 4095) * 4096, c[k + 3], this.hub[k + 3], this.hub[k], this.hub[k + 1], this.hub[k + 2], (this.solid ? 1 : 0) + (this.stiff ? 2 : 0)], i * 12);
+      const occ = c[k + 3], seen = unbroken(this.u[v * 2], this.u[v * 2 + 1]) ? occ + (occ < 0 ? -2 : 2) : occ; // past 1 it says that there are no gaps to cut
+      o.set([this.p[v * 3], this.p[v * 3 + 1], this.p[v * 3 + 2], way, hue, byte(this.u[v * 2], 4095) + byte(this.u[v * 2 + 1], 4095) * 4096, seen, this.hub[k + 3], this.hub[k], this.hub[k + 1], this.hub[k + 2], (this.solid ? 1 : 0) + (this.stiff ? 2 : 0)], i * 12);
     });
     return { corners: o, ranks: Float32Array.from(ranks) };
   }

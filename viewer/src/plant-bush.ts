@@ -55,7 +55,7 @@ export function limbs(r: R, feet: { p: P3; way: P3 }[], ends: P3[], o: { crook: 
 }
 
 /** Draw that wood: thick limbs as round bark, twigs as ribbons; the thickest goes last. */
-export function wooden(g: Plant, k: Knot[], r: R, o: { tip: number; swell: number; most: number; bark: (load: number) => C3; dark: (p: P3) => number; keep?: number }): void {
+export function wooden(g: Plant, k: Knot[], r: R, o: { tip: number; swell: number; most: number; bark: (load: number) => C3; dark: (p: P3) => number; keep?: number; round?: boolean }): void {
   const kids: number[][] = k.map(() => []), thick = (n: Knot) => Math.min(o.most, o.tip * Math.max(1, n.load) ** o.swell);
   k.forEach((n, i) => { if (n.from >= 0) kids[n.from].push(i); });
   const go = (start: number, first: number) => {
@@ -71,7 +71,7 @@ export function wooden(g: Plant, k: Knot[], r: R, o: { tip: number; swell: numbe
     const every = fat < o.tip * 2.2 && run.length > 3 ? 2 : 1, pick = run.map((_, i) => i).filter((i) => i % every === 0 || i === run.length - 1), path = pick.map((i) => run[i].p), th = pick.map((i) => w[i]);
     g.group(rank, path[0]);
     const occ = -Math.max(0.12, o.dark(path[path.length >> 1]));
-    if (fat > o.tip * 2) { const s = fat > o.tip * 7 ? 7 : fat > o.tip * 3.4 ? 5 : 3; g.limb(path, th, s, c, occ, s > 3 ? BARK : SOLID, (_, q) => (q === s ? 1 : 0.86 + 0.28 * ((q * 0.618) % 1))); }
+    if (o.round || fat > o.tip * 2) { const s = fat > o.tip * 7 ? 7 : o.round || fat > o.tip * 3.4 ? 5 : 3; g.limb(path, th, s, c, occ, s > 3 ? BARK : SOLID, (_, q) => (q === s ? 1 : 0.86 + 0.28 * ((q * 0.618) % 1))); }
     else { const a = r() * 6.283; g.strap(path, (t) => th[Math.round(t * (th.length - 1))], new V(Math.cos(a), 0.2, Math.sin(a)).normalize(), () => c, () => occ); }
   };
   k.forEach((n, i) => { if (n.from < 0) for (const c of kids[i]) go(i, c); });
@@ -175,7 +175,7 @@ export function shrubby(form: string, seed: number, leaf: C3, petal: C3 | null, 
   });
   const air = new Airy(Math.max(gap, 0.07) * 1.15, 0.30);
   for (const t of tufts) if (!t.dead) air.add(t.p);
-  const live = tufts.filter((t) => !t.dead), top = bloom && o.bloom && !o.bloom.tuft ? mixed(leaf, bloom, o.bloom.share * 0.7) : leaf;
+  const live = tufts.filter((t) => !t.dead), top = bloom && o.bloom && !o.bloom.tuft ? mixed(leaf, bloom, Math.min(1.1, o.bloom.share * 1.3)) : leaf;
   g.shell(live, scale(leaf, 0.92), mulberry(seed + 1), top, H);
   if (o.dense) g.core(live, scale(mixed(leaf, o.wood, 0.4), 0.42), mulberry(seed + 2));
   // which way is out, felt from where the others stand
