@@ -317,7 +317,7 @@ def shining(image: np.ndarray, q: np.ndarray, thing: np.ndarray) -> np.ndarray:
     return out
 
 
-def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None, people: np.ndarray | None = None, eye: float = 1.6, log=print, water: np.ndarray | None = None) -> dict:
+def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None, people: np.ndarray | None = None, eye: float = 1.6, log=print, water: np.ndarray | None = None, open_ground: np.ndarray | None = None) -> dict:
     """Inverse depth of every pixel in metres (`near`; 0: sky, or too far or too close to stand), which of them it lays on the ground (`lies`), which show
     ground, laid there or not (`earth`),
     how far one sees through each (`free`) and what the ground alone would give (`survey`). Without enough ground to measure by, only the last."""
@@ -453,6 +453,9 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
         past = past & ~front
         kept = q.copy()
     free = np.where(past, np.minimum(q, 1 / 600), q)
+    if surveyed and open_ground is not None:  # water, road and bare earth lie flat: one sees as far as the place has them, whatever the network reads there
+        seen = cv2.resize(open_ground.astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR) > 0.5
+        free = np.where(seen & (survey > 0), np.minimum(free, survey), free)
     hung = np.zeros_like(lies)
     # a dashboard, a window frame, a thumb: whatever hangs before the lens and stands on nothing
     for i in np.flatnonzero(size > 0):
