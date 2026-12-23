@@ -1,7 +1,7 @@
 // What people do besides walk and stand about: sitting, eating, working, praying, swimming, playing. Each is a short loop
 // written as where the trunk is and where hands and feet go at a moment of it; the limbs follow (person-rig.ts). Lengths
 // are for somebody 1.75 m tall, whom everybody else is a larger or smaller copy of.
-import { ANKLE, ARM_OUT, BONE, Body, FORE, HIP_X, HIP_Y, PELVIS_Y, Q, SHIN, SIDES, THIGH, UPPER, V, basis, clamp, handTurn, lerp, qx, qy, qz, smooth, type Q4, type V3 } from './person-rig';
+import { BONES, ANKLE, ARM_OUT, BONE, Body, FORE, HIP_X, HIP_Y, PELVIS_Y, Q, SHIN, SIDES, THIGH, UPPER, V, basis, clamp, handTurn, lerp, qx, qy, qz, smooth, type Q4, type V3 } from './person-rig';
 
 type P3 = [number, number, number];
 /** turn to their left, bend forward, lean to their right */
@@ -31,6 +31,8 @@ const BEND = 1.15, TWIST = 1.9;
 export class Pose extends Body {
   /** how high the seat and the table are, as this body's size makes them */
   readonly seat: number; readonly table: number;
+  /** what is remembered of the arms while an act is gone through, and what is said of them the second time */
+  heard: Swing | null = null; said: Swing | null = null;
   constructor(female: boolean) {
     super(female);
     this.seat = female ? 0.505 : 0.468;
@@ -72,17 +74,21 @@ export class Pose extends Body {
     const s = SIDES[i], U = BONE.UPPER_L + i * 2, side = (a: P3): P3 => [s * a[0], a[1], a[2]], b = h.on;
     const at = b === undefined ? v3(side(h.at)) : v3(this.on(b, side(h.at))), pole = v3(side(h.elbow ?? [0.55, -1, -0.35])), root = this.from(BONE.CHEST, U);
     if (b !== undefined) pole.applyQuaternion(this.q[b]);
+    const chest = this.q[BONE.CHEST];
+    if (this.said) pole.copy(this.said.pole[i]).applyQuaternion(chest);
+    if (this.heard) { const d = at.clone().sub(root).normalize(); this.heard.pole[i].copy(pole).normalize().addScaledVector(d, -pole.clone().normalize().dot(d)).normalize().applyQuaternion(chest.clone().invert()); }
     const end = this.limb(U, U + 1, root, at, UPPER, FORE, pole, bent(root, at, pole, UPPER, FORE).negate(), s * 0.14, 0.01);
     let q = this.q[U + 1].clone();
-    if (h.fingers) { q = handTurn(s, side(h.fingers), side(h.palm ?? [-1, 0, 0])); if (b !== undefined) q.premultiply(this.q[b]); this.wind(U + 1, s, q); }
+    if (h.fingers) { q = handTurn(s, side(h.fingers), side(h.palm ?? [-1, 0, 0])); if (b !== undefined) q.premultiply(this.q[b]); this.wind(U + 1, i, q); }
     this.put(BONE.HAND_L + i, q, end);
   }
   /** Keeps a hand to what a wrist can do, and lets the forearm take half of how far it is turned over. */
-  private wind(fore: number, s: number, q: Q4): void {
-    const F = this.q[fore], D0 = new V(s * Math.sin(ARM_OUT), -Math.cos(ARM_OUT), 0), ax = D0.clone().applyQuaternion(F), d = D0.clone().applyQuaternion(q), a = ax.angleTo(d);
+  private wind(fore: number, i: number, q: Q4): void {
+    const s = SIDES[i], F = this.q[fore], D0 = new V(s * Math.sin(ARM_OUT), -Math.cos(ARM_OUT), 0), ax = D0.clone().applyQuaternion(F), d = D0.clone().applyQuaternion(q), a = ax.angleTo(d);
     if (a > BEND) q.premultiply(new Q().setFromAxisAngle(new V().crossVectors(d, ax).normalize(), a - BEND));
     // what is left once the bend is taken out is turn about the forearm
-    const r = F.clone().invert().multiply(q), t = 2 * Math.atan2(r.x * D0.x + r.y * D0.y + r.z * D0.z, r.w), w = t - Math.round(t / (2 * PI)) * 2 * PI, k = clamp(w, -TWIST, TWIST);
+    const r = F.clone().invert().multiply(q), t = 2 * Math.atan2(r.x * D0.x + r.y * D0.y + r.z * D0.z, r.w), w = t - Math.round(t / (2 * PI)) * 2 * PI, k = this.said ? this.said.turn[i] : clamp(w, -TWIST, TWIST);
+    if (this.heard) this.heard.turn[i] = k;
     if (k !== w) q.premultiply(new Q().setFromAxisAngle(ax, k - w));
     F.multiply(new Q().setFromAxisAngle(D0, k * 0.5));
   }
@@ -109,6 +115,44 @@ export class Pose extends Body {
   /** An arm left to hang, slightly bent. */
   loose(i: number, flex = 0.03, elbow = 0.22, out = 0.125, cross = 0): void { this.hang(i, flex, elbow, out, -SIDES[i] * cross); }
   knee(i: number): V3 { return this.p[BONE.SHIN_L + i * 4]; }
+}
+
+/** Where both elbows point, seen from the chest, and how far both forearms are turned over. */
+interface Swing { pole: V3[]; turn: number[] }
+/** An elbow or a wrist that would snap round from one frame to the next is given the frames about it to come round in. */
+function eased(l: Swing[], most: number): Swing[] {
+  const n = l.length;
+  for (const i of [0, 1]) for (let k = 0; k < 90; k++) {
+    let far = false;
+    const was = l.map((q) => ({ p: q.pole[i].clone(), t: q.turn[i] }));
+    for (let f = 0; f < n; f++) {
+      const a = was[(f + n - 1) % n], b = was[(f + 1) % n], c = was[f];
+      if (Math.max(a.p.angleTo(c.p), b.p.angleTo(c.p)) > most) { far = true; l[f].pole[i].copy(a.p).add(b.p).addScaledVector(c.p, 1.02).normalize(); }
+      if (Math.max(Math.abs(a.t - c.t), Math.abs(b.t - c.t)) > most) { far = true; l[f].turn[i] = (a.t + b.t + c.t) / 3; }
+    }
+    if (!far) break;
+  }
+  return l;
+}
+
+/** The same for a whole arm whose hand goes close by its own shoulder: what it does there it does over a few frames more, and its hand is a little off its mark in them. */
+function spread(p: Pose, l: { q: Q4[]; p: V3[] }[], most: number): void {
+  const n = l.length, C = BONE.CHEST;
+  for (const i of [0, 1]) {
+    const bones = [BONE.UPPER_L + i * 2, BONE.FORE_L + i * 2, BONE.HAND_L + i];
+    let any = false;
+    for (const b of bones) {
+      const q = l.map((o) => o.q[C].clone().invert().multiply(o.q[b]));
+      for (let k = 0; k < 90; k++) {
+        const was = q.map((o) => o.clone());
+        let far = false;
+        q.forEach((o, f) => { const a = was[(f + n - 1) % n], c = was[(f + 1) % n]; if (Math.max(a.angleTo(o), c.angleTo(o)) > most) { far = any = true; o.slerp(a.clone().slerp(c, 0.5), 0.6); } });
+        if (!far) break;
+      }
+      l.forEach((o, f) => o.q[b].copy(o.q[C]).multiply(q[f]));
+    }
+    if (any) for (const o of l) { p.q.splice(0, BONES, ...o.q); p.p.splice(0, BONES, ...o.p); const [u, f, h] = bones; o.p[f] = p.from(u, f); p.p[f] = o.p[f]; o.p[h] = p.from(f, h); }
+  }
 }
 
 /** The way a bent limb's first bone faces: square to it, on the side it bends to. */
@@ -590,7 +634,7 @@ const STAND = {
     p.step(L, [0.21, ANKLE, 0], 0.2); p.step(R, [0.21, ANKLE, 0], 0.2);
     for (const i of [L, R]) {
       const a = p.on(BONE.CHEST, [SIDES[i] * 0.045, 1.955, 0.02]);
-      p.arm(i, { at: mix3([0.27, 0.90, 0.04], [a[0] * SIDES[i] + 0.14 * Math.sin(PI * up), a[1], a[2]], up), elbow: [1, -0.2, -0.25], fingers: [lerp(0, -0.6, up), lerp(-1, 0.8, smooth(0.3, 0.7, up)), 0.6 * Math.sin(PI * up)], palm: [-1, 0, 0.1] });
+      p.arm(i, { at: mix3([0.27, 0.90, 0.04], [a[0] * SIDES[i] + 0.42 * Math.sin(PI * up), a[1], a[2]], up), elbow: [1, -0.2, -0.25], fingers: [lerp(0, -0.6, up), lerp(-1, 0.8, smooth(0.3, 0.7, up)), 0.6 * Math.sin(PI * up)], palm: [-1, 0, 0.1] });
     }
   }),
 } satisfies Record<string, ActDef>;
@@ -662,12 +706,13 @@ const PLAY = {
     const x = keys(u, [[0, 0], [0.42, 0], [0.55, -1], [0.58, -1], [0.635, 0.05], [0.72, 1], [0.86, 1], [0.98, 0]]), b = Math.max(0, -x), f = Math.max(0, x), wag = (1 - b) * (1 - f) * 0.02 * sin(u, 6);
     p.trunk([-0.03 * b + 0.10 * f, PELVIS_Y - 0.09 + 0.07 * f, -0.10 + 0.08 * f], [-0.7 * b + 1.25 * f, 0.36 - 0.34 * f], [-1.45 * b + 1.75 * f, 0.64 - 0.6 * f], [0.05 + 1.25 * smooth(0.4, 1, f), 0.62 - 0.55 * smooth(0.3, 1, f)]);
     p.step(L, [0.20, ANKLE, 0], 0.25); p.step(R, [0.20, ANKLE + 0.09 * f, 0], 0.1 - 0.5 * f, 0.75 * f, -0.6 * f);
-    const rest: Tool = { butt: [0.03, 0.88, 0.20], head: [0.02 + wag * 2, 0.03, 0.74] }, up: Tool = { butt: [-0.30, 1.52, 0.02], head: [0.34, 1.95, -0.35] }, done: Tool = { butt: [0.22, 1.60, 0.02], head: [-0.10, 1.55, -0.85] };
+    const rest: Tool = { butt: [0.03, 0.88, 0.20], head: [0.02 + wag * 2, 0.03, 0.74] }, up: Tool = { butt: [-0.30, 1.52, 0.02], head: [0.34, 1.95, -0.35] }, done: Tool = { butt: [0.36, 1.45, 0.10], head: [0.0, 1.75, -0.60] };
     // the club goes round, not through
     const mid: Tool = { butt: [-0.32, 1.05, 0.26], head: [-1.1, 1.25, 0.3] }, through: Tool = { butt: [0.36, 1.05, 0.26], head: [1.2, 1.2, 0.3] };
     const path = (z: Tool, m: Tool, e: Tool, t: number) => mixTool(mixTool(z, m, clamp(t * 2)), e, clamp(t * 2 - 1)), t = x < 0 ? path(rest, mid, up, b) : path(rest, through, done, f), a = axisOf(t);
-    p.grip(L, between(t, 0.07), a, [-0.8, 0, 0], [0.7, -0.6, 0.2]);
-    p.grip(R, between(t, 0.17), a, [0.8, 0, 0], [0.7, -0.6, 0.2]);
+    // palms and elbows go round with the chest
+    const w = -1.45 * b + 1.75 * f, c = Math.cos(w), q = Math.sin(w), round = (x: number, z: number): [number, number] => [x * c + z * q, z * c - x * q];
+    for (const i of [L, R]) { const o = SIDES[i], [px, pz] = round(-0.8 * o, 0), [ex, ez] = round(0.7 * o, 0.2); p.grip(i, between(t, i ? 0.17 : 0.07), a, [px, 0, pz], [ex * o, -0.6, ez]); }
   }, [FIST, FIST]),
   /** a child's delight */
   cheer: act(32, 1.6, (p, u) => {
@@ -832,8 +877,14 @@ export type Act = keyof typeof ACTS;
 /** One act's rows, for one sex. */
 export function bakeAct(name: Act, female: boolean, out: Float32Array, row: number, stride: number): void {
   const A: ActDef = ACTS[name], p = new Pose(female);
+  const arms = Array.from({ length: A.frames }, (_, f) => { p.heard = { pole: [new V(0, -1, 0), new V(0, -1, 0)], turn: [0, 0] }; A.make(p, f / A.frames); return p.heard!; });
+  const most = A.metres ? 0.5 : clamp((12 * A.seconds) / A.frames, 0.35, 0.8);
+  eased(arms, most);
+  p.heard = null;
+  const all = arms.map((a, f) => { p.said = a; A.make(p, f / A.frames); return { q: p.q.map((q) => q.clone()), p: p.p.map((v) => v.clone()) }; });
+  spread(p, all, most);
   for (let f = 0; f < A.frames; f++) {
-    A.make(p, f / A.frames);
+    p.q.splice(0, BONES, ...all[f].q); p.p.splice(0, BONES, ...all[f].p);
     p.write(out, (row + f) * stride, f ? (row + f - 1) * stride : -1);
   }
 }
