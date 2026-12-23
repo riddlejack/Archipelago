@@ -952,6 +952,59 @@
    ]
   },
   {
+   "id": "roof-stone-slab",
+   "name": "Rough stone slabs, split by hand, no two alike (lose, piode, Cotswold slate)",
+   "for": {
+    "skin": "slabs"
+   },
+   "colour": [
+    0.2462,
+    0.2223,
+    0.1836
+   ],
+   "rough": 0.92,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 2.4,
+     "depth": 0.07608,
+     "level": 0.6019,
+     "files": {
+      "colour": "roof-stone-slab.webp",
+      "relief": "roof-stone-slab-relief.webp"
+     },
+     "bytes": 594472
+    }
+   ]
+  },
+  {
+   "id": "roof-thatch",
+   "name": "Water reed thatch, dressed butts down the slope, some winters old",
+   "for": {
+    "skin": "thatch"
+   },
+   "colour": [
+    0.2192,
+    0.174,
+    0.1068
+   ],
+   "rough": 0.97,
+   "turns": false,
+   "grain": "down",
+   "sizes": [
+    {
+     "metres": 1.6,
+     "depth": 0.05281,
+     "level": 0.5085,
+     "files": {
+      "colour": "roof-thatch.webp",
+      "relief": "roof-thatch-relief.webp"
+     },
+     "bytes": 1058476
+    }
+   ]
+  },
+  {
    "id": "pave-asphalt",
    "name": "Road asphalt, worn",
    "for": {

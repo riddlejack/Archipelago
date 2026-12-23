@@ -529,11 +529,11 @@ def _stacks(j, M, p, d, L, g, n):
 
 def _pediment(M, p, d, L, top, tall, out):
     """A round gable standing on the middle of a cornice: a moulded rim, and a face set back in it."""
-    r, n = min(.27 * L, 2.6), 18
+    r, n = min(.33 * L, 3.2), 22
     nx, nz = -d[1], d[0]
     at = lambda s, y, o: (p[0] + d[0] * s + nx * o, y, p[1] + d[1] * s + nz * o)
     a = np.linspace(math.pi, 0, n + 1)
-    flat, wide = .72, min(.3 * tall, .34)  # lower than a half circle
+    flat, wide = .5, min(.3 * tall, .34)  # lower than a half circle
     ring = lambda R: [(L / 2 + R * math.cos(t), top + flat * R * math.sin(t)) for t in a]
     O, I, front, back, face = ring(r), ring(r - wide), out * .95, -.3, out * .25
     for (s0, y0), (s1, y1), (S0, Y0), (S1, Y1) in zip(O, O[1:], I, I[1:]):
@@ -1059,6 +1059,7 @@ def raise_all(w, log) -> None:
             fam = told_of.dressed(read, fam)
             if read.get("told") and read.get("height"):
                 laser = None  # flown in another year, over another roof
+                read = {**read, "height": read["height"] - (.9 if fam.cornice[1] > .45 else .45)}  # told to the top of the wall, which stands so much above the roof (stand)
             if read.get("height"):  # the photo saw how high it stands
                 guess, seen = read["height"], None
         if seen and fam.wall in (fa.PUNCHED, fa.CURTAIN):  # whole floors
@@ -1122,7 +1123,10 @@ def raise_all(w, log) -> None:
         if len(mesh["items"]):
             w.note("rooftops", "invented", "", f"{len(mesh['items']):,} tanks, vents, machines, aerials, panels and plants, as buildings of that size and region have them; the laser's own stair heads and plant rooms where it flew")
         if any(s["name"] for s in shops):
-            w.note("shop names", "mapped", "Overture Maps", f"{sum(bool(s['name']) for s in shops):,} real names; the signs they are painted on are invented")
+            if era(w) < 2012:
+                w.note("shop names", "invented", "", "the map only knows today's shops; where each stands is its own, and the signs say no more than the trade")
+            else:
+                w.note("shop names", "mapped", "Overture Maps", f"{sum(bool(s['name']) for s in shops):,} real names; the signs they are painted on are invented")
     w.data["buildings"] = mesh
     names = {k: j.family.name for k, j in zip(keys, jobs)}
     w.data["faces"] = [names[s[0]] for s in mesh["spans"]] if mesh else []  # for what they are faced with (facing.py)
@@ -1163,7 +1167,8 @@ def _shops(w, jobs, close) -> list[dict]:
         return []
     tree = shapely.STRtree(fronts)
     taken: dict[int, list] = {}
-    names = set()
+    names, long_ago = set(), era(w) < 2012  # the map has today's shops; the trades last longer than their names
+    english = (w.place.get("cc") or "") in ("US", "CA", "GB", "IE", "AU", "NZ")
     for conf, name, kind, g in sorted(places, key=lambda t: -t[0]):
         i = tree.query_nearest(g, max_distance=22, all_matches=False)
         if not len(i) or name.lower() in names:
@@ -1194,6 +1199,9 @@ def _shops(w, jobs, close) -> list[dict]:
         usual = have[0][2]
         for q, it in enumerate(slot):
             name, kind = it or (None, usual)
+            if long_ago:
+                told = np.random.default_rng((jobs[job].seed, 11, q))
+                name = str(told.choice(fa.TRADES[kind])) if english and told.random() < .72 else None
             rng = np.random.default_rng(int(hashlib.sha1((name or f"{jobs[job].seed}.{q}").encode()).hexdigest()[:8], 16))
             jobs[job].shops.append((k, (q + 0.5) * L / units, len(out)))
             c = (fa.FASCIA[kind] if name else fa.PLAIN).split()

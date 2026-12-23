@@ -17,9 +17,9 @@ from . import fronts, library, rooftops
 
 PACK = "build"
 SKINS = {fa.BRICK: "brick", fa.CLAPBOARD: "clapboard", fa.STUCCO: "stucco", fa.ASHLAR: "ashlar", fa.CONCRETE: "concrete", fa.RUBBLE: "rubble", fa.DRYSTONE: "drystone", fa.DECK: "deck",
-         fa.TILE: "tile", fa.SLATE: "shingle", fa.SEAM: "seam"}
+         fa.TILE: "tile", fa.SLATE: "shingle", fa.SEAM: "seam", fa.THATCH: "thatch", fa.SLABS: "slabs"}
 COVERS = {rooftops.FELT: "felt", rooftops.GRAVEL: "gravel"}
-GRIT = {"brick": "grit-clay", "tile": "grit-clay", "deck": "grit-wood", "clapboard": "grit-wood", "seam": None, "gravel": None, "felt": None}  # what it is like to the touch; else stone
+GRIT = {"brick": "grit-clay", "tile": "grit-clay", "deck": "grit-wood", "clapboard": "grit-wood", "thatch": None, "seam": None, "gravel": None, "felt": None}  # what it is like to the touch; else stone
 COLOURED = ("brick",)  # what is never painted another colour than it was fired
 MOST, LEAST = 9, .004  # materials a world may hold, and the least share of what is in sight that earns one its place
 OLD = 1900  # the age of a kind of house that is of no known one

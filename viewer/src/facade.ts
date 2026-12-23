@@ -145,7 +145,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
       const y = p.y.sub(f8.x);
       const laid = lent ? step(0.5, rec(14).x).mul(oneMinus(bareTop)).toVar() : float(0);
       const s = sampleLayer(L, vec2(u.add(seed.mul(64)), p.y.negate()).div(select(f0.w.greaterThan(24.5), float(3.2), float(2))), int(f0.w.add(0.5)));
-      const amt = near.mul(0.9).mul(laid.oneMinus());
+      const amt = near.mul(0.9).mul(laid.oneMinus()).mul(oneMinus(bareTop.mul(0.85)));
       col.assign(wall.mul(mix(vec3(1), s.tint, amt)));
       const rel = s.relief.xy.mul(amt).mul(select(abs(f0.w.sub(18)).lessThan(0.5), float(0.16), float(1))).toVar(); // render is smooth to anyone not touching it
       rough.assign(mix(float(0.88), s.relief.z, near));
@@ -334,7 +334,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const lampOn = step(h1(rnd.add(31)), mix(float(0.40), float(0.55), work)).toVar();
         const warm = mix(vec3(1.0, 0.60, 0.28), vec3(0.95, 0.88, 0.76), h1(rnd.add(8)).mul(0.6).add(work.mul(0.4)));
         const level = h1(rnd.add(33)).mul(0.9).add(0.35);
-        const inside = surf.mul(depthFade.mul(float(sky.day).mul(0.15))).add(surf.mul(warm).mul(lampOn).mul(level).mul(lamps.add(0.004)).mul(oneMinus(hit.z.div(room.z).mul(0.45)))).toVar();
+        const inside = surf.mul(depthFade.mul(float(sky.day).mul(0.4))).add(surf.mul(warm).mul(lampOn).mul(level).mul(lamps.add(0.004)).mul(oneMinus(hit.z.div(room.z).mul(0.45)))).toVar();
         // blinds and curtains
         const cl = h1(rnd.add(6)), drop = v1.sub(qy).div(wh), blind = step(drop, cl.mul(1.25).sub(0.5)).mul(oneMinus(curtain.mul(0.6)));
         const drape = step(min(qx.sub(x0), x1.sub(qx)).div(ww), h1(rnd.add(9)).mul(0.34).sub(0.06)).mul(oneMinus(blind)).mul(oneMinus(work));
@@ -537,7 +537,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
       const laid = lent ? step(0.5, rec(15).z).mul(max(pitched, flat)).toVar() : float(0);
       const amt = laid.oneMinus().mul(near).mul(select(pitched.add(wood).greaterThan(0.5), float(0.95), select(flat.greaterThan(0.5), float(0.6), float(0.15)))).toVar();
       const tone = texture(noiseTexture(), p.xz.div(17)).r.mul(0.35).add(0.82);
-      const base = mix(mix(roof, mix(trimC, f13.rgb, topped), tr), mix(mix(vec3(0.045, 0.047, 0.05), rec(4).rgb.mul(1.3).add(0.01), acc), vec3(0.17, 0.10, 0.055), wood), max(iron, max(acc, wood)));
+      const base = mix(mix(roof, mix(trimC, f13.rgb, topped), tr), mix(mix(vec3(0.045, 0.047, 0.05), rec(4).rgb.mul(1.3).add(0.01), acc), mix(mix(vec3(0.17, 0.10, 0.055), vec3(0.24, 0.225, 0.20), clamp(rec(12).w, 0, 1)), vec3(0.33, 0.19, 0.085), clamp(rec(12).w.sub(1), 0, 1)), wood), max(iron, max(acc, wood)));
       col.assign(base.mul(tone).mul(mix(vec3(1), s.tint, amt)));
       // a pitched roof ages in its own way: rows of tiles from different kilns, soot washed down the fall, lichen on the damp side
       const round = vec3(0).toVar(); // the lie of round tiles: across the fall, down it, and how plainly it is seen
