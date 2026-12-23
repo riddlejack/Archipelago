@@ -40,7 +40,7 @@ def learn(w, u: dict, image: np.ndarray, people: np.ndarray | None = None) -> di
     # a coarse survey gives the network's distances no sure scale, but one scale fits them all, and what stands in front is nearer
     k = 1.0 if u["measured"] or not known.any() else float(np.median(free[known] / survey[known]))
     far = known & (free < survey * k * 1.6) & (free > survey * k / 2)
-    ground = ok & (u["lies"] & (survey > 1 / REACH) if u["lies"] is not None and u["measured"] else far)
+    ground = ok & (u.get("earth", u["lies"]) & (survey > 1 / REACH) if u["lies"] is not None and u["measured"] else far)
     from .unfold import _on_water
     ground &= ~_on_water(w, c, survey)
     out = {}
@@ -115,7 +115,7 @@ def rock(w, u: dict, image: np.ndarray, people: np.ndarray | None = None) -> dic
         return None
     lin, own, y = lin[bare], own[bare], y[bare]
     L = lin @ LUMA
-    lit = L > np.percentile(L, 45)
+    lit = L > np.percentile(L, 70)  # walls stand in their own shade more than the ground does
     log = lambda a: np.log(np.maximum(a, 1e-3))
     a, b = _parts(np.median(lin[lit], 0)), _parts(np.median(own, 0))
     k = np.floor(y / 1.5).astype(int)
@@ -149,7 +149,7 @@ def rocks(seen: dict, ground: dict):
     r, b = np.clip(np.average([v["hue"] for v in seen], axis=0, weights=n), -.7, .7) * .9
     m = np.exp([r, 0.0, b])
     m /= (m * LUMA).sum() / LUMA.sum()
-    m *= np.exp(np.clip(.7 * np.mean(much), -.4, .55)) if much else 1
+    m *= np.exp(np.clip(.7 * np.mean(much), -.12, .55)) if much else 1  # dark may only be shade; bright can only be the stone
 
     def at(y: np.ndarray) -> np.ndarray:
         beds = sum(k * np.stack([np.interp(y, v["y"], np.array(v["beds"])[:, q], 0, 0) for q in range(3)], -1) for k, v in zip(n, seen)) / n.sum()

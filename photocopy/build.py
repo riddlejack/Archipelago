@@ -133,7 +133,7 @@ def _peaks(w: World, feats) -> list[dict]:
 
 
 def gather(lat: float, lon: float, when: datetime, look: float | None = None, near: float = 512, mid: float = 4096, far: float = 32768, log=None,
-           use_lidar: bool = True) -> World:
+           use_lidar: bool = True, own: list | None = None) -> World:
     log = log or Log()
     fr = geo.Frame(lat, lon)
     w = World(fr, when, look)
@@ -172,8 +172,8 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
             return fn(fr, g)
         except net.Unavailable:
             return None
-    jobs = [(lambda g=g: dem.ground(fr, g, cc)) for g in w.grids] + [(lambda g=g: seen(imagery.worldcover, g)) for g in w.grids] + \
-           [(lambda g=g: seen(canopy.height, g)) for g in w.grids[:3]] + [lambda: dem.ground(fr, wide, cc), lambda: dem.ground(fr, far_off, cc)]
+    jobs = [(lambda g=g: dem.ground(fr, g, cc, own)) for g in w.grids] + [(lambda g=g: seen(imagery.worldcover, g)) for g in w.grids] + \
+           [(lambda g=g: seen(canopy.height, g)) for g in w.grids[:3]] + [lambda: dem.ground(fr, wide, cc, own), lambda: dem.ground(fr, far_off, cc, own)]
     got = net.many(lambda j: j(), jobs, len(jobs))
     dems, covers, leaves, sheet, hills = got[:4], got[4:8], got[8:11], got[11], got[12]
     if any(c is not None for c in covers):
@@ -189,8 +189,8 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     for ring, g, d in zip(("near", "middle", "far", "horizon"), w.grids, dems):
         for u in d.used:
             w.credits[u] = dem.CREDIT[u]
-        own = float(np.median(d.native))
-        w.note(f"{ring} terrain", "surveyed", ", ".join(dem.CREDIT[u][0] for u in d.used), f"{g.cell:.0f} m samples out to {g.half / 1000:.3g} km" + (f", from a survey with a point every {own:g} m" if g.cell < 16 else ""))
+        apart = float(np.median(d.native))
+        w.note(f"{ring} terrain", "surveyed", ", ".join(dem.CREDIT[u][0] for u in d.used), f"{g.cell:.0f} m samples out to {g.half / 1000:.3g} km" + (f", from a survey with a point every {apart:g} m" if g.cell < 16 else ""))
     if "mapterhorn" in dems[0].used:
         for i, c in enumerate(dem.mapterhorn.credits(cc, float(np.median(dems[0].native)))):
             w.credits[f"survey{i}"] = c
@@ -202,7 +202,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     # --- LiDAR
     scans: list[lidar.Rasters | None] = [None, None]
     survey = None
-    if use_lidar and dem.in_us(lat, lon):
+    if use_lidar and dem.in_us(lat, lon) and "own" not in dems[0].used:
         try:
             for survey in lidar.surveys(fr)[:3]:
                 try:
@@ -250,6 +250,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         x, z = g.centres()
         curve.append(geo.drop(x * x + z * z))
     w.ground = [(a - e0 - c).astype(np.float32) for a, c in zip(G, curve)]
+    w.data["own"] = [str(p) for p in own or []]
     w.data["survey"], w.data["lidar"] = w.ground[0].copy(), survey.name if scans[0] is not None else None
     w.data["scans"] = scans
     if close.lay(w):

@@ -49,6 +49,13 @@ def get(url: str, *, params: dict | None = None, cache: bool = True, timeout: fl
                 if missing_ok:
                     return None
                 raise Unavailable(f"{r.status_code} from {url}")
+            if r.status_code == 429:  # busy: wait as long as it asks, within reason
+                asks = r.headers.get("Retry-After") or ""
+                asks = float(asks) if asks.isdigit() else 5.0
+                if asks > 90:
+                    raise Unavailable(f"{url.split('/')[2]} is busy and asks to be left alone for {asks / 60:.0f} minutes")
+                if attempt < tries - 1:
+                    time.sleep(asks)
             if r.status_code == 429 or r.status_code >= 500:
                 raise requests.HTTPError(f"{r.status_code} from {url}")
             r.raise_for_status()

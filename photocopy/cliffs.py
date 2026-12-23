@@ -36,6 +36,11 @@ def ground(w, r) -> np.ndarray:
     return w.data["sheet"]["ground"] if r == WIDE else w.ground[r]
 
 
+def native(w, r) -> np.ndarray:
+    """Metres between the survey's own points."""
+    return w.data["sheet"]["native"] if r == WIDE else w.data["native"][r]
+
+
 def put(w, r, h: np.ndarray) -> None:
     if r == WIDE:
         w.data["sheet"]["ground"] = h.astype(np.float32)
@@ -544,7 +549,7 @@ def _tile(w, r, rock: Rock, tint, x0: float, z0: float, side: float, v: float, l
     h = g.sample(H, X, Z, 3 if g.cell > v else 1)
     gx, gz = np.gradient(h, v)
     lean = _undercut(look, rock, h, X, Z, v, w, r)
-    near = ndimage.maximum_filter(S, max(3, int((3 if lean is None else 8) / v) | 1)) > .05
+    near = ndimage.maximum_filter(S, max(3, int((3 if lean is None else 15) / v) | 1)) > .05  # past all that is shown, or its edge would show too
     T = None if look["bare"] is None else g.sample(look["bare"], X, Z)
     if T is not None:
         near |= T > .05
@@ -608,12 +613,12 @@ def _undercut(look, rock: Rock, h, X, Z, v: float, w, r):
     """The sea eats a cliff at its foot. No survey from above sees that, so only a coarse one leaves room for it: how far out the wall
     stands over its foot at each column, which way is out, how high its foot is, and how high the hollow goes. None where there is nothing of the kind."""
     sea = look["sea"]
-    if sea is None or v > 2 or look["native"] < 3:
+    if sea is None or v > 2 or look["native"] < 2.5:  # no survey from the air ever sees one, but a fine one leaves less room
         return None
     k = int(14 / v) * 2 + 1
     lo, hi = ndimage.minimum_filter(h, k), ndimage.maximum_filter(h, k)
     tall = hi - np.maximum(lo, sea)
-    far = np.clip((sea + 13 - lo) / 5, 0, 1) * np.clip((tall - 10) / 14, 0, 1) * min(1, look["native"] / 10)
+    far = np.clip((sea + 13 - lo) / 5, 0, 1) * np.clip((tall - 10) / 14, 0, 1) * min(1, look["native"] / 5)
     far = far * np.clip(np.hypot(X, Z) / 30 - 1, 0, 1)  # nothing pushed out under the photographer's feet
     if far.max() < .1:
         return None

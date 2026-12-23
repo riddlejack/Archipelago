@@ -89,7 +89,7 @@ def lay(w, spots: list[tuple[float, float]] = ((0.0, 0.0),)) -> bool:
             own = w.data["native"][0]
             if float(np.median(own)) > .5:
                 return False
-            d = dem.ground(w.frame, g, w.place.get("cc"))
+            d = dem.ground(w.frame, g, w.place.get("cc"), w.data.get("own"))
             if float(np.median(d.native)) > .5 or d.canopy.any():
                 return False
             fine = np.clip(d.height - known(*g.centres()), -4, 4).astype(np.float32)

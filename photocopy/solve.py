@@ -697,9 +697,10 @@ def refine(seen: Seen, cam: Camera, lines, sigma: dict, eye0: np.ndarray, reach:
 
 
 def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: bool = False, bearing: float | None = None, bearing_sigma: float = 15.0, accuracy: float = 8.0, eye: float = 1.6,
-          at: tuple[float, float] = (0.0, 0.0), centre: tuple[float, float] | None = None, sky: np.ndarray | None = None, ignore: np.ndarray | None = None, pins: list | None = None, guess: Camera | None = None, lens: bool = False, tilt: float | None = None, roll: float = 0.0, near: np.ndarray | None = None, old: bool = False, log=print) -> Fit:
+          at: tuple[float, float] = (0.0, 0.0), centre: tuple[float, float] | None = None, sky: np.ndarray | None = None, ignore: np.ndarray | None = None, pins: list | None = None, guess: Camera | None = None, lens: bool = False, tilt: float | None = None, roll: float = 0.0, near: np.ndarray | None = None, likely: np.ndarray | None = None, old: bool = False, log=print) -> Fit:
     """`at` is the given spot in world metres (east, south). `pins` are dicts with `world` (x, y, z) and `px` (x, y in the photo's own pixels).
     `near` is the depth network's reading of the photo (unfold.nearness): a second opinion on where the sky is, and a rough one on what is far.
+    `likely` is what each part of it shows (parts.likely), which is compared with what the map has all round.
     `old` says that some of what the map has may have been built since."""
     from . import corners, unfold
     h, w = image.shape[:2]
@@ -755,6 +756,13 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
         if near is not None:
             some = far_and_near(world, seen, near, fs if fov_known else fs[1:8:2], (at[0], at[1]), accuracy, [eye] if eye < 3 else [0.8 * eye, eye, 1.2 * eye], bearing=bearing)
             found += [dict(b, score=b["score"] * 0.2) for b in some]
+        said = None
+        if likely is not None:
+            from . import match
+            said = match.table(image, 64, likely, ignore)
+            ring = [(0.0, 0.0)] + ([(accuracy * math.sin(a), accuracy * math.cos(a)) for a in np.arange(4) * math.pi / 2] if accuracy > 12 else [])
+            some = match.search(world, image, [f / W for f in fs], at, [eye] if eye < 3 else [0.8 * eye, eye, 1.2 * eye], ring, cx / W, cy / W, likely, ignore)
+            found += [dict(b, f=b["f"] * W, score=0.0) for b in some]
         # the best few are each slid onto the edges, and the one that explains most of the outline wins
         U = hulls(seen, near) if near is not None else None
         tried = []
@@ -768,8 +776,8 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
             L = _outline(world, c, half, 0.06)
             for reach in (14, 7):
                 c, _ = refine(seen, c, lambda _: L, dict(yaw=2.0, pitch=2.0, roll=1.5, f=0.03 if fov_known else 0.12), c.position, reach, sky_only=False, rounds=2)
-            tried.append(dict(b, camera=c, agree=agreement(seen, c, L), horizon=horizon(seen, c, world), depth=depths(world, seen, c, near), cover=cover(world, U, c)[0] if U else 0.0))
-        tried.sort(key=lambda b: -b["agree"] - 0.5 * b["horizon"] - b["score"] - 0.8 * b["depth"] + b["cover"] / 40)
+            tried.append(dict(b, camera=c, agree=agreement(seen, c, L), horizon=horizon(seen, c, world), depth=depths(world, seen, c, near), cover=cover(world, U, c)[0] if U else 0.0, kinds=match.agree(world, c, said) if said else 0.0))
+        tried.sort(key=lambda b: -b["agree"] - 0.5 * b["horizon"] - b["score"] - 0.8 * b["depth"] - 0.4 * b["kinds"] + b["cover"] / 40)
         if near is not None and not P and (not tried or tried[0]["horizon"] < 0.5) and corners.street(world, at):
             # among houses the skyline is only the nearest roofs: go by where one house ends and the next begins
             some = corners.locate(world, seen.rgb, [f0 * k for k in ((0.97, 1.0, 1.03) if fov_known else (0.77, 0.92, 1.1, 1.32, 1.58, 1.9))], cx, cy, at, accuracy, eye,
@@ -786,15 +794,15 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
             # far edges do not settle it: go and stand all round the spot, in each likely direction, and see what covers the photo's outlines
             off = lambda b: 0 if bearing is None else abs((b["camera"].yaw - bearing + 180) % 360 - 180)
             some = []
-            for b in sorted(tried, key=lambda b: b["cover"] - 20 * b["depth"] + (10 if off(b) > 60 else 0)):
+            for b in sorted(tried, key=lambda b: b["cover"] - 20 * b["depth"] - 20 * b["kinds"] + (10 if off(b) > 60 else 0)):
                 if all(abs((b["camera"].yaw - q["camera"].yaw + 180) % 360 - 180) > 2.5 for q in some):
                     some.append(b)
             for b in some[:6]:
                 v, c = stand(world, U, b["camera"], accuracy, eye)
                 L = _dry(world, _outline(world, c, math.degrees(math.atan(W / 2 / c.f)) + 6, 0.06))
-                stood = dict(b, camera=c, cover=v, agree=agreement(seen, c, L, 10), horizon=horizon(seen, c, world), depth=depths(world, seen, c, near), stood=True)
+                stood = dict(b, camera=c, cover=v, agree=agreement(seen, c, L, 10), horizon=horizon(seen, c, world), depth=depths(world, seen, c, near), stood=True, kinds=match.agree(world, c, said) if said else 0.0)
                 tried.append(stood)
-            rank = lambda b: b["cover"] - 12 * b["depth"] - 20 * b["agree"] - 10 * b["horizon"] + abs(b["camera"].roll)  # people hold a camera level
+            rank = lambda b: b["cover"] - 12 * b["depth"] - 20 * b["agree"] - 10 * b["horizon"] - 15 * b["kinds"] + abs(b["camera"].roll)  # people hold a camera level
             stood = sorted((b for b in tried if b.get("stood")), key=rank)
             other = [b for b in stood[1:] if abs((b["camera"].yaw - stood[0]["camera"].yaw + 180) % 360 - 180) > 6]
             lead = 2 * (rank(other[0]) - rank(stood[0])) if other else 0.0
