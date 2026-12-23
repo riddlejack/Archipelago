@@ -21,6 +21,7 @@ import type { Sky } from './sky';
 import { lampLight } from './lamplight';
 import { CrownLight, shaded, through as seen } from './leaf-light';
 import { CARDS, CELL, CARD_TEXELS, KINDS, LIMBS, LIMB_AT, LRINGS, RINGS, RING_TEXELS, SPECIES, TEXELS, TRUNK_AT, bared, flowering, grove, grow, season, stand, turning, type Species } from './tree-grow';
+import { Horizon } from './horizon';
 import { BANK, LEAVES, PICTURES, flowers, kindOf, leafTable, openBank, sheetOf, unpack, type Pack, type Sheet } from './tree-bank';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -42,6 +43,7 @@ const CAST_SHARE = 0.24;
 const FALL = 1.15; // how fast sprays are let go with distance
 const BUDGET = 210_000; // sprays drawn near and in the middle, all trees together
 const CAST_FAR = 720; // past here the sun's maps hold nothing
+const BEHIND = 300; // so far off, a tree behind a ridge throws no shadow over it that one would miss
 /** twigs this near (metres, at a usual zoom), and at most this many of them, have every leaf drawn by itself */
 const CLOSE = 8, CLOSE_MOST = 800;
 const NEAR_CAST = 6, FAR_CAST = 7; // layers only the sun's cameras see
@@ -65,6 +67,8 @@ interface Batch { mesh: THREE.Mesh[]; ids: THREE.InstancedBufferAttribute; n: nu
 export class Trees {
   readonly group = new THREE.Group();
   count = 0;
+  /** how many times it has been settled which are drawn, and how */
+  chosen = 0;
   /** milliseconds spent planting, drawing leaves, photographing and standing, for checking */
   took: number[] = [];
   /** how far a middling tree keeps all its leaves, and how far it stays a tree and not a picture of one, metres */
@@ -72,6 +76,7 @@ export class Trees {
   data!: Float32Array; // x y z h  crown(-mirrored) slot seed spin  r g b crowd
   private facing!: Float32Array; // per tree: its species' spray count, its size, how far it stays a tree
   private tiles!: Float32Array; // per square of ground: first tree, end, middle, radius
+  private bounds!: Float32Array; // and from where to where it reaches: x, z, x, z, and its highest top
   private tex!: THREE.DataTexture;
   private wood!: THREE.DataTexture;
   private close?: { mesh: THREE.Mesh; ids: THREE.InstancedBufferAttribute; can: boolean[] };
@@ -155,10 +160,12 @@ export class Trees {
     }
     starts.push(n);
     this.tiles = new Float32Array((starts.length - 1) * 6);
+    this.bounds = new Float32Array((starts.length - 1) * 5);
     for (let q = 0; q + 1 < starts.length; q++) {
       const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
       for (let i = starts[q]; i < starts[q + 1]; i++) for (let c = 0; c < 3; c++) { lo[c] = Math.min(lo[c], d[i * 12 + c]); hi[c] = Math.max(hi[c], d[i * 12 + c] + (c === 1 ? d[i * 12 + 3] : 0)); }
       this.tiles.set([starts[q], starts[q + 1], (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2, Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2 + 8], q * 6);
+      this.bounds.set([lo[0] - 8, lo[2] - 8, hi[0] + 8, hi[2] + 8, hi[1] + 1], q * 5);
     }
     this.tex = new THREE.DataTexture(d, PER * 3, rows, THREE.RGBAFormat, THREE.FloatType);
     this.tex.needsUpdate = true;
@@ -586,6 +593,11 @@ export class Trees {
   }
   private readonly pickedAt = { e: new THREE.Vector3(1e9, 0, 0), dir: new THREE.Vector3(), fov: 0 };
 
+  /** what the land hides of them: they are chosen anew every six metres at most, so it is looked at for that */
+  private readonly land = new Horizon(6);
+  /** The ground they stand on, once it is there; without it none are hidden. */
+  height: ((x: number, z: number) => number) | null = null;
+
   update(camera: THREE.PerspectiveCamera, force = false): void {
     if (!this.count) return;
     const e = camera.getWorldPosition(new THREE.Vector3()), dir = camera.getWorldDirection(new THREE.Vector3());
@@ -596,15 +608,20 @@ export class Trees {
     this.last.copy(e);
     this.lastDir.copy(dir);
     this.lastFov = camera.fov;
+    this.chosen++;
+    if (this.height) this.land.look(camera, this.height, 0.24);
     const d = this.data, f = this.facing;
     const zoom = Math.min(4, Math.tan((25 * Math.PI) / 180) / Math.tan((camera.fov * Math.PI) / 360));
     // what lies outside the view is left out, except that what is near enough to throw a shadow into it still does
     const half = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * Math.hypot(1, camera.aspect)) + 0.24, cosH = Math.cos(Math.min(half, Math.PI));
     const most = this.reach[1] * zoom, near: number[] = [], how: number[] = [], out = this.far.ids.array as Float32Array, out2 = this.farther.ids.array as Float32Array, T = this.tiles;
     let m = 0, m2 = 0;
-    for (let q = 0; q < T.length; q += 6) {
+    const B = this.bounds;
+    for (let q = 0, b = 0; q < T.length; q += 6, b += 5) {
       const tx = T[q + 2] - e.x, ty = T[q + 3] - e.y, tz = T[q + 4] - e.z, tr = T[q + 5], D = Math.sqrt(tx * tx + ty * ty + tz * tz);
       if (D > tr + 110 && tx * dir.x + ty * dir.y + tz * dir.z < cosH * D - tr * 1.5) continue;
+      // nor what the land hides, further off than its shadow would come over the ridge
+      if (D > tr + BEHIND && this.land.hides(B[b], B[b + 1], B[b + 2], B[b + 3], B[b + 4])) continue;
       if (D - tr > Math.max(CAST_FAR, most * 1.5 + step_)) { for (let i = T[q]; i < T[q + 1]; i++) out2[m2++] = i; continue; }
       for (let i = T[q]; i < T[q + 1]; i++) {
         const o = i * 12, h = d[o + 3], dx = d[o] - e.x, dy = d[o + 1] + h * 0.5 - e.y, dz = d[o + 2] - e.z, L = Math.sqrt(dx * dx + dy * dy + dz * dz);
