@@ -352,7 +352,7 @@ def things(w, raw) -> list[Thing]:
         out.append(Thing(what, shape, props))
     for q in out:  # a row of them along one roof was carved from one stone
         if host := q.props.pop("host", None):
-            q.props["row"] = len(host["saints"])
+            q.props["company"] = len(host["saints"])
     out += [Thing("paifang", shape, props) for shape, props in paifang.find(w, raw)]
     out += [Thing("torii", shape, props) for shape, props in gates.find(w, raw)]
     out += [Thing("steps", shape, props) for shape, props in stairs.things(w)]
@@ -462,7 +462,7 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
          "torii": replace(F, walls=("#b5402a", "#bb4a2e"), skin=fa.STUCCO, trim=("#e9e4d6",)) if p.get("red") else replace(F, walls=("#a5a298", "#98958c", "#b0aca0"), skin=fa.STUCCO, trim=("#ddd6c2",)) if seed % 5 < 3 else
          replace(F, walls=("#7a6249", "#8a735a"), skin=fa.STUCCO, trim=("#ddd6c2",)),
          "paifang": replace(F, walls=("#a62a1e", "#9c2a20", "#b03324"), skin=fa.STUCCO, trim=("#cfcac0", "#c4bfb4"), accent=("#1f6f78", "#22607a", "#2a7a5e"), roof=("#2c7a55", "#2f8060", "#c08a2c") if seed % 3 else ("#c08a2c",), roof_skin=fa.TILE),
-         "statue": replace(F, walls=("#c9c1b0",), skin=fa.ASHLAR, trim=("#d6cebd",)) if p.get("row", 0) > 2 else replace(F, walls=("#b9b2a2", "#a59d90", "#c4bcab", "#8f8a82"), skin=fa.ASHLAR, trim=("#cfc6b2", "#d8d0be", "#5f7a6a") if where in ("italy", "iberia", "france", "greece") else ("#5f7a6a", "#4a5a50", "#3d372c", "#4b4335")), "fountain": replace(F, trim=("#cdc4b2", "#bdb5a5", "#d8d0be")), "observation": replace(F, skin=fa.CONCRETE)}.get(what)
+         "statue": replace(F, walls=("#c9c1b0",), skin=fa.ASHLAR, trim=("#d6cebd",)) if p.get("company", 0) > 2 else replace(F, walls=("#b9b2a2", "#a59d90", "#c4bcab", "#8f8a82"), skin=fa.ASHLAR, trim=("#cfc6b2", "#d8d0be", "#5f7a6a") if where in ("italy", "iberia", "france", "greece") else ("#5f7a6a", "#4a5a50", "#3d372c", "#4b4335")), "fountain": replace(F, trim=("#cdc4b2", "#bdb5a5", "#d8d0be")), "observation": replace(F, skin=fa.CONCRETE)}.get(what)
     if f is None:  # bell towers, minarets, town walls, castle towers
         kin = "church" if what in ("bell tower", "wayside") else "mosque" if what == "minaret" else "castle"
         l, f = look(kin, {**p, "class": None}, where, 400, seed, cc, lat)

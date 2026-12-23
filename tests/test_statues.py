@@ -53,4 +53,4 @@ def test_saints_the_map_knows_stand_on_the_parapet_in_one_stone(monkeypatch):
         out = landmarks.things(w, raw)
         assert len(out) == 4 and len(raw[0][0]["saints"]) == 4
         for t in out:
-            assert roof.contains(t.poly) and t.props["row"] == 4 and "host" not in t.props
+            assert roof.contains(t.poly) and t.props["company"] == 4 and "row" not in t.props and "host" not in t.props
