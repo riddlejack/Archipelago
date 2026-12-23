@@ -49,7 +49,7 @@ def measured(w) -> dict:
 
 
 def ask(image: np.ndarray, named: tuple[np.ndarray, np.ndarray], own: dict) -> dict | None:
-    """One photo's say: {kind: as dress.learn has it}, or None if it is no use (black and white, night, a drawing)."""
+    """One photo's say: {kind: as dress.learn has it}, or None if it is no use (black and white, night, a sunset)."""
     from scipy import ndimage
     lin = dress.linear(image)
     v = image.astype(np.float32).max(-1) - image.min(-1)
@@ -68,6 +68,8 @@ def ask(image: np.ndarray, named: tuple[np.ndarray, np.ndarray], own: dict) -> d
         L = q @ dress.LUMA
         q = q[(L > np.percentile(L, 45)) & (L < np.percentile(L, 92))]  # in the light, short of the glints
         out[k] = dress._beside(np.median(q, 0), own[k], int(m.mean() * 4e5))
+    if any(max(abs(v[1]), abs(v[2])) > 1.2 for v in out.values()):
+        return None  # a sunset, or a filter that left nothing of the colours
     return out or None
 
 

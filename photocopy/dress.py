@@ -248,7 +248,7 @@ def tints(seen: dict, said: dict | None = None) -> dict:
     for k, (t, n) in sums.items():
         l, a, b = np.clip(t / n if n else t, *((-1, 1) * np.array([[0.45, OFF, OFF]]).T).T)
         if k in others:
-            a, b = _agreed((a, b), others[k], 1.5 * OFF)
+            a, b = _agreed((a, b), others[k], OFF if k == "trees" else 1.5 * OFF)  # leaves mirror the sky in every photo, and will here
         m = np.exp([a, 0.0, b])
         out[k] = (m * np.exp(l) / float((m * LUMA).sum() / LUMA.sum())).astype(np.float32)
     return out
