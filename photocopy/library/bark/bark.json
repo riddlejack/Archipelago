@@ -414,7 +414,7 @@
     0.5,
     0.42
    ],
-   "size": 88674,
+   "size": 84640,
    "source": "photocopy",
    "licence": "CC0-1.0"
   },
@@ -437,16 +437,16 @@
   "white_poplar": {
    "name": "white_poplar (drawn)",
    "metres": [
-    0.9,
-    1.8
+    0.5,
+    1.0
    ],
-   "depth": 0.008,
+   "depth": 0.004,
    "colour": [
     0.46,
     0.47,
     0.4
    ],
-   "size": 192514,
+   "size": 188034,
    "source": "photocopy",
    "licence": "CC0-1.0"
   },
@@ -462,7 +462,7 @@
     0.34,
     0.25
    ],
-   "size": 176202,
+   "size": 186826,
    "source": "photocopy",
    "licence": "CC0-1.0"
   },

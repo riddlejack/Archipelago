@@ -319,15 +319,25 @@ def _srgb(lin: np.ndarray) -> np.ndarray:
 def pictures(ident: str):
     """Its sheet (or two side by side, for a kind that flowers) in its real colours, as an image with a clear ground: four by four pictures each,
     the twig from its thirteen sides and then three leaves. A palm's has a live frond and a dead one along the top half."""
-    from PIL import Image
+    from PIL import Image, ImageFilter
     a, f = assets()[ident], files(ident)
     im = np.asarray(Image.open(f["image"]).convert("RGB"), float) / 255
     n = im.shape[0] // 2
-    what = np.asarray(Image.open(f["facts"]).convert("RGB").resize((im.shape[1], n), Image.Resampling.NEAREST), float)[..., 2:] / 255
-    usual = np.where(what > .85, a.get("flower", a["twig"]), np.where(what > .5, a["leaf"], a["twig"]))
+    what = np.asarray(Image.open(f["facts"]).convert("RGB").getchannel("B").filter(ImageFilter.MedianFilter(3)).resize((im.shape[1], n), Image.Resampling.NEAREST), float)[..., None] / 255  # packed hard, and so speckled
+    if a.get("flower") and im.shape[1] > im.shape[0]:
+        what[:, im.shape[1] // 2:] = np.minimum(what[:, im.shape[1] // 2:], .8)  # the second sheet is of twigs that don't flower
+    usual = np.where(what > .85, a.get("flower", a["twig"]), np.where(what > .47, a["leaf"], a["twig"]))
     if a.get("backs"):  # its corners' colours stop at 1, so the picture is as bright as the paler side, and `_leaves` takes that off the face
-        usual = usual * np.maximum(a["under"], 1)
+        usual = usual * np.where((what > .47) & (what <= .85), np.maximum(a["under"], 1), 1)
     return Image.fromarray((np.dstack([_srgb(np.minimum(im[:n] ** 2.2 * 2 * usual, 1)), im[n:, :, :1]]) * 255 + .5).astype(np.uint8), "RGBA")
+
+
+def relief(ident: str):
+    """Which way each point of `pictures` faces, as a normal map: the ribs and the quilting of a leaf, and the leaves of a twig."""
+    from PIL import Image
+    xy = np.asarray(Image.open(files(ident)["facts"]).convert("RGB"), float)[..., :2] / 127.5 - 1.004
+    z = np.sqrt(np.clip(1 - (xy**2).sum(-1), .04, 1))
+    return Image.fromarray(np.dstack([xy * 127.5 + 128, z * 127.5 + 128]).clip(0, 255).astype(np.uint8))
 
 
 @functools.lru_cache(1)
@@ -391,7 +401,9 @@ def _wood(tubes: list, metres: list[float], flute: float, foot: float, tone: dic
             y = np.maximum(line[:, 1:2], 0)
             root = np.exp(-y / (foot * 1.8))
             folds = sum(a * np.cos(k * q + p + y * w / max(foot, .1)) for a, k, p, w in ((.5, 3, 1.1, .10), (.7, 5, .4, -.07), (.6, 7, 2.0, .05), (.4, 11, 5.0, .06)))
-            r = r * (1 + folds * (flute * (.6 + .4 * root) + .10 * root))
+            r = r * (1 + folds * (flute % 1 * (.6 + .4 * root) + .22 * root))
+            if flute >= 1:  # great roots that stand out as plates, as a kapok's
+                r += np.maximum(np.cos(5 * q + .4 + .5 * np.sin(2 * q)), 0) ** 6 * np.floor(flute) / 10 * foot * np.exp(-y / (foot * 2.4))
         ring = S[:, None] * np.cos(q)[None, :, None] + W[:, None] * np.sin(q)[None, :, None]
         pos = line[:, None] + ring * r[..., None]
         run = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))])
@@ -417,7 +429,8 @@ def _wood(tubes: list, metres: list[float], flute: float, foot: float, tone: dic
     a = np.arctan2(P[:, 2], P[:, 0])  # it gives way in tongues, not along a line
     t = np.clip((P[:, 1] / tone["y"] - 1 + .16 * np.sin(a * 3 + 1) + .10 * np.sin(a * 7 + P[:, 1] * 2)) / .3 + .5, 0, 1)[:, None]
     slim = np.clip((tone["slim"] - np.concatenate(R)) / (tone["slim"] * .7), 0, 1)[:, None]
-    c = tone["foot"] + (tone["above"] - tone["foot"]) * t
+    limb = 1 - .28 * np.clip((.17 - np.concatenate(R)) / .11, 0, 1)[:, None] * (0 if tone["pale"] else 1)  # limbs are darker than the trunk, but where a kind's upper bark is known
+    c = (tone["foot"] + (tone["above"] - tone["foot"]) * t) * limb
     out["COLOR_0"] = (np.column_stack([c + (tone["twig"] - c) * slim, np.ones(len(P))]) * 255 + .5).astype(np.uint8)
     return out
 
@@ -431,11 +444,11 @@ def _curve(p: np.ndarray, s: np.ndarray) -> np.ndarray:
     return .5 * (2 * b + (c - a) * f + (2 * a - 5 * b + 4 * c - d) * f**2 + (3 * b - a - 3 * c + d) * f**3)
 
 
-def _leaves(s: dict, rng, most: int, back=None) -> tuple[dict, dict]:
+def _leaves(s: dict, rng, most: int, back=None, fruit=False) -> tuple[dict, dict]:
     """Every leaf of every twig, folded along its midrib and hung a little its own way; and the twigs' own wood."""
     k = s["cards"]
     P, N, T, C, W, w0 = [], [], [], [], [], 0
-    WP, WT = [], []
+    WP, WT, B = [], [], []
     out = k["facing"] / np.maximum(np.linalg.norm(k["facing"], axis=1), 1e-6)[:, None]
     total = sum((k["picture"] % len(s["twigs"]) == j).sum() * len(t["foot"]) for j, t in enumerate(s["twigs"]))
     keep = min(1, most / max(total, 1))
@@ -460,10 +473,14 @@ def _leaves(s: dict, rng, most: int, back=None) -> tuple[dict, dict]:
         x *= L / np.linalg.norm(x, axis=1)[:, None]
         z = np.cross(x, y) * np.sign(np.linalg.det(M) + 1e-12)[i][:, None]  # half the twigs are mirrored, and their leaves would lie on their faces
         z /= np.maximum(np.linalg.norm(z, axis=1), 1e-9)[:, None]
+        # a leaf turns on its stalk until its face is to the light: up, and out of the crown
+        bloom = t["bloom"][l]
+        away = at * [1, 0, 1] / np.maximum(np.linalg.norm(at[:, [0, 2]], axis=1), .05)[:, None] * .75 + out[m][i] * .4 + [0, .5, 0]
+        z = np.where(((z * away).sum(1) < -.03) & (rng.random(len(i)) < .93) & ~bloom, -1.0, 1.0)[:, None] * z
         wide = np.linalg.norm(y, axis=1)[:, None]
         y = np.cross(z, x) / L * wide + z * wide * rng.normal(0, .22, (len(i), 1))
-        fold = np.abs(rng.normal(.22, .10, (len(i), 1))) * wide * .5
-        curl = rng.normal(.10, .07, (len(i), 1)) * L
+        fold = np.abs(rng.normal(.22, .10, (len(i), 1))) * wide * .5 * ~bloom[:, None]
+        curl = rng.normal(.10, .07, (len(i), 1)) * L * ~bloom[:, None]
         v = np.stack([at - y / 2 + z * fold, at, at + y / 2 + z * fold, at + x - y / 2 + z * (fold - curl), at + x - z * curl * .8, at + x + y / 2 + z * (fold - curl)], 1)
         tilt = (fold / wide * 2)
         nl, nr = z + y / wide * tilt, z - y / wide * tilt
@@ -480,8 +497,30 @@ def _leaves(s: dict, rng, most: int, back=None) -> tuple[dict, dict]:
         warm = rng.normal(0, .06, len(i)) + .10 * (k["tone"][m][i] - .5)
         sick = np.where(rng.random(len(i)) < .012, .35, 0)
         tint = np.clip(np.stack([tone * (1 + warm + sick), tone, tone * (1 - warm * 1.5 - sick)], 1), 0, 1)
-        tint[t["bloom"][l]] = np.clip(.8 + .2 * k["tone"][m][i], 0, 1)[t["bloom"][l]][:, None]
-        P.append(v.reshape(-1, 3)); N.append(nn.reshape(-1, 3)); T.append(U.reshape(-1, 2)); C.append(np.repeat(np.column_stack([tint, np.ones(len(i))]), 6, 0))
+        tint[bloom] = np.clip(.8 + .2 * k["tone"][m][i], 0, 1)[bloom][:, None]
+        if bloom.any() and fruit:  # round: as sixteen patches of three by two corners, wearing the middle of its picture
+            b = np.nonzero(bloom)[0]
+            r = wide[b] * .47
+            xh, yh = x[b] / L[b], y[b] / np.linalg.norm(y[b], axis=1)[:, None]
+            mid, zh = at[b] + x[b] - xh * r, np.cross(xh, yh)
+            lon, lat = (np.array(q, float) for q in zip(*[(m + e, w + h) for m in (0, 2, 4, 6) for w in range(4) for h in (0, 1) for e in (0, 1, 2)]))
+            lon, lat = lon / 8 * 2 * np.pi, lat / 4 * np.pi
+            ball = np.column_stack([np.cos(lat), np.sin(lat) * np.cos(lon), np.sin(lat) * np.sin(lon)])
+            way = np.einsum("kj,jni->nki", ball, np.stack([xh, yh, zh])).reshape(len(b) * 16, 6, 3)
+            spot = np.stack([(col + .5 + ball[:, 1] * .3) / 4, (row + .5 - ball[:, 0] * .3 + .08) / 4], 1)
+            spot[:, 0] = (spot[:, 0] + j) / len(s["twigs"])
+            keep = ~bloom
+            v = np.concatenate([v[keep], np.repeat(mid, 16, 0)[:, None] + way * np.repeat(r, 16, 0)[:, None]])
+            nn, U = np.concatenate([nn[keep], way]), np.concatenate([U[keep], np.tile(spot.reshape(16, 6, 2), (len(b), 1, 1))])
+            tint, bloom = np.concatenate([tint[keep], np.repeat(tint[b], 16, 0)]), np.repeat([False, True], [keep.sum(), len(b) * 16])
+        elif bloom.any():  # a truss of flowers has no flat side: a second picture of it stands across the first
+            b = np.nonzero(bloom)[0]
+            y2 = z[b] * wide[b]
+            v = np.concatenate([v, np.stack([at[b] - y2 / 2, at[b], at[b] + y2 / 2, at[b] + x[b] - y2 / 2, at[b] + x[b], at[b] + x[b] + y2 / 2], 1)])
+            nn, U, tint = np.concatenate([nn, nn[b]]), np.concatenate([U, U[b]]), np.concatenate([tint, tint[b]])
+            bloom = np.concatenate([bloom, bloom[b]])
+        B.append(np.repeat(bloom, 6))
+        P.append(v.reshape(-1, 3)); N.append(nn.reshape(-1, 3)); T.append(U.reshape(-1, 2)); C.append(np.repeat(np.column_stack([tint, np.ones(len(tint))]), 6, 0))
         for shoot in t["wood"][:9]:
             shoot = shoot[[0, 2, 3]]  # foot, bend, tip
             WP.append(foot[:, None] + np.einsum("nij,kj->nki", M, shoot[:, :3]))
@@ -496,9 +535,9 @@ def _leaves(s: dict, rng, most: int, back=None) -> tuple[dict, dict]:
         N.append(-np.vstack(N))
         under = np.vstack(C).copy()
         most = np.maximum(back, 1)
-        for c in C:
-            c[:, :3] /= most
-        under[:, :3] *= np.asarray(back) / most
+        for c, b in zip(C, B):
+            c[~b, :3] /= most
+        under[~np.concatenate(B), :3] *= np.asarray(back) / most
         C.append(under)
     leaf = dict(tri=tri, POSITION=np.vstack(P).astype(np.float32), NORMAL=np.vstack(N).astype(np.float32), TEXCOORD_0=np.vstack(T).astype(np.float32), COLOR_0=(np.vstack(C) * 255 + .5).astype(np.uint8))
     p, r = np.vstack(WP), np.vstack(WT)  # three-sided, which is as round as a twig looks
@@ -536,18 +575,19 @@ def glb(ident: str, out: Path, which: int = 0, sprays: int | None = None, leaves
     if sprays and sprays < len(s["cards"]["middle"]):
         grow = (len(s["cards"]["middle"]) / sprays) ** .44
         s["cards"] = {k: v[:sprays] * (grow if k in ("breadth", "length", "depth") else 1) for k, v in s["cards"].items()}
-    wear = g.material("Leaves", g.texture(pictures(ident), "Leaves"), rough=.62, cut=True, both=not a.get("backs"))
+    wear = g.material("Leaves", g.texture(pictures(ident), "Leaves"), rough=round(float(np.clip(.72 - .55 * a.get("gloss", .35), .28, .70)), 2), cut=True, both=not a.get("backs"))
+    g.doc["materials"][wear]["normalTexture"] = dict(index=g.texture(relief(ident), "Leaf relief", quality=88), scale=1.0)
     if a.get("frond"):
         meshes = [(_fronds(s), wear)]
     else:
         back = np.array(a.get("under", (1, 1, 1)))
-        leaf, twig = _leaves(s, np.random.default_rng(7), leaves, back if a.get("backs") else None)
+        leaf, twig = _leaves(s, np.random.default_rng(7), leaves, back if a.get("backs") else None, a.get("fruit", False))
         meshes = [(leaf, wear), (twig, g.material("Twigs", colour=tuple(np.round(a["twig"], 4).tolist()), rough=.9))]
     colour, lean, metres = bark(ident)
     skin = g.material("Bark", g.texture(colour, "Bark", repeat=True), rough=.92)
     g.doc["materials"][skin]["normalTexture"] = dict(index=g.texture(lean, "Bark relief", repeat=True, quality=92))
     most, up = _palest(a), a.get("upper", [*a["bark"][0], 1])
-    tone = dict(foot=np.array(a["bark"][0]) / most, above=np.array(up[:3]) / most, y=up[3] * a["h"], twig=np.array(a["twig"]) / most, slim=a.get("slim", .024))
+    tone = dict(foot=np.array(a["bark"][0]) / most, above=np.array(up[:3]) / most, y=up[3] * a["h"], pale="upper" in a, twig=np.array(a["twig"]) / most, slim=a.get("slim", .024))
     meshes.append((_wood(s["tubes"], metres, a.get("flute", .03), float(np.median(s["tubes"][0][1])), tone), skin))
     g.node(f"{a['name']} ({a['latin']})", None, [g.primitive(m.pop("tri"), w, **m) for m, w in meshes if len(m["POSITION"])])
     g.doc["asset"]["copyright"] = "CC0 1.0. Bark from photographs by Poly Haven (CC0)"
