@@ -1222,6 +1222,7 @@ def build(w: World, log=None) -> World:
     drywall.lay(w)
     paving.lay(w)
     embank.sharp(w)
+    water.stumps(w)
     things.floors(w)
     _classes(w)
     log("ground painted")
