@@ -79,6 +79,11 @@ const FORMS: Record<string, Bird> = {
   auk: { ...DUCK, bill: { len: .125, r: .044, hook: .35 }, head: .088, neck: { len: .03, r: .080, stand: .04 }, body: [.52, .140], tail: { len: .10, root: .05, tip: .05, fork: -.05 }, wing: { ...DUCK.wing, span: 1.75, root: .20, wrist: .18 }, fly: { arm: 4, hand: 0, beat: 46, hz: 9, share: 1, speed: 17 }, stand: { lean: 62, neck: 86, leg: .07, thick: .018, past: -.1 } },
   cormorant: { ...DUCK, bill: { len: .085, r: .013, hook: 1 }, head: .038, neck: { len: .20, r: .036, stand: .24 }, body: [.42, .092], tail: { len: .22, root: .04, tip: .065, fork: -.05 }, wing: { ...CROW.wing, span: 1.60, root: .24, wrist: .24, open: .3 }, stand: { lean: 52, neck: 96, leg: .07, thick: .016, past: -.1 }, draught: .60 },
   parrot: { ...CROW, bill: { len: .040, r: .030, hook: 2.2 }, head: .052, neck: { len: .03, r: .050, stand: .04 }, body: [.32, .072], tail: { len: .58, root: .030, tip: .030, fork: -.36 }, wing: { span: 1.18, root: .22, wrist: .20, at: .36, fore: .06, sweep: 14, long: .88, open: .2, blunt: .15 }, fly: { arm: 3, hand: -6, beat: 34, hz: 4.6, share: .95, speed: 13 }, stand: { lean: 50, neck: 74, leg: .05, thick: .014, past: -.4 } },
+  // the bill of a toucan is a third of the bird, deep, and bent only at its tip
+  toucan: { ...CROW, bill: { len: .27, r: .052, hook: .55 }, head: .070, neck: { len: .04, r: .064, stand: .05 }, body: [.36, .100], tail: { len: .27, root: .04, tip: .075, fork: -.02 }, wing: { ...CROW.wing, span: 1.15, blunt: .5 }, stand: { lean: 44, neck: 70, leg: .07, thick: .013, past: -.20 } },
+  hornbill: { ...CROW, bill: { len: .19, r: .042, hook: .95 }, head: .052, neck: { len: .09, r: .046, stand: .10 }, body: [.34, .088], tail: { len: .36, root: .04, tip: .085, fork: -.03 }, wing: { ...CROW.wing, span: 1.35, blunt: .5 }, stand: { lean: 40, neck: 74, leg: .06, thick: .013, past: -.26 } },
+  beeeater: { ...CROW, bill: { len: .135, r: .015, hook: .7 }, head: .066, neck: { len: .03, r: .058, stand: .03 }, body: [.36, .088], tail: { len: .44, root: .035, tip: .050, fork: -.10 }, wing: { span: 1.60, root: .24, wrist: .21, at: .34, fore: .06, sweep: 20, long: .95, open: .05, blunt: .1 }, stand: { lean: 50, neck: 72, leg: .035, thick: .011, past: -.22 } },
+  owl: { ...EAGLE, bill: { len: .022, r: .018, hook: 1.4 }, head: .128, neck: { len: .02, r: .122, stand: .02 }, body: [.52, .150], tail: { len: .22, root: .06, tip: .11, fork: 0 }, wing: { ...EAGLE.wing, span: 2.4, blunt: .7 }, stand: { lean: 72, neck: 90, leg: .05, thick: .022, past: -.02 } },
   cockatoo: { ...CROW, bill: { len: .045, r: .034, hook: 2.2 }, head: .076, neck: { len: .03, r: .070, stand: .05 }, body: [.44, .110], tail: { len: .30, root: .05, tip: .085, fork: -.03 }, wing: { ...CROW.wing, span: 1.95, open: .35, blunt: .5 }, fly: { arm: 4, hand: -4, beat: 36, hz: 4.2, share: .85, speed: 11 }, stand: { lean: 30, neck: 74, leg: .08, thick: .016, past: -.06 } },
   grouse: { ...CROW, bill: { len: .040, r: .017, hook: .6 }, head: .056, neck: { len: .05, r: .052, stand: .10 }, body: [.60, .165], tail: { len: .17, root: .06, tip: .07, fork: 0 }, wing: { ...CROW.wing, span: 1.6 }, stand: { lean: 10, neck: 78, leg: .11, thick: .017, past: -.12 } },
   penguin: { ...DUCK, bill: { len: .060, r: .017, hook: .3 }, head: .070, neck: { len: .05, r: .078, stand: .07 }, body: [.66, .135], tail: { len: .10, root: .04, tip: .02, fork: -.05 }, stand: { lean: 84, neck: 88, leg: .035, thick: .024, past: -.3 } },
@@ -121,6 +126,11 @@ export function growBird(form: string, c: Dress, folded: boolean, net: BirdNet):
   f.loft(across(net.bill[0]).map((t): Slice => { const [x, y, a] = arc(b.len, face.a - .04, face.a - .04 - b.hook * .75, t), r = b.r * (t > .99 ? .12 : 1 - t * (b.flat ? .25 : .72)); return { x: face.x - .012 + x, y: face.y - hr * .08 + y, a, w: r * (b.flat ?? .8) * (b.flat ? 1 + t * .25 : 1), up: r * (b.flat ? 1 - t * .5 : 1), dn: r * (b.hook > 1.5 ? 1.5 : b.flat ? .8 : 1) }; }), net.bill[1], NAPE, 1, 9);
   // eyes
   if (net.bead) for (const s of [-1, 1]) {
+    if (form === 'owl') { // both look ahead, out of a flat face
+      const e = at(mix(hs, 1, .90), hr * .20), r = hr * .25;
+      f.tube([-1, -.3, .5, 1].map((k) => new V(e.x - r * .15 + r * .7 * k, e.y, s * hr * .36)), (t) => r * Math.sqrt(Math.max(.001, 1 - (t * 2 - 1) ** 2)), 6, BEAD, s);
+      continue;
+    }
     const e = at(mix(hs, 1, .64), hr * .22), r = hr * .19;
     f.tube([-1, -.3, .5, 1].map((k) => new V(e.x, e.y, s * hr * .86 + s * r * .7 * k)), (t) => r * Math.sqrt(Math.max(.001, 1 - (t * 2 - 1) ** 2)), 6, BEAD, s);
   }
@@ -263,8 +273,12 @@ function paintBird(f: Flesh, B: Bird, c: Dress, form: string, o: { ns: number; h
       if (c.mask && p.t > mix(o.hs, 1, .45) && Math.abs(p.v - .1) < .6) k = c.mask;
       if (c.cheek && p.t > mix(o.hs, 1, .1) && p.t < mix(o.hs, 1, .62) && p.v < .1) k = c.cheek;
       if (c.crest && p.v > .6 && p.t > mix(o.hs, 1, -.3) && p.t < mix(o.hs, 1, .7)) k = c.crest;
+      if (form === 'owl') { // a pale disc with a dark rim, and streaks down from the crown
+        const d = (p.t - o.hs) / (1 - o.hs);
+        k = tone(k, tone(has('cheek', head), dark, ease(.16, .02, Math.abs(d - .40)) * .6), ease(.18, .36, d) * ease(.80, .45, p.v - d * .6));
+      }
       mark = q * 9;
-    } else if (p.part === BEAD) { k = dark; mark = -2; } else if (p.part === FAN) { k = p.v > .5 ? tail : tail; k = tone(k, tone(tail, dark, .45), Math.abs(p.v * 2 - 1) > .9 ? 0 : 0); mark = 300 + p.v * 6; } else if (p.part === SHANK) k = p.t < .3 && B.stand.leg < .2 ? belly : leg; else if (p.side >= 2) {
+    } else if (p.part === BEAD) { k = form === 'owl' && p.t < .9 ? has('eye', [.62, .30, .02]) : dark; mark = -2; } else if (p.part === FAN) { k = p.v > .5 ? tail : tail; k = tone(k, tone(tail, dark, .45), Math.abs(p.v * 2 - 1) > .9 ? 0 : 0); mark = 300 + p.v * 6; } else if (p.part === SHANK) k = p.t < .3 && B.stand.leg < .2 ? belly : leg; else if (p.side >= 2) {
       // a flight feather: r along it
       const r = p.side - 2, u = p.local[3] - 2;
       k = black ? tone(wing, tip, ease(.42 + (1 - u) * .7, .55 + (1 - u) * .7, r)) : form === 'tern' ? tone(wing, tip, ease(.4, 1, r) * u) : tone(wing, tip, .35 + .65 * ease(0, .35, r));
