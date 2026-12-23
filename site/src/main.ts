@@ -123,7 +123,7 @@ for (const k of ['dragenter', 'dragover', 'dragleave', 'drop'] as const) addEven
 function mine(): void {
   if (!navigator.geolocation) return say('This browser can\u2019t tell where you are. Type your street instead.');
   say('Asking your browser where you are');
-  navigator.geolocation.getCurrentPosition((p) => go({ name: '', lat: p.coords.latitude, lon: p.coords.longitude }), () => say('Your browser wouldn\u2019t say where you are. Type your street instead.'), { timeout: 12000, maximumAge: 600000 });
+  navigator.geolocation.getCurrentPosition((p) => go({ name: '', lat: p.coords.latitude, lon: p.coords.longitude }, '', undefined, 'now'), () => say('Your browser wouldn\u2019t say where you are. Type your street instead.'), { timeout: 12000, maximumAge: 600000 });
 }
 
 // ---------------------------------------------------------------- addresses
@@ -198,7 +198,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
   far = 0; bar.style.transform = 'scaleX(0)';
   goingName.textContent = spot.name || `${Math.abs(spot.lat).toFixed(4)}° ${spot.lat < 0 ? 'S' : 'N'}, ${Math.abs(spot.lon).toFixed(4)}° ${spot.lon < 0 ? 'W' : 'E'}`;
   goingName.toggleAttribute('data-spot', !spot.name);
-  goingWhere.textContent = [where, when && when !== 'now' ? written(when) : ''].filter(Boolean).join(', ');
+  goingWhere.textContent = [where, when ? written(when) : ''].filter(Boolean).join(', ');
   document.title = `${goingName.textContent} · Photocopy`;
   be('going');
   (document.activeElement as HTMLElement | null)?.blur?.();

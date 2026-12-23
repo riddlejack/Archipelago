@@ -9,6 +9,8 @@ const cases: [typed: string, place: string, day: string | null][] = [
   ['7th of Feb. 1978 in Boston', 'Boston', '1978-02-07'],
   ['Boston 1978-02-07', 'Boston', '1978-02-07'],
   ['Boston, February 7, 19', 'Boston', null], // still typing
+  ['Tokyo, right now', 'Tokyo', 'now'],
+  ['Knowle', 'Knowle', null],
   ['Rome, May 5 1930', 'Rome', null], // before the record
   ['May 5 2030 Rome', 'Rome', null], // not yet
   ['Feb 30 1990 Rome', 'Feb 30 1990 Rome', null], // no such day

@@ -13,7 +13,7 @@ const SAID: [RegExp, (m: string[]) => [number, number, number]][] = [
 /** a day somebody is still typing, behind a comma */
 const HALF = new RegExp(`,\\s*(?:on )?(?:${M} ${D}|${D} ${M})(?:,?\\s*\\d{0,3})$`, 'i');
 
-export interface Day { /** what is left of the words: the place */ place: string; /** "1978-02-07"; null while there is none, or none that has been */ day: string | null; /** why there is none, for the visitor */ no: string }
+export interface Day { /** what is left of the words: the place */ place: string; /** "1978-02-07" or "now"; null while there is none, or none that has been */ day: string | null; /** why there is none, for the visitor */ no: string }
 
 /** Find the day in what somebody typed, before the place or behind it. */
 export function dayOf(text: string, today = new Date()): Day {
@@ -29,10 +29,12 @@ export function dayOf(text: string, today = new Date()): Day {
     if (t < Date.UTC(1940, 0, 10)) return { place, day: null, no: 'The record of the weather begins in 1940.' };
     return { place, day: day.toISOString().slice(0, 10), no: '' };
   }
+  const now = /^(.*?\S),?\s+(?:right now|now|today)\s*$/i.exec(text);
+  if (now) return { place: now[1].replace(/,$/, ''), day: 'now', no: '' };
   return { place: text.replace(HALF, ''), day: null, no: '' };
 }
 
-/** "February 7, 1978", as the visitor writes dates. */
-export const said = (when: string): string => new Date(`${when.slice(0, 10)}T12:00Z`).toLocaleDateString(undefined, { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
+/** "February 7, 1978", or "right now", as the visitor writes dates. */
+export const said = (when: string): string => when === 'now' ? 'right now' : new Date(`${when.slice(0, 10)}T12:00Z`).toLocaleDateString(undefined, { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
 /** What an address may say after `when=`. */
 export const known = (s: string | null): string | undefined => (s && /^(now|\d{4}-\d\d-\d\d(T\d\d:\d\d)?)$/.test(s) ? s : undefined);
