@@ -454,7 +454,7 @@ function pebbleMaterial(ring: Ring, S: Shared, L: Layers, packed = false): THREE
   const m = new THREE.MeshStandardNodeMaterial(), { ground } = S, big = ring.band[0] > 0;
   const vCol = varyingProperty('vec3', 'vStoneCol') as N, vNor = varyingProperty('vec3', 'vStoneNor') as N, vWet = varyingProperty('vec2', 'vStoneWet') as N, vAt = varyingProperty('vec4', 'vStoneAt') as N;
   m.positionNode = Fn(() => {
-    const { xz, r, rank } = placed(ring), row = int(ground.classNode(xz.add(r.xy.sub(0.5))));
+    const { xz, r, rank } = placed(ring), row = int(ground.classNode(xz.add(r.xy.sub(0.5)))).toVar();
     const site = ground.siteNode(xz), g = ground.groundNode(xz), dist = length(S.eye.sub(vec3(xz.x, g.y, xz.y)));
     const n1 = texture(noiseTexture(), xz.div(11)).level(0).toVar();
     // on a river's bed they show along its margin; in deep water they are the bed's own business

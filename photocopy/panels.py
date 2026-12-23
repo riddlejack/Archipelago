@@ -15,6 +15,7 @@ LEAST = 5.0  # metres along that are worth a picture
 OVER = 4.0  # metres that a picture goes on past its end, where the next one takes over
 NONE = 255  # no picture: the stone of the place
 WIDEST = 8192  # pixels: what every graphics card takes
+TALLEST = 4096
 GUTTER = 8
 
 
@@ -182,7 +183,7 @@ def hang(sheets: list[dict], src: list[np.ndarray], fair: list[np.ndarray], bare
         deep = ndimage.distance_transform_edt(np.pad(on, 1))[1:-1, 1:-1]
         a = (np.clip((deep + np.minimum(rag, 0)) / 14, 0, 1) * (deep > 0))[..., None].astype(np.float32)
         new = base * (1 - a) + (A + fine * np.sqrt(np.clip(1 - dull * dull, 0, 1))[..., None]) * a
-        k = 1 if q["far"] < 300 else 2
+        k = 1 if q["far"] < 150 else 2
         if k > 1:
             new = cv2.resize(new, (max(W // k, 8), H // k), interpolation=cv2.INTER_AREA)
         q.update(new=new, px=px * k, seen=float(on.mean()))
@@ -190,25 +191,35 @@ def hang(sheets: list[dict], src: list[np.ndarray], fair: list[np.ndarray], bare
 
 
 def fit(pictures: list[dict]) -> tuple[list[dict], tuple[int, int]]:
-    """Where each lies in the one picture that holds them all, on two shelves: `at`, the pixel (column, row) of its corner. What finds no room is left out."""
+    """Where each lies in the one picture that holds them all, on shelves: `at`, the pixel (column, row) of its corner. What finds no room is left out."""
     if not pictures:
         return [], (0, 0)
-    H = max(len(q["rgb"]) for q in pictures) + 2 * GUTTER
-    x, half, out = 0, None, []
-    for q in pictures:
+    shelves, out = [], []  # each shelf: where it starts, how tall it is, how far it is full; and what is free under those not so tall
+    for q in sorted(pictures, key=lambda q: -len(q["rgb"])):
         h, w = q["rgb"].shape[0] + 2 * GUTTER, q["rgb"].shape[1] + 2 * GUTTER
-        if half is not None and h <= half[1] and w <= half[2]:  # under one that is not so tall
-            spot = (half[0], H - half[1])
-            half = (half[0] + w, half[1], half[2] - w)
-        elif x + w <= WIDEST:
-            spot = (x, 0)
-            if H - h >= h * .9 and (half is None or half[2] < w):
-                half = (x, H - h, w)
-            x += w
-        else:
-            continue
-        out.append(q | dict(corner=(spot[0] + GUTTER, spot[1] + GUTTER)))
-    return out, (H, max(x, 8))
+        spot = None
+        for s in shelves:
+            for free in s["under"]:
+                if spot is None and h <= free[2] and w <= free[3]:
+                    spot = (free[0], free[1])
+                    free[0], free[3] = free[0] + w, free[3] - w
+            if spot is None and s["x"] + w <= WIDEST:
+                spot = (s["x"], s["y"])
+                if s["h"] - h > 40:
+                    s["under"].append([s["x"], s["y"] + h, s["h"] - h, w])
+                s["x"] += w
+            if spot is not None:
+                break
+        if spot is None:
+            y = sum(s["h"] for s in shelves)
+            if w > WIDEST or y + h > TALLEST:
+                continue
+            shelves.append(dict(y=y, h=h, x=w, under=[]))
+            spot = (0, y)
+        out.append((q, q | dict(corner=(spot[0] + GUTTER, spot[1] + GUTTER))))
+    order = {id(q): i for i, q in enumerate(pictures)}
+    out = [new for q, new in sorted(out, key=lambda e: order[id(e[0])])]
+    return out, (sum(s["h"] for s in shelves), max(max((s["x"] for s in shelves), default=0), 8))
 
 
 def atlas(pictures: list[dict], size: tuple[int, int], get, fill) -> np.ndarray:
