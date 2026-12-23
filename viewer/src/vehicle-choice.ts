@@ -98,7 +98,7 @@ export class Choice {
       l = from.map(([n, d]) => {
         const age = year - d.year;
         // (where most cars are old, as in Havana, those of our grandfathers are still about)
-        return [n, d.share * (age < -3 ? 0 : age > 38 && old > 0.6 ? 1.2 : age > 60 ? 0.0005 : age > 38 ? 0.03 * old : age > 18 ? 0.35 * old + 0.02 : age > 9 ? 0.55 + old : 1)] as [string, number];
+        return [n, d.share * (age < -3 ? 0 : age > 38 && old > 0.6 ? (age > 60 ? 5 : 1.2) : age > 60 ? 0.0005 : age > 38 ? 0.03 * old : age > 18 ? 0.35 * old + 0.02 : age > 9 ? 0.55 + old : 1)] as [string, number];
       });
       if (!l.some(([, w]) => w > 0)) { if (!any) continue; l = [[from.reduce((a, b) => (a[1].year < b[1].year ? a : b))[0], 1]]; }
       break;
