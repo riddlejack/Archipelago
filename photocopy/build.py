@@ -1061,6 +1061,7 @@ def build(w: World, log=None) -> World:
     shelf.cut(w)
     falls.plunge(w)
     cliffs.sharpen(w)
+    shelf.again(w)
     big, near = bigwall.sort(w.data.get("wall_files") or [])
     strata.bring(w, near)
     upright.rounds(w, log)

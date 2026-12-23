@@ -205,3 +205,13 @@ def test_a_post_is_cut_at_the_photo_s_own_edge():
     steps = np.repeat(np.repeat(coarse, 4, 0), 4, 1)
     assert (cut != true).mean() < 0.35 * (steps != true).mean()
     assert cut[162:170, 296:303].all()
+
+
+def test_what_the_frame_saws_through_is_known():
+    from photocopy import unfold
+    q = np.zeros((200, 300), np.float32)
+    q[120:, 0:60] = 1 / 9  # a bush cut off by the left edge
+    q[60:140, 150:158] = 1 / 9  # a whole post
+    q[60:90, 240:] = 1 / 90  # a wood far off, that runs out of the frame
+    sawn = unfold.by_the_frame(q, q > 0)
+    assert sawn[150:190, 10:50].all() and not sawn[:, 140:].any()
