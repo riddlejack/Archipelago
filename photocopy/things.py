@@ -549,6 +549,50 @@ def _spot(w, t: dict) -> tuple[float, float]:
     return float(x), float(z)
 
 
+def _base(w, x: float, z: float) -> float:
+    """How high the ground lay at a thing's spot before its own floors were laid into it."""
+    return w.data.setdefault("things_base", {}).setdefault((round(x, 2), round(z, 2)), float(w.height(x, z)[0]))
+
+
+def floors(w) -> None:
+    """Where a thing brings a pavement, a pool or a floor of its own, the ground makes room for it: a hand's breadth lower, and not
+    standing through it in lumps."""
+    from .earth import No
+    g, low = w.grids[0], None
+    for t in said(w):
+        try:
+            x, z = _spot(w, t)
+            if not g.contains(x, z, 60):
+                continue
+            M = moved(make(check(t["parts"])), float(t.get("turn", 0)), (x, _base(w, x, z), z))
+        except (No, KeyError, TypeError, ValueError):
+            continue  # `stand` says what is wrong with it
+        if not len(M.T):
+            continue
+        A, B, C = (np.asarray(M.P, float)[np.asarray(M.T)[:, i]] for i in range(3))
+        n = np.cross(B - A, C - A)
+        area = np.linalg.norm(n, axis=1) / 2
+        flat = (np.abs(n[:, 1]) > 1.94 * area) & (area > 1.5)
+        shapes = [(shapely.Polygon(q[:, [0, 2]]), float(q[:, 1].mean())) for q in np.stack([A, B, C], 1)[flat]]
+        if shapes:
+            low = np.full((g.n, g.n), -1e4, np.float32) if low is None else low
+            for y, at in _heights(shapes, g):
+                near = np.abs(w.ground[0][at] - y) < 1.8  # a roof or a deck over it is no floor
+                low[at] = np.where(near, np.maximum(low[at], y - .12), low[at])  # the top of a slab, not its underside
+    if low is not None:
+        w.ground[0] = np.where(low > -1e3, np.minimum(w.ground[0], low), w.ground[0]).astype(w.ground[0].dtype)
+
+
+def _heights(shapes: list[tuple], g):
+    """The cells under flat pieces, by height: (height, which cells)."""
+    from . import surface
+    by: dict[float, list] = {}
+    for p, y in shapes:
+        by.setdefault(round(y, 1), []).append((p, 1))
+    for y, q in by.items():
+        yield y, surface.rasterize(q, g) > 0
+
+
 def grounds(w) -> list[tuple]:
     """What each thing that stands instead of the map's own covers of the ground, its middle, and whether it is only part of what stood there."""
     said_ = [t for t in said(w) if t.get("instead")]
@@ -602,7 +646,7 @@ def stand(w, out: K.Kit) -> list[str]:
             if not w.grids[1].contains(x, z, 50):
                 continue
             M = make(check(t["parts"]))
-            out.join(moved(M, float(t.get("turn", 0)), (x, float(w.height(x, z)[0]), z)))
+            out.join(moved(M, float(t.get("turn", 0)), (x, _base(w, x, z), z)))
             names.append(str(t["thing"]))
         except (No, KeyError, TypeError, ValueError) as e:
             w.data.setdefault("touches_wrong", []).append(f"the thing {str(t.get('thing'))[:40]!r}: {e}")

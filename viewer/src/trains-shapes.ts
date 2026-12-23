@@ -21,7 +21,7 @@ const STEEL = 0xd4d6d6, BLACK = 0x0c0d0e, GASKET = 0x101112, LINING = 0xc9c8c2, 
 /** where the doors are, and half the width of the hole */
 const DOOR = 3.5, GAP = 0.64, SILL = 1.10, HEAD = 3.0;
 
-class Shell extends Kit {
+export class Shell extends Kit {
   /** a leaf of a door: 1 slides toward the cab and 2 away from it, below nought on the side where x is; somebody: their luck, 0 to 1 */
   way = 0;
   private readonly ways: number[] = [];

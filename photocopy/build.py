@@ -1201,6 +1201,7 @@ def build(w: World, log=None) -> World:
     drywall.lay(w)
     paving.lay(w)
     embank.sharp(w)
+    things.floors(w)
     _classes(w)
     log("ground painted")
     column.find(w, log)

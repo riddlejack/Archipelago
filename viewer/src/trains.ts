@@ -181,7 +181,7 @@ interface Run { k: number; s: number; v: number; open: number }
 // ------------------------------------------------------------------------------------------------ what they are made of
 
 /** What all their materials share. `unit` is the light that comes out as white on screen. */
-interface Shared { sky: Sky; unit: N; tar: N }
+export interface Shared { sky: Sky; unit: N; tar: N }
 
 /**
  * Instance attributes. carA = x y z yaw; carB = pitch, roll, doors open (below nought on the right), lamps (1 white, 2 red);
@@ -199,7 +199,7 @@ function frame() {
   return { B, C, D, stuff, position, normal, p, turn, at, setting: (k: Shared): Setting => ({ left: vec3(turn.x, 0, turn.y.negate()), ahead: vec3(turn.y, 0, turn.x), walls, at, tar: k.tar }) };
 }
 
-function carMaterial(k: Shared): THREE.MeshStandardNodeMaterial {
+export function carMaterial(k: Shared): THREE.MeshStandardNodeMaterial {
   const m = solid(new THREE.MeshStandardNodeMaterial()), f = frame(), s = f.setting(k), { sky } = k, nW = varying(f.normal) as N;
   m.positionNode = f.position;
   // the far shape throws the shadow: let in a little, it cannot mottle the near one
@@ -267,7 +267,7 @@ function carMaterial(k: Shared): THREE.MeshStandardNodeMaterial {
 }
 
 /** The windows of those close by: a little dark, and the more of a mirror the more aslant one looks. As the cars' in cars-material.ts. */
-function glassMaterial(k: Shared): THREE.MeshBasicNodeMaterial {
+export function glassMaterial(k: Shared): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
   const f = frame(), s = f.setting(k), nW = varying(f.normal) as N, own = varying(f.C.w) as N, { sky } = k;
   m.positionNode = f.position;
@@ -296,10 +296,10 @@ function haloMaterial(k: Shared): THREE.MeshBasicNodeMaterial {
 /** Metres to which one sees into the windows, to which a truck has springs, and to which there is anything at all, at a field of view of fifty degrees; and how far off one still throws a shadow. */
 const NEAR = 60, SPRINGS = 45, END = 2600, SHADED = 420;
 /** floats an instance, carA to carD */
-const F = 16;
+export const F = 16;
 
 /** All of one shape. */
-class List {
+export class List {
   readonly data: Float32Array;
   n = 0;
   private readonly buffer: THREE.InstancedInterleavedBuffer;
