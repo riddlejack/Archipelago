@@ -14,6 +14,12 @@ from photocopy import earth, keeper, referee
 raw = lambda q: earth.write(q).encode()
 
 
+@pytest.fixture(autouse=True)
+def an_earth_nobody_has_touched(tmp_path_factory, monkeypatch):
+    """The places in the repository stay out of it: the one these tests send in stands where a real one may be."""
+    monkeypatch.setattr(earth, "HOME", tmp_path_factory.mktemp("earth"))
+
+
 def job(new=None, now=None, base=None, by="somebody"):
     return referee.look(raw(new or good()), PATH, now and raw(now), base and raw(base), by)
 
