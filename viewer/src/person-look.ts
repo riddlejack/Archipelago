@@ -3,7 +3,7 @@
 // jacket, a face or a pair of jeans is painted in the modelled pose began as slop-newyork's.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, abs, attribute, cameraPosition, clamp, cos, cross, dot, float, floor, fract, fwidth, int, ivec2, length, max, mix, normalize, oneMinus, positionWorld, property, select, sin, smoothstep, step, texture,
+  Fn, If, abs, attribute, cameraPosition, clamp, cos, cross, dot, exp, float, floor, fract, fwidth, int, ivec2, length, max, mix, normalize, oneMinus, positionWorld, property, select, sin, smoothstep, step, texture,
   textureLoad, transformNormalToView, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
 import { TEX_W, Part, Set } from './person-body';
@@ -298,24 +298,32 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
 /** The soft dark under each shoe: where the feet are comes from the same pose the body stands in. */
 export function contactMaterial(T: Tables): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide });
-  const vG = varyingProperty('vec2', 'cG') as N, vL = varyingProperty('vec4', 'cL') as N, vR = varyingProperty('vec4', 'cR') as N;
+  const vG = varyingProperty('vec2', 'cG') as N, vL = varyingProperty('vec4', 'cL') as N, vR = varyingProperty('vec4', 'cR') as N, vH = varyingProperty('vec2', 'cH') as N;
   m.positionNode = Fn(() => {
-    const A = pa(), B = pb().toVar(), C = pc().toVar(), g = attribute('position', 'vec3').xz.mul(0.95), cs = cos(A.w), sn = sin(A.w);
+    const A = pa(), B = pb().toVar(), C = pc().toVar(), g = attribute('position', 'vec3').xz.mul(1.32), cs = cos(A.w), sn = sin(A.w);
     vG.assign(g);
+    // of each foot: its middle, half of it from there to the toe, and how high it is
+    const high: N[] = [];
     for (const [v, bone, x] of [[vL, 9, 0.09], [vR, 13, -0.09]] as [N, number, number][]) {
-      const f = boneAt(T, int(bone), B, C), heel = qrot(f.q, vec3(x, 0, -0.06)).add(f.t), toe = qrot(f.q, vec3(x, 0, 0.11)).add(f.t);
-      v.assign(vec4(heel.x.add(toe.x).mul(0.5), heel.z.add(toe.z).mul(0.5), heel.y.max(0), toe.y.max(0)));
+      const f = boneAt(T, int(bone), B, C), heel = qrot(f.q, vec3(x, 0, -0.06)).add(f.t), toe = qrot(f.q, vec3(x, 0, 0.13)).add(f.t);
+      v.assign(vec4(heel.x.add(toe.x).mul(0.5), heel.z.add(toe.z).mul(0.5), toe.x.sub(heel.x).mul(0.5), toe.z.sub(heel.z).mul(0.5)));
+      high.push(heel.y.min(toe.y).max(0));
     }
+    vH.assign(vec2(high[0], high[1]));
     const p = vec3(g.x.mul(cs).add(g.y.mul(sn)), 0.012, g.y.mul(cs).sub(g.x.mul(sn))).mul(B.w).add(A.xyz);
     return p;
   })();
   m.colorNode = Fn(() => {
+    // how far from the edge of the sole, which is a stroke 10 cm wide from heel to toe; a lifted foot shades less, and wider
     const one = (v: N) => {
-      const d = vG.sub(v.xy), lift = mix(v.z, v.w, smoothstep(-0.1, 0.1, d.y));
-      return smoothstep(1.0, 0.0, length(d.div(vec2(lift.mul(0.6).add(0.085), lift.mul(0.6).add(0.185))))).mul(oneMinus(smoothstep(0.0, 0.16, lift)));
+      const ends = v.zw, along = vec2(v.x, v.y), run = vG.sub(along).toVar(), on = clamp(run.dot(ends).div(ends.dot(ends).max(1e-4)), -1, 1).toVar();
+      return length(run.sub(ends.mul(on))).sub(0.042).max(0);
     };
-    const whole = smoothstep(1, 0, length(vG.div(vec2(0.36, 0.42)))).mul(0.22);
-    return vec4(vec3(0), max(one(vL), one(vR)).mul(0.62).max(whole).mul(0.9));
+    const under = (v: N, up: N) => exp(one(v).div(up.mul(0.9).add(0.042)).negate()).mul(oneMinus(smoothstep(0.0, 0.2, up)));
+    const feet = max(under(vL, vH.x), under(vR, vH.y)).mul(0.78);
+    // a grown body hides about a fifth of the sky from the ground right by it, and hardly any two steps off
+    const r = length(vG), body = oneMinus(smoothstep(0.12, 0.66, r)).mul(0.26);
+    return vec4(vec3(0), oneMinus(oneMinus(feet).mul(oneMinus(body))).mul(smoothstep(0.66, 0.5, r)));
   })();
   m.polygonOffset = true;
   m.polygonOffsetFactor = -2;
