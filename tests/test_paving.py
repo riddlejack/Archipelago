@@ -124,3 +124,18 @@ def test_tar_stops_at_a_brick_street():
     assert tar.contains(shapely.Point(-45, -30)) and tar.contains(shapely.Point(0, 0))  # but the crossing is of tar
     bricks = shapely.union_all([shapely.Polygon(np.concatenate([q[:, :2], (q[:, :2] + q[:, 2:4] * q[:, 4:5])[::-1]])) for r in w.data["kerb_runs"] if (q := rows(w, r))[:, 5].max() < .05])
     assert bricks.contains(shapely.Point(-45, 0).buffer(1.5))
+
+
+def test_studs_lie_in_the_gaps_of_an_open_british_road():
+    long = [road([(-110, 100), (110, 100)], "primary")]
+    for cc, some in (("GB", True), ("FR", False)):
+        w = town(cc, long)
+        long[0].props["country"] = True
+        paving.lay(w)
+        kind, at = w.data["studs"]
+        assert bool(at) == some
+        if some:
+            p, dash = np.array(at), w.data["paint"]
+            assert kind == "iron" and abs(p[:, 1] - 100).max() < .2 and 17 < np.diff(np.sort(p[:, 0])).min() < 19
+            dash = dash[abs(dash[:, 1] - 100) < .2]
+            assert not any((min(a, b) - .3 < x < max(a, b) + .3) for x in p[:, 0] for a, b in dash[:, [0, 2]])

@@ -162,7 +162,8 @@ export class Furniture {
     const { x, z, dx, dz } = this.p, real = r.walls < r.w / 2 + 2.9;
     let edge = r.w / 2;
     // where the stones are laid, the first of them; the map's widths are only near it
-    if (this.ground.lift) for (let o = Math.max(1, r.w / 2 - 1.2); o < r.drawn / 2 + 3; o += 0.12) if (this.up(x - dz * o * side, z + dx * o * side)) { edge = o + 0.3; break; } // it is known to half a metre, and is never nearer than it seems
+    // the kerb, which stands higher than a street of bricks or setts does; it is known to half a metre, and is never nearer than it seems
+    if (this.ground.lift) find: for (const high of [0.075, 0.045]) for (let o = Math.max(1, r.w / 2 - 1.2); o < r.drawn / 2 + 3; o += 0.12) if (this.ground.lift(x - dz * o * side, z + dx * o * side) > high) { edge = o + 0.3; break find; }
     const off = Math.min(edge + out, real ? Math.max(r.walls, edge + 0.6) - 0.35 : 1e9);
     return { x: x - dz * off * side, z: z + dx * off * side, yaw: facing(dz * side, -dx * side) };
   }
