@@ -19,5 +19,7 @@ export const cameraPosition: N = !new URLSearchParams(location.search).has('take
 const taking = new URLSearchParams(location.search).has('take');
 /** 1 while take.ts asks where the corners of things are: one that a material hides must still say so, or it would be taken to lie at the middle of the world. */
 export const whole: N = (TSL as N).uniform(0);
+/** How much of the fallen rock that is only painted on the ground shows: none in what is taken out of the viewer, which gets real blocks (photocopy/gltf.py). */
+export const strewn: N = (TSL as N).uniform(1);
 /** Leave this pixel out, always or `when`. */
 export const Discard: N = !taking ? (TSL as N).Discard : (when?: N): N => (TSL as N).Discard(when === undefined ? whole.lessThan(0.5) : when.and(whole.lessThan(0.5)));
