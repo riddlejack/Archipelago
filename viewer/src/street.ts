@@ -29,7 +29,8 @@ import type { Water } from './water';
 import { wallsOf } from './vehicle-walls';
 import { Doings } from './doings';
 import { chooseGlints } from './glint';
-import { castLamps } from './lamplight';
+import { castLamps, setPanes } from './lamplight';
+import { boardPanes, shopPanes } from './spill';
 import { Site, arrival, kept } from './doings-site';
 import { Throng } from './throng';
 import { stoops } from './stoops';
@@ -184,6 +185,7 @@ export class Street {
       // nobody stands in a bush, or with their head in a low tree
       low.push([x, z, h < 6 ? Math.max(0.4, Math.abs(crown) * (h < 3.5 ? 0.85 : 0.5)) : 0.4]);
     }
+    setPanes([...boardPanes(doc.screens, (x, z) => terrain.height(x, z)), ...shopPanes(buildings, doc.buildings?.shop_row ?? 0)]);
     const f = (s.furniture = new Furniture(doc, { height: (x, z) => s.ground(x, z, true), classAt: (x, z) => terrain.classAt(x, z), lift: (x, z) => s.lift(x, z) }, sky, roads, walks, plan, trunks, slots, rows, bikes)), n = f.count;
     s.group.add(f.group);
     if (s.people) {
