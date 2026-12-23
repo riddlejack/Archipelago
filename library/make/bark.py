@@ -123,17 +123,18 @@ def aspen(rng, X, Y, W, H):
     and there a rough warty patch."""
     crease = _noise(rng, W, H, 3, 120, 3)
     lines = np.clip((.17 - crease) / .15, 0, 1) * (_noise(rng, W, H, 3, 12, 3) > .5)
-    c = 1.0 + .20 * (_noise(rng, W, H, 5, 6, 5) - .5) + .08 * (_noise(rng, W, H, 70, 140, 3) - .5) - .13 * lines
+    c = 1.0 + .20 * (_noise(rng, W, H, 5, 6, 5) - .5) + .08 * (_noise(rng, W, H, 70, 140, 3) - .5) - .20 * lines
     height = .55 + .06 * _noise(rng, W, H, 30, 80, 3) - .05 * lines
     wob = (_noise(rng, W, H, 26, 52, 4) - .5) * .7
     y = 0.0
     while y < .97:  # one here, two close together there, then none for a while
-        x, big = rng.random(), rng.choice([.45, .7, 1.0, 1.5], p=[.3, .3, .28, .12]) * rng.uniform(.8, 1.2)
-        eye, brow = _scar(X, Y, x, y, .042 * big, .0135 * big, wob)
+        x, big = rng.random(), rng.choice([.22, .45, .8, 1.2, 1.9], p=[.28, .27, .22, .15, .08]) * rng.uniform(.8, 1.2)
+        eye, brow = _scar(X, Y, x, y, .042 * big * rng.uniform(.8, 1.25), .0135 * big * rng.uniform(.45, 1.35), wob)  # some closed to a line
+        brow = brow * rng.uniform(.2, 1)
         c -= 1.10 * np.clip(eye * 3.2 - .3, 0, 1) + .85 * np.clip(brow * 2.2 - .4, 0, 1)
         height += .30 * np.clip(eye, 0, .6) - .25 * np.clip(eye - .6, 0, 1) + .14 * brow
         y += rng.choice([.02, .05, .09, .17], p=[.25, .35, .3, .1]) * rng.uniform(.5, .95)
-    for _ in range(46):
+    for _ in range(110):
         dx, dy = _spot(X, Y, rng.random(), rng.random(), rng.uniform(.006, .035), rng.uniform(.0008, .0022))
         c -= .50 * np.clip(1.4 - np.hypot(dx, dy) + wob, 0, 1)
     rough = np.clip((_noise(rng, W, H, 5, 7, 5) - .84) / .08, 0, 1)
@@ -166,20 +167,24 @@ def birch(rng, X, Y, W, H):
 
 def white_poplar(rng, X, Y, W, H):
     """Smooth and pale, with small dark diamonds in rows across that run together here and there into dark stitching."""
-    c = 1.0 + .16 * (_noise(rng, W, H, 4, 8, 5) - .5) + .12 * (_noise(rng, W, H, 90, 180, 3) - .5)
+    c = 1.06 + .16 * (_noise(rng, W, H, 4, 8, 5) - .5) + .12 * (_noise(rng, W, H, 90, 180, 3) - .5)
     height = .50 + .05 * _noise(rng, W, H, 60, 120, 3)
     grain, edge = _noise(rng, W, H, 70, 120, 4), (_noise(rng, W, H, 34, 60, 4) - .5) * 1.3
-    dark = np.zeros((H, W))
+    dark, lip = np.zeros((H, W)), np.zeros((H, W))
     for y in np.cumsum(rng.uniform(.007, .024, 150)):
         if y > 1:
             break
         big, close, x = rng.uniform(.6, 1.6), rng.uniform(.026, .09), rng.random()
         for i in range(int(rng.uniform(.25, .95) / close)):
             a = .0135 * big * rng.lognormal(0, .42)
-            dx, dy = _spot(X, Y, (x + i * close * rng.uniform(.8, 1.2)) % 1, y + rng.normal(0, .0025), a, a * rng.uniform(.40, .70))
-            dark = np.maximum(dark, np.clip((1 - np.abs(dx) - np.abs(dy) + edge * .45) * 7, 0, 1))
-    c = c * (1 - dark) + dark * (.07 + .26 * grain)
-    return height + dark * (.55 * grain - .02), np.clip(c, .06, 1.25), None
+            dx, dy = _spot(X, Y, (x + i * close * rng.uniform(.8, 1.2)) % 1, y + rng.normal(0, .0025), a * .8, a * rng.uniform(.42, .72))
+            q = 1 - np.abs(dx) ** .9 - np.abs(dy) ** .9 + edge * .95
+            dark = np.maximum(dark, np.clip(q * 5, 0, 1))
+            lip = np.maximum(lip, np.clip(1 - np.abs(q + .12) / .34, 0, 1))
+    lip = lip * (1 - dark)
+    grey = np.clip((_noise(rng, W, H, 5, 6, 5) - .52) / .3, 0, 1)  # green-grey where it is older
+    c = (c - .22 * grey + .16 * (_noise(rng, W, H, 120, 50, 3) - .5) - .05 * lip) * (1 - dark) + dark * (.10 + .34 * grain)
+    return height + .12 * lip + dark * (.75 * grain - .10), np.clip(c, .06, 1.25), None
 
 
 def plane(rng, X, Y, W, H):
@@ -188,15 +193,18 @@ def plane(rng, X, Y, W, H):
     def field(across, up):
         f = _noise(rng, W, H, across, up, 6)
         return f + .10 * (_noise(rng, W, H, 22, 40, 3) - .5)
-    old, mid = field(12, 15), field(14, 19)
+    old, mid = field(17, 12), field(20, 16)
     old, mid = np.clip((old - .56) / .012, 0, 1), np.clip((mid - .47) / .014, 0, 1)
     fine, speck = _noise(rng, W, H, 60, 110, 4), _noise(rng, W, H, 26, 50, 4)
-    cream, olive, brown = np.array([1.36, 1.29, 1.00]), np.array([.84, .86, .56]), np.array([.55, .48, .38])
+    cream, olive, brown = np.array([1.42, 1.34, 1.02]), np.array([.90, .92, .62]), np.array([.60, .53, .43])
     c = cream * (1 - mid[..., None]) + olive * mid[..., None]
     c = c * (1 - old[..., None]) + brown * old[..., None]
     c = c * (1 + .22 * (fine - .5) + .16 * (speck - .5))[..., None]
     rim = np.abs(ndimage.gaussian_filter(old, 2.2, mode="wrap") - .5) < .30  # a flake's shadowed edge
-    c = c * (1 - .28 * rim * (old < .5))[..., None]
+    low = np.clip(np.roll(old, 5, 0) - old, 0, 1)  # only its lower edge throws a shade
+    c = c * (1 - .10 * rim * (old < .5) - .40 * low)[..., None]
+    scar = np.clip((_noise(rng, W, H, 9, 9, 5) - .86) / .03, 0, 1) * (1 - old)
+    c = c * (1 - .7 * scar[..., None]) + np.array([.95, .52, .22]) * .7 * scar[..., None]
     crack = np.clip((.20 - _noise(rng, W, H, 16, 22, 4)) / .10, 0, 1) * old
     pit = np.clip((_noise(rng, W, H, 50, 90, 2) - .90) / .06, 0, 1)
     return .35 + .14 * mid + .40 * old - .22 * crack + .07 * fine - .1 * pit, np.clip(c * (1 - .45 * crack - .3 * pit)[..., None], .05, 1.6), None
@@ -220,7 +228,7 @@ def beech(rng, X, Y, W, H):
 
 
 # how, metres across and up, metres from its lowest to its highest, its usual colour
-DRAWN = dict(coconut=(coconut, (.95, .95), .022, (.27, .245, .20)), aspen=(aspen, (1.0, 2.0), .008, (.52, .50, .42)), birch=(birch, (.9, 1.8), .014, (.66, .63, .57)), white_poplar=(white_poplar, (.9, 1.8), .008, (.46, .47, .40)),
+DRAWN = dict(coconut=(coconut, (.95, .95), .022, (.27, .245, .20)), aspen=(aspen, (1.0, 2.0), .008, (.52, .50, .42)), birch=(birch, (.9, 1.8), .014, (.66, .63, .57)), white_poplar=(white_poplar, (.5, 1.0), .004, (.46, .47, .40)),
              plane_flaking=(plane, (1.0, 2.0), .006, (.36, .34, .25)), beech=(beech, (1.1, 2.2), .006, (.24, .24, .21)))
 
 

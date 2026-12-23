@@ -301,6 +301,8 @@ class Counted:
         # colours only as told: a mapper's word for one is too rough to paint a street with, that of somebody who compared is not
         self.colours = {k: f.shares for k in ("house", "flats") if (f := fact(f"{k}.wall_colour")) and f.how == "told"}
 
+        self.roofs = any(getattr(t[k], "how", "") == "told" for t in (self.roof, self.shape) for k in t)
+
     def painted(self, f: fa.Family, kind: str, seed: int) -> fa.Family:
         """A house in one of the colours somebody saw here, if it is of a kind that is painted at all."""
         mix = self.colours.get(kind) or self.colours.get("house")
@@ -341,19 +343,21 @@ SHINGLED = {"US", "CA"}  # where a roof written down as concrete or felt is asph
 
 def roofed(f: Family, known: Counted, height: float, cc: str, rng) -> Family:
     """A house of a country that has no region here, with a roof as they were counted round it. Tried on places left out of the
-    count, that is right for 58 houses of 100, and the country's own mix of families for 37."""
+    count, that is right for 58 houses of 100, and the country's own mix of families for 37. Where somebody has told what the
+    roofs are, that goes before what a region's houses usually wear."""
     if f.wall != fa.PUNCHED or f.name in ("church", "civic", "shed") or height > 24 or f.brackets or f.cornice[0] >= .5:  # a grand front and its roof are one design
         return f
     kind = "house" if height < 10 else "flats"
     draw = lambda a, u: next((k for k, c in zip(a.shares, np.cumsum(list(a.shares.values()))) if u < c), max(a.shares, key=a.shares.get))
     u = rng.random(4)
-    form, stuff = known.shape[kind], known.roof[kind]
-    if u[0] < min(.95, form.sure * 1.6):
+    of_told = lambda t: next((t[k] for k in (kind, "house") if getattr(t[k], "how", "") == "told"), None)
+    form, stuff = (of_told(t) if known.roofs else t[kind] for t in (known.shape, known.roof))
+    if form and u[0] < min(.95, form.sure * 1.6):
         k = draw(form, u[1])
         f = replace(f, pitched=0.0) if k == "flat" else replace(f, pitched=1.0, kind={"pyramidal": "hipped", "round": "gabled"}.get(k, k), pitch=f.pitch if f.pitched > .5 else .5, eaves=max(f.eaves, .3), cornice=(0, 0))
-    if u[2] < min(.95, stuff.sure * 1.6):
+    if stuff and u[2] < min(.95, stuff.sure * 1.6):
         k = draw(stuff, u[3])
-        if k in STUFF:
+        if k in STUFF and not (known.roofs and k in ("concrete", "felt")):  # those lie on flat roofs there
             skin, colours = STUFF["felt" if cc in SHINGLED and k == "concrete" else k]
             if skin != f.roof_skin or k in ("concrete", "felt", "fibre cement"):
                 f = replace(f, roof_skin=skin, roof=_bare(tuple(colours.split())), thatch=k == "thatch", thick=.32 if k == "thatch" else f.thick)

@@ -123,7 +123,11 @@ def pave(w, r: int, k: np.ndarray) -> np.ndarray:
     twice = lambda m: np.kron(m, np.ones((2, 2), bool)) if k.shape[0] == 2 * m.shape[0] else m
     m = (w.data.get("made_ground") or {}).get(r)
     if m is not None:
-        k = np.where(twice(m) & (bare | np.isin(k, (surface.BED, surface.ROCK))), surface.PAVING, k).astype(k.dtype)
+        # a rock that rises out of the made ground stays rock; the edge of a quay is steep too, but only a step wide
+        steep = np.hypot(*np.gradient(ndimage.gaussian_filter(w.ground[r], 1.5 / g.cell), g.cell)) > .5
+        steep = ndimage.binary_opening(steep, iterations=max(1, round(2 / g.cell)))
+        k = np.where(twice(m & ~steep) & (bare | np.isin(k, (surface.BED, surface.ROCK))), surface.PAVING, k)
+        k = np.where(twice(m & steep) & bare, surface.ROCK, k).astype(k.dtype)
     houses = [(f.geom, 1) for f in w.data["near"].get("building", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")] if r == 0 else []
     if len(houses) < 40 or not bare.any():
         return k

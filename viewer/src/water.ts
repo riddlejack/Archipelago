@@ -606,7 +606,7 @@ out.assign(vec3(e.at, 1));
         const flow = here.xy.sub(0.502).mul(255 / 31).mul(K.runs).toVar(), v = length(flow).toVar(), felt = here.a.mul(4).min(1).mul(K.runs).toVar(), rapid = here.a.sub(0.25).max(0).div(0.75).mul(K.runs).toVar(); // how much its bed shows in it, and how white it is of itself
         const T = 2.6, ph = this.clock.div(T).add(texture(noiseTexture(), P.xz.div(420)).r.mul(1.5)).toVar(), f0 = fract(ph).toVar(), f1 = fract(ph.add(0.5)).toVar(), k0 = abs(f0.mul(2).sub(1)).toVar();
         const boil = texture(noiseTexture(), P.xz.sub(flow.mul(this.clock).mul(0.35)).div(17)).r.toVar();
-        const quick = v.mul(0.036).add(0.012).add(rapid.mul(0.16)).mul(boil.mul(1.5).add(0.25)).mul(smoothstep(0.1, 2.5, shore).mul(0.7).add(0.3)).mul(K.runs).toVar();
+        const quick = v.mul(0.058).add(0.014).add(rapid.mul(0.16)).mul(boil.mul(1.5).add(0.25)).mul(smoothstep(0.1, 2.5, shore).mul(0.7).add(0.3)).mul(K.runs).toVar();
         for (const [f, w, o] of [[f0, oneMinus(k0), 0], [f1, k0, 7.3]] as [N, N, number][]) {
           const d = flow.mul(f.sub(0.5)).mul(T).add(o);
           for (const [size, turn, a] of [[6.1, 0.4, 0.8], [2.3, 2.2, 0.8], [0.83, 4.1, 0.65]]) put(this.chop(P.xz, size, turn, d, quick.mul(a).mul(w), px));
@@ -694,7 +694,7 @@ out.assign(vec3(e.at, 1));
       // ---- what lies under: how much water is looked through, first straight, then where the light really comes from
       const straight = this.viewZ(screenUV).sub(zW).max(0).mul(dist.div(zW)).mul(V.y.abs().max(0.03)).toVar();
       if (K.sea) straight.assign(min(straight, over.lessThan(1).select(over, 1e6)));
-      const cover = smoothstep(0.0, K.sea ? 0.045 : 0.07, straight).toVar();
+      const cover = smoothstep(0.0, K.sea ? 0.045 : 0.025, straight).toVar();
       slope.mulAssign(cover.mul(0.85).add(0.15));
       const Nn = normalize(vec3(slope.x.negate(), 1, slope.y.negate())).toVar(), nView = cameraViewMatrix.mul(vec4(Nn.sub(vec3(0, 1, 0)), 0)).xy;
       const bent = screenUV.add(nView.mul(vec2(1, -1)).mul(clamp(straight, 0, 2.5)).mul(0.22).div(max(zW, 1).mul(0.6).add(0.6))).clamp(0.001, 0.999).toVar();
@@ -705,7 +705,7 @@ out.assign(vec3(e.at, 1));
       const path = min(deep, float(400)).toVar(), T = exp(K.takes.add(milk.mul(0.9)).negate().mul(path.div(down).add(path.div(sunDown).mul(0.75)))).toVar();
       const bed = this.frame.sample(bent).rgb.toVar();
       // what is wet is darker than it was dry, and under a lake or a river everything soon wears a coat of algae and silt
-      bed.mulAssign(K.sea ? mix(float(1), 0.8, smoothstep(0, 0.4, deep)) : mix(float(1), 0.5, smoothstep(0, 0.6, deep)));
+      bed.mulAssign(K.sea ? mix(float(1), 0.8, smoothstep(0, 0.4, deep)) : mix(vec3(0.70, 0.62, 0.50), vec3(0.5), smoothstep(0, 0.6, deep)));
       // so a pale boulder does not shine up out of deep water
       if (!K.sea) bed.assign(mix(bed, min(bed, sky.key.mul(max(sky.sunDir.y, 0)).add(sky.clear(vec3(0.01, 1, 0)).mul(2.2)).div(Math.PI).mul(vec3(0.060, 0.056, 0.036))), smoothstep(0.25, 1.4, deep).mul(0.8)));
       // light gathered by the ripples plays on a shallow bed

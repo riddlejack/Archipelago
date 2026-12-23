@@ -106,7 +106,7 @@ def carved(M, name: str, c, y: float, way, scale, kind=TRIM):
     M.P += [tuple(q) for q in P.tolist()]
     M.dress(kind, len(P))
     M.N += [tuple(q) for q in N.tolist()]
-    M.U += [(CUT + 40 * a / 255, 1.0 if getattr(M, "plain", False) else 0.0) for a in z[name + "a"].tolist()]
+    M.U += [(CUT + 40 * a / 255, 1.0 if getattr(M, "plain", False) is True else 0.0) for a in z[name + "a"].tolist()]
     M.K += [kind] * len(P)
     M.R += [0] * len(P)
     M.T += [tuple(q) for q in (z[name + "t"].astype(int) + o).tolist()]
@@ -373,14 +373,18 @@ def arc(w, y0, y1, arch, n=8):
     return [(-h, y0), (h, y0), (h, y1), (-h, y1)]
 
 
-def opening(M, a, d, u, w, y0, y1, arch=2, kind=HOLE, frame=0.18, proud=0.10, o=0.0, fine=True, sill=True, slats=0):
+def opening(M, a, d, u, w, y0, y1, arch=2, kind=HOLE, frame=0.18, proud=0.10, o=0.0, fine=True, sill=True, slats=0, hollow=False):
     """A dark opening in a wall with a moulding round it, centred u along from a. It is laid on the wall, not cut in it: the
-    frame stands out and the opening is a pane just clear of the wall, which from a few metres reads as depth."""
+    frame stands out and the opening is a pane just clear of the wall, which from a few metres reads as depth. `hollow`: a round-headed
+    niche, half as deep as it is wide."""
     n = out(d)
     P = lambda x, y, k: (a[0] + d[0] * (u + x) + n[0] * (o + k), y, a[1] + d[1] * (u + x) + n[1] * (o + k))
     curve = (18 if w > 3 else 12 if w > 2.2 else 8 if w > 1.5 else 6) if fine else 4
     q = arc(w, y0, y1, arch, curve)
-    if kind is not None:  # without one it is a blind arch: a moulding alone
+    if hollow and fine:  # one of eight widths and four proportions, and where in it a corner lies: over 640, where no opening's height is
+        s, h = min(max(round((w - 0.6) / 0.3), 0), 7) * 4 + int(np.argmin([abs((y1 - y0) / w - k) for k in (1.6, 2.0, 2.4, 2.9)])), y1 - y0
+        M.face([P(x, y, 0.035) for x, y in q], (n[0], 0, n[1]), HOLE, [(s * 20 + (x / w + .5) * 10, 641 + (y - y0) / h * 10) for x, y in q])
+    elif kind is not None:  # without one it is a blind arch: a moulding alone
         # what lies behind is drawn by the page, which has to know how wide and high the opening is, and where in it each corner lies
         kx, ky, h = min(max(round(w * 4), 1), 31), min(max(round((y1 - y0) * 1.0), 1), 19), y1 - y0
         M.face([P(x, y, 0.035) for x, y in q], (n[0], 0, n[1]), kind, [(kx * 20 + (x / w + .5) * kx / 4, ky * 32 + (y - y0) / h * ky) for x, y in q] if kind == HOLE else [(x + 2, y % 64) for x, y in q])

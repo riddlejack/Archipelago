@@ -61,6 +61,7 @@ def test_thin_ones_count_only_beside_a_post():
     post = dict(a=[3, 0, 0], b=[3, 2, 0], r=[.09, .08])
     stalks = [dict(a=[9 + k * .1, 0, 0], b=[9, 1, .3], r=[.02, .02]) for k in range(3)]
     assert sticks._built([rail, *stalks, post]) == [True, False, False, False, True]
+    assert sticks._built([rail, post | dict(stands=False)]) == [False, False]
 
 
 def test_a_post_behind_a_beam_is_one_post():
@@ -98,3 +99,18 @@ def test_a_rail_too_thin_to_have_a_distance_hangs_between_its_posts():
     assert len(got) == 3
     s, near = got[2]
     assert np.allclose(near, [.1, .08]) and np.allclose([s.a[0], s.b[0]], [200, 600])
+
+
+def test_of_two_that_cross_the_one_whose_edges_run_on_lies_in_front():
+    def picture(beam_first):
+        im = np.full((400, 600, 3), 200, np.uint8)
+        post, beam = (slice(50, 380), slice(280, 320)), (slice(150, 180), slice(100, 500))
+        for at, v in ((beam, 60), (post, 110)) if not beam_first else ((post, 110), (beam, 60)):
+            im[at] = v
+        return im
+    r = lambda v: np.full(8, float(v))
+    post, beam = sticks.Stick(np.array([300., 380.]), np.array([300., 50.]), r(20), (False, False), 1.0), sticks.Stick(np.array([100., 165.]), np.array([500., 165.]), r(15), (False, False), 1.0)
+    pairs = [(post, np.array([.1, .1])), (beam, np.array([.1, .1]))]
+    for first in (True, False):
+        near = sticks._crossed(pairs, picture(first), 800.)[1][1].mean()
+        assert (near > .101) == first and (near < .099) == (not first)
