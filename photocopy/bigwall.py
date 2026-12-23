@@ -60,7 +60,8 @@ def bring(w, files) -> None:
         _, (i, j) = ndimage.distance_transform_edt(~seen, return_indices=True)
         rgb = rgb[i, j]
         g = z["grain_m"][seen] if "grain_m" in z else np.array([cell])
-        one.update(full=full, plant=z["plant"], rgb=rgb.astype(np.float16), grain=max(float(np.median(g)), cell), smooth=float(z["shape_grain_m"]) if "shape_grain_m" in z else cell)
+        known = ndimage.binary_closing(np.pad(ok, 9), iterations=max(1, int(1 / cell)))[9:-9, 9:-9] & full
+        one.update(full=full, known=known, plant=z["plant"], rgb=rgb.astype(np.float16), grain=max(float(np.median(g)), cell), smooth=float(z["shape_grain_m"]) if "shape_grain_m" in z else cell)
         w.data["bigwalls"].append(one)
         by = {", ".join(str(c[k]) for k in ("author", "license") if c.get(k)) for c in (json.loads(str(z["credit"])) if "credit" in z else [])}
         w.note("the great wall", "surveyed", "", f"{full.sum() * cell**2 / 1e4:.0f} ha of it scanned from the ground in steps of {100 * cell:.0f} cm; " + "; ".join(sorted(by)))
@@ -203,6 +204,9 @@ def _down(w, one: dict) -> None:
     small = full[:H * f, :W * f].reshape(H, f, W, f).mean((1, 3)) > .5
     k = 14  # forty metres
     other, theirs = _others(w, one, f)
+    if other.any():  # it is known by the metre at best: what is finer in it is only how it was asked
+        near = cv2.GaussianBlur(other.astype(np.float32), (0, 0), 2.2)
+        theirs[..., 0] = np.where(other, cv2.GaussianBlur(np.where(other, theirs[..., 0], 0).astype(np.float32), (0, 0), 2.2) / np.maximum(near, 1e-3), theirs[..., 0])
     pad = np.pad(small | other, 2 * k)
     round_ = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * k + 1, 2 * k + 1))
     shut = cv2.morphologyEx(pad.astype(np.uint8), cv2.MORPH_CLOSE, round_)[2 * k:-2 * k, 2 * k:-2 * k] > 0
@@ -216,8 +220,9 @@ def _down(w, one: dict) -> None:
     more = cv2.resize(shut.astype(np.uint8), (W * f, H * f), interpolation=cv2.INTER_NEAREST) > 0
     all_ = full.copy()
     all_[:H * f, :W * f] |= more
-    sure = ndimage.distance_transform_edt(full) * c > 2.5  # the last of it is half leaves
-    sure = sure if sure.any() else full
+    known = one["known"]
+    sure = ndimage.distance_transform_edt(np.pad(known, 1, constant_values=True))[1:-1, 1:-1] * c > 1.5  # the last of it is half leaves
+    sure = sure if sure.any() else known
     d, (i, j) = ndimage.distance_transform_edt(~sure, return_indices=True)
     d *= c
     # what is broad runs on smoothly from all round the gap; what is fine is the rock at its rim, turned over into it
@@ -236,16 +241,16 @@ def _down(w, one: dict) -> None:
 
     def on(a: np.ndarray, b: np.ndarray, over: float = 3) -> np.ndarray:
         both = np.where(sure, a, 0).astype(np.float32)
-        both[:H * f, :W * f][know[:H * f, :W * f]] = cv2.resize(b, (W * f, H * f), interpolation=cv2.INTER_LINEAR)[know[:H * f, :W * f]]
+        both[:H * f, :W * f][know[:H * f, :W * f]] = cv2.resize(b, (W * f, H * f), interpolation=cv2.INTER_CUBIC)[know[:H * f, :W * f]]
         broad = _through(both, sure | know, max(1, round(2.5 / c)))
         fine = np.where(sure, a - broad, 0)[mi, mj]
-        there, fine = np.where(full, a, a[i, j]), fine * (some * ok)
+        there, fine = np.where(sure, a, a[i, j]), fine * (some * ok)
         if over > 3:  # no step from one to the other, and none between what two points of the rim have to say
             soft = _through(np.where(d < over, there, 0), d < over, max(1, round(4 / c)))
             there = there + (soft + fine - there) * np.clip(d / 6, 0, 1)
         t = np.clip(d / over, 0, 1)
         t = np.where(on_ + d < 60, np.maximum(meet, t) if over <= 3 else meet, t * t * (3 - 2 * t))
-        return np.where(full, a, there + (broad + fine - there) * t)
+        return np.where(sure, a, there + (broad + fine - there) * t)
 
     off = on(one["off"].astype(np.float32), theirs[..., 0], 30)
     rgb = np.exp(np.stack([on(np.log(np.maximum(one["rgb"][..., b].astype(np.float32), .004)), np.log(np.maximum(theirs[..., b + 1], .004))) for b in range(3)], -1))
@@ -301,8 +306,14 @@ def hang(w) -> np.ndarray | None:
     for one in w.data.get("bigwalls") or []:
         c = one["cell"]
         big = ndimage.binary_opening(one["plant"] & one["full"], iterations=max(1, int(.6 / c)))
-        lab, n = ndimage.label(big)
-        if not n:
+        # leaves round a hole in the scan are the edge of a tree that stands before the wall, and hid it
+        f = max(1, round(1 / c))
+        hole, n = ndimage.label(~one["full"][::f, ::f])
+        wide = np.bincount(hole.ravel(), minlength=n + 1) * (f * c) ** 2 > 12
+        wide[0] = False
+        off = ndimage.distance_transform_edt(~np.pad(wide[hole], 1, constant_values=True))[1:-1, 1:-1] * f * c
+        big &= cv2.resize(off.astype(np.float32), big.shape[1::-1], interpolation=cv2.INTER_LINEAR) > 6
+        if not big.any():
             continue
         rng = np.random.default_rng(17)
         i, j = np.nonzero(big)

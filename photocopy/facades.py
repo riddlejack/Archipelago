@@ -99,6 +99,7 @@ class Family:
     legs: float = 0.0  # it stands on posts this high, on level ground too
     shore: float = 0.0  # chance that it stands on posts where the ground falls away or lies under water
     skirt: float = 0.0  # metres a small roof over the ground floor stands out, all along the front
+    gallery: float = 0.0  # metres a balcony across the whole front stands out, on every floor, between columns
     dado: tuple = ()  # metres of wall painted in the trim's colour from the ground up; a building draws one
     boards: tuple = ()  # how its bare timber has weathered: 0 brown, 1 grey, over 1 new
     # what somebody who has seen the house says of it (houses.py)
@@ -228,7 +229,7 @@ MIX = {
     "britain": (("british semi", 4), ("london stock", 2)), "britain+": (("london stock", 6), ("modern infill", 1), ("postwar brick", 1)),
     "low": (("canal house", 3), ("british semi", 2)), "low+": (("canal house", 5), ("modern infill", 1), ("gruenderzeit", 1)),
     "north": (("nordic timber", 6), ("modern infill", .5)), "north+": (("nordic town", 5), ("modern infill", 1), ("panel slab", 1)),
-    "france": (("stone village", 3), ("german house", 2), ("italian stucco", 1)), "france+": (("haussmann", 8), ("modern infill", 1), ("gruenderzeit", .7)),
+    "france": (("stone village", 3), ("old french town", 2), ("german house", 1), ("italian stucco", 1)), "france+": (("haussmann", 7), ("old french town", 4), ("modern infill", .6), ("gruenderzeit", .5)),
     "germany": (("german house", 6), ("modern infill", .6)), "germany+": (("gruenderzeit", 6), ("panel slab", 1), ("modern infill", 1)),
     "alps": (("alpine", 5), ("alpine timber", 3)), "alps+": (("alpine", 6), ("gruenderzeit", 1)),
     "east_europe": (("german house", 5), ("modern infill", .4)), "east_europe+": (("gruenderzeit", 4), ("stalinka", 2), ("panel slab", 2)),
@@ -396,7 +397,8 @@ def _choose(p: dict, height: float, area: float, where: str, rng, block: float, 
         if height > home.most * 3.3 + 2 and where + "+" in MIX:  # higher than anything of the region's own
             return FAMILIES[pick(lean(MIX[where + "+"], "flats"), r)]
         mix = low if small else high
-        if height + fall > (11 if wooden else 8.5):  # nobody builds as high as that of boards; `fall` is how far the ground drops under it
+        grand = not wooden and (area > 240 or c in ("apartments", "dormitory", "hotel", "public", "government", "school"))
+        if height + fall > (11 if wooden else 8.5) or grand:  # nobody builds as high or as wide as that of boards; `fall` is how far the ground drops under it
             mix = [q for q in mix if FAMILIES[q[0]].skin != DECK] or mix
         return FAMILIES[pick(mix, r)]
     if c in ("house", "detached", "bungalow", "cabin", "farm", "semidetached_house", "static_caravan"):

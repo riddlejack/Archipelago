@@ -31,7 +31,7 @@ export class TuftSheet {
   facts!: THREE.DataArrayTexture;
 
   static async load(src: Source, list: TuftDoc[]): Promise<TuftSheet> {
-    const s = new TuftSheet(), n = list.reduce((k, t) => k + t.pictures, 0), C = new Uint8Array(PX * PX * 4 * n), F = new Uint8Array(PX * PX * 4 * n);
+    const s = new TuftSheet(), n = list.reduce((k, t) => k + t.pictures, 0), C = new Uint8Array(PX * PX * 4 * Math.max(1, n)), F = new Uint8Array(PX * PX * 4 * Math.max(1, n));
     let first = 0;
     await Promise.all(list.map(async (t) => {
       const at = first;
@@ -84,13 +84,13 @@ export function tuftShape(ring: typeof TUFTS[number]): THREE.BufferGeometry {
 }
 
 /** Leaves alive, and withered: what the satellite sees of dry grass is some of both. */
-const GREEN = [0.085, 0.125, 0.038], STRAW = [0.36, 0.27, 0.14];
+export const GREEN = [0.085, 0.125, 0.038], STRAW = [0.36, 0.27, 0.14];
 
 /** the same where leaves are felted or waxed against the drought */
 const GREY = [0.112, 0.126, 0.066];
 
 /** How much of the grass is dead where the ground is seen to be of this colour, and its live leaves are `leaf`. */
-const withered = (c: N, leaf: N): N => { const q = c.r.div(max(c.g, 1e-3)); return clamp(q.mul(leaf.g).sub(leaf.r).div(max(float(STRAW[0]).sub(leaf.r).sub(q.mul(float(STRAW[1]).sub(leaf.g))), 0.02)), 0.02, 0.96); };
+export const withered = (c: N, leaf: N): N => { const q = c.r.div(max(c.g, 1e-3)); return clamp(q.mul(leaf.g).sub(leaf.r).div(max(float(STRAW[0]).sub(leaf.r).sub(q.mul(float(STRAW[1]).sub(leaf.g))), 0.02)), 0.02, 0.96); };
 
 export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftSheet): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }), { ground, sky } = S;

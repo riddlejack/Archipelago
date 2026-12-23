@@ -140,6 +140,7 @@ export class PhotoLayer {
   private readonly near: N;
   /** how much of each of the photo's own pixels belongs to what stands up there (photocopy/unfold.py cut_out) */
   private readonly cut: N;
+  private readonly sawing = uniform(0);
   private readonly fold = uniform(new THREE.Vector3(1, 1, 0));
   /** the photo's width in pixels */
   private readonly wide = uniform(1);
@@ -215,6 +216,7 @@ export class PhotoLayer {
     const [pic, who, near, cut] = await Promise.all([this.load(d), d.people ? this.src.texture(d.people.file, false) : null, u ? this.unfolded(u, d.people?.apart?.file).catch(() => null) : null, u?.cut ? this.src.texture(u.cut, false) : null]);
     if (this.cut.value !== this.solid) this.cut.value.dispose();
     this.cut.value = cut ?? this.solid;
+    this.sawing.value = cut ? 1 : 0;
     if (this.near.value !== this.flat) this.near.value.dispose();
     this.near.value = near ?? this.flat;
     if (this.steps.value !== this.flat) this.steps.value.dispose();
@@ -302,7 +304,13 @@ export class PhotoLayer {
         // the first level fills the left of the sheet, the others stand in a column beside it
         const at = cell.add(vec2(step(0.5, level).mul(this.sheet.x), step(0.5, level).mul(this.sheet.y).mul(oneMinus(exp2(level.negate().add(1))))));
         const v = textureLoad(this.steps, ivec2(int(at.x), int(at.y)), int(0)).rg.toVar();
-        If(v.x.greaterThanEqual(min(k0, k1)).and(v.y.lessThanEqual(max(k0, k1))), () => {
+        const met = v.x.greaterThanEqual(min(k0, k1)).and(v.y.lessThanEqual(max(k0, k1))).toVar();
+        // round what stands lies a rim of its distance with nothing in it, for the cut to fall in: what is behind shows through that
+        If(met.and(level.lessThan(0.5)), () => {
+          const mid = cell.add(0.5).div(this.fold.xy);
+          met.assign(max(texture(this.near, mid).level(0).g, texture(this.cut, mid).level(0).r).greaterThan(0.04));
+        });
+        If(met, () => {
           If(level.lessThan(0.5), () => {
             const m = mix(s, next, clamp(v.x.add(v.y).mul(0.5).sub(k0).div(safe(k1.sub(k0))), 0, 1)).toVar(), w = a.add(run.mul(m)).toVar();
             hit.assign(vec4(w.xy, w.w.div(max(w.z, 1e-6)), 1));
@@ -368,7 +376,10 @@ export class PhotoLayer {
       const low = (at2: N) => mix(float(1), texture(this.near, at2).level(0).b, this.fold.z);
       const inside = step(0, rim).mul(mix(float(1), mix(wear(w.xz.add(UPHILL.mul(w.y)), min(rim, low(uv).sub(uv.y))), smoothstep(0, 0.045, rim), max(sky, steep(uv))), away)).mul(step(1e-3, qz)).toVar();
       const saw = metres(texture(this.depth.depthTexture as THREE.Texture, uv).r, this.nf.x, this.nf.y, this.reversed).toVar();
-      const same = mix(oneMinus(smoothstep(0.012, 0.03, abs(saw.sub(qz)).sub(0.25).div(max(qz, 1)))), step(NOTHING * 0.5, saw), sky);
+      // (a blade of grass hides half a metre of the lawn behind it: what hides ground nearby by no more than a hand's height belongs to that ground)
+      const under = this.world.mul(vec4(0, 0, 0, 1)).y.sub(this.rise).sub(w.y).toVar(), lift = abs(saw.sub(qz)).div(max(qz, 1)).mul(under);
+      const grass = oneMinus(smoothstep(0.12, 0.25, lift)).mul(step(0.5, under)).mul(oneMinus(smoothstep(40, 60, qz)));
+      const same = mix(max(oneMinus(smoothstep(0.012, 0.03, abs(saw.sub(qz)).sub(0.25).div(max(qz, 1)))), grass), step(NOTHING * 0.5, saw), sky);
       // what the photo shows nearer than this point hides it
       const q0 = texture(this.near, uv).level(0).r.toVar(), much = this.up.mul(this.fold.z).mul(away).toVar();
       // the rim of a tree belongs to neither the tree nor the mountain behind it, and must not stay on the mountain when one steps aside
@@ -428,7 +439,11 @@ export class PhotoLayer {
         // and the ground below its lens as far off as the photo still has a line or two for every quarter of a metre of it
         const drop = this.world.mul(vec4(0, 0, 0, 1)).y.sub(this.rise).sub(spot.y).toVar();
         const lawn = ours.mul(lies).mul(oneMinus(wall)).mul(smoothstep(2, 4, this.focal.x.mul(this.wide).mul(max(drop, 0)).div(max(hit.z.mul(hit.z), 1)))).mul(away);
-        const share = hit.w.mul(max(ours, texture(this.cut, hit.xy).level(0).r)).mul(turn).mul(first).mul(whole).mul(mix(max(max(stands, front), lawn), oneMinus(ours.mul(wall).mul(oneMinus(this.fronts))), away.mul(this.fade))).mul(mix(float(1), plenty, front)).mul(some).toVar();
+        const cut = texture(this.cut, hit.xy).level(0).toVar();
+        // what the frame has sawn through is whole only to somebody who stands where it was taken
+        // (and what it has cut at the side, to nobody who has put the photo away: a window wider than the photo looks past that edge)
+        const sawn = max(step(0.25, cut.g).mul(smoothstep(0.1, 0.28, this.moved.div(max(hit.z, 1)))), step(0.75, cut.g).mul(oneMinus(this.fade))).mul(this.sawing).mul(oneMinus(ours));
+        const share = hit.w.mul(max(ours, cut.r)).mul(oneMinus(sawn)).mul(turn).mul(first).mul(whole).mul(mix(max(max(stands, front), lawn), oneMinus(ours.mul(wall).mul(oneMinus(this.fronts))), away.mul(this.fade))).mul(mix(float(1), plenty, front)).mul(some).toVar();
         col.assign(mix(col, plainly(texture(this.picture, hit.xy).level(0).rgb).mul(this.dim), share));
         k.assign(max(k, share));
       });
