@@ -217,10 +217,10 @@ export function paintHair(B: Bare): void {
       const skin = smoothstep(0.36, 0.46, abs(v));
       c.assign(mix(hair.mul(knit.mul(0.9).add(0.35)), B.flesh.mul(0.62), skin)); slope.assign(vec2(v.mul(-3.2), knit.sub(0.5).mul(0.8)).mul(oneMinus(skin))); kinds.y.assign(oneMinus(skin));
     }).ElseIf(l(8).y.greaterThan(0.5), () => {
-      // curls: laid from above on top of the head and round it below, so that they are the same size everywhere
-      const over = smoothstep(1.70, 1.765, q.y), curl = (d: number) => mix(noise(vec2(select(q.y.lessThan(1.6), abs(q.x).sub(q.z).mul(0.8), uv.x), q.y).mul(19).add(seed).add(d)), noise(q.xz.mul(19).add(seed).add(d)), over), k = curl(0).toVar();
-      c.assign(hair.mul(k.g.mul(0.6).add(0.52))); kinds.y.assign(0.25);
-      slope.assign(curl(0.004).rg.sub(k.rg).mul(select(q.y.lessThan(1.6), 3, 6)).add(k.bg.sub(0.5).mul(0.9)));
+      // curls: laid from above on top of the head and round it below, so that they are the same size everywhere; what hangs is strands again
+      const over = smoothstep(1.70, 1.765, q.y), curl = (d: number) => mix(noise(vec2(uv.x, q.y).mul(19).add(seed).add(d)), noise(q.xz.mul(19).add(seed).add(d)), over), k = curl(0).toVar(), round = smoothstep(1.59, 1.65, q.y);
+      c.assign(mix(c, hair.mul(k.g.mul(0.6).add(0.52)), round)); kinds.y.assign(0.25);
+      slope.assign(mix(slope, curl(0.004).rg.sub(k.rg).mul(6).add(k.bg.sub(0.5).mul(0.9)), round));
     });
   });
 }
