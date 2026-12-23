@@ -175,7 +175,7 @@ def make(ident: str, sp: dict, tmp: Path) -> dict:
     bake.begin(20)
     # how long one blade is in its unit's picture, and so how high it is pleated there, and in the whole twig's
     blade = (sp["compound"]["size"] if sp.get("compound") else 1 - sp.get("stalk", .15)) * sp.get("sprig", {}).get("leaf", 1) / sp.get("sprig", {}).get("reach", sp.get("past", 1))
-    high = sp.get("pleat", .018) * blade if "shape" in sp else 0
+    high = sp.get("pleat", .007) * blade if "shape" in sp else 0
     look = lambda k: bake.looks(sp.get("veins", .50 if not sp.get("compound") else .30) if "shape" in sp else .15, sp.get("ribs", 8), under=under(sp), pleat=high * k, rise=sp.get("rise", .27))
     mats = look(1)
     raw: list[list] = []  # by sheet: (shots, column, row)
@@ -245,14 +245,17 @@ def make(ident: str, sp: dict, tmp: Path) -> dict:
     body, n = standing(ident, sp)
     near = []
     for s in twigs:
-        most = int(UNITS / (1 + 2.3 * s.bloom.mean()))
+        brush = "needle" in sp and sp["needle"].get("lie") != "flat" and not s.bloom.any()
+        most = int(UNITS / (2 if brush else 1 + 2.3 * s.bloom.mean()))
         pick = np.arange(len(s.at)) if len(s.at) <= most else np.sort(np.random.default_rng(2).choice(len(s.at), most, replace=False))
         grow = np.cbrt(len(s.at) / len(pick)) * np.ones((len(pick), 1))
         grow = grow * np.where(s.bloom[pick], sp.get("flower", {}).get("grow", 1), 1)[:, None]
         F, bloom = s.turn[pick] * grow[..., None], s.bloom[pick]
-        # a truss of flowers is no leaf: three pictures of it, crossed, so that it is round from everywhere
+        # a truss of flowers is no leaf: three pictures of it, crossed, so that it is round from everywhere; a shoot with needles all round it is two
         across = [F[:, :, 1]] + [F[bloom][:, :, 1] * math.cos(t) + F[bloom][:, :, 2] * math.sin(t) for t in (math.pi / 3, 2 * math.pi / 3)]
         again = np.concatenate([np.arange(len(pick)), np.tile(np.nonzero(bloom)[0], 2)])
+        if brush:
+            across, again = [F[:, :, 1], F[:, :, 2]], np.tile(np.arange(len(pick)), 2)
         q = np.column_stack([s.at[pick][again], F[again][:, :, 0], np.vstack(across)])
         near.append(np.clip(np.rint(q * 20000), -32767, 32767).astype("<i2").T.tobytes() + _u8(s.light[pick][again] / 2).tobytes() + bloom[again].astype(np.uint8).tobytes())
     wood = [[[round(float(q), 4) for i in np.linspace(0, len(p) - 1, 4).astype(int) for q in (*p[i], r[i])] for p, r in sorted(s.wood, key=lambda w: -w[1][0] * len(w[0]))[:18]] for s in twigs]

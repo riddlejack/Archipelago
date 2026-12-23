@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import gzip
 import json
 import math
 from dataclasses import asdict
@@ -13,7 +12,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, bigwall, bridges, buildings, calm, cliffs, close, column, dress, facing, floor, folk, geo, lanes, library, life, paving, plants, relief, stones, surface, tufts, upright, water
+from . import __version__, bigwall, bridges, buildings, calm, cliffs, close, column, dress, facing, floor, folk, geo, lanes, library, life, paving, plants, relief, squeeze, stones, surface, tufts, unfold, upright, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -25,22 +24,21 @@ class Writer:
         self.out.mkdir(parents=True, exist_ok=True)
         self.bytes = 0
 
-    def bin(self, name: str, a: np.ndarray) -> str:
-        raw = gzip.compress(np.ascontiguousarray(a).tobytes(), 6, mtime=0)
+    def bin(self, name: str, a: np.ndarray, land: int = 0) -> str:
+        raw = squeeze.pack(a, land)
         (self.out / f"{name}.gzb").write_bytes(raw)
         self.bytes += len(raw)
         return f"{name}.gzb"
 
     def u16(self, name: str, a: np.ndarray, step: float = 0) -> dict:
-        """Heights as 16-bit steps, of `step` metres or as fine as sixteen bits go, each row stored as differences, which gzip then halves."""
+        """Heights as 16-bit steps, of `step` metres or as fine as sixteen bits go, each row stored as differences, which squeeze.py then packs."""
         lo, hi = float(a.min()), float(a.max())
         hi = max(hi, lo + 65535 * step)
         q = np.round((a - lo) / max(hi - lo, 1e-6) * 65535).astype(np.uint16)
         d = q.copy()
         d[:, 1:] = q[:, 1:] - q[:, :-1]
-        # high and low bytes apart compress better than interleaved
         b = np.concatenate([(d >> 8).astype(np.uint8).ravel(), (d & 255).astype(np.uint8).ravel()])
-        return dict(file=self.bin(name, b), min=lo, max=hi, n=a.shape[0])
+        return dict(file=self.bin(name, b, a.shape[1]), min=lo, max=hi, n=a.shape[0])
 
     def image(self, name: str, a: np.ndarray, quality=88) -> str:
         f = self.out / f"{name}.webp"
@@ -73,12 +71,14 @@ def growing(w: World, W: Writer, doc: dict) -> None:
     if len(T):
         rng = np.random.default_rng(3)
         rec = np.zeros(len(T), dtype=[("p", "<f4", 3), ("a", "u1", 4), ("c", "u1", 4)])
-        rec["p"] = T[:, :3]
+        # no finer than a quarter of a pixel from where one starts, and never coarser than one would see on coming near
+        far = np.hypot(T[:, 0], T[:, 2])
+        rec["p"] = squeeze.rounded(T[:, :3], np.clip(far[:, None] / np.array([4096, 65536, 4096]), 1 / 256, 1 / 4))
         size = np.ones(len(T))  # an old photo may have seen them smaller
         for m in w.data.get("gone", {}).values():
             if "share" in m:
                 size[:grown] = np.minimum(size[:grown], m["share"])
-        rec["a"] = np.column_stack([np.clip(T[:, 3] * size * 3, 1, 255), np.clip(T[:, 4] * size ** .7 * 20, 1, 255), T[:, 5], rng.integers(0, 256, len(T))]).astype(np.uint8)
+        rec["a"] = np.column_stack([np.clip(T[:, 3] * size * 3, 1, 255), np.clip(T[:, 4] * unfold.slim(size) * 20, 1, 255), T[:, 5], rng.integers(0, 256, len(T))]).astype(np.uint8)
         rec["c"][:, :3] = srgb8(T[:, 6:9] * tint.get("trees", 1))
         if T.shape[1] > 9:  # how far a far one stands from the next, metres, and 128 if snow lies under it
             rec["c"][:, 3] = np.clip(np.rint(T[:, 9]), 0, 127) + 128 * (T[:, 10] > 0)
@@ -130,21 +130,31 @@ def _marks(w: World, n: int = 4096) -> np.ndarray:
     return np.stack([white, yellow, np.zeros_like(white)], -1)
 
 
+def _near(a, fine: tuple = ()) -> np.ndarray:
+    """Metres to the millimetre. `fine`: the columns that are multiplied up later, as a direction is or the height of a storey, and are kept sixteen times finer."""
+    a = np.asarray(a)
+    if not a.size:
+        return a.astype(np.float32)
+    step = np.full(a.shape[-1], 1 / 1024)
+    step[list(fine)] = 1 / 16384
+    return squeeze.rounded(a, step)
+
+
 def _paving(w: World, W: Writer) -> dict | None:
     """Kerbs and pavements, and the paint: see paving.py for what the numbers are."""
     k, p = w.data.get("kerbs"), w.data.get("paint")
     if k is None or not len(k) and not len(p) and not w.data.get("carriage") and not w.data.get("squares"):
         return None
-    out = dict(laid=paving.laid_in(w), points=len(k), kerbs=W.bin("p_kerbs", k.astype(np.float32)), runs=[[int(v) if i < 3 else round(float(v), 3) for i, v in enumerate(r)] for r in w.data["kerb_runs"]],
-                strips=len(p), paint=W.bin("p_paint", p.astype(np.float32)))
+    out = dict(laid=paving.laid_in(w), points=len(k), kerbs=W.bin("p_kerbs", _near(k, (2, 3))), runs=[[int(v) if i < 3 else round(float(v), 3) for i, v in enumerate(r)] for r in w.data["kerb_runs"]],
+                strips=len(p), paint=W.bin("p_paint", _near(p)))
     if w.data.get("squares"):
         points, tri = w.data["squares"]
-        out["squares"] = dict(points=len(points), at=W.bin("p_squares", points), index=W.bin("p_squares_i", tri))
+        out["squares"] = dict(points=len(points), at=W.bin("p_squares", _near(points)), index=W.bin("p_squares_i", tri))
     if mats := w.data.get("mats"):
         out["mats"] = [[round(float(v), 3) for v in q] for q in mats]
     if road := w.data.get("carriage"):
         points, tri, rows = road
-        out["carriage"] = dict(points=len(points), at=W.bin("p_road", points), index=W.bin("p_road_i", tri), streets=rows)
+        out["carriage"] = dict(points=len(points), at=W.bin("p_road", _near(points)), index=W.bin("p_road_i", tri), streets=rows)
     out["skins"], more = library.lend_surfaces("build", sorted({"pave-asphalt", *(["pave-concrete"] if len(k) else []), *filter(None, out["laid"])}), W.out)
     W.bytes += more
     return out
@@ -242,8 +252,8 @@ def _houses(W: Writer, m: dict) -> dict:
     return dict(vertices=len(P), triangles=len(m["index"]), count=count, walls=len(m["rows"]), lo=P.min(0).tolist(), hi=P.max(0).tolist(),
                 position=W.bin("b_pos", q.T), origin=W.bin("b_org", np.column_stack([lo, step]).astype(np.float32)), normal=W.bin("b_nor", np.round(m["normal"] * 127).astype(np.int8)),
                 uv=W.bin("b_uv", np.round(m["uv"] * 100).clip(0, 65535).astype(np.uint16).T), kind=W.bin("b_kind", m["kind"]), index=W.bin("b_idx", m["index"].astype(np.uint32)),
-                building=W.bin("b_id", b.astype(np.uint16)), row=W.bin("b_row", m["row"].astype(np.uint32)), rows=W.bin("b_rows", m["rows"].astype(np.float32)),
-                facts=W.bin("b_facts", m["facts"]), stride=m["facts"].shape[1], spans=W.bin("b_spans", np.array([[s[1], s[2], *s[3:]] for s in m["spans"]], np.float32)),
+                building=W.bin("b_id", b.astype(np.uint16)), row=W.bin("b_row", m["row"].astype(np.uint32)), rows=W.bin("b_rows", _near(m["rows"], (2, 3, 4, 14, 15))),
+                facts=W.bin("b_facts", m["facts"]), stride=m["facts"].shape[1], spans=W.bin("b_spans", _near(np.array([[s[1], s[2], *s[3:]] for s in m["spans"]]))),
                 shops=m.get("shops") or [], shop_row=m.get("shop_row", 0), **(dict(items=W.bin("b_items", m["items"])) if len(m.get("items", ())) else {}))
 
 
@@ -262,7 +272,7 @@ def _spans(w: World, W: Writer) -> dict | None:
     if not m:
         return None
     if "index" in m:
-        out["mesh"] = dict(vertices=len(m["position"]), **{k: W.bin(f"br_{k}", m[k]) for k in ("position", "normal", "stuff", "colour", "size", "water", "arc", "index", "spans")})
+        out["mesh"] = dict(vertices=len(m["position"]), **{k: W.bin(f"br_{k}", _near(m[k]) if k == "position" else m[k]) for k in ("position", "normal", "stuff", "colour", "size", "water", "arc", "index", "spans")})
     if "members" in m:
         out["members"] = dict(count=len(m["members"]), file=W.bin("br_members", m["members"].T.astype(np.float32).T), groups=W.bin("br_groups", m["groups"]))
     if held := w.data.get("quarry"):  # the faces of its stones, rough and dressed
@@ -334,6 +344,10 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     doc["roads"], doc["traffic"] = asdict(lanes.look(w)), lanes.facts(w)
     doc["streets"], doc["things"], doc["labels"] = _streets(w), _things(w), _labels(w)
     doc["peaks"] = [dict(name=p["name"], x=round(p["x"], 1), y=round(p["y"], 1), z=round(p["z"], 1), elevation=p.get("elevation")) for p in w.data["peaks"]]
+    if w.data.get("screens"):
+        doc["screens"] = [[round(float(v), 2) for v in q] for q in w.data["screens"]]
+    if w.data.get("fountains"):
+        doc["fountains"] = w.data["fountains"]
     doc["photos"] = photos or []
     lends(w, doc["photos"])
     doc["folk"] = folk.describe(w)

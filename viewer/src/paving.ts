@@ -113,10 +113,11 @@ export class Paving {
       if (i >= 0 && j >= 0 && i < this.n && j < this.n) up[j * this.n + i] = Math.max(up[j * this.n + i], Math.round(h * 500));
     };
     const POINT = P.length / runs.reduce((n, r) => Math.max(n, r[0] + r[1]), 0); // the last, its paint, is not in older worlds
-    for (const [first, count, surface, r, g, b, kr, kg, kb, lr, lg, lb, band, seed] of runs) {
+    for (const [first, count, surface, r, g, b, kr, kg, kb, lr, lg, lb, band, seed, bare = 0] of runs) {
       // a lane paved from wall to wall, or across a square, has neither kerb nor channel
       let flat = true;
       for (let i = first; i < first + count && flat; i++) flat = P[i * POINT + 10] < 0.05;
+      const own = flat ? -1 : seed + 2 * bare; // no kerb at all, or one the tar runs right up to
       for (let i = first; i < first + count - 1; i++) {
         const o = i * POINT, q = o + POINT, t = tiles.at(P[o], P[o + 1]), base = t.n, let_ = P[o + 10] - P[o + 5] > 0.01 || P[q + 10] - P[q + 5] > 0.01 ? 1 : 0;
         const more = Math.max(1, Math.ceil(Math.max(P[o + 4], P[q + 4]) / (flat ? 0.9 : 1.8))) + let_, row = 8 + more + 1;
@@ -137,7 +138,7 @@ export class Paving {
             if (face) t.v.normal.push(-nx, 0, -nz); else t.v.normal.push(ux / l, 1 / l, uz / l);
             t.v.at.push(s, off, part, surface);
             t.v.kerbA.push(cr, cg, cb, !paint ? band : P[o + 11] === BRICK ? -2 : -1);
-            if (paint) t.v.kerbB.push(kr, kg, kb, seed); else t.v.kerbB.push(lr, lg, lb, seed);
+            if (paint) t.v.kerbB.push(kr, kg, kb, own); else t.v.kerbB.push(lr, lg, lb, own);
             t.v.tint.push(r, g, b, wall > 0.5 && wall < 1.5 ? end - off : 9); // 2: no wall, but a yard as high
             t.v.grid.push(px * cw + pz * sw, pz * cw - px * sw - v0);
             t.n++;
@@ -152,7 +153,7 @@ export class Paving {
           put(open, top(open), 3); put(end, wall > 0.5 ? top(end) : -0.05, 3);
         }
         // strips between the two rows; the last is nothing where a wall ends it
-        for (const k of [...(flat ? [] : [0, 2, 4]), ...Array.from({ length: more }, (_, m) => 6 + m), 7 + more]) t.index.push(base + k, base + k + row, base + k + 1, base + k + 1, base + k + row, base + k + row + 1);
+        for (const k of [...(flat ? [] : bare ? [2, 4] : [0, 2, 4]), ...Array.from({ length: more }, (_, m) => 6 + m), 7 + more]) t.index.push(base + k, base + k + row, base + k + 1, base + k + 1, base + k + row, base + k + row + 1);
         const W = P[o + 4], H = P[o + 5], len = Math.hypot(P[q] - P[o], P[q + 1] - P[o + 1]);
         for (let f = 0; f < 1; f += 0.2 / Math.max(len, 0.2)) for (let w = 0.05; w < W; w += 0.2) mark(P[o] + (P[q] - P[o]) * f + P[o + 2] * w, P[o + 1] + (P[q + 1] - P[o + 1]) * f + P[o + 3] * w, rise(H + (P[q + 5] - H) * f, P[o + 10], w, W));
       }
@@ -204,12 +205,25 @@ export class Paving {
 }
 
 /** How far one is into the joint between slabs of this size, 0 to 1, and a number for the slab one stands on. `bond` shifts every other row by half. */
-const slabs = (p: N, size: N, gap: N, bond: N): { joint: N; id: N } => {
+const slabs = (p: N, size: N, gap: N, bond: N): { joint: N; id: N; /** metres to the nearest joint each way, and which way that is */ near: N; to: N; /** where in the slab, 0 to 1 */ in: N } => {
   const row = floor(p.y.div(size.y)), q = vec2(p.x.div(size.x).add(row.mul(bond)), p.y.div(size.y)), f = fract(q), w = fwidth(p).toVar();
   const near = min(f, oneMinus(f)).mul(size), soft = max(w, 0.002);
   const line = (d: N, s: N) => oneMinus(smoothstep(gap.sub(s.mul(0.5)).max(0), gap.add(s), d)).mul(gap.mul(2).div(max(s, gap.mul(2))).min(1));
-  return { joint: max(line(near.x, soft.x), line(near.y, soft.y)), id: fract(sin(dot(floor(q), vec2(127.1, 311.7))).mul(43758.5453)) };
+  return { joint: max(line(near.x, soft.x), line(near.y, soft.y)), id: fract(sin(dot(floor(q), vec2(127.1, 311.7))).mul(43758.5453)), near, to: sign(f.sub(0.5)), in: f };
 };
+
+/** Old gum, trodden flat: how much of it lies here, and how pale it is. `busy` 0 to 1. */
+const gums = (p: N, busy: N, w: N): { much: N; pale: N } => {
+  let much: N = float(0), pale: N = float(0);
+  for (const [size, turn] of [[0.31, 0], [0.19, 7.3]]) {
+    const q = p.add(turn).div(size), c = floor(q), h = fract(sin(vec3(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)), dot(c, vec2(419.2, 371.9)))).mul(43758.5453)).toVar();
+    const d = q.sub(c).sub(h.xy.mul(0.6).add(0.2)).mul(size), r = h.z.mul(h.z).mul(0.013).add(0.009), i = fract(h.x.mul(91.7).add(h.y.mul(37.3)));
+    const on = step(i, busy).mul(smoothstep(r.add(w), r.sub(w.max(0.0015)), length(d.mul(vec2(1, h.y.mul(0.5).add(0.8)))))).mul(r.div(w.max(1e-4)).min(1));
+    pale = mix(pale, step(0.86, fract(h.z.mul(53.1))), step(much, on)); much = max(much, on);
+  }
+  return { much, pale };
+};
+
 
 function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null)[]): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
@@ -224,13 +238,13 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
     const fine = sampleLayer(layers, flat.div(1.7), int(FINE)), rock = sampleLayer(layers, vec2(s, t).div(1.1), int(3));
     // size of a slab, along the street and across it: concrete bays, flagstones, small squares, setts, tar, blocks, stone
     const size = vec2(1.52, 1.52).mul(is(0)).add(vec2(0.9, 0.6).mul(is(1))).add(vec2(0.4, 0.4).mul(is(2))).add(vec2(0.105, 0.105).mul(is(3))).add(vec2(1e4, 1e4).mul(is(4))).add(vec2(0.2, 0.1).mul(is(5))).add(vec2(0.75, 0.5).mul(is(6))).toVar();
-    const gap = is(0).mul(0.005).add(is(1).mul(0.004)).add(is(2).mul(0.0035)).add(is(3).mul(0.008)).add(is(5).mul(0.003)).add(is(6).mul(0.005)).add(1e-4).toVar();
+    const gap = is(0).mul(0.0055).add(is(1).mul(0.004)).add(is(2).mul(0.0035)).add(is(3).mul(0.008)).add(is(5).mul(0.003)).add(is(6).mul(0.005)).add(1e-4).toVar();
     const wob = vec2(n3, n1).sub(0.5).mul(is(3).mul(0.03));
     const J = slabs(G.add(wob), size, gap, is(1).add(is(5)).add(is(6)).mul(0.5));
-    const vary = is(0).mul(0.10).add(is(1).mul(0.16)).add(is(2).mul(0.12)).add(is(3).mul(0.34)).add(is(5).mul(0.22)).add(is(6).mul(0.2)), shown = smoothstep(130, 25, dist);
+    const vary = is(0).mul(0.17).add(is(1).mul(0.16)).add(is(2).mul(0.12)).add(is(3).mul(0.34)).add(is(5).mul(0.22)).add(is(6).mul(0.2)), shown = smoothstep(130, 25, dist);
     // here and there a slab was taken up and laid again
     const tar = is(4);
-    const base = mix(tint.rgb, vec3(0.085, 0.085, 0.087), tar);
+    const base = mix(tint.rgb, tint.rgb.mul(vec3(0.50, 0.51, 0.535)), tar); // tar that only feet tread turns grey
     // the library's own slabs, setts and blocks, laid along the street
     const T = { tint: vec3(1).toVar(), slope: vec2(0).toVar(), rough: float(0.86).toVar(), on: 0 };
     if (S && skins.some((q) => q && S.at(q) >= 0)) {
@@ -239,12 +253,24 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
       T.tint.assign(r.tint); T.slope.assign(r.slope); T.rough.assign(S.fact(S.rough, which)); T.on = 1;
     }
     const ruled = T.on ? is(0) : float(1); // concrete is poured, and only ruled into squares
+    // poured a few squares at a time, every pour its own grey, with a gap for the heat between one and the next
+    const P = slabs(G.add(vec2(0.76, 0)), vec2(6.08, 4.56), float(0.009), float(0)), of = fract(J.id.mul(71.7)).toVar(), new_ = is(0).mul(step(0.955, of)).toVar(), tarred = is(0).mul(step(of, 0.003)).toVar();
+    const edge = min(J.near.x, J.near.y).toVar(), tooled = is(0).mul(smoothstep(0.062, 0.05, edge)).mul(smoothstep(0.03, 0.008, max(fwidth(G.x), fwidth(G.y)))).toVar(); // smoothed along the joint with an iron
+    const bow = J.in.x.sub(0.5).mul(fract(J.id.mul(33.1)).sub(0.5)).add(texture(noiseTexture(), vec2(G.x.div(4.1), J.id)).b.sub(0.5).mul(0.36)).add(texture(noiseTexture(), vec2(G.x.div(0.9), J.id.add(0.3))).r.sub(0.5).mul(0.05)), split = is(0).mul(step(0.84, fract(J.id.mul(5.9)))).mul(oneMinus(smoothstep(0.0018, max(float(0.0045), fwidth(G.y).mul(1.2)), abs(J.in.y.sub(0.35).sub(fract(J.id.mul(9.7)).mul(0.3)).sub(bow)).mul(1.52)))).mul(smoothstep(26, 8, dist)).toVar();
     const mended = step(0.93, fract(J.id.mul(17.3))).mul(is(0).add(is(1)).add(is(6)).min(1)).mul(T.on ? is(0) : 1).mul(0.22);
-    const walk = base.mul(J.id.sub(0.5).mul(vary).mul(ruled).mul(mix(float(0.35), float(1), shown)).add(1).sub(mended)).mul(oneMinus(J.joint.mul(0.55).mul(ruled)))
+    const walk = base.mul(J.id.sub(0.5).mul(vary).mul(ruled).mul(mix(float(0.35), float(1), shown)).add(1).sub(mended)).mul(oneMinus(J.joint.mul(0.62).mul(ruled)))
+      .mul(P.id.sub(0.5).mul(0.2).mul(is(0)).add(1)).mul(oneMinus(P.joint.mul(is(0)).mul(0.5))).mul(new_.mul(0.24).add(1)).mul(tooled.mul(0.07).add(1)).mul(oneMinus(split.mul(0.6)))
+      .mul(mix(vec3(1), mix(vec3(1.025, 1, 0.965), vec3(0.98, 1, 1.02), fract(J.id.mul(41.3).add(P.id))), is(0)))
       .mul(T.on ? T.tint : mix(mix(vec3(1), fine.tint, 0.8), rock.tint, tar)).toVar();
     // trodden dark, dirt gathered along walls, and old gum
-    const gum = smoothstep(0.91, 0.96, texture(noiseTexture(), p.xz.div(9.7)).a).mul(smoothstep(25, 5, dist)).mul(is(0).add(is(1)).add(is(2)).min(1));
-    walk.mulAssign(n2.sub(0.5).mul(0.12).add(n1.sub(0.5).mul(0.08)).add(1).mul(oneMinus(gum.mul(0.3))).mul(mix(float(0.72), float(1), smoothstep(0, 0.45, tint.w))));
+    const feet = is(0).add(is(1)).add(is(2)).add(is(6)).min(1).toVar(), n4 = texture(noiseTexture(), p.xz.div(5.3)).toVar(), busy = smoothstep(0.3, 0.75, n4.g).mul(0.34).add(0.05);
+    const gum = gums(p.xz, busy.mul(feet), fwidth(p.xz).length()), spilt = smoothstep(0.60, 0.74, texture(noiseTexture(), p.xz.div(2.9)).g).mul(smoothstep(0.45, 0.6, n3.mul(0.5).add(n4.r.mul(0.5)))).mul(feet).toVar();
+    walk.assign(mix(walk, vec3(0.052, 0.052, 0.054).mul(rock.tint), tarred));
+    walk.mulAssign(n2.sub(0.5).mul(0.22).add(n1.sub(0.5).mul(0.16)).add(n4.b.sub(0.5).mul(0.14)).add(1).mul(oneMinus(spilt.mul(0.24))));
+    walk.assign(mix(walk, mix(walk.mul(0.46), base.mul(1.18), gum.pale), gum.much.mul(0.85)));
+    // black where no broom reaches: along the walls, and in the seam behind the kerb
+    const wallward = smoothstep(0, 1, tint.w.div(n1.mul(0.5).add(n3.mul(0.35)).add(0.1))), seam = oneMinus(smoothstep(0.004, max(float(0.013), fwidth(t).mul(1.5)), abs(t.sub(STONE + 0.006)))).mul(step(0, kb.w)).toVar();
+    walk.mulAssign(mix(float(0.52), float(1), wallward).mul(oneMinus(seam.mul(0.6))).mul(mix(float(0.86), float(1), smoothstep(0, 0.35, t.sub(STONE).add(n1.sub(0.5).mul(0.3)).add(step(kb.w, -0.5))))));
     // kerbs and channels are cast of the same concrete, or cut from stone as fine
     const cast = S?.at('pave-concrete') ?? -1, C = { tint: fine.tint as N, slope: vec2(0) as N };
     if (S && cast >= 0) { const m = S.metres[cast], q = vec2(s, select(abs(part.sub(1)).lessThan(0.5), p.y, t)).div(m).toVar(), r = S.read(cast, q, dFdx(q), dFdy(q)); C.tint = r.tint; C.slope = r.slope; }
@@ -259,7 +285,11 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
       const i = S.at('pave-brick'), q = flat.div(S.metres[i] * 0.66).toVar(), r = S.read(i, q, dFdx(q), dFdy(q));
       kerb.assign(mix(kerb, mix(ka.rgb.mul(r.tint), kb.rgb.mul(C.tint), step(1.5, part)), faced));
     }
-    kerb.mulAssign(mix(float(1), float(0.72), step(part, 1.5))); // the face takes the splashes
+    // in New York half of them are nosed with steel, rusted, and rubbed bright by tyres
+    const nosed = step(1.5, kb.w).mul(step(0.45, fract(kb.w.mul(7.7)))).mul(oneMinus(faced)).toVar(), nose = nosed.mul(max(step(part, 1.5), smoothstep(0.052, 0.048, t))).toVar(), rise_ = select(part.lessThan(1.5), p.y, t), rubbed = smoothstep(0.42, 0.8, texture(noiseTexture(), vec2(s.div(3.3), rise_.div(0.55))).b.mul(0.6).add(texture(noiseTexture(), vec2(s.div(1.1), rise_.div(0.4).add(0.4))).g.mul(0.4))).toVar();
+    kerb.assign(mix(kerb, mix(mix(vec3(0.052, 0.040, 0.031), vec3(0.10, 0.060, 0.034), n1), vec3(0.125, 0.119, 0.112), rubbed.mul(0.6)), nose));
+    // the face takes the splashes, and is black at its foot
+    kerb.mulAssign(select(part.lessThan(1.5), mix(float(0.42), float(0.84), smoothstep(0, 0.11, t.div(0.015).sub(0.25).mul(0.19).add(n3.sub(0.5).mul(0.06)))), float(1)));
     // the channel: concrete by an American kerb, else the road's own tar under a line of silt
     const silt = smoothstep(-0.22, 0, t.add(n1.sub(0.5).mul(0.2)));
     const channel = mix(vec3(0.082, 0.082, 0.084).mul(rock.tint), vec3(0.24, 0.235, 0.22).mul(C.tint).mul(oneMinus(stone.joint.mul(0.5))), is(0)).mul(oneMinus(silt.mul(0.42))).mul(n2.sub(0.5).mul(0.14).add(1));
@@ -268,9 +298,10 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
     // which way the street runs here, and which way is over the pavement
     const px = dFdx(p), py = dFdy(p), sx = dFdx(G.x), sy = dFdy(G.x), tx = dFdx(G.y), ty = dFdy(G.y), hand = sign(sx.mul(ty).sub(sy.mul(tx)));
     const A = normalize(px.mul(ty).sub(py.mul(tx)).mul(hand).add(vec3(1e-7, 0, 0))), B = normalize(py.mul(sx).sub(px.mul(sy)).mul(hand).add(vec3(0, 0, 1e-7)));
-    const lean = A.mul(T.slope.x.negate()).add(B.mul(T.slope.y)).mul(smoothstep(40, 4, dist).mul(0.8).add(0.1)), foot = step(2.5, part).mul(T.on);
+    const dip = J.to.mul(vec2(step(J.near.x, J.near.y), step(J.near.y, J.near.x))).mul(smoothstep(0.016, 0.004, edge)).mul(is(0)).mul(0.42).toVar(); // the ruled joint is a groove
+    const lean = A.mul(T.slope.x.mul(oneMinus(tooled.mul(0.6))).negate()).add(B.mul(T.slope.y.mul(oneMinus(tooled.mul(0.6))))).add(A.mul(dip.x)).add(B.mul(dip.y)).mul(smoothstep(40, 4, dist).mul(0.8).add(0.1)), foot = step(2.5, part).mul(T.on);
     pN.assign(normalize(n.add(mix(vec3(rel.x, 0, rel.y), lean, foot))));
-    pR.assign(select(part.lessThan(0.5), float(0.9), select(part.greaterThan(2.5), T.on ? T.rough : float(0.86).sub(is(6).mul(0.22)).sub(is(2).mul(0.06)), float(0.82))));
+    pR.assign(select(part.lessThan(0.5), float(0.9), select(part.greaterThan(2.5), T.on ? T.rough.add(J.joint.mul(is(0)).mul(0.08)).sub(gum.much.mul(0.18)).sub(spilt.mul(0.07)).sub(n2.sub(0.35).max(0).mul(feet).mul(0.22)).clamp(0.3, 0.97) : float(0.86).sub(is(6).mul(0.22)).sub(is(2).mul(0.06)), mix(float(0.82), mix(float(0.7), float(0.42), rubbed), nose))));
     Discard(part.lessThan(0.5).and(kind.greaterThan(0.5)).and(float(T.on).greaterThan(0.5))); // only beside poured kerbs is the channel poured too; elsewhere the tar runs up to the stone
     pE.assign(glints(p, pN, oneMinus(pR).mul(1.4)));
     pC.assign(col);
