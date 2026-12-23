@@ -903,17 +903,17 @@ def bare(u: dict, world, reach: float = 40.0) -> np.ndarray:
     return out | (away < 3.0)
 
 
-def bushes(u: dict, world, reach: float = 32.0) -> np.ndarray:
-    """What the photo shows standing on open ground, knee-high to head-high: x, z, height and breadth of each, for the world to grow a bush of its
+def bushes(u: dict, world, reach: float = 32.0, image: np.ndarray | None = None) -> np.ndarray:
+    """What the photo shows standing on open ground, knee-high to head-high: x, z, height, breadth and `lush` of each, for the world to grow a bush of its
     own there. By its outline alone: where the ground lies is measured, and how far up from there the photo shows leaves before it shows what is
     behind them. (How far off a mass of twigs is, a network says badly.)"""
     q, c, cell = u["near"], u["camera"], .5
-    none = np.zeros((0, 4), np.float32)
+    none = np.zeros((0, 5), np.float32)
     if q is None or u.get("leafy") is None:
         return none
-    on = (q > 0) & (u["leafy"] > .5) & ~u["flat"]
+    on = (q > 0) & (u["leafy"] > .5)  # (at the foot of a gate it is cut out as one with the gate: what is broad and has leaves is a bush there too)
     if u.get("land") is not None:  # (and what is as far off as the bare ground is that ground: a meadow seen low is leaves all the way up too)
-        on &= np.abs(q - u["land"]) > .07 * u["land"]
+        on &= (np.abs(q - u["land"]) > .07 * u["land"]) | u["flat"]
     h, w = q.shape
     # (only a broad mass: a stalk or a post has an outline too)
     broad = max(3, round(.02 * w)) | 1
@@ -972,7 +972,26 @@ def bushes(u: dict, world, reach: float = 32.0) -> np.ndarray:
         k = at[i, j]
         out.append((X0[k], Z0[k], max(v, LEAST) if away[i, j] < 14 else v, wide))
         H[np.hypot(X - X[i, j], Z - Z[i, j]) < wide * .7] = 0
-    return np.array(out, np.float32).reshape(-1, 4)
+    out = np.array(out, np.float32).reshape(-1, 4)
+    return np.column_stack([out, _lush(out, c, world, image)]).astype(np.float32)
+
+
+def _lush(at: np.ndarray, c: Camera, world, image: np.ndarray | None) -> np.ndarray:
+    """How green each of these bushes (x, z, height, breadth) is beside the rest of them, as a logarithm: a rose among sagebrush is by a third."""
+    if image is None or image.ndim < 3 or not len(at):
+        return np.zeros(len(at))
+    lin = cv2.blur((image.astype(np.float32) / 255) ** 2.2, (3, 3)) + 1e-3
+    H, W = lin.shape[:2]
+    c = c.scaled(W)
+    y = np.ravel(world.height(at[:, 0], at[:, 1], "ground"))
+    px, d = c.project(np.column_stack([at[:, 0], y + .6 * at[:, 2], at[:, 1]]))
+    out = np.full(len(at), np.nan)
+    for i, ((a, b), h, w) in enumerate(zip(px, c.f * at[:, 2] / np.maximum(d, .3) * .3, c.f * at[:, 3] / np.maximum(d, .3) * .3)):
+        some = lin[max(0, int(b - h)):max(0, int(b + h) + 1), max(0, int(a - w)):max(0, int(a + w) + 1)] if d[i] > .3 else lin[:0]
+        if some.size > 60:
+            r, g, b = np.median(some, (0, 1))
+            out[i] = np.log(g / np.sqrt(r * b))
+    return np.nan_to_num(np.clip(out - np.nanmedian(out), -.6, .6)) if np.isfinite(out).any() else np.zeros(len(at))
 
 
 KNEE, LEAST = .42, .5  # metres

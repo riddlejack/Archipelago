@@ -749,21 +749,21 @@ loop-root mangrove | Rhizophora mucronata | mangrove | #4c6c34 | 1.5-4 | 1 | F.1
 # ---- Australia
 coast beard-heath | Leucopogon parviflorus | sclero | #4e6334 | .7-2.2 | 1.1 | S.20 G.05 F.09 R.03 A.02 | tasmania:.6 | sea bloom=#dedcd2@2-6 slope=58
 spike beard-heath | Leucopogon australis | sclero | #4e6334 | .7-2.2 | 1.1 | S.20 G.05 F.09 R.03 A.02 | aucoast! aueast:.4 | sea bloom=#dedcd2@2-6 slope=58
-cushion bush | Leucophyta brownii | saltbush | #9ba595 | .25-.75 | 1 | R.12 S.12 G.06 T.05 | aucoast! tasmania:.6 kwongan:.3 mallee:.3 | sea bloom=#cfc88a@6-9 slope=68
+cushion bush | Leucophyta brownii | saltbush | #9ba595 | .25-.75 | 1 | R.14 S.28 G.10 T.08 | aucoast! tasmania:.6 kwongan:.3 mallee:.3 | sea bloom=#cfc88a@6-9 slope=68
 coast daisy-bush | Olearia axillaris | saltbush | #818d76 | .6-1.8 | 1 | S.14 G.045 A.03 R.03 | aucoast! kwongan! tasmania:.3 mallee:.4 aueast:.1 | sea slope=56
-coast tussock grass | Poa poiformis | tussock | #7c875e | .3-.75 | .8 | G.45 S.35 R.10 A.03 | aucoast! tasmania! | sea dry=#8f8a62 slope=60
+coast tussock grass | Poa poiformis | tussock | #7c875e | .3-.75 | .8 | G.42 S.24 R.10 A.03 | aucoast! tasmania! | sea dry=#8f8a62 slope=60
 coast wattle | Acacia longifolia sophorae | shrub | #5a7038 | .8-2.6 | 1.3 | A.05 S.09 G.012 F.05 | aucoast! aueast! tasmania:.6 | sea bloom=#dfba28@1-4 slope=50
 karkalla pigface | Carpobrotus rossii | clover | #c050a0/#6e8848 | .05-.15 | 1 | A.12 R.14 G.12 S.08 | aucoast! tasmania! kwongan:.4 mallee:.6 | sea m=2-8 size=.045 eye=#dcd8d0
 sea box | Alyxia buxifolia | sclero | #55683f | .5-1.5 | 1 | S.09 R.04 G.015 | aucoast! tasmania:.5 kwongan:.3 mallee:.2 | sea slope=60
 spinifex of the dunes | Spinifex sericeus | tussock | #93a07e | .25-.5 | 1.1 | A.5 | aucoast aueast! tasmania:.7 nznorth! nzsouth:.2 wettropics:.3 | sea slope=40
 sweet bursaria | Bursaria spinosa | shrub | #50683a | .9-3 | .9 | S.05 F.05 G.004 | aucoast:.6 auwoodland! aueast:.5 tasmania:.4 mallee:.3 | bloom=#dedccc@6-9
-silver banksia | Banksia marginata | protea | #5e6f4c | .9-3 | .9 | S.07 F.05 G.004 | aucoast tasmania! aualp:.1 mallee:.2 | bloom=#cfc06a@8-12
+silver banksia | Banksia marginata | banksia | #5e6f4c | .9-3 | .9 | S.07 F.05 G.004 | aucoast tasmania! aualp:.1 mallee:.2 | bloom=#cfc06a@8-12
 common heath | Epacris impressa | heather | #4a5f3a | .3-1 | .7 | F.16 S.18 G.02 | aucoast! tasmania:.7 aueast:.2 | bloom=#cc6a88@11-5
 austral bracken | Pteridium esculentum | bracken | #7a9032 | .5-1.4 | 1 | F.20 S.18 G.015 | aucoast! aueast! tasmania! nznorth! nzsouth! nztussock:.4 auwoodland:.3 kwongan:.3 aualp:.1 wettropics:.1 pacific:.1 | aut=#8a6d3a
 austral grass tree | Xanthorrhoea australis | yucca | #667a4a | .8-2 | 1.2 | F.05 S.05 G.006 | aucoast:.7 aueast! tasmania:.3 | bloom=#dbd4b8@4-6
 spiny-headed mat-rush | Lomandra longifolia | tussock | #627c42 | .5-1 | .8 | F.18 S.10 G.05 R.04 | aueast! aucoast:.7 tasmania:.6 auwoodland:.5 wettropics:.1 | 
 coastal rosemary | Westringia fruticosa | shrub | #6a7c66 | .6-1.8 | 1.1 | R.06 S.14 G.02 | aueast! | sea bloom=#dedee2@1-12 slope=66
-heath banksia | Banksia ericifolia | protea | #567038 | 1-3 | .9 | S.12 R.03 F.03 G.004 | aueast! | bloom=#d07a28@10-3 e=0-1000
+heath banksia | Banksia ericifolia | banksia | #567038 | 1-3 | .9 | S.12 R.03 F.03 G.004 | aueast! | bloom=#d07a28@10-3 e=0-1000
 Sydney golden wattle | Acacia longifolia | shrub | #5c7440 | 1-3.2 | .9 | S.05 F.05 | aueast:.7 | bloom=#dfb722@12-3
 soft tree fern | Dicksonia antarctica | yucca | #4d7030 | 1.2-3.6 | 1.3 | F.05 | aueast:.4 tasmania! aucoast:.45 | e=0-1100
 waratah | Telopea speciosissima | protea | #4e6a36 | .9-2.6 | .8 | F.02 S.025 | aueast:.4 | bloom=#c22434@3-5 lat=-35..-31.5

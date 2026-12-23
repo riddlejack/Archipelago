@@ -112,6 +112,9 @@ export class Cockpit {
     }
     g.fillStyle = ink.panel; g.fillRect(0, 0, SIDE, H);
     g.fillStyle = ink.text; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    // how warm it is: on the day one has asked for, or on the world's own
+    const warm = this.app.now?.record.temperature_2m ?? this.app.doc.weather?.temperature_2m;
+    if (warm !== undefined && warm !== null) { const f = /^(US|LR)$/i.test(this.app.doc.place.cc ?? ''); g.font = `600 40px ${FACE}`; g.fillText(`${Math.round(f ? warm * 1.8 + 32 : warm)}\u00b0`, SIDE / 2 + 5, H * 0.13); }
     g.font = `700 138px ${FACE}`; g.fillText(String(Math.round(Math.abs(t.v) * (t.miles ? 2.237 : 3.6))), SIDE / 2, H * 0.52, SIDE - 16);
     g.fillStyle = ink.soft; g.font = `700 44px ${FACE}`; g.fillText(t.miles ? 'mph' : 'km/h', SIDE / 2, H * 0.67);
     const m = Math.round((((t.hour % 24) + 24) % 24) * 60) % 1440;

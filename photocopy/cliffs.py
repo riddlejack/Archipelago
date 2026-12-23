@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from scipy import ndimage
 
-from . import bigwall, blocks, column, panels, relief, stones, strata, surface, upright
+from . import bigwall, blocks, column, folk, panels, relief, stones, strata, surface, upright
 from .raster import Grid, closed, fill
 
 STEEP = (.85, 1.35)  # a slope is a face from here (40 degrees) and wholly one from here (53)
@@ -384,6 +384,11 @@ def find(w) -> None:
         near = [(q.geom.buffer(surface.width_of(q) / 2 + 1.5), 1) for q in scope.get("segment", []) if q.props.get("class") in surface.CARRIAGE and q.props.get("subtype") == "road" and not surface.raised(q)]
         no |= surface.rasterize(near, g) > 0
         no |= _stood(w, *g.centres(), STOOD)
+        wets = w.data.get("wet") or {}
+        if w.data.get("held") and (1 if r == WIDE else r) in wets and folk.where(w).town > .55:  # a river held level through a town runs between walls, not rocks
+            wet, level = (over_sheet(w, np.asarray(q[1], np.float32)) if r == WIDE else q[0] for q in (w.data["wet"], w.data["water_level"]))
+            far, (i, j) = ndimage.distance_transform_edt(np.asarray(wet) < .5, return_indices=True)
+            no |= (far * g.cell < 500) & (h - np.asarray(level)[i, j] < 20)  # and its streets step down to it by walls and ramps
         scanned = bigwall.zone(w, *g.centres(), h)
         no |= scanned
         w.data["bank"][r] = bank = banks(w, g, h, scope)

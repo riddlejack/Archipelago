@@ -19,7 +19,7 @@ DEEP = 22.0
 
 def rows(w, found: list[tuple], said: dict) -> list[tuple]:
     """(tags, outline, near) of the houses that take the place of towers which are not to stand there."""
-    own = {k for k, t in (w.data.get("fronts") or {}).get("told", {}).items() if t.get("gone")}  # somebody has said that nothing stands there
+    own = {k for part in ("told", "touches") for k, t in (w.data.get("fronts") or {}).get(part, {}).items() if t.get("gone")}  # somebody has said that nothing stands there
     gone = [(p, q) for p, q, near in found if near and (p.get("height") or (p.get("num_floors") or 0) * 3.1) > HIGH and said.get(p["id"], {}).get("gone") and p["id"] not in own]
     if not gone:
         return []

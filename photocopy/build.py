@@ -17,7 +17,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, above, bigwall, blocks, bridges, cliffs, close, coast, column, dossier, drywall, embank, falls, flora, fronts, garden, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, shelf, ships, solid, spans, stairs, strata, surface, talus, touches, trees, upright, views, water
+from . import __version__, above, bigwall, blocks, bridges, cliffs, close, coast, column, dossier, drywall, elevated, embank, falls, flora, fronts, garden, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, shelf, ships, solid, spans, stairs, strata, surface, talus, things, touches, trees, upright, views, water
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -528,7 +528,7 @@ def _classes(w: World):
             k[np.kron(w.data["raw"], np.ones((2, 2), bool)) & (k == surface.GRAVEL)] = surface.SOIL
         if r == 0:
             k = water.turfed(w, k)
-            k = garden.dig(w, paving.yards(w, k, grid), grid)
+            k = garden.dig(w, bridges.bare(w, paving.yards(w, k, grid)), grid)
         c = water.damp(w, r, k, surface.colour(grid, k, sat, det, w.data["aerial"] if r == 0 else None))
         if r == 0 and w.data.get("terraces") is not None:  # a dry stone wall is all joints: greyer and darker than the ground it holds up
             m = walls & (k == surface.ROCK)
@@ -629,7 +629,7 @@ def _trees(w: World):
     built = [surface.rasterize([(p.buffer(0.8 if r == 0 else 0), v) for p, v in foot], g, all_touched=r == 0) > 0 for r, g in enumerate(w.grids[:2])]
     # what a laser saw over a bridge or far out on the water is a deck, its cables and the ships beneath
     decks = [(b.outline.buffer(5 + np.clip((b.y - b.low).max() / 5, 0, 13)), 1) for b in w.data.get("bridges") or [] if b.outline is not None and (b.y - b.low).max() > 4]
-    decks += [(q, 1) for b in w.data.get("bridges") or [] for q in spans.feet(b)]
+    decks += [(q, 1) for b in w.data.get("bridges") or [] for q in spans.feet(b)] + [(q, 1) for q in elevated.over(w)]
     houses = ndimage.gaussian_filter(built[1].astype(np.float32), 5)
     quarter = ndimage.gaussian_filter(built[1].astype(np.float32), 450 / g1.cell)  # (before decks and water, where no tree stands either, are counted in)
     for r, g in enumerate(w.grids[:2]):
@@ -840,7 +840,7 @@ def _trees(w: World):
     if not len(T):
         w.data["trees"] = np.zeros((0, 12), np.float32)
         return
-    T = trees.no_taller(T, T[:, 4].astype(int), float(np.max(fl["tall"])), np.clip(g1.sample(houses, T[:, 0], T[:, 1], 0) * 6, 0, 1), rng)
+    T = trees.no_taller(T, T[:, 4].astype(int), float(np.max(fl["tall"])), np.clip(g1.sample(houses, T[:, 0], T[:, 1], 0) * 6, 0, 1), rng, library.giants(here, w.origin_elevation))
     N = T[g0.contains(T[:, 0], T[:, 1])]
     if len(N):
         U, k = trees.undergrowth(N, N[:, 4].astype(int), watered(N), rng)
@@ -1229,6 +1229,7 @@ def build(w: World, log=None) -> World:
     w.data["lay"] = {r: w.ground[r].copy() for r in (1, 2) if r < len(w.ground)}
     stairs.climb(w)
     stairs.doorstep(w)
+    elevated.find(w)
     bridges.split(w.data["near"])
     bridges.find(w)
     surface.fit_roads(w.data["near"].get("segment", []), w.data["near"].get("building", []), w.place.get("cc"))
@@ -1237,12 +1238,15 @@ def build(w: World, log=None) -> World:
     embank.lay(w)
     embank.afar(w)
     bridges.lay(w)
+    elevated.lay(w)
     cliffs.find(w)
     water.cut_banks(w)
     w._fences = None  # (they stand on ground that is only now what it will be)
     drywall.lay(w)
     paving.lay(w)
     embank.sharp(w)
+    water.stumps(w)
+    things.floors(w)
     _classes(w)
     log("ground painted")
     column.find(w, log)

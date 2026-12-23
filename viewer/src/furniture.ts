@@ -43,6 +43,13 @@ function walkLeft(g: Signal, phase: 0 | 1, width: number, time: number): number 
 export interface Spot { x: number; z: number; yaw: number }
 const facing = (dx: number, dz: number): number => Math.atan2(dx, dz);
 
+/** Is a spot within an outline, x z x z ...? */
+function inside(q: number[], x: number, z: number): boolean {
+  let on = false;
+  for (let i = 0, j = q.length - 2; i < q.length; j = i, i += 2) if (q[i + 1] > z !== q[j + 1] > z && x < ((q[j] - q[i]) * (z - q[i + 1])) / (q[j + 1] - q[i + 1]) + q[i]) on = !on;
+  return on;
+}
+
 export class Furniture {
   readonly group = new THREE.Group();
   /** how many of each came from the map and how many did not */
@@ -135,7 +142,7 @@ export class Furniture {
     return ok;
   }
   open(x: number, z: number, road: Road | null = null): boolean {
-    if (this.built.solid(x, z) || this.before(x, z)) return false;
+    if (this.built.solid(x, z) || this.before(x, z) || this.doc.bare?.some((q) => inside(q, x, z))) return false;
     if (road && !road.deck && this.ground.under?.(x, z)) return false; // what belongs to the street below would come up through the bridge
     if (this.up(x, z)) { // but bricks and setts are road
       const r = this.ground.lift!(x, z) < 0.095 ? this.roads.beside(x, z, 9) : null;
@@ -633,7 +640,7 @@ export class Furniture {
       if (r.rank < 1 || r.rank > 5 || r.deck || town < 0.05 || s1 - s0 < 12) continue;
       const put = (kind: string, make: () => P.Prop, s: number, e: number, out: number, room: number, turn = 0, more = {}): boolean => {
         const k = this.kerb(r, s, e, out);
-        if (!this.open(k.x, k.z, r) || !this.clear(k.x, k.z, room)) return false;
+        if (!this.open(k.x, k.z, r) || !this.clear(k.x, k.z, room) || Math.abs(this.ground.height(k.x, k.z) - this.roads.level(r, s)) > 1.2) return false;
         this.stock(kind, make).add(k.x, this.ground.height(k.x, k.z), k.z, k.yaw + turn, more);
         this.take(k.x, k.z, room);
         this.count.small++;
