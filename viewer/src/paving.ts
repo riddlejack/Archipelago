@@ -119,7 +119,7 @@ export class Paving {
       for (let i = first; i < first + count && flat; i++) flat = P[i * POINT + 10] < 0.05;
       for (let i = first; i < first + count - 1; i++) {
         const o = i * POINT, q = o + POINT, t = tiles.at(P[o], P[o + 1]), base = t.n, let_ = P[o + 10] - P[o + 5] > 0.01 || P[q + 10] - P[q + 5] > 0.01 ? 1 : 0;
-        const more = Math.max(1, Math.ceil(Math.max(P[o + 4], P[q + 4]) / 1.8)) + let_, row = 8 + more + 1;
+        const more = Math.max(1, Math.ceil(Math.max(P[o + 4], P[q + 4]) / (flat ? 0.9 : 1.8))) + let_, row = 8 + more + 1;
         // the slabs lie one way from this row to the next
         const cw = Math.cos(P[o + 8]), sw = Math.sin(P[o + 8]), v0 = P[o + 9] + STONE;
         const paint = POINT > 11 ? PAINTED[P[o + 11]] : null, [cr, cg, cb] = paint ?? [kr, kg, kb];

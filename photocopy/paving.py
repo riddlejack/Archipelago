@@ -164,6 +164,11 @@ def beds(plan: Plan) -> list:
     return [q for q in getattr(held.buffer(-.4).buffer(.4), "geoms", [held]) if q.geom_type == "Polygon" and q.area > 6]
 
 
+def planted(w) -> list:
+    """The flower beds the map has."""
+    return [q for f in w.data["near"].get("land_use", []) if f.props.get("class") in ("flowerbed", "shrub") for q in getattr(f.geom, "geoms", [f.geom]) if q.geom_type == "Polygon"]
+
+
 def _turned(line) -> float:
     """How much a way turns, in radians for each metre of it."""
     d = np.diff(shapely.get_coordinates(line)[:, :2], axis=0)
@@ -196,7 +201,8 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
     mids = shapely.STRtree([q.centroid for q in plan.houses]) if plan.houses else None
     held = beds(plan)
     w.data.setdefault("laid", []).extend((q, surface.SCRUB) for q in held)
-    held = shapely.union_all(held) if held else None
+    w.data["beds"] = held + planted(w)  # no slab is laid there, nor by `squares`
+    held, soil = shapely.union_all(held) if held else None, shapely.union_all(w.data["beds"]) if w.data["beds"] else None
     P, runs = [], []
     count = 0
     for poly in getattr(asphalt, "geoms", [asphalt]):
@@ -237,6 +243,13 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
             if n > 5:  # no slivers up the gaps between houses
                 wide = np.minimum(wide, ndimage.grey_opening(wide, 5, mode="nearest") + .15)
             walled = np.zeros(n, bool) if held is None else good & shapely.dwithin(held, shapely.points(at + out * .6), .1)
+            if soil is not None:
+                d = np.full(n, np.inf)
+                near = np.flatnonzero(shapely.dwithin(soil, pts, reach.max()) & np.isfinite(wide))
+                d[near] = shapely.distance(pts[near], shapely.intersection(rays[near], soil))
+                walled |= good & (d < .45) & (held is not None)
+                wide = np.fmin(wide, np.maximum(d, .5))
+                wall[d < wide + .1] = 0
             good &= (wide > .45) | walled
             wide[walled], wall[walled] = .3, 0
             high = np.where(walled, LOW, h.high)
