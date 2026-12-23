@@ -23,7 +23,7 @@ function pack(boxes: Spot[], wide: number, gap: number): number {
   }
   return y + row + gap;
 }
-const two = (n: number): number => 2 ** Math.ceil(Math.log2(Math.max(64, n)));
+const whole = (n: number): number => Math.ceil(Math.max(64, n) / 64) * 64;
 
 export class SignAtlas {
   private readonly boards = new Map<string, Board & { face: Face }>();
@@ -52,7 +52,7 @@ export class SignAtlas {
   /** Draw all that was asked for. */
   make(): void {
     const boards = [...this.boards.values()], GAP = 12;
-    const area = boards.reduce((s, b) => s + (b.spot.w + GAP) * (b.spot.h + GAP), 0), W = area > 1.4e6 ? SIDE : 1024, H = Math.min(4096, two(pack(boards.map((b) => b.spot), W, GAP)));
+    const area = boards.reduce((s, b) => s + (b.spot.w + GAP) * (b.spot.h + GAP), 0), W = area > 1.4e6 ? SIDE : 1024, H = Math.min(4096, whole(pack(boards.map((b) => b.spot), W, GAP)));
     const cv = new OffscreenCanvas(W, H), g = cv.getContext('2d')!;
     g.fillStyle = '#808080';
     g.fillRect(0, 0, W, H);
@@ -70,7 +70,7 @@ export class SignAtlas {
     this.size.faces = [W, H];
     this.bytes = (W * H * 4 * 4) / 3;
 
-    const words = [...this.words.values()], h = two(pack(words.map((w) => w.spot), SIDE, 2)), px = new Uint8Array(SIDE * h);
+    const words = [...this.words.values()], h = whole(pack(words.map((w) => w.spot), SIDE, 2)), px = new Uint8Array(SIDE * h);
     for (const w of words) {
       const { x, y, w: a, h: b } = w.spot, c = new OffscreenCanvas(a, b).getContext('2d', { willReadFrequently: true })!;
       c.fillStyle = '#000';
