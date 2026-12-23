@@ -42,7 +42,7 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `markings.py` | the paint: lines, crossings, arrows, words, bays, as strips with ruler edges, worn most in the tracks of the wheels |
 | `squares.py` | squares, terraces and yards laid in stone from edge to edge, the courses straight with the longest front: those with an outline on the map, and those only the ground's classes know |
 | `quays.py` | the wall a crowded town meets the sea with, the level ground behind it and the deep water in front |
-| `embank.py` | walls that hold a town's ground up: a river's quays, a street above a street. Found as steps in the survey, or along the water of a dense town, with the ground carried level up to them |
+| `embank.py` | walls that hold a town's ground up: a river's quays, a street above a street. Found as steps in the survey, or along the water of a dense town, with the ground carried level up to them; and along the rivers of the rest of the town, past the near square (`afar`) |
 | `bridges.py` | every bridge on the map: which pieces are one, its deck as the laser saw it or as its ends and what it clears demand, its kind; well-known ones by name (`FAMOUS`) |
 | `spans.py` | the deck of a bridge, and what carries one of any of fifteen kinds (`MAKE`), from a boardwalk to a cable-stayed bridge |
 | `greats.py` | long suspension bridges part by part (towers of six styles, trusses, cables, stays, piers) and Tower Bridge; `layout` says what runs where on a deck that is known |

@@ -17,7 +17,7 @@ const BLADE = 4, TICKER = 5, TURN = 9;
 
 /** What the boards throw on the street after dark, as lamps a few steps before them. */
 export function boardLights(boards: Board[] | undefined): Light[] {
-  const tones: [number, number, number][] = [[1, 0.35, 0.25], [0.35, 0.65, 1], [1, 0.8, 0.45], [0.9, 0.4, 0.85], [0.95, 0.95, 1], [0.4, 1, 0.75]];
+  const tones: [number, number, number][] = [[1, 0.72, 0.64], [0.68, 0.84, 1], [1, 0.88, 0.7], [0.95, 0.74, 0.96], [0.95, 0.95, 1], [0.72, 1, 0.9]];
   return (boards ?? []).filter((b) => b[7] !== BLADE && b[1] - b[6] / 2 < 16).map(([x, , z, dx, dz, w, h, , printed, seed]) => ({ x: x - dz * 6, z: z + dx * 6, y: 8, ground: 0, lumen: Math.min(w * h, 90) * (printed ? 0.004 : 0.013), tone: tones[seed % tones.length] }));
 }
 

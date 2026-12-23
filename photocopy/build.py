@@ -1174,6 +1174,7 @@ def build(w: World, log=None) -> World:
     water.fill(w)
     quays.lay(w)
     embank.lay(w)
+    embank.afar(w)
     bridges.lay(w)
     cliffs.find(w)
     water.cut_banks(w)
