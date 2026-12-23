@@ -32,34 +32,35 @@
     {
      "metres": 20.0,
      "of": "Poly Haven, marble_cliff_05",
-     "depth": 0.3734,
-     "level": 0.6651,
+     "depth": 0.2995,
+     "level": 0.6053,
      "files": {
       "colour": "granite-wall.webp",
       "relief": "granite-wall-relief.webp"
      },
-     "bytes": 603216
+     "bytes": 607848
     },
     {
      "metres": 2.7,
      "of": "Poly Haven, rock_face_03",
-     "depth": 0.069,
-     "level": 0.5679,
+     "depth": 0.061,
+     "level": 0.5583,
      "files": {
       "colour": "granite-block.webp",
       "relief": "granite-block-relief.webp"
      },
-     "bytes": 753562
+     "bytes": 758214
     },
     {
-     "metres": 0.6,
-     "depth": 0.0313,
-     "level": 0.49,
+     "metres": 0.32,
+     "of": "Poly Haven, dry_riverbed_rock",
+     "depth": 0.0029,
+     "level": 0.6093,
      "files": {
       "colour": "granite-skin.webp",
       "relief": "granite-skin-relief.webp"
      },
-     "bytes": 1044916
+     "bytes": 527926
     }
    ]
   },
@@ -80,44 +81,45 @@
     "calcareous"
    ],
    "colour": [
-    0.45,
+    0.47,
     0.33,
-    0.19
+    0.185
    ],
    "rough": 0.93,
    "turns": false,
    "sizes": [
     {
-     "metres": 12.66,
-     "of": "Poly Haven, marble_cliff_04",
-     "depth": 0.5871,
-     "level": 0.6484,
+     "metres": 9.18,
+     "of": "Poly Haven, coastal_cliff_02",
+     "depth": 0.8371,
+     "level": 0.5079,
      "files": {
       "colour": "limestone-wall.webp",
       "relief": "limestone-wall-relief.webp"
      },
-     "bytes": 683320
+     "bytes": 755374
     },
     {
-     "metres": 1.5,
+     "metres": 1.8,
      "of": "Poly Haven, rock_2",
-     "depth": 0.0311,
-     "level": 0.5583,
+     "depth": 0.043,
+     "level": 0.5857,
      "files": {
       "colour": "limestone-block.webp",
       "relief": "limestone-block-relief.webp"
      },
-     "bytes": 946994
+     "bytes": 945870
     },
     {
-     "metres": 0.6,
-     "depth": 0.052,
-     "level": 0.6066,
+     "metres": 0.32,
+     "of": "Poly Haven, rock_2",
+     "depth": 0.007,
+     "level": 0.4373,
      "files": {
       "colour": "limestone-skin.webp",
       "relief": "limestone-skin-relief.webp"
      },
-     "bytes": 1018924
+     "bytes": 534446
     }
    ]
   },
@@ -142,44 +144,45 @@
     "mississippian limestone"
    ],
    "colour": [
-    0.42,
-    0.41,
-    0.385
+    0.37,
+    0.365,
+    0.345
    ],
    "rough": 0.8,
    "turns": false,
    "sizes": [
     {
-     "metres": 10.88,
-     "of": "Poly Haven, marble_cliff_02",
-     "depth": 0.241,
-     "level": 0.5047,
+     "metres": 18.98,
+     "of": "Poly Haven, marble_cliff_04",
+     "depth": 0.625,
+     "level": 0.6125,
      "files": {
       "colour": "karst-wall.webp",
       "relief": "karst-wall-relief.webp"
      },
-     "bytes": 1104258
+     "bytes": 673184
     },
     {
      "metres": 2.0,
      "of": "Poly Haven, marble_rock_01",
-     "depth": 0.0468,
-     "level": 0.7505,
+     "depth": 0.0349,
+     "level": 0.6734,
      "files": {
       "colour": "karst-block.webp",
       "relief": "karst-block-relief.webp"
      },
-     "bytes": 503852
+     "bytes": 505384
     },
     {
-     "metres": 0.6,
-     "depth": 0.0415,
-     "level": 0.4986,
+     "metres": 0.32,
+     "of": "Poly Haven, quarry_wall_02, rock_01",
+     "depth": 0.0082,
+     "level": 0.4995,
      "files": {
       "colour": "karst-skin.webp",
       "relief": "karst-skin-relief.webp"
      },
-     "bytes": 937698
+     "bytes": 544712
     }
    ]
   },
@@ -194,7 +197,6 @@
     "greywacke",
     "graywacke",
     "molasse",
-    "flysch",
     "clastic",
     "siliciclastic",
     "red beds",
@@ -203,8 +205,8 @@
    ],
    "colour": [
     0.42,
-    0.27,
-    0.16
+    0.255,
+    0.145
    ],
    "rough": 0.94,
    "turns": false,
@@ -212,34 +214,35 @@
     {
      "metres": 9.2,
      "of": "Poly Haven, marble_cliff_03",
-     "depth": 0.3514,
-     "level": 0.6406,
+     "depth": 0.389,
+     "level": 0.555,
      "files": {
       "colour": "sandstone-wall.webp",
       "relief": "sandstone-wall-relief.webp"
      },
-     "bytes": 570820
+     "bytes": 588574
     },
     {
      "metres": 1.83,
      "of": "Poly Haven, cliff_side",
-     "depth": 0.0448,
-     "level": 0.4134,
+     "depth": 0.0404,
+     "level": 0.4335,
      "files": {
       "colour": "sandstone-block.webp",
       "relief": "sandstone-block-relief.webp"
      },
-     "bytes": 634174
+     "bytes": 631496
     },
     {
-     "metres": 0.6,
-     "depth": 0.033,
-     "level": 0.4858,
+     "metres": 0.32,
+     "of": "Poly Haven, sandstone_cracks",
+     "depth": 0.0053,
+     "level": 0.5735,
      "files": {
       "colour": "sandstone-skin.webp",
       "relief": "sandstone-skin-relief.webp"
      },
-     "bytes": 1379488
+     "bytes": 436784
     }
    ]
   },
@@ -259,48 +262,48 @@
     "dacit",
     "tholeiit",
     "flood basalt",
-    "rhyolit",
     "scoria"
    ],
    "colour": [
-    0.115,
-    0.108,
-    0.1
+    0.098,
+    0.094,
+    0.089
    ],
    "rough": 0.86,
    "turns": true,
    "sizes": [
     {
-     "metres": 12.21,
-     "of": "Poly Haven, marble_cliff_06",
-     "depth": 0.3435,
-     "level": 0.5487,
+     "metres": 8.6,
+     "of": "Poly Haven, marble_cliff_01, marble_cliff_02",
+     "depth": 0.339,
+     "level": 0.5423,
      "files": {
       "colour": "basalt-wall.webp",
       "relief": "basalt-wall-relief.webp"
      },
-     "bytes": 600894
+     "bytes": 602058
     },
     {
-     "metres": 2.0,
-     "of": "Poly Haven, dark_rock_02",
-     "depth": 0.0379,
-     "level": 0.5474,
+     "metres": 2.2,
+     "of": "Poly Haven, marble_cliff_02",
+     "depth": 0.0721,
+     "level": 0.5128,
      "files": {
       "colour": "basalt-block.webp",
       "relief": "basalt-block-relief.webp"
      },
-     "bytes": 535012
+     "bytes": 642570
     },
     {
-     "metres": 0.6,
-     "depth": 0.0398,
-     "level": 0.4603,
+     "metres": 0.32,
+     "of": "Poly Haven, rock_3",
+     "depth": 0.0055,
+     "level": 0.5669,
      "files": {
       "colour": "basalt-skin.webp",
       "relief": "basalt-skin-relief.webp"
      },
-     "bytes": 1165490
+     "bytes": 667820
     }
    ]
   },
@@ -329,36 +332,37 @@
    "turns": false,
    "sizes": [
     {
-     "metres": 30.0,
+     "metres": 26.0,
      "of": "Poly Haven, marble_cliff_05",
-     "depth": 0.5602,
-     "level": 0.6651,
+     "depth": 0.3894,
+     "level": 0.6053,
      "files": {
       "colour": "gneiss-wall.webp",
       "relief": "gneiss-wall-relief.webp"
      },
-     "bytes": 595170
+     "bytes": 681072
     },
     {
-     "metres": 2.0,
-     "of": "Poly Haven, rock_face_04",
-     "depth": 0.036,
-     "level": 0.5142,
+     "metres": 2.16,
+     "of": "Poly Haven, quarry_wall",
+     "depth": 0.0142,
+     "level": 0.6313,
      "files": {
       "colour": "gneiss-block.webp",
       "relief": "gneiss-block-relief.webp"
      },
-     "bytes": 861354
+     "bytes": 853940
     },
     {
-     "metres": 0.6,
-     "depth": 0.0391,
-     "level": 0.4829,
+     "metres": 0.32,
+     "of": "Poly Haven, dry_riverbed_rock",
+     "depth": 0.0027,
+     "level": 0.6149,
      "files": {
       "colour": "gneiss-skin.webp",
       "relief": "gneiss-skin-relief.webp"
      },
-     "bytes": 978718
+     "bytes": 535950
     }
    ]
   },
@@ -377,47 +381,49 @@
     "pelit",
     "mica schist",
     "turbidit",
+    "flysch",
     "mudrock"
    ],
    "colour": [
-    0.205,
-    0.2,
-    0.2
+    0.185,
+    0.182,
+    0.18
    ],
    "rough": 0.8,
    "turns": false,
    "sizes": [
     {
      "metres": 6.45,
-     "of": "Poly Haven, marble_cliff_01",
-     "depth": 0.364,
-     "level": 0.564,
+     "of": "Poly Haven, marble_cliff_01, rock_face_01",
+     "depth": 0.5066,
+     "level": 0.611,
      "files": {
       "colour": "slate-wall.webp",
       "relief": "slate-wall-relief.webp"
      },
-     "bytes": 481626
+     "bytes": 598732
     },
     {
-     "metres": 1.8,
-     "of": "Poly Haven, marble_rock_03",
-     "depth": 0.0508,
-     "level": 0.5888,
+     "metres": 1.6,
+     "of": "Poly Haven, rock_face_01",
+     "depth": 0.1589,
+     "level": 0.4523,
      "files": {
       "colour": "slate-block.webp",
       "relief": "slate-block-relief.webp"
      },
-     "bytes": 660998
+     "bytes": 770232
     },
     {
-     "metres": 0.6,
-     "depth": 0.035,
-     "level": 0.5723,
+     "metres": 0.32,
+     "of": "Poly Haven, quarry_wall_02",
+     "depth": 0.0096,
+     "level": 0.531,
      "files": {
       "colour": "slate-skin.webp",
       "relief": "slate-skin-relief.webp"
      },
-     "bytes": 1439278
+     "bytes": 602988
     }
    ]
   },
@@ -445,24 +451,37 @@
    "turns": true,
    "sizes": [
     {
-     "metres": 6.0,
-     "depth": 0.3794,
-     "level": 0.4972,
+     "metres": 7.34,
+     "of": "Poly Haven, ganges_river_pebbles, rocks_ground_09, marble_cliff_03",
+     "depth": 0.3002,
+     "level": 0.6165,
      "files": {
-      "colour": "conglomerate-face.webp",
-      "relief": "conglomerate-face-relief.webp"
+      "colour": "conglomerate-wall.webp",
+      "relief": "conglomerate-wall-relief.webp"
      },
-     "bytes": 1359032
+     "bytes": 1017348
     },
     {
-     "metres": 0.6,
-     "depth": 0.045,
-     "level": 0.5134,
+     "metres": 2.16,
+     "of": "Poly Haven, ganges_river_pebbles, rock_01",
+     "depth": 0.0238,
+     "level": 0.4619,
+     "files": {
+      "colour": "conglomerate-block.webp",
+      "relief": "conglomerate-block-relief.webp"
+     },
+     "bytes": 660010
+    },
+    {
+     "metres": 0.32,
+     "of": "Poly Haven, ganges_river_pebbles, rock_01",
+     "depth": 0.0039,
+     "level": 0.5172,
      "files": {
       "colour": "conglomerate-skin.webp",
       "relief": "conglomerate-skin-relief.webp"
      },
-     "bytes": 1389436
+     "bytes": 468140
     }
    ]
   },
@@ -476,7 +495,8 @@
     "ash",
     "pumice",
     "volcaniclastic",
-    "tephra"
+    "tephra",
+    "rhyolit"
    ],
    "colour": [
     0.44,
@@ -487,36 +507,37 @@
    "turns": false,
    "sizes": [
     {
-     "metres": 11.5,
-     "of": "Poly Haven, marble_cliff_03",
-     "depth": 0.4393,
-     "level": 0.6406,
+     "metres": 8.09,
+     "of": "Poly Haven, rock_face, coastal_cliff_01",
+     "depth": 0.7473,
+     "level": 0.4298,
      "files": {
       "colour": "tuff-wall.webp",
       "relief": "tuff-wall-relief.webp"
      },
-     "bytes": 572264
+     "bytes": 653686
     },
     {
      "metres": 1.5,
      "of": "Poly Haven, rock_04",
-     "depth": 0.0471,
-     "level": 0.3909,
+     "depth": 0.0418,
+     "level": 0.4434,
      "files": {
       "colour": "tuff-block.webp",
       "relief": "tuff-block-relief.webp"
      },
-     "bytes": 808490
+     "bytes": 822006
     },
     {
-     "metres": 0.6,
-     "depth": 0.0459,
-     "level": 0.5502,
+     "metres": 0.32,
+     "of": "Poly Haven, rock_05",
+     "depth": 0.0101,
+     "level": 0.7733,
      "files": {
       "colour": "tuff-skin.webp",
       "relief": "tuff-skin-relief.webp"
      },
-     "bytes": 1167392
+     "bytes": 435630
     }
    ]
   },
@@ -528,44 +549,45 @@
     "diatomit"
    ],
    "colour": [
-    0.74,
-    0.72,
-    0.66
+    0.7,
+    0.68,
+    0.62
    ],
    "rough": 0.97,
    "turns": false,
    "sizes": [
     {
-     "metres": 12.21,
-     "of": "Poly Haven, marble_cliff_06",
-     "depth": 0.3435,
-     "level": 0.5487,
+     "metres": 17.72,
+     "of": "Poly Haven, marble_cliff_04",
+     "depth": 0.5835,
+     "level": 0.6127,
      "files": {
       "colour": "chalk-wall.webp",
       "relief": "chalk-wall-relief.webp"
      },
-     "bytes": 608444
+     "bytes": 599974
     },
     {
-     "metres": 2.0,
-     "of": "Poly Haven, marble_rock_02",
-     "depth": 0.0349,
-     "level": 0.7475,
+     "metres": 2.3,
+     "of": "Poly Haven, marble_cliff_06, worn_rock_natural_01",
+     "depth": 0.0681,
+     "level": 0.5461,
      "files": {
       "colour": "chalk-block.webp",
       "relief": "chalk-block-relief.webp"
      },
-     "bytes": 220238
+     "bytes": 316438
     },
     {
-     "metres": 0.6,
-     "depth": 0.0327,
-     "level": 0.5003,
+     "metres": 0.32,
+     "of": "Poly Haven, marble_rock_02, sandstone_cracks",
+     "depth": 0.0053,
+     "level": 0.5262,
      "files": {
       "colour": "chalk-skin.webp",
       "relief": "chalk-skin-relief.webp"
      },
-     "bytes": 820070
+     "bytes": 376440
     }
    ]
   }

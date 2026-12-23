@@ -48,7 +48,7 @@ world lists what it holds under `materials`, by the same fields.
 | past 300 m | shape, measured colour, beds and stains. No library |
 | 300 to 30 m | the photographed stone, or the library's coarsest tile where there is no photo |
 | 30 to 3 m | a tile of several metres, and real shape: ledges, blocks, loose stones |
-| 3 m to touching | a tile of about a metre or less, a pixel a millimetre or finer, with its own shadow in the cracks |
+| 3 m to touching | a tile of a metre or two and one of about thirty centimetres, a pixel a third of a millimetre, with its own shadow in the cracks |
 
 - What counts is how much ground a pixel of the screen covers, not the distance: fade each step by that, and leave its texture
   reads inside an `If`, so nobody pays for a grain they cannot see. The far view must cost what it did before.
@@ -58,6 +58,13 @@ world lists what it holds under `materials`, by the same fields.
 - Never read every side and every size and blend them: choose one by its weight with `dice()` (`viewer/src/pick.ts`), and the picture
   built up over frames is the blend. Rock went from six pairs of reads to one, and looks the same standing still and moving.
 - Say what the memory comes to. A world should lend no more than about 4 MB for each kind of thing, and unpack to under 200 MB.
+
+## Where rock comes from
+
+All three sizes of every kind start from scans (`library/make/stone_scan.py`): of a surface, of a piece of one joined up with itself along the seam where its
+sides differ least, or of a whole cliff in the round laid flat. Rock grown from numbers alone looks like clay beside a photo, however much is put into it.
+What makes a kind that kind and is not in its scan is then laid over it in true relief (`library/make/stone.py`): the beds of sandstone and soft limestone, the
+bands of gneiss, flint in chalk, sand turned to rock between river stones, the bits in tuff. Lay on little: what is grown shows at once where it is strong.
 
 ## How it is judged
 

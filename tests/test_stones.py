@@ -22,8 +22,16 @@ def test_every_kind_is_whole():
             assert 0 < z["level"] < 1 and 0 < z["depth"] < z["metres"] / 4
 
 
+def test_whoever_scanned_it_is_thanked():
+    said = (library.HOME.parents[1] / "CREDITS.md").read_text()
+    for k in library.surfaces("stone")["kinds"]:
+        for z in k["sizes"]:
+            for name in z["of"].removeprefix("Poly Haven, ").split(", "):
+                assert f"polyhaven.com/a/{name})" in said, name
+
+
 def test_a_maps_words_find_their_kind():
-    for words, kind in {"Half Dome Granodiorite": "granite", "Port Campbell Limestone": "limestone", "Coconino Sandstone": "sandstone", "Tertiary basic extrusive rocks, basalt": "basalt", "Dachstein limestone": "karst", "mica schist": "slate"}.items():
+    for words, kind in {"Half Dome Granodiorite": "granite", "Port Campbell Limestone": "limestone", "Coconino Sandstone": "sandstone", "Tertiary basic extrusive rocks, basalt": "basalt", "Dachstein limestone": "karst", "mica schist": "slate", "Zumaia flysch": "slate"}.items():
         assert stones.named(words) == kind, words
     assert stones.named("open water") is None
 

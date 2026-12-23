@@ -23,26 +23,37 @@ Every tree, shrub, twig, leaf and flower in it is ours: drawn by the recipes in 
 
 ## Rock (`photocopy/library/stone/`)
 
-How each kind of rock breaks, some metres of cliff and then a metre or two of it, comes from scans by [Poly Haven](https://polyhaven.com), all
-[CC0](https://polyhaven.com/license): free for any use, credit not required and gladly given. `library/make/stone_scan.py` fetches them. Each has its own colour divided out. The finest size, crystals and
-grains and lichen, and all of the conglomerate, is ours, grown from numbers by `library/make/stone.py`.
+How each kind of rock breaks, some metres of cliff, then a metre or two of it, then a hand's breadth, comes from scans by [Poly Haven](https://polyhaven.com), all
+[CC0](https://polyhaven.com/license): free for any use, credit not required and gladly given. Some are flat surfaces, some whole cliffs scanned in the round and laid flat. `library/make/stone_scan.py` fetches them. Each has its own colour divided out. What `library/make/stone.py` lays over them, beds, bands, flint, mica, the sand between pebbles, is ours, grown from numbers.
 
 | scan | by | used for |
 | --- | --- | --- |
 | [Cliff Side](https://polyhaven.com/a/cliff_side) | James Ray Cock, Jenelle van Heerden and Dario Barresi | sandstone (block) |
-| [Dark Rock 02](https://polyhaven.com/a/dark_rock_02) | Amal Kumar | basalt (block) |
-| [Marble Cliff 01](https://polyhaven.com/a/marble_cliff_01) | Amal Kumar | basalt (wall) |
-| [Marble Cliff 02](https://polyhaven.com/a/marble_cliff_02) | Amal Kumar | karst (wall), gneiss (wall) |
-| [Marble Cliff 03](https://polyhaven.com/a/marble_cliff_03) | Amal Kumar | sandstone (wall), tuff (wall) |
-| [Marble Cliff 04](https://polyhaven.com/a/marble_cliff_04) | Amal Kumar | slate (wall) |
-| [Marble Cliff 05](https://polyhaven.com/a/marble_cliff_05) | Amal Kumar | granite (wall) |
-| [Marble Cliff 06](https://polyhaven.com/a/marble_cliff_06) | Amal Kumar | limestone (wall), chalk (wall) |
-| [Marble Rock 01](https://polyhaven.com/a/marble_rock_01) | Amal Kumar | limestone (block), karst (block) |
-| [Marble Rock 02](https://polyhaven.com/a/marble_rock_02) | Amal Kumar | chalk (block) |
-| [Marble Rock 03](https://polyhaven.com/a/marble_rock_03) | Amal Kumar | slate (block) |
-| [Rock Face](https://polyhaven.com/a/rock_face) | Greg Zaal and Dario Barresi | tuff (block) |
+| [Coastal Cliff 01](https://polyhaven.com/a/coastal_cliff_01) | Rob Tuytel and Rico Cilliers | tuff (wall) |
+| [Coastal Cliff 02](https://polyhaven.com/a/coastal_cliff_02) | Rob Tuytel | limestone (wall) |
+| [Dry Riverbed Rock](https://polyhaven.com/a/dry_riverbed_rock) | Amal Kumar | granite (skin), gneiss (skin) |
+| [Ganges River Pebbles](https://polyhaven.com/a/ganges_river_pebbles) | Amal Kumar | conglomerate (wall, block, skin) |
+| [Marble Cliff 01](https://polyhaven.com/a/marble_cliff_01) | Amal Kumar | basalt (wall), slate (wall) |
+| [Marble Cliff 02](https://polyhaven.com/a/marble_cliff_02) | Amal Kumar | basalt (wall, block) |
+| [Marble Cliff 03](https://polyhaven.com/a/marble_cliff_03) | Amal Kumar | sandstone (wall), conglomerate (wall) |
+| [Marble Cliff 04](https://polyhaven.com/a/marble_cliff_04) | Amal Kumar | karst (wall), chalk (wall) |
+| [Marble Cliff 05](https://polyhaven.com/a/marble_cliff_05) | Amal Kumar | granite (wall), gneiss (wall) |
+| [Marble Cliff 06](https://polyhaven.com/a/marble_cliff_06) | Amal Kumar | chalk (block) |
+| [Marble Rock 01](https://polyhaven.com/a/marble_rock_01) | Amal Kumar | karst (block) |
+| [Marble Rock 02](https://polyhaven.com/a/marble_rock_02) | Amal Kumar | chalk (skin) |
+| [Quarry Wall](https://polyhaven.com/a/quarry_wall) | Dimitrios Savva | gneiss (block) |
+| [Quarry Wall 02](https://polyhaven.com/a/quarry_wall_02) | Dimitrios Savva | karst (skin), slate (skin) |
+| [Rock 01](https://polyhaven.com/a/rock_01) | Rob Tuytel | karst (skin), conglomerate (block, skin) |
+| [Rock 04](https://polyhaven.com/a/rock_04) | Rob Tuytel | tuff (block) |
+| [Rock 05](https://polyhaven.com/a/rock_05) | Rob Tuytel | tuff (skin) |
+| [Rock 2](https://polyhaven.com/a/rock_2) | Rob Tuytel | limestone (block, skin) |
+| [Rock 3](https://polyhaven.com/a/rock_3) | Rob Tuytel | basalt (skin) |
+| [Rock Face](https://polyhaven.com/a/rock_face) | Greg Zaal and Dario Barresi | tuff (wall) |
+| [Rock Face 01](https://polyhaven.com/a/rock_face_01) | Dario Barresi | slate (wall, block) |
 | [Rock Face 03](https://polyhaven.com/a/rock_face_03) | Dario Barresi and Rico Cilliers | granite (block) |
-| [Rock Face 04](https://polyhaven.com/a/rock_face_04) | Dimitrios Savva | gneiss (block) |
+| [Rocks Ground 09](https://polyhaven.com/a/rocks_ground_09) | Rob Tuytel | conglomerate (wall) |
+| [Sandstone Cracks](https://polyhaven.com/a/sandstone_cracks) | Rob Tuytel | sandstone (skin), chalk (skin) |
+| [Worn Rock Natural 01](https://polyhaven.com/a/worn_rock_natural_01) | Rob Tuytel and Dimitrios Savva | chalk (block) |
 
 ## Open data (`photocopy/sources/`)
 
