@@ -327,7 +327,8 @@ def find(w) -> None:
         near = [(q.geom.buffer(surface.width_of(q) / 2 + 1.5), 1) for q in scope.get("segment", []) if q.props.get("class") in surface.CARRIAGE and q.props.get("subtype") == "road" and not surface.raised(q)]
         no |= surface.rasterize(near, g) > 0
         no |= _stood(w, *g.centres(), STOOD)
-        no |= bigwall.zone(w, *g.centres(), h)
+        scanned = bigwall.zone(w, *g.centres(), h)
+        no |= scanned
         w.data["bank"][r] = bank = banks(w, g, h, scope)
         no |= bank
         no |= (surface.rasterize([(q.geom.buffer(2), 1) for q in scope.get("building", [])], g) > 0) & (s < 2)
@@ -360,7 +361,11 @@ def find(w) -> None:
         if n:
             size = np.bincount(lab.ravel())
             size[0] = 0
-            m = (size * g.cell**2 > (60 if r == 0 else 160))[lab]
+            fit = size * g.cell**2 > (60 if r == 0 else 160)
+            if scanned.any():  # what goes on below a scanned wall is no small rock of its own
+                fit[np.unique(lab[ndimage.binary_dilation(scanned, iterations=2)])] = True
+                fit[0] = False
+            m = fit[lab]
         cut = _cuts(m, h, s, scope, g)
         if cut.any():
             m, shelf, earth = m & ~cut, shelf & ~cut, True
