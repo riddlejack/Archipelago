@@ -50,40 +50,48 @@ export class Horizon {
     if (this.half > 1.4) this.on = false;
     if (!this.on) return;
     const { high, row } = this, apart = (2 * this.half) / (RAYS - 1), roofs = Horizon.roofs && Horizon.roofs.most > this.y + this.move ? Horizon.roofs : null;
+    for (let r = 0; r < RAYS; r++) { sin[r] = Math.sin(this.yaw - this.half + r * apart); cos[r] = Math.cos(this.yaw - this.half + r * apart); }
+    until.fill(Infinity);
     if (roofs) this.town(roofs, apart);
     for (let s = 0, t = FROM; s < STEPS; s++, t *= GROW) {
-      for (let r = 0; r < RAYS; r++) {
-        const a = this.yaw - this.half + r * apart;
-        row[r] = (height(this.x + Math.sin(a) * t, this.z + Math.cos(a) * t) - this.y - this.move) / t;
-      }
+      for (let r = 0; r < RAYS; r++) row[r] = until[r] < t ? -Infinity : (height(this.x + sin[r] * t, this.z + cos[r] * t) - this.y - this.move) / t;
       const w = Math.min(RAYS, 1 + Math.ceil(this.move / t / apart)), at = s * RAYS;
       for (let r = 0; r < RAYS; r++) {
         let least = Infinity;
-        for (let q = Math.max(0, r - w); q <= Math.min(RAYS - 1, r + w); q++) if (row[q] < least) least = row[q];
+        for (let q = Math.max(0, r - w); q <= Math.min(RAYS - 1, r + w) && least > -Infinity; q++) if (row[q] < least) least = row[q];
         if (roofs && t < OUT * GROW && houses[at + r] > least) least = houses[at + r];
         high[at + r] = s ? Math.max(high[at - RAYS + r], least) : least;
       }
     }
   }
 
-  /** The same for the houses, into `houses`: how high they stand between one look and the next. */
+  /** The same for the houses, into `houses`: how high they stand between one look and the next. A ray that has met a house higher than what
+   *  matters further off goes no further (`until`), once those to either side that ask for it have too. */
   private town(roofs: Roofs, apart: number): void {
-    const { row } = this;
+    const { row } = this, most = roofs.most - this.y - this.move;
     houses.fill(-Infinity);
+    best.fill(-Infinity);
     for (let s = 0, t = 4, to = FROM; t < OUT; ) {
-      const at = s * RAYS, from = t;
-      row.fill(-Infinity);
+      const at = s * RAYS, from = t, w = Math.min(RAYS, 1 + Math.ceil(this.move / from / apart)), enough = Math.min(STEEP, most / from);
       // near by, where a step to the side turns the view, each stretch is taken by itself
-      const until = Math.min(to, from * 1.25);
-      for (; t < until; t += Math.min(2.5, t * 0.2)) for (let r = 0; r < RAYS; r++) {
-        const a = this.yaw - this.half + r * apart, up = roofs.at(this.x + Math.sin(a) * t, this.z + Math.cos(a) * t) - this.y - this.move;
+      const end = Math.min(to, from * 1.25);
+      let on = 0;
+      for (let r = 0, last = -Infinity; r < RAYS; r++) { // whoever is still looking needs those as far as w to either side
+        if (best[r] < enough) { for (let q = Math.max(last + 1, r - w, 0); q <= Math.min(RAYS - 1, r + w); q++) asked[on++] = q; last = Math.min(RAYS - 1, r + w); }
+      }
+      if (!on) { for (let r = 0; r < RAYS; r++) if (until[r] > from) until[r] = from; return; }
+      row.fill(-Infinity);
+      for (; t < end; t += t < 250 ? Math.min(2.5, t * 0.2) : 5) for (let k = 0; k < on; k++) {
+        const r = asked[k], up = roofs.at(this.x + sin[r] * t, this.z + cos[r] * t) - this.y - this.move;
         if (up > -Infinity) { const v = up / (up > 0 ? t + this.move : from); if (v > row[r]) row[r] = v; }
       }
-      const w = Math.min(RAYS, 1 + Math.ceil(this.move / from / apart));
+      for (let k = 0, q = 0; q < RAYS; q++) { if (k < on && asked[k] === q) k++; else if (until[q] === Infinity) until[q] = from; }
       for (let r = 0; r < RAYS; r++) {
+        if (best[r] >= enough) continue;
         let least = Infinity;
         for (let q = Math.max(0, r - w); q <= Math.min(RAYS - 1, r + w) && least > -Infinity; q++) if (row[q] < least) least = row[q];
         if (least > houses[at + r]) houses[at + r] = least;
+        if (least > best[r]) best[r] = least;
       }
       while (t >= to) { s++; to *= GROW; }
     }
@@ -115,5 +123,9 @@ export class Horizon {
 
 /** what `town` found, by look and ray: no two look at once */
 const houses = new Float32Array(STEPS * RAYS);
+/** each ray's way, how high it has met houses, from where on it need not look, and who is to look */
+const sin = new Float64Array(RAYS), cos = new Float64Array(RAYS), best = new Float32Array(RAYS), until = new Float64Array(RAYS), asked = new Uint16Array(RAYS);
+/** past a house that stands this steep over the eye (19 degrees) nearly all is hidden, and what stands higher is drawn */
+const STEEP = 0.35;
 
 const turn = (a: number): number => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
