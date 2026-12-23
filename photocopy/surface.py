@@ -352,6 +352,25 @@ def opened(cell: float, wc: np.ndarray, seen: np.ndarray, top: np.ndarray | None
     return out
 
 
+def earthly(c: np.ndarray, classes: np.ndarray) -> np.ndarray:
+    """Teal and turquoise lie on no dry land and on no river's bed. Where a picture from the air shows them it saw water, foam or a
+    cliff's blue shade, and the ground there takes the hue of what lies round it."""
+    n = c.shape[0]
+    k = np.kron(classes, np.ones((n // classes.shape[0],) * 2, classes.dtype)) if classes.shape[0] < n else classes[:: classes.shape[0] // n, :: classes.shape[0] // n]
+    r, g, b = np.moveaxis(c.astype(np.float32), -1, 0)
+    odd = np.clip((b / np.maximum(r, 1e-3) - 1.25) / .5, 0, 1) * np.clip((g / np.maximum(r, 1e-3) - 1.15) / .35, 0, 1) * (k != SNOW)
+    if not (odd > .02).any():
+        return c
+    # that hue, from near by where there is any and from the whole of it where there is not
+    lum = c.astype(np.float32) @ np.float32([.2126, .7152, .0722])
+    ok = (odd < .02).astype(np.float32)
+    small = lambda a: cv2.resize(a, (n // 8, n // 8), interpolation=cv2.INTER_AREA)
+    num, den, all_ = cv2.GaussianBlur(small(c * ok[..., None]), (0, 0), 6), cv2.GaussianBlur(small(ok), (0, 0), 6)[..., None], c[ok > 0].mean(0) if ok.any() else np.float32([.12, .10, .07])
+    hue = cv2.resize(((num + .02 * all_) / (den + .02)).astype(np.float32), (n, n), interpolation=cv2.INTER_LINEAR)
+    hue /= np.maximum(hue @ np.float32([.2126, .7152, .0722]), 1e-4)[..., None]
+    return np.where(odd[..., None] > 0, c * (1 - odd[..., None]) + hue * lum[..., None] * odd[..., None], c).astype(c.dtype)
+
+
 def ashore(wc: np.ndarray, wet: np.ndarray) -> np.ndarray:
     """The land cover with its ten-metre squares of water taken off ground that stands dry: each is what the nearest land is."""
     if wet.shape != wc.shape:
