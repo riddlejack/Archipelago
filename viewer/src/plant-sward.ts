@@ -27,7 +27,7 @@ export interface Shared { eye: N; px: N; gust: (xz: N) => N; ground: PlantGround
 
 /** The builder's swards as a texture: height, fullness, width, tussocks; bend, seed, dry, rows; its own green, stones, how grey that green is; its tuft (plant-tuft.ts). */
 export function swardTable(d: PlantsDoc): THREE.DataTexture {
-  const t = new Float32Array(ROWS * 4 * 4), own: Record<number, number> = { [SOIL]: 0.5, [FOREST]: 0.6, [SAND]: 0.6, [ROCK]: 0.5, [GRAVEL]: 0.6, [SCRUB]: 0.25, [MOWN]: 0.55, 13: 0.55 };
+  const t = new Float32Array(ROWS * 4 * 4), own: Record<number, number> = { [SOIL]: 0.5, [FOREST]: 0.6, [SAND]: 0.6, [ROCK]: 0.5, [GRAVEL]: 0.6, [SCRUB]: 0.25, [MOWN]: 0.12, 13: 0.55 };
   const stones: Record<number, number> = { [GRAVEL]: 1, [BED]: 1, [ROCK]: 0.35, [SOIL]: 0.20, [SCRUB]: 0.10, [SAND]: 0.02, [FOREST]: 0.02 };
   d.sward.forEach((s, i) => {
     t.set([s[0], s[1], s[2] / 1000, s[3]], i * 4);

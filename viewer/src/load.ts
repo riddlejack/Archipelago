@@ -81,6 +81,8 @@ export interface WorldDoc {
   cliffs?: import('./cliffs').CliffsDoc;
   /** surfaces lent by the library (materials.ts): `steep` is the slope that the full swing of a tilt stands for */
   materials?: { steep: number; list: import('./materials').Surface[] };
+  /** the building materials its houses are laid in (facing.ts); which is whose stands in the buildings' facts */
+  facing?: { steep: number; list: import('./materials').Surface[] };
   reliefs?: import('./relief').ReliefDoc[];
   plants?: PlantsDoc;
   /** by kind of ground: the square on most of it, the one in patches between, the share of the second, how much of its colour is its own (photocopy/floor.py) */

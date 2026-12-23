@@ -529,7 +529,7 @@ def bake(ident: str, S, mats, look: Path | None) -> dict:
         for i, t in enumerate(tiles):
             page.paste(t, (sum(q.width + 10 for q in tiles[:i]), 0))
         page.save(look / f"{ident}.jpg", quality=92)
-    return dict(id=ident, name=K["what"], **{"for": K["words"].split()}, tall=K["tall"], wide=K["wide"], pictures=MANY, seeded=2, of=f"Poly Haven, {SCAN}", by=["Rob Tuytel", "Rico Cilliers"], files=files, bytes=sum(size))
+    return dict(id=ident, name=K["what"], **{"for": K["words"].split()}, tall=K["tall"], wide=K["wide"], pictures=MANY, seeded=2, cover=round(float((out > .5).mean()), 3), of=f"Poly Haven, {SCAN}", by=["Rob Tuytel", "Rico Cilliers"], files=files, bytes=sum(size))
 
 
 if __name__ == "__main__":

@@ -321,10 +321,25 @@ def ground(w) -> tuple[np.ndarray, int]:
     return out, n
 
 
+def tended(w, cut: np.ndarray) -> None:
+    """Lawns: ten metres wide, the satellite's squares take in paths, shade and trees, and town air greys them. Where grass that is cut looks green at all
+    it is given the green of a lawn, as bright as it was seen."""
+    c, k = w.data["colours"][0], w.data["classes"][0]
+    if not cut.any():
+        return
+    f = lambda a, n: a[np.ix_(np.arange(n) * a.shape[0] // n, np.arange(n) * a.shape[1] // n)]
+    n = c.shape[0]
+    lawn = (f(k, n) == GRASS) & f(cut, n) | (f(k, n) == PITCH)
+    much = .65 * np.clip((1.02 - c[..., 0] / np.maximum(c[..., 1], 1e-3)) / .12, 0, 1) * ndimage.gaussian_filter(lawn.astype(np.float32), 1.5) * lawn
+    lum = np.minimum(c @ np.array([.3, .6, .1], np.float32), .11)
+    c += much[..., None] * (lum[..., None] * np.array([.66, 1.06, .34], np.float32) - c)
+
+
 def grow(w) -> None:
     """Work out what stands here and say on the receipt how much of it is known."""
     w.data["plants"] = p = describe(w)
     p["low"], n = ground(w)
+    tended(w, p["low"] == 254)
     p["scanned"] = bool((w.data.get("scans") or [None])[0] is not None)
     if n:
         w.note("bushes", "surveyed", "USGS LiDAR", f"{n:,} low bushes stand where the laser met them, as tall as it measured; which species each is, is invented")

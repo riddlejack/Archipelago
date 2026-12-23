@@ -391,6 +391,8 @@ def _classes(w: World):
         if r == 0:
             slope = np.kron(slope, np.ones((2, 2), np.float32))
         over = w.data["near"] if r == 0 else (w.data["mid"] if r == 1 else {})
+        if r < 2 and cov is not None and (pool := (w.data.get("water_wet") or [None] * 2)[r]) is not None and pool.any():
+            cov = surface.ashore(cov, pool)
         bank = w.data.get("bank", {}).get(r)
         if bank is not None and r == 0:
             bank = np.kron(bank, np.ones((2, 2), bool))
@@ -929,7 +931,11 @@ def _houses_off(w: World):
 
 
 def _unshade(w: World):
-    """The satellite came by in the morning, and cliffs threw their shadows over what lies at their feet. The day it came says where."""
+    """The satellite came by in the morning, and cliffs threw their shadows over what lies at their feet. The day it came says where.
+    In the finer pictures from the air the shadow of every tree and bank shows, and is found by its look."""
+    air, g = w.data.get("aerial"), w.grids[0]
+    if air is not None and 2 * g.half / air.shape[0] < 1.5 and len(w.data["near"].get("building", [])) < 40:  # (in a town the streets are painted by rule)
+        w.data["aerial"] = surface.sunlit(air, 2 * g.half / air.shape[0])
     days = sorted({m for m in re.findall(r"_(20\d{6})_", " ".join(w.data.get("passes") or []))})
     if not days:
         return
@@ -947,8 +953,22 @@ def _unshade(w: World):
         w.data["sats"][r], w.data["covers"][r] = surface.unshade(sat, cover, w.ground[r], w.grids[r].cell, high, way, crown)
 
 
+def _sage(w: World):
+    """In sagebrush country the open plain is brush, a clump every step or two, and the land cover calls half of it grass. What is grass there is
+    what stays green: along water, and where hay is grown."""
+    z = flora.zones(flora.at(w.frame.lat, w.frame.lon), w.origin_elevation)
+    if not z or z.get("sagebrush", 0) < .5 * max(z.values()):
+        return
+    for r in (0, 1):
+        cov, sat = w.data["covers"][r], w.data["sats"][r]
+        if cov is not None and sat is not None and cov.shape == sat.shape[:2]:
+            v = cv2.GaussianBlur(np.asarray(sat, np.float32), (0, 0), 6 / w.grids[r].cell)
+            w.data["covers"][r] = np.where((cov == 30) & (v[..., 1] < 1.03 * v[..., 0]), np.uint8(20), cov)
+
+
 def _covers(w: World):
     """The land cover of the ground round the camera, as fine as anything seen from the air shows it."""
+    _sage(w)
     g, cov, sat, air = w.grids[0], w.data["covers"][0], w.data["sats"][0], w.data.get("aerial")
     if cov is None:
         return

@@ -296,12 +296,12 @@ export class Clouds {
     return this.saw(d.xz.mul(reach(max(d.y, 0), this.floor.add(h))).add(shift).sub(this.home), h);
   }
 
-  /** The photo's own sky toward d, in the colours that go to the screen, over `own`. Around it `own` is given what it `lacks`, less and less. */
-  over(d: N, own: N, lacks: N): N {
+  /** The photo's own sky toward d, in the colours that go to the screen, over `own`. Around it `own` is given what it `lacks`, less and less; `bare` takes the photo's edit off. */
+  over(d: N, own: N, lacks: N, bare: (c: N) => N): N {
     const h = this.tall.mul(0.28), at = this.onto(d.xz.mul(reach(max(d.y, 0), this.floor.add(h))).add(this.now).sub(this.home), h).toVar();
     const uv = this.past(at.xy).toVar(), rim = max(abs(at.x), abs(at.y));
     const near = mix(own, own.add(lacks.sample(uv).rgb), smoothstep(1.9, 1, rim).mul(at.z).mul(this.painted).mul(oneMinus(this.aged)));
-    return mix(near, this.paint.sample(uv).level(0).rgb, smoothstep(0.1, 0.7, this.photo.sample(uv).level(0).g).mul(smoothstep(this.wide.mul(0.45).add(1), this.wide.mul(0.2).add(0.8), rim)).mul(at.z).mul(this.painted).mul(oneMinus(this.aged)));
+    return mix(near, bare(this.paint.sample(uv).level(0).rgb), smoothstep(0.1, 0.7, this.photo.sample(uv).level(0).g).mul(smoothstep(this.wide.mul(0.45).add(1), this.wide.mul(0.2).add(0.8), rim)).mul(at.z).mul(this.painted).mul(oneMinus(this.aged)));
   }
 
   /** Its cloud as this picture holds cloud: lit as the photo had it while its own sun is up; later, thin cloud bright and thick cloud grey. */

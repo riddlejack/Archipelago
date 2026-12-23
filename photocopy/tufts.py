@@ -54,6 +54,6 @@ def lend(plants: dict, there: set[int], out: Path) -> int:
             named[part] = f"{PACK}_{f}"
             (Path(out) / named[part]).write_bytes(raw)
             size += len(raw)
-        rows.append({q: e[q] for q in ("id", "name", "tall", "wide", "pictures", "seeded")} | dict(files=named))
+        rows.append({q: e[q] for q in ("id", "name", "tall", "wide", "pictures", "seeded", "cover")} | dict(files=named))
     plants["tufts"], plants["tuft"] = rows, of
     return size

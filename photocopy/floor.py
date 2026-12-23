@@ -65,7 +65,7 @@ def lay(w) -> dict:
     out = {
         FOREST: [*under, .85],
         GRASS: ["straw", earth, .35, .25] if dry else ["turf", "thin-turf", .40, .15],
-        SCRUB: [earth, "straw", .45, .20] if dry else ["thin-turf" if kind != "heath" else "moss-and-leaves", earth, .35, .25],
+        SCRUB: [earth, "straw", .65 if kind == "tropic" else .45, .20] if dry else ["thin-turf" if kind != "heath" else "moss-and-leaves", earth, .35, .25],
         SOIL: [earth, "cracked-clay" if kind == "desert" else "straw" if dry else "thin-turf", .25, .10],
         FIELD: ["tilth", "straw", .5 if season in (8, 9, 10) else .15, .10],
     }

@@ -312,6 +312,10 @@ def tints(seen: dict, said: dict | None = None) -> dict:
             l = max(float(t[0] / n), -1.0)
         if k in others:
             a, b = _agreed((a, b), others[k], OFF if k == "trees" else 1.5 * OFF)  # leaves mirror the sky in every photo, and will here
+        elif k == "trees":  # what colour the leaves had turned that day only the photo knows, but it may have been worked on
+            a, b = .5 * a, .5 * b
+        else:  # one photo has the light of its hour and whatever was done to it since in every colour: the hue the satellite measured stands
+            a = b = 0.0
         m = np.exp([a, 0.0, b])
         out[k] = (m * np.exp(l) / float((m * LUMA).sum() / LUMA.sum())).astype(np.float32)
     return out

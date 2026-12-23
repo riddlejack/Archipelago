@@ -245,7 +245,7 @@ export class Show {
       const want = this.stick ? 1 : 0;
       L.fade.value += (want - L.fade.value) * (1 - Math.exp(-dt * 3));
     }
-    // with the photo drawn right off, the place soon shows in its own colours; it wears the photo's again as soon as that comes back
+    // once the photo has been drawn right off its edit goes too, and what it laid on the place stays in the place's colours
     const bare = this.plain || (this.comparing && this.lampAt <= 0 && !this.anims.size);
     L.truth.value += ((bare ? 1 : 0) - L.truth.value) * (1 - Math.exp(-dt * (bare && !this.plain ? 1.6 : 7)));
     this.marks.update(a.camera, innerWidth, innerHeight, dt);

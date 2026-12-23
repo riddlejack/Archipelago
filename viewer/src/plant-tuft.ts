@@ -18,12 +18,12 @@ type N = any;
 const PX = 512;
 /** `rows` up a card, `cards` a tuft, `stretch`: how many times too broad one is drawn, so that fewer close the ground */
 export const TUFTS: (Ring & { cards: number; stretch: number })[] = [
-  { size: 2, per: 60, rows: [0, 0.35, 0.7, 1], band: [-2, -1, 7, 11], face: 0.12, cards: 2, stretch: 1 },
-  { size: 8, per: 26, rows: [0, 0.5, 1], band: [7, 11, 30, 44], face: 0.7, cards: 1, stretch: 1.35 },
-  { size: 32, per: 4, rows: [0, 1], band: [30, 44, 150, 230], face: 1, cards: 1, stretch: 3 },
+  { size: 2, per: 72, rows: [0, 0.35, 0.7, 1], band: [-2, -1, 7, 11], face: 0.12, cards: 2, stretch: 1 },
+  { size: 8, per: 34, rows: [0, 0.5, 1], band: [7, 11, 30, 44], face: 0.7, cards: 1, stretch: 1.35 },
+  { size: 32, per: 5, rows: [0, 1], band: [30, 44, 150, 230], face: 1, cards: 1, stretch: 3 },
 ];
 
-export interface TuftDoc { id: string; name: string; tall: number; wide: number; pictures: number; seeded: number; files: { colour: string; facts: string } }
+export interface TuftDoc { id: string; name: string; tall: number; wide: number; pictures: number; seeded: number; /** the share of a picture that is grass */ cover: number; files: { colour: string; facts: string } }
 
 /** The pictures of all kinds a world has, a layer each: colour as a share of the usual one with its outline, and which way it faces with what it is. */
 export class TuftSheet {
@@ -61,11 +61,11 @@ export class TuftSheet {
   }
 }
 
-/** For the swards' table: each row's first picture, how tall and wide it is, and how many it has of leaves alone. */
+/** For the swards' table: each row's first picture, how tall and wide it is, and how much of that it covers. */
 export function tuftRow(d: PlantsDoc, row: number): [number, number, number, number] {
   const k = d.tuft?.[row] ?? -1, list = d.tufts ?? [];
-  if (k < 0 || !list[k]) return [-1, 1, 1, 2];
-  return [list.slice(0, k).reduce((s, t) => s + t.pictures, 0), list[k].tall, list[k].wide, list[k].pictures - list[k].seeded];
+  if (k < 0 || !list[k]) return [-1, 1, 1, 0.15];
+  return [list.slice(0, k).reduce((s, t) => s + t.pictures, 0), list[k].tall, list[k].wide, list[k].cover];
 }
 
 export function tuftShape(ring: typeof TUFTS[number]): THREE.BufferGeometry {
@@ -130,7 +130,7 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     const patchy = mix(float(0.55), float(1.4), n1.r).mul(mix(float(0.7), float(1.25), n2.g));
     const full = A.y.mul(mix(patchy, float(1), even)).mul(lush.mul(0.5).add(1)).toVar();
     const tuft = max(step(h.z, full.mul(1.2)), young.mul(0.7)).mul(mix(float(0.7), float(1.2), h.x));
-    const close = float(ring.cards > 1 ? 3.4 : 4.2).div(wide.mul(max(wide.div(ring.stretch), 0.24))).div(ring.per);
+    const close = float(ring.cards > 1 ? 0.50 : 0.62).div(D.w.max(0.04)).div(wide.mul(max(wide.div(ring.stretch), 0.24))).div(ring.per);
     const dens = mix(full, tuft, smoothstep(0.35, 0.75, A.w)).mul(close).mul(site.free).mul(smoothstep(0.35, 0.62, up.y)).mul(step(0.05, site.water)).mul(step(0, D.x));
     const seen = high.mul(S.px).div(dist).toVar(), keep = dens.mul(share(ring, dist)).mul(smoothstep(1.2, 4, seen));
     const shown = clamp(keep.sub(rank).div(0.08), 0, 1).toVar(), tall = high.mul(mix(float(0.5), float(1), shown)).toVar();
@@ -163,7 +163,7 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     vGreen.assign(leaf.mul(tone));
     vStraw.assign(vec4(leaf.mul(ratio).mul(tone), some));
     vHead.assign(leaf.mul(mix(vec3(1.6, 1.25, 1.5), ratio.mul(vec3(0.95, 0.86, 0.82)), smoothstep(0, 0.45, some))).mul(tone));
-    const picture = D.x.add(select(seeded.greaterThan(0.5), D.w, float(0))).add(step(0.5, fract(r.z.mul(7.7).add(card.mul(0.5)))));
+    const picture = D.x.add(seeded.mul(2)).add(step(0.5, fract(r.z.mul(7.7).add(card.mul(0.5)))));
     vUV.assign(vec4(select(r.x.greaterThan(0.5), across, across.negate()).add(0.5), t, picture, seen));
     vSide.assign(side.mul(select(r.x.greaterThan(0.5), float(1), float(-1))));
     vAlong.assign(along);
@@ -186,7 +186,7 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     const n = f.xy.mul(2).sub(1).toVar(), out = normalize(cross(vSide, vAlong));
     pNor.assign(normalize(vSide.mul(n.x).add(vAlong.mul(n.y)).add(out.mul(max(oneMinus(dot(n, n)), 0.01).sqrt()))));
     pDead.assign(max(dead, oneMinus(leafy)));
-    const lit = thin(sky, S.eye, pNor, vUp.xyz, col, oneMinus(pDead.mul(0.45)), mix(float(0.45), float(0.8), smoothstep(60, 12, vUV.w)), float(1));
+    const lit = thin(sky, S.eye, pNor, vUp.xyz, col, oneMinus(pDead.mul(0.88)), mix(float(0.45), float(0.8), smoothstep(60, 12, vUV.w)), float(1));
     pCol.assign(lit.col);
     pNor.assign(lit.normal);
     // thinner than a pixel it is as faint as it is thin: some frames draw it and some do not (pick.ts)

@@ -188,7 +188,8 @@ def _roads(grid: Grid, k: np.ndarray, wc: np.ndarray | None, over: dict) -> np.n
                 m = surf if surf is not None else GRAVEL if wild and (c in ("service", "unknown") or len(pieces) > 1) else ASPHALT
                 rank = 2 + w / 100
             elif c in ("track", "path", "bridleway"):
-                m, rank = surf if surf not in (None, ASPHALT) else GRAVEL, 1
+                # (a footpath nobody laid is trodden earth)
+                m, rank = surf if surf not in (None, ASPHALT) else SOIL if wild and c == "path" else GRAVEL, 1
             else:
                 m, rank = surf if surf not in (None, ASPHALT) else PAVING, 1
             if town and c in ("primary", "secondary", "tertiary", "residential", "unclassified", "living_street"):
@@ -282,6 +283,28 @@ def true_to(picture: np.ndarray, sat: np.ndarray, cell: float) -> np.ndarray:
     return np.clip(a * np.clip(far(sat) / np.maximum(far(a), 0.01), 0.3, 3), 0.005, 0.95)
 
 
+def sunlit(picture: np.ndarray, cell: float) -> np.ndarray:
+    """A picture from the air with the sun let into its shadows. It was taken on some bright noon: behind every tree, bush and bank the ground
+    lies dark and blue, lit by the sky alone. This world casts shadows of its own, so there the ground takes the colour it has in the sun beside."""
+    a = np.clip(picture, 0.004, 1).astype(np.float32) ** 2.2
+    blur = lambda v, m: cv2.GaussianBlur(v.astype(np.float32), (0, 0), m / cell)
+    grey = np.array([.3, .6, .1], np.float32)
+    light, blue = blur(a, .35) @ grey, lambda q: q[..., 2] / np.maximum(q[..., 0], 1e-4)
+    dark = np.zeros(light.shape, bool)
+    for _ in range(3):  # what is in the sun, on the whole, is better known once the shadows are out of it
+        lit = (~dark).astype(np.float32)
+        lit *= light  # (and water, dark as it is, has little say in the colour of its bank)
+        much = blur(lit, 9)
+        sun = blur(a * lit[..., None], 9) / np.maximum(much, 1e-4)[..., None]
+        dark = (light < .5 * (sun @ grey)) & (blue(blur(a, .35)) > 1.12 * blue(sun)) & (much > .003)
+    dark = dark.astype(np.float32)
+    shade = np.exp(blur(np.log(light) * dark, 2) / np.maximum(blur(dark, 2), 1e-3))
+    raised = .85 * sun * np.clip(np.sqrt(light / np.maximum(shade, 1e-5)), .75, 1.2)[..., None]
+    dark = cv2.dilate(dark, np.ones((3, 3), np.uint8))
+    t = blur(dark, .5)[..., None]
+    return np.clip(a * (1 - t) + raised * t, 0, 1) ** (1 / 2.2)
+
+
 def sharper(c: np.ndarray, picture: np.ndarray, cell: float) -> np.ndarray:
     """A ring's colours with the fields, tracks and single bushes of a finer picture of it from the air: its own colours, the picture's shades."""
     n = picture.shape[0]
@@ -317,6 +340,17 @@ def opened(cell: float, wc: np.ndarray, seen: np.ndarray, top: np.ndarray | None
         small = m & ~(cv2.morphologyEx(m.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0)
         out[small] = was[small]
     return out
+
+
+def ashore(wc: np.ndarray, wet: np.ndarray) -> np.ndarray:
+    """The land cover with its ten-metre squares of water taken off ground that stands dry: each is what the nearest land is."""
+    if wet.shape != wc.shape:
+        wet = np.kron(wet, np.ones((wc.shape[0] // wet.shape[0],) * 2, bool))
+    land = wc != 80
+    if not land.any() or wet.shape != wc.shape:
+        return wc
+    near = ndimage.distance_transform_edt(~land, return_distances=False, return_indices=True)
+    return np.where(land | wet, wc, wc[tuple(near)])
 
 
 def classify(grid: Grid, wc: np.ndarray | None, slope: np.ndarray, over: dict, sat: np.ndarray | None = None, bank: np.ndarray | None = None) -> np.ndarray:
@@ -389,15 +423,18 @@ def colour(grid: Grid, k: np.ndarray, sat: np.ndarray | None, detail: np.ndarray
                 rel = lum_s[m] / np.maximum(lum_s[m].mean(), 1e-3)
                 lift = np.where(rel < .62, .62 - (.62 - rel) * .3, rel) / np.maximum(rel, 1e-3)  # a cliff's shadow, the morning it was seen, is not the colour of the ground
                 local = (sat[m] * lift[:, None]) / np.maximum(lum_s[m].mean(), 1e-3) * (mean @ np.array([.3, .6, .1]))
-                base[m] = mean * 0.25 + local * 0.75 if not built else mean * .5 + sat[m] * .5
+                # (well inside its own kind of ground a pixel is trusted nearly whole: a wet meadow is green beside a plain gone to straw)
+                own = .75 if grid.cell >= 8 else (.6 + .34 * ndimage.uniform_filter(m.astype(np.float32), w)[m])[:, None]
+                base[m] = mean * (1 - own) + local * own if not built else mean * .5 + sat[m] * .5
     if aerial is not None:
         # aerial photographs are display-referred: undo the curve, then fit their blur to the base's
         a = np.clip(aerial, 0, 1) ** 2.2
         s = 16 / grid.cell
-        lo = np.stack([ndimage.gaussian_filter(a[..., b], s) for b in range(3)], -1)
-        blo = np.stack([ndimage.gaussian_filter(base[..., b], s) for b in range(3)], -1)
+        dry = (k != BED).astype(np.float32)  # (the river has no say in how bright its banks are)
+        far = lambda v: np.stack([ndimage.gaussian_filter(v[..., b] * dry, s) for b in range(3)], -1)
+        lo, blo = far(a) + 1e-6, far(base) + 1e-6
         g = ndimage.gaussian_filter
-        gain = np.clip(blo / np.maximum(lo, 0.01), 0.3, 3)
+        gain = np.clip(blo / lo, 0.2, 3)
         base, laid = np.clip(a * gain, 0.012, 0.9), base
         if grid.cell < 4:  # the picture has parked cars and the shadows of houses lying on every street
             for c, keep in ((ASPHALT, .2), (PAVING, .3)):

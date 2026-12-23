@@ -25,7 +25,8 @@
     "colour": "lawn.webp",
     "facts": "lawn.n.webp"
    },
-   "bytes": 462950
+   "bytes": 462950,
+   "cover": 0.311
   },
   {
    "id": "turf",
@@ -51,7 +52,8 @@
     "colour": "turf.webp",
     "facts": "turf.n.webp"
    },
-   "bytes": 453384
+   "bytes": 453384,
+   "cover": 0.154
   },
   {
    "id": "meadow",
@@ -81,7 +83,8 @@
     "colour": "meadow.webp",
     "facts": "meadow.n.webp"
    },
-   "bytes": 383208
+   "bytes": 383208,
+   "cover": 0.13
   },
   {
    "id": "bunch",
@@ -111,7 +114,8 @@
     "colour": "bunch.webp",
     "facts": "bunch.n.webp"
    },
-   "bytes": 319704
+   "bytes": 319704,
+   "cover": 0.083
   },
   {
    "id": "moor",
@@ -139,7 +143,8 @@
     "colour": "moor.webp",
     "facts": "moor.n.webp"
    },
-   "bytes": 403812
+   "bytes": 403812,
+   "cover": 0.107
   },
   {
    "id": "savanna",
@@ -167,7 +172,8 @@
     "colour": "savanna.webp",
     "facts": "savanna.n.webp"
    },
-   "bytes": 293964
+   "bytes": 293964,
+   "cover": 0.066
   },
   {
    "id": "sedge",
@@ -194,7 +200,8 @@
     "colour": "sedge.webp",
     "facts": "sedge.n.webp"
    },
-   "bytes": 407016
+   "bytes": 407016,
+   "cover": 0.176
   },
   {
    "id": "hummock",
@@ -219,7 +226,8 @@
     "colour": "hummock.webp",
     "facts": "hummock.n.webp"
    },
-   "bytes": 580582
+   "bytes": 580582,
+   "cover": 0.16
   },
   {
    "id": "cereal",
@@ -244,7 +252,8 @@
     "colour": "cereal.webp",
     "facts": "cereal.n.webp"
    },
-   "bytes": 393950
+   "bytes": 393950,
+   "cover": 0.165
   },
   {
    "id": "broad",
@@ -273,7 +282,8 @@
     "colour": "broad.webp",
     "facts": "broad.n.webp"
    },
-   "bytes": 431586
+   "bytes": 431586,
+   "cover": 0.23
   }
  ]
 }

@@ -198,28 +198,34 @@ def material(ident, name, metres, colour, rough, fits, **more):
 
 
 def finish(ident):
-    """(colour share, relief) as they are kept, and what is known of them."""
+    """(colour share, slope along and up, height from 0 to 1) as they are kept, and what is known of them. What is as broad as the tile itself is
+    mostly taken out, or it would show how the tile repeats."""
     m = MADE[ident]
     t = Tile(m["metres"], ident)
     h, c = m["fn"](t)
-    h = h.astype(np.float32)
+    half = lambda a: a.reshape(KEEP, N // KEEP, KEEP, N // KEEP, *a.shape[2:]).mean((1, 3))
+    c, h = half(np.maximum(np.asarray(c, np.float32), 1e-4)), half(h.astype(np.float32))
+    wide = lambda a: ndimage.gaussian_filter(a, KEEP / 7, mode="wrap", truncate=2.5)
+    h = h - .6 * wide(h)
+    h = h - np.median(h)
     lo, hi = np.quantile(h, [.0005, .9995])
     h = np.clip(h, lo, hi)
-    half = lambda a: a.reshape(KEEP, N // KEEP, KEEP, N // KEEP, *a.shape[2:]).mean((1, 3))
-    c, h = half(np.asarray(c, np.float32)), half(h)
     usual = c.mean((0, 1))
-    share = np.clip(np.sqrt(np.clip(c / usual, 0, 4) / 4), 0, 1)
+    lg = np.log(c / usual)
+    share = np.exp(lg - .7 * np.stack([wide(lg[..., k]) for k in range(3)], -1))
+    share /= share.mean((0, 1))
     px = m["metres"] / KEEP
-    gx, gy = ((np.roll(h, -1, a) - np.roll(h, 1, a)) / (2 * px) for a in (1, 0))
-    k = 1 / np.sqrt(1 + gx * gx + gy * gy)
-    rel = np.stack([-gx * k * .5 + .5, -gy * k * .5 + .5, (h - lo) / max(hi - lo, 1e-9)], -1)
-    return share, rel, dict(depth=round(float(hi - lo), 5), usual=[round(float(v), 4) for v in usual])
+    gx, gy = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / (2 * px), (np.roll(h, 1, 0) - np.roll(h, -1, 0)) / (2 * px)
+    d = max(hi - lo, 1e-9)
+    return share, (gx, gy, (h - lo) / d), dict(depth=round(float(d), 5), level=round(float(-lo / d), 4), usual=[round(float(v), 4) for v in usual])
 
 
 def lit(ident, metres=None, px=700, sun=(-.62, -.52, .58), at=(.13, .21)):
     """A square of it as the eye has it, under a low sun, with the shadows its own height throws."""
-    share, rel, facts = finish(ident)
-    m, w = MADE[ident], MADE[ident]["metres"]
+    share, (gx, gy, z), facts = finish(ident)
+    k = 1 / np.sqrt(1 + gx * gx + gy * gy)
+    share, rel = np.sqrt(np.clip(share, 0, 4)) / 2, np.stack([-gx * k * .5 + .5, gy * k * .5 + .5, z], -1)  # as light sees it, y down
+    w = MADE[ident]["metres"]
     metres = metres or w
     q = (np.arange(px) + .5) / px * metres / w * KEEP
     iy, ix = np.meshgrid(q + at[1] * KEEP, q + at[0] * KEEP, indexing="ij")
@@ -227,7 +233,7 @@ def lit(ident, metres=None, px=700, sun=(-.62, -.52, .58), at=(.13, .21)):
     if metres / w * KEEP > px * 1.3:  # seen from further off than it is kept
         f = metres / w * KEEP / px / 2.4
         share, rel = (np.stack([ndimage.gaussian_filter(a[..., k], f, mode="wrap") for k in range(3)], -1) for a in (share, rel))
-    a, r = read(share) ** 2 * 4 * lin(m["colour"]), read(rel)
+    a, r = read(share) ** 2 * 4 * np.array(facts["usual"]), read(rel)
     nx, ny = r[..., 0] * 2 - 1, r[..., 1] * 2 - 1
     nz = np.sqrt(np.clip(1 - nx * nx - ny * ny, .02, 1))
     L = np.array(sun) / np.linalg.norm(sun)

@@ -500,7 +500,7 @@ def add_buildings(g: Glb, b: Bundle, root: int):
     wall = kind == WALL
     dull = np.ones(3, np.float32)
     col = np.select([(kind == k)[:, None] for k in range(1, 13)],
-                    [f[:, 4:7], f[:, 4:7], f[:, :3], f[:, 8:11], dull * .05, f[:, 16:19], (.17, .10, .055), f[:, 16:19], (.60, .40, .14), (.8, .7, .5), (.08, .1, .11), (.30, .13, .08)], f[:, :3])
+                    [f[:, 4:7], f[:, 4:7], f[:, :3], f[:, 8:11], dull * .05, f[:, 16:19], (.17, .10, .055), f[:, 16:19], (.60, .40, .14), (.8, .7, .5), (.08, .1, .11), (.30, .13, .08)], np.where((kind == 19)[:, None], .012, f[:, :3]))
     col = np.concatenate([np.clip(col, 0, 1), np.ones((len(col), 1))], 1)
     col = (col * 255 + 0.5).astype(np.uint8)
     prims = []
