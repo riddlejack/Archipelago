@@ -4,7 +4,7 @@ The world's 846 ecoregions (`sources/ecoregions.py`) are sorted into some hundre
 each with its grass, its trees (`flora_trees.py`) and its brush and flowers (`flora_plants.py`). Up a mountain one flora
 gives way to the next. A place gets a handful of them: what a botanist would name first, that stands on the ground there
 is, at that height, in that month. Nobody mapped single plants, so which one stands where is made up; that these kinds
-grow here is inferred. Where people have recorded what they saw (`records`), that weighs more than any table.
+grow here is inferred. Where people have recorded what they saw (`sources/gbif.py`), that weighs more than any table.
 """
 
 from __future__ import annotations
@@ -465,12 +465,3 @@ def timber(p: Place, elev: float, river: bool = False, n: int = 6) -> list[dict]
             if m * k > .035:
                 share[t.name, t.latin] = share.get((t.name, t.latin), 0) + m * k
     return [dict(name=a, latin=b) for (a, b), _ in sorted(share.items(), key=lambda t: -t[1])[:n]]
-
-
-def records(lat: float, lon: float, month: int):
-    """What people recorded growing round here about this month, for `choose`; None if nobody can be asked."""
-    try:
-        from .sources import gbif
-        return gbif.plants(lat, lon, month) or None
-    except Exception:  # not there, not allowed out, or nothing known: the tables do
-        return None

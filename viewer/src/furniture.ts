@@ -80,7 +80,15 @@ export class Furniture {
     return ok;
   }
   private open(x: number, z: number, road: Road | null = null): boolean {
-    return !this.built.solid(x, z) && (this.ground.classAt(x, z) !== ASPHALT || (road !== null && road.w < road.drawn));
+    return !this.built.solid(x, z) && !this.before(x, z) && (this.ground.classAt(x, z) !== ASPHALT || (road !== null && road.w < road.drawn));
+  }
+  /** Right before the eyes of somebody standing where the world opens: nothing made up goes there. */
+  private before(x: number, z: number): boolean {
+    for (const v of this.doc.views ?? []) {
+      const u = x - v.x, w = z - v.z, d = Math.hypot(u, w), a = (v.yaw * Math.PI) / 180;
+      if (d < 1.2 || (d < 16 && (u * Math.sin(a) - w * Math.cos(a)) / d > 0.88)) return true;
+    }
+    return false;
   }
   /** On the pavement beside a road, `out` metres from the kerb, looking at the road. */
   private kerb(r: Road, s: number, side: number, out: number): Spot {

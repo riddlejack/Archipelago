@@ -247,7 +247,8 @@ def describe(w) -> dict:
     m, sea = w.grids[1], (w.data.get("water_sea") or [None, None])[1]
     salt = sea is not None and bool((sea & (np.hypot(*m.centres()) < 900)).any())  # spray carries about so far
     wet = dict(fresh=fresh, runs=water_runs(w), sea=salt, tide=share(95) > .02)
-    got, blooms = flora.choose(here, elev, season, there, wet, w.data.get("records"))
+    records = (w.data.get("records") or {}).get("plants")
+    got, blooms = flora.choose(here, elev, season, there, wet, records)
     if snow and there[SNOW] > .5:
         blooms = []  # nothing flowers under it
     # climbing 125 m is like going a degree toward the pole
@@ -266,8 +267,8 @@ def describe(w) -> dict:
     names = dict(ecoregion=here.region.name, biome=ecoregions.BIOMES[here.region.biome], realm=here.region.realm, how="inferred", source=ecoregions.CREDIT[0],
                  trees=flora.timber(here, elev, wet["runs"] or fresh, 8), grasses=turf["names"], shrubs=called(got), flowers=called(blooms),
                  waterside=flora.reeds(here.region.realm) if edge and fresh else [])
-    if w.data.get("records"):
-        names["records"] = len(w.data["records"])
+    if records:
+        names["records"] = len(records)
     return dict(kind=kind, season=season, straw=round(straw, 2), sward=table, bushes=bushes, flowers=flowers, edge=edge, flora=names)
 
 
@@ -283,7 +284,10 @@ def ground(w) -> tuple[np.ndarray, int]:
         # on a slope one cell's highest return stands above its middle without anything growing there
         h = s.surface - s.ground - np.hypot(gx, gy) * .6 * g.cell - .08
         tall = ndimage.binary_dilation(s.surface - s.ground > 2.5, iterations=1)
-        low = np.where((h > .28) & (h < 2.5) & ~tall & (s.roof < .1), h, 0)
+        k = w.data["classes"][0]
+        k = k[::k.shape[0] // h.shape[0], ::k.shape[0] // h.shape[0]]
+        street = ndimage.binary_dilation(np.isin(k, (ASPHALT, PAVING, COBBLE)), iterations=1)  # there it met parked cars, bins and people
+        low = np.where((h > .28) & (h < 2.5) & ~tall & (s.roof < .1) & ~street, h, 0)
         out = np.clip(low * 110, 0, 250).astype(np.uint8)
         n = int(((low > 0) & (low >= ndimage.maximum_filter(low, 3))).sum())
     cut = [(f.geom, 1) for f in w.data.get("near", {}).get("land_use", []) + w.data.get("near", {}).get("land", [])

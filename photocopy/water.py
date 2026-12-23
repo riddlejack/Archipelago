@@ -173,34 +173,6 @@ def _strand(w, g: Grid) -> np.ndarray:
     return surface.rasterize([(f.geom, 1) for f in land if (f.props.get("class") or f.props.get("subtype")) in ("beach", "sand", "shingle") and f.geom.geom_type in ("Polygon", "MultiPolygon")], g) > 0
 
 
-def _beaches(w, ocean) -> None:
-    """A survey from space has a step of metres where a beach meets the sea, since its cells are wider than the slope.
-    Where nobody scanned it, lay the mapped sand the way waves leave it: a foreshore of about 1 in 14 and a flatter top."""
-    if ocean is None or ocean == "far":
-        return
-    done = False
-    for r in (0, 1):
-        g = w.grids[r]
-        sand, sea = _strand(w, g), surface.rasterize([(ocean, 1)], g) > 0
-        if not sand.any() or not sea.any():
-            continue
-        scan = w.data["scans"][r]
-        over = w.ground[r] + _curve(g) + w.origin_elevation
-        dl, do = ndimage.distance_transform_edt(~sea) * g.cell, ndimage.distance_transform_edt(~sand) * g.cell
-        sand &= ndimage.binary_propagation(sand & (dl < 3 * g.cell + 4), mask=sand)  # only sand that reaches the sea
-        if not sand.any():
-            continue
-        do = ndimage.distance_transform_edt(~sand) * g.cell
-        lie = np.minimum(dl * .072, 1.9 + dl * .012) + np.maximum(do - g.cell, 0) * .45
-        m = ~sea & (do < 25) & (dl < 150) & (over > lie)
-        if scan is not None:
-            m &= ~scan.measured
-        w.ground[r] = np.where(m, w.ground[r] - over + lie, w.ground[r]).astype(np.float32)
-        done |= bool(m.any())
-    if done:
-        w.note("beach", "inferred", "Overture Maps", "sand laid at the slope waves leave it; the survey's cells are wider than the beach's edge")
-
-
 def _dark(scan, lab: np.ndarray, G: np.ndarray, cell: float) -> tuple[np.ndarray, np.ndarray]:
     """Water swallows the laser, so the holes in a scan draw a river's edge to the metre on the day it was flown.
     Gives the mapped bodies moved onto those holes, and the ground with each hole at the height of its nearest bank."""
@@ -237,7 +209,6 @@ def fill(w) -> None:
     if ocean is None and cover is not None and ((cover == 80) & (np.abs(abs2) < 6)).mean() > 0.002 and w.origin_elevation < 2500:
         ocean = "far"
     n = len(w.grids)
-    _beaches(w, ocean)
     before = [a.copy() for a in w.ground]
     w.data["wet_far"] = {}  # metres to shore and depth, for the next ring in
     levels, wets, flows, seas = [None] * n, [None] * n, [None] * n, [None] * n
@@ -315,6 +286,7 @@ def fill(w) -> None:
         if r == 2:
             runs[:] = False  # a river four kilometres off is a thread; the ground's own colour carries it
         lr, k = ndimage.label(runs, np.ones((3, 3)))
+        above = w.grids[1].sample(_spread(levels[1], wets[1]), *g.centres()) if k and r == 0 and levels[1] is not None and wets[1].any() else None
         for i, box in enumerate(ndimage.find_objects(lr)):
             m = lr[box] == i + 1
             if m.sum() < 12:
@@ -324,9 +296,8 @@ def fill(w) -> None:
             pad = lambda a: np.pad(a[sl], 1, mode="edge")
             # the piece's box is only an end where the ring itself ends
             head = None
-            if r == 0 and levels[1] is not None:
-                x, z = g.centres()
-                head = pad(w.grids[1].sample(_spread(levels[1], wets[1]), x, z)) if wets[1].any() else None
+            if above is not None:
+                head = pad(above)
             grow = [(0, 0), (0, 0)]
             edge = m.copy()
             keep = [sl[0].start == 0, sl[0].stop == g.n, sl[1].start == 0, sl[1].stop == g.n]
@@ -529,7 +500,26 @@ def banks(w, r: int, k: np.ndarray) -> np.ndarray:
     near = (dist > 0) & (dist < 90) & (over < 1.7) & quick
     if near.sum() < 20:
         return k
-    bare = near & (green < .035) & (lum > np.percentile(lum[near], 35))
+    if float(np.median(w.data["native"][r])) <= 2:
+        # Grass starts where floods seldom reach. Measured against a photo of the Snake River that locks to a pixel, height over the
+        # water and the satellite's green together put its edge right for 86 of 100 points, where green alone managed 72.
+        leaf = np.clip((green + .04) / .12, -.5, 1.5) + .6 * np.clip(over / .8, 0, 1.5) + .1
+        scan = w.data["scans"][r]
+        if scan is not None:  # and a laser sees it itself, a metre at a time: leaves send its infrared back, stones do not
+            I = scan.intensity
+            if I.shape[0] != g.n:
+                q = I.shape[0] // g.n
+                I = I[:q * g.n, :q * g.n].reshape(g.n, q, g.n, q).mean((1, 3))
+            I = ndimage.gaussian_filter(ndimage.median_filter(I, 3), 1 / g.cell)
+            plain = near & scan.measured & (scan.surface - scan.ground < .4) if scan.measured.shape == near.shape else near
+            stones, grass = plain & (over < .3) & (dist > 1.5), plain & (green > .05)
+            if min(stones.sum(), grass.sum()) > 200:
+                lo, hi = np.median(I[stones]), np.median(I[grass])
+                if hi - lo > .08:
+                    leaf = np.clip((I - lo) / (hi - lo), -.5, 1.5) + .6 * np.clip((green + .04) / .12, -.5, 1.5) + .4 * np.clip(over / .8, 0, 1.5)
+        bare = near & (ndimage.gaussian_filter(leaf, .8 / g.cell) < .5) & (lum > np.percentile(lum[near], 12))
+    else:
+        bare = near & (green < .035) & (lum > np.percentile(lum[near], 35))
     edge = (dist > 0) & (dist < 2.2) & (over < .5) & quick
     bare = ndimage.binary_opening(bare, iterations=1) | edge
     up = lambda a: a if a.shape == k.shape else a.repeat(2, 0).repeat(2, 1)

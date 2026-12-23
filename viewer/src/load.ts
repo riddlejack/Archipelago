@@ -22,6 +22,8 @@ export interface PhotoDoc {
   fit?: { method: string; rms_px?: number; at_px?: number; median_px?: number; points?: number; confidence?: string };
   person?: { position: [number, number, number]; height: number; cutout?: string } | null;
   old?: boolean;
+  /** hardly any sky in the frame: what stands above the land is buildings or trees */
+  skyless?: boolean;
   /** what its own sky held (photocopy/skies.py): the sort of cloud, how much of the sky, and a picture of it seen through the photo's own frame */
   sky?: { kind: string; /** not told by night */ cover?: number; high?: number; /** by night, how strong the aurora was */ glow?: number; file?: string; /** the photo with nothing but sky in it */ paint?: string; /** what a metre of its air took of green light */ air?: number };
 }
@@ -53,6 +55,7 @@ export interface WorldDoc {
   };
   trees?: { file: string; count: number };
   cliffs?: import('./cliffs').CliffsDoc;
+  reliefs?: import('./relief').ReliefDoc[];
   plants?: PlantsDoc;
   /** which animals live here, and how they look (photocopy/life.py) */
   life?: import('./life').LifeDoc;

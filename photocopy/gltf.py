@@ -352,6 +352,33 @@ def add_ground(g: Glb, b: Bundle, root: int, eyes: np.ndarray, detail: float) ->
     return ([near] if near else []) + patches
 
 
+# ------------------------------------------------------------------------------------------------ cliffs
+
+def add_cliffs(g: Glb, b: Bundle, root: int):
+    """Rock faces, whose points carry their own colour."""
+    d = b.doc.get("cliffs")
+    if not d:
+        return
+    n = sum(t["points"] for t in d["tiles"])
+    P = b.bin(d["position"], np.uint8).reshape(2, 3, n)
+    P = (P[0].astype(np.uint16) << 8 | P[1]).T
+    N = b.bin(d["normal"], np.int8).reshape(4, n)[:3].T
+    C = b.bin(d["colour"], np.uint8).reshape(4, n).T
+    Q, at, v = b.bin(d["quads"], np.int32), 0, 0
+    pos, idx = [], []
+    for t in d["tiles"]:
+        k, m = t["points"], t["quads"] * 4
+        pos.append(np.cumsum(P[v:v + k], axis=0, dtype=np.uint16) * np.float32(t["step"]) + np.array(t["at"], np.float32))
+        q = np.cumsum(Q[at:at + m]).reshape(-1, 4) + v
+        idx.append(np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]))
+        v, at = v + k, at + m
+    N = N.astype(np.float32)
+    c = (C[:, :3] / 255.0) ** 2.2 * (C[:, 3:] / 255.0)  # glTF multiplies by linear colour
+    mat = g.material("Rock face", rough=0.95, both=True)
+    g.node("Rock faces", root, [g.primitive(np.concatenate(idx).astype(np.uint32), mat, POSITION=np.concatenate(pos).astype(np.float32),
+                                            NORMAL=N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-6), COLOR_0=c.astype(np.float32))])
+
+
 # ------------------------------------------------------------------------------------------------ water
 
 def add_water(g: Glb, b: Bundle, root: int, patches: list[Patch]):
@@ -759,6 +786,7 @@ def build(doc: dict, files: dict[str, bytes], detail: float = 1.0, card: bool = 
     root = g.node(doc.get("title") or "Place", extras=dict(photocopy="world", **keep))
     eyes = np.array([p["pose"]["position"] for p in doc.get("photos") or []] or [[0, 1.6, 0]], float)
     patches = add_ground(g, b, root, eyes, detail)
+    add_cliffs(g, b, root)
     add_water(g, b, root, patches)
     add_buildings(g, b, root)
     add_trees(g, b, root, eyes, detail)

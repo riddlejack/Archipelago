@@ -1,8 +1,17 @@
-"""What the sky was doing: hourly reanalysis for any place and hour since 1940 (Open-Meteo, no key)."""
+"""What the sky was doing: hourly reanalysis for any place and hour since 1940 (no key).
+
+Open-Meteo is asked first, because its grid is finer. It answers only so many questions a day from one address, and an office or a
+cloud shares one address between many, so ERA5 itself, kept in the open by Google, stands behind it."""
 
 from __future__ import annotations
 
+import math
+import struct
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+
+import numpy as np
+import pyarrow as pa
 
 from .. import net
 
@@ -10,21 +19,89 @@ ARCHIVE = "https://archive-api.open-meteo.com/v1/archive"
 MARINE = "https://marine-api.open-meteo.com/v1/marine"
 CREDIT = ("Weather by Open-Meteo.com, ECMWF reanalysis (CC BY 4.0)", "https://open-meteo.com/")
 
+ERA5 = "https://storage.googleapis.com/gcp-public-data-arco-era5/ar/full_37-1h-0p25deg-chunk-1.zarr-v3"
+ERA5_CREDIT = ("Weather: ERA5 hourly reanalysis, Copernicus Climate Change Service (Hersbach et al.), via Google Cloud public data",
+               "https://cloud.google.com/storage/docs/public-datasets/era5")
+
 HOURLY = ("temperature_2m,relative_humidity_2m,dew_point_2m,precipitation,snowfall,snow_depth,cloud_cover,cloud_cover_low,cloud_cover_mid,"
           "cloud_cover_high,wind_speed_10m,wind_direction_10m,is_day")
 
 
-def at(lat: float, lon: float, t: datetime) -> dict:
+def at(lat: float, lon: float, t: datetime) -> tuple[dict, tuple[str, str]]:
+    """The weather of that hour, and whom to thank for it."""
     t = t.astimezone(timezone.utc)
-    day = t.strftime("%Y-%m-%d")
     if t > datetime.now(timezone.utc) - timedelta(hours=1):
         raise net.Unavailable("no record of the weather yet")
+    try:
+        return _open_meteo(lat, lon, t), CREDIT
+    except net.Unavailable as first:
+        try:
+            return _era5(lat, lon, t), ERA5_CREDIT
+        except net.Unavailable as second:
+            raise net.Unavailable(f"{first}; {second}") from second
+
+
+def _open_meteo(lat: float, lon: float, t: datetime) -> dict:
+    day = t.strftime("%Y-%m-%d")
     j = net.get_json(ARCHIVE, params=dict(latitude=round(lat, 3), longitude=round(lon, 3), start_date=day, end_date=day, hourly=HOURLY,
                                           wind_speed_unit="ms", timezone="UTC"))
     h = {k: v[t.hour] for k, v in j["hourly"].items() if k != "time"}
     if h.get("cloud_cover") is None:
         raise net.Unavailable("the weather record has a gap at this hour")
     return h
+
+
+def _era5(lat: float, lon: float, t: datetime) -> dict:
+    hour = int((t.replace(minute=0, second=0, microsecond=0) - datetime(1900, 1, 1, tzinfo=timezone.utc)).total_seconds() // 3600)
+    cell = min(max(round((90 - lat) * 4), 0), 720) * 1440 + round((lon % 360) * 4) % 1440
+    names = ("2m_temperature", "2m_dewpoint_temperature", "total_precipitation", "snowfall", "snow_depth", "total_cloud_cover", "low_cloud_cover",
+             "medium_cloud_cover", "high_cloud_cover", "10m_u_component_of_wind", "10m_v_component_of_wind")
+    with ThreadPoolExecutor(len(names)) as pool:
+        T, dew, rain, snow, lie, cover, low, mid, high, u, v = pool.map(lambda n: _cell(f"{ERA5}/{n}/{hour}.0.0", cell), names)
+    if cover is None or T is None:
+        raise net.Unavailable("ERA5 has no record of this hour yet")
+    h = dict(temperature_2m=T - 273.15, cloud_cover=100 * cover)
+    if dew is not None:
+        wet = lambda c: math.exp(17.625 * c / (243.04 + c))
+        h |= dict(dew_point_2m=dew - 273.15, relative_humidity_2m=min(100 * wet(dew - 273.15) / wet(T - 273.15), 100))
+    for k, x in (("cloud_cover_low", low), ("cloud_cover_mid", mid), ("cloud_cover_high", high)):
+        h |= {} if x is None else {k: 100 * x}
+    # both are kept as metres of water: rain is told in millimetres, fallen snow in centimetres and lying snow in metres of snow,
+    # taken as ten and four times as deep as the water in it
+    h |= {} if rain is None else dict(precipitation=max(1000 * rain, 0))
+    h |= {} if snow is None else dict(snowfall=max(1000 * snow, 0))
+    h |= {} if lie is None else dict(snow_depth=max(4 * lie, 0))
+    if u is not None and v is not None:
+        h |= dict(wind_speed_10m=math.hypot(u, v), wind_direction_10m=math.degrees(math.atan2(-u, -v)) % 360)
+    return {k: round(x, 3) for k, x in h.items()}
+
+
+def _cell(url: str, n: int) -> float | None:
+    """Number n out of a blosc-packed picture of the whole Earth, without fetching the rest of it."""
+    head = net.piece(url, 0, 16)
+    if head is None:
+        return None
+    flags, size, _, block = struct.unpack_from("<BBII", head, 2)
+    if len(head) < 16 or flags & 2 or flags >> 5 != 1:
+        raise net.Unavailable("ERA5 is packed in a way that is not known here")
+    k = n * size // block
+    a = struct.unpack("<I", net.piece(url, 16 + 4 * k, 4))[0]
+    raw = net.piece(url, a, block + 64)  # a packed block is never longer than itself and its few counts
+    whole = _unpack(raw, flags, size, min(block, struct.unpack_from("<I", head, 4)[0] - k * block), block)
+    x = float(np.frombuffer(whole, "<f4")[n - k * block // size])
+    return x if math.isfinite(x) else None
+
+
+def _unpack(raw: bytes, flags: int, size: int, length: int, block: int) -> bytes:
+    parts = 1 if flags & 16 or length < block else size  # a block is packed one byte of each number at a time, but for the last
+    out, i, each = [], 0, length // parts
+    for _ in range(parts):
+        packed = struct.unpack_from("<i", raw, i)[0]
+        body = raw[i + 4:i + 4 + packed]
+        out.append(body if packed == each else pa.decompress(body, decompressed_size=each, codec="lz4_raw", asbytes=True))
+        i += 4 + packed
+    b = b"".join(out)
+    return np.frombuffer(b, np.uint8).reshape(size, -1).T.tobytes() if flags & 1 else b
 
 
 def sea(lat: float, lon: float, t: datetime) -> dict | None:
