@@ -19,7 +19,38 @@ To bake them again: `cd islands/site && npm run islands:restore`, which fetches 
 
 ## Trees and shrubs (`photocopy/library/`)
 
-Every tree, shrub, twig, leaf and flower in it is ours: drawn by the recipes in `library/make/` and baked with [Blender](https://www.blender.org). No scan, photo or model of anybody else's went in. They are given to the public domain ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)). Which species to make first was counted from Overture Maps places; none of that data is in the files.
+Every tree, shrub, twig, leaf and flower in it is ours: drawn by the recipes in `library/make/` and baked with [Blender](https://www.blender.org). No model or photo of anybody else's went into them. They are given to the public domain ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)). Which species to make first was counted from Overture Maps places; none of that data is in the files.
+
+What was right and wrong about each tree was judged beside openly licensed photos from [iNaturalist](https://www.inaturalist.org) and [Open Images](https://storage.googleapis.com/openimages/web/index.html). They were looked at and are not in the files.
+
+The bark on the trunks is scanned: 24 scans by [Poly Haven](https://polyhaven.com), all [CC0](https://polyhaven.com/license), fetched and made ready by `library/make/bark.py`. The barks of coconut palm, aspen and birch, which they have no scan of, are drawn by the same file.
+
+| scan | our name |
+| --- | --- |
+| [jolcham oak bark 01](https://polyhaven.com/a/jolcham_oak_bark_01) | oak |
+| [bark willow](https://polyhaven.com/a/bark_willow) | willow |
+| [bark willow 02](https://polyhaven.com/a/bark_willow_02) | willow_old |
+| [bark platanus](https://polyhaven.com/a/bark_platanus) | plane |
+| [pine bark](https://polyhaven.com/a/pine_bark) | pine |
+| [knotted pine bark](https://polyhaven.com/a/knotted_pine_bark) | pine_knotted |
+| [metasequoia bark](https://polyhaven.com/a/metasequoia_bark) | redwood |
+| [japanese cedar bark](https://polyhaven.com/a/japanese_cedar_bark) | cedar |
+| [chinese cedar bark](https://polyhaven.com/a/chinese_cedar_bark) | cypress |
+| [eucalyptus bark](https://polyhaven.com/a/eucalyptus_bark) | eucalyptus |
+| [bark bluegum](https://polyhaven.com/a/bark_bluegum) | bluegum |
+| [palm bark](https://polyhaven.com/a/palm_bark) | palm |
+| [palm tree bark](https://polyhaven.com/a/palm_tree_bark) | palm_ringed |
+| [fever tree bark](https://polyhaven.com/a/fever_tree_bark) | acacia |
+| [japanese camphor bark](https://polyhaven.com/a/japanese_camphor_bark) | camphor |
+| [japanese hackberry bark](https://polyhaven.com/a/japanese_hackberry_bark) | hackberry |
+| [chinese hackberry bark](https://polyhaven.com/a/chinese_hackberry_bark) | hackberry_warty |
+| [japanese zelkova bark](https://polyhaven.com/a/japanese_zelkova_bark) | zelkova |
+| [sakura bark](https://polyhaven.com/a/sakura_bark) | cherry |
+| [trident maple bark](https://polyhaven.com/a/trident_maple_bark) | maple |
+| [japanese sycamore](https://polyhaven.com/a/japanese_sycamore) | sycamore |
+| [bark brown 02](https://polyhaven.com/a/bark_brown_02) | rough |
+| [bark brown 01](https://polyhaven.com/a/bark_brown_01) | ridged |
+| [tree bark 03](https://polyhaven.com/a/tree_bark_03) | furrowed |
 
 ## Rock (`photocopy/library/stone/`)
 
