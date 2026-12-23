@@ -68,6 +68,8 @@ export interface PlantsDoc {
   low?: { file: string; n: number };
   /** the same squares: how well a river feeds what grows there, 0 to 255; on a bar, how far it is from bare stones to turf */
   feed?: { file: string; n: number };
+  /** how hard the wind off the sea cuts what grows here, 0 to 255, in squares of `cell` metres */
+  blown?: { file: string; n: number; cell: number };
 }
 type Rgb = [number, number, number];
 /** One surface a world holds, by docs/photocopy/MATERIALS.md's fields. */
