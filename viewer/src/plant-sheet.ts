@@ -12,6 +12,8 @@ const COLS = 8, CELL = 256;
 /** rows a corner's v is counted in; the sheet has as many as it needs */
 export const SHEET_ROWS = 8;
 const WHOLE = [SOLID, BODY, BARK, SWORD, RIB];
+/** feathers, whose leaflets run together into one leaf once they are finer than the screen: left as they are they would glitter with every step */
+const FEATHERS = [FROND, PINNA, BRACKEN];
 const slots = new Map<number, number>();
 /** Where on the sheet a cell's (s, t) lies: s across from -1 to 1, t up from 0 to 1. */
 export function onSheet(cell: number, s: number, t: number): [number, number] {
@@ -58,15 +60,19 @@ export function sprays(): { sheet: THREE.DataTexture; rows: number } {
 
 /** Half as large each time, no cell bleeding into the next, and each with the share of leaf that the drawing has. */
 function copies(base: Uint8Array, W: number, H: number, cells: number): { data: Uint8Array; width: number; height: number }[] {
-  const out = [{ data: base, width: W, height: H }], CUT = 0.34 * 255, whole: number[] = [];
+  const out = [{ data: base, width: W, height: H }], CUT = 0.34 * 255, whole: number[] = [], feathers = FEATHERS.map((c) => slots.get(c));
   for (let k = 0; k < cells; k++) { // the gaps take the leaves' mean colour, so that edges don't darken
     const x0 = (k % COLS) * CELL, y0 = Math.floor(k / COLS) * CELL, sum = [0, 0, 0, 0];
     let on = 0;
     for (let y = 0; y < CELL; y++) for (let x = 0; x < CELL; x++) { const i = ((y0 + y) * W + x0 + x) * 4, a = base[i + 3]; if (a > CUT) on++; for (let c = 0; c < 3; c++) sum[c] += base[i + c] * a; sum[3] += a; }
     whole.push(on / CELL ** 2);
-    const m = [0, 1, 2].map((c) => (sum[3] ? (sum[c] / sum[3]) * 0.92 : 128));
+    const m = [0, 1, 2].map((c) => (sum[3] ? (sum[c] / sum[3]) * (feathers.includes(k) ? 0.60 : 0.92) : 128)); // between leaflets it stays dark, for when they have run together
     for (let y = 0; y < CELL; y++) for (let x = 0; x < CELL; x++) { const i = ((y0 + y) * W + x0 + x) * 4, q = Math.min(1, base[i + 3] / 200); if (q < 1) for (let c = 0; c < 3; c++) base[i + c] = base[i + c] * q + m[c] * (1 - q); }
   }
+  const outline = new Map(feathers.flatMap((k) => (k === undefined ? [] : [k])).map((k) => { // how far out each feather goes on either side, row by row
+    const x0 = (k % COLS) * CELL, y0 = Math.floor(k / COLS) * CELL, side = [-1, 1].map((s) => { const row = Array.from({ length: CELL }, (_, y) => { for (let q = CELL / 2 - 1; q > 0; q--) if (base[((y0 + y) * W + x0 + CELL / 2 + s * q) * 4 + 3] > CUT) return q; return 0; }); return row.map((_, y) => { let m = 0, c = 0; for (let j = -9; j <= 9; j++) if (row[y + j] !== undefined) { m += row[y + j]; c++; } return (m / c) * 0.94; }); });
+    return [k, side] as const;
+  }));
   for (let n = CELL / 2, src = base, sw = W; n >= 1; n /= 2) {
     const w = COLS * n, h = (H / CELL) * n, d = new Uint8Array(w * h * 4), thick = new Float32Array(w * h);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -81,6 +87,15 @@ function copies(base: Uint8Array, W: number, H: number, cells: number): { data: 
     }
     // small enough and even a thin spray has to stay a mark on the screen
     if (n >= 4) for (let k = 0; k < cells; k++) {
+      const edge = outline.get(k), shut = Math.min(1, Math.max(0, 1.6 - n / 53)); // three dots from leaflet to leaflet: half shut; one and a half: one leaf
+      if (edge && shut) {
+        const f = CELL / n;
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+          const at = (x + 0.5) * f - CELL / 2, far = edge[at < 0 ? 0 : 1][Math.floor((y + 0.5) * f)], i = ((Math.floor(k / COLS) * n + y) * w + (k % COLS) * n + x) * 4 + 3, fill = Math.min(1, Math.max(0, (far - Math.abs(at)) / f + 0.5)) * 255;
+          d[i] = d[i] * (1 - shut) + fill * shut;
+        }
+        continue;
+      }
       const x0 = (k % COLS) * n, y0 = Math.floor(k / COLS) * n, v: number[] = [];
       for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) v.push(thick[(y0 + y) * w + x0 + x]);
       v.sort((a, b) => b - a);
