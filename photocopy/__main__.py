@@ -132,7 +132,8 @@ def _likely(arr):
     """What each part of the photo shows, or None without that network."""
     from . import parts
     try:
-        return parts.likely(arr, close=False)
+        v = parts.likely(arr, close=False)
+        return parts.likely(arr) if .04 < (v.argmax(-1) == parts.WATER).mean() else v  # a shore to go by is worth a closer look
     except Unavailable as e:
         print(f"  the network that names a photo's parts could not be fetched, so the solver goes without: {e}")
 

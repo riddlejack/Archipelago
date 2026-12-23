@@ -17,7 +17,8 @@ export interface Pose {
 }
 export interface PhotoDoc {
   /** the people in it, cut out, and how far from the camera they stood */
-  people?: { file: string; distance: number };
+  /** `apart`: a picture whose shade says which lot of people each pixel is nearest to, counted from 1, and how far off each lot stands */
+  people?: { file: string; distance: number; apart?: { file: string; distances: number[] } };
   /** one over the distance of each of its pixels (photocopy/unfold.py) */
   unfold?: { file: string; width: number; height: number; top: number };
   id?: string; file: string; thumb?: string; width: number; height: number; title?: string; pose: Pose; when?: string; credit?: string; licence?: string; url?: string;
