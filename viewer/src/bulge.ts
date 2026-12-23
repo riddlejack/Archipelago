@@ -9,6 +9,7 @@ import { noiseTexture } from './noise';
 export interface Broad { heights: Float32Array; side: number; metres: number; depth: number; turns: boolean; ways: number; lie?: readonly [number, number, number] }
 
 const HOPS = 12; // corners from an open edge that still feel it
+const SLANT = 0.6; // how far it may stand out for each metre from there
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const fract = (x: number) => x - Math.floor(x);
@@ -16,12 +17,19 @@ const fract = (x: number) => x - Math.floor(x);
 /** Numbers the corners that tiles share. Each tile rounds its corners in its own way, a fraction of a millimetre apart, so one that lies near the edge
  *  between two names is looked for under both: else the two sides of a seam part. */
 export function namer(): { of(x: number, y: number, z: number): number; count(): number } {
-  const names = new Map<string, number>(), both = (q: number) => { const r = q * 100, i = Math.round(r), d = r - i; return Math.abs(d) > 0.4 ? [i, i + Math.sign(d)] : [i]; };
+  // centimetres along x and z in twenty bits each, and thirteen of height: two corners eighty metres apart on one plumb line are never both on a rim
+  const names = new Map<number, number>(), name = (i: number, j: number, k: number) => ((i + 524288) * 1048576 + k + 524288) * 8192 + (j & 8191);
+  const near = (r: number) => { const d = r - Math.round(r); return Math.abs(d) > 0.4 ? Math.sign(d) : 0; };
   return {
     of(x, y, z) {
-      const X = both(x), Y = both(y), Z = both(z);
-      for (const i of X) for (const j of Y) for (const k of Z) { const n = names.get(`${i},${j},${k}`); if (n !== undefined) return n; }
-      names.set(`${X[0]},${Y[0]},${Z[0]}`, names.size);
+      x *= 100; y *= 100; z *= 100;
+      const i = Math.round(x), j = Math.round(y), k = Math.round(z), a = near(x), b = near(y), c = near(z);
+      for (let n = 0; n < 8; n++) {
+        if ((n & 1 && !a) || (n & 2 && !b) || (n & 4 && !c)) continue;
+        const got = names.get(name(n & 1 ? i + a : i, n & 2 ? j + b : j, n & 4 ? k + c : k));
+        if (got !== undefined) return got;
+      }
+      names.set(name(i, j, k), names.size);
       return names.size - 1;
     },
     count: () => names.size,
@@ -134,6 +142,7 @@ export function bulge(tiles: THREE.BufferGeometry[], b: Broad, free: (x: number,
     }
   }
   for (const [k, n] of edges) if (n === 1) shared[Math.floor(k / S)] = shared[k % S] = 0;
+  const enough = (b.depth * 0.8) / SLANT; // from here on an edge no longer holds anything back
   for (let hop = 0; hop < HOPS; hop++) {
     for (const { P, I, who, far } of all) {
       for (let k = 0; k < far.length; k++) if (who[k] >= 0) far[k] = Math.min(far[k], shared[who[k]]);
@@ -141,8 +150,8 @@ export function bulge(tiles: THREE.BufferGeometry[], b: Broad, free: (x: number,
         const v = round(I, i);
         for (let e = 0; e < 4; e++) {
           const p = v[e], q = v[(e + 1) % 4];
-          if (Math.min(far[p], far[q]) > 1e8) continue;
-          const d = Math.hypot(P[p * 3] - P[q * 3], P[p * 3 + 1] - P[q * 3 + 1], P[p * 3 + 2] - P[q * 3 + 2]);
+          if (far[p] > enough && far[q] > enough) continue;
+          const x = P[p * 3] - P[q * 3], y = P[p * 3 + 1] - P[q * 3 + 1], z = P[p * 3 + 2] - P[q * 3 + 2], d = Math.sqrt(x * x + y * y + z * z);
           far[p] = Math.min(far[p], far[q] + d);
           far[q] = Math.min(far[q], far[p] + d);
         }
@@ -160,7 +169,7 @@ export function bulge(tiles: THREE.BufferGeometry[], b: Broad, free: (x: number,
     for (let k = 0; k < n; k++) {
       const x = P[k * 3], y = P[k * 3 + 1], z = P[k * 3 + 2], nx = G[k * 4] / 127, ny = G[k * 4 + 1] / 127, nz = G[k * 4 + 2] / 127;
       // ledges stay level: things stand on them. A photographed face is where it is
-      const much = smooth(0.85, 0.6, ny) * (W ? 1 - Math.max(0, W[k * 4 + 2] / 127) : 1), room = Math.min(far[k] * 0.6, free(x, y, z));
+      const much = smooth(0.85, 0.6, ny) * (W ? 1 - Math.max(0, W[k * 4 + 2] / 127) : 1), room = Math.min(far[k] * SLANT, free(x, y, z));
       if (much <= 0 || room <= 0) continue;
       out[k] = Math.min(Math.max(0, high(x, y, z, nx, ny, nz, level) - foot) * b.depth * 0.8 * much, room);
     }
