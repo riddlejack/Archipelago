@@ -87,6 +87,7 @@ class Job:
     deck: object | None = None
     rail: list = field(default_factory=list)  # the deck's open sides
     plan: dict | None = None  # what a house shares with its row (victorian.py)
+    hour: float = 10.17  # what the clocks say
 
 
 OWN = 390.0  # how far along a moulding lies when it means: of the stone of the wall behind it (facade.ts)
@@ -301,14 +302,14 @@ def build_one(j: Job):
     a = roofs.principal(poly)[0]
     lie = (poly.centroid.x, poly.centroid.y, math.cos(a), math.sin(a))
     M = Mesh()
-    M.lie = lie
+    M.lie, M.hour = lie, j.hour
     from . import landmarks
     done = landmarks.build(j, M, rng)
     if done is None:
         if j.tags.get("thing"):
             return None  # a tower or a statue that cannot be told is left out: no house stands there
         M = Mesh()
-        M.lie = lie
+        M.lie, M.hour = lie, j.hour
         blocks, seen = shape(j, rng)
         stand(j, M, blocks, rng)
         done = (max(float(np.max(b.top(*np.asarray(b.poly.exterior.coords)[:, :2].T))) for b in blocks), seen, all(b.kind == FLAT for b in blocks))
@@ -1344,7 +1345,10 @@ def raise_all(w, log) -> None:
             jobs[-1].floor, jobs[-1].posts, jobs[-1].deck, jobs[-1].rail = stilts
         keys.append(key)
     vernacular.repaint(jobs, pairs, hood)
+    from .bundle import zone
+    now = w.when.astimezone(zone(lat, w.frame.lon))
     for j in jobs:
+        j.hour = now.hour + now.minute / 60
         oldtowers.suit(j)
     close = [i for i, j in enumerate(jobs) if j.near and not j.tags.get("thing")]
     if close:

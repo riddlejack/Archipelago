@@ -388,6 +388,8 @@ def _choose(p: dict, height: float, area: float, where: str, rng, block: float, 
         return replace(f, roof=("#5f6b3c", "#6a7040"), roof_skin=STUCCO, chimney=.4) if f.name == "nordic cabin" and rng.random() < .16 else f  # turf
     if m == "glass":
         return FAMILIES["curtain wall"]
+    if c == "office" and area > 2200 and 13 < height < 75 and m is None and where not in ("nyc", "us_east"):  # floors so deep came with air conditioning, and most of them behind glass
+        return FAMILIES[pick((("curtain wall", 5), ("office ribbon", 2), ("office grid", 1)), float((rng.random() * .8 + block * .2) % 1))]
     if height > 27:
         # homes, unless the map says work; downtown, the higher the likelier an office
         homes = c in FLATS or s == "residential"
