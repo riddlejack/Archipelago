@@ -645,7 +645,7 @@ def as_they_were(u: dict, trees: np.ndarray, lost: np.ndarray, reach: float = 25
     if u.get("sure") is None or u.get("wet") is None or not len(trees):
         return share, lost
     away = np.hypot(trees[:, 0] - c.x, trees[:, 2] - c.z)
-    far = np.flatnonzero((away > 60) & (away < reach))
+    far = np.flatnonzero((away > 10) & (away < reach))  # (nearer than that nobody can say, and `gone` clears the tripod's own place)
     T = trees[far]
     up = np.linspace(.08, 1, 24)
     h, w = u["free"].shape
@@ -662,8 +662,10 @@ def as_they_were(u: dict, trees: np.ndarray, lost: np.ndarray, reach: float = 25
         past = (inside & (at < np.where(u["sure"][y, x], 1 / 1.08, 1 / 1.6))).reshape(-1, 24)
         inside = inside.reshape(-1, 24)
         bare &= inside[:, :8].all(1) & u["wet"][y, x].reshape(-1, 24)[:, :8].all(1)  # open water where it would stand
-        first = 24 - np.minimum.accumulate(past[:, ::-1], 1).sum(1)  # everything from here up is seen past
-        tops.append(np.where(inside.all(1), np.where(first >= 24, 1, up[np.minimum(first, 23)]), np.nan))
+        # everything from here up is seen past; a near one goes on out of the top of the frame, and what holds just below its edge holds above
+        out = np.minimum.accumulate(~inside[:, ::-1] & (px[:, 1] < 0).reshape(-1, 24)[:, ::-1], 1)[:, ::-1]
+        first = 24 - np.minimum.accumulate((past | out)[:, ::-1], 1).sum(1)
+        tops.append(np.where((inside.sum(1) >= 3) & (inside | out | (px[:, 1] >= h).reshape(-1, 24)).all(1), np.where((first >= 24) | (past.sum(1) < 1), 1, up[np.minimum(first, 23)]), np.nan))
     tops = np.array(tops)
     known = np.isfinite(tops).all(0)
     top = np.where(known, np.median(np.nan_to_num(tops, nan=1), 0), 1)
@@ -683,7 +685,7 @@ def as_they_were(u: dict, trees: np.ndarray, lost: np.ndarray, reach: float = 25
     share[far] = np.clip(top, 0, 1)
     none = share < .22
     none[far] |= bare
-    lost[far] = none[far]  # small, not gone
+    lost[far] = np.where(known | (away[far] > 60), none[far], lost[far])  # small, not gone
     share[none] = 1
     return share, lost
 
