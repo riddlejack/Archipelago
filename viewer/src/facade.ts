@@ -13,7 +13,7 @@ import type { Source, WorldDoc } from './load';
 import { sampleLayer, type Layers } from './terrain';
 import type { Sky } from './sky';
 import { noiseTexture } from './noise';
-import { indoors, lampLight, mirrored, openSky, thrownLight } from './lamplight';
+import { hollowed, indoors, lampLight, mirrored, openSky, thrownLight } from './lamplight';
 import { SHOP_HIGH, lotNode } from './openings';
 import { face as facing, ways } from './facing';
 import { Surfaces } from './materials';
@@ -1029,7 +1029,8 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
     pM.assign(metal);
     pE.assign(emit.add(col.mul(oneMinus(metal)).mul(lampLight(p.add(n.mul(1.2)), p.y.sub(f8.x)).add(thrownLight(p, N0, p.y.sub(f8.x)).mul(ao)))));
     // (what a pane mirrors has the houses across the street in it already)
-    pA.assign(mix(ao.mul(openSky(p, N0, p.y.sub(f8.x)).mul(0.72).add(0.28)), ao, metal.mul(cityShare(p))));
+    // (and what of the sky the houses hide is hollow.ts's to say where it is asked; said twice, a street's shaded walls went black)
+    pA.assign(mix(ao.mul(mix(openSky(p, N0, p.y.sub(f8.x)).mul(0.72).add(0.28), float(1), hollowed)), ao, metal.mul(cityShare(p))));
     pW.assign(vec4(n, max(p.y.sub(f8.x), 0)));
     pS.assign(sunny);
     return vec4(max(col, vec3(0)), 1);
