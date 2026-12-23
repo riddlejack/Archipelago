@@ -14,6 +14,8 @@ export const NEAR = 0.3;
 const STEPS = 88;
 /** How much of its lead over red and blue a green keeps, whatever the photo's palette. */
 const LEAF = 0.75;
+/** How far the patches in which the photo wears away move over with every metre up a wall. */
+const UPHILL = vec2(0.73, 0.41);
 
 export function aim(camera: THREE.PerspectiveCamera, p: Pose, aspect = camera.aspect): void {
   camera.position.set(...p.position);
@@ -263,7 +265,7 @@ export class PhotoLayer {
       const away = smoothstep(0.05, 1.5, this.moved).toVar();
       // from beside the spot the frame's edge would lie on the ground like the edge of a rug: let it wear away in patches
       const wear = (at2: N, edge: N) => smoothstep(0, 0.035, edge.sub(texture(noiseTexture(), at2.div(9)).level(0).r.mul(0.09).add(texture(noiseTexture(), at2.div(2.3)).level(0).b.mul(0.05))));
-      const inside = step(0, rim).mul(mix(float(1), mix(wear(w.xz, rim), smoothstep(0, 0.03, rim), sky), away)).mul(step(1e-3, qz)).toVar();
+      const inside = step(0, rim).mul(mix(float(1), mix(wear(w.xz.add(UPHILL.mul(w.y)), rim), smoothstep(0, 0.03, rim), sky), away)).mul(step(1e-3, qz)).toVar();
       const saw = metres(texture(this.depth.depthTexture as THREE.Texture, uv).r, this.nf.x, this.nf.y, this.reversed).toVar();
       const same = mix(oneMinus(smoothstep(0.012, 0.03, abs(saw.sub(qz)).sub(0.25).div(max(qz, 1)))), step(NOTHING * 0.5, saw), sky);
       // what the photo shows nearer than this point hides it
@@ -295,7 +297,7 @@ export class PhotoLayer {
         // a guess of the world's that stands where the photo saw nothing gives way
         const clear = inside.mul(step(qz.mul(q0), 0.9)).mul(sky.oneMinus());
         const first = max(step(hit.z, z.mul(1.03).add(0.4)), clear);
-        const eye = this.world.mul(vec4(0, 0, 0, 1)).xz, down = eye.add(this.world.mul(vec4(ray, 0)).xz.mul(hit.z));
+        const spot = this.world.mul(vec4(ray.mul(hit.z), 1)).xyz, down = spot.xz.add(UPHILL.mul(spot.y));
         const lies = oneMinus(smoothstep(0.05, 0.14, abs(hit.z.div(max(z, 0.1)).sub(1)))); // on our ground, not standing over it
         const whole = mix(float(1), wear(down, min(min(hit.x, oneMinus(hit.x)), oneMinus(hit.y))), lies);
         const ours = texture(this.near, floor(hit.xy.mul(this.fold.xy)).add(0.5).div(this.fold.xy)).level(0).g; // ground or a house, which the world has
