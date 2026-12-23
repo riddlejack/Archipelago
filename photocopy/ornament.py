@@ -257,7 +257,7 @@ def column(M, c, y0, y1, r, order="corinthian", d=(1.0, 0.0), sides=None, start=
     lathe(M, c, [(r, y0 + base), (r * 0.985, y0 + H * 0.36), (r * 0.86, top)] if fine else [(r, y0 + base), (r * 0.86, top)], n, TRIM, start, sweep)
     if order == "corinthian":
         R = r * 0.86
-        size = "n" if fine and r > 0.8 and afford(M, "capitals", 3500, 45000) else "f" if (fine or r > 0.5) and afford(M, "capitals", 1300, 60000) else None
+        size = "n" if fine and r > 0.8 and afford(M, "capitals", 8000, 72000) else "f" if (fine or r > 0.5) and afford(M, "capitals", 1700, 76000) else None
         if size:
             carved(M, size + "c", c, top, (-d[1], d[0]), (R, cap / 2.5, R))
         else:
@@ -284,7 +284,7 @@ def pilaster(M, a, d, u, w, y0, y1, o, rich=True):
     base, cap = min(w * 0.5, H * 0.07), min(w * (1.0 if rich else 0.42), H * 0.14)
     M.ledge(p, q, y0, y0 + base, o * 1.35)
     M.ledge(p, q, y0 + base, y1 - cap, o)
-    if rich and w > 1 and afford(M, "flat capitals", 1300, 60000):  # half a capital, pressed flat
+    if rich and w > 1 and afford(M, "flat capitals", 1700, 76000):  # half a capital, pressed flat
         n = out(d)
         k = min(w * 1.15, H * 0.14)
         carved(M, "fc", at(a, d, u, o * 0.15), y1 - k, n, (w * 0.5, k / 2.5, o * 0.85))
