@@ -410,14 +410,14 @@ export class PhotoLayer {
         const known = texture(this.near, floor(hit.xy.mul(this.fold.xy)).add(0.5).div(this.fold.xy)).level(0).g.toVar(); // 1 ground or a house, which the world has; 2 a front the photo shows clean and whole
         const ours = step(0.5, known).toVar(), wall = steep(hit.xy).toVar();
         // a house keeps such a front when the photo is put away, and no other has any of the photo then (far off, its distances are only written down to a metre or two)
-        const front = step(1.5, known).mul(this.fronts).mul(oneMinus(smoothstep(0.7, 1.4, abs(hit.z.sub(z)).sub(z.mul(0.012))))).toVar(), plenty = smoothstep(BLURRED, CLEAR, fine(hit.xy)).toVar();
-        // (what grows within a few steps hides the ground it grows on, and lies as near as that does)
-        const close = oneMinus(smoothstep(6, 9, hit.z)).mul(oneMinus(ours)).toVar();
-        const stands = oneMinus(max(lies.mul(oneMinus(close)), ours)).mul(step(hit.z.mul(mix(float(1.12), float(0.8), close)), z)).mul(smoothstep(2.6, 3.4, hit.z)).mul(oneMinus(smoothstep(60, 90, hit.z)));
+        const front = step(1.5, known).mul(oneMinus(smoothstep(0.7, 1.4, abs(hit.z.sub(z)).sub(z.mul(0.012))))).mul(this.fronts).toVar(), plenty = smoothstep(BLURRED, CLEAR, fine(hit.xy)).toVar();
+        // (what grows within a few steps hides the ground it grows on, and lies as near as that does; and ground of ours the photo sees past is not there)
+        const close = oneMinus(smoothstep(9, 13, hit.z)).mul(oneMinus(ours)).toVar();
+        const stands = oneMinus(max(lies.mul(oneMinus(close)), ours)).mul(max(step(hit.z.mul(mix(float(1.12), float(0.8), close)), z), clear.mul(close))).mul(smoothstep(2.6, 3.4, hit.z)).mul(oneMinus(smoothstep(60, 90, hit.z)));
         // and the ground below its lens as far off as the photo still has a line or two for every quarter of a metre of it
         const drop = this.world.mul(vec4(0, 0, 0, 1)).y.sub(this.rise).sub(spot.y).toVar();
         const lawn = ours.mul(lies).mul(oneMinus(wall)).mul(smoothstep(2, 4, this.focal.x.mul(this.wide).mul(max(drop, 0)).div(max(hit.z.mul(hit.z), 1)))).mul(away);
-        const share = hit.w.mul(turn).mul(first).mul(whole).mul(mix(max(max(stands, front), lawn), float(1), away.mul(this.fade))).mul(mix(float(1), plenty, front)).mul(some).toVar();
+        const share = hit.w.mul(turn).mul(first).mul(whole).mul(mix(max(max(stands, front), lawn), oneMinus(ours.mul(wall).mul(oneMinus(this.fronts))), away.mul(this.fade))).mul(mix(float(1), plenty, front)).mul(some).toVar();
         col.assign(mix(col, plainly(texture(this.picture, hit.xy).level(0).rgb).mul(this.dim), share));
         k.assign(max(k, share));
       });
