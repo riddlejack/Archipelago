@@ -3,7 +3,7 @@
 // solid world is drawn: the bed is seen through it, bent, and the far bank is mirrored by marching along it.
 import * as THREE from 'three/webgpu';
 import {
-  Break, Discard, Fn, If, Loop, abs, asin, attribute, dFdx, dFdy, cameraFar, cameraNear, cameraPosition, cameraProjectionMatrix, cameraProjectionMatrixInverse, cameraViewMatrix, clamp, cos, dot, exp, float, floor, fract,
+  Break, Discard, Fn, If, Loop, abs, asin, attribute, dFdx, dFdy, cameraFar, cameraNear, cameraPosition, cameraProjectionMatrix, cameraProjectionMatrixInverse, cameraViewMatrix, clamp, cos, dot, exp, exp2, float, floor, fract,
   interleavedGradientNoise, int, length, log2, max, min, mix, normalize, oneMinus, positionGeometry, positionWorld, pow, reflect, renderGroup, screenCoordinate, screenUV, select, sin,
   smoothstep, sqrt, step, texture, uniform, uv, varying, vec2, vec3, vec4, viewportDepthTexture, viewportSharedTexture, atan,
 } from './nodes';
@@ -674,13 +674,20 @@ out.assign(vec3(e.at, 1));
         // where waves have been breaking the water is full of fine air, which turns it pale, and rags of foam drift about on it
         const surf = K.swell ? oneMinus(smoothstep(0.8, 2.3, m.y.div(m.z.mul(K.swell).max(0.05)))).mul(smoothstep(0.1, 0.6, m.z.mul(K.swell))).mul(smoothstep(0.1, 0.5, m.y)).toVar() : float(0);
         milk.assign(surf.mul(0.4).add(b.y.mul(0.5)).min(1));
-        const w = max(b.y, film.y).max(surf.mul(texture(noiseTexture(), P.xz.div(61).add(this.clock.mul(0.002))).level(0).r.mul(0.9).sub(0.05))).add(cap).toVar();
+        const w = max(b.y, film.y).max(surf.mul(texture(noiseTexture(), P.xz.div(61).add(this.clock.mul(0.002))).level(0).r.mul(0.9).add(K.swell ? smoothstep(0.8, 3, K.swell).mul(0.17).sub(0.05) : -0.05))).add(cap).toVar();
         froth.assign(0.7);
         If(w.greaterThan(0.02), () => {
           const sway = slope.mul(1.4), grain = (size: number, o: N) => texture(this.lace, P.xz.add(sway).div(size).add(o)).grad(gx.div(size), gy.div(size));
           const n = texture(noiseTexture(), P.xz.div(13).add(this.clock.mul(0.006))).level(0).toVar();
           const l0 = grain(7.7, n.rg.mul(0.16)).toVar(), l1 = grain(2.3, n.gr.mul(0.22)).toVar();
-          const net = l0.g.mul(0.62).add(l1.g.mul(0.42)).add(n.b.sub(0.5).mul(0.35)).toVar(), soft = smoothstep(0.12, 1.1, wide1).toVar();
+          const net = l0.g.mul(0.62).add(l1.g.mul(0.42)).add(n.b.sub(0.5).mul(0.35)).toVar(), soft = smoothstep(2.2, 9, wide1).toVar();
+          // the net is torn at every size: from far, where its threads run together, its rags still have edges
+          If(wide1.greaterThan(0.1), () => {
+            const lev = wide1.div(0.1).log2().min(4.99).toVar(), up = floor(lev).toVar(), a = exp2(up).toVar(), k = lev.sub(up).toVar();
+            const rag = (m: N) => { const by = m.mul(7.7).toVar(), sm = m.mul(2.9).toVar(), o = n.rg.mul(0.05).add(m.mul(0.137)); return texture(this.lace, P.xz.div(by).add(o)).grad(gx.div(by), gy.div(by)).g.mul(0.66).add(texture(this.lace, P.xz.div(sm).sub(o)).grad(gx.div(sm), gy.div(sm)).g.mul(0.38)); };
+            const far1 = mix(rag(a), rag(a.mul(2)), k).add(n.b.sub(0.5).mul(0.35).mul(smoothstep(4, 1, wide1)));
+            net.assign(mix(net, far1, smoothstep(0.1, 0.3, wide1)));
+          });
           // how much is white here: a cut through the net, or far off just its share
           const cut = oneMinus(w.min(1.1)), sharp = smoothstep(cut.sub(0.13), cut.add(0.17), net), share = smoothstep(0.08, 0.95, w).mul(0.95);
           white.assign(mix(sharp, share, soft).mul(smoothstep(0.02, 0.16, w)));
