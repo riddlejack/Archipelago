@@ -44,6 +44,8 @@ Python 3.11 or later and about 6 GB of free memory. No accounts, no keys, no gra
 - **Hear it.** Press M: the cars that are there, that country's sirens, that region's birds at that hour, leaves, rain, sea, bells. None of it is a recording.
 - **Move the sun.** The light is the true light for that hour, day and spot. So are the moon and the dark.
 - **Let the day pass.** Press T and a whole day goes by in twenty-four minutes.
+- **Trams and cable cars.** Where the map has tracks in the street, rails lie in the road and cars run on them: San Francisco's cable cars with people on the running boards, Lisbon's little yellow ones, long low trams elsewhere. They wait at their real stops and at red lights. Press B to hop on a cable car.
+- **Boats on the bay.** Off a town by the sea or a great lake, sailing boats cross the wind there and back, motor boats and a ferry go their rounds, and a container ship passes far out. The water is measured; who is out on it is made up.
 - **Find stories.** Something true that happened on a corner is told when you come by, on foot or on wheels, and gold dots on the phone show where more are waiting. You and your agents write them, one line each, with where it was read.
 - **Run errands.** Press E and somebody a few streets away is waiting for flowers, soup or a forgotten key. The way there shows on your phone, along the real streets, and they wave from the kerb when you come. It works in every town.
 - **Film your ride.** Press J while riding and again to stop: the clip is saved with its sound, ready to share.

@@ -430,7 +430,7 @@
     0.63,
     0.57
    ],
-   "size": 61424,
+   "size": 74662,
    "source": "photocopy",
    "licence": "CC0-1.0"
   },
@@ -478,7 +478,7 @@
     0.24,
     0.21
    ],
-   "size": 88952,
+   "size": 98466,
    "source": "photocopy",
    "licence": "CC0-1.0"
   },
@@ -501,8 +501,8 @@
   "baobab": {
    "name": "baobab (drawn)",
    "metres": [
-    2.4,
-    4.8
+    3.4,
+    6.8
    ],
    "depth": 0.03,
    "colour": [
@@ -510,7 +510,7 @@
     0.33,
     0.3
    ],
-   "size": 133456,
+   "size": 155186,
    "source": "photocopy",
    "licence": "CC0-1.0"
   },
@@ -526,7 +526,55 @@
     0.25,
     0.19
    ],
-   "size": 203546,
+   "size": 208538,
+   "source": "photocopy",
+   "licence": "CC0-1.0"
+  },
+  "cottonwood": {
+   "name": "cottonwood (drawn)",
+   "metres": [
+    1.4,
+    2.8
+   ],
+   "depth": 0.045,
+   "colour": [
+    0.27,
+    0.245,
+    0.205
+   ],
+   "size": 251422,
+   "source": "photocopy",
+   "licence": "CC0-1.0"
+  },
+  "honey_locust": {
+   "name": "honey_locust (drawn)",
+   "metres": [
+    1.2,
+    2.4
+   ],
+   "depth": 0.016,
+   "colour": [
+    0.23,
+    0.2,
+    0.165
+   ],
+   "size": 123966,
+   "source": "photocopy",
+   "licence": "CC0-1.0"
+  },
+  "elm": {
+   "name": "elm (drawn)",
+   "metres": [
+    1.4,
+    2.8
+   ],
+   "depth": 0.026,
+   "colour": [
+    0.25,
+    0.235,
+    0.21
+   ],
+   "size": 276392,
    "source": "photocopy",
    "licence": "CC0-1.0"
   }

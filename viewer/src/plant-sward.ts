@@ -11,7 +11,7 @@ import { noiseTexture } from './noise';
 import { BED, FOREST, GRAVEL, MOWN, PlantGround, ROCK, SAND, SCRUB, SOIL } from './plant-ground';
 import { gathered } from './rocks';
 import type { Sky } from './sky';
-import { FALLEN, STREWN, fallenMap, leafMaterial, leaves, type FallenDoc } from './plant-leaves';
+import { FALLEN, LYING, STREWN, fallenMap, leafMaterial, leaves, type FallenDoc } from './plant-leaves';
 import { TUFTS, tuftMaterial, tuftRow, tuftShape, type TuftSheet } from './plant-tuft';
 import type { Layers } from './terrain';
 import { STONES, type Cut, type Ring } from './sward-sums';
@@ -23,7 +23,7 @@ type N = any;
 
 export const ROWS = 17;
 
-export interface Shared { eye: N; px: N; gust: (xz: N) => N; ground: PlantGround; sky: Sky; table: THREE.DataTexture; /** the usual colour of the country's rock, where that is known */ rock: readonly number[] | null }
+export interface Shared { eye: N; px: N; gust: (xz: N) => N; ground: PlantGround; sky: Sky; table: THREE.DataTexture; /** the usual colour of the country's rock, where that is known */ rock: readonly number[] | null; /** how much of all that falls from the trees lies there now, 0 to 1 */ lying: N; /** and how much of that is brown by now, over what always is */ stale: N }
 
 /** The builder's swards as a texture: height, fullness, width, tussocks; bend, seed, dry, rows; its own green, stones, how grey that green is; its tuft (plant-tuft.ts). */
 export function swardTable(d: PlantsDoc): THREE.DataTexture {
@@ -42,8 +42,8 @@ export function swardTable(d: PlantsDoc): THREE.DataTexture {
 
 /** The sward's first two rows as the river has changed them: on a bar next to nothing where floods wash it, seedlings above and turf at the top of it; elsewhere a meadow kept full and tall. */
 export function watered(row: N, A: N, B: N, C: N, feed: N): void {
-  const bar = step(row.toFloat().sub(GRAVEL).abs(), 0.5).toVar(), up = smoothstep(0.70, 1.04, feed).toVar(), rich = mix(smoothstep(0.1, 0.7, feed), up, bar).toVar();
-  A.assign(vec4(A.x.mul(mix(float(1), mix(float(1.15), float(1.7), bar), rich)), max(A.y, mix(rich.mul(0.98), up.mul(up).mul(1.05), bar)), mix(A.z, float(0.0050), rich), mix(A.w, float(0.42), rich)));
+  const bar = step(row.toFloat().sub(GRAVEL).abs(), 0.5).toVar(), up = smoothstep(0.42, 0.98, feed).toVar(), rich = mix(smoothstep(0.1, 0.7, feed), up, bar).toVar();
+  A.assign(vec4(A.x.mul(mix(float(1), mix(float(1.15), float(1.7), bar), rich)), max(A.y, mix(rich.mul(0.98), up.mul(up).mul(1.05).add(up.mul(0.10)), bar)), mix(A.z, float(0.0050), rich), mix(A.w, float(0.42), rich)));
   B.z.assign(B.z.mul(oneMinus(rich.mul(0.7))));
   C.x.assign(mix(C.x, float(0.35), rich));
 }
@@ -236,6 +236,7 @@ export const cutStones = (g: PlantGround): Promise<{ loose: Cut; heap: Cut | nul
 export class Sward {
   readonly group = new THREE.Group();
   readonly tiles: Tiles[] = [];
+  private readonly litter: Tiles[] = [];
   private readonly ball = new THREE.Sphere();
 
   constructor(sheet: TuftSheet, readonly S: Shared, layers: Layers, stones: Awaited<ReturnType<typeof cutStones>>, fallen: { doc: FallenDoc; bytes: Uint8Array } | null = null) {
@@ -271,10 +272,11 @@ export class Sward {
     for (const r of TUFTS) add(r, has(r.size, false), tuftShape(r), tuftMaterial(r, S, sheet));
     if (fallen) {
       const { n } = fallen.doc, side = g.half * 2, map = fallenMap(fallen.doc, fallen.bytes);
-      for (const ring of [FALLEN, STREWN]) {
+      for (const ring of [FALLEN, LYING, STREWN]) {
         const k = Math.floor(side / ring.size), a = new Uint8Array(k * k);
         for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) if (fallen.bytes[(Math.floor(((j + 0.5) / k) * n) * n + Math.floor(((i + 0.5) / k) * n)) * 4 + 3] > 3) a[j * k + i] = 1;
         add(ring, a, leaves(ring), leafMaterial(ring, S, map, g.x0, g.z0, side));
+        this.litter.push(this.tiles[this.tiles.length - 1]);
       }
     }
     STONES.forEach((r, i) => {
@@ -285,7 +287,8 @@ export class Sward {
   }
 
   select(eye: THREE.Vector3, view: THREE.Frustum): void {
-    for (const t of this.tiles) t.select(eye, view, this.ball, this.S.ground);
+    for (const t of this.litter) t.mesh.visible = this.S.lying.value > 0.05;
+    for (const t of this.tiles) if (t.mesh.visible || !this.litter.includes(t)) t.select(eye, view, this.ball, this.S.ground);
   }
 }
 
@@ -296,5 +299,5 @@ export const shared = (ground: PlantGround, sky: Sky, d: PlantsDoc, rock: readon
     const w = sky.wind.mul(time.mul(0.8));
     return texture(noiseTexture(), xz.sub(w).div(62)).level(0).r.mul(0.75).add(texture(noiseTexture(), xz.sub(w.mul(1.35)).div(19)).level(0).g.mul(0.35)).sub(0.12);
   };
-  return { eye, px, gust, ground, sky, table: swardTable(d), rock };
+  return { eye, px, gust, ground, sky, table: swardTable(d), rock, lying: uniform(d.fallen?.much ?? 1), stale: uniform(0) };
 };

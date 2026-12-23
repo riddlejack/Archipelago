@@ -58,8 +58,12 @@ export interface PlantsDoc {
   bushes: { form: string; leaf: Rgb; h: [number, number]; per: Record<string, number>; wide: number; bloom: Rgb | null; wet: [number, number] | null; slope: number; fed?: [number, number] | null; brush?: import('./plant-bush').BrushDoc }[];
   flowers: { form: string; colour: Rgb; eye: Rgb; size: number; h: [number, number]; per: Record<string, number>; months: [number, number] }[];
   edge: { reed: number; sedge: number; h: [number, number]; leaf: Rgb } | null;
+  /** the same place in its twelve months, January first: how brown its wild grass and its lawns stand, how much of what fell from the trees still lies, the share of trees that drop their leaves.
+   *  `now` is the month it was made for. A month tells only what differs then; a bush: its form, leaf, flowers and which of `brushes` it wears */
+  year?: { now: number; wild: number[]; lawn: number[]; fallen: number[]; leafy: number; brushes: Record<string, import('./plant-bush').BrushDoc>;
+    months: { straw: number; sward?: number[][]; flowers?: PlantsDoc['flowers']; edge?: Rgb; bushes: ([string, Rgb, Rgb | null, string | null] | null)[] }[] };
   /** hedges and beds, each plant where it was put (photocopy/garden.py): seven floats for each, its kind, x, z, height, turn, width and lightness. `box`: how long and how broad a piece of hedge is, metres, and how ragged */
-  garden?: { kinds: { form: string; leaf: Rgb; bloom: Rgb | null; h: [number, number]; box?: [number, number, number] }[]; file: string };
+  garden?: { kinds: { form: string; leaf: Rgb; bloom: Rgb | null; h: [number, number]; /** the months it flowers in, and what it is in winter: green, twigs, gone */ months?: [number, number]; winter?: string; box?: [number, number, number] }[]; file: string };
   /** a byte a metre of the near ring: 0 nothing known, 1-250 a bush's height in cm, 254 cut grass, 255 built on */
   low?: { file: string; n: number };
   /** the same squares: how well a river feeds what grows there, 0 to 255; on a bar, how far it is from bare stones to turf */
@@ -98,7 +102,7 @@ export interface WorldDoc {
   close?: Pick<Ring, 'half' | 'cx' | 'cz' | 'cell' | 'height' | 'sky'> | null;
   buildings?: {
     vertices: number; triangles: number; count: number; walls: number; stride: number; position: string; origin: string; normal: string; uv: string; kind: string; index: string; building: string;
-    row: string; rows: string; facts: string; spans: string; shops: { n: string | null; k: number; c: string }[]; shop_row: number;
+    row: string; rows: string; facts: string; spans: string; shops: { n: string | null; k: number; c: string; /** what the map calls it */ t?: string }[]; shop_row: number;
     /** what stands on the roofs (photocopy/rooftops.py) */
     items?: string;
   };
@@ -130,6 +134,8 @@ export interface WorldDoc {
   views?: ViewDoc[];
   /** where somebody stands to look: x, z, eye height, compass bearing or null */
   stands?: [number, number, number, number | null][];
+  /** drives before houses: where cars stand on them (x, z, which way they look), and where they come to the street */
+  drives?: { cars: [number, number, number][]; mouths: [number, number][] };
   /** car parks' bays: x, z, which way whoever stands there faces, and 1 where the laser met a car or -1 where nobody knows (photocopy/carparks.py) */
   bays?: [number, number, number, 1 | -1][];
   ocean: { level: number } | null;
@@ -146,6 +152,10 @@ export interface WorldDoc {
   /** which lamps stand along the footpaths, where somebody has looked */
   lamps?: string;
   labels: { name: string; kind: string; x: number; y: number; z: number }[];
+  /** tracks in the streets and what runs on them (trams.ts; photocopy/trams.py) */
+  trams?: import('./trams').TramsDoc;
+  /** the tracks of an elevated railway (photocopy/elevated.py), and what runs on them (trains.ts) */
+  elevated?: import('./trains').ElevatedDoc;
   /** true things to be told at a spot, written by people (photocopy/touches.py) */
   stories?: { title: string; text: string; x: number; y: number; z: number }[];
   peaks?: { name: string; x: number; y: number; z: number; elevation: number | null }[];
@@ -249,7 +259,7 @@ export function files(doc: WorldDoc): Set<string> {
   const out = new Set<string>(), look = (v: unknown): void => {
     if (typeof v === 'string') { if (/^[\w-]+(\.[\w-]+)*\.(gzb|webp)$/.test(v)) out.add(v); } else if (v && typeof v === 'object') for (const x of Object.values(v)) look(x);
   };
-  for (const [k, v] of Object.entries(doc)) if (!['photos', 'files', 'receipt', 'credits', 'peaks', 'folk', 'streets', 'labels', 'stories', 'year'].includes(k)) look(v);
+  for (const [k, v] of Object.entries(doc)) if (!['photos', 'files', 'receipt', 'credits', 'peaks', 'folk', 'streets', 'labels', 'stories', 'year', 'trams'].includes(k)) look(v);
   return out;
 }
 

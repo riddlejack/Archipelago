@@ -17,6 +17,8 @@ export interface Kit {
   rock: unknown;
   houses: KitHouse[];
   shops: { n?: string | null; k: number; c: string }[];
+  /** the colours walls were seen to have hereabouts (square roots of what they send back), how common each is, and how much that weighs against the kit's own; the browser puts it in */
+  hues?: { pot: [string, number][]; weight: number; wide: boolean; /** seen on so many houses */ of: number };
   ground: { colour: Record<string, Rgb> };
   receipt: WorldDoc['receipt']; credits: WorldDoc['credits'];
 }
@@ -41,12 +43,28 @@ export interface Part { files: Files; doc: Partial<WorldDoc> }
 /** Half-widths and cells of the four squares, as `photocopy make` has them. */
 export const RINGS = [{ half: 512, n: 1024 }, { half: 4096, n: 1024 }, { half: 32768, n: 2048 }, { half: 131072, n: 1024 }] as const;
 
+/** The door of a garage: the middle of its foot, the way out of it, half its width; and how much of the wall is the garage's, to either side of that. */
+export interface Garage { x: number; z: number; nx: number; nz: number; half: number; a: number; b: number }
+/** Whose garage it is: a house by its number on the map. */
+export type Yards = Record<string, Garage>;
+export type Living = 'city' | 'suburb' | 'country';
+/** Water of the near square, on its cells. `level` counts only where `wet` does. */
+export interface Shore { banks: Float64Array[]; wet: Uint8Array; level: Float32Array; firm: Uint8Array | null; walls: Quay[] }
+/** A wall along the water: points of the bank, the way inland at each, the water's level and the ground's behind it. */
+export interface Quay { p: [number, number][]; n: [number, number][]; low: number[]; top: number[] }
+
 export interface Plot {
   frame: Frame;
   kit: Kit;
+  /** how people live on the spot: between walls, on lawns, or far apart */
+  living: Living;
+  /** the garages of a suburb; nothing where a house's own kit says whether it has one */
+  yards: Yards | null;
   seed: number;
   /** one a ring, all round the spot */
   lands: Land[];
+  /** the water of the near square: its banks, which cells lie under it and how high it stands there; and where the ground behind a quay is firm */
+  shore: Shore | null;
   /** metres of the sea's level in this frame, at the spot */
   sea: number;
   /** by layer: building, building_part, segment, water, land, land_use, land_cover, infrastructure, place */

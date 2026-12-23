@@ -617,6 +617,7 @@ def _trees(w: World):
     decks = [(b.outline.buffer(5 + np.clip((b.y - b.low).max() / 5, 0, 13)), 1) for b in w.data.get("bridges") or [] if b.outline is not None and (b.y - b.low).max() > 4]
     decks += [(q, 1) for b in w.data.get("bridges") or [] for q in spans.feet(b)]
     houses = ndimage.gaussian_filter(built[1].astype(np.float32), 5)
+    quarter = ndimage.gaussian_filter(built[1].astype(np.float32), 450 / g1.cell)  # (before decks and water, where no tree stands either, are counted in)
     for r, g in enumerate(w.grids[:2]):
         wet = (w.data.get("wet") or {}).get(r)
         if decks:
@@ -648,8 +649,6 @@ def _trees(w: World):
 
     def watered(T):
         return np.max([q.sample(a, T[:, 0], T[:, 1], 0) for q, a in wets], 0) if wets else np.zeros(len(T))
-
-    quarter = ndimage.gaussian_filter(built[1].astype(np.float32), 450 / g1.cell)
 
     def settled(T):
         """0 in open country to 1 among houses. A park in the middle of a city was planted too, and has the city's trees, not the wood that stood there before."""

@@ -232,9 +232,11 @@ def fit_roads(segments, buildings, cc: str | None) -> None:
     roads = [s for s in segments if s.props.get("subtype") == "road" and s.props.get("class") in CARRIAGE and s.geom.length > 1]
     walls = [q for f in buildings if not f.props.get("is_underground") and f.geom.area > 25 for q in getattr(f.geom, "geoms", [f.geom])]
     tree = shapely.STRtree(walls) if walls else None
+    rails = shapely.union_all([s.geom for s in segments if s.props.get("subtype") == "rail" and s.props.get("class") == "tram" and not raised(s)])
     for s in roads:
         p, c = s.props, s.props["class"]
         p.pop("fits", None)
+        p.pop("tracks", None)
         wide = width_of(s)
         told = any(r.get("value") for r in p.get("width_rules") or [])
         if not told and not p.get("open") and cc in WIDE_LANDS and c in WIDE and not raised(s):
@@ -245,6 +247,11 @@ def fit_roads(segments, buildings, cc: str | None) -> None:
             # a corner or a gatehouse may stand in the way at one spot; a tenth of the street may not
             if len(d) > .35 * len(at):
                 wide = min(wide, max(2.8, 2 * float(np.quantile(np.concatenate([d, np.full(len(at) - len(d), 20.0)]), .1)) - 2.2))
+        if not rails.is_empty and not raised(s) and s.geom.length > 4:  # tram tracks lie in the road and not over its kerb
+            along = rails.intersection(s.geom.buffer(wide / 2 + .8, cap_style="flat"))
+            if along.length > .6 * s.geom.length:
+                off = shapely.distance(s.geom, shapely.points([q.interpolate(d).coords[0][:2] for q in getattr(along, "geoms", [along]) if q.length > 1 for d in np.arange(.5, q.length, 3)]))
+                p["tracks"], wide = True, max(wide, 2 * float(np.quantile(off, .9)) + 2.8) if len(off) else wide
         p["fits"] = round(float(wide), 2)
 
 

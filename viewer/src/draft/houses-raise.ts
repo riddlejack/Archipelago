@@ -2,14 +2,14 @@
 // is told in its row and a house in its record follows photocopy/buildings.py; what is flat on a wall is the shader's affair.
 import { Mesh, BLANK, BRICKS, GILT, LEVEL, LOUVRE, PITCHED, SHEET, TIMBER, TRIM, WALL, type Pt } from './houses-mesh';
 import { skeleton, type Skeleton } from './houses-skeleton';
-import type { KitHouse } from './plot';
+import type { Garage, KitHouse } from './plot';
 
 export const BACK = 1, SIDE = 2, FRONT = 3;
 const GARAGE = 2, LOBBY = 3, TALL = 27;
 
 export type RoofShape = 'flat' | 'gabled' | 'hipped' | 'mansard' | 'pyramidal' | 'dome' | 'onion' | 'skillion';
 /** One edge of an outline: its start, its way, its length, what stands beside it. */
-export interface Edge { x: number; z: number; dx: number; dz: number; L: number; face: number; /** the roof of whatever touches it, or nothing */ beside: number; /** the ground at its ends */ ga: number; gb: number; /** metres free before it */ room: number; shops: number; shop: number }
+export interface Edge { x: number; z: number; dx: number; dz: number; L: number; face: number; /** the roof of whatever touches it, or nothing */ beside: number; /** the ground at its ends */ ga: number; gb: number; /** metres free before it, up to a street */ room: number; /** and up to the next house */ gap: number; shops: number; shop: number; /** stands in water */ wet?: boolean }
 export interface House {
   rings: number[][]; edges: Edge[]; x: number; z: number; area: number;
   /** the lowest ground at its corners and what it counts its height from; where its walls end over that, and how much roof there is at most */
@@ -22,6 +22,10 @@ export interface House {
   dome: '' | 'dome' | 'onion' | 'cone';
   /** no walls: a roof on posts */
   open: boolean;
+  /** a roof out on the water stands on a pontoon: the water's level there */
+  afloat: number | null;
+  /** its garage; null where the plot tells who has one and it has none, undefined where nobody has said */
+  garage?: Garage | null;
   /** how many of the pitched roofs there have a chimney */
   stacks: number;
   /** the way the front runs, left to right */
@@ -80,9 +84,13 @@ export function raise(M: Mesh, h: House): boolean {
     for (const r of rings) for (let i = 0, n = r.length; i < n; i += 2) M.upright(r[i], r[i + 1], r[(i + 2) % n], r[(i + 3) % n], top, top + 0.35, top + 0.35, TRIM);
     M.level(rings, top + 0.35);
     M.level(rings, top, TRIM, false);
+    if (h.afloat !== null) {
+      for (const r of rings) for (let i = 0, n = r.length; i < n; i += 2) M.upright(r[i], r[i + 1], r[(i + 2) % n], r[(i + 3) % n], h.afloat - 0.6, h.afloat + 0.75, h.afloat + 0.75, TRIM);
+      M.level(rings, h.afloat + 0.75, TRIM);
+    }
     if (near) for (const e of edges) { // a post at each corner, and between them where they are far apart
       const n = Math.max(1, Math.round(e.L / 7)), at = (u: number): Pt => [e.x + e.dz * 0.35 + e.dx * u, e.z - e.dx * 0.35 + e.dz * u];
-      if (e.L > 1.5) for (let i = 0; i < n; i++) M.box(...at(0.35 + ((e.L - 0.7) * i) / n), e.dx, e.dz, 0.11, 0.11, h.base - 0.3, top, TRIM);
+      if (e.L > 1.5) for (let i = 0; i < n; i++) M.box(...at(0.35 + ((e.L - 0.7) * i) / n), e.dx, e.dz, 0.11, 0.11, h.afloat ?? h.base - 0.3, top, TRIM);
     }
     f[33] = top; f[37] = 1; f[28] = 0;
     return M.end(f, h.base, top);
@@ -108,8 +116,12 @@ export function raise(M: Mesh, h: House): boolean {
     if (e.L < 0.03) continue;
     const ax = e.x, az = e.z, bx = e.x + e.dx * e.L, bz = e.z + e.dz * e.L, peak = roof?.peak.get(i);
     const party = e.beside > wallTop - 2.2;
-    const put = (kind: number, row: number, from: number): void => {
-      if (peak && peak[1] > wallTop + 0.05) {
+    const put = (kind: number, row: number, from: number, u0 = 0, u1 = e.L): void => {
+      if (u0 > 0 || u1 < e.L) { // a stretch of it, under whatever part of the gable is over that
+        const top = (u: number): number => (!peak || peak[1] <= wallTop + 0.05 ? wallTop : u < peak[0] ? wallTop + ((peak[1] - wallTop) * u) / peak[0] : peak[1] - ((peak[1] - wallTop) * (u - peak[0])) / (e.L - peak[0]));
+        const cuts = peak && peak[0] > u0 && peak[0] < u1 ? [u0, peak[0], u1] : [u0, u1];
+        for (let c = 0; c + 1 < cuts.length; c++) M.upright(ax + e.dx * cuts[c], az + e.dz * cuts[c], ax + e.dx * cuts[c + 1], az + e.dz * cuts[c + 1], from, top(cuts[c]), top(cuts[c + 1]), kind, row, cuts[c] - u0);
+      } else if (peak && peak[1] > wallTop + 0.05) {
         const mx = ax + e.dx * peak[0], mz = az + e.dz * peak[0];
         M.upright(ax, az, mx, mz, from, wallTop, peak[1], kind, row, 0);
         M.upright(mx, mz, bx, bz, from, peak[1], wallTop, kind, row, peak[0]);
@@ -120,23 +132,44 @@ export function raise(M: Mesh, h: House): boolean {
     const nave = f[15] > 2.5 && f[15] < 3.5, g = nave ? tiers(ground, wallTop) : storeys(k, f, ground, wallTop, crown, h.floors), street = e.face === FRONT, high = h.eave > TALL, over = e.beside > h.foot + 0.55 * (wallTop - h.foot), punched = f[15] < 0.5;
     let n = e.L > 1.5 ? Math.max(1, Math.round(e.L / (nave ? 5.2 : k.bay || 3))) : 0;
     if (over && punched && !street) n = 0;
-    else if (e.face === SIDE && punched && near && !high && n) n = (e.beside > -1e8 || e.room < 2) && style[5] < 0.6 ? 0 : Math.max(1, Math.round(e.L / ((k.bay || 3) * 1.5)));
+    else if (e.face === SIDE && punched && near && !high && n) n = ((e.beside > -1e8 && (e.L < 12 || e.beside > h.foot + 0.5 * (wallTop - h.foot))) || (e.gap < 2 && e.L < 12)) && style[5] < 0.6 ? 0 : Math.max(1, Math.round(e.L / ((k.bay || 3) * 1.5)));
     const own = street ? k.front : e.face === SIDE ? k.side : k.back;
+    const G = h.garage, gu = G && near && Math.abs((G.x - ax) * -e.dz + (G.z - az) * e.dx) < 0.7 && e.dx * G.nz - e.dz * G.nx > 0.9 ? (G.x - ax) * e.dx + (G.z - az) * e.dz : -1;
+    const garaged = !!G && gu > G.half && gu < e.L - G.half;
     let low = 0, units = 0, shop = 0, way = -1, dress = own ? own[2] & 31 : 0, mask = 0;
-    if (street && n && near) {
+    if (street && n && near && !garaged) {
       const was = (k.front[0] >> 2) & 3;
       if (e.shops && e.L > 2.6 && g.first - g.ground > 2.2) { low = 1; units = e.shops; shop = 1 + e.shop; }
       else if (was === LOBBY || (high && f[31] > 4)) low = LOBBY;
-      else if (was === GARAGE && e.L > 5.2) low = GARAGE;
-      if (e.L > 2.4 || !door) { way = n < 5 ? (style[1] < 0.5 ? 0 : n - 1) : n >> 1; door = true; }
+      else if (was === GARAGE && e.L > 5.2 && h.garage === undefined) low = GARAGE;
+      if (!e.wet && (e.L > 2.4 || !door)) { way = n < 5 ? (style[1] < 0.5 ? 0 : n - 1) : n >> 1; door = true; }
       if (g.floors < 1 && (dress & 7) !== 5) dress &= ~7;
       if (low) dress &= ~8;
       if (k.front[2] >= 32 && g.floors >= 3 && g.floors <= 7 && e.L > 4.5) dress += 32 * (1 + (n >> 1));
       if (close && k.front[3] >= 1 && g.floors >= 1 && e.L > 4.2 && g.first - g.ground > 2.2 && e.room > 2.5) mask = bays(M, e, g, n, way, wallTop);
-    } else if (street) dress = 0;
+    } else if (street && !garaged) dress = 0;
     const lift = peak ? peak[1] - wallTop : 0;
-    const row = M.row(e.L, g, n, e.face + 4 * low + (lift > 2.3 ? 16 : 0) + 32 * units, way, dress, mask, shop, ax, az, e.dx, e.dz);
-    put(WALL, row, h.foot);
+    if (garaged) {
+      // the garage is a wall of its own, with a door as wide as it and no other; the rest of the front goes on beside it
+      const a = gu + G!.a < 1.2 ? 0 : gu + G!.a, b = gu + G!.b > e.L - 1.2 ? e.L : gu + G!.b, part = (u0: number, u1: number, own_: number, door_: boolean): void => {
+        const L = u1 - u0, m = Math.max(1, Math.round(L / (k.bay || 3)));
+        put(WALL, M.row(L, g, m, FRONT + 4 * own_, door_ ? (style[1] < 0.5 ? 0 : m - 1) : -1, own_ ? 0 : dress & ~7, 0, 0, ax + e.dx * u0, az + e.dz * u0, e.dx, e.dz), h.foot, u0, u1);
+      };
+      if (a > 0) part(0, a, 0, true);
+      part(a, b, GARAGE, false);
+      if (b < e.L) part(b, e.L, 0, a === 0);
+      if (a > 0 || b < e.L) door = true;
+    } else if (low === 1 && Math.abs(e.ga - e.gb) > 0.3 && !mask) {
+      // on a slope every shop has its own floor, so far down as the street is before it
+      const w = e.L / units, m = Math.max(1, Math.round(n / units));
+      for (let q = 0; q < units; q++) {
+        const at = (u: number): number => e.ga + ((e.gb - e.ga) * u) / units, own_ = Math.min(g.first - 2.4, Math.max(at(q), at(q + 1)));
+        put(WALL, M.row(w, { ...g, ground: own_ }, m, FRONT + 4 + 32, -1, dress & 23, 0, shop + q, ax + e.dx * w * q, az + e.dz * w * q, e.dx, e.dz), h.foot, w * q, w * (q + 1));
+      }
+    } else {
+      const row = M.row(e.L, g, n, e.face + 4 * low + (lift > 2.3 ? 16 : 0) + 32 * units, way, dress, mask, shop, ax, az, e.dx, e.dz);
+      put(WALL, row, h.foot);
+    }
     if (!near) continue;
     // ---- what stands out from it
     const a: Pt = [ax, az], b: Pt = [bx, bz];

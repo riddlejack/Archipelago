@@ -9,6 +9,7 @@ const h = (html: string): HTMLElement => {
 const ICON: Record<string, string> = {
   walk: '<path d="M13 4.5a1.5 1.5 0 1 0 0-.01M9 21l2.2-6L9 12.5l1.2-4.7 3 .6L15 11l3 1M7 12l1-3.4 2.2-.8M14 21l-1.4-4.6-1.4-1.4"/>',
   ride: '<circle cx="5.500" cy="16" r="3.700"/><circle cx="18.500" cy="16" r="3.700"/><path d="M5.500 16l4-7.500h6l3 7.500M9.500 8.500l3.200 7.500 3-7.500M8 6h3M15.500 8.500L14.600 5.500h2.700"/>',
+  board: '<path d="M3 7.500l2-3h14l2 3zM5 7.500V17M10 7.500V17M14.500 7.500V17M19 7.500V17M4 13h10.500M4 17h16M7.500 17v2.500M16.500 17v2.500M12 4.500V3"/>',
   air: '<path d="M3 17l9 4 9-4M3 12l9 4 9-4M12 3L3 7.5l9 4 9-4z"/>',
   unfold: '<path d="M3 20h18M5 20V9l6-3v14M14 20V5l5 2.500V20"/>',
   people: '<circle cx="9" cy="8" r="3"/><path d="M3.5 20c0-3.600 2.300-6 5.500-6s5.500 2.400 5.500 6M15.500 5.300a3 3 0 0 1 0 5.400M17 14.300c2.200.700 3.500 2.900 3.500 5.700"/>',
@@ -53,6 +54,7 @@ export interface Handlers {
   shutter(): void;
   film(): void;
   errand(): void;
+  board(): void;
   sound(on: boolean): void;
 }
 
@@ -134,6 +136,7 @@ export class Ui {
     const flip = (b: HTMLButtonElement) => { const v = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(v)); return v; };
     tool('walk', 'Walk (F)', () => on.mode('walk'));
     tool('ride', 'Ride (R)', () => on.mode('ride'));
+    if (doc.trams?.tracks.some((t) => t.make === 'cable')) tool('board', 'Hop on a cable car (B)', () => on.board());
     tool('air', 'Look from the air (F)', () => on.mode('air'));
     if (doc.photos.length) tool('photo', 'Keep the photo on the place (P)', (b) => on.stick(flip(b))).setAttribute('aria-pressed', 'false');
     if (doc.photos.some((p) => p.people)) tool('people', 'The people in it', (b) => on.people(flip(b))).setAttribute('aria-pressed', 'true');

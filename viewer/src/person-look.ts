@@ -364,6 +364,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
 /** The soft dark under each shoe: where the feet are comes from the same pose the body stands in. */
 export function contactMaterial(T: Tables): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide });
+  m.userData.lies = true;
   const vG = varyingProperty('vec2', 'cG') as N, vL = varyingProperty('vec4', 'cL') as N, vR = varyingProperty('vec4', 'cR') as N, vH = varyingProperty('vec2', 'cH') as N;
   m.positionNode = Fn(() => {
     const A = pa(), B = pb().toVar(), C = pc().toVar(), g = attribute('position', 'vec3').xz.mul(1.32), cs = cos(A.w), sn = sin(A.w);

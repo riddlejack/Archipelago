@@ -6,7 +6,7 @@
 // The numbers in a block are whole ones, each written as the difference from the one before it and from the place next to it, 128 at
 // a time in as few bits as most of them need, with the few that need more put beside them. `numbers` takes that apart.
 //
-// photocopy/sources/archive.py is the same reader for the builder. Nothing here knows the page: it runs in node too (tests/archive.mjs).
+// photocopy/sources/archive.py is the same reader for the builder. Nothing here knows the page: it runs in node too.
 
 const HOST = 'https://openmeteo.s3.amazonaws.com/data/';
 export const HOUR = 3600000;
@@ -159,8 +159,8 @@ function columns(b: Uint8Array, p: number, w: number, out: Float64Array): number
   return p + 16 * w;
 }
 const spare = new Float64Array(128);
-/** The next `n` numbers, 128 at most, and where they end. */
-function block(b: Uint8Array, p: number, n: number, broad: boolean, out: Float64Array): number {
+/** The next `n` numbers, 128 at most, and where they end. `size`: how many bytes one takes that is not packed. */
+function block(b: Uint8Array, p: number, n: number, broad: boolean, size: number, out: Float64Array): number {
   const head = b[p++], kind = head >> 6, w = head & 63, plain = (q: number): number => (broad ? columns(b, q, w, out) : bits(b, q, n, w, out));
   if (kind === 0) return plain(p);
   if (kind === 3) { let v = 0; const k = Math.ceil(w / 8); for (let i = k - 1; i >= 0; i--) v = v * 256 + b[p + i]; out.fill(v % 2 ** w, 0, n); return p + k; }
@@ -175,7 +175,10 @@ function block(b: Uint8Array, p: number, n: number, broad: boolean, out: Float64
   }
   p = plain(p);
   const add: number[] = [];
-  for (let i = 0; i < more; i++) { const [v, q] = small(b, p); add.push(v); p = q; }
+  if (more && b[p] === 255) { // packing would not have made these smaller, so they stand as they are
+    p++;
+    for (let i = 0; i < more; i++, p += size) { let v = 0; for (let k = size - 1; k >= 0; k--) v = v * 256 + b[p + k]; add.push(v); }
+  } else for (let i = 0; i < more; i++) { const [v, q] = small(b, p); add.push(v); p = q; }
   for (let i = 0; i < more; i++) out[b[p + i]] += add[i] * 2 ** w;
   return p + more;
 }
@@ -184,7 +187,7 @@ function places(b: Uint8Array, n: number): number[] {
   const buf = new Float64Array(128), out: number[] = [];
   let [s, p] = whole(b, 0);
   out.push(s);
-  for (n--; n > 0; n -= 128) { const k = Math.min(n, 128); p = block(b, p, k, false, buf); for (let i = 0; i < k; i++) out.push((s += buf[i])); }
+  for (n--; n > 0; n -= 128) { const k = Math.min(n, 128); p = block(b, p, k, false, 8, buf); for (let i = 0; i < k; i++) out.push((s += buf[i])); }
   return out;
 }
 /** `n` whole numbers of sixteen bits, up and down. */
@@ -192,6 +195,6 @@ export function numbers(b: Uint8Array, n: number): Int32Array {
   const buf = new Float64Array(128), out = new Int32Array(n);
   let [s, p] = whole(b, 0), o = 0;
   out[o++] = s = (s << 16) >> 16;
-  while (o < n) { const k = Math.min(n - o, 128); p = block(b, p, k, k === 128, buf); for (let i = 0; i < k; i++) { const z = buf[i]; s += (z >> 1) ^ -(z & 1); out[o++] = s = (s << 16) >> 16; } }
+  while (o < n) { const k = Math.min(n - o, 128); p = block(b, p, k, k === 128, 2, buf); for (let i = 0; i < k; i++) { const z = buf[i]; s += (z >> 1) ^ -(z & 1); out[o++] = s = (s << 16) >> 16; } }
   return out;
 }

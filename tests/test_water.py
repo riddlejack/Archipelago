@@ -204,6 +204,21 @@ def test_a_river_between_quays_lies_level_whatever_boats_the_survey_met_and_a_br
     assert 1.8 < lev[290, 30] - lev[10, 30] < 2.8 and np.median(fz[wet]) < 0
 
 
+def test_a_stone_in_a_river_trails_a_wake_and_winds_up_no_rings():
+    m = np.ones((120, 120), bool)
+    m[58:62, 38:42] = False
+    whole, stones = water._whole(m, 1.0)
+    assert whole.all() and len(stones) == 1
+    u = np.zeros((120, 120, 2))
+    u[..., 0] = 1.6
+    t = water._wakes(stones, u, 1.0)
+    assert t[:, :36].max() < .05 and t[50:70, 45:60].max() > .3  # below it, not above
+    assert t[60, 55] < .5 * t[:, 55].max()  # a V: open in the middle
+    n = np.random.default_rng(1).normal(size=(120, 120))
+    a = water._along(n, u, 1.0)
+    assert np.abs(np.diff(a, axis=1)).mean() < 1.05 * np.abs(np.diff(a, axis=0)).mean()
+
+
 def test_a_river_runs_on_to_the_edge_of_its_ring():
     from types import SimpleNamespace
     from photocopy.raster import closed
@@ -214,3 +229,12 @@ def test_a_river_runs_on_to_the_edge_of_its_ring():
     assert (lab[85:115] > 0).all()
     hole[90:93, 50:53] = False  # and a gap is still closed
     assert closed(hole, 2)[80:120].all() and not closed(hole, 2)[:80].any()
+
+
+def test_a_harbour_wall_keeps_the_swell_out():
+    wet = np.ones((200, 200), bool)
+    wet[:40] = False  # land to the north, and a swell from the south
+    wet[80:84, 40:120] = False  # a wall lying before it
+    m, e = water._let_in(wet, 2, np.radians(0))
+    assert m.shape == (100, 100) and e[70, 50] > .95  # out at sea
+    assert e[30, 40] < .45 < e[25, 90]  # behind the wall, and past its end

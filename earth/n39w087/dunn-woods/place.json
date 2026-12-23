@@ -378,6 +378,8 @@
       {"is": "bar", "of": "metal", "colour": "#1b1d1d", "from": [0.3, 0.77, 0], "to": [0.33, 0.68, 0], "wide": 0.055, "sort": "rod"},
       {"is": "bar", "of": "metal", "colour": "#1b1d1d", "from": [0, 1.1, 0], "to": [-0.12, 1.14, 0], "wide": 0.04, "sort": "rod"},
       {"is": "bar", "of": "metal", "colour": "#1b1d1d", "from": [-0.12, 1.14, 0], "to": [-0.42, 0.66, 0], "wide": 0.035, "sort": "rod"}
-    ]}
+    ]},
+    {"story": "On July 12, 1883 lightning ran down a telephone wire into the old college by the railway, and 14,000 books and 85,000 specimens burned. The university bought 20 acres of the Dunn family's woods, at 300 dollars an acre, and began again here.", "title": "Lightning on the telephone wire", "at": "39.16640,-86.52385", "why": "told by the Indiana University Archives, The 1883 fire, 2016"},
+    {"story": "The stone fronts of this well house came off the Old College Building across town. Theodore Rose, class of 1875, had them saved in 1908. The eight sides are said to follow the shape of his fraternity pin.", "title": "Doorways of the old college", "at": "39.166395,-86.524440", "why": "told by the Indiana University Archives, Well House, 2014"}
   ]
 }

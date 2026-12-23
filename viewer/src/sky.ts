@@ -395,7 +395,7 @@ export class Sky {
     this.setFor = this.cover.value;
     const drip = this.told && this.told.snowfall > 0 && !this.falling ? this.told.rain / (this.told.rain + this.told.snowfall) : 1; // (a flake throws a town's light about, a drop lets it by)
     this.flurry.value = 1 - drip;
-    this.sent.value = 1 - 0.3 * this.flurry.value - 0.85 * drip * Math.min(1, this.drops / this.haze);
+    this.sent.value = 1 - 0.5 * this.flurry.value - 0.85 * drip * Math.min(1, this.drops / this.haze);
     this.sunDir.value.copy(d);
     this.moonDir.value.copy(md);
     this.moonLit.value = moon.lit;
