@@ -14,7 +14,7 @@ import shapely
 from shapely import ops
 from scipy import ndimage, spatial
 
-from . import embank, surface
+from . import embank, lanes as strips, surface
 
 # what a pavement is laid with; viewer/src/paving.ts keeps the order
 CONCRETE, SLABS, SMALL, SETTS, TAR, BLOCKS, STONE = range(7)
@@ -489,11 +489,21 @@ def paint(w, plan: Plan) -> np.ndarray:
     return out
 
 
+def sections(w, plan: Plan) -> None:
+    """What every street holds from kerb to kerb (lanes.py), kept in its properties for the paint and the traffic."""
+    t, kerbed = strips.traffic(w), {id(s) for s in plan.kerbed}
+    for s in plan.roads:
+        u = _seed(s)
+        town = id(s) in kerbed or not s.props.get("country")
+        s.props["section"] = strips.section(s, t, town, lambda n: (u * (7.31 + 3.77 * n) + .137 * n) % 1)
+
+
 def lay(w) -> None:
     """Work both out: w.data gets `kerbs`, `kerb_runs`, `paint` and the rounded `corners` that are road and not pavement."""
     w.data.pop("corners", None)
     plan = Plan(w)
     level(w, plan)
+    sections(w, plan)
     w.data["laid"] = []  # ground that is paved now, whatever the picture from space made of it
     points, runs = kerbs(w, plan)
     more, also = lanes(w, plan, len(points))

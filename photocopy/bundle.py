@@ -5,6 +5,7 @@ from __future__ import annotations
 import gzip
 import json
 import math
+from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -12,7 +13,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, bridges, buildings, calm, cliffs, close, dress, folk, geo, library, life, paving, plants, relief, stones, surface, water
+from . import __version__, bridges, buildings, calm, cliffs, close, dress, folk, geo, lanes, library, life, paving, plants, relief, stones, surface, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -140,6 +141,8 @@ def _streets(w: World) -> list[dict]:
             out.append(dict(c=c, w=round(surface.width_of(s), 1), n=s.name, p=np.round(np.column_stack([xy[:, 0], y, xy[:, 1]]), 2).ravel().tolist()))
             if way := surface.one_way(s):
                 out[-1]["o"] = way
+            if s.props.get("section"):
+                out[-1]["x"] = s.props["section"]
             if over:
                 out[-1]["b"] = 1
                 if c in surface.CARRIAGE:
@@ -242,6 +245,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     doc["ocean"] = dict(level=round(-w.origin_elevation, 2)) if w.data.get("ocean") else None
     if w.data.get("bridges"):
         doc["decks"] = bridges.pack(w)
+    doc["roads"], doc["traffic"] = asdict(lanes.look(w)), asdict(lanes.traffic(w))
     doc["streets"], doc["things"], doc["labels"] = _streets(w), _things(w), _labels(w)
     doc["peaks"] = [dict(name=p["name"], x=round(p["x"], 1), y=round(p["y"], 1), z=round(p["z"], 1), elevation=p.get("elevation")) for p in w.data["peaks"]]
     doc["photos"] = photos or []
