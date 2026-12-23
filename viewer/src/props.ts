@@ -119,19 +119,32 @@ export class Kit {
     g.setIndex(Array.from({ length: p.length - 2 }, (_, i) => [0, i + 1, i + 2]).flat());
     return this.put(g, new THREE.Matrix4());
   }
-  /** A full sack knotted at the neck, slumped its own way. */
+  /** A full sack of thin plastic knotted at the neck: it hangs on what is in it, and is creased all over. */
   sack(r: number, h: number, x: number, y: number, z: number, seed: number, n: number): this {
-    const F: [number, number][] = [[0, 0.55], [0.03, 0.86], [0.2, 1.02], [0.42, 1], [0.62, 0.86], [0.78, 0.62], [0.89, 0.32], [0.95, 0.1], [0.99, 0.07], [1.1, 0.17], [1.07, 0]], p: number[] = [], ix: number[] = [], lean = Math.sin(seed * 2.3) * r * 0.32, over = Math.cos(seed * 3.1) * r * 0.32;
-    F.forEach(([t, w], i) => {
+    const F: [number, number][] = [[0, 0.55], [0.03, 0.9], [0.18, 1.05], [0.38, 1], [0.58, 0.84], [0.74, 0.58], [0.86, 0.27], [0.94, 0.09], [0.98, 0.07], [1.05, 0.15], [1.12, 0.21]];
+    const rows = n > 12 ? n >> 1 : 7, lean = Math.sin(seed * 2.3) * r * 0.4, over = Math.cos(seed * 3.1) * r * 0.4, p: number[] = [], ix: number[] = [];
+    const of = (i: number): number => { const v = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453; return v - Math.floor(v); };
+    const wide = (t: number): number => { const i = Math.min(F.length - 2, Math.max(0, F.findIndex((q) => q[0] >= t) - 1)), [t0, w0] = F[i], [t1, w1] = F[i + 1], u = Math.min(1, Math.max(0, (t - t0) / (t1 - t0))); return w0 + (w1 - w0) * u * u * (3 - 2 * u); };
+    const ridge = (v: number): number => 1 - 2 * Math.abs(Math.sin(v)); // sharp along the crest, round between
+    const full = Array.from({ length: 7 }, (_, i) => [of(i) * 6.283, 0.12 + 0.55 * of(i + 10), 0.1 + 0.14 * of(i + 20), 0.35 + 0.35 * of(i + 30)]); // the boxes and bottles it is full of
+    for (let i = 0; i <= rows; i++) {
+      const u = i / rows, t = 1.12 * (u < 0.7 ? u : u + 0.1 * Math.sin((u - 0.7) / 0.3 * Math.PI)), neck = Math.min(1, Math.max(0, (t - 0.45) / 0.45)), body = Math.sin(Math.PI * Math.min(1, t * 0.95 + 0.06));
       for (let j = 0; j < n; j++) {
-        const a = (j / n) * Math.PI * 2, slump = 1 + 0.13 * Math.sin(a * 2 + seed * 1.7 + t * 2) + 0.09 * Math.sin(a * 3 + seed * 4.1 - t * 5) + 0.05 * Math.sin(a * 5 + seed * 2.9 + t * 7), fold = 1 + 0.3 * Math.max(0, t - 0.45) * Math.sin(a * 7 + seed);
-        const R = r * w * slump * (t < 1.2 && i > 3 ? fold : 1), up = Math.min(1, t) ** 2;
-        p.push(x + Math.cos(a) * R + lean * up, y + t * h * (1 + 0.07 * Math.sin(a + seed * 5) * (t > 0.1 && t < 0.9 ? 1 : 0)), z + Math.sin(a) * R + over * up);
+        const a = (j / n) * Math.PI * 2; let out = 1 + 0.09 * Math.sin(a * 2 + seed * 1.7 + t * 2) + 0.05 * Math.sin(a * 3 + seed * 4.1 - t * 5);
+        for (const [a0, t0, much, size] of full) { const d = Math.atan2(Math.sin(a - a0), Math.cos(a - a0)), e = (t - t0) * 1.5; out += much * Math.exp(-((d * d + e * e) / (size * size)) * 1.6) - much * 0.14; }
+        if (n > 12) out += body * (0.05 * ridge(a * 2.5 + t * 6 + 1.3 * Math.sin(a + seed) + seed) + 0.035 * ridge(a * 4 - t * 9 + Math.sin(a * 2 + seed * 3) + seed * 2) + 0.02 * ridge(a * 7 + t * 17 + seed * 5));
+        out *= 1 + (n > 12 ? 0.2 : 0.1) * neck * ridge(a * 4.5 + seed + 0.6 * Math.sin(t * 8 + seed));
+        const R = r * wide(t) * out, up = Math.min(1, t) ** 2, sag = i && i < rows ? 0.05 * Math.sin(a + seed * 5) * body + 0.03 * Math.sin(a * 4 + seed) * body : 0;
+        p.push(x + Math.cos(a) * R + lean * up, y + Math.max(0.004, h * (t + sag)), z + Math.sin(a) * R + over * up);
       }
-      if (i) for (let j = 0; j < n; j++) { const a = (i - 1) * n + j, b = (i - 1) * n + ((j + 1) % n); ix.push(a, a + n, b, b, a + n, b + n); }
-    });
-    const g = new THREE.BufferGeometry();
+      if (i) for (let j = 0; j < n; j++) { const a = (i - 1) * n + j, b = (i - 1) * n + ((j + 1) % n); if ((j + i) % 2) ix.push(a, a + n, b, b, a + n, b + n); else ix.push(a, a + n, b + n, a, b + n, b); }
+    }
+    let g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.computeVertexNormals();
+    if (n > 12) { // film breaks into small flats: each catches the light by itself
+      g = g.toNonIndexed(); const P = g.attributes.position, N = g.attributes.normal, q = [0, 1, 2].map(() => new THREE.Vector3()), f = new THREE.Vector3(), v = new THREE.Vector3();
+      for (let i = 0; i < P.count; i += 3) { q.forEach((c, k) => c.fromBufferAttribute(P, i + k)); f.crossVectors(q[1].sub(q[0]), q[2].sub(q[0])).normalize(); for (let k = 0; k < 3; k++) { v.fromBufferAttribute(N, i + k).lerp(f, 0.32).normalize(); N.setXYZ(i + k, v.x, v.y, v.z); } }
+    }
     return this.put(g, new THREE.Matrix4());
   }
   /** Four flat sides going from one size at y0 to another at y1. */

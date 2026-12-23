@@ -119,6 +119,21 @@ def _decks(w, ocean) -> list:
     return out
 
 
+QUAY = 2.0  # metres that a town's edge stands over the sea, at the least
+
+
+def _town(w, g, sea) -> tuple[np.ndarray, np.ndarray]:
+    """Where a town comes down to the sea and no beach is mapped: there the land ends at a wall, and what is as pale as sand from above is
+    concrete. And the piers, where houses stand out over the water."""
+    built = surface.rasterize([(f.geom, 1) for f in w.data["mid"].get("building", [])], g) > 0
+    if not (built & ndimage.binary_dilation(sea, iterations=max(2, int(60 / g.cell)))).any():
+        return np.zeros_like(sea), np.zeros_like(sea)
+    dense = ndimage.uniform_filter(built.astype(np.float32), int(240 / g.cell) | 1) / np.maximum(ndimage.uniform_filter((~sea).astype(np.float32), int(240 / g.cell) | 1), .15) > .22
+    free = ndimage.distance_transform_edt(~(water._strand(w, g))) * g.cell > 90
+    town = dense & free
+    return town, ndimage.binary_dilation(built & sea & town, iterations=max(1, int(6 / g.cell))) & sea
+
+
 def shape(w) -> None:
     """Beaches and stacks put back in front of the map's coast, and everything else out there taken down to the sea.
     Leaves, for each ring, `w.data["dry"]`: what the sea must keep off though the map calls it ocean; `w.data["sea"]`; and `w.data["sand"]`."""
@@ -145,9 +160,12 @@ def shape(w) -> None:
         rock = _stacks(h, sea, g.cell)
         mole = surface.rasterize([(m, 1) for m in moles], g) > 0 if moles else np.zeros_like(sea)
         rock |= mole & sea
+        town, pier = _town(w, g, sea)
+        rock |= pier
         sand = np.zeros_like(sea) if sat is None else _sand(sat, cover, sea & ~rock, g.cell)
         if decks and sand.any():
             sand &= surface.rasterize([(d, 1) for d in decks], g) == 0
+        sand &= ~town
         scan = w.data["scans"][r] if r in (0, 1) else None
         if scan is not None and scan.measured.shape == sand.shape:  # what the laser met lower than the sea was water
             sand &= ~(scan.measured & (h < 0))
@@ -163,7 +181,7 @@ def shape(w) -> None:
             reef = _reef(h, out, sea, g.cell)
             rock = np.where(fine, reef | (mole & sea), rock)
             w.data["reef"][r] = reef & fine
-            sand = np.where(fine, ndimage.binary_opening(out & ~reef, iterations=1), sand)
+            sand = np.where(fine, ndimage.binary_opening(out & ~reef, iterations=1) & ~town, sand)
         dry = ~sea | rock | sand
         told = strand.shore(w, g, sea, dry, rock | (~sea & (h > 3.5)))
         if told is not None:
@@ -198,7 +216,7 @@ def shape(w) -> None:
             laid |= bool(cut.any())
         # the map's own strip of shore is as low as the survey's last returns; let the beach run on through it
         back = ndimage.distance_transform_edt(~sand) * g.cell if sand.any() else np.full(h.shape, 1e9)
-        low = ~sea & (h < SLOPE * d) & (h < 3) & (back < 60) & ~(under & fine)
+        low = ~sea & ~town & (h < SLOPE * d) & (h < 3) & (back < 60) & ~(under & fine)
         new = np.where(low, np.maximum(h, np.minimum(SLOPE * d, 3) * np.clip(1.5 - back / 40, 0, 1)), new)
         # no step where the map's line was
         seam = ndimage.gaussian_filter((ndimage.binary_dilation(sea, iterations=1) & ~sea & (back < 60) & (new < 4)).astype(np.float32), 5 / g.cell)
@@ -209,10 +227,12 @@ def shape(w) -> None:
             heap = np.minimum(ndimage.distance_transform_edt(mole) * g.cell * .7, 2.6) * (1 + .22 * lump / max(float(lump.std()), 1e-6))
             w.data["mole"][r] = mole
             new = np.where(mole, np.where(h > 3.5, h, np.maximum(heap, .2)), new)
+        if town.any():  # up to the brink as high as its quays, not down to the water as a shore lies
+            new = np.where((~sea & town | pier) & (h < 30), np.maximum(np.maximum(new, np.where(sea, 0, h)), QUAY), new)
         cliffs.put(w, r, new - curve + level)
         w.data["dry"][r], w.data["sea"][r] = (rock | sand) & sea, sea & ~rock & ~sand
         gy, gx = np.gradient(ndimage.gaussian_filter(new, 1), g.cell)
-        foot = ~sea & (new < 6) & (np.hypot(gx, gy) < .4) & (back < 80)  # and sand all the way in to whatever stops it
+        foot = ~sea & ~town & (new < 6) & (np.hypot(gx, gy) < .4) & (back < 80)  # and sand all the way in to whatever stops it
         if cover is not None:
             foot &= np.isin(cover, (30, 60, 80, 90, 100))
         w.data["sand"][r] = (ndimage.binary_opening(sand | low | foot, iterations=1) | sand | shelf) & ~mole

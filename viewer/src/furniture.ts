@@ -7,6 +7,8 @@ import * as S from './roadside-shapes';
 import { Rows, motorcycle, scooter } from './scooters';
 import { Glow, Lid, Stock, halos, plates, propMaterial, wires, type Halo, type Plate, type Wire } from './instances';
 import { castLamps, lampPower, type Light } from './lamplight';
+import { fountainLights } from './fountains';
+import { boardLights } from './screens';
 import { ASPHALT, PAVING, Cells, along, hash, lampsAt, walkAt, type Arm, type At, type Built, type Ground, type Node, type Road, type Roads, type Signal, type Slot } from './roads';
 import { paint, sideOf, type Side } from './roadside-look';
 import { UMBRELLA, leaves, pole, poleLook, strings, type Can, type Line } from './roadside-poles';
@@ -97,6 +99,7 @@ export class Furniture {
     if (this.lines.length) this.group.add(wires(this.lines, this.glow));
     if (this.covers.length) this.group.add(plates(this.covers, this.cc));
     if (this.glows.length) { this.halo = halos(this.glows, this.glow); this.group.add(this.halo); }
+    this.lights.push(...boardLights(doc.screens), ...fountainLights(doc.fountains));
     if (this.lights.length) castLamps(this.lights, doc.rings[0]);
   }
 
@@ -258,7 +261,7 @@ export class Furniture {
     if (!r && old && this.great(at.x, at.z)) return 'candelabrum';
     if (!r) return side.diamond && !EAST.has(cc) ? 'acorn' : old ? 'column' : 'acorn';
     // the light is one thing for the length of a street
-    const white = side.lamp[1] === 'white' || CHANGED.has(this.rc) || side.lamp[1] === 'mixed' && hash([...(r.name ?? '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, r.name ? 7 : r.id), 660) < 0.5;
+    const white = +this.doc.time.utc.slice(0, 4) >= 2012 && (side.lamp[1] === 'white' || CHANGED.has(this.rc) || side.lamp[1] === 'mixed' && hash([...(r.name ?? '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, r.name ? 7 : r.id), 660) < 0.5); // lamps of diodes came to streets in the 2010s
     if (side.american) return white ? 'led' : 'cobra';
     // streets with walls close on both sides have no room for posts
     if (r.rank < 4 && r.walls < 3.2) return 'wall';
@@ -541,12 +544,14 @@ export class Furniture {
   private poles(): void {
     const { side } = this, us = side.american, look = poleLook(side), east = EAST.has(this.cc), lampsOnPoles = !us && look.arms > 0 && (east || look.swags || !look.material.startsWith('wood')), ribs = UMBRELLA.has(this.cc);
     if (side.wires < 0.03) return;
+    const bright = this.doc.screens ?? [];
     const ends = new Map<string, number[]>(), wires1 = strings(side), high = leaves(side), row0 = (r: Road): number => (r.name ? [...r.name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7) : r.id);
     for (const r of this.roads.roads) {
       const m = along(r.line, r.line.len / 2, this.p), town = this.built.density(m.x, m.z), way: 1 | -1 = -m.dz * 0.53 + m.dx * 0.85 >= 0 ? 1 : -1, rural = town < 0.02 || r.open && this.dark(r, r.line.len / 2); // the same side the whole street long
       if (r.rank < 1 || r.deck || r.rank > (rural ? 5 : 3) || r.oneway && r.w > 9 || r.walls < 2.6 || rural && r.rank < 2) continue;
       // where the ground is worth most the wires went under it long ago; in the west of America later than in the east
       if (us && town > (WEST.has(this.rc) ? (r.rank > 2 ? 0.25 : 1) : 0.22)) continue;
+      if (bright.some((b) => Math.hypot(b[0] - m.x, b[2] - m.z) < 70 + r.line.len / 2)) continue; // nor has a square of lit boards any
       if (hash(row0(r), 661) > side.wires * (rural ? 0.75 : 1.15)) continue;
       const [s0, s1] = this.span(r, 1.6), L = s1 - s0, gap = rural ? 52 : east ? 30 : us ? 40 : 35;
       if (L < 3) continue;
@@ -663,7 +668,13 @@ export class Furniture {
       const n = Math.max(1, Math.round((s1 - s0) / 38));
       for (let i = 0; i < n; i++) lay(s0 + ((i + 0.2 + hash(r.id * 23 + i, 78) * 0.6) / n) * (s1 - s0), (hash(r.id * 23 + i, 79) - 0.5) * Math.min(5, r.w * 0.45), false, r.id * 23 + i);
       const k = Math.max(1, Math.round((s1 - s0) / 70));
-      for (let i = 0; i <= k; i++) for (const side of [1, -1]) lay(s0 + 1.5 + ((s1 - s0 - 3) * i) / k, side * (r.w / 2 - 0.36), true, r.id * 31 + i * 2 + side);
+      // a drain lies along a straight kerb, clear of the corner's curve
+      const bends = (s: number): boolean => { const a = along(r.line, s - 2.5, this.p), dx = a.dx, dz = a.dz, b = along(r.line, s + 2.5, this.p); return dx * b.dx + dz * b.dz < 0.994; }, from = s0 + 5, room = s1 - s0 - 10;
+      if (room > 0) for (let i = 0; i <= k; i++) {
+        let s = from + (room * i) / k;
+        for (let n = 0; n < 5 && bends(s); n++) s += (i < k / 2 ? 1 : -1) * 2.5;
+        if (!bends(s) && s > s0 && s < s1) for (const side of [1, -1]) lay(s, side * (r.w / 2 - 0.36), true, r.id * 31 + i * 2 + side);
+      }
     }
   }
 

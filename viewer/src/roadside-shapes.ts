@@ -195,9 +195,12 @@ export const sacks = (hue: number): Prop => both((k, near) => {
   // x, z, how wide, how high it stands, and what it lies on
   const at: [number, number, number, number, number][] = [[-0.72, 0.06, 0.34, 0.46, 0], [-0.16, 0.14, 0.38, 0.5, 0], [0.42, 0.05, 0.35, 0.44, 0], [0.95, -0.06, 0.3, 0.36, 0], [0.1, -0.42, 0.36, 0.46, 0], [-0.48, -0.44, 0.34, 0.42, 0], [0.66, -0.46, 0.31, 0.4, 0], [-0.4, -0.16, 0.32, 0.36, 0.3], [0.22, -0.16, 0.33, 0.38, 0.32]];
   at.slice(0, near ? 9 : 6).forEach(([x, z, r, h, y], i) => {
-    k.paint(i % 3 === 1 ? hue + 0x040404 : hue, 0.36);
-    k.sack(r, h, x, y, z, i * 1.9 + 0.7, near ? 18 : 7);
+    const kitchen = i === 3 || i === 6; // a small white one from a kitchen among the big ones
+    k.paint(kitchen ? 0xc4c6c1 : i % 3 === 1 ? hue + 0x040404 : hue, kitchen ? 0.5 : 0.4);
+    k.sack(kitchen ? r * 0.8 : r, kitchen ? h * 0.85 : h, x, y, z, i * 1.9 + 0.7, near ? 40 : 8);
   });
+  // boxes trodden flat and tied, leaning on the heap
+  k.paint(0x8d6f4c, 0.9).box(0.62, 0.44, 0.05, -1.12, 0.23, -0.2, -0.24, 0.5).paint(0x9a7c57, 0.9).box(0.5, 0.52, 0.035, -1.1, 0.26, -0.27, -0.24, 0.45);
 }, 22, 110, 0.4, 1);
 export const cone = (): Prop => both((k, near) => {
   const n = near ? 18 : 7;

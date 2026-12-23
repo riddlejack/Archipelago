@@ -1,0 +1,123 @@
+"""Tall buildings taken apart into the map's 3D parts, filling stations found under their roofs, and shops told by the street they face."""
+
+from types import SimpleNamespace as NS
+
+import numpy as np
+import shapely
+
+from photocopy import buildings, facades as fa, forecourt, houses, kit, skyline
+
+
+class W:
+    def __init__(self, **near):
+        self.data = {"near": near}
+
+    def height(self, x, z):
+        return np.zeros_like(np.asarray(x, float))
+
+    def note(self, *a):
+        pass
+
+
+def tower(parts, **k):
+    return {"id": "abc", "class": "office", "subtype": "commercial", "parts": parts, **k}
+
+
+BASE, SPIRE = shapely.box(0, 0, 40, 40), shapely.Point(20, 20).buffer(4)
+
+
+def test_a_tower_comes_apart_into_walls_and_a_spire():
+    w = W()
+    p = tower([({"height": 200.0}, BASE), ({"height": 260.0, "min_height": 200.0, "roof_height": 60.0, "roof_shape": "cone"}, SPIRE)], height=260.0)
+    out, marks = skyline.sort(w, [(p, BASE, True)], {})
+    assert [round(q["height"]) for q, _, _ in out] == [200] and out[0][0]["whole"] == 260.0 and not marks
+    s, = w.data["sheer"]
+    assert (s["is_"], s["low"], s["high"]) == ("cap", 200.0, 260.0)
+    K = kit.Kit()
+    assert skyline.stand(w, K) >= 1
+
+
+def test_a_tower_drawn_only_in_half_is_one_building_still():
+    w = W()
+    p = tower([({"height": 88.0, "facade_material": "stone"}, shapely.box(0, 0, 18, 40))], height=86.0)
+    out, _ = skyline.sort(w, [(p, BASE, True)], {})
+    (q, g, _), = out
+    assert g is BASE and q["height"] == 86.0 and q["facade_material"] == "stone" and "parts" not in q
+    assert fa.choose(q, 86, 1000, "nyc", np.random.default_rng(1), .5).name in ("prewar tower", "deco tower")
+
+
+def test_low_houses_and_known_landmarks_stay_whole():
+    w = W()
+    low = tower([({"height": 9.0}, BASE)], height=9.0)
+    high = tower([({"height": 90.0}, BASE)], height=90.0)
+    out, marks = skyline.sort(w, [(low, BASE, True), (high, BASE, True)], {1: {"what": "church"}})
+    assert [q is p for (q, _, _), p in zip(out, (low, high))] == [True, True] and list(marks) == [1]
+
+
+def test_a_roof_by_a_listed_station_gets_pumps_and_a_price_board():
+    feature = lambda g, name="", **k: NS(geom=g, props=k, name=name)
+    roof, far = shapely.box(-10, -5, 10, 5), shapely.box(200, 0, 220, 10)
+    w = W(place=[feature(shapely.Point(4, 9), basic_category="gas_station", confidence=.9, name="Shell")], segment=[feature(shapely.LineString([(-60, 22), (60, 22)]), **{"class": "secondary"})])
+    raw = [({}, roof, True), ({}, far, True)]
+    marks = {0: {"what": "canopy"}, 1: {"what": "canopy"}}
+    forecourt.find(w, raw, [0, 1], marks)
+    assert marks[1] == {"what": "canopy"} and marks[0]["what"] == "filling station" and marks[0]["sign"] is not None
+    assert 5 < marks[0]["sign"][1] < 22  # between the roof and the road
+    M = buildings.Mesh()
+    j = buildings.Job(roof, 0, 0, 5.0, 0, None, None, fa.FAMILIES["tenement"], 3, True, marks[0], where="italy")
+    top, *_ = forecourt.filling_station(j, M, None, np.random.default_rng(1))
+    assert 4.6 <= top <= 6.6 and len(M.T) > 500 and max(p[1] for p in M.P) > 6  # the sign stands above the roof
+    assert forecourt.brand("Shell", 0) != forecourt.brand("Chevron", 0) and forecourt.brand(None, 1) == forecourt.PLAIN[1]
+
+
+def test_shops_and_the_first_landing_are_words():
+    w = W()
+    w.data.update(footprint_keys=["1d38e925-aa"], footprints=[(shapely.box(0, 0, 8, 20), 17.0, True)])
+    assert houses.tell(w, [{"house": "1d38e925", "shops": {"south": ["pharmacy", ["bar", "MAX FISH"]]}, "landing": 0}]) == []
+    assert houses.tell(w, [{"house": "1d38e925", "shops": ["rocket yard"]}])  # a trade nobody knows is said back
+
+
+def test_boards_hang_on_the_fronts_of_bright_places_only():
+    from photocopy import geo, screens
+
+    class Here(W):
+        def __init__(self, lat, lon):
+            super().__init__()
+            self.frame = geo.Frame(lat, lon)
+
+    def street(w):
+        jobs = [buildings.Job(shapely.box(x, z, x + 28, z + 30), 0, 0, 50.0, 0, None, None, fa.FAMILIES["tenement"], x + z, True, {}) for x in range(-120, 121, 30) for z in (-45, 15)]
+        return screens.hang(w, jobs)
+    assert street(Here(48.0, 2.0)) == []
+    made = street(Here(40.7577, -73.9857))
+    assert len(made) > 20
+    for x, y, z, dx, dz, wide, high, shape, lit, seed in made:
+        assert abs(dx * dx + dz * dz - 1) < 1e-6 and y - high / 2 > 3 and (wide / high < 6 or shape == screens.TICKER)
+        if shape != screens.BLADE:  # it faces the street between the two rows, or an end of them
+            n = np.array([-dz, dx])
+            assert not any(shapely.box(a, b, a + 28, b + 30).contains(shapely.Point(*(np.array([x, z]) + n * 3))) for a in range(-120, 121, 30) for b in (-45, 15))
+    assert not list(screens.spots(40.7577, -73.9857, geo.Frame(40.7577, -73.9857), 1890))
+
+
+def test_a_town_halls_tower_is_no_stack_of_offices():
+    from photocopy import landmarks
+    hall, tower = shapely.box(0, 0, 80, 60), shapely.box(30, 20, 39.5, 29.5)
+    p = dict(id="hall", subtype="civic", **{"class": "government"}, parts=[(dict(height=18.0), hall.difference(tower)), (dict(height=64.0, roof_shape="pyramidal"), tower)])
+    w = NS(data={}, height=lambda x, z: np.zeros_like(x))
+    out, marks = skyline.sort(w, [(p, hall, True)], {})
+    assert [q[1].area for i, q in enumerate(out) if marks.get(i, {}).get("what") == "civic tower"] == [tower.area]
+    p["subtype"], p["class"] = "commercial", "office"
+    assert not skyline.sort(w, [(p, hall, True)], {})[1]
+    assert landmarks.stately(dict(height=64.0), tower) and not landmarks.stately(dict(height=64.0), hall)
+
+
+def test_crossed_arches_high_up_become_a_steel_crown():
+    w, arch = W(), {"roof_shape": "round", "roof_height": 7.0}
+    tiers = [({"height": h, "min_height": 200.0, **arch}, g) for h, r in ((242.0, 10), (249.0, 8), (256.0, 6)) for g in (shapely.box(20 - r, 20.5 - r, 20 + r, 19.5 + r), shapely.box(20.5 - r, 20 - r, 19.5 + r, 20 + r))]
+    p = tower([({"height": 200.0}, BASE), *tiers], height=256.0)
+    out, _ = skyline.sort(w, [(p, BASE, True)], {})
+    vaults = [s for s in w.data["sheer"] if s["is_"] == "vault"]
+    assert len(vaults) == 6 and all(s["fan"] and s["high"] - s["low"] == 7 for s in vaults)
+    assert sorted({q["height"] for q, _, _ in out}) == [200.0, 235.0, 242.0, 249.0]
+    K = kit.Kit()
+    assert skyline.stand(w, K) == 6

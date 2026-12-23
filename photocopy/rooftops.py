@@ -14,7 +14,7 @@ import numpy as np
 import shapely
 
 from . import facades as fa
-from . import roofs
+from . import halls, roofs
 from .roofs import FLAT, rings
 
 # the list's numbers: what, x, y, z, turn, tilt, size along, up and across, colour in one number, a number of its own, spare
@@ -121,6 +121,7 @@ def furnish(j, M, blocks, main, rng) -> None:
         _head(j, M, b.poly, under, b.planes[0][2], rng, work, d)
         if b.poly.area > 60:  # large enough to carry machines of its own
             _dress(j, M, Roof(M, b, [], d, rng, .5), False, [], rng, work)
+    lit = {id(b): halls.roof(j, M, b, np.random.default_rng(j.seed + 32)) for b in flats}
     if f.wall == fa.SHEDS and tall < 14 and rng.random() < .6:
         return
     crown = max(flats, key=lambda q: (round(float(q.top(q.poly.centroid.x, q.poly.centroid.y)) / 3) * (tall > 27), q.poly.area), default=None)
@@ -130,7 +131,7 @@ def furnish(j, M, blocks, main, rng) -> None:
         up = [e.poly for e in extras if e.poly.intersects(b.poly)]
         low = [o.poly for o in main if o is not b and o.poly.intersects(b.poly) and float(o.top(o.poly.centroid.x, o.poly.centroid.y)) > float(b.top(b.poly.centroid.x, b.poly.centroid.y)) + .5]
         edge = .55 if f.cornice[1] <= .45 else .7
-        r = Roof(M, b, up + low, d, rng, edge)
+        r = Roof(M, b, up + low + lit[id(b)], d, rng, edge)
         _dress(j, M, r, b is crown, up, rng, work)
     if not flats and main:
         _slopes(j, M, main, rng, d)
@@ -227,8 +228,8 @@ def _dress(j, M, r, crown, heads, rng, work):
         _terrace(j, r, rng, near=head)
     # machines
     shop = bool(j.shops)
-    if work and area > 220 or tall > 27 and area > 400 and rng.random() < .7:
-        for _ in range(int(min(4, 1 + area / 700))):
+    if work and area > 220 or area > 2500 or tall > 27 and area > 400 and rng.random() < .7:
+        for _ in range(int(min(4, 1 + area / 700) + min(26, max(0, area - 2500) / 350))):
             _plant(r, rng, grey, big=True)
         if area > 500 and rng.random() < .7:
             for _ in range(1 + (rng.random() < .5)):
@@ -253,7 +254,7 @@ def _dress(j, M, r, crown, heads, rng, work):
             r.put("duct", *s, (L, .5, .55), grey(), up=.25)
             r.put("cowl", *r.local(*s, L / 2 - .1, 0), (.55, 1.0, .55), grey(), up=.35)
     # pipes and vents of the floors under
-    for _ in range(int(min(9, rng.poisson(1.2 + area / 75)))):
+    for _ in range(int(min(9 + min(70, area / 300), rng.poisson(1.2 + area / 75)))):
         if s := r.spot(.4, .4, 6, gap=.15, room=-.2):
             if rng.random() < .55:
                 r.put("flue", *s, (.09, rng.uniform(.45, 1.1), .09), lead)

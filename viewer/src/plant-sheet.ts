@@ -5,7 +5,7 @@ import { mulberry } from './random';
 
 export const SAGE = 0, SMALL = 1, BROAD = 2, HEATH = 3, FROND = 4, STALK = 5, SOLID = 6, LITTER = 7, BODY = 8, NET = 9, TWIG = 10, BLOT = 11, SAGE2 = 12, PANICLE = 13, HEATHER = 14, BELLS = 15,
   NEEDLE = 16, GORSE = 17, PEAS = 18, BRACKEN = 19, ROUND = 20, NARROW = 21, BROOM = 22, CREO = 23, SWORD = 24, PAD = 25, SPINES = 26, RIB = 27, FAN = 28, PALMATE = 29, PLUME = 30, WOOL = 31,
-  BARK = 32, CORYMB = 33, CANE = 34, ARROW = 35, WHORL = 36, BIGLEAF = 37, PETALS = 38, LANCE = 39, TREFOIL = 40, BRACTS = 41, PINNA = 42, SPIKELET = 43, PEASTEM = 44, HEADS = 45, LAVENDER = 46, TUFT = 47, SPIKES = 48, JOINT = 49, DAISY = 50, LUPINE = 51, RACEME = 52, PADDLE = 53, PEA = 54, SALT = 55;
+  BARK = 32, CORYMB = 33, CANE = 34, ARROW = 35, WHORL = 36, BIGLEAF = 37, PETALS = 38, LANCE = 39, TREFOIL = 40, BRACTS = 41, PINNA = 42, SPIKELET = 43, PEASTEM = 44, HEADS = 45, LAVENDER = 46, TUFT = 47, SPIKES = 48, JOINT = 49, DAISY = 50, LUPINE = 51, RACEME = 52, PADDLE = 53, PEA = 54, SALT = 55, MOPHEAD = 56, ROSE = 57;
 
 const COLS = 8, CELL = 256;
 /** rows a corner's v is counted in; the sheet has as many as it needs */
@@ -15,8 +15,10 @@ const WHOLE = [SOLID, BODY, BARK, SWORD, RIB];
 const FEATHERS = [FROND, PINNA, BRACKEN];
 /** Sprays with a second picture right beside the first, of many small ones: what a spray wears once it has grown to stand for the others that went, so that no leaf is ever larger than it is. */
 const CROWDS = [SAGE, SAGE2, SALT, HEATHER, GORSE, PINNA, BRACKEN, SMALL, HEATH, PALMATE], CROWD = 100;
+/** small leaves as the shears leave them: the picture of many of them, for its own sake */
+export const CLIPPED = SMALL + CROWD;
 /** Single flowers. One that stayed to stand for many would be a flower as large as a plate. */
-const SINGLE = [PETALS, WOOL, DAISY, BELLS];
+const SINGLE = [PETALS, WOOL, DAISY, BELLS, MOPHEAD, ROSE];
 const slots = new Map<number, number>();
 /** Cells from here on are pictures out of the library (library/make/brush.py), and not drawn here. */
 const LIBRARY = 1000;
@@ -567,6 +569,25 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
       g.fillStyle = 'rgb(206,204,170)'; g.beginPath(); g.moveTo(-5, 0); g.lineTo(5, 0); g.lineTo(1, -250); g.lineTo(-1, -250); g.fill();
       break;
     }
+    case MOPHEAD: // hydrangea: a ball of florets of four broad petals, each with a small eye, the ones at the edge seen aslant
+      g.fillStyle = grey(66); g.beginPath(); g.arc(0, -126, 98, 0, 7); g.fill();
+      for (let k = 0; k < 74; k++) {
+        const t = 1 - (k + 0.5) / 74, a = k * 2.4 + r() * 0.3, q = Math.sin(Math.acos(1 - t)) * 106, x = Math.cos(a) * q, y = -126 + Math.sin(a) * q, flat = Math.max(0.35, Math.sqrt(Math.max(0, 1 - (q / 112) ** 2))), b = r() * 1.57, v = (112 + r() * 46) * (0.72 + 0.28 * flat) * (1 - Math.sin(a) * 0.10 * (q / 106));
+        over(x, y + 3, 21, 0.34);
+        g.save(); g.translate(x, y); g.rotate(a); g.scale(flat, 1); g.rotate(b);
+        for (let i = 0; i < 4; i++) { g.save(); g.rotate(i * 1.571); g.fillStyle = grey(v * (0.90 + r() * 0.2)); g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(-13, -8, -8.5, -17); g.quadraticCurveTo(0, -21, 8.5, -17); g.quadraticCurveTo(13, -8, 0, 0); g.fill(); g.strokeStyle = 'rgba(0,0,0,0.13)'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, -3); g.lineTo(0, -16); g.stroke(); g.restore(); }
+        g.fillStyle = grey(v * 0.8); g.beginPath(); g.arc(0, 0, 2.6, 0, 7); g.fill();
+        g.restore();
+      }
+      break;
+    case ROSE: // a full rose from in front: petal over petal, closer toward the middle
+      for (let k = 0; k < 34; k++) {
+        const t = k / 34, q = (1 - t) ** 0.85 * 74, a = k * 2.4, x = Math.cos(a) * q, y = -126 + Math.sin(a) * q, l = 47 * (1 - t * 0.62), v = 128 + r() * 26 - t * 44;
+        over(x, y, l * 1.05, 0.22);
+        g.save(); g.translate(x, y); g.rotate(a + 1.571); const s = g.createLinearGradient(0, -l * 0.8, 0, l * 0.7); s.addColorStop(0, grey(v * 1.12)); s.addColorStop(0.3, grey(v)); s.addColorStop(1, grey(v * 0.62)); g.fillStyle = s;
+        g.beginPath(); g.moveTo(-l * 0.9, l * 0.25); g.bezierCurveTo(-l * 1.05, -l * 0.6, -l * 0.4, -l * 0.92, 0, -l * 0.78); g.bezierCurveTo(l * 0.4, -l * 0.92, l * 1.05, -l * 0.6, l * 0.9, l * 0.25); g.quadraticCurveTo(0, l * 0.9, -l * 0.9, l * 0.25); g.fill(); g.restore();
+      }
+      break;
     case PETALS: // open four- and five-petalled flowers in a loose head
       for (let k = 0; k < 15; k++) { const a = k * 2.4, q = Math.sqrt(k / 15) * 88, x = Math.cos(a) * q, y = -126 + Math.sin(a) * q; over(x, y + 6, 34, 0.35); flower(x, y, 27 + r() * 7, 4 + (k & 1), 124 + r() * 40, 88, 0.42); }
       break;

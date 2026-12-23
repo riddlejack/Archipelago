@@ -146,3 +146,25 @@ def test_brown_posts_stay_brown_beside_grey_rails():
     assert post[0] / post[2] > 2.2 > 1.9 > rail[0] / rail[2]
     assert post.mean() < .22 and rail.mean() > 1.4 * post.mean()  # neither is bleached
     assert shaded.mean() > .5 * post.mean() and dim.mean() > .5 * rail.mean()  # nor charred
+
+
+def test_a_rail_lost_halfway_goes_as_far_as_the_others():
+    rail = lambda x0, x1, y, r=5.: sticks.Stick(np.array([x0, y], float), np.array([x1, y], float), np.full(9, r))
+    beam = rail(0, 1400, 100, 9.)
+    a, b, short, c, over = sticks._laddered([rail(500, 1000, 500), rail(505, 1005, 540), rail(620, 900, 580), rail(495, 1010, 620), beam])
+    assert short.a[0] == 500 and short.b[0] == 1005 and short.a[1] == 580
+    assert a.a[0] == 500 and c.b[0] == 1010 and over is beam  # and no rail is as long as the beam over them
+    assert sticks._laddered([rail(500, 1000, 500), rail(620, 900, 580)])[1].a[0] == 620  # two are no set
+
+
+def test_a_post_the_rails_had_grown_into_is_found_without_them():
+    im = np.full((700, 1400, 3), (150, 160, 120), np.uint8)
+    m = np.zeros((700, 1400), np.uint8)
+    bars = [((900, 80), (900, 640), 30), ((400, 300), (1380, 300), 12), ((400, 370), (1380, 370), 12), ((400, 440), (1380, 440), 12)]
+    short = ((937, 640), (937, 260), 30)  # it touches the tall one, and the rails go across both
+    for a, b, w in (short, *bars):
+        cv2.line(m, a, b, 255, w)
+        cv2.line(im, a, b, (110, 72, 44) if w > 20 else (120, 112, 100), w)
+    seen = sticks._again(m > 0, sticks.find(m > 0), im)
+    assert any(abs(s.a[0] - 937) < 6 and abs(s.r.mean() - 15) < 4 and abs(s.b[1] - 260) < 25 for s in seen)
+    assert any(abs(s.a[0] - 900) < 6 and s.long > 480 for s in seen)
