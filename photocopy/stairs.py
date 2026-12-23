@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 import numpy as np
 import shapely
@@ -113,7 +114,15 @@ def things(w) -> list[tuple[shapely.Polygon, dict]]:
     shut = shapely.STRtree(shut) if shut else None
     roads = [s.geom.buffer(surface.width_of(s) / 2) for s in near.get("segment", []) if s.props.get("class") in surface.CARRIAGE and not surface.raised(s)]
     roads = shapely.STRtree(roads) if roads else None
+    laid = [q for q, _ in w.data.get("laid") or [] if q.is_valid and not q.is_empty]
+    laid = shapely.STRtree(laid) if laid else None
     for f in sorted(_lines(w), key=lambda f: f.geom.distance(shapely.Point(0, 0)))[:220]:
+        if laid is not None and len(over := laid.query(f.geom, predicate="intersects")):  # steps end where the lane they lead to is paved
+            rest = f.geom.difference(shapely.union_all(laid.geometries[over]))
+            rest = max(getattr(rest, "geoms", [rest]), key=lambda q: q.length)
+            if rest.length < .9:
+                continue
+            f = replace(f, geom=rest)
         L = f.geom.length
         told = next((r["value"] for r in f.props.get("width_rules") or [] if r.get("value")), None)
         wide = float(told) if told else 2.0 if L < 25 else 2.6

@@ -502,10 +502,16 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
       const base = mix(mix(roof, trimC, tr), mix(mix(vec3(0.045, 0.047, 0.05), rec(4).rgb.mul(1.3).add(0.01), acc), vec3(0.17, 0.10, 0.055), wood), max(iron, max(acc, wood)));
       col.assign(base.mul(tone).mul(mix(vec3(1), s.tint, amt)));
       // a pitched roof ages in its own way: rows of tiles from different kilns, soot washed down the fall, lichen on the damp side
+      const round = vec3(0).toVar(); // the lie of round tiles: across the fall, down it, and how plainly it is seen
       If(pitched.greaterThan(0.5), () => {
-        const clay = smoothstep(1.3, 2.2, roof.r.div(roof.b.max(0.01))), tu = wallA.x.div(0.21), tv = wallA.y.div(0.34), seen1 = smoothstep(0.8, 0.25, max(fwidth(tu), fwidth(tv))), own2 = h2(floor(tu), floor(tv).add(seed.mul(37)));
+        const clay = smoothstep(1.3, 2.2, roof.r.div(roof.b.max(0.01))), tiled = step(abs(f1.w.sub(20)), 0.5), tu = wallA.x.div(0.235).toVar(), row1 = floor(tu), tv = wallA.y.div(0.37).add(h1(row1.add(seed.mul(53))).mul(0.22)).toVar();
+        const seen1 = smoothstep(0.9, 0.3, max(fwidth(wallA.x).div(0.235), fwidth(wallA.y).div(0.37))).toVar(), own2 = h2(row1, floor(tv).add(floor(seed.mul(37))));
+        // rows of them running down the roof, each lapped over the next one below, with a dark channel between the rows
+        const a1 = fract(tu).sub(0.5), lap1 = fract(tv), hump = smoothstep(0.5, 0.2, abs(a1)), under = smoothstep(0.0, 0.16, lap1);
+        round.assign(vec3(sin(a1.mul(6.2832)).mul(0.85), lap1.sub(0.5).mul(0.12), tiled.mul(seen1)));
+        col.assign(mix(col, base.mul(tone).mul(mix(float(0.80), hump.mul(0.62).add(0.38).mul(under.mul(0.42).add(0.58)), seen1)), tiled));
         const wash = texture(noiseTexture(), vec2(wallA.x.div(5.1), wallA.y.div(31)).add(seed)).r, blot = texture(noiseTexture(), wallA.xy.div(vec2(7.3, 9.1)).add(seed.mul(5))).g, spot = texture(noiseTexture(), wallA.xy.div(1.9).add(seed.mul(9))).b;
-        col.mulAssign(mix(float(1), mix(float(0.62), float(1.30), own2), seen1.mul(0.75).mul(clay)));
+        col.mulAssign(mix(float(1), mix(float(0.66), float(1.28), own2), seen1.mul(0.8).mul(clay)));
         col.mulAssign(oneMinus(smoothstep(0.42, 0.85, wash).mul(0.42))).mulAssign(oneMinus(smoothstep(0.55, 0.9, blot).mul(0.30)));
         const lichen = smoothstep(0.58, 0.78, spot.mul(0.55).add(blot.mul(0.45))).mul(h1(seed.add(73))).mul(clay).mul(0.55);
         col.assign(mix(col, vec3(0.20, 0.19, 0.13), lichen));
@@ -548,9 +554,24 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
       rough.assign(mix(float(0.86), s.relief.z, amt));
       const along = normalize(mix(vec3(1, 0, 0), T, step(0.02, abs(n.x).add(abs(n.z))))), fall = normalize(vec3(n.x.mul(n.y), n.y.mul(n.y).sub(1), n.z.mul(n.y)).add(vec3(0, 0, 1e-4)));
       N0.assign(normalize(mix(n, normalize(n.add(along.mul(s.relief.x)).add(fall.mul(s.relief.y))), amt)));
+      N0.assign(normalize(mix(N0, n.add(along.mul(round.x)).add(fall.mul(round.y)), round.z)));
       If(flat.greaterThan(0.5).and(cover0.greaterThan(0.5)), () => { rough.assign(shine); N0.assign(rolled); });
       // what landmarks add: 8 domes and spires in sheet metal, 9 gilding, 10 a lighthouse's lit glass, 11 glass, 12 brick chimneys
-      If(kind.greaterThan(12.5), () => { // the front of a balcony, or the slats a machine breathes through
+      If(kind.greaterThan(14.5), () => { // the deck of a bridge: 15 tar, 16 its paint, 17 paving stones, 18 boards; metres along it and across it
+        const is = (k: number): N => step(abs(kind.sub(k)), 0.5), q = wallA.xy, qx = fwidth(q.x).max(1e-3).toVar(), qy = fwidth(q.y).max(1e-3).toVar(), wide1 = texture(noiseTexture(), p.xz.div(13)).b.toVar(), mid1 = texture(noiseTexture(), p.xz.div(2.9)).b.toVar(), chip1 = texture(noiseTexture(), p.xz.div(0.31)).b;
+        const rock1 = sampleLayer(L, q.div(1.1), int(3)), fine1 = sampleLayer(L, q.div(1.7), int(23)), wood1 = sampleLayer(L, vec2(q.y, q.x).div(1.6), int(15));
+        const each = (x: N, size: number, gap: number, w: N): N => line(abs(fract(x.div(size)).sub(0.5)).sub(0.5).mul(size), gap, w);
+        const row1 = floor(q.y.div(0.6)), long1 = q.x.div(0.9).add(row1.mul(0.5)), slab2 = h2(floor(long1), row1), joint1 = max(each(long1.mul(0.9), 0.9, 0.008, qx), each(q.y, 0.6, 0.008, qy)).mul(near);
+        const board1 = h1(floor(q.x.div(0.14))), gap1 = each(q.x, 0.14, 0.012, qx);
+        const tar1 = vec3(0.085, 0.085, 0.087).mul(rock1.tint).mul(wide1.sub(0.5).mul(0.5).add(mid1.sub(0.5).mul(0.25)).add(1));
+        const paint1 = mix(vec3(0.60, 0.595, 0.57), vec3(0.60, 0.36, 0.035), step(0.5, wallA.x)), keep1 = smoothstep(0.2, 0.5, mid1.mul(0.55).add(chip1.mul(0.45))).mul(0.6).add(0.3);
+        const flags1 = roof.mul(slab2.sub(0.5).mul(0.24).add(1)).mul(oneMinus(joint1.mul(0.5))).mul(mix(vec3(1), fine1.tint, 0.7)).mul(wide1.sub(0.5).mul(0.4).add(1));
+        const planks1 = mix(vec3(0.19, 0.145, 0.10), vec3(0.24, 0.225, 0.20), wide1.mul(0.6).add(board1.mul(0.4))).mul(board1.mul(0.35).add(0.8)).mul(oneMinus(gap1.mul(0.75))).mul(mix(vec3(1), wood1.tint, 0.8));
+        col.assign(tar1.mul(is(15)).add(mix(tar1, paint1, keep1).mul(is(16))).add(flags1.mul(is(17))).add(planks1.mul(is(18))));
+        const rel1 = rock1.relief.xy.mul(is(15)).add(fine1.relief.xy.mul(is(17))).add(wood1.relief.yx.mul(is(18))).mul(smoothstep(60, 6, dist)).mul(0.7);
+        N0.assign(normalize(n.add(vec3(rel1.x, 0, rel1.y))));
+        rough.assign(float(0.9).sub(is(16).mul(0.18))); metal.assign(0); emit.assign(vec3(0));
+      }).ElseIf(kind.greaterThan(12.5), () => { // the front of a balcony, or the slats a machine breathes through
         const h = wallA.y.mul(1.25).sub(0.19).toVar(), w2 = fwidth(h).max(1e-3).toVar(), pickR = h1(seed.add(61)).toVar(), solidR = step(pickR, 0.46), paneR = step(0.46, pickR).mul(step(pickR, 0.7)), barsR = step(0.7, pickR), slats = step(13.5, kind);
         const wires = max(line(abs(fract(u.div(0.115)).sub(0.5)).sub(0.5).mul(0.115), 0.009, du), max(cover(h, float(0.99), float(1.1), w2), cover(h, float(0.08), float(0.12), w2)));
         const own1 = h1(seed.add(51)), wall1 = mix(mix(wall, trimC, step(0.4, own1)), mix(wall, rec(4).rgb.mul(1.5).add(0.03), 0.7), step(0.82, own1)), edge1 = max(cover(h, float(-1), float(0.01), w2), cover(h, float(1.0), float(1.1), w2).mul(paneR));

@@ -247,7 +247,17 @@ def _solve(w, path: Path, a):
         build.carve(w, low, (up["camera"].x, up["camera"].z))
         doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
         save(w, out)
-    if fit.confidence not in ("low", "none") and _fronts(w, ident, fit, straight, up, above, who, then, a.old):
+    chart = None
+    if up and geo.sun(w.frame.lat, w.frame.lon, then)[0] > -2:  # later the lamps have coloured it
+        from . import dress
+        from .net import Unavailable
+        try:
+            from . import parts
+            named = parts.kinds(pixels)
+        except Unavailable:
+            named = None
+        chart = dress.learn(w, up, pixels, who, named, geo.sun(w.frame.lat, w.frame.lon, then))
+    if fit.confidence not in ("low", "none") and _fronts(w, ident, fit, straight, up, above, who, then, a.old, chart):
         from . import bundle
         doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
         save(w, out)
@@ -255,18 +265,10 @@ def _solve(w, path: Path, a):
     seen = w.data.setdefault("seen", {})
     had = seen.pop(ident, None)
     w.data.setdefault("seen_rock", {}).pop(ident, None)
-    lit = geo.sun(w.frame.lat, w.frame.lon, then)[0] > -2  # later the lamps have coloured it
-    if up and not a.old and lit:
-        from . import dress, surface
-        from .net import Unavailable
-        try:
-            from . import parts
-            named = parts.kinds(pixels)
-        except Unavailable:
-            named = None
-        seen[ident] = dress.learn(w, up, pixels, who, named, geo.sun(w.frame.lat, w.frame.lon, then))
+    if chart is not None and not a.old:
+        from . import cliffs, strata, surface
+        seen[ident] = chart
         w.data.setdefault("seen_rock", {})[ident] = stone = dress.rock(w, up, pixels, who, geo.sun(w.frame.lat, w.frame.lon, then))
-        from . import cliffs, strata
         if strata.hold(w, ident, up, pixels, who, named):
             cliffs.skin(w)
             doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
@@ -310,23 +312,25 @@ def _solve(w, path: Path, a):
     return fit
 
 
-def _fronts(w, ident: str, fit, image, up: dict | None, above, people, then, old: bool) -> bool:
+def _fronts(w, ident: str, fit, image, up: dict | None, above, people, then, old: bool, chart: dict | None = None) -> bool:
     """What this photo shows of the buildings. True if that changes them."""
     from . import build, fronts, geo
     every = w.data.setdefault("fronts", {})
     had = every.pop(ident, None)
-    if any("gone" in t or "height" in t for t in (had or {}).values()):
+    if any("gone" in t or "height" in t or "towers" in t for t in (had or {}).values()):
         build.restand(w)  # what it took away before has to stand again to be looked at
     if not w.data.get("footprints"):
         return False
     u = up or (dict(above=above, free=np.ones(above.shape, np.float32), near=None, share=0.0, camera=fit.camera.scaled(above.shape[1])) if above is not None else None)
-    t = fronts.read(w, fit.camera, image, u, people, geo.sun(w.frame.lat, w.frame.lon, then)[:2], old)
+    t = fronts.read(w, fit.camera, image, u, people, geo.sun(w.frame.lat, w.frame.lon, then)[:2], old, chart)
+    for key, some in fronts.towers(w, u).items():
+        t.setdefault(key, {})["towers"] = some
     if not t and not had:
         return False
     if t:
         every[ident] = t
         say = [(sum("wall" in q for q in t.values()), "painted as the photo has them"), (sum("bay" in q for q in t.values()), "with their windows counted"),
-               (sum("height" in q for q in t.values()), "made as tall as it shows them"), (sum("gone" in q for q in t.values()), "taken away")]
+               (sum("height" in q for q in t.values()), "made as tall as it shows them"), (sum("towers" in q for q in t.values()), "with a tower measured in it"), (sum("gone" in q for q in t.values()), "taken away")]
         print("  buildings: " + ", ".join(f"{n} {what}" for n, what in say if n))
     build.restand(w)
     return True
@@ -358,8 +362,8 @@ def _ask_others(w, a) -> None:
     if a.no_others:
         return
     try:
-        if not witness.gather(w):
-            print("  nobody else's photos to check the colours by")
+        if witness.gather(w, a.others) < 3:
+            print("  too few photos by others here to check the colours by")
     except Unavailable as e:
         print(f"  colours not checked against others' photos: {e}")
 
@@ -541,6 +545,7 @@ def main(argv=None):
         g.add_argument("--people", help="your own mask of them, white over people")
         g.add_argument("--people-at", type=float, help="how far from the camera they stand, metres")
         g.add_argument("--no-people", action="store_true", help="do not look for people")
+        q.add_argument("--others", type=Path, metavar="FOLDER", help="photos of the same place by other people, to learn its true colours from, instead of asking Wikimedia Commons")
         q.add_argument("--no-others", action="store_true", help="do not look at openly licensed photos others took near by for the true colours of the place")
         q.add_argument("--flat", action="store_true", help="leave the photo a flat picture; do not stand up what it shows")
         g = q.add_argument_group("the label")

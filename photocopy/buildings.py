@@ -273,7 +273,7 @@ def build_one(j: Job):
         done = (max(float(np.max(b.top(*np.asarray(b.poly.exterior.coords)[:, :2].T))) for b in blocks), seen, all(b.kind == FLAT for b in blocks))
     if not M.T:
         return None
-    return *M.arrays(), *done, M.items
+    return *M.arrays(), *done, M.items, j.tags.get("towers")
 
 
 def shape(j: Job, rng) -> tuple[list[Block], bool]:
@@ -732,7 +732,7 @@ def colours(j: Job, rng, pitched: bool) -> dict:
         roof = roof * (.065 / roof.mean()) ** .8
     if skin == fa.BRICK:  # bricks are browner and darker than their name
         wall = (wall * .78 + float(wall @ (.21, .72, .07)) * .22) * .92
-    own, cover = np.random.default_rng(j.seed + 3), 0
+    own, cover = np.random.default_rng(j.seed + 3), p.get("cover") or 0
     if not pitched and roof_skin == fa.FELT and f.wall != fa.SHEDS and not p.get("look"):
         cover, tone = rooftops.skin(j, p, own)
         roof = tone if told is None else told
@@ -757,10 +757,13 @@ def assemble(jobs: list[Job], keys: list[str], workers: int | None = None) -> di
     out = {k: [] for k in ("position", "normal", "uv", "kind", "row", "index", "building", "rows", "facts", "spans")}
     nv = nt = nr = 0
     things: list[tuple] = []
+    told: dict = {}
     for j, key, r in zip(jobs, keys, res):
         if r is None:
             continue
-        P, N, U, K, R, T, rows, top, seen, flat, items = r
+        P, N, U, K, R, T, rows, top, seen, flat, items, towers = r
+        if towers and j.near and j.laser is None:
+            told[key] = towers
         i = len(out["facts"])
         things += items
         rng = np.random.default_rng(j.seed + 1)
@@ -780,7 +783,7 @@ def assemble(jobs: list[Job], keys: list[str], workers: int | None = None) -> di
         return {}
     spans = out.pop("spans")
     facts = np.array(out.pop("facts"), np.float32)
-    return {k: np.concatenate(v) for k, v in out.items()} | dict(facts=facts, spans=spans, items=np.array(things, np.float32).reshape(-1, rooftops.EACH))
+    return {k: np.concatenate(v) for k, v in out.items()} | dict(facts=facts, spans=spans, items=np.array(things, np.float32).reshape(-1, rooftops.EACH), towers=told)
 
 
 def _footprints(w) -> list[tuple[dict, object, bool]]:
@@ -1008,7 +1011,7 @@ def raise_all(w, log) -> None:
             kin, fam = landmarks.look(what, p, where, poly.area, seed, w.place.get("cc") or "", lat)
             if p.get("belled") and kin.tower:
                 kin = replace(kin, tower=None)
-            p = {**p, "look": kin}
+            p = {**p, "look": kin, "seen_towers": (said.get(key) or {}).get("towers")}
             fam = fronts.painted(said.get(key), fam)
             guess = guess or float(np.clip(0.26 * math.sqrt(poly.area) + 6, 7, 21))
         else:
@@ -1080,10 +1083,11 @@ def raise_all(w, log) -> None:
         if any(s["name"] for s in shops):
             w.note("shop names", "mapped", "Overture Maps", f"{sum(bool(s['name']) for s in shops):,} real names; the signs they are painted on are invented")
     w.data["buildings"] = mesh
-    house = [not k.startswith("terrace wall/") for k in keys]  # those are ground and no buildings
-    w.data["footprints"] = [(j.poly, j.height, j.near) for j, y in zip(jobs, house) if y]
-    w.data["footprint_keys"] = [k for k, y in zip(keys, house) if y]
-    w.data["footprint_laser"] = {k for j, k in zip(jobs, keys) if j.laser is not None}  # their roofs were measured: no photo knows better
+    w.data["towers"] = mesh.pop("towers", {})  # for a photo to measure (fronts.towers)
+    stands = [i for i, j in enumerate(jobs) if not j.tags.get("bridge") and not keys[i].startswith("terrace wall/")]  # a bridge has air under it, and is in w.data["bridges"]; a terrace wall is ground
+    w.data["footprints"] = [(jobs[i].poly, jobs[i].height, jobs[i].near) for i in stands]
+    w.data["footprint_keys"] = [keys[i] for i in stands]
+    w.data["footprint_laser"] = {keys[i] for i in stands if jobs[i].laser is not None}  # their roofs were measured: no photo knows better
 
 
 SLENDER = {"tower", "chimney", "lighthouse", "monument", "silo", "church", "cathedral", "minaret", "bell_tower", "storage_tank", "water_tower", "windmill", "obelisk", "mosque"}

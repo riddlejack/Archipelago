@@ -359,3 +359,16 @@ def test_steep_earth_is_no_cliff():
     assert not cliffs._sheer(s, 1.0).any()
     s[40:46] = 2.5
     assert cliffs._sheer(s, 1.0)[43].all() and not cliffs._sheer(s, 1.0)[:25].any()
+
+
+def test_snow_lies_where_the_weather_record_says_so():
+    from datetime import datetime
+    from types import SimpleNamespace
+
+    from photocopy import build
+    up = np.array([380.0, 1200.0])
+    at = lambda lat, month, here, **h: build._lying(SimpleNamespace(data=dict(weather=h), origin_elevation=here, frame=SimpleNamespace(lat=lat), when=datetime(2025, month, 24)), up).tolist()
+    assert at(68.35, 3, 380.0, snow_depth=0.6, temperature_2m=-6.0) == [True, True]
+    assert at(68.35, 3, 380.0, snow_depth=0.0, temperature_2m=-6.0) == [False, False]
+    assert at(47.6, 4, 380.0, snow_depth=0.4, temperature_2m=7.0) == [False, True]  # spring by the lake, winter above it
+    assert at(47.6, 7, 380.0, snow_depth=0.4, temperature_2m=7.0) == [False, False]

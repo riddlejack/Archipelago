@@ -10,6 +10,8 @@ export interface Walk extends Path {
   busy: number;
   /** stretches that lie on a carriageway */
   over: { s0: number; s1: number; cross: Cross }[];
+  /** it runs over a bridge */
+  deck: boolean;
 }
 export interface Corner { x: number; z: number; walks: Walk[] }
 
@@ -23,7 +25,7 @@ export class Walks {
 
   constructor(doc: WorldDoc, roads: Roads, ground: Ground, readonly built: Built) {
     const src = doc.streets.filter((s) => FOOT.has(s.c));
-    const lines = src.map((s) => { const q: number[] = []; for (let i = 0; i < s.p.length; i += 3) q.push(s.p[i], s.p[i + 2]); return q; }), names = src.map((s) => s.c), halves = new Map<number, number>();
+    const lines = src.map((s) => { const q: number[] = []; for (let i = 0; i < s.p.length; i += 3) q.push(s.p[i], s.p[i + 2]); return q; }), names = src.map((s) => s.c), up = src.map((s) => !!s.b), halves = new Map<number, number>();
 
     // a footway drawn closer to the road's middle than its kerb is moved out to the pavement; what crosses the road is not
     const p0: At = { x: 0, z: 0, dx: 0, dz: 0 };
@@ -33,7 +35,7 @@ export class Walks {
       for (let i = 0; i < q.n; i++) {
         let x = q.x[i], z = q.z[i];
         const b = roads.beside(x, z, 9);
-        if (b && b.road.rank && b.d > b.road.w * 0.28 && b.d < b.road.w / 2 + 0.7) {
+        if (b && b.road.rank && b.road.deck === up[l] && b.d > b.road.w * 0.28 && b.d < b.road.w / 2 + 0.7) {
           along(b.road.line, b.s, p0);
           const o = Math.min(b.road.w / 2 + 0.8, b.road.walls - 0.6);
           if (o > b.d) { x = p0.x - p0.dz * o * b.side; z = p0.z + p0.dx * o * b.side; }
@@ -71,7 +73,7 @@ export class Walks {
         mapped.near(at.x, at.z, 5, (m) => { if (Math.hypot(m.x - at.x, m.z - at.z) < 5 && Math.abs(m.dx * at.dx + m.dz * at.dz) > 0.8) near = true; });
         if (near) has++;
         const c = ground.classAt(at.x, at.z);
-        if (c === PAVING || (c === ASPHALT && r.w < r.drawn)) paved++;
+        if (c === PAVING || (r.deck && roads.decks.paved(at.x, at.z)) || (c === ASPHALT && r.w < r.drawn)) paved++;
         // the strip between the halves of a divided road is nobody's pavement
         const o = roads.beside(at.x, at.z, 14);
         if (o && o.road !== r && o.d < o.road.w / 2 + 4 && o.s > 6 && o.s < o.road.line.len - 6) has++;
@@ -82,6 +84,7 @@ export class Walks {
       for (let i = 0; i < p.n; i += 3) q.push(p.x[i], p.z[i]);
       q.push(p.x[p.n - 1], p.z[p.n - 1]);
       halves.set(lines.length, lane ? 0.4 : Math.max(0.05, Math.min(0.8, (strip[1] - strip[0]) / 2 - 0.15)));
+      up[lines.length] = r.deck;
       lines.push(q);
       names.push('pavement');
       for (const e of lane ? [1, -1] : [side]) {
@@ -116,11 +119,11 @@ export class Walks {
       }
     }
 
-    const { strands, nodes } = weave(lines, 0.9);
+    const { strands, nodes } = weave(lines, 0.9, up);
     this.corners = nodes.map((n) => ({ x: n.x, z: n.z, walks: [] }));
     for (const s of strands) {
       if (lengthOf(s.p) < 0.3) continue;
-      const c = names[s.from], path = pathOf(s.p, 1), w: Walk = { ...path, id: this.walks.length, a: s.a, b: s.b, c, half: halves.get(s.from) ?? HALF[c] ?? 0.7, busy: 0, over: [] };
+      const c = names[s.from], path = pathOf(s.p, 1), w: Walk = { ...path, id: this.walks.length, a: s.a, b: s.b, c, half: halves.get(s.from) ?? HALF[c] ?? 0.7, busy: 0, over: [], deck: !!up[s.from] };
       this.walks.push(w);
       this.corners[s.a].walks.push(w);
       this.corners[s.b].walks.push(w);
@@ -140,7 +143,7 @@ export class Walks {
       along(w, s, at);
       let best: Road | null = null, bs = 0, bd = 1e9;
       roads.find.near(at.x, at.z, 9, (f) => { const d = Math.hypot(f.x - at.x, f.z - at.z) / f.road.w; if (d < bd) { bd = d; best = f.road; } });
-      if (best && (best as Road).c !== 'service' && (best as Road).c !== 'living_street') {
+      if (best && (best as Road).deck === w.deck && (best as Road).c !== 'service' && (best as Road).c !== 'living_street') {
         const b = best as Road, q = nearestOn(b.line, at.x, at.z);
         along(b.line, q.s, r0);
         bs = q.s;

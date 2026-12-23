@@ -51,3 +51,10 @@ def test_being_busy_is_not_finding_nothing(monkeypatch):
     monkeypatch.setattr(commons.net, "get", lambda *a, **k: said.pop(0))
     monkeypatch.setattr(commons.time, "sleep", lambda s: None)
     assert len(commons.near(1, 2)) == 1
+
+
+def test_only_wikimedia_is_told_where_the_program_lives():
+    from photocopy import net
+    assert "github.com" in net.agent(commons.API) and "github.com" in net.agent("https://upload.wikimedia.org/a.jpg")
+    for u in ("https://example.org/wikimedia.org", "https://wikimedia.org.example.com/x", "https://overturemaps.org/a"):
+        assert "github.com" not in net.agent(u)

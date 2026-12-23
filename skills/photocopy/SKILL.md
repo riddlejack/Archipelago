@@ -31,6 +31,8 @@ Messaging apps strip locations and shrink photos. If there is no location, ask w
 
 Useful when the photo cannot say: `--when 2025-08-08T16:08` (local time, sets the sun), `--bearing 270` (which way it faced), `--f35 24` (35 mm equivalent focal length), `--uncropped 5712x4284` (the frame's size before a crop; a wrong focal length spoils everything after it). The sky is read out of the photo as well: its clouds, its haze and its own colours. If the clouds made up round it are of the wrong sort, say `--clouds heap` (cumulus), `sheet`, `flock` (small high dapples) or `veil`.
 
+The colours of ground, rock and plants are the place's, not the photo's: any edit is worked out from things whose colour is measured and taken off, and photos others took near by are asked too. Press C in the viewer to compare. Do not try to match an edited photo by hand.
+
 The ground comes from the finest open survey Photocopy can reach; the receipt says which, and how far apart its points are. If that is coarse and you can find a better one (many countries give away 0.5 to 2 m bare-earth GeoTIFFs), download it and pass `--ground FILE.tif`, once for each tile. Check its licence and credit its owner.
 
 ## 2. Did it lock?

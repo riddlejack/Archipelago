@@ -216,3 +216,58 @@ def ashore(w, c: Camera, likely: np.ndarray, at: tuple[float, float], accuracy: 
         return None
     log(f"  the water shows where the photo has it {best[1]:.1f} m away ({first:.0%} to {best[0]:.0%})")
     return best[2]
+
+
+def on_road(w, c: Camera, likely: np.ndarray, at: tuple[float, float], accuracy: float, log=print) -> Camera | None:
+    """The same with a road: the spot from which the map's road lies where the photo has one. People stop on roads, a phone's
+    reading is five metres out, and a road is four metres wide."""
+    import shapely
+    from dataclasses import replace
+
+    from .unfold import ground
+    roads = [s for s in w.data["near"].get("segment", []) if s.props.get("subtype") == "road" and s.props.get("class") in surface.CARRIAGE and not surface.raised(s)]
+    reach = min(max(accuracy, 5.0), 12.0)
+    roads = [s for s in roads if s.geom.distance(shapely.Point(c.x, c.z)) < 60]
+    if not roads:
+        return None
+    across = 200
+    h = max(4, round(across * likely.shape[0] / likely.shape[1]))
+    v = np.stack([cv2.resize(likely[..., i], (across, h), interpolation=cv2.INTER_AREA) for i in range(likely.shape[2])], -1)
+    k = v.argmax(-1)
+    road = (k == parts.ROAD) & (v[..., parts.ROAD] > .4)
+    not_road = np.isin(k, [parts.GRASS, parts.BUSH, parts.TREE, parts.HOUSE, parts.ROCK, parts.SAND, parts.WATER])
+    if road.mean() < .012 or not_road.mean() < .03:
+        return None
+    r, q = np.nonzero(road | not_road)
+    s = replace(c.scaled(across), k1=0.0)
+    s.cy, s.height = s.cy * h / s.height, h
+    px = np.column_stack([q + .5, r + .5])
+    near = ground(w, s, px, 120.0)
+    ok = (near > 1 / 60) & (near < 1 / 2)
+    if (ok & road[r, q]).sum() < 60:
+        return None
+    r, q, px, near = r[ok], q[ok], px[ok], near[ok]
+    R = s.rays(px)
+    P = s.position + R * (1 / near / (R @ -s.rotation()[:, 2]))[:, None]
+    here = road[r, q]
+    laid = shapely.union_all([f.geom.buffer(surface.width_of(f) / 2) for f in roads])
+    shapely.prepare(laid)
+
+    def alike(dx, dz):
+        there = shapely.contains_xy(laid, P[:, 0] + dx, P[:, 2] + dz)
+        return float((here & there).sum() / max(1, (here | there).sum()))
+    first = alike(0, 0)
+    best = first, 0.0, 0.0, 0.0
+    for dx in np.arange(-reach, reach + .1, .5):
+        for dz in np.arange(-reach, reach + .1, .5):
+            away = math.hypot(dx, dz)
+            if away > reach or math.hypot(c.x + dx - at[0], c.z + dz - at[1]) > 1.6 * reach:
+                continue
+            got = alike(dx, dz) - .006 * away
+            if got > best[0]:
+                best = got, dx, dz, away
+    if best[0] < max(first + .08, .4):
+        return None
+    log(f"  the road lies where the photo has it {best[3]:.1f} m away ({first:.0%} to {best[0]:.0%})")
+    x, z = c.x + best[1], c.z + best[2]
+    return replace(c, x=x, z=z, y=w.footing(x, z) + c.y - w.footing(c.x, c.z))

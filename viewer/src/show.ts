@@ -44,7 +44,7 @@ export class Show {
       asItWas: () => this.time(this.then(app.photo.current)),
       link: () => void this.link(),
       still: () => void this.still(),
-      truth: (on) => { const t = app.photo.truth, from = t.value; void this.animate(0.6, (k) => { t.value = from + ((on ? 1 : 0) - from) * k; }); },
+      truth: (on) => { this.plain = on; },
       shutter: () => void this.expose(),
       film: () => void this.film(),
     }, url, back);
@@ -112,6 +112,9 @@ export class Show {
       this.anims.add(step);
     });
   }
+
+  /** asked to show the place in its own colours, and the photo without its edit */
+  private plain = false;
 
   /** Move the lamp to x: the photo lies to its left, the place to its right. */
   private lampTo(x: number, light: number): void {
@@ -242,6 +245,9 @@ export class Show {
       const want = this.stick ? 1 : 0;
       L.fade.value += (want - L.fade.value) * (1 - Math.exp(-dt * 3));
     }
+    // with the photo drawn right off, the place soon shows in its own colours; it wears the photo's again as soon as that comes back
+    const bare = this.plain || (this.comparing && this.lampAt <= 0 && !this.anims.size);
+    L.truth.value += ((bare ? 1 : 0) - L.truth.value) * (1 - Math.exp(-dt * (bare && !this.plain ? 1.6 : 7)));
     this.marks.update(a.camera, innerWidth, innerHeight, dt);
   }
 

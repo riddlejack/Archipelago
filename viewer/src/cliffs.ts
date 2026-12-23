@@ -1,11 +1,12 @@
 // Rock faces: meshes grown by photocopy/cliffs.py out of the surveyed slope, dressed in rock looked at from the side.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, abs, atan, attribute, cameraPosition, cos, dFdx, dFdy, dot, exp2, float, floor, fract, int, length, log2, max, mix, mod, normalize, oneMinus, positionWorld, property, sin, smoothstep, texture, transformNormalToView, uniformArray, varying, vec2, vec3, vec4,
+  Fn, abs, attribute, cameraPosition, dFdx, dFdy, dot, exp2, float, floor, fract, int, length, log2, max, mix, normalize, oneMinus, positionWorld, property, smoothstep, texture, transformNormalToView, varying, vec2, vec3, vec4,
 } from './nodes';
 import type { Source, WorldDoc } from './load';
 import type { Relief } from './relief';
 import { noiseTexture } from './noise';
+import { loadStone, readStone, type StoneDoc } from './stone';
 import { TILE, sampleLayer, type Layers } from './terrain';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -13,8 +14,6 @@ type N = any;
 const ROCK = 6;
 /** how many doublings lie between one size of broken rock and the next */
 const STEP = 1.6;
-/** directions a wall can be read from, over half a turn (photocopy/strata.py has the same) */
-const WAYS = 8;
 
 export interface CliffsDoc {
   /** 0 one mass of rock, 1 flat beds */
@@ -26,7 +25,7 @@ export interface CliffsDoc {
   position: string; normal: string; colour: string; quads: string;
   /** What photographs show of this rock (photocopy/strata.py): a picture of the face, whose rows keep their height, and its relief: tilt along
    *  and up the wall, and how open it lies. `px` is the metres each of its pixels covers, `way` is which way the wall looks at each point (x, z), and how much of it is bare stone. */
-  stone?: { colour: string; relief: string; way: string; top: number; high: number; wide: number; px: number; slide: number[]; mean: [number, number, number] };
+  stone?: StoneDoc & { way: string };
 }
 
 export class Cliffs {
@@ -38,10 +37,9 @@ export class Cliffs {
     const [pos, nor, col, quads, beds] = await Promise.all([d.position, d.normal, d.colour, d.quads, d.beds].map((f) => src.bin(f)));
     const P = new Uint8Array(pos), M = new Int8Array(nor), C = new Uint8Array(col), Q = new Int32Array(quads);
     const S = d.stone;
-    const [face, dents, ways] = S ? await Promise.all([src.texture(S.colour, true), src.texture(S.relief, false), src.bin(S.way)]) : [null, null, null];
-    for (const t of [face, dents]) if (t) { t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.MirroredRepeatWrapping; t.anisotropy = 16; t.needsUpdate = true; }
+    const [seen, ways] = S ? await Promise.all([loadStone(src, S), src.bin(S.way)]) : [null, null];
     const W = ways && new Int8Array(ways);
-    const n = d.tiles.reduce((s, t) => s + t.points, 0), mat = rock(layers, d, face && dents ? [face, dents] : null, new Uint8Array(beds), reliefs.find((q) => q.doc.ring === 1 && q.fine && q.doc.native < 4) ?? null);
+    const n = d.tiles.reduce((s, t) => s + t.points, 0), mat = rock(layers, d, seen, new Uint8Array(beds), reliefs.find((q) => q.doc.ring === 1 && q.fine && q.doc.native < 4) ?? null);
     let v = 0, q = 0;
     for (const t of d.tiles) {
       const k = t.points, xyz = new Float32Array(k * 3), nk = new Int8Array(k * 4), rgba = new Uint8Array(k * 4);
@@ -108,21 +106,12 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, pile: Uint8
     const great = px >= 0.2; // seen from miles off: its stains are where they are
     const real = { on: float(0) as N, col: vec3(1) as N, tilt: vec3(0) as N, open: float(1) as N };
     if (S) {
-      const slide = uniformArray(S.slide, 'float') as N;
-      const f = fract(atan(way.y, way.x).div(Math.PI).add(1.5)).mul(WAYS).toVar(), k = floor(f), t = fract(f).sub(0.5).div(0.3).add(0.5).clamp(0, 1).toVar();
-      const gx = dFdx(p).toVar(), gy = dFdy(p).toVar();
-      const two = [0, 1].map((i) => {
-        const m = mod(k.add(i), WAYS).toVar(), a = m.mul(Math.PI / WAYS), T = vec2(cos(a), sin(a)).toVar();
-        const at = vec2(dot(p.xz, T).add(slide.element(int(m))).div(S.wide), float(S.top).sub(p.y).div(S.high)).toVar();
-        const by = [gx, gy].map((q) => vec2(dot(q.xz, T).div(S.wide), q.y.negate().div(S.high)).toVar());
-        const c = texture(seen![0], at).grad(by[0], by[1]).rgb, r = texture(seen![1], at).grad(by[0], by[1]).rgb.toVar();
-        return { c, tilt: vec3(T.x, 0, T.y).mul(r.x.sub(0.502)).add(vec3(0, r.y.sub(0.502), 0)).mul(2), open: r.z };
-      });
+      const face = readStone(S, seen!, p, way.xy);
       const broad = texture(noiseTexture(), vec2(dot(p.xz, vec2(0.71, 0.70)).div(310), p.y.div(150))).rg.sub(0.5).toVar(); // no two bays quite alike
       real.on = way.z.clamp(0, 1).toVar();
-      real.col = mix(two[0].c, two[1].c, t).div(vec3(...S.mean)).mul(broad.x.mul(great ? 0.08 : 0.35).add(1)).mul(vec3(broad.y.mul(great ? 0.03 : 0.14).add(1), 1, broad.y.mul(great ? -0.03 : -0.14).add(1))).toVar();
-      real.tilt = mix(two[0].tilt, two[1].tilt, t).toVar();
-      real.open = mix(two[0].open, two[1].open, t).toVar();
+      real.col = face.col.mul(broad.x.mul(great ? 0.08 : 0.35).add(1)).mul(vec3(broad.y.mul(great ? 0.03 : 0.14).add(1), 1, broad.y.mul(great ? -0.03 : -0.14).add(1))).toVar();
+      real.tilt = face.tilt;
+      real.open = face.open;
     }
     // the grain is laid on from the two sides and from above, whichever the rock faces
     const w = abs(n).pow(vec3(4)).toVar();

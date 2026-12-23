@@ -117,6 +117,21 @@ def test_a_roof_line_is_measured_on_the_photo():
     assert abs(over["left"]) < 0.15 and abs(over["right"]) < 0.15
 
 
+def test_an_edited_photo_gives_the_same_paint():
+    """Oranges pushed in the edit are on the ground too, whose colour is measured: that much comes off the walls."""
+    cam = Camera(1200, 800, 6.0, 7.0, 4.0, 0, 4, 0, 900.0)
+    w = street()
+    im, sky = picture(cam)
+    push = np.array([1.3, 1.0, 0.75])
+    warm = fronts._srgb(fronts._linear(im) * push).round().astype(np.uint8)
+    up = dict(above=sky, free=np.ones(sky.shape, np.float32), near=None, camera=cam)
+    chart = {k: (0.0, float(np.log(push[0])), float(np.log(push[2])), 40000, a, b) for k, a, b in ((1, 1.2, -0.9), (2, 0.2, -0.4))}
+    plain, pushed, mended = (np.array(fronts.read(w, cam, i, up, old=True, chart=c)["left"]["wall"]) for i, c in ((im, None), (warm, None), (warm, chart)))
+    ratio = lambda v: np.log([v[0] / v[1], v[2] / v[1]])
+    assert np.abs(ratio(pushed) - ratio(plain)).max() > 0.2
+    assert np.abs(ratio(mended) - ratio(plain)).max() < 0.08
+
+
 def test_shops_and_what_photos_say_are_kept_apart(world):
     from photocopy import build
     # who sits outside which door is one list, what photos showed of the walls another, and raising the houses twice doubles neither
@@ -124,3 +139,30 @@ def test_shops_and_what_photos_say_are_kept_apart(world):
     assert isinstance(world.data.get("fronts", {}), dict)
     build.restand(world)
     assert len(world.data.get("shopfronts", [])) == n and isinstance(world.data.get("fronts", {}), dict)
+
+
+def test_a_tower_is_measured_against_what_is_behind_it():
+    import math
+    cam = Camera(1200, 800, 0.0, 2.0, 0.0, 0, 8, 0, 1400.0)  # looks along -z
+    side, ang, eave, peak, z = 6.0, 0.4, 31.0, 47.0, -180.0
+    read = np.full((800, 1200), 1 / 900, np.float32)
+    broad = side * (abs(math.cos(-math.pi / 2 - ang)) + abs(math.sin(-math.pi / 2 - ang)))
+    for y in np.arange(0, peak, .02):
+        half = broad / 2 * (1 if y < eave else (peak - y) / (peak - eave))
+        near = broad / 2 if y < eave else 0
+        for lo, hi, d in ((-half, half, z + near), (-14, 2, z)) if y < 12 else ((-half, half, z + near),):  # beside it a nave
+            p, _ = cam.project(np.array([(lo, y, d), (hi, y, d)]))
+            r = int(p[0, 1])
+            if 0 <= r < 800:
+                read[r, int(p[0, 0]):int(p[1, 0]) + 1] = 1 / 178
+    w = SimpleNamespace(data=dict(towers=dict(kirk=[(0.0, z, 5.0, ang, 40.0, 58.0)])), height=lambda x, z: np.zeros(1))
+    (x, _, wide, e, p), = fronts.towers(w, dict(read=read, near=read, share=1.0, camera=cam))["kirk"]
+    assert wide == pytest.approx(side, abs=0.35) and e == pytest.approx(eave, abs=1.2) and p == pytest.approx(peak, abs=0.8)
+    assert not fronts.towers(w, dict(read=np.full_like(read, 1 / 178), near=read, share=1.0, camera=cam))  # nothing to tell it from
+
+
+def test_a_landmark_takes_the_warmth_of_its_stone_but_no_pink():
+    f = fronts.painted(dict(wall=[0.52, 0.41, 0.34]), fa.FAMILIES["cast iron loft"])
+    r, g, b = fa.linear(f.walls[0])
+    assert r > g > b and r / b == pytest.approx(0.52 / 0.34, rel=0.05)
+    assert r * b < g * g  # neither purple nor pink
