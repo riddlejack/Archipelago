@@ -815,8 +815,13 @@ def cut_banks(w) -> None:
     k = ramp(T, 1.0, 1.6) * ramp(T, 17, 13) * ramp(lean, .42, .6) * ramp(beyond / np.maximum(T, .1), 2.0, 1.5) * ramp(dist, 2.6 * T + 7, 2 * T + 3)
     k *= ndimage.uniform_filter(bank.astype(np.float32), far(5)) * ~both
     made = np.isin(w.data["covers"][0], (40, 50)) if w.data["covers"][0] is not None else np.zeros_like(both)
-    if w.data.get("embanked") and w.data["embanked"][0] is not None:
-        made |= w.data["embanked"][0] > 0
+    quay = np.zeros(made.shape, np.uint8)
+    for line, *_ in w.data.get("embanked") or []:  # behind a quay wall (embank.py) the ground was laid by people
+        q = shapely.LineString(line)
+        r, c = (np.rint(v).astype(int) for v in g.rc(*np.array([q.interpolate(t).coords[0][:2] for t in np.arange(0, q.length, g.cell)]).T))
+        on = (r >= 0) & (c >= 0) & (r < made.shape[0]) & (c < made.shape[1])
+        quay[r[on], c[on]] = 1
+    made |= cv2.dilate(quay, np.ones((far(24), far(24)), np.uint8)) > 0
     k *= 1 - np.clip(ndimage.uniform_filter(made.astype(np.float32), far(7)) * 3, 0, 1)
     if (k > .3).sum() * g.cell ** 2 < 25:
         return

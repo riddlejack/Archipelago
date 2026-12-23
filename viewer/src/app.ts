@@ -25,6 +25,8 @@ import { Show } from './show';
 import { moon, sun } from './astro';
 import { Paving } from './paving';
 import { posesAhead } from './people';
+import { blind } from './person-look';
+import { Rain } from './rain';
 import { Street } from './street';
 import { Trimmings } from './trimmings';
 import { Rooftops } from './rooftops';
@@ -69,6 +71,7 @@ export class App {
   sticks = new Sticks();
   finish!: Finish;
   shutter!: Shutter;
+  rain!: Rain;
   show: Show | null = null;
   ready = false;
   /** seconds, for everything that moves; runs with the clock unless the page is held */
@@ -140,6 +143,7 @@ export class App {
     this.rocks = Rocks.load(doc, this.plants, layers, grain, moss);
     this.paving = await Paving.load(this.src, doc, this.terrain, layers);
     [this.cliffs, this.buildings, this.bridges, this.trees] = await rest;
+    if (doc.trees) this.trees.ground((x, z) => this.terrain.height(x, z));
     if (this.terrain.hiding) this.trees.height = (x, z) => this.terrain.height(x, z);
     this.life = Life.load(doc, this.terrain, this.plants, this.trees, this.water);
     this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, (x, z) => this.paving.lift(x, z), (x, z) => this.paving.crown(x, z));
@@ -164,6 +168,7 @@ export class App {
     const p = (this.world = pass(this.scene, this.camera, { samples: 0 }));
     if (this.q.get('hollow') !== 'off') this.hollow = new Hollow();
     this.finish = makeFinish(p, this.camera, { reach: [0.2, 60], local: 0.24, middle: 0.55, sunLuminance: 1.3, hollow: this.hollow });
+    this.rain = new Rain(p, this.renderer, this.camera, this.sky, this.terrain, this.street, doc.rings[0]);
     this.photo = new PhotoLayer(this.src);
     this.photo.sun.value = this.sunAt(doc.photos[0]).alt;
     this.shutter = new Shutter(p.getTextureNode('output'));
@@ -195,14 +200,20 @@ export class App {
     return this.sky.like(d, this.src, this.sunAt(d));
   }
 
-  /** Move the clock. The sky is worked out at once; the light it throws round corners follows when the hand rests. */
-  time(ms: number, exact = false): void {
+  /** the moment the sky is set to, once somebody has moved the clock */
+  ms = 0;
+  /** Move the clock. The sky is worked out at once; the light it throws round corners follows when the hand rests, or while the
+   *  day passes by itself (`slowly`) every other second. */
+  time(ms: number, exact = false, slowly = false): void {
     const { lat, lon } = this.doc.anchor;
+    this.ms = ms;
     this.sky.dark.when(ms);
-    this.sky.set(exact ? this.doc.sun : sun(lat, lon, ms), exact ? this.doc.moon : moon(lat, lon, ms));
+    if (!slowly) this.sky.set(exact ? this.doc.sun : sun(lat, lon, ms), exact ? this.doc.moon : moon(lat, lon, ms));
+    else if (!this.sky.glide(sun(lat, lon, ms), moon(lat, lon, ms))) return;
     this.street.hour(ms);
     this.light();
     const now = performance.now();
+    if (slowly && now - this.baked < 2000) return;
     if (now - this.baked > 90) { this.sky.bake(); this.baked = now; } else { clearTimeout(this.settle); this.settle = window.setTimeout(() => this.sky.bake(), 120); }
   }
   private settle = 0;
@@ -210,6 +221,33 @@ export class App {
   private lost = 0;
   private readonly exposure = uniform(new THREE.Vector3(1, 1, 1));
   private readonly graded = new Map<PhotoDoc, number>();
+
+  private dry = -1;
+  /** Let it rain so hard (0 to 1) under a sky that has closed, or let it stop and give the sky back. `now`: with the street wet at once. */
+  pour(hard: number, now = false): void {
+    const c = this.sky.cover;
+    if (hard > 0 && this.dry < 0) this.dry = c.value;
+    this.rain.set(hard, now);
+    c.value = hard > 0 ? Math.max(this.dry, 0.9 + 0.1 * hard) : this.dry >= 0 ? this.dry : c.value;
+    if (hard <= 0) this.dry = -1;
+    clearTimeout(this.settle);
+    this.settle = window.setTimeout(() => this.sky.bake(), 120);
+  }
+
+  /** Go by another world's clock from here on, with eyes as used to the light as they were there (stage.ts). */
+  carry(clock: number, eye: number): void { this.clock = clock; this.lost = performance.now() / 1000 - clock; this.eye = eye; }
+  get used(): number { return this.eye; }
+  halt(): void { this.renderer.setAnimationLoop(null); }
+  /** Let go of the graphics card and all that lies on it. */
+  quit(): void {
+    this.halt();
+    this.show?.sound.stop();
+    this.show = null;
+    this.busy = true;
+    const b = this.renderer.backend as unknown as { device?: { destroy(): void }; gl?: WebGL2RenderingContext };
+    this.scene.clear();
+    if (b.device) b.device.destroy(); else b.gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  }
 
   /** Run until the page goes: move, draw, and keep the pixels to what this machine can carry. */
   run(): void {
@@ -384,6 +422,9 @@ export class App {
     this.life.update(c, true);
   }
 
+  /** metres round the eye where people have no head and chest: in the saddle, for one's own */
+  set saddle(m: number) { blind.value = m; }
+
   /** A photo out of a window stands inside a house: draw what lies beyond its walls, until the camera has left them behind. */
   private lean(): void {
     const own = this.photo.current?.pose, c = this.camera;
@@ -489,6 +530,9 @@ export class App {
     camera.updateProjectionMatrix();
     const flows = this.water.hold;
     this.water.hold ??= performance.now() / 1000; // all of it at one moment, or falling water is a smear
+    const patience = this.trees.patience;
+    this.trees.patience = Math.max(patience, 4);
+    this.trees.update(camera, true);
     try {
       for (let n = 0; n < samples; n++) {
         await new Promise((r) => requestAnimationFrame(r));
@@ -503,6 +547,8 @@ export class App {
       g.putImageData(im, 0, 0);
     } finally {
       this.water.hold = flows;
+      this.trees.patience = patience;
+      this.trees.update(camera, true);
       this.busy = this.posing = false;
       this.temporal?.reset();
       this.resize();
