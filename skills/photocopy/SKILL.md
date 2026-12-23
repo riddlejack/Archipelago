@@ -29,7 +29,7 @@ Run `make PHOTO`. If the photo carries a location, that is settled. If it stops 
 
 Messaging apps strip locations and shrink photos. If there is no location, ask whether they have the original.
 
-Useful when the photo cannot say: `--when 2025-08-08T16:08` (local time, sets the sun), `--bearing 270` (which way it faced), `--f35 24` (35 mm equivalent focal length), `--uncropped 5712x4284` (the frame's size before a crop; a wrong focal length spoils everything after it). The sky is read out of the photo as well: its clouds, its haze and its own colours. If the clouds made up round it are of the wrong sort, say `--clouds heap` (cumulus), `sheet`, `flock` (small high dapples) or `veil`.
+Useful when the photo cannot say: `--when 2025-08-08T16:08` (local time, sets the sun), `--bearing 270` (which way it faced), `--f35 24` (35 mm equivalent focal length), `--uncropped 5712x4284` (the frame's size before a crop; a wrong focal length spoils everything after it), `--straightened` (its perspective was corrected while editing; the drawn lines sit well on one side of the photo and drift off on the other. An unedited frame is better still). The sky is read out of the photo as well: its clouds, its haze and its own colours. If the clouds made up round it are of the wrong sort, say `--clouds heap` (cumulus), `sheet`, `flock` (small high dapples) or `veil`.
 
 The colours of ground, rock and plants are the place's, not the photo's: any edit is worked out from things whose colour is measured and taken off, and photos others took near by are asked too. Press C in the viewer to compare. Do not try to match an edited photo by hand.
 
