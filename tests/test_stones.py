@@ -44,8 +44,8 @@ def test_a_world_with_cliffs_is_lent_its_rock(tmp_path):
     assert size == sum(f.stat().st_size for f in tmp_path.iterdir()) < 4e6
     assert all((tmp_path / f).exists() for z in doc["materials"]["list"][0]["sizes"] for f in z["files"].values())
     assert notes[0][1] == "inferred" and json.dumps(doc)
-    w.fact = lambda q: dossier.Fact("granite", "mapped", "a map", .95, {"granite": .95}) if q == "rock" else None
+    w.fact = lambda q: dossier.Fact(value="granite", how="told", sure=.95, source="a map") if q == "rock" else None
     doc = dict(cliffs=dict(tiles=[]))
     stones.lend(w, doc, tmp_path)
-    assert doc["cliffs"]["kind"] == "granite" and notes[1][1] == "mapped"
+    assert doc["cliffs"]["kind"] == "granite" and notes[1][1] == "surveyed"
     assert stones.lend(w, {}, tmp_path) == 0

@@ -428,7 +428,13 @@ def make(a):
         sys.exit(f"{a.photo or 'This'} does not say where it was taken. Find out (ask, or work it out from what it shows) and pass --at LAT,LON")
     look = a.bearing if a.bearing is not None else (s.bearing if s else None)
     t = a.when or (datetime.fromisoformat(s.utc) if s and s.utc else None)
-    w = build.gather(*at, _local(*at, t), look, use_lidar=not a.no_lidar, own=a.ground)
+    when, chosen = _local(*at, t), False
+    if t is None and not s:  # nobody has said when: a real day with weather worth seeing the place in
+        from .sources import weather
+        if day := weather.fair(*at, when):
+            when, chosen = day, True
+            print(f"  no hour was asked for: a fair day it really had, {when:%-d %B %Y}")
+    w = build.gather(*at, when, look, use_lidar=not a.no_lidar, own=a.ground, chosen=chosen)
     w.data["wall_files"] = [str(q) for q in getattr(a, "wall", None) or []]
     name = a.title or w.place.get("village") or w.place.get("locality") or w.place.get("county") or w.place.get("region") or "World"
     a.out = a.out or Path("worlds") / _slug(a.name or (Path(a.photo).stem if a.photo else name))
