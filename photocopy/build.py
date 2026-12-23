@@ -391,6 +391,8 @@ def _classes(w: World):
             if r == 0 and (brow := surface.brow(ground, face, g.cell, w.data["sats"][0])).any():
                 brow = np.where(np.isin(k, (surface.GRASS, surface.FOREST, surface.SCRUB, surface.GRAVEL)), np.kron(brow, np.ones((2, 2), np.uint8)), 0)
                 k[brow == 1], k[brow == 2] = surface.SOIL, surface.SCRUB
+        if r == 0 and (leaf := upright.leaves(w)) is not None:
+            k[np.kron(leaf, np.ones((2, 2), bool)) & np.isin(k, (surface.SAND, surface.SOIL, surface.ROCK, surface.GRAVEL, surface.GRASS))] = surface.SCRUB
         wet = w.data.get("wet", {}).get(r)
         if wet is not None:
             k[np.kron(wet, np.ones((2, 2), bool)) if r == 0 else wet] = surface.BED

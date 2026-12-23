@@ -25,8 +25,8 @@ export interface CliffsDoc {
   tiles: { at: [number, number, number]; step: number; points: number; quads: number }[];
   position: string; normal: string; colour: string; quads: string;
   /** What photographs show of this rock (photocopy/strata.py): a picture of the face, whose rows keep their height, and its relief: tilt along
-   *  and up the wall, and how open it lies. `way` is which way the wall looks at each point (x, z), and how much of it is bare stone. */
-  stone?: { colour: string; relief: string; way: string; top: number; high: number; wide: number; slide: number[]; mean: [number, number, number] };
+   *  and up the wall, and how open it lies. `px` is the metres each of its pixels covers, `way` is which way the wall looks at each point (x, z), and how much of it is bare stone. */
+  stone?: { colour: string; relief: string; way: string; top: number; high: number; wide: number; px: number; slide: number[]; mean: [number, number, number] };
 }
 
 export class Cliffs {
@@ -102,7 +102,10 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, pile: Uint8
       n.assign(known.n);
     }
     const mid = smoothstep(4000, 300, dist).toVar();
+    // nearer than this the photographed face has nothing finer to show, and the grain of any such rock takes over
+    const px = S ? S.px : 0.05, close = smoothstep(1400 * px, 120 * px, dist).toVar();
     // the photographed face, read along whichever two of eight directions run nearest to the wall
+    const great = px >= 0.2; // seen from miles off: its stains are where they are
     const real = { on: float(0) as N, col: vec3(1) as N, tilt: vec3(0) as N, open: float(1) as N };
     if (S) {
       const slide = uniformArray(S.slide, 'float') as N;
@@ -117,7 +120,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, pile: Uint8
       });
       const broad = texture(noiseTexture(), vec2(dot(p.xz, vec2(0.71, 0.70)).div(310), p.y.div(150))).rg.sub(0.5).toVar(); // no two bays quite alike
       real.on = way.z.clamp(0, 1).toVar();
-      real.col = mix(two[0].c, two[1].c, t).div(vec3(...S.mean)).mul(broad.x.mul(0.35).add(1)).mul(vec3(broad.y.mul(0.14).add(1), 1, broad.y.mul(-0.14).add(1))).toVar();
+      real.col = mix(two[0].c, two[1].c, t).div(vec3(...S.mean)).mul(broad.x.mul(great ? 0.08 : 0.35).add(1)).mul(vec3(broad.y.mul(great ? 0.03 : 0.14).add(1), 1, broad.y.mul(great ? -0.03 : -0.14).add(1))).toVar();
       real.tilt = mix(two[0].tilt, two[1].tilt, t).toVar();
       real.open = mix(two[0].open, two[1].open, t).toVar();
     }
@@ -134,7 +137,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, pile: Uint8
     const stray = size.map((q) => { const t = texture(noiseTexture(), vec2(p.x.add(p.z), p.y.add(p.x.sub(p.z).mul(0.6))).div(q.mul(2.6))).level(3); return vec2(t.r, t.g).sub(0.5).mul(0.07).toVar(); });
     const [a, b] = size.map((q, m) => sides.map((uv, i) => sampleLayer(L, uv.div(q).add(k0.add(m).mul(0.37)).add(stray[m]), int(ROCK), [sx[i].div(q), sy[i].div(q)])));
     const sum = (q: { tint: N; relief: N }[], f: (t: { tint: N; relief: N }) => N) => f(q[0]).mul(w.x).add(f(q[1]).mul(w.y)).add(f(q[2]).mul(w.z));
-    const tint = mix(vec3(1), mix(sum(a, (q) => q.tint), sum(b, (q) => q.tint), up), S ? mix(mid.mul(0.45).add(0.35), smoothstep(70, 6, dist).mul(0.55), real.on) : mid.mul(0.45).add(0.35));
+    const tint = mix(vec3(1), mix(sum(a, (q) => q.tint), sum(b, (q) => q.tint), up), S ? mix(mid.mul(0.45).add(0.35), close.mul(0.55), real.on) : mid.mul(0.45).add(0.35));
     // each side's tilt, turned to lie along it
     const lean = (q: { relief: N }[]) => vec3(0, q[0].relief.y.negate(), q[0].relief.x).mul(w.x).add(vec3(q[1].relief.x, 0, q[1].relief.y).mul(w.y)).add(vec3(q[2].relief.x, q[2].relief.y.negate(), 0).mul(w.z));
     // beds thinner than the mesh can hold, printed plainer in some places than in others
@@ -142,7 +145,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, pile: Uint8
     const bed = texture(strata, vec2(p.y.add(dot(p.xz, vec2(...d.dip))).add(nk.w.mul(1.1)).div(d.pile), 0.5)).toVar();
     n.y.addAssign(bed.a.sub(0.502).mul(2.6).mul(plain).mul(mid.mul(0.7).add(0.3)).mul(smoothstep(0.85, 0.5, abs(n.y))));
     n.assign(normalize(S ? n.add(real.tilt.mul(real.on)) : n));
-    pN.assign(normalize(n.add(mix(lean(a), lean(b), up).mul(S ? mix(mid.mul(0.25).add(0.55), smoothstep(70, 6, dist).mul(0.6), real.on) : mid.mul(0.25).add(0.55)))));
+    pN.assign(normalize(n.add(mix(lean(a), lean(b), up).mul(S ? mix(mid.mul(0.25).add(0.55), close.mul(0.6), real.on) : mid.mul(0.25).add(0.55)))));
     pR.assign(mix(float(0.92), sum(a, (q) => q.relief.z), smoothstep(160, 12, dist).mul(0.6)));
     pA.assign(paint.a.mul(open.mul(0.6).add(0.4)).mul(S ? mix(float(1), real.open, real.on.mul(0.8)) : 1));
     return vec4(paint.rgb.mul(paint.rgb).mul(S ? mix(vec3(1), real.col, real.on) : vec3(1)).mul(tint).mul(mix(vec3(1), bed.rgb.mul(255 / 128), plain)), 1);

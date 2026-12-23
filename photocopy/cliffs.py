@@ -484,10 +484,13 @@ class Rock:
         Nothing finer than two voxels (v) is put in. Rock that was photographed breaks as it does there, on walls that face `facing`, and nothing is made up as far as their shape is `sure`."""
         B, (c, s) = self.bedded, self.turn
         X, Z = x * c - z * s, x * s + z * c
+        real = 0
         if self.stone is not None and facing is not None:
             real = strata.sample(self.stone, self.relief(v), x, y, z, *facing)
             big = self.n[0](X / 23, y / 70, Z / 23) * .6 + self.n[1](X / 11, y / 34, Z / 11) * .4
-            return np.broadcast_to(size, x.shape) * .5 * (1 - sure) * big + real, np.clip(-1.6 * real, 0, 1), np.zeros(len(x), int)
+            if self.stone["px"] < strata.FAR:
+                return np.broadcast_to(size, x.shape) * .5 * (1 - sure) * big + real, np.clip(-1.6 * real, 0, 1), np.zeros(len(x), int)
+            # seen from miles off: its great corners are known, and not what is on them
         fine = lambda metres: float(np.clip((metres / v - 1) / 1.5, 0, 1))
         i, down = self.bed(x, y, z)
         th = self.thick[i]
@@ -515,7 +518,7 @@ class Rock:
             out = out + fine(.8) * .16 * self.n[2](x / .75, y / .5, z / .75)
         out = out + beds * B + self.n[2](x / 3.1, y / (3.1 - 1.5 * B), z / 3.1) * .35
         deep = np.maximum(deep, groove * B * .6 * np.clip(self.n[1](x / 8, y / 3, z / 8) + .6, 0, 1))
-        return (out * .8 + 1.15) * size, np.clip(deep, 0, 1), i
+        return (out * .8 + 1.15) * size + real, np.clip(deep, 0, 1), i
 
 
 def _bedded(w) -> float:

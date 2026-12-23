@@ -139,6 +139,29 @@ def rounds(w, log=None) -> None:
             log(f"stacks measured from the side: {len(w.data['rounds'])}")
 
 
+def leaves(w) -> np.ndarray | None:
+    """Where on the near ground bushes were seen from the side, at the foot of a measured wall: no satellite sees into its shade."""
+    g, h, out = w.grids[0], w.ground[0], None
+    for s in [q for one in (w.data.get("walls") or {}).values() for q in one]:
+        if s.get("leaf") is None or s.get("about"):
+            continue
+        k = round(STEP / s["px"])
+        i, j = np.nonzero(s["leaf"][k // 2::k, k // 2::k] & np.isfinite(s["stands"][k // 2::k, k // 2::k]))
+        i, j = i * k + k // 2, j * k + k // 2
+        p = s["path"][j] + s["face"][j] * s["stands"][i, j].astype(float)[:, None]
+        y = s["top"] - (i + .5) * s["px"]
+        over = y - g.sample(h, p[:, 0], p[:, 1])
+        p = p[g.contains(p[:, 0], p[:, 1], 4) & (over < 4) & (over > -3)]
+        if len(p) < 30:
+            continue
+        x, z = g.centres()
+        near = np.hypot(x - p[:, 0].mean(), z - p[:, 1].mean()) < np.ptp(p, 0).max() + 4
+        m = np.zeros(x.shape, bool)
+        m[near] = np.isfinite(cKDTree(p).query(np.column_stack([x[near], z[near]]), distance_upper_bound=1.6)[0])
+        out = m if out is None else out | m
+    return out
+
+
 def _ground(w, x, z) -> np.ndarray:
     q, g = w.data["sheet"], w.grids[0]
     return np.where(g.contains(x, z, 2), g.sample(w.ground[0], x, z), q["grid"].sample(q["ground"], x, z))
@@ -195,7 +218,9 @@ def shift(w, X: np.ndarray, y: np.ndarray, Z: np.ndarray, low: np.ndarray, high:
         j = np.minimum(j, len(s["way"]) - 1)
         off = np.column_stack([X.ravel(), Z.ravel()]) - s["way"][j]
         side = np.abs(off[:, 0] * s["face"][j, 1] - off[:, 1] * s["face"][j, 0])
-        k = np.where(np.isfinite(d), s["seen"][j] * np.clip(2 - side / 2, 0, 1) * np.clip((REACH - d) / 6, 0, 1), 0).reshape(X.shape)
+        # round the corner from the last of it the survey is wrong by as much for a while
+        by = np.clip(side / 4, 0, 1).reshape(X.shape)
+        k = np.where(np.isfinite(d), s["seen"][j] * np.clip(1.4 - side / 20, 0, 1) * np.clip((REACH - d) / 6, 0, 1), 0).reshape(X.shape)
         if k.max() <= 0:
             continue
         j = j.reshape(X.shape)
@@ -204,6 +229,6 @@ def shift(w, X: np.ndarray, y: np.ndarray, Z: np.ndarray, low: np.ndarray, high:
         own = s["off"][i][:, j].transpose(1, 0, 2) * (1 - f) + s["off"][i + 1][:, j].transpose(1, 0, 2) * f
         for D, n in ((dx, 0), (dz, 1)):
             D *= 1 - k[:, None, :]
-            D += own * s["face"][j, n][:, None, :] * k[:, None, :]
-        sure = np.maximum(sure, k)
+            D += own * ((s["face"][j, n] * (1 - by) + way[n] * by) * k)[:, None, :]
+        sure = np.maximum(sure, k * (1 - by))
     return dx, dz, sure
