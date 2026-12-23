@@ -7,6 +7,7 @@ surveyed ground. The two are fitted to each other, and each thing is then moved 
 
 from __future__ import annotations
 
+import base64
 import functools
 import gzip
 from dataclasses import replace
@@ -754,6 +755,21 @@ def bare(u: dict, world, reach: float = 40.0) -> np.ndarray:
     P = np.column_stack([X[r, q], np.asarray(world.height(X[r, q], Z[r, q])) + 0.6, Z[r, q]])
     out[r, q] = seen_through(u, P, 1.25)[1]
     return out | (away < 3.0)
+
+
+def overlooked(u: dict, world, reach: float = 160.0, cell: float = 2.5) -> dict | None:
+    """Where the photo looks out over whatever would stand seven metres tall: no lamp and no pole is made up there. A square of `n` cells
+    whose corner is (`x`, `z`), a bit a cell, row by row toward the south."""
+    c, n = u["camera"], round(2 * reach / cell)
+    x0, z0 = round(float(c.x) - reach, 2), round(float(c.z) - reach, 2)
+    X, Z = np.meshgrid(x0 + (np.arange(n) + .5) * cell, z0 + (np.arange(n) + .5) * cell)
+    away = np.hypot(X - c.x, Z - c.z)
+    r, q = np.nonzero((away < reach) & (away > 2))
+    y = np.asarray(world.height(X[r, q], Z[r, q], "ground"))
+    seen, past = (np.stack(v) for v in zip(*(seen_through(u, np.column_stack([X[r, q], y + h, Z[r, q]])) for h in (3., 4., 5., 6., 7.))))
+    out = np.zeros((n, n), bool)
+    out[r, q] = (seen.sum(0) >= 2) & (past | ~seen).all(0)
+    return dict(x=x0, z=z0, cell=cell, n=n, bits=base64.b64encode(np.packbits(out).tobytes()).decode()) if out.any() else None
 
 
 def mapped(u: dict, world) -> np.ndarray:

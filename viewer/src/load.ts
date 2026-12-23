@@ -72,6 +72,8 @@ export interface WorldDoc {
   air?: { near: number; depth: number; tint: [number, number, number]; white: [number, number, number] } | null;
   /** at dusk and dawn: how much cloud lay along the way to the sun, 0..1, at so many km, layer by layer */
   toward_sun?: TowardSun | null;
+  /** squares in which a photo looks out over whatever would stand seven metres tall (unfold.py, `overlooked`) */
+  overlooked?: { x: number; z: number; cell: number; n: number; bits: string }[];
   /** who is about here and what they do */
   /** the year it is to look like, where that is before 2000 */
   era?: number;

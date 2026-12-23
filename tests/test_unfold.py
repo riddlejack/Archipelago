@@ -274,3 +274,20 @@ def test_a_small_thing_by_itself_stands_at_one_distance():
     out = unfold.lone(q, alpha)
     assert np.allclose(out[20:30, 30:38], 1 / 12)
     assert np.allclose(out[45:60], q[45:60])
+
+
+def test_no_pole_is_made_up_where_the_photo_looks_over_it():
+    import base64
+    from photocopy import unfold
+
+    class Flat:
+        def height(self, x, z, what="top"):
+            return np.zeros(np.shape(x))
+
+    c = Camera(width=400, height=300, x=0.0, y=1.6, z=0.0, yaw=90.0, pitch=5.0, roll=0.0, f=300.0)
+    free = np.full((300, 400), 1e-4, np.float32)
+    free[:, 200:] = 1 / 5  # on the right something stands five metres off, and hides what is behind it
+    o = unfold.overlooked(dict(camera=c, free=free), Flat())
+    on = np.unpackbits(np.frombuffer(base64.b64decode(o["bits"]), np.uint8))[:o["n"] ** 2].reshape(o["n"], o["n"])
+    at = lambda x, z: on[int((z - o["z"]) / o["cell"]), int((x - o["x"]) / o["cell"])]
+    assert at(40, -10) and not at(40, 10) and not at(-40, 0)
