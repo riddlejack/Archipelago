@@ -89,10 +89,12 @@ export class Probe {
   private when = -1e9;
   private readonly was = new THREE.Vector3(1e9, 0, 0);
   private stale = true;
+  /** how wide the eye was open for the picture */
+  private open = 0;
   private settling = 0;
   private frame = 0;
 
-  constructor(private readonly renderer: THREE.WebGPURenderer, private readonly sky: () => THREE.Texture) {
+  constructor(private readonly renderer: THREE.WebGPURenderer, private readonly sky: () => THREE.Texture, private readonly mild: N) {
     this.round = new THREE.RenderTarget(SIDE * 3, SIDE * 2, { type: THREE.HalfFloatType, samples: 0, depthBuffer: true });
     // (the same kinds of target as the water's mirror draws on, so that no material has to be made ready twice)
     (this.round.depthTexture = new THREE.DepthTexture(1, 1)).type = renderer.reversedDepthBuffer ? THREE.FloatType : THREE.UnsignedIntType;
@@ -105,6 +107,16 @@ export class Probe {
   bake(): void {
     this.stale = true;
     this.lay(1);
+  }
+
+  /** Boards and lamps are as strong as the eye is shut, and after a leap from noon to dusk the old picture would glow like a furnace: true when it has to be
+   *  taken again for that, once whatever shines has been told. */
+  leapt(exposure: number): boolean {
+    if (!this.open || Math.abs(Math.log2(exposure / this.open)) < 0.35) return false;
+    this.stale = true; this.next = 0; this.open = exposure;
+    // and what is drawn for the new one must not mirror the old one
+    this.much.value = on.value = 0; this.settling = 0; this.lay(1);
+    return true;
   }
 
   /** How many squares to draw now: all for a picture to keep, one in some frames for whoever walks. `high`: the eye over the street; null where there are no houses. */
@@ -126,7 +138,7 @@ export class Probe {
   draw(scene: THREE.Scene, eye: THREE.Vector3, n: number, exposure: number, hide: THREE.Object3D[], look: ((c: THREE.PerspectiveCamera) => void) | null, way: unknown): void {
     const c = this.camera, t = this.round, r = this.renderer, old = r.getRenderTarget(), context = r.contextNode, auto = r.autoClear, bg = scene.background, clear = r.getClearColor(new THREE.Color() as never), alpha = r.getClearAlpha();
     const shown = hide.map((o) => o.visible), lights: { shadow: THREE.LightShadow; auto: boolean }[] = [];
-    if (!this.next) { c.position.copy(eye); this.was.copy(eye); this.stale = false; this.cap.value = 3 / exposure; }
+    if (!this.next) { c.position.copy(eye); this.was.copy(eye); this.stale = false; this.open = exposure; this.cap.value = 3 / exposure; }
     c.coordinateSystem = r.coordinateSystem;
     (c as unknown as { _reversedDepth: boolean })._reversedDepth = r.reversedDepthBuffer;
     c.updateProjectionMatrix();
@@ -188,12 +200,13 @@ export class Probe {
     if (!this.paint || (this.city && !this.paint.userData.city)) {
       const m = new THREE.MeshBasicNodeMaterial({ depthTest: false, depthWrite: false, transparent: true, toneMapped: false }), q = uv() as N, px = q.mul(vec2(WIDE, HIGH)), sky = this.sky();
       m.fragmentNode = Fn(() => {
-        const open = (texture(sky, q) as N).level(0).rgb.toVar(), out = vec3(open).toVar();
+        const open = (texture(sky, q) as N).level(0).rgb.toVar(), out = vec3(open).toVar(), nth = floor(px.x.div(48));
         if (this.city) {
           // the last tiles, the dullest, are what falls on a surface from all round: the sky's alone
-          const nth = floor(px.x.div(48)), share = mix(float(1), select(nth.greaterThan(5.5), float(0), select(nth.greaterThan(4.5), float(0.5), float(1))), step(HIGH - 64, px.y));
+          const share = mix(float(1), select(nth.greaterThan(5.5), float(0), select(nth.greaterThan(4.5), float(0.5), float(1))), step(HIGH - 64, px.y));
           out.assign(mix(open, (texture(this.city.texture, q) as N).level(0).rgb, share.mul(this.much)));
         }
+        out.mulAssign(mix(vec3(1), this.mild, step(HIGH - 64, px.y).mul(smoothstep(3.5, 5.5, nth))));
         const [x, y, w, h] = OPEN, l = px.sub(vec2(x + 4, y + 4)).div(vec2(w - 8, h - 8)), turn = l.x.sub(0.5).mul(Math.PI * 2), up = l.y.clamp(0, 1).mul(Math.PI / 2);
         const free = step(x, px.x).mul(step(px.x, x + w)).mul(step(y, px.y)).mul(step(px.y, y + h));
         out.assign(mix(out, pmremTexture(sky, vec3(turn.cos().mul(up.cos()), up.sin(), turn.sin().mul(up.cos())), float(0)), free));
