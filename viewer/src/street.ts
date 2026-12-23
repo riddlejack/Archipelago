@@ -146,7 +146,7 @@ export class Street {
       s.crew();
       s.among();
     };
-    s.quiets = [...doc.photos.map((p) => ({ x: p.pose.position[0], z: p.pose.position[2], r: 26 })), ...(doc.stands ?? []).map(([x, z]) => ({ x, z, r: 12 }))];
+    s.quiets = [...doc.photos.map((p) => ({ x: p.pose.position[0], z: p.pose.position[2], r: 26 })), ...(doc.stands ?? []).map(([x, z]) => ({ x, z, r: 1.5 }))];
     s.quiet = s.quiets[0] ?? null; // where it opens
     const off = kept(doc), first = arrival(doc);
     s.crew = () => { s.walkers = new Walkers(walks, roads, s.traffic, terrain, s.now, s.folk, off, first, doc.folk?.crush ? 11000 : undefined); };
@@ -367,8 +367,8 @@ export class Street {
   awnings: Trimmings['awnings'] = () => {};
   /** No car is drawn nearer the eye than this. */
   private readonly berth = 5;
-  /** Where a photographer stood, or a view was chosen from: while the eye is there no traffic comes by, as nobody takes a photo with a
-   *  van before the lens. */
+  /** Where a photographer stood: while the eye is there no traffic comes by, as nobody takes a photo with a van before the lens. A place
+   *  somebody only named has its street as it is, but for the lane they would be run over in. */
   private quiets: Quiet[] = [];
   private quiet: Quiet | null = null;
   private readonly eye = new THREE.Vector3(NaN, 0, 0);

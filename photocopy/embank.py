@@ -116,6 +116,12 @@ def _berges(w, g, wet, level) -> np.ndarray | None:
     return m if m.any() else None
 
 
+def _driven(w, g) -> np.ndarray:
+    """Where cars go. A survey may hold the step of an old underpass, or of a bridge's landing, but no wall crosses a carriageway."""
+    ways = [f for f in w.data["near"].get("segment", []) if f.props.get("subtype") == "road" and f.props.get("class") in ("motorway", "trunk", "primary", "secondary", "tertiary", "residential", "unclassified") and not surface.raised(f)]
+    return surface.rasterize([(f.geom.buffer(max(surface.width_of(f) / 2 - .5, 1.5), cap_style="flat"), 1) for f in ways], g) > 0
+
+
 def _lines(D: np.ndarray, step: np.ndarray, g) -> list[np.ndarray]:
     """Where D crosses nought on a step, as smooth lines in world metres with the high ground on their left."""
     import contourpy
@@ -238,6 +244,7 @@ def lay(w) -> None:
         _dry(w, walk)
         w.data["made_ground"] = {**(w.data.get("made_ground") or {}), 0: walk | (w.data.get("made_ground") or {}).get(0, False)}
     D, step = _surveyed(w, g, town, roofs, survey) if fine else _mapped(w, g, town)
+    step &= ~_driven(w, g)
     rim = int(14 / g.cell)
     step[:rim] = step[-rim:] = step[:, :rim] = step[:, -rim:] = False
     if not step.any():
@@ -433,12 +440,31 @@ def things(w):
         return
     over = [f.geom.buffer(surface.width_of(f) / 2) for f in w.data["near"].get("segment", []) if f.geom.geom_type == "LineString"]
     over = shapely.STRtree(over) if over else None
+    crag, own = w.data.get("cliff", {}).get(0), _native(w)
     for q, y1, y0, under, way, *far in w.data["embanked"]:
         ln = shapely.LineString(q)
         crossed = over is not None and len(over.query(ln, predicate="crosses")) > 0
         fall = float(np.median(y1 - y0)) - (1.2 if under else 0)
         broad = far[0] if far else _broad(w, q, y1)
-        yield ln.buffer(.4, cap_style="flat", join_style="mitre"), {"line": q, "tops": y1, "broad": broad, "feet": y0, "rail": fall > RAIL and not crossed and (not way or bool(far)), "under": under, "embankment": True}
+        yield ln.buffer(.4, cap_style="flat", join_style="mitre"), {"line": q, "tops": y1, "broad": broad, "feet": y0, "rail": fall > RAIL and not crossed and (not way or bool(far)), "under": under, "embankment": True,
+                                                                      **({"stone": own} if own and crag is not None and _by(w.grids[0], crag, q) else {})}
+
+
+def _native(w) -> str | None:
+    """The colour of the rock of the place, as a wall built of it has: fresher than a weathered face, and so a little paler."""
+    seen = w.data.get("rock_seen")
+    if seen is None:
+        return None
+    v = np.clip(np.asarray(seen, float) * 1.25, .05, .6)
+    return "#" + "".join(f"{round(255 * (1.055 * c ** (1 / 2.4) - .055)):02x}" for c in v)
+
+
+def _by(g, crag: np.ndarray, q: np.ndarray) -> bool:
+    """Whether a wall stands on or beside bare rock: there it was built of what was broken out of it."""
+    r, c = (np.rint(v).astype(int) for v in g.rc(*np.asarray(q)[:, :2].T))
+    k = crag.shape[0] // g.n or 1
+    n = max(1, round(8 / g.cell))
+    return any(crag[max(a * k - n, 0):a * k + n + 1, max(b * k - n, 0):b * k + n + 1].any() for a, b in zip(r, c) if 0 <= a < g.n and 0 <= b < g.n)
 
 
 def _broad(w, q: np.ndarray, y1: np.ndarray) -> float:

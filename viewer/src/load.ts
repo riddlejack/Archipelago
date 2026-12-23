@@ -47,6 +47,8 @@ export interface PlantsDoc {
   sparse?: number;
   /** bushes a photo shows, also where nothing taller than a knee would stand before a viewpoint: x, z, how tall, how broad */
   shown?: [number, number, number, number][];
+  /** flowers and bushes put by hand (touches.py): which of the kinds each is, x, z and how tall */
+  set?: { kinds: (PlantsDoc['bushes'][number] & Partial<PlantsDoc['flowers'][number]>)[]; at: [number, number, number, number][] };
   /** squares in which a photo says how tall a bush may be, in twentieths of a metre, 255 where it does not (unfold.py, `ceiling`) */
   ceiling?: { x: number; z: number; cell: number; n: number; tops: string }[];
   /** leaves that lie on the ground (plant-leaves.ts) */

@@ -596,6 +596,18 @@ def portico(M, j, a, d, L, g, h, look, k=None, deep=2.8, u=None):
         o.finial(M, o.at(v, d, 0, -0.3), y, hc * 0.12)
 
 
+def drums(A: list) -> list:
+    """A dome that is mapped as a cap on slices of wall gets the slices for its drum, so that it can have columns round it."""
+    for m in [m for m in A if m.role == "drum" and m.cap]:
+        while True:
+            q = next((q for q in A if q is not m and q.role in ("body", "deck") and q.kind == roofs.FLAT and ms.rounded(q.poly) and abs(q.eave - m.foot) < .7 and .5 < m.poly.area / q.poly.area < 1.3 and q.poly.centroid.distance(m.poly.centroid) < 1.5), None)
+            if q is None or q.foot < m.foot - 25:
+                break
+            m.foot = q.foot
+            A = [t for t in A if t is not q]
+    return A
+
+
 def raise_palace(j, M, look, rng):
     near, parts = j.near, j.tags.get("parts")
     measured = False
@@ -613,6 +625,10 @@ def raise_palace(j, M, look, rng):
         for b in B.shape(j, rng)[0]:
             xy = np.asarray(b.poly.exterior.coords)[:, :2]
             A.append(ms.Mass(b.poly, j.base - 0.4 if not j.min_height else j.ground + j.min_height, float(np.min(b.top(*xy.T))), b.planes, b.kind))
+    if measured and parts:  # the laser sees a dome as a bump on the roof; the map knows it for one
+        top = max(m.peak for m in A)
+        A += [m for m in ms.from_parts(j, parts, j.height) if m.role not in ("column", "body") and m.foot > min(top, j.ground + j.height) - 6 or m.role == "body" and m.foot > j.ground + .6 * j.height and ms.compact(m.poly) > .7 and m.peak > top - 2]
+    A = drums(A)
     if not A:
         return None
     if look.what == "colonnade" and not any(m.role == "column" for m in A):
@@ -670,7 +686,7 @@ def raise_masses(j, M, A, look, rng, measured=False):
         if m.role == "pole":
             b = max((x.peak for x in A if x is not m and x.role != "pole" and x.poly.distance(m.poly.centroid) < 0.5), default=m.foot)
             if m.eave - b > 0.8:
-                o.cross(M, c, b - 0.1, m.eave - b, (front[1], -front[0]), look.cross if look.cross != "none" else "latin")
+                o.cross(M, c, b - 0.1, m.eave - b, (front[1], -front[0]), "latin" if look.cross == "none" and look.what == "church" else look.cross)
             continue
         if m.role == "column":
             H = m.eave - max(m.foot, g)
