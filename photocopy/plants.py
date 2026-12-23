@@ -323,7 +323,7 @@ def describe(w, month: int | None = None, straw: float | None = None) -> dict:
     if shares["town"] > .25:  # between houses grass is cut unless the map says meadow
         T[GRASS] = [.11, 1.0, 8.0, .12, .70, .02, .10, 0]
     for q in (GRASS, SCRUB, SOIL, FOREST, ROCK, GRAVEL):
-        T[q][6] = float(np.clip(T[q][6] * (.35 + 1.5 * straw), 0, .95))
+        T[q][6] = float(np.clip(T[q][6] * (.35 + (2.1 if q == GRAVEL else 1.5) * straw), 0, .95))  # (stones hold no water: what stands in them dries first)
     # crops: green and short in spring, tall and ripe in high summer, stubble after
     if abs(lat) > 20:
         T[FIELD][0] = float(np.interp(season, [1, 3, 5, 7, 8, 9, 12], [.06, .10, .40, .75, .55, .14, .06]))
@@ -333,7 +333,7 @@ def describe(w, month: int | None = None, straw: float | None = None) -> dict:
             T[q][0] *= .6
             T[q][5] *= .4
     # felted leaves and old growth: how much of a dry country's green is grey
-    T = {q: v + [turf["grey"] if q in (GRASS, SCRUB, SOIL, ROCK) else 0] for q, v in T.items()}
+    T = {q: v + [turf["grey"] if q in (GRASS, SCRUB, SOIL, ROCK, GRAVEL) else 0] for q, v in T.items()}
     if turf["fresh"]:  # and in the wet tropics new leaves come all year
         for q in (GRASS, SCRUB):
             T[q].append(turf["fresh"])
