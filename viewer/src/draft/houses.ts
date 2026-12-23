@@ -451,6 +451,8 @@ export async function houses(plot: Plot): Promise<Part> {
     const painted = colour(l.s.props.facade_color ?? (l.part ? hues.get(l.group) : undefined)), roofed = colour(l.s.props.roof_color);
     // (no clay is fired blue or white: that wall was painted, and brick by brick no paint differs)
     if (painted && f[3] === BRICK && !(painted[0] > painted[1] && painted[1] > painted[2] && painted[2] < painted[0] * 0.62)) f[3] = RENDER;
+    // the lime plaster in the pack is a very old wall's: most are nearly flat, and only here and there one is as lumpy as that
+    if (f[3] === RENDER && f[58] > 0.006) f[58] *= 0.16 + 0.6 * roll(l.seed, 29) ** 4;
     for (const q of [0, 1, 2]) f[q] = painted ? painted[q] : Math.min(0.85, f[q] * tone * (1 + warm * (1 - q)));
     if (infill) for (const q of [0, 1, 2]) f[44 + q] = f[q];
     const old = 0.86 + 0.28 * roll(l.seed, 15), mean = roofed ? (roofed[0] + roofed[1] + roofed[2]) / 3 : 0;
