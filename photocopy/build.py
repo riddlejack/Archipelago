@@ -83,23 +83,42 @@ def locate_names(frame: geo.Frame) -> dict:
     import pyarrow.dataset as ds
     idx = overture.index()
     la, lo = frame.lat, frame.lon
-    cache = net.CACHE / "names" / f"{la:.4f}_{lo:.4f}.json"
+    cache = net.CACHE / "names" / f"{la:.4f}_{lo:.4f}_in.json"
     if cache.is_file():
         return json.loads(cache.read_text())
     d = ds.dataset(f"{overture.BUCKET}/release/{idx['release']}/theme=divisions/type=division_area", filesystem=overture._fs(), format="parquet")
     f = (pc.field("bbox", "xmin") <= lo) & (pc.field("bbox", "xmax") >= lo) & (pc.field("bbox", "ymin") <= la) & (pc.field("bbox", "ymax") >= la)
-    t = d.to_table(columns=["names", "subtype", "country", "region", "geometry"], filter=f)
-    pt, out = shapely.Point(lo, la), {}
+    t = d.to_table(columns=["names", "subtype", "country", "region", "division_id", "geometry"], filter=f)
+    pt, out, over = shapely.Point(lo, la), {}, {}
     for r in t.to_pylist():
-        if shapely.from_wkb(r["geometry"]).contains(pt):
+        if (g := shapely.from_wkb(r["geometry"])).contains(pt):
             nm = (r["names"].get("common") or {})
             nm = dict(nm).get("en") if nm else None
-            out[r["subtype"]] = nm or r["names"]["primary"]
+            over.setdefault(r["subtype"], {})[r["division_id"]] = (nm or r["names"]["primary"], g)
             out["cc"] = r["country"] or out.get("cc")
             out["rc"] = r["region"] or out.get("rc")
+    for kind, some in over.items():
+        out[kind] = _own(some, _sorts(idx, some) if len({q for q, _ in some.values()}) > 1 else {})
     cache.parent.mkdir(parents=True, exist_ok=True)
     cache.write_text(json.dumps(out))
     return out
+
+
+def _sorts(idx: dict, some: dict) -> dict:
+    """What each of these divisions is: a city, a town, a village, or none of them."""
+    import pyarrow.compute as pc
+    import pyarrow.dataset as ds
+    a, b, c, d = shapely.union_all([g for _, g in some.values()]).bounds
+    t = ds.dataset(f"{overture.BUCKET}/release/{idx['release']}/theme=divisions/type=division", filesystem=overture._fs(), format="parquet")
+    f = (pc.field("bbox", "xmin") > a - .01) & (pc.field("bbox", "xmax") < c + .01) & (pc.field("bbox", "ymin") > b - .01) & (pc.field("bbox", "ymax") < d + .01) & pc.field("id").isin(list(some))
+    return {r["id"]: r["class"] for r in t.to_table(columns=["id", "class"], filter=f).to_pylist()}
+
+
+def _own(some: dict, sorts: dict) -> str:
+    """Which of several divisions of one kind a place is known by. A city lies over old townships that are there for the tax alone (Chicago over
+    South Chicago and North Chicago): the city it is, and otherwise the smallest that is a town or a village."""
+    rank = {"megacity": 0, "city": 0, "town": 1, "village": 1, "hamlet": 2}
+    return min(some.items(), key=lambda q: (rank.get(sorts.get(q[0]), 3), q[1][1].area))[1][0]
 
 
 def towns(frame: geo.Frame) -> list[dict]:
