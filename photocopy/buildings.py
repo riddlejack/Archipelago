@@ -544,8 +544,10 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
         carpentry.timbers(M, p, d, L, g, n, f, lambda u: float(np.interp(u / L, ts, ys)), TRIM, j.seed + k, low or jetty > .1)
     if street and n and j.near and style["porch"] and low == 0 and not mask and not tall:
         carpentry.porch(M, p, d, L, g, f, door, n, room, foot if j.floor is None else j.floor - .3, rng, _slope, TIMBER, TRIM)
+    if street and n and j.near and f.gallery and not tall and not mask:
+        carpentry.galleries(M, p, d, L, g, min(f.gallery, room - .4), IRON, TRIM)
     if street and n and j.near and f.skirt and g.floors and low == 0 and not mask:
-        carpentry.skirt(M, p, d, L, g.first + .12, min(f.skirt, room - .3), _slope, TRIM)
+        carpentry.skirt(M, p, d, L, g.first + (-.55 if f.gallery else .12), min(f.skirt, room - .3), _slope, TRIM)
     if j.near and f.loggia and f.rail[0] == fa.OUTSIDE and n and g.floors > 1:
         _stacks(j, M, p, d, L, g, n)
     out, tall = f.cornice

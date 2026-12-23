@@ -99,6 +99,7 @@ class Family:
     legs: float = 0.0  # it stands on posts this high, on level ground too
     shore: float = 0.0  # chance that it stands on posts where the ground falls away or lies under water
     skirt: float = 0.0  # metres a small roof over the ground floor stands out, all along the front
+    gallery: float = 0.0  # metres a balcony across the whole front stands out, on every floor, between columns
     dado: tuple = ()  # metres of wall painted in the trim's colour from the ground up; a building draws one
     boards: tuple = ()  # how its bare timber has weathered: 0 brown, 1 grey, over 1 new
     # what somebody who has seen the house says of it (houses.py)
