@@ -899,6 +899,10 @@ def bushes(u: dict, world, reach: float = 32.0) -> np.ndarray:
         tall = np.where(inside & ~on[a[:, 1], a[:, 0]], 0, tall)
     H = np.zeros((n, n), np.float32)
     H[i, j] = np.where(tall < 2.45, np.minimum(tall, 1.35 * np.random.default_rng(7).uniform(.7, 1, len(tall))), 0)  # further up it is a tree, or something in front
+    # Close by, the ground behind a bush is all but as high in the frame as its twigs, and half a metre of lip more or less in the survey hides
+    # it altogether: wherever leaves show there by however little, one stands that is worth the name.
+    low = (H > .05) & (H < LEAST) & (away < 14)
+    H[low] = LEAST * (.8 + .2 * H[low] / LEAST)
     at = np.zeros((n, n), int)
     at[i, j] = np.arange(len(x))
     out = []
@@ -908,12 +912,12 @@ def bushes(u: dict, world, reach: float = 32.0) -> np.ndarray:
             break
         wide = float(np.clip(1.15 * v, .5, 1.6))
         k = at[i, j]
-        out.append((X0[k], Z0[k], v, wide))
+        out.append((X0[k], Z0[k], max(v, LEAST) if away[i, j] < 14 else v, wide))
         H[np.hypot(X - X[i, j], Z - Z[i, j]) < wide * .7] = 0
     return np.array(out, np.float32).reshape(-1, 4)
 
 
-KNEE = .42  # metres
+KNEE, LEAST = .42, .5  # metres
 
 
 def ceiling(u: dict, world, reach: float = 40.0, cell: float = .5) -> dict | None:

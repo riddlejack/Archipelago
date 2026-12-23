@@ -26,6 +26,7 @@ silvery lupine | Lupinus argenteus | lupine | #6c62b4/#5b6b4c | .3-.7 | 1 | G.20
 scarlet paintbrush | Castilleja miniata | paintbrush | #c5371f | .3-.6 | 1 | G.08 S.07 F.03 | rockies nrockies sagebrush:.6 sierra:.5 cascade:.6 | m=6-8
 Wyoming paintbrush | Castilleja linariifolia | paintbrush | #c9381c | .3-.8 | 1 | S.08 G.05 T.03 | sagebrush coplateau:.7 | m=6-9
 sulphur buckwheat | Eriogonum umbellatum | umbel | #c9b530/#6a6f52 | .15-.35 | 1 | S.14 G.08 R.10 T.08 | sagebrush:.8 rockies:.6 sierra:.6 sierralp:.7 | m=6-8 size=.05
+musk thistle | Carduus nutans | thistle | #9a3f8e/#66735a | .6-1.5 | 1 | S.004 G.006 T.012 V.006 | sagebrush:.12 rockies:.12 shortgrass:.15 tallgrass:.15 | m=6-9 size=.055 nat
 sticky geranium | Geranium viscosissimum | disc | #b06aa8 | .3-.7 | 1 | G.12 F.08 S.06 | rockies nrockies:.7 sagebrush:.4 palouse:.5 | m=6-8 size=.034
 showy goldeneye | Heliomeris multiflora | aster | #d9a81a | .4-.9 | 1 | G.08 F.05 S.05 | rockies:.8 arizona sagebrush:.4 | m=7-9 size=.035
 scarlet gilia | Ipomopsis aggregata | spike | #c93a28 | .3-.9 | 1 | S.07 G.06 T.05 | sagebrush:.6 rockies:.6 arizona coplateau:.5 | m=6-8 size=.02

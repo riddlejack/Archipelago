@@ -478,6 +478,18 @@ def grow(w) -> None:
     w.note("grass, flowers and stones", "invented", "", "where each blade, bloom, bush, pebble, fallen twig and drift log stands, in the ground's measured colour")
 
 
+def by_hand(put: list[tuple], season: int) -> dict:
+    """Flowers and bushes that were each set in their place: their kinds, and for every one which of those it is, x, z and height."""
+    kinds = list(dict.fromkeys(q for q, *_ in put))
+    out = []
+    for q in kinds:
+        h = [v[3] for v in put if v[0] == q]
+        leaf, bloom = flora.dressed(q, season, 0)
+        look = _flowers([q], 0, season)[0] if q.flowers else bush(q.form, _calm(leaf), q.h, {}, q.wide, bloom, slope=60, name=q.name, latin=q.latin)
+        out.append(look | dict(h=(min(h), max(h) * 1.001), per={}))
+    return dict(kinds=out, at=[[kinds.index(q), round(x, 2), round(z, 2), round(h, 2)] for q, x, z, h in put])
+
+
 def pack(w, out) -> dict:
     """The bundle's `plants` field; `out` is the bundle's writer."""
     if "plants" not in w.data:
@@ -504,6 +516,8 @@ def pack(w, out) -> dict:
             for j in (-1, 0, 1):
                 low[r + i, c + j] = np.where(low[r + i, c + j] <= 250, 251, low[r + i, c + j])
         p["shown"] = [[round(float(v), 2) for v in q] for q in S]
+    if low_ones := w.data.get("set"):  # and what somebody put by hand (touches.py)
+        p["set"] = by_hand(low_ones, p["season"])
     if tops := [m["ceiling"] for m in w.data.get("gone", {}).values() if m.get("ceiling")]:  # and no other bush hides what a photo shows
         p["ceiling"] = tops
     p["low"] = dict(file=out.bin("low", low), n=int(w.grids[0].n))
