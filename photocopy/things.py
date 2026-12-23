@@ -533,7 +533,7 @@ def _slab(M, face, put, t: float, back: float, strips=None) -> None:
     for g in _cut(face, strips):
         for tri in triangles(g):
             for s, off in ((t, back), (back, t)):
-                away = put(float(np.mean([q[0] for q in tri])), float(np.mean([q[1] for q in tri])), off)
+                away = put(sum(q[0] for q in tri) / 3, sum(q[1] for q in tri) / 3, off)
                 o.pane(M, [put(q[0], q[1], s) for q in tri], BLANK, away)
         for ring in (g.exterior, *g.interiors):  # its edges, and the cheeks of its openings
             q = np.array(ring.coords)
@@ -832,9 +832,11 @@ def grounds(w) -> list[tuple]:
     return out
 
 
-def covered(w, shape) -> bool:
-    """Whether a thing stands in the place of this: a statue, a fountain or a pool of the map's."""
+def covered(w, shape, name: str | None = None) -> bool:
+    """Whether a thing stands in the place of this: a statue, a fountain or a pool of the map's, `name` as the map calls it."""
     at = shape.centroid  # (a map's point for a statue may lie a step before its foot)
+    if name and any(name.lower() in str(t.get("thing", "")).lower() and at.distance(shapely.Point(*_spot(w, t))) < 40 for t in said(w)):
+        return True  # a large sculpture on three thin feet may have its point well outside them
     return any(hull.intersects(shape) and (hull.contains(at) or hull.intersection(shape).area > .5 * shape.area > 0) or hull.area < 400 and hull.distance(at) < 6 for hull, *_ in grounds(w))
 
 

@@ -5,7 +5,7 @@
   "within": 150,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [41.88512, -87.62791], "bearing": 42, "when": "2025-09-20T11:00"},
+  "view": {"at": [41.88512, -87.62791], "bearing": 42, "when": "2025-09-20T15:30"},
   "sources": [
     {"url": "https://www.openstreetmap.org/copyright", "for": "where it stands, how it is turned, its outline and heights"},
     {"url": "https://commons.wikimedia.org/wiki/Category:Chicago_Theatre", "for": "its shape and colours"},
@@ -206,7 +206,10 @@
       {"is": "bar", "of": "metal", "colour": "#7a2b2c", "from": [-6, 20.9, -1.7], "to": [-6, 20.9, -3.1], "wide": 0.2},
       {"is": "letters", "of": "metal", "says": "CHICAGO", "colour": "#f4ecd6", "tall": 1.95, "down": true, "at": [-5.24, 12.1, -0.1], "turn": -90, "wide": 0.3, "deep": 0.12},
       {"is": "letters", "of": "metal", "says": "CHICAGO", "colour": "#f4ecd6", "tall": 1.95, "down": true, "at": [-6.76, 12.1, -0.1], "turn": 90, "wide": 0.3, "deep": 0.12},
-      {"is": "letters", "of": "metal", "says": "CHICAGO", "colour": "#f6f1e2", "tall": 1.7, "at": [0, 7.85, 2.62], "wide": 0.3, "deep": 0.14}
+      {"is": "letters", "of": "metal", "says": "CHICAGO", "colour": "#f6f1e2", "tall": 1.7, "at": [0, 7.85, 2.62], "wide": 0.3, "deep": 0.14},
+      {"is": "letters", "of": "plaster", "says": "CHICAGO THEATRE", "colour": "#1d1c1b", "tall": 1.0, "at": [0, 5.42, 2.235], "wide": 0.17, "deep": 0.05},
+      {"is": "letters", "of": "plaster", "says": "CHICAGO THEATRE", "colour": "#1d1c1b", "tall": 0.36, "at": [10.15, 5.75, -0.35], "turn": -90, "wide": 0.06, "deep": 0.05},
+      {"is": "letters", "of": "plaster", "says": "CHICAGO THEATRE", "colour": "#1d1c1b", "tall": 0.36, "at": [-10.15, 5.75, -0.35], "turn": 90, "wide": 0.06, "deep": 0.05}
     ]}
   ]
 }
