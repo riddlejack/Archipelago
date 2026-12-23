@@ -1231,7 +1231,7 @@ def raise_all(w, log) -> None:
         raw = vernacular.plots(raw, home, said)
     houses = len(raw)
     for t in landmarks.things(w, raw):  # statues, fountains, town walls and towers that are no building
-        if t.what in ("statue", "fountain", "obelisk", "column") and things.covered(w, t.poly):
+        if t.what in ("statue", "fountain", "obelisk", "column") and things.covered(w, t.poly, (t.props.get("names") or {}).get("primary")):
             continue
         key = f"{t.what}/{t.poly.centroid.x:.1f}/{t.poly.centroid.y:.1f}"
         raw.append(({**t.props, "id": key, "what": t.what, "thing": True}, t.poly, True, np.asarray(t.poly.exterior.coords)[:-1]))
