@@ -13,6 +13,7 @@ import { plateStyle, type PlateStyle } from './vehicle-plates';
 import { carMaterial, glassMaterial, shared, toCar, toWorld, wall, type Shared } from './cars-material';
 import { adds } from './casters';
 import { drop } from './vehicle-street';
+import { lampLight } from './lamplight';
 import { metres } from './photo';
 import type { WorldDoc } from './load';
 import type { Sky } from './sky';
@@ -501,10 +502,12 @@ function beamMaterial(k: Shared): THREE.MeshBasicNodeMaterial {
       const cut = drop(0.012, -0.03, to.y.div(max(z, 0.5)));
       return exp(e.mul(e).negate()).mul(cut).mul(max(dot(n, to.div(L).negate()), 0).mul(0.79).add(0.015)).div(L.mul(L).mul(0.035).add(1));
     };
-    const head = lobe(-1).add(lobe(1)).mul(smoothstep(0.3, 1.8, z)).mul(drop(32, 20, z)); // not on its own nose
+    const head = lobe(-1).add(lobe(1)).mul(smoothstep(0.3, 1.8, z)).mul(drop(30, 12, z)); // not on its own nose
+    // so many times what lies there already: where boards and shop windows light the street, a dipped beam adds next to nothing
+    const lit = dot(lampLight(w, p.y.max(0)), vec3(0.3, 0.6, 0.1)).div(k.unit).toVar(), much = min(float(0.85).div(lit.add(0.15)), 4);
     const b = f.y.sub(p.z), e = p.x.div(1.4), tail = exp(e.mul(e).negate()).mul(smoothstep(0.12, 0.7, b)).mul(exp(b.max(0).div(-1.3))).mul(drop(1.4, 0.5, p.y));
     const inside = step(abs(p.x), 9).mul(step(abs(p.y), 3)).mul(step(far, 1000));
-    return vec4(vec3(1, 0.90, 0.74).mul(head).mul(4).add(vec3(1, 0.04, 0.03).mul(tail).mul(f.w.mul(3).add(1.2))).mul(inside).mul(k.sky.lamplit), 0); // it hides nothing: markMoving takes the picture's alpha down by this one
+    return vec4(vec3(1, 0.90, 0.74).mul(head).mul(much).add(vec3(1, 0.04, 0.03).mul(tail).mul(f.w.mul(3).add(1.2))).mul(inside).mul(k.sky.lamplit), 0); // it hides nothing: markMoving takes the picture's alpha down by this one
   })();
   return m;
 }

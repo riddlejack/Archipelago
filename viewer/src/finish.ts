@@ -131,13 +131,15 @@ export interface Finish {
   sun: { value: Vector3 };
   /** 0 (nothing drawn, the picture as it came) to 1. */
   amount: { value: number };
+  /** Stops the eye has opened beyond what the sun's height asks for. What it gave to the shade the local exposure does not give a second time. */
+  opened: { value: number };
   /** Live values of the spec (uniforms), for tuning. */
   readonly set: (spec: FinishSpec) => void;
   readonly spec: Required<FinishSpec>;
   /** 0..1, another each frame: turns the gather's noise, for a picture built up over frames. 0: it stands still. */
   readonly phase: { value: number };
-  /** How many stops the land in the last picture lay over the middle, on the whole; the sky counts as the middle. */
-  meter: (renderer: WebGPURenderer) => Promise<number>;
+  /** How many stops the land in the last picture lay over the middle, on the whole; the sky counts as the middle. And how many the brightest tenth of it does. */
+  meter: (renderer: WebGPURenderer) => Promise<{ over: number; best: number }>;
   dispose: () => void;
 }
 
@@ -186,6 +188,7 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
   const uSunView = uniform(new Vector3(0, 1, 0));
   const uWorld = uniform(new Matrix4());
   const uAmount = uniform(1);
+  const uOpened = uniform(0);
   const uPhase = uniform(0);
   const uGather = uniform(new Vector2(1, 1));
   const uWide = uniform(new Vector2(1, 1));
@@ -500,7 +503,7 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
           const kept: N = mix(vec3(left), sqrt(vec3(left)), min(was.div(lum).sub(1).max(0), vec3(1)).mul(0.35)).toVar();
           if (spec.hollow) kept.mulAssign(pow(spec.hollow.warm, vec3(left.oneMinus().clamp(0, 1).mul(1.1))));
           c.rgb.assign(was.mul(kept).add(back.mul(shows)));
-          const stops: N = u.middle.sub(w4.a).mul(u.local).clamp(-0.45, 0.7);
+          const stops: N = u.middle.sub(uOpened).sub(w4.a).mul(u.local.div(uOpened.add(1))).clamp(-0.2, 0.7);
           c.rgb.mulAssign(exp2(stops));
         });
         c.rgb.addAssign(w4.rgb.mul(u.glare));
@@ -513,6 +516,7 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
     apply,
     sun: uSun as unknown as { value: Vector3 },
     amount: uAmount as unknown as { value: number },
+    opened: uOpened as unknown as { value: number },
     phase: uPhase as unknown as { value: number },
     spec,
     set: (s) => {
@@ -535,9 +539,13 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
       const { width: w, height: h } = wideA, px = (await renderer.readRenderTargetPixelsAsync(wideA, 0, 0, w, h)) as Uint16Array;
       // WebGPU fills every row up to 256 bytes, but the last: so not the whole length by the number of rows
       const row = (px.length - w * 4) / Math.max(1, h - 1);
-      let sum = 0, n = 0;
-      for (let y = 2; y < h; y += 5) for (let x = 2; x < w; x += 5) { sum += DataUtils.fromHalfFloat(px[y * row + x * 4 + 3]); n++; }
-      return sum / Math.max(1, n) - Math.log2(spec.middle);
+      const middle = Math.log2(spec.middle);
+      const all: number[] = [];
+      for (let y = 2; y < h; y += 5) for (let x = 2; x < w; x += 5) all.push(DataUtils.fromHalfFloat(px[y * row + x * 4 + 3]) - middle);
+      if (!all.length) return { over: 0, best: 0 };
+      all.sort((a, b) => a - b);
+      const at = (q: number): number => all[Math.floor(q * (all.length - 1))];
+      return { over: all.reduce((a, b) => a + b, 0) / all.length, best: (at(0.9) + at(0.95)) / 2 };
     },
     dispose: () => {
       for (const t of targets) t.dispose();
