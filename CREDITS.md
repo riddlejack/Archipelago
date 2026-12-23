@@ -17,9 +17,9 @@ Soil, asphalt and gravel are thousands of drawn stones dropped on a tile. The ot
 
 To bake them again: `cd islands/site && npm run islands:restore`, which fetches the scans, then `python viewer/tools/detail.py islands/site/public/_islands/_textures`.
 
-## Trees (`photocopy/library/`)
+## Trees and shrubs (`photocopy/library/`)
 
-Every tree, twig and leaf in it is ours: drawn by the recipes in `library/make/` and baked with [Blender](https://www.blender.org). No scan, photo or model of anybody else's went in. They are given to the public domain ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)). Which species to make first was counted from Overture Maps places; none of that data is in the files.
+Every tree, shrub, twig, leaf and flower in it is ours: drawn by the recipes in `library/make/` and baked with [Blender](https://www.blender.org). No scan, photo or model of anybody else's went in. They are given to the public domain ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)). Which species to make first was counted from Overture Maps places; none of that data is in the files.
 
 ## Open data (`photocopy/sources/`)
 
@@ -56,6 +56,8 @@ Every tree, twig and leaf in it is ours: drawn by the recipes in `library/make/`
 ## People (`viewer/public/people/`)
 
 `viewer/tools/people.py` bakes the heads, hands and bare feet of the crowd from [MakeHuman](http://www.makehumancommunity.org): its base mesh (© 2020 Data Collection AB), the targets that give it every descent, age, sex and build, and the weights of its rig, all as they come with [MPFB](https://github.com/makehumancommunity/mpfb2), and four skins and two pairs of eyebrows from the MakeHuman system assets. MakeHuman's code is AGPL and MPFB's GPL, and none of it is here; what is used are their assets, which they have released as [CC0](https://creativecommons.org/publicdomain/zero/1.0/). No head is of anybody: each is a mixture of those shapes by chance. The hair is drawn by `people.py` and laid by `viewer/src/person-hair.ts`.
+
+`viewer/tools/bodies.py` measures the bodies on the same base mesh and targets, and takes the creases of jeans, T-shirts and shirts from normal maps of the MakeHuman system assets (CC0, as each file says). The folds of everything else are cloth that `viewer/tools/folds.py` hung on that figure in [Blender](https://www.blender.org); nothing of Blender itself is here.
 
 ## Code and networks
 

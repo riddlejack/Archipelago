@@ -6,6 +6,7 @@ import {
 } from './nodes';
 import type { Ring, Source, WorldDoc } from './load';
 import { noiseTexture } from './noise';
+import { chance, dice } from './pick';
 import type { Relief } from './relief';
 import { lampLight } from './lamplight';
 import { loadStone, readStone, type StoneDoc } from './stone';
@@ -279,7 +280,9 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       const q = select(abs(cls.sub(11)).lessThan(0.5), float(bed), cls).toVar(); // a bed is the sand or the stones of its shore
       const s = tiles.element(int(q)).toVar();
       const tint = vec3(0).toVar(), rel = vec4(0).toVar(), rough = float(0).toVar();
-      [oneMinus(wall), wall].forEach((share, i) => If(share.greaterThan(0.004), () => {
+      // (one side of the two by its weight, pick.ts, or both)
+      const steep = chance.on ? step(dice(0), wall).toVar() : wall;
+      [oneMinus(steep), steep].forEach((share, i) => If(share.greaterThan(0.004), () => {
         const cuv = spots[i].div(s), gx = sx[i].div(s), gy = sy[i].div(s);
         const A = sampleLayer(L, cuv, int(q), [gx, gy]);
         const B = sampleLayer(L, cuv.mul(0.137).add(0.31), int(q), [gx.mul(0.137), gy.mul(0.137)]);
@@ -290,8 +293,9 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       }));
       return { tint, rel, rough };
     };
-    const M = layer(main), O = layer(other);
     const k = smoothstep(0.3, 0.7, oneMinus(w)).mul(step(w, 0.999)).toVar();
+    // (and one kind of the two)
+    const M = layer(chance.on ? select(dice(1).lessThan(k), other, main) : main), O = chance.on ? M : layer(other);
     const tint = mix(M.tint, O.tint, k), rel = mix(M.rel, O.rel, k).toVar();
     const rough = mix(M.rough, O.rough, k).toVar();
 
