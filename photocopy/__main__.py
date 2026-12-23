@@ -539,6 +539,25 @@ def view(a):
     serve.run(Path(a.world), a.port)
 
 
+def still(a):
+    from . import still as st
+    if not (a.world / "world.json").is_file():
+        sys.exit(f"{a.world} is not a world")
+    views = a.view or ["photo" if json.loads((a.world / "world.json").read_text())["photos"] else "view=1"]
+    out = a.out or Path(f"{a.world.resolve().name}.jpg")
+    bad = 0
+    for i, got in enumerate(st.take(a.world, views, a.size, a.samples, soft=a.soft)):
+        f = out if len(views) == 1 else out.with_stem(f"{out.stem}-{i + 1}")
+        if isinstance(got, bytes):
+            f.write_bytes(got)
+            print(f"{f}  ({views[i]})")
+        else:
+            bad += 1
+            print(f"{views[i]}: {got}", file=sys.stderr)
+    if bad:
+        sys.exit(1)
+
+
 def show_folk(a):
     from . import folk, folk_show
     if a.world:
@@ -654,6 +673,16 @@ def main(argv=None):
     q.add_argument("world", type=Path)
     q.add_argument("--port", type=int, default=4173)
     q.set_defaults(fn=view)
+
+    q = sub.add_parser("still", help="fine pictures of a world, saved to files with no window open")
+    q.add_argument("world", type=Path)
+    q.add_argument("--view", action="append", metavar="WORDS", help="where from: 'photo', 'photo=ID', 'view=2' or 'at=x,y,z,yaw,pitch,vfov', then how far aside: right= up= back= (metres), "
+                   "over= (metres above the ground), turn= down= vfov= (degrees), hour=, lay=1 (the photo on the place), colours=photo; repeat for more")
+    q.add_argument("--out", type=Path, metavar="FILE.jpg", help="more than one view: FILE-1.jpg, FILE-2.jpg ...")
+    q.add_argument("--size", type=lambda s: tuple(int(v) for v in s.split("x")), default=(1920, 1200), metavar="WxH")
+    q.add_argument("--samples", type=int, default=24, help="how many times each pixel is drawn")
+    q.add_argument("--soft", action="store_true", help="draw without a graphics card: slow, and the same picture")
+    q.set_defaults(fn=still)
 
     q = sub.add_parser("folk", help="who would be about in a place, what they do and where; of a built world, or of any place without building it")
     q.add_argument("world", nargs="?", type=Path)
