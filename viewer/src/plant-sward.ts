@@ -56,6 +56,12 @@ export function watered(row: N, A: N, B: N, C: N, feed: N): void {
   C.x.assign(mix(C.x, float(0.35), rich));
 }
 
+/** What a lawn is made of, metre by metre: darker clover, yellower meadow-grass, worn and well-fed patches. */
+export function patches(n1: N, n2: N): N {
+  const clover = smoothstep(0.50, 0.68, mix(n1.b, n2.b, 0.45)), pale = smoothstep(0.40, 0.72, mix(n1.r, n2.g, 0.5));
+  return mix(mix(vec3(0.97, 1, 1), vec3(1.10, 1.06, 0.95), pale), vec3(0.78, 0.87, 0.80), clover).mul(mix(float(0.86), float(1.14), n2.r));
+}
+
 /** Light on something thin (`sun`: the share of the sun that shows): it takes the sun on whichever side it falls (as far as `turn` lets it), and glows when that is the far side. */
 export function thin(sky: Sky, eye: N, normal: N, up: N, col: N, leaf: N, soft: N, turn: N = leaf, felt = 0.25): { col: N; normal: N; sun: N } {
   const n = normalize(normal), v = normalize(eye.sub(positionWorld)), l = sky.sunDir;
@@ -230,7 +236,7 @@ function grassMaterial(ring: Ring, S: Shared): THREE.MeshStandardNodeMaterial {
   m.positionNode = Fn(() => {
     const { xz, r, rank } = placed(ring), blade = attribute('blade', 'vec2') as N, t = blade.x, across = blade.y;
     // the class is asked a step to one side, so that one kind of ground frays into the next
-    const row = int(ground.classNode(xz.add(r.xy.sub(0.5).mul(0.9)))).toVar();
+    const row = int(ground.classNode(ground.frayed(xz, r.xy.sub(0.5)))).toVar();
     const T = (k: number) => textureLoad(S.table, ivec2(row, int(k)), int(0)).toVar();
     const A = T(0), B = T(1), C = T(2);
     const n1 = texture(noiseTexture(), xz.div(37)).level(0).toVar(), n2 = texture(noiseTexture(), xz.div(7.3).add(0.4)).level(0).toVar();
@@ -290,9 +296,10 @@ function grassMaterial(ring: Ring, S: Shared): THREE.MeshStandardNodeMaterial {
     const own = mix(under, green, max(C.x, lush.mul(0.55)).mul(oneMinus(smoothstep(4, 18, dist).mul(even.mul(0.85))))).toVar();
     // in dry country tussock differs from tussock, straw beside grey-green
     own.assign(mix(own, vec3(0.90, 1.06, 0.62).mul(min(lum, 0.13)).mul(1.15), C.z.mul(smoothstep(0.38, 0.62, mix(n1.b, h.x, 0.45))).mul(oneMinus(lush))));
+    own.mulAssign(mix(vec3(1), patches(n2, texture(noiseTexture(), root2.div(1.1)).level(0)), step(A.x, 0.13)));
     const vivid = max(mix(vec3(lum), own, 1.25), vec3(0.004));
     const isDry = smoothstep(0.12, -0.12, mix(r.w, h.y, A.w.mul(0.5)).sub(B.z.mul(mix(float(0.5), float(1.5), n1.b)).mul(oneMinus(lush.mul(0.75)))));
-    const tone = mix(float(0.72), float(1.28), r.x).mul(mix(float(0.85), float(1.15), h.x));
+    const tone = mix(mix(float(0.72), float(0.55), step(A.x, 0.13)), mix(float(1.28), float(1.75), step(A.x, 0.13)), r.x).mul(mix(float(0.85), float(1.15), h.x));
     const col = mix(vivid, straw, max(isDry, seed.mul(step(0.7, t)).mul(0.8))).mul(tone);
     const dark = mix(float(0.42), float(1.5), t.pow(0.75));
     // far blades melt into the ground's own brightness

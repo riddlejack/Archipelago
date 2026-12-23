@@ -379,7 +379,7 @@ white asphodel | Asphodelus ramosus | lily | #dcd6d0/#66794c | .6-1.2 | 1 | S.12
 crown daisy | Glebionis coronaria | disc | #e0b01c | .3-.8 | 1 | G.22 T.25 C.1 | aegean! levant! medwest espart argania! iberia:.5 | m=3-6 size=.055 eye=#c0901a
 crown anemone | Anemone coronaria | poppy | #c23a48 | .1-.35 | 1 | G.2 S.12 T.12 | levant! aegean medwest:.4 | m=1-4 size=.055 eye=#20182c
 bear's breech | Acanthus mollis | foxglove | #cfc2cf/#3f5a28 | .6-1.2 | 1 | F.05 G.02 S.03 | medwest:.6 aegean:.4 canary:.3 | m=5-7 size=.05 nat
-tree mallow | Malva arborea | foxglove | #b0609c | .7-2 | 1 | R.03 G.02 T.03 | medwest aegean celtic:.1 | sea m=3-7 size=.04
+tree mallow | Malva arborea | broadshrub | #5c7442 | .7-2 | .7 | R.02 G.01 T.02 | medwest aegean celtic:.1 | sea bloom=#b0609c@3-7
 sea squill | Drimia maritima | spike | #dcdad4 | .7-1.4 | 1 | R.05 S.06 G.05 A.02 | aegean! levant! medwest iberia | m=8-10 size=.018
 rock samphire | Crithmum maritimum | cushion | #6d8260 | .15-.4 | 1 | R.10 A.02 | medwest aegean:.8 celtic:.3 atlheath:.5 iberia:.6 espart:.7 cantabria:.7 | sea bloom=#cfcf9a@6-9 slope=75
 prickly thrift | Acantholimon echinus | cushion | #7a8468 | .1-.3 | 1.3 | S.4 R.22 T.2 G.10 | medmont anatolia! levant:.2 caucalp:.1 | bloom=#cf8fb0@6-8 e=900-3200 slope=60

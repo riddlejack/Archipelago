@@ -173,6 +173,12 @@ export class PlantGround {
     return texture(this.facts, xz.sub(vec2(this.x0, this.z0)).div(this.half * 2)).level(0);
   }
 
+  /** Where to ask what grows at xz: a step to one side, so that one kind of ground frays into the next; but a lawn is trimmed at its edge. */
+  frayed(xz: N, by: N): N {
+    const near = xz.add(by.mul(0.22)), far = xz.add(by.mul(0.9));
+    return select(this.classNode(xz).equal(MOWN).or(this.classNode(far).equal(MOWN)), near, far).toVar();
+  }
+
   siteNode(xz: N): { water: N; free: N; feed: N } {
     const f = this.factsNode(xz).toVar();
     return { water: f.r.mul(IN + OUT).sub(IN), free: f.g, feed: f.a };
