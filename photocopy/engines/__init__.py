@@ -82,15 +82,24 @@ def lay_out(which: str, g, doc: dict, files: dict[str, bytes], out: Path, assets
         v = g.doc["bufferViews"][world["light"]["sky"]]
         raw, F["light"]["horizon"] = _radiance(g.parts[world["light"]["sky"]][: v["byteLength"]], world["light"]["exposure"] if which == "unity" else None)
         (at / "sky.hdr").write_bytes(raw)
-    if which == "godot" and (close := next((m["extras"]["close"] for m in g.doc["materials"] if "close" in m.get("extras", {})), None)):
-        q = close[0]
-        for k in ("share", "relief"):
-            (at / f"rock-{k}.jpg").write_bytes(g.parts[q[k]][: g.doc["bufferViews"][q[k]]["byteLength"]])
-        F["rock"] = dict(metres=q["metres"], most=q["most"])
+    if which == "godot" and (rock := _stone(g, at)):
+        F["rock"] = rock
     (at / "place.json").write_text(json.dumps(F, indent=1, ensure_ascii=False), encoding="utf-8")
     for i, p in enumerate(doc.get("photos") or [], 1):
         Image.open(io.BytesIO(files[p["file"]])).convert("RGB").save(at / f"photo-{i}.jpg", quality=93)
     return out
+
+
+def _stone(g, at: Path) -> list[dict]:
+    """The stone of the cliffs for whoever stands near them, as files of its own: glTF has no place for a second layer, so Godot would drop it."""
+    close = next((m["extras"]["close"] for m in g.doc["materials"] if "close" in m.get("extras", {})), [])
+    for i, q in enumerate(close, 1):
+        for k in ("share", "relief"):
+            f = at / f"rock-{k}-{i}.jpg"
+            f.write_bytes(g.parts[q[k]][: g.doc["bufferViews"][q[k]]["byteLength"]])
+            # Godot makes the smaller copies that keep a picture calm from afar only when asked to
+            f.with_name(f.name + ".import").write_text('[remap]\n\nimporter="texture"\ntype="CompressedTexture2D"\n\n[params]\n\nmipmaps/generate=true\n', encoding="utf-8")
+    return [dict(metres=q["metres"], most=q["most"]) for q in close]
 
 
 def slug(title: str) -> str:
