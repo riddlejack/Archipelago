@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import functools
 import gzip
+from dataclasses import replace
 
 import cv2
 import numpy as np
 from scipy import ndimage
 from shapely import Point as _POINT
 
-from . import net
+from . import net, solid
 from .camera import Camera
 
 WEIGHTS = "https://github.com/fabio-sim/Depth-Anything-ONNX/releases/download/v2.0.0/depth_anything_v2_vits_dynamic.onnx"
@@ -166,6 +167,46 @@ def _straighten(q: np.ndarray, lab: np.ndarray, boxes, size: np.ndarray) -> np.n
     return out
 
 
+def by_houses(d: np.ndarray, Q: np.ndarray, use: np.ndarray) -> tuple[np.ndarray, float] | None:
+    """The network's reading `d` in one over metres, going by the walls the world has (`Q`, 0 where none), and the share of them it then agrees with.
+
+    It reads all of a front, but leans it: a scale that drifts evenly across the picture, and a shift, set that right."""
+    use = use & (Q > 0) & (d > 0)
+    if use.mean() < 0.06:
+        return None
+    h, w = d.shape
+    y, x = np.nonzero(use)
+    rng = np.random.default_rng(1)
+    some = rng.choice(len(y), min(len(y), 6000), replace=False)
+    y, x = y[some], x[some]
+    q, v = Q[y, x].astype(float), d[y, x].astype(float)
+    row = lambda q, x, y: np.stack([q, q * (x / w - 0.5), q * (y / w - 0.5 * h / w), np.full(np.shape(q), 0.01)], -1)
+    A = row(q, x, y)
+
+    def fits(b):
+        g = (A @ b.T).T
+        slope = A[:, :3] @ b[:, :3].T
+        return (np.abs(v - g) < 0.08 * np.abs(slope.T)) & (slope.T > 0)
+    P = rng.integers(0, len(q), (400, 4))
+    with np.errstate(all="ignore"):
+        M = np.einsum("nij,nik->njk", A[P] / q[P][..., None], A[P] / q[P][..., None]) + np.eye(4) * 1e-6
+        B = np.linalg.solve(M, np.einsum("nij,ni->nj", A[P] / q[P][..., None], v[P] / q[P])[..., None])[..., 0]
+    # no lens and no network leans a picture more than this
+    B = B[(B[:, 0] > 0) & (np.abs(B[:, 1]) < 0.8 * B[:, 0]) & (np.abs(B[:, 2]) < 0.8 * B[:, 0]) & (np.abs(B[:, 3]) * 0.01 < 0.35 * np.median(v))]
+    if not len(B):
+        return None
+    b = B[np.argmax(fits(B).sum(1))]
+    for _ in range(4):
+        m = fits(b[None])[0]
+        if m.sum() < 60:
+            return None
+        k = 1 / q[m]
+        b = np.linalg.solve((A[m] * k[:, None]).T @ (A[m] * k[:, None]) + np.eye(4) * 1e-6, (A[m] * k[:, None]).T @ (v[m] * k))
+    Y, X = np.mgrid[0:h, 0:w]
+    lean = b[0] + b[1] * (X / w - 0.5) + b[2] * (Y / w - 0.5 * h / w)
+    return (np.maximum(d - 0.01 * b[3], 0) / np.maximum(lean, 0.2 * b[0])).astype(np.float32), float(fits(b[None])[0].mean())
+
+
 def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None, people: np.ndarray | None = None, eye: float = 1.6, log=print) -> dict:
     """Inverse depth of every pixel in metres (`near`; 0: sky, or too far or too close to stand), which of them it lays on the ground (`lies`), which show
     ground, laid there or not (`earth`),
@@ -183,6 +224,11 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
         above = above | cv2.resize(sky.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST) > 0
     survey = floor
     surveyed = measured(world, c.x, c.z)
+    # the walls it has, where no ground hides them
+    built = solid.houses(world, replace(c, k1=0.0))
+    if built is not None:
+        built[built < survey * (0.98 if surveyed else 0.75)] = 0
+        built = by_houses(d, built, ~above), built
     got = fit(d, floor, ~above) if surveyed else None
     if got is None or got[1] < 0.11:
         # a survey with a point every thirty metres can be metres out at one's feet, and most people stand on something fairly level
@@ -205,6 +251,11 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
     # what the place says is far, and the network finds no nearer than that, is seen past whatever the distances come to
     hills = ~above & (survey > 0) & (survey < 1 / 600)
     past = above | (d < 1.25 * np.percentile(d[hills], 35)) if hills.mean() > 0.01 else above
+    walls = built and built[0] and built[0][1] > 0.4
+    if (got is None or got[1] < 0.11) and walls:  # out of a window, over a crowd: the houses alone measure it
+        at = above | (built[1] == 0)
+        got = float(np.median(built[0][0][~at] / np.maximum(d[~at], 1e-6))), 0.11
+        log(f"  measured by the houses: {built[0][1]:.0%} of their walls lie as the network reads them")
     if got is None or got[1] < 0.11:
         log("  the photo stays flat: too little ground in it to measure by")
         return dict(near=None, lies=None, share=0.0, free=np.where(past, 0, 1.0).astype(np.float32), above=open_, camera=c, survey=survey, land=survey, measured=surveyed)
@@ -272,6 +323,17 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
             q[take] = (raw * by[l2])[take]
     if surveyed:
         q[lies] = floor[lies]
+    if walls:
+        # a wall is where the world has it, all of it; and what the photo sees past one, a wall by its own reading
+        read, Q = built[0][0], built[1]
+        front = (Q > 0) & ~above & (np.abs(read / np.maximum(Q, 1e-6) - 1) < 0.2)
+        front = ndimage.binary_opening(front, iterations=2)
+        past_it = (Q > 0) & ~above & (read < 0.8 * Q) & ~lies
+        q[front], q[past_it] = Q[front], read[past_it]
+        lies &= ~front
+        earth &= ~front
+        past = past & ~front
+        kept = q.copy()
     free = np.where(past, np.minimum(q, 1 / 600), q)
     # a dashboard, a window frame, a thumb: whatever hangs before the lens and stands on nothing
     for i in np.flatnonzero(size > 0):
@@ -297,8 +359,19 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
             # with a drop misread somewhere, the place's own ground is the better one, as far as the photo's runs on without a step
             level = (raw * min(scales) / a < 1.2 * survey) & ~low & ~above
             q[lies | ndimage.binary_propagation(lies & level, mask=level)] = 0
+    if walls:
+        q[front | past_it] = kept[front | past_it]
+        log(f"  the photo lies on {front.sum() / max(1, ((Q > 0) & ~above).sum()):.0%} of the walls in sight")
     # water goes on moving: the place's own, not a picture of it
     q[_on_water(world, c, floor) & (q < 1.4 * floor)] = 0
+    if walls:  # scraps between the roofs, that were read as neither one house nor the next
+        loose = (q > 0) & ~front & ~lies
+        bits, k = ndimage.label(loose)
+        thick = ndimage.binary_opening(loose, np.ones((9, 9)))
+        small = np.bincount(bits.ravel(), thick.ravel(), k + 1) < 0.0025 * h * w
+        small[np.unique(bits[ndimage.binary_dilation(lies, iterations=3)])] = False  # what stands on the ground may be a person or a post
+        small[0] = False
+        q[small[bits]] = 0
     # a rim whose thing is gone goes too
     q[(lab == 0) & ~lies & ~ndimage.binary_dilation((q > 0) & ((lab > 0) | lies), iterations=5)] = 0
     if people is not None:
@@ -308,7 +381,7 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
     body = ndimage.binary_opening(q > 0, np.ones((5, 5)))
     q[body & ~ndimage.binary_erosion(q > 0, border_value=1)] = 0
     log(f"  unfolded: {share:.0%} of what could be ground fits the network's reading, {(stands & (q > 0)).mean():.0%} of the frame stands up from it")
-    return dict(near=q, lies=lies & (q > 0), earth=earth, share=share, free=free, above=open_, camera=c, survey=floor, land=survey, measured=surveyed)
+    return dict(near=q, lies=lies & (q > 0), earth=earth, share=share, free=free, above=open_, camera=c, survey=floor, land=survey, measured=surveyed, walls=front & (q > 0) if walls else None, built=Q if walls else None, read=read if walls else None)
 
 
 def seen_through(u: dict, P: np.ndarray, slack: float = 1.45, before: bool = False) -> tuple[np.ndarray, np.ndarray]:
@@ -421,7 +494,7 @@ def write(path, u: dict, world) -> dict:
     q, top = u["near"], float(u["near"].max())
     hand = ndimage.binary_opening(q > 1 / 2.7, np.ones((3, 3)))  # a dashboard, a rail, a strap: its blurred edge belongs to nothing farther off
     rim = ndimage.binary_dilation(hand, iterations=max(2, q.shape[1] // 90))
-    v = (np.round(q / max(top, 1e-6) * 32767).astype(np.uint16) << 1) | (u["lies"] | mapped(u, world) | rim).astype(np.uint16)
+    v = (np.round(q / max(top, 1e-6) * 32767).astype(np.uint16) << 1) | (u["lies"] | mapped(u, world) | rim | (False if u.get("walls") is None else u["walls"])).astype(np.uint16)
     e = v.copy()
     e[:, 1:] = v[:, 1:] - v[:, :-1]
     path.write_bytes(gzip.compress(np.concatenate([(e >> 8).astype(np.uint8).ravel(), (e & 255).astype(np.uint8).ravel()]).tobytes(), 9))

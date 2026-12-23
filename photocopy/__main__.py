@@ -47,7 +47,7 @@ def _ident(path: Path) -> str:
 
 
 def save(w, out: Path):
-    d = dict(w.__dict__)
+    d = {k: v for k, v in w.__dict__.items() if k[0] != "_"}  # what a search keeps for itself is not part of the world
     d["frame"] = (w.frame.lat, w.frame.lon)
     store.write(out / "build.pkl", d)
 
@@ -59,7 +59,7 @@ def load(out: Path):
     f = Path(out) / "build.pkl"
     if not f.is_file():
         sys.exit(f"{out} has no build.pkl; build it again with: python -m photocopy make …")
-    d = store.read(f)
+    d = {k: v for k, v in store.read(f).items() if k[0] != "_"}
     d["frame"] = geo.Frame(*d["frame"])
     return World(**d)
 
@@ -320,7 +320,7 @@ def _fronts(w, ident: str, fit, image, up: dict | None, above, people, then, old
     if t:
         every[ident] = t
         say = [(sum("wall" in q for q in t.values()), "painted as the photo has them"), (sum("bay" in q for q in t.values()), "with their windows counted"),
-               (sum("height" in q for q in t.values()), "made lower"), (sum("gone" in q for q in t.values()), "taken away")]
+               (sum("height" in q for q in t.values()), "made as tall as it shows them"), (sum("gone" in q for q in t.values()), "taken away")]
         print("  buildings: " + ", ".join(f"{n} {what}" for n, what in say if n))
     build.restand(w)
     return True
