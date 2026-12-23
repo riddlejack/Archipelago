@@ -353,8 +353,9 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null): THREE.MeshS
       const strip = floor(v.div(V * 3)).toVar(), wideRun = texture(noiseTexture(), vec2(u.div(29).add(strip.mul(0.37)), v.div(211))).b.sub(0.5), midRun = texture(noiseTexture(), vec2(u.div(9.7).add(below.mul(0.61)), v.div(83))).b.sub(0.5), runs = wideRun.mul(0.9).add(midRun.mul(1.1)).mul(upright).toVar();
       const patch = h2(floor(u.div(U)).add(0.31), floor(v.div(V)).add(0.77)).toVar(), pu = abs(fract(u.div(U)).sub(h1(patch.mul(41)).mul(0.5).add(0.25))).toVar(), pv = abs(fract(v.div(V)).sub(h1(patch.mul(67)).mul(0.6).add(0.2))).toVar(), torn = texture(noiseTexture(), vec2(u.div(0.9), v.div(1.7))).g.sub(0.5).mul(0.10).toVar();
       const mended = step(0.80, patch).mul(smoothstep(0.015, 0.0, max(pu.add(torn).sub(h1(patch.mul(23)).mul(0.22).add(0.14)), pv.add(torn.mul(0.5)).sub(h1(patch.mul(31)).mul(0.14).add(0.08))))).toVar(); // here and there a fresh coat, brushed on in a patch with edges
-      col.mulAssign(runs.mul(0.40).add(1));
-      col.assign(mix(col, col.mul(select(h1(patch.mul(83)).greaterThan(0.5), vec3(0.84, 0.80, 0.80), vec3(1.10, 1.16, 1.12))), mended.mul(0.8)));
+      const by = smoothstep(0.03, 0.006, px).toVar(); // from afar the coats run together: a tower a hundred metres off is nearly one red
+      col.mulAssign(runs.mul(by.mul(0.18).add(0.22)).add(1));
+      col.assign(mix(col, col.mul(select(h1(patch.mul(83)).greaterThan(0.5), vec3(0.84, 0.80, 0.80), vec3(1.10, 1.16, 1.12))), mended.mul(by.mul(0.55).add(0.25))));
       col.mulAssign(cloud.mul(0.07).add(0.965)).mulAssign(idp.sub(0.5).mul(0.15).mul(smoothstep(0.09, 0.02, px)).add(1)).mulAssign(mix(vec3(0.97), vec3(1.05, 1.10, 1.08), coat));
       col.assign(mix(col, col.mul(vec3(0.55, 0.45, 0.42)).add(vec3(0.006, 0.004, 0.003)), drip.mul(0.80).add(lap.mul(0.35)).clamp(0, 0.8)));
       col.assign(mix(col, vec3(0.105, 0.042, 0.022), smoothstep(0.54, 0.68, fine).mul(down.mul(-7).exp()).mul(0.5).mul(some).mul(upright)));
