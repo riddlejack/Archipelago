@@ -591,8 +591,8 @@ const STAND = {
     p.arm(L, { at: [-0.10, 1.10, 0.36], elbow: [0.9, -0.5, 0.1], fingers: [-0.95, -0.12, 0.25], palm: [0, -1, 0] });
     p.arm(R, { at: [-0.05, 1.125, 0.40], elbow: [0.9, -0.5, 0.1], fingers: [-0.95, -0.12, 0.25], palm: [0, -1, 0] });
   }),
-  /** on a running board, the left hand round an upright rail; a sway from one side to the other is all it has (the table of poses is all but full) */
-  pole: act(2, 6, (p, u) => {
+  /** on a running board, the left hand round an upright rail; the car sways them */
+  pole: act(12, 6, (p, u) => {
     const sway = 0.022 * Math.cos(u * Math.PI * 2);
     p.trunk([0.02 + sway, PELVIS_Y - 0.012, -0.035], [0, 0.02], [0.10, -sway], [-0.05 + 8 * sway, 0.02]);
     p.step(L, [0.12, ANKLE, 0.05], 0.16); p.step(R, [0.12, ANKLE, -0.06], 0.16);

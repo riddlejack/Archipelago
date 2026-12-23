@@ -197,7 +197,7 @@ export class Trees {
     this.packs.forEach((p, i) => (kinds[BANK + i] = kindOf(p.doc, i, open[i])));
     const s = season(doc.anchor.lat, doc.anchor.elevation, day);
     this.when = Array.from({ length: 200 }, (_, i) => season(doc.anchor.lat, doc.anchor.elevation + (i - 100) * 40, day));
-    this.sorts = s.bare > 0.5 ? kinds.map((sp) => (sp.turns && !sp.bloom ? bared(sp) : sp)) : kinds;
+    this.sorts = s.bare > 0.5 ? kinds.map((sp) => (sp.turns && (!sp.bloom || this.packs[sp.id - BANK]?.doc.fruit) ? { ...bared(sp), bloom: undefined } : sp)) : kinds;
     this.sorts = this.sorts.map((sp) => (sp.id < BANK && flowering(sp.id, doc.anchor.lat, doc.anchor.elevation, day)) || sp); // those of the library carry their own flowers
     const near = (x: number) => Math.round(x * 20);
     return (this.asNow = JSON.stringify([open, this.sorts.map((sp) => sp?.cell), this.when.map((w) => [near(w.autumn), near(w.bare), near(w.fresh)])]));
