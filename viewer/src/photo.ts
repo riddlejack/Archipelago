@@ -399,7 +399,7 @@ export class PhotoLayer {
         const edge = min(min(hit.x, oneMinus(hit.x)), low(hit.xy).sub(hit.y));
         const whole = mix(float(1), mix(wear(down, edge), smoothstep(0, 0.045, edge), steep(hit.xy)), lies);
         // trees some way off grow in the world as well: only from about where the photo was taken is its picture of them better than they are
-        const near = smoothstep(0.45, 0.75, hit.z.mul(length(r)).div(max(length(p), 0.1))).mul(smoothstep(0.93, 0.985, dot(normalize(r), normalize(p))));
+        const near = smoothstep(0.82, 0.94, hit.z.mul(length(r)).div(max(length(p), 0.1))).mul(smoothstep(0.985, 0.997, dot(normalize(r), normalize(p))));
         turn.mulAssign(mix(float(1), near, smoothstep(25, 45, length(p)).mul(oneMinus(lies))));
         // seen from above, a row of trees is no wall with trees painted on it
         turn.mulAssign(mix(oneMinus(smoothstep(0.1, 0.24, abs(this.rise).div(max(hit.z, 1)))), float(1), lies));
