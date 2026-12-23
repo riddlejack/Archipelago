@@ -105,6 +105,38 @@ def climb(w) -> None:
         w.note("steps to " + (big[i].name or "a great front"), "inferred", "Overture Maps", f"{rise:.1f} m higher than the coarse survey has it, from the length of its steps")
 
 
+def _great(w) -> list:
+    return [f for f in w.data["near"].get("building", []) if f.geom.area > 700 and (f.props.get("subtype") == "religious" or f.props.get("class") in GRAND)]
+
+
+def doorstep(w) -> None:
+    """The ground at the foot of a great building, as level as whoever laid it: a survey leaves lumps and hollows of the building itself
+    there. It goes on from what lies a few metres out, where that is nearly flat."""
+    big = _great(w)
+    if not big:
+        return
+    g, h = w.grids[0], w.ground[0]
+    near = lambda m, d: ndimage.binary_dilation(m, iterations=max(1, round(d / g.cell)))
+    inside = surface.rasterize([(f.geom, 1) for f in big], g).astype(bool)
+    other = surface.rasterize([(f.geom, 1) for f in w.data["near"].get("building", [])], g).astype(bool)
+    wet = surface.rasterize([(f.geom, 1) for f in w.data["near"].get("water", []) if "Polygon" in f.geom.geom_type], g).astype(bool)
+    foot = near(inside, 5)
+    if not foot.any():
+        return
+    ok = ~near(other, 3) & ~wet
+    s = 3.0 / g.cell
+    soft = lambda a, s: ndimage.gaussian_filter(a.astype(np.float32), s)
+    n = soft(ok, s)
+    out = soft(np.where(ok, h, 0), s) / np.maximum(n, 1e-6)
+    rough = np.sqrt(np.maximum(soft(np.where(ok, h * h, 0), s) / np.maximum(n, 1e-6) - out ** 2, 0))  # over about three metres
+    t = np.clip((.55 - rough) / .3, 0, 1) * np.clip(n / .02, 0, 1) * (np.abs(h - out) < 2.2)
+    t = soft(foot, 1.2 / g.cell) * ndimage.gaussian_filter(t, 1.0 / g.cell)
+    now = (h + (out - h) * t).astype(h.dtype)
+    if len(w.top or []) and w.top[0] is not None and w.top[0].shape == h.shape:  # what stands there keeps its own height over the sea
+        w.top[0] = np.where(near(other, 1), w.top[0], w.top[0] + now - h).astype(w.top[0].dtype)
+    w.ground[0] = now
+
+
 def things(w) -> list[tuple[shapely.Polygon, dict]]:
     """(outline, what is known) of each mapped flight that climbs."""
     out = []
@@ -199,6 +231,17 @@ def flight(j, M, look, rng):
             for s, p, q_, g in ((-1, a, d, low[0]), (1, b, c, low[1])):
                 f0, f1 = min(float(g[i0]), top - r) - .15, min(float(g[i1]), top - r) - .15
                 _put(M, [(p[0], f0, p[1]), (q_[0], f1, q_[1]), (q_[0], top, q_[1]), (p[0], top, p[1])], (n[i0][0] * s, 0, n[i0][1] * s), BLANK, [(along[i0], 0), (along[i1], 0), (along[i1], 1), (along[i0], 1)])
+    if half > 9 and y[-1] - y[0] > 1.5:  # up the middle of a great flight goes a ramp, with a kerb on either side
+        w, i0, i1 = min(half * .14, 3.2), cut[1], cut[count]
+        for i, e in zip(q := sorted({*range(i0, i1, 10), i1}), q[1:]):
+            t = lambda i: float(y[0] + (y[-1] - y[0]) * (along[i] - along[i0]) / max(along[i1] - along[i0], .1)) + .05 + r * .6
+            for lo, hi, up in ((-w, w, 0), (-w - .4, -w, .12), (w, w + .4, .12)):
+                P = [at[i] + n[i] * lo, at[i] + n[i] * hi, at[e] + n[e] * hi, at[e] + n[e] * lo]
+                h = [t(i) + up, t(i) + up, t(e) + up, t(e) + up]
+                _put(M, [(p[0], v, p[1]) for p, v in zip(P, h)], (0, 1, 0), FLAGS, [(lo + w + 1, along[i]), (hi + w + 1, along[i]), (hi + w + 1, along[e]), (lo + w + 1, along[e])])
+                if up:
+                    for s, a, b in ((-1, 0, 3), (1, 1, 2)):
+                        _put(M, [(P[a][0], h[a] - .5, P[a][1]), (P[b][0], h[b] - .5, P[b][1]), (P[b][0], h[b], P[b][1]), (P[a][0], h[a], P[a][1])], (n[i][0] * s, 0, n[i][1] * s), BLANK, [(along[i], 0), (along[e], 0), (along[e], 1), (along[i], 1)])
     if y[-1] - y[0] > 1.2 and half < 6:
         m = max(2, round(len(at) * 0.25 / 1.8))
         ii = np.linspace(0, len(at) - 1, m + 1).astype(int)

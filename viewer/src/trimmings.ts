@@ -24,7 +24,7 @@ type N = any;
 const CELL = 24, FAR = 150, STEP = 4;
 /** how many of each at most: the nearest squares come first, so what is left out is the farthest */
 const MOST: Record<Part, number> = {
-  box: 9000, ledge: 26000, moulding: 9000, arch: 900, bracket: 5000, post: 2600, pole: 500, windowUnit: 900, fanUnit: 700, awning: 260, dish: 200, lantern: 200, swanNeck: 500, leaves: 700, sheet: 6000, board: 520, pool: 700,
+  box: 9000, ledge: 26000, moulding: 9000, arch: 900, peak: 400, bracket: 5000, post: 2600, pole: 500, windowUnit: 900, fanUnit: 700, awning: 260, dish: 200, lantern: 200, swanNeck: 500, leaves: 700, sheet: 6000, board: 520, pool: 700,
 };
 const SHADOWS: Part[] = ['box', 'awning', 'sheet'];
 
@@ -69,7 +69,7 @@ export class Trimmings {
     this.notes.push({ part: 'balconies, fire escapes, awnings and signs', how: 'invented', source: 'Photocopy', detail: 'hung where such buildings have them; the names on the signs are the map\'s, their boards and lettering are not' });
 
     const wall = this.solid(layers, true, false), shape = this.solid(layers, false, false), thing = this.solid(layers, false, true), cloth = this.solid(layers, false, false, true), sheet = this.sheets(), board = this.boards(), pool = this.pools();
-    const mats: Record<Part, THREE.Material> = { box: wall, ledge: wall, moulding: shape, arch: shape, bracket: shape, post: shape, pole: shape, windowUnit: thing, fanUnit: thing, awning: cloth, dish: thing, lantern: thing, swanNeck: thing, leaves: cloth, sheet, board, pool };
+    const mats: Record<Part, THREE.Material> = { box: wall, ledge: wall, moulding: shape, arch: shape, peak: shape, bracket: shape, post: shape, pole: shape, windowUnit: thing, fanUnit: thing, awning: cloth, dish: thing, lantern: thing, swanNeck: thing, leaves: cloth, sheet, board, pool };
     for (const part of PARTS) {
       const shapeOf = part === 'pool' ? S.sheet() : S[part](), g = new THREE.InstancedBufferGeometry(), data = new Float32Array(MOST[part] * EACH), buf = new THREE.InstancedInterleavedBuffer(data, EACH, 1);
       for (const k of ['position', 'anchor', 'normal', 'stuff']) g.setAttribute(k, shapeOf.attributes[k]);

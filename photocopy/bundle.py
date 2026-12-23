@@ -166,9 +166,13 @@ POINTS = {"street_lamp": "lamp", "bench": "bench", "traffic_signals": "signal", 
 
 
 def _things(w: World) -> list:
+    from . import stairs
     out = []
     g = w.grids[0]
+    broad = shapely.union_all([q.buffer(.3) for q, t in stairs.things(w) if t["wide"] > 8])  # wide steps before a church: a post mapped to a few metres does not stand on them
     for f in w.data["near"].get("infrastructure", []):
+        if broad.contains(f.geom):
+            continue
         k = POINTS.get(f.props.get("class"))
         if k and f.geom.geom_type == "Point" and g.contains(f.geom.x, f.geom.y, 3):
             out.append([k, round(f.geom.x, 2), round(float(w.height(f.geom.x, f.geom.y)[0]), 2), round(f.geom.y, 2)])

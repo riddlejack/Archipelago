@@ -6,7 +6,7 @@ import { CUT, TILE } from './trimmings-shapes';
 import { shown } from './signs';
 import type { WorldDoc } from './load';
 
-export const PARTS = ['box', 'ledge', 'moulding', 'arch', 'bracket', 'post', 'pole', 'windowUnit', 'fanUnit', 'awning', 'dish', 'lantern', 'swanNeck', 'leaves', 'sheet', 'board', 'pool'] as const;
+export const PARTS = ['box', 'ledge', 'moulding', 'arch', 'peak', 'bracket', 'post', 'pole', 'windowUnit', 'fanUnit', 'awning', 'dish', 'lantern', 'swanNeck', 'leaves', 'sheet', 'board', 'pool'] as const;
 export type Part = (typeof PARTS)[number];
 /** numbers for one thing: x y z yaw, width height depth shear, r g b code, pitch, out from the wall, extra, how far off it is seen + 256 x quarter metres over the ground */
 export const EACH = 16;
@@ -146,10 +146,12 @@ export class Layout {
           const deep = !f.surround ? 0.05 : hoods ? 0.13 : 0.10;
           if (o.sill > 0.2) this.put('ledge', u, y - (f.surround ? 0.12 : 0.055), 0, span, f.surround ? 0.12 : 0.055, deep, trim, stone, front ? 105 : 62);
         }
-        if (front && f.surround) {
+        const crowned = front && !facet && f.frieze > 0 && k === w.floors - 1; // the band over the top row is all the hood it has
+        if (front && f.surround && !crowned) {
           const wide = o.ww + 0.28, arch = f.arched && k === w.floors - f.arched ? 2 : f.arch, drop = arch === 1 ? o.ww * 0.1 : arch === 2 ? -o.ww * 0.5 : 0;
           if (f.surround >= 2) {
-            if (drop) this.put('arch', u, top, 0, wide, 0.24, hoods ? 0.15 : 0.06, trim, stone, 75, { extra: drop });
+            if (drop && f.striped) { /* the wall's own rings of brick (facade.ts) */ } else if (drop) this.put('arch', u, top, 0, wide, 0.24, hoods ? 0.15 : 0.06, trim, stone, 75, { extra: drop });
+            else if (hoods && f.peaked) this.put('peak', u, top + 0.02, 0, wide + 0.12, 0.42, 0.15, trim, stone, 110);
             else if (hoods && !(under && w.mask)) {
               // a hood on two brackets
               this.put('moulding', u, top + 0.10, 0, wide + 0.10, 0.17, 0.19, trim, stone, 95);
@@ -199,23 +201,41 @@ export class Layout {
 
   // ------------------------------------------------------------------------------------------------- lines along the wall
 
+  /** What somebody told of: courses of darker brick at the feet and heads of the windows, and a smooth band over the top row. */
+  private belts(): void {
+    const { w } = this, f = w.f, usual = opening(w, false), dark = dim(f.wall, 0.34);
+    for (let k = 0; k < w.floors; k++) {
+      const y = w.first + k * w.storey, last = k === w.floors - 1;
+      if (f.belts) this.put('ledge', w.L / 2, y + usual.sill - 0.17, 0, w.L, 0.075, 0.03, dark, SKIN.brick, 90);
+      if (f.frieze > 0 && last) { this.put('ledge', w.L / 2, y + usual.sill + usual.wh, 0, w.L, f.frieze, 0.05, f.trim, SKIN.stone, 160); continue; }
+      let from = 0; // between the windows, under the ears of their hoods
+      for (let i = 0; f.belts && i <= w.bays; i++) {
+        const o = i < w.bays ? windowAt(w, i, k, usual) : null, to = o ? o.u - o.ww / 2 - 0.1 : w.L;
+        if (to - from > 0.1) this.put('ledge', (from + to) / 2, y + usual.sill + usual.wh - 0.31, 0, to - from, 0.075, 0.03, dark, SKIN.brick, 90);
+        if (o) from = o.u + o.ww / 2 + 0.1;
+      }
+    }
+  }
+
   private courses(): void {
     const { w } = this, f = w.f;
     if (w.face === BACK || f.type === 1 || f.type === 2) return;
+    if (w.face === FRONT && w.bays > 0 && (f.belts || f.frieze > 0)) this.belts();
     // the line between floors stands out as much as it is drawn strong
     if (f.band >= 0.3 && !(f.band >= 0.9 && f.surround === 1)) for (let k = f.band >= 0.7 && w.face === FRONT ? 1 : 0; k <= w.floors - (w.f.out ? 1 : 0); k++) this.put('moulding', w.L / 2, w.first + k * w.storey, 0, w.L, 0.2, 0.05 + f.band * 0.09, mix(f.wall, f.trim, 0.94), SKIN.stone, 110);
     // brackets under the cornice, in pairs or one by one
     if (w.face === FRONT && f.flat && f.brackets && f.out > 0.3 && w.L > 1.4) {
-      // a tall one has a frieze to show: a few broad consoles stand on it, and panels between them
-      const big = f.tall > 1.3, top = w.first + w.floors * w.storey + Math.max(f.tall, 0.2), foot = top - f.tall * (big ? 0.62 : 1.12), h = f.tall * (big ? 0.34 : 0.76), pairs = !big && this.house(22) < 0.4, n = Math.max(2, Math.round(w.L / (big ? 2.5 : pairs ? 1.35 : 0.72))), a = big ? 0.24 : 0.16;
+      // a tall one has a frieze to show: a few great consoles stand before it from foot to gutter, panels and small scrolls between them
+      const big = f.tall > 0.9, top = w.first + w.floors * w.storey + Math.max(f.tall, 0.2), foot = top - f.tall * (big ? 1.04 : 1.12), h = f.tall * (big ? 0.88 : 0.76), pairs = !big && this.house(22) < 0.4, n = Math.max(2, Math.round(w.L / (big ? 2.4 : pairs ? 1.35 : 0.72))), a = big ? 0.24 : 0.16;
       for (let i = 0; i <= n; i++) for (const e of pairs ? [-0.1, 0.1] : [0]) {
         const u = a + ((w.L - 2 * a) * i) / n + e;
-        if (u > 0.05 && u < w.L - 0.05) this.put('bracket', u, foot, 0, big ? 0.2 : 0.12, h, f.out * (big ? 0.62 : 0.92), f.crown as Rgb, SKIN.plain, 105);
+        if (u > 0.05 && u < w.L - 0.05) this.put('bracket', u, foot, 0, big ? 0.27 : 0.12, h, f.out * (big ? 0.90 : 0.92), f.crown as Rgb, SKIN.plain, 105);
       }
       if (big) for (let i = 0; i < n; i++) {
-        const u = a + ((w.L - 2 * a) * (i + 0.5)) / n, wide = (w.L - 2 * a) / n - 0.62, y = top - f.tall * 0.82, high = f.tall * 0.3, at = f.out * 0.07;
+        const u = a + ((w.L - 2 * a) * (i + 0.5)) / n, wide = (w.L - 2 * a) / n - 0.62, y = top - f.tall * 0.86, high = f.tall * 0.3, at = f.out * 0.07;
         for (const [du, dy, sx, sy] of [[0, 0, wide, 0.06], [0, high - 0.06, wide, 0.06], [-wide / 2 + 0.03, 0, 0.06, high], [wide / 2 - 0.03, 0, 0.06, high]]) this.put('ledge', u + du, y + dy, at, sx, sy, 0.05, f.crown as Rgb, SKIN.plain, 60);
       }
+      if (big) for (let i = 0, m = Math.max(3, Math.round(w.L / 0.55)); i <= m; i++) this.put('bracket', a + ((w.L - 2 * a) * i) / m, top - f.tall * 0.42, 0, 0.1, f.tall * 0.27, f.out * 0.8, f.crown as Rgb, SKIN.plain, 75);
       // small blocks between them
       if (f.tall > 0.7) for (let i = 0, m = Math.round(w.L / 0.24); i < m; i++) this.put('ledge', ((i + 0.5) * w.L) / m, top - f.tall * 0.45 - 0.09, f.out * 0.3, 0.11, 0.09, f.out * 0.28, f.crown as Rgb, SKIN.plain, 48);
     }
@@ -405,7 +425,8 @@ export class Layout {
     if (b - a > 4.6) { const m = (a + b) / 2; a = m - 2.3; b = m + 2.3; }
     if (b - a < 2 || !this.free(a, b, D)) return;
     const o = opening(w, false), step = Math.max(0.06, o.sill - 0.34), u = (a + b) / 2, W = b - a, s = this.house(50), R = 150;
-    const c: Rgb = s < 0.62 ? IRON : s < 0.74 ? [0.10, 0.028, 0.016] : s < 0.84 ? [0.018, 0.038, 0.028] : mix(w.f.wall, w.f.trim, 0.5), run = Math.min(W - 1.0, w.storey * 0.62);
+    const paint = w.f.iron || (s < 0.45 ? 1 : s < 0.72 ? 2 : s < 0.84 ? 4 : 5);
+    const c: Rgb = paint === 1 ? IRON : paint === 2 ? [0.082, 0.032, 0.019] : paint === 3 ? w.f.trim : paint === 4 ? [0.018, 0.038, 0.028] : mix(w.f.wall, w.f.trim, 0.5), run = Math.min(W - 1.0, w.storey * 0.62);
     const last = w.floors - 1;
     for (let k = 0; k <= last; k++) {
       const y = w.first + k * w.storey + step;
@@ -434,8 +455,8 @@ export class Layout {
       for (let i = 0, n = Math.round(w.storey / 0.26); i < n; i++) { const t = (i + 0.5) / n; this.put('ledge', v + way * (t - 0.5) * run, y + t * w.storey, 0.41, 0.17, 0.022, 0.53, c, SKIN.iron, 70); }
       if (this.r(90, k) < 0.16) this.pot(a + 0.35 + this.r(91, k) * (W - 0.7), y + 0.02, 0.62);
     }
-    const y0 = w.first + step, foot = Math.max(w.ground, this.level(a + 0.4, D)) + 2.75;
-    if (y0 - foot > 0.6) this.cut(CUT.ladder, a + 0.42, foot, D - 0.09, 0.44, y0 + 0.9 - foot, c, R);
+    const y0 = w.first + step, shop = w.low === SHOPS, foot = shop ? w.first - 0.25 : Math.max(w.ground, this.level(a + 0.4, D)) + 2.75; // over a shop it is kept drawn up, clear of the sign
+    if (shop || y0 - foot > 0.6) this.cut(CUT.ladder, a + 0.42, foot, D - 0.09, 0.44, y0 + (shop ? 1.9 : 0.9) - foot, c, R);
     if (w.f.flat) {
       const y = w.first + last * w.storey + step, top = w.first + w.floors * w.storey + Math.max(w.f.tall, 0.2) + 0.95, z = Math.min(0.98, Math.max(0.6, w.f.out + 0.12));
       if (top - y < 8) this.cut(CUT.ladder, b - 0.45, y, z, 0.42, top - y, c, R);
