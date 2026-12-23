@@ -9,6 +9,7 @@ import { noiseTexture } from './noise';
 import { chance, dice } from './pick';
 import { Horizon, MOVE } from './horizon';
 import type { Relief } from './relief';
+import { scrub, type Afar } from './afar';
 import { lampLight } from './lamplight';
 import { loadStone, readStone, type StoneDoc } from './stone';
 
@@ -24,6 +25,8 @@ const SHADE_REACH = 900;
 export const TILE = [1.8, 2.2, 3.2, 1.3, 3.2, 3.0, 3.4, 2.1, 7.0, 6.0, 3.2, 3.0, 2.0, 1.8, 5.0, 1.2];
 
 export interface Layers { albedo: THREE.DataArrayTexture; relief: THREE.DataArrayTexture; crag: THREE.Texture }
+
+type Square = Pick<Ring, 'half' | 'cx' | 'cz' | 'cell'>;
 
 /** Squares of ground, all one shape, each laid where and as large as it is told. */
 class Patches {
@@ -68,8 +71,8 @@ class RingMesh {
   get count(): number { return this.seen.count; }
 
   /** `skin` is the ring whose colours and materials this one wears, when it has none of its own */
-  constructor(readonly ring: Ring, readonly h: Float32Array, readonly inner: Ring | null, colour: THREE.Texture, classes: Uint8Array, sky: ImageData | null, layers: Layers,
-    marks: THREE.Texture | null, readonly index: number, bed: number, finer: Relief | null = null, crisp = false, readonly skin: Ring = ring, stone: Stone | null = null) {
+  constructor(readonly ring: Ring, readonly h: Float32Array, readonly inner: readonly Square[], colour: THREE.Texture, classes: Uint8Array, sky: ImageData | null, layers: Layers,
+    marks: THREE.Texture | null, readonly index: number, bed: number, finer: Relief | null = null, crisp = false, readonly skin: Ring = ring, stone: Stone | null = null, afar: Afar | null = null) {
     const n = ring.height.n;
     [this.off, this.shows] = slips(h, n, ring.cell);
     this.spans = spans(h, n);
@@ -85,7 +88,7 @@ class RingMesh {
       const w = vec2(xz).toVar();
       return vec3(w.x, this.heightNode(w).sub(positionLocal.y.mul(patch.z.mul(0.04).add(0.3))), w.y);
     })();
-    groundMaterial(mat, this, colour, normals(h, n, ring.cell, sky), layers, marks, bed, finer, crisp, index > 0 ? stone : null);
+    groundMaterial(mat, this, colour, normals(h, ring, sky, index > 0 ? afar : null), layers, marks, bed, finer, crisp, index > 0 ? stone : null, index > 0 ? afar : null);
     this.mesh = new THREE.Mesh(this.seen.geo, mat);
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = true;
@@ -135,9 +138,9 @@ class RingMesh {
     const errors = view ? this.shows : this.off;
     const visit = (x: number, z: number, s: number, level: number): void => {
       if (full) return;
-      if (inner) {
-        const m = inner.half - inner.cell * 3;
-        if (x > inner.cx - m && z > inner.cz - m && x + s < inner.cx + m && z + s < inner.cz + m) return;
+      for (const o of inner) {
+        const m = o.half - o.cell * 3;
+        if (x > o.cx - m && z > o.cz - m && x + s < o.cx + m && z + s < o.cz + m) return;
       }
       if (view) {
         const g = this.spans[level], w = Math.round(Math.sqrt(g.length / 2)), k = (Math.min(w - 1, Math.round((z - top) / s)) * w + Math.min(w - 1, Math.round((x - left) / s))) * 2;
@@ -223,9 +226,9 @@ function slips(h: Float32Array, n: number, cell: number): [Float32Array[], Float
   return [out, square];
 }
 
-/** x and z of the ground's normal, and how much sky it sees. */
-function normals(h: Float32Array, n: number, cell: number, sky: ImageData | null): THREE.DataTexture {
-  const out = new Uint8Array(n * n * 4);
+/** x and z of the ground's normal, how much sky it sees, and where its rock was laid down (afar.ts). */
+function normals(h: Float32Array, { height: { n }, cell, half, cx, cz }: Ring, sky: ImageData | null, afar: Afar | null): THREE.DataTexture {
+  const lay = afar?.column ? afar : null, out = new Uint8Array(n * n * 4);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const k = j * n + i;
     const gx = (h[j * n + Math.min(n - 1, i + 1)] - h[j * n + Math.max(0, i - 1)]) / (2 * cell), gz = (h[Math.min(n - 1, j + 1) * n + i] - h[Math.max(0, j - 1) * n + i]) / (2 * cell);
@@ -233,7 +236,7 @@ function normals(h: Float32Array, n: number, cell: number, sky: ImageData | null
     out[k * 4] = 127.5 - gx * l * 127.5;
     out[k * 4 + 1] = 127.5 - gz * l * 127.5;
     out[k * 4 + 2] = sky ? sky.data[k * 4] : 255;
-    out[k * 4 + 3] = 255;
+    out[k * 4 + 3] = lay ? 128 + lay.lay(cx - half + (i + 0.5) * cell, cz - half + (j + 0.5) * cell) * 2 : 128;
   }
   const t = new THREE.DataTexture(out, n, n);
   t.magFilter = THREE.LinearFilter;
@@ -268,7 +271,7 @@ function crags(map: THREE.Texture, xz: N, n: N): N {
   return mix(lay(even), lay(odd), w).mul(vec3(2, 2, 2));
 }
 
-function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour: THREE.Texture, normal: THREE.DataTexture, L: Layers, marks: THREE.Texture | null, bed: number, finer: Relief | null, crisp: boolean, stone: Stone | null): void {
+function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour: THREE.Texture, normal: THREE.DataTexture, L: Layers, marks: THREE.Texture | null, bed: number, finer: Relief | null, crisp: boolean, stone: Stone | null, afar: Afar | null): void {
   const { half } = g.skin, cn = g.skin.classes.n;
   const uvIn = (r: Ring) => (p: N) => p.sub(vec2(r.cx - r.half, r.cz - r.half)).div(r.half * 2);
   const uvOf = uvIn(g.skin), own = uvIn(g.ring);
@@ -279,11 +282,11 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
   mat.colorNode = Fn(() => {
     const p = positionWorld.toVar();
     const uv = uvOf(p.xz).toVar();
-    if (g.inner) {
-      const o = g.inner, m = o.half - o.cell * 1.5;
+    for (const o of g.inner) {
+      const m = o.half - o.cell * 1.5;
       If(max(abs(p.x.sub(o.cx)), abs(p.z.sub(o.cz))).lessThan(m), () => { Discard(); });
     }
-    const nt = texture(normal, g.skin === g.ring ? uv : own(p.xz)).toVar();
+    const lies = g.skin === g.ring ? uv : own(p.xz).toVar(), nt = texture(normal, lies).toVar();
     const nx = nt.x.mul(2).sub(1), nz = nt.y.mul(2).sub(1);
     const flat = normalize(vec3(nx, max(oneMinus(nx.mul(nx)).sub(nz.mul(nz)), 0.02).sqrt(), nz)).toVar();
     const known = finer?.fine ? finer.within(p.xz).toVar() : float(0); // where a finer survey says which way the ground faces
@@ -359,12 +362,25 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     }
     if (stone) {
       // a wall too far off to have a mesh of its own (cliffs.ts) is the same rock as those that have one
-      const S = stone.doc, broad = texture(normal, uv).level(Math.max(0, Math.log2((25 * (S.px ?? 0.05)) / g.ring.cell))).rg.sub(0.5);
+      const S = stone.doc, broad = texture(normal, lies).level(Math.max(0, Math.log2((25 * (S.px ?? 0.05)) / g.ring.cell))).rg.sub(0.5);
       const on = smoothstep(0.76, 0.52, n.y).mul(select(same(float(2)).greaterThan(0.5), float(0.25), float(1))).mul(smoothstep(1.12, 1.02, seen.g.div(max(seen.r, 0.004)))).toVar();
       const face = readStone(S, stone.seen, p, broad);
       col.mulAssign(mix(vec3(1), face.col, on));
       up.assign(normalize(up.add(face.tilt.mul(on))));
       open.mulAssign(mix(float(1), face.open, on.mul(0.8)));
+    }
+    if (afar) {
+      const bare = smoothstep(0.86, 0.66, n.y).toVar(), on = smoothstep(0.96, 0.86, n.y).mul(select(same(float(2)).greaterThan(0.5), float(0.25), float(1))).mul(smoothstep(60, 220, dist));
+      const far = afar.read(p, n, nt.w.mul(255).sub(128).div(2), dx, dy, bare, on);
+      col.mulAssign(far.tint);
+      up.assign(normalize(up.sub(far.grad)));
+      open.mulAssign(far.open);
+      const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5));
+      const green = smoothstep(0.82, 1.08, seen.g.div(max(seen.r, 0.004)));
+      const b = scrub(afar.climate, afar.sun, p, n, cameraPosition, foot, main, green, smoothstep(140, 320, dist).mul(smoothstep(5200, 3000, dist)));
+      col.mulAssign(b.tint);
+      col.assign(mix(col, vec3(0.052, 0.062, 0.030).mul(texture(noiseTexture(), p.xz.div(29)).g.mul(0.9).add(0.55)), b.on));
+      up.assign(normalize(mix(up, b.n, b.on)));
     }
     const nn = normalize(up.add(vec3(rel.x, 0, rel.y)).add(mix(vec3(1, 0, 0), vec3(0, 0, 1), east).mul(rel.z)).sub(vec3(0, rel.w, 0)));
     pN.assign(nn);
@@ -388,6 +404,8 @@ export class Terrain {
   readonly rings: RingMesh[] = [];
   /** the ground close to the photographer, laid into the first ring */
   close: RingMesh | null = null;
+  /** all of them, the finest first, with the finer sheets that lie between the rings (relief.ts) */
+  private readonly all: RingMesh[] = [];
   /** the land's own colour, all in all, for the light it throws back */
   readonly mean = new THREE.Color(0.16, 0.15, 0.12);
   private last = new THREE.Vector3(1e9, 0, 0);
@@ -401,7 +419,7 @@ export class Terrain {
   private readonly view = new THREE.Frustum();
   private readonly clip = new THREE.Matrix4();
 
-  static async load(src: Source, doc: WorldDoc, layers: Layers, reliefs: Relief[] = []): Promise<Terrain> {
+  static async load(src: Source, doc: WorldDoc, layers: Layers, reliefs: Relief[] = [], afar: Afar | null = null): Promise<Terrain> {
     const t = new Terrain();
     const marks = doc.marks ? src.texture(doc.marks, false) : Promise.resolve(null);
     const lie = async (r: Pick<Ring, 'height' | 'sky'>) => {
@@ -416,6 +434,7 @@ export class Terrain {
       const [q, colour, cls] = await Promise.all([lie(r), src.texture(r.colour, true), src.bin(r.classes.file)]);
       return { r, ...q, colour, cls: new Uint8Array(cls) };
     }));
+    const sheets = await Promise.all(reliefs.filter((q) => q.doc.height).map(async (q) => ({ q, ...await lie({ height: q.doc.height!, sky: q.doc.sky ?? null }) })));
     const S = doc.cliffs?.stone, stone = S ? { doc: S, seen: await loadStone(src, S) } : null;
     const mk = await marks, k = parts[Math.min(1, parts.length - 1)], g = new OffscreenCanvas(32, 32).getContext('2d', { willReadFrequently: true })!;
     g.drawImage(k.colour.image as CanvasImageSource, 0, 0, 32, 32);
@@ -425,20 +444,29 @@ export class Terrain {
     const bed = doc.ocean ? 5 : 7, add = (m: RingMesh): RingMesh => {
       t.group.add(m.mesh);
       if (m.cast) t.group.add(m.cast);
+      t.all.push(m);
       return m;
     };
     const fine: Ring | null = doc.close ? { ...parts[0].r, ...doc.close } : null;
     if (fine) {
       const q = (await near)!, p = parts[0];
-      t.close = add(new RingMesh(fine, q.h, null, p.colour, p.cls, q.id, layers, mk, 0, bed, null, !!doc.paving, p.r));
+      t.close = add(new RingMesh(fine, q.h, [], p.colour, p.cls, q.id, layers, mk, 0, bed, null, !!doc.paving, p.r));
     }
-    parts.forEach((p, i) => t.rings.push(add(new RingMesh(p.r, p.h, i ? parts[i - 1].r : fine, p.colour, p.cls, p.id, layers, i === 0 ? mk : null, i, bed, reliefs.find((q) => q.doc.ring === i), !!doc.paving, p.r, stone))));
+    const inside: Square[] = fine ? [fine] : [];
+    parts.forEach((p, i) => {
+      const f = reliefs.find((q) => q.doc.ring === i), own = sheets.find((o) => o.q === f);
+      if (own) {
+        add(new RingMesh({ ...p.r, ...own.q.doc, colour: p.r.colour, sky: null, height: own.q.doc.height! }, own.h, [...inside], p.colour, p.cls, own.id, layers, null, i, bed, f, false, p.r, stone, afar));
+        inside.push(own.q.doc);
+      }
+      t.rings.push(add(new RingMesh(p.r, p.h, [...inside], p.colour, p.cls, p.id, layers, i === 0 ? mk : null, i, bed, own ? null : f, !!doc.paving, p.r, stone, afar)));
+      inside.push(p.r);
+    });
     return t;
   }
 
   height(x: number, z: number): number {
-    if (this.close?.holds(x, z)) return this.close.height(x, z);
-    for (const r of this.rings) if (r.holds(x, z)) return r.height(x, z);
+    for (const r of this.all) if (r.holds(x, z)) return r.height(x, z);
     return this.rings[this.rings.length - 1].height(x, z);
   }
 
@@ -474,8 +502,7 @@ export class Terrain {
     this.view.setFromProjectionMatrix(this.clip.multiplyMatrices(wide.projectionMatrix, wide.matrixWorldInverse));
     this.looks++;
     if (this.hiding) this.horizon.look(wide, (x, z) => this.height(x, z));
-    this.close?.select(eye, slip, this.view, this.horizon);
-    for (const r of this.rings) r.select(eye, slip, this.view, this.horizon);
+    for (const r of this.all) r.select(eye, slip, this.view, this.horizon);
   }
 
   /** Is the way toward d open, ground only? */

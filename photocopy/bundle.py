@@ -12,7 +12,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, bridges, buildings, calm, cliffs, close, dress, facing, folk, geo, library, life, paving, plants, relief, stones, surface, water
+from . import __version__, bridges, buildings, calm, cliffs, close, column, dress, facing, folk, geo, library, life, paving, plants, relief, stones, surface, upright, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -30,9 +30,10 @@ class Writer:
         self.bytes += len(raw)
         return f"{name}.gzb"
 
-    def u16(self, name: str, a: np.ndarray) -> dict:
-        """Heights as 16-bit steps, each row stored as differences, which gzip then halves."""
+    def u16(self, name: str, a: np.ndarray, step: float = 0) -> dict:
+        """Heights as 16-bit steps, of `step` metres or as fine as sixteen bits go, each row stored as differences, which gzip then halves."""
         lo, hi = float(a.min()), float(a.max())
+        hi = max(hi, lo + 65535 * step)
         q = np.round((a - lo) / max(hi - lo, 1e-6) * 65535).astype(np.uint16)
         d = q.copy()
         d[:, 1:] = q[:, 1:] - q[:, :-1]
@@ -48,16 +49,20 @@ class Writer:
 
 
 def _colour(w: World, W: Writer, r: int) -> str:
-    c = relief.bands(w, w.data["colours"][r], w.ground[r], w.grids[r].cell) if r == 1 else w.data["colours"][r]
-    c = dress.dress(c, w.data["classes"][r], dress.tints(w.data.get("seen", {}), w.data.get("witness")))
+    c = dress.dress(w.data["colours"][r], w.data["classes"][r], dress.tints(w.data.get("seen", {}), w.data.get("witness")))
     if r == 1 and w.data.get("aerial_round") is not None:
         c = surface.sharper(c, w.data["aerial_round"], w.grids[r].cell)
+    if r == 1:
+        c = column.paint(w, w.grids[1], w.ground[1], c, w.data["classes"][1])
     return W.image(f"colour{r}", srgb8(c), 90 if r != 1 else 84)
 
 
 def growing(w: World, W: Writer, doc: dict) -> None:
     """Trees and low plants, without those a photo has shown are not there (unfold.py)."""
     T, tint = w.data["trees"], dress.tints(w.data.get("seen", {}), w.data.get("witness"))
+    grown = len(T)
+    if grown and (more := upright.hung(w)) is not None:
+        T = np.concatenate([T, more])
     if len(T):
         rng = np.random.default_rng(3)
         rec = np.zeros(len(T), dtype=[("p", "<f4", 3), ("a", "u1", 4), ("c", "u1", 4)])
@@ -70,7 +75,7 @@ def growing(w: World, W: Writer, doc: dict) -> None:
         if held and T.shape[1] > 11:  # finished trees out of the library; the viewer counts them from 64
             rec["a"][:, 2] = np.where(T[:, 11] >= 0, 64 + T[:, 11], T[:, 5])
         for m in w.data.get("gone", {}).values():
-            rec["a"][m["trees"], 0] = 0
+            rec["a"][:grown][m["trees"], 0] = 0
         # nearest first, so a device with less to spend can stop early
         o = np.argsort(T[:, 0] ** 2 + T[:, 2] ** 2)
         o = o[rec["a"][o, 0] > 0]
@@ -86,7 +91,8 @@ def repaint(w: World, W: Writer) -> None:
     """The ground again, once a photo has had its say."""
     for r in range(len(w.grids)):
         _colour(w, W, r)
-    relief.paint(w, W)
+    relief.paint(w, W, "near")
+    relief.paint(w, W, "far")
     cliffs.paint(w, W)
 
 
@@ -212,7 +218,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     for r, g in enumerate(w.grids):
         c, k = w.data["colours"][r], w.data["classes"][r]
         sky = surface.sky_view(w.top[r], g.cell, 80 if r == 0 else 40 * g.cell) if r < 2 else np.ones((g.n, g.n))
-        rings.append(dict(half=g.half, cx=round(g.cx, 3), cz=round(g.cz, 3), cell=g.cell, height=W.u16(f"height{r}", w.data.get("under", {}).get(r, w.ground[r])),
+        rings.append(dict(half=g.half, cx=round(g.cx, 3), cz=round(g.cz, 3), cell=g.cell, height=W.u16(f"height{r}", w.data.get("under", {}).get(r, w.ground[r]), g.cell / 100 if r else 0),
                           colour=_colour(w, W, r), classes=dict(file=W.bin(f"class{r}", k), n=k.shape[0]),
                           sky=W.image(f"sky{r}", (np.clip(sky, 0, 1) * 255).astype(np.uint8), 80) if r < 2 else None))
     w.data.setdefault("peaks", [])
@@ -233,6 +239,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     doc["toward_sun"] = w.data.get("toward_sun")
     doc["kp"] = w.data.get("kp")
     doc["rings"], doc["reliefs"] = rings, relief.pack(w, W)
+    doc["column"] = column.pack(w, W)
     doc["close"] = close.pack(w, W)
     if w.data["near"].get("segment"):
         doc["marks"] = W.image("marks", _marks(w), 85)
