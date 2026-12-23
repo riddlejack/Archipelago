@@ -558,7 +558,7 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
         up = replace(g, ground=g.first)
         row = wall_row(M, p, d, L, up, n, face, 0, attic, 0, -1, dress & ~8, 0, 0)
     else:
-        row = wall_row(M, p, d, L, g, n, face, low, attic, units, door, dress, mask, shop)
+        row = wall_row(M, p, d, L, g, n, face, low, attic, units, door, dress, mask + .25 * (j.floor is not None), shop)  # a quarter over: a deck before the door, no steps
     for a in range(len(ts) - 1):
         M.upright(pts[a], pts[a + 1], foot if jetty <= .1 else g.first, ys[a], ys[a + 1], WALL, row, u0=ts[a] * L)
     if j.near and style["frame"]:
