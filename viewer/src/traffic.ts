@@ -50,6 +50,8 @@ const HALT = 0.9;
 export const aloft = (c: Car): boolean => (c.turn ? c.turn.from.road.deck || c.turn.to.road.deck : c.lane.road.deck);
 
 interface Foot { x: number; z: number; v: number; walk?: { deck: boolean } }
+/** Part of something on rails that nobody gets past by waiting: where, the way it goes, how fast, and how far to each side it reaches. */
+export interface Heavy { x: number; z: number; dx: number; dz: number; v: number; r: number }
 
 export class Traffic {
   readonly cars: Car[] = [];
@@ -65,6 +67,8 @@ export class Traffic {
   private readonly look;
   /** people near a road, for drivers to look out for */
   feet = new Cells<Foot>(12);
+  /** trams (trams.ts) */
+  heavy: Cells<Heavy> | null = null;
   private outside: { car: Car; till: number }[] = [];
   private rolls = 0;
   private readonly f: At = { x: 0, z: 0, dx: 0, dz: 0 };
@@ -552,6 +556,12 @@ export class Traffic {
       const ex = o.x - c.x, ez = o.z - c.z, f = ex * fx + ez * fz, side = -ex * fz + ez * fx, h = Math.abs(side);
       if (f > -half && f < ahead_ + 8 && h > c.wid / 2 - 0.3 && h < c.wid / 2 + 0.8 && !c.turn) { const lim = c.lane.room[side > 0 ? 0 : 1] - c.wid / 2 - 0.08; lat = side > 0 ? Math.max(-lim, Math.min(lat, c.lat - 0.3)) : Math.min(lim, Math.max(lat, c.lat + 0.3)); want = Math.min(want, 5); }
       if (f > half - 0.6 && f < ahead_ && h < c.wid / 2 + 0.3) { see(f - half - 0.4, 0, 'people'); foot = true; }
+    });
+    this.heavy?.near(c.x + fx * (ahead_ / 2 + 4), c.z + fz * (ahead_ / 2 + 4), ahead_ / 2 + 5, (o) => {
+      const ex = o.x - c.x, ez = o.z - c.z, f = ex * fx + ez * fz, with_ = o.dx * fx + o.dz * fz;
+      // one that comes the other way has its own side of the street
+      if (with_ < -0.7 || f < half - 1 || f > ahead_ + 9 || Math.abs(-ex * fz + ez * fx) > c.wid / 2 + 0.15 + (Math.abs(with_) > 0.7 ? o.r : 0.6)) return;
+      see(f - half - 0.5 - (with_ > 0.7 ? 0.4 : o.r), Math.max(0, with_) * o.v);
     });
     if (c.patience < 0) c.patience = Math.min(0, c.patience + DT);
     else if (foot && c.v < 0.5 && (c.patience += DT) > 3) c.patience = -5;

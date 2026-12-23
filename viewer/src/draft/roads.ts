@@ -20,7 +20,7 @@ const HALF = 512, N = 2048;
 const POINTS: Record<string, string> = { street_lamp: 'lamp', bench: 'bench', traffic_signals: 'signal', fire_hydrant: 'hydrant', waste_basket: 'bin', bollard: 'bollard', bus_stop: 'stop', post_box: 'post', power_pole: 'pole', utility_pole: 'pole', power_tower: 'pylon', communication_tower: 'mast', lighthouse: 'lighthouse', flagpole: 'flag', picnic_table: 'bench', bicycle_parking: 'racks' };
 const words = (s: Shape): Record<string, string> => told<Record<string, string>>(s.props, 'source_tags') ?? {};
 
-export type Roads = Part & { surface: { half: number; n: number; of: Uint8Array } };
+export type Roads = Part & { surface: { half: number; n: number; of: Uint8Array }; /** tram tracks in the open, and the streets by name */ rails: number[][]; named: { name: string | null; p: number[] }[] };
 
 export async function roads(plot: Plot): Promise<Roads> {
   const { kit } = plot, look = kit.doc.roads as RoadLook, traffic = kit.doc.traffic as TrafficLook, cc = kit.cc ?? '', H = habit(kit), files: Files = {}, doc: Partial<WorldDoc> = {};
@@ -128,7 +128,7 @@ export async function roads(plot: Plot): Promise<Roads> {
     ...(bridges.boats ? [{ part: 'boats', how: 'invented' as const, source: 'Photocopy', detail: `${bridges.boats} along the quays, of the kinds that lie on such water there` }] : []),
     ...(over.length ? [{ part: 'bridges', how: 'inferred' as const, source: 'Overture Maps', detail: `${doc.decks?.length ?? 0}, plain slabs where the map has a road in the air: what they really look like is not known` }] : []),
   ];
-  return { files, doc, surface: { half: HALF, n: N, of } };
+  return { files, doc, surface: { half: HALF, n: N, of }, rails: all.filter((r) => r.rail && r.cls === 'tram' && !r.deep).map((r) => r.p), named: drive };
 }
 
 // ------------------------------------------------------------------------------------------------ for the traffic and whoever walks

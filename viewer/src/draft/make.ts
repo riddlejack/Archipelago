@@ -12,6 +12,7 @@ import { dice, overland, survey, told, turn, type Files, type Kit, type Living, 
 import { roads } from './roads';
 import { seen } from './sat';
 import { skyline, towers } from './towers';
+import { trams } from './trams';
 import { trees } from './trees';
 import { bare } from './bare';
 import { below, vista } from './vistas';
@@ -99,7 +100,7 @@ async function names(frame: Frame): Promise<{ part?: string; town?: string }> {
   }).filter((q) => q.name && q.name.length < 40);
   // (a square or an office's district is no part of town, and a city's middle lies further off than a village's)
   const part = all.filter((q) => /hood$/.test(q.sort) && !/square|block/.test(q.local) && !/\d|district|board|ward$/i.test(q.name) && q.d < 1200).sort((a, b) => a.d - b.d)[0];
-  const town = all.filter((q) => q.sort === 'locality' && q.d < 1200 + q.much * 110).sort((a, b) => a.d / (4 + a.much) - b.d / (4 + b.much))[0];
+  const town = all.filter((q) => q.sort === 'locality' && q.d < 1200 + q.much * 110).sort((a, b) => a.d / (4 + a.much) ** 1.7 - b.d / (4 + b.much) ** 1.7)[0];
   return { part: part?.name.split('/')[0], town: town?.name };
 }
 
@@ -190,7 +191,7 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
   mark('views');
   if (land.column) files['column.gzb'] = land.column.file;
   const cliffs = stoneOf(kit, files);
-  const { part, town } = await called;
+  const { part, town } = await called, rail = trams(way.rails, map.infrastructure ?? [], way.named, kit.cc ?? '', town ?? '', !!(kit.doc.traffic as { left?: boolean } | undefined)?.left);
   const { flora: _, ...own } = kit.doc;
   if (how === 'city' && own.roads && BURIED.test(kit.cc)) own.roads = { ...own.roads, wires: 0 };
   const doc = {
@@ -201,7 +202,7 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
     air: null, toward_sun: null, kp: null, rings: land.rings, reliefs: [], ...own, cliffs, column: land.column ? { beds: 'column.gzb', ...land.column.doc } : null, snow: null, close: null,
     ...(kit.doc.plants ? { plants: { ...trodden(kit), low: { file: 'low.gzb', n: 1024 }, feed: undefined, shown: undefined } } : {}),
     streets: [], things: [], labels: [], photos: [], ocean: null,
-    ...wet.doc, ...way.doc, ...built.doc, ...green.doc, views,
+    ...wet.doc, ...way.doc, ...built.doc, ...green.doc, views, ...(rail ? { trams: rail.doc } : {}),
     stories: (o.stories ?? []).flatMap(({ title, text, lat: a, lon: b }) => { const [x, z] = frame.plan(a, b); return Math.max(Math.abs(x), Math.abs(z)) < 520 ? [{ title, text, x: +x.toFixed(1), y: +plot.ground(x, z).toFixed(1), z: +z.toFixed(1) }] : []; }),
     folk: kit.doc.folk ? { ...(kit.doc.folk as object), spots: spots(plot) } : undefined,
     peaks: peaks(plot, [...base, ...mid, ...far]), overlooked: [],
@@ -213,6 +214,7 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
       { part: 'the draft', how: 'invented', source: 'Photocopy', detail: `made in this browser from the map; walls, windows, trees and people follow what is usual round ${kit.place.locality || kit.id}, and not what really stands here` },
       ...(unseen ? [{ part: 'houses nobody has mapped', how: 'invented', source: 'Photocopy', detail: `${unseen} of them, along lanes where the map has only some of the houses` }] : []),
       ...(skies.length ? [{ part: 'skyline', how: 'inferred', source: 'Overture Maps', detail: `${count(skies.length, 'tall building')} beyond the draft's edge, up to eleven kilometers off, as plain blocks of their mapped height` }] : []),
+      ...(rail ? [{ part: 'tram tracks', how: 'mapped', source: 'Overture Maps, OpenStreetMap', detail: `${rail.km.toFixed(1)} km of rail in the streets, with ${rail.doc.tracks.reduce((n, t) => n + t.stops.length, 0)} stops${rail.doc.tracks.some((t) => t.make === 'cable') ? ", among them San Francisco's cable cars" : ''}` }] : []),
       ...(way.doc.receipt ?? []), ...(built.doc.receipt ?? []), ...kit.receipt.filter((r) => r.part !== 'kit'),
     ],
     credits: [{ name: 'Overture Maps Foundation, © OpenStreetMap contributors (ODbL)', url: 'https://docs.overturemaps.org/attribution/' }, { name: 'Mapterhorn terrain tiles, from open national elevation surveys', url: 'https://mapterhorn.com/attribution' }, { name: 'Contains modified Copernicus Sentinel-2 data', url: 'https://registry.opendata.aws/sentinel-2-l2a-cogs/' }, ...kit.credits.filter((c) => !/Overture|Mapterhorn|Copernicus Sentinel-2 data$/.test(c.name))],
