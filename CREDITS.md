@@ -38,6 +38,7 @@ To bake them again: `cd islands/site && npm run islands:restore`, which fetches 
 | Which plants belong where | RESOLVE Ecoregions 2017, Dinerstein et al., packed small in `photocopy/sources/ecoregions.xz` | [CC BY 4.0](https://ecoregions.appspot.com/) |
 | Aerial photographs, United States, 0.6 m | USDA NAIP aerial imagery via the USGS National Map | [public domain](https://www.usgs.gov/centers/eros/science/usgs-eros-archive-aerial-photography-national-agriculture-imagery-program-naip) |
 | Weather at the hour of the photo | Weather by Open-Meteo.com, ECMWF reanalysis | [CC BY 4.0](https://open-meteo.com/) |
+| What a month is usually like, where nobody has a record of the hour | Climate from the Global Surface Summary of the Day, NOAA National Centers for Environmental Information | [public domain](https://registry.opendata.aws/noaa-gsod/) |
 | The same, when Open-Meteo has had its fill of questions | Weather: ERA5 hourly reanalysis, Copernicus Climate Change Service (Hersbach et al.), via Google Cloud public data | [Copernicus licence](https://cds.climate.copernicus.eu/datasets/reanalysis-era5-single-levels) |
 | Where aurora could be seen | Kp index by GFZ Potsdam, doi:10.5880/Kp.0001 | [CC BY 4.0](https://kp.gfz.de/) |
 | The globe's day and night | NASA Earth Observatory, Blue Marble and Black Marble | [free, with the credit](https://www.nasa.gov/nasa-brand-center/images-and-media/) |
@@ -46,6 +47,10 @@ To bake them again: `cd islands/site && npm run islands:restore`, which fetches 
 ## The night sky (`viewer/public/night/`)
 
 `viewer/tools/night.py` bakes it. The stars are the Yale Bright Star Catalog, 5th edition (D. Hoffleit and W. H. Warren Jr., 1991), as put into JSON by [Bretton Wade](https://github.com/brettonw/YaleBrightStarCatalog) (MIT). The outlines of the Milky Way are from [d3-celestial](https://github.com/ofrohn/d3-celestial), © 2015 Olaf Frohn (BSD 3-Clause); the star clouds and dust inside them are drawn.
+
+## People (`viewer/public/people/`)
+
+`viewer/tools/people.py` bakes the heads, hands and bare feet of the crowd from [MakeHuman](http://www.makehumancommunity.org): its base mesh (© 2020 Data Collection AB), the targets that give it every descent, age, sex and build, and the weights of its rig, all as they come with [MPFB](https://github.com/makehumancommunity/mpfb2), and four skins and two pairs of eyebrows from the MakeHuman system assets. MakeHuman's code is AGPL and MPFB's GPL, and none of it is here; what is used are their assets, which they have released as [CC0](https://creativecommons.org/publicdomain/zero/1.0/). No head is of anybody: each is a mixture of those shapes by chance. The hair is drawn by `people.py` and laid by `viewer/src/person-hair.ts`.
 
 ## Code and networks
 

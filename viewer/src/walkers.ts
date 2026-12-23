@@ -2,6 +2,7 @@
 import { DT, byHour, type Traffic } from './traffic';
 import { ASPHALT, Cells, along, hash, walkAt, type At, type Cross, type Ground, type Roads } from './roads';
 import type { Walk, Walks } from './walks';
+import type { FolkDoc } from './folk';
 
 export interface Walker {
   id: number; /** how many go together */ size: number; walk: Walk; dir: 1 | -1; s: number; lat: number; keep: number; pace: number; v: number; came: number;
@@ -19,8 +20,8 @@ export class Walkers {
   private rolls = 0;
   private readonly p: At = { x: 0, z: 0, dx: 0, dz: 0 };
 
-  constructor(readonly walks: Walks, readonly roads: Roads, private readonly traffic: Traffic, ground: Ground, hour: number, most = 3000) {
-    const all = walks.walks, sum: number[] = [], h = byHour(HOURS, hour);
+  constructor(readonly walks: Walks, readonly roads: Roads, private readonly traffic: Traffic, ground: Ground, hour: number, folk?: FolkDoc, most = 3000) {
+    const all = walks.walks, sum: number[] = [], h = byHour(folk?.hours.street ?? HOURS, hour) * (folk?.street ?? 1);
     this.on = all.map(() => []);
     let total = 0;
     for (const w of all) sum.push((total += (w.len / 100) * w.busy));
@@ -45,16 +46,17 @@ export class Walkers {
       this.list.push(k);
       this.on[w.id].push(k);
     }
-    this.idle(ground, h);
+    this.idle(ground, h, new Set(folk?.spots.map((s) => s.do)));
   }
 
   /** People who are not going anywhere: at bus stops, by benches, talking outside shops. */
-  private idle(ground: Ground, h: number): void {
+  private idle(ground: Ground, h: number, told: Set<string>): void {
     const put = (x: number, z: number, yaw: number, seed: number): void => {
       if (ground.classAt(x, z) !== ASPHALT && !this.walks.built.solid(x, z)) this.standing.push({ x, z, yaw, seed });
     };
     this.roads.doc.things.forEach(([k, x, , z], i) => {
-      if (k !== 'stop' && k !== 'bench') return;
+      // where the world itself says who waits and who sits, nobody is guessed
+      if ((k !== 'stop' || told.has('wait')) && (k !== 'bench' || told.has('bench'))) return;
       const town = Math.min(1, this.walks.built.density(x, z) / 0.3), n = Math.round((k === 'stop' ? 5 : 0.8) * hash(i, 41) * h * (0.3 + town));
       const r = this.roads.beside(x, z, 14);
       for (let j = 0; j < n; j++) {
@@ -90,6 +92,8 @@ export class Walkers {
   }
 
   private steps = 0;
+  /** what else stands about: tables, stalls, people in company. `empty` is quick, `free` looks at walls and roads too */
+  round: { empty(x: number, z: number, r: number): boolean; free(x: number, z: number, r: number, steep: number): boolean } | null = null;
 
   step(time: number): void {
     if (this.steps++ % 3 === 0) { this.traffic.feet = new Cells(12); for (const k of this.list) this.traffic.feet.add(k.x, k.z, k); }
@@ -130,7 +134,13 @@ export class Walkers {
     }
     const lim = w.half + (w.half > 0.5 ? 0.2 : 0);
     lat = Math.max(-lim, Math.min(lim, lat));
-    k.lat += Math.max(-0.5 * DT, Math.min(0.5 * DT, lat - k.lat));
+    if (this.round && k.v > 0 && !k.cross) {
+      // round a table or a party in the way, on whichever side is nearer
+      along(w, k.s + k.dir * 1.6, this.p);
+      const at = (l: number): [number, number] => [this.p.x - this.p.dz * l * k.dir, this.p.z + this.p.dx * l * k.dir], [x, z] = at(lat);
+      if (!this.round.empty(x, z, 0.3)) for (const d of [0.5, -0.5, 1, -1, 1.5, -1.5, 2.1, -2.1]) { const [u, v] = at(lat + d); if (Math.abs(lat + d) < lim + 0.7 && this.round.free(u, v, 0.32, 1)) { lat += d; break; } }
+    }
+    k.lat += Math.max(-0.7 * DT, Math.min(0.7 * DT, lat - k.lat));
     k.v += Math.max(-2.5 * DT, Math.min(1.6 * DT, want - k.v));
     if (k.v < 0.02) k.v = 0;
     if (!k.v) return;

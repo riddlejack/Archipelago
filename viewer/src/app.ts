@@ -78,7 +78,7 @@ export class App {
     this.rocks = Rocks.load(doc, this.plants, layers);
     this.life = Life.load(doc, this.terrain, this.plants, this.trees, this.water);
     this.paving = await Paving.load(this.src, doc, this.terrain, layers);
-    this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, (x, z) => this.paving.lift(x, z));
+    this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, (x, z) => this.paving.lift(x, z));
     this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold'));
     this.rooftops = await Rooftops.load(this.src, doc, this.sky);
     this.scene.add(this.trimmings.group, this.rooftops.group, this.terrain.group, this.paving.group, this.cliffs.group, this.buildings.group, this.trees.group, this.plants.group, this.water.group, this.street.group, this.rocks.group, this.life.group);
@@ -120,6 +120,7 @@ export class App {
     const { lat, lon } = this.doc.anchor;
     this.sky.dark.when(ms);
     this.sky.set(exact ? this.doc.sun : sun(lat, lon, ms), exact ? this.doc.moon : moon(lat, lon, ms));
+    this.street.hour(ms);
     this.light();
     const now = performance.now();
     if (now - this.baked > 90) { this.sky.bake(); this.baked = now; } else { clearTimeout(this.settle); this.settle = window.setTimeout(() => this.sky.bake(), 120); }
@@ -176,8 +177,9 @@ export class App {
   /** Stand exactly where a photo was taken. `fill` crops the photo to the window; otherwise all of it shows. */
   async stand(d: PhotoDoc, fill = false): Promise<void> {
     // the photo sticks to what stands still, so nothing that wanders may be there while it is measured
-    await this.photo.use(d, this.renderer, this.scene, (c) => { this.prepare(c); this.life.group.visible = false; }, (x, z) => this.terrain.height(x, z));
+    await this.photo.use(d, this.renderer, this.scene, (c) => { this.prepare(c); this.life.group.visible = false; this.street.empty(true); }, (x, z) => this.terrain.height(x, z));
     this.life.group.visible = true;
+    this.street.empty(false);
     await this.under(d);
     aim(this.camera, standing(d, this.camera.aspect, fill));
   }

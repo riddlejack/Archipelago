@@ -11,7 +11,7 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 
 | file | what it does |
 | --- | --- |
-| `__main__.py` | the commands: `make`, `add`, `album`, `plate`, `landmarks`, `view`, `export` |
+| `__main__.py` | the commands: `make`, `add`, `album`, `plate`, `landmarks`, `folk`, `view`, `export` |
 | `store.py` | keeps the built world (`build.pkl`) so more photos can be solved against it |
 | `geo.py`, `raster.py` | the world's frame, the sun and moon; square rasters |
 | `sources/` | one module per open data source, each with its credit line; `net.Unavailable` means "fall back" |
@@ -41,6 +41,9 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `parts.py`, `match.py` | what each part of a photo shows (water, sand, rock, tree, house, road, person …) by a small segmentation network, fetched once and run here; and the map under the spot held against that all round the compass, for a direction, and from spots near by (`ashore`), for where on a bank the water shows as it does in the photo |
 | `unfold.py` | how far off everything in the photo is, scaled to the survey, so that what no map knows can stand up. Also which guessed trees the photo sees past |
 | `people.py` | who is in the photo, whole, and how far off they stand |
+| `folk.py` | who would be about: `describe` writes the object in `viewer/src/folk.ts`. People and dress by country and region, clocks from the sun, the weekday, the prayers and the feasts, how busy it is. `folk_tables.py` is what it looks up; a rate in it is what is worn or done now |
+| `folk_spots.py` | where they do what they do, off the map and out of the built ground: every point is on open ground that a street or path leads to. `folk_show.py` prints a place's people and draws them on a plan: `python -m photocopy folk --at LAT,LON --when … --map plan.png` |
+| `sources/climate.py` | what a month is like anywhere, from weather stations boiled down to `climate.npz`; used when the hour's own weather is not known |
 | `dress.py` | what colour the photo saw each kind of ground and leaf in; the world is repainted to match |
 | `sources/commons.py` | openly licensed photos near a place, for `nearby`: tried one by one, kept only if they line up |
 | `views.py` | the best places round about to stand, by what can be seen from each |
@@ -87,9 +90,10 @@ three's shader nodes without types: add names there when you need them.
 | `life.ts` | animals: finds each a place, sixteen numbers apiece. `life-shape.ts` grows the beasts and `life-bird.ts` the birds, `life-skin.ts` moves and colours them in the shader. `life.held` stops their clock |
 | `water.ts`, `water-waves.ts`, `water-ice.ts` | water: one copy of the frame, seen through it and mirrored in it; swell and surf on the sea; ice where the satellite saw it frozen |
 | `falls.ts` | falling water and its spray, moved by the seconds `falls.py` wrote at every point |
-| `people.ts` | the crowd: one row of numbers a person, three levels, one draw each. `person-gait.ts` bakes the walks and stances into a texture, `person-body.ts` the shapes, `person-look.ts` picks and paints what each one wears |
+| `people.ts` | the crowd: one row of numbers a person, three levels, one draw each. `person-gait.ts` bakes the walks and stances into a texture, `person-body.ts` the shapes, those the place needs first and the rest as they are asked for. `person-dress.ts` makes somebody of a seed, the place's `kin` and its air, and lists the row's numbers. `person-form.ts` is the figure clothes are cut round, `person-cloth.ts` tops, bottoms and drapes by name, `person-gear.ts` hats, veils, shoes and bags. `person-hair.ts` caps of hair and the locks on them. Heads, hands and bare feet come from `public/people/people.bin` (`tools/people.py` bakes it from MakeHuman's shapes): `person-kit.ts` unpacks it and says which shapes somebody's head has, `person-face.ts` puts heads together in the shader and paints faces, hands and hair. `person-look.ts` drapes and paints it all, `person-weave.ts` the cloth |
 | `paving.ts` | kerbs, pavements and road paint near by; its `lift` says how far a pavement stands over the ground, for whatever stands on it |
 | `street.ts` | life on the street, a function of time alone: `roads.ts` and `walks.ts` make graphs of the streets and pavements, `traffic.ts` and `walkers.ts` step cars and people along them; `scooters.ts` is what is parked on two wheels |
+| `doings.ts` | everybody who is doing something in particular, from the `folk` the builder writes (`folk.ts`), each party a function of time alone: `doings-lay.ts` those who stay put, `doings-lines.ts` those who go along a path, over water or down a hill, `doings-games.ts` games, played out once and shown again. `doings-site.ts` says where there is room, `doings-cast.ts` who is in a party, `doings-props.ts` and `doings-gear.ts` make and draw their things. `person-acts.ts` is what bodies do, solved by `person-rig.ts` |
 | `furniture.ts` | lamps, signals, signs, wires and the rest, by country; shapes in `props.ts`, drawing in `instances.ts`, the lamps' light on everything else in `lamplight.ts` |
 | `finish.ts` | ambient occlusion, bounced light, contact shadow, local exposure |
 | `shutter.ts` | long exposures: the mean of every frame drawn while it is open, with the brightest moment of passing lamps kept as a line. `App.expose` steps the clock through the seconds |
