@@ -343,11 +343,14 @@ def _toward(mix: tuple, of, shares: dict, sure: float, most: float) -> tuple:
 
 
 def told(home: Local | None, fact) -> Local | None:
-    """A region whose houses somebody has looked at and named: the facts house.family and flats.family, shares by the name of a family."""
+    """A region whose houses somebody has looked at and named: the facts house.family and flats.family, shares by the name of a family,
+    and house.plot, how many metres of street a house has where the map draws a row as one."""
+    if (f := fact("house.plot")) and home:
+        home = replace(home, plot=float(f.value))
     low, high = (tuple(f.shares.items()) if (f := fact(f"{k}.family")) else None for k in ("house", "flats"))
     if not low and not high:
         return home
-    home = home or Local("here", "", (), low or high, high or low, low or high, 0.0, 0.0, 6)
+    home = home or Local("here", "", (), low or high, high or low, low or high, 0.0, float(f.value) if f else 0.0, 6)
     return replace(home, low=low or home.low, high=high or low or home.high, lone=low or home.lone, most=max(home.most, 6) if low else home.most)
 
 

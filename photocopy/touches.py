@@ -13,6 +13,7 @@ A correction to a fact (dossier.py lists their names) reaches everything built f
 strongest word on houses is which kinds stand here, by their names in facades.FAMILIES:
 
     {"fact": "house.family", "value": {"newari house": 0.9, "painted concrete": 0.1}, "why": "brick and carved wood in every photo"}
+    {"fact": "house.plot", "value": 4.5}          metres of street to a house, where the map draws a whole row as one outline
 
 "why" is kept for whoever comes after. What could not be understood is said back in words and does no harm.
 """
@@ -78,7 +79,7 @@ def correct(w) -> None:
         if name := t.get("fact"):
             v = t.get("value")
             choices, given = _known(name), list(v) if isinstance(v, dict) else [v]
-            if name not in w.data["dossier"] and choices is None:
+            if name not in w.data["dossier"] and choices is None and name != "house.plot":
                 _complain(w, f"no fact is called {name!r}")
             elif choices and (odd := [k for k in given if k not in choices]):
                 _complain(w, f"{name}: not {', '.join(map(str, odd))}; it is one of {', '.join(choices)}")
