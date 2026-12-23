@@ -113,7 +113,9 @@ export class Furniture {
     if (this.built.solid(x, z) || this.before(x, z)) return false;
     if (this.up(x, z)) return true;
     if (this.ground.classAt(x, z) === BED) return false; // a street drawn past the water's edge
-    if (this.kerbed(x, z)) { const r = road ? null : this.roads.beside(x, z, 9); if (road || (r && r.d < r.road.drawn / 2 + 0.2)) return false; } // off the kerb, on the road
+    // off the kerb is on the road, this one's or another's
+    const r = this.roads.beside(x, z, 9), kerbed = this.kerbed(x, z);
+    if (kerbed && road || r && !r.road.deck && r.d < (kerbed ? r.road.drawn / 2 + 0.2 : r.road.w / 2)) return false;
     return this.ground.classAt(x, z) !== ASPHALT || (road !== null && road.w < road.drawn);
   }
   /** On a kerbed pavement; carriageways laid in brick or stone stand a finger's breadth up too. */
