@@ -324,6 +324,9 @@ export class Hew {
   /** its beds stand on end, or it has none: it comes away in blocks that are pushed straight out of the wall, not level */
   private readonly ends: boolean;
   private readonly blocks: Blocks;
+  /** metres in and out at most. A wall whose mesh is set out in blocks already only has its edges sharpened: moved as far again, its blocks hang over each
+   *  other, and all that is seen of them are undersides */
+  private readonly most: readonly [number, number];
   private readonly last = new THREE.Vector3(1e9, 0, 0);
   private todo: Tile[] = [];
   /** triangles that have been added */
@@ -335,6 +338,7 @@ export class Hew {
     const broken = !doc.lie && Math.max(doc.bedded, COURSES[doc.kind ?? ''] ?? 0) < 0.1;
     this.blocks = doc.lie || broken ? new Blocks(doc.lie, undefined, doc.blocks) : new Blocks(undefined, doc.dip, doc.blocks);
     this.ends = !!doc.lie || broken;
+    this.most = doc.blocks && this.ends ? [0.45, 0.6] : [2, 2.6];
     this.carve = carver(doc, this.blocks, this.ends);
   }
 
@@ -465,7 +469,7 @@ export class Hew {
       } else { dir[o] = N[0] / flat; dir[o + 1] = 0; dir[o + 2] = N[2] / flat; }
       if (!still && much > 0) {
         const [x, y, z] = [base[o], base[o + 1], base[o + 2]], [d, h] = V(x, y, z, this.top(x, z) - y, smooth(0.62, 0.3, N[1]), cell, this.ends ? [dir[o], dir[o + 1], dir[o + 2]] : N), room = Math.min(far * 0.45 * ease(far), this.free(x, y, z));
-        push[id] = clamp(d, -Math.min(2, room), Math.min(2.6, room)) * much;
+        push[id] = clamp(d, -Math.min(this.most[0], room), Math.min(this.most[1], room)) * much;
         dark[id] = h * Math.min(1, room) * much;
       }
       if (!still && this.ledges && W && O && seen > 0.02 && steep > 0) {

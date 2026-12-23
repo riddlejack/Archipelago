@@ -172,7 +172,15 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
     const moved = skin.p2 ? { p2: skin.p2, n2: skin.n2, s2: skin.s2, d2: [dFdx(skin.p2).toVar(), dFdy(skin.p2).toVar()] as [N, N] } : {};
     const now = vec3(skin.now).toVar(), ex = G ? dFdx(now).toVar() : dx, ey = G ? dFdy(now).toVar() : dy;
     const gk = G ? normalize(skin.gk.xyz).toVar() : null;
-    const laid = G ? kindred(G, { p: now, n: normalize(nk.xyz).toVar(), g: gk, b: normalize(skin.bk.xyz).toVar(), was: { p, g: gk, dx, dy }, photo: true, ...moved }, ex, ey, real.on, real.px, sun) : blocks(L, p, n, dx, dy, dist, mid, close, S ? real.on : null);
+    // the great size lies as the wall did before its big forms; but on the sides of a step or a pit that were cut into it since, it would be pulled out
+    // long like fur, and there it lies as the stone stands now
+    let was = { p, g: gk, dx, dy };
+    if (gk && skin.p2) {
+      const s2 = normalize(skin.s2).toVar(), rag = texture(noiseTexture(), vec2(p.x.add(p.y.mul(0.7)), p.z.sub(p.y)).div(2.3)).level(0).b.sub(0.5).mul(0.2);
+      const cut = abs(dot(s2, gk)).add(rag).lessThan(0.78).toVar(), [ax, ay] = moved.d2!;
+      was = { p: select(cut, skin.p2, p).toVar(), g: select(cut, s2, gk).toVar(), dx: select(cut, ax, dx).toVar(), dy: select(cut, ay, dy).toVar() };
+    }
+    const laid = G ? kindred(G, { p: now, n: normalize(nk.xyz).toVar(), g: gk, b: normalize(skin.bk.xyz).toVar(), was, photo: true, ...moved }, ex, ey, real.on, real.px, sun) : blocks(L, p, n, dx, dy, dist, mid, close, S ? real.on : null);
     // beds thinner than the mesh can hold, printed plainer in some places than in others
     const plain = texture(noiseTexture(), vec2(dot(p.xz, vec2(0.7, 0.72)).div(170), p.y.div(90))).r.mul(1.5).add(0.1).clamp(0.25, 1).mul(S ? oneMinus(real.on) : 1).toVar();
     const bed = texture(strata, vec2((d.lie ? dot(p, vec3(...d.lie)) : p.y.add(dot(p.xz, vec2(...d.dip)))).add(nk.w.mul(1.1)).div(d.pile), 0.5)).toVar();

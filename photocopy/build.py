@@ -460,6 +460,9 @@ def _classes(w: World):
         if bank is not None and r == 0:
             bank = np.kron(bank, np.ones((2, 2), bool))
         k = surface.classify(grid, cov, slope, over, sat, bank, w.place.get("cc"))
+        if r:  # no trees are set on walls so steep, and a forest floor without them is a smear; what holds on there is bushes, and then bare rock
+            wood = k == surface.FOREST
+            k[wood & (slope > .95)], k[wood & (slope > 1.7)] = surface.SCRUB, surface.ROCK
         if r == 0 and w.data.get("terraces") is not None:
             walls, land = (np.kron(q, np.ones((2, 2), bool)) for q in w.data["terraces"])
             k[land & (k == surface.ROCK)] = surface.SCRUB
