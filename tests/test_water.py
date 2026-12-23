@@ -131,3 +131,20 @@ def test_the_ground_behind_a_quay_wall_is_no_cut_bank():
     water.cut_banks(w)
     moved = np.abs(w.ground[0] - h)
     assert moved[20:-20, 95:98].max() < .05 < moved[20:-20, 158:166].max()  # the free bank over the way is cut
+
+
+def test_a_bridge_seen_from_above_is_no_gravel_bar():
+    from types import SimpleNamespace
+    import shapely
+    g = Grid(128, 256, 0, 0)
+    x, z = np.broadcast_arrays(*g.centres())
+    run = np.abs(x) < 40
+    spit, deck = run & (x > 0) & (z > 60), np.abs(z) < 11  # stones that lie there, and a road over the river, of one colour
+    of = lambda water, stone, grass: np.where(spit | deck, stone, np.where(run, water, grass)) + np.random.default_rng(3).normal(0, .002, run.shape)
+    w = SimpleNamespace(grids=[g], ground=[np.zeros(run.shape, np.float32)], origin_elevation=30, data=dict(
+        infrared=[(of(.03, .09, .08), of(.02, .12, .35))], bridges=[SimpleNamespace(outline=shapely.box(-60, -11, 60, 11))]))
+    bar = water._bars(w, 0, run, [])
+    under = np.abs(z) < 9
+    assert bar[spit].mean() > .7 and not bar[under & (np.abs(x) < 30)].any()
+    w.data["bridges"] = []
+    assert water._bars(w, 0, run, [])[under & (np.abs(x) < 30)].any()  # as it was

@@ -3,11 +3,12 @@
 // given what such rock is like and no survey sees, since it lies under the brinks: beds that hold stand out, the weak ones between them are eaten
 // back, the last hard bed makes a cap, and joints cut it all into bays. It is worked out from the place alone, so the same wall is the same every time.
 import * as THREE from 'three/webgpu';
+import type { StoneDoc } from './stone';
 
 export interface HewDoc {
   /** 0 one mass of rock, 1 flat beds; metres of beds before they come round again, and how they dip */
   bedded: number; kind?: string; pile: number; dip: [number, number];
-  /** how beds that do not lie nearly flat lie: no ledges and no hollows in those */
+  /** which way the top of a bed looks, where they do not lie nearly flat */
   lie?: number[];
   /** the packs of beds that weather eats into: from, to, and how weak (0 to 1) */
   weak?: number[][];
@@ -16,7 +17,7 @@ export interface HewDoc {
 }
 
 /** metres from the eye within which a square is at most so wide */
-const RINGS: readonly [number, number][] = [[70, 0.65], [150, 1.3], [330, 2.6]];
+const RINGS: readonly [number, number][] = [[130, 0.65], [220, 1.3], [360, 2.6]];
 const CUTS = 8;
 /** how much of a wall of each kind stands in courses (photocopy/cliffs.py) */
 const COURSES: Record<string, number> = { basalt: 0.55, sandstone: 0.55, limestone: 0.5, karst: 0.3, tuff: 0.4, conglomerate: 0.35, chalk: 0.3 };
@@ -50,9 +51,82 @@ function bay(x: number, z: number, size: number, salt: number): [number, number]
   return [who, (d2 - d1) * size * 0.5];
 }
 
+/** A number (0 to 1) for each piece of a line cut every `size` metres or so, going over from one to the next within `soft` metres. */
+function pieces(x: number, size: number, soft: number, who: number): [number, number] {
+  const at = x / size + chaos(who, 5) * 9, i = Math.floor(at), t = (at - i) * size, near = t < size - t ? -1 : 1, d = near < 0 ? t : size - t;
+  const own = chaos(i, who), next = chaos(i + near, who);
+  return [own + (next - own) * 0.5 * (1 - smooth(0, soft, d)), d];
+}
+
+/** The same for beds that stand on end, as slate and folded sandstone do: slabs side by side, each broken off across at places of its own, with slots
+ *  where the weak ones between them have gone. They cut the outline of a headland as well as its face. */
+function slabs(doc: HewDoc): (x: number, y: number, z: number, cell: number, n: number[]) => [number, number] {
+  const b = doc.lie!, L = doc.layers ?? [], P = doc.pile, h = Math.hypot(b[0], b[2]) || 1, along = [-b[2] / h, 0, b[0] / h], up = [b[1] * along[2], b[2] * along[0] - b[0] * along[2], -b[1] * along[0]];
+  // beds thinner than a stride hold together with the next ones; and the great slabs that are seen from across a bay are many beds thick
+  const gather = (least: number): number[][] => {
+    const packs: number[][] = [];
+    for (let i = 0, lo = 0, hard = 0; i < L.length; i++) {
+      hard = Math.max(hard, L[i][1]);
+      if (L[i][0] - lo < least * (0.7 + 0.9 * chaos(packs.length, 3)) && i < L.length - 1) continue;
+      packs.push([L[i][0], hard * 0.6 + L[i][1] * 0.4, L[i][0] - lo]);
+      lo = L[i][0]; hard = 0;
+    }
+    return packs;
+  };
+  const small = lay(gather(1.1), 1, 0.7, 3), great = lay(gather(5), 2.4, 2.4, 50);
+  return (x, y, z, cell, n) => { const a = small(x, y, z, cell, n), g = great(x, y, z, cell, n); return [a[0] + g[0], clamp(a[1] + g[1])]; };
+
+  function lay(packs: number[][], size: number, most: number, salt: number): (x: number, y: number, z: number, cell: number, n: number[]) => [number, number] {
+    const M = packs.length;
+    return (x, y, z, cell, n) => {
+      if (!M) return [0, 0];
+      const sway = 1.1 * wave(x / 31, y / 31, z / 31) + 0.2 * wave(x / 6 + 9, y / 6, z / 6), s = (((b[0] * x + b[1] * y + b[2] * z + sway) % P) + P) % P;
+      let i = 0, e = M - 1;
+      while (i < e) { const m = (i + e) >> 1; if (packs[m][0] < s) i = m + 1; else e = m; }
+      // metres of bed that one square goes across, and no step comes sharper than that
+      const turn = Math.sqrt(Math.max(0, 1 - (n[0] * b[0] + n[1] * b[1] + n[2] * b[2]) ** 2)), soft = Math.max(size > 1 ? 0.7 * turn : 0.14, 1.1 * cell * turn);
+      const edge = Math.max(size > 1 ? 0.7 : 0.14, 1.1 * cell), u = along[0] * x + along[2] * z + 0.5 * wave(x / 7, y / 7 + 3, z / 7), v = up[0] * x + up[1] * y + up[2] * z + 0.5 * wave(x / 7 + 4, y / 7, z / 7);
+      const stands = (k: number): [number, number, number] => {
+        const [top, hard, thick] = packs[k], a = pieces(u, size * (3.5 + 6 * chaos(k, salt)), edge, k * 7 + salt), c = pieces(v, size * (3 + 7 * chaos(k, salt + 1)), edge, k * 7 + salt + 1);
+        return [clamp((size > 1 ? 0.4 : 0.26) * thick, 0.12, most) * (1.5 * (hard - 0.5) + 1.1 * (a[0] - 0.5) + 1.1 * (c[0] - 0.5)) * clamp((thick / Math.max(0.1, cell * turn) - 0.7) / 1.2), Math.min(a[1], c[1]), top - thick];
+      };
+      const own = stands(i), lo = s - own[2], hi = packs[i][0] - s, beside = stands((i + (lo < hi ? M - 1 : 1)) % M), d = Math.min(lo, hi);
+      const open = clamp(wave(x / 11 + 2, y / 11, z / 11) * 2 + 0.55), slot = Math.exp(-((d / Math.max(0.16 * size, soft * 0.7)) ** 2)) * open, crack = Math.exp(-((own[1] / Math.max(0.16, cell * 0.45)) ** 2)) * open;
+      return [own[0] + (beside[0] - own[0]) * 0.5 * (1 - smooth(0, soft, d)) - 0.55 * size * slot - 0.3 * crack + (size > 1 ? 0 : 0.2 * wave(x / 2.3, y / 2.3, z / 2.3) * clamp(2.2 - cell)), clamp(0.55 * slot + 0.3 * crack)];
+    };
+  }
+}
+
+/** Metres to a pixel of the ledges read off photographs, and how many directions the stone is laid along (photocopy/strata.py). */
+const LEDGE = 0.25, WAYS = 8;
+
+/** How far the beds of a photographed wall stand out, metres, where its picture shows them light and dark: the same picture in the same place as the
+ *  shader hangs it (stone.ts). `way` is where the wall looks and how much of the second picture it wears, `who` the two of them. */
+export function shown(S: StoneDoc, bytes: Uint8Array): (x: number, y: number, z: number, way: number[], who: number[], cell: number) => number {
+  const size = S.ledges!.size, from: number[] = [];
+  size.reduce((n, [w, h], i) => { from[i] = n; return n + w * h; }, 0);
+  const read = (i: number, px: number, u: number, y: number, round: boolean): number => {
+    const [w, h] = size[i], k = px / LEDGE, r0 = (Math.abs(S.top - y) / LEDGE) % (2 * h), r = clamp(Math.min(r0, 2 * h - r0) - 0.5, 0, h - 1.001), c0 = u * k - 0.5;
+    const c = round ? ((c0 % w) + w) % w : clamp(c0, 0, w - 1.001), a = Math.floor(r), b = Math.floor(c), f = r - a, g = c - b, at = (r: number, c: number) => bytes[from[i] + r * w + (round ? c % w : c)];
+    return ((at(a, b) * (1 - g) + at(a, b + 1) * g) * (1 - f) + (at(a + 1, b) * (1 - g) + at(a + 1, b + 1) * g) * f - 128) / 100;
+  };
+  const stone = (x: number, y: number, z: number, way: number[]): number => {
+    const f = ((((Math.atan2(way[1], way[0]) / Math.PI + 1.5) % 1) + 1) % 1) * WAYS, k = Math.floor(f), t = clamp((f - k - 0.5) / 0.3 + 0.5);
+    const one = (m: number) => { const a = (m * Math.PI) / WAYS; return read(0, 1, x * Math.cos(a) + z * Math.sin(a) + S.slide[m], y, true); };
+    return one(k % WAYS) * (1 - t) + one((k + 1) % WAYS) * t;
+  };
+  const one = (i: number, x: number, y: number, z: number, way: number[]) => { const q = S.walls?.each[i]; return q ? read(i + 1, 1, x * q.run[0] + z * q.run[1] - q.start, y, false) : stone(x, y, z, way); };
+  // a square cannot hold what is lower than itself: there the ledges are the middle of what it covers
+  return (x, y, z, way, who, cell) => {
+    const t = clamp(way[2]), at = (y: number) => one(who[0], x, y, z, way) * (1 - t) + (t > 0 ? one(who[1], x, y, z, way) * t : 0);
+    return cell < 0.4 ? at(y) : (at(y - cell / 3) + at(y) + at(y + cell / 3)) / 3;
+  };
+}
+
 /** Metres that the rock stands out of the mesh at a place, less than nothing where it is eaten back; and how deep in a hollow the place is. */
-export function carver(doc: HewDoc): (x: number, y: number, z: number, under: number, sheer: number, cell: number) => [number, number] {
-  const B = doc.lie ? 0.1 : Math.max(doc.bedded, COURSES[doc.kind ?? ''] ?? 0), W = doc.weak ?? [], L = doc.layers ?? [], P = doc.pile;
+export function carver(doc: HewDoc): (x: number, y: number, z: number, under: number, sheer: number, cell: number, n: number[]) => [number, number] {
+  if (doc.lie) { const lay = slabs(doc); return (x, y, z, _under, _sheer, cell, n) => lay(x, y, z, cell, n); }
+  const B = Math.max(doc.bedded, COURSES[doc.kind ?? ''] ?? 0), W = doc.weak ?? [], L = doc.layers ?? [], P = doc.pile;
   const find = (q: number[][], k: number, s: number) => { let a = 0, b = q.length - 1; while (a < b) { const m = (a + b) >> 1; if (q[m][k] < s) a = m + 1; else b = m; } return a; };
   // deepest right under the roof, and running out to nothing over what has fallen from it
   const hollow = (t: number, roof: number) => Math.min(1, t / 0.75) ** 1.3 * clamp((1 - t) / roof);
@@ -88,7 +162,7 @@ export function carver(doc: HewDoc): (x: number, y: number, z: number, under: nu
 
 interface Tile {
   mesh: THREE.Mesh;
-  /** the mesh as it came, how wide its squares are, and into how many each is cut now */
+  /** the mesh as it came, how wide its squares are, and into how many each is cut now (0: left as it came, 1: carved but not cut) */
   plain: THREE.BufferGeometry; cell: number; cuts: number;
   /** metres from each corner to where the rock ends */
   far: Float32Array;
@@ -102,13 +176,16 @@ export class Hew {
   private readonly tiles: Tile[] = [];
   private readonly brink = new Map<number, number>();
   private readonly carve: ReturnType<typeof carver>;
+  /** its beds stand on end */
+  private readonly ends: boolean;
   private readonly last = new THREE.Vector3(1e9, 0, 0);
   private todo: Tile[] = [];
   /** triangles that have been added */
   triangles = 0;
 
-  /** `free` is how far out a wall may stand at a place, and `changed` is told of every tile that gets another mesh. */
-  constructor(doc: HewDoc, private readonly free: (x: number, y: number, z: number) => number, private readonly changed: (from: THREE.BufferGeometry, to: THREE.BufferGeometry) => void) { this.carve = carver(doc); }
+  /** `free` is how far out a wall may stand at a place, `changed` is told of every tile that gets another mesh, and `ledges` are
+   *  those that photographs show. */
+  constructor(doc: HewDoc, private readonly free: (x: number, y: number, z: number) => number, private readonly changed: (from: THREE.BufferGeometry, to: THREE.BufferGeometry) => void, private readonly ledges: ReturnType<typeof shown> | null = null) { this.carve = carver(doc); this.ends = !!doc.lie; }
 
   private static key(x: number, z: number): number { return Math.round(x / 6) * 65536 + Math.round(z / 6); }
 
@@ -116,7 +193,7 @@ export class Hew {
     const g = mesh.geometry, P = g.getAttribute('position').array as Float32Array, I = g.index!.array as Uint32Array, m = Math.min(I.length / 6, 300), by = Math.floor(I.length / 6 / m) * 6;
     let cell = 0;
     for (let i = 0; i < m; i++) { const p = I[i * by] * 3, q = I[i * by + 1] * 3; cell += Math.hypot(P[p] - P[q], P[p + 1] - P[q + 1], P[p + 2] - P[q + 2]) / m; }
-    this.tiles.push({ mesh, plain: g, cell, cuts: 1, far });
+    this.tiles.push({ mesh, plain: g, cell, cuts: 0, far });
     for (let k = 0; k < P.length; k += 3) { const id = Hew.key(P[k], P[k + 2]), y = this.brink.get(id); if (y === undefined || y < P[k + 1]) this.brink.set(id, P[k + 1]); }
   }
 
@@ -135,11 +212,11 @@ export class Hew {
       let sum = 0;
       const want = this.tiles.map((t) => ({ t, d: Math.max(0, t.plain.boundingBox!.distanceToPoint(eye)) })).sort((a, b) => a.d - b.d).map(({ t, d }) => {
         // (what has been cut stays so a little longer than it takes to be cut)
-        const ring = RINGS.find(([r]) => d < r * (t.cuts > 1 ? 1.15 : 1));
-        let cuts = 1;
+        const ring = RINGS.find(([r]) => d < r * (t.cuts ? 1.15 : 1));
+        let cuts = ring ? 1 : 0;
         while (ring && cuts < CUTS && t.cell / cuts > ring[1] * 1.4) cuts *= 2;
         const n = (t.plain.index!.count / 3) * cuts * cuts;
-        if (cuts > 1 && sum + n > TRIANGLES) cuts = 1; else if (cuts > 1) sum += n;
+        if (cuts > 1 && sum + n > TRIANGLES) cuts = 0; else if (cuts > 1) sum += n;
         return { t, cuts };
       });
       this.triangles = sum;
@@ -147,7 +224,7 @@ export class Hew {
       if (turned.size) {
         for (const { t, cuts } of want) t.cuts = cuts;
         // whoever meets one of them has to meet its new edge
-        const again = want.filter(({ t }) => turned.has(t) || (t.cuts > 1 && [...turned].some((q) => q.plain.boundingBox!.intersectsBox(t.plain.boundingBox!)))).map(({ t }) => t);
+        const again = want.filter(({ t }) => turned.has(t) || (t.cuts && [...turned].some((q) => q.plain.boundingBox!.intersectsBox(t.plain.boundingBox!)))).map(({ t }) => t);
         this.todo = [...again, ...this.todo.filter((t) => !again.includes(t))];
       }
     }
@@ -168,7 +245,7 @@ export class Hew {
   }
 
   private cut(t: Tile): void {
-    const was = t.mesh.geometry, g = t.cuts === 1 ? t.plain : this.finer(t);
+    const was = t.mesh.geometry, g = t.cuts === 0 ? t.plain : this.finer(t);
     if (was === g) return;
     t.mesh.geometry = g;
     this.changed(was, g);
@@ -191,7 +268,7 @@ export class Hew {
     const out = rest.map((q) => new (q.a.constructor as { new(n: number): Float32Array })(most * q.w));
     let count = n;
     const face = (k: number) => { const x = G[k * 4], y = G[k * 4 + 1], z = G[k * 4 + 2], l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; };
-    const W = rest.find((q) => q.name === 'way')?.a, V = this.carve, cell = t.cell / c;
+    const W = rest.find((q) => q.name === 'way')?.a, O = rest.find((q) => q.name === 'who')?.a, B = rest.find((q) => q.name === 'gk')?.a, V = this.carve, cell = t.cell / c, held = c === 1 && !this.ends && t.cell < 1; // (a mesh that came this fine was carved where it was made)
     /** A corner of the new mesh, `f` of the way between four of the old. */
     const lay = (id: number, v: number[], f: number[], still: boolean): number => {
       const o = id * 3, p = [0, 0, 0], N = [0, 0, 0];
@@ -204,18 +281,25 @@ export class Hew {
       const l = Math.hypot(N[0], N[1], N[2]) || 1;
       for (let e = 0; e < 3; e++) { N[e] /= l; base[o + e] = p[e] - 0.6 * r[e]; }
       rest.forEach((q, m) => { for (let e = 0; e < q.w; e++) { let s = 0; if (q.name === 'who') s = q.a[v[0] * q.w + e]; else v.forEach((k, i) => { s += q.a[k * q.w + e] * f[i]; }); out[m][id * q.w + e] = s; } });
-      // things stand on ledges, so those stay; the rest moves level, for beds lie level
-      const flat = Math.hypot(N[0], N[2]) || 1, much = smooth(0.74, 0.44, N[1]) * (1 - seen);
-      dir[o] = N[0] / flat; dir[o + 1] = 0; dir[o + 2] = N[2] / flat;
+      // things stand on ledges, so those stay; the rest moves level where beds lie level, and straight out where they stand on end
+      const flat = Math.hypot(N[0], N[2]) || 1, steep = (this.ends ? smooth(0.95, 0.75, N[1]) : smooth(0.74, 0.44, N[1])), much = held ? 0 : steep * (1 - seen);
+      if (this.ends) { // (out of the wall as a whole: what its own bumps look towards would cross)
+        const D = [0, 1, 2].map((e) => (B ? v.reduce((s, k, i) => s + B[k * 4 + e] * f[i], 0) : N[e])), m = Math.hypot(D[0], D[1], D[2]) || 1;
+        for (let e = 0; e < 3; e++) dir[o + e] = D[e] / m;
+      } else { dir[o] = N[0] / flat; dir[o + 1] = 0; dir[o + 2] = N[2] / flat; }
       if (!still && much > 0) {
-        const [x, y, z] = [base[o], base[o + 1], base[o + 2]], [d, h] = V(x, y, z, this.top(x, z) - y, smooth(0.62, 0.3, N[1]), cell), room = Math.min(far * 0.45, this.free(x, y, z));
+        const [x, y, z] = [base[o], base[o + 1], base[o + 2]], [d, h] = V(x, y, z, this.top(x, z) - y, smooth(0.62, 0.3, N[1]), cell, N), room = Math.min(far * 0.45, this.free(x, y, z));
         push[id] = clamp(d, -Math.min(2, room), Math.min(2.6, room)) * much;
         dark[id] = h * Math.min(1, room) * much;
+      }
+      if (!still && this.ledges && W && O && seen > 0.02 && steep > 0) {
+        const way = [0, 1, 3].map((e) => v.reduce((s, k, i) => s + (W[k * 4 + e] / 127) * f[i], 0));
+        push[id] += clamp(this.ledges(base[o], base[o + 1], base[o + 2], way, [O[v[0] * 2], O[v[0] * 2 + 1]], cell), -far * 0.3, far * 0.3) * steep * seen;
       }
       return id;
     };
     const still = new Set<number>(), mids: [number, number, number, number][] = [];
-    for (const [k, m] of edgeCuts) if (m < 2) { still.add(Math.floor(k / n)); still.add(k % n); }
+    for (const [k, m] of edgeCuts) if (m < 1) { still.add(Math.floor(k / n)); still.add(k % n); }
     const used = new Uint8Array(n);
     const idx = new Uint32Array(quads * c * c * 6), edges = new Map<number, Uint32Array>(), grid = new Uint32Array((c + 1) ** 2);
     let w = 0;
@@ -229,8 +313,8 @@ export class Hew {
           e = new Uint32Array(c + 1);
           e[0] = lo; e[c] = hi;
           const m = edgeCuts.get(key) ?? c;
-          for (let i = 1; i < c; i++) e[i] = lay(count++, [lo, hi], [1 - i / c, i / c], m < 2);
-          if (m > 1 && m < c) for (let i = 1; i < c; i++) { // straight between the corners that the other side has
+          for (let i = 1; i < c; i++) e[i] = lay(count++, [lo, hi], [1 - i / c, i / c], m < 1);
+          if (m > 0 && m < c) for (let i = 1; i < c; i++) { // straight between the corners that the other side has
             const s = c / m, a0 = Math.floor(i / s) * s, f = (i - a0) / s;
             if (f) { push[e[i]] = NaN; const A = e[a0], C = e[a0 + s]; mids.push([e[i], A, C, f]); }
           }
@@ -274,8 +358,15 @@ export class Hew {
 
   /** The normal of a corner on the rim, where only half of what is about it is in this tile: from the wall's own and how the carving changes there. */
   private leans(base: Float32Array, dir: Float32Array, k: number, cell: number, N: number[]): number[] {
-    const o = k * 3, x = base[o], y = base[o + 1], z = base[o + 2], T = [-dir[o + 2], dir[o]], top = this.top(x, z), at = (a: number, b: number) => this.carve(x + T[0] * a, y + b, z + T[1] * a, top - y - b, 1, cell)[0];
-    const e = cell * 0.8, along = (at(e, 0) - at(-e, 0)) / (2 * e), up = (at(0, e) - at(0, -e)) / (2 * e), h = Math.hypot(N[0], N[2]);
+    const o = k * 3, x = base[o], y = base[o + 1], z = base[o + 2], top = this.top(x, z), e = cell * 0.8, h = Math.hypot(N[0], N[2]);
+    if (this.ends) { // both ways along the wall, as it is moved straight out of it
+      const l = Math.hypot(dir[o], dir[o + 1], dir[o + 2]) || 1, D = [dir[o] / l, dir[o + 1] / l, dir[o + 2] / l], g = Math.hypot(D[0], D[2]), T = g > 0.05 ? [-D[2] / g, 0, D[0] / g] : [1, 0, 0], U = [D[1] * T[2] - D[2] * T[1], D[2] * T[0] - D[0] * T[2], D[0] * T[1] - D[1] * T[0]];
+      const at = (V: number[], a: number) => this.carve(x + V[0] * a, y + V[1] * a, z + V[2] * a, top - y, 1, cell, D)[0], t = (at(T, e) - at(T, -e)) / (2 * e), u = (at(U, e) - at(U, -e)) / (2 * e);
+      const q = D.map((v, i) => v - T[i] * t - U[i] * u), m = Math.hypot(q[0], q[1], q[2]) || 1;
+      return q.map((v) => v / m);
+    }
+    const T = [-dir[o + 2], dir[o]], at = (a: number, b: number) => this.carve(x + T[0] * a, y + b, z + T[1] * a, top - y - b, 1, cell, N)[0];
+    const along = (at(e, 0) - at(-e, 0)) / (2 * e), up = (at(0, e) - at(0, -e)) / (2 * e);
     const q = [dir[o] * h - T[0] * along, clamp(N[1], -0.5, 0.9) * 0.5 - up, dir[o + 2] * h - T[1] * along], l = Math.hypot(q[0], q[1], q[2]) || 1;
     return h < 0.3 ? N : q.map((v) => v / l);
   }

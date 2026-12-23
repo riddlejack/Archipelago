@@ -121,8 +121,9 @@ function skin(S: Shared, sheet: TuftSheet): THREE.MeshStandardNodeMaterial {
     // the broken edge: dark crumbs held in a net of fine roots
     const net = (k: number, turn: number) => oneMinus(smoothstep(0, 0.05, texture(noiseTexture(), vec2(uv.x.mul(k), uv.y.mul(k * 0.32)).add(uv.yx.mul(turn))).r.sub(0.5).abs()));
     const crumbs = texture(noiseTexture(), uv.mul(vec2(5.1, 2.3))).g.mul(texture(noiseTexture(), uv.mul(vec2(13, 6))).b).mul(2.6).add(0.2);
-    base.mulAssign(mix(float(1), crumbs, vUV.w));
-    base.assign(mix(base, vec3(0.20, 0.145, 0.095), max(max(net(1.7, 0.5), net(3.1, -0.9)), net(5.3, 1.4)).mul(vUV.w).mul(0.5)));
+    const torn = vUV.w.mul(smoothstep(0.42, 0.6, uv.y)).toVar(); // (its top is ground like that behind it)
+    base.mulAssign(mix(float(1), crumbs, torn));
+    base.assign(mix(base, vec3(0.20, 0.145, 0.095), max(max(net(1.7, 0.5), net(3.1, -0.9)), net(5.3, 1.4)).mul(torn).mul(0.5)));
     const lit = thin(sky, S.eye, vNor, vec3(0, 1, 0), base, alive, step(0.05, alive).mul(0.45), float(1));
     col.assign(lit.col);
     nor.assign(lit.normal);
@@ -205,7 +206,9 @@ export class Brink {
       if (drop < DROP || rise > FLAT || rise < -0.25 || H(x, z) - H(x + dx * 2, z + dz * 2) < DEEP) continue;
       const own = drop - rise, before = edge(x - dx * 0.25, z - dz * 0.25, dx, dz), after = edge(x + dx * 0.25, z + dz * 0.25, dx, dz);
       if (before[0] - before[1] > own || after[0] - after[1] > own) continue;
-      const c = g.classAt(x - dx * 0.9, z - dz * 0.9);
+      const c = g.classAt(x - dx * 0.9, z - dz * 0.9), dry = this.turf(c) < 0.6; // (what holds in dry country is a tuft and its roots, no sod)
+      // where the edge turns sharply a whole length of it would stick out into the air by a corner
+      if ([-0.3, 0.3].some((e) => Math.abs(H(x - dz * e - dx * 0.12, z + dx * e - dz * 0.12) - H(x, z)) > (dry ? 0.12 : 0.28))) continue;
       if (c !== GRASS && c !== SCRUB && c !== FOREST && c !== SOIL && c !== MOWN) continue;
       if (g.built(x, z) || g.built(x + dx, z + dz) || g.nearWater(x, z) < 0) continue;
       found.push([x, z, dx, dz, own, c]);
@@ -225,7 +228,8 @@ export class Brink {
       Z.set(dx, Math.max(-0.35, (y - back) / 0.5) - r() * 0.12, dz).normalize();
       X.set(-dz, 0, dx).multiplyScalar(flip); X.y = tilt * 0.4; X.addScaledVector(Z, -X.dot(Z)).normalize();
       Y.crossVectors(Z, X); if (Y.y < 0) { X.negate(); Y.negate(); }
-      lay(x + dx * 0.02, y + 0.012, z + dz * 0.02, 0.8 + r() * 0.4, X, Y, 0, f[5]);
+      const small = turf < 0.6;
+      lay(x + dx * 0.02, y + (small ? -0.015 : 0.012), z + dz * 0.02, (small ? 0.45 : 0.8) + r() * (small ? 0.25 : 0.4), X, Y, 0, f[5]);
       if (turf < 0.6 || r() > 0.16) continue;
       // a sod that has let go lies where the bank grows less steep
       let d = 0.7, px = x + dx * d, pz = z + dz * d;

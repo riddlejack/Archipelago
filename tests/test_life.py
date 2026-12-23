@@ -60,7 +60,7 @@ def test_every_kind_is_fit_to_draw():
     names = [(s["name"], s["months"]) for s in life.SPECIES]  # a gull or a ptarmigan has a summer and a winter dress
     assert len(names) == len(set(names))
     for s in life.SPECIES:
-        assert .08 < s["size"] < 3.3 and 1 <= s["group"][0] <= s["group"][1] <= 24
+        assert .05 < s["size"] < (6.5 if s["slot"] == "swim" else 3.3) and 1 <= s["group"][0] <= s["group"][1] <= 24
         for part in life._dress({k: v for k, v in s["dress"].items() if isinstance(v, str)}).values():
             assert all(0 <= v <= .9 for v in part), s["name"]
 
@@ -137,6 +137,27 @@ def test_a_seal_met_once_in_a_while_lies_alone():
     seals = lambda met: [s["count"] for k in range(12) for s in life.choose(-38.7, 143.1, "heath", 12, 40, near, seed=k, records=dict(mammals=[Kind("Neophoca cinerea", "", "", met), Kind("Macropus giganteus", "", "", 90)])) if s["name"] == "sea lion"]
     assert set(seals(6)) == {1}
     assert min(seals(80)) >= 5
+
+
+def test_dolphins_come_where_people_met_them():
+    """They are drawn with the birds, and written down with the beasts."""
+    from photocopy.sources.gbif import Kind
+    names = lambda met, **near: {s["name"] for k in range(6) for s in life.choose(-42.4, 173.7, "heath", 1, 45, near, seed=k, records=dict(mammals=[Kind("Aethalodelphis obscurus", "", "", met), Kind("Arctocephalus forsteri", "", "", 600)]))}
+    assert "dusky dolphin" in names(190, sea=.5, open=.4)
+    assert "dusky dolphin" not in names(190, open=.9), "nor on land"
+    assert "dusky dolphin" not in names(5, sea=.5, open=.4), "nor where one was seen once from a boat"
+    assert not {s["name"] for s in life.choose(-42.4, 173.7, "heath", 1, 45, dict(sea=.5), seed=1)} & {"dusky dolphin", "orca"}, "nor where nobody wrote any down"
+
+
+def test_a_raccoon_waits_for_dusk_and_a_bear_keeps_out_of_town():
+    from photocopy.sources.gbif import Kind
+    got = lambda sun, near, *met: {s["name"] for k in range(6) for s in life.choose(41, -74, "temperate", 6, sun, near, seed=k, records=dict(mammals=[Kind(n, "", "", c) for n, c in met]))}
+    park = dict(open=.6, wood=.4)
+    assert "raccoon" in got(4, park, ("Procyon lotor", 300), ("Sciurus carolinensis", 500))
+    assert "raccoon" not in got(50, park, ("Procyon lotor", 300), ("Sciurus carolinensis", 500))
+    assert "black bear" in got(40, park, ("Ursus americanus", 90), ("Tamias striatus", 200))
+    assert "black bear" not in got(40, park, ("Ursus americanus", 9), ("Sciurus carolinensis", 5000)), "one that strayed near once is no neighbour"
+    assert "black bear" not in got(40, dict(park, town=.1), ("Ursus americanus", 90), ("Tamias striatus", 200))
 
 
 def test_records_say_which_stock_is_kept():
