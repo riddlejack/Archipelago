@@ -7,7 +7,7 @@ type N = any;
 
 const ROW = 16;
 export const BACK = 1, SIDE = 2, FRONT = 3;
-export const HOUSE = 0, SHOPS = 1, GARAGE = 2;
+export const HOUSE = 0, SHOPS = 1, GARAGE = 2, LOBBY = 3;
 
 /** A wall's row, taken apart. */
 export interface Wall {
@@ -21,6 +21,8 @@ export interface Facts {
   surround: number; band: number; base: number; flat: boolean; balcony: number; seed: number; near: boolean; top: number;
   /** how far the cornice stands out and how tall it is, metres, and if it is carried on brackets; nothing in older worlds */
   out: number; tall: number; brackets: boolean;
+  /** a tall building's: how windows share the wall, how far its frame stands out, which bays have balconies cut into the wall or hung on it */
+  rhythm: number; proud: number; slab: number; balconies: number;
 }
 
 export function readFacts(F: Float32Array, stride: number, b: number): Facts {
@@ -29,6 +31,7 @@ export function readFacts(F: Float32Array, stride: number, b: number): Facts {
     wall: [at(0), at(1), at(2)], skin: at(3), roof: [at(4), at(5), at(6)], trim: [at(8), at(9), at(10)], sash: [at(12), at(13), at(14)], type: at(15), accent: [at(16), at(17), at(18)], shutters: at(19) > 0.5,
     ww: at(20), wh: at(21), sill: at(22), arch: at(23), surround: at(27), band: at(29), base: at(30), top: at(33), near: at(35) > 0.5, flat: at(37) > 0.5, balcony: at(38), seed: at(39),
     out, tall: (Math.floor(c / 100) % 1000) / 100, brackets: c >= 100000,
+    rhythm: stride > 40 ? at(40) % 8 : 0, proud: stride > 40 ? at(41) : 0, slab: stride > 40 ? at(42) : 0, balconies: stride > 40 ? Math.round(at(49)) : 0,
   };
 }
 
@@ -47,6 +50,23 @@ export function opening(w: Wall, under: boolean): { ww: number; wh: number; sill
   const ww = Math.max(0.3, Math.min(w.f.ww * (w.face <= 1.5 ? 0.86 : 1), w.bw - (curtain ? 0.05 : 0.36)));
   const wh = Math.max(0.4, Math.min(w.f.wh, ch - w.f.sill - (curtain ? 0.02 : 0.28)));
   return { ww, wh, sill: Math.max(0.05, Math.min(w.f.sill + (under ? w.lift : 0), ch - wh - 0.1)) };
+}
+
+/** Has this bay a balcony, at this floor? */
+export function balconied(w: Wall, bay: number, floor: number): boolean {
+  const c = w.f.balconies, each = c % 16;
+  return each > 0 && floor > 0 && w.bw > 2.2 && w.bays > 1 && (Math.min(bay, w.bays - 1 - bay) + (Math.floor(c / 16) % 16)) % each === 0;
+}
+
+/** Where one window is: its middle along the wall, and its size, which on a tall building go by turns. */
+export function windowAt(w: Wall, bay: number, floor: number, o = opening(w, floor < 0)): { u: number; ww: number; wh: number; sill: number } {
+  const side = (w.bw - o.ww) / 2, r = floor < 0 ? 0 : w.f.rhythm, last = bay === w.bays - 1, sym = Math.min(bay, w.bays - 1 - bay);
+  let a = side, b = side + o.ww, { wh, sill } = o;
+  if (r === 1) { const m = Math.max(side - 0.2, 0) * (bay % 2 ? -1 : last ? 0 : 1); a += m; b += m; }
+  if (r === 2 && sym % 2 === 1 && w.bays > 2) { a += o.ww * 0.24; b -= o.ww * 0.24; sill += wh * 0.3; wh *= 0.7; }
+  if (r === 3) { a = bay ? 0 : 0.45; b = w.bw - (last ? 0.45 : 0); }
+  if (r === 4 && w.bays > 2) { if (!bay) a = 0.05; if (last) b = w.bw - 0.05; }
+  return { u: bay * w.bw + (a + b) / 2, ww: b - a, wh, sill };
 }
 
 /** Half the width of the house door, and its height. */

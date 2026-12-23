@@ -868,7 +868,7 @@ def waves(w, sea: dict, out) -> list | None:
                 total += p
             e = np.sqrt(_spread(e, m) / total)
             share = Grid(g.half, m.shape[0], g.cx, g.cz), ndimage.gaussian_filter(e, 1.5)
-        got = share[0].sample(share[1], x, z)
+        got = share[0].sample(share[1], x, z) if share else np.full(wet.shape, .4)  # no way in for the swell that the wider ring can see
         # sand or rock: mapped, or read from how steep the land behind the edge is
         dl, near = ndimage.distance_transform_edt(~wet, return_indices=True)[0] * g.cell, None
         rise = np.where((dl > 0) & (dl < 4 * g.cell + 6), np.clip(-deep, 0, 40) / np.maximum(dl, g.cell), np.nan)

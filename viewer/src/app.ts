@@ -12,18 +12,19 @@ import { Plants } from './plants';
 import { Water } from './water';
 import { Life } from './life';
 import { Rocks } from './rocks';
-import { PhotoLayer, aim, standing } from './photo';
+import { NEAR, PhotoLayer, aim, standing } from './photo';
 import { Show } from './show';
 import { moon, sun } from './astro';
 import { Street } from './street';
 import { Trimmings } from './trimmings';
+import { Rooftops } from './rooftops';
 import { makeFinish, type Finish } from './finish';
 
 export class App {
   readonly q = new URLSearchParams(location.search);
   readonly src: Source;
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(50, 1, 0.3, 160000);
+  readonly camera = new THREE.PerspectiveCamera(50, 1, NEAR, 160000);
   renderer!: THREE.WebGPURenderer;
   doc!: WorldDoc;
   sky!: Sky;
@@ -37,6 +38,7 @@ export class App {
   rocks!: Rocks;
   street!: Street;
   trimmings!: Trimmings;
+  rooftops!: Rooftops;
   photo!: PhotoLayer;
   finish!: Finish;
   show: Show | null = null;
@@ -73,7 +75,8 @@ export class App {
     this.life = Life.load(doc, this.terrain, this.plants, this.trees, this.water);
     this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees);
     this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold'));
-    this.scene.add(this.trimmings.group, this.terrain.group, this.cliffs.group, this.buildings.group, this.trees.group, this.plants.group, this.water.group, this.street.group, this.rocks.group, this.life.group);
+    this.rooftops = await Rooftops.load(this.src, doc, this.sky);
+    this.scene.add(this.trimmings.group, this.rooftops.group, this.terrain.group, this.cliffs.group, this.buildings.group, this.trees.group, this.plants.group, this.water.group, this.street.group, this.rocks.group, this.life.group);
     this.sky.shade.over(this.terrain);
     this.sky.groundColour.value.copy(this.terrain.mean);
     await this.sky.like(doc.photos[0] ?? null, this.src, this.sunAt(doc.photos[0]));
@@ -245,7 +248,17 @@ export class App {
     this.life.update(c, true);
   }
 
+  /** A photo out of a window stands inside a house: draw what lies beyond its walls, until the camera has left them behind. */
+  private lean(): void {
+    const own = this.photo.current?.pose, c = this.camera;
+    const near = own?.clear ? Math.max(NEAR, own.clear - Math.hypot(c.position.x - own.position[0], c.position.y - own.position[1], c.position.z - own.position[2])) : NEAR;
+    if (Math.abs(near - c.near) < 1e-3) return;
+    c.near = near;
+    c.updateProjectionMatrix();
+  }
+
   draw(): void {
+    this.lean();
     if (!this.q.has('hold')) this.clock = performance.now() / 1000;
     this.terrain.update(this.camera, this.photo.fade.value > 0 || !this.show || this.show.rig.mode === 'stand' ? undefined : 0.0022);
     if (this.sky.update(this.camera)) this.light();
@@ -256,6 +269,7 @@ export class App {
     this.life.update(this.camera);
     this.street.update(this.camera, this.clock);
     this.trimmings.update(this.camera, this.clock);
+    this.rooftops.update(this.camera);
     this.photo.update(this.camera);
     this.exposure.value = this.sky.exposure;
     this.pipeline.render();

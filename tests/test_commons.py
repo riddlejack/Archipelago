@@ -1,0 +1,38 @@
+"""Photos other people gave away."""
+
+import io
+
+import pytest
+from PIL import Image
+
+from photocopy import geo, photo
+from photocopy.sources import commons
+
+
+def page(n, lic="CC BY-SA 4.0", lat=44.1070, lon=9.7270, **meta):
+    return dict(title=f"File:Harbour {n}.jpg", coordinates=[dict(lat=lat, lon=lon, type="camera")], imageinfo=[dict(
+        mime="image/jpeg", width=4032, height=3024, url=f"https://x/full{n}.jpg", thumburl=f"https://x/{n}.jpg", descriptionurl=f"https://c/{n}",
+        extmetadata=dict(LicenseShortName=dict(value=lic), Artist=dict(value='<a href="//u">Ann &amp; Bo</a>')),
+        commonmetadata=[dict(name=k, value=v) for k, v in dict(FocalLengthIn35mmFilm=26, GPSImgDirection="367855/1122", GPSImgDirectionRef="T", DateTimeOriginal="2022:08:29 15:28:33", **meta).items()])])
+
+
+def test_only_what_anybody_may_use_is_taken():
+    got = commons.parse(dict(query=dict(pages=[page(1), page(2, "CC BY-NC 2.0"), page(3, "Fair use"), page(4, "CC0"), page(5, "Public domain"), page(6, "CC BY-ND 4.0")])))
+    assert [p.title for p in got] == ["Harbour 1", "Harbour 4", "Harbour 5"]
+    assert got[0].credit == "Ann & Bo, Wikimedia Commons, CC BY-SA 4.0" and got[0].bearing == pytest.approx(327.86, abs=.01)
+    assert commons.parse({}) == []
+
+
+def test_the_choice_is_spread_out():
+    same = [page(i) for i in range(5)]
+    got = commons.choose(commons.parse(dict(query=dict(pages=same + [page(9, lat=44.1090)]))), geo.Frame(44.107, 9.727), 2)
+    assert len(got) == 2 and "Harbour 9" in [p.title for p in got]
+
+
+def test_what_the_camera_wrote_goes_back_into_the_file(tmp_path, monkeypatch):
+    b = io.BytesIO()
+    Image.new("RGB", (400, 300), (90, 120, 150)).save(b, "JPEG")
+    monkeypatch.setattr(commons.net, "get", lambda *a, **k: b.getvalue())
+    s = photo.read(commons.fetch(commons.parse(dict(query=dict(pages=[page(1)])))[0], tmp_path))
+    assert (s.lat, s.lon) == pytest.approx((44.1070, 9.7270), abs=1e-5) and s.bearing == pytest.approx(327.86, abs=.02)
+    assert s.fov_from == "exif35" and s.utc.startswith("2022-08-29T13:28:33")

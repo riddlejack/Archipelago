@@ -9,6 +9,8 @@ import type { PhotoDoc, Pose, Source } from './load';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 const NOTHING = 1e8;
+/** Nothing closer to the lens than this many metres is drawn. */
+export const NEAR = 0.3;
 const STEPS = 88;
 /** How much of its lead over red and blue a green keeps, whatever the photo's palette. */
 const LEAF = 0.75;
@@ -18,6 +20,7 @@ export function aim(camera: THREE.PerspectiveCamera, p: Pose, aspect = camera.as
   camera.rotation.set((p.pitch * Math.PI) / 180, (-p.yaw * Math.PI) / 180, (-p.roll * Math.PI) / 180, 'YXZ');
   camera.fov = p.vfov;
   camera.aspect = aspect;
+  camera.near = p.clear ?? NEAR;
   slide(camera, p.slide);
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();

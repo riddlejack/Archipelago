@@ -4,7 +4,7 @@ Every world carries its own list of the data it used (`credits` in `world.json`,
 
 ## Surface textures (`viewer/public/detail/`)
 
-`viewer/tools/detail.py` bakes 24 close-up layers. Eight of them start from five scans by [Poly Haven](https://polyhaven.com), all [CC0](https://polyhaven.com/license): free for any use, credit not required and gladly given. Each has its own colour divided out, because in a world the colour is measured from above and only the grain comes from here.
+`viewer/tools/detail.py` bakes 25 close-up layers. Eight of them start from five scans by [Poly Haven](https://polyhaven.com), all [CC0](https://polyhaven.com/license): free for any use, credit not required and gladly given. Each has its own colour divided out, because in a world the colour is measured from above and only the grain comes from here.
 
 | scan | by | layers |
 | --- | --- | --- |
@@ -23,6 +23,9 @@ To bake them again: `cd islands/site && npm run islands:restore`, which fetches 
 | --- | --- | --- |
 | Buildings, roads, water, land use, places | Overture Maps Foundation, © OpenStreetMap contributors and others | [ODbL or CDLA Permissive 2.0, by theme](https://docs.overturemaps.org/attribution/) |
 | Ground, some forty countries, 0.25 to 10 m | Mapterhorn terrain tiles, from open national elevation surveys; a world's own list names the survey behind it | [each survey's own open terms](https://mapterhorn.com/attribution) |
+| Ground, parts of Italy, 1 m | Piano Straordinario di Telerilevamento Ambientale, Ministero dell'Ambiente e della Sicurezza Energetica (CC BY 4.0) | [CC BY 4.0](https://sim.mase.gov.it/portalediaccesso/) |
+| Ground and sea bed, Victoria's coast, 2.5 m | Victorian Coastal Digital Elevation Model 2021, © State of Victoria, Department of Energy, Environment and Climate Action (CC BY 4.0) | [CC BY 4.0](https://discover.data.vic.gov.au/dataset/victorian-coastal-digital-elevation-model-2021-vcdem-250cm) |
+| Ground you hand over yourself, with `--ground` | a survey of your own; put its owner's credit beside anything you share | whatever its owner says |
 | Ground beyond 60° north, 2 m | ArcticDEM, Polar Geospatial Center, imagery © Vantor | [CC BY 4.0](https://www.pgc.umn.edu/data/arcticdem/) |
 | Ground beyond 60° south, 2 m | Reference Elevation Model of Antarctica, Polar Geospatial Center, imagery © Vantor | [CC BY 4.0](https://www.pgc.umn.edu/data/rema/) |
 | Height of trees and scrub, whole world, 1 m | Canopy Height Maps v2, Meta and World Resources Institute, imagery © Vantor 2016 | [CC BY 4.0](https://registry.opendata.aws/dataforgood-fb-forestsv2/) |

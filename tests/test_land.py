@@ -211,3 +211,37 @@ def test_the_fine_square_follows_a_second_photographer(monkeypatch):
     assert close.follow(w, 80, 0) and w.data["close"]["grid"].cx == 40
     assert close.follow(w, 300, 0) and w.data["close"]["grid"].cx > 250
     assert not close.follow(w, 505, 0)  # there the near ring already turns into the next
+
+
+def test_a_survey_of_your_own_goes_first(tmp_path, monkeypatch):
+    import rasterio
+    from rasterio.transform import from_origin
+    from photocopy.sources import dem, mapterhorn
+    f, g = geo.Frame(41.9, 12.45), Grid(64, 128)
+    hill = lambda x: 30 + .1 * x
+    with rasterio.open(tmp_path / "mine.tif", "w", driver="GTiff", width=100, height=256, count=1, dtype="float32", crs=f.crs, transform=from_origin(-64, 64, .5, .5), nodata=-9999) as t:
+        t.write(np.tile(hill(-64 + (np.arange(100) + .5) * .5), (256, 1)).astype(np.float32), 1)  # it ends 14 m west of the middle
+    coarse = lambda frame, grid: (hill(grid.centres()[0]).astype(np.float32) + 3, np.full((grid.n, grid.n), 10, np.float32))  # and the other lies 3 m too high
+    monkeypatch.setattr(mapterhorn, "elevation", coarse)
+    d = dem.ground(f, g, None, [tmp_path / "mine.tif"])
+    x, _ = g.centres()
+    assert "own" in d.used and set(np.unique(d.native)) == {.5, 10}
+    assert np.abs(d.height - hill(x))[(x < -30) & (x > -60)].max() < .05
+    assert np.abs(np.diff(d.height, axis=1)).max() < .3  # no step where it ends
+
+
+def test_a_survey_that_goes_under_the_water_says_where_it_starts():
+    w = world(2.5)
+    for r, g in [*enumerate(w.grids[:2]), (cliffs.WIDE, w.data["sheet"]["grid"])]:
+        x, z = g.centres()
+        h = np.where(x > -40, TOP, 1.5 + (x + 40) * .05)  # a beach that meets the sea at x = -70
+        h = np.maximum(h, np.where(np.hypot(x + 110, z) < 8, 12, -99))  # and a rock standing off it
+        cliffs.put(w, r, (h - w.origin_elevation).astype(np.float32))
+    coast.shape(w)
+    x, z = w.grids[0].centres()
+    sea, sand = w.data["sea"][0], w.data["sand"][0]
+    line = [x[r][sea[r]].max() for r in range(20, 60)]
+    assert abs(np.median(line) + 71) < 4
+    rock = np.hypot(x + 110, z) < 5
+    assert not sea[rock].any() and not sand[rock].any()
+    assert (w.ground[0] + w.origin_elevation)[20, 10] < -2  # the bed is the survey's

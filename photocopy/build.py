@@ -5,19 +5,20 @@ from __future__ import annotations
 import gzip
 import json
 import math
+import re
 import time
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, cliffs, close, coast, falls, flora, fronts, geo, life, net, plants, relief, stairs, surface, trees, views, water
+from . import __version__, cliffs, close, coast, falls, flora, fronts, geo, infill, life, net, plants, quays, relief, stairs, surface, trees, views, water
 from . import buildings as B
 from .raster import Grid, fill
-from .sources import aurora, canopy, dem, gbif, imagery, lidar, overture, weather
+from .sources import aurora, canopy, dem, gbif, heights, imagery, lidar, overture, weather
 
 BUNDLE = 1
 
@@ -133,7 +134,7 @@ def _peaks(w: World, feats) -> list[dict]:
 
 
 def gather(lat: float, lon: float, when: datetime, look: float | None = None, near: float = 512, mid: float = 4096, far: float = 32768, log=None,
-           use_lidar: bool = True) -> World:
+           use_lidar: bool = True, own: list | None = None) -> World:
     log = log or Log()
     fr = geo.Frame(lat, lon)
     w = World(fr, when, look)
@@ -172,8 +173,8 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
             return fn(fr, g)
         except net.Unavailable:
             return None
-    jobs = [(lambda g=g: dem.ground(fr, g, cc)) for g in w.grids] + [(lambda g=g: seen(imagery.worldcover, g)) for g in w.grids] + \
-           [(lambda g=g: seen(canopy.height, g)) for g in w.grids[:3]] + [lambda: dem.ground(fr, wide, cc), lambda: dem.ground(fr, far_off, cc)]
+    jobs = [(lambda g=g: dem.ground(fr, g, cc, own)) for g in w.grids] + [(lambda g=g: seen(imagery.worldcover, g)) for g in w.grids] + \
+           [(lambda g=g: seen(canopy.height, g)) for g in w.grids[:3]] + [lambda: dem.ground(fr, wide, cc, own), lambda: dem.ground(fr, far_off, cc, own)]
     got = net.many(lambda j: j(), jobs, len(jobs))
     dems, covers, leaves, sheet, hills = got[:4], got[4:8], got[8:11], got[11], got[12]
     if any(c is not None for c in covers):
@@ -189,8 +190,8 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     for ring, g, d in zip(("near", "middle", "far", "horizon"), w.grids, dems):
         for u in d.used:
             w.credits[u] = dem.CREDIT[u]
-        own = float(np.median(d.native))
-        w.note(f"{ring} terrain", "surveyed", ", ".join(dem.CREDIT[u][0] for u in d.used), f"{g.cell:.0f} m samples out to {g.half / 1000:.3g} km" + (f", from a survey with a point every {own:g} m" if g.cell < 16 else ""))
+        apart = float(np.median(d.native))
+        w.note(f"{ring} terrain", "surveyed", ", ".join(dem.CREDIT[u][0] for u in d.used), f"{g.cell:.0f} m samples out to {g.half / 1000:.3g} km" + (f", from a survey with a point every {apart:g} m" if g.cell < 16 else ""))
     if "mapterhorn" in dems[0].used:
         for i, c in enumerate(dem.mapterhorn.credits(cc, float(np.median(dems[0].native)))):
             w.credits[f"survey{i}"] = c
@@ -202,7 +203,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     # --- LiDAR
     scans: list[lidar.Rasters | None] = [None, None]
     survey = None
-    if use_lidar and dem.in_us(lat, lon):
+    if use_lidar and dem.in_us(lat, lon) and "own" not in dems[0].used:
         try:
             for survey in lidar.surveys(fr)[:3]:
                 try:
@@ -250,6 +251,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         x, z = g.centres()
         curve.append(geo.drop(x * x + z * z))
     w.ground = [(a - e0 - c).astype(np.float32) for a, c in zip(G, curve)]
+    w.data["own"] = [str(p) for p in own or []]
     w.data["survey"], w.data["lidar"] = w.ground[0].copy(), survey.name if scans[0] is not None else None
     w.data["scans"] = scans
     if close.lay(w):
@@ -274,6 +276,16 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     except (net.Unavailable, OSError) as e:
         w.data["near"], w.data["mid"] = {}, {}
         log(f"no map ({e})")
+    if w.data["near"]:
+        try:
+            if sky := heights.maps(fr, w.grids):
+                near_, mid_ = w.data["near"]["building"], w.data["mid"]["building"]
+                made = infill.fill(sky, w.data["near"], w.data["mid"])
+                n, k = heights.lift(sky, near_, mid_)
+                w.credits["heights"] = heights.CREDIT
+                log(f"heights of {n} more buildings from satellite pictures" + (f", times {k:.2f} to agree with the mapped ones" if abs(k - 1) > .02 else "") + (f"; {made} houses where no map has drawn any" if made else ""))
+        except (net.Unavailable, OSError) as e:
+            log(f"no satellite heights ({e})")
 
     # --- colour from above
     sats = []
@@ -295,6 +307,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         if used:
             w.credits["sentinel2"] = imagery.CREDIT["sentinel2"]
             w.note("ground colour", "surveyed", "Sentinel-2", "10 m, scenes " + ", ".join(used[:3]))
+            w.data["passes"] = used
         log("satellite colour: " + ", ".join(used[:4]))
     except net.Unavailable as e:
         sats = [None] * len(w.grids)
@@ -357,9 +370,17 @@ def _classes(w: World):
         sand = w.data.get("sand", {}).get(r)
         if sand is not None:
             k[np.kron(sand, np.ones((2, 2), bool)) if r == 0 else sand] = surface.SAND
+        reef = w.data.get("reef", {}).get(r)
+        if reef is not None:
+            k[np.kron(reef, np.ones((2, 2), bool)) if r == 0 else reef] = surface.ROCK
         face = w.data.get("cliff", {}).get(r)
         if face is not None:
             k[np.kron(face, np.ones((2, 2), bool)) if r == 0 else face] = surface.ROCK
+        bank = w.data.get("bank", {}).get(r)
+        if bank is not None and bank.any():
+            bank = ndimage.distance_transform_edt(~bank) * g.cell < 15  # and so are its ends, which are lower
+            bank = np.kron(bank & ~face, np.ones((2, 2), bool)) if r == 0 else bank & ~face
+            k[bank & (k == surface.ROCK)] = surface.SOIL
         wet = w.data.get("wet", {}).get(r)
         if wet is not None:
             k[np.kron(wet, np.ones((2, 2), bool)) if r == 0 else wet] = surface.BED
@@ -381,7 +402,7 @@ def _classes(w: World):
         scan = w.data["scans"][r] if r < 2 else None
         if r == 0 and scan is not None:
             det = ndimage.zoom(scan.intensity, 2, order=1, grid_mode=True, mode="nearest")
-        k = water.banks(w, r, k)
+        k = quays.pave(w, r, water.banks(w, r, k))
         c = water.damp(w, r, k, surface.colour(grid, k, sat, det, w.data["aerial"] if r == 0 else None))
         if r == 0:
             c = plants.shores(w, k, plants.floor(w, k, c))
@@ -798,10 +819,30 @@ def _squares(w: World):
         w.note("squares", "inferred", "Overture Maps", f"{done} squares and playing fields laid level: the survey here is too coarse to show them so")
 
 
+def _unshade(w: World):
+    """The satellite came by in the morning, and cliffs threw their shadows over what lies at their feet. The day it came says where."""
+    days = sorted({m for m in re.findall(r"_(20\d{6})_", " ".join(w.data.get("passes") or []))})
+    if not days:
+        return
+    lat, lon = w.frame.lat, w.frame.lon
+    at = [geo.sun(lat, lon, datetime.strptime(d, "%Y%m%d").replace(tzinfo=timezone.utc) + timedelta(hours=10.6 - lon / 15)) for d in days]
+    high = float(np.mean([a[0] for a in at]))
+    way = math.atan2(sum(math.sin(math.radians(a[1])) for a in at), sum(math.cos(math.radians(a[1])) for a in at))
+    if high < 8:
+        return
+    for r in (0, 1):
+        sat, cover, tall = w.data["sats"][r], w.data["covers"][r], (w.data.get("canopy") or [None] * 3)
+        if sat is None:
+            continue
+        crown = tall[r].top if r < len(tall) and tall[r] is not None else None
+        w.data["sats"][r], w.data["covers"][r] = surface.unshade(sat, cover, w.ground[r], w.grids[r].cell, high, way, crown)
+
+
 def build(w: World, log=None) -> World:
     log = log or Log()
     for r, scope in ((0, "near"), (1, "mid")):
         surface.country(w.grids[r], w.data["covers"][r], w.data[scope])
+    _unshade(w)
     coast.shape(w)
     _stubs(w)
     _squares(w)
@@ -810,6 +851,7 @@ def build(w: World, log=None) -> World:
     stairs.climb(w)
     surface.fit_roads(w.data["near"].get("segment", []), w.data["near"].get("building", []), w.place.get("cc"))
     water.fill(w)
+    quays.lay(w)
     cliffs.find(w)
     _classes(w)
     log("ground painted")

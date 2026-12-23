@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from . import surface
+from . import parts, surface
 
 LUMA = np.array([.3, .6, .1], np.float32)
 REACH = 1500.0  # metres; past this it is the colour of the air
@@ -27,20 +27,33 @@ def _parts(rgb: np.ndarray) -> np.ndarray:
     return np.array([np.log(m @ LUMA), np.log(m[0] / m[1]), np.log(m[2] / m[1])])
 
 
-def learn(w, u: dict, image: np.ndarray, people: np.ndarray | None = None) -> dict:
-    """{kind of ground, or "trees": (log brightness, red, blue against the world's own; how many pixels)} from one unfolded photo."""
+# what a kind of ground looks like to the network that names a photo's parts
+SHOWS = {
+    surface.SOIL: (parts.EARTH, parts.SAND, parts.GRASS), surface.GRASS: (parts.GRASS, parts.BUSH), surface.FOREST: (parts.TREE, parts.BUSH, parts.GRASS), surface.ASPHALT: (parts.ROAD,),
+    surface.PAVING: (parts.ROAD, parts.EARTH), surface.SAND: (parts.SAND, parts.EARTH), surface.ROCK: (parts.ROCK, parts.HILL), surface.GRAVEL: (parts.SAND, parts.EARTH, parts.ROCK),
+    surface.FIELD: (parts.GRASS, parts.EARTH), surface.SCRUB: (parts.BUSH, parts.GRASS, parts.EARTH), surface.COBBLE: (parts.ROAD, parts.EARTH), surface.PITCH: (parts.GRASS,), surface.DECK: (parts.ROAD, parts.OTHER),
+}
+
+
+def learn(w, u: dict, image: np.ndarray, people: np.ndarray | None = None, named: tuple[np.ndarray, np.ndarray] | None = None) -> dict:
+    """{kind of ground, or "trees": (log brightness, red, blue against the world's own; how many pixels)} from one unfolded photo.
+    `named` is what each pixel shows and how sure that is (parts.kinds). With it only grass speaks for grass, and a kind the map has a few
+    metres to one side of where the photo shows it is still learned from."""
     import cv2
     c, free = u["camera"], u["free"]
     h, wd = free.shape
     lin = linear(cv2.resize(image, (wd, h), interpolation=cv2.INTER_AREA))
     ok = np.ones((h, wd), bool) if people is None else cv2.resize(people.astype(np.float32), (wd, h)) < 0.1
     ok &= (lin.max(-1) < 0.985) & (lin.max(-1) > 0.004)
+    if named is not None:
+        what = cv2.resize(named[0], (wd, h), interpolation=cv2.INTER_NEAREST)
+        what[cv2.resize(named[1], (wd, h), interpolation=cv2.INTER_AREA) < .45] = 255
     survey = u["land"]
     known = ok & (survey > 1 / REACH) & (survey < 1 / 40)
     # a coarse survey gives the network's distances no sure scale, but one scale fits them all, and what stands in front is nearer
     k = 1.0 if u["measured"] or not known.any() else float(np.median(free[known] / survey[known]))
     far = known & (free < survey * k * 1.6) & (free > survey * k / 2)
-    ground = ok & (u["lies"] & (survey > 1 / REACH) if u["lies"] is not None and u["measured"] else far)
+    ground = ok & (u.get("earth", u["lies"]) & (survey > 1 / REACH) if u["lies"] is not None and u["measured"] else far)
     from .unfold import _on_water
     ground &= ~_on_water(w, c, survey)
     out = {}
@@ -64,13 +77,27 @@ def learn(w, u: dict, image: np.ndarray, people: np.ndarray | None = None) -> di
                 m &= lin[r, q, 0] > 1.15 * lin[r, q, 2]
             if k in (255, surface.BED, surface.SNOW, surface.ROOFTOP) or m.sum() < LEAST:
                 continue
+            if named is not None and k in SHOWS:
+                m &= np.isin(what[r, q], SHOWS[k])
+                if m.sum() < LEAST:
+                    continue
             seen = lin[r[m], q[m]]
             key = "trees" if k == surface.FOREST and (u["lies"] is None or not u["measured"]) else int(k)
             out[key] = (*(_parts(np.median(seen, 0)) - _parts(np.median(own[m], 0))), int(m.sum()))
+        if named is not None:
+            # a few metres astray, or behind a bank the photo looks over: the kinds in sight, each against all of its like in the photo
+            away = np.hypot(P[:, 0] - c.x, P[:, 2] - c.z)
+            for k in np.unique(kind[away < 400]):
+                shown = ok & np.isin(what, SHOWS[k][:1]) & (free < 1 / 3) & (free > 1 / REACH) if k in SHOWS else None
+                if shown is None or int(k) in out or k == surface.FOREST or shown.sum() < LEAST:
+                    continue
+                m = (kind == k) & (away < 400)
+                if m.sum() > 100:
+                    out[int(k)] = (*(_parts(np.median(lin[shown], 0)) - _parts(np.median(own[m], 0))), int(shown.sum()) // 3)
     # what stands up and is green
     T = w.data["trees"]
     if len(T):
-        green = ok & ~ground & (free > 1 / 600) & (free < 1 / 6) & (lin[..., 1] > lin[..., 2] * 1.15) & (lin[..., 1] > lin[..., 0] * 0.92)
+        green = ok & ~ground & (free > 1 / 600) & (free < 1 / 6) & (np.isin(what, (parts.TREE, parts.BUSH)) if named is not None else True) & (lin[..., 1] > lin[..., 2] * 1.15) & (lin[..., 1] > lin[..., 0] * 0.92)
         near = np.hypot(T[:, 0] - c.x, T[:, 2] - c.z) < 900
         if green.sum() > 3 * LEAST and near.sum() > 5:
             out["trees"] = (*(_parts(lin[green].mean(0)) - _parts(T[near, 6:9].mean(0))), int(green.sum()))
@@ -115,7 +142,7 @@ def rock(w, u: dict, image: np.ndarray, people: np.ndarray | None = None) -> dic
         return None
     lin, own, y = lin[bare], own[bare], y[bare]
     L = lin @ LUMA
-    lit = L > np.percentile(L, 45)
+    lit = L > np.percentile(L, 70)  # walls stand in their own shade more than the ground does
     log = lambda a: np.log(np.maximum(a, 1e-3))
     a, b = _parts(np.median(lin[lit], 0)), _parts(np.median(own, 0))
     k = np.floor(y / 1.5).astype(int)
@@ -149,7 +176,7 @@ def rocks(seen: dict, ground: dict):
     r, b = np.clip(np.average([v["hue"] for v in seen], axis=0, weights=n), -.7, .7) * .9
     m = np.exp([r, 0.0, b])
     m /= (m * LUMA).sum() / LUMA.sum()
-    m *= np.exp(np.clip(.7 * np.mean(much), -.4, .55)) if much else 1
+    m *= np.exp(np.clip(.7 * np.mean(much), -.12, .55)) if much else 1  # dark may only be shade; bright can only be the stone
 
     def at(y: np.ndarray) -> np.ndarray:
         beds = sum(k * np.stack([np.interp(y, v["y"], np.array(v["beds"])[:, q], 0, 0) for q in range(3)], -1) for k, v in zip(n, seen)) / n.sum()
