@@ -469,18 +469,19 @@ export class Terrain {
 
   /** What the ground is drawn from: the rings, the ground close to the photographer, and the finer sheets by their place among `doc.reliefs`. */
   static survey(src: Source, doc: WorldDoc, column: ColumnDoc | null): Lands {
-    // `beds`: whether it shows where its rock was laid down, which close by it does not
-    const lie = async (r: Pick<Ring, 'height' | 'sky' | 'cell' | 'half' | 'cx' | 'cz'>, beds: boolean, over: { ring: Ring; inner: Square } | null = null): Promise<Ground> => {
-      const [file, sky, cls] = await Promise.all([src.bin(r.height.file), r.sky ? src.bitmap(r.sky) : null, over ? src.bin(over.ring.classes.file) : null]), { min, max, n } = r.height, { cell, half, cx, cz } = r;
-      const g = await aside('ground', { file, min, max, n, cell, half, cx, cz, sky, column: beds ? column : null, woods: over && cls ? { classes: new Uint8Array(cls), n: over.ring.classes.n, inner: { cx: over.inner.cx, cz: over.inner.cz, half: over.inner.half } } : null }, sky ? [file, sky] : [file]);
+    const square = ({ half, cx, cz }: Square) => ({ half, cx, cz });
+    // `over`: the ring whose woods and roofs it is raised to. `beds`: whether it shows where its rock was laid down, which close by it does not
+    const lie = async (r: Pick<Ring, 'height' | 'sky' | 'cell' | 'half' | 'cx' | 'cz'>, beds: boolean, over: Ring | null = null): Promise<Ground> => {
+      const [file, sky, cls] = await Promise.all([src.bin(r.height.file), r.sky ? src.bitmap(r.sky) : null, over ? src.bin(over.classes.file) : null]), { min, max, n } = r.height, { cell, half, cx, cz } = r;
+      const g = await aside('ground', { file, min, max, n, cell, half, cx, cz, sky, column: beds ? column : null, woods: over && cls ? { classes: new Uint8Array(cls), n: over.classes.n, of: square(over), inner: square(doc.rings[1]) } : null }, sky ? [file, sky] : [file]);
       src.lands.set(r.height.file, g.h);
       return g;
     };
     const out: Lands = {
       near: doc.close ? lie({ ...doc.rings[0], ...doc.close }, false) : null,
-      // (the farthest is drawn at the height of its woods and roofs: yonder.ts)
-      rings: doc.rings.map((r, i) => lie(r, i > 0, i === 2 ? { ring: r, inner: doc.reliefs?.find((q) => q.ring === 2 && q.height) ?? doc.rings[1] } : null)),
-      sheets: (doc.reliefs ?? []).map((q) => (q.height ? lie({ ...q, height: q.height, sky: q.sky ?? null }, q.ring > 0) : null)),
+      // (the third, and the finer sheet in it, are drawn at the height of their woods and roofs: yonder.ts)
+      rings: doc.rings.map((r, i) => lie(r, i > 0, i === 2 ? r : null)),
+      sheets: (doc.reliefs ?? []).map((q) => (q.height ? lie({ ...q, height: q.height, sky: q.sky ?? null }, q.ring > 0, q.ring === 2 ? doc.rings[2] : null) : null)),
     };
     for (const p of [out.near, ...out.rings, ...out.sheets]) p?.catch(() => undefined); // whoever waits for it hears of it
     return out;

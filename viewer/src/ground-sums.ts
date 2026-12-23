@@ -5,6 +5,7 @@ import type { ColumnDoc } from './afar';
 /** quads along a patch */
 export const Q = 16;
 
+interface Plot { half: number; cx: number; cz: number }
 export interface GroundAsk {
   /** the heights as the file holds them (load.ts), from `min` to `max` */
   file: ArrayBuffer; min: number; max: number; n: number;
@@ -13,8 +14,8 @@ export interface GroundAsk {
   sky: ImageBitmap | null;
   /** where its rock was laid down, if that shows (afar.ts) */
   column: ColumnDoc | null;
-  /** what the ring is made of, `n` a side, if its woods and houses are to be drawn as part of it (yonder.ts), and the nearer ring they rise from */
-  woods: { classes: Uint8Array; n: number; inner: { cx: number; cz: number; half: number } } | null;
+  /** what the square `of` is made of, `n` a side, if its woods and houses are to be drawn as part of the ground (yonder.ts), and the nearer ring they rise from */
+  woods: { classes: Uint8Array; n: number; of: Plot; inner: Plot } | null;
 }
 /** `top`: the heights it is drawn at, where they are not the ground's own */
 export interface Ground { h: Float32Array<ArrayBuffer>; top: Float32Array<ArrayBuffer> | null; off: Float32Array[]; shows: Float32Array[]; spans: Float32Array[]; normal: Uint8Array<ArrayBuffer> }
@@ -48,19 +49,13 @@ export function heights(b: Uint8Array, n: number, min: number, max: number): Flo
 export const CROWNS = 11, ROOFS = 8;
 const FOREST = 2, PAVING = 4; // plant-ground.ts
 
-/** The ground `h` of a ring as it is drawn: where woods and houses stand it is their crowns and roofs, rising from where the nearer ring `inner` ends. */
-function roofed(h: Float32Array<ArrayBuffer>, { n, cell, half, cx, cz }: GroundAsk, { classes, n: m, inner }: NonNullable<GroundAsk['woods']>): Float32Array<ArrayBuffer> {
-  const k = m / n, out = h.slice();
-  const over = (i: number, j: number): number => {
-    const c = classes[Math.min(m - 1, Math.max(0, Math.floor((j + 0.5) * k))) * m + Math.min(m - 1, Math.max(0, Math.floor((i + 0.5) * k)))];
-    return c === FOREST ? CROWNS : c === PAVING ? ROOFS : 0;
-  };
+/** The ground `h` as it is drawn: where woods and houses stand it is their crowns and roofs, rising from where the nearer ring `inner` ends. */
+function roofed(h: Float32Array<ArrayBuffer>, { n, cell, half, cx, cz }: GroundAsk, { classes, n: m, of, inner }: NonNullable<GroundAsk['woods']>): Float32Array<ArrayBuffer> {
+  const out = h.slice(), k = m / (of.half * 2), at = (v: number) => Math.min(m - 1, Math.max(0, Math.floor(v * k)));
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const up = over(i, j);
-    if (!up) continue;
-    const x = (i + 0.5) * cell - half + cx, z = (j + 0.5) * cell - half + cz;
-    const from = Math.max(Math.abs(x - inner.cx), Math.abs(z - inner.cz)) - inner.half;
-    out[j * n + i] += up * Math.min(1, Math.max(0, from / 200));
+    const x = (i + 0.5) * cell - half + cx, z = (j + 0.5) * cell - half + cz, c = classes[at(z - of.cz + of.half) * m + at(x - of.cx + of.half)];
+    const up = c === FOREST ? CROWNS : c === PAVING ? ROOFS : 0;
+    if (up) out[j * n + i] += up * Math.min(1, Math.max(0, (Math.max(Math.abs(x - inner.cx), Math.abs(z - inner.cz)) - inner.half) / 200));
   }
   return out;
 }
