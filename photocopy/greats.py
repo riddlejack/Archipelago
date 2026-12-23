@@ -1012,11 +1012,11 @@ def _leaves(M, c, rings, n=4, sides=24, turn=0.0, kind=TRIM):
 def _cross(M, c, y, h, way, kind=TRIM):
     """The cross of leaves on a spire: a knop, a stem, four arms that end in buds, and one more on top."""
     _leaves(M, c, [(.05 * h, y, 0), (.13 * h, y + .06 * h, .35), (.16 * h, y + .12 * h, .45), (.06 * h, y + .19 * h, .1), (.05 * h, y + .24 * h, 0)], 4, 16)
-    M.box(c, way, (.045 * h, .045 * h), y + .2 * h, y + .86 * h, kind)
+    M.box(c, way, (.075 * h, .075 * h), y + .2 * h, y + .88 * h, kind)
     for u in (np.array(way), np.array([-way[1], way[0]])):
-        M.box(c, tuple(u), (.24 * h, .042 * h), y + .53 * h, y + .62 * h, kind)
+        M.box(c, tuple(u), (.25 * h, .07 * h), y + .51 * h, y + .645 * h, kind)
         for e in (1, -1):
-            q = np.array(c) + u * e * .26 * h
+            q = np.array(c) + u * e * .27 * h
             _leaves(M, tuple(q), [(0, y + .47 * h, 0), (.07 * h, y + .50 * h, .3), (.095 * h, y + .575 * h, .4), (.07 * h, y + .65 * h, .3), (0, y + .69 * h, 0)], 4, 12)
     _leaves(M, c, [(.04 * h, y + .80 * h, 0), (.10 * h, y + .86 * h, .4), (.075 * h, y + .93 * h, .3), (0, y + h, 0)], 4, 16)
 
@@ -1033,7 +1033,7 @@ def _crocket(M, c, y, h, out, sides=16):
     _leaves(M, q, [(.10 * h, y - .25 * h, 0), (.16 * h, y, .1), (.36 * h, y + .28 * h, .5), (.42 * h, y + .46 * h, .55), (.36 * h, y + .60 * h, .5), (.18 * h, y + .62 * h, .3), (.20 * h, y + .74 * h, .3), (0, y + .95 * h, 0)], 4, sides, math.atan2(out[1], out[0]))
 
 
-def _union_flag(M, at, y, w=3.2):
+def _union_flag(M, at, y, w=2.7):
     """The Union flag on its pole."""
     M.bar(at(0, 0, y), at(0, 0, y + 7.6), .12, sort=K.ROD)
     X, h, base = np.linspace(0, w, 9), w / 2, y + 7.3 - w / 2
@@ -1428,7 +1428,7 @@ def _london_tower(M, b, s, W):
             a1 = tuple(c + out * (half + .12) - np.array(run) * wide)
             for e in (-1, 1):
                 _great_window(M, a1, run, m + e * g * .42, g * .55, y + top + .6, y + top + 3.6, 2, 2)
-            _cross(M, tuple(c + out * (half - .1)), y + top + 8.2, 2.1, tuple(run))
+            _bloom(M, tuple(c + out * (half - .1)), y + top + 8.2, .95)
             for e in (-1, 1):  # a pinnacle at either side of the gable, crockets up its slopes
                 k = c + out * (half + .05) + np.array(run) * e * (g + .28)
                 M.box(tuple(k), run, (.30, .30), y + top - 2.6, y + top + 5.0, TRIM)
@@ -1740,7 +1740,7 @@ def tower_bridge(M, b, where, rng):
             for i in range(0, k + 1):
                 A, B = b.at(s[i], v0 - side * .3), b.at(s[i], v1 + side * .3)
                 M.bar((A[0], lvl + 28.22, A[1]), (B[0], lvl + 28.22, B[1]), .16, .34, K.ROLLED)
-        for u in (k // 4, k - k // 4):
+        for u in (k // 4, k - k // 4) if side > 0 else ():  # the upstream walk alone flies them
             with _painted(M, WHITE):
                 staff = Place(b, float(s[u]), side * (W * .82 - .5), lvl)
                 _union_flag(M, staff, 35.0)

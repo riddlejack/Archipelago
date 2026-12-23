@@ -13,6 +13,7 @@ import {
 } from './nodes';
 import { solid } from './casters';
 import type { Source, WorldDoc } from './load';
+import type { Sky } from './sky';
 import { sampleLayer, type Layers } from './terrain';
 import { noiseTexture } from './noise';
 import { lampLight } from './lamplight';
@@ -74,10 +75,10 @@ export class Bridges {
   /** what of the masonry and the decks the eye sees, in the same squares as throw its shadow */
   private readonly parts: THREE.Mesh[] = [];
 
-  static async load(src: Source, doc: WorldDoc, layers: Layers): Promise<Bridges> {
+  static async load(src: Source, doc: WorldDoc, layers: Layers, sky: Sky): Promise<Bridges> {
     const out = new Bridges(), B = doc.bridges;
     if (!B) return out;
-    if (B.mesh) await out.solid(src, B, layers);
+    if (B.mesh) await out.solid(src, B, layers, sky);
     if (B.members) await out.frame(src, B.members, layers);
     // where a photo shows posts and rails they stand as it has them (sticks.ts), and the map's fence is not put up a second time
     const own = (doc.photos ?? []).flatMap((p) => p.unfold?.sticks?.each ?? []);
@@ -85,14 +86,14 @@ export class Bridges {
     return out;
   }
 
-  private async solid(src: Source, B: BridgesDoc, layers: Layers): Promise<void> {
+  private async solid(src: Source, B: BridgesDoc, layers: Layers, sky: Sky): Promise<void> {
     const m = B.mesh!, [pos, nor, stuff, col, size, wet, idx, sp] = await Promise.all([m.position, m.normal, m.stuff, m.colour, m.size, m.water, m.index, m.spans].map((f) => src.bin(f))), faces = B.stone ? await Surfaces.load(src, B.stone.list, B.stone.steep) : null;
     const n = m.vertices, n8 = new Int8Array(nor), s8 = new Uint8Array(stuff), c8 = new Uint8Array(col), z8 = new Uint8Array(size), w = new Float32Array(wet), arc = m.arc ? new Float32Array(await src.bin(m.arc)) : new Float32Array(n).fill(-1e6), nk = new Int8Array(n * 4), cz = new Uint8Array(n * 4);
     for (let i = 0; i < n; i++) {
       nk.set([n8[i * 3], n8[i * 3 + 1], n8[i * 3 + 2], s8[i]], i * 4);
       cz.set([c8[i * 3], c8[i * 3 + 1], c8[i * 3 + 2], z8[i]], i * 4);
     }
-    const at = new THREE.BufferAttribute(new Float32Array(pos), 3), NK = new THREE.BufferAttribute(nk, 4, true), CZ = new THREE.BufferAttribute(cz, 4, true), W = new THREE.BufferAttribute(w, 1), A = new THREE.BufferAttribute(arc, 1), index = new Uint32Array(idx), S = new Float32Array(sp), mat = solidMaterial(layers, B.tide, faces);
+    const at = new THREE.BufferAttribute(new Float32Array(pos), 3), NK = new THREE.BufferAttribute(nk, 4, true), CZ = new THREE.BufferAttribute(cz, 4, true), W = new THREE.BufferAttribute(w, 1), A = new THREE.BufferAttribute(arc, 1), index = new Uint32Array(idx), S = new Float32Array(sp), mat = solidMaterial(layers, B.tide, faces, sky);
     for (let i = 0; i < S.length; i += 8) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', at); g.setAttribute('nk', NK); g.setAttribute('cz', CZ); g.setAttribute('foot', W); g.setAttribute('arc', A);
@@ -248,7 +249,7 @@ const weathered = (paint: N, p: N, u: N, seed: N, joint: N = float(0.5)): N => {
   return mix(paint.mul(cloud.mul(0.16).add(0.92)).mul(run.mul(0.12).add(0.94)), vec3(0.115, 0.05, 0.026), rust.mul(0.4).mul(joint).add(smoothstep(0.45, 0.8, spot).mul(smoothstep(0.55, 1, joint)).mul(0.35)));
 };
 
-function solidMaterial(L: Layers, tide: number, S: Surfaces | null): THREE.MeshStandardNodeMaterial {
+function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky): THREE.MeshStandardNodeMaterial {
   const mat = solid(new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, shadowSide: THREE.BackSide }));
   const nk = varying(attribute('nk', 'vec4')) as N, cz = varying(attribute('cz', 'vec4')) as N, foot = varying(attribute('foot', 'float')) as N, arc = varying(attribute('arc', 'float')) as N;
   const pN = property('vec3', 'gN'), pR = property('float', 'gR'), pM = property('float', 'gM'), pA = property('float', 'gA'), pE = property('vec3', 'gE');
@@ -278,6 +279,8 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null): THREE.MeshS
       // `laid` is nought on a face that is one stone by itself (greats.py WHOLE)
       If(laid.lessThan(0.5), () => { id.assign(h1(tone.x.mul(911).add(tone.y.mul(377)))); id2.assign(h1(id.mul(91.7))); });
       const near = max(smoothstep(high.mul(0.30), high.mul(0.05), px).mul(0.6).add(0.4), smoothstep(0.012, 0.045, px).mul(rock).mul(0.9)).toVar(), afar = smoothstep(0.012, 0.045, px).mul(rock).mul(laid).toVar();
+      // In the shade, and under a grey sky, nothing hangs out over a joint sharply enough to blacken it: the courses run together
+      const sunny = smoothstep(0.02, 0.30, dot(n, sky.sunDir)).mul(smoothstep(0.98, 0.7, sky.cover)).toVar();
       // From afar the upright joints of rough stone close up, and of the level ones only stretches show, where the course over them hangs out
       const dash = texture(noiseTexture(), vec2(u.div(14).add(row.mul(0.377)), row.mul(0.219))).r.mul(0.55).add(texture(noiseTexture(), vec2(u.div(7.3).add(row.mul(0.713)), row.mul(0.131))).r.mul(0.45)).toVar();
       const cut = (e: N): N => clamp(wide.sub(e).add(px.mul(0.5)).div(px), 0, 1), joint = max(cut(ey).mul(mix(float(1), smoothstep(0.44, 0.58, dash), afar)), cut(ex).mul(oneMinus(afar.mul(select(id2.greaterThan(0.7), float(0.25), float(0.9)))))).mul(seen).mul(near).toVar();
@@ -324,8 +327,8 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null): THREE.MeshS
         const speck = texture(noiseTexture(), vec2(u, v).div(0.13)).g; // crystals
         col.mulAssign(speck.sub(0.5).mul(0.34).mul(smoothstep(0.012, 0.002, px)).add(1));
       });
-      col.assign(mix(col, col.mul(mix(mix(mix(float(0.72), float(0.38), afar), float(0.74), lip), float(0.62), brick)), joint));
-      col.mulAssign(oneMinus(under.mul(0.76)));
+      col.assign(mix(col, col.mul(mix(mix(mix(float(0.72), mix(float(0.66), float(0.38), sunny), afar), float(0.74), lip), float(0.62), brick)), joint));
+      col.mulAssign(oneMinus(under.mul(mix(float(0.34), float(0.76), sunny))));
       ao.mulAssign(oneMinus(smoothstep(rim.mul(0.5), 0, edge).mul(seen).mul(0.15).mul(max(rock, rubble))));
       // rain and soot
       const broad = texture(noiseTexture(), vec2(u.div(9), v.div(97))).r, grime = max(smoothstep(0.42, 0.82, run.mul(0.6).add(cloud.mul(0.4))), smoothstep(0.52, 0.80, broad).mul(oneMinus(flat)).mul(0.9)).toVar();
