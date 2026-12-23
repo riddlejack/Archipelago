@@ -582,14 +582,18 @@ def show_folk(a):
 
 
 def cliff(a):
-    """photocopy cliff: the real rock of a place, out of many photos of it."""
+    """photocopy cliff: the real rock of a place, out of many photos of it or a laser scan."""
     from . import crag, geo
     try:
-        import pycolmap  # noqa: F401
+        import contourpy  # noqa: F401
+        if a.photos:
+            import pycolmap  # noqa: F401
     except ImportError:
         sys.exit("this needs one more package: pip install 'photocopy-3d[cliffs]'")
-    if not a.photos.is_dir():
+    if a.photos and not a.photos.is_dir():
         sys.exit(f"{a.photos} is not a folder of photos")
+    if a.scan and not a.scan.is_file():
+        sys.exit(f"there is no file {a.scan}")
     where = a.place
     if Path(where).is_dir():
         d = load(Path(where)).frame
@@ -598,12 +602,23 @@ def cliff(a):
         lat, lon = _place(where)
     frame = geo.Frame(lat, lon)
     survey = crag.survey(frame, a.reach, a.ground)
+    if a.scan:
+        from . import scan
+        out = a.out or (Path(where) / "rock" if Path(where).is_dir() else Path("rock"))
+        try:
+            faces = scan.recover(a.scan, out, frame, survey, cell=a.cell or .25, credit={"license": a.license} if a.license else None)
+        except ValueError as e:
+            sys.exit(str(e))
+        if not faces:
+            sys.exit("the scan reaches no cliff that the survey knows")
+        print(f"{len(faces)} walls and {sum(int((f.data['many'] > 0).sum()) * f.cell ** 2 for f in faces):.0f} square metres of measured rock in {out}")
+        return
     credits = {}
     f = a.photos / "credits.json"
     if f.is_file():
         credits = {c["file"]: {k: v for k, v in c.items() if k != "file"} for c in json.loads(f.read_text())}
     out = a.out or (Path(where) / "rock" if Path(where).is_dir() else Path("rock"))
-    faces = crag.recover(a.photos, out, frame, survey, cell=a.cell, credits=credits)
+    faces = crag.recover(a.photos, out, frame, survey, cell=a.cell or .1, credits=credits)
     if not faces:
         sys.exit("no cliff could be recovered: it takes several photos of the same rock from different spots, at least three of which know where they were taken")
     print(f"{len(faces)} walls and {sum(int((f.data['sure'] > .4).sum()) * f.cell ** 2 for f in faces):.0f} square metres of real rock in {out}")
@@ -728,11 +743,14 @@ def main(argv=None):
     q.add_argument("--map", type=Path, metavar="PNG", help="also draw them on a plan of the place")
     q.set_defaults(fn=show_folk)
 
-    q = sub.add_parser("cliff", help="the real rock of a cliff, its shape and its own colour, out of many photos of it")
+    q = sub.add_parser("cliff", help="the real rock of a cliff, its shape and its own colour, out of many photos of it or a laser scan")
     q.add_argument("place", metavar="WORLD or LAT,LON")
-    q.add_argument("--photos", type=Path, required=True, metavar="FOLDER", help="photos of the cliff by anybody, from as many spots as possible; a credits.json beside them says whose they are")
+    how = q.add_mutually_exclusive_group(required=True)
+    how.add_argument("--scan", type=Path, metavar="FILE.las", help="a laser scan of the cliff, .las or .laz; it need not say where it was made")
+    how.add_argument("--photos", type=Path, metavar="FOLDER", help="photos of the cliff by anybody, from as many spots as possible; a credits.json beside them says whose they are")
     q.add_argument("--reach", type=float, default=1000, help="how far from the middle to look for cliffs, metres")
-    q.add_argument("--cell", type=float, default=.1, help="how fine to lay the rock out, metres")
+    q.add_argument("--cell", type=float, help="how fine to lay the rock out, metres (0.1 from photos, 0.25 from a scan)")
+    q.add_argument("--license", help="whose the scan is and on what terms, to be kept with the rock")
     q.add_argument("--ground", type=Path, action="append", metavar="FILE.tif", help="a survey of your own")
     q.add_argument("--out", type=Path)
     q.set_defaults(fn=cliff)
