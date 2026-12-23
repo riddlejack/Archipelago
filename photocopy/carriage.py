@@ -224,8 +224,9 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> None:
     """w.data gets `carriage`: the points, the triangles, and a row for every street."""
     bed = Bed()
     asphalt = plan.asphalt
-    if getattr(plan, "brick", None):  # the drives and side streets of a brick street stop at its bricks
-        asphalt = asphalt.difference(shapely.union_all(plan.brick))
+    brick = shapely.union_all(plan.brick) if getattr(plan, "brick", None) else None
+    if brick is not None:  # the drives and side streets of a brick street stop at its bricks
+        asphalt = asphalt.difference(brick)
     look = lanes.look(w)
     if streets and not asphalt.is_empty:
         own = [shapely.LineString(q.c).buffer(q.half + .02, cap_style="flat", join_style="mitre") for q in streets]
@@ -233,6 +234,9 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> None:
         tree = shapely.STRtree(own)
         rims = [r for g in getattr(asphalt, "geoms", [asphalt]) for r in (g.exterior, *g.interiors)]
         sides = shapely.linestrings(np.concatenate([np.stack([np.asarray(r.coords)[:-1, :2], np.asarray(r.coords)[1:, :2]], 1) for r in rims]))
+        if brick is not None:  # no gutter where tar and bricks meet: one runs on into the other
+            by = shapely.distance(shapely.line_interpolate_point(sides, .5, normalized=True), brick) > .05
+            sides = sides[by] if by.any() else sides
         rim = shapely.STRtree(sides)
         kerbed = {id(s) for s in plan.kerbed}
         box = plan.box

@@ -187,3 +187,17 @@ def test_a_word_on_the_road_stands_clear_of_the_stop_line():
     r = np.array([row[:4] for row in P.rows], float)
     assert 9.9 < r[:, [0, 2]].min() and r[:, [0, 2]].max() < 12.5
     assert np.hypot(r[:, 2] - r[:, 0], r[:, 3] - r[:, 1]).max() < .6
+
+
+def test_a_flight_of_steps_lies_level_and_so_does_the_foot_of_the_wall_beside_it():
+    N = SimpleNamespace
+    g = Grid(24, 192)
+    x, z = g.centres()
+    up = (.25 * x + np.where(z > 2, 1.8 * np.clip(z - 2, 0, 1), 0)).astype(np.float32)  # climbs along x; a survey's bank by the wall
+    steps = N(geom=shapely.LineString([(-12, 0), (12, 0)]), props={"class": "steps"})
+    house = N(geom=shapely.box(-12, 3.4, 12, 12), props={})
+    w = N(grids=[g], ground=[up], data={"near": {"segment": [steps], "building": [house]}})
+    w.height = lambda px, pz: g.sample(w.ground[0], px, pz)
+    paving._paths(w)
+    assert abs(w.height(0, 3.1) - w.height(0, 0)) < .4  # it was 1.8 m
+    assert abs(w.height(6, 0) - w.height(-6, 0) - 3) < .1  # and climbs as before
