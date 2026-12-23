@@ -452,9 +452,12 @@ def _shades(picture: np.ndarray, cell: float) -> np.ndarray:
         f = m.astype(np.float32)
         near = np.stack([soft(a[..., b] * f, s) for b in range(3)], -1) / np.maximum(soft(f, s), 1e-3)[..., None]
         out[m] = (a / np.maximum(near, 1e-3))[m]
+    # (blue light alone falls into a shadow, unevenly: there only light and dark are of the ground)
+    grey = (out @ np.array([.3, .6, .1], np.float32))[..., None]
+    out = grey * np.clip(out / np.maximum(grey, 1e-3), .5, 2) ** np.where(dark, .1, .6)[..., None]
     # (the edge itself is half in it)
     edge = np.clip(cv2.distanceTransform((~dark).astype(np.uint8), cv2.DIST_L2, 3) + cv2.distanceTransform(dark.astype(np.uint8), cv2.DIST_L2, 3) - 2, 0, 3) / 3
-    return np.clip(1 + (out - 1) * edge[..., None], 0.35, 2.4)
+    return np.clip(1 + (out - 1) * edge[..., None], 0.35, 1.8)
 
 
 def sharper(c: np.ndarray, picture: np.ndarray, cell: float) -> np.ndarray:

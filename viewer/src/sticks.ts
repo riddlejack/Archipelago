@@ -9,7 +9,27 @@ import { solid } from './casters';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
-const ROUND = 18, WIDE = 2048;
+const ROUND = 18, WIDE = 2048, WHORL = 0.34;
+
+// The knots as the shader below strews them, so that the log swells where it draws one (three's `hash`, in whole numbers).
+export function hashed(seed: number): number {
+  const state = (Math.imul(Math.trunc(seed), 747796405) + 2891336453) >>> 0;
+  const word = Math.imul((state >>> ((state >>> 28) + 4)) ^ state, 277803737) >>> 0;
+  return (((word >>> 22) ^ word) >>> 0) / 2 ** 32;
+}
+
+/** How much thicker than its mean a log is `along` it, in metres, and round it at `turn`, 0 to 1. */
+function swell(along: number, turn: number, wide: number, rough: number): number {
+  let out = 0;
+  const cell = Math.floor(along / WHORL);
+  for (let c = cell - 1; c <= cell + 1; c++) {
+    if (hashed(c * 5.77 + 8.2) < 0.3) continue;
+    const size = (0.009 + 0.017 * hashed(c * 1.73 + 5.1)) * Math.min(Math.max(wide * 9, 0.35), 1);
+    const x = along - (c + (hashed(c * 3.17 + 11.3) - 0.5) * 0.7) * WHORL, y = (((turn - hashed(c * 7.31 + 2.9)) % 1 + 1.5) % 1 - 0.5) * wide * Math.PI * 2;
+    out += size * (0.55 * Math.exp(-((x / 0.075) ** 2) - (y / 0.06) ** 2) + 0.12 * Math.exp(-((x / 0.12) ** 2)));
+  }
+  return out * rough;
+}
 
 function bark(sheet: THREE.Texture): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial(), own = property('vec3', 'stickN');
@@ -18,11 +38,11 @@ function bark(sheet: THREE.Texture): THREE.MeshStandardNodeMaterial {
     const n = normalize(facing).toVar(), t = normalize(axis).toVar(), wood = texture(sheet, uv0).rgb.toVar();
     const p = at.xy.toVar(), px = max(max(length(dFdx(p)), length(dFdy(p))), 1e-5).toVar(), rough = at.z.toVar(), cap = step(at.w, 0).toVar(), wide = abs(at.w).toVar(), once = wide.mul(Math.PI * 2).toVar();
     // Where a branch grew there is a knot, a hand's breadth to an arm's length from the next: dark, a little proud, and the grain runs round it.
-    const cell = floor(p.x.div(0.34)).toVar(), knot = vec3(0).toVar();
+    const cell = floor(p.x.div(WHORL)).toVar(), knot = vec3(0).toVar();
     for (const k of [0, 1]) {
       const c = cell.add(k), r1 = hash(c.mul(3.17).add(11.3)), r2 = hash(c.mul(7.31).add(2.9)), r3 = hash(c.mul(1.73).add(5.1));
       const size = mix(float(0.009), float(0.026), r3).mul(wide.mul(9).clamp(0.35, 1)).toVar();
-      const away = vec2(p.x.sub(c.add(r1.sub(0.5).mul(0.7)).mul(0.34)), fract(p.y.div(once).sub(r2).add(0.5)).sub(0.5).mul(once)).toVar(), far = length(away.mul(vec2(0.75, 1))).div(size).toVar();
+      const away = vec2(p.x.sub(c.add(r1.sub(0.5).mul(0.7)).mul(WHORL)), fract(p.y.div(once).sub(r2).add(0.5)).sub(0.5).mul(once)).toVar(), far = length(away.mul(vec2(0.75, 1))).div(size).toVar();
       const there = step(0.3, hash(c.mul(5.77).add(8.2))).mul(rough).toVar();
       const heart = smoothstep(1.15, 0.7, far).mul(there), rim = smoothstep(2.3, 1.1, far).mul(there);
       p.y.addAssign(away.y.sign().mul(size).mul(exp(far.mul(far).mul(-0.35))).mul(there).mul(-0.8));
@@ -52,6 +72,7 @@ function bark(sheet: THREE.Texture): THREE.MeshStandardNodeMaterial {
   m.normalNode = transformNormalToView(own);
   m.roughnessNode = mix(float(0.5), float(0.92), at.z);
   m.metalnessNode = float(0);
+  m.aoNode = varying(attribute('open', 'float'));
   return m;
 }
 
@@ -86,33 +107,45 @@ export class Sticks {
 }
 
 function shape(each: Stick[], tall: number, eye: THREE.Vector3): THREE.BufferGeometry {
-  const pos: number[] = [], nor: number[] = [], uv: number[] = [], at: number[] = [], axis: number[] = [], index: number[] = [];
+  const pos: number[] = [], nor: number[] = [], uv: number[] = [], at: number[] = [], axis: number[] = [], open: number[] = [], index: number[] = [];
   const rnd = mulberry(77), v = new THREE.Vector3(), n = new THREE.Vector3();
-  for (const s of each) {
+  // Where two logs touch neither sees much of the sky: a round one hides as much of it as it is wide for how far off it is.
+  const logs = each.map((s) => { const a = new THREE.Vector3(...s.a), b = new THREE.Vector3(...s.b); a.addScaledVector(b.clone().sub(a).normalize(), -s.past); return { a, d: b.sub(a), r: s.r.reduce((x, y) => x + y, 0) / s.r.length }; });
+  const to0 = new THREE.Vector3();
+  const free = (own: number, p: THREE.Vector3, out: THREE.Vector3) => logs.reduce((left, o, i) => {
+    if (i === own) return left;
+    const t = THREE.MathUtils.clamp(to0.copy(p).sub(o.a).dot(o.d) / o.d.lengthSq(), 0, 1), far = to0.copy(o.a).addScaledVector(o.d, t).sub(p).length();
+    return far > 12 * o.r ? left : left * (1 - Math.min(o.r / Math.max(far, 1e-4), 1) * THREE.MathUtils.clamp(0.3 + 0.7 * to0.dot(out) / Math.max(far, 1e-4), 0, 1) * 0.9);
+  }, 1);
+  for (const [own, s] of each.entries()) {
     const a = new THREE.Vector3(...s.a), b = new THREE.Vector3(...s.b), d = b.clone().sub(a), long = d.length();
     d.normalize();
     const to = eye.clone().sub(a.clone().add(b).multiplyScalar(0.5)); // the side the photo saw
     to.addScaledVector(d, -to.dot(d)).normalize();
     const side = new THREE.Vector3().crossVectors(d, to), total = long + s.past;
-    const mean = s.r.reduce((x, y) => x + y, 0) / s.r.length, rings = Math.max(3, Math.min(90, Math.ceil(total / Math.max(mean * 1.2, 0.12))));
-    const wob = [rnd() * 6, rnd() * 6, rnd() * 6], first = pos.length / 3, seed = rnd() * 9;
+    const mean = s.r.reduce((x, y) => x + y, 0) / s.r.length, rings = Math.max(3, Math.min(160, Math.ceil(total / Math.max(mean * 0.5, 0.05))));
+    const wob = [rnd() * 6, rnd() * 6, rnd() * 6], first = pos.length / 3, seed = 20 + rnd() * 9;
     const thick = (t: number) => { const k = THREE.MathUtils.clamp(t, 0, 1) * (s.r.length - 1), i = Math.min(Math.floor(k), s.r.length - 2); return s.r[i] + (s.r[i + 1] - s.r[i]) * (k - i); };
     // no log is straight: how far its middle lies beside the line from end to end, as the photo shows it
     const beside = (t: number) => { const q = s.bend; if (!q) return 0; const k = THREE.MathUtils.clamp(t, 0, 1) * (q.length - 1), i = Math.min(Math.floor(k), q.length - 2); return q[i] + (q[i + 1] - q[i]) * (k - i); };
     const put = (l: number, j: number, r: number, cap: number, out: THREE.Vector3) => {
       const f = (j / ROUND) * Math.PI * 2, x = Math.sin(f), z = Math.cos(f);
       v.copy(a).addScaledVector(d, l).addScaledVector(side, x * r + beside(l / long)).addScaledVector(to, z * r);
-      pos.push(v.x, v.y, v.z); nor.push(out.x, out.y, out.z); axis.push(d.x, d.y, d.z);
+      pos.push(v.x, v.y, v.z); nor.push(out.x, out.y, out.z); axis.push(d.x, d.y, d.z); open.push(free(own, v, out));
       // (below the end of what it shows, the photo's wood runs back again)
       const c = Math.abs(l / long) * (s.long - 1);
       uv.push((Math.min(c, s.long - 1) + 0.5) / WIDE, (s.row + 2 + 24 + x * 22) / tall);
       if (cap) at.push(x * r, z * r, s.rough, -mean); else at.push(l + seed, f * mean, s.rough, mean);
     };
+    // (turned on no lathe: it thickens and thins, is never quite round, and swells where branches grew)
+    const radius = (l: number, f: number) => thick(l / long) * (1 + s.rough * (0.035 * Math.sin(2 * f + wob[0] + l * 0.9) + 0.022 * Math.sin(3 * f + wob[1] - l * 1.7) + 0.018 * Math.sin(l * 5 + wob[2]) + 0.014 * Math.sin(l * 13.7 + wob[0] + f)))
+      + swell(l + seed, f / (2 * Math.PI), mean, s.rough);
     for (let i = 0; i <= rings; i++) {
-      const l = -s.past + (total * i) / rings, r0 = thick(l / long);
+      const l = -s.past + (total * i) / rings;
       for (let j = 0; j <= ROUND; j++) {
-        const f = (j / ROUND) * Math.PI * 2, r = r0 * (1 + 0.035 * s.rough * (Math.sin(2 * f + wob[0] + l * 0.9) + 0.6 * Math.sin(3 * f + wob[1] - l * 1.7) + 0.5 * Math.sin(l * 5 + wob[2])));
-        put(l, j, r, 0, n.copy(side).multiplyScalar(Math.sin(f)).addScaledVector(to, Math.cos(f)).clone());
+        const f = ((j % ROUND) / ROUND) * Math.PI * 2, r = radius(l, f), along = (radius(l + 0.02, f) - radius(l - 0.02, f)) / 0.04, round = (radius(l, f + 0.1) - radius(l, f - 0.1)) / 0.2 / r;
+        n.copy(side).multiplyScalar(Math.sin(f) - round * Math.cos(f)).addScaledVector(to, Math.cos(f) + round * Math.sin(f)).addScaledVector(d, -along).normalize();
+        put(l, j, r, 0, n.clone());
       }
     }
     const w = ROUND + 1;
@@ -122,14 +155,14 @@ function shape(each: Stick[], tall: number, eye: THREE.Vector3): THREE.BufferGeo
       put(l, 0, 0, 1, out);
       for (let j = 0; j <= ROUND; j++) {
         const q = (from + j) * 3, f = (j / ROUND) * Math.PI * 2;
-        pos.push(pos[q], pos[q + 1], pos[q + 2]); nor.push(out.x, out.y, out.z); axis.push(d.x, d.y, d.z);
+        pos.push(pos[q], pos[q + 1], pos[q + 2]); nor.push(out.x, out.y, out.z); axis.push(d.x, d.y, d.z); open.push(open[from + j]);
         uv.push(uv[(from + j) * 2], uv[(from + j) * 2 + 1]); at.push(Math.sin(f) * mean, Math.cos(f) * mean, s.rough, -mean);
         if (j) index.push(...(way > 0 ? [c, c + j, c + j + 1] : [c, c + j + 1, c + j]));
       }
     }
   }
   const g = new THREE.BufferGeometry();
-  for (const [k, q, size] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['at', at, 4], ['axis', axis, 3]] as const) g.setAttribute(k, new THREE.Float32BufferAttribute(q as number[], size));
+  for (const [k, q, size] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['at', at, 4], ['axis', axis, 3], ['open', open, 1]] as const) g.setAttribute(k, new THREE.Float32BufferAttribute(q as number[], size));
   g.setIndex(index);
   return g;
 }

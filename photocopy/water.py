@@ -882,7 +882,8 @@ def cut_banks(w) -> None:
     # where it last came down, a few metres at a time, is not the same height all along
     rough = sum(a * (v := ndimage.gaussian_filter(rng.standard_normal(h.shape), m / g.cell)) / v.std() for a, m in ((.06, 1.3), (.07, 4)))
     T = np.maximum(T, .1)
-    step = np.minimum(.75 * T, 2.4) * np.clip(1 + 4 * rough, .5, 1.5)
+    # (roots hold a metre or so; the gravel and loam under them lie as loose earth lies, not much steeper than one can walk up)
+    step = np.minimum(.62 * T, 1.25) * np.clip(1 + 4 * rough, .5, 1.5)
     lip = 1 - .6 * step / T
     half = np.clip(.65 * np.maximum(g.cell, .8) * lean / T, .02, .2)  # a cell or two from its foot to its lip
     now = _stepped(over, T, step, lip, half)
@@ -987,7 +988,13 @@ def banks(w, r: int, k: np.ndarray) -> np.ndarray:
     up = lambda a: a if a.shape == k.shape else a.repeat(2, 0).repeat(2, 1)
     soft = np.isin(k, (surface.SOIL, surface.GRASS, surface.FOREST, surface.SCRUB, surface.FIELD, surface.ROCK, surface.BED))
     k = k.copy()
-    k[up(bare) & soft & ~up(both)] = surface.GRAVEL
+    # and the bare top of a bar, higher than the last flood came, is the same stones and grit: no loam lies there
+    gy, gx = np.gradient(ndimage.gaussian_filter(w.ground[r], 1), g.cell)
+    crown = up(near & (green < .03) & (np.hypot(gx, gy) < .22)) & (k == surface.SOIL)
+    lab, n = ndimage.label(crown | up(bare))
+    if n:
+        crown &= np.isin(lab, np.unique(lab[up(bare) & (lab > 0)]))
+    k[(up(bare) & soft | crown) & ~up(both)] = surface.GRAVEL
     if r == 0 and w.data.get("ocean"):
         sea = w.data["water_sea"][0]
         if sea is not None and sea.any():  # the strip the waves work, where the shore is gentle

@@ -106,6 +106,19 @@ def test_a_pavement_seen_in_brick_is_cut_out_of_the_run():
     assert P[runs[1][0]].tolist() == P[runs[1][0] - 1].tolist()
 
 
+def test_a_path_across_a_cliff_is_a_narrow_shelf():
+    path = road([(-80, -60), (-30, -60)], "pedestrian")
+    w = town("IT", [path])
+    x, z = w.grids[0].centres()
+    x, z = np.broadcast_arrays(x, z)
+    w.ground[0] = np.where((x < -15) & (z < -30), (-60 - z) * 1.0, 0).astype(np.float32)
+    paving.lay(w)
+    assert 1.6 <= surface.width_of(path) <= 2.8
+    e = np.linspace(-1, 1, 9)
+    h = np.stack([w.height(np.full(9, q), -60 + e) for q in (-65, -55, -45)])
+    assert np.ptp(h, axis=1).max() < .9  # where the slope had two metres
+
+
 def test_an_open_place_ends_at_the_kerb():
     # a kerb along z = 0, the pavement 4 m broad on its south side; a place lies on the middle of it
     n = 41
@@ -165,17 +178,6 @@ def test_a_street_is_cut_by_an_area_with_bits_hanging_on_it(monkeypatch):
     assert paving._less(line, square).length == pytest.approx(7)
 
 
-def test_a_path_across_a_cliff_is_a_narrow_shelf():
-    path = road([(-80, -60), (-30, -60)], "pedestrian")
-    w = town("IT", [path])
-    x, z = w.grids[0].centres()
-    x, z = np.broadcast_arrays(x, z)
-    w.ground[0] = np.where((x < -15) & (z < -30), (-60 - z) * 1.0, 0).astype(np.float32)
-    paving.lay(w)
-    assert 1.6 <= surface.width_of(path) <= 2.8
-    e = np.linspace(-1, 1, 9)
-    h = np.stack([w.height(np.full(9, q), -60 + e) for q in (-65, -55, -45)])
-    assert np.ptp(h, axis=1).max() < .9  # where the slope had two metres
 
 
 def test_a_word_on_the_road_stands_clear_of_the_stop_line():

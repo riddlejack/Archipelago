@@ -162,3 +162,16 @@ def test_a_careful_look_is_sent_where_it_pays(tmp_path):
     assert "house.wall" not in [q["fact"] for q in review.rank(w)]  # what was told is not asked again
     text = review.sheet(w, tmp_path, ask=False)
     assert "touches" in text and (tmp_path / "review" / "look.md").read_text(encoding="utf-8").startswith("Where a look pays most")
+
+
+def test_a_flower_set_by_hand_stands_where_it_was_put():
+    from types import SimpleNamespace
+    from photocopy import plants
+    said = []
+    w = SimpleNamespace(frame=geo.Frame(43.8, -110.56), height=lambda x, z: np.zeros(1), note=lambda *a: said.append(a), data=dict(trees=np.zeros((0, 12), np.float32), touches=[
+        dict(plant="Musk thistle", at="43.8,-110.56", height=1.2), dict(plant="Artemisia tridentata", at="43.8001,-110.56"), dict(plant="Nowhere weed", at="43.8,-110.56")]))
+    touches.green(w)
+    assert len(w.data["touches_wrong"]) == 1 and len(w.data["trees"]) == 0 and "Carduus nutans" in said[0][3]
+    got = plants.by_hand(w.data["set"], 8)
+    assert [q["form"] for q in got["kinds"]] == ["thistle", "sage"] and got["kinds"][0]["colour"] and got["at"][0][3] == 1.2
+    assert abs(got["at"][1][2] + 11.1) < .2

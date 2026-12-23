@@ -33,6 +33,8 @@ export interface BridgesDoc {
   mesh?: { vertices: number; position: string; normal: string; stuff: string; colour: string; size: string; water: string; arc?: string; index: string; spans: string };
   /** 12 numbers a member (kit.py), and the groups they are drawn in */
   members?: { count: number; file: string; groups: string };
+  /** fences the map has (fences.py), as members too */
+  fences?: { count: number; file: string; groups: string };
   /** the face of its stones, out of the library: rock-faced ones, then dressed ones */
   stone?: { steep: number; list: Surface[] };
   /** metres between the tides */
@@ -76,7 +78,10 @@ export class Bridges {
     const out = new Bridges(), B = doc.bridges;
     if (!B) return out;
     if (B.mesh) await out.solid(src, B, layers);
-    if (B.members) await out.frame(src, B, layers);
+    if (B.members) await out.frame(src, B.members, layers);
+    // where a photo shows posts and rails they stand as it has them (sticks.ts), and the map's fence is not put up a second time
+    const own = (doc.photos ?? []).flatMap((p) => p.unfold?.sticks?.each ?? []);
+    if (B.fences) await out.frame(src, B.fences, layers, (x, z) => own.some((s) => Math.min(Math.hypot(s.a[0] - x, s.a[2] - z), Math.hypot(s.b[0] - x, s.b[2] - z)) < 10));
     return out;
   }
 
@@ -129,12 +134,19 @@ export class Bridges {
     return m;
   }
 
-  private async frame(src: Source, B: BridgesDoc, layers: Layers): Promise<void> {
-    const [file, groups] = await Promise.all([src.bin(B.members!.file), src.bin(B.members!.groups)]);
+  private async frame(src: Source, B: { file: string; groups: string }, layers: Layers, not?: (x: number, z: number) => boolean): Promise<void> {
+    const [file, groups] = await Promise.all([src.bin(B.file), src.bin(B.groups)]);
     const M = new Float32Array(file), G = new Float32Array(groups), shapes = [boxShape(), ropeShape(), flatShape()], mats = [memberMaterial(0, layers), memberMaterial(1, layers), memberMaterial(2, layers)], dark = memberCaster(), heart = depthOnly();
     const solid: number[] = []; // all but nets and fences, which throw next to no shadow; railings do, on whoever walks beside them
     for (let i = 0; i < G.length; i += 9) {
-      const first = G[i], n = G[i + 1], k = G[i + 2], a = new Float32Array(n * 4), b = new Float32Array(n * 4), c = new Float32Array(n * 4), thick = new Float32Array(n);
+      const first = G[i], k = G[i + 2];
+      let n = G[i + 1];
+      if (not) { // close up
+        let to = first;
+        for (let j = first; j < first + n; j++) if (!not((M[j * 12] + M[j * 12 + 4]) / 2, (M[j * 12 + 2] + M[j * 12 + 6]) / 2)) M.copyWithin(to++ * 12, j * 12, (j + 1) * 12);
+        if (!(n = to - first)) continue;
+      }
+      const a = new Float32Array(n * 4), b = new Float32Array(n * 4), c = new Float32Array(n * 4), thick = new Float32Array(n);
       for (let j = 0; j < n; j++) {
         const o = (first + j) * 12;
         a.set(M.subarray(o, o + 4), j * 4); b.set(M.subarray(o + 4, o + 8), j * 4); c.set(M.subarray(o + 8, o + 12), j * 4);
@@ -420,6 +432,12 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null): THREE.MeshS
     }).ElseIf(stuff.equal(WOOD), () => {
       const w = sampleLayer(L, vec2(v, u).div(1.6), int(15)), g = smoothstep(0.12, 0.02, px);
       col.mulAssign(mix(vec3(1), w.tint, g)).mulAssign(cloud.mul(0.4).add(0.8)); tilt.assign(w.relief.yx.mul(g).mul(0.6)); rough.assign(0.85);
+      If(size.greaterThan(0.05).and(flat.lessThan(0.5)), () => { // upright boards side by side, each cut from its own tree and grey in its own way
+        const b = u.div(size), lot = h1(floor(b).mul(0.417).add(3.3)), gap = clamp(float(0.006).sub(float(0.5).sub(abs(fract(b).sub(0.5))).mul(size)).div(max(px, 1e-4)).add(0.5), 0, 1).mul(smoothstep(size.mul(0.5), size.mul(0.1), px));
+        const grain = texture(noiseTexture(), vec2(u.div(0.11).add(lot.mul(7)), v.div(2.9).add(lot.mul(3)))).b.sub(0.5).mul(smoothstep(0.012, 0.002, px)), wet = texture(noiseTexture(), vec2(u.div(3.1), v.div(9))).r.sub(0.5);
+        col.assign(vec3(tone).mul(lot.sub(0.5).mul(0.36).mul(smoothstep(size.mul(1.2), size.mul(0.3), px)).add(1)).mul(grain.mul(0.5).add(1)).mul(wet.mul(0.4).add(1)).mul(oneMinus(gap.mul(0.72))));
+        tilt.assign(vec2(grain.mul(0.35), 0));
+      });
     }).Else(() => { // painted, and smooth to look at
       col.assign(weathered(tone, p, u, float(0.7))); rough.assign(0.5);
     });
