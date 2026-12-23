@@ -19,7 +19,8 @@ function colour(v: unknown): number[] | null {
   const s = v.trim().toLowerCase().replace(/^#/, ''), hex = NAMED[s] ?? (/^[0-9a-f]{3}$/.test(s) ? [...s].map((c) => c + c).join('') : s);
   if (!/^[0-9a-f]{6}$/.test(hex)) return null;
   const c = linear(hex), grey = 0.21 * c[0] + 0.72 * c[1] + 0.07 * c[2], hi = Math.max(...c), pure = (hi - Math.min(...c)) / Math.max(hi, 1e-3);
-  return c.map((q) => Math.min(0.8, Math.max(0.012, grey + (q - grey) * (1 - 0.55 * pure ** 1.5))) * (1 - 0.25 * pure));
+  const [r, g, b] = c.map((q) => Math.min(0.8, Math.max(0.012, grey + (q - grey) * (1 - 0.55 * pure ** 1.5))) * (1 - 0.25 * pure)), low = 0.13 * Math.max(r, g, b);
+  return [Math.max(r, low), Math.max(g, low, 0.36 * b), Math.max(b, low * 0.6)]; // (no paint for walls is as pure as a word for a colour, blue least of all)
 }
 
 const SHAPES: Record<string, RoofShape> = { flat: 'flat', gabled: 'gabled', gambrel: 'gabled', saltbox: 'gabled', round: 'gabled', hipped: 'hipped', half_hipped: 'hipped', 'hipped-and-gabled': 'hipped', mansard: 'mansard', pyramidal: 'pyramidal', cone: 'pyramidal', dome: 'dome', spherical: 'dome', onion: 'onion', skillion: 'skillion', lean_to: 'skillion', sawtooth: 'flat' };
