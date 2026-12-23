@@ -63,11 +63,16 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
   const hedge = (p: number[][], up: number, seed: number): void => {
     const h = [0.6, 0.8, 1, 1.3, 1.6, 2].reduce((a, b) => (Math.abs(Math.log(b / up)) < Math.abs(Math.log(a / up)) ? b : a)), long = +Math.min(1.5, 0.36 + 0.62 * h).toFixed(2), wide = +(0.26 + 0.3 * h).toFixed(2);
     let kind = known.get(h);
-    if (kind === undefined) { known.set(h, (kind = kinds.length)); kinds.push({ form: 'hedge', name: `${name} hedge`, leaf, bloom: null, h: [h, h], box: [long, wide, 0.012, blade, set] } as Hedges['kinds'][number]); }
+    if (kind === undefined) {
+      known.set(h, (kind = kinds.length));
+      for (const box of [[long, wide], [wide, 0.2]]) kinds.push({ form: 'hedge', name: `${name} hedge`, leaf, bloom: null, h: [h, h], box: [...box, 0.012, blade, set] } as Hedges['kinds'][number]);
+    }
     const far = [0];
     for (let i = 1; i < p.length; i++) far.push(far[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]));
     const L = far[far.length - 1], n = Math.max(1, Math.round(L / (long * 0.92))), at = (s: number): number[] => { let i = 0; while (i < far.length - 2 && far[i + 1] < s) i++; const t = Math.min(1, Math.max(0, (s - far[i]) / (far[i + 1] - far[i] || 1))); return [p[i][0] + (p[i + 1][0] - p[i][0]) * t, p[i][1] + (p[i + 1][1] - p[i][1]) * t]; };
     for (let k = 0; k < n; k++) { const s = ((k + 0.5) * L) / n, [x, z] = at(s), a = at(s - long / 2), b = at(s + long / 2); rows.push(kind, x, z, h * (0.985 + 0.03 * dice(seed, k)), Math.atan2(b[1] - a[1], b[0] - a[0]) + (dice(k, seed) < 0.5 ? Math.PI : 0), 1, 0.92 + 0.16 * dice(seed, k, 'l')); }
+    // a piece is in leaf along its sides alone: a thin one stands across either end, or one would look into the bare middle
+    for (const s of [0.05, L - 0.05]) { const [x, z] = at(s), a = at(s < L / 2 ? 0 : L - 0.3), b = at(s < L / 2 ? 0.3 : L); rows.push(kind + 1, x, z, h * 0.985, Math.atan2(b[1] - a[1], b[0] - a[0]) + Math.PI / 2, 1, 1); }
   };
   const build = (style: Style, p: number[][], up: number, id: string, piers: boolean): void => {
     if (p.length < 2) return;
