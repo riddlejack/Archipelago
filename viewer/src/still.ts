@@ -5,7 +5,7 @@
 //   at=x,y,z,yaw,pitch,vfov as in a link to a view
 //   up= right= back=        metres, as seen from there;  over= metres above the ground instead of up
 //   turn= down= vfov=       degrees;  hour= the clock there
-//   lay=1                   with the photo laid on the place;  colours=photo  as the photo had them, not as they are
+//   lay=1                   with the photo laid on the place;  colours=photo  the photo as it was edited, not as the place is
 
 import type { App } from './app';
 import type { Pose } from './load';

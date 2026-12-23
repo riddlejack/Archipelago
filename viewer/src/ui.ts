@@ -107,7 +107,7 @@ export class Ui {
     if (doc.photos.some((p) => p.unfold)) tool('unfold', 'Stand up what the photo shows (U)', (b) => on.unfold(flip(b))).setAttribute('aria-pressed', 'true');
     tool('names', 'Names (N)', (b) => on.names(flip(b))).setAttribute('aria-pressed', 'true');
     tool('receipt', 'What is real here', () => this.sheet.toggleAttribute('open'));
-    if (doc.photos.length) tool('truth', 'The colours of the place, not of the photo (C)', (b) => on.truth(flip(b)));
+    if (doc.photos.length) tool('truth', 'The photo without its edit, in the colours of the place (C)', (b) => on.truth(flip(b)));
     tool('shutter', 'Long exposure (L)', () => on.shutter());
     tool('still', 'Save a picture', () => on.still());
     if (typeof MediaRecorder !== 'undefined') tool('film', 'Film a short clip', () => on.film());
