@@ -1422,6 +1422,8 @@ def layout(b) -> None:
         b.strips = [(-12.9, -9.8, .17, "foot", (0, 0)), (-9.4, 9.4, 0, "cars", (3, 3)), (9.8, 12.9, .17, "cycle", (1, 1))]
     elif was == "brooklyn":  # since 2021 the innermost lane towards Manhattan is for bicycles
         b.strips = [(-12.8, -3.5, 0, "cars", (0, 3)), (-2.7, 2.7, b.more["prom"], "foot", (0, 0)), (3.5, 6.1, 0, "cycle", (1, 1)), (6.4, 12.8, 0, "cars", (2, 0))]
+    elif was == "towerbridge":  # a roadway of 35 feet and footways of twelve and a half
+        b.strips = [(-9.0, -5.6, .17, "foot", (0, 0)), (-5.33, 5.33, 0, "cars", (1, 1)), (5.6, 9.0, .17, "foot", (0, 0))]
     elif was == "manhattan":  # from Manhattan: trains beneath the upper roads, a path of its own either side
         b.strips = [(-17.7, -15.2, 0, "cycle", (1, 1)), (-13.9, -6.8, 0, "rail", (1, 1)), (-13.9, -6.8, 6.1, "cars", (0, 2)), (-5.5, 5.5, 0, "cars", (2, 1)), (6.8, 13.9, 0, "rail", (1, 1)), (6.8, 13.9, 6.1, "cars", (2, 0)), (15.2, 17.7, 0, "foot", (0, 0))]
     if b.strips:

@@ -273,6 +273,14 @@ def test_tower_bridge_keeps_its_parts_where_they_belong():
         assert not ((s[rails].min(1) < t + 9) & (s[rails].max(1) > t - 9)).any()
 
 
+def test_tower_bridge_carries_two_lanes_either_side_of_its_middle():
+    b = bridge(L=326.0, half=9.0, piers=[125.0, 213.0], **facts("tower bridge"))
+    greats.layout(b)
+    road = [q for q in b.strips if q[3] == "cars"]
+    assert b.road == (-5.33, 5.33) and [q[:2] for q in road] == [b.road] and road[0][4] == (1, 1)
+    assert all(abs(q[0]) <= 9 and abs(q[1]) <= 9 for q in b.strips)
+
+
 def test_a_pier_mapped_as_land_keeps_its_ring():
     b = bridge(water=0.0, **{k: v for k, v in facts("golden gate bridge").items()})
     b.more["on"] = b.s > 300  # one tower near the shore, the other far out
