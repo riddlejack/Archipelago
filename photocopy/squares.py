@@ -1,0 +1,154 @@
+"""Squares, terraces and yards that are paved: laid in stone from edge to edge, over the ground's grid, which is too coarse for a joint.
+
+The courses run dead straight, with the longest front that stands on the square, as masons lay them: they start from a wall and a line."""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import shapely
+from scipy import ndimage, spatial
+
+from . import surface
+
+CELL = 2.0  # how far apart the points are: the ground is not flat
+MOST = 160_000  # square metres of it at most, the nearest first
+GREEN = ("grass", "garden", "park", "flowerbed", "fountain", "water", "pond", "swimming_pool", "playground", "pitch", "wood", "forest", "scrub", "shrub", "basin", "reflecting_pool")
+OPEN = ("plaza", "pedestrian", "marketplace", "square", "courtyard", "forecourt")
+
+
+def find(w, plan, kinds: dict, pick) -> list[tuple]:
+    """(polygon, what it is laid with) for each. `kinds`: a mapped surface's own stone; `pick`: what they use here if the map does not say."""
+    out = []
+    near = w.data["near"]
+    for f in near.get("land_use", []) + near.get("land", []) + near.get("infrastructure", []):
+        c, said = f.props.get("class") or f.props.get("subtype"), f.props.get("surface") or ""
+        if c not in OPEN or f.geom.geom_type not in ("Polygon", "MultiPolygon") or said in ("asphalt", "gravel", "grass", "dirt", "sand", "wood", "compacted", "fine_gravel", "unpaved", "ground"):
+            continue
+        q = shapely.make_valid(f.geom)
+        c = q.representative_point()
+        out.append((q, kinds[said] if said in kinds else pick(c.x, c.y)))
+    out.sort(key=lambda t: t[0].area)  # the smaller lies on the greater
+    if not out:
+        return []
+    grass = [f.geom for f in near.get("land_use", []) + near.get("land", []) + near.get("water", []) if (f.props.get("class") or f.props.get("subtype")) in
+             GREEN and f.geom.geom_type in ("Polygon", "MultiPolygon")]
+    # greenery on a square is on it; a park round a square is not
+    size = max(q.area for q, _ in out)
+    taken = [plan.asphalt.buffer(.02), *(h.buffer(-.15) for h in plan.houses), *(shapely.make_valid(g) for g in grass if g.area < size * .6)]
+    tree, taken = shapely.STRtree(taken), np.asarray(taken, object)
+    free, done, area = [], [], 0.0
+    for q, laid in out:
+        q = q.intersection(plan.box)
+        hit = taken[tree.query(q, predicate="intersects")] if not q.is_empty else ()
+        q = q.difference(shapely.union_all([*hit, *done])) if len(hit) or done else q
+        for g in getattr(q, "geoms", [q]):
+            if g.geom_type == "Polygon" and g.area > 12 and not g.buffer(-.6).is_empty:
+                free.append((g, laid))
+        done.append(out[len(done)][0])
+    free.sort(key=lambda t: t[0].distance(shapely.Point(0, 0)))
+    keep = []
+    for g, laid in free:
+        if area < MOST:
+            keep.append((g, laid))
+            area += g.area
+    return keep
+
+
+def heading(poly, fronts) -> tuple[float, float]:
+    """Which way the courses run, and how far off the first joint is: with the longest front on its edge, or its own longest side."""
+    best, line = 0.0, None
+    tree, houses = fronts
+    if tree is not None:
+        for i in tree.query(poly, predicate="dwithin", distance=9):
+            c = np.asarray(houses[i].exterior.simplify(.8).coords)[:, :2]
+            a, b = c[:-1], c[1:]
+            l = np.hypot(*(b - a).T)
+            for k in np.argsort(-l)[:6]:
+                side = shapely.LineString([a[k], b[k]])
+                if l[k] > max(best, 8) and side.centroid.distance(poly) < 9:
+                    best, line = l[k], (a[k], b[k])
+    if line is None:
+        c = np.asarray(shapely.minimum_rotated_rectangle(poly).exterior.coords)[:, :2]
+        k = int(np.argmax(np.hypot(*np.diff(c, axis=0).T)))
+        line = c[k], c[k + 1]
+    way = math.atan2(line[1][1] - line[0][1], line[1][0] - line[0][0])
+    return way, float(line[0] @ np.array([-math.sin(way), math.cos(way)]))
+
+
+def lay(w, houses: list, found: list, tint, high: float) -> None:
+    """w.data["squares"] gets `found`, on top of what it has: points (x, z, how high, along the courses, across them, what it is laid with,
+    its colour), and triangles. `high`: the kerb, which a square beside a street is level with."""
+    kerb = w.data["kerbs"]
+    kerb = spatial.cKDTree(kerb[kerb[:, 10] > .05, :2]) if (kerb[:, 10] > .05).any() else None
+    houses = np.asarray(houses, object)
+    fronts = (shapely.STRtree(houses) if len(houses) else None, houses)
+    old = w.data.get("squares")
+    P, I, n = ([old[0]], [old[1]], len(old[0])) if old else ([], [], 0)
+    for g, laid in found:
+        way, off = heading(g, fronts)
+        a, b, c, d = g.bounds
+        xs, zs = np.arange(math.floor(a / CELL) * CELL, c, CELL), np.arange(math.floor(b / CELL) * CELL, d, CELL)
+        cells = shapely.box(np.repeat(xs, len(zs)), np.tile(zs, len(xs)), np.repeat(xs, len(zs)) + CELL, np.tile(zs, len(xs)) + CELL)
+        shapely.prepare(g)
+        whole = shapely.contains_properly(g, cells)
+        corner = shapely.get_coordinates(cells[whole]).reshape(-1, 5, 2)[:, :4]
+        tri = [np.concatenate([corner[:, [0, 1, 2]], corner[:, [0, 2, 3]]])] if len(corner) else []
+        for part in shapely.intersection(g, cells[~whole & shapely.intersects(g, cells)]):
+            for h in getattr(part, "geoms", [part]):
+                if h.geom_type == "Polygon" and h.area > 1e-3:
+                    tri.append(np.array([np.asarray(t.exterior.coords)[:3, :2] for t in shapely.constrained_delaunay_triangles(h).geoms]).reshape(-1, 3, 2))
+        if not tri:
+            continue
+        T = np.concatenate(tri)
+        u, v = T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]
+        turn = u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]
+        T = np.where((turn > 0)[:, None, None], T[:, ::-1], T)[np.abs(turn) > 1e-5].reshape(-1, 2)
+        p, which = np.unique(np.round(T * 500).astype(np.int64), axis=0, return_inverse=True)
+        p = p / 500
+        co, si = math.cos(way), math.sin(way)
+        near = np.clip((14 - kerb.query(p)[0]) / 8, 0, 1) if kerb is not None else np.zeros(len(p))
+        P.append(np.column_stack([p, .012 + (high + .025) * near * near * (3 - 2 * near), p @ [co, si], p @ [-si, co] - off, np.full(len(p), laid), np.tile(tint(laid, *g.centroid.coords[0]), (len(p), 1))]).astype(np.float32))
+        I.append(which.ravel().astype(np.uint32) + n)
+        n += len(p)
+    if P:
+        w.data["squares"] = np.concatenate(P), np.concatenate(I)
+
+
+def rest(w, k: np.ndarray, grid) -> tuple[np.ndarray, list]:
+    """Yards, forecourts and terraces the map has no name for, but where the ground was found to be paved: their outlines, traced from the
+    classes `k` of the ground. And `k` again, without the specks of green in them that nobody planted."""
+    from rasterio.features import shapes
+    from rasterio.transform import Affine
+    stone = np.isin(k, (surface.PAVING, surface.COBBLE))
+    near = w.data["near"]
+    planted = surface.rasterize([(f.geom, 1) for f in near.get("land_use", []) + near.get("land", []) if (f.props.get("class") or f.props.get("subtype")) in GREEN and f.geom.geom_type in ("Polygon", "MultiPolygon")], grid) > 0
+    green = np.isin(k, (surface.GRASS, surface.SOIL, surface.SCRUB, surface.FOREST, surface.GRAVEL)) & ~planted
+    at, count = ndimage.label(green)
+    if count:
+        size = np.bincount(at.ravel())
+        rim = ndimage.binary_dilation(green, iterations=2) & ~green
+        by = ndimage.grey_dilation(at, size=(5, 5)) * rim  # what each speck borders on
+        all_, paved = np.bincount(by.ravel(), minlength=count + 1), np.bincount((by * (stone | (k == surface.ASPHALT) | (k == surface.ROOFTOP))).ravel(), minlength=count + 1)
+        speck = (size * grid.cell ** 2 < 90) & (paved > .85 * np.maximum(all_, 1))
+        speck[0] = False
+        k = np.where(speck[at], surface.PAVING, k).astype(k.dtype)
+        stone = np.isin(k, (surface.PAVING, surface.COBBLE))
+    covered = surface.rasterize([(g, 1) for g in w.data.get("paved") or []], grid, all_touched=True) > 0
+    left = ndimage.binary_opening(stone & ~covered, iterations=max(1, round(.8 / grid.cell)))
+    if not left.any():
+        return k, []
+    t = Affine(grid.cell, 0, grid.cx - grid.half, 0, grid.cell, grid.cz - grid.half)
+    out = [shapely.geometry.shape(g) for g, v in shapes(left.astype(np.uint8), mask=left, transform=t) if v]
+    out = [shapely.make_valid(g.simplify(.75).buffer(.5, join_style="mitre")) for g in out if g.area > 40]
+    out.sort(key=lambda g: g.distance(shapely.Point(0, 0)))
+    keep, area = [], sum(g.area for g in w.data.get("open") or [])
+    for g in out:
+        if area > MOST:
+            break
+        for q in getattr(g, "geoms", [g]):
+            if q.geom_type == "Polygon" and q.area > 30:
+                keep.append(q)
+                area += q.area
+    return k, keep

@@ -244,7 +244,7 @@ def stand(u: dict, world, image: np.ndarray, alpha: np.ndarray, shown: dict | No
     mask = (alpha > 127) & big
     F = -c.rotation()[:, 2]
     gain = _light(c, shown, sun)
-    out, strips, taken, y0 = [], [], np.zeros(q.shape, np.uint8), 0
+    out, strips, places = [], [], []
     for s in find(mask):
         t = np.linspace(0.02, 0.98, 60)
         P = (s.a + t[:, None] * (s.b - s.a)) / k
@@ -274,16 +274,15 @@ def stand(u: dict, world, image: np.ndarray, alpha: np.ndarray, shown: dict | No
             continue
         over = [float(e[1] - np.ravel(world.height(e[0], e[2]))[0]) for e in E]
         level = abs(E[1][1] - E[0][1]) < 0.3 * long
-        if max(over) < 0.55 or level and max(over) < 0.9 and rad.mean() > 0.08:  # a bank of grass, the kerb
+        if max(over) < 0.55 or level and rad.mean() > 0.08 and (max(over) < 0.9 or max(over) < 1.8 and rad.max() > 1.55 * rad.min()):  # a bank of grass, the kerb
             continue
         # a foot in the grass, or past the edge of the photo, stands on the ground all the same
         on_past = _foot(E, bool(s.cut[0]), world)
         out.append(dict(a=[round(float(v), 3) for v in E[0]], b=[round(float(v), 3) for v in E[1]], r=[round(float(v), 4) for v in np.interp(np.linspace(0, 1, min(len(rad), 24)), np.linspace(0, 1, len(rad)), rad)],
-                        row=y0, long=strip.shape[1], past=round(on_past, 3), rough=round(rough, 2)))
+                        row=0, long=strip.shape[1], past=round(on_past, 3), rough=round(rough, 2)))
         strip = strip * gain
         strip *= min(1, 0.38 / max(float(np.median(strip.mean(-1))), 1e-3))  # (nothing that stands in the weather is whiter)
         strips.append(np.pad(strip, ((2, 2), (0, WIDE - strip.shape[1]), (0, 0)), mode="edge"))
-        y0 += ROWS + 4
         poly = lambda grow: np.vstack([m + n for m, n in ((s.a + tt * (s.b - s.a), side * grow * np.array([-(s.b - s.a)[1], (s.b - s.a)[0]]) / s.long) for side, tts in ((1, (0, 1)), (-1, (1, 0))) for tt in tts)])
         over = np.zeros((H, W), np.uint8)
         cv2.fillPoly(over, [np.int32(np.round(poly(1.1 * float(s.r.max()) + 0.5 * k)))], 1)
@@ -291,13 +290,34 @@ def stand(u: dict, world, image: np.ndarray, alpha: np.ndarray, shown: dict | No
         yy, xx = np.nonzero(over)
         al = np.clip((((np.column_stack([xx, yy]) + 0.5) - ends[0]) @ (ends[1] - ends[0])) / ((ends[1] - ends[0]) ** 2).sum(), 0, 1)
         same = np.abs(q[yy, xx] / np.polyval(line, al) - 1) < 0.12
-        taken[yy[same], xx[same]] = 1
+        places.append((yy[same], xx[same]))
+    whole = _built(out)
+    out, strips, places = ([v for v, k in zip(some, whole) if k] for some in (out, strips, places))
     if not out:
         return None
+    taken = np.zeros(q.shape, np.uint8)
+    for i, (s, at) in enumerate(zip(out, places)):
+        s["row"] = i * (ROWS + 4)
+        taken[at] = 1
     # one is darker than the rest for lying in their shade more often than for its wood
     lum = np.array([np.log(np.median(v[..., 1])) for v in strips])
     strips = [v * np.exp(0.6 * max(0.0, np.median(lum) - k)) for v, k in zip(strips, lum)]
+    # nor is any timber out in the weather as dark as it looks against a bright sky
+    strips = [v * max(1.0, 0.14 / float(np.median(v.mean(-1)))) ** 0.9 for v in strips]
     return out, np.concatenate(strips), taken > 0
+
+
+def _built(sticks: list[dict], post: float = 0.045, by: float = 0.7) -> list[bool]:
+    """Which of them somebody built: what is nailed together has a post in it. Thin ones by themselves are the stalks of a thistle."""
+    n = len(sticks)
+    group = list(range(n))
+    P = [np.linspace(s["a"], s["b"], 40) for s in sticks]
+    for i in range(n):
+        for j in range(i):
+            if np.linalg.norm(P[i][:, None] - P[j][None], axis=-1).min() < by:
+                group = [group[j] if g == group[i] else g for g in group]
+    stout = {g for g, s in zip(group, sticks) if np.mean(s["r"]) >= post}
+    return [g in stout for g in group]
 
 
 def without(alpha: np.ndarray, taken: np.ndarray) -> np.ndarray:

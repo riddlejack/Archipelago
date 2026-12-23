@@ -97,7 +97,7 @@ export class Shapes {
   readonly texture: THREE.DataTexture;
   /** near, middle, far. Attribute `at`: first texel of the point, texels from one shape to the next, which set, which part. */
   readonly levels: THREE.BufferGeometry[];
-  /** between near and middle, for the second row of a throng: the near shape with every other row and column of hair and clothes, and no bristles */
+  /** between near and middle, for the second row of a throng: the near shape with every other row and column of all but tops, and no bristles */
   readonly close: THREE.BufferGeometry;
   private readonly data: Float32Array;
   private readonly count: number[] = new Array(SETS).fill(0);
@@ -258,7 +258,7 @@ export class Shapes {
   }
 
   private level(level: number, sparse = false): THREE.BufferGeometry {
-    const at: number[] = [], index: number[] = [], step = sparse ? 2 : 1;
+    const at: number[] = [], index: number[] = [];
     // heads are not among the shapes but have a texture of their own (person-kit.ts): `at` says where in it, and whether skin, eye, lash, glasses or beard
     const { index: heads, eye, lash, glass, bristle, half } = this.kit, used = new Map<number, number>();
     for (const i of heads[level]) { if (sparse && i % half >= bristle) continue; let v = used.get(i); if (v === undefined) { used.set(i, (v = used.size)); const k = i % half; at.push(i * HEAD_TEXELS, k < eye ? 0 : k < lash ? 1 : k < glass ? 2 : k < bristle ? 3 : 4, Set.HEAD, k < eye ? Part.HEAD : Part.EYE); } index.push(v); }
@@ -270,7 +270,8 @@ export class Shapes {
         for (let i = 0; i < l.length; i += 3) { const a = id(l[i]), b = id(l[i + 1]), c = id(l[i + 2]); if (g.side < 0) index.push(a, c, b); else index.push(a, b, c); }
         return;
       }
-      const L = level === 0 ? (g.near ? { cols: every(step, g.cols), rows: every(step, g.rows) } : undefined) : level === 1 ? g.mid : g.far;
+      // a sleeve and a chest with fewer points than this leave a slit where they meet
+      const step = sparse && g.part !== Part.TOP && g.part !== Part.SLEEVE && g.part !== Part.COLLAR ? 2 : 1, L = level === 0 ? (g.near ? { cols: every(step, g.cols), rows: every(step, g.rows) } : undefined) : level === 1 ? g.mid : g.far;
       if (!L) return;
       const v0 = at.length / 4, nc = L.cols.length;
       for (const r of L.rows) for (const c of L.cols) at.push(this.base[g.set] + (this.first[gi] + r * (g.cols + 1) + c) * TEXELS, this.count[g.set] * TEXELS, g.set, g.part);

@@ -92,7 +92,11 @@ def test_people_get_their_trousers_back():
 
 def test_an_edited_photo_does_not_colour_the_ground(world, stood):
     from photocopy import dress, surface
-    u = stood["u"]
+    u, near = stood["u"], world.data["classes"][0].copy()
+    mown = near == surface.GRASS
+    mown[:, (np.arange(near.shape[1]) // 40) % 2 == 0] = False
+    near[mown] = surface.SOIL  # ploughed strips: it takes two kinds of ground to tell one from the other
+    world = replace(world, data=dict(world.data, classes=[near, *world.data["classes"][1:]]))
     h, w = u["free"].shape
     image = np.full((h, w, 3), (150, 120, 90), np.uint8)  # a brown day
     seen = dress.learn(world, u, image)
@@ -270,3 +274,108 @@ def test_a_small_thing_by_itself_stands_at_one_distance():
     out = unfold.lone(q, alpha)
     assert np.allclose(out[20:30, 30:38], 1 / 12)
     assert np.allclose(out[45:60], q[45:60])
+
+
+def test_no_pole_is_made_up_where_the_photo_looks_over_it():
+    import base64
+    from photocopy import unfold
+
+    class Flat:
+        def height(self, x, z, what="top"):
+            return np.zeros(np.shape(x))
+
+    c = Camera(width=400, height=300, x=0.0, y=1.6, z=0.0, yaw=90.0, pitch=5.0, roll=0.0, f=300.0)
+    free = np.full((300, 400), 1e-4, np.float32)
+    free[:, 200:] = 1 / 5  # on the right something stands five metres off, and hides what is behind it
+    o = unfold.overlooked(dict(camera=c, free=free), Flat())
+    on = np.unpackbits(np.frombuffer(base64.b64decode(o["bits"]), np.uint8))[:o["n"] ** 2].reshape(o["n"], o["n"])
+    at = lambda x, z: on[int((z - o["z"]) / o["cell"]), int((x - o["x"]) / o["cell"])]
+    assert at(40, -10) and not at(40, 10) and not at(-40, 0)
+
+
+def test_a_wood_felled_since_an_old_photo_stands_again():
+    from types import SimpleNamespace
+
+    from scipy import ndimage
+
+    from photocopy import surface, unfold
+    from photocopy.raster import Grid
+    from photocopy.camera import Camera
+    # an eye forty metres up; the photo is all wood on the left and all open ground on the right, and today trees stand only far off on the right
+    c, rng = Camera(600, 400, 0.0, 40.0, 0.0, 0, -8, 0, 500.0), np.random.default_rng(2)
+    n = rng.standard_normal((400, 600))
+    tall, flat = ndimage.gaussian_filter(n, (6, 1.2)), ndimage.gaussian_filter(n, (1.2, 6))
+    im = np.clip(110 + 35 * np.where(np.arange(600)[None] < 300, tall / tall.std(), flat / flat.std()), 0, 255).astype(np.uint8)
+    trees = np.zeros((400, 12), np.float32)
+    trees[:, 0], trees[:, 2], trees[:, 3], trees[:, 4] = rng.uniform(150, 260, 400), rng.uniform(-420, -300, 400), 12, 2.5
+    g = Grid(512, 512)
+    kinds = np.full((512, 512), surface.GRASS)
+    kinds[:, :240] = surface.BED  # a river takes no trees, whatever the photo looks like
+    w = SimpleNamespace(grids=[g], data=dict(classes=[kinds]), height=lambda x, z, what="ground": np.zeros(np.shape(x)))
+    Y, X = np.mgrid[0:400, 0:600]
+    R = c.rays(np.column_stack([X.ravel() + .5, Y.ravel() + .5]))
+    free = np.maximum(-R[:, 1] / 40 / (R @ -c.rotation()[:, 2]), 1 / 3000).reshape(400, 600).astype(np.float32)
+    got = unfold.as_they_stood(dict(camera=c, free=free, sure=None, wet=np.zeros((400, 600), bool)), w, trees, im, reach=600.0)
+    assert len(got) > 100 and got.shape[1] == 12
+    px = c.project(got[:, :3])[0]
+    assert (px[:, 0] < 330).all() and got[got[:, 2] > -500, 0].min() > -34
+
+
+def test_trees_by_guesswork_beside_the_lens_and_far_off_at_once():
+    from photocopy import unfold
+    from photocopy.camera import Camera
+    c = Camera(300, 200, 0.0, 1.6, 0.0, 0, 0, 0, 250.0)
+    trees = np.array([[2.5, 0, -3, 9, 2.4], [1, 0, -15, 9, 2], [-8, 0, -40, 12, 3], [10, 0, -90, 12, 3]], np.float32)
+    u = dict(camera=c, free=np.full((200, 300), 1 / 200, np.float32), near=np.zeros((200, 300), np.float32))
+    for old in (False, True):
+        for surveyed in (False, True):
+            assert unfold.gone(u, trees, surveyed, old).shape == (4,)
+    assert unfold.gone(u, trees, False)[1:].all()  # the photo sees two hundred metres
+
+
+def test_from_a_bluff_the_land_below_gives_the_scale(monkeypatch):
+    from types import SimpleNamespace
+
+    from photocopy import solid, unfold
+    from photocopy.camera import Camera
+    # a lens eighty metres up over a plain, a strip of the bluff's own edge at the foot of the frame that the network reads twice too near
+    c = Camera(300, 200, 0.0, 80.0, 0.0, 0, -12, 0, 300.0)
+    height = lambda x, z, what="ground": np.where(np.asarray(z, float) > -20, 70.0, 0.0)
+    w = SimpleNamespace(height=lambda x, z, what="ground": np.atleast_1d(height(x, z)), data={}, grids=[])
+    Y, X = np.mgrid[0:200, 0:300]
+    true = unfold.ground(w, c, np.column_stack([X.ravel() + .5, Y.ravel() + .5])).reshape(200, 300)
+    d = (true * 700 * np.where(true > 1 / 60, 2.2, 1)).astype(np.float32)
+    monkeypatch.setattr(unfold, "nearness", lambda image: d)
+    monkeypatch.setattr(unfold, "measured", lambda *a: True)
+    monkeypatch.setattr(solid, "standing", lambda *a: None)
+    u = unfold.unfold(w, c, np.zeros((200, 300, 3), np.uint8), log=lambda *a: None)
+    far = (true > 1 / 800) & (true < 1 / 150)
+    assert np.quantile(np.abs(u["free"][far] / true[far] - 1), .95) < .1
+
+
+def test_a_bank_of_bushes_that_leans_back_does_not_stand():
+    from photocopy import unfold
+    from photocopy.camera import Camera
+    c = Camera(300, 200, 0.0, 1.6, 0.0, 0, 0, 0, 250.0)
+    Y, X = np.mgrid[0:200, 0:300]
+    down = np.maximum(Y + .5 - 100, 1e-3) / 250
+    slope = down / 1.6 * 1.15  # a hand above the ground, all of it
+    wall = np.full((200, 300), 1 / 9)
+    q, stands = np.zeros((200, 300), np.float32), np.zeros((200, 300), bool)
+    stands[120:190, 10:130] = stands[60:140, 170:280] = True
+    q[120:190, 10:130], q[60:140, 170:280] = slope[120:190, 10:130], wall[60:140, 170:280]
+    stands[30:34, 20:260], q[30:34, 20:260] = True, 1 / 9  # and a rail
+    got = unfold.sprawl(q, c, stands)
+    assert got[135:175, 30:110].min() > .9 and got[60:140, 170:280].max() < .1 and got[30:34].max() < .1
+
+
+def test_a_glint_on_the_bonnet_and_a_patch_of_far_road_are_swept_away():
+    from photocopy import unfold
+    q, alpha = np.full((200, 300), 1 / 13, np.float32), np.zeros((400, 600), np.uint8)
+    hand = np.zeros((200, 300), bool)
+    hand[170:] = True
+    alpha[330:338, 300:316] = 255  # the glint
+    alpha[200:204, 100:220], q[98:104] = 255, 1 / 70  # the road
+    alpha[240:246, 50:400] = 255  # a rail thirteen metres off
+    got = unfold._swept(alpha, hand, q, 250.0)
+    assert not got[325:345].any() and not got[195:210].any() and (got[240:246, 50:400] == 255).all()

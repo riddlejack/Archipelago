@@ -11,7 +11,7 @@ export const PATCH = 0.8;
 export const PIECE = 0.9;
 
 /** The broadest step as numbers: its heights, 0 to 1, and how it is laid (see `sides` and `bays` in grain.ts, which this must follow). */
-export interface Broad { heights: Float32Array; side: number; metres: number; depth: number; turns: boolean; ways: number; lie?: readonly [number, number, number] }
+export interface Broad { heights: Float32Array; /** those of the kind's other square */ other: Float32Array; side: number; metres: number; depth: number; turns: boolean; ways: number; lie?: readonly [number, number, number] }
 
 const HOPS = 12; // corners from an open edge that still feel it
 const SLANT = 0.6; // how far it may stand out for each metre from there
@@ -73,10 +73,10 @@ function greys(d: Uint16Array, n: number): { wave: Read; billow: Read; rag: Read
 
 /** How high the step stands at a point that faces `n`, 0 to 1, read from squares `level` times halved. */
 function stands(b: Broad, { wave, billow, rag }: ReturnType<typeof greys>): (x: number, y: number, z: number, nx: number, ny: number, nz: number, level: number) => number {
-  const at: Read[] = [];
-  for (let d = b.heights, n = b.side; n >= 2; d = halve(d, n), n >>= 1) at.push(reader(d, n));
+  const finer = (h: Float32Array) => { const at: Read[] = []; for (let d = h, n = b.side; n >= 2; d = halve(d, n), n >>= 1) at.push(reader(d, n)); return at; };
+  const at = finer(b.heights), two = b.other === b.heights ? at : finer(b.other);
   const L = b.turns ? undefined : b.lie, M = b.metres;
-  const face = (x: number, y: number, z: number, T: number[], B: number[], over: number, h: (u: number, v: number) => number) => {
+  const face = (x: number, y: number, z: number, T: number[], B: number[], over: number, h: Read, h2: Read) => {
     if (L) {
       const p = L[0] * T[0] + L[1] * T[1] + L[2] * T[2], q = L[0] * B[0] + L[1] * B[1] + L[2] * B[2], long = Math.hypot(p, q), k = smooth(0.05, 0.25, long), e = Math.max(long, 0.02);
       let u = (p / e) * k, v = (q / e) * k + 1 - k;
@@ -93,20 +93,20 @@ function stands(b: Broad, { wave, billow, rag }: ReturnType<typeof greys>): (x: 
         const [p, q] = chaos(i, j), d = Math.hypot(i + p * 0.7 + 0.15 - X, j + q * 0.7 + 0.15 - Y);
         if (d < d1) { d2 = d1; i2 = i1; j2 = j1; d1 = d; i1 = i; j1 = j; } else if (d < d2) { d2 = d; i2 = i; j2 = j; }
       }
-      const patch = (i: number, j: number) => { const [p, q, r] = chaos(i + 71.5, j + 71.5); return h(u * (fract(r * 7) >= 0.5 ? 1 : -1) + p, v * (r >= 0.5 ? 1 : -1) + q); };
+      const patch = (i: number, j: number) => { const [p, q, r] = chaos(i + 71.5, j + 71.5); return (fract(r * 7) >= 0.5 ? h2 : h)(u * (r >= 0.5 ? 1 : -1) + p, v * (r >= 0.5 ? 1 : -1) + q); };
       const t = (1 - smooth(0, 0.09, d2 - d1)) * 0.5;
       return t > 0 ? patch(i1, j1) * (1 - t) + patch(i2, j2) * t : patch(i1, j1);
     }
     const q = v / 0.83 + wave(u / 9, v / 5.2) * 5, i = Math.floor(q), f = q - i, shift = billow(u / 9, v / 5.2) * 3, r = (k: number) => u / PIECE + shift + k * 0.381966;
     const X = r(i), j = Math.floor(X), g = X - j, up = Math.min(f, 1 - f) * 0.83, along = Math.min(g, 1 - g) * PIECE;
-    const piece = (k: number, l: number) => { const [p, , c] = chaos(k, l); return h(u * (c >= 0.5 ? 1 : -1) + p, v + fract(k * 0.56984)); };
+    const piece = (k: number, l: number) => { const [p] = chaos(k, l), two = l + (chaos(k, 7.5)[2] >= 0.5 ? 1 : 0); return (two & 1 ? h2 : h)(u + p, v + fract(k * 0.56984)); };
     const t = (1 - smooth(0, 0.05, Math.min(up, along))) * 0.5;
     if (t <= 0) return piece(i, j);
     const k = i + (f >= 0.5 ? 1 : -1);
     return piece(i, j) * (1 - t) + (up > along ? piece(i, j + (g >= 0.5 ? 1 : -1)) : piece(k, Math.floor(r(k)))) * t;
   };
   return (x, y, z, nx, ny, nz, level) => {
-    const h = at[Math.min(level, at.length - 1)], r = rag((x + y * 0.6) / 7.3, (z - y * 0.8) / 7.3) - 0.5, top = smooth(0.66, 0.72, Math.abs(ny) + r * 0.25);
+    const h = at[Math.min(level, at.length - 1)], h2 = two[Math.min(level, at.length - 1)], r = rag((x + y * 0.6) / 7.3, (z - y * 0.8) / 7.3) - 0.5, top = smooth(0.66, 0.72, Math.abs(ny) + r * 0.25);
     let s = 0;
     if (top < 1) {
       const f = fract(Math.atan2(nz, nx + 1e-5) / Math.PI + 1.5) * b.ways + r * 0.5, k = Math.floor(f), t = smooth(0.46, 0.54, f - k);
@@ -114,10 +114,10 @@ function stands(b: Broad, { wave, billow, rag }: ReturnType<typeof greys>): (x: 
         const w = i ? t : 1 - t;
         if (w <= 0) continue;
         const m = (((k + i) % b.ways) + b.ways) % b.ways, a = (m * Math.PI) / b.ways;
-        s += w * (1 - top) * face(x, y, z, [Math.cos(a), 0, Math.sin(a)], [0, 1, 0], m * 17.3, h);
+        s += w * (1 - top) * face(x, y, z, [Math.cos(a), 0, Math.sin(a)], [0, 1, 0], m * 17.3, h, h2);
       }
     }
-    return top > 0 ? s + top * face(x, y, z, [1, 0, 0], [0, 0, -1], 0, h) : s;
+    return top > 0 ? s + top * face(x, y, z, [1, 0, 0], [0, 0, -1], 0, h, h2) : s;
   };
 }
 
@@ -140,7 +140,7 @@ function room(falls: Float32Array | null): (x: number, y: number, z: number) => 
  *  how many metres that was in `big`, and the way it faces since in `bk`. */
 export function bulge({ tiles, broad: b, noise, falls }: BulgeAsk): (CliffTile & { big: Float32Array; bk: Int8Array })[] {
   const free = room(falls && new Float32Array(falls));
-  const high = stands(b, greys(noise.data, noise.side)), sorted = Float32Array.from(b.heights).sort(), foot = sorted[Math.floor(sorted.length * 0.1)];
+  const high = stands(b, greys(noise.data, noise.side)), sorted = Float32Array.from([...b.heights, ...b.other]).sort(), foot = sorted[Math.floor(sorted.length * 0.1)];
   // corners on the rim of a tile are its neighbours' too: they get a number of their own
   const names = namer(), all = tiles.map((g) => {
     const P = g.xyz, I = g.idx, n = P.length / 3, uses = new Uint8Array(n), who = new Int32Array(n).fill(-1);

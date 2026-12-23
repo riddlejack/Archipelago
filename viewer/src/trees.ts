@@ -22,6 +22,7 @@ import {
 } from './nodes';
 import type { Source, WorldDoc } from './load';
 import { mulberry, noiseReady, noiseTexture } from './noise';
+import { finished } from './slim';
 import type { Sky } from './sky';
 import { lampLight } from './lamplight';
 import { CrownLight, shaded, through as seen } from './leaf-light';
@@ -64,7 +65,7 @@ const STOUT = 170;
 /** a recipe's green is a leaf as a photo shows it, held to the light; measured, a leaf gives back about a tenth of green light and less of the rest */
 const LEAF = 0.58;
 /** the far pictures: eight from the side, four from above, and one's size */
-const ROUND = 8, ABOVE = 4, COLS = ROUND + ABOVE, CW = 144, TALL = 320, SHEET = 8192, TILT = 0.72, SS = 2;
+const PHONE = matchMedia('(pointer: coarse)').matches, ROUND = 8, ABOVE = 4, COLS = ROUND + ABOVE, CW = PHONE ? 72 : 144, TALL = PHONE ? 160 : 320, SHORT = PHONE ? 24 : 48, SHEET = PHONE ? 2048 : 8192, TILT = 0.72, SS = 2;
 
 const unpack3 = (v: N): N => { const a = floor(v.div(65536)), r = v.sub(a.mul(65536)), b = floor(r.div(256)); return vec3(a, b, r.sub(b.mul(256))).div(255); };
 /** A direction that points up, or level, as two numbers, and back. */
@@ -505,7 +506,7 @@ export class Trees {
   private share(): { at: number; tall: number }[] {
     const many = new Float64Array(this.present.length), d = this.data;
     for (let i = 0; i < d.length; i += 12) many[Math.floor(d[i + 5] / ROWS)] += 1 / (1 + (Math.hypot(d[i], d[i + 2]) / 400) ** 2);
-    const size = (k: number) => Array.from(many, (n) => Math.max(48, Math.min(TALL, Math.floor((k * Math.sqrt(n)) / 4) * 4)));
+    const size = (k: number) => Array.from(many, (n) => Math.max(SHORT, Math.min(TALL, Math.floor((k * Math.sqrt(n)) / 4) * 4)));
     let lo = 0, hi = 1e4;
     for (let j = 0; j < 40; j++) { const k = (lo + hi) / 2; if (size(k).reduce((a, b) => a + b, 0) * ROWS > SHEET) hi = k; else lo = k; }
     let at = 0;
@@ -595,6 +596,7 @@ export class Trees {
     renderer.setClearColor(0x000000, 0);
     renderer.autoClear = false;
     const gen = this.atlas.texture;
+    renderer.initRenderTarget(this.atlas); // with room for its smaller copies, though they are not made yet
     gen.generateMipmaps = false;
     renderer.setRenderTarget(this.atlas);
     renderer.clear();
@@ -616,6 +618,7 @@ export class Trees {
     renderer.setClearColor(cc, ca);
     renderer.toneMapping = tm;
     renderer.autoClear = auto;
+    finished(gen);
     raw.dispose();
     for (const o of [...set.children, page] as THREE.Mesh[]) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); }
   }

@@ -473,6 +473,8 @@ def _classes(w: World):
         if r == 0 and scan is not None:
             det = ndimage.zoom(scan.intensity, 2, order=1, grid_mode=True, mode="nearest")
         k = quays.pave(w, r, water.banks(w, r, k))
+        if r == 0:
+            k = paving.yards(w, k, grid)
         c = water.damp(w, r, k, surface.colour(grid, k, sat, det, w.data["aerial"] if r == 0 else None))
         if r == 0 and w.data.get("terraces") is not None:  # a dry stone wall is all joints: greyer and darker than the ground it holds up
             m = walls & (k == surface.ROCK)
@@ -755,6 +757,9 @@ def _trees(w: World):
         w.note("mapped trees", "mapped", "Overture Maps", f"{len(own):,} where the map has them, {int((named >= 0).sum()):,} with their kind and {int(np.isfinite(own[:, 2]).sum()):,} with a height or girth; the rest take the kind of their street")
     r, c = (np.clip(np.rint(v).astype(int), 0, g0.n - 1) for v in g0.rc(lined[:, 0], lined[:, 1]))
     lined = lined[~built[0][r, c]]
+    if roads:  # nothing grows in the road itself
+        lane = shapely.STRtree([q.buffer(half + .3) for q, half in roads])
+        lined = np.delete(lined, np.unique(lane.query(shapely.points(lined[:, 0], lined[:, 1]), predicate="intersects")[0]), 0)
     T = np.vstack([T[~near], np.column_stack([lined, np.zeros(len(lined))])]).astype(np.float32)
     if not len(T):
         w.data["trees"] = np.zeros((0, 12), np.float32)
@@ -1072,6 +1077,7 @@ def build(w: World, log=None) -> World:
     touches.correct(w)
     above.look(w)
     dossier.unsaid(w)
+    surface.open_roads(w)
     log(f"facts about the place: {len(w.data['dossier'])}")
     _houses_off(w)
     _unshade(w)
