@@ -329,7 +329,7 @@ function lay(m: number): Float32Array {
     }
     put(H.wide!, high);
   }
-  // what no comb keeps down: a few hairs that stand off the rest, and where it is tied back, some that have come loose before the ears and at the nape
+  // what no comb keeps down: a few hairs that stand off the rest, and where it is tied back, some that have come loose at the nape
   if (!curls && !plait && !H.back && H.top >= 0.008) {
     for (let j = 0; j < 16; j++) {
       const a = (((j * 0.618034 + 0.13) % 1) * 2 - 1) * PI, f = lerp(0.08, 0.72, rnd(j, 41));
@@ -339,15 +339,16 @@ function lay(m: number): Float32Array {
       run(j + 7000, _d.clone(), falls || H.comb === 'tied' ? 0.10 : H.len! * 1.1, 1, H.wide! * 0.5, 0.75, true);
     }
     arch = 0;
-    if (H.comb === 'tied') for (let j = 0; j < 13; j++) {
-      const s = j & 1 ? 1 : -1, nape = j > 5, a = s * (nape ? lerp(2.25, 2.95, rnd(j, 43)) : lerp(0.90, 1.06, rnd(j, 43))), L = nape ? lerp(0.03, 0.065, rnd(j, 44)) : lerp(0.045, 0.105, rnd(j, 44)), off = lerp(0.002, 0.009, rnd(j, 45)), sway = (rnd(j, 46) - 0.5) * 0.028;
+    if (H.comb === 'tied') for (let j = 0; j < 8; j++) {
+      // (before the ears they would go in and out of the cheek, whose shape is each face's own)
+      const s = j & 1 ? 1 : -1, a = s * lerp(2.45, 3.0, rnd(j, 43)), L = lerp(0.020, 0.042, rnd(j, 44)), off = lerp(0.005, 0.011, rnd(j, 45)), sway = (rnd(j, 46) - 0.5) * 0.028;
       from(a, 0.93, _d); toward(H, _d, _p); _n.set(_d.x, 0, _d.z).normalize(); _h.set(_n.z, 0, -_n.x);
       for (let r = 0; r < DOWN; r++) {
         const t = r / last;
         outs[r].copy(_n);
         pts[r].copy(_p).addScaledVector(_n, off * sin(PI * 0.6 * t) + 0.0012).addScaledVector(_h, sway * t * t + 0.004 * sin(5 * t + j)); pts[r].y -= L * t;
       }
-      put(H.wide! * (nape ? 0.55 : 0.7), 0.6, true);
+      put(H.wide! * 0.55, 0.6, true);
     }
   }
   // along the hairline: short, thin, no two alike

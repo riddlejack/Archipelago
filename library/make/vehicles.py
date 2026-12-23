@@ -38,7 +38,7 @@ class Build:
 
     speck = False
 
-    def __init__(self, body: Body, skin: Skin, lod: int, tris=(420, 900, 3600), most=.2):
+    def __init__(self, body: Body, skin: Skin, lod: int, tris=(420, 1500, 3400), most=.2):
         self.most = most  # the longest edge left in paint
         self.b, self.skin, self.lod, self.n = body, skin, lod, tris[lod]
         self.tags: dict[int, tuple[str, bool]] = {}
@@ -63,11 +63,11 @@ class Build:
             out += [[m - cut, k], [inn, mat]]
         self.pieces = out
 
-    def sink(self, cut, mat, deep, wall=None):
-        """Cut in to a depth under the skin."""
+    def sink(self, cut, mat, deep, wall=None, coarse=False):
+        """Cut in to a depth under the skin; `coarse` where nobody can see how its floor runs."""
         if self.lod == FAR or (self.lod == MID and deep < 0.02):
             return self.flush(cut, mat)
-        floor = self.skin.solid(self.n, deep) if deep < 0.02 else self.skin.solid(max(300, self.n // 4), level=-deep)
+        floor = self.skin.solid(self.n, deep) if deep < 0.02 and not coarse else self.skin.solid(max(300, self.n // 4), level=-deep)
         cut = self.tag(cut, wall or mat) - self.tag(floor, mat, True)
         self.pieces = [[m - cut, k] for m, k in self.pieces]
 
@@ -150,7 +150,7 @@ class Build:
                 l = np.linalg.norm(n, axis=2, keepdims=True)
                 n = np.where(np.isfinite(l) & (l > 1e-6), n / np.maximum(l, 1e-9), f[:, None]) if len(n) == len(f) else n / np.maximum(l, 1e-9)
                 if skin and self.lod and mat in SHINY:
-                    p, n = fuller(p, n, self.b.grad, *((3.5, .03, self.most, 3) if self.lod == NEAR else (7, .08, self.most * 2.5, 1)))
+                    p, n = fuller(p, n, self.b.grad, *((1.5, .05, self.most, 3) if self.lod == NEAR else (4.5, .07, self.most * 2, 2)))
                 P.append(p); N.append(n); K.append(np.full(len(p), ID[mat]))
         if not P:
             return np.zeros((0, 3, 3)), np.zeros((0, 3, 3)), np.zeros(0, int)

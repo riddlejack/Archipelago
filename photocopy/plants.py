@@ -13,6 +13,7 @@ from shapely import box
 
 from . import floor as underfoot, flora, garden, library, surface, trees, water
 from .sources import ecoregions, natives
+from .sources.climate import months
 from .surface import ASPHALT, BED, COBBLE, DECK, FIELD, FOREST, GRASS, GRAVEL, PAVING, PITCH, ROCK, ROOFTOP, SAND, SCRUB, SNOW, SOIL, rasterize
 
 KINDS = ("trees", "grasses", "shrubs", "flowers", "waterside")
@@ -226,15 +227,51 @@ def _flowers(got: list, lift: float, season: float) -> list[dict]:
     return out
 
 
-def describe(w) -> dict:
+def withering(lat: float, lon: float, height: float) -> dict[str, list[float]]:
+    """How brown grass stands in each month of the year there, 0 to 1: `wild` grass, that frost and drought both cure, and a `lawn`, that somebody
+    waters. It browns within the month and comes back over two."""
+    m = months(lat, lon, height)
+    warm, wet = m["warm"], m["wet"]
+    cold = .85 * _step(0, 8, 5 - warm)
+    dry = .95 * np.clip((.95 - wet / (.05 + .0105 * np.clip(warm, 2, None))) / .65, 0, 1)
+
+    def run(x: np.ndarray) -> list[float]:
+        out, p = [0.] * 12, float(x[-1])
+        for i in range(24):
+            q = float(x[i % 12])
+            p = q if q > p else .4 * p + .6 * q
+            out[i % 12] = round(p, 3)
+        return out
+    return dict(wild=run(np.maximum(cold, dry)), lawn=run(np.maximum(cold, .3 * dry)))
+
+
+def year(w, p: dict) -> dict:
+    """The same place in each of its twelve months, January first, for a viewer that is asked for another day: how brown the grass is (`wild`, `lawn`),
+    how much of what the trees dropped still lies (`fallen`), the share of trees that drop their leaves (`leafy`), the sward, and which bushes and flowers stand how. Only what differs from `p` is told."""
+    lat, now = w.frame.lat, w.when.month - 1
+    brown = withering(lat, w.frame.lon, w.origin_elevation)
+    T = w.data.get("trees")
+    leafy = 0. if T is None or not len(T) else round(float(np.isin(T[:, 5].astype(int), [trees.NAMES.index(q) for q in LEAFY if q in trees.NAMES]).mean()), 2)
+    out = dict(brown, now=now, leafy=leafy, fallen=[lying(lat, (m + (6 if lat < 0 else 0)) % 12 + 1) for m in range(12)], months=[])
+    for m in range(12):
+        q = p if m == now else describe(w, m + 1, float(np.clip(p["straw"] + .7 * (brown["wild"][m] - brown["wild"][now]), 0, 1)))
+        new = dict(sward=q["sward"] if q["sward"] != p["sward"] else None, flowers=q["flowers"] if q["flowers"] != p["flowers"] else None, straw=q["straw"], edge=q["edge"] and q["edge"]["leaf"])
+        dressed = {b.get("latin"): [b["form"], b["leaf"], b["bloom"], b.get("brush")] for b in q["bushes"]}
+        new["bushes"] = [dressed.get(b.get("latin")) for b in p["bushes"]]  # (one that is not told stays as it is)
+        out["months"].append({k: v for k, v in new.items() if v is not None})
+    return out
+
+
+def describe(w, month: int | None = None, straw: float | None = None) -> dict:
     """The small object the viewer reads: swards by material, and the bushes, flowers and water's edge of this place; and
-    under `flora` the names of all of it, for whoever asks what they are looking at."""
+    under `flora` the names of all of it, for whoever asks what they are looking at. `month`: as it stands in another than the photo's, with that much `straw`."""
     lat, lon, elev = w.frame.lat, w.frame.lon, w.origin_elevation
     k, cov = w.data["classes"][0], w.data["covers"][1] if len(w.data.get("covers") or []) > 1 else None
     share = lambda v: 0.0 if cov is None else float((cov == v).mean())
     shares = dict(bare=share(60), scrub=share(20) + share(100), grass=share(30), town=share(50), sea=share(80) if w.data.get("ocean") else 0.0)
     kind = climate(lat, lon, elev, shares)
-    season = (w.when.month - 1 + (6 if lat < 0 and abs(lat) > 12 else 0)) % 12 + 1  # as the north would call it
+    day = w.when.day if month in (None, w.when.month) else 15
+    season = ((month or w.when.month) - 1 + (6 if lat < 0 and abs(lat) > 12 else 0)) % 12 + 1  # as the north would call it
     here = flora.at(lat, lon)
     z = flora.zones(here, elev)
     if kind == "alpine" and share(10) > .06 and abs(lat) > 55:  # where a wood stands the treeline is higher than the rule has it
@@ -244,7 +281,7 @@ def describe(w) -> dict:
     c = w.data["colours"][0]
     open_ = np.isin(k, (GRASS, SCRUB, FIELD))
     r, g = (np.median(c[open_][:, :2], 0) if open_.sum() > 400 else (.07, .11))
-    straw = float(np.clip(.5 + 3.2 * (r - g) / (r + g), 0, 1))
+    straw = float(np.clip(.5 + 3.2 * (r - g) / (r + g), 0, 1)) if straw is None else straw
 
     T = {q: list(v) for q, v in SWARD.items()}
     turf = flora.grass(z, season, here)
@@ -308,7 +345,7 @@ def describe(w) -> dict:
     if kind not in ("tropic", "desert", "steppe"):  # a closed green sward lets few bushes and mats of them in
         close = float(np.clip((.52 - straw) / .30, 0, 1))
         bushes = [b | dict(per=b["per"] | {str(GRASS): round(b["per"][str(GRASS)] * (1 - .85 * close), 5)}) if str(GRASS) in b["per"] else b for b in bushes]
-    flowers = _flowers(blooms, T[GRASS][0], season + (w.when.day - 1) / 31)
+    flowers = _flowers(blooms, T[GRASS][0], season + (day - 1) / 31)
     if kind != "desert":
         flowers = [q | dict(per={a: v * (1 - .85 * dry) for a, v in q["per"].items()}) for q in flowers]
     if wet["runs"] and not any(b["fed"] for b in bushes) and kind not in ("desert", "tropic"):
@@ -421,10 +458,15 @@ def tended(w, cut: np.ndarray) -> None:
 LEAFY = ("plane", "lime", "locust", "cherry", "ginkgo", "elm", "oak", "cottonwood", "aspen")
 
 
-def fallen(w, season: int) -> np.ndarray | None:
+def lying(lat: float, season: float) -> float:
+    """How much of what trees drop lies there in a month, as the north counts them."""
+    return round(float(np.interp(season, [1, 3, 5, 9, 9.8, 10.5, 11, 12], [.30, .10, 0, .06, .50, .90, 1, .65])), 3) if abs(lat) > 28 else 0.
+
+
+def fallen(w, season: float | None) -> np.ndarray | None:
     """Where leaves lie in autumn, on squares of two metres: their colour, from the trees that dropped them, and how much of the ground they hide."""
     T, g, n = w.data.get("trees"), w.grids[0], w.grids[0].n // 2
-    much = float(np.interp(season, [1, 3, 5, 9, 9.8, 10.5, 11, 12], [.30, .10, 0, .06, .50, .90, 1, .65])) if abs(w.frame.lat) > 28 else 0
+    much = 1. if season is None else lying(w.frame.lat, season)  # (None: all that ever lies)
     if T is None or not len(T) or much < .05 or w.data["plants"]["kind"] in ("desert", "tropic"):
         return None
     drop = np.isin(T[:, 5].astype(int), [trees.NAMES.index(q) for q in LEAFY if q in trees.NAMES]) & g.contains(T[:, 0], T[:, 2])
@@ -472,6 +514,7 @@ def golden(w) -> None:
 def grow(w) -> None:
     """Work out what stands here and say on the receipt how much of it is known."""
     w.data["plants"] = p = describe(w)
+    p["year"] = year(w, p)
     p["low"], n = ground(w)
     p["garden"] = garden.plant(w)
     garden.clear(w, p["low"])
@@ -479,8 +522,8 @@ def grow(w) -> None:
         w.note("plazas", "surveyed", "NAIP aerial imagery", f"{m:,} m² that the map has as lawn or park are pale stone or concrete in the picture from the air, and are paved")
     tended(w, p["low"] == 254)
     golden(w)
+    w.data["fallen"] = fallen(w, None)
     if (leaves := fallen(w, p["season"])) is not None:
-        w.data["fallen"] = leaves
         c, k = w.data["colours"][0], w.data["classes"][0]
         at = np.arange(c.shape[0]) * leaves.shape[0] // c.shape[0]
         on, k = leaves[np.ix_(at, at)], k[np.ix_(*[np.arange(c.shape[0]) * k.shape[0] // c.shape[0]] * 2)]
@@ -555,10 +598,11 @@ def pack(w, out) -> dict:
     if (leaves := w.data.get("fallen")) is not None:
         lin = np.clip(leaves[..., :3], 0, 1)
         srgb = np.where(lin <= .0031308, lin * 12.92, 1.055 * np.power(np.maximum(lin, 1e-9), 1 / 2.4) - .055)
-        p["fallen"] = dict(file=out.bin("fallen", (np.dstack([srgb, leaves[..., 3]]) * 255 + .5).astype(np.uint8)), n=leaves.shape[0])
+        p["fallen"] = dict(file=out.bin("fallen", (np.dstack([srgb, leaves[..., 3]]) * 255 + .5).astype(np.uint8)), n=leaves.shape[0], much=p["year"]["fallen"][p["year"]["now"]])
     if water_runs(w):
         p["feed"] = dict(file=out.bin("feed", (np.clip(w.data["feed"], 0, 1) * 255).astype(np.uint8)), n=int(w.grids[0].n))
-    rows, size = library.lend_twigs([b["brush"] for b in p["bushes"] if b.get("brush")], out.out)
+    rows, size = library.lend_twigs([*dict.fromkeys([b["brush"] for b in p["bushes"] if b.get("brush")] + [b[3] for m in p["year"]["months"] for b in m["bushes"] if b and b[3]])], out.out)
     out.bytes += size
     p["bushes"] = [b | dict(brush=rows[b["brush"]]) if b.get("brush") else b for b in p["bushes"]]
+    p["year"] = p["year"] | dict(brushes=rows)
     return p

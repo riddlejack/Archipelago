@@ -1,7 +1,7 @@
 // How light falls on leaves. Sand and rock only send light back; a leaf lets nearly as much through. So what stands in the
 // shade, or against the sun, is not a cut-out: it takes the sky on both its faces, and the far one comes through greener.
 import * as THREE from 'three/webgpu';
-import { clamp, dot, float, max, mix, normalize, normalView, normalWorld, positionViewDirection, pow, smoothstep, vec3 } from 'three/tsl';
+import { clamp, dot, float, max, mix, normalize, normalView, normalWorld, oneMinus, positionViewDirection, pow, smoothstep, vec3 } from 'three/tsl';
 import type { Sky } from './sky';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -29,6 +29,20 @@ export class LeafLight extends THREE.PhysicalLightingModel {
   override indirectSpecular(builder: N): void {
     super.indirectSpecular(builder);
     builder.context.reflectedLight.indirectSpecular.mulAssign(WAX);
+  }
+}
+
+/** A bush. Its leaves lie every way at once, so some always hold their wax to the sun and to the sky, and shine white: that makes a bush paler and greyer than its green. `wax` is how much of the light they send back so. */
+export class BushLight extends LeafLight {
+  constructor(sky: Sky, glow: N, private readonly wax: N) { super(sky, glow); }
+  override direct(data: N, builder: N): void {
+    (super.direct as (d: N, b: N) => void)(data, builder);
+    const { lightDirection, lightColor, reflectedLight } = data, low = oneMinus(clamp(dot(lightDirection, positionViewDirection), 0, 1)); // the more across the light, the more they shine
+    reflectedLight.directSpecular.addAssign(lightColor.mul(this.wax).mul(clamp(dot(normalView, lightDirection).mul(0.6).add(0.5), 0, 1)).mul(low.mul(low).mul(0.6).add(0.75)).div(Math.PI));
+  }
+  override indirectDiffuse(builder: N): void {
+    super.indirectDiffuse(builder);
+    builder.context.reflectedLight.indirectDiffuse.addAssign(this.sky.around(normalWorld).mul(this.wax).mul(1.4));
   }
 }
 

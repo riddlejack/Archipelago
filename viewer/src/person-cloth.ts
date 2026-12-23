@@ -3,8 +3,8 @@
 // A garment is a few measures and one shared grid of points, so a T-shirt, a sari's blouse and a coat to the ankle are the
 // same grid holding other numbers. Cloth is let fall from whatever stands out above it. Hats, shoes and bags: person-gear.ts.
 import * as THREE from 'three/webgpu';
-import { Part, Set, along, armRing, armSkin, bell, clamp, folds, grid, hipSkin, legSkin, lerp, lobe, noise, pw, round, scalp, smooth, type Frame, type Point } from './person-form';
-import { AROUND, Fold, ROWS, leg, legX, overShoulder, shoulderDown, swell, trunk, trunkAt, trunkRow } from './person-figure';
+import { LAID, Part, Set, along, armRing, armSkin, bell, clamp, folds, grid, hipSkin, legSkin, lerp, lobe, noise, pw, round, scalp, smooth, type Frame, type Point } from './person-form';
+import { AROUND, Fold, ROWS, leg, legX, overShoulder, robes, shoulderDown, swell, trunk, trunkAt, trunkRow } from './person-figure';
 import { BONE, shoulder } from './person-rig';
 
 const { sin, cos, abs, max, min, PI, hypot, sign, asin, exp } = Math;
@@ -42,6 +42,8 @@ export interface Bottom {
   cuff?: boolean; stack?: number;
   /** skin from here down: the bare leg is drawn too */
   bare?: boolean;
+  /** a gown as it fell on somebody who sits: its name in bodies.bin */
+  laid?: string;
   /** a skirt */
   skirt?: Hang & { top?: number; pleat: number; many?: number; shape?: 'knife' | 'sari' | 'fold' | 'tube' };
 }
@@ -95,7 +97,7 @@ export const TOPS: Record<string, Top> = {
   fAodai: t('f', 0.004, 0.16, 0.230, L, [0.004, 0.006], 'band', 'shut', 0.4, 0.5, { flare: 0.020 }),
   mYukata: t('m', 0.022, 0.62, 0.110, L - 0.05, [0.034, 0.050, 0.150], 'wrap', 'vee', 0.5, 0.35, { tie: 1.010 }), fYukata: t('f', 0.020, 0.60, 0.090, L - 0.06, [0.034, 0.045, 0.190], 'wrap', 'vee', 0.4, 0.3, { tie: 1.150 }),
   fJeogori: t('f', 0.018, 0.75, 1.270, L, [0.030, 0.020, 0.070], 'wrap', 'vee', 0.5, 0.3), mJeogori: t('m', 0.032, 0.9, 0.930, L, [0.034, 0.030, 0.060], 'wrap', 'vee', 0.7, 0.6),
-  mMonk: t('m', 0.026, 0.86, 0.200, 0, [0, 0], 'none', 'shut', 0.9, 1.8, { flare: 0.020 }), mAlb: t('m', 0.014, 0.80, 0.055, L + 0.004, [0.007, 0.030], 'none', 'crew', 0.6, 1.5, { flare: 0.062 }), mCassock: t('m', 0.018, 0.52, 0.070, L, [0.014, 0.014], 'band', 'shut', 0.5, 0.8, { flare: 0.060, tie: 1.110 }), fHabit: t('f', 0.028, 0.86, 0.110, L, [0.028, 0.040, 0.050], 'none', 'shut', 0.5, 1.2, { flare: 0.050 }),
+  mMonk: t('m', 0.026, 0.86, 0.200, 0, [0, 0], 'none', 'shut', 0.9, 1.8, { flare: 0.020 }), mAlb: t('m', 0.014, 0.80, 0.055, L + 0.004, [0.007, 0.030], 'none', 'crew', 0.6, 1.5, { flare: 0.062 }), mAlbIn: t('m', 0.012, 0.66, 0.930, L + 0.004, [0.001, 0.013], 'none', 'crew', 0.6, 0.35), mCassockIn: t('m', 0.012, 0.52, 0.930, L, [0.014, 0.014], 'band', 'shut', 0.5, 0.4), mCassock: t('m', 0.018, 0.52, 0.070, L, [0.014, 0.014], 'band', 'shut', 0.5, 0.8, { flare: 0.060, tie: 1.110 }), fHabit: t('f', 0.028, 0.86, 0.110, L, [0.028, 0.040, 0.050], 'none', 'shut', 0.5, 1.2, { flare: 0.050 }),
 };
 export const TOP_NAMES = Object.keys(TOPS);
 
@@ -103,6 +105,7 @@ const b = (frame: Frame, leg: number, ease: [number, number, number], more: Part
 const s = (frame: Frame, hem: number, flare: number, pleat: number, many = 8, more: Partial<NonNullable<Bottom['skirt']>> = {}): Bottom => ({ frame, bare: true, skirt: { frame, ease: 0.006, fall: 0.55, flare, from: 0.99, hem, pleat, many, ...more } });
 export const BOTTOMS: Record<string, Bottom> = {
   none: { frame: 'm' }, mLegs: { frame: 'm', bare: true }, fLegs: { frame: 'f', bare: true }, cLegs: { frame: 'c', bare: true },
+  mGownFold: { frame: 'm', bare: true, laid: 'gown-sitFold' }, mGownKnees: { frame: 'm', bare: true, laid: 'gown-sitKnees' },
   mStraight: b('m', 0.048, [0.010, 0.016, 0.025], { stack: 1 }), mSlim: b('m', 0.056, [0.006, 0.010, 0.013], { stack: 1.2 }), mWide: b('m', 0.040, [0.018, 0.034, 0.050], { stack: 0.8 }), mDress: b('m', 0.042, [0.011, 0.018, 0.028], { stack: 0.5 }), mJogger: b('m', 0.090, [0.014, 0.024, 0.012], { cuff: true }), mCargo: b('m', 0.050, [0.018, 0.028, 0.030], { stack: 1.1 }),
   mShorts: b('m', 0.520, [0.016, 0.030, 0.030]), mTrunks: b('m', 0.600, [0.016, 0.030, 0.034]), mKit: b('m', 0.590, [0.020, 0.036, 0.044]), mSalwar: b('m', 0.075, [0.036, 0.046, 0.026], { cuff: true }), mChuri: b('m', 0.060, [0.010, 0.006, 0.006], { stack: 1.6 }), mSkiPants: b('m', 0.045, [0.022, 0.034, 0.044], { stack: 0.5 }),
   fSkinny: b('f', 0.090, [0.003, 0.003, 0.004]), fStraight: b('f', 0.070, [0.006, 0.012, 0.020], { stack: 0.7 }), fWide: b('f', 0.035, [0.014, 0.036, 0.058], { stack: 0.4 }), fFlare: b('f', 0.035, [0.004, 0.006, 0.052], { stack: 0.5 }), fMom: b('f', 0.110, [0.012, 0.018, 0.018]), fJogger: b('f', 0.090, [0.012, 0.022, 0.010], { cuff: true }),
@@ -500,9 +503,11 @@ grid(Part.PANTS, Set.BOTTOM, IN, PR - 5, (m, h, c, r, sd, o) => pant(m, h, PI + 
 
 // --------------------------------------------- skirts, and all that is wound round the hips
 
-const KC = 32, KR = 14;
+const KC = 32, KR = 20;
 grid(Part.SKIRT, Set.BOTTOM, KC, KR, (m, heavy, c, r, _s, o) => {
-  const S = bottoms[m].skirt;
+  const S = bottoms[m].skirt, W = bottoms[m].laid;
+  o.n = null;
+  if (W) return laid(W, heavy, c, r, KR, o, (a, v) => [a * lerp(0.17, 0.28, v), lerp(1.02, 0.015, v)]);
   if (!S) return false;
   const a = round(c, KC), top = S.top ?? 1.02, last = KR - 1, y = r > last ? S.hem + 0.045 : r === 0 ? top : heights(top, S.hem, last)[r - 1], sn = sin(a), co = cos(a), low = smooth(top - 0.02, S.hem, y), sh = S.shape;
   lies(S, heavy, a, y, o.p);
@@ -527,7 +532,7 @@ grid(Part.SKIRT, Set.BOTTOM, KC, KR, (m, heavy, c, r, _s, o) => {
   o.loose = off(S, heavy, o.p);
   o.s = y > 1.02 ? trunkSkin(o.p.x, y, 0.5) : hipSkin(o.p.x, y, lerp(0.12, 0.05, smooth(0.9, 0.62, y)), 1);
   return true;
-}, { cols: [0, 3, 6, 9, 12, 14, 16, 18, 20, 23, 26, 29, 32], rows: [0, 3, 6, 9, 11, 13] }, { cols: [0, 8, 16, 24, 32], rows: [0, 6, 13] });
+}, { cols: [0, 3, 6, 9, 12, 14, 16, 18, 20, 23, 26, 29, 32], rows: [0, 4, 8, 12, 15, 19] }, { cols: [0, 8, 16, 24, 32], rows: [0, 9, 19] });
 
 grid(Part.LEG, Set.BOTTOM, 12, 14, (m, heavy, c, r, sd, o) => {
   const O = bottoms[m];
@@ -548,6 +553,8 @@ interface Drape {
   strip?: [P3[], P3[]];
   /** or something with a hole for the head: half width by height, how far off the chest, and where its edge is, by angle */
   round?: { wide: number[][]; off: number; hem: (a: number) => number; open?: number; arm: number };
+  /** or as it fell on somebody who sits: the name of a robe in bodies.bin, how long it is before, and how much less at the sides */
+  laid?: { name: string; long: number; side: number };
   /** or a second garment without sleeves */
   over?: Top;
   /** how it hangs in folds along its length */
@@ -587,6 +594,8 @@ export const DRAPES: Record<string, Drape> = {
   chasuble: { frame: 'm', fold: 1.5, many: 9, round: { wide: [[1.52, 0.070], [1.495, 0.114], [1.475, 0.166], [1.45, 0.212], [1.40, 0.244], [1.30, 0.264], [1.15, 0.284], [1.0, 0.300], [0.85, 0.312], [0.6, 0.310], [0.3, 0.300]], off: 0.038, hem: (a) => lerp(0.40, 0.80, smooth(0.45, 1, abs(sin(a)))), arm: 0.70 } },
   // worn over a cassock in choir: white, thin, to the thighs, with wide sleeves
   surplice: { frame: 'm', fold: 1.7, many: 13, round: { wide: [[1.52, 0.074], [1.495, 0.116], [1.475, 0.164], [1.45, 0.208], [1.40, 0.236], [1.30, 0.250], [1.15, 0.262], [1.0, 0.270], [0.6, 0.280]], off: 0.034, hem: () => 0.735, arm: 0.62 } },
+  // `2` is another fall of the same cloth, so that neighbours differ
+  ...Object.fromEntries(['Fold', 'Knees'].flatMap((how) => ['', '2'].flatMap((n): [string, Drape][] => [[`chasuble${how}${n}`, { frame: 'm', fold: 0, laid: { name: `chasuble${n}-sit${how}`, long: 1.10, side: 0.47 } }], [`surplice${how}${n}`, { frame: 'm', fold: 0, laid: { name: `surplice${n}-sit${how}`, long: 0.88, side: 0.30 } }]]))),
   waistcoat: { frame: 'm', fold: 0.2, over: t('m', 0.026, 0.66, 0.905, 0, [0, 0], 'none', 'vee', 0, 0.2, { open: [[1.50, 0.060], [1.42, 0.058], [1.30, 0.030], [1.22, 0.006], [1.0, 0.006], [0.9, 0.030]] }) }, vest: { frame: 'm', fold: 0.3, over: t('m', 0.034, 0.88, 0.850, 0, [0, 0], 'none', 'vee', 0, 0.3, { open: [[1.50, 0.060], [1.30, 0.012], [0.85, 0.014]] }) }, vestF: { frame: 'f', fold: 0.3, over: t('f', 0.032, 0.84, 0.850, 0, [0, 0], 'none', 'vee', 0, 0.3, { open: [[1.50, 0.060], [1.30, 0.012], [0.85, 0.014]] }) },
   gilet: { frame: 'm', fold: 0, over: t('m', 0.044, 0.84, 0.885, 0, [0, 0], 'none', 'band', 0, 0, { quilt: 0.012, open: gap(0.045, 0.05, 0.07, 0.88) }) },
   apron: { frame: 'f', fold: 0.5, many: 5, strip: [[[-1.05, 1.06, 0.010], [-1.0, 0.98, 0.014], [-0.98, 0.9, 0.022], [-0.95, 0.8, 0.030], [-0.93, 0.7, 0.036], [-0.92, 0.6, 0.042], [-0.9, 0.52, 0.046]], [[1.05, 1.06, 0.010], [1.0, 0.98, 0.014], [0.98, 0.9, 0.022], [0.95, 0.8, 0.030], [0.93, 0.7, 0.036], [0.92, 0.6, 0.042], [0.9, 0.52, 0.046]]] },
@@ -605,7 +614,7 @@ function onWay(l: P3[], t_: number, o: number[]): number[] {
   for (let c = 0; c < 3; c++) o[c] = 0.5 * (2 * p[c] + (q[c] - a[c]) * k + (2 * a[c] - 5 * p[c] + 4 * q[c] - d[c]) * k2 + (3 * p[c] - a[c] - 3 * q[c] + d[c]) * k3);
   return o;
 }
-const DC = 26, DR = 24, e0 = [0, 0, 0], e1 = [0, 0, 0];
+const DC = 48, DR = 30, e0 = [0, 0, 0], e1 = [0, 0, 0];
 function onStrip(D: Drape, heavy: number, u: number, v: number, o: THREE.Vector3): THREE.Vector3 {
   onWay(D.strip![0], v, e0); onWay(D.strip![1], v, e1);
   const a = lerp(e0[0], e1[0], u);
@@ -619,9 +628,23 @@ function onStrip(D: Drape, heavy: number, u: number, v: number, o: THREE.Vector3
   o.x *= k; o.z *= k; o.y += out * smooth(1.40, 1.50, y);
   return o;
 }
+/** A robe that lies as it fell on somebody who sits. It is painted by where each point is on the cloth itself, spread out flat: `flat` says so by angle and by how far down. */
+function laid(name: string, heavy: number, c: number, r: number, last: number, o: Point, flat: (a: number, v: number) => [x: number, y: number]): boolean {
+  const R = robes.get(name) ?? robes.get(name.replace('2', ''));
+  if (!R) return false;
+  // the last row turns under
+  const under = r === last, v = min(r, last - 1) / (last - 1), a0 = (c / (R.cols - 1) - 0.5) * 2 * PI, a = last === KR ? a0 : a0 + 0.22 * sin(2 * a0), k = (min(r, last - 1) * R.cols + c) * 8, t = R.t, big = heavy * smooth(0, 0.3, v) * (last === KR ? 0.004 : lerp(0.032, 0.012, smooth(0.30, 0.55, v))) + (last === KR ? 0 : 0.005 * smooth(0.22, 0.35, v));
+  _n.set(t[k + 3], t[k + 4], t[k + 5]);
+  o.p.set(t[k], t[k + 1], t[k + 2]).addScaledVector(_n, big - (under ? 0.007 : 0)); if (under) o.p.y += 0.009;
+  o.n = _n; o.ao = under ? 0.5 : 0.18 + 0.82 * t[k + 7] ** 1.8;
+  [o.u, o.v] = flat(a, v); o.crease = LAID + cos(a) * 0.4;
+  o.s = { a: BONE.PELVIS, b: BONE.CHEST, c: BONE.PELVIS, wb: t[k + 6], wc: 0 };
+  return true;
+}
 grid(Part.DRAPE, Set.DRAPE, DC, DR, (m, heavy, c, r, _s, o) => {
   const D = drapes[m];
   o.n = null; o.loose = 0; o.crease = 0.3;
+  if (D.laid) return laid(D.laid.name, heavy, c, r, DR, o, (a, v) => { const d = v ** 1.15 * (D.laid!.long - D.laid!.side * smooth(0.40, 0.92, abs(sin(a)))); return [(0.092 + d) * sin(a), 1.50 - d * abs(cos(a))]; });
   if (D.strip) {
     // out along one face and back along the other
     const n = DC / 2, back = c > n, u = back ? 2 - c / n : c / n, v = r / DR, k = 0.02;
@@ -675,7 +698,7 @@ grid(Part.DRAPE, Set.DRAPE, DC, DR, (m, heavy, c, r, _s, o) => {
     return true;
   }
   return false;
-}, { cols: [0, 3, 5, 8, 11, 13, 15, 18, 21, 23, 26], rows: [0, 4, 8, 12, 16, 20, 23] }, { cols: [0, 5, 10, 13, 16, 21, 26], rows: [0, 6, 12, 18, 23] });
+}, { cols: [0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48], rows: [0, 5, 10, 15, 20, 25, 29] }, { cols: [0, 9, 17, 24, 31, 39, 48], rows: [0, 8, 15, 22, 29] });
 
 /** The garments' tables of falls are only for building. */
 export const doneHanging = (): void => { hung.clear(); rowsOf.clear(); };

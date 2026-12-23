@@ -94,7 +94,7 @@ def _tubes(S: dict, limbs: int, sides: int, skip: int, metres: float | None):
             plate = np.floor(S["flute"]) / 10 * S["foot"] * np.exp(-y / (S["foot"] * 2.4)) / np.maximum(t["thick"][i][:, None], .01)  # great roots, as in library.py
             pq = 5 * q[None] + .4 + .5 * np.sin(2 * q[None])
             pc = np.maximum(np.cos(pq), 0)
-            waves = [(m, w, q[None] * w + p + y * f / S["foot"]) for m, w, p, f in ((.5, 3, 1.1, .10), (.7, 5, .4, -.07), (.6, 7, 2.0, .05), (.4, 11, 5.0, .06))]
+            waves = [(m, w, q[None] * w + p + y * f / S["foot"]) for m, w, p, f in ((.5, 3, 1.1, .10), (.7, 5, .4, -.07), (.6, 7, 2.0, .05), (.16, 11, 5.0, .06))]
             swell = 1 + deep * sum(m * np.cos(c) for m, w, c in waves) + plate * pc**6
             r, across = r * swell, np.cross(d[:, None], ring)
             n = ring + across * ((deep * sum(m * w * np.sin(c) for m, w, c in waves) + plate * pc**5 * np.sin(pq) * 6 * (5 + np.cos(2 * q[None]))) / np.maximum(swell, .4))[..., None]
