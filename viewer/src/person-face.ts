@@ -191,7 +191,7 @@ export class BodyLight extends THREE.PhysicalLightingModel {
     super.direct(data, builder);
     const { lightDirection, lightColor, reflectedLight } = data, k = this.kinds, from = dot(normalView, lightDirection).toVar(), lit = clamp(from, 0, 1);
     const round = clamp(from.add(0.32).div(1.32), 0, 1).pow(1.5).sub(lit).max(0);
-    reflectedLight.directDiffuse.addAssign(lightColor.mul(this.own).mul(vec3(1.0, 0.42, 0.28)).mul(round).mul(k.x).mul(0.75 / Math.PI));
+    reflectedLight.directDiffuse.addAssign(lightColor.mul(this.own).mul(vec3(1.0, 0.42, 0.28)).mul(round).mul(k.x).mul(0.55 / Math.PI));
     const T = normalize(transformNormalToView(this.strand)), H = normalize(lightDirection.add(positionViewDirection)), one = (shift: number, much: number): N => { const d = dot(normalize(T.add(normalView.mul(shift))), H); return pow(oneMinus(d.mul(d)).max(0), much); };
     const band = one(0.10, 44).mul(0.010).add(one(-0.12, 12).mul(this.own).mul(0.28)).mul(smoothstep(-0.25, 0.35, from)).mul(k.y);
     reflectedLight.directSpecular.addAssign(lightColor.mul(band));
