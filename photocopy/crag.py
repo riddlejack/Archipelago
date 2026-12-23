@@ -1,0 +1,264 @@
+"""A real cliff out of a folder of photos: the whole way from pictures to a wall laid flat.
+
+    photocopy cliff 37.7341,-119.6377 --photos elcap/
+
+Photos by different people, in different years, are matched with each other crack by crack. That gives every camera, the
+cameras give the rock, and the phones that knew where they were put it on the map, where the survey has the last word.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import cv2
+import numpy as np
+from scipy import ndimage
+
+from . import cracks, rockface, stereo, together
+from .together import Rig, Shot
+
+KINDS = (".jpg", ".jpeg", ".png", ".webp", ".heic", ".tif", ".tiff")
+
+
+def picture(path: Path, side: int | None = None) -> np.ndarray:
+    """A photo upright, as BGR."""
+    from . import photo
+    return np.asarray(photo.load(path, side).convert("RGB"))[..., ::-1].copy()
+
+
+def read(files: list[Path], keep: Path, side: int = 1600, most: int = 4096, log=print) -> dict[str, cracks.Spots]:
+    """The spots of every photo, kept on disk so that adding a photo later costs only that photo."""
+    keep.mkdir(parents=True, exist_ok=True)
+    out = {}
+    for n, f in enumerate(files):
+        k = keep / f"{f.name}.{side}.{most}.npz"
+        if not k.is_file():
+            try:
+                s = cracks.spots(picture(f), side, most)
+            except OSError:
+                log(f"{f.name} cannot be read")
+                continue
+            np.savez(k, at=s.at, like=s.like.astype(np.float16), size=s.size)
+        d = np.load(k)
+        if len(d["at"]) > 60:
+            out[f.name] = cracks.Spots(d["at"], d["like"].astype(np.float32), tuple(int(v) for v in d["size"]))
+        if n % 50 == 49:
+            log(f"looked at {n + 1} of {len(files)} photos")
+    return out
+
+
+def likely(sp: dict[str, cracks.Spots], each: int = 10, least: int = 14, first: int = 300, wide: int = 40) -> list[tuple[str, str]]:
+    """Pairs worth a proper look. All photos are compared roughly by their `first` best spots; the `wide` most alike of each are
+    then checked for whether what looks alike also lies alike."""
+    names = list(sp)
+    n = len(names)
+    size = [min(len(s.at), first) for s in sp.values()]
+    start = np.r_[0, np.cumsum(size)]
+    every = np.concatenate([s.like[:first] for s in sp.values()])
+    rough = np.zeros((n, n), int)
+    for i in range(1, n):
+        s = sp[names[i]].like[:first] @ every[:start[i]].T
+        back = s.argmax(0)  # for each spot of the others, the one here it looks most like
+        for j in range(i):
+            q = s[:, start[j]:start[j + 1]]
+            a = q.argmax(1)
+            best = q[np.arange(len(a)), a]
+            rough[i, j] = rough[j, i] = int(((back[start[j]:start[j + 1]][a] == np.arange(len(a))) & (best > .7)).sum())
+    todo = sorted({(min(i, int(j)), max(i, int(j))) for i in range(n) for j in np.argsort(-rough[i])[:wide] if rough[i, j] >= 4})
+
+    def check(p):
+        i, j = p
+        A, B = sp[names[i]], sp[names[j]]
+        s = A.like[:1000] @ B.like[:1000].T
+        a, b = s.argmax(1), s.argmax(0)
+        k = np.flatnonzero((b[a] == np.arange(len(a))) & (s[np.arange(len(a)), a] > .7))
+        if len(k) < 10:
+            return 0
+        try:
+            _, ok = cv2.findFundamentalMat(A.at[k], B.at[a[k]], cv2.USAC_FAST, .006 * max(A.size), .99, 300)
+        except cv2.error:  # it gives up loudly on spots that all lie in a row
+            return 0
+        return 0 if ok is None else int(ok.sum())
+    score = np.zeros((n, n), int)
+    threads = cv2.getNumThreads()
+    cv2.setNumThreads(1)
+    try:
+        with ThreadPoolExecutor() as ex:
+            for (i, j), v in zip(todo, ex.map(check, todo)):
+                score[i, j] = score[j, i] = v if v >= least else 0
+    finally:
+        cv2.setNumThreads(threads)
+    out = {(min(i, int(j)), max(i, int(j))) for i in range(n) for j in np.argsort(-score[i])[:each] if score[i, j]}
+    return [(names[i], names[j]) for i, j in sorted(out)]
+
+
+def compare(sp: dict[str, cracks.Spots], pairs: list[tuple[str, str]], keep: Path, log=print) -> dict[tuple[str, str], np.ndarray]:
+    """Which spot is which, for each pair. Kept on disk."""
+    f = keep / "matches.npz"
+    have = {tuple(k.split("|")): v for k, v in np.load(f).items()} if f.is_file() else {}
+    new = [p for p in pairs if p not in have]
+    for n, (a, b) in enumerate(new):
+        have[a, b] = cracks.match(sp[a], sp[b]).astype(np.int32)
+        if n % 200 == 199 or n == len(new) - 1:
+            log(f"compared {n + 1} of {len(new)} pairs")
+            np.savez(f, **{"|".join(k): v for k, v in have.items()})
+    return {p: have[p] for p in pairs}
+
+
+def told(files: list[Path], frame) -> tuple[dict[str, float], dict[str, tuple[float, float]]]:
+    """What the files say of themselves: the lens in pixels, and the place in the world's metres."""
+    from . import photo
+    focal, at = {}, {}
+    for f in files:
+        try:
+            s = photo.read(f)
+        except OSError:
+            continue
+        if s.fov_from == "exif35" and s.vfov:
+            focal[f.name] = s.height / 2 / math.tan(math.radians(s.vfov) / 2)
+        if s.lat is not None and frame is not None and (s.accuracy_m or 0) < 60:
+            x, z = frame.xz(s.lat, s.lon)
+            at[f.name] = float(x), float(z)
+    return focal, at
+
+
+def walls(h: np.ndarray, x: np.ndarray, z: np.ndarray, least: float = 12.0, reach: float = 30.0) -> list[tuple[np.ndarray, bool, float, float]]:
+    """The cliffs of a survey as lines on the map, half way up: (points, whether it closes, foot, brink), the longest first."""
+    import contourpy
+    cell = float(x[1] - x[0])
+    r = max(3, int(round(reach / cell)) | 1)
+    lo, hi = ndimage.minimum_filter(h, r), ndimage.maximum_filter(h, r)
+    mid = ndimage.uniform_filter((lo + hi) / 2, r)
+    gz, gx = np.gradient(h, cell)
+    steep = ndimage.maximum_filter(np.hypot(gx, gz), max(3, int(6 / cell) | 1)) > 1.2
+    d = np.where((hi - lo > least) & steep, h - mid, np.nan)
+    out = []
+    for line in contourpy.contour_generator(x, z, np.ma.masked_invalid(d)).lines(0.0):
+        size = np.linalg.norm(np.diff(line, axis=0), axis=1).sum()
+        if size < 2 * least:
+            continue
+        ring = bool(np.linalg.norm(line[0] - line[-1]) < 1.5 * cell)
+        i = np.clip(np.round((line[:, 1] - z[0]) / cell).astype(int), 0, len(z) - 1)
+        j = np.clip(np.round((line[:, 0] - x[0]) / cell).astype(int), 0, len(x) - 1)
+        out.append((line, ring, float(np.percentile(lo[i, j], 5)), float(np.percentile(hi[i, j], 95)), size))
+    return [o[:4] for o in sorted(out, key=lambda o: -o[4])]
+
+
+def rock(rig: Rig, folder: Path, each: int = 4, side: int = 3600, log=print) -> stereo.Dots:
+    """Every point of the rock that two photos can measure."""
+    pics: dict[str, np.ndarray] = {}
+
+    def grey(n):
+        if n not in pics:
+            if len(pics) > 12:
+                pics.pop(next(iter(pics)))
+            pics[n] = cv2.cvtColor(picture(folder / n), cv2.COLOR_BGR2GRAY).astype(np.float32) / 255
+        return pics[n]
+    P, E, T = [], [], []
+    todo = stereo.good_pairs(rig, each)
+    for n, (a, b) in enumerate(todo):
+        got = stereo.between(rig, a, b, grey, side)
+        if got and len(got[0].P):
+            d = got[0]
+            ok = d.err < 1.5
+            P.append(d.P[ok]), E.append(d.err[ok]), T.append(d.toward[ok])
+        if n % 25 == 24:
+            log(f"measured {n + 1} of {len(todo)} pairs")
+    if not P:
+        raise ValueError("no two photos see the same rock from far enough apart")
+    return stereo.Dots(np.concatenate(P), np.concatenate(E), np.concatenate(T))
+
+
+def lay(rig: Rig, dots: stereo.Dots, folder: Path, line, ring: bool, low: float, high: float, cell: float = .1, reach: float = 15.0, credits: dict | None = None):
+    """One wall: its shape from the points, its colour from every photo that saw it. None where too little is known."""
+    ends = np.percentile(np.asarray(line), [0, 100], 0) + [[-reach], [reach]]
+    P = dots.P
+    near = (P[:, 0] > ends[0, 0]) & (P[:, 0] < ends[1, 0]) & (P[:, 2] > ends[0, 1]) & (P[:, 2] < ends[1, 1]) & (P[:, 1] > low - 3) & (P[:, 1] < high + 3)
+    if near.sum() * .3 < 200:
+        return None
+    f = rockface.hang(line, cell, low - 2, high + 2, ring=ring)
+    if not ring and np.median((f.out * -(f.path - (P[near][:, [0, 2]] + 30 * dots.toward[near][:, [0, 2]]).mean(0))).sum(1)) < 0:
+        f.out = -f.out  # toward those who looked at it
+    f = rockface.mend(rockface.lay(f, P[near], dots.err[near], reach), gap=max(.3, 4 * cell))
+    if np.isfinite(f.stand).mean() < .003:
+        return None
+    b, w = f.blur(f.stand, .25)
+    f.stand = np.where(np.isfinite(f.stand), b, np.nan).astype(np.float32)
+    seen, by = [], []
+    others = P[np.random.default_rng(0).choice(len(P), min(len(P), 400000), replace=False)]
+    for n, s in rig.shots.items():
+        if np.median(np.linalg.norm(f.path - s.eye[[0, 2]], axis=1)) / s.f > 6 * cell:
+            continue  # too coarse to say anything
+        _, w = rockface.look(f, s, np.zeros((s.size[1], s.size[0], 1), np.float32), others)
+        if (w > .05).sum() < 400:
+            continue
+        c, w = rockface.look(f, s, rockface.linear(picture(folder / n)[..., ::-1]), others)
+        seen.append((c.astype(np.float16).astype(np.float32), w))
+        by.append(n)
+    if not seen:
+        return None
+    order = np.argsort([-float(w.sum()) for _, w in seen])[:24]
+    seen, by = [seen[i] for i in order], [by[i] for i in order]
+    colour, count, apart, looks = rockface.agree(seen)
+    best = np.max([w for _, w in seen], 0)
+    sure = np.clip(best * 2, 0, 1) * np.clip(1.3 - apart / .5, 0, 1) * np.where(count >= 3, 1, np.where(count == 2, .7, .35))
+    f.data.update(colour=colour, sure=np.where(np.isfinite(f.stand), sure, 0), count=count, by=by, looks=looks, credit=[dict(file=n, **(credits or {}).get(n, {})) for n in by])
+    return f
+
+
+def survey(frame, reach: float = 1000, own=None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The finest ground survey there is of the place, once a metre: heights and the places of its columns and rows."""
+    from . import net
+    from .build import locate_names
+    from .raster import Grid
+    from .sources import dem
+    g = Grid(reach, int(reach * 2))
+    try:
+        cc = locate_names(frame).get("cc")
+    except net.Unavailable:
+        cc = None
+    h = dem.ground(frame, g, cc, own).height.astype(float)
+    c = -reach + (np.arange(g.n) + .5) * g.cell
+    return h, c, c
+
+
+def recover(folder: Path, out: Path, frame=None, survey=None, known: dict[str, Shot] | None = None, cell: float = .1, credits: dict | None = None, log=print) -> list:
+    """The whole way. `survey` is the ground's heights and where its columns and rows lie (see `survey`); `known` are photos whose cameras are already solved."""
+    folder, out = Path(folder), Path(out)
+    files = sorted(f for f in folder.iterdir() if f.suffix.lower() in KINDS)
+    work = out / "work"
+    sp = read(files, work, log=log)
+    log(f"{len(sp)} photos")
+    todo = likely(sp)
+    found = compare(sp, todo, work, log)
+    focal, at = told(files, frame)
+    rigs = together.solve(sp, found, focal)
+    log("photos that fit together: " + ", ".join(str(len(r.shots)) for r in rigs))
+    faces = []
+    h, x, z = survey
+
+    def ground(X, Z):
+        return ndimage.map_coordinates(h, [np.interp(Z, z, np.arange(len(z))), np.interp(X, x, np.arange(len(x)))], order=1, mode="nearest")
+    lines = walls(*survey)
+    skin = together.surface(*survey)
+    for r in rigs:
+        try:
+            r = together.settle(r, known) if known and sum(n in known for n in r.shots) else together.by_gps(r, at, ground)[0]
+            r, off = together.onto(r, *skin)
+        except ValueError as e:
+            log(f"a group of {len(r.shots)}: {e}")
+            continue
+        log(f"a group of {len(r.shots)} lies on the survey to {off:.2f} m")
+        dots = rock(r, folder, log=log)
+        for line, ring, low, high in lines:
+            f = lay(r, dots, folder, line, ring, low, high, cell, credits=credits)
+            if f is not None:
+                faces.append(f)
+    out.mkdir(parents=True, exist_ok=True)
+    for i, f in enumerate(faces):
+        rockface.save(f, out / f"face-{i}.npz", f.data["colour"], f.data["sure"], f.data["credit"], (frame.lat, frame.lon, 0.0) if frame else (0, 0, 0))
+    (out / "photos.json").write_text(json.dumps(sorted({c["file"] for f in faces for c in f.data["credit"]}), indent=1))
+    return faces

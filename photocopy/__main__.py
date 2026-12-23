@@ -508,6 +508,34 @@ def show_folk(a):
         folk_show.picture(w, q).save(a.map)
 
 
+def cliff(a):
+    """photocopy cliff: the real rock of a place, out of many photos of it."""
+    from . import crag, geo
+    try:
+        import pycolmap  # noqa: F401
+    except ImportError:
+        sys.exit("this needs one more package: pip install 'photocopy-3d[cliffs]'")
+    if not a.photos.is_dir():
+        sys.exit(f"{a.photos} is not a folder of photos")
+    where = a.place
+    if Path(where).is_dir():
+        d = load(Path(where)).frame
+        lat, lon = d.lat, d.lon
+    else:
+        lat, lon = _place(where)
+    frame = geo.Frame(lat, lon)
+    survey = crag.survey(frame, a.reach, a.ground)
+    credits = {}
+    f = a.photos / "credits.json"
+    if f.is_file():
+        credits = {c["file"]: {k: v for k, v in c.items() if k != "file"} for c in json.loads(f.read_text())}
+    out = a.out or (Path(where) / "rock" if Path(where).is_dir() else Path("rock"))
+    faces = crag.recover(a.photos, out, frame, survey, cell=a.cell, credits=credits)
+    if not faces:
+        sys.exit("no cliff could be recovered: it takes several photos of the same rock from different spots, at least three of which know where they were taken")
+    print(f"{len(faces)} walls and {sum(int((f.data['sure'] > .4).sum()) * f.cell ** 2 for f in faces):.0f} square metres of real rock in {out}")
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="photocopy", description="Turn any photo into the real place in 3D.")
     p.add_argument("--version", action="version", version=__version__)
@@ -594,6 +622,15 @@ def main(argv=None):
     q.add_argument("--when", type=_when, help="local time, e.g. 2025-07-15T16:30")
     q.add_argument("--map", type=Path, metavar="PNG", help="also draw them on a plan of the place")
     q.set_defaults(fn=show_folk)
+
+    q = sub.add_parser("cliff", help="the real rock of a cliff, its shape and its own colour, out of many photos of it")
+    q.add_argument("place", metavar="WORLD or LAT,LON")
+    q.add_argument("--photos", type=Path, required=True, metavar="FOLDER", help="photos of the cliff by anybody, from as many spots as possible; a credits.json beside them says whose they are")
+    q.add_argument("--reach", type=float, default=1000, help="how far from the middle to look for cliffs, metres")
+    q.add_argument("--cell", type=float, default=.1, help="how fine to lay the rock out, metres")
+    q.add_argument("--ground", type=Path, action="append", metavar="FILE.tif", help="a survey of your own")
+    q.add_argument("--out", type=Path)
+    q.set_defaults(fn=cliff)
 
     from . import export
     export.register(sub)

@@ -239,8 +239,18 @@ def by_height(f: Face, colour: np.ndarray, sure: np.ndarray, step: float = .5) -
     return out
 
 
+def green(colour: np.ndarray, sure: np.ndarray) -> np.ndarray:
+    """Where plants grow on the rock."""
+    m = (sure > .05) & (colour[..., 1] > colour[..., 0] * .97) & (colour[..., 2] < colour[..., 1] * .88)
+    return ndimage.binary_dilation(ndimage.binary_opening(m, iterations=1), iterations=2) & (sure > 0)
+
+
 def save(f: Face, file, colour: np.ndarray, sure: np.ndarray, credit: list[dict], origin: tuple[float, float, float], **more) -> None:
+    """One wall in one file, in metres east and south of `origin` (latitude, longitude, height of 0). Row 0 is the lowest."""
     import json
-    np.savez_compressed(file, reflectance=colour.astype(np.float16), sure=(np.clip(sure, 0, 1) * 255).astype(np.uint8), offset=np.where(np.isfinite(f.stand), f.stand, np.nan).astype(np.float16),
-                        error_m=f.error.astype(np.float16), cell=f.cell, y0=f.y0, ring=f.ring, path=f.path.astype(np.float32), out=f.out.astype(np.float32), origin=np.array(origin, float),
-                        color_by_height=by_height(f, colour, sure), color_step=.5, credit=json.dumps(credit), **more)
+    plant = green(colour, sure)
+    known = np.isfinite(f.stand)
+    np.savez_compressed(file, reflectance=colour.astype(np.float16), sure=(np.clip(sure, 0, 1) * 255).astype(np.uint8), plant=plant,
+                        offset=np.where(known, f.stand, np.nan).astype(np.float16), error_m=f.error.astype(np.float16), cell=f.cell, s0=0.0, y0=f.y0, ring=f.ring,
+                        path_east_m=f.path[:, 0], path_south_m=f.path[:, 1], normal_east=f.out[:, 0], normal_south=f.out[:, 1], origin=np.array(origin, float),
+                        color_by_height=by_height(f, colour, np.where(plant, 0, sure)), color_height0=f.y0, color_step=.5, credit=json.dumps(credit), **more)
