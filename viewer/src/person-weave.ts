@@ -122,7 +122,7 @@ export function paintTop(K: Paint): void {
   c.mulAssign(oneMinus(line(uv.y.sub(0.0375), 0.0008).mul(collar.and(cutIs(Cut.SHIRT).or(cutIs(Cut.ROBE)).or(cutIs(Cut.TEE))).select(0.35, 0))));
   // what lies under an open front: a shirt, or whatever else is worn there
   const open = body.and(under).toVar(), tie = cloth.equal(Weave.TIE);
-  const half = select(cutIs(Cut.SUIT), y.sub(1.165).mul(0.30).clamp(0, 0.075), select(cutIs(Cut.COAT), y.sub(1.20).mul(0.34).clamp(0, 0.09), float(0.045)));
+  const half = select(cutIs(Cut.SUIT), y.sub(1.165).mul(0.30).clamp(0, 0.075), select(cutIs(Cut.COAT), y.sub(1.20).mul(0.34).clamp(0, 0.09), float(0.045))).toVar();
 
   If(open, () => {
     const shirt = inner.mul(mix(float(0.70), float(1), smoothstep(0.0, 0.03, half.sub(ax)))).toVar();
@@ -262,6 +262,8 @@ export function paintTop(K: Paint): void {
     c.mulAssign(oneMinus(line(above.add(0.012), 0.0012).mul(0.25)));
     // cloth that ends above the waist
     off.assign(max(off, smoothstep(aa, aa.negate(), y.sub(hem.sub(0.02))).mul(cutIs(Cut.SWIM).select(0, 1))));
+    // a buttoned coat has a jumper in its opening, not skin
+    If(cutIs(Cut.COAT), () => { const up = smoothstep(aa.negate(), aa, y.sub(ax.div(0.082).pow(2.2).mul(0.045).add(1.452))); c.assign(mix(c, inner.mul(mix(float(0.62), float(1), smoothstep(0.0, 0.02, y.sub(rim)))), off.mul(oneMinus(up)))); off.mulAssign(up); });
     bared.assign(off);
   }).ElseIf(sleeve, () => { bared.assign(step(lX.x, 0.0001)); });
   If(bared.greaterThan(0.002), () => {

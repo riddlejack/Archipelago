@@ -323,7 +323,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   else if (rain && O.hat === 'none' && F < 27 && !wish.kit && !child) { if (!hooded && CUT[O.top] === Cut.ZIP || CUT[O.top] === Cut.TEE && F < 22) { const c = outHue(); set({ top: f ? 'fRain' : 'mRain', cut: undefined, weave: 0, A: c }); } if (TOPS[O.top].collar === 'hood' && has(0.8)) O.hat = 'hood'; }
   if (O.hat === 'hood' || O.hat === 'pointed') set({ ha: O.A, hatWeave: O.hat === 'pointed' ? O.weave % 1 ? 0 : O.weave : 0, hb: O.B });
   if (O.scarf && O.drape === 'none' && !/^(hijab|shayla|niqab|headscarf|dupatta|keffiyeh|tagelmust|hood)$/.test(O.hat)) { const c = loud(1.2) ? of(LIGHT2) : of(KNIT); set({ drape: 'scarf', da: c, db: blend(c, c >> 16 > 120 ? 0x1b1b1d : 0xe4dccb, 0.7), dc: 0xc8a878, drapeWeave: has(0.25) ? Weave.CHECK : 0 }); }
-  if (F < 1 && has(0.75)) O.gloves = has(0.8) ? of(hues('141416:7 23283a:1 5a3d28:1')) : of(KNIT);
+  if (F < 1 && has(0.75)) O.gloves = has(0.8) ? of(hues('141416:7 23283a:1 2e211a:1')) : of(KNIT);
 
   // ---- feet
   if (O.shoeHex < 0 && O.shoe === 'sneaker' && !child && style !== 'sport' && style !== 'street' && !wish.kit) {
