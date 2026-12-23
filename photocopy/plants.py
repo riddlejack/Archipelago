@@ -142,13 +142,15 @@ def shores(w, k: np.ndarray, c: np.ndarray) -> np.ndarray:
     s = c * tone[..., None]
     s = s * (1 - silt) + np.array([.225, .190, .138]) * silt
     s = s * np.array([.97, 1., 1.06]) * (1 - .42 * np.exp(-up(over) / .16 - up(d) / 9))[..., None]
-    green = (_step(.62, 1.0, F + .10 * up(_noise(shape, [int(5 * m), 2], 35))) * .85)[..., None]
-    s = s * (1 - green) + np.array([.084, .104, .037]) * np.clip(grit, .8, 1.25)[..., None] * green
+    # stones first, then scattered seedlings with the grit between them, and turf only at the very back
+    green = (_step(.74, 1.08, F + .16 * up(_noise(shape, [int(5 * m), 2], 35))) * .7)[..., None]
+    s = s * (1 - green) + np.array([.100, .112, .052]) * np.clip(grit, .8, 1.25)[..., None] * green
     c = c * (1 - bar[..., None]) + s * bar[..., None]
     # and the grass behind it, wherever the river waters it, is brighter than ten-metre pixels can say
     lum = c @ np.array([.3, .6, .1])
-    m2 = (F * .7 * np.isin(k, (GRASS, SCRUB, FOREST)))[..., None]
-    c = c * (1 - m2) + np.array([.080, .101, .035]) * np.clip(lum / max(np.median(lum[m2[..., 0] > .1]) if (m2 > .1).any() else 1, 1e-3), .75, 1.35)[..., None] * m2
+    # (as far as it was seen green, and with the blue it was seen to have: late in a dry summer such grass is more olive than lawn)
+    m2 = (F * .5 * np.isin(k, (GRASS, SCRUB, FOREST)) * _step(.95, 1.2, c[..., 1] / np.maximum(c[..., 0], 1e-3)))[..., None]
+    c = c * (1 - m2) + np.array([.084, .100, .045]) * np.clip(lum / max(np.median(lum[m2[..., 0] > .1]) if (m2 > .1).any() else 1, 1e-3), .75, 1.35)[..., None] * m2
     return np.clip(c, .01, .92).astype(np.float32)
 
 

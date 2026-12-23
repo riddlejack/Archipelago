@@ -17,7 +17,7 @@ Colours are what a crown looks like from a few steps off, as sRGB: darker and gr
 
 PLANTS = """
 # ---- western North America: sage, mountains, deserts
-big sagebrush | Artemisia tridentata | sage | #646959 | .4-1.3 | 1 | S.34 G.13 T.07 R.02 | sagebrush! coplateau:.5 rockies:.35 palouse:.6 sierra:.15 | e=300-2900
+big sagebrush | Artemisia tridentata | sage | #646959 | .4-1.3 | 1 | S.6 G.16 T.09 R.02 | sagebrush! coplateau:.5 rockies:.35 palouse:.6 sierra:.15 | e=300-2900
 low sagebrush | Artemisia arbuscula | cushion | #666b5b | .18-.40 | 1 | S.30 T.10 R.05 G.03 | sagebrush:.5 | e=900-3000
 antelope bitterbrush | Purshia tridentata | shrub | #4a5033 | .5-1.5 | 1.1 | S.09 G.018 T.02 R.02 F.02 | sagebrush:.7 rockies:.4 palouse:.5 sierra:.35 | bloom=#cdbf5a@5-6 e=300-2700
 rubber rabbitbrush | Ericameria nauseosa | rabbitbrush | #6b7355 | .4-1.2 | 1 | S.10 G.018 T.05 V.02 | sagebrush:.85 coplateau:.7 palouse:.6 shortgrass:.6 arizona:.3 rockies:.2 | bloom=#cf9f1c@8-10 e=300-2800
@@ -268,7 +268,7 @@ red campion | Silene dioica | disc | #c86a9c | .3-.8 | 1 | F.12 S.08 G.04 | celt
 # ---- Britain and Ireland, western and central Europe
 bell heather | Erica cinerea | heather | #3e4a2c | .15-.4 | 1.1 | S.7 R.18 G.14 | heath! england:.7 celtic:.35 atlheath! cantabria:.6 | bloom=#a0407c@7-9
 cross-leaved heath | Erica tetralix | heather | #55614a | .15-.4 | 1 | S.45 G.18 | heath:.8 england:.5 atlheath:.6 celtic:.2 | bloom=#cf98b0@7-9
-bracken | Pteridium aquilinum | bracken | #7a9032 | .5-1.4 | 1 | S.45 F.30 G.05 | celtic! england! heath:.6 atlheath! europe:.4 cantabria iberia:.2 medwest:.15 caucasus:.3 | aut=#96602c bare e=0-650
+bracken | Pteridium aquilinum | bracken | #7a9032 | .5-1.4 | 1 | S.8 F.45 G.05 | celtic! england! heath:.6 atlheath! europe:.4 cantabria iberia:.2 medwest:.15 caucasus:.3 | aut=#96602c bare e=0-650
 common gorse | Ulex europaeus | gorse | #46592a | .7-2 | 1 | S.14 G.006 F.01 | celtic! england! atlheath! heath:.35 cantabria:.7 laurel:.4 nzsouth:.25 nznorth:.3 nztussock:.2 | bloom=#ddb118@2-6 e=0-600
 western gorse | Ulex gallii | gorse | #465a2b | .3-.8 | 1.2 | S.22 G.012 | celtic! atlheath:.8 heath:.2 | bloom=#ddb118@7-10
 bramble | Rubus fruticosus | shrub | #44602a | .5-1.4 | 1.4 | S.18 F.09 G.0025 | england! europe! celtic atlheath nznorth:.2 nzsouth:.2 | bloom=#d9cfd4@6-8 aut=#7a4030 e=0-1100

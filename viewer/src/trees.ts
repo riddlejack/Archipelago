@@ -36,6 +36,8 @@ import { FOR_FIRST, FOR_SECOND, FOR_THIRD, SunMaps } from './sun-maps';
 type N = any;
 
 const WIDE = 1024, FACTS = 10, MANY = 80, HEAD = FACTS * MANY; // the texture of grown wood: a row of facts per species, then the specimens
+/** how the texture of grown wood is laid out, for whoever takes it out of here (take.ts, photocopy/grove.py) */
+export const GROWN = { cards: CARDS, rings: RINGS, limbs: LIMBS, along: LRINGS, facts: FACTS, head: HEAD, rows: ROWS };
 const TILE = 160; // metres of ground looked over at once
 const MOST = 330_000; // trees, once the far records are parted
 const PER = 1023; // trees along a row of the texture of trees, three texels each
@@ -312,12 +314,12 @@ export class Trees {
   }
 
   /**
-   * Bark: rgb its colour, a how far it stands out. `run`: how far along, radius, times the pattern goes round; `y`: share of the tree's height.
+   * Bark: rgb its colour, a how far it stands out. `run`: how far along, radius, times the pattern goes round; `y`: share of the tree's height; `round`: where round it, if not by its own corners.
    * A tree from the library wears a photograph of bark; one grown here has its bark made up.
    */
-  private barkSkin(slot: N, run: N, y: N): N {
-    const s = int(slot.add(0.5)).div(ROWS).mul(FACTS), upper = varying(this.at(s.add(8))), light = varying(this.at(s.add(1))), dark = varying(this.at(s.add(2))), layer = varying(this.at(s.add(6)).x);
-    const skin = light.w, ang = uv().x.mul(run.z), up = run.x, at = vec2(ang, up), gx = dFdx(at), gy = dFdy(at), look = (u: number, v: number) => texture(noiseTexture(), at.mul(vec2(u, v))).grad(gx.mul(vec2(u, v)), gy.mul(vec2(u, v)));
+  private barkSkin(slot: N, run: N, y: N, round?: N): N {
+    const s = int(slot.add(0.5)).div(ROWS).mul(FACTS), at_ = (k: number) => (round === undefined ? varying(this.at(s.add(k))) : this.at(s.add(k))), upper = at_(8), light = at_(1), dark = at_(2), layer = at_(6).x;
+    const skin = light.w, ang = (round ?? uv().x).mul(run.z), up = run.x, at = vec2(ang, up), gx = dFdx(at), gy = dFdy(at), look = (u: number, v: number) => texture(noiseTexture(), at.mul(vec2(u, v))).grad(gx.mul(vec2(u, v)), gy.mul(vec2(u, v)));
     return Fn(() => {
       const out = vec4(0).toVar();
       If(layer.greaterThan(-0.5), () => {

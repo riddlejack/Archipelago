@@ -10,7 +10,7 @@ import type { CliffTile } from './cliff-sums';
 import { aside } from './aside';
 import { BigWall } from './bigwall';
 import type { Relief } from './relief';
-import { noiseTexture } from './noise';
+import { noiseReady, noiseTexture } from './noise';
 import { loadStone, loadWalls, readStone, readWalls, type StoneDoc } from './stone';
 import { chance, dice } from './pick';
 import { SHADE, TILE, sampleLayer, type Layers } from './terrain';
@@ -86,7 +86,12 @@ export class Cliffs {
     if (grain) c.near = new NearFace(grain, seen ? (d.stone!.px ?? 0.05) : 0, (s) => rock(layers, d, seen, photo, pile, finer, s, grain, sun, null, moss));
     const mat = rock(layers, d, seen, photo, pile, finer, own, grain, sun, afar, moss);
     if (c.near) mat.positionNode = c.near.sunk(attribute('nk', 'vec4'));
-    for (const { xyz, nk, rgba, wk, ok, gk, idx } of await tiles) {
+    let made: (CliffTile & { big?: Float32Array })[] = await tiles;
+    if (grain && made.length) {
+      const [broad, falls] = await Promise.all([grain.broad(), doc.water?.falls ? src.bin(doc.water.falls.verts) : null, noiseReady()]), { data, width: side } = noiseTexture().image;
+      made = await aside('bulge', { tiles: made, broad, falls, noise: { data: data as unknown as Uint16Array, side } }, made.flatMap((t) => [t.xyz, t.nk, t.rgba, t.wk, t.ok, t.gk, t.idx].flatMap((a) => (a ? [a.buffer as ArrayBuffer] : []))));
+    }
+    for (const { xyz, nk, rgba, wk, ok, gk, idx, big } of made) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(xyz, 3));
       g.setAttribute('nk', new THREE.BufferAttribute(nk, 4, true));
@@ -94,6 +99,7 @@ export class Cliffs {
       if (wk) g.setAttribute('way', new THREE.BufferAttribute(wk, 4, true));
       if (ok) g.setAttribute('who', new THREE.BufferAttribute(ok, 2));
       if (gk) g.setAttribute('gk', new THREE.BufferAttribute(gk, 4, true));
+      if (big) g.setAttribute('big', new THREE.BufferAttribute(big, 1));
       g.setIndex(new THREE.BufferAttribute(idx, 1));
       g.computeBoundingSphere();
       g.computeBoundingBox();

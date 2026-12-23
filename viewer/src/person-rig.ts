@@ -142,7 +142,9 @@ export class Body {
     const s = SIDES[i], U = BONE.UPPER_L + i * 2, q = bone < 0 ? new Q() : this.q[bone];
     const at = bone < 0 ? r.at.clone() : r.at.clone().sub(this.j[bone]).applyQuaternion(q).add(this.p[bone]), pole = r.pole.clone().applyQuaternion(q);
     // the arm's own front looks away from where the elbow points
-    const end = this.limb(U, U + 1, this.from(BONE.CHEST, U), at, UPPER, FORE, pole, pole.clone().negate(), s * ARM_OUT, 0.01);
+    // reaching across, a shoulder comes round and down with its arm
+    const over = bone === BONE.CHEST ? clamp((0.12 - s * r.at.x) / 0.18, 0, 1) : 0, root = this.from(BONE.CHEST, U).add(new V(-s * 0.016, -0.010, 0.014).multiplyScalar(over).applyQuaternion(q));
+    const end = this.limb(U, U + 1, root, at, UPPER, FORE, pole, pole.clone().negate(), s * ARM_OUT, 0.01);
     this.put(BONE.HAND_L + i, r.hand ? q.clone().multiply(r.hand) : this.q[U + 1], end);
   }
 

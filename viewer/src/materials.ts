@@ -29,6 +29,8 @@ export class Surfaces {
   colour!: THREE.DataArrayTexture;
   /** red and green the slope along and up the picture, blue the height, alpha how much lower or higher than what is round it */
   relief!: THREE.DataArrayTexture;
+  /** once its pictures are in */
+  there: Promise<void> = Promise.resolve();
   readonly metres: number[] = [];
   readonly depth: number[] = [];
   readonly level: number[] = [];
@@ -46,12 +48,13 @@ export class Surfaces {
     const n = all.length, C = new Uint8Array(SIDE * SIDE * 4 * n), R = new Uint8Array(SIDE * SIDE * 4 * n);
     s.colour = array(C, n);
     s.relief = array(R, n);
-    later(Promise.all(all.map(async (f, i) => {
+    s.there = Promise.all(all.map(async (f, i) => {
       const [c, r] = await Promise.all([src.bitmap(f.colour), src.bitmap(f.relief)]), o = i * SIDE * SIDE * 4;
       const got = await aside('surface', { colour: c, relief: r, tall: s.depth[i] / s.metres[i] }, [c, r]);
       C.set(got.colour, o);
       R.set(got.relief, o);
-    })).then(() => { s.colour.needsUpdate = s.relief.needsUpdate = true; }));
+    })).then(() => { s.colour.needsUpdate = s.relief.needsUpdate = true; });
+    later(s.there);
     return s;
   }
 

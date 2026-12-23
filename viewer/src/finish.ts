@@ -35,6 +35,7 @@ import {
   FloatType,
   HalfFloatType,
   LinearFilter,
+  Matrix4,
   NearestFilter,
   NoBlending,
   NodeMaterial,
@@ -54,7 +55,7 @@ import {
   type PerspectiveCamera,
   type WebGPURenderer,
 } from 'three/webgpu';
-import { Fn, If, Loop, abs, acos, cos, cross, dot, exp, exp2, float, fract, int, interleavedGradientNoise, log2, max, min, mix, normalize, screenCoordinate, screenUV, sign, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, Loop, abs, acos, cos, cross, dot, exp, exp2, float, fract, int, interleavedGradientNoise, log2, max, min, mix, normalize, pow, screenCoordinate, screenUV, sign, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -86,6 +87,8 @@ export interface FinishSpec {
   white?: number;
   /** Metres at which the air has taken half of the occlusion and the contact shadow. Default 2500. */
   air?: number;
+  /** How much of its light is left to a place that has its face toward n, both in world space; and the colour light has where little of the sky is seen, against the sky's. */
+  hollow?: { over(p: N, n: N, noise: N): N; warm: N } | null;
 }
 
 export const FINISH_DEFAULTS: Required<FinishSpec> = {
@@ -101,6 +104,7 @@ export const FINISH_DEFAULTS: Required<FinishSpec> = {
   glare: 0.06,
   white: 1.2,
   air: 2500,
+  hollow: null,
 };
 
 /** The most pixels `near`, `gather` and its blurs draw (each): 1.3 million is 1440 x 900, half of his 4000 x 2400 is held to it. */
@@ -175,6 +179,7 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
   const uScheme = uniform(1);
   const uSun = uniform(new Vector3(0, 1, 0));
   const uSunView = uniform(new Vector3(0, 1, 0));
+  const uWorld = uniform(new Matrix4());
   const uAmount = uniform(1);
   const uPhase = uniform(0);
   const uGather = uniform(new Vector2(1, 1));
@@ -317,8 +322,9 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
       const lum: N = dot(colourNode.sample(at).rgb, LUMA);
       const lit: N = smoothstep(u.sunLum.mul(0.35), u.sunLum, lum);
       const air: N = exp(z.div(u.air).mul(-Math.LN2)).toVar();
-      const shade: N = float(1).sub(float(1).sub(open).mul(u.occlusion).mul(mix(float(1), u.sunlit, lit)).mul(air));
+      const shade: N = float(1).sub(float(1).sub(open).mul(u.occlusion).mul(mix(float(1), u.sunlit, lit)).mul(air)).toVar();
       const touch: N = float(1).sub(hit.mul(u.contact).mul(lit).mul(air));
+      if (spec.hollow) shade.mulAssign(spec.hollow.over(uWorld.mul(vec4(P, 1)).xyz.toVar(), uWorld.mul(vec4(nrm, 0)).xyz.toVar(), vec2(noise, noise2)));
       out.assign(vec4(light.div(SLICES * 2).mul(u.bounce).mul(air), shade.mul(touch)));
     });
     return out;
@@ -395,6 +401,7 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
     uProj.value.set(p[0], p[5], p[8], p[9]);
     uNF.value.set(cam.near, cam.far);
     uScheme.value = renderer.reversedDepthBuffer === true ? 1 : (renderer as unknown as { logarithmicDepthBuffer?: boolean }).logarithmicDepthBuffer === true ? 2 : 0;
+    uWorld.value.copy(cam.matrixWorld);
     uSunView.value.copy(uSun.value).transformDirection(cam.matrixWorldInverse);
 
     renderer.getDrawingBufferSize(size);
@@ -454,7 +461,8 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
           const back: N = min(own.mul(g.rgb), was.mul(0.7).add(0.004));
           // occlusion keeps a coloured surface's colour: light between two reds is red
           const left: N = g.a;
-          const kept: N = mix(vec3(left), sqrt(vec3(left)), min(was.div(lum).sub(1).max(0), vec3(1)).mul(0.35));
+          const kept: N = mix(vec3(left), sqrt(vec3(left)), min(was.div(lum).sub(1).max(0), vec3(1)).mul(0.35)).toVar();
+          if (spec.hollow) kept.mulAssign(pow(spec.hollow.warm, vec3(left.oneMinus().clamp(0, 1).mul(0.8))));
           c.rgb.assign(was.mul(kept).add(back));
           const stops: N = u.middle.sub(w4.a).mul(u.local).clamp(-0.45, 0.7);
           c.rgb.mulAssign(exp2(stops));

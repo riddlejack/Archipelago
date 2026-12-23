@@ -125,6 +125,15 @@ function dome(r: () => number, sides: number, rings: number[]): { p: Float32Arra
   return { p: Float32Array.from(p), n: Float32Array.from(n), idx };
 }
 
+/**
+ * A small stone, or one far off, for four triangles: its outline alone, which the vertex shader turns to the eye and lights as the egg it stands for.
+ * A cap of as few faces has a point to it, and a beach of those is a beach of tents. No normal of its own is how it is known.
+ */
+function outline(r: () => number): { p: Float32Array; n: Float32Array; idx: number[] } {
+  const turn = r() * 6, p = Array.from({ length: 6 }, (_, i) => { const a = turn + ((i + (r() - 0.5) * 0.35) / 6) * 6.2832, k = 1 + (r() - 0.5) * 0.16; return [Math.cos(a) * k, Math.sin(a) * k, 0]; }).flat();
+  return { p: Float32Array.from(p), n: new Float32Array(18), idx: [0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5] };
+}
+
 /** Without the faces that lie in the ground whichever way it leans. */
 function capped(s: { p: Float32Array; n: Float32Array; idx: number[] }): typeof s {
   const low = Math.min(...s.p.filter((_, i) => i % 3 === 1)) * 0.75, idx: number[] = [];
@@ -136,7 +145,7 @@ function capped(s: { p: Float32Array; n: Float32Array; idx: number[] }): typeof 
 export function heap(i: number): Cut {
   const ring = STONES[i], { from, to, whole } = HEAPS[i];
   const r = mulberry(ring.size * 5 + 11), all = heaped(ring.size, from, to, r);
-  const cobble = (cut: number) => Array.from({ length: 12 }, (_, i) => capped(stone(cut, r, 0.045 + 0.02 * (i % 4), 0.34 + 0.46 * r(), i % 3 ? 0 : 0.6 + r() * 0.4))), great = ring.size < 4 ? cobble(2) : [], large = cobble(1), far = ring.band[0] > 10, small = Array.from({ length: 6 }, () => (far ? dome(r, 5, [-0.3]) : ring.size < 4 ? dome(r, 7, [0.72, 0.05, -0.6]) : dome(r, 6, [0.5, -0.4]))), tiny = Array.from({ length: 6 }, () => (far ? dome(r, 4, [-0.3]) : dome(r, 5, [-0.3])));
+  const cobble = (cut: number) => Array.from({ length: 12 }, (_, i) => capped(stone(cut, r, 0.045 + 0.02 * (i % 4), 0.34 + 0.46 * r(), i % 3 ? 0 : 0.6 + r() * 0.4))), great = ring.size < 4 ? cobble(2) : [], large = cobble(1), far = ring.band[0] > 10, small = Array.from({ length: 6 }, () => (far ? outline(r) : ring.size < 4 ? dome(r, 7, [0.72, 0.05, -0.6]) : dome(r, 6, [0.5, -0.4]))), tiny = Array.from({ length: 6 }, () => outline(r));
   const p: number[] = [], b: number[] = [], nn: number[] = [], q: number[] = [], w: number[] = [], idx: number[] = [];
   all.forEach(([x, y, rad, up], i) => {
     const k = rad > whole ? (rad > 0.1 && great.length ? great : large)[i % 12] : (rad > (far ? 0.09 : ring.size < 4 ? 0.03 : 0.058) ? small : tiny)[i % 6], o = p.length / 3, h = [r(), r(), r(), r()], rank = r();
