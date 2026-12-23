@@ -29,7 +29,8 @@ function sortOf(theme: Theme, layer: string, f: Raw): string | null {
     return k === undefined ? (c === '' ? 'road2' : 'path') : k > 3 ? 'road4' : k === 3 ? 'road3' : k === 2 ? 'road2' : 'road1';
   }
   if (f.kind !== 3) return layer === 'water' && f.kind === 2 && /river|stream|canal/.test(c || s) ? 'stream' : null;
-  if (layer === 'water') return c === 'swimming_pool' || s === 'human_made' && c !== 'reservoir' ? null : 'water';
+  if (layer === 'water') return c === 'swimming_pool' || s === 'physical' || // (a bay lies over the sea, and twice over is not at all)
+     s === 'human_made' && c !== 'reservoir' ? null : 'water';
   if (layer === 'land_cover') return s === 'forest' || s === 'mangrove' ? 'wood' : s === 'snow' ? 'snow' : null;
   return s === 'park' || c === 'park' || c === 'garden' || c === 'grass' ? 'park' : null;
 }

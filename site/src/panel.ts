@@ -12,6 +12,7 @@ export class Better {
   private readonly wrong: HTMLTextAreaElement;
   private readonly things: HTMLElement;
   private readonly text: HTMLElement;
+  private readonly story: HTMLTextAreaElement;
   private readonly copy: HTMLButtonElement;
   private readonly says: HTMLElement;
   private list: { thing: Thing; note: string }[] = [];
@@ -20,9 +21,10 @@ export class Better {
   private busy = false;
   open = false;
 
-  constructor(private readonly app: () => App | null, private readonly order: () => Omit<Order, 'wrong' | 'things'>, private readonly on: (open: boolean) => void) {
+  constructor(private readonly app: () => App | null, private readonly order: () => Omit<Order, 'wrong' | 'story' | 'things'>, private readonly on: (open: boolean) => void) {
     this.flags = new Flags(app);
     this.wrong = el('textarea', { id: 'wrong', rows: '3', placeholder: 'The corner house is red brick. A big plane tree stands in front of it.', oninput: () => this.write() });
+    this.story = el('textarea', { id: 'story', rows: '2', placeholder: 'What happened here, and where did you read it?', oninput: () => this.write() });
     this.things = el('ol', { class: 'things' });
     this.text = el('pre', { tabindex: '0', 'aria-label': 'The prompt' });
     this.copy = el('button', { type: 'button', class: 'main', onclick: () => void this.take() }, 'Copy the prompt');
@@ -33,6 +35,7 @@ export class Better {
       el('p', {}, 'A program drew this from maps and satellites, so some of it is guessed. Say what is wrong, hand it to your coding agent, and the correction can go in for everyone.'),
       el('label', { for: 'wrong' }, 'What is wrong here?'), this.wrong,
       el('p', { class: 'aim' }, icon('here'), el('span', {}, `${touch ? 'Tap' : 'Click'} a house, a tree or a street in the picture to point it out.`)), this.things,
+      el('label', { for: 'story' }, 'Know a true story about this spot?'), this.story,
       el('details', {}, el('summary', {}, 'Read the prompt'), this.text),
       this.copy, this.says,
       el('h3', {}, 'What happens then'),
@@ -79,7 +82,7 @@ export class Better {
   clear(): void {
     this.show(false);
     this.list = [];
-    this.wrong.value = '';
+    this.wrong.value = this.story.value = '';
     this.draw();
   }
 
@@ -109,7 +112,7 @@ export class Better {
     this.flags.set(this.list.map((t) => t.thing));
     this.write();
   }
-  private get words(): string { return prompt({ ...this.order(), wrong: this.wrong.value, things: this.list }); }
+  private get words(): string { return prompt({ ...this.order(), wrong: this.wrong.value, story: this.story.value, things: this.list }); }
   private write(): void { if (this.open) this.text.textContent = this.words; }
 
   private async take(): Promise<void> {
