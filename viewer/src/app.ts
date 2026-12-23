@@ -111,7 +111,7 @@ export class App {
     this.pipeline = new THREE.RenderPipeline(this.renderer);
     this.pipeline.outputColorTransform = false;
     const p = (this.world = pass(this.scene, this.camera, { samples: 0 }));
-    this.finish = makeFinish(p, this.camera, { reach: [0.2, 60], middle: 0.55, sunLuminance: 1.3 });
+    this.finish = makeFinish(p, this.camera, { reach: [0.2, 60], local: 0.24, middle: 0.55, sunLuminance: 1.3 });
     this.photo = new PhotoLayer(this.src);
     this.photo.sun.value = this.sunAt(doc.photos[0]).alt;
     this.shutter = new Shutter(p.getTexture('output'));
@@ -156,7 +156,7 @@ export class App {
   private settle = 0;
   /** seconds the clock is behind the page's */
   private lost = 0;
-  private readonly exposure = uniform(1);
+  private readonly exposure = uniform(new THREE.Vector3(1, 1, 1));
   private readonly graded = new Map<PhotoDoc, { gain: number; colour: number[] }>();
 
   /** Run until the page goes: move, draw, and keep the pixels to what this machine can carry. */
@@ -188,7 +188,7 @@ export class App {
   /** After the sun moves. */
   light(): void {
     this.finish.sun.value.copy(this.sky.sun.position).normalize();
-    this.finish.set({ middle: 0.16 / this.sky.exposure, sunLuminance: 0.4 / this.sky.exposure });
+    this.finish.set({ middle: 0.16 / this.sky.exposure, sunLuminance: 0.17 / this.sky.exposure });
   }
 
   resize(w = innerWidth, h = innerHeight): void {
@@ -397,7 +397,7 @@ export class App {
     this.trimmings.update(this.camera, this.clock);
     this.rooftops.update(this.camera);
     this.photo.update(this.camera);
-    this.exposure.value = this.sky.exposure;
+    this.exposure.value.copy(this.sky.balance).multiplyScalar(this.sky.exposure);
     this.temporal ? this.built(this.temporal, !!e) : this.pipeline.render();
     if (!e || e !== this.exposing) return;
     this.shutter.add(this.renderer);
