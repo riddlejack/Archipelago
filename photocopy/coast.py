@@ -95,6 +95,19 @@ def _sand(sat: np.ndarray, cover: np.ndarray | None, sea: np.ndarray, cell: floa
     return soft & sea
 
 
+def stony(w, r: int, sand: np.ndarray) -> np.ndarray:
+    """Which of a ring's sand is none: shore as dark as rock, weed and pebbles are, with nothing as bright as dry sand anywhere near and no beach on the map."""
+    g, sat = w.grids[r], w.data["sats"][r]
+    if sat is None or not sand.any():
+        return np.zeros_like(sand)
+    red = sat[..., 0] if sat.shape[0] == g.n else ndimage.zoom(sat[..., 0], g.n / sat.shape[0], order=1, grid_mode=True, mode="nearest")
+    # (a strip of sand no wider than the satellite's squares is half sea: what lies beside it on land has a say too)
+    roofs = surface.rasterize([(f.geom.buffer(8), 1) for f in w.data["near" if r == 0 else "mid"].get("building", [])], g) > 0
+    red = np.where(ndimage.binary_dilation(sand, iterations=max(1, int(6 / g.cell))) & ~roofs, ndimage.gaussian_filter(red, 6 / g.cell), 0)
+    near = ndimage.maximum_filter(red, int(110 / g.cell) | 1)
+    return sand & (near < .175) & ~ndimage.binary_dilation(water._strand(w, g), iterations=max(1, int(20 / g.cell)))
+
+
 def _decks(w, ocean) -> list:
     """Bridges and piers over the sea. From above they are as pale and dry as sand."""
     out = []

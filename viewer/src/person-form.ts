@@ -85,15 +85,15 @@ export interface Point { p: THREE.Vector3; ao: number; u: number; v: number; cre
 export type At = (model: number, heavy: number, c: number, r: number, side: number, out: Point) => boolean;
 export interface Level { cols: number[]; rows: number[] }
 export interface Grid { part: Part; set: Set; side: number; cols: number; rows: number; at: At; near: boolean; mid?: Level; far?: Level; puff?: number;
-  /** not a grid at all but `cols` + 1 loose points and the triangles between them, near and at the middle distance */ mesh?: [near: ArrayLike<number>, mid?: ArrayLike<number>] }
+  /** not a grid at all but `cols` + 1 loose points and the triangles between them, near and at the middle distance */ mesh?: [near: ArrayLike<number>, mid?: ArrayLike<number>, second?: ArrayLike<number>] }
 
 export const grids: Grid[] = [];
 export const grid = (part: Part, set: Set, cols: number, rows: number, at: At, mid?: Level, far?: Level, o: { mirror?: boolean; near?: boolean; puff?: number; setR?: Set } = {}) => {
   for (const side of o.mirror ? [1, -1] : [1]) grids.push({ part, set: side < 0 ? o.setR ?? set : set, side, cols, rows, at, near: o.near ?? true, mid, far, puff: o.puff });
 };
 /** Points with triangles of their own. They must say which way they face. */
-export const mesh = (part: Part, set: Set, count: number, at: At, near: ArrayLike<number>, o: { mid?: ArrayLike<number>; mirror?: boolean; setR?: Set } = {}) => {
-  for (const side of o.mirror ? [1, -1] : [1]) grids.push({ part, set: side < 0 ? o.setR ?? set : set, side, cols: count - 1, rows: 0, at, near: true, mesh: [near, o.mid] });
+export const mesh = (part: Part, set: Set, count: number, at: At, near: ArrayLike<number>, o: { mid?: ArrayLike<number>; second?: ArrayLike<number>; mirror?: boolean; setR?: Set } = {}) => {
+  for (const side of o.mirror ? [1, -1] : [1]) grids.push({ part, set: side < 0 ? o.setR ?? set : set, side, cols: count - 1, rows: 0, at, near: true, mesh: [near, o.mid, o.second] });
 };
 /** The angle of a ring's column, with the seam behind. */
 export const round = (c: number, n: number) => ((c * 2) / n - 1) * PI;

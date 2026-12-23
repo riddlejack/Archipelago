@@ -4,6 +4,7 @@
 // nearer or goes away. The nearest are drawn like everybody else in the street, those behind them in their far shape,
 // and the rest as a few faces each in the colours of their clothes.
 import { solid } from './casters';
+import { CROWD_WHOLE, FOR_FIRST, FOR_SECOND, FOR_THIRD, MOVE_THIRD, NEARBY, SunMaps } from './sun-maps';
 import * as THREE from 'three/webgpu';
 import { Fn, attribute, cos, faceDirection, float, fract, int, ivec2, length, mix, normalize, positionWorld, renderGroup, select, sin, smoothstep, step, textureLoad, transformNormalToView, uniform, varying, vec2, vec3, vec4 } from './nodes';
 import { lampLight } from './lamplight';
@@ -11,13 +12,14 @@ import { Area, type Site } from './doings-site';
 import { hash } from './roads';
 import type { Style, ThrongDoc } from './folk';
 import type { People, PersonAt, Crowd } from './people';
+import { PEOPLE_FULL } from './person-body';
 import type { Doable } from './person-gait';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
 /** how far each way of drawing them reaches (m, at a 50 degree view), and how many of it at most */
-const NEAR = 32, NEARS = 420, MID = 95, MIDS = 5200, FARS = 14000, LAST = 140, LASTS = 60000;
+const NEAR = 32, NEARS = 420, MID = PEOPLE_FULL ? 95 : 62, MIDS = 5200, FARS = 14000, LAST = 140, LASTS = 60000;
 /** the squares they are kept in, metres; people as different from one another as a crowd has to be */
 const CELL = 9, FACES = 420, CAST = 60;
 /** before it begins and after it ends, hours in which they come and go */
@@ -39,6 +41,8 @@ interface Cell {
   who: Float32Array;
   /** what is drawn of them from further off, once worked out, and when that was */
   a?: Float32Array; b?: Float32Array; c?: Float32Array; t: number;
+  /** what their shadows are drawn from: where, which way, and whether they sit */
+  ta?: Float32Array; tb?: Float32Array;
   /** themselves, once somebody has come close */
   people?: PersonAt[];
 }
@@ -128,6 +132,13 @@ function flags(l: number[][], which: string[], clock: N, eye: N): THREE.Mesh {
   return mesh;
 }
 
+/** So many are in a list now. */
+function fill(p: Part, n: number): void {
+  p.geo.instanceCount = n;
+  p.mesh.visible = n > 0;
+  if (n) for (const q of p.at) { q.clearUpdateRanges(); q.addUpdateRange(0, n * 4); q.needsUpdate = true; }
+}
+
 export class Throng {
   readonly group = new THREE.Group();
   /** how many are here at this hour, and at the fullest */
@@ -135,6 +146,13 @@ export class Throng {
   private readonly all: Held[] = [];
   private readonly mid: Crowd;
   private readonly far: Part; private readonly last: Part;
+  /** What throws the crowd's shadows: its plainest figures, for each of the sun's maps those who stand where it is used. The third map is kept from frame to frame
+   *  (kept-shadow.ts), so that one is chosen anew only when the eye has gone some way or turned. In the fourth nobody is broader than a pixel. */
+  private readonly casts: Part[] = [];
+  private readonly maps: SunMaps | null;
+  private readonly stood = { at: new THREE.Vector3(1e9, 0, 0), way: new THREE.Vector3(), shape: -1 };
+  /** goes up when others throw shadows into the third map */
+  settled = 0;
   private readonly frustum = new THREE.Frustum();
   private readonly m = new THREE.Matrix4();
   private readonly was = new THREE.Matrix4();
@@ -148,7 +166,8 @@ export class Throng {
   /** which of them are dressed for a place of their own, and from where on */
   private readonly cast = new Map<Style, number>();
 
-  constructor(docs: ThrongDoc[], private readonly people: People, private readonly site: Site, hour: number) {
+  constructor(docs: ThrongDoc[], private readonly people: People, private readonly site: Site, hour: number, sun?: { shadow?: unknown }) {
+    this.maps = sun?.shadow instanceof SunMaps ? sun.shadow : null;
     this.mid = people.crowd(MIDS);
     for (let i = 0, k = 0; i < FACES; k++) {
       const seed = 90001 + k * 37;
@@ -162,17 +181,21 @@ export class Throng {
       for (let i = 0; i < CAST; i++) this.face({ seed: 70001 + i * 41, wear, cover: 'none', female: wear === 'vestment' ? false : undefined, child: false, age: 34 + hash(i, 8) * 44, free: true });
     }
     const mat = this.paint();
-    [this.far, this.last] = [FARS, LASTS].map((most, i): Part => {
+    const parts = [FARS, LASTS, ...(CROWD_WHOLE ? [] : this.maps ? [NEARS * 4, FARS, LASTS] : [LASTS])].map((most, i): Part => {
       const base = figure(i > 0), geo = new THREE.InstancedBufferGeometry();
       geo.index = base.index;
       for (const k of ['position', 'sat', 'normal', 'what']) geo.setAttribute(k, base.getAttribute(k));
       const at = ['ta', 'tb'].map((k) => { const q = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute; geo.setAttribute(k, q); return q; });
       geo.instanceCount = 0;
       const mesh = new THREE.Mesh(geo, mat);
-      mesh.name = i ? 'a crowd, farthest' : 'a crowd, far off'; mesh.frustumCulled = mesh.visible = false; mesh.receiveShadow = true; mesh.castShadow = !i;
+      mesh.name = ['a crowd, far off', 'a crowd, farthest'][i] ?? `a crowd, shadow ${i - 1}`; mesh.frustumCulled = mesh.visible = false; mesh.receiveShadow = i < 2; mesh.castShadow = i > 1 || (CROWD_WHOLE && !i);
+      if (i > 1) mesh.layers.set([FOR_FIRST, FOR_SECOND, FOR_THIRD][i - 2]);
+      if (i > 1 && !this.maps) mesh.layers.enable(MOVE_THIRD);
       this.group.add(mesh);
       return { mesh, geo, at, most };
     });
+    [this.far, this.last] = parts;
+    this.casts = parts.slice(2);
     for (const d of docs) this.lay(d);
     this.hour(hour);
   }
@@ -297,11 +320,12 @@ export class Throng {
     const steel = solid(new THREE.MeshStandardNodeMaterial({ color: 0x9ba1a4, roughness: 0.42, metalness: 0.75 })), fence = posts.length ? new THREE.InstancedMesh(barrier(), steel, posts.length / 4) : null, turn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3();
     if (fence) {
       for (let i = 0; i < posts.length / 4; i++) fence.setMatrixAt(i, this.m.compose(v.set(posts[i * 4], posts[i * 4 + 1], posts[i * 4 + 2]), turn.setFromAxisAngle(up, posts[i * 4 + 3]), one));
-      fence.name = 'barriers'; fence.castShadow = fence.receiveShadow = true; fence.frustumCulled = false;
+      fence.name = 'barriers'; fence.castShadow = fence.receiveShadow = true; if (!CROWD_WHOLE) fence.layers.set(NEARBY); // (thinner than a pixel of the far maps)
+      fence.frustumCulled = false;
       this.group.add(fence);
     }
     const chairs = sat.length ? new THREE.InstancedMesh(seat(), solid(new THREE.MeshStandardNodeMaterial({ color: 0x6d7880, roughness: 0.55 })), Math.min(sat.length / 4, 3000)) : null;
-    if (chairs) { chairs.name = 'rows of chairs'; chairs.castShadow = chairs.receiveShadow = true; chairs.frustumCulled = false; chairs.count = 0; this.group.add(chairs); }
+    if (chairs) { chairs.name = 'rows of chairs'; chairs.castShadow = chairs.receiveShadow = true; if (!CROWD_WHOLE) chairs.layers.set(NEARBY); chairs.frustumCulled = false; chairs.count = 0; this.group.add(chairs); }
     this.size += n;
     // whoever has a flag holds it up
     const held: number[][] = [], brought = doc.flags;
@@ -342,6 +366,32 @@ export class Throng {
       this.people.write(c.a, c.b, c.c, i, p, time + w[o + 6] * 40);
     }
     c.t = time;
+  }
+
+  /** Choose who throws a shadow into which of the sun's maps; whoever is in `close` has one of their own there (people.ts). */
+  private shade(camera: THREE.PerspectiveCamera, close: Map<Cell, Set<number>>): void {
+    const { maps, casts, stood } = this, n = casts.map(() => 0), way = camera.getWorldDirection(new THREE.Vector3());
+    const again = !maps || stood.shape !== maps.shape || stood.at.distanceTo(camera.position) > 6 || stood.way.dot(way) < 0.985;
+    if (again) { stood.at.copy(camera.position); stood.way.copy(way); stood.shape = maps?.shape ?? 0; this.settled++; }
+    for (const q of this.all) if (q.share > 0) for (const c of q.cells) {
+      // whoever is in the third list stays there until the next time, so it takes in what the eye may yet come to see
+      const live = maps ? maps.stands(c.x, c.y, c.z, 2, CELL * 0.75) & 3 : 0, on = live | (again && (!maps || maps.touches(c.x, c.y + 1, c.z, CELL * 0.75 + 1, 7, 0.2) & 4) ? 4 : 0);
+      if (!on) continue;
+      if (!c.ta) {
+        c.ta = new Float32Array(c.n * 4); c.tb = new Float32Array(c.n * 4);
+        for (let i = 0; i < c.n; i++) { const o = i * WHO, w = c.who; c.ta.set([w[o], w[o + 1], w[o + 2], w[o + 3]], i * 4); c.tb!.set([0, sits(w[o + 5]) ? 1 : 0, 0.97 + (((w[o + 6] * 91.7) % 1) - 0.5) * 0.12, 0], i * 4); }
+      }
+      const here = this.count(c, q.share), skip = close.get(c);
+      casts.forEach((p, k) => {
+        if (!(on & (maps ? 1 << k : 4))) return;
+        const [A, B] = p.at.map((q) => q.array as Float32Array);
+        if (skip && k < 2) { for (let i = 0; i < here && n[k] < p.most; i++) if (!skip.has(i)) { const t = n[k]++ * 4; for (let j = 0; j < 4; j++) { A[t + j] = c.ta![i * 4 + j]; B[t + j] = c.tb![i * 4 + j]; } } return; }
+        const m = Math.min(here, p.most - n[k]);
+        A.set(c.ta!.subarray(0, m * 4), n[k] * 4); B.set(c.tb!.subarray(0, m * 4), n[k] * 4);
+        n[k] += m;
+      });
+    }
+    casts.forEach((p, k) => { if (k < 2 && maps ? true : again) fill(p, n[k]); });
   }
 
   /** Choose how each is drawn. The nearest are added to `out`, to be drawn like everybody else. */
@@ -391,11 +441,9 @@ export class Throng {
       }
     }
     mid.draw(m);
-    [far, last].forEach((p, k) => {
-      p.geo.instanceCount = n2[k];
-      p.mesh.visible = n2[k] > 0;
-      if (n2[k]) for (const q of p.at) { q.clearUpdateRanges(); q.addUpdateRange(0, n2[k] * 4); q.needsUpdate = true; }
-    });
+    fill(far, n2[0]);
+    fill(last, n2[1]);
+    if (!CROWD_WHOLE) this.shade(camera, close);
     for (const q of this.all) if (q.chairs?.visible) {
       const S = q.seats, turn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3(), R = (CHAIR_REACH * zoom) ** 2, most = q.chairs.instanceMatrix.count;
       chairs = 0;

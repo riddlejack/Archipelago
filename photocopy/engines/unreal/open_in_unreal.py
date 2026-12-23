@@ -11,7 +11,7 @@ import os
 import unreal
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SOLID = ("ground", "buildings", "pavement", "rock_faces", "rock faces", "street")
+SOLID = ("ground", "buildings", "pavement", "rock_faces", "rock faces", "street", "rocks", "bridges", "posts")
 
 
 def point(p, scale=100.0):

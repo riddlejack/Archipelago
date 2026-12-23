@@ -192,7 +192,7 @@ def raise_wall(j, M, look, rng):
     top, foot = high + rng.uniform(-.05, .09, len(v)), v[:, 4] - .5
     top[[0, -1]] = high[[0, -1]]  # it meets the next piece
     out = (-.2 + (OUT + .2) * on)[:, None]
-    face, stone, back = p + d * out, p + d * (out - .35), p - d * BACK
+    face, stone, last, back = p + d * out, p + d * (out - .35), p - d * SPLIT, p - d * BACK
     P = lambda q, y, i: (float(q[i, 0]), float(y[i]), float(q[i, 1]))
     u = 0.0
     # seen from below, the line runs to the left or to the right
@@ -208,6 +208,8 @@ def raise_wall(j, M, look, rng):
         q = [P(face, foot, a), P(face, foot, b), P(face, top, b), P(face, top, a)]
         M.face(q, (n[0], 0.0, n[1]), BLANK, [(u, 0.0), (u + L, 0.0), (u + L, 1.0), (u, 1.0)])
         M.face([P(face, top, a), P(face, top, b), P(stone, top, b), P(stone, top, a)], (0.0, 1.0, 0.0), TRIM)
-        M.face([P(stone, top, a), P(stone, top, b), P(back, high, b), P(back, high, a)], (0.0, 1.0, 0.0), ACCENT)
+        # earth as far as the ground's last high cell, and from there it goes in under the ground, which has the look of the place
+        M.face([P(stone, top, a), P(stone, top, b), P(last, high - .02, b), P(last, high - .02, a)], (0.0, 1.0, 0.0), ACCENT)
+        M.face([P(last, high - .02, a), P(last, high - .02, b), P(back, high - .4, b), P(back, high - .4, a)], (0.0, 1.0, 0.0), ACCENT)
         u += L
     return float(top.max()), True, True

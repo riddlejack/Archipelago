@@ -61,3 +61,41 @@ def test_thin_ones_count_only_beside_a_post():
     post = dict(a=[3, 0, 0], b=[3, 2, 0], r=[.09, .08])
     stalks = [dict(a=[9 + k * .1, 0, 0], b=[9, 1, .3], r=[.02, .02]) for k in range(3)]
     assert sticks._built([rail, *stalks, post]) == [True, False, False, False, True]
+    assert sticks._built([rail, post | dict(stands=False)]) == [False, False]
+
+
+def test_a_post_behind_a_beam_is_one_post():
+    m = drawn(((400, 520), (396, 60), 12), ((100, 200), (700, 204), 12))
+    m[185:219, 300:500] = True  # the beam and what is tied to it there hide the post
+    got = sticks.find(m)
+    assert sum(abs((s.b - s.a)[1]) > 0.9 * s.long for s in got) == 1
+
+
+def test_a_bent_log_keeps_its_bend():
+    y = np.arange(80, 520)
+    m = np.zeros((600, 900), bool)
+    for v in y:
+        x = 400 + 6 * np.sin((v - 80) / 440 * np.pi)
+        m[v, int(x - 14):int(x + 14)] = True
+    s, = sticks.find(m)
+    assert 3 < np.ptp(s.bend) < 9 and abs(s.middle(0.5)[0, 0] - 406) < 2.5
+
+
+def test_two_logs_laid_together_are_two():
+    m = drawn(((150, 200), (740, 200), 9), ((180, 218), (700, 218), 9))
+    s = max(sticks.find(m), key=lambda s: s.long)
+    two = sticks._parted(np.full((600, 900, 3), 90, np.uint8), m, s)
+    assert len(two) == 2 and abs(two[0].long - two[1].long) > 40
+    m = drawn(((150, 200), (740, 200), 18))
+    s, = sticks.find(m)
+    assert len(sticks._parted(np.full((600, 900, 3), 90, np.uint8), m, s)) == 1
+
+
+def test_a_rail_too_thin_to_have_a_distance_hangs_between_its_posts():
+    up = lambda x, r: sticks.Stick(np.array([x, 500.0]), np.array([x, 100.0]), np.full(9, r))
+    rail = sticks.Stick(np.array([212.0, 300.0]), np.array([585.0, 296.0]), np.full(9, 3.0))
+    loose = sticks.Stick(np.array([300.0, 400.0]), np.array([420.0, 396.0]), np.full(9, 3.0))
+    got = sticks._nailed([(up(200, 12.0), np.array([.1, .1])), (up(600, 12.0), np.array([.08, .08])), (rail, None), (loose, None)], np.zeros((600, 900), bool))
+    assert len(got) == 3
+    s, near = got[2]
+    assert np.allclose(near, [.1, .08]) and np.allclose([s.a[0], s.b[0]], [200, 600])

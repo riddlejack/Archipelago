@@ -3,7 +3,7 @@
 import * as THREE from 'three/webgpu';
 import { mulberry } from './noise';
 import type { Great } from './plant-great';
-import { GOLDEN, Plant, UP, V, dirOn, mixed, scale, type C3, type R } from './plant-body';
+import { GOLDEN, Plant, UP, V, dirOn, mixed, petal, scale, type C3, type R } from './plant-body';
 import { BARK, BELLS, BIGLEAF, BROAD, BROOM, CORYMB, CREO, GORSE, HEADS, HEATH, HEATHER, LANCE, LAVENDER, NARROW, NEEDLE, PANICLE, PEAS, PEASTEM, PETALS, ROUND, SAGE, SAGE2, SALT, SMALL, SOLID, TWIG, WHORL } from './plant-sheet';
 
 export interface Grown { plant: Plant; radius: number; tall: number }
@@ -148,8 +148,8 @@ export function dressed(form: string, d: BrushDoc, cells: number[], H: number): 
 }
 
 /** One shrub, H metres tall and R of its own heights from its middle to its edge. */
-export function shrubby(form: string, seed: number, leaf: C3, petal: C3 | null, H: number, R: number, own?: Look): Grown {
-  const bloom = petal && scale(petal, Math.max(...petal) - Math.min(...petal) > 0.25 ? 0.6 : 0.85); // a petal lit through and through comes out paler than it is
+export function shrubby(form: string, seed: number, leaf: C3, flower: C3 | null, H: number, R: number, own?: Look): Grown {
+  const bloom = flower && petal(flower);
   const o = own ?? LOOKS[form] ?? LOOKS.shrub ?? PLAIN, r = mulberry(seed), g = new Plant(), rad = R * H, L: { c: P3; r: P3 }[] = [];
   // its masses: one in the middle, the rest round it, each as high as it likes
   const K = o.lobes || Math.round(4 + rad * 3), a0 = r() * 6.283, bald = r() * 6.283;

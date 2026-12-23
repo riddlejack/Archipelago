@@ -38,3 +38,5 @@ islands/site/public/_islands/.restored-islands-v1
 /photos/
 islands/site/public/_islands/custom/
 *.egg-info/
+node_modules
+.vite/

@@ -1,7 +1,7 @@
 // Wild flowers, each with the leaves it is known by. Grown in metres, a small stand or one clump at a time.
 import type * as THREE from 'three/webgpu';
 import { mulberry } from './noise';
-import { GOLDEN, Plant, UP, V, bend, dirOn, mixed, scale, type C3 } from './plant-body';
+import { GOLDEN, Plant, UP, V, bend, dirOn, mixed, petal, scale, type C3 } from './plant-body';
 import { gauss, type Grown } from './plant-bush';
 import type { Bloom } from './plant-grow';
 import { ARROW, BRACTS, CORYMB, DAISY, HEADS, LANCE, LUPINE, PALMATE, PANICLE, PEA, PEAS, RACEME, SOLID, TREFOIL, WOOL, onSheet } from './plant-sheet';
@@ -14,7 +14,7 @@ const GREEN: C3 = [.062, .098, .030], GREY: C3 = [.135, .150, .100], DEEP: C3 = 
 
 export function wildflower(b: Bloom, seed: number): Grown {
   const r = mulberry(seed), g = new Plant(), H = Math.max(0.05, b.h[0] + (b.h[1] - b.h[0]) * 0.6), usual = SIZE[b.form], S = Math.min(usual * 1.8, Math.max(usual * 0.6, b.size || usual));
-  const deep = Math.max(...b.colour) - Math.min(...b.colour) > 0.25 ? 0.62 : 0.85, hue = scale(b.colour, deep); // a petal lit through and through comes out paler than it is
+  const hue = petal(b.colour);
   const flat = (a: number) => new V(Math.cos(a), 0, Math.sin(a)), tint = (c: C3, k = 0.18) => scale(c, 1 - k + r() * 2 * k, (r() - 0.5) * 0.12);
   let wide = 0.1;
   const spot = (i: number, n: number, R: number) => { const a = i * GOLDEN + r() * 0.8, q = n > 1 ? Math.sqrt((i + 0.4) / n) * R : 0; wide = Math.max(wide, q); return new V(Math.cos(a) * q, -0.01, Math.sin(a) * q); };
@@ -140,9 +140,9 @@ export function wildflower(b: Bloom, seed: number): Grown {
       break;
     }
     case 'aster': { // a bushy plant, many-headed
-      const n = 34, R = H * 0.42, m = 9, main = Array.from({ length: m }, (_, i) => { const e = spot(i, m, R * 0.72); e.y = H * (0.66 - (Math.hypot(e.x, e.z) / R) ** 2 * 0.2) * (0.86 + r() * 0.14); return stem(new V(e.x * 0.12, -0.01, e.z * 0.12), e, 0.0022, [.085, .098, .045], 0.05 + (i / m) * 0.6, 0.05); });
+      const flatTop = S < 0.026 && hue[2] < 0.1, n = flatTop ? 72 : 34, R = flatTop ? Math.min(0.17, H * 0.3) : H * 0.42, m = 9, dome = flatTop ? 0.12 : 0.34, main = Array.from({ length: m }, (_, i) => { const e = spot(i, m, R * 0.72); e.y = H * (0.66 - (Math.hypot(e.x, e.z) / R) ** 2 * 0.2) * (0.86 + r() * 0.14); return stem(new V(e.x * 0.12, -0.01, e.z * 0.12), e, 0.0022, [.085, .098, .045], 0.05 + (i / m) * 0.6, 0.05); });
       for (let i = 0; i < n; i++) {
-        const e = spot(i, n, R); e.y = H * (0.98 - (Math.hypot(e.x, e.z) / R) ** 2 * 0.34) * (0.86 + r() * 0.14);
+        const e = spot(i, n, R); e.y = H * (0.98 - (Math.hypot(e.x, e.z) / R) ** 2 * dome) * (flatTop ? 0.93 + r() * 0.07 : 0.86 + r() * 0.14);
         const p = main.reduce((a, c) => (Math.hypot(c[4].x - e.x, c[4].z - e.z) < Math.hypot(a[4].x - e.x, a[4].z - e.z) ? c : a)), q0 = along(p, 0.55 + r() * 0.44), up = new V(e.x * 1.6, H * 0.8, e.z * 1.6).add(dirOn(r).multiplyScalar(H * 0.4)).normalize(), x = new V(1, 0, 0.01).cross(up).normalize(), z = up.clone().cross(x), k = S * 0.62 * (0.85 + r() * 0.3), c = tint(hue, 0.14);
         stem(q0, e, 0.0011, [.085, .098, .045], 0.05 + (i / n) * 0.7, 0.05);
         g.group((i / n) * 0.4, e);

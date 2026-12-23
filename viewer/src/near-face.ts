@@ -5,6 +5,7 @@ import * as THREE from 'three/webgpu';
 import {
   Fn, If, attribute, dot, float, int, ivec2, length, max, mix, normalize, positionLocal, positionGeometry, select, smoothstep, textureLoad, uniform, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
+import { sharp } from './stone';
 import { REACH, type Grain } from './grain';
 import type { Skin } from './cliffs';
 
@@ -66,6 +67,13 @@ export class NearFace {
   /** One tile of the plain mesh: its triangles in pairs, each pair a square (cliffs.ts). */
   add(g: THREE.BufferGeometry): void { this.tiles.push({ g }); }
 
+  /** A tile has another mesh now (hew.ts). */
+  swap(from: THREE.BufferGeometry, to: THREE.BufferGeometry): void {
+    const t = this.tiles.find((q) => q.g === from);
+    if (t) t.g = to;
+    this.last.at.x = 1e9; // choose again
+  }
+
   /** Where the plain mesh goes: under the fine one, as deep as that may sink. */
   sunk(nk: N): N {
     return Fn(() => {
@@ -91,7 +99,9 @@ export class NearFace {
       // rounded between its corners as their normals say, or metre-wide squares would show at the edge of a rock
       const pull = (c: number) => p.sub(normalize(M[c].xyz).mul(dot(p.sub(P[c].xyz), normalize(M[c].xyz))));
       const round = mix(mix(pull(0), pull(1), uv.x), mix(pull(3), pull(2), uv.x), uv.y);
-      p.assign(mix(p, round, much.mul(0.6)));
+      // (but not over a sharp corner, where that would raise a lip)
+      const alike = smoothstep(0.76, 0.95, length(lay(M.map((q) => normalize(q.xyz)))));
+      p.assign(mix(p, round, much.mul(0.6).mul(alike)));
       nk.assign(vec4(n, n4.w));
       paint.assign(lay(four(2)));
       const w = lay(four(3)).toVar();
@@ -104,7 +114,8 @@ export class NearFace {
       const dist = length(p.sub(this.grain.eye)).toVar();
       at.assign(p.sub(big)); // where it stood before its big forms were given it
       const gap = max(length(P[1].xyz.sub(P[0].xyz)), length(P[3].xyz.sub(P[0].xyz))).div(own).toVar();
-      const to = this.grain.lift(p, n, face, dist.mul(this.pixel), gap, this.px ? select(w.z.greaterThan(0.5), float(this.px), float(0)) : float(0), much.mul(smoothstep(0.5, 0.88, dot(bent, face)))); // on the flank of a big form, relief pushed out the wall's way would fold into blades
+      const seen = this.px ? sharp(float(this.px), length(bent.xz)) : null, known = seen ? select(w.z.mul(seen.on).greaterThan(0.5), seen.px, float(0)) : float(0);
+      const to = this.grain.lift(p, n, face, dist.mul(this.pixel), gap, known, much.mul(smoothstep(0.5, 0.88, dot(bent, face)))); // on the flank of a big form, relief pushed out the wall's way would fold into blades
       p2.assign(to.p2);
       // (its own relief was worked out for the wall as it was: the big forms turn it by as much as they turned that)
       n2.assign(normalize(to.n2.add(bent.sub(face))));

@@ -17,7 +17,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, above, bigwall, bridges, cliffs, close, coast, column, dossier, drywall, embank, falls, flora, fronts, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, shelf, solid, spans, stairs, strata, surface, touches, trees, upright, views, water
+from . import __version__, above, bigwall, bridges, cliffs, close, coast, column, dossier, drywall, embank, falls, flora, fronts, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, shelf, solid, spans, stairs, strata, surface, talus, touches, trees, upright, views, water
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -271,7 +271,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     try:
         idx = overture.index()
         near_types = ["building", "building_part", "infrastructure", "land", "land_use", "water", "place", "segment"]
-        far_types = ["building", "water", "land_use", "segment"]
+        far_types = ["building", "building_part", "water", "land_use", "segment"]
         reach = max(near + math.hypot(cx, cz), near)
         jobs = [("near", t, reach) for t in near_types] + [("mid", t, mid) for t in far_types]
         got = net.many(lambda j: overture.query(j[1], fr, j[2], idx), jobs, 6)
@@ -436,7 +436,10 @@ def _classes(w: World):
             k = np.where((laid > 0) & (k != surface.BED), laid.astype(int) - 1, k).astype(k.dtype)
         sand = w.data.get("sand", {}).get(r)
         if sand is not None:
-            k[np.kron(sand, np.ones((2, 2), bool)) if r == 0 else sand] = surface.SAND
+            stones = coast.stony(w, r, sand)
+            for m, kind in ((sand & ~stones, surface.SAND), (stones, surface.GRAVEL)):
+                k[np.kron(m, np.ones((2, 2), bool)) if r == 0 else m] = kind
+            k[(np.kron(stones, np.ones((2, 2), bool)) if r == 0 else stones) & (slope > .16)] = surface.ROCK
         reef = w.data.get("reef", {}).get(r)
         if reef is not None:
             k[np.kron(reef, np.ones((2, 2), bool)) if r == 0 else reef] = surface.ROCK
@@ -448,12 +451,20 @@ def _classes(w: World):
                 k[brow == 1], k[brow == 2] = surface.SOIL, surface.SCRUB
         if r == 0 and (leaf := upright.leaves(w)) is not None:
             k[np.kron(leaf, np.ones((2, 2), bool)) & np.isin(k, (surface.SAND, surface.SOIL, surface.ROCK, surface.GRAVEL, surface.GRASS))] = surface.SCRUB
+        if (gone := w.data.get("behind", {}).get(r)) is not None:
+            k[np.kron(gone, np.ones((k.shape[0] // gone.shape[0],) * 2, bool))] = surface.ROCK
+        if face is not None and r < 2:
+            k = talus.lay(w, r, k, None if w.data["sats"][r] is None else surface.greenness(w.data["sats"][r], g.cell))
         wet = w.data.get("wet", {}).get(r)
         if wet is not None:
             k[np.kron(wet, np.ones((2, 2), bool)) if r == 0 else wet] = surface.BED
         if r == 0:
-            k[(k == surface.PAVING) & (slope > 1.1)] = surface.ROCK if bank is None else surface.SOIL  # nobody lays flagstones up a bank
+            k[(k == surface.PAVING) & (slope > (1.1 if bank is not None else .5))] = surface.ROCK if bank is None else surface.SOIL  # nobody lays flagstones up a bank
             k = plants.openings(w, k)
+            if (torn := cliffs.raw(w)) is not None:
+                w.data["raw"] = torn
+                k[np.kron(torn, np.ones((2, 2), bool)) & np.isin(k, (surface.GRASS, surface.SCRUB, surface.FOREST, surface.FIELD, surface.ROCK))] = surface.SOIL
+                w.note("cut banks", "surveyed", "", f"{torn.sum() * g.cell**2:,.0f} m² of bank the river is cutting: bare earth, as steep as the survey has it")
         if sat is not None:  # snow lies where the satellite saw it in the photo's month
             s = sat
             snow = (s.min(-1) > 0.30) & (np.ptp(s, axis=-1) < 0.08) & (ground.repeat(2, 0).repeat(2, 1) if r == 0 else ground).__gt__(-1e9)
@@ -473,14 +484,18 @@ def _classes(w: World):
         if r == 0 and scan is not None:
             det = ndimage.zoom(scan.intensity, 2, order=1, grid_mode=True, mode="nearest")
         k = quays.pave(w, r, water.banks(w, r, k))
+        if r == 0 and w.data.get("raw") is not None:  # the stones of the shore end where the bank goes up
+            k[np.kron(w.data["raw"], np.ones((2, 2), bool)) & (k == surface.GRAVEL)] = surface.SOIL
         if r == 0:
+            k = water.turfed(w, k)
             k = paving.yards(w, k, grid)
         c = water.damp(w, r, k, surface.colour(grid, k, sat, det, w.data["aerial"] if r == 0 else None))
         if r == 0 and w.data.get("terraces") is not None:  # a dry stone wall is all joints: greyer and darker than the ground it holds up
             m = walls & (k == surface.ROCK)
-            c[m] = (c[m] * .3 + c[m].mean(1, keepdims=True) * .7) * .5
+            c[m] = (c[m] * .3 + c[m].mean(1, keepdims=True) * .7) * .72
+        c = talus.paint(w, r, surface.bare_edges(c, k, grid.cell), k)
         if r == 0:
-            c = plants.shores(w, k, plants.floor(w, k, c))
+            c = plants.shores(w, k, plants.floor(w, k, cliffs.pale(w, c)))
         K.append(k)
         C.append(c)
     w.data["classes"], w.data["colours"] = K, C
@@ -744,7 +759,18 @@ def _trees(w: World):
     # from the air a cliff's own edge passes for a tree as tall as the drop: nothing roots in a face, and on a steep slope less is tree than it seems
     lean = np.hypot(*(w.height(T[:, 0] + 2 * a, T[:, 1] + 2 * b) - w.height(T[:, 0] - 2 * a, T[:, 1] - 2 * b) for a, b in ((1, 0), (0, 1)))) / 4
     T[:, 2] = np.maximum(T[:, 2] - 1.6 * np.maximum(lean - .5, 0), np.minimum(T[:, 2], 1.8))
-    T = T[lean < 1.05 + .5 * rng.random(len(T))]
+    # outside a wood, what looks like a tree on a steep slope is as often the shadow of a ledge; and a broad crown there would stand half in the hill
+    open_ = np.ones(len(T), bool)
+    for r, g in reversed(list(enumerate(w.grids[:3]))):
+        if covers[r] is not None:
+            m, c = g.contains(T[:, 0], T[:, 1]), Grid(g.half, covers[r].shape[0], g.cx, g.cz)
+            open_[m] = ~np.isin(c.sample(covers[r], T[m, 0], T[m, 1], 0), (10, 95))
+    about = np.max([np.abs(w.height(T[:, 0] + 8 * a, T[:, 1] + 8 * b) - w.height(T[:, 0], T[:, 1])) for a, b in ((1, 0), (.7, .7), (0, 1), (-.7, .7), (-1, 0), (-.7, -.7), (0, -1), (.7, -.7))], 0)
+    stays = ~open_ | (about < 5 + 3 * rng.random(len(T)))
+    T, lean, open_ = T[stays], lean[stays], open_[stays]
+    slim = np.where(open_, np.clip(1.4 - .8 * lean, .4, 1), 1)
+    T[:, 2:4] *= slim[:, None]
+    T = T[lean < np.where(open_, .6, 1.05) + .5 * rng.random(len(T))]
     T = T[~_drowned(w, T[:, 0], T[:, 1])]
     near = g0.contains(T[:, 0], T[:, 1])
     roads = [(q, surface.width_of(f) / 2) for f in w.data["near"].get("segment", []) if f.props.get("subtype") == "road" and f.props.get("class") in surface.CARRIAGE and not surface.raised(f)
@@ -780,6 +806,11 @@ def _trees(w: World):
         k = w.data["classes"][r]
         i, j = (np.clip(np.rint(v).astype(int), 0, g.n - 1) for v in g.rc(T[m, 0], T[m, 1]))
         snow[m] = (k[::2, ::2] if r == 0 else k)[i, j] == surface.SNOW
+        if r:  # a whole grove on a steep slope would stand half in it and half in the air: one tree of it does stand there
+            gz, gx = np.gradient(w.ground[r], g.cell)
+            one = np.zeros(len(T), bool)
+            one[m] = (T[m, 5] > 0) & (np.hypot(gx, gz)[i, j] > .7)
+            T[one, 3], T[one, 5] = np.minimum(T[one, 3], .42 * T[one, 2]), 0
         if r:  # a grove on a slope is let into it, so that its lower side does not hang
             gz, gx = np.gradient(w.ground[r], g.cell)
             y[m] -= np.minimum(T[m, 2] * .25, np.hypot(gx, gz)[i, j] * T[m, 5] * .28)
@@ -1111,6 +1142,7 @@ def build(w: World, log=None) -> World:
     embank.lay(w)
     bridges.lay(w)
     cliffs.find(w)
+    water.cut_banks(w)
     drywall.lay(w)
     paving.lay(w)
     embank.sharp(w)
