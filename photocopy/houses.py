@@ -14,6 +14,7 @@ what is left out stays as the photo, the map or the region has it.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import replace
 from pathlib import Path
 
@@ -35,8 +36,12 @@ WORDS = {
     "cornice": "[how far it stands out, how tall], metres; 0 out: a bare strip of wall over the windows", "top": "colour of the cornice or that strip; a strip is brick where the colour is a brick's, render where it is a gray", "brackets": "true or false", "pediment": "arch: a round gable on the cornice",
     "blind": "every how many windows one is bricked up", "blinds": "how many of its windows have a blind or a curtain drawn, 0 to 1", "stripes": "string courses of darker brick: true", "belts": "darker courses at the feet and heads of the windows: true", "frieze": "metres of smooth band right over the top windows, in the trim's colour", "arched": "which floor has round heads, counted from the top", "band": "0 to 1, how strong the line between floors is",
     "stairhead": "false: no box or tank stands on the roof", "escape": "a fire escape on the front: true or false, or true with its paint: black, rust or trim; for a corner house {\"east\": \"rust\"}, by where the front with it looks", "landing": "which window, counted from 0 at the left, the fire escape's landings begin at, or [first, last] of those they run past, or either by where the front looks", "shop": "true or false", "shops": "what the shops are, from left to right, each by its trade (DELI GROCERY, PHARMACY, BAR, SHOES ...) or as [trade, name on the sign]; for a corner house {\"north\": [...], \"west\": [...]}, by where each front looks", "stoop": "steps up to the door: true or false", "units": "0 to 1, windows with an air conditioner", "with": "the start of the key of the house next to it, when both are one building behind one front", "cross": "false: no cross on a church's spire", "moved": "[metres east, metres north] from where the map has it, half a metre or so",
-    "gone": "true: it does not stand there",
+    "shape": "of the roof: flat, gabled, hipped, mansard, pyramidal, skillion or dome",
+    "gone": "true: it does not stand there", "belfry": "false: no tower or bell gable is made up for a church", "as": "what it is built as, whatever the map or its name says: house, church, palace, castle, mosque, temple or synagogue; a `family` alone makes a house of it",
 }
+SHAPES = ("flat", "gabled", "hipped", "mansard", "pyramidal", "skillion", "dome")
+AS = ("house", "church", "palace", "castle", "mosque", "temple", "synagogue")
+THING = re.compile(r"[a-z ]+/-?[\d.]+/-?[\d.]+$")  # the keys of what landmarks.things stands up
 
 
 def find(w, name: str) -> str | None:
@@ -51,7 +56,9 @@ def find(w, name: str) -> str | None:
     at = shapely.Point(*w.frame.xz(lat, lon))
     far = [p.distance(at) for p, *_ in w.data["footprints"]]
     # of outlines one inside another, the smallest: a tower on its own podium
-    i = min((j for j, d in enumerate(far) if d == 0), key=lambda j: w.data["footprints"][j][0].area, default=int(np.argmin(far))) if far else 0
+    i = min((j for j, d in enumerate(far) if d == 0), key=lambda j: w.data["footprints"][j][0].area, default=None)
+    if i is None and far:  # beside them all: the nearest house, and a fountain or a town wall (their keys tell what they are) only if there is none
+        i = min(range(len(far)), key=lambda j: (far[j] >= 6, bool(THING.match(w.data["footprint_keys"][j])), far[j]))
     return w.data["footprint_keys"][i] if far and far[i] < 6 else None
 
 
@@ -105,7 +112,7 @@ def placed(found: list, said: dict) -> list:
         t, (p, poly, *rest) = told(q), q
         if p["id"] in taken and taken[p["id"]] != p["id"]:
             continue
-        if more := [o[1] for o in found if taken.get(o[0]["id"]) == p["id"]]:
+        if taken and (more := [o[1] for o in found if taken.get(o[0]["id"]) == p["id"]]):
             one = shapely.union_all([poly, *more]).buffer(.3, join_style="mitre").buffer(-.3, join_style="mitre")  # over the crack that maps leave between two houses
             poly = one if one.geom_type == "Polygon" else poly
         if m := t.get("moved"):
@@ -117,6 +124,27 @@ def placed(found: list, said: dict) -> list:
             p = {**p, "crossless": True}
         out.append((p, poly, *rest))
     return out
+
+
+def held(found: list, marks: dict[int, dict], said: dict) -> dict[int, dict]:
+    """The landmarks among the outlines of a map, as somebody who has looked at them knows it: a museum in an adobe house is an adobe house."""
+    out = dict(marks)
+    for i, (p, *_) in enumerate(found):
+        t = said.get(p["id"], {}).get("told") or {}
+        if t.get("as") == "house" or t.get("family") and not t.get("as"):
+            out.pop(i, None)
+        elif t.get("as") and out.get(i, {}).get("what") != t["as"]:
+            out[i] = dict(what=t["as"])
+    return out
+
+
+COLOURS = ("wall", "trim", "sash", "door", "roof", "covered", "laid")
+
+
+def painted(t: dict | None, f: fa.Family) -> fa.Family:
+    """A landmark keeps its make, and takes the colours and the stuff that somebody told of it."""
+    q = {k: v for k, v in ((t or {}).get("told") or {}).items() if k in COLOURS}
+    return replace(dressed({"told": q}, f), told=f.told, pitched=f.pitched, projecting=f.projecting, iron=f.iron) if q else f
 
 
 def dressed(t: dict | None, f: fa.Family) -> fa.Family:

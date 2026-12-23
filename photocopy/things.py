@@ -105,9 +105,10 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
         return v
 
     def times(v):
-        if not isinstance(v, dict) or set(v) not in ({"n", "step"}, {"n", "round"}, {"n", "round", "through"}):
-            raise No("is a n and a step, or a n and a round (and a through)")
+        if not isinstance(v, dict) or set(v) - {"rows"} not in ({"n", "step"}, {"n", "round"}, {"n", "round", "through"}):
+            raise No("is a n and a step, or a n and a round (and a through); and may add rows, [how many, metres from one up to the next]")
         number(2, TIMES, True)(v["n"])
+        several(number(2, 80, True), number(.05, 60))(v["rows"]) if "rows" in v else None
         several(m, number(-TALL, TALL), m)(v["step"]) if "step" in v else at2(v["round"])
         number(-360, 360)(v.get("through", 360))
         return v
@@ -117,6 +118,27 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
                  "panes": several(number(1, 12, True), number(1, 24, True)), "bar": size(1), "bars": colour, "set": number(0, 5), "ring": several(size(3), size(2)), "sides": among(True, False)}
         if not isinstance(v, dict) or not {"wide", "tall"} <= set(v) <= set(kinds):
             raise No("has a wide and a tall, and may have: " + ", ".join(k for k in kinds if k not in ("wide", "tall")))
+        for k, q in v.items():
+            kinds[k](q)
+        return v
+
+    def windows(v):
+        kinds = {"wide": size(12), "tall": size(12), "every": size(40), "foot": number(0, 8), "head": among("flat", "round", "pointed"), "rise": number(.15, 4), "panes": several(number(1, 12, True), number(1, 24, True)), "bar": size(1), "bars": colour, "set": number(0, 1), "frame": size(1)}
+        if not isinstance(v, dict) or not {"wide", "tall"} <= set(v) <= set(kinds):
+            raise No("has a wide and a tall, and may have: " + ", ".join(k for k in kinds if k not in ("wide", "tall")))
+        for k, q in v.items():
+            kinds[k](q)
+        return v
+
+    def faces(v):
+        if not isinstance(v, list) or not 1 <= len(v) <= 4 or len(set(map(str, v))) != len(v):
+            raise No("is a list of the sides that have windows: front (south, before any turn), right, back, left")
+        return [among("front", "right", "back", "left")(q) for q in v]
+
+    def cover(v):
+        kinds = {"tall": number(.2, 60), "hip": number(0, 1), "eave": number(0, 6), "of": among(*STUFF), "colour": colour}
+        if not isinstance(v, dict) or not v or not set(v) <= set(kinds):
+            raise No(f"may have {', '.join(kinds)}; without a tall it is flat")
         for k, q in v.items():
             kinds[k](q)
         return v
@@ -182,6 +204,8 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
         "skin": ({"grid": grid}, {"closed": yes, "smooth": number(1, 8, True), "thick": number(.01, 5)}),
         "seats": ({"inner": several(size(), size()), "outer": several(size(), size()), "tall": tall, "rows": number(1, 60, True)}, {"foot": up, "at": at2, "corner": number(0, 1), "start": number(-360, 360), "sweep": number(5, 360)}),
         "wall": ({"from": at2, "to": at2, "tall": tall}, {"foot": up, "thick": size(30), "holes": holes, "bend": number(.5, WIDE)}),
+        "wing": ({"size": several(number(1.5, WIDE), number(1.5, WIDE)), "floors": number(1, 40, True)},
+                 {"at": at3, "floor": number(2, 12), "ground": number(2, 15), "foot": number(0, 30), "windows": windows, "sides": faces, "roof": cover, "cornice": several(number(.05, 3), number(.05, 4)), "trim": colour, "parapet": number(.1, 6)}),
         "clock": ({"wide": size(30)}, {"at": at3, "time": several(number(0, 23, True), number(0, 59, True))}),
         "flowers": ({"line": plan, "tall": size(3), "colours": blossom}, {"foot": up, "wide": number(.1, 3)}),
         "jet": ({"from": at3, "to": at3, "tall": size(80)}, {"wide": size(2)}),
@@ -190,6 +214,68 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
         "bar": ({"from": at3, "to": at3, "wide": size(30)}, {"deep": size(30), "sort": among(*SORTS)}),
         "letters": ({"says": says, "tall": size(30)}, {"at": at3, "wide": size(5), "deep": size(5), "down": yes}),
     }
+
+
+def unfold(p: dict) -> list[dict]:
+    """A wing as the walls, floors, windows and roof it is short for."""
+    if p.get("is") != "wing":
+        return [p]
+    (w, d), floors, at = (float(v) for v in p["size"]), int(p["floors"]), [float(v) for v in p.get("at", (0, 0, 0))]
+    each, foot, thick = float(p.get("floor", 3.4)), float(p.get("foot", 0)), .4
+    ground = float(p.get("ground", each))
+    look = {k: p[k] for k in ("of", "colour", "stones") if k in p}
+    turn, own = float(p.get("turn", 0)), (at[0], at[2])
+    trim = p.get("trim", p["colour"])
+    out: list[dict] = []
+
+    def put(q):
+        """Everything is told about the wing's own middle, and turned with it."""
+        out.append(q)
+    c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+    lay = lambda x, z: [round(own[0] + x * c - z * s, 4), round(own[1] + x * s + z * c, 4)]
+    win = p.get("windows") or {}
+    levels = [(at[1] - foot, foot + ground)] + [(at[1] + ground + i * each, each) for i in range(floors - 1)]
+    top = at[1] + ground + (floors - 1) * each
+    k = (w - thick) / 2, (d - thick) / 2
+    sides = dict(front=((-1, 1), (1, 1)), right=((1, 1), (1, -1)), back=((1, -1), (-1, -1)), left=((-1, -1), (-1, 1)))
+    seen = p.get("sides", list(sides))
+    for name, (a, b) in sides.items():
+        for i, (y, tall) in enumerate(levels):
+            more = {}
+            if win and name in seen:
+                h = {q: win[q] for q in ("wide", "tall", "every", "head", "rise", "panes", "bars", "bar", "set") if q in win}
+                h.setdefault("panes", [2, 3])
+                h.setdefault("set", .14)
+                h["foot"] = round(float(win.get("foot", .9)) + (foot if i == 0 else 0), 3)
+                room = tall - h["foot"] - .15
+                h["tall"] = round(min(float(h["tall"]), room), 3)
+                if win.get("frame"):
+                    h["ring"], h["sides"] = [float(win["frame"]), .05], True
+                if h["tall"] > .3:
+                    more["holes"] = h
+            put({"is": "wall", **look, "from": lay(a[0] * (w / 2), a[1] * k[1]) if a[1] == b[1] else lay(a[0] * k[0], a[1] * (d / 2 - thick)), "to": lay(b[0] * (w / 2), b[1] * k[1]) if a[1] == b[1] else lay(b[0] * k[0], b[1] * (d / 2 - thick)),
+                 "foot": round(y, 3), "tall": round(tall, 3), "thick": thick, **more})
+    dark = {"of": "concrete", "colour": "#5b564e"}
+    for i in range(1, floors):  # so that nobody looks through the windows into the sky
+        put({"is": "block", **dark, "size": [w - thick, .2, d - thick], "at": [at[0], round(levels[i][0] - .1, 3), at[2]], "turn": turn})
+    if win:
+        put({"is": "block", "of": "plaster", "colour": "#4a463f", "size": [round(w * .97 - 1.6, 3), round(top - at[1] - .2, 3), max(round(d * .22, 3), .1)], "at": [at[0], at[1], at[2]], "turn": turn})
+    r = p.get("roof") or {}
+    if r.get("tall"):
+        put({"is": "roof", "of": r.get("of", "tile"), "colour": r.get("colour", "#8a4a35"), "size": [w, d], "tall": r["tall"], "hip": r.get("hip", 0), "eave": r.get("eave", .4), "at": [at[0], round(top, 3), at[2]], "turn": turn})
+        if not r.get("hip"):  # the gables are of the wall
+            put({"is": "roof", **look, "size": [w - .1, d - .1], "tall": round(float(r["tall"]) - .12, 3), "at": [at[0], round(top, 3), at[2]], "turn": turn})
+    else:
+        put({"is": "block", "of": r.get("of", "concrete"), "colour": r.get("colour", "#8d877b"), "size": [w - .1, .25, d - .1], "at": [at[0], round(top - .25, 3), at[2]], "turn": turn})
+    if p.get("cornice"):
+        deep, high = (float(v) for v in p["cornice"])
+        for x, z, a, b in ((0, d / 2 + deep / 2, w + 2 * deep, deep), (0, -d / 2 - deep / 2, w + 2 * deep, deep), (w / 2 + deep / 2, 0, deep, d), (-w / 2 - deep / 2, 0, deep, d)):
+            q = lay(x, z)
+            put({"is": "block", "of": p["of"], "colour": trim, "size": [round(a, 3), high, round(b, 3)], "at": [q[0], round(top - high, 3), q[1]], "turn": turn})
+    if p.get("parapet") and not r.get("tall"):
+        for a, b in sides.values():
+            put({"is": "wall", **look, "from": lay(a[0] * k[0], a[1] * k[1]), "to": lay(b[0] * k[0], b[1] * k[1]), "foot": round(top, 3), "tall": p["parapet"], "thick": thick})
+    return [{**q, "times": p["times"]} for q in out] if "times" in p else out
 
 
 def check(parts) -> list[dict]:
@@ -757,11 +843,12 @@ def make(parts: list[dict]) -> K.Kit:
 @lru_cache(256)
 def _make(parts: str) -> K.Kit:
     """(a world asks for its things several times: what they weigh, what they cover, what they stand on)"""
-    out, parts = K.Kit(), json.loads(parts)
+    out, parts = K.Kit(), [q for p in json.loads(parts) for q in unfold(p)]
     for p in parts:
         one, t = _part(p), p.get("times")
         n = min(int(t["n"]), TIMES) if t else 1
-        if weight(out) + n * weight(one) > PIECES:
+        many, up = t["rows"] if t and "rows" in t else (1, 0)
+        if weight(out) + n * int(many) * weight(one) > PIECES:
             out.T += [(0, 0, 0)] * (PIECES + 1)
             return out
         if not t:
@@ -769,9 +856,10 @@ def _make(parts: str) -> K.Kit:
             continue
         turn = float(t.get("through", 360))
         each = turn / (n if abs(turn) == 360 else n - 1)
-        for i in range(n):
+        for i, k in ((i, k) for k in range(int(many)) for i in range(n)):
             q = _copy(one)
-            out.join(moved(q, i * each, about=t["round"]) if "round" in t else moved(q, 0, [i * float(v) for v in t["step"]]))
+            by = (0, k * float(up), 0)
+            out.join(moved(q, i * each, by, t["round"]) if "round" in t else moved(q, 0, [i * float(v) + u for v, u in zip(t["step"], by)]))
     return out
 
 
@@ -892,6 +980,22 @@ def screens(w) -> list[list[float]]:
         except (ValueError, KeyError, TypeError):
             continue  # `stand` says what is wrong with it
     return out
+
+
+def shell(w) -> tuple[np.ndarray, np.ndarray] | None:
+    """Every thing of a world as plain corners and triangles, where it stands: for whoever asks what is in the way of a look."""
+    P, T, n = [], [], 0
+    for t in said(w):
+        try:
+            x, z = _spot(w, t)
+            M = moved(make([p for p in check(t["parts"]) if p["is"] not in ("jet", "flowers")]), float(t.get("turn", 0)), (x, _base(w, x, z), z))
+        except (ValueError, KeyError, TypeError):
+            continue  # `stand` says what is wrong with it
+        if len(M.T):
+            P.append(np.asarray(M.P, float).reshape(-1, 3))
+            T.append(np.asarray(M.T, int).reshape(-1, 3) + n)
+            n += len(P[-1])
+    return (np.vstack(P), np.vstack(T)) if P else None
 
 
 def solid(w, over: float = .5) -> list:

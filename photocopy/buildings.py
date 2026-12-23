@@ -1147,6 +1147,14 @@ def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
             own = {"class": p.get("class"), "subtype": p.get("subtype"), "names": p.get("names"), "name": p.get("name"), "part": True}
             clock = lambda q, g: {"what": "civic tower"} if landmarks.civic(p) and landmarks.stately(q, g) else {}
             out += [({**q, **own, **clock(q, g)}, g, True) for q, g in sub if g.area > 1.5]
+            # somebody drew a skylight or a stair head and no more: what no part covers is still the building
+            low = [g.buffer(.05) for q, g in sub if g.area > 1.5 and (q.get("min_height") or 0) < 3 and not (q.get("min_floor") or 0)]
+            rest = poly.difference(shapely.union_all(low)) if low else poly
+            if rest.area > .25 * poly.area:
+                bare = {k: v for k, v in p.items() if k != "parts"}
+                # (on lines a hand's breadth apart no sliver is a building)
+                some = sorted((g for g in getattr(rest.buffer(-.4, join_style="mitre").buffer(.4, join_style="mitre"), "geoms", None) or [rest] if g.geom_type == "Polygon" and g.area > max(12, .04 * poly.area)), key=lambda g: -g.area)
+                out += [({**bare, **({"id": f"{p['id']}/{i}"} if i else {})}, g, True) for i, g in enumerate(some)]
         else:
             out.append(({k: v for k, v in p.items() if k != "parts"}, poly, near))
     return out
@@ -1320,7 +1328,7 @@ def raise_all(w, log) -> None:
     found += before
     if before:
         w.note("houses before the towers", "invented", "", f"{len(before)} old houses on the lots of what was built after the photo, as high as the row they stand in")
-    for p, poly, near in _apart(w, *skyline.sort(w, found, landmarks.know(w, found))):
+    for p, poly, near in _apart(w, *skyline.sort(w, found, told_of.held(found, landmarks.know(w, found), said))):
         if said.get(p["id"], {}).get("gone"):  # one of the houses that a long outline was taken for
             continue
         poly = things.cut(w, poly)
@@ -1338,9 +1346,11 @@ def raise_all(w, log) -> None:
         raw = vernacular.plots(raw, home, said)
     houses = len(raw)
     for t in landmarks.things(w, raw):  # statues, fountains, town walls and towers that are no building
-        if t.what in ("statue", "fountain", "obelisk", "column") and things.covered(w, t.poly, (t.props.get("names") or {}).get("primary")):
+        if things.covered(w, t.poly, (t.props.get("names") or {}).get("primary") if t.what in ("statue", "fountain", "obelisk", "column") else None):
             continue
         key = f"{t.what}/{t.poly.centroid.x:.1f}/{t.poly.centroid.y:.1f}"
+        if said.get(key, {}).get("gone"):
+            continue
         raw.append(({**t.props, "id": key, "what": t.what, "thing": True}, t.poly, True, np.asarray(t.poly.exterior.coords)[:-1]))
     at = np.vstack([r[3] for r in raw] + [np.zeros((0, 2))]) if raw else np.zeros((0, 2))
     gh, o = w.height(at[:, 0], at[:, 1]) if len(at) else [], 0
@@ -1406,8 +1416,12 @@ def raise_all(w, log) -> None:
             if p.get("belled") and kin.tower:
                 kin = replace(kin, tower=None)
             kin = replace(kin, cross="none") if p.get("crossless") else kin
+            if ((said.get(key) or {}).get("told") or {}).get("belfry") is False:
+                kin = replace(kin, tower=None, cote=False, clock=False)
             p = {**p, "look": kin, "cc": w.place.get("cc") or "", "seen_towers": (said.get(key) or {}).get("towers")}
-            fam = fronts.painted(said.get(key), fam)
+            fam = told_of.painted(said.get(key), fronts.painted(said.get(key), fam))
+            if ((said.get(key) or {}).get("told") or {}).get("height"):
+                guess, laser = said[key]["told"]["height"], None
             guess = guess or float(np.clip(0.26 * math.sqrt(poly.area) + 6, 7, 21))
         else:
             if guess is None and not seen:  # its floors come first: a house of four is not of a kind that has two
@@ -1462,6 +1476,8 @@ def raise_all(w, log) -> None:
                 mean = stilts[0]
         if said_ := (said.get(key) or {}).get("told"):
             p = {**p, "told": said_}
+            if said_.get("shape"):  # whoever saw the roof knows better than the returns off its chimneys
+                p, laser = {**p, "roof_shape": said_["shape"], "roof_height": None}, None
         jobs.append(Job(poly, base, mean, float(guess), p.get("min_height") or 0, p.get("num_floors"), p.get("roof_shape"), fam, seed, near, p, p.get("roof_height"),
                         p.get("roof_orientation") != "across", laser, where=where, relief=_relief(w, poly) if near and laser is None and not what and stilts is None and g.max() - g.min() > 2.2 else None, south=lat < 0))
         if stilts:

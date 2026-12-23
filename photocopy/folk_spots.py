@@ -856,6 +856,8 @@ def _favourites(L, p, q, P) -> list:
     shade = ndimage.gaussian_filter((L.k == surface.FOREST) + L.trunk * 12., 9 / L.g.cell)  # under the odd tree, not in a wood
     good = -3 * np.minimum(shade, 1) + np.exp(-away(L.wet) / 60) + .5 * np.exp(-away(L.way) / 30)
     for c in P.get("cafe", []) + P.get("restaurant", []):
+        if q.distance(c.geom) > 240:  # too far to draw anybody
+            continue
         good += np.exp(-np.hypot(L.x - c.geom.x, L.z - c.geom.y) / 60)
     r, k = np.nonzero(grass & (room > 7))
     if not len(r):

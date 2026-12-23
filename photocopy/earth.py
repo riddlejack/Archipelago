@@ -190,6 +190,19 @@ def species(v) -> str:
     return v
 
 
+def grown(v):
+    """One tree of the library, or a mix: {"Ulmus pumila": 0.6, "Gleditsia triacanthos": 0.4}."""
+    if isinstance(v, dict):
+        if not 1 <= len(v) <= 8:
+            raise No("is one kind of tree, or a mix of up to 8 with their shares")
+        for k, s in v.items():
+            species(k), number(0, 1000)(s)
+        if sum(v.values()) <= 0:
+            raise No("has to add up to more than nothing")
+        return v
+    return species(v)
+
+
 def laid_in(v) -> str:
     from . import facing
     if not isinstance(v, str) or v not in facing.kinds():
@@ -232,7 +245,7 @@ def initials(v) -> str:
 @lru_cache(1)
 def grammar() -> dict[str, tuple[dict, dict]]:
     """For each kind of touch: the words it must have, and those it may have."""
-    from . import facades, touches
+    from . import facades, houses, touches
     metres = lambda a, b: number(a, b)
 
     def parts(v):
@@ -245,7 +258,7 @@ def grammar() -> dict[str, tuple[dict, dict]]:
     house = {"family": among(*facades.FAMILIES), "height": metres(2, 450), "floor": metres(2, 8), "ground": metres(2, 10), "bay": metres(.8, 12), "window": several(metres(.2, 8), metres(.2, 8), metres(0, 4)),
              "heads": among("flat", "curved", "round"), "panes": several(number(1, 8, True), number(1, 8, True)), "hoods": among("plain", "frame", "lintel", "hood", "peak"), "wall": colour, "trim": colour, "sash": colour, "door": colour,
              "laid": laid_in, "roof": colour, "covered": covering, "cornice": several(metres(0, 2.5), metres(0, 4)), "top": colour, "brackets": yes, "pediment": among("arch"), "blind": number(0, 12, True), "blinds": number(0, 1), "stripes": yes, "belts": yes, "frieze": metres(0, 4),
-             "arched": number(0, 40, True), "band": number(0, 1), "stairhead": yes, "escape": among(True, False, "black", "rust", "trim"), "shop": yes, "stoop": yes, "units": number(0, 1), "gone": yes}
+             "arched": number(0, 40, True), "band": number(0, 1), "stairhead": yes, "escape": among(True, False, "black", "rust", "trim"), "shop": yes, "stoop": yes, "units": number(0, 1), "gone": yes, "belfry": yes, "shape": among(*houses.SHAPES), "as": among(*houses.AS)}
     return {
         "fact": ({"fact": among(*facts()), "value": lambda v: v}, {}),
         "road": ({"road": lambda v: spot(v) if re.match(r"-?\d", str(v)) and "," in str(v) else text(v, 80)}, {"surface": among(*touches.ROAD), "width": metres(1, 60), "lanes": number(1, 10, True), "parking": kerbs, "block": yes, "within": metres(5, 500)}),
@@ -253,6 +266,7 @@ def grammar() -> dict[str, tuple[dict, dict]]:
         "patch": ({"patch": spot, "line": outline, "laid": among(*touches.GROUND)}, {"colour": colour}),
         "lamps": ({"lamps": spot, "line": posts, "sort": among(*touches.LAMPS)}, {"colour": colour, "letters": initials}),
         "plant": ({"plant": species, "at": spot}, {"height": metres(.5, 95), "crown": metres(.5, 40)}),
+        "grove": ({"grove": grown, "at": spot}, {"line": outline, "within": metres(2, 80), "count": number(1, 200, True), "height": several(metres(.5, 95), metres(.5, 95)), "keep": yes}),
         "clear": ({"clear": among("trees"), "at": spot}, {"within": metres(1, 40)}),
         "thing": ({"thing": lambda v: text(v, 60, 2), "at": spot, "parts": parts}, {"turn": number(-360, 360), "instead": lambda v: v if v == "part" else yes(v)}),
         "story": ({"story": lambda v: text(v, touches.STORY, 12), "at": spot}, {"title": lambda v: text(v, 60, 2)}),
@@ -433,7 +447,7 @@ def among_numbers(*few):
     return f
 
 
-ORDER = ("fact", "road", "patch", "house", "lamps", "plant", "clear", "thing", "gathering", "story")
+ORDER = ("fact", "road", "patch", "house", "lamps", "grove", "plant", "clear", "thing", "gathering", "story")
 
 
 def write(q: dict) -> str:
@@ -454,7 +468,7 @@ def write(q: dict) -> str:
 
 # ------------------------------------------------------------------------------------------------ two people, one place
 
-NEAR = {"house": 6, "road": 10, "patch": 2, "lamps": 2, "plant": 2, "clear": 3, "thing": 12, "gathering": 40, "story": 5}  # metres within which two touches mean the same thing
+NEAR = {"house": 6, "road": 10, "patch": 2, "lamps": 2, "grove": 8, "plant": 2, "clear": 3, "thing": 12, "gathering": 40, "story": 5}  # metres within which two touches mean the same thing
 
 
 def same(a: dict, b: dict) -> bool:
