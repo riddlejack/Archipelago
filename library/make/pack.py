@@ -42,7 +42,7 @@ from crowns import FORMS, LIMBS, LRINGS, RINGS, SPRAYS, lit
 
 OUT = Path(os.environ.get("OUT") or HERE.parents[1] / "photocopy" / "library")  # OUT: somewhere else, to try things
 SPECIMENS, PX, SHEET = 3, 256, 4
-UNITS = 150  # most leaves of one twig that are drawn one by one
+UNITS = 240  # most leaves of one twig that are drawn one by one
 
 
 def seeded(ident: str) -> int:
@@ -173,7 +173,11 @@ def make(ident: str, sp: dict, tmp: Path) -> dict:
     palm = sp["form"] == "palm"
     twigs, boxes = [], []
     bake.begin(20)
-    mats = bake.looks(.45 if "shape" in sp and not sp.get("compound") else .15, sp.get("ribs", 8), under=under(sp))
+    # how long one blade is in its unit's picture, and so how high it is pleated there, and in the whole twig's
+    blade = (sp["compound"]["size"] if sp.get("compound") else 1 - sp.get("stalk", .15)) * sp.get("sprig", {}).get("leaf", 1) / sp.get("sprig", {}).get("reach", 1)
+    high = sp.get("pleat", .022) * blade if "shape" in sp else 0
+    look = lambda k: bake.looks(sp.get("veins", .80 if not sp.get("compound") else .40) if "shape" in sp else .15, sp.get("ribs", 8), under=under(sp), pleat=high * k)
+    mats = look(1)
     raw: list[list] = []  # by sheet: (shots, column, row)
 
     def shoot(m, px):
@@ -207,7 +211,7 @@ def make(ident: str, sp: dict, tmp: Path) -> dict:
             sheet, box = [], []
             ways = [turned(m, F, mid) for F in sides()]
             o = bake.put(m)
-            for j, got in enumerate(bake.shoot(o, mats, (-.5, 0, .5, 1), (PX, PX), tmp, [w for w, _ in ways])):
+            for j, got in enumerate(bake.shoot(o, look(sp["long"] / sp["spray"]), (-.5, 0, .5, 1), (PX, PX), tmp, [w for w, _ in ways])):
                 sheet.append((got, j % SHEET, j // SHEET))
                 box.append([round(q, 4) for q in ways[j][1]])
             bake.drop(o)

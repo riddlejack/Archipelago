@@ -21,7 +21,7 @@ export interface BankDoc {
 export const BANK = 64;
 /** a sheet is four by four pictures of so many texels */
 const PX = 256, SIDE = 4;
-export const LEAVES = 150, SIDES = 13;
+export const LEAVES = 240, SIDES = 13;
 /** texels of the leaf table a twig takes: its leaves, its thirteen sides, and how broad its three leaf pictures are */
 const TABLE = LEAVES * 3 + SIDES + 1;
 export const SIDES_AT = LEAVES * 3, WIDE_AT = SIDES_AT + SIDES;

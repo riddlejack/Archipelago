@@ -345,9 +345,8 @@ def bark(ident: str, px: int = 1024):
     up = np.asarray(im.crop((0, h // 2, w, h)).convert("F").resize((px, px * h // 2 // w), Image.Resampling.LANCZOS), float) / 255
     # its own colours, darkest in the furrows
     light, dark = np.array(a["bark"][0]), np.array(a["bark"][1])
-    if "upper" in a:  # the picture holds the lighter of the two colours it has below and above; `_wood` takes it down to each
-        most = np.maximum(light, a["upper"][:3])
-        dark, light = dark * most / light, most
+    most = _palest(a)  # `_wood` takes it down to each part's own
+    dark, light = dark * most / light, most
     k = np.clip(up * 1.25 - .05, 0, 1)[..., None] ** .8
     lin = share**2.2 * 2 * (dark + (light - dark) * (.35 + .65 * k))
     m = b["metres"][0] / px
@@ -357,10 +356,15 @@ def bark(ident: str, px: int = 1024):
     return Image.fromarray((_srgb(lin) * 255 + .5).astype(np.uint8)), Image.fromarray(((n * .5 + .5) * 255 + .5).astype(np.uint8)), b["metres"]
 
 
-def _wood(tubes: list, metres: list[float], flute: float, foot: float, change: tuple | None = None) -> dict:
+def _palest(a: dict) -> np.ndarray:
+    """The palest its wood is anywhere: at the foot, higher up, or where it is still a twig."""
+    return np.max([a["bark"][0], a["upper"][:3] if "upper" in a else a["bark"][0], a["twig"]], 0)
+
+
+def _wood(tubes: list, metres: list[float], flute: float, foot: float, tone: dict) -> dict:
     """Trunk and limbs as one mesh with bark laid round them. flute: how deep the trunk's folds are, as a share of its radius.
-    change: its colour at the foot, its colour higher up, and at what height the one gives way to the other."""
-    P, N, T, F, at = [], [], [], [], 0
+    tone: its colour at the `foot`, its colour `above` some height `y`, and that of its `twig`s, which its thinnest branches still have."""
+    P, N, T, F, R, at = [], [], [], [], [], 0
     rng = np.random.default_rng(4)
     for j, (line, rad, way, _) in enumerate(tubes):
         if j == 0:  # the trunk, in closer rings
@@ -399,7 +403,7 @@ def _wood(tubes: list, metres: list[float], flute: float, foot: float, change: t
         i, o = (x.ravel() for x in np.meshgrid(np.arange(sides), np.arange(len(line) - 1)))
         a = at + o * (sides + 1) + i
         F.append(np.column_stack([a, a + 1, a + sides + 1, a + 1, a + sides + 2, a + sides + 1]).reshape(-1, 3))
-        P.append(pos.reshape(-1, 3)); N.append(nor.reshape(-1, 3)); T.append(U.reshape(-1, 2))
+        P.append(pos.reshape(-1, 3)); N.append(nor.reshape(-1, 3)); T.append(U.reshape(-1, 2)); R.append(np.repeat(rad, sides + 1))
         at += len(P[-1])
     F = np.vstack(F)
     P, N = np.vstack(P), np.vstack(N)
@@ -407,11 +411,11 @@ def _wood(tubes: list, metres: list[float], flute: float, foot: float, change: t
     back = (np.cross(b - a, c - a) * N[F[:, 0]]).sum(1) < 0
     F[back] = F[back][:, ::-1]
     out = dict(tri=F, POSITION=P.astype(np.float32), NORMAL=N.astype(np.float32), TEXCOORD_0=np.vstack(T).astype(np.float32))
-    if change:
-        low, high, y = change
-        a = np.arctan2(P[:, 2], P[:, 0])  # it gives way in tongues, not along a line
-        t = np.clip((P[:, 1] / y - 1 + .16 * np.sin(a * 3 + 1) + .10 * np.sin(a * 7 + P[:, 1] * 2)) / .3 + .5, 0, 1)[:, None]
-        out["COLOR_0"] = (np.column_stack([low + (high - low) * t, np.ones(len(P))]) * 255 + .5).astype(np.uint8)
+    a = np.arctan2(P[:, 2], P[:, 0])  # it gives way in tongues, not along a line
+    t = np.clip((P[:, 1] / tone["y"] - 1 + .16 * np.sin(a * 3 + 1) + .10 * np.sin(a * 7 + P[:, 1] * 2)) / .3 + .5, 0, 1)[:, None]
+    slim = np.clip((.024 - np.concatenate(R)) / .017, 0, 1)[:, None]
+    c = tone["foot"] + (tone["above"] - tone["foot"]) * t
+    out["COLOR_0"] = (np.column_stack([c + (tone["twig"] - c) * slim, np.ones(len(P))]) * 255 + .5).astype(np.uint8)
     return out
 
 
@@ -539,11 +543,9 @@ def glb(ident: str, out: Path, which: int = 0, sprays: int | None = None, leaves
     colour, lean, metres = bark(ident)
     skin = g.material("Bark", g.texture(colour, "Bark", repeat=True), rough=.92)
     g.doc["materials"][skin]["normalTexture"] = dict(index=g.texture(lean, "Bark relief", repeat=True, quality=92))
-    change = None
-    if "upper" in a:
-        low, high = np.array(a["bark"][0]), np.array(a["upper"][:3])
-        change = low / np.maximum(low, high), high / np.maximum(low, high), a["upper"][3] * a["h"]
-    meshes.append((_wood(s["tubes"], metres, a.get("flute", .03), float(np.median(s["tubes"][0][1])), change), skin))
+    most, up = _palest(a), a.get("upper", [*a["bark"][0], 1])
+    tone = dict(foot=np.array(a["bark"][0]) / most, above=np.array(up[:3]) / most, y=up[3] * a["h"], twig=np.array(a["twig"]) / most)
+    meshes.append((_wood(s["tubes"], metres, a.get("flute", .03), float(np.median(s["tubes"][0][1])), tone), skin))
     g.node(f"{a['name']} ({a['latin']})", None, [g.primitive(m.pop("tri"), w, **m) for m, w in meshes if len(m["POSITION"])])
     g.doc["asset"]["copyright"] = "CC0 1.0. Bark from photographs by Poly Haven (CC0)"
     g.write(Path(out))

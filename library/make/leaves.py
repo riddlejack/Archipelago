@@ -171,8 +171,14 @@ def blade(shape: str, colour, wide: float = 1, teeth: int = 0, bite: float = .01
     v = np.column_stack([stalk + x * s, y * s, z * s])
     blade_ = Mesh(v.astype(np.float32), T.astype(np.int32), uv.astype(np.float32), np.tile(np.asarray(colour, np.float32), (len(v), 1)), np.full(len(v), LEAF, np.float32))
     if stalk:
-        return join([blade_, rod([(0, 0, 0), (stalk * .5, 0, .01), (stalk, 0, 0)], [.011, .008, .008], stem if stem is not None else np.asarray(colour) * .9)])
+        return join([blade_, _petiole(stalk, stem if stem is not None else np.asarray(colour) * .9, rng)])
     return blade_
+
+
+def _petiole(long: float, colour, rng) -> Mesh:
+    """A leaf's stalk: never quite straight."""
+    t, y, z = np.linspace(0, 1, 5), rng.normal(0, .10) * long, rng.uniform(.04, .16) * long
+    return rod(np.column_stack([t * long, y * np.sin(np.pi * t), z * np.sin(np.pi * t)]), [.011, .008, .007, .007, .008], colour)
 
 
 def _tiles(ring: np.ndarray, inner: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -214,7 +220,7 @@ def hand(shape: str, colour, wide: float = 1, fold: float = .25, curl: float = .
         v = np.column_stack([stalk + (x * co - y * si) * (1 - stalk), (x * si + y * co) * wide * (1 - stalk), z * (1 - stalk)])
         parts.append(Mesh(v.astype(np.float32), T.astype(np.int32), np.column_stack([x / L, y / (.30 * L)]).astype(np.float32), np.tile(np.asarray(colour, np.float32), (len(v), 1)), np.full(len(v), LEAF, np.float32)))
     if stalk:
-        parts.append(rod([(0, 0, 0), (stalk * .5, 0, .01), (stalk, 0, 0)], [.011, .008, .008], stem if stem is not None else np.asarray(colour) * .9))
+        parts.append(_petiole(stalk, stem if stem is not None else np.asarray(colour) * .9, rng))
     return join(parts)
 
 
@@ -255,7 +261,8 @@ def compound(sp: dict, rng) -> Mesh:
             parts.append(make().moved(frame([math.cos(a), math.sin(a), -.18], [0, 0, 1]) * L, np.array([.42, 0, 0])))
         parts.append(rod([(0, 0, 0), (.42, 0, 0)], .008, stem))
         return join(parts)
-    line = lambda t: np.array([t, 0, .10 * math.sin(t * 2.6) - .22 * t * t])
+    arch, bend = k.get("arch", .34) * rng.uniform(.6, 1.4), rng.normal(0, .07)
+    line = lambda t: np.array([t - arch * .35 * t**3, bend * math.sin(t * 2.6), .12 * math.sin(t * 2.6) - arch * t * t])
     first = k.get("from", .2)
     for i in range(n):
         t = first + (1 - first) * (i / n) ** .95 * .97
@@ -270,7 +277,7 @@ def compound(sp: dict, rng) -> Mesh:
             parts.append(m.moved(frame([math.cos(a), math.sin(a), rng.normal(-.05, .1)], [rng.normal(0, .2), rng.normal(0, .2), 1]) * L, at))
     if k.get("end", True) and not k.get("twice"):
         parts.append(make().moved(frame([1, 0, -.3], [0, 0, 1]) * size, line(.97)))
-    parts.append(rod([line(t) for t in np.linspace(0, .97, 7)], np.linspace(.008, .003, 7), stem))
+    parts.append(rod([line(t) for t in np.linspace(0, .97, 7)], np.linspace(.006, .002, 7), stem))
     return join(parts)
 
 
@@ -418,7 +425,8 @@ def sprig(sp: dict, rng) -> Mesh:
             for s in (-1, 1):
                 e = unit([.25, s * math.cos(a), math.sin(a)]) * k["thorns"] * rng.uniform(.5, 1.1)
                 parts.append(rod([line(t), line(t) + e], [.006, .001], linear("#cfc8b8"), 3))
-    return join(parts)
+    m = join(parts)
+    return m.moved(np.eye(3) / k.get("reach", 1), np.zeros(3))
 
 
 # ------------------------------------------------------------------------------------------------------------ a spray
@@ -432,18 +440,26 @@ class Spray:
     wood: list  # (path, radii)
 
 
-def grouped(sp: dict, most: int = 140) -> dict:
+def _whole(sp: dict) -> dict:
+    """A sprig's last leaves reach past its twig: measured against all it covers, so that its picture cuts none of them off."""
+    far = max(float(piece(sp, np.random.default_rng(i)).v[:, 0].max()) for i in range(4, 10))
+    return sp | dict(long=sp["long"] * far, sprig=sp["sprig"] | dict(reach=far))
+
+
+def grouped(sp: dict, most: int = 300) -> dict:
     """A twig of small leaves has hundreds. Then what is counted, and drawn one by one close by, is not a leaf but a sprig of a few,
     so that every leaf keeps its own size and none has to stand in for its neighbours."""
-    if "sprig" in sp or "shape" not in sp or sp["form"] == "palm":
+    if "sprig" in sp:
+        return _whole(sp)
+    if "shape" not in sp or sp["form"] == "palm":
         return sp
     n = len(spray(sp, np.random.default_rng(1)).at)
     if n <= most:
         return sp
-    m = int(np.clip(round(n / 75), 3, 12))
+    m = int(np.clip(round(n / 170), 2, 8))
     k, hang = .8 + .34 * m, sp.get("hang", .2)
-    return sp | dict(long=sp["long"] * k, hang=hang * .5, stalk=min(sp.get("stalk", .15), .2) if "compound" not in sp else sp.get("stalk", .15),
-                     sprig=dict(many=m, leaf=1 / k, open=sp.get("open", .9), hang=.1 + hang * .5, sag=.06 + .1 * hang, twig=.012 / k))
+    return _whole(sp | dict(long=sp["long"] * k, hang=hang * .6, stalk=min(sp.get("stalk", .15), .2) if "compound" not in sp else sp.get("stalk", .15),
+                     sprig=dict(many=m, leaf=1 / k, open=sp.get("open", .9), hang=.1 + hang * .8, sag=.06 + .1 * hang, twig=.012 / k)))
 
 
 def spray(sp: dict, rng) -> Spray:
@@ -496,9 +512,10 @@ def _spray(sp: dict, rng, closer: float = 1) -> Spray:
         path, dirs, run, i = [np.array(p, float)], [], rng.uniform(0, gap), int(rng.integers(100))
         d = np.asarray(d, float)
         lean = S.get("up", .12) if level else 0
+        curve = rng.normal(0, S.get("curve", .55), 3) * [1, 1, .5]  # no shoot is a ruler
         for j in range(n):
             t = (j + 1) / n
-            d = unit(d + rng.normal(0, S.get("crook", .06), 3) * [1, 1, .8] + np.array([0, lean, -droop * (.4 + 1.2 * t)]) * L / n * 1.6)
+            d = unit(d + rng.normal(0, S.get("crook", .06), 3) * [1, 1, .8] + np.array([0, lean, -droop * (.4 + 1.2 * t)]) * L / n * 1.6 + curve * L / n)
             q = path[-1] + d * L / n
             dirs.append(d)
             run += L / n

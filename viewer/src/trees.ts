@@ -53,7 +53,7 @@ const BUDGET = 210_000; // sprays drawn near and in the middle, all trees togeth
 const CAST_FAR = 720; // past here the sun's maps hold nothing
 const BEHIND = 300; // so far off, a tree behind a ridge throws no shadow over it that one would miss
 /** twigs this near (metres, at a usual zoom), and at most this many of them, have every leaf drawn by itself */
-const CLOSE = 8, CLOSE_MOST = 1200;
+const CLOSE = 8, CLOSE_MOST = 750;
 /** a recipe's green is a leaf as a photo shows it, held to the light; measured, a leaf gives back about a tenth of green light and less of the rest */
 const LEAF = 0.58;
 /** the far pictures: eight from the side, four from above, and one's size */
@@ -308,7 +308,7 @@ export class Trees {
    * A tree from the library wears a photograph of bark; one grown here has its bark made up.
    */
   private barkSkin(slot: N, run: N, y: N): N {
-    const s = int(slot.add(0.5)).div(ROWS).mul(FACTS), upper = varying(this.at(s.add(8))), light = varying(this.at(s.add(1))), dark = varying(this.at(s.add(2))), layer = varying(this.at(s.add(6)).x);
+    const s = int(slot.add(0.5)).div(ROWS).mul(FACTS), upper = varying(this.at(s.add(8))), light = varying(this.at(s.add(1))), dark = varying(this.at(s.add(2))), layer = varying(this.at(s.add(6)).x), twig = varying(this.at(s.add(5)).xyz);
     const skin = light.w, ang = uv().x.mul(run.z), up = run.x, at = vec2(ang, up), gx = dFdx(at), gy = dFdy(at), look = (u: number, v: number) => texture(noiseTexture(), at.mul(vec2(u, v))).grad(gx.mul(vec2(u, v)), gy.mul(vec2(u, v)));
     return Fn(() => {
       const out = vec4(0).toVar();
@@ -329,6 +329,8 @@ export class Trees {
         const k = clamp(select(skin.greaterThan(3.5), peel, select(skin.greaterThan(2.5), rings, select(abs(skin.sub(1)).lessThan(0.5), smooth_, rough.mul(mix(float(0.72), float(1), smoothstep(0.05, 0.35, y)))))), 0, 1);
         out.assign(vec4(mix(dark.rgb, light.rgb, k), k));
       });
+      // a branch no thicker than a finger still has a twig's skin
+      out.rgb.assign(mix(out.rgb, twig.mul(out.a.mul(0.3).add(0.75)), oneMinus(smoothstep(0.007, 0.024, run.y))));
       return out;
     })();
   }
