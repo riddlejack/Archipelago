@@ -43,9 +43,9 @@
     "skin": "brick"
    },
    "colour": [
-    0.2831,
-    0.1251,
-    0.0859
+    0.2786,
+    0.1099,
+    0.0747
    ],
    "rough": 0.9,
    "turns": false,
@@ -58,7 +58,7 @@
       "colour": "brick-red-common.webp",
       "relief": "brick-red-common-relief.webp"
      },
-     "bytes": 709076
+     "bytes": 691314
     }
    ]
   },
@@ -79,22 +79,22 @@
     "by": "colour"
    },
    "colour": [
-    0.524,
-    0.3135,
-    0.1274
+    0.4783,
+    0.2838,
+    0.1098
    ],
    "rough": 0.82,
    "turns": false,
    "sizes": [
     {
      "metres": 1.728,
-     "depth": 0.00688,
-     "level": 0.5016,
+     "depth": 0.00858,
+     "level": 0.5761,
      "files": {
       "colour": "brick-buff-face.webp",
       "relief": "brick-buff-face-relief.webp"
      },
-     "bytes": 303586
+     "bytes": 288190
     }
    ]
   },
@@ -115,9 +115,9 @@
     "by": "colour"
    },
    "colour": [
-    0.4379,
-    0.397,
-    0.325
+    0.4399,
+    0.4006,
+    0.3275
    ],
    "rough": 0.55,
    "turns": false,
@@ -130,7 +130,7 @@
       "colour": "brick-white-face.webp",
       "relief": "brick-white-face-relief.webp"
      },
-     "bytes": 318282
+     "bytes": 321934
     }
    ]
   },
@@ -166,41 +166,6 @@
       "relief": "stone-paris-limestone-relief.webp"
      },
      "bytes": 267810
-    }
-   ]
-  },
-  {
-   "id": "stone-travertine",
-   "name": "Roman travertine, great blocks laid along their beds, tight joints",
-   "for": {
-    "skin": "ashlar",
-    "families": [
-     "church",
-     "civic"
-    ],
-    "regions": [
-     "IT",
-     "VA"
-    ],
-    "both": true
-   },
-   "colour": [
-    0.608,
-    0.5294,
-    0.4032
-   ],
-   "rough": 0.8,
-   "turns": false,
-   "sizes": [
-    {
-     "metres": 2.4,
-     "depth": 0.00544,
-     "level": 0.692,
-     "files": {
-      "colour": "stone-travertine.webp",
-      "relief": "stone-travertine-relief.webp"
-     },
-     "bytes": 505824
     }
    ]
   },
@@ -261,32 +226,6 @@
       "relief": "stone-brownstone-relief.webp"
      },
      "bytes": 176870
-    }
-   ]
-  },
-  {
-   "id": "stone-golden",
-   "name": "Honey coloured limestone, roughly squared, in lime",
-   "for": {
-    "skin": "ashlar"
-   },
-   "colour": [
-    0.5302,
-    0.3975,
-    0.2131
-   ],
-   "rough": 0.92,
-   "turns": false,
-   "sizes": [
-    {
-     "metres": 2.2,
-     "depth": 0.0277,
-     "level": 0.6016,
-     "files": {
-      "colour": "stone-golden.webp",
-      "relief": "stone-golden-relief.webp"
-     },
-     "bytes": 336758
     }
    ]
   },
