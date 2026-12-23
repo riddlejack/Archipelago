@@ -484,6 +484,8 @@ def _classes(w: World):
         if r == 0 and scan is not None:
             det = ndimage.zoom(scan.intensity, 2, order=1, grid_mode=True, mode="nearest")
         k = quays.pave(w, r, water.banks(w, r, k))
+        if r == 0 and w.data.get("raw") is not None:  # the stones of the shore end where the bank goes up
+            k[np.kron(w.data["raw"], np.ones((2, 2), bool)) & (k == surface.GRAVEL)] = surface.SOIL
         if r == 0:
             k = paving.yards(w, k, grid)
         c = water.damp(w, r, k, surface.colour(grid, k, sat, det, w.data["aerial"] if r == 0 else None))
