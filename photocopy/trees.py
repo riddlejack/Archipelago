@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
-from scipy import ndimage
+from scipy import ndimage, spatial
 
 from . import flora
 from .raster import Grid
@@ -264,6 +264,42 @@ def scrub(grid: Grid, height: np.ndarray, soft: np.ndarray, fed: np.ndarray, rng
     x = (c + rng.random(len(c))) * grid.cell - grid.half + grid.cx
     z = (r + rng.random(len(r))) * grid.cell - grid.half + grid.cz
     return np.column_stack([x, z, h, h * rng.uniform(.5, .72, len(r))]).astype(np.float32)
+
+
+def elbow_room(T: np.ndarray, kind: np.ndarray, alone: np.ndarray, near: float = 700) -> np.ndarray:
+    """Crowns make way for each other, as in a wood: no trunk stands in the crown of a tree of about its own height. Of two that close the
+    lesser goes; others lean away from each other by a metre or so, about what a laser's tops and a trunk's foot differ by, and what still
+    overlaps is a little narrower. What is under half as tall may stand in another's shade. Rows of x, z, height, crown radius, and `alone`:
+    those that are one tree and no grove. The same rows, with crown 0 for a tree that is not there any more."""
+    T = np.array(T, np.float32)
+    i = np.nonzero(alone & (T[:, 2] > 4) & (np.hypot(T[:, 0], T[:, 1]) < near) & (kind != SHRUB) & (kind != WILLOW))[0]
+    if len(i) < 2:
+        return T
+    at, h, r = T[i, :2].astype(float), T[i, 2], T[i, 3].copy()
+    P = spatial.cKDTree(at).query_pairs(min(14, 2 * float(np.percentile(r, 99)) + 2), output_type="ndarray")
+    P = P[np.minimum(h[P[:, 0]], h[P[:, 1]]) > .5 * np.maximum(h[P[:, 0]], h[P[:, 1]])]
+    P = np.where((h * r)[P[:, :1]] < (h * r)[P[:, 1:]], P[:, ::-1], P)  # the greater, the lesser
+    P = P[np.argsort(-(h * r)[P[:, 0]], kind="stable")]
+    for j, k, q in zip(*P.T.tolist(), np.hypot(*(at[P[:, 0]] - at[P[:, 1]]).T).tolist()):
+        if r[j] and r[k] and q < .62 * r[j]:
+            r[k] = 0
+    a, b = P[(r[P] > 0).all(1)].T
+    room, far = .88 * (r[a] + r[b]), np.minimum(1.6, .5 * r)[:, None]
+    came = at.copy()
+    for _ in range(12):
+        way = at[a] - at[b]
+        d = np.maximum(np.hypot(*way.T), .05)
+        push = (way / d[:, None]) * (np.maximum(room - d, 0) * .25)[:, None]
+        for c in range(2):
+            at[:, c] += np.bincount(a, push[:, c], len(at)) - np.bincount(b, push[:, c], len(at))
+        off = at - came
+        at = came + off * np.minimum(1, far / np.maximum(np.hypot(*off.T), 1e-6)[:, None])
+    d, keep = np.hypot(*(at[a] - at[b]).T), np.ones(len(at))
+    fit = np.clip(1.25 * d / (r[a] + r[b]), .80, 1)  # neighbours' twigs do mingle
+    np.minimum.at(keep, a, fit)
+    np.minimum.at(keep, b, fit)
+    T[i, :2], T[i, 3] = at, r * keep
+    return T
 
 
 def undergrowth(T: np.ndarray, kind: np.ndarray, river: np.ndarray, rng) -> tuple[np.ndarray, np.ndarray]:
