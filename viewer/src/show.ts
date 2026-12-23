@@ -40,7 +40,8 @@ export class Show {
 
   constructor(readonly app: App, back: string | null = null) {
     const { doc, src } = app, url = (f: string) => src.url(f);
-    this.taken = this.ms = Date.parse(doc.time.utc);
+    this.taken = Date.parse(doc.time.utc);
+    this.ms = app.now?.ms ?? this.taken;
     this.rig = new Rig(app.camera, app.renderer.domElement, app.terrain);
     this.rig.still = calm;
     this.marks = new Marks(doc, app.terrain, url, document.body);
@@ -95,6 +96,8 @@ export class Show {
     if (app.q.has('rain')) { this.ui.pressed('rain'); app.pour(Number(app.q.get('rain')) || 0.7, true); }
     if (app.q.has('day')) { this.chosen = true; this.pass(app.q.get('day') !== 'hold'); }
     this.hour(this.localHour(), false);
+    this.tell();
+    if (app.now) this.chosen = true;
     addEventListener('keydown', (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).tagName === 'INPUT') return;
       const n = Number(e.key);

@@ -283,7 +283,8 @@ export class App {
       this.drops(true);
       if (doc.water) this.water.blow(doc.water.wind);
       if (doc.folk) this.street.weather({ air: doc.folk.air, day: doc.folk.day, out: doc.folk.out, sit: doc.folk.sit }, true);
-      this.grow(Date.parse(doc.time.utc));
+      this.plants.group.position.y = 0;
+      await this.grow(Date.parse(doc.time.utc));
       this.street.offset = doc.time.offset_h;
       const there = new Date(Date.parse(doc.time.utc) + doc.time.offset_h * 3600000);
       if (doc.weather) this.screens.tell(there.getUTCHours(), there.getUTCMinutes(), doc.weather.temperature_2m);
@@ -300,6 +301,7 @@ export class App {
       this.wears = null;
       const anew = this.hour(ms, true);
       this.time(ms);
+      await this.grown;
       if (this.open && anew) await this.whole();
     } finally { this.busy = false; }
     return true;
@@ -317,22 +319,25 @@ export class App {
     this.sky.weather(h);
     this.drops(now);
     const anew = this.snow.set(h, now), was = this.wears;
+    this.plants.group.position.y = -h.deep; // what is lower than the snow is deep is under it
     if (this.doc.water) this.water.blow(h.record.wind_speed_10m);
     if (now || !was || Math.abs(was.folk.feels - h.folk.feels) > 2.5 || was.folk.snow !== h.folk.snow || Math.abs(was.ms - ms) > 20 * 3600000) {
       this.wears = h;
       const week = new Date(ms + this.offset(ms) * 3600000).getUTCDay();
       this.street.weather({ air: h.folk, high: h.high, day: { week, rest: week === 0 || week === 6 }, out: h.out, sit: h.sit }, now);
-      this.grow(ms);
+      void this.grow(ms);
       const there = new Date(ms + this.offset(ms) * 3600000);
       this.screens.tell(there.getUTCHours(), there.getUTCMinutes(), h.record.temperature_2m);
     }
     return anew;
   }
 
+  private grown: Promise<unknown> = Promise.resolve();
   /** What grows, for that day of the year. (What cannot change yet stays as it is.) */
-  private grow(ms: number): void {
+  private grow(ms: number): Promise<unknown> {
     const t = new Date(ms), month = t.getUTCMonth() + 1 + (t.getUTCDate() - 1) / 31;
-    for (const g of [this.plants, this.trees] as unknown as { season?: unknown }[]) if (typeof g.season === 'function') (g.season as (m: number) => void).call(g, month);
+    const turn = [this.plants, this.trees].map((g) => (g as { season?(month: number): Promise<void> | void }).season?.(month));
+    return (this.grown = Promise.all(turn).catch((e: unknown) => console.warn('the season stays', e)));
   }
 
   /** Go by another world's clock from here on, with eyes as used to the light as they were there (stage.ts). */

@@ -183,7 +183,7 @@ export class Sky {
     this.falling = 0;
     this.amount(this.under ?? null);
     if (own) this.rain(own);
-    if (!was || !h || near !== this.haze || Math.abs(high - this.high.value) > 0.02) this.setFor = -1;
+    if (!was || !h || Math.abs(was.deep - h.deep) > 0.005 || near !== this.haze || Math.abs(high - this.high.value) > 0.02) this.setFor = -1;
   }
 
   /** How much cloud there is: by the photo's own sky, or the weather of the hour, or a fair day. */
@@ -471,7 +471,8 @@ export class Sky {
     // cloud has no blue of its own to throw on the ground either
     const pall = (mean[0] + mean[1] + mean[2]) / 3;
     for (let c = 0; c < 3; c++) mean[c] = THREE.MathUtils.lerp(mean[c], pall, over * 0.97);
-    const g = this.groundColour.value;
+    // white ground lights the clouds from below; a town keeps its streets dark
+    const g = this.groundColour.value.clone().lerp(new THREE.Color(0.72, 0.74, 0.77), THREE.MathUtils.smoothstep(this.told?.deep ?? 0, 0.002, 0.06) * (0.8 - 0.45 * this.townGlow.value));
     [g.r, g.g, g.b].forEach((a, c) => this.groundLight.value.setComponent(c, a * (T[c] * SUN * veil * Math.max(0, d.y) / Math.PI + mean[c] * SUN) + [0.0015, 0.0011, 0.0007][c] * town));
     this.day.value = Math.min(1.2, E / 17);
     // and with the sun on the horizon a camera is set for the sky, not for the ground

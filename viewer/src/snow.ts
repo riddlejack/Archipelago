@@ -28,7 +28,7 @@ const { diffuseColor, diffuseContribution, roughness, metalness, specularColorBl
 const SIDE = 1024, HALF = 110, HIGH = 700, RANGE = 1000;
 const amount: Record<Lies, N> = { open: uniform(0).setGroup(renderGroup), things: uniform(0).setGroup(renderGroup), paved: uniform(0).setGroup(renderGroup), road: uniform(0).setGroup(renderGroup), twigs: uniform(0).setGroup(renderGroup) };
 /** how far it has filled what is uneven, 0 to 1 */
-const fill = uniform(0).setGroup(renderGroup) as N;
+export const fill = uniform(0).setGroup(renderGroup) as N;
 /** the middle of the map from above, its height, and 1 once there is one */
 const mid = uniform(new THREE.Vector4()).setGroup(renderGroup) as N, reversed = uniform(0) as N;
 const above = new THREE.DepthTexture(SIDE, SIDE);
@@ -111,10 +111,12 @@ function teach(): void {
   // what lamps and sunlit walls throw is added by each material by itself, times its own colour: on snow, times the snow's
   const light = (S as unknown as { setupLighting(b: unknown): N }).setupLighting;
   (S as unknown as { setupLighting(b: unknown): N }).setupLighting = function (this: Lit, b) {
-    const q = on ? laid.get(this) : undefined, was = this.emissiveNode;
-    if (!q || !was) return light.call(this, b);
-    this.emissiveNode = mix(vec3(was as N), q.white.mul(lampLight(positionWorld).add(thrownLight(positionWorld, vec3(0, 1, 0), float(0)))), q.k);
-    try { return light.call(this, b); } finally { this.emissiveNode = was; }
+    const q = on ? laid.get(this) : undefined, was = this.emissiveNode, shut = this.aoNode;
+    if (!q) return light.call(this, b);
+    // the shade between stalks and stones is under it too
+    if (shut) this.aoNode = mix(float(shut as N), float(shut as N).mul(0.5).add(0.5), q.k.mul(fill));
+    if (was) this.emissiveNode = mix(vec3(was as N), q.white.mul(lampLight(positionWorld).add(thrownLight(positionWorld, vec3(0, 1, 0), float(0)))), q.k);
+    try { return light.call(this, b); } finally { this.emissiveNode = was; this.aoNode = shut; }
   };
 }
 teach();
