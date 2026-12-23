@@ -216,7 +216,7 @@ def _houses(W: Writer, m: dict) -> dict:
                 uv=W.bin("b_uv", np.round(m["uv"] * 100).clip(0, 65535).astype(np.uint16).T), kind=W.bin("b_kind", m["kind"]), index=W.bin("b_idx", m["index"].astype(np.uint32)),
                 building=W.bin("b_id", b.astype(np.uint16)), row=W.bin("b_row", m["row"].astype(np.uint32)), rows=W.bin("b_rows", m["rows"].astype(np.float32)),
                 facts=W.bin("b_facts", m["facts"]), stride=m["facts"].shape[1], spans=W.bin("b_spans", np.array([[s[1], s[2], *s[3:]] for s in m["spans"]], np.float32)),
-                shops=m.get("shops") or [], shop_row=m.get("shop_row", 0))
+                shops=m.get("shops") or [], shop_row=m.get("shop_row", 0), **(dict(items=W.bin("b_items", m["items"])) if len(m.get("items", ())) else {}))
 
 
 def write(w: World, out: Path, title: str | None = None, ident: str | None = None, photos: list | None = None, precise: bool = True) -> dict:

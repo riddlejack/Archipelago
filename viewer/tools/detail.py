@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bake the viewer's detail layers: 24 tileable squares of surface close up.
+"""Bake the viewer's detail layers: 25 tileable squares of surface close up.
 
 Five Poly Haven scans (CC0; CREDITS.md says whose) go into nine of them, the rest are drawn here. Each is stored with its
 own colour divided out, because in a world the colour is measured from above and only the grain comes from these.
@@ -108,6 +108,26 @@ def stones(sizes, seed, flat=0.0, sink=0.6, sharp=2.3):
     return h, who, np.clip((h - ndimage.gaussian_filter(h, 4, mode="wrap")) / 4 + 1, .25, 1.25)
 
 
+def rubble(cols, rows, gap, seed):
+    """Fieldstones laid as they came, flat side out, in wide lime mortar: (height, which stone, how much of it is stone)."""
+    from scipy.spatial import cKDTree
+    r = np.random.default_rng(seed)
+    gy, gx = np.mgrid[0:rows, 0:cols]
+    n = rows * cols
+    p = np.column_stack([(gx.ravel() + (gy.ravel() % 2) * .5 + .5 + .75 * (r.random(n) - .5)) / cols, (gy.ravel() + .5 + .62 * (r.random(n) - .5)) / rows])
+    grown = np.tile(r.random(n) ** 2 * .028, 9)  # some stones are far larger than others
+    P = np.vstack([p + [i, j] for i in (-1, 0, 1) for j in (-1, 0, 1)])
+    wob = np.column_stack([(X + .006 * noise(10, 3, .6, seed + 1)).ravel(), (Y + .005 * noise(10, 3, .6, seed + 2)).ravel()])
+    squash = np.array([1, 1.7])  # they lie down
+    d, i = cKDTree(P * squash).query(wob * squash, k=6)
+    d = d - grown[i]
+    order = np.argsort(d, 1)[:, :2]
+    k = np.arange(len(d))
+    e = ((d[k, order[:, 1]] - d[k, order[:, 0]]) / 2).reshape(N, N)
+    on = np.clip((e - gap) / .006, 0, 1)
+    return np.clip((e - gap) / .02, 0, 1) ** .5, r.random(n)[i[k, order[:, 0]] % n].reshape(N, N), on * on * (3 - 2 * on)
+
+
 def dye(who, spread, seed):
     """A river's worth of stone colours: most are grey, some warm, a few pale or rusty."""
     r = np.random.default_rng(seed)
@@ -198,9 +218,16 @@ u = X * 5 - np.floor(X * 5)  # 22 standing seam metal
 seam = np.exp(-((u - .5) / .03) ** 2)
 L.append(layer(1 - .12 * seam + .03 * noise(3, 5, .6, 31), 5 * seam, 1.0, .42))
 L.append(layer(1 + .05 * noise(4, 5, .6, 32) + .04 * noise(64, 3, .7, 33) - .10 * (np.abs(Y * 4 - np.round(Y * 4)) < .006), .25 * noise(96, 3, .7, 33), 1.0, .85))  # 23 concrete
+h, who, on = rubble(8, 13, .0045, 34)  # 24 rubble: grey fieldstone in pale mortar
+f = noise(64, 3, .7, 35)[..., None]
+L.append(layer(dye(who, .5, 36) * (.92 + .07 * f + .05 * noise(9, 4, .6, 37)[..., None]) * on[..., None] + np.array([1.20, 1.17, 1.10]) * (1 + .05 * f) * (1 - on[..., None]), 5 * h + .35 * f[..., 0], 1.1, .9))
 
 old = [OUT / "albedo.webp", OUT / "relief.webp"]
-A, R = (np.array(Image.open(f).convert("RGB")) if f.exists() else np.zeros((4 * N, 6 * N, 3), np.uint8) for f in old)
+A, R = (np.zeros((-(-len(L) // 6) * N, 6 * N, 3), np.uint8) for _ in old)
+for f, new in zip(old, (A, R)):
+    if f.exists():
+        was = np.array(Image.open(f).convert("RGB"))
+        new[:len(was)] = was[:len(new)]
 for q, made in enumerate(L):
     if made is None:
         continue
