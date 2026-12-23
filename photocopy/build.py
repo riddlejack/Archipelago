@@ -328,11 +328,12 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
             round_ = imagery.naip(fr, Grid(mid, 3072))
         except net.Unavailable:
             pass
-    # a map draws a river between its banks; how much of that is stones at low water the infrared can tell, where no laser has
+    # a map draws a river between its banks; how much of that is stones at low water the infrared can tell, where no laser has. And
+    # it tells the water's own colour from the sun's glitter on it
     w.data["infrared"] = [None, None]
-    if any(f.geom.area > 4000 for f in w.data["mid"].get("water", []) if f.props.get("subtype") in water.RUNS and f.geom.geom_type in ("Polygon", "MultiPolygon")):
+    if any(f.geom.area > 4000 for f in w.data["mid"].get("water", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")):
         seen_in = lambda g: imagery.green_and_infrared(fr, g, when.month, min(when.year, datetime.now().year))
-        w.data["infrared"] = [None if scans[r] is not None else seen(lambda _, g: seen_in(g), w.grids[r]) for r in (0, 1)]
+        w.data["infrared"] = [seen(lambda _, g: seen_in(g), w.grids[r]) for r in (0, 1)]
     w.data.update(scans=scans, covers=covers, sats=sats, aerial=aerial, aerial_round=None if round_ is None else np.round(round_ * 255).astype(np.uint8), lidar_year=survey.year if scans[0] is not None else None)
 
     try:

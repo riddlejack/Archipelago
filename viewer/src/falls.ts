@@ -21,8 +21,10 @@ const WHITE = 0.85;
 const ALL = 2.1;
 /** sheets one behind another */
 const SHEETS = 2;
+/** metres out from the rock at which the light on it is asked for */
+const OUT = 45;
 
-export interface FallsDoc { verts: string; index: string; each: { name: string | null; foot: number[]; way: number[]; high: number; wide: number }[] }
+export interface FallsDoc { verts: string; index: string; each: { name: string | null; foot: number[]; way: number[]; high: number; wide: number; flow?: number }[] }
 
 export class Falls {
   readonly group = new THREE.Group();
@@ -93,7 +95,8 @@ export class Falls {
       N0.assign(N0.mul(vec3(N0.x, 0, N0.z).dot(cameraPosition.sub(P)).sign()));
       N0.y.assign(N0.y.abs());
       const A = normalize(cross(vec3(0, 1, 0), N0)), k = mix(a.zw, b.zw, 0.45).add(d.zw.mul(close).mul(0.35)).toVar(), n = normalize(N0.sub(A.mul(k.x.mul(2.6))).sub(vec3(0, 1, 0).mul(k.y.mul(2.2)))).toVar();
-      const sunny = sky.shade ? sky.shade.at(P) : float(1), nl = dot(n, sky.sunDir).toVar(), back = clamp(dot(N0, sky.sunDir).negate(), 0, 1);
+      // (the map of shade is coarse, and takes the foot of a wall for the inside of the hill: ask well out from it)
+      const sunny = sky.shade ? sky.shade.at(P.add(normalize(vec3(N0.x, 0, N0.z)).mul(OUT))) : float(1), nl = dot(n, sky.sunDir).toVar(), back = clamp(dot(N0, sky.sunDir).negate(), 0, 1);
       // light goes in and is thrown about: the lit side is soft, thin water glows from behind, and hollows between clumps are dim
       const hollow = mix(float(0.24), float(1.08), smoothstep(0.16, 0.74, a.x.mul(0.38).add(mix(b.x, d.x, close.mul(0.35)).mul(0.40)).add(c.x.mul(0.22)).mul(share.mul(0.3).add(0.8)))).toVar();
       const sun = sky.key.mul(sunny).mul(max(nl.mul(0.78).add(0.22), 0).add(back.mul(oneMinus(rope).mul(0.5).add(0.12)))).mul(smoothstep(-0.02, 0.06, sky.sunDir.y));
@@ -110,9 +113,10 @@ export class Falls {
     const g = new THREE.InstancedBufferGeometry(), box = new THREE.BoxGeometry(1, 1, 1), n = d.each.length, at = new Float32Array(n * 4), how = new Float32Array(n * 4);
     d.each.forEach((f, i) => {
       // the water's height and its breadth both feed it, the height more: a tall thin fall is all spray, a low broad one little
-      const size = Math.min(1, 0.35 + f.high / 60) * Math.min(1.15, 0.55 + f.wide / 40);
-      at.set([f.foot[0], f.foot[1], f.foot[2], f.high * size], i * 4);
-      how.set([f.way[0], f.way[1], f.wide / 2, Math.min(1, 0.35 + (Math.sqrt(f.high) * Math.sqrt(f.wide)) / 34)], i * 4);
+      const size = Math.min(1, 0.35 + f.high / 60) * Math.min(1.15, 0.55 + f.wide / 40), flow = f.flow ?? 1;
+      // and no thread of water, from however high, keeps a hill of it standing
+      at.set([f.foot[0], f.foot[1], f.foot[2], Math.max(4, Math.min(f.high * size, 5 * Math.sqrt(f.wide * flow * Math.sqrt(f.high))))], i * 4);
+      how.set([f.way[0], f.way[1], f.wide / 2, Math.min(1, 0.35 + (Math.sqrt(f.high) * Math.sqrt(f.wide)) / 34) * flow], i * 4);
     });
     g.setAttribute('position', box.getAttribute('position'));
     g.setIndex(box.getIndex());
@@ -146,7 +150,7 @@ export class Falls {
         const up = max(p.y, 0).div(H).toVar(), out = p.z.sub(wind.z.mul(up).mul(2.2)).div(H).toVar(), off = max(p.x.sub(wind.x.mul(up.add(out.max(0).mul(0.6))).mul(2.2)).abs().sub(b.z.mul(0.82)), 0).div(H).toVar();
         const wall = smoothstep(-0.14, 0.02, p.z.div(H)); // nothing in the rock
         const burst = exp(up.mul(-9)).mul(exp(off.mul(-7))).mul(exp(max(out.sub(0.06), 0).mul(-7))).mul(2.6);
-        const plume = exp(up.mul(-5)).mul(exp(off.mul(off).mul(-8))).mul(exp(max(out, 0).mul(-3.2))).mul(0.8);
+        const plume = exp(up.mul(-6.5)).mul(exp(off.mul(off).mul(-9))).mul(exp(max(out, 0).mul(-3.6))).mul(0.62);
         const shape = burst.add(plume).mul(wall).toVar();
         // it boils up and rolls out: each size of billow goes at its own pace
         const big = p.div(H.mul(0.62).max(3)).sub(vec3(wind.x.mul(0.004), 0.085, 0.05).mul(this.clock).mul(sqrt(float(40).div(H.max(4))))).toVar(), sm = p.div(H.mul(0.21).max(1.2)).sub(vec3(wind.x.mul(0.01), 0.21, 0.13).mul(this.clock).mul(sqrt(float(40).div(H.max(4))))).toVar();
@@ -156,7 +160,7 @@ export class Falls {
         const dens = shape.mul(billow).mul(edge).mul(b.w).mul(17).div(H.max(6)).mul(smoothstep(0.5, 6, s)).toVar(), cut = exp(dens.mul(step).negate()).toVar(), got = left.mul(oneMinus(cut)).toVar();
         // the sun has come through what lies between, and the sky's light through what is above
         const through = exp(shape.mul(billow.mul(0.5).add(0.25)).mul(b.w).mul(-1.15).mul(mix(float(1), float(0.55), sunIn.y.max(0)))), above = exp(shape.mul(billow).mul(-0.45)).mul(0.45).add(0.55);
-        if (sky.shade) If(i.mod(3).equal(0), () => { sunny.assign(sky.shade!.at(cameraPosition.add(ray.mul(s)))); }); // the hill's shadow lies through the cloud too
+        if (sky.shade) If(i.mod(3).equal(0), () => { sunny.assign(sky.shade!.at(cameraPosition.add(ray.mul(s)).add(vec3(b.x, 0, b.y).mul(max(float(OUT).sub(p.z.max(0)), 0))))); }); // the hill's shadow lies through the cloud too
         glow.addAssign(vec3(got.mul(through).mul(sunny), got.mul(above), 0));
         left.mulAssign(cut);
         If(left.lessThan(0.02), () => { Break(); });
@@ -165,7 +169,7 @@ export class Falls {
       If(alpha.lessThan(0.003), () => { Discard(); });
       const c = dot(ray, sky.sunDir).toVar(), day = sky.key.mul(smoothstep(-0.02, 0.06, sky.sunDir.y)).toVar();
       // drops throw most light onward, so spray blazes with the sun behind it; what has gone from drop to drop comes out every way
-      const ahead1 = float(0.30).add(clamp(c, 0, 1).pow(8).mul(1.7)), col = day.mul(glow.x).mul(ahead1).add(this.round(float(0.3)).mul(ALL).mul(glow.y)).mul(WHITE).toVar();
+      const ahead1 = float(0.55).add(clamp(c, 0, 1).pow(8).mul(1.7)), col = day.mul(glow.x).mul(ahead1).add(this.round(float(0.3)).mul(ALL).mul(glow.y)).mul(WHITE).toVar();
       // the bow: red at 42.4 degrees from the point opposite the sun, violet at 40.6, brighter inside it than out, and best in thin spray
       const deg = c.negate().clamp(-1, 1).acos().mul(180 / Math.PI).toVar(), band = (at: number, w: number) => exp(deg.sub(at).div(w).pow(2).negate());
       const bow = vec3(band(42.3, 0.55), band(41.6, 0.55), band(40.8, 0.6)).mul(0.9).add(smoothstep(42.6, 39, deg).mul(0.05));
