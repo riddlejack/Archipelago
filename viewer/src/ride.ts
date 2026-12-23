@@ -71,7 +71,11 @@ export class Ride {
     this.x = p.x; this.z = p.z; this.yaw = Math.PI - this.rig.yaw * D;
     this.way = null;
     const l = this.nearestLane(p.x, p.z, 120, this.yaw);
-    if (l) { const a = this.at(l.lane, l.s, this.edge(l.lane)); this.x = a.x; this.z = a.z; this.yaw = Math.atan2(a.dx, a.dz); }
+    // where the street is shut just there, the next free spot along it, before or behind
+    if (l) for (let d = 0; d < 60; d += 3) {
+      const a = [l.s + d, l.s - d].filter((s) => s >= 0 && s <= l.lane.len).map((s) => this.at(l.lane, s, this.edge(l.lane))).find((q) => this.open(q.x, q.z, null));
+      if (a) { this.x = a.x; this.z = a.z; this.yaw = Math.atan2(a.dx, a.dz); break; }
+    }
     if (!this.open(this.x, this.z, null)) return false;
     this.y = street.footing(this.x, this.z, this.rig.mode === 'air' ? terrain.height(this.x, this.z) + 9 : p.y);
     this.v = this.came = this.lean = this.steer = this.left = 0;
@@ -234,7 +238,8 @@ export class Ride {
     if (Math.abs(x - r.cx) > r.half - 3 || Math.abs(z - r.cz) > r.half - 3) return false;
     const y = street.footing(x, z, by ?? terrain.height(x, z)), up = y > terrain.height(x, z) + 1.2;
     if (by !== null && (y - by > 0.75 || by - y > 1.3)) return false;
-    if (!up && (street.plan?.solid(x, z) || water?.near0?.wet(x, z))) return false;
+    // (a map's pond can spill over the street beside it: a lane is dry)
+    if (!up && (street.plan?.solid(x, z) || (water?.near0?.wet(x, z) && !street.roads?.lanes.some((l) => nearestOn(l, x, z).d < 4)))) return false;
     if (by === null) return true;
     if (!up && this.wood(x, z)) return false;
     return !this.car(x, z, y);
@@ -292,8 +297,8 @@ export class Ride {
     r.fov += (fov - r.fov) * (dt ? 1 - Math.exp(-dt * 2) : 1);
     if (this.own) {
       // the head stays more upright than the wheels, looks into the bend, and is carried along by the slope
-      const out = Math.sin(this.lean) * K.eye * 0.85;
-      r.pos.set(this.x + fx * K.ahead - fz * out, this.y + K.eye * Math.cos(this.lean) + this.slope * K.ahead + (this.kind === 'bicycle' || this.kind === 'ebike' ? 0.006 * Math.sin((this.came / 4.6) * 4 * Math.PI) * clamp(this.pushed, 0, 1) : 0), this.z + fz * K.ahead + fx * out);
+      const out = Math.sin(this.lean) * K.eye * 0.85, ahead = K.ahead - Math.sin(tilt * D) * K.eye * 0.25; // (the frame tips with the hill, and whoever sits on it goes a little of the way along)
+      r.pos.set(this.x + fx * ahead - fz * out, this.y + K.eye * Math.cos(this.lean) * Math.cos(tilt * D) + this.slope * K.ahead + (this.kind === 'bicycle' || this.kind === 'ebike' ? 0.006 * Math.sin((this.came / 4.6) * 4 * Math.PI) * clamp(this.pushed, 0, 1) : 0), this.z + fz * ahead + fx * out);
       r.yaw = yaw + this.look.yaw + this.steer * clamp(s / 3, 0, 1) * 9;
       r.pitch = clamp(tilt * (tilt < 0 ? 0.5 : 0.8) - 17 + this.look.pitch, -80, 75);
       r.roll = (this.lean / D) * 0.42;
