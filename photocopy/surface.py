@@ -504,7 +504,7 @@ def relight(sat: np.ndarray, k: np.ndarray, ground: np.ndarray, cell: float) -> 
 
 def terraces(h: np.ndarray, cell: float, sat: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
     """The walls of a hillside cut into steps, and the whole of that hillside, where the survey is fine enough to show them: rows of short steep rises with level ground between,
-    one above another. A rough slope has steep places too, but not a flat one below each."""
+    three or more one above another. A rough slope has steep places too, but not a flat one below each."""
     slope = lambda s: np.hypot(*np.gradient(ndimage.gaussian_filter(h, s / cell), cell))
     fine, broad = slope(.5), slope(6)
     rise = (fine > 1.2 * broad + .06) & (fine > .7)
@@ -514,6 +514,22 @@ def terraces(h: np.ndarray, cell: float, sat: np.ndarray | None = None) -> tuple
     lab, n = ndimage.label(rise, np.ones((3, 3)))
     rise &= np.array([0] + [np.hypot(*(b.stop - b.start for b in q)) for q in ndimage.find_objects(lab)])[lab] * cell > 9
     land = (broad > .25) & (broad < 1.3) & (share(rise) > .05) & (share(tread) > .10)
+    if (rise & land).any():
+        # one step between two flats is the bank a river cuts, or a road's: straight down the hill there must be another, and another
+        gy, gx = np.gradient(ndimage.gaussian_filter(h, 6 / cell), cell)
+        i, j = np.nonzero(rise & land)
+        d = np.column_stack([gy[i, j], gx[i, j]]) / np.maximum(broad[i, j], 1e-6)[:, None]
+        steps, was = np.ones(len(i), np.int8), np.ones(len(i), bool)
+        for way in (1, -1):
+            was[:], gap = True, np.zeros(len(i), np.int8)
+            for t in np.arange(cell, 45, cell):
+                on = rise[np.clip(np.rint(i + way * d[:, 0] * t / cell).astype(int), 0, h.shape[0] - 1), np.clip(np.rint(j + way * d[:, 1] * t / cell).astype(int), 0, h.shape[1] - 1)]
+                gap = np.where(on, 0, gap + 1)
+                steps += on & ~was
+                was = np.where(on, True, was & (gap * cell < 1.5))
+        many = np.zeros(h.shape, np.float32)
+        many[i, j] = steps >= 3
+        land &= share(many) > .5 * share(rise & land)
     if sat is not None:  # sea rocks come in steps as well, and nothing grows on them
         land &= greenness(sat, cell) > .1
     return rise & land, ndimage.binary_closing(land, iterations=max(1, int(4 / cell)))
