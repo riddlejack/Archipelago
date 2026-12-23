@@ -137,6 +137,33 @@ def test_spots_are_where_people_can_be(town):
                     assert shapely.LineString([(x, z), (x + 12 * np.sin(yaw), z + 12 * np.cos(yaw))]).intersects(place.LAKE)
 
 
+def _moved(town, lat, lon, cc, when, **more):
+    """The same ground somewhere else on Earth."""
+    w = copy.copy(town)
+    w.frame, w.place, w.when = geo.Frame(lat, lon), dict(cc=cc, rc=""), when
+    w.data, w.receipt = dict(town.data, near={**town.data["near"], **more}, weather=dict(place.WEATHER, temperature_2m=24.)), []
+    return w
+
+
+def test_a_holy_river_and_a_moroccan_square(town):
+    near = town.data["near"]
+    ghat = [Feature(shapely.Point(-150, 117), dict(names=dict(primary="Assi Ghat"), basic_category="religious_landmark", confidence=.9))]
+    dawn = folk.gather(_moved(town, 25.31, 83.01, "IN", datetime(2025, 11, 5, 1, tzinfo=timezone.utc), place=near["place"] + ghat)).spots
+    wade = [s for s in dawn if s["do"] == "wade" and s["hours"] == "temple"]
+    assert wade and sum(s["n"] for s in wade) > 1 and any(s["do"] == "sit" for s in dawn)
+    assert not [s for s in folk.gather(town).spots if s["hours"] == "temple" and s["do"] == "wade"]
+    big = Feature(shapely.box(-130, -45, 100, 60), {"id": "sq", "names": dict(primary="Place"), "class": "plaza"})
+    night = folk.gather(_moved(town, 31.63, -7.99, "MA", datetime(2025, 4, 10, 19, tzinfo=timezone.utc), land_use=[big])).spots
+    assert [s for s in night if s["do"] == "perform" and s["hours"] == "halqa"]
+
+
+def test_people_go_where_there_is_much_to_see():
+    many = [Feature(shapely.Point(x * 9 - 150, y * 9 - 60), dict(names=dict(primary=f"No {x}{y}"), basic_category=c, confidence=.9)) for x, c in enumerate(["museum", "hotel", "historic_site", "castle"] * 5) for y in range(5)]
+    when = datetime(2025, 7, 12, 11, tzinfo=timezone.utc)
+    quiet, seen = (people(47.56, 13.65, when, "AT", town=.1, near=dict(place=l)) for l in ([], many))
+    assert seen.street > 1.6 * quiet.street and folk.full(seen.place, seen.strangers, seen.fame) > .5 > folk.full(quiet.place, quiet.strangers, quiet.fame)
+
+
 def test_cold_and_dark_keep_people_in(town):
     w = copy.copy(town)
     w.data = dict(town.data, weather=dict(place.WEATHER, temperature_2m=-4., precipitation=1., snowfall=1.))
