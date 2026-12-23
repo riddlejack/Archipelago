@@ -342,6 +342,13 @@ export function paintDrape(K: Paint): void {
     const neck = edge(r.sub(0.135)).mul(edge(r.sub(0.115)).oneMinus().max(edge(abs(fract(r.mul(55)).sub(0.5)).sub(0.24).mul(0.018)).mul(0.8)));
     c.assign(mix(c, B, on.max(neck).mul(front).mul(0.85)));
   });
+  If(abs(kind.sub(0.5)).lessThan(0.05), () => {
+    // a woven band down the middle before and behind, on some with two arms up to the shoulders, on some with none; a narrow one at the neck and along the hem
+    const sort = fract(seed.mul(3.77)), arms = ax.sub(y.sub(1.22).mul(0.62)).mul(0.85), wide = float(0.032), stem = abs(q.x).sub(wide), fork = select(y.greaterThan(1.22), abs(arms).sub(wide), stem), d = select(sort.lessThan(0.40), stem, select(sort.lessThan(0.72), min(fork, stem.max(y.sub(1.22))), float(1))).toVar();
+    const inside = edge(d), rim = line(d.add(0.004), 0.0028), v = fract(vec2(q.x.div(0.064).add(0.5), y.div(0.064))).sub(0.5), cross = edge(min(abs(v.x), abs(v.y)).sub(0.05).max(max(abs(v.x), abs(v.y)).sub(0.30)).mul(0.064)), r = length(vec2(ax, y.sub(1.515))), neck = line(r.sub(0.098), 0.006);
+    c.assign(mix(c, mix(c, B, 0.42), inside)); c.assign(mix(c, B, rim.max(cross.mul(inside).mul(0.8)).max(neck).mul(0.9)));
+    rough.assign(mix(float(0.80), float(0.55), inside));
+  });
   If(kind.greaterThan(1.5), () => {
     // a work vest: bands that throw light back
     const b = edge(abs(y.sub(1.09)).sub(0.025)).max(edge(abs(y.sub(0.96)).sub(0.025))).max(edge(abs(ax.sub(0.10)).sub(0.025)).mul(step(1.10, y)));

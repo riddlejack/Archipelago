@@ -67,7 +67,7 @@ export function parking(roads: Roads, ground: Ground, pick: Pick): Slot[] {
       });
       // a bay has a kerb: where another carriageway goes on beside it there is none
       if (ok) { const o = roads.beside(p.x - p.dz * (edge + 1) * sign, p.z + p.dx * (edge + 1) * sign, 12); if (o && o.road !== r && o.road.rank > 0 && o.d < o.road.w / 2 - 0.4 && Math.abs(roads.level(o.road, o.s) - roads.level(r, m)) < 2.5) ok = false; }
-      const nose = slant && hash(id, 93) < 0.78 ? 1 : slant ? -1 : 1, against = !slant && hash(id, 94) < look.against ? -1 : 1;
+      const nose = slant && hash(id, 93) < 0.78 ? 1 : slant ? -1 : 1, against = !slant && !r.oneway && hash(id, 94) < look.against ? -1 : 1; // nobody can come to a one-way kerb from the wrong end
       // nose to the kerb: turned from the way the street runs by the slant, toward its side
       const yaw = Math.atan2(p.dx * go, p.dz * go) - sign * go * slant + (nose * against < 0 ? Math.PI : 0) + (hash(id, 92) - 0.5) * 0.045;
       const fx = Math.sin(yaw), fz = Math.cos(yaw);
@@ -86,7 +86,7 @@ export function parking(roads: Roads, ground: Ground, pick: Pick): Slot[] {
         last = [{ kind, colour }, ...last].slice(0, 5);
         stood.add(x, z, box);
         const climb = ((roads.level(r, Math.min(L, m + 6)) - roads.level(r, Math.max(0, m - 6))) / 12) * go * against, right = sign * go * against; // is the kerb on the car's right?
-        const steer = rules.hill && !slant && Math.abs(climb) > 0.03 && hash(id, 95) < 0.8 ? (climb < 0 ? 1 : -1) * right * 0.42 : 0;
+        const steer = rules.hill && !slant && Math.abs(climb) > 0.03 && hash(id, 95) < 0.8 ? (climb < 0 ? 1 : -1) * right * 0.28 : 0;
         out.push({ x, z, yaw, road: r, side: side as 0 | 1, kind, colour, seed, len, wid, how, steer, roll: how === 'half' ? -Math.atan2(KERB, wid - 0.25) * right : 0, luck: hash(id, 90) });
       }
       s += ok ? pitch : Math.max(1, Math.min(skip, 30));

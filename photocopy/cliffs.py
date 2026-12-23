@@ -332,19 +332,24 @@ def raw(w) -> np.ndarray | None:
 def pale(w, c: np.ndarray) -> np.ndarray:
     """The colours of the near ring with that bank as pale as the picture from the air has it. The satellite saw it in one square with the river
     and the plain; the plain says what light the finer picture was taken in."""
-    torn, air, wet, g = w.data.get("raw"), w.data.get("aerial"), w.data["wet"][0], w.grids[0]
+    torn, air, wet, g = w.data.get("raw"), w.data.get("aerial"), (w.data.get("wet") or {}).get(0), w.grids[0]
     if torn is None or air is None:
         return c
     n = c.shape[0]
     up = lambda m: np.kron(m, np.ones((n // g.n,) * 2, bool))
     a = np.clip(air[np.ix_(np.arange(n) * air.shape[0] // n, np.arange(n) * air.shape[1] // n)][..., :3], 0, 1).astype(np.float32) ** 2.2
-    plain = up(~wet & ~ndimage.binary_dilation(torn, iterations=int(6 / g.cell)) & ~w.data["bank"][0]).astype(np.float32)
+    plain = up((True if wet is None else ~wet) & ~ndimage.binary_dilation(torn, iterations=int(6 / g.cell)) & ~w.data["bank"][0]).astype(np.float32)
     if not plain.any():
         return c
     s, soft = 25 * n / (2 * g.half), ndimage.gaussian_filter(up(torn).astype(np.float32), 1.5)[..., None]
     far = lambda v: np.stack([ndimage.gaussian_filter(v[..., b] * plain, s, truncate=3) for b in range(3)], -1)
     want = np.clip(a * np.clip((far(c) + 1e-6) / (far(a) + 1e-6), .2, 3), .012, .6)
     lum = np.array([.3, .6, .1], np.float32)
+    # bare earth has one hue along a bank: what its lit part shows. Shade, and brush leaning over it, would run down the face in green stripes
+    of, has = want / np.maximum(want @ lum, 1e-4)[..., None], up(torn)
+    lit = has & (a @ lum >= np.median((a @ lum)[has])) & (2 * a[..., 1] - a[..., 0] - a[..., 2] < .04 * a.sum(-1))
+    if lit.sum() > 50:
+        want = (want @ lum)[..., None] * (.85 * np.median(of[lit], 0) + .15 * of).astype(np.float32)
     want *= np.clip(np.maximum(want @ lum, .8 * (c @ lum)) / np.maximum(want @ lum, 1e-4), 1, 2.5)[..., None]  # (its own shade is not its colour)
     return (c + (want - c) * soft).astype(np.float32)
 

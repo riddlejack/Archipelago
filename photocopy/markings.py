@@ -379,7 +379,7 @@ def big_enough(q: Way) -> bool:
 
 def _crossing(P: Paint, q: Way, at, how, bar, gap, deep, u) -> None:
     lo, hi = q.x[0][0] + .35, q.x[-1][1] - .35
-    base = .12 + .3 * q.age * (.5 + u)
+    base = .16 + .5 * q.age * (.35 + u)
     second = "yellow" if how == "zebra_yellow" else "white"
     if how == "lines":
         for e in (-1, 1):

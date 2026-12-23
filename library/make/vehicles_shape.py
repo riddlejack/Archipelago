@@ -23,6 +23,8 @@ from scipy.interpolate import CubicSpline, PchipInterpolator, RegularGridInterpo
 from scipy.ndimage import gaussian_filter1d
 from skimage.measure import marching_cubes
 
+from vehicles_thin import thin
+
 M, CS = mf.Manifold, mf.CrossSection
 F = np.float32
 
@@ -57,19 +59,21 @@ def curve(v, blur=0.02):
     return v if isinstance(v, C) else C([(0, v)]) if np.isscalar(v) else C(v, blur)
 
 
-def rmax(a, b, k, p=2.3):
-    """The harder of two limits, their corner rounded off at radius k."""
+def rmax(a, b, k, p=2.9):
+    """The harder of two limits, their corner rounded off at radius k. The curve sets in and lets go by degrees, or what is mirrored
+    would break where a flat side runs into a round one."""
+    k = k * 1.22
     u, v = np.maximum(a + k, 0), np.maximum(b + k, 0)
     return np.minimum(np.maximum(a, b), -k) + (u ** p + v ** p) ** (1 / p)
 
 
-def rmin(a, b, k, p=2.2):
+def rmin(a, b, k, p=2.8):
     return -rmax(-a, -b, k, p)
 
 
-def ridge(t, d, below, above, r=0.006):
+def ridge(t, d, below, above, r=0.010):
     """A crease that stands d proud, falling away over `below` and `above` metres."""
-    w = below + (above - below) * 0.5 * (1 + np.tanh(t / 0.012))
+    w = below + (above - below) * 0.5 * (1 + np.tanh(t / 0.03))
     return d * np.exp(-(np.sqrt(t * t + r * r) - r) / w)
 
 
@@ -90,20 +94,21 @@ class Body:
     roof: object = None; cab: object = None; belt: object = None; lean: tuple = (0.30, 0.40)
     crown: float = 0.045; screen_bow: float = 0.16; back_bow: float = 0.10; k_rail: object = 0.07; k_cab: float = 0.03; mid: float = -0.4
     creases: list = field(default_factory=list)  # (y by z, depth, below, above, strength by z)
-    flare: tuple = (0.018, 0.16)  # how far the wings stand out round the wheels, over how much
+    flare: tuple = (0.018, 0.16)  # how far the wings swell over the wheels, and how far past the arches that runs out
     arch: float = 0.0  # radius of the arches
     arch_drop: float = 0.0  # how far their middle is under the hub
     more: object = None  # anything else: f(x, y, z, d) to d
     power: float = 2.6
+    soft: float = 1.0  # how far the long curves are rubbed down: less for one drawn with a ruler
     trail: float = .10  # how far inside the ends the glasshouse stops; at 0 it runs right to the tail
 
     def __post_init__(self):
         for k in ("top", "half", "nose", "tail", "drop", "sill", "roof", "cab", "belt", "k_rail", "k_side"):
             v = getattr(self, k)
             if v is not None:
-                setattr(self, k, curve(v, {"roof": 0.05, "half": 0.08, "top": 0.05, "nose": 0.02, "tail": 0.02, "cab": 0.08}.get(k, 0.03)))
-        self.section = curve(self.section, 0.018)
-        self.creases = [(curve(y, 0.1), d, a, b, curve(s, 0.06)) for y, d, a, b, s in self.creases]
+                setattr(self, k, curve(v, {"roof": 0.05 + 0.03 * self.soft, "half": 0.20 * self.soft, "top": 0.12 * self.soft, "nose": 0.02, "tail": 0.02, "cab": 0.20, "drop": 0.15, "k_rail": 0.15, "k_side": 0.15}.get(k, 0.03)))
+        self.section = curve(self.section, 0.032)
+        self.creases = [(curve(y, 0.25), d, a, b, curve(s, 0.12)) for y, d, a, b, s in self.creases]
         self.arch = self.arch or self.wheel[0] + 0.045
         self.w0 = float(np.max(self.half(np.linspace(self.zr, self.zf, 99))))
 
@@ -113,9 +118,8 @@ class Body:
             x = x + ridge(y - y0(z), d, a, b) * s(z)
         if self.flare[0]:
             for i, a in enumerate(self.axles):
-                r = np.sqrt((z - a) ** 2 + (y - self.wheel[0] + self.arch_drop) ** 2)
-                t = np.clip((r - self.arch) / self.flare[1], 0, 1)
-                x = x + self.flare[0] * (1 - t * t * (3 - 2 * t))
+                t2 = ((z - a) ** 2 + (0.8 * np.maximum(y - self.wheel[0], 0)) ** 2) / (self.arch + 0.15 + self.flare[1]) ** 2
+                x = x + 2 * self.flare[0] * np.maximum(1 - t2, 0) ** 3
         return x
 
     def __call__(self, x, y, z):
@@ -129,7 +133,7 @@ class Body:
         rz = self.tail(y) + self.tail_plan[0] * r * r + self.tail_plan[1] * r ** self.tail_plan[2]
         ends = np.maximum(z - fz, rz - z)
         # an end meets the flank in a wide corner and the bonnet in a tighter one
-        t = np.clip((up - side) / 0.16 + 0.5, 0, 1)
+        t = np.clip((up - side) / 0.30 + 0.5, 0, 1)
         d = rmax(d, ends, self.k_corner + (self.k_end - self.k_corner) * t * t * (3 - 2 * t))
         d = rmax(d, self.sill(z) - y, self.k_sill)
         if self.roof is not None:
@@ -139,7 +143,7 @@ class Body:
             rf = y - (self.roof(z + bow) - self.crown * (ax / 0.6) ** 2)
             g = rmax(s2, rf, self.k_rail(z))
             g = np.maximum(g, self.sill(z) + 0.3 - y)
-            g = np.maximum(g, ends + self.trail) if self.trail else rmax(g, ends, 0.055)
+            g = np.maximum(g, ends + self.trail) if self.trail else rmax(g, ends, min(0.12, self.k_corner))
             d = rmin(d, g, self.k_cab)
         if self.more:
             d = self.more(ax, y, z, d)
@@ -200,41 +204,45 @@ class Skin:
         key = (tris, round(level, 5))
         if key in self.cache:
             return self.cache[key]
-        if ("raw", level) not in self.cache:
-            v, t = self._march(level)
-            if not level:
-                on = v[:, 0] > BACK + 0.002
-                v[on] = self.b.onto(v[on])
-            self.cache["raw", level] = v.astype(F), t.astype(np.uint32)
         if ("fine", level) not in self.cache:
-            v, t = self.cache["raw", level]
-            if len(t) > 16000:
-                v, t = fast_simplification.simplify(v, t, target_count=16000, agg=7)
+            v, t = self._march(level)
+            v, t = fast_simplification.simplify(v.astype(F), t.astype(np.uint32), target_count=16000 if level else 30000, agg=7 if level else 4)
             m = M(mf.Mesh(v.astype(F), np.asarray(t, np.uint32)))
             assert not m.is_empty(), m.status()
-            self.cache["fine", level] = m
-        # let go of points for as long as the skin moves less than some width, the least that leaves few enough
-        m = self.cache["fine", level]
-        if m.num_tri() > tris:
+            q = m.to_mesh()
+            v, t = np.asarray(q.vert_properties, float)[:, :3], np.asarray(q.tri_verts, np.int64)
+            self.cache["fine", level] = m, *self._dressed(v, level), t
+        m, v, n, t = self.cache["fine", level]
+        if len(t) <= tris:
+            pass
+        elif level:
+            # nobody sees how light falls on what is this deep: let go of points for as long as it moves less than some width
             lo, hi = 1e-4, .06
             for _ in range(9):
                 e = (lo * hi) ** .5
                 lo, hi = (lo, e) if m.simplify(e).num_tri() <= tris else (e, hi)
-            m = m.simplify(hi)
-        q = m.to_mesh()
-        v, t = np.asarray(q.vert_properties)[:, :3], np.asarray(q.tri_verts)
-        v = v.astype(float)
-        on = v[:, 0] > BACK + 0.004
-        if not level:
-            v[on] = self.b.onto(v[on], times=2)
-        n = np.zeros_like(v)
-        n[on] = self.b.grad(v[on])[0]
+            q = m.simplify(hi).to_mesh()
+            v, t = np.asarray(q.vert_properties, float)[:, :3], np.asarray(q.tri_verts)
+            v, n = self._dressed(v, level)
+        else:
+            u, t = thin(v, n, t, tris, .1 if tris > 800 else .05)
+            v, n = v[u], n[u]
         self.cache[key] = v, n, np.asarray(t, np.uint32)
         return self.cache[key]
+
+    def _dressed(self, v, level):
+        """Drawn right onto the skin, and with its normals; the cut face down the middle keeps its place."""
+        on = v[:, 0] > BACK + 0.004
+        if not level:
+            v[on] = self.b.onto(v[on])
+        n = np.zeros_like(v); n[~on, 0] = -1
+        n[on] = self.b.grad(v[on])[0]
+        return v, n
 
     def solid(self, tris, sunk=0.0, level=0.0) -> mf.Manifold:
         """As a solid; `sunk` moves the same triangles straight in, so that a shallow recess follows the skin exactly."""
         v, n, t = self.mesh(tris, level)
+        n = np.where(v[:, :1] > BACK + 0.004, n, 0)
         s = M(mf.Mesh((v - n * sunk).astype(F), t))
         if s.is_empty():
             m = mf.Mesh((v - n * sunk).astype(F), t); m.merge(); s = M(m)
@@ -245,8 +253,8 @@ class Skin:
 # ------------------------------------------------------------------------------------------------ cutters
 
 def poly(pts, r=0.0):
-    """An outline, its corners rounded to r."""
-    p = np.array(pts, float)
+    """An outline, or the biggest one of a shape, its corners rounded to r."""
+    p = np.array(max(pts.to_polygons(), key=len) if isinstance(pts, CS) else pts, float)
     c = CS([p]) if _area(p) > 0 else CS([p[::-1]])
     if r:
         c = c.offset(-r, mf.JoinType.Round, quality=20).offset(r, mf.JoinType.Round, quality=20)
@@ -264,19 +272,19 @@ def band(pts, w, closed=False, soft=0.0):
     p = np.array(pts, float)
     if soft:
         p = rounded(p, soft, closed)
-    out = []
-    n = len(p)
-    for i in range(n if closed else n - 1):
-        a, b = p[i], p[(i + 1) % n]
-        d = b - a
-        l = np.linalg.norm(d)
-        if l < 1e-6:
-            continue
-        d /= l
-        m = np.array([-d[1], d[0]]) * w / 2
-        e = d * w * 0.28
-        out.append(CS([np.array([a - m - e, b - m + e, b + m + e, a + m - e])]))
-    return CS.batch_boolean(out, mf.OpType.Add).simplify(0.0004)
+    d = np.roll(p, -1, 0) - p
+    d /= np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9)
+    a = np.roll(d, 1, 0)
+    if not closed:
+        a[0], d[-1] = d[0], a[-1]
+    m = a + d
+    m /= np.maximum((m * d).sum(1, keepdims=True), .3)  # out to where the two edges meet
+    m = np.stack([-m[:, 1], m[:, 0]], 1) * w / 2
+    if closed:
+        c = CS([p]) if _area(p) > 0 else CS([p[::-1]])
+        return c.offset(w / 2, mf.JoinType.Miter) - c.offset(-w / 2, mf.JoinType.Miter)
+    q = np.concatenate([p + m, (p - m)[::-1]])
+    return CS([q if _area(q) > 0 else q[::-1]])
 
 
 def rounded(p, r, closed=False, n=6):
@@ -316,15 +324,14 @@ class Wrap:
     def __init__(self, b: Body, y: float, front=True):
         s = 1 if front else -1
         # follow the outline: from the middle out, at one height
-        pts, zc = [], (min(b.axles[0] + 0.2, b.zf - 0.6) if front else max(b.axles[1] - 0.2, b.zr + 0.6))
-        for a in np.linspace(0, np.pi / 2 * 1.35, 400):
-            d = np.array([np.sin(a), s * np.cos(a)])
-            lo, hi = 0.0, 3.5
-            for _ in range(26):
-                m = (lo + hi) / 2
-                lo, hi = (m, hi) if float(b(d[0] * m, y, zc + d[1] * m)) < 0 else (lo, m)
-            pts.append([d[0] * lo, zc + d[1] * lo])
-        p = np.array(pts)
+        zc = (min(b.axles[0] + 0.2, b.zf - 0.6) if front else max(b.axles[1] - 0.2, b.zr + 0.6))
+        a = np.linspace(0, np.pi / 2 * 1.35, 400)
+        dx, dz, lo, hi = np.sin(a), s * np.cos(a), np.zeros(400), np.full(400, 3.5)
+        for _ in range(26):
+            m = (lo + hi) / 2
+            inn = b(dx * m, np.full(400, y), zc + dz * m) < 0
+            lo, hi = np.where(inn, m, lo), np.where(inn, hi, m)
+        p = np.stack([dx * lo, zc + dz * lo], 1)
         u = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
         g = np.linspace(0, u[-1], 300)
         self.px = CubicSpline(g, gaussian_filter1d(np.interp(g, u, p[:, 0]), 5, mode="nearest"))
