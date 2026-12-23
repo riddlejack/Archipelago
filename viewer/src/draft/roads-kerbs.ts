@@ -106,7 +106,7 @@ export function lanes(walks: Way[], stones: number[], taken: (x: number, z: numb
       const n = Math.max(5, Math.round((s1 - s0) / 1.4) + 1), step = (s1 - s0) / (n - 1), at = Array.from({ length: n }, (_, i) => q.line.at(s0 + i * step));
       let close = 0;
       for (const [x, z] of at) close += houses.count(x, z, 40);
-      if (close / n < 3) continue;
+      if (close / n < (q.cls === 'pedestrian' ? 1 : 3)) continue; // (a quay has houses on one side of it)
       const way = at.map((_, i) => { // softened round bends
         let dx = 0, dz = 0;
         for (let d = -3; d <= 3; d++) { const a = at[Math.min(n - 1, Math.max(0, i + d - 1))], b = at[Math.min(n - 1, Math.max(0, i + d + 1))], g = Math.exp((-d * d) / 2.9); dx += (b[0] - a[0]) * g; dz += (b[1] - a[1]) * g; }

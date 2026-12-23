@@ -25,7 +25,7 @@ export type Roads = Part & { surface: { half: number; n: number; of: Uint8Array 
 export async function roads(plot: Plot): Promise<Roads> {
   const { kit } = plot, look = kit.doc.roads as RoadLook, traffic = kit.doc.traffic as TrafficLook, cc = kit.cc ?? '', H = habit(kit), files: Files = {}, doc: Partial<WorldDoc> = {};
   const houses = new Houses(plot.map.building ?? [], plot.reach), wet = wetness(plot, HALF), all = roadsOf(plot, houses, HALF);
-  for (const w of plot.shore?.walls ?? []) for (let i = 0; i + 1 < w.p.length; i++) { const [a, b, c, d] = [0, 1].flatMap((k) => [w.p[i + k][0] + w.n[i + k][0] * 0.3, w.p[i + k][1] + w.n[i + k][1] * 0.3]); houses.edges.put([a, b, c, d], Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)); }
+  for (const w of plot.shore?.walls ?? []) for (let i = 0; i + 1 < w.p.length; i++) { const [a, b, c, d] = [0, 1].flatMap((k) => [w.p[i + k][0] + w.n[i + k][0] * 0.5, w.p[i + k][1] + w.n[i + k][1] * 0.5]); houses.edges.put([a, b, c, d], Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)); }
   settle(all, plot, wet);
   if (plot.living === 'city') for (const r of all) if (/^(footway|steps|path)$/.test(r.cls) && !r.sub && !r.up && !r.deep) { // an alley, if walls stand close on both sides of most of it
     const l = new Line(r.p), n = Math.max(1, Math.round(l.length / 6));

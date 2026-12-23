@@ -126,8 +126,8 @@ export function quays(plot: Plot, draw: Quad, bridged: (x: number, z: number) =>
     const raw = w.p.map((_, i) => { const y = [1.8, 2.6, 3.4].map((t) => { const q = at(i, t, 0); return plot.ground(q[0], q[2]); }).sort((a, b) => a - b); return Math.max(w.low[i] + 0.5, y[1]); });
     const top = raw.map((_, i) => { let s = 0, c = 0; for (let k = -3; k <= 3; k++) if (raw[i + k] !== undefined) { const f = 4 - Math.abs(k); s += raw[i + k] * f; c += f; } return s / c; });
     const over = w.p.map(([x, z]) => bridged(x, z)), rail = top.map((y, i) => y - w.low[i] > 2.4);
-    // the ground right behind it is as high as the wall
-    for (let i = 0; i < m; i++) for (let t = 0.3; t < 2; t += 0.5) { const q = at(i, t, 0), o = Math.floor(q[2] + HALF) * N + Math.floor(q[0] + HALF); if (!S.wet[o] && h[o] !== undefined) h[o] = top[i] - 0.02; }
+    // the ground right behind it is as high as the wall, or a little lower: nowhere does it come up through the stones that lie there
+    for (let i = 0; i < m; i++) for (let t = 0.3; t < 2; t += 0.5) { const q = at(i, t, 0), o = Math.floor(q[2] + HALF) * N + Math.floor(q[0] + HALF); if (!S.wet[o] && h[o] !== undefined) h[o] = Math.max(top[i] - 0.3, Math.min(h[o], top[i] - 0.03)); }
     for (let i = 0; i + 1 < m; i++) {
       const j = i + 1, foot = (w.low[i] + w.low[j]) / 2, deep = foot - 2.6, fence = rail[i] && rail[j] && !over[i] && !over[j] ? 0.92 : 0, a = top[i] + fence, b = top[j] + fence;
       look = [-w.n[i][0], 0, -w.n[i][1]];
@@ -140,7 +140,8 @@ export function quays(plot: Plot, draw: Quad, bridged: (x: number, z: number) =>
       look = [0, 1, 0];
       quad([at(i, -0.43, a + 0.03), at(i, back, a + 0.03), at(j, back, b + 0.03), at(j, -0.43, b + 0.03)], foot, STONE, cap, 0);
       if (fence) { look = [w.n[i][0], 0, w.n[i][1]]; quad([at(i, back, a + 0.03), at(i, back, top[i] - 0.3), at(j, back, top[j] - 0.3), at(j, back, b + 0.03)], foot, stuff, face, course); look = [0, 1, 0]; }
-      quad([at(i, back, top[i] + 0.03), at(i, 1.35, top[i] - 0.05), at(j, 1.35, top[j] - 0.05), at(j, back, top[j] + 0.03)], foot, CONCRETE, cap, 0);
+      const in_ = [at(i, 1.35, 0), at(j, 1.35, 0)];
+      quad([at(i, back, top[i] + 0.03), at(i, 1.35, Math.min(top[i], plot.ground(in_[0][0], in_[0][2])) - 0.05), at(j, 1.35, Math.min(top[j], plot.ground(in_[1][0], in_[1][2])) - 0.05), at(j, back, top[j] + 0.03)], foot, CONCRETE, cap, 0);
     }
     for (const [i, k] of [[0, 1], [m - 1, m - 2]]) { const y = top[i] + (rail[i] && !over[i] ? 0.92 : 0); look = [w.p[i][0] - w.p[k][0], 0, w.p[i][1] - w.p[k][1]]; quad([at(i, -0.35, w.low[i] - 2.6), at(i, 0.55, w.low[i] - 2.6), at(i, 0.55, y), at(i, -0.35, y)], w.low[i], stuff, face, course); }
   }
