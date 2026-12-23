@@ -275,6 +275,7 @@ const games = {
   football: () => gear((k, near) => { k.own(0xeeeeea, 0.45).ball(1, 1, 1, 0, 0, 0, near ? 16 : 7); if (near) { k.own(0x15171a, 0.5); const t = (1 + Math.sqrt(5)) / 2; for (const [x, y, z] of [[0, 1, t], [0, -1, t], [0, 1, -t], [0, -1, -t], [1, t, 0], [-1, t, 0], [1, -t, 0], [-1, -t, 0], [t, 0, 1], [t, 0, -1], [-t, 0, 1], [-t, 0, -1]] as V3[]) { const l = Math.hypot(x, y, z), n = new THREE.Vector3(x / l, y / l, z / l), a = new THREE.Vector3(0.3, 0.8, 0.5).cross(n).normalize(), b = n.clone().cross(a); k.skin(5, 1, (u, v) => { const c = u * TAU, q = n.clone().multiplyScalar(Math.sqrt(1 - (0.34 * v) ** 2) * 1.006).addScaledVector(a, Math.cos(c) * 0.34 * v).addScaledVector(b, Math.sin(c) * 0.34 * v); return [q.x, q.y, q.z]; }, true); } } }, 25, 90, 0, 0.2, 40),
   basketball: () => gear((k, near) => { k.own(0xb8561c, 0.75).ball(1, 1, 1, 0, 0, 0, near ? 16 : 7); if (near) { k.own(0x1c1410, 0.8).ring(1.0, 0.012, 0, 0, 0, 30, TAU, 0, 4).ring(1.0, 0.012, 0, 0, 0, 30, TAU, Math.PI / 2, 4); k.bar(arc(30, (t) => [Math.sin(t * TAU), 0, Math.cos(t * TAU)]), 0.012, 0.012, 4); } }, 25, 90, 0, 0.2, 40),
   beachball: () => gear((k, near) => { for (let i = 0; i < 6; i++) { if (i % 2) k.own(0xf1f0ea, 0.35); else if (i % 4) k.dye(WHITE, 0.35); else k.dye2(WHITE, 0.35); k.skin(near ? 4 : 2, near ? 10 : 5, (u, v) => { const a = ((i + u) / 6) * TAU, b = v * Math.PI; return [Math.sin(a) * Math.sin(b), Math.cos(b), Math.cos(a) * Math.sin(b)]; }); } }, 25, 90, 0, 0.3, 40),
+  golfball: () => gear((k, near) => { k.own(0xf4f4f0, 0.35).ball(0.0214, 0.0214, 0.0214, 0, 0, 0, near ? 10 : 4); }, 15, 130, 0, 0.1, 10),
   tennisball: () => gear((k, near) => { k.own(0xc5d92c, 0.95).ball(1, 1, 1, 0, 0, 0, near ? 10 : 5); }, 15, 60, 0, 0.1, 20),
   /** 5 m by 2, its mouth toward +z */
   goal: () => gear((k, near) => {
@@ -356,6 +357,15 @@ const planks = {
     k.own(0x121314, 0.9).skin(near ? 20 : 8, 1, (u, v) => { const a = -u * TAU; return [Math.sin(a) * 0.235 * v, 0.246 + (1 - v) * 0.0, -0.02 + Math.cos(a) * 0.40 * v]; }, true).own(0x1c1e1f, 0.6).bar(arc(near ? 26 : 10, (t) => [Math.sin(t * TAU) * 0.24, 0.25, -0.02 + Math.cos(t * TAU) * 0.41]), 0.016, 0.016, near ? 7 : 3);
     if (near) k.dye2(WHITE, 0.3).soft(0.02, 0.006, 0.9, 0, 0.25, 0.95, 0.003).own(DARK, 0.8).bar([[-0.12, 0.262, 0.8], [0.12, 0.262, 1.05]], 0.004, 0.004, 4).bar([[0.12, 0.262, 0.8], [-0.12, 0.262, 1.05]], 0.004, 0.004, 4);
   }, 40, 260, 0, 1.9, 40),
+  /** a wooden boat, 5 m: its boards are 3 cm above the water, its benches 45, its sides 50 */
+  skiff: () => gear((k, near) => {
+    const f = (t: number): [w: number, top: number, low: number] => { const a = Math.abs(t - 0.5) * 2, e = Math.max(0.03, 1 - a ** 2.8) ** 0.75; return [0.78 * e, 0.50 + 0.26 * a ** 2.4, -0.18 + 0.42 * a ** 4]; }, side = (u: number, v: number): V3 => { const [w, y, l] = f(v), a = (u - 0.5) * Math.PI; return [Math.sin(a) * w, y - (y - l) * Math.max(0, Math.cos(a)) ** 0.62, (v - 0.5) * 5.2]; };
+    k.dye(WHITE, 0.6).skin(near ? 14 : 6, near ? 22 : 8, side);
+    k.own(0x7a5a3a, 0.9).skin(2, near ? 14 : 6, (u, v) => { const [w] = f(0.04 + v * 0.92); return [(u - 0.5) * 2 * w * 0.86, 0.03 + 0.10 * Math.abs(v - 0.5) ** 3, (v - 0.5) * 4.75]; });
+    for (const z of [-1.95, -1.15, -0.3, 0.9]) { const [w] = f(z / 5.2 + 0.5); k.soft(w * 1.9, 0.035, 0.26, 0, 0.435, z, 0.006); }
+    k.dye2(WHITE, 0.6); for (const x of [0, 1]) k.bar(arc(near ? 18 : 6, (v) => { const q = side(x, 0.01 + v * 0.98); return [q[0], q[1] + 0.01, q[2]]; }), 0.032, 0.032, near ? 6 : 3);
+    if (near) { k.own(0x3a3c3d, 0.5, 0.6); for (const x of [-0.76, 0.76]) k.bar([[x, 0.50, 0.45], [x, 0.60, 0.45]], 0.014, 0.014, 6); }
+  }, 45, 260, 0.2, 2.8, 45),
   /** one ski: the boot stands at the origin, its sole 5 cm up */
   ski: () => gear((k, near) => { k.dye(WHITE, 0.3).skin(near ? 3 : 1, near ? 16 : 6, (u, v) => { const z = -0.78 + v * 1.70, e = 0.036 + 0.014 * Math.abs(v - 0.45) * 2; return [(u - 0.5) * 2 * e, 0.018 + (v > 0.86 ? (v - 0.86) ** 2 * 8 : 0), -z * -1]; }).own(0x202325, 0.5, 0.3).soft(0.07, 0.03, 0.10, 0, 0.034, 0.13, 0.008).soft(0.07, 0.04, 0.09, 0, 0.038, -0.13, 0.008).own(0x2a2d31, 0.45).soft(0.105, 0.29, 0.13, 0, 0.19, -0.035, 0.04).soft(0.105, 0.10, 0.30, 0, 0.095, 0.02, 0.035); }, 28, 120, 0.1, 0.9, 30),
   /** a hand at the origin, down along −y */
@@ -393,6 +403,14 @@ const stalls = {
     for (let i = 0; i < 6; i++) for (const j of [0, 1]) { const n = near ? 5 : 1; for (let l = 0; l < n; l++) k.own(H[Math.floor(rnd(i * 5 + l, j) * 8)], 0.95).soft(0.29 + rnd(l, i) * 0.03, near ? 0.034 : 0.17, 0.33, (i - 2.5) * 0.37, 0.835 + l * 0.034 + (near ? 0 : 0.07), 0.0 + j * 0.38, 0.014); }
     for (let i = 0; i < 6; i++) k.own(H[(i * 3 + 1) % 8], 0.95).skin(near ? 6 : 1, near ? 5 : 1, (u, v) => [(i - 2.5) * 0.38 + (u - 0.5) * 0.34, 2.1 - v * 0.85, -1.03 + 0.03 * Math.sin(u * 12 + i) * v]);
   }, 26, 110, 1.2, 1.4, 25),
+  /** a kitchen: pots on a fire, skewers over coals, plates in a pile */
+  kitchen: () => gear((k, near) => {
+    const n = near ? 16 : 7;
+    [[-0.78, 0.17, 0xb5651d], [-0.36, 0.15, 0x7a2f16], [0.02, 0.17, 0xd9c48a]].forEach(([x, r, food]) => { k.own(0x2a2c2d, 0.7).turned([[r * 0.9, 0.815], [r * 0.95, 0.85]], x, 0.05, n).own(0x8d9296, 0.35, 0.8).turned([[r * 0.7, 0.85], [r, 0.89], [r, 1.0], [r * 1.05, 1.005], [r * 0.95, 0.995]], x, 0.05, n).own(food, 0.6).turned([[r * 0.96, 0.975], [r * 0.5, 0.985], [0, 0.98]], x, 0.05, n); });
+    k.own(0x3a3c3d, 0.7, 0.4).box(0.62, 0.12, 0.30, 0.62, 0.815, 0.12).own(0x8c2a10, 0.95).box(0.56, 0.01, 0.24, 0.62, 0.925, 0.12);
+    for (let i = 0; i < (near ? 9 : 4); i++) { const x = 0.38 + i * (near ? 0.06 : 0.14); k.own(0x9aa0a2, 0.4, 0.8).bar([[x, 0.95, -0.06], [x, 0.95, 0.36]], 0.003, 0.003, 4).own([0x7a3a1c, 0x8f4a22, 0x9a3a1a][i % 3], 0.7).bar([[x, 0.952, 0.0], [x, 0.952, 0.26]], 0.017, 0.017, near ? 7 : 4); }
+    k.own(0xe9e6df, 0.35); for (let i = 0; i < (near ? 7 : 2); i++) k.turned([[0.06, 0.816 + i * 0.013], [0.11, 0.828 + i * 0.013], [0.105, 0.83 + i * 0.013], [0, 0.82 + i * 0.013]], -0.25, 0.45, n);
+  }, 26, 110, 0.95, 1.3, 25),
   /** pots, bowls, small carved things */
   craft: () => gear((k, near) => { for (let i = 0; i < 8; i++) for (let j = 0; j < 3; j++) { const x = (i - 3.5) * 0.28, z = -0.12 + j * 0.27, h = 0.08 + rnd(i, j) * 0.14, r = 0.05 + rnd(j, i) * 0.045; k.own([0x9a4a26, 0x2f6a8a, 0xd9cdb0, 0x6d4f30, 0x2f7a6a, 0xc98f2e][Math.floor(rnd(i * 3 + j, 7) * 6)], 0.4).turned(rnd(i + j * 7, 3) < 0.4 ? [[0.03, 0.816], [r, 0.816 + h * 0.4], [r * 1.15, 0.816 + h * 0.6], [r * 1.05, 0.816 + h * 0.6], [0, 0.816 + h * 0.2]] : [[r * 0.6, 0.816], [r, 0.816 + h * 0.35], [r * 0.85, 0.816 + h * 0.75], [r * 0.45, 0.816 + h], [r * 0.55, 0.816 + h * 1.12], [r * 0.4, 0.816 + h * 1.1], [0, 0.816 + h]], x, z, near ? 12 : 5); } }, 26, 110, 0.95, 1.3, 25),
 };
