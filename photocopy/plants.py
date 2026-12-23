@@ -598,7 +598,8 @@ def by_hand(put: list[tuple], season: int) -> dict:
     for q in kinds:
         h = [v[3] for v in put if v[0] == q]
         leaf, bloom = flora.dressed(q, season, 0)
-        look = _flowers([q], 0, season)[0] if q.flowers else bush(q.form, _calm(leaf), q.h, {}, q.wide, bloom, slope=60, name=q.name, latin=q.latin)
+        own = None if q.flowers or leaf == flora.TWIG else library.twigs(q.latin, q.form)
+        look = _flowers([q], 0, season)[0] if q.flowers else bush(library.brush()[own]["body"] if own else q.form, _calm(leaf), q.h, {}, q.wide, bloom, slope=60, name=q.name, latin=q.latin, **(dict(brush=own) if own else {}))
         out.append(look | dict(h=(min(h), max(h) * 1.001), per={}))
     return dict(kinds=out, at=[[kinds.index(q), round(x, 2), round(z, 2), round(h, 2)] for q, x, z, h in put])
 
@@ -644,8 +645,12 @@ def pack(w, out) -> dict:
         p["feed"] = dict(file=out.bin("feed", (np.clip(w.data["feed"], 0, 1) * 255).astype(np.uint8)), n=int(w.grids[0].n))
     if (cut := blown(w)) is not None:
         p["blown"] = dict(file=out.bin("blown", (np.clip(cut, 0, 1) * 255 + .5).astype(np.uint8)), n=len(cut), cell=w.grids[0].cell * max(1, round(4 / w.grids[0].cell)), scrub=p["kind"] == "coast")
-    rows, size = library.lend_twigs([*dict.fromkeys([b["brush"] for b in p["bushes"] if b.get("brush")] + [b[3] for m in p["year"]["months"] for b in m["bushes"] if b and b[3]])], out.out)
+    worn = [*dict.fromkeys([b["brush"] for b in p["bushes"] if b.get("brush")] + [b[3] for m in p["year"]["months"] for b in m["bushes"] if b and b[3]] + [b["brush"] for b in p.get("set", {}).get("kinds", ()) if b.get("brush")])]
+    rows, size = library.lend_twigs(worn[:max(12, len(p["bushes"]))], out.out)  # the viewer's sheet of drawings has room for no more
     out.bytes += size
-    p["bushes"] = [b | dict(brush=rows[b["brush"]]) if b.get("brush") else b for b in p["bushes"]]
+    wear = lambda b: b if not b.get("brush") else b | dict(brush=rows[b["brush"]]) if b["brush"] in rows else {k: v for k, v in b.items() if k != "brush"}
+    p["bushes"] = [wear(b) for b in p["bushes"]]
+    if p.get("set"):
+        p["set"] = p["set"] | dict(kinds=[wear(b) for b in p["set"]["kinds"]])
     p["year"] = p["year"] | dict(brushes=rows)
     return p

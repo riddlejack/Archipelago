@@ -189,7 +189,7 @@ export class Plants {
     const p = new Plants(), d = doc.plants;
     p.doc = d ?? null; p.src = src; p.sky = sky; p.terrain = terrain; p.latitude = doc.anchor.lat; p.elevation = doc.anchor.elevation;
     if (!d) return p;
-    const held = [...new Set(d.bushes.flatMap((b) => (b.brush ? [b.brush.file] : [])))];
+    const held = [...new Set([...d.bushes, ...(d.set?.kinds ?? [])].flatMap((b) => (b.brush ? [b.brush.file] : [])))];
     const [colour, low, feed, garden, blown, ...twigs] = await Promise.all([src.bitmap(doc.rings[0].colour), d.low ? src.bin(d.low.file) : null, d.feed ? src.bin(d.feed.file) : null, d.garden ? src.bin(d.garden.file) : null, d.blown ? src.bin(d.blown.file) : null, ...held.map((f) => src.bitmap(f))]);
     held.forEach((f, i) => p.cells.set(f, shelve(twigs[i]))); // before anything grows, for the sheet is drawn from what was grown
     p.ground = new PlantGround(terrain, doc, colour, low ? new Uint8Array(low) : null, feed ? new Uint8Array(feed) : null, water.near0);
@@ -244,7 +244,7 @@ export class Plants {
     this.kind('litter', 12, [1, 1, 1], null, { per: { [FOREST]: 0.55 }, h: [0.75, 1.35], reach: 38, slope: 44, clear: 0.4 });
     this.kind('sapling', 14, leaf, null, { per: { [FOREST]: 0.035 }, h: [0.6, 2.6], reach: 120 });
     this.byHand = (d.set?.at ?? []).map(([k, ...at]) => [k + this.kinds.length, ...at]);
-    d.set?.kinds.forEach((b, i) => this.kind(b.form, 311 + i * 23, b.colour ?? b.leaf, b.bloom ?? null, { per: {}, h: b.h, wide: b.colour ? undefined : b.wide, slope: 70, reach: 90, clear: 0 }, b.colour ? (b as Bloom) : undefined, undefined, true));
+    d.set?.kinds.forEach((b, i) => this.kind(b.form, 311 + i * 23, b.colour ?? b.leaf, b.bloom ?? null, { per: {}, h: b.h, wide: b.colour ? undefined : b.wide, slope: 70, reach: 90, clear: 0 }, b.colour ? (b as Bloom) : undefined, b.brush && { doc: b.brush, cells: this.cells.get(b.brush.file)! }, true));
     this.bedKinds = (d.garden?.kinds ?? []).map((b, i) => ((b as { gone?: boolean }).gone ? -1 : (this.kind(b.form, 211 + i * 19, b.leaf, b.bloom, { per: {}, h: b.h, wide: b.box ? undefined : 1, reach: b.box ? 420 : b.h[1] > 0.6 ? 260 : 170, box: b.box }, FLOWERS.includes(b.form) && b.bloom ? { form: b.form, colour: b.bloom, eye: [0.30, 0.17, 0.02], size: b.form === 'tulip' ? 0.055 : 0.05, h: b.h, leaf: b.leaf } : undefined, undefined, true), this.kinds.length - 1)));
   }
 
