@@ -952,6 +952,23 @@ def _stubs(w: World):
             w.ground[r] = np.where(under & (h > low + 1.2), low, h).astype(np.float32)
 
 
+def _standing(w: World):
+    """A survey counts a fountain, a plinth or an obelisk's foot as ground, for they are solid: where the map has one, the ground is that round about it."""
+    g, h = w.grids[0], w.ground[0]
+    stands = []
+    for f in w.data["near"].get("infrastructure", []):
+        t = dict(f.props.get("source_tags") or [])
+        if (f.props.get("class") in ("fountain", "artwork", "monument", "obelisk", "statue") or t.get("amenity") == "fountain" or t.get("historic") in ("memorial", "monument")) and f.geom.area < 900:
+            stands.append(f.geom.buffer(2.5 if f.geom.area > 0 else 2))
+    stands += [f.geom.buffer(2) for f in w.data["near"].get("water", []) if f.props.get("class") == "fountain" and 0 < f.geom.area < 900]
+    if not stands:
+        return
+    on = surface.rasterize([(q, 1) for q in stands], g) > 0
+    if on.any() and on.mean() < .2:
+        low = fill(np.where(on, np.nan, h))
+        w.ground[0] = np.where(on & (np.abs(h - low) > .35), low, h).astype(np.float32)
+
+
 PAVED = ("pedestrian", "plaza", "marketplace", "pitch", "track", "stadium")
 
 
@@ -1117,6 +1134,7 @@ def build(w: World, log=None) -> World:
     coast.shape(w)
     w._fresh = fresh if w.data["sea"].get(0) is not None else None  # one photo of the shore may ask for it all again (strand.py)
     _stubs(w)
+    _standing(w)
     _squares(w)
     shelf.cut(w)
     falls.plunge(w)

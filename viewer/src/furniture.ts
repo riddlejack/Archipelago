@@ -7,6 +7,7 @@ import * as S from './roadside-shapes';
 import { Rows, motorcycle, scooter } from './scooters';
 import { Glow, Lid, Stock, halos, plates, propMaterial, wires, type Halo, type Plate, type Wire } from './instances';
 import { castLamps, lampPower, type Light } from './lamplight';
+import { fountainLights } from './fountains';
 import { boardLights } from './screens';
 import { ASPHALT, PAVING, Cells, along, hash, lampsAt, walkAt, type Arm, type At, type Built, type Ground, type Node, type Road, type Roads, type Signal, type Slot } from './roads';
 import { paint, sideOf, type Side } from './roadside-look';
@@ -96,7 +97,7 @@ export class Furniture {
     if (this.lines.length) this.group.add(wires(this.lines, this.glow));
     if (this.covers.length) this.group.add(plates(this.covers, this.cc));
     if (this.glows.length) { this.halo = halos(this.glows, this.glow); this.group.add(this.halo); }
-    this.lights.push(...boardLights(doc.screens));
+    this.lights.push(...boardLights(doc.screens), ...fountainLights(doc.fountains));
     if (this.lights.length) castLamps(this.lights, doc.rings[0]);
   }
 

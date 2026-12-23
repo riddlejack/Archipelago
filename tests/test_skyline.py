@@ -88,3 +88,15 @@ def test_boards_hang_on_the_fronts_of_bright_places_only():
             n = np.array([-dz, dx])
             assert not any(shapely.box(a, b, a + 28, b + 30).contains(shapely.Point(*(np.array([x, z]) + n * 3))) for a in range(-120, 121, 30) for b in (-45, 15))
     assert not list(screens.spots(40.7577, -73.9857, geo.Frame(40.7577, -73.9857), 1890))
+
+
+def test_a_town_halls_tower_is_no_stack_of_offices():
+    from photocopy import landmarks
+    hall, tower = shapely.box(0, 0, 80, 60), shapely.box(30, 20, 39.5, 29.5)
+    p = dict(id="hall", subtype="civic", **{"class": "government"}, parts=[(dict(height=18.0), hall.difference(tower)), (dict(height=64.0, roof_shape="pyramidal"), tower)])
+    w = NS(data={}, height=lambda x, z: np.zeros_like(x))
+    out, marks = skyline.sort(w, [(p, hall, True)], {})
+    assert [q[1].area for i, q in enumerate(out) if marks.get(i, {}).get("what") == "civic tower"] == [tower.area]
+    p["subtype"], p["class"] = "commercial", "office"
+    assert not skyline.sort(w, [(p, hall, True)], {})[1]
+    assert landmarks.stately(dict(height=64.0), tower) and not landmarks.stately(dict(height=64.0), hall)

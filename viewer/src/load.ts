@@ -95,6 +95,8 @@ export interface WorldDoc {
   };
   /** lit boards on the fronts of a bright square (photocopy/screens.py) */
   screens?: import('./screens').Board[];
+  /** the moving water of fountains (photocopy/fountains.py) */
+  fountains?: import('./fountains').FountainDoc[];
   /** what carries the bridges (photocopy/kit.py) */
   bridges?: import('./bridges').BridgesDoc;
   trees?: { file: string; count: number; library?: import('./tree-bank').BankDoc[] };

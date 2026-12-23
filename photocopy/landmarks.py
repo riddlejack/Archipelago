@@ -106,6 +106,7 @@ HERE = {**dict.fromkeys("MV PK BD AF IR IQ SY JO SA AE QA KW BH OM YE EG LY TN D
 EAST = re.compile(r"buddh|hindu|shiva|krishna|vishnu|ganesh|mandir|pagoda|zen\b|wat |shinto|sikh|jain|guru|taoist|confuc|dharma|dhamma|lama|tibet|[\u3040-\u9fff\uac00-\ud7af]", re.I)
 ZION = re.compile(r"israel|beth\b|shalom|sholom|emanu|sinai|zion|torah|jewish|hebrew|adath|shearith|b'?nai", re.I)
 GRAND = re.compile(r"palace|palazzo|palais|palast|palacio|capitol|parliament|court ?house|city hall|town ?hall|rathaus|opera|дворец|სასახლე", re.I)
+STANDS = re.compile(r"clock ?tower|bell ?tower|beffroi|belfort|campanile|carillon|glockenturm|uhrturm|rathausturm|rathaus|town ?hall|city hall|hôtel de ville|stadhuis|ayuntamiento|\bmunicip", re.I)
 STRICT = {"lighthouse": "lighthouse", "castle": "castle", "mosque": "mosque", "synagogue": "synagogue"}
 
 
@@ -117,6 +118,21 @@ def told(name: str | None) -> str | None:
         if r.search(name):
             return None if NOT.search(name) else k
     return None
+
+
+def stately(p: dict, poly) -> bool:
+    """Slender and square, and higher than houses: with a town hall by it that is its clock tower, not a stack of offices."""
+    h, A = (p.get("height") or 0) - (p.get("min_height") or 0), poly.area
+    if not (22 < h and 14 < A < 260 and h > 2.4 * math.sqrt(A) and (p.get("min_height") or 0) < 2):
+        return False
+    box = shapely.minimum_rotated_rectangle(poly).area
+    q = np.asarray(shapely.minimum_rotated_rectangle(poly).exterior.coords)
+    a, b = sorted((np.hypot(*(q[1] - q[0])), np.hypot(*(q[2] - q[1]))))
+    return A > .72 * box and b < 1.7 * a
+
+
+def civic(p: dict) -> bool:
+    return p.get("subtype") in ("civic", "education") or p.get("class") in ("government", "townhall", "public", "civic", "courthouse", "university")
 
 
 def know(w, raw) -> dict[int, dict]:
@@ -148,8 +164,13 @@ def know(w, raw) -> dict[int, dict]:
         if len(q):
             names.setdefault(near[int(q[0])], []).append(k)
     cc = w.place.get("cc") or ""
+    halls = [i for i in near if raw[i][0].get("class") in ("townhall", "courthouse", "parliament") or STANDS.search(raw[i][0].get("name") or "")]
+    halls = (halls, shapely.STRtree([raw[i][1] for i in halls])) if halls else None
     for i in near:
         p, poly = raw[i][0], raw[i][1]
+        if stately(p, poly) and (p.get("class") in ("townhall", "clock_tower") or STANDS.search(p.get("name") or "") or halls and len(halls[1].query(poly, predicate="dwithin", distance=1.5))):
+            out[i] = dict(what="civic tower")
+            continue
         if p.get("part"):
             continue
         c, s, A = p.get("class"), p.get("subtype"), poly.area
@@ -356,6 +377,13 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
         grand = area > 2500 or what == "colonnade"
         palazzo = what == "palace" and where == "italy"  # a town palace there is a plain block with framed windows; temple fronts are for churches and for further north
         return Look(what, order=not palazzo, columns="doric" if palazzo else pick("corinthian", "corinthian", "ionic") if grand else pick("doric", "corinthian"), statues=grand and warm and not palazzo, portico=area > 500 and not palazzo, ribs=True, sheet=True, arch=2, tower=None, cross="latin" if p.get("subtype") == "religious" or what == "obelisk" and where == "italy" else "none"), f  # the popes set a cross on each of Rome's
+    if what == "civic tower":  # as its town hall is: brick up north, ashlar further south
+        base = look("palace", p, where, area, seed, cc, lat)[1]
+        if where in ("north", "low", "britain"):
+            base = replace(base, walls=("#8a4a38", "#9b5743", "#7d4637"), skin=fa.BRICK, trim=("#d3cbb9", "#c9c0ac"))
+        else:
+            base = replace(base, skin=fa.ASHLAR if where != "italy" else fa.BRICK, walls=base.walls if where != "italy" else ("#a8714f", "#b07a58", "#9c6a4c"))
+        return Look(what, clock=True), replace(base, accent=("#7fa592", "#86aa98", "#6f9a88"))
     if what == "mosque":
         white = where in ("greece", "balkans", "se_asia", "tropics", "s_asia")
         f = replace(F, walls=("#e9e4d8", "#e2dac8") if white else ("#dcc9a2", "#d3bd93", "#e4d6b8"), skin=fa.ASHLAR if where == "greece" else fa.STUCCO, trim=("#ece6d8", "#dfd3b8"), accent=("#8d979b",) if where in ("greece", "balkans") else pick(("#3f8f7a",), ("#c9a23a",), ("#d9cfb8",), ("#4a90a0",)), cornice=(.35, .5), roof=("#8a8f90",), roof_skin=fa.SEAM, wh=2.6)

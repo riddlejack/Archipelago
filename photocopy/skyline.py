@@ -16,7 +16,9 @@ import numpy as np
 import shapely
 
 from . import kit as K
+from . import landmarks
 from . import ornament as o
+from . import ships
 from .buildings import BLANK, NAMED
 
 TALL = 35.0  # metres: from here up a building counts for the skyline, and its parts are asked for miles off
@@ -93,6 +95,12 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
     out, sheer, n, kept = [], [], 0, {}
     for i, (p, poly, near) in enumerate(found):
         sub = p.get("parts")
+        if ships.afloat(p, poly):
+            at = float(np.ravel(w.height(np.array([poly.centroid.x]), np.array([poly.centroid.y])))[0])
+            colour = hue(p.get("facade_color")) or next((c for q, _ in sub or [] if (c := hue(q.get("facade_color")))), None)
+            sheer.append(dict(is_="ship", p=p, g=poly, parts=[(_told(q, 0), g) for q, g in sub or [] if g.geom_type == "Polygon" and _told(q, 0).get("height")], at=at, colour=colour))
+            out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": at, "whole": 3.0, "height": 2.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, poly.buffer(-2.5), near))
+            continue
         if i in marks and not (marks[i].get("what") == "palace" and number(p.get("height")) > 70 and p.get("subtype") not in ("civic", "religious", "education") and p.get("class") not in ("civic", "public", "government")):
             kept[len(out)] = marks[i]
             out.append((p, poly, near))
@@ -149,7 +157,7 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
                 elif low < 3:
                     own.append(({**q, **kin, "height": low + 3.0, "roof_height": None, "roof_shape": "flat"}, g.buffer(-1.2)))
                 continue
-            own.append(({**q, **kin}, g))
+            own.append(({**q, **kin, "stately": not glass and landmarks.civic(p) and landmarks.stately(q, g)}, g))
         rest = poly.difference(cover.buffer(.3))  # what of the outline no part speaks for is a low wing
         for g in getattr(rest, "geoms", [rest]) if not pile else ():
             if g.geom_type == "Polygon" and g.area > max(60, .12 * poly.area) and not g.buffer(-2).is_empty:
@@ -159,6 +167,8 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
             q = {k: v for k, v in q.items() if k != "parts"}
             if paint and not q.get("facade_color"):
                 q["facade_color"] = paint
+            if q.pop("stately", False):  # the clock tower of a town hall or a college
+                kept[len(out)] = dict(what="civic tower")
             out += [(q, h, near) for h in getattr(g, "geoms", [g]) if h.geom_type == "Polygon" and h.area > 3]
     w.data["sheer"], w.data["taken apart"] = sheer, n
     return out, kept
@@ -269,6 +279,10 @@ def stand(w, out: K.Kit) -> int:
     """Everything `sort` left over, into the kit. How many pieces."""
     made = 0
     for s in w.data.get("sheer") or []:
+        if s["is_"] == "ship":
+            out.join(ships.raise_ship(s))
+            made += 1
+            continue
         M = K.Kit({BLANK: (s["of"], s["colour"], {K.GLAZING: 1.5, K.STOREYS: 3.0}.get(s["of"], 0))})
         try:
             {"skin": _skin, "slope": _slope, "cap": _cap}[s["is_"]](M, s)

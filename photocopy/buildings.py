@@ -994,6 +994,7 @@ def _footprints(w) -> list[tuple[dict, object, bool]]:
 
 def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
     """Buildings the map draws in parts, taken apart. Landmarks stay whole, and so does all that the laser has measured."""
+    from . import landmarks
     out, scan = [], w.data["scans"][0]
     for i, (p, poly, near) in enumerate(raw):
         sub = p.get("parts")
@@ -1010,7 +1011,8 @@ def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
             out.append((p, poly, near))
         elif sub and (scan is None or not scan.measured.any()) and any(g.area > 1.5 for _, g in sub):
             own = {"class": p.get("class"), "subtype": p.get("subtype"), "names": p.get("names"), "name": p.get("name"), "part": True}
-            out += [({**q, **own}, g, True) for q, g in sub if g.area > 1.5]
+            clock = lambda q, g: {"what": "civic tower"} if landmarks.civic(p) and landmarks.stately(q, g) else {}
+            out += [({**q, **own, **clock(q, g)}, g, True) for q, g in sub if g.area > 1.5]
         else:
             out.append(({k: v for k, v in p.items() if k != "parts"}, poly, near))
     return out
@@ -1241,7 +1243,7 @@ def raise_all(w, log) -> None:
             if p.get("belled") and kin.tower:
                 kin = replace(kin, tower=None)
             kin = replace(kin, cross="none") if p.get("crossless") else kin
-            p = {**p, "look": kin, "seen_towers": (said.get(key) or {}).get("towers")}
+            p = {**p, "look": kin, "cc": w.place.get("cc") or "", "seen_towers": (said.get(key) or {}).get("towers")}
             fam = fronts.painted(said.get(key), fam)
             guess = guess or float(np.clip(0.26 * math.sqrt(poly.area) + 6, 7, 21))
         else:
@@ -1298,8 +1300,9 @@ def raise_all(w, log) -> None:
         for i, e in zip(close, _surroundings(w, [(jobs[i].poly, jobs[i].ground + jobs[i].height) for i in close])):
             jobs[i].edges = e
     shops = _shops(w, jobs, close)
-    from . import screens
+    from . import fountains, screens
     w.data["screens"] = screens.hang(w, jobs, year)
+    w.data["fountains"] = fountains.water(jobs)
     log(f"raising {len(jobs)} buildings ({where})")
     mesh = assemble(jobs, keys)
     if mesh:
