@@ -83,6 +83,20 @@ class Family:
     loggias: float = 0.0  # chance
     rail: tuple = (SOLID,)
     steps: float = 0.0  # chance of setbacks
+    # what a region's own houses have (vernacular.py says where they stand)
+    gable: float | None = None  # chance that the gable looks at the street; None: the ridge follows the long side
+    sides: float = 0.7  # chance of windows in a side wall that others stand close to
+    knee: float = 0.0  # wall over the top floor under the slope of the roof: a storey and a half
+    corners: float = 0.0  # width of the boards down the corners of a timber house
+    thick: float = 0.17  # depth of the roof's edge
+    thatch: bool = False  # that edge is the roof's own stuff
+    jetty: float = 0.0  # metres the upper floors stand out over the ground floor
+    frame: float = 0.0  # chance that the timbers show
+    porch: float = 0.0  # chance of a roofed porch along the front
+    full: float = 0.6  # chance that the porch takes the whole front
+    legs: float = 0.0  # it stands on posts this high, on level ground too
+    shore: float = 0.0  # chance that it stands on posts where the ground falls away or lies under water
+    boards: tuple = ()  # how its bare timber has weathered: 0 brown, 1 grey, over 1 new
 
 
 def F(name, walls, **k):
@@ -404,3 +418,6 @@ def paint(options, rng, spread=0.10) -> np.ndarray:
     c = np.array(linear(options[int(rng.integers(len(options)))]))
     warm = rng.uniform(-.035, .035)  # warmer or cooler, never greener
     return np.clip(c * rng.uniform(1 - spread, 1 + spread) * np.array([1 + warm, 1, 1 - warm]), 0.01, 0.85)
+
+
+from . import vernacular  # noqa: E402,F401  (adds its families to FAMILIES)
