@@ -916,7 +916,7 @@ def add_sky(g: Glb, taken) -> dict:
     t = np.clip((np.arange(n - n // 2) / (n * .03)), 0, 1)[:, None, None]
     sky[n // 2:] = sky[n // 2 - 1] * (1 - t) + floor * t
     raw = cv2.imencode(".hdr", np.ascontiguousarray(sky[..., ::-1], np.float32))[1]
-    return dict(sky=g.view(raw.tobytes()), exposure=taken.exposure * SPEED, sun=taken.sun.round(5).tolist(), way=taken.way.round(6).tolist(), **(dict(air=float(taken.air[0, 1]), haze=float(taken.air[1, 1])) if taken.air is not None else {}))
+    return dict(sky=g.view(raw.tobytes()), exposure=(taken.exposure * SPEED * taken.balance).round(5).tolist(), sun=taken.sun.round(5).tolist(), way=taken.way.round(6).tolist(), **(dict(air=float(taken.air[0, 1]), haze=float(taken.air[1, 1]), thin=taken.thin) if taken.air is not None else {}))
 
 
 SPEED = 1.65  # viewer/src/tone.ts

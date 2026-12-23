@@ -93,6 +93,8 @@ class Taken:
     eye: np.ndarray = None
     sun: np.ndarray = None  # its light, and the way to it
     way: np.ndarray = None
+    balance: np.ndarray = None  # what a camera makes of that light's colour
+    thin: float = 1500.0  # metres up at which a third of the haze is left
     air: np.ndarray = None  # what a metre of clean air takes of the light, and what the haze in it does
     trees: dict = field(default_factory=dict)  # grove.py reads them
 
@@ -371,6 +373,7 @@ class _Handler(serve.Handler):
         im = np.frombuffer(raw, np.float32).reshape(h, 2 * h, 4)[..., :3]
         self.taken.sky, self.taken.exposure = (im[::-1] if self.ask.get("webgl") else im).copy(), float(a["exposure"])
         self.taken.sun, self.taken.way = (np.array([float(v) for v in a[k].split(",")]) for k in ("sun", "from"))
+        self.taken.balance, self.taken.thin = np.array([float(v) for v in a["balance"].split(",")]), float(a["thin"])
         self.taken.air = np.array([float(v) for v in a["air"].split(",")]).reshape(2, 3)
 
     def take_done(self, a, raw):

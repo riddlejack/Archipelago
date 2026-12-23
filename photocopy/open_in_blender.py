@@ -108,21 +108,21 @@ def sky_of_its_own(light, image):
     develop(light["exposure"])
 
 
-def develop(exposure: float):
+def develop(exposure: list):
     """The viewer's own film: light and colour go in step, and only near white does it bend."""
-    v, most, knee = bpy.context.scene.view_settings, 6.0, 0.68
+    v, most, knee = bpy.context.scene.view_settings, 6.0, 0.6
     try:
         v.view_transform = "Standard"
         v.use_curve_mapping = True
         m = v.curve_mapping
-        m.black_level, m.white_level = (0, 0, 0), [most / exposure] * 3
+        m.black_level, m.white_level = (0, 0, 0), [most / e for e in exposure]
         m.use_clip = False
         c = m.curves[3]
 
         def seen(x):
             p = x - (x - 12.5 * x * x if x < 0.04 else 0.02)
             return p if p < knee else 1 - (1 - knee) ** 2 / (p + 1 - 2 * knee)
-        at = [0, 0.02, 0.04, 0.35, 0.7, 0.8, 0.95, 1.2, 1.6, 2.3, 3.5, most]
+        at = [0, 0.02, 0.04, 0.3, 0.62, 0.75, 0.95, 1.2, 1.6, 2.3, 3.5, most]
         c.points[0].location, c.points[-1].location = (0, 0), (1, seen(most))
         for x in at[1:-1]:
             c.points.new(x / most, seen(x))
@@ -131,7 +131,7 @@ def develop(exposure: float):
         m.update()
     except (AttributeError, TypeError, RuntimeError):
         v.view_transform = "Khronos PBR Neutral"
-        v.exposure = math.log2(exposure)
+        v.exposure = math.log2(exposure[1])
 
 
 def plain_sky(world_extras):
@@ -182,7 +182,7 @@ def air(light, image):
     g.links.new(cam.outputs["View Distance"], back.inputs[1])
     link(g, back, 0, eye, 0)
     whole = None
-    for much, high in ((light["air"], 8000.0), (light["haze"], 1200.0)):
+    for much, high in ((light["air"], 8000.0), (light["haze"], light["thin"])):
         ends = [sums(g, "EXPONENT", (sums(g, "MULTIPLY", (sums(g, "MAXIMUM", (p, "Z"), -200.0), 0), -1 / high), 0)) for p in (here, eye)]
         m = sums(g, "MULTIPLY", (sums(g, "ADD", (ends[0], 0), (ends[1], 0)), 0), much / 2)
         whole = m if whole is None else sums(g, "ADD", (whole, 0), (m, 0))
@@ -277,7 +277,7 @@ def materials(light, veil):
         end = out.inputs[0].links[0].from_socket
         if bsdf:
             if light and (bsdf.inputs["Emission Color"].links or max(bsdf.inputs["Emission Color"].default_value[:3]) > 0):
-                bsdf.inputs["Emission Strength"].default_value /= light["exposure"]  # lamps are as bright in the picture as in the viewer
+                bsdf.inputs["Emission Strength"].default_value /= light["exposure"][1]  # lamps are as bright in the picture as in the viewer
             if m.name.startswith(("Leaves", "Trees far off")):
                 end = leaves(t, bsdf).outputs[0]
             if m.name.startswith("Water"):
@@ -291,9 +291,9 @@ def materials(light, veil):
         elif light:  # a photo's own people: as bright as they are in the photo, whatever the light
             for n in t.nodes:
                 if n.type == "EMISSION":
-                    n.inputs["Strength"].default_value = 1 / light["exposure"]
+                    n.inputs["Strength"].default_value = 1 / light["exposure"][1]
                 elif n.type == "BACKGROUND":
-                    n.inputs["Strength"].default_value = 1 / light["exposure"]
+                    n.inputs["Strength"].default_value = 1 / light["exposure"][1]
 
 
 # ------------------------------------------------------------------------------------------------ cameras

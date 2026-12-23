@@ -12,7 +12,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, bridges, buildings, calm, cliffs, close, dress, folk, geo, library, life, paving, plants, relief, surface, water
+from . import __version__, bridges, buildings, calm, cliffs, close, dress, folk, geo, library, life, paving, plants, relief, stones, surface, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -49,7 +49,10 @@ class Writer:
 
 def _colour(w: World, W: Writer, r: int) -> str:
     c = relief.bands(w, w.data["colours"][r], w.ground[r], w.grids[r].cell) if r == 1 else w.data["colours"][r]
-    return W.image(f"colour{r}", srgb8(dress.dress(c, w.data["classes"][r], dress.tints(w.data.get("seen", {}), w.data.get("witness")))), 90)
+    c = dress.dress(c, w.data["classes"][r], dress.tints(w.data.get("seen", {}), w.data.get("witness")))
+    if r == 1 and w.data.get("aerial_round") is not None:
+        c = surface.sharper(c, w.data["aerial_round"], w.grids[r].cell)
+    return W.image(f"colour{r}", srgb8(c), 90 if r != 1 else 84)
 
 
 def growing(w: World, W: Writer, doc: dict) -> None:
@@ -215,6 +218,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     doc["views"] = w.data.get("views") or []
     doc["stands"] = w.data.get("stands") or []
     doc["weather"] = w.data.get("weather")
+    doc["toward_sun"] = w.data.get("toward_sun")
     doc["kp"] = w.data.get("kp")
     doc["rings"], doc["reliefs"] = rings, relief.pack(w, W)
     doc["close"] = close.pack(w, W)
@@ -230,6 +234,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     rock = cliffs.pack(w, W)
     if rock:
         doc["cliffs"] = rock
+        W.bytes += stones.lend(w, doc, W.out)
     wm = water.pack(w, W)
     if wm:
         doc["water"] = wm

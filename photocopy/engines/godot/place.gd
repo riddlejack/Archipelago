@@ -73,19 +73,22 @@ func light() -> void:
 
 
 ## The viewer's own film: light and colour go in step, and only near white does it bend.
-func develop(e: Environment, exposure: float) -> void:
+func develop(e: Environment, exposure: Array) -> void:
 	const MOST := 6.0
-	const KNEE := .68
+	const KNEE := .6
 	e.tonemap_mode = Environment.TONE_MAPPER_LINEAR
-	e.tonemap_exposure = exposure / MOST
+	e.tonemap_exposure = exposure[1] / MOST
 	var strip := Image.create_empty(2048, 1, false, Image.FORMAT_RGBF)
 	for i in 2048:
-		var x := Color(i / 2047.0, 0, 0).srgb_to_linear().r * MOST
-		var p := 12.5 * x * x if x < .04 else x - .02
-		var y := p if p < KNEE else 1 - (1 - KNEE) ** 2 / (p + 1 - 2 * KNEE)
-		y = Color(y, 0, 0).linear_to_srgb().r
-		strip.set_pixel(i, 0, Color(y, y, y))
+		var c := Color()
+		for k in 3: # the white balance is in it too
+			var x: float = Color(i / 2047.0, 0, 0).srgb_to_linear().r * MOST * exposure[k] / exposure[1]
+			var p := 12.5 * x * x if x < .04 else x - .02
+			var y := p if p < KNEE else 1 - (1 - KNEE) ** 2 / (p + 1 - 2 * KNEE)
+			c[k] = Color(y, 0, 0).linear_to_srgb().r
+		strip.set_pixel(i, 0, c)
 	e.adjustment_enabled = true
+	e.adjustment_saturation = 1.08
 	e.adjustment_color_correction = ImageTexture.create_from_image(strip)
 
 
@@ -99,7 +102,7 @@ func dress(n: Node) -> void:
 			if s == null:
 				continue
 			if s.emission_enabled and facts.has("light"):
-				s.emission_energy_multiplier = 1.0 / facts.light.exposure
+				s.emission_energy_multiplier = 1.0 / facts.light.exposure[1]
 			if s.resource_name.begins_with("Leaves") or s.resource_name.begins_with("Trees far"):
 				s.backlight_enabled = true
 				s.backlight = Color(.35, .4, .2)

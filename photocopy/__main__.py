@@ -182,8 +182,9 @@ def _solve(w, path: Path, a):
             ignore = (busy > 0.5) | (0 if ignore is None else ignore) | (0 if who is None else who > 0.5)
         except Unavailable as e:
             print(f"  people not looked for: {e}")
-    fit = solve.solve(w, arr, near=_depth(arr), likely=_likely(arr) if likely is None else likely, at=at, vfov=vfov, fov_known=known, bearing=a.bearing if a.bearing is not None else s.bearing, accuracy=a.accuracy or min(max(s.accuracy_m or 8, 3), 60),
-                      eye=a.eye, sky=mask(a.sky), ignore=ignore, pins=pins, lens=a.lens, tilt=a.tilt, roll=a.roll, old=a.old)
+    likely = _likely(arr) if likely is None else likely
+    fit = solve.solve(w, arr, near=_depth(arr), likely=likely, at=at, vfov=vfov, fov_known=known, bearing=a.bearing if a.bearing is not None else s.bearing, accuracy=a.accuracy or min(max(s.accuracy_m or 8, 3), 60),
+                      eye=a.eye, sky=mask(a.sky), ignore=ignore, pins=pins, lens=a.lens, tilt=a.tilt, roll=a.roll, old=a.old, straightened=a.straightened)
     if getattr(a, "strict", False) and fit.confidence in ("low", "none"):
         print(f"{path.name}: does not line up, left out")
         return fit
@@ -192,6 +193,12 @@ def _solve(w, path: Path, a):
     from . import build, bundle, close
     nearer = fit.confidence not in ("low", "none") and close.follow(w, fit.camera.x, fit.camera.z)
     Image.fromarray(solve.overlay(fit)).save(out / f"check-{ident}.jpg", quality=88)
+    if fit.camera.kx or fit.camera.ky:  # from here on, what the lens saw
+        from .camera import unstraighten
+        fit.camera, turn = unstraighten(fit.camera)
+        arr, who, ignore, likely = turn(arr), *(None if v is None else turn(np.ascontiguousarray(v, np.float32), 1) for v in (who, ignore, likely))
+        ignore, im = None if ignore is None else ignore > .5, Image.fromarray(arr)
+        print("  the photo is shown as the lens saw it, with the straightening taken back")
     d = shots.embed(out, im, fit, ident, title=a.title, when=taken, credit=a.credit, licence=a.licence, url=a.url, old=a.old, shutter=a.shutter or s.shutter)
     if own := corners.clear(w, fit.camera):
         d["pose"]["clear"] = own
@@ -203,11 +210,12 @@ def _solve(w, path: Path, a):
     up = None
     if not a.flat and fit.confidence not in ("low", "none"):
         from . import unfold
+        from .parts import WATER
         from .net import Unavailable
         try:
             with Image.open(out / d["file"]) as flat:
                 pixels = np.asarray(flat.convert("RGB"))
-            up = unfold.unfold(w, replace(fit.camera, k1=0.0), pixels, people=who, eye=a.eye)
+            up = unfold.unfold(w, replace(fit.camera, k1=0.0), pixels, people=who, eye=a.eye, water=None if likely is None else likely[..., WATER])
         except Unavailable as e:
             print(f"  the photo stays flat: {e}")
 
@@ -231,6 +239,9 @@ def _solve(w, path: Path, a):
         sky.kind = a.clouds or sky.kind
         d["sky"] = sky.doc()
         print("  sky: too little of it to read, but the light is " + ("that of an overcast day" if sky.cover > 0.9 else "plain sun"))
+    elif sky is None and (sky := skies.scrap(straight, alt, above)) is not None:
+        d["sky"] = sky.doc()
+        print("  sky: a scrap of it, at dusk")
     elif sky is not None:
         night = sky.glow is not None
         sky.kind = a.clouds or sky.kind
@@ -264,6 +275,9 @@ def _solve(w, path: Path, a):
             doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
             save(w, out)
         chart = dress.learn(w, up, pixels, who, named, geo.sun(w.frame.lat, w.frame.lon, then))
+    if sky is not None and (red := skies.blush(sky, chart)) is not None:
+        d["sky"]["blush"] = red
+        print(f"  its clouds " + ("do not burn" if red < 0.15 else f"burn {100 * red:.0f}% as red as the last light can make them"))
     if fit.confidence not in ("low", "none") and _fronts(w, ident, fit, straight, up, above, who, then, a.old, chart):
         from . import bundle
         doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
@@ -297,6 +311,9 @@ def _solve(w, path: Path, a):
     if sky is not None and night:
         doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "aurora"] + [dict(part="aurora", how="inferred", source="your photo",
                           detail="the sky in the frame is its own; " + ("aurora as strong as in it is made up all round" if sky.glow else "it shows none, so there is none"))]
+    elif sky is not None and sky.cover is None:
+        doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "afterglow"] + [dict(part="afterglow", how="inferred", source="your photo",
+                          detail="the scrap of sky in the frame has no red in it, so no cloud burns" if d["sky"]["blush"] < 0.15 else "as red as the scrap of sky in the frame")]
     elif sky is not None and sky.cloud is None:
         doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "clouds"] + [dict(part="clouds", how="inferred", source="your photo",
                           detail="hardly any sky in the frame; " + ("no sun and shade on anything, so overcast" if sky.cover > 0.9 else "sun and shade on things, so the sun was out") + "; the clouds are made up")]
@@ -530,6 +547,25 @@ def view(a):
     serve.run(Path(a.world), a.port)
 
 
+def still(a):
+    from . import still as st
+    if not (a.world / "world.json").is_file():
+        sys.exit(f"{a.world} is not a world")
+    views = a.view or ["photo" if json.loads((a.world / "world.json").read_text())["photos"] else "view=1"]
+    out = a.out or Path(f"{a.world.resolve().name}.jpg")
+    bad = 0
+    for i, got in enumerate(st.take(a.world, views, a.size, a.samples, soft=a.soft)):
+        f = out if len(views) == 1 else out.with_stem(f"{out.stem}-{i + 1}")
+        if isinstance(got, bytes):
+            f.write_bytes(got)
+            print(f"{f}  ({views[i]})")
+        else:
+            bad += 1
+            print(f"{views[i]}: {got}", file=sys.stderr)
+    if bad:
+        sys.exit(1)
+
+
 def show_folk(a):
     from . import folk, folk_show
     if a.world:
@@ -582,6 +618,7 @@ def main(argv=None):
         g.add_argument("--pin", action="append", help="'Name=x,y' or 'lat,lon[,height]=x,y' or 'skyline BEARING=x,y': a landmark and its pixel in the photo; repeat")
         g.add_argument("--sky", help="mask image, white where the photo is sky")
         g.add_argument("--ignore", help="mask image, white over people and other things that are not the place")
+        g.add_argument("--straightened", action="store_true", help="its perspective was straightened while editing (uprights made upright, a side pulled out): find by how much, and take it back")
         g.add_argument("--lens", action="store_true", help="also work out the lens's distortion")
         g.add_argument("--shutter", type=float, metavar="SECONDS", help="how long the shutter stood open, if the photo does not say: half a second or more is shown as it was, with streaks and smooth water")
         g.add_argument("--old", action="store_true", help="a historical photo: things may have changed")
@@ -645,6 +682,16 @@ def main(argv=None):
     q.add_argument("world", type=Path)
     q.add_argument("--port", type=int, default=4173)
     q.set_defaults(fn=view)
+
+    q = sub.add_parser("still", help="fine pictures of a world, saved to files with no window open")
+    q.add_argument("world", type=Path)
+    q.add_argument("--view", action="append", metavar="WORDS", help="where from: 'photo', 'photo=ID', 'view=2' or 'at=x,y,z,yaw,pitch,vfov', then how far aside: right= up= back= (metres), "
+                   "over= (metres above the ground), turn= down= vfov= (degrees), hour=, lay=1 (the photo on the place), colours=photo; repeat for more")
+    q.add_argument("--out", type=Path, metavar="FILE.jpg", help="more than one view: FILE-1.jpg, FILE-2.jpg ...")
+    q.add_argument("--size", type=lambda s: tuple(int(v) for v in s.split("x")), default=(1920, 1200), metavar="WxH")
+    q.add_argument("--samples", type=int, default=24, help="how many times each pixel is drawn")
+    q.add_argument("--soft", action="store_true", help="draw without a graphics card: slow, and the same picture")
+    q.set_defaults(fn=still)
 
     q = sub.add_parser("folk", help="who would be about in a place, what they do and where; of a built world, or of any place without building it")
     q.add_argument("world", nargs="?", type=Path)

@@ -6,7 +6,7 @@ import type { PersonAt } from './people';
 import { BONE } from './person-rig';
 import { cycleOf, type Doable } from './person-gait';
 import { along, hash, pathOf, type At, type Path } from './roads';
-import { BRIGHT, Cast, PALE, live, pick, smooth, steady, turnBy, wrap, type Party, type Role } from './doings-cast';
+import { BRIGHT, Cast, PALE, live, pick, sit, smooth, steady, turnBy, wrap, type Party, type Role } from './doings-cast';
 import type { GearName } from './doings-props';
 import { Area, pieces, type Site } from './doings-site';
 import type { Ctx } from './doings-lay';
@@ -89,7 +89,7 @@ const PASS = 2.4;
 /** Everybody who goes along one line. */
 function lineOf(c: Ctx, spot: SpotDoc, key: number): Party[] {
   const { site } = c, kind = spot.do, wet = kind === 'row', wheels = kind === 'cycle', whole = pathOf(spot.line!, 1), out: Party[] = [], cast = new Cast(c.folk.kin, spot);
-  const parts = pieces(site, whole, wet ? (x, z) => site.afloat(x, z, 0.25) : (x, z) => !site.solid(x, z, 0.25) && !site.wet(x, z), 14).slice(0, 4);
+  const parts = pieces(site, whole, wet ? (x, z) => site.afloat(x, z, 0.25) : (x, z) => !site.solid(x, z, 0.25) && site.footing(x, z), 14).slice(0, 4);
   if (!parts.length) return out;
   const lines = parts.map(([a, b]) => new Line(site, whole, a, b, wet ? FLAT : wheels ? WHEELS : FEET)), total = lines.reduce((s, l) => s + l.len, 0), trips: Trip[][] = lines.map(() => []);
   along(whole, whole.len / 2, A);
@@ -201,15 +201,39 @@ function ride(r: Rider, s: number, g: Gone): void {
 // ------------------------------------------------------------------------------------------------------- round and about
 
 /** A way round a few points and back to the first, with a stop at each. */
-class Route {
+export class Route {
   readonly total: number;
   private readonly t: number[] = []; private readonly d: number[] = [];
   readonly far: number;
+  private readonly yaw: number[] = []; private readonly flip: number[] = [];
   constructor(readonly p: [number, number][], readonly rests: number[], readonly v: number) {
     let t = 0, d = 0;
     p.forEach((a, i) => { const b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); t += rests[i]; this.t.push(t); this.d.push(d); t += l / v + 0.8; d += l; });
     this.total = t; this.far = d;
+    p.forEach((a, i) => { const b = p[(i + 1) % p.length]; this.yaw.push(Math.atan2(b[0] - a[0], b[1] - a[1])); });
+    for (let i = 0, f = 1; i <= p.length; i++) { this.flip.push(f); f *= Math.cos(this.yaw[(i + 1) % p.length] - this.yaw[i % p.length]) < 0 ? -1 : 1; }
   }
+  private abreast(lap: number, i: number, side: number, back: number): [number, number] {
+    const n = this.p.length, f = this.flip[i] * (this.flip[n] < 0 && lap % 2 ? -1 : 1);
+    return turnBy(this.yaw[i], side * f, back * f);
+  }
+  /** Where one of several who go together is beside the middle of them: nobody swings round the others when they turn back, each turns
+   *  on the spot and whoever was on the left is on the right. x, z, which way they face, which way they go, 0..1 how far into a turn of their own. */
+  beside(time: number, side: number, back: number, late: number, o: Float64Array): Float64Array {
+    const n = this.p.length, lap = Math.floor(time / this.total), t = time - lap * this.total;
+    let i = n - 1;
+    while (i > 0 && t < this.t[i] - this.rests[i]) i--;
+    const u = t - this.t[i], j = (i + n - 1) % n, a = this.abreast(i ? lap : lap - 1, j, side, back), b = this.abreast(lap, i, side, back), x = clamp(u / 3.2, 0, 1), k = x * x * (3 - 2 * x), q = (6 * x * (1 - x)) / 3.2;
+    o[0] = a[0] + (b[0] - a[0]) * k; o[1] = a[1] + (b[1] - a[1]) * k;
+    const by = wrap(this.yaw[i] - this.yaw[j]), w = clamp((u + late) / 1.2 + 1, 0, 1), y = this.yaw[i], go = clamp(u / 0.8, 0, 1) * this.v;
+    o[2] = this.yaw[j] + by * w * w * (3 - 2 * w); o[3] = Math.abs(by) * w * w * (3 - 2 * w); o[4] = u < 0 && Math.abs(by) > 0.5 ? 4 * w * (1 - w) : 0;
+    if (u > 0 && go > 0.2) o[2] = Math.atan2(Math.sin(y) * go + (b[0] - a[0]) * q, Math.cos(y) * go + (b[1] - a[1]) * q);
+    o[5] = side * this.flip[w < 0.5 ? j : i] * (this.flip[n] < 0 && (w < 0.5 && !i ? lap - 1 : lap) % 2 ? -1 : 1);
+    return o;
+  }
+  /** seconds since they got to stop i, and until they leave it */
+  since(time: number, i: number): number { return time - Math.floor(time / this.total) * this.total - (this.t[i] - this.rests[i]); }
+  left(time: number, i: number): number { return this.t[i] - (time - Math.floor(time / this.total) * this.total); }
   /** x, z, yaw, speed 0..1, metres gone, stop number */
   at(time: number, o: Float64Array): Float64Array {
     const n = this.p.length, laps = Math.floor(time / this.total), t = time - laps * this.total;
@@ -221,8 +245,8 @@ class Route {
     return o;
   }
 }
-const O = new Float64Array(6);
-const clearWay = (a: [number, number], b: [number, number], ok: (x: number, z: number) => boolean): boolean => { const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.6); for (let i = 1; i <= n; i++) if (!ok(a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n)) return false; return true; };
+const O = new Float64Array(6), BY = new Float64Array(6);
+export const clearWay = (a: [number, number], b: [number, number], ok: (x: number, z: number) => boolean): boolean => { const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.6); for (let i = 1; i <= n; i++) if (!ok(a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n)) return false; return true; };
 /** Points to wander between, each in sight of the last. */
 function rove(area: Area, seed: number, n: number, reach: [number, number], ok: (x: number, z: number) => boolean): [number, number][] | null {
   const first = area.find(seed, ok, 60);
@@ -243,15 +267,17 @@ function strollers(c: Ctx, spot: SpotDoc, key: number, n = Math.ceil(spot.n)): P
     const l = cast.company(seed, Math.min(4, n), { free: false }, 0.45), m = l.length, R = new Route(way, way.map((_, k) => 2 + hash(seed + k, 833) ** 2 * 22), 0.85 + hash(seed, 834) * 0.35), off = hash(seed, 835) * R.total + 100;
     n -= m;
     const acts: Role[] = l.map((p) => ({ p, seed: p.seed, calm: p.child ? ['left', 'right', 'behind'] : ['left', 'hip', 'right', 'photo', 'clasped', 'crossed'], say: ['talk', 'point'] }));
-    const me: Party = { x: 0, z: 0, r: 3, people: l, find(t) { const o = R.at(t + off, O); me.x = o[0]; me.z = o[1]; }, move(t) {
-      const o = R.at(t + off, O), x = o[0], z = o[1], yaw = o[2], go = o[3], far = o[4];
+    const me: Party = { x: 0, z: 0, r: 3, band: 0.3 + 0.34 * (Math.min(3, m) - 1), people: l, find(t) { const o = R.at(t + off, O); me.x = o[0]; me.z = o[1]; }, move(t) {
+      const o = R.at(t + off, O), x = o[0], z = o[1], go = o[3], far = o[4];
       live(acts, t, 7, seed);
       l.forEach((p, k) => {
-        const [u, v] = turnBy(yaw, (k % 3 - (Math.min(3, m) - 1) / 2) * 0.68, -Math.floor(k / 3) * 0.9 - hash(p.seed, 836) * 0.15);
-        p.x = x + u; p.z = z + v; p.y = site.height(p.x, p.z);
+        R.beside(t + off, (k % 3 - (Math.min(3, m) - 1) / 2) * 0.68, -Math.floor(k / 3) * 0.9 - hash(p.seed, 836) * 0.15, hash(p.seed, 837) * 0.5, BY);
+        p.x = x + BY[0]; p.z = z + BY[1]; p.y = site.height(p.x, p.z);
         // stopped, they half turn to each other
-        const side = k % 3 - (Math.min(3, m) - 1) / 2; p.yaw = yaw - side * 0.75 * (1 - smooth(0, 1, go));
+        p.yaw = BY[2] - BY[5] * 1.1 * (1 - smooth(0, 1, go)) * (1 - BY[4]);
         const s = c.people.scale(p), was = p.act!;
+        // a few short steps on the spot to turn about
+        if (go <= 0 && BY[4] > 0) { p.act = undefined; p.speed = 0.4; p.pace = 1.0 * s; p.phase = far + BY[3] * 0.25; p.next = was; p.nextTurn = p.turn; p.over = 1 - 0.8 * BY[4]; return; }
         if (go > 0) { p.act = undefined; p.speed = go * R.v; p.pace = 1.0 * s; p.phase = far; p.next = was; p.nextTurn = p.turn; p.over = 1 - smooth(0.05, 0.6, go); } else p.speed = 0;
       });
     } };
@@ -296,6 +322,78 @@ function swimmers(c: Ctx, spot: SpotDoc, key: number): Party[] {
       me.move = (t) => { const s = c.people.scale(p); if (goes) { oval.at((t + off) * v, p); p.act = act; p.over = 0; p.turn = ((t + off) * v) / (len * s); } else { steady(p, act, t); p.yaw = yaw + 0.5 * Math.sin(t * 0.13 + off); } p.y = site.top(p.x, p.z) + site.lift(p.x, p.z, t) - (act === 'crawl' ? 0.09 : 0.06) * s; };
       n--;
     }
+    out.push(me);
+  }
+  return out;
+}
+/** In to the ankles, the knees or the waist: along the edge and back, or standing about. Where the river is holy, to pray and go under. */
+function waders(c: Ctx, spot: SpotDoc, key: number): Party[] {
+  const { site } = c, area = new Area(spot.area!), holy = spot.hours === 'temple', cast = new Cast(c.folk.kin, spot), out: Party[] = [], most = holy ? 1.05 : 0.7;
+  // steps go on down under holy water, wherever the bed was dug: nobody stands deeper than so much near the bank
+  const nigh = (x: number, z: number): boolean => { for (let i = 0; i < 12; i++) if (!site.wet(x + Math.sin(i * 0.5236) * 3.2, z + Math.cos(i * 0.5236) * 3.2)) return true; return false; };
+  const bed = (x: number, z: number): number => (holy ? Math.max(site.height(x, z), site.top(x, z) - 0.92) : site.height(x, z)), ok = (x: number, z: number): boolean => { const d = site.depth(x, z); return d > 0.04 && d < 5 && (d < most || holy && nigh(x, z)) && !site.solid(x, z) && !site.seen(x, z, 0.5); };
+  for (let i = 0, n = Math.ceil(spot.n), fails = 0; n > 0 && fails < 20 && i < 300; i++) {
+    const seed = key * 963 + i * 43 + 21, at = area.find(seed, (x, z) => ok(x, z) && site.empty(x, z, 0.7), 40);
+    if (!at) { fails++; continue; }
+    const [x, z] = at, look = site.shore(x, z, 2)?.yaw ?? 0;
+    if (holy) {
+      const female = hash(seed, 890) < 0.42, p = cast.one(seed, { child: false, female, free: false, ...(female ? { wear: hash(seed, 891) < 0.6 ? 'sari' as const : 'salwar' as const } : { wear: hash(seed, 891) < 0.75 ? 'beach' as const : 'sarong' as const }) }), T = 34 + hash(seed, 892) * 30, off = hash(seed, 893) * T, yaw = c.sun + (hash(seed, 894) - 0.5) * 0.7, y = bed(x, z), deep = site.top(x, z) - y, dips = deep > 0.55 ? 3 : 0, still: Doable = pick(['pray', 'prayOpen', 'pray'], hash(seed, 895));
+      site.take(x, z, 0.6); n--;
+      out.push({ x, z, r: 1, people: [p], move(t) {
+        p.x = x; p.z = z; p.yaw = yaw; p.y = y;
+        const u = (t + off) % T, k = u / 3.2, down = k < dips ? smooth(0.15, 0.42, k % 1) * (1 - smooth(0.55, 0.85, k % 1)) : 0;
+        steady(p, still, t); p.next = 'squat'; p.nextTurn = 0; p.over = down;
+      } });
+      continue;
+    }
+    const l = cast.company(seed, Math.min(4, n), { free: true }, 0.35), m = l.length, a = look + (hash(seed, 896) < 0.5 ? 1 : -1) * Math.PI / 2 + (hash(seed, 897) - 0.5) * 0.5;
+    n -= m;
+    // the way along the edge, as far as it stays shallow
+    let far = 0; while (far < 34 && ok(x + Math.sin(a) * (far + 1), z + Math.cos(a) * (far + 1)) && ok(x + Math.sin(a) * (far + 1) + Math.cos(a) * 0.6, z + Math.cos(a) * (far + 1) - Math.sin(a) * 0.6)) far++;
+    const kids = l.some((p) => p.child), W = far > 9 && m < 4 && hash(seed, 898) < (kids ? 0.3 : 0.7) ? new Route([[x, z], [x + Math.sin(a) * far, z + Math.cos(a) * far]], [3 + hash(seed, 899) * 12, 5], 0.62 + hash(seed, 900) * 0.2) : null, off = hash(seed, 901) * 90;
+    const R: Role[] = l.map((p) => ({ p, seed: p.seed, calm: p.child ? ['cheer', 'squat', 'left', 'weed', 'danceUp'] : ['left', 'hip', 'right', 'crossed', 'shade', 'behind'], say: p.child ? ['wave'] : ['talk', 'point'] })), me: Party = { x, z, r: 2, people: l, move: () => {} };
+    if (W) {
+      me.find = (t) => { const o = W.at(t + off, O); me.x = o[0]; me.z = o[1]; };
+      me.move = (t) => { const o = W.at(t + off, O); live(R, t, 7, seed); l.forEach((p, k) => {
+        W.beside(t + off, (k - (m - 1) / 2) * 0.72, -hash(p.seed, 902) * 0.3, hash(p.seed, 903) * 0.5, BY); const s = c.people.scale(p); p.x = o[0] + BY[0]; p.z = o[1] + BY[1]; p.y = bed(p.x, p.z); p.yaw = BY[2]; p.speed = 0;
+        if (o[3] > 0) { const d = site.top(p.x, p.z) - p.y; p.next = p.act; p.nextTurn = p.turn; p.over = 1 - smooth(0.05, 0.6, o[3]); if (d > 0.4) { p.act = 'wade'; p.turn = o[4] / (0.9 * s); } else { p.act = undefined; p.speed = o[3] * W.v; p.pace = 0.85 * s; p.phase = o[4]; } }
+      }); };
+    } else {
+      site.take(x, z, 0.7 + m * 0.2);
+      l.forEach((p, k) => { const b = (k / m) * TAU + hash(seed, 903), d = m > 1 ? 0.5 + hash(p.seed, 904) * 0.35 + (p.child ? 0.4 : 0) : 0; p.x = x + Math.sin(b) * d; p.z = z + Math.cos(b) * d; p.yaw = m > 1 ? b + Math.PI + (hash(p.seed, 905) - 0.5) : look + (hash(seed, 906) - 0.5); p.y = bed(p.x, p.z); });
+      me.move = (t) => live(R, t, 6, seed);
+    }
+    out.push(me);
+  }
+  return out;
+}
+/** A wooden boat with somebody at the oars and the rest along for the ride, up the water and back. */
+function boats(c: Ctx, spot: SpotDoc, key: number): Party[] {
+  const { site, people } = c, whole = pathOf(spot.line!, 1), cast = new Cast(c.folk.kin, spot), out: Party[] = [], parts = pieces(site, whole, (x, z) => site.afloat(x, z, 0.3), 24).slice(0, 3), sights = /^(temple|view)$/.test(spot.hours);
+  if (!parts.length) return out;
+  const lines = parts.map(([a, b]) => new Line(site, whole, a, b, FLAT)), total = lines.reduce((s, l) => s + l.len, 0), g: Gone = { s: 0, dir: 1, go: 1, far: 0, steps: 0, turned: 0, grade: 0 };
+  need(c, 'skiff', 'paddle');
+  for (let i = 0, n = Math.ceil(spot.n); n > 0 && i < 30; i++) {
+    const seed = key * 957 + i * 47 + 23; let r = hash(seed, 910) * total, k0 = 0; while (k0 < lines.length - 1 && (r -= lines[k0].len) > 0) k0++;
+    const L = lines[k0], v = 0.75 + hash(seed, 911) * 0.35, rest = 12, off = hash(seed, 912) * ((L.len / v) * 2 + 24) + 40, way = hash(seed, 913) < 0.5 ? 1 : -1;
+    // as far out to the side as there is water all the way
+    let lat = (hash(seed, 914) - 0.5) * (sights ? 60 : 24);
+    for (let j = 0; j < 5; j++, lat *= j > 3 ? 0 : 0.55) { let good = true; for (let s = 0; s <= L.len; s += 6) { along(L.path, L.s0 + s, A); if (!site.afloat(A.x - A.dz * lat, A.z + A.dx * lat, 0.25)) { good = false; break; } } if (good) break; }
+    const crew = sights ? cast.one(seed, { child: false, female: false, kin: c.folk.kin[0] }) : null, l = cast.company(seed + 1, Math.min(sights ? 5 : 3, Math.max(2, n)), { free: false }, 0), all = crew ? [crew, ...l] : l, hue = sights ? pick([0x2f7fa8, 0xc8402f, 0x3f8f5a, 0xe8b93a, 0xe6dfcf], hash(seed, 915)) : pick([0x9a6b42, 0xf0ece0, 0x3f6f5a, 0x8a3a2c], hash(seed, 916)), two = pick([0xf3eee2, 0x7a4a2a, 0xe07a2a], hash(seed, 917));
+    if (!crew) all.sort((a, b) => Number(!!a.child) - Number(!!b.child));
+    n -= all.length;
+    const seat: [number, number][] = [[0, 0.9], [-0.32, -0.3], [0.32, -1.15], [0.32, -0.3], [-0.32, -1.15], [0, -1.95]], R: Role[] = all.slice(1).map((p) => ({ p, seed: p.seed, calm: p.child ? ['sitDangle'] : sights ? ['sit', 'sitPhone', 'sit', 'sitLean'] : ['sit', 'sitArm', 'sitLean'], say: p.child ? undefined : ['sitTalkL', 'sitTalkR'] })), roll = new THREE.Quaternion();
+    let yaw = 0, y = 0;
+    const me: Party = { x: 0, z: 0, r: 4, people: all, find(t) { const q = L.where(t + off, v, rest, g, way as 1 | -1); along(L.path, q.s, A); me.x = A.x - A.dz * lat; me.z = A.z + A.dx * lat; }, move(t) {
+      const q = L.where(t + off, v, rest, g, way as 1 | -1); along(L.path, q.s, A); me.x = A.x - A.dz * lat; me.z = A.z + A.dx * lat;
+      yaw = Math.atan2(A.dx * q.dir, A.dz * q.dir) + q.turned * Math.PI; y = site.top(me.x, me.z) + site.lift(me.x, me.z, t);
+      live(R, t, 9, seed);
+      all.forEach((p, k) => { const [u, w] = turnBy(yaw, seat[k][0], seat[k][1]); p.x = me.x + u; p.z = me.z + w; p.yaw = yaw + (k ? 0 : Math.PI); if (!k) steady(p, 'row', t); sit(p, people, y - 0.018, 0.468); });
+    }, show(t, H) {
+      H.things.put('skiff', me.x, y, me.z, roll.setFromAxisAngle(FORE, 0.015 * Math.sin(t * 1.1 + off)).premultiply(H.flat(yaw)), hue, two);
+      // from each hand out over the side
+      for (const k of [0, 1]) { const h = H.grip(all[0], k), side = k ? 1 : -1, [u, w] = turnBy(yaw, side * 0.77, 0.45); MM.set(me.x + u - h.x, y + 0.56 - h.y, me.z + w - h.z).normalize(); H.things.put('paddle', h.x - MM.x * 0.1, h.y - MM.y * 0.1, h.z - MM.z * 0.1, H.aim(MM, UPP.set(0, 1, 0)), 0x9c7a4e, undefined, 1, 0, 1.35); }
+    } };
     out.push(me);
   }
   return out;
@@ -426,9 +524,11 @@ function skaters(c: Ctx, spot: SpotDoc, key: number): Party[] {
 /** The parties of a spot whose doing is going somewhere. */
 export function travel(c: Ctx, spot: SpotDoc, key: number): Party[] {
   switch (spot.do) {
-    case 'hike': case 'jog': case 'cycle': case 'ride': case 'promenade': case 'climb': case 'row': return spot.line && spot.line.length > 3 ? lineOf(c, spot, key) : [];
+    case 'hike': case 'jog': case 'cycle': case 'ride': case 'promenade': case 'climb': return spot.line && spot.line.length > 3 ? lineOf(c, spot, key) : [];
+    case 'row': { if (!spot.line || spot.line.length < 4) return []; const share = /^(temple|view)$/.test(spot.hours) ? 1 : /^(US|CA|AU|NZ|NO|SE|FI|IS)$/.test(c.cc) ? 0.4 : 0.85, n = Math.max(spot.n * share, 2); return [...boats(c, { ...spot, n }, key), ...(share < 1 && spot.n - n > 0.5 ? lineOf(c, { ...spot, n: spot.n - n }, key + 3) : [])]; }
     case 'stroll': return spot.area ? strollers(c, spot, key) : spot.line ? lineOf(c, { ...spot, do: 'promenade' }, key) : [];
     case 'swim': return spot.area ? swimmers(c, spot, key) : [];
+    case 'wade': return spot.area ? waders(c, spot, key) : [];
     case 'paddle': return spot.area ? paddlers(c, spot, key) : [];
     case 'surf': return spot.area ? surfers(c, spot, key) : [];
     case 'ski': return spot.area ? skiers(c, spot, key) : [];

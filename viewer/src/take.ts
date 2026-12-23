@@ -273,16 +273,16 @@ export class Taker {
 
   /** The whole sky as light, without the sun's own disc: twice as wide as high, north in the middle. */
   private async sky(h: number): Promise<void> {
-    const s = this.app.sky, t = this.target(h * 2, h, 1, THREE.FloatType, ['output']), m = new THREE.MeshBasicNodeMaterial({ depthTest: false, depthWrite: false, fog: false }), disc = (s as N).showDisc;
+    const s = this.app.sky as N, t = this.target(h * 2, h, 1, THREE.FloatType, ['output']), m = new THREE.MeshBasicNodeMaterial({ depthTest: false, depthWrite: false, fog: false }), disc = s.showDisc;
     const v = TSL.uv() as N, az = v.x.sub(0.5).mul(Math.PI * 2), el = v.y.sub(0.5).mul(Math.PI), d = TSL.vec3(az.sin().mul(el.cos()), el.sin(), az.cos().mul(el.cos()).negate());
-    m.colorNode = vec4(s.whole(d), 1);
+    m.colorNode = vec4(s.whole(d).mul(TSL.mix(float(1), s.lift, TSL.smoothstep(0, 0.14, d.y))), 1);
     const o = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m), c = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 2), was = disc?.value;
     c.position.z = 1;
     if (disc) disc.value = 0;
     await this.draw([o], t, c);
     if (disc) disc.value = was;
-const sun = s.sun, light = sun.color.toArray().map((v) => v * sun.intensity), from = sun.position.clone().normalize().toArray();
-    await post(`sky?height=${h}&exposure=${s.exposure}&sun=${light.join()}&from=${from.join()}&air=${[(s as N).extAir, (s as N).extHaze].map((q: N) => q.value.toArray().join()).join()}`, (await this.read(t, 0)) as never);
+const sun = s.sun, light = sun.color.toArray().map((v: number) => v * sun.intensity), from = sun.position.clone().normalize().toArray();
+    await post(`sky?height=${h}&exposure=${s.exposure}&sun=${light.join()}&from=${from.join()}&balance=${s.balance.toArray().join()}&thin=${s.thin.value}&air=${[s.extAir, s.extHaze].map((q: N) => q.value.toArray().join()).join()}`, (await this.read(t, 0)) as never);
     t.dispose();
   }
 
