@@ -275,8 +275,10 @@ def lends(w: World, photos: list) -> None:
 
 def _spans(w: World, W: Writer) -> dict | None:
     """What carries the bridges (kit.py): solid parts, and members one by one."""
-    m, out = w.data.get("spans"), {}
-    if not m:
+    m, out = w.data.get("spans") or {}, {}
+    if fence := w.data.get("fences"):  # (fences.py) apart, because a photo may bring its own
+        out["fences"] = dict(count=len(fence["members"]), file=W.bin("br_fences", fence["members"].T.astype(np.float32).T), groups=W.bin("br_fence_groups", fence["groups"]))
+    if not m and not out:
         return None
     if "index" in m:
         out["mesh"] = dict(vertices=len(m["position"]), **{k: W.bin(f"br_{k}", _near(m[k]) if k == "position" else m[k]) for k in ("position", "normal", "stuff", "colour", "size", "water", "arc", "index", "spans")})

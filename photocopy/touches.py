@@ -7,6 +7,7 @@ the houses are lime-washed, that tree fell years ago. Each such thing is a line 
     {"road": "Rua das Flores", "surface": "stones", "width": 5.5}      a street by its name, or "LAT,LON" for the one nearest
     {"house": "LAT,LON", "wall": "#c99c58", "floor": 3.2}              one house; the words are those of houses.py
     {"plant": "Quercus robur", "at": "LAT,LON", "height": 14}          a tree
+    {"plant": "Carduus nutans", "at": "LAT,LON", "height": 1.2}        or a flower or a bush, by its Latin or its common name (flora_plants.py)
     {"clear": "trees", "at": "LAT,LON", "within": 12}                  what grows there is taken away
     {"gathering": "the cup final", "at": "LAT,LON", "from": "19:30", "to": "22:15", "people": 8000}    what filled the square that day (gatherings.py)
     {"footfall": 6000, "at": "LAT,LON", "to": "LAT,LON", "within": 30, "clock": "shops"}    a street or square with a crowd every day: people in its busiest hour (crush.py)
@@ -162,8 +163,8 @@ def houses(w) -> bool:
 
 def green(w) -> None:
     """Once the trees stand: what is planted and what is cleared."""
-    from . import library
-    T, held, rows = w.data["trees"], w.data.setdefault("library", []), []
+    from . import flora, library
+    T, held, rows, low = w.data["trees"], w.data.setdefault("library", []), [], []
     keep = np.ones(len(T), bool)
     for t in w.data.get("touches") or []:
         if not ("plant" in t or "clear" in t):
@@ -176,9 +177,12 @@ def green(w) -> None:
         if "clear" in t:
             keep &= np.hypot(T[:, 0] - x, T[:, 2] - z) > float(t.get("within", 5))
             continue
+        if small := flora.by_name(str(t["plant"])):
+            low.append((small, x, z, float(np.clip(t.get("height", np.mean(small.h)), .05, 4))))
+            continue
         found = library.stand_in(t["plant"])
         if found is None:
-            _complain(w, f"no tree {t['plant']!r} in the library")
+            _complain(w, f"no tree {t['plant']!r} in the library, nor a flower or a bush in the floras")
             continue
         ident = found[0]
         if ident not in held:
@@ -190,5 +194,8 @@ def green(w) -> None:
     n = len(T) - int(keep.sum())
     T = T[keep]
     w.data["trees"] = np.vstack([T, np.array(rows, np.float32)]) if rows else T
+    w.data["set"] = low
+    if low:
+        w.note("plants by hand", "surveyed", "whoever looked", ", ".join(f"{q.name} ({q.latin})" for q in dict.fromkeys(v[0] for v in low)))
     if n or rows:
         w.note("trees by hand", "surveyed", "whoever looked", f"{len(rows)} planted, {n} taken away")
