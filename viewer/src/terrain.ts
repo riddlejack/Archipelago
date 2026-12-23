@@ -1,7 +1,7 @@
 // The ground: three rings of survey, near to horizon, drawn as patches that get finer toward the eye.
 import * as THREE from 'three/webgpu';
 import {
-  Discard, Fn, If, abs, atan, attribute, cameraPosition, cos, cross, dFdx, dFdy, dot, float, floor, fract, int, ivec2, length, max, mix, mod, normalize, oneMinus, positionLocal, positionWorld,
+  Discard, Fn, If, abs, atan, attribute, cameraPosition, cos, cross, dFdx, dFdy, dot, float, floor, fract, int, ivec2, length, max, min, mix, mod, normalize, oneMinus, positionLocal, positionWorld,
   property, select, sin, smoothstep, step, texture, textureLoad, transformNormalToView, uniformArray, vec2, vec3, vec4,
 } from './nodes';
 import type { Ring, Source, WorldDoc } from './load';
@@ -89,8 +89,16 @@ class RingMesh {
     const patch = attribute('cellAt', 'vec4') as N;
     const xz = patch.xy.add(positionLocal.xz.mul(patch.z));
     mat.positionNode = Fn(() => {
-      const w = vec2(xz).toVar();
-      return vec3(w.x, this.heightNode(w).sub(positionLocal.y.mul(patch.z.mul(0.04).add(0.3))), w.y);
+      const w = vec2(xz).toVar(), h = this.heightNode(w).toVar();
+      // behind a wall whose hollows are drawn as deep as they are, it draws back by as much, or it looks out of them; not at the brink, where a gap would show
+      if (grain) {
+        const much = grain.near(vec3(w.x, h, w.y)).toVar();
+        If(much.greaterThan(0), () => {
+          const s = Math.max(1, ring.cell), up = ([[1, 0], [-1, 0], [0, 1], [0, -1]] as const).map(([a, b]) => this.heightNode(w.add(vec2(a * s, b * s)))).reduce((a, b) => max(a, b)).sub(h).div(s).toVar();
+          h.subAssign(much.mul(smoothstep(1.4, 2.2, up)).mul(min(up, 6)).mul(grain.most));
+        });
+      }
+      return vec3(w.x, h.sub(positionLocal.y.mul(patch.z.mul(0.04).add(0.3))), w.y);
     })();
     groundMaterial(mat, this, colour, normals(h, ring, sky, index > 0 ? afar : null), layers, marks, bed, finer, crisp, index > 0 ? stone : null, index > 0 ? afar : null, index < 3 ? grain : null);
     this.mesh = new THREE.Mesh(this.seen.geo, mat);
