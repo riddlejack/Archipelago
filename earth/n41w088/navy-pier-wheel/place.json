@@ -6,6 +6,7 @@
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
   "view": {"at": [41.89133, -87.60835], "bearing": 60, "when": "2025-09-20T11:00"},
+  "world": true,
   "sources": [
     {"url": "https://en.wikipedia.org/wiki/Navy_Pier", "for": "height, date and number of gondolas"},
     {"url": "https://commons.wikimedia.org/wiki/Category:Centennial_Wheel", "for": "legs, spokes and cabins"},
