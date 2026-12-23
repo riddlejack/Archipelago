@@ -84,7 +84,7 @@ export function tuftShape(ring: typeof TUFTS[number]): THREE.BufferGeometry {
 }
 
 /** The pictures hold their scans' own green, on the mean. The ground has that already, as it was seen here: taken twice it is a green no grass has. */
-const EVEN = [1.007, 0.916, 2.10] as const;
+export const EVEN = [1.007, 0.916, 2.10] as const;
 /** Leaves alive, and withered: what the satellite sees of dry grass is some of both. */
 export const GREEN = [0.085, 0.125, 0.038], STRAW = [0.36, 0.27, 0.14];
 
