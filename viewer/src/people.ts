@@ -232,7 +232,7 @@ export class People {
   scale(p: PersonAt): number { return (p.height ?? this.know(p).who.height) / TALL; }
 
   /** Writes one person into a level's row. */
-  private put(L: Level, i: number, p: PersonAt, time: number): void {
+  private put(L: Level, i: number, p: PersonAt, time: number, shade = false): void {
     const k = this.know(p), s = (p.height ?? k.who.height) / TALL, o = i * 4, sex = k.who.female || k.who.child ? HANDS.length : 0, at = this.frame(p, k, s, time);
     L.a[o] = p.x; L.a[o + 1] = p.y; L.a[o + 2] = p.z; L.a[o + 3] = p.yaw;
     L.b[o] = at[0]; L.b[o + 1] = at[1]; L.b[o + 2] = at[2]; L.b[o + 3] = s;
@@ -247,7 +247,7 @@ export class People {
       const goes = p.speed > 0.23, phone = goes ? k.arm === 'phone' : k.idle === 'phone' || k.idle === 'photo', strap = goes ? k.arm === 'strap' : k.idle === 'strap', bag = k.who.prop === 'handbag' || k.who.prop === 'shopping';
       left = strap ? 2 : 0; right = phone ? 1 : bag ? 2 : 0;
     }
-    L.c[o] = k.row; L.c[o + 1] = sex + left + (sex + right) * 32 + (talks ? 1024 : 0); L.c[o + 2] = at[3]; L.c[o + 3] = at[4];
+    L.c[o] = k.row; L.c[o + 1] = sex + left + (sex + right) * 32 + (talks ? 1024 : 0) + (shade ? 2048 : 0); L.c[o + 2] = at[3]; L.c[o + 3] = at[4];
   }
 
   update(camera: THREE.PerspectiveCamera, time: number): void {
@@ -273,7 +273,7 @@ export class People {
     // after the middle ones, those that only throw a shadow: the near, then those just out of view
     mid.cast = mid.n;
     const seenOnes = later.length;
-    for (let i = 0; i < seenOnes && mid.cast < mid.a.length / 4; i++) this.put(mid, mid.cast++, later[i], time);
+    for (let i = 0; i < seenOnes && mid.cast < mid.a.length / 4; i++) this.put(mid, mid.cast++, later[i], time, true);
     far.cast = far.n;
     this.contact.instanceCount = mid.cast;
     for (const L of this.levels) {

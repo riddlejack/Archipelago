@@ -138,8 +138,8 @@ EYE_Y, SHRINK = 1.6325, 0.986
 def skull_share(P):
     """1 where the head is the same for everybody, as hats and hair lie on it: above the brow, and behind the ears down to the nape."""
     a = np.abs(np.degrees(np.arctan2(P[:, 0], P[:, 2] - HEAD_Z)))
-    low = np.interp(a, [0, 40, 62, 80, 98, 112, 130, 150, 180], [1.672, 1.670, 1.662, 1.668, 1.660, 1.625, 1.585, 1.560, 1.555])
-    return smooth(low, low + np.interp(a, [0, 60, 100, 180], [0.032, 0.032, 0.026, 0.030]), P[:, 1])
+    low = np.interp(a, [0, 40, 62, 80, 98, 112, 130, 150, 180], [1.664, 1.664, 1.658, 1.664, 1.660, 1.625, 1.585, 1.560, 1.555])
+    return smooth(low, low + np.interp(a, [0, 60, 100, 180], [0.050, 0.044, 0.026, 0.030]), P[:, 1])
 
 
 def seated(P, neck):
@@ -151,8 +151,8 @@ def seated(P, neck):
     tall = P[ON][:, 1].max() - e[1]
     s = np.exp(np.mean(np.log([0.152 / wide, 0.194 / deep, 0.1155 / tall])))
     X = (P - [0, e[1], 0]) * s + [0, EYE_Y, 0]
-    front = X[ON][(np.abs(X[ON][:, 0]) < 0.02) & (X[ON][:, 1] > 1.665) & (X[ON][:, 1] < 1.69)][:, 2].max()
-    X[:, 2] += 0.0860 - front
+    front = X[ON][(np.abs(X[ON][:, 0]) < 0.02) & (X[ON][:, 1] > 1.698) & (X[ON][:, 1] < 1.712)][:, 2].max()
+    X[:, 2] += 0.0788 - front  # the plain skull there, so that one brow goes over into the other without a step
     m = skull_share(X)[:, None]
     X = X * (1 - m) + scalp_out(X) * m
     # nothing round the skull stands proud of the plain head; ears, nose and chin may
@@ -494,6 +494,12 @@ ear = smooth(0.070, 0.078, ax) * smooth(1.655, 1.645, M[:, 1]) * smooth(1.55, 1.
 weight = np.where(ear > 0.5, 0.9, weight)
 weight = np.where(np.array([u < 0 for _, u in W]), 0.05, weight)
 NEAR = thin(T, np.array([s[:NS] for s in SHAPES]), weight, 2230, seam, line)
+# the mouth ends in a wall, or one would see through the head
+_e = {(t[a], t[b]) for t in NEAR.tolist() for a, b in ((0, 1), (1, 2), (2, 0))}
+_rim = [(a, b) for a, b in _e if (b, a) not in _e and W[a][1] == W[b][1] == -1 and M[a][2] < 0.056 and M[a][0] + M[b][0] > 1e-5]
+_end = min({i for e in _rim for i in e}, key=lambda i: M[i][0] + 0.01 * M[i][1])
+NEAR = np.concatenate([NEAR, [[b, a, _end] for a, b in _rim if _end not in (a, b)]])
+print("triangles behind the mouth:", 2 * len(_rim))
 # further off a seam is not seen: its points are one
 first = np.array([of_v[v][0] for v in OF])
 T1 = first[NEAR]
@@ -641,8 +647,9 @@ for age, sex in SKINS:
     c = lin(np.asarray(tile_of(Image.open(PACK / f"skins/{age}_caucasian_{sex}/{age}_lightskinned_{sex}_diffuse.png").convert("RGB")), float) / 255)
     c = c / np.median(c[cheek], 0)
     # the light it was photographed in goes; what is left is the skin's own
-    broad = blurred(c, 46, ON_FACE).mean(-1, keepdims=True)
-    c = c / broad ** 0.75
+    wide = blurred(c, 40, ON_FACE)
+    c = c / (wide.mean(-1, keepdims=True) ** 0.40 * wide ** 0.55)
+    c = c / np.median(c[ON_FACE & (WHERE[..., 3] < 0.05) & (pz > 0.02) & (py > 1.56)], 0)
     if age == "young":
         red = c[..., 0] / np.maximum(c[..., 1], 1e-3)
         lips = lips + red / 2
@@ -650,7 +657,8 @@ for age, sex in SKINS:
     fine = c / np.maximum(blurred(c, 5, ON_FACE), 1e-3)
     s_ = np.maximum(s_, grown[..., None])
     c = c * (1 - s_) + (1 + 0.14 * (fine - 1)) * s_  # no roots of anybody's hair
-    c = np.where(ON_FACE[..., None], c, 1)
+    # past the edge of the skin, at the mouth and between the lids, it goes on as at the edge
+    c = c[tuple(ndimage.distance_transform_edt(~ndimage.binary_erosion(ON_FACE, iterations=3), return_distances=False, return_indices=True))]
     sheets.append(c)
 _m = bell(px, 0, 0.030) * bell(py, 1.560, 0.017) * (pz > 0.05)
 lips = smooth(1.12, 1.42, ndimage.gaussian_filter(lips, 1.0)) * smooth(0.25, 0.5, _m) * ON_FACE
@@ -686,6 +694,10 @@ def brow(n):
 
 
 brows = np.maximum(brow("eyebrow002"), 0.8 * brow("eyebrow001"))
+# they were drawn for a frown: the ends by the nose go up, the others down
+_y = -np.gradient(py, axis=1)[ON_FACE & (np.abs(py - 1.65) < 0.012) & (px > 0.01) & (px < 0.05)]  # the face lies on its side in the picture
+_by = np.interp(px, [0.008, 0.024, 0.036, 0.054], [0.0020, 0.0006, 0.0, -0.0018]) / np.median(_y)
+brows = ndimage.map_coordinates(brows, [np.broadcast_to(np.arange(TILE[1])[:, None], (TILE[1], TILE[0])), np.arange(TILE[0]) + _by], order=1)
 # a beard: under the nose, round the mouth, over the jaw and a little way down the neck
 line_ = np.interp(px, [0, 0.026, 0.045, 0.060, 0.070, 0.078], [1.578, 1.577, 1.563, 1.572, 1.598, 1.640])
 beard = smooth(0.004, -0.006, py - line_) * smooth(1.500, 1.520, py) * smooth(-0.022, -0.006, pz) * (1 - smooth(0.076, 0.082, px))

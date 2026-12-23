@@ -51,7 +51,8 @@ function addKit(kit: Kit): void {
   // u across the hand or finger, v how far from its end, crease how near a knuckle; x is how far down the hand, how much it is the back of it, and where across
   const hand: At = (m, _w, i, _r, side, o) => {
     const H = kit.hands[m % HANDS.length], d = H.at[i * 3], [fd, ff, fs] = H.facing.subarray(i * 3);
-    handPoint(m >= HANDS.length, d, H.at[i * 3 + 1], H.at[i * 3 + 2], o.p);
+    const in_ = lerp(0.84, 1, smooth(-0.012, 0.022, d)); // the wrist keeps inside a cuff
+    handPoint(m >= HANDS.length, d, H.at[i * 3 + 1] * in_, H.at[i * 3 + 2] * in_, o.p);
     o.n = nn.set(t * fd + n * fs, t * fs - n * fd, ff).clone();
     o.ao = H.sky[i]; o.u = H.uv[i * 4]; o.v = H.uv[i * 4 + 1]; o.crease = H.uv[i * 4 + 2];
     o.x.set(d, fs, H.uv[i * 4 + 3]);

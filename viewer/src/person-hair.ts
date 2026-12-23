@@ -67,7 +67,7 @@ function shellAt(H: Hair, a: number, f: number, o: THREE.Vector3): void {
   if (H.side > 0.035) t = max(0, 0.134 - hypot(o.x, (y - 1.668) * 1.02, o.z - HEAD_Z)) * sqrt(max(0, 1 - f ** 2.2)); // a ball of it
   if (H.shorn) t = lerp(t, 0.0006, smooth(H.shorn - 0.10, H.shorn + 0.08, f + (C > 0 ? -0.22 * C : 0)));
   t += H.rough * (0.7 * noise((a / PI) * 7, y * 60, 14, 3) + 0.5 * noise((a / PI) * 13, y * 110, 26, 6)) * smooth(1, 0.8, f) * smooth(0, 0.3, f);
-  t -= 0.003 * smooth(0.06, 0, f); // no point at the crown
+  if (H.top > 0.01) t += 0.007 * smooth(0.40, 0.05, f); // round on top, not flat
   if (H.part !== undefined) t -= 0.006 * bell(s0, H.part, 0.006) * smooth(-0.07, -0.02, o.z) * smooth(0.02, 0.1, f);
   if (H.back) t *= lerp(1, smooth(0.45, 0.8, S + max(0, -C)), smooth(1.67, 1.70, y)) * 0.98 + 0.02;
   const dx = o.x, dy = o.y - MID, dz = o.z - HEAD_Z, L = hypot(dx, dy, dz) || 1, k = 1 + max(t, -0.002) / L;
@@ -106,7 +106,7 @@ grid(Part.HAIR, Set.HAIR, HAIR_COLS, SHELL + HANG, (m, _w, c, r, _s, o) => {
   if (!open && r >= SHELL) { o.p.z = lerp(o.p.z, HEAD_Z, 0.06); o.p.x *= 0.94; o.ao = 0.5; } // tucked in at the edge
   if (open > 0) {
     if (r === SHELL + HANG) { o.p.x *= 0.84; o.p.z = lerp(o.p.z, HEAD_Z, 0.16); }
-    o.v = 0.106 + t * (H.hang! + 0.05); o.crease = 0.9 * smooth(0.80, 1, t);
+    o.v = 0.106 + t * (H.hang! + 0.05); o.crease = abs(a) < 1.4 ? 0 : 0.9 * smooth(0.80, 1, t);
     o.ao = lerp(0.92, 0.66, t) * (cos(a) > -0.2 ? 0.88 : 1);
     o.s = { a: BONE.HEAD, b: BONE.CHEST, c: BONE.HEAD, wb: hung(o.p.y), wc: 0 };
   }
@@ -124,7 +124,7 @@ grid(Part.HAIR, Set.HAIR, 12, 9, (m, _w, c, r, _s, o) => {
   const y = tail ? y0 + size * 0.7 - (tail + size) * t : y0 + size * cos(w), R = tail ? size * (0.35 + 0.75 * sin(PI * t ** 0.55)) * (1 - 0.35 * t) * (r === 9 ? 0.25 : r === 0 ? 0.3 : 1) : size * sin(w);
   const z = tail ? z0 + 0.014 * bell(t, 0, 0.2) - 0.022 * sin(PI * t * 0.8) + 0.018 * t : z0, b = 1 + 0.08 * noise((a / PI) * 3, t * 6, 6, 5);
   o.p.set(sin(a) * R * b, y, z + cos(a) * R * b * 0.85);
-  o.ao = 0.9 - 0.25 * max(0, cos(a)); o.u = a * 0.05 + 1; o.v = t * (tail || 0.09); o.crease = tail ? smooth(0.7, 1, t) : 0;
+  o.ao = 0.9 - 0.25 * max(0, cos(a)); o.u = a * 0.13 + 1; o.v = t * (tail || 0.09); o.crease = tail ? smooth(0.7, 1, t) : 0;
   o.s = one(BONE.HEAD);
   if (tail) o.x.set(0, 1, 0); else o.x.set(cos(a), 0.35, -sin(a)).normalize(); // a bun is wound round itself
   return true;
@@ -139,7 +139,7 @@ function toward(H: Hair, d: THREE.Vector3, o: THREE.Vector3): number {
   const a = atan2(d.x, d.z), e = d.y / max(hypot(d.x, d.z), 1e-4);
   let lo = 1.46, hi = 1.7499;
   for (let i = 0; i < 13; i++) { const y = (lo + hi) / 2; scalp(a, y, o); if ((y - MID) / max(hypot(o.x, o.z - HEAD_Z), 1e-4) < e) lo = y; else hi = y; }
-  const f = (CROWN - lo) / (CROWN - hairline(a, H.back ?? 0));
+  const f = (CROWN - lo) / max(CROWN - hairline(a, H.back ?? 0), 1e-3);
   shellAt(H, a, f, o);
   return f;
 }
@@ -194,7 +194,7 @@ function lay(m: number): Float32Array {
         surface(H, a, min(q, 15.98), p);
         if (brow) { const y = p.y; if (t > 0.45) { const s = (t - 0.45) / 0.55; scalp(a, lerp(1.704, 1.715 - H.fringe! * (0.85 + 0.3 * rnd(j, 7)), s), p); p.z += 0.007 + 0.006 * sin(PI * s) - 0.002 * s; p.x *= 1.05; p.y = min(p.y, y); } }
         const flat = hypot(p.x, p.z - HEAD_Z) || 1, n = q < 6 && !brow ? _n.set(p.x, (p.y - MID) * 1.1, p.z - HEAD_Z).normalize() : _n.set(p.x / flat, 0.12, (p.z - HEAD_Z) / flat).normalize();
-        pts.push(p.addScaledVector(n, off * (0.4 + 0.6 * sin(PI * min(t * 1.2, 1))) + (curls ? 0.012 * sin(PI * t) : 0)).clone()); outs.push(n.clone());
+        pts.push(p.addScaledVector(n, lerp(-0.004, off, smooth(0, 0.25, t)) + (curls ? 0.012 * sin(PI * t) : 0)).clone()); outs.push(n.clone());
       }
     } else {
       // a root somewhere on the scalp, and so many steps the way it is combed
@@ -209,8 +209,13 @@ function lay(m: number): Float32Array {
         for (let r = 0; r < DOWN; r++) { const t = r / (DOWN - 1); _q.copy(_d).multiplyScalar(0.11).addScaledVector(_h, L * (t - 0.4)).normalize(); toward(H, _q, _t); outs.push(_q.clone()); pts.push(_t.clone().addScaledVector(_q, lerp(-0.006, off, sin(PI * 0.5 * t) * lerp(0.4, 1, thin)))); }
       } else {
         const L = H.comb === 'tied' ? 9 : H.len! * (0.7 + 0.6 * rnd(j, 5)) * (H.fringe && _d.z > 0.3 && _d.y > 0.4 ? 1.25 : 1), bent = (rnd(j, 6) - 0.5) * 0.5;
-        const go = H.comb === 'tied' ? _p.distanceTo(_q.set(0, H.knot![0], H.knot![1])) * 0.82 : L, q = _d.clone();
-        if (go < 0.03) continue;
+        let go = H.comb === 'tied' ? _p.distanceTo(_q.set(0, H.knot![0], H.knot![1])) * 0.82 : L, q = _d.clone();
+        // how far it gets before the hair ends; it is cut there
+        let far = DOWN - 1;
+        if (H.comb !== 'tied') for (let r = 1; r < DOWN; r++) { toward(H, q, _t); combed(H, q, _t, _h); _h.addScaledVector(q, -_h.dot(q)).normalize(); q.multiplyScalar(hypot(_t.x, _t.y - MID, _t.z - HEAD_Z)).addScaledVector(_h, go / (DOWN - 1)).normalize(); if (toward(H, q, _t) > (H.fringe && _d.z > 0.5 ? 1.3 : 1.0)) { far = r - 1; break; } }
+        q.copy(_d);
+        go *= far / (DOWN - 1);
+        if (go < 0.016) continue;
         for (let r = 0; r < DOWN; r++) {
           const t = r / (DOWN - 1), ff = toward(H, q, _p), top = smooth(1.70, 1.73, _p.y);
           outs.push(q.clone());
@@ -234,15 +239,15 @@ function lay(m: number): Float32Array {
 }
 
 const cards: number[] = [];
-for (let i = 0; i < LOCKS; i++) for (let r = 0; r < DOWN - 1; r++) for (let c = 0; c < ACROSS - 1; c++) { const a = (i * DOWN + r) * ACROSS + c, b = a + 1, d = a + ACROSS, e = d + 1; cards.push(a, d, b, b, d, e); }
+for (let i = 0; i < LOCKS; i++) for (let r = 0; r < DOWN - 1; r++) for (let c = 0; c < ACROSS - 1; c++) { const a = (i * DOWN + r) * ACROSS + c, b = a + 1, d = a + ACROSS, e = d + 1; cards.push(a, b, d, b, e, d); }
 mesh(Part.HAIR, Set.HAIR, LOCKS * DOWN * ACROSS, (m, _w, v, _r, _s, o) => {
   const H = hairs[m];
   if (!H.comb) return false;
   const L = lay(m), c = (v % ACROSS) - 1, r = floor(v / ACROSS) % DOWN, i = floor(v / (ACROSS * DOWN)), q = (i * DOWN + r) * STEP, t = r / (DOWN - 1), w = L[q + 9];
   if (!w) return false;
   _t.fromArray(L, q + 3); _n.fromArray(L, q + 6); _n.addScaledVector(_t, -_n.dot(_t)).normalize(); _a.crossVectors(_t, _n); // to its left, seen from without
-  o.p.fromArray(L, q).addScaledVector(_a, c * w).addScaledVector(_n, c ? -0.22 * w : 0);
-  o.n = _h.copy(_n).addScaledVector(_a, c * 0.45).normalize();
+  o.p.fromArray(L, q).addScaledVector(_a, c * w).addScaledVector(_n, c ? -0.12 * w : 0);
+  o.n = _h.copy(_n).addScaledVector(_a, c * (H.locks![0] === Lock.PLAIT ? 0.8 : 0.22)).normalize();
   o.x.copy(_t);
   const lock = H.locks![floor(hash(i, 3, m) * H.locks!.length) % H.locks!.length], flip = hash(i, 5, m) < 0.5 ? -1 : 1, plait = lock === Lock.PLAIT;
   // which lock, across it and down it: into the right half of the picture with the faces' marks

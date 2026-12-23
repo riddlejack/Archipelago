@@ -126,7 +126,8 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     If(isV(Part.STRAP).or(isV(Part.BAG)).or(isV(Part.DRAPE)), () => { p.xz.addAssign(normalize(p.xz).mul(ease.sub(0.013).max(0).mul(step(1.05, p.y)))); });
     If(isV(Part.VEIL), () => { p.xz.addAssign(normalize(p.xz).mul(ease.sub(0.010).max(0).mul(smoothstep(1.54, 1.46, p.y)))); });
     If(isV(Part.COLLAR).and(l16.z.greaterThan(0.5)), () => { p.assign(vec3(0, 1.45, -0.01)); });
-    if (level) p.addAssign(n.mul(level === 1 ? 0.0025 : 0.006));
+    // what only throws a shadow keeps under the skin of who is drawn in full
+    if (level) p.addAssign(n.mul(level === 1 ? select(C.y.greaterThan(2047), float(-0.004), float(0.0025)) : 0.006));
     If(head.or(isV(Part.HAIR)).or(isV(Part.HAT)).or(isV(Part.VEIL).and(p.y.greaterThan(1.52))), () => { p.assign(p.sub(vec3(0, 1.52, -0.012)).mul(l1.w).add(vec3(0, 1.52, -0.012))); });
     const wb = s2.w.toVar(), wc = fract(s3.x).toVar(), wa = oneMinus(wb.add(wc)).toVar(), b1 = code.div(32).mod(32).toVar(), b2 = code.div(1024).toVar();
     const a = boneAt(T, code.mod(32), B, C), out = qrot(a.q, p).add(a.t).mul(wa).toVar(), no = qrot(a.q, n).mul(wa).toVar(), axis = isV(Part.HAIR).select(extra.xyz, vec3(0, 1, 0)).toVar(), up = qrot(a.q, axis).mul(wa).toVar();
@@ -240,7 +241,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     if (!near) return gone.not();
     // a lock is as many hairs as there are in its picture, and what is under the locks thins out toward its edge
     const lock = texture(kit.marks, vU.xy).r, loose = texture(noiseTexture(), vec2(vU.x.mul(27), vU.y.mul(1.6))).b, lash = part.equal(Part.EYE).and(vX.w.sub(Kind.LASH).abs().lessThan(0.5));
-    const hair = select(vU.z.greaterThan(1.9), lock.greaterThan(0.30), loose.mul(1.5).sub(0.25).greaterThan(vU.z.mul(1.1).sub(0.25)));
+    const hair = select(vU.z.greaterThan(1.9), lock.greaterThan(mix(float(1.02), float(0.30), smoothstep(-0.05, 0.16, fract(vU.y.mul(2)).add(loose.sub(0.5).mul(0.30))))), loose.mul(1.5).sub(0.25).greaterThan(vU.z.mul(1.1).sub(0.25)));
     return gone.not().and(part.notEqual(Part.HAIR).or(hair)).and(lash.not().or(fract(vU.x.mul(16)).sub(0.5).abs().mul(2).add(vU.y.mul(0.9)).lessThan(1.0)));
   })();
   mat.roughnessNode = rough;

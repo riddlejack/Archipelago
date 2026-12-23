@@ -93,9 +93,9 @@ async function unpack(raw: ArrayBuffer): Promise<Kit> {
   const H = Math.ceil((n * 2) / 120), data = new Uint32Array(HEAD_W * H * 4), u16 = (v: number) => Math.round(clamp(v) * 65535), u10 = (v: number) => Math.round(clamp(v * 0.5 + 0.5) * 1022), three = (x: number, y: number, z: number) => (u10(x) | (u10(y) << 10) | (u10(z) << 20)) >>> 0;
   for (let side = 0; side < 2; side++) for (let i = 0; i < n; i++) {
     const o = ((side * n + i) * HEAD_TEXELS) * 4, m = side ? -1 : 1, x = P[i * 3] * m, y = P[i * 3 + 1], z = P[i * 3 + 2], isEye = i >= doc.eye && i < doc.lash;
-    const v = uv[n + i] / 65535, crease = y - hairline(Math.atan2(x, z - HEAD_Z));
+    const open = Math.max(sky[i], 215 * smooth(1.515, 1.490, y)), v = uv[n + i] / 65535, crease = y - hairline(Math.atan2(x, z - HEAD_Z));
     data[o] = (u16(x / 0.4 + 0.5) | (u16((y - 1.4) / 0.4) << 16)) >>> 0;
-    data[o + 1] = (u16(z / 0.4 + 0.5) | (sky[i] << 16) | (((line[i] >> 4) | (beard[i] & 240)) << 24)) >>> 0;
+    data[o + 1] = (u16(z / 0.4 + 0.5) | (open << 16) | (((line[i] >> 4) | (beard[i] & 240)) << 24)) >>> 0;
     data[o + 2] = (three((facing[i] / 127) * m, facing[n + i] / 127, facing[2 * n + i] / 127) | (tag[i] << 30)) >>> 0;
     // the other cheek's picture is the other half of the tile; an eye is round
     data[o + 3] = (Math.round((side && isEye ? 1 - uv[i] / 65535 : uv[i] / 65535) * 4095) | (Math.round((side && i < doc.eye && tag[i] === 0 && uv[i] < 64000 ? doc.mirror - v : v) * 4095) << 12) | (Math.round(clamp(crease / 0.12 + 0.5) * 255) << 24)) >>> 0;
