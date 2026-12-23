@@ -98,7 +98,7 @@ jobs:
           photocopy export worlds/valley --out valley.html
       - name: Every shader it asks for, made by Chrome's own WebGPU
         run: |
-          npm install -g --no-audit --no-fund playwright-core@1.56.1
+          npm install -g --no-audit --no-fund playwright-core@1.63.0
           playwright-core install --only-shell chromium
           node tests/shaders.mjs valley.html
 
