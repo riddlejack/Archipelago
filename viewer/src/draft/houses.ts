@@ -164,7 +164,9 @@ function lots(plot: Plot): Lot[] {
         // the parts are only what rises over it: the outline stands under them
         const body = low.length ? Math.min(...low.map((q) => q.told)) : Math.min(...got.map((q) => (q.from > 2 ? q.from : q.told)));
         whole.told = Math.min(whole.told || Infinity, Math.max(body, 3)); whole.floors = 0; whole.roof = 'flat'; whole.part = true;
-        out.push(whole, ...got);
+        // (from its roof up: lower down their walls would lie in the outline's own)
+        out.push(whole);
+        for (const q of got) if (q.told > whole.told + 0.4) { q.from = Math.max(q.from, whole.told); out.push(q); }
         continue;
       }
     }
@@ -277,16 +279,18 @@ function chooser(plot: Plot) {
   K.forEach((k, i) => most.set(k.family, Math.max(most.get(k.family) ?? 0, wall[i])));
   const [ex, ez] = plot.frame.corner, like = K.map((k, i) => { const all = many.get(sort(k, i))!; return -0.3 * Math.log(k.share / all + 0.004) - 0.45 * Math.log(many.get(kin(k, i))! / all + 0.004); });
   return (l: Lot, c: Company, flat: boolean, party: number): KitHouse => {
-    const la = Math.log(l.area), block = (Math.floor((l.x - ex) / 70) * 7919 + Math.floor((l.z - ez) / 70)) | 0, h = l.told || (l.floors ? l.floors * 3.2 : 0), guess = h || c.high, sure = h ? 1 : 0.35 * c.sure;
+    const la = Math.log(l.area), block = (Math.floor((l.x - ex) / 70) * 7919 + Math.floor((l.z - ez) / 70)) | 0, h = l.told || (l.floors ? l.floors * 3.2 : 0), guess = h || c.high, sure = h ? 1 : 0.35 * c.sure, high = h > 45 && any.has('tower');
     const want = l.use === 'office' ? (h > 34 ? 'tower' : 'flats') : l.use === 'mosque' ? 'church' : l.use === 'temple' ? (EAST.test(plot.kit.cc) ? 'house' : 'church') : l.use, pitched = l.roof ? l.roof !== 'flat' : l.use === 'temple';
     let best = Infinity, who = 0;
     for (let i = 0; i < K.length; i++) {
       const k = K[i], u = k.use;
-      let s = like[i] + 1.1 * Math.min(2.6, Math.abs(la - size[i])) + 0.75 * Math.abs(at[i] - c.where);
-      if (guess) s += (0.7 * sure * Math.min(14, Math.abs(guess - wall[i]))) / Math.max(2.2, guess * 0.16);
-      if (guess > 1.6 * most.get(k.family)! + 2.5) s += 3 * sure;
+      // (a tower is not picked by what is common in the old streets round it, nor by the ground it covers: its likes stand in every part of a big city)
+      let s = high && u === 'tower' ? 0.25 * like[i] + tallest(k.family, guess, l.seed) : like[i] + 1.1 * Math.min(2.6, Math.abs(la - size[i])) + 0.75 * Math.abs(at[i] - c.where);
+      if (guess && !(high && u === 'tower')) s += (0.7 * sure * Math.min(14, Math.abs(guess - wall[i]))) / Math.max(2.2, guess * 0.16);
+      if (guess > 1.6 * most.get(k.family)! + 2.5) s += (high && u !== 'tower' ? 12 : 3) * (high && u === 'tower' ? 0 : sure);
       if (u === 'tower' && guess < 34 && l.area < 6000) s += 4; // (a block of eight floors in an old street is an old one)
-      if (want && any.has(want)) { if (u !== want) s += want === 'church' || want === 'shed' || want === 'civic' ? 6 : u === 'church' || u === 'civic' || u === 'shed' ? 6 : 1; }
+      if (high && u === 'tower') s -= 3;
+      else if (want && any.has(want)) { if (u !== want) s += want === 'church' || want === 'shed' || want === 'civic' ? 6 : u === 'church' || u === 'civic' || u === 'shed' ? 6 : 1; }
       else if (u === 'church' || u === 'civic') s += 9; else if (u === 'shed') s += l.area > 1500 || (l.area < 26 && c.where > 1) ? 0.6 : 3; else if (u === 'tower') s += (h || guess) > 30 ? 0 : 8;
       if (want === 'house' && u === 'flats' && l.area < 260) s += 1.5;
       if (l.use === 'temple' && want === 'house' && k.roof === 'flat') s += 9;
@@ -298,6 +302,14 @@ function chooser(plot: Plot) {
     return K[who];
   };
 }
+/** What towers are faced with, by how high they are: glass above all where they are highest, stone and brick among the lower ones; and each lot its own. */
+const GLAZED = /glass|curtain/, tallest = (family: string, h: number, seed: number): number => {
+  const up = Math.min(1, Math.max(0, (h - 60) / 140)), old = /brick|deco|prewar|mansion|sunny|painted|rendered/.test(family);
+  return (GLAZED.test(family) ? 1.6 - 2.2 * up : old ? 1.2 + 4 * up : 0.9 + 1.2 * up) + 2.6 * roll(seed, dice(family) * 1000 | 0);
+};
+/** The colours towers come in, as light sent back: panes and what is between them in one; and stone, brick or concrete. */
+const PANES: number[][] = [[0.13, 0.18, 0.23], [0.16, 0.21, 0.21], [0.1, 0.125, 0.15], [0.24, 0.28, 0.31], [0.05, 0.055, 0.065], [0.15, 0.115, 0.085], [0.19, 0.23, 0.27]];
+const STONES: number[][] = [[0.44, 0.4, 0.33], [0.37, 0.33, 0.27], [0.52, 0.49, 0.43], [0.3, 0.285, 0.27], [0.36, 0.27, 0.2], [0.42, 0.41, 0.39], [0.26, 0.19, 0.145]];
 /** Where big churches have a dome over the middle, and of what sort. */
 function domed(cc: string, area: number, u: number): House['dome'] {
   if (/^(GE|AM)$/.test(cc)) return area > 90 ? 'cone' : '';
@@ -362,14 +374,32 @@ export async function houses(plot: Plot): Promise<Part> {
   const made: House[] = [], owner: Lot[] = [], F = kit.houses[0].facts.length, by: Record<string, KitHouse[]> = { flat: kit.houses.filter((k) => k.roof === 'flat'), sloped: kit.houses.filter((k) => k.roof !== 'flat') }, same = new Map<string, KitHouse[]>();
   for (const k of kit.houses) { const s = `${k.family}/${k.facts[3]}/${k.facts[56]}`; (same.get(s) ?? (same.set(s, []), same.get(s)!)).push(k); }
   const grounds = new Map<string, number>();
+  // a house told in parts is one house: they are all built as the biggest of them is
+  const chief = new Map<string, number>(), chosen = new Map<string, KitHouse>(), bulk = (l: Lot): number => l.area * Math.max(l.told - l.from, 3), shore = plot.shore;
+  all.forEach((l, i) => { if (l.part) { const was = chief.get(l.group); if (was === undefined || bulk(l) > bulk(all[was])) chief.set(l.group, i); } });
+  const flatness = (l: Lot, c: Company): boolean => { const known = l.told || (l.floors ? l.floors * 3.2 + 0.6 : 0); return l.open || l.roof === 'flat' || (!l.roof && l.use !== 'church' && l.use !== 'temple' && (l.area > 1500 || (known || c.high * c.sure) > 27)) || (l.from > 1 && !l.roof); };
+  const pick = (l: Lot, i: number, flatly: boolean): KitHouse => {
+    const lead = l.part ? chief.get(l.group)! : i;
+    if (!l.part) return choose(l, round[i], flatly, plans[i].party);
+    let k = chosen.get(l.group);
+    if (!k) chosen.set(l.group, (k = choose(all[lead], round[lead], flatness(all[lead], round[lead]), plans[lead].party)));
+    return k;
+  };
+  /** The water a spot lies under, if it does. */
+  const drowned = (x: number, z: number): number | null => { const i = Math.floor(x) + 512, j = Math.floor(z) + 512; return shore && i >= 0 && j >= 0 && i < 1024 && j < 1024 && shore.wet[j * 1024 + i] ? shore.level[j * 1024 + i] : null; };
   all.forEach((l, i) => {
-    const c = round[i], { edges, party } = plans[i], known = l.told || (l.floors ? l.floors * 3.2 + 0.6 : 0), flatly = l.open || l.roof === 'flat' || (!l.roof && l.use !== 'church' && l.use !== 'temple' && (l.area > 1500 || (known || c.high * c.sure) > 27)) || l.from > 1 && !l.roof;
-    const holy = east && l.use === 'temple' && !flatly, k0 = choose(l, c, flatly, party), k = holy ? { ...k0, pitch: Math.max(k0.pitch, 0.58), eaves: 0.5 + Math.min(1.1, Math.sqrt(l.area) * 0.07), roof: 'hipped' as const } : k0, roof: RoofShape = l.roof ?? (flatly || (l.part && l.use !== 'church') ? 'flat' : k.roof);
+    const c = round[i], { edges, party } = plans[i], flatly = flatness(l, c);
+    const holy = east && l.use === 'temple' && !flatly, k0 = pick(l, i, flatly), k = holy ? { ...k0, pitch: Math.max(k0.pitch, 0.58), eaves: 0.5 + Math.min(1.1, Math.sqrt(l.area) * 0.07), roof: 'hipped' as const } : k0, roof: RoofShape = l.roof ?? (flatly || (l.part && l.use !== 'church') ? 'flat' : k.roof);
     const f = Float32Array.from(k.facts);
     // ground
     let lo = Infinity;
     const g: number[] = [];
-    for (const e of edges) { e.ga = plot.ground(e.x, e.z); g.push(e.ga); lo = Math.min(lo, e.ga); }
+    for (const e of edges) {
+      e.ga = plot.ground(e.x, e.z); lo = Math.min(lo, e.ga);
+      // a wall in the water has its floors over it, and nobody's door
+      if (shore && l.far < 2) { const up = drowned(e.x + e.dx * 0.4 - e.dz * 0.9, e.z + e.dz * 0.4 + e.dx * 0.9); if (up !== null) e.ga = Math.max(e.ga, up + 0.9); e.wet = drowned(e.x + e.dx * e.L * 0.5 - e.dz * 0.9, e.z + e.dz * e.L * 0.5 + e.dx * 0.9) !== null; }
+      g.push(e.ga);
+    }
     let o = 0;
     for (const r of l.rings) { const n = r.length / 2; for (let q = 0; q < n; q++) edges[o + q].gb = edges[o + ((q + 1) % n)].ga; o += n; }
     g.sort((a, b) => a - b);
@@ -403,6 +433,7 @@ export async function houses(plot: Plot): Promise<Part> {
     // no two of a street are painted out of one pot
     const kin = same.get(`${k.family}/${k.facts[3]}/${k.facts[56]}`)!, other = kin[Math.floor(roll(l.seed, 12) * kin.length)], infill = [0, 1, 2].every((q) => Math.abs(f[44 + q] - f[q]) < 1e-4), tone = 0.93 + 0.14 * roll(l.seed, 13), warm = 0.03 * (roll(l.seed, 14) - 0.5) * 2;
     if (roll(l.seed, 11) < 0.55) for (const q of [0, 1, 2]) f[q] = other.facts[q];
+    if (k.use === 'tower' && f[3] === (GLAZED.test(k.family) ? 23 : f[3]) && roll(l.seed, 23) < 0.7) { const pot = GLAZED.test(k.family) ? PANES : STONES, c1 = pot[Math.floor(roll(l.seed, 24) * pot.length)]; for (const q of [0, 1, 2]) f[q] = c1[q]; }
     const painted = colour(l.s.props.facade_color), roofed = colour(l.s.props.roof_color);
     for (const q of [0, 1, 2]) f[q] = painted ? painted[q] : Math.min(0.85, f[q] * tone * (1 + warm * (1 - q)));
     if (infill) for (const q of [0, 1, 2]) f[44 + q] = f[q];
@@ -504,7 +535,7 @@ function trades(plot: Plot, made: House[], owner: Lot[]): { n: string | null; k:
   made.forEach((h, i) => {
     if (h.far > 1 || h.hung || h.open || h.use === 'church' || h.use === 'mosque' || h.use === 'temple' || h.use === 'civic' || h.use === 'shed' || owner[i].from > 0.5) return;
     h.edges.forEach((e, j) => {
-      if (e.face !== FRONT || e.beside > h.ground + 3 || e.L < 2.8) return;
+      if (e.face !== FRONT || e.wet || e.beside > h.ground + 3 || e.L < 2.8) return;
       const f: Front = { h, e, have: [], seed: (owner[i].seed + j * 977) | 0 };
       fronts.push(f);
       for (let u = 4; u < e.L + 8; u += 8) cells.add(e.x + e.dx * Math.min(u, e.L), e.z + e.dz * Math.min(u, e.L), f);

@@ -54,7 +54,9 @@ export function boats(plot: Plot, draw: Quad, under: (x: number, z: number) => b
       s += L + 1 + 3 * lot('gap');
     }
   };
-  for (const w of S.walls) along(w);
+  // (those by the spot first: there are only so many)
+  const by = new Map(S.walls.map((w) => [w, Math.min(...w.p.map((q) => Math.hypot(q[0], q[1])))]));
+  for (const w of [...S.walls].sort((a, b) => by.get(a)! - by.get(b)!)) along(w);
   return n;
 }
 

@@ -7,7 +7,7 @@ import { dice, type Plot } from './plot';
 export interface Stream { p: Float64Array; w: number; /** a river, and no mere stream */ big: boolean }
 export interface Named { x: number; z: number; name: string | null }
 interface Fall { verts: number[]; tris: number[]; name: string | null; foot: number[]; way: number[]; high: number; wide: number }
-interface Drop { lip: number[]; foot: number[]; high: number; big: boolean; ring: number }
+interface Drop { lip: number[]; foot: number[]; /** where the valley runs level */ end: number[]; high: number; big: boolean; ring: number }
 
 const MOST = 24, NEAR = 505, STEP = 0.5;
 const mid = (v: number[]): number => { const s = [...v].sort((a, b) => a - b), n = s.length; return n ? (s[(n - 1) >> 1] + s[n >> 1]) / 2 : 0; };
@@ -40,7 +40,12 @@ function drops(plot: Plot, lines: Stream[], named: Named[]): Drop[] {
         let j = i, sheer = false, said = false;
         while (j < n && steep[j]) { sheer ||= fall[j] > (known[j] ? 0.55 : 1) * (ring ? 0.75 : 1); said ||= known[j]; j++; }
         const b = Math.min(j - 1 + look, h.length - 1), top = Math.max(...h.slice(i, i + 3).map((q) => q[2])), foot = Math.min(...h.slice(Math.max(i, b - 3), b + 1).map((q) => q[2]));
-        if (sheer && top - foot >= (said ? 4 : 8) * (ring ? 2.5 : 1)) out.push({ lip: h[i], foot: h[b], high: top - foot, big, ring });
+        if (sheer && top - foot >= (said ? 4 : 8) * (ring ? 2.5 : 1)) {
+          // a coarse survey never saw the foot: it is veiled in spray, and the slope is drawn on through it until the valley runs level
+          let c = b;
+          for (const k = Math.max(1, Math.round(10 / ds)); c + k < h.length && h[c][2] - h[c + k][2] > 0.07 * k * ds && (c - i) * ds < 2.6 * (top - foot);) c++;
+          out.push({ lip: h[i], foot: h[b], end: h[c], high: top - foot, big, ring });
+        }
         i = j;
       }
     };
@@ -60,7 +65,7 @@ function drops(plot: Plot, lines: Stream[], named: Named[]): Drop[] {
   return kept;
 }
 
-function sheet(plot: Plot, { lip, foot, high, big, ring }: Drop, broad: (x: number, z: number, nx: number, nz: number) => number): Fall | null {
+function sheet(plot: Plot, { lip, foot, high, big, ring }: Drop, known: boolean, broad: (x: number, z: number, nx: number, nz: number) => number): Fall | null {
   // straight down the hill, as the slope about it lies; the mapped line only says where
   const cell = plot.lands[ring].cell, mx = (lip[0] + foot[0]) / 2, mz = (lip[1] + foot[1]) / 2, reach = Math.max(4 * cell, 6);
   let gx = 0, gz = 0;
@@ -124,13 +129,41 @@ function sheet(plot: Plot, { lip, foot, high, big, ring }: Drop, broad: (x: numb
   const tris: number[] = [], air = of(grid.map((v) => v.reduce((a, q) => a + q[3], 0) / rows));
   for (let i = 0; i + 1 < cols; i++) if (wet[i] || wet[i + 1]) for (let q = 0; q + 1 < rows; q++) { const a = i * rows + q; tris.push(a, a + 1, a + rows, a + rows, a + 1, a + rows + 1); }
   const last = (j: number): number => mid(of(c.map((_, i) => verts[(i * rows + rows - 1) * 8 + j]))), y = last(1), tall = mid(of(c.map((_, i) => verts[i * rows * 8 + 1]))) - y;
-  if (tall < (ring ? 8 : 2.5) || air.reduce((a, b) => a + b, 0) / air.length < 0.04) return null; // (a stream running quickly over boulders)
+  if (tall < (ring ? 8 : 2.5) || (!known && air.reduce((a, b) => a + b, 0) / air.length < 0.04)) return null; // (a stream running quickly over boulders, unless the map calls it a waterfall)
   return { verts, tris, name: null, foot: [last(0), y, last(2)].map((v) => +v.toFixed(2)), way: [+wx.toFixed(3), +wz.toFixed(3)], high: +tall.toFixed(1), wide: +((much / cols) * wide).toFixed(1) };
+}
+
+/** A coarse survey lays a sheer fall down as a slope. Where the map names a waterfall on one, the slope is stood up again about the named spot,
+ *  between the same brink and the same foot. */
+function plunge(plot: Plot, all: Drop[], named: Named[]): boolean {
+  const { h, n, half, cell } = plot.lands[0];
+  let any = false;
+  for (const { lip, foot: seen, end, high: told, ring } of all) {
+    const near = (x: number, z: number): Named | undefined => [...named].sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0], first = Math.hypot(seen[0] - lip[0], seen[1] - lip[1]), q = near((lip[0] + seen[0]) / 2, (lip[1] + seen[1]) / 2);
+    if (ring || told < 8 || told < 0.45 * first || told > 1.8 * Math.max(first, 1) || !q || Math.hypot(q.x - (lip[0] + seen[0]) / 2, q.z - (lip[1] + seen[1]) / 2) > 0.6 * first + 15) continue;
+    const top = plot.ground(lip[0], lip[1]), foot = plot.ground(end[0], end[1]) < plot.ground(seen[0], seen[1]) ? end : seen, low = plot.ground(foot[0], foot[1]), high = top - low, mx = (lip[0] + foot[0]) / 2, mz = (lip[1] + foot[1]) / 2, far = 0.5 * Math.hypot(foot[0] - lip[0], foot[1] - lip[1]) + 1.3 * high;
+    const i0 = Math.max(1, Math.floor((mx - far + half) / cell)), i1 = Math.min(n - 2, Math.ceil((mx + far + half) / cell)), j0 = Math.max(1, Math.floor((mz - far + half) / cell)), j1 = Math.min(n - 2, Math.ceil((mz + far + half) / cell));
+    let steep = 0, count = 0;
+    for (let j = j0; j <= j1; j += 2) for (let i = i0; i <= i1; i += 2) { const o = j * n + i; count++; if (Math.hypot(h[o + 1] - h[o - 1], h[o + n] - h[o - n]) / (2 * cell) > 2.6) steep++; }
+    if (steep > 0.02 * count) continue; // (a finer one has drawn the face already)
+    const sheer = Math.max(7, Math.hypot(foot[0] - lip[0], foot[1] - lip[1]) / 5), at = clamp((plot.ground(q.x, q.z) - low) / Math.max(high, 1), 0.3, 0.75);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const o = j * n + i, d = Math.hypot((i + 0.5) * cell - half - mx, (j + 0.5) * cell - half - mz);
+      if (d >= far) continue;
+      // what lies past the step keeps a little of its slope: a brow above, a fan of rubble below
+      const t = (h[o] - low) / Math.max(high, 1), up = t > 0 && t < 1 ? 0.93 * clamp((t - at) * sheer + 0.5, 0, 1) + (t > at ? 0.07 : 0.03) * t : t, f = clamp((far - d) / (0.6 * far), 0, 1);
+      h[o] += f * f * (3 - 2 * f) * (up - t) * high;
+    }
+    any = true;
+  }
+  return any;
 }
 
 /** All of them, for water.ts. `broad`: how wide the water is that lies across a spot, 0 where there is none. */
 export function falls(plot: Plot, lines: Stream[], named: Named[], broad: (x: number, z: number, nx: number, nz: number) => number, files: Record<string, unknown>): FallsDoc | null {
-  const all = drops(plot, lines, named).flatMap((d) => sheet(plot, d, broad) ?? []), verts: number[] = [], tris: number[] = [];
+  let found = drops(plot, lines, named);
+  if (named.length && plunge(plot, found, named)) found = drops(plot, lines, named);
+  const all = found.flatMap((d) => sheet(plot, d, named.some((q) => Math.hypot(q.x - (d.lip[0] + d.foot[0]) / 2, q.z - (d.lip[1] + d.foot[1]) / 2) < 40 + 0.6 * d.high), broad) ?? []), verts: number[] = [], tris: number[] = [];
   if (!all.length) return null;
   for (const f of all) {
     const n = verts.length / 8;
