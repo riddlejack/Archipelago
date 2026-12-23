@@ -227,7 +227,8 @@ export class Trimmings {
         const s = sampleLayer(L, select(wood, select(size.x.greaterThan(size.y), at.yx, at), at).div(select(wood, float(1.1), float(1.7))), int(lay.add(0.5))), amt = select(skin.greaterThan(0.5).and(skin.lessThan(2.5)).or(skin.greaterThan(4.5)), float(0.9), float(0)).mul(smoothstep(60, 15, dist)).toVar();
         col.mulAssign(mix(vec3(1), s.tint, amt));
         rough.assign(mix(rough, s.relief.z, amt));
-        n.assign(normalize(n.add(T.mul(s.relief.x.mul(amt).mul(0.6))).sub(B.mul(s.relief.y.mul(amt).mul(0.6)))));
+        const deep = amt.mul(select(wood.or(is(SKIN.brick)), float(0.6), float(0.14))); // sills and bands are of rubbed stone or smooth render
+        n.assign(normalize(n.add(T.mul(s.relief.x.mul(deep))).sub(B.mul(s.relief.y.mul(deep)))));
         If(is(SKIN.iron), () => { rough.assign(0.48); });
         // a glazed gallery: boards to the elbow, small panes over them, a row of coloured ones at the top
         If(is(SKIN.gallery).and(ax.y.lessThan(0.5)), () => {
