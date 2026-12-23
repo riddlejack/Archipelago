@@ -163,9 +163,10 @@ def mitre(path, closed=False):
     return m
 
 
-def moulding(M, path, profile, closed=False, kind=TRIM, ends=True):
+def moulding(M, path, profile, closed=False, kind=TRIM, ends=True, own=0):
     """A shape drawn along a wall: `profile` is (metres out, height) from the bottom up, `path` runs left to right seen
-    from outside. This is every cornice, plinth, string course and rail."""
+    from outside. This is every cornice, plinth, string course and rail. The first `own` faces of it are of the wall's own stone."""
+    plain = getattr(M, "plain", False)
     p = np.asarray(path, float)
     if len(p) < 2:
         return
@@ -189,7 +190,9 @@ def moulding(M, path, profile, closed=False, kind=TRIM, ends=True):
             if l < 1e-4:
                 continue
             q = (nx * dy / l, -do / l, nz * dy / l)
+            M.plain = plain or k < own
             M.face([A[k], B[k], B[k + 1], A[k + 1]], q, kind, [(0, 0), (L % 600, 0), (L % 600, l), (0, l)])
+    M.plain = plain
     if ends and not closed:
         for s, i, o in ((-1, 0, 0), (1, len(p) - 1, -1)):
             d = p[1] - p[0] if s < 0 else p[-1] - p[-2]
@@ -295,14 +298,14 @@ def pilaster(M, a, d, u, w, y0, y1, o, rich=True):
         M.ledge(at(a, d, u - w * 0.58), at(a, d, u + w * 0.58), y1 - cap, y1, o * 1.4)
 
 
-def entablature(M, path, y, h, o, closed=False, dentils=False, back=0.0, fine=True):
-    """Architrave, frieze and cornice: h high, its top edge standing out by about 0.45 h."""
+def entablature(M, path, y, h, o, closed=False, dentils=False, back=0.0, fine=True, own=False):
+    """Architrave, frieze and cornice: h high, its top edge standing out by about 0.45 h. `own`: all but the cornice is of the wall's own stone."""
     k = o + h * 0.42
     if not fine:
         moulding(M, path, [(o, y), (o + h * 0.05, y + h * 0.30), (o, y + h * 0.33), (o, y + h * 0.68), (k, y + h * 0.82), (k, y + h), (-back, y + h + 0.02)], closed)
         return
     moulding(M, path, [(-back, y), (o, y), (o, y + h * 0.13), (o + h * 0.03, y + h * 0.13), (o + h * 0.03, y + h * 0.27), (o + h * 0.07, y + h * 0.31), (o, y + h * 0.33), (o, y + h * 0.66),
-                       (o + h * 0.10, y + h * 0.71), (o + h * 0.10, y + h * 0.77), (k * 0.92, y + h * 0.80), (k * 0.92, y + h * 0.90), (k, y + h), (-back, y + h + 0.02)], closed)
+                       (o + h * 0.10, y + h * 0.71), (o + h * 0.10, y + h * 0.77), (k * 0.92, y + h * 0.80), (k * 0.92, y + h * 0.90), (k, y + h), (-back, y + h + 0.02)], closed, own=9 if own else 0)
     if dentils:
         p = np.asarray(path, float)
         for i in range(len(p) if closed else len(p) - 1):
@@ -371,7 +374,7 @@ def opening(M, a, d, u, w, y0, y1, arch=2, kind=HOLE, frame=0.18, proud=0.10, o=
     frame stands out and the opening is a pane just clear of the wall, which from a few metres reads as depth."""
     n = out(d)
     P = lambda x, y, k: (a[0] + d[0] * (u + x) + n[0] * (o + k), y, a[1] + d[1] * (u + x) + n[1] * (o + k))
-    curve = (8 if w > 1.5 else 6) if fine else 4
+    curve = (18 if w > 3 else 12 if w > 2.2 else 8 if w > 1.5 else 6) if fine else 4
     q = arc(w, y0, y1, arch, curve)
     if kind is not None:  # without one it is a blind arch: a moulding alone
         # what lies behind is drawn by the page, which has to know how wide and high the opening is, and where in it each corner lies
@@ -502,18 +505,33 @@ def clock(M, c, d, y, r, dark=False, fine=True):
 
 # ---------------------------------------------------------------------------------------------------- tops
 
-# Roman capitals as strokes in a box one high: thick ones lean or stand as a broad pen leaves them
-STROKES = {"A": "0,0 .36,1 .72,0|.16,.36 .56,.36", "B": "0,0 0,1 .36,1 .5,.88 .5,.66 .34,.54 0,.54|.34,.54 .56,.4 .56,.14 .38,0 0,0", "C": ".72,.84 .5,1 .24,1 0,.7 0,.3 .24,0 .5,0 .72,.16", "D": "0,0 0,1 .36,1 .7,.7 .7,.3 .36,0 0,0",
-           "E": ".48,1 0,1 0,0 .48,0|0,.53 .4,.53", "F": ".48,1 0,1 0,0|0,.53 .4,.53", "G": ".72,.84 .5,1 .24,1 0,.7 0,.3 .24,0 .5,0 .72,.14 .72,.42 .5,.42", "H": "0,0 0,1|.62,0 .62,1|0,.52 .62,.52", "I": "0,0 0,1",
-           "L": "0,1 0,0 .46,0", "M": "0,0 .1,1 .42,.2 .74,1 .84,0", "N": "0,0 0,1 .64,0 .64,1", "O": ".24,0 0,.3 0,.7 .24,1 .5,1 .74,.7 .74,.3 .5,0 .24,0", "P": "0,0 0,1 .36,1 .52,.86 .52,.62 .36,.48 0,.48",
-           "Q": ".24,0 0,.3 0,.7 .24,1 .5,1 .74,.7 .74,.3 .5,0 .24,0|.42,.1 .8,-.16", "R": "0,0 0,1 .36,1 .52,.86 .52,.66 .36,.54 0,.54|.3,.54 .64,0", "S": ".5,.88 .3,1 .1,.92 .04,.74 .16,.58 .4,.44 .52,.26 .44,.08 .24,0 .02,.12",
-           "T": "0,1 .64,1|.32,1 .32,0", "U": "0,1 0,.26 .18,0 .42,0 .6,.26 .6,1", "V": "0,1 .34,0 .68,1", "X": "0,0 .62,1|0,1 .62,0", "Y": "0,1 .32,.5 .64,1|.32,.5 .32,0", "Z": "0,1 .56,1 0,0 .56,0"}
+# Roman capitals in a box one high, as they are cut on old stone: round letters as wide as they are high, E, S and P half of that.
+# "x,y x,y" is a stroke of straight pieces, "@x,y,across,up,from,to" a piece of an oval, in degrees from the right going up
+STROKES = {"A": "0,0 .4,1 .8,0|.17,.36 .64,.36", "B": "0,0 0,1 .24,1 @.24,.76,.22,.24,90,-90 0,.52|.24,.52 @.27,.26,.27,.26,90,-90 0,0", "C": "@.5,.5,.5,.5,42,318", "D": "0,0 0,1 .3,1 @.3,.5,.52,.5,90,-90 0,0",
+           "E": ".46,1 0,1 0,0 .5,0|0,.52 .4,.52", "F": ".46,1 0,1 0,0|0,.52 .4,.52", "G": "@.5,.5,.5,.5,42,318|.88,.13 .88,.42", "H": "0,0 0,1|.72,0 .72,1|0,.52 .72,.52", "I": "0,0 0,1",
+           "J": ".2,1 .2,.1 .02,-.14", "K": "0,0 0,1|.6,1 0,.44|.2,.62 .68,0", "L": "0,1 0,0 .5,0", "M": "0,0 .14,1 .5,.12 .86,1 1,0", "N": "0,0 0,1 .76,0 .76,1", "O": "@.5,.5,.5,.5,90,450", "P": "0,0 0,1 .24,1 @.24,.74,.27,.26,90,-90 0,.48",
+           "Q": "@.5,.5,.5,.5,90,450|.52,.06 1.1,-.2", "R": "0,0 0,1 .24,1 @.24,.75,.26,.25,90,-90 0,.5|.26,.5 .72,0", "S": "@.25,.75,.22,.25,40,250 @.25,.27,.25,.27,70,-140", "T": "0,1 .76,1|.38,1 .38,0", "U": "0,1 0,.32 @.33,.32,.33,.32,180,360 .66,1",
+           "V": "0,1 .39,0 .78,1", "W": "0,1 .3,0 .56,.9 .82,0 1.12,1", "X": "0,0 .72,1|0,1 .72,0", "Y": "0,1 .36,.5 .72,1|.36,.5 .36,0", "Z": "0,1 .66,1 0,0 .66,0", "·": ".02,.44 .1,.58"}
+
+
+def _stroke(s: str) -> np.ndarray:
+    out = []
+    for q in s.split():
+        if q[0] == "@":
+            x, y, a, b, t0, t1 = (float(v) for v in q[1:].split(","))
+            t = np.radians(np.linspace(t0, t1, max(4, round(abs(t1 - t0) / 24)) + 1))
+            out += list(zip(x + a * np.cos(t), y + b * np.sin(t)))
+        else:
+            out.append(tuple(float(v) for v in q.split(",")))
+    q = np.array(out)
+    return q[np.r_[True, np.hypot(*np.diff(q, axis=0).T) > 1e-3]]
 
 
 def inscribe(M, a, d, u, y, h, text, room=1e9, o=0.02, kind=IRON, back=None):
-    """Letters h high along a wall, centred u along it, their feet on y; smaller if there is not the room. `back` says how far the wall stands back at a place along it."""
-    signs = [[np.array([[float(v) for v in q.split(",")] for q in s.split()]) for s in STROKES.get(ch, "").split("|") if s] for ch in text]
-    wide = [max(g[:, 0].max() for g in got) + .26 if got else .46 for got in signs]
+    """Letters h high along a wall, centred u along it, their feet on y; smaller if there is not the room. `back` says how far the wall stands back at a place along it.
+    Drawn as with a broad pen: what falls to the right is thick, what climbs is thin, and every end on a line has its small foot."""
+    signs = [[_stroke(s) for s in STROKES.get(ch, "").split("|") if s] for ch in text]
+    wide = [max(g[:, 0].max() for g in got) + .28 if got else .42 for got in signs]
     if not any(signs):
         return
     h = min(h, room / sum(wide))
@@ -524,11 +542,18 @@ def inscribe(M, a, d, u, y, h, text, room=1e9, o=0.02, kind=IRON, back=None):
     for g in lines:
         off = o - (back(u + (float(g[:, 0].mean()) - pen / 2) * h) if back else 0.0)
         P = lambda x, v: (*(q := at(a, d, u + (x - pen / 2) * h, off))[:1], y + v * h, q[1])
-        for p, q in zip(g, g[1:]):
-            t = (q - p) / max(np.hypot(*(q - p)), 1e-6)
-            w = .092 if abs(t[1]) > .5 and t[0] * t[1] <= .02 else .055
-            e, f = np.array([-t[1], t[0]]) * w, t * .03
-            M.face([P(*v) for v in (p - f - e, q + f - e, q + f + e, p - f + e)], (n[0], 0, n[1]), kind)
+        T = np.diff(g, axis=0)
+        T /= np.maximum(np.hypot(T[:, 0], T[:, 1]), 1e-6)[:, None]
+        W = [.034 + .058 * abs(t[1]) ** 1.5 * (.45 if t[0] * t[1] > .02 and len(g) < 6 else 1) for t in T]
+        side = np.array([-T[:, 1], T[:, 0]]).T
+        at_ = [side[0] * W[0]] + [(side[i - 1] * W[i - 1] + side[i] * W[i]) / 2 if T[i - 1] @ T[i] > .7 else None for i in range(1, len(T))] + [side[-1] * W[-1]]
+        for i, (p, q) in enumerate(zip(g, g[1:])):  # along a curve each piece ends where the next begins; at a corner it runs on a little
+            e0, e1 = side[i] * W[i] if at_[i] is None else at_[i], side[i] * W[i] if at_[i + 1] is None else at_[i + 1]
+            f0, f1 = (T[i] * .03 if at_[k] is None or k in (0, len(T)) else 0 for k in (i, i + 1))
+            M.face([P(*v) for v in (p - f0 - e0, q + f1 - e1, q + f1 + e1, p - f0 + e0)], (n[0], 0, n[1]), kind)
+        for p, t in ((g[0], T[0]), (g[-1], T[-1])):
+            if abs(t[1]) > .7 and min(abs(p[1]), abs(p[1] - 1)) < .01 and h > .3:
+                M.face([P(p[0] - .15, p[1] - .02), P(p[0] + .15, p[1] - .02), P(p[0] + .15, p[1] + .025), P(p[0] - .15, p[1] + .025)], (n[0], 0, n[1]), kind)
 
 
 def cross(M, c, y, h, d=(1.0, 0.0), form="latin", ball=True, kind=GILT):
@@ -578,7 +603,7 @@ def balustrade(M, path, y, h=1.05, closed=False, fine=True, every=4.0, posts=Tru
     n = len(p) if closed else len(p) - 1
     L = [math.hypot(*(p[(i + 1) % len(p)] - p[i])) for i in range(n)]
     each = 0.36 * max(1.0, h / 1.05)  # a taller rail has stouter ones
-    open_ = fine and sum(L) / each < budget and afford(M, "balusters", int(sum(L) / each), 520)
+    open_ = fine and sum(L) / each < budget and afford(M, "balusters", int(sum(L) / each), 700)
     t = 0.13
     moulding(M, path, [(-t, y + h * 0.84), (t, y + h * 0.84), (t * 1.5, y + h * 0.9), (t * 1.5, y + h), (-t * 1.5, y + h), (-t * 1.5, y + h * 0.9), (-t, y + h * 0.84)], closed)
     moulding(M, path, [(t * 1.2, y), (t * 1.2, y + h * 0.18), (-t * 1.2, y + h * 0.18), (-t * 1.2, y)], closed)

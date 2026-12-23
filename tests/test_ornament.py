@@ -61,7 +61,7 @@ def test_letters_read_left_to_right_and_fit_the_room():
 
 def test_every_inscription_has_its_letters():
     assert all(ch in o.STROKES or ch == " " for t in landmarks.INSCRIBED.values() for ch in t)
-    assert landmarks.inscribed({"name": "Basilica di San Pietro", "names": {"common": {"en": "Saint Peter's Basilica"}}}).startswith("IN HONOREM")
+    assert landmarks.inscribed({"name": "Basilica di San Pietro", "names": {"common": {"en": "Saint Peter's Basilica"}}}).startswith("IN·HONOREM")
     assert landmarks.inscribed({"name": "Pizzeria da Marco"}) == ""
 
 

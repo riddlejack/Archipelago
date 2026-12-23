@@ -19,6 +19,7 @@ from pathlib import Path
 
 import numpy as np
 import shapely
+from shapely.affinity import translate
 
 from . import facades as fa
 
@@ -32,7 +33,7 @@ WORDS = {
     "wall": "colour, #rrggbb, as it is in plain daylight", "trim": "of the stone or iron round windows and doors", "sash": "of the window frames", "door": "of doors and shutters", "laid": "a wall material of the library, e.g. brick-buff-face",
     "cornice": "[how far it stands out, how tall], metres; 0 out: a bare strip of wall over the windows", "top": "colour of the cornice or that strip; a strip is brick where the colour is a brick's, render where it is a gray", "brackets": "true or false", "pediment": "arch: a round gable on the cornice",
     "blind": "every how many windows one is bricked up", "stripes": "string courses of darker brick: true", "belts": "darker courses at the feet and heads of the windows: true", "frieze": "metres of smooth band right over the top windows, in the trim's colour", "arched": "which floor has round heads, counted from the top", "band": "0 to 1, how strong the line between floors is",
-    "stairhead": "false: no box or tank stands on the roof", "escape": "a fire escape on the front: true or false, or true with its paint: black, rust or trim", "shop": "true or false", "stoop": "steps up to the door: true or false", "units": "0 to 1, windows with an air conditioner", "moved": "[metres east, metres north] from where the map has it, half a metre or so",
+    "stairhead": "false: no box or tank stands on the roof", "escape": "a fire escape on the front: true or false, or true with its paint: black, rust or trim", "shop": "true or false", "stoop": "steps up to the door: true or false", "units": "0 to 1, windows with an air conditioner", "with": "the start of the key of the house next to it, when both are one building behind one front", "cross": "false: no cross on a church's spire", "moved": "[metres east, metres north] from where the map has it, half a metre or so",
     "gone": "true: it does not stand there",
 }
 
@@ -74,6 +75,31 @@ def tell(w, said: list[dict], who: str = "told") -> list[str]:
         out[key] = t
     w.data.setdefault("fronts", {})[who] = out
     return wrong
+
+
+def placed(found: list, said: dict) -> list:
+    """The outlines of a map, (tags, outline, ...), as somebody who has looked at the houses would draw them."""
+    out, told = [], lambda q: said.get(q[0]["id"], {}).get("told") or {}
+    taken = {}
+    for q in found:
+        if pre := told(q).get("with"):
+            taken |= {o[0]["id"]: q[0]["id"] for o in found if o[0]["id"].startswith(pre)}
+    for q in found:
+        t, (p, poly, *rest) = told(q), q
+        if p["id"] in taken and taken[p["id"]] != p["id"]:
+            continue
+        if more := [o[1] for o in found if taken.get(o[0]["id"]) == p["id"]]:
+            one = shapely.union_all([poly, *more]).buffer(.3, join_style="mitre").buffer(-.3, join_style="mitre")  # over the crack that maps leave between two houses
+            poly = one if one.geom_type == "Polygon" else poly
+        if m := t.get("moved"):
+            poly = translate(poly, m[0], -m[1])
+        if t.get("height") and p.get("parts") and (top := max((float(a.get("height") or 0) for a, _ in p["parts"]), default=0)) > 0:  # a mapped spire is a guess more often than its outline is
+            k = t["height"] / top
+            p = {**p, "height": t["height"], "parts": [({**a, **{h: float(a[h]) * k for h in ("height", "min_height", "roof_height") if a.get(h)}}, g) for a, g in p["parts"]]}
+        if t.get("cross") is False:
+            p = {**p, "crossless": True}
+        out.append((p, poly, *rest))
+    return out
 
 
 def dressed(t: dict | None, f: fa.Family) -> fa.Family:
