@@ -5,11 +5,10 @@ from __future__ import annotations
 import gzip
 import json
 import math
-import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
 import cv2
@@ -17,7 +16,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, bridges, cliffs, close, coast, drywall, embank, falls, flora, fronts, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, solid, stairs, strata, surface, trees, upright, views, water
+from . import __version__, bridges, cliffs, close, coast, column, drywall, embank, falls, flora, fronts, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, solid, stairs, strata, surface, trees, upright, views, water
 from . import buildings as B
 from .raster import Grid, fill
 from .sources import aurora, canopy, dem, gbif, heights, imagery, lidar, overture, weather
@@ -52,7 +51,7 @@ class World:
             m = np.isnan(out) & g.contains(x, z, g.cell)
             if m.any():
                 out[m] = g.sample(a, x[m], z[m])
-        return np.nan_to_num(out) + close.more(self, x, z)
+        return np.nan_to_num(out) + relief.more(self, x, z) + close.more(self, x, z)
 
     def footing(self, x: float, z: float) -> float:
         """What somebody at this spot stands on: the ground, a bridge, or a jetty or a boat where the map says still water."""
@@ -678,6 +677,10 @@ def _trees(w: World):
         w.data["trees"] = np.zeros((0, 12), np.float32)
         return
     T = np.vstack(out).astype(np.float32)
+    # from the air a cliff's own edge passes for a tree as tall as the drop: nothing roots in a face, and on a steep slope less is tree than it seems
+    lean = np.hypot(*(w.height(T[:, 0] + 2 * a, T[:, 1] + 2 * b) - w.height(T[:, 0] - 2 * a, T[:, 1] - 2 * b) for a, b in ((1, 0), (0, 1)))) / 4
+    T[:, 2] = np.maximum(T[:, 2] - 1.6 * np.maximum(lean - .5, 0), np.minimum(T[:, 2], 1.8))
+    T = T[lean < 1.05 + .5 * rng.random(len(T))]
     near = g0.contains(T[:, 0], T[:, 1])
     roads = [(q, surface.width_of(f) / 2) for f in w.data["near"].get("segment", []) if f.props.get("subtype") == "road" and f.props.get("class") in surface.CARRIAGE and not surface.raised(f)
              for q in getattr(f.geom, "geoms", [f.geom]) if q.length > 2]
@@ -936,13 +939,11 @@ def _unshade(w: World):
     air, g = w.data.get("aerial"), w.grids[0]
     if air is not None and 2 * g.half / air.shape[0] < 1.5 and len(w.data["near"].get("building", [])) < 40:  # (in a town the streets are painted by rule)
         w.data["aerial"] = surface.sunlit(air, 2 * g.half / air.shape[0])
-    days = sorted({m for m in re.findall(r"_(20\d{6})_", " ".join(w.data.get("passes") or []))})
-    if not days:
+    sun = surface.passing(w.data.get("passes"), w.frame.lat, w.frame.lon)
+    w.data["sat_mid"] = w.data["sats"][1]
+    if sun is None:
         return
-    lat, lon = w.frame.lat, w.frame.lon
-    at = [geo.sun(lat, lon, datetime.strptime(d, "%Y%m%d").replace(tzinfo=timezone.utc) + timedelta(hours=10.6 - lon / 15)) for d in days]
-    high = float(np.mean([a[0] for a in at]))
-    way = math.atan2(sum(math.sin(math.radians(a[1])) for a in at), sum(math.cos(math.radians(a[1])) for a in at))
+    high, way = sun
     if high < 8:
         return
     for r in (0, 1):
@@ -1000,6 +1001,7 @@ def build(w: World, log=None) -> World:
     w.ground[1] = cliffs.plumb(w.ground[1], w.grids[1].cell)
     if w.data.get("ahead"):
         w.data["ahead"]["ground"] = cliffs.plumb(w.data["ahead"]["ground"], w.data["ahead"]["grid"].cell)
+    w.data["lay"] = {r: w.ground[r].copy() for r in (1, 2) if r < len(w.ground)}
     stairs.climb(w)
     bridges.split(w.data["near"])
     bridges.find(w)
@@ -1014,6 +1016,9 @@ def build(w: World, log=None) -> World:
     embank.sharp(w)
     _classes(w)
     log("ground painted")
+    column.find(w, log)
+    relief.settle(w)
+    w.data.pop("lay")
     if strata.lay(w):
         log(f"the cliffs' stone as photographs show it: {len(w.data['walls'])} walls")
     cliffs.skin(w, log)

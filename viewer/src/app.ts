@@ -15,6 +15,7 @@ import { Plants } from './plants';
 import { Water } from './water';
 import { Life } from './life';
 import { Rocks } from './rocks';
+import { Afar } from './afar';
 import { NEAR, PhotoLayer, aim, standing } from './photo';
 import { Show } from './show';
 import { moon, sun } from './astro';
@@ -92,7 +93,8 @@ export class App {
     const surfaces = doc.materials && this.q.get('rock') !== 'old' ? await Surfaces.load(this.src, doc.materials.list, doc.materials.steep) : null;
     const grain = surfaces && doc.cliffs?.kind && surfaces.at(doc.cliffs.kind) >= 0 ? new Grain(surfaces, doc.cliffs.kind) : null;
     const lying = surfaces && doc.floor ? new Floor(surfaces, doc.floor, this.sky.sunDir, doc.plants?.sward) : null;
-    [this.terrain, this.cliffs, this.buildings, this.trees] = await Promise.all([Terrain.load(this.src, doc, layers, reliefs, lying), Cliffs.load(this.src, doc, layers, reliefs, grain, this.sky.sunDir), Buildings.load(this.src, doc, layers, this.sky), Trees.load(this.src, doc, this.sky, this.renderer)]);
+    const afar = this.q.get('afar') === 'off' ? null : await Afar.load(this.src, doc.column, surfaces, doc.cliffs?.kind, doc.plants?.kind ?? '', this.sky.sunDir);
+    [this.terrain, this.cliffs, this.buildings, this.trees] = await Promise.all([Terrain.load(this.src, doc, layers, reliefs, afar, lying), Cliffs.load(this.src, doc, layers, reliefs, grain, this.sky.sunDir, afar), Buildings.load(this.src, doc, layers, this.sky), Trees.load(this.src, doc, this.sky, this.renderer)]);
     this.water = await Water.load(this.src, doc, this.sky, this.renderer);
     this.plants = await Plants.load(this.src, doc, this.sky, this.terrain, layers, this.water);
     this.terrain.shadeFor(this.sky.sun.shadow);

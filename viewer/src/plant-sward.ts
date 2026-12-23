@@ -19,7 +19,8 @@ type N = any;
 export interface Ring { size: number; per: number; rows: number[]; band: [number, number, number, number]; face: number; stone?: boolean; thin?: boolean }
 const STONES: Ring[] = [
   { size: 2, per: 19, rows: [], band: [-2, -1, 5, 8], face: 0, stone: true },
-  { size: 8, per: 4, rows: [], band: [5, 8, 40, 62], face: 0, stone: true },
+  { size: 4, per: 4.5, rows: [], band: [5, 8, 17, 23], face: 0, stone: true },
+  { size: 8, per: 2.5, rows: [], band: [17, 23, 40, 62], face: 0, stone: true },
 ];
 const ROWS = 17;
 
@@ -164,17 +165,24 @@ export function stone(detail: number, r: () => number, rough = 0.16, flat = 0.62
   return { p: g.getAttribute('position').array as Float32Array, n: g.getAttribute('normal').array as Float32Array, idx };
 }
 
-/** The same from afar: the top of a stone in eight faces. */
-function lump(r: () => number): { p: Float32Array; n: Float32Array; idx: number[] } {
-  const p: number[] = [0, 0.6, 0], sx = 0.8 + r() * 0.4, idx: number[] = [], K = 5;
-  for (let i = 0; i < K; i++) { const a = (i / K) * 6.283 + r() * 0.5, q = 0.85 + r() * 0.25; p.push(Math.cos(a) * q * sx, -0.12 - r() * 0.1, (Math.sin(a) * q) / sx); idx.push(0, 1 + ((i + 1) % K), 1 + i); }
-  const n = p.map((v, i) => (i % 3 === 1 ? (i === 1 ? 1 : 0.45) : i < 3 ? 0 : v * 0.9));
+/** The same from afar: the top of a stone, as a low roof of five faces or, `round`, with a shoulder to it. A tip and a rim alone make a tent. */
+function lump(r: () => number, round: boolean): { p: Float32Array; n: Float32Array; idx: number[] } {
+  const K = 5, sx = 0.8 + r() * 0.4, at = Array.from({ length: K }, (_, i) => ({ a: (i / K) * 6.283 + r() * 0.5, q: 0.85 + r() * 0.25, y: -0.12 - r() * 0.1 })), idx: number[] = [];
+  const p = [(r() - 0.5) * 0.2, round ? 0.6 : 0.42, (r() - 0.5) * 0.2], ring = (out: number, y: (i: number) => number, turn = 0) => at.forEach((v, i) => p.push(Math.cos(v.a + turn) * v.q * out * sx, y(i), (Math.sin(v.a + turn) * v.q * out) / sx));
+  if (round) ring(0.72, () => 0.4 + r() * 0.06, 0.6);
+  ring(1, (i) => at[i].y);
+  for (let i = 0; i < K; i++) {
+    const j = (i + 1) % K, a = 1 + i, b = 1 + j;
+    idx.push(0, b, a);
+    if (round) idx.push(a, b, b + K, a, b + K, a + K);
+  }
+  const n = p.map((v, i) => { const k = Math.floor(i / 3); return i % 3 === 1 ? (k ? (round && k <= K ? 0.8 : 0.45) : 1) : k ? v * (round && k <= K ? 0.8 : 0.9) : 0; });
   return { p: Float32Array.from(p), n: Float32Array.from(n), idx };
 }
 
 function pebbles(ring: Ring): THREE.BufferGeometry {
-  const n = Math.round(ring.per * ring.size ** 2), r = mulberry(ring.size * 3 + 5), at = scatter(n, r), far = ring.size > 4;
-  const kinds = Array.from({ length: 5 }, () => (far ? lump(r) : stone(1, r, 0.10))), vs = kinds[0].p.length / 3;
+  const n = Math.round(ring.per * ring.size ** 2), r = mulberry(ring.size * 3 + 5), at = scatter(n, r), far = ring.band[0] > 0;
+  const kinds = Array.from({ length: 5 }, () => (far ? lump(r, ring.band[0] < 10) : stone(1, r, 0.10))), vs = kinds[0].p.length / 3;
   const p = new Float32Array(n * vs * 3), b = new Float32Array(n * vs * 3), nn = new Float32Array(n * vs * 3), q = new Float32Array(n * vs * 4), idx: number[] = [];
   for (let i = 0; i < n; i++) {
     const h = [r(), r(), r(), r()], k = kinds[i % kinds.length], o = i * vs;
@@ -211,7 +219,7 @@ export function stoneSkin(m: THREE.MeshStandardNodeMaterial, L: Layers, col: N, 
 }
 
 function pebbleMaterial(ring: Ring, S: Shared, L: Layers): THREE.MeshStandardNodeMaterial {
-  const m = new THREE.MeshStandardNodeMaterial(), { ground } = S, big = ring.size > 4;
+  const m = new THREE.MeshStandardNodeMaterial(), { ground } = S, big = ring.band[0] > 0;
   const vCol = varyingProperty('vec3', 'vStoneCol') as N, vNor = varyingProperty('vec3', 'vStoneNor') as N, vWet = varyingProperty('vec2', 'vStoneWet') as N;
   m.positionNode = Fn(() => {
     const { xz, r, rank } = placed(ring), row = int(ground.classNode(xz.add(r.xy.sub(0.5))));

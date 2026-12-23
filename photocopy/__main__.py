@@ -287,14 +287,17 @@ def _solve(w, path: Path, a):
     had = seen.pop(ident, None)
     w.data.setdefault("seen_rock", {}).pop(ident, None)
     if chart is not None and not a.old:
-        from . import cliffs, strata, surface
+        from . import cliffs, strata, surface, verge
         seen[ident] = chart
         w.data.setdefault("seen_rock", {})[ident] = stone = dress.rock(w, up, pixels, who, geo.sun(w.frame.lat, w.frame.lon, then))
-        if strata.hold(w, ident, up, pixels, who, named):
-            cliffs.skin(w)
+        stood, grown = strata.hold(w, ident, up, pixels, who, named), verge.lay(w, ident, up, pixels)
+        if stood or grown:
+            if stood:
+                cliffs.skin(w)
             doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
             save(w, out)
-            print("  the cliffs are laid in the stone this photo shows")
+            if stood:
+                print("  the cliffs are laid in the stone this photo shows")
         t = dress.tints(seen)
         print("  colours from the photo: " + (", ".join(k if k == "trees" else surface.NAMES[k] for k in t) or "none") + (", the cliffs' rock" if stone else ""))
     if had or seen.get(ident):
@@ -421,6 +424,7 @@ def make(a):
     t = a.when or (datetime.fromisoformat(s.utc) if s and s.utc else None)
     w = build.gather(*at, _local(*at, t), look, use_lidar=not a.no_lidar, own=a.ground)
     w.data["wall_files"] = [str(q) for q in getattr(a, "wall", None) or []]
+    w.data["rock_kind"] = getattr(a, "rock", None)
     build.build(w)
     _ask_others(w, a)
     name = a.title or w.place.get("village") or w.place.get("locality") or w.place.get("county") or w.place.get("region") or "World"
@@ -609,6 +613,49 @@ def show_folk(a):
         folk_show.picture(w, q).save(a.map)
 
 
+def cliff(a):
+    """photocopy cliff: the real rock of a place, out of many photos of it or a laser scan."""
+    from . import crag, geo
+    try:
+        import contourpy  # noqa: F401
+        if a.photos:
+            import pycolmap  # noqa: F401
+    except ImportError:
+        sys.exit("this needs one more package: pip install 'photocopy-3d[cliffs]'")
+    if a.photos and not a.photos.is_dir():
+        sys.exit(f"{a.photos} is not a folder of photos")
+    if a.scan and not a.scan.is_file():
+        sys.exit(f"there is no file {a.scan}")
+    where = a.place
+    if Path(where).is_dir():
+        d = load(Path(where)).frame
+        lat, lon = d.lat, d.lon
+    else:
+        lat, lon = _place(where)
+    frame = geo.Frame(lat, lon)
+    survey = crag.survey(frame, a.reach, a.ground)
+    if a.scan:
+        from . import scan
+        out = a.out or (Path(where) / "rock" if Path(where).is_dir() else Path("rock"))
+        try:
+            faces = scan.recover(a.scan, out, frame, survey, cell=a.cell or .25, credit={"license": a.license} if a.license else None)
+        except ValueError as e:
+            sys.exit(str(e))
+        if not faces:
+            sys.exit("the scan reaches no cliff that the survey knows")
+        print(f"{len(faces)} walls and {sum(int((f.data['many'] > 0).sum()) * f.cell ** 2 for f in faces):.0f} square metres of measured rock in {out}")
+        return
+    credits = {}
+    f = a.photos / "credits.json"
+    if f.is_file():
+        credits = {c["file"]: {k: v for k, v in c.items() if k != "file"} for c in json.loads(f.read_text())}
+    out = a.out or (Path(where) / "rock" if Path(where).is_dir() else Path("rock"))
+    faces = crag.recover(a.photos, out, frame, survey, cell=a.cell or .1, credits=credits)
+    if not faces:
+        sys.exit("no cliff could be recovered: it takes several photos of the same rock from different spots, at least three of which know where they were taken")
+    print(f"{len(faces)} walls and {sum(int((f.data['sure'] > .4).sum()) * f.cell ** 2 for f in faces):.0f} square metres of real rock in {out}")
+
+
 def show_library(a):
     from . import library
     rows = library.belongs(*a.at, a.elevation) if a.at else [dict(asset=k, exact=True, **{q: v[q] for q in ("name", "latin", "look", "h", "r", "size")}) for k, v in library.assets().items()]
@@ -671,6 +718,7 @@ def main(argv=None):
     q.add_argument("--no-lidar", action="store_true")
     q.add_argument("--ground", type=Path, action="append", metavar="FILE.tif", help="a survey of the bare ground you have yourself, as a GeoTIFF; it goes before every other (repeat for more tiles)")
     q.add_argument("--wall", type=Path, action="append", metavar="FILE.npz", help="a cliff's face as it was matched across many photos (repeat for more)")
+    q.add_argument("--rock", choices=("granite", "limestone", "karst", "sandstone", "basalt", "gneiss", "slate", "conglomerate", "tuff", "chalk"), help="the kind of rock the cliffs are made of, where the world's rock map has it wrong")
     q.add_argument("--coarse", action="store_true", help="round the world's latitude and longitude to about a kilometre")
     camera_options(q)
     q.set_defaults(fn=make)
@@ -735,6 +783,17 @@ def main(argv=None):
     q.add_argument("--map", type=Path, metavar="PNG", help="also draw them on a plan of the place")
     q.set_defaults(fn=show_folk)
 
+    q = sub.add_parser("cliff", help="the real rock of a cliff, its shape and its own colour, out of many photos of it or a laser scan")
+    q.add_argument("place", metavar="WORLD or LAT,LON")
+    how = q.add_mutually_exclusive_group(required=True)
+    how.add_argument("--scan", type=Path, metavar="FILE.las", help="a laser scan of the cliff, .las or .laz; it need not say where it was made")
+    how.add_argument("--photos", type=Path, metavar="FOLDER", help="photos of the cliff by anybody, from as many spots as possible; a credits.json beside them says whose they are")
+    q.add_argument("--reach", type=float, default=1000, help="how far from the middle to look for cliffs, metres")
+    q.add_argument("--cell", type=float, help="how fine to lay the rock out, metres (0.1 from photos, 0.25 from a scan)")
+    q.add_argument("--license", help="whose the scan is and on what terms, to be kept with the rock")
+    q.add_argument("--ground", type=Path, action="append", metavar="FILE.tif", help="a survey of your own")
+    q.add_argument("--out", type=Path)
+    q.set_defaults(fn=cliff)
     q = sub.add_parser("library", help="the finished trees that come with Photocopy: list them, ask what belongs in a place, or take one out for another program")
     q.add_argument("at", nargs="?", type=_place, metavar="LAT,LON", help="what grows here, and what each is planted as")
     q.add_argument("--elevation", type=float, default=0.0, metavar="M", help="how high the place lies; the woods change with height")

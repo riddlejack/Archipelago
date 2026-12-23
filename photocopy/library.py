@@ -231,22 +231,22 @@ def surfaces(kind: str) -> dict:
     return json.loads((HOME / kind / f"{kind}.json").read_text())
 
 
-def lend_surfaces(kind: str, held: list[str], out: Path) -> tuple[dict, int]:
-    """Copy surfaces of a pack into a world's own folder: the world's `materials`, and how many bytes they are."""
+def lend_surfaces(kind: str, held: list[str], out: Path, only: int | None = None) -> tuple[dict, int]:
+    """Copy surfaces of a pack into a world's own folder: the world's `materials`, and how many bytes they are. `only`: one size of each, 0 the coarsest."""
     pack, rows, size = surfaces(kind), [], 0
     for q in pack["kinds"]:
         if q["id"] not in held:
             continue
         sizes = []
-        for z in q["sizes"]:
+        for z in q["sizes"] if only is None else q["sizes"][only:only + 1]:
             named = {}
             for part, f in z["files"].items():
                 raw = (HOME / kind / f).read_bytes()
                 (Path(out) / f"{kind}_{f}").write_bytes(raw)
                 named[part] = f"{kind}_{f}"
                 size += len(raw)
-            sizes.append({k: z[k] for k in ("metres", "depth", "level")} | dict(files=named))
-        rows.append({k: q[k] for k in ("id", "name", "colour", "rough", "turns")} | dict(sizes=sizes))
+            sizes.append({k: z[k] for k in ("metres", "depth", "level", "beds") if k in z} | dict(files=named))
+        rows.append({k: q[k] for k in ("id", "name", "colour", "rough", "turns", "follows") if k in q} | dict(sizes=sizes))
     return dict(steep=pack["steep"], list=rows), size
 
 

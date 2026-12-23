@@ -10,11 +10,12 @@ import re
 from pathlib import Path
 
 import numpy as np
+from scipy import ndimage
 
 from . import flora, library
-from .surface import FIELD, FOREST, GRASS, SCRUB, SOIL
+from .surface import BED, FIELD, FOREST, GRASS, GRAVEL, SAND, SCRUB, SOIL
 
-PACK = "ground"
+PACK, LOOSE = "ground", "loose"
 NEEDLE = re.compile(r"^(Pinus|Picea|Abies|Tsuga|Pseudotsuga|Larix|Cedrus|Juniperus|Cupressus|Sequoia|Sequoiadendron|Thuja|Taxus|Cryptomeria|Chamaecyparis|Callitris|Araucaria|Podocarpus|Metasequoia|Taxodium|Calocedrus|Casuarina|Allocasuarina)\b")
 PALE = re.compile(r"^(Populus|Betula|Acer|Tilia|Platanus|Liriodendron|Ulmus|Ginkgo|Salix|Alnus|Fraxinus)\b")
 EVERGREEN = re.compile(r"^(Eucalyptus|Corymbia|Angophora|Laurus|Olea|Ceratonia|Arbutus|Ficus|Magnolia|Nothofagus|Metrosideros|Syzygium|Quercus (ilex|suber|agrifolia|wislizeni|virginiana|coccifera)|Acacia|Banksia|Citrus|Ilex|Cinnamomum|Castanopsis|Camellia|Cocos|Phoenix|Mangifera)\b")
@@ -48,6 +49,18 @@ def wood(T: list, kind: str, season: int, damp: bool) -> tuple[str, str, float]:
     return leaves, "moss-and-leaves" if damp else "leaf-mould" if leaves != "leaf-mould" else "winter-leaves", .30
 
 
+def stones(k: np.ndarray, cell: float, black: bool) -> tuple[str, str, float]:
+    """Loose stones: a river's own on its bars, elsewhere the broken gravel of tracks and slopes."""
+    if black:
+        return "lava-gravel", "gravel", .12
+    g, wet = k == GRAVEL, k == BED
+    if g.any() and wet.any():
+        near = ndimage.distance_transform_edt(~wet[::2, ::2]) * cell * 2 < 60
+        if near[g[::2, ::2]].mean() > .5:
+            return "river-stones", "gravel", .30
+    return "gravel", "desert-ground", .25
+
+
 def lay(w) -> dict:
     """For each kind of living ground: the square laid on most of it, the one in patches between, the share of the second, and how much
     of the colour is the square's own rather than what was seen from above."""
@@ -69,12 +82,18 @@ def lay(w) -> dict:
         SOIL: [earth, "cracked-clay" if kind == "desert" else "straw" if dry else "thin-turf", .25, .10],
         FIELD: ["tilth", "straw", .5 if season in (8, 9, 10) else .15, .10],
     }
+    black = earth == "dark-grit"
+    out[GRAVEL] = [*stones(k, w.grids[0].cell * w.grids[0].n / k.shape[0], black), .15]
+    out[SAND] = ["lava-gravel", "wet-sand", .10, .35] if black else ["sand", "desert-ground" if kind in ("desert", "steppe") else "pebble-beach", .12, .20]
     there = {q for q in out if (k == q).any()}
     return {int(q): [a, b, round(float(s), 2), own] for q, (a, b, s, own) in out.items() if q in there}
 
 
 def lend(floor: dict, doc: dict, out: Path) -> int:
     """Copy the squares a world lies on into its own folder, among its `materials`. Gives their bytes."""
-    lent, size = library.lend_surfaces(PACK, [q for r in floor.values() for q in r[:2]], out)
-    doc.setdefault("materials", dict(steep=lent["steep"], list=[]))["list"] += lent["list"]
+    held, size = [q for r in floor.values() for q in r[:2]], 0
+    for pack, only in ((PACK, None), (LOOSE, 1)):
+        lent, n = library.lend_surfaces(pack, held, out, only)
+        doc.setdefault("materials", dict(steep=lent["steep"], list=[]))["list"] += lent["list"]
+        size += n
     return size
