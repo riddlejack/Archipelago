@@ -188,7 +188,7 @@ def _sources(w):
     outlines, extra = [], []
     decks = shapely.union_all([f.geom for f in near.get("infrastructure", []) if f.props.get("class") in ("bridge", "viaduct", "aqueduct") and f.geom.geom_type in ("Polygon", "MultiPolygon")])
     for f in near.get("infrastructure", []):
-        if f.props.get("subtype") != "bridge" or f.props["id"] in own:
+        if f.props.get("subtype") != "bridge" or f.props.get("id") in own:
             continue
         t = _tags(f)
         if f.props.get("class") == "bridge_support" and f.geom.intersection(decks).area > .25 * f.geom.area:
