@@ -224,4 +224,4 @@ def test_a_gate_with_one_rail_out_of_the_picture_is_still_whole():
     q[120:128, 220:] = 1 / 9  # a rail that runs on past the right edge
     q[150:, 130:134] = q[150:156, 110:150] = 1 / 5  # a thistle with its foot below the picture
     sawn = unfold.by_the_frame(q, q > 0)
-    assert not sawn[:145, :].any() and sawn[152, 115:145].all()
+    assert not sawn[:145, :280].any() and sawn[122, 296:].all() and sawn[152, 115:145].all()
