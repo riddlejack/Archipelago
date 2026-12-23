@@ -312,6 +312,8 @@ def html(world: Path, out: Path, place: str = "coarse", dist: Path = DIST) -> Pa
     """The whole world, viewer and all, in one file. It opens from a disk, a mail or any web page, and never calls home."""
     doc, files = shareable(world, place)
     head, body, code, rest = _inline_viewer(Path(dist))
+    if not doc.get("screens"):  # what lit boards show is for places that have them
+        rest = {n: raw for n, raw in rest.items() if not n.startswith("screens/")}
     title = doc.get("title") or "A place"
     head = re.sub(r"<title>.*?</title>", "", head, flags=re.S)
     files = {"world.json": json.dumps(doc, separators=(",", ":"), ensure_ascii=False).encode()} | files | rest

@@ -45,6 +45,8 @@
       {"is": "roof", "of": "tile", "colour": "#3f8f77", "stones": 0.3, "size": [8.0, 2.0], "at": [0, 8.3, 0], "tall": 1.35, "hip": 0.75, "eave": 0.75, "sag": 0.45, "lift": 0.35},
       {"is": "block", "of": "plaster", "colour": "#8d2a22", "size": [2.1, 0.75, 0.12], "at": [0, 6.3, 0]},
       {"is": "block", "of": "plaster", "colour": "#27304d", "size": [1.85, 0.5, 0.16], "at": [0, 6.42, 0]},
+      {"is": "saying", "says": "天下為公", "of": "gold", "colour": "#d8a93c", "tall": 0.36, "at": [0, 6.49, 0.08]},
+      {"is": "saying", "says": "天下為公", "of": "gold", "colour": "#d8a93c", "tall": 0.36, "at": [0, 6.49, -0.08], "turn": 180},
       {"is": "bar", "of": "metal", "colour": "#3a3a3a", "from": [-0.8, 7.05, 0], "to": [-0.8, 7.3, 0], "wide": 0.04, "times": {"n": 2, "step": [1.6, 0, 0]}},
       {"is": "loft", "of": "tile", "colour": "#357a67", "rings": [[9.6, 0.8, 0.36, -3.05, 0], [10.2, 0.6, 0.3, -3.25, 0], [10.7, 0.4, 0.22, -3.1, 0], [11.0, 0.1, 0.1, -2.8, 0]]},
       {"is": "bar", "of": "gold", "colour": "#b9752f", "from": [-0.35, 9.95, 0], "to": [-0.75, 10.3, 0], "wide": 0.2, "deep": 0.2, "sort": "rod"},
