@@ -565,13 +565,23 @@ def _tint(w, r: int, bedded: float) -> np.ndarray:
         q = c[bare][(L >= np.percentile(L, 55)) & (L <= np.percentile(L, 95))].mean(0)
         l = q @ [.3, .6, .1]
         # dry grass and soil on the ledges are browner than the stone: only a strong colour is the rock's, or any in a desert
-        cov = w.data["covers"][r]
-        desert = 0 if cov is None else float(np.isin(cov[ndimage.binary_dilation(face, iterations=2)], (20, 60)).mean())
-        q = l + (q - l) * max(np.interp(q[0] / max(q[2], 1e-3), [1.35, 1.9], [.35, 1]), min(1, 1.6 * desert))
+        cov, wet = w.data["covers"][r], w.fact("climate.wet")
+        dry = float(np.clip((.16 - wet.value) / .08, 0, 1)) if wet else 0.  # a desert, not a dry summer
+        desert = 0 if cov is None else min(1, 1.6 * float(np.isin(cov[ndimage.binary_dilation(face, iterations=2)], (20, 60)).mean()))
+        if dry > 0:
+            # where it hardly rains nothing hides the ground, and what lies beside a wall came off it. A wall seen from above is blue with
+            # sky and shadow: its hue is that of the open ground around it
+            beside = ndimage.binary_dilation(face, iterations=max(3, int(60 / g.cell))) & ~ndimage.binary_dilation(face, iterations=2) & fair
+            if beside.sum() > 200:
+                hue = np.median(c[beside], 0)
+                q = q * (1 - dry) + dry * hue * l / max(hue @ [.3, .6, .1], 1e-3)
+                l = q @ [.3, .6, .1]
+        q = l + (q - l) * max(np.interp(q[0] / max(q[2], 1e-3), [1.35, 1.9], [.35, 1]), desert, dry)
         seen = q / max(l, 1e-3) * np.clip(1.05 * l, .05, .5) * (.84 + .16 * bedded)
         # a wide face was seen itself; of any other the kind of rock knows more than the grass and gravel round it
         w.data["rock_seen"] = seen
         much = .3 if (broad & fair).sum() * g.cell**2 > 2e4 else .65
+        much *= 1 - .8 * dry
         out = np.exp(np.log(np.maximum(seen, 1e-3)) * (1 - much) + np.log(stones.usual(w, seen, bedded)) * much)
     return np.clip(out, .06, .62)
 
