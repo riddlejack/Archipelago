@@ -278,7 +278,9 @@ export class PhotoLayer {
       const k = seen.mul(stays).mul(this.fade).mul(mix(this.behind, this.ahead, side));
       const col = mix(own, texture(this.picture, uv).rgb, k).toVar();
       // the photo unfolded: everything in it stood up at its own distance, as far round as the picture will bear
-      If(much.greaterThan(0.001), () => {
+      // and with the photo put away, on the spot too, whatever stands there that no map knows of: a gate, a pine, a bank of sage
+      const some = max(much, this.up.mul(this.fold.z).mul(oneMinus(this.fade))).toVar();
+      If(some.greaterThan(0.001), () => {
         const hit = this.strike(o, r).toVar();
         const p = o.add(r.mul(hit.z)).toVar();
         const turn = smoothstep(0.56, 0.8, dot(normalize(r), normalize(p)));
@@ -288,7 +290,8 @@ export class PhotoLayer {
         const eye = this.world.mul(vec4(0, 0, 0, 1)).xz, down = eye.add(this.world.mul(vec4(ray, 0)).xz.mul(hit.z));
         const lies = oneMinus(smoothstep(0.05, 0.14, abs(hit.z.div(max(z, 0.1)).sub(1)))); // on our ground, not standing over it
         const whole = mix(float(1), wear(down, min(min(hit.x, oneMinus(hit.x)), oneMinus(hit.y))), lies);
-        col.assign(mix(col, texture(this.picture, hit.xy).level(0).rgb.mul(this.dim), hit.w.mul(turn).mul(first).mul(whole).mul(much)));
+        const stands = oneMinus(lies).mul(step(hit.z.mul(1.12), z)).mul(smoothstep(2.6, 3.4, hit.z)).mul(oneMinus(smoothstep(60, 90, hit.z)));
+        col.assign(mix(col, texture(this.picture, hit.xy).level(0).rgb.mul(this.dim), hit.w.mul(turn).mul(first).mul(whole).mul(mix(stands, float(1), away)).mul(some)));
       });
       // the lamp: a hard bright line, and its light spilling on the page
       const d = abs(at.x.sub(this.lamp.x));
