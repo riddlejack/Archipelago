@@ -23,7 +23,7 @@ import { BED } from './plant-ground';
 import type { Water } from './water';
 import { Doings } from './doings';
 import { castLamps } from './lamplight';
-import { Site, kept } from './doings-site';
+import { Site, arrival, kept } from './doings-site';
 import { stoops } from './stoops';
 
 /** steps run before anything is seen, so that queues have formed and nobody starts from a standstill */
@@ -96,8 +96,8 @@ export class Street {
       s.crew();
       s.among();
     };
-    const off = kept(doc);
-    s.crew = () => { s.walkers = new Walkers(walks, roads, s.traffic, terrain, s.now, doc.folk, off); };
+    const off = kept(doc), first = arrival(doc);
+    s.crew = () => { s.walkers = new Walkers(walks, roads, s.traffic, terrain, s.now, doc.folk, off, first); };
     s.start();
 
     if (s.traffic.cars.length || slots.length) {
@@ -203,6 +203,7 @@ export class Street {
     this.at = time;
     for (const n = want(); this.k < n; this.k++) {
       const t = this.t0 + (this.k + 1) * HALF, half = (this.k & 1) as 0 | 1;
+      if (this.k === WARM * 2 && this.t0 < 0) this.walkers.makeWay();
       this.walkers.step(t, half);
       if (half) this.traffic.step(t);
     }
