@@ -183,7 +183,7 @@ def strips_of(b, w) -> list[tuple]:
         return [tuple(q) for q in b.strips]
     edge = float(np.median(b.half)) - .3
     known, keep = famous(b, w), -1 if traffic(w).left else 1
-    lines = sorted((q[0], _CLASS.get(q[2], "cars"), q[3], q[1]) for q in b.lines if q[4] > .3 * b.length and abs(q[0]) < edge and (q[2] in _CLASS or q[2] in surface.CARRIAGE))
+    lines = sorted((q[0], _CLASS.get(q[2], "cars"), q[3], q[1], q[2]) for q in b.lines if q[4] > .3 * b.length and abs(q[0]) < edge and (q[2] in _CLASS or q[2] in surface.CARRIAGE))
     if known is None:
         return _drawn(b, edge, lines, keep)
     mid = b.at(b.length / 2)
@@ -200,7 +200,7 @@ def strips_of(b, w) -> list[tuple]:
                 _, near = _lie(row, lines, edge)
                 row.insert(next((i for i, l in enumerate(near) if l[0] > at), len(row)), dict(q, use=u, near=at))
     out = _across(row, lines, edge, keep)
-    for v, use, way, _ in lines:  # a roadway on another floor, where the map draws it
+    for v, use, way, *_ in lines:  # a roadway on another floor, where the map draws it
         if use == "cars" and not any(q[0] < v < q[1] for q in out):
             lo, hi = max([q[1] for q in out if q[1] <= v] + [v - 5, -edge]), min([q[0] for q in out if q[0] >= v] + [v + 5, edge])
             if (n := int((hi - lo) / 3)) > 0:
@@ -252,10 +252,23 @@ def _across(row, lines, edge, keep) -> list[tuple]:
 
 
 def _drawn(b, edge, lines, keep) -> list[tuple]:
-    """By the map alone: every line as broad as it is said to be, up to half way to the next."""
+    """By the map alone: every line as broad as it is said to be, up to half way to the next. A street has its pavements on a bridge
+    too, whether or not the map draws them."""
     out = []
     a, z = b.road or (-edge, edge)
-    for i, (v, use, way, wide) in enumerate(lines):
+    for side in (-1, 1):
+        last = lines[0 if side < 0 else -1] if lines else None
+        if not last or last[1] != "cars" or last[4] in ("motorway", "trunk", "track", "service") or edge < 2.6:
+            continue
+        pave = min(max(.9, min(3.0, .17 * 2 * edge)), edge - side * last[0] - (1.4 if len(lines) > 1 or last[2] else 2.6))
+        if pave < .7:
+            continue
+        if side < 0:
+            a = max(a, -edge + pave)
+        else:
+            z = min(z, edge - pave)
+        out.append((*((round(-edge, 2), round(-edge + pave, 2)) if side < 0 else (round(edge - pave, 2), round(edge, 2))), 0.0, "foot", (1, 1)))
+    for i, (v, use, way, wide, _) in enumerate(lines):
         lo = max(v - wide / 2, (lines[i - 1][0] + v) / 2 if i else -edge, a if use == "cars" else -edge)
         hi = min(v + wide / 2, (lines[i + 1][0] + v) / 2 if i < len(lines) - 1 else edge, z if use == "cars" else edge)
         if hi - lo < (2.4 if use == "cars" else .8):
@@ -265,7 +278,7 @@ def _drawn(b, edge, lines, keep) -> list[tuple]:
             n = min(n, 4) if way else max(2, n - n % 2) if hi - lo > 5 else 1
         lanes = (1, 1) if use != "cars" else (n, 0) if way > 0 else (0, n) if way < 0 else (n - n // 2, n // 2) if n > 1 else (1, 1)
         out.append((round(lo, 2), round(hi, 2), 0.0, use, lanes))
-    return out
+    return sorted(out)
 
 
 def _bridge_under(w, geom, name=None):
@@ -295,11 +308,10 @@ def on_bridge(w, s) -> list[list] | None:
         return None
     b, v, same = found
     keep, way = -1 if traffic(w).left else 1, surface.one_way(s)
-    known = getattr(b, "strips", None) or famous(b, w)
-    if known:
+    if across := strips_of(b, w):
         lines = [q[0] for q in b.lines if q[2] in surface.CARRIAGE and q[4] > .3 * b.length] or [v]
         me = min(lines, key=lambda q: abs(q - v))
-        mine = [q for q in strips_of(b, w) if q[3] in ("cars", "bus", "tram") and min(lines, key=lambda l: abs(l - (q[0] + q[1]) / 2)) == me]
+        mine = [q for q in across if q[3] in ("cars", "bus", "tram") and min(lines, key=lambda l: abs(l - (q[0] + q[1]) / 2)) == me]
         if mine and any(q[3] == "cars" for q in mine):
             out = []
             for a, z, _, use, (fwd, back) in mine:

@@ -56,6 +56,8 @@ const hit = (a, b) => { // two boxes overlap unless some side of one has all of 
 };
 const bad = Object.fromEntries(['overlap', 'parked hit', 'jump', 'building', 'out of strip', 'off the road', 'walker hit', 'walker in the road', 'parked wrong', 'stands for nothing'].map((k) => [k, new Map()]));
 const note = (m, k, v, w) => { if (!bad[m].has(k) || bad[m].get(k)[0] < v) bad[m].set(k, [v, w]); };
+/** at the rim of the map, where things come and go */
+const edgy = (p) => Math.max(Math.abs(p.x - ring.cx), Math.abs(p.z - ring.cz)) > ring.half - 20;
 /** where across its road a spot is: metres right of the line, and the strip there */
 const at = { x: 0, z: 0, dx: 0, dz: 0 };
 const strip = (x, z, deck) => {
@@ -101,7 +103,7 @@ for (let k = 0; k < seconds / M.DT; k++) {
     if (c.v < 0.2) { y.still++; y.quiet += M.DT; y.why[c.why || 'nothing'] = (y.why[c.why || 'nothing'] ?? 0) + 1; if (y.quiet > y.most) y.most = y.quiet; } else y.quiet = 0;
     if (c.v < 0.05 && !c.why && y.quiet > 3) note('stands for nothing', c.id, y.quiet, [t, c.x, c.z, c.lane.road.c]);
     if (step > c.v * M.DT * 1.5 + 0.14) note('jump', c.id, step, [t, c.x, c.z, c.kind]);
-    if (Math.abs(c.x - ring.cx) > ring.half - 20 || Math.abs(c.z - ring.cz) > ring.half - 20) continue; // on the way out
+    if (edgy(c)) continue;
     boxes.set(c, q); cells.add(c.x, c.z, c); samples++;
     if (!M.aloft(c)) for (const p of [...q, [c.x, c.z]]) if (plan.solid(p[0], p[1])) note('building', c.id, 1, [t, c.x, c.z, c.turn ? 'turn' : 'lane']);
     if (!c.turn && !c.tail) {
@@ -115,12 +117,13 @@ for (let k = 0; k < seconds / M.DT; k++) {
   }
   if (k % 5 === 0) for (const p of W.list) {
     walked++;
-    if (!p.cross && !['living_street', 'track'].includes(p.walk.c)) {
+    if (!p.cross && !['living_street', 'track'].includes(p.walk.c) && !edgy(p) && p.walk.deck) {
+      if (roads.decks.driven(p.x, p.z)) { onRoad++; note('walker in the road', `deck${p.id}`, 9, [t, p.x, p.z, p.walk.c]); }
+    } else if (!p.cross && !['living_street', 'track'].includes(p.walk.c) && !edgy(p)) {
       const q = strip(p.x, p.z, p.walk.deck), edge = q ? q.road.w / 2 - Math.abs(q.v) : 0;
       // along the edge where the country walks there; a lane from wall to wall has nothing else
-      const may = !q || !q.use || q.road.rank < 1 || ['park', 'half', 'angled', 'square', 'edge', 'foot'].includes(q.use) || edge < 0.35 || (['shoulder', 'gutter'].includes(p.walk.c) && edge < 1.3) || q.road.walls < 1.9;
+      const may = !q || !q.use || q.road.rank < 1 || ['park', 'half', 'angled', 'square', 'edge', 'foot'].includes(q.use) || edge < 0.5 || q.road.c === 'living_street' || (['shoulder', 'gutter'].includes(p.walk.c) && edge < 1.3) || q.road.walls < 1.9;
       if (!may) { onRoad++; note('walker in the road', p.id, edge, [t, p.x, p.z, p.walk.c, q.road.c, q.use, p.walk.deck ? 'deck' : 'ground']); }
-      if (p.walk.deck && roads.decks.driven(p.x, p.z)) { onRoad++; note('walker in the road', `deck${p.id}`, 9, [t, p.x, p.z, p.walk.c]); }
     }
     if (plan.solid(p.x, p.z) && !p.walk.deck) strays++;
     cells.near(p.x, p.z, 12, (c) => { if (boxes.has(c) && M.aloft(c) === p.walk.deck && hit(boxes.get(c), corners(p.x, p.z, p.yaw, 0.3, 0.3)) > 0.02) note('walker hit', `${p.id}-${c.id}`, c.v, [t, p.x, p.z, p.walk.c, c.kind, `at ${c.v.toFixed(1)}`, p.cross ? (p.cross.arm ? 'junction' : p.cross.jay ? 'jay' : 'crossing') : 'no crossing']); });

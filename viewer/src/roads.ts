@@ -22,7 +22,7 @@ const PARKABLE = new Set(['secondary', 'tertiary', 'residential', 'living_street
 /** the more, the sooner it goes first where two meet */
 export const RANK: Record<string, number> = { motorway: 7, trunk: 6, primary: 5, secondary: 4, tertiary: 3, unclassified: 2, residential: 2, living_street: 1, service: 0, unknown: 0 };
 /** what one drives at, metres a second, as a share of the limit in a town (first) and outside it; and as it is where that is not a matter of limits */
-const PACE: Record<string, [town: number, open: number]> = { motorway: [1.6, 1.15], trunk: [1.2, 1], primary: [0.95, 0.95], secondary: [0.92, 0.88], tertiary: [0.85, 0.8], unclassified: [0.75, 0.62], residential: [0.68, 0.45], living_street: [0.3, 0.2], service: [0.3, 0.2], unknown: [0.35, 0.25] };
+const PACE: Record<string, [town: number, open: number]> = { motorway: [1.6, 1.15], trunk: [1.2, 1], primary: [0.95, 0.95], secondary: [0.92, 0.88], tertiary: [0.85, 0.8], unclassified: [0.75, 0.62], residential: [0.68, 0.45], living_street: [0.24, 0.2], service: [0.3, 0.2], unknown: [0.35, 0.25] };
 
 const LEFT = new Set(('GB IE IM JE GG MT CY AU NZ JP HK MO TH MY SG ID BN TL PG IN PK BD LK NP BT MV ZA NA BW ZW ZM MZ MW TZ KE UG LS SZ MU SC '
   + 'JM BB TT BS GD LC VC DM KN AG AI VG VI MS KY TC BM GY SR FK SH FJ TO WS TV KI SB NR CK NU TK PN CX CC NF').split(' '));
@@ -355,6 +355,9 @@ export class Roads {
     const f = Math.max(0, Math.min(r.y.length - 1, s / r.line.step)), i = Math.min(r.y.length - 2, Math.floor(f));
     return r.y[i] + (r.y[i + 1] - r.y[i]) * (f - i);
   }
+
+  /** How far from the line of a road its carriageway ends, on the right (1) or the left: over a bridge the line need not be its middle. */
+  kerb(r: Road, side: 1 | -1): number { return r.told ? (side > 0 ? r.strips[r.strips.length - 1][1] : -r.strips[0][0]) : r.w / 2; }
 
   /** How far to the right and left of a road's middle its houses begin, going by the closest tenth of them. */
   private walls(p: Path, most: number): [number, number] {

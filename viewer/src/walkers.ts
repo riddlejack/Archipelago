@@ -61,7 +61,7 @@ export class Walkers {
       if (w.over.some((o) => s > o.s0 - 0.5 && s < o.s1 + 0.5) || this.shut[w.id].some(([a, b]) => s > a - 1.5 && s < b + 1.5)) continue;
       const size = g < 0.68 ? 1 : g < 0.92 ? 2 : g < 0.98 ? 3 : 4;
       // to their own side where it is narrow, anywhere where it is wide
-      const side = this.roads.left ? -1 : 1, slow = w.c === 'path' || w.busy < 0.6 ? 0.9 : 1, keep = side * (hash(i, 35) * 1.3 - 0.3);
+      const side = this.roads.left ? -1 : 1, slow = w.c === 'path' || w.busy < 0.6 ? 0.9 : 1, keep = side * (w.c === 'living_street' ? 0.6 + hash(i, 35) * 0.4 : hash(i, 35) * 1.3 - 0.3); // where cars come through too, along its sides
       const k: Walker = { id: i, size, walk: w, dir: u < 0.5 ? 1 : -1, s, lat: 0, keep: hash(i, 39) < 0.3 ? -keep : keep, pace: (1.05 + hash(i, 36) * 0.5 - (size - 1) * 0.06) * slow, v: 0, came: hash(i, 37) * 40, cross: null, stand: 0.8 + hash(i, 38) * 2.6, turns: 0, rest: 0, half: (this.list.length & 1) as 0 | 1, luck: Math.sqrt(hash(i, 51)),
         x: 0, z: 0, yaw: 0, ox: 0, oz: 0, oyaw: 0, tail: 0, otail: 0 };
       k.v = k.pace;
@@ -210,7 +210,13 @@ export class Walkers {
       const near = k.dir > 0 ? o.s0 : o.s1, far = k.dir > 0 ? o.s1 : o.s0, d = (near - k.s) * k.dir, past = (k.s - far) * k.dir, m = o.cross.arm?.cross ?? o.cross;
       if (k.cross === m) {
         want = Math.max(want, 1.25);
-        if (past > 0.2) { m.on--; k.cross = null; }
+        if (past > 0.2) {
+          // where the next road begins at once there is nowhere to wait
+          const q = w.over.find((v) => v !== o && Math.abs((k.dir > 0 ? v.s0 : v.s1) - far) < 2);
+          m.on--;
+          k.cross = q ? q.cross.arm?.cross ?? q.cross : null;
+          if (k.cross) k.cross.on++;
+        }
       } else if (past < 0 && d < k.stand && d > -0.6) {
         // the far half of a wide road is crossed in the same go
         if (k.cross || this.may(o.cross, o.s1 - o.s0, time)) { if (k.cross) k.cross.on--; k.cross = m; m.on++; } else want = 0;

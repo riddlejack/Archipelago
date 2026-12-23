@@ -68,7 +68,7 @@ export class Walks {
       const s0 = Math.max(0.5, na.cut), s1 = r.line.len - Math.max(0.5, nb.cut);
       if (s1 - s0 < 6) continue;
       // a lane too narrow for pavements is walked down the middle
-      const lane = r.walls < 1.9, room = Math.min(r.walls - 0.3, r.w / 2 + 2.5), strip = [Math.min(r.w / 2 + 0.85, r.w / 2 + 0.25 + Math.max(0, room - r.w / 2 - 0.25) * 0.3), room];
+      const lane = r.walls < 1.9, kerb = roads.kerb(r, side), room = r.deck ? kerb + 2.2 : Math.min(r.walls - 0.3, kerb + 2.5), strip = [Math.min(kerb + 0.85, kerb + 0.25 + Math.max(0, room - kerb - 0.25) * 0.3), room];
       if (lane && side < 0) continue;
       const p = beside(r.line, s0, s1, lane ? 0 : (side * (strip[0] + strip[1])) / 2);
       let has = 0, paved = 0, clear = 0, n = 0;
@@ -79,7 +79,7 @@ export class Walks {
         mapped.near(at.x, at.z, 5, (m) => { if (Math.hypot(m.x - at.x, m.z - at.z) < 5 && Math.abs(m.dx * at.dx + m.dz * at.dz) > 0.8) near = true; });
         if (near) has++;
         const c = ground.classAt(at.x, at.z);
-        if (c === PAVING || (r.deck && roads.decks.paved(at.x, at.z)) || (c === ASPHALT && r.w < r.drawn)) paved++;
+        if (c === PAVING || (r.deck && (roads.decks.walked(at.x, at.z) ?? roads.decks.paved(at.x, at.z))) || (c === ASPHALT && r.w < r.drawn)) paved++;
         // the strip between the halves of a divided road is nobody's pavement
         const o = roads.beside(at.x, at.z, 14);
         if (o && o.road !== r && o.d < o.road.w / 2 + 4 && o.s > 6 && o.s < o.road.line.len - 6) has++;
@@ -137,15 +137,16 @@ export class Walks {
       if (!w.deck && w.c !== 'living_street') this.middle(w, roads, ground);
       this.life(w);
     }
-    this.squares(ground);
+    this.squares(ground, roads);
     for (const w of this.walks) this.widen(w, ground);
   }
 
   /** A way that ends at a square goes on over it: from each such end to the others in sight, and to wherever else one can go from there. */
-  private squares(ground: Ground): void {
+  private squares(ground: Ground, roads: Roads): void {
     const ends = this.corners.map((c, i) => ({ c, i })).filter(({ c }) => c.walks.length === 1 && c.walks[0].c !== 'steps'), all = new Cells<number>(40), done = new Set<string>(), old = this.walks.length;
     this.corners.forEach((c, i) => { if (c.walks.length) all.add(c.x, c.z, i); });
-    const open = (x: number, z: number): boolean => ground.classAt(x, z) === PAVING && !this.built.solid(x, z);
+    const tar = (x: number, z: number): boolean => { const o = roads.beside(x, z, 14); return !!o && o.road.rank > 0 && o.d < o.road.w / 2 + 0.2; };
+    const open = (x: number, z: number): boolean => ground.classAt(x, z) === PAVING && !this.built.solid(x, z) && !tar(x, z);
     for (const { c, i } of ends) {
       if (this.walks.length > old + 160) break;
       // it must be wide open here, not a gap between two houses
@@ -213,7 +214,7 @@ export class Walks {
         const b = best as Road, q = nearestOn(b.line, at.x, at.z);
         along(b.line, q.s, r0);
         bs = q.s;
-        const inside = q.d < b.w / 2 + 0.1 && q.s > 0.1 && q.s < b.line.len - 0.1 && Math.abs(r0.dx * at.dx + r0.dz * at.dz) < 0.8;
+        const inside = q.d < b.w / 2 + 0.1 && q.s > 0.1 && q.s < b.line.len - 0.1 && Math.abs(r0.dx * at.dx + r0.dz * at.dz) < 0.92;
         if (inside && on !== b) { close(s); on = b; s0 = s; mid = bs; low = q.d; } else if (inside) { if (q.d < low) { low = q.d; mid = bs; } } else close(s);
       } else close(s);
       if (s >= w.len) break;

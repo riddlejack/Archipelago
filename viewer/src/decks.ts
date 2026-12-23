@@ -63,18 +63,23 @@ export class Decks {
   /** On the raised part of a deck, for walkers. */
   paved(x: number, z: number): boolean { const y = this.height(x, z); return y !== null && y > this.height(x, z, false)! + 0.01; }
 
-  /** May one walk here, on a deck that says what lies across it? Null where none does. */
-  walked(x: number, z: number, more = 0): boolean | null {
-    let may: boolean | null = null;
-    this.at(x, z, (q, v) => { if (q.deck.strips) may = may === true || q.deck.strips.some((o) => WALKED.has(o[3]) && v > o[0] - 0.1 + more && v < o[1] + 0.1 - more); });
-    return may;
+  /** What lies across the highest deck here, if it says so, and how far right of its middle one is. */
+  private top(x: number, z: number): { across: NonNullable<Piece['deck']['strips']>; v: number } | null {
+    let out: ReturnType<Decks['top']> = null, best = -1e9;
+    this.at(x, z, (q, v, _t, y) => { if (y > best) { best = y; out = q.deck.strips ? { across: q.deck.strips, v } : null; } });
+    return out;
   }
 
-  /** In a lane for cars, on a deck that says where they are? */
+  /** May one walk here, on a deck that says what lies across it? Null where none does. */
+  walked(x: number, z: number): boolean | null {
+    const d = this.top(x, z);
+    return d && d.across.some((o) => WALKED.has(o[3]) && d.v > o[0] - 0.1 && d.v < o[1] + 0.1);
+  }
+
+  /** Well within a lane for cars, with nothing for walkers beside it, on a deck that says where they are? */
   driven(x: number, z: number): boolean {
-    let on = false;
-    this.at(x, z, (q, v) => { if (q.deck.strips && !q.deck.strips.some((o) => WALKED.has(o[3]) && v > o[0] && v < o[1]) && q.deck.strips.some((o) => (o[3] === 'cars' || o[3] === 'bus') && v > o[0] + 0.2 && v < o[1] - 0.2)) on = true; });
-    return on;
+    const d = this.top(x, z), slack = 0.8; // the line of a deck and that of the street on it are not quite one
+    return !!d && !d.across.some((o) => WALKED.has(o[3]) && d.v > o[0] - slack && d.v < o[1] + slack) && d.across.some((o) => (o[3] === 'cars' || o[3] === 'bus') && d.v > o[0] + slack && d.v < o[1] - slack);
   }
 
   /** Kinds that may not go over this bridge, as traffic_tables.py calls them. */
