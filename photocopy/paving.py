@@ -668,7 +668,8 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
         others = [q for q in plan.main if id(q) not in told and q.geom.distance(way) < 1]
         tips = [[shapely.Point(q.geom.coords[k][:2]) for k in (0, -1)] for q in others]
         stops = lambda e: way.distance(e) < 1 and 3 < way.project(e) < way.length - 3 and sum(e.distance(f) < 3 for t in tips for f in t) == 1
-        cross = [q.geom.buffer(surface.width_of(q) / 2, cap_style="flat") for q, t in zip(others, tips) if not any(map(stops, t))]
+        over = [q for q, t in zip(others, tips) if not any(map(stops, t))]
+        cross = [q.geom.buffer(surface.width_of(q) / 2, cap_style="flat") for q in over]
         line = way.intersection(plan.box).difference(shapely.union_all(cross) if cross else shapely.Polygon())
         for piece in getattr(line, "geoms", [line]):
             if piece.geom_type != "LineString" or piece.length < 5:
@@ -678,14 +679,37 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
             t = ndimage.gaussian_filter1d(np.gradient(at, axis=0), 1.2, axis=0, mode="nearest")
             t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
             out = np.stack([t[:, 1], -t[:, 0]], 1)
-            half_ = np.full(n, half)
-            if knots is not None:
-                d = shapely.distance(shapely.points(at), shapely.points([*plan.knots])[knots.nearest(shapely.points(at))])
-                half_ += 2.2 * np.clip((d.min() + 5 - d) / 5, 0, 1) ** 2 * (d.min() < 14)
-            P.append(np.column_stack([at - out * half_[:, None], out, 2 * half_, np.full(n, .02 + k % 4 * .003), np.linspace(0, piece.length, n), np.zeros(n)]))
+            # its last courses turn to lie along the street it opens into
+            for tip, back in ((0, np.arange(n)), (n - 1, np.arange(n)[::-1])):
+                e = shapely.Point(at[tip])
+                q = min(over, key=lambda q: abs(q.geom.distance(e) - surface.width_of(q) / 2), default=None)
+                if q is None or abs(q.geom.distance(e) - surface.width_of(q) / 2) > .6:
+                    continue
+                m = q.geom.project(e)
+                f, g = (np.array(q.geom.interpolate(r).coords[0][:2]) for r in (min(m + 2, q.geom.length), max(m - 2, 0)))
+                v = f - g
+                v *= np.sign(v @ out[tip]) / max(np.hypot(*v), 1e-6)
+                if v @ out[tip] < .8:
+                    continue
+                k_ = np.clip(1 - back * piece.length / (n - 1) / 6, 0, 1)[:, None]
+                out = out * (1 - k_) + v * k_
+                out /= np.hypot(*out.T)[:, None]
+            a, b = np.full(n, half), np.full(n, half)  # to the left and to the right
+            if knots is not None and getattr(plan, "asphalt", None) is not None:
+                # where it opens into a street that crosses, from kerb to kerb round both corners
+                near = np.minimum(np.arange(n), np.arange(n)[::-1]) * piece.length / (n - 1) < 12
+                near &= shapely.distance(shapely.points(at), shapely.points([*plan.knots])[knots.nearest(shapely.points(at))]) < 26
+                for side, d in ((a, -1), (b, 1)):
+                    for i in np.flatnonzero(near):
+                        ray = shapely.LineString([at[i], at[i] + out[i] * d * (half + 7)]).intersection(plan.asphalt)
+                        first = next((g for g in getattr(ray, "geoms", [ray]) if g.distance(shapely.Point(at[i])) < .01), None)
+                        if first is not None and half < first.length < half + 6.9:
+                            side[i] = first.length + .04
+                    side[:] = np.minimum(side, ndimage.grey_opening(side, 3, mode="nearest") + .3)
+            P.append(np.column_stack([at - out * a[:, None], out, a + b, np.full(n, .02 + k % 4 * .003), np.linspace(0, piece.length, n), np.zeros(n)]))
             runs.append([count, n, laid[0], *laid[1], *h.kerb, *h.kerb, 0.0, round(u, 3)])
             plan.rows.add(count)
-            plan.brick.append(shapely.Polygon(np.concatenate([at - out * half_[:, None], (at + out * half_[:, None])[::-1]])).buffer(0))
+            plan.brick.append(shapely.Polygon(np.concatenate([at - out * a[:, None], (at + out * b[:, None])[::-1]])).buffer(0))
             w.data["laid"].append((plan.brick[-1], surface.ASPHALT))
             count += n
     return (np.concatenate(P).astype(np.float32) if P else np.zeros((0, 8), np.float32)), runs

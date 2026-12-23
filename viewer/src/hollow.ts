@@ -11,8 +11,8 @@
 //
 // The maps are drawn one or two a frame, and only when the eye has gone some way: nothing they hold ever moves.
 import * as THREE from 'three/webgpu';
-import { abs, dot, float, fract, int, ivec2, max, min, mix, renderGroup, smoothstep, textureLoad, uniform, uniformArray, vec2, vec3 } from './nodes';
-import { lampLight } from './lamplight';
+import { abs, clamp, dot, float, fract, int, ivec2, max, min, mix, oneMinus, renderGroup, smoothstep, textureLoad, uniform, uniformArray, vec2, vec3 } from './nodes';
+import { lampLight, lampStrength } from './lamplight';
 import { FOR_KEPT, FOR_THIRD } from './sun-maps';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -205,7 +205,7 @@ export class Hollow {
     const straight = lum(this.sun).div(Math.PI).mul(max(dot(n, this.uWay.element(SUN).xyz), 0)).mul(this.sees(SUN, p, n, noise).sky).toVar();
     // the ground is seen all the way to the horizon, and further off some of it always has light on it
     // and at dusk the lamps light the street whatever the sky does, but not under a car, an awning or somebody's feet
-    const lamps = lum(lampLight(p)).toVar(), reached = lamps.mul(lit.div(max(all, 1e-3)).mul(0.94).add(0.06)).mul(cut.oneMinus());
+    const lamps = lum(lampLight(p)).toVar(), reached = lamps.mul(lit.div(max(all, 1e-3)).mul(0.94).add(0.06)).mul(oneMinus(clamp(cut.mul(9).mul(lampStrength).div(max(lamps, 1e-6)), 0, 0.85)));
     const left = S.mul(seen).add(g.mul(up).mul(walls.div(max(all, 1e-3)))).add(G.mul(about.mul(0.85).add(0.15))).add(straight).add(reached).div(max(S.add(G).add(straight).add(lamps), 1e-6));
     return mix(float(1), left.min(1), this.amount);
   }

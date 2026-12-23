@@ -35,7 +35,7 @@ const RAMP = 1.4;
 /** How high a pavement stands so far in from the road: a little more toward the wall, for the rain, and up from a kerb let down. */
 const rise = (high: number, full: number, off: number, end: number): number => high + (full - high) * Math.min(1, Math.max(0, off - STONE) / Math.max(0.3, Math.min(RAMP, end) - STONE)) + Math.min(0.05, Math.max(0, off - STONE) * 0.012);
 
-const STONES: [string, number][] = [['position', 3], ['normal', 3], ['at', 4], ['kerbA', 4], ['kerbB', 4], ['tint', 4], ['grid', 2]];
+const STONES: [string, number][] = [['position', 3], ['normal', 3], ['at', 4], ['kerbA', 4], ['kerbB', 4], ['tint', 4], ['grid', 3]];
 
 /** Triangles gathered by where they are, so that what is behind one's back is not drawn. */
 class Tiles {
@@ -123,10 +123,13 @@ export class Paving {
         const more = Math.max(1, Math.ceil(Math.max(P[o + 4], P[q + 4]) / (flat ? 0.9 : 1.8))) + let_, row = 8 + more + 1;
         // the slabs lie one way from this row to the next
         const cw = Math.cos(P[o + 8]), sw = Math.sin(P[o + 8]), v0 = P[o + 9] + STONE;
+        // where the slabs turn to follow the kerb the mason cuts them along one line, and every joint ends there
+        const turns = (k: number): boolean => k > first && k < first + count - 1 && (Math.abs(P[k * POINT + 8] - P[(k - 1) * POINT + 8]) > 0.004 || Math.abs(P[k * POINT + 9] - P[(k - 1) * POINT + 9]) > 0.02);
+        const cutHere = turns(i), cutNext = !cutHere && turns(i + 1), long = Math.max(0.05, Math.hypot(P[q] - P[o], P[q + 1] - P[o + 1]));
         const paint = POINT > 11 ? PAINTED[P[o + 11]] : null, [cr, cg, cb] = paint ?? [kr, kg, kb];
         for (const e of [o, q]) {
           const x = P[e], z = P[e + 1], nx = P[e + 2], nz = P[e + 3], wide = P[e + 4], high = P[e + 5], s = P[e + 6], wall = P[e + 7], full = P[e + 10];
-          const end = Math.max(wide, STONE + 0.1), open = wall > 0.5 ? end : Math.max(STONE + 0.05, end - 0.5);
+          const end = Math.max(wide, STONE + 0.1), open = wall > 0.5 ? end : Math.max(STONE + 0.05, end - (flat ? 0.05 : 0.5)); // (stones that lie level with the tar beside them go down into it only at their very edge)
           // the ground's own lie here, which the pavement keeps
           const slope = (ax: number, az: number): number => (ground.height(x + nx * 0.3 + ax, z + nz * 0.3 + az) - ground.height(x + nx * 0.3 - ax, z + nz * 0.3 - az)) / 1.6;
           const ux = -slope(0.8, 0), uz = -slope(0, 0.8), l = Math.hypot(ux, 1, uz);
@@ -140,7 +143,7 @@ export class Paving {
             t.v.kerbA.push(cr, cg, cb, !paint ? band : P[o + 11] === BRICK ? -2 : -1);
             if (paint) t.v.kerbB.push(kr, kg, kb, own); else t.v.kerbB.push(lr, lg, lb, own);
             t.v.tint.push(r, g, b, wall > 0.5 && wall < 1.5 ? end - off : 9); // 2: no wall, but a yard as high
-            if (P[o + 8] > 7) t.v.grid.push(off, s); else t.v.grid.push(px * cw + pz * sw, pz * cw - px * sw - v0);
+            if (P[o + 8] > 7) t.v.grid.push(off, s, 9); else t.v.grid.push(px * cw + pz * sw, pz * cw - px * sw - v0, e === o ? (cutHere ? 0 : cutNext ? long : 9) : cutHere ? long : cutNext ? 0 : 9);
             t.n++;
           };
           const top = (off: number): number => rise(high, full, off, end);
@@ -177,7 +180,7 @@ export class Paving {
         if (n !== undefined) return n;
         const ux = (ground.height(x - 1, z) - ground.height(x + 1, z)) / 2, uz = (ground.height(x, z - 1) - ground.height(x, z + 1)) / 2, l = Math.hypot(ux, 1, uz);
         t.v.position.push(x, ground.height(x, z) + P[o + 2], z); t.v.normal.push(ux / l, 1 / l, uz / l);
-        t.v.at.push(P[o + 3], 2, 3, P[o + 5]); t.v.kerbA.push(0, 0, 0, 0); t.v.kerbB.push(0, 0, 0, 0); t.v.tint.push(P[o + 6], P[o + 7], P[o + 8], 9); t.v.grid.push(P[o + 3], P[o + 4]);
+        t.v.at.push(P[o + 3], 2, 3, P[o + 5]); t.v.kerbA.push(0, 0, 0, 0); t.v.kerbB.push(0, 0, 0, 0); t.v.tint.push(P[o + 6], P[o + 7], P[o + 8], 9); t.v.grid.push(P[o + 3], P[o + 4], 9);
         had.set(key, (n = t.n++));
         return n;
       });
@@ -240,7 +243,7 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
   const pN = property('vec3', 'pvN'), pR = property('float', 'pvR'), pC = property('vec3', 'pvC'), pE = property('vec3', 'pvE');
   mat.colorNode = Fn(() => {
     const at = attribute('at', 'vec4').toVar(), tint = attribute('tint', 'vec4').toVar(), ka = attribute('kerbA', 'vec4').toVar(), kb = attribute('kerbB', 'vec4').toVar();
-    const p = positionWorld, s = at.x, t = at.y, G = attribute('grid', 'vec2').toVar(), part = floor(at.z.add(0.5)), kind = floor(at.w.add(0.5)).toVar(), dist = length(p.sub(cameraPosition)).toVar();
+    const p = positionWorld, s = at.x, t = at.y, at3 = attribute('grid', 'vec3').toVar(), G = at3.xy.toVar(), part = floor(at.z.add(0.5)), kind = floor(at.w.add(0.5)).toVar(), dist = length(p.sub(cameraPosition)).toVar();
     const is = (k: number) => k === 5 ? max(step(abs(kind.sub(5)), 0.5), step(6.5, kind)) : step(abs(kind.sub(k)), 0.5); // 7: blocks as well, but laid in a herringbone
     const flat = select(abs(part.sub(1)).lessThan(0.5), vec2(s, p.y), p.xz).toVar(); // a kerb's face stands up
     const n1 = texture(noiseTexture(), flat.div(3.7)).b, n2 = texture(noiseTexture(), p.xz.div(17)).b, n3 = texture(noiseTexture(), flat.div(0.9)).r;
@@ -250,6 +253,9 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
     const gap = is(0).mul(0.0055).add(is(1).mul(0.004)).add(is(2).mul(0.0035)).add(is(3).mul(0.008)).add(is(5).mul(0.003)).add(is(6).mul(0.005)).add(1e-4).toVar();
     const wob = vec2(n3, n1).sub(0.5).mul(is(3).mul(0.03));
     const J = slabs(G.add(wob), size, gap, is(1).add(is(5)).add(is(6)).mul(0.5));
+    const mitre = oneMinus(smoothstep(gap.sub(fwidth(at3.z).mul(0.5)).max(0), gap.add(fwidth(at3.z).max(0.002)), at3.z)).mul(gap.mul(2).div(max(fwidth(at3.z), gap.mul(2))).min(1)).mul(oneMinus(is(3))).mul(oneMinus(is(4)));
+    J.joint = max(J.joint, mitre).toVar();
+    J.near = min(J.near, vec2(at3.z)).toVar();
     const vary = is(0).mul(0.26).add(is(1).mul(0.16)).add(is(2).mul(0.12)).add(is(3).mul(0.34)).add(is(5).mul(0.22)).add(is(6).mul(0.2)), shown = smoothstep(130, 25, dist);
     // here and there a slab was taken up and laid again
     const tar = is(4);

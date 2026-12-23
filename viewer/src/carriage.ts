@@ -141,21 +141,23 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
     const tint = mix(vec3(1), T.tint, mix(float(0.5), float(0.82), near)).toVar(), slope = T.slope.toVar(), rough = float(0.93).toVar();
     // new tar is black, and goes grey as the binder wears off the stones; a street is laid anew in stretches
     const pass = h2(floor(s.div(83).add(seed.mul(7))), seed), age = clamp(worn.add(pass.sub(0.5).mul(0.24)), 0, 1).toVar();
-    const old = grey(look.tar), fresh = grey(look.tar_new), col = mix(fresh, old, age.pow(0.7)).toVar();
+    const old = grey(look.tar), fresh = grey(look.tar_new), plain = mix(fresh, old, age.pow(0.7)).toVar(), col = vec3(plain).toVar();
+    // some streets are clean and even, most are not
+    const lived = h1(seed.mul(3.7).add(0.13)).mul(0.9).add(0.65).toVar();
     // it was not all mixed and rolled alike, but in passes: what is round on the ground is seen flat, and would lie across the road as bands
     const strewn = noise(vec2(s.div(140).add(seed.mul(9)), t.div(9))).r.sub(0.5).toVar();
     // and a few metres at a time it has worn, dried and drunk in dust by itself: that is what one sees of a road from across it
     const spent = noise(vec2(s.div(17).add(seed.mul(5)), t.div(5.2))).toVar(), blot = spent.g.sub(0.5).mul(0.7).add(n3.g.sub(0.5).mul(0.5)).toVar();
-    col.mulAssign(strewn.mul(0.30).add(blot.mul(age.mul(0.24).add(0.12))).add(1));
+    col.mulAssign(strewn.mul(0.30).add(blot.mul(age.mul(0.42).add(0.12)).mul(lived)).add(1));
 
     // ---- what the traffic does: two tracks polished by the wheels, and between them what drips
     const sway = sin(s.div(23).add(seed.mul(41))).mul(0.07).add(sin(s.div(59).add(seed.mul(17))).mul(0.11)), v = v0.add(sway.mul(driven)).toVar(), fromEdge = min(hw.sub(abs(v0)).div(0.35), 1);
     const track = exp(abs(v).sub(0.87).div(0.27).pow(2).negate()).mul(driven).mul(fromEdge).toVar(), waits = smoothstep(34, 1, stop).toVar();
-    col.mulAssign(track.mul(age.mul(0.19).add(0.04)).add(1));
+    col.mulAssign(track.mul(age.mul(0.22).add(0.04)).mul(lived).add(1));
     rough.subAssign(track.mul(0.15));
     slope.mulAssign(track.mul(-0.35).add(1));
     const drip = noise(vec2(s.div(1.9), t.div(0.55)).add(seed.mul(13))).b, oil = exp(v.div(0.27).pow(2).negate()).mul(driven).mul(mix(float(0.42), float(1), waits)).mul(smoothstep(0.2, 0.75, drip.add(waits.mul(0.2))).mul(0.5).add(0.5)).toVar();
-    col.mulAssign(oil.mul(-0.34).add(1));
+    col.mulAssign(oil.mul(-0.36).mul(lived).max(-0.55).add(1));
     // tyres leave some of themselves where cars brake for a line, and one now and then all of it
     const skid = smoothstep(0.70, 0.78, noise(vec2(s.div(14).add(seed), v.div(0.8))).g).mul(line(abs(abs(v).sub(0.8)), float(0.09), pt)).mul(waits).mul(driven);
     col.mulAssign(track.mul(waits).mul(-0.14).add(1).sub(skid.mul(0.3)));
@@ -170,15 +172,18 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
     col.mulAssign(max(along.mul(frayed.mul(0.7).add(0.3)).mul(seams), day).mul(-0.5).add(1));
 
     // ---- trenches dug for pipes and filled again: straight edges, darker the newer they are, sealed along the rim
+    const lives = col.g.div(max(plain.g, 1e-3)).sub(1).mul(0.85).add(1).toVar(); // what has happened to the street here since
     const mend = (cell: number, share: N, lo: [number, number], hi: [number, number], key: number): void => {
       const c = s.div(cell).add(seed.mul(key)).toVar(), id = floor(c).toVar(), a = h2(id, seed.add(key)).toVar(), b = h2(id.add(0.31), seed.add(key)).toVar(), e = h2(id.add(0.57), seed.add(key)).toVar(), f = h2(id.add(0.83), seed.add(key)).toVar();
       const half = mix(float(lo[0]), float(hi[0]), b.mul(b)).toVar(), across = min(mix(float(lo[1]), float(hi[1]), e), wide.mul(0.5)).toVar(), room = float(cell * 0.5).sub(half).sub(0.4);
       const ds = abs(fract(c).sub(0.5).mul(cell).sub(f.sub(0.5).mul(2).mul(room))).sub(half), dt = abs(t.sub(b.mul(7.13).fract().sub(0.5).mul(2).mul(wide.mul(0.5).sub(across).max(0)))).sub(across);
       const wob = n1.b.sub(0.5).mul(0.02), d = max(ds, dt).add(wob).toVar(), px = max(ps, pt), on = step(a, share).toVar();
-      const inside = smoothstep(px.mul(0.6), px.mul(-0.6), d).mul(on).toVar(), rim = line(abs(d), float(0.016), px).mul(on).mul(step(0.35, f));
-      const kept = e.mul(3.7).fract(), had = select(kept.lessThan(0.62), mix(fresh, col, kept.mul(0.75)), col.mul(mix(float(0.84), float(1.16), kept))); // most are newer than the road, a few older and paler
+      const inside = smoothstep(px.mul(0.6), px.mul(-0.6), d).mul(on).toVar(), rim = line(abs(d), float(0.016), px).mul(on).mul(step(0.12, f)).mul(smoothstep(0.2, 0.5, n3.r.add(f.mul(0.3)))).toVar();
+      const kept = e.mul(3.7).fract(), had = select(kept.lessThan(0.62), mix(fresh.mul(lives), col, kept.mul(0.75)), col.mul(mix(float(0.84), float(1.16), kept))); // most are newer than the road, a few older and paler
       col.assign(mix(col, had.mul(strewn.mul(0.12).add(1)), inside));
-      slope.mulAssign(inside.mul(0.25).add(1));
+      // laid by hand, of a finer stone, and in time the wheels go over it as over the rest
+      slope.mulAssign(inside.mul(-0.4).add(1));
+      tint.assign(mix(tint, mix(vec3(1), tint, 0.5), inside));
       rough.assign(mix(rough, float(0.93), inside));
       col.assign(mix(col, vec3(0.022), rim.mul(0.75)));
       rough.assign(mix(rough, float(0.6), rim));
@@ -198,7 +203,7 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
       const upto = across ? smoothstep(-0.05, 0.05, q.mul(wide.mul(1.7)).sub(t.mul(select(u.mul(91).fract().greaterThan(0.5), 1, -1)).add(wide.mul(0.5)))) : smoothstep(0.42, 0.5, noise(vec2(s.div(310), id.mul(0.37).add(seed.mul(3)))).r) /* tens of metres without a break */;
       const half = float(thin).mul(noise(vec2(b.div(0.9), id)).g.mul(0.9).add(0.5)), on = line(d, half, w).mul(step(u, share)).mul(upto).mul(oneMinus(beside)).toVar();
       col.assign(mix(col, sealed ? vec3(0.024, 0.024, 0.025) : col.mul(0.32), on.mul(0.92)));
-      if (sealed) { rough.assign(mix(rough, float(0.74), on)); slope.mulAssign(oneMinus(on.mul(0.85))); }
+      if (sealed) { rough.assign(mix(rough, float(0.84), on)); slope.mulAssign(oneMinus(on.mul(0.85))); }
     };
     const poured = float(look.sealed_cracks).mul(smoothstep(0.35, 0.75, age)).mul(step(0.25, h1(seed.add(0.21))).mul(0.8).add(0.2)).toVar(), open = float(look.cracked).mul(age).toVar();
     crack(true, 9.7, poured.mul(0.9), 0.03, 3.1, true);

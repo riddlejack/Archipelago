@@ -458,7 +458,8 @@ def _middle(P: Paint, q: Way, free, v, look, old, right=1) -> None:
                 for i, o in enumerate((-.1 - w_ / 2 + .05, .1 + w_ / 2 - .05)):
                     P.along(q, [(c, d)], v + o, w_, colour, dash if k == "double_dash" or k == "solid_dash" and i == 0 or k == "dash_solid" and i else None, old)
             else:
-                P.along(q, [(c, d)], v, w_, colour, dash if k == "dash" else None, old)
+                # where two lines forbid it farther on, the dashes run on in the track of the left one: one gun goes on, the other is shut off
+                P.along(q, [(c, d)], v - (.05 + w_ / 2 if ban[1] == "double" and kind == "dash" else 0), w_, colour, dash if k == "dash" else None, old)
 
 
 def _eyes(P: Paint, q: Way, free, v, look) -> None:
