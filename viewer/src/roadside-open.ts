@@ -2,7 +2,7 @@
 // where the ground falls away.
 import * as THREE from 'three/webgpu';
 import { along, hash, type At, type Road } from './roads';
-import { marker, stone } from './roadside-shapes';
+import { marker, stone, stud } from './roadside-shapes';
 import type { Furniture } from './furniture';
 
 /** countries whose stones have a coloured head; anywhere else they are left out */
@@ -18,6 +18,8 @@ export function turning(r: Road, s: number, reach = 12): number {
 
 export function openRoad(f: Furniture): void {
   const { side, roads, ground, built } = f, beam = new Beam(side.rail);
+  const eyes = f.doc.paving?.studs;
+  if (eyes) for (const [x, z, yaw, yellow] of eyes.at) f.stock(yellow ? 'yellow stud' : 'stud', () => stud(eyes.kind === 'iron', !!yellow)).add(x, ground.height(x, z), z, yaw);
   const post = side.posts.find((q2) => q2.spacing >= 3 && q2.height < 2.4), tall = side.posts.find((q2) => q2.height >= 2.4);
   for (const r of roads.roads) {
     if (r.rank < 2 || r.deck || r.line.len < 20) continue;

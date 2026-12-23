@@ -85,9 +85,10 @@ def _spot(X, Y, x, y, a, b):
 def coconut(rng, X, Y, W, H):
     """Scars of fallen leaves: broad crescents that go most of the way round, each with a sharp upper lip and a hollow under it,
     unevenly spaced, cracked upright."""
-    wave = (_noise(rng, W, H, 2, 1, 3) - .5) * .05 + (_noise(rng, W, H, 5, 2, 3) - .5) * .02
-    n = 9
-    gaps = np.cumsum(rng.uniform(.6, 1.4, n)); gaps = gaps / gaps[-1]
+    wave = (_noise(rng, W, H, 2, 1, 3) - .5) * .026 + (_noise(rng, W, H, 5, 2, 3) - .5) * .016
+    whole = np.clip((_noise(rng, W, H, 5, 7, 3) - .34) / .22, .12, 1)  # no scar can be followed all the way round
+    n = 12
+    gaps = np.cumsum(rng.uniform(.45, 1.55, n)); gaps = gaps / gaps[-1]
     height, dark = np.zeros((H, W)), np.zeros((H, W))
     v = (Y + wave) % 1
     for i in range(n):
@@ -97,8 +98,8 @@ def coconut(rng, X, Y, W, H):
         q = (v - lo - .035 * (dx**2 - .3)) / (hi - lo)
         m = (q >= 0) & (q < 1)
         lip = np.exp(-((q - .93) / .05) ** 2) * (.55 + .45 * _noise(rng, W, H, 9, 1, 3))
-        height = np.where(m, .42 + .26 * q + .34 * lip, height)
-        dark = np.where(m, np.exp(-((q - .04) / .07) ** 2) * .8, dark)
+        height = np.where(m, .42 + .20 * q + .28 * lip * whole, height)
+        dark = np.where(m, np.exp(-((q - .04) / .07) ** 2) * .5 * whole, dark)
     # cracked upright from scar to scar, coarser under each lip, and frayed
     crack = _noise(rng, W, H, 60, 7, 4)
     cracks = np.clip((.36 - crack) / .22, 0, 1) ** 1.5 * (.25 + .75 * _noise(rng, W, H, 5, 9, 3))
@@ -123,7 +124,7 @@ def aspen(rng, X, Y, W, H):
     and there a rough warty patch."""
     crease = _noise(rng, W, H, 3, 120, 3)
     lines = np.clip((.17 - crease) / .15, 0, 1) * (_noise(rng, W, H, 3, 12, 3) > .5)
-    c = 1.0 + .09 * (_noise(rng, W, H, 5, 6, 5) - .5) + .08 * (_noise(rng, W, H, 70, 140, 3) - .5) + .07 * (_noise(rng, W, H, 4, 220, 2) - .5) - .22 * lines
+    c = 1.0 + .04 * (_noise(rng, W, H, 5, 6, 5) - .5) + .20 * (_noise(rng, W, H, 70, 140, 3) - .5) + .07 * (_noise(rng, W, H, 4, 220, 2) - .5) - .22 * lines
     height = .55 + .06 * _noise(rng, W, H, 30, 80, 3) - .05 * lines
     wob = (_noise(rng, W, H, 26, 52, 4) - .5) * .7
     y = 0.0
@@ -131,7 +132,7 @@ def aspen(rng, X, Y, W, H):
         x, big = rng.random(), rng.choice([.22, .45, .8, 1.2, 1.9], p=[.28, .27, .22, .15, .08]) * rng.uniform(.8, 1.2)
         eye, brow = _scar(X, Y, x, y, .042 * big * rng.uniform(.8, 1.25), .0135 * big * rng.uniform(.45, 1.35), wob)  # some closed to a line
         brow = brow * rng.uniform(.2, 1)
-        c -= 1.10 * np.clip(eye * 3.2 - .3, 0, 1) + .85 * np.clip(brow * 2.2 - .4, 0, 1)
+        c -= 1.10 * np.clip(eye * 5.5 - .6, 0, 1) + .85 * np.clip(brow * 2.2 - .4, 0, 1)
         height += .30 * np.clip(eye, 0, .6) - .25 * np.clip(eye - .6, 0, 1) + .14 * brow
         y += rng.choice([.02, .05, .09, .17], p=[.25, .35, .3, .1]) * rng.uniform(.5, .95)
     for _ in range(300):
@@ -212,17 +213,56 @@ def plane(rng, X, Y, W, H):
 
 def sequoia(rng, X, Y, W, H):
     """Thick and soft: long ropes of fibre run up it, part and join again, with deep furrows between, each rope frayed into strings."""
-    wander = (_noise(rng, W, H, 3, 2, 3) - .5) * .55 + (_noise(rng, W, H, 10, 12, 3) - .5) * .30
-    strings, fibre, hair = _noise(rng, W, H, 40, 5, 4), _noise(rng, W, H, 110, 12, 4), _noise(rng, W, H, 240, 40, 3)
-    rope = np.abs(((X * 13 + wander * 2) % 1) * 2 - 1) + .42 * (strings - .5) + .34 * (fibre - .5)  # 0 on a rope's back, 1 in the furrow, and frayed
-    deep = np.clip((_noise(rng, W, H, 9, 5, 4) - .15) / .5, .12, 1)  # a furrow closes here and there
-    furrow = np.clip((rope - .52) / .42, 0, 1) * deep
-    split = np.clip((.36 - _noise(rng, W, H, 60, 8, 4)) / .14, 0, 1)
+    wander = (_noise(rng, W, H, 3, 1, 3) - .5) * .62 + (_noise(rng, W, H, 9, 5, 3) - .5) * .20
+    strings, fibre, hair = _noise(rng, W, H, 40, 3, 4), _noise(rng, W, H, 110, 7, 4), _noise(rng, W, H, 240, 26, 3)
+    rope = np.abs(((X * 9 + wander * 2) % 1) * 2 - 1) + .42 * (strings - .5) + .34 * (fibre - .5)  # 0 on a rope's back, 1 in the furrow, and frayed
+    deep = np.clip((_noise(rng, W, H, 7, 2, 4) - .12) / .4, .3, 1)  # a furrow closes here and there
+    furrow = np.clip((rope - .40) / .55, 0, 1) ** 1.2 * deep
+    split = np.clip((.40 - _noise(rng, W, H, 60, 4, 4)) / .14, 0, 1)
     worn = np.clip((_noise(rng, W, H, 7, 6, 5) - .55) / .3, 0, 1) * np.clip(1 - rope, 0, 1)  # greyer where the weather has been at it
     flake = np.clip((_noise(rng, W, H, 30, 14, 4) - .62) / .05, 0, 1) * (1 - furrow)  # a strip that is coming away
-    height = .74 - .62 * furrow - .14 * split + .16 * (fibre - .5) + .08 * (hair - .5) + .10 * flake
-    c = 1.0 - .70 * furrow - .36 * split + .45 * (fibre - .5) + .30 * (hair - .5) + .22 * (_noise(rng, W, H, 6, 6, 5) - .5) + .10 * worn + .10 * flake
+    height = .80 - .74 * furrow - .16 * split + .16 * (fibre - .5) + .08 * (hair - .5) + .10 * flake
+    c = 1.0 - .82 * furrow - .40 * split + .75 * (fibre - .5) + .40 * (hair - .5) + .50 * (_noise(rng, W, H, 6, 6, 5) - .5) + .10 * worn + .10 * flake
     return height, np.clip(c, .06, 1.5), .2 - .45 * worn + .5 * furrow
+
+
+def boots(rng, X, Y, W, H):
+    """A date palm's stem: the cut feet of its old fronds, lozenges laid like tiles in spirals, each with its upper lip standing out over the shadow of the next."""
+    wx = (_noise(rng, W, H, 7, 7, 4) - .5) * .5 + (_noise(rng, W, H, 60, 8, 3) - .5) * .08
+    wy = (_noise(rng, W, H, 6, 8, 4) - .5) * .7 + (_noise(rng, W, H, 90, 6, 3) - .5) * .24  # torn along its fibres
+    u, v = X * 5 + wx, Y * 16 + wy
+    a, b = u + v / 2, u - v / 2  # the lozenges are squares, seen so
+    i, j = np.floor(a), np.floor(b)
+    p, q = a - i, b - j
+    up, out = (p + 1 - q) / 2, np.minimum(np.minimum(p, 1 - p), np.minimum(q, 1 - q)) * 2  # from its foot to its lip; how far in from its edge
+    one = np.modf(np.sin((i % 5) * 12.9898 + (j % 5) * 78.233) * 43758.5453)[0]
+    one = np.abs(one)
+    fibre, fine = _noise(rng, W, H, 90, 14, 4), _noise(rng, W, H, 70, 70, 4)
+    under = np.clip(1 - np.minimum(p, 1 - q) / (.20 + .35 * _noise(rng, W, H, 9, 9, 3)), 0, 1)  # its foot lies in the shadow of the two whose lips stand before it
+    lip = np.clip(1 - np.minimum(1 - p, q) / .16, 0, 1)
+    height = .10 + .74 * up ** .8 * (.65 + .7 * one) - .10 * under + .16 * (fibre - .5) + .08 * (fine - .5)
+    c = .86 + .22 * up + .34 * (one - .5) + .75 * (fibre - .5) + .22 * (fine - .5) - .66 * under ** 1.3 + .22 * lip * (fibre + .2)
+    return height, np.clip(c, .10, 1.5), .5 * (_noise(rng, W, H, 5, 5, 4) - .5) - .3 * under
+
+
+def baobab(rng, X, Y, W, H):
+    """The hide of an elephant: smooth and thick, folded lengthways where it has swollen, wrinkled across the folds, with great healed scars where bark was taken."""
+    slow = _noise(rng, W, H, 3, 2, 4)
+    fold = np.abs(((X * 3 + (slow - .5) * 1.5) % 1) * 2 - 1)
+    crease = np.clip((.16 - np.abs(_noise(rng, W, H, 9, 2, 4) - .5)) / .16, 0, 1) ** 2.5 * np.clip((_noise(rng, W, H, 5, 3, 3) - .35) / .3, 0, 1)  # runs up
+    lap = np.abs(((Y * 34 + (_noise(rng, W, H, 5, 7, 4) - .5) * 5) % 1) * 2 - 1)
+    wrinkle = np.clip((lap - .55) / .45, 0, 1) ** 2 * np.clip((_noise(rng, W, H, 7, 9, 3) - .5) / .2, 0, 1)
+    pore, fine = _noise(rng, W, H, 130, 110, 3), _noise(rng, W, H, 40, 30, 5)
+    flake = np.clip((_noise(rng, W, H, 11, 9, 6) - .56) / .04, 0, 1)  # thin skin that has come away, paler under it
+    stain = _noise(rng, W, H, 6, 3, 6)
+    c = 1.0 + .34 * (stain - .5) + .20 * (fine - .5) + .22 * (pore - .5) - .22 * crease - .10 * wrinkle - .16 * np.clip(fold - .7, 0, 1) / .3 + .13 * flake
+    height = .60 - .20 * fold**2 - .20 * crease - .14 * wrinkle + .10 * (fine - .5) + .07 * (pore - .5) - .05 * flake
+    wob = (_noise(rng, W, H, 16, 20, 4) - .5) * .5
+    for _ in range(5):
+        big = rng.uniform(.5, 1.6)
+        eye, brow = _scar(X, Y, rng.random(), rng.random(), .05 * big, .035 * big, wob)
+        c -= .22 * eye + .16 * brow; height += .10 * brow - .14 * eye
+    return height, np.clip(c, .25, 1.5), .5 * (stain - .5) + .3 * flake
 
 
 def beech(rng, X, Y, W, H):
@@ -244,7 +284,7 @@ def beech(rng, X, Y, W, H):
 
 # how, metres across and up, metres from its lowest to its highest, its usual colour
 DRAWN = dict(coconut=(coconut, (.95, .95), .022, (.27, .245, .20)), aspen=(aspen, (1.0, 2.0), .008, (.52, .50, .42)), birch=(birch, (.9, 1.8), .014, (.66, .63, .57)), white_poplar=(white_poplar, (.5, 1.0), .004, (.46, .47, .40)),
-             plane_flaking=(plane, (1.0, 2.0), .006, (.36, .34, .25)), beech=(beech, (1.1, 2.2), .006, (.24, .24, .21)), sequoia=(sequoia, (1.6, 3.2), .055, (.33, .19, .12)))
+             plane_flaking=(plane, (1.0, 2.0), .006, (.36, .34, .25)), beech=(beech, (1.1, 2.2), .006, (.24, .24, .21)), baobab=(baobab, (2.4, 4.8), .03, (.37, .33, .30)), boots=(boots, (1.2, 2.4), .05, (.30, .25, .19)), sequoia=(sequoia, (1.6, 3.2), .055, (.33, .19, .12)))
 
 
 def drawn(ident: str) -> dict:
@@ -264,17 +304,18 @@ def drawn(ident: str) -> dict:
     return dict(name=ident + " (drawn)", metres=list(metres), depth=depth, colour=list(usual), size=f.stat().st_size, source="photocopy", licence="CC0-1.0")
 
 
-def main(keep: Path | None) -> None:
+def main(keep: Path | None, only: list[str] | None = None) -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     if keep:
         keep.mkdir(parents=True, exist_ok=True)
         rows = {k: make(k, *v, keep) for k, v in BARKS.items()}
     else:
         rows = json.loads((OUT / "bark.json").read_text())["assets"]
-    rows |= {k: drawn(k) for k in DRAWN}
+    rows |= {k: drawn(k) for k in only or DRAWN}
     (OUT / "bark.json").write_text(json.dumps(dict(photocopy_bark=1, licence="CC0-1.0", assets=rows), indent=1) + "\n")
     print(len(rows), sum(r["size"] for r in rows.values()) / 1e6, "MB")
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]) if len(sys.argv) > 1 else None)
+    names = [a for a in sys.argv[1:] if a in DRAWN]  # python bark.py boots coconut: draws only these again
+    main(Path(sys.argv[1]) if len(sys.argv) > 1 and not names else None, names)

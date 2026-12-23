@@ -82,6 +82,16 @@ export class Sound implements Ear {
     if (!this.given) setTimeout(() => { if (!this.asked) void (d.ctx as AudioContext).suspend(); }, 500);
   }
 
+  /** What is heard, for a clip that is being taken; none while it is quiet. */
+  track(): MediaStreamTrack | null {
+    const d = this.desk;
+    if (!this.asked || !d || this.given) return null;
+    const to = (d.ctx as AudioContext).createMediaStreamDestination(), [t] = to.stream.getAudioTracks(), end = t.stop.bind(t);
+    d.out.connect(to);
+    t.stop = () => { end(); d.out.disconnect(to); };
+    return t;
+  }
+
   // ---------------------------------------------------------------- what there is to hear here
 
   private survey(desk: Desk): void {

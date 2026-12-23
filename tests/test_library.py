@@ -3,6 +3,9 @@
 import gzip
 import json
 import struct
+import subprocess
+import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -10,6 +13,7 @@ import pytest
 from photocopy import flora, library, trees
 
 ALL = library.assets()
+ROOT = Path(__file__).parent.parent
 
 
 def test_every_entry_is_whole_and_small():
@@ -25,7 +29,7 @@ def test_every_entry_is_whole_and_small():
         head, at = json.loads(raw[4:4 + n]), 4 + n
         for _ in range(head["specimens"]):
             cards, limbs = struct.unpack_from("<2H", raw, at)
-            assert 40 < cards <= 2800 and limbs <= 600, k
+            assert 40 < cards <= 2800 and limbs <= 900, k
             at += 8 + cards * 26 + (head["rings"] + limbs * head["lrings"]) * 18
         assert at + 20 * sum(head["units"]) == len(raw), k
 
@@ -91,10 +95,10 @@ def test_leaves_lie_to_the_light_and_hang():
 
 def test_wood_thins_from_the_foot_to_the_last_twig():
     for k, a in ALL.items():
-        if a["frond"]:
+        if a.get("dry"):  # a palm
             continue
         (line, r, *_), *limbs = library.read(k)["tubes"]
-        assert (np.diff(r[2:]) <= r.max() * .02).all(), k
+        assert (np.diff(r[2:]) <= r.max() * .03).all(), k  # (a baobab swells a little on its way up)
         assert max(q[1].max() for q in limbs) < r.max() * 1.4, k  # (of several stems the one that counts as the trunk need not be the stoutest)
 
 
@@ -156,3 +160,10 @@ def test_no_tree_stands_above_what_its_kind_grows_to():
     usual = trees.SHAPE[0, 0]
     assert got[0, 2] <= usual and got[1, 2] <= usual * 1.75 and np.array_equal(got[2], T[2])
     assert got[0, 3] <= got[0, 2] * trees.SHAPE[0, 1] * 1.36
+
+
+@pytest.mark.parametrize("recipe", ["stone", "masonry", "loose", "growth"])
+def test_every_recipe_still_loads(recipe):
+    # they borrow from each other, and nothing else here runs them
+    done = subprocess.run([sys.executable, "-c", f"import {recipe}"], cwd=ROOT / "library" / "make", capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr

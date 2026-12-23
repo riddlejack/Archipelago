@@ -564,6 +564,14 @@ def unkerbed(w, plan: Plan) -> list[tuple]:
     return pick
 
 
+def _less(line, area):
+    """What of a line lies outside an area. An area that has points and lines hanging on it, or a line in pieces of several kinds, is more than the library subtracts at once."""
+    try:
+        return line.difference(area)
+    except shapely.errors.GEOSException:
+        return shapely.union_all([g.difference(area.buffer(0)) for g in getattr(line, "geoms", [line]) if "LineString" in g.geom_type])
+
+
 def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
     """Those streets, written as `kerbs` writes a pavement; but for what lies in an open square (`open_`), which is laid whole."""
     h, pick = habit(w), unkerbed(w, plan)
@@ -580,7 +588,7 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
         road = shapely.union_all([g for g in road.geoms if g.geom_type in ("Polygon", "MultiPolygon")])
     P, runs, count = [], [], first
     for k, (s, laid) in enumerate(pick):
-        line = s.geom.intersection(plan.box).difference(road)
+        line = _less(s.geom.intersection(plan.box), road)
         for piece in getattr(line, "geoms", [line]):
             if piece.geom_type != "LineString" or piece.length < 5:
                 continue
@@ -646,7 +654,7 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
                 half_ += 2.2 * np.clip((d.min() + 5 - d) / 5, 0, 1) ** 2 * (d.min() < 14)
             P.append(np.column_stack([at - out * half_[:, None], out, 2 * half_, np.full(n, .02 + k % 4 * .003), np.linspace(0, piece.length, n), np.zeros(n)]))
             runs.append([count, n, laid[0], *laid[1], *h.kerb, *h.kerb, 0.0, round(u, 3)])
-            plan.brick.append(piece.buffer(half, cap_style="flat"))
+            plan.brick.append(shapely.Polygon(np.concatenate([at - out * half_[:, None], (at + out * half_[:, None])[::-1]])).buffer(0))
             w.data["laid"].append((plan.brick[-1], surface.ASPHALT))
             count += n
     return (np.concatenate(P).astype(np.float32) if P else np.zeros((0, 8), np.float32)), runs
@@ -693,7 +701,10 @@ def _paths(w) -> None:
         t = np.gradient(p, axis=0)
         t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
         o = np.stack([-t[:, 1], t[:, 0]], 1) * 1.5
-        if np.quantile(np.abs(w.height(*(p + o).T) - w.height(*(p - o).T)) / 3, .8) > .14:
+        lean = np.abs(w.height(*(p + o).T) - w.height(*(p - o).T)) / 3
+        if (steep := float(np.median(lean))) > .45 and not any(r.get("value") for r in s.props.get("width_rules") or []):
+            s.props["fits"] = round(min(surface.width_of(s), max(1.6, 2.6 / steep)), 2)  # out of a cliff nobody cuts more than two or three can walk on
+        if np.quantile(lean, .8) > .14:
             out.append((s, max(surface.width_of(s) / 2, .7) + .3))
     if out:
         _grade(w, out, 1.3)

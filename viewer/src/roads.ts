@@ -843,9 +843,11 @@ export class Roads {
       if (best) lit.add(best);
     }
     const left = [...lit];
+    // where everybody crosses at once, all of the junctions there are one
+    const all = (n: { x: number; z: number }): boolean => !!this.doc.folk?.crush?.some((c) => c.scramble && Math.hypot(n.x - c.scramble[0], n.z - c.scramble[1]) < 40);
     while (left.length) {
       const group = [left.shift()!];
-      for (let i = 0; i < group.length; i++) for (let j = left.length - 1; j >= 0; j--) if (Math.hypot(left[j].x - group[i].x, left[j].z - group[i].z) < 32) group.push(...left.splice(j, 1));
+      for (let i = 0; i < group.length; i++) for (let j = left.length - 1; j >= 0; j--) if (Math.hypot(left[j].x - group[i].x, left[j].z - group[i].z) < (all(left[j]) && all(group[i]) ? 80 : 32)) group.push(...left.splice(j, 1));
       const arms = group.flatMap((n) => n.arms), main = arms.reduce((a, b) => (b.road.rank * 100 + b.road.w > a.road.rank * 100 + a.road.w ? b : a));
       let r0 = 0, r1 = 0;
       for (const a of arms) {
@@ -856,7 +858,7 @@ export class Roads {
       // lights along a street open one after another, at the pace of a car on it
       const wave = Math.abs(x * main.dx + z * main.dz) / 11;
       const s: Signal = { nodes: group, x, z, cycle, split: Math.max(0.42, Math.min(0.62, r0 / (r0 + r1 || 1))), offset: (wave + hash(this.signals.length) * 6) % cycle };
-      if (this.doc.folk?.crush?.some((c) => c.scramble && group.some((n) => Math.hypot(n.x - c.scramble![0], n.z - c.scramble![1]) < 40))) { s.all = 50; s.cycle += 42; }
+      if (group.some(all)) { s.all = 54; s.cycle += 46; }
       for (const n of group) n.signal = s;
       this.signals.push(s);
     }
@@ -905,7 +907,7 @@ export function walkTime(g: Signal, phase: 0 | 1, time: number): [number, number
 /** What it shows people about to cross that arm: 0 wait, 1 walk, 2 finish crossing. They go with the other road's traffic. */
 export function walkAt(g: Signal, phase: 0 | 1, width: number, time: number): 0 | 1 | 2 {
   const [u, len] = walkTime(g, phase, time);
-  return u < (g.all ? 6 : 1) || u > len - 5 ? 0 : u < len - 5 - width / 1.05 ? 1 : 2;
+  return u < (g.all ? 4 : 1) || u > len - 5 ? 0 : u < len - 5 - width / (g.all ? 1.5 : 1.05) ? 1 : 2;
 }
 
 /** How much of a town a place on a bridge belongs to: nothing is built over the water, but whoever crosses comes from the shores. */

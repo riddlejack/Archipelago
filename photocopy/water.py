@@ -17,7 +17,7 @@ import shapely
 from scipy import ndimage
 from scipy.special import ndtri
 
-from . import falls, fountains, geo, surface
+from . import channel, falls, fountains, geo, surface
 from .raster import Grid
 
 RUNS = ("river", "stream", "canal")
@@ -202,6 +202,19 @@ def _spread(a: np.ndarray, m: np.ndarray) -> np.ndarray:
         return a
     i = ndimage.distance_transform_edt(~m, return_distances=False, return_indices=True)
     return a[tuple(i)]
+
+
+def seen(f) -> bool:
+    """Whether this water lies open to the sky: a town's reservoir often has a roof on it, and a stream a street."""
+    t = dict(f.props.get("source_tags") or [])
+    return not (t.get("covered") == "yes" or t.get("location") in ("underground", "indoor") or t.get("man_made") == "reservoir_covered" or t.get("tunnel") not in (None, "no"))
+
+
+def _streets(w, g: Grid) -> np.ndarray:
+    """Where a street or a path runs on the ground: no water stands there, whatever lies beside it."""
+    from . import bridges
+    on = [f.geom.buffer(max(bridges._wide(f) / 2, g.cell * .6)) for f in w.data["near"].get("segment", []) if f.geom.geom_type == "LineString" and not bridges._flags(f)]
+    return surface.rasterize([(q, 1) for q in on], g) > 0 if on else np.zeros((g.n, g.n), bool)
 
 
 def _bodies(w):
@@ -615,7 +628,8 @@ def fill(w) -> None:
             L = _spread(lev, wet)
             dry = G > L + (.30 if r == 0 else .9)
             dry = ndimage.binary_opening(dry & scan.measured, iterations=2 if r == 0 else 1)
-            low = (G < L + .06) & scan.measured & ~air
+            # (what lies a man's height below it is dry: a pond on a hill does not run down into the street)
+            low = (G < L + .06) & (G > L - 1.5) & scan.measured & ~air & ~_streets(w, g)
             if ocean is not None and ocean != "far":  # what lies lower on that side is the sea
                 low &= surface.rasterize([(ocean, 1)], g) == 0
             reach = ndimage.binary_dilation(wet, iterations=max(1, int(28 / g.cell)))
@@ -628,6 +642,10 @@ def fill(w) -> None:
             low = _spread(lev, wet) - G
             hold = low + .05 - .02 * np.maximum(off - 12, 0)
             G = np.where(~wet & (off < 60) & (low < 1.5) & (hold > 0) & ~air, G + hold, G).astype(np.float32)
+        if r < 2 and (was := channel.then(w, g, wet, lev, G)) is not None:  # an old photo has it in another bed
+            now, more, G = was
+            lev, fx, fz = (np.where(more, _spread(q, wet), q) for q in (lev, fx, fz))
+            runs, wet = np.where(more, _spread(runs.astype(np.uint8), wet) > 0, runs) & now, now
         for f in over if r < 2 else []:  # a river draws down to the brink it falls over, and never stands above it
             lip = _lip(g, f, wet)
             if lip:

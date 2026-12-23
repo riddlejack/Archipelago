@@ -136,6 +136,18 @@ export const cabinet = (hue: number, w: number, h: number, d: number): Prop => b
 
 // ---------------------------------------------------------------------------------------------------- the edge of the road
 
+/** A stud that shows the middle of the road in headlights: two pairs of glass eyes in rubber on an iron shoe, or a wedge of plastic. It lies along z. */
+export const stud = (iron: boolean, yellow: boolean): Prop => both((k, near) => {
+  const pale = yellow ? 0xc9961f : 0xbdbdb6;
+  if (!iron) {
+    k.paint(pale, 0.5).taper(0.1, 0.1, 0.075, 0.045, 0, 0.017);
+    if (near) for (const d of [1, -1]) k.paint(yellow ? 0xd98a10 : 0xd5dbdc, 0.18).box(0.078, 0.003, 0.022, 0, 0.0095, d * 0.0375, d * 0.56);
+    return;
+  }
+  k.paint(0x4a4643, 0.55, 0.4).taper(0.135, 0.235, 0.12, 0.2, 0, 0.006).paint(0xa9a89f, 0.8).taper(0.092, 0.13, 0.082, 0.1, 0.006, 0.019);
+  if (near) for (const d of [1, -1]) for (const e of [1, -1]) k.paint(0x15161a, 0.7).bar([[e * 0.021, 0.0125, d * 0.05], [e * 0.021, 0.0125, d * 0.0605]], 0.0068, 0.0068, 10).paint(0xcfe0e4, 0.08).ball(0.005, 0.005, 0.004, e * 0.021, 0.0125, d * 0.0608, 8);
+}, 12, 70, 0.02, 0.1);
+
 /** A post that shows where the road goes. Near reflectors are on +z, far ones behind. */
 export const marker = (p: RoadPost): Prop => both((k, near) => {
   const { height: h, width: w } = p, r = w / 2, n = near ? 12 : 5, skin = 0.0012;
