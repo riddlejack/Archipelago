@@ -652,18 +652,12 @@ def fill(w) -> None:
             L = _spread(lev, wet)
             dry = G > L + (.30 if r == 0 else .9)
             dry = ndimage.binary_opening(dry & scan.measured, iterations=2 if r == 0 else 1)
-            piece, many = ndimage.label(dry & wet)
-            if many:  # what the survey met on the water and took for land
-                n_, top = np.arange(1, many + 1), G - L
-                size, out_there = ndimage.sum_labels(np.ones_like(piece), piece, n_) * g.cell**2, ndimage.minimum(ndimage.distance_transform_edt(wet) * g.cell, piece, n_)
-                gone = np.zeros(many, bool)
-                if any(q["poly"].area > 1e5 and not q["runs"] for q in out):  # a great lake has waves on the day it is flown over: what stands out of it low and small is one of them
-                    gone |= (size < 600) & (ndimage.maximum(top, piece, n_) < 1.6) & (out_there > 6)
-                # where a river hardly runs it drops no stones, and a patch out in the stream that nothing grows on is a boat
-                still = runs & (np.hypot(fx, fz) < 3e-4)
-                green = np.isin(covers[r], (10, 20, 30, 40, 90, 95)) if covers[r] is not None else np.zeros_like(wet)
-                gone |= (size < 1500) & (ndimage.minimum(still, piece, n_) > 0) & (out_there > 2.5) & (ndimage.mean(green, piece, n_) < .3)
-                dry &= ~np.isin(piece, n_[gone])
+            if any(q["poly"].area > 1e5 and not q["runs"] for q in out):  # a great lake has waves on the day it is flown over: what stands out of it low and small is one of them
+                piece, many = ndimage.label(dry & wet)
+                if many:
+                    n_, top = np.arange(1, many + 1), G - L
+                    wave = (ndimage.sum_labels(np.ones_like(piece), piece, n_) * g.cell**2 < 600) & (ndimage.maximum(top, piece, n_) < 1.6) & (ndimage.minimum(ndimage.distance_transform_edt(wet) * g.cell, piece, n_) > 6)
+                    dry &= ~np.isin(piece, n_[wave])
             # (what lies a man's height below it is dry: a pond on a hill does not run down into the street)
             low = (G < L + .06) & (G > L - 1.5) & scan.measured & ~air & ~_streets(w, g)
             if ocean is not None and ocean != "far":  # what lies lower on that side is the sea
