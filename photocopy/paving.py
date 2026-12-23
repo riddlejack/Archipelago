@@ -255,6 +255,16 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
                 near = np.flatnonzero(shapely.dwithin(soil, pts, reach.max()) & np.isfinite(wide))
                 d[near] = shapely.distance(pts[near], shapely.intersection(rays[near], soil))
                 walled |= good & (d < .45) & (held is not None)
+                if walled.any() and not walled.all():  # the wall closes round the sharp end of a bed, where there is no room for one between its sides
+                    turn = -int(np.argmax(walled))
+                    on = np.roll(walled, turn)
+                    at_ = np.unwrap(np.roll(s, turn), period=ring.length)
+                    gap, count_ = ndimage.label(~on)
+                    for k_ in range(1, count_ + 1):
+                        g = np.flatnonzero(gap == k_)
+                        if at_[min(g[-1] + 1, n - 1)] - at_[g[0] - 1] < 7 and np.roll(good, turn)[g].all():
+                            on[g] = True
+                    walled = np.roll(on, -turn)
                 wide = np.fmin(wide, np.maximum(d, .5))
                 wall[d < wide + .1] = 0
             good &= (wide > .45) | walled
@@ -560,7 +570,7 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
     setts = [s for s in plan.kerbed if id(s) in told]
     if not pick and not setts or not plan.houses:
         return np.zeros((0, 8), np.float32), []
-    houses, solid = shapely.STRtree(plan.houses), np.asarray(plan.houses, object)
+    houses, solid, plan.brick = shapely.STRtree(plan.houses), np.asarray(plan.houses, object), []
     mine = {id(s) for s, _ in pick}
     road = shapely.union_all([s.geom.buffer(surface.width_of(s) / 2 + .2, cap_style="flat") for s in plan.main if id(s) not in mine] or [shapely.Polygon()])
     if open_ is not None:
@@ -607,10 +617,18 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
                 count += b - a
     # a carriageway between kerbs that is paved with stones, from under one kerb to under the other and round its corners
     knots = shapely.STRtree([shapely.Point(k) for k in plan.knots]) if plan.knots and setts else None
-    for k, s in enumerate(setts):
-        half, u = surface.width_of(s) / 2 + .04, _seed(s)
-        cross = [q.geom.buffer(surface.width_of(q) / 2, cap_style="flat") for q in plan.main if id(q) not in told and q.geom.distance(s.geom) < 1]
-        line = s.geom.intersection(plan.box).difference(shapely.union_all(cross) if cross else shapely.Polygon())
+    alike: dict = {}
+    for s in setts:
+        alike.setdefault((told[id(s)], round(surface.width_of(s), 1)), []).append(s)
+    whole = [(q, wide, laid, by[0]) for (laid, wide), by in alike.items() for g in [shapely.line_merge(shapely.union_all([shapely.force_2d(s.geom) for s in by]))] for q in getattr(g, "geoms", [g])]
+    for k, (way, wide, laid, s) in enumerate(whole):
+        half, u = wide / 2 + .04, _seed(s)
+        # another street runs across the stones, unless it ends beside them and none goes on over there: then its tar stops
+        others = [q for q in plan.main if id(q) not in told and q.geom.distance(way) < 1]
+        tips = [[shapely.Point(q.geom.coords[k][:2]) for k in (0, -1)] for q in others]
+        stops = lambda e: way.distance(e) < 1 and 3 < way.project(e) < way.length - 3 and sum(e.distance(f) < 3 for t in tips for f in t) == 1
+        cross = [q.geom.buffer(surface.width_of(q) / 2, cap_style="flat") for q, t in zip(others, tips) if not any(map(stops, t))]
+        line = way.intersection(plan.box).difference(shapely.union_all(cross) if cross else shapely.Polygon())
         for piece in getattr(line, "geoms", [line]):
             if piece.geom_type != "LineString" or piece.length < 5:
                 continue
@@ -624,8 +642,9 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
                 d = shapely.distance(shapely.points(at), shapely.points([*plan.knots])[knots.nearest(shapely.points(at))])
                 half_ += 2.2 * np.clip((d.min() + 5 - d) / 5, 0, 1) ** 2 * (d.min() < 14)
             P.append(np.column_stack([at - out * half_[:, None], out, 2 * half_, np.full(n, .02 + k % 4 * .003), np.linspace(0, piece.length, n), np.zeros(n)]))
-            runs.append([count, n, told[id(s)][0], *told[id(s)][1], *h.kerb, *h.kerb, 0.0, round(u, 3)])
-            w.data["laid"].append((piece.buffer(half, cap_style="flat"), surface.ASPHALT))
+            runs.append([count, n, laid[0], *laid[1], *h.kerb, *h.kerb, 0.0, round(u, 3)])
+            plan.brick.append(piece.buffer(half, cap_style="flat"))
+            w.data["laid"].append((plan.brick[-1], surface.ASPHALT))
             count += n
     return (np.concatenate(P).astype(np.float32) if P else np.zeros((0, 8), np.float32)), runs
 
