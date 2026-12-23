@@ -82,6 +82,7 @@ def pairs(sp: dict[str, cracks.Spots], each: int = 16, least: int = 12) -> list[
 def solve(sp: dict[str, cracks.Spots], found: dict[tuple[str, str], np.ndarray], focal: dict[str, float], least: int = 20) -> list[Rig]:
     """Cameras and points, largest group first. `focal` is each photo's lens in pixels, as far as it is known."""
     import pycolmap as pc
+    pc.logging.minloglevel = 2
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         db = pc.Database.open(tmp / "db")
@@ -105,6 +106,11 @@ def solve(sp: dict[str, cracks.Spots], found: dict[tuple[str, str], np.ndarray],
         o = pc.IncrementalPipelineOptions()
         o.min_model_size = 3
         o.min_num_matches = least
+        o.multiple_models = True
+        # looking at everything together again after every tenth photo takes hours with hundreds of them
+        o.ba_global_frames_ratio = o.ba_global_points_ratio = 1.3
+        o.ba_global_max_num_iterations = 20
+        o.ba_global_max_refinements = 2
         got = pc.incremental_mapping(tmp / "db", tmp, tmp / "out", options=o)
         rigs = [_rig(r) for r in got.values()]
     return sorted(rigs, key=lambda r: -len(r.shots))
@@ -137,6 +143,12 @@ def fit(a: np.ndarray, b: np.ndarray, w: np.ndarray | None = None) -> tuple[floa
     Q = U @ D @ Vt
     k = np.trace(np.diag(S) @ D) / (w @ ((a - ca) ** 2).sum(1))
     return k, Q, cb - k * Q @ ca
+
+
+def change(a: Rig, b: Rig) -> tuple[float, np.ndarray, np.ndarray]:
+    """The scale, turn and move that made rig b out of rig a."""
+    pick = slice(None, None, max(1, len(a.points) // 500))
+    return fit(a.points[pick], b.points[pick])
 
 
 def settle(rig: Rig, known: dict[str, Shot], arm: float = 30.0) -> Rig:
@@ -212,39 +224,44 @@ def by_gps(rig: Rig, at: dict[str, tuple[float, float]], ground, eye: float = 1.
     return r, [m for m, ok in zip(names, keep) if ok]
 
 
-def onto(rig: Rig, P: np.ndarray, N: np.ndarray, reach: float = 25.0, turns: int = 40, stretch: bool = True) -> tuple[Rig, float]:
+def onto(rig: Rig, P: np.ndarray, N: np.ndarray, reach: float = 25.0, turns: int = 40, near: np.ndarray | None = None,
+         trust: tuple[float, float, float] = (.05, 6.0, .05)) -> tuple[Rig, float]:
     """Slide a rig that is nearly right until its points lie on the survey, given as points P with normals N. Points that
-    never come near (trees, people, the sea) are left out. Returns the rig and how far off its points are, the median in metres."""
+    never come near (trees, people, the sea) are left out. `trust` is how far the rig may be off to begin with: its turn in
+    radians, its cameras' place in metres, its size as a share. `near` picks the points of one cliff, to seat that one better:
+    what is far from every camera is always the least sure. Returns the rig and how far off its points are, the median in metres."""
     from scipy.spatial import cKDTree
     from scipy.spatial.transform import Rotation
     tree = cKDTree(P)
     lo, hi = P.min(0) - reach, P.max(0) + reach
-    X = rig.points[((rig.points > lo) & (rig.points < hi)).all(1)]
+    X = rig.points[((rig.points > lo) & (rig.points < hi)).all(1) & (True if near is None else near)]
     if len(X) < 50:
         raise ValueError("too few points fall near the survey")
     if len(X) > 20000:
         X = X[np.random.default_rng(0).choice(len(X), 20000, replace=False)]
-    k, Q, t = 1.0, np.eye(3), np.zeros(3)
-    c = X.mean(0)
+    c = np.median([s.eye for s in rig.shots.values()], 0)  # turned and stretched about the cameras
+    u = np.zeros(7)  # turn, move, stretch so far
+    hold = 1 / np.repeat(np.array(trust), (3, 3, 1)) ** 2
     cut, off = reach, np.inf
     for turn in range(turns):
-        Y = k * (X - c) @ Q.T + c + t
+        Q, k = Rotation.from_rotvec(u[:3]).as_matrix(), np.exp(u[6])
+        y = k * (X - c) @ Q.T
+        Y = y + c + u[3:6]
         d, i = tree.query(Y)
         n = N[i]
         e = ((Y - P[i]) * n).sum(1)
         ok = d < cut
         if ok.sum() < 50:
             break
-        w = 1 / (1 + (e[ok] / max(np.median(np.abs(e[ok])) * 2, .05)) ** 2)
-        y = Y[ok] - c - t
-        A = np.concatenate([np.cross(y, n[ok]), n[ok], ((y * n[ok]).sum(1))[:, None]], 1)
-        hold = np.diag([4e3, 4e3, 4e3, 1e-2, 1e-2, 1e-2, 4e3 if stretch else 1e12]) * w.sum() / 1e3
-        u = np.linalg.solve((A * w[:, None]).T @ A + hold, -(A * w[:, None]).T @ e[ok])
-        Q = Rotation.from_rotvec(u[:3]).as_matrix() @ Q
-        t, k = t + u[3:6], k * (1 + u[6])
+        size = max(np.median(np.abs(e[ok])), .05)
+        w = 1 / (1 + (e[ok] / (2 * size)) ** 2)
+        w *= 300 / w.sum() / size ** 2  # neighbours err together: they count as a few hundred at most
+        A = np.concatenate([np.cross(y[ok], n[ok]), n[ok], (y[ok] * n[ok]).sum(1)[:, None]], 1)
+        u = u - np.linalg.solve((A * w[:, None]).T @ A + np.diag(hold), (A * w[:, None]).T @ e[ok] + hold * u)
         off = float(np.median(np.abs(e[ok])))
         cut = max(reach * .88 ** turn, 4 * off, 2.0)
-    return rig.moved(k, Q, c + t - k * Q @ c), off
+    Q, k = Rotation.from_rotvec(u[:3]).as_matrix(), np.exp(u[6])
+    return rig.moved(k, Q, c + u[3:6] - k * Q @ c), off
 
 
 def surface(h: np.ndarray, x: np.ndarray, z: np.ndarray, step: float = 1.0) -> tuple[np.ndarray, np.ndarray]:

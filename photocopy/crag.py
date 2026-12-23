@@ -72,13 +72,11 @@ def likely(sp: dict[str, cracks.Spots], each: int = 10, least: int = 14, first: 
     def check(p):
         i, j = p
         A, B = sp[names[i]], sp[names[j]]
-        s = A.like[:1000] @ B.like[:1000].T
-        a, b = s.argmax(1), s.argmax(0)
-        k = np.flatnonzero((b[a] == np.arange(len(a))) & (s[np.arange(len(a)), a] > .7))
-        if len(k) < 10:
+        m = cracks.nearest(A, B, .7, 1000)
+        if len(m) < 10:
             return 0
         try:
-            _, ok = cv2.findFundamentalMat(A.at[k], B.at[a[k]], cv2.USAC_FAST, .006 * max(A.size), .99, 300)
+            _, ok = cv2.findFundamentalMat(A.at[m[:, 0]], B.at[m[:, 1]], cv2.USAC_FAST, .006 * max(A.size), .99, 300)
         except cv2.error:  # it gives up loudly on spots that all lie in a row
             return 0
         return 0 if ok is None else int(ok.sum())
@@ -95,16 +93,36 @@ def likely(sp: dict[str, cracks.Spots], each: int = 10, least: int = 14, first: 
     return [(names[i], names[j]) for i, j in sorted(out)]
 
 
-def compare(sp: dict[str, cracks.Spots], pairs: list[tuple[str, str]], keep: Path, log=print) -> dict[tuple[str, str], np.ndarray]:
-    """Which spot is which, for each pair. Kept on disk."""
+def compare(sp: dict[str, cracks.Spots], pairs: list[tuple[str, str]], keep: Path, log=print, easy: int = 60, few: int = 1024) -> dict[tuple[str, str], np.ndarray]:
+    """Which spot is which, for each pair. Kept on disk. Where the look of the spots alone settles how two photos lie to each
+    other, the slow network is not asked; either way every spot is then looked for once more along its line."""
     f = keep / "matches.npz"
     have = {tuple(k.split("|")): v for k, v in np.load(f).items()} if f.is_file() else {}
     new = [p for p in pairs if p not in have]
-    for n, (a, b) in enumerate(new):
-        have[a, b] = cracks.match(sp[a], sp[b]).astype(np.int32)
-        if n % 200 == 199 or n == len(new) - 1:
-            log(f"compared {n + 1} of {len(new)} pairs")
-            np.savez(f, **{"|".join(k): v for k, v in have.items()})
+
+    def one(p):
+        a, b = sp[p[0]], sp[p[1]]
+        m, F = cracks.lined(a, b, cracks.nearest(a, b, .7, 1500))
+        if len(m) < easy:
+            A, B = (cracks.Spots(s.at[:few], s.like[:few], s.size) for s in (a, b))
+            q, G = cracks.lined(a, b, cracks.match(A, B, threads=1))
+            if len(q) > len(m) * .8:
+                m, F = q, G
+        if F is None or len(m) < 15:
+            return m[:0].astype(np.int32)
+        more, _ = cracks.lined(a, b, cracks.along(a, b, F))
+        return (more if len(more) > len(m) else m).astype(np.int32)
+    threads = cv2.getNumThreads()
+    cv2.setNumThreads(1)
+    try:
+        with ThreadPoolExecutor() as ex:
+            for n, (p, m) in enumerate(zip(new, ex.map(one, new))):
+                have[p] = m
+                if n % 200 == 199 or n == len(new) - 1:
+                    log(f"compared {n + 1} of {len(new)} pairs")
+                    np.savez(f, **{"|".join(k): v for k, v in have.items()})
+    finally:
+        cv2.setNumThreads(threads)
     return {p: have[p] for p in pairs}
 
 
@@ -147,6 +165,19 @@ def walls(h: np.ndarray, x: np.ndarray, z: np.ndarray, least: float = 12.0, reac
     return [o[:4] for o in sorted(out, key=lambda o: -o[4])]
 
 
+def pieces(line: np.ndarray, ring: bool, length: float = 150.0) -> list[np.ndarray]:
+    """A long cliff cut into stretches; a stack stays whole."""
+    d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]
+    n = 1 if ring else max(1, int(round(d[-1] / length)))
+    if n == 1:
+        return [line]
+    out = []
+    for i in range(n):
+        s = np.arange(i * d[-1] / n, (i + 1) * d[-1] / n + .5, 1.0)
+        out.append(np.stack([np.interp(s, d, line[:, 0]), np.interp(s, d, line[:, 1])], 1))
+    return out
+
+
 def rock(rig: Rig, folder: Path, each: int = 4, side: int = 3600, log=print) -> stereo.Dots:
     """Every point of the rock that two photos can measure."""
     pics: dict[str, np.ndarray] = {}
@@ -170,6 +201,23 @@ def rock(rig: Rig, folder: Path, each: int = 4, side: int = 3600, log=print) -> 
     if not P:
         raise ValueError("no two photos see the same rock from far enough apart")
     return stereo.Dots(np.concatenate(P), np.concatenate(E), np.concatenate(T))
+
+
+def seat(rig: Rig, dots: stereo.Dots, line: np.ndarray, skin, reach: float = 30.0):
+    """The rig as it fits this one cliff best, with its rock. A photo knows which way a far stack is better than how far."""
+    from scipy.spatial import cKDTree
+    tree = cKDTree(line)
+    near = tree.query(rig.points[:, [0, 2]], distance_upper_bound=reach)[0] < reach
+    many = tree.query(dots.P[::20][:, [0, 2]], distance_upper_bound=reach)[0] < reach
+    if near.sum() < 50 or many.sum() < 200:
+        return None, None
+    here = np.abs(skin[0][:, [0, 2]] - (line.min(0) + line.max(0)) / 2).max(1) < np.ptp(line, axis=0).max() / 2 + 2 * reach
+    try:
+        q, _ = together.onto(rig, skin[0][here], skin[1][here], reach=reach, near=near, trust=(.004, 1.0, .03))
+    except ValueError:
+        return None, None
+    k, Q, t = together.change(rig, q)
+    return q, stereo.Dots(k * dots.P @ Q.T + t, dots.err * k, dots.toward @ Q.T)
 
 
 def lay(rig: Rig, dots: stereo.Dots, folder: Path, line, ring: bool, low: float, high: float, cell: float = .1, reach: float = 15.0, credits: dict | None = None):
@@ -254,9 +302,12 @@ def recover(folder: Path, out: Path, frame=None, survey=None, known: dict[str, S
         log(f"a group of {len(r.shots)} lies on the survey to {off:.2f} m")
         dots = rock(r, folder, log=log)
         for line, ring, low, high in lines:
-            f = lay(r, dots, folder, line, ring, low, high, cell, credits=credits)
-            if f is not None:
-                faces.append(f)
+            for bit in pieces(line, ring):
+                q, d = seat(r, dots, bit, skin)
+                f = None if q is None else lay(q, d, folder, bit, ring, low, high, cell, credits=credits)
+                if f is not None:
+                    faces.append(f)
+                    log(f"wall {len(faces)}: {(f.data['sure'] > .4).sum() * cell ** 2:.0f} square metres seen by {len(f.data['by'])} photos")
     out.mkdir(parents=True, exist_ok=True)
     for i, f in enumerate(faces):
         rockface.save(f, out / f"face-{i}.npz", f.data["colour"], f.data["sure"], f.data["credit"], (frame.lat, frame.lon, 0.0) if frame else (0, 0, 0))

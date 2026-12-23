@@ -33,7 +33,7 @@ class Spots:
 
 
 @lru_cache
-def _net(name: str):
+def _net(name: str, threads: int = 0):
     import onnxruntime as ort
     raw = net.get(PAGE + name, timeout=300)
     if hashlib.sha256(raw).hexdigest() != NETS[name]:
@@ -41,7 +41,8 @@ def _net(name: str):
         raise net.Unavailable(f"{name} did not arrive whole")
     o = ort.SessionOptions()
     o.log_severity_level = 3
-    o.intra_op_num_threads = os.cpu_count() or 1
+    o.enable_cpu_mem_arena = False  # every photo has its own size, and the arena would keep room for them all
+    o.intra_op_num_threads = threads or os.cpu_count() or 1
     return ort.InferenceSession(raw, o, providers=["CPUExecutionProvider"])
 
 
@@ -70,11 +71,43 @@ def alike(a: Spots, b: Spots, most: int = 600) -> int:
     return int(((j[i] == np.arange(len(i))) & (s.max(1) > .7)).sum())
 
 
-def match(a: Spots, b: Spots, sure: float = .1) -> np.ndarray:
-    """Pairs of the same spot, (n, 2) places in a and b."""
+def nearest(a: Spots, b: Spots, least: float = .7, most: int | None = None, off: np.ndarray | None = None) -> np.ndarray:
+    """Spots that look most like each other, both ways. `off` (n, m) is true where two spots cannot be the same one."""
+    s = a.like[:most] @ b.like[:most].T
+    if off is not None:
+        s = np.where(off, -1, s)
+    i, j = s.argmax(1), s.argmax(0)
+    k = np.flatnonzero((j[i] == np.arange(len(i))) & (s[np.arange(len(i)), i] > least))
+    return np.stack([k, i[k]], 1)
+
+
+def lined(a: Spots, b: Spots, m: np.ndarray, off: float = 2.0) -> tuple[np.ndarray, np.ndarray | None]:
+    """Those matches that one pair of cameras can explain, and the matrix that ties them."""
+    if len(m) < 10:
+        return m[:0], None
+    try:
+        F, ok = cv2.findFundamentalMat(a.at[m[:, 0]], b.at[m[:, 1]], cv2.USAC_MAGSAC, off * max(1, max(a.size) / 1600), .999, 2000)
+    except cv2.error:  # it gives up loudly on spots that all lie in a row
+        return m[:0], None
+    if F is None or ok is None or F.shape != (3, 3):
+        return m[:0], None
+    return m[ok.ravel() > 0], F
+
+
+def along(a: Spots, b: Spots, F: np.ndarray, off: float = 2.5, least: float = .55) -> np.ndarray:
+    """All matches that agree with cameras already known: a spot is only looked for along its line in the other photo."""
+    A, B = np.c_[a.at, np.ones(len(a.at))], np.c_[b.at, np.ones(len(b.at))]
+    la, lb = A @ F.T, B @ F
+    e = np.abs(la @ B.T)
+    far = e / np.sqrt((la[:, :2] ** 2).sum(1)[:, None] + (lb[:, :2] ** 2).sum(1)[None])
+    return nearest(a, b, least, off=far > off * max(1, max(a.size) / 1600))
+
+
+def match(a: Spots, b: Spots, sure: float = .1, threads: int = 0) -> np.ndarray:
+    """Pairs of the same spot, (n, 2) places in a and b, by the network that knows a crack at another hour and from another side."""
     if len(a.at) < 8 or len(b.at) < 8:
         return np.zeros((0, 2), int)
     size = lambda q: np.float32([q.size])
-    m, s = _net("aliked-lightglue.onnx").run(None, dict(kpts0=a.at[None], kpts1=b.at[None], desc0=a.like[None], desc1=b.like[None], image_size0=size(a), image_size1=size(b)))
+    m, s = _net("aliked-lightglue.onnx", threads).run(None, dict(kpts0=a.at[None], kpts1=b.at[None], desc0=a.like[None], desc1=b.like[None], image_size0=size(a), image_size1=size(b)))
     i = np.nonzero((m >= 0) & (s > sure))[0]
     return np.stack([i, m[i]], 1)

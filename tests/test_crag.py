@@ -40,3 +40,15 @@ def test_only_photos_of_the_same_rock_are_compared():
             sp[f"{place}{i}"] = spots(rng, like, q[:, :2] / q[:, 2:] * 1200 + [500, 400])
     got = crag.likely(sp)
     assert len(got) == 6 and all(a[0] == b[0] for a, b in got)
+
+
+def test_easy_pairs_need_no_network(tmp_path, monkeypatch):
+    rng = np.random.default_rng(1)
+    P = np.stack([rng.uniform(-20, 20, 400), rng.uniform(-15, 15, 400), rng.uniform(60, 90, 400)], 1)
+    like = rng.normal(0, 1, (400, 64))
+    sp = {n: spots(rng, like, (P - [x, 0, 0])[:, :2] / P[:, 2:] * 1200 + [500, 400]) for n, x in (("a", 0.0), ("b", 9.0))}
+    monkeypatch.setattr(cracks, "match", lambda *a, **k: pytest.fail("asked the network"))
+    m = crag.compare(sp, [("a", "b")], tmp_path, log=lambda s: None)["a", "b"]
+    assert len(m) > 380 and (m[:, 0] == m[:, 1]).mean() > .99
+    monkeypatch.setattr(cracks, "nearest", None)  # and the second time nothing is compared at all
+    assert (crag.compare(sp, [("a", "b")], tmp_path)["a", "b"] == m).all()
