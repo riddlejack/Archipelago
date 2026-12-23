@@ -1,7 +1,7 @@
 """Which animals live here: birds in the air, on the water and on the ground, and beasts that graze.
 
-Nobody saw these ones. The kinds are the usual ones for this part of the Earth, this height, this month and this hour,
-and the receipt says so. The viewer grows them from a few numbers each (viewer/src/life-shape.ts holds the bodies) and
+Nobody saw these ones. The kinds are the ones people have written down round here at this time of year (sources/gbif.py) or,
+where few have, the usual ones for this part of the Earth, this height, this month and this hour. The receipt says which. The viewer grows them from a few numbers each (viewer/src/life-shape.ts holds the bodies) and
 finds each a place to be: grass for a herd, still water for a duck, a thermal for an eagle.
 """
 
@@ -303,9 +303,43 @@ def within(m: int, span: tuple) -> bool:
     return a <= m <= b if a <= b else m >= a or m <= b
 
 
-def choose(lat: float, lon: float, kind: str, month: int, sun: float, near: dict, rain: float = 0.0, seed: int = 0) -> list[dict]:
+LATIN = {  # a genus alone stands for any of its kinds: this body and coat do for them all
+    "bald eagle": "Haliaeetus leucocephalus", "golden eagle": "Aquila chrysaetos", "osprey": "Pandion", "red-tailed hawk": "Buteo jamaicensis", "buzzard": "Buteo buteo|Buteo japonicus",
+    "red kite": "Milvus milvus", "black kite": "Milvus migrans", "griffon vulture": "Gyps fulvus|Gyps himalayensis", "white-backed vulture": "Gyps africanus|Gyps rueppelli|Gyps rueppellii",
+    "turkey vulture": "Cathartes", "Andean condor": "Vultur gryphus", "wedge-tailed eagle": "Aquila audax", "white-bellied sea eagle": "Haliaeetus leucogaster|Icthyophaga leucogaster",
+    "white-tailed eagle": "Haliaeetus albicilla", "white stork": "Ciconia ciconia", "rough-legged buzzard": "Buteo lagopus", "frigatebird": "Fregata", "swamp harrier": "Circus approximans",
+    "skua": "Stercorarius|Catharacta", "herring gull": "Larus argentatus|Larus smithsonianus|Larus vegae|Larus glaucescens|Larus occidentalis", "silver gull": "Chroicocephalus novaehollandiae|Larus novaehollandiae",
+    "kelp gull": "Larus dominicanus", "yellow-legged gull": "Larus michahellis|Larus cachinnans", "black-headed gull": "Chroicocephalus ridibundus|Larus ridibundus",
+    "ring-billed gull": "Larus delawarensis|Larus californicus", "common tern": "Sterna hirundo|Sterna forsteri", "crested tern": "Thalasseus bergii", "arctic tern": "Sterna paradisaea",
+    "white tern": "Gygis", "gannet": "Morus bassanus", "brown pelican": "Pelecanus occidentalis|Pelecanus thagus", "swift": "Apus apus|Apus pallidus", "little swift": "Apus affinis|Apus nipalensis",
+    "barn swallow": "Hirundo rustica", "starling": "Sturnus vulgaris", "raven": "Corvus corax", "carrion crow": "Corvus corone", "American crow": "Corvus brachyrhynchos", "house crow": "Corvus splendens",
+    "pied crow": "Corvus albus", "alpine chough": "Pyrrhocorax graculus", "Canada goose": "Branta canadensis", "greylag goose": "Anser anser", "scarlet macaw": "Ara macao",
+    "rose-ringed parakeet": "Psittacula krameri|Alexandrinus krameri", "sulphur-crested cockatoo": "Cacatua galerita", "galah": "Eolophus roseicapilla|Eolophus roseicapillus", "scarlet ibis": "Eudocimus ruber",
+    "trumpeter swan": "Cygnus buccinator", "common merganser": "Mergus merganser", "mallard": "Anas platyrhynchos", "mute swan": "Cygnus olor", "coot": "Fulica atra", "great northern diver": "Gavia immer",
+    "black swan": "Cygnus atratus", "Pacific black duck": "Anas superciliosa", "yellow-billed duck": "Anas undulata", "spot-billed duck": "Anas poecilorhyncha|Anas zonorhyncha",
+    "whistling duck": "Dendrocygna autumnalis", "great blue heron": "Ardea herodias", "grey heron": "Ardea cinerea", "great egret": "Ardea alba|Egretta garzetta", "flamingo": "Phoenicopterus|Phoeniconaias",
+    "oystercatcher": "Haematopus", "cormorant": "Phalacrocorax|Nannopterum|Gulosus|Microcarbo", "pigeon": "Columba livia", "magpie": "Pica", "Australian magpie": "Gymnorhina tibicen", "ptarmigan": "Lagopus muta",
+    "guineafowl": "Numida meleagris", "myna": "Acridotheres tristis", "cattle egret": "Bubulcus|Ardea ibis|Ardea coromanda", "penguin": "Pygoscelis|Aptenodytes",
+    "elk": "Cervus canadensis|Cervus elaphus canadensis", "pronghorn": "Antilocapra", "bison": "Bison bison|Bos bison", "mule deer": "Odocoileus hemionus", "white-tailed deer": "Odocoileus virginianus",
+    "reindeer": "Rangifer", "moose": "Alces", "red deer": "Cervus elaphus", "roe deer": "Capreolus", "chamois": "Rupicapra", "ibex": "Capra ibex|Capra pyrenaica|Capra nubiana|Capra sibirica",
+    "bighorn sheep": "Ovis canadensis|Ovis dalli", "mountain goat": "Oreamnos", "wild goat": "Capra hircus|Capra aegagrus", "Mongolian gazelle": "Procapra", "Thomson's gazelle": "Eudorcas",
+    "plains zebra": "Equus quagga|Equus burchellii", "wildebeest": "Connochaetes", "impala": "Aepyceros", "springbok": "Antidorcas", "oryx": "Oryx", "giraffe": "Giraffa", "chital": "Axis axis",
+    "sambar": "Rusa unicolor", "sika deer": "Cervus nippon", "guanaco": "Lama guanicoe", "grey kangaroo": "Macropus giganteus|Macropus fuliginosus", "wallaby": "Notamacropus|Wallabia|Petrogale"}
+TWO_COATS = {"ptarmigan", "black-headed gull"}  # in the table twice, for summer and winter
+ENOUGH = dict(bird=400, beast=60)  # records of a class, past which a kind that nobody wrote down is taken not to be there
+
+
+def recorded(name: str, records: list) -> int:
+    """How often a kind of ours was written down among gbif.Kind records."""
+    want = LATIN[name].split("|")
+    return sum(r.count for r in records if any(r.name == q or r.name.startswith(q + " ") for q in want))
+
+
+def choose(lat: float, lon: float, kind: str, month: int, sun: float, near: dict, rain: float = 0.0, seed: int = 0, records: dict | None = None) -> list[dict]:
     """The animals of a place. kind: plants.climate's word. month: the calendar's. sun: its height in degrees.
-    near: the shares (0 to 1) of what lies about: sea lake river town farm wood open bare crag."""
+    near: the shares (0 to 1) of what lies about: sea lake river town farm wood open bare crag.
+    records: what people wrote down round here at this time of year, gbif.Kind under birds and mammals. Where there are enough of
+    them they outrank the ranges in the table: a kind nobody met stays out, and the ones met most come first."""
     a, reg = abs(lat), region(lat, lon)
     if a > 64 and kind in ("alpine", "boreal", "temperate"):
         kind = "arctic"
@@ -317,8 +351,21 @@ def choose(lat: float, lon: float, kind: str, month: int, sun: float, near: dict
         slots["herd"] = 3  # the plains carry more than one kind together
     if near.get("sea", 0) > .1:
         slots["flock"] = 2
+    book = {plan: (records or {}).get(q) or [] for plan, q in (("bird", "birds"), ("beast", "mammals"))}
+    book = {plan: rs if sum(r.count for r in rs) >= ENOUGH[plan] else [] for plan, rs in book.items()}
     pool: dict[str, list] = {}
     for s in SPECIES:
+        met = recorded(s["name"], book[s["plan"]]) if s["name"] in LATIN else 0
+        if met and has(s["needs"]) and (within(season, s["months"]) or s["name"] not in TWO_COATS):
+            r = s["rank"] ** .5 * (.3 + 1.7 * math.log1p(met) / math.log1p(max(met, *(q.count for q in book[s["plan"]])))) * (.9 + .2 * rng.random())
+            if s["plan"] == "beast":
+                if near.get("town", 0) > (.45 if s["slot"] == "crag" else .12):
+                    continue
+                r *= 1.15 - .9 * min(1, near.get("farm", 0) * 2)
+            pool.setdefault(s["slot"], []).append((r, dict(s, met=met)))
+            continue
+        if book[s["plan"]] and s["name"] in LATIN:
+            continue
         if reg not in s["where"] or kind not in s["kinds"] or not s["lat"][0] <= a <= s["lat"][1] or not within(season, s["months"]) or not has(s["needs"]):
             continue
         if s.get("lon") and not s["lon"][0] <= lon <= s["lon"][1]:
@@ -358,6 +405,8 @@ def choose(lat: float, lon: float, kind: str, month: int, sun: float, near: dict
             if low and slot == "soar":
                 count = 1
             d = dict(name=s["name"], plan=s["plan"], form=s["form"], size=s["size"], count=count, on=s["on"] or ("water" if slot == "water" else "air"), dress=_dress({k: v for k, v in s["dress"].items() if isinstance(v, str)}))
+            if s.get("met"):
+                d["met"] = s["met"]
             if s["plan"] == "bird":
                 d["air"] = air
                 d["rest"] = round(count * rest) if air else count
@@ -416,10 +465,13 @@ def grow(w) -> None:
     kind = plants.climate(lat, lon, w.origin_elevation, dict(bare=share(60), scrub=share(20) + share(100), grass=share(30), town=share(50)))
     alt, _ = geo.sun(lat, lon, w.when)
     seed = int(hashlib.sha1(f"{lat:.3f},{lon:.3f}".encode()).hexdigest()[:8], 16)
-    got = choose(lat, lon, kind, w.when.month, alt, about(w), float((w.data.get("weather") or {}).get("precipitation") or 0), seed)
+    got = choose(lat, lon, kind, w.when.month, alt, about(w), float((w.data.get("weather") or {}).get("precipitation") or 0), seed, w.data.get("records"))
     w.data["life"] = dict(seed=seed % 65536, species=got)
-    if got:
-        w.note("animals", "invented", "", f"{', '.join(s['name'] for s in got)}: the usual kinds for this region, month and hour. Nobody saw these ones, and where they stand and fly is made up")
+    met, usual = [s for s in got if s.get("met")], [s for s in got if not s.get("met")]
+    if met:
+        w.note("animals", "inferred", "GBIF", ', '.join(f"{s['name']} ({s['met']:,} records)" for s in met) + ": written down round here at this time of year. How many stand here now, and where, is made up")
+    if usual:
+        w.note("animals", "invented", "", f"{', '.join(s['name'] for s in usual)}: the usual kinds for this region, month and hour. Nobody saw these ones, and where they stand and fly is made up")
 
 
 def pack(w) -> dict:
