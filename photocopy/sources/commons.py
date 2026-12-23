@@ -80,13 +80,13 @@ def parse(doc: dict) -> list[Found]:
     return out
 
 
-def near(lat: float, lon: float, reach: float = 400, most: int = 100) -> list[Found]:
-    """Every usable photo taken within `reach` metres."""
+def near(lat: float, lon: float, reach: float = 400, most: int = 100, patient: bool = True) -> list[Found]:
+    """Every usable photo taken within `reach` metres. patient: wait a minute or two where Commons is busy."""
     q = dict(action="query", generator="geosearch", ggscoord=f"{lat:.5f}|{lon:.5f}", ggsradius=int(min(max(reach, 10), 10000)), ggsnamespace=6, ggslimit=most,
              prop="imageinfo|coordinates", colimit="max", coprop="type", iiprop="url|size|mime|extmetadata|commonmetadata", iiurlwidth=WIDE,
              iiextmetadatafilter="LicenseShortName|Artist", format="json", formatversion=2, maxlag=5)
-    for wait in (4, 12, 30, None):  # it says that it is busy in an ordinary answer, which is not to be kept
-        doc = json.loads(net.get(API, params=q, tries=6, keep=lambda b: b'"error"' not in b[:200]))
+    for wait in (4, 12, 30, None) if patient else (4, None):  # it says that it is busy in an ordinary answer, which is not to be kept
+        doc = json.loads(net.get(API, params=q, tries=6 if patient else 2, keep=lambda b: b'"error"' not in b[:200]))
         if "error" not in doc:
             return parse(doc)
         if wait is None:

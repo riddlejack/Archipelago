@@ -9,7 +9,12 @@ the houses are lime-washed, that tree fell years ago. Each such thing is a line 
     {"plant": "Quercus robur", "at": "LAT,LON", "height": 14}          a tree
     {"clear": "trees", "at": "LAT,LON", "within": 12}                  what grows there is taken away
 
-A correction to a fact (dossier.py lists their names) reaches everything built from it: say it there rather than house by house.
+A correction to a fact (dossier.py lists their names) reaches everything built from it: say it there rather than house by house. The
+strongest word on houses is which kinds stand here, by their names in facades.FAMILIES:
+
+    {"fact": "house.family", "value": {"newari house": 0.9, "painted concrete": 0.1}, "why": "brick and carved wood in every photo"}
+    {"fact": "house.plot", "value": 4.5}          metres of street to a house, where the map draws a whole row as one outline
+
 "why" is kept for whoever comes after. What could not be understood is said back in words and does no harm.
 """
 
@@ -57,6 +62,9 @@ def _complain(w, text: str) -> None:
 def _known(name: str) -> tuple | None:
     """The choices a fact is told in, or none where any will do."""
     part, _, rest = name.partition(".")
+    if part in almanac.HOMES and rest == "family":
+        from . import facades
+        return tuple(facades.FAMILIES)
     if part in almanac.HOMES:
         return almanac.TABLES.get(rest, ((), None))[1]
     if part == "road":
@@ -71,7 +79,7 @@ def correct(w) -> None:
         if name := t.get("fact"):
             v = t.get("value")
             choices, given = _known(name), list(v) if isinstance(v, dict) else [v]
-            if name not in w.data["dossier"] and choices is None:
+            if name not in w.data["dossier"] and choices is None and name != "house.plot":
                 _complain(w, f"no fact is called {name!r}")
             elif choices and (odd := [k for k in given if k not in choices]):
                 _complain(w, f"{name}: not {', '.join(map(str, odd))}; it is one of {', '.join(choices)}")

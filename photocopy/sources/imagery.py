@@ -39,6 +39,28 @@ def _tiles(frame: Frame, half: float) -> list[str]:
     return sorted(out, key=out.get)
 
 
+def _next_door(frame: Frame) -> list[str]:
+    """The square over a place by the count of the zone beside its own. A square cut thin by the edge of its zone is not in the archive:
+    the pictures there are filed under the neighbour's."""
+    from pyproj import Transformer
+    lat, lon = float(frame.lat), float(frame.lon)
+    if abs(lat) > 80:
+        return []
+    from mgrs import MGRS
+    own = MGRS().toMGRS(lat, lon, MGRSPrecision=0)
+    zone, band = int(own[:-3]), own[-3]
+    left = (lon + 180) % 6
+    if 1.3 / math.cos(math.radians(lat)) < min(left, 6 - left):
+        return []
+    zone = (zone - 1 + (-1 if left < 3 else 1)) % 60 + 1
+    e, n = Transformer.from_crs(4326, (32700 if lat < 0 else 32600) + zone, always_xy=True).transform(lon, lat)
+    col = "ABCDEFGHJKLMNPQRSTUVWXYZ"[(zone - 1) % 3 * 8:][:8]
+    if not 1e5 <= e < 9e5:
+        return []
+    row = "ABCDEFGHJKLMNPQRSTUV"[(int(n // 1e5) + (0 if zone % 2 else 5)) % 20]
+    return [f"{zone}{band}{col[int(e // 1e5) - 1]}{row}"]
+
+
 def _prefixes(prefix: str) -> list[str]:
     xml = net.get(S2, params={"list-type": "2", "delimiter": "/", "prefix": prefix}, cache=False).decode()
     return re.findall(r"<Prefix>([^<]+)</Prefix>", xml)[1:]
@@ -78,18 +100,18 @@ def reflectance(frame: Frame, grid: Grid, month: int, year: int) -> tuple[np.nda
         out, used = None, []
         for cloud, base in scenes(tile, month, year):
             a = read_cog([base + "TCI.tif"], frame, grid, bands=(1, 2, 3), nodata=0, resampling="cubic" if grid.cell < 40 else "average", coarse=1.01 if grid.cell < 10 else 2.6)
-            if a is None:
+            if a is None or not np.isfinite(a).any():  # the satellite's path ended short of here that day
                 continue
             out = a if out is None else np.where(np.isfinite(out), out, a)
             used.append(base.rstrip("/").rsplit("/", 1)[1])
-            if cloud < 8:
+            if cloud < 8 and np.isfinite(out).all(0).mean() > .98:
                 break
         return out, used
 
     out, used, r = None, [], grid.half + max(abs(grid.cx), abs(grid.cz))
     first = _tiles(frame, r)[:16]
     # each picture reaches ten kilometres past its square, and a square that is mostly sea may have none of its own
-    for tiles in (first, [t for t in _tiles(frame, r + 9000) if t not in first][:8]):
+    for tiles in (first, _next_door(frame), [t for t in _tiles(frame, r + 9000) if t not in first][:8]):
         for a, u in net.many(one, tiles, 8):
             if a is None:
                 continue
