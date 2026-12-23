@@ -455,7 +455,9 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   if (was && !child && !(f && (coily || old)) && !/^(none|thin|plait|plaits)$/.test(hair)) { const l = was.hair[f ? 0 : coily ? 2 : 1]; if (l && !(old && !f && first >= 1970)) hair = one(l); if (curl > 0.44 && !coily && /^(long|bob|fringe|sidePart|crop)$/.test(hair) && has(0.6)) hair = f ? 'curls' : 'curly'; }
   if (O.bald) hair = 'none';
   const bare = hair, hat = O.hat;
-  if (hat !== 'none') hair = UNDER[hat] ?? (['pony', 'bun', 'puff'].includes(hair) ? 'lowBun' : hair === 'curls' ? 'wavy' : hair === 'fringe' ? 'long' : ['long', 'wavy', 'bob', 'lowBun', 'braids', 'locs', 'cornrows', 'plait', 'plaits'].includes(hair) ? hair : hair === 'none' ? 'none' : 'buzz');
+  // one sees into a hood as far as the hair over the brow
+  if (hat === 'hood') hair = /^(none|thin|buzz)$/.test(hair) || coily ? (hair === 'none' ? 'none' : 'buzz') : 'crop';
+  else if (hat !== 'none') hair = UNDER[hat] ?? (['pony', 'bun', 'puff'].includes(hair) ? 'lowBun' : hair === 'curls' ? 'wavy' : hair === 'fringe' ? 'long' : ['long', 'wavy', 'bob', 'lowBun', 'braids', 'locs', 'cornrows', 'plait', 'plaits'].includes(hair) ? hair : hair === 'none' ? 'none' : 'buzz');
   const beardy = way === 'sikh' || way === 'haredi' ? 1 : /pathan|pakistan|saudi|khaleej|oman/.test(way) || local === 'skullcap' ? 0.72 : family === 1 ? 0.10 : 0.34, rbz = r(), shaven = f || child || years < 18 || O.bald, whole = shaven ? 0 : rbz < beardy * 0.45 || beardy === 1 ? 2 : rbz < beardy ? 1 : 0;
   // of those with a beard some let it grow; a moustache, or that and a chin, where they are worn
   const trims = stir(seed, 0x1f35), tash = /^(IN|PK|BD|NP|LK|TR|IQ|SY|JO|EG|IR|AZ|MX|GT|HN|SV|BO|PE)$/.test(cc) ? 0.30 : 0.05, u = trims(), beard = shaven ? 0 : whole === 2 ? (beardy === 1 ? 2.35 + 0.6 * u : beardy > 0.5 ? 2 + 0.6 * u * u : u < 0.16 ? 4 : 2 + 0.3 * u * u) : u < tash * (0.5 + smooth(24, 50, years)) ? 3 : whole;
