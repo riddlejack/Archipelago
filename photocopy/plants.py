@@ -40,9 +40,9 @@ def bush(form, leaf, h, per, wide=1.0, bloom=None, wet=None, slope=46, fed=None,
     return dict(form=form, leaf=leaf, h=h, per={str(k): round(v, 5) for k, v in per.items()}, wide=wide, bloom=bloom, wet=wet, slope=slope, fed=fed, **name)
 
 
-SETTLED = (.58, 1.05)  # on a bar the river has left, a stem here and there first, then thickets
+SETTLED = (.45, 1.0)  # on a bar the river has left, a stem here and there first, then thickets
 # where the catalogue knows of nothing that takes hold there, young willow does
-SPROUT = bush("wand", (.078, .104, .040), (.25, 1.0), {GRAVEL: .30, GRASS: .035, SOIL: .02}, fed=SETTLED)
+SPROUT = bush("wand", (.078, .104, .040), (.12, 1.0), {GRAVEL: .55, GRASS: .035, SOIL: .02}, fed=SETTLED)
 # snow a foot deep leaves the tops of things showing
 TWIGS = bush("twigs", (.070, .054, .044), (.20, .75), {SNOW: .16}, slope=34)
 STEMS = bush("stems", (.200, .155, .095), (.16, .48), {SNOW: .26}, slope=34)
@@ -370,6 +370,28 @@ def ground(w) -> tuple[np.ndarray, int]:
     return out, n
 
 
+def unlawn(w, low: np.ndarray) -> int:
+    """A park on the map is a lawn from edge to edge, and in it lie plazas that nobody drew. From an aeroplane they show: pale, and as blue as they are
+    red, which no grass is, green or withered. Square metres of them, which from here on are paved."""
+    if "naip" not in w.credits:
+        return 0  # from space a pixel is ten metres, and a path makes all of it pale
+    c, k = w.data["colours"][0], w.data["classes"][0]
+    cell = 2 * w.grids[0].half / c.shape[0]
+    f = lambda a, n: a[np.ix_(np.arange(n) * a.shape[0] // n, np.arange(n) * a.shape[1] // n)]
+    even = np.dstack([ndimage.uniform_filter(c[..., i], max(3, round(2.5 / cell))) for i in range(3)])
+    lawn = (f(low, c.shape[0]) == 254) & np.isin(f(k, c.shape[0]), (GRASS, SCRUB, MOWN))
+    bare = lawn & (even @ np.array([.3, .6, .1], np.float32) > .17) & (even[..., 2] > .74 * even[..., 0]) & (even[..., 1] < 1.04 * even[..., 0])
+    parts, n = ndimage.label(ndimage.binary_opening(bare, iterations=max(1, round(.8 / cell))))
+    if not n:
+        return 0
+    size = np.bincount(parts.ravel()) * cell ** 2
+    size[0] = 0
+    bare = ndimage.binary_dilation((size > 30)[parts], iterations=max(1, round(.8 / cell))) & lawn
+    k[f(bare, k.shape[0]) & np.isin(k, (GRASS, SCRUB, MOWN))] = PAVING
+    low[f(bare, low.shape[0])] = 0
+    return round(float(bare.sum()) * cell ** 2)
+
+
 def tended(w, cut: np.ndarray) -> None:
     """The colour of grass. Air is blue, and grass seen through ten kilometres of it is bluer than it is: a green meadow sends back a third as much blue as
     green. And lawns: ten metres wide, the satellite's squares take in paths, shade and trees. Where grass that is cut looks green at all it is given
@@ -397,7 +419,7 @@ LEAFY = ("plane", "lime", "locust", "cherry", "ginkgo", "elm", "oak", "cottonwoo
 def fallen(w, season: int) -> np.ndarray | None:
     """Where leaves lie in autumn, on squares of two metres: their colour, from the trees that dropped them, and how much of the ground they hide."""
     T, g, n = w.data.get("trees"), w.grids[0], w.grids[0].n // 2
-    much = float(np.interp(season, [1, 3, 5, 9, 9.8, 10.5, 11, 12], [.30, .10, 0, .05, .36, .68, .95, .65])) if abs(w.frame.lat) > 28 else 0
+    much = float(np.interp(season, [1, 3, 5, 9, 9.8, 10.5, 11, 12], [.30, .10, 0, .06, .50, .90, 1, .65])) if abs(w.frame.lat) > 28 else 0
     if T is None or not len(T) or much < .05 or w.data["plants"]["kind"] in ("desert", "tropic"):
         return None
     drop = np.isin(T[:, 5].astype(int), [trees.NAMES.index(q) for q in LEAFY if q in trees.NAMES]) & g.contains(T[:, 0], T[:, 2])
@@ -421,7 +443,7 @@ def fallen(w, season: int) -> np.ndarray | None:
     col /= np.maximum(lay, 1e-6)[..., None]
     k = w.data["classes"][0]
     k = k[::k.shape[0] // n, ::k.shape[0] // n]
-    lay = np.clip(lay * 1.1, 0, 1) * much * ~np.isin(k, (BED, SNOW, ROOFTOP, DECK)) * np.where(k == ASPHALT, .3, 1)
+    lay = np.clip(lay * 1.6, 0, 1) * much * ~np.isin(k, (BED, SNOW, ROOFTOP, DECK)) * np.where(k == ASPHALT, .3, 1)
     return np.dstack([col, np.where(w.data["plants"]["low"][::2, ::2] == 255, 0, lay)]).astype(np.float32) if lay.max() > .02 else None
 
 
@@ -448,6 +470,8 @@ def grow(w) -> None:
     p["low"], n = ground(w)
     p["garden"] = garden.plant(w)
     garden.clear(w, p["low"])
+    if m := unlawn(w, p["low"]):
+        w.note("plazas", "surveyed", "NAIP aerial imagery", f"{m:,} m² that the map has as lawn or park are pale stone or concrete in the picture from the air, and are paved")
     tended(w, p["low"] == 254)
     golden(w)
     if (leaves := fallen(w, p["season"])) is not None:

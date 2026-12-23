@@ -15,9 +15,11 @@ type N = any;
 /** `file`: n by n squares over the near ring, the leaves' colour there (sRGB) and how much of the ground they hide */
 export interface FallenDoc { file: string; n: number }
 
-export const FALLEN: Ring = { size: 2, per: 100, rows: [], band: [-2, -1, 11, 18], face: 0 };
+export const FALLEN: Ring = { size: 2, per: 360, rows: [], band: [-2, -1, 4.5, 7], face: 0 };
+/** a few steps off none can be seen to curl, and each is one flat piece */
+export const LYING: Ring = { size: 4, per: 230, rows: [], band: [4.5, 7, 13, 19], face: 0 };
 /** further off, where a leaf is a dot or two: fewer, larger and flat */
-export const STREWN: Ring = { size: 8, per: 16, rows: [], band: [11, 18, 48, 75], face: 0 };
+export const STREWN: Ring = { size: 8, per: 24, rows: [], band: [13, 19, 48, 75], face: 0 };
 
 export function fallenMap(d: FallenDoc, bytes: Uint8Array): THREE.DataTexture {
   const t = new THREE.DataTexture(bytes as Uint8Array<ArrayBuffer>, d.n, d.n);
@@ -29,8 +31,8 @@ export function fallenMap(d: FallenDoc, bytes: Uint8Array): THREE.DataTexture {
 
 /** A leaf is a square of nine points, for it curls; a far one has four. */
 export function leaves(ring: Ring): THREE.BufferGeometry {
-  if (ring === STREWN) {
-    const n = Math.round(ring.per * ring.size ** 2), r = mulberry(43), at = scatter(n, r), p = new Float32Array(n * 12), b = new Float32Array(n * 12), q = new Float32Array(n * 16), idx: number[] = [];
+  if (ring !== FALLEN) {
+    const n = Math.round(ring.per * ring.size ** 2), r = mulberry(ring === STREWN ? 43 : 47), at = scatter(n, r), p = new Float32Array(n * 12), b = new Float32Array(n * 12), q = new Float32Array(n * 16), idx: number[] = [];
     for (let i = 0; i < n; i++) {
       const h = [r(), r(), r(), r()], o = i * 4;
       for (let v = 0; v < 4; v++) { p.set(at.subarray(i * 3, i * 3 + 3), (o + v) * 3); q.set(h, (o + v) * 4); b.set([(v % 2) * 2 - 1, (v >> 1) * 2 - 1, 0], (o + v) * 3); }
@@ -54,20 +56,22 @@ export function leafMaterial(ring: Ring, S: Shared, map: THREE.DataTexture, x0: 
     const { xz, r, rank } = placed(ring), here = texture(map, xz.sub(vec2(x0, z0)).div(side)).level(0).toVar(), g = ground.groundNode(xz), row = int(ground.classNode(xz)).toVar();
     const root = vec3(xz.x, g.y, xz.y).toVar(), dist = length(S.eye.sub(root)), site = ground.siteNode(xz);
     // the wind has swept them together
-    const n = texture(noiseTexture(), xz.div(5.3)).level(0), heaps = mix(float(0.22), float(2.3), smoothstep(0.38, 0.66, n.r.mul(0.6).add(n.g.mul(0.4))));
+    const n = texture(noiseTexture(), xz.div(5.3)).level(0), heaps = mix(mix(float(0.22), float(2.3), smoothstep(0.38, 0.66, n.r.mul(0.6).add(n.g.mul(0.4)))), float(1.15), here.a.mul(1.2).min(0.8));
     const shown = clamp(here.a.mul(heaps).mul(1.15).mul(share(ring, dist)).mul(step(0, site.water)).sub(rank).div(0.05), 0, 1).toVar();
-    const size = mix(float(0.024), float(0.062), r.x.mul(r.x).mul(0.5).add(r.y.mul(0.5))).mul(shown).mul(ring === STREWN ? mix(float(1.35), float(2), smoothstep(18, 60, dist)) : 1).toVar(), b = attribute('blade', 'vec3') as N;
+    const size = mix(float(0.020), float(0.054), r.x.mul(r.x).mul(0.7).add(r.w.mul(r.w).mul(0.3))).mul(shown).mul(ring === STREWN ? mix(float(1.35), float(2), smoothstep(18, 60, dist)) : 1).toVar(), b = attribute('blade', 'vec3') as N;
     const a = r.w.mul(6.2832), c = cos(a), s = sin(a), up = g.up, across = normalize(cross(up, vec3(s, 0, c))).toVar(), along = normalize(cross(across, up)).toVar();
     // curled along the midrib and at the tip, and none lies quite flat
-    const curl = r.z.mul(0.75).add(0.10), tip = r.y.sub(0.35).mul(0.5), lift = abs(b.x).mul(curl).mul(0.8).add(b.y.mul(b.y).mul(tip)).add(b.x.mul(r.x.sub(0.5)).mul(0.8)).add(b.y.mul(r.z.sub(0.5)).mul(0.7));
+    const old = smoothstep(0.42, 0.70, fract(r.z.mul(5.3).add(r.y))).toVar(), curl = r.z.mul(0.75).add(0.14).mul(old.mul(0.7).add(0.8)).toVar(), // (a brown one is dry, and rolled up)
+      tip = r.y.sub(0.35).mul(0.5), lift = abs(b.x).mul(curl).mul(0.8).add(b.y.mul(b.y).mul(tip)).add(b.x.mul(r.x.sub(0.5)).mul(0.8)).add(b.y.mul(r.z.sub(0.5)).mul(0.7));
     // in grass they hang where the blades hold them
-    const deep = textureLoad(S.table, ivec2(row, 0), int(0)).toVar(), high = deep.x.min(0.11).mul(step(0.4, deep.y)).mul(r.x.mul(0.6).add(0.45));
+    const deep = textureLoad(S.table, ivec2(row, 0), int(0)).toVar(), high = deep.x.min(0.11).mul(step(0.4, deep.y)).mul(r.x.mul(0.85).add(0.05)).toVar(); // some lie on top, and some have gone down among them
     const tilt = vec2(b.x.sign().mul(curl).mul(0.8).add(r.x.sub(0.5).mul(0.8)), b.y.mul(2).mul(tip).add(r.z.sub(0.5).mul(0.7)));
     vNor.assign(normalize(up.sub(across.mul(tilt.x)).sub(along.mul(tilt.y))));
     vAt.assign(vec4(b.xy, r.y, r.z));
     const h = fract(r.x.mul(13.7).add(r.w.mul(3.1)));
-    // some fell today, some last week and are brown
-    vCol.assign(mix(here.rgb.mul(mix(mix(vec3(0.78, 0.50, 0.62), vec3(0.86, 0.80, 0.8), smoothstep(0.1, 0.5, h)), vec3(0.98, 1.28, 1.0), smoothstep(0.6, 0.9, h))), vec3(0.135, 0.070, 0.030).mul(mix(float(0.6), float(1.4), h)), smoothstep(0.38, 0.72, fract(r.z.mul(5.3).add(r.y)))));
+    // some fell today and are yellow or as their tree is, some lie with their pale backs up, some fell last week and are brown
+    const fresh = mix(here.rgb.mul(vec3(0.95, 0.92, 0.9)), here.rgb.mul(0.55).add(vec3(0.20, 0.145, 0.012)), smoothstep(0.12, 0.5, h)), back = mix(here.rgb, vec3(0.30, 0.215, 0.115), 0.72);
+    vCol.assign(mix(mix(fresh, back, step(0.55, fract(h.mul(7.3)))), vec3(0.150, 0.088, 0.044).mul(mix(float(0.6), float(1.5), h)), old).mul(mix(float(0.62), float(1.08), smoothstep(0, 0.05, high))));
     const at = across.mul(b.x).add(along.mul(b.y)).add(up.mul(lift)).mul(size);
     return select(shown.lessThan(0.01), vec3(root.x, root.y.sub(3), root.z), root.add(at).add(up.mul(high.add(size.mul(0.12)).add(0.003))));
   })();
@@ -79,6 +83,7 @@ export function leafMaterial(ring: Ring, S: Shared, map: THREE.DataTexture, x0: 
     const oval = (w: N) => oneMinus(p.y.mul(p.y)).max(0).sqrt().mul(w).sub(abs(p.x));
     const oak = oval(sin(p.y.mul(13)).mul(0.13).add(0.52).add(p.y.mul(0.14))), plain = oval(float(0.56).sub(p.y.mul(0.12)).add(sin(p.y.mul(60)).mul(0.012)));
     const stalk = float(0.035).sub(abs(p.x)).sub(step(-0.5, p.y)), inside = max(select(kind.lessThan(0.45), maple.sub(far), select(kind.lessThan(0.7), oak, plain)), stalk).toVar();
+    inside.subAssign(smoothstep(0.56, 0.70, texture(noiseTexture(), p.mul(0.16).add(vAt.zw.mul(3.7))).g).mul(0.30).mul(step(0.45, fract(vAt.w.mul(9.1))))); // torn, one in two
     // the midrib and what leaves it
     const rib = smoothstep(0.045, 0.012, abs(p.x)), side = smoothstep(0.75, 1, cos(p.y.sub(abs(p.x).mul(0.8)).mul(26))).mul(0.5), blot = texture(noiseTexture(), p.mul(0.21).add(vAt.zw)).r;
     pCol.assign(vCol.mul(blot.mul(0.9).add(0.55)).mul(mix(float(1), float(1.35), max(rib, side.mul(0.6)))).mul(mix(float(0.75), float(1), smoothstep(0, 0.12, inside))));
