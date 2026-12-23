@@ -446,7 +446,7 @@ def _classes(w: World):
         if wet is not None:
             k[np.kron(wet, np.ones((2, 2), bool)) if r == 0 else wet] = surface.BED
         if r == 0:
-            k[(k == surface.PAVING) & (slope > 1.1)] = surface.ROCK if bank is None else surface.SOIL  # nobody lays flagstones up a bank
+            k[(k == surface.PAVING) & (slope > (1.1 if bank is not None else .5))] = surface.ROCK if bank is None else surface.SOIL  # nobody lays flagstones up a bank
             k = plants.openings(w, k)
         if sat is not None:  # snow lies where the satellite saw it in the photo's month
             s = sat
