@@ -102,6 +102,8 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
       const wall = distance((o) => roof[o] > 0, 1024, 1, 5), way = distance((o) => { const c = laid.of[(o >> 10) * 4096 + (o & 1023) * 2]; return c === ASPHALT || c === PAVING || c === COBBLE; }, 1024, 1, 5);
       for (let o = 0; o < k.length; o++) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1); if ((k[o] === GRASS || k[o] === SOIL || k[o] === SCRUB) && !told[o] && (wall[q] < 1.2 || (wall[q] < 4 && way[q] < 4))) { k[o] = PAVING; low[q] = 0; } }
     }
+    const firm = r === 0 ? plot.shore?.firm : null;
+    if (firm) for (let o = 0; o < k.length; o++) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1); if (firm[q] && (k[o] === GRASS || k[o] === SOIL || k[o] === SCRUB || k[o] === BED || k[o] === SAND) && !(k[o] === GRASS && told[o])) { k[o] = PAVING; low[q] = 0; } }
     if (r === 1) roads(plot, k, n, l.half);
     if (r === 0) for (let o = 0; o < roof.length; o++) if (roof[o]) low[o] = 255;
     classes.push(k);

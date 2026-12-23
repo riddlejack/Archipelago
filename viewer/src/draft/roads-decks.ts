@@ -3,6 +3,7 @@
 import type { WorldDoc } from '../load';
 import type { Files } from './plot';
 import { within, type Plot } from './plot';
+import { quays, type Quad } from './quays';
 import type { Field } from './roads-field';
 import { BIG, CARRIAGE, Files as Filed, Line, type Road, type Way } from './roads-net';
 
@@ -107,12 +108,12 @@ export function spans(ways: Way[], walks: Road[], ground: Way[], plot: Plot, wet
 
 /** Their bodies, and what world.json says of them. */
 export function decks(all: Span[], plot: Plot, field: Field): { doc: Pick<WorldDoc, 'decks' | 'bridges'>; files: Files } {
-  const P: number[] = [], N: number[] = [], C: number[] = [], W: number[] = [], T: number[][] = [], out: NonNullable<WorldDoc['decks']> = [], grey = [0.36, 0.35, 0.325].map((v) => Math.round(Math.sqrt(v) * 255));
-  const quad = (p: number[][], water: number): void => {
+  const P: number[] = [], N: number[] = [], C: number[] = [], W: number[] = [], S_: number[] = [], Z: number[] = [], T: number[][] = [], out: NonNullable<WorldDoc['decks']> = [], grey = [0.36, 0.35, 0.325].map((v) => Math.round(Math.sqrt(v) * 255));
+  const quad: Quad = (p, water, stuff = 2, tone = grey, size = 0) => {
     const [a, b, c, d] = p, u = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], v = [d[0] - b[0], d[1] - b[1], d[2] - b[2]], m = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(m[0], m[1], m[2]);
     if (l < 1e-6) return;
     const o = P.length / 3;
-    for (const q of p) { P.push(...q); N.push(...m.map((e) => Math.round((e / l) * 127))); C.push(...grey); W.push(water); }
+    for (const q of p) { P.push(...q); N.push(...m.map((e) => Math.round((e / l) * 127))); C.push(...tone); W.push(water); S_.push(stuff); Z.push(size); }
     T.push([o, o + 1, o + 2], [o, o + 2, o + 3]);
   };
   for (const b of all) {
@@ -139,7 +140,8 @@ export function decks(all: Span[], plot: Plot, field: Field): { doc: Pick<WorldD
     for (const s of S) { const [x, z] = b.line.at(s, mid); p.push(+x.toFixed(2), +b.deck(s).toFixed(2), +z.toFixed(2), +half.toFixed(2)); }
     out.push({ p, road: b.way ? [+(-road - mid).toFixed(2), +(road - mid).toFixed(2)] : null, strips: b.way ? b.way.x.map(([a, z, use, d]) => [+(a - mid).toFixed(2), +(z - mid).toFixed(2), 0, use, d >= 0 ? 1 : 0, d <= 0 ? 1 : 0]) : [[+(-half + 0.15).toFixed(2), +(half - 0.15).toFixed(2), 0, 'foot', 1, 1]] });
   }
-  if (!out.length) return { doc: {}, files: {} };
+  quays(plot, quad, (x, z) => all.some((b) => b.line.near(x, z).d < Math.max(...b.side) + 0.6));
+  if (!P.length) return { doc: {}, files: {} };
   // drawn in squares of the plan
   const by = new Map<string, number[][]>();
   for (const t of T) { const k = `${Math.floor(P[t[0] * 3] / 480)},${Math.floor(P[t[0] * 3 + 2] / 480)}`, l = by.get(k); if (l) l.push(t); else by.set(k, [t]); }
@@ -151,6 +153,6 @@ export function decks(all: Span[], plot: Plot, field: Field): { doc: Pick<WorldD
   }
   return {
     doc: { decks: out, bridges: { mesh: { vertices: n, position: 'br_position.gzb', normal: 'br_normal.gzb', stuff: 'br_stuff.gzb', colour: 'br_colour.gzb', size: 'br_size.gzb', water: 'br_water.gzb', index: 'br_index.gzb', spans: 'br_spans.gzb' }, tide: 0.4 } },
-    files: { 'br_position.gzb': new Float32Array(P), 'br_normal.gzb': new Int8Array(N), 'br_stuff.gzb': new Uint8Array(n).fill(2), 'br_colour.gzb': new Uint8Array(C), 'br_size.gzb': new Uint8Array(n), 'br_water.gzb': new Float32Array(W), 'br_index.gzb': new Uint32Array(index), 'br_spans.gzb': new Float32Array(spans_) },
+    files: { 'br_position.gzb': new Float32Array(P), 'br_normal.gzb': new Int8Array(N), 'br_stuff.gzb': new Uint8Array(S_), 'br_colour.gzb': new Uint8Array(C), 'br_size.gzb': new Uint8Array(Z), 'br_water.gzb': new Float32Array(W), 'br_index.gzb': new Uint32Array(index), 'br_spans.gzb': new Float32Array(spans_) },
   };
 }

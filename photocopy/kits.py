@@ -223,7 +223,7 @@ def houses(w: Built, most: int = HOUSES) -> list[dict]:
         if keys and keys[i] in feet:
             corners = np.asarray(feet[keys[i]].exterior.coords)[:, :2]
         name = names[i] if i < len(names) else ""
-        out.append(dict(facts=f, family=name, use=_use(f, name, ground, floors + (first > .5), f[11] > 0), h=h, area=ground, wide=float(np.ptp(corners @ d)), deep=float(np.ptp(corners @ n_)),
+        out.append(dict(tall=bool(keys) and keys[i].endswith("/tall"), facts=f, family=name, use=_use(f, name, ground, floors + (first > .5), f[11] > 0), h=h, area=ground, wide=float(np.ptp(corners @ d)), deep=float(np.ptp(corners @ n_)),
                         floors=floors + (1 if first > .5 else 0), roof=shape, pitch=pitch, eaves=eaves, thick=thick, upstand=upstand, bay=float(front[1] / bays) if bays else 0.0, first=first,
                         storey=storey, crown=max(0.0, h + upstand - first - floors * storey), row=bool(bare > .3 * (wall + bare)), where=_where(keys[i] if keys else "", int(about[i])),
                         front=_side(R, B.FRONT), side=_side(R, B.SIDE), back=_side(R, B.BACK), items=_things(it[held[int(i)]], front, mid[i], f[33], rng) if held[int(i)] else []))
@@ -242,10 +242,12 @@ def _few(all_: list[dict], most: int, rng) -> list[dict]:
     of its part of town each stands for."""
     lots: dict[tuple, list] = defaultdict(list)
     for q in all_:
-        lots[q["where"], q["use"], q["family"], q["roof"]].append(q)
+        lots[q["where"], q["use"], q["family"], q["roof"], q["tall"]].append(q)
     if not lots:
         return []
-    total = Counter(q["where"] for q in all_)
+    total: Counter = Counter()
+    for q in all_:
+        total[q["where"]] += .2 if q["tall"] else 1
     want = {k: math.sqrt(len(v)) for k, v in lots.items()}
     order = sorted(lots, key=lambda k: -want[k])[:most]
     scale = most / sum(want[k] for k in order)
@@ -256,7 +258,7 @@ def _few(all_: list[dict], most: int, rng) -> list[dict]:
         v = sorted(v, key=lambda q: q["area"])
         for part in np.array_split(np.arange(len(v)), n):  # small and large ones alike
             q = v[int(rng.choice(part))]
-            out.append(q | dict(share=len(part) / total[k[0]]))
+            out.append({a: b for a, b in q.items() if a != "tall"} | dict(share=len(part) * (.2 if q["tall"] else 1) / total[k[0]]))
     return sorted(out, key=lambda q: (q["where"], -q["share"]))
 
 
@@ -474,7 +476,8 @@ class Town:
         c, s = math.cos(turn), math.sin(turn)
         self.n[part] += 1
         self.add("building", shapely.Polygon([(x + u * c - v * s, z + u * s + v * c) for u, v in q]), **({"height": None, "num_floors": None, "class": None, "subtype": None} | props))
-        self.features["building"][-1].props["id"] = f"kit/{part}/{self.n[part]}"
+        # (a city's blocks of many floors are here to be chosen where a map tells such heights; they say nothing of how common they are)
+        self.features["building"][-1].props["id"] = f"kit/{part}/{self.n[part]}" + ("/tall" if self.kind == "city" and part == "centre" and props.get("num_floors") and not props.get("class") else "")
 
     def block(self, part: str, x0, z0, x1, z1, wide: tuple, deep: tuple, gap: float = 0.0, **props):
         """Houses round a block, wall to wall (`gap` 0) or so far apart, their fronts on its four sides."""
@@ -549,7 +552,7 @@ class Town:
                 if (i, k) == (2, 1):
                     self.block("centre", x0, z0, x1, z1, (16, 26), (13, 17), num_floors=up(*floors, .8))
                     continue
-                self.block("centre", x0, z0, x1, z1, *pick, num_floors=up(*((3, 6) if big else (2, 4)), .25))
+                self.block("centre", x0, z0, x1, z1, *pick, num_floors=up(4, 8, .8) if big and i % 2 else up(*((3, 6) if big else (2, 4)), .25))
         self.house("centre", 47, 130, 40, 22, **{"class": "townhall", "subtype": "civic", "height": 14.0})
         # west: streets of houses, close together near the middle and with gardens farther out
         for x0, x1, gap in ((-206, -159, 1.6), (-271, -224, 4.0), (-340, -289, 7.0)):
@@ -835,7 +838,16 @@ us-ohio 39.96 -83.10 suburb; us-illinois-suburbs 41.77 -88.15 suburb; us-minneso
 us-georgia 34.02 -84.30 suburb; us-florida 28.40 -81.40 suburb; us-texas 33.03 -96.75 suburb; us-houston 29.75 -95.65 suburb; us-missouri 38.92 -94.68 suburb; us-colorado 39.60 -104.90 suburb; us-arizona 33.34 -111.86 suburb; us-orange-county 33.70 -117.82 suburb
 us-silicon-valley 37.36 -122.04 suburb; us-washington-suburbs 47.62 -122.06 suburb; us-salt-lake 40.56 -111.90 suburb; us-nevada 36.10 -115.27 suburb; ca-ontario 43.60 -79.75 suburb; ca-alberta 51.12 -114.20 suburb; ca-surrey 49.15 -122.80 suburb
 gb-surrey 51.34 -0.22 suburb; gb-midlands 52.42 -1.80 suburb; ie-dublin-suburbs 53.29 -6.33 suburb; au-sydney-suburbs -33.78 151.00 suburb; au-melbourne-suburbs -37.85 145.18 suburb; au-brisbane-suburbs -27.55 153.08 suburb; nz-suburbs -36.79 174.73 suburb
-de-taunus 50.20 8.58 suburb; fr-yvelines 48.80 2.05 suburb; nl-haarlemmermeer 52.31 4.69 suburb; se-suburbs 59.40 17.90 suburb; za-suburbs -26.05 28.02 suburb; it-venezia 45.4375 12.335 city; it-liguria 44.107 9.728 country
+de-taunus 50.20 8.58 suburb; fr-yvelines 48.80 2.05 suburb; nl-haarlemmermeer 52.31 4.69 suburb; se-suburbs 59.40 17.90 suburb; za-suburbs -26.05 28.02 suburb; it-venezia 45.4375 12.335 city; it-liguria 44.107 9.728 country; it-amalfi 40.628 14.485 country; ma-chefchaouen 35.169 -5.264 town; at-salzkammergut 47.562 13.649 country
+us-tetons 43.75 -110.70 wild; us-yellowstone 44.60 -110.50 wild; us-glacier 48.70 -113.72 wild; us-yosemite 37.74 -119.58 wild; us-zion 37.25 -112.95 wild; us-grand-canyon 36.06 -112.13 wild; us-sonoran 32.25 -111.15 wild; us-mojave 33.90 -116.10 wild
+us-big-sur 36.27 -121.80 wild; us-redwoods 41.30 -124.02 wild; us-olympic 47.85 -123.90 wild; us-cascades 46.80 -121.75 wild; us-smokies 35.60 -83.50 wild; us-badlands 43.85 -102.30 wild; us-everglades 25.40 -80.85 wild; us-ozarks 36.00 -93.30 wild
+us-great-basin 39.30 -117.00 wild; us-idaho 44.00 -114.80 wild; us-guadalupe 29.25 -103.30 wild; us-denali 63.50 -150.20 wild; us-kauai 22.15 -159.62 wild; us-hawaii-island 19.42 -155.25 wild; ca-banff 51.42 -116.20 wild; ca-newfoundland 49.60 -57.75 wild
+mx-baja 28.50 -113.60 wild; ar-chalten -49.30 -72.95 wild; ar-iguazu -25.68 -54.45 wild; pe-machu-picchu -13.16 -72.54 wild; pe-cordillera -9.05 -77.60 wild; br-chapada -12.60 -41.45 wild; br-pantanal -17.50 -57.00 wild; co-cocora 4.64 -75.48 wild
+cl-lakes -41.10 -72.40 wild; is-south 63.55 -19.40 wild; no-geiranger 62.10 7.10 wild; gb-lakes 54.45 -3.10 wild; gb-skye 57.40 -6.25 wild; ie-kerry 51.98 -9.75 wild; es-pirineos 42.65 0.05 wild; es-canarias 28.25 -16.60 wild; pt-madeira 32.75 -17.00 wild
+pt-acores 37.80 -25.50 wild; fr-corse 42.10 9.05 wild; fr-camargue 43.50 4.50 wild; ch-berner-oberland 46.58 7.95 wild; hr-plitvice 44.88 15.61 wild; gr-meteora 39.72 21.63 wild; no-finnmark 70.60 25.60 wild; ma-atlas 31.10 -7.90 wild; jo-wadi-rum 29.58 35.42 wild
+tz-serengeti -2.40 34.85 wild; tz-kilimanjaro -3.10 37.36 wild; za-kruger -24.40 31.50 wild; za-drakensberg -28.75 28.90 wild; bw-okavango -19.30 22.80 wild; zm-victoria-falls -17.92 25.86 wild; mg-baobabs -20.25 44.42 wild; rw-volcanoes -1.48 29.50 wild
+in-ladakh 34.15 77.55 wild; in-ghats 10.10 77.10 wild; cn-zhangjiajie 29.33 110.45 wild; cn-guilin 24.90 110.50 wild; cn-jiuzhaigou 33.20 103.90 wild; vn-halong 20.90 107.05 wild; jp-fuji 35.40 138.75 wild; jp-yakushima 30.33 130.52 wild; kg-tian-shan 42.20 78.20 wild
+au-ocean-road -38.66 143.10 wild; au-blue-mountains -33.72 150.31 wild; au-daintree -16.17 145.42 wild; au-tasmania -41.65 145.95 wild; au-kimberley -16.00 126.00 wild; nz-fiordland -44.67 167.93 wild; nz-tongariro -39.20 175.60 wild; nz-tekapo -43.95 170.45 wild
 """
 
 
@@ -850,6 +862,8 @@ STATES = dict(zip("ALA ASK ARI ARK CAL COL CNT DEL WDC FLA GEO HAW IDA ILL INI I
 def _habit(cc: str | None, rc: str | None, lat: float, lon: float, high: float = 0) -> tuple[str, str]:
     """How houses are built there, by the builder's own tables: the country's kind of street, and the region with houses of its own."""
     from . import vernacular
+    if cc == "GR" and rc is None and 36.2 < lat < 37.8 and 24.2 < lon < 26.1:
+        rc = "L"  # the Cyclades: nobody tells a cell of the index its region
     place = dict(cc=cc, rc=rc)
     home = vernacular.local(place, lat, lon)
     return fa.region(place, lat, lon, high), home.name if home else ""
@@ -863,7 +877,7 @@ FOR = {
     "cells": dict(city=0, town=0, suburb=0, country=0, wild=0),  # what grows there and what the ground is
     "city": dict(city=0, town=120, suburb=1500, country=1500, wild=9e3),  # how they build and live: where houses stand thick,
     "suburb": dict(city=900, town=300, suburb=0, country=700, wild=9e3),  # where each has its garden,
-    "country": dict(city=1500, town=500, suburb=700, country=0, wild=400),  # and out among the fields
+    "country": dict(city=1500, town=500, suburb=700, country=0, wild=2e3),  # and out among the fields
 }
 
 
@@ -881,7 +895,7 @@ def index(out: Path) -> dict:
     if not held:
         return {}
     names, realm = ecoregions.regions(), []
-    high = {k["id"]: 1000 if k["cc"] == "US" and (k["rc"] or "")[-2:] in fa.MOUNTAIN else 0 for k in held}
+    high = {k["id"]: 1000 if k["cc"] == "US" and (k["rc"] or "")[-2:] in fa.MOUNTAIN or "Alps" in names[k["eco"]].name else 0 for k in held}
     habits = [_habit(k["cc"], k["rc"], *k["at"], high[k["id"]]) for k in held]
     la, lo = (np.radians([k["at"][i] for k in held]) for i in (0, 1))
     eco, biome = np.array([k["eco"] for k in held]), np.array([k["biome"] for k in held])
@@ -902,7 +916,7 @@ def index(out: Path) -> dict:
                 continue
             c = folk.country(lat, lon) or ""
             state = next((STATES[q] for q in natives.lands(lat, lon) if q in STATES), None) if c == "US" else None
-            h = _habit(c, f"US-{state}" if state else None, lat, lon, 1000 if state in fa.MOUNTAIN else 0)
+            h = _habit(c, f"US-{state}" if state else None, lat, lon, 1000 if state in fa.MOUNTAIN or "Alps" in r.name else 0)
             a, b = math.radians(lat), math.radians(lon)
             km = 6371 * np.arccos(np.clip(np.sin(la) * math.sin(a) + np.cos(la) * math.cos(a) * np.cos(lo - b), -1, 1))
             # how unlike each kit is, in kilometres: another country is worth so many, another kind of land so many more; next door, neither says as much

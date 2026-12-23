@@ -46,6 +46,11 @@ export interface Garage { x: number; z: number; nx: number; nz: number; half: nu
 /** Whose garage it is: a house by its number on the map. */
 export type Yards = Record<string, Garage>;
 export type Living = 'city' | 'suburb' | 'country';
+/** Water of the near square, on its cells. `level` counts only where `wet` does. */
+export interface Shore { banks: Float64Array[]; wet: Uint8Array; level: Float32Array; firm: Uint8Array | null; walls: Quay[] }
+/** A wall along the water: points of the bank, the way inland at each, the water's level and the ground's behind it. */
+export interface Quay { p: [number, number][]; n: [number, number][]; low: number[]; top: number[] }
+
 export interface Plot {
   frame: Frame;
   kit: Kit;
@@ -56,6 +61,8 @@ export interface Plot {
   seed: number;
   /** one a ring, all round the spot */
   lands: Land[];
+  /** the water of the near square: its banks, which cells lie under it and how high it stands there; and where the ground behind a quay is firm */
+  shore: Shore | null;
   /** metres of the sea's level in this frame, at the spot */
   sea: number;
   /** by layer: building, building_part, segment, water, land, land_use, land_cover, infrastructure, place */
