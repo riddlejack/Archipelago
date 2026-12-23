@@ -205,7 +205,7 @@ export class Hew {
       for (let e = 0; e < 3; e++) { N[e] /= l; base[o + e] = p[e] - 0.6 * r[e]; }
       rest.forEach((q, m) => { for (let e = 0; e < q.w; e++) { let s = 0; if (q.name === 'who') s = q.a[v[0] * q.w + e]; else v.forEach((k, i) => { s += q.a[k * q.w + e] * f[i]; }); out[m][id * q.w + e] = s; } });
       // things stand on ledges, so those stay; the rest moves level, for beds lie level
-      const flat = Math.hypot(N[0], N[2]) || 1, much = smooth(0.8, 0.5, N[1]) * (1 - seen);
+      const flat = Math.hypot(N[0], N[2]) || 1, much = smooth(0.74, 0.44, N[1]) * (1 - seen);
       dir[o] = N[0] / flat; dir[o + 1] = 0; dir[o + 2] = N[2] / flat;
       if (!still && much > 0) {
         const [x, y, z] = [base[o], base[o + 1], base[o + 2]], [d, h] = V(x, y, z, this.top(x, z) - y, smooth(0.62, 0.3, N[1]), cell), room = Math.min(far * 0.45, this.free(x, y, z));
