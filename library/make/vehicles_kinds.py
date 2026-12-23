@@ -30,13 +30,13 @@ def arches(k: Build, d):
     b = k.b; w = b.w0
     if max(b.axles) > b.zf:  # it runs on rails, its wheels under its skirts
         return
-    seg = {NEAR: 48, MID: 24, FAR: 10}[k.lod]
+    seg = {NEAR: 72, MID: 28, FAR: 12}[k.lod]
     for z in b.axles:
         y = b.wheel[0] - b.arch_drop
         c = M.cylinder(w, b.arch, b.arch, seg).rotate((0, 90, 0)).translate((d.wheelX - b.wheel[1] - .06, y, z))
         # and open below
         c = c + M.cube((w, y, b.arch * 1.96)).translate((d.wheelX - b.wheel[1] - .06, -.01, z - b.arch * .98))
-        k.hole(c, "liner")
+        k.hole(c, "under")
 
 
 def hollow(k: Build, d):
@@ -79,13 +79,14 @@ def windows(k: Build, d):
         k.hole(cut(c), "rubber"); k.cover(cut(c), tint, .005)
 
 
-def gaps(k: Build, d, w=.0050):
+def gaps(k: Build, d, w=.0042):
+    """The shut lines, all of one width: two doors that share an edge share its line."""
     if k.lod == FAR:
         return
-    w = w if k.lod == NEAR else .0075
+    w = w if k.lod == NEAR else .0065
     for frame, pts, *o in d.gaps:
         r = o[0] if o else .03; closed = len(o) > 1 and o[1]
-        c = pts - grow(pts, -w) if isinstance(pts, CS) else band(pts, w, closed, r)
+        c = grow(pts, w / 2) - grow(pts, -w / 2) if isinstance(pts, CS) else band(pts, w, closed, r)
         cut = dict(side=lambda c: side(c, .45), top=lambda c: above(c, d.belt_y - .25), nose=lambda c: k.nose(c, .2, .1), tail=lambda c: k.back(c, .2, .1))[frame](c)
         k.sink(cut, "gap", .013)
 

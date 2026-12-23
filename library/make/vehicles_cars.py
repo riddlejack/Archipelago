@@ -148,7 +148,7 @@ def tail_strip(s, y, h=.42, u=.86, w=.15, **o):
 # ------------------------------------------------------------------------------------------------ a car from its landmarks
 
 def car(kind, year, *, zf, zr, axle, r=.335, tw=.225, half=.92, sill=.19, bonnet, cowl, screen, peak, glass, boot=None, belt, face, tail, tail_x=.62, box2=False, back=None, rear_line=None, pillars, doors=4, clad=0.0, clad_y=None, hip=None,
-        trim="chrome", tuck=(.30, .42), nose=None, rump=None, plan=(.17, .22, 6), rplan=None, k_end=.045, creases=None, section=None, flare=(.016, .26), dlo_in=.052, rows=None, dirty=None, mirror=None, extras=None, wheels=("w_ten",), roof_bars=None, spoil=False, crown=.04,
+        trim="chrome", tuck=(.30, .42), nose=None, rump=None, plan=(.17, .22, 6), rplan=None, k_end=.045, k_corner=.17, creases=None, section=None, flare=(.016, .26), dlo_in=.052, rows=None, dirty=None, mirror=None, extras=None, wheels=("w_ten",), roof_bars=None, spoil=False, crown=.04,
         handle="paint", tint=None, bumper=None, shelf=.10, dlo_top=None, rear=None, more_gaps=(), more_patches=(), more_panes=(), first=None, where=None, rear_drop=0.0, **more):
     """
     bonnet  (height at the nose, height halfway, height at its hind edge); cowl (z, y) of the foot of the screen on the middle line; screen (z, y) of its head
@@ -162,6 +162,7 @@ def car(kind, year, *, zf, zr, axle, r=.335, tw=.225, half=.92, sill=.19, bonnet
     (bz0, by0), (bz1, by1) = belt
     slope = (by1 - by0) / (bz1 - bz0)
     line = lambda z: by0 + (z - bz0) * slope
+    tw = min(tw, .64 * r)  # some two thirds as wide as half of it is high, as tyres are
     n0, n1, n2 = bonnet
     R = r + .045
     front, hind = axle
@@ -197,7 +198,7 @@ def car(kind, year, *, zf, zr, axle, r=.335, tw=.225, half=.92, sill=.19, bonnet
         creases=creases if creases is not None else [([(zr + .15, line(zr) - .11), (-1.2, line(-1.2) - .125), (.6, line(.6) - .13), (zf - .3, n1 - .115)], .017, .05, .10, [(zr + .1, .4), (zr + .6, 1), (.9, .9), (front + .3, .2)]),
                                                      ([(-1.1, sill + .27), (1.1, sill + .17)], .022, .03, .13, [(-1.12, 0), (-.7, 1), (.65, 1), (1.05, 0)])],
         nose=nose, tail=rump, nose_plan=plan, tail_plan=rplan or ((.10, .13, 6) if box2 else (.13, .17, 6)), sill=[(zr, sill + .07), (hind - .2, sill + .02), (front + .2, sill), (zf, sill + .01)],
-        k_side=[(zr, .05), (-1, .05), (1, .05), (front + .2, .07)], k_end=k_end, k_corner=.10, roof=roof, cab=cab, belt=[(bz1, by1 + .012), (bz0, by0 + .012)], lean=tuck, crown=crown,
+        k_side=[(zr, .05), (-1, .05), (1, .05), (front + .2, .07)], k_end=k_end, k_corner=k_corner, roof=roof, cab=cab, belt=[(bz1, by1 + .012), (bz0, by0 + .012)], lean=tuck, crown=crown,
         k_rail=[(zr, k_roof), (sz + .2, k_roof), (cz, .06)] if k_roof else [(min(gz, -1.2) - .3, .07), (-.4, .08), (sz + .05, .05), (cz, .035)] if not box2 else [(zr, .06), (0, .075), (sz + .05, .05), (cz, .035)], k_cab=.035, flare=flare, trail=0.0 if box2 else .10,
     )
     # ------------------------------------------------ side glass
@@ -237,14 +238,17 @@ def car(kind, year, *, zf, zr, axle, r=.335, tw=.225, half=.92, sill=.19, bonnet
     foot = sill + .055
     af = arc(front, r, R + .10, 120, 215, 8)
     df0 = min(front - R - .075, cz - .02)
-    low = poly([(df0 + .03, line(df0) + .02), (df0 + .055, line(df0) - .20), (df0 + .05, foot + .28), (df0, foot + .05), (df0 - .06, foot), (B, foot), (B, line(B) + .02)], .03)
+    y1 = line(df0) + .02
+    # its front edge is one long bow, straight up at the belt and drawn forward to the sill
+    edge = [(df0 + .035 - .07 * (1 - u) ** 2.4, foot + (y1 - foot) * u) for u in np.linspace(0, 1, 14)]
+    low = poly(edge + [(B, line(B) + .02), (B, foot)], .035)
     # below the belt the door is wider than its frame
     d1 = low + (head ^ slab(B, 3, line(B) - .05, 2.0, .035))
     gaps = [("side", poly(d1.to_polygons()[0], .012))]
     if doors >= 4:
         hub = CS.circle(R + .055, 40).translate((hind, r))
         end = (D if D is not None else hind + .02)
-        dr0 = poly([(B, foot), (max(hind + R * .55, end - .12), foot), (max(hind + R * .30, end - .09), line(hind) - .30), (end - .06, line(end) + .01), (B, line(B) + .02)], .03) - hub
+        dr0 = poly(poly([(B, foot), (end - .06, foot), (end - .06, line(end) + .01), (B, line(B) + .02)]) - hub, .035)
         d2 = dr0 + (head ^ slab(end - .06, B, line(B) - .05, 2.0, .035))
         d2 = max(d2.decompose(), key=lambda c: c.area())
         gaps.append(("side", poly(d2.to_polygons()[0], .012)))

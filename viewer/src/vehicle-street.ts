@@ -6,7 +6,7 @@ import { pmremTexture } from 'three/tsl';
 import {
   abs, clamp, dot, exp, float, floor, fract, fwidth, max, min, mix, nodeObject, oneMinus, positionWorld, sin, smoothstep, step, vec3,
 } from './nodes';
-import { indoors, lampLight } from './lamplight';
+import { indoors, lampHeads, lampLight } from './lamplight';
 import type { Sky } from './sky';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -60,7 +60,7 @@ export function street(sky: Sky, s: Setting, d: N, rough: N, heaven: N): N {
   const skyline = H.mul(house.mul(0.3).add(0.8)).toVar(), blur = max(fuzz.mul(0.8), 0.08);
   const standing = mix(front, coach, body), built = drop(skyline.add(blur), skyline.sub(blur), rise).mul(step(0.5, H));
   const over = mix(heaven, standing, built), low = drop(soft.mul(1.2).add(0.002), soft.mul(-1.2).sub(0.002), rise.div(max(tw, 1)));
-  return mix(over, mix(road, coach, body.mul(step(0, yc))), low);
+  return mix(over, mix(road, coach, body.mul(step(0, yc))), low).add(lampHeads(positionWorld, d, y, tw).mul(drop(0.4, 0.1, rough)));
 }
 
 /** The sky and the bare ground as something this rough mirrors them: the scene's own environment, whichever it is by then. */
@@ -80,7 +80,8 @@ class StreetNode extends THREE.TempNode {
     const heaven = env ? pmremTexture(env.value, dir, rough) : vec3(0.3);
     // what falls on a dull surface from all round is much the same with the houses in it
     if (rough.isConstNode || rough.node?.isConstNode) return heaven;
-    return street(this.sky, this.setting(), dir.toVar(), rough, heaven);
+    // lacquer is what one judges a car by: it mirrors a little more than its due
+    return street(this.sky, this.setting(), dir.toVar(), rough, heaven).mul(mix(float(1), float(1.5), drop(0.3, 0.1, rough)));
   }
 }
 export const streetLight = (sky: Sky, setting: () => Setting): N => nodeObject(new StreetNode(sky, setting));

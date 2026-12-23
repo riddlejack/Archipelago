@@ -86,7 +86,7 @@ export function parking(roads: Roads, ground: Ground, pick: Pick): Slot[] {
         last = [{ kind, colour }, ...last].slice(0, 5);
         stood.add(x, z, box);
         const climb = ((roads.level(r, Math.min(L, m + 6)) - roads.level(r, Math.max(0, m - 6))) / 12) * go * against, right = sign * go * against; // is the kerb on the car's right?
-        const steer = rules.hill && !slant && Math.abs(climb) > 0.03 && hash(id, 95) < 0.8 ? (climb < 0 ? 1 : -1) * right * 0.42 : 0;
+        const steer = rules.hill && !slant && Math.abs(climb) > 0.03 && hash(id, 95) < 0.8 ? (climb < 0 ? 1 : -1) * right * 0.28 : 0;
         out.push({ x, z, yaw, road: r, side: side as 0 | 1, kind, colour, seed, len, wid, how, steer, roll: how === 'half' ? -Math.atan2(KERB, wid - 0.25) * right : 0, luck: hash(id, 90) });
       }
       s += ok ? pitch : Math.max(1, Math.min(skip, 30));
