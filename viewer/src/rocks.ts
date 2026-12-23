@@ -229,6 +229,7 @@ export class Rocks {
     if (salt < -3 || (salt > 0.4 && w < (river ? -9 : -0.5) && fell < 0.1)) return null;
     let much = 0, deep = 0.28, worn = false, most = 9;
     if (c === ROCK || c === GRAVEL || c === SOIL || c === SCRUB || c === GRASS || c === FOREST || c === SAND || c === SNOW || c === BED) much = c === SAND ? fell * smooth(0.35, 0.9, fell) * 0.5 : fell * (c === FOREST || c === GRASS ? 0.6 : 1);
+    if (c === SAND && salt < 9) much *= 0.12 + 0.5 * smooth(0.75, 1, fell); // the sea clears a beach, or buries what fell on it, but for the foot of the cliff
     const byFall = much;
     if (slope < 1.5) {
       // country rock shows in clusters: a ledge here, clean ground there

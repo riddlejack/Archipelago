@@ -6,7 +6,7 @@ import * as THREE from 'three/webgpu';
 export const GLOW = { none: 0, lamp: 1, red: 2, amber: 3, green: 4, wait: 5, walk: 6, tint: 7 };
 export interface Prop { near: THREE.BufferGeometry; far: THREE.BufferGeometry; /** how far the near one reaches, and any of it at all */ reach: [number, number]; /** a ball round it */ mid: number; r: number }
 
-type V3 = [number, number, number];
+export type V3 = [number, number, number];
 const lin = new THREE.Color();
 
 /** Collects painted pieces into one geometry. */
@@ -74,6 +74,34 @@ export class Kit {
   hood(r: number, l: number, x: number, y: number, z: number): this {
     return this.put(new THREE.CylinderGeometry(r, r, l, 12, 1, true, Math.PI * 0.42, Math.PI * 1.16), new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(x, y, z));
   }
+  /** A skin over ovals strung along a line that runs in the plane of y and z: each has its middle, half its width and half its depth. */
+  loft(rows: [y: number, z: number, w: number, h: number][], seg = this.seg, square = 2.6): this {
+    const pos: number[] = [], idx: number[] = [], n = rows.length, g = new THREE.BufferGeometry();
+    rows.forEach(([y, z, w, h], i) => {
+      const a = rows[Math.max(0, i - 1)], b = rows[Math.min(n - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ny = (b[1] - a[1]) / l, nz = -(b[0] - a[0]) / l;
+      for (let j = 0; j < seg; j++) {
+        const t = (j / seg) * Math.PI * 2, c = Math.cos(t), s = Math.sin(t), u = Math.sign(c) * Math.abs(c) ** (2 / square) * w, v = Math.sign(s) * Math.abs(s) ** (2 / square) * h;
+        pos.push(u, y + ny * v, z + nz * v);
+      }
+      if (i) for (let j = 0; j < seg; j++) { const p = (i - 1) * seg + j, q = (i - 1) * seg + ((j + 1) % seg); idx.push(p, p + seg, q, q, p + seg, q + seg); }
+    });
+    for (const [e, y, z] of [[0, rows[0][0], rows[0][1]], [n - 1, rows[n - 1][0], rows[n - 1][1]]]) {
+      const m = pos.length / 3;
+      pos.push(0, y, z);
+      for (let j = 0; j < seg; j++) { const p = e * seg + j, q = e * seg + ((j + 1) % seg); if (e) idx.push(p, m, q); else idx.push(m, p, q); }
+    }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    // whichever way the rows ran, the skin looks outward
+    const P = g.attributes.position, N = g.attributes.normal, k = Math.floor(n / 2) * seg;
+    if (N.getX(k) * Math.sign(P.getX(k)) < 0) { for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]]; g.setIndex(idx); g.computeVertexNormals(); }
+    return this.put(g, new THREE.Matrix4());
+  }
+  /** Leans all of it over on its feet, toward +x. */
+  lean(a: number): this {
+    const c = Math.cos(a), s = Math.sin(a);
+    for (const v of [this.p, this.n]) for (let i = 0; i < v.length; i += 3) { const x = v[i], y = v[i + 1]; v[i] = x * c + y * s; v[i + 1] = y * c - x * s; }
+    return this;
+  }
   /** Half a drum along x, round side up. */
   drum(r: number, l: number, y: number, seg: number): this {
     return this.put(new THREE.CylinderGeometry(r, r, l, seg, 1, false, 0, Math.PI), new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(0, y, 0));
@@ -86,7 +114,7 @@ export class Kit {
   }
 }
 
-const both = (make: (k: Kit, near: boolean) => void, near: number, far: number, mid: number, r: number): Prop => {
+export const both = (make: (k: Kit, near: boolean) => void, near: number, far: number, mid: number, r: number): Prop => {
   const a = new Kit(10), b = new Kit(5);
   make(a, true); make(b, false);
   return { near: a.done(), far: b.done(), reach: [near, far], mid, r };

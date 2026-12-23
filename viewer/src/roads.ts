@@ -373,7 +373,7 @@ export class Roads {
     const cut = (r: Road, end: 0 | 1): number => this.nodes[end ? r.b : r.a].arms.find((a) => a.road === r && a.end === end)!.cut;
     const keep = this.left ? -1 : 1;
     for (const r of this.roads) {
-      if (r.w < (r.oneway ? 2.7 : 4.2)) continue; // no car gets through here
+      if (r.w < (r.oneway ? 2.7 : 4.2) || this.blocked(r)) continue; // no car gets through here
       const m = along(r.line, r.line.len / 2, at0), town = this.built.density(m.x, m.z);
       const sides = !PARKABLE.has(r.c) || town < 0.02 ? 0 : r.oneway ? (r.w >= 6.6 ? 2 : r.w >= 4.8 ? 1 : 0) : r.w >= 7.6 ? 2 : r.w >= 6 ? 1 : 0;
       const which = hash(r.id, 5) < 0.5;
@@ -413,12 +413,31 @@ export class Roads {
     this.light();
   }
 
+  /** Does a house stand in the way? The map draws many a lane through a yard or an arch. A big road is let off a corner that sticks out. */
+  private blocked(r: Road): boolean {
+    let hit = 0;
+    const o = Math.max(0, r.w / 2 - (r.rank < 3 ? 0.25 : 1.3)), side = r.oneway ? [-0.95, 0, 0.95] : [-o, 0, o];
+    for (let s = 1; s < r.line.len - 0.5; s += 1) {
+      along(r.line, s, at0);
+      if (side.some((v) => this.built.solid(at0.x - at0.dz * v, at0.z + at0.dx * v))) hit++;
+    }
+    return hit > (r.rank < 3 ? 0 : 3);
+  }
+
+  /** Is this the end of a road people drive to, or of the yard such a road runs out into? */
+  private ends(r: Road, n: Node): boolean {
+    if (r.rank > 0) return r.line.len > 150;
+    const on = this.nodes[this.nodes[r.a] === n ? r.b : r.a].arms;
+    return on.length === 2 && on.some((a) => a.road.rank > 0);
+  }
+
   private connect(n: Node, keep: number): void {
     for (const from of n.into) for (const arm of n.arms) {
       const r = arm.road, outs = r.lanes[arm.end ? 1 : 0];
-      if (!outs.length || (r === from.road && arm.end === (from.dir ? 0 : 1))) continue;
+      const back = n.arms.length === 1 && !n.gate && this.ends(r, n); // where a road just ends, one turns round and drives back
+      if (!outs.length || (!back && r === from.road && arm.end === (from.dir ? 0 : 1))) continue;
       const a = along(from, from.len, { x: 0, z: 0, dx: 0, dz: 0 }), sin = a.dx * arm.dz - a.dz * arm.dx, cos = a.dx * arm.dx + a.dz * arm.dz;
-      if (cos < -0.85) continue;
+      if (cos < -0.85 && !back) continue;
       const bend = Math.atan2(sin, cos) * keep; // positive toward the kerb
       const hand = Math.abs(bend) < 0.6 ? 0 : bend > 0 ? -1 : 1, mine = from.road.lanes[from.dir].length, N = outs.length;
       if (mine > 1 && n.arms.length > 2 && ((hand < 0 && from.index !== mine - 1) || (hand > 0 && from.index !== 0))) continue;
@@ -430,7 +449,7 @@ export class Roads {
           const u = (ex * b.dz - ez * b.dx) / D, v = (ex * a.dz - ez * a.dx) / D; // where the two lanes' lines meet
           if (u > 0.5 && -v > 0.5) { h0 = 0.5523 * u; h1 = 0.5523 * -v; }
         }
-        h0 = Math.min(h0, gap); h1 = Math.min(h1, gap);
+        if (back) h0 = h1 = 6; else { h0 = Math.min(h0, gap); h1 = Math.min(h1, gap); }
         const q: number[] = [], K = 24;
         for (let i = 0; i <= K; i++) {
           const t = i / K, m = 1 - t, c0 = m * m * m, c1 = 3 * m * m * t, c2 = 3 * m * t * t, c3 = t * t * t;

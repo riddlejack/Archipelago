@@ -13,7 +13,7 @@ import hashlib
 import math
 import os
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 import shapely
@@ -698,6 +698,15 @@ def record(f: fa.Family, j: Job, colour: dict, top: float, measured: bool, flat:
             f.rhythm[0], f.proud, f.slab, f.pier, *colour["infill"], f.every[0], f.stain, loggia(f, j.seed, j.near), colour["cover"], colour["boards"]]
 
 
+def weathered(clay, rng):
+    """Fired clay as it is after rain, soot and lichen: browner and darker than new, and no two roofs of one age."""
+    if clay[0] < 1.6 * clay[2]:
+        return clay
+    age = rng.beta(2.2, 1.5)
+    grey = float(clay @ (.21, .72, .07)) * np.array([1.16, .99, .74])
+    return (clay * (1 - .7 * age) + grey * .7 * age) * (.82 - .3 * age) * rng.uniform(.88, 1.12)
+
+
 def colours(j: Job, rng, pitched: bool) -> dict:
     f, p = j.family, j.tags
     wall, skin = tag_colour(p.get("facade_color")), f.skin
@@ -714,6 +723,8 @@ def colours(j: Job, rng, pitched: bool) -> dict:
         roof = np.array(linear(h)) if roof is None else roof
     if roof is None:
         roof = fa.paint(f.roof, rng) if pitched or f.roof_skin == fa.FELT else fa.paint(("#8d8a84", "#a8a59e", "#75736f", "#bdbab3"), rng)
+    if roof_skin == fa.TILE and told is None:
+        roof = weathered(roof, np.random.default_rng(j.seed + 5))
     wall = fa.paint(f.walls, rng) if wall is None else wall
     if skin == fa.RUBBLE:  # a mapper's name for fieldstone is always too warm and too bright
         wall = (wall * .4 + float(wall @ (.21, .72, .07)) * np.array([1.03, 1.0, .94]) * .6) * (.58 if wall.mean() > .5 else 1.0)
@@ -995,7 +1006,10 @@ def raise_all(w, log) -> None:
         block = float(hood[int(c.y // 70) % 64, int(c.x // 70) % 64])
         if what:
             kin, fam = landmarks.look(what, p, where, poly.area, seed, w.place.get("cc") or "", lat)
+            if p.get("belled") and kin.tower:
+                kin = replace(kin, tower=None)
             p = {**p, "look": kin}
+            fam = fronts.painted(said.get(key), fam)
             guess = guess or float(np.clip(0.26 * math.sqrt(poly.area) + 6, 7, 21))
         else:
             fam = fa.choose(p, guess or seen or 8, poly.area, where, rng, block, bool(lone), bool(count > 160))
@@ -1067,6 +1081,7 @@ def raise_all(w, log) -> None:
     w.data["buildings"] = mesh
     w.data["footprints"] = [(j.poly, j.height, j.near) for j in jobs]
     w.data["footprint_keys"] = keys
+    w.data["footprint_laser"] = {k for j, k in zip(jobs, keys) if j.laser is not None}  # their roofs were measured: no photo knows better
 
 
 SLENDER = {"tower", "chimney", "lighthouse", "monument", "silo", "church", "cathedral", "minaret", "bell_tower", "storage_tank", "water_tower", "windmill", "obelisk", "mosque"}

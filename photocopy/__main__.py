@@ -15,6 +15,8 @@ import numpy as np
 
 from . import __version__, store
 
+OLD = 15  # years after which a street is likely to have new houses in it
+
 
 def _place(text: str) -> tuple[float, float]:
     """'37.77602,-122.43385', a maps link with coordinates in it, or degrees with N/S/E/W."""
@@ -45,7 +47,7 @@ def _ident(path: Path) -> str:
 
 
 def save(w, out: Path):
-    d = dict(w.__dict__)
+    d = {k: v for k, v in w.__dict__.items() if k[0] != "_"}  # what a search keeps for itself is not part of the world
     d["frame"] = (w.frame.lat, w.frame.lon)
     store.write(out / "build.pkl", d)
 
@@ -57,7 +59,7 @@ def load(out: Path):
     f = Path(out) / "build.pkl"
     if not f.is_file():
         sys.exit(f"{out} has no build.pkl; build it again with: python -m photocopy make …")
-    d = store.read(f)
+    d = {k: v for k, v in store.read(f).items() if k[0] != "_"}
     d["frame"] = geo.Frame(*d["frame"])
     return World(**d)
 
@@ -139,7 +141,7 @@ def _solve(w, path: Path, a):
     """Read a photo, find its camera in the world, and put it in the bundle."""
     from PIL import Image
 
-    from . import photo, shots, solve
+    from . import corners, photo, shots, solve
     s = photo.read(path)
     im = photo.load(path)
     arr = np.asarray(im)
@@ -158,6 +160,11 @@ def _solve(w, path: Path, a):
     if math.hypot(*at) > 3500:
         sys.exit(f"{path.name} was taken {math.hypot(*at) / 1000:.1f} km from the middle of this world; make it one of its own")
     pins = _pins(w, a.pin or [], im.size, at, a.eye)
+    taken = s.utc or (json.loads((Path(a.out) / "world.json").read_text())["time"]["utc"] if a.fn is make else None)
+    year = int(taken[:4]) if taken else w.when.year
+    if not a.old and year < datetime.now().year - OLD:
+        print(f"  taken in {year}: some of what the map shows may have been built since (as --old)")
+        a = argparse.Namespace(**{**vars(a), "old": True})
     who, ignore = None, mask(a.ignore)
     if not a.no_people:
         from . import people
@@ -173,7 +180,7 @@ def _solve(w, path: Path, a):
         except Unavailable as e:
             print(f"  people not looked for: {e}")
     fit = solve.solve(w, arr, near=_depth(arr), likely=_likely(arr), at=at, vfov=vfov, fov_known=known, bearing=a.bearing if a.bearing is not None else s.bearing, accuracy=a.accuracy or min(max(s.accuracy_m or 8, 3), 60),
-                      eye=a.eye, sky=mask(a.sky), ignore=ignore, pins=pins, lens=a.lens, tilt=a.tilt, roll=a.roll)
+                      eye=a.eye, sky=mask(a.sky), ignore=ignore, pins=pins, lens=a.lens, tilt=a.tilt, roll=a.roll, old=a.old)
     if getattr(a, "strict", False) and fit.confidence in ("low", "none"):
         print(f"{path.name}: does not line up, left out")
         return fit
@@ -182,7 +189,9 @@ def _solve(w, path: Path, a):
     from . import build, bundle, close
     nearer = fit.confidence not in ("low", "none") and close.follow(w, fit.camera.x, fit.camera.z)
     Image.fromarray(solve.overlay(fit)).save(out / f"check-{ident}.jpg", quality=88)
-    d = shots.embed(out, im, fit, ident, title=a.title, when=s.utc or (json.loads((out / "world.json").read_text())["time"]["utc"] if a.fn is make else None), credit=a.credit, licence=a.licence, url=a.url, old=a.old)
+    d = shots.embed(out, im, fit, ident, title=a.title, when=taken, credit=a.credit, licence=a.licence, url=a.url, old=a.old, shutter=a.shutter or s.shutter)
+    if own := corners.clear(w, fit.camera):
+        d["pose"]["clear"] = own
     if who is not None and not getattr(a, "strangers", False):
         c = fit.camera
         people.cut(im, who).save(out / f"photo-{ident}-people.webp", quality=88, method=5)
@@ -198,7 +207,6 @@ def _solve(w, path: Path, a):
             up = unfold.unfold(w, replace(fit.camera, k1=0.0), pixels, people=who, eye=a.eye)
         except Unavailable as e:
             print(f"  the photo stays flat: {e}")
-    from datetime import datetime
 
     from . import geo, skies
     then = datetime.fromisoformat(d["when"].replace("Z", "+00:00")) if d.get("when") else w.when
@@ -247,7 +255,8 @@ def _solve(w, path: Path, a):
     seen = w.data.setdefault("seen", {})
     had = seen.pop(ident, None)
     w.data.setdefault("seen_rock", {}).pop(ident, None)
-    if up and not a.old:
+    lit = geo.sun(w.frame.lat, w.frame.lon, then)[0] > -2  # later the lamps have coloured it
+    if up and not a.old and lit:
         from . import dress, surface
         from .net import Unavailable
         try:
@@ -278,7 +287,8 @@ def _solve(w, path: Path, a):
                           detail=f"those in the frame are its own, {100 * sky.cover:.0f}% of its sky; {name} cloud like them is made up all round")]
     (out / "world.json").write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False, default=float))
     c = fit.camera
-    print(f"\n{path.name}: {fit.method}, confidence {fit.confidence}, median {fit.median_px or 0:.1f} px of {solve.WORK}")
+    how = f"{fit.street:.0%} of the roof lines found" if fit.street is not None else f"median {fit.median_px or 0:.1f} px of {solve.WORK}"
+    print(f"\n{path.name}: {fit.method}, confidence {fit.confidence}, {how}")
     print(f"  bearing {c.yaw % 360:.1f}°, tilt {c.pitch:.1f}°, roll {c.roll:.1f}°, {c.hfov:.0f}° across, {fit.moved_m:.1f} m from the given spot")
     if s.bearing is not None and fit.confidence != "low" and abs((c.yaw - s.bearing + 180) % 360 - 180) > 15:
         print(f"  the phone's compass said {s.bearing:.0f}°; the place itself says {c.yaw % 360:.0f}°")
@@ -310,7 +320,7 @@ def _fronts(w, ident: str, fit, image, up: dict | None, above, people, then, old
     if t:
         every[ident] = t
         say = [(sum("wall" in q for q in t.values()), "painted as the photo has them"), (sum("bay" in q for q in t.values()), "with their windows counted"),
-               (sum("height" in q for q in t.values()), "made lower"), (sum("gone" in q for q in t.values()), "taken away")]
+               (sum("height" in q for q in t.values()), "made as tall as it shows them"), (sum("gone" in q for q in t.values()), "taken away")]
         print("  buildings: " + ", ".join(f"{n} {what}" for n, what in say if n))
     build.restand(w)
     return True
@@ -502,6 +512,7 @@ def main(argv=None):
         g.add_argument("--sky", help="mask image, white where the photo is sky")
         g.add_argument("--ignore", help="mask image, white over people and other things that are not the place")
         g.add_argument("--lens", action="store_true", help="also work out the lens's distortion")
+        g.add_argument("--shutter", type=float, metavar="SECONDS", help="how long the shutter stood open, if the photo does not say: half a second or more is shown as it was, with streaks and smooth water")
         g.add_argument("--old", action="store_true", help="a historical photo: things may have changed")
         g.add_argument("--clouds", choices=("heap", "sheet", "flock", "veil"), help="the sort in the photo, if the guess is wrong: heaped, layered, small high dapples, or thin ice only")
         g = q.add_argument_group("people in the photo, who go on standing in the place")

@@ -12,7 +12,6 @@ Every world carries its own list of the data it used (`credits` in `world.json`,
 | [Leafy Grass](https://polyhaven.com/a/leafy_grass) | Charlotte Baglioni | grass, scrub |
 | [Sand 03](https://polyhaven.com/a/sand_03) | Charlotte Baglioni | sand, lake and sea bed |
 | [Cliff Side](https://polyhaven.com/a/cliff_side) | Dario Barresi, James Ray Cock, Jenelle van Heerden | rock |
-| [Snow 02](https://polyhaven.com/a/snow_02) | Rob Tuytel | snow |
 
 Soil, asphalt and gravel are thousands of drawn stones dropped on a tile. The other layers (paving, field, cobble, mown grass, roof felt, deck, brick, clapboard, stucco, ashlar, barrel tile, shingle, standing seam, concrete) are drawn by `viewer/tools/detail.py` from noise and arithmetic. So are the window and leaf pictures in GLB exports (`photocopy/gltf.py`). `crag.webp`, the gullies on steep ground, is worn out of noise by simulated rain in `viewer/tools/crag.py`.
 
@@ -36,6 +35,7 @@ To bake them again: `cd islands/site && npm run islands:restore`, which fetches 
 | Roofs, trees and ground, United States | USGS 3D Elevation Program LiDAR point clouds | [public domain](https://registry.opendata.aws/usgs-lidar/) |
 | Colour of the ground, 10 m | Contains modified Copernicus Sentinel-2 data | [free, with the credit](https://registry.opendata.aws/sentinel-2-l2a-cogs/) |
 | Kind of land, 10 m | © ESA WorldCover project 2021, contains modified Copernicus Sentinel data | [CC BY 4.0](https://esa-worldcover.org/) |
+| Which plants belong where | RESOLVE Ecoregions 2017, Dinerstein et al., packed small in `photocopy/sources/ecoregions.xz` | [CC BY 4.0](https://ecoregions.appspot.com/) |
 | Aerial photographs, United States, 0.6 m | USDA NAIP aerial imagery via the USGS National Map | [public domain](https://www.usgs.gov/centers/eros/science/usgs-eros-archive-aerial-photography-national-agriculture-imagery-program-naip) |
 | Weather at the hour of the photo | Weather by Open-Meteo.com, ECMWF reanalysis | [CC BY 4.0](https://open-meteo.com/) |
 | What a month is usually like, where nobody has a record of the hour | Climate from the Global Surface Summary of the Day, NOAA National Centers for Environmental Information | [public domain](https://registry.opendata.aws/noaa-gsod/) |

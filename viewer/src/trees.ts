@@ -20,7 +20,7 @@ import { mulberry, noiseTexture } from './noise';
 import type { Sky } from './sky';
 import { lampLight } from './lamplight';
 import { CrownLight, shaded, through as seen } from './leaf-light';
-import { CARDS, CARD_TEXELS, GROVE, KINDS, LIMBS, LIMB_AT, LRINGS, RINGS, RING_TEXELS, SPECIES, STAND, TEXELS, TRUNK_AT, bared, grove, grow, season, turning, type Species } from './tree-grow';
+import { CARDS, CARD_TEXELS, KINDS, LIMBS, LIMB_AT, LRINGS, RINGS, RING_TEXELS, SPECIES, TEXELS, TRUNK_AT, bared, grove, grow, season, stand, turning, type Species } from './tree-grow';
 import { SHEET, leafSheet } from './tree-sheet';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -48,7 +48,12 @@ const ROUND = 8, ABOVE = 4, COLS = ROUND + ABOVE, CW = 112, TALL = 168, TILT = 0
 
 const unpack3 = (v: N): N => { const a = floor(v.div(65536)), r = v.sub(a.mul(65536)), b = floor(r.div(256)); return vec3(a, b, r.sub(b.mul(256))).div(255); };
 const unpackDir = (v: N): N => unpack3(v).mul(2).sub(1);
-const hue = (tone: N): N => mix(vec3(1.10, 1.02, 0.80), vec3(0.88, 0.98, 1.05), tone);
+/** a turn more than any tree is given says that snow lies under it */
+const SNOWED = Math.PI * 2;
+/** How much of a part is under snow: what faces up and has the sky over it. */
+const snowed = (spin: N, up: N, open: N): N => step(6.2831, spin).mul(smoothstep(0.05, 0.75, up.add(open.sub(0.45).mul(0.9)))).mul(0.92);
+const SNOW = vec3(0.74, 0.77, 0.82);
+const hue = (tone: N): N => mix(vec3(1.10, 1.02, 0.80), vec3(0.94, 1.0, 0.94), tone);
 
 interface Batch { mesh: THREE.Mesh[]; ids: THREE.InstancedBufferAttribute; n: number }
 
@@ -70,8 +75,8 @@ export class Trees {
   private present: number[] = [];
   /** the species as they stand this month */
   private sorts: Species[] = SPECIES;
-  private autumn = 0;
-  private fresh = 0;
+  /** the season at every 40 m of height, from 4 km under the origin: spring climbs a mountain, and autumn comes down it */
+  private when: ReturnType<typeof season>[] = [];
   private readonly levels: Batch[] = [];
   private readonly casts: Batch[] = [];
   private far!: Batch; // close enough to throw a shadow that shows
@@ -103,8 +108,7 @@ export class Trees {
   /** Leaves by the time of year here. */
   private month(doc: WorldDoc): void {
     const t = new Date(doc.time.utc), day = (t.getTime() - Date.UTC(t.getUTCFullYear(), 0, 1)) / 864e5, s = season(doc.anchor.lat, doc.anchor.elevation, day);
-    this.autumn = s.autumn;
-    this.fresh = s.fresh;
+    this.when = Array.from({ length: 200 }, (_, i) => season(doc.anchor.lat, doc.anchor.elevation + (i - 100) * 40, day));
     if (s.bare > 0.5) this.sorts = SPECIES.map((sp) => (turning(sp.id, 0) ? bared(sp) : sp));
   }
 
@@ -118,17 +122,20 @@ export class Trees {
     const crowd = crowding(rec), rnd = mulberry(5), usual = [0.050, 0.072, 0.024];
     const { order, starts } = tiles(rec);
     for (let j = 0; j < n; j++) {
-      const i = order[j], k = j * 12, sp = this.sorts[rec.kind[i]], s = rec.seed[i], light = 0.80 + 0.42 * rnd(), warm = (rnd() - 0.5) * 0.30, h = rec.h[i] * (0.97 + 0.06 * rnd()), r = rec.r[i];
+      const i = order[j], k = j * 12, sp = this.sorts[rec.kind[i]], s = rec.seed[i], light = 0.76 + 0.52 * rnd(), warm = (rnd() - 0.36) * 0.28, h = rec.h[i] * (0.97 + 0.06 * rnd()), r = rec.r[i], now = this.when[Math.min(199, Math.max(0, Math.round(rec.xyz[i * 3 + 1] / 40) + 100))];
       d[k] = rec.xyz[i * 3]; d[k + 1] = rec.xyz[i * 3 + 1]; d[k + 2] = rec.xyz[i * 3 + 2]; d[k + 3] = h;
-      d[k + 4] = rnd() < 0.5 ? -r : r; d[k + 5] = slot[sp.id] * ROWS + (rec.grove[i] ? VARS : 0) + (rec.grove[i] ? 0 : 1) * Math.min(VARS - 1, Math.max(0, Math.floor((crowd[i] * 1.5 + ((s / 255) - 0.5) * 1.1) * VARS))); d[k + 6] = rnd(); d[k + 7] = rnd() * 6.283;
+      d[k + 4] = rnd() < 0.5 ? -r : r; d[k + 5] = slot[sp.id] * ROWS + (rec.grove[i] ? VARS : 0) + (rec.grove[i] ? 0 : 1) * Math.min(VARS - 1, Math.max(0, Math.floor((crowd[i] * 1.5 + ((s / 255) - 0.5) * 1.1) * VARS))); d[k + 6] = rnd(); d[k + 7] = rnd() * 6.283 + (rec.snow[i] ? SNOWED : 0);
       // half its kind's own green, half what the satellite saw there
       const grey = (sp.leaf[0] + sp.leaf[1] * 2 + sp.leaf[2]) / 4;
-      const bare = sp !== SPECIES[sp.id], gold = this.autumn > 0 && !bare ? turning(sp.id, rnd()) : null, far = gold ? Math.min(1, this.autumn * (0.5 + 0.9 * rnd())) : 0;
-      for (let c = 0; c < 3; c++) d[k + 8 + c] = bare ? sp.leaf[c] * (0.8 + 0.4 * light) * 0.80 : (sp.leaf[c] * 0.83 + grey * 0.17) * 0.80 * Math.min(1.5, Math.max(0.65, rec.rgb[i * 3 + c] / usual[c])) ** 0.5 * light * (1 + warm * [1, 0.15, -0.6][c]);
+      const bare = sp !== SPECIES[sp.id], gold = now.autumn > 0 && !bare ? turning(sp.id, rnd()) : null, far = gold ? Math.min(1, now.autumn * (0.5 + 0.9 * rnd())) : 0;
+      for (let c = 0; c < 3; c++) d[k + 8 + c] = bare ? sp.leaf[c] * (0.8 + 0.4 * light) * 0.80 : (sp.leaf[c] * 0.88 + grey * 0.12) * 0.80 * Math.min(1.5, Math.max(0.65, rec.rgb[i * 3 + c] / usual[c])) ** 0.5 * light * (1 + warm * [1, 0.15, -0.6][c]);
       if (gold) for (let c = 0; c < 3; c++) d[k + 8 + c] += (gold[c] * light * 0.72 - d[k + 8 + c]) * far;
+      // up the hill the leaves are down, or not out yet, while they hang here: only the colour says so
+      const early = !bare && turning(sp.id, 0) ? now.bare ** 1.5 * (0.5 + 0.5 * rnd()) : 0;
+      if (early) for (let c = 0; c < 3; c++) d[k + 8 + c] += ([0.108, 0.096, 0.056][c] * light - d[k + 8 + c]) * early;
       // new leaves are thin and yellow, and no two trees are as far along
-      const young = !bare && this.fresh > 0 && turning(sp.id, 0) ? this.fresh * (0.35 + 0.65 * rnd()) : 0;
-      if (young) for (let c = 0; c < 3; c++) d[k + 8 + c] *= 1 + young * [2.0, 1.15, 0.1][c];
+      const young = !bare && now.fresh > 0 && turning(sp.id, 0) ? now.fresh * (0.35 + 0.65 * rnd()) : 0;
+      if (young) for (let c = 0; c < 3; c++) d[k + 8 + c] *= 1 + young * [1.8, 1.25, 0.1][c];
       d[k + 11] = rec.grove[i] ? 0.8 : crowd[i];
       f[j * 3] = sp.cards; f[j * 3 + 1] = size(h, r); f[j * 3 + 2] = stays(h);
     }
@@ -145,7 +152,7 @@ export class Trees {
     const total = HEAD + this.present.length * ROWS * TEXELS, w = new Float32Array(WIDE * Math.ceil(total / WIDE) * 4);
     this.present.forEach((id, i) => {
       const sp = this.sorts[id];
-      w.set([sp.r, sp.h, sp.cards, sp.form === 'palm' ? 1 : 0, ...sp.bark[0], sp.skin, ...sp.bark[1], sp.through, sp.gloss, sp.base, sp === SPECIES[id] ? 0 : 1, 0], i * 16);
+      w.set([sp.r, sp.h, sp.cards, sp.form === 'palm' ? 1 : 0, ...sp.bark[0], sp.skin, ...sp.bark[1], sp.through, sp.gloss, sp.base, sp === SPECIES[id] ? 0 : 1, stand(sp).wide], i * 16);
       for (let v = 0; v < VARS; v++) grow(sp, v, w, HEAD + (i * ROWS + v) * TEXELS);
       if (groves(sp)) grove(sp, [0, 1, 2].map((v) => HEAD + (i * ROWS + v) * TEXELS), w, HEAD + (i * ROWS + VARS) * TEXELS);
     });
@@ -228,15 +235,15 @@ export class Trees {
     return vec3(x.mul(cs).sub(v.z.mul(sn)), v.y, x.mul(sn).add(v.z.mul(cs)));
   }
   /** Sky lost to the trees standing round, less toward the top. */
-  private crowded(crowd: N, y: N): N { return oneMinus(crowd.mul(oneMinus(smoothstep(0.05, 0.95, y))).mul(0.74)); }
+  private crowded(crowd: N, y: N): N { return oneMinus(crowd.mul(oneMinus(smoothstep(0.05, 0.95, y))).mul(0.58)); }
 
   /** Leaf colour, shine and see-through, the same for near trees and pictures. */
-  private dress(m: THREE.MeshStandardNodeMaterial, sky: Sky, col: N, leaf: N, occ: N, gloss: N, through: N, foot: N, front: N = float(1), back: N = float(1)): void {
+  private dress(m: THREE.MeshStandardNodeMaterial, sky: Sky, col: N, leaf: N, occ: N, gloss: N, through: N, up: N, front: N = float(1), back: N = float(1)): void {
     m.colorNode = vec4(col, 1);
     m.metalnessNode = float(0);
     m.roughnessNode = mix(float(0.92), float(0.58), gloss.mul(leaf)); // the sky in the leaves' wax
     m.aoNode = shaded(occ, leaf);
-    m.emissiveNode = col.mul(occ).mul(lampLight(positionWorld, positionWorld.y.sub(foot)));
+    m.emissiveNode = col.mul(occ).mul(lampLight(positionWorld, up.mul(14))); // `up`: 0 at the foot, 1 at the top, of a tree of usual height
     const glow = seen(col).mul(through).mul(leaf);
     m.setupLightingModel = () => new CrownLight(sky, col, glow, gloss.mul(leaf), front, back.mul(smoothstep(0, 0.42, occ))) as never;
   }
@@ -281,14 +288,16 @@ export class Trees {
     // a pixel the whole spray is, so that it looks like many small leaves and never like one large one
     const at = st.mul(384 * SHEET), grain = this.grain(at).toVar(), tiny = smoothstep(1.2, 3.4, max(length(dFdx(at)), length(dFdy(at)))).toVar();
     m.maskNode = s.a.greaterThan(grain.sub(0.5).mul(max(min(fwidth(s.a), 0.8).mul(0.8), tiny.mul(0.86))).add(0.5));
-    const more = varying(this.at(slot.div(ROWS).mul(4).add(3)).x), thr = varying(this.at(slot.div(ROWS).mul(4).add(2)).w);
     const y = L.p.y.div(H), k = varying(vec4(L.occ, L.tone, this.crowded(c.w, y), y));
-    const nW = varying(this.turn(b, L.n)), uW = varying(this.turn(b, L.u)), vW = varying(this.turn(b, L.v));
+    // WebGPU carries sixteen things from corner to pixel, so odd numbers ride along in the fourth place
+    const nM = varying(vec4(this.turn(b, L.n), this.at(slot.div(ROWS).mul(4).add(3)).x)), uM = varying(vec4(this.turn(b, L.u), this.at(slot.div(ROWS).mul(4).add(2)).w)), vM = varying(vec4(this.turn(b, L.v), b.w)), own = varying(vec4(c.rgb, all.w));
+    const nW = nM.xyz, uW = uM.xyz, vW = vM.xyz, more = nM.w, thr = uM.w;
     const nm = s.gb.mul(2).sub(1.004), n = normalize(normalize(nW).add(uW.mul(nm.x).mul(0.75)).add(vW.mul(nm.y).mul(0.75)));
     m.normalNode = transformNormalToView(n);
     const leaf = smoothstep(0.17, 0.30, s.r);
-    const col = mix(vec3(0.070, 0.052, 0.036), varying(c.rgb).mul(hue(k.y)).mul(s.r.mul(1.25).add(0.22)).mul(k.y.mul(0.40).add(0.80)).mul(mix(float(1), grain.mul(0.9).add(0.55), tiny.mul(0.7))), leaf);
-    this.dress(m, sky, col, leaf, k.x.mul(k.z), more, thr, varying(a.y));
+    const col = mix(vec3(0.070, 0.052, 0.036), own.rgb.mul(hue(k.y)).mul(s.r.mul(1.25).add(0.22)).mul(k.y.mul(0.40).add(0.80)).mul(mix(float(1), grain.mul(0.9).add(0.55), tiny.mul(0.7))), leaf);
+    const snow = snowed(vM.w, normalize(nW).y.add(k.y.mul(0.5)).sub(0.35).sub(own.w.mul(0.35)), k.x).toVar();
+    this.dress(m, sky, mix(col, SNOW, snow), leaf, k.x.mul(k.z), more, thr.mul(oneMinus(snow)), k.w);
     return m;
   }
 
@@ -298,9 +307,9 @@ export class Trees {
     m.positionNode = this.place(sky, a, b, B.p, B.sway);
     if (caster) { m.colorNode = vec4(0, 0, 0, 1); return m; }
     const y = B.p.y.div(a.w), k = varying(vec3(B.occ, this.crowded(c.w, y), y));
-    const run = varying(B.run), skin = this.barkSkin(varying(b.y), run, k.z).toVar();
-    m.normalNode = this.rough(transformNormalToView(normalize(varying(this.turn(b, B.n)))), skin.a.mul(min(run.y.mul(0.07), 0.012)));
-    m.colorNode = vec4(skin.rgb, 1);
+    const face = varying(vec4(this.turn(b, B.n), b.w)), run = varying(B.run), skin = this.barkSkin(varying(b.y), run, k.z).toVar();
+    m.normalNode = this.rough(transformNormalToView(normalize(face.xyz)), skin.a.mul(min(run.y.mul(0.07), 0.012)));
+    m.colorNode = vec4(mix(skin.rgb, SNOW, snowed(face.w, normalize(face.xyz).y.mul(1.6).sub(0.5), float(0.45))), 1);
     m.roughnessNode = float(0.93);
     m.metalnessNode = float(0);
     m.aoNode = shaded(k.x.mul(k.y), float(0));
@@ -321,7 +330,7 @@ export class Trees {
     for (let v = 0; v < ROWS; v++) for (let c = 0; c < COLS; c++) for (const side of [0, 1]) shots.push(v, c, side);
     const shotAttr = new THREE.InstancedBufferAttribute(new Float32Array(shots), 3);
 
-    const broad = (slot: N): N => { const h = this.at(slot.div(ROWS).mul(4)).toVar(); return vec4(h.x.mul(select(slot.mod(ROWS).equal(VARS), GROVE, 1)), h.yzw); };
+    const broad = (slot: N): N => { const h = this.at(slot.div(ROWS).mul(4)).toVar(); return vec4(h.x.mul(select(slot.mod(ROWS).equal(VARS), this.at(slot.div(ROWS).mul(4).add(3)).w, 1)), h.yzw); };
     const stage = (p: N, slot: N, sh: N): { pos: N; q: N } => {
       const h = broad(slot), above = step(ROUND - 0.5, sh.y), az = mix(sh.y.div(ROUND), sh.y.sub(ROUND).div(ABOVE), above).mul(6.283185), el = above.mul(TILT);
       const fx = sin(az), fz = cos(az), q = p.sub(vec3(0, h.y.mul(0.5), 0));
@@ -426,21 +435,22 @@ export class Trees {
     const st = varying(see.st), s = page(st).toVar(), n4 = page(st.add(vec2(0.5, 0))), al = max(s.a, 0.02);
     // small copies average leaf with sky: ask less of them, so far crowns keep their fill
     const px = fwidth(st).mul(vec2(COLS * 2 * CW, this.present.length * ROWS * this.tall)), lod = clamp(log2(max(px.x, px.y)), 0, 5);
-    const fade = varying(oneMinus(this.dissolve(a, b))), grain = this.grain(st.mul(vec2(COLS * 2 * CW, this.present.length * ROWS * this.tall)));
+    const odd = varying(vec4(oneMinus(this.dissolve(a, b)), this.at(head.add(3)).z, positionGeometry.y.mul(0.5).add(0.5), this.at(head.add(3)).x)), fade = odd.x, grain = this.grain(st.mul(vec2(COLS * 2 * CW, this.present.length * ROWS * this.tall)));
     // bare twigs are thinner than a texel: as many grains as there is twig
-    const thin = varying(this.at(head.add(3)).z);
+    const thin = odd.y;
     m.maskNode = s.a.greaterThan(mix(mix(float(0.45), float(0.30), lod.div(4).min(1)).add(grain.sub(0.5).mul(min(fwidth(s.a), 0.6)).mul(0.8)), grain.mul(0.85).add(0.08), thin)).and(fade.greaterThan(grain.mul(0.98)));
-    const rgb = s.rgb.div(al), leaf = rgb.g, y = varying(positionGeometry.y.mul(0.5).add(0.5));
-    const light = varying(this.at(head.add(1))), dark = varying(this.at(head.add(2))), more = varying(this.at(head.add(3)).x);
-    const col = mix(light.rgb.mul(rgb.r), varying(c.rgb).mul(rgb.r.mul(2)), leaf);
-    const crowd = this.crowded(varying(c.w), y), occ = rgb.b;
-    const spin = varying(vec3(cos(b.w), sin(b.w), sign(b.x))), nt = n4.rgb.div(max(n4.a, 0.02)).mul(2).sub(1), nx = nt.x.mul(spin.z);
+    const rgb = s.rgb.div(al), leaf = rgb.g, y = odd.z;
+    const light = varying(this.at(head.add(1))), dark = varying(this.at(head.add(2)).w), more = odd.w, own = varying(vec4(c));
+    const col = mix(light.rgb.mul(rgb.r), own.rgb.mul(rgb.r.mul(2)), leaf);
+    const crowd = this.crowded(own.w, y), occ = rgb.b;
+    const spin = varying(vec4(cos(b.w), sin(b.w), sign(b.x), b.w)), nt = n4.rgb.div(max(n4.a, 0.02)).mul(2).sub(1), nx = nt.x.mul(spin.z);
     const nw = normalize(vec3(nx.mul(spin.x).sub(nt.z.mul(spin.y)), nt.y, nx.mul(spin.y).add(nt.z.mul(spin.x))));
     m.normalNode = transformNormalToView(nw);
     // a flat picture can't shade itself: sprays that see little sky see little sun, more so on the side turned from it
-    const dense = mix(float(1), crowd, 0.5).mul(varying(mix(float(0.50), float(0.84), smoothstep(0.2, 0.55, dark.w)))); // needles shade each other more than broad leaves do
+    const dense = mix(float(1), crowd, 0.5).mul(mix(float(0.50), float(0.84), smoothstep(0.2, 0.55, dark))); // needles shade each other more than broad leaves do
     const self = smoothstep(0.10, 0.58, occ.add(dot(nw, vec3(sky.sunDir)).mul(0.30))).mul(mix(float(0.45), float(1), leaf)).mul(dense);
-    this.dress(m, sky, col, leaf, occ.mul(crowd), more.mul(0.5), dark.w, varying(a.y), self, dense.mul(1.3));
+    const snow = snowed(spin.w, nw.y.add(rgb.r.mul(0.5)).sub(0.35).sub(thin.mul(0.35)), occ).toVar();
+    this.dress(m, sky, mix(col, SNOW, snow), leaf, occ.mul(crowd), more.mul(0.5), dark.mul(oneMinus(snow)), y, self, dense.mul(1.3));
     m.receivedShadowPositionNode = positionWorld.add(vec3(sky.sunDir).mul(varying(abs(b.x)).mul(1.3)));
     m.shadowSide = THREE.DoubleSide;
     return m;
@@ -553,8 +563,8 @@ const wants = (all: number, s: number, d: number, full: number) => all * Math.mi
 
 const groves = (sp: Species) => SPECIES[sp.id].cards >= 1200; // small things need none
 
-type Records = { grove: Uint8Array; n: number; xyz: Float32Array; h: Float32Array; r: Float32Array; kind: Uint8Array; seed: Uint8Array; rgb: Float32Array };
-const blank = (n: number): Records => ({ n, grove: new Uint8Array(n), xyz: new Float32Array(n * 3), h: new Float32Array(n), r: new Float32Array(n), kind: new Uint8Array(n), seed: new Uint8Array(n), rgb: new Float32Array(n * 3) });
+type Records = { grove: Uint8Array; apart: Uint8Array; snow: Uint8Array; n: number; xyz: Float32Array; h: Float32Array; r: Float32Array; kind: Uint8Array; seed: Uint8Array; rgb: Float32Array };
+const blank = (n: number): Records => ({ n, grove: new Uint8Array(n), apart: new Uint8Array(n), snow: new Uint8Array(n), xyz: new Float32Array(n * 3), h: new Float32Array(n), r: new Float32Array(n), kind: new Uint8Array(n), seed: new Uint8Array(n), rgb: new Float32Array(n * 3) });
 
 function read(raw: ArrayBuffer, n: number): Records {
   const f = new Float32Array(raw), b = new Uint8Array(raw), t = blank(n);
@@ -566,6 +576,8 @@ function read(raw: ArrayBuffer, n: number): Records {
     t.r[i] = b[o + 13] / 20;
     t.kind[i] = Math.min(b[o + 14], KINDS - 1);
     t.seed[i] = b[o + 15];
+    t.apart[i] = b[o + 19] & 127;
+    t.snow[i] = b[o + 19] >> 7;
   }
   return t;
 }
@@ -575,31 +587,35 @@ const BINS = 1 << 18;
 const bin = (x: number, z: number, s: number) => ((Math.imul(Math.floor(x / s), 73856093) ^ Math.imul(Math.floor(z / s), 19349663)) >>> 0) % BINS;
 
 /**
- * Far from where the photo was taken one record stands for all the canopy round it, and its crown says how much. Where that
- * is more than a tree of its kind could carry it becomes several, on the slope its neighbours stand on, some of them of the
- * neighbours' kinds: as many as `most` allows, the nearest served first, and broader crowns for what is left over.
+ * Far from where the photo was taken one record stands for a patch of canopy, and says how far it is to the next. The patch
+ * is drawn as one tree while one fills it, then as a few on the slope its neighbours stand on, some of them of the
+ * neighbours' kinds, and from there on as one picture of a whole grove, as broad as the patch and a little over.
  */
 function part(t: Records, most: number): Records {
-  const many = new Float32Array(t.n), S = 45;
-  let sum = 0;
-  const reach = (i: number) => Math.hypot(t.xyz[i * 3], t.xyz[i * 3 + 2]);
-  for (let i = 0; i < t.n; i++) { const sp = SPECIES[t.kind[i]]; many[i] = (t.r[i] / (t.h[i] * (sp.r / sp.h))) ** 2 * 0.9; if (many[i] < 1.9) many[i] = 1; }
-  // far off, where nobody could count the trees, a grove at a time: a few large pictures close a slope that many small ones would not
-  let whole = 4000, each = STAND * 1.35;
-  const inGroves = (i: number) => groves(SPECIES[t.kind[i]]) && many[i] > STAND * 0.45 && reach(i) > 700;
-  const share = (i: number) => (inGroves(i) ? Math.max(1, Math.min(6, Math.round(many[i] / each))) : Math.max(1, Math.round(Math.min(many[i], 14) * Math.min(1, whole / Math.max(1, reach(i))))));
-  for (let k = 0; ; k++) { sum = 0; for (let i = 0; i < t.n; i++) sum += share(i); if (sum <= most || k > 14) break; whole *= 0.75; each = Math.min(STAND * 2.6, each * 1.1); }
+  const S = 45, crown = (i: number) => t.h[i] * (SPECIES[t.kind[i]].r / SPECIES[t.kind[i]].h);
+  const patch = (i: number) => t.apart[i] || (t.r[i] > 2.2 * crown(i) ? t.r[i] * 1.77 : 0); // a world made before records said so
+  let few = 5, sum = 0;
+  const inGroves = (i: number, p: number) => groves(SPECIES[t.kind[i]]) && p * 0.72 > crown(i) * stand(SPECIES[t.kind[i]]).wide * 0.72;
+  const share = (i: number) => {
+    const p = patch(i);
+    if (!p) return 1;
+    if (inGroves(i, p)) return Math.max(1, Math.min(few - 1, Math.round((p * 0.72 / (crown(i) * stand(SPECIES[t.kind[i]]).wide * 1.6)) ** 2)));
+    return Math.max(1, Math.min(few, Math.round((p / (2.3 * crown(i))) ** 2)));
+  };
+  for (; ; few--) { sum = 0; for (let i = 0; i < t.n; i++) sum += share(i); if (sum <= most || few < 2) break; }
   const head = new Int32Array(BINS).fill(-1), next = new Int32Array(t.n), out = blank(sum), r = mulberry(21);
   for (let i = 0; i < t.n; i++) { const b = bin(t.xyz[i * 3], t.xyz[i * 3 + 2], S); next[i] = head[b]; head[b] = i; }
   let o = 0;
   const put = (x: number, y: number, z: number, h: number, rr: number, kind: number, seed: number, from: number, grove = 0) => {
-    out.xyz[o * 3] = x; out.xyz[o * 3 + 1] = y; out.xyz[o * 3 + 2] = z; out.h[o] = h; out.r[o] = rr; out.kind[o] = kind; out.seed[o] = seed; out.grove[o] = grove;
+    out.xyz[o * 3] = x; out.xyz[o * 3 + 1] = y; out.xyz[o * 3 + 2] = z; out.h[o] = h; out.r[o] = rr; out.kind[o] = kind; out.seed[o] = seed; out.grove[o] = grove; out.snow[o] = t.snow[from];
     for (let c = 0; c < 3; c++) out.rgb[o * 3 + c] = t.rgb[from * 3 + c];
     o++;
   };
   for (let i = 0; i < t.n; i++) {
-    const g = inGroves(i), k = share(i), x = t.xyz[i * 3], y = t.xyz[i * 3 + 1], z = t.xyz[i * 3 + 2];
-    if (k < 2 && !g) { put(x, y, z, t.h[i], many[i] > 1 ? Math.min(t.r[i], (t.r[i] / Math.sqrt(many[i])) * 1.7) : t.r[i], t.kind[i], t.seed[i], i); continue; }
+    const p = patch(i), k = share(i), x = t.xyz[i * 3], y = t.xyz[i * 3 + 1], z = t.xyz[i * 3 + 2], c0 = crown(i);
+    if (!p) { put(x, y, z, t.h[i], t.r[i], t.kind[i], t.seed[i], i); continue; }
+    const g = inGroves(i, p), each = p / Math.sqrt(k);
+    if (k < 2) { put(x, y, z, t.h[i], g ? each * 0.72 : Math.min(c0 * 1.35, Math.max(c0 * 0.85, each * 0.62)), t.kind[i], t.seed[i], i, g ? 1 : 0); continue; }
     // the lie of the land, from the feet of the trees around
     let xx = 60, zz = 60, xz = 0, xy = 0, zy = 0, seen = 0, low = y, high = y;
     const near: number[] = [i];
@@ -611,13 +627,11 @@ function part(t: Records, most: number): Records {
       near.push(j); seen++; low = Math.min(low, y + dy); high = Math.max(high, y + dy);
     }
     const det = xx * zz - xz * xz, gx = (xy * zz - zy * xz) / det, gz = (zy * xx - xy * xz) / det, turn = r() * 6.28;
-    const spare = Math.min(1.7, Math.max(0.8, Math.sqrt(many[i] / (g ? k * STAND : k))));
     for (let c = 0; c < k; c++) {
-      const a = turn + c * 2.39996, q = c ? t.r[i] * Math.sqrt((c + r() * 0.8) / k) * 1.12 : 0, dx = Math.cos(a) * q, dz = Math.sin(a) * q;
-      const from = c && r() < 0.35 ? near[Math.floor(r() * near.length)] : i, sp = SPECIES[t.kind[from]], h = (from === i ? t.h[i] : Math.min(t.h[from], t.h[i] * 1.15)) * (0.74 + 0.36 * r());
-      const grove = g && groves(sp), rr = h * (sp.r / sp.h) * spare * (0.82 + 0.36 * r()) * (grove ? GROVE : 1);
-      // a grove on a slope is let into it, so that its lower side does not hang
-      put(x + dx, Math.min(high, Math.max(low, y + gx * dx + gz * dz)) - (grove ? Math.min(h * 0.25, Math.hypot(gx, gz) * rr * 0.45) : 0), z + dz, h, rr, t.kind[from], Math.floor(r() * 256), i, grove ? 1 : 0);
+      const a = turn + c * 2.39996, q = p * 0.56 * Math.sqrt((c + 0.3 + r() * 0.6) / k), dx = Math.cos(a) * q, dz = Math.sin(a) * q;
+      const from = c && r() < 0.35 ? near[Math.floor(r() * near.length)] : i, sp = SPECIES[t.kind[from]], h = (from === i ? t.h[i] : Math.min(t.h[from], t.h[i] * 1.15)) * (0.78 + 0.30 * r());
+      const own = h * (sp.r / sp.h), grove = g && groves(sp), rr = (grove ? each * 0.72 : Math.min(own * 1.35, Math.max(own * 0.85, each * 0.62))) * (0.86 + 0.28 * r());
+      put(x + dx, Math.min(high, Math.max(low, y + gx * dx + gz * dz)), z + dz, h, rr, t.kind[from], Math.floor(r() * 256), i, grove ? 1 : 0);
     }
   }
   return out;

@@ -15,7 +15,7 @@ export class Site {
   private readonly eyes: { x: number; z: number; dx: number; dz: number; half: number }[];
   readonly benches: Seat[];
 
-  constructor(readonly doc: WorldDoc, readonly terrain: Terrain, readonly plan: Plan, private readonly water: Water | null, trees: [x: number, z: number, r: number][], seats: Seat[], private readonly roads: Roads | null = null, private readonly clear: (x: number, z: number, r: number) => boolean = () => true) {
+  constructor(readonly doc: WorldDoc, readonly terrain: Terrain, readonly plan: Plan, private readonly water: Water | null, trees: [x: number, z: number, r: number][], seats: Seat[], private readonly roads: Roads | null = null, private readonly clear: (x: number, z: number, r: number) => boolean = () => true, private readonly kerb: (x: number, z: number) => number = () => 0) {
     this.wetMap = water?.near0 ?? null;
     for (const [x, z, r] of trees) this.take(x, z, r);
     this.benches = seats;
@@ -31,7 +31,8 @@ export class Site {
     this.taken.near(x, z, r + 3, (t) => { if ((t.x - x) ** 2 + (t.z - z) ** 2 < (r + t.r) ** 2) ok = false; });
     return ok;
   }
-  height(x: number, z: number): number { return this.terrain.height(x, z); }
+  /** What feet stand on: the ground, or the pavement over it. */
+  height(x: number, z: number): number { return this.terrain.height(x, z) + this.kerb(x, z); }
   /** How deep the water is, 0 on land. */
   depth(x: number, z: number): number {
     if (!this.wetMap?.wet(x, z)) return 0;

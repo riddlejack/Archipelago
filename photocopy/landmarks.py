@@ -16,7 +16,7 @@ import shapely
 import shapely.ops
 
 from . import facades as fa
-from . import quays, stairs
+from . import quays, stairs, surface
 
 
 @dataclass
@@ -210,6 +210,14 @@ def know(w, raw) -> dict[int, dict]:
             k = None  # that high, that small, or in that new a country, and it is more likely an ordinary building of its time and place
         if k:
             out[i] = dict(what=k)
+    # a church whose bells hang in a tower of its own, standing near by on the map, is not given another
+    bells = [raw[i][1] for i, q in out.items() if q["what"] == "bell tower"]
+    bells += [f.geom for f in w.data["near"].get("infrastructure", []) if TOWERS.get(f.props.get("class")) == "bell tower"]
+    if bells:
+        stand = shapely.STRtree(bells)
+        for i, q in out.items():
+            if q["what"] == "church" and len(stand.query(raw[i][1], predicate="dwithin", distance=30)):
+                q["belled"] = True
     return out
 
 
@@ -228,6 +236,8 @@ def things(w, raw) -> list[Thing]:
     g = w.grids[0]
     tree = shapely.STRtree([r[1] for r in raw]) if raw else None
     out: list[Thing] = []
+    roads = [s.geom.buffer(surface.width_of(s) / 2 + .8, cap_style="flat") for s in w.data["near"].get("segment", []) if s.props.get("class") in surface.CARRIAGE and not surface.raised(s)]
+    roads = shapely.STRtree(roads) if roads else None
     for f in w.data["near"].get("infrastructure", []):
         p, c = f.props, f.geom.centroid
         t = dict(p.get("source_tags") or [])
@@ -264,6 +274,8 @@ def things(w, raw) -> list[Thing]:
                 if ln is None or ln.length < 3:
                     continue
                 inn = ln.intersection(shapely.box(g.cx - g.half, g.cz - g.half, g.cx + g.half, g.cz + g.half)).simplify(0.4)
+                if roads is not None and len(cut := roads.query(inn, predicate="intersects")):  # its gates, long since widened for the traffic
+                    inn = inn.difference(shapely.union_all(roads.geometries[cut]))
                 for q in getattr(inn, "geoms", [inn]):
                     if q.geom_type != "LineString" or q.length < 3:
                         continue
