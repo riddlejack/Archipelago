@@ -492,6 +492,8 @@ def pack(w, out) -> dict:
     for r, c, *_ in w.data.get("trodden", {}).values():  # nothing stands on a track the photo shows
         on = ~np.isin(w.data["classes"][0][r, c], (surface.GRASS, surface.SCRUB, surface.FIELD, surface.FOREST))
         low[r[on] * n // fine, c[on] * n // fine] = 255
+    if w.data.get("paved"):  # nor on a road or between kerbs, whatever the ground's coarser map says lies there: no stone, no tuft in the gutter
+        low[surface.rasterize([(q, 1) for q in w.data["paved"]], w.grids[0]) > 0] = 255
     shown = [m["bushes"] for m in w.data.get("gone", {}).values() if m.get("bushes") is not None and len(m["bushes"])]
     if shown:  # bushes a photo shows stand where it shows them
         S, g = np.concatenate(shown), w.grids[0]

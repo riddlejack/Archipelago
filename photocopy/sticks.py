@@ -597,6 +597,16 @@ def _crossed(sticks: list[tuple[Stick, np.ndarray]], image: np.ndarray, f: float
     return out
 
 
+def _liker(v: np.ndarray, ok: np.ndarray, wood: np.ndarray, r: float) -> np.ndarray:
+    """Which pixels beside a post, row by row out from its middle, are more like its `wood` than like what lies further out: brown before
+    green, whether the sun is on it or not. Lightness and hue; the hue counts as if all were equally light."""
+    about = np.median(v[:, int(3.6 * r):], 1)
+    about = np.stack([ndimage.median_filter(a, 2 * int(2 * r) + 1, mode="nearest") for a in about.T], -1)
+    hue = lambda a: a[..., 1:] / np.maximum(a[..., :1], 12) * 40
+    own, other = (np.linalg.norm(hue(v) - hue(a)[:, None], axis=-1) for a in (wood, about))
+    return ok & (own < other) & (own < 30)
+
+
 def _strapped(sticks: list[tuple[Stick, np.ndarray]], image: np.ndarray) -> list[tuple[Stick, np.ndarray]]:
     """With the short posts set beside the tall ones to hold their feet: where what has the colour of a post steps out to one side of it,
     as far as another post is wide, and stays out. They touch, so they are as far off."""
@@ -627,6 +637,8 @@ def _strapped(sticks: list[tuple[Stick, np.ndarray]], image: np.ndarray) -> list
             ok = (x >= 0) & (y >= 0) & (x < W) & (y < H)
             v, at = lab[y[ok], x[ok]], np.nonzero(ok)[0]
             on[ok] = (np.hypot(*(v[:, 1:] - hue[at]).T) < give) & (np.abs(v[:, 0] - light[at]) < 28)
+            on |= _liker(np.where(ok[..., None], lab[np.clip(y, 0, H - 1), np.clip(x, 0, W - 1)], 0), ok, np.column_stack([light, hue]), r)
+            on = ndimage.uniform_filter(on.astype(np.float32), (4 * max(3, int(r / 2)) + 1, 3)) > .5  # (by what the rows about it say too)
             on = ndimage.binary_closing(np.pad(on, 9), np.ones((9, 7)))[9:-9, 9:-9]  # (the dark line between the two)
             on[:, :int(.6 * r)] = True
             run = np.where(on.all(1), len(O), np.argmin(on, 1)) / r
