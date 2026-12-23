@@ -385,7 +385,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
     SHORT[tops] ?? G.hem, collar, bare === 'none' ? 0.2 : bare === 'thin' ? 0.45 : bare === 'buzz' || hat !== 'none' ? 0.82 : 0.93, dark || born < 1 ? 1 : 0,
     G.ease, coily || ['curly', 'afro', 'curls', 'coils', 'puff'].includes(hair) ? 1 : 0, family, years / 90,
     BOTTOM_NAMES.indexOf(O.bottom), DRAPE_NAMES.indexOf(O.drape), O.pleats, HATPAINT[hat] ?? (hat === 'kufi' && O.hc === 1 ? HatPaint.EMBROIDERED : HatPaint.PLAIN),
-    N[0], N[1], N[2], tops === 'mShuka' || tops === 'fShuka' || tops === 'mMonk' ? 9 : N[3],
+    N[0], N[1], strap && f ? Math.min(N[2], 0.087 - strap) : N[2], tops === 'mShuka' || tops === 'fShuka' || tops === 'mMonk' ? 9 : N[3],
     G.sleeve || -(strap ?? 0), cut === Cut.SWIM || low === Low.BRIEF ? O.swim : G.tie ?? 0, FEET[O.shoe] + (HEMS[O.bottom] ?? (/Legs|Brief/.test(O.bottom) ? 0.95 : 0.05)) / 2, (G.open ? 10 : 0) + detail,
     pack(O.b), pack(O.c), O.lowWeave, pack(O.C),
     pack(O.da), pack(O.db), pack(O.dc), O.drapeWeave,

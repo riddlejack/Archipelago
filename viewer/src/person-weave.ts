@@ -249,14 +249,14 @@ export function paintTop(K: Paint): void {
   If(body.and(open.not()), () => {
     const off = smoothstep(aa.negate(), aa, above).toVar();
     // a strap is this wide on the shoulder and runs out under the arm
-    If(straps.greaterThan(0), () => { const out = mix(nk.z.add(straps), float(0.215), smoothstep(1.45, 1.325, y).pow(1.6)), d = ax.sub(out); off.assign(max(off, smoothstep(aa.negate(), aa, d).mul(step(1.30, y)), smoothstep(fwidth(hole).add(0.01), fwidth(hole).negate(), hole.sub(1.16)).mul(step(1.28, y)))); });
+    If(straps.greaterThan(0), () => { const out = mix(nk.z.add(straps), float(0.215), smoothstep(1.45, 1.325, y).pow(1.6)), d = ax.sub(out); off.assign(max(off, smoothstep(aa.negate(), aa, d).mul(step(1.30, y)), smoothstep(fwidth(hole).add(0.01), fwidth(hole).negate(), hole.sub(1.16)).mul(step(1.28, y)).mul(step(nk.z.add(straps).min(0.088), ax)))); });
     If(nk.w.greaterThan(8), () => { const d = y.sub(1.495).add(q.x.sub(0.055).mul(-0.95)); off.assign(smoothstep(aa.mul(1.4).negate(), aa.mul(1.4), d)); });
     If(cutIs(Cut.SWIM), () => {
-      const kind = lX.y, z = f0.select(1, 0), cup = length(vec2(ax.sub(0.076).div(0.072), y.sub(1.318).div(0.056))).sub(1).mul(0.055), band = abs(y.sub(1.276)).sub(0.010), rise = smoothstep(1.34, 1.50, y), st = abs(ax.sub(mix(float(0.080), float(0.098), rise))).sub(0.0065).max(float(1.33).sub(y));
+      const kind = lX.y, z = f0.select(1, 0), cup = length(vec2(ax.sub(0.076).div(0.072), y.sub(1.318).div(0.056))).sub(1).mul(0.055), band = abs(y.sub(1.276)).sub(0.010), rise = mix(float(0.090), mix(float(0.074), float(0.088), smoothstep(1.45, 1.50, y)), z), foot_ = mix(float(1.28), float(1.33), z), st = abs(ax.sub(rise)).sub(0.0065).max(foot_.sub(y));
       const biki = min(min(mix(float(0.3), cup, z), band), st), bra = min(max(y.sub(mix(float(1.352), float(1.37), z)).sub(smoothstep(0.02, 0.10, ax).mul(0.05)), float(1.235).sub(y)), max(abs(ax.sub(0.088)).sub(0.020), float(1.33).sub(y)));
-      const low = mix(float(1.24), float(1.365), z), one = min(max(y.sub(low).sub(ax.div(0.11).pow(3).mul(0.10)), ax.sub(mix(float(0.215), float(0.13), smoothstep(1.32, 1.40, y)))), max(abs(ax.sub(0.095)).sub(0.014), float(1.33).sub(y)));
+      const low = mix(float(1.24), float(1.365), z), one = min(max(y.sub(low).sub(ax.div(0.11).pow(3).mul(0.10)), ax.sub(mix(float(0.215), float(0.087), smoothstep(1.30, 1.42, y)))), max(abs(ax.sub(rise)).sub(0.013), foot_.sub(y)));
       const d = select(kind.equal(Swim.BIKINI), biki, select(kind.equal(Swim.ONE), one, select(kind.equal(Swim.BRA), bra, float(1))));
-      off.assign(smoothstep(aa.negate(), aa, d)); rough.assign(0.62);
+      off.assign(max(smoothstep(aa.negate(), aa, d), smoothstep(fwidth(hole).add(0.01), fwidth(hole).negate(), hole.sub(1.16)).mul(step(1.28, y)).mul(step(0.014, abs(ax.sub(rise)))))); rough.assign(0.62);
     });
     // the edge is folded over and sewn
     c.mulAssign(oneMinus(line(above.add(0.012), 0.0012).mul(0.25)));
