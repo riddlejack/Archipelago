@@ -346,11 +346,18 @@ def strip(M, a, d, u, w, y0, y1, o, kind=TRIM):
 
 def pilaster(M, a, d, u, w, y0, y1, o, rich=True):
     """A flat column on a wall, centred u along it."""
-    p, q = at(a, d, u - w / 2), at(a, d, u + w / 2)
+    p, q = np.asarray(at(a, d, u - w / 2), float), np.asarray(at(a, d, u + w / 2), float)
     H = y1 - y0
     base, cap = min(w * 0.5, H * 0.07), min(w * (1.0 if rich else 0.42), H * 0.14)
-    M.ledge(p, q, y0, y0 + base, o * 1.35)
-    M.ledge(p, q, y0 + base, y1 - cap, o)
+    if base > .16 and afford(M, "pilaster feet", 1, 260):  # a square plinth, two rolls with a hollow between them, and the shaft grows out of the last
+        t, k = base * .42, min(base * .30, o * .6 + .05)
+        M.ledge(p - (q - p) / w * k, q + (q - p) / w * k, y0, y0 + t, o + k)
+        roll = [(k, 0), (k * 1.12, .10), (k * .98, .24), (k * .60, .30), (k * .46, .44), (k * .52, .58), (k * .74, .64), (k * .80, .74), (k * .66, .86), (k * .28, .90), (k * .10, .97), (0, 1.12)]
+        moulding(M, [p, q], [(o + e, y0 + t + v * (base - t)) for e, v in roll])
+        M.ledge(p, q, y0 + t, y1 - cap, o)
+    else:
+        M.ledge(p, q, y0, y0 + base, o * 1.35)
+        M.ledge(p, q, y0 + base, y1 - cap, o)
     if rich and w > 1 and afford(M, "flat capitals", 600, 76000):
         k = min(w * 1.15, H * 0.14)
         M.ledge(at(a, d, u - w * .48), at(a, d, u + w * .48), y1 - k - .02, y1, o)
