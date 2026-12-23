@@ -364,7 +364,10 @@ def _classes(w: World):
         if r == 0:
             slope = np.kron(slope, np.ones((2, 2), np.float32))
         over = w.data["near"] if r == 0 else (w.data["mid"] if r == 1 else {})
-        k = surface.classify(grid, cov, slope, over, sat)
+        bank = w.data.get("bank", {}).get(r)
+        if bank is not None and r == 0:
+            bank = np.kron(bank, np.ones((2, 2), bool))
+        k = surface.classify(grid, cov, slope, over, sat, bank)
         if r == 0 and w.data.get("corners") is not None:
             k[(surface.rasterize([(w.data["corners"], 1)], grid) > 0) & (k != surface.BED)] = surface.ASPHALT
         if r == 0 and w.data.get("laid"):
@@ -670,7 +673,7 @@ def restand(w: World) -> None:
     if painted:
         w.note("fronts", "inferred", "your photo", f"{painted} in the photo have the colour it shows, and {counted} its windows, as many and as tall as it was possible to count")
     if gone or lower:
-        w.note("buildings taken away", "inferred", "your photo", f"{gone} are left out and {lower} made lower, where the photo has open sky")
+        w.note("buildings taken away", "inferred", "your photo", f"{gone} are left out, and {lower} made as tall as the photo shows them")
     _tops(w)
 
 

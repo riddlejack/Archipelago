@@ -56,7 +56,12 @@ def _potential(wet: np.ndarray, held: np.ndarray, value: np.ndarray) -> np.ndarr
         J += [b[m], a[m]]
     I, J = np.concatenate(I), np.concatenate(J)
     A = coo_matrix((-np.ones(len(I)), (I, J)), (n, n)).tocsr()
-    h, v = held[wet], value[wet]
+    from scipy import ndimage
+    pond = ndimage.label(wet)[0][wet]  # water joined to nothing that is held has no answer: hold one cell of it
+    first = np.unique(pond, return_index=True)[1]
+    loose = np.bincount(pond, held[wet])[pond[first]] == 0
+    h, v = held[wet].copy(), value[wet]
+    h[first[loose]] = True
     free = ~h
     diag = np.asarray(-A.sum(1)).ravel()
     from scipy.sparse import diags
