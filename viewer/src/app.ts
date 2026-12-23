@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { pass, renderOutput, screenUV, uniform, vec4 } from './nodes';
+import { pass, renderOutput, screenUV, time, uniform, vec4 } from './nodes';
 import { film } from './tone';
 import { Source, detailLayers, type PhotoDoc, type Pose, type WorldDoc } from './load';
 import { Sky } from './sky';
@@ -26,6 +26,7 @@ import { Trimmings } from './trimmings';
 import { Rooftops } from './rooftops';
 import { makeFinish, type Finish } from './finish';
 import { Shutter } from './shutter';
+import { Hollow } from './hollow';
 import type { KeptSunShadow } from './kept-shadow';
 import { MOVERS, NEARBY, SunMaps } from './sun-maps';
 import { chance } from './pick';
@@ -67,6 +68,8 @@ export class App {
   private ratio = Math.min(devicePixelRatio, 2);
   /** the picture built up over frames, smooth and as sharp as the window from fewer pixels; null under ?temporal=off */
   private temporal: Temporal | null = null;
+  /** what of the sky each place sees; null under ?hollow=off */
+  private hollow: Hollow | null = null;
   private world!: ReturnType<typeof pass>;
   private readonly was = { at: new THREE.Vector3(1e9, 0, 0), turn: new THREE.Quaternion(), marked: new WeakSet<object>(), frames: 0 };
   private baked = 0;
@@ -91,11 +94,14 @@ export class App {
     this.camera.layers.enable(MOVERS);
     this.camera.layers.enable(NEARBY);
     this.sky = new Sky(this.scene, this.renderer, doc);
-    chance.on = this.q.get('temporal') !== 'off' && this.q.get('pick') !== 'off';
+    const builtUp = this.q.get('temporal') !== 'off' || this.q.has('still'); // a picture to keep is the mean of frames that differ
+    chance.on = builtUp && this.q.get('pick') !== 'off';
     const layers = await detailLayers(new Source(''));
+    // what sways in the shaders goes by the same clock as all else, so it holds still while a picture is taken
+    time.onRenderUpdate(() => this.clock);
     const reliefs = await Relief.load(this.src, doc);
     const surfaces = doc.materials && this.q.get('rock') !== 'old' ? await Surfaces.load(this.src, doc.materials.list, doc.materials.steep) : null;
-    const grain = surfaces && doc.cliffs?.kind && surfaces.at(doc.cliffs.kind) >= 0 ? new Grain(surfaces, doc.cliffs.kind) : null;
+    const grain = surfaces && doc.cliffs?.kind && surfaces.at(doc.cliffs.kind) >= 0 ? new Grain(surfaces, doc.cliffs.kind, doc.cliffs.lie) : null;
     const lying = surfaces && doc.floor ? new Floor(surfaces, doc.floor, this.sky.sunDir, doc.plants?.sward) : null;
     const on = doc.cliffs?.coat?.kind, moss = surfaces && on && surfaces.at(on) >= 0 ? new Grain(surfaces, on) : null;
     const afar = this.q.get('afar') === 'off' ? null : await Afar.load(this.src, doc.column, surfaces, doc.cliffs?.kind, doc.plants?.kind ?? '', this.sky.sunDir);
@@ -105,7 +111,7 @@ export class App {
     this.plants = await Plants.load(this.src, doc, this.sky, this.terrain, layers, this.water);
     this.terrain.shadeFor(this.sky.sun.shadow);
     if (this.terrain.hiding) this.trees.height = (x, z) => this.terrain.height(x, z);
-    this.rocks = Rocks.load(doc, this.plants, layers);
+    this.rocks = Rocks.load(doc, this.plants, layers, grain, moss);
     this.life = Life.load(doc, this.terrain, this.plants, this.trees, this.water);
     this.paving = await Paving.load(this.src, doc, this.terrain, layers);
     this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, (x, z) => this.paving.lift(x, z), (x, z) => this.paving.crown(x, z));
@@ -124,7 +130,8 @@ export class App {
     this.pipeline = new THREE.RenderPipeline(this.renderer);
     this.pipeline.outputColorTransform = false;
     const p = (this.world = pass(this.scene, this.camera, { samples: 0 }));
-    this.finish = makeFinish(p, this.camera, { reach: [0.2, 60], local: 0.24, middle: 0.55, sunLuminance: 1.3 });
+    if (this.q.get('hollow') !== 'off') this.hollow = new Hollow();
+    this.finish = makeFinish(p, this.camera, { reach: [0.2, 60], local: 0.24, middle: 0.55, sunLuminance: 1.3, hollow: this.hollow });
     this.photo = new PhotoLayer(this.src);
     this.photo.sun.value = this.sunAt(doc.photos[0]).alt;
     this.shutter = new Shutter(p.getTexture('output'));
@@ -133,7 +140,7 @@ export class App {
       const shown = renderOutput(vec4(film(this.sky.glare.over(this.finish.apply(this.shutter.over(c), screenUV), screenUV, p.getTextureNode('depth')).rgb, this.exposure), 1), THREE.NoToneMapping, THREE.SRGBColorSpace);
       return this.photo.over(shown.rgb, p.getTextureNode('depth').sample(screenUV).r, (d, own, lacks, bare) => this.sky.low.over(d, own, lacks, bare));
     };
-    if (this.q.get('temporal') !== 'off') {
+    if (builtUp) {
       this.temporal = makeTemporal(p, this.camera, { shade: develop, spec: { sharpen: 0.6 } });
       p.contextNode = this.temporal.context;
       this.ratio *= Math.min(1, Math.max(0.5, Math.sqrt(DRAWN / (innerWidth * innerHeight)) / this.ratio));
@@ -342,7 +349,9 @@ export class App {
   /** A photo out of a window stands inside a house: draw what lies beyond its walls, until the camera has left them behind. */
   private lean(): void {
     const own = this.photo.current?.pose, c = this.camera;
-    const near = own?.clear ? Math.max(NEAR, own.clear - Math.hypot(c.position.x - own.position[0], c.position.y - own.position[1], c.position.z - own.position[2])) : NEAR;
+    // with the nose against a cliff its blocks stand nearer than anything else may; a depth kept the other way round loses nothing by it
+    const least = this.cliffs.near?.squares && this.renderer.reversedDepthBuffer ? NEAR / 5 : NEAR;
+    const near = own?.clear ? Math.max(least, own.clear - Math.hypot(c.position.x - own.position[0], c.position.y - own.position[1], c.position.z - own.position[2])) : least;
     if (Math.abs(near - c.near) < 1e-3) return;
     c.near = near;
     c.updateProjectionMatrix();
@@ -364,6 +373,7 @@ export class App {
     if (seen.land !== terrain.looks) this.cliffs.behind(terrain.horizon);
     seen.land = terrain.looks;
     if (!kept) return;
+    kept.hollow = this.hollow;
     if (seen.trees !== trees.chosen) kept.stale(seen.turns === trees.turns);
     seen.trees = trees.chosen;
     seen.turns = trees.turns;
@@ -429,6 +439,8 @@ export class App {
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
+    const flows = this.water.hold;
+    this.water.hold ??= performance.now() / 1000; // all of it at one moment, or falling water is a smear
     try {
       for (let n = 0; n < samples; n++) {
         await new Promise((r) => requestAnimationFrame(r));
@@ -442,6 +454,7 @@ export class App {
       for (let i = 0, j = 0; i < im.data.length; i += 4) { for (let c = 0; c < 3; c++) im.data[i + c] = Math.round(sum[j++] / samples); im.data[i + 3] = 255; }
       g.putImageData(im, 0, 0);
     } finally {
+      this.water.hold = flows;
       this.busy = this.posing = false;
       this.temporal?.reset();
       this.resize();
@@ -454,7 +467,8 @@ export class App {
     const e = this.exposing;
     // the frame's own way of seeing materials is there once it has been drawn once
     const way = this.temporal ? (this.world as unknown as { _contextNodeCache: { context: unknown } | null })._contextNodeCache?.context : null;
-    this.water.plan(this.camera, way !== undefined, !!e);
+    const full = this.q.get('mirror') === 'full'; // still water mirrors all of the world, and always, for comparing
+    this.water.plan(this.camera, way !== undefined, !!e, full);
     if (e) this.clock = e.from + (e.seconds * e.n) / e.frames;
     else if (!this.q.has('hold') && !this.q.has('still') && !this.posing) this.clock = performance.now() / 1000 - this.lost;
     this.aim();
@@ -472,11 +486,18 @@ export class App {
     this.trimmings.update(this.camera, this.clock);
     this.rooftops.update(this.camera);
     this.photo.update(this.camera);
+    if (this.hollow) { this.hollow.whole = this.posing || this.q.has('hold'); this.sky.light(this.hollow); this.hollow.aim(this.camera, this.finish.sun.value); }
     this.behind();
     if (!this.posing && !this.busy && !e && this.meters++ % 30 === 29 && !this.q.has('hold')) void this.meter();
     this.eye += (this.busy && !this.posing ? 1 - this.eye : (this.wide - this.eye) * (this.posing ? 1 : 0.035));
     this.exposure.value.copy(this.sky.balance).multiplyScalar(this.sky.exposure * this.eye);
-    this.water.reflect(this.scene, this.tall(), [this.sky.dome, this.sky.dark.stars], way);
+    const m = this.water.mirrors;
+    if (m) {
+      this.terrain.mirror(this.camera, m, full);
+      if (!full) this.trees.mirror(true);
+      this.water.reflect(this.scene, this.tall(), [this.sky.dome, this.sky.dark.stars, ...this.terrain.own, ...(full ? [] : this.plants.grass)], way);
+      if (!full) this.trees.mirror(false);
+    }
     this.temporal ? this.built(this.temporal, !!e) : this.pipeline.render();
     if (!e || e !== this.exposing) return;
     this.shutter.add(this.renderer);

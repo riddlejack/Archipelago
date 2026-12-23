@@ -212,8 +212,8 @@ function edgeAt(O: Top, heavy: number, a: number): number {
 const folding = (O: Top): [Fold, number] => (!O.ease || O.quilt ? [Fold.NONE, 0]
   : O.hem < 0.32 ? [Fold.ROBE, clamp(0.26 + 0.36 * O.pleat, 0, 0.85)]
     : O.hem < 0.75 ? (O.ease > 0.022 && O.sleeve > 0.4 ? [Fold.COAT, 0.45 + 0.6 * O.pleat] : [Fold.ROBE, clamp(0.30 + 0.45 * O.pleat, 0, 1.0)])
-      : O.sleeve > 0.4 && (O.collar === 'hood' || O.collar === 'rib' || O.collar === 'roll') ? [Fold.KNIT, 0.9]
-        : O.collar === 'lapel' ? [Fold.SHIRT, 0.55] : O.sleeve > 0.4 ? [Fold.SHIRT, 0.95] : [Fold.TEE, 0.95]);
+      : O.sleeve > 0.4 && (O.collar === 'hood' || O.collar === 'rib' || O.collar === 'roll') ? [Fold.KNIT, 1]
+        : O.collar === 'lapel' ? [Fold.JACKET, 0.5] : O.sleeve > 0.4 ? [O.ease > 0.0185 ? Fold.JACKET : Fold.SHIRT, 1] : [Fold.TEE, 1]);
 
 // closer together in front, where there is most to see
 const TURN = [0, 5, 10, 16, 23, 31, 40, 50, 61, 73, 86, 99, 112, 125, 137, 148, 159, 170, 180].map((d) => (d * PI) / 180);
@@ -270,13 +270,13 @@ grid(Part.TOP, Set.TOP, TC, TR, (m, heavy, c, r, _s, o) => {
   else if (O.pleat) d += 0.6 * O.pleat * tied * tubes(a, y, O.many ?? 10, 5) * 0.0075 * low;
   o.fold = deep || lining ? Fold.NONE : fold; o.deep = deepness;
   if (O.crumple) {
-    d += 0.0022 * O.crumple * ((O.hem > 0.7 ? nearHem : 0) + 0.6 * bell(y, 1.13, 0.08)) * folds((a / PI) * 3, y * 15, 6, 9);
+    d += 0.0042 * O.crumple * ((O.hem > 0.7 ? nearHem : 0) + 0.6 * bell(y, 1.13, 0.08)) * folds((a / PI) * 3, y * 15, 6, 9);
     // creases that run from the arm holes in toward the chest and the back
     d += 0.0012 * O.crumple * bell(y, 1.35, 0.06) * smooth(0.45, 0.85, abs(sn)) * folds((a / PI) * 4, y * 15 + abs(a) * 5, 8, 12);
     if (O.tie) d += 0.006 * (bell(y, O.tie + 0.07, 0.04) + bell(y, O.tie - 0.07, 0.04)) * folds((a / PI) * 9, y * 5, 18, 15);
   }
   if (O.quilt) d += O.quilt * (abs(sin(((y - 0.03 * abs(co)) * PI) / 0.075)) ** 0.5 - 0.6) * smooth(1.49, 1.44, y);
-  if ((O.collar === 'hood' || O.collar === 'rib') && O.ease > 0.017 && O.ease < 0.03 && O.sleeve > 0.4) d -= 0.010 * bell(y, O.hem + 0.012, 0.022); // ribbed waistband
+  if ((O.collar === 'hood' || O.collar === 'rib') && O.ease > 0.017 && O.ease < 0.03 && O.sleeve > 0.4) d += 0.011 * bell(y, O.hem + 0.075, 0.042) * (0.55 + 0.45 * folds((a / PI) * 3, y * 9 + 4, 6, 19)) - 0.010 * bell(y, O.hem + 0.012, 0.022); // it lies over its ribbed waistband
   if (deep) d = d * 0.4 - deep;
   if (!O.ease || lining) d = 0;
   const k = 1 + d / max(R, 0.05);
@@ -290,7 +290,7 @@ grid(Part.TOP, Set.TOP, TC, TR, (m, heavy, c, r, _s, o) => {
   const pit = smooth(0.8, 0.98, abs(sn)) * bell(y, 1.27, 0.05);
   o.ao = (1 - 0.40 * pit) * (1 - 0.22 * smooth(1.13, 0.98, y) * smooth(0.85, 1, abs(sn))) * (under ? 0.35 : 1) * (1 - 0.22 * clamp(-d * 90) * (deep ? 0 : 1)) * lerp(1, 0.75, smooth(0.8, 0.5, y)) * (deep ? 0.62 : 1);
   if (lining) o.ao = 0.5; else if (!O.ease) o.ao = 1 - 0.40 * pit;
-  o.u = a * 0.16754 + (lining ? 20 : deep ? 10 : 0); o.v = y; o.crease = O.quilt ? 0.12 : (deep ? 0.35 : 0.14) * O.crumple;
+  o.u = a * 0.16754 + (lining ? 20 : deep ? 10 : 0); o.v = y; o.crease = O.quilt ? 0.12 : (deep ? 0.20 : 0.14) * O.crumple;
   // above the waist: how near it is to where the sleeve is sewn on, 1 there and 0 inside it, where nothing is drawn
   o.loose = y < 0.98 ? (O.hem < 0.88 ? off(O, heavy, o.p) : 0) : y > 1.2 && !under ? round_(O, heavy, a, y) : 1.5;
   o.s = trunkSkin(o.p.x, y, O.hem);
@@ -327,7 +327,7 @@ grid(Part.SLEEVE, Set.TOP, SC, SR, (m, heavy, c, r, side, o) => {
   const Q = (a / PI) * 3;
   let w = 0.0060 * folds(Q, d * 21, 6, 51 + side) * bell(d, 0.30, 0.075) * (0.75 + 0.4 * cz) + 0.0050 * folds(Q, d * 24, 6, 61 + side) * bell(d, end - 0.075, 0.05) * (long ? 1 : 0.25) + 0.0030 * folds(Q, d * 9, 6, 71 + side) * smooth(0.05, 0.12, d);
   w *= O.crumple * (O.quilt ? 0.4 : 0.35);
-  if (O.sleeve && !O.quilt) { o.fold = Fold.SLEEVE; o.deep = (long ? 0.85 : 0.5) * lerp(0.6, 1, O.crumple); }
+  if (O.sleeve && !O.quilt) { o.fold = Fold.SLEEVE; o.deep = (long ? 1.3 : 0.7) * lerp(0.6, 1, O.crumple); }
   if (O.quilt) w += O.quilt * 0.75 * (abs(sin((d * PI) / 0.066)) ** 0.5 - 0.6) * smooth(0.05, 0.11, d) * smooth(end - 0.035, end - 0.06, d);
   if (under && O.sleeve) w -= under === 1 ? 0.005 : 0.012;
   armRing(O.frame, heavy, under > 1 ? d - 0.03 : d, a, more + w + (O.sleeve ? 0.001 : 0), o.p);
@@ -346,7 +346,7 @@ grid(Part.SLEEVE, Set.TOP, SC, SR, (m, heavy, c, r, side, o) => {
   o.ao = (1 - (O.sleeve ? 0.5 : 0.35) * inner * smooth(0.55, 0.05, d) * smooth(0, 4, rr)) * (under ? 0.22 : 1) * (1 - 0.22 * clamp(-w * 140)); o.u = (a + side * 7) * 0.05; o.v = rr < 5 ? shoulderDown(O.frame, o.p) : d; o.crease = O.quilt ? 0.12 : 0.14 * O.crumple;
   if (rr < 7) { const U = side > 0 ? BONE.UPPER_L : BONE.UPPER_R, S = shared(o.p.x, o.p.y); o.s = { a: U, b: BONE.CHEST, c: U, wb: 1 - lerp(S, max(S, smooth(0.02, 0.12, d)), smooth(-0.5, 6, rr)), wc: 0 }; if (d > 0.24) o.s.wb = A.wb, o.s.b = A.b; } else o.s = A;
   return true;
-}, { cols: [0, 4, 6, 9, 12, 14, 18], rows: [0, 2, 5, 9, 11, 14, 18] }, { cols: [0, 6, 12, 18], rows: [0, 4, 18] }, { mirror: true });
+}, { cols: [0, 2, 4, 6, 9, 12, 14, 16, 18], rows: [0, 1, 2, 3, 5, 9, 11, 14, 18] }, { cols: [0, 6, 12, 18], rows: [0, 4, 18] }, { mirror: true });
 
 grid(Part.ARM, Set.TOP, AC, 9, (m, heavy, c, r, side, o) => {
   const O = tops[m], end = O.sleeve || 0.20;

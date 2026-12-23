@@ -178,7 +178,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
 
     # cliffs are cut from a finer sheet than the middle ring's, laid mostly ahead of the lens
     wide = Grid(mid / 2, 2048, *seen(lambda fr, g: relief.stage(dem.terrarium(fr, Grid(mid, 256)), g, mid, look), w.grids[0]) or relief.stage(None, w.grids[0], mid, look))
-    far_off = relief.ahead(mid, look)
+    far_off = seen(lambda fr, g: relief.ahead(mid, look, dem.terrarium(fr, Grid(far, 256)), far), None) or relief.ahead(mid, look)  # and where the peaks are
 
     jobs = [(lambda g=g: dem.ground(fr, g, cc, own)) for g in w.grids] + [(lambda g=g: seen(imagery.worldcover, g)) for g in w.grids] + \
            [(lambda g=g: seen(canopy.height, g)) for g in w.grids[:3]] + [lambda: dem.ground(fr, wide, cc, own), lambda: dem.ground(fr, far_off, cc, own)]
@@ -329,11 +329,12 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
             round_ = imagery.naip(fr, Grid(mid, 3072))
         except net.Unavailable:
             pass
-    # a map draws a river between its banks; how much of that is stones at low water the infrared can tell, where no laser has
+    # a map draws a river between its banks; how much of that is stones at low water the infrared can tell, where no laser has. And
+    # it tells the water's own colour from the sun's glitter on it
     w.data["infrared"] = [None, None]
-    if any(f.geom.area > 4000 for f in w.data["mid"].get("water", []) if f.props.get("subtype") in water.RUNS and f.geom.geom_type in ("Polygon", "MultiPolygon")):
+    if any(f.geom.area > 4000 for f in w.data["mid"].get("water", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")):
         seen_in = lambda g: imagery.green_and_infrared(fr, g, when.month, min(when.year, datetime.now().year))
-        w.data["infrared"] = [None if scans[r] is not None else seen(lambda _, g: seen_in(g), w.grids[r]) for r in (0, 1)]
+        w.data["infrared"] = [seen(lambda _, g: seen_in(g), w.grids[r]) for r in (0, 1)]
     w.data.update(scans=scans, covers=covers, sats=sats, aerial=aerial, aerial_round=None if round_ is None else np.round(round_ * 255).astype(np.uint8), lidar_year=survey.year if scans[0] is not None else None)
 
     try:
@@ -391,6 +392,14 @@ def _lying(w: World, up: np.ndarray) -> np.ndarray:
         return np.zeros(up.shape, bool)
     # it speaks for some ten kilometres of hill and valley together: what is thawing is bare by now
     return (h["temperature_2m"] - 0.0065 * (up - here) < 2.5) & (surface.warmth(w.frame.lat, w.when.month, up) < 2)
+
+
+def _thawed(w: World, up: np.ndarray) -> np.ndarray:
+    """Where the weather record knows of no snow and it was far too warm for any to have lasted: what is bright and grey there is pale rock."""
+    h, here = w.data.get("weather") or {}, w.origin_elevation
+    if h.get("temperature_2m") is None or h.get("snow_depth") is None or h["snow_depth"] > .01:
+        return np.zeros(up.shape, bool)
+    return h["temperature_2m"] - .0065 * (up - here) > 8
 
 
 def _classes(w: World):
@@ -453,6 +462,7 @@ def _classes(w: World):
             snow = ndimage.binary_opening(snow, iterations=2) if r else snow
             # beaches and salt are as bright; snow needs a month cold enough for it at that height
             snow &= surface.freezing(w.frame.lat, w.when.month, ground.repeat(2, 0).repeat(2, 1) + w.origin_elevation if r == 0 else ground + w.origin_elevation)
+            snow &= ~_thawed(w, ground.repeat(2, 0).repeat(2, 1) + w.origin_elevation if r == 0 else ground + w.origin_elevation) | (False if cov is None else cov == 70)
             k[snow & (k != surface.ASPHALT)] = surface.SNOW
             k[_lying(w, (np.kron(ground, np.ones((2, 2), np.float32)) if r == 0 else ground) + w.origin_elevation) & (k != surface.ASPHALT)] = surface.SNOW
             sat = surface.relight(sat, k, np.kron(ground, np.ones((2, 2), np.float32)) if r == 0 else ground, grid.cell)
@@ -533,6 +543,23 @@ def _maquis(w: World, built: list, fl: dict, rng) -> np.ndarray:
             h = np.where(k == trees.OLIVE, rng.uniform(2, 3.4, len(P)), .7 + 1.7 * rng.random(len(P)) ** 2)
             out.append(np.column_stack([P[:, :2], h, np.maximum(h * rng.uniform(.6, 1, len(P)), .7), k]))
     return np.vstack(out).astype(np.float32) if out else np.zeros((0, 5), np.float32)
+
+
+def _drowned(w, x, z) -> np.ndarray:
+    """Which of these points are in open water, where only a mangrove roots: what a scan or the satellite took for a tree there is a mast, a pile or a
+    crane, or a crown on the bank that reaches over the water."""
+    out, done = np.zeros(len(x), bool), np.zeros(len(x), bool)
+    for r, g in enumerate(w.grids[:3]):
+        m = g.contains(x, z) & ~done
+        done |= m
+        wet, cover = w.data.get("wet", {}).get(r), w.data["covers"][r]
+        if wet is None or not m.any():
+            continue
+        out[m] = g.sample(wet.astype(np.float32), x[m], z[m], 0) > .5
+        if cover is not None:
+            c = Grid(g.half, cover.shape[0], g.cx, g.cz)
+            out[m] &= c.sample(cover, x[m], z[m], 0) != 95
+    return out
 
 
 def _trees(w: World):
@@ -704,6 +731,7 @@ def _trees(w: World):
     lean = np.hypot(*(w.height(T[:, 0] + 2 * a, T[:, 1] + 2 * b) - w.height(T[:, 0] - 2 * a, T[:, 1] - 2 * b) for a, b in ((1, 0), (0, 1)))) / 4
     T[:, 2] = np.maximum(T[:, 2] - 1.6 * np.maximum(lean - .5, 0), np.minimum(T[:, 2], 1.8))
     T = T[lean < 1.05 + .5 * rng.random(len(T))]
+    T = T[~_drowned(w, T[:, 0], T[:, 1])]
     near = g0.contains(T[:, 0], T[:, 1])
     roads = [(q, surface.width_of(f) / 2) for f in w.data["near"].get("segment", []) if f.props.get("subtype") == "road" and f.props.get("class") in surface.CARRIAGE and not surface.raised(f)
              for q in getattr(f.geom, "geoms", [f.geom]) if q.length > 2]
@@ -1036,6 +1064,7 @@ def build(w: World, log=None) -> World:
     _houses_off(w)
     _unshade(w)
     _covers(w)
+    quays.stand(w)
     coast.shape(w)
     w._fresh = fresh if w.data["sea"].get(0) is not None else None  # one photo of the shore may ask for it all again (strand.py)
     _stubs(w)
@@ -1055,6 +1084,7 @@ def build(w: World, log=None) -> World:
         w.data["ahead"]["ground"] = cliffs.plumb(w.data["ahead"]["ground"], w.data["ahead"]["grid"].cell)
     w.data["lay"] = {r: w.ground[r].copy() for r in (1, 2) if r < len(w.ground)}
     stairs.climb(w)
+    stairs.doorstep(w)
     bridges.split(w.data["near"])
     bridges.find(w)
     surface.fit_roads(w.data["near"].get("segment", []), w.data["near"].get("building", []), w.place.get("cc"))

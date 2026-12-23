@@ -61,6 +61,7 @@ export class Decks {
   height(x: number, z: number, kerb = true, by?: number): number | null {
     let best: number | null = null;
     this.at(x, z, (q, v, t, y) => {
+      if (q.deck.walk && !kerb) return;
       if (kerb) {
         const s = q.s0 + (q.s1 - q.s0) * t, own = q.deck.strips?.find((o) => o[2] > 0 && WALKED.has(o[3]) && v > o[0] - 0.05 && v < o[1] + 0.05);
         if (own) y += own[2];
@@ -72,12 +73,12 @@ export class Decks {
   }
 
   /** On the raised part of a deck, for walkers. */
-  paved(x: number, z: number): boolean { const y = this.height(x, z); return y !== null && y > this.height(x, z, false)! + 0.01; }
+  paved(x: number, z: number): boolean { const y = this.height(x, z); return y !== null && y > (this.height(x, z, false) ?? -Infinity) + 0.01; }
 
-  /** What lies across the highest deck here, if it says so, and how far right of its middle one is. */
+  /** What lies across the highest deck for wheels here, if it says so, and how far right of its middle one is. */
   private top(x: number, z: number): { across: NonNullable<Piece['deck']['strips']>; v: number } | null {
     let out: ReturnType<Decks['top']> = null, best = -1e9;
-    this.at(x, z, (q, v, _t, y) => { if (y > best) { best = y; out = q.deck.strips && !q.bent ? { across: q.deck.strips, v } : null; } });
+    this.at(x, z, (q, v, _t, y) => { if (!q.deck.walk && y > best) { best = y; out = q.deck.strips && !q.bent ? { across: q.deck.strips, v } : null; } });
     return out;
   }
 

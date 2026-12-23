@@ -30,7 +30,7 @@
       "colour": "leaf-litter.webp",
       "relief": "leaf-litter-relief.webp"
      },
-     "bytes": 304910
+     "bytes": 206674
     }
    ]
   },
@@ -61,7 +61,7 @@
       "colour": "leaf-mould.webp",
       "relief": "leaf-mould-relief.webp"
      },
-     "bytes": 949758
+     "bytes": 680772
     }
    ]
   },
@@ -95,7 +95,7 @@
       "colour": "pale-leaves.webp",
       "relief": "pale-leaves-relief.webp"
      },
-     "bytes": 797952
+     "bytes": 579208
     }
    ]
   },
@@ -127,7 +127,7 @@
       "colour": "winter-leaves.webp",
       "relief": "winter-leaves-relief.webp"
      },
-     "bytes": 813714
+     "bytes": 582464
     }
    ]
   },
@@ -161,7 +161,7 @@
       "colour": "laurel-litter.webp",
       "relief": "laurel-litter-relief.webp"
      },
-     "bytes": 616542
+     "bytes": 444700
     }
    ]
   },
@@ -192,7 +192,7 @@
       "colour": "needles.webp",
       "relief": "needles-relief.webp"
      },
-     "bytes": 1096884
+     "bytes": 814156
     }
    ]
   },
@@ -226,7 +226,7 @@
       "colour": "moss-and-leaves.webp",
       "relief": "moss-and-leaves-relief.webp"
      },
-     "bytes": 852832
+     "bytes": 614190
     }
    ]
   },
@@ -258,7 +258,7 @@
       "colour": "dark-mould.webp",
       "relief": "dark-mould-relief.webp"
      },
-     "bytes": 878324
+     "bytes": 631222
     }
    ]
   },
@@ -289,7 +289,7 @@
       "colour": "loam.webp",
       "relief": "loam-relief.webp"
      },
-     "bytes": 946490
+     "bytes": 700626
     }
    ]
   },
@@ -323,7 +323,7 @@
       "colour": "dry-earth.webp",
       "relief": "dry-earth-relief.webp"
      },
-     "bytes": 775060
+     "bytes": 552056
     }
    ]
   },
@@ -356,7 +356,7 @@
       "colour": "cracked-clay.webp",
       "relief": "cracked-clay-relief.webp"
      },
-     "bytes": 548512
+     "bytes": 382132
     }
    ]
   },
@@ -389,7 +389,7 @@
       "colour": "red-earth.webp",
       "relief": "red-earth-relief.webp"
      },
-     "bytes": 738384
+     "bytes": 556252
     }
    ]
   },
@@ -421,7 +421,7 @@
       "colour": "dark-grit.webp",
       "relief": "dark-grit-relief.webp"
      },
-     "bytes": 913630
+     "bytes": 681926
     }
    ]
   },
@@ -452,7 +452,7 @@
       "colour": "tilth.webp",
       "relief": "tilth-relief.webp"
      },
-     "bytes": 769864
+     "bytes": 529658
     }
    ]
   },
@@ -484,7 +484,7 @@
       "colour": "turf.webp",
       "relief": "turf-relief.webp"
      },
-     "bytes": 930402
+     "bytes": 654584
     }
    ]
   },
@@ -515,7 +515,7 @@
       "colour": "thin-turf.webp",
       "relief": "thin-turf-relief.webp"
      },
-     "bytes": 941280
+     "bytes": 676212
     }
    ]
   },
@@ -548,7 +548,7 @@
       "colour": "straw.webp",
       "relief": "straw-relief.webp"
      },
-     "bytes": 1054132
+     "bytes": 766830
     }
    ]
   }

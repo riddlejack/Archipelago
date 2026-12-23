@@ -60,7 +60,7 @@ def test_every_kind_is_fit_to_draw():
     names = [(s["name"], s["months"]) for s in life.SPECIES]  # a gull or a ptarmigan has a summer and a winter dress
     assert len(names) == len(set(names))
     for s in life.SPECIES:
-        assert .1 < s["size"] < 3.3 and 1 <= s["group"][0] <= s["group"][1] <= 24
+        assert .08 < s["size"] < 3.3 and 1 <= s["group"][0] <= s["group"][1] <= 24
         for part in life._dress({k: v for k, v in s["dress"].items() if isinstance(v, str)}).values():
             assert all(0 <= v <= .9 for v in part), s["name"]
 

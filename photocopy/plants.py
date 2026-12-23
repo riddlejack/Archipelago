@@ -142,13 +142,15 @@ def shores(w, k: np.ndarray, c: np.ndarray) -> np.ndarray:
     s = c * tone[..., None]
     s = s * (1 - silt) + np.array([.225, .190, .138]) * silt
     s = s * np.array([.97, 1., 1.06]) * (1 - .42 * np.exp(-up(over) / .16 - up(d) / 9))[..., None]
-    green = (_step(.62, 1.0, F + .10 * up(_noise(shape, [int(5 * m), 2], 35))) * .85)[..., None]
-    s = s * (1 - green) + np.array([.084, .104, .037]) * np.clip(grit, .8, 1.25)[..., None] * green
+    # stones first, then scattered seedlings with the grit between them, and turf only at the very back
+    green = (_step(.74, 1.08, F + .16 * up(_noise(shape, [int(5 * m), 2], 35))) * .7)[..., None]
+    s = s * (1 - green) + np.array([.100, .112, .052]) * np.clip(grit, .8, 1.25)[..., None] * green
     c = c * (1 - bar[..., None]) + s * bar[..., None]
     # and the grass behind it, wherever the river waters it, is brighter than ten-metre pixels can say
     lum = c @ np.array([.3, .6, .1])
-    m2 = (F * .7 * np.isin(k, (GRASS, SCRUB, FOREST)))[..., None]
-    c = c * (1 - m2) + np.array([.080, .101, .035]) * np.clip(lum / max(np.median(lum[m2[..., 0] > .1]) if (m2 > .1).any() else 1, 1e-3), .75, 1.35)[..., None] * m2
+    # (as far as it was seen green, and with the blue it was seen to have: late in a dry summer such grass is more olive than lawn)
+    m2 = (F * .5 * np.isin(k, (GRASS, SCRUB, FOREST)) * _step(.95, 1.2, c[..., 1] / np.maximum(c[..., 0], 1e-3)))[..., None]
+    c = c * (1 - m2) + np.array([.084, .100, .045]) * np.clip(lum / max(np.median(lum[m2[..., 0] > .1]) if (m2 > .1).any() else 1, 1e-3), .75, 1.35)[..., None] * m2
     return np.clip(c, .01, .92).astype(np.float32)
 
 
@@ -166,7 +168,7 @@ def _calm(c: tuple) -> tuple:
     pure = float(np.clip(((g - b) / max(g, 1e-3) - .40) / .25, 0, 1)) * (g >= r)
     lum = .3 * r + .6 * g + .1 * b
     k = 1 + pure * (min(1.0, (.070 / max(lum, 1e-3)) ** .72) - 1)
-    return round(r * k, 4), round(g * k, 4), round(max(b, pure * .34 * g) * k, 4)
+    return round(r * k, 4), round(g * k, 4), round(max(b, pure * .28 * g) * k, 4)
 
 
 def _reeds(season: int, cold: float) -> tuple[float, float, float]:
@@ -391,11 +393,29 @@ def fallen(w, season: int) -> np.ndarray | None:
     return np.dstack([col, np.where(w.data["plants"]["low"][::2, ::2] == 255, 0, lay)]).astype(np.float32) if lay.max() > .02 else None
 
 
+def golden(w) -> None:
+    """From above a savanna's red earth shows between its tussocks. Whoever stands there sees across them, and they hide it: tall withered grass has the hue of straw, as light as it was seen to be."""
+    p = w.data["plants"]
+    row = p["sward"][GRASS]
+    much = .6 * float(np.clip((row[0] - .34) / .16, 0, 1) * np.clip((p["straw"] - .55) / .25, 0, 1) * np.clip(row[1] / .8, 0, 1))
+    if not much:
+        return
+    weigh = np.array([.3, .6, .1], np.float32)
+    straw = np.array([.36, .27, .14], np.float32)
+    straw /= straw @ weigh
+    for c, k in zip(w.data["colours"], w.data["classes"]):
+        n, m = c.shape[0], k.shape[0]
+        at = np.arange(n) * m // n
+        dry = (k[np.ix_(at, at)] == GRASS) & (c[..., 0] > c[..., 1])
+        c[..., :3] += (much * dry)[..., None] * ((c[..., :3] @ weigh)[..., None] * straw - c[..., :3])
+
+
 def grow(w) -> None:
     """Work out what stands here and say on the receipt how much of it is known."""
     w.data["plants"] = p = describe(w)
     p["low"], n = ground(w)
     tended(w, p["low"] == 254)
+    golden(w)
     if (leaves := fallen(w, p["season"])) is not None:
         w.data["fallen"] = leaves
         c, k = w.data["colours"][0], w.data["classes"][0]

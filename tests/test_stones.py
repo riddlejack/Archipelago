@@ -1,6 +1,7 @@
 """The rock library, and which of its kinds a place is given."""
 
 import json
+from datetime import datetime
 from types import SimpleNamespace
 
 import numpy as np
@@ -78,3 +79,27 @@ def test_moss_grows_where_it_rains_most_days(tmp_path):
     assert stones.grown(SimpleNamespace(fact=lambda q: None)) == 0
     pack = library.surfaces("growth")
     assert [k["id"] for k in pack["kinds"]] == ["moss"] and sum((library.HOME / "growth" / f).stat().st_size for z in pack["kinds"][0]["sizes"] for f in z["files"].values()) < 4e6
+
+
+def test_beds_that_stand_on_end():
+    """Told to dip steeply, the pile of beds is crossed by walking, not by climbing."""
+    from photocopy import cliffs
+    rock = cliffs.Rock(3, .8)
+    rock.sway = lambda x, y, z: 0 * x
+    n = 400
+    way, still = np.linspace(0, 60, n), np.zeros(n)
+    crossed = lambda x, y, z: len(set(rock.bed(*rock.laid(x, y, z))[0].tolist()))
+    level = crossed(still, way, still), crossed(way, still, still)
+    rock.stand(85, 90)  # down to the east
+    on_end = crossed(still, way, still), crossed(way, still, still)
+    assert level[0] > 4 * level[1] and on_end[1] > 4 * on_end[0]
+    x, y, z = rock.laid(way, still, still)
+    assert np.allclose(np.hypot(np.hypot(x, y), z), way)
+
+
+def test_moss_is_brown_in_spring_and_green_in_summer():
+    def at(month):
+        return stones.mossy(SimpleNamespace(frame=SimpleNamespace(lat=63.53, lon=-19.51), origin_elevation=20., when=datetime(2025, month, 15)))
+    spring, summer = at(3), at(7)
+    assert spring[1][0] > spring[1][1]
+    assert summer[1][1] > summer[1][0]

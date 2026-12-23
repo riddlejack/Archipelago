@@ -5,24 +5,22 @@ import * as THREE from 'three/webgpu';
 import {
   Fn, If, attribute, dot, float, int, ivec2, length, max, mix, normalize, positionLocal, positionGeometry, select, smoothstep, textureLoad, uniform, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
-import type { Grain } from './grain';
+import { REACH, type Grain } from './grain';
 import type { Skin } from './cliffs';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
-const REACH = 26, WHOLE = 9; // metres from the eye at which the relief is gone, and to which it is whole
 const CUTS = [2, 4, 8, 16, 32, 64]; // a square cut into so many each way
 const MOST = 4096; // squares drawn at once
 const TRIANGLES = 300_000;
-const ROW = 16; // texels a square: for each corner its place (w: which way the mesh faces), its normal, its colour and which way the wall looks
+const ROW = 17; // texels a square: for each corner its place (w: which way the mesh faces), its normal, its colour and which way the wall looks; then how far each stands out (bulge.ts)
 
 export class NearFace {
   readonly group = new THREE.Group();
   /** squares in the last choice, and triangles they are cut into */
   squares = 0;
   triangles = 0;
-  private readonly eye = uniform(new THREE.Vector3(0, -1e6, 0));
   /** radians a pixel covers */
   private readonly pixel = uniform(0.001);
   private readonly tiles: { g: THREE.BufferGeometry }[] = [];
@@ -35,9 +33,9 @@ export class NearFace {
   constructor(private readonly grain: Grain, private readonly px: number, make: (s: Skin) => THREE.MeshStandardNodeMaterial) {
     this.tex = new THREE.DataTexture(this.rows, ROW * 16, MOST / 16, THREE.RGBAFormat, THREE.FloatType);
     this.tex.needsUpdate = true;
-    const nk = varyingProperty('vec4', 'nfN'), paint = varyingProperty('vec4', 'nfP'), way = varyingProperty('vec4', 'nfW'), who = varyingProperty('vec2', 'nfO'), at = varyingProperty('vec3', 'nfA'), p2 = varyingProperty('vec3', 'nfB'), n2 = varyingProperty('vec3', 'nfC'), gk = varyingProperty('vec3', 'nfG');
-    const mat = make({ nk, paint, way: px ? way : null, who: px ? who : null, gk: vec4(gk, 0), at, p2, n2: normalize(n2) });
-    mat.positionNode = this.place(nk, paint, way, who, gk, at, p2, n2);
+    const nk = varyingProperty('vec4', 'nfN'), paint = varyingProperty('vec4', 'nfP'), way = varyingProperty('vec4', 'nfW'), who = varyingProperty('vec2', 'nfO'), at = varyingProperty('vec3', 'nfA'), p2 = varyingProperty('vec3', 'nfB'), n2 = varyingProperty('vec3', 'nfC'), s2 = varyingProperty('vec3', 'nfS'), gk = varyingProperty('vec3', 'nfG');
+    const mat = make({ nk, paint, way: px ? way : null, who: px ? who : null, gk: vec4(gk, 0), at, p2, n2: normalize(n2), s2: normalize(s2) });
+    mat.positionNode = this.place(nk, paint, way, who, gk, at, p2, n2, s2);
     for (const n of CUTS) {
       const p: number[] = [], idx: number[] = [], m = n + 1;
       for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) p.push(i / n, j / n, 0);
@@ -67,17 +65,15 @@ export class NearFace {
   /** One tile of the plain mesh: its triangles in pairs, each pair a square (cliffs.ts). */
   add(g: THREE.BufferGeometry): void { this.tiles.push({ g }); }
 
-  private much(p: N): N { return smoothstep(REACH, WHOLE, length(p.sub(this.eye))); }
-
   /** Where the plain mesh goes: under the fine one, as deep as that may sink. */
   sunk(nk: N): N {
     return Fn(() => {
       const p = vec3(positionLocal).toVar();
-      return p.sub(normalize(nk.xyz).mul(this.much(p).mul(this.grain.most).add(smoothstep(REACH, REACH * 0.9, length(p.sub(this.eye))).mul(0.015))));
+      return p.sub(normalize(nk.xyz).mul(this.grain.near(p).mul(this.grain.most).add(smoothstep(REACH, REACH * 0.9, length(p.sub(this.grain.eye))).mul(0.015))));
     })();
   }
 
-  private place(nk: N, paint: N, way: N, who: N, gk: N, at: N, p2: N, n2: N): N {
+  private place(nk: N, paint: N, way: N, who: N, gk: N, at: N, p2: N, n2: N, s2: N): N {
     const slot = attribute('nfSlot', 'vec4') as N, ends = attribute('nfEnds', 'vec4') as N;
     return Fn(() => {
       const uv = vec2(positionGeometry.xy).toVar(), own = slot.y;
@@ -90,7 +86,7 @@ export class NearFace {
       const four = (o: number) => [0, 1, 2, 3].map((c) => get(c * 4 + o).toVar());
       const lay = (q: N[]) => mix(mix(q[0], q[1], uv.x), mix(q[3], q[2], uv.x), uv.y);
       const P = four(0), M = four(1), p = lay(P).xyz.toVar(), n4 = lay(M).toVar(), n = normalize(n4.xyz).toVar();
-      const much = this.much(p).toVar();
+      const much = this.grain.near(p).toVar();
       // rounded between its corners as their normals say, or metre-wide squares would show at the edge of a rock
       const pull = (c: number) => p.sub(normalize(M[c].xyz).mul(dot(p.sub(P[c].xyz), normalize(M[c].xyz))));
       const round = mix(mix(pull(0), pull(1), uv.x), mix(pull(3), pull(2), uv.x), uv.y);
@@ -100,15 +96,19 @@ export class NearFace {
       const w = lay(four(3)).toVar();
       way.assign(w);
       who.assign(slot.zw);
-      const face = normalize(lay(P.map((q) => vec3(q.w.div(65536).floor(), q.w.div(256).floor().mod(256), q.w.mod(256)).sub(127)))).toVar();
+      const G = P.map((q) => vec3(q.w.div(65536).floor(), q.w.div(256).floor().mod(256), q.w.mod(256)).sub(127).toVar()), face = normalize(lay(G)).toVar();
+      // the stone is read where the wall stood before its big forms were given it
+      const b = get(16).toVar(), big = lay([b.x, b.y, b.z, b.w].map((q, i) => G[i].div(127).mul(q))).toVar();
       gk.assign(face);
+      const dist = length(p.sub(this.grain.eye)).toVar();
+      p.subAssign(big);
       at.assign(p);
-      const dist = length(p.sub(this.eye)).toVar();
       const gap = max(length(P[1].xyz.sub(P[0].xyz)), length(P[3].xyz.sub(P[0].xyz))).div(own).toVar();
       const to = this.grain.lift(p, n, face, dist.mul(this.pixel), gap, this.px ? select(w.z.greaterThan(0.5), float(this.px), float(0)) : float(0), much);
       p2.assign(to.p2);
       n2.assign(to.n2);
-      return to.p2.add(to.n2.mul(to.skin));
+      s2.assign(to.s2);
+      return to.p2.add(to.n2.mul(to.skin)).add(big);
     })();
   }
 
@@ -120,7 +120,7 @@ export class NearFace {
     L.at.copy(eye);
     L.turn.copy(camera.quaternion);
     L.fov = camera.fov;
-    (this.eye.value as THREE.Vector3).copy(eye);
+    (this.grain.eye.value as THREE.Vector3).copy(eye);
     this.choose(camera, tall);
   }
 
@@ -179,11 +179,12 @@ export class NearFace {
     }
     const count = CUTS.map(() => 0), R = this.rows;
     found.forEach((f, s) => {
-      const g = this.tiles[f.t].g, P = g.getAttribute('position').array as Float32Array, M = g.getAttribute('nk').array as Int8Array, C = g.getAttribute('paint').array as Uint8Array, G = g.getAttribute('gk').array as Int8Array;
+      const g = this.tiles[f.t].g, P = g.getAttribute('position').array as Float32Array, M = g.getAttribute('nk').array as Int8Array, C = g.getAttribute('paint').array as Uint8Array, G = g.getAttribute('gk').array as Int8Array, B = g.getAttribute('big').array as Float32Array;
       const W = g.getAttribute('way')?.array as Int8Array | undefined;
       f.v.forEach((v, c) => {
         const o = (s * ROW + c * 4) * 4;
         for (let a = 0; a < 3; a++) R[o + a] = P[v * 3 + a];
+        R[(s * ROW + 16) * 4 + c] = B[v];
         R[o + 3] = (G[v * 4] + 127) * 65536 + (G[v * 4 + 1] + 127) * 256 + G[v * 4 + 2] + 127;
         for (let a = 0; a < 4; a++) { R[o + 4 + a] = M[v * 4 + a] / 127; R[o + 8 + a] = C[v * 4 + a] / 255; R[o + 12 + a] = W ? W[v * 4 + a] / 127 : 0; }
       });

@@ -12,6 +12,7 @@ import numpy as np
 
 from . import library
 from .almanac.rock import BEDS
+from .sources import climate
 
 PACK = "stone"
 KINDS = ("granite", "limestone", "karst", "sandstone", "basalt", "gneiss", "slate", "conglomerate", "tuff", "chalk")
@@ -24,11 +25,12 @@ def named(words: str) -> str | None:
     return best and best[1]
 
 
-def suits(colour, bedded: float) -> dict[str, float]:
-    """How well each kind's own cliffs go with what is seen from above: `colour` in linear light, `bedded` from 0, massive, to 1, in level beds."""
+def suits(colour, bedded: float, hue: float = 1.) -> dict[str, float]:
+    """How well each kind's own cliffs go with what is seen from above: `colour` in linear light, `bedded` from 0, massive, to 1, in level beds.
+    `hue` is how far its hue tells one kind from another."""
     def told(q):
         r, g, b = (max(float(v), 1e-3) for v in q)
-        return np.array([math.log(.21 * r + .72 * g + .07 * b) * .5, math.log(r / b), math.log(g / r) * 1.5])  # light, which soil and wet change most, then hue
+        return np.array([math.log(.21 * r + .72 * g + .07 * b) * .5, math.log(r / b) * hue, math.log(g / r) * 1.5 * hue])  # light, which soil and wet change most, then hue
     at, out = told(colour), {}
     for k in library.surfaces(PACK)["kinds"]:
         off = at - told(k["colour"])
@@ -38,7 +40,9 @@ def suits(colour, bedded: float) -> dict[str, float]:
 
 def scores(w, colour, bedded: float) -> dict[str, float]:
     """How likely each kind is here, adding up to one: what a map or somebody says of the place (the fact `rock`), weighed by what is seen from above."""
-    told, seen = w.fact("rock"), suits(colour, bedded)
+    # (in a desert every rock wears the same rust, grey limestone and all)
+    wet = w.fact("climate.wet")
+    told, seen = w.fact("rock"), suits(colour, bedded, float(np.clip((wet.value - .1) / .1, .3, 1)) if wet else 1.)
     if told and told.how == "told" and told.value in KINDS:
         return {k: float(k == told.value) for k in KINDS}
     maps = (told and told.shares) or {}
@@ -66,15 +70,25 @@ def choose(w) -> tuple[str, str, str, str]:
     return first, "inferred", f"{told.source}, {by}" if told else by, f"{score[first]:.0%} sure; else {second}"
 
 
-MOSS = ((.050, .072, .016), (.135, .112, .040))  # wet, and dried on top, in linear light
+MOSS = ((.044, .062, .013), (.098, .082, .021))  # wet, and dried on top, in linear light
+SUMMER = ((.040, .066, .012), (.078, .088, .020))  # once it has grown, and grass and herbs with it
+
+
+def mossy(w) -> tuple:
+    """What grows on a wall is brown when the cold ends, and green from early summer until the cold comes back."""
+    now = climate.months(w.frame.lat, w.frame.lon, w.origin_elevation)["warm"][w.when.month - 1]
+    green = float(np.interp(now, [3, 9], [0, 1]))
+    return tuple(tuple(round(a + (b - a) * green, 4) for a, b in zip(p, q)) for p, q in zip(MOSS, SUMMER))
 
 
 def grown(w) -> float:
-    """How much of a wall moss and turf cover, from 0 to 1: they need rain on most days, and summers that are not hot."""
+    """How much of a wall moss and turf cover, from 0 to 1: they need rain on most days, and summers that are not hot. Where faces are
+    broad enough for the satellite to have seen how green they are, there is no more of it than that: a wet mountain may be bare all the same."""
     wet, warm = w.fact("climate.wet"), w.fact("climate.warm")
     if not wet or not warm:
         return 0.
-    return round(float(np.clip((wet.value - .34) / .26, 0, 1) * np.interp(warm.value, [-6, 0, 14, 20], [0, 1, 1, .5])), 2)
+    can = float(np.clip((wet.value - .34) / .26, 0, 1) * np.interp(warm.value, [-6, 0, 14, 20], [0, 1, 1, .5]))
+    return round(min(can, max(getattr(w, "data", {}).get("rock_grown", 1.), .15)), 2)  # (what sits in the seams is not seen from above)
 
 
 def lend(w, doc: dict, out) -> int:
@@ -88,7 +102,7 @@ def lend(w, doc: dict, out) -> int:
     if (much := grown(w)) > .05:
         moss, little = library.lend_surfaces("growth", ["moss"], out)
         doc["materials"]["list"] += moss["list"]
-        doc["cliffs"]["coat"] = dict(kind="moss", much=much, colours=MOSS)
+        doc["cliffs"]["coat"] = dict(kind="moss", much=much, colours=mossy(w))
         size += little
         w.note("moss on the rock", "inferred", w.fact("climate.wet").source, f"it rains or snows on {w.fact('climate.wet').value:.0%} of days here; which ledges it sits on is drawn")
     w.note("kind of rock", how, source, "; ".join(q for q in (f"{lent['list'][0]['name']}: how it breaks and what it is like close by comes from the library, not from this place", more) if q))

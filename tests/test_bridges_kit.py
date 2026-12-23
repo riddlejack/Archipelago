@@ -1,8 +1,10 @@
 """What bridges are put together from: members and solids, packed for the page and taken apart again for exports."""
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
-from photocopy import greats, kit, spans
+from photocopy import bridges, greats, kit, spans
 from photocopy.bridges import FAMOUS, Bridge
 from photocopy.buildings import ACCENT, BLANK, TRIM
 from photocopy.facades import FAMILIES
@@ -85,6 +87,36 @@ def test_known_decks_lie_the_right_way_round():
     assert [q[0] for q in b.strips] == sorted(q[0] for q in b.strips)
 
 
+def test_people_walk_over_the_cars_on_brooklyns_boards():
+    f = facts("brooklyn bridge")
+    b = bridge(L=f["main"] + 2 * f["side"] + 60, **f)
+    w = SimpleNamespace(data={"bridges": [b]})
+    cars, boards, *towers = bridges.pack(w)
+    assert cars["road"] and "walk" not in cars and len(towers) == 2 and all(d["walk"] and d["road"] is None for d in [boards, *towers])
+    p, q = (np.reshape(d["p"], (-1, 4)) for d in (cars, boards))
+    assert np.allclose(q[:, 1] - p[:, 1], f["prom"], atol=.011) and q[:, 3].max() < 3 < p[:, 3].min()
+    for d in towers:
+        r = np.reshape(d["p"], (-1, 4))
+        s = (r[:, 0] * .6 + r[:, 2] * .8)
+        assert np.allclose(r[:, 1], 70 + f["prom"], atol=.02) and 0 < s.min() and s.max() < b.length
+        assert np.abs(r[:, 0] * -.8 + r[:, 2] * .6).max() < .02 and r[0, 3] > 5
+
+
+def test_one_can_walk_round_the_towers_of_tower_bridge():
+    b = bridge(L=320.0, half=9.2, build="tower bridge", piers=[205.0, 122.0])
+    _, *lids = bridges.pack(SimpleNamespace(data={"bridges": [b]}))
+    for d, at in zip(lids, (122, 205), strict=True):
+        r = np.reshape(d["p"], (-1, 4))
+        assert d["walk"] and np.allclose(r[1, [0, 2]], b.at(at), atol=.01) and (r[:, 1] < 70 - .3).all() and r[0, 3] == pytest.approx(20.2)
+
+
+def test_the_golden_gate_is_walked_on_the_bays_side():
+    b = bridge(**facts("golden gate bridge"))
+    greats.layout(b)
+    d, = bridges.pack(SimpleNamespace(data={"bridges": [b]}))
+    assert 2.5 < d["foot"][1] - d["foot"][0] < 4 and (b.at(500, sum(d["foot"]) / 2) - b.at(500))[0] > 0
+
+
 def test_a_lookout_is_level_and_hangs_from_the_rock():
     b = bridge(L=24.0, half=1.5, on=np.zeros(80, bool))
     b.road, b.kind, b.more = None, "lookout", {"juts": 1}
@@ -113,3 +145,59 @@ def test_a_world_with_stone_bridges_is_lent_two_stones(tmp_path):
     lent, size = library.lend_surfaces("masonry", list(QUARRY["nyc"]), tmp_path, finest=True)
     assert [len(q["sizes"]) for q in lent["list"]] == [1, 1] and size < 2e6
     assert all((tmp_path / f).is_file() for q in lent["list"] for f in q["sizes"][0]["files"].values())
+
+
+def test_nothing_crosses_brooklyns_walk():
+    """No beam lies between a walker's shins and hat anywhere on the boards, nor where they go round a tower."""
+    b = bridge(**facts("brooklyn bridge"))
+    M = built(b)
+    towers, floor = spans._main(b, .22, 1300)[:2], 70 + b.more["prom"]
+    m = np.array([[*q[:3], *q[4:7]] for q in M.members if q[8] in (kit.BOX, kit.LACED, kit.OPEN, kit.ROLLED)], float)
+    p = m[:, None, :3] + (m[:, None, 3:] - m[:, None, :3]) * np.linspace(0, 1, 41)[None, :, None]
+    s, v = p[..., 0] * .6 + p[..., 2] * .8, np.abs(p[..., 0] * -.8 + p[..., 2] * .6)
+    near = np.min([np.abs(s - t) for t in towers], 0) < 12.9
+    body = (p[..., 1] > floor + .3) & (p[..., 1] < floor + 1.9)
+    assert not (body & (v < 2.5)).any()
+    assert not (body & near & (v < 6.1)).any()
+
+
+def test_brooklyns_beams_show_over_the_rail():
+    """From the walk one looks out over steel beams that lie across both roads every few metres, not over open sky."""
+    b = bridge(**facts("brooklyn bridge"))
+    M, floor = built(b), 70 + b.more["prom"]
+    m = np.array([[*q[:3], *q[4:7], q[7]] for q in M.members if q[8] == kit.BOX], float)
+    v = np.abs(m[:, [0, 3]] * -.8 + m[:, [2, 5]] * .6)
+    over = m[(np.abs(v.min(1) - 3.1) < .1) & (np.abs(v.max(1) - 13.2) < .1) & (m[:, 1] > floor)]
+    s = np.unique(np.round(over[:, 0] * .6 + over[:, 2] * .8, 1))
+    assert len(s) > 150 and np.median(np.diff(s)) < 5
+    eye, rail = floor + 1.7, floor + .95  # the sight line over the inner truss
+    assert (over[:, 4] + over[:, 6] / 2 > eye - (eye - rail) * 13.2 / 3.1).all()
+
+
+def test_round_shafts_say_how_far_round_they_go():
+    """The shader lays their stones by it. Flat walls, and shafts of eight sides, say nothing."""
+    from photocopy import ornament
+    out = {}
+    for sides in (28, 8):
+        M = kit.Kit(kit.skins(FAMILIES["church"]))
+        ornament.lathe(M, (0, 0), [(1.7, 0), (1.7, 9)], sides, BLANK)
+        M.face([(5, 0, 0), (9, 0, 0), (9, 4, 0), (5, 4, 0)], (0.0, 0.0, 1.0), BLANK)
+        out[sides] = kit.pack(M)
+    a, p = out[28]["arc"], out[28]["position"]
+    turned = np.hypot(p[:, 0], p[:, 2]) < 2
+    assert (a[turned] > -1e5).all() and (a[~turned] < -1e5).all()
+    assert np.ptp(a[turned]) == pytest.approx(2 * np.pi * 1.7, rel=.01)
+    assert (out[8]["arc"] < -1e5).all()
+
+
+def test_tower_bridges_arch_is_as_wide_all_the_way_round():
+    b = bridge(L=244.0, half=9.0, **facts("tower bridge"))
+    b.kind = "suspension"
+    M = kit.Kit(kit.skins(FAMILIES["church"]))
+    rim = np.array([(6.6 * np.cos(t), 2 + 6.6 * np.sin(t)) for t in np.linspace(0, np.pi, 31)])
+    greats._moulded_arch(M, greats.Place(b, 80), 1, 5.35, rim)
+    P, at = np.array(M.P), greats.Place(b, 80)
+    v, h = (P - at(0, 0, 0)) @ np.array([at.n[0], 0, at.n[1]]), P[:, 1] - at.y
+    out = np.hypot(v, h - 2)[h > 2.2]
+    for edge in (6.6 + .95, 6.6 + 1.14, 6.6 + 1.30):  # hollow and hood keep their distance from the opening
+        assert (np.abs(out - edge) < .02).sum() > 100

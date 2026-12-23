@@ -37,10 +37,14 @@ class Site {
   private readonly wood: Float32Array; // the top of what stands on each four metres, or nothing
   private readonly n: number;
   private readonly sea: number;
+  /** how high grass grows on each class of ground, and how thick */
+  private readonly sward: number[][];
   /** patches a herd or a flock already has: x, z, how wide */
   readonly taken: [number, number, number][] = [];
-  /** bushes about the eye: x, z, top, half their width */
-  private readonly bushes: [number, number, number, number][];
+  /** bushes about the eye: x, z, top, half their width, height */
+  private readonly scrub: [number, number, number, number, number][];
+  /** those of them that would hide the animal now being placed */
+  private bushes: [number, number, number, number, number][];
   private tri: { p: Float32Array; i: ArrayLike<number> }[] = [];
 
   constructor(readonly ground: PlantGround, readonly terrain: Terrain, trees: Trees, private readonly water: Water, plants: Plants, doc: WorldDoc) {
@@ -49,9 +53,11 @@ class Site {
     const first = shot ? undefined : doc.views?.[0], near = first && Math.max(Math.abs(first.x), Math.abs(first.z)) < ground.half * 0.7 ? first : undefined, x0 = near?.x ?? 0, z0 = near?.z ?? 0;
     this.eye.set(x0, terrain.height(x0, z0) + 1.6, z0);
     if (shot) this.eye.set(...shot.position);
-    this.bushes = plants.thickets(x0, z0, 90);
+    this.scrub = plants.thickets(x0, z0, 90);
+    this.bushes = this.scrub.filter((b) => b[4] > 0.6);
     this.look = shot ? shot.yaw : near?.yaw ?? doc.look ?? null;
     const p = doc.photos[0];
+    this.sward = (doc.plants?.sward ?? []) as number[][];
     this.sea = doc.ocean ? doc.ocean.level : -1e9;
     this.half = shot && p ? Math.atan(Math.tan((shot.vfov * D) / 2) * Math.min(1.8, p.width / p.height)) / D : 33;
     this.n = Math.ceil((ground.half * 2) / 4);
@@ -115,15 +121,31 @@ class Site {
     return null;
   }
 
+  /** Metres it keeps from the photographer, and from roads and walls: a deer keeps well off, a sparrow or a cat comes near enough to be seen for what it is. */
+  private near = CLEAR;
+  private berth = 6;
+  /** the kinds of ground whose grass would hide it, by class: a robin feeds on a lawn, on gravel or on a path, not in a hayfield */
+  private readonly hides = new Set<number>();
+  for(size: number): boolean {
+    const small = size < 0.52;
+    this.near = small ? Math.min(CLEAR, Math.max(8, 6 + size * 36)) : CLEAR;
+    this.berth = small ? 1.5 : 6;
+    this.hides.clear();
+    this.bushes = this.scrub.filter((b) => b[4] > (small ? size * 0.7 : 0.6));
+    if (small) this.sward.forEach((g, c) => { if (g[1] > 0.12 && g[0] > size * 0.6) this.hides.add(c); });
+    return small;
+  }
+
   /** Whether an animal that keeps to `on` could stand here. */
   suits(on: string, x: number, z: number, r = 0): boolean {
     const g = this.ground, c = g.classAt(x, z);
-    if (c < 0 || Math.hypot(x - this.eye.x, z - this.eye.z) < CLEAR) return false;
+    if (c < 0 || Math.hypot(x - this.eye.x, z - this.eye.z) < this.near) return false;
     const w = g.nearWater(x, z), s = g.slope(x, z);
     if (on === 'water') return w < -1.8 && w > -400 && g.runs(x, z) < 2.6;
-    if (on === 'edge') return w > -1.6 && w < 0.7 && s < 0.5;
-    if (g.built(x, z) || !this.open(x, z)) return false;
+    if (on === 'edge') return w > -1.6 && w < 0.7 && s < 0.5 && (this.level(x, z) ?? -1e9) - g.height(x, z) < 0.25; // where it can wade: not off a quay
+    if (this.hides.has(c) || g.built(x, z) || !this.open(x, z)) return false;
     if (on === 'shore') return (c === SAND || c === ROCK || c === GRAVEL || c === GRASS || c === SCRUB || c === SOIL) && s < 0.7 && !this.wet(x, z) && this.shore(x, z, 26);
+    if (on === 'haul') { const up = g.height(x, z) - this.sea; return (c === SAND || c === ROCK || c === GRAVEL) && s < 0.4 && up > 1.6 && up < 6 && !this.wet(x, z) && this.shore(x, z, 45); } // where seals lie: out of the waves' reach, and near enough to flee to them
     if (this.wet(x, z) || w < 1.2 || g.height(x, z) < this.sea + 4) return false; // above the beach
     if (on === 'paving') return (c === PAVING || c === COBBLE) && s < 0.2;
     if (on === 'crag') return c !== ASPHALT && c !== PAVING && s > 0.12 && s < 1.05;
@@ -131,6 +153,7 @@ class Site {
     const green = c === GRASS || c === MOWN || c === FIELD || (on !== 'pasture' && c === SCRUB) || (on === 'bare' && (c === SOIL || c === SAND || c === GRAVEL));
     if (!green || s > 0.36) return false;
     // a beast keeps off the road and away from walls
+    r = Math.min(r, this.berth);
     for (let a = 0; a < 4 && r; a++) { const q = g.classAt(x + Math.cos(a * 1.571) * r, z + Math.sin(a * 1.571) * r); if (q === ASPHALT || q === PAVING || g.built(x + Math.cos(a * 1.571) * r, z + Math.sin(a * 1.571) * r)) return false; }
     return true;
   }
@@ -156,7 +179,7 @@ class Site {
   find(r: () => number, ok: (x: number, z: number) => boolean, high: number, best: number, slack: number, far: number, tries = 900, must = false, broad = 0): [number, number] | null {
     let top = 0, at: [number, number] | null = null;
     for (let i = 0; i < tries; i++) {
-      const d = CLEAR + (far - CLEAR) * r() ** 1.4, a = this.look !== null && r() < 0.8 ? (this.look + (r() + r() - 1) * this.half * 1.25) * D : r() * 6.283, x = this.eye.x + Math.sin(a) * d, z = this.eye.z - Math.cos(a) * d;
+      const d = this.near + (far - this.near) * r() ** 1.4, a = this.look !== null && r() < 0.8 ? (this.look + (r() + r() - 1) * this.half * 1.25) * D : r() * 6.283, x = this.eye.x + Math.sin(a) * d, z = this.eye.z - Math.cos(a) * d;
       const w0 = this.worth(x, z, best, slack) * (0.6 + 0.4 * r());
       if (w0 <= top || this.taken.some((q) => Math.hypot(q[0] - x, q[1] - z) < q[2]) || !ok(x, z)) continue;
       const w = w0 * Math.exp(-(((this.ground.height(x, z) - this.eye.y) / (d * 0.2 + 6)) ** 2)); // rather on the level than at the foot of a cliff
@@ -224,15 +247,15 @@ export class Life {
 
   /** A herd: one patch of good ground, all of them facing much the same way across the view, each on a loop of its own. */
   private graze(site: Site, s: Species, row: number, r: () => number, out: number[], tall: number[]): boolean {
-    const B = beastForm(s.form), S = s.size, crag = s.on === 'crag', long = B.len * S + 0.5, before = this.roll.filter((q) => q.how === 'on foot').length;
+    const B = beastForm(s.form), S = s.size, small = site.for(S), crag = s.on === 'crag', long = B.len * S + 0.5, before = this.roll.filter((q) => q.how === 'on foot').length;
     // one herd near enough to look at, and any others behind it
-    const best = crag ? 90 : before ? 34 + before * 16 + Math.min(S, 2.2) * 8 : 24 + Math.min(S, 2.2) * 9;
+    const best = small ? 8 + S * 40 : crag ? 90 : before ? 34 + before * 16 + Math.min(S, 2.2) * 8 : 24 + Math.min(S, 2.2) * 9;
     // room to walk side on to the eye is the best way to be seen; on a crag good ground comes in scraps and a turn will do
-    const shy = s.on === 'pasture' ? 0 : crag ? 80 : 30, side = Math.max(1.6, S * 1.7), room0 = (on: string, L: number, x: number, z: number) => this.loop(site, on, x, z, site.across(x, z) + 1.571, L, side) > 0.75;
-    const seek = (on: string, L: number, shy: number) => site.find(r, (x, z) => site.suits(on, x, z, 6) && site.lonely(x, z, shy) && (!L || room0(on, L, x, z)), S * 0.8, best, crag ? 90 : before ? 40 : 16, crag ? 420 : 240, 1400, false, crag ? 0 : Math.min(long * 0.85 * Math.sqrt(s.count), 9));
-    const c = seek(s.on, crag ? 2 : 10, shy) ?? seek(s.on, 0, shy / 2) ?? (s.on === 'pasture' || s.on === 'bare' ? seek('grass', 0, shy) : null);
+    const shy = s.on === 'pasture' || small ? 0 : crag ? 80 : 30, side = Math.max(1.6, S * 1.7), room0 = (on: string, L: number, x: number, z: number) => this.loop(site, on, x, z, site.across(x, z) + 1.571, L, side) > 0.75;
+    const seek = (on: string, L: number, shy: number) => site.find(r, (x, z) => site.suits(on, x, z, 6) && site.lonely(x, z, shy) && (!L || room0(on, L, x, z)), S * 0.8, best, crag ? 90 : small ? 9 : before ? 40 : 16, crag ? 420 : small ? 110 : 240, 1400, false, crag ? 0 : Math.min(long * 0.85 * Math.sqrt(s.count), 9));
+    const c = seek(s.on, crag ? 2 : 10, shy) ?? seek(s.on, 0, shy / 2) ?? (s.on === 'pasture' || s.on === 'bare' || (small && s.on !== 'haul') ? seek('grass', 0, shy) : null) ?? (small && s.on !== 'haul' ? seek('rock', 0, shy) ?? seek('bare', 0, shy) : null);
     if (!c) return false;
-    const on = site.suits(s.on, c[0], c[1], 6) ? s.on : 'grass', turnR = Math.max(1.6, S * 1.7) * (B.rear ? 2 : 1), across = site.across(c[0], c[1]) + (r() < 0.5 ? 1 : -1) * Math.PI / 2, placed: [number, number][] = [];
+    const on = [s.on, 'grass', 'rock'].find((q) => site.suits(q, c[0], c[1], 6)) ?? 'bare', turnR = Math.max(1.6, S * 1.7) * (B.rear ? 2 : 1), across = site.across(c[0], c[1]) + (r() < 0.5 ? 1 : -1) * Math.PI / 2, placed: [number, number][] = [];
     // the way they face: side on to the eye if the ground lets them, and room to walk on
     let face = across, room = -1, straight = 14, hand = 1;
     for (let i = 0; i < 14; i++) for (const L of [16, 10, 5, 2]) for (const side of [-1, 1]) {
@@ -278,15 +301,15 @@ export class Life {
 
   /** Birds on the ground, at the water's edge or afloat. */
   private settle(site: Site, s: Species, n: number, row: (k: string) => number, r: () => number, out: number[], tall: number[]): number {
-    const S = s.size, B = birdForm(s.form), afloat = s.on === 'water', best = afloat || S > 0.7 ? 34 + S * 10 : 30, places = s.on === 'paving' ? ['paving', 'grass'] : s.on === 'shore' ? ['shore'] : [s.on];
+    const S = s.size, B = birdForm(s.form), afloat = s.on === 'water', small = site.for(s.air || afloat ? 1 : S), best = small ? 9 + S * 38 : afloat || S > 0.7 ? 34 + S * 10 : 30, places = small && s.on !== 'edge' && s.on !== 'shore' ? [...new Set([s.on, 'grass', 'paving', 'rock', 'bare'])] : s.on === 'paving' ? ['paving', 'grass'] : s.on === 'shore' ? ['shore'] : [s.on];
     let c: [number, number] | null = null, on = '';
-    for (on of places) if ((c = site.find(r, (x, z) => site.suits(on, x, z), S * 0.6, best, afloat ? 30 : 16, afloat ? 220 : 150, 900, !!s.air))) break;
+    for (on of places) if ((c = site.find(r, (x, z) => site.suits(on, x, z), S * 0.6, best, afloat ? 30 : small ? 9 : 16, afloat ? 220 : 150, 900, !!s.air))) break;
     if (!c) return 0;
     const pecks = ['grass', 'paving', 'rock'].includes(s.on) && S < 0.9 ? 1 : 0, gap = S * (afloat ? 1.6 : 1.4) + 0.2, placed: [number, number][] = [], drift = r() * 6.283, still = site.level(c[0], c[1]);
     if (afloat && still === null) return 0;
     for (let i = 0, t = 0; i < n && t < 300; t++) {
       const a = r() * 6.283, q = Math.sqrt(r()) * gap * (1.2 + Math.sqrt(n) * (afloat ? 1.3 : 1.6)) * (1 + t / 120), x = i ? c[0] + Math.cos(a) * q : c[0], z = i ? c[1] + Math.sin(a) * q : c[1], size = S * (0.94 + r() * 0.12);
-      if (placed.some((p) => Math.hypot(p[0] - x, p[1] - z) < gap) || !site.suits(on, x, z)) continue;
+      if (placed.some((p) => Math.hypot(p[0] - x, p[1] - z) < gap) || !site.suits(on, x, z) || (small && site.bushy(x, z, S))) continue;
       if (afloat) {
         const y = site.level(x, z) ?? still!;
         // a slow oval, no wider than the water
@@ -295,7 +318,7 @@ export class Life {
         const hen = s.female && i % 5 > 2;
         out.push(x, y, z, row(hen ? 'hen' : 'sit'), a0, a0 * 0.45, drift, (0.16 + r() * 0.1) / a0, r() * 0.9 + drift, 0, 0, size, 0, 0, 2, r());
       } else {
-        const y = Math.max(site.ground.height(x, z), on === 'edge' ? (site.level(x, z) ?? -1e9) - B.stand.leg * S * 0.7 : -1e9);
+        const y = Math.max(site.ground.height(x, z), on === 'edge' ? (site.level(x, z) ?? -1e9) - B.stand.leg * S * 0.7 : -1e9) + (small && site.ground.classAt(x, z) === GRAVEL ? 0.1 : 0); // on a river's bar it sits on top of the stones, not between them
         out.push(x, y, z, row('sit'), pecks, 0, (S > 0.3 ? drift : 0) + (r() + r() - 1) * (n > 3 ? 1.6 : 3), 0, 0, 0, 0, size, 0, 0, 1, r());
       }
       tall.push(size * (afloat ? 0.6 : 0.8));

@@ -184,7 +184,7 @@ def test_a_gate_the_network_bends_stands_up_straight():
     bent = np.where(m, true * (1 + .12 * np.sin(5 * y)), 0).astype(np.float32)
     lab, n = ndimage.label(m)
     q = bent.copy()
-    assert U._upright(q, lab, ndimage.find_objects(lab), np.bincount(lab.ravel()), c) == 1
+    assert U._upright(q, lab, ndimage.find_objects(lab), np.bincount(lab.ravel()), c)[0] == 1
     off = lambda v: np.abs(v[m] / true[m] - 1)
     assert off(q).max() < .1 < off(bent).max()  # its foot on the ground sets the rest right
     for post in (slice(200, 216), slice(600, 616)):  # and each post as far off at its top as at its foot
@@ -205,3 +205,43 @@ def test_a_post_is_cut_at_the_photo_s_own_edge():
     steps = np.repeat(np.repeat(coarse, 4, 0), 4, 1)
     assert (cut != true).mean() < 0.35 * (steps != true).mean()
     assert cut[162:170, 296:303].all()
+
+
+def test_what_the_frame_saws_through_is_known():
+    from photocopy import unfold
+    q = np.zeros((200, 300), np.float32)
+    q[120:, 0:60] = 1 / 9  # a bush cut off by the left edge
+    q[60:140, 150:158] = 1 / 9  # a whole post
+    q[60:90, 240:] = 1 / 90  # a wood far off, that runs out of the frame
+    sawn = unfold.by_the_frame(q, q > 0)
+    assert sawn[150:190, 10:50].all() and not sawn[:, 140:].any()
+
+
+def test_a_gate_with_one_rail_out_of_the_picture_is_still_whole():
+    from photocopy import unfold
+    q = np.zeros((200, 300), np.float32)
+    q[40:160, 60:72] = q[40:160, 220:232] = q[40:52, 60:232] = 1 / 9  # two posts and a beam
+    q[120:128, 220:] = 1 / 9  # a rail that runs on past the right edge
+    q[150:, 130:134] = q[150:156, 110:150] = 1 / 5  # a thistle with its foot below the picture
+    sawn = unfold.by_the_frame(q, q > 0)
+    assert not sawn[:145, :280].any() and sawn[122, 296:].all() and sawn[152, 115:145].all()
+
+
+def test_an_old_photo_says_how_tall_the_trees_were():
+    """A wood before a river: the photo shows water over the lower half of what stands there today."""
+    from photocopy import unfold
+    from photocopy.camera import Camera
+    c = Camera(width=600, height=400, x=0, y=40, z=0, yaw=0, pitch=-4, f=600)
+    v, u_ = np.mgrid[:400, :600] + 0.5
+    R = c.rays(np.column_stack([u_.ravel(), v.ravel()]))
+    F = -c.rotation()[:, 2]
+    down = np.where(R[:, 1] < -1e-3, -40 / np.minimum(R[:, 1], -1e-3) * (R @ F), 1e5).reshape(400, 600)  # flat ground 40 m below, how far off
+    free = (1 / down).astype(np.float32)
+    trees = np.array([(x, 0, -300, 24, 3) for x in np.linspace(-60, 60, 13)], float)
+    px, d = c.project(np.array([(0, 10, -300.0)]))
+    wood = v > px[0, 1]  # then no taller than ten metres
+    free[wood] = 1 / 300
+    wet = ~wood & (R[:, 1] < -1e-3).reshape(400, 600)
+    share, lost = unfold.as_they_were(dict(camera=c, free=free, sure=wet, wet=wet), trees, np.zeros(13, bool))
+    assert not lost.any() and np.all(np.abs(share * 24 - 10) < 2.5)
+    assert unfold.as_they_were(dict(camera=c, free=free, sure=None), trees, np.zeros(13, bool))[0].min() == 1

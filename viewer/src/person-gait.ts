@@ -230,8 +230,8 @@ function idle(female: boolean, style: IdleStyle, out: Float32Array, row: number)
       const to = (r: Reach, b = BONE.CHEST) => body.reach(k, r, b);
       if (style === 'pockets') to(pocket(s), BONE.PELVIS);
       else if (style === 'phone' && right) to(phoneHold(s, 0.004 * breathe));
-      else if (style === 'crossed') to(right ? { at: P(s, -0.085, 1.195, 0.165), pole: P(s, 0.7, -1, -0.1), hand: handTurn(s, [0.92, 0.12, -0.30], [0, -0.25, -1]) } : { at: P(s, -0.075, 1.235, 0.195), pole: P(s, 0.7, -1, -0.1), hand: handTurn(s, [-0.92, 0.05, -0.28], [0, -0.2, -1]) });
-      else if (style === 'clasped') to({ at: P(s, 0.075, 0.955, right ? 0.175 : 0.19), pole: P(s, 1, -0.2, -0.45), hand: handTurn(s, [-s * 0.75, -0.6, 0.16], [0, -0.15, -1]) });
+      else if (style === 'crossed') to(right ? { at: P(s, -0.085, 1.195, 0.165), pole: P(s, 0.30, -1, 0), hand: handTurn(s, [0.92, 0.12, -0.30], [0, -0.25, -1]) } : { at: P(s, -0.075, 1.235, 0.195), pole: P(s, 0.30, -1, 0), hand: handTurn(s, [-0.92, 0.05, -0.28], [0, -0.2, -1]) });
+      else if (style === 'clasped') to({ at: P(s, 0.075, 0.955, right ? 0.175 : 0.19), pole: P(s, 0.7, -0.4, -0.7), hand: handTurn(s, [-s * 0.75, -0.6, 0.16], [0, -0.15, -1]) });
       else if (style === 'behind') to({ at: P(s, 0.07, 0.965, right ? -0.185 : -0.205), pole: P(s, 0.9, 0, -0.7), hand: handTurn(s, [-s * 0.75, -0.62, 0], [0, 0, right ? -1 : 1]) });
       else if (style === 'strap' && !right) to(strapHold(s));
       else if (style === 'hip' && !right) to({ at: P(s, 0.205, 1.045, -0.035), pole: P(s, 1, 0.1, -0.7), hand: handTurn(s, [-s * 0.12, -0.42, 0.9], [-s, -0.15, -0.1]) }, BONE.PELVIS);

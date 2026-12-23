@@ -26,8 +26,8 @@ OLD = {"france", "italy", "iberia", "britain", "low", "germany", "alps", "east_e
 
 # name, country: what it is. spans are the openings between abutments; tower is metres over the deck; paint is the colour of its metal
 FAMOUS: list[tuple[str, str, dict]] = [
-    (r"golden gate bridge", "US", dict(kind="suspension", tower=150, main=1280, side=343, deck=77, towers="deco", planes=(13.72,), truss=(-8.0, -.4), panel=7.62, every=15.24, cable=.92, near=3.0, fender=True, lamps=True, layout="goldengate", half=13.7, road=(-9.4, 9.4), paint="#a63c2b", stone="#a8a296")),
-    (r"brooklyn bridge", "US", dict(kind="suspension", tower=48, main=486, deck=43, side=284, towers="stone", stays=True, planes=(13.2, 3.1), panel=2.29, every=2.29, cable=.40, near=6.0, land=4.5, prom=4.3, layout="brooklyn", road=(-12.8, 12.8), paint="#8f7463", stone="#857c6d", timber="#7f7465")),
+    (r"golden gate bridge", "US", dict(kind="suspension", tower=150, main=1280, side=343, deck=77, towers="deco", planes=(13.72,), truss=(-8.0, -.4), panel=7.62, every=15.24, cable=.92, near=3.0, fender=True, lamps=True, layout="goldengate", half=13.7, road=(-9.4, 9.4), paint="#863227", stone="#a8a296")),
+    (r"brooklyn bridge", "US", dict(kind="suspension", tower=48, main=486, deck=43, side=284, towers="stone", stays=True, planes=(13.2, 3.1), panel=2.29, every=2.29, cable=.40, near=6.0, land=4.5, prom=4.3, layout="brooklyn", road=(-12.8, 12.8), paint="#8a7765", cables="#b3a792", ropes="#80766a", stone="#877b69", course=.68, flag=True, timber="#7f7465")),
     (r"manhattan bridge", "US", dict(kind="suspension", tower=62, main=448, side=221, deck=45, towers="lattice", planes=(14.6, 6.1), half=18.1, layout="manhattan", road=(-13.9, 13.9), truss=(-1.2, 6.2), panel=5.5, web="warren", every=5.5, cable=.54, near=9.0, land=7.5, paint="#61798a")),
     (r"williamsburg bridge", "US", dict(kind="suspension", tower=60, main=488, side=182, paint="#7b5c55")),
     (r"george washington bridge", "US", dict(kind="suspension", tower=118, main=1067, side=190, deck=69, paint="#8f979b")),
@@ -882,8 +882,9 @@ def carriageway(w, geom, width: float) -> float:
 
 
 def pack(w) -> list[dict]:
-    """The decks for the viewer, which stands cars and people on them: x, y, z of the middle, half the width, the carriageway's two edges, and
-    what lies across it (lanes.strips_of): from, to, metres over the deck, use, lanes forward and back."""
+    """The decks for the viewer, which stands cars and people on them: x, y, z of the middle, half the width, the carriageway's two edges,
+    and what lies across it (lanes.strips_of): from, to, metres over the deck, use, lanes forward and back; and what is for people alone,
+    over the cars."""
     out = []
     for b in w.data.get("bridges") or []:
         a = np.column_stack([b.c[:, 0], b.y, b.c[:, 1], b.half])
@@ -893,6 +894,23 @@ def pack(w) -> list[dict]:
             out[-1]["strips"] = [[round(float(q[0]), 2), round(float(q[1]), 2), round(float(q[2] or 0), 2), q[3], *q[4]] for q in across]
         if (row := lanes.famous(b, w)) and row["barred"]:
             out[-1]["barred"] = row["barred"]
+        # where it is known which side is for people on foot; the map may only know a cycleway there
+        if foot := [q[:2] for q in b.strips or [] if q[3] == "foot" and q[2] < 1]:
+            out[-1]["foot"] = [round(q, 2) for q in foot[0]]
+        if lift := b.more.get("prom"):  # Brooklyn's boards, and the way round the middle shaft of each tower (greats.py)
+            from .spans import _main
+            a[:, 1], a[:, 3] = a[:, 1] + lift, b.more["planes"][1] - .35
+            out.append(dict(p=np.round(a[k], 2).ravel().tolist(), road=None, walk=True))
+            for t in _main(b, .22, 1300)[:2]:
+                s = np.linspace(t - 13, t + 13, 5)
+                out.append(dict(p=np.round(np.column_stack([b.at(s, 0), b.deck(s) + lift, np.full(5, 6.2)])[:, [0, 2, 1, 3]], 2).ravel().tolist(), road=None, walk=True))
+        if b.more.get("build") == "tower bridge":  # one walks round each tower on its pier
+            half = float(np.median(b.half)) + 11
+            at = sorted(b.more.get("piers") or [])
+            for t in at if len(at) == 2 and at[1] - at[0] > .15 * b.length else (.385 * b.length, .655 * b.length):
+                s = np.linspace(t - 10.6, t + 10.6, 3)
+                lid = min(float(b.deck(t)) - .35, float(np.min(b.deck(s[[0, 2]]))) - .3)
+                out.append(dict(p=np.round(np.column_stack([b.at(s, 0), np.full(3, lid), np.full(3, half)])[:, [0, 2, 1, 3]], 2).ravel().tolist(), road=None, walk=True))
     return out
 
 

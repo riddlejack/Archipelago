@@ -36,7 +36,7 @@ export class Walkers {
   private readonly p: At = { x: 0, z: 0, dx: 0, dz: 0 };
 
   /** `most`: how many people a world can have on foot. Where more would be about, those far from its middle are the ones left out. */
-  constructor(readonly walks: Walks, readonly roads: Roads, private readonly traffic: Traffic, ground: Ground, hour: number, folk?: FolkDoc, kept: (x: number, z: number, r?: number) => boolean = () => false, most = 4200) {
+  constructor(readonly walks: Walks, readonly roads: Roads, private readonly traffic: Traffic, ground: Ground, hour: number, folk?: FolkDoc, kept: (x: number, z: number, r?: number) => boolean = () => false, private readonly first: (x: number, z: number, r?: number) => boolean = () => false, most = 4200) {
     const all = walks.walks, sum: number[] = [], full = folk?.street ?? 1, h = byHour(folk?.hours.street ?? HOURS, hour) * full;
     this.on = all.map(() => []);
     let cut = CUTS.get(walks);
@@ -73,7 +73,16 @@ export class Walkers {
       this.list.push(k);
       this.on[w.id].push(k);
     }
-    this.idle(ground, h, new Set(folk?.spots.map((s) => s.do)), kept);
+    this.idle(ground, h, new Set(folk?.spots.map((s) => s.do)), (x, z, r) => kept(x, z, r) || first(x, z, r));
+  }
+
+  /** As somebody arrives, whoever is right before them has just gone; others may come by. */
+  makeWay(): void {
+    for (const k of this.list.filter((k) => this.first(k.x, k.z, 0.3 * k.size))) {
+      this.list.splice(this.list.indexOf(k), 1);
+      const l = this.on[k.walk.id]; l.splice(l.indexOf(k), 1);
+      if (k.cross) k.cross.on--;
+    }
   }
 
   /** Take over from those of another hour: whoever is here too is where they had got to. */
