@@ -43,7 +43,7 @@ export const GROWN = { cards: CARDS, rings: RINGS, limbs: LIMBS, along: LRINGS, 
 const MOST = 330_000; // trees, once the far records are parted
 /** sprays, limbs, trunk sides and ring step of each level; then of the two that only cast shadows. The first is for a tree one stands under. */
 const LEVELS = [
-  { cards: CARDS, limbs: LIMBS, sides: 40, skip: 1, thick: 5 },
+  { cards: CARDS, limbs: LIMBS, sides: 64, skip: 1, thick: 5 },
   { cards: CARDS, limbs: 170, sides: 16, skip: 2, thick: 4 }, { cards: 2100, limbs: 90, sides: 10, skip: 2, thick: 3 }, { cards: 1500, limbs: 54, sides: 8, skip: 2, thick: 3 }, { cards: 800, limbs: 34, sides: 6, skip: 3, thick: 3 },
   { cards: 440, limbs: 16, sides: 5, skip: 3, thick: 3 }, { cards: 230, limbs: 8, sides: 4, skip: 4, thick: 3 }, { cards: 100, limbs: 6, sides: 4, skip: 4, thick: 3 },
 ];
@@ -333,7 +333,7 @@ export class Trees {
     const t = unpackDir(t1.x).toVar(), a = normalize(unpackDir(t1.w)), b = cross(t, a), n = normalize(a.mul(g.y).add(b.mul(g.z))), k = unpack3(t1.y);
     const foot = max(this.at(head.add(7)).y.mul(scale), 0.05), y = max(t0.y.mul(H), 0), q = uv().x.mul(Math.PI * 2), root = exp(y.div(foot.mul(1.8)).negate()), flute = fract(look.w), deep = trunk.mul(flute.mul(root.mul(0.4).add(0.6)).add(root.mul(step(1e-4, look.w)).mul(0.22)));
     let sum: N = float(0), slope: N = float(0);
-    for (const [m, w, p, f] of [[0.5, 3, 1.1, 0.10], [0.7, 5, 0.4, -0.07], [0.6, 7, 2.0, 0.05], [0.4, 11, 5.0, 0.06]]) { const c = q.mul(w).add(p).add(y.mul(f).div(foot)); sum = sum.add(cos(c).mul(m)); slope = slope.sub(sin(c).mul(m * w)); }
+    for (const [m, w, p, f] of [[0.5, 3, 1.1, 0.10], [0.7, 5, 0.4, -0.07], [0.6, 7, 2.0, 0.05], [0.16, 11, 5.0, 0.06]]) { const c = q.mul(w).add(p).add(y.mul(f).div(foot)); sum = sum.add(cos(c).mul(m)); slope = slope.sub(sin(c).mul(m * w)); }
     // great roots that stand out as plates, as a kapok's: the whole part of the flute, in tenths of the trunk
     const plate = trunk.mul(floor(look.w)).mul(foot).mul(0.1).mul(exp(y.div(foot.mul(2.4)).negate())).div(max(t0.w.mul(scale), 0.01)).toVar(), pq = q.mul(5).add(0.4).add(sin(q.mul(2)).mul(0.5)), pc = max(cos(pq), 0).toVar();
     slope = slope.mul(deep).sub(pow(pc, 5).mul(sin(pq)).mul(cos(q.mul(2)).add(5)).mul(6).mul(plate));
@@ -391,9 +391,13 @@ export class Trees {
         const m = run.y.mul(Math.PI * 2).div(max(run.z, 0.05)), e = 1 / 700, h0 = this.tile(at, look.x, gx, gy).a, rise = look.z.div(m.mul(e));
         out.x.assign(this.tile(at.add(vec2(e, 0)), look.x, gx, gy).a.sub(h0).mul(rise));
         out.y.assign(this.tile(at.add(vec2(0, e)), look.x, gx, gy).a.sub(h0).mul(rise).div(look.y));
-        out.assign(vec3(clamp(out.xy, -2.2, 2.2).mul(near).mul(smoothstep(0.02, 0.11, run.y).mul(0.75).add(0.25)), 1));
-        // in reach of a hand the same bark again, seven times finer, for its grain
-        out.z.assign(mix(float(1), this.tile(at.yx.mul(vec2(1, 1)), look.x, gx.yx, gy.yx, 7).g.mul(1.1).add(0.45).clamp(0.6, 1.35), smoothstep(0.75, 1, near).mul(0.55)));
+        // in reach of a hand the same bark again, five times finer: its grain is as rough for its size as the whole
+        const hand = smoothstep(0.75, 1, near).toVar(), by = at.add(vec2(0.37, 0.61)).toVar(), fine = this.tile(by, look.x, gx, gy, 5).toVar();
+        out.x.addAssign(this.tile(by.add(vec2(e / 5, 0)), look.x, gx, gy, 5).a.sub(fine.a).mul(rise).mul(hand).mul(0.55));
+        out.y.addAssign(this.tile(by.add(vec2(0, e / 5)), look.x, gx, gy, 5).a.sub(fine.a).mul(rise).div(look.y).mul(hand).mul(0.55));
+        out.assign(vec3(clamp(out.xy, -1.9, 1.9).mul(near).mul(smoothstep(0.02, 0.11, run.y).mul(0.75).add(0.25)), 1));
+        // and little light gets into its cracks
+        out.z.assign(mix(float(1), fine.g.mul(1.1).add(0.45).clamp(0.6, 1.35), hand.mul(0.55)).mul(mix(float(1), smoothstep(0.05, 0.55, h0).mul(0.45).add(0.6), near)));
       });
       return out;
     })();
@@ -522,6 +526,9 @@ export class Trees {
     m.aoNode = shaded(k.x.mul(k.y), float(0));
     // the trunk the sun sees has fewer sides than this one: its lit side asks from a little sunward, clear of that one's flats
     m.receivedShadowPositionNode = positionWorld.add(vec3(sky.sunDir).mul(min(run.y.mul(0.7), 1.6).add(0.04)));
+    // its far side gets none, though a ridge there may lean toward it: else the shaded side of a trunk is streaked with light
+    const turned = smoothstep(-0.06, 0.22, dot(n, vec3(sky.sunDir)));
+    m.receivedShadowNode = ((shade: N) => shade.mul(turned)) as never;
     return m;
   }
 

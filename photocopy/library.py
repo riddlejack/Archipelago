@@ -404,7 +404,7 @@ def _wood(tubes: list, metres: list[float], flute: float, foot: float, tone: dic
         if j == 0 and trunk:
             y = np.maximum(line[:, 1:2], 0)
             root = np.exp(-y / (foot * 1.8))
-            folds = sum(a * np.cos(k * q + p + y * w / max(foot, .1)) for a, k, p, w in ((.5, 3, 1.1, .10), (.7, 5, .4, -.07), (.6, 7, 2.0, .05), (.4, 11, 5.0, .06)))
+            folds = sum(a * np.cos(k * q + p + y * w / max(foot, .1)) for a, k, p, w in ((.5, 3, 1.1, .10), (.7, 5, .4, -.07), (.6, 7, 2.0, .05), (.16, 11, 5.0, .06)))
             r = r * (1 + folds * (flute % 1 * (.6 + .4 * root) + .22 * root * min(1, flute % 1 / .03)))
             if flute >= 1:  # great roots that stand out as plates, as a kapok's
                 r += np.maximum(np.cos(5 * q + .4 + .5 * np.sin(2 * q)), 0) ** 6 * np.floor(flute) / 10 * foot * np.exp(-y / (foot * 2.4))

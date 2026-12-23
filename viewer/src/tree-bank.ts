@@ -123,7 +123,7 @@ export function leafTable(sheet: Sheet): THREE.DataTexture {
 
 /** The photographed barks this world's trees wear, a layer each: colour as a share of the usual one, and in the fourth channel how high each point stands. */
 export function openBarks(src: Source, docs: BankDoc[]): { texture: THREE.DataArrayTexture; layer: Map<string, number>; /** when it may be drawn with */ there: Promise<void> } {
-  const files = [...new Set(docs.flatMap((d) => (d.tile ? [d.tile.file] : [])))], N = files.length > 5 ? 512 : 1024, data = new Uint8Array(N * N * 4 * Math.max(1, files.length)), layer = new Map(files.map((f, i) => [f, i]));
+  const files = [...new Set(docs.flatMap((d) => (d.tile ? [d.tile.file] : [])))], N = files.length > (matchMedia('(pointer: coarse)').matches ? 5 : 14) ? 512 : 1024, data = new Uint8Array(N * N * 4 * Math.max(1, files.length)), layer = new Map(files.map((f, i) => [f, i]));
   const there = Promise.all(files.map(async (f, i) => { const image = await src.bitmap(f); data.set(await aside('barkPixels', { image, N }, [image]), i * N * N * 4); })).then(() => { t.needsUpdate = true; });
   later(there);
   const t = new THREE.DataArrayTexture(data, N, N, Math.max(1, files.length));

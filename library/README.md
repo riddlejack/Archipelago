@@ -58,7 +58,7 @@ What photos taught, and what is easy to get wrong:
 * A limb is not a smooth bow. Where a side branch leaves, the limb turns the other way (`elbow`), and several stems grow out of one foot.
 * A feathered leaf is mostly gaps. If its leaflets are as broad as the space between them, from three metres it is a paddle, and the crown is solid.
 * A flower is a handful of round petals with a deeper throat, not a ragged scrap; a fruit is a ball (`flower=dict(ball=True, ...)`).
-  `twigs` is the share of twigs in flower (half, unless you say), `girth` how stout a spike of flowers stands.
+  `twigs` is the share of twigs in flower (half, unless you say), `girth` how stout a spike of flowers stands. A trumpet's lobes begin at its rim (`mouth`), and it hangs its head (`nod`).
 * Twigs don't grow only at the ends. Short shoots stand along the limbs too (`shoots`), or the inside of the crown is bare poles.
 * A palm's frond is no picture. It bends in one arch under its own weight, and is made of as many short lengths as its leaflets ask, so that each leaflet hangs
   by itself with sky beside it (`frond`: `leaflets` to a side, each `leaflet` of the frond long, `twist`, `nuts`; `plumy`: leaflets in two planes, as on a royal palm). A fan is one
@@ -69,7 +69,7 @@ What photos taught, and what is easy to get wrong:
   A pine's tuft (`lie="tuft"`) is a star from its end, so close by it wears a third picture, square to its shoot.
 * A stone pine is known by the bare limbs that fan out of its fork: `spokes` (how many, how steep, how far out they stay bare).
 * A leaf is not paper. Its ribs leave the midrib at a slant and bend toward the tip (`rise`), the blade stands up a little between them (`pleat`: .007 is a
-  leaf, .032 is corrugated iron), and it shines (`gloss`). On beech, hornbeam and elm the leaves lie in two flat rows (`ranks`).
+  leaf, .032 is corrugated iron), its edge goes up and down (`wave`), and it shines (`gloss`). On beech, hornbeam and elm the leaves lie in two flat rows (`ranks`).
 * A trunk doesn't widen like a skirt. It goes over into separate roots, and a kapok's stand out as plates (the whole part of `flute`, in tenths).
 
 ## What a pack is
