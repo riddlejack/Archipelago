@@ -35,6 +35,7 @@ import {
   FloatType,
   HalfFloatType,
   LinearFilter,
+  Matrix4,
   NearestFilter,
   NoBlending,
   NodeMaterial,
@@ -86,6 +87,8 @@ export interface FinishSpec {
   white?: number;
   /** Metres at which the air has taken half of the occlusion and the contact shadow. Default 2500. */
   air?: number;
+  /** How much of the sky a place sees, for one with its face toward n, both in world space: what is left of its light, and what comes back off whatever hides it. */
+  hollow?: ((p: N, n: N, noise: N) => { left: N; back: N }) | null;
 }
 
 export const FINISH_DEFAULTS: Required<FinishSpec> = {
@@ -101,6 +104,7 @@ export const FINISH_DEFAULTS: Required<FinishSpec> = {
   glare: 0.06,
   white: 1.2,
   air: 2500,
+  hollow: null,
 };
 
 /** The most pixels `near`, `gather` and its blurs draw (each): 1.3 million is 1440 x 900, half of his 4000 x 2400 is held to it. */
@@ -175,6 +179,7 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
   const uScheme = uniform(1);
   const uSun = uniform(new Vector3(0, 1, 0));
   const uSunView = uniform(new Vector3(0, 1, 0));
+  const uWorld = uniform(new Matrix4());
   const uAmount = uniform(1);
   const uPhase = uniform(0);
   const uGather = uniform(new Vector2(1, 1));
@@ -317,9 +322,15 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
       const lum: N = dot(colourNode.sample(at).rgb, LUMA);
       const lit: N = smoothstep(u.sunLum.mul(0.35), u.sunLum, lum);
       const air: N = exp(z.div(u.air).mul(-Math.LN2)).toVar();
-      const shade: N = float(1).sub(float(1).sub(open).mul(u.occlusion).mul(mix(float(1), u.sunlit, lit)).mul(air));
+      const shade: N = float(1).sub(float(1).sub(open).mul(u.occlusion).mul(mix(float(1), u.sunlit, lit)).mul(air)).toVar();
       const touch: N = float(1).sub(hit.mul(u.contact).mul(lit).mul(air));
-      out.assign(vec4(light.div(SLICES * 2).mul(u.bounce).mul(air), shade.mul(touch)));
+      const back: N = light.div(SLICES * 2).mul(u.bounce).toVar();
+      if (spec.hollow) {
+        const deep = spec.hollow(uWorld.mul(vec4(P, 1)).xyz.toVar(), uWorld.mul(vec4(nrm, 0)).xyz.toVar(), vec2(noise, noise2));
+        shade.mulAssign(deep.left);
+        back.addAssign(deep.back);
+      }
+      out.assign(vec4(back.mul(air), shade.mul(touch)));
     });
     return out;
   });
@@ -395,6 +406,7 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
     uProj.value.set(p[0], p[5], p[8], p[9]);
     uNF.value.set(cam.near, cam.far);
     uScheme.value = renderer.reversedDepthBuffer === true ? 1 : (renderer as unknown as { logarithmicDepthBuffer?: boolean }).logarithmicDepthBuffer === true ? 2 : 0;
+    uWorld.value.copy(cam.matrixWorld);
     uSunView.value.copy(uSun.value).transformDirection(cam.matrixWorldInverse);
 
     renderer.getDrawingBufferSize(size);
