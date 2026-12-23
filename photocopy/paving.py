@@ -428,6 +428,11 @@ def level(w, plan: Plan) -> None:
     """A street is laid true: the lumps a survey leaves in it, of cars and rubbish it took for ground, are pressed out."""
     walk = [q for q in w.data["near"].get("segment", []) if q.props.get("class") in ("pedestrian", "living_street") and q.geom.geom_type == "LineString" and not surface.raised(q)]
     _paths(w)
+    # a road through open country is laid by a paver too, and takes a rise in one long curve
+    wild = [q for q in w.data["near"].get("segment", []) if q.props.get("subtype") == "road" and q.props.get("country") and q.props.get("class") in surface.CARRIAGE and
+            q.geom.geom_type == "LineString" and q.geom.length > 6 and not surface.raised(q)]
+    for ways, long in (([q for q in wild if q.props["class"] in strips.BUSY], 7), ([q for q in wild if q.props["class"] not in strips.BUSY], 4)):
+        _grade(w, [(q, surface.width_of(q) / 2 + .9) for q in ways], 1.9, long, 0)
     if not plan.kerbed and not walk:
         return
     shapes = [(q.geom.buffer(surface.width_of(q) / 2 + 8), 1) for q in plan.kerbed] + [(q.geom.buffer(surface.width_of(q) / 2 + 3), 1) for q in walk]
@@ -466,9 +471,10 @@ def _paths(w) -> None:
         _grade(w, out, 1.3)
 
 
-def _grade(w, streets: list[tuple], soft: float = 2.5) -> None:
+def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: float = .15) -> None:
     """Streets climb along their length and hardly at all across it, whatever a survey makes of the foot of the walls.
-    Each with how far from its middle it is level; `soft` metres further out the ground is its own again."""
+    Each with how far from its middle it is level; `soft` metres further out the ground is its own again. `long`: how far a
+    rise is drawn out, in steps of 1.5 m; `own`: how much of what the survey has across it stays."""
     at, up, broad = [], [], []
     for s, reach in streets:
         n = max(3, round(s.geom.length / 1.5) + 1)
@@ -477,8 +483,8 @@ def _grade(w, streets: list[tuple], soft: float = 2.5) -> None:
         t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
         side = np.stack([-t[:, 1], t[:, 0]], 1)
         y = np.median([w.height(*(p + side * o).T) for o in (-1, 0, 1)], axis=0)
-        m = min(n - 1, 8)
-        y = ndimage.gaussian_filter1d(np.pad(y, m, mode="reflect", reflect_type="odd"), 2.5)[m:-m]  # its ends stay where the next street begins
+        m = min(n - 1, round(long * 3.2))
+        y = ndimage.gaussian_filter1d(np.pad(y, m, mode="reflect", reflect_type="odd"), long)[m:-m]  # its ends stay where the next street begins
         at.append(p), up.append(y), broad.append(np.full(n, reach))
     if not at:
         return
@@ -494,7 +500,7 @@ def _grade(w, streets: list[tuple], soft: float = 2.5) -> None:
     target, reach = (up[i] * k).sum(1) / k.sum(1), (broad[i] * k).sum(1) / k.sum(1)
     t = np.clip((reach + soft - d[:, 0]) / soft, 0, 1)
     more = target - w.ground[0][near]
-    keep = np.clip(more * .15, -.15, .15)
+    keep = np.clip(more * own, -.15, .15)
     level = np.clip((4 - np.abs(more)) / 2, 0, 1)  # farther off than that it is another street, or the river
     w.ground[0][near] += (np.clip(more - keep, -1.6, 1.6) * t * t * (3 - 2 * t) * level).astype(w.ground[0].dtype)
     # and on out to the walls that line it, where a survey takes steps, stalls and the foot of a front for a bank of earth

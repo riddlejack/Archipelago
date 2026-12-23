@@ -147,7 +147,7 @@ def over(w) -> list[Way]:
             n = max(1, round((hi - lo) / 3.3))
             keep = -1 if lanes.traffic(w).left else 1
             x = [[lo + (hi - lo) * k / n, lo + (hi - lo) * (k + 1) / n, "cars", keep * (1 if k >= n / 2 else -1) if n > 1 else 0] for k in range(n)]
-        if (b.more.get("floor") == "planks" or b.kind in ("boardwalk", "timber", "rope", "covered")) or "wood" in str(b.tags.get("surface", "")):
+        if (b.more.get("floor") == "planks" or b.kind in ("boardwalk", "timber", "rope", "covered")) or "wood" in str(b.tags.get("surface", "")) and b.road[1] - b.road[0] < 6:  # (a broad one's wood is its walkers')
             continue
         cars = [q for q in b.lines if q[2] in surface.CARRIAGE]
         cls = min((q[2] for q in cars), key=lambda c: RANK.get(c, 9), default="residential")
@@ -245,7 +245,7 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> None:
         # beside a road without kerbs lies a strip of whatever its edge crumbles into
         for k, q in enumerate(streets):
             if q.parts and id(q.parts[0][0]) not in kerbed and q.cls != "service" and look.shoulder_open != "none":
-                _verge(bed, q, k, look.shoulder_width, asphalt, box)
+                _verge(bed, q, k, .4 if look.shoulder_open == "grass" else look.shoulder_width, asphalt, box)
     for k, q in enumerate(decks):
         st, xy, j = cells(q, len(streets) + k, 0.0)
         _emit(bed, q, len(streets) + k, st, xy, j, None)
@@ -379,7 +379,7 @@ def _verge(bed, q: Way, k: int, wide: float, asphalt, box) -> None:
     keep = asphalt.buffer(-.02)
     shapely.prepare(keep)
     for side in (-1, 1):
-        a, b = side * (q.half - .05), side * (q.half + max(wide, .3))
+        a, b = side * (q.half - .36), side * (q.half + max(wide, .3))
         p0, p1 = _at(q, s, np.full(n, a)), _at(q, s, np.full(n, b))
         mid = _at(q, s, np.full(n, side * (q.half + .2)))
         ok = shapely.contains_xy(box, *p1.T) & ~shapely.contains_xy(keep, *p1.T) & ~shapely.contains_xy(keep, *mid.T)
@@ -387,7 +387,7 @@ def _verge(bed, q: Way, k: int, wide: float, asphalt, box) -> None:
         if not len(i):
             continue
         P = np.zeros((2 * n, COLUMNS))
-        for m, (p, t, d) in enumerate(((p0, a, .05), (p1, b, -max(wide, .3)))):
+        for m, (p, t, d) in enumerate(((p0, a, .36), (p1, b, -max(wide, .3)))):
             P[m::2] = np.column_stack([p, np.full(n, GROUND), s, np.full(n, t), np.full(n, t), np.full(n, wide), np.full(n, d), np.full(n, CODE["verge"]), np.full(n, k), np.full(n, 99.0)])
         x = np.column_stack([2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2])
         f = np.concatenate([x[:, [0, 1, 2]], x[:, [0, 2, 3]]])

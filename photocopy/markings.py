@@ -246,7 +246,7 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> np.ndarray:
                 P.along(q, free, v, .1, "white", None, old)
             elif "edge" in pair and pair & set(DRIVEN):
                 colour, k_, on, off, width, share = look.edge_open if not q.town or q.bridge is not None else look.edge_town
-                if (big or q.bridge is not None) and (q.bridge is not None or luck(q, 16) < share):
+                if (big or q.bridge is not None) and (q.bridge is not None or luck(q, 16) < share + .5 * (share >= .3 and q.cls in ("motorway", "trunk"))):
                     inner = q.one and (v < 0) == (q.one * keep > 0)  # beside the median
                     P.along(q, free, v, width or .1, look.median_edge if inner else colour, (on, off) if k_ == "dash" else None, old * .7)
         # by the kerb of a town: a line now and then, and where one may not stop

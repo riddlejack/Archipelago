@@ -140,13 +140,18 @@ def walled(geom, grid: Grid, ground: np.ndarray) -> float:
 OPEN_ONE_WAY = {"trunk": 9.5, "primary": 8, "secondary": 7}  # half of a road with a strip between its two ways
 
 
+# what lies between the tar and what grows, and how wide: in a land that mows its verges, next to nothing
+BESIDE = {"none": (GRASS, 0), "grass": (SOIL, .35), "soil": (SOIL, 1.3), "paved": (GRAVEL, .9)}
+
+
 def open_roads(w) -> None:
     """How wide the roads through open country are where the map does not say: as whoever looked told us, or as that country builds
     them, which is two lanes. A gorge's road is no street either, however much bare rock looks like roofs from space, and is
     narrower still."""
     from . import dossier, road_tables
 
-    usual = dict(road_tables.look(w.place.get("cc"), w.place.get("rc")).width_open)
+    look = road_tables.look(w.place.get("cc"), w.place.get("rc"))
+    usual = dict(look.width_open)
     usual["trunk"] = usual["primary"] + .5
     said = {}
     for c in usual:
@@ -159,6 +164,7 @@ def open_roads(w) -> None:
         for s in w.data[scope].get("segment", []):
             p, c = s.props, s.props.get("class")
             p.pop("open", None)
+            p["beside"] = BESIDE.get(look.shoulder_open, (GRASS, 0)) if look.shoulder_open != "gravel" else (GRAVEL, look.shoulder_width + .5)
             if p.get("subtype") != "road" or c not in CARRIAGE or raised(s) and s.geom.length > 60:
                 continue
             gorge = c not in ("motorway", "service") and walled(s.geom, w.grids[r], w.ground[r]) > .3
@@ -277,7 +283,9 @@ def _roads(grid: Grid, k: np.ndarray, wc: np.ndarray | None, over: dict) -> np.n
             if w >= grid.cell * 0.8 or fine:
                 roads.append((rank, line.buffer(w / 2, cap_style="flat"), m + 1))
             if fine and wild and m == ASPHALT and c in CARRIAGE:
-                sides.append((line.buffer(w / 2 + 1.5, cap_style="flat"), 1))
+                what, far = s.props.get("beside", (GRAVEL, 1.5))
+                if far:
+                    sides.append((line.buffer(w / 2 + far, cap_style="flat"), what + 1))
             if fine and wild and m in (GRAVEL, SOIL) and c != "path" and w < 6:
                 middles.append((line.buffer(.42, cap_style="flat"), 1))
     roads.sort(key=lambda t: t[0])
@@ -293,7 +301,8 @@ def _roads(grid: Grid, k: np.ndarray, wc: np.ndarray | None, over: dict) -> np.n
         r = ndimage.map_coordinates(r, at, order=0, mode="nearest")
         near = noise(2.2)
         if sides:
-            k = np.where((rasterize(sides, grid) > 0) & (near > -.25) & ~np.isin(k, (PAVING, SAND, ROCK, SNOW)), GRAVEL, k)
+            by = rasterize(sides, grid)
+            k = np.where((by > 0) & (near > -.25) & ~np.isin(k, (PAVING, SAND, ROCK, SNOW)), by.astype(int) - 1, k)
         out = np.where(r > 0, r - 1, k)
         if middles:
             keep = np.isin(k, (GRASS, FIELD, SCRUB, FOREST, SOIL))

@@ -35,7 +35,7 @@ export function layRoad(P: Float32Array, index: Uint32Array, d: CarriageDoc, gro
   // a paver rides over the lumps of a few hands' breadth that the ground has; by the kerb the two must meet
   const lie = (x: number, z: number, much: number): number => { const h = ground.height(x, z); return much ? h + ((ground.height(x + 0.8, z) + ground.height(x - 0.8, z) + ground.height(x, z + 0.8) + ground.height(x, z - 0.8)) / 4 - h) * 0.75 * much : h; };
   for (let i = 0; i < n; i++) {
-    const o = i * POINT, [x, z, y, s, t, v, hw, edge, use, street, stop] = P.subarray(o, o + POINT), own = y > GROUND, r = d.streets[street], up = use === USE.verge ? (edge > 0 ? 0.006 : -0.02) : crown(own ? edge + 0.3 : edge);
+    const o = i * POINT, [x, z, y, s, t, v, hw, edge, use, street, stop] = P.subarray(o, o + POINT), own = y > GROUND, r = d.streets[street], up = use === USE.verge ? (edge > 0 ? -0.045 : -0.02) /* it goes on under the tar, which crumbles */ : crown(own ? edge + 0.3 : edge);
     pos[i * 3] = x; pos[i * 3 + 1] = (own ? y : lie(x, z, Math.min(1, Math.max(0, edge - 0.3) / 1.5))) + up; pos[i * 3 + 2] = z;
     let nx = 0, nz = 0;
     if (!own) { nx = -slope(x, z, 1, 0); nz = -slope(x, z, 0, 1); }
@@ -197,7 +197,7 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
     // ---- cracks. Those across come every so many metres as the tar shrinks; those along follow the seams and the tracks
     const crack = (across: boolean, cell: number, share: N, thin: number, key: number, sealed: boolean): void => {
       const a = across ? s : t, b = across ? t : s, w = across ? ps : pt, c = a.div(cell).add(seed.mul(key)).toVar(), id = floor(c).toVar(), u = h2(id, seed.add(key)).toVar(), q = h2(id.add(0.4), seed.add(key)).toVar();
-      const go = noise(vec2(b.div(3.3).add(id.mul(0.37)), id.mul(0.173).add(seed))).b.sub(0.5).mul(across ? 1.3 : 0.7).add(noise(vec2(b.div(0.9), id.mul(0.29))).b.sub(0.5).mul(sealed ? 0.07 : 0.13)).toVar();
+      const go = noise(vec2(b.div(17).add(id.mul(0.37)), id.mul(0.173).add(seed))).b.sub(0.5).mul(across ? 1.3 : 0.7).add(noise(vec2(b.div(3.7), id.mul(0.29))).b.sub(0.5).mul(sealed ? 0.12 : 0.18)).toVar(); // it wanders; a wave shorter than a stride looks like a saw
       const d = abs(fract(c).sub(0.5).mul(cell).sub(q.sub(0.5).mul(cell * 0.4)).sub(go)).toVar();
       const upto = across ? smoothstep(-0.05, 0.05, q.mul(wide.mul(1.7)).sub(t.mul(select(u.mul(91).fract().greaterThan(0.5), 1, -1)).add(wide.mul(0.5)))) : smoothstep(0.35, 0.5, noise(vec2(s.div(47), id.mul(0.7).add(seed.mul(3)))).b);
       const half = float(thin).mul(noise(vec2(b.div(0.9), id)).g.mul(0.9).add(0.5)), on = line(d, half, w).mul(step(u, share)).mul(upto).mul(oneMinus(beside)).toVar();
@@ -229,15 +229,15 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
     const silt = smoothstep(0.75, 0.1, edge.add(n3.b.sub(0.5).mul(0.35))).mul(town).mul(oneMinus(bridge)).toVar();
     col.assign(mix(col, col.mul(vec3(0.80, 0.78, 0.74)), silt));
     slope.mulAssign(silt.mul(-0.4).add(1));
-    const wild = oneMinus(town).toVar(), soil = rgb(look.soil);
+    const wild = oneMinus(town).toVar(), soil = rgb(look.soil), loose = look.shoulder_open === 'gravel' || look.shoulder_open === 'paved';
     // and where there is no kerb the tar crumbles into the ground beside it, which is driven over the edge
     const bite = n1.b.mul(0.5).add(n3.g.mul(0.5)).toVar(), dust = smoothstep(0.55, 0.0, edge.add(bite.sub(0.5).mul(0.5))).mul(wild).mul(oneMinus(beside));
     col.assign(mix(col, soil.mul(1.25), dust.mul(0.55)));
     Discard(wild.mul(oneMinus(beside)).greaterThan(0.5).and(edge.lessThan(bite.mul(0.42).sub(0.13))));
     If(beside.greaterThan(0.5), () => {
-      const off = edge.negate().div(hw).clamp(0, 1), G = sampleLayer(layers, p.xz.div(1.0), float(7) as never);
+      const off = edge.negate().div(hw).clamp(0, 1), G = sampleLayer(layers, p.xz.div(loose ? 0.5 : 0.9), float(loose ? 7 : 0) as never); // chippings are a finger's breadth, not cobbles
       Discard(off.greaterThan(bite.mul(1.5).sub(0.1)));
-      col.assign(mix(soil, vec3(0.19, 0.18, 0.165), look.shoulder_open === 'gravel' ? 0.65 : 0.25));
+      col.assign(mix(soil, vec3(0.19, 0.18, 0.165), look.shoulder_open === 'gravel' ? 0.65 : loose ? 0.25 : 0));
       tint.assign(G.tint);
       slope.assign(vec2(G.relief.x, G.relief.y.negate()).mul(0.8));
       rough.assign(0.97);
