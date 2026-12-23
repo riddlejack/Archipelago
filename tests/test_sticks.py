@@ -190,3 +190,27 @@ def test_a_rail_somebody_pointed_at_stands_over_the_foot_of_its_fence():
     want = sorted([(-3, 1.1, -12), (2, 1.0, -10), (2, 1.3, -10), (2, 0, -10)])
     assert np.abs(np.array(ends) - want).max() < 0.2
     assert abs(np.mean(each[0]["r"]) - 0.07) < 0.005 and abs(np.mean(each[1]["r"]) - 0.055) < 0.005 and taken.any()
+
+
+def test_a_leaning_log_whose_foot_the_brush_hides_goes_on_down_to_the_ground():
+    from types import SimpleNamespace
+    from photocopy.camera import Camera
+    c = Camera(900, 600, y=1.7, f=700.0)
+    world = SimpleNamespace(height=lambda x, z: np.zeros(np.shape(np.atleast_1d(x))))
+    at = lambda *p: (lambda q: [float(q[0]) / 900, float(q[1]) / 600])(np.ravel(c.project(np.array([p]))[0]))
+    said = dict(logs=[[at(0, 1.9, -10), at(.5, .7, -10), .2], [at(-2, 1.2, -10), at(2, 1.1, -10), .1]], foot=[at(0, 0, -10)], photo="here")
+    u = dict(near=np.zeros((300, 450), np.float32), camera=c.scaled(450))
+    leg, rail = sticks.stand(u, world, np.full((600, 900, 3), 120, np.uint8), np.zeros((600, 900), np.uint8), said=sticks.pointed([said], "here")[0])[0]
+    a, b = np.array(leg["a"]), np.array(leg["b"])
+    foot = a + (a - b) / np.linalg.norm(a - b) * leg["past"]
+    assert -.5 < foot[1] < 0 and foot[0] > .6 and rail["past"] == 0
+
+
+def test_a_chip_of_wood_beside_a_log_goes_with_it():
+    a, of = np.zeros((600, 900), np.uint8), np.zeros((300, 450), bool)
+    a[100:500, 300:330] = 255  # the log
+    of[50:250, 150:165] = True
+    a[300:314, 332:344] = 255  # a chip along its side
+    a[300:330, 600:630] = 255  # a sign further on
+    left = sticks.without(a, of)
+    assert not left[:, :500].any() and left[315, 615]
