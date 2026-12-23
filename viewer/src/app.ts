@@ -495,6 +495,9 @@ export class App {
     const patience = this.trees.patience;
     this.trees.patience = Math.max(patience, 4);
     this.trees.update(camera, true);
+    this.plants.patience = 2.5;
+    this.plants.high = height;
+    this.plants.update(camera, true); // all at once: what comes up between one frame and the next is a smear
     try {
       for (let n = 0; n < samples; n++) {
         await new Promise((r) => requestAnimationFrame(r));
@@ -511,6 +514,9 @@ export class App {
       this.water.hold = flows;
       this.trees.patience = patience;
       this.trees.update(camera, true);
+      this.plants.patience = 1;
+      this.plants.high = 0;
+      this.plants.update(camera, true);
       this.busy = this.posing = false;
       this.temporal?.reset();
       this.resize();

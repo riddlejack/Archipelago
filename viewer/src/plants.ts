@@ -196,7 +196,7 @@ export class Plants {
     p.corners = p.herbs.texture();
     const leafy = p.material(sky);
     p.close = new Bunch(PIECES, 12000, leafy, true);
-    p.far = new Bunch(FEW, TAKEN ? 120000 : 30000, leafy, false);
+    p.far = new Bunch(FEW, TAKEN ? 120000 : 75000, leafy, false);
     p.tall = new Bunch(PIECES, 8000, leafy, true, true);
     p.group.add(p.close.mesh, p.far.mesh, p.tall.mesh);
     return p;
@@ -425,12 +425,19 @@ export class Plants {
     return m;
   }
 
+  /** How many times its triangles it may take, where a picture has time to be drawn; and how high that picture is, if not as the window. */
+  patience = 1;
+  high = 0;
+  private lastHigh = 0;
+
   update(camera: THREE.PerspectiveCamera, force = false): void {
     if (!this.ground) return;
+    const high = this.high || innerHeight, budget = BUDGET * this.patience;
     const e = camera.position, tan = Math.tan((camera.fov * Math.PI) / 360);
     this.shared.eye.value.copy(e);
-    this.shared.px.value = innerHeight / (2 * tan);
-    if (!force && this.last.distanceToSquared(e) < 0.16 && Math.abs(this.lastTurn.dot(camera.quaternion)) > 0.99996 && this.lastFov === camera.fov) return;
+    this.shared.px.value = high / (2 * tan);
+    if (!force && this.last.distanceToSquared(e) < 0.16 && Math.abs(this.lastTurn.dot(camera.quaternion)) > 0.99996 && this.lastFov === camera.fov && this.lastHigh === high) return;
+    this.lastHigh = high;
     this.last.copy(e);
     this.lastTurn.copy(camera.quaternion);
     this.lastFov = camera.fov;
@@ -442,9 +449,9 @@ export class Plants {
     for (let i = 0; i < (force ? 6 : 1); i++) {
       this.stand(e, force);
       const n = this.close.triangles * 2 + this.far.triangles;
-      const s = this.strain.value, want = Math.min(14, Math.max(zoom, s * (n / BUDGET) ** 0.9));
+      const s = this.strain.value, want = Math.min(14, Math.max(zoom, s * (n / budget) ** 0.9));
       // it settles over a few views, and holds still once it is near enough
-      if (Math.abs(want / s - 1) < 0.12 || (n < BUDGET && s === zoom)) break;
+      if (Math.abs(want / s - 1) < 0.12 || (n < budget && s === zoom)) break;
       this.strain.value = force ? want : s + (want - s) * 0.5;
       if (!force) { this.last.x = 1e9; break; }
     }
