@@ -577,7 +577,7 @@ out.assign(vec3(e.at, 1));
         // foam: sheets where a wave breaks, thinning to lace as it ages, and scattered caps where the wind is up
         // caps sit on the crests that stand highest, as many as the wind makes (Monahan and O'Muircheartaigh: 3.84e-6 U^3.41 of the sea)
         const crest = h0.w.mul(CREST * 0.62).add(h1.w.mul(CREST * 0.78)).add(wide.sub(0.5)), need = float(2.25).sub(U.div(11).log().mul(1.3)), seen1 = oneMinus(smoothstep(1.5, 6, wide1));
-        const cap = smoothstep(need.sub(0.35), need.add(0.75), crest).mul(0.85).mul(seen1).mul(shy).mul(step(3.5, U));
+        const cap = smoothstep(need.sub(0.35), need.add(0.75), crest).mul(0.7).mul(seen1).mul(shy).mul(smoothstep(4.5, 8, U)).mul(smoothstep(8, 60, K.fetch)); // and hardly any in a light wind or a fjord
 
         // where waves have been breaking the water is full of fine air, which turns it pale, and rags of foam drift about on it
         const surf = K.swell ? oneMinus(smoothstep(0.8, 2.3, m.y.div(m.z.mul(K.swell).max(0.05)))).mul(smoothstep(0.1, 0.6, m.z.mul(K.swell))).mul(smoothstep(0.1, 0.5, m.y)).toVar() : float(0);
