@@ -268,7 +268,7 @@ red campion | Silene dioica | disc | #c86a9c | .3-.8 | 1 | F.12 S.08 G.04 | celt
 # ---- Britain and Ireland, western and central Europe
 bell heather | Erica cinerea | heather | #3e4a2c | .15-.4 | 1.1 | S.7 R.18 G.14 | heath! england:.7 celtic:.35 atlheath! cantabria:.6 | bloom=#a0407c@7-9
 cross-leaved heath | Erica tetralix | heather | #55614a | .15-.4 | 1 | S.45 G.18 | heath:.8 england:.5 atlheath:.6 celtic:.2 | bloom=#cf98b0@7-9
-bracken | Pteridium aquilinum | bracken | #7a9032 | .5-1.4 | 1 | S.45 F.30 G.05 | celtic! england! heath:.6 atlheath! europe:.4 cantabria iberia:.2 medwest:.15 caucasus:.3 | aut=#96602c bare e=0-650
+bracken | Pteridium aquilinum | bracken | #7a9032 | .5-1.4 | 1 | S.8 F.45 G.05 | celtic! england! heath:.6 atlheath! europe:.4 cantabria iberia:.2 medwest:.15 caucasus:.3 | aut=#96602c bare e=0-650
 common gorse | Ulex europaeus | gorse | #46592a | .7-2 | 1 | S.14 G.006 F.01 | celtic! england! atlheath! heath:.35 cantabria:.7 laurel:.4 nzsouth:.25 nznorth:.3 nztussock:.2 | bloom=#ddb118@2-6 e=0-600
 western gorse | Ulex gallii | gorse | #465a2b | .3-.8 | 1.2 | S.22 G.012 | celtic! atlheath:.8 heath:.2 | bloom=#ddb118@7-10
 bramble | Rubus fruticosus | shrub | #44602a | .5-1.4 | 1.4 | S.18 F.09 G.0025 | england! europe! celtic atlheath nznorth:.2 nzsouth:.2 | bloom=#d9cfd4@6-8 aut=#7a4030 e=0-1100
