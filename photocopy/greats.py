@@ -972,13 +972,13 @@ def _moulded_arch(M, at, f, l, rim, foot=-1.4):
 
     with wearing(M, TRIM=(K.STONE, "#6e6659", WHOLE)):  # the mortar they lie in
         for i in range(len(P) - 1):
-            quad(M, [at(f * (l + .085), *q) for q in (P[i], P[i + 1], P[i + 1] + out[i + 1] * .74, P[i] + out[i] * .74)], front, TRIM)
+            quad(M, [at(f * (l + .085), *q) for q in (P[i], P[i + 1], P[i + 1] + out[i + 1] * 1.045, P[i] + out[i] * 1.045)], front, TRIM)
         for e in (1, -1):
             quad(M, [at(f * (l + .085), e * v, h) for v, h in ((half, foot), (half + .74, foot), (half + .74, spring), (half, spring))], front, TRIM)
     k = 2
     for i in range(0, len(P) - 1, k):
         j = min(i + k, len(P) - 1)
-        stone(P[i], P[j], out[i], out[j], .74 if i // k % 2 else 1.02, .12)
+        stone(P[i], P[j], out[i], out[j], 1.045, .12)
     y = np.linspace(foot, spring, max(1, round((spring - foot) / .66)) + 1)
     for e in (1, -1):
         for i in range(len(y) - 1):
@@ -1129,8 +1129,10 @@ def _london_tower(M, b, s, W):
                 o.lathe(M, p, [(.13, up + 6.5), (.3, up + 6.8), (.12, up + 7.05), (.12, up + 7.6), (.46, up + 7.95), (.14, up + 8.25), (.24, up + 8.6), (.03, up + 9.2)], 8, TRIM)
                 for h0 in (3.5, 13.4, 21.0, 29.6, 37.4):  # slits
                     for way in (d * f, n * e):
-                        q = np.array(p) + way * r * .925
-                        M.box(tuple(q), tuple(o.out(way)), (.14, .05), y + h0, y + h0 + 1.7, GLASS)
+                        q = np.array(p) + way * r * (1.04 if h0 < split else math.cos(math.pi / 8))  # on the face of the shaft: round below, eight-sided above
+                        with wearing(M, TRIM=(K.STONE, "#b1a897", WHOLE)):
+                            M.box(tuple(q), tuple(o.out(way)), (.27, .06), y + h0 - .22, y + h0 + 1.92, TRIM)
+                        M.box(tuple(q), tuple(o.out(way)), (.13, .07), y + h0, y + h0 + 1.7, GLASS)
         # the roof: steep slate cut off short, a crest of lead, and the crown
         rl, rw, peak = l - .7, w - .7, 13.4
         with wearing(M, PITCHED=(K.SLATE, "#727a70", 0)):  # green Westmorland slate
