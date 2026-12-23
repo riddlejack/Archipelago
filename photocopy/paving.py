@@ -187,6 +187,11 @@ def _turned(line) -> float:
     return float(np.abs(np.diff(np.unwrap(np.arctan2(d[:, 1], d[:, 0])))).sum() / max(line.length, 1))
 
 
+def ledges(w) -> list:
+    """The walls that hold up a bank or a yard (embank.py): paving ends at them, or it would climb up their face as one bent sheet."""
+    return [shapely.LineString(q[0]).buffer(.4, cap_style="flat") for q in w.data.get("embanked") or [] if len(q[0]) > 1]
+
+
 def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
     """(points, runs). A point: x, z, the way out over the pavement, how broad it is, how high, metres along, 1 where a
     wall ends it, and what `joints` adds: which way the slabs lie there, how far off their first joint is, and how high it is behind a kerb
@@ -210,6 +215,8 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
     own = shapely.STRtree([s.geom for s in plan.roads])
     ok = {id(s) for s in plan.kerbed}
     houses = shapely.STRtree(plan.houses) if plan.houses else None
+    fronts = np.asarray([*plan.houses, *ledges(w)], object)
+    stops = shapely.STRtree(fronts) if len(fronts) else None
     held = beds(plan)
     w.data.setdefault("laid", []).extend((q, surface.SCRUB) for q in held)
     w.data["walled"] = held  # (`garden` plants them)
@@ -246,10 +253,10 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
             hit = np.full(n, np.inf)
             np.minimum.at(hit, a, shapely.distance(pts[a], shapely.intersection(rays[a], sides[b])))
             wide = np.minimum(wide, hit / 2 + .02)
-            if houses is not None:
-                a, b = houses.query(rays, predicate="intersects")
+            if stops is not None:
+                a, b = stops.query(rays, predicate="intersects")
                 d = np.full(n, np.inf)
-                np.minimum.at(d, a, shapely.distance(pts[a], shapely.intersection(rays[a], np.asarray(plan.houses, object)[b])))
+                np.minimum.at(d, a, shapely.distance(pts[a], shapely.intersection(rays[a], fronts[b])))
                 wall = (d < np.where(np.isfinite(hit), wide, reach)).astype(float)
                 wide = np.where(wall > 0, d + .12, wide)
             if n > 5:  # no slivers up the gaps between houses
@@ -952,6 +959,7 @@ def yards(w, k: np.ndarray, grid) -> np.ndarray:
     if "paved" not in w.data:
         return k
     k, left = squares.rest(w, k, grid)
+    left = [g for g, _ in squares.apart([(g, 0) for g in left], ledges(w))]
     _, tint, h = _stone(w)
     laid = [q for q in h.walk if q[0] != TAR] + [q for q in h.foot if q[0] == STONE] or [(CONCRETE, 1)]
     houses = [q for f in w.data["near"].get("building", []) if not f.props.get("is_underground") for q in getattr(f.geom, "geoms", [f.geom]) if q.geom_type == "Polygon" and q.area > 12]
@@ -978,6 +986,8 @@ def lay(w) -> None:
         found = [(p, k) for g, k in found for q in [g.difference(edge)] for p in getattr(q, "geoms", [q]) if p.geom_type == "Polygon" and p.area > 4]
     if lots := squares.aprons(w, plan):
         found = [(g, CONCRETE) for g in lots] + [(p, k) for g, k in found for p in getattr(g.difference(shapely.union_all(lots)), "geoms", [g.difference(shapely.union_all(lots))]) if p.geom_type == "Polygon" and p.area > 6]
+    if banks := ledges(w):
+        found = squares.apart(found, banks)
     points, runs = seen(w, points, runs, tint)
     more, also = lanes(w, plan, len(points), shapely.union_all([g for g, _ in found]) if found else None)
     w.data["kerb_runs"] = runs = runs + also
@@ -992,7 +1002,7 @@ def lay(w) -> None:
     for first, n, *_ in w.data["kerb_runs"]:
         k = w.data["kerbs"][first:first + n]
         strips_.append(shapely.Polygon(np.concatenate([k[:, :2], (k[:, :2] + k[:, 2:4] * k[:, 4:5])[::-1]])))
-    trodden = squares.apart(trodden, strips_)
+    trodden = squares.apart(trodden, strips_ + ledges(w))
     squares.lay(w, plan.houses, trodden, tint, h.high)
     w.data["laid"] += [(g.buffer(-.75), surface.PAVING) for g, _ in trodden]  # the ground's own cells are too coarse for its edge
     w.data["walks"] = [g for g, _ in trodden]

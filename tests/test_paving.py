@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 import shapely
 
-from photocopy import surface, paving, stairs
+from photocopy import squares, surface, paving, stairs
 from photocopy.raster import Grid
 from photocopy.sources.overture import Feature
 
@@ -201,3 +201,11 @@ def test_a_flight_of_steps_lies_level_and_so_does_the_foot_of_the_wall_beside_it
     paving._paths(w)
     assert abs(w.height(0, 3.1) - w.height(0, 0)) < .4  # it was 1.8 m
     assert abs(w.height(6, 0) - w.height(-6, 0) - 3) < .1  # and climbs as before
+
+
+def test_no_slab_climbs_a_wall_that_holds_up_a_bank():
+    line = np.array([[0., 0.], [10., 0.]])
+    w = SimpleNamespace(data={"embanked": [(line, np.full(2, 3.), np.zeros(2), False, False)]})
+    yard = shapely.box(1, -5, 9, 5)
+    parts = [g for g, _ in squares.apart([(yard, 0)], paving.ledges(w))]
+    assert len(parts) == 2 and all(abs(g.distance(shapely.LineString(line)) - .4) < 1e-6 for g in parts)
