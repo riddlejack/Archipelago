@@ -893,7 +893,7 @@ def _trees(w: World):
     keep = free | (np.arange(len(P)) < len(T)) | ~g0.contains(P[:, 0], P[:, 1])
     P, i = P[keep], i[keep]
     P = trees.elbow_room(P, T[i, 4].astype(int), T[i, 5] == 0)
-    P = trees.off_road(P, T[i, 5] == 0, [(q, surface.width_of(f) / 2 + (1.1 if f.props.get("country") else .35)) for f in w.data["near"].get("segment", [])
+    P = trees.off_road(P, T[i, 5] == 0, [(q, surface.width_of(f) / 2 + (1.4 if f.props.get("country") else .3)) for f in w.data["near"].get("segment", [])
                                          if f.props.get("subtype") == "road" and f.props.get("class") in surface.CARRIAGE and not surface.raised(f)
                                          for q in getattr(f.geom, "geoms", [f.geom]) if q.length > 2])
     P, i = P[P[:, 3] > 0], i[P[:, 3] > 0]
