@@ -36,19 +36,34 @@ def suits(colour, bedded: float) -> dict[str, float]:
     return out
 
 
+def scores(w, colour, bedded: float) -> tuple[dict[str, float], dict]:
+    """How likely each kind is here, adding up to one, and what the map said."""
+    if isinstance(told := w.data.get("rock_kind"), str) and told in KINDS:  # somebody who knows has said
+        return {k: float(k == told) for k in KINDS}, {}
+    known = ROCK.at(w.frame.lat, w.frame.lon)
+    seen = suits(colour, bedded)
+    score = {k: seen[k] * (known["kinds"].get(k, 0) + .03) for k in KINDS}
+    total = sum(score.values())
+    return {k: v / total for k, v in score.items()}, known
+
+
+def usual(w, colour, bedded: float) -> np.ndarray:
+    """The colour of the kinds of rock it can be, each by how likely it is. A wall is a sliver from above, and grass, dust and glare are most of what is seen there."""
+    score, _ = scores(w, colour, bedded)
+    return np.exp(sum(score[k["id"]] * np.log(np.maximum(k["colour"], 1e-3)) for k in library.surfaces(PACK)["kinds"]))
+
+
 def choose(w) -> tuple[str, str, str, str]:
     """The kind, and for the receipt how it is known, where from, and more of it."""
-    if isinstance(told := w.data.get("rock_kind"), str) and told in KINDS:  # somebody who knows has said
-        return told, "mapped", "whoever built this world", ""
-    known = ROCK.at(w.frame.lat, w.frame.lon)
     many = np.concatenate([t[2][:: max(1, len(t[2]) // 500)] for t in w.data["cliffs"]])
-    seen, maps = suits(np.median(many, 0), w.data["rock"].bedded), known["kinds"]
-    score = {k: seen[k] * (maps.get(k, 0) + .03) for k in KINDS}
-    total, order = sum(score.values()), sorted(score, key=score.get, reverse=True)
-    if maps:
+    score, known = scores(w, w.data.get("rock_seen", np.median(many, 0)), w.data["rock"].bedded)
+    order = sorted(score, key=score.get, reverse=True)
+    if not known:
+        return order[0], "mapped", "whoever built this world", ""
+    if known["kinds"]:
         w.credits["rock"] = ROCK.FINE if known["formations"] else ROCK.CREDIT
-    by = f"{known['formations'][0]['name']}, on a geological map" if known["formations"] else "world map of the rock at the surface" if maps else ""
-    return order[0], "inferred", ", ".join(q for q in (by, "colour from above, and how the slope is stepped") if q), f"{score[order[0]] / total:.0%} sure; else {order[1]}"
+    by = f"{known['formations'][0]['name']}, on a geological map" if known["formations"] else "world map of the rock at the surface" if known["kinds"] else ""
+    return order[0], "inferred", ", ".join(q for q in (by, "colour from above, and how the slope is stepped") if q), f"{score[order[0]]:.0%} sure; else {order[1]}"
 
 
 def lend(w, doc: dict, out) -> int:

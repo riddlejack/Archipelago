@@ -2,7 +2,7 @@
 // that the geology of the place says, out of the library (library/make/stone.py): some metres of wall, drawn larger than life from afar; a block, a
 // metre or two of it; and the skin, half a millimetre a pixel. Each comes in once a fair part of it can be made out.
 import {
-  If, abs, atan, cos, cross, dFdx, dFdy, dot, float, floor, fract, length, log2, max, mix, mod, normalize, select, sign, sin, smoothstep, step, texture, vec2, vec3,
+  If, abs, atan, cos, cross, dFdx, dFdy, dot, float, floor, fract, length, log2, max, min, mix, mod, normalize, select, sign, sin, smoothstep, step, texture, vec2, vec3,
 } from './nodes';
 import { noiseTexture } from './noise';
 import { chance, dice } from './pick';
@@ -128,7 +128,8 @@ export class Grain {
         const w = show[i].mul(i === 0 ? 0.8 : 1).mul(i < last ? smoothstep(s.metres / 9000, s.metres / 2400, foot).mul(0.7).add(0.3) : 1).toVar();
         tint.mulAssign(mix(vec3(1), c, w));
         grad.addAssign(g.mul(w).mul(i < last - 1 ? ledge.oneMinus() : 1));
-        open.mulAssign(mix(float(1), smoothstep(0.02, 0.62, o).mul(0.75).add(0.25), w));
+        // a crack inside a crack is not darker for each size it is drawn in
+        open.assign(min(open, mix(float(1), smoothstep(0.02, 0.62, o).mul(0.7).add(0.3), w)));
       });
     }));
     // a face that has already turned from the survey's by a lot is not turned as much again
