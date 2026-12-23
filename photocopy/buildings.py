@@ -17,7 +17,6 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 import shapely
-from shapely.affinity import translate
 from scipy.spatial import cKDTree
 
 from . import carpentry, facades as fa, fronts
@@ -89,6 +88,9 @@ class Job:
     rail: list = field(default_factory=list)  # the deck's open sides
 
 
+OWN = 390.0  # how far along a moulding lies when it means: of the stone of the wall behind it (facade.ts)
+
+
 class Mesh:
     """Triangles, and the rows their walls refer to."""
 
@@ -96,10 +98,13 @@ class Mesh:
         self.P, self.N, self.U, self.K, self.R, self.T, self.rows = [], [], [], [], [], [], []
         self.items: list[tuple] = []  # what stands on the roof (rooftops.py)
         self.lie = (0.0, 0.0, 1.0, 0.0)  # a middle and a way for flat roofs' coverings to run
+        self.plain = False  # while it is, mouldings are of the wall's own stone, not the paler kind (OWN)
         self.rows.append([0.0] * ROW)  # row 0: roofs, trim, all that is not a wall with openings
 
     def face(self, pts, n, kind, uv=None, row=0):
         """A flat convex face, its corners anticlockwise seen from the side n points to."""
+        if self.plain and kind == TRIM:
+            uv = [(OWN, 0.0)] * len(pts)
         o = len(self.P)
         self.P += pts
         self.N += [n] * len(pts)
@@ -1141,7 +1146,7 @@ def raise_all(w, log) -> None:
     decks = [b for b in w.data.get("bridges") or [] if b.outline is not None]
     found = [q for q in _footprints(w) if q[0].get("class") != "bridge_structure"]
     # a map is right to half a metre, and a photo shows better how a house stands to its neighbours
-    found = [(q[0], translate(q[1], m[0], -m[1]), *q[2:]) if (m := (said.get(q[0]["id"], {}).get("told") or {}).get("moved")) else q for q in found]
+    found = told_of.placed(found, said)
     before = once.rows(w, found, said)
     found = [q for q in found if not said.get(q[0]["id"], {}).get("gone")] + before
     if before:
@@ -1217,6 +1222,7 @@ def raise_all(w, log) -> None:
             kin, fam = landmarks.look(what, p, where, poly.area, seed, w.place.get("cc") or "", lat)
             if p.get("belled") and kin.tower:
                 kin = replace(kin, tower=None)
+            kin = replace(kin, cross="none") if p.get("crossless") else kin
             p = {**p, "look": kin, "seen_towers": (said.get(key) or {}).get("towers")}
             fam = fronts.painted(said.get(key), fam)
             guess = guess or float(np.clip(0.26 * math.sqrt(poly.area) + 6, 7, 21))
@@ -1225,7 +1231,7 @@ def raise_all(w, log) -> None:
                 floors = known.storeys(home, poly.area, count > 70 and beside > 1, np.random.default_rng(seed + 9))
                 floors = min(floors, 3) if lone or apart else floors
             fam = fa.choose(p, guess or seen or (floors * 2.9 + .5 if home else 8), poly.area, where, rng, block, bool(lone), bool(count > 160), year, quay if near and shore and shore(xy[:, 0], xy[:, 1])[0].min() < 9 else home, known.lean, max(0.0, mean - base))
-            if not home:
+            if not home or known.roofs:
                 fam = vernacular.roofed(fam, known, guess or seen or 8, w.place.get("cc") or "", np.random.default_rng(seed + 11))
             fam = known.painted(fam, "flats" if poly.area > 420 else "house", seed)
             read = said.get(key) or {}
