@@ -74,6 +74,8 @@ export class PhotoLayer {
   readonly match = uniform(0);
   /** 1 to show the place in its own colours on the photo's spot too, and the photo as it was before anybody edited it */
   readonly truth = uniform(0);
+  /** How high the sun stood, in degrees: by night the light itself is coloured, by lamps and northern lights, and no satellite has measured by it. */
+  readonly sun = uniform(90);
   /** 1 on the photo's own spot, where it needs no distances and is laid on last, at the window's full sharpness (`print`); 0 a step away */
   private readonly exact = uniform(0);
   /** the camera as it stands, where `proj` may be that camera moved about within a pixel (temporal.ts) */
@@ -274,8 +276,10 @@ export class PhotoLayer {
       // a photo is a camera's taste and often somebody's edit. On its spot the place is lent its colours, to lie under it line for line and shade for
       // shade; a few steps off both are given back their own hues, and only light and dark stay as the photo has them. Far land and the sky wear
       // the air of that hour, which nothing but the photo has measured
-      const real = max(this.truth, away1).mul(oneMinus(smoothstep(2500, 7000, z))).toVar(), learnt = min(this.match.mul(1.43), 1).toVar();
-      const plainly = (c: N) => c.add(this.undo.sample(c.mul(SCALE).add(SHIFT)).level(0).rgb.mul(real)).clamp(0, 1);
+      const real = max(this.truth, away1).mul(oneMinus(smoothstep(2500, 7000, z))).mul(smoothstep(-9, -3, this.sun)).toVar(), learnt = min(this.match.mul(1.43), 1).toVar();
+      // at dusk what is bright and warm is a lamp, a lit window or a car gone by, and keeps its own colour
+      const lamp = (c: N) => smoothstep(0.62, 0.85, c.r).mul(smoothstep(0.14, 0.34, c.r.sub(c.b))).mul(oneMinus(smoothstep(-1, 3, this.sun)));
+      const plainly = (c: N) => c.add(this.undo.sample(c.mul(SCALE).add(SHIFT)).level(0).rgb.mul(real).mul(lamp(c).oneMinus())).clamp(0, 1);
       const bright = (c: N) => dot(c, vec3(...BRIGHT)).add(0.004);
       // black and white stay where they are, and what lies between is drawn toward them
       const mid = shown.clamp(0, 1).pow(this.bend).toVar(), g = this.punch.y;
