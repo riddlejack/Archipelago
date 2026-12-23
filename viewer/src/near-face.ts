@@ -66,6 +66,13 @@ export class NearFace {
   /** One tile of the plain mesh: its triangles in pairs, each pair a square (cliffs.ts). */
   add(g: THREE.BufferGeometry): void { this.tiles.push({ g }); }
 
+  /** A tile has another mesh now (hew.ts). */
+  swap(from: THREE.BufferGeometry, to: THREE.BufferGeometry): void {
+    const t = this.tiles.find((q) => q.g === from);
+    if (t) t.g = to;
+    this.last.at.x = 1e9; // choose again
+  }
+
   /** Where the plain mesh goes: under the fine one, as deep as that may sink. */
   sunk(nk: N): N {
     return Fn(() => {
@@ -91,7 +98,9 @@ export class NearFace {
       // rounded between its corners as their normals say, or metre-wide squares would show at the edge of a rock
       const pull = (c: number) => p.sub(normalize(M[c].xyz).mul(dot(p.sub(P[c].xyz), normalize(M[c].xyz))));
       const round = mix(mix(pull(0), pull(1), uv.x), mix(pull(3), pull(2), uv.x), uv.y);
-      p.assign(mix(p, round, much.mul(0.6)));
+      // (but not over a sharp corner, where that would raise a lip)
+      const alike = smoothstep(0.76, 0.95, length(lay(M.map((q) => normalize(q.xyz)))));
+      p.assign(mix(p, round, much.mul(0.6).mul(alike)));
       nk.assign(vec4(n, n4.w));
       paint.assign(lay(four(2)));
       const w = lay(four(3)).toVar();

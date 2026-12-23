@@ -302,6 +302,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     doc["kp"] = w.data.get("kp")
     doc["rings"], doc["reliefs"] = rings, relief.pack(w, W)
     doc["column"] = column.pack(w, W)
+    doc["snow"] = surface.patchy(w)
     doc["close"] = close.pack(w, W)
     if w.data["near"].get("segment"):
         doc["marks"] = W.image("marks", _marks(w), 85)
