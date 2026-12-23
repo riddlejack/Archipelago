@@ -1102,6 +1102,49 @@ def _swept(alpha: np.ndarray, hand: np.ndarray, q: np.ndarray, f: float) -> np.n
     return np.where(cv2.dilate(drop[lab].astype(np.uint8), np.ones((5, 5), np.uint8)) > 0, 0, alpha).astype(np.uint8)
 
 
+def _browsed(alpha: np.ndarray, u: dict, q: np.ndarray, world, image: np.ndarray, low: float = 2.0) -> np.ndarray:
+    """Without the grass and the low brush that was cut out with a fence or a gate: plants grow there in the world (`bushes`), and a sheet of
+    them, seen from beside the camera, is a green rag on the ground. What is taller, or is no plant, stays."""
+    if u.get("leafy") is None or u.get("flat") is None:
+        return alpha
+    (h, w), c = q.shape, u["camera"]
+    on = (q > 0) & (cv2.resize(alpha, (w, h), interpolation=cv2.INTER_AREA) > 20)
+    y, x = np.nonzero(on)
+    if not len(y):
+        return alpha
+    R = c.rays(np.column_stack([x + .5, y + .5]))
+    P = c.position + R * (1 / q[y, x] / (R @ -c.rotation()[:, 2]))[:, None]
+    tall = np.zeros((h, w), bool)
+    tall[y, x] = P[:, 1] - np.ravel(world.height(P[:, 0], P[:, 2], "ground")) > low
+    one = np.ones((3, 3), np.uint8)
+    whole = cv2.dilate(q, one) < 1.25 * cv2.erode(q, one)  # (what stands at one distance hangs together, not what is seen behind it)
+
+    def drop(green: np.ndarray, sure: np.ndarray) -> np.ndarray:
+        lab, n = ndimage.label(green)
+        count = lambda v: np.bincount(lab.ravel(), v.ravel(), minlength=n + 1)
+        size = np.maximum(count(np.ones(lab.shape)), 1)
+        out = (count(sure) > 0) & (count(tall) < .35 * size)
+        out[0] = False
+        return cv2.dilate(out[lab].astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+
+    # a rail among leaves is read as leaves: only what is broader goes, and then all of it
+    k = 2 * max(2, round(.006 * w)) + 1
+    green = (on & whole & (u["leafy"] > .5)).astype(np.uint8)
+    gone = drop(cv2.morphologyEx(green, cv2.MORPH_CLOSE, one), cv2.morphologyEx(green, cv2.MORPH_OPEN, np.ones((k, k), np.uint8)))
+    # grass seen through the bars of a gate is read as gate, but no wood is green (weathered, it is grey)
+    r, g, b = np.moveaxis(cv2.GaussianBlur(cv2.resize(image, (w, h), interpolation=cv2.INTER_AREA), (0, 0), 3).astype(np.float32), -1, 0)
+    grass = (on & whole & ~gone & (g > .97 * r) & (b < .8 * g)).astype(np.uint8)
+    gone |= drop(grass, cv2.morphologyEx(grass, cv2.MORPH_OPEN, np.ones((k, k), np.uint8)))
+    big = lambda v: cv2.resize(v.astype(np.uint8), alpha.shape[::-1], interpolation=cv2.INTER_NEAREST) > 0
+    left = np.where(big(gone), 0, alpha).astype(np.uint8)
+    # what little is left where a green thing stood was its rim
+    lab, n = ndimage.label(left > 40)
+    small = np.bincount(lab.ravel(), minlength=n + 1) < (.02 * alpha.shape[1]) ** 2
+    small &= np.bincount(lab.ravel(), big(cv2.dilate(gone.astype(np.uint8), one)).ravel(), minlength=n + 1) > 0
+    small[0] = False
+    return np.where(small[lab], 0, left).astype(np.uint8)
+
+
 def lone(q: np.ndarray, alpha: np.ndarray, taken: np.ndarray | None = None) -> np.ndarray:
     """Every small thing that stands by itself, a sign on its hooks, a lamp, at one distance: read pixel by pixel, its edge trails off toward what is behind."""
     h, w = q.shape
@@ -1166,6 +1209,7 @@ def write(path, u: dict, world, image: np.ndarray | None = None, shown: dict | N
         q = lone(q, a, round_)
         a = (a * (1 - cv2.resize(sprawl(q, u["camera"], stands & (cv2.resize(a, stands.shape[::-1], interpolation=cv2.INTER_AREA) > 60)), a.shape[::-1], interpolation=cv2.INTER_LINEAR))).astype(np.uint8)
         a = _swept(a, hand | ((q <= 0) & ~u["above"] & (u["survey"] > 1 / 12)), q, u["camera"].f)
+        a = _browsed(a, u, q, world, image)
         Image.fromarray(np.dstack([a, broken, level(u, image, a.shape)])).save(path.with_name(name), quality=88, method=5)
         more["cut"] = name
     v = (np.round(q / max(top, 1e-6) * 32767).astype(np.uint16) << 1) | known.astype(np.uint16)
