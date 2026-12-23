@@ -19,7 +19,7 @@ import type { Ring, Source, WorldDoc } from './load';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
-export interface PavingDoc { carriage?: CarriageDoc; /** squares and terraces: photocopy/squares.py */ squares?: { points: number; at: string; index: string }; skins?: { steep: number; list: Surface[] }; /** the library's material for each kind of pavement */ laid?: (string | null)[]; points: number; kerbs: string; strips: number; paint: string; /** first point, how many, surface, tint, the kerb's two colours, length of a painted band, a number of its own */ runs: number[][]; /** studs for the blind: x, z, the way in, how long, how deep, how far in, colour, bars instead */ mats?: number[][] }
+export interface PavingDoc { carriage?: CarriageDoc; /** squares and terraces: photocopy/squares.py */ squares?: { points: number; at: string; index: string }; skins?: { steep: number; list: Surface[] }; /** the library's material for each kind of pavement */ laid?: (string | null)[]; points: number; kerbs: string; strips: number; paint: string; /** first point, how many, surface, tint, the kerb's two colours, length of a painted band, a number of its own */ runs: number[][]; /** studs for the blind: x, z, the way in, how long, how deep, how far in, colour, bars instead */ /** along the middle of the open road: x, z, yaw, is it yellow */ studs?: { kind: 'iron' | 'plastic'; at: number[][] }; mats?: number[][] }
 
 /** x, z, the way in, how broad, how high, metres along, a wall at its end, which way the slabs lie, how far off their first joint is, how high it is behind the kerb */
 const TILE = 128;
