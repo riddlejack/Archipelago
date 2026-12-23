@@ -394,3 +394,20 @@ def test_a_bush_the_photo_shows_is_planted_and_a_wall_is_not():
     B = U.bushes(u, world)
     assert len(B) and np.abs(B[:, 0]).max() < 2.5 and .7 < B[:, 2].max() < 1.5
     assert len(U.bushes(u | dict(leafy=0 * leafy), world)) == 0
+
+
+def test_nothing_is_planted_that_hides_what_the_photo_shows():
+    import base64
+    from types import SimpleNamespace
+    c = Camera(width=1000, height=750, pitch=-4, f=800)
+    Y, X = np.mgrid[0:750, 0:1000]
+    R = c.rays(np.column_stack([X.ravel() + .5, Y.ravel() + .5]))
+    d = np.where(R[:, 1] < -1e-3, -c.y / np.minimum(R[:, 1], -1e-3) * (R @ -c.rotation()[:, 2]), np.inf)  # bare flat ground and the sky
+    near = np.where(np.isfinite(d), 1 / d, 0).reshape(750, 1000).astype(np.float32)
+    (a, b), _ = c.project(np.array([[3., 0, -10.], [3., 2.2, -10.]]))
+    near[int(b[1]):int(a[1]), int(a[0]) - 60:int(a[0]) + 60] = .1  # a tall bush, ten metres off
+    got = U.ceiling(dict(near=near, free=np.full((750, 1000), 1 / 600, np.float32), camera=c), SimpleNamespace(height=lambda x, z, what="top": np.zeros(np.shape(x))))
+    top = np.frombuffer(base64.b64decode(got["tops"]), np.uint8).reshape(got["n"], got["n"])
+    at = lambda x, z: int(top[int((z - got["z"]) / got["cell"]), int((x - got["x"]) / got["cell"])])
+    assert at(-2, -10) < 14 and at(0, -20) < 14  # knee-high at most
+    assert at(3, -9.9) > 30 and at(0, 10) == 255  # as tall as it likes; and behind the photographer nobody knows

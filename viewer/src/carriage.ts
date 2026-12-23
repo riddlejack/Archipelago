@@ -298,6 +298,7 @@ function paintMaterial(S: Surfaces): THREE.MeshStandardNodeMaterial {
     const p = positionWorld, dist = length(p.sub(cameraPosition)), dx = dFdx(p.xz).toVar(), dy = dFdy(p.xz).toVar(), T = laid(S, TAR, p.xz, dx, dy), near = smoothstep(26, 5, dist).toVar();
     const code = floor(at.w.add(0.5)).toVar(), colour = vec3(0).toVar();
     PAINTS.forEach((c, i) => colour.addAssign(vec3(c[0], c[1], c[2]).mul(step(abs(code.sub(i)), 0.5))));
+    colour.assign(mix(colour, vec3(0.115, 0.108, 0.10), step(1.4, at.z).mul(0.42))); // a whole lane of colour is driven dull within a year
     const n9 = noise(p.xz.div(2.3)).toVar(), n4 = noise(p.xz.div(0.41)).toVar(), n0 = noise(p.xz.div(0.093)).b;
     // how much of it is gone, and what goes first
     const gone = min(of.x, 0.8), first = n4.b.mul(0.42).add(n0.mul(0.30)).add(n9.g.mul(0.28)).add(T.height.mul(60).clamp(-0.12, 0.12).negate().mul(near)).toVar(), soft = mix(float(0.16), float(0.055), near);

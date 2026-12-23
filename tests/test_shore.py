@@ -6,7 +6,7 @@ import math
 import numpy as np
 import pytest
 
-from photocopy import bigwall, bundle, cliffs, coast, parts, strand, upright
+from photocopy import bigwall, bundle, cliffs, coast, parts, squeeze, strand, upright
 from photocopy.camera import Camera
 
 from test_land import TOP, world
@@ -108,8 +108,7 @@ def test_a_scanned_wall_is_hung_and_the_land_cut_back(wall, tmp_path):
     W = bundle.Writer(tmp_path)
     d = bigwall.pack(w, W)[0]
     assert d["columns"] * d["step"] == pytest.approx(300, abs=2) and (tmp_path / d["colour"]).is_file()
-    import gzip
-    o = np.frombuffer(gzip.decompress((tmp_path / d["off"]).read_bytes()), np.uint16).reshape(d["rows"], d["columns"])
+    o = np.frombuffer(squeeze.unpack((tmp_path / d["off"]).read_bytes()), np.uint16).reshape(d["rows"], d["columns"])
     out = d["out"][0] + (o - 1.0) * d["out"][1]
     assert abs(out[50, 150] - 12) < .2 and abs(out[50, 60]) < .2 and o[50, 60] > 0
     assert math.isclose(d["foot"], -e, abs_tol=.01)
