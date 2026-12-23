@@ -5,6 +5,7 @@ import * as THREE from 'three/webgpu';
 import {
   Fn, If, attribute, dot, float, int, ivec2, length, max, mix, normalize, positionLocal, positionGeometry, select, smoothstep, textureLoad, uniform, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
+import { sharp } from './stone';
 import { REACH, type Grain } from './grain';
 import type { Skin } from './cliffs';
 
@@ -113,7 +114,8 @@ export class NearFace {
       const dist = length(p.sub(this.grain.eye)).toVar();
       at.assign(p.sub(big)); // where it stood before its big forms were given it
       const gap = max(length(P[1].xyz.sub(P[0].xyz)), length(P[3].xyz.sub(P[0].xyz))).div(own).toVar();
-      const to = this.grain.lift(p, n, face, dist.mul(this.pixel), gap, this.px ? select(w.z.greaterThan(0.5), float(this.px), float(0)) : float(0), much.mul(smoothstep(0.5, 0.88, dot(bent, face)))); // on the flank of a big form, relief pushed out the wall's way would fold into blades
+      const seen = this.px ? sharp(float(this.px), length(bent.xz)) : null, known = seen ? select(w.z.mul(seen.on).greaterThan(0.5), seen.px, float(0)) : float(0);
+      const to = this.grain.lift(p, n, face, dist.mul(this.pixel), gap, known, much.mul(smoothstep(0.5, 0.88, dot(bent, face)))); // on the flank of a big form, relief pushed out the wall's way would fold into blades
       p2.assign(to.p2);
       // (its own relief was worked out for the wall as it was: the big forms turn it by as much as they turned that)
       n2.assign(normalize(to.n2.add(bent.sub(face))));

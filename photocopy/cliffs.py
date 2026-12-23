@@ -1201,12 +1201,76 @@ def skin(w, log=None) -> None:
             got = at[use], N[use], C[use], A[use], inv.reshape(-1, 4)
         return got
     with ThreadPoolExecutor(4) as ex:
-        w.data["cliffs"] = [q for q in ex.map(one, zip(jobs, v)) if q is not None]
+        tiles = [q for q in ex.map(one, zip(jobs, v)) if q is not None]
+    if w.data.get("upright") and not w.data.get("column") and b >= .5:
+        _follow(w, tiles)
+    w.data["cliffs"] = [q for q in (_tucked(w, q) for q in tiles) if q is not None]
     _cache.clear()
     n = sum(len(q[4]) for q in w.data["cliffs"])
     w.note("rock faces", "invented", "", f"{n:,} pieces of ledge and crack grown out of the surveyed slope, a few metres at most; which way the rock is bedded is a guess from the ground above it")
     if log:
         log(f"cliffs: {n:,} quads in {len(w.data['cliffs'])} tiles, {'bedded' if b > .5 else 'massive'} ({b:.2f}), rock {np.round(tint, 3)}")
+
+
+def _follow(w, tiles) -> None:
+    """A wall that truly stands further out than the survey has it has clifftop behind its brink, not the survey's slope: there the ground comes up to
+    the top of the skin, with the earth and the colour of what lies beside it, all but the last step to the brink. Plants and paths come after."""
+    g, a = w.grids[0], w.ground[0]
+    P, N = (np.vstack([q[k] for q in tiles]) for k in (0, 1))
+    m = g.contains(P[:, 0], P[:, 2], 1)
+    P, N = P[m], N[m]
+    j, i = (np.clip(np.floor((P[:, k] - c + g.half) / g.cell).astype(int), 0, g.n - 1) for k, c in ((2, g.cz), (0, g.cx)))
+    at, o = j * g.n + i, np.argsort(P[:, 1], kind="stable")
+    top, flat = np.full(g.n * g.n, -np.inf), np.zeros(g.n * g.n)
+    top[at[o]], flat[at[o]] = P[o, 1], N[o, 1]  # the highest there has the last word
+    top, flat = top.reshape(a.shape), flat.reshape(a.shape)
+    k = int(44 / g.cell) | 1
+    lo, hi = ndimage.minimum_filter(a, k), ndimage.maximum_filter(a, k)
+    on = (flat > .7) & (top - a > .15) & (top - a < 6) & (hi - lo > 14) & (top - lo > .62 * (hi - lo)) & (top < hi + .5)
+    on = ndimage.binary_opening(ndimage.binary_closing(on, iterations=2) & np.isfinite(top), iterations=1)
+    level = (w.data["cliff_steep"][0] < .05) & (a - lo > .62 * (hi - lo))
+    lab, n = ndimage.label(on | level)  # only what the clifftop goes on into, not a ledge in the wall
+    on &= np.isin(lab, np.unique(lab[level & ndimage.binary_dilation(on, iterations=2)]))
+    inner = ndimage.binary_erosion(on | level, iterations=1) & on
+    if inner.sum() * g.cell**2 < 20:
+        return
+    # it goes over into the old ground without a step
+    lift = np.where(inner, top + .08 - a, 0)
+    soft = ndimage.gaussian_filter(lift, 1.2 / g.cell) / np.maximum(ndimage.gaussian_filter((inner | level).astype(np.float32), 1.2 / g.cell), .2)
+    lift = np.where(inner, np.maximum(soft, lift), np.where(level, np.minimum(soft, 1.5), 0)).astype(np.float32)
+    w.ground[0] = w.ground[0] + lift
+    w.data["under"][0] = np.where(inner, w.ground[0], w.data["under"][0] + lift).astype(np.float32)
+    w.data["cliff"][0] = w.data["cliff"][0] & ~inner
+    w.data["cliff_steep"][0] = np.where(inner, 0, w.data["cliff_steep"][0]).astype(np.float32)
+    cls, c = w.data["classes"][0].copy(), w.data["colours"][0].copy()
+    m = np.kron(inner, np.ones((len(cls) // g.n,) * 2, bool))
+    from_ = np.kron(level & ~ndimage.binary_dilation(on, iterations=2), np.ones((len(cls) // g.n,) * 2, bool)) & (cls != surface.ROCK)
+    if from_.any():
+        r, q = ndimage.distance_transform_edt(~from_, return_distances=False, return_indices=True)
+        cls[m], c[m] = cls[r[m], q[m]], c[r[m], q[m]]
+        w.data["classes"][0], w.data["colours"][0] = cls, c
+    w.note("clifftops", "inferred", "", f"{inner.sum() * g.cell**2:.0f} m2 behind the brink of a wall that photographs place further out than the air survey does; the ground there is taken to go on level")
+
+
+def _tucked(w, tile):
+    """A tile of the skin without what of it only lies on level ground. A wall that was moved to its true place takes the skin behind its brink
+    along, many metres back over the clifftop: a sheet of rock a hand above the turf. There it goes under, and the ground is seen."""
+    at, N, C, A, Q = tile
+    g, x, y, z = w.grids[0], *at.T
+    f = ndimage.gaussian_filter(w.ground[0], .8)
+    lies = w.data["under"][0]
+    over = y - g.sample(lies, x, z)
+    ramp = lambda v, a, b: np.clip((v - a) / (b - a), 0, 1)
+    t = ramp(N[:, 1], .55, .75) * ramp(over, 1.3, .8) * ramp(g.sample(w.data["cliff_steep"][0], x, z), .2, .05) * ramp(g.sample(np.hypot(*np.gradient(f, g.cell)), x, z), 1.0, .8) * g.contains(x, z, 2)
+    if t.max() <= 0:
+        return tile
+    at = at.copy()
+    at[:, 1] -= t * np.maximum(over + .35, 0)
+    Q = Q[~(t[Q] > .9).all(1)]
+    if not len(Q):
+        return None
+    use, inv = np.unique(Q, return_inverse=True)
+    return at[use], N[use], C[use], A[use], inv.reshape(-1, 4)
 
 
 def _order(n: int, Q: np.ndarray) -> np.ndarray:
