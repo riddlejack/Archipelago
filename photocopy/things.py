@@ -69,7 +69,7 @@ PLANS = {"round": [(math.cos(a), math.sin(a)) for a in np.linspace(0, 2 * math.p
 MOST, TIMES, PIECES = 160, 200, 60_000  # parts to a thing, times a part may be repeated, triangles to a thing (a member counts for twelve)
 SHOWS = {"faces": 6}  # what a screen may show: the shape of board in screens.ts that shows it
 SAYINGS = {"天下為公": paifang.WORDS}  # the few that gates all over the world bear; each character's strokes
-WIDE, TALL = 400, 450  # metres: how far a thing may reach from its spot, and how high
+WIDE, TALL = 400, 850  # metres: how far a thing may reach from its spot, and how high
 
 
 # How each letter is written, in single strokes, on a sheet 4 wide and 6 high: right and up of its lower left corner.
