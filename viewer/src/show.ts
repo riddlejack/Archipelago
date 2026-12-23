@@ -5,6 +5,7 @@ import { Rig, type Mode } from './controls';
 import type { PhotoDoc, Pose, ViewDoc } from './load';
 import { Marks } from './marks';
 import { standing } from './photo';
+import { Sound } from './sound';
 import { Ui } from './ui';
 
 const HOUR = 3600000;
@@ -16,6 +17,7 @@ export class Show {
   readonly rig: Rig;
   readonly marks: Marks;
   readonly ui: Ui;
+  readonly sound: Sound;
   private readonly taken: number;
   private ms: number;
   private stick = false;
@@ -32,6 +34,7 @@ export class Show {
     this.rig = new Rig(app.camera, app.renderer.domElement, app.terrain);
     this.rig.still = calm;
     this.marks = new Marks(doc, app.terrain, url, document.body);
+    this.sound = new Sound(app);
     this.ui = new Ui(doc, {
       photo: (d) => void this.open(d),
       view: (v) => void this.visit(v),
@@ -47,6 +50,7 @@ export class Show {
       truth: (on) => { this.plain = on; },
       shutter: () => void this.expose(),
       film: () => void this.film(),
+      sound: (on) => { if (on) void this.sound.start(); else this.sound.stop(); },
     }, url, back);
     this.marks.onOpen = (d) => void this.open(d);
     this.rig.onMode = (m) => {
@@ -55,6 +59,7 @@ export class Show {
     };
     this.rig.onTap = (x, y) => this.tap(x, y);
     this.lampHandle();
+    if (app.q.has('sound')) this.listen();
     this.hour(this.localHour(), false);
     addEventListener('keydown', (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).tagName === 'INPUT') return;
@@ -65,11 +70,19 @@ export class Show {
       else if (e.code === 'KeyN') this.ui.pressed('names');
       else if (e.code === 'KeyC') this.ui.pressed('truth');
       else if (e.code === 'KeyL') void this.expose();
+      else if (e.code === 'KeyM') this.ui.pressed('sound');
       else if (e.code === 'KeyH') document.body.toggleAttribute('data-ui');
       else if (e.code === 'Space' && app.photo.current) { e.preventDefault(); if (this.comparing) void this.sweep(this.lampAt > 0.5 ? 0 : 1); else void this.open(app.photo.current); }
       else if (n >= 1 && doc.photos[n - 1]) void this.open(doc.photos[n - 1]);
       else if (n >= 1 && doc.views?.[n - 1 - doc.photos.length]) void this.visit(doc.views[n - 1 - doc.photos.length]);
     });
+  }
+
+  /** `&sound` in the address: on at the first touch, for no page may make a noise before one. */
+  private listen(): void {
+    const off = () => { for (const t of ['pointerup', 'keydown'] as const) removeEventListener(t, first, true); };
+    const first = (e: Event) => { off(); if (!this.sound.on && !(e instanceof KeyboardEvent && e.code === 'KeyM') && !(e.target as Element).closest?.('[data-k="sound"]')) this.ui.pressed('sound'); };
+    for (const t of ['pointerup', 'keydown'] as const) addEventListener(t, first, true);
   }
 
   // ---------------------------------------------------------------- time and light
@@ -239,6 +252,7 @@ export class Show {
   update(dt: number): void {
     for (const a of [...this.anims]) if (!a(dt)) this.anims.delete(a);
     this.rig.update(dt);
+    this.sound.update(dt);
     const a = this.app, L = a.photo;
     if (a.shutter.open.value && this.rig.moving) { a.shut(); this.ui.tip(null); }
     if (!this.comparing && L.current && this.rig.mode !== 'stand') {

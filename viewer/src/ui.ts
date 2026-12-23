@@ -18,6 +18,7 @@ const ICON: Record<string, string> = {
   shutter: '<circle cx="12" cy="12" r="8.500"/><path d="M12 3.500l4 7M20 9.500h-8M18.500 17.500l-4-7M12 20.500l-4-7M4 14.500h8M5.500 6.500l4 7"/>',
   truth: '<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3"/>',
   film: '<rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 11l6-3v8l-6-3z"/>',
+  sound: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15 9.200a4 4 0 0 1 0 5.600M17.600 6.600a7.700 7.700 0 0 1 0 10.800"/>',
   photo: '<rect x="4" y="5" width="16" height="14" rx="1.500"/><path d="M4 16l5-5 4 4 2-2 5 4"/>',
 };
 const icon = (n: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
@@ -43,6 +44,7 @@ export interface Handlers {
   truth(on: boolean): void;
   shutter(): void;
   film(): void;
+  sound(on: boolean): void;
 }
 
 export class Ui {
@@ -95,6 +97,7 @@ export class Ui {
     const tool = (k: string, label: string, f: (b: HTMLButtonElement) => void) => {
       const b = h(`<button type="button" title="${label}" aria-label="${label}">${icon(k)}</button>`) as HTMLButtonElement;
       b.addEventListener('click', () => f(b));
+      b.dataset.k = k;
       this.buttons.set(k, b);
       tools.append(b);
       return b;
@@ -108,6 +111,7 @@ export class Ui {
     tool('names', 'Names (N)', (b) => on.names(flip(b))).setAttribute('aria-pressed', 'true');
     tool('receipt', 'What is real here', () => this.sheet.toggleAttribute('open'));
     if (doc.photos.length) tool('truth', 'The photo without its edit, in the colours of the place (C)', (b) => on.truth(flip(b)));
+    tool('sound', 'Sound (M)', (b) => on.sound(flip(b))).setAttribute('aria-pressed', 'false');
     tool('shutter', 'Long exposure (L)', () => on.shutter());
     tool('still', 'Save a picture', () => on.still());
     if (typeof MediaRecorder !== 'undefined') tool('film', 'Film a short clip', () => on.film());
