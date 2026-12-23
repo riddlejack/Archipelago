@@ -63,32 +63,65 @@ def find(image: np.ndarray) -> tuple[np.ndarray, np.ndarray | None]:
     return back(m), back(p)
 
 
-def whole(who: np.ndarray, near: np.ndarray) -> np.ndarray:
+def _lots(v: np.ndarray, least: int = 150) -> list[float]:
+    """Where to cut people's distances, given as logarithms, into lots of them: where fewest lie, as long as each lot is somebody's size."""
+    from scipy import ndimage
+    lo, hi = np.percentile(v, [1, 99])
+    if hi - lo < .3:
+        return []
+    count = ndimage.gaussian_filter1d(np.histogram(v, 96, (lo, hi))[0].astype(float), 2.5)
+    at, cuts = np.linspace(lo, hi, 97)[:-1] + (hi - lo) / 192, []
+    for i in np.argsort(count):
+        ends = sorted([lo, *cuts, at[i], hi])
+        share = np.histogram(v, ends)[0]
+        if len(cuts) < 3 and np.diff(ends).min() > .22 and share.min() > max(.05 * len(v), least):
+            j = int(np.searchsorted(ends, at[i]))
+            left, right = count[(at > ends[j - 1]) & (at < at[i])], count[(at > at[i]) & (at < ends[j + 1])]
+            if len(left) and len(right) and count[i] < .55 * min(left.max(), right.max()):
+                cuts.append(at[i])
+    return sorted(float(c) for c in cuts)
+
+
+def whole(who: np.ndarray, near: np.ndarray, likely: np.ndarray | None = None) -> np.ndarray:
     """The same people with their trousers on: what hangs together with them at their own distance is theirs too.
 
-    `near` is the relative inverse depth that unfold.nearness reads, at any size."""
+    `near` is the relative inverse depth that unfold.nearness reads, at any size. `likely`, how likely each pixel is a person to the network that
+    names everything (parts.py), knows legs from the gravel between them."""
     h, w = near.shape
     m = cv2.resize(who.astype(np.float32), (w, h), interpolation=cv2.INTER_AREA)
     n, lab, stat, _ = cv2.connectedComponentsWithStats((m > 0.5).astype(np.uint8))
-    out = m.copy()
+    out, deep = m.copy(), -np.log(np.maximum(near, 1e-6))
+    named = None if likely is None else cv2.resize(likely.astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR) > .5
     for i in range(1, n):
-        x, y, bw, bh, area = stat[i]
-        if area < 0.002 * h * w:
+        if stat[i, 4] < 0.002 * h * w:
             continue
-        own = lab == i
-        rows = own.sum(1)[own.any(1)]
-        body = max(5, int(np.percentile(rows, 60) * 0.22)) | 1  # a railing they lean on is thinner than they are
-        at = np.median(near[own])
-        like = (np.abs(near / max(at, 1e-6) - 1) < 0.22)
-        like[:y] = False
-        like = cv2.morphologyEx((like | own).astype(np.uint8), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (body, body)))
-        like[y + bh:] &= np.uint8(own.any(0) | (cv2.dilate(own.any(0).astype(np.uint8)[None], np.ones((1, body), np.uint8))[0] > 0))
-        _, l2 = cv2.connectedComponents(like)
-        hit = np.unique(l2[own & (like > 0)])
-        more = np.isin(l2, hit[hit > 0])
-        if more.sum() < 2.2 * area:
-            out = np.maximum(out, more.astype(np.float32))
-        out[own & (near < 0.62 * at)] = 0  # the view between two of them
+        # one holds the camera and the friends stand behind: each lot by itself, and only what the finder is sure of may be a lot
+        inside = lab == i
+        cuts = _lots(deep[inside & (m > .8)], int(.002 * h * w)) if (inside & (m > .8)).any() else []
+        part = np.digitize(deep, cuts)
+        for k in range(len(cuts) + 1):
+            own = inside & (part == k)
+            area = int(own.sum())
+            if area < 0.002 * h * w:
+                continue
+            y, y1 = np.nonzero(own.any(1))[0][[0, -1]]
+            rows = own.sum(1)[own.any(1)]
+            body = max(5, int(np.percentile(rows, 60) * 0.22)) | 1  # a railing they lean on is thinner than they are
+            at = np.median(near[own])
+            like = (np.abs(near / max(at, 1e-6) - 1) < 0.22)
+            like[:y] = False
+            if named is not None:
+                like &= named
+                body = 5  # and a railing from a leg
+            like = cv2.morphologyEx((like | own).astype(np.uint8), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (body, body)))
+            like[y1 + 1:] &= np.uint8(own.any(0) | (cv2.dilate(own.any(0).astype(np.uint8)[None], np.ones((1, body), np.uint8))[0] > 0))
+            _, l2 = cv2.connectedComponents(like)
+            hit = np.unique(l2[own & (like > 0)])
+            more = np.isin(l2, hit[hit > 0])
+            if more.sum() < 2.2 * area:
+                out = np.maximum(out, more.astype(np.float32))
+            if k == len(cuts):
+                out[own & (near < 0.62 * at)] = 0  # the view between two of them
     return cv2.resize(out, who.shape[::-1], interpolation=cv2.INTER_LINEAR)
 
 
@@ -120,23 +153,10 @@ def apart(who: np.ndarray, free: np.ndarray, cam, height, usual: float) -> tuple
     if core.sum() < 200:
         return None
     v = deep[core]
-    lo, hi = np.percentile(v, [1, 99])
-    if hi - lo < .3:
-        return None
-    # cut the distances where fewest of them lie, as long as each lot is somebody's size
-    count = ndimage.gaussian_filter1d(np.histogram(v, 96, (lo, hi))[0].astype(float), 2.5)
-    at, cuts = np.linspace(lo, hi, 97)[:-1] + (hi - lo) / 192, []
-    for i in np.argsort(count):
-        ends = sorted([lo, *cuts, at[i], hi])
-        share = np.histogram(v, ends)[0]
-        if len(cuts) < 3 and np.diff(ends).min() > .22 and share.min() > max(.05 * len(v), 150):
-            j = int(np.searchsorted(ends, at[i]))
-            left, right = count[(at > ends[j - 1]) & (at < at[i])], count[(at > at[i]) & (at < ends[j + 1])]
-            if len(left) and len(right) and count[i] < .55 * min(left.max(), right.max()):
-                cuts.append(at[i])
+    cuts = _lots(v)
     if not cuts:
         return None
-    lot = np.where(core, np.digitize(deep, sorted(cuts)) + 1, 0).astype(np.uint8)
+    lot = np.where(core, np.digitize(deep, cuts) + 1, 0).astype(np.uint8)
     # a hand or a sleeve belongs to whoever it hangs on
     for k in range(1, len(cuts) + 2):
         n, lab, stat, _ = cv2.connectedComponentsWithStats((lot == k).astype(np.uint8))

@@ -2,6 +2,7 @@
 
 from datetime import datetime
 
+import numpy as np
 import pytest
 from PIL import ExifTags, Image
 
@@ -59,3 +60,18 @@ def test_a_clock_with_no_zone_uses_the_place(tmp_path):
 def test_35mm_equivalent_is_measured_on_the_diagonal():
     assert photo.vfov_from_35(24, 36, 24) == pytest.approx(53.13, abs=0.01)
     assert photo.vfov_from_35(24, 24, 36) == pytest.approx(73.74, abs=0.01)
+
+
+def test_everybody_stands_at_their_own_distance():
+    """Somebody holding the camera and two behind with their shoes showing: the shoes settle the scale of what the network read."""
+    from photocopy import people
+    from photocopy.camera import Camera
+    h, w = 300, 400
+    c = Camera(x=0, y=1.6, z=0, yaw=0, pitch=0, roll=0, f=200, width=w, height=h)
+    who, far = np.zeros((h, w), np.float32), np.full((h, w), 40.0)
+    who[60:230 + 1, 230:290], far[60:230 + 1, 230:290] = 1, 4.0  # 1.6 m down at 80 pixels under the middle: 4 m off
+    who[120:, 60:190], far[120:, 60:190] = 1, 1.2  # cut off by the frame
+    lots, stand = people.apart(who, 1 / (far * 1.3), c, lambda x, z: np.zeros(np.shape(x)), 2.0)
+    assert len(stand) == 2 and lots[200, 100] == 1 and lots[100, 260] == 2
+    assert abs(stand[0] - 1.2) < .15 and abs(stand[1] - 4.0) < .3
+    assert people.apart(who * (far < 2), 1 / far, c, lambda x, z: np.zeros(np.shape(x)), 2.0) is None  # nobody behind
