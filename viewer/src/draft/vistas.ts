@@ -81,7 +81,7 @@ export function below(plot: Plot, on: Grounds, wet: Uint8Array | null, falls: Fa
   const cls = (x: number, z: number): number => on.classes[0][Math.floor(((z + H) / (2 * H)) * n) * n + Math.floor(((x + H) / (2 * H)) * n)];
   let best: ViewDoc | null = null, most = 0;
   for (const f of falls?.each ?? []) {
-    const [fx, fy, fz] = f.foot, away = Math.hypot(fx, fz), tall = Math.min(f.high, 160);
+    const [fx, fy, fz] = f.foot, away = Math.hypot(fx, fz), tall = Math.min(f.high, 250);
     if (f.high < 7 || away > 480) continue;
     for (const turn of [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05]) for (const off of [0.75, 1, 1.3, 1.7, 2.2]) {
       const c = Math.cos(turn), s = Math.sin(turn), u = f.way[0] * c - f.way[1] * s, v = f.way[0] * s + f.way[1] * c, d = 8 + off * tall, x = fx + u * d, z = fz + v * d;

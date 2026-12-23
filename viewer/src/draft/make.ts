@@ -3,7 +3,7 @@
 import type { WorldDoc } from '../load';
 import { sun, moon } from '../astro';
 import { Frame } from './frame';
-import { ground, type Aside } from './ground';
+import { ground, join, type Aside } from './ground';
 import { heights } from './heights';
 import { infill } from './infill';
 import { embank } from './quays';
@@ -117,6 +117,7 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
     heights(frame, (d) => step({ part: 'heights', done: d * 0.98 })).then((h) => { mark('heights'); step({ part: 'heights', done: 1, say: h.native < 3.4 ? `Measured by laser, a point every ${h.native < 1.6 ? 'meter' : `${Math.round(h.native)} meters`}` : h.native < 15 ? `Surveyed every ${Math.round(h.native)} meters` : 'Seen from space, a point every 30 meters' }); return h; }),
     surveys.then((all) => { const s = all.map((l, i) => (i < 3 ? l.filter((q) => meets(q, REACH)) : l)); mark('map'); step({ part: 'map', done: 1, say: s[0].length + s[1].length ? `${count(s[0].filter((b) => b.layer === 'building').length, 'house')}, ${count(s[1].length, 'street')}` : 'No houses or streets on the map' }); return s; }),
   ]);
+  join(H.lands);
   const [sat, wide] = await looking;
   const map: Plot['map'] = {};
   for (const s of [...buildings, ...segments, ...base, ...places]) (map[s.layer] ??= []).push(s);

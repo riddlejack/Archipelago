@@ -128,6 +128,16 @@ function sheet(plot: Plot, { lip, foot, high, big, ring }: Drop, known: boolean,
   });
   // real water drags what falls beside it along: the seconds are alike across it
   for (let q = 1; q < rows; q++) { const even = soft(grid.map((v) => v[q][2]), Math.max(1, 5 / gap)); grid.forEach((v, i) => { v[q][2] = Math.max(v[q - 1][2], 0.25 * v[q][2] + 0.75 * even[i]); }); }
+  // the ground is drawn in steps of a metre and juts out between them: the sheet stands clear of that, and water thrown out by a ledge stays out below it
+  const jut = grid.map((line, i) => {
+    let most = 0;
+    return line.map(([s, y], q) => {
+      let d = 0;
+      for (const top = ring ? 16 : 9; q && d < top && [-1.3, 0, 1.3].some((k) => plot.ground(lip[0] + nx * (c[i] + k) + wx * (s + d), lip[1] + nz * (c[i] + k) + wz * (s + d)) > y - 0.1); d += 0.5);
+      return (most = Math.max(most, d >= (ring ? 16 : 9) ? 0 : d + (d ? 0.5 : 0))) * clamp((line[0][1] - y) / (0.08 * drop + 0.1), 0, 1);
+    });
+  }), even = Array.from({ length: rows }, (_, q) => soft(jut.map((v) => v[q]), 1.2));
+  grid.forEach((line, i) => line.forEach((v, q) => { v[0] += Math.max(even[q][i], 0.7 * jut[i][q]) * clamp((line[rows - 1][1] - v[1]) / (-0.06 * drop - 0.1), 0, 1); }));
   grid.forEach((line, i) => line.forEach(([s, y, t, a, f], q) => verts.push(lip[0] + nx * c[i] + wx * s, y - (q === rows - 1 ? Math.min(1.5, 0.05 * drop) : 0), lip[1] + nz * c[i] + wz * s, c[i] + shift, t, a, side[i], f)));
   const tris: number[] = [], air = of(grid.map((v) => v.reduce((a, q) => a + q[3], 0) / rows));
   for (let i = 0; i + 1 < cols; i++) if (wet[i] || wet[i + 1]) for (let q = 0; q + 1 < rows; q++) { const a = i * rows + q; tris.push(a, a + 1, a + rows, a + rows, a + 1, a + rows + 1); }

@@ -261,3 +261,20 @@ function sky(h: Float32Array, n: number, cell: number, roof: Uint8Array | null, 
   return out;
 }
 export type GroundDoc = Pick<WorldDoc, 'rings'>;
+
+/** Every square runs out on the next coarser one's surface: on a cliff the two lie tens of metres apart, and one saw the sky between them. */
+export function join(lands: Plot['lands']): void {
+  for (let r = lands.length - 2; r >= 0; r--) {
+    const { h, n, half, cell } = lands[r], o = lands[r + 1], band = Math.min(n >> 2, Math.ceil((2.5 * o.cell) / cell));
+    const under = (x: number, z: number): number => {
+      const u = Math.min(o.n - 1.001, Math.max(0, (x + o.half) / o.cell - 0.5)), v = Math.min(o.n - 1.001, Math.max(0, (z + o.half) / o.cell - 0.5)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, q = j * o.n + i;
+      return (o.h[q] * (1 - a) + o.h[q + 1] * a) * (1 - b) + (o.h[q + o.n] * (1 - a) + o.h[q + o.n + 1] * a) * b;
+    };
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const e = Math.min(i, j, n - 1 - i, n - 1 - j);
+      if (e >= band) { if (i === band) i = n - 1 - band; continue; }
+      const t = Math.max(0, (e - 1) / band), w = t * t * (3 - 2 * t), q = j * n + i;
+      h[q] = h[q] * w + under((i + 0.5) * cell - half, (j + 0.5) * cell - half) * (1 - w);
+    }
+  }
+}
