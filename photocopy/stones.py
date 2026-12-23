@@ -16,7 +16,7 @@ from .almanac.rock import BEDS
 from .sources import climate
 
 PACK = "stone"
-KINDS = ("granite", "limestone", "karst", "sandstone", "basalt", "gneiss", "slate", "conglomerate", "tuff", "chalk")
+KINDS = ("granite", "limestone", "karst", "sandstone", "basalt", "gneiss", "slate", "turbidite", "conglomerate", "tuff", "chalk")
 
 
 def named(words: str) -> str | None:

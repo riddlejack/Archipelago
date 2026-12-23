@@ -502,3 +502,12 @@ def test_the_floor_of_a_great_square_reaches_its_walls():
     assert (k[120:136, 130:164] == surface.PAVING).all()
     assert (k[92:104, 134:154] == surface.GRASS).all()
     assert (k[100:150, 186:] != surface.PAVING).all()
+
+
+def test_a_bright_beach_keeps_its_hue_where_the_satellite_runs_out_of_numbers():
+    rng = np.random.default_rng(3)
+    true = np.array([.42, .32, .17]) * rng.uniform(.25, 1, (80, 80, 1))
+    foam = rng.random((80, 80, 1)) ** 4 * .4
+    seen = np.minimum(true * (1 - foam) + .3 * foam, surface.FULL).astype(np.float32)
+    got = np.median(surface.beach(seen, np.ones((80, 80), bool)).reshape(-1, 3), 0)
+    assert abs(got[1] / got[0] - .32 / .42) < .05 and got[0] / got[2] > 2.2

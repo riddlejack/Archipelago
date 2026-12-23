@@ -19,10 +19,12 @@ export interface HewDoc {
 
 /** metres from the eye within which a square is at most so wide */
 const RINGS: readonly [number, number][] = [[130, 0.65], [220, 1.3], [360, 2.6]];
+/** and past those, out to where a ledge is still a few pixels of an outline; a mesh coarser than that keeps its own squares */
+const AFAR: readonly [number, number] = [950, 1.1], COARSE = 2.4;
 const CUTS = 8;
 const WIDE = 4; // metres
 /** how much of a wall of each kind stands in courses (photocopy/cliffs.py) */
-const COURSES: Record<string, number> = { basalt: 0.55, sandstone: 0.55, limestone: 0.5, karst: 0.3, tuff: 0.4, conglomerate: 0.35, chalk: 0.3 };
+const COURSES: Record<string, number> = { turbidite: 0.5, basalt: 0.55, sandstone: 0.55, limestone: 0.5, karst: 0.3, tuff: 0.4, conglomerate: 0.35, chalk: 0.3 };
 const TRIANGLES = 700_000;
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -285,11 +287,11 @@ export class Hew {
       let sum = 0;
       const want = this.tiles.map((t) => ({ t, d: Math.max(0, t.plain.boundingBox!.distanceToPoint(eye)) })).sort((a, b) => a.d - b.d).map(({ t, d }) => {
         // (what has been cut stays so a little longer than it takes to be cut)
-        const ring = RINGS.find(([r]) => d < r * (t.cuts ? 1.15 : 1));
+        const back = t.cuts ? 1.15 : 1, ring = RINGS.find(([r]) => d < r * back) ?? (d < AFAR[0] * back ? AFAR : undefined);
         let cuts = ring ? 1 : 0;
-        while (ring && cuts < CUTS && t.cell / cuts > ring[1] * 1.4) cuts *= 2;
+        while (ring && (ring !== AFAR || t.cell < COARSE) && cuts < CUTS && t.cell / cuts > ring[1] * 1.4) cuts *= 2;
         const n = (t.plain.index!.count / 3) * cuts * cuts;
-        if (cuts > 1 && sum + n > TRIANGLES) cuts = 0; else if (cuts > 1) sum += n;
+        if (cuts > 1 && sum + n > TRIANGLES) cuts = 1; else if (cuts > 1) sum += n;
         return { t, cuts };
       });
       this.triangles = sum;

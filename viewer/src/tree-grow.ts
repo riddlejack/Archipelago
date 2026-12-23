@@ -7,7 +7,7 @@ import { mulberry } from './random';
 type R = () => number;
 type V3 = [number, number, number];
 
-export const CARDS = 2800, RINGS = 20, SIDES = 9, LIMBS = 600, LRINGS = 6;
+export const CARDS = 2800, RINGS = 20, SIDES = 9, LIMBS = 900, LRINGS = 6;
 export const CARD_TEXELS = 3, RING_TEXELS = 2;
 export const TRUNK_AT = CARDS * CARD_TEXELS, LIMB_AT = TRUNK_AT + RINGS * RING_TEXELS;
 export const TEXELS = LIMB_AT + LIMBS * LRINGS * RING_TEXELS;
