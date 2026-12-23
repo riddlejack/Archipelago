@@ -1157,6 +1157,9 @@ def _steps(w, first: np.ndarray, x: np.ndarray, z: np.ndarray, far: np.ndarray, 
         if (area / v**2).sum() * 1.9 < MOST:
             break
         k *= 1.1
+    for q in w.data.get("rounds") or []:  # a stack stands against the sky, and each ledge of it is a step in its outline
+        near = np.hypot(x - q["x"], z - q["z"]) < q["reach"] + np.where(first, 24, 64) * 1.42
+        v = np.where(near, np.minimum(v, np.maximum(far * .0012, .5)), v)
     return v
 
 

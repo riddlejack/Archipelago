@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 import shapely
 
-from photocopy import paving, stairs
+from photocopy import surface, paving, stairs
 from photocopy.raster import Grid
 from photocopy.sources.overture import Feature
 
@@ -94,3 +94,16 @@ def test_slabs_lie_straight_and_turn_only_at_corners():
     way = np.unwrap(np.arctan2(*np.gradient(p, axis=0).T[::-1]))
     own = paving._straights(p, way)
     assert len(set(own)) == 2 and own[0] == own[17] and own[-1] == own[-18] and (np.diff(own) >= 0).all()
+
+
+def test_a_path_across_a_cliff_is_a_narrow_shelf():
+    path = road([(-80, -60), (-30, -60)], "pedestrian")
+    w = town("IT", [path])
+    x, z = w.grids[0].centres()
+    x, z = np.broadcast_arrays(x, z)
+    w.ground[0] = np.where((x < -15) & (z < -30), (-60 - z) * 1.0, 0).astype(np.float32)
+    paving.lay(w)
+    assert 1.6 <= surface.width_of(path) <= 2.8
+    e = np.linspace(-1, 1, 9)
+    h = np.stack([w.height(np.full(9, q), -60 + e) for q in (-65, -55, -45)])
+    assert np.ptp(h, axis=1).max() < .9  # where the slope had two metres
