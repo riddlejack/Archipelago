@@ -10,6 +10,7 @@ import * as THREE from 'three/webgpu';
 import type { Sky } from './sky';
 import type { Street } from './street';
 import type { Terrain } from './terrain';
+import { glints } from './glint';
 import { noiseTexture } from './noise';
 import { Break, Fn, If, Loop, abs, atan, clamp, cross, dFdx, dFdy, dot, exp, float, floor, fract, length, max, min, mix, normalize, pow, reflect, screenUV, select, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from './nodes';
 
@@ -156,6 +157,8 @@ export class Rain {
             If(q.z.greaterThan(0).and(q.x.greaterThan(0)).and(q.x.lessThan(1)).and(q.y.greaterThan(0)).and(q.y.lessThan(1)), () => { If(metres(q.xy).greaterThan(900), () => { seen.assign(mix(seen, max(colour.sample(q.xy).rgb, 0), smoothstep(0, 0.12, min(q.y, min(q.x, float(1).sub(q.x)))))); }); });
           });
           out.assign(mix(out, seen, fresnel.mul(mix(film, float(1), pool)).mul(ground)));
+          // lamps and headlights are too small and too often out of the frame for the mirror: their streaks are reckoned
+          out.addAssign(glints(p, normalize(vec3(ring.x.mul(0.05), 1, ring.y.mul(0.05))), float(1), this.eye, mix(float(0.15), float(0.055), pool)).mul(mix(film, float(1), pool)).mul(ground));
           moves.assign(select(pool.mul(close).mul(ground).greaterThan(0.25), min(moves, 0.3), moves));
         });
       });
