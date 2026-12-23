@@ -944,13 +944,19 @@ def _surroundings(w, near: list[tuple[object, float]]) -> list[np.ndarray]:
     return out
 
 
+def era(w: World) -> int:
+    """The year the houses are to look like: the world's own, or that of the old photos it was built to match."""
+    old = w.data.get("eras") or {}
+    return min(w.when.year, max(old.values())) if old else w.when.year
+
+
 def raise_all(w, log) -> None:
     """Every building of a world: w.data gets `buildings` (the mesh), `footprints` and `footprint_keys`."""
     lat, lon = w.frame.lat, w.frame.lon
     where = fa.region(w.place, lat, lon, w.origin_elevation)
     from . import landmarks
     raw = []
-    said = fronts.merge(w)
+    said, year = fronts.merge(w), era(w)
     # the foot of a hung bridge's tower is on the map as a house; the bridge brings its own
     towers = [b.outline for b in w.data.get("bridges") or [] if b.kind in ("suspension", "stayed", "towers") and b.outline is not None]
     found = [q for q in _footprints(w) if not said.get(q[0]["id"], {}).get("gone")]
@@ -1016,9 +1022,9 @@ def raise_all(w, log) -> None:
             fam = fronts.painted(said.get(key), fam)
             guess = guess or float(np.clip(0.26 * math.sqrt(poly.area) + 6, 7, 21))
         else:
-            fam = fa.choose(p, guess or seen or 8, poly.area, where, rng, block, bool(lone), bool(count > 160))
+            fam = fa.choose(p, guess or seen or 8, poly.area, where, rng, block, bool(lone), bool(count > 160), year)
             read = said.get(key) or {}
-            fam = fronts.told(said.get(key), fam, where, (guess or seen or 8) >= 13.5)
+            fam = fronts.told(said.get(key), fam, where, (guess or seen or 8) >= 13.5, year)
             if read.get("height"):  # the photo saw how high it stands
                 guess, seen = read["height"], None
         if seen and fam.wall in (fa.PUNCHED, fa.CURTAIN):  # whole floors

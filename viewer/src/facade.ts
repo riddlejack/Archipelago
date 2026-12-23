@@ -308,7 +308,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const cl = h1(rnd.add(6)), drop = v1.sub(qy).div(wh), blind = step(drop, cl.mul(1.25).sub(0.5)).mul(oneMinus(curtain.mul(0.6)));
         const drape = step(min(qx.sub(x0), x1.sub(qx)).div(ww), h1(rnd.add(9)).mul(0.34).sub(0.06)).mul(oneMinus(blind)).mul(oneMinus(work));
         const cloth = mix(vec3(0.74, 0.71, 0.64), vec3(0.55, 0.50, 0.45), h1(rnd.add(12))).mul(mix(float(1), sin(qx.mul(70)).mul(0.12).add(0.9), drape.mul(near)));
-        inside.assign(mix(inside, cloth.mul(float(sky.day).mul(0.085).add(warm.mul(lampOn).mul(level).mul(lamps).mul(0.8))), max(blind, drape).mul(oneMinus(church))));
+        inside.assign(mix(inside, cloth.mul(float(sky.day).mul(0.19).add(warm.mul(lampOn).mul(level).mul(lamps).mul(0.8))), max(blind, drape).mul(oneMinus(church))));
         // coloured glass, dull from outside by day and glowing from within at night
         const gem = h2(floor(qx.mul(5)), floor(qy.mul(4).add(floor(qx.mul(5)).mul(0.5)))), lead = max(line(abs(fract(qx.mul(5)).sub(0.5)).sub(0.5), 0.05, du.mul(5)), line(abs(fract(qy.mul(4)).sub(0.5)).sub(0.5), 0.05, dv.mul(4)));
         const jewel = mix(mix(vec3(0.04, 0.09, 0.42), vec3(0.45, 0.03, 0.03), step(0.35, gem)), mix(vec3(0.50, 0.32, 0.04), vec3(0.03, 0.26, 0.10), step(0.82, gem)), step(0.62, gem)).mul(oneMinus(lead.mul(0.9)));
@@ -319,9 +319,12 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const glass = pane.mul(oneMinus(frame)).toVar();
         const coat = mix(vec3(1), wall.mul(2.6).clamp(0, 1.4), curtain).toVar();
         const facing = float(1).sub(max(dot(view.negate(), n), 0)).pow(5);
-        const fres = facing.mul(0.94).add(mix(float(0.055), float(0.24), curtain)).toVar();
+        // low down in a street a window mirrors the houses across it, dim and warm, and only further up the sky
+        const roofline = first.sub(ground).add(floors.mul(storey)).min(24), looks = yg.add(view.y.div(max(length(view.xz), 0.05)).mul(13)).toVar();
+        const sees = smoothstep(roofline.mul(0.62), roofline.mul(1.15).add(1), looks).toVar();
+        const fres = facing.mul(0.94).add(mix(float(0.055), float(0.24), curtain)).mul(mix(mix(vec3(0.34, 0.29, 0.23), vec3(0.62, 0.58, 0.54), curtain), vec3(1, 0.97, 0.92), sees)).toVar();
         const shade = smoothstep(0.0, 0.32, v1.sub(qy)).mul(0.5).add(0.5);
-        emit.addAssign(inside.mul(coat).mul(shade).mul(oneMinus(fres)).mul(glass));
+        emit.addAssign(inside.mul(coat).mul(shade).mul(oneMinus(fres.g)).mul(glass));
         const stuff = mix(wall, trimC, step(0.5, sur).mul(0.7));
         col.assign(mix(col, stuff.mul(0.82), jamb));
         N0.assign(normalize(mix(N0, select(abs(qx.sub(clamp(qx, x0, x1))).greaterThan(abs(qy.sub(clamp(qy, v0, v1)))), T.mul(select(qx.greaterThan(x1), float(-1), float(1))), vec3(0, select(qy.greaterThan(v1), float(-1), float(1)), 0)), jamb.mul(0.85))));
@@ -337,7 +340,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         If(inset.greaterThan(0.5), () => {
           const zone1 = cover(fu, float(0), bw, du).mul(cover(fv, float(0), float(1.05), dv)).mul(inGrid).toVar(), top1 = cover(fv, float(0.99), float(1.05), dv);
           const wires = max(line(abs(fract(fu.div(0.115)).sub(0.5)).sub(0.5).mul(0.115), 0.009, du), max(top1, cover(fv, float(0.08), float(0.12), dv)));
-          const solid1 = step(guard, 0.5), pane1 = step(0.5, guard).mul(step(guard, 1.5)), over = zone1.mul(max(solid1, max(pane1.mul(max(top1, fres.add(0.22).min(1))), step(1.5, guard).mul(wires)))).toVar();
+          const solid1 = step(guard, 0.5), pane1 = step(0.5, guard).mul(step(guard, 1.5)), over = zone1.mul(max(solid1, max(pane1.mul(max(top1, fres.g.add(0.22).min(1))), step(1.5, guard).mul(wires)))).toVar();
           const own1 = h1(seed.add(51)), tone1 = mix(mix(wall, trimC, step(0.4, own1)), mix(wall, accent.mul(1.5).add(0.03), 0.7), step(0.82, own1)).mul(mix(float(0.86), float(1.05), grime));
           col.assign(mix(col, mix(mix(tone1, vec3(0.20, 0.27, 0.27), pane1), vec3(0.05), step(1.5, guard)), over));
           rough.assign(mix(rough, mix(float(0.85), float(0.12), pane1), over));
