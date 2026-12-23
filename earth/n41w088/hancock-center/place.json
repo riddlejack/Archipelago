@@ -6,6 +6,7 @@
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
   "view": {"at": [41.89822, -87.62432], "bearing": 57, "when": "2025-09-20T11:00"},
+  "world": true,
   "sources": [
     {"url": "https://en.wikipedia.org/wiki/John_Hancock_Center", "for": "heights to the roof and the tips, storeys, what the floors are used for"},
     {"url": "https://commons.wikimedia.org/wiki/Category:John_Hancock_Center", "for": "the braces, the columns, the colours"},
