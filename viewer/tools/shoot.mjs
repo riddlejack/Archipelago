@@ -1,7 +1,7 @@
 // Stills of a world without a window, for checking work on a machine with no graphics card.
 //   cd viewer && npx vite --port 5199 &
 //   node tools/shoot.mjs --world ../worlds/bend --out /tmp/a.jpg --size 1280x720 --step "a.pose({position:[0,1.7,0],yaw:75,pitch:3,roll:0,vfov:50})" [--step ...]
-// Each step is a line of JavaScript run with the App as `a` (it may await); a still is taken after it. --gpu uses WebGPU.
+// Each step is a line of JavaScript run with the App as `a` (it may await); a still is taken after it, the mean of --frames 4. --gpu uses WebGPU.
 import { createRequire } from 'node:module';
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -10,7 +10,7 @@ import { execSync } from 'node:child_process';
 const require = createRequire(import.meta.url);
 let pw;
 try { pw = require('playwright'); } catch { pw = createRequire(`${execSync('npm root -g').toString().trim()}/`)('playwright'); }
-const args = process.argv.slice(2), opt = { size: '1280x720', port: '5199', out: 'shot.jpg', query: '' }, steps = [];
+const args = process.argv.slice(2), opt = { size: '1280x720', port: '5199', out: 'shot.jpg', query: '', frames: 4 }, steps = [];
 for (let i = 0; i < args.length; i++) {
   const k = args[i].replace(/^--/, '');
   if (k === 'gpu') opt.gpu = true;
@@ -30,14 +30,13 @@ await page.waitForFunction(() => window.photocopy?.ready, null, { timeout: 12000
 let i = 0;
 for (const s of steps.length ? steps : ['']) {
   const t = Date.now();
-  const r = await page.evaluate(async (s) => {
+  const r = await page.evaluate(async ([s, w, h, frames]) => {
     const a = window.photocopy;
     await new Function('a', `return (async()=>{${s}})()`)(a);
-    await a.steady();
-    const c = document.getElementById('view'), info = a.renderer.info.render;
-    a.draw();
+    a.draw(); // what the new spot needs starts to load
+    const c = await a.still(w, h, frames), info = a.renderer.info.render;
     return { png: c.toDataURL('image/jpeg', 0.92), calls: info.drawCalls ?? info.calls, tris: info.triangles };
-  }, s);
+  }, [s, w, h, Number(opt.frames)]);
   const f = steps.length > 1 ? opt.out.replace(/(\.\w+)$/, `_${i++}$1`) : opt.out;
   writeFileSync(f, Buffer.from(r.png.split(',')[1], 'base64'));
   console.log(f, `${Date.now() - t} ms, ${r.calls} draws, ${r.tris} triangles`);
