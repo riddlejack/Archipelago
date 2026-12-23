@@ -29,8 +29,8 @@ const TIERS = [
 const PEBBLES = 3;
 const STEEPEST = 2.4; // the slope of the size curve: for each rock twice as wide, five half as wide
 /** Finer to coarser: how finely a ball is cut, how tall on screen it must be, and how many may be drawn. */
-const LEVELS = [{ cut: 9, px: 190, most: 30, shade: true }, { cut: 3, px: 40, most: 320, shade: true }, { cut: 1, px: 8, most: 1500, shade: true }, { cut: 0, px: 2, most: 3200, shade: false }];
-const SMALL = [{ cut: 3, px: 70, most: 160, shade: true }, { cut: 1, px: 20, most: 1500, shade: false }, { cut: 0, px: 3, most: 7000, shade: false }];
+const LEVELS = [{ cut: 9, px: 190, most: 30, shade: true }, { cut: 3, px: 40, most: 320, shade: true }, { cut: 2, px: 14, most: 1000, shade: true }, { cut: 1, px: 5, most: 2400, shade: true }, { cut: 0, px: 2, most: 3200, shade: false }];
+const SMALL = [{ cut: 3, px: 60, most: 200, shade: true }, { cut: 2, px: 22, most: 900, shade: false }, { cut: 1, px: 8, most: 4500, shade: false }, { cut: 0, px: 3, most: 5000, shade: false }];
 /** The small and the large are counted apart, so that a carpet of the one never crowds out the other. */
 interface Lot {
   levels: typeof LEVELS; tiers: number[]; heaps: Heap[];
@@ -49,14 +49,14 @@ interface Break { n: THREE.Vector3[]; d: number[]; sharp: number }
 function breaks(k: number): Break {
   const r = mulberry(911 + k * 37), worn = k >= SHAPES - ROUND, n: THREE.Vector3[] = [], d: number[] = [];
   const any = () => new THREE.Vector3(r() * 2 - 1, r() * 2 - 1, r() * 2 - 1).normalize();
-  const turn = new THREE.Quaternion().setFromAxisAngle(any(), r() * 0.5);
+  const turn = new THREE.Quaternion().setFromAxisAngle(any(), r() * (worn ? 0.2 : 0.5));
   // stone parts along three sets of joints that stand about square to one another
   for (const [x, y, z, a] of [[1, 0, 0, 1], [0, 1, 0, 0.62 + r() * 0.3], [0, 0, 1, 0.7 + r() * 0.35]]) for (const s of [-1, 1]) {
     n.push(new THREE.Vector3(x * s, y * s, z * s).add(any().multiplyScalar(worn ? 0.35 : 0.22)).normalize().applyQuaternion(turn));
     d.push(a * (0.82 + r() * 0.2));
   }
-  for (let i = 0; i < 7; i++) { n.push(any()); d.push(0.80 + r() * 0.28); } // and corners get knocked off
-  return { n, d, sharp: worn ? 3.4 : 15 + r() * 14 };
+  for (let i = 0; i < (worn ? 3 : 7); i++) { n.push(any()); d.push(0.80 + r() * 0.28); } // and corners get knocked off
+  return { n, d, sharp: worn ? 2.5 + r() * 0.5 : 15 + r() * 14 };
 }
 
 /** How far out a rock reaches in the direction q, and which way its skin faces there. */
@@ -74,7 +74,7 @@ function skin(b: Break, q: THREE.Vector3, normal: THREE.Vector3): number {
   return sum ** (-1 / b.sharp);
 }
 
-/** The places round a ball, each once. */
+/** The places round a ball, each once, and what of it can ever be seen. */
 function ball(cut: number): { v: THREE.Vector3[]; idx: number[] } {
   const src = new THREE.IcosahedronGeometry(1, cut).getAttribute('position'), key = new Map<string, number>(), v: THREE.Vector3[] = [], idx: number[] = [];
   for (let i = 0; i < src.count; i++) {
@@ -82,7 +82,15 @@ function ball(cut: number): { v: THREE.Vector3[]; idx: number[] } {
     if (!key.has(k)) { key.set(k, v.length); v.push(q); }
     idx.push(key.get(k)!);
   }
-  return { v, idx };
+  // little more than the cap of it shows, so that is where most of the places go: cut evenly, a cap has one ring of them and is a pyramid
+  for (const q of v) {
+    const a = Math.acos(Math.max(-1, Math.min(1, q.y))), b = a * (0.45 + (0.55 * a) / Math.PI), out = Math.hypot(q.x, q.z) || 1;
+    q.set((q.x / out) * Math.sin(b), Math.cos(b), (q.z / out) * Math.sin(b));
+  }
+  // the underside lies in the ground, whichever way the rock is tipped
+  const seen: number[] = [];
+  for (let i = 0; i < idx.length; i += 3) if (Math.max(v[idx[i]].y, v[idx[i + 1]].y, v[idx[i + 2]].y) > -0.55) seen.push(idx[i], idx[i + 1], idx[i + 2]);
+  return { v, idx: seen };
 }
 
 /** One draw: rocks of every shape at one fineness. A texture holds the shapes, a row for places and a row for normals each. */
@@ -233,18 +241,12 @@ export class Rocks {
     for (let i = 0; i < 12; i++) { const r = 9 + 9 * (i % 3), a = i * 2.094 / 4 + i * 1.57, c = this.ground.classAt(x + Math.cos(a) * r, z + Math.sin(a) * r); if (c === PAVING || c === ASPHALT) n++; }
     return n > 1;
   }
-  /** Whether gravel here is the shoulder of a road and not a bar of the river: a road has one all along it, crushed fine. */
-  private verge(x: number, z: number): boolean {
-    for (let i = 0; i < 8; i++) { const r = 2.5 + 3 * (i % 2), a = i * 0.785, c = this.ground.classAt(x + Math.cos(a) * r, z + Math.sin(a) * r); if (c === ASPHALT || c === PAVING) return true; }
-    return false;
-  }
   /** How many of the most that ever lie here lie at xz, how round they are, and how deep they sit. */
   private lies(x: number, z: number, tier: number): { much: number; worn: boolean; deep: number; fell: boolean; most: number } | null {
     const g = this.ground, c = g.classAt(x, z), y = g.height(x, z);
-    if (c < 0 || (tier === PEBBLES && c !== GRAVEL && c !== BED && c !== SAND) || g.built(x, z) || y < g.shoreline(x, z) - 1.4) return null;
+    if (c < 0 || (tier === PEBBLES && c !== SAND) || g.built(x, z) || y < g.shoreline(x, z) - 1.4) return null;
     const k = this.fall.cell(x, z), fell = k < 0 ? 0 : this.fall.thick[k], w = g.nearWater(x, z), slope = g.slope(x, z), salt = y - this.sea;
-    const river = w < (c === GRAVEL ? 90 : 45) && salt > 0.4 && g.runs(x, z) > 0.12 && !(c === GRAVEL && (this.verge(x, z) || y > g.shoreline(x, z) + 3.5)); // (nor is a path on the bank, high over the water)
-    if (tier === PEBBLES && c === GRAVEL && this.verge(x, z)) return null;
+    const river = salt > 0.4 && (c === GRAVEL ? g.bar(x, z) : w < 45 && g.runs(x, z) > 0.12);
     if (w < 8 && this.paved(x, z)) return null; // between a town's quays the river has been cleared for boats
     if (salt < -3 || (salt > 0.4 && w < (river ? -9 : -0.5) && fell < 0.1)) return null;
     let much = 0, deep = 0.28, worn = false, most = 9;
@@ -264,7 +266,7 @@ export class Rocks {
       // and as big as the current can roll them: a slow river has gravel, a torrent has boulders
       const push = smooth(1.1, 2.6, g.runs(x, z));
       const near = w < 0 ? smooth(-9, -1, w) * 0.7 : 1 - smooth(4, 45, w) * 0.8, streak = drifts(x / 11, z / 11, 3) * 0.6 + drifts(x / 4, z / 4, 8) * 0.4;
-      const bed = c === GRAVEL || c === SAND || c === BED ? 1 : c === SOIL ? 0.5 : w < 5 ? 0.3 : 0, lay = bed * near * (tier === PEBBLES ? 0.35 + 0.65 * smooth(0.30, 0.55, streak) : tier === 0 ? 0.16 + 0.8 * smooth(0.40, 0.70, streak) : tier === 1 ? push * (0.05 + 0.4 * smooth(0.52, 0.75, streak)) : push * 0.12);
+      const bed = c === GRAVEL || c === SAND || c === BED ? 1 : c === SOIL ? 0.5 : w < 5 ? 0.3 : 0, lay = bed * near * (tier === PEBBLES ? 0.35 + 0.65 * smooth(0.30, 0.55, streak) : tier === 0 ? (c === GRAVEL ? 0.02 + 0.22 * smooth(0.55, 0.78, streak) : 0.16 + 0.8 * smooth(0.40, 0.70, streak)) : tier === 1 ? push * (0.05 + 0.4 * smooth(0.52, 0.75, streak)) : push * 0.12);
       if (lay > much || tier === PEBBLES) { much = lay; worn = true; deep = 0.24 + 0.15 * drifts(x * 7, z * 7, 4); most = 0.3 + push * 9; }
     }
     // along a rocky coast the sea has piled up what it could not carry off
@@ -293,7 +295,7 @@ export class Rocks {
       // and where grass covers it the ground's colour is not the stone's: go most of the way to plain grey-buff of the same brightness
       const c = g.classAt(from[0], from[1]), seen = this.tint.r * 0.3 + this.tint.g * 0.6 + this.tint.b * 0.1, L = Math.min(0.42, Math.max(lie.fell ? 0.19 : 0.085, seen)), lift = Math.max(1, L / Math.max(seen, 0.02)), own = c === ROCK || c === GRAVEL || c === SAND ? 0.8 : 0.2, k0 = (0.72 + tone * 0.5) * (own > 0.5 ? 1 : Math.max(1, 0.17 / L));
       // a river has gathered its stones from everywhere, so they go by its own mix and not by the bank they lie on
-      const dyed = DYES[lie.worn ? pick(tone) : 0], pale = lie.worn ? Math.max(L, 0.15) * 1.18 : L, keep = lie.worn ? 0.25 : own, hue = lie.worn ? 0.82 + which * 0.36 : k0;
+      const dyed = DYES[lie.worn ? pick(tone) : 0], pale = lie.worn ? Math.max(L, 0.27) * 1.12 : L, keep = lie.worn ? 0.25 : own, hue = lie.worn ? 0.82 + which * 0.36 : k0;
       const mixed = (v: number, i: number) => (v * lift * keep + pale * GREY[i] * (1 - keep)) * hue * (lie.worn ? dyed[i] : 1);
       const wet = Math.max(g.shoreline(x, z), this.sea > -1e8 && g.height(x, z) < this.sea + 4 ? this.sea + 0.7 : -1e9);
       const shape = lie.worn ? SHAPES - 1 - Math.floor(which * ROUND) : Math.floor(which * (SHAPES - ROUND));
@@ -347,7 +349,8 @@ export class Rocks {
       // earth is splashed on its foot, and the sea and the river darken it as high as they reach
       const above = vFoot.x.div(max(vFoot.y, 0.05)).toVar();
       col.assign(mix(this.ground.colourNode(positionWorld.xz).mul(0.9), col, smoothstep(-0.05, 0.32, above.add(near.r.mul(0.2)).sub(0.1)).mul(0.6).add(0.4)));
-      const wet = smoothstep(0.28, -0.12, positionWorld.y.sub(vFoot.z).add(wide.r.sub(0.5).mul(0.35))).toVar();
+      // (surf throws itself up a shore; a river wets its stones a hand high and no more)
+      const wet = smoothstep(mix(float(0.28), float(0.06), vWorn), mix(float(-0.12), float(-0.03), vWorn), positionWorld.y.sub(vFoot.z).add(wide.r.sub(0.5).mul(mix(float(0.35), float(0.06), vWorn)))).toVar();
       col.mulAssign(mix(float(1), float(0.42), wet));
       const snow = smoothstep(0.35, 0.65, own.y.add(near.r.sub(0.5).mul(0.3))).mul(vCol.w).mul(oneMinus(wet)).toVar();
       col.assign(mix(col, vec3(0.80, 0.82, 0.85), snow));

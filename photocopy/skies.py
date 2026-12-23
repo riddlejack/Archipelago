@@ -108,7 +108,7 @@ def _fill(a: np.ndarray, sky: np.ndarray, mend=None) -> np.ndarray:
     return out if mend is None else np.clip(weave.take(out, mend[0], mend[1], mend[2], _carry), 0, 1)
 
 
-def _mend(im: np.ndarray, sky: np.ndarray, behind: np.ndarray, close: float = 0.6):
+def _mend(im: np.ndarray, sky: np.ndarray, behind: np.ndarray, close: float = 3.0):
     """Where to take the sky from that something hides, `behind` being all that would be sky with nothing standing before it."""
     clear = cv2.erode(sky.astype(np.uint8), np.ones((5, 5), np.uint8), borderValue=1)  # clear of the bright line a phone draws round things
     n, tag, stat, _ = cv2.connectedComponentsWithStats(clear, connectivity=4)
@@ -117,10 +117,10 @@ def _mend(im: np.ndarray, sky: np.ndarray, behind: np.ndarray, close: float = 0.
     clear = (clear > 0) & ~small[tag]
     away = cv2.distanceTransform((~clear).astype(np.uint8), cv2.DIST_L2, 5)
     hole = behind & ~clear & (away < weave.REACH * sky.shape[1])
-    n, tag = cv2.connectedComponents(hole.astype(np.uint8), connectivity=4)
-    thick = np.zeros(n)
-    np.maximum.at(thick, tag.ravel(), cv2.distanceTransform(hole.astype(np.uint8), cv2.DIST_L2, 5).ravel())
-    hole &= thick[tag] > 0.009 * sky.shape[1]  # specks are filled softly; a patch would show more than it hides
+    # specks and seams are filled softly; a patch would show more than it hides
+    disc = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (int(0.018 * sky.shape[1]) | 1,) * 2)
+    core = cv2.erode(hole.astype(np.uint8), disc, borderValue=1)
+    hole &= cv2.dilate(core, cv2.dilate(disc, np.ones((3, 3), np.uint8))) > 0
     at = weave.weave(im, clear, hole, close)
     return None if at is None else (at, clear, hole)
 
@@ -303,9 +303,14 @@ def _air(rgb: np.ndarray, line: np.ndarray, cam: Camera, f) -> float | None:
     return float(np.median(-np.log(1 - 0.8 * veil) / D))  # a phone lifts its shadows, and no shade is quite black
 
 
-def _trust(sky: np.ndarray) -> np.ndarray:
-    """1 where there is sky and close by, less the further it had to be carried."""
-    return np.exp(-np.maximum(cv2.distanceTransform((~sky).astype(np.uint8), cv2.DIST_L2, 5) - 0.04 * WIDE, 0) / (0.07 * WIDE)).astype(np.float32)
+def _trust(sky: np.ndarray, mend=None) -> np.ndarray:
+    """1 where there is sky and close by, less the further it had to be carried: a beam's width in, clouds of the same sort made up
+    for the place look better than any smear."""
+    d = cv2.distanceTransform((~sky).astype(np.uint8), cv2.DIST_L2, 5) / WIDE
+    t = np.exp(-np.maximum(d - 0.016, 0) / 0.028)
+    if mend is not None:  # what was woven is as good as seen for a good way in
+        t = np.maximum(t, np.exp(-np.maximum(d - 0.06, 0) / 0.05) * cv2.GaussianBlur(mend[2].astype(np.float32), (0, 0), 0.004 * WIDE))
+    return t.astype(np.float32)
 
 
 def _sea(lum: np.ndarray, sky: np.ndarray) -> np.ndarray:
@@ -349,8 +354,8 @@ def _specks(lum: np.ndarray, sky: np.ndarray, cloud: np.ndarray) -> np.ndarray:
     k = lambda n: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (n, n))
     L = cv2.GaussianBlur(np.log(np.where(sky, lum, np.median(lum[sky])) + 0.01).astype(np.float32), (0, 0), 1.2)
     spot = np.maximum(cv2.morphologyEx(L, cv2.MORPH_TOPHAT, k(WIDE // 34 | 1)), cv2.morphologyEx(L, cv2.MORPH_BLACKHAT, k(WIDE // 34 | 1)))
-    body = cv2.dilate(cv2.morphologyEx((cloud > 0.45).astype(np.uint8), cv2.MORPH_OPEN, k(5)), k(WIDE // 24 | 1)) > 0
-    faint = (spot > max(0.035, 2.5 * np.median(spot[sky]))) & sky & ~body
+    body = cv2.dilate(cv2.morphologyEx((cloud > 0.45).astype(np.uint8), cv2.MORPH_OPEN, k(5)), k(WIDE // 50 | 1)) > 0
+    faint = (spot > max(0.024, 2.5 * np.median(spot[sky]))) & sky & ~body
     if faint.mean() > 0.06:  # so many are the sky's own
         return np.zeros_like(sky)
     n, lab = cv2.connectedComponents(faint.astype(np.uint8))
@@ -396,7 +401,7 @@ def _night(rgb: np.ndarray, P: np.ndarray, sky: np.ndarray, mend=None) -> Sky:
     much = (green > np.maximum(0.004, 0.25 * soft[:, 1])).mean()
     glow = float(np.clip(np.percentile(green, 98) / 0.25, 0.15, 1)) if much > 0.04 else 0.0
     none = np.zeros(sky.shape, np.float32)
-    return Sky("night", 0.0, 0.0, none, none, _trust(sky), _paint(rgb, sky, mend), glow)
+    return Sky("night", 0.0, 0.0, none, none, _trust(sky, mend), _paint(rgb, sky, mend), glow)
 
 
 def read(rgb: np.ndarray, line: np.ndarray, cam: Camera, far: tuple[np.ndarray, np.ndarray] | None = None, hole: np.ndarray | None = None, sun: float = 40, above: np.ndarray | None = None) -> Sky | None:
@@ -443,7 +448,7 @@ def read(rgb: np.ndarray, line: np.ndarray, cam: Camera, far: tuple[np.ndarray, 
         if sky.mean() < 0.05:
             return None
     ground = 0.2 if far is None else np.maximum(land, 0.2)
-    behind = el > ground - 1.5  # and a little of what lies below, for a ridge that is not quite where the survey has it
+    behind = el > ground - 0.2
     if dusk:
         sky &= ~_lamps(P, lum, sky)
     if sun < NIGHT:
@@ -471,7 +476,9 @@ def read(rgb: np.ndarray, line: np.ndarray, cam: Camera, far: tuple[np.ndarray, 
         cloud = np.clip((1 - blue / open_ - 0.11) / 0.74, 0, 1)
         shut = False
     if not (shut or dusk):
-        sky &= ~_specks(lum, sky, cloud)  # and what sticks to the glass one looked through
+        dust = _specks(lum, sky, cloud)  # and what sticks to the glass one looked through
+        sky &= ~dust
+        behind = behind & ~dust  # a spot so small is filled softly
     w = sky.astype(np.float32)
     if not shut:
         cloud = np.clip(_follow(cloud.astype(np.float32), np.sqrt(lum), w), 0, 1)
@@ -490,7 +497,7 @@ def read(rgb: np.ndarray, line: np.ndarray, cam: Camera, far: tuple[np.ndarray, 
     mend = _mend(np.dstack([im, cloud * 200]), sky, behind)  # dark cloud and dark low sky look alike: say which is which
     light = _fill(np.where(cloud > 0.15, light, _smooth(light, np.maximum(held, 1e-4), 5)), sky, mend)
     cloud = _fill(cloud, sky, mend)
-    known = _trust(sky)
+    known = _trust(sky, mend)
 
     sure = sky & (el > 3)
     if sure.sum() < 500:

@@ -494,6 +494,24 @@ def _facade(style: int) -> tuple[Image.Image, Image.Image]:
     return im, orm
 
 
+def add_bridges(g: Glb, b: Bundle, root: int):
+    """What carries the bridges, each member as a plain bar. Ropes and rails thinner than a hand are left out."""
+    from . import kit
+    B = b.doc.get("bridges")
+    if not B:
+        return
+    m: dict = {}
+    if B.get("mesh"):
+        q = B["mesh"]
+        m |= dict(position=b.bin(q["position"], np.float32).reshape(-1, 3), index=b.bin(q["index"], np.uint32), colour=b.bin(q["colour"], np.uint8).reshape(-1, 3))
+    if B.get("members"):
+        m["members"] = b.bin(B["members"]["file"], np.float32).reshape(-1, kit.MEMBER)
+    P, T, C = kit.solid(m, .06)
+    if len(T):
+        col = np.column_stack([np.clip(C, 0, 1), np.ones(len(C))])
+        g.node("Bridges", root, [g.primitive(T.ravel(), g.material("Bridges", rough=0.75, both=True), POSITION=P.astype(np.float32), COLOR_0=(col * 255 + .5).astype(np.uint8))])
+
+
 def add_buildings(g: Glb, b: Bundle, root: int):
     m = b.doc.get("buildings")
     if not m:
@@ -517,7 +535,7 @@ def add_buildings(g: Glb, b: Bundle, root: int):
     wall = kind == WALL
     dull = np.ones(3, np.float32)
     col = np.select([(kind == k)[:, None] for k in range(1, 13)],
-                    [f[:, 4:7], f[:, 4:7], f[:, :3], f[:, 8:11], dull * .05, f[:, 16:19], (.17, .10, .055), f[:, 16:19], (.60, .40, .14), (.8, .7, .5), (.08, .1, .11), (.30, .13, .08)], f[:, :3])
+                    [f[:, 4:7], f[:, 4:7], f[:, :3], f[:, 8:11], dull * .05, f[:, 16:19], (.17, .10, .055), f[:, 16:19], (.60, .40, .14), (.8, .7, .5), (.08, .1, .11), (.30, .13, .08)], np.where((kind == 19)[:, None], .012, f[:, :3]))
     col = np.concatenate([np.clip(col, 0, 1), np.ones((len(col), 1))], 1)
     col = (col * 255 + 0.5).astype(np.uint8)
     prims = []
@@ -835,6 +853,7 @@ def build(doc: dict, files: dict[str, bytes], detail: float = 1.0, card: bool = 
     add_cliffs(g, b, root)
     add_water(g, b, root, patches)
     add_buildings(g, b, root)
+    add_bridges(g, b, root)
     add_trees(g, b, root, eyes, detail)
     add_cameras(g, b, root, card)
     if not doc.get("photos"):  # somewhere to look from

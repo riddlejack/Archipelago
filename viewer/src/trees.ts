@@ -10,6 +10,7 @@
 //
 // Shadows are cast by a thinner copy of the near trees, and by the cards of the far ones turned to face the sun.
 import * as THREE from 'three/webgpu';
+import { alsoSeen, type Also } from './mirror';
 import {
   abs, atan, attribute, clamp, cos, cross, dFdx, dFdy, dot, exp2, float, floor, fract, fwidth, int, ivec2, length, log2, max, min, mix, mod,
   normalize, oneMinus, positionGeometry, positionView, positionWorld, pow, renderGroup, select, sign, sin, smoothstep, step, texture, textureLoad,
@@ -22,6 +23,7 @@ import { lampLight } from './lamplight';
 import { CrownLight, shaded, through as seen } from './leaf-light';
 import { CARDS, CELL, CARD_TEXELS, KINDS, LIMBS, LIMB_AT, LRINGS, RINGS, RING_TEXELS, SPECIES, TEXELS, TRUNK_AT, bared, flowering, grove, grow, season, stand, turning, type Species } from './tree-grow';
 import { Horizon } from './horizon';
+import { FOR_FIRST, FOR_SECOND, FOR_THIRD, SunMaps } from './sun-maps';
 import { BANK, LEAVES, PICTURES, flowers, kindOf, leafTable, openBank, sheetOf, unpack, type Pack, type Sheet } from './tree-bank';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -46,7 +48,6 @@ const CAST_FAR = 720; // past here the sun's maps hold nothing
 const BEHIND = 300; // so far off, a tree behind a ridge throws no shadow over it that one would miss
 /** twigs this near (metres, at a usual zoom), and at most this many of them, have every leaf drawn by itself */
 const CLOSE = 8, CLOSE_MOST = 800;
-const NEAR_CAST = 6, FAR_CAST = 7; // layers only the sun's cameras see
 /** the far pictures: eight from the side, four from above, and one's size */
 const ROUND = 8, ABOVE = 4, COLS = ROUND + ABOVE, CW = 112, TALL = 168, TILT = 0.72, SS = 2, PAD = 1.10;
 
@@ -93,7 +94,10 @@ export class Trees {
   /** the season at every 40 m of height, from 4 km under the origin: spring climbs a mountain, and autumn comes down it */
   private when: ReturnType<typeof season>[] = [];
   private readonly levels: Batch[] = [];
-  private readonly casts: Batch[] = [];
+  /** thin copies that only throw shadows: of those that reach the sun's first map, its second, and neither (sun-maps.ts) */
+  private readonly casts: Batch[][] = [[], [], []];
+  private maps: SunMaps | null = null;
+  private shape = -1;
   private far!: Batch; // close enough to throw a shadow that shows
   private farther!: Batch;
   private last = new THREE.Vector3(1e9, 0, 0);
@@ -522,7 +526,7 @@ export class Trees {
 
   private stand(sky: Sky): void {
     const n = this.count;
-    const batch = (geos: THREE.BufferGeometry[], mats: THREE.Material[], cap: number, layer?: number): Batch => {
+    const batch = (geos: THREE.BufferGeometry[], mats: THREE.Material[], cap: number, layers: readonly number[] = []): Batch => {
       const ids = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1);
       ids.setUsage(THREE.DynamicDrawUsage);
       const mesh = geos.map((src, i) => {
@@ -534,9 +538,9 @@ export class Trees {
         g.instanceCount = 0;
         const o = new THREE.Mesh(g, mats[i]);
         o.frustumCulled = o.visible = false;
-        o.castShadow = layer !== undefined;
+        o.castShadow = layers.length > 0;
         o.receiveShadow = true;
-        if (layer !== undefined) o.layers.set(layer);
+        layers.forEach((l, k) => (k ? o.layers.enable(l) : o.layers.set(l)));
         this.group.add(o);
         return o;
       });
@@ -544,7 +548,7 @@ export class Trees {
     };
     const leaf = this.leafMaterial(sky, 1), bark = this.barkMaterial(sky, false), leafCast = this.leafMaterial(sky, CAST_SHARE), barkCast = this.barkMaterial(sky, true);
     LEVELS.forEach((l, i) => this.levels.push(batch([cardGeometry(l.cards), barkGeometry(l)], [leaf, bark], Math.min(n, [600, 900, 1500, 3000, 6000, 12000, 24000][i]))));
-    CASTS.forEach((l, i) => this.casts.push(batch([cardGeometry(l.cards), barkGeometry(l)], [leafCast, barkCast], Math.min(n, [3000, 30000][i]), NEAR_CAST)));
+    [[FOR_FIRST, FOR_SECOND, FOR_THIRD], [FOR_SECOND, FOR_THIRD], [FOR_THIRD]].forEach((at, k) => CASTS.forEach((l, i) => this.casts[k].push(batch([cardGeometry(l.cards), barkGeometry(l)], [leafCast, barkCast], Math.min(n, [3000, 30000][i]), at))));
     const can = this.present.map((id) => id >= BANK && this.sorts[id] === kinds[id] && this.packs[id - BANK].units[0].n > 0);
     if (can.some(Boolean)) {
       const b = batch([cardGeometry(LEAVES)], [this.leafMaterial(sky, 1, true)], CLOSE_MOST), ids = new THREE.InstancedBufferAttribute(new Float32Array(CLOSE_MOST), 1);
@@ -556,10 +560,9 @@ export class Trees {
     this.far = batch([squareGeometry()], [card], n);
     this.farther = batch([squareGeometry()], [card], n);
     this.far.mesh[0].castShadow = true;
-    this.far.mesh[0].layers.enable(FAR_CAST);
-    // the sun's near map draws the thin copies; both of its maps draw the cards
-    const cams = sky.sun.shadow as unknown as { getCamera(i: number): THREE.Camera };
-    cams.getCamera(0).layers.enable(NEAR_CAST);
+    // (all of the sun's maps draw the cards; the last draws nothing else)
+    const maps = sky.sun.shadow as unknown;
+    this.maps = maps instanceof SunMaps ? maps : null;
   }
 
   /** Which twigs are close enough to be drawn leaf by leaf: the nearest that are in view. */
@@ -604,13 +607,14 @@ export class Trees {
     this.eye.value.copy(e);
     this.pick(e, dir, camera, force);
     const step_ = Math.max(1.5, Math.min(6, this.reach[0] * 0.12));
-    if (!force && this.last.distanceTo(e) < step_ && this.lastDir.dot(dir) > 0.985 && Math.abs(this.lastFov - camera.fov) < 1) return;
+    if (!force && this.last.distanceTo(e) < step_ && this.lastDir.dot(dir) > 0.985 && Math.abs(this.lastFov - camera.fov) < 1 && this.shape === (this.maps?.shape ?? -1)) return;
+    this.shape = this.maps?.shape ?? -1;
     this.last.copy(e);
     this.lastDir.copy(dir);
     this.lastFov = camera.fov;
     this.chosen++;
     if (this.height) this.land.look(camera, this.height, 0.24);
-    const d = this.data, f = this.facing;
+    const d = this.data, f = this.facing, also = camera.userData.also as Also | undefined;
     const zoom = Math.min(4, Math.tan((25 * Math.PI) / 180) / Math.tan((camera.fov * Math.PI) / 360));
     // what lies outside the view is left out, except that what is near enough to throw a shadow into it still does
     const half = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * Math.hypot(1, camera.aspect)) + 0.24, cosH = Math.cos(Math.min(half, Math.PI));
@@ -619,13 +623,13 @@ export class Trees {
     const B = this.bounds;
     for (let q = 0, b = 0; q < T.length; q += 6, b += 5) {
       const tx = T[q + 2] - e.x, ty = T[q + 3] - e.y, tz = T[q + 4] - e.z, tr = T[q + 5], D = Math.sqrt(tx * tx + ty * ty + tz * tz);
-      if (D > tr + 110 && tx * dir.x + ty * dir.y + tz * dir.z < cosH * D - tr * 1.5) continue;
+      if (D > tr + 110 && tx * dir.x + ty * dir.y + tz * dir.z < cosH * D - tr * 1.5 && !alsoSeen(also, tx, ty, tz, D, tr * 1.5)) continue;
       // nor what the land hides, further off than its shadow would come over the ridge
       if (D > tr + BEHIND && this.land.hides(B[b], B[b + 1], B[b + 2], B[b + 3], B[b + 4])) continue;
       if (D - tr > Math.max(CAST_FAR, most * 1.5 + step_)) { for (let i = T[q]; i < T[q + 1]; i++) out2[m2++] = i; continue; }
       for (let i = T[q]; i < T[q + 1]; i++) {
         const o = i * 12, h = d[o + 3], dx = d[o] - e.x, dy = d[o + 1] + h * 0.5 - e.y, dz = d[o + 2] - e.z, L = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        const seen = dx * dir.x + dy * dir.y + dz * dir.z > cosH * L - h, lim = most * f[i * 3 + 2];
+        const seen = dx * dir.x + dy * dir.y + dz * dir.z > cosH * L - h || alsoSeen(also, dx, dy, dz, L, h), lim = most * f[i * 3 + 2];
         if (L < lim + step_ && (seen || L < 110)) { near.push(i); how.push(seen ? L : -L); }
         if (seen && L > lim * 0.90 - step_) { if (L < CAST_FAR) out[m++] = i; else out2[m2++] = i; }
       }
@@ -637,7 +641,7 @@ export class Trees {
     if (sum > BUDGET) { reach *= Math.max(0.5, BUDGET / sum); count(); }
     if (sum > BUDGET) full *= (BUDGET / sum) ** (1 / FALL);
     this.now.value.set(full, reach);
-    for (const b of [...this.levels, ...this.casts]) b.n = 0;
+    for (const b of [...this.levels, ...this.casts.flat()]) b.n = 0;
     const put = (set: Batch[], sizes: { cards: number }[], w: number, i: number) => {
       let l = sizes.length - 1;
       while (l > 0 && (sizes[l].cards < w || set[l].n >= set[l].ids.count)) l--;
@@ -649,11 +653,14 @@ export class Trees {
       if (L > lim + step_) continue;
       const w = wants(all, f[i * 3 + 1], Math.max(0.1, L - step_), full) * 1.07;
       if (how[j] > 0) put(this.levels, LEVELS, Math.min(all, w), i);
-      if (L < lim * 0.95 && (how[j] > 0 || L < 15 + 3.5 * d[i * 12 + 3])) put(this.casts, CASTS, Math.min(all, w * CAST_SHARE), i);
+      if (L < lim * 0.95 && (how[j] > 0 || L < 15 + 3.5 * d[i * 12 + 3])) {
+        const o = i * 12, h = d[o + 3], on = this.maps ? this.maps.touches(d[o], d[o + 1] + h / 2, d[o + 2], Math.hypot(h / 2, d[o + 4]), step_, 0.18) : 1;
+        put(this.casts[on & 1 ? 0 : on & 2 ? 1 : 2], CASTS, Math.min(all, w * CAST_SHARE), i);
+      }
     }
     this.far.n = m;
     this.farther.n = m2;
-    for (const b of [...this.levels, ...this.casts, this.far, this.farther]) {
+    for (const b of [...this.levels, ...this.casts.flat(), this.far, this.farther]) {
       for (const o of b.mesh) { o.visible = b.n > 0; (o.geometry as THREE.InstancedBufferGeometry).instanceCount = b.n; }
       if (b.n) b.ids.needsUpdate = true;
     }
@@ -662,7 +669,7 @@ export class Trees {
   /** Trees, draws and triangles at each level as the last update left them, for checking. */
   get stats(): Record<string, number[]> {
     const say = (b: Batch) => [b.n, b.mesh.reduce((s, o) => s + (b.n * (o.geometry.index!.count / 3)), 0)];
-    return { ...Object.fromEntries(this.levels.map((b, i) => [`level${i}`, say(b)])), ...Object.fromEntries(this.casts.map((b, i) => [`cast${i}`, say(b)])), close: [this.close?.mesh.visible ? (this.close.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount : 0], far: say(this.far), farther: say(this.farther), reach: [this.now.value.x, this.now.value.y] };
+    return { ...Object.fromEntries(this.levels.map((b, i) => [`level${i}`, say(b)])), ...Object.fromEntries(this.casts.flat().map((b, i) => [`cast${i}`, say(b)])), close: [this.close?.mesh.visible ? (this.close.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount : 0], far: say(this.far), farther: say(this.farther), reach: [this.now.value.x, this.now.value.y] };
   }
 }
 
