@@ -400,7 +400,8 @@ function pickets(s: N, y: N, h: N, each: N, px: N, py: N): { pick: N; th: N; top
  * the pixel with the camera, which here is the sun's; by its sums every beam was next to nothing, and threw next to no shadow.
  */
 function memberCaster(): THREE.MeshBasicNodeMaterial {
-  const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, shadowSide: THREE.BackSide }), { a, b, c, lay } = member(), nor = attribute('normal', 'vec3') as N;
+  // across, up and along are a left-handed set, which turns every triangle about: the far sides are the ones that count as front. The near ones shaded themselves, a hatching on whatever lay in low sun
+  const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, shadowSide: THREE.FrontSide }), { a, b, c, lay } = member(), nor = attribute('normal', 'vec3') as N;
   mat.positionNode = Fn(() => {
     const f = lay(), g = positionGeometry;
     return mix(a.xyz, b.xyz, g.z).add(f.r.mul(g.x.mul(a.w))).add(f.u.mul(g.y.mul(b.w)));
