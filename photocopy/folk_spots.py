@@ -778,6 +778,34 @@ def _spine(poly):
 
 # ------------------------------------------------------------------------------------------------ parks, play and sport
 
+def _favourites(L, p, q, P) -> list:
+    """The bits of a big green that fill first: by the water, by the kiosk, not far off a path."""
+    inside = surface.rasterize([(q, 1)], L.g) > 0
+    grass = L.open & inside & ~L.way & np.isin(L.k, (surface.GRASS, surface.SOIL))
+    if grass.sum() * L.g.cell ** 2 < 8000:
+        return []
+    away = lambda m: ndimage.distance_transform_edt(~m) * L.g.cell if m.any() else np.full(m.shape, 1e3)
+    room = ndimage.distance_transform_edt(grass) * L.g.cell
+    shade = ndimage.gaussian_filter((L.k == surface.FOREST) + L.trunk * 12., 9 / L.g.cell)  # under the odd tree, not in a wood
+    good = -3 * np.minimum(shade, 1) + np.exp(-away(L.wet) / 60) + .5 * np.exp(-away(L.way) / 30)
+    for c in P.get("cafe", []) + P.get("restaurant", []):
+        good += np.exp(-np.hypot(L.x - c.geom.x, L.z - c.geom.y) / 60)
+    r, k = np.nonzero(grass & (room > 7))
+    if not len(r):
+        return []
+    i = p.rng.permutation(len(r))[:900]
+    i = i[np.argsort(-(good[r[i], k[i]] + p.rng.uniform(0, .5, len(i))))]
+    at: list = []
+    for j in i:
+        x, z = float(L.x[r[j], k[j]]), float(L.z[r[j], k[j]])
+        if all(math.hypot(x - u, z - v) > 95 for u, v in at):
+            at.append((x, z))
+            if len(at) >= min(7, 1 + q.area / 25000):
+                break
+    out = [shapely.Point(x, z).buffer(32, 6).intersection(q) for x, z in at]
+    return [c for c in out if c.geom_type == "Polygon" and c.area > 500]
+
+
 def parks(L, S, p, a, P):
     done = []
     greens = [(f, 1.) for f in _areas(L, "park", "village_green", "recreation_ground")] + [(f, .3) for f in _areas(L, "garden") if f.geom.area > 1500] + [(f, .22) for f in _areas(L, "grass") if f.geom.area > 2500]
@@ -789,10 +817,15 @@ def parks(L, S, p, a, P):
         if fit < .25:
             continue
         done.append(q)
-        ha = min(q.area * fit / 1e4, 9) ** .8
+        ha = min(q.area * fit / 1e4, 9) ** .8 + .7 * max(q.area * fit / 1e4 - 9, 0) ** .75
         n = ha * p.thick * k * p.off_work * p.crowd ** .5 * (1 + p.strangers)
         grass = {"south-asia": 1.3, "middle-east": 1.2, "gulf": 1, "east-asia": .5, "africa": .7}.get(p.part, 1)
-        S.put("picnic", n * .55 * grass * p.sit ** 1.3, "leisure", 1.1, area=ring(q), name=f.name)
+        # a hot day off has everybody out on the grass, and most of them where the others are
+        sun = n * .55 * grass * p.sit ** 1.3 * (float(np.interp(a.feels.max(), [20, 27], [1, 1.8])) if p.rest and p.part in ("europe", "north-america", "oceania") else 1)
+        best = _favourites(L, p, q, P) if q.area > 15000 and sun > 12 else []
+        for c in best:
+            S.put("picnic", sun * .65 / len(best), "leisure", 1.2, area=ring(c), name=f.name)
+        S.put("picnic", sun * (.35 if best else 1), "leisure", 1.1, area=ring(q), name=f.name)
         S.put("stroll", n * .5 * p.out, "leisure", 1.1, area=ring(q), name=f.name)
         S.put("play", n * .16 * p.out * (.15 + .85 * p.sit), "leisure", .9, area=ring(q), name=f.name)
         if q.area > 3000 and p.town > .15:

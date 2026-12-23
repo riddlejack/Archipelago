@@ -4,7 +4,7 @@ import * as THREE from 'three/webgpu';
 import type { FolkDoc, SpotDoc } from './folk';
 import type { People, PersonAt } from './people';
 import type { Doable } from './person-gait';
-import { hash } from './roads';
+import { ASPHALT, PAVING, hash } from './roads';
 import { BRIGHT, Cast, PALE, QUIET, live, pick, sit, smooth, steady, turnBy, wrap, type Hands, type Party, type Role } from './doings-cast';
 import type { Things } from './doings-gear';
 import type { GearName } from './doings-props';
@@ -365,8 +365,10 @@ const sunbathe: Make = (c, cast, at, i, seed, most) => {
   });
 };
 /** Round a blanket on the grass, with something to eat. */
+/** what no one spreads a blanket on: asphalt, paving, gravel, cobbles, a pitch */
+const LAID = [ASPHALT, PAVING, 7, 12, 13];
 const picnic: Make = (c, cast, at, i, seed, most) => {
-  const l = cast.company(seed, Math.min(6, Math.max(2, most)), {}, 0.08), n = l.length, p = at.get(i, 5, (x, z) => c.site.dry(x, z) && c.site.free(x, z, 1.6, 0.12) && c.site.slope(x, z, 1) < 0.10);
+  const l = cast.company(seed, Math.min(6, Math.max(2, most)), {}, 0.08), n = l.length, p = at.get(i, 5, (x, z) => c.site.dry(x, z) && !LAID.includes(c.site.terrain.classAt(x, z)) && c.site.free(x, z, 1.6, 0.12) && c.site.slope(x, z, 1) < 0.10);
   if (!p) return null;
   const [x, z] = p, yaw = hash(seed, 710) * TAU, y = c.site.height(x, z), q0 = lie(c.site, x, z, yaw, 1), hue = pick(BRIGHT, hash(seed, 711)), a0 = hash(seed, 712) * TAU;
   c.site.take(x, z, 2.1);
