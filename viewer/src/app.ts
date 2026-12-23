@@ -194,6 +194,7 @@ export class App {
     this.pipeline.outputNode = vec4(this.photo.print((this.temporal ? this.temporal.picture(screenUV) : develop(p)).rgb).rgb, 1);
     this.resize();
     this.light();
+    if (this.q.has('hold') || this.q.has('still')) await this.screens.here; // a script waits for what the lit boards show
     this.ready = true;
   }
 
