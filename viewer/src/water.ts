@@ -495,6 +495,7 @@ out.assign(vec3(e.at, 1));
       if (mine) If(mine.not(), () => { Discard(); });
       const toEye = cameraPosition.sub(P).toVar(), dist = length(toEye).toVar(), V = toEye.div(dist).toVar();
       const zW = cameraViewMatrix.mul(vec4(P, 1)).z.negate().toVar(), shore = this.shore(here.b).toVar();
+      if (!K.sea) If(P.y.sub(cameraPosition.y).greaterThan(3), () => { Discard(); }); // the river over a fall, seen from under it
       const U = length(this.wind).toVar(), W = this.wind.div(max(U, 0.01)).toVar();
 
       // ---- the surface's shape

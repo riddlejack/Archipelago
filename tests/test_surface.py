@@ -45,3 +45,11 @@ def test_dry_ground_in_a_square_of_water_is_what_the_nearest_land_is():
     wet[:, 26:] = True
     out = surface.ashore(cover, wet)
     assert (out[:, 20:26] == 30).all() and (out[:, 26:] == 80).all()
+
+
+def test_no_dry_land_is_teal():
+    c, k = np.full((64, 64, 3), (.14, .11, .07), np.float32), np.full((64, 64), surface.SOIL, np.uint8)
+    c[20:30, 20:30] = (.01, .12, .14)
+    c[40:50, 40:50] = (.05, .09, .02)  # grass may be green
+    got = surface.earthly(c, k)
+    assert got[25, 25, 0] > got[25, 25, 2] and np.allclose(got[45, 45], c[45, 45]) and np.allclose(got[0, 0], c[0, 0])

@@ -15,6 +15,7 @@ import cv2
 import numpy as np
 import shapely
 from scipy import ndimage
+from scipy.special import ndtri
 
 from . import falls, geo, surface
 from .raster import Grid
@@ -417,6 +418,14 @@ def _thread(run: np.ndarray, bar: np.ndarray, dry: np.ndarray, cell: float) -> n
     return keep
 
 
+def _line(wet: np.ndarray, soft: float) -> tuple[np.ndarray, np.ndarray]:
+    """How many cells inside an even shoreline each cell lies, less than nought on land, and where that is told: within a cell
+    or two of the shore, and not where the water is a thread that such a line would lose."""
+    v = ndimage.gaussian_filter(wet.astype(np.float32), soft)
+    broad = ndimage.binary_dilation(ndimage.distance_transform_edt(wet) > 2.2 * soft, iterations=int(4 * soft))
+    return soft * ndtri(v.clip(1e-3, 1 - 1e-3)), broad & (v > .1) & (v < .9)
+
+
 def _rough(g, shape) -> np.ndarray:
     """Unevenness a few metres wide and finer, around nought and seldom past two."""
     k = np.random.default_rng(11)
@@ -606,7 +615,19 @@ def fill(w) -> None:
             levels[r], wets[r], flows[r], seas[r] = lev, wet, (fx, fz), sea
             continue
         both = wet | sea
+        # cells are square and shores are not: a line drawn evenly through them, and what lies on the wrong side of it changes sides
+        out_, line = _line(both, 2 if g.cell < 1 else 1.2) if not (r == 0 and sea.any()) else (None, None)
+        if line is not None:
+            more, less = line & ~both & (out_ > 0) & ~air, line & both & (out_ <= 0)
+            lev, fx, fz = (np.where(more, _spread(q, both), q) for q in (lev, fx, fz))
+            whose, was = _spread(sea.astype(np.uint8), both) > 0, _spread(runs.astype(np.uint8), both) > 0
+            sea, runs = (sea | (more & whose)) & ~less, np.where(more, was & ~whose, runs)
+            wet = (wet | (more & ~whose)) & ~less
+            both = wet | sea
+            line &= both == (out_ > 0)
         d = np.where(both, ndimage.distance_transform_edt(both | _piers(w, g, both)) * g.cell - g.cell * .5, 0)
+        if line is not None:
+            d = np.where(line & both, np.minimum(np.maximum(out_ * g.cell, .02), d + g.cell), d)
         # the bank's slope a few metres back from the edge, smoothed along the shore
         L = _spread(lev, both)
         back = max(1, int(5 / g.cell))
@@ -666,6 +687,9 @@ def fill(w) -> None:
         if bars is not None:  # a flat of stones lies hardly above the water, and rises from it unevenly
             low = _spread(lev, both) + .03 + np.minimum(dl, 14) * .03 + .05 * _rough(g, bars.shape).clip(-1, 2)
             G = np.where(bars & ~both & (G < low + 1.2), np.clip(G, low, low + .05 * np.minimum(dl, 12)), G)
+        if line is not None:  # and the ground crosses the water where the line does
+            low = L + np.maximum(-out_ * g.cell, .02) * np.clip(s, .06, 1.5) * (1 if r else 1.6)
+            G = np.where(line & ~both & ~air, np.where(G < L + .02, low, np.minimum(G, low)), G)
         bed = lev - np.maximum(deep, .03)
         w.ground[r] = np.where(both, np.where(sea, np.minimum(bed, np.where(d < 60, G, bed)), np.minimum(bed, G)), G).astype(np.float32)
         levels[r], wets[r], flows[r], seas[r] = np.where(both, lev, 0), wet, (fx, fz), sea
@@ -1349,7 +1373,8 @@ def pack(w, out) -> dict | None:
     if over:
         n, V, T = 0, [], []
         for f in over:
-            V.append(f["verts"])
+            rock = [q[0][np.hypot(q[0][:, 0] - f["foot"][0], q[0][:, 2] - f["foot"][2]) < 60 + f["wide"]] for q in w.data.get("cliffs") or []]
+            V.append(falls.stand_clear(f["verts"], f["way"], np.vstack(rock)) if rock and sum(map(len, rock)) else f["verts"])
             T.append(f["tris"] + n)
             n += len(f["verts"])
         doc["falls"] = dict(verts=out.bin("w_falls", np.vstack(V).astype(np.float32)), index=out.bin("w_falls_i", np.vstack(T).astype(np.uint32)),

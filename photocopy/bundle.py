@@ -54,6 +54,8 @@ def _colour(w: World, W: Writer, r: int) -> str:
         c = surface.sharper(c, w.data["aerial_round"], w.grids[r].cell)
     if r == 1:
         c = column.paint(w, w.grids[1], w.ground[1], c, w.data["classes"][1])
+    if r < 2:
+        c = surface.earthly(c, w.data["classes"][r])
     return W.image(f"colour{r}", srgb8(c), 90 if r != 1 else 84)
 
 

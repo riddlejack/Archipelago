@@ -96,3 +96,15 @@ def test_streams_beside_each_other_fall_in_step():
     assert (np.diff(v[..., 4], axis=1) >= 0).all()
     late = [np.interp(-12, -q[:, 1], q[:, 4]) for q in v]
     assert np.abs(np.diff(late)).max() < .12
+
+
+def test_water_stands_clear_of_rock_grown_through_it():
+    cols, rows = 9, 12
+    V = np.zeros((cols, rows, 8))
+    V[..., 0] = np.linspace(-6, 6, cols)[:, None]
+    V[..., 1] = np.linspace(40, 0, rows)[None]
+    V[..., 7] = np.linspace(0, 1, rows)[None]
+    rock = np.array([[x, y, 3.0 if y < 25 else -1.0] for x in np.arange(-8, 8, .5) for y in np.arange(0, 42, .5)])
+    out = falls.stand_clear(V.reshape(-1, 8), (0, 1), rock).reshape(cols, rows, 8)
+    assert np.abs(out[:, 0] - V[:, 0]).max() < .02  # it lies on the brink
+    assert (out[:, -3:, 2] > 2.8).all() and (out[:, 1:3, 2] < 1).all()
