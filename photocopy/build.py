@@ -484,6 +484,9 @@ def _classes(w: World):
             if r == 0 and (brow := surface.brow(ground, face, g.cell, w.data["sats"][0])).any():
                 brow = np.where(np.isin(k, (surface.GRASS, surface.FOREST, surface.SCRUB, surface.GRAVEL)), np.kron(brow, np.ones((2, 2), np.uint8)), 0)
                 k[brow == 1], k[brow == 2] = surface.SOIL, surface.SCRUB
+        if r < 2 and sand is not None and face is not None:
+            up = lambda q: np.kron(q, np.ones((2, 2), q.dtype)) if r == 0 else q
+            k = surface.to_the_foot(k, up(sand), up(face), up(ground) + w.origin_elevation, slope, grid.cell)
         if r == 0 and (leaf := upright.leaves(w)) is not None:
             k[np.kron(leaf, np.ones((2, 2), bool)) & np.isin(k, (surface.SAND, surface.SOIL, surface.ROCK, surface.GRAVEL, surface.GRASS))] = surface.SCRUB
         if (gone := w.data.get("behind", {}).get(r)) is not None:

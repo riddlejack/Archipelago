@@ -355,7 +355,7 @@ def beach(sat: np.ndarray, sand: np.ndarray) -> np.ndarray:
     if dry.sum() < 40:
         return sat
     own = np.median(sat[dry & (lum >= np.percentile(lum[dry], 70))], 0)  # the darker of it is wet, or lay in a cliff's shade
-    full = dry & (sat[..., 0] > .97 * FULL)
+    full = dry & (np.abs(sat[..., 0] - FULL) < .03 * FULL)  # (what is brighter was told by the band itself: imagery.unclipped)
     if full.sum() > .05 * dry.sum():
         true = dry & (sat[..., 0] < .9 * FULL) & (sat[..., 0] > .5 * FULL)
         if true.sum() > 40:
@@ -365,6 +365,14 @@ def beach(sat: np.ndarray, sand: np.ndarray) -> np.ndarray:
             lum = np.where(full, sat[..., 1] * own.mean() / own[1], lum)
     k = np.clip(lum / own.mean(), 0.8, 1.2)[..., None] ** 0.6
     return np.where(sand[..., None], own * k, sat).astype(np.float32)
+
+
+def to_the_foot(k: np.ndarray, sand: np.ndarray, face: np.ndarray, high: np.ndarray, slope: np.ndarray, cell: float) -> np.ndarray:
+    """A beach under a cliff goes on to the foot of it. From above the wall's shade lies there, and reads as turf or dark soil. `high` is metres above the sea."""
+    if not sand.any() or not face.any():
+        return k
+    between = (ndimage.distance_transform_edt(~sand) * cell < 24) & (ndimage.distance_transform_edt(~face) * cell < 26) & (high < 10) & (slope < .6) & np.isin(k, (SOIL, GRASS, SCRUB, FIELD))
+    return np.where(between, SAND, k).astype(k.dtype)
 
 
 def undyed(sat: np.ndarray, wet: np.ndarray, cell: float, reach: float = 60) -> np.ndarray:

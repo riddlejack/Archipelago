@@ -62,18 +62,19 @@ export class Afar {
 
   /** Long joints that run through a whole wall, for `read`: of planes across `across`, about `size` metres apart, each as `wide` or half or twice that and `deep` as
    *  a hollow is dark, which `open` is multiplied by. Gives a number for the slab the point is in, 0 to 1. */
-  private joints(p: N, foot: N, w: N, open: N, tint: N): (across: THREE.Vector3, along: THREE.Vector3, size: number, wide: number, deep: N, salt: number) => N {
+  private joints(p: N, n: N, foot: N, w: N, open: N, tint: N): (across: THREE.Vector3, along: THREE.Vector3, size: number, wide: number, deep: N, salt: number) => N {
     const bend = texture(noiseTexture(), p.xz.add(p.y.mul(vec2(0.5, -0.7))).div(510)).rg.sub(0.5).toVar(), rag = texture(noiseTexture(), p.xz.add(p.y).div(83)).g.add(0.35).toVar();
     const chaos = (q: N) => fract(sin(q.mul(12.9898)).mul(43758.5453));
     return (across, along, size, wide, deep, salt) => {
       const x = dot(p, vec3(across)).add(bend.x.mul(size * 0.55)).toVar(), u = x.div(size).toVar(), i = floor(u).toVar();
       const end = (i: N) => i.add(chaos(i.add(salt)).sub(0.5).mul(0.76)).toVar(), a = end(i), b = end(i.add(1));
       const at = i.add(step(b, u)).sub(step(u, a)).toVar(), lo = abs(u.sub(a)), hi = abs(u.sub(b)), which = i.add(step(hi, lo)).toVar();
+      const cuts = smoothstep(0.9, 0.7, abs(dot(n, vec3(across)))); // (one that lies along the face is no line on it, but a smear)
       // none runs on for ever, and not all of them are open
       const run = dot(p, vec3(along)).div(size * 3.1).add(chaos(which.mul(1.7).add(salt)).mul(7)).toVar(), part = floor(run), t = fract(run);
       const holds = step(0.34, chaos(which.mul(3.3).add(part.mul(5.9)).add(salt))).mul(smoothstep(0, 0.12, t)).mul(smoothstep(1, 0.8, t)).toVar();
       const gape = chaos(which.mul(9.1).add(salt)).mul(1.1).add(0.45).mul(wide).mul(rag).toVar(), seen = max(foot.mul(0.75), gape).toVar();
-      const dark = exp(min(lo, hi).mul(size).div(seen).pow(2).negate()).mul(gape.div(seen)).mul(holds).mul(deep).mul(w).toVar();
+      const dark = exp(min(lo, hi).mul(size).div(seen).pow(2).negate()).mul(gape.div(seen)).mul(holds).mul(deep).mul(w).mul(cuts).toVar();
       open.mulAssign(dark.oneMinus());
       tint.mulAssign(dark.mul(0.75).oneMinus()); // (no sun gets down there either)
       return chaos(at.mul(7.7).add(salt));
@@ -161,7 +162,7 @@ export class Afar {
           open.mulAssign(max(gap(a.edge), gap(b.edge)).mul(thin).mul(0.75).mul(w).oneMinus());
           open.mulAssign(exp(roof).mul(hard).mul(0.5).mul(w).oneMinus());
           // and a few run through bed after bed, from the brink to the foot
-          const set = this.joints(p, foot, w, open, tint), up = new THREE.Vector3(0, 1, 0);
+          const set = this.joints(p, n, foot, w, open, tint), up = new THREE.Vector3(0, 1, 0);
           const one = set(new THREE.Vector3(0.83, 0, 0.56), up, 72, 2.8, float(0.9), 2.3).toVar(), two = set(new THREE.Vector3(-0.56, 0, 0.83), up, 95, 2.4, float(0.85), 8.9).toVar();
           grad.addAssign(vec3(one.sub(0.5), 0, two.sub(0.5)).mul(0.5).mul(w));
           tint.mulAssign(one.add(two).sub(1).mul(0.16).mul(w).add(1));
@@ -172,7 +173,7 @@ export class Afar {
         // in its own way; and smaller ones across them where it is shattered
         const w = on.mul(face).mul(smoothstep(0.12, 0.4, foot)).toVar();
         If(w.greaterThan(0.01), () => {
-          const broken = smoothstep(0.42, 0.68, this.shattered(p)).toVar(), set = this.joints(p, foot, w, open, tint);
+          const broken = smoothstep(0.42, 0.68, this.shattered(p)).toVar(), set = this.joints(p, n, foot, w, open, tint);
           const one = set(new THREE.Vector3(0.80, 0.22, 0.56), new THREE.Vector3(-0.18, 0.97, -0.13), 105, 5.2, float(0.95), 1.3).toVar();
           const two = set(new THREE.Vector3(-0.55, 0.30, 0.78), new THREE.Vector3(0.17, 0.95, -0.25), 150, 4.0, float(0.9), 7.9).toVar();
           const big = smoothstep(26, 9, foot.mul(12)).toVar(); // (what is under a dozen pixels wide fades into the slab)

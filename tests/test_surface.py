@@ -94,3 +94,13 @@ def test_the_sea_leaves_no_turquoise_on_dry_rocks():
     dry = got[20:120, 82:93]
     assert (dry[..., 0] > dry[..., 2]).all()
     assert surface.undyed(sat, ~wet & False, 4.0) is sat
+
+
+def test_a_beach_goes_on_to_the_foot_of_its_cliff():
+    k = np.full((60, 60), surface.GRASS, np.uint8)
+    sand, face = np.zeros((60, 60), bool), np.zeros((60, 60), bool)
+    sand[:, :20], face[:, 34:38] = True, True
+    high = np.where(np.arange(60) < 34, 4., 40.) * np.ones((60, 1))
+    got = surface.to_the_foot(k, sand, face, high, np.zeros((60, 60)), 1.0)
+    assert (got[:, 21:34] == surface.SAND).all() and (got[:, 38:] == surface.GRASS).all()
+    assert (surface.to_the_foot(k, sand, face & False, high, np.zeros((60, 60)), 1.0) == k).all()
