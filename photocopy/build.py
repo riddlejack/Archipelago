@@ -416,6 +416,8 @@ def _maquis(w: World, built: list, fl: dict, rng) -> np.ndarray:
         wt = np.select([cov == 20, np.isin(k, (surface.ROCK, surface.SCRUB)), np.isin(cov, (10, 30, 60)) & np.isin(k, (surface.GRASS, surface.SOIL, surface.FOREST))], [1.0, .75, .35], 0.0)
         full = wt.copy()
         wt = np.where(built[r] | np.isin(k, (surface.ASPHALT, surface.PAVING, surface.BED, surface.SAND, surface.PITCH, surface.FIELD, surface.SNOW)), 0, wt)
+        if r in w.data.get("mole", {}):
+            wt[w.data["mole"][r]] = 0
         # it roots in the hollows and gives up where the rock is sheer
         hollow = ndimage.gaussian_filter(w.ground[r], 14 / g.cell) - w.ground[r]
         wt = wt * np.clip((1.9 - fall) / .8, 0, 1) * np.clip(.7 + .35 * hollow, .25, 1.4)

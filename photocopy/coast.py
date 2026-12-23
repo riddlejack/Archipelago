@@ -82,7 +82,7 @@ def _sand(sat: np.ndarray, cover: np.ndarray | None, sea: np.ndarray, cell: floa
 def shape(w) -> None:
     """Beaches and stacks put back in front of the map's coast, and everything else out there taken down to the sea.
     Leaves, for each ring, `w.data["dry"]`: what the sea must keep off though the map calls it ocean; `w.data["sea"]`; and `w.data["sand"]`."""
-    w.data["dry"], w.data["sand"], w.data["sea"] = {}, {}, {}
+    w.data["dry"], w.data["sand"], w.data["sea"], w.data["mole"] = {}, {}, {}, {}
     _, ocean = water._bodies(w)
     if ocean is None:
         return
@@ -137,6 +137,7 @@ def shape(w) -> None:
         if mole.any():  # heaped as steep as big stones lie, with a lumpy top a man's height or two above the sea
             lump = ndimage.gaussian_filter(np.random.default_rng(3).standard_normal(h.shape), max(1.6 / g.cell, .6))
             heap = np.minimum(ndimage.distance_transform_edt(mole) * g.cell * .7, 2.6) * (1 + .22 * lump / max(float(lump.std()), 1e-6))
+            w.data["mole"][r] = mole
             new = np.where(mole, np.where(h > 3.5, h, np.maximum(heap, .2)), new)
         cliffs.put(w, r, new - curve + level)
         w.data["dry"][r], w.data["sea"][r] = (rock | sand) & sea, sea & ~rock & ~sand
