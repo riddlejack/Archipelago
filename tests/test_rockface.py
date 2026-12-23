@@ -70,3 +70,11 @@ def test_rock_behind_rock_is_not_seen():
     s, im = photo(f, (-18, 8, 30), (1, 1, 1), 1)
     _, w = rockface.look(f, s, im)
     assert w[80, 100] > .2 and w[80, 206] == 0
+
+
+def test_the_sea_is_not_rock():
+    c = np.zeros((60, 80, 3), np.float32) + (.35, .25, .12)
+    c[:20] = .25, .23, .19  # a bed of grey clay
+    c[:, 70:] = .3, .45, .5
+    wet = rockface.bluer(c, np.ones((60, 80), np.float32))
+    assert wet[:, 72:].all() and not wet[:, :60].any()

@@ -298,6 +298,17 @@ def by_height(f: Face, colour: np.ndarray, sure: np.ndarray, step: float = .5) -
     return out
 
 
+def bluer(colour: np.ndarray, sure: np.ndarray, by: float = .7) -> np.ndarray:
+    """Where sea or sky got onto the edge of a rock: far bluer than the rock itself, and as much blue as red. Grey clay is neither."""
+    q = np.log(np.maximum(colour[..., 2], 2e-3) / np.maximum(colour[..., 0], 2e-3))
+    known = sure > .3
+    if known.sum() < 50:
+        return np.zeros(sure.shape, bool)
+    size = 7
+    q = ndimage.median_filter(np.where(sure > 0, q, np.median(q[known])), 5)
+    return ndimage.binary_dilation(q > max(np.median(q[known]) + by, -.1), iterations=size) & (sure > 0)
+
+
 def green(colour: np.ndarray, sure: np.ndarray) -> np.ndarray:
     """Where plants grow on the rock."""
     m = (sure > .05) & (colour[..., 1] > colour[..., 0] * .97) & (colour[..., 2] < colour[..., 1] * .88)

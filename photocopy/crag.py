@@ -286,7 +286,9 @@ def lay(rig: Rig, dots: stereo.Dots, folder: Path, line, ring: bool, low: float,
         f.data["moved"] = moved
     best = np.max([w for _, w in seen], 0)
     sure = np.clip(best * 2, 0, 1) * np.clip(1.3 - apart / .5, 0, 1) * np.where(count >= 3, 1, np.where(count == 2, .7, .35))
-    f.data.update(colour=colour, sure=np.where(np.isfinite(f.stand), sure, 0), count=count, by=by, looks=looks, credit=[dict(file=n, **(credits or {}).get(n, {})) for n in by])
+    sure = np.where(np.isfinite(f.stand), sure, 0)
+    sure = np.where(rockface.bluer(colour, sure), 0, sure)
+    f.data.update(colour=colour, sure=sure, count=count, by=by, looks=looks, credit=[dict(file=n, **(credits or {}).get(n, {})) for n in by])
     return f
 
 
