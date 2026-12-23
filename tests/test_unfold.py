@@ -59,10 +59,23 @@ def test_guessed_trees_give_way_to_what_the_photo_sees(stood, camera):
 def test_it_survives_being_written_down(stood, world, tmp_path):
     import gzip
     d = U.write(tmp_path / "u.gzb", stood["u"], world)
-    b = np.frombuffer(gzip.decompress((tmp_path / "u.gzb").read_bytes()), np.uint8).reshape(2, d["height"], d["width"]).astype(np.uint16)
+    b = np.frombuffer(gzip.decompress((tmp_path / "u.gzb").read_bytes()), np.uint8).reshape(3, d["height"], d["width"]).astype(np.uint16)
     v = np.cumsum((b[0] << 8) + b[1], axis=1, dtype=np.uint16)
     assert np.abs((v >> 1) / 32767 * d["top"] - stood["u"]["near"]).max() < d["top"] / 30000
     assert (v & 1)[stood["u"]["lies"] | U.mapped(stood["u"], world)].all()
+    assert not b[2].any()
+
+
+def test_a_front_that_keeps_the_photo_lies_flat_on_its_wall(stood, world, tmp_path):
+    import gzip
+    u = stood["u"]
+    on = np.zeros(u["near"].shape, bool)
+    on[100:140, 60:110] = True
+    d = U.write(tmp_path / "u.gzb", dict(u, fronts=on, built=np.full(on.shape, u["near"].max() / 2, np.float32)), world)
+    b = np.frombuffer(gzip.decompress((tmp_path / "u.gzb").read_bytes()), np.uint8).reshape(3, *on.shape).astype(np.uint16)
+    v = np.cumsum((b[0] << 8) + b[1], axis=1, dtype=np.uint16)
+    assert (b[2] == on).all() and (v & 1)[on].all()
+    assert np.ptp(v[on]) == 0 and abs((v[on][0] >> 1) / 32767 * d["top"] - u["near"].max() / 2) < d["top"] / 30000
 
 
 def test_people_get_their_trousers_back():

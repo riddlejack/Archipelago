@@ -241,18 +241,12 @@ export class Rocks {
     for (let i = 0; i < 12; i++) { const r = 9 + 9 * (i % 3), a = i * 2.094 / 4 + i * 1.57, c = this.ground.classAt(x + Math.cos(a) * r, z + Math.sin(a) * r); if (c === PAVING || c === ASPHALT) n++; }
     return n > 1;
   }
-  /** Whether gravel here is the shoulder of a road and not a bar of the river: a road has one all along it, crushed fine. */
-  private verge(x: number, z: number): boolean {
-    for (let i = 0; i < 8; i++) { const r = 2.5 + 3 * (i % 2), a = i * 0.785, c = this.ground.classAt(x + Math.cos(a) * r, z + Math.sin(a) * r); if (c === ASPHALT || c === PAVING) return true; }
-    return false;
-  }
   /** How many of the most that ever lie here lie at xz, how round they are, and how deep they sit. */
   private lies(x: number, z: number, tier: number): { much: number; worn: boolean; deep: number; fell: boolean; most: number } | null {
     const g = this.ground, c = g.classAt(x, z), y = g.height(x, z);
-    if (c < 0 || (tier === PEBBLES && c !== GRAVEL && c !== BED && c !== SAND) || g.built(x, z) || y < g.shoreline(x, z) - 1.4) return null;
+    if (c < 0 || (tier === PEBBLES && c !== SAND) || g.built(x, z) || y < g.shoreline(x, z) - 1.4) return null;
     const k = this.fall.cell(x, z), fell = k < 0 ? 0 : this.fall.thick[k], w = g.nearWater(x, z), slope = g.slope(x, z), salt = y - this.sea;
-    const river = w < (c === GRAVEL ? 90 : 45) && salt > 0.4 && g.runs(x, z) > 0.12 && !(c === GRAVEL && (this.verge(x, z) || y > g.shoreline(x, z) + 3.5)); // (nor is a path on the bank, high over the water)
-    if (tier === PEBBLES && c === GRAVEL && this.verge(x, z)) return null;
+    const river = salt > 0.4 && (c === GRAVEL ? g.bar(x, z) : w < 45 && g.runs(x, z) > 0.12);
     if (w < 8 && this.paved(x, z)) return null; // between a town's quays the river has been cleared for boats
     if (salt < -3 || (salt > 0.4 && w < (river ? -9 : -0.5) && fell < 0.1)) return null;
     let much = 0, deep = 0.28, worn = false, most = 9;
@@ -272,7 +266,7 @@ export class Rocks {
       // and as big as the current can roll them: a slow river has gravel, a torrent has boulders
       const push = smooth(1.1, 2.6, g.runs(x, z));
       const near = w < 0 ? smooth(-9, -1, w) * 0.7 : 1 - smooth(4, 45, w) * 0.8, streak = drifts(x / 11, z / 11, 3) * 0.6 + drifts(x / 4, z / 4, 8) * 0.4;
-      const bed = c === GRAVEL || c === SAND || c === BED ? 1 : c === SOIL ? 0.5 : w < 5 ? 0.3 : 0, lay = bed * near * (tier === PEBBLES ? 0.35 + 0.65 * smooth(0.30, 0.55, streak) : tier === 0 ? 0.16 + 0.8 * smooth(0.40, 0.70, streak) : tier === 1 ? push * (0.05 + 0.4 * smooth(0.52, 0.75, streak)) : push * 0.12);
+      const bed = c === GRAVEL || c === SAND || c === BED ? 1 : c === SOIL ? 0.5 : w < 5 ? 0.3 : 0, lay = bed * near * (tier === PEBBLES ? 0.35 + 0.65 * smooth(0.30, 0.55, streak) : tier === 0 ? (c === GRAVEL ? 0.02 + 0.22 * smooth(0.55, 0.78, streak) : 0.16 + 0.8 * smooth(0.40, 0.70, streak)) : tier === 1 ? push * (0.05 + 0.4 * smooth(0.52, 0.75, streak)) : push * 0.12);
       if (lay > much || tier === PEBBLES) { much = lay; worn = true; deep = 0.24 + 0.15 * drifts(x * 7, z * 7, 4); most = 0.3 + push * 9; }
     }
     // along a rocky coast the sea has piled up what it could not carry off
@@ -301,7 +295,7 @@ export class Rocks {
       // and where grass covers it the ground's colour is not the stone's: go most of the way to plain grey-buff of the same brightness
       const c = g.classAt(from[0], from[1]), seen = this.tint.r * 0.3 + this.tint.g * 0.6 + this.tint.b * 0.1, L = Math.min(0.42, Math.max(lie.fell ? 0.19 : 0.085, seen)), lift = Math.max(1, L / Math.max(seen, 0.02)), own = c === ROCK || c === GRAVEL || c === SAND ? 0.8 : 0.2, k0 = (0.72 + tone * 0.5) * (own > 0.5 ? 1 : Math.max(1, 0.17 / L));
       // a river has gathered its stones from everywhere, so they go by its own mix and not by the bank they lie on
-      const dyed = DYES[lie.worn ? pick(tone) : 0], pale = lie.worn ? Math.max(L, 0.15) * 1.18 : L, keep = lie.worn ? 0.25 : own, hue = lie.worn ? 0.82 + which * 0.36 : k0;
+      const dyed = DYES[lie.worn ? pick(tone) : 0], pale = lie.worn ? Math.max(L, 0.27) * 1.12 : L, keep = lie.worn ? 0.25 : own, hue = lie.worn ? 0.82 + which * 0.36 : k0;
       const mixed = (v: number, i: number) => (v * lift * keep + pale * GREY[i] * (1 - keep)) * hue * (lie.worn ? dyed[i] : 1);
       const wet = Math.max(g.shoreline(x, z), this.sea > -1e8 && g.height(x, z) < this.sea + 4 ? this.sea + 0.7 : -1e9);
       const shape = lie.worn ? SHAPES - 1 - Math.floor(which * ROUND) : Math.floor(which * (SHAPES - ROUND));

@@ -191,3 +191,12 @@ def test_trees_before_a_wall_are_told_from_it():
     c[150:156, 40:60] = [.02, .02, .02]  # a dark hollow high up is rock
     k = rockface.leafy(f, c, np.ones(f.shape), least=100)
     assert k[:58, 102:128].all() and k.mean() < .1 and not k[150:156].any()
+
+
+def test_ragged_rims_count_as_unseen():
+    sure = np.full((200, 200), .9, np.float32)
+    sure[80:120, 80:120] = 0
+    sure[72:80, 80:120] = .2  # a rim that one photo shows
+    sure[150, 150] = 0  # a pinhole is not a rim
+    out = rockface.firm(sure, .1)
+    assert not out[72:120, 82:118].any() and out[150, 150] > 0 and out[20:60, 20:60].min() > .8

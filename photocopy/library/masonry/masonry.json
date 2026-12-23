@@ -1,0 +1,741 @@
+{
+ "steep": 2.0,
+ "licence": "CC0 1.0",
+ "kinds": [
+  {
+   "id": "brooklyn-granite",
+   "name": "big quarry-faced granite with a chiselled margin",
+   "for": [
+    "brooklyn bridge",
+    "rusticated granite",
+    "rock-faced granite",
+    "quarry-faced",
+    "bridge pier",
+    "anchorage",
+    "maine granite",
+    "new york granite"
+   ],
+   "colour": [
+    0.258,
+    0.247,
+    0.218
+   ],
+   "rough": 0.9,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 4.0,
+     "of": "Poly Haven, rock_surface, rough_block_wall, sandstone_blocks_05",
+     "depth": 0.1482,
+     "level": 0.3787,
+     "beds": [
+      0.0,
+      0.6,
+      1.32,
+      1.96,
+      2.66,
+      3.28
+     ],
+     "files": {
+      "colour": "brooklyn-granite-courses.webp",
+      "relief": "brooklyn-granite-courses-relief.webp"
+     },
+     "bytes": 708168
+    },
+    {
+     "metres": 1.0,
+     "of": "Poly Haven, marble_cliff_05",
+     "depth": 0.0682,
+     "level": 0.5587,
+     "files": {
+      "colour": "brooklyn-granite-block.webp",
+      "relief": "brooklyn-granite-block-relief.webp"
+     },
+     "bytes": 700380
+    }
+   ]
+  },
+  {
+   "id": "cornish-granite",
+   "name": "rough-faced grey granite in small courses",
+   "for": [
+    "tower bridge",
+    "cornish granite",
+    "granite ashlar",
+    "granite",
+    "pier granite",
+    "aberdeen granite",
+    "hammer-dressed granite"
+   ],
+   "colour": [
+    0.325,
+    0.294,
+    0.245
+   ],
+   "rough": 0.9,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 3.3,
+     "of": "Poly Haven, rock_06, rough_block_wall, sandstone_blocks_05",
+     "depth": 0.0592,
+     "level": 0.4545,
+     "beds": [
+      0.0,
+      0.3,
+      0.66,
+      0.98,
+      1.28,
+      1.66,
+      1.97,
+      2.32,
+      2.61,
+      2.94
+     ],
+     "files": {
+      "colour": "cornish-granite-courses.webp",
+      "relief": "cornish-granite-courses-relief.webp"
+     },
+     "bytes": 622578
+    },
+    {
+     "metres": 1.0,
+     "of": "Poly Haven, marble_cliff_05",
+     "depth": 0.0618,
+     "level": 0.4798,
+     "files": {
+      "colour": "cornish-granite-block.webp",
+      "relief": "cornish-granite-block-relief.webp"
+     },
+     "bytes": 722906
+    }
+   ]
+  },
+  {
+   "id": "granite-ashlar",
+   "name": "big fine-axed granite blocks, thin joints",
+   "for": [
+    "tower bridge pier",
+    "granite pier",
+    "embankment",
+    "quay wall",
+    "smooth granite",
+    "dressed granite",
+    "fine-axed granite",
+    "dock wall",
+    "granite plinth"
+   ],
+   "colour": [
+    0.33,
+    0.283,
+    0.232
+   ],
+   "rough": 0.82,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 3.9,
+     "depth": 0.0305,
+     "level": 0.7663,
+     "beds": [
+      0.0,
+      0.54,
+      1.12,
+      1.64,
+      2.2,
+      2.8,
+      3.32
+     ],
+     "files": {
+      "colour": "granite-ashlar-courses.webp",
+      "relief": "granite-ashlar-courses-relief.webp"
+     },
+     "bytes": 492472
+    },
+    {
+     "metres": 1.0,
+     "depth": 0.0127,
+     "level": 0.577,
+     "files": {
+      "colour": "granite-ashlar-block.webp",
+      "relief": "granite-ashlar-block-relief.webp"
+     },
+     "bytes": 702278
+    }
+   ]
+  },
+  {
+   "id": "portland-stone",
+   "name": "pale smooth limestone with thin joints",
+   "for": [
+    "portland stone",
+    "portland limestone",
+    "tower bridge dressing",
+    "whitbed",
+    "ashlar",
+    "whitehall",
+    "st paul's cathedral",
+    "london stone",
+    "istrian stone"
+   ],
+   "colour": [
+    0.6,
+    0.572,
+    0.495
+   ],
+   "rough": 0.85,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 3.6,
+     "of": "Poly Haven, grey_plaster_02",
+     "depth": 0.0145,
+     "level": 0.5169,
+     "beds": [
+      0.0,
+      0.38,
+      0.8,
+      1.16,
+      1.56,
+      1.94,
+      2.36,
+      2.72,
+      3.16
+     ],
+     "files": {
+      "colour": "portland-stone-courses.webp",
+      "relief": "portland-stone-courses-relief.webp"
+     },
+     "bytes": 747468
+    },
+    {
+     "metres": 1.0,
+     "of": "Poly Haven, grey_plaster_02, rock_01",
+     "depth": 0.0115,
+     "level": 0.4977,
+     "files": {
+      "colour": "portland-stone-block.webp",
+      "relief": "portland-stone-block-relief.webp"
+     },
+     "bytes": 661430
+    }
+   ]
+  },
+  {
+   "id": "travertine",
+   "name": "honey-white travertine in large smooth blocks",
+   "for": [
+    "travertin",
+    "st peter's",
+    "vatican",
+    "colosseum",
+    "rome",
+    "bernini",
+    "colonnade"
+   ],
+   "colour": [
+    0.6,
+    0.52,
+    0.405
+   ],
+   "rough": 0.8,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 4.0,
+     "of": "Poly Haven, ",
+     "depth": 0.0185,
+     "level": 0.7349,
+     "beds": [
+      0.0,
+      0.62,
+      1.32,
+      1.98,
+      2.7,
+      3.34
+     ],
+     "files": {
+      "colour": "travertine-courses.webp",
+      "relief": "travertine-courses-relief.webp"
+     },
+     "bytes": 563062
+    },
+    {
+     "metres": 1.0,
+     "of": "Poly Haven, rock_01",
+     "depth": 0.0075,
+     "level": 0.7674,
+     "files": {
+      "colour": "travertine-block.webp",
+      "relief": "travertine-block-relief.webp"
+     },
+     "bytes": 508928
+    }
+   ]
+  },
+  {
+   "id": "brownstone",
+   "name": "brown sandstone ashlar, flaking",
+   "for": [
+    "brownstone",
+    "new york brownstone",
+    "row house",
+    "harlem",
+    "brooklyn heights",
+    "red sandstone",
+    "old red sandstone"
+   ],
+   "colour": [
+    0.205,
+    0.128,
+    0.092
+   ],
+   "rough": 0.93,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 3.0,
+     "of": "Poly Haven, rock_08",
+     "depth": 0.0168,
+     "level": 0.6918,
+     "beds": [
+      0.0,
+      0.36,
+      0.78,
+      1.16,
+      1.5,
+      1.9,
+      2.26,
+      2.64
+     ],
+     "files": {
+      "colour": "brownstone-courses.webp",
+      "relief": "brownstone-courses-relief.webp"
+     },
+     "bytes": 292556
+    },
+    {
+     "metres": 1.0,
+     "of": "Poly Haven, rock_08",
+     "depth": 0.0106,
+     "level": 0.7149,
+     "files": {
+      "colour": "brownstone-block.webp",
+      "relief": "brownstone-block-relief.webp"
+     },
+     "bytes": 533356
+    }
+   ]
+  },
+  {
+   "id": "limestone-ashlar",
+   "name": "warm limestone blocks, picked and weathered",
+   "for": [
+    "limestone",
+    "ashlar",
+    "bath stone",
+    "lutetian",
+    "paris stone",
+    "jerusalem stone",
+    "cathedral",
+    "castle",
+    "cotswold",
+    "sandstone ashlar",
+    "mares"
+   ],
+   "colour": [
+    0.46,
+    0.385,
+    0.275
+   ],
+   "rough": 0.92,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 3.3,
+     "of": "Poly Haven, medieval_blocks_03",
+     "depth": 0.0255,
+     "level": 0.6385,
+     "beds": [
+      0.0,
+      0.36,
+      0.76,
+      1.09,
+      1.47,
+      1.82,
+      2.22,
+      2.58,
+      2.92
+     ],
+     "files": {
+      "colour": "limestone-ashlar-courses.webp",
+      "relief": "limestone-ashlar-courses-relief.webp"
+     },
+     "bytes": 508380
+    },
+    {
+     "metres": 1.0,
+     "of": "Poly Haven, rock_04",
+     "depth": 0.0226,
+     "level": 0.3861,
+     "files": {
+      "colour": "limestone-ashlar-block.webp",
+      "relief": "limestone-ashlar-block-relief.webp"
+     },
+     "bytes": 635846
+    }
+   ]
+  },
+  {
+   "id": "roman-stucco",
+   "name": "pale old stucco in ochre limewash",
+   "for": [
+    "stucco",
+    "roman stucco",
+    "intonaco",
+    "limewash",
+    "ochre plaster",
+    "rome house",
+    "rendered wall",
+    "liguria"
+   ],
+   "colour": [
+    0.6,
+    0.475,
+    0.335
+   ],
+   "rough": 0.93,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 4.0,
+     "of": "Poly Haven, grey_plaster_02, plastered_wall_03",
+     "depth": 0.0189,
+     "level": 0.5405,
+     "files": {
+      "colour": "roman-stucco-courses.webp",
+      "relief": "roman-stucco-courses-relief.webp"
+     },
+     "bytes": 462900
+    },
+    {
+     "metres": 1.0,
+     "of": "Poly Haven, grey_plaster_02",
+     "depth": 0.0073,
+     "level": 0.5263,
+     "files": {
+      "colour": "roman-stucco-block.webp",
+      "relief": "roman-stucco-block-relief.webp"
+     },
+     "bytes": 532500
+    }
+   ]
+  },
+  {
+   "id": "old-plaster",
+   "name": "grey lime plaster, patched and fallen",
+   "for": [
+    "plaster",
+    "render",
+    "roughcast",
+    "old plaster",
+    "facade"
+   ],
+   "colour": [
+    0.4,
+    0.365,
+    0.3
+   ],
+   "rough": 0.95,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.85,
+     "of": "Poly Haven, damaged_plaster",
+     "depth": 0.0241,
+     "level": 0.7923,
+     "files": {
+      "colour": "old-plaster-courses.webp",
+      "relief": "old-plaster-courses-relief.webp"
+     },
+     "bytes": 523000
+    },
+    {
+     "metres": 1.0,
+     "of": "Poly Haven, grey_plaster_02",
+     "depth": 0.004,
+     "level": 0.5543,
+     "files": {
+      "colour": "old-plaster-block.webp",
+      "relief": "old-plaster-block-relief.webp"
+     },
+     "bytes": 663676
+    }
+   ]
+  },
+  {
+   "id": "dry-stone",
+   "name": "field stones laid dry",
+   "for": [
+    "dry stone",
+    "terrace",
+    "manarola",
+    "cinque terre",
+    "muretto",
+    "field wall",
+    "retaining wall",
+    "farm wall"
+   ],
+   "colour": [
+    0.235,
+    0.2,
+    0.15
+   ],
+   "rough": 0.95,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.8,
+     "of": "Poly Haven, rock_wall_08",
+     "depth": 0.0428,
+     "level": 0.675,
+     "files": {
+      "colour": "dry-stone-courses.webp",
+      "relief": "dry-stone-courses-relief.webp"
+     },
+     "bytes": 684726
+    },
+    {
+     "metres": 1.0,
+     "of": "Poly Haven, quarry_wall_02",
+     "depth": 0.0113,
+     "level": 0.5306,
+     "files": {
+      "colour": "dry-stone-block.webp",
+      "relief": "dry-stone-block-relief.webp"
+     },
+     "bytes": 695892
+    }
+   ]
+  },
+  {
+   "id": "rubble",
+   "name": "flat rubble and slate in lime",
+   "for": [
+    "rubble",
+    "schist wall",
+    "castle wall",
+    "medieval wall",
+    "stone cottage",
+    "fieldstone",
+    "kentish rag",
+    "ragstone"
+   ],
+   "colour": [
+    0.265,
+    0.225,
+    0.16
+   ],
+   "rough": 0.95,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 2.5,
+     "of": "Poly Haven, castle_wall_slates",
+     "depth": 0.0322,
+     "level": 0.6587,
+     "files": {
+      "colour": "rubble-courses.webp",
+      "relief": "rubble-courses-relief.webp"
+     },
+     "bytes": 623004
+    },
+    {
+     "metres": 1.0,
+     "of": "Poly Haven, quarry_wall_02",
+     "depth": 0.0113,
+     "level": 0.5305,
+     "files": {
+      "colour": "rubble-block.webp",
+      "relief": "rubble-block-relief.webp"
+     },
+     "bytes": 696544
+    }
+   ]
+  },
+  {
+   "id": "red-brick",
+   "name": "old soft red brick in lime",
+   "for": [
+    "red brick",
+    "brick",
+    "tenement",
+    "georgian brick",
+    "handmade brick",
+    "manhattan",
+    "warehouse"
+   ],
+   "colour": [
+    0.335,
+    0.16,
+    0.105
+   ],
+   "rough": 0.93,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 3.0,
+     "of": "Poly Haven, brick_wall_006",
+     "depth": 0.0333,
+     "level": 0.5855,
+     "files": {
+      "colour": "red-brick-courses.webp",
+      "relief": "red-brick-courses-relief.webp"
+     },
+     "bytes": 742524
+    },
+    {
+     "metres": 1.0,
+     "of": "Poly Haven, rock_01",
+     "depth": 0.009,
+     "level": 0.5438,
+     "files": {
+      "colour": "red-brick-block.webp",
+      "relief": "red-brick-block-relief.webp"
+     },
+     "bytes": 663230
+    }
+   ]
+  },
+  {
+   "id": "london-stock",
+   "name": "London stock brick",
+   "for": [
+    "london stock",
+    "stock brick",
+    "yellow brick",
+    "gault brick",
+    "butler's wharf",
+    "shad thames",
+    "london terrace"
+   ],
+   "colour": [
+    0.315,
+    0.245,
+    0.15
+   ],
+   "rough": 0.94,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 2.0,
+     "of": "Poly Haven, yellow_brick",
+     "depth": 0.0114,
+     "level": 0.4836,
+     "files": {
+      "colour": "london-stock-courses.webp",
+      "relief": "london-stock-courses-relief.webp"
+     },
+     "bytes": 707292
+    },
+    {
+     "metres": 1.0,
+     "of": "Poly Haven, rock_01",
+     "depth": 0.0085,
+     "level": 0.5302,
+     "files": {
+      "colour": "london-stock-block.webp",
+      "relief": "london-stock-block-relief.webp"
+     },
+     "bytes": 674304
+    }
+   ]
+  },
+  {
+   "id": "clay-tiles",
+   "name": "old barrel tiles of clay",
+   "for": [
+    "barrel tile",
+    "coppi",
+    "roman tile",
+    "clay roof",
+    "terracotta roof",
+    "mission tile",
+    "monk and nun"
+   ],
+   "colour": [
+    0.315,
+    0.15,
+    0.08
+   ],
+   "rough": 0.92,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 2.5,
+     "of": "Poly Haven, clay_roof_tiles_02",
+     "depth": 0.0435,
+     "level": 0.685,
+     "files": {
+      "colour": "clay-tiles-courses.webp",
+      "relief": "clay-tiles-courses-relief.webp"
+     },
+     "bytes": 580450
+    },
+    {
+     "metres": 1.0,
+     "of": "Poly Haven, rock_01",
+     "depth": 0.0088,
+     "level": 0.5404,
+     "files": {
+      "colour": "clay-tiles-block.webp",
+      "relief": "clay-tiles-block-relief.webp"
+     },
+     "bytes": 671312
+    }
+   ]
+  },
+  {
+   "id": "slate-roof",
+   "name": "slates hung in rows",
+   "for": [
+    "slate roof",
+    "welsh slate",
+    "slates",
+    "mansard",
+    "tower bridge roof"
+   ],
+   "colour": [
+    0.15,
+    0.152,
+    0.155
+   ],
+   "rough": 0.62,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.5,
+     "of": "Poly Haven, grey_roof_tiles_02",
+     "depth": 0.0157,
+     "level": 0.4436,
+     "files": {
+      "colour": "slate-roof-courses.webp",
+      "relief": "slate-roof-courses-relief.webp"
+     },
+     "bytes": 344496
+    },
+    {
+     "metres": 1.0,
+     "of": "Poly Haven, rock_surface",
+     "depth": 0.0062,
+     "level": 0.4976,
+     "files": {
+      "colour": "slate-roof-block.webp",
+      "relief": "slate-roof-block-relief.webp"
+     },
+     "bytes": 440088
+    }
+   ]
+  }
+ ]
+}
