@@ -14,7 +14,8 @@ from .raster import Grid
 
 def ahead(mid: float, look: float | None, h: np.ndarray | None = None, far: float = 0) -> Grid:
     """Where the mountains in the picture are: sixteen kilometres square, most of it past the middle ring. `h` is a quick look at the ground of
-    the far ring, `far` half its width: with it the sheet goes to where the peaks stand against the sky, which the ring rounds off to thirty metres."""
+    the far ring, `far` half its width: with it the sheet goes to where the peaks stand against the sky, or, for
+    whoever looks down into a canyon, to the buttes below: the ring rounds both off to thirty metres."""
     half, step = mid * 2, 32.0
     lean = 0 if look is None else half * .6
     a = np.radians(look or 0)
@@ -25,14 +26,14 @@ def ahead(mid: float, look: float | None, h: np.ndarray | None = None, far: floa
         x, z = Grid(far, n).centres()
         d = np.maximum(np.hypot(x, z), cell)
         gy, gx = np.gradient(h, cell)
-        over = (h - h[n // 2 - 1:n // 2 + 1, n // 2 - 1:n // 2 + 1].mean()) / d  # how high it stands in the picture
+        over = (h - h[n // 2 - 1:n // 2 + 1, n // 2 - 1:n // 2 + 1].mean()) / d  # how high it stands in the picture, or how far below the eye
         # and only what nothing nearer hides counts
         way, order = (np.degrees(np.arctan2(x, -z)) % 360).astype(int).ravel(), np.argsort(d, axis=None)
         order = order[np.argsort(way[order], kind="stable")]
         clear = np.empty(d.size, bool)
         for part in np.split(order, np.flatnonzero(np.diff(way[order])) + 1):
             clear[part] = over.ravel()[part] >= np.maximum.accumulate(over.ravel()[part]) - .004
-        much = clear.reshape(d.shape) * np.clip(np.hypot(gx, gy), 0, 1.2) * np.clip(over * 10, 0, 1) / (1 + d / half) * (d > mid)
+        much = clear.reshape(d.shape) * np.clip(np.hypot(gx, gy), 0, 1.2) * np.clip(np.maximum(over, -.7 * over) * 10, 0, 1) / (1 + d / half) * (d > mid)
         if look is not None:
             off = np.abs((np.degrees(np.arctan2(x, -z)) - look + 180) % 360 - 180)
             much *= np.clip((60 - off) / 25, 0, 1)
@@ -158,8 +159,10 @@ def _picture(h: np.ndarray, cell: float) -> np.ndarray:
 
 
 def _near(w, a: dict) -> np.ndarray | None:
-    """Layered land's beds on the finer sheet, which the middle ring has too few points for."""
-    if not w.data.get("column"):
+    """Layered land's beds on the finer sheet, which the middle ring has too few points for; and every bush, wash and ledge, where a picture from the
+    air has them."""
+    air = w.data.get("aerial_sheet")
+    if not w.data.get("column") and air is None:
         return None
     g, o = a["grid"], w.grids[1]
     x, z = g.centres()
@@ -168,7 +171,8 @@ def _near(w, a: dict) -> np.ndarray | None:
     f = kinds.shape[0] / o.n
     j, i = (np.clip(np.rint((q + .5) * f - .5).astype(int), 0, kinds.shape[0] - 1) for q in o.rc(x, z))
     kinds = kinds[j, i]
-    return column.paint(w, g, a["ground"], dress.dress(was, kinds, dress.tints(w.data.get("seen", {}), w.data.get("witness"))), kinds)
+    c = column.paint(w, g, a["ground"], dress.dress(was, kinds, dress.tints(w.data.get("seen", {}), w.data.get("witness"))), kinds)
+    return c if air is None else surface.sharper(c, air, g.cell)
 
 
 def _far(w, a: dict) -> np.ndarray | None:

@@ -1,0 +1,105 @@
+// The one field of the front page: type any place, and the globe turns to what the list under it has its finger on.
+import { address, Search, type Place } from './search';
+import { DATA } from './places';
+import { el, icon } from './dom';
+
+const SKIP = new Set(['place', 'Coordinates']);
+
+export class Finder {
+  readonly root: HTMLElement;
+  readonly field: HTMLInputElement;
+  private readonly list: HTMLElement;
+  private readonly note: HTMLElement;
+  readonly search = new Search(`${DATA}places/`);
+  private found: Place[] = [];
+  private at = -1;
+  private asked = 0;
+  private turn = 0;
+  /** street addresses have been asked for with these words */
+  private deep = '';
+
+  constructor(private readonly on: { pick(p: Place): void; look(p: Place | null): void; open(is: boolean): void }) {
+    this.field = el('input', {
+      type: 'text', id: 'find', placeholder: 'Type any place or address', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'go', role: 'combobox', 'aria-label': 'Any place or address',
+      'aria-expanded': 'false', 'aria-controls': 'found', 'aria-autocomplete': 'list',
+      oninput: () => void this.read(), onfocus: () => void this.search.warm(), onkeydown: (e: KeyboardEvent) => this.key(e),
+    });
+    this.list = el('ul', { id: 'found', role: 'listbox', 'aria-label': 'Places found' });
+    this.note = el('p', { class: 'found-note', role: 'status' });
+    this.root = el('form', { class: 'finder', role: 'search', onsubmit: (e: Event) => { e.preventDefault(); void this.enter(); } }, el('div', { class: 'line' }, this.field, el('button', { class: 'enter', 'aria-label': 'Go there' }, icon('go'))), this.list, this.note);
+  }
+
+  private async read(): Promise<void> {
+    const text = this.field.value, n = ++this.asked;
+    this.root.toggleAttribute('data-full', text.trim() !== '');
+    if (!text.trim()) { this.show([]); this.note.textContent = ''; this.on.look(null); return; }
+    const got = await this.search.find(text);
+    if (n !== this.asked) return;
+    this.show(got);
+    this.note.textContent = got.length ? '' : 'Press Enter to look for it as a street address.';
+    clearTimeout(this.turn);
+    if (got[0]) this.turn = window.setTimeout(() => this.on.look(got[this.at] ?? got[0]), 420);
+  }
+
+  private show(l: Place[]): void {
+    this.found = l;
+    this.at = l.length ? 0 : -1;
+    this.list.replaceChildren(...l.map((p, i) => {
+      const li = el('li', { role: 'option', id: `found-${i}` }, el('b', {}, p.name), el('span', {}, [p.where, SKIP.has(p.kind) || p.where === 'Coordinates' ? '' : p.kind].filter(Boolean).join(' · ')));
+      li.addEventListener('pointerdown', (e) => e.preventDefault()); // (the field keeps the focus)
+      li.addEventListener('click', () => this.choose(p));
+      li.addEventListener('pointermove', () => { if (this.at !== i) this.move(i); });
+      return li;
+    }));
+    this.point();
+    this.field.setAttribute('aria-expanded', String(l.length > 0));
+    this.on.open(l.length > 0);
+  }
+  private point(): void {
+    [...this.list.children].forEach((c, i) => { c.setAttribute('aria-selected', String(i === this.at)); if (i === this.at) c.scrollIntoView({ block: 'nearest' }); });
+    if (this.at >= 0) this.field.setAttribute('aria-activedescendant', `found-${this.at}`); else this.field.removeAttribute('aria-activedescendant');
+  }
+  private move(to: number): void {
+    this.at = to;
+    this.point();
+    clearTimeout(this.turn);
+    this.turn = window.setTimeout(() => this.on.look(this.found[to] ?? null), 260);
+  }
+  private key(e: KeyboardEvent): void {
+    const n = this.found.length;
+    if (e.isComposing) return;
+    if (e.key === 'ArrowDown' && n) { e.preventDefault(); this.move((this.at + 1) % n); }
+    else if (e.key === 'ArrowUp' && n) { e.preventDefault(); this.move((this.at + n - 1) % n); }
+    else if (e.key === 'Escape') { this.clear(); this.on.look(null); }
+  }
+  /** Enter: the place under the finger; or, where no place has such a name or the words have a house number, street addresses. */
+  private async enter(): Promise<void> {
+    const text = this.field.value.trim();
+    if (!text) return this.field.focus();
+    const p = this.found[this.at], numbered = /\d/.test(text) && /\p{L}{3}/u.test(text) && p?.kind !== 'point';
+    if (p && (!numbered || this.deep === text)) return this.choose(p);
+    const n = ++this.asked;
+    this.note.textContent = 'Looking for the address';
+    this.deep = text;
+    const got = await address(text);
+    if (n !== this.asked) return;
+    const near = got.length ? got : await this.search.find(text);
+    this.note.textContent = got.length ? '' : near.length ? 'That address was not found. These come closest.' : 'Nothing by that name. Try the town, or paste a link from any map.';
+    this.show(near);
+    if (near[0]) this.on.look(near[0]);
+  }
+  private choose(p: Place): void {
+    clearTimeout(this.turn);
+    this.asked++;
+    this.on.pick(p);
+  }
+  clear(): void {
+    clearTimeout(this.turn);
+    this.asked++;
+    this.field.value = '';
+    this.deep = '';
+    this.note.textContent = '';
+    this.root.removeAttribute('data-full');
+    this.show([]);
+  }
+}

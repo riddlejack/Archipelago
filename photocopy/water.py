@@ -17,7 +17,7 @@ import shapely
 from scipy import ndimage
 from scipy.special import ndtri
 
-from . import falls, geo, surface
+from . import channel, falls, fountains, geo, surface
 from .raster import Grid
 
 RUNS = ("river", "stream", "canal")
@@ -222,6 +222,7 @@ def _bodies(w):
     out, ocean, seen = [], None, set()
     g = w.grids[2]
     box = shapely.box(-g.half, -g.half, g.half, g.half)
+    basins = fountains.basins(w)
     for scope in ("near", "mid"):
         for f in w.data[scope].get("water", []):
             if f.props["id"] in seen or f.geom.geom_type not in ("Polygon", "MultiPolygon"):
@@ -233,6 +234,8 @@ def _bodies(w):
                 continue
             if s == "physical" or f.geom.area < 12 or c in ("swimming_pool", "pool") and f.geom.area < 12:
                 continue
+            if scope == "near" and f.geom.area < 900 and f.geom.centroid.within(basins):
+                continue  # the fountain brings its own (fountains.py)
             geom = f.geom.intersection(box).buffer(0)
             for p in getattr(geom, "geoms", [geom]):
                 if p.geom_type == "Polygon" and p.area > 12:
@@ -581,7 +584,7 @@ def fill(w) -> None:
                     e = q["poly"].boundary.segmentize(25)
                     xy = np.vstack([np.asarray(l.coords)[:, :2] for l in getattr(e, "geoms", [e])])
                     q["level"] = float(np.percentile(w.height(xy[:, 0], xy[:, 1]) + geo.drop((xy**2).sum(1)), 12))
-            elif q["level"] is not None and r < 2 and fall_ok(h):
+            elif q["level"] is not None and r < 2 and fall_ok(h, m.sum() * g.cell**2 > .7 * q["poly"].area):
                 q["level"] = float(np.median(h))  # the finer survey knows better
             if q["runs"]:
                 runs |= m
@@ -639,6 +642,10 @@ def fill(w) -> None:
             low = _spread(lev, wet) - G
             hold = low + .05 - .02 * np.maximum(off - 12, 0)
             G = np.where(~wet & (off < 60) & (low < 1.5) & (hold > 0) & ~air, G + hold, G).astype(np.float32)
+        if r < 2 and (was := channel.then(w, g, wet, lev, G)) is not None:  # an old photo has it in another bed
+            now, more, G = was
+            lev, fx, fz = (np.where(more, _spread(q, wet), q) for q in (lev, fx, fz))
+            runs, wet = np.where(more, _spread(runs.astype(np.uint8), wet) > 0, runs) & now, now
         for f in over if r < 2 else []:  # a river draws down to the brink it falls over, and never stands above it
             lip = _lip(g, f, wet)
             if lip:
@@ -812,8 +819,9 @@ def _frozen(w) -> None:
         w.note("ice", "surveyed", "Sentinel-2", ("frozen in this month's pictures: " + ", ".join(dict.fromkeys(names[:4]))) if names else "water that is white in this month's pictures")
 
 
-def fall_ok(h: np.ndarray) -> bool:
-    return len(h) > 200 and np.ptp(np.percentile(h, [10, 90])) < .6
+def fall_ok(h: np.ndarray, whole: bool = False) -> bool:
+    """Whether these heights are one level surface, and enough of it: many cells, or the whole of a small pond."""
+    return len(h) > (12 if whole else 200) and np.ptp(np.percentile(h, [10, 90])) < .6
 
 
 def g_sample(g: Grid, a: np.ndarray, x: np.ndarray, z: np.ndarray) -> np.ndarray:

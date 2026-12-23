@@ -333,6 +333,10 @@ SINCE = {"modern infill": 2000, "glass flats": 2000, "frame and brick tower": 19
          "concrete grid tower": 1955, "slab edge tower": 1955, "white brick tower": 1950, "red brick tower": 1938, "postwar brick": 1946, "panel slab": 1958, "apartment tower": 1950, "mansion block": 1962, "tokyo pencil": 1970}
 
 
+MASONRY = ("stone", "limestone", "sandstone", "granite", "marble", "terracotta")
+NEW_WORLD = ("nyc", "sf", "us_east", "us_west", "mountain", "canada")
+
+
 def standing(mix, year: int | None):
     """Of a list to pick from, what there was by then."""
     return [q for q in mix if SINCE.get(q[0], 0) <= (year or 9999)] or list(mix)
@@ -387,6 +391,8 @@ def _choose(p: dict, height: float, area: float, where: str, rng, block: float, 
         r = float((rng.random() * .8 + block * .2) % 1)
         if m == "brick":
             return FAMILIES[pick([q for q in TALL[where] if FAMILIES[q[0]].skin == BRICK] or [("red brick tower", 1)], r)]
+        if m in MASONRY and where in NEW_WORLD:  # there nobody has built so high of cut stone since the war
+            return FAMILIES["deco tower" if height > 110 or work and r < .3 else "prewar tower"]
         if m == "concrete":
             return FAMILIES[pick((("concrete grid tower", 2), ("office ribbon", 1), ("panel slab", 1)), r)]
         if work:
@@ -431,10 +437,10 @@ SHOP_WORDS = {
     1: "cafe coffee tea bakery ice_cream dessert patisserie donut juice smoothie",
     2: "bar pub brewery wine nightlife lounge cocktail beer",
     3: "grocery supermarket convenience market butcher fishmonger liquor food_store greengrocer",
-    4: "clothing fashion shoe jewelry boutique apparel department_store accessories",
+    4: "clothing fashion boutique apparel department_store accessories",
     5: "salon barber beauty nail spa hair massage tattoo",
     6: "bank atm pharmacy drugstore optician optical post_office laundr cleaner",
-    7: "store shop book hardware furniture flower florist gift toy electronics antique bicycle retail art_gallery gallery pet print",
+    7: "store shop shoe jewelry watch book hardware furniture flower florist gift toy electronics antique bicycle retail art_gallery gallery pet print",
     8: "hotel hostel theatre cinema gym fitness yoga",
 }
 FASCIA = {0: "#6b1f1a #1f2a24 #2a211b #8a4a1c #18181a", 1: "#e3d7bd #3b2a20 #2f4a44 #d8c4a4 #7a4a30", 2: "#17261f #1a1a1d #3a1c18 #22303f", 3: "#1f5a34 #a5261d #d9a21b #1d4a7a", 4: "#141416 #e6e3dc #2b2b2d #8a7a68",

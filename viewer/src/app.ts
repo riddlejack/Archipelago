@@ -28,9 +28,12 @@ import { posesAhead } from './people';
 import { blind } from './person-look';
 import { Rain } from './rain';
 import { Street } from './street';
+import { Fountains } from './fountains';
+import { Screens } from './screens';
 import { Trimmings } from './trimmings';
 import { Rooftops } from './rooftops';
 import { makeFinish, type Finish } from './finish';
+import { nearLamps } from './glint';
 import { slim } from './slim';
 import { Horizon } from './horizon';
 import { Roofs } from './roofs';
@@ -66,6 +69,8 @@ export class App {
   paving!: Paving;
   street!: Street;
   trimmings!: Trimmings;
+  screens!: Screens;
+  fountains!: Fountains;
   rooftops!: Rooftops;
   photo!: PhotoLayer;
   sticks = new Sticks();
@@ -150,9 +155,11 @@ export class App {
     this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, (x, z) => this.paving.lift(x, z), (x, z) => this.paving.crown(x, z));
     if (this.q.get('roofs') !== 'off' && this.terrain.hiding) Horizon.roofs = new Roofs(this.buildings, (x, z) => this.terrain.height(x, z));
     this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold'));
+    this.screens = new Screens(doc, this.sky);
+    this.fountains = new Fountains(doc, this.sky);
     this.rooftops = await Rooftops.load(this.src, doc, this.sky);
     this.sticks = this.q.get('sticks') === 'off' ? new Sticks() : await Sticks.load(doc.photos, this.src);
-    this.scene.add(this.sticks.group, this.trimmings.group, this.rooftops.group, this.terrain.group, this.paving.group, this.cliffs.group, this.buildings.group, this.buildings.casters, this.bridges.group, this.trees.group, this.plants.group, this.water.group, this.street.group, this.rocks.group, this.life.group);
+    this.scene.add(this.sticks.group, this.trimmings.group, this.screens.group, this.fountains.group, this.rooftops.group, this.terrain.group, this.paving.group, this.cliffs.group, this.buildings.group, this.buildings.casters, this.bridges.group, this.trees.group, this.plants.group, this.water.group, this.street.group, this.rocks.group, this.life.group);
     this.sky.shade.over(this.terrain);
     this.sky.groundColour.value.copy(this.terrain.mean);
     await this.sky.like(doc.photos[0] ?? null, this.src, this.sunAt(doc.photos[0]));
@@ -168,7 +175,7 @@ export class App {
     this.pipeline.outputColorTransform = false;
     const p = (this.world = pass(this.scene, this.camera, { samples: 0 }));
     if (this.q.get('hollow') !== 'off') this.hollow = new Hollow();
-    this.finish = makeFinish(p, this.camera, { reach: [0.2, 60], local: 0.24, middle: 0.55, sunLuminance: 1.3, hollow: this.hollow });
+    this.finish = makeFinish(p, this.camera, { reach: [0.2, 60], local: 0.24, middle: 0.55, sunLuminance: 1.3, hollow: this.hollow, lamps: nearLamps });
     this.rain = new Rain(p, this.renderer, this.camera, this.sky, this.terrain, this.street, doc.rings[0]);
     this.street.hard = () => this.rain.falling.value;
     this.street.awnings = (x, z, r, each) => this.trimmings.awnings(x, z, r, each);
@@ -205,6 +212,8 @@ export class App {
 
   /** the moment the sky is set to, once somebody has moved the clock */
   ms = 0;
+  /** The sun alone, between one step of a passing day and the next. */
+  creep(ms: number): void { this.sky.turn(sun(this.doc.anchor.lat, this.doc.anchor.lon, ms)); }
   /** Move the clock. The sky is worked out at once; the light it throws round corners follows when the hand rests, or while the
    *  day passes by itself (`slowly`) every other second. */
   time(ms: number, exact = false, slowly = false): void {
@@ -279,7 +288,7 @@ export class App {
   /** After the sun moves. */
   light(): void {
     this.finish.sun.value.copy(this.sky.sun.position).normalize();
-    this.finish.set({ middle: 0.16 / this.sky.exposure, sunLuminance: 0.17 / this.sky.exposure, white: 0.6 / this.sky.exposure });
+    this.finish.set({ middle: 0.16 / this.sky.exposure, sunLuminance: 0.17 / this.sky.exposure, white: 0.6 / this.sky.exposure, sunlit: 0.45 + 0.55 * this.sky.darkness.value }); // (what is bright after dark is not lit by the sun, and is hidden from its light like all else)
   }
 
   resize(w = innerWidth, h = innerHeight): void {
@@ -429,8 +438,8 @@ export class App {
   /** A photo out of a window stands inside a house: draw what lies beyond its walls, until the camera has left them behind. */
   private lean(): void {
     const own = this.photo.current?.pose, c = this.camera;
-    // with the nose against a cliff its blocks stand nearer than anything else may; a depth kept the other way round loses nothing by it
-    const least = this.cliffs.near?.squares && this.renderer.reversedDepthBuffer ? NEAR / 5 : NEAR;
+    // in the saddle one's own hands and sleeves are nearer than that too; with the nose against a cliff its blocks stand nearer than anything else may; a depth kept the other way round loses nothing by it
+    const least = (this.cliffs.near?.squares || blind.value > 0) && this.renderer.reversedDepthBuffer ? NEAR / 5 : NEAR;
     const near = own?.clear ? Math.max(least, own.clear - Math.hypot(c.position.x - own.position[0], c.position.y - own.position[1], c.position.z - own.position[2])) : least;
     if (Math.abs(near - c.near) < 1e-3) return;
     c.near = near;
@@ -513,10 +522,12 @@ export class App {
   private meters = 0;
 
   /** Look at what is in view. Only part of the way: shade should still be felt as shade. But under a closed forest nothing else is in sight, and there an
-   *  eye, or a phone, opens nearly all the way and lets the few patches of sun go pale. By night it is the lamps that say how dark it is. */
+   *  eye, or a phone, opens nearly all the way and lets the few patches of sun go pale. By night it is the lamps that say how
+   *  dark it is, and an eye among bright windows and lit boards closes for them, so that they are the brightest thing there and the street is not. */
   private async meter(): Promise<void> {
     const over = await this.finish.meter(this.renderer).catch(() => 0);
-    this.wide = 2 ** (Math.min(3, Math.max(-0.35, -0.5 * over, -0.85 * over - 0.7)) * (1 - (this.sky.darkness.value as number)));
+    const dark = this.sky.darkness.value as number;
+    this.wide = 2 ** (Math.min(3, Math.max(-0.35, -0.5 * over, -0.85 * over - 0.7)) * (1 - dark) + Math.min(0, Math.max(-1.6, -0.6 * over)) * dark);
   }
 
   /** A picture to keep, at any size: every pixel drawn in full `samples` times over, each time a part of a pixel aside, and the
@@ -536,6 +547,9 @@ export class App {
     const patience = this.trees.patience;
     this.trees.patience = Math.max(patience, 4);
     this.trees.update(camera, true);
+    this.plants.patience = 2.5;
+    this.plants.high = height;
+    this.plants.update(camera, true); // all at once: what comes up between one frame and the next is a smear
     try {
       for (let n = 0; n < samples; n++) {
         await new Promise((r) => requestAnimationFrame(r));
@@ -552,6 +566,9 @@ export class App {
       this.water.hold = flows;
       this.trees.patience = patience;
       this.trees.update(camera, true);
+      this.plants.patience = 1;
+      this.plants.high = 0;
+      this.plants.update(camera, true);
       this.busy = this.posing = false;
       this.temporal?.reset();
       this.resize();
@@ -582,6 +599,8 @@ export class App {
     Horizon.now = this.terrain.hiding && !this.water.mirrors ? this.terrain.horizon : null;
     this.street.update(this.camera, this.clock);
     this.trimmings.update(this.camera, this.clock);
+    this.screens.update(this.clock);
+    this.fountains.update(this.camera, this.clock);
     this.rooftops.update(this.camera);
     this.photo.update(this.camera);
     if (this.hollow) { this.hollow.whole = this.posing || this.q.has('hold'); this.sky.light(this.hollow); this.hollow.aim(this.camera, this.finish.sun.value); }

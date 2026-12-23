@@ -207,6 +207,8 @@ def floor(M, b: Bridge, where: str) -> float:
     a, z = b.road
     a_, z_ = (lambda q: np.maximum(a, -b.wide(q) + .2)), (lambda q: np.minimum(z, b.wide(q) - .2))
     lie(M, b, s, a_, z_, 0, PLANKS if boards else ROAD)
+    if b.more.get("prom"):  # Brooklyn's roads end against steel (greats.py): no pavement, and no kerb of stone
+        return 0.0
     y = b.deck(s)
     ramp = np.minimum(1, np.minimum(s, b.length - s) / 1.5) * KERB  # the kerbs go down to the ground at the ends, where the street's own begin
     lie(M, b, s, z_, lambda q: b.wide(q), lambda q: np.interp(q, s, ramp), FLAGS)

@@ -323,3 +323,31 @@ def test_the_shrines_at_tower_bridges_arches_leave_the_way_open():
     s, v, h = P[:, 0] * .6 + P[:, 2] * .8, P[:, 0] * -.8 + P[:, 2] * .6, P[:, 1] - 70
     front = (S == kit.STONE) & (np.abs(s - 125) > 5.8) & (np.abs(s - 125) < 6.5) & (h > .8) & (h < 5) & (np.abs(v) < 8.3)  # standing out from the wall
     assert front.sum() > 100 and np.abs(v[front]).min() > 6.5
+
+
+def test_brooklyns_roads_end_against_steel():
+    """No pavement and no stone kerb lies along them, as along a street's."""
+    from photocopy.spans import FLAGS
+    laid = []
+    M = SimpleNamespace(face=lambda *a, **k: None)
+    for name in ("brooklyn bridge", "golden gate bridge"):
+        b = bridge(L=1054.0, **({"half": 13.7} | facts(name)))
+        b.road = (-9.4, 9.4)
+        kinds, was = [], spans.lie
+        spans.lie = lambda M, b, s, v0, v1, dy, kind, **k: kinds.append(kind)
+        stood, spans.stand = spans.stand, lambda *a, **k: kinds.append(a[6])
+        try:
+            spans.floor(M, b, "US")
+        finally:
+            spans.lie, spans.stand = was, stood
+        laid.append(FLAGS in kinds)
+    assert laid == [False, True]
+
+
+def test_tower_bridges_high_walks_are_a_close_lattice():
+    b = bridge(L=326.0, half=9.0, piers=[125.0, 213.0], **facts("tower bridge"))
+    M = built(b, greats.tower_bridge)
+    ends = np.array([[*m[:3], *m[4:7]] for m in M.members], float)
+    h0, h1 = ends[:, 1] - 70, ends[:, 4] - 70
+    leaning = (np.minimum(h0, h1) > 30.4) & (np.maximum(h0, h1) < 34.3) & (np.abs(h1 - h0) > 3)
+    assert leaning.sum() > 4 * 2 * 50  # four sides, two ways, more than fifty of each

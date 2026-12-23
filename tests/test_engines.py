@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from PIL import Image
 
 from photocopy import engines, export, gltf
 
@@ -264,3 +265,122 @@ def test_every_shader_leaves_pixels_out_in_the_way_the_exports_can_switch_off():
         said = f.read_text(encoding="utf-8")
         if f.name != "nodes.ts" and re.search(r"\bDiscard\(", said):
             assert re.search(r"import \{[^}]*\bDiscard\b[^}]*\} from './nodes'", said), f"{f.name}: take Discard from nodes.ts, or what it hides lands in the middle of the world in Blender"
+
+
+class Walled:
+    """A scanned wall round a bend, a hole in it and a ledge on it, as photocopy/bigwall.py packs one."""
+
+    def __init__(self):
+        C, R = 90, 70
+        j, i = np.meshgrid(np.arange(C), np.arange(R))
+        a = np.linspace(-.6, .6, C)
+        self.off = 1 + np.rint((20 + 6 * np.sin(j / 9) * np.cos(i / 13) + np.where(i > 40, 3, 0)) / .01).astype(np.uint16)
+        self.off[(np.hypot(i - 20, j - 30) < 8) | (i + j < 25)] = 0
+        self.line = np.stack([200 * np.sin(a), 200 * np.cos(a), np.sin(a), np.cos(a)]).astype(np.float32)
+        d = dict(step=1.0, columns=C, rows=R, foot=5.0, out=[0.0, .01], side=128, lid=14.0, px=.5, width=C * 1.0, height=R * 1.0, line="line", off="off", colour="colour", turn="turn")
+        self.doc = dict(bigwalls=[d])
+        self.C, self.R = C, R
+
+    def bin(self, name, dtype):
+        return (self.line if name == "line" else self.off).ravel()
+
+    def image(self, name):
+        return Image.new("RGB", (180, 140), (120, 110, 100) if name == "colour" else (128, 128, 255))
+
+
+def laid(g, k):
+    """The numbers behind an accessor."""
+    a = g.doc["accessors"][k]
+    v = g.doc["bufferViews"][a["bufferView"]]
+    kind = {5126: np.float32, 5125: np.uint32, 5123: np.uint16}[a["componentType"]]
+    return np.frombuffer(b"".join(g.parts), kind, a["count"] * {"SCALAR": 1, "VEC2": 2, "VEC3": 3}[a["type"]], v.get("byteOffset", 0) + a.get("byteOffset", 0)).reshape(a["count"], -1)
+
+
+@pytest.mark.parametrize("off", (0, 400))
+def test_a_scanned_wall_comes_along_whole(off):
+    b, g = Walled(), gltf.Glb()
+    root = g.node("Place")
+    gltf.add_great(g, b, root, np.array([[0, 2, 230.0 + off]]), 1.0)
+    (p,) = next(g.doc["meshes"][n["mesh"]] for n in g.doc["nodes"] if n["name"] == "Great wall")["primitives"]
+    P, F, T = laid(g, p["attributes"]["POSITION"]), laid(g, p["attributes"]["NORMAL"]), laid(g, p["indices"]).reshape(-1, 3).astype(int)
+    x = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
+    out = (x * F[T].mean(1)).sum(1)
+    face = out > .3 * np.linalg.norm(x, axis=1)
+    i, j = np.nonzero(b.off)
+    # as large as it was scanned, seen from before it, with its hole; and it faces that way
+    seen = np.zeros(b.off.shape, bool)
+    seen[i, j] = True
+    cells = (seen[1:, 1:] & seen[:-1, 1:] & seen[1:, :-1] & seen[:-1, :-1]).sum()
+    turn = np.arctan2(P[:, 0], P[:, 2])
+    u = turn / 1.2 * (b.C - 1)
+    flat = np.stack([u, P[:, 1]], 1)[T[face]]
+    e, f = flat[:, 1] - flat[:, 0], flat[:, 2] - flat[:, 0]
+    area = (e[:, 0] * f[:, 1] - e[:, 1] * f[:, 0]) / 2
+    assert (area > 0).all() and cells <= area.sum() < cells * 1.03
+    # no edge of its rim, which runs back into the land, is left open but the hindmost
+    S = np.sort(np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), 1)
+    edge, many = np.unique(S, axis=0, return_counts=True)
+    assert many.max() == 2
+    r = np.hypot(P[:, 0], P[:, 2])
+    assert (r[edge[many == 1]] < 214).all()
+    if off:  # and fewer triangles do from further off
+        assert face.sum() < cells * 1.7
+
+
+def test_far_ground_is_painted_finer_the_nearer_it_lies():
+    rings = [dict(half=h, cx=x, cz=0.0, height=dict(n=n)) for h, x, n in ((512, 44.4, 1024), (4096, 0.0, 1024), (32768, 0.0, 2048), (131072, 0.0, 1024))]
+    eye = [594.5, 2.0, -398.8]
+    out = gltf.squares(dict(rings=rings), eye)
+    for a, b in zip(out, out[1:]):
+        for k in ("cx", "cz"):  # one within the other
+            assert abs(a[k] - b[k]) + a["half"] <= b["half"]
+    for q in out[3:]:
+        r = next(r for r in rings if r["half"] >= q["half"])
+        cell = 2 * r["half"] / r["height"]["n"]
+        for k in ("cx", "cz"):  # and cell on cell of the ring it is cut out of
+            assert ((q[k] - r[k]) / cell) % 1 == 0 and abs(q[k] - r[k]) + q["half"] <= r["half"]
+    for a, b in zip(out[2:], out[3:]):  # a texel is never wide for whoever stands there
+        near = a["half"] - max(abs(eye[0] - a["cx"]), abs(eye[2] - a["cz"]))
+        assert near < 0 or 2 * b["half"] / b["size"] < max(.0045 * near, 1.1)
+
+
+def test_a_spot_is_read_from_the_link_that_the_page_copies():
+    it = dict(position=[1.5, -2.0, 30.25], yaw=350.0, pitch=-4.5, vfov=38.0)
+    for said in ("1.5,-2,30.25,350,-4.5,38", "http://localhost:8000/?world=world/#v=1.5,-2.0,30.25,350.0,-4.5,38.0,29000000", "https://x.org/#v=1.5%2C-2.0%2C30.25%2C350%2C-4.5%2C38"):
+        assert gltf.here(said) == it
+    for said in ("1,2,3", "here", "1,2,3,4,5,nan", "https://x.org/"):
+        with pytest.raises(ValueError):
+            gltf.here(said)
+    doc = dict(here=it, sun={}, views=[dict(name="Lake", x=9.0, y=1.0, z=9.0, yaw=0.0, pitch=0.0)], photos=[dict(pose=dict(position=[0, 0, 0], yaw=0, pitch=0, roll=0, vfov=50), width=3, height=2)])
+    f = engines.facts(doc, None)
+    assert f["stands"][0]["at"] == it["position"] and f["stands"][0]["vfov"] == 38 and "photo" not in f["stands"][0] and f["stands"][1]["photo"] == "photo-1.jpg"
+
+
+def test_fallen_rock_lies_where_the_ground_is_steep():
+    n = 256
+    x, z = np.meshgrid(np.arange(n) - n / 2 + .5, np.arange(n) - n / 2 + .5)
+    land = [gltf.Patch(np.where(x > 0, .6 * x, 0).astype(np.float32), n / 2, 0, 0)]
+    doc = dict(rings=[dict(half=n / 2, cx=0, cz=0, colour="colour", classes=dict(file="kind", n=n))])
+
+    class B:
+        def __init__(self, kind):
+            self.doc, self.kind = doc, kind
+
+        def bin(self, name, dtype):
+            return np.where(np.abs(z) < 60, self.kind, 1).astype(np.uint8).ravel()
+
+        def image(self, name):
+            return Image.new("RGB", (64, 64), (150, 140, 130))
+    g = gltf.Glb()
+    gltf.add_fallen(g, B(7), g.node("Place"), land, np.array([[-90.0, 2, 0]]), 1.0)
+    (p,) = next(g.doc["meshes"][q["mesh"]] for q in g.doc["nodes"] if q["name"].startswith("Rocks"))["primitives"]
+    P, N = laid(g, p["attributes"]["POSITION"]), laid(g, p["attributes"]["NORMAL"])
+    assert P[:, 0].min() > -5 and np.abs(P[:, 2]).max() < 66  # on the slope, and only where such rock is
+    off = P[:, 1] - np.maximum(.6 * P[:, 0], 0)
+    assert -6 < off.min() and off.max() < 8 and np.median(off) > -1
+    T = P.reshape(-1, 3, 3)
+    x = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
+    assert ((x * N[::3]).sum(1) > 0).all()
+    g = gltf.Glb()
+    gltf.add_fallen(g, B(3), g.node("Place"), land, np.array([[-90.0, 2, 0]]), 1.0)
+    assert len(g.doc["nodes"]) == 1

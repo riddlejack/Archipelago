@@ -516,7 +516,7 @@ def _unit(a: np.ndarray) -> np.ndarray:
 
 
 # how much of a wall of each kind stands in courses, whatever the land behind it says: lava lies in flows, and lime and sand were laid down in beds
-COURSES = dict(basalt=.55, sandstone=.55, limestone=.5, karst=.3, tuff=.4, conglomerate=.35, chalk=.3)
+COURSES = dict(turbidite=.5, basalt=.55, sandstone=.55, limestone=.5, karst=.3, tuff=.4, conglomerate=.35, chalk=.3)
 
 
 class Rock:
@@ -1075,7 +1075,7 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look, eat=None):
     c = np.tile(rock.stone["mean"] if real and rock.stone["true"] else tint, (len(x), 1))
     if real:  # its beds, cracks and stains are laid on by the viewer, finer than this mesh
         tint = c[0].copy()
-    soil = tint * np.array([.66, .50, .40])
+    soil = tint * (np.array([.84, .74, .62]) if real else np.array([.66, .50, .40]))  # (what a photographed rock crumbles to is known by the rock)
     if (pile := w.data.get("column")) and not (real and rock.stone["true"]):
         c, soil = column.rock(pile, x, y + rock.sway(x, y, z), z)
     rust = (0 if real else .35) * np.clip(n[1](x / 9, y / 14, z / 9) - .25, 0, 1)
@@ -1103,7 +1103,14 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look, eat=None):
         high = 1 if sea is None else np.clip((y - sea - 5) / 8, 0, 1)
         thin = .55 * (1 - _seen_green(w, x, z)) * B * np.clip(1.6 - under / 9, 0, 1)  # bare earth from above is bare earth
         grows = np.clip((N[:, 1] - .52) / .25, 0, 1) * np.clip(n[0](x / 7, y / 7, z / 7) * 1.1 + .55 - thin - .2 * (under > 14), 0, 1) * high
+        if real and sea is not None:  # salt wind keeps a brink over the sea to low cushions, with the crumbling rock between them
+            tuft = n[1](x / 3.4, y / 9, z / 3.4) + .5 * n[2](x / 1.2, y / 4, z / 1.2) + .35 * n[0](x / 17, y * 0, z / 17)
+            grows = grows * np.clip(tuft * 3 - .1, 0, 1)
+            bare = np.maximum(bare, .55)
         bare = bare * (1 - grows)
+        # the turf that rolls over a brink is the turf behind it, not the darkest green for miles
+        about = np.clip(look["land_grid"].sample(look["turf"][..., 3], x, z) * 8, 0, 1)[:, None] * np.clip(1.5 - under / 6, 0, 1)[:, None]
+        plant = plant * (1 - about) + np.stack([look["land_grid"].sample(look["turf"][..., k], x, z) for k in range(3)], 1) * about
         c = c * (1 - grows[:, None]) + plant * (.8 + .3 * n[2](x / 1.3, y, z / 1.3))[:, None] * grows[:, None]
     if look["sea"] is not None:
         d = y - look["sea"]
@@ -1118,6 +1125,12 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look, eat=None):
         c = c * rock_ + np.stack([look["land_grid"].sample(look["land"][..., k], x, z) for k in range(3)], 1) * (1 - rock_)
         deep, bare = deep * rock_[:, 0], bare * rock_[:, 0]
     return np.clip(c, .008, .85), np.column_stack([np.clip(1 - .6 * deep, .3, 1), bare])
+
+
+def _turf(c: np.ndarray, green: np.ndarray, cell: float) -> np.ndarray:
+    """The colour of what grows within some metres of each cell, and how much of the ground there it covers."""
+    much = ndimage.gaussian_filter(green.astype(np.float32), 6 / cell)
+    return np.dstack([ndimage.gaussian_filter(c[..., k] * green, 6 / cell).astype(np.float32) / np.maximum(much, 1e-3) for k in range(3)] + [much])
 
 
 def _seen_green(w, x: np.ndarray, z: np.ndarray) -> np.ndarray:
@@ -1144,12 +1157,17 @@ def _steps(w, first: np.ndarray, x: np.ndarray, z: np.ndarray, far: np.ndarray, 
         if (area / v**2).sum() * 1.9 < MOST:
             break
         k *= 1.1
+    for q in w.data.get("rounds") or []:  # a stack stands against the sky, and each ledge of it is a step in its outline
+        near = np.hypot(x - q["x"], z - q["z"]) < q["reach"] + np.where(first, 24, 64) * 1.42
+        v = np.where(near, np.minimum(v, np.maximum(far * .0012, .5)), v)
     return v
 
 
 def _leave(w, face: dict, land: Grid) -> None:
     """Where the skin would be coarser than the survey is, the survey knows the mountain better, its ridges and its gullies: there it goes without, and
     the ground of its own that is drawn there (relief.settle) wears the rock. But of a wall that stands upright a map of heights knows nothing."""
+    if w.data.get("column"):  # a layered land is a stair, sheer and flat by turns, and any map of heights makes a slope of it: the beds know better
+        return
     side, steep = 128.0, w.data["cliff_steep"]
     sums, at = [], []
     for r, wide in ((0, 48.0), (WIDE, side)):
@@ -1167,7 +1185,7 @@ def _leave(w, face: dict, land: Grid) -> None:
     q, (j, i, k) = np.concatenate(sums), at[1]
     gone = np.zeros(len(q), bool)
     reach = land.half * .93 - side / 2  # (at its own rim it settles into the ring under it)
-    far = (q[:, 0] == 0) & ((q[:, 5] < 2.8) | bool(w.data.get("column"))) & (np.abs(q[:, 1] - land.cx) < reach) & (np.abs(q[:, 2] - land.cz) < reach)
+    far = (q[:, 0] == 0) & (q[:, 5] < 2.8) & (np.abs(q[:, 1] - land.cx) < reach) & (np.abs(q[:, 2] - land.cz) < reach)
     for _ in range(4):  # what is left out leaves more for the others
         on = ~gone
         v = np.zeros(len(q))
@@ -1240,7 +1258,7 @@ def skin(w, log=None) -> None:
         gr = np.isin(cls, (surface.GRASS, surface.SCRUB, surface.FOREST)) & (c[..., 1] > c[..., 0] * .98)
         native = float(np.median(w.data["sheet"]["native"] if r == WIDE else w.data["native"][0]))
         eaten = w.data.get("upright") or w.data.get("ocean") and native >= 2.5
-        looks[r] = dict(bare=None, reach=ndimage.maximum_filter(w.data["cliff_steep"][r], int(6 / g.cell) * 2 + 1) if eaten else None, steep=w.data["cliff_steep"][r], land=c, land_grid=w.grids[q], grid=g, native=native, top=_most(ground(w, r), max(3, int(26 / g.cell) | 1)), sea=-w.origin_elevation if w.data.get("ocean") else None, green=np.median(c[gr], 0) if gr.mean() > .01 else None,
+        looks[r] = dict(bare=None, reach=ndimage.maximum_filter(w.data["cliff_steep"][r], int(6 / g.cell) * 2 + 1) if eaten else None, steep=w.data["cliff_steep"][r], land=c, land_grid=w.grids[q], grid=g, native=native, top=_most(ground(w, r), max(3, int(26 / g.cell) | 1)), sea=-w.origin_elevation if w.data.get("ocean") else None, green=np.median(c[gr], 0) if gr.mean() > .01 else None, turf=_turf(c, gr, w.grids[q].cell),
                         spray=_spray(w), loose=float(np.interp(native, [.5, 1, 2.5, 6], [.35, .45, 1, 1.6])))  # what a fine survey does not show is not there
     jobs = []
     g0 = w.grids[0]

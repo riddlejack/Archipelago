@@ -73,9 +73,17 @@ def stage(path: str, samples: int = int(os.environ.get('SAMPLES', 40))):
 
 def shots(path: str, out: str, views: list[str], px: int = int(os.environ.get('PX', 900))) -> None:
     s = stage(path)
+    samples, s.render.use_persistent_data = s.cycles.samples, True  # the tree is made ready for drawing once, not for each view
     tree = [o for o in bpy.data.objects if o.type == "MESH" and any(m and m.name.startswith(("Bark", "Leaves", "Twigs")) for m in o.data.materials)]
-    P = np.vstack([np.array([o.matrix_world @ v.co for v in o.data.vertices]) for o in tree])
-    W = np.vstack([np.array([o.matrix_world @ v.co for v in o.data.vertices]) for o in tree if any(m and m.name.startswith("Bark") for m in o.data.materials)] or [P])
+
+    def where(o):
+        v = np.empty(len(o.data.vertices) * 3, np.float32)
+        o.data.vertices.foreach_get("co", v)
+        M = np.array(o.matrix_world)
+        return v.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3]
+
+    P = np.vstack([where(o) for o in tree])
+    W = np.vstack([where(o) for o in tree if any(m and m.name.startswith("Bark") for m in o.data.materials)] or [P])
     lo, hi = P.min(0), P.max(0)
     H, R = hi[2], max(hi[0] - lo[0], hi[1] - lo[1]) / 2
     cam, ims = s.camera, []
@@ -83,7 +91,10 @@ def shots(path: str, out: str, views: list[str], px: int = int(os.environ.get('P
     leafy = P[np.linalg.norm(P[:, :2], axis=1) > R * .55]
     leafy = leafy[leafy[:, 1] < -R * .3] if (leafy[:, 1] < -R * .3).any() else leafy
     for v in views:
-        s.render.resolution_x, s.render.resolution_y = px, px
+        fine = float(os.environ.get("FINE", 2)) if v in ("twig", "crown") else 1  # needles are thinner than a pixel, and what takes the grain out would smear them together
+        s.render.resolution_x = s.render.resolution_y = round(px * fine)
+        s.cycles.samples = max(4, round(samples / 2)) if fine > 1 else samples
+        cam.data.clip_start = .1
         cam.data.sensor_fit = "VERTICAL"
         if v == "whole":
             cam.data.angle = math.radians(28)
@@ -98,6 +109,7 @@ def shots(path: str, out: str, views: list[str], px: int = int(os.environ.get('P
             cam.data.angle = math.radians(40)
             look = np.array([-.48, -.86, .10])
             some = leafy[(leafy[:, 2] > np.percentile(leafy[:, 2], 15)) & (leafy[:, 2] < np.percentile(leafy[:, 2], 60))]
+            some = some if len(some) else leafy
             to = mathutils.Vector(some[np.argsort(some @ look)[int(len(some) * .985)]])
             at = to + mathutils.Vector(look) * 1.7
         elif v == "trunk":
@@ -111,6 +123,7 @@ def shots(path: str, out: str, views: list[str], px: int = int(os.environ.get('P
             r = np.median(np.linalg.norm(low[:, :2] - np.median(low[:, :2], 0), axis=1)) if len(low) else .3
             to = mathutils.Vector((*np.median(low[:, :2], 0), 1.6)) if len(low) else mathutils.Vector((0, 0, 1.6))
             at = to + mathutils.Vector((-.4, -1, .05)).normalized() * (r + 1.4 + r * 1.6)
+            cam.data.clip_start = (r + 1.4 + r * 1.6) - r * 1.8 - .25  # as if one had stepped in under the boughs that hang before it
         else:
             cam.data.angle = math.radians(60)
             at, to = mathutils.Vector((R * .45, -R * .45, 1.7)), mathutils.Vector((0, 0, H * .75))
@@ -120,8 +133,7 @@ def shots(path: str, out: str, views: list[str], px: int = int(os.environ.get('P
             s.render.image_settings.file_format = "PNG"
             s.render.filepath = tmp + "/a.png"
             bpy.ops.render.render(write_still=True)
-            ims.append(Image.open(s.render.filepath).convert("RGB"))
-            ims[-1].load()
+            ims.append(Image.open(s.render.filepath).convert("RGB").resize((px, px), Image.Resampling.LANCZOS))
     im = Image.new("RGB", (px * len(ims), px))
     for i, q in enumerate(ims):
         im.paste(q, (i * px, 0))

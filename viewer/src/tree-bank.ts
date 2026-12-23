@@ -12,7 +12,7 @@ export { BANK, MIRROR, SLICE } from './tree-sums';
 type Rgb = [number, number, number];
 /** A line of photocopy/library/index.json, with its files as this world holds them. */
 export interface BankDoc {
-  id: string; name: string; latin: string; look: string; h: number; r: number; sprays: number; leaf: Rgb; gloss: number; through: number; base: number; frond?: boolean; bark: [Rgb, Rgb]; skin: number;
+  id: string; name: string; latin: string; look: string; h: number; r: number; sprays: number; leaf: Rgb; gloss: number; through: number; base: number; /** its second twig is a withered one, as a palm's skirt of dead fronds is, and not one without its flowers */ dry?: boolean; bark: [Rgb, Rgb]; skin: number;
   autumn?: Rgb[]; flower?: Rgb; months?: [number, number]; twig: Rgb; flute?: number; slim?: number;
   /** the back of a leaf against its face; and the colour of the bark higher up, with the share of the height it begins at */
   under?: Rgb; upper?: [number, number, number, number];
@@ -31,15 +31,15 @@ export interface Pack { doc: BankDoc; raw: ArrayBuffer; image: ImageBitmap; fact
 /**
  * Layout of a species' file, as library/make/pack.py writes it: a header (JSON), then each specimen as counts (sprays, limbs), then
  * columns of whole numbers: per spray its middle, half its breadth, half its length; per ring of trunk and limb where it is, how
- * thick, how far along; then bytes: per spray openness, tone, sway and what it wears (twig, +8 mirrored, +16 for each fifth of a
- * frond), and the way it faces; per ring the way it runs, its openness and its first side. Last, each twig's leaves: foot, which
+ * thick, how far along; then bytes: per spray openness, tone, sway and what it wears (twig, +8 mirrored), and the
+ * way it faces; per ring the way it runs, its openness and its first side. Last, each twig's leaves: foot, which
  * way it runs, which way it is broad.
  */
 export async function openBank(src: Source, docs: BankDoc[]): Promise<Pack[]> {
   return Promise.all(docs.map(async (doc) => {
     const [raw, image, facts] = await Promise.all([src.bin(doc.files.shape), src.bitmap(doc.files.image), src.bitmap(doc.files.facts)]);
     const v = new DataView(raw), n = v.getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, n))) as { v: number; specimens: number; rings: number; lrings: number; units: number[]; twigs: Twig[] };
-    if (head.v !== 2 || head.rings !== RINGS || head.lrings !== LRINGS) throw new Error(`This world's trees (${doc.name}) are from another version of Photocopy. Make the world again.`);
+    if (head.v !== 2 || !head.twigs.length || head.rings !== RINGS || head.lrings !== LRINGS) throw new Error(`This world's trees (${doc.name}) are from another version of Photocopy. Make the world again.`);
     let o = 4 + n;
     const at: number[] = [], units: Pack['units'] = [];
     for (let i = 0; i < head.specimens; i++) {
@@ -62,7 +62,7 @@ export function flowers(d: BankDoc, month: number, lat: number): boolean {
 
 /** What the rest of the viewer wants to know of a species, for one out of the library. */
 export const kindOf = (d: BankDoc, i: number, inBloom: boolean): Species => ({
-  id: BANK + i, name: d.name, h: d.h, r: d.r, form: d.frond ? 'palm' : 'limbs', base: d.base, peak: 0.5, low: 2, high: 2, uneven: 0, clumps: 0, clump: 0, flat: 1, leader: 1, climb: 0, stems: 1, trunk: 0.2, lean: 0,
+  id: BANK + i, name: d.name, h: d.h, r: d.r, form: 'limbs', base: d.base, peak: 0.5, low: 2, high: 2, uneven: 0, clumps: 0, clump: 0, flat: 1, leader: 1, climb: 0, stems: 1, trunk: 0.2, lean: 0,
   cards: d.sprays, size: 0.5, wide: 0.5, lift: 0, cell: 0, leaf: d.leaf, through: d.through, gloss: d.gloss, bark: d.bark, skin: d.skin, turns: d.autumn, bloom: inBloom ? d.flower : undefined, twig: d.twig,
 });
 
@@ -79,8 +79,7 @@ export function sheetOf(drawn: number[], packs: Pack[], inBloom: boolean[]): { s
   const twigs: Sheet['twigs'] = [], where: [number, number][] = [];
   packs.forEach((p, i) => {
     const at = twigs.length * 4;
-    if (p.doc.frond) { twigs.push([p, 0]); where.push([at, at + 1]); return; }
-    if (p.twigs.length > 1 && !inBloom[i]) { twigs.push([p, 1]); where.push([at, at]); return; }
+    if (p.twigs.length > 1 && !inBloom[i] && !p.doc.dry) { twigs.push([p, 1]); where.push([at, at]); return; }
     p.twigs.forEach((_, k) => twigs.push([p, k]));
     where.push([at, at + (p.twigs.length > 1 ? 4 : 0)]);
   });

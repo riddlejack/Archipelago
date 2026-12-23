@@ -138,3 +138,16 @@ def test_a_viaduct_that_leads_up_to_a_hung_bridge_is_no_hung_bridge():
     b, = laid(w)
     b.tags.update({"bridge": "viaduct", "bridge:structure": "suspension"})
     assert bridges._kind(b, "us_west", {})[0] == "trestle"
+
+
+def test_a_passage_between_two_houses_clears_the_street_below():
+    """Eleven metres are too few to climb over a street from the ground: it lies level overhead, and nobody walks onto it from the street."""
+    w = valley([road([(-5.5, 0), (5.5, 0)], "footway", road_flags=BRIDGE), road([(0, -90), (0, 90)], "residential")], cc="GB", deep=0.0)
+    w.data["wet"], w.data["water_level"] = {0: np.zeros((400, 400), bool)}, None
+    b, = laid(w)
+    assert np.ptp(b.y) < .01 and b.y[0] - b.ground(b.length / 2) > 4.9
+    assert np.isnan(bridges.deck_height(w, [0.0], [0.0])).all() and not bridges.pack(w)
+    w = valley([road([(-90, 0), (90, 0)], "footway", road_flags=BRIDGE), road([(0, -90), (0, 90)], "residential")], cc="GB", deep=0.0)
+    w.data["wet"], w.data["water_level"] = {0: np.zeros((400, 400), bool)}, None
+    b, = laid(w)
+    assert abs(b.y[0]) < .3 and "aloft" not in b.more  # a long one ramps up

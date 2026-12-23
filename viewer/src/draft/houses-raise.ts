@@ -1,0 +1,437 @@
+// ONE HOUSE, FROM THE GROUND UP: walls with their floors and bays, and a roof over any outline (houses-skeleton.ts). What a wall
+// is told in its row and a house in its record follows photocopy/buildings.py; what is flat on a wall is the shader's affair.
+import { Mesh, BLANK, BRICKS, GILT, LEVEL, LOUVRE, PITCHED, SHEET, TIMBER, TRIM, WALL, type Pt } from './houses-mesh';
+import { skeleton, type Skeleton } from './houses-skeleton';
+import type { KitHouse } from './plot';
+
+export const BACK = 1, SIDE = 2, FRONT = 3;
+const GARAGE = 2, LOBBY = 3, TALL = 27;
+
+export type RoofShape = 'flat' | 'gabled' | 'hipped' | 'mansard' | 'pyramidal' | 'dome' | 'onion' | 'skillion';
+/** One edge of an outline: its start, its way, its length, what stands beside it. */
+export interface Edge { x: number; z: number; dx: number; dz: number; L: number; face: number; /** the roof of whatever touches it, or nothing */ beside: number; /** the ground at its ends */ ga: number; gb: number; /** metres free before it */ room: number; shops: number; shop: number }
+export interface House {
+  rings: number[][]; edges: Edge[]; x: number; z: number; area: number;
+  /** the lowest ground at its corners and what it counts its height from; where its walls end over that, and how much roof there is at most */
+  base: number; ground: number; eave: number; rise: number; foot: number; hung: boolean;
+  floors: number; roof: RoofShape; kit: KitHouse; facts: Float32Array; seed: number;
+  /** 0 with all it has, 1 plainer, 2 far */
+  far: 0 | 1 | 2;
+  use: string;
+  /** what rises over a big church's middle where the map draws nothing */
+  dome: '' | 'dome' | 'onion' | 'cone';
+  /** no walls: a roof on posts */
+  open: boolean;
+  /** how many of the pitched roofs there have a chimney */
+  stacks: number;
+  /** the way the front runs, left to right */
+  way: [number, number];
+}
+export interface Grid { ground: number; first: number; storey: number; floors: number }
+
+/** A number from 0 to 1 for the n-th question about a house. */
+export const roll = (seed: number, n: number): number => {
+  let h = Math.imul(seed ^ (n * 0x9e3779b1), 0x85ebca6b);
+  h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+};
+
+/** Where the floors of a wall lie. */
+export function storeys(k: KitHouse, facts: ArrayLike<number>, ground: number, eave: number, crown: number, told: number): Grid {
+  const H = Math.max(eave - ground, 1), use = Math.max(H - crown, 1), fh = Math.max(k.storey, k.use === 'civic' ? 3.7 : 2.3), gh = facts[31] > 1 ? facts[31] : 0;
+  let n = gh ? Math.max(1, Math.round((use - gh) / fh) + 1) : Math.max(1, Math.round(use / fh));
+  if (told && H / told > 2.4 && H / told < 5.6) n = told;
+  const whole = gh ? gh + (n - 1) * fh : n * fh, slack = use - whole, q = !facts[37] && slack > 0 && slack < 0.55 * fh ? 1 : use / whole;
+  if (n === 1 && gh) return { ground, first: ground + (q === 1 ? gh : use), storey: fh, floors: 0 };
+  return { ground, first: ground + gh * q, storey: fh * q, floors: gh ? n - 1 : n };
+}
+
+/** A church has one row of tall windows, or two where it is very high. */
+function tiers(ground: number, top: number): Grid {
+  const H = Math.max(top - ground - 0.8, 2), n = H > 19 ? 2 : 1;
+  return { ground, first: ground, storey: H / n, floors: n };
+}
+
+/** A ring with each of its edges moved its own distance outward; the corners where they meet again. */
+function offset(p: number[], out: (i: number) => number): number[] {
+  const n = p.length / 2, q: number[] = [];
+  const nor = (i: number): [number, number] => { const j = (i + 1) % n, dx = p[j * 2] - p[i * 2], dz = p[j * 2 + 1] - p[i * 2 + 1], l = Math.hypot(dx, dz) || 1; return [-dz / l, dx / l]; };
+  let a = nor(n - 1);
+  for (let i = 0; i < n; i++) {
+    const b = nor(i), j = (i + n - 1) % n, oa = out(j), ob = out(i), det = a[0] * b[1] - a[1] * b[0];
+    if (Math.abs(det) < 0.15) { const [m, o] = ob > oa ? [b, ob] : [a, oa]; q.push(p[i * 2] + m[0] * o, p[i * 2 + 1] + m[1] * o); }
+    else q.push(p[i * 2] + (oa * b[1] - ob * a[1]) / det, p[i * 2 + 1] + (ob * a[0] - oa * b[0]) / det);
+    a = b;
+  }
+  return q;
+}
+
+/** What a roof does to the walls under it: which edges are gables, and how far along and how high their peak is. */
+interface Roofed { peak: Map<number, [number, number]>; over: (i: number) => number }
+
+export function raise(M: Mesh, h: House): boolean {
+  const { facts: f, kit: k, rings, edges } = h, near = h.far < 2, close = h.far === 0;
+  const c = Math.round(f[28]), tall = f[37] > 0.5 ? (Math.floor(c / 100) % 1000) / 100 : 0, out = f[37] > 0.5 ? (c % 100) / 100 : 0;
+  const flat = h.roof === 'flat', top = h.ground + h.eave;
+  let shape = h.roof, sk: Skeleton | null = null;
+  M.begin();
+  M.lie = [h.x, h.z, h.way[0], h.way[1]];
+  if (h.open) {
+    for (const r of rings) for (let i = 0, n = r.length; i < n; i += 2) M.upright(r[i], r[i + 1], r[(i + 2) % n], r[(i + 3) % n], top, top + 0.35, top + 0.35, TRIM);
+    M.level(rings, top + 0.35);
+    M.level(rings, top, TRIM, false);
+    if (near) for (const e of edges) { // a post at each corner, and between them where they are far apart
+      const n = Math.max(1, Math.round(e.L / 7)), at = (u: number): Pt => [e.x + e.dz * 0.35 + e.dx * u, e.z - e.dx * 0.35 + e.dz * u];
+      if (e.L > 1.5) for (let i = 0; i < n; i++) M.box(...at(0.35 + ((e.L - 0.7) * i) / n), e.dx, e.dz, 0.11, 0.11, h.base - 0.3, top, TRIM);
+    }
+    f[33] = top; f[37] = 1; f[28] = 0;
+    return M.end(f, h.base, top);
+  }
+  if (f[15] > 2.5 && f[15] < 3.5) { // a church's windows are as tall as its walls let them be, and high up
+    const t = tiers(h.ground, top).storey;
+    f[21] = Math.min(8, Math.max(1.2, t * 0.5)); f[22] = Math.min(9, t * 0.32); f[20] = Math.min(1.9, Math.max(0.7, f[21] * 0.32));
+  }
+  const corners = rings.reduce((a, r) => a + r.length / 2, 0);
+  if (shape === 'gabled' || shape === 'hipped' || shape === 'mansard') {
+    sk = corners > 90 ? null : skeleton(rings, shape === 'mansard' ? 1.15 : Infinity);
+    if (!sk || (shape === 'mansard' && !sk.left.length)) shape = 'flat';
+  }
+  const upstand = shape !== 'flat' ? 0 : !near ? 0 : h.area < 14 || !flat ? 0.2 : tall > 0.45 ? 0.9 : 0.45;
+  const crown = !near ? 0.3 : flat ? Math.max(tall, 0.2) : 0.12;
+  const roof = sk ? slopes(h, sk, shape, top, k) : null;
+
+  // ---- walls
+  const style = [0, 1, 2, 3, 4, 5].map((i) => roll(h.seed, 20 + i));
+  let door = false;
+  for (let i = 0; i < edges.length; i++) {
+    const e = edges[i], wallTop = top + upstand + (roof?.lift(i) ?? 0);
+    if (e.L < 0.03) continue;
+    const ax = e.x, az = e.z, bx = e.x + e.dx * e.L, bz = e.z + e.dz * e.L, peak = roof?.peak.get(i);
+    const party = e.beside > wallTop - 2.2;
+    const put = (kind: number, row: number, from: number): void => {
+      if (peak && peak[1] > wallTop + 0.05) {
+        const mx = ax + e.dx * peak[0], mz = az + e.dz * peak[0];
+        M.upright(ax, az, mx, mz, from, wallTop, peak[1], kind, row, 0);
+        M.upright(mx, mz, bx, bz, from, peak[1], wallTop, kind, row, peak[0]);
+      } else M.upright(ax, az, bx, bz, from, wallTop, wallTop, kind, row);
+    };
+    if (party) { if (near) put(BLANK, 0, h.foot); else if (e.beside < wallTop + 0.2 || peak) put(BLANK, 0, e.beside - 0.6); continue; }
+    const ground = h.hung ? h.foot : Math.min(Math.max(e.ga, e.gb), Math.min(e.ga, e.gb) + 1.3);
+    const nave = f[15] > 2.5 && f[15] < 3.5, g = nave ? tiers(ground, wallTop) : storeys(k, f, ground, wallTop, crown, h.floors), street = e.face === FRONT, high = h.eave > TALL, over = e.beside > h.foot + 0.55 * (wallTop - h.foot), punched = f[15] < 0.5;
+    let n = e.L > 1.5 ? Math.max(1, Math.round(e.L / (nave ? 5.2 : k.bay || 3))) : 0;
+    if (over && punched && !street) n = 0;
+    else if (e.face === SIDE && punched && near && !high && n) n = (e.beside > -1e8 || e.room < 2) && style[5] < 0.6 ? 0 : Math.max(1, Math.round(e.L / ((k.bay || 3) * 1.5)));
+    const own = street ? k.front : e.face === SIDE ? k.side : k.back;
+    let low = 0, units = 0, shop = 0, way = -1, dress = own ? own[2] & 31 : 0, mask = 0;
+    if (street && n && near) {
+      const was = (k.front[0] >> 2) & 3;
+      if (e.shops && e.L > 2.6 && g.first - g.ground > 2.2) { low = 1; units = e.shops; shop = 1 + e.shop; }
+      else if (was === LOBBY || (high && f[31] > 4)) low = LOBBY;
+      else if (was === GARAGE && e.L > 5.2) low = GARAGE;
+      if (e.L > 2.4 || !door) { way = n < 5 ? (style[1] < 0.5 ? 0 : n - 1) : n >> 1; door = true; }
+      if (g.floors < 1 && (dress & 7) !== 5) dress &= ~7;
+      if (low) dress &= ~8;
+      if (k.front[2] >= 32 && g.floors >= 3 && g.floors <= 7 && e.L > 4.5) dress += 32 * (1 + (n >> 1));
+      if (close && k.front[3] >= 1 && g.floors >= 1 && e.L > 4.2 && g.first - g.ground > 2.2 && e.room > 2.5) mask = bays(M, e, g, n, way, wallTop);
+    } else if (street) dress = 0;
+    const lift = peak ? peak[1] - wallTop : 0;
+    const row = M.row(e.L, g, n, e.face + 4 * low + (lift > 2.3 ? 16 : 0) + 32 * units, way, dress, mask, shop, ax, az, e.dx, e.dz);
+    put(WALL, row, h.foot);
+    if (!near) continue;
+    // ---- what stands out from it
+    const a: Pt = [ax, az], b: Pt = [bx, bz];
+    if (shape === 'flat' && flat && out > 0.02 && e.L > 1 && (street || (e.face === SIDE && style[4] < 0.25 && !over)) && h.far < 1) {
+      if (out > 0.3 && Math.hypot(h.x, h.z) < 260) {
+        for (const [s, t, o] of [[0, 0.1, 0.14], [0.15, 0.55, 0.07], [0.55, 0.6, 0.26], [0.6, 0.66, 0.4], [0.66, 0.86, 0.86]]) M.ledge(a, b, wallTop - tall * (1 - s), wallTop - tall * (1 - t), out * o);
+        M.ledge(a, b, wallTop - tall * 0.14, wallTop + 0.04, out, 0.3);
+      } else M.ledge(a, b, wallTop - tall * (out > 0.3 ? 0.4 : 1), wallTop + 0.04, out, 0.3);
+    }
+    if (close && street && !nave && f[29] >= 0.7 && f[29] < 1.5 && g.floors >= 2 && e.L > 2) M.ledge(a, b, g.first - 0.22, g.first, 0.16);
+  }
+  if (h.hung && h.foot > h.base + 2) M.level(rings, h.foot, TRIM, false);
+
+  // ---- the roof
+  let peak = top;
+  if (roof) peak = roof.lay(M);
+  else if (shape === 'pyramidal' || shape === 'dome' || shape === 'onion') peak = round(M, h, shape, top);
+  else if (shape === 'skillion') peak = lean(M, h, top);
+  else {
+    M.level(rings, top + (near && upstand > 0.25 ? 0 : upstand));
+    if (near && upstand > 0.25) for (const r of rings) {
+      const q = offset(r, () => -0.24), n = r.length / 2, y = top + upstand;
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n, [px, pz, rx, rz, Px, Pz, Rx, Rz] = [r[i * 2], r[i * 2 + 1], r[j * 2], r[j * 2 + 1], q[i * 2], q[i * 2 + 1], q[j * 2], q[j * 2 + 1]];
+        if (Math.hypot(rx - px, rz - pz) < 0.3 || (rx - px) * (Rx - Px) + (rz - pz) * (Rz - Pz) <= 0) continue;
+        M.flat4([[px, y, pz], [rx, y, rz], [Rx, y, Rz], [Px, y, Pz]], 0, 1, 0, TRIM);
+        M.upright(Rx, Rz, Px, Pz, top, y, y, BLANK);
+      }
+    }
+  }
+  if (near) {
+    above(M, h, shape, top, upstand, sk, roof);
+    if (h.use === 'church' || h.use === 'mosque') towers(M, h, shape, top, peak);
+  }
+  // the table says where the wall ends: at a gable, at its peak
+  f[33] = roof?.peak.size ? Math.max(...[...roof.peak.values()].map((p) => p[1])) : top;
+  f[37] = shape === 'flat' ? 1 : 0;
+  return M.end(f, h.base, f[33]);
+}
+
+// ------------------------------------------------------------------------------------------------------------ slopes
+
+interface Slopes extends Roofed { lift(i: number): number; lay(M: Mesh): number; /** how high the roof is at a spot, near enough */ at(x: number, z: number): number }
+
+/** The planes over a skeleton: hips where nothing else is said, gables on the edges that suit one. */
+function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHouse): Slopes {
+  const { edges } = h, N = sk.nodes, n = edges.length, near = h.far < 2;
+  let deep = 0;
+  for (let i = 2; i < N.length; i += 3) deep = Math.max(deep, N[i]);
+  const pitch = shape === 'mansard' ? 2.6 : Math.min((k.pitch > 0.05 ? k.pitch : 0.42) * (0.92 + 0.16 * roll(h.seed, 31)), (h.rise || 7) / Math.max(deep, 0.5));
+  const steep = h.rise && shape !== 'mansard' ? Math.min(1.8, h.rise / Math.max(deep, 0.5)) : pitch;
+  const next: number[] = [], prev: number[] = [];
+  let o = 0;
+  for (const r of h.rings) { const m = r.length / 2; for (let i = 0; i < m; i++) { next[o + i] = o + (i + 1) % m; prev[o + (i + 1) % m] = o + i; } o += m; }
+  const eaves = near && shape !== 'mansard' ? Math.max(k.eaves, 0) : 0, over = (i: number): number => (edges[i].beside > top - 2.2 || edges[i].room < 0.6 ? 0 : Math.min(eaves, edges[i].room - 0.25));
+  // gables: an edge whose slope runs up to a single point can stand up straight to it instead
+  const peak = new Map<number, [number, number]>(), apex = new Map<number, [number, number, number]>();
+  if (shape === 'gabled') {
+    const fit: [number, number][] = [], ring0 = h.rings[0].length / 2;
+    for (let i = 0; i < ring0; i++) {
+      const e = edges[i], a = edges[prev[i]], b = edges[next[i]], face = sk.faces[i];
+      if (e.L < 2 || a.dx * e.dz - a.dz * e.dx < 0.85 || e.dx * b.dz - e.dz * b.dx < 0.85) { if (!(a.dx * e.dz - a.dz * e.dx < -0.85 && e.dx * b.dz - e.dz * b.dx < -0.85) || e.L < 2) continue; }
+      const c = face[face.length >> 1], t = (N[c * 3] - e.x) * e.dx + (N[c * 3 + 1] - e.z) * e.dz;
+      // a square's four slopes nearly meet; its slope is a gable's if its own top is short
+      const wide = face.length < 2 ? 0 : Math.hypot(N[face[0] * 3] - N[face[face.length - 1] * 3], N[face[0] * 3 + 1] - N[face[face.length - 1] * 3 + 1]);
+      if (face.length > 3 || wide > 0.12 * e.L || Math.abs(t / e.L - 0.5) > 0.2) continue;
+      fit.push([e.L * (e.beside > top - 2.2 ? 0.45 : 1) * (e.L < edges[prev[i]].L && e.L < edges[next[i]].L ? 0.8 : 1.25), i]);
+    }
+    for (const [, i] of fit.sort((a, b) => a[0] - b[0])) {
+      if (peak.has(prev[i]) || peak.has(next[i])) continue;
+      const e = edges[i], face = sk.faces[i], c = face[face.length >> 1], t = (N[c * 3] - e.x) * e.dx + (N[c * 3 + 1] - e.z) * e.dz, d = N[c * 3 + 2];
+      peak.set(i, [t, top + steep * d]);
+      apex.set(i, [e.x + e.dx * t, e.z + e.dz * t, d]);
+    }
+  }
+  const lift = (): number => 0;
+  const at = (x: number, z: number): number => {
+    let d = Infinity;
+    for (let i = 0; i < n; i++) { if (peak.has(i)) continue; const e = edges[i], s = Math.min(e.L, Math.max(0, (x - e.x) * e.dx + (z - e.z) * e.dz)); d = Math.min(d, Math.hypot(x - e.x - e.dx * s, z - e.z - e.dz * s)); }
+    return top + steep * Math.min(d, deep);
+  };
+  const lay = (M: Mesh): number => {
+    let high = top;
+    const thick = Math.max(k.thick, 0.06), edge = thick < 0.12 ? PITCHED : TRIM;
+    for (let i = 0; i < n; i++) {
+      if (peak.has(i)) continue;
+      const e = edges[i], a = steep * e.dz, b = -steep * e.dx, c = top - a * e.x - b * e.z, oi = over(i), p = prev[i], q = next[i], ring: number[] = [];
+      const add = (x: number, z: number): void => { const m = ring.length; if (!m || Math.hypot(ring[m - 2] - x, ring[m - 1] - z) > 0.02) ring.push(x, z); };
+      const nx = -e.dz, nz = e.dx, ex = e.x + e.dx * e.L, ez = e.z + e.dz * e.L;
+      /** the corner of the eaves at one end, given how the neighbour edge runs and hangs over */
+      const past = (x: number, z: number, m: Edge, om: number): [number, number] => {
+        const mx = -m.dz, mz = m.dx, det = nx * mz - nz * mx;
+        if (Math.abs(det) < 0.15) return [x + nx * oi, z + nz * oi];
+        return [x + (oi * mz - om * nz) / det, z + (om * nx - oi * mx) / det];
+      };
+      const A = past(e.x, e.z, edges[p], over(p)), B = past(ex, ez, edges[q], over(q));
+      add(e.x, e.z);
+      if (oi > 0 || over(p) > 0) add(A[0], A[1]);
+      if (oi > 0 || over(q) > 0) add(B[0], B[1]);
+      add(ex, ez);
+      const face = sk.faces[i], G = apex.get(q), H = apex.get(p), eq = edges[q], ep = edges[p];
+      const verge = (g: [number, number, number], m: Edge, o_: number): [number, number] => [g[0] - m.dz * o_, g[1] + m.dx * o_];
+      const V = G && verge(G, eq, over(q)), W = H && verge(H, ep, over(p));
+      if (V) add(V[0], V[1]);
+      for (const j of face) { if ((G || H) && face.length === 1 && G && H) break; add(N[j * 3], N[j * 3 + 1]); high = Math.max(high, top + steep * N[j * 3 + 2]); }
+      if (W) add(W[0], W[1]);
+      for (const g of [G, H]) if (g) high = Math.max(high, top + steep * g[2]);
+      if (ring.length < 6) continue;
+      M.slope(ring, a, b, c);
+      if (h.far > 1) continue;
+      // the board along the edge, and the boards under it
+      const y = (x: number, z: number): number => a * x + b * z + c;
+      if (oi > 0) {
+        const ya = y(A[0], A[1]), yb = y(B[0], B[1]);
+        M.upright(A[0], A[1], B[0], B[1], ya - thick, ya + 0.01, yb + 0.01, edge, 0, 80, yb - thick);
+        if (h.far < 1) M.flat4([[e.x, top - 0.1, e.z], [ex, top - 0.1, ez], [B[0], yb - thick, B[1]], [A[0], ya - thick, A[1]]], 0, -1, 0, k.eaves > 0.6 ? TIMBER : TRIM);
+      }
+      const rake = (g: [number, number], s: [number, number], m: Edge, o_: number, left: boolean): void => {
+        if (o_ <= 0) return;
+        const ys = y(s[0], s[1]), yg = y(g[0], g[1]), [P, Q, yp, yq] = left ? [g, s, yg, ys] : [s, g, ys, yg];
+        M.upright(P[0], P[1], Q[0], Q[1], yp - thick, yp + 0.01, yq + 0.01, edge, 0, 80, yq - thick);
+        if (h.far < 1) { const ix = m.dz * o_, iz = -m.dx * o_; M.flat4([[P[0] + ix, yp - thick, P[1] + iz], [Q[0] + ix, yq - thick, Q[1] + iz], [Q[0], yq - thick, Q[1]], [P[0], yp - thick, P[1]]], 0, -1, 0, k.eaves > 0.6 ? TIMBER : TRIM); }
+      };
+      if (V) rake(V, B, eq, over(q), false);
+      if (W) rake(W, A, ep, over(p), true);
+    }
+    if (sk.left.length) {
+      const y = top + steep * N[sk.left[0][0] * 3 + 2], rings = sk.left.map((r) => r.flatMap((j) => [N[j * 3], N[j * 3 + 1]])).map((r) => ({ r, a: r.reduce((s, _, i) => (i % 2 ? s : s + r[i] * r[(i + 3) % r.length] - r[(i + 2) % r.length] * r[i + 1]), 0) }));
+      for (const { r, a } of rings) if (a < 0) M.level([r, ...rings.filter((q) => q.a > 0 && inside(r, q.r[0], q.r[1])).map((q) => q.r)], y, LEVEL);
+      high = y;
+    }
+    return high;
+  };
+  return { peak, over, lift, lay, at };
+}
+
+export function inside(p: ArrayLike<number>, x: number, z: number): boolean {
+  let yes = false;
+  for (let i = 0, n = p.length, j = n - 2; i < n; j = i, i += 2) if (p[i + 1] > z !== p[j + 1] > z && x < ((p[j] - p[i]) * (z - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) yes = !yes;
+  return yes;
+}
+
+/** Domes, onions and spires: the outline drawn together toward its middle as it rises. */
+function round(M: Mesh, h: House, shape: RoofShape, top: number): number {
+  const p = h.rings[0], n = p.length / 2, far = Math.sqrt(h.area / Math.PI), rise = h.rise || (shape === 'pyramidal' ? far * 0.9 : shape === 'onion' ? far * 2.2 : far);
+  const line: Pt[] = shape === 'pyramidal' ? [[1, 0], [0, 1]] : shape === 'onion' ? [[0.9, 0], [1.12, 0.14], [1.16, 0.28], [1, 0.45], [0.62, 0.62], [0.28, 0.76], [0.1, 0.9], [0, 1]]
+    : (h.far ? [0, 0.3, 0.6, 0.85, 1] : [0, 0.14, 0.28, 0.42, 0.56, 0.7, 0.84, 1]).map((t) => [Math.cos((t * Math.PI) / 2), Math.sin((t * Math.PI) / 2)] as Pt);
+  // round enough to be turned on a wheel: smooth all round
+  const even = n > 7 && p.every((_, i) => i % 2 === 1 || Math.abs(Math.hypot(p[i] - h.x, p[i + 1] - h.z) / far - 1) < 0.16);
+  if (shape !== 'pyramidal') M.level(h.rings, top);
+  if (even && shape !== 'pyramidal') { M.turned(h.x, h.z, line.map(([r, y]) => [r * far, top + y * rise] as Pt), h.far ? 12 : 24, SHEET); return top + rise; }
+  for (let s = 0; s + 1 < line.length; s++) for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, at = (q: number, [r, y]: Pt): [number, number, number] => [h.x + (p[q * 2] - h.x) * r, top + y * rise, h.z + (p[q * 2 + 1] - h.z) * r];
+    const a = at(i, line[s]), b = at(j, line[s]), c = at(j, line[s + 1]), d = at(i, line[s + 1]), ux = b[0] - a[0], uz = b[2] - a[2], vx = d[0] - a[0] || c[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+    let nx = -uz * vy, ny = uz * vx - ux * vz, nz = ux * vy;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    nx /= l; ny /= l; nz /= l;
+    if (ny < 0 && shape === 'pyramidal') { nx = -nx; ny = -ny; nz = -nz; }
+    const L = Math.hypot(ux, uz), kind = shape === 'pyramidal' ? PITCHED : SHEET, o = M.corner(a[0], a[1], a[2], nx, ny, nz, 80, 80 + rise * 1.2, kind, 0);
+    M.corner(b[0], b[1], b[2], nx, ny, nz, 80 + L, 80 + rise * 1.2, kind, 0);
+    M.corner(c[0], c[1], c[2], nx, ny, nz, 80 + L / 2, 80, kind, 0);
+    if (line[s + 1][0] > 0) { M.corner(d[0], d[1], d[2], nx, ny, nz, 80, 80, kind, 0); M.quad(o); } else M.tri(o, o + 1, o + 2);
+  }
+  return top + rise;
+}
+
+/** One slope over it all, down toward the street, on walls that go up to it. */
+function lean(M: Mesh, h: House, top: number): number {
+  const p = h.rings[0], [dx, dz] = h.way, nx = -dz, nz = dx;
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < p.length; i += 2) { const t = p[i] * nx + p[i + 1] * nz; lo = Math.min(lo, t); hi = Math.max(hi, t); }
+  const s = Math.min(0.35, (h.rise || 0.18 * (hi - lo)) / Math.max(hi - lo, 0.5)), a = -s * nx, b = -s * nz, c = top + s * hi;
+  M.slope(p, a, b, c);
+  const n = p.length / 2;
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n, y = (q: number) => a * p[q * 2] + b * p[q * 2 + 1] + c; if (Math.max(y(i), y(j)) > top + 0.02) M.upright(p[i * 2], p[i * 2 + 1], p[j * 2], p[j * 2 + 1], top - 0.02, y(i), y(j), BLANK, 0, 0); }
+  return top + s * (hi - lo);
+}
+
+// ------------------------------------------------------------------------------------------------------------ on the walls and on the roof
+
+/** Bay windows up a front. Returns which window bays they cover, a bit each. */
+function bays(M: Mesh, e: Edge, g: Grid, n: number, door: number, top: number): number {
+  const bw = e.L / n, nx = -e.dz, nz = e.dx;
+  const cols = n < 3 ? [[n > 1 && !door ? 1 : 0]] : n < 6 ? (door === 0 ? [[n - 2, n - 1]] : door === n - 1 ? [[0, 1]] : [[0], [n - 1]]) : Array.from({ length: Math.ceil((n - 1) / (n % 3 !== 1 ? 3 : 4)) }, (_, i) => { const c = i * (n % 3 !== 1 ? 3 : 4); return [c, c + 1]; });
+  let mask = 0;
+  for (const c of cols) {
+    if (c[c.length - 1] > 22) break;
+    for (const i of c) mask |= 1 << i;
+    const w = Math.min(c.length * bw - 0.25, 3.7), u = ((c[0] + c[c.length - 1] + 1) / 2) * bw, deep = Math.min(0.95, w * 0.32), at = (s: number, o: number): Pt => [e.x + e.dx * s + nx * o, e.z + e.dz * s + nz * o];
+    const q = [at(u - w / 2, 0), at(u - w / 2 + deep, deep), at(u + w / 2 - deep, deep), at(u + w / 2, 0)], y0 = g.first - 0.3, y1 = top - 0.02;
+    for (let i = 0; i < 3; i++) {
+      const a = q[i], b = q[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz);
+      M.upright(a[0], a[1], b[0], b[1], y0, y1, y1, WALL, M.row(l, { ...g, ground: g.first }, l > 2.6 ? 2 : 1, FRONT, -1, 0, 0, 0, a[0], a[1], dx / l, dz / l));
+      for (let s = 1; s < g.floors; s++) M.ledge(a, b, g.first + s * g.storey - 0.13, g.first + s * g.storey + 0.05, 0.05, 0, TRIM, false);
+      M.ledge(a, b, y0, y0 + 0.24, 0.07, 0, TRIM, false);
+      M.ledge(a, b, y1 - 0.32, y1, 0.16, 0.05, TRIM, false);
+    }
+    M.level([q.flat() as number[]], y0, TRIM, false);
+    M.level([q.flat() as number[]], y1, LEVEL);
+  }
+  return mask;
+}
+
+/** Chimneys, dormers, and what the kit's house has standing on its roof. */
+function above(M: Mesh, h: House, shape: RoofShape, top: number, upstand: number, sk: Skeleton | null, roof: Slopes | null): void {
+  const { kit: k, rings, edges } = h, out = rings[0], sound = (x: number, z: number, m: number): boolean => {
+    if (!inside(out, x, z)) return false;
+    for (let i = 1; i < rings.length; i++) if (inside(rings[i], x, z)) return false;
+    for (const e of edges) { const s = Math.min(e.L, Math.max(0, (x - e.x) * e.dx + (z - e.z) * e.dz)); if (Math.hypot(x - e.x - e.dx * s, z - e.z - e.dz * s) < m) return false; }
+    return true;
+  };
+  if (roof && sk && shape !== 'mansard' && h.use !== 'shed' && h.use !== 'church' && h.use !== 'temple' && h.area > 38 && !h.hung && roll(h.seed, 41) < h.stacks) {
+    // on the ridge: its highest node, drawn a little along it
+    const N = sk.nodes;
+    let best = 0;
+    for (let i = 3 * edges.length; i < N.length; i += 3) if (!best || N[i + 2] > N[best + 2] - 0.05 * roll(h.seed, i)) best = i;
+    if (best) {
+      const [dx, dz] = [-h.way[1], h.way[0]], x = N[best] + dx * 0.25, z = N[best + 1] + dz * 0.25, y = roof.at(N[best], N[best + 1]), thin = h.area < 60, l = thin ? 0.3 : 0.5, w = thin ? 0.3 : 0.32, up = thin ? 0.85 : 1.1;
+      if (sound(x, z, 0.8)) {
+        M.box(x, z, dx, dz, l, w, y - 1.1, y + up, h.facts[3] === 18 || h.facts[3] === 19 ? BLANK : BRICKS);
+        M.box(x, z, dx, dz, l + 0.06, w + 0.06, y + up - 0.15, y + up + 0.02, thin ? BRICKS : TRIM);
+        if (!h.far) for (const t of thin ? [0] : [-0.28, 0.28]) M.turned(x + dx * t, z + dz * t, [[0.12, y + up], [0.09, y + up + 0.35], [0, y + up + 0.35]], 6, BRICKS);
+      }
+    }
+  }
+  if (shape === 'mansard' && !h.far) for (const e of edges) {
+    if (e.face !== FRONT || e.L < 4) continue;
+    const n = Math.max(1, Math.round(e.L / (k.bay || 3))), nx = -e.dz, nz = e.dx, y = top + 0.39, hh = 1.75;
+    for (let c = 0; c < n; c++) {
+      const u = ((c + 0.5) * e.L) / n, at = (s: number, o: number): Pt => [e.x + e.dx * (u + s) - nx * o, e.z + e.dz * (u + s) - nz * o], a = at(-0.62, 0.22), b = at(0.62, 0.22), A = at(-0.62, 1.5), B = at(0.62, 1.5);
+      M.upright(a[0], a[1], b[0], b[1], y, y + hh, y + hh, WALL, M.row(1.24, { ground: y + 0.1, first: y + 0.1, storey: hh - 0.1, floors: 1 }, 1, FRONT, -1, 0, 0, 0, a[0], a[1], e.dx, e.dz));
+      M.upright(A[0], A[1], a[0], a[1], y, y + hh, y + hh, PITCHED, 0, 80);
+      M.upright(b[0], b[1], B[0], B[1], y, y + hh, y + hh, PITCHED, 0, 80);
+      M.level([[...at(-0.7, 0.12), ...at(0.7, 0.12), ...at(0.7, 1.5), ...at(-0.7, 1.5)]], y + hh + 0.02, PITCHED);
+    }
+  }
+  if (h.far || shape === 'dome' || shape === 'pyramidal' || shape === 'onion' || Math.hypot(h.x, h.z) > 520) return;
+  let wide = 0, deep = 0;
+  for (let i = 0; i < out.length; i += 2) { wide = Math.max(wide, Math.abs((out[i] - h.x) * h.way[0] + (out[i + 1] - h.z) * h.way[1])); deep = Math.max(deep, Math.abs((out[i + 1] - h.z) * h.way[0] - (out[i] - h.x) * h.way[1])); }
+  const [dx, dz] = h.way, sx = (2 * wide) / Math.max(k.wide, 1), sz = (2 * deep) / Math.max(k.deep, 1), was = k.roof === 'flat';
+  for (const q of k.items) {
+    if (was !== (shape === 'flat')) break;
+    const u = q[1] * sx, v = q[3] * sz, x = h.x + u * dx - v * dz, z = h.z + u * dz + v * dx, size = Math.max(q[6], q[8]) / 2;
+    if (!sound(x, z, Math.min(size, 2) + (upstand > 0.25 ? 0.35 : 0.2))) continue;
+    M.items.push(q[0], x, shape === 'flat' ? top + Math.max(0, q[2]) : (roof?.at(x, z) ?? top) - 0.05, z, (q[4] - Math.atan2(dz, dx) + 4 * Math.PI) % (2 * Math.PI), ...q.slice(5, 12));
+  }
+}
+
+/** A church's tower, a mosque's dome and minaret, where the map draws none. */
+function towers(M: Mesh, h: House, shape: RoofShape, top: number, peak: number): void {
+  if (h.hung || h.area < 130 || shape === 'dome' || shape === 'onion') return;
+  const front = h.edges.filter((e) => e.face === FRONT).sort((a, b) => b.L - a.L)[0] ?? h.edges[0], w = Math.min(3.4, Math.max(1.6, Math.sqrt(h.area) * 0.1)), left = roll(h.seed, 51) < 0.5;
+  const s = left ? w + 0.1 : front.L - w - 0.1, inX = front.dz, inZ = -front.dx, x = front.x + front.dx * s + inX * (w + 0.1), z = front.z + front.dz * s + inZ * (w + 0.1);
+  if (h.use === 'mosque') {
+    const r = Math.min(8, Math.sqrt(h.area) * 0.24);
+    if (inside(h.rings[0], h.x, h.z)) { M.turned(h.x, h.z, [[r, top - 0.3], [r, top + r * 0.35]], 24, TRIM); M.turned(h.x, h.z, [0, 0.2, 0.4, 0.6, 0.8, 1].map((t) => [Math.cos(t * 1.5708) * r, top + r * 0.35 + Math.sin(t * 1.5708) * r] as Pt), 24, SHEET); }
+    const y = h.ground + Math.max(18, h.eave * 2.2), q = Math.min(1.5, w * 0.6);
+    M.turned(x, z, [[q, h.foot], [q * 0.85, y * 0.72 + h.ground * 0.28], [q * 1.5, y * 0.74 + h.ground * 0.26], [q * 1.5, y * 0.77 + h.ground * 0.23], [q * 0.7, y * 0.77 + h.ground * 0.23], [q * 0.65, y]], 12, TRIM);
+    M.turned(x, z, [[q * 0.75, y], [0, y + q * 4]], 12, SHEET);
+    return;
+  }
+  if (h.dome && inside(h.rings[0], h.x, h.z)) cupola(M, h, h.dome, top, peak);
+  if (front.L < w * 2 + 0.2 || !inside(h.rings[0], x, z)) return;
+  const y = Math.max(peak + w * 2.2, h.ground + h.eave * 1.45), bell = y - w * 1.9;
+  M.box(x, z, front.dx, front.dz, w, w, h.foot, bell, BLANK, TRIM);
+  M.box(x, z, front.dx, front.dz, w + 0.15, w + 0.15, bell, bell + 0.25, TRIM);
+  M.box(x, z, front.dx, front.dz, w * 0.96, w * 0.96, bell + 0.25, y, BLANK, TRIM);
+  for (const [ux, uz] of [[front.dx, front.dz], [-front.dx, -front.dz], [front.dz, -front.dx], [-front.dz, front.dx]]) {
+    const cx = x - uz * (w * 0.96 + 0.02), cz = z + ux * (w * 0.96 + 0.02), l = w * 0.42;
+    M.upright(cx - ux * l, cz - uz * l, cx + ux * l, cz + uz * l, bell + 0.6, y - 0.5, y - 0.5, LOUVRE);
+  }
+  M.box(x, z, front.dx, front.dz, w + 0.2, w + 0.2, y, y + 0.3, TRIM);
+  const t = Math.atan2(front.dz, front.dx) + Math.PI / 4;
+  M.turned(x, z, [[(w + 0.2) * Math.SQRT2, y + 0.3], [0, y + 0.3 + w * (k0(h) ? 3.4 : 1.1)]], 4, PITCHED, t);
+}
+/** A dome on its drum over the middle, with windows round the drum and a lantern on top. */
+function cupola(M: Mesh, h: House, kind: 'dome' | 'onion' | 'cone', top: number, peak: number): void {
+  const r = Math.min(9.5, Math.max(1.8, Math.sqrt(h.area) * 0.16)), n = h.far < 1 ? 24 : 16, y = peak + r * (kind === 'dome' ? 0.95 : 1.9), rise = r * (kind === 'dome' ? 1.12 : kind === 'cone' ? 1.75 : 2.6);
+  M.turned(h.x, h.z, [[r, top - 1], [r, y]], n, BLANK);
+  M.turned(h.x, h.z, [[r, y], [r + 0.35, y + 0.1], [r + 0.35, y + 0.45], [r * 0.98, y + 0.5]], n, TRIM);
+  if (h.far < 2) for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4 + Math.atan2(h.way[1], h.way[0]), ux = -Math.sin(a), uz = Math.cos(a), l = r * 0.13, c = r + 0.03, x = h.x + Math.cos(a) * c, z = h.z + Math.sin(a) * c, y0 = peak + (y - peak) * 0.3, y1 = y - r * 0.14;
+    M.upright(x + ux * l, z + uz * l, x - ux * l, z - uz * l, y0, y1, y1, LOUVRE);
+  }
+  const prof: Pt[] = kind === 'cone' ? [[r * 1.02, 0], [0, 1]] : kind === 'onion' ? [[0.96, 0], [1.14, 0.1], [1.2, 0.2], [1.1, 0.33], [0.8, 0.47], [0.42, 0.6], [0.17, 0.76], [0, 1]].map(([a, b]) => [a * r, b] as Pt) : [0, 1, 2, 3, 4, 5, 6].map((i) => [Math.cos(i * 0.235) * r * 0.98, Math.sin(i * 0.235)] as Pt);
+  M.turned(h.x, h.z, prof.map(([a, b]) => [a, y + 0.5 + b * rise] as Pt), n, SHEET);
+  let tip = y + 0.5 + rise;
+  if (kind === 'dome') { // the lantern
+    const q = r * 0.17;
+    M.turned(h.x, h.z, [[q, tip - r * 0.12], [q, tip + q * 1.9], [q * 1.25, tip + q * 1.95], [q * 1.2, tip + q * 2.2], [0, tip + q * 3.6]], 8, TRIM);
+    tip += q * 3.5;
+  }
+  const c = Math.max(0.5, r * 0.14), [dx, dz] = h.way;
+  M.box(h.x, h.z, dx, dz, 0.07, 0.07, tip - 0.1, tip + c * 2.2, GILT);
+  M.box(h.x, h.z, dx, dz, c * 0.7, 0.07, tip + c * 1.35, tip + c * 1.35 + 0.14, GILT);
+}
+/** Steep where the snow is and roofs are; low where they are laid with round tiles. */
+const k0 = (h: House): boolean => h.kit.pitch > 0.62 || h.facts[7] !== 20;

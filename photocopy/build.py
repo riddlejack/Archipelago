@@ -17,7 +17,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, above, bigwall, bridges, cliffs, close, coast, column, dossier, drywall, embank, falls, flora, fronts, garden, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, shelf, solid, spans, stairs, strata, surface, talus, touches, trees, upright, views, water
+from . import __version__, above, bigwall, bridges, cliffs, close, coast, column, dossier, drywall, embank, falls, flora, fronts, garden, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, shelf, ships, solid, spans, stairs, strata, surface, talus, touches, trees, upright, views, water
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -139,6 +139,13 @@ def _peaks(w: World, feats) -> list[dict]:
         i = int(y.argmax())
         out.append(dict(name=f.name, x=float(gx.ravel()[i]), y=float(y[i]), z=float(gz.ravel()[i]), elevation=f.props.get("elevation")))
     return out
+
+
+def _picture_of(fr, grid: Grid, patience: float) -> np.ndarray | None:
+    try:
+        return imagery.naip(fr, grid, patience)
+    except net.Unavailable:
+        return None
 
 
 def gather(lat: float, lon: float, when: datetime, look: float | None = None, near: float = 512, mid: float = 4096, far: float = 32768, log=None,
@@ -324,7 +331,13 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     aerial = round_ = None
     if dem.in_us(lat, lon):
         try:
-            aerial = imagery.naip(fr, Grid(near, 2048, cx, cz))
+            q = w.data["sheet"]["grid"]
+            # (where the land is steep or bare each bush, wash and ledge of a slope a mile off shows; the server takes its time over it)
+            aerial, slopes = net.many(lambda a: _picture_of(fr, *a), [(Grid(near, 2048, cx, cz), 20), (Grid(q.half, 3072, q.cx, q.cz), 60)], 2)
+            if slopes is not None:
+                w.data["aerial_sheet"] = np.round(slopes * 255).astype(np.uint8)
+                w.credits["naip"] = imagery.CREDIT["naip"]
+                w.note("far ground detail", "surveyed", "NAIP aerial imagery", "1.3 m")
             if aerial is not None:
                 w.credits["naip"] = imagery.CREDIT["naip"]
                 w.note("near ground detail", "surveyed", "NAIP aerial imagery", "0.6 m")
@@ -405,7 +418,7 @@ def _thawed(w: World, up: np.ndarray) -> np.ndarray:
 
 
 def _classes(w: World):
-    fine = Grid(w.grids[0].half, 2048, w.grids[0].cx, w.grids[0].cz)
+    fine = Grid(w.grids[0].half, 2 * w.grids[0].n, w.grids[0].cx, w.grids[0].cz)
     w.data["fine"] = fine
     K, C = [], []
     for r, g in enumerate(w.grids):
@@ -954,6 +967,38 @@ def _stubs(w: World):
             w.ground[r] = np.where(under & (h > low + 1.2), low, h).astype(np.float32)
 
 
+def _standing(w: World):
+    """A survey counts a fountain, a plinth or an obelisk's foot as ground, for they are solid: where the map has one, the ground is that round about it."""
+    g, h = w.grids[0], w.ground[0]
+    stands = []
+    for f in w.data["near"].get("infrastructure", []):
+        t = dict(f.props.get("source_tags") or [])
+        if (f.props.get("class") in ("fountain", "artwork", "monument", "obelisk", "statue") or t.get("amenity") == "fountain" or t.get("historic") in ("memorial", "monument")) and f.geom.area < 900:
+            stands.append(f.geom.buffer(2.5 if f.geom.area > 0 else 2))
+    stands += [f.geom.buffer(2) for f in w.data["near"].get("water", []) if f.props.get("class") == "fountain" and 0 < f.geom.area < 900]
+    if not stands:
+        return
+    on = surface.rasterize([(q, 1) for q in stands], g) > 0
+    if on.any() and on.mean() < .2:
+        low = fill(np.where(on, np.nan, h))
+        w.ground[0] = np.where(on & (np.abs(h - low) > .35), low, h).astype(np.float32)
+
+
+def _afloat(w: World):
+    """Ships the map keeps among its buildings are no houses while the ground is made: the water goes on beneath them. Gives back what puts them back."""
+    kept = {k: w.data[k]["building"] for k in ("near", "mid") if w.data[k].get("building")}
+    for k, all_ in kept.items():
+        hulls = [f.geom for f in all_ if f.geom.geom_type == "Polygon" and ships.afloat(f.props, f.geom)]
+        if not hulls:
+            continue
+        w.data[k]["building"] = [f for f in all_ if not any(f.geom is q for q in hulls)]
+        g, h = w.grids[k == "mid"], w.ground[k == "mid"]
+        on = surface.rasterize([(q.buffer(4), 1) for q in hulls], g) > 0
+        if on.any() and on.mean() < .3:
+            w.ground[k == "mid"] = np.where(on, np.minimum(fill(np.where(on, np.nan, h)) - 1.5, h - 1), h).astype(np.float32)
+    return lambda: [w.data[k].__setitem__("building", v) for k, v in kept.items()]
+
+
 PAVED = ("pedestrian", "plaza", "marketplace", "pitch", "track", "stadium")
 
 
@@ -1085,25 +1130,27 @@ def _covers(w: World):
     w.data["covers"][0] = cov
 
 
-def again(w: World, shore: dict) -> bool:
-    """The place once more from what was gathered, with its shore as a photo has it. Only for the first photo: later ones find it as it is."""
+def again(w: World, **as_seen) -> bool:
+    """The place once more from what was gathered, with its shore (`strand`) or its river (`channel`) as a photo has it. Only for the first
+    photo: later ones find it as it is."""
     if getattr(w, "_fresh", None) is None:
         return False
     d = pickle.loads(w._fresh)
-    for k in ("wall_files", "witness"):
+    for k in ("wall_files", "witness", "strand", "channel"):
         if k in w.data:
             d["data"][k] = w.data[k]
     w.__dict__.clear()
     w.__dict__.update(d)
-    w.data["strand"] = shore
+    w.data.update(as_seen)
     build(w)
     return True
 
 
 def build(w: World, log=None) -> World:
     log = log or Log()
-    fresh = pickle.dumps({k: v for k, v in w.__dict__.items() if k[0] != "_"}, 5) if not w.data.get("strand") else None
+    fresh = pickle.dumps({k: v for k, v in w.__dict__.items() if k[0] != "_"}, 5) if not (w.data.get("strand") or w.data.get("channel")) else None
     roads.settle(w, log)
+    aboard = _afloat(w)
     for r, scope in ((0, "near"), (1, "mid")):
         surface.country(w.grids[r], w.data["covers"][r], w.data[scope])
     dossier.learn(w)
@@ -1117,8 +1164,10 @@ def build(w: World, log=None) -> World:
     _covers(w)
     quays.stand(w)
     coast.shape(w)
-    w._fresh = fresh if w.data["sea"].get(0) is not None else None  # one photo of the shore may ask for it all again (strand.py)
+    # one photo of the shore may ask for it all again (strand.py), and one of a river as it ran long ago (channel.py)
+    w._fresh = fresh if w.data["sea"].get(0) is not None or (w.when.year < datetime.now().year - 15 and w.data["near"].get("water")) else None
     _stubs(w)
+    _standing(w)
     _squares(w)
     shelf.cut(w)
     falls.plunge(w)
@@ -1142,6 +1191,7 @@ def build(w: World, log=None) -> World:
     water.fill(w)
     quays.lay(w)
     embank.lay(w)
+    embank.afar(w)
     bridges.lay(w)
     cliffs.find(w)
     water.cut_banks(w)
@@ -1156,6 +1206,7 @@ def build(w: World, log=None) -> World:
     if strata.lay(w):
         log(f"the cliffs' stone as photographs show it: {len(w.data['walls'])} walls")
     cliffs.skin(w, log)
+    aboard()
     B.raise_all(w, log)
     spans.raise_all(w)
     if w.data.get("buildings"):
