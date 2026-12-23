@@ -33,7 +33,9 @@ def measure(w, land, log=None) -> None:
         y = s["top"] - (np.arange(H // k) + .5) * STEP
         t = np.arange(-REACH - 4, REACH + 4, .25)
         f = np.isfinite(m).astype(np.float64)
-        m = np.where(f > 0, ndimage.gaussian_filter(np.nan_to_num(m), 1) / np.maximum(ndimage.gaussian_filter(f, 1), 1e-3), np.nan)
+        q = max(1.0, s.get("error", .1) / .15)  # the less sure each point, the more of them make one place; a bed runs along
+        q = (q, q * q)
+        m = np.where(f > 0, ndimage.gaussian_filter(np.nan_to_num(m), q) / np.maximum(ndimage.gaussian_filter(f, q), 1e-3), np.nan)
         h = land(way[:, :1] + face[:, :1] * t, way[:, 1:] + face[:, 1:] * t)
         d = np.full(m.shape, np.nan)
         for i, a in enumerate(y):  # the outermost place where the survey is as high as this
@@ -54,7 +56,7 @@ def measure(w, land, log=None) -> None:
         full = np.where(know > .5, full, np.nanmedian(d))
         seen = ndimage.gaussian_filter1d((ok.sum(0) * STEP > 5).astype(np.float64), 4)
         hi, lo = h[:, :60].max(1), h[:, -60:].min(1)
-        walls.append(dict(way=way, face=face, y=y, off=full, seen=np.clip(seen * 2 - .6, 0, 1), tree=cKDTree(way)))
+        walls.append(dict(way=way, face=face, y=y, off=full, seen=np.clip(seen * 2 - .6, 0, 1), tree=cKDTree(way), error=s.get("error", .1)))
         at = (y[:, None] - lo) / np.maximum(hi - lo, 1)
         usual.append((at[ok], d[ok]))
     rounds = w.data.get("rounds") or []
@@ -62,6 +64,7 @@ def measure(w, land, log=None) -> None:
         if rounds:
             w.data["upright"] = dict(walls=[], usual=(np.array([0, 1.0]), np.zeros(2)))
         return
+    walls.sort(key=lambda q: -q["error"])  # where two saw the same, the surer one has the last word
     a, d = (np.concatenate(q) for q in zip(*usual))
     b = np.linspace(0, 1, 11)
     p = np.array([np.median(d[np.abs(a - q) < .08]) if (np.abs(a - q) < .08).sum() > 40 else np.nan for q in b])

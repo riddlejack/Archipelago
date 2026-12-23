@@ -7,10 +7,12 @@ import json
 import math
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import cv2
 import numpy as np
 import shapely
 from scipy import ndimage
@@ -208,7 +210,6 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         try:
             for survey in lidar.surveys(fr)[:3]:
                 try:
-                    from concurrent.futures import ThreadPoolExecutor
                     with ThreadPoolExecutor(2) as ex:
                         a = ex.submit(lidar.fetch, survey, fr, near, 0.6, cx, cz)
                         b = ex.submit(lidar.fetch, survey, fr, mid, 4.5, 0, 0, 14_000_000)
@@ -313,16 +314,17 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     except net.Unavailable as e:
         sats = [None] * len(w.grids)
         log(f"no satellite colour ({e})")
-    aerial = None
+    aerial = round_ = None
     if dem.in_us(lat, lon):
         try:
             aerial = imagery.naip(fr, Grid(near, 2048, cx, cz))
             if aerial is not None:
                 w.credits["naip"] = imagery.CREDIT["naip"]
                 w.note("near ground detail", "surveyed", "NAIP aerial imagery", "0.6 m")
+            round_ = imagery.naip(fr, Grid(mid, 3072))
         except net.Unavailable:
             pass
-    w.data.update(scans=scans, covers=covers, sats=sats, aerial=aerial, lidar_year=survey.year if scans[0] is not None else None)
+    w.data.update(scans=scans, covers=covers, sats=sats, aerial=aerial, aerial_round=None if round_ is None else np.round(round_ * 255).astype(np.uint8), lidar_year=survey.year if scans[0] is not None else None)
 
     try:
         w.data["weather"], w.credits["weather"] = weather.at(lat, lon, when)
@@ -389,6 +391,8 @@ def _classes(w: World):
         if r == 0:
             slope = np.kron(slope, np.ones((2, 2), np.float32))
         over = w.data["near"] if r == 0 else (w.data["mid"] if r == 1 else {})
+        if r < 2 and cov is not None and (pool := (w.data.get("water_wet") or [None] * 2)[r]) is not None and pool.any():
+            cov = surface.ashore(cov, pool)
         bank = w.data.get("bank", {}).get(r)
         if bank is not None and r == 0:
             bank = np.kron(bank, np.ones((2, 2), bool))
@@ -927,7 +931,11 @@ def _houses_off(w: World):
 
 
 def _unshade(w: World):
-    """The satellite came by in the morning, and cliffs threw their shadows over what lies at their feet. The day it came says where."""
+    """The satellite came by in the morning, and cliffs threw their shadows over what lies at their feet. The day it came says where.
+    In the finer pictures from the air the shadow of every tree and bank shows, and is found by its look."""
+    air, g = w.data.get("aerial"), w.grids[0]
+    if air is not None and 2 * g.half / air.shape[0] < 1.5 and len(w.data["near"].get("building", [])) < 40:  # (in a town the streets are painted by rule)
+        w.data["aerial"] = surface.sunlit(air, 2 * g.half / air.shape[0])
     days = sorted({m for m in re.findall(r"_(20\d{6})_", " ".join(w.data.get("passes") or []))})
     if not days:
         return
@@ -945,6 +953,35 @@ def _unshade(w: World):
         w.data["sats"][r], w.data["covers"][r] = surface.unshade(sat, cover, w.ground[r], w.grids[r].cell, high, way, crown)
 
 
+def _sage(w: World):
+    """In sagebrush country the open plain is brush, a clump every step or two, and the land cover calls half of it grass. What is grass there is
+    what stays green: along water, and where hay is grown."""
+    z = flora.zones(flora.at(w.frame.lat, w.frame.lon), w.origin_elevation)
+    if not z or z.get("sagebrush", 0) < .5 * max(z.values()):
+        return
+    for r in (0, 1):
+        cov, sat = w.data["covers"][r], w.data["sats"][r]
+        if cov is not None and sat is not None and cov.shape == sat.shape[:2]:
+            v = cv2.GaussianBlur(np.asarray(sat, np.float32), (0, 0), 6 / w.grids[r].cell)
+            w.data["covers"][r] = np.where((cov == 30) & (v[..., 1] < 1.03 * v[..., 0]), np.uint8(20), cov)
+
+
+def _covers(w: World):
+    """The land cover of the ground round the camera, as fine as anything seen from the air shows it."""
+    _sage(w)
+    g, cov, sat, air = w.grids[0], w.data["covers"][0], w.data["sats"][0], w.data.get("aerial")
+    if cov is None:
+        return
+    seen = None
+    if air is not None and sat is not None:
+        seen = surface.true_to(cv2.resize(np.asarray(air, np.float32), cov.shape[::-1], interpolation=cv2.INTER_AREA), sat, g.cell)
+    cov = surface.settled(g.cell, cov, seen)
+    if seen is not None:
+        tall = (w.data.get("canopy") or [None])[0]
+        cov = surface.opened(g.cell, cov, seen, tall.top if tall is not None and w.data.get("lidar") is not None else None)
+    w.data["covers"][0] = cov
+
+
 def build(w: World, log=None) -> World:
     log = log or Log()
     roads.settle(w, log)
@@ -952,6 +989,7 @@ def build(w: World, log=None) -> World:
         surface.country(w.grids[r], w.data["covers"][r], w.data[scope])
     _houses_off(w)
     _unshade(w)
+    _covers(w)
     coast.shape(w)
     _stubs(w)
     _squares(w)

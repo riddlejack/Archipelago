@@ -4,11 +4,12 @@ import * as THREE from 'three/webgpu';
 import type { FolkDoc, SpotDoc } from './folk';
 import type { People, PersonAt } from './people';
 import type { Doable } from './person-gait';
-import { hash } from './roads';
-import { BRIGHT, Cast, PALE, QUIET, live, pick, sit, smooth, steady, turnBy, type Hands, type Party, type Role } from './doings-cast';
+import { ASPHALT, PAVING, hash } from './roads';
+import { BRIGHT, Cast, PALE, QUIET, live, pick, sit, smooth, steady, turnBy, wrap, type Hands, type Party, type Role } from './doings-cast';
 import type { Things } from './doings-gear';
 import type { GearName } from './doings-props';
 import { Area, facing, type Site } from './doings-site';
+import { Route, clearWay } from './doings-lines';
 
 export interface Ctx { site: Site; people: People; things: Things; folk: FolkDoc; cc: string; /** which way the sun is, 0 faces +z */ sun: number }
 type XZY = [x: number, z: number, yaw: number];
@@ -198,6 +199,25 @@ const photo: Make = (c, cast, at, i, seed, most) => {
   const R = roles(l, () => ['hip', 'left', 'clasped', 'right', 'hip', 'left', 'wave', 'danceUp']), T = roles([who], () => ['photo', 'photo', 'photo', 'phone']);
   return party((p[0] + x) / 2, (p[1] + z) / 2, back / 2 + 1, [...l, who], (t) => { live(R, t, 6, seed); live(T, t, 12, seed + 3); });
 };
+/** Sitting on whatever is there: on a step or the edge of a quay with the feet down, on a bank with the knees up, cross-legged on the flat. */
+const sitting: Make = (c, cast, at, i, seed, most) => {
+  const area = !!at.area, p = at.get(i, 1.5, (x, z) => c.site.free(x, z, 0.35, 1.2));
+  if (!p) return null;
+  const l = cast.company(seed, Math.min(area ? 4 : 3, most), { free: false }, area ? 0.25 : 0.4), n = l.length, H = c.site, yaw = p[2], base: number[] = [], low: boolean[] = [], out = new Set<PersonAt>();
+  l.forEach((q, k) => {
+    const [u, v] = turnBy(yaw, (k - (n - 1) / 2) * 0.62, (hash(q.seed, 667) - 0.5) * 0.15), ok = !k || H.free(p[0] + u, p[1] + v, 0.05, 1.2), x = p[0] + (ok ? u : 0), z = p[1] + (ok ? v : 0), way = yaw + (n > 1 ? ((n - 1) / 2 - k) * 0.25 : 0) + (hash(q.seed, 668) - 0.5) * 0.3;
+    if (!ok) out.add(q);
+    // the lip, if there is one within a step
+    let d = 0; const y = H.height(x, z), drop = (e: number): number => y - H.height(x + Math.sin(way) * e, z + Math.cos(way) * e);
+    while (d < 0.5 && drop(d + 0.3) < 0.25) d += 0.1;
+    low[k] = d < 0.5; if (!low[k]) d = 0;
+    place(q, H, x + Math.sin(way) * d, z + Math.cos(way) * d, way); base[k] = low[k] ? y - 0.468 : q.y;
+  });
+  const some = l.filter((q) => !out.has(q));
+  c.site.take(p[0], p[1], 0.35 + some.length * 0.28);
+  const steep = c.site.slope(p[0], p[1]) > 0.2, R = l.map((q, k) => ({ p: q, seed: q.seed, calm: (low[k] ? (q.child ? ['sitDangle'] : ['sit', 'sitLean', 'sitPhone', 'sitLean']) : steep ? ['kneesUp'] : pick([['tailor'], ['kneesUp', 'tailor'], ['legsOut', 'kneesUp'], ['tailor', 'kneesUp']], hash(q.seed, 669))) as Doable[], say: (n > 1 && !q.child ? [low[k] ? (k < n / 2 ? 'sitTalkL' : 'sitTalkR') : 'tailorTalk'] : undefined) as Doable[] | undefined })).filter((r) => some.includes(r.p));
+  return party(p[0], p[1], 1.2, some, (t) => { live(R, t, n > 1 ? 9 : 24, seed); l.forEach((q, k) => { if (low[k]) sit(q, c.people, base[k], 0.468); }); });
+};
 const guard: Make = (c, cast, at, i, seed) => {
   const p = at.get(i, 3, (x, z) => c.site.free(x, z, 0.35));
   if (!p) return null;
@@ -205,17 +225,30 @@ const guard: Make = (c, cast, at, i, seed) => {
   const q = place(cast.one(seed, { child: false }), c.site, p[0], p[1], p[2]);
   return party(p[0], p[1], 0.5, [q], (t) => steady(q, 'guard', t));
 };
-/** Somebody plays; the rest have stopped to listen, in half a ring. */
+/** Somebody plays; the rest have stopped to listen, in half a ring. Where enough gather they stand all round, and it is a tale that is told. */
 const perform: Make = (c, cast, at, i, seed, most) => {
-  const p = at.get(i, 8, (x, z) => c.site.free(x, z, 0.8));
+  if (i) return null;
+  const round = most > 10, p = at.get(i, 8, (x, z) => c.site.free(x, z, round ? 1.6 : 0.8));
   if (!p) return null;
-  c.site.take(p[0], p[1], 1.2);
-  const q = place(cast.one(seed, { child: false }), c.site, p[0], p[1], p[2]), l = [q];
-  for (let k = 0; k < most - 1; k++) {
-    const row = Math.floor(k / 7), a = p[2] + ((k % 7) - 3 + (hash(seed + k, 656) - 0.5) * 0.8) * (0.36 - row * 0.03), d = 3.0 + row * 1.0 + hash(seed + k, 657) * 0.8, x = p[0] + Math.sin(a) * d, z = p[1] + Math.cos(a) * d;
-    if (!c.site.free(x, z, 0.3)) continue;
-    c.site.take(x, z, 0.3);
-    l.push(place(cast.one(seed + 1 + k, { child: hash(seed + k, 658) < 0.16, free: false }), c.site, x, z, a + Math.PI + (hash(seed + k, 659) - 0.5) * 0.3));
+  c.site.take(p[0], p[1], round ? 2 : 1.2);
+  const q = place(cast.one(seed, { child: false, ...(round ? { female: false, wear: 'djellaba' as const } : {}) }), c.site, p[0], p[1], p[2]), l = [q], first = round ? 13 : 7;
+  for (let k = 0, row = 0, j = 0, m = first; k < most - 1; k++, j++) {
+    if (j >= m) { row++; j = 0; m = round ? first + row * 4 : 7; }
+    // a gap or two is left where the next will push in
+    const a = p[2] + (round ? ((j + (row % 2) / 2 + (hash(seed + k, 656) - 0.5) * 0.5) / m) * TAU : (j - 3 + (hash(seed + k, 656) - 0.5) * 0.8) * (0.36 - row * 0.03)), d = (round ? 3.1 + row * 0.75 : 3.0 + row) + hash(seed + k, 657) * (round ? 0.35 : 0.8), x = p[0] + Math.sin(a) * d, z = p[1] + Math.cos(a) * d;
+    if (hash(seed + k, 662) < 0.07 || !c.site.free(x, z, 0.24)) continue;
+    c.site.take(x, z, 0.24);
+    l.push(place(cast.one(seed + 1 + k, { child: hash(seed + k, 658) < (row ? 0.05 : 0.2), free: false }), c.site, x, z, a + Math.PI + (hash(seed + k, 659) - 0.5) * 0.3));
+  }
+  if (round) {
+    const R = l.slice(1).map((o) => roles([o], () => (o.child ? ['left', 'behind', 'squat', 'cheer'] : ['crossed', 'left', 'behind', 'clasped', 'right', 'hip', 'photo']))[0]), T = roles([q], () => pick([['talk', 'point', 'talk', 'wave'], ['dance', 'danceUp', 'dance'], ['talk', 'talk', 'point', 'squatTalk']] as Doable[][], hash(seed, 663))), y = c.site.height(p[0], p[1]), hue = pick([0x8c2f28, 0x2f5a4a, 0x7a4a2a, 0x274b7a], hash(seed, 664)), turn = hash(seed, 665) * TAU;
+    need(c, 'mat', 'basket');
+    return party(p[0], p[1], 5.5, l, (t) => {
+      // round and round as the tale goes, each side having its turn at the face of whoever tells it
+      const w = turn + t * 0.16 + 0.8 * Math.sin(t * 0.31 + seed), r = 1.15; q.x = p[0] + Math.sin(w) * r; q.z = p[1] + Math.cos(w) * r; q.y = c.site.height(q.x, q.z); q.yaw = w + 0.5 * Math.sin(t * 0.4);
+      live(T, t, 5, seed); if (q.act === 'talk' || q.act === 'point') { q.next = q.act; q.nextTurn = q.turn; q.over = 0.35 * (1 - (q.over ?? 0)); q.act = undefined; q.speed = 0.45; q.pace = 0.6; q.phase = t * 0.3; } else q.speed = 0;
+      R.forEach((r2, k) => live([r2], t, 14, seed + k));
+    }, { show: (_, h) => { h.put('mat', p[0], y, p[1], turn, hue, 0xc9a86a, 1.9); h.put('basket', p[0] + 0.3, y, p[1] + 0.2, 1, 0x5a2030); } });
   }
   const R = l.slice(1).map((o) => roles([o], () => (o.child ? ['dance', 'left', 'danceUp', 'cheer'] : hash(o.seed, 660) < 0.12 ? ['dance', 'left', 'dance'] : ['crossed', 'left', 'hip', 'photo', 'clasped', 'right', 'phone']))[0]), hue = pick([0xb8742e, 0x8a4a22, 0xd9a55a, 0x2a2624], hash(seed, 661)), y = c.site.height(p[0], p[1]);
   need(c, 'guitar', 'basket');
@@ -275,16 +308,18 @@ const fish: Make = (c, cast, at, i, seed, most) => {
 // ---------------------------------------------------------------------------------------------------------------- at stalls
 
 const GOODS: readonly GearName[] = ['fruit', 'greens', 'textile', 'craft', 'fruit'];
+/** where much of what is sold in the street is cooked there */
+const COOKS = set('MA TN DZ EG SN GH NG CI BJ TG ML BF CM KE TZ UG ET IN PK BD LK NP TH VN KH LA MM ID MY PH CN TW KR MX GT PE BO EC CO BR TR IR IQ JO PS UZ KG');
 /** A stall with somebody behind it and, as often as not, people at it. */
 function booth(c: Ctx, cast: Cast, x: number, z: number, yaw: number, seed: number, most: number): Party | null {
   const at = (u: number, v: number): [number, number] => { const [a, b] = turnBy(yaw, u, v); return [x + a, z + b]; };
   for (const u of [-1.1, 0, 1.1]) for (const v of [-0.9, 0.3]) { const [a, b] = at(u, v); if (!c.site.free(a, b, 0.25, 0.25)) return null; }
   for (const u of [-0.8, 0.8]) { const [a, b] = at(u, -0.2); c.site.take(a, b, 1.0); }
-  const y = c.site.height(x, z), goods = pick(GOODS, hash(seed, 670)), dye = pick(BRIGHT, hash(seed, 671)), two = hash(seed, 672) < 0.7 ? 0xf3eee2 : pick(BRIGHT, hash(seed, 673));
+  const y = c.site.height(x, z), cooks = COOKS.has(c.cc) && hash(seed, 669) < (cast.spot.hours === 'halqa' ? 0.75 : 0.28), goods: GearName = cooks ? 'kitchen' : pick(GOODS, hash(seed, 670)), dye = pick(BRIGHT, hash(seed, 671)), two = hash(seed, 672) < 0.7 ? 0xf3eee2 : pick(BRIGHT, hash(seed, 673));
   const [sx, sz] = at((hash(seed, 674) - 0.5) * 1.0, -0.62), s = place(cast.one(seed, { child: false }), c.site, sx, sz, yaw + (hash(seed, 675) - 0.5) * 0.3), l = [s], n = Math.min(most - 1, Math.floor(hash(seed, 676) * 3.4)), side = hash(seed, 677) < 0.5 ? -1 : 1;
   for (let k = 0; k < n; k++) { const [a, b] = at(side * ((k - (n - 1) / 2) * 0.72 + (hash(seed + k, 678) - 0.5) * 0.2), 0.98 + hash(seed + k, 679) * 0.12); if (c.site.free(a, b, 0.05)) l.push(place(cast.one(seed + 1 + k, { child: false, free: false }), c.site, a, b, yaw + Math.PI + (hash(seed + k, 680) - 0.5) * 0.5)); }
   const [fx, fz] = at(0, 1.1); c.site.take(fx, fz, 0.9);
-  const R = roles(l, (_, k) => (k ? ['browse', 'browse', 'left', 'right'] : n ? ['sell'] : ['clasped', 'phone', 'crossed', 'left', 'sell']), (_, k) => (k ? ['talk'] : undefined));
+  const R = roles(l, (_, k) => (k ? (cooks ? ['left', 'crossed', 'right', 'phone'] : ['browse', 'browse', 'left', 'right']) : cooks ? ['cook', 'cook', 'cook', 'sell'] : n ? ['sell'] : ['clasped', 'phone', 'crossed', 'left', 'sell']), (_, k) => (k ? ['talk'] : undefined));
   need(c, 'stall', goods);
   return party(x, z, 1.8, l, (t) => { for (const r of R) live([r], t, 13, r.seed); }, { show: (_, h) => { h.put('stall', x, y, z, yaw, dye, two); h.put(goods, x, y, z, yaw); } });
 }
@@ -330,8 +365,10 @@ const sunbathe: Make = (c, cast, at, i, seed, most) => {
   });
 };
 /** Round a blanket on the grass, with something to eat. */
+/** what no one spreads a blanket on: asphalt, paving, gravel, cobbles, a pitch */
+const LAID = [ASPHALT, PAVING, 7, 12, 13];
 const picnic: Make = (c, cast, at, i, seed, most) => {
-  const l = cast.company(seed, Math.min(6, Math.max(2, most)), {}, 0.08), n = l.length, p = at.get(i, 5, (x, z) => c.site.dry(x, z) && c.site.free(x, z, 1.6, 0.12) && c.site.slope(x, z, 1) < 0.10);
+  const l = cast.company(seed, Math.min(6, Math.max(2, most)), {}, 0.08), n = l.length, p = at.get(i, 5, (x, z) => c.site.dry(x, z) && !LAID.includes(c.site.terrain.classAt(x, z)) && c.site.free(x, z, 1.6, 0.12) && c.site.slope(x, z, 1) < 0.10);
   if (!p) return null;
   const [x, z] = p, yaw = hash(seed, 710) * TAU, y = c.site.height(x, z), q0 = lie(c.site, x, z, yaw, 1), hue = pick(BRIGHT, hash(seed, 711)), a0 = hash(seed, 712) * TAU;
   c.site.take(x, z, 2.1);
@@ -388,11 +425,11 @@ const pray: Make = (c, cast, at, i, seed, most) => {
   const R = roles(l, () => (kneels ? ['kneel', 'kneelPray'] : east ? ['pray', 'pray', 'clasped'] : ['clasped', 'pray', 'clasped']));
   return party(p[0], p[1], 1, l, (t) => R.forEach((r) => live([r], t, 24, r.seed)));
 };
-/** A few at work in a field, in a rough line across it. */
+/** A few at work in a field, in a rough line across it: bent over it where the crop is rice, set out and cut by hand. */
 const farm: Make = (c, cast, at, i, seed, most) => {
   const n = Math.min(most, 1 + Math.floor(hash(seed, 740) * 4)), p = at.get(i, 9, (x, z) => c.site.free(x, z, 0.6, 0.35));
   if (!p) return null;
-  const yaw = at.area ? at.area.yaw + (hash(seed, 741) < 0.5 ? 0 : Math.PI) : p[2], what = pick<'hoe' | 'stoop' | 'weed'>(['hoe', 'stoop', 'weed'], hash(seed, 742)), l: PersonAt[] = [];
+  const yaw = at.area ? at.area.yaw + (hash(seed, 741) < 0.5 ? 0 : Math.PI) : p[2], what = pick<'hoe' | 'stoop' | 'weed'>(/^(ID|PH|VN|LK|MY|TH|KH|LA|MM|BD|IN|NP|CN|JP|KR|TW)$/.test(c.cc) ? ['stoop', 'weed', 'stoop', 'weed', 'weed', 'hoe'] : ['hoe', 'stoop', 'weed'], hash(seed, 742)), l: PersonAt[] = [];
   for (let k = 0; k < n; k++) { const [u, v] = turnBy(yaw, (k - (n - 1) / 2) * 2.1 + (hash(seed + k, 743) - 0.5) * 0.6, (hash(seed + k, 744) - 0.5) * 1.8), x = p[0] + u, z = p[1] + v; if (c.site.free(x, z, 0.4, 0.35)) l.push(place(cast.one(seed + k, { child: false, wear: cast.spot.wear ?? 'work' }), c.site, x, z, yaw + (hash(seed + k, 745) - 0.5) * 0.4)); }
   if (!l.length) return null;
   l.forEach((q) => c.site.take(q.x, q.z, 1));
@@ -447,13 +484,56 @@ const golf: Make = (c, cast, at, i, seed, most) => {
   const yaw = at.area ? at.area.yaw : p[2], l = [place(cast.one(seed, { child: false }), c.site, p[0], p[1], yaw - Math.PI / 2)];
   for (let k = 1; k < n; k++) { const [u, v] = turnBy(yaw, -2.6 - hash(seed + k, 770) * 0.8, -1.2 + k * 0.8), x = p[0] + u, z = p[1] + v; if (c.site.free(x, z, 0.05)) l.push(place(cast.one(seed + k, { child: false }), c.site, x, z, yaw + 0.8)); }
   const R = roles(l.slice(1), () => ['crossed', 'hip', 'clasped', 'behind'], () => ['talk']), T = 9;
-  need(c, 'club', 'tennisball');
+  need(c, 'club', 'golfball');
   return party(p[0], p[1], 4, l, (t) => { const u = ((t + seed) % (T * 3)) / T; if (u < 1) { l[0].act = 'golf'; l[0].turn = u; l[0].over = 0; } else { l[0].act = 'golf'; l[0].turn = 0; l[0].next = 'left'; l[0].nextTurn = t / 16; l[0].over = smooth(1, 1.12, u) * (1 - smooth(2.86, 3, u)); } live(R, t, 8, seed); }, {
-    show: (_, h) => h.tool('club', l[0], 0.07, 0xffffff),
+    show: (t, h) => {
+      if ((l[0].over ?? 0) < 0.5) h.tool('club', l[0], 0.07, 0xffffff, true);
+      else { const g = h.grip(l[0], 1, L), k = c.people.scale(l[0]); U.set(Math.sin(l[0].yaw) * 0.3, -1, Math.cos(l[0].yaw) * 0.3).normalize(); h.things.put('club', g.x - U.x * 0.08, g.y - U.y * 0.08, g.z - U.z * 0.08, h.aim(U, W.set(Math.sin(l[0].yaw), 0, Math.cos(l[0].yaw))), 0xffffff, undefined, k * 0.93); }
+      // on the ground before them until the club comes through, away to their left, and the next one is put down when they step up to it again
+      const u = (t + seed) % (T * 3) - T * 0.63, s = c.people.scale(l[0]), away = Math.max(0, u), hold = u > T * 1.6;
+      const [a, b] = turnBy(l[0].yaw, (-0.07 + (hold ? 0 : away * 41 * Math.exp(-away * 0.12))) * s, 0.77 * s), X = l[0].x + a, Z = l[0].z + b, y = c.site.height(l[0].x + 0.0, l[0].z), Y = hold || !away ? c.site.height(X, Z) + 0.021 : y + away * 15 - away * away * 4.9;
+      if (hold || Y > y - 1) h.things.put('golfball', X, Y, Z, h.flat(0), undefined, undefined, 1);
+    },
   });
 };
 
-const MAKES: Partial<Record<SpotDoc['do'], Make>> = { bench, cafe, talk, wait, queue, look, photo, guard, perform, fish, stall, market, sunbathe, picnic, camp, pray, farm, dig, herd, exercise, golf };
+/** Whoever brings it: from table to table with a tray, a word at each, by ways that are wide enough. */
+function waiters(c: Ctx, spot: SpotDoc, tables: Party[], key: number): Party[] {
+  const { site } = c, cast = new Cast(c.folk.kin, { ...spot, wear: 'smart' }), out: Party[] = [], left = [...tables];
+  const ok = (x: number, z: number): boolean => !site.solid(x, z, 0.28) && !site.wet(x, z) && !site.seen(x, z, 0.3) && tables.every((q) => (q.x - x) ** 2 + (q.z - z) ** 2 > 0.92 ** 2);
+  for (let i = 0; i < 4 && left.length > 2; i++) {
+    const seed = key * 941 + i * 53, round: [number, number][] = [], faces: number[] = [];
+    // the next table is the nearest that can be walked to
+    let at: [number, number] | null = null;
+    for (let k = 0; k < 6 && left.length; k++) {
+      const order = left.map((q, j) => ({ q, j, d: at ? Math.hypot(q.x - at[0], q.z - at[1]) : j })).sort((a, b) => a.d - b.d).slice(0, 5);
+      let got = false;
+      for (const { q, j } of order) {
+        for (let m = 0; m < 12 && !got; m++) { const a = m * 0.5236 + hash(seed + k, 780), p: [number, number] = [q.x + Math.sin(a) * 1.12, q.z + Math.cos(a) * 1.12]; if (ok(...p) && (!at || (at && Math.hypot(p[0] - at[0], p[1] - at[1]) < 14 && clearWay(at, p, ok)))) { round.push(p); faces.push(facing(q.x - p[0], q.z - p[1])); at = p; got = true; left.splice(j, 1); } }
+        if (got) break;
+      }
+      if (!got) break;
+    }
+    if (round.length < 2) { left.shift(); continue; }
+    // there and back the same way
+    const way = [...round, ...round.slice(1, -1).reverse()], look = [...faces, ...faces.slice(1, -1).reverse()], R = new Route(way, way.map((_, k) => 5 + hash(seed + k, 781) * 11), 1.05), off = hash(seed, 782) * R.total, p = cast.one(seed, { child: false, wear: 'smart', age: 20 + hash(seed, 783) * 30 }), o = new Float64Array(6), mx = round.reduce((s, q) => s + q[0], 0) / round.length, mz = round.reduce((s, q) => s + q[1], 0) / round.length;
+    need(c, 'plate', 'glass', 'cup');
+    out.push(party(mx, mz, 2 + Math.max(...round.map((q) => Math.hypot(q[0] - mx, q[1] - mz))), [p], (t) => {
+      R.at(t + off, o); const s = c.people.scale(p), go = smooth(0.05, 0.6, o[3]);
+      p.x = o[0]; p.z = o[1]; p.y = site.height(p.x, p.z);
+      const k = o[5], turn = o[3] > 0 ? 0 : 1; p.yaw = o[2] + (turn ? wrap(look[k] - o[2]) * Math.min(smooth(0, 0.8, R.since(t + off, k)), smooth(0, 0.8, R.left(t + off, k))) : 0);
+      steady(p, 'push', t); p.turn = o[4] / (c.people.round('push') * s); p.next = hash(k + Math.floor((t + off) / R.total) * 7, 784) < 0.5 ? 'talk' : 'sell'; p.nextTurn = t / 13; p.over = 1 - go;
+    }, { show: (_, h) => {
+      if ((p.over ?? 0) > 0.55) return;
+      const l = h.grip(p, 0, L), g = h.grip(p, 1), x = (l.x + g.x) / 2, y = (l.y + g.y) / 2 + 0.01, z = (l.z + g.z) / 2, full = Math.floor(o[4] / R.far * 2) % 2;
+      h.put('plate', x, y, z, p.yaw, 0x8d9296, undefined, 1.7);
+      if (full) { h.put('glass', x + 0.06, y + 0.02, z + 0.04, 0, 0xd9c8a0); h.put('cup', x - 0.07, y + 0.02, z - 0.02, 1, 0xf1efe8); }
+    } }));
+  }
+  return out;
+}
+
+const MAKES: Partial<Record<SpotDoc['do'], Make>> = { bench, cafe, talk, wait, queue, look, photo, guard, perform, fish, stall, market, sunbathe, picnic, camp, sit: sitting, pray, farm, dig, herd, exercise, golf };
 
 /** Fill a spot with parties until as many are there as its busiest hour has. */
 export function settle(c: Ctx, spot: SpotDoc, key: number): Party[] {
@@ -468,5 +548,6 @@ export function settle(c: Ctx, spot: SpotDoc, key: number): Party[] {
     out.push(p);
     left -= p.people.length;
   }
+  if (spot.do === 'cafe' && out.length > 2) out.unshift(...waiters(c, spot, out, key));
   return out;
 }

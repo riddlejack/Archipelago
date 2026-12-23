@@ -29,6 +29,8 @@ export const BRIGHT = [0xc8402f, 0xe07a2a, 0xe8b93a, 0x3f8f5a, 0x2f7fa8, 0x274b8
 export interface Party {
   x: number; z: number; /** how far it spreads from there */ r: number;
   people: PersonAt[];
+  /** metres to each side that whoever comes along must leave free, of a company strolling about */
+  band?: number;
   /** for those who go about: where they are by now, before anybody is moved */
   find?(t: number): void;
   /** put everybody where they are at a time */
@@ -39,7 +41,7 @@ export interface Party {
   stays?(t: number, h: Hands): void;
 }
 
-export interface Look { kin?: KinDoc; child?: boolean; female?: boolean; height?: number; wear?: SpotDoc['wear']; free?: boolean; cover?: SpotDoc['cover']; clan?: number; blood?: boolean; kit?: PersonAt['kit']; age?: number }
+export interface Look { kin?: KinDoc; child?: boolean; female?: boolean; height?: number; wear?: SpotDoc['wear']; free?: boolean; cover?: SpotDoc['cover']; clan?: number; blood?: boolean; nth?: number; kit?: PersonAt['kit']; age?: number }
 
 /** Picks people out of those a place has. */
 export class Cast {
@@ -53,20 +55,20 @@ export class Cast {
   /** Somebody, at rest at the origin until they are moved. */
   one(seed: number, o: Look = {}): PersonAt {
     const kin = o.kin ?? this.kin(seed), child = o.child ?? false, female = o.female ?? hash(seed, 502) < (child ? 0.5 : kin?.women ?? 0.5);
-    return { x: 0, y: 0, z: 0, yaw: 0, speed: 0, phase: 0, seed: 1000 + Math.floor(hash(seed, 503) * 1e6) + this.next++, child, female, kin: kin?.id, wear: o.wear ?? this.spot.wear, cover: o.cover ?? this.spot.cover, clan: o.clan, blood: o.blood, kit: o.kit, age: o.age, free: o.free ?? true, same: true, ...(o.height ? { height: o.height } : {}) };
+    return { x: 0, y: 0, z: 0, yaw: 0, speed: 0, phase: 0, seed: 1000 + Math.floor(hash(seed, 503) * 1e6) + this.next++, child, female, kin: kin?.id, wear: o.wear ?? this.spot.wear, cover: o.cover ?? this.spot.cover, clan: o.clan, blood: o.blood, nth: o.nth, kit: o.kit, age: o.age, free: o.free ?? true, same: true, ...(o.height ? { height: o.height } : {}) };
   }
   /** Children come with grown-ups: a few who go about together, the grown ones first. `most` is how many there is room for. */
   company(seed: number, most: number, o: Look = {}, alone = 0.35): PersonAt[] {
     const kin = this.kin(seed), young = kin?.ages[0] ?? 0.15, sum = kin ? kin.ages.reduce((a, b) => a + b, 0) || 1 : 1, r = hash(seed, 504);
     if (most < 2 || r < alone) return [this.one(seed, { kin, ...o })];
     if (most > 2 && hash(seed, 505) < Math.min(0.6, (young / sum) * 2.6)) {
-      const both = hash(seed, 506) < 0.6, n = Math.min(most - (both ? 2 : 1), 1 + Math.floor(hash(seed, 507) * 2.4)), of = { kin, clan: seed, blood: true, ...o }, l = [this.one(seed, { ...of, female: true, age: 26 + hash(seed, 510) * 16 })];
-      if (both) l.push(this.one(seed + 1, { ...of, blood: false, female: false, age: 28 + hash(seed, 510) * 18 }));
-      for (let i = 0; i < n; i++) l.push(this.one(seed + 2 + i, { ...of, child: true }));
+      const both = hash(seed, 506) < 0.6, n = Math.min(most - (both ? 2 : 1), 1 + Math.floor(hash(seed, 507) * 2.4)), of = { kin, clan: seed, blood: true, ...o }, l = [this.one(seed, { ...of, nth: 0, female: true, age: 26 + hash(seed, 510) * 16 })];
+      if (both) l.push(this.one(seed + 1, { ...of, nth: 1, blood: false, female: false, age: 28 + hash(seed, 510) * 18 }));
+      for (let i = 0; i < n; i++) l.push(this.one(seed + 2 + i, { ...of, nth: 2 + i, child: true }));
       return l;
     }
-    if (most === 2 || r < alone + (1 - alone) * 0.55) return [this.one(seed, { kin, clan: seed, ...o, female: true }), this.one(seed + 1, { kin, clan: seed, ...o, female: hash(seed, 508) < 0.35 })];
-    return Array.from({ length: Math.min(most, 3 + Math.floor(hash(seed, 509) * 3)) }, (_, i) => this.one(seed + i, { kin, clan: seed, ...o }));
+    if (most === 2 || r < alone + (1 - alone) * 0.55) return [this.one(seed, { kin, clan: seed, nth: 0, ...o, female: true }), this.one(seed + 1, { kin, clan: seed, nth: 1, ...o, female: hash(seed, 508) < 0.35 })];
+    return Array.from({ length: Math.min(most, 3 + Math.floor(hash(seed, 509) * 3)) }, (_, i) => this.one(seed + i, { kin, clan: seed, nth: i, ...o }));
   }
 }
 
@@ -74,13 +76,15 @@ export class Cast {
 
 export interface Role { p: PersonAt; seed: number; /** what they do when nothing is up, and what they do when it is their turn to speak */ calm: readonly Doable[]; say?: readonly Doable[] }
 const FADE = 1.0;
+/** ways of standing that want level ground */
+const UPRIGHT = new Set<Doable>(['left', 'right', 'pockets', 'crossed', 'clasped', 'hip', 'behind']);
 
 /** What somebody does in the k-th while. */
 function doing(l: readonly Role[], i: number, k: number, key: number): Doable {
-  const r = l[i];
+  const r = l[i], calm = (a: Doable): Doable => (r.p.brace && UPRIGHT.has(a) ? r.p.brace : a);
   // one speaks, and now and then nobody does
   if (r.say && l.length > 1) { const q = hash(k, key + 1); if (q < 0.86 && Math.floor((q / 0.86) * l.length) === i) return pick(r.say, hash(k + r.seed, 511)); }
-  return pick(r.calm, hash(Math.floor((k + (r.seed % 5)) / (l.length > 1 && r.say ? 3 : 1)) * 7 + r.seed, 512));
+  return calm(pick(r.calm, hash(Math.floor((k + (r.seed % 5)) / (l.length > 1 && r.say ? 3 : 1)) * 7 + r.seed, 512)));
 }
 /** A company passing the time: who does what changes every `long` seconds, one pose easing into the next. */
 export function live(l: readonly Role[], t: number, long: number, key: number): void {
@@ -126,9 +130,9 @@ export class Hands {
   }
   flat(yaw: number): THREE.Quaternion { return this.r.set(0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)); }
   put(n: GearName, x: number, y: number, z: number, yaw: number, one?: number, two?: number, size?: number, roll?: number, stretch?: number): void { this.things.put(n, x, y, z, this.flat(yaw), one, two, size, roll, stretch); }
-  /** A long tool in both hands: the right one `first` from its butt, the left further on. */
-  tool(n: GearName, p: PersonAt, first: number, one?: number): void {
-    const s = this.people.scale(p), l = this.grip(p, 0, this.left), r = this.grip(p, 1), d = this.dir.copy(l).sub(r);
+  /** A long tool in both hands: the right one `first` from its butt, the left further on, or the other way about. */
+  tool(n: GearName, p: PersonAt, first: number, one?: number, leftFirst = false): void {
+    const s = this.people.scale(p), l = this.grip(p, leftFirst ? 1 : 0, this.left), r = this.grip(p, leftFirst ? 0 : 1), d = this.dir.copy(l).sub(r);
     if (d.lengthSq() < 1e-4) return;
     d.normalize();
     this.things.put(n, r.x - d.x * first * s, r.y - d.y * first * s, r.z - d.z * first * s, this.aim(d, UP), one, undefined, s);

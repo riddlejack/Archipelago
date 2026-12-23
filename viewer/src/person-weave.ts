@@ -24,7 +24,7 @@ export interface Paint {
   /** fetches a texel of the person's row */ l: (k: number) => N; unpack: (f: N) => N;
   c: N; flesh: N; rough: N; slope: N; uv: N; q: N; ax: N; y: N; w: N; front: N; seed: N; fuzz: N; fine: N; near: boolean; facing: N;
   is: (k: number) => N; edge: (d: N, soft?: N | number) => N; line: (d: N, half: number) => N;
-  /** 1 on skin that a garment leaves bare */ bared: N;
+  /** 1 on skin that a garment leaves bare */ bared: N; /** how near the hole for the arm a place on a trunk is: 1 at its edge */ hole: N;
 }
 
 const rand = (v: N): N => fract(sin(dot(v, vec2(127.1, 311.7))).mul(43758.5453));
@@ -111,7 +111,7 @@ function torso(K: Paint): N {
 }
 
 export function paintTop(K: Paint): void {
-  const { c, l, unpack, q, ax, y, uv, w, front, seed, fine, edge, line, is, rough, slope, bared, flesh, near, fuzz } = K;
+  const { c, l, unpack, q, ax, y, uv, w, front, seed, fine, edge, line, is, rough, slope, bared, flesh, near, fuzz, hole } = K;
   const lC = l(2).toVar(), lD = l(3).toVar(), lF = l(5).toVar(), lG = l(6).toVar(), lH = l(7).toVar(), nk = l(10).toVar(), lX = l(11).toVar(), lZ = l(12).toVar();
   const cut = lF.x, cloth = lF.z.toVar(), hem = lH.x, cutIs = (k: number): N => cut.equal(k), body = is(Part.TOP), sleeve = is(Part.SLEEVE), collar = is(Part.COLLAR);
   const A = unpack(lC.z).toVar(), inner = unpack(lC.w).toVar(), B = unpack(lD.y).toVar(), C = unpack(lZ.w).toVar(), under = uv.x.greaterThan(0.9).toVar();
@@ -126,7 +126,11 @@ export function paintTop(K: Paint): void {
 
   If(open, () => {
     const shirt = inner.mul(mix(float(0.70), float(1), smoothstep(0.0, 0.03, half.sub(ax)))).toVar();
-    shirt.mulAssign(oneMinus(line(q.x, 0.0012).mul(select(cutIs(Cut.SUIT), 0.18, 0))));
+    // without a tie, a jacket goes over a shirt open at the neck or over a plain round one
+    const suit = cutIs(Cut.SUIT), round = suit.not().or(fract(seed.mul(5.37)).lessThan(0.38)).and(tie.not()).toVar(), loose = suit.and(tie.not()).and(round.not()).toVar(), vee = y.sub(1.408).sub(ax.mul(1.30)).toVar();
+    shirt.mulAssign(oneMinus(line(q.x, 0.0012).mul(select(suit.and(round.not()), 0.18, 0))));
+    const fall = vee.add(0.064).toVar(), turnedDown = edge(fall.negate()).mul(edge(float(1.398).add(ax.mul(0.10)).sub(y))).mul(loose.select(1, 0)).toVar();
+    shirt.mulAssign(turnedDown.mul(0.05).add(1).mul(oneMinus(smoothstep(-0.012, 0.0, fall).mul(step(fall, 0)).mul(step(1.392, y)).mul(loose.select(0.26, 0)))));
     // the shirt's collar under the jacket's, the knot between its points
     const wing = y.sub(1.480).add(ax.mul(0.95)), flap = smoothstep(-0.012, 0.0, wing.negate()).mul(step(ax, 0.050)).mul(step(1.415, y)), points = tie.select(1, 0);
     shirt.mulAssign(oneMinus(line(wing, 0.0012).mul(step(ax, 0.050)).mul(points).mul(0.22)).mul(oneMinus(smoothstep(0.010, 0.0, wing.negate()).mul(step(wing, 0)).mul(flap).mul(points).mul(0.12))));
@@ -134,7 +138,7 @@ export function paintTop(K: Paint): void {
     shirt.assign(mix(shirt, B.mul(oneMinus(line(y.sub(1.430), 0.0025).mul(0.5))).mul(mix(float(0.75), float(1), step(0.5, fract(q.x.add(y).mul(60))).mul(fine).add(oneMinus(fine).mul(0.5)))), t.mul(tie.select(1, 0))));
     // below the shirt, a belt and the trousers' waist
     c.assign(mix(unpack(lD.x), shirt, smoothstep(0.985, 0.99, y)));
-    bared.assign(edge(float(1.452).add(ax.div(0.075).pow(2).mul(0.05)).sub(y)).mul(tie.select(0, 1)).mul(cutIs(Cut.SUIT).select(0.0, 1)));
+    bared.assign(edge(float(1.452).add(ax.div(0.075).pow(2).mul(0.05)).sub(y)).mul(round.select(1, 0)).max(edge(vee.negate()).mul(loose.select(1, 0))));
     If(uv.x.greaterThan(19), () => { c.assign(A.mul(0.45)); bared.assign(0); });
   }).ElseIf(cutIs(Cut.SUIT), () => {
     // lapels turned back either side, a button below, pockets
@@ -150,10 +154,10 @@ export function paintTop(K: Paint): void {
     const gap = lX.w.greaterThan(9.5), coat = cutIs(Cut.COAT), seamX = coat.select(half.add(0.03), float(0.0)), quilt = lH.y.equal(3);
     c.mulAssign(oneMinus(line(ax.sub(half).sub(0.034), 0.0018).mul(step(1.18, y)).mul(step(y, 1.45)).mul(front).mul(body.and(coat).and(gap.not()).select(0.45, 0))));
     // worn open, its lapels follow the edge, with a notch and a soft shadow; a zip's teeth run down one that has them
-    const lip = ax.sub(mix(float(0.044), float(0.066), smoothstep(1.24, 1.44, y))).toVar(), wide = smoothstep(1.16, 1.36, y).mul(0.050).sub(smoothstep(1.385, 1.375, y).mul(smoothstep(1.30, 1.375, y)).mul(0.012)).toVar(), on = body.and(gap).select(front, 0).toVar(), turned = on.mul(coat.select(1, 0)).mul(step(1.18, y)).mul(step(y, 1.47)).toVar(), beyond = lip.sub(wide).toVar();
+    const lip = ax.sub(coat.select(mix(float(0.044), float(0.066), smoothstep(1.24, 1.44, y)), y.sub(1.30).mul(y.greaterThan(1.30).select(-0.025, -0.042)).add(0.045))).toVar(), wide = smoothstep(1.16, 1.36, y).mul(0.050).sub(smoothstep(1.385, 1.375, y).mul(smoothstep(1.30, 1.375, y)).mul(0.012)).toVar(), on = body.and(gap).select(front, 0).toVar(), turned = on.mul(coat.select(1, 0)).mul(step(1.18, y)).mul(step(y, 1.47)).toVar(), beyond = lip.sub(wide).toVar();
     c.mulAssign(oneMinus(smoothstep(0.018, 0.0, beyond).mul(step(0, beyond)).mul(turned).mul(0.34)).mul(edge(beyond).mul(turned).mul(0.08).add(1)).mul(oneMinus(line(y.sub(1.382).add(lip.mul(0.35)), 0.0014).mul(edge(beyond)).mul(turned).mul(0.5))));
     slope.x.subAssign(smoothstep(0.006, 0.0, abs(beyond.add(0.003))).mul(turned).mul(q.x.sign()).mul(0.5));
-    c.assign(mix(c, vec3(0.30, 0.29, 0.28), edge(lip.sub(0.006)).mul(on).mul(coat.select(0, 0.55))));
+    c.assign(mix(c, vec3(0.30, 0.29, 0.28), edge(lip.sub(0.007)).mul(on).mul(coat.select(0, 0.55))));
     // buttons on a coat, a zip on anything else; slanted pockets on both
     const side = coat.select(q.x.sub(0.045), q.x), b = length(vec2(ax.sub(0.030), fract(y.sub(0.02).div(0.135)).sub(0.5).mul(0.135))).sub(0.0105), shut = body.and(gap.not()).select(front, 0);
     c.mulAssign(oneMinus(line(side, 0.0022).mul(step(y, coat.select(float(1.2), float(1.6)))).mul(shut).mul(0.55)).mul(oneMinus(edge(b).mul(step(y, 1.22)).mul(shut).mul(coat.select(0.55, 0)))));
@@ -241,7 +245,7 @@ export function paintTop(K: Paint): void {
     });
 
   // a blouse shows its sleeves and collar out of a pinafore
-  If(l(16).y.greaterThan(0.5).and(sleeve), () => { c.assign(inner); });
+  If(l(16).y.greaterThan(0.5).and(sleeve.or(body.and(hole.lessThan(1.15)).and(y.greaterThan(1.26)))), () => { c.assign(inner); });
 
   // ---- what is left bare: above the neck's edge, outside the straps, off one shoulder, or nearly everything
   const f0 = q.z.greaterThan(0), foot = select(f0, nk.x, nk.y), slope_ = ax.div(nk.z).pow(nk.w.min(6)), rim = foot.add(float(1.506).sub(foot).mul(slope_.min(3))), run = float(1.506).sub(foot).mul(nk.w.min(6)).div(nk.z).mul(slope_.div(ax.div(nk.z).max(0.05))).min(8);
@@ -249,14 +253,14 @@ export function paintTop(K: Paint): void {
   If(body.and(open.not()), () => {
     const off = smoothstep(aa.negate(), aa, above).toVar();
     // a strap is this wide on the shoulder and runs out under the arm
-    If(straps.greaterThan(0), () => { const out = mix(nk.z.add(straps), float(0.215), smoothstep(1.45, 1.325, y).pow(1.6)), d = ax.sub(out); off.assign(max(off, smoothstep(aa.negate(), aa, d).mul(step(1.30, y)))); });
+    If(straps.greaterThan(0), () => { const out = mix(nk.z.add(straps), float(0.215), smoothstep(1.45, 1.325, y).pow(1.6)), d = ax.sub(out); off.assign(max(off, smoothstep(aa.negate(), aa, d).mul(step(1.30, y)), smoothstep(fwidth(hole).add(0.01), fwidth(hole).negate(), hole.sub(1.16)).mul(step(1.28, y)).mul(step(nk.z.add(straps).min(0.088), ax)))); });
     If(nk.w.greaterThan(8), () => { const d = y.sub(1.495).add(q.x.sub(0.055).mul(-0.95)); off.assign(smoothstep(aa.mul(1.4).negate(), aa.mul(1.4), d)); });
     If(cutIs(Cut.SWIM), () => {
-      const kind = lX.y, z = f0.select(1, 0), cup = length(vec2(ax.sub(0.076).div(0.072), y.sub(1.318).div(0.056))).sub(1).mul(0.055), band = abs(y.sub(1.276)).sub(0.010), rise = smoothstep(1.34, 1.50, y), st = abs(ax.sub(mix(float(0.080), float(0.098), rise))).sub(0.0065).max(float(1.33).sub(y));
+      const kind = lX.y, z = f0.select(1, 0), cup = length(vec2(ax.sub(0.076).div(0.072), y.sub(1.318).div(0.056))).sub(1).mul(0.055), band = abs(y.sub(1.276)).sub(0.010), rise = mix(float(0.090), mix(float(0.074), float(0.088), smoothstep(1.45, 1.50, y)), z), foot_ = mix(float(1.28), float(1.33), z), st = abs(ax.sub(rise)).sub(0.0065).max(foot_.sub(y));
       const biki = min(min(mix(float(0.3), cup, z), band), st), bra = min(max(y.sub(mix(float(1.352), float(1.37), z)).sub(smoothstep(0.02, 0.10, ax).mul(0.05)), float(1.235).sub(y)), max(abs(ax.sub(0.088)).sub(0.020), float(1.33).sub(y)));
-      const low = mix(float(1.24), float(1.365), z), one = min(max(y.sub(low).sub(ax.div(0.11).pow(3).mul(0.10)), ax.sub(mix(float(0.215), float(0.13), smoothstep(1.32, 1.40, y)))), max(abs(ax.sub(0.095)).sub(0.014), float(1.33).sub(y)));
+      const low = mix(float(1.24), float(1.365), z), one = min(max(y.sub(low).sub(ax.div(0.11).pow(3).mul(0.10)), ax.sub(mix(float(0.215), float(0.087), smoothstep(1.30, 1.42, y)))), max(abs(ax.sub(rise)).sub(0.013), foot_.sub(y)));
       const d = select(kind.equal(Swim.BIKINI), biki, select(kind.equal(Swim.ONE), one, select(kind.equal(Swim.BRA), bra, float(1))));
-      off.assign(smoothstep(aa.negate(), aa, d)); rough.assign(0.62);
+      off.assign(max(smoothstep(aa.negate(), aa, d), smoothstep(fwidth(hole).add(0.01), fwidth(hole).negate(), hole.sub(1.16)).mul(step(1.28, y)).mul(step(0.014, abs(ax.sub(rise)))))); rough.assign(0.62);
     });
     // the edge is folded over and sewn
     c.mulAssign(oneMinus(line(above.add(0.012), 0.0012).mul(0.25)));
@@ -267,7 +271,7 @@ export function paintTop(K: Paint): void {
     bared.assign(off);
   }).ElseIf(sleeve, () => { bared.assign(step(lX.x, 0.0001)); });
   If(bared.greaterThan(0.002), () => {
-    const skin = select(body, torso(K), vec3(flesh)).mul(oneMinus(smoothstep(-0.004, -0.0, above.negate()).mul(0).add(smoothstep(0.010, 0.0, above).mul(body.select(0.16, 0)))));
+    const skin = select(body, torso(K), vec3(flesh)).mul(oneMinus(smoothstep(0.010, 0.0, above).mul(step(0, above)).mul(body.and(cutIs(Cut.SWIM).not()).select(0.16, 0))));
     c.assign(mix(c, skin, bared)); rough.assign(mix(rough, float(0.60), bared));
   });
   If(cutIs(Cut.ZIP), () => { rough.assign(mix(select(lH.y.equal(3), float(0.50), float(0.68)), float(0.6), bared)); });
@@ -349,8 +353,6 @@ export function paintHat(K: Paint): void {
     c.assign(weave(lK.z, uv, A, B, C, seed, float(0.62).sub(uv.y).abs().add(0.0)));
     // a nun's is white round the face
     c.assign(mix(c, vec3(0.80, 0.79, 0.76), codeIs(HatPaint.HABIT).select(edge(uv.y.sub(0.030)), 0)));
-    // folds that gather under the chin
-    slope.y.addAssign(sin(uv.y.mul(95).add(sin(ang.mul(3)).mul(2))).mul(smoothstep(1.60, 1.52, y)).mul(smoothstep(1.40, 1.47, y)).mul(0.22));
   }).Else(() => {
     c.assign(weave(lK.z, vec2(uv.x, y), A, B, C, seed, y.sub(1.70)));
     If(codeIs(HatPaint.KNIT).or(codeIs(HatPaint.CHULLO)), () => {
@@ -390,7 +392,10 @@ export function paintShoe(K: Paint, bare?: (skin: N) => void): void {
     if (bare) bare(skin);
     skin.mulAssign(mix(vec3(1), vec3(1.05, 0.90, 0.86), smoothstep(0.02, 0.0, y).max(smoothstep(0.12, 0.15, z).mul(0.5))));
     // two bars and a strap round the heel; or one thong from between the toes
-    const bars = edge(abs(z.sub(0.105).add(abs(uv.x).mul(0.25))).sub(0.013)).max(edge(abs(z.sub(0.045)).sub(0.012))).max(edge(abs(y.sub(0.072)).sub(0.007)).mul(step(z, 0.045))), thong = edge(abs(abs(uv.x.add(0.012)).sub(float(0.128).sub(z).mul(0.42))).sub(0.0045)).mul(step(z, 0.132)).mul(step(0.045, z)).mul(step(0.016, y)), strap = select(codeIs(ShoePaint.SANDAL), bars, codeIs(ShoePaint.FLIPFLOP).select(thong, 0));
+    const bars = min(min(abs(z.sub(0.105).add(abs(uv.x).mul(0.25))).sub(0.013), abs(z.sub(0.045)).sub(0.012)), abs(y.sub(0.072)).sub(0.007).add(step(0.045, z))), thong = abs(abs(uv.x.add(0.012)).sub(float(0.128).sub(z).mul(0.42))).sub(0.0045).add(step(0.132, z)).add(step(z, 0.045)).add(step(y, 0.016));
+    const band = select(codeIs(ShoePaint.SANDAL), bars, codeIs(ShoePaint.FLIPFLOP).select(thong, 1)).toVar(), strap = edge(band);
+    // it has a thickness: a dark line under its edge, a worn one along it
+    skin.mulAssign(smoothstep(-0.001, 0.004, band).mul(0.45).add(0.55)); hide.mulAssign(smoothstep(-0.0005, -0.003, band).mul(0.4).add(0.6));
     c.assign(mix(skin, hide, strap)); rough.assign(mix(float(0.60), float(0.55), strap));
   }).ElseIf(canvas, () => {
     c.mulAssign(oneMinus(line(z.sub(0.122).add(uv.x.mul(uv.x).mul(14)), 0.0012).mul(0.3)));

@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from photocopy import unfold as U
+from photocopy.camera import Camera
 
 POST = 14.0
 
@@ -156,3 +157,22 @@ def test_a_bank_that_faces_the_camera_wears_the_photo(world, camera, monkeypatch
     u = U.unfold(world, camera, np.zeros((h, w, 3), np.uint8), log=lambda s: None)
     on = u["near"][int(0.68 * h):h - 8, 8:int(0.27 * w)]
     assert u["measured"] and (np.abs(1 / np.maximum(on, 1e-6) - 6) < 0.4).mean() > 0.95
+
+
+def test_a_gate_the_network_bends_stands_up_straight():
+    """Two posts and a beam nine metres off, turned a little, read as leaning and bulging."""
+    from scipy import ndimage
+    c = Camera(x=0, y=1.6, z=0, yaw=0, pitch=0, roll=0, f=500, cx=400, cy=300, width=800, height=600)
+    m = np.zeros((600, 800), bool)
+    m[100:400, 200:216] = m[100:400, 600:616] = m[110:124, 200:616] = True
+    x = (np.arange(800) + .5 - 400) / 500
+    true = np.broadcast_to((1 + .3 * x) / 9, m.shape)  # an upright plane
+    y = np.linspace(0, 1, 600)[:, None]
+    bent = np.where(m, true * (1 + .12 * np.sin(5 * y)), 0).astype(np.float32)
+    lab, n = ndimage.label(m)
+    q = bent.copy()
+    assert U._upright(q, lab, ndimage.find_objects(lab), np.bincount(lab.ravel()), c) == 1
+    off = lambda v: np.abs(v[m] / true[m] - 1)
+    assert off(q).max() < .1 < off(bent).max()  # its foot on the ground sets the rest right
+    for post in (slice(200, 216), slice(600, 616)):  # and each post as far off at its top as at its foot
+        assert np.ptp(q[130:390, post].mean(1)) < 1e-4
