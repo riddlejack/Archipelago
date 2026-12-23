@@ -146,5 +146,5 @@ low enough and no wider than the body. A new design wants a row there.
 
 ## Shop windows
 
-`viewer/public/goods/` holds what shops show and keep on their shelves: a picture for each of thirteen kinds, set up in Blender by
+`viewer/public/goods/` holds what shops show and keep on their shelves: a picture for each of sixteen kinds, set up in Blender by
 [`make/goods/`](make/goods/README.md) from models of our own and Poly Haven's, all CC0, with makers nobody has heard of on the labels.
