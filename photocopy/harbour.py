@@ -1,0 +1,208 @@
+"""Small boats of a harbour town: at their moorings in water that land shelters, and drawn up on the hard above it.
+
+A village on the sea is not itself without them, and no map draws one. So they lie where boats must: within a few lengths of the shore of a town, where most
+ways out to open water are shut; and ashore on paving that is all but level, near the water and little above it, clear of houses, roads and walls.
+What they are like goes by the coast: double-ended and painted in the Mediterranean, clinker and tarred farther north, long and narrow in Asia.
+"""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import shapely
+from scipy import ndimage
+
+from . import facades, surface
+from . import kit as K
+from .buildings import BLANK, TRIM
+
+MOST = 46
+HULL, WALE, DECK_, COVER = 20, 21, 22, 23  # wear of a boat's own, over the kinds a building has
+SOUTH = ("italy", "france", "iberia", "greece", "cyclades", "levant", "balkans", "latin", "caribbean", "tropics")
+PAINT = {
+    "south": (("#e9e7df", "#2f6ea3", "#c9a26a"), ("#eceae2", "#3f8a86", "#b98a55"), ("#3a77a8", "#eceae2", "#c9a26a"), ("#e6e3d8", "#a8382e", "#b98a55"), ("#e9e7df", "#2c4d3c", "#c09560"), ("#7fb0bf", "#e9e7df", "#b98a55"), ("#efece2", "#d3a23c", "#b98a55"), ("#ecebe6", "#ecebe6", "#a9a79f")),
+    "north": (("#20262c", "#c9c6bb", "#8a6a47"), ("#24405c", "#e6e3d8", "#8a6a47"), ("#e6e3d8", "#24405c", "#97764f"), ("#3c5a45", "#d9d5c8", "#8a6a47"), ("#7a2f28", "#e6e3d8", "#8a6a47"), ("#8d6b45", "#5b4029", "#8a6a47"), ("#dcdad3", "#8d9294", "#9a9a94")),
+}
+COVERS = ("#2f5f94", "#3a6f8f", "#4d7a5f", "#c9ccc8", "#8fa6b3", "#35506b", "#b7a98c")
+
+
+def _land_near(wet: np.ndarray, cell: float, reach: float) -> np.ndarray:
+    """What share of the ways out from a cell meet land within reach: 1 in a dock, 0 out at sea."""
+    near = np.zeros(wet.shape, np.float32)
+    for k in range(16):
+        a = k * math.pi / 8
+        hit = np.zeros(wet.shape, bool)
+        for r in np.arange(cell * 3, reach, max(cell * 4, 4)):
+            hit |= ndimage.shift(~wet, (round(math.sin(a) * r / cell), round(math.cos(a) * r / cell)), order=0, cval=False)
+        near += hit
+    return near / 16
+
+
+def _spread(x, z, room: float, most: int, had: list, rng) -> list[int]:
+    """Some of these places, none within `room` of another."""
+    out = []
+    for i in rng.permutation(len(x)):
+        if all((x[i] - a) ** 2 + (z[i] - b) ** 2 > room * room for a, b in had):
+            had.append((x[i], z[i]))
+            out.append(int(i))
+            if len(out) >= most:
+                break
+    return out
+
+
+def moor(w) -> None:
+    """Where they lie. w.data gets `boats`."""
+    w.data["boats"] = []
+    near, g = w.data["near"], w.grids[0]
+    wet, sea = (w.data.get("wet") or {}).get(0), (w.data.get("water_sea") or [None])[0]
+    if wet is None or sea is None or w.when.year < 1700:
+        return
+    wet, level = np.asarray(wet) & np.asarray(sea), np.full(np.shape(wet), -float(w.origin_elevation))
+    houses = [f.geom for f in near.get("building", []) if f.geom.geom_type in ("Polygon", "MultiPolygon") and f.geom.area > 20]
+    if not wet.any() or wet.all() or len(houses) < 12:
+        return
+    x, z = g.centres()
+    roofs = surface.rasterize([(q, 1) for q in houses], g) > 0
+    town = ndimage.uniform_filter(roofs.astype(np.float32), int(90 / g.cell) | 1) / np.maximum(1 - ndimage.uniform_filter(wet.astype(np.float32), int(90 / g.cell) | 1), .2) > .10
+    off = ndimage.distance_transform_edt(wet, return_indices=True)
+    far, (ri, ci) = off[0] * g.cell, off[1]
+    shut = _land_near(wet, g.cell, 130)
+    where = facades.region(w.place, w.frame.lat, w.frame.lon, w.origin_elevation)
+    rng = np.random.default_rng(int(abs(w.frame.lat * 1e4) + abs(w.frame.lon * 1e4)))
+    kind = "south" if where in SOUTH else "north"
+    ground, had, boats = w.ground[0], [], []
+    gz, gx = np.gradient(ndimage.gaussian_filter(ground, 1.5 / g.cell), g.cell)
+    ring = np.hypot(x, z) < g.half - 12
+
+    calm = wet & ring & town & (shut > .62) & (far > 3.2) & (far < 26) & (ground < level - .5)
+    i, j = np.nonzero(calm)
+    for k in _spread(x[i, j], z[i, j], 5.2, MOST * 2 // 3, had, rng):
+        a, b = i[k], j[k]
+        to = np.array([x[ri[a, b], ci[a, b]] - x[a, b], z[ri[a, b], ci[a, b]] - z[a, b]])  # they ride head to the shore they are tied to, all swung about alike
+        turn = math.atan2(to[1], to[0]) + rng.normal(0, .22)
+        boats.append(dict(at=(float(x[a, b]), float(level[a, b]), float(z[a, b])), way=(math.cos(turn), math.sin(turn)), long=float(rng.uniform(4.2, 6.4)), ashore=False, look=int(rng.integers(1 << 30)), kind=kind))
+
+    flat = np.hypot(gx, gz) < .16
+    wide = ndimage.minimum_filter(flat & ~roofs & ~wet, int(2.6 / g.cell) | 1)
+    dry, back = ndimage.distance_transform_edt(~wet, return_indices=True)
+    over = ground - level[back[0], back[1]]
+    roads = [f.geom.buffer(surface.width_of(f) / 2 + 1.2) for f in near.get("segment", []) if f.props.get("subtype") == "road" and f.geom.geom_type == "LineString" and f.props.get("class") in ("motorway", "trunk", "primary", "secondary", "tertiary", "residential", "unclassified")]
+    clear = ~(surface.rasterize([(q, 1) for q in roads], g) > 0) if roads else np.ones_like(wet)
+    quay = [f.geom for f in near.get("land_use", []) if f.props.get("class") in ("pedestrian", "plaza") and f.geom.area > 0]
+    quay += [f.geom.buffer(4) for f in near.get("segment", []) if f.props.get("subtype") == "road" and f.geom.geom_type == "LineString" and f.props.get("class") in ("pedestrian", "footway", "living_street", "service", "track", "path")]
+    quay += [f.geom for f in near.get("infrastructure", []) if f.props.get("class") in ("breakwater", "pier", "quay", "slipway", "dock") and f.geom.area > 0]
+    paved = surface.rasterize([(q, 1) for q in quay], g) > 0 if quay else np.zeros_like(wet)
+    paved |= dry * g.cell < 16
+    hard = wide & ring & town & paved & clear & (dry * g.cell < 38) & (over > .3) & (over < 9) & (shut[back[0], back[1]] > .55)
+    # by the edge of the paving, where people leave a way through
+    edge = ndimage.distance_transform_edt(paved & ~roofs) * g.cell
+    i, j = np.nonzero(hard & (edge < 6) & (edge > 1.2))
+    for k in _spread(x[i, j], z[i, j], 3.4, MOST // 3, had, rng):
+        a, b = i[k], j[k]
+        gy, gx_ = np.gradient(edge[max(a - 3, 0):a + 4, max(b - 3, 0):b + 4])
+        turn = math.atan2(float(gy.mean()), float(gx_.mean())) + rng.normal(0, .14) + rng.choice([0, math.pi])
+        boats.append(dict(at=(float(x[a, b]), float(ground[a, b]), float(z[a, b])), way=(math.cos(turn), math.sin(turn)), long=float(rng.uniform(3.8, 5.4)), ashore=True, look=int(rng.integers(1 << 30)), kind=kind,
+                          pitch=float(np.clip(gx[a, b] * math.cos(turn) + gz[a, b] * math.sin(turn), -.15, .15))))
+    w.data["boats"] = boats
+    if boats:
+        ashore = sum(b["ashore"] for b in boats)
+        w.note("small boats", "invented", "", f"{len(boats) - ashore} moored where land shelters the water, {ashore} drawn up on the hard beside it")
+
+
+def _sheet(M, P, kind, flip=False):
+    """A smooth skin over rows of points, its normals from its own shape."""
+    from . import ornament as o
+    U, V = np.gradient(P, axis=0), np.gradient(P, axis=1)
+    N = np.cross(U, V)
+    N /= np.maximum(np.linalg.norm(N, axis=2, keepdims=True), 1e-9)
+    if flip:
+        o.sheet(M, P[:, ::-1], -N[:, ::-1], kind)
+    else:
+        o.sheet(M, P, N, kind)
+
+
+def boat(b: dict) -> K.Kit:
+    """One of them: planked sides, a rubbing strake and a gunwale, thwarts, and what lies in it or over it."""
+    rng = np.random.default_rng(b["look"])
+    sets = PAINT[b["kind"]]
+    hull, wale, wood = sets[rng.integers(len(sets))]
+    L, B = b["long"], b["long"] * rng.uniform(.34, .39)
+    H, draft = L * .17, L * .055
+    ends = b["kind"] == "south" and rng.random() < .75  # pointed at both ends
+    M = K.Kit({BLANK: (K.PLATE, hull, 0), TRIM: (K.WOOD, wood, 0), HULL: (K.PLATE, hull, 0), WALE: (K.PLATE, wale, 0), DECK_: (K.WOOD, wood, 0), COVER: (K.PLASTER, COVERS[rng.integers(len(COVERS))], 0)})
+    t = np.linspace(0, 1, 15)  # stern to bow
+    full = np.sin(np.pi * np.clip(t, 0, 1)) ** .62 if ends else np.where(t < .45, .80 + .20 * np.sin(np.pi * t / .9), np.maximum(np.cos(np.pi * (t - .45) / 1.1), 0) ** .7)
+    half, sheer = B / 2 * np.maximum(full, .012), H + L * (.055 * (2 * t - 1) ** 2 + .045 * np.maximum(2 * t - 1, 0) ** 2)
+    keel = -draft + L * .16 * np.maximum((t - .80) / .20, 0) ** 2 + (L * .12 * np.maximum((.16 - t) / .16, 0) ** 2 if ends else 0)
+    along = (t - .5) * L + np.where(t > .9, (t - .9) * L * .25, 0)
+    v = np.array([0, .25, .5, .75, 1.0])  # from the keel up to the gunwale
+    flare = np.sin(v * np.pi / 2) ** .8
+    c, s = np.array(b["way"]), np.array([-b["way"][1], b["way"][0]])
+    tilt, lean = b.get("pitch", 0.0), rng.normal(0, .06) if b["ashore"] else rng.normal(0, .02)
+    lift = draft * .92 if b["ashore"] else 0.0
+
+    def at(a, q, y):
+        a, q, y = np.broadcast_arrays(np.asarray(a, float), np.asarray(q, float), np.asarray(y, float))
+        y = y + lift + a * tilt + q * lean
+        return np.stack([b["at"][0] + c[0] * a + s[0] * q, b["at"][1] + y, b["at"][2] + c[1] * a + s[1] * q], -1)
+
+    y = keel[:, None] + (sheer - keel)[:, None] * v
+    for side in (1, -1):
+        _sheet(M, at(along[:, None], side * half[:, None] * flare, y), HULL, flip=side > 0)
+        inner = at(along[:, None], side * np.maximum(half[:, None] * flare - .035, 0), y + .02)
+        _sheet(M, inner, DECK_, flip=side < 0)
+        top, low = half, half * (.985) + .025
+        # a strake in the second colour under the gunwale, and the gunwale itself
+        _sheet(M, np.stack([at(along, side * (low + .004), sheer - .13), at(along, side * (low + .012), sheer + .005)], 1), WALE, flip=side > 0)
+        _sheet(M, np.stack([at(along, side * (top + .045), sheer + .012), at(along, side * np.maximum(top - .06, 0), sheer + .012)], 1), DECK_, flip=side > 0)
+    if not ends:  # a transom
+        q = [at(along[0], sd * half[0] * f, yy) for sd, f, yy in [(1, flare[k], y[0, k]) for k in (4, 3, 2, 1, 0)] + [(-1, flare[k], y[0, k]) for k in (1, 2, 3, 4)]]
+        M.face([tuple(p) for p in q], (-c[0], 0.0, -c[1]), WALE)
+        M.face([tuple(p) for p in q[::-1]], (c[0], 0.0, c[1]), DECK_)
+    inside = lambda a: float(np.interp(a, along, half))
+    if rng.random() < (.62 if b["ashore"] else .42):  # a tarpaulin over all of it, high along the middle and tied down at the sides
+        k = np.linspace(-1, 1, 7)
+        crest = L * .075 * np.sin(np.pi * np.clip(t * 1.0, .04, .96)) ** .5
+        fold = rng.normal(0, .012, (len(t), 7)) * (np.abs(k) < .99)
+        P = at(along[:, None], (half[:, None] + .05) * k, sheer[:, None] + crest[:, None] * (1 - np.abs(k) ** 1.6) + fold - .10 * (np.abs(k) > .99))
+        _sheet(M, P, COVER)
+    else:
+        floor = np.linspace(.10, .88, 6)
+        a = (floor - .5) * L
+        _sheet(M, np.stack([at(a, sd * .62 * np.interp(a, along, half), -draft * .2) for sd in (-1, 1)], 1), DECK_)
+        for u in (.22, .46, .68):  # thwarts
+            m, e = (u - .5) * L, .12
+            wd = inside(m) * .93
+            yy = float(np.interp(m, along, sheer)) - .20
+            M.face([tuple(at(m + i, j * wd, yy)) for i, j in ((-e, -1), (-e, 1), (e, 1), (e, -1))], (0.0, 1.0, 0.0), DECK_)
+            M.face([tuple(at(m - e, j * wd, yy - i)) for i, j in ((0, 1), (0, -1), (.05, -1), (.05, 1))], (-c[0], 0.0, -c[1]), DECK_)
+        if rng.random() < .8:  # oars along the thwarts
+            for q in (-.16, .20):
+                r0, r1 = at(-L * .34, q * B, float(np.interp(-L * .3, along, sheer)) - .15), at(L * .22, q * B * .7, float(np.interp(L * .2, along, sheer)) - .13)
+                M.bar(r0, r1, .045, sort=K.ROD, kind=DECK_)
+    if not ends and rng.random() < .6:  # an outboard motor
+        from .things import _drawn_in
+        e = at(along[0] - .16, 0.0, float(sheer[0]) - .1)
+        r = [(e[0] + c[0] * i * .17 + s[0] * j * .13, e[2] + c[1] * i * .17 + s[1] * j * .13) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        E = K.Kit({BLANK: (K.PLATE, ("#22262a", "#e4e4df", "#35506b")[rng.integers(3)], 0), TRIM: (K.PLATE, "#22262a", 0)})
+        _drawn_in(E, r, float(e[1]), float(e[1]) + .42, .78, (float(e[0]), float(e[2])))
+        E.bar(e, e - (0, .7, 0), .09, kind=TRIM)
+        M.join(E)
+    if b["ashore"]:  # chocks under the keel
+        for u in (.3, .7):
+            m = (u - .5) * L
+            p, q = at(m, -B * .24, 0), at(m, B * .24, 0)
+            g0 = b["at"][1] + .07 + m * tilt
+            M.bar((p[0], g0, p[2]), (q[0], g0, q[2]), .16, .14, kind=DECK_)
+    else:  # its line to the shore, dipping into the water
+        p = at(along[-1], 0.0, float(sheer[-1]) - .05)
+        q = p + np.array([c[0] * 2.4, -(p[1] - b["at"][1]) - .1, c[1] * 2.4])
+        M.bar(p, q, .024, sort=K.ROPE, kind=DECK_)
+    return M
+
+
+def stand(w, out: K.Kit) -> int:
+    for b in w.data.get("boats") or []:
+        out.join(boat(b))
+    return len(w.data.get("boats") or [])

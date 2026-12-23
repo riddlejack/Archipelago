@@ -168,22 +168,22 @@
    ],
    "rough": 0.8,
    "stain": [
-    0.18,
-    0.191,
-    0.204
+    0.153,
+    0.155,
+    0.158
    ],
    "turns": false,
    "sizes": [
     {
-     "metres": 18.98,
-     "of": "Poly Haven, marble_cliff_04, marble_cliff_06",
-     "depth": 0.625,
-     "level": 0.6125,
+     "metres": 12.21,
+     "of": "Poly Haven, marble_cliff_06, marble_cliff_03",
+     "depth": 0.5237,
+     "level": 0.4945,
      "files": {
       "colour": "karst-wall.webp",
       "relief": "karst-wall-relief.webp"
      },
-     "bytes": 1262456,
+     "bytes": 979098,
      "other": {
       "colour": "karst-other.webp",
       "relief": "karst-other-relief.webp"
@@ -702,22 +702,22 @@
    ],
    "rough": 0.97,
    "stain": [
-    0.093,
-    0.103,
-    0.115
+    0.101,
+    0.104,
+    0.107
    ],
    "turns": false,
    "sizes": [
     {
-     "metres": 17.72,
-     "of": "Poly Haven, marble_cliff_04, marble_cliff_06",
-     "depth": 0.5835,
-     "level": 0.6127,
+     "metres": 11.4,
+     "of": "Poly Haven, marble_cliff_06, marble_cliff_03",
+     "depth": 0.3076,
+     "level": 0.571,
      "files": {
       "colour": "chalk-wall.webp",
       "relief": "chalk-wall-relief.webp"
      },
-     "bytes": 1117814,
+     "bytes": 901830,
      "other": {
       "colour": "chalk-other.webp",
       "relief": "chalk-other-relief.webp"

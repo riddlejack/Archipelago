@@ -572,7 +572,7 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
     uPhase.value = (uPhase.value + 0.61803398875) % 1;
     // Shown is the mean of frames drawn a part of a pixel aside, and that mean is what keeps detail finer than a pixel from sparkling. A picture softened for
     // one frame alone would be softened twice: the finest grain of rock came out with a third of its contrast in photographs
-    const share = Math.min(1, height / Math.max(1, size.y)) * ((window as any).SH ?? (averaged ? CRISP.kept : CRISP.live));
+    const share = Math.min(1, height / Math.max(1, size.y)) * (averaged ? CRISP.kept : CRISP.live);
     uShare.value = share;
     uBias.value = Math.log2(share);
     // three turns a camera's projection to the renderer's kind of depth in its first render: before that there is nothing yet to move
