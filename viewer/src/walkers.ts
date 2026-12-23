@@ -17,12 +17,22 @@ export class Walkers {
   readonly list: Walker[] = [];
   readonly standing: Stander[] = [];
   private readonly on: Walker[][];
+  /** stretches of each walk nobody goes along, because a photo was taken across them */
+  private readonly shut: [number, number][][];
   private rolls = 0;
   private readonly p: At = { x: 0, z: 0, dx: 0, dz: 0 };
 
-  constructor(readonly walks: Walks, readonly roads: Roads, private readonly traffic: Traffic, ground: Ground, hour: number, folk?: FolkDoc, most = 3000) {
+  constructor(readonly walks: Walks, readonly roads: Roads, private readonly traffic: Traffic, ground: Ground, hour: number, folk?: FolkDoc, kept: (x: number, z: number, r?: number) => boolean = () => false, most = 3000) {
     const all = walks.walks, sum: number[] = [], h = byHour(folk?.hours.street ?? HOURS, hour) * (folk?.street ?? 1);
     this.on = all.map(() => []);
+    this.shut = all.map((w) => {
+      const l: [number, number][] = [];
+      for (let s = 0; ; s = Math.min(w.len, s + 1)) {
+        along(w, s, this.p);
+        if (kept(this.p.x, this.p.z, w.half + 0.4)) { const e = l[l.length - 1]; if (e && e[1] >= s - 1.01) e[1] = s; else l.push([s, s]); }
+        if (s >= w.len) return l;
+      }
+    });
     let total = 0;
     for (const w of all) sum.push((total += (w.len / 100) * w.busy));
     // most go alone, so 1.45 people to a party
@@ -32,7 +42,7 @@ export class Walkers {
       let lo = 0, hi = sum.length - 1;
       while (lo < hi) { const m = (lo + hi) >> 1; if (sum[m] < r) lo = m + 1; else hi = m; }
       const w = all[lo], u = hash(i, 32), s = hash(i, 33) * w.len, g = hash(i, 34);
-      if (w.over.some((o) => s > o.s0 - 0.5 && s < o.s1 + 0.5)) continue;
+      if (w.over.some((o) => s > o.s0 - 0.5 && s < o.s1 + 0.5) || this.shut[w.id].some(([a, b]) => s > a - 1.5 && s < b + 1.5)) continue;
       const size = g < 0.68 ? 1 : g < 0.92 ? 2 : g < 0.98 ? 3 : 4;
       const side = this.roads.left ? -1 : 1, slow = w.c === 'path' || w.busy < 0.6 ? 0.9 : 1;
       const k: Walker = { id: i, size, walk: w, dir: u < 0.5 ? 1 : -1, s, lat: 0, keep: side * (hash(i, 35) * 1.3 - 0.3), pace: (1.05 + hash(i, 36) * 0.5 - (size - 1) * 0.06) * slow, v: 0, came: hash(i, 37) * 40, cross: null, stand: 1 + hash(i, 38) * 1.3,
@@ -46,13 +56,13 @@ export class Walkers {
       this.list.push(k);
       this.on[w.id].push(k);
     }
-    this.idle(ground, h, new Set(folk?.spots.map((s) => s.do)));
+    this.idle(ground, h, new Set(folk?.spots.map((s) => s.do)), kept);
   }
 
   /** People who are not going anywhere: at bus stops, by benches, talking outside shops. */
-  private idle(ground: Ground, h: number, told: Set<string>): void {
+  private idle(ground: Ground, h: number, told: Set<string>, kept: (x: number, z: number, r?: number) => boolean): void {
     const put = (x: number, z: number, yaw: number, seed: number): void => {
-      if (ground.classAt(x, z) !== ASPHALT && !this.walks.built.solid(x, z)) this.standing.push({ x, z, yaw, seed });
+      if (!kept(x, z, 0.4) && ground.classAt(x, z) !== ASPHALT && !this.walks.built.solid(x, z)) this.standing.push({ x, z, yaw, seed });
     };
     this.roads.doc.things.forEach(([k, x, , z], i) => {
       // where the world itself says who waits and who sits, nobody is guessed
@@ -121,6 +131,11 @@ export class Walkers {
         if (k.cross || this.may(o.cross, o.s1 - o.s0, time)) { if (k.cross) k.cross.on--; k.cross = m; m.on++; } else want = 0;
       }
     }
+    // where a photo looks, people turn back
+    for (const [a, b] of this.shut[w.id]) {
+      const d = k.dir > 0 ? a - k.s : k.s - b;
+      if (d < 1 && d >= 0 && !k.cross) { k.dir = -k.dir as 1 | -1; k.lat = -k.lat; break; }
+    }
     // keep off whoever is coming, and off the heels of whoever is slower
     let lat = k.keep * w.half;
     for (const o of this.on[w.id]) {
@@ -169,11 +184,12 @@ export class Walkers {
       const fwd = o.a === from;
       along(o, fwd ? 0 : o.len, this.p);
       const cos = (this.p.dx * hx + this.p.dz * hz) * (fwd ? 1 : -1), v = o === w && c.walks.length > 1 ? 0 : (o.busy + 0.03) * (1.25 + cos) + 1e-4;
+      if (this.shut[o.id].some(([a, b]) => (fwd ? a < 1.5 : b > o.len - 1.5))) return 0;
       sum += v;
       return v;
     });
-    let r = hash(this.rolls++, 88) * sum, i = 0;
-    while (i < out.length - 1 && (r -= out[i]) > 0) i++;
+    let r = hash(this.rolls++, 88) * sum, i = sum ? 0 : c.walks.indexOf(w);
+    while (sum && i < out.length - 1 && (r -= out[i]) > 0) i++;
     const o = c.walks[i], dir: 1 | -1 = o === w ? (-k.dir as 1 | -1) : o.a === from ? 1 : -1;
     const l = this.on[w.id];
     l.splice(l.indexOf(k), 1);

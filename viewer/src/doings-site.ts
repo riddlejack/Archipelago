@@ -9,10 +9,20 @@ import type { Water } from './water';
 export interface Seat { x: number; y: number; z: number; yaw: number }
 type XZ = [number, number];
 
+/** What is kept clear for the photos: the first metres of what each one looks at, and the very spot it was taken from. */
+export function kept(doc: WorldDoc): (x: number, z: number, r?: number) => boolean {
+  const eyes = doc.photos.map(({ pose: p }) => { const a = (p.yaw * Math.PI) / 180; return { x: p.position[0], z: p.position[2], dx: Math.sin(a), dz: -Math.cos(a), half: Math.atan(Math.tan((p.vfov * Math.PI) / 360) * 1.6) + 0.06 }; });
+  return (x, z, r = 0) => eyes.some((e) => {
+    const u = x - e.x, v = z - e.z, d = Math.hypot(u, v);
+    return d < 1.2 + r || (d < 15 + r && Math.acos(Math.min(1, (u * e.dx + v * e.dz) / d)) < e.half + r / d);
+  });
+}
+
 export class Site {
   private readonly taken = new Cells<{ x: number; z: number; r: number }>(8);
   private readonly wetMap: { wet(x: number, z: number): boolean } | null;
-  private readonly eyes: { x: number; z: number; dx: number; dz: number; half: number }[];
+  /** In front of where a photo was taken, or on the very spot. */
+  readonly seen: (x: number, z: number, r?: number) => boolean;
   readonly benches: Seat[];
 
   constructor(readonly doc: WorldDoc, readonly terrain: Terrain, readonly plan: Plan, private readonly water: Water | null, trees: [x: number, z: number, r: number][], seats: Seat[], private readonly roads: Roads | null = null, private readonly clear: (x: number, z: number, r: number) => boolean = () => true, private readonly kerb: (x: number, z: number) => number = () => 0) {
@@ -21,7 +31,7 @@ export class Site {
     this.benches = seats;
     const sea = (doc.water as { sea?: { level: number; swell?: number } } | undefined)?.sea;
     this.swash = sea ? sea.level + 0.12 + 1.5 * Math.min(1.15, 0.05 + (sea.swell ?? 0.3) * 0.62) : -Infinity;
-    this.eyes = doc.photos.map(({ pose: p }) => { const a = (p.yaw * Math.PI) / 180; return { x: p.position[0], z: p.position[2], dx: Math.sin(a), dz: -Math.cos(a), half: Math.atan(Math.tan((p.vfov * Math.PI) / 360) * 1.6) + 0.06 }; });
+    this.seen = kept(doc);
   }
 
   take(x: number, z: number, r: number): void { this.taken.add(x, z, { x, z, r }); }
@@ -46,15 +56,6 @@ export class Site {
   /** The water's surface, still. */
   top(x: number, z: number): number { return this.water?.top(x, z) ?? this.height(x, z); }
   lift(x: number, z: number, time: number): number { return this.water?.lift(x, z, time) ?? 0; }
-  /** In front of where a photo was taken, or on the very spot. */
-  seen(x: number, z: number, r = 0): boolean {
-    for (const e of this.eyes) {
-      const u = x - e.x, v = z - e.z, d = Math.hypot(u, v);
-      if (d < 1.2 + r) return true;
-      if (d < 15 + r && Math.acos(Math.min(1, (u * e.dx + v * e.dz) / d)) < e.half + r / d) return true;
-    }
-    return false;
-  }
   solid(x: number, z: number, r = 0.3): boolean {
     const s = this.plan;
     return s.solid(x, z) || s.solid(x + r, z) || s.solid(x - r, z) || s.solid(x, z + r) || s.solid(x, z - r);

@@ -18,7 +18,8 @@ import type { Terrain } from './terrain';
 import type { Trees } from './trees';
 import type { Water } from './water';
 import { Doings } from './doings';
-import { Site } from './doings-site';
+import { Site, kept } from './doings-site';
+import { stoops } from './stoops';
 
 /** steps run before anything is seen, so that queues have formed and nobody starts from a standstill */
 const WARM = 150;
@@ -67,7 +68,7 @@ export class Street {
     s.start = () => {
       for (const c of roads.crosses) c.on = c.want = c.cars = c.patience = 0;
       s.traffic = new Traffic(roads, plan, hour, (seed) => pickCar(cc, seed));
-      s.walkers = new Walkers(walks, roads, s.traffic, terrain, hour, doc.folk);
+      s.walkers = new Walkers(walks, roads, s.traffic, terrain, hour, doc.folk, kept(doc));
       s.among();
     };
     s.start();
@@ -108,9 +109,13 @@ export class Street {
     }
     const f = (s.furniture = new Furniture(doc, { height: (x, z) => terrain.height(x, z) + lift(x, z), classAt: (x, z) => terrain.classAt(x, z) }, sky, roads, walks, plan, trunks, slots, rows, bikes)), n = f.count;
     s.group.add(f.group);
-    if (doc.folk?.spots.length && s.people) {
-      const site = new Site(doc, terrain, plan, water, low, f.benches, roads, (x, z, r) => f.clear(x, z, r), lift), l = (s.doings = new Doings(doc.folk, s.people, site, cc, Math.PI - (doc.sun.az * Math.PI) / 180, hour));
-      s.site = site; s.among();
+    if (s.people) {
+      s.site = new Site(doc, terrain, plan, water, [...low, ...stoops(doc, buildings, terrain)], f.benches, roads, (x, z, r) => f.clear(x, z, r), lift);
+      s.among();
+    }
+    if (doc.folk?.spots.length && s.people && s.site) {
+      const l = (s.doings = new Doings(doc.folk, s.people, s.site, cc, Math.PI - (doc.sun.az * Math.PI) / 180, hour));
+      s.among();
       s.group.add(l.group);
       if (l.size) s.notes.push({ part: 'people', how: 'invented', source: 'Photocopy', detail: `${l.size} at the busiest, at ${[...new Set(doc.folk.spots.map((q) => q.do))].join(', ')}: made up, where the map and the hour suggest them` });
     }
