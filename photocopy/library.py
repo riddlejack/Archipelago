@@ -226,6 +226,30 @@ def lend(held: list[str], out: Path) -> tuple[list[dict], int]:
     return rows, size
 
 
+def surfaces(kind: str) -> dict:
+    """A pack of surfaces (docs/photocopy/MATERIALS.md): its `kinds`, and `steep`, the slope that the full swing of a tilt stands for."""
+    return json.loads((HOME / kind / f"{kind}.json").read_text())
+
+
+def lend_surfaces(kind: str, held: list[str], out: Path) -> tuple[dict, int]:
+    """Copy surfaces of a pack into a world's own folder: the world's `materials`, and how many bytes they are."""
+    pack, rows, size = surfaces(kind), [], 0
+    for q in pack["kinds"]:
+        if q["id"] not in held:
+            continue
+        sizes = []
+        for z in q["sizes"]:
+            named = {}
+            for part, f in z["files"].items():
+                raw = (HOME / kind / f).read_bytes()
+                (Path(out) / f"{kind}_{f}").write_bytes(raw)
+                named[part] = f"{kind}_{f}"
+                size += len(raw)
+            sizes.append({k: z[k] for k in ("metres", "depth", "level")} | dict(files=named))
+        rows.append({k: q[k] for k in ("id", "name", "colour", "rough", "turns")} | dict(sizes=sizes))
+    return dict(steep=pack["steep"], list=rows), size
+
+
 # ---------------------------------------------------------------------------------------------------- for use elsewhere
 
 def read(ident: str, which: int = 0) -> dict:

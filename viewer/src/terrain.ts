@@ -259,7 +259,8 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     const stray = vec2(texture(noiseTexture(), p.xz.div(5.3)).b, texture(noiseTexture(), p.xz.div(5.3).add(0.37)).b).sub(0.5).add(vec2(texture(noiseTexture(), p.xz.div(1.1)).b, texture(noiseTexture(), p.xz.div(1.1).add(0.61)).b).sub(0.5).mul(0.14));
     const here = floor(textureLoad(g.classTex, ivec2(floor(uv.mul(cn))).clamp(ivec2(0), ivec2(cn - 1)), int(0)).r.mul(255).add(0.5)).toVar();
     const laid = max(max(step(abs(here.sub(3.5)), 0.6), step(abs(here.sub(12.5)), 0.6)), step(13.5, here));
-    const f = uv.mul(cn).sub(0.5).add(stray.mul(mix(float(2.6), float(0.25), laid)).mul(cn / (half * 2))).toVar(), i0 = floor(f), t = fract(f).toVar();
+    const astray = stray.mul(mix(float(1.4), float(0.25), laid)).div(half * 2).toVar();
+    const f = uv.add(astray).mul(cn).sub(0.5).toVar(), i0 = floor(f), t = fract(f).toVar();
     const id = (a: number, b: number) => floor(textureLoad(g.classTex, ivec2(i0).add(ivec2(a, b)).clamp(ivec2(0), ivec2(cn - 1)), int(0)).r.mul(255).add(0.5));
     const a = id(0, 0).toVar(), b = id(1, 0).toVar(), c = id(0, 1).toVar(), d = id(1, 1).toVar();
     const wa = oneMinus(t.x).mul(oneMinus(t.y)), wb = t.x.mul(oneMinus(t.y)), wc = oneMinus(t.x).mul(t.y), wd = t.x.mul(t.y);
@@ -300,7 +301,9 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     const rough = mix(M.rough, O.rough, k).toVar();
 
     const big = texture(noiseTexture(), p.xz.div(97)).r.sub(0.5).mul(0.22).add(texture(noiseTexture(), p.xz.div(23)).b.sub(0.5).mul(0.12)).mul(mid).add(1);
-    const seen = texture(colour, uv).rgb;
+    // (its rim gives up its finer grain in patches, so that no line shows where the next ring takes over)
+    const rim = g.index === 0 ? smoothstep(110, 10, float(half).sub(max(abs(p.x.sub(g.skin.cx)), abs(p.z.sub(g.skin.cz)))).add(texture(noiseTexture(), p.xz.div(61)).b.sub(0.5).mul(130))) : float(0);
+    const seen = texture(colour, uv.add(astray)).bias(rim.mul(2.4)).rgb; // the colour goes with its kind of ground, whichever way that has crept
     const col = (finer ? finer.colour(p.xz, seen) : seen).mul(tint).mul(big).toVar();
     if (marks) {
       const m = texture(marks, uv).mul(crisp ? smoothstep(120, 190, dist) : float(1)).toVar(); // near by it is laid as strips (paving.ts)

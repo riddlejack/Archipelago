@@ -182,8 +182,9 @@ def _solve(w, path: Path, a):
             ignore = (busy > 0.5) | (0 if ignore is None else ignore) | (0 if who is None else who > 0.5)
         except Unavailable as e:
             print(f"  people not looked for: {e}")
-    fit = solve.solve(w, arr, near=_depth(arr), likely=_likely(arr) if likely is None else likely, at=at, vfov=vfov, fov_known=known, bearing=a.bearing if a.bearing is not None else s.bearing, accuracy=a.accuracy or min(max(s.accuracy_m or 8, 3), 60),
-                      eye=a.eye, sky=mask(a.sky), ignore=ignore, pins=pins, lens=a.lens, tilt=a.tilt, roll=a.roll, old=a.old)
+    likely = _likely(arr) if likely is None else likely
+    fit = solve.solve(w, arr, near=_depth(arr), likely=likely, at=at, vfov=vfov, fov_known=known, bearing=a.bearing if a.bearing is not None else s.bearing, accuracy=a.accuracy or min(max(s.accuracy_m or 8, 3), 60),
+                      eye=a.eye, sky=mask(a.sky), ignore=ignore, pins=pins, lens=a.lens, tilt=a.tilt, roll=a.roll, old=a.old, straightened=a.straightened)
     if getattr(a, "strict", False) and fit.confidence in ("low", "none"):
         print(f"{path.name}: does not line up, left out")
         return fit
@@ -192,6 +193,12 @@ def _solve(w, path: Path, a):
     from . import build, bundle, close
     nearer = fit.confidence not in ("low", "none") and close.follow(w, fit.camera.x, fit.camera.z)
     Image.fromarray(solve.overlay(fit)).save(out / f"check-{ident}.jpg", quality=88)
+    if fit.camera.kx or fit.camera.ky:  # from here on, what the lens saw
+        from .camera import unstraighten
+        fit.camera, turn = unstraighten(fit.camera)
+        arr, who, ignore, likely = turn(arr), *(None if v is None else turn(np.ascontiguousarray(v, np.float32), 1) for v in (who, ignore, likely))
+        ignore, im = None if ignore is None else ignore > .5, Image.fromarray(arr)
+        print("  the photo is shown as the lens saw it, with the straightening taken back")
     d = shots.embed(out, im, fit, ident, title=a.title, when=taken, credit=a.credit, licence=a.licence, url=a.url, old=a.old, shutter=a.shutter or s.shutter)
     if own := corners.clear(w, fit.camera):
         d["pose"]["clear"] = own
@@ -203,11 +210,12 @@ def _solve(w, path: Path, a):
     up = None
     if not a.flat and fit.confidence not in ("low", "none"):
         from . import unfold
+        from .parts import WATER
         from .net import Unavailable
         try:
             with Image.open(out / d["file"]) as flat:
                 pixels = np.asarray(flat.convert("RGB"))
-            up = unfold.unfold(w, replace(fit.camera, k1=0.0), pixels, people=who, eye=a.eye)
+            up = unfold.unfold(w, replace(fit.camera, k1=0.0), pixels, people=who, eye=a.eye, water=None if likely is None else likely[..., WATER])
         except Unavailable as e:
             print(f"  the photo stays flat: {e}")
 
@@ -610,6 +618,7 @@ def main(argv=None):
         g.add_argument("--pin", action="append", help="'Name=x,y' or 'lat,lon[,height]=x,y' or 'skyline BEARING=x,y': a landmark and its pixel in the photo; repeat")
         g.add_argument("--sky", help="mask image, white where the photo is sky")
         g.add_argument("--ignore", help="mask image, white over people and other things that are not the place")
+        g.add_argument("--straightened", action="store_true", help="its perspective was straightened while editing (uprights made upright, a side pulled out): find by how much, and take it back")
         g.add_argument("--lens", action="store_true", help="also work out the lens's distortion")
         g.add_argument("--shutter", type=float, metavar="SECONDS", help="how long the shutter stood open, if the photo does not say: half a second or more is shown as it was, with streaks and smooth water")
         g.add_argument("--old", action="store_true", help="a historical photo: things may have changed")
