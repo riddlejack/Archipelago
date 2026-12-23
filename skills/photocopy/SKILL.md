@@ -70,6 +70,19 @@ If you have a browser, open it and step through: the opening, a view from the ai
 
 Compare the still with the photo. Things worth telling the person: what was measured and what was made up (the button that looks like a receipt lists every part), and anything in the photo that is not in the survey, such as a new building.
 
+### Houses you can see and the tool cannot
+
+The map knows where a house stands; often only your eyes know that it has a white cornice and every other window bricked up. Say so:
+
+```
+python -m photocopy houses WORLD --sheet fronts.jpg     # each front in the photo laid flat, with a line every metre and the key of its house
+python -m photocopy houses WORLD what-i-see.json        # stands them again as you say; about a minute and a half
+```
+
+The file is a list, one entry a house: `{"house": "1d38e925", "height": 17.4, "floor": 3.55, "bay": 2.05, "window": [0.95, 2.1, 0.9], "wall": "#c79c60",
+"laid": "brick-buff-face", "cornice": [0.8, 2.05], "top": "#241d18", "blind": 2}`. Leave out what you cannot tell. The command prints every word it
+knows; `docs/photocopy/examples/ludlow-1995-houses.json` is a whole street. Give colours as they are in plain daylight, not as an old print has them.
+
 ## 4. People
 
 People in the photo are found, kept out of the matching, and cut out so they go on standing in the place. All of it happens on this machine. `--people-at 3` sets how many metres off they stand, `--people mask.png` takes a better mask, `--no-people` leaves them out.
