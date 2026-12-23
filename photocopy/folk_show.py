@@ -46,7 +46,7 @@ def glance(lat: float, lon: float, when: datetime, log=lambda *_: None):
         w.data["near"], w.data["mid"] = dict(zip(near, got)), dict(water=got[-2], land_use=got[-1])
     except (net.Unavailable, OSError):
         w.data["near"], w.data["mid"] = {}, {}
-    w.data.update(scans=[None, None], covers=covers, sats=[None] * 4, aerial=None, canopy=[None] * 3, weather=or_none(weather.at, lat, lon, when))
+    w.data.update(scans=[None, None], covers=covers, sats=[None] * 4, aerial=None, canopy=[None] * 3, weather=(or_none(weather.at, lat, lon, when) or [None])[0])
     water.fill(w)
     build._classes(w)
     w.top = [a.copy() for a in w.ground]
