@@ -23,6 +23,7 @@ export type Roads = Part & { surface: { half: number; n: number; of: Uint8Array 
 export async function roads(plot: Plot): Promise<Roads> {
   const { kit } = plot, look = kit.doc.roads as RoadLook, traffic = kit.doc.traffic as TrafficLook, cc = kit.cc ?? '', H = habit(kit), files: Files = {}, doc: Partial<WorldDoc> = {};
   const houses = new Houses(plot.map.building ?? [], plot.reach), wet = wetness(plot, HALF), all = roadsOf(plot, houses, HALF);
+  for (const w of plot.shore?.walls ?? []) for (let i = 0; i + 1 < w.p.length; i++) { const [a, b, c, d] = [0, 1].flatMap((k) => [w.p[i + k][0] + w.n[i + k][0] * 0.3, w.p[i + k][1] + w.n[i + k][1] * 0.3]); houses.edges.put([a, b, c, d], Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)); }
   settle(all, plot, wet);
   if (plot.living === 'city') for (const r of all) if (/^(footway|steps|path)$/.test(r.cls) && !r.sub && !r.up && !r.deep) { // an alley, if walls stand close on both sides of most of it
     const l = new Line(r.p), n = Math.max(1, Math.round(l.length / 6));
@@ -40,7 +41,8 @@ export async function roads(plot: Plot): Promise<Roads> {
 
   // ---- ways, and the ground under them
   const ways = waysOf(drive, look), low = ways.filter((q) => !q.roads[0].r.up), high = ways.filter((q) => q.roads[0].r.up), knots = knotsOf(ways, HALF);
-  level(low, plot.lands[0], plot.ground, houses.rings);
+  const onFoot = waysOf(all.filter((r) => !r.up && !r.deep && !r.rail && (r.cls === 'pedestrian' || r.alley)), look);
+  level([...low, ...onFoot], plot.lands[0], plot.ground, houses.rings);
   const over = spans(high, all.filter((r) => r.up && !r.rail && !CARRIAGE.has(r.cls)), low, plot, wet), raised = new Map<Road, (s: number) => number>();
   for (const b of over) { if (b.way) { b.way.deck = b.deck; for (const { r, at } of b.way.roads) raised.set(r, (s) => b.deck(at + s)); } else raised.set(b.road, b.deck); }
 
@@ -169,7 +171,10 @@ function views(plot: Plot, on: Road[], houses: Houses, wet: (x: number, z: numbe
       const c = Math.cos(0.12), e = Math.sin(0.12), far = Math.min(clear(x, z, u[0], u[1]), 1.5 * clear(x, z, u[0] * c - u[1] * e, u[1] * c + u[0] * e) + 30, 1.5 * clear(x, z, u[0] * c + u[1] * e, u[1] * c - u[0] * e) + 30);
       let lined = 0;
       for (let k = 1; k <= 4; k++) { const q = [x + u[0] * k * 16, z + u[1] * k * 16]; for (const f of [-1, 1]) if (houses.ray(q[0], q[1], -u[1] * f, u[0] * f, 26) < Infinity) lined += 0.125; }
-      const score = 1.6 * Math.min(1, far / 110) + 1.3 * lined + kind - (far < 25 ? 1.5 : 0) - ((way > 0 ? l.length - s : s) < 20 ? 0.4 : 0) + 0.25 * dice(plot.seed, Math.round(x), Math.round(z));
+      // (a wall or a roof a step away fills the picture, however far one sees past it)
+      let shut = 0;
+      for (let k = -4; k <= 4; k++) { const a = k * 0.16, d = clear(x, z, u[0] * Math.cos(a) - u[1] * Math.sin(a), u[1] * Math.cos(a) + u[0] * Math.sin(a)); shut += Math.max(0, 1 - d / 6) / 9; }
+      const score = -2.2 * shut + 1.6 * Math.min(1, far / 110) + 1.3 * lined + kind - (far < 25 ? 1.5 : 0) - ((way > 0 ? l.length - s : s) < 20 ? 0.4 : 0) + 0.25 * dice(plot.seed, Math.round(x), Math.round(z));
       const ahead = Math.min(far, 60), slope = Math.atan2(plot.ground(x + u[0] * ahead, z + u[1] * ahead) - plot.ground(x, z), ahead) * D;
       all.push({ x, z, yaw: (Math.atan2(u[0], -u[1]) * D + 360) % 360, score, name: r.name ? `Along ${r.name}` : 'Along the road', pitch: Math.max(-12, Math.min(14, slope * 0.7 + 3.2)) });
     }

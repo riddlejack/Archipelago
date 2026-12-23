@@ -6,6 +6,7 @@ import { Frame } from './frame';
 import { ground, type Aside } from './ground';
 import { heights } from './heights';
 import { infill } from './infill';
+import { embank } from './quays';
 import type { raise } from './helper';
 import { dice, overland, survey, told, turn, type Files, type Kit, type Living, type Plot, type Shape } from './plot';
 import { roads } from './roads';
@@ -104,7 +105,7 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
   for (const s of [...buildings, ...segments, ...base, ...places]) (map[s.layer] ??= []).push(s);
   // (what cooks underground gets no roof, and nobody walks on a tunnel)
   map.building = (map.building ?? []).filter((b) => b.props.is_underground !== true);
-  const plot: Plot = { frame, kit, living: how, yards: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, ground: overland(H.lands) }, sats = [sat, sat, wide, wide], files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
+  const plot: Plot = { frame, kit, living: how, yards: null, shore: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, ground: overland(H.lands) }, sats = [sat, sat, wide, wide], files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
   // the coarser maps say the least where the finer ones begin: each ring its own, the near one with the middle's under it
   const layers = [[...mid.filter((s) => s.layer === 'land_cover'), ...base], mid, far, hor];
 
@@ -114,11 +115,13 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
   step({ part: 'roads', done: 0.1 });
   const unseen = infill(plot);
   plot.yards = yards(plot);
+  plot.shore = wet.shore;
+  embank(plot);
   const way = await roads(plot);
   Object.assign(files, way.files); mark('roads');
   step({ part: 'roads', done: 1, say: laidWith(kit) });
   step({ part: 'houses', done: 0.1 });
-  const raising = o.raise({ lat, lon, kit, living: how, yards: plot.yards, seed: plot.seed, lands: H.lands, sea: plot.sea, map, reach: REACH });
+  const raising = o.raise({ lat, lon, kit, living: how, yards: plot.yards, shore: null, seed: plot.seed, lands: H.lands, sea: plot.sea, map, reach: REACH });
   raising.catch(() => null); // (whoever waits for it below hears of it)
   step({ part: 'ground', done: 0.1 });
   const land = ground(plot, layers, sats, wet.wet, way.surface);

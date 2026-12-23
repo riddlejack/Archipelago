@@ -3,7 +3,7 @@
 import { Earcut } from 'three/src/extras/Earcut.js';
 import type { WaterDoc } from '../water';
 import { drop } from './frame';
-import type { Files, Part, Plot, Rgb, Shape } from './plot';
+import type { Files, Part, Plot, Rgb, Shape, Shore } from './plot';
 import { turn, within } from './plot';
 import { at, blur, distance } from './raster';
 import { fill } from './roads-field';
@@ -15,7 +15,7 @@ const PURE = [0.35, 0.06, 0.02], CLEAR: Record<string, Rgb> = { sea: [0.006, 0.0
 const RUNS = new Set(['river', 'stream', 'canal', 'tidal_channel', 'ditch', 'drain', 'brook']);
 const NOT = new Set(['physical', 'spring', 'waterfall', 'wastewater', 'human_made/fish_pass']);
 
-export type Water = Part & { /** a ring's cells that lie under water */ wet: (Uint8Array | null)[]; line: string };
+export type Water = Part & { shore: Shore | null; /** a ring's cells that lie under water */ wet: (Uint8Array | null)[]; line: string };
 
 /** From the colour seen looking down: what the deep water sends back, and what a metre of it takes (water.py's `optics`). */
 function optics(seen: ArrayLike<number>): { back: number[]; takes: number[] } {
@@ -68,7 +68,7 @@ export function water(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wind
     const ring = strip(p, w / 2);
     if (ring) bodies.push({ name: null, kind: 'river', runs: true, sea: false, parts: [{ p: [ring], ring: 0 }], area: (w * p.length) / 2, level: 0 });
   }
-  if (!bodies.length) return { files, doc: {}, wet, line: '' };
+  if (!bodies.length) return { files, doc: {}, wet, line: '', shore: null };
 
   // ---- which cells are wet, whose they are, and at what level
   const doc: WaterDoc = { bodies: [], wind, maps: [], reach: FAR }, pos: number[] = [], idx: number[] = [], who: number[] = [], runLevel: (Float32Array | null)[] = [null, null, null], seaCells: (Uint8Array | null)[] = [null, null, null], fresh = [false, false, false];
@@ -183,8 +183,9 @@ export function water(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wind
     const o = open(plot, seaCells), b = bodies.find((q) => q.sea)!, c = look(b);
     doc.sea = { level: +seaAt.toFixed(2), back: c.back, takes: c.takes, ...o, surf: null };
   }
-  const names = [...new Set(still.filter((b) => b.name && b.kind !== 'pool').map((b) => b.name))].slice(0, 2);
-  return { files, wet, doc: { water: doc, ocean: sea ? { level: +seaAt.toFixed(2) } : null }, line: names.length ? names.join(', ') : sea ? 'The sea' : `${still.length} waters` };
+  const names = [...new Set(still.filter((b) => b.name && b.kind !== 'pool' && b.parts.some((q) => q.ring < 2)).map((b) => b.name))].slice(0, 2);
+  const near = bodies.flatMap((b) => (b.kind === 'pool' || b.area < 400 ? [] : b.parts.filter((q) => q.ring === 0).flatMap((q) => q.p))), shore = wet[0] && near.length ? { banks: near, wet: wet[0], level: stillLevel[0], firm: null, walls: [] } : null;
+  return { files, wet, shore, doc: { water: doc, ocean: sea ? { level: +seaAt.toFixed(2) } : null }, line: names.length ? names.join(', ') : sea ? 'The sea' : `${still.length} waters` };
 }
 
 const nearSea = (own: Uint8Array, o: number, n: number): boolean => { const i = o % n, j = Math.floor(o / n); for (const r of [6, 16, 30]) for (const [a, b] of [[r, 0], [-r, 0], [0, r], [0, -r], [r, r], [-r, -r], [r, -r], [-r, r]]) { const q = i + a, k = j + b; if (q >= 0 && k >= 0 && q < n && k < n && own[k * n + q]) return true; } return false; };

@@ -10,7 +10,7 @@ const ASPHALT = 3, PAVING = 4, GRAVEL = 7, SOIL = 0, COBBLE = 12;
 export function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLike<number>[][] = []): void {
   const { n, cell, half, h } = land, sum = new Float32Array(n * n), all = new Float32Array(n * n), near = new Float32Array(n * n), soft = 2.5;
   for (const q of ways) {
-    const L = q.line.length, m = Math.max(3, Math.round(L / 2) + 1), reach = q.half + (q.kerbed ? 3.2 : 1.6), wide = q.town ? 2.5 : 5, y: number[] = [], p: [number, number][] = [], r: [number, number][] = [];
+    const L = q.line.length, m = Math.max(3, Math.round(L / 2) + 1), reach = q.half + (q.kerbed ? 3.2 : 1.6), wide = q.town ? (q.half < 3.2 ? 6 : 3.5) : 5, y: number[] = [], p: [number, number][] = [], r: [number, number][] = [];
     for (let i = 0; i < m; i++) {
       const s = (L * i) / (m - 1), v = [-1, 0, 1].map((t) => ground(...q.line.at(s, t))).sort((a, b) => a - b), w = q.line.way(s, 0.75);
       p.push(q.line.at(s)); y.push(v[1]); r.push([-w[1], w[0]]);

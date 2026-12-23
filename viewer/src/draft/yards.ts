@@ -138,13 +138,19 @@ export function drives(plot: Plot, all: Yards, field: Field, k: Kerbs, sq: { at:
     const ex = g.x + g.nx * L, ez = g.z + g.nz * L, kerb = round(ex, ez).filter((o) => Math.hypot(P[o] - ex, P[o + 1] - ez) < w + 2.4), walk = kerb.length ? Math.max(...kerb.map((o) => P[o + 4])) : 0;
     for (const o of kerb) { const off = Math.abs((P[o] - ex) * tx + (P[o + 1] - ez) * tz); P[o + 5] = Math.min(P[o + 5], 0.02 + (P[o + 10] - 0.02) * Math.min(1, Math.max(0, (off - w) / 1.1))); }
     // behind a walk along the kerb it comes down from that; with grass there it runs on to the kerb itself
-    const to = walk > 0.5 ? L - walk + 0.05 : L - (kerb.length ? 0.14 : -0.1), n = Math.max(2, Math.round(to / 1.1)), first = sq.at.length / 9, tone = 0.8 + 0.3 * dice(id, 'tone'), tint = kind === TAR ? [0.09 * tone, 0.09 * tone, 0.092 * tone] : kind === BLOCKS ? (u * 7 % 1 < 0.5 ? [0.24 * tone, 0.17 * tone, 0.14 * tone] : [0.26 * tone, 0.245 * tone, 0.225 * tone]) : [0.36 * tone, 0.345 * tone, 0.32 * tone];
+    const to = walk > 0.5 ? L - walk + 0.05 : L - (kerb.length ? 0.14 : -0.1), tone = 0.8 + 0.3 * dice(id, 'tone'), tint = kind === TAR ? [0.128 * tone, 0.126 * tone, 0.124 * tone] : kind === BLOCKS ? (u * 7 % 1 < 0.5 ? [0.24 * tone, 0.17 * tone, 0.14 * tone] : [0.26 * tone, 0.245 * tone, 0.225 * tone]) : [0.36 * tone, 0.345 * tone, 0.32 * tone];
     if (to < 2) continue;
-    for (let i = 0; i <= n; i++) {
-      const s = (to * i) / n, flare = kerb.length && walk < 0.5 ? Math.max(0, s - (to - 1.4)) * 0.45 : 0, y = 0.034 + (walk > 0.5 ? (high + 0.012) * Math.max(0, 1 - (to - s) / 2.4) : 0);
-      for (const t of [-w - flare, 0, w + flare]) sq.at.push(g.x + g.nx * s + tx * t, g.z + g.nz * s + tz * t, y, s, t, kind, tint[0], tint[1], tint[2]);
-      if (i) for (const c of [0, 1]) { const a = first + (i - 1) * 3 + c, b = a + 1, d = a + 3, e = a + 4; sq.index.push(a, b, d, b, e, d); }
-    }
+    // where the street's own ground begins the town has poured the mouth of it in concrete, whatever the rest is
+    const mouth = kind !== CONCRETE && kerb.length && /^(US|CA|AU|NZ)$/.test(plot.kit.cc) ? Math.max(to * 0.5, to - 2.3) : to, lay = (from: number, till: number, of: number, [r, g_, b_]: number[]): void => {
+      const n = Math.max(2, Math.round((till - from) / 1.1)), first = sq.at.length / 9;
+      for (let i = 0; i <= n; i++) {
+        const s = from + ((till - from) * i) / n, flare = kerb.length && walk < 0.5 ? Math.max(0, s - (to - 1.4)) * 0.45 : 0, y = 0.034 + (walk > 0.5 ? (high + 0.012) * Math.max(0, 1 - (to - s) / 2.4) : 0);
+        for (const t of [-w - flare, 0, w + flare]) sq.at.push(g.x + g.nx * s + tx * t, g.z + g.nz * s + tz * t, y, s, t, of, r, g_, b_);
+        if (i) for (const c of [0, 1]) { const a = first + (i - 1) * 3 + c, b = a + 1, d = a + 3, e = a + 4; sq.index.push(a, b, d, b, e, d); }
+      }
+    };
+    lay(0, mouth, kind, tint);
+    if (mouth < to) lay(mouth, to, CONCRETE, [0.36 * tone, 0.35 * tone, 0.325 * tone]);
     out.rings.push([-1, 1, 1, -1].flatMap((t, i) => { const s = i < 2 ? 0 : to; return [g.x + g.nx * s + tx * w * t, g.z + g.nz * s + tz * w * t]; }));
     out.mouths.push([ex, ez]);
     if (L - walk > 6.4) for (const c of g.half > 2 ? [-1.2, 1.2] : [0]) if (dice(id, 'car', c) < 0.42) { const s = 3.1 + Math.min(3, L - walk - 6.2) * dice(id, 'back', c), out_ = dice(id, 'nose', c) < 0.75 ? -1 : 1; out.cars.push([g.x + g.nx * s + tx * c, g.z + g.nz * s + tz * c, Math.atan2(g.nx * out_, g.nz * out_)]); }

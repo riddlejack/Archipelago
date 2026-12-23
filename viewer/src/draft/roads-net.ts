@@ -193,9 +193,14 @@ export class Houses {
     return best;
   }
   /** how far one gets that way before a wall; Infinity if none is hit */
-  ray(x: number, z: number, dx: number, dz: number, most: number): number {
+  ray(x: number, z: number, dx: number, dz: number, most: number): number { return this.hits(this.sides, x, z, dx, dz, most); }
+  /** the edges of quays, where a pavement ends though one sees on */
+  readonly edges = new Files<Side>(8);
+  /** how far one can walk that way: to a wall, or to the edge of a quay */
+  room(x: number, z: number, dx: number, dz: number, most: number): number { return Math.min(this.ray(x, z, dx, dz, most), this.hits(this.edges, x, z, dx, dz, most)); }
+  private hits(sides: Files<Side>, x: number, z: number, dx: number, dz: number, most: number): number {
     let best = Infinity;
-    for (let s = 0; s < most + 7; s += 7) for (const [ax, az, bx, bz] of this.sides.near(x + dx * Math.min(s, most), z + dz * Math.min(s, most), 4)) {
+    for (let s = 0; s < most + 7; s += 7) for (const [ax, az, bx, bz] of sides.near(x + dx * Math.min(s, most), z + dz * Math.min(s, most), 4)) {
       const ex = bx - ax, ez = bz - az, det = dx * ez - dz * ex;
       if (Math.abs(det) < 1e-9) continue;
       const u = ((ax - x) * ez - (az - z) * ex) / det, v = ((ax - x) * dz - (az - z) * dx) / det;
