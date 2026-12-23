@@ -308,11 +308,11 @@ def _down(w, one: dict) -> None:
     foot = np.where(seen, shut.argmax(0), 0)
     foot = np.where(seen, ndimage.minimum_filter1d(np.where(seen, foot, 10**6), 9), 0)
     rows = np.arange(H)[:, None]
-    bay, own = shut & ~small & ~other, np.where(seen, shut.argmax(0), -1)
+    bay = shut & ~small & ~other
     shut |= seen[None] & (rows >= foot[None] - k) & (rows <= np.where(seen, shut.argmax(0), 0)[None])
     shut &= ~ndimage.binary_erosion(other, iterations=2) | small
     land = _land(w, one, f)
-    toe = _toe(land, own, f * c) & ~small & ~other
+    toe = _toe(land, np.where(small.any(0), small.argmax(0), -1), f * c) & ~small & ~ndimage.binary_erosion(other, iterations=5)  # (a little way in behind the next one, or a slot is left between the two)
     shut |= toe
     # with nothing of it further down and no wall in the land either, the land's own rock (cliffs.py) knows more than what is made up here
     apart = ndimage.distance_transform_edt(~small) * f * c

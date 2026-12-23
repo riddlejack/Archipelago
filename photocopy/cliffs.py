@@ -735,6 +735,15 @@ def _tint(w, r: int, bedded: float) -> np.ndarray:
                 hue = np.median(c[beside], 0)
                 q = q * (1 - dry) + dry * hue * l / max(hue @ [.3, .6, .1], 1e-3)
                 l = q @ [.3, .6, .1]
+        # the beach at the foot of soft cliffs is what the sea made of them, and lies open to the sky where the wall is a sliver in its own shade.
+        # (black lava has white beaches, of shells: only of a rock that itself was laid down as grains)
+        told = w.fact("rock")
+        grains = sum((told.shares or {}).get(n, 0) for n in ("limestone", "karst", "sandstone", "chalk", "conglomerate")) if told else 0
+        beach = ndimage.binary_dilation(face, iterations=max(3, int(90 / g.cell))) & (k == surface.SAND) & (ground(w, r) + w.origin_elevation > 1.5) if grains > .6 and w.data.get("ocean") else np.zeros(1, bool)
+        if beach.sum() * g.cell**2 > 2500:
+            sand = np.median(c[beach], 0)
+            q = q * .2 + .8 * sand * l / max(sand @ [.3, .6, .1], 1e-3)
+            l = q @ [.3, .6, .1]
         q = l + (q - l) * max(np.interp(q[0] / max(q[2], 1e-3), [1.35, 1.9], [.35, 1]), desert, dry)
         seen = q / max(l, 1e-3) * np.clip(1.05 * l, .05, .5) * (.84 + .16 * bedded)
         # a wide face was seen itself; of any other the kind of rock knows more than the grass and gravel round it
@@ -859,7 +868,7 @@ def _tile(w, r, rock: Rock, tint, x0: float, z0: float, side: float, v: float, l
     if w.data.get("upright"):
         lean = g.sample(_about(w, r, s, "low"), X, Z), g.sample(_about(w, r, s, "high"), X, Z), facing(w, X, Z)
     else:
-        lean = _undercut(look, rock, h, X, Z, v, w, r)
+        lean = _undercut(look, rock, X, Z, v, w, r, s)
     near = ndimage.maximum_filter(S, max(3, int((3 if lean is None else 15) / v) | 1)) > .05  # past all that is shown, or its edge would show too
     T = None if look["bare"] is None else g.sample(look["bare"], X, Z)
     if T is not None:
@@ -881,14 +890,8 @@ def _tile(w, r, rock: Rock, tint, x0: float, z0: float, side: float, v: float, l
             up = np.clip((y[None, :, None] - base[:, None, :] - 1) / foot[:, None, :], 0, 1)
             up = far[:, None, :] * up * up * (3 - 2 * up)
             dx, dz = up * dx[:, None, :], up * dz[:, None, :]
-        A = np.arange(len(t), dtype=np.float32)
         out_ = lambda q: g.sample(q, X[:, None, :] - dx, Z[:, None, :] - dz)  # what is moved in may come from past the edge of this square
-        at = [np.broadcast_to(A[:, None, None], b.shape) - dx / v, np.broadcast_to(A[None, None, :], b.shape) - dz / v]
-        moved = lambda q: ndimage.map_coordinates(q.astype(np.float32), at, order=1, mode="nearest")
-        if sure is None:
-            h3, i3 = moved(h), moved(inv)
-        else:
-            h3, i3 = out_(H), out_(_about(w, r, s, "across"))
+        h3, i3 = out_(H), out_(_about(w, r, s, "across"))
         b = np.where(np.abs(dx) + np.abs(dz) > .02, (y[None, :, None] - h3) * i3, b)
     stack = upright.about(w, X, y, Z)
     if stack is not None:
@@ -901,15 +904,16 @@ def _tile(w, r, rock: Rock, tint, x0: float, z0: float, side: float, v: float, l
     I = np.nonzero(band)
     px, py, pz = X[I[0], I[2]], y[I[1]], Z[I[0], I[2]]
     # a low bank breaks into small steps, a wall into great ones
-    size = np.clip(ndimage.maximum_filter(h, max(3, int(24 / v) | 1)) - ndimage.minimum_filter(h, max(3, int(24 / v) | 1)), 4, 40)[I[0], I[2]]
+    tall = g.sample(_about(w, r, s, "high"), X, Z) - g.sample(_about(w, r, s, "low"), X, Z)
+    size = np.clip(tall, 4, 40)[I[0], I[2]]
     size = (.55 + .45 * np.clip((size - 6) / 22, 0, 1)) * look["loose"]
     # and what leans back is worn: standing on it one looks along it, and every step in it is a spike
     size = size * (.35 + .65 * np.clip((.74 - inv[I[0], I[2]]) / .2, 0, 1))
     out, deep, bed = rock.out(px, py, pz, v, size, None if rock.stone is None else facing(w, px, pz), 0 if sure is None else sure[I[0], I[2]])
-    M = S[I[0], I[2]] if lean is None else moved(S)[I] if len(lean) != 3 else np.maximum(out_(steep), S_[:, None, :])[I]
+    M = S[I[0], I[2]] if lean is None else np.maximum(out_(steep), S_[:, None, :])[I]
     keep = np.clip((M - .12) / .5, 0, 1)
-    cap = ndimage.maximum_filter(h, max(3, int(round(2.4 / v)) * 2 + 1))
-    cap = cap[I[0], I[2]] if lean is None else moved(cap)[I] if len(lean) != 3 else out_(_about(w, r, s, "cap"))[I]
+    cap = _about(w, r, s, "cap")
+    cap = g.sample(cap, X, Z)[I[0], I[2]] if lean is None else out_(cap)[I]
     if stack is not None:
         cap = np.where(stack[0][I[0], I[2]], stack[3][I[0], I[2]] + .5, cap)
     worn = np.clip((cap - py) / 2.2, 0, 1)  # weather rounds the brink
@@ -982,26 +986,31 @@ def facing(w, x, z) -> tuple[np.ndarray, np.ndarray]:
     return nx / m, nz / m
 
 
-def _undercut(look, rock: Rock, h, X, Z, v: float, w, r):
+def _undercut(look, rock: Rock, X, Z, v: float, w, r, s: float):
     """The sea eats a cliff at its foot. No survey from above sees that, so only a coarse one leaves room for it: how far out the wall
-    stands over its foot at each column, which way is out, how high its foot is, and how high the hollow goes. None where there is nothing of the kind."""
+    stands over its foot at each column, which way is out, how high its foot is, and how high the hollow goes. None where there is nothing of the kind.
+    All of it is told by the whole ring, never by one square of the skin: two that meet have to agree."""
     sea = look["sea"]
     if sea is None or v > 2 or look["native"] < 2.5:  # no survey from the air ever sees one, but a fine one leaves less room
         return None
-    k = int(14 / v) * 2 + 1
-    lo, hi = ndimage.minimum_filter(h, k), ndimage.maximum_filter(h, k)
-    tall = hi - np.maximum(lo, sea)
-    far = np.clip((sea + 13 - lo) / 5, 0, 1) * np.clip((tall - 10) / 14, 0, 1) * min(1, look["native"] / 3)
-    far = far * np.clip(np.hypot(X, Z) / 30 - 1, 0, 1)  # nothing pushed out under the photographer's feet
-    if far.max() < .1:
-        return None
-    n = rock.n
-    far = 5 * ndimage.gaussian_filter(far, 2 / v) * np.clip(n[2](X / 34, X * 0 + .3, Z / 34) * 1.5 + .75, 0, 1)
-    g = look["grid"]
-    gx, gz = np.gradient(g.sample(_smooth(w, r, 5 / g.cell), X, Z), v)
-    m = np.maximum(np.hypot(gx, gz), .05)
-    base = ndimage.gaussian_filter(np.maximum(lo, sea), 3 / v)
-    return far, -gx / m, -gz / m, base, np.clip(.38 * tall, 4, 14) * (1 + .35 * n[0](X / 19, X * 0 + .7, Z / 19))
+    k, g = ("eaten", r, s), look["grid"]
+    a = _cache.get(k)
+    if a is None:
+        h, n, c = _smooth(w, r, s), rock.n, g.cell
+        x, z = (q.astype(np.float32) for q in np.broadcast_arrays(*g.centres()))
+        wide = int(7 / c) * 2 + 1
+        lo, hi = ndimage.minimum_filter(h, wide), ndimage.maximum_filter(h, wide)
+        tall = hi - np.maximum(lo, sea)
+        far = np.clip((sea + 13 - lo) / 5, 0, 1) * np.clip((tall - 10) / 14, 0, 1) * min(1, look["native"] / 3)
+        far = far * np.clip(np.hypot(x, z) / 30 - 1, 0, 1)  # nothing pushed out under the photographer's feet
+        on = np.nonzero(ndimage.maximum_filter(far, int(9 / c) * 2 + 1) > 0)
+        noise = lambda f, m, y: (q := np.zeros(h.shape, np.float32)).__setitem__(on, f(x[on] / m, x[on] * 0 + y, z[on] / m)) or q
+        far = 5 * ndimage.gaussian_filter(far, 2 / c) * np.clip(noise(n[2], 34, .3) * 1.5 + .75, 0, 1)
+        gz, gx = np.gradient(_smooth(w, r, 5 / c), c)
+        m = np.maximum(np.hypot(gx, gz), .05)
+        a = _cache[k] = [q.astype(np.float32) for q in (far, -gx / m, -gz / m, ndimage.gaussian_filter(np.maximum(lo, sea), 3 / c), np.clip(.38 * tall, 4, 14) * (1 + .35 * noise(n[0], 19, .7)))]
+    far = g.sample(a[0], X, Z)
+    return None if far.max() < .02 else (far, *(g.sample(q, X, Z) for q in a[1:]))
 
 
 _cache: dict = {}
