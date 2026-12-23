@@ -55,6 +55,31 @@ export class Afar {
     return layOf(this.column, x, z);
   }
 
+  /** Where rock without beds is broken small, high, and where it stands in whole slabs, low. */
+  private shattered(p: N): N {
+    return texture(noiseTexture(), p.xz.add(p.y.mul(vec2(0.6, -0.8))).div(420)).r.mul(0.65).add(texture(noiseTexture(), p.xz.mul(vec2(1, -1)).add(p.y.mul(0.9)).div(131)).b.mul(0.35)).toVar();
+  }
+
+  /** Long joints that run through a whole wall, for `read`: of planes across `across`, about `size` metres apart, each as `wide` or half or twice that and `deep` as
+   *  a hollow is dark, which `open` is multiplied by. Gives a number for the slab the point is in, 0 to 1. */
+  private joints(p: N, foot: N, w: N, open: N, tint: N): (across: THREE.Vector3, along: THREE.Vector3, size: number, wide: number, deep: N, salt: number) => N {
+    const bend = texture(noiseTexture(), p.xz.add(p.y.mul(vec2(0.5, -0.7))).div(510)).rg.sub(0.5).toVar(), rag = texture(noiseTexture(), p.xz.add(p.y).div(83)).g.add(0.35).toVar();
+    const chaos = (q: N) => fract(sin(q.mul(12.9898)).mul(43758.5453));
+    return (across, along, size, wide, deep, salt) => {
+      const x = dot(p, vec3(across)).add(bend.x.mul(size * 0.55)).toVar(), u = x.div(size).toVar(), i = floor(u).toVar();
+      const end = (i: N) => i.add(chaos(i.add(salt)).sub(0.5).mul(0.76)).toVar(), a = end(i), b = end(i.add(1));
+      const at = i.add(step(b, u)).sub(step(u, a)).toVar(), lo = abs(u.sub(a)), hi = abs(u.sub(b)), which = i.add(step(hi, lo)).toVar();
+      // none runs on for ever, and not all of them are open
+      const run = dot(p, vec3(along)).div(size * 3.1).add(chaos(which.mul(1.7).add(salt)).mul(7)).toVar(), part = floor(run), t = fract(run);
+      const holds = step(0.34, chaos(which.mul(3.3).add(part.mul(5.9)).add(salt))).mul(smoothstep(0, 0.12, t)).mul(smoothstep(1, 0.8, t)).toVar();
+      const gape = chaos(which.mul(9.1).add(salt)).mul(1.1).add(0.45).mul(wide).mul(rag).toVar(), seen = max(foot.mul(0.75), gape).toVar();
+      const dark = exp(min(lo, hi).mul(size).div(seen).pow(2).negate()).mul(gape.div(seen)).mul(holds).mul(deep).mul(w).toVar();
+      open.mulAssign(dark.oneMinus());
+      tint.mulAssign(dark.mul(0.75).oneMinus()); // (no sun gets down there either)
+      return chaos(at.mul(7.7).add(salt));
+    };
+  }
+
   /** Rock at `p` that looks toward `n`: the share of its colour that is its own, how much its face turns from `n`, and how open it lies. `lay` as above,
    *  `dx` and `dy` its steps to the next pixels, `bare` how much of it is rock and no slope, `on` how much of all this is wanted. */
   read(p: N, n: N, lay: N, dx: N, dy: N, bare: N, on: N): { tint: N; grad: N; open: N } {
@@ -98,7 +123,19 @@ export class Afar {
             open.addAssign(r.open.sub(0.5).clamp(-0.4, 0.2).mul(w.mul(1.1)));
             tint.mulAssign(mix(float(1), r.tint.g.clamp(0.4, 1.5), this.beds ? w.mul(away.mul(-0.3).add(0.55)) : w.mul(0.8)));
           };
-          if (chance.on) lay_(k.add(step(dice(2), t)), w);
+          if (this.massive) {
+            // the finest marks one can see are as large on the screen everywhere, and a mountain of them is crumpled paper. It is whole slabs that hardly break,
+            // and here and there a shattered stretch
+            const fine = w.mul(smoothstep(0.42, 0.68, this.shattered(p)).mul(0.6).add(0.2)).toVar(), far = w.mul(smoothstep(0.12, 0.5, foot)).mul(0.55).toVar();
+            if (chance.on) {
+              const its = k.add(step(dice(2), t)).toVar();
+              lay_(its, fine);
+              lay_(its.add(1), far);
+            } else {
+              lay_(k, fine.mul(t.oneMinus()));
+              lay_(k.add(1), fine.mul(t).add(far.mul(t.oneMinus())));
+            }
+          } else if (chance.on) lay_(k.add(step(dice(2), t)), w);
           else { lay_(k, w.mul(t.oneMinus())); lay_(k.add(1), w.mul(t)); }
         });
       }
@@ -123,13 +160,32 @@ export class Afar {
           const hard = chaos(course.at.add(1).mul(1.91)), roof = float(8).sub(course.below).max(0).div(1.6).negate();
           open.mulAssign(max(gap(a.edge), gap(b.edge)).mul(thin).mul(0.75).mul(w).oneMinus());
           open.mulAssign(exp(roof).mul(hard).mul(0.5).mul(w).oneMinus());
+          // and a few run through bed after bed, from the brink to the foot
+          const set = this.joints(p, foot, w, open, tint), up = new THREE.Vector3(0, 1, 0);
+          const one = set(new THREE.Vector3(0.83, 0, 0.56), up, 72, 2.8, float(0.9), 2.3).toVar(), two = set(new THREE.Vector3(-0.56, 0, 0.83), up, 95, 2.4, float(0.85), 8.9).toVar();
+          grad.addAssign(vec3(one.sub(0.5), 0, two.sub(0.5)).mul(0.5).mul(w));
+          tint.mulAssign(one.add(two).sub(1).mul(0.16).mul(w).add(1));
+        });
+      }
+      if (this.massive) {
+        // what does break it is long: few steep joints run through it from shoulder to foot, open and black, with slabs between that lean and weather each a little
+        // in its own way; and smaller ones across them where it is shattered
+        const w = on.mul(face).mul(smoothstep(0.12, 0.4, foot)).toVar();
+        If(w.greaterThan(0.01), () => {
+          const broken = smoothstep(0.42, 0.68, this.shattered(p)).toVar(), set = this.joints(p, foot, w, open, tint);
+          const one = set(new THREE.Vector3(0.80, 0.22, 0.56), new THREE.Vector3(-0.18, 0.97, -0.13), 105, 5.2, float(0.95), 1.3).toVar();
+          const two = set(new THREE.Vector3(-0.55, 0.30, 0.78), new THREE.Vector3(0.17, 0.95, -0.25), 150, 4.0, float(0.9), 7.9).toVar();
+          const big = smoothstep(26, 9, foot.mul(12)).toVar(); // (what is under a dozen pixels wide fades into the slab)
+          const three = set(new THREE.Vector3(0.30, 0.93, -0.20), new THREE.Vector3(0.9, -0.25, 0.35), 26, 0.9, broken.mul(0.55).add(0.12).mul(big), 4.1).toVar();
+          grad.addAssign(vec3(one.sub(0.5), three.sub(0.5).mul(0.5).mul(broken).mul(big), two.sub(0.5)).mul(0.34).mul(w));
+          tint.mulAssign(one.mul(0.55).add(two.mul(0.45)).sub(0.5).mul(0.42).mul(w).add(1));
         });
       }
       // what runs along its own normal turns nothing, and what has turned a lot is not turned as much again
       grad.subAssign(n.mul(dot(grad, n)));
       grad.divAssign(max(dot(grad, grad).mul(0.12).add(1), 1));
     });
-    return { tint, grad, open: open.clamp(0.3, 1) };
+    return { tint, grad, open: open.clamp(0.12, 1) };
   }
 }
 
@@ -145,6 +201,19 @@ export function patches(doc: SnowDoc, p: N, seen: N, steep: N, stands: N, gully:
   const at = n(410, 0.13).r.sub(0.5).mul(0.7).add(n(97, 0.41).g.sub(0.5).mul(0.6)).add(n(23, 0.77).b.sub(0.5).mul(0.3)).add(steep.mul(1.3)).add(smoothstep(0.66, 0.36, stands).mul(0.7)).sub(gully.mul(0.9)).add(0.46).clamp(0.04, 0.96).toVar();
   const soft = smoothstep(4, 60, foot).mul(0.16).add(0.035);
   return { snow: smoothstep(soft.negate(), soft, share.sub(at)).mul(step(0.01, share)), bare: mix(seen, grey.mul(texture(noiseTexture(), p.xz.div(173)).g.mul(0.5).add(0.75)), smoothstep(0, 0.35, share)) };
+}
+
+/** Grass and heath on a mountain wall. A satellite's cell that is half of each comes out a greyish green, and its cells run into one another like wet paint. But a
+ *  spot is rock or it is green: the green is given to the ledges, the gullies and what leans back, with an edge, and the rock beside it gets its own grey again. `steep`, `stands`, `gully` and
+ *  `foot` as in `patches`. */
+export function turf(p: N, seen: N, steep: N, stands: N, gully: N, foot: N, on: N): N {
+  const light = seen.dot(vec3(0.3, 0.6, 0.1)).max(1e-3).toVar(), share = smoothstep(-0.04, 0.34, seen.g.sub(seen.r.mul(0.45).add(seen.b.mul(0.55))).div(light)).toVar();
+  const n = (size: number, by: number) => (texture(noiseTexture(), p.xz.add(p.y.mul(vec2(0.55, -0.6))).div(size).add(by)) as N);
+  const at = n(173, 0.31).g.sub(0.5).mul(0.6).add(n(41, 0.17).r.sub(0.5).mul(0.6)).add(n(9.7, 0.59).b.sub(0.5).mul(0.5)).add(steep.mul(1.5)).add(smoothstep(0.72, 0.45, stands).mul(0.45)).sub(gully.mul(0.8)).add(0.36).clamp(0.05, 0.95).toVar();
+  const soft = smoothstep(1, 24, foot).mul(0.2).add(0.04), grows = smoothstep(soft.negate(), soft, share.sub(at)).toVar();
+  // both keep the light the cell had, and together its hue
+  const rock = vec3(1.07, 1.0, 0.93).mul(light), grass = mix(seen, seen.mul(vec3(0.92, 1.12, 0.62)), 0.7).mul(0.86);
+  return mix(seen, mix(mix(seen, rock, 0.75).mul(1.06), grass, grows), smoothstep(0.02, 0.2, share).mul(smoothstep(1.0, 0.9, share.mul(0.9))).mul(on));
 }
 
 /** How much scrub stands on open ground too far off for plants of their own, in shares of the squares below that have a bush: on scrub, on soil and

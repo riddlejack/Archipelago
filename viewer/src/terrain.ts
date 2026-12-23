@@ -9,7 +9,7 @@ import { noiseTexture } from './noise';
 import { chance, dice } from './pick';
 import { Horizon, MOVE } from './horizon';
 import type { Relief } from './relief';
-import { bushy, patches, scree, scrub, type Afar, type ColumnDoc } from './afar';
+import { bushy, patches, scree, scrub, turf, type Afar, type ColumnDoc } from './afar';
 import { yonder } from './yonder';
 import type { Grain } from './grain';
 import { FOR_KEPT, FOR_LIVE, FOR_MIRROR, SunMaps } from './sun-maps';
@@ -431,6 +431,10 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       col.mulAssign(far.tint);
       up.assign(normalize(up.sub(far.grad)));
       open.mulAssign(far.open);
+    }
+    if (afar && !afar.column) { // the green on a mountain wall has edges
+      const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5)), on = smoothstep(150, 420, dist).mul(smoothstep(0.93, 0.82, n.y)).mul(same(float(2)).oneMinus()).mul(wintry);
+      col.assign(turf(p, col, n.y.sub(up.y), up.y, gully.add(texture(normal, lies).level(3).z.sub(nt.z)), foot, on));
     }
     if (wild?.snow) {
       const off = smoothstep(60, 260, dist).mul(wintry).toVar(), foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5));

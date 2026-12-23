@@ -269,19 +269,35 @@ def bare(g: Ground, grid: Grid, canopy: np.ndarray | None, cover: np.ndarray | N
     return h.astype(np.float32)
 
 
-def heaped(near: Ground, grid: Grid, coarse: np.ndarray, built: np.ndarray) -> float:
-    """How many metres too high a coarser survey (`coarse`, on the same grid) lies in the built-up parts of a place, by a finer one that covers some of it: it has the houses in it,
-    spread out over the streets. Nought where it doesn't, or where nobody can tell. `built` is how much of the ground about has houses, 0 to 1."""
-    known = near.native < 2.6
-    if not .1 < known.mean() < 1:
-        return 0.0
-    known, d = ndimage.binary_erosion(known, iterations=max(1, int(20 / grid.cell))), coarse - near.height
-    town, open_ = known & (built > .6), known & (built < .1)
-    if min(town.sum(), known.sum()) * grid.cell**2 < 3e4:
-        return 0.0
-    base = float(np.median(d[open_])) if open_.sum() * grid.cell**2 > 3e4 else 0.0
-    low, mid = np.percentile(d[town], [25, 50]) - base
-    return float(mid) if low > 1.5 and mid > 3 else 0.0
+def told(near: Ground, grid: Grid) -> np.ndarray:
+    """Where a survey is as fine as it says. Shared tiles are filled up from a coarser one where the fine one ends, and still go by its name: but there the ground has none
+    of the kerbs, steps and furrows that no metre of a town or a field is without."""
+    fine = np.abs(near.height - ndimage.gaussian_filter(near.height, 2 / grid.cell))
+    return (near.native < 2.6) & (ndimage.gaussian_filter(fine, 12 / grid.cell) > .016)
+
+
+def carried(near: Ground, grid: Grid, coarse: np.ndarray, wide: Grid, built: np.ndarray) -> tuple[np.ndarray, np.ndarray] | None:
+    """In a town a coarse survey can be ten metres off, for it saw roofs, or was drawn from old maps. Where a finer one covers some of that town, what it is off by at that one's edge holds on
+    past the edge for as far as there are houses. Gives those metres on the grid `wide` of the coarse one, and how much of each cell of `grid` the finer one knows (0 to 1);
+    None where there is nothing to mend. `built` is how much of the ground about has houses."""
+    r = lambda metres, g: max(1, int(round(metres / g.cell)))
+    known = ndimage.binary_opening(ndimage.binary_closing(told(near, grid), iterations=r(12, grid)), iterations=r(16, grid))
+    sure = ndimage.binary_erosion(known, iterations=r(24, grid))
+    if not .05 < sure.mean() < .95 or known.mean() > .97:
+        return None
+    x, z = wide.centres()
+    m = grid.contains(x, z, 2 * wide.cell) & (grid.sample(sure.astype(np.float32), x, z) > .95)
+    k = r(wide.cell / 2, grid)
+    d = np.where(m, coarse - grid.sample(ndimage.uniform_filter(near.height, 2 * k + 1), x, z), 0)
+    town = m & (built > .6)
+    if town.sum() * wide.cell**2 < 3e4 or np.sqrt((d[town]**2).mean()) < 3:
+        return None
+    w = ndimage.gaussian_filter(m.astype(np.float32), 60 / wide.cell)
+    off = ndimage.gaussian_filter(d, 60 / wide.cell) / np.maximum(w, 1e-4)
+    away, at = ndimage.distance_transform_edt(w < .08, return_indices=True)
+    off = ndimage.gaussian_filter(off[tuple(at)], 40 / wide.cell)
+    far = away * wide.cell
+    return (off * np.exp(-far / (90 + 1100 * np.clip(built * 1.3, 0, 1)))).astype(np.float32), np.clip(ndimage.gaussian_filter(sure.astype(np.float32), 6 / grid.cell) * 2 - .5, 0, 1).astype(np.float32)
 
 
 from . import mapterhorn, national, polar  # noqa: E402  (they read files with read_cog, above)

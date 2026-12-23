@@ -213,17 +213,15 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     w.data["tops"] = {r: dems[r].height for r in (0, 1) if np.median(dems[r].native) > 10 and covers[r] is not None and (covers[r] == 50).mean() > .05}
     under = w.grids[1].window(wide)
     G.append(dem.bare(sheet, wide, *(None if a is None else a[under].repeat(4, 0).repeat(4, 1) for a in (leaves[1] and leaves[1].top, covers[1]))))
-    if covers[0] is not None and covers[1] is not None:  # a coarser survey round a fine one may have the town's houses in it
+    if covers[1] is not None and np.median(dems[1].native) > 5:  # a coarser survey round a fine one may be well off in a town
         g, wider = w.grids[0], w.grids[1]
-        share = ndimage.gaussian_filter((covers[1] == 50).astype(np.float32), 40 / wider.cell)
-        x, z = g.centres()
-        built = wider.sample(share, x, z)
-        if lift := dem.heaped(dems[0], g, wider.sample(G[1], x, z), built):
-            away = ndimage.distance_transform_edt(dems[0].native > 2.6) * g.cell
-            G[0] = (G[0] - lift * built * (1 - np.exp(-away / 90))).astype(np.float32)
-            G[1] = (G[1] - lift * share * (dems[1].native > 2.6)).astype(np.float32)
-            G[-1] = (G[-1] - lift * wider.sample(share, *wide.centres()) * (sheet.native > 2.6)).astype(np.float32)
-            w.note("ground under the town", "inferred", "", f"beyond the finer survey the ground had the houses in it, {lift:.0f} m by what both saw; that much was taken off")
+        if got := dem.carried(dems[0], g, G[1], wider, ndimage.gaussian_filter((covers[1] == 50).astype(np.float32), 40 / wider.cell)):
+            off, sure = got
+            G[1] = G[1] - off
+            x, z = g.centres()
+            G[0] = (G[0] * sure + wider.sample(G[1], x, z) * (1 - sure)).astype(np.float32)
+            G[-1] = (G[-1] - wider.sample(off, *wide.centres())).astype(np.float32)
+            w.note("ground under the town", "inferred", "", f"where the finer survey ends the coarser one was up to {np.abs(off).max():.0f} m off; what it is off by was carried on under the houses")
     log(f"terrain {G[1].min():.0f} to {G[1].max():.0f} m")
 
     # --- LiDAR
@@ -509,6 +507,8 @@ def _classes(w: World):
             sat = surface.relight(sat, k, np.kron(ground, np.ones((2, 2), np.float32)) if r == 0 else ground, grid.cell)
         if sat is not None and sand is not None:
             sat = surface.beach(sat, k == surface.SAND)
+        if sat is not None and r < 2 and (sea := (w.data.get("sea") or {}).get(r)) is not None:
+            sat = surface.undyed(sat, np.kron(sea, np.ones((k.shape[0] // sea.shape[0],) * 2, bool)), g.cell * g.n / k.shape[0])
         det = None
         scan = w.data["scans"][r] if r < 2 else None
         if r == 0 and scan is not None:
@@ -1235,6 +1235,7 @@ def build(w: World, log=None) -> World:
     log("ground painted")
     column.find(w, log)
     blocks.crags(w)
+    relief.cleave(w)
     relief.settle(w)
     w.data.pop("lay")
     if strata.lay(w):

@@ -81,3 +81,16 @@ def test_rock_at_a_wood_s_edge_is_the_hue_of_the_rock():
     assert np.all(out[50:200, 124, 1] < 1.08 * out[50:200, 124, 0])
     assert np.allclose(out[50:200, 124] @ [.3, .6, .1], c[50:200, 124] @ [.3, .6, .1], rtol=.02)
     assert np.allclose(out[:, 128:], c[:, 128:]) and np.allclose(out[:, :100], c[:, :100])
+
+
+def test_the_sea_leaves_no_turquoise_on_dry_rocks():
+    sat = np.full((200, 200, 3), (.22, .20, .17), np.float32)
+    wet = np.zeros((200, 200), bool)
+    wet[:, :80] = True
+    sat[:, :95] = (.05, .22, .24)
+    sat[150:, 95:] = (.10, .18, .05)
+    got = surface.undyed(sat, wet, 4.0)
+    assert (got[wet] == sat[wet]).all() and np.allclose(got[:, 130:], sat[:, 130:])
+    dry = got[20:120, 82:93]
+    assert (dry[..., 0] > dry[..., 2]).all()
+    assert surface.undyed(sat, ~wet & False, 4.0) is sat

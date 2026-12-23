@@ -155,16 +155,21 @@ def test_the_ground_under_treetops():
     assert (dem.bare(laser, g, leaves, None) == seen.height).all()
 
 
-def test_a_coarser_survey_with_houses_in_it_is_found_out_by_a_finer_one():
+def test_what_a_coarse_survey_of_a_town_is_off_by_is_carried_on_past_the_fine_one():
     from photocopy.raster import Grid
     from photocopy.sources import dem
-    g = Grid(512, 256)
+    g, wide = Grid(256, 512), Grid(1024, 256)
     x, z = g.centres()
-    hill, built = x * .03, np.clip((x + 100) / 60, 0, 1)
-    fine = dem.Ground(hill.astype(np.float32), np.where(x < 250, 1, 10).astype(np.float32), np.zeros((256, 256), bool), ["italy"])
-    assert abs(dem.heaped(fine, g, hill + 9 * built, built) - 9) < .5
-    assert dem.heaped(fine, g, hill + 9, built) == 0  # as much too high in the fields: that is no house
-    assert dem.heaped(dem.Ground(fine.height, np.full((256, 256), 10, np.float32), fine.canopy, []), g, hill + 9 * built, built) == 0
+    X, Z = wide.centres()
+    kerbs = .1 * (np.random.default_rng(1).random(x.shape) - .5)
+    fine = dem.Ground(np.where(x < 100, kerbs, 9).astype(np.float32), np.ones(x.shape, np.float32), np.zeros(x.shape, bool), ["mapterhorn"])
+    assert dem.told(fine, g)[:, :300].mean() > .95 and not dem.told(fine, g)[:, 400:].any()  # though it goes by the fine one's name all over
+    town = np.ones(X.shape, np.float32)
+    off, sure = dem.carried(fine, g, np.full(X.shape, 9, np.float32), wide, town)
+    assert abs(wide.sample(off, np.array([0., 200.]), np.array([0., 0.])) - 9).max() < 1.5
+    assert sure[256, 100] == 1 and sure[256, 420] == 0
+    assert dem.carried(fine, g, np.full(X.shape, 9, np.float32), wide, town * 0) is None  # no town, nothing to say
+    assert dem.carried(fine, g, np.zeros(X.shape, np.float32), wide, town) is None  # and here the two agree
 
 
 def test_a_photo_older_than_the_satellite_still_gets_its_colours(monkeypatch):

@@ -367,6 +367,24 @@ def beach(sat: np.ndarray, sand: np.ndarray) -> np.ndarray:
     return np.where(sand[..., None], own * k, sat).astype(np.float32)
 
 
+def undyed(sat: np.ndarray, wet: np.ndarray, cell: float, reach: float = 60) -> np.ndarray:
+    """The satellite's colours without the sea on dry land. Its squares are wide, its tide was another one, and shallow water over sand is turquoise: along a
+    shore that lies on rocks which are dry here. No rock and no plant is bluer than it is red, so there the land's nearest own colour is laid."""
+    if not wet.any():
+        return sat
+    near = ~wet & (ndimage.distance_transform_edt(~wet) * cell < reach)
+    off = near & (sat[..., 2] > 1.02 * sat[..., 0]) & (sat[..., 1] > 1.05 * sat[..., 0]) & (np.ptp(sat, axis=-1) > .06 * sat.mean(-1))
+    own = ~wet & ~off & (sat[..., 0] > 1.04 * sat[..., 2])
+    if not off.any() or own.sum() < 40:
+        return sat
+    far, at = ndimage.distance_transform_edt(~own, return_indices=True)
+    soft = np.stack([ndimage.gaussian_filter(np.where(own, sat[..., b], 0), 12 / cell) / np.maximum(ndimage.gaussian_filter(own.astype(np.float32), 12 / cell), 1e-3) for b in range(3)], -1)
+    laid = np.where((ndimage.gaussian_filter(own.astype(np.float32), 12 / cell) > .05)[..., None], soft, sat[tuple(at)])
+    laid = laid * np.clip(sat.mean(-1) / np.maximum(laid.mean(-1), 1e-3), .7, 1.15)[..., None]
+    much = np.clip(ndimage.gaussian_filter(off.astype(np.float32), 3 / cell) * 1.6, 0, 1) * ~wet
+    return (sat + (laid - sat) * much[..., None]).astype(np.float32)
+
+
 TOLD = (10, 20, 30, 40, 60, 90, 95, 100)  # land covers that may change places where they meet: woods, scrub, grass, fields, bare ground, marsh, mangrove, moss
 
 
