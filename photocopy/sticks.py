@@ -355,7 +355,7 @@ def stand(u: dict, world, image: np.ndarray, alpha: np.ndarray, shown: dict | No
     out, strips, places = [], [], []
     lone = _seen([p for s in find(mask) for p in _parted(image, mask, s)], q, flat, k)
     before = cv2.resize((q > 0).astype(np.float32), (W, H), interpolation=cv2.INTER_NEAREST) > 0
-    for s, near in _nailed(lone, mask):
+    for s, near in _crossed(_nailed(lone, mask), image, k * c.f):
         line = np.array([near[1] - near[0], near[0]])
         got = wood(image, s, before & (alpha > 200))
         if got is None:
@@ -414,7 +414,10 @@ def stand(u: dict, world, image: np.ndarray, alpha: np.ndarray, shown: dict | No
         to = min(lum[i] + (0.85 if lum[i] < all_ else 0.4) * (all_ - lum[i]) + lift, np.log(0.42))
         # (nor do its colours change from hand to hand: that is the sky in a windscreen, or grass shining through)
         lg = np.log(v) - mid[i]
-        lg = lg.mean(-1, keepdims=True) + 0.4 * (lg - lg.mean(-1, keepdims=True))
+        # but where the grey has worn off it is orange and brown: that much warmer than the rest it may be, a hand's breadth at a time
+        off = lg - lg.mean(-1, keepdims=True)
+        warm = np.maximum(cv2.GaussianBlur((off[..., 0] - off[..., 2]).astype(np.float32), (0, 0), 1.5), 0)[..., None]
+        lg = lg.mean(-1, keepdims=True) + 0.4 * off + np.minimum(warm, 0.9) * np.array([0.34, 0.0, -0.34])
         strips[i] = np.minimum(np.exp(lg + to + own + 0.7 * (tint - own)), 0.8).astype(np.float32)
     return out, np.concatenate(strips), taken > 0
 
@@ -479,6 +482,57 @@ def _nailed(sticks: list[tuple[Stick, np.ndarray | None]], mask: np.ndarray) -> 
         if held < 2 and near is None:
             continue
         out.append((Stick(ends[0], ends[1], s.r, s.cut, s.clear, s.bend), np.array(far, float)))
+    return out
+
+
+def _crossed(sticks: list[tuple[Stick, np.ndarray]], image: np.ndarray, f: float) -> list[tuple[Stick, np.ndarray]]:
+    """Where a beam goes across a post one of the two lies in front, and they touch. In front is the one whose edges run on over the other.
+    `f`: the photo's focal length in its own pixels."""
+    lum = np.log(cv2.GaussianBlur(image.astype(np.float32), (0, 0), 1.0).mean(-1) + 8) if image.ndim == 3 else np.log(image.astype(np.float32) + 8)
+    H, W = lum.shape
+    up = lambda s: abs((s.b - s.a)[1]) > 0.9 * s.long
+    out = list(sticks)
+
+    def edges(s: Stick, t: float, half: float) -> float:
+        """How sharply the two edges of this one stand out for `half` pixels either way of a place on it."""
+        d, r = (s.b - s.a) / s.long, float(np.interp(t, np.linspace(0, 1, len(s.r)), s.r))
+        side, P = np.array([-d[1], d[0]]), s.middle(np.array([t]))[0]
+        T = P + np.linspace(-half, half, 25)[:, None] * d
+        at = lambda off: lum[tuple(np.clip(np.round(T + off * side).astype(int), 0, (W - 1, H - 1)).T[::-1])]
+        best = []
+        for way in (-1, 1):  # (its edge may be a pixel or three off)
+            best.append(max(abs(float((at(way * (r + o + 2)) - at(way * (r + o - 2))).mean())) for o in np.linspace(-.2 * r - 1, .2 * r + 1, 7)))
+        return float(np.mean(best))
+    for i, (s, near) in enumerate(out):
+        if up(s) or s.r.mean() < 4:
+            continue
+        want = []
+        for p, theirs in sticks:
+            if not up(p) or p is s:
+                continue
+            M = np.column_stack([s.b - s.a, -(p.b - p.a)])
+            if abs(np.linalg.det(M)) < 0.2 * s.long * p.long:
+                continue
+            t, v = np.linalg.solve(M, p.a - s.a)
+            rs, rp = float(s.r.mean()), float(p.r.mean())
+            if not (1.5 * rp / s.long < t < 1 - 1.5 * rp / s.long and -0.01 < v < 1.01 + rs / p.long):
+                continue
+            z, mine = 1 / np.interp(v, [0, 1], theirs), 1 / np.interp(t, [0, 1], near)
+            if abs(mine / z - 1) > 0.25:  # they do not meet
+                continue
+            first = edges(s, t, 0.7 * rp) >= edges(p, min(v, 1.0), 0.7 * rs)
+            want.append((t, z + (-1 if first else 1) * 0.85 * (rs + rp) * z / f, first))
+        if not want:
+            continue
+        many = sum(q[2] for q in want) * 2 >= len(want)  # one beam is nailed to the same side of all of them
+        want = [q for q in want if q[2] == many]
+        t, z = np.array([q[0] for q in want]), np.array([q[1] for q in want])
+        if np.ptp(t) > 0.3:
+            now = np.polyval(np.polyfit(t, 1 / z, 1), [0, 1])
+        else:
+            now = near + (1 / z - np.interp(t, [0, 1], near)).mean()
+        if now.min() > 0 and np.abs(now / near - 1).max() < 0.35:
+            out[i] = (s, now)
     return out
 
 
