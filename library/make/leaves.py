@@ -27,6 +27,7 @@ OUTLINES = {
     "~birch": [(0, .01), (.03, .12), (.12, .27), (.25, .33), (.42, .285), (.62, .17), (.82, .065), (1, 0)],
     "~round": [(0, .01), (.02, .17), (.12, .36), (.30, .47), (.50, .47), (.70, .37), (.87, .19), (1, 0)],
     "~oval": [(0, .01), (.08, .12), (.24, .235), (.44, .27), (.64, .23), (.83, .125), (1, 0)],
+    "~petal": [(0, .03), (.2, .07), (.45, .18), (.68, .29), (.85, .29), (.95, .20), (1, .07), (.985, 0)],
     "~obovate": [(0, .01), (.12, .07), (.32, .17), (.55, .255), (.73, .265), (.88, .18), (1, 0)],
     "~lance": [(0, .008), (.12, .05), (.32, .085), (.52, .085), (.74, .055), (.90, .022), (1, 0)],
     "~paddle": [(0, .012), (.05, .30), (.16, .44), (.40, .48), (.66, .46), (.84, .36), (.95, .17), (1, 0)],
@@ -38,7 +39,7 @@ OUTLINES = {
     "~cottonwood": [(0, .01), (-.02, .12), (-.015, .27), (.04, .4), (.13, .475), (.24, .485), (.38, .43), (.54, .32), (.69, .2), (.8, .105), (.885, .045), (.94, .018), (1, 0)],
     "~narrowleaf": [(0, .01), (.05, .045), (.14, .095), (.28, .14), (.42, .147), (.58, .122), (.74, .075), (.88, .028), (1, 0)],
     "~rhomb": [(0, .01), (.04, .09), (.12, .225), (.22, .345), (.31, .39), (.41, .37), (.54, .28), (.68, .17), (.8, .085), (.89, .035), (1, 0)],
-    "~beech": [(0, .01), (.03, .1), (.11, .215), (.26, .305), (.44, .335), (.62, .31), (.78, .215), (.88, .11), (.94, .04), (1, 0)],
+    "~beech": [(0, .01), (.03, .07), (.11, .19), (.26, .3), (.45, .345), (.63, .325), (.79, .235), (.9, .115), (.965, .035), (1, 0)],
     "~hornbeam": [(0, .01), (.015, .09), (.07, .185), (.2, .265), (.38, .29), (.56, .27), (.72, .205), (.85, .11), (.94, .035), (1, 0)],
     "~lime": [(0, .01), (-.045, .08), (-.05, .19), (.01, .32), (.13, .415), (.3, .465), (.48, .45), (.64, .37), (.78, .245), (.87, .125), (.93, .045), (1, 0)],
     "~ash": [(0, .008), (.07, .045), (.2, .12), (.36, .17), (.5, .17), (.66, .13), (.8, .07), (.91, .023), (1, 0)],
@@ -73,10 +74,10 @@ OUTLINES = {
 HANDS = {
     "cecropia": dict(lobes=[(0, 1), (40, .98), (80, .9), (120, .78), (158, .62)], cut=[.54, .52, .48, .42, .34], edge=[(0, 1), (.18, 1.14), (.42, 1.27), (.64, 1.2), (.82, .9), (.94, .48), (1, 0)]),
     "maple": dict(lobes=[(0, 1), (45, .93), (86, .7), (128, .4)], cut=[.54, .52, .4, .1], edge=[(0, 1), (.2, .93), (.38, 1.1), (.43, .7), (.6, .62), (.66, .36), (.84, .15), (1, 0)]),
-    "red maple": dict(lobes=[(0, 1), (43, .84), (88, .48)], cut=[.58, .42, .16], edge=[(0, 1), (.08, 1.12), (.11, .92), (.2, 1.02), (.23, .8), (.32, .88), (.35, .66), (.45, .72), (.48, .5), (.6, .5), (.63, .33), (.76, .28), (.79, .15), (1, 0)]),
+    "red maple": dict(lobes=[(0, 1), (41, .74), (86, .38)], cut=[.6, .42, .16], edge=[(0, 1), (.07, 1.0), (.1, .86), (.18, .98), (.21, .76), (.3, .86), (.34, .6), (.45, .7), (.49, .44), (.6, .5), (.64, .27), (.76, .28), (.79, .13), (1, 0)]),
     "plane": dict(lobes=[(0, 1), (47, .93), (94, .66)], cut=[.58, .52, .18], edge=[(0, 1), (.18, .96), (.34, 1.04), (.4, .68), (.6, .62), (.66, .34), (1, 0)]),
     "fingers": dict(lobes=[(0, 1), (32, .96), (68, .8), (108, .52)], cut=[.33, .31, .25, .08], edge=[(0, 1), (.12, 1.18), (.25, 1.36), (.28, 1.22), (.41, 1.22), (.44, 1.05), (.56, .9), (.59, .74), (.71, .52), (.74, .38), (.86, .18), (1, 0)]),
-    "white poplar": dict(lobes=[(0, 1), (46, .78), (90, .53)], cut=[.55, .46, .2], edge=[(0, 1), (.16, 1.02), (.24, .86), (.42, .88), (.5, .7), (.68, .62), (.75, .44), (.9, .32), (.97, .14), (1, 0)]),
+    "white poplar": dict(lobes=[(0, 1), (45, .71), (88, .44)], cut=[.61, .5, .22], edge=[(0, 1), (.15, 1.08), (.24, .95), (.42, 1.0), (.52, .82), (.68, .76), (.76, .56), (.88, .46), (.96, .24), (1, 0)]),
 }
 
 
@@ -132,8 +133,8 @@ def _smooth(p: np.ndarray, n: int) -> np.ndarray:
 
 
 def blade(shape: str, colour, wide: float = 1, teeth: int = 0, bite: float = .012, fold: float = .25, curl: float = .25, wave: float = .02, sickle: float = 0, stalk: float = 0, fine: int = 3, uneven: float = .09,
-          stem=None, rng=None) -> Mesh:
-    """One leaf blade. teeth: how many along each edge, and how deep they bite. fold: the angle its halves lift, curl: how far its tip hangs,
+          stem=None, lop: float = 0, rng=None) -> Mesh:
+    """One leaf blade. lop: how much farther down one half's foot starts than the other's, as on an elm. teeth: how many along each edge, and how deep they bite. fold: the angle its halves lift, curl: how far its tip hangs,
     sickle: how far it bends sideways, stalk: the share of its length that is petiole."""
     rng = rng or np.random.default_rng(1)
     half = np.array(OUTLINES[shape], float) * [1, wide]
@@ -166,6 +167,7 @@ def blade(shape: str, colour, wide: float = 1, teeth: int = 0, bite: float = .01
     top = max(half[:, 1].max(), 1e-3)
     uv = np.column_stack([x, y / top])
     z = np.abs(y) * math.tan(fold) - curl * np.clip(x, 0, 1) ** 2 * .6 + wave * np.sin(x * 17 + np.sign(y) * 1.3) * np.abs(y) / top
+    x = x + lop * np.sign(y) * np.minimum(1, np.abs(y) / top * 3) * np.clip(1 - x / .55, 0, 1)
     y = y + sickle * (x - x**2) * 1.6
     s = 1 - stalk
     v = np.column_stack([stalk + x * s, y * s, z * s])
@@ -258,12 +260,16 @@ def compound(sp: dict, rng) -> Mesh:
         for i in range(k["fingers"]):
             a = (i / (k["fingers"] - 1) - .5) * 3.6
             L = size * (1 - .42 * abs(i / (k["fingers"] - 1) - .5) * 2)
-            parts.append(make().moved(frame([math.cos(a), math.sin(a), -.18], [0, 0, 1]) * L, np.array([.42, 0, 0])))
+            m, d = make(), np.array([math.cos(a), math.sin(a), -.18])
+            m.v[:, 1] *= float(np.clip(1.15 * .55 * 3.6 / (k["fingers"] - 1) / max(np.ptp(m.v[:, 1]), 1e-6), .55, 1))
+            foot = np.array([.42, 0, 0]) + d * size * k.get("stalks", .13)  # each on a little stalk of its own
+            parts += [m.moved(frame(d, [rng.normal(0, .25), rng.normal(0, .25), 1]) * L, foot), rod([(.42, 0, 0), foot], .005, stem, 4)]
         parts.append(rod([(0, 0, 0), (.42, 0, 0)], .008, stem))
         return join(parts)
     arch, bend = k.get("arch", .34) * rng.uniform(.6, 1.4), rng.normal(0, .07)
     line = lambda t: np.array([t - arch * .35 * t**3, bend * math.sin(t * 2.6), .12 * math.sin(t * 2.6) - arch * t * t])
     first = k.get("from", .2)
+    room = (1 - first) / n * (1 if k.get("opposite", True) else 1.15)  # from one leaflet to the next: none is broader than that, so there is sky between them
     for i in range(n):
         t = first + (1 - first) * (i / n) ** .95 * .97
         L = size * (math.sin(math.pi * (.2 + .68 * (i + .5) / n)) ** .5)
@@ -271,9 +277,10 @@ def compound(sp: dict, rng) -> Mesh:
             a = s * (k.get("angle", 1.15) - .35 * t + rng.normal(0, .07))
             at = line(t + (0 if k.get("opposite", True) else s * .3 / n))
             if k.get("twice"):  # a fern of ferns: each leaflet a small comb, cut as one toothed blade so that it stays light
-                m = _comb(c * rng.uniform(.85, 1.15), k["twice"], rng, k.get("pinna", .19))
+                m = _comb(c * rng.uniform(.85, 1.15), k["twice"], rng, min(k.get("pinna", .19), room * .42 / size))
             else:
                 m = make()
+                m.v[:, 1] *= float(np.clip(room * .93 / max(np.ptp(m.v[:, 1]) * L, 1e-6), .55, 1))
             parts.append(m.moved(frame([math.cos(a), math.sin(a), rng.normal(-.05, .1)], [rng.normal(0, .2), rng.normal(0, .2), 1]) * L, at))
     if k.get("end", True) and not k.get("twice"):
         parts.append(make().moved(frame([1, 0, -.3], [0, 0, 1]) * size, line(.97)))
@@ -287,10 +294,10 @@ def _comb(c, pairs: int, rng, long: float = .19) -> Mesh:
         t = (i + .6) / pairs
         L = long * math.sin(math.pi * (.15 + .75 * t)) ** .5
         for s in (-1, 1):
-            k, w = len(v), .42 / pairs
-            v += [(t - w, 0, 0), (t + w, 0, 0), (t + w * 1.1 + .06, s * L, .01), (t + .06 - w * .5, s * L * .98, .01)]
-            uv += [(t, 0), (t, 0), (t, .0), (t, .0)]
-            f += [(k, k + 1, k + 2), (k, k + 2, k + 3)] if s > 0 else [(k, k + 2, k + 1), (k, k + 3, k + 2)]
+            k, w = len(v), .31 / pairs  # a little narrower than the gaps, or it closes up from afar
+            v += [(t - w * .7, 0, 0), (t + w * .7, 0, 0), (t + w + .045, s * L * .75, .01), (t + .055, s * L, .012), (t + .035 - w, s * L * .72, .01)]
+            uv += [(t, 0)] * 5
+            f += [(k, k + 1, k + 2), (k, k + 2, k + 4), (k + 4, k + 2, k + 3)] if s > 0 else [(k, k + 2, k + 1), (k, k + 4, k + 2), (k + 4, k + 3, k + 2)]
     k = len(v)
     v += [(0, -.006, 0), (1, -.003, 0), (1, .003, 0), (0, .006, 0)]
     uv += [(0, 0)] * 4
@@ -366,24 +373,30 @@ def petals(sp: dict, rng) -> Mesh:
     """A truss of flowers: `flower` has colour, petals, size (of the unit), many, and whether they hang. Or with `ball`, a fruit."""
     k = sp["flower"]
     c, parts = linear(k["colour"]), []
+    throat = linear(k["throat"]) / c if "throat" in k else np.array([.86, .80, .78])
     if k.get("ball"):
         v = np.linspace(0, math.pi, 7)
-        m = rod([(.12 + k["size"] * (1 - math.cos(q)), 0, k["size"] * .9) for q in v], (k["size"] * np.sin(v).clip(.05)).tolist(), c, 9)
+        m = rod([(.12 + k["size"] * (1 - math.cos(q)), 0, k["size"] * .9) for q in v], (k["size"] * np.sin(v).clip(.05)).tolist(), c, 16)
         m.what[:] = FLOWER
         return join([m, rod([(0, 0, 0), (.14, 0, k["size"] * .9)], .02, sp["twig"], 3)])
     for i in range(k["many"]):
         t = (i + .5) / k["many"]
         a = i * 2.39996
-        at = np.array([.15 + .8 * t, math.cos(a) * .16 * (1.2 - t), math.sin(a) * .16 * (1.2 - t)]) if k.get("spike") else np.array([.75 + .22 * math.cos(a) * math.sqrt(t), .30 * math.sin(a) * math.sqrt(t), .10 * (1 - t)])
-        face = unit(at - [.3 if k.get("spike") else .45, 0, 0] + rng.normal(0, .12, 3))
+        at = np.array([.15 + .8 * t, math.cos(a) * .16 * (1.2 - t), math.sin(a) * .16 * (1.2 - t)]) if k.get("spike") else np.array([k.get("at", .75) + .22 * math.cos(a) * math.sqrt(t), .30 * math.sin(a) * math.sqrt(t), .10 * (1 - t)])
+        face = unit(at - [.3 if k.get("spike") else .55, 0, 0] + rng.normal(0, .12, 3) + [0, 0, .30])  # shown from the side: they look toward us as well as up
         F = frame(face, [0, 0, 1])
         for p in range(k["petals"]):
             b = p * 6.283 / k["petals"] + a
-            d = F @ np.array([.35, math.cos(b), math.sin(b)])
-            m = blade("~obovate", c * rng.uniform(.8, 1.12), 1.5, fold=.1, curl=.2, fine=1, rng=rng)
+            d = F @ np.array([k.get("cup", .35), math.cos(b), math.sin(b)])
+            m = blade("~petal", c * rng.uniform(.88, 1.1), k.get("wide", 1.15), fold=.08, curl=rng.uniform(.1, .45), wave=.05, fine=2, rng=rng)
+            m.tint *= (throat + (1 - throat) * np.clip(m.v[:, :1] * 2.2, 0, 1)).astype(np.float32)  # deeper toward its throat
             m.what[:] = FLOWER
             parts.append(m.moved(frame(d, F[:, 0]) * k["size"], at))
-        parts.append(rod([(.1 + .5 * t, 0, 0), at], .004, sp["twig"], 3))
+        if k.get("tube"):  # a trumpet
+            neck = rod([at - F[:, 0] * k["size"] * k["tube"], at - F[:, 0] * k["size"] * .3, at + F[:, 0] * k["size"] * .12], [k["size"] * .06, k["size"] * .17, k["size"] * .24], c * .86, 6)
+            neck.what[:] = FLOWER
+            parts.append(neck)
+        parts.append(rod([(.1 + .5 * t, 0, 0) if k.get("spike") else (.45, 0, 0), at - F[:, 0] * k["size"] * k.get("tube", 0)], .0025, sp["twig"], 3))
     return join(parts)
 
 
@@ -404,7 +417,7 @@ def _leaf(sp: dict, rng) -> Mesh:
         return compound(sp, rng)
     if sp["shape"] in HANDS:
         return hand(sp["shape"], sp["colour"], sp.get("wide", 1), rng.uniform(.10, .35), rng.uniform(.10, .55) + sp.get("curl", 0), sp.get("stalk", .15), stem=sp.get("stem"), rng=rng)
-    return blade(sp["shape"], sp["colour"], sp.get("wide", 1), sp.get("teeth", 0), sp.get("bite", .012), rng.uniform(.10, .40), rng.uniform(.05, .5) + sp.get("curl", 0), rng.uniform(.0, .04), sp.get("sickle", 0) * rng.uniform(.5, 1.3), sp.get("stalk", .15), stem=sp.get("stem"), rng=rng)
+    return blade(sp["shape"], sp["colour"], sp.get("wide", 1), sp.get("teeth", 0), sp.get("bite", .012), rng.uniform(.10, .40), rng.uniform(.05, .5) + sp.get("curl", 0), rng.uniform(.0, .04), sp.get("sickle", 0) * rng.uniform(.5, 1.3), sp.get("stalk", .15), stem=sp.get("stem"), lop=sp.get("lop", 0) * rng.choice([-1, 1]), rng=rng)
 
 
 def sprig(sp: dict, rng) -> Mesh:
@@ -456,8 +469,10 @@ def grouped(sp: dict, most: int = 300) -> dict:
     so that every leaf keeps its own size and none has to stand in for its neighbours."""
     if "sprig" in sp:
         return _whole(sp)
-    if "shape" not in sp or sp["form"] == "palm":
+    if sp["form"] == "palm":
         return sp
+    if "shape" not in sp:
+        return _whole(sp)
     n = len(spray(sp, np.random.default_rng(1)).at)
     if n <= most:
         return _whole(sp)

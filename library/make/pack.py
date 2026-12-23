@@ -140,7 +140,7 @@ def picture(shots: dict, usual: list) -> tuple[np.ndarray, np.ndarray, np.ndarra
         i = ndimage.distance_transform_edt(~solid, return_distances=False, return_indices=True)
         rgb, face, what = rgb[tuple(i)], face[tuple(i)], what[tuple(i)]
     # twig 90, leaf 178, flower 255: far enough apart to live through being squeezed
-    kind = np.select([what > .85, what > .52], [1.0, .70], .353)
+    kind = np.select([what > .85, what > .52], [1.0, .62], .30)  # far apart: small pictures packed hard bleed into each other
     half = lambda v: v.reshape(n // 2, 2, n // 2, 2, -1).mean((1, 3))
     return _u8(rgb), _u8(a[..., 0]), _u8(half(np.dstack([face, kind])))
 
@@ -175,7 +175,7 @@ def make(ident: str, sp: dict, tmp: Path) -> dict:
     bake.begin(20)
     # how long one blade is in its unit's picture, and so how high it is pleated there, and in the whole twig's
     blade = (sp["compound"]["size"] if sp.get("compound") else 1 - sp.get("stalk", .15)) * sp.get("sprig", {}).get("leaf", 1) / sp.get("sprig", {}).get("reach", sp.get("past", 1))
-    high = sp.get("pleat", .022) * blade if "shape" in sp else 0
+    high = sp.get("pleat", .032) * blade if "shape" in sp else 0
     look = lambda k: bake.looks(sp.get("veins", .50 if not sp.get("compound") else .30) if "shape" in sp else .15, sp.get("ribs", 8), under=under(sp), pleat=high * k)
     mats = look(1)
     raw: list[list] = []  # by sheet: (shots, column, row)
@@ -288,7 +288,7 @@ def clad(sp: dict) -> dict:
     """What its trunk wears: a bark, its colours, and where another colour takes over higher up (`upper`)."""
     lin = lambda h: [round(float(v), 4) for v in leaves.linear(h)]
     up = sp.get("upper")
-    return dict(bark=[lin(sp["bark"][0]), lin(sp["bark"][1])], scan=scan(sp), flute=sp.get("flute", .03)) | (dict(slim=sp["slim"]) if "slim" in sp else {}) | (dict(upper=[*lin(up["colour"]), up["above"]]) if up else {})
+    return dict(bark=[lin(sp["bark"][0]), lin(sp["bark"][1])], scan=scan(sp), flute=sp.get("flute", .03)) | {k: sp[k] for k in ("slim", "stretch") if k in sp} | (dict(fruit=True) if sp.get("flower", {}).get("ball") else {}) | (dict(upper=[*lin(up["colour"]), up["above"]]) if up else {})
 
 
 def reshape(ident: str, sp: dict) -> dict:

@@ -171,6 +171,22 @@ export class Trees {
     this.sorts = this.sorts.map((sp) => (sp.id < BANK && flowering(sp.id, doc.anchor.lat, doc.anchor.elevation, day)) || sp); // those of the library carry their own flowers
   }
 
+  /** Set every tree on the ground as it is drawn: what is copied out of the survey's trees was put on a guess at the slope, and hangs over a steep one. */
+  ground(height: (x: number, z: number) => number): void {
+    const d = this.data, T = this.tiles;
+    if (!d || !this.tex) return;
+    for (let q = 0; q * 6 < T.length; q++) {
+      let most = 0, up = 0;
+      for (let i = T[q * 6]; i < T[q * 6 + 1]; i++) {
+        const k = i * 12, x = d[k], z = d[k + 2], a = Math.min(0.5, d[k + 3] * 0.012), y = Math.min(height(x - a, z - a), height(x + a, z - a), height(x - a, z + a), height(x + a, z + a)), by = y - d[k + 1];
+        if (!Number.isFinite(by)) continue;
+        d[k + 1] = y; most = Math.max(most, Math.abs(by)); up = Math.max(up, by);
+      }
+      T[q * 6 + 5] += most; this.bounds[q * 5 + 4] += up;
+    }
+    this.tex.needsUpdate = true;
+  }
+
   private async plant(rec: Records): Promise<void> {
     const n = (this.count = rec.n), rows = Math.ceil(n / PER), d = (this.data = new Float32Array(PER * 3 * rows * 4)), f = (this.facing = new Float32Array(n * 3));
     const seen = new Uint8Array(256);
@@ -287,18 +303,20 @@ export class Trees {
    * A corner of one leaf of a twig close by, folded along its midrib. The twig's pictures were taken of these very leaves, but each hangs
    * a little its own way here, of its own size and age, so that no two twigs in reach are the same.
    */
-  private leafletAt(slot: N, R: N, H: N, num: N, want: N, there: N, seed: N): ReturnType<Trees['leafAt']> & { light: N; bloom: N } {
+  private leafletAt(slot: N, R: N, H: N, num: N, want: N, there: N, seed: N, to: (c: N) => N): ReturnType<Trees['leafAt']> & { light: N; bloom: N } {
     const g = positionGeometry, S = this.spray(slot, R, H, num, want, there), row = int(floor(S.wears.div(4)).add(0.5));
     const t = (k: number) => textureLoad(this.leaves, ivec2(int(g.x.add(0.5)).mul(3).add(k), row), int(0)).toVar(), a = t(0), b = t(1), c = t(2), here = a.w.greaterThan(0).select(1, 0);
     const own = fract(sin(vec4(1, 2, 3, 4).mul(g.x.mul(12.9898).add(num.mul(4.1414)).add(seed.mul(311.7)).add(1.7))).mul(43758.5453)).toVar(), odd = fract(own.mul(91.7)).sub(0.5).toVar();
     const map = (p: N) => S.u.mul(p.x).add(S.v.mul(p.y)).add(S.w.mul(p.z)).mul(2), foot = S.c.sub(S.v).add(map(a.xyz)), grow_ = own.x.mul(0.55).add(0.74).mul(here);
     const x0 = map(b.xyz).toVar(), L = length(x0).add(1e-6).toVar(), x = normalize(x0.div(L).add(odd.xyz.mul(0.55)).sub(vec3(0, 0.10, 0))).toVar(), y0 = map(c.xyz).toVar(), broad = length(y0).add(1e-6).toVar();
-    const z0 = normalize(cross(x, y0)).toVar(), z = z0.mul(sign(dot(z0, S.w).add(1e-9))).toVar(), y = normalize(cross(z, x).add(z.mul(odd.w.mul(0.7)))).toVar(), up = normalize(cross(x, y)).toVar();
-    const l = L.mul(grow_), wide = broad.mul(grow_), fold = own.y.mul(0.16).add(0.06), curl = own.z.mul(0.16), e = g.y, tip = g.z;
+    const z0 = normalize(cross(x, y0)).toVar(), z1 = z0.mul(sign(dot(z0, S.w).add(1e-9))).toVar(), bloom = step(0.5, c.w),
+      // a leaf turns on its stalk until its face is to the light: up, and out of the crown; a flower or a fruit has no flat side, and is turned to the eye
+      over = z1.mul(select(dot(z1, S.n.mul(0.4).add(vec3(S.c.x, 0, S.c.z).div(max(length(S.c.xz), 0.05)).mul(0.75)).add(vec3(0, 0.5, 0))).lessThan(-0.03).and(fract(own.w.mul(7.3)).lessThan(0.93)), -1, 1)), z = normalize(mix(over, to(foot), bloom)).toVar(), y = normalize(cross(z, x).add(z.mul(odd.w.mul(0.7)))).toVar(), up = normalize(cross(x, y)).toVar();
+    const l = L.mul(grow_), wide = broad.mul(grow_), flat = oneMinus(bloom), fold = own.y.mul(0.16).add(0.06).mul(flat), curl = own.z.mul(0.16).mul(flat), e = g.y, tip = g.z;
     const p = foot.add(y.mul(wide.mul(e).mul(0.5))).add(x.mul(l.mul(tip))).add(up.mul(wide.mul(fold).mul(abs(e)).sub(l.mul(curl).mul(tip))));
-    const n = normalize(up.sub(y.mul(e.mul(fold).mul(2))).add(x.mul(tip.mul(0.2))).add(S.n.mul(0.35)));
+    const n = normalize(up.sub(y.mul(e.mul(fold).mul(2))).add(x.mul(tip.mul(0.2))).add(S.n.mul(0.35)).add(y.mul(e).add(x.mul(tip.mul(2).sub(1))).mul(bloom.mul(0.9)))); // what blooms or is a fruit is round
     const uv_ = this.onSheet(S.wears, vec2(b.w.add(1), 3), float(1), e.mul(select(own.w.greaterThan(0.5), 1, -1)), tip);
-    return { p, n, u: y, v: x, uv: uv_, occ: S.occ.mul(sheltered(a.y)), tone: clamp(S.tone.add(odd.x.mul(0.8)), 0, 1), sway: S.sway, c: S.c, round: float(0), light: a.w, bloom: c.w };
+    return { p, n, u: y, v: x, uv: uv_, occ: S.occ.mul(sheltered(a.y)), tone: clamp(S.tone.add(odd.x.mul(0.8)), 0, 1), sway: S.sway, c: S.c, round: float(0), light: a.w, bloom };
   }
 
   /** How open the sky is there. With the leaves down most of it comes in. */
@@ -314,11 +332,14 @@ export class Trees {
     const g = positionGeometry, o = slot.mul(TEXELS).add(HEAD).add(int(g.x.add(0.5))), head = slot.div(ROWS).mul(FACTS), look = this.at(head.add(6)).toVar();
     const t0 = this.at(o).toVar(), t1 = this.at(o.add(1)).toVar(), scale = pow(H.mul(R).mul(R), 1 / 3), trunk = step(g.x, LIMB_AT - 0.5).toVar();
     const t = unpackDir(t1.x).toVar(), a = normalize(unpackDir(t1.w)), b = cross(t, a), n = normalize(a.mul(g.y).add(b.mul(g.z))), k = unpack3(t1.y);
-    const foot = max(this.at(head.add(7)).y.mul(scale), 0.05), y = max(t0.y.mul(H), 0), q = uv().x.mul(Math.PI * 2), root = exp(y.div(foot.mul(1.8)).negate()), deep = trunk.mul(look.w.mul(root.mul(0.4).add(0.6)).add(root.mul(step(1e-4, look.w)).mul(0.10)));
+    const foot = max(this.at(head.add(7)).y.mul(scale), 0.05), y = max(t0.y.mul(H), 0), q = uv().x.mul(Math.PI * 2), root = exp(y.div(foot.mul(1.8)).negate()), flute = fract(look.w), deep = trunk.mul(flute.mul(root.mul(0.4).add(0.6)).add(root.mul(step(1e-4, look.w)).mul(0.22)));
     let sum: N = float(0), slope: N = float(0);
     for (const [m, w, p, f] of [[0.5, 3, 1.1, 0.10], [0.7, 5, 0.4, -0.07], [0.6, 7, 2.0, 0.05], [0.4, 11, 5.0, 0.06]]) { const c = q.mul(w).add(p).add(y.mul(f).div(foot)); sum = sum.add(cos(c).mul(m)); slope = slope.sub(sin(c).mul(m * w)); }
-    const swell = sum.mul(deep).add(1), r = t0.w.mul(scale).mul(there), turned = normalize(n.sub(cross(t, n).mul(slope.mul(deep).div(max(swell, 0.4)))));
-    return { p: vec3(t0.x.mul(R), t0.y.mul(H), t0.z.mul(R)).add(n.mul(r.mul(swell))), n: turned, way: t, run: vec3(t1.z.mul(scale), t0.w.mul(scale), mix(trunk.add(1), k.y.mul(255 / 16), step(-0.5, look.x))), occ: this.airy(slot, k.x), sway: k.z };
+    // great roots that stand out as plates, as a kapok's: the whole part of the flute, in tenths of the trunk
+    const plate = trunk.mul(floor(look.w)).mul(foot).mul(0.1).mul(exp(y.div(foot.mul(2.4)).negate())).div(max(t0.w.mul(scale), 0.01)).toVar(), pq = q.mul(5).add(0.4).add(sin(q.mul(2)).mul(0.5)), pc = max(cos(pq), 0).toVar();
+    slope = slope.mul(deep).sub(pow(pc, 5).mul(sin(pq)).mul(cos(q.mul(2)).add(5)).mul(6).mul(plate));
+    const swell = sum.mul(deep).add(1).add(pow(pc, 6).mul(plate)), r = t0.w.mul(scale).mul(there), turned = normalize(n.sub(cross(t, n).mul(slope.div(max(swell, 0.4)))));
+    return { p: vec3(t0.x.mul(R), t0.y.mul(H).sub(step(g.x, 0.5).mul(foot.mul(1.5))), t0.z.mul(R)).add(n.mul(r.mul(swell))), n: turned, way: t, run: vec3(t1.z.mul(scale), t0.w.mul(scale), mix(trunk.add(1), k.y.mul(255 / 16), step(-0.5, look.x))), occ: this.airy(slot, k.x), sway: k.z };
   }
 
   /**
@@ -348,6 +369,7 @@ export class Trees {
         out.assign(vec4(mix(dark.rgb, light.rgb, k), k));
       });
       // a branch no thicker than a finger still has a twig's skin
+      out.rgb.mulAssign(oneMinus(smoothstep(0.06, 0.17, run.y).oneMinus().mul(0.28).mul(step(upper.w, 1e-4)))); // limbs are darker than the trunk, but where a kind's upper bark is known
       out.rgb.assign(mix(out.rgb, twig.mul(out.a.mul(0.3).add(0.75)), oneMinus(smoothstep(slim.mul(0.3), slim, run.y))));
       return out;
     })();
@@ -447,7 +469,7 @@ export class Trees {
     const d = length(this.eye.sub(vec3(a.x, a.y.add(H.mul(0.5)), a.z))), all = this.at(slot.div(ROWS).mul(FACTS)).toVar();
     const want = mix(this.want(all.z, H, R, d).mul(share), all.z.mul(1.2), all.w), there = share < 1 ? this.clear(a, b) : this.clear(a, b).mul(this.dissolve(a, b));
     const sun = this.unturn(b, vec3(sky.sunDir)), to = share < 1 ? () => sun : (c: N) => this.unturn(b, this.eye.sub(a.xyz)).sub(c);
-    const one = near ? this.leafletAt(slot, R, H, attribute('spray', 'float'), want, there, b.z) : null, L = one ?? this.leafAt(slot, R, H, want, there, to);
+    const one = near ? this.leafletAt(slot, R, H, attribute('spray', 'float'), want, there, b.z, to) : null, L = one ?? this.leafAt(slot, R, H, want, there, to);
     m.positionNode = this.place(sky, a, b, L.p, L.sway);
     // third and fourth: a twig whose leaves are drawn one by one keeps only its wood here; how light a single leaf is, less 2 for a flower
     const st4 = varying(vec4(L.uv, share < 1 || near ? 0 : this.isClose(slot, this.turn(b, L.c).add(a.xyz)), one ? one.light.sub(one.bloom.mul(4)) : 1)), st = st4.xy, s = texture(this.sheet.colour, st).bias(-0.8);
@@ -470,7 +492,7 @@ export class Trees {
     const nm = f.xy.mul(2).sub(1.004), card = normalize(cross(uW, vW)), toEye = this.eye.sub(positionWorld), front = card.mul(sign(dot(card, toEye)));
     const n = near ? normalize(normalize(nW).add(uW.mul(nm.x).mul(0.4)).add(vW.mul(nm.y).mul(0.4))) : normalize(normalize(nW).mul(0.60).add(uW.mul(nm.x)).add(vW.mul(nm.y)).add(front.mul(sqrt(max(oneMinus(dot(nm, nm)), 0)).mul(0.35))));
     m.normalNode = transformNormalToView(n);
-    const soft = smoothstep(0.40, 0.60, f.z), bloom = near ? petal : smoothstep(0.78, 0.92, f.z), leaf = soft.mul(oneMinus(bloom)), paint = pow(s.rgb.mul(1.3704), vec3(3.4)).mul(lit), head = slot.div(ROWS).mul(FACTS), bits = varying(this.at(head.add(5))).rgb, petals = varying(this.at(head.add(4))).rgb; // flowers let light through as leaves do
+    const soft = smoothstep(0.40, 0.54, f.z), bloom = near ? petal : smoothstep(0.78, 0.92, f.z), leaf = soft.mul(oneMinus(bloom)), paint = pow(s.rgb.mul(1.3704), vec3(3.4)).mul(lit), head = slot.div(ROWS).mul(FACTS), bits = varying(this.at(head.add(5))).rgb, petals = varying(this.at(head.add(4))).rgb; // flowers let light through as leaves do
     // a single leaf shows its back to whoever stands under it; the pictures of twigs have theirs in them
     const back = near ? mix(vec3(1), varying(this.at(head.add(9))).rgb, step(dot(cross(vW, uW), toEye), 0)) : vec3(1);
     const col = mix(paint.mul(mix(bits, petals, bloom)), own.rgb.mul(hue(k.y)).mul(paint).mul(k.y.mul(0.40).add(0.80)).mul(mix(float(1), grain.mul(0.9).add(0.55), tiny.mul(0.7))).mul(back), leaf);
@@ -546,7 +568,7 @@ export class Trees {
         n = normalize(normalize(varying(L.n)).add(varying(L.u).mul(nm.x).mul(0.75)).add(varying(L.v).mul(nm.y).mul(0.75)));
         k = varying(vec2(L.occ, L.tone));
         bloom = smoothstep(0.78, 0.92, f.z);
-        leaf = smoothstep(0.40, 0.60, f.z).mul(oneMinus(bloom));
+        leaf = smoothstep(0.40, 0.54, f.z).mul(oneMinus(bloom));
         tone = mix(float(0.3), dot(pow(s.rgb, vec3(2.2)), vec3(0.3, 0.55, 0.15)).mul(k.y.mul(0.40).add(0.80)), max(leaf, bloom));
         mask = s.a.greaterThan(fract(dot(screenCoordinate.xy, vec2(0.754878, 0.569840)).add(varying(positionGeometry.x).mul(0.618034))).mul(0.8).add(0.1)).and(abs(q.x).lessThan(1.05)).and(abs(q.y).lessThan(1.03));
       } else {

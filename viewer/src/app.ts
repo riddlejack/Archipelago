@@ -138,6 +138,7 @@ export class App {
     this.rocks = Rocks.load(doc, this.plants, layers, grain, moss);
     this.paving = await Paving.load(this.src, doc, this.terrain, layers);
     [this.cliffs, this.buildings, this.bridges, this.trees] = await rest;
+    if (doc.trees) this.trees.ground((x, z) => this.terrain.height(x, z));
     if (this.terrain.hiding) this.trees.height = (x, z) => this.terrain.height(x, z);
     this.life = Life.load(doc, this.terrain, this.plants, this.trees, this.water);
     this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, (x, z) => this.paving.lift(x, z), (x, z) => this.paving.crown(x, z));

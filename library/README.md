@@ -55,6 +55,11 @@ What photos taught, and what is easy to get wrong:
 * A lobed leaf has a rib to every lobe and folds along each (`HANDS` in `leaves.py`: maple, plane, fig). One rib makes every leaf an oak's.
 * Bark changes up the trunk: a pine is grey at the foot and orange above, a cottonwood furrowed below and smooth and pale above (`upper`).
 
+* A limb is not a smooth bow. Where a side branch leaves, the limb turns the other way (`elbow`), and several stems grow out of one foot.
+* A feathered leaf is mostly gaps. If its leaflets are as broad as the space between them, from three metres it is a paddle, and the crown is solid.
+* A flower is a handful of round petals with a deeper throat, not a ragged scrap; a fruit is a ball (`flower=dict(ball=True, ...)`).
+* A trunk doesn't widen like a skirt. It goes over into separate roots, and a kapok's stand out as plates (the whole part of `flute`, in tenths).
+
 ## What a pack is
 
 `index.json` names them all: size, colours, bark, and `for`, the kin each may stand in for, as patterns of Latin names. Beside it, three files each:
@@ -62,7 +67,7 @@ What photos taught, and what is easy to get wrong:
 * `<id>.webp`: a sheet for each of two twigs (with flowers and without, or two kinds), sixteen cells each: the twig from thirteen sides, then
   three single leaves, or two and a truss of flowers. The upper half is colour, as a share of the usual colour of that part (half grey is as usual),
   because the world has its own say in how green its trees are. The lower half is the outline. A palm has a living and a dead frond instead.
-* `<id>.n.webp`, half as large: red and green, the way each point faces; blue, what it is (90 twig, 178 leaf, 255 flower).
+* `<id>.n.webp`, half as large: red and green, the way each point faces; blue, what it is (76 twig, 158 leaf, 255 flower: far apart, because small pictures packed hard bleed into each other).
 * `<id>.bin.gz`: the specimens, and the leaves and wood of each twig, as whole numbers. `read` in `photocopy/library.py` and `unpack` in
   `viewer/src/tree-bank.ts` say what follows what.
 

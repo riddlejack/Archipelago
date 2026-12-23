@@ -144,13 +144,14 @@ def broad(sp: dict, rng, open_: float) -> Tree:
         for i in range(sp["stems"]):
             b = i / sp["stems"] * 6.283 + rng.uniform(0, .8)
             e = np.array([math.cos(b), 0, math.sin(b)])
-            p, d = e * R * .05, unit(e * sp.get("splay", .45) + [0, 1, 0])
+            p, d = e * sp["trunk"] * .35, unit(e * sp.get("splay", .45) * rng.uniform(1.5, 2.6) + [0, 1, 0])  # out of one foot, sideways first and then up
+            side = np.cross([0, 1, 0], e) * rng.normal(0, .5)
             last = -1
             for j in range(max(2, int(base / step) + 1)):
                 pos.append(p.copy()); ahead.append(d); parent.append(last)
                 last = len(pos) - 1
                 p = p + d * step
-                d = unit(d + rng.normal(0, .08, 3) + [0, .05, 0])
+                d = unit(d * [.86, 1, .86] + rng.normal(0, .17, 3) * [1, .3, 1] + side * .16 * math.cos(j * 1.3) + [0, .10, 0])
         may = np.ones(len(pos), bool)
     else:
         for i, p in enumerate(heart(np.arange(0, max(top, base + step), step))):
@@ -207,7 +208,21 @@ def broad(sp: dict, rng, open_: float) -> Tree:
     foot, whole = sp["trunk"], max(load[i] for i in roots)
     tip = sp.get("tip", .010 + .012 * foot)
     e = math.log(foot * (.62 if many else 1) / tip) / math.log(whole)
-    rad = tip * load**e
+    rad = tip * load**e * np.minimum(1, (load / 9) ** .36)  # the last of a branch runs out into its twigs
+    # where a side branch leaves, the branch it leaves turns the other way: that, and not a smooth bow, is how a limb goes
+    elbow = sp.get("elbow", .30) * step
+    if elbow:
+        kick, go_ = np.zeros((n, 3)), [unit(pos[i] - pos[parent[i]]) if parent[i] >= 0 else np.zeros(3) for i in range(n)]
+        for i in range(n):
+            if parent[i] < 0 or first[i]:
+                continue
+            kick[i] = kick[parent[i]] * .55
+            beside = [k for k in kids[parent[i]] if k != i and not first[k]]
+            if beside:
+                stout = max(beside, key=lambda k: load[k])
+                away = go_[i] - go_[stout]
+                kick[i] += away * elbow * min(1, load[stout] / load[i]) ** .5
+            kick[i] += rng.normal(0, .28, 3) * elbow
     # bends are eased, for wood has no corners
     for _ in range(sp.get("ease", 3)):
         q = pos.copy()
@@ -216,6 +231,8 @@ def broad(sp: dict, rng, open_: float) -> Tree:
                 go = max(kids[i], key=lambda k: load[k])
                 q[i] = pos[i] * .5 + (pos[parent[i]] + pos[go]) * .25
         pos = q
+    if elbow:
+        pos = pos + kick
     # and the long thin ones hang, while their ends turn up to the light again
     droop, rise, new, run = sp.get("droop", .05), sp.get("tips_up", .10), pos.copy(), np.zeros(n)
     for i in range(n):
@@ -240,7 +257,7 @@ def broad(sp: dict, rng, open_: float) -> Tree:
 
     used, starts, paths = np.zeros(n, bool), [], []
     if many:
-        _trunk(tree, sp, heart, h * .03, foot * .3, .3)
+        _trunk(tree, sp, heart, h * .045, foot * .85, .6)  # one foot, from which they all come
         starts = [(i, -1) for i in roots]
     elif lead >= .9:
         _trunk(tree, sp, heart, top, foot, .05)
@@ -271,7 +288,7 @@ def broad(sp: dict, rng, open_: float) -> Tree:
         used[path] = True
         starts += [(k, j) for j in path for k in kids[j] if not used[k]]
         r = rad[path].copy()
-        r[-1] = min(r[-1], .0035)  # it ends as a bud and not as a pipe
+        r[-1] = min(r[-1], sp.get("bud", .0035))  # it ends as a bud and not as a pipe
         if len(r) > 2:
             r[-2] *= .7
         paths.append((np.vstack([pos[p:p + 1], pos[path]]) if p >= 0 else pos[path], np.concatenate([[min(rad[p], r[0] * 1.45)], r]) if p >= 0 else r))
@@ -448,9 +465,10 @@ def spire(sp: dict, rng, open_: float) -> Tree:
             up = np.cross(u, v)
             up = up * (1 if up[1] + d @ up * .5 > 0 else -1)
             tree.twig(p - v * size * .06, v, up, size, breadth, .45 * shade + .55 * rng.random(), .35 + .4 * s, 0, None, rng.random() < .5)
-    for j in range(8):
-        v = unit([rng.normal(0, .3), 1, rng.normal(0, .3)])
-        tree.twig(heart(h * (.92 + .05 * rng.random())), v, _any(rng), S * .6, .3, rng.random(), .8, 0, None, j % 2 == 0)
+    spare = _leader(tree, heart, h * .985, S * .75, breadth * .8, rng)
+    if len(tree.cards) > SPRAYS - len(spare):
+        tree.cards = [tree.cards[i] for i in np.sort(rng.permutation(len(tree.cards))[:SPRAYS - len(spare)])]
+    tree.cards += spare
     big.sort(key=lambda q: -q[2])
     tree.limbs = [(p, r) for p, r, _ in big[:LIMBS]]
     return tree
