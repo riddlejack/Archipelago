@@ -15,6 +15,7 @@ import cv2
 import numpy as np
 import shapely
 from scipy import ndimage
+from scipy.special import ndtri
 
 from . import falls, geo, surface
 from .raster import Grid
@@ -417,6 +418,14 @@ def _thread(run: np.ndarray, bar: np.ndarray, dry: np.ndarray, cell: float) -> n
     return keep
 
 
+def _line(wet: np.ndarray, soft: float) -> tuple[np.ndarray, np.ndarray]:
+    """How many cells inside an even shoreline each cell lies, less than nought on land, and where that is told: within a cell
+    or two of the shore, and not where the water is a thread that such a line would lose."""
+    v = ndimage.gaussian_filter(wet.astype(np.float32), soft)
+    broad = ndimage.binary_dilation(ndimage.distance_transform_edt(wet) > 2.2 * soft, iterations=int(4 * soft))
+    return soft * ndtri(v.clip(1e-3, 1 - 1e-3)), broad & (v > .1) & (v < .9)
+
+
 def _rough(g, shape) -> np.ndarray:
     """Unevenness a few metres wide and finer, around nought and seldom past two."""
     k = np.random.default_rng(11)
@@ -579,6 +588,12 @@ def fill(w) -> None:
             more = ndimage.binary_propagation(wet & ~dry, mask=(wet & ~dry) | (low & reach))
             lev, fx, fz = np.where(more, L, lev), np.where(more, _spread(fx, wet), fx), np.where(more, _spread(fz, wet), fz)
             wet = more
+        elif r < 2 and wet.any():
+            # a coarse survey makes hollows beside a river that lie lower than its water, which would run into them: its banks hold
+            off = ndimage.distance_transform_edt(~wet) * g.cell
+            low = _spread(lev, wet) - G
+            hold = low + .05 - .02 * np.maximum(off - 12, 0)
+            G = np.where(~wet & (off < 60) & (low < 1.5) & (hold > 0) & ~air, G + hold, G).astype(np.float32)
         for f in over if r < 2 else []:  # a river draws down to the brink it falls over, and never stands above it
             lip = _lip(g, f, wet)
             if lip:
@@ -600,7 +615,19 @@ def fill(w) -> None:
             levels[r], wets[r], flows[r], seas[r] = lev, wet, (fx, fz), sea
             continue
         both = wet | sea
+        # cells are square and shores are not: a line drawn evenly through them, and what lies on the wrong side of it changes sides
+        out_, line = _line(both, 2 if g.cell < 1 else 1.2) if not (r == 0 and sea.any()) else (None, None)
+        if line is not None:
+            more, less = line & ~both & (out_ > 0) & ~air, line & both & (out_ <= 0)
+            lev, fx, fz = (np.where(more, _spread(q, both), q) for q in (lev, fx, fz))
+            whose, was = _spread(sea.astype(np.uint8), both) > 0, _spread(runs.astype(np.uint8), both) > 0
+            sea, runs = (sea | (more & whose)) & ~less, np.where(more, was & ~whose, runs)
+            wet = (wet | (more & ~whose)) & ~less
+            both = wet | sea
+            line &= both == (out_ > 0)
         d = np.where(both, ndimage.distance_transform_edt(both | _piers(w, g, both)) * g.cell - g.cell * .5, 0)
+        if line is not None:
+            d = np.where(line & both, np.minimum(np.maximum(out_ * g.cell, .02), d + g.cell), d)
         # the bank's slope a few metres back from the edge, smoothed along the shore
         L = _spread(lev, both)
         back = max(1, int(5 / g.cell))
@@ -634,7 +661,8 @@ def fill(w) -> None:
         deep = _depth(d, bank, most)
         if sea.any():
             real = sea_y - curve - G  # some surveys carry the seabed
-            deep = np.where(sea, np.maximum(_depth(d, np.clip(s * .5, .025, .5), np.clip(.35 * np.maximum(d, 1) ** .72, 1, 60)), np.where(real > 2, np.minimum(real, d * .5), 0)), deep)
+            hill = np.clip(s, 0, 1)  # a cliff goes on down under the water, and a flat shore on out
+            deep = np.where(sea, np.maximum(_depth(d, np.clip(s * .7, .025, .7), np.clip(.35 * np.maximum(d, 1) ** .72 * (1 + 2 * hill), 1, 90)), np.where(real > 2, np.minimum(real, d * .5), 0)), deep)
             sand = _strand(w, g) & ~both
             if sand.any():
                 # off a beach the bed shelves as waves lay it (Dean: depth goes with the two-thirds power of the way out), with
@@ -659,6 +687,9 @@ def fill(w) -> None:
         if bars is not None:  # a flat of stones lies hardly above the water, and rises from it unevenly
             low = _spread(lev, both) + .03 + np.minimum(dl, 14) * .03 + .05 * _rough(g, bars.shape).clip(-1, 2)
             G = np.where(bars & ~both & (G < low + 1.2), np.clip(G, low, low + .05 * np.minimum(dl, 12)), G)
+        if line is not None:  # and the ground crosses the water where the line does; a quay near by stays sheer
+            low = L + np.maximum(-out_ * g.cell, .02) * np.clip(s, .06, 1.5) * (1 if r else 1.6)
+            G = np.where(line & ~both & ~air, np.where(G < L + .02, low, np.where((s < .8) | (r > 0), np.minimum(G, low), G)), G)
         bed = lev - np.maximum(deep, .03)
         w.ground[r] = np.where(both, np.where(sea, np.minimum(bed, np.where(d < 60, G, bed)), np.minimum(bed, G)), G).astype(np.float32)
         levels[r], wets[r], flows[r], seas[r] = np.where(both, lev, 0), wet, (fx, fz), sea
@@ -858,6 +889,25 @@ def canopy(w, r: int, c: np.ndarray) -> np.ndarray:
     return (c * (1 - m) + dark * n * m).astype(np.float32)
 
 
+KELP = np.array([.040, .038, .015])  # and wrack: what covers rock wherever the sea never leaves it dry
+
+
+def _sandy(w, r: int, sea: np.ndarray) -> np.ndarray:
+    """How much of the sea's floor is sand, 0 to 1: off a beach, and where the satellite sees the floor shine through pale.
+    Everywhere else, once it is shallow enough to be seen at all, it is rock and weed."""
+    g = w.grids[r]
+    sand = _strand(w, g)
+    k = np.clip(1.4 - ndimage.distance_transform_edt(~sand) * g.cell / 150, 0, 1) if sand.any() else np.zeros(sea.shape)
+    s, off = w.data["sats"][r], ndimage.distance_transform_edt(sea) * g.cell
+    if s is not None and s.shape[0] == g.n:
+        green = np.where(sea, s[..., 1], 0)
+        inner, far = off > 14, off > min(250, off.max() * .7)  # a ten-metre pixel at the edge is half land
+        if inner.any():
+            pale = np.clip((green - np.median(green[far]) - .03) / .05, 0, 1)
+            k = np.maximum(k, ndimage.gaussian_filter(_spread(np.where(inner, pale, 0), inner), 12 / g.cell))
+    return np.clip(k, 0, 1)
+
+
 def _bed(w, r: int, c: np.ndarray, both: np.ndarray) -> np.ndarray:
     """The satellite saw the water, not what lies under it: give the bed the colour of its own banks."""
     g = w.grids[r]
@@ -869,6 +919,10 @@ def _bed(w, r: int, c: np.ndarray, both: np.ndarray) -> np.ndarray:
     # stones under water wear a brown skin
     base = np.where(sea, surface.ALBEDO[surface.SAND] * .8, surface.ALBEDO[surface.GRAVEL] * .55)
     bed = (base * .6 + np.clip(bank, .05, .45) * .4).astype(np.float32)
+    if sea.any():
+        t = _sandy(w, r, both & sea[..., 0])[..., None]
+        reef = _rough(g, both.shape)[..., None]
+        bed = np.where(sea, bed * t + (KELP + (np.array([.105, .098, .072]) - KELP) * np.clip(.35 + .45 * reef, 0, 1)) * (1 - t), bed).astype(np.float32)
     # still water lets silt and weed settle: past the wash of the waves its floor is dark
     deep = np.where(both, w.data["water_level"][r] - w.ground[r], 0)
     calm = _spread(np.hypot(*w.data["water_flow"][r]) == 0, both) & ~sea[..., 0]
@@ -1147,7 +1201,7 @@ def pack(w, out) -> dict | None:
     boxes = [shapely.box(g.cx - g.half, g.cz - g.half, g.cx + g.half, g.cz + g.half) for g in w.grids[:3]]
     spread = [None if wets[r] is None or not wets[r].any() else _spread(levels[r], wets[r]) for r in range(3)]
 
-    def lay(p, r, still):
+    def lay(p, r, still, body=None):
         nonlocal n
         if p.is_empty or p.geom_type != "Polygon" or p.area < 4:
             return False
@@ -1166,7 +1220,7 @@ def pack(w, out) -> dict | None:
         T = np.where(((b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0]) > 0)[:, None], T[:, ::-1], T)
         pos.append(np.column_stack([U[:, 0], y, U[:, 1]]))
         idx.append(T + n)
-        who.append(np.full(len(U), len(meta), np.uint8))
+        who.append(np.full(len(U), len(meta) if body is None else body, np.uint8))
         n += len(U)
         return True
 
@@ -1178,8 +1232,9 @@ def pack(w, out) -> dict | None:
         groups.setdefault(("runs" if q["runs"] else f"{i}") + ("" if q.get("ice") is None else " ice"), []).append(q)
     order = sorted(groups.items(), key=lambda t: -sum(q["poly"].area for q in t[1]))[:200]
     U10, _ = _wind(w)
+    whose = [None if wets[r] is None else np.zeros(wets[r].shape, np.uint8) for r in range(3)]  # which body's sheet lies there
     for key, qs in order:
-        runs, laid = key.startswith("runs"), False
+        runs, laid, mine = key.startswith("runs"), False, []
         level = None if runs else qs[0]["level"]
         colour = None
         for r in (0, 1, 2):
@@ -1211,6 +1266,7 @@ def pack(w, out) -> dict | None:
                     p = p.difference(boxes[r - 1].buffer(-.4 if r == 1 else -4))
                 for part in getattr(p, "geoms", [p]):
                     laid |= lay(part, r, level)
+            mine.append((r, sl, m))
         if not laid:
             continue
         clear = np.array(CLEAR["river" if runs else "lake"])
@@ -1226,8 +1282,27 @@ def pack(w, out) -> dict | None:
                          back=back, takes=takes, fetch=round(min(math.sqrt(area) / 1000, 12) * (1 if runs else _air(w, qs[0]["poly"])), 4)))
         if qs[0].get("ice") is not None:
             meta[-1]["ice"] = round(qs[0]["ice"], 2)
+        for r, sl, m in mine:
+            whose[r][sl][m] = len(meta)
         if len(meta) >= 250:
             break
+    # Water the scan found past what the map draws, at some level of its own: it has its neighbour's look. Left out, it is a wet bed with nothing in it.
+    for r in (0, 1):
+        if whose[r] is None or not whose[r].any():
+            continue
+        g, left = w.grids[r], wets[r] & (whose[r] == 0)
+        near = whose[r][tuple(ndimage.distance_transform_edt(whose[r] == 0, return_distances=False, return_indices=True))]
+        for s, v in features.shapes(ndimage.binary_dilation(ndimage.binary_opening(left), iterations=3 if r == 0 else 1).astype(np.uint8), mask=None, transform=Affine(g.cell, 0, g.cx - g.half, 0, g.cell, g.cz - g.half)):
+            p = shapely.geometry.shape(s).simplify(g.cell * 1.1)
+            if not v or p.is_empty:
+                continue
+            q = p.representative_point()
+            body = int(near[int(np.clip((q.y - g.cz + g.half) / g.cell, 0, g.n - 1)), int(np.clip((q.x - g.cx + g.half) / g.cell, 0, g.n - 1))]) - 1
+            if r:
+                p = p.difference(boxes[0].buffer(-.4))
+            for part in getattr(p, "geoms", [p]):
+                if body < len(meta):
+                    lay(part, r, None, body)
     doc: dict = dict(bodies=meta, wind=round(U10, 1))
     if pos:
         doc.update(position=out.bin("w_pos", np.vstack(pos).astype(np.float32)), index=out.bin("w_idx", np.vstack(idx).astype(np.uint32)), body=out.bin("w_body", np.concatenate(who)))
@@ -1298,7 +1373,8 @@ def pack(w, out) -> dict | None:
     if over:
         n, V, T = 0, [], []
         for f in over:
-            V.append(f["verts"])
+            rock = [q[0][np.hypot(q[0][:, 0] - f["foot"][0], q[0][:, 2] - f["foot"][2]) < 60 + f["wide"]] for q in w.data.get("cliffs") or []]
+            V.append(falls.stand_clear(f["verts"], f["way"], np.vstack(rock)) if rock and sum(map(len, rock)) else f["verts"])
             T.append(f["tris"] + n)
             n += len(f["verts"])
         doc["falls"] = dict(verts=out.bin("w_falls", np.vstack(V).astype(np.float32)), index=out.bin("w_falls_i", np.vstack(T).astype(np.uint32)),
