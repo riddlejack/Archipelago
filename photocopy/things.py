@@ -48,7 +48,7 @@ from . import ornament as o
 from .buildings import BLANK, TRIM, triangles
 
 STUFF = {"rock": K.ROCK, "stone": K.STONE, "concrete": K.CONCRETE, "plate": K.PLATE, "slate": K.SLATE, "metal": K.METAL, "gold": K.GOLD, "glass": K.PANE, "wood": K.WOOD, "brick": K.BRICK, "rubble": K.RUBBLE,
-         "plaster": K.PLASTER, "tile": K.TILE, "glazing": K.GLAZING, "storeys": K.STOREYS, "mirror": K.MIRROR}  # painted walls, rows of roof tiles, the glass skin of an office tower, a wall of it with rows of windows (`stones` is how far one pane, tile or window is from the next), and steel polished until the city shows in it
+         "plaster": K.PLASTER, "tile": K.TILE, "glazing": K.GLAZING, "storeys": K.STOREYS, "mirror": K.MIRROR, "steel": K.STEEL}  # painted walls, rows of roof tiles, the glass skin of an office tower, a wall of it with rows of windows (`stones` is how far one pane, tile or window is from the next), steel polished until the city shows in it, and brushed sheets of it
 SORTS = {"box": K.BOX, "laced": K.LACED, "open": K.OPEN, "rolled": K.ROLLED, "rope": K.ROPE, "cable": K.CABLE, "rod": K.ROD, "plank": K.PLANK, "rail": K.RAIL, "net": K.NET, "fence": K.FENCE}
 STONES = {K.ROCK: .5, K.STONE: .6, K.RUBBLE: .35, K.GLAZING: 1.5, K.STOREYS: 3.0, K.TILE: .24}
 PLANS = {"round": [(math.cos(a), math.sin(a)) for a in np.linspace(0, 2 * math.pi, 49)[:-1]], "square": [(-1, -1), (1, -1), (1, 1), (-1, 1)]}

@@ -18,6 +18,7 @@ import { noiseTexture } from './noise';
 import { lampLight } from './lamplight';
 import { dice } from './pick';
 import { FRONTS, front, frontTable } from './front';
+import { Shine, away } from './shine';
 import { Surfaces, type Surface } from './materials';
 import type { Horizon } from './horizon';
 import { FOR_KEPT, FOR_LIVE } from './sun-maps';
@@ -49,7 +50,7 @@ const off = (x: N, each: N | number): N => fract(x.div(each).add(0.5)).sub(0.5).
 const flag = (x: N, k: number): N => step(abs(x.sub(k)), 0.5);
 
 // as in kit.py
-const ROCK = 0, STONE = 1, CONCRETE = 2, PLATE = 3, SLATE = 4, METAL = 5, GOLD = 6, PANE = 7, WOOD = 8, BRICK = 9, RUBBLE = 10, PLASTER = 11, TILE = 12, GLAZING = 13, STOREYS = 14, MIRROR = 15;
+const ROCK = 0, STONE = 1, CONCRETE = 2, PLATE = 3, SLATE = 4, METAL = 5, GOLD = 6, PANE = 7, WOOD = 8, BRICK = 9, RUBBLE = 10, PLASTER = 11, TILE = 12, GLAZING = 13, STOREYS = 14, MIRROR = 15, STEEL = 16;
 const BOX = 0, LACED = 1, OPEN = 2, ROLLED = 3, ROPE = 5, CABLE = 6, RAIL = 7, NET = 8, FENCE = 9, PLANK = 10, ROD = 11, PIERCED = 12;
 
 /** metres to a square of what throws shadows into the near maps */
@@ -73,6 +74,9 @@ export class Bridges {
   /** what of the masonry and the decks the eye sees, in the same squares as throw its shadow */
   private readonly parts: THREE.Mesh[] = [];
 
+  /** what polished steel mirrors, if the place has any */
+  shine: Shine | null = null;
+
   static async load(src: Source, doc: WorldDoc, layers: Layers, sun: N): Promise<Bridges> {
     const out = new Bridges(), B = doc.bridges;
     if (!B) return out;
@@ -85,10 +89,11 @@ export class Bridges {
     const m = B.mesh!, [pos, nor, stuff, col, size, wet, idx, sp] = await Promise.all([m.position, m.normal, m.stuff, m.colour, m.size, m.water, m.index, m.spans].map((f) => src.bin(f))), faces = B.stone ? await Surfaces.load(src, B.stone.list, B.stone.steep) : null;
     const n = m.vertices, n8 = new Int8Array(nor), s8 = new Uint8Array(stuff), c8 = new Uint8Array(col), z8 = new Uint8Array(size), w = new Float32Array(wet), arc = m.arc ? new Float32Array(await src.bin(m.arc)) : new Float32Array(n).fill(-1e6), nk = new Int8Array(n * 4), cz = new Uint8Array(n * 4);
     for (let i = 0; i < n; i++) {
-      nk.set([n8[i * 3], n8[i * 3 + 1], n8[i * 3 + 2], s8[i]], i * 4);
+      nk.set([n8[i * 3], n8[i * 3 + 1], n8[i * 3 + 2], s8[i] - 127], i * 4); // (a byte with a sign holds them all that way)
       cz.set([c8[i * 3], c8[i * 3 + 1], c8[i * 3 + 2], z8[i]], i * 4);
     }
-    const at = new THREE.BufferAttribute(new Float32Array(pos), 3), NK = new THREE.BufferAttribute(nk, 4, true), CZ = new THREE.BufferAttribute(cz, 4, true), W = new THREE.BufferAttribute(w, 1), A = new THREE.BufferAttribute(arc, 1), index = new Uint32Array(idx), S = new Float32Array(sp), mat = solidMaterial(layers, B.tide, faces, sun, m.fronts ?? []);
+    this.shine = polished(new Float32Array(pos), s8);
+    const at = new THREE.BufferAttribute(new Float32Array(pos), 3), NK = new THREE.BufferAttribute(nk, 4, true), CZ = new THREE.BufferAttribute(cz, 4, true), W = new THREE.BufferAttribute(w, 1), A = new THREE.BufferAttribute(arc, 1), index = new Uint32Array(idx), S = new Float32Array(sp), mat = solidMaterial(layers, B.tide, faces, sun, m.fronts ?? [], this.shine);
     for (let i = 0; i < S.length; i += 8) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', at); g.setAttribute('nk', NK); g.setAttribute('cz', CZ); g.setAttribute('foot', W); g.setAttribute('arc', A);
@@ -192,6 +197,15 @@ export class Bridges {
   }
 }
 
+/** The first thing made of polished steel, and all of that within a bean's length of it. */
+function polished(xyz: Float32Array, stuff: Uint8Array): Shine | null {
+  const first = stuff.indexOf(MIRROR);
+  if (first < 0) return null;
+  const box = new THREE.Box3(), v = new THREE.Vector3(), at = new THREE.Vector3().fromArray(xyz, first * 3);
+  for (let i = first; i < stuff.length; i++) if (stuff[i] === MIRROR && v.fromArray(xyz, i * 3).distanceTo(at) < 60) box.expandByPoint(v);
+  return new Shine(box);
+}
+
 /** From -1/2 to 1/2 across and up, 0 to 1 along. */
 /** A member's own axes, across, up and along, are a left-handed set, which turns every triangle about: turned beforehand, the near side counts as front. */
 function mirrored(g: THREE.BufferGeometry): THREE.BufferGeometry {
@@ -237,12 +251,12 @@ const weathered = (paint: N, p: N, u: N, seed: N, joint: N = float(0.5)): N => {
   return mix(paint.mul(cloud.mul(0.16).add(0.92)).mul(run.mul(0.12).add(0.94)), vec3(0.115, 0.05, 0.026), rust.mul(0.4).mul(joint).add(smoothstep(0.45, 0.8, spot).mul(smoothstep(0.55, 1, joint)).mul(0.35)));
 };
 
-function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sun: N, fronts: number[][]): THREE.MeshStandardNodeMaterial {
+function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sun: N, fronts: number[][], shine: Shine | null): THREE.MeshStandardNodeMaterial {
   const mat = solid(new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, shadowSide: THREE.BackSide }));
   const nk = varying(attribute('nk', 'vec4')) as N, cz = varying(attribute('cz', 'vec4')) as N, foot = varying(attribute('foot', 'float')) as N, arc = varying(attribute('arc', 'float')) as N;
   const pN = property('vec3', 'gN'), pR = property('float', 'gR'), pM = property('float', 'gM'), pA = property('float', 'gA'), pE = property('vec3', 'gE'), pS = property('float', 'gS'), table = fronts.length ? frontTable(fronts) : null;
   mat.colorNode = Fn(() => {
-    const p = positionWorld.toVar(), n = normalize(nk.xyz).toVar(), stuff = floor(nk.w.mul(127).add(0.5)).toVar(), tone = cz.rgb.mul(cz.rgb).toVar(), size = cz.w.mul(255 / 50).toVar();
+    const p = positionWorld.toVar(), n = normalize(nk.xyz).toVar(), stuff = floor(nk.w.mul(127).add(127.5)).toVar(), tone = cz.rgb.mul(cz.rgb).toVar(), size = cz.w.mul(255 / 50).toVar();
     // a shaft of few sides has flats, and its courses need a face to lie in; round a round one they run on
     const round = step(-1e5, arc).toVar();
     If(round.lessThan(0.5).and(max(max(fwidth(nk.x), fwidth(nk.y)), fwidth(nk.z)).greaterThan(2e-3)).and(stuff.lessThan(1.5)), () => { const g = normalize(cross(dFdx(p), dFdy(p))); n.assign(g.mul(select(dot(g, n).lessThan(0), float(-1), float(1)))); });
@@ -414,7 +428,17 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sun: N, fron
     }).ElseIf(stuff.greaterThan(FRONTS - 0.5), () => { // windows laid out by hand
       if (table) front({ table, stuff, p, n, T, B, arc, foot, sun, flat, cloud, run }, { col, tilt, rough, metal, ao, glow, sunny });
     }).ElseIf(stuff.equal(MIRROR), () => { // steel polished until there is no seam to be seen
-      metal.assign(1); rough.assign(0.02); col.assign(tone.mul(0.9));
+      metal.assign(1); rough.assign(0.02);
+      if (shine) {
+        const d = normalize(p.sub(cameraPosition)).toVar(), m = n.mul(select(dot(n, d).greaterThan(0), float(-1), float(1))).toVar();
+        glow.assign(shine.read(p, d.sub(m.mul(dot(d, m).mul(2))), vec3(-1)));
+      } else glow.assign(vec3(-1));
+      const there = step(0, glow.x).toVar(), steel = tone.mul(mix(float(0.78), float(1), oneMinus(abs(dot(normalize(cameraPosition.sub(p)), n))).pow(5))).toVar();
+      glow.assign(glow.mul(steel).mul(there)); col.assign(steel.mul(oneMinus(there)));
+    }).ElseIf(stuff.equal(STEEL), () => { // sheets of it, brushed
+      const sheet = max(size, 0.5).toVar(), su = off(u, sheet).toVar(), sv = off(v, sheet.mul(1.6)).toVar(), id = h2(floor(u.div(sheet).add(0.5)), floor(v.div(sheet.mul(1.6)).add(0.5))).toVar(), g = smoothstep(0.3, 0.06, px).toVar();
+      metal.assign(1); rough.assign(float(0.30).add(cloud.mul(0.10)).add(id.mul(0.05))); col.assign(tone.mul(cloud.mul(0.10).add(0.93)).mul(oneMinus(max(line(su, 0.006, px), line(sv, 0.006, px)).mul(g).mul(0.5))));
+      tilt.assign(vec2(id.sub(0.5), h1(id.mul(71.3)).sub(0.5)).mul(0.035)); // no two sheets lie quite alike
     }).ElseIf(stuff.equal(GOLD), () => {
       rough.assign(0.3); metal.assign(1); col.mulAssign(cloud.mul(0.3).add(0.85));
     }).ElseIf(stuff.equal(WOOD), () => {
@@ -439,6 +463,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sun: N, fron
     return vec4(max(col, vec3(0)), 1);
   })();
   mat.normalNode = transformNormalToView(pN);
+  if (shine) mat.positionNode = positionGeometry.mul(select(away.greaterThan(0.5).and(abs(attribute('nk', 'vec4').w.mul(127).add(127 - MIRROR)).lessThan(0.5)), float(0), float(1))); // it is not in its own picture
   if (table) mat.receivedShadowNode = ((shade: N) => shade.mul(pS)) as never;
   mat.roughnessNode = pR; mat.metalnessNode = pM; mat.aoNode = pA; mat.emissiveNode = pE;
   return mat;

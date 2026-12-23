@@ -556,12 +556,28 @@ export class App {
     return out;
   }
 
+  /** Draw what polished steel mirrors, if it is due (shine.ts), and set the world back to the eye's own view. */
+  private reflect(way: unknown): void {
+    const s = this.bridges.shine, n = s ? s.due(this.camera.position, this.sky.sunDir.value, this.frames++, this.posing || this.q.has('still') || !this.open) : 0;
+    if (!s || !n) return;
+    const also = this.camera.userData.also;
+    this.water.group.visible = false; // (it would look for a mirror of its own)
+    this.shaders.again(() => s.draw(this.renderer, this.scene, n, this.sky.sunDir.value, (c) => { this.terrain.update(c); this.trees.update(c, true); this.plants.update(c, true); this.rocks.update(c, true); this.bridges.behind(null); this.paving.behind(null); }, way));
+    this.water.group.visible = true;
+    this.camera.userData.also = also;
+    this.terrain.update(this.camera);
+    this.trees.update(this.camera, true); this.plants.update(this.camera, true); this.rocks.update(this.camera, true);
+    this.seen.land = -1;
+  }
+  private frames = 0;
+
   draw(): void {
     this.lean();
     const e = this.exposing;
     // the frame's own way of seeing materials is there once it has been drawn once
     const way = this.temporal ? (this.world as unknown as { _contextNodeCache: { context: unknown } | null })._contextNodeCache?.context : null;
     const full = this.q.get('mirror') === 'full'; // still water mirrors all of the world, and always, for comparing
+    if (way !== undefined) this.reflect(way);
     this.water.plan(this.camera, way !== undefined, !!e, full);
     if (e) this.clock = e.from + (e.seconds * e.n) / e.frames;
     else if (!this.q.has('hold') && !this.q.has('still') && !this.posing) this.clock = performance.now() / 1000 - this.lost;
