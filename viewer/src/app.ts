@@ -23,6 +23,7 @@ import { Trimmings } from './trimmings';
 import { Rooftops } from './rooftops';
 import { makeFinish, type Finish } from './finish';
 import { Shutter } from './shutter';
+import { MOVERS, type KeptSunShadow } from './kept-shadow';
 import { chance } from './pick';
 import { buildBlocksOnce, makeTemporal, markMoving, type Temporal } from './temporal';
 
@@ -82,6 +83,7 @@ export class App {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.NoToneMapping;
+    this.camera.layers.enable(MOVERS);
     this.sky = new Sky(this.scene, this.renderer, doc);
     chance.on = this.q.get('temporal') !== 'off' && this.q.get('pick') !== 'off';
     const layers = await detailLayers(new Source(''));
@@ -92,6 +94,7 @@ export class App {
     this.water = await Water.load(this.src, doc, this.sky, this.renderer);
     this.plants = await Plants.load(this.src, doc, this.sky, this.terrain, layers, this.water);
     this.terrain.shadeFor(this.sky.sun.shadow);
+    if (this.terrain.hiding) this.trees.height = (x, z) => this.terrain.height(x, z);
     this.rocks = Rocks.load(doc, this.plants, layers);
     this.life = Life.load(doc, this.terrain, this.plants, this.trees, this.water);
     this.paving = await Paving.load(this.src, doc, this.terrain, layers);
@@ -328,6 +331,19 @@ export class App {
     c.updateProjectionMatrix();
   }
 
+  /** Tell the cliffs what the land hides, and the sun's far shadow map when it has to be drawn again (kept-shadow.ts). */
+  private behind(): void {
+    const { terrain, trees, seen } = this, kept = (this.sky.sun as { kept?: KeptSunShadow }).kept;
+    if (seen.land !== terrain.looks) this.cliffs.behind(terrain.horizon);
+    seen.land = terrain.looks;
+    if (!kept) return;
+    if (seen.trees !== trees.chosen) kept.stale = true;
+    seen.trees = trees.chosen;
+    kept.lively = this.street.beyond(this.camera.position, 160);
+    for (const g of this.street.goers) g.traverse((o) => { o.layers.set(MOVERS); });
+  }
+  private readonly seen = { land: -1, trees: -1 };
+
   /** A frame of a picture that is built up over many. */
   private built(t: Temporal, exposing: boolean): void {
     const { was, camera, renderer } = this;
@@ -409,6 +425,7 @@ export class App {
     this.trimmings.update(this.camera, this.clock);
     this.rooftops.update(this.camera);
     this.photo.update(this.camera);
+    this.behind();
     if (!this.posing && !this.busy && !e && this.meters++ % 30 === 29 && !this.q.has('hold')) void this.meter();
     this.eye += (this.busy && !this.posing ? 1 - this.eye : (this.wide - this.eye) * (this.posing ? 1 : 0.035));
     this.exposure.value.copy(this.sky.balance).multiplyScalar(this.sky.exposure * this.eye);

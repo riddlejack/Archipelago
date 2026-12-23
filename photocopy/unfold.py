@@ -493,6 +493,13 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
             seam = both & (q < 0.8 * np.minimum(one, two))
             whole[seam] = np.maximum(whole, np.maximum(one, two))[seam]
     q = whole
+    # a crumb at a thing's rim that was read as farther off, half leaf and half what shines behind it, belongs to the thing
+    firm = ndimage.binary_opening((q > 0) & (np.abs(q / np.maximum(cv2.medianBlur(q.astype(np.float32), 5), 1e-6) - 1) < 0.05), np.ones((7, 7)))
+    away, (r, i) = ndimage.distance_transform_edt(~firm, return_indices=True)
+    crumb = (q > 0) & ~firm & ~lies & ~faced & (away < 0.03 * h) & (q < 0.93 * q[r, i]) & (q[r, i] > 1 / 40)
+    bits, k = ndimage.label(crumb, np.ones((3, 3)))
+    crumb &= (np.bincount(bits.ravel(), minlength=k + 1) < 0.0004 * h * w)[bits]
+    q[crumb] = q[r, i][crumb]
     if people is not None:
         q[cv2.resize(ndimage.maximum_filter(people, 9).astype(np.float32), (w, h)) > 0.3] = 0  # they have a print of their own
     q[(q > 1 / NEAR) | (q < 1 / FAR)] = 0
