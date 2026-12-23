@@ -35,9 +35,9 @@ export class NearFace {
   constructor(private readonly grain: Grain, private readonly px: number, make: (s: Skin) => THREE.MeshStandardNodeMaterial) {
     this.tex = new THREE.DataTexture(this.rows, ROW * 16, MOST / 16, THREE.RGBAFormat, THREE.FloatType);
     this.tex.needsUpdate = true;
-    const nk = varyingProperty('vec4', 'nfN'), paint = varyingProperty('vec4', 'nfP'), way = varyingProperty('vec4', 'nfW'), who = varyingProperty('vec2', 'nfO'), at = varyingProperty('vec3', 'nfA'), p2 = varyingProperty('vec3', 'nfB'), n2 = varyingProperty('vec3', 'nfC'), gk = varyingProperty('vec3', 'nfG');
-    const mat = make({ nk, paint, way: px ? way : null, who: px ? who : null, gk: vec4(gk, 0), at, p2, n2: normalize(n2) });
-    mat.positionNode = this.place(nk, paint, way, who, gk, at, p2, n2);
+    const nk = varyingProperty('vec4', 'nfN'), paint = varyingProperty('vec4', 'nfP'), way = varyingProperty('vec4', 'nfW'), who = varyingProperty('vec2', 'nfO'), at = varyingProperty('vec3', 'nfA'), p2 = varyingProperty('vec3', 'nfB'), n2 = varyingProperty('vec3', 'nfC'), s2 = varyingProperty('vec3', 'nfS'), gk = varyingProperty('vec3', 'nfG');
+    const mat = make({ nk, paint, way: px ? way : null, who: px ? who : null, gk: vec4(gk, 0), at, p2, n2: normalize(n2), s2: normalize(s2) });
+    mat.positionNode = this.place(nk, paint, way, who, gk, at, p2, n2, s2);
     for (const n of CUTS) {
       const p: number[] = [], idx: number[] = [], m = n + 1;
       for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) p.push(i / n, j / n, 0);
@@ -77,7 +77,7 @@ export class NearFace {
     })();
   }
 
-  private place(nk: N, paint: N, way: N, who: N, gk: N, at: N, p2: N, n2: N): N {
+  private place(nk: N, paint: N, way: N, who: N, gk: N, at: N, p2: N, n2: N, s2: N): N {
     const slot = attribute('nfSlot', 'vec4') as N, ends = attribute('nfEnds', 'vec4') as N;
     return Fn(() => {
       const uv = vec2(positionGeometry.xy).toVar(), own = slot.y;
@@ -108,6 +108,7 @@ export class NearFace {
       const to = this.grain.lift(p, n, face, dist.mul(this.pixel), gap, this.px ? select(w.z.greaterThan(0.5), float(this.px), float(0)) : float(0), much);
       p2.assign(to.p2);
       n2.assign(to.n2);
+      s2.assign(to.s2);
       return to.p2.add(to.n2.mul(to.skin));
     })();
   }

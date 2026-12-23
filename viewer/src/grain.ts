@@ -2,7 +2,7 @@
 // that the geology of the place says, out of the library (library/make/stone.py): some metres of wall, drawn larger than life from afar; a block, a
 // metre or two of it; and the skin, half a millimetre a pixel. Each comes in once a fair part of it can be made out.
 import {
-  If, abs, atan, cos, cross, dFdx, dFdy, dot, float, floor, fract, length, log2, max, min, mix, mod, normalize, select, sign, sin, smoothstep, step, texture, vec2, vec3,
+  If, abs, atan, cos, dFdx, dFdy, dot, float, floor, fract, log2, max, min, mix, mod, normalize, select, sin, smoothstep, step, texture, vec2, vec3,
 } from './nodes';
 import { noiseTexture } from './noise';
 import { chance, dice } from './pick';
@@ -17,7 +17,7 @@ const GREAT = 5.3, FAR = 70; // from afar the greatest square is drawn so many t
 
 /** Where a point is and which way it looks, on the wall as it was measured, which way the mesh faces there (`g`, else `n`), and where it is and looks once
  *  the greater relief has moved it (`p2`, `n2`). */
-export interface Spot { p: N; n: N; g?: N; p2?: N; n2?: N; /** steps of `p2` to the next pixels, which cannot be asked for inside a branch */ d2?: [N, N] }
+export interface Spot { p: N; n: N; g?: N; p2?: N; n2?: N; /** which way the moved mesh truly stands, all its relief in it and smooth from corner to corner */ s2?: N; /** steps of `p2` to the next pixels, which cannot be asked for inside a branch */ d2?: [N, N] }
 
 /** One way of looking at a wall: `T` runs along the picture, `B` up it. */
 interface Side { w: N; T: N; B: N; uv: N }
@@ -83,9 +83,7 @@ export class Grain {
       // be a few pixels pulled out long
       p = at.p2;
       [dx, dy] = at.d2 ?? [dFdx(p).toVar(), dFdy(p).toVar()];
-      const own = cross(dx, dy).toVar();
-      own.divAssign(max(length(own), 1e-12).mul(sign(dot(own, at.n2))));
-      stands = normalize(at.n2.mul(0.35).add(own).add(1e-5)).toVar();
+      stands = at.s2 ?? at.n2;
       ledge = smoothstep(0.78, 0.6, abs(dot(stands, face))).toVar();
       grad.assign(at.n.sub(at.n2).mul(ledge));
       face = select(ledge.greaterThan(0.5), stands, face).toVar();
@@ -138,13 +136,13 @@ export class Grain {
     return { tint, grad, open, rough: float(this.rough).sub(smoothstep(1, 1.6, tint.g).mul(0.05)), lit };
   }
 
-  /** Where a corner of a mesh that faces `face` goes, its neighbours being `gap` metres off: moved by the ledges and blocks alone, which way the face looks there, and
-   *  how far the skin lifts it from that. Nothing that is coarser than what was measured (`known`), and `much` of it all. */
-  lift(p: N, n: N, face: N, foot: N, gap: N, known: N, much: N): { p2: N; n2: N; skin: N } {
-    const show = this.shows(foot).map((q) => q.toVar()), p2 = vec3(p).toVar(), n2 = vec3(n).toVar(), skin = float(0).toVar();
+  /** Where a corner of a mesh that faces `face` goes, its neighbours being `gap` metres off: moved by the ledges and blocks alone, which way the face looks there, softly
+   *  (`n2`) and as it truly stands (`s2`), and how far the skin lifts it from that. Nothing that is coarser than what was measured (`known`), and `much` of it all. */
+  lift(p: N, n: N, face: N, foot: N, gap: N, known: N, much: N): { p2: N; n2: N; s2: N; skin: N } {
+    const show = this.shows(foot).map((q) => q.toVar()), p2 = vec3(p).toVar(), n2 = vec3(n).toVar(), skin = float(0).toVar(), all = vec3(0).toVar();
     const last = this.steps.length - 1, wall = this.sides(p, face);
     this.steps.forEach((s, i) => i > 0 && If(show[i].greaterThan(0.01), () => {
-      const sides = i < last ? wall : this.sides(p2, n2), h = float(0).toVar(), g = vec3(0).toVar();
+      const sides = i < last ? wall : this.sides(p2, n2), h = float(0).toVar(), g = vec3(0).toVar(), f = vec3(0).toVar();
       const level = max(log2(max(gap.div(s.metres / 1024), 1)), 0).toVar(), coarse = log2(max(known.mul(2.5).div(s.metres / 1024), 1)).toVar();
       for (const q of sides) If(q.w.greaterThan(0.02), () => {
         const uv = q.uv.div(s.metres).toVar(), bay = this.bays(q.uv, s.metres);
@@ -155,6 +153,10 @@ export class Grain {
           if (i < last) {
             const b = this.set.broad(s.layer, to, max(level, 3)).slope.mul(over);
             g.addAssign(q.T.mul(b.x).add(q.B.mul(b.y)).mul(w));
+            // as steep as corners so far apart can stand, which is less than the stone itself does
+            const e = gap.div(s.metres).toVar(), z0 = this.set.height(s.layer, to, level).toVar();
+            const d = vec2(this.set.height(s.layer, to.add(vec2(e.mul(at.z), 0)), level), this.set.height(s.layer, to.sub(vec2(0, e)), level)).sub(z0).div(gap).toVar();
+            f.addAssign(q.T.mul(d.x).add(q.B.mul(d.y)).mul(w));
           }
         });
         one(bay.a, q.w.mul(float(1).sub(bay.t)));
@@ -163,10 +165,11 @@ export class Grain {
       if (i < last) {
         const by = show[i].mul(much).mul(select(known.greaterThan(0), float(0.3), float(1))).toVar();
         p2.addAssign(n.mul(h.mul(show[i]).mul(much)));
+        all.addAssign(f.mul(by));
         n2.assign(normalize(n2.sub(g.sub(n.mul(dot(g, n))).mul(by))));
       } else skin.assign(h.mul(show[i]).mul(much));
     }));
-    return { p2, n2, skin };
+    return { p2, n2, s2: normalize(face.sub(all.sub(face.mul(dot(all, face))))), skin };
   }
 
   /** The deepest and highest it may stand, metres. */

@@ -21,7 +21,7 @@ export interface Coat { on: N; colour: N; grad: N; open: N }
 /** The coat at `p` on a face that looks towards `n` once all its relief is in it, `face` being the wall as a whole, where the stone lies as `open` as this,
  *  and `moved` where its relief has put it (grain.ts).
  *  `foot` is the metres a pixel covers, `dx` and `dy` the steps to the next pixels. */
-export function coat(d: CoatDoc, G: Grain, p: N, n: N, face: N, moved: Pick<Spot, 'p2' | 'n2' | 'd2'>, open: N, dx: N, dy: N, foot: N): Coat {
+export function coat(d: CoatDoc, G: Grain, p: N, n: N, face: N, moved: Pick<Spot, 'p2' | 'n2' | 's2' | 'd2'>, open: N, dx: N, dy: N, foot: N): Coat {
   // where it grows is read along the wall and up it, or from above, whichever it is
   const flat = smoothstep(0.55, 0.8, abs(face.y)), side = max(abs(face.x), abs(face.z)), uv = mix(vec2(mix(p.z, p.x, smoothstep(0.35, 0.65, abs(face.z).div(max(side.add(0.001).mul(1.4), 0.1)))), p.y), p.xz, flat).toVar();
   const at = (m: number, s = 0) => texture(noiseTexture(), uv.div(m).add(s));
