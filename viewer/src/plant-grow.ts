@@ -3,6 +3,7 @@
 import type * as THREE from 'three/webgpu';
 import { mulberry } from './noise';
 import { GOLDEN, Plant, UP, V, bend, dirOn, scale, type C3 } from './plant-body';
+import { FLOWERS, wildflower } from './plant-bloom';
 import { LOOKS, shrubby, type Grown } from './plant-bush';
 import { BROAD, FROND, LITTER, SMALL, SOLID, STALK, TWIG, onSheet } from './plant-sheet';
 import { stone } from './plant-sward';
@@ -274,6 +275,7 @@ export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | nul
   if (form === 'sapling') return ways(3, (s) => sapling(s, leaf), 0.4);
   if (form === 'litter') return ways(3, (s) => litter(s), 0.7);
   if (form === 'driftwood') return ways(3, (s) => driftwood(s), 0.5);
+  if (b && FLOWERS.includes(form)) return [0, 1].map((i) => wildflower(b, seed + i * 7));
   if (b) return ways(1, (s) => bloom(b, s), 0.4);
   const o = LOOKS[form] ? form : 'shrub';
   return [0.2, 0.75].map((t, i) => shrubby(o, seed + i * 7, leaf, extra, at(t), LOOKS[o].broad?.[i] ?? [0.7, 0.62][i]));

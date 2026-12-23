@@ -6,7 +6,7 @@ import { mulberry } from './noise';
 
 export const SAGE = 0, SMALL = 1, BROAD = 2, HEATH = 3, FROND = 4, STALK = 5, SOLID = 6, LITTER = 7, BODY = 8, NET = 9, TWIG = 10, BLOT = 11, SAGE2 = 12, PANICLE = 13, HEATHER = 14, BELLS = 15,
   NEEDLE = 16, GORSE = 17, PEAS = 18, BRACKEN = 19, ROUND = 20, NARROW = 21, BROOM = 22, CREO = 23, SWORD = 24, PAD = 25, SPINES = 26, RIB = 27, FAN = 28, PALMATE = 29, PLUME = 30, WOOL = 31,
-  BARK = 32, CORYMB = 33, CANE = 34, ARROW = 35, WHORL = 36, BIGLEAF = 37, PETALS = 38, LANCE = 39, TREFOIL = 40, BRACTS = 41, PINNA = 42, SPIKELET = 43, PEASTEM = 44, HEADS = 45, LAVENDER = 46, TUFT = 47, SPIKES = 48, JOINT = 49;
+  BARK = 32, CORYMB = 33, CANE = 34, ARROW = 35, WHORL = 36, BIGLEAF = 37, PETALS = 38, LANCE = 39, TREFOIL = 40, BRACTS = 41, PINNA = 42, SPIKELET = 43, PEASTEM = 44, HEADS = 45, LAVENDER = 46, TUFT = 47, SPIKES = 48, JOINT = 49, DAISY = 50, LUPINE = 51, RACEME = 52;
 
 const COLS = 8, CELL = 256;
 /** rows a corner's v is counted in; the sheet has as many as it needs */
@@ -309,6 +309,28 @@ function draw(g: G, cell: number, r: () => number): void {
         const y = -18 - r() * 216, s = (r() - 0.5) * 2, e = Math.sqrt(Math.max(0, 1 - ((y + 126) / 122) ** 2)), x = s * 24 * e, a = s * 1.25 + ((y + 126) / -122) * -0.0 + (r() - 0.5) * 0.7, up = 0.45 + (y < -205 ? 0.8 : 0), l = 20 + r() * 20, v = 104 + r() * 118;
         g.strokeStyle = grey(v, 0.03); g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.sin(a) * l, y - Math.cos(a) * l * up); g.stroke();
       }
+      break;
+    case DAISY: // many narrow rays about an open middle
+      for (let k = 0; k < 22; k++) { const a = (k / 22) * 6.283 + (r() - 0.5) * 0.12; leaf(Math.sin(a) * 18, -126 - Math.cos(a) * 18, a, 94 + r() * 12, 11.5, 112 + r() * 44, 0, 0.92, 0.9); }
+      break;
+    case LUPINE: // ring over ring of pea flowers, pale-lipped, open below, still in bud at the tip
+      twig(0, 0, 0, 240, 5, 90);
+      for (let y = 26; y < 246; y += y < 186 ? 23 : 13) {
+        const t = (y - 26) / 220, w = (44 * (1 - t) ** 0.6 + 4) * (0.8 + r() * 0.35);
+        for (const s of [-1, 1, -0.55, 0.55, 0]) {
+          const x = s * w * (0.86 + r() * 0.2), q = (1.15 - t * 0.75), py = -y - (1 - Math.abs(s)) * 5 + r() * 5, v = (62 + r() * 78 + (1 - Math.abs(s)) * 22) * (0.8 + t * 0.3);
+          over(x, py + 5, 17 * q, 0.35);
+          g.fillStyle = grey(v); g.beginPath(); g.ellipse(x, py - 5 * q, 11.5 * q, 9.5 * q, s * 0.5, 0, 7); g.fill();
+          if (t < 0.72) { g.fillStyle = `rgba(255,255,255,${0.35 + r() * 0.3})`; g.beginPath(); g.ellipse(x - s * 1.5, py - 6 * q, 3.2 * q, 5 * q, s * 0.5, 0, 7); g.fill(); }
+          g.fillStyle = grey(v * 0.70); g.beginPath(); g.ellipse(x + s * 6 * q, py + 3 * q, 8.5 * q, 5.4 * q, s * 0.4, 0, 7); g.fill();
+        }
+      }
+      break;
+    case RACEME: // fireweed: four-petalled flowers held well apart, drooping buds above them, thin pods below
+      twig(0, 0, 0, 238, 4, 100);
+      for (let k = 0; k < 9; k++) { const s = k & 1 ? 1 : -1, y = 6 + k * 8; twig(0, -y, s * 0.85, 52 - k, 2.6, 92); }
+      for (let k = 0; k < 13; k++) { const s = [1, -1, 0.35, -0.6][k % 4], y = 74 + k * 8.2, w = (48 - k * 1.5) * s; twig(0, -y + 6, s * 1.1, Math.abs(w), 2, 96); over(w, -y + 4, 22, 0.35); flower(w, -y - 5, 19 - k * 0.35, 4, 108 + r() * 50, 70, 0.46); }
+      for (let k = 0; k < 26; k++) { const t = k / 26, s = k & 1 ? 1 : -1, y = 176 + t * 66, l = 25 * (1 - t) + 6; twig(0, -y, s * 1.2, l * 0.6, 1.5, 90); leaf(s * l * 0.58, -y - 1, s * (2.4 - t * 1.4), l * 0.72, 3.8, 88 + r() * 40, 0, 0.5, 1); }
       break;
     case HEADS: // small heads crowded into one mass, seen from above: rabbitbrush, goldenrod, elder
       for (let k = 0; k < 150; k++) {
