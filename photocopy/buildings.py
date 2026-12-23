@@ -20,18 +20,19 @@ import shapely
 from scipy.spatial import cKDTree
 
 from . import facades as fa
-from . import geo, roofs
+from . import geo, roofs, rooftops
 from .facades import linear
 from .roofs import FLAT, Block, facets, rings, triangles
 from .sources import heights
 
 # what a triangle is made of; the viewer's shader and photocopy/gltf.py keep this order
-WALL, PITCHED, LEVEL, BLANK, TRIM, IRON, ACCENT, TIMBER, SHEET, GILT, LAMP, GLASS, BRICKS = range(13)  # from SHEET on: domes, crosses, lit and plain glass, chimneys
+WALL, PITCHED, LEVEL, BLANK, TRIM, IRON, ACCENT, TIMBER, SHEET, GILT, LAMP, GLASS, BRICKS, RAIL, LOUVRE = range(15)  # from SHEET on: domes, crosses, lit and plain glass, chimneys, balcony fronts, louvres
 BACK, SIDE, FRONT = 1, 2, 3
 SHOP = 1
 
 ROW = 16  # numbers in a wall's row
-FACTS = 40  # numbers in a building's record
+TALL = 27.0  # metres to the eaves from which a building counts as a tall one, some nine storeys
+FACTS = 52  # numbers in a building's record
 
 NAMED = {"white": "#eceae4", "black": "#2b2b2d", "grey": "#8d8d8d", "gray": "#8d8d8d", "red": "#9c4637", "brown": "#7a5540", "beige": "#d9c8a7", "yellow": "#d9b968",
          "orange": "#c4793f", "green": "#6f8465", "blue": "#6b87a3", "pink": "#d8a59b", "silver": "#b9bcbf", "tan": "#cbb189", "maroon": "#6b2f2c"}
@@ -79,6 +80,7 @@ class Job:
     shops: list = field(default_factory=list)  # (edge, metres along it, row in the shop list)
     where: str = ""
     relief: np.ndarray | None = None  # x, z, y of the ground under a building that stands on a slope
+    south: bool = False  # of the equator, where the noon sun stands in the north
 
 
 class Mesh:
@@ -86,6 +88,8 @@ class Mesh:
 
     def __init__(self):
         self.P, self.N, self.U, self.K, self.R, self.T, self.rows = [], [], [], [], [], [], []
+        self.items: list[tuple] = []  # what stands on the roof (rooftops.py)
+        self.lie = (0.0, 0.0, 1.0, 0.0)  # a middle and a way for flat roofs' coverings to run
         self.rows.append([0.0] * ROW)  # row 0: roofs, trim, all that is not a wall with openings
 
     def face(self, pts, n, kind, uv=None, row=0):
@@ -113,7 +117,13 @@ class Mesh:
         for t in triangles(shapely.Polygon(pts)) if len(pts) > 4 else [np.array(pts)]:
             a = 0.5 * sum(t[i][0] * t[(i + 1) % len(t)][1] - t[(i + 1) % len(t)][0] * t[i][1] for i in range(len(t)))
             q = [(p[0], y, p[1]) for p in (t if (a < 0) == up else t[::-1])]
-            self.face(q, (0.0, 1.0 if up else -1.0, 0.0), kind, [(p[0] % 64, p[2] % 64) for p in q])
+            self.face(q, (0.0, 1.0 if up else -1.0, 0.0), kind, [self.lay(p[0], p[2]) for p in q])
+
+    def lay(self, x, z):
+        """Where a point of a flat roof lies in the roof's own directions, metres; three hundred is the middle."""
+        cx, cz, c, s = self.lie
+        x, z = x - cx, z - cz
+        return min(640.0, max(0.0, x * c + z * s + 300)), min(640.0, max(0.0, z * c - x * s + 300))
 
     def box(self, c, d, half, y0, y1, kind=TRIM, top=None, under=False):
         """An upright box: centre, the way its length runs, half length and half width."""
@@ -247,19 +257,23 @@ def build_one(j: Job):
     if poly.is_empty or poly.area < 4 and not j.tags.get("look"):
         return None
     rng = np.random.default_rng(j.seed)
+    a = roofs.principal(poly)[0]
+    lie = (poly.centroid.x, poly.centroid.y, math.cos(a), math.sin(a))
     M = Mesh()
+    M.lie = lie
     from . import landmarks
     done = landmarks.build(j, M, rng)
     if done is None:
         if j.tags.get("thing"):
             return None  # a tower or a statue that cannot be told is left out: no house stands there
         M = Mesh()
+        M.lie = lie
         blocks, seen = shape(j, rng)
         stand(j, M, blocks, rng)
         done = (max(float(np.max(b.top(*np.asarray(b.poly.exterior.coords)[:, :2].T))) for b in blocks), seen, all(b.kind == FLAT for b in blocks))
     if not M.T:
         return None
-    return *M.arrays(), *done
+    return *M.arrays(), *done, M.items
 
 
 def shape(j: Job, rng) -> tuple[list[Block], bool]:
@@ -277,9 +291,26 @@ def shape(j: Job, rng) -> tuple[list[Block], bool]:
         if len(steps) > 1:
             return steps, False
     eave = j.ground + j.height
+    if kind == "flat" and not j.shape and not j.min_height and rng.random() < f.steps and len(steps := setbacks(j, eave, rng)) > 1:
+        return steps, False
     if kind == "mansard" and not j.shape:
         eave -= min(2.8, j.height * 0.25)
     return roofs.inferred(j.poly, eave, kind, f.pitch * (0.9 + 0.2 * rng.random()), j.along, j.rise or 7.0), False
+
+
+def setbacks(j: Job, eave: float, rng) -> list[Block]:
+    """A tower of between the wars draws in as it climbs, a few metres at a time."""
+    out, p, whole, floor = [], j.poly, j.poly.area, j.ground
+    levels = sorted(rng.uniform(.45, .93, int(rng.integers(1, 4)))) if j.height > 40 else [rng.uniform(.68, .85)]
+    for k in levels:
+        q = p.buffer(-rng.uniform(2.2, 3.8), join_style="mitre")
+        q = max(getattr(q, "geoms", [q]), key=lambda g: g.area)
+        y = floor + round((eave - floor) * k / j.family.fh) * j.family.fh
+        if q.is_empty or q.area < .3 * whole or q.area < 120 or out and y - out[-1].planes[0][2] < 5 or eave - y < 5:
+            continue
+        out += [Block(g, [(0.0, 0.0, y)]) for g in roofs._parts(p.difference(q), 1.0)]
+        p = q
+    return [*out, Block(p, [(0.0, 0.0, eave)])]
 
 
 def terraces(j: Job, rng) -> list[Block]:
@@ -379,7 +410,8 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
                             g = Grid(low, low, tall - crown, 1, min(ys))
                         else:
                             g = Grid(low, low, (min(ys) - crown - low) / (g.floors + 1), g.floors + 1, min(ys))
-                        row = wall_row(M, p, d, L, g, max(1, round(L / (f.bay * 1.15))), BACK)
+                        high = j.height > TALL
+                        row = wall_row(M, p, d, L, g, max(1, round(L / (f.bay * (1 if high else 1.15)))), SIDE if high else BACK)
                         kind = WALL
                     else:
                         row, kind = 0, BLANK
@@ -412,7 +444,10 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
     peak = max(ys) - min(ys[0], ys[-1]) if len(ts) > 2 else 0
     street = face == FRONT
     n = max(1, round(L / f.bay)) if L > 1.5 else 0
-    if face == SIDE and f.wall == fa.PUNCHED and j.near:
+    tall = j.height > TALL
+    if tall and n and f.wall == fa.PUNCHED:  # it is seen from all round, and built the same all round
+        n = 0 if face == SIDE and style["chance"][5] < 0.2 and beside > -1e8 and L < 14 else n
+    elif face == SIDE and f.wall == fa.PUNCHED and j.near:
         n = 0 if style["chance"][5] < 0.3 and beside > -1e8 else max(1, round(L / (f.bay * 1.5))) if n else 0
     low = door = mask = dress = shop = units = 0
     door = -1
@@ -420,7 +455,7 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
         mine = sorted((u - along, r) for e, u, r in j.shops if e == k and -0.5 <= u - along <= L + 0.5)
         if mine and L > 2.6 and g.first - g.ground > 2.2 or mine and g.floors == 0:
             low, units, shop = SHOP, min(31, len(mine)), 1 + mine[0][1]
-        elif f.gh > 4.3 and j.height > 18 or f.wall == fa.CURTAIN:
+        elif f.gh > 4.3 and j.height > 18 or f.wall == fa.CURTAIN or tall:
             low = fa.LOBBY
         elif style["chance"][0] < f.garage and L > 5.2:
             low = fa.GARAGE
@@ -437,9 +472,13 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
         dress = style["balcony"]
     if f.ac and n and style["chance"][3] < 0.8:
         dress += 16
+    if f.loggia:
+        dress &= ~7  # its balconies are counted in bays, not hung on by the viewer
     row = wall_row(M, p, d, L, g, n, face, low, 1 if peak > 2.3 else 0, units, door, dress, mask, shop)
     for a in range(len(ts) - 1):
         M.upright(pts[a], pts[a + 1], foot, ys[a], ys[a + 1], WALL, row, u0=ts[a] * L)
+    if j.near and f.loggia and f.rail[0] == fa.OUTSIDE and n and g.floors > 1:
+        _stacks(j, M, p, d, L, g, n)
     out, tall = f.cornice
     if j.near and b.kind == FLAT and out and face in (FRONT, SIDE) and (street or style["chance"][4] < 0.25) and L > 1:
         top = min(ys)
@@ -450,6 +489,38 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
             M.ledge(p, q, top - tall, top + 0.04, out, back=0.3)
     if j.near and street and f.band >= 0.7 and g.floors >= 2 and L > 2:  # the line over the ground floor
         M.ledge(p, q, g.first - 0.22, g.first, 0.16)
+
+
+def loggia(f: fa.Family, seed: int, near: bool = True) -> int:
+    """Which bays of a wall have balconies, as one number: every how many, counted from which, what their fronts are.
+    The bays are counted from both ends of the wall to its middle, so that it is the same from either side."""
+    if not f.loggia:
+        return 0
+    rail = f.rail[0] if near or f.rail[0] != fa.OUTSIDE else fa.SOLID
+    return f.loggia[0] + 16 * (seed // 7 % f.loggia[0]) + 256 * rail
+
+
+def _stacks(j, M, p, d, L, g, n):
+    """Balconies one over another up the front of a tall building."""
+    code, bw = loggia(j.family, j.seed), L / n
+    every, first = code % 16, code // 16 % 16
+    if bw < 2.2 or n < 2:
+        return
+    nx, nz, deep = -d[1], d[0], 1.15 + .1 * (j.seed // 11 % 5)
+    # two bays side by side share one where every other bay or every bay would have it
+    for i in range(n):
+        if (min(i, n - 1 - i) + first) % every:
+            continue
+        a, b = i * bw + .12, (i + 1) * bw - .12
+        q = [(p[0] + d[0] * u + nx * o, p[1] + d[1] * u + nz * o) for u, o in ((a, 0), (a, deep), (b, deep), (b, 0))]
+        if any(shapely.contains_xy(j.poly, *q[k]) for k in (1, 2)):
+            continue
+        for k in range(1, g.floors):
+            y = g.first + k * g.storey
+            for s, t in zip(q, q[1:]):
+                M.upright(s, t, y - .19, y + 1.06, y + 1.06, RAIL)
+            M.level(q, y, TRIM)
+            M.level(q, y - .19, TRIM, up=False)
 
 
 def _bays(j, M, p, d, L, g, n, door, rng) -> int:
@@ -549,48 +620,20 @@ def _slope(M, t, plane):
     dx, dz = (-a / s, -b / s) if s > 0.02 else (1.0, 0.0)
     area = (t[1][0] - t[0][0]) * (t[2][1] - t[0][1]) - (t[2][0] - t[0][0]) * (t[1][1] - t[0][1])
     t = t if area < 0 else t[::-1]
-    uv = [((-x * dz + z * dx) % 640, (x * dx + z * dz) * l % 640) for x, z in t]
-    uv = [(u - uv[0][0] // 8 * 8 + 80, v - uv[0][1] // 8 * 8 + 80) for u, v in uv]  # keep a triangle's own numbers together
+    if s < 0.05:
+        uv = [M.lay(x, z) for x, z in t]
+    else:
+        uv = [((-x * dz + z * dx) % 640, (x * dx + z * dz) * l % 640) for x, z in t]
+        uv = [(u - uv[0][0] // 8 * 8 + 80, v - uv[0][1] // 8 * 8 + 80) for u, v in uv]  # keep a triangle's own numbers together
     M.face([(x, a * x + b * z + c, z) for x, z in t], n, LEVEL if s < 0.05 else PITCHED, uv)
 
 
 def _above(j, M, blocks, main, rng):
-    """Chimneys, stair heads, plant, tanks, dormers."""
+    """All that stands on the roof, chimneys and dormers."""
     f = j.family
     ang, length, width = roofs.principal(j.poly)
     d = (math.cos(ang), math.sin(ang))
-    flat = [b for b in main if b.kind == FLAT and b.poly.area > 40]
-    for b in blocks:
-        if not b.extra:
-            continue
-        r = rings(b.poly)[0]
-        c = b.poly.centroid
-        under = max([float(o.top(c.x, c.y)) for o in main if o.poly.contains(c)], default=b.planes[0][2] - 2)
-        top = b.planes[0][2]
-        side = math.sqrt(b.poly.area)
-        if f.tank and 2.2 < side < 6.5 and top - under > 3.4 and rng.random() < f.tank + 0.2:
-            _tank(M, (c.x, c.y), under, max(top, under + 5), min(side / 2, 2.1))
-            continue
-        for i in range(len(r)):
-            M.upright(r[i], r[(i + 1) % len(r)], under - 0.1, top, top, BLANK)
-        M.level([tuple(p) for p in r], top)
-    if not any(b.extra for b in blocks) and flat and j.laser is None and f.wall not in (fa.SHEDS,):
-        b = max(flat, key=lambda q: q.poly.area)
-        inner = b.poly.buffer(-2.4)
-        if not inner.is_empty:
-            x0, z0, x1, z1 = inner.bounds
-            for i in range(int(min(7, 1 + b.poly.area / 170))):
-                x, z = rng.uniform(x0, x1), rng.uniform(z0, z1)
-                if not shapely.contains_xy(inner, x, z):
-                    continue
-                y = float(b.top(x, z))
-                if i == 0 and j.height > 9:
-                    M.box((x, z), d, (1.9, 1.35), y - 0.1, y + 2.5, BLANK, top=LEVEL)
-                    if f.tank and rng.random() < f.tank and j.height > 17:
-                        _tank(M, (x + d[0] * 4.5, z + d[1] * 4.5), y, y + 6.2, 1.75) if shapely.contains_xy(inner, x + d[0] * 4.5, z + d[1] * 4.5) else None
-                else:
-                    s = rng.uniform(0.35, 0.95, 2)
-                    M.box((x, z), d, (s[0], s[1]), y - 0.05, y + rng.uniform(0.5, 1.5), IRON if rng.random() < 0.3 else TRIM)
+    rooftops.furnish(j, M, blocks, main, np.random.default_rng(j.seed + 2))
     if rng.random() < f.chimney:
         for b in sorted(main, key=lambda q: -q.poly.area)[:1]:
             r = np.asarray(b.poly.exterior.coords)[:-1, :2]
@@ -609,16 +652,6 @@ def _above(j, M, blocks, main, rng):
         for b in main:
             if b.kind == roofs.MANSARD:
                 _dormers(j, M, b, rng)
-
-
-def _tank(M, c, y, top, r):
-    """A timber water tank on its stand."""
-    lift = y + (top - y) * 0.42
-    for s, t in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
-        M.box((c[0] + s * r * 0.68, c[1] + t * r * 0.68), (1, 0), (0.09, 0.09), y - 0.1, lift, IRON)
-    M.box(c, (1, 0), (r * 0.95, r * 0.95), lift - 0.18, lift, IRON, under=True)
-    M.turned(c, [(r, lift), (r * 0.96, top - r * 0.5)], 14, TIMBER)
-    M.turned(c, [(r * 1.06, top - r * 0.5), (0, top + r * 0.12)], 14, IRON)
 
 
 def _dormers(j, M, b, rng):
@@ -652,18 +685,21 @@ def _dormers(j, M, b, rng):
 # --------------------------------------------------------------------------------------------------------- the whole place
 
 def record(f: fa.Family, j: Job, colour: dict, top: float, measured: bool, flat: bool, shop: bool, rng) -> list[float]:
+    """The numbers the shader knows a building by. The last twelve are the frame of a tall one, how it has weathered, what covers its roof."""
     shutters = 1.0 if rng.random() < f.shutters else 0.0
     # centimetres out, a hundred times centimetres tall, and a hundred thousand if it is carried on brackets
     cornice = round(f.cornice[0] * 100) + 100 * round(f.cornice[1] * 100) + (100000 if f.brackets else 0) if flat else 0
     band = f.band
-    if f.name == "alpine" and j.near:  # many have their upper floors, or only the gable, boarded in wood
-        band = float(rng.choice([0, 2, 3, 3, 4]))
+    if f.name == "alpine":  # many have their upper floors, or only the gable, boarded in wood
+        band = float(rng.choice([0, 0, 2, 3, 3, 4]))
     return [*colour["wall"], colour["skin"], *colour["roof"], colour["roof_skin"], *colour["trim"], 1.0 if shop else 0.0, *colour["sash"], f.wall,
             *colour["accent"], shutters, f.ww * rng.uniform(.94, 1.06), f.wh * rng.uniform(.95, 1.04), f.sill, f.arch, *f.panes, f.reveal, f.surround,
-            cornice, band, f.base, f.gh, j.ground, top, j.base, 1.0 if j.near else 0.0, 1.0 if measured else (0.5 if j.tags.get("height") else 0.0), 1.0 if flat else 0.0, f.balcony, (j.seed % 997) / 997]
+            cornice, band, f.base, f.gh, j.ground, top, j.base, 1.0 if j.near else 0.0, 1.0 if measured else (0.5 if j.tags.get("height") else 0.0), 1.0 if flat else 0.0, f.balcony, (j.seed % 997) / 997,
+            f.rhythm[0], f.proud, f.slab, f.pier, *colour["infill"], f.every[0], f.stain, loggia(f, j.seed, j.near), colour["cover"], colour["boards"]]
 
 
-def colours(f: fa.Family, p: dict, rng, pitched: bool) -> dict:
+def colours(j: Job, rng, pitched: bool) -> dict:
+    f, p = j.family, j.tags
     wall, skin = tag_colour(p.get("facade_color")), f.skin
     if p.get("facade_material") in MATERIAL and f.wall != fa.CURTAIN:
         h, skin = MATERIAL[p["facade_material"]]
@@ -672,16 +708,31 @@ def colours(f: fa.Family, p: dict, rng, pitched: bool) -> dict:
     roof, roof_skin = tag_colour(p.get("roof_color")), f.roof_skin if pitched else fa.FELT
     if roof is not None:  # mappers name a colour off a chart; weather dulls and darkens it
         roof = (roof * 0.5 + roof.mean() * 0.5) * 0.7
+    told = roof
     if p.get("roof_material") in ROOF_MATERIAL:
         h, roof_skin = ROOF_MATERIAL[p["roof_material"]]
         roof = np.array(linear(h)) if roof is None else roof
     if roof is None:
         roof = fa.paint(f.roof, rng) if pitched or f.roof_skin == fa.FELT else fa.paint(("#8d8a84", "#a8a59e", "#75736f", "#bdbab3"), rng)
     wall = fa.paint(f.walls, rng) if wall is None else wall
+    if skin == fa.RUBBLE:  # a mapper's name for fieldstone is always too warm and too bright
+        wall = (wall * .4 + float(wall @ (.21, .72, .07)) * np.array([1.03, 1.0, .94]) * .6) * (.58 if wall.mean() > .5 else 1.0)
+    if roof_skin == fa.SLATE and told is not None and roof.mean() > .065:
+        roof = roof * (.065 / roof.mean()) ** .8
+    if skin == fa.BRICK:  # bricks are browner and darker than their name
+        wall = (wall * .78 + float(wall @ (.21, .72, .07)) * .22) * .92
+    own, cover = np.random.default_rng(j.seed + 3), 0
+    if not pitched and roof_skin == fa.FELT and f.wall != fa.SHEDS and not p.get("look"):
+        cover, tone = rooftops.skin(j, p, own)
+        roof = tone if told is None else told
     trim = fa.paint(f.trim, rng, .05)
     if f.name in ("brownstone",):
         trim = wall * rng.uniform(.8, 1.0)
-    return dict(wall=wall, skin=skin, roof=roof, roof_skin=roof_skin, trim=trim, sash=fa.paint(f.sash, rng, .06), accent=fa.paint(f.accent, rng, .12))
+    infill = fa.paint(f.infill, own) if f.infill else wall
+    # boards under wide eaves stay brown; where rain and sun reach them they go grey; new ones are the colour of honey
+    age = own.random()
+    boards = own.uniform(.6, 1) if age < .5 else own.uniform(0, .35) if age < .87 else own.uniform(1.2, 1.7)
+    return dict(infill=infill, cover=cover, boards=boards, wall=wall, skin=skin, roof=roof, roof_skin=roof_skin, trim=trim, sash=fa.paint(f.sash, rng, .06), accent=fa.paint(f.accent, rng, .12))
 
 
 def assemble(jobs: list[Job], keys: list[str], workers: int | None = None) -> dict:
@@ -694,15 +745,17 @@ def assemble(jobs: list[Job], keys: list[str], workers: int | None = None) -> di
         res = [build_one(j) for j in jobs]
     out = {k: [] for k in ("position", "normal", "uv", "kind", "row", "index", "building", "rows", "facts", "spans")}
     nv = nt = nr = 0
+    things: list[tuple] = []
     for j, key, r in zip(jobs, keys, res):
         if r is None:
             continue
-        P, N, U, K, R, T, rows, top, seen, flat = r
+        P, N, U, K, R, T, rows, top, seen, flat, items = r
         i = len(out["facts"])
+        things += items
         rng = np.random.default_rng(j.seed + 1)
         rows[:, 0] = i
         pitched = bool((K == PITCHED).any())
-        out["facts"].append(record(j.family, j, colours(j.family, j.tags, rng, pitched), top, seen, flat, bool(j.shops), rng))
+        out["facts"].append(record(j.family, j, colours(j, rng, pitched), top, seen, flat, bool(j.shops), rng))
         out["spans"].append([key, nt * 3, len(T) * 3, float(P[:, 0].min()), j.base, float(P[:, 2].min()), float(P[:, 0].max()), float(top), float(P[:, 2].max())])
         for k, v in (("position", P), ("normal", N), ("uv", U), ("kind", K), ("row", R + nr), ("index", T + nv), ("building", np.full(len(P), i, np.uint32)), ("rows", rows)):
             out[k].append(v)
@@ -716,7 +769,7 @@ def assemble(jobs: list[Job], keys: list[str], workers: int | None = None) -> di
         return {}
     spans = out.pop("spans")
     facts = np.array(out.pop("facts"), np.float32)
-    return {k: np.concatenate(v) for k, v in out.items()} | dict(facts=facts, spans=spans)
+    return {k: np.concatenate(v) for k, v in out.items()} | dict(facts=facts, spans=spans, items=np.array(things, np.float32).reshape(-1, rooftops.EACH))
 
 
 def _footprints(w) -> list[tuple[dict, object, bool]]:
@@ -960,8 +1013,10 @@ def raise_all(w, log) -> None:
             guess = max(guess - p["roof_height"], 2.2)
         elif not laser and p.get("height") and fam.pitched >= .9 and guess < 14 and fam.kind != "mansard":
             guess = max(2.4, guess - min(0.22 * math.sqrt(poly.area) * fam.pitch, guess * 0.35))  # mapped heights are to the ridge
+        if not what:
+            fam = fa.settle(fam, seed)
         jobs.append(Job(poly, base, mean, float(guess), p.get("min_height") or 0, p.get("num_floors"), p.get("roof_shape"), fam, seed, near, p, p.get("roof_height"),
-                        p.get("roof_orientation") != "across", laser, where=where, relief=_relief(w, poly) if near and laser is None and not what and g.max() - g.min() > 2.2 else None))
+                        p.get("roof_orientation") != "across", laser, where=where, relief=_relief(w, poly) if near and laser is None and not what and g.max() - g.min() > 2.2 else None, south=lat < 0))
         keys.append(key)
     close = [i for i, j in enumerate(jobs) if j.near and not j.tags.get("thing")]
     if close:
@@ -1000,6 +1055,8 @@ def raise_all(w, log) -> None:
         if marks := sum(bool(j.tags.get("look")) for j in jobs):
             w.note("churches, palaces, towers and other landmarks", "invented", "", f"{marks:,}: outline, mapped parts and height are real where the map or the laser has them; mouldings, windows, caps and statues follow the kind of building and the region")
         w.note("facades", "invented", "", "windows, doors, balconies, colours and the shops without a name follow each building's type, height and region, not its real face")
+        if len(mesh["items"]):
+            w.note("rooftops", "invented", "", f"{len(mesh['items']):,} tanks, vents, machines, aerials, panels and plants, as buildings of that size and region have them; the laser's own stair heads and plant rooms where it flew")
         if any(s["name"] for s in shops):
             w.note("shop names", "mapped", "Overture Maps", f"{sum(bool(s['name']) for s in shops):,} real names; the signs they are painted on are invented")
     w.data["buildings"] = mesh

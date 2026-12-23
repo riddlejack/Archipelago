@@ -1,7 +1,7 @@
 // What hangs on each wall, and where: read from the same rows the facade shader draws windows from, chosen by the
 // building's family, the country and the seed. Nothing here knows how any of it is drawn.
 import { ASPHALT } from './roads';
-import { BACK, FRONT, GARAGE, HOUSE, SHOPS, doorway, kept, lot, opening, readFacts, readWall, type Facts, type Wall } from './openings';
+import { BACK, FRONT, GARAGE, HOUSE, LOBBY, SHOPS, balconied, doorway, kept, lot, opening, readFacts, readWall, windowAt, type Facts, type Wall } from './openings';
 import { CUT, TILE } from './trimmings-shapes';
 import { shown } from './signs';
 import type { WorldDoc } from './load';
@@ -106,6 +106,7 @@ export class Layout {
     if (facet) return;
     this.courses();
     if (w.low === SHOPS && w.face === FRONT) this.shops();
+    if (w.low === LOBBY && w.face === FRONT) this.lobby();
     if (w.face === FRONT && w.door >= 0 && (w.low === HOUSE || w.low === GARAGE)) this.door();
     this.pipes(taken);
     this.roof();
@@ -130,15 +131,16 @@ export class Layout {
     const { w } = this, f = w.f, front = w.face === FRONT, curtain = f.type === 1, shed = f.type === 2, us = this.cc === 'US' || this.cc === 'CA';
     const stone = f.skin === 16 || f.skin === 19 || f.surround >= 2 ? SKIN.stone : SKIN.plain, trim = f.surround ? f.trim : mix(f.wall, f.trim, 0.6), hoods = f.surround === 3, warm = SPLIT.has(this.cc) || Math.abs(this.doc.anchor.lat) < 33;
     if (curtain) return;
+    const back0 = f.proud; // a tall building's windows lie behind its frame
     const iron = front && f.type === 0 && f.band >= 0.9 && f.surround === 1 && w.bw < 2.6; // a front cast in iron
     for (let k = w.low === HOUSE && w.first - w.ground > 1 ? -1 : 0; k < w.floors; k++) {
-      const under = k < 0, y0 = under ? w.ground : w.first + k * w.storey, o = opening(w, under), top = y0 + o.sill + o.wh;
+      const under = k < 0, y0 = under ? w.ground : w.first + k * w.storey, usual = opening(w, under);
       for (let i = 0; i < w.bays; i++) {
         if (under && i === w.door) continue;
         if (!under && i < 24 && (w.mask >> i) & 1) continue;
-        if (!kept(w, i, k)) continue;
-        const u = (i + 0.5) * w.bw, y = y0 + o.sill, there = taken(k, i), span = o.ww + 0.24;
-        if (f.surround || !shed) {
+        if (!kept(w, i, k) || balconied(w, i, k)) continue;
+        const o = windowAt(w, i, k, usual), top = y0 + o.sill + o.wh, u = o.u, y = y0 + o.sill, there = taken(k, i), span = o.ww + 0.24;
+        if ((f.surround || !shed) && !(back0 > 0.02 && !under)) {
           const deep = !f.surround ? 0.05 : hoods ? 0.13 : 0.10;
           if (o.sill > 0.2) this.put('ledge', u, y - (f.surround ? 0.12 : 0.055), 0, span, f.surround ? 0.12 : 0.055, deep, trim, stone, front ? 105 : 62);
         }
@@ -158,8 +160,8 @@ export class Layout {
         const r = this.r(i, k), unit = w.ac && !shed;
         if (unit && us && !under && there !== 1 && o.ww > 0.74 && r < (front ? 0.13 : 0.2)) {
           const c = mix(CASING, [0.42, 0.40, 0.34], this.r(i + 40, k));
-          this.put('windowUnit', u, y + 0.03, -0.04, Math.min(o.ww - 0.06, 1.15), 1, 1, c, SKIN.plain, 80);
-        } else if (warm && !facet && !under && there !== 2 && r < (w.ac ? 0.26 : 0.07) * (front ? 0.8 : 1.3)) {
+          this.put('windowUnit', u, y + 0.03, -0.04 - (under ? 0 : back0), Math.min(o.ww - 0.06, 1.15), 1, 1, c, SKIN.plain, 80);
+        } else if (warm && !facet && !under && back0 < 0.12 && there !== 2 && r < (w.ac ? 0.26 : 0.07) * (front ? 0.8 : 1.3)) {
           // hung beside the window where there is wall enough, or under it
           const side = (w.bw - o.ww) / 2, beside = side > 0.62 && !f.shutters && !there;
           if (beside) this.put('fanUnit', u + o.ww / 2 + side - 0.02, y0 + 0.35, 0, 1, 1, 1, CASING, SKIN.plain, 85);
@@ -275,6 +277,32 @@ export class Layout {
       const y = this.level(v, 0.25) - 0.02;
       this.put('box', v, y, 0.08, 0.36, 0.4, 0.36, [0.27, 0.11, 0.06], SKIN.stone, 60);
       this.put('leaves', v, y + 0.32, 0.03, 0.5, 0.75, 0.46, [0.045, 0.10, 0.028], 0, 60, { extra: pack([0.6, 0.55, 0.5]) });
+    }
+  }
+
+  /** What shelters the way into a tall building: a slab on rods, or an awning on poles out over the pavement. */
+  private lobby(): void {
+    const { w } = this, f = w.f, zone = w.first - w.ground, many = Math.max(1, Math.floor(w.L / 4.2 + 0.5)), W = w.L / many, u = (Math.floor(many / 2) + 0.5) * W;
+    if (zone < 2.9 || w.L < 5) return;
+    const g = this.level(u, 1), cloth = f.type === 0 && (this.cc === 'US' || this.cc === 'CA') && this.house(90) < 0.55, y = Math.max(g + 2.55, w.first - 0.75 - (cloth ? 0.9 : 0.1));
+    if (cloth) {
+      const c: Rgb = pick([[0.015, 0.05, 0.03], [0.02, 0.025, 0.06], [0.10, 0.012, 0.018], [0.02, 0.02, 0.022]], this.house(91)), D = 2.6;
+      if (!this.free(u - 1.1, u + 1.1, D)) return;
+      this.put('box', u, y, 0, 2.1, 0.32, D, c, SKIN.plain, 130);
+      this.across('box', u, y + 0.30, D / 2, D, 0.16, 1.3, c, SKIN.plain, 130);
+      for (const e of [-0.95, 0.95]) { const p = this.level(u + e, D - 0.12); this.put('pole', u + e, p - 0.05, D - 0.12, 0.03, y - p + 0.1, 0.03, [0.42, 0.36, 0.22], SKIN.iron, 110); }
+    } else {
+      const wide = Math.min(w.L - 0.6, W * (this.house(92) < 0.4 ? 3 : 1) + 0.5), D = 1.5 + this.house(93) * 0.9, c: Rgb = this.house(94) < 0.5 ? mix(f.trim, [0.4, 0.39, 0.36], 0.4) : [0.06, 0.062, 0.066];
+      if (!this.free(u - wide / 2, u + wide / 2, D)) return;
+      this.put('box', u, y, 0, wide, 0.24, D, c, SKIN.stone, 150);
+      this.put('box', u, y - 0.03, 0.12, wide - 0.3, 0.03, D - 0.25, [0.5, 0.48, 0.43], SKIN.plain, 90);
+      for (const e of [-1, 1]) this.put('ledge', u + e * (wide / 2 - 0.3), y + 0.2, D - 0.15, 0.03, Math.hypot(D, 0.9), 0.03, STEEL, SKIN.iron, 90, { pitch: -Math.atan2(D, 0.9) });
+    }
+    for (const e of [-1, 1]) { // a planter each side
+      const v = u + e * 1.75, p = this.level(v, 0.5) - 0.03;
+      if (v < 0.5 || v > w.L - 0.5 || this.house(95) < 0.3) continue;
+      this.put('box', v, p, 0.12, 0.7, 0.6, 0.5, [0.12, 0.12, 0.12], SKIN.plain, 70);
+      this.put('leaves', v, p + 0.5, 0.05, 0.9, 0.8, 0.65, [0.045, 0.10, 0.028], 0, 70, { extra: pack([0.6, 0.55, 0.5]) });
     }
   }
 

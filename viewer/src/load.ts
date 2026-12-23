@@ -48,6 +48,8 @@ export interface WorldDoc {
   buildings?: {
     vertices: number; triangles: number; count: number; walls: number; stride: number; position: string; origin: string; normal: string; uv: string; kind: string; index: string; building: string;
     row: string; rows: string; facts: string; spans: string; shops: { n: string | null; k: number; c: string }[]; shop_row: number;
+    /** what stands on the roofs (photocopy/rooftops.py) */
+    items?: string;
   };
   trees?: { file: string; count: number };
   plants?: PlantsDoc;
@@ -139,13 +141,13 @@ export class Source {
 export async function detailLayers(src: Source): Promise<{ albedo: THREE.DataArrayTexture; relief: THREE.DataArrayTexture; crag: THREE.Texture }> {
   const cut = async (name: string) => {
     const bmp = await src.bitmap(name);
-    const N = 512, cols = bmp.width / N, rows = bmp.height / N;
+    const N = 512, cols = bmp.width / N, rows = bmp.height / N, layers = Math.min(cols * rows, 25); // the last row is not full
     const cv = new OffscreenCanvas(bmp.width, bmp.height);
     const g = cv.getContext('2d', { willReadFrequently: true })!;
     g.drawImage(bmp, 0, 0);
-    const data = new Uint8Array(N * N * 4 * cols * rows);
-    for (let i = 0; i < cols * rows; i++) data.set(g.getImageData((i % cols) * N, Math.floor(i / cols) * N, N, N).data, i * N * N * 4);
-    const t = new THREE.DataArrayTexture(data, N, N, cols * rows);
+    const data = new Uint8Array(N * N * 4 * layers);
+    for (let i = 0; i < layers; i++) data.set(g.getImageData((i % cols) * N, Math.floor(i / cols) * N, N, N).data, i * N * N * 4);
+    const t = new THREE.DataArrayTexture(data, N, N, layers);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.magFilter = THREE.LinearFilter;
     t.minFilter = THREE.LinearMipmapLinearFilter;
