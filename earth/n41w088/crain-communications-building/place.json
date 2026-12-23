@@ -5,7 +5,7 @@
   "within": 300,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [41.883000, -87.622774], "bearing": 321, "when": "2025-09-20T11:00"},
+  "view": {"at": [41.883, -87.622774], "bearing": 321, "when": "2025-09-20T11:00"},
   "sources": [
     {"url": "https://en.wikipedia.org/wiki/Crain_Communications_Building", "for": "177 m, 39 floors, the slanting top cut in two"},
     {"url": "https://www.flickr.com/search/?text=crain%20communications%20building&license=1%2C2%2C4%2C5%2C9%2C10", "for": "the two halves of the roof, their white rims and the bands of windows"},
