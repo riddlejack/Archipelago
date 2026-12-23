@@ -16,6 +16,7 @@ Run everything from the repository's root. Nothing needs an account or a key.
     python -m photocopy album FOLDER                  # many photos: a globe to jump between them
     python -m photocopy nearby WORLD                  # other people's open photos of the same place, lined up too
     python -m photocopy view WORLD                    # open it
+    python -m photocopy still WORLD --view photo --view "photo right=6 up=2 turn=-10" --view "photo over=0.5 down=35"   # look at it yourself
 
 A world takes one to three minutes and 10 to 25 MB, and lands in `worlds/`.
 

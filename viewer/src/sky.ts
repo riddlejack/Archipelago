@@ -6,7 +6,7 @@ import {
 } from './nodes';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { reaches, recorded, supposed } from './afterglow';
-import { Atmosphere } from './atmosphere';
+import { Atmosphere, PLAIN } from './atmosphere';
 import { mulberry, noiseTexture, strandTexture } from './noise';
 import { Clouds } from './clouds';
 import { Glare } from './glare';
@@ -21,6 +21,9 @@ const W = 64, H = 96, A = 32, FAR = 200000;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
+
+/** Haze drinks from damp air and swells: how much more it hides at this humidity than when dry. */
+const swell = (rh: number) => Math.max(1, Math.min(5, (0.65 / Math.max(0.02, 1 - rh / 100)) ** 0.6));
 
 export function dirOf(alt: number, az: number, out = new THREE.Vector3()): THREE.Vector3 {
   const a = (alt * Math.PI) / 180, b = (az * Math.PI) / 180;
@@ -38,6 +41,8 @@ export class Sky {
   private readonly extAir = uniform(new THREE.Vector3()).setGroup(renderGroup);
   private readonly extHaze = uniform(new THREE.Vector3()).setGroup(renderGroup);
   private readonly ext = uniform(new THREE.Vector3()).setGroup(renderGroup);
+  /** metres up at which a third of the haze is left */
+  private readonly thin = uniform(1500).setGroup(renderGroup);
   private readonly night = uniform(0).setGroup(renderGroup);
   private readonly townGlow = uniform(0).setGroup(renderGroup);
   private readonly moonLit = uniform(0).setGroup(renderGroup);
@@ -71,8 +76,13 @@ export class Sky {
   private readonly pmrem: THREE.PMREMGenerator;
   private env: THREE.RenderTarget | null = null;
   readonly groundColour = uniform(new THREE.Color(0.16, 0.15, 0.12));
-  haze = 2;
+  /** what the haze takes from green light in a metre at the ground */
+  haze = 2e-5;
   exposure = 0.25;
+  /** What a camera set by itself makes of the light's own colour: how much more or less of red, green and blue it lets count. */
+  readonly balance = new THREE.Vector3(1, 1, 1);
+  /** how much the dome is lifted overhead, as any phone lifts a deep sky beside a sunlit land */
+  private readonly lift = uniform(1).setGroup(renderGroup);
   /** How much longer or shorter the photo's own camera held its shutter open than this eye would. */
   gain = 1;
   /** Daylight outside, 1 in full sun: how bright a room by a window is. */
@@ -113,7 +123,7 @@ export class Sky {
     const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: true, fog: false });
     m.colorNode = Fn(() => {
       const d = normalize(positionWorld.sub(cameraPosition)).toVar();
-      return vec4(this.whole(d), 1);
+      return vec4(this.whole(d).mul(mix(float(1), this.lift, smoothstep(0, 0.14, d.y))), 1);
     })();
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), m);
     this.dome.frustumCulled = false;
@@ -127,7 +137,9 @@ export class Sky {
     const w = this.doc.weather, s = d?.sky?.cover === undefined ? null : d.sky;
     this.cover.value = Math.min(1, s ? s.cover! : w ? Math.max((w.cloud_cover_low ?? 0) / 100, ((w.cloud_cover_mid ?? 0) / 100) ** 1.3) : 0.28);
     const rh = w?.relative_humidity_2m ?? 55;
-    this.haze = s?.air ? Atmosphere.hazeFor(s.air, Math.max(0, this.doc.anchor.elevation)) : 1.6 + Math.max(0, rh - 40) ** 1.6 / 90 + (w?.precipitation ? 12 : 0);
+    // what the photo's far ridges say of the air near the ground comes first; then the record of that day
+    const near = this.doc.air?.near ?? 1.6e-5 * swell(rh) + (w?.precipitation ? 2.5e-4 * w.precipitation ** 0.63 : 0);
+    this.haze = s?.air ? Atmosphere.hazeFor(s.air, Math.max(0, this.doc.anchor.elevation)) : near;
     this.high.value = s ? s.high ?? 0 : w ? (w.cloud_cover_high ?? 0) / 100 : 0.25;
   }
 
@@ -209,8 +221,8 @@ export class Sky {
       const v = positionWorld.sub(cameraPosition), dist = length(v).toVar(), d = v.div(max(dist, 0.001));
       const a = cameraPosition.y.max(-2000), b = positionWorld.y.max(-2000), dy = b.sub(a).toVar(), level = abs(dy).lessThan(2).toVar(), rise = select(level, float(1), dy).toVar();
       // how thick the air is on the whole along the way: it thins with height, and haze much the faster
-      const mean = (h: number) => { const ea = exp(a.div(-h)), eb = exp(b.div(-h)); return select(level, ea, ea.sub(eb).mul(h).div(rise)).clamp(0, 4); };
-      const deep = this.extAir.mul(mean(8000)).add(this.extHaze.mul(mean(1200))).mul(dist).toVar();
+      const mean = (h: N) => { const ea = exp(a.negate().div(h)), eb = exp(b.negate().div(h)); return select(level, ea, ea.sub(eb).mul(h).div(rise)).clamp(0, 4); };
+      const deep = this.extAir.mul(mean(8000)).add(this.extHaze.mul(mean(this.thin))).mul(dist).toVar();
       const sxz = normalize(vec2(this.sunDir.x, this.sunDir.z).add(1e-5)), c = acos(clamp(dot(normalize(vec2(d.x, d.z).add(1e-6)), sxz), -1, 1)).div(Math.PI);
       const far = sqrt(clamp(deep.y.div(this.ext.y).div(FAR), 0, 1));
       const own = texture(this.table, vec2(pow(c, 1 / 1.5), far.mul(A - 1).add(H + 0.5).div(H + A))).level(0).rgb.mul(SUN);
@@ -228,7 +240,7 @@ export class Sky {
     this.moonDir.value.copy(md);
     this.moonLit.value = moon.lit;
     const over = THREE.MathUtils.smoothstep(this.cover.value, 0.72, 1);
-    const air = new Atmosphere({ haze: this.haze, altitude: Math.max(0, this.doc.anchor.elevation) });
+    const air = new Atmosphere({ ...PLAIN, ...this.doc.air, near: this.haze, altitude: Math.max(0, this.doc.anchor.elevation) });
     const t = air.table([d.x, d.y, d.z], W, H);
     // three colours cannot tell the blue that ozone leaves overhead after sunset from violet, so lean it back
     const dusk = THREE.MathUtils.smoothstep(-d.y, 0.0, 0.06);
@@ -257,6 +269,7 @@ export class Sky {
     const { air: own, haze } = air.near();
     this.extAir.value.set(...own);
     this.extHaze.value.set(...haze);
+    this.thin.value = air.thin;
     this.ext.value.set(own[0] + haze[0], own[1] + haze[1], own[2] + haze[2]);
     this.shade.under = 1 - over;
 
@@ -313,8 +326,16 @@ export class Sky {
     this.day.value = Math.min(1.2, E / 17);
     // and with the sun on the horizon a camera is set for the sky, not for the ground
     const low = THREE.MathUtils.smoothstep(d.y, -0.16, -0.04) * (1 - THREE.MathUtils.smoothstep(d.y, 0.05, 0.3));
-    const open = 0.24 * Math.pow(17 / E, 0.80) * (1 - 0.34 * low);
+    // A white card that faces the sun should come out just under white, and rock of middling grey in the middle: so the meter
+    // reads what faces the sun as well as what lies flat, or a low sun would bleach every wall it strikes.
+    const facing = E + this.sun.intensity * (1 - Math.max(0, this.sun.position.y) * 0.8), meter = Math.sqrt(E * facing);
+    const open = 0.128 * Math.pow(17 / meter, 0.95) * (1 - 0.34 * low);
     this.exposure = open * this.gain;
+    // sunlight has lost blue on its way down, and an eye or a camera takes what it falls on for white all the same; the gold of a low sun it lets stand
+    const lit = [0, 1, 2].map((c) => T[c] * veil + mean[c] * Math.PI * 0.5), grey1 = 0.2126 * lit[0] + 0.7152 * lit[1] + 0.0722 * lit[2], trust = 0.6 * THREE.MathUtils.smoothstep(d.y, 0.02, 0.6);
+    this.balance.fromArray(lit.map((x) => (grey1 / Math.max(x, 1e-6)) ** trust));
+    const deep = (0.2126 * mean[0] + 0.7152 * mean[1] + 0.0722 * mean[2]) * SUN * open * 1.65;
+    this.lift.value = THREE.MathUtils.lerp(1, THREE.MathUtils.clamp((0.3 / Math.max(deep, 1e-4)) ** 0.4, 1, 1.5), THREE.MathUtils.smoothstep(d.y, 0, 0.15));
     // sheets lie thick enough that little comes through; and an eye opened for dim ground must not bleach the cloud that still has the sun
     const glare = Math.max(...this.aloft.value.toArray()) * open;
     this.aloft.value.multiplyScalar((1 - over * over * 0.6) * Math.min(1, ((5.5 - 2 * low) / Math.max(glare, 1e-6)) ** 0.8));
