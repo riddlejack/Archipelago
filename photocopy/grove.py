@@ -90,7 +90,7 @@ def _tubes(S: dict, limbs: int, sides: int, skip: int, metres: float | None):
         if j == 0 and S["flute"] and sides >= 12:  # the trunk is folded, and spreads into its roots at the foot
             y = np.maximum(t["line"][i][:, 1:2], 0)
             root = np.exp(-y / (S["foot"] * 1.8))
-            deep = S["flute"] % 1 * (.6 + .4 * root) + .22 * root
+            deep = S["flute"] % 1 * (.6 + .4 * root) + .22 * root * min(1, S["flute"] % 1 / .03)
             plate = np.floor(S["flute"]) / 10 * S["foot"] * np.exp(-y / (S["foot"] * 2.4)) / np.maximum(t["thick"][i][:, None], .01)  # great roots, as in library.py
             pq = 5 * q[None] + .4 + .5 * np.sin(2 * q[None])
             pc = np.maximum(np.cos(pq), 0)

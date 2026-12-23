@@ -17,7 +17,7 @@ import shapely
 from scipy import ndimage
 from scipy.special import ndtri
 
-from . import falls, geo, surface
+from . import falls, fountains, geo, surface
 from .raster import Grid
 
 RUNS = ("river", "stream", "canal")
@@ -211,6 +211,7 @@ def _bodies(w):
     box = shapely.box(-g.half, -g.half, g.half, g.half)
     pools = lambda f: f.props.get("class") in ("swimming_pool", "pool")
     houses = shapely.STRtree([f.geom for scope in ("near", "mid") for f in w.data[scope].get("building", [])]) if any(pools(f) for scope in ("near", "mid") for f in w.data[scope].get("water", [])) else None
+    basins = fountains.basins(w)
     for scope in ("near", "mid"):
         for f in w.data[scope].get("water", []):
             if f.props["id"] in seen or f.geom.geom_type not in ("Polygon", "MultiPolygon"):
@@ -224,11 +225,40 @@ def _bodies(w):
                 continue
             if houses is not None and pools(f) and len(houses.query(f.geom.representative_point(), predicate="within")):
                 continue  # up on a roof, or indoors: at street level it would flood the block
+            if scope == "near" and f.geom.area < 900 and f.geom.centroid.within(basins):
+                continue  # the fountain brings its own (fountains.py)
             geom = f.geom.intersection(box).buffer(0)
             for p in getattr(geom, "geoms", [geom]):
                 if p.geom_type == "Polygon" and p.area > 12:
                     out.append(dict(poly=p, kind=s or "lake", cls=c, name=f.name, id=f.props["id"]))
-    return out, ocean
+    lines = [f.geom for scope in ("near", "mid") for f in w.data[scope].get("water", []) if f.geom.geom_type in ("LineString", "MultiLineString")]
+    return _joined(out, lines), ocean
+
+
+def _joined(out: list, lines: list, wide: float = 60.0) -> list:
+    """The bodies, with a river whole again where the map leaves out the piece under a station or a broad bridge (the Thames at Blackfriars):
+    a gap between two of its outlines no more than `wide` across, which the river's own line runs through."""
+    runs, lines = [q for q in out if q["kind"] in RUNS and q["poly"].area > 400], shapely.STRtree(lines) if lines else None
+    if lines is None or len(runs) < 2:
+        return out
+    tree, gone = shapely.STRtree([q["poly"] for q in runs]), set()
+    for i, j in tree.query([q["poly"] for q in runs], predicate="dwithin", distance=wide).T:
+        a, b = runs[i], runs[j]
+        if i >= j or id(a) in gone or id(b) in gone or a["poly"].distance(b["poly"]) < .5:
+            continue
+        near = a["poly"].buffer(wide * 1.5).intersection(b["poly"].buffer(wide * 1.5))
+        both = shapely.union(a["poly"], b["poly"]).intersection(near.buffer(wide))
+        gap = both.buffer(wide / 2 + 1, join_style="mitre").buffer(-wide / 2 - 1, join_style="mitre").difference(both).intersection(near)
+        for p in getattr(gap, "geoms", [gap]):
+            if p.geom_type != "Polygon" or p.area < 20 or max(p.distance(a["poly"]), p.distance(b["poly"])) > .5:
+                continue
+            if any(lines.geometries[k].intersection(p).length > .5 * a["poly"].distance(b["poly"]) for k in lines.query(p, predicate="intersects")):
+                whole = shapely.union_all([a["poly"], p.buffer(.6), b["poly"]])
+                if whole.geom_type == "Polygon":
+                    b["poly"], b["name"] = whole, b["name"] or a["name"]  # (the later one, which later pairs may join again)
+                    gone.add(id(a))
+                    break
+    return [q for q in out if id(q) not in gone]
 
 
 def _tidal(w, out: list, ocean):
@@ -331,6 +361,10 @@ def _bars(w, r: int, run: np.ndarray, over) -> np.ndarray | None:
     if np.median(w.ground[r][run]) + w.origin_elevation < 6:
         return None  # so near the sea it is the tide that comes and goes, over mud, and one day's picture says nothing of the next
     green, red = see
+    # over a bridge the satellite sees its deck, as gray as stones are: the river under it is as it is to either side
+    decks = [(b.outline.buffer(9), 1) for b in w.data.get("bridges") or [] if b.outline is not None]
+    if decks and (deck := surface.rasterize(decks, g) > 0).any() and (run & ~deck).any():
+        green, red = (np.where(run & deck, _spread(v, run & ~deck), v) for v in see)
     d, out = ndimage.distance_transform_edt(run) * g.cell, ndimage.distance_transform_edt(~run) * g.cell
     x, z = g.centres()
     calm = run & ~((green > .13) & (green > red * .8))  # foam is as bright as stones are
@@ -541,7 +575,7 @@ def fill(w) -> None:
                     e = q["poly"].boundary.segmentize(25)
                     xy = np.vstack([np.asarray(l.coords)[:, :2] for l in getattr(e, "geoms", [e])])
                     q["level"] = float(np.percentile(w.height(xy[:, 0], xy[:, 1]) + geo.drop((xy**2).sum(1)), 12))
-            elif q["level"] is not None and r < 2 and fall_ok(h):
+            elif q["level"] is not None and r < 2 and fall_ok(h, m.sum() * g.cell**2 > .7 * q["poly"].area):
                 q["level"] = float(np.median(h))  # the finer survey knows better
             if q["runs"]:
                 runs |= m
@@ -778,8 +812,9 @@ def _frozen(w) -> None:
         w.note("ice", "surveyed", "Sentinel-2", ("frozen in this month's pictures: " + ", ".join(dict.fromkeys(names[:4]))) if names else "water that is white in this month's pictures")
 
 
-def fall_ok(h: np.ndarray) -> bool:
-    return len(h) > 200 and np.ptp(np.percentile(h, [10, 90])) < .6
+def fall_ok(h: np.ndarray, whole: bool = False) -> bool:
+    """Whether these heights are one level surface, and enough of it: many cells, or the whole of a small pond."""
+    return len(h) > (12 if whole else 200) and np.ptp(np.percentile(h, [10, 90])) < .6
 
 
 def g_sample(g: Grid, a: np.ndarray, x: np.ndarray, z: np.ndarray) -> np.ndarray:
@@ -1470,8 +1505,10 @@ def pack(w, out) -> dict | None:
             for f in w.data.get("falls") or []:  # where a fall comes down the pool is white, and it streams away from there
                 x, z = g.centres()
                 far = np.hypot(x - f["foot"][0], z - f["foot"][2]) - f["wide"] * .4
-                t = np.clip(1 - far / (4 + .22 * f["high"]), 0, 1) * both
-                M[..., 3] = np.maximum(M[..., 3], np.where(t > 0, 64 + t ** 1.3 * 171, 0))
+                t = np.clip(1 - far / (4 + .22 * f["high"]), 0, 1) ** 1.3 * .9
+                # past the white the water still heaves and carries rags of foam, less and less the farther it has come
+                t = np.maximum(t, .3 * np.exp(-np.maximum(far, 0) / (5 + .4 * f["high"]))) * both
+                M[..., 3] = np.maximum(M[..., 3], np.where(t > .01, 64 + t * 191, 0))
         M[..., 2] = np.where(both | keep, np.clip(b, 1, 255), 0)
         maps.append(dict(file=out.bin(f"w_map{r}", np.moveaxis(M, -1, 0)), n=g.n))
         if doc.get("sea") and r < 3:  # one sheet of water to a place: which of it is the sea's, and which a river's or a lake's

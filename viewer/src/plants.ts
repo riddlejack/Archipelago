@@ -9,6 +9,7 @@ import { mulberry } from './noise';
 import { ASPHALT, BED, FOREST, GRAVEL, GRASS, MOWN, OPEN, PlantGround, SAND } from './plant-ground';
 import { Herbarium, CORE, PIECES, SHELL, SHELL_IN } from './plant-body';
 import type { BrushDoc } from './plant-bush';
+import { FLOWERS } from './plant-bloom';
 import { growPlants, type Bloom } from './plant-grow';
 import { BESIDE, SHEET_ROWS, shelve } from './plant-sheet';
 import { sprays } from './plant-sprays';
@@ -125,9 +126,14 @@ export class Plants {
   private scanned = false;
   /** the share of the low bushes that stand where nothing taller was measured */
   private sparse = 1;
+  private tops: { x: number; z: number; cell: number; n: number; on: Uint8Array }[] = [];
   private shown: readonly (readonly [number, number, number, number])[] = [];
   private dry = false;
   private stands: NonNullable<WorldDoc['stands']> = [];
+  /** what people planted, by the square it stands in: the numbers of its rows in `planted` */
+  private planted = new Float32Array(0);
+  private readonly beds = new Map<number, number[]>();
+  private bedKinds: number[] = [];
   private readonly kinds: Kind[] = [];
   private readonly herbs = new Herbarium();
   private corners!: THREE.DataTexture;
@@ -153,13 +159,14 @@ export class Plants {
     const p = new Plants(), d = doc.plants;
     if (!d) return p;
     const held = [...new Set(d.bushes.flatMap((b) => (b.brush ? [b.brush.file] : [])))];
-    const [colour, low, feed, ...twigs] = await Promise.all([src.bitmap(doc.rings[0].colour), d.low ? src.bin(d.low.file) : null, d.feed ? src.bin(d.feed.file) : null, ...held.map((f) => src.bitmap(f))]);
+    const [colour, low, feed, garden, ...twigs] = await Promise.all([src.bitmap(doc.rings[0].colour), d.low ? src.bin(d.low.file) : null, d.feed ? src.bin(d.feed.file) : null, d.garden ? src.bin(d.garden.file) : null, ...held.map((f) => src.bitmap(f))]);
     const cells = new Map(held.map((f, i) => [f, shelve(twigs[i])])); // before anything grows, for the sheet is drawn from what was grown
     p.ground = new PlantGround(terrain, doc, colour, low ? new Uint8Array(low) : null, feed ? new Uint8Array(feed) : null, water.near0);
     const stones = cutStones(p.ground);
     p.scanned = d.scanned;
     p.sparse = d.sparse ?? 1;
     p.shown = d.shown ?? [];
+    p.tops = (d.ceiling ?? []).map((o) => ({ ...o, on: Uint8Array.from(atob(o.tops), (c) => c.charCodeAt(0)) }));
     p.dry = (d.straw ?? 0) > 0.6;
     p.stands = doc.stands ?? [];
     p.shared = shared(p.ground, sky, d, usualRock(doc));
@@ -179,23 +186,32 @@ export class Plants {
     const leaf = d.bushes.find((b) => b.form !== 'sage')?.leaf ?? [0.04, 0.07, 0.02];
     p.kind('litter', 12, [1, 1, 1], null, { per: { [FOREST]: 0.55 }, h: [0.75, 1.35], reach: 38, slope: 44, clear: 0.4 });
     p.kind('sapling', 14, leaf, null, { per: { [FOREST]: 0.035 }, h: [0.6, 2.6], reach: 120 });
+    if (d.garden && garden) {
+      const side = Math.floor((p.ground.half * 2) / PLOT);
+      p.planted = new Float32Array(garden);
+      p.bedKinds = d.garden.kinds.map((b, i) => (p.kind(b.form, 211 + i * 19, b.leaf, b.bloom, { per: {}, h: b.h, wide: b.box ? undefined : 1, reach: b.box ? 420 : b.h[1] > 0.6 ? 260 : 170, box: b.box }, FLOWERS.includes(b.form) && b.bloom ? { form: b.form, colour: b.bloom, eye: [0.30, 0.17, 0.02], size: b.form === 'tulip' ? 0.055 : 0.05, h: b.h, leaf: b.leaf } : undefined, undefined, true), p.kinds.length - 1));
+      for (let q = 0; q < p.planted.length; q += 7) {
+        const key = Math.floor((p.planted[q + 2] - p.ground.z0) / PLOT) * side + Math.floor((p.planted[q + 1] - p.ground.x0) / PLOT), l = p.beds.get(key);
+        if (l) l.push(q); else p.beds.set(key, [q]);
+      }
+    }
     p.corners = p.herbs.texture();
     const leafy = p.material(sky);
     p.close = new Bunch(PIECES, 12000, leafy, true);
-    p.far = new Bunch(FEW, TAKEN ? 120000 : 30000, leafy, false);
+    p.far = new Bunch(FEW, TAKEN ? 120000 : 75000, leafy, false);
     p.tall = new Bunch(PIECES, 8000, leafy, true, true);
     p.group.add(p.close.mesh, p.far.mesh, p.tall.mesh);
     return p;
   }
 
   private kind(form: string, seed: number, leaf: readonly [number, number, number], extra: readonly [number, number, number] | null,
-    o: { per: Record<string, number>; h: readonly [number, number]; wide?: number; wet?: readonly [number, number] | null; fed?: readonly [number, number] | null; slope?: number; drift?: number; reach: number; clear?: number; flow?: readonly [number, number] }, b?: Bloom, own?: { doc: BrushDoc; cells: number[] }): void {
+    o: { per: Record<string, number>; h: readonly [number, number]; wide?: number; wet?: readonly [number, number] | null; fed?: readonly [number, number] | null; slope?: number; drift?: number; reach: number; clear?: number; flow?: readonly [number, number]; box?: readonly [number, number, number] }, b?: Bloom, own?: { doc: BrushDoc; cells: number[] }, given = false): void {
     const per = new Float32Array(17);
     for (const k of Object.keys(o.per)) per[+k] = o.per[k];
     const most = per.reduce((s, v) => Math.max(s, v), 0);
-    if (!most) return;
-    this.kinds.push({ form, plants: growPlants(form, seed, leaf, extra, b, o.h, own).map((v) => { v.plant.clings = MATS.includes(form); return this.herbs.add(v.plant, v.radius, v.tall); }), per, most, h: o.h, wide: o.wide ?? 1, bush: !!o.wide, wet: o.wet ?? null, fed: o.fed ?? null, slope: Math.tan(((o.slope ?? 38) * Math.PI) / 180),
-      drift: o.drift ?? 0, flow: o.flow ?? [0, 99], reach: o.reach, clear: o.clear ?? CLEAR, dry: DRY.includes(form), mat: ['heather', 'dwarf', 'cushion'].includes(form), seen: !!o.wide && o.h[1] > 0.6 && !UNSEEN.includes(form), seed: this.kinds.length * 101 + 7, drawn: 0 });
+    if (!most && !given) return;
+    this.kinds.push({ form, plants: growPlants(form, seed, leaf, extra, b, o.h, own, o.box).map((v) => { v.plant.clings ||= MATS.includes(form); return this.herbs.add(v.plant, v.radius, v.tall); }), per, most, h: o.h, wide: o.wide ?? 1, bush: !!o.wide, wet: o.wet ?? null, fed: o.fed ?? null, slope: Math.tan(((o.slope ?? 38) * Math.PI) / 180),
+      drift: o.drift ?? 0, flow: o.flow ?? [0, 99], reach: o.reach, clear: o.clear ?? CLEAR, dry: DRY.includes(form), mat: ['heather', 'dwarf', 'cushion'].includes(form), seen: !given && !!o.wide && o.h[1] > 0.6 && !UNSEEN.includes(form), seed: this.kinds.length * 101 + 7, drawn: 0 });
     this.reach = Math.max(this.reach, o.reach);
   }
 
@@ -220,6 +236,16 @@ export class Plants {
     return n < 2 ? 1 : Math.min(2.6, (own(this.kinds[k]) / all) * n);
   }
 
+  /** How tall a bush may be here before it hides what a photo shows behind it, metres. */
+  private under(x: number, z: number): number {
+    let most = 9;
+    for (const o of this.tops) {
+      const i = Math.floor((x - o.x) / o.cell), j = Math.floor((z - o.z) / o.cell), v = i < 0 || j < 0 || i >= o.n || j >= o.n ? 255 : o.on[j * o.n + i];
+      if (v < 255) most = Math.min(most, v / 20);
+    }
+    return most;
+  }
+
   /** Sow one square of ground: a list for each kind, the same whenever it is asked for. */
   private sow(i: number, j: number): Float32Array[] {
     const g = this.ground, x0 = g.x0 + i * PLOT, z0 = g.z0 + j * PLOT, out: number[][] = this.kinds.map(() => []);
@@ -227,6 +253,8 @@ export class Plants {
     const put = (k: number, x: number, z: number, h: number, r: () => number, broad = 0, shown = false) => {
       const K = this.kinds[k], c = g.classAt(x, z), spin = r() * 6.283, turn = r();
       if (c < 0 || g.slope(x, z) > (broad ? 2.6 : K.slope)) return; // what was measured stands there, however steep
+      const top = shown ? 9 : this.under(x, z);
+      if (h > top) { if (top < 0.6 * Math.min(h, K.h[0]) || top < 0.15) return; h = top; }
       // of the ways this form was grown, one that is as broad for its height
       const as = broad / 2 / h, ways = K.plants, wide = (w: number) => this.herbs.plants[w].radius;
       const miss = (v: number, i: number) => (as ? Math.abs(Math.log(wide(v) / as)) : 0) + (this.herbs.plants[v].tall ? 0.8 * Math.abs(Math.log(h / this.herbs.plants[v].tall)) : 0) + ((turn * (i * 7 + 3)) % 1) * (as ? 0.15 : 0.45);
@@ -292,6 +320,12 @@ export class Plants {
       }
       return pick;
     };
+    // what people planted stands where they put it
+    for (const q of this.beds.get(j * Math.floor((g.half * 2) / PLOT) + i) ?? []) {
+      const [n, x, z, h, spin, by, light] = this.planted.subarray(q, q + 7), k = this.bedKinds[n], ways = this.kinds[k].plants, tall = (v: number) => Math.abs(Math.log(h / (this.herbs.plants[v].tall || h)));
+      const near = Math.min(...ways.map(tall)), fit = ways.filter((v) => tall(v) < near + 0.05);
+      out[k].push(x, g.height(x, z) - 0.02 * h, z, h, spin, by, light, fit[Math.floor(Math.abs(spin) * 97) % fit.length], g.height(x + 0.5, z) - g.height(x - 0.5, z), g.height(x, z + 0.5) - g.height(x, z - 0.5));
+    }
     for (const [x, z, h, broad] of this.shown) {
       if (Math.floor((x - g.x0) / PLOT) !== i || Math.floor((z - g.z0) / PLOT) !== j || g.classAt(x, z) < 0 || g.built(x, z) || g.nearWater(x, z) < 0.2) continue;
       const r = mulberry(Math.round(x * 100) * 7919 + Math.round(z * 100)), k = which(h, g.classAt(x, z), x, z, r());
@@ -405,12 +439,19 @@ export class Plants {
     return m;
   }
 
+  /** How many times its triangles it may take, where a picture has time to be drawn; and how high that picture is, if not as the window. */
+  patience = 1;
+  high = 0;
+  private lastHigh = 0;
+
   update(camera: THREE.PerspectiveCamera, force = false): void {
     if (!this.ground) return;
+    const high = this.high || innerHeight, budget = BUDGET * this.patience;
     const e = camera.position, tan = Math.tan((camera.fov * Math.PI) / 360);
     this.shared.eye.value.copy(e);
-    this.shared.px.value = innerHeight / (2 * tan);
-    if (!force && this.last.distanceToSquared(e) < 0.16 && Math.abs(this.lastTurn.dot(camera.quaternion)) > 0.99996 && this.lastFov === camera.fov) return;
+    this.shared.px.value = high / (2 * tan);
+    if (!force && this.last.distanceToSquared(e) < 0.16 && Math.abs(this.lastTurn.dot(camera.quaternion)) > 0.99996 && this.lastFov === camera.fov && this.lastHigh === high) return;
+    this.lastHigh = high;
     this.last.copy(e);
     this.lastTurn.copy(camera.quaternion);
     this.lastFov = camera.fov;
@@ -422,9 +463,9 @@ export class Plants {
     for (let i = 0; i < (force ? 6 : 1); i++) {
       this.stand(e, force);
       const n = this.close.triangles * 2 + this.far.triangles;
-      const s = this.strain.value, want = Math.min(14, Math.max(zoom, s * (n / BUDGET) ** 0.9));
+      const s = this.strain.value, want = Math.min(14, Math.max(zoom, s * (n / budget) ** 0.9));
       // it settles over a few views, and holds still once it is near enough
-      if (Math.abs(want / s - 1) < 0.12 || (n < BUDGET && s === zoom)) break;
+      if (Math.abs(want / s - 1) < 0.12 || (n < budget && s === zoom)) break;
       this.strain.value = force ? want : s + (want - s) * 0.5;
       if (!force) { this.last.x = 1e9; break; }
     }

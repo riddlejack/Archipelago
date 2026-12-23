@@ -1,6 +1,6 @@
 // RAIN. One pass over the world as it was drawn, before it is made into a picture: the ground is dark and wet and mirrors what stands
 // on it, water gathers in the low places of streets and pavements and rings where drops fall, the drops themselves come down between
-// here and things, and what is far goes grey behind them. No material knows of it, and while it is dry there is nothing of it at all:
+// here and things (the closed sky and the thick air are `Sky.rain`). No material knows of it, and while it is dry there is nothing of it at all:
 // no shader, no texture, no pass.
 //
 // What is ground is asked of the terrain, not of the picture: a map of heights and kinds, a metre a cell, made when it first rains. What
@@ -12,7 +12,7 @@ import type { Street } from './street';
 import type { Terrain } from './terrain';
 import { glints } from './glint';
 import { noiseTexture } from './noise';
-import { Break, Fn, If, Loop, abs, atan, clamp, cross, dFdx, dFdy, dot, exp, float, floor, fract, length, max, min, mix, normalize, pow, reflect, screenUV, select, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from './nodes';
+import { Break, Fn, If, Loop, abs, atan, clamp, cross, dFdx, dFdy, dot, float, floor, fract, length, max, min, mix, normalize, pow, reflect, screenUV, select, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from './nodes';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -162,9 +162,6 @@ export class Rain {
           moves.assign(select(pool.mul(close).mul(ground).greaterThan(0.25), min(moves, 0.3), moves));
         });
       });
-      // what is far goes grey behind what falls
-      const veil = float(1).sub(exp(min(far, 6000).negate().mul(falling).div(1500)));
-      out.assign(mix(out, grey.mul(1.7), veil.mul(0.92)));
       // the drops between here and there: on three round walls about the eye, each a sheet of short streaks
       If(falling.greaterThan(0.01), () => {
         const flat = length(look.xz), az = atan(look.x, look.z), tall = look.y.div(max(flat, 0.05));

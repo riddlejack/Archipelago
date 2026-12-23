@@ -21,12 +21,13 @@ import {
   time, transformNormalToView, uniform, uv, varying, vec2, vec3, vec4,
 } from './nodes';
 import type { Source, WorldDoc } from './load';
+import { PER, blank, groves, type FieldAsk, type Records } from './tree-field-sums';
 import { mulberry, noiseReady, noiseTexture } from './noise';
 import { finished } from './slim';
 import type { Sky } from './sky';
 import { lampLight } from './lamplight';
 import { CrownLight, shaded, through as seen } from './leaf-light';
-import { CARDS, CELL, CARD_TEXELS, KINDS, LIMBS, LIMB_AT, LRINGS, RINGS, RING_TEXELS, SPECIES, TEXELS, TRUNK_AT, bared, flowering, season, stand, turning, type Species } from './tree-grow';
+import { CARDS, CELL, CARD_TEXELS, KINDS, LIMBS, LIMB_AT, LRINGS, RINGS, RING_TEXELS, SPECIES, TEXELS, TRUNK_AT, bared, flowering, season, stand, type Species } from './tree-grow';
 import { Horizon } from './horizon';
 import { aside } from './aside';
 import { ROWS, VARS } from './tree-sums';
@@ -39,9 +40,7 @@ type N = any;
 const WIDE = 1024, FACTS = 10, MANY = 80, HEAD = FACTS * MANY; // the texture of grown wood: a row of facts per species, then the specimens
 /** how the texture of grown wood is laid out, for whoever takes it out of here (take.ts, photocopy/grove.py) */
 export const GROWN = { cards: CARDS, rings: RINGS, limbs: LIMBS, along: LRINGS, facts: FACTS, head: HEAD, rows: ROWS };
-const TILE = 160; // metres of ground looked over at once
 const MOST = 330_000; // trees, once the far records are parted
-const PER = 1023; // trees along a row of the texture of trees, three texels each
 /** sprays, limbs, trunk sides and ring step of each level; then of the two that only cast shadows. The first is for a tree one stands under. */
 const LEVELS = [
   { cards: CARDS, limbs: LIMBS, sides: 40, skip: 1, thick: 5 },
@@ -62,8 +61,6 @@ const CLOSE = 8, CLOSE_MOST = 750;
 const FOLDED = 250;
 /** the first level's limbs that are as round and as smoothly bent as can be: the stoutest. The rest, no thicker than a finger, are three-sided. */
 const STOUT = 170;
-/** a recipe's green is a leaf as a photo shows it, held to the light; measured, a leaf gives back about a tenth of green light and less of the rest */
-const LEAF = 0.58;
 /** the far pictures: eight from the side, four from above, and one's size */
 const PHONE = matchMedia('(pointer: coarse)').matches, ROUND = 8, ABOVE = 4, COLS = ROUND + ABOVE, CW = PHONE ? 72 : 144, TALL = PHONE ? 160 : 320, SHORT = PHONE ? 24 : 48, SHEET = PHONE ? 2048 : 8192, TILT = 0.72, SS = 2;
 
@@ -72,8 +69,6 @@ const unpack3 = (v: N): N => { const a = floor(v.div(65536)), r = v.sub(a.mul(65
 const folded = (n: N): N => { const y = max(n.y, 0); return n.xz.div(abs(n.x).add(abs(n.z)).add(y).max(1e-4)); };
 const unfolded = (q: N): N => normalize(vec3(q.x, max(oneMinus(abs(q.x)).sub(abs(q.y)), 0), q.y));
 const unpackDir = (v: N): N => unpack3(v).mul(2).sub(1);
-/** a turn more than any tree is given says that snow lies under it */
-const SNOWED = Math.PI * 2;
 /** How much of a part is under snow: what faces up and has the sky over it. */
 const snowed = (spin: N, up: N, open: N): N => step(6.2831, spin).mul(smoothstep(0.05, 0.75, up.add(open.sub(0.45).mul(0.9)))).mul(0.92);
 const SNOW = vec3(0.74, 0.77, 0.82);
@@ -151,10 +146,10 @@ export class Trees {
     t.barks = openBarks(src, doc.trees?.library ?? []);
     kinds.length = KINDS;
     t.packs.forEach((p, i) => (kinds[BANK + i] = kindOf(p.doc, i, flowers(p.doc, 1 + when.getUTCMonth() + when.getUTCDate() / 31, doc.anchor.lat))));
-    const rec = row !== null ? specimens(row) : part(read(await src.bin(doc.trees!.file), doc.trees!.count), MOST);
+    const from = row !== null ? specimens(row) : { raw: await src.bin(doc.trees!.file), n: doc.trees!.count };
     t.month(doc);
     const at = [performance.now()], lap = () => at.push(performance.now());
-    await t.plant(rec); lap();
+    await t.plant({ from, most: MOST, kinds, sorts: t.sorts, when: t.when }); lap();
     await Promise.all([noiseReady(), t.barks.there]); // bark is drawn with both
     t.shoot(renderer); lap();
     t.stand(sky); lap();
@@ -189,43 +184,10 @@ export class Trees {
     this.tex.needsUpdate = true;
   }
 
-  private async plant(rec: Records): Promise<void> {
-    const n = (this.count = rec.n), rows = Math.ceil(n / PER), d = (this.data = new Float32Array(PER * 3 * rows * 4)), f = (this.facing = new Float32Array(n * 3));
-    const seen = new Uint8Array(256);
-    for (let i = 0; i < n; i++) seen[rec.kind[i]] = 1;
-    this.present = kinds.filter((s) => seen[s.id]).map((s) => s.id);
-    const slot = new Int32Array(256).fill(0);
-    this.present.forEach((k, i) => (slot[k] = i));
-    const crowd = crowding(rec), rnd = mulberry(5), usual = [0.050, 0.072, 0.024];
-    const { order, starts } = tiles(rec);
-    for (let j = 0; j < n; j++) {
-      const i = order[j], k = j * 12, sp = this.sorts[rec.kind[i]], s = rec.seed[i], light = 0.76 + 0.52 * rnd(), warm = (rnd() - 0.36) * 0.28, h = rec.h[i] * (0.97 + 0.06 * rnd()), r = rec.r[i], now = this.when[Math.min(199, Math.max(0, Math.round(rec.xyz[i * 3 + 1] / 40) + 100))];
-      d[k] = rec.xyz[i * 3]; d[k + 1] = rec.xyz[i * 3 + 1]; d[k + 2] = rec.xyz[i * 3 + 2]; d[k + 3] = h;
-      d[k + 4] = rnd() < 0.5 ? -r : r; d[k + 5] = slot[sp.id] * ROWS + (rec.grove[i] ? VARS : 0) + (rec.grove[i] ? 0 : 1) * Math.min(VARS - 1, Math.max(0, Math.floor((crowd[i] * 1.5 + ((s / 255) - 0.5) * 1.1) * VARS))); d[k + 6] = rnd(); d[k + 7] = rnd() * 6.283 + (rec.snow[i] ? SNOWED : 0);
-      // half its kind's own green, half what the satellite saw there
-      const grey = (sp.leaf[0] + sp.leaf[1] * 2 + sp.leaf[2]) / 4;
-      const bare = sp !== kinds[sp.id], gold = now.autumn > 0 && !bare ? turning(kinds[sp.id], rnd()) : null, far = gold ? Math.min(1, now.autumn * (0.5 + 0.9 * rnd())) : 0;
-      for (let c = 0; c < 3; c++) d[k + 8 + c] = bare ? sp.leaf[c] * (0.8 + 0.4 * light) * 0.80 : (sp.leaf[c] * 0.80 + grey * 0.20) * LEAF * Math.min(1.5, Math.max(0.65, rec.rgb[i * 3 + c] / usual[c])) ** 0.5 * light * (1 + warm * [1, 0.15, -0.6][c]);
-      if (gold) for (let c = 0; c < 3; c++) d[k + 8 + c] += (gold[c] * light * 0.72 - d[k + 8 + c]) * far;
-      // up the hill the leaves are down, or not out yet, while they hang here: only the colour says so
-      const early = !bare && sp.turns ? now.bare ** 1.5 * (0.5 + 0.5 * rnd()) : 0;
-      if (early) for (let c = 0; c < 3; c++) d[k + 8 + c] += ([0.108, 0.096, 0.056][c] * light - d[k + 8 + c]) * early;
-      // new leaves are thin and yellow, and no two trees are as far along
-      const young = !bare && now.fresh > 0 && sp.turns ? now.fresh * (0.35 + 0.65 * rnd()) : 0;
-      if (young) for (let c = 0; c < 3; c++) d[k + 8 + c] *= 1 + young * [1.8, 1.25, 0.1][c];
-      d[k + 11] = rec.grove[i] ? 0.8 : crowd[i];
-      f[j * 3] = sp.cards; f[j * 3 + 1] = size(h, r); f[j * 3 + 2] = stays(h);
-    }
-    starts.push(n);
-    this.tiles = new Float32Array((starts.length - 1) * 6);
-    this.bounds = new Float32Array((starts.length - 1) * 5);
-    for (let q = 0; q + 1 < starts.length; q++) {
-      const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
-      for (let i = starts[q]; i < starts[q + 1]; i++) for (let c = 0; c < 3; c++) { lo[c] = Math.min(lo[c], d[i * 12 + c]); hi[c] = Math.max(hi[c], d[i * 12 + c] + (c === 1 ? d[i * 12 + 3] : 0)); }
-      this.tiles.set([starts[q], starts[q + 1], (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2, Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2 + 8], q * 6);
-      this.bounds.set([lo[0] - 8, lo[2] - 8, hi[0] + 8, hi[2] + 8, hi[1] + 1], q * 5);
-    }
-    this.tex = new THREE.DataTexture(d, PER * 3, rows, THREE.RGBAFormat, THREE.FloatType);
+  private async plant(ask: FieldAsk): Promise<void> {
+    const got = await aside('treeField', ask), rows = Math.ceil(got.n / PER);
+    this.count = got.n; this.data = got.data; this.facing = got.facing; this.present = got.present; this.tiles = got.tiles; this.bounds = got.bounds;
+    this.tex = new THREE.DataTexture(this.data, PER * 3, rows, THREE.RGBAFormat, THREE.FloatType);
     this.tex.needsUpdate = true;
 
     this.rooms = this.share();
@@ -242,7 +204,7 @@ export class Trees {
       w.set([sp.r, sp.h, sp.cards, sp.form === 'palm' ? 1 : 0, ...sp.bark[0], sp.skin, ...sp.bark[1], sp.through, sp.gloss, sp.base, bare ? 1 : 0, stand(sp).wide, ...(sp.bloom ?? sp.twig ?? [0.070, 0.052, 0.036]), 1.1, ...(sp.twig ?? [0.070, 0.052, 0.036]), pack?.units[0]?.n && !bare ? 1 : 0,
         tile ? this.barks.layer.get(tile.file)! : -1, tile ? tile.metres[1] / tile.metres[0] : 1, tile?.depth ?? 0, tile ? pack.doc.flute ?? 0.03 : 0, pack && !pack.doc.frond && !bare ? 1 : 0, 0, this.rooms[i].at / this.high, this.rooms[i].tall / this.high,
         ...(pack?.doc.upper ?? [0, 0, 0, 0]), ...(pack?.doc.under ?? [1.18, 1.12, 1.35]), pack?.doc.slim ?? 0.024], i * FACTS * 4);
-      const wood = await aside('treeWood', { sp, pack: pack && { doc: pack.doc, raw: pack.raw, at: pack.at }, wear: pack ? this.sheet.packs[packs.indexOf(pack)] : [0, 0], twig, bare, grove: groves(sp) });
+      const wood = await aside('treeWood', { sp, pack: pack && { doc: pack.doc, raw: pack.raw, at: pack.at }, wear: pack ? this.sheet.packs[packs.indexOf(pack)] : [0, 0], twig, bare, grove: groves(sp, kinds) });
       w.set(wood.w, (HEAD + i * ROWS * TEXELS) * 4);
       w[(i * FACTS + 7) * 4 + 1] = wood.girth; // how stout the trunk is, for its folds
       if (wood.out) w[(i * FACTS + 4) * 4 + 3] = wood.out;
@@ -354,7 +316,8 @@ export class Trees {
     return Fn(() => {
       const out = vec4(0).toVar();
       If(layer.greaterThan(-0.5), () => {
-        const c = this.tile(at, layer, gx, gy).toVar(), k = pow(clamp(c.a.mul(1.25).sub(0.05), 0, 1), 0.8);
+        // a young limb's bark has not cracked yet
+        const c = mix(vec4(0.73, 0.73, 0.73, 0.6), this.tile(at, layer, gx, gy), smoothstep(0.02, 0.11, run.y).mul(0.65).add(0.35)).toVar(), k = pow(clamp(c.a.mul(1.25).sub(0.05), 0, 1), 0.8);
         // broad stains, so that no tile is seen to come again up a trunk
         const stain = look(0.41, 0.13).g.mul(0.55).add(0.72);
         out.assign(vec4(pow(c.rgb, vec3(2.2)).mul(2).mul(this.higher(upper, y.add(look(0.5, 0.4).g.sub(0.5).mul(0.16)), mix(dark.rgb, light.rgb, k.mul(0.65).add(0.35)), k)).mul(stain), c.a));
@@ -371,7 +334,7 @@ export class Trees {
         out.assign(vec4(mix(dark.rgb, light.rgb, k), k));
       });
       // a branch no thicker than a finger still has a twig's skin
-      out.rgb.mulAssign(oneMinus(smoothstep(0.06, 0.17, run.y).oneMinus().mul(0.28).mul(step(upper.w, 1e-4)))); // limbs are darker than the trunk, but where a kind's upper bark is known
+      out.rgb.mulAssign(oneMinus(smoothstep(0.06, 0.17, run.y).oneMinus().mul(0.36).mul(step(upper.w, 1e-4)))); // limbs are darker than the trunk, but where a kind's upper bark is known
       out.rgb.assign(mix(out.rgb, twig.mul(out.a.mul(0.3).add(0.75)), oneMinus(smoothstep(slim.mul(0.3), slim, run.y))));
       return out;
     })();
@@ -390,7 +353,7 @@ export class Trees {
         const m = run.y.mul(Math.PI * 2).div(max(run.z, 0.05)), e = 1 / 700, h0 = this.tile(at, look.x, gx, gy).a, rise = look.z.div(m.mul(e));
         out.x.assign(this.tile(at.add(vec2(e, 0)), look.x, gx, gy).a.sub(h0).mul(rise));
         out.y.assign(this.tile(at.add(vec2(0, e)), look.x, gx, gy).a.sub(h0).mul(rise).div(look.y));
-        out.assign(vec3(clamp(out.xy, -2.2, 2.2).mul(near), 1));
+        out.assign(vec3(clamp(out.xy, -2.2, 2.2).mul(near).mul(smoothstep(0.02, 0.11, run.y).mul(0.75).add(0.25)), 1));
         // in reach of a hand the same bark again, seven times finer, for its grain
         out.z.assign(mix(float(1), this.tile(at.yx.mul(vec2(1, 1)), look.x, gx.yx, gy.yx, 7).g.mul(1.1).add(0.45).clamp(0.6, 1.35), smoothstep(0.75, 1, near).mul(0.55)));
       });
@@ -903,117 +866,7 @@ export class Trees {
 
 // ------------------------------------------------------------------------------------------------ sums and shapes
 
-const size = (h: number, r: number) => (Math.cbrt(h * r * r) / 6) ** 0.85;
-const stays = (h: number) => Math.min(1.5, Math.max(0.30, (h / 18) ** 0.75));
 const wants = (all: number, s: number, d: number, full: number) => all * Math.min(1.2, ((full * s) / d) ** FALL * 1.2);
-
-const groves = (sp: Species) => kinds[sp.id].cards >= 1200; // small things need none
-
-type Records = { grove: Uint8Array; apart: Uint8Array; snow: Uint8Array; n: number; xyz: Float32Array; h: Float32Array; r: Float32Array; kind: Uint8Array; seed: Uint8Array; rgb: Float32Array };
-const blank = (n: number): Records => ({ n, grove: new Uint8Array(n), apart: new Uint8Array(n), snow: new Uint8Array(n), xyz: new Float32Array(n * 3), h: new Float32Array(n), r: new Float32Array(n), kind: new Uint8Array(n), seed: new Uint8Array(n), rgb: new Float32Array(n * 3) });
-
-function read(raw: ArrayBuffer, n: number): Records {
-  const f = new Float32Array(raw), b = new Uint8Array(raw), t = blank(n);
-  const lin = (v: number) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
-  for (let i = 0; i < n; i++) {
-    const o = i * 20;
-    for (let c = 0; c < 3; c++) { t.xyz[i * 3 + c] = f[i * 5 + c]; t.rgb[i * 3 + c] = lin(b[o + 16 + c]); }
-    t.h[i] = b[o + 12] / 3;
-    t.r[i] = b[o + 13] / 20;
-    t.kind[i] = kinds[b[o + 14]] ? b[o + 14] : 0;
-    t.seed[i] = b[o + 15];
-    t.apart[i] = b[o + 19] & 127;
-    t.snow[i] = b[o + 19] >> 7;
-  }
-  return t;
-}
-
-/** Squares of ground by number, for finding what stands near what. Two far-apart squares may share a number; it hardly shows. */
-const BINS = 1 << 18;
-const bin = (x: number, z: number, s: number) => ((Math.imul(Math.floor(x / s), 73856093) ^ Math.imul(Math.floor(z / s), 19349663)) >>> 0) % BINS;
-
-/**
- * Far from where the photo was taken one record stands for a patch of canopy, and says how far it is to the next. The patch
- * is drawn as one tree while one fills it, then as a few on the slope its neighbours stand on, some of them of the
- * neighbours' kinds, and from there on as one picture of a whole grove, as broad as the patch and a little over.
- */
-function part(t: Records, most: number): Records {
-  const S = 45, crown = (i: number) => t.h[i] * (kinds[t.kind[i]].r / kinds[t.kind[i]].h);
-  const patch = (i: number) => t.apart[i] || (t.r[i] > 2.2 * crown(i) ? t.r[i] * 1.77 : 0); // a world made before records said so
-  let few = 5, sum = 0;
-  const inGroves = (i: number, p: number) => groves(kinds[t.kind[i]]) && p * 0.72 > crown(i) * stand(kinds[t.kind[i]]).wide * 0.72;
-  const share = (i: number) => {
-    const p = patch(i);
-    if (!p) return 1;
-    if (inGroves(i, p)) return Math.max(1, Math.min(few - 1, Math.round((p * 0.72 / (crown(i) * stand(kinds[t.kind[i]]).wide * 1.6)) ** 2)));
-    return Math.max(1, Math.min(few, Math.round((p / (2.3 * crown(i))) ** 2)));
-  };
-  for (; ; few--) { sum = 0; for (let i = 0; i < t.n; i++) sum += share(i); if (sum <= most || few < 2) break; }
-  const head = new Int32Array(BINS).fill(-1), next = new Int32Array(t.n), out = blank(sum), r = mulberry(21);
-  for (let i = 0; i < t.n; i++) { const b = bin(t.xyz[i * 3], t.xyz[i * 3 + 2], S); next[i] = head[b]; head[b] = i; }
-  let o = 0;
-  const put = (x: number, y: number, z: number, h: number, rr: number, kind: number, seed: number, from: number, grove = 0) => {
-    out.xyz[o * 3] = x; out.xyz[o * 3 + 1] = y; out.xyz[o * 3 + 2] = z; out.h[o] = h; out.r[o] = rr; out.kind[o] = kind; out.seed[o] = seed; out.grove[o] = grove; out.snow[o] = t.snow[from];
-    for (let c = 0; c < 3; c++) out.rgb[o * 3 + c] = t.rgb[from * 3 + c];
-    o++;
-  };
-  for (let i = 0; i < t.n; i++) {
-    const p = patch(i), k = share(i), x = t.xyz[i * 3], y = t.xyz[i * 3 + 1], z = t.xyz[i * 3 + 2], c0 = crown(i);
-    if (!p) { put(x, y, z, t.h[i], t.r[i], t.kind[i], t.seed[i], i); continue; }
-    const g = inGroves(i, p), each = p / Math.sqrt(k);
-    if (k < 2) { put(x, y, z, t.h[i], g ? each * 0.72 : Math.min(c0 * 1.35, Math.max(c0 * 0.85, each * 0.62)), t.kind[i], t.seed[i], i, g ? 1 : 0); continue; }
-    // the lie of the land, from the feet of the trees around
-    let xx = 60, zz = 60, xz = 0, xy = 0, zy = 0, seen = 0, low = y, high = y;
-    const near: number[] = [i];
-    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let j = head[bin(x + a * S, z + b * S, S)]; j >= 0 && seen < 24; j = next[j]) {
-      const dx = t.xyz[j * 3] - x, dz = t.xyz[j * 3 + 2] - z, dy = t.xyz[j * 3 + 1] - y, q = dx * dx + dz * dz;
-      if (j === i || q > 4 * S * S) continue;
-      const w = 1 / (1 + q / 400);
-      xx += w * dx * dx; zz += w * dz * dz; xz += w * dx * dz; xy += w * dx * dy; zy += w * dz * dy;
-      near.push(j); seen++; low = Math.min(low, y + dy); high = Math.max(high, y + dy);
-    }
-    const det = xx * zz - xz * xz, gx = (xy * zz - zy * xz) / det, gz = (zy * xx - xy * xz) / det, turn = r() * 6.28;
-    for (let c = 0; c < k; c++) {
-      const a = turn + c * 2.39996, q = p * 0.56 * Math.sqrt((c + 0.3 + r() * 0.6) / k), dx = Math.cos(a) * q, dz = Math.sin(a) * q;
-      const from = c && r() < 0.35 ? near[Math.floor(r() * near.length)] : i, sp = kinds[t.kind[from]], h = (from === i ? t.h[i] : Math.min(t.h[from], t.h[i] * 1.15)) * (0.78 + 0.30 * r());
-      const own = h * (sp.r / sp.h), grove = g && groves(sp), rr = (grove ? each * 0.72 : Math.min(own * 1.35, Math.max(own * 0.85, each * 0.62))) * (0.86 + 0.28 * r());
-      put(x + dx, Math.min(high, Math.max(low, y + gx * dx + gz * dz)), z + dz, h, rr, t.kind[from], Math.floor(r() * 256), i, grove ? 1 : 0);
-    }
-  }
-  return out;
-}
-
-/** How closed the wood is over each tree, 0 to 1: the crowns standing round it that reach as high. */
-function crowding(t: Records): Float32Array {
-  const S = 7, tall = [0, 5, 10, 16, 24], Q = tall.length, sum = new Float32Array(BINS * Q), out = new Float32Array(t.n);
-  for (let i = 0; i < t.n; i++) {
-    const b = bin(t.xyz[i * 3], t.xyz[i * 3 + 2], S) * Q, a = Math.PI * t.r[i] ** 2;
-    for (let q = 0; q < Q && tall[q] < t.h[i]; q++) sum[b + q] += a;
-  }
-  for (let i = 0; i < t.n; i++) {
-    let q = 0, s = 0;
-    while (q + 1 < Q && tall[q + 1] < t.h[i] * 0.85) q++;
-    for (let x = -1; x <= 1; x++) for (let z = -1; z <= 1; z++) s += sum[bin(t.xyz[i * 3] + x * S, t.xyz[i * 3 + 2] + z * S, S) * Q + q] * (x || z ? 0.75 : 1);
-    out[i] = Math.min(1, Math.max(0, (s - Math.PI * t.r[i] ** 2) / (S * S * 7) / 0.75));
-  }
-  return out;
-}
-
-/** The order that puts neighbours together, and where each square of ground begins in it. */
-function tiles(t: Records): { order: Uint32Array; starts: number[] } {
-  const of = new Int32Array(t.n), names = new Map<number, number>(), many: number[] = [];
-  for (let i = 0; i < t.n; i++) {
-    const k = (Math.floor(t.xyz[i * 3] / TILE) + 5000) * 10000 + Math.floor(t.xyz[i * 3 + 2] / TILE) + 5000;
-    let q = names.get(k);
-    if (q === undefined) { names.set(k, (q = many.length)); many.push(0); }
-    many[(of[i] = q)]++;
-  }
-  const order = new Uint32Array(t.n), starts: number[] = [], at: number[] = [];
-  let sum = 0;
-  for (const m of many) { starts.push(sum); at.push(sum); sum += m; }
-  for (let i = 0; i < t.n; i++) order[at[of[i]]++] = i;
-  return { order, starts };
-}
 
 function cardGeometry(n: number): THREE.BufferGeometry {
   const p = new Float32Array(n * 12), ix = new Uint16Array(n * 6), g = new THREE.BufferGeometry();

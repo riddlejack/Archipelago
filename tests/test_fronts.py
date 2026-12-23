@@ -209,3 +209,11 @@ def test_a_blank_wall_has_no_windows():
             f += (n / n.std() * much)[..., None]
         g = fronts.windows(np.clip(f, 0, 255).astype(np.uint8), np.ones(f.shape[:2], bool), 15.0)
         assert g is None or not fronts.sure_of(g)
+
+
+def test_no_wall_turns_blue_by_taking_the_edit_off(monkeypatch):
+    cam = Camera(1200, 800, 6.0, 7.0, 4.0, 0, 4, 0, 900.0)
+    im, sky = picture(cam)
+    monkeypatch.setattr(fronts.dress, "unedited", lambda chart, seen: np.array([.25, 1.0, 4.0]))
+    got = fronts.read(street(), cam, im, dict(above=sky, free=np.ones(sky.shape, np.float32), near=None, camera=cam), chart={"any": 1})
+    assert not [k for k, t in got.items() if "wall" in t and t["wall"][0] < .7 * t["wall"][2]]

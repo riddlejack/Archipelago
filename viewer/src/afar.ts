@@ -61,21 +61,23 @@ export class Afar {
     const tint = vec3(1).toVar(), grad = vec3(0).toVar(), open = float(1).toVar(), face = float(bare).toVar();
     const wide = (q: N) => dot(q, q).sqrt(), a = wide(dx).toVar(), b = wide(dy).toVar(), foot = max(a, b).mul(0.5).add(a.min(b).mul(0.5)).toVar();
     const s = this.column ? p.y.add(dot(p.xz, vec2(...this.column.dip))).add(lay).toVar() : p.y;
+    // from miles off a layered land is its bands: they run on for as far as one can see, and no joint is as long as a bed
+    const away = smoothstep(0.7, 3, foot).toVar();
     If(on.greaterThan(0.01), () => {
       if (this.beds) {
         const { low, high } = this.column!, u = s.sub(low).div(high - low).toVar(), tall = max(abs(dx.y), abs(dy.y)).div(high - low).toVar();
         // (a pile of a mile is a line of four thousand: a hand's breadth of rock is not in it, and close by it is let go)
         const line = (k: number) => (texture(this.beds!, vec2(u, 0.5)) as N).depth(int(k)).grad(vec2(tall, 0), vec2(0, 0)), rock = line(0).toVar(), lean = rock.a.sub(0.502).mul(2).toVar();
         // a map of the ground rounds off its ledges: a hard bed stands bare where the slope as a whole does not, and a soft one lies back under rubble
-        const own = this.column!.lines === 3 ? select(bare.greaterThan(0.99), float(1), smoothstep(0.90, 0.70, n.y.sub(lean.mul(0.2)))).toVar() : bare;
+        const own = this.column!.lines === 3 ? select(bare.greaterThan(0.99), float(1), smoothstep(mix(float(0.90), float(0.84), away), mix(float(0.70), float(0.72), away), n.y.sub(lean.mul(away.mul(0.2).add(0.2))))).toVar() : bare;
         const q = mix(line(1), rock, own).toVar(), w = on.mul(smoothstep(0.03, 0.12, foot).mul(0.7).add(0.3)).toVar();
-        tint.mulAssign(mix(vec3(1), q.rgb.mul(255 / 128), w));
+        tint.mulAssign(mix(vec3(1), pow(max(q.rgb.mul(255 / 128), 0.05), vec3(away.mul(0.55).add(1))), w));
         if (this.column!.lines === 3) {
           tint.mulAssign(pow(max(line(2).rgb.mul(255 / 128), 0.05), vec3(own.sub(bare).mul(w))));
           open.mulAssign(own.sub(bare).max(0).mul(w).mul(-0.12).add(1));
           face.assign(own);
         }
-        grad.y.addAssign(q.a.sub(0.502).mul(this.column!.lines === 3 ? 3.4 : 2.4).mul(w));
+        grad.y.addAssign(q.a.sub(0.502).mul(this.column!.lines === 3 ? 3.4 : 2.4).mul(away.mul(0.45).add(1)).mul(w));
       }
       if (this.stone) {
         const w = on.mul(face).mul(smoothstep(0.12, 0.4, foot)).toVar();
@@ -92,9 +94,9 @@ export class Afar {
             // no two bays of a wall are alike: every so often the square is laid from somewhere else
             const q = texture(noiseTexture(), uv.div(4.3).add(k.mul(0.37))).level(0).r.mul(9).toVar(), bay = floor(q.add(chance.on ? dice(3).sub(0.5).mul(0.3) : 0));
             const r = S.read(this.layer, uv.add(vec2(fract(sin(bay.add(k.mul(3.1)).mul(127.1)).mul(43758.5)), 0)), turn(flat(dx, dx.y)).div(m), turn(flat(dy, dy.y)).div(m)), slope = turn(r.slope).toVar();
-            grad.addAssign(T.mul(slope.x).add(vec3(0, slope.y, 0)).mul(w.mul(this.beds ? 0.9 : 1.5)));
+            grad.addAssign(T.mul(slope.x).add(vec3(0, slope.y, 0)).mul(this.beds ? w.mul(away.mul(-0.5).add(0.9)) : w.mul(1.5)));
             open.addAssign(r.open.sub(0.5).clamp(-0.4, 0.2).mul(w.mul(1.1)));
-            tint.mulAssign(mix(float(1), r.tint.g.clamp(0.4, 1.5), w.mul(this.beds ? 0.55 : 0.8)));
+            tint.mulAssign(mix(float(1), r.tint.g.clamp(0.4, 1.5), this.beds ? w.mul(away.mul(-0.3).add(0.55)) : w.mul(0.8)));
           };
           if (chance.on) lay_(k.add(step(dice(2), t)), w);
           else { lay_(k, w.mul(t.oneMinus())); lay_(k.add(1), w.mul(t)); }
@@ -108,7 +110,7 @@ export class Afar {
           const jig = texture(noiseTexture(), p.xz.div(97).add(by)).r.sub(0.5).mul(2.2).add(texture(noiseTexture(), p.xz.div(29).add(by.yx)).g.sub(0.5).mul(1.2).mul(smoothstep(1.6, 0.4, foot))).toVar();
           const SIDE = Math.PI / 3, k = atan(n.z, n.x).add(jig).div(SIDE).toVar(), f = fract(k).toVar(), to = floor(k).add(0.5).add(smoothstep(0.9, 1, f)).mul(SIDE).sub(jig.mul(0.75)).toVar();
           const flat = vec2(cos(to), sin(to)).mul(length(n.xz));
-          grad.addAssign(vec3(n.x.sub(flat.x), 0, n.z.sub(flat.y)).mul(w.mul(0.8)));
+          grad.addAssign(vec3(n.x.sub(flat.x), 0, n.z.sub(flat.y)).mul(w.mul(away.mul(-0.45).add(0.8))));
           open.mulAssign(smoothstep(0.8, 0.95, f).mul(smoothstep(1, 0.97, f)).mul(w).mul(-0.4).add(1));
         });
       }

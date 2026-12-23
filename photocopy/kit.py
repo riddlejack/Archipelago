@@ -123,7 +123,7 @@ def pack(kit: Kit) -> dict | None:
         # round shafts tell the shader how far round they each corner is, so that courses and blocks run on from one flat to the next
         N, arc = np.asarray(kit.N, np.float32), np.full(len(P), -1e6, np.float32)
         bend = np.minimum.reduce([(N[T[:, i]] * N[T[:, (i + 1) % 3]]).sum(1) for i in range(3)])
-        turns = T[(bend < .9995) & (bend > .85) & (np.abs(N[T][:, :, 1]).max(1) < .5)].ravel()
+        turns = T[(bend < .9995) & (bend > .85) & (np.abs(N[T][:, :, 1]).max(1) < .85)].ravel()
         arc[turns] = -np.asarray(kit.U, np.float32)[turns, 0]
         fronts = {f: i for i, f in enumerate(dict.fromkeys(s for s in kit.S if isinstance(s, Front)))}
         S = np.array([(FRONTS + fronts[s] if fronts[s] < MOST_FRONTS else STOREYS) if isinstance(s, Front) else s for s in kit.S])

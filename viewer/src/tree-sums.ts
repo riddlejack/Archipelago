@@ -64,15 +64,17 @@ export function unpack(p: { doc: BankDoc; raw: ArrayBuffer; at: number[] }, whic
     for (let t = 0; t < tubes; t++) {
       const first = t * per, thick = Array.from({ length: per }, (_, i) => (i16[a16 + 3 * count + first + i] / 100000) * scale);
       // photographed bark goes round a whole number of times where that shows, and is finer on young wood; so a length of wood has one measure
-      const most = Math.max(...thick), fine = Math.min(per === RINGS ? 1.6 : 1, Math.max(0.28, Math.sqrt(most / 0.22))), round = tile ? (2 * Math.PI * [...thick].sort((a, b) => a - b)[per >> 1]) / tile.metres[0] / fine : 0;
+      const most = Math.max(...thick), fine = Math.min(1, Math.max(0.28, Math.sqrt(most / 0.22))), chest = per === RINGS ? thick.findIndex((_, i) => (i16[a16 + count + first + i] / 8000) * p.doc.h >= 1.3) : -1, middle = chest >= 0 ? thick[chest] : [...thick].sort((a, b) => a - b)[per >> 1], round = tile ? (2 * Math.PI * middle) / tile.metres[0] / fine : 0;
       const turns = Math.min(15.9, most > 0.06 ? Math.max(1, Math.round(round)) : round);
+      let up = 0; // where a trunk is stouter its bark is drawn as much longer as it is drawn wider, or its foot would look combed sideways
       for (let j = 0; j < per; j++) {
-        const i = first + j, k = (to + i * RING_TEXELS) * 4;
+        const i = first + j, k = (to + i * RING_TEXELS) * 4, along = i16[a16 + 4 * count + i] / 4000;
+        up = !j ? along : up + (along - i16[a16 + 4 * count + i - 1] / 4000) * (tile && per === RINGS ? Math.min(2.5, Math.max(0.25, (2 * middle) / Math.max(1e-4, thick[j] + thick[j - 1]))) : 1);
         for (let c = 0; c < 3; c++) out[k + c] = i16[a16 + c * count + i] / 8000;
         out[k + 3] = i16[a16 + 3 * count + i] / 100000;
         out[k + 4] = pack(a8 + i, 0, count);
         out[k + 5] = u8[a8 + 3 * count + i] * 65536 + Math.round(turns * 16) * 256 + Math.round(255 * m * Math.min(1, Math.max(0, out[k + 1])));
-        out[k + 6] = i16[a16 + 4 * count + i] / 4000 / (tile ? tile.metres[1] * fine : 1);
+        out[k + 6] = up / (tile ? tile.metres[1] * fine : 1);
         out[k + 7] = pack(a8 + 4 * count + i, 0, count);
       }
     }

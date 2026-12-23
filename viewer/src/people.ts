@@ -2,10 +2,11 @@
 // are three textures made when the world opens; a crowd at one distance is one draw.
 import * as THREE from 'three/webgpu';
 import { renderGroup, uniform } from './nodes';
-import { ARMS, BONES, FRAMES, IDLES, IDLE_FRAMES, IDLE_SECONDS, TALL, cycleOf, layPoses, type ArmStyle, type Doable, type IdleStyle } from './person-gait';
+import { ARMS, BONE, BONES, FRAMES, IDLES, IDLE_FRAMES, IDLE_SECONDS, TALL, cycleOf, layPoses, type ArmStyle, type Doable, type IdleStyle } from './person-gait';
 import { PEOPLE_FULL, HANDS, NAMES, Set as Kind, Shapes } from './person-body';
 import type { Kit } from './person-kit';
-import { LOOK_TEXELS, anyplace, person, type Person, type Place, type Wish } from './person-dress';
+import { ClearUmbrellas, TOP } from './brolly';
+import { LOOK_TEXELS, anyplace, opens, person, type Person, type Place, type Wish } from './person-dress';
 import { contactMaterial, personMaterial } from './person-look';
 import { BOTTOMS, TOPS } from './person-cloth';
 import type { Cover, SpotDoc, Style } from './folk';
@@ -47,17 +48,21 @@ export interface PersonAt {
   /** a motorcyclist's helmet */ crash?: boolean;
   /** no bags: both hands and the back are free for something else. False: nothing in the hands, but maybe on the back */
   free?: boolean;
+  /** whether an umbrella is over them when it rains, where who goes with whom decides it (person-dress.ts) */
+  brolly?: boolean;
   /** these stay the same person for as long as this object lives, so they need looking up only once */
   same?: boolean;
 }
 
 /** Levels: how far each reaches (m, at a 50 degree view) and how many of it are drawn at most. */
 const REACH = [PEOPLE_FULL ? 18 : 22, 70, 250], CAP = [36, 640, 900], SHADOW = 45, MOST = 2048;
+/** whose shadows are thrown by the middle shape, metres */
+const CAST_WELL = 16;
 /** Of the first, those beyond so many metres are drawn in the light shape, and so many at most. */
 const LIGHT = PEOPLE_FULL ? Infinity : 6, SECOND = PEOPLE_FULL ? 84 : 110;
 
 interface Level { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; a: Float32Array; b: Float32Array; c: Float32Array; t: Float32Array; at: THREE.InstancedBufferAttribute[]; n: number; cast: number }
-interface Known { who: Person; row: number; arm: ArmStyle; idle: IdleStyle; walk: number; key: string; stays?: boolean }
+interface Known { who: Person; row: number; arm: ArmStyle; idle: IdleStyle; walk: number; key: string; stays?: boolean; /** as they are in the rain, and how hard it has to fall for that */ wet: boolean; opens: number }
 /** More people in their far shape than the street has, written by whoever asked for them (throng.ts). */
 export interface Crowd { a: Float32Array; b: Float32Array; c: Float32Array; draw(n: number): void }
 /** Where in a row (person-dress.ts) the numbers of shapes stand, and which set each is from. */
@@ -120,7 +125,7 @@ export class People {
     this.place = typeof place === 'number' ? anyplace(place * 34 - 6) : place;
     this.looksTex = new THREE.DataTexture(this.looks, LOOK_TEXELS, MOST, THREE.RGBAFormat, THREE.FloatType);
     this.looksTex.needsUpdate = true;
-    const shapes = (this.shapes = new Shapes(kit, this.wanted(spots))), T = { kit, shapes: shapes.texture, poses: this.poses.texture, looks: this.looksTex, clock: this.clock };
+    const shapes = (this.shapes = new Shapes(kit, this.wanted(spots))), T = { kit, shapes: shapes.texture, poses: this.poses.texture, looks: this.looksTex, clock: this.clock, rain: this.rain };
     const make = (base: THREE.BufferGeometry, cap: number, material: THREE.Material, name: string, casts: boolean): Level => {
       const geo = new THREE.InstancedBufferGeometry();
       geo.index = base.index;
@@ -144,7 +149,8 @@ export class People {
     // the shadows of the near and the middle ones, and of those just out of view: the middle shape where a pixel of the map is a finger's breadth, further off the far one, once for each of the sun's maps they fall into (sun-maps.ts)
     const maps = _sky?.sun.shadow as unknown;
     this.maps = maps instanceof SunMaps ? maps : null;
-    this.shades = [[FOR_FIRST, ...(this.maps ? [] : [MOVE_THIRD])], [FOR_SECOND], [MOVE_THIRD]].map((on, i) => {
+    this.brollies.push({ geo: this.levels[2].geo, dry: shapes.dry });
+    this.shades = [[FOR_FIRST, ...(this.maps ? [] : [MOVE_THIRD])], [FOR_SECOND], [MOVE_THIRD], ...(this.maps && !CROWD_WHOLE ? [[FOR_FIRST]] : [])].map((on, i) => {
       const from = this.levels[i && this.maps && !CROWD_WHOLE ? 2 : 1], geo = new THREE.InstancedBufferGeometry(), cap = CAP[0] + SECOND + CAP[1] + CAP[2] + 200;
       geo.index = from.geo.index;
       for (const k of ['position', 'at']) geo.setAttribute(k, from.geo.getAttribute(k));
@@ -154,6 +160,7 @@ export class People {
         return q;
       });
       geo.instanceCount = 0;
+      if (from === this.levels[2]) geo.setDrawRange(0, shapes.dry);
       const mesh = new THREE.Mesh(geo, from.mesh.material);
       mesh.name = `people, shadow ${i + 1}`;
       mesh.frustumCulled = mesh.visible = false;
@@ -174,7 +181,7 @@ export class People {
     soft.name = 'people contact';
     soft.frustumCulled = false;
     soft.renderOrder = 2;
-    this.group.add(soft);
+    this.group.add(soft, this.clear.mesh);
   }
 
   /** The shapes a crowd here is likely to have on, those of most of them first. */
@@ -183,6 +190,7 @@ export class People {
       for (let i = 0; i < n; i++) { const row = person(from + i * 7, this.place, { ...w, child: i % 8 === 7 }).row; for (const [at, set] of SHAPES) { const m = count.get(set) ?? count.set(set, new Map()).get(set)!; m.set(row[at], (m.get(row[at]) ?? 0) + much); } }
     };
     see({}, 240, 1, 1);
+    see({ rain: true }, 60, 1, 0.3);
     const seen = new Set<string>();
     for (const s of spots) { const k = `${s.wear}|${s.cover}|${s.kin}`; if (s.wear && !seen.has(k)) { seen.add(k); see({ kin: s.kin, wear: s.wear, cover: s.cover, free: true }, 24, 5000 + seen.size * 100, 0.7); } }
     // nothing at all comes first: the shaders know it as nought
@@ -203,13 +211,22 @@ export class People {
     this.list = list;
   }
 
-  private know(p: PersonAt): Known {
+  /** How hard it rains, 0 to 1. A world that was made for a day of rain has them ready for it from the start. */
+  readonly rain = uniform(0).setGroup(renderGroup);
+  raining(hard: number): void { const { air } = this.place; this.rain.value = Math.max(hard, !air.snow && air.wet > 0.2 ? 0.6 : 0); for (const g of this.brollies) g.geo.setDrawRange(0, this.rain.value ? Infinity : g.dry); }
+  private readonly clear = new ClearUmbrellas();
+  private readonly top = new THREE.Vector3(); private readonly held = new THREE.Quaternion();
+  /** the shapes for those far off, whose umbrellas come last in them and are left out while it is dry; and how much comes before those */
+  private readonly brollies: { geo: THREE.BufferGeometry; dry: number }[] = [];
+
+  private know(p: PersonAt, hard = this.rain.value as number): Known {
     const found = (p as Marked)[FOUND];
-    if (found && p.same && this.rows[found.row] === found) return found;
-    const key = `${p.seed}|${p.female ?? ''}|${p.child ?? ''}|${p.look ?? ''}|${p.free ?? ''}|${p.kin ?? ''}|${p.wear ?? ''}|${p.cover ?? ''}|${p.clan ?? ''}|${p.nth ?? ''}|${p.blood ?? ''}|${p.age ?? ''}|${p.kit ?? ''}|${p.crash ?? ''}`;
+    if (found && p.same && this.rows[found.row] === found && found.wet === hard > found.opens) return found;
+    const at = opens(p.seed), wet = hard > at;
+    const key = `${p.seed}|${p.female ?? ''}|${p.child ?? ''}|${p.look ?? ''}|${p.free ?? ''}|${p.kin ?? ''}|${p.wear ?? ''}|${p.cover ?? ''}|${p.clan ?? ''}|${p.nth ?? ''}|${p.blood ?? ''}|${p.age ?? ''}|${p.kit ?? ''}|${p.crash ?? ''}${wet ? `|wet${p.brolly ?? ''}${this.busy(p) ? 'b' : ''}` : ''}`;
     let k = this.known.get(key);
     if (k) { if (p.same) (p as Marked)[FOUND] = k; return k; }
-    const who = person(p.seed, this.place, p);
+    const who = person(p.seed, this.place, wet ? { ...p, rain: true, brolly: this.busy(p) ? false : p.brolly } : p);
     // what hangs from a hand would be waved about with it
     if (p.free || (p.free === false && (who.prop === 'handbag' || who.prop === 'shopping' || who.prop === 'umbrella'))) { who.prop = 'none'; who.row[5] = who.row[61] = 0; }
     while (this.rows[this.last % MOST]?.stays) this.last++;
@@ -225,11 +242,17 @@ export class People {
     const arm: ArmStyle = umbrella ? 'strap' : p.free ? 'swing' : carries ? 'bag' : who.prop === 'tote' ? 'strap' : strap && r < 0.35 ? 'strap' : who.child || caped ? 'swing' : pockets && r < (cold ? 0.34 : 0.10) ? 'pockets' : pockets && r < (cold ? 0.44 : 0.20) ? 'pocket' : r > 0.86 && !p.nth ? 'phone' : 'swing'; // of those out together, only the first looks at a phone
     const ways: IdleStyle[] = umbrella ? ['strap'] : p.free ? ['left', 'right', 'hip', 'behind'] : carries ? ['bag'] : strap && r < 0.6 ? ['strap', 'phone'] : who.child ? ['left', 'right', 'left', 'right', 'behind', 'talk'] : ['left', 'right', 'pockets', 'phone', 'phone', 'crossed', 'clasped', 'talk', 'hip', 'behind', 'pockets'].filter((w) => (pockets || w !== 'pockets') && (!caped || !/hip|behind|crossed/.test(w)) && (!/agbada|chasuble/.test(who.wears.drape) || /left|right/.test(w))) as IdleStyle[];
     const wish = p.look as IdleStyle, idle = this.then(IDLES.includes(wish) ? wish : ways[Math.floor(r2 * ways.length)]) as IdleStyle;
-    this.known.set(key, (k = { who, row, arm: this.then(ARMS.includes(wish as ArmStyle) ? (wish as ArmStyle) : arm) as ArmStyle, idle, walk: who.old ? 0 : -1, key }));
+    this.known.set(key, (k = { who, row, arm: this.then(ARMS.includes(wish as ArmStyle) ? (wish as ArmStyle) : arm) as ArmStyle, idle, walk: who.old ? 0 : -1, key, wet, opens: at }));
     this.rows[row] = k;
     if (p.same) (p as Marked)[FOUND] = k;
     return k;
   }
+
+  /** Whether somebody has an umbrella up. */
+  shelters(p: PersonAt): boolean { return this.know(p).who.prop === 'umbrella'; }
+
+  /** Both hands are needed for what they do, so none is left for an umbrella. */
+  private busy(p: PersonAt): boolean { return !!p.act && !/^(steep|up|down|drop|sitBrolly)$/.test(p.act); }
 
   /** Before there were telephones to look at, or to take pictures with, hands did something else. */
   private then(a: string): string {
@@ -316,8 +339,10 @@ export class People {
     L.c[o] = k.row; L.c[o + 1] = sex + left + (sex + right) * 32 + (talks ? 1024 : 0) + (shade ? 2048 : 0); L.c[o + 2] = at[3]; L.c[o + 3] = at[4];
   }
 
-  /** Somebody who is to keep their row for good; which one it is. */
-  keep(p: PersonAt): number { const k = this.know(p); k.stays = true; return k.row; }
+  /** Somebody who is to keep their row for good, as they are or as they will be in the rain; which one it is. */
+  keep(p: PersonAt, wet = false): number { const k = this.know(p, wet ? 1 : 0); k.stays = true; return k.row; }
+  /** Whether whoever has a row has an umbrella. */
+  holds(row: number): boolean { return this.rows[row]?.who.prop === 'umbrella'; }
   /** What the shaders read the clothes and skin of a row from. */
   get faces(): THREE.DataTexture { return this.looksTex; }
   /** Room for so many more, drawn as those far off are. */
@@ -328,6 +353,7 @@ export class People {
     const at = ['pa', 'pb', 'pc'].map((k) => { const q = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute; geo.setAttribute(k, q); return q; });
     geo.setAttribute('pt', new THREE.InstancedBufferAttribute(new Float32Array(most * 3), 3)); // nobody in a crowd leans
     geo.instanceCount = 0;
+    this.brollies.push({ geo, dry: this.shapes.dry });
     const mesh = new THREE.Mesh(geo, from.mesh.material);
     mesh.name = 'a crowd'; mesh.frustumCulled = mesh.visible = false; mesh.receiveShadow = true; mesh.castShadow = CROWD_WHOLE; // (throng.ts has simpler ones throw its shadows)
     this.group.add(mesh);
@@ -349,10 +375,13 @@ export class People {
     this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
     const [near, mid, far] = this.levels, next = this.second, later: PersonAt[] = [];
     near.n = next.n = mid.n = far.n = 0;
+    this.clear.begin();
     for (const s of this.shades) s.n = 0;
     const shade = (p: PersonAt, inside: boolean): void => {
       const on = this.maps ? this.maps.stands(p.x, p.y, p.z, 2) : 1;
-      this.shades.forEach((s, i) => { if (on & (1 << i) && s.n < s.a.length / 4) this.put(s, s.n++, p, time, inside); });
+      // in the first map only those close by have the middle shape: in a crowd they are the most expensive thing there is
+      const plain = this.shades.length > 3 && Math.hypot(p.x - e.x, p.z - e.z) > CAST_WELL * zoom;
+      this.shades.forEach((s, i) => { if ((i === 3 ? plain && on & 1 : !(plain && i === 0) && on & (1 << i)) && s.n < s.a.length / 4) this.put(s, s.n++, p, time, inside); });
     };
     // of more than can be drawn at their best, the nearest are
     const close = this.close;
@@ -365,6 +394,7 @@ export class People {
       if (d > REACH[2] * zoom || (d > 45 && land?.lost(p.x, p.z, p.y + 2.2, 2.5))) continue;
       this.ball.center.set(p.x, p.y + 0.9, p.z);
       const seen = this.frustum.intersectsSphere(this.ball), by = d < REACH[0] * zoom, level = !seen ? -1 : by && d < best && near.n < CAP[0] ? 0 : by && d < last && next.n < SECOND ? 0.5 : d < REACH[1] * zoom && mid.n < CAP[1] ? 1 : 2;
+      if (level >= 0 && level < 2 && this.rain.value) { const k = this.know(p); if (k.who.row[61] > 16.5 && k.who.row[61] < 18) this.clear.add(this.bone(p, BONE.CHEST, time, this.top.fromArray(TOP), this.held), this.held, this.scale(p), smooth(k.opens, k.opens + 0.07, this.rain.value as number)); }
       if (level === 2) { if (far.n < CAP[2]) { this.put(far, far.n++, p, time); if (!CROWD_WHOLE) shade(p, false); } }
       else if (level === 1) { this.put(mid, mid.n++, p, time); shade(p, false); }
       else {
@@ -372,6 +402,7 @@ export class People {
         if (level >= 0 || d < SHADOW) { later.push(p); shade(p, true); }
       }
     }
+    this.clear.end();
     // after the middle ones, for the dark under their shoes: the near, then those just out of view
     mid.cast = mid.n;
     const seenOnes = later.length;

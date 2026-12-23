@@ -260,9 +260,9 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sun: N, fron
     // a shaft of few sides has flats, and its courses need a face to lie in; round a round one they run on
     const round = step(-1e5, arc).toVar();
     If(round.lessThan(0.5).and(max(max(fwidth(nk.x), fwidth(nk.y)), fwidth(nk.z)).greaterThan(2e-3)).and(stuff.lessThan(1.5)), () => { const g = normalize(cross(dFdx(p), dFdy(p))); n.assign(g.mul(select(dot(g, n).lessThan(0), float(-1), float(1)))); });
-    const flat = step(0.72, abs(n.y)).toVar();
+    const flat = step(mix(float(0.72), float(0.97), round), abs(n.y)).toVar(); // (a sloping ring of a round shaft is cut in stones like the shaft)
     const T = normalize(select(flat.greaterThan(0.5), vec3(1, 0, 0), vec3(n.z, 0, n.x.negate()))).toVar(), B = cross(n, T).toVar(); // along the face, and up it
-    const u = select(round.greaterThan(0.5), arc, dot(p, T)).toVar(), v = select(flat.greaterThan(0.5), p.z, p.y).toVar(), px = max(max(abs(dFdx(u)), abs(dFdy(u))), max(abs(dFdx(v)), abs(dFdy(v)))).max(1e-4).toVar();
+    const u = select(round.greaterThan(0.5), arc, dot(p, T)).toVar(), v = select(flat.greaterThan(0.5), p.z, p.y.div(mix(float(1), sqrt(max(n.y.mul(n.y).oneMinus(), 0.06)), round.mul(step(0.3, abs(n.y)))))).toVar(), px = max(max(abs(dFdx(u)), abs(dFdy(u))), max(abs(dFdx(v)), abs(dFdy(v)))).max(1e-4).toVar();
     const col = vec3(tone).toVar(), tilt = vec2(0).toVar(), rough = float(0.9).toVar(), metal = float(0).toVar(), ao = float(1).toVar(), glow = vec3(0).toVar(), sunny = float(1).toVar();
     const cloud = texture(noiseTexture(), vec2(u.div(17), v.div(23))).r.toVar(), run = select(flat.greaterThan(0.5), float(0.45), texture(noiseTexture(), vec2(u.div(2.1), v.div(41))).b).toVar(), blot = texture(noiseTexture(), vec2(u, v).div(5.3)).g.toVar();
     const above = p.y.sub(foot).toVar();
@@ -280,8 +280,8 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sun: N, fron
       const near = smoothstep(high.mul(0.30), high.mul(0.05), px).mul(0.6).add(0.4).toVar(), joint = clamp(wide.sub(edge).add(px.mul(0.5)).div(px), 0, 1).mul(seen).mul(near).toVar();
       const afar = smoothstep(0.012, 0.045, px).mul(rock).mul(laid).toVar();
       // every stone its own shade: some darker, some browner, some greyer
-      const each = id.sub(0.5).mul(mix(float(0.46), mix(float(0.62), float(0.92), afar), max(rock, max(brick, rubble)))).add(1).mul(oneMinus(smoothstep(0.80, 0.90, h1(id.mul(57.3))).mul(rock).mul(afar.mul(0.22).add(0.30)))).toVar(); // and one rough block in seven black with age
-      col.mulAssign(mix(vec3(1), mix(vec3(1.05, 1.0, 0.92), vec3(0.95, 1.0, 1.06), id2).mul(each), seen.mul(0.85).mul(near.mul(0.5).add(0.5))));
+      const each = id.sub(0.5).mul(mix(float(0.46), mix(float(0.40), float(0.48), afar), max(rock, max(brick, rubble)))).add(1).mul(oneMinus(smoothstep(0.80, 0.90, h1(id.mul(57.3))).mul(rock).mul(afar.mul(0.10).add(0.16)))).toVar(); // and one rough block in seven black with age
+      col.mulAssign(mix(vec3(1), mix(vec3(1.04, 1.0, 0.94), vec3(0.98, 1.0, 1.015), id2).mul(each), seen.mul(0.85).mul(near.mul(0.5).add(0.5))));
       // rock faces bulge from a cut margin; dressed ones are flat with a soft arris
       const rim = mix(float(0.018), high.mul(0.30), max(rock, rubble)).toVar(), slopeX = smoothstep(rim, 0, ex).mul(select(dx.greaterThan(0), float(1), float(-1))), slopeY = smoothstep(rim, 0, ey).mul(select(dy.greaterThan(0), float(1), float(-1)));
       const swell = mix(float(0.22), float(0.46), rock).toVar();
@@ -292,7 +292,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sun: N, fron
       // some stand prouder than the next: light catches along the top, and what hangs over at the foot, not all the way along, is dark
       const proud = smoothstep(0.35, 0.95, h1(id.mul(71.9))).mul(rock).mul(laid).toVar(), low = dy.add(high.mul(0.5)).toVar(), ragged = texture(noiseTexture(), vec2(u.div(1.3).add(id), row.mul(0.137))).g.toVar();
       const deepest = proud.mul(smoothstep(0.38, 0.6, ragged)).mul(0.11).add(0.012).toVar(), bulge = dy.div(high).add(ragged.sub(0.5).mul(0.7)).toVar(), under = clamp(deepest.sub(low).div(max(px, 0.012)).add(0.5), 0, 1).mul(smoothstep(high.mul(0.6), high.mul(0.12), px)).mul(afar).toVar();
-      col.mulAssign(bulge.mul(0.62).mul(afar).mul(smoothstep(high.mul(0.8), high.mul(0.2), px)).add(1)); // what bulges is bright above and dark below: too small to light by itself from here
+      col.mulAssign(bulge.mul(0.42).mul(afar).mul(smoothstep(high.mul(0.8), high.mul(0.2), px)).add(1)); // what bulges is bright above and dark below: too small to light by itself from here
       tilt.addAssign(vec2(0, smoothstep(0.10, 0.02, high.sub(low)).mul(proud).mul(0.5).mul(seen)));
       if (S) If(px.lessThan(0.2), () => { // the face of the stone itself, cut out of a scan: each block from its own place in it
         const g = smoothstep(0.2, 0.05, px).toVar(), layer = int(rock.add(rubble).lessThan(0.5)), m = mix(float(S.metres[0]), float(S.metres[1]), float(layer)).mul(1.25).toVar();
@@ -344,15 +344,15 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sun: N, fron
       const shine = float(0).toVar();
       const down = select(sv.lessThan(0), sv.negate(), float(V).sub(sv)).toVar(), below = floor(v.div(V).add(0.5)).add(step(0, sv)).toVar(), upright = oneMinus(flat).toVar();
       const sway = texture(noiseTexture(), vec2(v.div(2.3), below.mul(0.61))).g.sub(0.5).mul(0.05), fine = texture(noiseTexture(), vec2(u.add(sway).div(1.9), below.mul(0.37).add(v.div(17)))).b.mul(0.62).add(texture(noiseTexture(), vec2(u.add(sway).div(0.57), below.mul(0.73).add(v.div(11)))).r.mul(0.38)).toVar();
-      const some = smoothstep(0.36, 0.66, texture(noiseTexture(), vec2(u.div(7.7), below.mul(0.29))).r).mul(0.65).add(0.35).toVar(), drip = smoothstep(0.46, 0.64, fine).mul(down.mul(-1.0).exp()).mul(smoothstep(0.0, 0.10, down)).mul(some).mul(upright).mul(smoothstep(0.045, 0.012, px)).toVar(); // soft runs, here and there, from under a joint
+      const some = smoothstep(0.50, 0.68, texture(noiseTexture(), vec2(u.div(5.3), below.mul(0.29))).r).toVar(), drip = smoothstep(0.46, 0.64, fine).mul(down.mul(-2.1).exp()).mul(smoothstep(0.0, 0.10, down)).mul(some).mul(upright).mul(smoothstep(0.045, 0.012, px)).toVar(); // soft runs, here and there, from under a joint
       const lap = smoothstep(0.0, 0.02, su).mul(su.mul(-14).exp()).mul(smoothstep(0.45, 0.75, cloud)).toVar(); // and gathers along the edge of a lapped plate
       const coat = smoothstep(0.60, 0.64, texture(noiseTexture(), vec2(u.div(3.1).add(0.2), v.div(4.3))).r).toVar();
-      col.mulAssign(cloud.mul(0.20).add(0.90)).mulAssign(run.sub(0.5).mul(0.22).add(1)).mulAssign(idp.sub(0.5).mul(0.15).mul(smoothstep(0.09, 0.02, px)).add(1)).mulAssign(mix(vec3(0.97), vec3(1.05, 1.10, 1.08), coat));
+      col.mulAssign(cloud.mul(0.20).add(0.90)).mulAssign(run.sub(0.5).mul(0.05).add(1)).mulAssign(idp.sub(0.5).mul(0.15).mul(smoothstep(0.09, 0.02, px)).add(1)).mulAssign(mix(vec3(0.97), vec3(1.05, 1.10, 1.08), coat));
       col.assign(mix(col, col.mul(vec3(0.48, 0.43, 0.43)).add(vec3(0.006, 0.004, 0.003)), drip.mul(0.85).add(lap.mul(0.35)).clamp(0, 0.8)));
       col.assign(mix(col, vec3(0.105, 0.042, 0.022), smoothstep(0.54, 0.68, fine).mul(down.mul(-7).exp()).mul(0.5).mul(some).mul(upright)));
       // seams, which far off are next to nothing: what shows then is how the plates are folded
       const seam = max(line(su, 0.0025, px), line(sv, 0.003, px)).toVar(); // painted over: a crease and no gap
-      col.mulAssign(oneMinus(seam.mul(mix(float(0.30), float(0.42), smoothstep(0.012, 0.06, px))))).mulAssign(oneMinus(max(line(su, 0.08, px), line(sv, 0.085, px)).mul(smoothstep(0.012, 0.03, px)).mul(smoothstep(0.14, 0.06, px)).mul(0.20))); // where heads are too small to draw, the band they make
+      col.mulAssign(oneMinus(seam.mul(mix(float(0.30), float(0.22), smoothstep(0.012, 0.06, px))))).mulAssign(oneMinus(max(line(su, 0.08, px), line(sv, 0.085, px)).mul(smoothstep(0.012, 0.03, px)).mul(smoothstep(0.14, 0.06, px)).mul(0.10))); // where heads are too small to draw, the band they make
       If(px.lessThan(0.034), () => {
         const rv = off(v, 0.115).toVar(), ru = off(u, 0.115).toVar(), a = rivet(abs(su).sub(0.055), rv, r, px), b = rivet(ru, abs(sv).sub(0.06), r, px);
         const ka = step(0.125, abs(off(v.sub(rv), V))), kb = step(0.11, abs(off(u.sub(ru), U))); // neither row runs on through the other's: by where a head's middle is, so that none is cut in two
@@ -363,7 +363,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sun: N, fron
       });
       // thin plate buckles a little between its rivets, and a brush leaves its marks
       const lean = idp.sub(0.5).mul(2), bow = vec2(sin(su.mul(Math.PI * 2 / U)).mul(lean), sin(sv.mul(Math.PI * 2 / V * 2).add(idp.mul(6))).mul(0.7)).mul(0.030), dent = texture(noiseTexture(), vec2(u, v).div(1.7)).rg.sub(0.5).mul(0.075);
-      const brush = texture(noiseTexture(), vec2(u.div(0.83), v.div(9.7))).b.sub(0.5).mul(smoothstep(0.012, 0.002, px));
+      const brush = texture(noiseTexture(), vec2(u.div(0.83), v.div(3.7))).b.sub(0.5).mul(smoothstep(0.012, 0.002, px));
       tilt.addAssign(bow.add(dent)).addAssign(vec2(brush.mul(0.10), 0));
       // one plate laps over the next: its edge stands out by its thickness, and the paint has run thick into the corner under it
       const edgeU = smoothstep(0.010, 0.001, abs(su.sub(0.003))).mul(smoothstep(0.02, 0.004, px)).toVar(), edgeV = smoothstep(0.010, 0.001, abs(sv.add(0.003))).mul(smoothstep(0.02, 0.004, px)).toVar();
@@ -371,7 +371,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sun: N, fron
       ao.mulAssign(oneMinus(smoothstep(0.025, 0.0, su).mul(step(0, su)).mul(0.14).add(smoothstep(0.025, 0.0, sv.negate()).mul(step(sv, 0)).mul(0.18)).mul(smoothstep(0.03, 0.006, px))));
       const thick = texture(noiseTexture(), vec2(u, v).div(0.31)).rg.sub(0.5).mul(0.04).add(vec2(texture(noiseTexture(), vec2(u.div(0.93), v.div(1.31))).b, texture(noiseTexture(), vec2(v.div(1.13), u.div(0.87))).b).sub(0.5).mul(0.07)).mul(smoothstep(0.012, 0.002, px)).toVar(); // ninety years of coats
       tilt.addAssign(thick); col.mulAssign(thick.x.mul(0.5).add(1));
-      col.mulAssign(brush.mul(0.10).add(1));
+      col.mulAssign(brush.mul(0.04).add(1));
       rough.assign(mix(float(0.44), float(0.68), cloud).add(drip.mul(0.2)).sub(shine.mul(0.16)));
     }).ElseIf(stuff.equal(SLATE), () => {
       const row = floor(v.div(0.19)), x = u.div(0.27).add(mod(row, 2).mul(0.5)), id = h2(floor(x), row), s1 = smoothstep(0.2, 0.03, px), low = fract(v.div(0.19));
@@ -382,8 +382,8 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sun: N, fron
     }).ElseIf(stuff.equal(PANE), () => { // leaded glass: small panes that each lean their own way
       const wide = select(size.greaterThan(0.1), size, float(0.17)).toVar(), high = select(size.greaterThan(0.1), float(9), float(0.21)).toVar(), bar = select(size.greaterThan(0.1), float(0.03), float(0.007)); // or plain sheets, `size` wide
       const id = h2(floor(u.div(wide).add(0.5)), floor(v.div(high).add(0.5))), s1 = smoothstep(wide.mul(0.6), wide.mul(0.12), px), lead = max(line(off(u, wide), bar, px), line(off(v, high), bar, px)).mul(s1);
-      col.assign(mix(vec3(0.035, 0.042, 0.048).mul(h1(id.mul(61)).mul(1.5).add(0.35)), vec3(0.085), lead));
-      tilt.assign(vec2(id.sub(0.5), h1(id.mul(37)).sub(0.5)).mul(select(size.greaterThan(0.1), float(0.012), float(0.16))).mul(s1));
+      col.assign(mix(vec3(0.035, 0.042, 0.048).mul(h1(id.mul(61)).mul(0.24).add(0.88).mul(h2(floor(u.div(2.6)), floor(v.div(3.1))).mul(0.7).add(0.6))), vec3(0.085), lead));
+      tilt.assign(vec2(id.sub(0.5), h1(id.mul(37)).sub(0.5)).mul(select(size.greaterThan(0.1), float(0.012), float(0.035))).mul(s1));
       rough.assign(mix(float(0.09), float(0.6), lead));
     }).ElseIf(stuff.equal(PLASTER), () => { // a painted wall: next to flat, a little uneven, dirty where the rain runs
       col.mulAssign(cloud.sub(0.5).mul(0.10).add(1)).mulAssign(oneMinus(smoothstep(0.5, 0.9, run).mul(0.16))).mulAssign(oneMinus(smoothstep(0.6, 0.9, blot).mul(0.08)));
@@ -450,7 +450,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sun: N, fron
 
     // what stands in water: black and wet as far as the tide comes, weed and barnacles above that, then a pale line of salt and silt
     If(above.lessThan(tide + 4).and(foot.greaterThan(-9e3)).and(stuff.lessThan(FRONTS - 0.5)), () => {
-      const patch = texture(noiseTexture(), vec2(u.div(1.9), v.div(1.4))).b.sub(0.5), slow = texture(noiseTexture(), vec2(u.div(37), v.div(61).add(0.31))).g.sub(0.5), rag = texture(noiseTexture(), vec2(u.div(0.83).add(v.div(7)), v.div(0.61))).r.sub(0.5), wav = slow.mul(0.55).add(blot.sub(0.5).mul(0.28)).add(patch.mul(0.42)).add(rag.mul(0.30)).mul(0.80), top = float(tide).add(0.35).toVar(), h = above.add(wav).toVar();
+      const patch = texture(noiseTexture(), vec2(u.div(1.9), v.div(1.4))).b.sub(0.5), slow = texture(noiseTexture(), vec2(u.div(37), v.div(61).add(0.31))).g.sub(0.5), rag = texture(noiseTexture(), vec2(u.div(0.83).add(v.div(7)), v.div(0.61))).r.sub(0.5), wav = slow.mul(0.55).add(blot.sub(0.5).mul(0.28)).add(patch.mul(0.42)).add(rag.mul(0.30)).mul(0.42), top = float(tide).add(0.35).toVar(), h = above.add(wav).toVar();
       const wet = smoothstep(top.mul(0.70).add(0.22), top.mul(0.48), h).toVar(), weed = smoothstep(top.add(0.25), top.mul(0.86), h).mul(oneMinus(wet)).toVar(), silt = smoothstep(top.add(1.6), top.add(0.2), h).mul(oneMinus(max(wet, weed)));
       col.assign(mix(col, col.mul(vec3(0.72, 0.68, 0.58)), silt.mul(0.8)));
       col.assign(mix(col, mix(vec3(0.050, 0.056, 0.024), vec3(0.088, 0.090, 0.040), patch.add(rag).mul(0.8).add(0.5).clamp(0, 1)), weed.mul(rag.mul(0.5).add(0.72))));
