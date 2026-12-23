@@ -1,0 +1,148 @@
+// QUAYS: where a town comes down to the water there is a wall, not a beach. Between houses and streets on one hand and water on the other the
+// ground is carried level up to the bank, the bed is cut away at its foot, and a wall of the country's stone with a coping stands on the line
+// (photocopy/embank.py has the same from surveys; here only the map says where).
+import type { Plot, Quay } from './plot';
+import { blur, distance } from './raster';
+import { fill } from './roads-field';
+
+/** One face, its corners in order; what it is made of, its colour and the height of its courses as bridges.ts reads them. */
+export type Quad = (p: number[][], water: number, stuff?: number, tone?: number[], size?: number) => void;
+
+const STONE = 1, CONCRETE = 2, BRICK = 9;
+/** What such walls and their copings are built of, as photocopy/embank.py has it. */
+const BUILT: [RegExp, string, string, number][] = [
+  [/^(FR|MC)$/, '#b3ab9c', '#c2bbad', STONE], [/^(IT|SM|VA|MT)$/, '#a5937a', '#c9c1b2', STONE], [/^(ES|PT)$/, '#b3a58a', '#c4baa6', STONE], [/^(GB|IE)$/, '#8d8a83', '#a9a59c', STONE], [/^(NL|BE)$/, '#7a4b3c', '#a7a39a', BRICK],
+  [/^(SE|NO|FI|DK|EE|LV|LT|IS)$/, '#8b8985', '#a5a29c', STONE], [/^(DE|AT|CH|LI|LU)$/, '#9a9184', '#b1aaa0', STONE], [/^(PL|CZ|SK|HU|RO|RU|UA|BY|MD)$/, '#978e80', '#b1aa9e', STONE], [/^(HR|BA|RS|ME|AL|MK|BG|SI|XK)$/, '#b3a88f', '#c2b9a5', STONE],
+  [/^(GR|CY)$/, '#b9ae98', '#cbc3b2', STONE], [/^(TR|IL|LB|SY|JO|EG|MA|TN|DZ)$/, '#c2ae88', '#cdbd9c', STONE], [/^(IN|NP|LK)$/, '#a08a70', '#b3a288', STONE], [/^(JP|KR|CN|TW)$/, '#8f8c85', '#a8a59d', STONE],
+];
+const tone = (hex: string): number[] => [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return Math.round(Math.sqrt(v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4) * 255); });
+/** How such a wall looks in a country: the colours of its face and its coping, what it is of, how high its courses are. */
+export function builtOf(cc: string): { face: number[]; cap: number[]; stuff: number; course: number } {
+  const [, wall, cope, stuff] = BUILT.find(([r]) => r.test(cc)) ?? [0, '#a5a199', '#b6b2a9', CONCRETE] as const;
+  return { face: tone(wall), cap: tone(cope), stuff, course: stuff === BRICK ? 4 : 19 };
+}
+/** Draws faces that are told which way they look, whatever order their corners come in. */
+export const facing = (draw: Quad) => (look: number[], p: number[][], ...as: [number, number, number[], number]): void => {
+  const [q, r, s, t] = p, u = [s[0] - q[0], s[1] - q[1], s[2] - q[2]], v = [t[0] - r[0], t[1] - r[1], t[2] - r[2]];
+  draw((u[1] * v[2] - u[2] * v[1]) * look[0] + (u[2] * v[0] - u[0] * v[2]) * look[1] + (u[0] * v[1] - u[1] * v[0]) * look[2] < 0 ? [...p].reverse() : p, ...as);
+};
+/** What nobody walls off: sand, and what grows. */
+const SOFT = /^(beach|sand|shingle|wetland|marsh|mud|reed|wood|forest|scrub|farmland|meadow|orchard|dune|cliff|bare_rock|rock|golf_course|nature_reserve)$/;
+const WAYS = /^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|pedestrian|footway|steps|service)$/;
+const HALF = 512, N = 1024, STEP = 3;
+
+/** Finds where the walls stand, and makes the ground meet them. Before the streets are laid. */
+export function embank(plot: Plot): void {
+  const S = plot.shore, land = plot.lands[0];
+  if (!S || plot.living === 'suburb' || (plot.map.building?.length ?? 0) < 20) return;
+  const { wet, level } = S, { h, n } = land, cell = (x: number, z: number): number => { const i = Math.floor(x + HALF), j = Math.floor(z + HALF); return i < 0 || j < 0 || i >= N || j >= N ? -1 : j * N + i; };
+  const roof = new Uint8Array(N * N), street = new Uint8Array(N * N), soft = new Uint8Array(N * N);
+  for (const s of plot.map.building ?? []) if (s.kind === 3) fill(s.p, HALF, N, (j, a, b) => { roof.fill(1, j * N + a, j * N + b + 1); });
+  for (const l of ['land', 'land_use', 'land_cover']) for (const s of plot.map[l] ?? []) if (s.kind === 3 && (l !== 'land_cover' || s.props.subtype === 'wetland') && (SOFT.test(String(s.props.class ?? '')) || SOFT.test(String(s.props.subtype ?? '')))) fill(s.p, HALF, N, (j, a, b) => { soft.fill(1, j * N + a, j * N + b + 1); });
+  for (const s of plot.map.land_use ?? []) if (s.kind === 3 && /^(plaza|pedestrian|marketplace|square|parking)$/.test(String(s.props.class ?? ''))) fill(s.p, HALF, N, (j, a, b) => { street.fill(1, j * N + a, j * N + b + 1); });
+  for (const s of plot.map.segment ?? []) if (s.kind === 2 && WAYS.test(String(s.props.class ?? ''))) for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) {
+    const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], m = Math.max(1, Math.ceil(Math.hypot(dx, dz)));
+    for (let k = 0; k <= m; k++) { const o = cell(p[i] + (dx * k) / m, p[i + 1] + (dz * k) / m); if (o >= 0 && !wet[o]) street[o] = 1; }
+  }
+  // how much of the dry land round a spot is under a roof
+  const share = blur(Float32Array.from(roof), N, 30), dry = blur(Float32Array.from({ length: N * N }, (_, o) => 1 - wet[o]), N, 30), thick = plot.living === 'city' ? 0.1 : 0.16;
+  const toHouse = distance((o) => roof[o] === 1, N, 1, 30), toStreet = distance((o) => street[o] === 1, N, 1, 30), lake = (x: number, z: number): boolean => { const o = cell(x, z); return o >= 0 && wet[o] === 1; };
+
+  for (const ring of S.banks) {
+    // the bank in even steps that keep its corners
+    const p: [number, number][] = [];
+    for (let i = 0; i < ring.length; i += 2) {
+      const j = (i + 2) % ring.length, dx = ring[j] - ring[i], dz = ring[j + 1] - ring[i + 1], L = Math.hypot(dx, dz), m = Math.max(1, Math.ceil(L / STEP));
+      if (Math.min(Math.abs(ring[i]), Math.abs(ring[j])) > HALF + L || Math.min(Math.abs(ring[i + 1]), Math.abs(ring[j + 1])) > HALF + L || L < 0.05) continue;
+      for (let k = 0; k < m; k++) { const x = ring[i] + (dx * k) / m, z = ring[i + 1] + (dz * k) / m, q = p[p.length - 1]; if (!q || Math.hypot(q[0] - x, q[1] - z) > 0.7) p.push([x, z]); }
+    }
+    const m = p.length;
+    if (m < 6) continue;
+    const way: [number, number][] = [], good = new Uint8Array(m);
+    let turned = 0;
+    for (let i = 0; i < m; i++) {
+      const a = p[(i + m - 1) % m], b = p[i], c = p[(i + 1) % m], e = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, f = Math.hypot(c[0] - b[0], c[1] - b[1]) || 1;
+      let nx = -(b[1] - a[1]) / e - (c[1] - b[1]) / f, nz = (b[0] - a[0]) / e + (c[0] - b[0]) / f;
+      const l = nx * nx + nz * nz || 1, s = Math.min(1, 2 / l); // (a mitre, not drawn out at sharp corners)
+      nx *= s; nz *= s;
+      way.push([nx, nz]);
+      if (Math.max(Math.abs(b[0]), Math.abs(b[1])) < HALF - 20) turned += (lake(b[0] + nx * 2, b[1] + nz * 2) ? 1 : 0) - (lake(b[0] - nx * 2, b[1] - nz * 2) ? 1 : 0);
+    }
+    if (turned > 0) for (const w of way) { w[0] = -w[0]; w[1] = -w[1]; }
+    for (let i = 0; i < m; i++) {
+      const [x, z] = p[i], [u, v] = way[i], q = cell(x + u * 2, z + v * 2);
+      if (q < 0 || Math.max(Math.abs(x), Math.abs(z)) > HALF - 8 || !lake(x - u * 1.8, z - v * 1.8) || lake(x + u * 1.8, z + v * 1.8) || soft[q]) continue;
+      good[i] = toHouse[q] < 3 || ((toHouse[q] < 9 || toStreet[q] < 6) && share[q] > thick * Math.max(dry[q], 0.15)) ? 1 : 0;
+    }
+    // small gaps are walled too, and nobody builds a few metres of quay
+    const runs: [number, number][] = [], first = good.indexOf(0), from = first < 0 ? 0 : first;
+    for (let k = 0; k < m; k++) if (good[(from + k) % m]) { const r = runs[runs.length - 1]; if (r && k - r[1] <= 4) r[1] = k; else runs.push([k, k]); }
+    for (const [a, b] of runs) {
+      if (b - a < 5) continue;
+      const w: Quay = { p: [], n: [], low: [], top: [] }, high: number[] = [];
+      for (let k = a; k <= (first < 0 ? m : b); k++) {
+        const i = (from + k) % m, [x, z] = p[i], [u, v] = way[i];
+        let low = NaN;
+        for (const d of [1.5, 2.5, 4]) { const o = cell(x - u * d, z - v * d); if (o >= 0 && wet[o] && Number.isFinite(level[o])) { low = level[o]; break; } }
+        if (!Number.isFinite(low)) low = w.low[w.low.length - 1] ?? NaN;
+        if (!Number.isFinite(low)) continue;
+        const g = [4, 7, 10, 13].map((d) => (lake(x + u * d, z + v * d) ? low : plot.ground(x + u * d, z + v * d))).sort((q, r) => q - r);
+        w.p.push([x, z]); w.n.push([u, v]); w.low.push(low); high.push(Math.min(low + 6.5, Math.max(low + 1, (g[1] + g[2]) / 2)));
+      }
+      // its top runs level, or climbs as gently as the street behind it
+      for (let i = 0; i < high.length; i++) { let s = 0, c = 0; for (let k = -8; k <= 8; k++) if (high[i + k] !== undefined) { const f = 9 - Math.abs(k); s += high[i + k] * f; c += f; } w.top.push(s / c); }
+      if (w.p.length > 4) S.walls.push(w);
+    }
+  }
+  if (!S.walls.length) return;
+  // ---- the ground behind them is brought up, and no bank is left in the water before them
+  const near = new Float32Array(N * N).fill(99), firm = (S.firm = new Uint8Array(N * N)), up = new Float32Array(N * N);
+  for (const w of S.walls) w.p.forEach(([x, z], i) => {
+    for (let j = Math.max(0, Math.floor(z + HALF - 14)); j <= Math.min(N - 1, z + HALF + 14); j++) for (let c = Math.max(0, Math.floor(x + HALF - 14)); c <= Math.min(N - 1, x + HALF + 14); c++) {
+      const d = Math.hypot(c + 0.5 - HALF - x, j + 0.5 - HALF - z), o = j * N + c;
+      if (d < near[o]) { near[o] = d; up[o] = wet[o] ? w.low[i] : w.top[i]; }
+    }
+  });
+  for (let o = 0; o < n * n; o++) if (near[o] < 14) {
+    if (wet[o]) { if (near[o] < 7) h[o] = Math.min(h[o], up[o] - 1.9 + Math.max(0, near[o] - 5) * 0.4); continue; }
+    const k = near[o] < 4 ? 1 : (14 - near[o]) / 10, y = h[o] + (up[o] - h[o]) * k;
+    if (near[o] < 3 || y > h[o]) h[o] = y;
+    if (near[o] < 4) firm[o] = 1;
+  }
+}
+
+/** The walls themselves, once the streets have settled the ground. `bridged`: a bridge passes over there. */
+export function quays(plot: Plot, draw: Quad, bridged: (x: number, z: number) => boolean): void {
+  const S = plot.shore;
+  if (!S?.walls.length) return;
+  const { h } = plot.lands[0], { face, cap, stuff, course } = builtOf(plot.kit.cc ?? ''), turned = facing(draw);
+  // (a street along the bank has smoothed the ground out over the water again)
+  for (const w of S.walls) w.p.forEach(([x, z], i) => { for (let j = Math.max(0, Math.floor(z + HALF - 5)); j <= Math.min(N - 1, z + HALF + 5); j++) for (let c = Math.max(0, Math.floor(x + HALF - 5)); c <= Math.min(N - 1, x + HALF + 5); c++) if (S.wet[j * N + c]) h[j * N + c] = Math.min(h[j * N + c], w.low[i] - 1.7); });
+  for (const w of S.walls) {
+    // (which way a bank runs round its water is not said, so each face is told which way it looks)
+    let look = [0, 1, 0];
+    const quad = (p: number[][], ...as: [number, number, number[], number]): void => turned(look, p, ...as);
+    const m = w.p.length, at = (i: number, t: number, y: number): number[] => [w.p[i][0] + w.n[i][0] * t, y, w.p[i][1] + w.n[i][1] * t];
+    const raw = w.p.map((_, i) => { const y = [1.8, 2.6, 3.4].map((t) => { const q = at(i, t, 0); return plot.ground(q[0], q[2]); }).sort((a, b) => a - b); return Math.max(w.low[i] + 0.5, y[1]); });
+    const top = raw.map((_, i) => { let s = 0, c = 0; for (let k = -3; k <= 3; k++) if (raw[i + k] !== undefined) { const f = 4 - Math.abs(k); s += raw[i + k] * f; c += f; } return s / c; });
+    const over = w.p.map(([x, z]) => bridged(x, z)), rail = top.map((y, i) => y - w.low[i] > 2.4);
+    // the ground right behind it is as high as the wall, or a little lower: nowhere does it come up through the stones that lie there
+    for (let i = 0; i < m; i++) for (let t = 0.3; t < 2; t += 0.5) { const q = at(i, t, 0), o = Math.floor(q[2] + HALF) * N + Math.floor(q[0] + HALF); if (!S.wet[o] && h[o] !== undefined) h[o] = Math.max(top[i] - 0.3, Math.min(h[o], top[i] - 0.03)); }
+    for (let i = 0; i + 1 < m; i++) {
+      const j = i + 1, foot = (w.low[i] + w.low[j]) / 2, deep = foot - 2.6, fence = rail[i] && rail[j] && !over[i] && !over[j] ? 0.92 : 0, a = top[i] + fence, b = top[j] + fence;
+      look = [-w.n[i][0], 0, -w.n[i][1]];
+      quad([at(i, -0.35, deep), at(i, -0.35, a - 0.2), at(j, -0.35, b - 0.2), at(j, -0.35, deep)], foot, stuff, face, course);
+      // a coping that stands out a hand's breadth; as broad as a step where there is no parapet
+      const back = fence ? 0.12 : 0.55;
+      quad([at(i, -0.43, a - 0.2), at(i, -0.43, a + 0.03), at(j, -0.43, b + 0.03), at(j, -0.43, b - 0.2)], foot, STONE, cap, 0);
+      look = [0, -1, 0];
+      quad([at(i, -0.35, a - 0.2), at(i, -0.43, a - 0.2), at(j, -0.43, b - 0.2), at(j, -0.35, b - 0.2)], foot, STONE, cap, 0);
+      look = [0, 1, 0];
+      quad([at(i, -0.43, a + 0.03), at(i, back, a + 0.03), at(j, back, b + 0.03), at(j, -0.43, b + 0.03)], foot, STONE, cap, 0);
+      if (fence) { look = [w.n[i][0], 0, w.n[i][1]]; quad([at(i, back, a + 0.03), at(i, back, top[i] - 0.3), at(j, back, top[j] - 0.3), at(j, back, b + 0.03)], foot, stuff, face, course); look = [0, 1, 0]; }
+      const in_ = [at(i, 1.35, 0), at(j, 1.35, 0)];
+      quad([at(i, back, top[i] + 0.03), at(i, 1.35, Math.min(top[i], plot.ground(in_[0][0], in_[0][2])) - 0.05), at(j, 1.35, Math.min(top[j], plot.ground(in_[1][0], in_[1][2])) - 0.05), at(j, back, top[j] + 0.03)], foot, CONCRETE, cap, 0);
+    }
+    for (const [i, k] of [[0, 1], [m - 1, m - 2]]) { const y = top[i] + (rail[i] && !over[i] ? 0.92 : 0); look = [w.p[i][0] - w.p[k][0], 0, w.p[i][1] - w.p[k][1]]; quad([at(i, -0.35, w.low[i] - 2.6), at(i, 0.55, w.low[i] - 2.6), at(i, 0.55, y), at(i, -0.35, y)], w.low[i], stuff, face, course); }
+  }
+}

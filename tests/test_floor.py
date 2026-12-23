@@ -122,6 +122,18 @@ def test_grass_loses_the_blue_of_the_air_and_a_lawn_is_green():
     assert c[5, 28, 1] > c[5, 28, 0] * 1.4
 
 
+@pytest.mark.parametrize("seen, paved", [((.32, .30, .28), True), ((.30, .24, .13), False), ((.06, .09, .04), False)])  # concrete, withered grass, green grass
+def test_a_plaza_that_the_map_calls_a_park_is_paved(seen, paved):
+    c, k, low = np.zeros((128, 128, 3), np.float32) + (.06, .09, .04), np.full((256, 256), surface.GRASS, np.uint8), np.full((64, 64), 254, np.uint8)
+    c[40:80, 40:80] = seen
+    w = SimpleNamespace(data=dict(colours=[c], classes=[k]), grids=[Grid(32, 64)], credits={"naip": ""})
+    area = plants.unlawn(w, low)
+    assert (350 < area < 520) == paved and (k[120, 120] == surface.PAVING) == paved and (low[30, 30] == 0) == paved
+    assert k[8, 8] == surface.GRASS and low[2, 2] == 254
+    w.credits = {}
+    assert plants.unlawn(w, low) == 0
+
+
 def test_dry_ground_is_left_alone():
     seen = np.array([.17, .13, .10], np.float32)
     w = SimpleNamespace(data=dict(colours=[np.tile(seen, (32, 32, 1))], classes=[np.full((64, 64), surface.GRASS, np.uint8)]))

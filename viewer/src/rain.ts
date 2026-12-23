@@ -51,14 +51,23 @@ export class Rain {
   }
 
   get hard(): number { return this.want; }
-  /** Let it rain so hard, or stop; `now` without waiting for it. */
-  set(hard: number, now = false): void { this.want = hard; if (now) this.falling.value = this.wet.value = hard; }
+  /** Let it rain so hard, or stop; `now` without waiting for it. `damp`: how wet the ground is all the same, after a shower or when snow melts;
+   *  `white`: how much of open land, pavements and roads lies under snow, which is no mirror. */
+  set(hard: number, now = false, damp = 0, white: [number, number, number] = [0, 0, 0]): void {
+    this.want = hard;
+    this.damp = damp;
+    this.white.value.set(...white);
+    if (now) { this.falling.value = hard; this.wet.value = Math.max(hard, damp); }
+  }
+  private damp = 0;
+  private readonly white = uniform(new THREE.Vector3());
 
   /** Each frame. */
   step(dt: number, clock: number): void {
     const f = this.falling, w = this.wet, go = (v: number, to: number, s: number): number => { const n = to + (v - to) * Math.exp(-dt / s); return Math.abs(n - to) < 0.004 ? to : n; };
     f.value = go(f.value, this.want, 1.6);
-    w.value = go(w.value, Math.min(1, this.want * 1.6), this.want > w.value ? 3.5 : 14);
+    const aim = Math.max(Math.min(1, this.want * 1.6), this.damp);
+    w.value = go(w.value, aim, aim > w.value ? 3.5 : 14);
     this.time.value = clock % 600;
     if (f.value <= 0) return;
     // to one who goes, drops come from ahead
@@ -108,7 +117,7 @@ export class Rain {
       const inside = l.x.greaterThan(0.002).and(l.y.greaterThan(0.002)).and(l.x.lessThan(0.998)).and(l.y.lessThan(0.998));
       const n0 = normalize(cross(dFdx(p), dFdy(p))).toVar(), up = abs(n0.y);
       If(inside.and(far.lessThan(420)), () => {
-        const off = abs(p.y.sub(here.x).sub(this.base)), ground = oneLess(off, float(0.16).add(far.mul(0.0022))).mul(smoothstep(0.8, 0.93, up)).mul(wet).toVar();
+        const off = abs(p.y.sub(here.x).sub(this.base)), ground = oneLess(off, float(0.16).add(far.mul(0.0022))).mul(smoothstep(0.8, 0.93, up)).mul(wet).mul(float(1).sub(mix(mix(this.white.x, this.white.y, smoothstep(0.2, 0.5, here.z)), this.white.z, smoothstep(0.6, 0.95, here.z)))).toVar();
         If(ground.greaterThan(0.01), () => {
           const hard = smoothstep(0.2, 0.5, here.z), road = smoothstep(0.6, 0.95, here.z);
           const n1 = texture(noise, p.xz.mul(0.043)).r, n2 = texture(noise, p.xz.mul(0.31).add(0.37)).r;
