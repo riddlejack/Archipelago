@@ -18,6 +18,11 @@ def opened(path):
     return json.loads(raw[20:20 + n]), raw[28 + n:]
 
 
+def unmeasured(text):
+    """Without its lists of plain numbers: among a million corners one may well lie 46.612 m away. Whatever has a name or stands in words is left."""
+    return re.sub(r"\[[\d\s(),.e+-]*\]", "[]", text)
+
+
 @pytest.fixture(scope="module")
 def plainly(bundle):
     """The valley without the viewer's look, which needs a browser; made anew for each, since some change it."""
@@ -66,6 +71,7 @@ def test_a_project_keeps_the_same_secrets(project):
     _, out = project
     doc, _ = opened(out / "place.glb")
     text = json.dumps(doc, ensure_ascii=False) + "".join(p.read_text(encoding="utf-8") for p in out.rglob("*") if p.suffix in (".json", ".md", ".tscn", ".godot", ".cs", ".py", ".gd"))
+    text = unmeasured(text)
     for gone in ("46.612", "8.413", "anna", "grandma", "Upper End"):
         assert gone not in text
 
@@ -116,8 +122,8 @@ def test_usd_opens_and_holds_the_place(bundle, plainly, tmp_path, monkeypatch):
     kinds = [p.GetTypeName() for p in s.Traverse()]
     assert {"Mesh", "Camera", "Material", "DistantLight"} <= set(kinds)
     text = s.ExportToString()
-    told = re.sub(r"\[[^\]]*\]", "[]", text)  # without the lists of points: a corner of a roof may well stand at 46.612 metres
-    assert not re.search(r"(?<!\d)46\.612", told) and "grandma" not in text
+    said = unmeasured(text)
+    assert len(said) < len(text) / 10 and "8.413" not in said and "46.612" not in said and "grandma" not in text
 
 
 def test_without_blender_it_says_so_before_the_work(bundle, tmp_path, monkeypatch):
