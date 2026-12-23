@@ -9,13 +9,18 @@ import type { PhotoDoc, Pose, Source } from './load';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 const NOTHING = 1e8;
+/** Nothing closer to the lens than this many metres is drawn. */
+export const NEAR = 0.3;
 const STEPS = 88;
+/** How much of its lead over red and blue a green keeps, whatever the photo's palette. */
+const LEAF = 0.75;
 
 export function aim(camera: THREE.PerspectiveCamera, p: Pose, aspect = camera.aspect): void {
   camera.position.set(...p.position);
   camera.rotation.set((p.pitch * Math.PI) / 180, (-p.yaw * Math.PI) / 180, (-p.roll * Math.PI) / 180, 'YXZ');
   camera.fov = p.vfov;
   camera.aspect = aspect;
+  camera.near = p.clear ?? NEAR;
   slide(camera, p.slide);
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
@@ -240,6 +245,9 @@ export class PhotoLayer {
       const bent = vec4(mix(mid.div(g).pow(this.punch.x).mul(g), oneMinus(oneMinus(mid).div(g.oneMinus()).pow(this.punch.x).mul(g.oneMinus())), step(vec3(g), mid)), 1).toVar();
       // then the photo's palette, though black stays black; and then what each single colour still lacks
       const toned = mix(bent.rgb, vec3(...this.close.map((c) => dot(c, bent))), smoothstep(0, 0.16, bent.g)).clamp(0, 1).toVar();
+      // a photo of sand and sea has no say in how green a leaf is: green keeps most of its lead over the other two, at the same brightness
+      const lead = (c: N) => c.g.sub(max(c.r, c.b)), kept = max(0, min(lead(bent).mul(LEAF), 0.2).sub(lead(toned))).mul(smoothstep(0, 0.05, lead(bent)));
+      toned.assign(toned.add(vec3(-0.72, 0.28, -0.72).mul(kept)).clamp(0, 1));
       const near = toned.add(this.stuff.sample(toned.mul(SCALE).add(SHIFT)).level(0).rgb);
       const own = mix(mix(shown, near, learnt), mix(shown, mix(seenAs(this.land), seenAs(this.film), sky), learnt), smoothstep(2500, 7000, z)).clamp(0, 1).toVar();
 
@@ -377,7 +385,10 @@ export class PhotoLayer {
     // the same as over() does
     const print = (c: number[]) => {
       const b = c.map(curve), t = THREE.MathUtils.smoothstep(b[1], 0, 0.16);
-      return this.close.map((f, i) => Math.min(1, Math.max(0, b[i] + (f.value.x * b[0] + f.value.y * b[1] + f.value.z * b[2] + f.value.w - b[i]) * t)));
+      const hold1 = (x: number) => Math.min(1, Math.max(0, x)), lead = (c: number[]) => c[1] - Math.max(c[0], c[2]);
+      const toned = this.close.map((f, i) => hold1(b[i] + (f.value.x * b[0] + f.value.y * b[1] + f.value.z * b[2] + f.value.w - b[i]) * t));
+      const kept = Math.max(0, Math.min(lead(b) * LEAF, 0.2) - lead(toned)) * THREE.MathUtils.smoothstep(lead(b), 0, 0.05);
+      return toned.map((x, i) => hold1(x + (i === 1 ? 0.28 : -0.72) * kept));
     };
     this.stuffs.get(this.current!)?.dispose();
     this.stuffs.delete(this.current!);

@@ -415,14 +415,13 @@ export class Roads {
 
   /** Does a house stand in the way? The map draws many a lane through a yard or an arch. A big road is let off a corner that sticks out. */
   private blocked(r: Road): boolean {
-    let hit = 0, n = 0;
+    let hit = 0;
     const o = Math.max(0, r.w / 2 - (r.rank < 3 ? 0.25 : 1.3)), side = r.oneway ? [-0.95, 0, 0.95] : [-o, 0, o];
     for (let s = 1; s < r.line.len - 0.5; s += 1) {
       along(r.line, s, at0);
-      n++;
       if (side.some((v) => this.built.solid(at0.x - at0.dz * v, at0.z + at0.dx * v))) hit++;
     }
-    return r.rank < 3 ? hit > 0 : hit > n * 0.12;
+    return hit > (r.rank < 3 ? 0 : 3);
   }
 
   private connect(n: Node, keep: number): void {

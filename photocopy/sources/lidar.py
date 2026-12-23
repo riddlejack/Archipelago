@@ -22,6 +22,9 @@ BOUNDARIES = "https://raw.githubusercontent.com/hobu/usgs-lidar/master/boundarie
 CREDIT = ("USGS 3D Elevation Program LiDAR point clouds (public domain)", "https://registry.opendata.aws/usgs-lidar/")
 
 
+GROUND = (2, 8, 9, 20, 40, 41, 45)  # the classes a laser return from the ground may have
+
+
 @dataclass
 class Survey:
     name: str
@@ -154,7 +157,7 @@ def rasterise(P: Points, grid: Grid) -> Rasters:
         with np.errstate(invalid="ignore", divide="ignore"):
             return np.where(k > 0, s / k, np.nan).reshape(n, n).astype(np.float32)
 
-    g = np.isin(P.cls, (2, 8, 9, 20, 40, 41, 45))
+    g = np.isin(P.cls, GROUND)
     ground = mean(g, P.y)
     measured = ndimage.binary_dilation(np.isfinite(ground), iterations=2)
     ground = fill(ground)

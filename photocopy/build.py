@@ -14,7 +14,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, cliffs, coast, fronts, geo, infill, life, net, paving, plants, quays, relief, stairs, surface, trees, views, water
+from . import __version__, cliffs, close, coast, fronts, geo, infill, life, net, paving, plants, quays, relief, stairs, surface, trees, views, water
 from . import buildings as B
 from .raster import Grid, fill
 from .sources import aurora, canopy, dem, gbif, heights, imagery, lidar, overture, weather
@@ -49,7 +49,7 @@ class World:
             m = np.isnan(out) & g.contains(x, z, g.cell)
             if m.any():
                 out[m] = g.sample(a, x[m], z[m])
-        return np.nan_to_num(out)
+        return np.nan_to_num(out) + close.more(self, x, z)
 
     def footing(self, x: float, z: float) -> float:
         """What somebody at this spot stands on: the ground, or a jetty or a boat where the map says still water."""
@@ -133,7 +133,7 @@ def _peaks(w: World, feats) -> list[dict]:
 
 
 def gather(lat: float, lon: float, when: datetime, look: float | None = None, near: float = 512, mid: float = 4096, far: float = 32768, log=None,
-           use_lidar: bool = True) -> World:
+           use_lidar: bool = True, own: list | None = None) -> World:
     log = log or Log()
     fr = geo.Frame(lat, lon)
     w = World(fr, when, look)
@@ -172,8 +172,8 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
             return fn(fr, g)
         except net.Unavailable:
             return None
-    jobs = [(lambda g=g: dem.ground(fr, g, cc)) for g in w.grids] + [(lambda g=g: seen(imagery.worldcover, g)) for g in w.grids] + \
-           [(lambda g=g: seen(canopy.height, g)) for g in w.grids[:3]] + [lambda: dem.ground(fr, wide, cc), lambda: dem.ground(fr, far_off, cc)]
+    jobs = [(lambda g=g: dem.ground(fr, g, cc, own)) for g in w.grids] + [(lambda g=g: seen(imagery.worldcover, g)) for g in w.grids] + \
+           [(lambda g=g: seen(canopy.height, g)) for g in w.grids[:3]] + [lambda: dem.ground(fr, wide, cc, own), lambda: dem.ground(fr, far_off, cc, own)]
     got = net.many(lambda j: j(), jobs, len(jobs))
     dems, covers, leaves, sheet, hills = got[:4], got[4:8], got[8:11], got[11], got[12]
     if any(c is not None for c in covers):
@@ -189,8 +189,8 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     for ring, g, d in zip(("near", "middle", "far", "horizon"), w.grids, dems):
         for u in d.used:
             w.credits[u] = dem.CREDIT[u]
-        own = float(np.median(d.native))
-        w.note(f"{ring} terrain", "surveyed", ", ".join(dem.CREDIT[u][0] for u in d.used), f"{g.cell:.0f} m samples out to {g.half / 1000:.3g} km" + (f", from a survey with a point every {own:g} m" if g.cell < 16 else ""))
+        apart = float(np.median(d.native))
+        w.note(f"{ring} terrain", "surveyed", ", ".join(dem.CREDIT[u][0] for u in d.used), f"{g.cell:.0f} m samples out to {g.half / 1000:.3g} km" + (f", from a survey with a point every {apart:g} m" if g.cell < 16 else ""))
     if "mapterhorn" in dems[0].used:
         for i, c in enumerate(dem.mapterhorn.credits(cc, float(np.median(dems[0].native)))):
             w.credits[f"survey{i}"] = c
@@ -202,7 +202,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     # --- LiDAR
     scans: list[lidar.Rasters | None] = [None, None]
     survey = None
-    if use_lidar and dem.in_us(lat, lon):
+    if use_lidar and dem.in_us(lat, lon) and "own" not in dems[0].used:
         try:
             for survey in lidar.surveys(fr)[:3]:
                 try:
@@ -250,6 +250,11 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         x, z = g.centres()
         curve.append(geo.drop(x * x + z * z))
     w.ground = [(a - e0 - c).astype(np.float32) for a, c in zip(G, curve)]
+    w.data["own"] = [str(p) for p in own or []]
+    w.data["survey"], w.data["lidar"] = w.ground[0].copy(), survey.name if scans[0] is not None else None
+    w.data["scans"] = scans
+    if close.lay(w):
+        log("ground close by: " + w.receipt[-1]["detail"])
     x, z = wide.centres()
     w.data["sheet"] = dict(grid=wide, ground=(G[4] - e0 - geo.drop(x * x + z * z)).astype(np.float32), native=sheet.native)
     w.data["ahead"] = relief.seat(far_off, hills, None, e0)
@@ -362,6 +367,9 @@ def _classes(w: World):
         k = surface.classify(grid, cov, slope, over, sat)
         if r == 0 and w.data.get("corners") is not None:
             k[(surface.rasterize([(w.data["corners"], 1)], grid) > 0) & (k != surface.BED)] = surface.ASPHALT
+        if r == 0 and w.data.get("laid"):
+            laid = surface.rasterize([(q, kind + 1) for q, kind in w.data["laid"]], grid)
+            k = np.where((laid > 0) & (k != surface.BED), laid.astype(int) - 1, k).astype(k.dtype)
         sand = w.data.get("sand", {}).get(r)
         if sand is not None:
             k[np.kron(sand, np.ones((2, 2), bool)) if r == 0 else sand] = surface.SAND
@@ -428,6 +436,8 @@ def _maquis(w: World, built: list, fl: dict, rng) -> np.ndarray:
         wt = np.select([cov == 20, np.isin(k, (surface.ROCK, surface.SCRUB)), np.isin(cov, (10, 30, 60)) & np.isin(k, (surface.GRASS, surface.SOIL, surface.FOREST))], [1.0, .75, .35], 0.0)
         full = wt.copy()
         wt = np.where(built[r] | np.isin(k, (surface.ASPHALT, surface.PAVING, surface.BED, surface.SAND, surface.PITCH, surface.FIELD, surface.SNOW)), 0, wt)
+        if r in w.data.get("mole", {}):
+            wt[w.data["mole"][r]] = 0
         # it roots in the hollows and gives up where the rock is sheer
         hollow = ndimage.gaussian_filter(w.ground[r], 14 / g.cell) - w.ground[r]
         wt = wt * np.clip((1.9 - fall) / .8, 0, 1) * np.clip(.7 + .35 * hollow, .25, 1.4)

@@ -12,6 +12,8 @@ export interface Pose {
   shift?: [number, number];
   /** the window slid over the picture plane, in window heights: how a cropped photo is held in the middle */
   slide?: [number, number];
+  /** shot out of a window: how many metres before the lens its own house reaches (photocopy/corners.py) */
+  clear?: number;
 }
 export interface PhotoDoc {
   /** the people in it, cut out, and how far from the camera they stood */
@@ -49,6 +51,8 @@ export interface WorldDoc {
   rings: Ring[]; marks?: string;
   /** kerbs, pavements and road paint (photocopy/paving.py) */
   paving?: import('./paving').PavingDoc;
+  /** the ground close to the photographer, finer than the near ring and laid into it (photocopy/close.py) */
+  close?: Pick<Ring, 'half' | 'cx' | 'cz' | 'cell' | 'height' | 'sky'> | null;
   buildings?: {
     vertices: number; triangles: number; count: number; walls: number; stride: number; position: string; origin: string; normal: string; uv: string; kind: string; index: string; building: string;
     row: string; rows: string; facts: string; spans: string; shops: { n: string | null; k: number; c: string }[]; shop_row: number;

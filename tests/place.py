@@ -92,7 +92,7 @@ def _on(grid):
     return _raster(grid.half, grid.n, grid.cx, grid.cz)
 
 
-def _ground(frame, grid, cc=None):
+def _ground(frame, grid, cc=None, own=None):
     a = _on(grid).copy()
     return dem.Ground(a, np.full(a.shape, 1, np.float32), np.zeros(a.shape, bool), ["copernicus"])
 

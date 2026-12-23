@@ -19,8 +19,10 @@ def town(cc="US", extra=()):
     streets = [road([(-90, 0), (0, 0)]), road([(0, 0), (90, 0)]), road([(0, -90), (0, 0)]), road([(0, 0), (0, 90)]), road([(45, 8), (45, 80)], "pedestrian")]
     houses = [Feature(shapely.box(sx * x - 9, sz * z - 9, sx * x + 9, sz * z + 9), {"id": f"{x}{z}{sx}{sz}"}) for x in (20, 60) for z in (20, 42, 64) for sx in (1, -1) for sz in (1, -1)]
     g = Grid(120, 240)
-    return SimpleNamespace(place={"cc": cc}, grids=[g], ground=[np.zeros((g.n, g.n), np.float32)], receipt=[], note=lambda *a: None, height=lambda x, z: np.zeros(np.broadcast(x, z).shape),
+    w = SimpleNamespace(place={"cc": cc}, grids=[g], ground=[np.zeros((g.n, g.n), np.float32)], receipt=[], note=lambda *a: None, 
                            data={"near": {"segment": streets + list(extra), "building": houses, "infrastructure": []}, "scans": [None]})
+    w.height = lambda x, z: g.sample(w.ground[0], np.atleast_1d(x), np.atleast_1d(z))
+    return w
 
 
 def rows(w, r):
@@ -48,6 +50,17 @@ def test_a_street_for_walking_is_paved_from_wall_to_wall():
     k = np.concatenate([q for q in lanes if abs(q[:, 0] - 45).max() < 12])
     wide = k[(k[:, 1] > 14) & (k[:, 1] < 26), 4]
     assert len(wide) and wide.max() < 30
+
+
+def test_a_street_is_level_from_side_to_side():
+    w = town("IT")
+    x, z = w.grids[0].centres()
+    w.ground[0] = (x * .1 + .2 * (z - 0) + .5 * (np.sin(x) * np.sin(z) > .6)).astype(np.float32)
+    paving.lay(w)
+    y = lambda x, z: float(w.height(x, z)[0])
+    for at in (-60, -30, 30, 60):
+        assert abs(y(at, 3) - y(at, -3)) < .5  # 1.2 m before
+        assert y(at, 0) == pytest.approx(at * .1 + .1, abs=.35)  # and it still climbs
 
 
 def test_a_country_paints_its_own_lines():

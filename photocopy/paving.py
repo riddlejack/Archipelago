@@ -12,7 +12,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 import shapely
 from shapely import ops
-from scipy import ndimage
+from scipy import ndimage, spatial
 
 from . import surface
 
@@ -207,8 +207,8 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
     return (np.concatenate(P).astype(np.float32), runs) if P else empty
 
 
-def lanes(w, plan: Plan, first: int = 0) -> tuple[np.ndarray, list]:
-    """Streets with no kerb, laid from wall to wall: those for walking, and the narrow lanes of old towns. Written as `kerbs` writes a pavement."""
+def unkerbed(w, plan: Plan) -> list[tuple]:
+    """The streets with no kerb that are laid from wall to wall, and with what: those for walking, and the narrow lanes of old towns."""
     h = habit(w.place.get("cc"))
     tags = lambda s: {r.get("value") for r in s.props.get("road_surface") or []}
     pick = []
@@ -222,6 +222,12 @@ def lanes(w, plan: Plan, first: int = 0) -> tuple[np.ndarray, list]:
             if stones is None:  # tar, but for the streets that never got any
                 stones = _pick(h.foot, _seed(s)) if c == "pedestrian" or (_seed(s) * 5.3) % 1 < h.shared * (1.5 if c == "living_street" else 1) else TAR
             pick.append((s, stones))
+    return pick
+
+
+def lanes(w, plan: Plan, first: int = 0) -> tuple[np.ndarray, list]:
+    """Those streets, written as `kerbs` writes a pavement."""
+    h, pick = habit(w.place.get("cc")), unkerbed(w, plan)
     if not pick or not plan.houses:
         return np.zeros((0, 8), np.float32), []
     houses, solid = shapely.STRtree(plan.houses), np.asarray(plan.houses, object)
@@ -245,13 +251,13 @@ def lanes(w, plan: Plan, first: int = 0) -> tuple[np.ndarray, list]:
             good = np.ones(n, bool)
             good[houses.query(pts, predicate="intersects")[0]] = False
             half = surface.width_of(s) / 2
-            far, sides, walls = half + (5 if s.props["class"] == "pedestrian" else 2.2), [], []
+            far, sides, walls = half + (2.2 if laid == TAR else 7), [], []
             for d in (-1, 1):
                 rays, hit = shapely.linestrings(np.stack([at, at + out * d * far], 1)), np.full(n, np.inf)
                 a, b = houses.query(rays, predicate="intersects")
                 np.minimum.at(hit, a, shapely.distance(pts[a], shapely.intersection(rays[a], solid[b])))
                 wall = np.isfinite(hit)
-                wide = np.where(wall, hit, np.median(hit[wall]) if wall.mean() > .3 else half + .3)
+                wide = np.where(wall, hit, np.median(hit[wall]) if wall.mean() > .15 else half + .3)
                 sides.append(np.minimum(wide, ndimage.grey_opening(wide, 5, mode="nearest") + .1) + np.where(wall, .2, 0))
                 walls.append(wall)
             if laid == TAR and (walls[0] | walls[1]).mean() < .4:  # a drive or a yard, better left to the ground
@@ -265,23 +271,59 @@ def lanes(w, plan: Plan, first: int = 0) -> tuple[np.ndarray, list]:
                 q = np.arange(a, b)
                 P.append(np.column_stack([at[q] - out[q] * sides[0][q, None], out[q], sides[0][q] + sides[1][q], np.full(b - a, .024 + k % 5 * .004), (q - a) * piece.length / (n - 1), walls[1][q].astype(float)]))
                 runs.append([count, b - a, laid, *tint, *h.kerb, *h.kerb, 0.0, round(u, 3)])
+                ring = np.concatenate([at[q] - out[q] * sides[0][q, None], (at[q] + out[q] * sides[1][q, None])[::-1]])
+                w.data["laid"].append((shapely.Polygon(ring).buffer(0), surface.ASPHALT if laid == TAR else surface.PAVING))
                 count += b - a
     return (np.concatenate(P).astype(np.float32) if P else np.zeros((0, 8), np.float32)), runs
 
 
 def level(w, plan: Plan) -> None:
     """A street is laid true: the lumps a survey leaves in it, of cars and rubbish it took for ground, are pressed out."""
-    if not plan.kerbed or w.data.get("levelled"):
+    walk = [q for q in w.data["near"].get("segment", []) if q.props.get("class") in ("pedestrian", "living_street") and q.geom.geom_type == "LineString" and not surface.raised(q)]
+    if not plan.kerbed and not walk:
         return
+    shapes = [(q.geom.buffer(surface.width_of(q) / 2 + 8), 1) for q in plan.kerbed] + [(q.geom.buffer(surface.width_of(q) / 2 + 3), 1) for q in walk]
     g, y = w.grids[0], w.ground[0]
-    on = surface.rasterize([(s.geom.buffer(surface.width_of(s) / 2 + 8), 1) for s in plan.kerbed], g).astype(np.float32)
+    on = surface.rasterize(shapes, g).astype(np.float32)
     if on.shape != y.shape:
         return
     s = 2.4 / g.cell
     smooth = ndimage.gaussian_filter(y * on, s) / np.maximum(ndimage.gaussian_filter(on, s), 1e-3)
     k = ndimage.gaussian_filter(on, 1.2 / g.cell) * on
     w.ground[0] = (y + np.clip(smooth - y, -.5, .5) * k).astype(y.dtype)
-    w.data["levelled"] = True
+    if fine := w.data.get("close"):  # nor do finer points add any
+        fine["more"] = fine["more"] * (1 - ndimage.gaussian_filter(surface.rasterize(shapes, fine["grid"]).astype(np.float32), 4))
+    _grade(w, [(q, surface.width_of(q) / 2 + 3.2) for q in plan.kerbed] + [(q, surface.width_of(q) / 2 + 5) for q, _ in unkerbed(w, plan)])
+
+
+def _grade(w, streets: list[tuple]) -> None:
+    """Streets climb along their length and hardly at all across it, whatever a survey makes of the foot of the walls."""
+    at, up, broad = [], [], []
+    for s, reach in streets:
+        n = max(3, round(s.geom.length / 1.5) + 1)
+        p = shapely.get_coordinates(shapely.line_interpolate_point(s.geom, np.linspace(0, s.geom.length, n)))[:, :2]
+        t = np.gradient(p, axis=0)
+        t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
+        side = np.stack([-t[:, 1], t[:, 0]], 1)
+        y = np.median([w.height(*(p + side * o).T) for o in (-1, 0, 1)], axis=0)
+        m = min(n - 1, 8)
+        y = ndimage.gaussian_filter1d(np.pad(y, m, mode="reflect", reflect_type="odd"), 2.5)[m:-m]  # its ends stay where the next street begins
+        at.append(p), up.append(y), broad.append(np.full(n, reach))
+    if not at:
+        return
+    at, up, broad = np.concatenate(at), np.concatenate(up), np.concatenate(broad)
+    g = w.grids[0]
+    x, z = g.centres()
+    near = surface.rasterize([(shapely.MultiPoint(at[a:a + 400]).buffer(broad[a:a + 400].max() + 2.5), 1) for a in range(0, len(at), 400)], g) > 0
+    x, z = x[near], z[near]
+    d, i = spatial.cKDTree(at).query(np.column_stack([x, z]), k=6)
+    i = np.minimum(i, len(at) - 1)
+    k = 1 / np.maximum(d, .3) ** 3
+    target, reach = (up[i] * k).sum(1) / k.sum(1), (broad[i] * k).sum(1) / k.sum(1)
+    t = np.clip((reach + 2.5 - d[:, 0]) / 2.5, 0, 1)
+    more = target - w.ground[0][near]
+    keep = np.clip(more * .15, -.15, .15)
+    w.ground[0][near] += (np.clip(more - keep, -1.6, 1.6) * t * t * (3 - 2 * t)).astype(w.ground[0].dtype)
 
 
 def paint(w, plan: Plan) -> np.ndarray:
@@ -395,6 +437,7 @@ def lay(w) -> None:
     w.data.pop("corners", None)
     plan = Plan(w)
     level(w, plan)
+    w.data["laid"] = []  # ground that is paved now, whatever the picture from space made of it
     points, runs = kerbs(w, plan)
     more, also = lanes(w, plan, len(points))
     w.data["kerbs"], w.data["kerb_runs"] = np.concatenate([points, more]).astype(np.float32), runs + also

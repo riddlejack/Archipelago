@@ -37,6 +37,18 @@ def _stacks(h: np.ndarray, sea: np.ndarray, cell: float) -> np.ndarray:
     return ndimage.binary_dilation(keep[lab], iterations=1) & sea
 
 
+def _reef(h: np.ndarray, out: np.ndarray, sea: np.ndarray, cell: float) -> np.ndarray:
+    """Which of what stands out of the sea is rock: what no beach joins to the shore, and what rises out of a beach by more than waves heap up."""
+    lab, _ = ndimage.label(out | ~sea)
+    size = np.bincount(lab.ravel())
+    lone = (size[lab] * cell**2 < 5e4) & out
+    k = max(3, int(24 / cell) | 1)
+    low = np.where(sea, h, np.minimum(h, 1))
+    up = out & (h - ndimage.gaussian_filter(ndimage.grey_opening(low, k), 3 / cell) > .9)
+    up &= ndimage.distance_transform_edt(sea) * cell > 6  # the shore's own foot is the shore's
+    return lone | (ndimage.binary_dilation(up, iterations=max(1, int(3 / cell))) & out)
+
+
 def _slivers(h: np.ndarray, sea: np.ndarray, cell: float) -> np.ndarray:
     """Banks the survey never saw: where it ran out short of the map's coast, a strip of high nothing stands between the beach
     and the water. A real headland hangs on to high ground, a real stack has water all round it."""
@@ -82,7 +94,7 @@ def _sand(sat: np.ndarray, cover: np.ndarray | None, sea: np.ndarray, cell: floa
 def shape(w) -> None:
     """Beaches and stacks put back in front of the map's coast, and everything else out there taken down to the sea.
     Leaves, for each ring, `w.data["dry"]`: what the sea must keep off though the map calls it ocean; `w.data["sea"]`; and `w.data["sand"]`."""
-    w.data["dry"], w.data["sand"], w.data["sea"] = {}, {}, {}
+    w.data["dry"], w.data["sand"], w.data["sea"], w.data["mole"] = {}, {}, {}, {}
     _, ocean = water._bodies(w)
     if ocean is None:
         return
@@ -105,6 +117,14 @@ def shape(w) -> None:
         mole = surface.rasterize([(m, 1) for m in moles], g) > 0 if moles else np.zeros_like(sea)
         rock |= mole & sea
         sand = np.zeros_like(sea) if sat is None else _sand(sat, cover, sea & ~rock, g.cell)
+        fine = cliffs.native(w, r) <= 2.5
+        walked = sea & fine
+        under = bool(walked.any() and (h[walked] < -.5).mean() > .5)
+        if under:  # a survey that went on under the water says itself where the water starts
+            out = walked & (h > .1)
+            reef = _reef(h, out, sea, g.cell)
+            rock = np.where(fine, reef, rock)
+            sand = np.where(fine, ndimage.binary_opening(out & ~reef, iterations=1), sand)
         dry = ~sea | rock | sand
         h = np.where(_slivers(h, sea, g.cell), 0, h)
         d = ndimage.distance_transform_edt(dry) * g.cell
@@ -113,7 +133,9 @@ def shape(w) -> None:
         known[~sea & ~ndimage.binary_dilation(sand, iterations=max(2, int(30 / g.cell)))] = 0
         lie = np.minimum(fill(known), SLOPE * d + .12) if sand.any() else np.zeros_like(h)
         lie = np.maximum(ndimage.gaussian_filter(lie, 3 / g.cell), .15 + .012 * d)
-        new = np.where(sand, lie, h)
+        # a fine survey walked the beach itself; what lies at nought it never saw
+        met = sand & fine & (h > .1) & (h < 8)
+        new = np.where(sand, np.where(ndimage.binary_opening(met, iterations=2), h, lie), h)
         new = np.where(sea & ~rock & ~sand, np.minimum(h, 0), new)
         # sand the map knows and nobody scanned has a step of metres at the sea, since a cell there is wider than the slope
         strand, dl = water._strand(w, g), ndimage.distance_transform_edt(~(sea & ~sand & ~rock)) * g.cell
@@ -124,11 +146,13 @@ def shape(w) -> None:
             cut = ~sea & (off < 25) & (dl < 150) & (new > wave)
             if r in (0, 1) and w.data["scans"][r] is not None:
                 cut &= ~w.data["scans"][r].measured
+            if under:
+                cut &= ~fine
             new = np.where(cut, wave, new)
             laid |= bool(cut.any())
         # the map's own strip of shore is as low as the survey's last returns; let the beach run on through it
         back = ndimage.distance_transform_edt(~sand) * g.cell if sand.any() else np.full(h.shape, 1e9)
-        low = ~sea & (h < SLOPE * d) & (h < 3) & (back < 60)
+        low = ~sea & (h < SLOPE * d) & (h < 3) & (back < 60) & ~(under & fine)
         new = np.where(low, np.maximum(h, np.minimum(SLOPE * d, 3) * np.clip(1.5 - back / 40, 0, 1)), new)
         # no step where the map's line was
         seam = ndimage.gaussian_filter((ndimage.binary_dilation(sea, iterations=1) & ~sea & (back < 60) & (new < 4)).astype(np.float32), 5 / g.cell)
@@ -137,6 +161,7 @@ def shape(w) -> None:
         if mole.any():  # heaped as steep as big stones lie, with a lumpy top a man's height or two above the sea
             lump = ndimage.gaussian_filter(np.random.default_rng(3).standard_normal(h.shape), max(1.6 / g.cell, .6))
             heap = np.minimum(ndimage.distance_transform_edt(mole) * g.cell * .7, 2.6) * (1 + .22 * lump / max(float(lump.std()), 1e-6))
+            w.data["mole"][r] = mole
             new = np.where(mole, np.where(h > 3.5, h, np.maximum(heap, .2)), new)
         cliffs.put(w, r, new - curve + level)
         w.data["dry"][r], w.data["sea"][r] = (rock | sand) & sea, sea & ~rock & ~sand

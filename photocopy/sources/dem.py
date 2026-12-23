@@ -17,7 +17,7 @@ from scipy import ndimage
 
 from .. import net
 from ..geo import Frame
-from ..raster import Grid
+from ..raster import Grid, fill
 
 TERRARIUM = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
 COPERNICUS = ("https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_{ns}{la:02d}_00_{ew}{lo:03d}_00_DEM/"
@@ -156,8 +156,20 @@ def _older(frame: Frame, grid: Grid, m: np.ndarray, native: np.ndarray) -> np.nd
     return np.where(native >= 4, np.where(near, np.where(land, t, np.minimum(np.maximum(t, 0), m)), np.where(m < 12, 0, m)), m)
 
 
-def ground(frame: Frame, grid: Grid, cc: str | None = None) -> Ground:
-    """The best bare ground for a ring."""
+def _slow(d: np.ndarray, m: np.ndarray, s: float) -> np.ndarray:
+    """A difference known on `m`, smoothed there and carried on past its edge."""
+    k = max(1, int(s / 2))
+    n = d.shape[0] // k * k
+    box = lambda q: q[:n, :n].reshape(n // k, k, n // k, k).mean((1, 3))
+    v, w = box(np.where(m, np.nan_to_num(d), 0)), box(m.astype(np.float32))
+    v, w = ndimage.gaussian_filter(v, s / k), ndimage.gaussian_filter(w, s / k)
+    a = fill(np.where(w > .15, v / np.maximum(w, 1e-3), np.nan).astype(np.float32))
+    a = ndimage.zoom(ndimage.gaussian_filter(a, 1), k, order=1, grid_mode=True, mode="nearest")
+    return np.pad(a, ((0, d.shape[0] - n),) * 2, mode="edge")
+
+
+def ground(frame: Frame, grid: Grid, cc: str | None = None, own: list | None = None) -> Ground:
+    """The best bare ground for a ring. `own` are GeoTIFFs of a survey you have yourself, and go before all others."""
     used: list[str] = []
     out = native = None
     seen_top = np.zeros((grid.n, grid.n), bool)
@@ -212,6 +224,25 @@ def ground(frame: Frame, grid: Grid, cc: str | None = None) -> Ground:
                 used.append(polar.which(frame.lat))
         except net.Unavailable:
             pass
+    for source in ("country", "own"):
+        try:
+            if source == "own":
+                got = national.files(own, frame, grid) if own else None
+                got = got and (*got, "own")
+            else:
+                got = national.finer(frame, grid, cc, float(np.median(native)))
+        except net.Unavailable:
+            continue
+        if got is not None and np.isfinite(got[0]).any():
+            a, step, name = got
+            m = np.isfinite(a) & ((native > step * .9) | (name == "own"))
+            f = np.clip(ndimage.distance_transform_edt(m) * grid.cell / max(12, 2 * grid.cell), 0, 1)
+            if grid.cell < 16 and .02 < m.mean() < .98:  # where it ends, the coarser one is taken up or down to meet it, and let go again over a street or two
+                d, away = _slow(a - out, m, 12 / grid.cell), ndimage.distance_transform_edt(~m) * grid.cell
+                out = out + d * np.exp(-away / 90)
+            out = np.where(m, np.nan_to_num(a) * f + out * (1 - f), out)
+            native, seen_top = np.where(m, step, native), seen_top & ~m
+            used.append(name)
     return Ground(out.astype(np.float32), native.astype(np.float32), seen_top, used)
 
 
@@ -238,6 +269,6 @@ def bare(g: Ground, grid: Grid, canopy: np.ndarray | None, cover: np.ndarray | N
     return h.astype(np.float32)
 
 
-from . import mapterhorn, polar  # noqa: E402  (they read files with read_cog, above)
+from . import mapterhorn, national, polar  # noqa: E402  (they read files with read_cog, above)
 
-CREDIT.update(mapterhorn=mapterhorn.CREDIT, **polar.CREDIT)
+CREDIT.update(mapterhorn=mapterhorn.CREDIT, own=("a survey of your own", ""), **polar.CREDIT, **national.CREDIT)

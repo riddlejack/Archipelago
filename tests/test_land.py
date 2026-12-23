@@ -155,3 +155,93 @@ def test_a_road_changes_its_surface_where_the_map_says():
     j = 128
     assert k[j, 128 + 40] == surface.ASPHALT and k[j, 128 + 126] in (surface.GRAVEL, surface.GRASS)
     assert (k == surface.GRAVEL).any() and k[10, 10] == surface.GRASS
+
+
+def close_by(monkeypatch, dense=8.0):
+    """A plain with a kerb 15 cm high, seen by a laser good to 2 cm."""
+    from photocopy import close
+    from photocopy.sources import lidar
+    kerb = lambda x, z: 2 + .02 * x + .15 * (x > 3.4)
+    w = world(1.0)
+    w.grids[0] = Grid(512, 1024)
+    w.origin_elevation = 0.0
+    w.ground[0] = np.mean([kerb(w.grids[0].centres()[0] + d, 0) for d in (-.4, -.2, 0, .2, .4)], 0).astype(np.float32)
+    w.data["survey"], w.data["scans"], w.data["lidar"] = w.ground[0].copy(), [True, None], "made up"
+    rng = np.random.default_rng(1)
+
+    def fetch(survey, frame, half, spacing, cx, cz):
+        n = int(dense * (2 * half) ** 2)
+        x, z = rng.uniform(-half, half, (2, n)) + [[cx], [cz]]
+        y = kerb(x, z) + rng.normal(0, .02, n) + geo.drop(x * x + z * z)
+        return lidar.Points(x, y, z, np.full(n, 2), *np.ones((3, n)))
+    monkeypatch.setattr(lidar, "surveys", lambda f: [lidar.Survey("made up", "", 2024, dense)])
+    monkeypatch.setattr(lidar, "fetch", fetch)
+    return w, kerb, close
+
+
+def test_a_dense_laser_shows_a_kerb_close_by(monkeypatch):
+    w, kerb, close = close_by(monkeypatch)
+    x, z = np.meshgrid(np.r_[2:2.9:.1, 4:4.8:.1], np.arange(-40, 40, .5))
+    before = np.abs(w.height(x.ravel(), z.ravel()) - kerb(x, z).ravel()).mean()
+    assert close.lay(w)
+    after = np.abs(w.height(x.ravel(), z.ravel()) - kerb(x, z).ravel())
+    assert after.mean() < .02 and after.mean() < before
+    x = np.linspace(127.2, 128, 9)  # and it runs into the near ring without a step
+    assert np.abs(close.more(w, x, x * 0)).max() < 1e-3
+    assert w.receipt[-1]["how"] == "surveyed"
+
+
+def test_what_is_done_to_the_near_ring_is_done_close_by(monkeypatch):
+    w, kerb, close = close_by(monkeypatch)
+    close.lay(w)
+    w.ground[0][500:524, 500:530] -= 1.5  # a ditch is dug through the kerb
+    x, z = np.linspace(-5, 8, 40), np.zeros(40)
+    assert np.allclose(w.height(x, z), w.grids[0].sample(w.ground[0], x, z), atol=1e-6)
+
+
+def test_a_thin_laser_is_left_at_a_metre(monkeypatch):
+    w, _, close = close_by(monkeypatch, 1.5)
+    assert not close.lay(w) and "close" not in w.data
+
+
+def test_the_fine_square_follows_a_second_photographer(monkeypatch):
+    w, _, close = close_by(monkeypatch)
+    close.lay(w)
+    assert not close.follow(w, 12, 5)
+    assert close.follow(w, 80, 0) and w.data["close"]["grid"].cx == 40
+    assert close.follow(w, 300, 0) and w.data["close"]["grid"].cx > 250
+    assert not close.follow(w, 505, 0)  # there the near ring already turns into the next
+
+
+def test_a_survey_of_your_own_goes_first(tmp_path, monkeypatch):
+    import rasterio
+    from rasterio.transform import from_origin
+    from photocopy.sources import dem, mapterhorn
+    f, g = geo.Frame(41.9, 12.45), Grid(64, 128)
+    hill = lambda x: 30 + .1 * x
+    with rasterio.open(tmp_path / "mine.tif", "w", driver="GTiff", width=100, height=256, count=1, dtype="float32", crs=f.crs, transform=from_origin(-64, 64, .5, .5), nodata=-9999) as t:
+        t.write(np.tile(hill(-64 + (np.arange(100) + .5) * .5), (256, 1)).astype(np.float32), 1)  # it ends 14 m west of the middle
+    coarse = lambda frame, grid: (hill(grid.centres()[0]).astype(np.float32) + 3, np.full((grid.n, grid.n), 10, np.float32))  # and the other lies 3 m too high
+    monkeypatch.setattr(mapterhorn, "elevation", coarse)
+    d = dem.ground(f, g, None, [tmp_path / "mine.tif"])
+    x, _ = g.centres()
+    assert "own" in d.used and set(np.unique(d.native)) == {.5, 10}
+    assert np.abs(d.height - hill(x))[(x < -30) & (x > -60)].max() < .05
+    assert np.abs(np.diff(d.height, axis=1)).max() < .3  # no step where it ends
+
+
+def test_a_survey_that_goes_under_the_water_says_where_it_starts():
+    w = world(2.5)
+    for r, g in [*enumerate(w.grids[:2]), (cliffs.WIDE, w.data["sheet"]["grid"])]:
+        x, z = g.centres()
+        h = np.where(x > -40, TOP, 1.5 + (x + 40) * .05)  # a beach that meets the sea at x = -70
+        h = np.maximum(h, np.where(np.hypot(x + 110, z) < 8, 12, -99))  # and a rock standing off it
+        cliffs.put(w, r, (h - w.origin_elevation).astype(np.float32))
+    coast.shape(w)
+    x, z = w.grids[0].centres()
+    sea, sand = w.data["sea"][0], w.data["sand"][0]
+    line = [x[r][sea[r]].max() for r in range(20, 60)]
+    assert abs(np.median(line) + 71) < 4
+    rock = np.hypot(x + 110, z) < 5
+    assert not sea[rock].any() and not sand[rock].any()
+    assert (w.ground[0] + w.origin_elevation)[20, 10] < -2  # the bed is the survey's
