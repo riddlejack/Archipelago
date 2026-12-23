@@ -4,7 +4,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, abs, attribute, cameraPosition, clamp, cos, cross, dot, exp, float, floor, fract, fwidth, int, ivec2, length, max, mix, normalWorld, normalize, oneMinus, positionWorld, property, select, sin, smoothstep, step, texture,
-  textureLoad, transformNormalToView, varying, varyingProperty, vec2, vec3, vec4,
+  textureLoad, transformNormalToView, uniform, varying, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
 import { solid } from './casters';
 import { TEX_W, Part, Set } from './person-body';
@@ -17,9 +17,13 @@ import { BONE } from './person-rig';
 import { Cut, Low, ShoePaint, paintBag, paintBottom, paintDrape, paintHat, paintShoe, paintTop, type Paint } from './person-weave';
 import { lampShape } from './lamplight';
 import { mulberry, noiseTexture } from './noise';
+import { TOP } from './brolly';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
+
+/** Whoever is nearer to the eye than this, metres, is seen without head, chest and shoulders: for one who looks out over arms of their own (ride.ts). */
+export const blind = uniform(0);
 
 const unpack = (f: N): N => {
   const b = floor(f.div(65536)), rg = f.sub(b.mul(65536)), g = floor(rg.div(256)), c = vec3(rg.sub(g.mul(256)), g, b).div(255);
@@ -67,7 +71,7 @@ function clothTexture(): THREE.DataArrayTexture {
 // ------------------------------------------------------------------------------------------------ shaders
 
 const HEART = vec3(0, 1.628, -0.012);
-export interface Tables { shapes: THREE.DataTexture; poses: THREE.DataTexture; looks: THREE.DataTexture; clock: N; kit: Kit }
+export interface Tables { shapes: THREE.DataTexture; poses: THREE.DataTexture; looks: THREE.DataTexture; clock: N; /** how hard it rains on them, 0 to 1 */ rain: N; kit: Kit }
 
 const qrot = (q: N, v: N): N => v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w))).mul(2));
 
@@ -156,10 +160,21 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
       If(isV(Part.PANTS).and(lH.x.lessThan(0.8)).and(open.lessThan(0.5)), () => { p.xz.assign(mix(p.xz, axis, smoothstep(lH.x.sub(0.13), lH.x.add(0.05), y0).mul(0.34))); });
       If(isV(Part.PANTS).and(l16.x.greaterThan(0.1)), () => { p.xz.assign(mix(p.xz, axis, smoothstep(l16.x.add(0.03), l16.x.sub(0.03), p.y).mul(0.5))); });
     });
+    // an umbrella opens: from a roll along its stick, its ribs go out
+    If(isV(Part.BAG).and(look(T, 15, row).y.greaterThan(6.5)), () => {
+      const at = fract(look(T, 15, row).y), open = smoothstep(at, at.add(0.07), T.rain), out = p.xz.sub(vec2(TOP[0], TOP[2])).toVar(), q = length(out).div(0.49).toVar(), far = open.mul(open).mul(float(3).sub(open.mul(2)));
+      p.assign(mix(vec3(...TOP).add(vec3(out.x.mul(0.07), q.mul(-0.54), out.y.mul(0.07).add(q.mul(0.082)))), p, far));
+      // clear ones are drawn apart (brolly.ts)
+      if (level < 2) If(floor(look(T, 15, row).y.div(10)).equal(1), () => { p.assign(vec3(...TOP)); });
+    });
+    // far off nothing else is carried
+    if (level > 1) If(isV(Part.BAG).and(look(T, 15, row).y.lessThan(6.5)), () => { p.assign(vec3(0.05, 1, 0.05)); });
     // a bare waist goes into whatever begins there
     If(isV(Part.TOP).and(look(T, 5, row).x.equal(Cut.SWIM)), () => { p.xz.mulAssign(oneMinus(smoothstep(1.018, 0.985, y0).mul(0.08))); });
     // and a shirt inside a cloak
-    If(isV(Part.TOP).and(l9.y.greaterThan(0.5)), () => { const lay = look(T, 14, row).w; p.xz.mulAssign(oneMinus(smoothstep(1.40, 1.15, y0).mul(select(abs(lay.sub(0.3)).lessThan(0.05), float(0.26), select(abs(lay.sub(0.4)).lessThan(0.05), float(0.07), float(0)))))); });
+    If(isV(Part.TOP).and(l9.y.greaterThan(0.5)), () => { const lay = look(T, 14, row).w; p.xz.mulAssign(oneMinus(smoothstep(1.40, 1.15, y0).mul(select(abs(lay.sub(0.3)).lessThan(0.05), float(0.26), select(abs(lay.sub(0.4)).lessThan(0.05), float(0.07), select(abs(lay.sub(0.5)).lessThan(0.05), smoothstep(0.26, 0.42, y0).mul(0.24), float(0))))))); });
+    // its shoulders and upper sleeves keep under the wide gown over them
+    If(isV(Part.TOP).or(isV(Part.SLEEVE)).and(y0.greaterThan(1.15)), () => { const lay = look(T, 14, row).w; p.subAssign(n.mul(smoothstep(1.15, 1.25, y0).mul(smoothstep(0.055, 0.095, abs(p.x))).mul(select(abs(lay.sub(0.4)).greaterThan(0.05).and(abs(lay.sub(0.4)).lessThan(0.15)), float(0.026), float(0))))); });
     // a strap or a shawl lies on whatever is worn under it, and over a woman's chest; a hood that is up is not also down
     If(isV(Part.STRAP).or(isV(Part.BAG)).or(isV(Part.DRAPE)), () => { p.xz.addAssign(normalize(p.xz).mul(ease.sub(0.013).max(0).add(isV(Part.STRAP).select(l16.z.mul(0.022).mul(smoothstep(1.20, 1.27, p.y)).add(look(T, 6, row).w.mul(smoothstep(1.13, 1.20, p.y)).mul(smoothstep(1.37, 1.29, p.y)).mul(smoothstep(0.0, 0.05, p.z)).mul(0.020)), 0)).mul(step(1.05, p.y)).mul(isV(Part.DRAPE).select(oneMinus(smoothstep(1.44, 1.50, p.y).mul(0.5)), 1)))); });
     If(isV(Part.VEIL), () => { p.xz.addAssign(normalize(p.xz).mul(ease.sub(0.010).max(0).mul(smoothstep(1.54, 1.46, p.y)))); });
@@ -289,6 +304,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     const gone = vU.x.greaterThan(0.9).and(part.equal(Part.DRAPE).or(part.equal(Part.VEIL)).or(part.equal(Part.TOP).and(vU.x.lessThan(19.4)).and(q.y.lessThan(0.945).or(vU.x.greaterThan(10.6))))).toVar();
     const kind = l(7).y, slit = part.equal(Part.TOP).and(kind.greaterThan(3.5)).and(abs(q.x).greaterThan(0.08)).and(abs(q.z.add(0.004)).lessThan(select(kind.greaterThan(4.5), smoothstep(1.03, 0.25, q.y).mul(0.055), smoothstep(0.80, 0.50, q.y).mul(0.022))));
     gone.assign(gone.or(slit).or(part.equal(Part.TOP).and(vX.x.lessThan([0.97, 0.05, 0.4][level])).or(part.equal(Part.DRAPE).and(vX.x.lessThan(1.04)))));
+    gone.assign(gone.or(length(cameraPosition.sub(positionWorld)).lessThan(blind).and(q.y.greaterThan(1.0).or(q.y.greaterThan(0.93).and(abs(q.x).lessThan(0.19))))));
     if (level > 1) return gone.not();
     if (!near) return gone.or(part.equal(Part.HAIR).and(vU.z.greaterThan(0.6))).not();
     // a lock is as many hairs as there are in its picture, and what is under the locks thins out toward its edge

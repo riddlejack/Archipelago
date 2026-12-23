@@ -6,10 +6,11 @@ import {
   Discard, Fn, abs, attribute, cameraPosition, dFdx, dFdy, dot, float, floor, fract, fwidth, int, length, max, min, mix, normalize, oneMinus, positionWorld, property, select, sign, sin, smoothstep, step, texture, uniformArray,
   transformNormalToView, vec2, vec3, vec4,
 } from './nodes';
+import { glints } from './glint';
 import { lampLight, thrownLight } from './lamplight';
 import { noiseTexture } from './noise';
 import { sampleLayer, type Layers, type Terrain } from './terrain';
-import { Bed, clear, layPaint, layRoad, smear, type CarriageDoc } from './carriage';
+import { Bed, clear, layPaint, layRoad, type CarriageDoc } from './carriage';
 import { Surfaces, type Surface } from './materials';
 import type { Horizon } from './horizon';
 import type { Ground } from './roads';
@@ -21,7 +22,9 @@ type N = any;
 export interface PavingDoc { carriage?: CarriageDoc; /** squares and terraces: photocopy/squares.py */ squares?: { points: number; at: string; index: string }; skins?: { steep: number; list: Surface[] }; /** the library's material for each kind of pavement */ laid?: (string | null)[]; points: number; kerbs: string; strips: number; paint: string; /** first point, how many, surface, tint, the kerb's two colours, length of a painted band, a number of its own */ runs: number[][]; /** studs for the blind: x, z, the way in, how long, how deep, how far in, colour, bars instead */ mats?: number[][] }
 
 /** x, z, the way in, how broad, how high, metres along, a wall at its end, which way the slabs lie, how far off their first joint is, how high it is behind the kerb */
-const POINT = 11, TILE = 128;
+const TILE = 128;
+/** what a kerb may be painted: photocopy/paving.py KERB_PAINT */
+const PAINTED = [null, [0.36, 0.030, 0.026], [0.58, 0.36, 0.035], [0.035, 0.12, 0.33], [0.045, 0.21, 0.085], [0.56, 0.55, 0.52], [0.185, 0.092, 0.068]] as const, BRICK = 6;
 /** the kerb stone's width, and the channel water runs in before it */
 const STONE = 0.15, CHANNEL = 0.32;
 /** plain concrete among the close-up layers */
@@ -109,15 +112,17 @@ export class Paving {
       const i = Math.floor((x - cx + half) * cells), j = Math.floor((z - cz + half) * cells);
       if (i >= 0 && j >= 0 && i < this.n && j < this.n) up[j * this.n + i] = Math.max(up[j * this.n + i], Math.round(h * 500));
     };
+    const POINT = P.length / runs.reduce((n, r) => Math.max(n, r[0] + r[1]), 0); // the last, its paint, is not in older worlds
     for (const [first, count, surface, r, g, b, kr, kg, kb, lr, lg, lb, band, seed] of runs) {
       // a lane paved from wall to wall, or across a square, has neither kerb nor channel
       let flat = true;
       for (let i = first; i < first + count && flat; i++) flat = P[i * POINT + 10] < 0.05;
       for (let i = first; i < first + count - 1; i++) {
         const o = i * POINT, q = o + POINT, t = tiles.at(P[o], P[o + 1]), base = t.n, let_ = P[o + 10] - P[o + 5] > 0.01 || P[q + 10] - P[q + 5] > 0.01 ? 1 : 0;
-        const more = Math.max(1, Math.ceil(Math.max(P[o + 4], P[q + 4]) / 1.8)) + let_, row = 8 + more + 1;
+        const more = Math.max(1, Math.ceil(Math.max(P[o + 4], P[q + 4]) / (flat ? 0.9 : 1.8))) + let_, row = 8 + more + 1;
         // the slabs lie one way from this row to the next
         const cw = Math.cos(P[o + 8]), sw = Math.sin(P[o + 8]), v0 = P[o + 9] + STONE;
+        const paint = POINT > 11 ? PAINTED[P[o + 11]] : null, [cr, cg, cb] = paint ?? [kr, kg, kb];
         for (const e of [o, q]) {
           const x = P[e], z = P[e + 1], nx = P[e + 2], nz = P[e + 3], wide = P[e + 4], high = P[e + 5], s = P[e + 6], wall = P[e + 7], full = P[e + 10];
           const end = Math.max(wide, STONE + 0.1), open = wall > 0.5 ? end : Math.max(STONE + 0.05, end - 0.5);
@@ -131,14 +136,15 @@ export class Paving {
             t.v.position.push(px, tar !== null ? tar + (off ? 0.007 : 0.02) : ground.height(px, pz) + by * Math.max(0, 1 - Math.max(0, off) / 1.6) + h, pz);
             if (face) t.v.normal.push(-nx, 0, -nz); else t.v.normal.push(ux / l, 1 / l, uz / l);
             t.v.at.push(s, off, part, surface);
-            t.v.kerbA.push(kr, kg, kb, band);
-            t.v.kerbB.push(lr, lg, lb, seed);
-            t.v.tint.push(r, g, b, wall > 0.5 ? end - off : 9);
+            t.v.kerbA.push(cr, cg, cb, !paint ? band : P[o + 11] === BRICK ? -2 : -1);
+            if (paint) t.v.kerbB.push(kr, kg, kb, seed); else t.v.kerbB.push(lr, lg, lb, seed);
+            t.v.tint.push(r, g, b, wall > 0.5 && wall < 1.5 ? end - off : 9); // 2: no wall, but a yard as high
             t.v.grid.push(px * cw + pz * sw, pz * cw - px * sw - v0);
             t.n++;
           };
           const top = (off: number): number => rise(high, full, off, end);
-          put(-CHANNEL, 0.006, 0); put(0, 0.022, 0);
+          const over = road === null ? 0.028 : 0; // stones run on under the channel
+          put(-CHANNEL, 0.006 + over, 0); put(0, 0.022 + over, 0);
           put(0, -0.05, 1, true); put(0.015, high, 1, true);
           put(0.015, high, 2); put(STONE, high, 2);
           const foot = let_ ? Math.min(RAMP, open) : STONE;
@@ -212,7 +218,7 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
   mat.colorNode = Fn(() => {
     const at = attribute('at', 'vec4').toVar(), tint = attribute('tint', 'vec4').toVar(), ka = attribute('kerbA', 'vec4').toVar(), kb = attribute('kerbB', 'vec4').toVar();
     const p = positionWorld, s = at.x, t = at.y, G = attribute('grid', 'vec2').toVar(), part = floor(at.z.add(0.5)), kind = floor(at.w.add(0.5)).toVar(), dist = length(p.sub(cameraPosition)).toVar();
-    const is = (k: number) => step(abs(kind.sub(k)), 0.5);
+    const is = (k: number) => k === 5 ? max(step(abs(kind.sub(5)), 0.5), step(6.5, kind)) : step(abs(kind.sub(k)), 0.5); // 7: blocks as well, but laid in a herringbone
     const flat = select(abs(part.sub(1)).lessThan(0.5), vec2(s, p.y), p.xz).toVar(); // a kerb's face stands up
     const n1 = texture(noiseTexture(), flat.div(3.7)).b, n2 = texture(noiseTexture(), p.xz.div(17)).b, n3 = texture(noiseTexture(), flat.div(0.9)).r;
     const fine = sampleLayer(layers, flat.div(1.7), int(FINE)), rock = sampleLayer(layers, vec2(s, t).div(1.1), int(3));
@@ -228,7 +234,7 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
     // the library's own slabs, setts and blocks, laid along the street
     const T = { tint: vec3(1).toVar(), slope: vec2(0).toVar(), rough: float(0.86).toVar(), on: 0 };
     if (S && skins.some((q) => q && S.at(q) >= 0)) {
-      const which = (uniformArray(Array.from({ length: 7 }, (_, i) => Math.max(0, S.at(skins[i] ?? ''))), 'float') as N).element(int(kind)).toVar(), m = S.fact(S.metres, which).toVar(), q = G.div(m).toVar();
+      const which = (uniformArray(Array.from({ length: 8 }, (_, i) => Math.max(0, S.at(skins[i] ?? ''))), 'float') as N).element(int(kind)).toVar(), m = S.fact(S.metres, which).toVar(), q = G.div(m).toVar();
       const r = S.read(which, q, dFdx(q), dFdy(q));
       T.tint.assign(r.tint); T.slope.assign(r.slope); T.rough.assign(S.fact(S.rough, which)); T.on = 1;
     }
@@ -244,9 +250,15 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
     if (S && cast >= 0) { const m = S.metres[cast], q = vec2(s, select(abs(part.sub(1)).lessThan(0.5), p.y, t)).div(m).toVar(), r = S.read(cast, q, dFdx(q), dFdy(q)); C.tint = r.tint; C.slope = r.slope; }
     // kerb stones a metre long, some painted in bands and the paint worn at the edge
     const stone = slabs(vec2(s, float(0.5)), vec2(mix(float(0.95), float(2.4), is(0)), float(1)), float(0.004), float(0));
-    const banded = step(0.01, ka.w), second = step(0.5, fract(s.div(max(ka.w, 0.01).mul(2)))), coat = smoothstep(0.30, 0.52, n3.mul(0.5).add(n1.mul(0.5))).mul(banded);
-    const paint_ = mix(ka.rgb.mul(1.35), kb.rgb, second);
-    const kerb = mix(ka.rgb.mul(stone.id.sub(0.5).mul(0.24).add(1)).mul(C.tint), paint_, coat.mul(0.85)).mul(oneMinus(stone.joint.mul(0.5))).mul(n1.sub(0.5).mul(0.14).add(0.98)).toVar();
+    // or one length of it all in one colour, and then `kerbB` is the stone
+    const solid = step(ka.w, -0.5), bare = mix(ka.rgb, kb.rgb, solid);
+    const banded = step(0.01, ka.w), second = step(0.5, fract(s.div(max(ka.w, 0.01).mul(2)))), coat = smoothstep(mix(float(0.30), float(0.27), solid), mix(float(0.52), float(0.36), solid), mix(n3.mul(0.5).add(n1.mul(0.5)), texture(noiseTexture(), flat.div(vec2(1.9, 0.5))).b.mul(0.75).add(n3.mul(0.25)), solid)).mul(max(banded, solid));
+    const paint_ = mix(mix(ka.rgb.mul(1.35), kb.rgb, second), ka.rgb, solid);
+    const faced = S && S.at('pave-brick') >= 0 ? step(ka.w, -1.5) : float(0), kerb = mix(bare.mul(stone.id.sub(0.5).mul(0.24).add(1)).mul(C.tint), paint_, coat.mul(0.85)).mul(oneMinus(stone.joint.mul(0.5))).mul(n1.sub(0.5).mul(0.14).add(0.98)).toVar();
+    if (S && S.at('pave-brick') >= 0) { // a low wall is faced with bricks, under a coping
+      const i = S.at('pave-brick'), q = flat.div(S.metres[i] * 0.66).toVar(), r = S.read(i, q, dFdx(q), dFdy(q));
+      kerb.assign(mix(kerb, mix(ka.rgb.mul(r.tint), kb.rgb.mul(C.tint), step(1.5, part)), faced));
+    }
     kerb.mulAssign(mix(float(1), float(0.72), step(part, 1.5))); // the face takes the splashes
     // the channel: concrete by an American kerb, else the road's own tar under a line of silt
     const silt = smoothstep(-0.22, 0, t.add(n1.sub(0.5).mul(0.2)));
@@ -260,7 +272,7 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
     pN.assign(normalize(n.add(mix(vec3(rel.x, 0, rel.y), lean, foot))));
     pR.assign(select(part.lessThan(0.5), float(0.9), select(part.greaterThan(2.5), T.on ? T.rough : float(0.86).sub(is(6).mul(0.22)).sub(is(2).mul(0.06)), float(0.82))));
     Discard(part.lessThan(0.5).and(kind.greaterThan(0.5)).and(float(T.on).greaterThan(0.5))); // only beside poured kerbs is the channel poured too; elsewhere the tar runs up to the stone
-    pE.assign(smear(p, oneMinus(pR).mul(1.4)));
+    pE.assign(glints(p, pN, oneMinus(pR).mul(1.4)));
     pC.assign(col);
     return vec4(col, 1);
   })();

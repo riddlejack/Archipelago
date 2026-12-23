@@ -53,12 +53,45 @@ def _profile(s, picture: np.ndarray, g: Grid) -> tuple[np.ndarray, np.ndarray, n
 
 
 def _open(roads: list, near: dict) -> list:
-    """Those with no houses close by: a street between walls is where its walls are."""
+    """Those with no rows of houses along them: a street between fronts is where its fronts are, and what parked cars and the shadows of
+    roofs draw on a picture from the air is no road."""
     walls = [f.geom for f in near.get("building", []) if f.geom.area > 25]
     if not walls:
         return roads
     tree = shapely.STRtree(walls)
-    return [s for s in roads if len(tree.query(s.geom, predicate="dwithin", distance=9)) * 40 < s.geom.length]
+    return [s for s in roads if len(tree.query(s.geom, predicate="dwithin", distance=17)) * 40 < s.geom.length]
+
+
+def _amid(roads: list, near: dict) -> tuple[float, float] | None:
+    """How far the map would have to be moved for its streets to run midway between the fronts on either side, or None where too few have
+    both. It is within a metre or two of nothing where the map is right."""
+    walls = [f.geom for f in near.get("building", []) if f.geom.area > 25]
+    if len(walls) < 12:
+        return None
+    tree, rays, ways = shapely.STRtree(walls), [], []
+    for s in roads:
+        for d in np.arange(8, s.geom.length - 8, 12.0):
+            (x, z), (a, b) = (s.geom.interpolate(d + e).coords[0][:2] for e in (0, .5))
+            n = np.array([-(b - z), a - x]) * 2
+            ways.append(n)
+            rays += [shapely.LineString([(x, z), (x + n[0] * k, z + n[1] * k)]) for k in (24, -24)]
+    if not rays:
+        return None
+    far = np.full(len(rays), np.nan)
+    i, j = tree.query(rays, predicate="intersects")
+    if len(i):
+        np.fmin.at(far, i, shapely.distance(shapely.get_point(np.array(rays, object)[i], 0), shapely.intersection(np.array(rays, object)[i], np.array(walls, object)[j])))
+    right, left = far[::2], far[1::2]
+    both = np.isfinite(right) & np.isfinite(left)
+    if both.sum() < 30:
+        return None
+    n, off = np.array(ways)[both], (right - left)[both] / 2
+    keep = np.ones(len(off), bool)
+    for _ in range(4):  # a gap in a row, a square on one side: those that disagree are left out
+        m = np.linalg.lstsq(np.vstack([n[keep], np.eye(2) * 2]), np.r_[off[keep], 0, 0], rcond=None)[0]
+        r = np.abs(n @ m - off)
+        keep = r <= max(1.0, np.median(r) * 1.5)
+    return float(m[0]), float(m[1])
 
 
 def settle(w, log=lambda s: None) -> float:
@@ -88,6 +121,9 @@ def settle(w, log=lambda s: None) -> float:
     r, c = np.unravel_index(total.argmax(), total.shape)
     all_x, all_z = float(DX[r, c]), float(DZ[r, c])
     if total[r, c] < max(1.12 * total[len(t) // 2, len(t) // 2], .25 * sum(len(p[0]) for _, p in got) / 2):
+        all_x = all_z = 0.0
+    # a best place at the very rim is no place found, and the houses know better than the picture
+    if max(abs(all_x), abs(all_z)) > 6.5 or (amid := _amid(all_, near)) is not None and math.hypot(all_x - amid[0], all_z - amid[1]) > 2.5:
         all_x = all_z = 0.0
     # then each by itself, bending gently
     moved = []

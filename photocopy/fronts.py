@@ -432,6 +432,9 @@ def read(w, cam: Camera, image: np.ndarray, u: dict | None = None, people: np.nd
     usual = float(np.average(lum - E, weights=weight))
     settle = min(1.0, 0.55 + 0.08 * len({q["key"] for q in seen}))  # one front alone says little of how bright its paint is
     plain = _region(w)
+    # behind a mountain the morning is blue for hours: where most fronts seem blue with the sun still low, it is that light
+    bluish = lambda v: v[0] < .7 * v[2]
+    early = sun is not None and (sun[0] < 10 or sun[0] < 28 and np.average([bluish(np.maximum(_linear(q["wall"]) - veil, 1e-4)) for q in seen], weights=weight) >= .5)
     for i in np.argsort(weight):
         q = seen[i]
 
@@ -445,8 +448,10 @@ def read(w, cam: Camera, image: np.ndarray, u: dict | None = None, people: np.nd
             v = v / l * plain * math.exp((math.log(l) - e - usual) * settle)
             return np.maximum(v * min(1, 0.62 / float(v.max())), 0.012).round(4).tolist()
         got = paint(q["wall"])
-        dim = q["far"] or m > 0 and not sunny[i] or sun is not None and sun[0] < 10
-        if dim and got[0] < 0.7 * got[2]:  # blue from a long way off, in the shade or at sunrise is air and light more often than paint
+        dim = q["far"] or m > 0 and not sunny[i] or early
+        # blue from a long way off, in the shade or at sunrise is air and light more often than paint; and what is not blue in the photo itself
+        # became so by taking the photographer's warm light off a wall that had none of it
+        if bluish(got) and (dim or not bluish(np.maximum(_linear(q["wall"]) - veil, 1e-4))):
             continue
         t = out.setdefault(q["key"], {})
         t.update(wall=got, area=round(max(q["area"], t.get("area", 0)), 1))

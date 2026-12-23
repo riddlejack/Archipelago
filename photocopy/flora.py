@@ -29,7 +29,7 @@ GROUND = {"S": SCRUB, "G": GRASS, "F": FOREST, "T": SOIL, "A": SAND, "R": ROCK, 
 # the looks the viewer can grow (viewer/src/plant-grow.ts), and how far a bush of each spreads from its foot, in its own heights
 BUSH = dict(sage=.95, shrub=.66, cushion=.98, fern=.8, broad=.6, wand=.45, rabbitbrush=.65, heather=1.1, gorse=.7, broom=.6, bracken=.5, hummock=1.2, tussock=.8, creosote=.7, ocotillo=.35,
             rosette=.8, yucca=.35, pricklypear=.9, cholla=.5, saguaro=.12, barrel=.45, fanpalm=.8, sclero=.7, lavender=.8, dwarf=1.7, krummholz=1.4, saltbush=.9, protea=.55, broadshrub=.7, bamboo=.4, mangrove=.8)
-FLOWER = set("thistle disc spike poppy umbel lupine paintbrush balsamroot foxglove bell cotton iris lily aster tulip everlasting fireweed goldenrod clover".split())
+FLOWER = set("thistle disc spike poppy umbel lupine paintbrush balsamroot foxglove bell cotton iris lily aster tulip everlasting fireweed goldenrod clover mossy".split())
 TWIG, OCHRE = (.095, .075, .055), "#94803c"
 
 
@@ -418,6 +418,8 @@ def _mix(a: tuple, b: tuple, t: float) -> tuple:
 def dressed(q: Plant, season: int, cold: float) -> tuple[tuple, tuple | None]:
     """A bush's leaf colour this month, and its flowers' if it is in bloom. cold: 0 to 1, how early its autumn comes and how late its spring."""
     k, leaf = q.known, q.leaf
+    aut = k.get("aut", _rgb(OCHRE))
+    aut = tuple(.60 * v + .08 * sum(aut) / 3 for v in aut)  # the colour told is a leaf's own; a whole bush of them, some gone and some in shade, is no lamp
     turn, fall, bud = (9, 10, 6) if cold > .6 else (10, 11, 5) if cold > .25 else (11, 12, 4)
     if "dry" in k and 7 <= season <= 10:
         leaf = _mix(leaf, k["dry"], {7: .5, 8: .9, 9: 1, 10: .7}[season])
@@ -426,7 +428,7 @@ def dressed(q: Plant, season: int, cold: float) -> tuple[tuple, tuple | None]:
     elif k.get("bare") and (season >= fall or season < bud):
         leaf = TWIG
     elif season in (turn, fall) and ("aut" in k or k.get("bare")):
-        leaf = _mix(leaf, k.get("aut", _rgb(OCHRE)), .6 if season == turn else .85)
+        leaf = _mix(leaf, aut, .6 if season == turn else .85)
     return leaf, k["bloom"][0] if "bloom" in k and within(season, k["bloom"][1]) else None
 
 

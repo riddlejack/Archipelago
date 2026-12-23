@@ -51,6 +51,8 @@ export class Furniture {
   private readonly stocks = new Map<string, Stock>();
   /** every street lamp's light */
   readonly lights: Light[] = [];
+  /** how far night has fallen, 0 to 1 */
+  get night(): number { return this.sky.darkness.value; }
   private readonly glows: Halo[] = [];
   private readonly lines: Wire[] = [];
   private readonly covers: Plate[] = [];
@@ -256,7 +258,7 @@ export class Furniture {
     if (!r && old && this.great(at.x, at.z)) return 'candelabrum';
     if (!r) return side.diamond && !EAST.has(cc) ? 'acorn' : old ? 'column' : 'acorn';
     // the light is one thing for the length of a street
-    const white = side.lamp[1] === 'white' || CHANGED.has(this.rc) || side.lamp[1] === 'mixed' && hash([...(r.name ?? '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, r.name ? 7 : r.id), 660) < 0.5;
+    const white = +this.doc.time.utc.slice(0, 4) >= 2012 && (side.lamp[1] === 'white' || CHANGED.has(this.rc) || side.lamp[1] === 'mixed' && hash([...(r.name ?? '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, r.name ? 7 : r.id), 660) < 0.5); // lamps of diodes came to streets in the 2010s
     if (side.american) return white ? 'led' : 'cobra';
     // streets with walls close on both sides have no room for posts
     if (r.rank < 4 && r.walls < 3.2) return 'wall';
@@ -661,7 +663,13 @@ export class Furniture {
       const n = Math.max(1, Math.round((s1 - s0) / 38));
       for (let i = 0; i < n; i++) lay(s0 + ((i + 0.2 + hash(r.id * 23 + i, 78) * 0.6) / n) * (s1 - s0), (hash(r.id * 23 + i, 79) - 0.5) * Math.min(5, r.w * 0.45), false, r.id * 23 + i);
       const k = Math.max(1, Math.round((s1 - s0) / 70));
-      for (let i = 0; i <= k; i++) for (const side of [1, -1]) lay(s0 + 1.5 + ((s1 - s0 - 3) * i) / k, side * (r.w / 2 - 0.36), true, r.id * 31 + i * 2 + side);
+      // a drain lies along a straight kerb, clear of the corner's curve
+      const bends = (s: number): boolean => { const a = along(r.line, s - 2.5, this.p), dx = a.dx, dz = a.dz, b = along(r.line, s + 2.5, this.p); return dx * b.dx + dz * b.dz < 0.994; }, from = s0 + 5, room = s1 - s0 - 10;
+      if (room > 0) for (let i = 0; i <= k; i++) {
+        let s = from + (room * i) / k;
+        for (let n = 0; n < 5 && bends(s); n++) s += (i < k / 2 ? 1 : -1) * 2.5;
+        if (!bends(s) && s > s0 && s < s1) for (const side of [1, -1]) lay(s, side * (r.w / 2 - 0.36), true, r.id * 31 + i * 2 + side);
+      }
     }
   }
 

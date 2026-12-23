@@ -121,6 +121,57 @@ def find(mask: np.ndarray, most: int = 80) -> list[Stick]:
     return _joined(out)
 
 
+def _again(mask: np.ndarray, sticks: list[Stick], image: np.ndarray) -> list[Stick]:
+    """With the short posts the first look took for a part of something else: rails nailed across them and the tall post they lean on had
+    grown into one with them. Without those, and with the gaps the rails leave closed, they stand by themselves."""
+    H, W = mask.shape
+    m, up = mask.astype(np.uint8), lambda s: abs((s.b - s.a)[1]) > 0.9 * s.long
+    clear = [s for s in sticks if s.long > 0.07 * W and s.clear > 0.6]
+    if not any(map(up, clear)):
+        return sticks
+    for s in clear:
+        cv2.polylines(m, [np.int32(np.round(s.middle(np.linspace(0, 1, 40))))], False, 0, int(2 * s.r.mean() + 5))
+    tall = lambda v, wide=1: np.ones((round(v * W) | 1, wide), np.uint8)
+    m = cv2.morphologyEx(cv2.morphologyEx(m, cv2.MORPH_CLOSE, tall(0.016)), cv2.MORPH_OPEN, tall(0.028, max(3, round(0.004 * W))))
+    lum = cv2.GaussianBlur(image.astype(np.float32), (0, 0), 1.2)
+    more = [_edged(s, lum) for s in find(m > 0) if up(s) and s.long > 0.045 * W and s.r.mean() > 0.0022 * W and s.clear > 0.8]
+    over = lambda s, o: abs(((s.a + s.b) / 2 - o.a) @ o.side) < 0.8 * max(s.r.mean(), o.r.mean()) and up(s) and s.long < 1.5 * o.long
+    return [s for s in sticks if not any(over(s, o) for o in more)] + more
+
+
+def _edged(s: Stick, image: np.ndarray) -> Stick:
+    """The same one as wide as the photo shows it, where a neighbour had bitten into its outline: out to the sharpest edge on either side."""
+    H, W = image.shape[:2]
+    r, T = float(s.r.mean()), s.middle(np.linspace(0.08, 0.8, 60))
+    at = lambda off: image[tuple(np.clip(np.round(T + off * s.side).astype(int), 0, (W - 1, H - 1)).T[::-1])]
+    O = np.arange(0.7 * r, 2.8 * r + 3, 0.5)
+    lo, hi = (float(O[np.argmax([np.abs((at(way * (o + 1.5)) - at(way * (o - 1.5))).mean(0)).sum() - 0.8 * abs(o - r) for o in O])]) for way in (-1, 1))
+    return Stick(s.a + (hi - lo) / 2 * s.side, s.b + (hi - lo) / 2 * s.side, s.r * (hi + lo) / 2 / r, s.cut, s.clear, s.bend)
+
+
+def _laddered(sticks: list[Stick]) -> list[Stick]:
+    """The rails of one gate or fence begin and end together. One that was lost against the grass halfway goes on as far as the others above and below it."""
+    out = list(sticks)
+    level = [s for s in sticks if abs((s.b - s.a)[1]) < 0.3 * s.long and s.r.mean() < 14]
+    for i, s in enumerate(sticks):
+        if not any(s is o for o in level) or any(s.cut):
+            continue
+        d = (s.b - s.a) / s.long
+        ends = []
+        for o in level:
+            e = np.sort([(o.a - s.a) @ d, (o.b - s.a) @ d])
+            if o is not s and 1.2 * s.long < o.long < 2.4 * s.long and abs(s.side @ (o.b - o.a)) / o.long < 0.06 and abs((o.a + o.b - s.a - s.b) / 2 @ s.side) < 0.35 * o.long and e[0] < 0.1 * s.long and e[1] > 0.9 * s.long and 1 / 1.7 < o.r.mean() / s.r.mean() < 1.7:
+                ends.append(e)
+        if len(ends) < 2:
+            continue
+        lo, hi = np.median(ends, 0)
+        lo, hi = min(lo, 0.0), max(hi, s.long)
+        t = np.linspace(lo, hi, len(s.r)) / s.long
+        flat = None if s.bend is None else np.interp(t, np.linspace(0, 1, len(s.bend)), s.bend, left=0, right=0)
+        out[i] = Stick(s.a + lo * d, s.a + hi * d, np.interp(t, np.linspace(0, 1, len(s.r)), s.r), s.cut, s.clear, flat)
+    return out
+
+
 def _joined(sticks: list[Stick]) -> list[Stick]:
     """What a beam or a leaf hides the middle of is found as two, one on the end of the other, and is one."""
     sticks = list(sticks)
@@ -353,9 +404,9 @@ def stand(u: dict, world, image: np.ndarray, alpha: np.ndarray, shown: dict | No
     F = -c.rotation()[:, 2]
     gain = _light(c, shown, sun)
     out, strips, places = [], [], []
-    lone = _seen([p for s in find(mask) for p in _parted(image, mask, s)], q, flat, k)
+    lone = _seen(_laddered([p for s in _again(mask, find(mask), image) for p in _parted(image, mask, s)]), q, flat, k)
     before = cv2.resize((q > 0).astype(np.float32), (W, H), interpolation=cv2.INTER_NEAREST) > 0
-    for s, near in _nailed(lone, mask):
+    for s, near in _strapped(_crossed(_nailed(lone, mask), image, k * c.f), image):
         line = np.array([near[1] - near[0], near[0]])
         got = wood(image, s, before & (alpha > 200))
         if got is None:
@@ -400,23 +451,34 @@ def stand(u: dict, world, image: np.ndarray, alpha: np.ndarray, shown: dict | No
     for i, (s, at) in enumerate(zip(out, places)):
         s["row"] = i * (ROWS + 4)
         taken[at] = 1
-    # what was built together is of one wood: one is darker than the rest for lying in their shade, and a thin one is half the colour of the sky or the grass behind it
+    strips = _of_one_wood(strips, out)
+    return out, np.concatenate(strips), taken > 0
+
+
+def _of_one_wood(strips: list[np.ndarray], out: list[dict]) -> list[np.ndarray]:
+    """What was built together, as thick as each other, is of one wood: the ones in the sun say which, brown posts and grey rails each for
+    themselves. One is darker than the rest for lying in their shade, and a thin one is half the colour of the sky or the grass behind it."""
     mid = np.array([np.median(np.log(v[2:-2, :s["long"]]), (0, 1)) for v, s in zip(strips, out)])
     lum, stout = mid.mean(1), np.array([np.mean(s["r"]) for s in out])
-    w = stout * np.array([s["long"] for s in out])
-    order = lambda v: v[np.argsort(v)][np.searchsorted(np.cumsum(w[np.argsort(v)]), w.sum() / 2)]
-    all_ = order(lum)
-    tint = np.array([order(mid[:, i] - lum) for i in range(3)])
-    # nor is any timber out in the weather as dark as it looks against a bright sky: old grey pine throws back a quarter of the light
-    lift = 0.9 * max(0.0, np.log(0.27) - all_)
+    alike = stout * np.array([s["long"] for s in out]) * np.exp(-(np.log(stout[:, None] / stout) / .35) ** 2)
+    alike /= alike.sum(1, keepdims=True)
+    lit = alike * np.exp(lum - lum.max())
+    tint = lit @ (mid - lum[:, None]) / lit.sum(1, keepdims=True)
+    level = np.log(alike @ np.exp(2 * lum)) / 2
+    # nor is any timber out in the weather as dark as it looks against a bright sky: old grey pine throws back a sixth of the light, stained or barked wood a twelfth
+    level = np.clip(level, np.log(np.interp(tint[:, 0] - tint[:, 2], [.5, 1.0], [.15, .08])), np.log(.34))
+    done = []
     for i, v in enumerate(strips):
-        own = mid[i] - lum[i]
-        to = min(lum[i] + (0.85 if lum[i] < all_ else 0.4) * (all_ - lum[i]) + lift, np.log(0.42))
+        by = np.clip(lum[i] - level[i], -1, 1)
+        to = min(level[i] + by * (.4 if by > 0 else .2), np.log(0.42))
         # (nor do its colours change from hand to hand: that is the sky in a windscreen, or grass shining through)
         lg = np.log(v) - mid[i]
-        lg = lg.mean(-1, keepdims=True) + 0.4 * (lg - lg.mean(-1, keepdims=True))
-        strips[i] = np.minimum(np.exp(lg + to + own + 0.7 * (tint - own)), 0.8).astype(np.float32)
-    return out, np.concatenate(strips), taken > 0
+        # but where the grey has worn off it is orange and brown: that much warmer than the rest it may be, a hand's breadth at a time
+        off = lg - lg.mean(-1, keepdims=True)
+        warm = np.maximum(cv2.GaussianBlur((off[..., 0] - off[..., 2]).astype(np.float32), (0, 0), 1.5), 0)[..., None]
+        lg = lg.mean(-1, keepdims=True) + 0.4 * off + np.minimum(warm, 0.9) * np.array([0.34, 0.0, -0.34])
+        done.append(np.minimum(np.exp(lg + to + 0.2 * (mid[i] - lum[i]) + 0.8 * tint[i]), 0.8).astype(np.float32))
+    return done
 
 
 def _seen(sticks: list[Stick], q: np.ndarray, flat: np.ndarray, k: float) -> list[tuple[Stick, np.ndarray | None]]:
@@ -478,7 +540,117 @@ def _nailed(sticks: list[tuple[Stick, np.ndarray | None]], mask: np.ndarray) -> 
                 held += 1
         if held < 2 and near is None:
             continue
+        if (ends[1] - ends[0]) @ (s.b - s.a) < 0.5 * s.long**2:  # both its ends came to one post: a stump of something, no rail
+            continue
         out.append((Stick(ends[0], ends[1], s.r, s.cut, s.clear, s.bend), np.array(far, float)))
+    return out
+
+
+def _crossed(sticks: list[tuple[Stick, np.ndarray]], image: np.ndarray, f: float) -> list[tuple[Stick, np.ndarray]]:
+    """Where a beam goes across a post one of the two lies in front, and they touch. In front is the one whose edges run on over the other.
+    `f`: the photo's focal length in its own pixels."""
+    lum = np.log(cv2.GaussianBlur(image.astype(np.float32), (0, 0), 1.0).mean(-1) + 8) if image.ndim == 3 else np.log(image.astype(np.float32) + 8)
+    H, W = lum.shape
+    up = lambda s: abs((s.b - s.a)[1]) > 0.9 * s.long
+    out = list(sticks)
+
+    def edges(s: Stick, t: float, half: float) -> float:
+        """How sharply the two edges of this one stand out for `half` pixels either way of a place on it."""
+        d, r = (s.b - s.a) / s.long, float(np.interp(t, np.linspace(0, 1, len(s.r)), s.r))
+        side, P = np.array([-d[1], d[0]]), s.middle(np.array([t]))[0]
+        T = P + np.linspace(-half, half, 25)[:, None] * d
+        at = lambda off: lum[tuple(np.clip(np.round(T + off * side).astype(int), 0, (W - 1, H - 1)).T[::-1])]
+        best = []
+        for way in (-1, 1):  # (its edge may be a pixel or three off)
+            best.append(max(abs(float((at(way * (r + o + 2)) - at(way * (r + o - 2))).mean())) for o in np.linspace(-.2 * r - 1, .2 * r + 1, 7)))
+        return float(np.mean(best))
+    for i, (s, near) in enumerate(out):
+        if up(s) or s.r.mean() < 4:
+            continue
+        want = []
+        for p, theirs in sticks:
+            if not up(p) or p is s:
+                continue
+            M = np.column_stack([s.b - s.a, -(p.b - p.a)])
+            if abs(np.linalg.det(M)) < 0.2 * s.long * p.long:
+                continue
+            t, v = np.linalg.solve(M, p.a - s.a)
+            rs, rp = float(s.r.mean()), float(p.r.mean())
+            if not (1.5 * rp / s.long < t < 1 - 1.5 * rp / s.long and -0.01 < v < 1.01 + rs / p.long):
+                continue
+            z, mine = 1 / np.interp(v, [0, 1], theirs), 1 / np.interp(t, [0, 1], near)
+            if abs(mine / z - 1) > 0.25:  # they do not meet
+                continue
+            first = edges(s, t, 0.7 * rp) >= edges(p, min(v, 1.0), 0.7 * rs)
+            want.append((t, z + (-1 if first else 1) * 0.85 * (rs + rp) * z / f, first))
+        if not want:
+            continue
+        many = sum(q[2] for q in want) * 2 >= len(want)  # one beam is nailed to the same side of all of them
+        want = [q for q in want if q[2] == many]
+        t, z = np.array([q[0] for q in want]), np.array([q[1] for q in want])
+        if np.ptp(t) > 0.3:
+            now = np.polyval(np.polyfit(t, 1 / z, 1), [0, 1])
+        else:
+            now = near + (1 / z - np.interp(t, [0, 1], near)).mean()
+        if now.min() > 0 and np.abs(now / near - 1).max() < 0.35:
+            out[i] = (s, now)
+    return out
+
+
+def _strapped(sticks: list[tuple[Stick, np.ndarray]], image: np.ndarray) -> list[tuple[Stick, np.ndarray]]:
+    """With the short posts set beside the tall ones to hold their feet: where what has the colour of a post steps out to one side of it,
+    as far as another post is wide, and stays out. They touch, so they are as far off."""
+    if image.ndim < 3:
+        return sticks
+    H, W = image.shape[:2]
+    lab = cv2.cvtColor(cv2.GaussianBlur(image, (0, 0), 1.2).astype(np.float32) / 255, cv2.COLOR_RGB2LAB)
+    out = list(sticks)
+    broad = [s.r.mean() / near.mean() if abs((s.b - s.a)[1]) > 0.95 * s.long else 0 for s, near in sticks]
+    for (s, near), wide in zip(sticks, broad):
+        r = float(s.r.mean())
+        if r < 7 or wide < 0.55 * max(broad):  # (only what carries the rest is held like that)
+            continue
+        low, foot = (1, s.b) if s.b[1] > s.a[1] else (0, s.a)
+        d = (foot - (s.a if low else s.b)) / s.long
+        side, T, O = np.array([-d[1], d[0]]), np.arange(0, int(s.long + 5 * r)), np.arange(0, int(5 * r))
+        axis = s.middle(np.clip(T / s.long if low else 1 - T / s.long, 0, 1)) + np.maximum(T - s.long, 0)[:, None] * d
+        # its wood, by hue, as it is at each height: its head may stand in the shade and its foot in the sun
+        A = np.round(axis[:, None] + np.linspace(-.5, .5, 7)[None, :, None] * r * side).astype(int)
+        own = lab[np.clip(A[..., 1], 0, H - 1), np.clip(A[..., 0], 0, W - 1)]
+        near_by = lambda v: ndimage.median_filter(np.median(v, 1), 2 * int(2 * r) + 1, mode="nearest")
+        hue, light = np.stack([near_by(own[..., 1]), near_by(own[..., 2])], -1), near_by(own[..., 0])
+        give = 5 + 1.5 * float(np.median(np.abs(own[..., 1:] - hue[:, None])))
+        for way in (-1, 1):
+            P = axis[:, None] + way * O[None, :, None] * side
+            x, y = np.round(P[..., 0]).astype(int), np.round(P[..., 1]).astype(int)
+            on = np.zeros(x.shape, bool)
+            ok = (x >= 0) & (y >= 0) & (x < W) & (y < H)
+            v, at = lab[y[ok], x[ok]], np.nonzero(ok)[0]
+            on[ok] = (np.hypot(*(v[:, 1:] - hue[at]).T) < give) & (np.abs(v[:, 0] - light[at]) < 28)
+            on = ndimage.binary_closing(np.pad(on, 9), np.ones((9, 7)))[9:-9, 9:-9]  # (the dark line between the two)
+            on[:, :int(.6 * r)] = True
+            run = np.where(on.all(1), len(O), np.argmin(on, 1)) / r
+            run[hue[:, 0] < np.median(hue[:int(s.long), 0]) - 3] = 0  # (what is greener than the post is the grass at its foot)
+            m = max(3, int(r / 2))
+            run = ndimage.median_filter(run, 2 * m + 1)
+            for t in range(int(s.long) // 3, len(T) - int(3 * r)):
+                here, then = float(np.median(run[max(0, t - 2 * m):t - m // 2])), run[t + m:t + m + int(3 * r)]
+                wide = float(np.median(then))
+                if not (0.7 < here < 1.35 and 1.05 < wide - here < 2.3 and np.percentile(then, 75) - np.percentile(then, 25) < 1.0):
+                    continue
+                if (wide - here) / 2 * r < 6:  # (a strip that thin is an edge, not a post)
+                    continue
+                t += int(np.argmax(run[t:] > here + 0.7 * (wide - here)))
+                mid, half = way * (here + (wide - here) / 2) * r, (wide - here) / 2 * r
+                last = min(int(s.long + 2 * r), len(T) - 1, t + int(np.argmax(run[t + m:] < here + 0.4) or len(T)))
+                a, b = axis[max(int(s.long) - 1, last)] + mid * side, axis[t] + mid * side
+                q = (a + b) / 2
+                beside = lambda o: abs((q - o.a) @ o.side) < o.r.mean() + 0.5 * half and -0.1 < (q - o.a) @ (o.b - o.a) / o.long**2 < 1.1
+                if any(o is not s and abs((o.b - o.a) @ d) > 0.95 * o.long and beside(o) for o, _ in out):
+                    break  # it has been found already
+                at = lambda v: float(np.polyval([near[low] - near[1 - low], near[1 - low]], v))
+                out.append((Stick(a, b, np.full(len(s.r), half), s.cut if not low else (s.cut[1], False), s.clear), np.array([at(max(1, last / s.long)), at(t / s.long)])))
+                break
     return out
 
 

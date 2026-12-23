@@ -847,7 +847,17 @@ def bushes(u: dict, world, reach: float = 32.0) -> np.ndarray:
     away = np.hypot(X - c.x, Z - c.z)
     i, j = np.nonzero((away < reach) & (away > 2.5))
     x, z = X[i, j], Z[i, j]
-    y = np.asarray(world.height(x, z, "ground"))
+    # each roots in the highest firm ground within a step: over the sheer of a bank hangs what stands on its lip
+    e, y, X0, Z0 = .3, np.full(len(x), -1e9), x.copy(), z.copy()
+    G = lambda a, b: np.asarray(world.height(x + a, z + b, "ground"))
+    for a, b in ((0, 0), (.7, 0), (-.7, 0), (0, .7), (0, -.7)):
+        v = G(a, b)
+        firm = (np.hypot(G(a + e, b) - G(a - e, b), G(a, b + e) - G(a, b - e)) / (2 * e) < .7) & (v > y + .15)
+        y, X0, Z0 = np.where(firm, v, y), np.where(firm, x + a, X0), np.where(firm, z + b, Z0)
+    firm = y > -1e8
+    i, j, x, z, y, X0, Z0 = (v[firm] for v in (i, j, x, z, y, X0, Z0))
+    if not len(x):
+        return none
     tall, go = np.zeros(len(x), np.float32), np.ones(len(x), bool)
     for up in np.arange(.1, 2.6, .1):
         px, d = c.project(np.column_stack([x, y + up, z]))
@@ -856,16 +866,40 @@ def bushes(u: dict, world, reach: float = 32.0) -> np.ndarray:
         go &= inside & on[a[:, 1], a[:, 0]]
         tall = np.where(go, up, tall)
     H = np.zeros((n, n), np.float32)
-    H[i, j] = np.where(tall < 1.5, tall, 0)  # further up than that and it is what stands in front that is seen
+    H[i, j] = np.where(tall < 2.45, np.minimum(tall, 1.35 * np.random.default_rng(7).uniform(.7, 1, len(tall))), 0)  # further up it is a tree, or something in front
+    at = np.zeros((n, n), int)
+    at[i, j] = np.arange(len(x))
     out = []
     while len(out) < 400:
         i, j = np.unravel_index(H.argmax(), H.shape)
         if (v := float(H[i, j])) < .3:
             break
         wide = float(np.clip(1.15 * v, .5, 1.6))
-        out.append((X[i, j], Z[i, j], v, wide))
-        H[np.hypot(X - X[i, j], Z - Z[i, j]) < wide * .6] = 0
+        k = at[i, j]
+        out.append((X0[k], Z0[k], v, wide))
+        H[np.hypot(X - X[i, j], Z - Z[i, j]) < wide * .7] = 0
     return np.array(out, np.float32).reshape(-1, 4)
+
+
+def ceiling(u: dict, world, reach: float = 40.0, cell: float = .5) -> dict | None:
+    """How tall a bush may be where the photo looks: whatever the world would grow there on its own must not hide what the photo has behind it.
+    A square of `n` cells whose corner is (`x`, `z`), row by row toward the south, a byte a cell: twentieths of a metre, or 255 where it does not say."""
+    c, n = u["camera"], round(2 * reach / cell)
+    x0, z0 = round(float(c.x) - reach, 2), round(float(c.z) - reach, 2)
+    X, Z = np.meshgrid(x0 + (np.arange(n) + .5) * cell, z0 + (np.arange(n) + .5) * cell)
+    away = np.hypot(X - c.x, Z - c.z)
+    r, q = np.nonzero((away < reach) & (away > 1))
+    y = np.asarray(world.height(X[r, q], Z[r, q], "ground"))
+    H = np.arange(.15, 1.96, .15)
+    u = dict(u, free=np.where(u["near"] > 0, u["near"], u["free"]))  # (over open ground `free` only says that nothing stands there)
+    seen, past = (np.stack(v) for v in zip(*(seen_through(u, np.column_stack([X[r, q], y + h, Z[r, q]]), 1.3) for h in H)))
+    # from the lowest height from which the photo sees past the place all the way up; a twig or a post somewhere before it is no bush there
+    clear = np.cumsum((seen & ~past)[::-1], 0)[::-1] <= .15 * len(H)
+    clear &= seen
+    top = np.where(clear.any(0), H[np.argmax(clear, 0)] - .1, np.inf)
+    out = np.full((n, n), 255, np.uint8)
+    out[r, q] = np.where(np.isfinite(top), np.round(np.minimum(top, 9) * 20), 255)
+    return dict(x=x0, z=z0, cell=cell, n=n, tops=base64.b64encode(out.tobytes()).decode()) if (out < 255).any() else None
 
 
 def overlooked(u: dict, world, reach: float = 160.0, cell: float = 2.5) -> dict | None:

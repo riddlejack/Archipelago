@@ -197,6 +197,14 @@ def stands(w, touches: list[dict], view: dict | None = None, most: int = VIEWS) 
         s["of"] = held(s["at"][:3], s["at"][3])
         for k in s["of"]:
             left.pop(k)
+    def aloft(q):  # its front and its top, and nothing in the way
+        t = touches[q["touch"]]
+        a, r = math.radians(180 + float(t.get("turn", 0) if "parts" in t else -45) - 15), max(1.25 * q["wide"], 1.7 * q["tall"], 20)
+        y = float(w.height(q["x"], q["z"])[0]) + .5 * q["tall"] + .55 * r
+        return dict(at=[q["x"] + r * math.sin(a), y, q["z"] - r * math.cos(a), math.degrees(a + math.pi) % 360, -28.0, 60.0], of=[q["touch"]], what="what was changed, from the air")
+    # a thing may be anything at all: it is always seen whole as well, since a wall or a tree can hide what a glimpse from the street does not tell
+    whole = [aloft(q) for q in T if "parts" in touches[q["touch"]]][:3]
+    out += whole
     while left and len(out) < most:
         best = None
         for q in list(left.values())[:12]:  # stand round each, near enough to see it whole, where a person can
@@ -218,10 +226,7 @@ def stands(w, touches: list[dict], view: dict | None = None, most: int = VIEWS) 
                 if best is None or n > best[0]:
                     best = n, dict(at=[*map(float, e), yaw, math.degrees(math.atan2(rise, d)), 60.0], of=got, what="what was changed, from the ground")
         if best is None:  # nowhere to stand: from the air, then
-            q = next(iter(left.values()))
-            r = max(1.3 * q["wide"], 1.6 * q["tall"], 22)
-            y = float(w.height(q["x"], q["z"], "top")[0]) + r * .8
-            best = 0, dict(at=[q["x"] + r * .7, y, q["z"] + r * .7, 315.0, -36.0, 55.0], of=[q["touch"]], what="what was changed, from the air")
+            best = 0, aloft(next(iter(left.values())))
         out.append(best[1])
         for k in best[1]["of"]:
             left.pop(k, None)
@@ -398,37 +403,102 @@ def said(place: dict, news: list[dict]) -> list[str]:
     """Every word of a stranger's that somebody may read one day."""
     out = [place["name"]] + [s[k] for s in place.get("sources") or [] for k in ("for", "url") if k in s]
     for t in news:
-        out += [str(t[k]) for k in ("road", "thing", "gathering", "why") if k in t]
+        out += [str(t[k]) for k in ("road", "thing", "gathering", "plant", "why") if k in t]
     return list(dict.fromkeys(out))
 
 
-def ask(content: list | str, system: str, form: dict, client=None) -> dict:
-    """One question to the model: no tools, no memory, and an answer that is a filled-in form or an error."""
-    if client is None:
-        import anthropic
-        client = anthropic.Anthropic()
-    with client.messages.stream(model=MODEL, max_tokens=32000, system=system, messages=[{"role": "user", "content": content}],
-                                output_config={"effort": "high", "format": {"type": "json_schema", "schema": form}}) as s:
-        r = s.get_final_message()
-    if r.stop_reason != "end_turn":
-        raise RuntimeError(f"the judge gave no answer ({r.stop_reason})")
-    return dict(json.loads("".join(b.text for b in r.content if b.type == "text")), tokens=[r.usage.input_tokens, r.usage.output_tokens])
+class Later(RuntimeError):
+    """The judge cannot be asked just now, and nothing is wrong with the place: the plan is used up for the moment, the service is busy, or (`ours`)
+    the sign-in has to be put right by whoever keeps this repository."""
+    ours = False
 
 
-def judge(folder: Path, job: dict, client=None) -> dict:
+BUSY = ("rate_limit", "overloaded", "server_error")
+OURS = ("authentication_failed", "oauth_org_not_allowed", "account_on_hold", "verification_required", "billing_error", "model_not_found")
+KEPT = ("PATH", "LANG", "LC_ALL", "TMPDIR", "SYSTEMROOT", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE")
+
+
+def _claude(told: str, system: str, form: dict, timeout: int = 900) -> list[dict]:
+    """Claude Code, once, in an empty folder: what it is told goes in and its messages come out. It runs on somebody's plan and never on an API key.
+
+    With CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`) it has a home of its own that is thrown away; without, it is whoever is signed in on
+    this machine. Of the environment it gets nothing else: no key that would be billed, and nothing of GitHub's.
+    """
+    import os
+    import tempfile
+    exe = shutil.which("claude")
+    if not exe:
+        raise RuntimeError("Claude Code is not installed: https://code.claude.com/docs/en/setup")
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        env = {k: os.environ[k] for k in KEPT if k in os.environ}
+        if token := os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"):
+            env |= dict(CLAUDE_CODE_OAUTH_TOKEN=token, HOME=d, USERPROFILE=d, CLAUDE_CONFIG_DIR=str(Path(d) / "config"))
+        else:
+            env |= {k: os.environ[k] for k in ("HOME", "USER", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "CLAUDE_CONFIG_DIR") if k in os.environ}
+        env |= dict(DISABLE_AUTOUPDATER="1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1", CLAUDE_CODE_MAX_RETRIES="4", CLAUDE_CODE_MAX_OUTPUT_TOKENS="32000")
+        room = Path(d) / "empty"
+        room.mkdir()
+        try:
+            got = subprocess.run([exe, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--model", MODEL, "--effort", "high",
+                                  "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence", "--max-turns", "3",
+                                  "--system-prompt", system, "--json-schema", json.dumps(form)],
+                                 input=told, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, encoding="utf-8", cwd=room, env=env, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            raise RuntimeError("the judge took too long") from None  # no second try: a place can be made to be slow
+    out = []
+    for row in got.stdout.splitlines():
+        try:
+            out.append(json.loads(row))
+        except ValueError:
+            continue
+    return [m for m in out if isinstance(m, dict)]
+
+
+def ask(content: list | str, system: str, form: dict, run=_claude, spare: bool = False) -> dict:
+    """One question to the judge: no tools, no memory, and an answer that is a filled-in form or an error. What it says besides is never shown: it may
+    repeat a stranger's words. `spare`: do not begin either if the plan is nearly used up; what is left is for its owner."""
+    calm = lambda t: t.replace("@", "\uff20")  # Claude Code would read a file for `@its/path`, whoever wrote that, and before any rule about tools (earth.py refuses the sign too)
+    content = calm(content) if isinstance(content, str) else [dict(c, text=calm(c["text"])) if c["type"] == "text" else c for c in content]
+    said = run(json.dumps({"type": "user", "message": {"role": "user", "content": content}}) + "\n", system, form)
+    start = next((m for m in said if m.get("type") == "system" and m.get("subtype") == "init"), {})
+    if not start or (start.get("apiKeySource") not in ("none", "oauth") or set(start.get("tools") or []) - {"StructuredOutput"} or start.get("mcp_servers")):
+        raise RuntimeError("Claude Code did not start as it should: on a plan, and with no tools")
+    limits = [m.get("rate_limit_info") or {} for m in said if m.get("type") == "rate_limit_event"]
+    if any(q.get("status") == "rejected" or q.get("isUsingOverage") or q.get("overageInUse") for q in limits):
+        raise Later("the plan is used up for now")  # and what is paid for on top of it is never touched twice
+    if spare and any(q.get("status") == "allowed_warning" for q in limits):
+        raise Later("the plan is nearly used up, and the rest is for its owner")
+    end = next((m for m in reversed(said) if m.get("type") == "result"), None)
+    wrong = {m["error"] for m in said if m.get("type") == "assistant" and m.get("error")}
+    if end is None or end.get("is_error") or not isinstance(end.get("structured_output"), dict):
+        if wrong & set(BUSY) or end and (end.get("api_error_status") or 0) in (429, 500, 502, 503, 504, 529):
+            raise Later("the judge is busy")
+        if wrong & set(OURS):
+            e = Later(f"Claude Code could not sign in ({', '.join(sorted(wrong))}): run `claude setup-token` again and store the new token")
+            e.ours = True
+            raise e
+        raise RuntimeError(f"the judge gave no answer ({', '.join(sorted(map(str, wrong))) or 'no form'})")
+    u = end.get("usage") or {}
+    return dict(end["structured_output"], tokens=[sum(u.get(k) or 0 for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")), u.get("output_tokens") or 0])
+
+
+def judge(folder: Path, job: dict, run=_claude) -> dict:
     """The whole hearing: the words, and the pictures twice. Writes verdict.json, which holds none of the stranger's words and none of the judge's own."""
     import base64
     n = len(json.loads((folder / "drawn.json").read_text())["views"])
     place = earth.read(job["text"].encode(), job["path"])
     form = {"type": "object", "properties": {"worst": {"type": "string", "enum": list(BAD_WORDS)}}, "required": ["worst"], "additionalProperties": False}
-    words = ask("The texts, one a line, as JSON:\n" + json.dumps(said(place, job["news"]), ensure_ascii=False, indent=0), WORDS, form, client)
+    texts = json.dumps(said(place, job["news"]), ensure_ascii=False, indent=0)
+    words = ask([{"type": "text", "text": t} for t in ("The texts, one a line, as JSON:\n" + texts, "Those were the texts. Fill in the form.")], WORDS, form, run, spare=True)  # a small question first, which also tells whether there is room for the large ones
     heard, tokens = [], words.pop("tokens")
+    if words.get("worst") not in BAD_WORDS:
+        raise ValueError("the form was not filled in as it should be")
     if words["worst"] == "none":
         for k, order in enumerate(rounds(n)[:ROUNDS]):
             content = []
             for name, p in sheet(folder, order, folder / f"round-{k + 1}"):
                 content += [{"type": "text", "text": name}, {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": base64.standard_b64encode(p.read_bytes()).decode()}}]
-            got = ask(content + [{"type": "text", "text": f"There are {n} pairs. Fill in the form for each."}], ASKED, _form(n), client)
+            got = ask(content + [{"type": "text", "text": f"There are {n} pairs. Fill in the form for each."}], ASKED, _form(n), run)
             tokens = [a + b for a, b in zip(tokens, got.pop("tokens"))]
             heard.append(unblind(got, order))
     v = dict(words=words["worst"], rounds=heard, tokens=tokens, by=MODEL)
@@ -454,7 +524,7 @@ def unblind(got: dict, order: list[bool]) -> list[dict]:
 # ------------------------------------------------------------------------------------------------ the rules
 
 def decide(job: dict, drawn: dict | None = None, verdict: dict | None = None) -> dict:
-    """What becomes of a place: merge, change (its maker can put it right) or person (somebody has to look), and why, in our own words."""
+    """What becomes of a place: merge, change (its maker can put it right), person (somebody has to look) or later (the judge could not be asked), and why, in our own words."""
     out = lambda state, *why: dict(state=state, why=list(why))
     if job["state"] != "draw":
         return out(job["state"], *job["why"])
@@ -471,6 +541,10 @@ def decide(job: dict, drawn: dict | None = None, verdict: dict | None = None) ->
         return out("person", "too few open photos of the place were found to judge it by")
     if verdict is None:
         return out("person", "nobody has judged its pictures yet")
+    if verdict.get("failed"):
+        return out("person", "the judge gave no answer that can be used")
+    if verdict.get("later"):
+        return out("later", "the judge is resting; it is looked at again by itself")
     if verdict["words"] != "none":
         return out("person", f"its words need a look: {verdict['words']}")
     R = verdict["rounds"]
@@ -506,7 +580,7 @@ def main(argv=None):
     q.add_argument("--photos", type=Path, help="a folder of open photos with a credits.json, instead of asking Wikimedia Commons")
     s.add_parser("sheets", help="lay out both rounds for a judge who is not the model: DIR/round-1 and round-2; the key stays in DIR/key.json")
     s.add_parser("tally", help="read what that judge wrote: DIR/round-1/answer.json and round-2/answer.json")
-    s.add_parser("judge", help="ask the model (needs credentials for the Claude API, and costs money)")
+    s.add_parser("judge", help="ask Claude Code, on your own Claude plan (signed in, or CLAUDE_CODE_OAUTH_TOKEN)")
     s.add_parser("decide")
     for q in s.choices.values():
         q.add_argument("--dir", type=Path, required=True, help="where a review keeps its things")
@@ -533,7 +607,16 @@ def main(argv=None):
         key, words = have("key.json"), have("words.json") or {}
         keep("verdict.json", dict(words=words.get("worst", "none"), rounds=[unblind(have(f"round-{i + 1}/answer.json"), order) for i, order in enumerate(key)], by="by hand"))
     elif a.step == "judge":
-        judge(a.dir, have("job.json"))
+        (a.dir / "verdict.json").unlink(missing_ok=True)  # not the one of another place
+        try:
+            judge(a.dir, have("job.json"))
+        except Later as e:
+            keep("verdict.json", dict(later=True))
+            sys.exit(f"::error::{e}") if e.ours else print(f"later: {e}")
+            return
+        except (RuntimeError, ValueError) as e:
+            keep("verdict.json", dict(failed=True))
+            print(f"no verdict: {e}")
     if a.step in ("tally", "judge", "decide"):
         d = decide(have("job.json"), have("drawn.json"), have("verdict.json"))
         keep("decision.json", d)

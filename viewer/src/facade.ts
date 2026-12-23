@@ -7,12 +7,12 @@ import {
   smoothstep, sqrt, step, texture, textureLoad, transformNormalToView, varying, vec2, vec3, vec4,
 } from './nodes';
 import { solid } from './casters';
-import { FOR_KEPT, FOR_LIVE } from './sun-maps';
+import { FOR_KEPT, FOR_LIVE, type SunMaps } from './sun-maps';
 import type { Source, WorldDoc } from './load';
 import { sampleLayer, type Layers } from './terrain';
 import type { Sky } from './sky';
 import { noiseTexture } from './noise';
-import { indoors, lampLight, thrownLight } from './lamplight';
+import { indoors, lampLight, mirrored, openSky, thrownLight } from './lamplight';
 import { SHOP_HIGH, lotNode } from './openings';
 import { face as facing, ways } from './facing';
 import { Surfaces } from './materials';
@@ -64,6 +64,11 @@ export class Buildings {
   /** What throws the houses' shadows. Near by, where the sun's maps are drawn in every frame (sun-maps.ts), the houses are cut into squares a fifth as wide as those that are seen:
    *  one basilica is a quarter of a million triangles, and a map 50 m wide would draw them all for one of its corners. */
   readonly casters = new THREE.Group();
+  /** those squares by the large one they were cut from. Midtown Manhattan has four thousand of them, and every picture taken of the world, from the eye or
+   *  from the sun, would ask each whether it is in it. */
+  private readonly near: { group: THREE.Group; ball: THREE.Sphere }[] = [];
+  /** Which of them the sun's near maps are to be shown: called when it is settled where those lie, before they are drawn. */
+  shade(maps: SunMaps): void { for (const { group, ball: { center: c, radius } } of this.near) group.visible = (maps.touches(c.x, c.y, c.z, radius) & 3) > 0; }
 
   static async load(src: Source, doc: WorldDoc, layers: Layers, sky: Sky, lent: Surfaces | null): Promise<Buildings> {
     const out = new Buildings(), b = doc.buildings;
@@ -116,8 +121,12 @@ export class Buildings {
       out.group.add(m);
       if (WHOLE) { m.castShadow = true; continue; }
       out.casters.add(caster(g, mat, FOR_KEPT));
-      if (list.length < 2 && k < 9000 || Math.hypot(box.getCenter(new THREE.Vector3()).x, box.getCenter(new THREE.Vector3()).z) > 1200) out.casters.add(caster(g, mat, FOR_LIVE));
-      else for (const part of finer(g, P3, index, list.map((i) => S.subarray(i * T, i * T + T)))) out.casters.add(caster(part, mat, FOR_LIVE));
+      const near = new THREE.Group();
+      if (list.length < 2 && k < 9000 || Math.hypot(box.getCenter(new THREE.Vector3()).x, box.getCenter(new THREE.Vector3()).z) > 1200) near.add(caster(g, mat, FOR_LIVE));
+      else for (const part of finer(g, P3, index, list.map((i) => S.subarray(i * T, i * T + T)))) near.add(caster(part, mat, FOR_LIVE));
+      near.matrixAutoUpdate = near.matrixWorldAutoUpdate = false; // (they stand where they stand)
+      out.near.push({ group: near, ball: g.boundingSphere });
+      out.casters.add(near);
     }
     return out;
   }
@@ -471,6 +480,12 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const wallR = mix(mix(vec3(0.24, 0.12, 0.08), vec3(0.34, 0.27, 0.18), step(0.45, hutR)), vec3(0.42, 0.40, 0.36), step(0.78, hutR)).mul(sunR.mul(1.5).add(0.55));
         const housesR = mix(mix(wallR, vec3(0.05, 0.055, 0.06), paneR), wallR.mul(0.73), smoothstep(0.5, 1.8, wideR));
         const fres = facing.mul(0.94).add(mix(float(0.085), float(0.24), curtain)).mul(mix(mix(housesR, vec3(0.62, 0.58, 0.54), curtain), vec3(1, 0.97, 0.92), sees)).toVar();
+        // and where the sun lies on the fronts across the way, they burn in the panes of the shaded side, bent as the glass is bent
+        const bent = texture(noiseTexture(), vec2(uu.add(jog), qy.add(rnd.mul(9))).div(1.6)).rg.sub(0.5).mul(mix(float(0.09), float(0.03), curtain)).toVar(), gB = normalize(gN.add(T.mul(bent.x)).add(vec3(0, 1, 0).mul(bent.y))).toVar();
+        const across1 = mirrored(p, view.sub(gB.mul(dot(view, gB).mul(2))), n, p.y.sub(f8.x)).toVar(), burn = across1.w.mul(oneMinus(church)).toVar();
+        const strips = mix(float(1), paneR.mul(-0.75).add(1), smoothstep(1.4, 0.4, wideR));
+        emit.addAssign(across1.rgb.mul(strips).mul(facing.mul(0.85).add(0.13)).mul(burn).mul(glass));
+        fres.mulAssign(oneMinus(burn.mul(0.8)));
         const shade = smoothstep(0.0, 0.32, v1.sub(qy)).mul(0.5).add(0.5);
         emit.addAssign(inside.mul(coat).mul(shade).mul(oneMinus(fres.g)).mul(glass));
         const stuff = mix(wall, trimC, step(0.5, sur).mul(0.7));
@@ -910,7 +925,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
     pR.assign(rough);
     pM.assign(metal);
     pE.assign(emit.add(col.mul(oneMinus(metal)).mul(lampLight(p.add(n.mul(1.2)), p.y.sub(f8.x)).add(thrownLight(p, N0, p.y.sub(f8.x)).mul(ao)))));
-    pA.assign(ao);
+    pA.assign(ao.mul(openSky(p, N0, p.y.sub(f8.x)).mul(0.72).add(0.28)));
     pS.assign(sunny);
     return vec4(max(col, vec3(0)), 1);
   })();

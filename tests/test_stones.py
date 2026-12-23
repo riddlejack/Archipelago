@@ -51,6 +51,15 @@ def test_map_colour_and_beds_together_tell_the_rock(monkeypatch):
         assert stones.choose(place(*seen, []))[0] == kind
 
 
+def test_soft_limestone_lies_low_and_hard_limestone_stands_in_mountains(monkeypatch):
+    monkeypatch.setattr(rock, "named", lambda *a: [])
+    grid = SimpleNamespace(half=5000., cell=50.)
+    for tall, kind in ((90., "limestone"), (1500., "karst")):
+        w = place(-38.6656, 143.105, (.331, .294, .202), .4, [])
+        w.grids, w.origin_elevation, w.ground = [grid], 5., [np.linspace(0, tall, 200)[None].repeat(200, 0)]
+        assert stones.choose(w)[0] == kind
+
+
 def test_a_wall_hardly_seen_has_its_rocks_colour(monkeypatch):
     monkeypatch.setattr(rock, "named", lambda *a: [])
     assert max(stones.usual(place(63.529, -19.513, (.2, .2, .19), .6, []), (.2, .2, .19), .6)) < .14
