@@ -262,7 +262,7 @@ def wall(M, j, s: Side, y1: float, q: Order, look, front: bool, near=True, axes=
                 done.append(uu)
                 if look.grand and front and q.r > 0.8:  # a flat strip shows on either side behind a free column
                     with of_wall(M):
-                        o.pilaster(M, a, d, uu, q.r * 2.9, base, cy, 0.3)
+                        o.pilaster(M, a, d, uu, q.r * 2.7, base, cy, 0.3, rich=False)  # its capital would grow through the column's
                 continue
             if front and q.r > 0.33 and not edge and not axes and look.order and not j.tags.get("arm"):  # the arm of a square leads up to a greater front, and has flat ones
                 n_ = o.out(d)
@@ -449,10 +449,15 @@ def grand_bay(M, a, d, u, b, kind, low, base, Ho, r, near, seed):
     def portal(w, h):  # small columns by the door, carrying a ledge
         door(w, h, 0)
         if near:
+            k = min(w * 0.12, 0.36 * r)  # they are measured against the great ones
+            out_, foot = k + 0.16, low + 0.055 * h
             for e in (-1, 1):
+                c = o.at(a, d, u + e * (w * 0.56 + k), out_)
                 with of_wall(M, False):
-                    o.column(M, o.at(a, d, u + e * w * 0.68, 0.45), low, low + h * 0.92, w * 0.085, "ionic", d, fine=False, sides=14)
-            o.moulding(M, [o.at(a, d, u - w * 0.86), o.at(a, d, u + w * 0.86)], [(0.6, low + h * 0.94), (0.66, low + h * 1.0), (1.0, low + h * 1.02), (1.0, low + h * 1.06), (0, low + h * 1.06)])
+                    o.slab(M, o.square(c, d, k * 1.5), low - 0.3, foot, TRIM)
+                    o.column(M, c, foot, low + h * 0.94, k, "ionic", d, sides=20)
+            x, t = w * 0.56 + k * 2.6, out_ + k
+            o.moulding(M, [o.at(a, d, u - x), o.at(a, d, u + x)], [(t, low + h * 0.94), (t + 0.06, low + h * 1.0), (t + 0.4, low + h * 1.02), (t + 0.4, low + h * 1.06), (0, low + h * 1.06)])
 
     y = base + Ho * 0.665  # the sills; the gables over the windows reach the capitals
     with of_wall(M):

@@ -929,7 +929,7 @@ def cupola(j, M, A, m, look, front):
         pr = o.dome_profile(r * 0.985, y1, rise, 12 if big and first else 6, rr if lamp else 0)
         o.lathe(M, c, pr, max(12, n), skin)
         if near and look.ribs and big and first:  # stone ribs, the seams of the lead, and three rows of round windows under hoods
-            o.great_ribs(M, c, pr, 16, r * 0.052, r * 0.03)
+            o.great_ribs(M, c, pr, 16, r * 0.045, r * 0.03, kind=skin)  # clad in the roof's own metal
             for k in (-1, 0, 1):
                 o.ribs(M, c, pr, 16, 0.07, skin, start=(0.5 + k * 0.2) * o.TAU / 16, proud=0.07)
             Y, R = [p[1] for p in pr], [p[0] for p in pr]
