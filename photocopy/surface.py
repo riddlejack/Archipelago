@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 import shapely
 from scipy import ndimage
@@ -256,6 +258,8 @@ def classify(grid: Grid, wc: np.ndarray | None, slope: np.ndarray, over: dict, s
     natural = ~np.isin(k, (ASPHALT, PAVING, SAND, SNOW, BED))
     # woods hold on to ground that grass would slide off
     holds = np.where(wc == 10, 60, 43) if wc is not None else 43
+    if sat is not None:  # nor has it slid off where it is seen to be green
+        holds = np.maximum(holds, 43 + 11 * greenness(sat, grid.cell))
     steep = natural & (slope > np.tan(np.radians(holds + 4 * wob)))
     k[steep] = ROCK if bank is None else np.where(bank, SOIL, ROCK)[steep]
     if grid.cell <= 8:
@@ -355,6 +359,91 @@ def relight(sat: np.ndarray, k: np.ndarray, ground: np.ndarray, cell: float) -> 
         gain[m] = np.clip(f[0] / np.maximum(lit, 0.36 * f[0]), 0.6, 2.8)
     gain = ndimage.gaussian_filter(gain, 1.0)
     return np.clip(sat * gain[..., None], 0, 1).astype(np.float32)
+
+
+def terraces(h: np.ndarray, cell: float, sat: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """The walls of a hillside cut into steps, and the whole of that hillside, where the survey is fine enough to show them: rows of short steep rises with level ground between,
+    one above another. A rough slope has steep places too, but not a flat one below each."""
+    slope = lambda s: np.hypot(*np.gradient(ndimage.gaussian_filter(h, s / cell), cell))
+    fine, broad = slope(.5), slope(6)
+    rise = (fine > 1.3 * broad + .1) & (fine > .8)
+    tread = fine < .55 * broad
+    k = max(3, int(24 / cell) | 1)
+    share = lambda m: ndimage.uniform_filter(m.astype(np.float32), k)
+    lab, n = ndimage.label(rise, np.ones((3, 3)))
+    rise &= np.array([0] + [np.hypot(*(b.stop - b.start for b in q)) for q in ndimage.find_objects(lab)])[lab] * cell > 9
+    land = (broad > .25) & (broad < 1.3) & (share(rise) > .06) & (share(tread) > .10)
+    if sat is not None:  # sea rocks come in steps as well, and nothing grows on them
+        land &= greenness(sat, cell) > .1
+    return rise & land, ndimage.binary_closing(land, iterations=max(1, int(4 / cell)))
+
+
+def greenness(sat: np.ndarray, cell: float) -> np.ndarray:
+    """0 where the satellite saw bare ground, 1 where it saw it grown over."""
+    s = max(6 / cell, .5)
+    r, g = (ndimage.gaussian_filter(sat[..., i], s) for i in (0, 1))
+    return np.clip((g / np.maximum(r, .004) - .98) / .12, 0, 1)
+
+
+def unshade(sat: np.ndarray, cover: np.ndarray | None, ground: np.ndarray, cell: float, high: float, way: float, crown=None):
+    """Colour and cover with the shadows that hills and cliffs threw on the satellite's morning taken out. `high` degrees up stood the sun, toward `way` (radians
+    from north). What lay in the shade gets the light its lit neighbours had, band by band, since shade is blue as well as dark; and what the
+    map took for woods or water only because it was dark is what lies next to it in the light."""
+    k = max(1, round(4 / cell))
+    n = ground.shape[0] // k * k
+    h = ground[:n, :n].reshape(n // k, k, n // k, k).mean((1, 3)) if k > 1 else ground
+    c, t = cell * k, math.tan(math.radians(high))
+    over = np.zeros_like(h)
+    for s in np.unique(np.round(np.geomspace(1, max(4, min(1800 / c, h.shape[0] / 3)), 40)).astype(int)):
+        j, i = int(round(math.sin(way) * s)), int(round(-math.cos(way) * s))
+        d = math.hypot(i, j) * c
+        a, b = slice(max(0, -i), min(h.shape[0], h.shape[0] - i)), slice(max(0, -j), min(h.shape[1], h.shape[1] - j))
+        over[a, b] = np.maximum(over[a, b], h[a.start + i:a.stop + i, b.start + j:b.stop + j] - d * t - h[a, b])
+    dark = over > .6
+    if not dark.any():
+        return sat, cover
+    f = max(1, round(8 / cell))
+    down = lambda q: q[: q.shape[0] // f * f, : q.shape[1] // f * f].reshape(q.shape[0] // f, f, q.shape[1] // f, f).mean((1, 3))
+    up = lambda q: np.pad(ndimage.zoom(q, f, order=1, grid_mode=True, mode="nearest"), ((0, sat.shape[0] % f), (0, sat.shape[1] % f)), mode="edge") if f > 1 else q
+    if k > 1:
+        dark = np.pad(np.kron(dark, np.ones((k, k), bool)), ((0, sat.shape[0] - n), (0, sat.shape[1] - n)), mode="edge")
+    # its pixels are ten metres wide, and lie up to as much again beside where they should
+    off = ndimage.distance_transform_edt(~dark) * cell
+    lum = sat @ np.array([.3, .6, .1], np.float32)
+    lit, wide = (off > 22).astype(np.float32), 60 / (cell * f)
+    if cover is not None:  # water is dark by itself, and lends its colour to nobody
+        lit[np.isin(cover, (80, 70))] = 0
+    # the foot of a cliff is told by the ground at its foot, and not by the meadow on top
+    low, tall = down(ground), float(np.ptp(ground[off < 60])) + 1e-3
+    step, base = max(8.0, tall / 12), float(ground[off < 60].min())
+    N, D = np.zeros((*low.shape, 3), np.float32), np.zeros_like(low, np.float32)
+    m, colour_ = down(lit), np.stack([down(sat[..., b] * lit) for b in range(3)], -1)
+    for j in range(int(tall / step) + 2):
+        z = base + j * step
+        near = np.exp(-(((low - z) / step) ** 2)) + 1e-3
+        mine = np.clip(1 - np.abs(low - z) / step, 0, 1)
+        if not mine.any():
+            continue
+        D += mine * ndimage.gaussian_filter(m * near, wide)
+        for b in range(3):
+            N[..., b] += mine * ndimage.gaussian_filter(colour_[..., b] * near, wide)
+    light = np.stack([up(N[..., b] / np.maximum(D, 1e-6)) for b in range(3)], -1)
+    sure = up(np.clip(D / .002, 0, 1))
+    shade = (off < 16) & (lum < .6 * (light @ np.array([.3, .6, .1], np.float32)))
+    if cover is not None:
+        shade &= ~((cover == 80) & ~dark)
+    w = shade.astype(np.float32)
+    dim = up(ndimage.gaussian_filter(down(lum * w), wide) / np.maximum(ndimage.gaussian_filter(down(w), wide), 1e-5))
+    # what there is of light and dark within the shade stays; a pixel half out of it was never darker than half
+    own = np.clip(lum / np.maximum(dim, .003), .7, 1.06)[..., None]
+    much = np.clip(ndimage.gaussian_filter(w, 3 / cell) * 1.5, 0, 1) * sure
+    out = sat + np.maximum(light * own - sat, 0) * much[..., None]
+    if cover is not None:
+        wrong = shade & np.isin(cover, (10, 80)) & (True if crown is None else crown < 2.5)
+        if wrong.any():
+            at = ndimage.distance_transform_edt((off <= 16) | (cover == 80), return_distances=False, return_indices=True)
+            cover = np.where(wrong, cover[tuple(at)], cover)
+    return np.clip(out, 0, 1).astype(np.float32), cover
 
 
 def sky_view(surface: np.ndarray, cell: float, reach: float = 60, dirs: int = 12) -> np.ndarray:

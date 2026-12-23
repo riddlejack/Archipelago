@@ -113,6 +113,30 @@ def sharpen(w) -> None:
         w.note("cliffs", "inferred", "", "the survey's points are too far apart to show a face; steep drops were given back their edge, within its own error")
 
 
+def plumb(h: np.ndarray, cell: float, turns: int = 8) -> np.ndarray:
+    """A wall a kilometre high is two or three cells wide on a coarse ring, and where the cells step along it, it is fluted from top to
+    bottom, which low sun draws in black and white. Its contour lines are drawn tight, by half a cell at most, and nothing off the wall changes."""
+    gy, gx = np.gradient(ndimage.gaussian_filter(h, .7), cell)
+    steep = np.hypot(gx, gy)
+    m = np.clip((ndimage.maximum_filter(steep, 3) - 1.1) / .7, 0, 1)
+    if not m.any():
+        return h
+    m = ndimage.gaussian_filter(m, 1).astype(np.float32)
+    out = h.astype(np.float32)
+    for box in ndimage.find_objects(ndimage.label(ndimage.binary_dilation(m > .02, iterations=4))[0]):
+        q, k = out[box].copy(), m[box]
+        if min(q.shape) < 3:
+            continue
+        for _ in range(turns):
+            y, x = np.gradient(q)
+            yy, yx = np.gradient(y)
+            xx = np.gradient(x, axis=1)
+            q += .3 * k * (xx * y * y - 2 * yx * x * y + yy * x * x) / (x * x + y * y + 1e-3)
+        out[box] = q
+    most = .5 * cell * steep
+    return np.clip(out, h - most, h + most).astype(np.float32)
+
+
 def _crags(w) -> bool:
     """Steep bare ground is ledges and short walls, never a smooth ramp; a survey with a point every few metres only cuts their corners
     off. Heights are drawn together into steps, broken along joints, each no taller than what the survey could have missed."""
@@ -227,6 +251,24 @@ def _most(a: np.ndarray, k: int) -> np.ndarray:
 
 # ---------------------------------------------------------------------------------------------------------- where faces are
 
+def _cuts(m: np.ndarray, h: np.ndarray, s: np.ndarray, scope: dict, g) -> np.ndarray:
+    """Which of these faces are a river's cut in its own old bed. A plain laid by a river is gravel under soil, metres deep: where the
+    river turns into it, it stands as steep as earth stands, up to twenty metres high, with flat ground on both sides. Rock stands steeper, or in a hillside."""
+    out = np.zeros_like(m)
+    runs = [(q.geom, 1) for q in scope.get("water", []) if q.props.get("subtype") in ("river", "stream", "canal")]
+    if not m.any() or not runs:
+        return out
+    by = ndimage.distance_transform_edt(surface.rasterize(runs, g) == 0) * g.cell
+    k = int(75 / g.cell) * 2 + 1
+    flat = ndimage.uniform_filter((s < .15).astype(np.float32), k)
+    lab, n = ndimage.label(ndimage.binary_dilation(m, iterations=max(1, int(3 / g.cell))))
+    for i, box in enumerate(ndimage.find_objects(lab)):
+        q = (lab[box] == i + 1) & m[box]
+        if q.any() and np.ptp(h[box][q]) < (22 if by[box][q].min() < 60 else 14) and np.percentile(s[box][q], 95) < 1.75 and np.median(flat[box][q]) > .55 and by[box][q].min() < 120:
+            out[box] |= lab[box] == i + 1
+    return out
+
+
 def banks(w, g: Grid, h: np.ndarray, scope: dict) -> np.ndarray:
     """Where a steep drop is a bank of earth and not a face of rock: low, in land that is flat or rolling, away from the sea and
     from any rock on the map. Rivers cut such banks in their own mud and gravel."""
@@ -252,7 +294,7 @@ def banks(w, g: Grid, h: np.ndarray, scope: dict) -> np.ndarray:
 def find(w) -> None:
     """`w.data["cliff"][r]`: True on a rock face, for the near and middle rings (and the finer sheet), and `w.data["bank"][r]`
     where steep ground is only earth."""
-    w.data["cliff"], w.data["cliff_steep"], w.data["bank"] = {}, {}, {}
+    w.data["cliff"], w.data["cliff_steep"], w.data["bank"], earth = {}, {}, {}, False
     cov1, sand1 = w.data["covers"][1], w.data.get("sand", {}).get(1)
     for r in SHEETS:
         g, h = grid(w, r), ground(w, r)
@@ -277,6 +319,17 @@ def find(w) -> None:
         no |= (surface.rasterize([(q.geom.buffer(2), 1) for q in scope.get("building", [])], g) > 0) & (s < 2)
         if sand is not None:
             no |= sand & (s < .8)
+        sat = w.data["sats"][0] if r == 0 else over_sheet(w, w.data["sats"][1])
+        if sat is not None:  # a hillside seen green from above has its soil yet, and the steps in it are terrace walls and not crags
+            wide = ndimage.gaussian_filter(h, 5 / g.cell)
+            wide = np.hypot(*np.gradient(wide, g.cell))
+            no |= (surface.greenness(sat, g.cell) > .5) & (wide < 1.35) & (s < 2.4)
+        if r == 0 and np.median(w.data["native"][0]) <= 1.2:
+            walls, land = surface.terraces(h, g.cell, sat)
+            if walls.sum() * g.cell**2 > 300:
+                w.data["terraces"] = walls, land
+                no |= land
+                w.note("terraces", "surveyed", "", f"{land.sum() * g.cell**2 / 1e4:.1f} ha of hillside cut into steps, as the survey has them; that dry stone holds them up is inferred")
         leaf = w.data.get("canopy") or [None] * 2  # woods hold on to very steep ground, and hide what is under them
         leaf = [None if q is None else (q.top > 3.5) & (q.cover > .3) for q in leaf[:2]]
         leaf = leaf[0] if r == 0 else over_sheet(w, leaf[1])
@@ -291,12 +344,22 @@ def find(w) -> None:
             size = np.bincount(lab.ravel())
             size[0] = 0
             m = (size * g.cell**2 > (60 if r == 0 else 160))[lab]
+        cut = _cuts(m, h, s, scope, g)
+        if cut.any():
+            m, shelf, earth = m & ~cut, shelf & ~cut, True
+            w.data["bank"][r] = bank | (ndimage.distance_transform_edt(~cut) * g.cell < 15) & ~m  # its ends are lower, and earth too
+        reef = w.data.get("reef", {}).get(r)
+        if reef is not None:  # rocks in the surf are rock all over, however low
+            reef = reef & (h > .7 - w.origin_elevation) & ~no
+            m, shelf = m | reef, shelf | reef
         t = np.clip((s - STEEP[0]) / (STEEP[1] - STEEP[0]), 0, 1)
         t = np.where(ndimage.binary_dilation(m, iterations=1) & ~no, np.maximum(t * t * (3 - 2 * t), shelf * .7), 0)
         w.data["cliff"][r] = m & (t > .3)
         w.data["cliff_steep"][r] = np.maximum(ndimage.gaussian_filter(t.astype(np.float32), .7), t.astype(np.float32))  # a sheer wall may be one cell wide
     w.data["cliff"][1] = under_sheet(w, w.data["cliff"][WIDE], "mean") > .4
-    w.data["bank"][1] = under_sheet(w, w.data["bank"][WIDE], "mean") > .5
+    w.data["bank"][1] = under_sheet(w, w.data["bank"][WIDE], "mean") > .4
+    if earth:
+        w.note("river banks", "inferred", "", "low cuts in flat ground beside a river are drawn as earth, not rock; their shape is the survey's")
 
 
 # ----------------------------------------------------------------------------------------------------------- what is on them
@@ -645,12 +708,12 @@ def _undercut(look, rock: Rock, h, X, Z, v: float, w, r):
     k = int(14 / v) * 2 + 1
     lo, hi = ndimage.minimum_filter(h, k), ndimage.maximum_filter(h, k)
     tall = hi - np.maximum(lo, sea)
-    far = np.clip((sea + 13 - lo) / 5, 0, 1) * np.clip((tall - 10) / 14, 0, 1) * min(1, look["native"] / 5)
+    far = np.clip((sea + 13 - lo) / 5, 0, 1) * np.clip((tall - 10) / 14, 0, 1) * min(1, look["native"] / 3)
     far = far * np.clip(np.hypot(X, Z) / 30 - 1, 0, 1)  # nothing pushed out under the photographer's feet
     if far.max() < .1:
         return None
     n = rock.n
-    far = 5 * ndimage.gaussian_filter(far, 2 / v) * np.clip(n[2](X / 34, X * 0 + .3, Z / 34) * 1.5 + .5, 0, 1)
+    far = 5 * ndimage.gaussian_filter(far, 2 / v) * np.clip(n[2](X / 34, X * 0 + .3, Z / 34) * 1.5 + .75, 0, 1)
     g = look["grid"]
     gx, gz = np.gradient(g.sample(_smooth(w, r, 5 / g.cell), X, Z), v)
     m = np.maximum(np.hypot(gx, gz), .05)
@@ -695,6 +758,8 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look):
     c = c * (1 - grey[:, None]) + (c.mean(1, keepdims=True) * np.array([.98, 1, .97]) * .95) * grey[:, None]
     # soil at the brink, as red as the subsoil is, and whatever grows on the ledges
     cap = np.clip(1.25 - under / (1.2 + 2.6 * B * (1 + n[0](x / 14, y * 0, z / 14)) + .3), 0, 1) * (.35 + .65 * B)
+    # a shoulder that leans back is earth still, all the way over to where the wall starts
+    cap = np.maximum(cap, np.clip((N[:, 1] - .38) / .2, 0, 1) * np.clip(1.6 - under / 9, 0, 1) * B)
     soil = tint * np.array([.66, .50, .40])
     c = c * (1 - cap[:, None] * .75) + soil * cap[:, None] * .75
     plant = look["green"]
@@ -781,12 +846,20 @@ def skin(w, log=None) -> None:
         gr = np.isin(cls, (surface.GRASS, surface.SCRUB, surface.FOREST)) & (c[..., 1] > c[..., 0] * .98)
         native = float(np.median(w.data["sheet"]["native"] if r == WIDE else w.data["native"][0]))
         looks[r] = dict(bare=None, steep=w.data["cliff_steep"][r], land=c, land_grid=w.grids[q], grid=g, native=native, top=_most(ground(w, r), max(3, int(26 / g.cell) | 1)), sea=-w.origin_elevation if w.data.get("ocean") else None, green=np.median(c[gr], 0) if gr.mean() > .01 else None,
-                        loose=1.0 + .6 * float(np.clip((native - 2) / 4, 0, 1)))
+                        loose=float(np.interp(native, [.5, 1, 2.5, 6], [.35, .45, 1, 1.6])))  # what a fine survey does not show is not there
     tint = _tint(w, 0 if face[0].any() else 1, b)
     beds = _layers(w)
     for q in looks.values():
         q["layers"] = beds
     looks[WIDE]["bare"] = bare.astype(np.float32)
+    if face[0].any():  # what looks out between the skin and the ground is the same rock
+        c = w.data["colours"][0]
+        k = c.shape[0] // face[0].shape[0]
+        m = np.kron(ndimage.binary_dilation(face[0], iterations=2), np.ones((k, k), bool)) & (w.data["classes"][0] == surface.ROCK)
+        own = np.clip(c[m].mean(1, keepdims=True) / max(float(np.median(c[m])), 1e-3), .75, 1.25)
+        c = c.copy()
+        c[m] = tint * own * .85
+        w.data["colours"][0] = c
 
     def one(q):
         (r, x0, z0, side, _, _), v = q
