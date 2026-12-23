@@ -622,14 +622,14 @@ def _stacks(j, M, p, d, L, g, n):
 
 
 def _pediment(M, p, d, L, top, tall, out):
-    """A round gable standing on the middle of a cornice: a thick moulded rim, a row of blocks under it, a face set deep in it, and a barrel of roof behind."""
+    """A round gable standing on the middle of a cornice: a thick moulded rim, a row of blocks under it, a face set deep in it; it is a board of tin with nothing behind it."""
     r, n = min(.36 * L, 3.4), 24
     nx, nz = -d[1], d[0]
     at = lambda s, y, o: (p[0] + d[0] * s + nx * o, y, p[1] + d[1] * s + nz * o)
     a = np.linspace(math.pi, 0, n + 1)
     flat, wide = .58, min(.36 * tall, .4)  # lower than a half circle
     ring = lambda R: [(L / 2 + R * math.cos(t), top + flat * R * math.sin(t)) for t in a]
-    O, I, front, back, face = ring(r), ring(r - wide), out * .95, -2.4, -.35
+    O, I, front, back, face = ring(r), ring(r - wide), out * .95, -.5, -.3
     for (s0, y0), (s1, y1), (S0, Y0), (S1, Y1) in zip(O, O[1:], I, I[1:]):
         M.face([at(S0, Y0, front), at(S1, Y1, front), at(s1, y1, front), at(s0, y0, front)], (nx, 0.0, nz), TRIM)
         k = math.hypot(s1 - s0, y1 - y0)

@@ -517,7 +517,7 @@ def inscribe(M, a, d, u, y, h, text, room=1e9, o=0.02, kind=IRON, back=None):
     if not any(signs):
         return
     h = min(h, room / sum(wide))
-    gap = min(0.55, (room / h - sum(wide)) / len(text)) if room < 1e8 else 0.0  # on a long frieze they stand apart to fill it
+    gap = min(0.95, (room / h - sum(wide)) / len(text)) if room < 1e8 else 0.0  # on a long frieze they stand apart to fill it
     start, pen = np.cumsum([0.0] + [w + gap for w in wide]), sum(wide) + gap * len(text)
     lines = [g + (x, 0) for x, got in zip(start, signs) for g in got]
     n = out(d)
@@ -526,7 +526,7 @@ def inscribe(M, a, d, u, y, h, text, room=1e9, o=0.02, kind=IRON, back=None):
         P = lambda x, v: (*(q := at(a, d, u + (x - pen / 2) * h, off))[:1], y + v * h, q[1])
         for p, q in zip(g, g[1:]):
             t = (q - p) / max(np.hypot(*(q - p)), 1e-6)
-            w = .075 if abs(t[1]) > .5 and t[0] * t[1] <= .02 else .045
+            w = .092 if abs(t[1]) > .5 and t[0] * t[1] <= .02 else .055
             e, f = np.array([-t[1], t[0]]) * w, t * .03
             M.face([P(*v) for v in (p - f - e, q + f - e, q + f + e, p - f + e)], (n[0], 0, n[1]), kind)
 

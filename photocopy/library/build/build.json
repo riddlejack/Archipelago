@@ -880,22 +880,22 @@
     "skin": "clapboard"
    },
    "colour": [
-    0.7251,
-    0.6968,
-    0.6204
+    0.7342,
+    0.7061,
+    0.6289
    ],
    "rough": 0.6,
    "turns": false,
    "sizes": [
     {
-     "metres": 1.92,
-     "depth": 0.01622,
-     "level": 0.5306,
+     "metres": 2.88,
+     "depth": 0.01651,
+     "level": 0.5256,
      "files": {
       "colour": "wood-clapboard.webp",
       "relief": "wood-clapboard-relief.webp"
      },
-     "bytes": 84024
+     "bytes": 67656
     }
    ]
   },
