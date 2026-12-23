@@ -124,3 +124,17 @@ def test_tar_stops_at_a_brick_street():
     assert tar.contains(shapely.Point(-45, -30)) and tar.contains(shapely.Point(0, 0))  # but the crossing is of tar
     bricks = shapely.union_all([shapely.Polygon(np.concatenate([q[:, :2], (q[:, :2] + q[:, 2:4] * q[:, 4:5])[::-1]])) for r in w.data["kerb_runs"] if (q := rows(w, r))[:, 5].max() < .05])
     assert bricks.contains(shapely.Point(-45, 0).buffer(1.5))
+
+
+def test_a_street_is_cut_by_an_area_with_bits_hanging_on_it(monkeypatch):
+    from shapely.geometry.base import BaseGeometry
+    whole = BaseGeometry.difference
+
+    def awkward(a, b, *more):  # as the library does with some streets round St Peter's Square
+        if b.geom_type == "GeometryCollection":
+            raise shapely.errors.GEOSException("Unable to determine overlay result geometry dimension")
+        return whole(a, b, *more)
+    monkeypatch.setattr(BaseGeometry, "difference", awkward)
+    square = shapely.GeometryCollection([shapely.box(0, 0, 4, 4), shapely.LineString([(6, 0), (6, 4)])])
+    line = shapely.LineString([(-2, 2), (9, 2)])
+    assert paving._less(line, square).length == pytest.approx(7)
