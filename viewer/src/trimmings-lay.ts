@@ -470,7 +470,7 @@ export class Layout {
     }
     const y0 = w.first + step, shop = w.low === SHOPS, foot = shop ? w.first - 0.25 : Math.max(w.ground, this.level(a + 0.4, D)) + 2.75; // over a shop it is kept drawn up, clear of the sign
     if (shop || y0 - foot > 0.6) this.cut(CUT.ladder, a + 0.42, foot, D - 0.09, 0.44, y0 + (shop ? 1.9 : 0.9) - foot, c, R);
-    if (w.f.flat) {
+    if (w.f.flat && !w.f.iron && this.house(51) < 0.45) { // from the top one a ladder to the roof, on some
       const y = w.first + last * w.storey + step, top = w.first + w.floors * w.storey + Math.max(w.f.tall, 0.2) + 0.95, z = Math.min(0.98, Math.max(0.6, w.f.out + 0.12));
       if (top - y < 8) this.cut(CUT.ladder, b - 0.45, y, z, 0.42, top - y, c, R);
     }
