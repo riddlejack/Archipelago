@@ -44,8 +44,8 @@ for (const [i, w] of want.entries()) {
     const a = window.photocopy, d = a.doc.photos[i], view = document.getElementById('view');
     // three.js draws the scene for its later passes once per browser frame: two draws in one frame would mix old depth with new colour
     const frame = () => new Promise((r) => requestAnimationFrame(r));
-    const grab = async () => {
-      for (let k = 0; k < 2; k++) { await frame(); a.draw(); }
+    const grab = async (n = 2) => {
+      for (let k = 0; k < n; k++) { await frame(); a.draw(); }
       const c = new OffscreenCanvas(view.width, view.height), g = c.getContext('2d', { willReadFrequently: true });
       g.drawImage(view, 0, 0);
       return g.getImageData(0, 0, c.width, c.height);
@@ -116,18 +116,27 @@ for (const [i, w] of want.entries()) {
     p.fade.value = 1;
     const { yaw, position } = d.pose, s = 2.5, t = (yaw * Math.PI) / 180;
     a.pose({ ...d.pose, position: [position[0] + Math.cos(t) * s, position[1] + 0.8, position[2] + Math.sin(t) * s] });
-    const aside = await grab();
+    const aside = await grab(12); // the picture is built up over a few frames, and one has just jumped
     res.stills.aside = still();
-    const stuck = [], loose = [];
+    // where something stood before a point the photo leaves its rim to the world, which is lit as the place was and not as the photo is:
+    // so a point may show the photo of itself, or the world, or some of both, but never the photo of anything else
+    p.fade.value = p.up.value = 0;
+    const plain = await grab(12);
+    p.up.value = 1;
+    const stuck = [], loose = [], whole = [];
     const mean = (im, x, y, k) => { let m = 0; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) m += at(im, x + i, y + j, k); return m / 9; };
     for (const q of w.points) {
       const e = spot(q[0], q[1], q[2]), x = Math.floor(e[0]), y = Math.floor(e[1]), u = Math.floor(q[3]), v = Math.floor(q[4]);
       if (e[2] < 1 || x < 3 || y < 3 || x > W - 4 || y > H - 4) continue;
-      if (u < W * 0.05 || v < H * 0.05 || u > W * 0.95 || v > H * 0.95) continue;
-      stuck.push(Math.max(...[0, 1, 2].map((k) => Math.abs(mean(aside, x, y, k) - mean(real, u, v, k)))));
+      if (Math.min(u / W, v / H, 1 - u / W, 1 - v / H) < 0.18) continue; // (the edge of the photo wears away on purpose, this far in)
+      const is = [0, 1, 2].map((k) => mean(aside, x, y, k)), own = [0, 1, 2].map((k) => mean(real, u, v, k)), bare = [0, 1, 2].map((k) => mean(plain, x, y, k));
+      const way = own.map((c, k) => c - bare[k]), t = Math.min(1, Math.max(0, way.reduce((m, c, k) => m + c * (is[k] - bare[k]), 0) / (way.reduce((m, c) => m + c * c, 0) || 1)));
+      stuck.push(Math.max(...is.map((c, k) => Math.abs(c - bare[k] - way[k] * t))));
+      if (Math.hypot(...way) > 12) whole.push(1 - t);
       loose.push(Math.hypot(x - (u - off[0]), y - (v - off[1])));
     }
     res.stuck = share(stuck, 0.8);
+    res.worn = whole.length ? median(whole) : 0;
     res.moved = median(loose);
     res.checked = stuck.length;
     return res;
@@ -138,6 +147,7 @@ for (const [i, w] of want.entries()) {
   check('  its colours are its own to', r.colour, 3, ' of 255');
   if (r.columns) check('  the world\'s skyline is under the photo\'s to', r.skyline, 2, ' px');
   check('  from the side it is still on the same ground to', r.stuck, 10, ' of 255');
+  check('  and covers what it saw but for', r.worn * 100, 15, ' %');
   if (r.checked < 50) bad.push('too few points to say');
   if (out) for (const [k, v] of Object.entries(r.stills)) writeFileSync(`${out}/photo-${i + 1}-${k}.jpg`, Buffer.from(v.split(',')[1], 'base64'));
 }

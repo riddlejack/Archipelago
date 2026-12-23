@@ -45,11 +45,11 @@ export class Grain {
   }
   readonly rough: number;
 
-  /** How much each size shows where a pixel covers `foot` metres: it comes in once a fair part of it can be made out, and the greatest goes
-   *  again when the skin has come. */
+  /** How much each size shows where a pixel covers `foot` metres: it comes in once a fair part of it can be made out, and the one
+   *  drawn larger than life goes again as the wall itself comes. */
   private shows(foot: N): N[] {
-    const [a, ...rest] = this.steps.map((s) => smoothstep(s.metres / 110, s.metres / 420, foot)), next = this.steps[2].metres;
-    return [a.mul(smoothstep(next / 420, next / 110, foot)), ...rest];
+    const [a, ...rest] = this.steps.map((s) => smoothstep(s.metres / 110, s.metres / 420, foot)), next = this.steps[1].metres;
+    return [a.mul(smoothstep(next / 700, next / 160, foot)), ...rest];
   }
 
   /** From which sides point `p` of a face that looks towards `n` is dressed: two directions along a wall and one from above, with how much of each. */

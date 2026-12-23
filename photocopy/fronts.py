@@ -443,7 +443,7 @@ def _standing(w, W: list[Wall], ids: np.ndarray, small: Camera, u: dict | None, 
                     continue
                 solid = r[~through[r, c]]
                 top = float(y[solid[-1]]) if len(solid) else 0.0 if r[0] < 5 else float(y[r[0]])
-                got.append((top if through[r[-1], c] else a.h, y[r[-1]] - top > max(3.0, 0.15 * a.h) and through[r[-1], c]))
+                got.append((top if through[r[-1], c] else a.h, y[r[-1]] - top > max(3.0, min(0.15 * a.h, 0.6 * (y[r[-1]] - y[r[0]]))) and through[r[-1], c]))
             if got:
                 tops += [g[0] for g in got]
                 bare += [g[1] for g in got]

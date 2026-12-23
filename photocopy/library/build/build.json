@@ -170,41 +170,6 @@
    ]
   },
   {
-   "id": "stone-travertine",
-   "name": "Roman travertine, great blocks laid along their beds, tight joints",
-   "for": {
-    "skin": "ashlar",
-    "families": [
-     "church",
-     "civic"
-    ],
-    "regions": [
-     "IT",
-     "VA"
-    ],
-    "both": true
-   },
-   "colour": [
-    0.608,
-    0.5294,
-    0.4032
-   ],
-   "rough": 0.8,
-   "turns": false,
-   "sizes": [
-    {
-     "metres": 2.4,
-     "depth": 0.00544,
-     "level": 0.692,
-     "files": {
-      "colour": "stone-travertine.webp",
-      "relief": "stone-travertine-relief.webp"
-     },
-     "bytes": 505824
-    }
-   ]
-  },
-  {
    "id": "stone-sandstone",
    "name": "Sandstone ashlar, tooled, bedded and scaling",
    "for": {
@@ -261,32 +226,6 @@
       "relief": "stone-brownstone-relief.webp"
      },
      "bytes": 176870
-    }
-   ]
-  },
-  {
-   "id": "stone-golden",
-   "name": "Honey coloured limestone, roughly squared, in lime",
-   "for": {
-    "skin": "ashlar"
-   },
-   "colour": [
-    0.5302,
-    0.3975,
-    0.2131
-   ],
-   "rough": 0.92,
-   "turns": false,
-   "sizes": [
-    {
-     "metres": 2.2,
-     "depth": 0.0277,
-     "level": 0.6016,
-     "files": {
-      "colour": "stone-golden.webp",
-      "relief": "stone-golden-relief.webp"
-     },
-     "bytes": 336758
     }
    ]
   },

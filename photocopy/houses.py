@@ -102,8 +102,8 @@ def dressed(t: dict | None, f: fa.Family) -> fa.Family:
     if "hoods" in q:
         n["surround"] = ROUND[q["hoods"]]
     if q.get("laid"):
-        from . import facing, library
-        skin = next((k["for"]["skin"] for k in library.surfaces(facing.PACK)["kinds"] if k["id"] == q["laid"]), None)
+        from . import facing
+        skin = facing.kinds()[q["laid"]]["for"]["skin"] if q["laid"] in facing.kinds() else None
         n["skin"] = next((k for k, v in facing.SKINS.items() if v == skin), f.skin)
     return replace(f, **n, told=True, pitched=0.0 if "cornice" in q else f.pitched, projecting=0.0 if "bay" in q else f.projecting)
 

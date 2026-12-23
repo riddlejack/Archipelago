@@ -35,9 +35,9 @@ export class NearFace {
   constructor(private readonly grain: Grain, private readonly px: number, make: (s: Skin) => THREE.MeshStandardNodeMaterial) {
     this.tex = new THREE.DataTexture(this.rows, ROW * 16, MOST / 16, THREE.RGBAFormat, THREE.FloatType);
     this.tex.needsUpdate = true;
-    const nk = varyingProperty('vec4', 'nfN'), paint = varyingProperty('vec4', 'nfP'), way = varyingProperty('vec4', 'nfW'), at = varyingProperty('vec3', 'nfA'), p2 = varyingProperty('vec3', 'nfB'), n2 = varyingProperty('vec3', 'nfC'), gk = varyingProperty('vec3', 'nfG');
-    const mat = make({ nk, paint, way: px ? way : null, gk: vec4(gk, 0), at, p2, n2: normalize(n2) });
-    mat.positionNode = this.place(nk, paint, way, gk, at, p2, n2);
+    const nk = varyingProperty('vec4', 'nfN'), paint = varyingProperty('vec4', 'nfP'), way = varyingProperty('vec4', 'nfW'), who = varyingProperty('vec2', 'nfO'), at = varyingProperty('vec3', 'nfA'), p2 = varyingProperty('vec3', 'nfB'), n2 = varyingProperty('vec3', 'nfC'), gk = varyingProperty('vec3', 'nfG');
+    const mat = make({ nk, paint, way: px ? way : null, who: px ? who : null, gk: vec4(gk, 0), at, p2, n2: normalize(n2) });
+    mat.positionNode = this.place(nk, paint, way, who, gk, at, p2, n2);
     for (const n of CUTS) {
       const p: number[] = [], idx: number[] = [], m = n + 1;
       for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) p.push(i / n, j / n, 0);
@@ -49,7 +49,7 @@ export class NearFace {
       const g = new THREE.InstancedBufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
       g.setIndex(idx);
-      const slot = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 2), 2), ends = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 4), 4);
+      const slot = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 4), 4), ends = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 4), 4);
       for (const q of [slot, ends]) q.setUsage(THREE.DynamicDrawUsage);
       g.setAttribute('nfSlot', slot);
       g.setAttribute('nfEnds', ends);
@@ -77,8 +77,8 @@ export class NearFace {
     })();
   }
 
-  private place(nk: N, paint: N, way: N, gk: N, at: N, p2: N, n2: N): N {
-    const slot = attribute('nfSlot', 'vec2') as N, ends = attribute('nfEnds', 'vec4') as N;
+  private place(nk: N, paint: N, way: N, who: N, gk: N, at: N, p2: N, n2: N): N {
+    const slot = attribute('nfSlot', 'vec4') as N, ends = attribute('nfEnds', 'vec4') as N;
     return Fn(() => {
       const uv = vec2(positionGeometry.xy).toVar(), own = slot.y;
       // along an edge shared with a coarser square, corners go where that one has them
@@ -99,6 +99,7 @@ export class NearFace {
       paint.assign(lay(four(2)));
       const w = lay(four(3)).toVar();
       way.assign(w);
+      who.assign(slot.zw);
       const face = normalize(lay(P.map((q) => vec3(q.w.div(65536).floor(), q.w.div(256).floor().mod(256), q.w.mod(256)).sub(127)))).toVar();
       gk.assign(face);
       at.assign(p);
@@ -187,7 +188,8 @@ export class NearFace {
         for (let a = 0; a < 4; a++) { R[o + 4 + a] = M[v * 4 + a] / 127; R[o + 8 + a] = C[v * 4 + a] / 255; R[o + 12 + a] = W ? W[v * 4 + a] / 127 : 0; }
       });
       const m = this.meshes[f.cut], n = count[f.cut]++;
-      m.slot.setXY(n, s, CUTS[f.cut]);
+      const O = g.getAttribute('who')?.array as Float32Array | undefined;
+      m.slot.setXYZW(n, s, CUTS[f.cut], O ? O[f.v[0] * 2] : 255, O ? O[f.v[0] * 2 + 1] : 255);
       const e = [0, 1, 2, 3].map((i) => edge.get(key(P, f.v[i], f.v[(i + 1) % 4])) ?? CUTS[f.cut]);
       m.ends.setXYZW(n, e[0], e[1], e[2], e[3]);
     });
