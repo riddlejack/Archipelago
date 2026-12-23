@@ -92,6 +92,7 @@ def growing(w: World, W: Writer, doc: dict) -> None:
         if held:
             doc["trees"]["library"], size = library.lend(held, W.out)
             W.bytes += size
+    doc["overlooked"] = [m["over"] for m in w.data.get("gone", {}).values() if m.get("over")]
     doc["plants"] = plants.pack(w, W)
     W.bytes += tufts.lend(doc["plants"], floor.shares(w.data["classes"][0]), W.out)
     doc["flora"] = doc["plants"].pop("flora", None)  # the names, for people; the viewer grows from the rest

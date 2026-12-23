@@ -274,7 +274,7 @@ def stand(u: dict, world, image: np.ndarray, alpha: np.ndarray, shown: dict | No
             continue
         over = [float(e[1] - np.ravel(world.height(e[0], e[2]))[0]) for e in E]
         level = abs(E[1][1] - E[0][1]) < 0.3 * long
-        if max(over) < 0.55 or level and max(over) < 0.9 and rad.mean() > 0.08:  # a bank of grass, the kerb
+        if max(over) < 0.55 or level and rad.mean() > 0.08 and (max(over) < 0.9 or max(over) < 1.8 and rad.max() > 1.55 * rad.min()):  # a bank of grass, the kerb
             continue
         # a foot in the grass, or past the edge of the photo, stands on the ground all the same
         on_past = _foot(E, bool(s.cut[0]), world)

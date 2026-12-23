@@ -105,6 +105,15 @@ export class Furniture {
     return s;
   }
   take(x: number, z: number, r: number, lamp = false): void { this.taken.add(x, z, { x, z, r, lamp }); }
+  /** Where a photo looks out over whatever would stand tall: nothing is made up that it shows not to be there. */
+  private overlooked(x: number, z: number): boolean {
+    this.seen ??= (this.doc.overlooked ?? []).map((o) => ({ ...o, on: Uint8Array.from(atob(o.bits), (c) => c.charCodeAt(0)) }));
+    return this.seen.some((o) => {
+      const i = Math.floor((x - o.x) / o.cell), j = Math.floor((z - o.z) / o.cell), k = j * o.n + i;
+      return i >= 0 && j >= 0 && i < o.n && j < o.n && ((o.on[k >> 3] >> (7 - (k & 7))) & 1) === 1;
+    });
+  }
+  private seen: { x: number; z: number; cell: number; n: number; on: Uint8Array }[] | null = null;
   clear(x: number, z: number, r: number): boolean {
     let ok = true;
     this.taken.near(x, z, r + 3, (t) => { if (Math.hypot(t.x - x, t.z - z) < r + t.r) ok = false; });
@@ -295,7 +304,7 @@ export class Furniture {
         if (this.lit.has(a.road)) { left--; continue; }
         const kind = this.style({ x: n.x, z: n.z }, a.road), at = this.kerb(a.road, a.end ? L - a.cut - 4.6 : a.cut + 4.6, wired ? -wired : (a.end ? 1 : -1) * this.keep, 0.55);
         id++;
-        if (kind === 'wall' || kind === 'span' || (known && this.mappedNear(at.x, at.z)) || !this.open(at.x, at.z, a.road) || !this.clear(at.x, at.z, 0.45) || this.lampNear(at.x, at.z, 15)) continue;
+        if (kind === 'wall' || kind === 'span' || (known && this.mappedNear(at.x, at.z)) || !this.open(at.x, at.z, a.road) || !this.clear(at.x, at.z, 0.45) || this.overlooked(at.x, at.z) || this.lampNear(at.x, at.z, 15)) continue;
         this.lamp(kind, at, id + 7000);
         this.count.filled++;
         left--;
@@ -318,7 +327,7 @@ export class Furniture {
         if (kind === 'wall') { const w = this.onWall(r, s, side) ?? this.onWall(r, s, -side); if (w && !this.lampNear(w.x, w.z, 12)) this.lamp('wall', w, id), this.count.filled++; continue; }
         for (const d of [0, 1.5, -1.5, 3, -3, 5, -5]) {
           at = this.kerb(r, s + d, side, 0.55);
-          if (!this.open(at.x, at.z, r) || !this.clear(at.x, at.z, 0.5) || this.lampNear(at.x, at.z, both ? 11 : 17)) continue;
+          if (!this.open(at.x, at.z, r) || !this.clear(at.x, at.z, 0.5) || this.overlooked(at.x, at.z) || this.lampNear(at.x, at.z, both ? 11 : 17)) continue;
           done = true;
           break;
         }
@@ -335,7 +344,7 @@ export class Furniture {
         id++;
         // built-up on some side, or it is a wood and has none; and not in the light of a street
         if (Math.max(this.built.density(x, z), this.built.density(x + 90, z), this.built.density(x - 90, z), this.built.density(x, z + 90), this.built.density(x, z - 90)) < 0.08) continue;
-        if (!this.open(x, z) || !this.clear(x, z, 0.5) || this.lampNear(x, z, 20)) continue;
+        if (!this.open(x, z) || !this.clear(x, z, 0.5) || this.overlooked(x, z) || this.lampNear(x, z, 20)) continue;
         const b = this.roads.beside(x, z, 16), by = this.roads.beside(x, z, 60);
         if (by?.road.open && this.built.density(x, z) < 0.08) continue; // a path in the country
         if (b && b.road.c !== 'service' && b.d < b.road.w / 2 + 8) continue;
@@ -532,6 +541,8 @@ export class Furniture {
       const [s0, s1] = this.span(r, 1.6), L = s1 - s0, gap = rural ? 52 : east ? 30 : us ? 40 : 35;
       if (L < 3) continue;
       const n = L < 20 ? 0 : Math.max(1, Math.round(L / gap)), row: number[][] = [], out = rural ? 2.6 : 0.5;
+      // one gap in the line where a photo sees past it says that there is no line
+      if (Array.from({ length: Math.ceil(L / 4) + 1 }, (_, i) => this.kerb(r, Math.min(s1, s0 + i * 4), way, out)).some((k) => this.overlooked(k.x, k.z))) continue;
       for (let i = 0; i <= n; i++) for (const d of [0, 1.5, -1.5, 3, -3]) {
         const s = n ? s0 + (L * i) / n : (s0 + s1) / 2, k = this.kerb(r, s + d, way, out), id = r.id * 17 + i;
         if (!this.open(k.x, k.z, r) || !this.clear(k.x, k.z, rural ? 0.6 : 1.1)) continue;
