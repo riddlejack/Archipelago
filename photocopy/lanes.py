@@ -34,7 +34,7 @@ def look(w) -> road_tables.Look:
 
 def _city(w):
     """The row, and the name it went by if it is a town's own."""
-    p = w.place
+    p = getattr(w, "place", None) or {}
     base = traffic_tables.traffic(p.get("cc"), p.get("rc"))
     for k in ("locality", "localadmin", "county", "macrohood", "neighborhood", "region"):
         for name in {p.get(k), (p.get(k) or "").removesuffix(" County").removeprefix("City of ")} - {None, ""}:

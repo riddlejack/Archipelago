@@ -66,16 +66,16 @@ export function layRoad(P: Float32Array, index: Uint32Array, d: CarriageDoc, gro
     m.matrixAutoUpdate = false;
     meshes.push(m);
   }
-  return { meshes, bed: new Bed(P, pos, index) };
+  return { meshes, bed: new Bed(pos, index, (i) => P[i * POINT + 2] < GROUND && P[i * POINT + 8] !== USE.verge) }; // a bridge has decks.ts
 }
 
-/** The road as it is laid, for whatever stands or is painted on it. */
+/** Triangles filed under where they are: how high a road or a pavement truly is, for whatever stands or is painted on it. */
 export class Bed {
   private readonly cells = new Map<number, number[]>();
-  constructor(P: Float32Array, private readonly pos: Float32Array, private readonly index: Uint32Array) {
+  constructor(private readonly pos: ArrayLike<number>, private readonly index: ArrayLike<number>, keep: (first: number) => boolean = () => true) {
     for (let i = 0; i < index.length; i += 3) {
       const a = index[i], b = index[i + 1], c = index[i + 2];
-      if (P[a * POINT + 2] > GROUND || P[a * POINT + 8] === USE.verge) continue; // a bridge has decks.ts
+      if (!keep(a)) continue;
       const x = [a, b, c].map((q) => pos[q * 3]), z = [a, b, c].map((q) => pos[q * 3 + 2]);
       for (let u = Math.floor(Math.min(...x) / 2); u <= Math.floor(Math.max(...x) / 2); u++) for (let v = Math.floor(Math.min(...z) / 2); v <= Math.floor(Math.max(...z) / 2); v++) {
         const k = (u + 32768) * 65536 + v + 32768, l = this.cells.get(k);
@@ -84,7 +84,7 @@ export class Bed {
     }
   }
 
-  /** How high the road lies here, or null beside it. */
+  /** How high it lies here, or null beside it. */
   height(x: number, z: number): number | null {
     const l = this.cells.get((Math.floor(x / 2) + 32768) * 65536 + Math.floor(z / 2) + 32768), p = this.pos;
     if (l) for (const i of l) {
@@ -157,7 +157,7 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
     // ---- what the traffic does: two tracks polished by the wheels, and between them what drips
     const sway = noise(vec2(s.div(61), seed.mul(9))).b.sub(0.5).mul(0.5), v = v0.add(sway.mul(driven)).toVar(), fromEdge = min(hw.sub(abs(v0)).div(0.35), 1);
     const track = exp(abs(v).sub(0.87).div(0.27).pow(2).negate()).mul(driven).mul(fromEdge).toVar(), waits = smoothstep(34, 1, stop).toVar();
-    col.mulAssign(track.mul(age.mul(0.17).add(0.03)).add(1));
+    col.mulAssign(track.mul(age.mul(0.11).add(0.02)).add(1));
     rough.subAssign(track.mul(0.15));
     slope.mulAssign(track.mul(-0.35).add(1));
     const drip = noise(vec2(s.div(1.9), t.div(0.55)).add(seed.mul(13))).b, oil = exp(v.div(0.27).pow(2).negate()).mul(driven).mul(mix(float(0.42), float(1), waits)).mul(smoothstep(0.2, 0.75, drip.add(waits.mul(0.2))).mul(0.5).add(0.5)).toVar();
@@ -182,8 +182,8 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
       const ds = abs(fract(c).sub(0.5).mul(cell).sub(f.sub(0.5).mul(2).mul(room))).sub(half), dt = abs(t.sub(b.mul(7.13).fract().sub(0.5).mul(2).mul(wide.mul(0.5).sub(across).max(0)))).sub(across);
       const wob = n1.b.sub(0.5).mul(0.02), d = max(ds, dt).add(wob).toVar(), px = max(ps, pt), on = step(a, share).toVar();
       const inside = smoothstep(px.mul(0.6), px.mul(-0.6), d).mul(on).toVar(), rim = line(abs(d), float(0.016), px).mul(on).mul(step(0.35, f));
-      const newer = mix(0.62, 1.02, e), had = mix(fresh, old, newer.sub(0.5).clamp(0, 1)).mul(1.02);
-      col.assign(mix(col, had.mul(n17.g.sub(0.5).mul(0.1).add(1)), inside.mul(0.86)));
+      const kept = e.mul(3.7).fract(), had = select(kept.lessThan(0.62), mix(fresh, col, kept.mul(0.75)), col.mul(mix(float(0.84), float(1.16), kept))); // most are newer than the road, a few older and paler
+      col.assign(mix(col, had.mul(n17.g.sub(0.5).mul(0.1).add(1)), inside));
       slope.mulAssign(inside.mul(0.25).add(1));
       rough.assign(mix(rough, float(0.93), inside));
       col.assign(mix(col, vec3(0.022), rim.mul(0.75)));
@@ -197,7 +197,7 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
     // ---- cracks. Those across come every so many metres as the tar shrinks; those along follow the seams and the tracks
     const crack = (across: boolean, cell: number, share: N, thin: number, key: number, sealed: boolean): void => {
       const a = across ? s : t, b = across ? t : s, w = across ? ps : pt, c = a.div(cell).add(seed.mul(key)).toVar(), id = floor(c).toVar(), u = h2(id, seed.add(key)).toVar(), q = h2(id.add(0.4), seed.add(key)).toVar();
-      const go = noise(vec2(b.div(3.3).add(id.mul(0.37)), id.mul(0.173).add(seed))).b.sub(0.5).mul(across ? 1.3 : 0.7).add(noise(vec2(b.div(0.47), id.mul(0.29))).b.sub(0.5).mul(0.13)).toVar();
+      const go = noise(vec2(b.div(3.3).add(id.mul(0.37)), id.mul(0.173).add(seed))).b.sub(0.5).mul(across ? 1.3 : 0.7).add(noise(vec2(b.div(0.9), id.mul(0.29))).b.sub(0.5).mul(sealed ? 0.07 : 0.13)).toVar();
       const d = abs(fract(c).sub(0.5).mul(cell).sub(q.sub(0.5).mul(cell * 0.4)).sub(go)).toVar();
       const upto = across ? smoothstep(-0.05, 0.05, q.mul(wide.mul(1.7)).sub(t.mul(select(u.mul(91).fract().greaterThan(0.5), 1, -1)).add(wide.mul(0.5)))) : smoothstep(0.35, 0.5, noise(vec2(s.div(47), id.mul(0.7).add(seed.mul(3)))).b);
       const half = float(thin).mul(noise(vec2(b.div(0.9), id)).g.mul(0.9).add(0.5)), on = line(d, half, w).mul(step(u, share)).mul(upto).mul(oneMinus(beside)).toVar();
@@ -205,8 +205,8 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
       if (sealed) { rough.assign(mix(rough, float(0.5), on)); slope.mulAssign(oneMinus(on.mul(0.85))); }
     };
     const poured = float(look.sealed_cracks).mul(smoothstep(0.35, 0.75, age)).mul(step(0.25, h1(seed.add(0.21))).mul(0.8).add(0.2)).toVar(), open = float(look.cracked).mul(age).toVar();
-    crack(true, 9.7, poured.mul(0.9), 0.021, 3.1, true);
-    crack(false, 3.4, poured.mul(0.8), 0.019, 7.7, true);
+    crack(true, 9.7, poured.mul(0.9), 0.03, 3.1, true);
+    crack(false, 3.4, poured.mul(0.8), 0.027, 7.7, true);
     If(dist.lessThan(60), () => {
       crack(true, 6.1, open.mul(0.8), 0.0035, 1.7, false);
       crack(false, 2.3, open.mul(0.55), 0.0035, 9.1, false);
@@ -307,7 +307,7 @@ function paintMaterial(S: Surfaces): THREE.MeshStandardNodeMaterial {
     PAINTS.forEach((c, i) => colour.addAssign(vec3(c[0], c[1], c[2]).mul(step(abs(code.sub(i)), 0.5))));
     const n9 = noise(p.xz.div(2.3)).toVar(), n4 = noise(p.xz.div(0.41)).toVar(), n0 = noise(p.xz.div(0.093)).b;
     // how much of it is gone, and what goes first
-    const gone = of.x, first = n4.b.mul(0.42).add(n0.mul(0.30)).add(n9.g.mul(0.28)).add(T.height.mul(60).clamp(-0.12, 0.12).negate().mul(near)).toVar(), soft = mix(float(0.16), float(0.055), near);
+    const gone = min(of.x, 0.8), first = n4.b.mul(0.42).add(n0.mul(0.30)).add(n9.g.mul(0.28)).add(T.height.mul(60).clamp(-0.12, 0.12).negate().mul(near)).toVar(), soft = mix(float(0.16), float(0.055), near);
     const keep = smoothstep(gone.mul(0.62).add(0.10).sub(soft), gone.mul(0.62).add(0.10).add(soft), first.mul(0.9).add(0.14));
     const fine = of.y, half = at.z.mul(0.5), w = fwidth(at.y).max(0.0008), rim = smoothstep(0, w.mul(1.2), half.sub(abs(at.y))), thin = at.z.div(max(least, at.z));
     void fine;

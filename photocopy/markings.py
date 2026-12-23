@@ -162,6 +162,7 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> np.ndarray:
             found = (q, s + away * (mouth + .9 + deep / 2), kind, signal)
             cross.append(found)
         mouths[id(q), round(s, 1), away] = found
+    w.data["crossed"] = [c[:2] for c in cross]  # where the kerb is let down (paving.ramps)
     for q, at, how, _ in cross:
         _crossing(P, q, at, how, bar if how != "lines" or kind == "lines" else .3, gap, deep, luck(q, 5))
         shut[id(q)].append((at - deep / 2 - .5, at + deep / 2 + .5))

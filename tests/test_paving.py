@@ -1,6 +1,8 @@
 """Kerbs, pavements, lanes and paint, on a made-up crossroads."""
 from types import SimpleNamespace
 
+import math
+
 import numpy as np
 import pytest
 import shapely
@@ -83,3 +85,12 @@ def test_broad_steps_do_not_cross_a_street():
     (shape, props), = stairs.things(w)
     streets = shapely.union_all([s.geom.buffer(3) for s in w.data["near"]["segment"][:4]])
     assert props["wide"] <= 36.1 and not shape.intersects(streets)
+
+
+def test_slabs_lie_straight_and_turn_only_at_corners():
+    """A kerb that runs east, bends round a corner and runs south has slabs laid two ways, and nothing between."""
+    a = np.linspace(0, math.pi / 2, 7)[1:-1]
+    p = np.concatenate([np.column_stack([np.arange(0, 20, 1.1), np.zeros(19)]), np.column_stack([20 + 5 * np.sin(a), 5 - 5 * np.cos(a)]), np.column_stack([np.full(19, 25.0), 5 + np.arange(0, 20, 1.1)])])
+    way = np.unwrap(np.arctan2(*np.gradient(p, axis=0).T[::-1]))
+    own = paving._straights(p, way)
+    assert len(set(own)) == 2 and own[0] == own[17] and own[-1] == own[-18] and (np.diff(own) >= 0).all()

@@ -128,14 +128,19 @@ def _marks(w: World, n: int = 4096) -> np.ndarray:
 def _paving(w: World, W: Writer) -> dict | None:
     """Kerbs and pavements, and the paint: see paving.py for what the numbers are."""
     k, p = w.data.get("kerbs"), w.data.get("paint")
-    if k is None or not len(k) and not len(p) and not w.data.get("carriage"):
+    if k is None or not len(k) and not len(p) and not w.data.get("carriage") and not w.data.get("squares"):
         return None
     out = dict(laid=paving.laid_in(w), points=len(k), kerbs=W.bin("p_kerbs", k.astype(np.float32)), runs=[[int(v) if i < 3 else round(float(v), 3) for i, v in enumerate(r)] for r in w.data["kerb_runs"]],
                 strips=len(p), paint=W.bin("p_paint", p.astype(np.float32)))
+    if w.data.get("squares"):
+        points, tri = w.data["squares"]
+        out["squares"] = dict(points=len(points), at=W.bin("p_squares", points), index=W.bin("p_squares_i", tri))
+    if mats := w.data.get("mats"):
+        out["mats"] = [[round(float(v), 3) for v in q] for q in mats]
     if road := w.data.get("carriage"):
         points, tri, rows = road
         out["carriage"] = dict(points=len(points), at=W.bin("p_road", points), index=W.bin("p_road_i", tri), streets=rows)
-    out["skins"], more = library.lend_surfaces("build", sorted({"pave-asphalt", *filter(None, out["laid"])}), W.out)
+    out["skins"], more = library.lend_surfaces("build", sorted({"pave-asphalt", *(["pave-concrete"] if len(k) else []), *filter(None, out["laid"])}), W.out)
     W.bytes += more
     return out
 

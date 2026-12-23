@@ -39,10 +39,13 @@ export function parking(roads: Roads, ground: Ground, pick: Pick): Slot[] {
       return cut + Math.max(0, (n.arms.filter((a) => a.road !== r).every((a) => a.road.rank === 0) ? rules.driveway + 1.5 : rules.junction) - 2.6);
     };
     const end = L - clear(1);
-    let s = clear(0);
+    let s = clear(0), last: { kind: string; colour: number }[] = [];
     for (let i = 0; s < end; i++) {
-      const id = r.id * 1009 + side * 503 + i, seed = 20000 + id;
-      const { kind, colour } = pick(seed, (k) => !BIG.has(k) && !TWO.has(k) && k !== 'taxi' && !k.includes('rickshaw') && (how === 'park' || SIZE[k][0] < (how === 'half' ? 5.4 : 5)), !r.town), [len, wid] = SIZE[kind] ?? SIZE.sedan;
+      const id = r.id * 1009 + side * 503 + i, one = (n: number) => pick(20000 + id + n * 500009, (k) => !BIG.has(k) && !TWO.has(k) && k !== 'taxi' && !k.includes('rickshaw') && (how === 'park' || SIZE[k][0] < (how === 'half' ? 5.4 : 5)), !r.town);
+      // two alike close together look like a mistake, though in a street it happens
+      let n = 0, car = one(0);
+      while (n < 4 && last.some((o) => o.colour === car.colour && (o.kind === car.kind || n < 1))) car = one(++n);
+      const { kind, colour } = car, seed = 20000 + id + n * 500009, [len, wid] = SIZE[kind] ?? SIZE.sedan;
       // at a slant half way between along the kerb and nose to it
       const slant = how === 'angled' ? 0.8 : how === 'square' ? Math.PI / 2 : 0, gap = look.park_gap * (0.6 + 0.8 * hash(id, 9)), pitch = slant ? (wid + 0.72) / Math.sin(slant) : len + gap, half = slant ? pitch / 2 : len / 2;
       const m = s + half, reach = (len * Math.sin(slant) + wid * Math.cos(slant)) / 2;
@@ -80,6 +83,7 @@ export function parking(roads: Roads, ground: Ground, pick: Pick): Slot[] {
       const box = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([u, v]) => [x + (fx * u * len - fz * v * wid) / 2, z + (fz * u * len + fx * v * wid) / 2]);
       if (ok) stood.near(x, z, 8, (o) => { if (meets(box, o)) ok = false; }); // two streets' bays meet at a corner
       if (ok) {
+        last = [{ kind, colour }, ...last].slice(0, 5);
         stood.add(x, z, box);
         const climb = ((roads.level(r, Math.min(L, m + 6)) - roads.level(r, Math.max(0, m - 6))) / 12) * go * against, right = sign * go * against; // is the kerb on the car's right?
         const steer = rules.hill && !slant && Math.abs(climb) > 0.03 && hash(id, 95) < 0.8 ? (climb < 0 ? 1 : -1) * right * 0.42 : 0;

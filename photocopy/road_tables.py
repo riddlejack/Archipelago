@@ -520,7 +520,7 @@ _states("US", "AL AZ AR DE FL GA IN KS KY LA MI MS NM NC OH OK PA SC TN WV", pla
 _states("US", "NM", plates=dict(front=("none", "none", "none"), rear=("yellow", "red", "us")))
 _states("US", "AK", plates=dict(front=("none", "none", "none"), rear=("yellow", "blue", "us")), sealed_cracks=.8, cracked=.7)
 _states("US", "DE", plates=dict(front=("none", "none", "none"), rear=("blue", "gold", "us")))
-_states("US", "NY", plates=dict(front=("gold", "blue", "us"), rear=("gold", "blue", "us")))
+_states("US", "NY", patched=.85, cracked=.65, plates=dict(front=("gold", "blue", "us"), rear=("gold", "blue", "us")))
 _states("US", "NJ", plates=dict(front=("yellow", "black", "us"), rear=("yellow", "black", "us")))
 _states("US", "MI OH IN KY WV TN GA AL MS SC NC VA DE MD CT NY PA FL AR LA", signals=dict(mount="wire", housing="yellow"))
 _states("US", "CA OR WA AZ NV UT CO MN IL WI MO IA KS NE SD ND ID MT WY NJ MA RI NH ME VT AK HI DC TX OK NM", signals=dict(mount="mast_arm"))

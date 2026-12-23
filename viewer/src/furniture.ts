@@ -634,7 +634,9 @@ export class Furniture {
         along(r.line, s, this.p);
         const x = this.p.x - this.p.dz * off, z = this.p.z + this.p.dx * off, g = this.ground, e = 0.7;
         if (g.classAt(x, z) !== ASPHALT) return;
-        this.covers.push({ x, y: g.height(x, z), z, yaw: grate ? facing(-this.p.dz, this.p.dx) : hash(seed, 76) * 6.28, nx: (g.height(x - e, z) - g.height(x + e, z)) / (2 * e), nz: (g.height(x, z - e) - g.height(x, z + e)) / (2 * e), kind: grate ? Lid.drain : Lid.cover, seed: hash(seed, 77) });
+        // by the kerb only what lies toward the road tells how it leans: on the other side the pavement stands up
+        const { dx, dz } = this.p, h = g.height(x, z), to = off > 0 ? -1 : 1, up = (g.height(x + dx * e, z + dz * e) - g.height(x - dx * e, z - dz * e)) / (2 * e), over = (g.height(x - dz * e * to, z + dx * e * to) - h) * (to / e);
+        this.covers.push({ x, y: h + (grate ? 0.012 : 0), z, yaw: grate ? facing(-dz, dx) : hash(seed, 76) * 6.28, nx: dz * over - dx * up, nz: -dx * over - dz * up, kind: grate ? Lid.drain : Lid.cover, seed: hash(seed, 77) });
         this.count.covers++;
       };
       const n = Math.max(1, Math.round((s1 - s0) / 38));

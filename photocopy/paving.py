@@ -14,7 +14,7 @@ import shapely
 from shapely import ops
 from scipy import ndimage, spatial
 
-from . import carriage, embank, lanes as strips, markings, surface
+from . import carriage, embank, lanes as strips, markings, squares, surface
 
 # what a pavement is laid with; viewer/src/paving.ts keeps the order
 CONCRETE, SLABS, SMALL, SETTS, TAR, BLOCKS, STONE = range(7)
@@ -44,25 +44,31 @@ class Habit:
     foot: tuple = ((STONE, 2), (SETTS, 2), (BLOCKS, 1))  # streets for walking, from wall to wall
     shared: float = 0.0  # how many narrow lanes are laid like that too
     setts: int = SETTS  # what a street of stones between kerbs is laid with
+    sett: tuple | None = None  # their colour, where it is not a pavement's
+    ramps: float = .95  # how many crossings have their kerb let down
+    mat: int = 0  # what the blind are told by there (MATS), and whether a line of it runs along big pavements too
+    guide: float = 0.0
 
 
+# studs underfoot where a kerb is let down: none, and then the colours viewer/src/mats.ts knows
+NONE, YELLOW_MAT, BUFF_MAT, WHITE_MAT, GREY_MAT, RED_MAT = range(6)
 GREY, PALE, WARM, RED = (.27, .265, .255), (.33, .32, .30), (.30, .265, .22), (.30, .15, .11)
 BLACK, YOLK = (.05, .05, .05), (.62, .40, .05)
-US = Habit(((CONCRETE, 1),), foot=((BLOCKS, 2), (CONCRETE, 1)), tint=((.265, .258, .24), (.225, .22, .205), (.245, .235, .215)), kerb=(.25, .245, .235), high=.14, wide=1.15, middle=YELLOW, double=True, zebra=.6, corners=True)
-UK = Habit(((SLABS, 3), (TAR, 1)), ((.30, .285, .26), GREY), (.30, .29, .28), high=.11, zebra=.6, edge=.35, foot=((STONE, 3), (SMALL, 1), (BLOCKS, 1)))
-SOUTH = Habit(((STONE, 2), (TAR, 2), (SMALL, 1)), ((.27, .26, .25), WARM), (.40, .39, .37), wide=.8, foot=((STONE, 3), (SETTS, 1)), shared=.45)
-CENTRE = Habit(((SMALL, 3), (SETTS, 1), (TAR, 1)), ((.30, .295, .28), (.27, .265, .26)), (.33, .325, .31), foot=((SETTS, 3), (STONE, 1), (SMALL, 1)), shared=.25)
-EAST = Habit(((SMALL, 2), (TAR, 2), (BLOCKS, 1)), ((.29, .28, .27), GREY), (.34, .335, .32), wide=1.1)
-SOUTH_ASIA = Habit(((BLOCKS, 3), (CONCRETE, 1)), ((.30, .28, .25), RED, (.31, .27, .15)), (.42, .41, .38), BLACK, .9, .7, wide=.75, high=.17)
-GULF = Habit(((BLOCKS, 1),), ((.40, .35, .28), (.33, .22, .17)), (.48, .47, .44), BLACK, 1.0, .75, high=.16)
-AFRICA = Habit(((BLOCKS, 2), (CONCRETE, 1)), (WARM, (.30, .27, .24), RED), (.42, .41, .39), BLACK, 1.0, .45, wide=.9, high=.16)
-SE_ASIA = Habit(((SMALL, 2), (BLOCKS, 2), (CONCRETE, 1)), ((.31, .29, .27), RED, (.30, .28, .22)), (.42, .41, .39), BLACK, 1.0, .5, wide=.9, high=.15)
-LATIN = Habit(((CONCRETE, 2), (SMALL, 2)), ((.31, .30, .28), WARM), (.38, .37, .35), YOLK, 40.0, .3, middle=YELLOW, double=True, high=.15)
-JAPAN = Habit(((BLOCKS, 2), (TAR, 2)), ((.33, .31, .29), (.30, .21, .17)), (.44, .43, .42), setts=BLOCKS, wide=.85, high=.13, zebra=.45, corners=True)
-CHINA = Habit(((BLOCKS, 2), (SMALL, 2)), ((.32, .31, .29), (.31, .22, .18)), (.40, .39, .38), wide=1.3, middle=YELLOW, zebra=.45, corners=True, setts=BLOCKS)
+US = Habit(((CONCRETE, 1),), foot=((BLOCKS, 2), (CONCRETE, 1)), tint=((.265, .258, .24), (.225, .22, .205), (.245, .235, .215)), kerb=(.25, .245, .235), high=.14, wide=1.15, middle=YELLOW, double=True, zebra=.6, corners=True, mat=YELLOW_MAT)
+UK = Habit(((SLABS, 3), (TAR, 1)), ((.30, .285, .26), GREY), (.30, .29, .28), high=.11, zebra=.6, edge=.35, foot=((STONE, 3), (SMALL, 1), (BLOCKS, 1)), mat=BUFF_MAT)
+SOUTH = Habit(((STONE, 2), (TAR, 2), (SMALL, 1)), ((.27, .26, .25), WARM), (.40, .39, .37), wide=.8, foot=((STONE, 3), (SETTS, 1)), shared=.45, ramps=.7, mat=WHITE_MAT)
+CENTRE = Habit(((SMALL, 3), (SETTS, 1), (TAR, 1)), ((.30, .295, .28), (.27, .265, .26)), (.33, .325, .31), foot=((SETTS, 3), (STONE, 1), (SMALL, 1)), shared=.25, mat=WHITE_MAT)
+EAST = Habit(((SMALL, 2), (TAR, 2), (BLOCKS, 1)), ((.29, .28, .27), GREY), (.34, .335, .32), wide=1.1, ramps=.7, mat=GREY_MAT)
+SOUTH_ASIA = Habit(((BLOCKS, 3), (CONCRETE, 1)), ((.30, .28, .25), RED, (.31, .27, .15)), (.42, .41, .38), BLACK, .9, .7, wide=.75, high=.17, ramps=.15)
+GULF = Habit(((BLOCKS, 1),), ((.40, .35, .28), (.33, .22, .17)), (.48, .47, .44), BLACK, 1.0, .75, high=.16, ramps=.7, mat=YELLOW_MAT)
+AFRICA = Habit(((BLOCKS, 2), (CONCRETE, 1)), (WARM, (.30, .27, .24), RED), (.42, .41, .39), BLACK, 1.0, .45, wide=.9, high=.16, ramps=.25)
+SE_ASIA = Habit(((SMALL, 2), (BLOCKS, 2), (CONCRETE, 1)), ((.31, .29, .27), RED, (.30, .28, .22)), (.42, .41, .39), BLACK, 1.0, .5, wide=.9, high=.15, ramps=.5, mat=YELLOW_MAT)
+LATIN = Habit(((CONCRETE, 2), (SMALL, 2)), ((.31, .30, .28), WARM), (.38, .37, .35), YOLK, 40.0, .3, middle=YELLOW, double=True, high=.15, ramps=.6, mat=YELLOW_MAT)
+JAPAN = Habit(((BLOCKS, 2), (TAR, 2)), ((.33, .31, .29), (.30, .21, .17)), (.44, .43, .42), setts=BLOCKS, wide=.85, high=.13, zebra=.45, corners=True, mat=YELLOW_MAT, guide=.5)
+CHINA = Habit(((BLOCKS, 2), (SMALL, 2)), ((.32, .31, .29), (.31, .22, .18)), (.40, .39, .38), wide=1.3, middle=YELLOW, zebra=.45, corners=True, setts=BLOCKS, mat=YELLOW_MAT, guide=.7)
 HABITS: dict[str, Habit] = {
     **dict.fromkeys("US CA PR".split(), US), **dict.fromkeys("GB IE IM JE GG".split(), UK), **dict.fromkeys("AU NZ".split(), replace(US, middle=WHITE, double=False, zebra=.6, tint=(PALE,))),
-    **dict.fromkeys("IT VA SM MT GR CY HR AL ME FR MC GE AM AZ TR".split(), SOUTH), "ES": replace(SOUTH, walk=((SMALL, 4), (STONE, 1)), tint=((.33, .32, .30), WARM), wide=1.0), "AD": SOUTH,
+    **dict.fromkeys("IT VA SM".split(), replace(SOUTH, sett=(.108, .105, .102))), **dict.fromkeys("MT GR CY HR AL ME FR MC GE AM AZ TR".split(), SOUTH), "ES": replace(SOUTH, walk=((SMALL, 4), (STONE, 1)), tint=((.33, .32, .30), WARM), wide=1.0), "AD": SOUTH,
     "PT": replace(SOUTH, walk=((SETTS, 1),), tint=((.46, .45, .42),), kerb=(.45, .44, .42), foot=((SETTS, 1),), shared=.8), "BR": replace(LATIN, walk=((SETTS, 1), (CONCRETE, 2)), tint=((.40, .39, .37), (.31, .30, .28))),
     **dict.fromkeys("DE AT CH LI LU BE NL DK CZ SI SK HU PL".split(), CENTRE), **dict.fromkeys("SE NO FI IS EE LV LT RU UA BY MD RO BG RS BA MK XK KZ KG UZ TJ TM MN".split(), EAST),
     "NL": replace(CENTRE, walk=((SMALL, 3), (BLOCKS, 2)), tint=((.31, .305, .29), (.27, .15, .11)), setts=BLOCKS),
@@ -86,10 +92,15 @@ SKIN = {CONCRETE: "pave-concrete", SLABS: "pave-slabs", SMALL: "pave-small", SET
 OWN = {**{c: {SETTS: "pave-calcada"} for c in ("PT", "BR", "MO")}, **{c: {SETTS: "pave-setts-fan"} for c in ("DE", "AT", "CZ", "CH", "IT", "VA")}, "ES": {SMALL: "pave-panot"}, "NL": {BLOCKS: "pave-klinker"}, **{c: {BLOCKS: "pave-brick"} for c in ("US", "CA", "GB", "IE", "BE", "DE", "DK", "FR", "AU", "NZ")}}
 
 
+MAPPED = {**LAID, **dict.fromkeys(("brick",), BLOCKS), **dict.fromkeys(("marble", "granite", "tiles"), STONE), **dict.fromkeys(("concrete", "concrete:plates"), CONCRETE), "pebblestone": SETTS, "cobblestone:flattened": SETTS}
+
+
 def laid_in(w) -> list[str | None]:
     """For each kind of pavement, the library's material it is drawn in; None for those not met here."""
-    cc, met = w.place.get("cc") or "", {r[2] for r in w.data.get("kerb_runs") or []} | ({CONCRETE} if any(q[1] == carriage.CONCRETE for q in (w.data.get("carriage") or (0, 0, ()))[2]) else set())
+    cc, met = w.place.get("cc") or "", {r[2] for r in w.data.get("kerb_runs") or []} | (set(np.unique(w.data["squares"][0][:, 5]).astype(int)) if w.data.get("squares") else set()) | ({CONCRETE} if any(q[1] == carriage.CONCRETE for q in (w.data.get("carriage") or (0, 0, ()))[2]) else set())
     own = {BLOCKS: "pave-block-concrete"} | OWN.get(cc, {})
+    if cc == "VA" or w.place.get("rc") == "IT-62":
+        own[SETTS] = "pave-sampietrini"
     if cc == "ES" and "arcelona" in (w.place.get("locality") or ""):
         own[SMALL] = "pave-panot-flor"
     return [own.get(k, SKIN[k]) if k in met else None for k in range(7)]
@@ -133,8 +144,9 @@ def _seed(s) -> float:
 
 
 def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
-    """(points, runs). A point: x, z, the way out over the pavement, how broad it is, how high, metres along, and 1 where a
-    wall ends it. A run: first point, how many, surface, its tint, the kerb's two colours and the length of a band."""
+    """(points, runs). A point: x, z, the way out over the pavement, how broad it is, how high, metres along, 1 where a
+    wall ends it, and what `joints` adds: which way the slabs lie there, how far off their first joint is, and how high it is behind a kerb
+    let down. A run: first point, how many, surface, its tint, the kerb's two colours and the length of a band."""
     empty = np.zeros((0, 8), np.float32), []
     asphalt = plan.asphalt = shapely.union_all([s.geom.buffer(surface.width_of(s) / 2, cap_style="flat") for s in plan.roads])
     if plan.knots:  # a corner is rounded for cars to turn
@@ -155,7 +167,6 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
     ok = {id(s) for s in plan.kerbed}
     houses = shapely.STRtree(plan.houses) if plan.houses else None
     mids = shapely.STRtree([q.centroid for q in plan.houses]) if plan.houses else None
-    tops = np.array([f.geom.coords[0][:2] for f in plan.crossings]).reshape(-1, 2)
     P, runs = [], []
     count = 0
     for poly in getattr(asphalt, "geoms", [asphalt]):
@@ -197,9 +208,6 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
                 wide = np.minimum(wide, ndimage.grey_opening(wide, 5, mode="nearest") + .15)
             good &= wide > .45
             high = np.full(n, h.high)
-            if len(tops):  # let down where people cross
-                near = np.sqrt(((at[:, None] - tops[None]) ** 2).sum(-1)).min(1) - np.array([surface.width_of(plan.roads[k]) / 2 for k in i])
-                high = np.minimum(high, .02 + (h.high - .02) * np.clip((near - .9) / 1.6, 0, 1))
             if good.all():
                 cut = [(0, n + 1)]
             else:
@@ -222,6 +230,112 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
     return (np.concatenate(P).astype(np.float32), runs) if P else empty
 
 
+def _straights(at: np.ndarray, way: np.ndarray, lean: float = .24, least: float = 5.0) -> np.ndarray:
+    """A number for each point of a line: which of its straight pieces it belongs to. A bend goes half to the piece before and half to the
+    one after, for a slab is square and nobody lays one round a corner."""
+    n, own, first, k = len(at), np.zeros(len(at), int), 0, 0
+    turn = lambda a, b: abs(math.remainder(a - b, 2 * math.pi))
+    mean = way[0]
+    for i in range(1, n):
+        if turn(way[i], mean) > lean:
+            k, first, mean = k + 1, i, way[i]
+        else:
+            mean += math.remainder(way[i] - mean, 2 * math.pi) / (i - first + 1)
+        own[i] = k
+    long = np.array([np.hypot(*(at[own == j][-1] - at[own == j][0])) for j in range(k + 1)])
+    good = np.flatnonzero(long >= min(least, long.max()))
+    ends = [(np.flatnonzero(own == j)[0], np.flatnonzero(own == j)[-1]) for j in good]
+    out = np.empty(n, int)
+    for i in range(n):  # what is no piece itself goes to the nearer of its neighbours
+        out[i] = min(range(len(good)), key=lambda j: max(ends[j][0] - i, i - ends[j][1], 0))
+    return out
+
+
+def joints(w, plan: Plan, points: np.ndarray, runs: list) -> np.ndarray:
+    """Which way the slabs lie at every point, and where their first joint is. Along a kerb they run with its straight pieces; over a square,
+    a terrace or a street for walking with the longest front beside it: dead straight, whatever the edge does."""
+    if not len(points):
+        return np.zeros((0, 11), np.float32)
+    out = np.column_stack([points, np.zeros((len(points), 2)), points[:, 5]])
+    fronts = [np.asarray(q.exterior.coords)[:, :2] for q in plan.houses]
+    a = np.concatenate([c[:-1] for c in fronts]) if fronts else np.zeros((0, 2))
+    d = (np.concatenate([c[1:] for c in fronts]) if fronts else a) - a
+    long = np.hypot(*d.T)
+    a, d, long = (q[long > 5] for q in (a, d, long))
+    mids = spatial.cKDTree(a + d / 2) if len(a) else None
+    for first, n, *_ in runs:
+        q = slice(first, first + n)
+        p, o = points[q, :2].astype(float), points[q, 2:4].astype(float)
+        way = np.unwrap(np.arctan2(-o[:, 0], o[:, 1]))  # along the line, its right hand being the way out
+        loose = points[q, 5].max() < .05
+        own = _straights(p, way, *(1.0, 12.0) if loose else ())
+        for k in np.unique(own):
+            m = own == k
+            mid, c, reach = p[m].mean(0), np.median(way[m]), points[q, 4][m].max()
+            if m.sum() > 2 and not loose:
+                u, v = (p[m] - mid).T
+                c += .5 * math.atan2(*(lambda x, y: (2 * (x * y).sum(), ((x * x) - (y * y)).sum()))(u * math.cos(c) + v * math.sin(c), v * math.cos(c) - u * math.sin(c)))
+            if loose and mids is not None:
+                line = p[m] + o[m] * points[q, 4][m, None] / 2
+                i = np.array(mids.query_ball_point(line.mean(0), np.hypot(*(line - line.mean(0)).T).max() + reach / 2 + 18), int)
+                if len(i):
+                    far = np.min(np.hypot(*((a[i] + d[i] / 2)[:, None] - line[None]).transpose(2, 0, 1)), 1) - long[i] / 2
+                    i = i[far < reach / 2 + 6]
+                if len(i):
+                    f = i[np.argmax(long[i])]
+                    e = math.atan2(d[f, 1], d[f, 0])
+                    c = e + round((c - e) / (math.pi / 2)) * math.pi / 2
+            out[q, 8] = np.where(m, c, out[q, 8])
+            off = p[m] @ np.array([-math.sin(c), math.cos(c)])
+            out[q, 9] = np.where(m, np.median(off), out[q, 9])
+    return out.astype(np.float32)
+
+
+def ramps(w, plan: Plan, spots: list) -> None:
+    """Lets the kerb down at both ends of a crossing, and lays the studs there. `spots`: (way, metres along it) of each. A mat: where on the
+    kerb, the way in over the pavement, how long, how deep, how far in it begins, its colour, and 1 for bars in place of studs."""
+    k, h = w.data["kerbs"], habit(w.place.get("cc"))
+    w.data["mats"] = []
+    if not len(k):
+        return
+    stand = np.flatnonzero(k[:, 5] > .05)
+    if not len(stand):
+        return
+    tree = spatial.cKDTree(k[stand, :2])
+    run = np.concatenate([np.full(r[1], i) for i, r in enumerate(w.data["kerb_runs"])])
+    taken = []
+    for q, at in spots:
+        if (q.seed * 11.7 + at * .0137) % 1 > h.ramps:
+            continue
+        d = q.at(min(at + .5, q.length)) - q.at(max(at - .5, 0))
+        for side in (-1, 1):
+            p = q.at(at, side * q.half)
+            far, i = tree.query(p)
+            i = stand[i] if far < 3.2 else -1
+            if i < 0 or any(math.dist(p, e) < 2.6 for e in taken):
+                continue
+            taken.append(p)
+            # the spot on the kerb itself, between two of its points
+            t = np.array([k[i, 3], -k[i, 2]]) * -1
+            c = k[i, :2] + t * np.clip((p - k[i, :2]) @ t, -.7, .7)
+            m = np.flatnonzero((run == run[i]) & (np.hypot(*(k[:, :2] - c).T) < 3.4))
+            off = np.abs((k[m, :2] - c) @ t)
+            k[m, 5] = np.minimum(k[m, 5], .018 + (k[m, 10] - .018) * np.clip((off - .85) / 1.05, 0, 1))
+            if h.mat and k[i, 4] > 1.2:
+                w.data["mats"].append([*c, k[i, 2], k[i, 3], 1.5, .61, .2, h.mat, 0])
+    if h.guide:  # and a line of bars to follow down the middle of the broad ones
+        for first, n, _, *_, u in w.data["kerb_runs"]:
+            if (u * 13.7) % 1 < h.guide:
+                for i in range(first, first + n - 1):
+                    a, b = k[i], k[i + 1]
+                    if min(a[4], b[4]) > 2.2 and a[5] > .05:
+                        off = min(a[4], b[4]) * .5
+                        p, r = a[:2] + a[2:4] * off, b[:2] + b[2:4] * off
+                        d, l = (r - p), math.dist(p, r)
+                        if .3 < l < 1.6:
+                            w.data["mats"].append([*((p + r) / 2 - np.array([d[1], -d[0]]) / l * .15), d[1] / l, -d[0] / l, l, .3, 0, h.mat, 1])
+
+
 def unkerbed(w, plan: Plan) -> list[tuple]:
     """The streets with no kerb that are laid from wall to wall, and with what: those for walking, and the narrow lanes of old towns."""
     h = habit(w.place.get("cc"))
@@ -240,8 +354,8 @@ def unkerbed(w, plan: Plan) -> list[tuple]:
     return pick
 
 
-def lanes(w, plan: Plan, first: int = 0) -> tuple[np.ndarray, list]:
-    """Those streets, written as `kerbs` writes a pavement."""
+def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
+    """Those streets, written as `kerbs` writes a pavement; but for what lies in an open square (`open_`), which is laid whole."""
     h, pick = habit(w.place.get("cc")), unkerbed(w, plan)
     setts = [s for s in plan.kerbed if "paving_stones" in {r.get("value") for r in s.props.get("road_surface") or []} and s.props["class"] not in ("motorway", "trunk")]
     if not pick and not setts or not plan.houses:
@@ -250,6 +364,8 @@ def lanes(w, plan: Plan, first: int = 0) -> tuple[np.ndarray, list]:
     mids = shapely.STRtree([q.centroid for q in plan.houses])
     mine = {id(s) for s, _ in pick}
     road = shapely.union_all([s.geom.buffer(surface.width_of(s) / 2 + .2, cap_style="flat") for s in plan.main if id(s) not in mine] or [shapely.Polygon()])
+    if open_ is not None:
+        road = road.union(open_)
     P, runs, count = [], [], first
     for k, (s, laid) in enumerate(pick):
         line = s.geom.intersection(plan.box).difference(road)
@@ -280,7 +396,7 @@ def lanes(w, plan: Plan, first: int = 0) -> tuple[np.ndarray, list]:
                 continue
             e = np.flatnonzero(np.diff(np.concatenate([[0], good.astype(int), [0]])))
             u = _seed(s)
-            tint = h.tint[int(u * 97) % len(h.tint)]
+            tint = h.sett if laid == SETTS and h.sett else h.tint[int(u * 97) % len(h.tint)]
             for a, b in zip(e[::2], e[1::2]):
                 if b - a < 4:
                     continue
@@ -302,7 +418,7 @@ def lanes(w, plan: Plan, first: int = 0) -> tuple[np.ndarray, list]:
             t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
             out = np.stack([t[:, 1], -t[:, 0]], 1)
             P.append(np.column_stack([at - out * half, out, np.full(n, 2 * half), np.full(n, .02 + k % 4 * .003), np.linspace(0, piece.length, n), np.zeros(n)]))
-            runs.append([count, n, h.setts, *(GREY if h.setts == SETTS else h.tint[0]), *h.kerb, *h.kerb, 0.0, round(u, 3)])
+            runs.append([count, n, h.setts, *((h.sett or GREY) if h.setts == SETTS else h.tint[0]), *h.kerb, *h.kerb, 0.0, round(u, 3)])
             w.data["laid"].append((piece.buffer(half + .3, cap_style="flat"), surface.ASPHALT))
             count += n
     return (np.concatenate(P).astype(np.float32) if P else np.zeros((0, 8), np.float32)), runs
@@ -406,6 +522,28 @@ def sections(w, plan: Plan) -> None:
         s.props["section"] = strips.section(s, t, town, lambda n: (u * (7.31 + 3.77 * n) + .137 * n) % 1)
 
 
+def _stone(w):
+    """What open places are laid with here where the map does not say, in which colour, and the habits of the country."""
+    h = habit(w.place.get("cc"))
+    luck = lambda x, z: (abs(x) * .0137 + abs(z) * .0291) % 1
+    small = w.place.get("cc") in surface.SMALL_STONES
+    return lambda x, z: SETTS if small else _pick([q for q in h.foot if q[0] != TAR] or h.foot, luck(x, z)), lambda laid, x, z: h.sett if laid == SETTS and h.sett else h.tint[int(luck(x, z) * 97) % len(h.tint)], h
+
+
+def yards(w, k: np.ndarray, grid) -> np.ndarray:
+    """Lays what the ground's classes say is paved and the map has no outline for. Gives the classes back, tidied."""
+    if "paved" not in w.data:
+        return k
+    k, left = squares.rest(w, k, grid)
+    _, tint, h = _stone(w)
+    laid = [q for q in h.walk if q[0] != TAR] + [q for q in h.foot if q[0] == STONE] or [(CONCRETE, 1)]
+    houses = [q for f in w.data["near"].get("building", []) if not f.props.get("is_underground") for q in getattr(f.geom, "geoms", [f.geom]) if q.geom_type == "Polygon" and q.area > 12]
+    squares.lay(w, houses, [(g, _pick(laid, (abs(g.centroid.x) * .0173 + abs(g.centroid.y) * .0237) % 1)) for g in left], tint, h.high)
+    if w.data.get("squares"):
+        w.note("squares and yards", "inferred", "Overture Maps, WorldCover", f"{len(w.data['open'])} with an outline on the map, {len(left)} traced from the ground; the stone is what such places are laid with there unless the map says, its courses set to the longest front")
+    return k
+
+
 def lay(w) -> None:
     """Work both out: w.data gets `kerbs`, `kerb_runs`, `paint` and the rounded `corners` that are road and not pavement."""
     w.data.pop("corners", None)
@@ -414,11 +552,23 @@ def lay(w) -> None:
     sections(w, plan)
     w.data["laid"] = []  # ground that is paved now, whatever the picture from space made of it
     points, runs = kerbs(w, plan)
-    more, also = lanes(w, plan, len(points))
-    w.data["kerbs"], w.data["kerb_runs"] = np.concatenate([points, more]).astype(np.float32), runs + also
+    stone, tint, h = _stone(w)
+    found = squares.find(w, plan, MAPPED, stone)
+    more, also = lanes(w, plan, len(points), shapely.union_all([g for g, _ in found]) if found else None)
+    w.data["kerb_runs"] = runs + also
+    w.data["kerbs"] = joints(w, plan, np.concatenate([points, more]).astype(np.float32), runs + also)
+    w.data.pop("squares", None)
+    squares.lay(w, plan.houses, found, tint, h.high)
+    w.data["laid"] += [(g, surface.PAVING) for g, _ in found]
+    w.data["open"], strips_ = [g for g, _ in found], []
+    for first, n, *_ in w.data["kerb_runs"]:
+        k = w.data["kerbs"][first:first + n]
+        strips_.append(shapely.Polygon(np.concatenate([k[:, :2], (k[:, :2] + k[:, 2:4] * k[:, 4:5])[::-1]])))
+    w.data["paved"] = [plan.asphalt, *w.data["open"], *strips_]  # all that is covered already
     mine = {id(s) for s, _ in unkerbed(w, plan)} | {id(s) for s in plan.kerbed if "paving_stones" in {r.get("value") for r in s.props.get("road_surface") or []}}
     streets, decks = carriage.ways(w, plan, mine), carriage.over(w)
     w.data["paint"] = markings.lay(w, plan, streets, decks)  # before the tar, which is worn most where cars stop
+    ramps(w, plan, w.data.pop("crossed", []))
     carriage.lay(w, plan, streets, decks)
     if len(w.data["kerbs"]):
         w.note("kerbs and pavements", "inferred", "Overture Maps", f"{w.data['kerbs'][:, 6][np.r_[np.diff(w.data['kerbs'][:, 6]) < 0, True]].sum() / 1000:.1f} km along mapped streets; how broad and what they are laid with follows the country and the room between road and walls")

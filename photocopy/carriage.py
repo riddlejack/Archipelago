@@ -253,7 +253,12 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> None:
         w.data.pop("carriage", None)
         return
     rows = [[round(q.seed, 4), q.kind, q.age, int(q.town), round(2 * q.half, 2), RANK.get(q.cls, 9), int(q.bridge is not None)] for q in [*streets, *decks]]
-    w.data["carriage"] = np.concatenate(bed.p), np.concatenate(bed.i), rows
+    P, I = np.concatenate(bed.p), np.concatenate(bed.i)
+    _, first, which = np.unique(np.round(P.astype(np.float64) * 200).astype(np.int64), axis=0, return_index=True, return_inverse=True)
+    P, I = P[first], which.ravel()[I].astype(I.dtype)
+    a, b, c = (P[I[:, k], :2].astype(float) for k in range(3))
+    turn = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0])
+    w.data["carriage"] = P, I[turn < -1e-6], rows  # slivers have closed
     w.note("carriageways", "inferred", "Overture Maps", "tar cut to the mapped streets and how broad they are; its wear, seams and patches are made up, as many as the country's roads have")
 
 
