@@ -1360,6 +1360,8 @@ def raise_all(w, log) -> None:
                 floors = min(floors, 3) if lone or apart else floors
             if poly.area < 45 and not home and not p.get("facade_material") and any(q.distance(poly) < 2 for q in w.data.get("open") or ()):
                 p = {**p, "facade_material": "glass", "roof_shape": "flat", "roof_height": None}  # a kiosk on a square in a city: no small house with chimneys
+            if near and laser and (guess or 0) > 27 and not p.get("part") and _steep(laser):
+                p = {**p, "sloped": True}
             fam = fa.choose(p, p.get("whole") or guess or seen or (floors * 2.9 + .5 if home else 8), poly.area, where, rng, block, bool(lone), bool(count > 160), year, quay if near and shore and shore(xy[:, 0], xy[:, 1])[0].min() < 9 else home, known.lean, max(0.0, mean - base))
             if fam.steep and where == "sf" and laser and not p.get("facade_material") and _steep(laser):
                 fam = fa.FAMILIES[fam.steep]

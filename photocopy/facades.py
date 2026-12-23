@@ -347,6 +347,10 @@ def standing(mix, year: int | None):
     return [q for q in mix if SINCE.get(q[0], 0) <= (year or 9999)] or list(mix)
 
 
+OLD_WORLD = {"britain", "low", "north", "france", "germany", "alps", "italy", "iberia", "balkans", "east_europe"}
+SLOPED = {"gabled", "hipped", "half-hipped", "half_hipped", "mansard", "gambrel", "side_hipped", "side_half_hipped", "saltbox"}
+
+
 def choose(p: dict, height: float, area: float, where: str, rng, block: float, lone: bool = False, town: bool = True, year: int | None = None, home=None, lean=lambda mix, kind: mix, fall: float = 0) -> Family:
     """What a building looks like, by what is known of it; `year` where the world is to be as it was, `home` the region with
     houses of its own that it lies in, `lean` moves a mix toward what was counted there (both vernacular.py)."""
@@ -391,6 +395,9 @@ def _choose(p: dict, height: float, area: float, where: str, rng, block: float, 
         return FAMILIES["curtain wall"]
     if c == "office" and area > 2200 and 13 < height < 75 and m is None and where not in ("nyc", "us_east"):  # floors so deep came with air conditioning, and most of them behind glass
         return FAMILIES[pick((("curtain wall", 5), ("office ribbon", 2), ("office grid", 1)), float((rng.random() * .8 + block * .2) % 1))]
+    if 27 < height < 42 and where in OLD_WORLD and m is None and (p.get("sloped") or p.get("roof_shape") in SLOPED):
+        # nobody has put a pitched roof on a tower: a big old house, a warehouse or a hotel from before the war
+        return FAMILIES[pick(standing(MIX[where + "+"], 1914), r)]
     if height > 27:
         # homes, unless the map says work; downtown, the higher the likelier an office
         homes = c in FLATS or s == "residential"

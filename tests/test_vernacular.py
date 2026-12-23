@@ -243,3 +243,11 @@ def test_cornices_meet_at_the_corners():
     rim = P[P[:, 1] > P[:, 1].max() - .05]
     for x, z in ((-.57, -.57), (8.57, -.57), (8.57, 20.57), (-.57, 20.57)):  # the gutter's outer corner, a whole one at each corner of the house
         assert np.hypot(rim[:, 0] - x, rim[:, 2] - z).min() < .01
+
+
+def test_a_high_building_with_a_pitched_roof_in_old_europe_is_no_concrete_tower():
+    rng = lambda i: np.random.default_rng(i)
+    names = lambda p, where: {fa.choose(p, 33.0, 900.0, where, rng(i), i % 10 / 10).name for i in range(60)}
+    assert names({"roof_shape": "gabled"}, "low") <= {"canal house", "gruenderzeit"}
+    assert names({"sloped": True}, "germany") == {"gruenderzeit"}
+    assert names({}, "low") & {q[0] for q in fa.TALL["low"]}
