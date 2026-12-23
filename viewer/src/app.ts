@@ -443,6 +443,8 @@ export class App {
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
+    const flows = this.water.hold;
+    this.water.hold ??= performance.now() / 1000; // all of it at one moment, or falling water is a smear
     try {
       for (let n = 0; n < samples; n++) {
         await new Promise((r) => requestAnimationFrame(r));
@@ -456,6 +458,7 @@ export class App {
       for (let i = 0, j = 0; i < im.data.length; i += 4) { for (let c = 0; c < 3; c++) im.data[i + c] = Math.round(sum[j++] / samples); im.data[i + 3] = 255; }
       g.putImageData(im, 0, 0);
     } finally {
+      this.water.hold = flows;
       this.busy = this.posing = false;
       this.temporal?.reset();
       this.resize();

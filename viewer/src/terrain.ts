@@ -10,6 +10,7 @@ import { chance, dice } from './pick';
 import { Horizon, MOVE } from './horizon';
 import type { Relief } from './relief';
 import { bushy, scrub, type Afar, type ColumnDoc } from './afar';
+import { yonder } from './yonder';
 import type { Grain } from './grain';
 import { FOR_KEPT, FOR_LIVE, FOR_MIRROR, SunMaps } from './sun-maps';
 import { lampLight } from './lamplight';
@@ -84,9 +85,9 @@ class RingMesh {
   /** `skin` is the ring whose colours and materials this one wears, when it has none of its own */
   constructor(readonly ring: Ring, lie: Ground, readonly inner: readonly Square[], colour: THREE.Texture, classes: Uint8Array, layers: Layers,
     marks: THREE.Texture | null, readonly index: number, bed: number, finer: Relief | null = null, crisp = false, readonly skin: Ring = ring, stone: Stone | null = null, afar: Afar | null = null, floor_: Floor | null = null, grain: Grain | null = null) {
-    const n = ring.height.n, h = (this.h = lie.h);
-    this.off = lie.off; this.shows = lie.shows; this.spans = lie.spans;
-    this.heightTex = new THREE.DataTexture(h, n, n, THREE.RedFormat, THREE.FloatType);
+    const n = ring.height.n;
+    this.h = lie.h; this.off = lie.off; this.shows = lie.shows; this.spans = lie.spans;
+    this.heightTex = new THREE.DataTexture(lie.top ?? lie.h, n, n, THREE.RedFormat, THREE.FloatType);
     this.heightTex.needsUpdate = true;
     this.classTex = new THREE.DataTexture(classes, ring.classes.n, ring.classes.n, THREE.RedFormat, THREE.UnsignedByteType);
     this.classTex.needsUpdate = true;
@@ -392,6 +393,12 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       up.assign(normalize(up.sub(far.grad)));
       open.mulAssign(far.open);
     }
+    if (wild && g.index === 2) {
+      const y = yonder(p, up, cameraPosition, wild.sun, min(length(dx), length(dy)), same(float(2)).mul(step(0.72, n.y)), same(float(4)).mul(step(0.8, n.y)), col); // (nothing so large stands on a rock face)
+      col.assign(y.col);
+      up.assign(y.n);
+      open.mulAssign(y.open);
+    }
     if (wild) {
       const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5));
       const green = smoothstep(0.82, 1.08, seen.g.div(max(seen.r, 0.004)));
@@ -463,15 +470,16 @@ export class Terrain {
   /** What the ground is drawn from: the rings, the ground close to the photographer, and the finer sheets by their place among `doc.reliefs`. */
   static survey(src: Source, doc: WorldDoc, column: ColumnDoc | null): Lands {
     // `beds`: whether it shows where its rock was laid down, which close by it does not
-    const lie = async (r: Pick<Ring, 'height' | 'sky' | 'cell' | 'half' | 'cx' | 'cz'>, beds: boolean): Promise<Ground> => {
-      const [file, sky] = await Promise.all([src.bin(r.height.file), r.sky ? src.bitmap(r.sky) : null]), { min, max, n } = r.height, { cell, half, cx, cz } = r;
-      const g = await aside('ground', { file, min, max, n, cell, half, cx, cz, sky, column: beds ? column : null }, sky ? [file, sky] : [file]);
+    const lie = async (r: Pick<Ring, 'height' | 'sky' | 'cell' | 'half' | 'cx' | 'cz'>, beds: boolean, over: { ring: Ring; inner: Square } | null = null): Promise<Ground> => {
+      const [file, sky, cls] = await Promise.all([src.bin(r.height.file), r.sky ? src.bitmap(r.sky) : null, over ? src.bin(over.ring.classes.file) : null]), { min, max, n } = r.height, { cell, half, cx, cz } = r;
+      const g = await aside('ground', { file, min, max, n, cell, half, cx, cz, sky, column: beds ? column : null, woods: over && cls ? { classes: new Uint8Array(cls), n: over.ring.classes.n, inner: { cx: over.inner.cx, cz: over.inner.cz, half: over.inner.half } } : null }, sky ? [file, sky] : [file]);
       src.lands.set(r.height.file, g.h);
       return g;
     };
     const out: Lands = {
       near: doc.close ? lie({ ...doc.rings[0], ...doc.close }, false) : null,
-      rings: doc.rings.map((r, i) => lie(r, i > 0)),
+      // (the farthest is drawn at the height of its woods and roofs: yonder.ts)
+      rings: doc.rings.map((r, i) => lie(r, i > 0, i === 2 ? { ring: r, inner: doc.reliefs?.find((q) => q.ring === 2 && q.height) ?? doc.rings[1] } : null)),
       sheets: (doc.reliefs ?? []).map((q) => (q.height ? lie({ ...q, height: q.height, sky: q.sky ?? null }, q.ring > 0) : null)),
     };
     for (const p of [out.near, ...out.rings, ...out.sheets]) p?.catch(() => undefined); // whoever waits for it hears of it
