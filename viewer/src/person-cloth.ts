@@ -635,6 +635,9 @@ grid(Part.DRAPE, Set.DRAPE, DC, DR, (m, heavy, c, r, _s, o) => {
   if (D.over) {
     const O = D.over, i = abs(c - DC / 2), sd = sign(c - DC / 2) || 1, last = DR - 2, rr = min(r, last), under = max(0, r - last), y = rr < 7 ? lerp(1.506, 1.34, rr / 6) : lerp(1.34, O.hem, (rr - 6) / (last - 6)), e = atX(O, heavy, gapAt(O, y), y), a = sd * (i < 1 ? 0 : e + (PI - e) * ((i - 1) / (DC / 2 - 1)));
     lies(O, heavy, a, y, o.p);
+    // open where the arms come through
+    if (y > 0.98) o.loose = round_(O, heavy, a, y);
+    if (o.loose < 1.45) overShoulder(O.frame, heavy, 0.022, o.p);
     if (O.quilt) { const R = hypot(o.p.x, o.p.z), q = 1 + (O.quilt * (abs(sin((y * PI) / 0.075)) ** 0.5 - 0.6)) / R; o.p.x *= q; o.p.z *= q; }
     // nothing across the gap: the middle hides inside
     if (i < 1) o.p.z -= 0.06;
@@ -650,7 +653,8 @@ grid(Part.DRAPE, Set.DRAPE, DC, DR, (m, heavy, c, r, _s, o) => {
     // over the shoulders, then straight down off the arms, front and back
     const low = smooth(1.47, 1.30, y), z = (co >= 0 ? rf + 0.012 * low : rb + 0.012 * low) + O.off * smooth(1.52, 1.40, y), e = 2 / lerp(2, 2.2, low);
     o.p.set(sd * pw(sn, e) * max(W, bx + 0.01), y, pw(co, e) * z);
-    const R = hypot(o.p.x, o.p.z), amp = D.fold * 0.011 * smooth(1.47, 1.22, y) * lerp(1, 1.6, smooth(1.1, 0.5, y)), d = amp * max(tubes(sd * a, y, D.many ?? 11, 8), -0.25) - (under ? 0.012 : 0);
+    const R = hypot(o.p.x, o.p.z), amp = D.fold * 0.011 * smooth(1.47, 1.22, y) * lerp(1, 1.6, smooth(1.1, 0.5, y)), d = amp * 0.4 * max(tubes(sd * a, y, D.many ?? 11, 8), -0.25) + (D.fold > 1 ? 1.5 : 0.5) * swell(Fold.ROBE, sd * a, (1.36 - y) / 1.28) * smooth(1.44, 1.30, y) - (under ? 0.012 : 0);
+    o.fold = Fold.ROBE; o.deep = D.fold > 1 ? 1 : 0.5;
     o.p.x += (o.p.x / R) * d; o.p.z += (o.p.z / R) * d; if (under) o.p.y += 0.03;
     if (O.open && i < 1) { o.p.z -= 0.07; }
     o.u = sd * a * 0.22 + (O.open && i < 1 ? 999 : 0); o.v = y; o.ao = (under || (O.open && i < 1) ? 0.4 : 1) * (0.86 + 0.14 * clamp(0.5 + d * 40));

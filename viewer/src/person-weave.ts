@@ -241,7 +241,7 @@ export function paintTop(K: Paint): void {
     });
 
   // a blouse shows its sleeves and collar out of a pinafore
-  If(l(16).y.greaterThan(0.5).and(sleeve), () => { c.assign(inner); });
+  If(l(16).y.greaterThan(0.5).and(sleeve.or(body.and(hole.lessThan(1.15)).and(y.greaterThan(1.26)))), () => { c.assign(inner); });
 
   // ---- what is left bare: above the neck's edge, outside the straps, off one shoulder, or nearly everything
   const f0 = q.z.greaterThan(0), foot = select(f0, nk.x, nk.y), slope_ = ax.div(nk.z).pow(nk.w.min(6)), rim = foot.add(float(1.506).sub(foot).mul(slope_.min(3))), run = float(1.506).sub(foot).mul(nk.w.min(6)).div(nk.z).mul(slope_.div(ax.div(nk.z).max(0.05))).min(8);

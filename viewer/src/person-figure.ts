@@ -99,6 +99,6 @@ export const loadFigure = (neck: (f: Frame, heavy: number, a: number, y: number)
     if (y < 1.44) return;
     const row = trunkRow(f, h, i);
     // the end of the modelled neck stays inside
-    for (let k = 0; k <= AROUND; k++) { const a = (k * PI) / AROUND, fr = smooth(-0.2, 0.8, cos(a)), N = neck(f, h, a, y); row[k] = lerp(Math.max(row[k], N + 0.005), N - 0.001, smooth(lerp(1.474, 1.470, fr), lerp(1.522, 1.502, fr), y)); }
+    for (let k = 0; k <= AROUND; k++) { const a = (k * PI) / AROUND, fr = smooth(-0.2, 0.8, cos(a)), N = neck(f, h, a, y); row[k] = lerp(Math.max(row[k], N + 0.005), N - 0.009, smooth(lerp(1.476, 1.470, fr), lerp(1.526, 1.508, fr), y)); }
   });
 })().catch((e) => { coming = null; throw e; }));
