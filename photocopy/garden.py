@@ -104,7 +104,7 @@ def _kinds(which: str, month: int) -> list[dict]:
         bare = cold and winter == "twigs"
         for c in colours if on else [None]:
             out.append(dict(name=name, latin=latin, form="twigs" if bare else form, leaf=flora.TWIG if bare else flora._rgb(leaf), h=h, apart=float(apart),
-                            share=float(share) / (len(colours) if on else 1), bloom=flora._rgb(c) if c else None, months=months))
+                            share=float(share) / (len(colours) if on else 1), bloom=flora._rgb(c) if c else None, months=months, winter=winter))
     return out
 
 
@@ -272,7 +272,7 @@ def plant(w) -> dict | None:
     choice, first, area, n_beds, n_walled = _kinds(which, month), len(kinds), 0., 0, 0
     if beds and choice:
         for n, q in enumerate(choice):
-            kinds.append({v: q[v] for v in ("form", "name", "latin", "leaf", "bloom", "h", "months")})
+            kinds.append({v: q[v] for v in ("form", "name", "latin", "leaf", "bloom", "h", "months", "winter")})
         share, apart = np.array([q["share"] for q in choice]), np.array([q["apart"] for q in choice])
         beds = sorted(beds, key=lambda b: b[0].centroid.x ** 2 + b[0].centroid.y ** 2)
         for i, (b, sort, full) in enumerate(beds):
