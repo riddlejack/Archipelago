@@ -2,6 +2,7 @@
 
 import numpy as np
 import pytest
+from scipy import ndimage
 
 from photocopy import rockface
 from tests.test_cracks import shot
@@ -89,3 +90,39 @@ def test_a_survey_gives_the_shape_where_photos_cannot():
     assert np.isnan(f.stand[62:]).all()
     P = f.points()[10:50]
     assert np.abs((10 - P[..., 2]) * 4 - P[..., 1]).max() < .5
+
+
+def test_a_hole_takes_the_surveys_shape_and_meets_the_rock():
+    f = curtain()
+    P = f.points(np.zeros(f.shape))
+    true = np.sin(P[..., 0] / 6) + 1.5
+    f.stand, f.error = true.astype(np.float32).copy(), np.full(f.shape, .05, np.float32)
+    f.stand[60:100, 150:200] = np.nan
+    f = rockface.bridge(f, true.astype(np.float32) - 1.0)  # a survey a metre off
+    assert np.isfinite(f.stand).all() and np.abs(f.stand - true).max() < .15
+    assert f.error[80, 175] > .3 and not f.data["direct"][80, 175]
+
+
+def test_the_brow_of_the_lookout_hides_the_foot_of_the_cliff():
+    f = curtain()
+    f.stand = np.zeros(f.shape, np.float32)
+    x = z = np.arange(-60, 101) + .5
+    h = np.broadcast_to(np.where((z > 30) & (z < 40), 8.0, 0.0)[:, None], (161, 161))  # a bank 8 m high halfway
+    hid = rockface.behind(f, np.array([0, 14.0, 70]), h, x, z)
+    assert hid[:5, 200].all() and not hid[60:, 200].any()
+
+
+def test_a_branch_and_an_evening_glow_are_not_the_rock():
+    f = curtain()
+    H, W = f.shape
+    r = np.random.default_rng(3)
+    rock = np.clip(.3 + .05 * ndimage.gaussian_filter(r.normal(size=(H, W)), 2) / .14, .1, .6)[..., None] * np.float32([1, .9, .8])
+    seen = [(rock.astype(np.float32).copy(), np.ones((H, W), np.float32)) for _ in range(5)]
+    seen[2][0][40:46, 50:250] = .02  # a branch
+    glow = np.exp(-((np.arange(W) - 300) / 40.0) ** 2)[None, :, None] * np.float32([.8, .3, -.3])
+    seen[4] = ((seen[4][0] * np.exp(glow)).astype(np.float32), seen[4][1])
+    looks = rockface.agree(seen)[3]
+    out, gone = rockface.steady(f, seen, looks, broad=20 * f.cell)
+    assert (out[2][1][41:45, 60:240] == 0).mean() > .95 and gone[0] < .02
+    left = np.abs(np.log(out[4][0] / rock))[:, 285:315][out[4][1][:, 285:315] > 0]
+    assert left.mean() < .3 * np.abs(glow[0, 285:315]).mean()

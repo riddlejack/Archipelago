@@ -246,8 +246,23 @@ def solid(P: np.ndarray, size: float = .5, least: float = .1, most: int = 400000
     return P[np.random.default_rng(0).choice(len(P), min(len(P), most), replace=False)]
 
 
-def lay(rig: Rig, dots: stereo.Dots, folder: Path, line, ring: bool, low: float, high: float, cell: float = .1, reach: float = 15.0, credits: dict | None = None):
-    """One wall: its shape from the points, its colour from every photo that saw it. None where too little is known."""
+def few(seen: list[tuple[np.ndarray, str]], most: int = 28) -> list[str]:
+    """The photos to take the colour from: the ones that saw most, but rock that few have seen counts for more."""
+    left, out = list(seen), []
+    if not left:
+        return out
+    have = np.zeros_like(left[0][0])
+    while left and len(out) < most:
+        i = max(range(len(left)), key=lambda i: float((left[i][0] / (.3 + have) ** 1.5).sum()))
+        w, n = left.pop(i)
+        have += w
+        out.append(n)
+    return out
+
+
+def lay(rig: Rig, dots: stereo.Dots, folder: Path, line, ring: bool, low: float, high: float, cell: float = .1, reach: float = 15.0, credits: dict | None = None, ground=None):
+    """One wall: its shape from the points, its colour from every photo that saw it. None where too little is known.
+    `ground` is the survey (heights, and where its columns and rows lie), for the rock no two photos could measure."""
     ends = np.percentile(np.asarray(line), [0, 100], 0) + [[-reach], [reach]]
     P = dots.P
     near = (P[:, 0] > ends[0, 0]) & (P[:, 0] < ends[1, 0]) & (P[:, 2] > ends[0, 1]) & (P[:, 2] < ends[1, 1]) & (P[:, 1] > low - 3) & (P[:, 1] < high + 3)
@@ -257,25 +272,30 @@ def lay(rig: Rig, dots: stereo.Dots, folder: Path, line, ring: bool, low: float,
     f = rockface.mend(rockface.lay(f, P[near], dots.err[near], reach), gap=max(.3, 4 * cell), least=6.0)
     if np.isfinite(f.stand).mean() < .003:
         return None
+    if ground is not None:  # what no two photos measured keeps the survey's shape
+        f = rockface.bridge(f, rockface.drape(rockface.hang(line, cell, low - 2, high + 2, ring=ring), *ground, reach=reach).stand)
     b, w = f.blur(f.stand, .25)
     f.stand = np.where(np.isfinite(f.stand), b, np.nan).astype(np.float32)
     seen, by = [], []
     others = solid(P[dots.err < .5])
     f.data["normals"] = f.normals()
+    hid = {}
 
     def seen_by(n):
         s = rig.shots[n]
         if np.median(np.linalg.norm(f.path - s.eye[[0, 2]], axis=1)) / s.f > 6 * cell:
             return None  # too coarse to say anything
         _, w = rockface.look(f, s, np.zeros((s.size[1], s.size[0], 1), np.float32), others)
-        return (float(w.sum()), n) if (w > .05).sum() > 400 else None
+        if ground is not None and (w > .05).sum() > 400:
+            hid[n] = rockface.behind(f, s.eye, *ground)
+            w = np.where(hid[n], 0, w)
+        return (w[::4, ::4], n) if (w > .05).sum() > 400 else None
 
     def colours(n):
         c, w = rockface.look(f, rig.shots[n], rockface.linear(picture(folder / n)[..., ::-1]), others)
-        return c, w, n
+        return c, np.where(hid[n], 0, w) if n in hid else w, n
     with ThreadPoolExecutor(4) as ex:
-        best = sorted((b for b in ex.map(seen_by, rig.shots) if b), reverse=True)[:24]
-        for c, w, n in ex.map(colours, [n for _, n in best]):
+        for c, w, n in ex.map(colours, few([b for b in ex.map(seen_by, rig.shots) if b])):
             seen.append((c, w)), by.append(n)
     if not seen:
         return None
@@ -288,6 +308,11 @@ def lay(rig: Rig, dots: stereo.Dots, folder: Path, line, ring: bool, low: float,
     sure = np.clip(best * 2, 0, 1) * np.clip(1.3 - apart / .5, 0, 1) * np.where(count >= 3, 1, np.where(count == 2, .7, .35))
     sure = np.where(np.isfinite(f.stand), sure, 0)
     sure = np.where(rockface.bluer(colour, sure), 0, sure)
+    grain = np.full(f.shape, np.inf, np.float32)
+    for (_, w), n in zip(seen, by):
+        s = rig.shots[n]
+        grain = np.where(w > .05, np.minimum(grain, np.linalg.norm(f.points() - s.eye, axis=-1) / s.f), grain)
+    f.data["grain"] = np.maximum(grain, f.cell)
     f.data.update(colour=colour, sure=sure, count=count, by=by, looks=looks, credit=[dict(file=n, **(credits or {}).get(n, {})) for n in by])
     return f
 
@@ -346,12 +371,13 @@ def recover(folder: Path, out: Path, frame=None, survey=None, known: dict[str, S
         for line, ring, low, high in lines:
             for bit in pieces(line, ring):
                 q, d = seat(r, dots, bit, skin)
-                f = None if q is None else lay(q, d, folder, bit, ring, low, high, cell, credits=credits)
+                f = None if q is None else lay(q, d, folder, bit, ring, low, high, cell, credits=credits, ground=survey)
                 if f is not None:
                     faces.append(f)
                     log(f"wall {len(faces)}: {(f.data['sure'] > .4).sum() * cell ** 2:.0f} square metres seen by {len(f.data['by'])} photos")
     out.mkdir(parents=True, exist_ok=True)
     for i, f in enumerate(faces):
-        rockface.save(f, out / f"face-{i}.npz", f.data["colour"], f.data["sure"], f.data["credit"], (frame.lat, frame.lon, 0.0) if frame else (0, 0, 0))
+        rockface.save(f, out / f"face-{i}.npz", f.data["colour"], f.data["sure"], f.data["credit"], (frame.lat, frame.lon, 0.0) if frame else (0, 0, 0),
+                      grain_m=f.data["grain"].astype(np.float16))
     (out / "photos.json").write_text(json.dumps(sorted({c["file"] for f in faces for c in f.data["credit"]}), indent=1))
     return faces

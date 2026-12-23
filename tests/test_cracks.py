@@ -143,3 +143,13 @@ def test_a_photo_the_solver_left_out_finds_its_own_spot():
     assert len(got.shots) == 9 and len(less.shots) == 8
     assert np.linalg.norm(got.shots["p4"].eye - r.shots["p4"].eye) < .5
     assert got.shots["p4"].f == pytest.approx(1500, rel=.01)
+
+
+def test_people_stand_on_the_ground():
+    r = rig()
+    x, z = np.arange(-110, 111, 1.0), np.arange(-40, 121, 1.0)
+    skin = together.surface(cliff(*np.meshgrid(x, z)), x, z)
+    start = r.moved(1.02, np.eye(3), np.array([0, 5.0, 3]))
+    fine, _ = together.onto(start, *skin, feet=cliff)
+    over = [s.eye[1] - cliff(s.eye[0], s.eye[2]) for s in fine.shots.values()]
+    assert np.abs(np.array(over) - 1.7).max() < .8 and off(fine, r) < 1.2

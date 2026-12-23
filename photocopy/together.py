@@ -187,6 +187,8 @@ def _rig(rec) -> Rig:
         c = rec.cameras[im.camera_id]
         T = im.cam_from_world() if callable(im.cam_from_world) else im.cam_from_world
         f, cx, cy, k1, k2 = c.params
+        if not .3 < f / max(c.width, c.height) < 40:
+            continue  # no such lens
         at[i] = len(at)
         shots[im.name] = Shot(im.name, (c.width, c.height), np.asarray(T.rotation.matrix()), np.asarray(im.projection_center()), f, cx - .5, cy - .5, k1, k2)
     P, seen = [], []
@@ -381,10 +383,11 @@ def by_gps(rig: Rig, at: dict[str, tuple[float, float]], ground, eye: float = 1.
 
 
 def onto(rig: Rig, P: np.ndarray, N: np.ndarray, reach: float = 25.0, turns: int = 40, near: np.ndarray | None = None,
-         trust: tuple[float, float, float] = (.05, 6.0, .05), blur: float = .05, count: float = 300) -> tuple[Rig, float]:
+         trust: tuple[float, float, float] = (.05, 6.0, .05), blur: float = .05, count: float = 300, feet=None, eye: float = 1.7) -> tuple[Rig, float]:
     """Slide a rig that is nearly right until its points lie on the survey, given as points P with normals N. Points that
     never come near (trees, people, the sea) are left out. `trust` is how far the rig may be off to begin with: its turn in
     radians, its cameras' place in metres, its size as a share.
+    `feet`, heights as a function of x and z, also keeps those who took the photos standing on the ground.
     `blur` is how far off the survey itself may be, and `count` how many points speak for themselves: neighbours err together. `near` picks the points of one cliff, to seat that one better:
     what is far from every camera is always the least sure. Returns the rig and how far off its points are, the median in metres."""
     from scipy.spatial import cKDTree
@@ -397,6 +400,7 @@ def onto(rig: Rig, P: np.ndarray, N: np.ndarray, reach: float = 25.0, turns: int
     if len(X) > 20000:
         X = X[np.random.default_rng(0).choice(len(X), 20000, replace=False)]
     c = np.median([s.eye for s in rig.shots.values()], 0)  # turned and stretched about the cameras
+    eyes = np.array([s.eye for s in rig.shots.values()])
     u = np.zeros(7)  # turn, move, stretch so far
     hold = 1 / np.repeat(np.array(trust), (3, 3, 1)) ** 2
     cut, off = reach, np.inf
@@ -404,7 +408,8 @@ def onto(rig: Rig, P: np.ndarray, N: np.ndarray, reach: float = 25.0, turns: int
         Q, k = Rotation.from_rotvec(u[:3]).as_matrix(), np.exp(u[6])
         y = k * (X - c) @ Q.T
         Y = y + c + u[3:6]
-        d, i = tree.query(Y)
+        d, i = tree.query(Y, distance_upper_bound=max(cut, 1e-6), workers=-1)
+        i = np.minimum(i, len(P) - 1)
         n = N[i]
         e = ((Y - P[i]) * n).sum(1)
         ok = d < cut
@@ -414,7 +419,18 @@ def onto(rig: Rig, P: np.ndarray, N: np.ndarray, reach: float = 25.0, turns: int
         w = 1 / (1 + (e[ok] / (2 * size)) ** 2)
         w *= count / w.sum() / size ** 2
         A = np.concatenate([np.cross(y[ok], n[ok]), n[ok], (y[ok] * n[ok]).sum(1)[:, None]], 1)
-        u = u - np.linalg.solve((A * w[:, None]).T @ A + np.diag(hold), (A * w[:, None]).T @ e[ok] + hold * u)
+        M, b = (A * w[:, None]).T @ A + np.diag(hold), (A * w[:, None]).T @ e[ok] + hold * u
+        if feet is not None:
+            ye = k * (eyes - c) @ Q.T
+            Ye = ye + c + u[3:6]
+            hx, hz = ((feet(Ye[:, 0] + a, Ye[:, 2] + b_) - feet(Ye[:, 0] - a, Ye[:, 2] - b_)) / 4 for a, b_ in ((2, 0), (0, 2)))
+            up = np.stack([-hx, np.ones(len(Ye)), -hz], 1)
+            over = Ye[:, 1] - feet(Ye[:, 0], Ye[:, 2]) - eye
+            s = max(np.median(np.abs(over)), 1.5)
+            v = 1 / (1 + (over / (2 * s)) ** 2) / s ** 2 / max(1, len(over) / 20)
+            A = np.concatenate([np.cross(ye, up), up, (ye * up).sum(1)[:, None]], 1)
+            M, b = M + (A * v[:, None]).T @ A, b + (A * v[:, None]).T @ over
+        u = u - np.linalg.solve(M, b)
         off = float(np.median(np.abs(e[ok])))
         cut = max(reach * .88 ** turn, 4 * off, 2.0)
     Q, k = Rotation.from_rotvec(u[:3]).as_matrix(), np.exp(u[6])

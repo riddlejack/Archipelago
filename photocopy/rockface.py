@@ -140,6 +140,26 @@ def drape(f: Face, h: np.ndarray, x: np.ndarray, z: np.ndarray, reach: float = 6
     return f
 
 
+def bridge(f: Face, rough: np.ndarray, reach: float = 8.0, size: float = 3.0) -> Face:
+    """Close what is still open, up to `reach` metres from rock that was measured, with a rougher shape (see `drape`) moved
+    to meet the measured rock at its edge. The error says how much of it is a guess."""
+    seen = np.isfinite(f.stand)
+    if not seen.any():
+        return f
+    both = seen & np.isfinite(rough)
+    b, _ = f.blur(np.where(both, f.stand - np.nan_to_num(rough), np.nan), size)
+    pad = f.stand.shape[1] // 2 if f.ring else 0
+    wide = np.concatenate([seen[:, -pad:], seen, seen[:, :pad]], 1) if pad else seen
+    far = ndimage.distance_transform_edt(~wide) * f.cell
+    far = far[:, pad:pad + seen.shape[1]]
+    _, w = f.blur(np.where(both, 0, np.nan), size)
+    hole = ~seen & np.isfinite(rough) & (far < reach) & (w > 1e-3)
+    f.stand = np.where(hole, rough + b, f.stand).astype(np.float32)
+    f.error = np.where(hole, .3 + far * .15, f.error).astype(np.float32)
+    f.data["direct"] = f.data.get("direct", seen) & ~hole
+    return f
+
+
 def mend(f: Face, gap: float = .3, least: float = 0.0) -> Face:
     """Take away lone spikes, and patches under `least` square metres; close holes up to about `gap` metres."""
     b, _ = f.blur(f.stand, 1.0)
@@ -205,6 +225,25 @@ def look(f: Face, s: Shot, im: np.ndarray, others: np.ndarray | None = None, sla
     for b in range(a.shape[2]):
         out[..., b][ok] = ndimage.map_coordinates(a[..., b], at, order=1, mode="nearest")
     return out, np.where(ok, np.clip((face - .08) / .4, 0, 1) * np.clip(f.cell / grain, 0, 1), 0).astype(np.float32)
+
+
+def behind(f: Face, eye: np.ndarray, h: np.ndarray, x: np.ndarray, z: np.ndarray, near: float = 6.0, slack: float = .5, every: float = 1.0) -> np.ndarray:
+    """Cells the ground itself hides from someone at `eye`: the brow of a lookout covers the foot of the cliff across."""
+    n = max(1, int(round(every / f.cell)))
+    P = f.points()[::n, ::n]
+    cell = float(x[1] - x[0])
+    far = np.linalg.norm(P - eye, axis=-1).max()
+    t = np.linspace(0, 1, int(min(far / max(cell, 1), 400)) + 2)[1:-1]
+    worst = np.full(P.shape[:2], -np.inf)
+    for a in t:
+        q = eye + (P - eye) * a
+        gone = np.linalg.norm(P - eye, axis=-1)
+        ok = (gone * a > near) & (gone * (1 - a) > 8)  # not the railing he leans on, nor the cliff itself
+        g = ndimage.map_coordinates(h, [(q[..., 2] - z[0]) / cell, (q[..., 0] - x[0]) / cell], order=1, mode="nearest")
+        worst = np.maximum(worst, np.where(ok, g - q[..., 1], -np.inf))
+    hid = worst > -slack
+    i, j = np.minimum(np.arange(f.rows) // n, hid.shape[0] - 1), np.minimum(np.arange(len(f.path)) // n, hid.shape[1] - 1)
+    return ndimage.binary_dilation(hid, iterations=1)[np.ix_(i, j)]
 
 
 def agree(seen: list[tuple[np.ndarray, np.ndarray]], turns: int = 10, most: int = 30000, seed: int = 0):
@@ -294,6 +333,47 @@ def nudge(f: Face, seen: list[tuple[np.ndarray, np.ndarray]], like: np.ndarray, 
         out.append((cc[:, cut], ww[:, cut]))
         moved.append(float(np.median(far[both])) if both.any() else 0.0)
     return out, moved
+
+
+def steady(f: Face, seen: list[tuple[np.ndarray, np.ndarray]], looks: list, broad: float = 30.0, off: float = .4) -> tuple[list, np.ndarray]:
+    """Take out what belongs to one photo and not to the rock: a patch of evening sun or a passing cloud, and branches,
+    railings and people that stand in front. Each photo's broad light is bent to what most photos say; where a photo
+    still differs by more than `off` (natural logarithms) from at least two others that agree, it is not believed.
+    `broad` is in metres. Returns the photos and, for each, the share of its cells that was dropped."""
+    import cv2
+    n = len(seen)
+    if n < 3:
+        return seen, np.zeros(n)
+    H, W = seen[0][1].shape
+    q = max(1, min(4, min(H, W) // 64))  # judged on a coarser grid
+    size = (W // q, H // q)
+
+    def small(a):
+        return cv2.resize(a.astype(np.float32), size, interpolation=cv2.INTER_AREA)
+
+    def soft(a, m, by):
+        b = cv2.GaussianBlur(m, (0, 0), by)
+        return cv2.GaussianBlur(a * (m[..., None] if a.ndim == 3 else m), (0, 0), by) / np.maximum(b if a.ndim == 2 else b[..., None], 1e-3)
+    have = np.stack([small(w > .05) > .6 for _, w in seen]).astype(np.float32)
+    own = np.stack([small((np.log(np.clip(c, 2e-3, 1)) - g) / k) for (c, _), (g, k) in zip(seen, looks)])
+    wide = max(broad / f.cell / q, 1.0)
+    drop = np.zeros(have.shape, bool)
+    bend = np.zeros_like(own)
+    for _ in range(3):
+        m = have * ~drop
+        mid = np.nan_to_num(_middle(own - bend, np.broadcast_to(m[..., None], own.shape).copy()))
+        for i in range(n):
+            bend[i] = soft(own[i] - mid, m[i], wide)
+        gap = np.stack([soft((own[i] - bend[i] - mid).mean(-1), have[i], 1.0) for i in range(n)])
+        fair = ((np.abs(gap) < off * .6) * have).sum(0)
+        drop = (np.abs(gap) > off) & (fair >= 2) & (have > 0)
+    out = []
+    for i, ((c, w), (g, k)) in enumerate(zip(seen, looks)):
+        b = cv2.resize(bend[i], (W, H), interpolation=cv2.INTER_LINEAR)
+        d = cv2.dilate(drop[i].astype(np.uint8), np.ones((3, 3), np.uint8))
+        d = cv2.resize(d, (W, H), interpolation=cv2.INTER_NEAREST) > 0
+        out.append(((c * np.exp(-b * k)).astype(np.float32), np.where(d, 0, w)))
+    return out, drop.sum((1, 2)) / np.maximum(have.sum((1, 2)), 1)
 
 
 def _middle(a: np.ndarray, w: np.ndarray) -> np.ndarray:

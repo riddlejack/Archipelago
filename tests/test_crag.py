@@ -52,3 +52,12 @@ def test_easy_pairs_need_no_network(tmp_path, monkeypatch):
     assert len(m) > 380 and (m[:, 0] == m[:, 1]).mean() > .99
     monkeypatch.setattr(cracks, "nearest", None)  # and the second time nothing is compared at all
     assert (crag.compare(sp, [("a", "b")], tmp_path)["a", "b"] == m).all()
+
+
+def test_the_only_photo_of_a_corner_is_taken():
+    all_but = np.ones((10, 10), np.float32)
+    all_but[8:, 8:] = 0
+    corner = np.zeros((10, 10), np.float32)
+    corner[8:, 8:] = .5
+    got = crag.few([(all_but * .9, f"p{i}") for i in range(9)] + [(corner, "corner")], most=6)
+    assert "corner" in got and len(got) == 6
