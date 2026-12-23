@@ -62,7 +62,7 @@ export class Walkers {
       const size = g < 0.68 ? 1 : g < 0.92 ? 2 : g < 0.98 ? 3 : 4;
       // to their own side where it is narrow, anywhere where it is wide
       const side = this.roads.left ? -1 : 1, slow = w.c === 'path' || w.busy < 0.6 ? 0.9 : 1, keep = side * (w.c === 'living_street' ? 0.6 + hash(i, 35) * 0.4 : hash(i, 35) * 1.3 - 0.3); // where cars come through too, along its sides
-      const k: Walker = { id: i, size, walk: w, dir: w.face && hash(i, 53) < 0.9 ? w.face : u < 0.5 ? 1 : -1, s, lat: 0, keep: hash(i, 39) < 0.3 ? -keep : keep, pace: (1.05 + hash(i, 36) * 0.5 - (size - 1) * 0.06) * slow, v: 0, came: hash(i, 37) * 40, cross: null, stand: 0.8 + hash(i, 38) * 2.6, turns: 0, rest: 0, half: (this.list.length & 1) as 0 | 1, luck: Math.sqrt(hash(i, 51)),
+      const k: Walker = { id: i, size, walk: w, dir: w.face && hash(i, 53) < 0.9 ? w.face : u < 0.5 ? 1 : -1, s, lat: 0, keep: hash(i, 39) < 0.3 ? -keep : keep, pace: (1.05 + hash(i, 36) * 0.5 - (size - 1) * 0.06) * slow, v: 0, came: hash(i, 37) * 40, cross: null, stand: 0.5 + hash(i, 38) * 3.4, turns: 0, rest: 0, half: (this.list.length & 1) as 0 | 1, luck: Math.sqrt(hash(i, 51)),
         x: 0, z: 0, yaw: 0, ox: 0, oz: 0, oyaw: 0, tail: 0, otail: 0 };
       k.v = k.pace;
       k.lat = this.within(k, k.keep * w.half);
@@ -279,7 +279,13 @@ export class Walkers {
     k.lat += Math.max(-0.7 * DT, Math.min(0.7 * DT, lat - k.lat));
     k.v += Math.max(-2.5 * DT, Math.min(1.6 * DT, want - k.v));
     if (k.v < 0.02) k.v = 0;
-    if (!k.v) return;
+    if (!k.v) {
+      // whoever waits to cross looks up the street or down it, or to whoever is beside them
+      along(w, k.s, this.p);
+      const to = Math.atan2(this.p.dx * k.dir, this.p.dz * k.dir) + (hash(k.id, 90) - 0.5) * (k.size > 1 ? 0.9 : hash(k.id, 91) < 0.35 ? 3 : 1.6), turn = Math.atan2(Math.sin(to - k.yaw), Math.cos(to - k.yaw));
+      if (!want && Math.abs(turn) > 0.05) k.yaw += Math.max(-0.9 * DT, Math.min(0.9 * DT, turn));
+      return;
+    }
     // walk toward a point a stride ahead: corners round themselves off
     along(w, k.s + k.dir * 1.1, this.p);
     let tx = this.p.x, tz = this.p.z;

@@ -167,6 +167,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     // what only throws a shadow keeps under the skin of who is drawn in full
     if (level) p.addAssign(n.mul(level === 1 ? select(C.y.greaterThan(2047), float(-0.004), float(0.0025)) : 0.006));
     if (level) If(isV(Part.VEIL), () => { p.addAssign(n.mul(level === 1 ? 0.007 : 0.014)); });
+    if (level > 1) If(isV(Part.HAT), () => { p.addAssign(n.mul(0.007)); });
     If(head.or(isV(Part.HAIR)).or(isV(Part.HAT)).or(isV(Part.VEIL).and(p.y.greaterThan(1.52))), () => { p.assign(p.sub(vec3(0, 1.52, -0.012)).mul(l1.w).add(vec3(0, 1.52, -0.012))); });
     const wb = s2.w.toVar(), wc = fract(s3.x).toVar(), wa = oneMinus(wb.add(wc)).toVar(), b1 = code.div(32).mod(32).toVar(), b2 = code.div(1024).toVar();
     const a = boneAt(T, code.mod(32), B, C), out = qrot(a.q, p).add(a.t).mul(wa).toVar(), no = qrot(a.q, n).mul(wa).toVar(), axis = isV(Part.HAIR).select(extra.xyz, vec3(0, 1, 0)).toVar(), up = qrot(a.q, axis).mul(wa).toVar();
