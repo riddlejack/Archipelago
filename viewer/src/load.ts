@@ -99,6 +99,8 @@ export interface WorldDoc {
   /** surfaces lent by the library (materials.ts): `steep` is the slope that the full swing of a tilt stands for */
   materials?: { steep: number; list: import('./materials').Surface[] };
   column?: import('./afar').ColumnDoc | null;
+  /** where snow lies in patches, if it does */
+  snow?: import('./afar').SnowDoc | null;
   /** the building materials its houses are laid in (facing.ts); which is whose stands in the buildings' facts */
   facing?: { steep: number; list: import('./materials').Surface[] };
   reliefs?: import('./relief').ReliefDoc[];

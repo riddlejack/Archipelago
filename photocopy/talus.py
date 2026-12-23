@@ -1,0 +1,81 @@
+"""What has fallen from a cliff lies at its foot: a slope of the wall's own blocks, with trees in it but no lawn. Land cover comes in squares of ten
+metres and calls it grassland or wood. Where it lies follows from the shape of the land, since what breaks off rolls down the way water would run
+until the ground is too flat to carry it."""
+
+from __future__ import annotations
+
+import numpy as np
+from scipy import ndimage
+
+from . import surface
+
+SHEER, REST = 1.15, .55  # slopes: rock falls from what is steeper than the first, and rolls on over what is steeper than the second
+FAR = 420.0  # metres it rolls at most
+
+
+def heap(h: np.ndarray, cell: float, bare: np.ndarray) -> np.ndarray:
+    """How thickly the fallen rock lies in each square, 0 to 1. `bare` is the share of it that is rock and not soil."""
+    gz, gx = np.gradient(ndimage.gaussian_filter(h, max(.6, 3 / cell)), cell)
+    slope = np.hypot(gx, gz)
+    j, i = np.nonzero((slope > SHEER) & (bare > .2))
+    out = np.zeros(h.shape, np.float32)
+    if not len(j):
+        return out
+    # a wall gives as much as it is tall, however few squares of a map it has
+    gives = (np.minimum(slope[j, i], 6) * cell / 4 * np.clip((slope[j, i] - SHEER) / .5, 0, 1) * bare[j, i]).astype(np.float32)
+    x, z, go, keep = i.astype(np.float32), j.astype(np.float32), np.zeros(len(j), np.float32), .86 ** (cell / 4)
+    for _ in range(int(FAR / cell)):
+        a, b = np.rint(x).astype(int), np.rint(z).astype(int)
+        on = (a > 0) & (b > 0) & (a < h.shape[1] - 1) & (b < h.shape[0] - 1)
+        x, z, go, gives, a, b = x[on], z[on], go[on], gives[on], a[on], b[on]
+        if not len(a):
+            break
+        t = slope[b, a]
+        go = np.minimum(1, go * keep + np.maximum(0, t - REST) * .15 * cell)
+        rests = t < SHEER
+        np.add.at(out, (b[rests], a[rests]), (gives * go * (1 - .5 * t / SHEER))[rests])
+        L = np.maximum(t, 1e-3)
+        x, z = x - gx[b, a] / L, z - gz[b, a] / L
+        on = go > .04
+        x, z, go, gives = x[on], z[on], go[on], gives[on]
+    return 1 - np.exp(-.12 * ndimage.gaussian_filter(out, 6 / cell))
+
+
+def lay(w, r: int, k: np.ndarray, green: np.ndarray | None) -> np.ndarray:
+    """The classes of a ring with its slopes of fallen rock. `green` is how green each square of the ground was seen."""
+    g, h = w.grids[r], w.ground[r]
+    if g.cell > 10:
+        return k
+    s = max(1, round(4 / g.cell))
+    n = g.n // s * s
+    low = h[:n, :n].reshape(n // s, s, n // s, s).mean((1, 3))
+    c = k[::k.shape[0] // g.n, ::k.shape[0] // g.n]
+    rock = np.isin(c, (surface.ROCK, surface.SOIL, surface.GRAVEL)) | (np.hypot(*np.gradient(h, g.cell)) > 1.7)
+    thick = heap(low, g.cell * s, rock[:n, :n].reshape(n // s, s, n // s, s).mean((1, 3)))
+    if thick.max() < .2:
+        return k
+    f = k.shape[0] / len(thick)
+    rng = np.random.default_rng(5)
+    drift = sum(a * ndimage.zoom(rng.standard_normal((int(2 * g.half / q) + 4,) * 2), q / (g.cell * s), order=1)[:len(thick), :len(thick)] for a, q in ((.12, 60.0), (.09, 22.0)))
+    want = thick - drift - .3
+    if green is not None:  # bushes and grass have a hold on what has long lain still
+        want -= .4 * np.clip(green[:n, :n].reshape(n // s, s, n // s, s).mean((1, 3)), 0, 1)
+    want = ndimage.zoom(want, f, order=1, grid_mode=True, mode="nearest")
+    full = np.zeros(k.shape, bool)
+    m = min(len(want), len(k))
+    full[:m, :m] = want[:m, :m] > 0
+    out = np.where(full & np.isin(k, (surface.SOIL, surface.GRASS, surface.SCRUB, surface.FOREST)), surface.GRAVEL, k).astype(k.dtype)
+    w.data.setdefault("talus", {})[r] = out != k
+    w.note("fallen rock", "inferred", "", "where it lies follows from the slopes under each cliff; the blocks themselves are invented")
+    return out
+
+
+def paint(w, r: int, c: np.ndarray, k: np.ndarray) -> np.ndarray:
+    """It is the cliff's own rock: as pale or dark as the ground was seen there, but half way to the hue of the bare rock about, not of the bushes in it."""
+    m, bare = w.data.get("talus", {}).get(r), k == surface.ROCK
+    if m is None or not m.any() or bare.sum() < 200:
+        return c
+    m, lum = m & (k == surface.GRAVEL), np.array([.3, .6, .1], np.float32)
+    rock = np.median(c[bare], 0)
+    c[m] = c[m] * .35 + (c[m] @ lum)[:, None] * (rock / (rock @ lum)) * .65
+    return c

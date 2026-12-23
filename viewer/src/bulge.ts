@@ -129,16 +129,30 @@ export interface BulgeAsk {
   falls: ArrayBuffer | null;
 }
 
+/** Where the skin of a coarse wall ends it goes under: the ground beside it is drawn in steps as wide, and a corner of the one may stand clear of the other. */
+function tuck({ xyz: P, gk, idx: I, far }: CliffTile & { far: Float32Array }): void {
+  const deep = new Float32Array(far.length);
+  for (let i = 0; i < I.length; i += 3) for (let e = 0; e < 3; e++) {
+    const a = I[i + e] * 3, b = I[i + ((e + 1) % 3)] * 3, d = Math.hypot(P[a] - P[b], P[a + 1] - P[b + 1], P[a + 2] - P[b + 2]);
+    deep[a / 3] = Math.max(deep[a / 3], d); deep[b / 3] = Math.max(deep[b / 3], d);
+  }
+  for (let k = 0; k < far.length; k++) if (far[k] === 0 && deep[k] > 1.5) {
+    const d = Math.min(deep[k] - 1.5, 5) * 0.45;
+    for (let a = 0; a < 3; a++) P[k * 3 + a] -= (gk![k * 4 + a] / 127) * d;
+    P[k * 3 + 1] -= d * 0.6;
+  }
+}
+
 /** How far a wall may stand out at a place, metres: nothing where water falls down it, or at the photographer's elbow. */
-function room(falls: Float32Array | null): (x: number, y: number, z: number) => number {
+export function room(falls: Float32Array | null): (x: number, y: number, z: number) => number {
   const off = new URLSearchParams(location.search).get('bulge') === '0', wet = new Set<number>(), key = (x: number, z: number) => Math.round(x / 3) * 65536 + Math.round(z / 3);
   if (falls) for (let i = 0; i < falls.length; i += 8) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) wet.add(key(falls[i] + a * 3, falls[i + 2] + b * 3));
   return (x, _y, z) => (off || wet.has(key(x, z)) ? 0 : Math.max(0, Math.hypot(x, z) - 9) * 0.4);
 }
 
 /** Moves every corner of a cliff's mesh out by the rock's big forms, along the way the mesh faces (`gk`), and gives the tiles back, each with
- *  how many metres that was in `big`, and the way it faces since in `bk`. */
-export function bulge({ tiles, broad: b, noise, falls }: BulgeAsk): (CliffTile & { big: Float32Array; bk: Int8Array })[] {
+ *  how many metres that was in `big`, the way it faces since in `bk`, and how far it is from where the rock ends in `far`, as long as that is near. */
+export function bulge({ tiles, broad: b, noise, falls }: BulgeAsk): (CliffTile & { big: Float32Array; bk: Int8Array; far: Float32Array })[] {
   const free = room(falls && new Float32Array(falls));
   const high = stands(b, greys(noise.data, noise.side)), sorted = Float32Array.from([...b.heights, ...b.other]).sort(), foot = sorted[Math.floor(sorted.length * 0.1)];
   // corners on the rim of a tile are its neighbours' too: they get a number of their own
@@ -163,7 +177,7 @@ export function bulge({ tiles, broad: b, noise, falls }: BulgeAsk): (CliffTile &
     }
   }
   for (const [k, n] of edges) if (n === 1) shared[Math.floor(k / S)] = shared[k % S] = 0;
-  const enough = (b.depth * 0.8) / SLANT; // from here on an edge no longer holds anything back
+  const enough = Math.max((b.depth * 0.8) / SLANT, 6); // from here on an edge no longer holds anything back, here or in hew.ts
   for (let hop = 0; hop < HOPS; hop++) {
     for (const { P, I, who, far } of all) {
       for (let k = 0; k < far.length; k++) if (who[k] >= 0) far[k] = Math.min(far[k], shared[who[k]]);
@@ -186,23 +200,32 @@ export function bulge({ tiles, broad: b, noise, falls }: BulgeAsk): (CliffTile &
     const m = Math.min(I.length / 6, 400), by = Math.floor(I.length / 6 / m) * 6;
     for (let i = 0; i < m; i++) { const p = I[i * by] * 3, q = I[i * by + 1] * 3; long += Math.hypot(P[p] - P[q], P[p + 1] - P[q + 1], P[p + 2] - P[q + 2]) / m; }
     const level = Math.max(0, Math.round(Math.log2((long * b.side) / b.metres))), G = g.gk!, W = g.wk;
+    // near a lip nothing is pushed out, for there it would go up as well: teeth along a brink
+    let lip = new Float32Array(n);
+    for (let k = 0; k < n; k++) lip[k] = G[k * 4 + 1] / 127;
+    for (let hop = 0; hop < 2; hop++) {
+      const next = lip.slice();
+      for (let i = 0; i < I.length; i += 6) { const v = round(I, i), top = Math.max(lip[v[0]], lip[v[1]], lip[v[2]], lip[v[3]]); for (const k of v) if (top > next[k]) next[k] = top; }
+      lip = next;
+    }
     for (let k = 0; k < n; k++) {
       const x = P[k * 3], y = P[k * 3 + 1], z = P[k * 3 + 2], nx = G[k * 4] / 127, ny = G[k * 4 + 1] / 127, nz = G[k * 4 + 2] / 127;
       // ledges stay level: things stand on them. A photographed face is where it is
-      const much = smooth(0.85, 0.6, ny) * (W ? 1 - Math.max(0, W[k * 4 + 2] / 127) : 1), room = Math.min(far[k] * SLANT, free(x, y, z));
+      const much = smooth(0.85, 0.6, ny) * smooth(0.95, 0.65, lip[k]) * (W ? 1 - Math.max(0, W[k * 4 + 2] / 127) : 1), room = Math.min(far[k] * SLANT, free(x, y, z));
       if (much <= 0 || room <= 0) continue;
       out[k] = Math.min(Math.max(0, high(x, y, z, nx, ny, nz, level) - foot) * b.depth * 0.8 * much, room);
     }
     for (let k = 0; k < n; k++) if (who[k] >= 0) shared[who[k]] = Math.min(shared[who[k]], out[k]);
   }
-  const done = all.map(({ g, P, n, who, out }) => {
+  const done = all.map(({ g, P, n, who, far, out }) => {
     const G = g.gk!;
     for (let k = 0; k < n; k++) {
       if (who[k] >= 0) out[k] = shared[who[k]];
       for (let a = 0; a < 3; a++) P[k * 3 + a] += (G[k * 4 + a] / 127) * out[k];
     }
-    return { ...g, big: out };
+    return { ...g, big: out, far };
   });
+  done.forEach(tuck);
   const now = faces(done, null);
   return done.map((g, i) => ({ ...g, bk: now[i] }));
 }
