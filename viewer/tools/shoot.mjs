@@ -33,9 +33,7 @@ for (const s of steps.length ? steps : ['']) {
   const r = await page.evaluate(async (s) => {
     const a = window.photocopy;
     await new Function('a', `return (async()=>{${s}})()`)(a);
-    await a.steady();
-    const c = document.getElementById('view'), info = a.renderer.info.render;
-    a.draw();
+    const c = await a.still(innerWidth, innerHeight, 12), info = a.renderer.info.render;
     return { png: c.toDataURL('image/jpeg', 0.92), calls: info.drawCalls ?? info.calls, tris: info.triangles };
   }, s);
   const f = steps.length > 1 ? opt.out.replace(/(\.\w+)$/, `_${i++}$1`) : opt.out;

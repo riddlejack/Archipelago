@@ -1,7 +1,7 @@
 // The living ground near the eye: scanned squares of soil, fallen leaves, moss and turf (photocopy/floor.py says which lie where),
 // laid in patches, never twice the same way side by side, with depth between the leaves once a pixel is finer than they are.
 import * as THREE from 'three/webgpu';
-import { Break, If, Loop, abs, clamp, dot, float, floor, fract, int, log2, max, min, mix, oneMinus, select, sin, smoothstep, step, texture, uniformArray, vec2, vec3 } from './nodes';
+import { Break, If, Loop, abs, clamp, dot, float, floor, fract, int, log2, max, min, mix, oneMinus, select, sin, smoothstep, step, texture, uniformArray, vec2 } from './nodes';
 import type { Surfaces } from './materials';
 import { noiseTexture } from './noise';
 import { chance, dice } from './pick';
