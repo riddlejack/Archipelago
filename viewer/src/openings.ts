@@ -8,6 +8,8 @@ type N = any;
 const ROW = 16;
 export const BACK = 1, SIDE = 2, FRONT = 3;
 export const HOUSE = 0, SHOPS = 1, GARAGE = 2, LOBBY = 3;
+/** A shopfront is no higher than this, sign and all, however high the ground floor: bare wall over it. */
+export const SHOP_HIGH = 4.1;
 
 /** A wall's row, taken apart. */
 export interface Wall {
