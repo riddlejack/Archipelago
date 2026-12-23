@@ -346,7 +346,7 @@ grid(Part.SLEEVE, Set.TOP, SC, SR, (m, heavy, c, r, side, o) => {
   o.ao = (1 - (O.sleeve ? 0.5 : 0.35) * inner * smooth(0.55, 0.05, d) * smooth(0, 4, rr)) * (under ? 0.22 : 1) * (1 - 0.22 * clamp(-w * 140)); o.u = (a + side * 7) * 0.05; o.v = rr < 5 ? shoulderDown(O.frame, o.p) : d; o.crease = O.quilt ? 0.12 : 0.14 * O.crumple;
   if (rr < 7) { const U = side > 0 ? BONE.UPPER_L : BONE.UPPER_R, S = shared(o.p.x, o.p.y); o.s = { a: U, b: BONE.CHEST, c: U, wb: 1 - lerp(S, max(S, smooth(0.02, 0.12, d)), smooth(-0.5, 6, rr)), wc: 0 }; if (d > 0.24) o.s.wb = A.wb, o.s.b = A.b; } else o.s = A;
   return true;
-}, { cols: [0, 4, 6, 9, 12, 14, 18], rows: [0, 2, 5, 9, 11, 14, 18] }, { cols: [0, 6, 12, 18], rows: [0, 4, 18] }, { mirror: true });
+}, { cols: [0, 2, 4, 6, 9, 12, 14, 16, 18], rows: [0, 1, 2, 3, 5, 9, 11, 14, 18] }, { cols: [0, 6, 12, 18], rows: [0, 4, 18] }, { mirror: true });
 
 grid(Part.ARM, Set.TOP, AC, 9, (m, heavy, c, r, side, o) => {
   const O = tops[m], end = O.sleeve || 0.20;

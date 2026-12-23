@@ -134,7 +134,7 @@ grid(Part.HAIR, Set.HAIR, HAIR_COLS, SHELL + HANG, (m, _w, c, r, _s, o) => {
   // the way hairs run here, for the light along them
   if (r < SHELL + HANG) { surface(H, a, min(r + 0.5, H.hang ? 15.9 : SHELL - 1), _t); surface(H, a, max(min(r, H.hang ? 15.9 : SHELL - 1) - 0.4, 0), _q); _t.sub(_q); if (_t.lengthSq() > 1e-8) o.x.copy(_t.normalize()); }
   return true;
-}, { cols: [0, 4, 8, 13, 17, 21, 26, 30, 34], rows: [0, 3, 8, 12, 16] }, { cols: [0, 9, 17, 25, 34], rows: [2, 16] });
+}, { cols: [0, 3, 6, 9, 12, 15, 17, 19, 22, 25, 28, 31, 34], rows: [0, 2, 4, 6, 8, 12, 16] }, { cols: [0, 9, 17, 25, 34], rows: [2, 16] });
 
 /** Down the middle of a plait: from where it is tied over the shoulder blades, and straight down from there. */
 function plaitAt(H: Hair, side: number, t: number, o: THREE.Vector3): THREE.Vector3 {
