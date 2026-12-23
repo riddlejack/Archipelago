@@ -49,8 +49,24 @@ def test_it_is_as_pale_as_seen_from_the_air():
     torn[20:90, 103:113] = True
     c = np.full((512, 512, 3), .15, np.float32)
     out = cliffs.pale(w, c)
-    assert np.allclose(out[80:140, 212:220].mean() / .15, 1.5 ** 2.2, rtol=.1)
+    assert np.allclose(out[80:140, 212:220].mean(), .2 + .36 * (.15 * 1.5 ** 2.2 - .2), rtol=.1)  # (and no paler than dry earth can be)
     assert np.allclose(out[:, 300:], .15)
+
+
+def test_the_flights_own_sun_is_taken_off_a_bank():
+    """A round island with banks to all sides, photographed with the sun in the east."""
+    g = Grid(256, 256)
+    x, z = np.broadcast_arrays(*g.centres())
+    r = np.hypot(x, z)
+    h = np.clip((60 - r) * .8, 0, 8).astype(np.float32)
+    torn = (r > 50) & (r < 60)
+    lit = np.where(torn, .25 * (1 + .5 * x / np.maximum(r, 1)), .25)
+    w = N(grids=[g], ground=[h])
+    air = np.repeat(lit[..., None], 3, 2)
+    fair = air / cliffs._sunward(w, torn, air)[..., None]
+    east, west = (fair[torn & (np.sign(x) == s) & (np.abs(z) < 20) & (r > 52) & (r < 58)].mean() for s in (1, -1))
+    assert abs(east / west - 1) < .12 and lit[torn & (x > 45)].mean() > 1.8 * lit[torn & (x < -45)].mean()
+    assert (cliffs._sunward(w, torn & (x > 40), air) == 1).all()  # where all of it faces one way nothing can be told
 
 
 def test_a_scan_s_loose_hem_ends_in_the_land():

@@ -35,3 +35,14 @@ def test_a_track_is_burnt_into_the_ground_and_runs_on_behind(world, camera):
     assert warm[0] > 1.2 * warm[2]
     tread.undo(w, "one")
     assert (w.data["classes"][0] == surface.GRASS).all() and np.allclose(w.data["colours"][0], (.07, .1, .04))
+
+
+def test_gravel_earth_and_dry_grass_beside_a_road_are_told_apart_by_hue():
+    rng = np.random.default_rng(2)
+    road, stones, bare, straw, leaves = (np.array(v) for v in ((.40, .47, .41), (.38, .41, .32), (.41, .42, .30), (.34, .36, .20), (.27, .31, .15)))
+    light = np.vstack([np.exp(rng.normal(0, .02, (500, 3))) * v * rng.uniform(.5, 1.5, (500, 1)) for v in (road, stones, bare, straw, leaves)])
+    said = np.repeat([surface.ASPHALT, surface.SOIL, surface.SOIL, surface.SOIL, surface.SCRUB], 500).astype(np.uint8)
+    got = tread._told(light, said, light).reshape(5, 500)
+    assert [np.bincount(v).argmax() for v in got] == [surface.ASPHALT, surface.GRAVEL, surface.SOIL, surface.GRASS, surface.SCRUB]
+    gray = np.repeat(light @ [[.2126], [.7152], [.0722]], 3, 1)  # a black and white photo says nothing of hue
+    assert (tread._told(gray, said, gray) == said).all()
