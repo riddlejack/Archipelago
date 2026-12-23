@@ -106,6 +106,15 @@ func dress(n: Node) -> void:
 			if s.resource_name.begins_with("Leaves") or s.resource_name.begins_with("Trees far"):
 				s.backlight_enabled = true
 				s.backlight = Color(.35, .4, .2)
+			if s.resource_name.begins_with("Rock ") and facts.has("rock"): # the stone itself, for whoever stands close
+				s.detail_enabled = true
+				s.detail_uv_layer = BaseMaterial3D.DETAIL_UV_2
+				s.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+				s.detail_albedo = load("res://rock-share.jpg")
+				s.detail_normal = load("res://rock-relief.jpg")
+				s.uv2_scale = Vector3.ONE / facts.rock.metres
+				var k: float = facts.rock.most
+				s.albedo_color = Color(k, k, k).linear_to_srgb() # its picture holds a share of what is most
 			if s.resource_name.begins_with("Water"):
 				var w: ShaderMaterial = load("res://water.tres").duplicate()
 				w.set_shader_parameter("deep", s.albedo_color)

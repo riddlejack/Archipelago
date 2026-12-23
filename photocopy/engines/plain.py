@@ -98,6 +98,8 @@ def tidy(g):
             p["material"], p["indices"] = turn[p["material"]], at[p["indices"]]
             p["attributes"] = {k: at[v] for k, v in p["attributes"].items()}
     lights = [n["extras"]["light"] for n in d["nodes"] if "light" in n.get("extras", {})]
+    for m in d["materials"]:
+        m.pop("extras", None)  # stone for close by, which only open_in_blender.py knows to lay
     views = sorted({a["bufferView"] for a in d["accessors"]} | {i["bufferView"] for i in d["images"]} | {l["sky"] for l in lights})
     to, old, parts, g.parts, g.size = {o: n for n, o in enumerate(views)}, d["bufferViews"], g.parts, [], 0
     d["bufferViews"] = []

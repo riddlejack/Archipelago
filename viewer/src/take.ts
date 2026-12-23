@@ -93,6 +93,8 @@ export class Taker {
   private list(): [string, Way, THREE.Object3D][] {
     const a = this.app, out: [string, Way, THREE.Object3D][] = [['Buildings', 'sheet', a.buildings.group], ['On the walls', 'paint', a.trimmings.group], ['On the roofs', 'paint', a.rooftops.group],
       ['Pavement', 'sheet', a.paving.group], ['Rocks', 'paint', a.rocks.group], ['Plants', 'cut', a.plants.group], ['Animals', 'paint', a.life.group]];
+    // the masonry of bridges; their steel, cables and rails are plain members (gltf.py), which the viewer draws a pixel wide from afar
+    for (const o of a.bridges.group.children) if (!((o as THREE.Mesh).geometry as THREE.InstancedBufferGeometry).isInstancedBufferGeometry) out.push(['Bridges', 'sheet', o]);
     const rock = this.rock();
     if (rock) out.push(['Rock faces', 'sheet', rock]);
     const moving = new Set<THREE.Object3D>(a.street.movers);
@@ -107,7 +109,7 @@ export class Taker {
         if (!o.visible || seen.has(o)) return;
         seen.add(o);
         const m = o as THREE.Mesh, g = m.geometry as THREE.InstancedBufferGeometry, mat = m.material as THREE.Material;
-        if (m.isMesh && o.layers.isEnabled(0) && (g.instanceCount === undefined || g.instanceCount > 0) && mat.blending !== THREE.AdditiveBlending) {
+        if (m.isMesh && o.layers.test(this.app.camera.layers) && (g.instanceCount === undefined || g.instanceCount > 0) && mat.blending !== THREE.AdditiveBlending) {
           const basic = mat.type === 'MeshBasicNodeMaterial'; // glows, soft shadows and the like, which every program makes for itself
           const w: Way = g.attributes.looks && g.attributes.stands ? 'leaf' : mat.transparent || mat.alphaTest > 0 ? 'cut' : way === 'cut' ? 'paint' : PATTERNED.test(o.name) ? 'sheet' : way;
           if (!basic) this.add(name + (o.name ? `, ${o.name}` : ''), w, m, g);

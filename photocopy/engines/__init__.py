@@ -82,6 +82,11 @@ def lay_out(which: str, g, doc: dict, files: dict[str, bytes], out: Path, assets
         v = g.doc["bufferViews"][world["light"]["sky"]]
         raw, F["light"]["horizon"] = _radiance(g.parts[world["light"]["sky"]][: v["byteLength"]], world["light"]["exposure"] if which == "unity" else None)
         (at / "sky.hdr").write_bytes(raw)
+    if which == "godot" and (close := next((m["extras"]["close"] for m in g.doc["materials"] if "close" in m.get("extras", {})), None)):
+        q = close[0]
+        for k in ("share", "relief"):
+            (at / f"rock-{k}.jpg").write_bytes(g.parts[q[k]][: g.doc["bufferViews"][q[k]]["byteLength"]])
+        F["rock"] = dict(metres=q["metres"], most=q["most"])
     (at / "place.json").write_text(json.dumps(F, indent=1, ensure_ascii=False), encoding="utf-8")
     for i, p in enumerate(doc.get("photos") or [], 1):
         Image.open(io.BytesIO(files[p["file"]])).convert("RGB").save(at / f"photo-{i}.jpg", quality=93)

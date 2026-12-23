@@ -53,6 +53,8 @@ def read(path: Path):
 
 def inside(doc, data, view: int, name: str):
     """A picture out of the GLB as a Blender image, packed into the .blend."""
+    if name in bpy.data.images:
+        return bpy.data.images[name]
     v = doc["bufferViews"][view]
     a = v.get("byteOffset", 0)
     f = Path(bpy.app.tempdir) / name
@@ -299,7 +301,62 @@ def water(t, bsdf):
     link(t, dull, 0, bsdf, "Roughness")
 
 
-def materials(light, veil):
+def stone(t, bsdf, layers, doc, data):
+    """The library's stone over what was taken of a rock, where one stands near enough to tell: a share of its colour, and a finer relief."""
+    N = t.nodes.new
+    colour, normal = (bsdf.inputs[k].links[0].from_socket if bsdf.inputs[k].links else None for k in ("Base Color", "Normal"))
+    if colour is None or normal is None:
+        return
+    face, far, uv = N("ShaderNodeNewGeometry"), N("ShaderNodeCameraData"), N("ShaderNodeUVMap")
+    uv.uv_map = "UVMap.001"
+    for q in layers:
+        near = N("ShaderNodeMapRange")
+        near.inputs["From Min"].default_value, near.inputs["From Max"].default_value = q["metres"] * 25, q["metres"] * 8
+        t.links.new(far.outputs["View Distance"], near.inputs["Value"])
+        size = N("ShaderNodeVectorMath")
+        size.operation = "SCALE"
+        size.inputs["Scale"].default_value = 1 / q["metres"]
+        t.links.new(uv.outputs[0], size.inputs[0])
+        pics = []
+        for k in ("share", "relief"):
+            pic = N("ShaderNodeTexImage")
+            pic.image = inside(doc, data, q[k], f"stone-{k}-{q['metres']}.jpg")
+            pic.image.colorspace_settings.name = "sRGB" if k == "share" else "Non-Color"
+            t.links.new(size.outputs[0], pic.inputs[0])
+            pics.append(pic)
+        # colour x (1 + near (most x share - 1))
+        full, some, by = (N("ShaderNodeVectorMath") for _ in range(3))
+        full.operation, some.operation, by.operation = "SCALE", "MULTIPLY_ADD", "MULTIPLY"
+        full.inputs["Scale"].default_value = q["most"]
+        t.links.new(pics[0].outputs[0], full.inputs[0])
+        less = sums(t, "SUBTRACT", 1.0, (near, 0))
+        t.links.new(full.outputs[0], some.inputs[0])
+        t.links.new(near.outputs[0], some.inputs[1])
+        link(t, less, 0, some, 2)
+        t.links.new(colour, by.inputs[0])
+        t.links.new(some.outputs[0], by.inputs[1])
+        colour = by.outputs[0]
+        # and the way it faces, plus how far the finer relief leans off the face
+        lean, off, much, both = N("ShaderNodeNormalMap"), N("ShaderNodeVectorMath"), N("ShaderNodeVectorMath"), N("ShaderNodeVectorMath")
+        lean.uv_map = "UVMap.001"
+        off.operation, much.operation, both.operation = "SUBTRACT", "SCALE", "ADD"
+        t.links.new(pics[1].outputs[0], lean.inputs["Color"])
+        t.links.new(lean.outputs[0], off.inputs[0])
+        t.links.new(face.outputs["Normal"], off.inputs[1])
+        t.links.new(off.outputs[0], much.inputs[0])
+        t.links.new(near.outputs[0], much.inputs["Scale"])
+        t.links.new(normal, both.inputs[0])
+        t.links.new(much.outputs[0], both.inputs[1])
+        whole = N("ShaderNodeVectorMath")
+        whole.operation = "NORMALIZE"
+        t.links.new(both.outputs[0], whole.inputs[0])
+        normal = whole.outputs[0]
+    t.links.new(colour, bsdf.inputs["Base Color"])
+    t.links.new(normal, bsdf.inputs["Normal"])
+
+
+def materials(light, veil, doc=None, data=None):
+    near = {m["name"]: m["extras"]["close"] for m in (doc or {}).get("materials", []) if "close" in m.get("extras", {})}
     for m in bpy.data.materials:
         t = m.node_tree
         if not t:
@@ -316,6 +373,8 @@ def materials(light, veil):
                 end = leaves(t, bsdf).outputs[0]
             if m.name.startswith("Water"):
                 water(t, bsdf)
+            if m.name in near:
+                stone(t, bsdf, near[m.name], doc, data)
             if veil:
                 a = t.nodes.new("ShaderNodeGroup")
                 a.node_tree = veil
@@ -465,7 +524,7 @@ def main():
     if light:
         image = inside(doc, data, light["sky"], "sky.hdr")
         sky_of_its_own(light, image)
-        materials(light, air(light, image) if "air" in light else None)
+        materials(light, air(light, image) if "air" in light else None, doc, data)
     else:
         plain_sky(world)
         materials(None, None)

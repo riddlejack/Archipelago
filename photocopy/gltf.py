@@ -10,6 +10,7 @@ farther off, each kept only while it would cover a pixel or two of the photo.
 
 from __future__ import annotations
 
+import copy
 import gzip
 import io
 import json
@@ -418,11 +419,56 @@ def _seen(im: np.ndarray, holes: bool = False) -> Image.Image:
 
 # ------------------------------------------------------------------------------------------------ what the viewer's shaders made
 
-def add_finished(g: Glb, taken, root: int, most: int, patches: list[Patch]):
+def _jpeg(im: Image.Image, quality: int = 90) -> bytes:
+    b = io.BytesIO()
+    im.save(b, "JPEG", quality=quality, subsampling=0)
+    return b.getvalue()
+
+
+def close_by(b: Bundle) -> list[dict]:
+    """The stone of a place's cliffs as the library has it (docs/photocopy/MATERIALS.md), for laying over them where one stands near: a share of
+    their colour, one for as usual once `most` is multiplied in, and a relief. A square of a metre or two, and one of a hand or two."""
+    kind = (b.doc.get("cliffs") or {}).get("kind")
+    it = next((q for q in (b.doc.get("materials") or {}).get("list", []) if q["id"] == kind), None)
+    out = []
+    for z in (it or {}).get("sizes", [])[1:]:
+        share = 4 * (np.asarray(b.image(z["files"]["colour"]).convert("RGB"), np.float32) / 255) ** 2
+        r = np.asarray(b.image(z["files"]["relief"]).convert("L"), np.float32) / 255
+        n = r.shape[1]
+        h = r[2 * n: 3 * n] * z["depth"] * n / z["metres"]  # three pictures one under another, the last the height
+        if len(h) != n:
+            continue
+        h[0], h[-1] = h[1], h[-2]  # where the pictures meet, one has run into the next
+        across, down = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / 2, (np.roll(h, -1, 0) - np.roll(h, 1, 0)) / 2
+        v = np.dstack([-across, down, np.ones_like(h)])
+        if z["metres"] < 1:  # so small a square comes round so often that a spot of colour in it would show
+            share = np.repeat(share.mean(2, keepdims=True), 3, 2)
+        most = float(np.percentile(share, 99.5))
+        out.append(dict(metres=z["metres"], most=round(most, 4), share=Image.fromarray(_shown(share / most)),
+                        relief=Image.fromarray(np.rint(v / np.linalg.norm(v, axis=2, keepdims=True) * 127.5 + 127.5).astype(np.uint8))))
+    return out
+
+
+def _shown(c: np.ndarray) -> np.ndarray:
+    c = np.clip(c, 0, 1)
+    return np.rint(np.where(c <= .0031308, c * 12.92, 1.055 * np.maximum(c, 1e-9) ** (1 / 2.4) - .055) * 255).astype(np.uint8)
+
+
+def _laid(P: np.ndarray, N: np.ndarray) -> np.ndarray:
+    """Every corner's place in metres on a picture laid on its face from the side it looks to most, for stone that repeats. Corners of one flat piece share a way."""
+    side = np.argmax(np.abs(N) * [1, 1.2, 1], 1)
+    s = np.where(np.take_along_axis(N, side[:, None], 1)[:, 0] < 0, -1, 1)
+    x, y, z = P.T
+    return np.column_stack([np.select([side == 0, side == 1], [-z * s, x], x * s), np.select([side == 1], [z * s], -y)]).astype(np.float32)
+
+
+def add_finished(g: Glb, taken, root: int, most: int, patches: list[Patch], stone: list[dict] = []):
     """Walls, pavement, plants, railings, animals, people in the street: as take.py brought them over."""
     from . import take
     prims: dict[str, list] = {}
     sheets: dict[int, int] = {}
+    near = [dict(metres=q["metres"], most=q["most"], share=g.view(_jpeg(q["share"])), relief=g.view(_jpeg(q["relief"]))) for q in stone]
+    rock: dict[int, int] = {}
     for (name, page), (P, N, UV, T) in take.flat(taken).items():
         if page not in sheets:
             cut, k = taken.pages[page], f"Sheet {page + 1}"
@@ -432,6 +478,12 @@ def add_finished(g: Glb, taken, root: int, most: int, patches: list[Patch]):
             if pic["glow"][..., :3].max() > 40:
                 g.doc["materials"][m] |= dict(emissiveTexture=dict(index=g.texture(_seen(pic["glow"]), f"{k}, lights", quality=85)), emissiveFactor=[1, 1, 1])
             sheets[page] = m
+        if near and name == "Rock faces":  # open_in_blender.py knows what to do with it; everyone else sees the sheet alone
+            if page not in rock:
+                g.doc["materials"].append(copy.deepcopy(g.doc["materials"][sheets[page]]) | dict(name=f"Rock {page + 1}", extras=dict(close=near)))
+                rock[page] = len(g.doc["materials"]) - 1
+            prims.setdefault(name, []).append(g.primitive(T, rock[page], POSITION=P, NORMAL=N, TEXCOORD_0=UV, TEXCOORD_1=_laid(P, N)))
+            continue
         prims.setdefault(name, []).append(g.primitive(T, sheets[page], POSITION=P, NORMAL=N, TEXCOORD_0=UV))
     if taken.leaves:
         # light over the leaf's own colour, half of it the usual: brought up to a whole here, and the colour taken down
@@ -715,19 +767,19 @@ def _facade(style: int) -> tuple[Image.Image, Image.Image]:
     return im, orm
 
 
-def add_bridges(g: Glb, b: Bundle, root: int):
-    """What carries the bridges, each member as a plain bar. Ropes and rails thinner than a hand are left out."""
+def add_bridges(g: Glb, b: Bundle, root: int, taken=None):
+    """What carries the bridges, each member as a plain bar. What is solid comes out of the viewer where there is one."""
     from . import kit
     B = b.doc.get("bridges")
     if not B:
         return
     m: dict = {}
-    if B.get("mesh"):
+    if B.get("mesh") and not (taken and any(p.name.startswith("Bridges") for p in taken.pieces)):
         q = B["mesh"]
         m |= dict(position=b.bin(q["position"], np.float32).reshape(-1, 3), index=b.bin(q["index"], np.uint32), colour=b.bin(q["colour"], np.uint8).reshape(-1, 3))
     if B.get("members"):
         m["members"] = b.bin(B["members"]["file"], np.float32).reshape(-1, kit.MEMBER)
-    P, T, C = kit.solid(m, .06)
+    P, T, C = kit.solid(m, .03 if taken else .06)
     if len(T):
         col = np.column_stack([np.clip(C, 0, 1), np.ones(len(C))])
         g.node("Bridges", root, [g.primitive(T.ravel(), g.material("Bridges", rough=0.75, both=True), POSITION=P.astype(np.float32), COLOR_0=(col * 255 + .5).astype(np.uint8))])
@@ -1132,7 +1184,8 @@ def build(doc: dict, files: dict[str, bytes], detail: float = 1.0, card: bool = 
     add_water(g, b, root, patches, taken)
     if taken:
         from . import grove
-        add_finished(g, taken, root, int(1_200_000 * detail), patches)
+        add_finished(g, taken, root, int(1_200_000 * detail), patches, close_by(b))
+        add_bridges(g, b, root, taken)
         if taken.trees:
             grove.add(g, taken.trees, root, eyes, detail)
     else:
