@@ -538,22 +538,57 @@ def swag(P, a, b, sag, r):
     return (np.linalg.norm(P - c, axis=-1) - thick - r * .28 * np.cos(P[..., 0] / r * 3.1) * np.cos(P[..., 1] / r * 3.3 + 1)) * .75
 
 
+def wing(P, root, tip, wide):
+    """A feathered wing half open, from the shoulder to its tip; `wide` how far its feathers hang under its edge."""
+    root, tip = np.array(root, float), np.array(tip, float)
+    span = np.linalg.norm(tip - root)
+    along = (tip - root) / span
+    q = P - root
+    t, z = np.clip((q * along).sum(-1) / span, 0, 1), q[..., 2] - (tip[2] - root[2]) * np.clip((q * along).sum(-1) / span, 0, 1)
+    down = -(q[..., 1] - along[1] * (q * along).sum(-1)) + .10 * span * np.sin(np.pi * t)
+    long = wide * (.45 + .75 * t) * np.sqrt(np.clip(1.04 - t ** 6, 0, 1))
+    feather = ridge((q * along).sum(-1) / span * 46 - down * 40)
+    d = np.maximum(np.maximum(np.abs(z) - .012 - .010 * (1 - down / max(wide, 1e-3)).clip(0, 1), -down), np.maximum(down - long - .010 * feather, np.maximum(-(q * along).sum(-1), (q * along).sum(-1) - span)))
+    return np.minimum(d - .003 * feather, limb(P, root, tip, .024, .014)) * .8
+
+
 def dial(P):
-    """What frames a clock on a great roof: a moulded ring on a plinth, a robed figure leaning on it from either side, crossed keys and a crown above. One high."""
+    """What frames a clock on a great roof: a moulded ring on a plinth, an angel sitting against it on either side with a wing thrown out, garlands
+    climbing its shoulders, and crossed keys and a crown on top. One high, and as wide as a third more."""
     x, y, z = P[..., 0], P[..., 1], P[..., 2]
-    d = slab(P, (0, .045, 0), (.50, .045, .13), soft=.01)
-    d = np.minimum(d, slab(P, (0, .110, 0), (.45, .030, .115), soft=.008))
-    q = np.hypot(x, y - .425)
+    d = slab(P, (0, .045, 0), (.72, .045, .13), soft=.01)
+    d = np.minimum(d, slab(P, (0, .105, 0), (.62, .028, .115), soft=.008))
+    q, t = np.hypot(x, y - .425), np.arctan2(x, y - .425)
     d = np.minimum(d, np.maximum(np.maximum(q - .245, np.abs(z) - .075), -y))
     d = np.minimum(d, np.hypot(q - .262, z - .062) - .030)
     d = np.minimum(d, np.hypot(q - .218, z - .074) - .012)
-    d = np.minimum(d, slab(P, (0, .21, 0), (.20, .09, .085), soft=.02))
-    for s in (-1, 1):  # scrolls running down from the ring, and somebody on them
-        w = np.hypot(x - s * .33, y - .22)
-        d = np.minimum(d, np.maximum(w - .085 + .012 * ridge(w * 70, 1.2), np.abs(z) - .075))
-        d = blend(d, figure(leaned(P, (s * .385, .145, .045), -s * .30, .60, s * .45), side=s, right="out" if s > 0 else "breast", left="side" if s > 0 else "book", beard=False, woman=s < 0, seed=40 + s) * .60, .012)
-    d = np.minimum(d, keys(P, (0, .72, .03), .22))
-    return np.minimum(d, np.minimum(tiara(P, (0, .712, .0), .28), slab(P, (0, .70, 0), (.09, .03, .06), soft=.01)))
+    d = np.minimum(d, slab(P, (0, .21, 0), (.30, .09, .085), soft=.02))
+    for s in (-1, 1):
+        # leaves and fruit up the shoulders of the ring, a scroll at either end of them
+        lump = .016 * np.cos(t * 34) * np.cos(z * 60 + s) + .012 * np.cos(q * 90 + t * 9)
+        d = np.minimum(d, np.maximum(np.hypot((q - .325) * .9, z - .01) - .050 - lump, np.abs(np.abs(t) - .95) * .32 - .19) * .75)
+        for cx, cy, r in ((.150, .725, .062), (.40, .235, .100)):
+            w, a = np.hypot(x - s * cx, y - cy), np.arctan2(y - cy, s * (x - s * cx))
+            d = np.minimum(d, np.maximum(w - r + .012 * ridge(w * 70 + a, 1.2), np.abs(z) - .070))
+        # the angel: hips on the scroll, back to the ring, a knee drawn up, an arm along the clock, a wing out to the side
+        hip, neck = (s * .470, .235, .070), (s * .395, .455, .070)
+        body = blend(limb(P, hip, (s * .425, .350, .075), .062, .052), limb(P, (s * .425, .350, .075), neck, .054, .040), .03)
+        body = blend(body, limb(P, (s * .340, .432, .080), (s * .455, .430, .080), .026, .026), .02)
+        folds = .008 * ridge(x * 46 * s + y * 58)
+        for foot, knee, r in (((s * .690, .135, .100), (s * .610, .285, .125), .046), ((s * .560, .130, .150), (s * .520, .295, .170), .042)):
+            body = blend(body, limb(P, hip, knee, .058, r), .03)
+            body = blend(body, limb(P, knee, foot, r, .026), .015)
+        body = blend(body, limb(P, (s * .560, .240, .120), (s * .630, .150, .110), .062, .070), .03) - folds
+        for a, e, h in (((s * .345, .430, .085), (s * .262, .400, .120), (s * .215, .500, .110)), ((s * .455, .425, .085), (s * .535, .375, .130), (s * .580, .440, .165))):
+            body = np.minimum(body, blend(limb(P, a, e, .026, .021), limb(P, e, h, .021, .014), .01))
+        body = blend(body, limb(P, neck, (s * .400, .500, .078), .022, .020), .01)
+        body = np.minimum(body, egg(P, (s * .402, .535, .084), (.034, .044, .038)))
+        body = np.minimum(body, egg(P, (s * .400, .548, .072), (.042, .042, .042)) - .005 * np.cos(x * 210) * np.cos(y * 170))
+        d = np.minimum(d, body)
+        d = np.minimum(d, wing(P, (s * .430, .440, .030), (s * .760, .560, -.010), .15))
+        d = np.minimum(d, wing(P, (s * .390, .450, .020), (s * .330, .700, -.030), .10))
+    d = np.minimum(d, keys(P, (0, .74, .03), .27))
+    return np.minimum(d, np.minimum(tiara(P, (0, .725, .0), .27), slab(P, (0, .71, 0), (.11, .035, .06), soft=.01)))
 
 
 def shield(P):
@@ -653,7 +688,7 @@ def main():
     want = sys.argv[1:]
     got = dict(np.load(OUT)) if want else {}
     jobs = [(str(i), 1, lambda P, who=who: figure(P, **who), (-.30, -.02, -.19), (.24, 1.09, .23), 1 / FINE) for i, who in enumerate(CAST)]
-    jobs.append(("k", 1, dial, (-.66, -.02, -.30), (.66, 1.05, .30), 1 / 150, 1, 5200, 1500))
+    jobs.append(("k", 1, dial, (-.82, -.02, -.20), (.82, 1.05, .30), 1 / 150, 1, 7000, 1900))
     jobs.append(("s", 1, shield, (-.60, .02, -.14), (.60, 1.05, .20), 1 / 150, 1, 3600, 1100))
     jobs.append(("m", 1, man, (-.24, -.02, -.16), (.24, 1.02, .20), 1 / FINE))
     jobs.append(("r", .5, rider, (-.20, -.02, -.44), (.20, 1.02, .50), 1 / 170, 1, 5200, 1500))
