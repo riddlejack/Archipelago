@@ -282,6 +282,23 @@ def by_crowns(world, c: Camera, q: np.ndarray, stands: np.ndarray) -> tuple[np.n
     return out, on
 
 
+def firmed(q: np.ndarray, loose: np.ndarray) -> np.ndarray:
+    """A thing's outermost pixels are half thing and half what is behind it, and are read at some distance in between, where from a step aside
+    they hang as a dotted line beside it. They belong to the nearest thing they touch; what touches none and is but a speck goes."""
+    alike = np.zeros(q.shape, np.uint8)
+    for dy in range(-3, 4):
+        for dx in range(-3, 4):
+            other = np.roll(q, (dy, dx), (0, 1))
+            alike += (np.abs(other - q) < 0.035 * q) & (other > 0)
+    lone = loose & (q > 0) & (alike < 17)  # itself, and less than a third of those round it
+    firm = np.where(lone, 0, q)
+    beside = ndimage.maximum_filter(firm, 5)
+    out = q.copy()
+    out[lone & (beside > 1.04 * q)] = beside[lone & (beside > 1.04 * q)]
+    out[lone & (beside == 0) & (alike < 9)] = 0
+    return out
+
+
 def shining(image: np.ndarray, q: np.ndarray, thing: np.ndarray) -> np.ndarray:
     """What shines through between the leaves at a thing's rim: pixels taken for the thing that have the colour of what is behind it, or are
     a glint of it. Seen from a step aside they would hang on the bush as shreds of water and sky."""
@@ -526,6 +543,7 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
         if m.sum() > 60 and (np.abs(q[box][m] / (mid := float(np.median(q[box][m]))) - 1) < 0.15).mean() > 0.75:
             q[box][m & (q[box] < 0.85 * mid)] = mid
     q[shining(image, q, q > np.where(lies | faced, 9, 1 / 25))] = 0
+    q = firmed(q, ~lies & ~faced)
     if people is not None:
         q[cv2.resize(ndimage.maximum_filter(people, 9).astype(np.float32), (w, h)) > 0.3] = 0  # they have a print of their own
     q[(q > 1 / NEAR) | (q < 1 / FAR)] = 0
