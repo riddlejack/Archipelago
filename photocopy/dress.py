@@ -268,6 +268,7 @@ def rocks(seen: dict, ground: dict, said: dict | None = None):
             light = (rim @ LUMA)[:, None]
             out = out * np.exp(np.clip(.75 * light + .6 * (rim - light), -1.3, .5))
         return out
+    at.base = m
     loam = [(k, v["earth"]) for k, v in zip(n, seen) if v.get("earth")]
     at.earth = np.clip(np.average([q for _, q in loam], axis=0, weights=[k for k, _ in loam]) * m, .01, .6) if loam else None
     return at

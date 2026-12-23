@@ -25,7 +25,7 @@ def measure(w, land, log=None) -> None:
             continue
         k = round(STEP / s["px"])
         H, W = (n // k * k for n in s["bare"].shape)
-        o = np.where(s["bare"], s["stands"], np.nan)[:H, :W].reshape(H // k, k, W // k, k).transpose(0, 2, 1, 3).reshape(H // k, W // k, -1)
+        o = np.where(s["bare"], s["stands"].astype(np.float32), np.nan)[:H, :W].reshape(H // k, k, W // k, k).transpose(0, 2, 1, 3).reshape(H // k, W // k, -1)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             m = np.where(np.isfinite(o).sum(-1) > k * k * .3, np.nanmedian(o, -1), np.nan)

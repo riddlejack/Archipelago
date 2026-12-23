@@ -12,6 +12,8 @@ import math
 import numpy as np
 from scipy import fft, ndimage
 
+from . import parts
+
 PX = .05  # metres to a pixel of a flattened face
 WIDE = 204.8  # metres of wall before it repeats
 WAYS = 8  # directions a wall can be looked at from, over half a turn
@@ -21,7 +23,7 @@ LEAST = 60.0  # square metres of bare rock that a photo has to show
 
 # ------------------------------------------------------------------------------------------------------ off the photo
 
-def flatten(w, u: dict, image: np.ndarray, people: np.ndarray | None = None) -> list[dict]:
+def flatten(w, u: dict, image: np.ndarray, people: np.ndarray | None = None, named: tuple[np.ndarray, np.ndarray] | None = None) -> list[dict]:
     """The walls one unfolded photo shows, flattened. Each is `rgb` (linear light), `sure` (0 to 1), `top`, the height of its first row,
     `px`, and `path`, where each column stands (x, z)."""
     import cv2
@@ -50,6 +52,9 @@ def flatten(w, u: dict, image: np.ndarray, people: np.ndarray | None = None) -> 
     clear = ~cv2.resize(ndimage.binary_dilation(u["above"], iterations=2).astype(np.uint8), (W, H), interpolation=cv2.INTER_NEAREST).astype(bool)
     if people is not None:
         clear &= cv2.resize(people.astype(np.float32), (W, H)) < .1
+    if named is not None:  # what each pixel shows and how sure that is (parts.kinds)
+        other = np.isin(named[0], (parts.SKY, parts.WATER, parts.HOUSE, parts.SAND, parts.ROAD, parts.PERSON, parts.CAR)) | np.isin(named[0], (parts.TREE, parts.BUSH, parts.GRASS)) & (named[1] > .6)
+        clear &= ~ndimage.binary_dilation(other, iterations=max(2, W // 400))
     # columns of the picture that see one wall
     runs, now, last = [], [], None
     for x in range(Z.shape[1]):
@@ -158,12 +163,12 @@ def read(file, frame, sea: float = 0.0) -> dict:
     ok = (sure > .3) & (rgb.max(-1) > .01) & ~ndimage.binary_dilation(ndimage.binary_opening(plant, iterations=k), iterations=k)
     L = np.log(rgb @ LUMA)
     ok &= ndimage.gaussian_filter((L - _rows(L, ok)[:, None] > .5).astype(np.float32), 3) < .3  # sand, foam or sky at its edges
-    return dict(rgb=rgb, sure=sure, bare=ok, out=out.astype(np.float32), px=PX, top=float(z["y0"]) + len(z["sure"]) * cell - sea, path=line(path), face=line(face), stands=stands, true=True, about=about)
+    return dict(rgb=rgb.astype(np.float16), sure=sure.astype(np.float16), bare=ok, out=out.astype(np.float16), px=PX, top=float(z["y0"]) + len(z["sure"]) * cell - sea, path=line(path), face=line(face), stands=stands.astype(np.float16), true=True, about=about)
 
 
 def bare(sheet: dict) -> np.ndarray:
     """Which of a flattened wall is stone: not what grows on it, not a hole in it, not the sky over it."""
-    c, ok = sheet["rgb"], sheet["sure"] > .25
+    c, ok = sheet["rgb"].astype(np.float32), sheet["sure"] > .25
     L = c @ LUMA
     ok &= ~((c[..., 1] > c[..., 0] * 1.03) & (c[..., 1] > c[..., 2] * 1.12)) & (L > .005) & (c.min(-1) < .93)
     if ok.sum() < 100:
@@ -188,12 +193,18 @@ def _rows(a: np.ndarray, ok: np.ndarray) -> np.ndarray:
 
 def even(sheet: dict, ok: np.ndarray, much: float = .85) -> np.ndarray:
     """Its colours in logarithms, with the light that changes along the wall taken out and what changes from bed to bed left in."""
-    lg = np.log(np.maximum(sheet["rgb"], .003)).astype(np.float32)
+    lg = np.log(np.maximum(sheet["rgb"].astype(np.float32), .003))
     f, s = ok.astype(np.float32), (1.8 / sheet["px"], 8 / sheet["px"])
     under = np.maximum(ndimage.gaussian_filter(f, s), 1e-3)
     slow = np.stack([ndimage.gaussian_filter(lg[..., k] * f, s) / under for k in range(3)], -1)
     row = np.stack([_rows(slow[..., k], ok) for k in range(3)], -1)
-    return lg - much * (slow - row[:, None])
+    lg = lg - much * (slow - row[:, None])
+    if not sheet.get("true"):  # the foot of a wall stands in more shade than its top, and a photo's edit pulls colours apart: beds differ by less than it shows
+        broad = ndimage.gaussian_filter1d(row, 2 / sheet["px"], axis=0, mode="nearest")
+        off = broad - np.median(broad, 0)
+        light = (off @ LUMA)[:, None]
+        lg = lg - (.75 * light + .5 * (off - light))[:, None].astype(np.float32)
+    return lg
 
 
 # --------------------------------------------------------------------------------------------------- and along the coast
@@ -346,9 +357,10 @@ def _stand(src: np.ndarray, fair: np.ndarray, sheets: list[dict], wide: int, dow
     and only the others are made up of its pieces. Also how far the picture is slid along for each direction, so that as much as can be has room."""
     import cv2
     runs, x = [], 0
+    most = max(fair[:, a:a + s["rgb"].shape[1]].sum() for a, s in zip(np.r_[0, np.cumsum([s["rgb"].shape[1] + 4 for s in sheets])], sheets))
     for s, y0 in zip(sheets, down):
         n = s["rgb"].shape[1]
-        if s.get("path") is not None and n > 8 / PX:
+        if s.get("path") is not None and n > 8 / PX and (s.get("true") or fair[:, x:x + n].sum() > .4 * most):
             e = np.gradient(ndimage.gaussian_filter1d(s["path"], 2 / PX, axis=0, mode="nearest"), axis=0)
             f = (np.arctan2(e[:, 1], e[:, 0]) % math.pi) / (math.pi / WAYS)
             for k in range(WAYS):
@@ -356,7 +368,7 @@ def _stand(src: np.ndarray, fair: np.ndarray, sheets: list[dict], wide: int, dow
                 for (b,) in ndimage.find_objects(lab):
                     if b.stop - b.start > 2.5 / PX and (n_ := int(fair[:, x + b.start:x + b.stop].sum())) * PX**2 > 25:
                         q = np.array([math.cos(k * math.pi / WAYS), math.sin(k * math.pi / WAYS)])
-                        runs.append((n_, k, x, b, s["path"][b] @ q / PX, s["face"] @ q / PX, s.get("stands"), y0))
+                        runs.append((n_, k, x, b, s["path"][b] @ q / PX, s["face"] @ q / PX if s.get("stands") is not None else None, s.get("stands"), y0, n))
         x += n + 4
     A, on, slide = np.zeros((len(src), wide, src.shape[2]), np.float32), np.zeros((len(src), wide), bool), [k * 47.3 for k in range(WAYS)]
     edge = int(3 / PX)
@@ -379,7 +391,7 @@ def _stand(src: np.ndarray, fair: np.ndarray, sheets: list[dict], wide: int, dow
         if best[1] is None:
             continue
         taken, slide[k] = best[3], best[1] * PX
-        for _, _, x, b, s, turn, stands, y0 in best[2]:
+        for _, _, x, b, s, turn, stands, y0, wide_ in best[2]:
             o = np.argsort(s)
             to = np.arange(math.ceil(s.min()), math.floor(s.max()))
             at = b.start + np.interp(to, s[o], o)
@@ -388,6 +400,7 @@ def _stand(src: np.ndarray, fair: np.ndarray, sheets: list[dict], wide: int, dow
             U = np.broadcast_to(at.astype(np.float32), V.shape).copy()
             if stands is not None:  # what stands before or behind the line is seen a little to the side of it
                 d = np.zeros((len(src), stands.shape[1]), np.float32)
+                stands = stands.astype(np.float32)
                 known = np.isfinite(stands)
                 f = ndimage.gaussian_filter(known.astype(np.float32), 20)
                 full = np.where(f > .02, ndimage.gaussian_filter(np.where(known, stands, 0), 20) / np.maximum(f, .02), 0)
@@ -395,12 +408,39 @@ def _stand(src: np.ndarray, fair: np.ndarray, sheets: list[dict], wide: int, dow
                 d[y0 + m0:y0 + m1] = full[m0:m1]
                 c = np.rint(at).astype(int).clip(0, len(turn) - 1)
                 U -= way * d[:, c] * turn[c]
-            U = (U + x).clip(x, x + len(turn) - 1)
+            U = (U + x).clip(x, x + wide_ - 1)
             c = (to + best[1]) % wide
             for q in range(0, src.shape[2], 4):
                 A[:, c, q:q + 4] = cv2.remap(src[..., q:q + 4], U, V, cv2.INTER_LINEAR)
             on[:, c] = cv2.remap(fair.astype(np.float32), U, V, cv2.INTER_LINEAR) > .99
     return ((A, on) if on.any() else None), slide
+
+
+def hold(w, ident: str, u: dict | None, image: np.ndarray | None = None, people: np.ndarray | None = None, named=None) -> bool:
+    """Take in what one photo shows of the walls. True if that changes the stone of the place."""
+    walls = w.data.setdefault("walls", {})
+    had = walls.pop(ident, None)
+    if u is not None and not any(s.get("true") for one in walls.values() for s in one):  # walls matched across many photos know better
+        got = [s for s in flatten(w, u, image, people, named) if bare(s).sum() * PX**2 > LEAST / 3]
+        if got:
+            walls[ident] = [{**s, "rgb": s["rgb"].astype(np.float16), "sure": s["sure"].astype(np.float16)} for s in got]
+    if not had and ident not in walls:
+        return False
+    old = w.data.get("stone")
+    return lay(w) is not None or old is not None
+
+
+def bring(w, files) -> None:
+    """Walls that were matched across many photos, each in a file of its own."""
+    import json
+    by = set()
+    for f in files:
+        w.data.setdefault("walls", {})[str(f)] = [read(f, w.frame, w.origin_elevation)]
+        with np.load(f, allow_pickle=False) as z:
+            for c in json.loads(str(z["credit"])) if "credit" in z else []:
+                by.add(", ".join(str(c[k]) for k in ("author", "license") if c.get(k)))
+    if by:
+        w.note("photos of the cliffs", "surveyed", "", f"{len(files)} walls matched across photos by " + "; ".join(sorted(by)))
 
 
 def lay(w, seed: int = 0) -> dict | None:
@@ -456,7 +496,7 @@ def lay(w, seed: int = 0) -> dict | None:
     rgb, new, out = np.exp(new[..., :3]), new[..., :3], new[..., 3]
     # a camera sees a crack as dark long before it can measure how deep it goes
     out = out + .35 * np.minimum(carve(new, PX), .1)
-    w.data["stone"] = dict(rgb=rgb, out=out, top=float(top), px=PX, slide=slide, mean=np.exp(np.median(new.reshape(-1, 3), 0)))
+    w.data["stone"] = dict(rgb=rgb, out=out, top=float(top), px=PX, slide=slide, true=bool(got[lead][0].get("true")), mean=np.exp(np.median(new.reshape(-1, 3), 0)))
     return w.data["stone"]
 
 

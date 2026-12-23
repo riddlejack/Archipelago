@@ -15,7 +15,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, cliffs, close, coast, drywall, falls, flora, fronts, geo, infill, life, net, paving, plants, quays, relief, solid, stairs, surface, trees, upright, views, water
+from . import __version__, cliffs, close, coast, drywall, falls, flora, fronts, geo, infill, life, net, paving, plants, quays, relief, solid, stairs, strata, surface, trees, upright, views, water
 from . import buildings as B
 from .raster import Grid, fill
 from .sources import aurora, canopy, dem, gbif, heights, imagery, lidar, overture, weather
@@ -900,6 +900,7 @@ def build(w: World, log=None) -> World:
     _squares(w)
     falls.plunge(w)
     cliffs.sharpen(w)
+    strata.bring(w, w.data.get("wall_files") or [])
     upright.rounds(w, log)
     w.ground[1] = cliffs.plumb(w.ground[1], w.grids[1].cell)
     if w.data.get("ahead"):
@@ -913,6 +914,8 @@ def build(w: World, log=None) -> World:
     paving.lay(w)
     _classes(w)
     log("ground painted")
+    if strata.lay(w):
+        log(f"the cliffs' stone as photographs show it: {len(w.data['walls'])} walls")
     cliffs.skin(w, log)
     B.raise_all(w, log)
     if w.data.get("buildings"):
