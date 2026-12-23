@@ -277,7 +277,7 @@ export class PhotoLayer {
       // from square to square of the photo, by great strides where nothing in a large square is as far off as the line of sight is there,
       // down to the single pixel where something is: a post twelve pixels wide is met as surely as a mountain
       const from = a.xy.mul(this.fold.xy).toVar(), way = run.xy.mul(this.fold.xy).toVar(), over = vec2(safe(way.x), safe(way.y)).toVar();
-      const nudge = float(0.02).div(max(max(way.x.abs(), way.y.abs()), 1e-3)).toVar(), s = s0.add(nudge).toVar(), level = float(3).toVar();
+      const nudge = float(0.02).div(max(max(way.x.abs(), way.y.abs()), 20)).toVar(), s = s0.add(nudge).toVar(), level = float(3).toVar();
       Loop(STEPS, () => {
         If(s.greaterThanEqual(s1), () => { Break(); });
         const size = exp2(level).toVar(), cell = floor(from.add(way.mul(s)).div(size)).toVar();
