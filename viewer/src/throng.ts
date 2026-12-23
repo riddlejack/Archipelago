@@ -6,7 +6,7 @@
 import { solid } from './casters';
 import { CROWD_WHOLE, FOR_FIRST, FOR_SECOND, FOR_THIRD, MOVE_THIRD, NEARBY, SunMaps } from './sun-maps';
 import * as THREE from 'three/webgpu';
-import { Fn, If, attribute, cos, faceDirection, float, floor, fract, int, ivec2, length, mix, normalize, positionWorld, renderGroup, select, sin, smoothstep, step, textureLoad, transformNormalToView, uniform, varying, vec2, vec3, vec4 } from './nodes';
+import { Fn, If, attribute, cos, faceDirection, float, floor, fract, int, ivec2, length, mix, normalize, oneMinus, positionWorld, renderGroup, select, sin, smoothstep, step, textureLoad, transformNormalToView, uniform, varying, vec2, vec3, vec4 } from './nodes';
 import { lampLight } from './lamplight';
 import { Area, type Site } from './doings-site';
 import { Cells, PAVING, along, hash, type At } from './roads';
@@ -192,7 +192,7 @@ export class Throng {
   private stale = true;
   /** The rows of the faces in this crowd, which are never given to anybody else. */
   private readonly faces: { as: PersonAt[]; row: number; full: boolean; /** the same in the rain, how hard it has to fall for that, and whether under an umbrella */ wet: number; opens: number; brolly: boolean; /** standing and sitting under it */ under?: [PersonAt, PersonAt] }[] = [];
-  private hard = 0;
+  private hard = 0; private worn = 0;
   private readonly seats: boolean;
   /** which of them are dressed for a place of their own, and from where on */
   private readonly cast = new Map<Style, number>();
@@ -253,7 +253,10 @@ export class Throng {
       const l2 = look(2).toVar(), l3 = look(3).toVar(), l4 = look(4).toVar(), hat = step(0.5, look(0).w).toVar();
       const legs = sq(un(l3.y)).toVar(), top = sq(un(l2.z)).toVar(), skin = sq(un(l2.x)).toVar(), hair = mix(sq(un(l2.y)), sq(un(l4.y)), hat).toVar(), shoe = sq(un(l3.z)).toVar();
       If(of.greaterThan(5.5), () => { top.assign(sq(un(l4.x)).mul(select(of.lessThan(6.5), float(1), float(0.45)))); });
-      const q = select(of.lessThan(0.5).or(of.greaterThan(5.5)), select(of.lessThan(0.5), legs, top), select(of.lessThan(1.5), top, select(of.lessThan(2.25), skin, select(of.lessThan(2.75), mix(skin, hair, 0.6), select(of.lessThan(3.5), hair, shoe)))));
+      const q = select(of.lessThan(0.5).or(of.greaterThan(5.5)), select(of.lessThan(0.5), legs, top), select(of.lessThan(1.5), top, select(of.lessThan(2.25), skin, select(of.lessThan(2.75), mix(skin, hair, 0.6), select(of.lessThan(3.5), hair, shoe))))).toVar();
+      // snow on heads, shoulders and umbrellas, but not under those
+      const lies = this.people.snow.mul(smoothstep(0.30, 0.85, attribute('normal', 'vec3').y)).mul(select(of.greaterThan(5.5), float(0.9), smoothstep(1.0, 1.35, p.y.add(B.y.mul(0.35))).mul(oneMinus(has)).mul(0.65)));
+      q.assign(mix(q, vec3(0.78, 0.82, 0.88), lies));
       // among so many little light comes down to their feet
       return q.mul(mix(float(0.30), float(1), smoothstep(0.15, 1.35, p.y.add(B.y.mul(0.35))))).mul(this.under(of, has));
     })()) as N;
@@ -440,25 +443,32 @@ export class Throng {
   /** It rains so hard now. Umbrellas go up one after another, each when whoever has it has had enough of getting wet; what else they were at has to wait. */
   rain(): void {
     const hard = this.people.rain.value as number;
+    if (this.worn !== this.people.worn) {
+      this.worn = this.people.worn;
+      this.stale = true;
+      for (const f of this.faces) { f.full = /handbag|shopping|umbrella|tote/.test(this.people.has(f.row)); if (f.wet >= 0) f.brolly = this.people.holds(f.wet); }
+    }
     if (hard === this.hard) return;
     if (!this.hard !== !hard) for (const p of [this.far, this.last]) p.geo.setDrawRange(0, hard ? Infinity : p.dry);
     this.hard = hard;
     if (hard && this.faces.length && this.faces[0].wet < 0) for (const f of this.faces) {
       const up: PersonAt = { ...f.as[0], free: undefined };
       f.wet = this.people.keep(up, true);
-      if ((f.brolly = this.people.holds(f.wet))) f.under = [up, { ...up, act: 'sitBrolly' }];
+      f.brolly = this.people.holds(f.wet); f.under = [up, { ...up, act: 'sitBrolly' }];
     }
     this.stale = true;
   }
   /** Whether a face is under an umbrella by now. */
   private wet(f: number): boolean { const q = this.faces[f]; return q.brolly && this.hard > q.opens; }
 
+  /** how many of those who only stand about are out in weather like this, beside the day the world was made for */
+  usual = 1;
   /** Move the clock: they come before it begins and are gone soon after it ends. */
   hour(h: number): void {
     this.here = 0;
     this.stale = true;
     for (const q of this.all) {
-      if (q.loose) { q.share = byHour(q.loose, h); for (const c of q.cells) this.here += this.count(c, q.share); continue; }
+      if (q.loose) { q.share = Math.min(1, byHour(q.loose, h) * this.usual); for (const c of q.cells) this.here += this.count(c, q.share); continue; }
       const { from, to } = q.doc, t = h < from - 12 ? h + 24 : h, s = Math.min(1, Math.max(0, Math.min((t - from + COMING) / (COMING * 0.85), (to + GOING - t) / GOING)));
       q.share = s * s * (3 - 2 * s);
       if (q.fence) q.fence.visible = t > from - 5 && t < to + 3;
