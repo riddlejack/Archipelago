@@ -100,6 +100,17 @@ def test_dry_ground_is_left_alone():
     assert np.allclose(w.data["colours"][0], seen)
 
 
+def test_tall_dry_grass_hides_the_red_earth_and_short_grass_does_not():
+    seen = np.array([.17, .13, .10], np.float32)
+    for tall, moves in ((.52, True), (.32, False)):
+        sward = [[0.] * 9 for _ in range(17)]
+        sward[surface.GRASS] = [tall, .8, 3.4, .65, .48, .2, .95, 0, .15]
+        w = SimpleNamespace(data=dict(colours=[np.tile(seen, (32, 32, 1))], classes=[np.full((64, 64), surface.GRASS, np.uint8)], plants=dict(sward=sward, straw=.9)))
+        plants.golden(w)
+        c = w.data["colours"][0][3, 3]
+        assert (c[2] < .085) == moves and abs(c @ [.3, .6, .1] - seen @ [.3, .6, .1]) < 1e-3
+
+
 def test_a_corner_of_ploughland_brings_no_pictures_of_its_own():
     out = {surface.SCRUB: ["loam", "straw", .45, .2], surface.SOIL: ["loam", "straw", .25, .1], surface.FIELD: ["tilth", "straw", .15, .1], surface.GRAVEL: ["gravel", "desert-ground", .25, .15]}
     kept = floor.thrift(out, {surface.SCRUB: .8, surface.SOIL: .1, surface.FIELD: .003, surface.GRAVEL: .02})

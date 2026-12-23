@@ -391,11 +391,29 @@ def fallen(w, season: int) -> np.ndarray | None:
     return np.dstack([col, np.where(w.data["plants"]["low"][::2, ::2] == 255, 0, lay)]).astype(np.float32) if lay.max() > .02 else None
 
 
+def golden(w) -> None:
+    """From above a savanna's red earth shows between its tussocks. Whoever stands there sees across them, and they hide it: tall withered grass has the hue of straw, as light as it was seen to be."""
+    p = w.data["plants"]
+    row = p["sward"][GRASS]
+    much = .6 * float(np.clip((row[0] - .34) / .16, 0, 1) * np.clip((p["straw"] - .55) / .25, 0, 1) * np.clip(row[1] / .8, 0, 1))
+    if not much:
+        return
+    weigh = np.array([.3, .6, .1], np.float32)
+    straw = np.array([.36, .27, .14], np.float32)
+    straw /= straw @ weigh
+    for c, k in zip(w.data["colours"], w.data["classes"]):
+        n, m = c.shape[0], k.shape[0]
+        at = np.arange(n) * m // n
+        dry = (k[np.ix_(at, at)] == GRASS) & (c[..., 0] > c[..., 1])
+        c[..., :3] += (much * dry)[..., None] * ((c[..., :3] @ weigh)[..., None] * straw - c[..., :3])
+
+
 def grow(w) -> None:
     """Work out what stands here and say on the receipt how much of it is known."""
     w.data["plants"] = p = describe(w)
     p["low"], n = ground(w)
     tended(w, p["low"] == 254)
+    golden(w)
     if (leaves := fallen(w, p["season"])) is not None:
         w.data["fallen"] = leaves
         c, k = w.data["colours"][0], w.data["classes"][0]
