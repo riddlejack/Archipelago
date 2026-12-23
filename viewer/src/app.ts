@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { pass, renderOutput, screenUV, uniform, vec4 } from './nodes';
+import { pass, renderOutput, screenUV, time, uniform, vec4 } from './nodes';
 import { film } from './tone';
 import { Source, detailLayers, type PhotoDoc, type Pose, type WorldDoc } from './load';
 import { Sky } from './sky';
@@ -93,6 +93,8 @@ export class App {
     this.sky = new Sky(this.scene, this.renderer, doc);
     chance.on = this.q.get('temporal') !== 'off' && this.q.get('pick') !== 'off';
     const layers = await detailLayers(new Source(''));
+    // what sways in the shaders goes by the same clock as all else, so it holds still while a picture is taken
+    time.onRenderUpdate(() => this.clock);
     const reliefs = await Relief.load(this.src, doc);
     const surfaces = doc.materials && this.q.get('rock') !== 'old' ? await Surfaces.load(this.src, doc.materials.list, doc.materials.steep) : null;
     const grain = surfaces && doc.cliffs?.kind && surfaces.at(doc.cliffs.kind) >= 0 ? new Grain(surfaces, doc.cliffs.kind, doc.cliffs.lie) : null;
