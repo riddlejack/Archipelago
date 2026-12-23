@@ -24,7 +24,8 @@ import { Trimmings } from './trimmings';
 import { Rooftops } from './rooftops';
 import { makeFinish, type Finish } from './finish';
 import { Shutter } from './shutter';
-import { MOVERS, type KeptSunShadow } from './kept-shadow';
+import type { KeptSunShadow } from './kept-shadow';
+import { MOVERS, NEARBY, SunMaps } from './sun-maps';
 import { chance } from './pick';
 import { buildBlocksOnce, makeTemporal, markMoving, type Temporal } from './temporal';
 
@@ -85,6 +86,7 @@ export class App {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.camera.layers.enable(MOVERS);
+    this.camera.layers.enable(NEARBY);
     this.sky = new Sky(this.scene, this.renderer, doc);
     chance.on = this.q.get('temporal') !== 'off' && this.q.get('pick') !== 'off';
     const layers = await detailLayers(new Source(''));
@@ -314,9 +316,10 @@ export class App {
   }
 
   prepare(c: THREE.PerspectiveCamera): void {
+    this.aim();
     this.terrain.update(c);
     this.cliffs.update(c, this.tall());
-    if (this.sky.update(c)) this.light();
+    if (this.sky.update(c)) { this.light(); this.aim(); this.terrain.update(c); }
     this.trees.update(c, true);
     this.plants.update(c, true);
     this.water.update(c, true);
@@ -333,16 +336,29 @@ export class App {
     c.updateProjectionMatrix();
   }
 
+  /** Fit the sun's maps to the view, so that whoever is asked what to draw into them can tell. */
+  private aim(): void {
+    const { sun } = this.sky, c = this.camera, maps = sun.shadow as unknown;
+    if (!(maps instanceof SunMaps)) return;
+    c.updateMatrixWorld();
+    sun.updateMatrixWorld();
+    maps.above = Math.max(0, c.position.y - this.terrain.height(c.position.x, c.position.z));
+    maps.updateMatrices(sun, c);
+  }
+
   /** Tell the cliffs what the land hides, and the sun's far shadow map when it has to be drawn again (kept-shadow.ts). */
   private behind(): void {
     const { terrain, trees, seen } = this, kept = (this.sky.sun as { kept?: KeptSunShadow }).kept;
     if (seen.land !== terrain.looks) this.cliffs.behind(terrain.horizon);
     seen.land = terrain.looks;
     if (!kept) return;
-    if (seen.trees !== trees.chosen) kept.stale = true;
+    if (seen.trees !== trees.chosen) kept.stale();
     seen.trees = trees.chosen;
-    kept.lively = this.street.beyond(this.camera.position, 160);
-    for (const g of this.street.goers) g.traverse((o) => { o.layers.set(MOVERS); });
+    // (from a little nearer than the third map begins, for the length of a shadow)
+    const ends = (this.sky.sun.shadow as unknown as { _cascadeSplits: number[] })._cascadeSplits, off = (d: number) => this.street.beyond(this.camera.position, d) || this.life.beyond(this.camera.position, d);
+    kept.lively[0] = off(ends[2] * 0.85 - 10);
+    kept.lively[1] = off(ends[3] * 0.9);
+    for (const g of [...this.street.goers, ...this.life.goers]) g.traverse((o) => { if (o.layers.mask === 1) o.layers.set(MOVERS); });
   }
   private readonly seen = { land: -1, trees: -1 };
 
@@ -360,7 +376,8 @@ export class App {
     const size = renderer.getDrawingBufferSize(new THREE.Vector2()), s = this.world.getResolutionScale();
     t.begin(renderer, Math.max(1, Math.floor(size.x * s)), Math.max(1, Math.floor(size.y * s)), exposing || this.posing || (this.shutter.open.value as number) > 0);
     this.photo.shifted(camera);
-    this.finish.phase.value = chance.turn.value = t.phase.value;
+    this.finish.phase.value = t.phase.value;
+    chance.turn.value = (chance.turn.value + 1) % 1024;
     this.pipeline.render();
     t.end();
   }
@@ -414,9 +431,10 @@ export class App {
     const e = this.exposing;
     if (e) this.clock = e.from + (e.seconds * e.n) / e.frames;
     else if (!this.q.has('hold') && !this.q.has('still') && !this.posing) this.clock = performance.now() / 1000 - this.lost;
+    this.aim();
     this.cliffs.update(this.camera, this.tall());
     this.terrain.update(this.camera, this.photo.fade.value > 0 || !this.show || this.show.rig.mode === 'stand' ? undefined : 0.0022);
-    if (this.sky.update(this.camera)) this.light();
+    if (this.sky.update(this.camera)) { this.light(); this.aim(); }
     this.trees.update(this.camera);
     this.plants.update(this.camera);
     this.water.update(this.camera);

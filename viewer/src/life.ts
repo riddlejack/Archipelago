@@ -337,6 +337,12 @@ export class Life {
 
   get triangles(): number { return this.plans.reduce((s, p) => s + p.fine.count * p.fine.triangles + p.plain.count * p.plain.triangles, 0); }
 
+  /** those that walk about and throw a shadow (a bird throws none), and whether any of them is further off than d */
+  get goers(): THREE.Object3D[] { return this.plans.flatMap((p) => (p.fine.plan === 'beast' ? [p.fine.mesh, p.plain.mesh] : [])); }
+  beyond(e: THREE.Vector3, d: number): boolean {
+    return this.plans.some((p) => p.fine.plan === 'beast' && Array.from({ length: p.n }, (_, i) => Math.hypot(p.all[i * NUM] - e.x, p.all[i * NUM + 1] - e.z)).some((L) => L > d && L < 760));
+  }
+
   update(camera: THREE.PerspectiveCamera, force = false): void {
     if (!this.plans.length) return;
     const t = this.held ?? (performance.now() - this.began) / 1000, e = camera.position, l = this.last;

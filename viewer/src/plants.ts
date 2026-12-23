@@ -14,6 +14,7 @@ import { SHEET_ROWS, shelve, sprays } from './plant-sheet';
 import { LeafLight, shaded, through } from './leaf-light';
 import { Sward, shared, thin, type Shared } from './plant-sward';
 import type { Sky } from './sky';
+import { NEARBY } from './sun-maps';
 import type { Layers, Terrain } from './terrain';
 import type { Water } from './water';
 
@@ -64,6 +65,7 @@ class Bunch {
     this.mesh.visible = false;
     this.mesh.receiveShadow = true;
     this.mesh.castShadow = shades;
+    if (shades) this.mesh.layers.set(NEARBY); // the sun's far maps need not know of it
   }
 
   get triangles(): number { return this.n * this.pieces * 2; }
