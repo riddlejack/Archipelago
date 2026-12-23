@@ -185,13 +185,16 @@ export class Street {
   }
   private offset = 0;
 
+  /** No car is drawn nearer the eye than this: whoever took a photo from the road had it to themselves for a moment. */
+  berth = 5;
+
   update(camera: THREE.PerspectiveCamera, time: number, height = innerHeight): void {
     if (!this.furniture) return;
     this.furniture.update(camera, time, height);
     if (!this.cars && !this.people) return;
     const e = camera.position, a = this.reach(time);
     if (this.cars) {
-      this.nearest(this.traffic.cars.filter((c) => c.s > -1e5), e.x, e.z, CAR_REACH, CARS, this.shownCars, this.moving, (c: Car, o) => {
+      this.nearest(this.traffic.cars.filter((c) => c.s > -1e5 && Math.hypot(c.x - e.x, c.z - e.z) > this.berth), e.x, e.z, CAR_REACH, CARS, this.shownCars, this.moving, (c: Car, o) => {
         o.x = c.ox + (c.x - c.ox) * a; o.z = c.oz + (c.z - c.oz) * a;
         o.yaw = c.oyaw + Math.atan2(Math.sin(c.yaw - c.oyaw), Math.cos(c.yaw - c.oyaw)) * a;
         o.kind = c.kind; o.colour = c.colour; o.seed = c.seed; o.brake = c.brake; o.speed = c.v;
