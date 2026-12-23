@@ -215,8 +215,9 @@ f = noise(64, 3, .6, 5)
 L.append(layer((1 + .10 * (i - .5) + .05 * f + .05 * noise(4, 4, .5, 6)) * (.55 + .45 * m), 1.2 * m + .08 * f, 1.4, .8))
 L.append(scan("sand_03"))  # 5 sand
 L.append(scan("cliff_side", 1.1))  # 6 rock
-h, who, deep = stones([(5000, 2, 5), (900, 5, 12), (130, 11, 26)], 8)  # 7 gravel: a river bar, grit to fist size
-L.append(layer(dye(who, .9, 9) * (.32 + .68 * deep[..., None]) * (1 + .05 * noise(128, 2, .7, 10))[..., None], h, .85, .82))
+h, who, deep = stones([(3600, 2, 4.5), (2600, 4, 8.5), (900, 7, 15), (170, 13, 25)], 8, sink=.35)  # 7 gravel: a river bar, packed tight, grit to the size of a head
+crust = np.clip(noise(20, 4, .7, 12) * 1.3 - 1.2, 0, 1)[..., None]  # pale lichen and dried silt
+L.append(layer(dye(who, .9, 9) * (.40 + .60 * deep[..., None]) * (1 + .07 * noise(128, 2, .7, 10) + .05 * noise(48, 3, .7, 13))[..., None] * (1 + .25 * crust), h, .85, .82))
 rows = np.sin(X * 2 * np.pi * 10)  # 8 field: drilled rows
 f = noise(64, 3, .6, 9)
 L.append(layer(1 + .22 * rows + .16 * f, 1.5 * rows + .6 * f, 1.2, .95))

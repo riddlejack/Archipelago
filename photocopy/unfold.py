@@ -282,7 +282,7 @@ def by_crowns(world, c: Camera, q: np.ndarray, stands: np.ndarray) -> tuple[np.n
     return out, on
 
 
-def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None, people: np.ndarray | None = None, eye: float = 1.6, log=print) -> dict:
+def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None, people: np.ndarray | None = None, eye: float = 1.6, log=print, water: np.ndarray | None = None) -> dict:
     """Inverse depth of every pixel in metres (`near`; 0: sky, or too far or too close to stand), which of them it lays on the ground (`lies`), which show
     ground, laid there or not (`earth`),
     how far one sees through each (`free`) and what the ground alone would give (`survey`). Without enough ground to measure by, only the last."""
@@ -398,7 +398,7 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
             off = np.where(l2 > 0, np.abs(np.log((r2 + 1e-5) / (raw + 1e-5))), np.inf)
             take = rim & (off < best)
             best[take] = off[take]
-            q[take] = (r2 * by[l2])[take]  # as far off as the thing itself, not half way to what is behind it
+            q[take] = (np.maximum(raw, r2) * by[l2])[take]  # as near as the thing itself, not half way to what is behind it
     if surveyed:
         q[lies] = floor[lies]
         if (world.data.get("scans") or [None])[0] is not None:
@@ -451,6 +451,9 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
         log(f"  the photo lies on {front.sum() / max(1, ((Q > 0) & ~above).sum()):.0%} of the walls in sight")
     # water goes on moving: the place's own, not a picture of it
     q[_on_water(world, c, floor) & (q < 1.4 * floor)] = 0
+    if water is not None:  # nor does what is mirrored in it stand anywhere
+        wet = cv2.resize(water.astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR) > 0.5
+        q[wet], lies[wet], earth[wet] = 0, False, False
     if walls:  # scraps between the roofs, that were read as neither one house nor the next
         loose = (q > 0) & ~front & ~lies
         bits, k = ndimage.label(loose)

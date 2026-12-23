@@ -114,7 +114,7 @@ export class App {
     this.pipeline = new THREE.RenderPipeline(this.renderer);
     this.pipeline.outputColorTransform = false;
     const p = (this.world = pass(this.scene, this.camera, { samples: 0 }));
-    this.finish = makeFinish(p, this.camera, { reach: [0.2, 60], middle: 0.55, sunLuminance: 1.3 });
+    this.finish = makeFinish(p, this.camera, { reach: [0.2, 60], local: 0.24, middle: 0.55, sunLuminance: 1.3 });
     this.photo = new PhotoLayer(this.src);
     this.photo.sun.value = this.sunAt(doc.photos[0]).alt;
     this.shutter = new Shutter(p.getTexture('output'));
@@ -159,7 +159,7 @@ export class App {
   private settle = 0;
   /** seconds the clock is behind the page's */
   private lost = 0;
-  private readonly exposure = uniform(1);
+  private readonly exposure = uniform(new THREE.Vector3(1, 1, 1));
   private readonly graded = new Map<PhotoDoc, { gain: number; colour: number[] }>();
 
   /** Run until the page goes: move, draw, and keep the pixels to what this machine can carry. */
@@ -191,13 +191,13 @@ export class App {
   /** After the sun moves. */
   light(): void {
     this.finish.sun.value.copy(this.sky.sun.position).normalize();
-    this.finish.set({ middle: 0.16 / this.sky.exposure, sunLuminance: 0.4 / this.sky.exposure });
+    this.finish.set({ middle: 0.16 / this.sky.exposure, sunLuminance: 0.17 / this.sky.exposure });
   }
 
   resize(w = innerWidth, h = innerHeight): void {
-    const want = this.q.has('hold') ? 1 : this.ratio;
+    const want = this.q.has('hold') || this.q.has('still') ? 1 : this.ratio;
     if (this.temporal) { // the window stays sharp down to where the world is drawn at half its size
-      const window = this.q.has('hold') ? 1 : Math.min(devicePixelRatio, 2, want * 2);
+      const window = this.q.has('hold') || this.q.has('still') ? 1 : Math.min(devicePixelRatio, 2, want * 2);
       this.renderer.setPixelRatio(window);
       this.world.setResolutionScale(Math.min(1, want / window));
     } else this.renderer.setPixelRatio(want);
@@ -344,30 +344,55 @@ export class App {
       for (const m of [(o as THREE.Mesh).material ?? []].flat()) if (!was.marked.has(m)) { was.marked.add(m); markMoving(m); }
     });
     // another place altogether has nothing to remember, and a frame of a long exposure is held by the shutter alone
-    if (exposing || was.at.distanceTo(camera.position) > 60 || was.turn.angleTo(camera.quaternion) > 0.4) t.reset();
+    if (exposing || this.posing || was.at.distanceTo(camera.position) > 60 || was.turn.angleTo(camera.quaternion) > 0.4) t.reset();
     was.at.copy(camera.position);
     was.turn.copy(camera.quaternion);
     const size = renderer.getDrawingBufferSize(new THREE.Vector2()), s = this.world.getResolutionScale();
-    t.begin(renderer, Math.max(1, Math.floor(size.x * s)), Math.max(1, Math.floor(size.y * s)), exposing || (this.shutter.open.value as number) > 0);
+    t.begin(renderer, Math.max(1, Math.floor(size.x * s)), Math.max(1, Math.floor(size.y * s)), exposing || this.posing || (this.shutter.open.value as number) > 0);
     this.photo.shifted(camera);
     this.finish.phase.value = chance.turn.value = t.phase.value;
     this.pipeline.render();
     t.end();
   }
 
-  /** For whoever wants a still: draw until the picture has settled. Nothing moves meanwhile but what the clock moves. */
-  async steady(): Promise<void> {
-    for (let n = this.temporal ? this.temporal.settle : 1; n >= 0; n--) {
-      await new Promise((r) => requestAnimationFrame(r)); // three draws the scene for its later passes once a browser frame
-      this.draw();
+  private posing = false;
+
+  /** A picture to keep, at any size: every pixel drawn in full `samples` times over, each time a part of a pixel aside, and the
+   *  mean of them. What is thinner than a pixel comes out as faint as it is, where one frame has it there or not. */
+  async still(width: number, height: number, samples = 24): Promise<HTMLCanvasElement> {
+    const { renderer, camera } = this, view = renderer.domElement, sum = new Uint32Array(width * height * 3);
+    const out = document.createElement('canvas'), g = out.getContext('2d', { willReadFrequently: true })!;
+    out.width = width; out.height = height;
+    this.busy = this.posing = true;
+    renderer.setPixelRatio(1);
+    this.world.setResolutionScale(1);
+    renderer.setSize(width, height, false);
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    try {
+      for (let n = 0; n < samples; n++) {
+        await new Promise((r) => requestAnimationFrame(r));
+        this.draw();
+        g.drawImage(view, 0, 0);
+        const px = g.getImageData(0, 0, width, height).data;
+        for (let i = 0, j = 0; i < px.length; i += 4) { sum[j++] += px[i]; sum[j++] += px[i + 1]; sum[j++] += px[i + 2]; }
+      }
+      const im = g.createImageData(width, height);
+      for (let i = 0, j = 0; i < im.data.length; i += 4) { for (let c = 0; c < 3; c++) im.data[i + c] = Math.round(sum[j++] / samples); im.data[i + 3] = 255; }
+      g.putImageData(im, 0, 0);
+    } finally {
+      this.busy = this.posing = false;
+      this.temporal?.reset();
+      this.resize();
     }
+    return out;
   }
 
   draw(): void {
     this.lean();
     const e = this.exposing;
     if (e) this.clock = e.from + (e.seconds * e.n) / e.frames;
-    else if (!this.q.has('hold')) this.clock = performance.now() / 1000 - this.lost;
+    else if (!this.q.has('hold') && !this.q.has('still') && !this.posing) this.clock = performance.now() / 1000 - this.lost;
     this.cliffs.update(this.camera, this.tall());
     this.bridges.update(this.camera.position, this.metres(this.camera));
     this.terrain.update(this.camera, this.photo.fade.value > 0 || !this.show || this.show.rig.mode === 'stand' ? undefined : 0.0022);
@@ -382,7 +407,7 @@ export class App {
     this.trimmings.update(this.camera, this.clock);
     this.rooftops.update(this.camera);
     this.photo.update(this.camera);
-    this.exposure.value = this.sky.exposure;
+    this.exposure.value.copy(this.sky.balance).multiplyScalar(this.sky.exposure);
     this.temporal ? this.built(this.temporal, !!e) : this.pipeline.render();
     if (!e || e !== this.exposing) return;
     this.shutter.add(this.renderer);

@@ -116,6 +116,7 @@ three's shader nodes without types: add names there when you need them.
 | `pick.ts` | one texture read where a blend would take many: each pixel throws dice every frame for its side, size and kind, and temporal.ts averages. Use it for any new blend of surfaces |
 | `shutter.ts` | long exposures: the mean of every frame drawn while it is open, with the brightest moment of passing lamps kept as a line. `App.expose` steps the clock through the seconds |
 | `photo.ts` | the photo laid over the world, exact from its own camera and stuck to surfaces from anywhere else; `strike` marches rays through its unfolded depth |
+| `still.ts` | pictures to keep: each view drawn many times over, every time part of a pixel aside, and the mean of them (`App.still`; the button in the page uses it too). `photocopy/still.py` opens the page out of sight and saves what it hands back |
 | `show.ts`, `controls.ts`, `ui.ts`, `marks.ts` | the opening, flying and walking, the buttons, prints and names in the air |
 | `globe.ts`, `atlas.ts` | the page of many worlds |
 
