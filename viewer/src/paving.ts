@@ -305,8 +305,9 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
     // in New York half of them are nosed with steel, browned a little, and rubbed bright by tyres
     const nosed = step(1.5, kb.w).mul(step(0.45, fract(kb.w.mul(7.7)))).mul(oneMinus(faced)).toVar(), nose = nosed.mul(max(step(part, 1.5), smoothstep(0.052, 0.048, t))).toVar(), rise_ = select(part.lessThan(1.5), p.y, t), rubbed = smoothstep(0.42, 0.8, texture(noiseTexture(), vec2(s.div(3.3), rise_.div(0.55))).b.mul(0.6).add(texture(noiseTexture(), vec2(s.div(1.1), rise_.div(0.4).add(0.4))).g.mul(0.4))).toVar();
     kerb.assign(mix(kerb, mix(mix(vec3(0.076, 0.076, 0.077), vec3(0.088, 0.080, 0.073), n1.mul(0.6)), vec3(0.128, 0.128, 0.129), rubbed.mul(0.45)), nose));
-    // the face takes the splashes, and is black at its foot
-    kerb.mulAssign(select(part.lessThan(1.5), mix(float(0.42), float(0.84), smoothstep(0, 0.11, t.div(0.015).sub(0.25).mul(0.19).add(n3.sub(0.5).mul(0.06)))), float(1)));
+    // the face takes the splashes, and is dark at its foot. How high up it a spot is: `t` runs from five centimetres under the ground to the top, however far that is
+    const climb = vec2(dFdx(p.y), dFdy(p.y)).length().div(vec2(dFdx(t), dFdy(t)).length().max(1e-7)).toVar(), above = t.mul(climb).sub(0.05);
+    kerb.mulAssign(select(part.lessThan(1.5), mix(float(0.5), float(0.92), smoothstep(0, 0.11, above.add(n3.sub(0.5).mul(0.06)))), float(1)));
     // the channel: concrete by an American kerb, else the road's own tar under a line of silt
     const silt = smoothstep(-0.22, 0, t.add(n1.sub(0.5).mul(0.2)));
     const channel = mix(vec3(0.082, 0.082, 0.084).mul(rock.tint), vec3(0.24, 0.235, 0.22).mul(C.tint).mul(oneMinus(stone.joint.mul(0.5))), is(0)).mul(oneMinus(silt.mul(0.42))).mul(n2.sub(0.5).mul(0.14).add(1));
@@ -326,7 +327,7 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
   })();
   mat.normalNode = transformNormalToView(pN);
   mat.roughnessNode = pR;
-  mat.emissiveNode = pC.mul(lampLight(positionWorld).add(thrownLight(positionWorld, vec3(0, 1, 0), float(0)))).add(pE);
+  mat.emissiveNode = pC.mul(lampLight(positionWorld).add(thrownLight(positionWorld, normalize(attribute('normal', 'vec3')), float(0)))).add(pE);
   mat.side = THREE.DoubleSide;
   mat.shadowSide = THREE.FrontSide;
   return mat;
