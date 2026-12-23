@@ -247,7 +247,17 @@ def _solve(w, path: Path, a):
         build.carve(w, low, (up["camera"].x, up["camera"].z))
         doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
         save(w, out)
-    if fit.confidence not in ("low", "none") and _fronts(w, ident, fit, straight, up, above, who, then, a.old):
+    chart = None
+    if up and geo.sun(w.frame.lat, w.frame.lon, then)[0] > -2:  # later the lamps have coloured it
+        from . import dress
+        from .net import Unavailable
+        try:
+            from . import parts
+            named = parts.kinds(pixels)
+        except Unavailable:
+            named = None
+        chart = dress.learn(w, up, pixels, who, named)
+    if fit.confidence not in ("low", "none") and _fronts(w, ident, fit, straight, up, above, who, then, a.old, chart):
         from . import bundle
         doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
         save(w, out)
@@ -255,16 +265,9 @@ def _solve(w, path: Path, a):
     seen = w.data.setdefault("seen", {})
     had = seen.pop(ident, None)
     w.data.setdefault("seen_rock", {}).pop(ident, None)
-    lit = geo.sun(w.frame.lat, w.frame.lon, then)[0] > -2  # later the lamps have coloured it
-    if up and not a.old and lit:
-        from . import dress, surface
-        from .net import Unavailable
-        try:
-            from . import parts
-            named = parts.kinds(pixels)
-        except Unavailable:
-            named = None
-        seen[ident] = dress.learn(w, up, pixels, who, named)
+    if chart is not None and not a.old:
+        from . import surface
+        seen[ident] = chart
         w.data.setdefault("seen_rock", {})[ident] = stone = dress.rock(w, up, pixels, who)
         t = dress.tints(seen)
         print("  colours from the photo: " + (", ".join(k if k == "trees" else surface.NAMES[k] for k in t) or "none") + (", the cliffs' rock" if stone else ""))
@@ -304,7 +307,7 @@ def _solve(w, path: Path, a):
     return fit
 
 
-def _fronts(w, ident: str, fit, image, up: dict | None, above, people, then, old: bool) -> bool:
+def _fronts(w, ident: str, fit, image, up: dict | None, above, people, then, old: bool, chart: dict | None = None) -> bool:
     """What this photo shows of the buildings. True if that changes them."""
     from . import build, fronts, geo
     every = w.data.setdefault("fronts", {})
@@ -314,7 +317,7 @@ def _fronts(w, ident: str, fit, image, up: dict | None, above, people, then, old
     if not w.data.get("footprints"):
         return False
     u = up or (dict(above=above, free=np.ones(above.shape, np.float32), near=None, share=0.0, camera=fit.camera.scaled(above.shape[1])) if above is not None else None)
-    t = fronts.read(w, fit.camera, image, u, people, geo.sun(w.frame.lat, w.frame.lon, then)[:2], old)
+    t = fronts.read(w, fit.camera, image, u, people, geo.sun(w.frame.lat, w.frame.lon, then)[:2], old, chart)
     if not t and not had:
         return False
     if t:
