@@ -277,6 +277,35 @@ def tent(M, pts, y, apex, kind=PITCHED, over=0.0, y_over=None):
 FOOT = [(1.30, .35), (1.37, .39), (1.40, .46), (1.37, .53), (1.29, .58), (1.24, .60), (1.18, .64), (1.15, .70), (1.18, .75), (1.22, .77), (1.25, .81), (1.22, .86), (1.13, .89), (1.05, .92), (1.0, 1.0)]
 
 
+def _scrolled(M, c, d, y, h, r, sides) -> None:
+    """An Ionic capital: a cushion, over it a band that rolls up at both ends into a scroll, front and back, and a thin slab."""
+    n = out(d)
+    lathe(M, c, [(r, y), (r * 1.1, y + h * .04), (r * 1.1, y + h * .12), (r * .98, y + h * .16), (r * .98, y + h * .34), (r * 1.22, y + h * .52), (r * 1.22, y + h * .60)], sides, TRIM)
+    M.box(c, d, (r * 1.30, r * 1.02), y + h * .56, y + h * .84, TRIM, under=True)
+    M.box(c, d, (r * 1.42, r * 1.22), y + h * .84, y + h, TRIM, under=True)
+    R, m = h * .40, 14
+    P = lambda x, v, q: (c[0] + d[0] * x + n[0] * q, v, c[1] + d[1] * x + n[1] * q)
+    a = np.arange(m + 1) * TAU / m
+    for e in (-1, 1):
+        x0, y0 = e * r * 1.30, y + h * .47
+        roll = np.array([[P(x0 + R * w * math.cos(t), y0 + R * w * math.sin(t), q) for t in a] for q, w in ((-r * 1.08, 1), (-r * .5, .78), (0, .70), (r * .5, .78), (r * 1.08, 1))])
+        face = np.array([[(d[0] * math.cos(t), math.sin(t), d[1] * math.cos(t)) for t in a]] * 5)
+        sheet(M, roll[::-1], face, TRIM)
+        for f in (-1, 1):
+            q, N = f * r * 1.08, (n[0] * f, 0.0, n[1] * f)
+            ring = [P(x0 + R * math.cos(t), y0 + R * math.sin(t), q) for t in a[:-1]]
+            lie = np.cross(np.subtract(ring[1], ring[0]), np.subtract(ring[2], ring[1])) @ np.array(N) > 0
+            M.face(ring if lie else ring[::-1], N, TRIM)
+            t = np.linspace(0, 2.4 * TAU, 34)  # the scroll itself, a band that stands out from it and winds in to the eye
+            k = np.stack([np.stack([x0 - e * g * np.sin(t), y0 + g * np.cos(t)], 1) for g in (R * (1 - .84 * t / t[-1]), R * (1 - .84 * t / t[-1]) - R * .11)], 1)
+            for w, (i0, v0), (i1, v1) in ((-1, (0, 0.0), (0, h * .07)), (0, (0, h * .07), (1, h * .07)), (1, (1, h * .07), (1, 0.0))):  # its outer edge, its face and its inner edge
+                b = np.array([[P(*k[i, i0], q + f * v0), P(*k[i, i1], q + f * v1)] for i in range(len(t))])
+                rays = [N if w == 0 else (-w * d[0] * -e * math.sin(g), -w * math.cos(g), -w * d[1] * -e * math.sin(g)) for g in t]
+                G = np.array([[g, g] for g in rays])
+                g = np.cross(b[1:, 0] - b[:-1, 0], b[:-1, 1] - b[:-1, 0])
+                sheet(M, *((b, G) if float((g * G[:-1, 0]).sum()) > 0 else (b[:, ::-1], G)), TRIM)
+
+
 def column(M, c, y0, y1, r, order="corinthian", d=(1.0, 0.0), sides=None, start=0.0, sweep=TAU, fine=True):
     """A column with its base and capital. `r` is half the thickness at the foot. With a sweep of less than a whole turn it
     is a column half sunk in a wall."""
@@ -300,6 +329,8 @@ def column(M, c, y0, y1, r, order="corinthian", d=(1.0, 0.0), sides=None, start=
             bell = [(R * 1.1, top), (R * 1.0, top + cap * 0.07), (R * 1.3, top + cap * 0.45), (R * 1.15, top + cap * 0.5), (R * 1.5, top + cap * 0.88)]
             lathe(M, c, bell if fine else [bell[0], bell[2], bell[4]], n, TRIM, start, sweep, 0.5)
             M.box(c, d, (r * 1.32, r * 1.32), y1 - cap * 0.12, y1, TRIM, under=True)
+    elif order == "ionic" and n >= 10 and r > .12 and afford(M, "scrolls", 1300, 60000):
+        _scrolled(M, c, d, top, cap, r * 0.86, n)
     else:
         neck = [(r * 0.86, top), (r * 0.92, top + cap * 0.12), (r * 0.87, top + cap * 0.2), (r * 0.88, top + cap * 0.42), (r * 1.16, top + cap * 0.66)]
         lathe(M, c, neck if fine else neck[3:], n, TRIM, start, sweep, 0.9)

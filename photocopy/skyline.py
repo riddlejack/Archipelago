@@ -359,7 +359,7 @@ def _stage(out: K.Kit, s: dict) -> None:
     y, c, k = s["at"], s["g"].centroid, s["seed"]
     hull, cabin = HULLS[k % len(HULLS)], CABINS[k // 7 % len(CABINS)]
     boat = ((0, -.6, .75, K.PLATE, hull, 0), (.06, .75, .87, K.WOOD, "#6f5a41", 0), (-.55, .87, 3.0, K.WOOD, cabin, 0), (-.52, 1.75, 2.45, K.GLAZING, "#5d6f77", 1.3), (-.25, 3.0, 3.14, K.METAL, "#c9cbc8" if k % 3 else "#59605f", 0))
-    for far, y0, y1, stuff, colour, step in boat if s["boat"] else ((1.4, -.7, .85, K.CONCRETE, "#85888a", 0), (-1.1, .85, 3.5, K.GLAZING, "#7f959b", 2.4), (.5, 3.5, 3.85, K.METAL, "#d5d9da", 0)):
+    for far, y0, y1, stuff, colour, step in boat if s["boat"] else ((1.4, -.7, .85, K.CONCRETE, "#85888a", 0), (-1.1, .85, 3.5, K.GLAZING, "#7f959b", 2.4), (.5, 3.5, 3.78, K.METAL, "#8f979a", 0)):
         g = s["g"].simplify(.3).buffer(far, join_style="mitre")
         for q in getattr(g, "geoms", [g]):
             if q.geom_type == "Polygon" and q.area > 8:
