@@ -152,21 +152,32 @@ def _streets(w: World) -> list[dict]:
             xy = np.asarray(l.simplify(0.4).segmentize(12).coords)[:, :2]
             y = w.height(xy[:, 0], xy[:, 1])
             if over:
-                deck = bridges.deck_height(w, xy[:, 0], xy[:, 1])
+                deck = bridges.street_height(w, xy)
                 if np.isfinite(deck).mean() < .5:
                     continue
                 y = np.where(np.isfinite(deck), deck, y)
-            out.append(dict(c=c, w=round(surface.width_of(s), 1), n=s.name, p=np.round(np.column_stack([xy[:, 0], y, xy[:, 1]]), 2).ravel().tolist()))
-            if way := surface.one_way(s):
-                out[-1]["o"] = way
-            if section := (lanes.on_bridge(w, s) if over else None) or s.props.get("section"):
-                out[-1]["x"] = section
-            if over:
-                out[-1]["b"] = 1
-                if c in surface.CARRIAGE and section:
-                    out[-1]["w"] = round(section[-1][1] - section[0][0], 1)
-                elif c in surface.CARRIAGE:
-                    out[-1]["w"] = round(max(out[-1]["w"], bridges.carriageway(w, s.geom, 0)), 1)
+            run = np.hypot(*np.diff(xy, axis=0).T)
+            step = np.abs(np.diff(y))
+            cliff = np.flatnonzero((step > 2.5) & (step > .3 * run)) + 1 if over else []  # no road goes up a wall: where its deck was not found, it ends
+            for q in np.split(np.column_stack([xy[:, 0], y, xy[:, 1]]), cliff):
+                if len(q) > 1 and np.hypot(*np.diff(q[:, ::2], axis=0).T).sum() >= 8:
+                    out.append(_street(w, s, c, over, q))
+    return out
+
+
+def _street(w: World, s, c: str, over, q) -> dict:
+    """One line of a street for the viewer: x, y, z along it, how wide, which way, what lies across it, and whether it is on a bridge."""
+    out = dict(c=c, w=round(surface.width_of(s), 1), n=s.name, p=np.round(q, 2).ravel().tolist())
+    if way := surface.one_way(s):
+        out["o"] = way
+    if section := (lanes.on_bridge(w, s) if over else None) or s.props.get("section"):
+        out["x"] = section
+    if over:
+        out["b"] = 1
+        if c in surface.CARRIAGE and section:
+            out["w"] = round(section[-1][1] - section[0][0], 1)
+        elif c in surface.CARRIAGE:
+            out["w"] = round(max(out["w"], bridges.carriageway(w, s.geom, 0)), 1)
     return out
 
 

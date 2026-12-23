@@ -63,7 +63,7 @@ export class Traffic {
   private readonly f: At = { x: 0, z: 0, dx: 0, dz: 0 };
   private readonly r: At = { x: 0, z: 0, dx: 0, dz: 0 };
 
-  /** `most`: how many cars, and at most as many again on two wheels. `riding` leaves those out where there is no shape for them:
+  /** `most`: how many cars, but for great bridges, and at most as many again on two wheels. `riding` leaves those out where there is no shape for them:
    *  nobody should wait behind what cannot be seen. */
   constructor(readonly roads: Roads, built: Built, hour: number, pick: Pick, { most = 200, weekend = false, riding = true, quiet = null as Quiet | null } = {}) {
     const look = (this.look = { ...PLAIN, ...roads.doc.traffic });
@@ -79,13 +79,16 @@ export class Traffic {
     // the emptiest road in the hills has somebody on it now and then
     const open = lanes.reduce((s, l) => s + (l.road.rank > 1 && l.use === 'cars' ? l.len : 0), 0), all = Math.max(total, Math.min(3, open / 700));
     const share = (b: Record<string, number>): number => { let q = 0, s = 0; for (const k in b) { s += b[k]; if (TWO.has(k)) q += b[k]; } return q / (s || 1); }, two = riding ? share(look.bodies) : 0;
-    this.fill(lanes, wish, Math.round(Math.min(most, all * (1 - two))), pick, false);
+    // a great bridge is on the way of a whole city, not of the streets by it: it has as many as it carries, besides those there
+    const great = lanes.map((l) => l.road.deck && l.road.line.len > 300 && l.road.rank >= 4), over = wish.reduce((s, v, i) => s + (great[i] ? v : 0), 0) * h * (1 - two);
+    this.fill(lanes, wish.map((v, i) => (great[i] ? 0 : v)), Math.round(Math.min(most, all * (1 - two) - over)), pick, false);
+    this.fill(lanes, wish.map((v, i) => (great[i] ? v : 0)), Math.round(Math.min(most * 0.9, over)), pick, false, 250000);
     // on two wheels they keep to small streets and to their own strips more than cars do
     if (two) this.fill(lanes, lanes.map((l) => (l.ridden ? (l.len / 100) * (0.25 + 0.75 * town(l)) * (l.use === 'cycle' ? 6 : 1.5 + (FLOW[l.road.c] ?? 1) * (l.road.cycles[l.dir] ? 0.05 : 0.35)) : 0)), Math.round(Math.min(most, all * two, (most * two) / Math.max(0.05, 1 - two))), pick, true);
   }
 
-  private fill(lanes: Lane[], wish: number[], n: number, pick: Pick, two: boolean): void {
-    const sum: number[] = [], list = two ? this.riders : this.cars, salt = two ? 500000 : 0;
+  private fill(lanes: Lane[], wish: number[], n: number, pick: Pick, two: boolean, salt = two ? 500000 : 0): void {
+    const sum: number[] = [], list = two ? this.riders : this.cars;
     wish.reduce((a, b, i) => (sum[i] = a + b), 0);
     if (!n || !sum.length || !sum[sum.length - 1]) return;
     for (let i = 0, tries = 0, seed = 1000 + salt; i < n && tries < n * 8; tries++) {
@@ -366,7 +369,7 @@ export class Traffic {
       } else break;
     }
     while (c.held.length && c.came > c.held[0].till) this.clear(c);
-    if (!c.turn && c.lane.node.gate && c.s > c.lane.len + 8) {
+    if (!c.turn && c.lane.node.gate && c.s > c.lane.len + (c.lane.node.short ? -c.len / 2 - 0.5 : 8)) {
       if (!c.two && this.on[c.lane.id][0] !== c) return;
       this.out(c); this.whole(c);
       while (c.held.length) this.clear(c);
@@ -645,12 +648,12 @@ export class Traffic {
       if (time < o.till) return true;
       const c = o.car, own = this.entries.filter((l) => this.may(c.kind, l) && (c.two ? l.ridden : l.driven || c.kind === 'bus'));
       let sum = 0;
-      const w = (l: Lane): number => (c.two && l.use === 'cycle' ? 20 : FLOW[l.road.c] ?? 1);
+      const short = (l: Lane): boolean => !!this.roads.nodes[l.dir ? l.road.b : l.road.a].short, w = (l: Lane): number => (short(l) ? 0.1 : 1) * (c.two && l.use === 'cycle' ? 20 : FLOW[l.road.c] ?? 1);
       for (const l of own) sum += w(l);
       let r = this.roll() * sum, l = own[0];
       for (const e of own) { r -= w(e); if (r <= 0) { l = e; break; } }
       if (!l || this.room(l) < c.len + 9 || (this.shut.get(l)?.[0] ?? 1e9) < 40 || (l.shared === 2 && this.meets(l)) || this.by[l.id].some((e) => e.s < 6 + e.len)) return true;
-      c.lane = l; c.s = -c.len / 2 - 1; c.v = this.pace(c, l, 0) * 0.8; c.prev = []; c.turn = null; c.wait = 0; c.plan = []; c.sure = 0; c.lat = this.rest(c, l); c.skew = 0;
+      c.lane = l; c.s = short(l) ? c.len / 2 : -c.len / 2 - 1; c.v = this.pace(c, l, 0) * 0.8; c.prev = []; c.turn = null; c.wait = 0; c.plan = []; c.sure = 0; c.lat = this.rest(c, l); c.skew = 0;
       (c.two ? this.by : this.on)[l.id].push(c);
       this.place(c);
       c.ox = c.x; c.oz = c.z; c.oyaw = c.yaw;

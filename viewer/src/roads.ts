@@ -43,7 +43,7 @@ export interface Lane extends Path {
 }
 export interface Turn extends Path { id: number; node: Node; from: Lane; to: Lane; /** -1 toward the kerb side, 0 on, 1 across the other side's traffic */ hand: -1 | 0 | 1; /** those it may not share the junction with, and from where to where along this one it is in the way of each */ clash: Map<number, [number, number]>; /** turns that come into the same lane beside it, so that cars go in one after the other without stopping */ zip: Set<number>; v: number; /** for those on two wheels only */ two: boolean; /** crossings in the middle of the junction that it goes over */ inner: Cross[] }
 export interface Arm { road: Road; end: 0 | 1; /** unit vector away from the node */ dx: number; dz: number; cut: number; cross: Cross | null; phase: 0 | 1 }
-export interface Node { id: number; x: number; z: number; arms: Arm[]; gate: boolean; signal: Signal | null; turns: Turn[]; into: Lane[]; /** the strips for bicycles that end here */ rides: Lane[]; /** who goes first where there are no lights */ rule: Rule; y: number }
+export interface Node { id: number; x: number; z: number; arms: Arm[]; gate: boolean; /** a gate because the map has the road end here, not because the world does */ short?: boolean; signal: Signal | null; turns: Turn[]; into: Lane[]; /** the strips for bicycles that end here */ rides: Lane[]; /** who goes first where there are no lights */ rule: Rule; y: number }
 export type Rule = 'main' | 'stop' | 'right' | 'none';
 export interface Road {
   /** the map's lines it is made of */ src: number[];
@@ -373,7 +373,9 @@ export class Roads {
     for (let k = 0; k < 4; k++) for (const r of this.roads) if (r.deck && !r.town) r.town = [r.a, r.b].some((n) => this.nodes[n].arms.some((a) => a.road.town));
     this.dual();
     // a big road that stops short goes on over a bridge or into a tunnel, which the ground does not show
-    for (const n of this.nodes) if (n.arms.length === 1 && n.arms[0].road.rank >= 4) n.gate = true;
+    // a big road that ends nowhere goes on in truth; a scrap of one between two such ends goes nowhere at all
+    const loose = (id: number): boolean => { const n = this.nodes[id]; return n.arms.length === 1 && (!n.gate || !!n.short); };
+    for (const n of this.nodes) if (n.arms.length === 1 && n.arms[0].road.rank >= 4 && !n.gate) { const r = n.arms[0].road; if (r.line.len > 250 || !loose(r.a) || !loose(r.b)) n.gate = n.short = true; }
   }
 
   /** How high a road lies s metres along. */
@@ -581,7 +583,7 @@ export class Roads {
   private apart(): void {
     const by = new Cells<{ l: Lane; x: number; z: number; dx: number; dz: number; y: number }>(8), high = (l: Lane, s: number): number => this.level(l.road, l.r0 + (l.r1 - l.r0) * (s / l.len));
     for (const l of this.lanes) if (!this.closed.has(l)) for (let s = 1; s < l.len; s += 3) { along(l, s, at0); by.add(at0.x, at0.z, { l, ...at0, y: high(l, s) }); }
-    const worth = (l: Lane): number => l.road.rank * 100 + l.road.w * 2 - l.index * 10 - (l.use === 'cycle' ? 5 : 0) + Math.min(9, l.len / 100);
+    const worth = (l: Lane): number => l.road.rank * 100 + l.road.w * 2 - l.index * 10 - (l.use === 'cycle' ? 5 : 0) + (l.road.deck ? Math.min(45, l.len / 30) : Math.min(9, l.len / 100)); // a great bridge is not shut for a slip road that hugs it
     for (const l of [...this.lanes].sort((a, b) => worth(a) - worth(b) || a.id - b.id)) {
       if (this.closed.has(l)) continue;
       let on = 0;

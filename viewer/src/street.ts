@@ -34,7 +34,7 @@ import { stoops } from './stoops';
 /** steps run before anything is seen, so that queues have formed and nobody starts from a standstill */
 const WARM = 150;
 /** how far cars and people are drawn, and how many at most */
-const CAR_REACH = 420, CARS = 120, FOOT_REACH = 260, FOOT = 1000, RIDE_REACH = 240, RIDERS = 160;
+const CAR_REACH = 420, CARS = 160, FOOT_REACH = 260, FOOT = 1000, RIDE_REACH = 240, RIDERS = 160;
 /** everybody nearer than this is drawn; of those farther off, fewer the farther, when there are too many */
 const ALL = 45;
 /** walkers take their steps in two halves, one after the other */
