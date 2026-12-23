@@ -104,9 +104,11 @@ export class Screens {
     this.screen.value = this.share / this.sky.exposure;
   }
 
-  /** While the street is drawn for its mirrors: a screen seen by day looks as bright as paper in the sun, but gives a quarter of its light, and no pane may glow with it. */
-  mirrored(yes: boolean): void {
-    this.share = yes ? 0.25 + 0.75 * (this.sky.darkness.value as number) : 1;
+  /** While the street is drawn for its mirrors: a screen seen by day looks as bright as paper in the sun, but gives a fifth of its light, and no pane may glow with it.
+   *  `eased`: how much wider than the sky asks the eye is open. */
+  mirrored(yes: boolean, eased = 1): void {
+    const dark = this.sky.darkness.value as number;
+    this.share = yes ? dark + ((1 - dark) * 0.2) / eased : 1;
     this.screen.value = this.share / this.sky.exposure;
   }
   private share = 1;
