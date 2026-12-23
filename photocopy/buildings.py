@@ -294,6 +294,27 @@ def _offset(ring, out):
     return np.array(P)
 
 
+def _parted(ring, before):
+    """An outline with a corner more wherever one of these outlines, that run along it for a while, ends on an edge of it."""
+    out = []
+    for p, q in zip(ring, np.roll(ring, -1, 0)):
+        out.append(p)
+        d, L = q - p, math.hypot(*(q - p))
+        if L < .3:
+            continue
+        ts = []
+        for o in before:
+            c = np.asarray(o.exterior.coords)[:, :2]
+            t, off = (c - p) @ d / (L * L), np.abs((c - p) @ np.array([-d[1], d[0]])) / L
+            ts += [float(v) for v in t[(off < .03) & (t * L > .1) & ((1 - t) * L > .1)]]
+        last = 0.0
+        for t in sorted(ts):
+            if (t - last) * L > .1:
+                out.append(p + d * t)
+                last = t
+    return np.array(out)
+
+
 def build_one(j: Job):
     poly = j.poly
     if not poly.is_valid:  # walls that touch or cross: its largest sound part stands, and the town with it
@@ -454,13 +475,15 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
         foot -= 3.0  # rubble goes down to the rock, and a cliff falls away faster than its survey
     style = dict(chance=rng.random(6), project=rng.random() < f.projecting, balcony=f.balcony if rng.random() < f.balconies else 0, escape=rng.random() < f.escape,
                  frame=rng.random() < f.frame, porch=rng.random() < f.porch, flight=rng.random() < f.flight)
-    for b in main:
+    for nth, b in enumerate(main):
         flat = b.kind == FLAT
         crown = (max(f.cornice[1], 0.2) if flat else 0.12) if near else 0.3
         upstand = 0.0 if not flat or not near or b.poly.area < 14 else (0.9 if f.cornice[1] > 0.45 else 0.45)
         if flat and not upstand and near:
             upstand = 0.2
-        loops = rings(b.poly)
+        # a wing runs on under the main roof: where its wall lies in that one's, only one of them is built
+        before = [o.poly for o in main[:nth] if o.poly.intersects(b.poly) and o.poly.intersection(b.poly).area > .5]
+        loops = [_parted(r, before) for r in rings(b.poly)] if before else rings(b.poly)
         eaves = []
         for ring in loops:
             out, open_walls = [], [None] * len(ring)
@@ -473,6 +496,11 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
                     continue
                 k = _match(p, q, E)
                 d = ((q[0] - p[0]) / L, (q[1] - p[1]) / L)
+                if k >= 0 and before:
+                    just_in = shapely.Point((p[0] + q[0]) / 2 + d[1] * .06, (p[1] + q[1]) / 2 - d[0] * .06)
+                    if any(o.contains(just_in) for o in before):
+                        out.append(0.0)
+                        continue
                 ts = _breaks(p, q, b.planes)
                 pts = [(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t) for t in ts]
                 ys = [float(b.top(*s)) + upstand for s in pts]
