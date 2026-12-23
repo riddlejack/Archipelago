@@ -166,3 +166,31 @@ def test_a_drenched_wood_of_any_trees_lies_under_moss(season):
     for trees_ in ([(oak, 1.)], [(spruce, 1.)], [(oak, .7), (spruce, .3)], []):
         first, second, share = floor.wood(trees_, "temperate", season, True, drenched=True)
         assert first == "moss-and-leaves" and second != first and 0 < share < 1
+
+
+def test_the_wind_off_the_sea_cuts_what_stands_on_a_cliff_and_not_what_stands_inland():
+    g = Grid(256., 256)
+    x, z = g.centres()
+    up = np.where(x < -100, 0, 40.).astype(np.float32)
+    w = SimpleNamespace(grids=[g], ground=[up], data=dict(water_sea=[x < -110]))
+    cut = plants.blown(w)
+    at = lambda a: float(cut[64, int((a + 256) / 4)])
+    assert cut.shape == (128, 128) and at(-95) > .8 > at(0) > at(100) and at(240) < .1 and at(-200) == 0
+    w.ground = [np.where(x < -110, 0, 1.5).astype(np.float32)]  # a beach
+    assert plants.blown(w) is None
+    assert plants.blown(SimpleNamespace(grids=[g], ground=[up], data={})) is None
+
+
+def test_ground_between_the_bushes_gets_back_the_light_they_took():
+    g = Grid(256., 256)
+    k = np.full((512, 512), surface.SCRUB, np.uint8)
+    k[:, :100] = surface.GRASS
+    c = np.full((512, 512, 3), (.13, .11, .08), np.float32)
+    w = lambda kind, c: SimpleNamespace(grids=[g], data=dict(colours=[c], classes=[k], plants=dict(kind=kind)))
+    plants.bared(w("steppe", pale := c.copy()))
+    ratio = pale / c
+    assert 1.2 < ratio[256, 256, 1] < 1.35 and ratio[256, 256, 0] > ratio[256, 256, 2] and np.allclose(ratio[256, 20], 1)
+    plants.bared(w("steppe", lush := np.full_like(c, 1) * np.float32([.05, .09, .03])))
+    assert np.allclose(lush[256, 256], [.05, .09, .03])  # green ground is turf
+    plants.bared(w("temperate", same := c.copy()))
+    assert np.allclose(same, c)

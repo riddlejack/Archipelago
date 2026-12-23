@@ -285,6 +285,8 @@ def things(w, raw) -> list[Thing]:
     g, taken = w.grids[0], [hull for _, hull in by_hand.over(w)]
     tree = shapely.STRtree([r[1] for r in raw]) if raw else None
     out: list[Thing] = []
+    for r in raw:
+        r[0].pop("saints", None)
     roads = [s.geom.buffer(surface.width_of(s) / 2 + .8, cap_style="flat") for s in w.data["near"].get("segment", []) if s.props.get("class") in surface.CARRIAGE and not surface.raised(s)]
     roads = shapely.STRtree(roads) if roads else None
     for f in w.data["near"].get("infrastructure", []):
@@ -333,11 +335,24 @@ def things(w, raw) -> list[Thing]:
                         s = shapely.ops.substring(q, i * q.length / k, (i + 1) * q.length / k)
                         out.append(Thing(what, s.buffer(0.9 if (high or 7) > 5 else 0.4, cap_style="square"), {**props, "line": np.asarray(s.coords)[:, :2]}))
             continue
+        if what == "statue" and low > 1 and tree is not None and len(on := tree.query(c, predicate="intersects")):  # up on a roof: on its parapet, not over the edge of it
+            host, inset = raw[on[0]], .16 * max((high or low + 3) - low, 1.0) + .3
+            if (edge := host[1].exterior if host[1].geom_type == "Polygon" else host[1].boundary).distance(c) < inset:
+                a = edge.interpolate(edge.project(c))
+                n = np.array([c.x - a.x, c.y - a.y])
+                n = n / np.hypot(*n) if np.hypot(*n) > .02 else np.array([host[1].centroid.x - a.x, host[1].centroid.y - a.y]) / max(a.distance(host[1].centroid), .1)
+                if host[1].contains(q := shapely.Point(a.x + n[0] * inset, a.y + n[1] * inset)):
+                    c = q
+            host[0].setdefault("saints", []).append((c.x, c.y))
+            props["host"] = host[0]
         r = {"statue": 0.6, "fountain": 1.6, "obelisk": 1.0, "column": 1.0, "bell tower": 2.5, "castle tower": 3.5, "lighthouse": 3.0, "minaret": 1.5, "water tower": 4.5, "chimney": 1.8, "silo": 3.0, "tank": 6.0, "windmill": 3.5, "observation": 3.5, "cooling tower": 30.0}[what]
         shape = c.buffer(r, quad_segs=4) if spot or f.geom.geom_type != "Polygon" else f.geom
         if shape.area < 0.5:
             shape = c.buffer(r, quad_segs=3)
         out.append(Thing(what, shape, props))
+    for q in out:  # a row of them along one roof was carved from one stone
+        if host := q.props.pop("host", None):
+            q.props["company"] = len(host["saints"])
     out += [Thing("paifang", shape, props) for shape, props in paifang.find(w, raw)]
     out += [Thing("torii", shape, props) for shape, props in gates.find(w, raw)]
     out += [Thing("steps", shape, props) for shape, props in stairs.things(w)]
@@ -447,7 +462,7 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
          "torii": replace(F, walls=("#b5402a", "#bb4a2e"), skin=fa.STUCCO, trim=("#e9e4d6",)) if p.get("red") else replace(F, walls=("#a5a298", "#98958c", "#b0aca0"), skin=fa.STUCCO, trim=("#ddd6c2",)) if seed % 5 < 3 else
          replace(F, walls=("#7a6249", "#8a735a"), skin=fa.STUCCO, trim=("#ddd6c2",)),
          "paifang": replace(F, walls=("#a62a1e", "#9c2a20", "#b03324"), skin=fa.STUCCO, trim=("#cfcac0", "#c4bfb4"), accent=("#1f6f78", "#22607a", "#2a7a5e"), roof=("#2c7a55", "#2f8060", "#c08a2c") if seed % 3 else ("#c08a2c",), roof_skin=fa.TILE),
-         "statue": replace(F, walls=("#b9b2a2", "#a59d90", "#c4bcab", "#8f8a82"), skin=fa.ASHLAR, trim=("#cfc6b2", "#d8d0be", "#5f7a6a") if where in ("italy", "iberia", "france", "greece") else ("#5f7a6a", "#4a5a50", "#3d372c", "#4b4335")), "fountain": replace(F, trim=("#cdc4b2", "#bdb5a5", "#d8d0be")), "observation": replace(F, skin=fa.CONCRETE)}.get(what)
+         "statue": replace(F, walls=("#c9c1b0",), skin=fa.ASHLAR, trim=("#d6cebd",)) if p.get("company", 0) > 2 else replace(F, walls=("#b9b2a2", "#a59d90", "#c4bcab", "#8f8a82"), skin=fa.ASHLAR, trim=("#cfc6b2", "#d8d0be", "#5f7a6a") if where in ("italy", "iberia", "france", "greece") else ("#5f7a6a", "#4a5a50", "#3d372c", "#4b4335")), "fountain": replace(F, trim=("#cdc4b2", "#bdb5a5", "#d8d0be")), "observation": replace(F, skin=fa.CONCRETE)}.get(what)
     if f is None:  # bell towers, minarets, town walls, castle towers
         kin = "church" if what in ("bell tower", "wayside") else "mosque" if what == "minaret" else "castle"
         l, f = look(kin, {**p, "class": None}, where, 400, seed, cc, lat)

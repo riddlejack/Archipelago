@@ -9,12 +9,16 @@ import { solid } from './casters';
 import { noiseTexture } from './noise';
 import { EAR, EYE, HEAD, HORN, LEG, NECK, TAIL, type Body } from './life-shape';
 import { BEAD, NAPE, SHANK, WINGL, WINGR } from './life-bird';
+import { FeatherLight } from './leaf-light';
+import type { Sky } from './sky';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 /** What the ground says under a point: its height, and which way is up. */
 export type Under = (xz: N) => { y: N; up: N };
 
+/** the colour a feather came out as, for the light that goes through it */
+const pFeather = property('vec3', 'lifeFeather');
 const ROWS = 5, FACTS = 9; // texel rows a body: place, normal, colour, resting place, facts
 export interface Marks { kind?: string; colour?: readonly number[] }
 export const MARKS: Record<string, number> = { stripe: 1, patch: 2, spot: 3, flank: 4, mosaic: 5, brindle: 6, fleece: 7 };
@@ -27,7 +31,7 @@ export class Herd {
   count = 0;
   private readonly geo = new THREE.InstancedBufferGeometry();
 
-  constructor(bodies: Body[], readonly plan: 'beast' | 'bird', readonly most: number, clock: N, pixel: N, under: Under, marks: Marks[]) {
+  constructor(bodies: Body[], readonly plan: 'beast' | 'bird', readonly most: number, clock: N, pixel: N, under: Under, marks: Marks[], sky: Sky) {
     const pts = bodies[0].flesh.pts, n = pts.length, tex = new Float32Array(n * ROWS * bodies.length * 4);
     bodies.forEach((b, s) => {
       const put = (row: number, i: number, v: readonly number[]) => tex.set(v, ((s * ROWS + row) * n + i) * 4);
@@ -53,7 +57,7 @@ export class Herd {
       return a;
     });
     this.geo.instanceCount = 0;
-    this.mesh = new THREE.Mesh(this.geo, plan === 'beast' ? beastSkin(t, clock, under) : birdSkin(t, clock, pixel));
+    this.mesh = new THREE.Mesh(this.geo, plan === 'beast' ? beastSkin(t, clock, under) : birdSkin(t, clock, pixel, sky));
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = plan === 'beast'; // a bird's shadow is too small and quick to be missed, and costs four more draws
     this.mesh.receiveShadow = true;
@@ -206,7 +210,7 @@ function beastSkin(tex: THREE.DataTexture, clock: N, under: Under): THREE.MeshSt
  * A swimmer's height above the middle is the seconds from one breath to the next instead.
  * Standing, lifeB is: how much it pecks, 0, the way it faces, 0. `pixel` is how wide a pixel is a metre off.
  */
-function birdSkin(tex: THREE.DataTexture, clock: N, pixel: N): THREE.MeshStandardNodeMaterial {
+function birdSkin(tex: THREE.DataTexture, clock: N, pixel: N, sky: Sky): THREE.MeshStandardNodeMaterial {
   const v = varyings();
   const place = Fn(() => {
     const who = attribute('position', 'vec3') as N, A = attribute('lifeA', 'vec4') as N, B = attribute('lifeB', 'vec4') as N, C = attribute('lifeC', 'vec4') as N, E = attribute('lifeD', 'vec4') as N, row = int(A.w.add(0.5)).mul(ROWS).toVar(), vi = int(who.x.add(0.5)).toVar();
@@ -274,18 +278,18 @@ function birdSkin(tex: THREE.DataTexture, clock: N, pixel: N): THREE.MeshStandar
     const col = load(2, vi).toVar();
     v.col.assign(vec4(col.rgb.mul(fract(seed.mul(7.31)).mul(0.12).add(0.94)), seed));
     v.pos.assign(vec4(rest.xyz, part));
-    v.mark.assign(vec4(col.a, 0, 0, 0));
-    v.occ.assign(nr.w);
+    v.mark.assign(vec4(col.a, wing.max(step(299, col.a)).mul(flies), 0, 0)); // y: an open wing or tail
+    v.occ.assign(mix(nr.w, nr.w.max(0.95), flies)); // nothing hides the ground's light from a belly in the air
     const w = vec3(at.x, y, at.y).add(set(p.mul(S))).toVar();
     // a wing seen edge on is thinner than a pixel and would break into dots: far off it is never drawn thinner than one
-    const least = min(length(w.sub(cameraPosition)).mul(pixel).mul(0.55), S.mul(0.05)).mul(wing).mul(flies);
+    const least = min(length(w.sub(cameraPosition)).mul(pixel).mul(0.55), S.mul(0.05)).mul(v.mark.y);
     return w.add(normalize(v.nor).mul(least));
   });
-  return dress(place(), v, false);
+  return dress(place(), v, false, sky);
 }
 
 /** Coat or plumage: the painted colour, broken up as hair and feathers break it, and matt. */
-function dress(place: N, v: ReturnType<typeof varyings>, fur: boolean): THREE.MeshStandardNodeMaterial {
+function dress(place: N, v: ReturnType<typeof varyings>, fur: boolean, sky?: Sky): THREE.MeshStandardNodeMaterial {
   const m = solid(new THREE.MeshPhysicalNodeMaterial({ side: THREE.DoubleSide }));
   m.userData.snow = false;
   m.positionNode = place;
@@ -295,7 +299,7 @@ function dress(place: N, v: ReturnType<typeof varyings>, fur: boolean): THREE.Me
   // a feather is one sheet: from below it shows its under side
   // locks of hair, lying back and down; far off the picture's own small copies smooth them away
   const lie = vec2(P.x.mul(0.8).add(P.y.mul(0.35)), P.y.sub(P.x.mul(0.3)).add(P.z.mul(1.6))).toVar(), pile = noise(lie.mul(fur ? vec2(2.4, 7) : vec2(5, 5))).b.toVar(), pile2 = noise(lie.mul(fur ? vec2(2.4, 7) : vec2(5, 5)).add(0.37)).b.toVar();
-  const n0 = normalize(v.nor.add(vec3(pile.sub(0.5), pile2.sub(0.5), pile.sub(pile2)).mul(fur ? oneMinus(max(eye, hornlike)).mul(0.62) : 0.18))), sheet = float(fur ? 0 : 1).mul(step(199, v.mark.x)), n1 = n0.mul(mix(float(1), sign(dot(n0, cameraPosition.sub(positionWorld))), sheet));
+  const n0 = normalize(v.nor.add(vec3(pile.sub(0.5), pile2.sub(0.5), pile.sub(pile2)).mul(fur ? oneMinus(max(eye, hornlike)).mul(0.62) : 0.18))), sheet = float(fur ? 0 : 1).mul(step(199, v.mark.x)), side = sign(dot(n0, cameraPosition.sub(positionWorld))), n1 = n0.mul(mix(float(1), side, sheet));
   // a fleece parts into locks, thick as two fingers, that hang from the back; x: how deep in a parting, y: which lock, z: where there is wool
   const lean = property('vec2', 'lockLean'); // from the middle of its lock
   const unroll = vec2(P.x.mul(27), atan(P.z, P.y.sub(0.60)).mul(4.4));
@@ -350,6 +354,10 @@ function dress(place: N, v: ReturnType<typeof varyings>, fur: boolean): THREE.Me
       const vane = fract(mark).toVar(), flight = step(199, mark).toVar();
       col.mulAssign(mix(mid.sub(0.5).mul(0.30).add(1), mix(float(0.80), float(1.06), smoothstep(0.02, 0.35, vane)), flight));
       col.mulAssign(hair.sub(0.5).mul(0.28).add(1));
+      // the under side of a flight feather is paler and greyer than its upper one
+      const below = side.negate().max(0).mul(flight).mul(v.mark.y);
+      col.assign(mix(col, vec3(dot(col, vec3(0.3, 0.6, 0.1))).mul(vec3(1.12, 1, 0.86)).mul(1.35).add(0.022), below.mul(0.7)));
+      pFeather.assign(col);
     }
     return vec4(col, 1);
   })();
@@ -357,6 +365,7 @@ function dress(place: N, v: ReturnType<typeof varyings>, fur: boolean): THREE.Me
   m.roughnessNode = mix(mix(float(fur ? 0.86 : 0.74), float(0.5), hornlike), float(0.08), eye).sub(wet.mul(0.30));
   m.specularIntensityNode = mix(float(fur ? 0.28 : 0.4), float(1), max(eye, hornlike.mul(0.5)));
   m.metalnessNode = float(0);
+  if (sky) m.setupLightingModel = () => new FeatherLight(sky, pFeather.mul(v.mark.y).mul(0.55)) as never;
   m.aoNode = occ;
   return m;
 }

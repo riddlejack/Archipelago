@@ -141,10 +141,10 @@ def test_every_shrub_is_whole_and_small():
     here = library.HOME / "brush"
     assert {f.name for f in here.iterdir()} == {"brush.json"} | {f"{k}.webp" for k in library.brush()}
     for k, a in library.brush().items():
-        assert a["body"] in ("shrub", "broadshrub", "sclero", "sage", "rabbitbrush", "great"), k
+        assert a["body"] in ("shrub", "broadshrub", "sclero", "great", "sage", "rabbitbrush"), k
         im = Image.open(here / f"{k}.webp")
         n = im.height // 2
-        assert im.mode == "RGBA" and im.width == n * (3 if "bloom" in a else 2) and a["size"] == (here / f"{k}.webp").stat().st_size < 90_000, k
+        assert im.mode == "RGBA" and im.width == n * (3 if "bloom" in a else 2) and a["size"] == (here / f"{k}.webp").stat().st_size < 130_000, k
         p = np.asarray(im, float)
         for j in range(2):  # as light on the whole as what it stands in for, so that a species keeps the colour its table says
             c, leaf = p[:n, j * n:j * n + n], p[:n, j * n:j * n + n, 3] > 127

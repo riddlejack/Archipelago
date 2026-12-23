@@ -316,6 +316,9 @@ def html(world: Path, out: Path, place: str = "coarse", dist: Path = DIST) -> Pa
     head, body, code, rest = _inline_viewer(Path(dist))
     if not doc.get("screens"):  # what lit boards show is for places that have them
         rest = {n: raw for n, raw in rest.items() if not n.startswith("screens/")}
+    else:
+        shown = {q[7] == 6 for q in doc["screens"]}  # faces, or what the boards of a bright square show
+        rest = {n: raw for n, raw in rest.items() if not n.startswith("screens/") or n.startswith("screens/faces/") in shown}
     if not (doc.get("buildings") or {}).get("shops"):  # and what stands in shop windows, for those that have shops
         rest = {n: raw for n, raw in rest.items() if not n.startswith("goods/")}
     title = doc.get("title") or "A place"
