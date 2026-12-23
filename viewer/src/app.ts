@@ -90,7 +90,8 @@ export class App {
     this.camera.layers.enable(MOVERS);
     this.camera.layers.enable(NEARBY);
     this.sky = new Sky(this.scene, this.renderer, doc);
-    chance.on = this.q.get('temporal') !== 'off' && this.q.get('pick') !== 'off';
+    const builtUp = this.q.get('temporal') !== 'off' || this.q.has('still'); // a picture to keep is the mean of frames that differ
+    chance.on = builtUp && this.q.get('pick') !== 'off';
     const layers = await detailLayers(new Source(''));
     const reliefs = await Relief.load(this.src, doc);
     const surfaces = doc.materials && this.q.get('rock') !== 'old' ? await Surfaces.load(this.src, doc.materials.list, doc.materials.steep) : null;
@@ -102,7 +103,7 @@ export class App {
     this.plants = await Plants.load(this.src, doc, this.sky, this.terrain, layers, this.water);
     this.terrain.shadeFor(this.sky.sun.shadow);
     if (this.terrain.hiding) this.trees.height = (x, z) => this.terrain.height(x, z);
-    this.rocks = Rocks.load(doc, this.plants, layers);
+    this.rocks = Rocks.load(doc, this.plants, layers, grain);
     this.life = Life.load(doc, this.terrain, this.plants, this.trees, this.water);
     this.paving = await Paving.load(this.src, doc, this.terrain, layers);
     this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, (x, z) => this.paving.lift(x, z));
@@ -130,7 +131,7 @@ export class App {
       const shown = renderOutput(vec4(film(this.sky.glare.over(this.finish.apply(this.shutter.over(c), screenUV), screenUV, p.getTextureNode('depth')).rgb, this.exposure), 1), THREE.NoToneMapping, THREE.SRGBColorSpace);
       return this.photo.over(shown.rgb, p.getTextureNode('depth').sample(screenUV).r, (d, own, lacks, bare) => this.sky.low.over(d, own, lacks, bare));
     };
-    if (this.q.get('temporal') !== 'off') {
+    if (builtUp) {
       this.temporal = makeTemporal(p, this.camera, { shade: develop, spec: { sharpen: 0.6 } });
       p.contextNode = this.temporal.context;
       this.ratio *= Math.min(1, Math.max(0.5, Math.sqrt(DRAWN / (innerWidth * innerHeight)) / this.ratio));
