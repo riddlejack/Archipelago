@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 import shapely
 
-from photocopy import facades, fences, kit as K
+from photocopy import facades, fences, kit as K, surface
 from photocopy.raster import Grid
 from photocopy.sources.overture import Feature
 
@@ -102,3 +102,14 @@ def test_the_pieces_of_one_wall_are_of_one_colour():
     for tags in ({"wall": "brick"}, {"wall": "dry_stone"}, {"material": "concrete"}, {"material": "plaster"}):
         looks = [fences.look(t, "italy", facades.FAMILIES["shed"]) for _, t in fences.things(_world(_line("wall", [(-100, 0), (100, 0)], tags)))]
         assert len(looks) > 2 and len({(f.walls, f.trim, f.skin) for f in looks}) == 1 and len(looks[0].walls) == 1
+
+
+def test_on_a_square_a_wooden_fence_is_a_low_barrier():
+    homes = [Feature(shapely.box(x, 12, x + 6, 20), {"class": "house"}) for x in range(-50, 40, 9)]
+    told, untold, roof = (_line("fence", [(-20, z), (20, z)], t) for z, t in ((0, {"fence_type": "wood"}), (4, {}), (6, {"location": "rooftop"})))
+    seen = {}
+    for ground in (surface.PAVING, surface.GRASS):
+        seen[ground] = fences.plan(_world(told, untold, roof, buildings=homes, classes=[np.full((512, 512), ground, np.uint8)]))
+    square, garden = seen.values()
+    assert [q["sort"] for q in square] == ["rails", "iron"] and all(q["high"] < 1.1 for q in square)  # (and what stands on a roof is not down here)
+    assert [q["sort"] for q in garden] == ["boards", "boards"] and all(q["high"] > 1.5 for q in garden)
