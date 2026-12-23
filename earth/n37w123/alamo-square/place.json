@@ -1,0 +1,16 @@
+{
+  "photocopy": 1,
+  "name": "Alamo Square",
+  "at": [37.7765, -122.4346],
+  "within": 400,
+  "by": ["riddlejack"],
+  "terms": "CC0-1.0",
+  "sources": [
+    {"url": "https://en.wikipedia.org/wiki/William_Westerfeld_House", "for": "one of the stories"}
+  ],
+  "touches": [
+    {"story": "A confectioner had the tall house on this corner built in 1889. In 1928 Russians who had fled the revolution opened a nightclub in its ballroom, called Dark Eyes. In 1968 concert promoters lived here, and the Grateful Dead came by often.", "title": "Dark Eyes", "at": "37.77710,-122.43640", "why": "told on Wikipedia's page about the William Westerfeld House"},
+    {"story": "Matthew Kavanaugh built this row in the 1890s and kept the corner house with the tower for himself. In 1975 it was condemned, to make room for a parking lot.", "title": "The builder's own house", "at": "37.77657,-122.43305", "why": "told in the Victorian Alliance of San Francisco's history of the house"},
+    {"story": "The big house on this corner was built in 1904 for San Francisco's archbishop. After the earthquake and fire of 1906, nuns used it as their convent.", "title": "The Archbishop's mansion", "at": "37.77750,-122.43324", "why": "told in the city planning department's walking tour of Alamo Square"}
+  ]
+}
