@@ -329,7 +329,7 @@ export class App {
     const size = renderer.getDrawingBufferSize(new THREE.Vector2()), s = this.world.getResolutionScale();
     t.begin(renderer, Math.max(1, Math.floor(size.x * s)), Math.max(1, Math.floor(size.y * s)), exposing || (this.shutter.open.value as number) > 0);
     this.photo.shifted(camera);
-    this.finish.phase.value = t.phase.value;
+    this.finish.phase.value = this.water.phase.value = t.phase.value;
     this.pipeline.render();
     t.end();
   }

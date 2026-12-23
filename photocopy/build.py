@@ -322,6 +322,11 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
                 w.note("near ground detail", "surveyed", "NAIP aerial imagery", "0.6 m")
         except net.Unavailable:
             pass
+    # a map draws a river between its banks; how much of that is stones at low water the infrared can tell, where no laser has
+    w.data["infrared"] = [None, None]
+    if any(f.geom.area > 4000 for f in w.data["mid"].get("water", []) if f.props.get("subtype") in water.RUNS and f.geom.geom_type in ("Polygon", "MultiPolygon")):
+        seen_in = lambda g: imagery.green_and_infrared(fr, g, when.month, min(when.year, datetime.now().year))
+        w.data["infrared"] = [None if scans[r] is not None else seen(lambda _, g: seen_in(g), w.grids[r]) for r in (0, 1)]
     w.data.update(scans=scans, covers=covers, sats=sats, aerial=aerial, lidar_year=survey.year if scans[0] is not None else None)
 
     try:

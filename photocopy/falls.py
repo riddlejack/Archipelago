@@ -71,7 +71,11 @@ def _drops(w, lines, points):
                     a, b = a[0], min(a[-1] + look, len(h) - 1)
                     top, foot = h[a:a + 3].max(), h[max(a, b - 3):b + 1].min()
                     if top - foot >= (3 if known[a:min(b, len(known))].any() else 5) * (1 if ring == 0 else 2.5):
-                        out.append((p[a], p[b], float(top - foot), kind, ring))
+                        # a coarse survey never saw the foot: it is veiled in spray, and the slope is drawn on through it until the valley runs level
+                        c, k10 = b, max(1, int(10 / ds))
+                        while c + k10 < len(h) and h[c] - h[c + k10] > .07 * k10 * ds and (c - a) * ds < 2.6 * (top - foot):
+                            c += 1
+                        out.append((p[a], p[b], float(top - foot), kind, ring, p[c]))
     out.sort(key=lambda t: -t[2])
     kept = []
     for t in out:
@@ -197,7 +201,7 @@ def _sheet(w, lip, foot, high, kind, ring):
         V[i, :, 1], V[i, :, 4], V[i, :, 5] = a[:, 1], a[:, 2], a[:, 3]
     V[:, -1, 1] -= min(1.5, .05 * drop)  # and into the pool, wherever its surface lies
     # it frays toward its sides, and where a strip has no water
-    side = ndimage.distance_transform_edt(np.pad(wet, 1))[1:-1] - .5
+    side = ndimage.distance_transform_edt(np.pad(wet, 1))[1:-1] - 1
     V[..., 3] = c[:, None] + r.uniform(0, 50)
     V[..., 6] = (np.where(wet, side, 0) / max(1.0, wet.sum() / 2))[:, None]
     V[..., 7] = np.linspace(0, 1, rows)[None]
@@ -215,7 +219,7 @@ def find(w, bodies) -> list[dict]:
         return []
     w.data["_running"] = [q["poly"] for q in bodies]
     out = []
-    for lip, foot, high, kind, ring in _drops(w, lines, points):
+    for lip, foot, high, kind, ring, _ in _drops(w, lines, points):
         f = _sheet(w, np.asarray(lip), np.asarray(foot), high, kind, ring)
         if f is not None:
             f["known"] = any(shapely.LineString([lip, foot]).distance(shapely.Point(x, z)) < 40 for x, z, _ in points)
@@ -239,14 +243,18 @@ def plunge(w) -> None:
     if not lines or not points:
         return
     x, z = g.centres()
-    for lip, foot, high, _, ring in _drops(w, lines, points):
+    for lip, foot, high, _, ring, level in _drops(w, lines, points):
         mid, long = (lip + foot) / 2, float(np.hypot(*(foot - lip)))
         near = min(((math.hypot(px - mid[0], pz - mid[1]), px, pz, name) for px, pz, name in points), default=None)
         if ring or high < 8 or not .45 < high / max(long, 1) < 1.8 or near[0] > .6 * long + 15:
             continue
         h = w.ground[0]
         px, pz = near[1:3]
-        top, low = (float(g.sample(h, np.array([p[0]]), np.array([p[1]]))[0]) for p in (lip, foot))
+        rise = lambda p: float(g.sample(h, np.array([p[0]]), np.array([p[1]]))[0])
+        if rise(level) < rise(foot):
+            foot = level
+            high, mid, long = rise(lip) - rise(foot), (lip + foot) / 2, float(np.hypot(*(foot - lip)))
+        top, low = rise(lip), rise(foot)
         d = np.hypot(x - mid[0], z - mid[1])
         far = .5 * long + 1.3 * high
         near_by = d < far

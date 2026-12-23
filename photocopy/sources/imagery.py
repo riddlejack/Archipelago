@@ -104,6 +104,17 @@ def reflectance(frame: Frame, grid: Grid, month: int, year: int) -> tuple[np.nda
     return np.clip(rgb / 255 * 0.3558, 0, 1), used
 
 
+def green_and_infrared(frame: Frame, grid: Grid, month: int, year: int) -> np.ndarray | None:
+    """Reflectance in green and in the near infrared (2 x n x n), from one clear scene of the month: water is dark in the second, stones are not."""
+    tiles = _tiles(frame, grid.half + max(abs(grid.cx), abs(grid.cz)))
+    for _, base in scenes(tiles[0], month, year)[:2] if tiles else []:
+        a = net.many(lambda b: read_cog([base + b + ".tif"], frame, grid, nodata=0, resampling="cubic", coarse=1.01), ["B03", "B08"], 2)
+        if all(b is not None and np.isfinite(b).mean() > .98 for b in a):
+            from ..raster import fill
+            return np.stack([np.clip(fill(b[0]) / 10000, 0, 1) for b in a])
+    return None
+
+
 def worldcover(frame: Frame, grid: Grid) -> np.ndarray | None:
     """10 tree, 20 shrub, 30 grass, 40 crop, 50 built, 60 bare, 70 snow, 80 water, 90 wetland, 95 mangrove, 100 moss."""
     w, s, e, n = frame.bbox(grid.half + max(abs(grid.cx), abs(grid.cz)))
