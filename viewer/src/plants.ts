@@ -290,7 +290,7 @@ export class Plants {
   }
 
   private kind(form: string, seed: number, leaf: readonly [number, number, number], extra: readonly [number, number, number] | null,
-    o: { per: Record<string, number>; h: readonly [number, number]; wide?: number; wet?: readonly [number, number] | null; fed?: readonly [number, number] | null; slope?: number; drift?: number; reach: number; clear?: number; closed?: boolean; flow?: readonly [number, number]; box?: readonly [number, number, number] }, b?: Bloom, own?: { doc: BrushDoc; cells: number[] }, given = false): void {
+    o: { per: Record<string, number>; h: readonly [number, number]; wide?: number; wet?: readonly [number, number] | null; fed?: readonly [number, number] | null; slope?: number; drift?: number; reach: number; clear?: number; closed?: boolean; flow?: readonly [number, number]; box?: readonly number[] }, b?: Bloom, own?: { doc: BrushDoc; cells: number[] }, given = false): void {
     const per = new Float32Array(17);
     for (const k of Object.keys(o.per)) per[+k] = o.per[k];
     const most = per.reduce((s, v) => Math.max(s, v), 0);

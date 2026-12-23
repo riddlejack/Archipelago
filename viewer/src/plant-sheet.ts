@@ -15,8 +15,6 @@ const WHOLE = [SOLID, BODY, BARK, SWORD, RIB];
 const FEATHERS = [FROND, PINNA, BRACKEN];
 /** Sprays with a second picture right beside the first, of many small ones: what a spray wears once it has grown to stand for the others that went, so that no leaf is ever larger than it is. */
 const CROWDS = [SAGE, SAGE2, SALT, HEATHER, GORSE, PINNA, BRACKEN, SMALL, HEATH, PALMATE, ROUND, BROAD, NARROW, CREO, NEEDLE, BIGLEAF], CROWD = 100;
-/** small leaves as the shears leave them: the picture of many of them, for its own sake */
-export const CLIPPED = SMALL + CROWD;
 /** Single flowers. One that stayed to stand for many would be a flower as large as a plate. */
 const SINGLE = [PETALS, WOOL, DAISY, BELLS, MOPHEAD, ROSE, FLORETS];
 let slots = new Map<number, number>();

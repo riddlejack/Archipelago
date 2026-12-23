@@ -293,7 +293,7 @@ function bloom(b0: Bloom, seed: number): Plant {
 }
 
 /** One form, grown a few ways: `radius` is how far each spreads in its own heights, `tall` how tall it was meant to be, metres. `h` is how tall this kind stands here. */
-export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | null, b?: Bloom, h: readonly [number, number] = [0.5, 1.5], own?: { doc: BrushDoc; cells: number[] }, box?: readonly [number, number, number]): Grown[] {
+export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | null, b?: Bloom, h: readonly [number, number] = [0.5, 1.5], own?: { doc: BrushDoc; cells: number[] }, box?: readonly number[]): Grown[] {
   const at = (t: number) => h[0] + (h[1] - h[0]) * t, ways = (n: number, f: (s: number) => Plant, radius: number): Grown[] => Array.from({ length: n }, (_, i) => ({ plant: f(seed + i * 7), radius, tall: 0 }));
   if (box) return [0, 1, 2].map((i) => hedge(seed + i * 7, leaf, extra, h[1], box));
   if (form === 'hydrangea') return [0.15, 0.5, 0.85].map((t, i) => hydrangea(seed + i * 7, leaf, extra, at(t), [.70, .62, .66][i]));

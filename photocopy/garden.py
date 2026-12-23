@@ -75,6 +75,11 @@ HEDGES = {
     "tropic": (("jungle geranium", "Ixora coccinea", "#3c6a28"), ("weeping fig", "Ficus benjamina", "#3c6828"), ("Chinese hibiscus", "Hibiscus × rosa-sinensis", "#3d6b27")),
     "dry": (("oleander", "Nerium oleander", "#51703c"), ("oleander", "Nerium oleander", "#51703c"), ("oleander", "Nerium oleander", "#51703c")),
 }
+# how long a leaf of each is, metres, and how its twigs are set: small round leaves in rows, small and pointed, broad, or needles
+TWIGS = ("small", "round", "broad", "needle")  # (in this order in the viewer: `hedge` in plant-bush.ts)
+LEAVES = {"Buxus sempervirens": (.019, "round"), "Ligustrum ovalifolium": (.034, "broad"), "Crataegus monogyna": (.032, "small"), "Taxus baccata": (.022, "needle"),
+          "Prunus laurocerasus": (.09, "broad"), "Cupressus sempervirens": (.012, "needle"), "Ixora coccinea": (.07, "broad"), "Ficus benjamina": (.06, "broad"),
+          "Hibiscus × rosa-sinensis": (.075, "broad"), "Nerium oleander": (.10, "small")}
 # mild and moist all summer though the hills behind are parched: here hydrangeas are what one remembers. South, north, west, east.
 FOG = [(36.4, 42, -124.6, -122.2), (42.3, 44, -9.6, -1.5), (36.8, 42.3, -9.6, -8.2), (36.7, 39.9, -31.5, -24.9), (32.3, 33.2, -17.4, -16.2)]
 
@@ -122,7 +127,7 @@ def _mapped(w):
     here = box(g.cx - g.half + 2, g.cz - g.half + 2, g.cx + g.half - 2, g.cz + g.half - 2)
     hedges = [(q.geom, q.props.get("height")) for q in near.get("infrastructure", []) if q.props.get("class") == "hedge" and q.geom.length > 1 and q.geom.intersects(here)]
     whole = union_all([a.buffer(1.0) for a, _ in hedges]) if hedges else None
-    beds = []
+    beds, round_ = [], []
     for q in near.get("land_use", []) + near.get("land", []):
         kind, a = q.props.get("class"), q.geom
         if kind not in ("flowerbed", "garden", "shrub") or a.geom_type not in ("Polygon", "MultiPolygon") or not a.is_valid or not a.intersects(here) or a.area < .5:
@@ -131,14 +136,23 @@ def _mapped(w):
             edged = whole is not None and p.exterior.intersection(whole).length > .4 * p.exterior.length
             if kind == "flowerbed" or kind == "shrub" and p.area < 4 * SPOT or edged and p.area < SPOT:
                 beds.append((p.buffer(-.45 if edged else -.12), kind, True))
+                if edged and kind == "garden":
+                    round_.append(p)
             elif kind == "garden" and p.area < 2 * SPOT:  # a lawn, most often, with something planted along its edge
                 beds.append((p.difference(p.buffer(-1.3)).buffer(-.1), kind, False))
     w._garden = hedges, [b for b in beds if not b[0].is_empty]
+    w._hedged = round_
     return w._garden
 
 
-def _on_the_wall(hedges: list, walled: list, reach: float = 1.9, inside: float = .42) -> list:
-    """The map's hedge beside a walled bed is the one that stands in it, along the top of its wall: there, and not in the gutter, it runs, and in one piece."""
+def outlines(w) -> list:
+    """The same gardens out to the hedge that goes round them, as the map draws it."""
+    _mapped(w)
+    return w._hedged
+
+
+def _on_the_wall(hedges: list, walled: list, reach: float = 1.9, inside: float = .55) -> list:
+    """The map's hedge beside a walled bed is the one that stands in it, close behind its wall: there, and not in the gutter, it runs, and in one piece."""
     if not hedges or not walled:
         return hedges
     out, taken = [], []
@@ -162,12 +176,12 @@ def _on_the_wall(hedges: list, walled: list, reach: float = 1.9, inside: float =
             on, line = np.roll(on, -k), np.roll(line, -k, axis=0)
             edge = np.flatnonzero(np.diff(np.r_[0, on.astype(int), 0]))
             runs = [line[a:b] for a, b in zip(edge[::2], edge[1::2]) if b - a > 3]
-        out += [(LineString(q), max([.65, *tall])) for q in runs]  # (a map that says 25 cm of it has measured something else: it stands to the knee, or nobody sees it behind the wall)
+        out += [(LineString(q), max([.8, *tall])) for q in runs]  # (a map that says 25 cm of it has measured something else: it comes to the hip, or nobody sees it behind the wall)
         taken.append(ring.buffer(reach))
     if not taken:
         return hedges
     gone = union_all(taken)
-    left = [(b, h) for a, h in hedges if not (b := a.difference(gone)).is_empty and b.length > 1.5]
+    left = [(b, h) for a, h in hedges for b in getattr(a.difference(gone), "geoms", [a.difference(gone)]) if b.length > (1.5 if a.disjoint(gone) else 3)]  # (no stumps beyond its ends)
     return left + out
 
 
@@ -181,9 +195,12 @@ def _beds(w) -> list:
     beds, walled = _mapped(w)[1], w.data.get("walled") or []
     if not walled:
         return beds
+    ground = union_all(walled)
+    known = union_all([b for b, kind, full in beds if full and kind == "garden"])
+    beds = [b for b in beds if b[1] != "garden" or not b[2] or b[0].intersection(ground).area < .6 * b[0].area]  # (the others are part of what is walled)
     told = union_all([b.buffer(.3) for b, _, full in beds if full])
     left = [q.buffer(-.15).difference(told).buffer(-.25).buffer(.25) for q in walled]
-    return beds + [(p, "walled", p.area < SPOT) for q in left for p in getattr(q, "geoms", [q]) if p.geom_type == "Polygon" and p.area > 1.5]
+    return beds + [(p, "hedged" if p.intersection(known).area > .4 * p.area else "walled", p.area < SPOT) for q in left for p in getattr(q, "geoms", [q]) if p.geom_type == "Polygon" and p.area > 1.5]
 
 
 def dig(w, k: np.ndarray, grid, c: np.ndarray | None = None):
@@ -227,8 +244,8 @@ def plant(w) -> dict | None:
     if not hedges and not beds:
         return None
     if w.data.get("walled") and hedges:  # nothing else grows in a hedge
-        full = union_all([a.buffer(.42) for a, _ in hedges])
-        beds = [(p, sort, all_) for b, sort, all_ in beds for q in [b.difference(full) if sort == "walled" else b] for p in getattr(q, "geoms", [q]) if p.geom_type == "Polygon" and p.area > .4]
+        full = union_all([a.buffer(.36) for a, _ in hedges])
+        beds = [(p, sort, all_) for b, sort, all_ in beds for q in [b.difference(full) if sort in ("walled", "hedged") else b] for p in getattr(q, "geoms", [q]) if p.geom_type == "Polygon" and p.area > .4]
     g, which, rng = w.grids[0], climate(w), np.random.default_rng(71)
     k = w.data["classes"][0]
     fine = k.shape[0] / (2 * g.half)
@@ -262,7 +279,8 @@ def plant(w) -> dict | None:
             broad, long = round(.26 + .30 * h, 2) if urban else round(.5 + .42 * h, 2), round(min(1.5, .36 + .62 * h), 2)
             if (key := (kind[1], h, urban)) not in by:
                 by[key] = len(kinds)
-                kinds.append(dict(form="hedge", name=f"{kind[0]} hedge", latin=kind[1], leaf=flora._rgb(kind[2]), bloom=None, h=(h, h), box=[long, broad, .02 if urban else .11]))
+                leaf, set_ = LEAVES[kind[1]]
+                kinds.append(dict(form="hedge", name=f"{kind[0]} hedge", latin=kind[1], leaf=flora._rgb(kind[2]), bloom=None, h=(h, h), box=[long, broad, .012 if urban else .11, leaf, TWIGS.index(set_)]))
             p, a = _run(line, long * .92)
             ok = inside(p) & ~np.isin(at(p), (ASPHALT, BED, ROOFTOP, DECK))
             p, a = p[ok], a[ok] + np.pi * rng.integers(0, 2, ok.sum())  # (seen from either side, no two alike in a row)
@@ -343,7 +361,10 @@ def _fill(b, share: np.ndarray, apart: np.ndarray, rng, full: bool) -> np.ndarra
     which = (wave * .55 + np.log(share)[None] * 1.2 + rng.gumbel(size=wave.shape) * .25).argmax(1)
     wide = apart[which] * (1 if full else 1.5)
     cell, held, out = float(apart.max()) * 1.5, {}, []
+    room = distance(points(p), b.boundary) if full else np.full(len(p), 9.)  # what grows wide stands back from the edge, or it hangs over the path
     for i in np.argsort(-wide + rng.uniform(0, .25, len(p)), kind="stable"):
+        if room[i] < .42 * wide[i]:
+            continue
         x, z, r = p[i, 0], p[i, 1], wide[i]
         a, c = int(x // cell), int(z // cell)
         if all(math.hypot(x - q[0], z - q[1]) >= .5 * (r + q[2]) * .92 for u in (-1, 0, 1) for v in (-1, 0, 1) for q in held.get((a + u, c + v), ())):
