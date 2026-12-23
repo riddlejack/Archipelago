@@ -16,7 +16,7 @@ import shapely
 import shapely.ops
 
 from . import facades as fa
-from . import quays, stairs, surface
+from . import drywall, quays, stairs, surface
 
 
 @dataclass
@@ -291,6 +291,7 @@ def things(w, raw) -> list[Thing]:
         out.append(Thing(what, shape, props))
     out += [Thing("steps", shape, props) for shape, props in stairs.things(w)]
     out += [Thing("sea wall", shape, {**props, "sea": -w.origin_elevation}) for shape, props in quays.things(w)]
+    out += [Thing("terrace wall", shape, {**props, "earth": drywall.earth(w, props["line"])}) for shape, props in drywall.things(w)]
     return out
 
 
@@ -339,6 +340,7 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
     f = {"lighthouse": replace(fa.FAMILIES["civic"], walls=("#f1efe8", "#f4f2ec"), skin=fa.STUCCO, trim=("#f3f1ea", "#e6dfce"), sash=("#4a4640",), accent=("#c4c9c8", "#8f9a96", "#dcdcd6", "#4a5a54") if where in ("iberia", "italy", "greece", "latin", "france") else ("#9c2f26", "#2f4a3a", "#22262a"), roof=("#a4603f",) if where in ("iberia", "italy", "greece", "latin", "france") else ("#8e3527", "#4b4e54"), roof_skin=fa.TILE, cornice=(.25, .35), wall=fa.PUNCHED),
          "canopy": replace(fa.FAMILIES["shed"], trim=("#dcdcd8", "#c9cbc8", "#e6e4de")), "platform": replace(F, trim=("#d3c9b5", "#c4bcab")),
          "sea wall": replace(F, walls=("#b3aea2",), skin=fa.CONCRETE, trim=("#c4bfb3",)),
+         "terrace wall": replace(F, walls=("#8f8778", "#857c6c", "#988f7a"), skin=fa.DRYSTONE, trim=("#8a8578", "#7d786c"), accent=(p.get("earth") or "#6f6a50",)),
          "steps": replace(F, trim=("#cfcabf", "#c6c0b3", "#d4cfc4") if where in ("italy", "france", "iberia", "levant") else ("#e3e0d8", "#d8d4ca") if where in ("cyclades", "greece") else ("#a9a59c", "#b3afa6", "#9d9a93"), accent=("#a39d91", "#9c968a") if where in ("italy", "france", "iberia", "levant") else ("#c4c0b5",) if where in ("cyclades", "greece") else ("#7f7c75", "#88847c")),
          "windmill": replace(F, walls=("#efeadd", "#8a4a38", "#e4dccb"), skin=fa.STUCCO, trim=("#efeadd",), roof=("#4a4038",), accent=("#3b2a20",)),
          "greenhouse": replace(fa.FAMILIES["shed"], trim=("#e6e8e6",)),
@@ -430,6 +432,8 @@ def build(j, M, rng):
         return stairs.flight(j, M, l, rng)
     if l.what == "sea wall":
         return quays.raise_wall(j, M, l, rng)
+    if l.what == "terrace wall":
+        return drywall.raise_wall(j, M, l, rng)
     if l.what == "church":
         if l.grand and j.tags.get("parts") and j.laser is None:
             return classical.raise_palace(j, M, l, rng)

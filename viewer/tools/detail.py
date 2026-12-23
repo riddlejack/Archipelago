@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bake the viewer's detail layers: 25 tileable squares of surface close up.
+"""Bake the viewer's detail layers: 26 tileable squares of surface close up.
 
 Five Poly Haven scans (CC0; CREDITS.md says whose) go into nine of them, the rest are drawn here. Each is stored with its
 own colour divided out, because in a world the colour is measured from above and only the grain comes from these.
@@ -128,6 +128,27 @@ def rubble(cols, rows, gap, seed):
     return np.clip((e - gap) / .02, 0, 1) ** .5, r.random(n)[i[k, order[:, 0]] % n].reshape(N, N), on * on * (3 - 2 * on)
 
 
+def courses(rows, long, gap, seed):
+    """Slabs laid flat in rough rows without mortar, no two of a length: (height, which stone, how much of it is stone)."""
+    r = np.random.default_rng(seed)
+    x, y = (X + .010 * noise(12, 3, .6, seed + 1)) % 1, (Y + .010 * noise(6, 4, .6, seed + 2)) % 1
+    at = np.r_[0, np.cumsum(r.uniform(.45, 1.55, rows))]
+    at /= at[-1]
+    row = np.clip(np.searchsorted(at, y, side="right") - 1, 0, rows - 1)
+    e, who = np.minimum(y - at[row], at[row + 1] - y), np.zeros((N, N))
+    for k in range(rows):
+        cut = np.r_[0, np.cumsum(r.uniform(.4, 1.9, max(3, round(1 / (long * r.uniform(.7, 1.4))))))]
+        cut = cut / cut[-1]
+        m = row == k
+        u = (x[m] + r.random() + r.uniform(-.25, .25) * (y[m] - at[k])) % 1  # and their ends are not cut square
+        c = np.clip(np.searchsorted(cut, u, side="right") - 1, 0, len(cut) - 2)
+        e[m] = np.minimum(e[m], np.minimum(u - cut[c], cut[c + 1] - u))
+        who[m] = r.random(len(cut))[c]
+    e = e + .0012 * noise(40, 3, .7, seed + 3)
+    on = np.clip((e - gap) / .004, 0, 1)
+    return np.clip((e - gap) / .012, 0, 1) ** .5, who, on * on * (3 - 2 * on)
+
+
 def dye(who, spread, seed):
     """A river's worth of stone colours: most are grey, some warm, a few pale or rusty."""
     r = np.random.default_rng(seed)
@@ -221,6 +242,11 @@ L.append(layer(1 + .05 * noise(4, 5, .6, 32) + .04 * noise(64, 3, .7, 33) - .10 
 h, who, on = rubble(8, 13, .0045, 34)  # 24 rubble: grey fieldstone in pale mortar
 f = noise(64, 3, .7, 35)[..., None]
 L.append(layer(dye(who, .5, 36) * (.92 + .07 * f + .05 * noise(9, 4, .6, 37)[..., None]) * on[..., None] + np.array([1.20, 1.17, 1.10]) * (1 + .05 * f) * (1 - on[..., None]), 5 * h + .35 * f[..., 0], 1.1, .9))
+h, who, on = courses(24, .085, .0014, 44)  # 25 dry stone, 3.2 m of it: slabs laid flat, black between them, and lichen
+f, lichen = noise(64, 4, .7, 45)[..., None], np.clip(noise(20, 4, .7, 46) * 1.2 - 1.1, 0, 1)[..., None]
+face = dye(who, .62, 47) * np.array([1.04, 1.0, .93]) * (1 + .10 * f + .07 * noise(5, 4, .6, 48)[..., None])
+face = face * (1 - .45 * lichen) + np.array([1.5, 1.5, 1.3]) * .45 * lichen
+L.append(layer(face * (.14 + .86 * on[..., None]) * (.70 + .30 * h[..., None]) * (.8 + .4 * ((who * 7.3) % 1))[..., None], 5 * h + 3 * who * on + .5 * f[..., 0], 1.3, .95))
 
 old = [OUT / "albedo.webp", OUT / "relief.webp"]
 A, R = (np.zeros((-(-len(L) // 6) * N, 6 * N, 3), np.uint8) for _ in old)

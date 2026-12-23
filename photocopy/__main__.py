@@ -263,8 +263,8 @@ def _solve(w, path: Path, a):
             named = parts.kinds(pixels)
         except Unavailable:
             named = None
-        seen[ident] = dress.learn(w, up, pixels, who, named)
-        w.data.setdefault("seen_rock", {})[ident] = stone = dress.rock(w, up, pixels, who)
+        seen[ident] = dress.learn(w, up, pixels, who, named, geo.sun(w.frame.lat, w.frame.lon, then))
+        w.data.setdefault("seen_rock", {})[ident] = stone = dress.rock(w, up, pixels, who, geo.sun(w.frame.lat, w.frame.lon, then))
         t = dress.tints(seen)
         print("  colours from the photo: " + (", ".join(k if k == "trees" else surface.NAMES[k] for k in t) or "none") + (", the cliffs' rock" if stone else ""))
     if had or seen.get(ident):

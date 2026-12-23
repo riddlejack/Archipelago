@@ -15,7 +15,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, cliffs, close, coast, fronts, geo, infill, life, net, paving, plants, quays, relief, stairs, surface, trees, views, water
+from . import __version__, cliffs, close, coast, drywall, fronts, geo, infill, life, net, paving, plants, quays, relief, stairs, surface, trees, views, water
 from . import buildings as B
 from .raster import Grid, fill
 from .sources import aurora, canopy, dem, gbif, heights, imagery, lidar, overture, weather
@@ -388,6 +388,9 @@ def _classes(w: World):
         face = w.data.get("cliff", {}).get(r)
         if face is not None:
             k[np.kron(face, np.ones((2, 2), bool)) if r == 0 else face] = surface.ROCK
+            if r == 0 and (brow := surface.brow(ground, face, g.cell, w.data["sats"][0])).any():
+                brow = np.where(np.isin(k, (surface.GRASS, surface.FOREST, surface.SCRUB, surface.GRAVEL)), np.kron(brow, np.ones((2, 2), np.uint8)), 0)
+                k[brow == 1], k[brow == 2] = surface.SOIL, surface.SCRUB
         wet = w.data.get("wet", {}).get(r)
         if wet is not None:
             k[np.kron(wet, np.ones((2, 2), bool)) if r == 0 else wet] = surface.BED
@@ -411,7 +414,7 @@ def _classes(w: World):
         c = water.damp(w, r, k, surface.colour(grid, k, sat, det, w.data["aerial"] if r == 0 else None))
         if r == 0 and w.data.get("terraces") is not None:  # a dry stone wall is all joints: greyer and darker than the ground it holds up
             m = walls & (k == surface.ROCK)
-            c[m] = (c[m] * .3 + c[m].mean(1, keepdims=True) * .7) * .6
+            c[m] = (c[m] * .3 + c[m].mean(1, keepdims=True) * .7) * .5
         K.append(k)
         C.append(c)
     w.data["classes"], w.data["colours"] = K, C
@@ -849,6 +852,7 @@ def build(w: World, log=None) -> World:
     water.fill(w)
     quays.lay(w)
     cliffs.find(w)
+    drywall.lay(w)
     paving.lay(w)
     _classes(w)
     log("ground painted")

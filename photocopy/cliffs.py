@@ -291,6 +291,11 @@ def banks(w, g: Grid, h: np.ndarray, scope: dict) -> np.ndarray:
     return out
 
 
+def _sheer(s: np.ndarray, cell: float) -> np.ndarray:
+    """Near something steeper than earth or scree can stand. They lie at forty-five degrees too, and are no cliff for it."""
+    return ndimage.uniform_filter((s > 1.4).astype(np.float32), max(3, int(18 / cell) | 1)) > .1
+
+
 def find(w) -> None:
     """`w.data["cliff"][r]`: True on a rock face, for the near and middle rings (and the finer sheet), and `w.data["bank"][r]`
     where steep ground is only earth."""
@@ -304,6 +309,8 @@ def find(w) -> None:
         k = max(3, int(12 / g.cell) | 1)
         tall = ndimage.maximum_filter(f, k) - ndimage.minimum_filter(f, k)
         m = (s > 1.0) & (tall > (5 if r == 0 else 7))
+        if np.median(native(w, r)) <= 2.5:
+            m &= _sheer(s, g.cell)
         cov, sand = (w.data["covers"][0], w.data.get("sand", {}).get(0)) if r == 0 else (cov1, sand1)
         if r == WIDE:
             cov, sand = over_sheet(w, cov), over_sheet(w, sand)
@@ -326,6 +333,9 @@ def find(w) -> None:
             no |= (surface.greenness(sat, g.cell) > .5) & (wide < 1.35) & (s < 2.4)
         if r == 0 and np.median(w.data["native"][0]) <= 1.2:
             walls, land = surface.terraces(h, g.cell, sat)
+            if (sea := w.data.get("sea", {}).get(0)) is not None and sea.any():  # rocks by the water are no terraces, green as the shallows look
+                dry = ndimage.distance_transform_edt(~sea) * g.cell > 30
+                walls, land = walls & dry, land & dry
             if walls.sum() * g.cell**2 > 300:
                 w.data["terraces"] = walls, land
                 no |= land
@@ -766,7 +776,8 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look):
     if plant is not None:
         sea = look["sea"]
         high = 1 if sea is None else np.clip((y - sea - 5) / 8, 0, 1)
-        grows = np.clip((N[:, 1] - .52) / .25, 0, 1) * np.clip(n[0](x / 7, y / 7, z / 7) * 1.1 + .55 - .2 * (under > 14), 0, 1) * high
+        thin = .55 * (1 - _seen_green(w, x, z)) * B * np.clip(1.6 - under / 9, 0, 1)  # bare earth from above is bare earth
+        grows = np.clip((N[:, 1] - .52) / .25, 0, 1) * np.clip(n[0](x / 7, y / 7, z / 7) * 1.1 + .55 - thin - .2 * (under > 14), 0, 1) * high
         c = c * (1 - grows[:, None]) + plant * (.8 + .3 * n[2](x / 1.3, y, z / 1.3))[:, None] * grows[:, None]
     if look["sea"] is not None:
         d = y - look["sea"]
@@ -781,6 +792,16 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look):
     return np.clip(c, .008, .85), np.clip(1 - .6 * deep, .3, 1)
 
 
+def _seen_green(w, x: np.ndarray, z: np.ndarray) -> np.ndarray:
+    """How green the satellite saw the ground at each point, 0 to 1, and 1 where it is too coarse to say."""
+    sat, g = w.data["sats"][0], w.grids[0]
+    if sat is None:
+        return np.ones(len(x))
+    if getattr(w, "_green", None) is None:
+        w._green = surface.greenness(sat, g.cell).astype(np.float32)
+    return np.where(g.contains(x, z, 2), np.clip(2 * g.sample(w._green, x, z), 0, 1), 1)
+
+
 def _stood(w, x: np.ndarray, z: np.ndarray, reach: float) -> np.ndarray:
     """Where somebody stood and saw past the ground: a face would grow out into the lens there."""
     return np.any([np.hypot(x - a, z - b) < reach for a, b in [(0, 0), *w.data.get("stood", [])]], 0)
@@ -788,7 +809,7 @@ def _stood(w, x: np.ndarray, z: np.ndarray, reach: float) -> np.ndarray:
 
 def skin(w, log=None) -> None:
     """Mesh every face near enough to matter: `w.data["cliffs"]`, and the ground drawn back behind them, `w.data["under"]`."""
-    w.data["cliffs"], w.data["under"], w._brink = [], {}, None
+    w.data["cliffs"], w.data["under"], w._brink, w._green = [], {}, None, None
     face = w.data["cliff"]
     if not any(face[r].any() for r in SHEETS):
         return
@@ -915,7 +936,13 @@ def paint(w, out) -> str | None:
         o = _order(len(at), Q)
         if told is not None:
             stone = (np.clip((.9 - N[:, 1]) / .3, 0, 1) * np.clip((1.12 - C[:, 1] / np.maximum(C[:, 0], 1e-3)) / .1, 0, 1))[:, None]  # not what grows on it
-            C = np.clip(C * (1 + stone * (told(at[:, 1] + rock.sway(*at.T), under_brink(w, *at.T)) - 1)), .008, .85)
+            down = under_brink(w, *at.T)
+            much = told(at[:, 1] + rock.sway(*at.T), down)
+            C = np.clip(C * (1 + stone * (much - 1)), .008, .85)
+            if told.earth is not None:  # and the shoulder over it is the earth they saw there, uneven as it was
+                on = (np.clip((N[:, 1] - .42) / .16, 0, 1) * np.clip(1.6 - down / 9, 0, 1) * np.clip((1.16 - C[:, 1] / np.maximum(C[:, 0], 1e-3)) / .1, 0, 1))[:, None]
+                own = C @ dress.LUMA
+                C = C * (1 - on) + told.earth * (own / max(float(np.median(own)), 1e-3)).clip(.6, 1.5)[:, None] * on
         col.append(np.column_stack([srgb8(C[o]), np.rint(A[o] * 255).astype(np.uint8)]))
     return out.bin("c_col", np.vstack(col).T)
 
