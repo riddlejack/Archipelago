@@ -197,7 +197,7 @@ def _through(a: np.ndarray, full: np.ndarray, k: int) -> np.ndarray:
         out = cv2.GaussianBlur(cv2.resize(out, v.shape[1::-1], interpolation=cv2.INTER_LINEAR), (0, 0), 1)
         t = np.clip(m * 4, 0, 1)
         out = out * (1 - t) + v / np.maximum(m, 1e-6) * t
-    return cv2.resize(out, a.shape[1::-1], interpolation=cv2.INTER_CUBIC)
+    return cv2.GaussianBlur(cv2.resize(out, a.shape[1::-1], interpolation=cv2.INTER_LINEAR), (0, 0), .6 * k)  # (a cubic one ripples on a slope)
 
 
 def _down(w, one: dict) -> None:
@@ -210,7 +210,7 @@ def _down(w, one: dict) -> None:
     other, theirs = _others(w, one, f)
     if other.any():  # it is known by the metre at best: what is finer in it is only how it was asked
         near = cv2.GaussianBlur(other.astype(np.float32), (0, 0), 2.2)
-        theirs[..., 0] = np.where(other, cv2.GaussianBlur(np.where(other, theirs[..., 0], 0).astype(np.float32), (0, 0), 2.2) / np.maximum(near, 1e-3), theirs[..., 0])
+        theirs[..., 0] = np.where(other, cv2.GaussianBlur(np.where(other, theirs[..., 0], 0).astype(np.float32), (0, 0), 2.2) / np.maximum(near, 1e-3), theirs[..., 0]) - 2.5  # and this one goes on behind it
     pad = np.pad(small | other, 2 * k)
     round_ = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * k + 1, 2 * k + 1))
     shut = cv2.morphologyEx(pad.astype(np.uint8), cv2.MORPH_CLOSE, round_)[2 * k:-2 * k, 2 * k:-2 * k] > 0
@@ -245,7 +245,7 @@ def _down(w, one: dict) -> None:
 
     def on(a: np.ndarray, b: np.ndarray, over: float = 3) -> np.ndarray:
         both = np.where(sure, a, 0).astype(np.float32)
-        both[:H * f, :W * f][know[:H * f, :W * f]] = cv2.resize(b, (W * f, H * f), interpolation=cv2.INTER_CUBIC)[know[:H * f, :W * f]]
+        both[:H * f, :W * f][know[:H * f, :W * f]] = cv2.GaussianBlur(cv2.resize(b, (W * f, H * f), interpolation=cv2.INTER_LINEAR), (0, 0), .6 * f)[know[:H * f, :W * f]]
         broad = _through(both, sure | know, max(1, round(2.5 / c)))
         fine = np.where(sure, a - broad, 0)[mi, mj]
         there, fine = np.where(sure, a, a[i, j]), fine * (some * ok)

@@ -427,7 +427,10 @@ def _classes(w: World):
             k = np.where((laid > 0) & (k != surface.BED), laid.astype(int) - 1, k).astype(k.dtype)
         sand = w.data.get("sand", {}).get(r)
         if sand is not None:
-            k[np.kron(sand, np.ones((2, 2), bool)) if r == 0 else sand] = surface.SAND
+            stones = coast.stony(w, r, sand)
+            for m, kind in ((sand & ~stones, surface.SAND), (stones, surface.GRAVEL)):
+                k[np.kron(m, np.ones((2, 2), bool)) if r == 0 else m] = kind
+            k[(np.kron(stones, np.ones((2, 2), bool)) if r == 0 else stones) & (slope > .16)] = surface.ROCK
         reef = w.data.get("reef", {}).get(r)
         if reef is not None:
             k[np.kron(reef, np.ones((2, 2), bool)) if r == 0 else reef] = surface.ROCK
