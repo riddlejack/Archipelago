@@ -316,8 +316,8 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
     cassock: () => { if (f) return make.habit!(); set({ top: 'mCassock', bottom: 'mDress', A: 0x111113, a: 0x111113, C: has(0.8) ? 0x111113 : 0x7a1a4a, weave: 0, shoe: 'leather', shoeHex: 0x141313 }); },
     vestment: () => {
       if (f || child) return make.habit!();
-      const c = of(hues('f1eee6:5 e9e2d0:3 f4f1ea:3')), gold = 0xb8923e, bishop = has(0.45);
-      set({ top: 'mRobe', bottom: 'mLegs', A: c, B: blend(c, gold, 0.6), weave: 0, cut: Cut.PLAIN, drape: 'agbada', da: c, db: gold, dc: c, drapeWeave: 0, hat: bishop ? 'kippah' : 'none', ha: has(0.4) ? 0x8a1219 : 0x701c58, shoe: 'leather', shoeHex: 0x141313 });
+      const c = of(hues('f1eee6:5 e9e2d0:3 f4f1ea:3')), gold = 0xb8923e, bishop = has(0.5), seated = has(0.7);
+      set({ top: 'mAlb', bottom: 'mLegs', A: 0xf3f1ec, B: 0xe9e6de, weave: 0, cut: Cut.PLAIN, drape: 'chasuble', da: c, db: gold, dc: c, drapeWeave: 0, hat: bishop ? (seated ? 'mitre' : 'kippah') : 'none', ha: seated ? 0xf1eee7 : has(0.4) ? 0x8a1219 : 0x701c58, shoe: 'leather', shoeHex: 0x141313 });
     },
   };
   (make[style] ?? everyday)();
@@ -407,7 +407,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
     if (O.prop === 'crossbody' && /Hood|Puff|Coat|Park|Rain|Zip|Jacket|Knit|Blazer/.test(O.top)) O.prop = f ? 'handbag' : 'none';
   }
   if (first < 1980 && /backpack|tote/.test(O.prop) && style !== 'hike') O.prop = f ? 'handbag' : 'none';
-  if (/bundle|agbada|poncho|blanket|shawl|gilet/.test(O.drape) && O.prop !== 'umbrella' && O.prop !== 'none') O.prop = O.drape === 'gilet' ? O.prop : 'none';
+  if (/bundle|agbada|chasuble|poncho|blanket|shawl|gilet/.test(O.drape) && O.prop !== 'umbrella' && O.prop !== 'none') O.prop = O.drape === 'gilet' ? O.prop : 'none';
 
   // ---- hair, beard, glasses
   const rh = r(), coily = curl > 0.72, curly = curl > 0.44;
@@ -435,12 +435,12 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   // of those with a beard some let it grow; a moustache, or that and a chin, where they are worn
   const trims = stir(seed, 0x1f35), tash = /^(IN|PK|BD|NP|LK|TR|IQ|SY|JO|EG|IR|AZ|MX|GT|HN|SV|BO|PE)$/.test(cc) ? 0.30 : 0.05, u = trims(), beard = shaven ? 0 : whole === 2 ? (beardy === 1 ? 2.35 + 0.6 * u : beardy > 0.5 ? 2 + 0.6 * u * u : u < 0.16 ? 4 : 2 + 0.3 * u * u) : u < tash * (0.5 + smooth(24, 50, years)) ? 3 : whole;
   const rings = f ? (trims() < (/^(IN|PK|BD|NP|LK|NG|GH|SN|ML|ET|KE|BR|CO|MX|GT|PE|BO)$/.test(cc) ? 0.85 : child ? 0.16 : 0.5) ? (trims() < (child ? 0.05 : 0.45) ? 2 : 1) : 0) : !child && years < 45 && trims() < 0.05 ? 1 : 0;
-  const dim = !bright || F < -20, shades = dim || child || hat === 'niqab' ? 0 : style === 'snow' ? 0 : [0.12, 0.09, 0.26][family] * (F > 18 ? 1 : 0.5), glasses = child ? (has(0.08) ? 1 : 0) : has(shades) ? 2 : has((old ? 0.45 : family === 1 ? 0.36 : 0.17) * (kin.bright > 0.6 ? 0.6 : 1)) ? 1 : 0;
+  const dim = !bright || F < -20, shades = dim || child || hat === 'niqab' ? 0 : style === 'snow' ? 0 : style === 'vestment' ? 0.04 : [0.12, 0.09, 0.26][family] * (F > 18 ? 1 : 0.5), glasses = child ? (has(0.08) ? 1 : 0) : has(shades) ? 2 : has((old ? 0.45 : family === 1 ? 0.36 : 0.17) * (kin.bright > 0.6 ? 0.6 : 1)) ? 1 : 0;
 
   // a young child's head is nearly as big as a grown-up's
   const headScale = child ? 1 + (1.75 / height - 1) * 0.62 : f ? 1.02 + (1.63 / height - 1) * 0.4 : 1 + (1.76 / height - 1) * 0.4;
   const cut = O.cut ?? CUT[tops] ?? Cut.PLAIN, low = O.low ?? LOW[O.bottom] ?? (G.hem < 0 ? Low.PLAIN : /Skirt|Knee|Pencil|Pleat|Gym|Sari|Sarong|Lungi|Wrap|Pollera|Chima|Corte/.test(O.bottom) ? Low.SKIRT : /Legs|none/.test(O.bottom) ? Low.PLAIN : Low.CHINO), N = G.neck, strap = STRAP[tops];
-  const collar = G.quilt ? (G.collar === 'hood' ? 2 : 3) : G.collar === 'hood' ? 1 : tops === 'fAodai' ? 5 : /Kurta|Kameez/.test(tops) ? 4 : 0, detail = O.chest ? 3 : clamp(O.sash, 0, 9.4), bag = PROPS.indexOf(O.prop), fold = O.drape === 'none' ? 0 : /waistcoat|gilet/.test(O.drape) ? 1 : O.drape.startsWith('vest') ? 2 : O.drape === 'agbada' ? 0.3 : /shawl|blanket|poncho/.test(O.drape) ? 0.4 : 0;
+  const collar = G.quilt ? (G.collar === 'hood' ? 2 : 3) : G.collar === 'hood' ? 1 : tops === 'fAodai' ? 5 : /Kurta|Kameez/.test(tops) ? 4 : 0, detail = O.chest ? 3 : clamp(O.sash, 0, 9.4), bag = PROPS.indexOf(O.prop), fold = O.drape === 'none' ? 0 : /waistcoat|gilet/.test(O.drape) ? 1 : O.drape.startsWith('vest') ? 2 : O.drape === 'agbada' ? 0.3 : O.drape === 'chasuble' ? 0.5 : /shawl|blanket|poncho/.test(O.drape) ? 0.4 : 0;
   const row = [
     TOP_NAMES.indexOf(tops), (child || years > 60 ? 0 : r() * 0) + rings, HAIR_NAMES.indexOf(hair), HAT_NAMES.indexOf(hat),
     SHOES.indexOf(O.shoe) + (f || child ? SHOES.length : 0), bag, heavy, headScale,
