@@ -553,7 +553,7 @@ export class Trees {
       sum = sum.add(vec2(film0(p.add(half)).z, film0(p).a));
     }
     const hollow = smoothstep(-0.07, 0.035, film0(at.add(half)).z.div(shot.a.max(0.02)).sub(sum.x.div(sum.y)));
-    m2.colorNode = select(at.x.lessThan(0.5), vec4(shot.rg, shot.b.mul(mix(float(0.26), float(0.8), hollow)), shot.a), shot);
+    m2.colorNode = vec4(shot.rg, shot.b.mul(mix(mix(float(0.26), float(0.8), hollow), float(1), step(0.5, at.x))), shot.a);
     const page = new THREE.Mesh(new THREE.PlaneGeometry(1, 1 / kinds), m2);
     page.frustumCulled = false;
     print.add(page);
@@ -640,7 +640,7 @@ export class Trees {
     }
     const self = smoothstep(0.06, 0.50, occ).mul(open.mul(0.9).add(0.1)).mul(mix(float(0.45), float(1), max(leaf, bloom))).mul(dense);
     const snow = snowed(spin.w, nw.y.add(rgb.r.mul(0.5)).sub(0.35).sub(thin.mul(0.35)), occ).toVar();
-    this.dress(m, sky, mix(col, SNOW, snow), max(leaf, bloom), occ.mul(crowd), more.mul(0.5), dark.mul(oneMinus(snow)), y, self, dense.mul(1.3).mul(open.mul(0.8).add(0.2)));
+    this.dress(m, sky, mix(col, SNOW, snow), max(leaf, bloom), occ.mul(crowd).mul(0.85), more.mul(0.5), dark.mul(oneMinus(snow)), y, self, dense.mul(1.3).mul(open.mul(0.8).add(0.2)));
     m.receivedShadowPositionNode = positionWorld.add(vec3(sky.sunDir).mul(varying(abs(b.x)).mul(1.3)));
     m.shadowSide = THREE.DoubleSide;
     return m;

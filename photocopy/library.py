@@ -440,7 +440,7 @@ def _leaves(s: dict, rng, most: int, back=None) -> tuple[dict, dict]:
         if keep < 1:
             hold = rng.random(len(i)) < keep
             i, l = i[hold], l[hold]
-        grow = keep ** -.3 * np.clip(rng.lognormal(0, .14, len(i)), .6, 1.4)[:, None]
+        grow = keep ** -.42 * np.clip(rng.lognormal(0, .14, len(i)), .6, 1.4)[:, None]
         at = foot[i] + np.einsum("nij,nj->ni", M[i], t["foot"][l])
         x = np.einsum("nij,nj->ni", M[i], t["ahead"][l]) * grow
         y = np.einsum("nij,nj->ni", M[i], t["across"][l]) * grow
