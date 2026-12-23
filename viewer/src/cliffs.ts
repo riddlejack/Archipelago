@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu';
 import {
   Fn, abs, attribute, cameraPosition, dFdx, dFdy, dot, exp2, float, floor, fract, int, length, log2, max, mix, normalize, oneMinus, positionWorld, pow, property, select, smoothstep, step, texture, transformNormalToView, varying, vec2, vec3, vec4,
 } from './nodes';
+import { solid } from './casters';
 import type { Source, WorldDoc } from './load';
 import type { Afar, ColumnDoc } from './afar';
 import type { CliffTile } from './cliff-sums';
@@ -119,7 +120,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
   strata.magFilter = THREE.LinearFilter;
   strata.minFilter = THREE.LinearMipmapLinearFilter;
   strata.generateMipmaps = strata.needsUpdate = true;
-  const mat = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
+  const mat = solid(new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }));
   const { paint, nk, way, who } = skin;
   const S = seen ? d.stone! : null;
   const pN = property('vec3', 'cN'), pR = property('float', 'cR'), pA = property('float', 'cA'), pL = property('float', 'cL');

@@ -265,12 +265,12 @@ export class Show {
   /** `cover` is lifted once the first frame behind it is drawn. */
   async intro(cover: () => void, first: PhotoDoc | null): Promise<void> {
     const { doc } = this.app, hash = this.fromLink();
-    if (hash) { this.rig.set(hash, 'air'); if (first) await this.app.photo.use(first, this.app.renderer, this.app.scene, (c) => this.app.prepare(c), (x, z) => this.app.terrain.height(x, z)); this.app.draw(); cover(); this.ui.show(true); return; }
+    if (hash) { this.rig.set(hash, 'air'); if (first) await this.app.photo.use(first, this.app.renderer, this.app.scene, (c) => this.app.prepare(c), (x, z) => this.app.terrain.height(x, z)); await this.app.whole(); cover(); this.ui.show(true); return; }
     if (!first) {
       const l = doc.look ?? 0, y = (l * Math.PI) / 180, g = this.app.terrain.height(0, 0);
       const far = 900, x = -Math.sin(y) * far, z = Math.cos(y) * far;
       this.rig.set({ position: [x, Math.max(g, this.app.terrain.height(x, z)) + 420, z], yaw: l, pitch: -24, roll: 0, vfov: 45 }, 'stand');
-      this.app.draw();
+      await this.app.whole();
       cover();
       const best = doc.views?.[0];
       if (best) {

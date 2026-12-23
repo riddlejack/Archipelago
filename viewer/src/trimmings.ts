@@ -7,6 +7,7 @@ import {
   Fn, If, abs, attribute, cameraPosition, clamp, cos, dot, float, floor, fract, fwidth, int, length, max, min, mix, mod, normalize, oneMinus, positionGeometry, positionWorld, property, renderGroup, select, sin, smoothstep, sqrt, step,
   texture, transformNormalToView, uniform, varying, vec2, vec3, vec4,
 } from './nodes';
+import { solid } from './casters';
 import * as S from './trimmings-shapes';
 import { EACH, Layout, PARTS, SIGN, SKIN, faceOf, type Part, type Place } from './trimmings-lay';
 import { Lettering, REACH, TALL, WIDE, shown } from './signs';
@@ -196,7 +197,7 @@ export class Trimmings {
 
   /** Everything solid. `cubic` things are boxes: their edges are eased, and they are cut from stone, timber or iron. */
   private solid(L: Layers, cubic: boolean, whole: boolean, both = false): THREE.MeshStandardNodeMaterial {
-    const m = new THREE.MeshStandardNodeMaterial(both ? { side: THREE.DoubleSide } : {}), q = this.place(whole), anchor = attribute('anchor', 'vec3') as N, dark = this.sky.darkness as N;
+    const m = solid(new THREE.MeshStandardNodeMaterial(both ? { side: THREE.DoubleSide } : {})), q = this.place(whole), anchor = attribute('anchor', 'vec3') as N, dark = this.sky.darkness as N;
     // an arch's pieces drop toward its ends as the head of the window does
     m.positionNode = Fn(() => {
       const p = vec3(q.world).toVar();
@@ -320,7 +321,7 @@ export class Trimmings {
 
   /** Signs: a board and the name on it. */
   private boards(): THREE.MeshStandardNodeMaterial {
-    const m = new THREE.MeshStandardNodeMaterial(), at = attribute('at', 'vec4') as N, size = attribute('size', 'vec4') as N, tint = attribute('tint', 'vec4') as N, more = attribute('more', 'vec4') as N, anchor = attribute('anchor', 'vec3') as N, normal = attribute('normal', 'vec3') as N;
+    const m = solid(new THREE.MeshStandardNodeMaterial()), at = attribute('at', 'vec4') as N, size = attribute('size', 'vec4') as N, tint = attribute('tint', 'vec4') as N, more = attribute('more', 'vec4') as N, anchor = attribute('anchor', 'vec3') as N, normal = attribute('normal', 'vec3') as N;
     const cs = cos(at.w), sn = sin(at.w), turn = (v: N): N => vec3(v.x.mul(cs).add(v.z.mul(sn)), v.y, v.z.mul(cs).sub(v.x.mul(sn))), reach = mod(more.w, 256), seen = oneMinus(smoothstep(reach.mul(0.85), reach, length(at.xyz.sub(this.eye)))), blade = step(7.5, tint.z);
     const p0 = anchor.mul(size.xyz).add(vec3(0, 0, more.y));
     m.positionNode = turn(vec3(p0.x.mul(mix(float(1), seen, blade)), p0.y.sub(size.y.mul(0.5)).mul(mix(float(1), seen, blade)).add(size.y.mul(0.5)), p0.z.mul(seen))).add(at.xyz);

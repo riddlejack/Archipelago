@@ -107,6 +107,8 @@ export class KeptSunShadow extends (SunShadowNode as unknown as new (light: THRE
    * every six metres at most. That is for the nearer of the two; in the other they are pictures, and it goes by its own step.
    */
   stale(step = false): void { for (const k of this.kept) if (!step || k.i === LIVE) k.stale = true; }
+  /** What they hold is not to be used at all: both are drawn again in the next frame. */
+  forget(): void { for (const k of this.kept) { k.made = false; k.stale = true; } }
   /** how many times they have been drawn, for checking */
   get drawn(): number[] { return this.kept.map((k) => k.drawn); }
 

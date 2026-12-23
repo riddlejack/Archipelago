@@ -18,6 +18,7 @@ import type { Floor } from './floor';
 import { GroundLight } from './leaf-light';
 import { loadStone, readStone, type StoneDoc } from './stone';
 import { aside } from './aside';
+import { solid } from './casters';
 import { Q, type Ground } from './ground-sums';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -251,6 +252,8 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
 
   // the colour is worked out first and leaves the rest for the lighting to pick up
   const pN = property('vec3', 'gN'), pR = property('float', 'gR'), pS = property('float', 'gS'), pM = property('float', 'gM'), pC = property('vec3', 'gC');
+  // (not where a finer ring lies in it: the same is asked in the colour, which has the place at hand)
+  solid(mat, g.inner.map((o) => max(abs(positionWorld.x.sub(o.cx)), abs(positionWorld.z.sub(o.cz))).greaterThanEqual(o.half - o.cell * 1.5)).reduce<N>((a, b) => (a ? a.and(b) : b), null));
   mat.colorNode = Fn(() => {
     const p = positionWorld.toVar();
     const uv = uvOf(p.xz).toVar();

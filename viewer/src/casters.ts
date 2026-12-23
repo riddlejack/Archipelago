@@ -1,0 +1,69 @@
+// WHAT ONLY A SHAPE IS WANTED OF. For the sun's shadow maps three.js draws every caster with its own colour worked out in full, though
+// all it wants of it is the alpha: a wall's bricks, moss and windows, a passer-by's whole wardrobe, two and three hundred kilobytes of
+// shader for a picture of nothing but depth. The card may see that most of it comes to nothing, but only after its driver has read
+// and translated all of it, and that is a good part of the wait before a world's first picture. The same goes for a photo, which
+// asks once how far off everything is that it could see (photo.ts), and had the whole world's paint made a second time for that.
+//
+// A material whose colour never lets anything through says so with solid(), and then only its shape is asked for, and its
+// `maskNode` if it has one. Not for a material with a cut-out in its colour (`alphaTest`, or a Discard in the colour): that would
+// throw the shadow of the card the leaves are painted on.
+//
+// Switch: ?casters=full asks for all of it, as three does.
+import * as THREE from 'three/webgpu';
+import { Fn, vec4 } from './nodes';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type N = any;
+interface Asked { version: number; colorNode: N; depthNode: N; positionNode: N }
+
+const FULL = typeof location !== 'undefined' && new URLSearchParams(location.search).get('casters') === 'full';
+/** the solid ones, and where they are when their colour has a Discard that is known */
+const known = new WeakMap<THREE.Material, { there: N | null }>();
+
+/** Nothing shows through this one, but where its `maskNode` says so. `there`: where it is at all, for one whose colour has a Discard for that. */
+export function solid<M extends THREE.Material>(m: M, there: N | null = null): M {
+  known.set(m, { there });
+  return m;
+}
+
+const maskOf = (m: THREE.NodeMaterial): N | null => known.get(m)?.there ?? m.maskNode ?? null;
+const black = (mask: N | null): N => (mask ? Fn(() => { mask.not().discard(); return vec4(0, 0, 0, 1); })() : null);
+
+/** Have the renderer ask solid materials for no more than their shape when it draws the sun's maps. */
+export function castPlainly(renderer: THREE.WebGPURenderer): void {
+  if (FULL) return;
+  const r = renderer as unknown as { _getShadowNodes?(m: THREE.NodeMaterial): Asked }, whole = r._getShadowNodes, held = new WeakMap<THREE.Material, Asked>();
+  if (!whole) return console.warn('this three.js has no _getShadowNodes: shadows are drawn with whole materials');
+  r._getShadowNodes = function (m) {
+    if (!known.has(m) || m.alphaTest > 0 || (m as { map?: unknown }).map) return whole.call(this, m);
+    let k = held.get(m);
+    if (!k || k.version !== m.version) {
+      const own = m as { maskShadowNode?: N; castShadowPositionNode?: N };
+      held.set(m, (k = { version: m.version, colorNode: black(own.maskShadowNode ?? maskOf(m)), depthNode: m.depthNode ?? null, positionNode: own.castShadowPositionNode ?? m.positionNode ?? null }));
+    }
+    return k;
+  };
+}
+
+const plain = new WeakMap<THREE.Material, THREE.Material>();
+/** Draw something of which only the depth is wanted: what is solid without its paint, what leaves no depth not at all. */
+export function depthOnly(renderer: THREE.WebGPURenderer, draw: () => void): void {
+  if (FULL) return draw();
+  const old = renderer.getRenderObjectFunction();
+  renderer.setRenderObjectFunction(((o: THREE.Object3D, m: THREE.NodeMaterial, ...rest: unknown[]) => {
+    if (!m.depthWrite) return;
+    let p: THREE.Material | undefined = m;
+    if (known.has(m) && !(m.alphaTest > 0) && !(m as { map?: unknown }).map) {
+      p = plain.get(m);
+      if (!p) {
+        const b = new THREE.MeshBasicNodeMaterial({ side: m.side, fog: false, toneMapped: false });
+        b.positionNode = m.positionNode;
+        b.colorNode = vec4(0, 0, 0, 1);
+        b.maskNode = maskOf(m);
+        plain.set(m, (p = b));
+      }
+    }
+    (renderer as unknown as { renderObject(...a: unknown[]): void }).renderObject(o, p, ...rest);
+  }) as never);
+  try { draw(); } finally { renderer.setRenderObjectFunction(old); }
+}

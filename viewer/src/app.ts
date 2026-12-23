@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { castPlainly } from './casters';
 import { pass, renderOutput, screenUV, uniform, vec4 } from './nodes';
 import { film } from './tone';
 import { noiseTexture } from './noise';
@@ -27,6 +28,7 @@ import { Street } from './street';
 import { Trimmings } from './trimmings';
 import { Rooftops } from './rooftops';
 import { makeFinish, type Finish } from './finish';
+import { SideBySide } from './side-by-side';
 import { Shutter } from './shutter';
 import type { KeptSunShadow } from './kept-shadow';
 import { MOVERS, NEARBY, SunMaps } from './sun-maps';
@@ -64,7 +66,10 @@ export class App {
   ready = false;
   /** seconds, for everything that moves; runs with the clock unless the page is held */
   clock = 0;
+  private shaders!: SideBySide;
   private busy = false;
+  /** has there been a whole picture */
+  private open = false;
   /** pixels a CSS pixel, a side: what the world is drawn at (`temporal`), or without it the window */
   private ratio = Math.min(devicePixelRatio, 2);
   /** the picture built up over frames, smooth and as sharp as the window from fewer pixels; null under ?temporal=off */
@@ -88,6 +93,9 @@ export class App {
     this.renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL: this.q.has('webgl'), powerPreference: 'high-performance', reversedDepthBuffer: !this.q.has('norev') } as never);
     await this.renderer.init();
     buildBlocksOnce();
+    castPlainly(this.renderer);
+    const kept = () => (this.sky.sun as { kept?: KeptSunShadow }).kept;
+    this.shaders = new SideBySide(this.renderer, this.scene, () => { kept()?.forget(); this.temporal?.reset(); }, () => kept()?.stale());
     this.renderer.setClearColor(0x000000, 1);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -190,9 +198,9 @@ export class App {
     this.renderer.setAnimationLoop((now: number) => {
       const dt = Math.max(0.001, (now - last) / 1000);
       last = now;
-      if (this.busy) return;
+      if (this.busy || !this.open) return;
       this.show?.update(dt);
-      this.draw();
+      this.shaders.moving(() => this.draw());
       this.govern(dt);
     });
   }
@@ -290,7 +298,7 @@ export class App {
     const look = async () => {
       this.renderer.setRenderTarget(rt);
       this.temporal?.reset(); // measured as it is now, not as it was at the last exposure
-      this.draw();
+      await this.whole();
       this.renderer.setRenderTarget(null);
       const px = (await this.renderer.readRenderTargetPixelsAsync(rt, 0, 0, W * 4, H * 4)) as Uint8Array;
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (let c = 0; c < 3; c++) {
@@ -336,6 +344,12 @@ export class App {
     this.exposing = null;
     this.shutter.shut();
     e?.done(false);
+  }
+
+  /** Draw what is in view now with nothing missing, its shaders made side by side. */
+  async whole(): Promise<void> {
+    await this.shaders.whole(() => this.draw());
+    this.open = true;
   }
 
   prepare(c: THREE.PerspectiveCamera): void {
@@ -495,14 +509,16 @@ export class App {
     if (!this.posing && !this.busy && !e && this.meters++ % 30 === 29 && !this.q.has('hold')) void this.meter();
     this.eye += (this.busy && !this.posing ? 1 - this.eye : (this.wide - this.eye) * (this.posing ? 1 : 0.035));
     this.exposure.value.copy(this.sky.balance).multiplyScalar(this.sky.exposure * this.eye);
-    const m = this.water.mirrors;
-    if (m) {
-      this.terrain.mirror(this.camera, m, full);
-      if (!full) this.trees.mirror(true);
-      this.water.reflect(this.scene, this.tall(), [this.sky.dome, this.sky.dark.stars, ...this.terrain.own, ...(full ? [] : this.plants.grass)], way);
-      if (!full) this.trees.mirror(false);
-    }
-    this.temporal ? this.built(this.temporal, !!e) : this.pipeline.render();
+    this.shaders.again(() => {
+      const m = this.water.mirrors;
+      if (m) {
+        this.terrain.mirror(this.camera, m, full);
+        if (!full) this.trees.mirror(true);
+        this.water.reflect(this.scene, this.tall(), [this.sky.dome, this.sky.dark.stars, ...this.terrain.own, ...(full ? [] : this.plants.grass)], way);
+        if (!full) this.trees.mirror(false);
+      }
+      this.temporal ? this.built(this.temporal, !!e) : this.pipeline.render();
+    });
     if (!e || e !== this.exposing) return;
     this.shutter.add(this.renderer);
     if (++e.n < e.frames) return;
