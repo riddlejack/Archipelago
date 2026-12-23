@@ -743,6 +743,15 @@ const WET = {
     p.grip(L, at(0.31), ax, [0, -1, 0], [0.8, -0.8, -0.3]);
     p.grip(R, at(-0.31), ax, [0, -1, 0], [0.8, -0.8, -0.3]);
   }, [FIST, FIST]),
+  /** on a bench in a boat, back to the bow, an oar in each hand: reach, in, lean back on them, out */
+  row: act(40, 3.2, (p, u) => {
+    const f = keys(u, [[0, 1], [0.10, 1], [0.48, 0], [0.56, 0], [0.96, 1]]), dip = keys(u, [[0.0, 0], [0.09, 1], [0.44, 1], [0.54, 0]]), y = p.seat;
+    p.trunk([0, y + 0.128, -0.02], [0, lerp(-0.18, 0.30, f)], [0, lerp(-0.26, 0.52, f)], [0.10 * sin(u), 0.06]);
+    p.step(L, [0.13, y - 0.42 + ANKLE, 0.62], 0.12, -0.35); p.step(R, [0.13, y - 0.42 + ANKLE, 0.62], 0.12, -0.35);
+    const at: P3 = [0.16 + 0.05 * f, y + 0.30 + 0.09 * dip + 0.05 * (1 - f), lerp(0.24, 0.74, f)];
+    p.grip(L, at, [1, -0.12, 0.25 - 0.6 * f], [0, -1, 0.1], [0.9, -0.7, -0.4]);
+    p.grip(R, [-at[0], at[1], at[2]], [1, 0.12, -0.25 + 0.6 * f], [0, -1, 0.1], [0.9, -0.7, -0.4]);
+  }, [FIST, FIST]),
   /** sideways on a board, left foot first, going toward +z */
   surf: act(40, 5, (p, u) => {
     const x = sin(u), y = sin(u, 2, 0.1);

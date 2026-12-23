@@ -5,9 +5,9 @@
 /** Kinds of doing. `where` in a spot is points, an area or a line, whichever that doing needs. */
 export type Doing =
   // still, at points: [x, z, yaw]
-  | 'bench' | 'cafe' | 'wait' | 'photo' | 'look' | 'fish' | 'stall' | 'queue' | 'talk' | 'pray' | 'camp' | 'perform' | 'guard'
+  | 'bench' | 'cafe' | 'wait' | 'photo' | 'look' | 'fish' | 'stall' | 'queue' | 'talk' | 'pray' | 'camp' | 'perform' | 'guard' | 'sit'
   // anywhere in an area
-  | 'sunbathe' | 'swim' | 'paddle' | 'surf' | 'picnic' | 'play' | 'football' | 'basketball' | 'tennis' | 'golf' | 'farm' | 'herd' | 'market' | 'stroll' | 'ski' | 'skate' | 'dig' | 'exercise'
+  | 'sunbathe' | 'swim' | 'wade' | 'paddle' | 'surf' | 'picnic' | 'play' | 'football' | 'basketball' | 'tennis' | 'golf' | 'farm' | 'herd' | 'market' | 'stroll' | 'ski' | 'skate' | 'dig' | 'exercise'
   // along a line
   | 'hike' | 'jog' | 'cycle' | 'ride' | 'promenade' | 'climb' | 'row';
 

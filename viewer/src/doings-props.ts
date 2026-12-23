@@ -356,6 +356,15 @@ const planks = {
     k.own(0x121314, 0.9).skin(near ? 20 : 8, 1, (u, v) => { const a = -u * TAU; return [Math.sin(a) * 0.235 * v, 0.246 + (1 - v) * 0.0, -0.02 + Math.cos(a) * 0.40 * v]; }, true).own(0x1c1e1f, 0.6).bar(arc(near ? 26 : 10, (t) => [Math.sin(t * TAU) * 0.24, 0.25, -0.02 + Math.cos(t * TAU) * 0.41]), 0.016, 0.016, near ? 7 : 3);
     if (near) k.dye2(WHITE, 0.3).soft(0.02, 0.006, 0.9, 0, 0.25, 0.95, 0.003).own(DARK, 0.8).bar([[-0.12, 0.262, 0.8], [0.12, 0.262, 1.05]], 0.004, 0.004, 4).bar([[0.12, 0.262, 0.8], [-0.12, 0.262, 1.05]], 0.004, 0.004, 4);
   }, 40, 260, 0, 1.9, 40),
+  /** a wooden boat, 5 m: its boards are 3 cm above the water, its benches 45, its sides 50 */
+  skiff: () => gear((k, near) => {
+    const f = (t: number): [w: number, top: number, low: number] => { const a = Math.abs(t - 0.5) * 2, e = Math.max(0.03, 1 - a ** 2.8) ** 0.75; return [0.78 * e, 0.50 + 0.26 * a ** 2.4, -0.18 + 0.42 * a ** 4]; }, side = (u: number, v: number): V3 => { const [w, y, l] = f(v), a = (u - 0.5) * Math.PI; return [Math.sin(a) * w, y - (y - l) * Math.max(0, Math.cos(a)) ** 0.62, (v - 0.5) * 5.2]; };
+    k.dye(WHITE, 0.6).skin(near ? 14 : 6, near ? 22 : 8, side);
+    k.own(0x7a5a3a, 0.9).skin(2, near ? 14 : 6, (u, v) => { const [w] = f(0.04 + v * 0.92); return [(u - 0.5) * 2 * w * 0.86, 0.03 + 0.10 * Math.abs(v - 0.5) ** 3, (v - 0.5) * 4.75]; });
+    for (const z of [-1.95, -1.15, -0.3, 0.9]) { const [w] = f(z / 5.2 + 0.5); k.soft(w * 1.9, 0.035, 0.26, 0, 0.435, z, 0.006); }
+    k.dye2(WHITE, 0.6); for (const x of [0, 1]) k.bar(arc(near ? 18 : 6, (v) => { const q = side(x, 0.01 + v * 0.98); return [q[0], q[1] + 0.01, q[2]]; }), 0.032, 0.032, near ? 6 : 3);
+    if (near) { k.own(0x3a3c3d, 0.5, 0.6); for (const x of [-0.76, 0.76]) k.bar([[x, 0.50, 0.45], [x, 0.60, 0.45]], 0.014, 0.014, 6); }
+  }, 45, 260, 0.2, 2.8, 45),
   /** one ski: the boot stands at the origin, its sole 5 cm up */
   ski: () => gear((k, near) => { k.dye(WHITE, 0.3).skin(near ? 3 : 1, near ? 16 : 6, (u, v) => { const z = -0.78 + v * 1.70, e = 0.036 + 0.014 * Math.abs(v - 0.45) * 2; return [(u - 0.5) * 2 * e, 0.018 + (v > 0.86 ? (v - 0.86) ** 2 * 8 : 0), -z * -1]; }).own(0x202325, 0.5, 0.3).soft(0.07, 0.03, 0.10, 0, 0.034, 0.13, 0.008).soft(0.07, 0.04, 0.09, 0, 0.038, -0.13, 0.008).own(0x2a2d31, 0.45).soft(0.105, 0.29, 0.13, 0, 0.19, -0.035, 0.04).soft(0.105, 0.10, 0.30, 0, 0.095, 0.02, 0.035); }, 28, 120, 0.1, 0.9, 30),
   /** a hand at the origin, down along −y */

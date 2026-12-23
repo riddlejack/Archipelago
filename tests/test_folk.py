@@ -129,7 +129,7 @@ def test_spots_are_where_people_can_be(town):
         elif "area" in s:
             a = shapely.Polygon(np.reshape(s["area"], (-1, 2)))
             assert a.is_valid and len(s["area"]) <= 2 * 24
-            assert (a.intersection(place.LAKE).area > .7 * a.area) == (s["do"] in ("swim", "paddle", "surf")), s["do"]
+            assert (a.intersection(place.LAKE).area > .7 * a.area) == (s["do"] in ("swim", "wade", "paddle", "surf")), s["do"]
     for s in q.spots:
         if s["do"] == "fish":  # they look at the water
             for x, z, yaw in np.reshape(s["at"], (-1, 3)):
@@ -143,7 +143,7 @@ def test_cold_and_dark_keep_people_in(town):
     w.when = datetime(2025, 1, 15, 13, tzinfo=timezone.utc)
     q = folk.gather(w)
     did = {s["do"] for s in q.spots}
-    assert q.air.snow and not did & {"sunbathe", "swim", "paddle"}
+    assert q.air.snow and not did & {"sunbathe", "swim", "wade", "paddle"}
     assert sum(s["n"] for s in q.spots) < .4 * sum(s["n"] for s in folk.gather(town).spots)
 
 

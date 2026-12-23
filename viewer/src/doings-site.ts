@@ -48,15 +48,29 @@ export class Site {
   /** How deep the water is, 0 on land. */
   depth(x: number, z: number): number {
     if (!this.wetMap?.wet(x, z)) return 0;
-    const y = this.water!.top(x, z);
+    const y = this.level(x, z);
     return y === null ? 0 : Math.max(0, y - this.height(x, z));
   }
   wet(x: number, z: number): boolean { return this.wetMap?.wet(x, z) ?? false; }
   private readonly swash: number;
   /** Above where the waves run up the sand. */
   dry(x: number, z: number): boolean { return this.height(x, z) > this.swash; }
+  private readonly levels = new Map<number, number | null>();
+  /** Still water's height. Out in the middle of a wide river nothing says it near by, and it is what the nearest that does says. */
+  private level(x: number, z: number): number | null {
+    const y = this.water?.top(x, z) ?? null;
+    if (y !== null || !this.water) return y;
+    const i = Math.floor(x / 24), j = Math.floor(z / 24), k = (i + 2048) * 4096 + j + 2048;
+    let v = this.levels.get(k);
+    if (v === undefined) {
+      v = null;
+      for (let d = 20; d <= 620 && v === null; d += d < 160 ? 14 : 28) for (let q = 0; q < 16 && v === null; q++) { const a = q * 0.3927 + d, u = i * 24 + 12 + Math.sin(a) * d, w = j * 24 + 12 + Math.cos(a) * d; if (this.wetMap?.wet(u, w)) v = this.water.top(u, w); }
+      this.levels.set(k, v);
+    }
+    return v;
+  }
   /** The water's surface, still. */
-  top(x: number, z: number): number { return this.water?.top(x, z) ?? this.height(x, z); }
+  top(x: number, z: number): number { return this.level(x, z) ?? this.height(x, z); }
   lift(x: number, z: number, time: number): number { return this.water?.lift(x, z, time) ?? 0; }
   solid(x: number, z: number, r = 0.3): boolean {
     const s = this.plan;

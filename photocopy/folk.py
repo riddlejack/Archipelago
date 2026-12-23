@@ -333,10 +333,12 @@ def hours(p, a, strangers: float = 0.) -> dict[str, np.ndarray]:
         meals = meals * np.where((HOUR > dawn - 1) & (HOUR < dusk - .1), 1 - .95 * p.fast, 1) + 1.1 * _bump(dusk + .6, .8)
     out["meals"] = meals * np.maximum(sit, .15 * (a.feels > 5))
     out["evening"] = (_span(min(stop + 1 - 1.5 * p.rest, dusk - 1.2), bed - .6, 1.4) * (.55 + .45 * _bump(dine + 1.6, 1.6))) * warm
+    out["halqa"] = _span(max(dusk - 3.5, 14.5), bed - .3, 1.6) * (.6 + .4 * _bump(dusk + 1.5, 2)) * warm
     out["night"] = _span(dine + 1, bed + 2.2, 1.6) * (.45 + .55 * _bump(min(dine + 3.2, bed), 2.0))
     out["worship"] = np.zeros(24)
     out["mosque"], out["church"] = prayers(p, a), (_bump(7.8 if p.cc in ("ET", "ER") else 9.4 if p.part == "africa" else 10.6, 1.5 if p.part == "africa" else 1.0) + .45 * _bump(18.4, .7) if p.week == 0 or (p.feast and not p.pious) else .5 * _bump(8.2, .8) + .6 * _bump(18.2, .8) + .16 * _span(9, 18))
     out["temple"] = _bump(dawn + .9, 1.1) + .8 * _bump(dusk + .3, 1.0) + .30 * _span(dawn, dusk + 1.5)
+    out["dusk"] = _bump(dusk + .35, .55) if 0 < dusk < 24 else np.zeros(24)
     out["synagogue"] = _bump(9.8, 1.2) if p.week == 6 else _bump(dusk - .4, .7) if p.week == 5 else .6 * _bump(7.2, .7) + .6 * _bump(dusk, .6)
     main = "mosque" if p.pious else "temple" if p.rc == "ID-BA" else "synagogue" if p.cc == "IL" else "temple" if p.cc in ("IN", "NP", "BT", "LK", "MM", "TH", "LA", "KH", "MN", "JP", "TW", "CN", "VN", "MU", "KR", "HK", "MO") else "church"
     out["worship"] = out[main]
