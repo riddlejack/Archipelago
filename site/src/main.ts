@@ -4,6 +4,7 @@ import type { App } from '../../viewer/src/app';
 import { Stage } from '../../viewer/src/stage';
 import { about } from './about';
 import { compare, pairs } from './compare';
+import { known, said as written } from './day';
 import { calm, el, icon, wait } from './dom';
 import face from './fonts/libre-franklin-latin-wght-normal.woff2?url';
 import { draft, forget, type Step } from './draft';
@@ -33,14 +34,14 @@ const early = (): void => {
 early.done = false;
 (window as unknown as { photocopyStage: Stage }).photocopyStage = stage;
 
-interface Going { /** the photo it was opened from */ shot?: Shot; spot: Spot; where: string; stop: AbortController; world: World | null; work: Improved | null }
+interface Going { /** the photo it was opened from */ shot?: Shot; spot: Spot; where: string; /** the day whose weather it is to have: "1978-02-07", with or without an hour */ when?: string; stop: AbortController; world: World | null; work: Improved | null }
 let now: Going | null = null, app: App | null = null;
 const at5 = (v: number) => Number(v.toFixed(5));
 
 // ---------------------------------------------------------------- the page's own pieces
 
 const finder = new Finder({
-  pick: (p) => go({ name: p.kind === 'point' ? '' : p.name, lat: p.lat, lon: p.lon }, p.kind === 'point' ? '' : p.where),
+  pick: (p, when) => go({ name: p.kind === 'point' ? '' : p.name, lat: p.lat, lon: p.lon }, p.kind === 'point' ? '' : p.where, undefined, when),
   look: (p) => earth.look(p),
   open: (is) => document.body.toggleAttribute('data-finding', is),
 });
@@ -52,6 +53,7 @@ const front = el('section', { class: 'front', 'aria-label': 'Choose a place' },
     el('p', { class: 'near' }, `${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} to come closer, then ${matchMedia('(pointer: coarse)').matches ? 'tap' : 'click'} a street to copy it. `, word('Back to the whole Earth', () => void earth.up())),
     el('p', { class: 'say' }, 'Your browser copies it in 3D from maps and satellites, and you can walk around in it.'),
     el('p', { class: 'say' }, 'Or ', word('put a photo on the glass', () => pick.click()), ` and stand where it was taken. It never leaves your ${matchMedia('(pointer: coarse)').matches ? 'phone' : 'computer'}.`),
+    el('p', { class: 'say' }, 'Add a day since 1940 and it has the real weather of that day: ', word('Boston, February 7, 1978', () => finder.say('Boston, February 7, 1978')), '.'),
     el('p', { class: 'say' }, 'The first copy is rough. Anyone can make it better for everyone. ', made, el('button', { type: 'button', class: 'word', onclick: () => about(null) }, 'How it works'))),
   pick, strips({ go: (s) => go(s), look: (s) => earth.look(s), mine }));
 
@@ -121,7 +123,7 @@ for (const k of ['dragenter', 'dragover', 'dragleave', 'drop'] as const) addEven
 function mine(): void {
   if (!navigator.geolocation) return say('This browser can\u2019t tell where you are. Type your street instead.');
   say('Asking your browser where you are');
-  navigator.geolocation.getCurrentPosition((p) => go({ name: '', lat: p.coords.latitude, lon: p.coords.longitude }), () => say('Your browser wouldn\u2019t say where you are. Type your street instead.'), { timeout: 12000, maximumAge: 600000 });
+  navigator.geolocation.getCurrentPosition((p) => go({ name: '', lat: p.coords.latitude, lon: p.coords.longitude }, '', undefined, 'now'), () => say('Your browser wouldn\u2019t say where you are. Type your street instead.'), { timeout: 12000, maximumAge: 600000 });
 }
 
 // ---------------------------------------------------------------- addresses
@@ -131,11 +133,12 @@ const anchor = () => app?.doc.anchor ?? now?.spot ?? { lat: 0, lon: 0 };
 function address(a: App | null): string {
   const u = new URL(location.href), p = a?.doc.anchor ?? now?.spot;
   u.hash = '';
-  for (const k of [...u.searchParams.keys()]) if (['at', 'name', 'ride'].includes(k)) u.searchParams.delete(k);
+  for (const k of [...u.searchParams.keys()]) if (['at', 'name', 'ride', 'when'].includes(k)) u.searchParams.delete(k);
   const keep = u.searchParams.toString();
   u.search = '';
+  const when = a ? a.weather && a.now ? new Date(a.now.ms + a.offset(a.now.ms) * 3.6e6).toISOString().slice(0, 16) : '' : now?.when;
   if (!p) return u.href + (keep ? `?${keep}` : '');
-  return `${u.href}?at=${at5(p.lat)},${at5(p.lon)}${now?.spot.name ? `&name=${encodeURIComponent(now.spot.name).replace(/%20/g, '+').replace(/%2C/g, ',')}` : ''}${keep ? `&${keep}` : ''}`;
+  return `${u.href}?at=${at5(p.lat)},${at5(p.lon)}${now?.spot.name ? `&name=${encodeURIComponent(now.spot.name).replace(/%20/g, '+').replace(/%2C/g, ',')}` : ''}${when ? `&when=${when}` : ''}${keep ? `&${keep}` : ''}`;
 }
 stage.address = (a) => address(a);
 
@@ -144,24 +147,24 @@ function route(): void {
   if (a && a.length >= 2 && Math.abs(a[0]) <= 85 && Math.abs(a[1]) <= 180) {
     const s = { name: plain(u.get('name')), lat: a[0], lon: a[1] };
     if (now && Math.abs(now.spot.lat - s.lat) + Math.abs(now.spot.lon - s.lon) < 2e-5) return;
-    void open(s, '', location.hash);
+    void open(s, '', location.hash, undefined, known(u.get('when')));
   } else if (now) void leave();
 }
 addEventListener('popstate', route);
 
-function go(s: Spot, where = '', photo?: Shot): void {
+function go(s: Spot, where = '', photo?: Shot, when?: string): void {
   if (Math.abs(s.lat) > 85) return say('Too close to the pole. The maps end before it.');
   const spot = { name: plain(s.name), lat: at5(s.lat), lon: at5(s.lon) }, was = now;
-  now = { spot } as Going;
+  now = { spot, when } as Going;
   const to = address(null);
   now = was;
   history.pushState(null, '', to);
-  void open(spot, where, '', photo);
+  void open(spot, where, '', photo, when);
 }
 function home(): void {
   const u = new URL(location.href);
   u.hash = '';
-  for (const k of ['at', 'name', 'ride']) u.searchParams.delete(k);
+  for (const k of ['at', 'name', 'ride', 'when']) u.searchParams.delete(k);
   history.pushState(null, '', u);
   void leave();
 }
@@ -170,7 +173,7 @@ function home(): void {
 
 const row = (part: string, text: string, done: boolean): void => {
   let li = [...receipt.children].find((c) => (c as HTMLElement).dataset.part === part) as HTMLElement | undefined;
-  if (!li) { li = el('li', { 'data-part': part }, el('b', {}, PARTS[part as Step['part']] ?? part), el('span', {})); receipt.append(li); }
+  if (!li) { li = el('li', { 'data-part': part }, el('b', {}, PARTS[part as Step['part']] ?? 'Weather'), el('span', {})); receipt.append(li); }
   if (text) li.lastElementChild!.textContent = text;
   li.toggleAttribute('data-done', done);
 };
@@ -178,12 +181,12 @@ let far = 0, original: HTMLElement | null = null;
 /** How far along, 0 to 1: it only ever goes on. */
 const along_ = (v: number) => { far = Math.max(far, v); bar.style.transform = `scaleX(${far.toFixed(4)})`; };
 
-async function open(spot: Spot, where: string, hash: string, photo?: Shot): Promise<void> {
+async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?: string): Promise<void> {
   now?.stop.abort();
   if (now?.shot && now.shot !== photo) URL.revokeObjectURL(now.shot.url);
   original?.remove();
   original = null;
-  const stop = new AbortController(), me: Going = (now = { spot, where, stop, world: null, work: null, shot: photo }), gone = () => now !== me;
+  const stop = new AbortController(), me: Going = (now = { spot, where, stop, world: null, work: null, shot: photo, when }), gone = () => now !== me;
   early();
   put(false);
   finder.clear();
@@ -195,7 +198,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot): Prom
   far = 0; bar.style.transform = 'scaleX(0)';
   goingName.textContent = spot.name || `${Math.abs(spot.lat).toFixed(4)}° ${spot.lat < 0 ? 'S' : 'N'}, ${Math.abs(spot.lon).toFixed(4)}° ${spot.lon < 0 ? 'W' : 'E'}`;
   goingName.toggleAttribute('data-spot', !spot.name);
-  goingWhere.textContent = where;
+  goingWhere.textContent = [where, when ? written(when) : ''].filter(Boolean).join(', ');
   document.title = `${goingName.textContent} · Photocopy`;
   be('going');
   (document.activeElement as HTMLElement | null)?.blur?.();
@@ -226,6 +229,14 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot): Prom
     app = a;
     dress(next.frame);
     overhead(a, across(), spot);
+    // the weather of the day that was asked for, or of the day of the photo, is there before the lamp passes
+    const day = me.when ?? (photo?.ms && photo.ms > Date.UTC(1940, 0, 10) && photo.ms < Date.now() ? new Date(photo.ms + a.offset(photo.ms) * 3.6e6).toISOString().slice(0, 16) : '');
+    if (day) {
+      row('weather', '', false);
+      const [had, { words }] = await Promise.all([a.show.date(day), import('../../viewer/src/weather')]);
+      if (gone()) return;
+      row('weather', had && a.now ? Object.values(words(a.now, a.show.ui.miles)).slice(0, 2).join(', ') : 'No record of that day', had);
+    }
     await a.whole();
     along_(1);
     await fall;
@@ -294,7 +305,7 @@ function trouble(e: unknown, me: Going): void {
     : /memory|device|lost|allocation/i.test(why) ? 'The graphics card ran out of room for this place. Closing other tabs often helps.'
     : `This place could not be made. ${why.slice(0, 160)}`;
   bar.style.transform = 'scaleX(0)';
-  acts.replaceChildren(...(shows ? [word('Try again', () => { now = null; void open(me.spot, me.where, location.hash, me.shot); })] : []), word('Choose another place', () => home()));
+  acts.replaceChildren(...(shows ? [word('Try again', () => { now = null; void open(me.spot, me.where, location.hash, me.shot, me.when); })] : []), word('Choose another place', () => home()));
 }
 
 // ---------------------------------------------------------------- the lamp
@@ -353,6 +364,8 @@ header,.was{display:none}[data-k="link"],[data-k="ride"],[data-k="receipt"],[dat
 .hint{background:#131313;color:#f4f4f2;padding:8px 14px 9px;text-shadow:none;font-size:15px;bottom:88px}.toast{font-size:15px;padding:10px 16px;bottom:88px}
 .sheet{top:78px;border:0;padding:24px 26px}.sheet h2{font:800 28px/1 Franklin,sans-serif;letter-spacing:-.035em}.sheet h3::before{border-radius:0}
 .story{left:auto;right:14px;top:78px;border-radius:0;background:#f4f4f2;color:#131313;padding:16px 18px 18px;font-size:16px}.story b{font-weight:800;font-size:20px;line-height:1.12;letter-spacing:-.02em;margin-bottom:6px}.story small{font-size:14px;opacity:1;color:#585856}
+.sky{background:#f4f4f2;color:#131313;backdrop-filter:none;border:0;border-radius:0;padding:16px 18px 18px;width:310px}.sky b{font-weight:800;font-size:20px;letter-spacing:-.02em}.sky p{font-size:14px;color:#585856}
+.sky input,.sky button{border-radius:0;height:36px;font-size:14px}.sky input{background:#fff;border:1px solid #131313}.sky button{background:#131313;color:#f4f4f2;padding:0 11px}.when{font-weight:650;font-size:14px;color:#131313;opacity:1}
 .surveyed{--c:#131313}.mapped{--c:#585856}.inferred{--c:#8c8c88}.invented{--c:#c9c9c5}
 @media(hover:hover){.tools button:hover,.pass:hover,.spot:hover{background:#131313;color:#f4f4f2}}
 @media(max-width:860px){.dash{top:76px}.dock{flex-flow:row;justify-content:flex-start;width:calc(100vw - 16px);max-width:none;bottom:8px;overflow-x:auto;scrollbar-width:none}.dock>*{flex:none}.day{order:-1;border:0;width:auto}.day input{width:104px}.strip{border-left:1px solid #c9c9c5}.hint,.toast{bottom:78px}}
@@ -362,6 +375,8 @@ header,.was{display:none}[data-k="link"],[data-k="ride"],[data-k="receipt"],[dat
 [data-side] .dock,[data-side] .hint,[data-side] .toast{left:calc(50% - 215px)}[data-side] .strip{display:none}[data-side] .day{border:0}
 @media(max-width:1000px){[data-side] .dock,[data-side] .hint{visibility:hidden}}`;
   d.head.append(s);
+  const sky = d.querySelector('.sky');
+  if (sky) new MutationObserver(() => { if (document.body.dataset.at === 'there') title(); }).observe(sky, { childList: true, characterData: true, subtree: true });
   d.addEventListener('keydown', (e) => { if (e.key === 'Escape' && better.open) better.show(false); if (e.key === 'h' || e.key === 'H') setTimeout(() => document.body.toggleAttribute('data-bare', !d.body.hasAttribute('data-ui'))); });
 }
 
@@ -372,12 +387,19 @@ function title(): void {
   name.textContent = called() || n.where || goingName.textContent;
   document.title = `${name.textContent} · Photocopy`;
   // a draft that has corrections near it has them laid on only once it is rebuilt: who made them is said of finished worlds
-  status.replaceChildren(...(n.world ? [by.length ? `Made better by ${by.join(', ')}` : 'Built in full'] : ['Rough copy', el('span', { class: 'wide' }, ', made just now in your browser')]));
+  const day = app && stage.shown ? weather(app, stage.shown.contentDocument) : '';
+  status.replaceChildren(...(n.world ? [by.length ? `Made better by ${by.join(', ')}` : 'Built in full'] : day ? ['Rough copy'] : ['Rough copy', el('span', { class: 'wide' }, ', made just now in your browser')]), day);
   if (n.world && n.work) {
     const id = n.work.id;
     void pairs(id).then((p) => { if (p.length && now === n) status.append(' ', el('button', { type: 'button', class: 'word', onclick: () => compare(name.textContent ?? '', by, p) }, 'Before and after')); });
   }
   if (!status.querySelector('.credit')) status.append(' ', el('button', { type: 'button', class: 'word credit', onclick: () => about(app?.doc ?? null) }, 'Credits'));
+}
+
+/** ". Heavy snow, 27 °F on February 7, 1978", as the viewer's own card has it, while it shows the weather of a day. */
+function weather(a: App, d: Document | null): string {
+  const sky = d?.querySelector('.sky b')?.textContent, t = a.now?.ms;
+  return a.weather && t && sky ? `. ${sky} on ${written(new Date(t + a.offset(t) * 3.6e6).toISOString())}` : '';
 }
 
 async function along(): Promise<void> {

@@ -31,6 +31,16 @@ def _parted(v: np.ndarray, m: np.ndarray) -> float | None:
     return float(edge[i + 1]) if FEWEST < w[i] < 1 - FEWEST and b[i] - a[i] > APART else None
 
 
+def _afar(tone: np.ndarray, away: np.ndarray) -> np.ndarray:
+    """Each tone against the light trees about as far off: air lifts what lies far away, and over a kilometre by more than needles are darker than leaves."""
+    from scipy.ndimage import gaussian_filter1d
+    o, k = np.argsort(away), max(80, len(tone) // 8)
+    lit = [np.percentile(tone[o[max(0, j - k // 2):j + k // 2]], 80) for j in range(0, len(o), 4)]
+    out = np.empty_like(tone)
+    out[o] = tone[o] - np.interp(np.arange(len(o)), np.arange(0, len(o), 4), gaussian_filter1d(lit, k / 16))
+    return out
+
+
 def seen(u: dict, trees: np.ndarray, image: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Which of `trees` (x, y, z, height, crown radius, …) the photo shows, how bright each is there (as a logarithm), and on how many pixels."""
     import cv2
@@ -72,6 +82,8 @@ def tell(u: dict, trees: np.ndarray, image: np.ndarray, held: list, light: bool 
     there &= known
     if there.sum() < 60:
         return trees, none
+    c = u["camera"]
+    tone[there] = _afar(tone[there], np.hypot(trees[there, 0] - c.x, trees[there, 2] - c.z))
     cut = _parted(tone[there], n[there] ** .5)
     if cut is None:
         return trees, none

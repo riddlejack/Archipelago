@@ -29,7 +29,7 @@ import numpy as np
 
 from . import buildings as B
 from . import facades as fa
-from . import geo, net, squeeze, store, surface
+from . import geo, hues, net, squeeze, store, surface
 from .raster import Grid
 
 KIT = 1
@@ -979,7 +979,7 @@ def index(out: Path) -> dict:
         for t in FOR:
             tables[t].append(rows[t])
     from scipy import ndimage
-    doc = dict(kits=held, lib=stamp(out))
+    doc = dict(kits=held, lib=stamp(out), hues=json.loads(hues.FILE.read_text()))
     for t, q in tables.items():
         a = np.array(q)
         a = a[tuple(ndimage.distance_transform_edt(a < 0, return_distances=False, return_indices=True))]
@@ -1050,14 +1050,14 @@ def main(argv: list[str] | None = None) -> int:
                 streets(kit, a.out / "lib")
                 f.write_text(json.dumps(kit, separators=(",", ":"), ensure_ascii=False))
         return 0
-    if a.do == "renew":  # after the library was made again; an afternoon's baking is not needed for that
+    if a.do == "renew":  # after the library or the colours of walls were made again; an afternoon's baking is not needed for that
         for f in sorted((a.out / "kits").glob("*.json")):
             if f.name != "index.json":
                 kit = json.loads(f.read_text())
                 renew(kit, a.out / "lib")
                 f.write_text(json.dumps(kit, separators=(",", ":"), ensure_ascii=False))
         f = a.out / "kits" / "index.json"
-        f.write_text(json.dumps(json.loads(f.read_text()) | dict(lib=stamp(a.out)), separators=(",", ":"), ensure_ascii=False))
+        f.write_text(json.dumps(json.loads(f.read_text()) | dict(lib=stamp(a.out), hues=json.loads(hues.FILE.read_text())), separators=(",", ":"), ensure_ascii=False))
         return 0
     if a.do == "harvest":
         kit = harvest(a.world, a.id)

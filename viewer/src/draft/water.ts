@@ -245,11 +245,11 @@ function covered(plot: Plot): Uint8Array {
   }
   return g;
 }
-/** What of a line runs in the open: its stretches of twelve metres and more that nothing covers. On a cliff it is a thread of water at most, and no sheet lies there. */
+/** What of a line runs in the open: its stretches of twelve metres and more that nothing covers. On a cliff it is a thread of water at most, and no sheet lies there nor on its ledges. */
 function open_(p: Float64Array, over: Uint8Array, gentle: (x: number, z: number) => boolean): Float64Array[] {
-  const out: Float64Array[] = [], hid = (x: number, z: number): boolean => { const i = Math.floor(x + HALF), j = Math.floor(z + HALF); return (i >= 0 && j >= 0 && i < N && j < N && over[j * N + i] === 1) || !gentle(x, z); };
-  let run: number[] = [], long = 0, any = false, lx = 0, lz = 0;
-  const end = (): void => { if (run.length && (run[run.length - 2] !== lx || run[run.length - 1] !== lz)) run.push(lx, lz); if (long >= 12) out.push(Float64Array.from(run)); run = []; long = 0; };
+  const out: Float64Array[] = [], hid = (x: number, z: number): boolean => { const i = Math.floor(x + HALF), j = Math.floor(z + HALF); return (i >= 0 && j >= 0 && i < N && j < N && over[j * N + i] === 1) || (!gentle(x, z) && (steep = true)); };
+  let steep = false, run: number[] = [], long = 0, any = false, lx = 0, lz = 0;
+  const end = (): void => { if (run.length && (run[run.length - 2] !== lx || run[run.length - 1] !== lz)) run.push(lx, lz); if (long >= (steep ? 70 : 12)) out.push(Float64Array.from(run)); run = []; long = 0; };
   for (let i = 0; i + 3 < p.length; i += 2) {
     const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 1.5));
     for (let k = i ? 1 : 0; k <= n; k++) {
