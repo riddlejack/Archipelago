@@ -4,7 +4,7 @@ import { Earcut } from 'three/src/extras/Earcut.js';
 import type { WaterDoc } from '../water';
 import { drop } from './frame';
 import type { Files, Part, Plot, Rgb, Shape, Shore } from './plot';
-import { turn, within } from './plot';
+import { roadClass, told, turn, within } from './plot';
 import { at, blur, distance } from './raster';
 import { fill } from './roads-field';
 import type { Seen } from './sat';
@@ -64,8 +64,9 @@ export function water(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wind
     if (b.area < round * 45 && round > 900 && lines.some((l) => l.w > 8 && crosses(l.p, p[0]))) b.runs = true;
   }
   // streams that are lines get two banks
-  for (const { p, w } of lines) {
-    const ring = strip(p, w / 2);
+  const over = lines.length ? covered(plot) : null;
+  for (const { p, w } of lines) for (const q of over ? open_(p, over) : [p]) {
+    const ring = strip(q, w / 2);
     if (ring) bodies.push({ name: null, kind: 'river', runs: true, sea: false, parts: [{ p: [ring], ring: 0 }], area: (w * p.length) / 2, level: 0 });
   }
   if (!bodies.length) return { files, doc: {}, wet, line: '', shore: null };
@@ -209,6 +210,51 @@ function crosses(line: Float64Array, ring: Float64Array): boolean {
     if (inn && ++yes > 2) return true;
   }
   return false;
+}
+
+const HALF = 512, N = 1024, BROADLY: Record<string, number> = { motorway: 11, trunk: 8, primary: 7, secondary: 6, tertiary: 4.5, residential: 3.6, unclassified: 3, living_street: 3, pedestrian: 3.5, service: 2, footway: 0.8, steps: 0.8, path: 0.6, cycleway: 1 };
+/** Where a street with no bridge, or a house, lies on the ground, metre by metre: a stream the map draws there runs in a pipe under it. */
+function covered(plot: Plot): Uint8Array {
+  const g = new Uint8Array(N * N), put = (r: ArrayLike<number>[]): void => fill(r, HALF, N, (j, a, b) => { g.fill(1, j * N + a, j * N + b + 1); });
+  for (const s of plot.map.building ?? []) if (s.kind === 3) put(s.p);
+  for (const s of plot.map.segment ?? []) {
+    const h = BROADLY[roadClass(s)];
+    if (s.kind !== 2 || !h || s.props.subtype !== 'road') continue;
+    const free = (told<{ values?: string[]; between?: [number, number] | null }[]>(s.props, 'road_flags') ?? []).filter((f) => f.values?.some((v) => v === 'is_bridge' || v === 'is_tunnel')).map((f) => f.between ?? [0, 1]);
+    for (const p of s.p) {
+      let L = 0, at = 0;
+      for (let i = 0; i + 3 < p.length; i += 2) L += Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]);
+      for (let i = 0; i + 3 < p.length; i += 2) {
+        const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], l = Math.hypot(dx, dz) || 1e-6, n = Math.ceil(l / 4), ox = (-dz / l) * h, oz = (dx / l) * h;
+        for (let k = 0; k < n; k++) {
+          const a = k / n, b = (k + 1) / n, m = (at + ((a + b) / 2) * l) / (L || 1);
+          if (free.some(([u, v]) => m > (u ?? 0) - 3 / L && m < (v ?? 1) + 3 / L)) continue;
+          const [x, z, u, v] = [p[i] + dx * a, p[i + 1] + dz * a, p[i] + dx * b, p[i + 1] + dz * b];
+          if (Math.max(Math.abs(x), Math.abs(z)) < HALF + 8) put([[x + ox, z + oz, u + ox, v + oz, u - ox, v - oz, x - ox, z - oz]]);
+        }
+        at += l;
+      }
+    }
+  }
+  return g;
+}
+/** What of a line runs in the open: its stretches of twelve metres and more that nothing covers. */
+function open_(p: Float64Array, over: Uint8Array): Float64Array[] {
+  const out: Float64Array[] = [], hid = (x: number, z: number): boolean => { const i = Math.floor(x + HALF), j = Math.floor(z + HALF); return i >= 0 && j >= 0 && i < N && j < N && over[j * N + i] === 1; };
+  let run: number[] = [], long = 0, any = false, lx = 0, lz = 0;
+  const end = (): void => { if (run.length && (run[run.length - 2] !== lx || run[run.length - 1] !== lz)) run.push(lx, lz); if (long >= 12) out.push(Float64Array.from(run)); run = []; long = 0; };
+  for (let i = 0; i + 3 < p.length; i += 2) {
+    const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 1.5));
+    for (let k = i ? 1 : 0; k <= n; k++) {
+      const x = p[i] + (dx * k) / n, z = p[i + 1] + (dz * k) / n;
+      if (hid(x, z)) { any = true; end(); continue; }
+      if (run.length) long += Math.hypot(x - lx, z - lz);
+      if (!run.length || k === n) run.push(x, z); // (its own corners, and where it comes out and goes in)
+      lx = x; lz = z;
+    }
+  }
+  end();
+  return any ? out : [p];
 }
 
 /** Two banks for a line. */

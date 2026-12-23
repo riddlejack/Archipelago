@@ -349,7 +349,7 @@ export async function houses(plot: Plot): Promise<Part> {
     const edges: Edge[] = [], G = l.far < 2 ? fine : coarse, out = l.far < 2 ? 0.75 : 1.5;
     let party = 0;
     for (const r of l.rings) for (let i = 0, n = r.length; i < n; i += 2) {
-      const j = (i + 2) % n, x = r[i], z = r[i + 1], dx = r[j] - x, dz = r[j + 1] - z, L = Math.hypot(dx, dz) || 1e-6, e: Edge = { x, z, dx: dx / L, dz: dz / L, L, face: l.far < 2 ? BACK : SIDE, beside: -1e9, ga: 0, gb: 0, room: 9, shops: 0, shop: 0 };
+      const j = (i + 2) % n, x = r[i], z = r[i + 1], dx = r[j] - x, dz = r[j + 1] - z, L = Math.hypot(dx, dz) || 1e-6, e: Edge = { x, z, dx: dx / L, dz: dz / L, L, face: l.far < 2 ? BACK : SIDE, beside: -1e9, ga: 0, gb: 0, room: 9, gap: 9, shops: 0, shop: 0 };
       const by = (t: number): number => { const w = G.at(x + dx * t - e.dz * out, z + dz * t + e.dx * out); return w === l.who ? 0 : w; }, w = by(0.5);
       if (w && by(0.25) && by(0.75)) { e.beside = w; party += L; } // (its number for now; its roof below)
       edges.push(e);
@@ -461,8 +461,8 @@ function bounds(p: ArrayLike<number>): number[] {
 function faces(h: House, who: number, plan: Floorplan, near: Cells<Line>, squares: Square[]): void {
   for (const e of h.edges) {
     const nx = -e.dz, nz = e.dx, mx = e.x + e.dx * e.L * 0.5, mz = e.z + e.dz * e.L * 0.5;
-    if (e.beside > -1e8) { e.room = 0; continue; }
-    for (let d = 0.75; d < 9; d += 0.5) { const w = plan.at(mx + nx * d, mz + nz * d); if (w && w !== who) { e.room = d - 0.25; break; } }
+    if (e.beside > -1e8) { e.room = e.gap = 0; continue; }
+    for (let d = 0.75; d < 9; d += 0.5) { const w = plan.at(mx + nx * d, mz + nz * d); if (w && w !== who) { e.room = e.gap = d - 0.25; break; } }
     let best = 45, px = 0, pz = 0, half = 0;
     const qx = mx + nx * 0.8, qz = mz + nz * 0.8;
     near.near(qx, qz, 45, (l) => {
@@ -491,6 +491,8 @@ function faces(h: House, who: number, plan: Floorplan, near: Cells<Line>, square
   }
   const f = E.filter((e) => e.face === FRONT).sort((a, b) => b.L - a.L)[0];
   if (f) for (const e of E) if (e.face === BACK && Math.abs(e.dx * f.dx + e.dz * f.dz) < 0.6) e.face = SIDE;
+  // nobody leaves a long wall blank that has light before it: it gets the windows of a back
+  if (h.far < 2) for (const e of E) if (e.face === SIDE && e.gap >= 7 && e.L > 7 && e.beside < -1e8) e.face = BACK;
 }
 
 /** Shops: those the map names, at the front nearest to where it puts them, and others where the kit's houses have them. */
