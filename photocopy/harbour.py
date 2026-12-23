@@ -21,7 +21,8 @@ MOST = 46
 HULL, WALE, DECK_, COVER = 20, 21, 22, 23  # wear of a boat's own, over the kinds a building has
 SOUTH = ("italy", "france", "iberia", "greece", "cyclades", "levant", "balkans", "latin", "caribbean", "tropics")
 PAINT = {
-    "south": (("#e9e7df", "#2f6ea3", "#c9a26a"), ("#eceae2", "#3f8a86", "#b98a55"), ("#3a77a8", "#eceae2", "#c9a26a"), ("#e6e3d8", "#a8382e", "#b98a55"), ("#e9e7df", "#2c4d3c", "#c09560"), ("#7fb0bf", "#e9e7df", "#b98a55"), ("#efece2", "#d3a23c", "#b98a55"), ("#ecebe6", "#ecebe6", "#a9a79f")),
+    "south": (("#2f74b5", "#f0eee6", "#c9a26a"), ("#e9e7df", "#2f6ea3", "#c9a26a"), ("#2a8f8a", "#efe9d8", "#b98a55"), ("#3f86c4", "#c23a2c", "#b98a55"), ("#eceae2", "#a8382e", "#b98a55"), ("#3d7d55", "#efe9d8", "#c09560"),
+              ("#69b3cf", "#f0eee6", "#c9a26a"), ("#b83a2d", "#efe9d8", "#c09560"), ("#e8c65a", "#2f6ea3", "#b98a55"), ("#234f86", "#e8c65a", "#c9a26a"), ("#e9e7df", "#2c6a48", "#c09560")),
     "north": (("#20262c", "#c9c6bb", "#8a6a47"), ("#24405c", "#e6e3d8", "#8a6a47"), ("#e6e3d8", "#24405c", "#97764f"), ("#3c5a45", "#d9d5c8", "#8a6a47"), ("#7a2f28", "#e6e3d8", "#8a6a47"), ("#8d6b45", "#5b4029", "#8a6a47"), ("#dcdad3", "#8d9294", "#9a9a94")),
 }
 COVERS = ("#2f5f94", "#3a6f8f", "#4d7a5f", "#c9ccc8", "#8fa6b3", "#35506b", "#b7a98c")
@@ -77,7 +78,7 @@ def moor(w) -> None:
 
     calm = wet & ring & town & (shut > .62) & (far > 3.2) & (far < 26) & (ground < level - .5)
     i, j = np.nonzero(calm)
-    for k in _spread(x[i, j], z[i, j], 5.2, MOST * 2 // 3, had, rng):
+    for k in _spread(x[i, j], z[i, j], 7.0, min(MOST * 2 // 3, 3 + len(houses) // 14), had, rng):
         a, b = i[k], j[k]
         to = np.array([x[ri[a, b], ci[a, b]] - x[a, b], z[ri[a, b], ci[a, b]] - z[a, b]])  # they ride head to the shore they are tied to, all swung about alike
         turn = math.atan2(to[1], to[0]) + rng.normal(0, .22)
@@ -97,7 +98,7 @@ def moor(w) -> None:
     hard = wide & ring & town & paved & clear & (dry * g.cell < 38) & (over > .3) & (over < 9) & (shut[back[0], back[1]] > .55)
     # by the edge of the paving, where people leave a way through
     edge = ndimage.distance_transform_edt(paved & ~roofs) * g.cell
-    i, j = np.nonzero(hard & (edge < 6) & (edge > 1.2))
+    i, j = np.nonzero(hard & (edge > 1.0))
     for k in _spread(x[i, j], z[i, j], 3.4, MOST // 3, had, rng):
         a, b = i[k], j[k]
         gy, gx_ = np.gradient(edge[max(a - 3, 0):a + 4, max(b - 3, 0):b + 4])
