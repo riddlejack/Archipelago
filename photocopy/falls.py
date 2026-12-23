@@ -171,8 +171,12 @@ def _sheet(w, lip, foot, high, kind, ring):
     # let it go
     off = .9 if ring == 0 else 2.0
     r = np.random.default_rng(int(abs(lip[0]) * 7 + abs(lip[1])) % 2**31)
-    S, Y = s[np.maximum(edge - 1, 0)].astype(float), np.maximum(np.minimum(brim, level), brim - .1) + .12
-    vs = np.full(cols, 1.6 + .25 * math.sqrt(min(wide, 40))) * ndimage.gaussian_filter1d(r.uniform(.6, 1.4, cols), 1)
+    # Water comes to a brink in one smooth line, however the survey's cells step along it: out to where the land about ends.
+    reach = lambda m: m / max(wide / (cols - 1), .1)
+    S = ndimage.maximum_filter1d(s[np.maximum(edge - 1, 0)].astype(float), 2 * int(np.ceil(reach(1.2))) + 1, mode="nearest")
+    S = ndimage.gaussian_filter1d(S, reach(2.5), mode="nearest")
+    Y = np.maximum(np.minimum(brim, level), brim - .1) + .12
+    vs = np.full(cols, 1.6 + .25 * math.sqrt(min(wide, 40))) * ndimage.gaussian_filter1d(r.uniform(.6, 1.4, cols), max(1, reach(2)))
     vy, dt, t = np.zeros(cols), .04, 0.0
     path, air, live = [np.stack([S, Y, np.zeros(cols), np.zeros(cols)], -1)], np.zeros(cols), np.ones(cols, bool)
     for _ in range(700):
@@ -220,11 +224,12 @@ def _sheet(w, lip, foot, high, kind, ring):
         q = path[i]
         d = np.concatenate([[0], np.cumsum(np.hypot(np.diff(q[:, 0]), np.diff(q[:, 1])))])
         stop = max(2, int(np.argmax(q[:, 1] <= q[-1, 1] + .015 * (q[0, 1] - q[-1, 1]))) + 1)
-        at = np.linspace(0, d[stop - 1], rows)
+        at = d[stop - 1] * np.linspace(0, 1, rows) ** 1.35  # closer where it bends over the brink
         a = np.stack([np.interp(at, d[:stop], q[:stop, k]) for k in range(4)], -1)
         base = lip + n * c[i]
         V[i, :, 0], V[i, :, 2] = base[0] + way[0] * a[:, 0], base[1] + way[1] * a[:, 0]
         V[i, :, 1], V[i, :, 4], V[i, :, 5] = a[:, 1], a[:, 2], a[:, 3]
+        V[i, :, 7] = at / d[stop - 1]
     # Strips that struck a ledge have been longer on their way than those beside them. Drawn so, whatever is laid across both is torn to
     # chevrons; real water drags what falls beside it along. So the seconds go by height, and by strip only gently.
     if wet.sum() > 2:
@@ -232,13 +237,15 @@ def _sheet(w, lip, foot, high, kind, ring):
         T = np.median([np.interp(-y, -np.minimum.accumulate(v[:, 1]), v[:, 4]) for v in V[wet]], 0)
         T = np.maximum.accumulate(ndimage.gaussian_filter1d(T, 3, mode="nearest"))
         by = np.interp(-V[..., 1], -y, T)
-        V[..., 4] = np.maximum.accumulate(by + .5 * ndimage.gaussian_filter(V[..., 4] - by, (max(1, 5 / max(wide / (cols - 1), .1)), rows / 8), mode="nearest"), 1).clip(0)
+        by = by + .5 * ndimage.gaussian_filter(V[..., 4] - by, (max(1, 5 / max(wide / (cols - 1), .1)), rows / 8), mode="nearest")
+        # over the brink itself it runs level, and height says nothing of when: there each keeps its own
+        f = np.clip((V[:, :1, 1] - V[..., 1]) / 3, 0, 1)
+        V[..., 4] = np.maximum.accumulate(V[..., 4] + f * (by - V[..., 4]), 1).clip(0)
     V[:, -1, 1] -= min(1.5, .05 * drop)  # and into the pool, wherever its surface lies
     # it frays toward its sides, and where a strip has no water
     side = ndimage.distance_transform_edt(np.pad(wet, 1))[1:-1] - 1
     V[..., 3] = c[:, None] + r.uniform(0, 50)
     V[..., 6] = (np.where(wet, side, 0) / max(1.0, wet.sum() / 2))[:, None]
-    V[..., 7] = np.linspace(0, 1, rows)[None]
     a = (np.arange(cols - 1)[:, None] * rows + np.arange(rows - 1)[None])[(wet[:-1] | wet[1:])].ravel()
     T = np.stack([a, a + 1, a + rows, a + rows, a + 1, a + rows + 1], -1).reshape(-1, 3)
     ends = V[wet, -1]
