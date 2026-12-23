@@ -358,7 +358,11 @@ def _over(streets: list[Way]):
             c = g.representative_point()
             if abs(np.dot(*(_way(some[k], min(lines[k].project(c), some[k].length - 3.1), 1) for k in (i, j)))) > .94:
                 continue
-            s = shapely.line_locate_point(lines[i], shapely.points(shapely.get_coordinates(g)))
+            p = shapely.get_coordinates(g)
+            s = shapely.line_locate_point(lines[i], shapely.points(p))
+            t = ((p - some[i].at(s)) * (some[i].at(s, 1.0) - some[i].at(s))).sum(1)
+            if t.min() > -.85 * some[i].half or t.max() < .85 * some[i].half:  # it only ends here
+                continue
             yield some[i], float(s.min()), float(s.max())
 
 

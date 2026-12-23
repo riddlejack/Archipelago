@@ -132,7 +132,7 @@ def test_paint_goes_round_a_corner_of_the_map_in_a_curve():
 def test_no_line_is_painted_over_a_street_that_crosses():
     from photocopy import markings
     way = lambda *c: carriage.Way(np.array(c, float), [[-5, 5, "cars", 0]], "primary", 0, True, .5, 5.0)
-    a, b, beside = way((-50, 0), (50, 0)), way((10, -40), (10, 40)), way((-50, 8), (50, 8))
-    got = [(q is a, round(s), round(e)) for q, s, e in markings._over([a, b, beside])]
-    assert (True, 55, 65) in got  # and by the one that runs beside it nothing is shut
+    a, b, beside, ends = way((-50, 0), (50, 0)), way((10, -40), (10, 40)), way((-50, 8), (50, 8)), way((-20, 0), (-20, 40))
+    got = [(q is a, round(s), round(e)) for q, s, e in markings._over([a, b, beside, ends])]
+    assert (True, 55, 65) in got  # and by the one that runs beside it, or the one that ends at it, nothing is shut
     assert sum(first for first, *_ in got) == 1
