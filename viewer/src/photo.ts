@@ -92,8 +92,8 @@ export class PhotoLayer {
   private readonly depth: THREE.RenderTarget;
   private readonly picture: N;
   private readonly who: N;
-  /** how far off the people stand, how far down the frame the ground is there, and whether there are any */
-  private readonly stand = uniform(new THREE.Vector3(2, 1, 0));
+  /** for each lot of people, from the back: how far off they stand, how far down the frame the ground is there, whether there are any, and their number in the near texture, 0 for everybody */
+  private readonly stand = [0, 1, 2, 3].map(() => uniform(new THREE.Vector4(2, 1, 0, 0)));
   /** one over the distance of every pixel of the photo, and whether it is ground; its size, and whether there is one */
   private readonly near: N;
   private readonly bend = uniform(1);
@@ -141,7 +141,7 @@ export class PhotoLayer {
     return t;
   }
 
-  private async unfolded(u: NonNullable<PhotoDoc['unfold']>): Promise<THREE.DataTexture> {
+  private async unfolded(u: NonNullable<PhotoDoc['unfold']>, apart?: string): Promise<THREE.DataTexture> {
     const b = new Uint8Array(await this.src.bin(u.file)), k = u.width * u.height, out = new Uint16Array(k * 4), one = THREE.DataUtils.toHalfFloat(1);
     for (let r = 0; r < u.height; r++) for (let c = 0, v = 0; c < u.width; c++) {
       const i = r * u.width + c;
@@ -159,6 +159,13 @@ export class PhotoLayer {
       const v = THREE.DataUtils.toHalfFloat((least + sum / n) / 2);
       for (let y = 0; y < u.height; y++) out[(y * u.width + x) * 4 + 2] = v;
     }
+    if (apart) { // who of them each pixel belongs to
+      const g = new OffscreenCanvas(u.width, u.height).getContext('2d', { willReadFrequently: true })!;
+      g.imageSmoothingEnabled = false;
+      g.drawImage(await this.src.bitmap(apart), 0, 0, u.width, u.height);
+      const p = g.getImageData(0, 0, u.width, u.height).data;
+      for (let i = 0; i < k; i++) out[i * 4 + 3] = THREE.DataUtils.toHalfFloat(p[i * 4]);
+    }
     const t = new THREE.DataTexture(out, u.width, u.height, THREE.RGBAFormat, THREE.HalfFloatType);
     t.needsUpdate = true;
     return t;
@@ -167,7 +174,7 @@ export class PhotoLayer {
   /** Make a photo the one that is laid over the world, and see what of the world it could see. */
   async use(d: PhotoDoc, renderer: THREE.WebGPURenderer, scene: THREE.Scene, before: (c: THREE.PerspectiveCamera) => void, ground: (x: number, z: number) => number): Promise<void> {
     const u = d.unfold;
-    const [pic, who, near] = await Promise.all([this.load(d), d.people ? this.src.texture(d.people.file, false) : null, u ? this.unfolded(u).catch(() => null) : null]);
+    const [pic, who, near] = await Promise.all([this.load(d), d.people ? this.src.texture(d.people.file, false) : null, u ? this.unfolded(u, d.people?.apart?.file).catch(() => null) : null]);
     if (this.near.value !== this.flat) this.near.value.dispose();
     this.near.value = near ?? this.flat;
     this.fold.value.set(u?.width ?? 1, u?.height ?? 1, near ? 1 : 0);
@@ -180,11 +187,14 @@ export class PhotoLayer {
     this.centre.value.set(0.5 + s[0], 0.5 + s[1]);
     this.toShot.value.copy(this.shot.matrixWorldInverse);
     this.reversed.value = renderer.reversedDepthBuffer ? 1 : 0;
-    if (d.people) { // their feet are where the ground is, however the frame cut them off
-      const D = d.people.distance, y = (d.pose.yaw * Math.PI) / 180, [x, h, z] = d.pose.position, t = Math.tan((-d.pose.pitch * Math.PI) / 180);
+    const lots = d.people && near && d.people.apart ? d.people.apart.distances.map((D, i) => [D, i + 1]).sort((a, b) => b[0] - a[0]) : d.people ? [[d.people.distance, 0]] : [];
+    this.stand.forEach((v, i) => {
+      if (!lots[i]) return void (v.value.z = 0);
+      // their feet are where the ground is, however the frame cut them off
+      const D = lots[i][0], y = (d.pose.yaw * Math.PI) / 180, [x, h, z] = d.pose.position, t = Math.tan((-d.pose.pitch * Math.PI) / 180);
       const foot = (h - ground(x + Math.sin(y) * D, z - Math.cos(y) * D)) / D;
-      this.stand.value.set(D, this.centre.value.y + Math.max(0, foot - t) * this.focal.value.y, 1);
-    } else this.stand.value.z = 0;
+      v.value.set(D, this.centre.value.y + Math.max(0, foot - t) * this.focal.value.y, 1, lots[i][1]);
+    });
     const k = 1280 / Math.max(d.width, d.height);
     this.depth.setSize(Math.round(d.width * k), Math.round(d.height * k));
     if (s[0] || s[1]) this.shot.setViewOffset(d.width, d.height, -s[0] * d.width, -s[1] * d.height, d.width, d.height);
@@ -327,14 +337,18 @@ export class PhotoLayer {
       const stays = mix(float(1), oneMinus(smoothstep(0.5, 4, this.moved)), sky);
       const side = smoothstep(-0.0015, 0.0015, at.x.sub(this.lamp.x));
       // the people: a print of them, cut out and stood up at their own distance, its margin showing once one steps aside
-      const ray = view.div(far), o = this.toShot.mul(vec4(this.world.mul(vec4(0, 0, 0, 1)).xyz, 1)).xyz, r = this.toShot.mul(vec4(this.world.mul(vec4(ray, 0)).xyz, 0)).xyz;
-      const t = this.stand.x.negate().sub(o.z).div(r.z.abs().lessThan(1e-5).select(float(1e-5), r.z)).toVar();
-      const h = o.add(r.mul(t)), pu = this.centre.x.add(h.x.div(this.stand.x).mul(this.focal.x)), pv = this.centre.y.sub(h.y.div(this.stand.x).mul(this.focal.y));
-      const cut = texture(this.who, vec2(pu, min(pv, 0.998))).toVar(), off = smoothstep(0.15, 0.8, this.moved);
-      const here = step(0.02, t).mul(step(t, z.add(0.05))).mul(step(0, pu)).mul(step(pu, 1)).mul(step(0, pv)).mul(step(pv, this.stand.y)).mul(this.stand.z).mul(this.people);
-      const them = smoothstep(0.55, 0.95, cut.a).mul(step(pv, 1)).toVar(), paper = smoothstep(0.12, 0.4, cut.a).mul(off);
-      const back = step(0, r.z); // from behind, the bare side of the paper
-      own.assign(mix(own, mix(vec3(0.93, 0.925, 0.90), cut.rgb, them.mul(oneMinus(back))).mul(this.dim), max(them, paper).mul(here)));
+      // (all of these are read in more than one If, so they have to be worked out before the first)
+      const ray = view.div(far).toVar(), o = this.toShot.mul(vec4(this.world.mul(vec4(0, 0, 0, 1)).xyz, 1)).xyz.toVar(), r = this.toShot.mul(vec4(this.world.mul(vec4(ray, 0)).xyz, 0)).xyz.toVar();
+      const off = smoothstep(0.15, 0.8, this.moved).toVar(), back = step(0, r.z).toVar(); // from behind, the bare side of the paper
+      for (const lot of this.stand) If(lot.z.mul(this.people).greaterThan(0), () => {
+        const t = lot.x.negate().sub(o.z).div(r.z.abs().lessThan(1e-5).select(float(1e-5), r.z)).toVar();
+        const h = o.add(r.mul(t)), pu = this.centre.x.add(h.x.div(lot.x).mul(this.focal.x)).toVar(), pv = this.centre.y.sub(h.y.div(lot.x).mul(this.focal.y)).toVar();
+        const cut = texture(this.who, vec2(pu, min(pv, 0.998))).level(0).toVar(), whose = texture(this.near, vec2(pu, min(pv, 0.998))).level(0).a;
+        // on the photo's own spot nothing stood before them, whatever the world has grown there
+        const here = step(0.02, t).mul(max(step(t, z.add(0.05)), step(0.5, off).oneMinus())).mul(step(0, pu)).mul(step(pu, 1)).mul(step(0, pv)).mul(step(pv, lot.y)).mul(max(step(lot.w, 0.5), step(abs(whose.sub(lot.w)), 0.5)));
+        const them = smoothstep(0.55, 0.95, cut.a).mul(step(pv, 1)).toVar(), paper = smoothstep(0.12, 0.4, cut.a).mul(off);
+        own.assign(mix(own, mix(vec3(0.93, 0.925, 0.90), cut.rgb, them.mul(oneMinus(back))).mul(this.dim), max(them, paper).mul(here)));
+      });
       const k = seen.mul(stays).mul(this.fade).mul(mix(this.behind, this.ahead, side)).mul(oneMinus(this.exact)).toVar();
       const col = mix(own, plainly(texture(this.picture, uv).rgb), k).toVar();
       // the photo unfolded: everything in it stood up at its own distance, as far round as the picture will bear

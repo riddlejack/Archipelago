@@ -387,7 +387,24 @@ def things(w):
         ln = shapely.LineString(q)
         crossed = over is not None and len(over.query(ln, predicate="crosses")) > 0
         fall = float(np.median(y1 - y0)) - (1.2 if under else 0)
-        yield ln.buffer(.4, cap_style="flat", join_style="mitre"), {"line": q, "tops": y1, "feet": y0, "rail": fall > RAIL and not crossed and not way, "under": under, "embankment": True}
+        broad = _broad(w, q, y1)
+        yield ln.buffer(.4, cap_style="flat", join_style="mitre"), {"line": q, "tops": y1, "broad": broad, "feet": y0, "rail": fall > RAIL and not crossed and not way, "under": under, "embankment": True}
+
+
+def _broad(w, q: np.ndarray, y1: np.ndarray) -> float:
+    """How far back from a wall its flagstones can lie before the ground comes up through them."""
+    ln = shapely.LineString(q)
+    s = np.linspace(0, ln.length, max(4, int(ln.length)))
+    p = shapely.get_coordinates(shapely.line_interpolate_point(ln, s))
+    t = np.gradient(p, axis=0)
+    t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
+    top = np.interp(s, [ln.project(shapely.Point(c)) for c in q], y1)
+    best = .9
+    for back in (1.4, 2.0, 2.8):
+        if np.quantile(w.height(p[:, 0] + t[:, 1] * back, p[:, 1] - t[:, 0] * back) - top, .9) > .01:
+            break
+        best = back
+    return best
 
 
 def raise_wall(j, M, look, rng):
@@ -410,9 +427,10 @@ def raise_wall(j, M, look, rng):
                 q = [(U[i][0], b[i], U[i][1]), (U[i + 1][0], b[i + 1], U[i + 1][1]), (D[i + 1][0], b[i + 1], D[i + 1][1]), (D[i][0], b[i], D[i][1])]
                 M.face(q[::-1], (0.0, 1.0, 0.0), TRIM, [M.lay(p[0], p[2]) for p in q[::-1]])
     # farther from the photographer the ground only comes up to its height a metre behind the wall: a walk of flagstones hides that
-    N, F = ln - m * .2, ln - m * 2.8
+    broad = j.tags.get("broad", 2.8)
+    N, F = ln - m * .2, ln - m * broad
     run = np.r_[0, np.cumsum(np.hypot(*np.diff(ln, axis=0).T))] + (j.seed % 100) * .9
     for i in range(len(ln) - 1):
         q = [(F[i][0], y1[i] + .01, F[i][1]), (F[i + 1][0], y1[i + 1] + .01, F[i + 1][1]), (N[i + 1][0], y1[i + 1] + .04, N[i + 1][1]), (N[i][0], y1[i] + .04, N[i][1])]
-        M.face(q[::-1], (0.0, 1.0, 0.0), FLAGS, [(run[i], .2), (run[i + 1], .2), (run[i + 1], 2.8), (run[i], 2.8)])
+        M.face(q[::-1], (0.0, 1.0, 0.0), FLAGS, [(run[i], .2), (run[i + 1], .2), (run[i + 1], broad), (run[i], broad)])
     return float(np.max(y1)) + rail, False, True
