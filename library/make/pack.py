@@ -246,7 +246,7 @@ def make(ident: str, sp: dict, tmp: Path) -> dict:
     usual = []
     for low, high in ((133, 217), (0, 133), (217, 256)):  # leaf, twig, flower
         px = np.vstack([lin(r["colour"][..., :3])[(r["what"][..., 0] >= low) & (r["what"][..., 0] < high) & (r["what"][..., 3] > 200)] for sheet in raw[:1 if dry else 2] for r, x, y in sheet[:6]])
-        usual.append(px.mean(0) if len(px) else np.full(3, .2))
+        usual.append(px.mean(0) if len(px) else .93 * leaves.linear(sp["frond"]["stem"]) if dry and low == 0 else np.full(3, .2))  # (a palm's midribs are limbs, not twigs)
     W = PX * SHEET
     colours, facts, cover = [], [], []
     for sheet in raw:
