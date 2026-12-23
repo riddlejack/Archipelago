@@ -397,9 +397,9 @@ export class Roads {
   }
 
   /** People cross here. Close to a junction it belongs to that junction. */
-  addCross(road: Road, s: number, made = false): Cross {
-    for (const c of this.crosses) if (c.road === road && !c.inner && Math.abs(c.s - s) < 3.2) { c.made &&= made; return c; }
-    const c: Cross = { id: this.crosses.length, road, s, node: null, arm: null, on: 0, want: 0, cars: 0, patience: 0, made };
+  addCross(road: Road, s: number, made = false, jay = false): Cross {
+    for (const c of this.crosses) if (c.road === road && !c.inner && Math.abs(c.s - s) < 3.2) { c.made &&= made; if (!jay) delete c.jay; return c; }
+    const c: Cross = { id: this.crosses.length, road, s, node: null, arm: null, on: 0, want: 0, cars: 0, patience: 0, made, ...(jay ? { jay } : {}) };
     this.crosses.push(c);
     return c;
   }
@@ -430,7 +430,7 @@ export class Roads {
       if (n.arms.length > 2) c = Math.max(2, c + Math.min(0, back) * 0.5);
       a.cross = null;
       // the crossings there one after the other, as far as the arm can reach back: they are one to whoever waits at them
-      const mine = this.crosses.filter((x) => x.road === a.road && !x.inner && (!x.arm || x.arm === a)).map((x) => ({ x, d: a.end ? L - x.s : x.s })).sort((p, q) => p.d - q.d || p.x.id - q.x.id);
+      const mine = this.crosses.filter((x) => x.road === a.road && !x.inner && !x.jay && (!x.arm || x.arm === a)).map((x) => ({ x, d: a.end ? L - x.s : x.s })).sort((p, q) => p.d - q.d || p.x.id - q.x.id);
       if (n.arms.length > 2) for (const { x, d } of mine) {
         if (d > c + 9 || d + 1.8 > most) break;
         a.cross ??= x;
@@ -732,8 +732,8 @@ export class Roads {
   /** The lanes one may change to from here. */
   sides(l: Lane): Lane[] {
     if (l.use === 'cycle' || l.pocket || l.shared) return [];
-    const all = l.road.lanes[l.dir], i = all.indexOf(l), out = [all[i - 1], all[i + 1]].filter((o): o is Lane => !!o);
-    if (i === 0 && l.road.pockets[l.dir]) out.push(l.road.pockets[l.dir]!);
+    const all = l.road.lanes[l.dir], i = all.indexOf(l), out = [all[i - 1], all[i + 1]].filter((o): o is Lane => !!o && Math.abs(o.index - l.index) === 1);
+    if (l.index === 0 && l.road.pockets[l.dir]) out.push(l.road.pockets[l.dir]!);
     return out;
   }
 

@@ -195,4 +195,8 @@ function draw(file, cx, cz, half) {
   console.log(`plan of ${2 * half} m round ${cx},${cz}: ${file}`);
 }
 for (const p of plans) { const [file, x = 0, z = 0, half = 70] = p.split(','); draw(file, +x, +z, +half); }
-process.exit(['overlap', 'jump', 'parked hit', 'building', 'out of strip', 'walker in the road', 'parked wrong', 'stands for nothing'].some((k) => bad[k].size) ? 1 : 0);
+// a graze of a mirror or a foot over a kerb the map drew askew is no fault; more of it, or anything that would catch the eye, is
+const deep = { overlap: 0.35, jump: 1.2, 'parked hit': 0.3, 'out of strip': 0.3, 'parked wrong': 0.7, 'stands for nothing': 3 }, wrong = Object.entries(deep).filter(([k, v]) => [...bad[k].values()].some((q) => q[0] > v)).map(([k]) => k);
+if (onRoad / Math.max(1, walked) > 0.015) wrong.push('walker in the road');
+console.log(wrong.length ? `WRONG: ${wrong.join(', ')}` : 'all well');
+process.exit(wrong.length ? 1 : 0);

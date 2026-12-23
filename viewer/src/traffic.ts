@@ -1,6 +1,6 @@
 // Moving cars, and whoever goes among them on two wheels, stepped forward a tenth of a second at a time from a seeded start. The
 // whole near ring drives, wherever the camera is, so that what happens depends on the time alone.
-import { Cells, along, hash, lampsAt, type At, type Built, type Cross, type Lane, type Path, type Roads, type Turn } from './roads';
+import { Cells, along, hash, lampsAt, type At, type Built, type Cross, type Lane, type Path, type Roads, type Turn, nearestOn } from './roads';
 import { BIG, PEDAL, PLAIN, SIZE, TWO } from './vehicles';
 import type { Pick } from './parking';
 
@@ -241,7 +241,7 @@ export class Traffic {
       return this.yields(c, h.car);
     }
     // into one lane from two: not beside each other
-    for (const h of this.holds[n.id]) if (t.zip.has(h.turn.id) && Math.abs(this.togo(h) - left) < (h.car.len + c.len) / 2 + 3 + c.v * 0.5) return this.yields(c, h.car);
+    for (const h of this.holds[n.id]) if (t.zip.has(h.turn.id) && Math.abs(this.togo(h) - left) < (h.car.len + c.len) / 2 + 3 + c.v * 0.5 && (h.car.turn === h.turn || !this.ring(c, h.car))) return this.yields(c, h.car);
     // whoever has waited longest at the line goes next; failing that, whoever has the right of way
     const mine = red ? -1 : this.weight(t), nose = n.rule === 'none';
     for (const l of [...n.into, ...n.rides]) {
@@ -370,7 +370,7 @@ export class Traffic {
       let near = false;
       for (const o of this.on[l.id]) { const d = base + o.s; if (o !== c && d > 0 && beside(o, o.lat)) { see(d - (o.len + c.len) / 2, o.v, 'queue', o.id); near = true; } }
       for (const o of this.by[l.id]) { const d = base + o.s; if (o !== c && !c.two && !o.sure && d > 0 && beside(o, o.lat)) near = true; if (o !== c && (d > 0 || (d === 0 && o.id < c.id)) && beside(o, o.lat)) see(d - (o.len + c.len) / 2, o.v, 'queue', o.id); }
-      for (const o of this.ghosts[l.id]) { const d = base + this.across(o, l); if (o !== c && d > 0 && (!c.two || beside(o, this.aside(o, l)))) see(d - (o.len + c.len) / 2, o.v, 'queue', o.id); }
+      for (const o of this.ghosts[l.id]) { const d = base + this.across(o, l); if (o !== c && d > 0 && !c.two && !o.sure) near = true; if (o !== c && d > 0 && (!c.two || beside(o, this.aside(o, l)))) see(d - (o.len + c.len) / 2, o.v, 'queue', o.id); }
       return near;
     };
     // the first crossing on a lane where somebody is, or wants to be
@@ -403,6 +403,11 @@ export class Traffic {
         if (g + hl > its[0] || (after && its[0] - g - hl < h.car.v * 2 + 1)) see(own[0] - c.s - half + 0.6, 0, 'junction', h.car.id);
       }
     }
+    // a car and somebody on two wheels set out side by side and need not go the same way
+    if (c.turn) for (const h of this.holds[c.turn.node.id]) if (h.car !== c && h.car.turn && h.turn.from === c.turn.from && (h.car.two || c.two)) {
+      const o = h.car, ex = o.x - c.x, ez = o.z - c.z, fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), f = ex * fx + ez * fz, long = (o.len + c.len) / 2;
+      if (f > (c.two ? 0.1 : -0.4 * half) && f < long + 2 + c.v && Math.abs(ez * fx - ex * fz) < (o.wid + c.wid) / 2 + 0.3 && !this.ring(c, o)) see(f - long, o.v * Math.max(0, Math.cos(o.yaw - c.yaw)), 'queue', o.id);
+    }
     // look along the way it will go: whoever is in front, the next bend, the next line it may not cross yet
     let far = p.len - c.s, l: Lane = c.turn ? c.turn.to : c.lane, i = 0;
     if (c.turn) {
@@ -421,7 +426,7 @@ export class Traffic {
         line = far - l.len + l.stop - half;
         const gives = l.gives, pace = t.node.signal || t.node.arms.length < 3 ? 1e9 : gives === 2 ? 3 : gives === 1 ? (t.node.rule === 'right' ? 7 : 5) + c.v * 0.5 : t.clash.size ? 9 + c.v * 0.6 : 1e9;
         // the second in line may go for it with the first, where the lights let the whole row go
-        const q = this.on[l.id], mine = c.two ? !(l.shared === 2 && !first) : first || (l === c.lane && t.node.signal !== null && q[0] !== c && q[0]?.sure > 0 && q[1] === c);
+        const q = this.on[l.id], mine = c.two ? !(l.shared === 2 && !first) && gap >= line - 0.3 : first || (l === c.lane && t.node.signal !== null && q[0] !== c && q[0]?.sure > 0 && q[1] === c);
         let after: Why = l === c.lane && !first ? 'queue' : t.node.signal ? 'lights' : 'junction';
         if (mine && t.from === l && line < Math.min(pace, (c.v * c.v) / (2 * COMFORT) + 7 + c.v * 0.6)) { const was: Why = why; c.why = after; this.ask(c, line, time); after = c.why; why = was; }
         if (i >= c.sure) { see(line + 1.4, 0, after, c.foe); break; } // drivers pull right up to a line, unlike to a bumper
@@ -517,20 +522,20 @@ export class Traffic {
     if (c.tail || c.sure || c.lane.shared) return;
     const l = c.lane, to = c.plan[0]?.from, left = l.len - c.s;
     let o: Lane | undefined;
-    if (to && to !== l && to.road === l.road) { const i = l.index, j = to.index; o = to.pocket ? (i === 0 ? to : l.road.lanes[l.dir][i - 1]) : l.road.lanes[l.dir][i + Math.sign(j - i)]; } else if (to === l && c.v > 2 && left > 90) {
+    if (to && to !== l && to.road === l.road) { const i = l.index, j = to.index, next = this.roads.sides(l); o = to.pocket && !i ? to : next.find((n) => !n.pocket && n.index === i + (to.pocket ? -1 : Math.sign(j - i))); } else if (to === l && c.v > 2 && left > 90) {
       // held up: is it better beside?
       const q = this.on[l.id], k = q.indexOf(c), f = q[k - 1];
       if (!f || f.v > this.pace(c, l, c.s) - 2.5 || f.s - c.s > 25 + c.v) return;
       o = this.roads.sides(l).find((n) => !n.pocket && this.may(c.kind, n) && n.driven && !this.on[n.id].some((e) => { const d = this.across(c, n) - e.s; return d < 0 && d > -45 && e.v < f.v + 2; }));
     }
     if (!o || !this.may(c.kind, o) || (left < 14 && !o.pocket && this.leads(c, l))) return;
-    const s = this.across(c, o);
+    const s = nearestOn(o, c.x, c.z).s;
     if (s < c.len / 2 + (o.pocket ? 3 : 1) || s > o.stop - c.len / 2) return;
     for (const e of [...this.on[o.id], ...this.by[o.id], ...this.ghosts[o.id]]) {
       const d = (e.lane === o ? e.s : this.across(e, o)) - s, long = (e.len + c.len) / 2;
       if (d >= 0 ? d - long < (left > 14 ? 1.8 : 0.8) + c.v * 0.35 + Math.max(0, c.v - e.v) * 1.6 : -d - long < 1.6 + e.v * 0.45 + Math.max(0, e.v - c.v) * 1.8) return;
     }
-    const lat = this.aside(c, o);
+    const a = along(o, s, this.r), lat = -(c.x - a.x) * a.dz + (c.z - a.z) * a.dx;
     this.out(c);
     this.ghosts[l.id].push(c);
     c.tail = l; c.lane = o; c.s = s; c.lat = lat; c.wait = 0;
@@ -589,23 +594,23 @@ export class Traffic {
   }
 
   /** Is a car anywhere about to come over this crossing? For those that no lane keeps an eye on. */
-  near(c: Cross): boolean {
+  near(c: Cross, within = 2.2): boolean {
     if (c.inner) { this.f.x = (c.inner[0] + c.inner[2]) / 2; this.f.z = (c.inner[1] + c.inner[3]) / 2; } else along(c.road.line, c.s, this.f);
     const { x, z } = this.f, y = this.roads.level(c.road, c.s);
     for (const all of [this.cars, this.riders]) for (const o of all) {
       const ex = x - o.x, ez = z - o.z, d = Math.hypot(ex, ez);
       if (Math.abs(o.y - y) > 3) continue;
-      if (d < 4 + c.road.w / 2 ? o.v > 0.3 : d < 6 + c.road.w / 2 + o.v * 2.2 && o.v > 1 && ex * Math.sin(o.yaw) + ez * Math.cos(o.yaw) > d * 0.7) return true;
+      if (d < 4 + c.road.w / 2 ? o.v > 0.3 : d < 6 + c.road.w / 2 + o.v * within && o.v > 1 && ex * Math.sin(o.yaw) + ez * Math.cos(o.yaw) > d * 0.7) return true;
     }
     return false;
   }
 
   /** Is a car on this lane about to be, or standing, where people cross at s? */
-  threat(l: Lane, s: number): boolean {
+  threat(l: Lane, s: number, slack = 0.8): boolean {
     for (const all of [this.on[l.id], this.by[l.id]]) for (const c of all) {
       const d = s - c.s, h = c.len / 2 + 1.6;
       if (d > -h && d < h - 0.4) return true;
-      if (d > 0 && c.v > 0.5 && d < h + (c.v * c.v) / 5 + c.v * 0.8) return true;
+      if (d > 0 && c.v > 0.5 && d < h + (c.v * c.v) / 5 + c.v * slack) return true;
     }
     return false;
   }
