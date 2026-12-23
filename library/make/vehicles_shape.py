@@ -207,9 +207,23 @@ class Skin:
                 on = v[:, 0] > BACK + 0.002
                 v[on] = self.b.onto(v[on])
             self.cache["raw", level] = v.astype(F), t.astype(np.uint32)
-        v, t = self.cache["raw", level]
-        if len(t) > tris:
-            v, t = fast_simplification.simplify(v, t, target_count=tris, agg=7)
+        if ("fine", level) not in self.cache:
+            v, t = self.cache["raw", level]
+            if len(t) > 16000:
+                v, t = fast_simplification.simplify(v, t, target_count=16000, agg=7)
+            m = M(mf.Mesh(v.astype(F), np.asarray(t, np.uint32)))
+            assert not m.is_empty(), m.status()
+            self.cache["fine", level] = m
+        # let go of points for as long as the skin moves less than some width, the least that leaves few enough
+        m = self.cache["fine", level]
+        if m.num_tri() > tris:
+            lo, hi = 1e-4, .06
+            for _ in range(9):
+                e = (lo * hi) ** .5
+                lo, hi = (lo, e) if m.simplify(e).num_tri() <= tris else (e, hi)
+            m = m.simplify(hi)
+        q = m.to_mesh()
+        v, t = np.asarray(q.vert_properties)[:, :3], np.asarray(q.tri_verts)
         v = v.astype(float)
         on = v[:, 0] > BACK + 0.004
         if not level:

@@ -51,7 +51,7 @@ class Bench {
     const walls = [[0.42, 0.37, 0.3], [0.24, 0.13, 0.09], [0.5, 0.49, 0.46], [0.36, 0.40, 0.41]];
     if (H) for (let i = -8; i < 8; i++) for (const s of [-1, 1]) { const h = H * (0.8 + 0.3 * (((i * 7 + s * 3) % 5 + 5) % 5) / 5); add(new THREE.BoxGeometry(10, h, 7.6), walls[(((i + s) % 4) + 4) % 4], s * (D + 5), h / 2, i * 7.7); }
     if (H) for (const s of [-1, 1]) add(new THREE.BoxGeometry(3, 0.15, 130), [0.27, 0.262, 0.25], s * (D - 1.5), 0.0);
-    this.cars = await Cars.load(this.sky, doc, (x) => (H ? [wall(D - x, H), wall(D + x, H)] : [wall(60, 4), wall(60, 4)]));
+    this.cars = await Cars.load(this.sky, doc, { sides: (x) => (H ? [wall(D - x, H), wall(D + x, H)] : [wall(60, 4), wall(60, 4)]), hides: () => false });
     this.scene.add(this.cars.group);
     const p = pass(this.scene, this.camera, { samples: 0 });
     this.finish = makeFinish(p, this.camera, { reach: [0.2, 60], local: 0.24, middle: 0.55, sunLuminance: 1.3 });

@@ -1,13 +1,13 @@
 """Cars, vans, buses and the rest, made once and kept in viewer/public/vehicles/.
 
-  python library/make/vehicles.py [names] [--look DIR]      needs numpy scipy scikit-image manifold3d fast-simplification embreex
-                                                             (and bpy for --look, which photographs them in Blender)
+  python library/make/vehicles.py [names]      needs numpy scipy scikit-image manifold3d fast-simplification embreex
 
-vehicles_shape.py is how bodywork is worked out, vehicles_kinds.py every design, vehicles_wheels.py the wheels. Everything is ours,
+vehicles_shape.py is how bodywork is worked out, vehicles_kinds.py how it is dressed,
+vehicles_cars.py and vehicles_work.py every design, vehicles_wheels.py the wheels. Everything is ours,
 stands for no maker's car, and is given to the public domain (CC0).
 
-Each design is kept at three levels: near, with gaps, lamps, grille and cabin all cut and built; middle; and far, a few hundred
-triangles. Only the left half of a car is kept, and what is on one side alone.
+Each design is kept at four levels: near, with gaps, lamps, grille and cabin all cut and built; middle; far, a thousand or two
+triangles; and a speck, for down the street. Only the left half of a car is kept, and what is on one side alone.
 """
 from __future__ import annotations
 
@@ -29,13 +29,16 @@ from vehicles_mats import MATS  # noqa: E402
 ID = {m: i for i, m in enumerate(MATS)}
 
 NEAR, MID, FAR = 2, 1, 0
+SPECK = 3  # built as the far one is, with next to nothing on it
 SHINY = {"paint", "paint2", "gloss", "white", "box"}
 
 
 class Build:
     """One car at one level of detail, being cut and put together."""
 
-    def __init__(self, body: Body, skin: Skin, lod: int, tris=(420, 1150, 5600), most=.2):
+    speck = False
+
+    def __init__(self, body: Body, skin: Skin, lod: int, tris=(420, 900, 3600), most=.2):
         self.most = most  # the longest edge left in paint
         self.b, self.skin, self.lod, self.n = body, skin, lod, tris[lod]
         self.tags: dict[int, tuple[str, bool]] = {}
@@ -96,7 +99,7 @@ class Build:
         if half:
             m = m.trim_by_plane((1, 0, 0), 0)
         # a cut leaves many needles, and the light comes from the field anyway
-        m = m.simplify((.007, .0035, .0006)[self.lod])
+        m = m.simplify(.025 if self.speck else (.010, .0045, .0008)[self.lod])
         if m.is_empty():
             return []
         q = m.to_mesh()
@@ -216,7 +219,7 @@ def creased(p, f, a, half=False, limit=0.8):
 
 # ------------------------------------------------------------------------------------------------ how much light gets in
 
-def occlusion(p, n, sc, rays=48, foot=None):
+def occlusion(p, n, sc, rays=48, foot=None, off=.003):
     """Share of the light from all round that reaches each point; the road under a car gives next to none."""
     from embreex import rtcore_scene as rs
     from embreex.mesh_construction import TriangleMesh
@@ -233,7 +236,7 @@ def occlusion(p, n, sc, rays=48, foot=None):
     # the same rays from everywhere: what error is left changes as smoothly as the skin does
     for k in range(rays):
         v = a * d[k, 0] + b * d[k, 1] + n * d[k, 2]
-        o = p + n * 0.003 + v * 0.002
+        o = p + n * off + v * 0.002
         t = scene.run(o.astype(F), v.astype(F))
         free = np.where(np.asarray(t) < 0, 1.0, 0.0)
         if foot:
@@ -322,17 +325,15 @@ def finish(b: Build, rays=48, seen=None):
             continue
         o = near_order(a, g, [ID["glass"], ID["tinted"], ID["lens"]])
         a, c, g = a[o], c[o], g[o]
-        ao = occlusion(a.reshape(-1, 3), c.reshape(-1, 3), sc, rays, foot)
+        # paint is not darkened by its own seams and pressings
+        ao = occlusion(a.reshape(-1, 3), c.reshape(-1, 3), sc, rays, foot, np.repeat(np.where(np.isin(g, [ID["paint"], ID["paint2"]]), .012, .003), 3)[:, None])
         # a corner that lies under a rail would darken the whole sheet
         ao = np.maximum(ao, np.where(np.repeat(np.isin(g, [ID["box"], ID["white"]]), 3), .45, 0))
-        out.append((b.lod, half, weld(a, c, g, ao)))
+        out.append((SPECK if b.speck else b.lod, half, weld(a, c, g, ao)))
     return out
 
 
 def main(argv):
-    look = None
-    if "--look" in argv:
-        i = argv.index("--look"); look = argv[i + 1]; argv = argv[:i] + argv[i + 2:]
     import vehicles_cars as K
     import vehicles_kinds as D
     import vehicles_wheels as W
@@ -346,8 +347,8 @@ def main(argv):
         else:
             info, levels = D.dress(K.KINDS[name](), name)
         z, raw = write(name, info, levels)
-        n = {l: sum(len(v[4]) * (2 if h else 1) for a, h, v in levels if a == l) for l in (2, 1, 0)}
-        print(f"{name}: {n[2]} / {n[1]} / {n[0]} triangles, {z / 1024:.0f} KB, {time.time() - t0:.0f} s", flush=True)
+        n = {l: sum(len(v[4]) * (2 if h else 1) for a, h, v in levels if a == l) for l in (2, 1, 0, 3)}
+        print(f"{name}: {n[2]} / {n[1]} / {n[0]} / {n[3]} triangles, {z / 1024:.0f} KB, {time.time() - t0:.0f} s", flush=True)
     # what there is, for the page to choose from
     idx = {}
     for f in sorted(OUT.glob("*.bin")):

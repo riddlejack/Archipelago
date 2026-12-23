@@ -1,6 +1,6 @@
 // The finished vehicles in public/vehicles/, made by library/make/vehicles.py: what there is, and each unpacked as it is asked for.
 //
-// A design has three levels. Every point of it says what it is made of (MAT) and how much of the sky it sees, so all vehicles
+// A design has four levels. Every point of it says what it is made of (MAT) and how much of the sky it sees, so all vehicles
 // share one shader and none has a picture of its own. Only the left half of a body is kept.
 import * as THREE from 'three/webgpu';
 import { packed } from './load';
@@ -23,11 +23,11 @@ export interface Design {
   seat: number[]; roof: number[] | null;
   /** height, place, width and height of the lit number a bus shows ahead */ route?: number[]; /** one wheel ahead and two behind */ three?: boolean;
 }
-interface Block { lod: 0 | 1 | 2; half: boolean; verts: number; tris: number; pos: number; nor: number; mat: number; idx: number; wide: boolean }
+interface Block { lod: 0 | 1 | 2 | 3; half: boolean; verts: number; tris: number; pos: number; nor: number; mat: number; idx: number; wide: boolean }
 
 /** Points of one level: place, normal and light, material and place on a picture; and the triangles, see-through ones apart. */
 export interface Mould { at: Float32Array; nor: Int16Array; part: Uint8Array; solid: number[]; clear: number[] }
-export interface Model { name: string; info: Design; levels: [Mould, Mould, Mould] }
+export interface Model { name: string; info: Design; levels: [far: Mould, middle: Mould, near: Mould, speck: Mould] }
 
 const mould = (n: number): Mould => ({ at: new Float32Array(n * 3), nor: new Int16Array(n * 4), part: new Uint8Array(n * 4), solid: [], clear: [] });
 
@@ -54,7 +54,7 @@ export class Kit {
     // some servers unpack it on the way
     if (new Uint8Array(b, 0, 2)[0] === 0x1f && new Uint8Array(b, 0, 2)[1] === 0x8b) b = await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     const n = new DataView(b).getUint32(0, true), info = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))) as Design & { blocks: Block[]; unit: number };
-    const levels = [0, 1, 2].map((lod) => {
+    const levels = [0, 1, 2, 3].map((lod) => {
       const own = info.blocks.filter((k) => k.lod === lod), out = mould(own.reduce((s, k) => s + k.verts * (k.half ? 2 : 1), 0));
       let v = 0;
       for (const k of own) for (const side of k.half ? [1, -1] : [other ? -1 : 1]) { this.lay(b, 4 + n, k, info.unit, side, out, v); v += k.verts; }

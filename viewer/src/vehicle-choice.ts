@@ -43,21 +43,25 @@ function draw(list: [string, number][], r: number): string {
 const dice = (seed: number, salt: number): (() => number) => mulberry(Math.floor(seed * 7919) ^ salt);
 const T = (doc: WorldDoc): Partial<TrafficLook> => doc.traffic ?? {};
 /** Vehicles that drive and park like cars; two wheels are placed by scooters.ts, trams run on rails. */
-const FOUR = new Set<string>(['city', 'hatch', 'sedan', 'wagon', 'suv_small', 'suv', 'minivan', 'pickup', 'pickup_big', 'van', 'box_truck', 'truck', 'bus', 'minibus', 'taxi', 'kei', 'keivan', 'rickshaw']);
+export const FOUR = new Set<string>(['city', 'hatch', 'sedan', 'wagon', 'suv_small', 'suv', 'minivan', 'pickup', 'pickup_big', 'van', 'box_truck', 'truck', 'bus', 'minibus', 'taxi', 'kei', 'keivan', 'rickshaw']);
 
 type Livery = [share: number, body: string, second: string];
 /** The same seed wears the same one, whoever asks. */
 const livery = (own: Livery[], seed: number): Livery => own[Number(draw(own.map((l, i) => [String(i), l[0]]), dice(seed, 0x1b873593)()))];
 
+/** What colour one of that kind is there: the trade's own, white for what works for its living, or what people buy. */
+export function colourOf(doc: WorldDoc, kind: CarKind, seed: number): number {
+  const r = dice(seed, 0x2c1b3c6d), t = T(doc), own = t.livery?.[kind];
+  if (own?.length) return colour(livery(own, seed)[1]);
+  if (['van', 'box_truck', 'truck', 'minibus'].includes(kind) && r() < 0.7) return PAINTS.white[Math.floor(r() * 4)];
+  const shades = PAINTS[draw(Object.entries(t.colours ?? COLOURS), r())] ?? PAINTS.grey;
+  return shades[Math.floor(r() * shades.length)];
+}
+
 /** A car such as might stand in a street of that place. */
 export function pickCar(doc: WorldDoc, seed: number): { kind: CarKind; colour: number } {
-  const r = dice(seed, 0x5bd1e995), t = T(doc), mix = Object.entries(t.bodies ?? ANY).filter(([k]) => FOUR.has(k)), kind = draw(mix.length ? mix : Object.entries(ANY), r()) as CarKind;
-  const own = t.livery?.[kind];
-  if (own?.length) return { kind, colour: colour(livery(own, seed)[1]) };
-  // what works for its living is mostly white
-  if (['van', 'box_truck', 'truck', 'minibus'].includes(kind) && r() < 0.7) return { kind, colour: PAINTS.white[Math.floor(r() * 4)] };
-  const shades = PAINTS[draw(Object.entries(t.colours ?? COLOURS), r())] ?? PAINTS.grey;
-  return { kind, colour: shades[Math.floor(r() * shades.length)] };
+  const mix = Object.entries(T(doc).bodies ?? ANY).filter(([k]) => FOUR.has(k)), kind = draw(mix.length ? mix : Object.entries(ANY), dice(seed, 0x5bd1e995)()) as CarKind;
+  return { kind, colour: colourOf(doc, kind, seed) };
 }
 
 export class Choice {

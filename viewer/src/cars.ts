@@ -1,5 +1,5 @@
 // Cars and everything else on wheels, parked and moving. The shapes are finished designs (vehicle-kit.ts), several to a kind; each
-// is drawn at three levels of detail with one instanced draw a level, its wheels and its glass apart. The shader is in cars-material.ts,
+// is drawn at four levels of detail with one instanced draw a level, its wheels and its glass apart. The shader is in cars-material.ts,
 // what paint mirrors in vehicle-street.ts, number plates in vehicle-plates.ts, and which car stands where in vehicle-choice.ts.
 import * as THREE from 'three/webgpu';
 import {
@@ -7,6 +7,7 @@ import {
   vec2, vec3, vec4, viewportDepthTexture,
 } from './nodes';
 import { Kit, MAT, add, geometries, type Design, type Model, type Mould } from './vehicle-kit';
+import type { Walls } from './vehicle-walls';
 import { Choice, type CarKind, type Look } from './vehicle-choice';
 import { plateStyle, type PlateStyle } from './vehicle-plates';
 import { carMaterial, glassMaterial, shared, toCar, toWorld, wall, type Shared } from './cars-material';
@@ -35,8 +36,8 @@ export interface CarAt {
 
 // ------------------------------------------------------------------------------------------------ drawing them
 
-/** Metres to which each level reaches, at a field of view of fifty degrees. */
-const REACH = [500, 48, 13], SHADED = 260, LAMPS = 1500;
+/** Metres to which each level reaches: far, middle, near, and a speck; at a field of view of fifty degrees. */
+const REACH = [120, 34, 11, 600], SHADED = 260, LAMPS = 1500;
 /** floats an instance: carA to carD of cars-material.ts */
 const F = 16, NAMES = ['carA', 'carB', 'carC', 'carD'];
 
@@ -86,7 +87,6 @@ class Slots {
 }
 
 interface Fleet { info: Design; wheels: string[]; levels: Slots[] }
-type Walls = (x: number, z: number, yaw: number) => [left: number, right: number];
 
 export class Cars {
   readonly group = new THREE.Group();
@@ -113,6 +113,9 @@ export class Cars {
   private lastTime = 0;
   private lastFov = 0;
   private stale = true;
+  /** which parked cars stand behind a house, as seen from there */
+  private hid = new Uint8Array(0);
+  private readonly from = new THREE.Vector3(1e9, 0, 0);
   private had = 0;
 
   private constructor(sky: Sky, doc: WorldDoc, private readonly kit: Kit, private readonly walls: Walls) {
@@ -133,7 +136,7 @@ export class Cars {
   }
 
   /** `walls` says how far off the houses stand to a car's left and right, as cars-material.ts packs it. */
-  static async load(sky: Sky, doc: WorldDoc, walls: Walls = () => [wall(60, 5), wall(60, 5)]): Promise<Cars> {
+  static async load(sky: Sky, doc: WorldDoc, walls: Walls = { sides: () => [wall(60, 5), wall(60, 5)], hides: () => false }): Promise<Cars> {
     return new Cars(sky, doc, await Kit.open(), walls);
   }
 
@@ -146,6 +149,7 @@ export class Cars {
   setParked(list: CarAt[]): void {
     this.parked = list.map((at) => ({ at, look: this.choice.look(at.kind, at.seed) }));
     this.facts = new Float32Array(list.length * F);
+    this.from.set(1e9, 0, 0);
     this.parked.forEach(({ at, look }, i) => { void this.fetch(look.design); this.record(at, look, this.facts, i * F); });
     this.patches.room(list.length + 256);
     this.stale = true;
@@ -172,23 +176,32 @@ export class Cars {
 
   private build(m: Model, wheel: boolean): Slots[] {
     const levels = m.levels.map((mo, level) => {
-      if (wheel && !level) return null as unknown as Slots;
-      const full = wheel ? mo : this.fitted(m, mo, level), [solid, clear] = geometries(full);
-      const mesh = new THREE.Mesh(solid, wheel ? this.rubber : this.paint[level ? 1 : 0]);
-      mesh.castShadow = level === 1;
+      const close = level === 1 || level === 2;
+      if (wheel && !close) return null as unknown as Slots;
+      const full = wheel ? mo : this.fitted(m, mo, level);
+      if (!close) full.solid.push(...full.clear.splice(0)); // one does not see through glass from there
+      const [solid, clear] = geometries(full), mesh = new THREE.Mesh(solid, wheel ? this.rubber : this.paint[close ? 1 : 0]);
       mesh.receiveShadow = true;
       this.group.add(mesh);
       let over: THREE.Mesh | null = null;
-      if (clear) { over = new THREE.Mesh(clear, level ? this.glass : this.paint[0]); over.renderOrder = level ? 4 : 0; this.group.add(over); }
+      if (clear) { over = new THREE.Mesh(clear, this.glass); over.renderOrder = 4; this.group.add(over); }
       const s = new Slots(mesh, NAMES, over);
       s.room(32);
       return s;
     });
-    // near cars throw the middle level's shadow: they follow the middle ones in its buffer and are drawn only then
-    const mid = levels[1], geo = () => mid.mesh.geometry as THREE.InstancedBufferGeometry;
-    let shown = 0;
-    mid.mesh.onBeforeShadow = () => { shown = geo().instanceCount; geo().instanceCount = mid.n; };
-    mid.mesh.onAfterShadow = () => { geo().instanceCount = shown; };
+    // Shadows come from one level plainer: near cars throw the middle one's, drawn for that alone, and middle cars follow the
+    // far ones in their list and are drawn only then.
+    const near = new Slots(new THREE.Mesh(levels[1].mesh.geometry, levels[1].mesh.material), NAMES);
+    near.room(32);
+    this.group.add(near.mesh);
+    levels.push(near);
+    for (const s of [levels[0], near]) if (s) {
+      const geo = () => s.mesh.geometry as THREE.InstancedBufferGeometry;
+      let shown = 0;
+      s.mesh.castShadow = true;
+      s.mesh.onBeforeShadow = () => { shown = geo().instanceCount; geo().instanceCount = s.n; };
+      s.mesh.onAfterShadow = () => { geo().instanceCount = shown; };
+    }
     return levels;
   }
 
@@ -207,7 +220,7 @@ export class Cars {
       out = add(out, new THREE.PlaneGeometry(w, h * 1.1).translate(0, y, z - 0.01), MAT.gloss, 0.8);
       out = add(out, new THREE.PlaneGeometry(h * 3.4, h).translate(0, y, z), MAT.sign, 0.9, true, true);
     }
-    if (level) {
+    if (level === 1 || level === 2) {
       [front, rear].forEach((f, i) => {
         const at = d.plates[i];
         if (!f || !at) return;
@@ -216,18 +229,18 @@ export class Cars {
         out = add(out, lay(new THREE.BoxGeometry(f.w + 0.018, f.h + 0.018, 0.012), 0.006), MAT.plastic, 0.6);
       });
       if (d.seat[1]) for (const [g, mat] of driver(level)) out = add(out, g.translate(d.seat[0] * (this.choice.other ? -1 : 1), d.seat[1], d.seat[2]), mat, 0.45);
-    } else for (const z of d.axles) for (const s of [-1, 1]) {
+    } else for (const z of d.axles) for (const s of [-1, 1]) { const n = level ? 6 : 10;
       const r = d.wheelR, x = d.three && z > 0 ? (s * d.wheelW) / 2 : s * d.wheelX;
       if (z > d.zf) break; // on rails
-      out = add(out, new THREE.CylinderGeometry(r, r, d.wheelW, 12, 1, true).rotateZ(Math.PI / 2).translate(x - (s * d.wheelW) / 2, r, z), MAT.rubber, 0.5);
-      out = add(out, new THREE.RingGeometry(r * 0.64, r, 12, 1).rotateY((s * Math.PI) / 2).translate(x, r, z), MAT.rubber, 0.6);
-      out = add(out, new THREE.CircleGeometry(r * 0.64, 10).rotateY((s * Math.PI) / 2).translate(x - s * 0.02, r, z), MAT.steel, 0.7);
+      out = add(out, new THREE.CylinderGeometry(r, r, d.wheelW, n, 1, true).rotateZ(Math.PI / 2).translate(x - (s * d.wheelW) / 2, r, z), MAT.rubber, 0.5);
+      out = add(out, new THREE.RingGeometry(r * 0.64, r, n, 1).rotateY((s * Math.PI) / 2).translate(x, r, z), MAT.rubber, 0.6);
+      out = add(out, new THREE.CircleGeometry(r * 0.64, n).rotateY((s * Math.PI) / 2).translate(x - s * 0.02, r, z), MAT.steel, 0.7);
     }
     return out;
   }
 
   private record(c: CarAt, look: Look, d: Float32Array, o: number): void {
-    const [l, r] = this.walls(c.x, c.z, c.yaw);
+    const [l, r] = this.walls.sides(c.x, c.z, c.yaw);
     lin.setHex(c.colour);
     d[o] = c.x; d[o + 1] = c.y; d[o + 2] = c.z; d[o + 3] = c.yaw;
     d[o + 4] = c.pitch; d[o + 5] = c.roll ?? 0; d[o + 6] = c.lights + 2 * c.brake; d[o + 7] = frac(c.seed * 0.61803399 + 0.137);
@@ -267,7 +280,7 @@ export class Cars {
     this.shade.value.set(1 - 0.62 * Math.min(1, (this.k.sky.day.value as number) * (this.k.sky.sun.intensity > 1 ? 1 : 0)), 0);
     const e = camera.position, dir = camera.getWorldDirection(new THREE.Vector3()), dt = Math.min(0.25, Math.max(0, time - this.lastTime));
     this.lastTime = time;
-    const zoom = Math.tan((25 * Math.PI) / 180) / Math.tan((camera.fov * Math.PI) / 360), far = REACH[0] * zoom, mid = REACH[1] * zoom, near = REACH[2] * zoom;
+    const zoom = Math.tan((25 * Math.PI) / 180) / Math.tan((camera.fov * Math.PI) / 360), [far, mid, near, end] = REACH.map((r) => r * zoom);
     for (const s of this.more) { s.room((s.data.length / F) * 2); this.stale = true; }
     this.more.clear();
     const all = this.stale || this.last.distanceTo(e) > (this.last.y - e.y > 8 ? 4 : 1) || this.lastDir.dot(dir) < 0.995 || this.lastFov !== camera.fov;
@@ -276,8 +289,8 @@ export class Cars {
     /** which level a car gets, or -1 */
     const level = (x: number, y: number, z: number): number => {
       const dx = x - e.x, dy = y + 0.7 - e.y, dz = z - e.z, L = Math.hypot(dx, dy, dz);
-      if (L > far || (L > 40 && dx * dir.x + dy * dir.y + dz * dir.z < cosH * L)) return -1;
-      return L < near ? 2 : L < mid ? 1 : 0;
+      if (L > end || (L > 40 && dx * dir.x + dy * dir.y + dz * dir.z < cosH * L)) return -1;
+      return L < near ? 2 : L < mid ? 1 : L < far ? 0 : 3;
     };
     const shaded = (x: number, z: number) => Math.hypot(x - e.x, z - e.z) < SHADED * zoom;
     this.patches.room(this.parked.length + this.moving.length + 256);
@@ -291,7 +304,7 @@ export class Cars {
       const s = f.levels[l];
       if ((s.n + 1) * F > s.data.length) { this.more.add(s); return; }
       s.data.set(from.subarray(o, o + F), s.n++ * F);
-      if (l) this.roll(f, look, l, from, o, turn, at.steer ?? 0);
+      if (l === 1 || l === 2) this.roll(f, look, l, from, o, turn, at.steer ?? 0);
       if (shaded(at.x, at.z)) this.patch(f.info, from, o);
     };
     if (all) {
@@ -300,8 +313,13 @@ export class Cars {
       this.lastDir.copy(dir);
       this.lastFov = camera.fov;
       for (const s of every) s.n = 0;
+      if (this.last.distanceTo(this.from) > 0.01) {
+        this.from.copy(e);
+        if (this.hid.length !== this.parked.length) this.hid = new Uint8Array(this.parked.length);
+        this.parked.forEach(({ at }, i) => { this.hid[i] = this.walls.hides(e, at) ? 1 : 0; });
+      }
       this.patches.n = 0;
-      this.parked.forEach(({ at, look }, i) => put(at, look, this.facts, i * F, 0));
+      this.parked.forEach(({ at, look }, i) => { if (!this.hid[i]) put(at, look, this.facts, i * F, 0); });
       for (const s of every) s.kept = s.n;
       this.patches.kept = this.patches.n;
     } else {
@@ -317,7 +335,7 @@ export class Cars {
       const sp = f.info;
       this.turn[i] = ((this.turn[i] ?? 0) + (c.speed * dt) / sp.wheelR) % (Math.PI * 2);
       this.record(c, look, this.one, 0);
-      put(c, look, this.one, 0, this.turn[i]);
+      if (!this.walls.hides(e, c)) put(c, look, this.one, 0, this.turn[i]);
       const L = Math.hypot(c.x - e.x, c.y - e.y, c.z - e.z);
       if (!c.lights || dark < 0.02 || L > LAMPS * zoom) return;
       for (const g of L < (this.moving.length < 40 ? 900 : 220) * zoom ? // on an empty road at night the light on the road is all there is to see
@@ -330,14 +348,20 @@ export class Cars {
     });
     this.had = this.moving.length;
 
-    for (const [lo, md, hi] of [...[...this.fleets.values()].map((f) => f.levels), ...this.rims.values()]) {
-      const shown = md.n, fit = Math.min(hi.n, md.data.length / F - shown);
-      // the near cars again, for their shadows
-      md.data.set(hi.data.subarray(0, fit * F), shown * F);
-      md.n = shown + fit;
-      lo?.send(all);
+    for (const [lo, md, hi, sp, cast] of [...[...this.fleets.values()].map((f) => f.levels), ...this.rims.values()]) {
+      const again = (to: Slots, from: Slots): number => {
+        const shown = to.n, fit = Math.min(from.n, to.data.length / F - shown);
+        if (fit < from.n) this.more.add(to);
+        to.data.set(from.data.subarray(0, fit * F), shown * F);
+        to.n = shown + fit;
+        return shown;
+      };
+      cast.n = 0;
+      cast.send(true, again(cast, hi));
+      if (lo) lo.send(all, again(lo, md));
+      sp?.send(all);
       hi.send(all);
-      md.send(all, shown);
+      md.send(all);
     }
     this.patches.send(all);
     this.beams.send(true);
@@ -425,10 +449,10 @@ function beamMaterial(k: Shared): THREE.MeshBasicNodeMaterial {
       const from = vec3(f.z.mul(s), more.y, 0), to = vec3(p.xy, z).sub(from), L = max(length(to), 0.5), e = to.x.div(z.mul(0.42).add(0.35));
       // dipped: nothing goes above the lamp, and what meets the road square on is lit most
       const cut = drop(0.012, -0.03, to.y.div(max(z, 0.5)));
-      return exp(e.mul(e).negate()).mul(cut).mul(max(dot(n, to.div(L).negate()), 0).mul(0.75).add(0.05)).div(L.mul(L).mul(0.035).add(1));
+      return exp(e.mul(e).negate()).mul(cut).mul(max(dot(n, to.div(L).negate()), 0).mul(0.79).add(0.015)).div(L.mul(L).mul(0.035).add(1));
     };
-    const head = lobe(-1).add(lobe(1)).mul(smoothstep(0.05, 1.5, z)).mul(drop(32, 20, z));
-    const b = f.y.sub(p.z), e = p.x.div(1.4), tail = exp(e.mul(e).negate()).mul(smoothstep(-0.1, 0.4, b)).mul(exp(b.max(0).div(-1.3))).mul(drop(1.4, 0.5, p.y));
+    const head = lobe(-1).add(lobe(1)).mul(smoothstep(0.3, 1.8, z)).mul(drop(32, 20, z)); // not on its own nose
+    const b = f.y.sub(p.z), e = p.x.div(1.4), tail = exp(e.mul(e).negate()).mul(smoothstep(0.12, 0.7, b)).mul(exp(b.max(0).div(-1.3))).mul(drop(1.4, 0.5, p.y));
     const inside = step(abs(p.x), 9).mul(step(abs(p.y), 3)).mul(step(far, 1000));
     return vec4(vec3(1, 0.90, 0.74).mul(head).mul(11).add(vec3(1, 0.04, 0.03).mul(tail).mul(f.w.mul(3).add(1.2))).mul(inside).mul(k.sky.darkness), 1);
   })();

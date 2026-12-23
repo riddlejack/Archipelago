@@ -8,7 +8,7 @@ from types import SimpleNamespace as NS
 import numpy as np
 
 import vehicles as V
-from vehicles import FAR, MID, NEAR, Build
+from vehicles import FAR, MID, NEAR, SPECK, Build
 from vehicles_shape import CS, M, Body, C, Skin, Wrap, above, ahead, band, box, curve, lathe, mf, poly, rounded, side, tube
 
 RND = mf.JoinType.Round
@@ -44,13 +44,15 @@ def hollow(k: Build, d):
     if k.lod == FAR:
         return
     f, r, floor = d.cabin
-    s = k.tag(k.skin.solid(max(320, k.n // 6), level=-.042), "trim", True)
+    if k.lod == MID:  # from there one sees no lower than the seats
+        floor = max(floor, d.belt_y - .06)
+    s = k.tag(k.skin.solid(max(300, k.n // 6), level=-.042), "trim", True)
     roof = d.liner
     lo = k.tag(M.cube((3, roof - floor, f - r)).translate((-1.5, floor, r)), "trim")
     hi = k.tag(M.cube((3, 3, f - r)).translate((-1.5, roof, r)), "liner")
     inn = (s ^ lo)
     k.pieces = [[m - inn, q] for m, q in k.pieces]
-    s2 = k.tag(k.skin.solid(max(320, k.n // 6), level=-.042), "liner", True)
+    s2 = k.tag(k.skin.solid(max(300, k.n // 6), level=-.042), "liner", True)
     k.pieces = [[m - (s2 ^ hi), q] for m, q in k.pieces]
 
 
@@ -60,8 +62,8 @@ def windows(k: Build, d):
     for c, (p, r) in zip(out, d.band):
         if d.trimmed and k.lod >= MID:
             k.rim(side(grow(c, .011) - grow(c, -.001)), d.trimmed, .003, .01, 2)
-        k.sink(side(c), "gloss", .003, "rubber")
-    for p, r, *t in d.panes:
+        k.sink(side(c.simplify(.03) if k.speck else c), "gloss", .003, "rubber")
+    for p, r, *t in d.panes[:0 if k.speck else None]:
         c = shape(p, r)
         tint = t[0] if t else "glass"
         if k.lod == FAR:
@@ -92,12 +94,14 @@ def patches(k: Build, d):
     """Bare plastic and other colours, level with the paint or let in a little."""
     for frame, p, r, mat, deep in d.patches:
         c = shape(p, r)
+        if k.lod == FAR and (mat == "paint" or c.area() < .06) or k.speck and mat != "paint2":
+            continue
         cut = dict(side=lambda c: side(c, .45), top=lambda c: above(c, d.belt_y - .3), nose=lambda c: k.nose(c, .3), tail=lambda c: k.back(c, .3))[frame](c)
         k.flush(cut, mat) if not deep else k.sink(cut, mat, deep)
 
 
 def grille(k: Build, d):
-    for g in d.grilles:
+    for g in d.grilles[:1 if k.lod == FAR else None]:
         W = k.nose if g.get("at", "nose") == "nose" else k.back
         c = shape(g["p"], g.get("r", .02))
         if g.get("frame"):
@@ -211,7 +215,7 @@ def handles(k: Build, d):
 
 
 def mirrors(k: Build, d):
-    if not d.mirror:
+    if not d.mirror or k.speck:
         return
     z, y, *o = d.mirror
     w, h, t = o[0] if o else (.225, .135, .10); mat = o[1] if len(o) > 1 else "paint"; reach = o[2] if len(o) > 2 else .045
@@ -293,8 +297,9 @@ def dress(d, name):
     b = d.body
     skin = Skin(b, d.grid)
     levels = []
-    for lod in (NEAR, MID, FAR):
-        k = Build(b, skin, lod, d.tris, d.most)
+    for lod in (NEAR, MID, FAR, SPECK):
+        k = Build(b, skin, min(lod, FAR) if lod == SPECK else lod, (d.tris[0] * 2 // 5, *d.tris[1:]) if lod == SPECK else d.tris, d.most)
+        k.speck = lod == SPECK
         k.nose, k.back = Wrap(b, d.nose_y, True), Wrap(b, d.tail_y, False)
         arches(k, d)
         if d.first:
@@ -361,7 +366,7 @@ def seen_wheels(b, d):
 
 
 def design(**k):
-    d = NS(plate_out=0, most=.2, kind="sedan", year=2018, where=None, share=1, grid=.011, tris=(420, 1150, 5600), first=None, band=[], panes=[], screens=[], gaps=[], patches=[], grilles=[], lamps=[], handles=[], mirror=None, seats=[], dash=None, wheel=None, inner_mirror=None, extras=None,
+    d = NS(plate_out=0, most=.2, kind="sedan", year=2018, where=None, share=1, grid=.011, tris=(420, 900, 3600), first=None, band=[], panes=[], screens=[], gaps=[], patches=[], grilles=[], lamps=[], handles=[], mirror=None, seats=[], dash=None, wheel=None, inner_mirror=None, extras=None,
            modern=True, trimmed=None, belt_y=.8, wall=.3, nose_y=.5, tail_y=.6, plates=(.42, .7), sign=None, driver=None, wheels=["w_five"], high=1.45, liner=1.15)
     d.__dict__.update(k)
     return d

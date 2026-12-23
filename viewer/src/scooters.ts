@@ -34,7 +34,7 @@ export const scooter = (): Prop => both((k, near) => {
 }, 45, 150, 0.6, 1.1);
 
 /** A small motorcycle leaning on its stand. */
-export const motorcycle = (): Prop => both((k, near) => {
+export const motorcycle = (parked = true): Prop => both((k, near) => {
   const n = near ? 24 : 9, s = near ? 12 : 6;
   k.paint(0x121314, 0.85);
   for (const z of [-0.64, 0.66]) k.ring(0.255, 0.04, 0, 0.3, z, n, Math.PI * 2, Math.PI / 2, near ? 8 : 4);
@@ -57,8 +57,42 @@ export const motorcycle = (): Prop => both((k, near) => {
     for (const x of [-1, 1]) k.bar([[x * 0.24, 1.02, 0.3], [x * 0.29, 1.13, 0.27]], 0.005, 0.005, 4).ball(0.048, 0.034, 0.012, x * 0.3, 1.155, 0.265, 10).ball(0.02, 0.02, 0.03, x * 0.15, 0.86, 0.44, 6);
     k.paint(0xdfe5e6, 0.08, 0.2).plate(0.078, 16, 0.02, 0, 0.89, 0.575).paint(0x9c1712, 0.2).ball(0.05, 0.035, 0.02, 0, 0.72, -0.93, 8).paint(0xeceeec, 0.5).box(0.18, 0.13, 0.006, 0, 0.55, -0.93, 0.2);
   }
-  k.lean(-0.15);
+  if (parked) k.lean(-0.15);
 }, 45, 150, 0.6, 1.1);
+
+/** A town bicycle, upright, nose toward +z; its frame takes the instance's colour. */
+export const bicycle = (parked = true): Prop => both((k, near) => {
+  const n = near ? 28 : 10, t = near ? 7 : 3;
+  k.paint(0x121314, 0.85);
+  for (const z of [-0.51, 0.55]) k.ring(0.33, 0.017, 0, 0.347, z, n, Math.PI * 2, Math.PI / 2, near ? 6 : 3);
+  k.paint(0xa4a8aa, 0.3, 0.9);
+  for (const z of [-0.51, 0.55]) {
+    k.ring(0.311, 0.008, 0, 0.347, z, n, Math.PI * 2, Math.PI / 2, 3).bar([[-0.05, 0.347, z], [0.05, 0.347, z]], 0.022, 0.022, t);
+    if (near) for (let i = 0; i < 9; i++) k.box(0.002, 0.62, 0.002, 0, 0.347, z, (i / 9) * Math.PI, 0, 0);
+  }
+  k.bar([[0, 0.74, -0.24], [0, 0.93, -0.3]], 0.013, 0.013, t).bar([[0, 0.93, 0.37], [0, 1.02, 0.35]], 0.013, 0.013, t).bar([[-0.29, 1.03, 0.14], [-0.24, 1.05, 0.32], [0, 1.02, 0.36], [0.24, 1.05, 0.32], [0.29, 1.03, 0.14]], 0.011, 0.011, t);
+  k.paint(0xffffff, 0.25, 0.1, GLOW.tint);
+  k.bar([[0, 0.29, -0.07], [0, 0.78, -0.25]], 0.016, 0.016, t).bar([[0, 0.29, -0.07], [0, 0.80, 0.41]], 0.018, 0.018, t).bar([[0, 0.72, -0.23], [0, 0.89, 0.38]], 0.015, 0.015, t).bar([[0, 0.94, 0.37], [0, 0.76, 0.42]], 0.02, 0.02, t);
+  for (const x of [-1, 1]) k.bar([[x * 0.05, 0.347, 0.55], [x * 0.045, 0.68, 0.455], [0, 0.77, 0.42]], 0.011, 0.011, t).bar([[x * 0.055, 0.347, -0.51], [x * 0.03, 0.29, -0.07]], 0.009, 0.009, t).bar([[x * 0.055, 0.347, -0.51], [0, 0.74, -0.24]], 0.008, 0.008, t);
+  k.paint(0x17181a, 0.6).loft([[0.93, -0.12, 0.022, 0.02], [0.94, -0.24, 0.05, 0.025], [0.945, -0.36, 0.085, 0.03], [0.95, -0.43, 0.05, 0.02]], near ? 12 : 5);
+  k.paint(0x3a3c3e, 0.45, 0.7).ring(0.095, 0.006, 0.045, 0.29, -0.07, near ? 20 : 8, Math.PI * 2, Math.PI / 2, 3).bar([[0.06, 0.29, -0.07], [0.075, 0.15, 0.02]], 0.01, 0.01, t).bar([[-0.06, 0.29, -0.07], [-0.075, 0.43, -0.16]], 0.01, 0.01, t).box(0.09, 0.02, 0.06, 0.125, 0.145, 0.02).box(0.09, 0.02, 0.06, -0.125, 0.435, -0.16);
+  if (!near) return;
+  k.bar([[0.045, 0.385, -0.07], [0.045, 0.385, -0.51]], 0.004, 0.004, 3).bar([[0.045, 0.195, -0.07], [0.045, 0.31, -0.51]], 0.004, 0.004, 3); // chain
+  k.paint(0x17181a, 0.7).bar([[-0.29, 1.03, 0.14], [-0.28, 1.035, 0.24]], 0.017, 0.017, 7).bar([[0.29, 1.03, 0.14], [0.28, 1.035, 0.24]], 0.017, 0.017, 7).paint(0x9c1712, 0.2).ball(0.03, 0.03, 0.015, 0, 0.82, -0.31, 8).paint(0xdfe5e6, 0.1, 0.2).ball(0.03, 0.03, 0.02, 0, 0.94, 0.43, 8);
+  if (parked) k.lean(-0.12);
+}, 45, 150, 0.6, 1.1);
+
+/**
+ * Where a rider goes, in the vehicle's own metres: x to its left, y up from the road, z ahead of its middle. `seat` is under the hips, `hand` and
+ * `foot` those of the left, the right being the same with x turned round; `lean` how far the back stoops, in radians. The pedals of a
+ * bicycle turn: `crank` is their axle and the length of the arm.
+ */
+export interface Ride { seat: [number, number, number]; pillion?: [number, number, number]; hand: [number, number, number]; foot: [number, number, number]; lean: number; crank?: [y: number, z: number, arm: number] }
+export const RIDES: Record<'scooter' | 'motorcycle' | 'bicycle', Ride> = {
+  scooter: { seat: [0, 0.82, -0.22], pillion: [0, 0.86, -0.58], hand: [0.32, 1.0, 0.21], foot: [0.13, 0.35, 0.18], lean: 0.05 },
+  motorcycle: { seat: [0, 0.83, -0.2], pillion: [0, 0.86, -0.56], hand: [0.34, 0.99, 0.18], foot: [0.2, 0.36, -0.05], lean: 0.2 },
+  bicycle: { seat: [0, 0.97, -0.33], hand: [0.285, 1.04, 0.17], foot: [0.125, 0.16, 0.02], lean: 0.22, crank: [0.29, -0.07, 0.17] },
+};
 
 export type Put = (kind: 'scooter' | 'motorcycle', x: number, z: number, yaw: number, tint: number) => void;
 

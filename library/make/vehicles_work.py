@@ -122,10 +122,10 @@ def bus():
     lamp = dict(at="nose", p=[(.72, .72), (.72, .92), (1.05, .95), (1.30, .95), (1.30, .74), (1.05, .72)], r=.04, bits=[("projector", .84, .825, .055), ("projector", 1.02, .83, .055)], lines=[("drl", [(.75, .75), (1.05, .75), (1.24, .78)], .018)], panes=[("amber", [(1.13, .80), (1.27, .81), (1.27, .92), (1.13, .92)], .02)])
     tails = [dict(at="tail", p=CS.circle(.062, 20).translate((1.05, y)), mat=m) for y, m in ((1.28, "tail_lit"), (1.12, "amber"), (.96, "tail"), (.80, "reverse"))]
     skirt = [("side", [(z, .40), (z, belt - .02)], .01) for z in (4.32, 2.35, 1.10, -.90, -2.05, -4.35, -5.40)] + [("side", [(5.6, .62), (-6.2, .62)], .01)]
-    d = coach("bus", 2017, zf=zf, zr=zr, axle=(2.95, -2.95), r=.48, tw=.29, half=half, H=H, sill=.33, belt=belt, head=head, lean=.20, power=5, grid=.02, most=.5, tris=(700, 1500, 6000), wheels=["w_truck"],
+    d = coach("bus", 2017, zf=zf, zr=zr, axle=(2.95, -2.95), r=.48, tw=.29, half=half, H=H, sill=.33, belt=belt, head=head, lean=.20, power=5, grid=.02, most=.5, tris=(500, 1100, 3600), wheels=["w_truck"],
               cabin=(zf - .10, zr + 1.0, .72), liner=2.25, band=band_, panes=panes,
               screens=[("front", [(-1.13, 1.08), (1.13, 1.08), (1.13, 2.30), (.9, 2.36), (-.9, 2.36), (-1.13, 2.30)], .14, "glass", .05), ("rear", [(-.95, 1.62), (.95, 1.62), (.92, 2.52), (-.92, 2.52)], .10, "tinted", .04)],
-              patches=[("nose", poly([(-.2, 2.42), (1.02, 2.42), (.98, 2.80), (-.2, 2.80)], .08), 0, "gloss", 0), ("nose", rect(-.3, .2, 1.8, .60), 0, "paint2", 0), ("side", rect(6, .2, -6.5, .60), 0, "paint2", 0), ("side", rect(6, 2.72, -6.5, 2.98), 0, "paint2", 0), ("tail", rect(-.3, .2, 1.8, .60), 0, "paint2", 0),
+              patches=[("nose", rect(-.3, 2.72, 1.8, 2.98), 0, "paint2", 0), ("tail", rect(-.3, 2.72, 1.8, 2.98), 0, "paint2", 0), ("nose", poly([(-.2, 2.42), (1.02, 2.42), (.98, 2.80), (-.2, 2.80)], .08), 0, "gloss", 0), ("nose", rect(-.3, .2, 1.8, .60), 0, "paint2", 0), ("side", rect(6, .2, -6.5, .60), 0, "paint2", 0), ("side", rect(6, 2.72, -6.5, 2.98), 0, "paint2", 0), ("tail", rect(-.3, .2, 1.8, .60), 0, "paint2", 0),
                        ("tail", poly([(-.2, .72), (.86, .72), (.86, 1.50), (-.2, 1.50)], .05), 0, "paint", .012)] + [("tail", rect(-.2, .80 + i * .075, .80, .835 + i * .075), 0, "gap", .012) for i in range(8)] + [("side", rect(-4.5 - i * .001, .74 + i * .07, -5.2, .775 + i * .07), 0, "gap", .01) for i in range(5)],
               gaps=skirt + [("nose", [(-.1, .66), (1.4, .66)], .01), ("nose", [(-.1, 1.0), (1.4, 1.0)], .01)], lamps=[lamp, *tails], extras=extras, seats=[(4.42, .98, .50, .60, .72)], dash=(4.86, 1.12, 1.05), wheel=(.72, 1.18, 4.80), driver=(.72, 1.02, 4.42), modern=False, plates=(.46, .64),
               taillight=(1.05, 1.25))
@@ -187,7 +187,7 @@ def rickshaw():
         out.append((box(.05, .05, .02, 0, at=(.40, .80, 1.10)), "amber", False, NEAR))
         out.append((box(1.22, .05, .05, .01 if near else 0, at=(0, .30, -1.30)), "plastic", True, MID))
         return out
-    d = design(kind="rickshaw", year=2014, body=b, wheelX=.62, cabin=(.60, -1.05, .36), band=[], grid=.011, tris=(300, 800, 3200), wheels=["w_steel"], extras=extras, patches=[("side", rect(.62, .2, -.42, .46), 0, "plastic", 0)], gaps=[], high=1.74, plates=(.42, .45), nose_y=.6, tail_y=.6, head=(.1, .78), taillight=(.44, .62),
+    d = design(kind="rickshaw", year=2014, body=b, wheelX=.62, cabin=(.60, -1.05, .36), band=[], grid=.011, tris=(300, 700, 2400), wheels=["w_steel"], extras=extras, patches=[("side", rect(.62, .2, -.42, .46), 0, "plastic", 0)], gaps=[], high=1.74, plates=(.42, .45), nose_y=.6, tail_y=.6, head=(.1, .78), taillight=(.44, .62),
                driver=(0, .72, .16), belt_y=.6, where=None)
     d.three = True
     return d
@@ -223,7 +223,7 @@ def tram():
             out.append((M.cylinder(.12, .29, .29, 20 if near else 10).rotate((0, 90, 0)).translate((.66, .29, z)), "steel", False, MID))
         return out
     lamp = lambda at, rear: dict(at=at, p=[(.62, .78), (.62, .92), (.95, .98), (1.18, 1.02), (1.18, .88), (.95, .80)], r=.03, **(dict(bits=[("projector", .74, .86, .045), ("projector", .90, .885, .045)], lines=[("drl", [(.65, .80), (.95, .825), (1.14, .90)], .016)]) if not rear else dict(lines=[("tail_lit", [(.65, .85), (.95, .89), (1.14, .95)], .05)])))
-    d = coach("tram", 2015, zf=zf, zr=zr, axle=(20, -20), r=.29, tw=.1, half=half, H=H, sill=.28, belt=belt, head=head, front=f, tail=back, plan=(.35, .30, 4), nose_y=.9, grid=.03, most=1.2, tris=(700, 1500, 5000), wheels=["w_truck"], cabin=(zf - .5, zr + .5, .70), liner=2.3, band=band_, panes=panes,
+    d = coach("tram", 2015, zf=zf, zr=zr, axle=(20, -20), r=.29, tw=.1, half=half, H=H, sill=.28, belt=belt, head=head, front=f, tail=back, plan=(.35, .30, 4), nose_y=.9, grid=.03, most=1.2, tris=(600, 1200, 3600), wheels=["w_truck"], cabin=(zf - .5, zr + .5, .70), liner=2.3, band=band_, panes=panes,
               screens=[("front", [(-.92, 1.22), (.92, 1.22), (.80, 2.62), (-.80, 2.62)], .16, "glass", .06), ("rear", [(-.92, 1.22), (.92, 1.22), (.80, 2.62), (-.80, 2.62)], .16, "tinted", .06)],
               patches=door + [("side", rect(14, .1, -14, .62), 0, "paint2", 0), ("nose", rect(-.3, .1, 1.7, .62), 0, "paint2", 0), ("tail", rect(-.3, .1, 1.7, .62), 0, "paint2", 0)], gaps=[("side", [(z, .3), (z, belt)], .01) for z in (12.3, 10.6, 6.3, .9, -.9, -6.3, -10.6, -12.3)], lamps=[lamp("nose", False), lamp("tail", True)], extras=extras, seats=[],
               dash=(11.6, 1.12, .9), driver=(0, 1.02, 11.7), modern=False, plates=(.5, .5))
