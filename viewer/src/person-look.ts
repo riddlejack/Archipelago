@@ -170,6 +170,14 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     // cloth over the knees goes with the shins from there down
     const shin = isV(Part.TOP).or(isV(Part.SKIRT)).or(isV(Part.DRAPE)).select(smoothstep(0.60, 0.40, y0), 0).mul(select(b1.equal(BONE.THIGH_L), 1, 0)).toVar();
     more(b1, wb.mul(oneMinus(shin)));
+    // a shoulder turns about its joint, part of the way with the arm: halfway between two places it would cave in when the arm goes up
+    const b0 = code.mod(32).toVar(), arm = max(b0, b1).toVar();
+    If(b0.add(b1).equal(arm.add(BONE.CHEST)).and(arm.equal(BONE.UPPER_L).or(arm.equal(BONE.UPPER_R))).and(wb.greaterThan(0.002)).and(wa.greaterThan(0.002)), () => {
+      const c = boneAt(T, int(BONE.CHEST), B, C), g = boneAt(T, arm, B, C), all = wa.add(wb).toVar(), k = select(b0.equal(BONE.CHEST), wb, wa).div(all).mul(oneMinus(smoothstep(1.395, 1.455, p.y).mul(0.75))).toVar(), s = select(arm.equal(BONE.UPPER_L), float(1), float(-1)).toVar(), J = vec3(s.mul(0.172), 1.401, -0.015).toVar();
+      // the way round it went up: outward and ahead, never through the ribs
+      const r = g.q.xyz.mul(c.q.w).sub(c.q.xyz.mul(g.q.w)).sub(cross(c.q.xyz, g.q.xyz)), way = select(dot(c.q, g.q).add(r.z.mul(s).mul(0.4)).sub(r.x.mul(0.3)).lessThan(0), float(-1), float(1)), q = normalize(mix(c.q, g.q.mul(way), k)).toVar();
+      out.assign(mix(qrot(c.q, J).add(c.t), qrot(g.q, J).add(g.t), k).add(qrot(q, p.sub(J))).mul(all)); no.assign(qrot(q, n).mul(all)); up.assign(qrot(q, axis).mul(all));
+    });
     more(b2, wc.mul(oneMinus(shin)));
     If(shin.greaterThan(0.01), () => { more(b1.add(1), wb.mul(shin)); more(b2.add(1), wc.mul(shin)); });
     // and falls: where a leg lies down, what stood off it comes to rest on it, and hangs at its sides

@@ -237,7 +237,7 @@ const tubes = (a: number, y: number, many: number, seed: number): number => { co
 function gapAt(O: Top, y: number): number { let i = 0; const l = O.open!; if (y >= l[0][0]) return l[0][1]; while (i < l.length - 2 && y < l[i + 1][0]) i++; return lerp(l[i][1], l[i + 1][1], clamp((l[i][0] - y) / (l[i][0] - l[i + 1][0]))); }
 
 /** How much of the shoulder goes with the arm: the chest and the sleeve agree on it, or they would part when an arm is lifted. */
-const shared = (x: number, y: number): number => 0.94 * smooth(0.100, 0.196, abs(x)) * smooth(1.25, 1.35, y);
+const shared = (x: number, y: number): number => 0.90 * smooth(0.090, 0.206, abs(x)) * smooth(1.21, 1.44, y);
 /** What the upper body carries: chest, arms and neck above, hips and thighs below. */
 function trunkSkin(x: number, y: number, hem: number): Point['s'] {
   if (y > 1.17) return { a: BONE.CHEST, b: x > 0 ? BONE.UPPER_L : BONE.UPPER_R, c: BONE.HEAD, wb: shared(x, y), wc: 0.30 * smooth(1.485, 1.520, y) };
