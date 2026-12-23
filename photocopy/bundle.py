@@ -334,6 +334,10 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     doc["roads"], doc["traffic"] = asdict(lanes.look(w)), lanes.facts(w)
     doc["streets"], doc["things"], doc["labels"] = _streets(w), _things(w), _labels(w)
     doc["peaks"] = [dict(name=p["name"], x=round(p["x"], 1), y=round(p["y"], 1), z=round(p["z"], 1), elevation=p.get("elevation")) for p in w.data["peaks"]]
+    if w.data.get("screens"):
+        doc["screens"] = [[round(float(v), 2) for v in q] for q in w.data["screens"]]
+    if w.data.get("fountains"):
+        doc["fountains"] = w.data["fountains"]
     doc["photos"] = photos or []
     lends(w, doc["photos"])
     doc["folk"] = folk.describe(w)
