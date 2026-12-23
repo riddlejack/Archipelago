@@ -24,9 +24,9 @@ export function ground(ask: GroundAsk): Ground {
   const h = heights(new Uint8Array(ask.file), ask.n, ask.min, ask.max), top = ask.woods ? roofed(h, ask, ask.woods) : null, [off, shows] = slips(top ?? h, ask.n, ask.cell);
   let sky: Uint8ClampedArray | null = null;
   if (ask.sky) {
-    const c = new OffscreenCanvas(ask.sky.width, ask.sky.height), g = c.getContext('2d', { willReadFrequently: true })!;
-    g.drawImage(ask.sky, 0, 0);
-    sky = g.getImageData(0, 0, ask.sky.width, ask.sky.height).data;
+    const c = new OffscreenCanvas(ask.n, ask.n), g = c.getContext('2d', { willReadFrequently: true })!;
+    g.drawImage(ask.sky, 0, 0, ask.n, ask.n); // (a draft's has half as many points)
+    sky = g.getImageData(0, 0, ask.n, ask.n).data;
   }
   return { h, top, off, shows, spans: spans(top ?? h, ask.n), normal: normals(h, ask, sky) };
 }

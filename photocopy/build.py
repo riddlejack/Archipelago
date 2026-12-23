@@ -17,7 +17,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, above, bigwall, bridges, cliffs, close, coast, column, dossier, drywall, embank, falls, flora, fronts, garden, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, shelf, ships, solid, spans, stairs, strata, surface, talus, touches, trees, upright, views, water
+from . import __version__, above, bigwall, blocks, bridges, cliffs, close, coast, column, dossier, drywall, embank, falls, flora, fronts, garden, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, shelf, ships, solid, spans, stairs, strata, surface, talus, touches, trees, upright, views, water
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -141,6 +141,13 @@ def _peaks(w: World, feats) -> list[dict]:
     return out
 
 
+def _picture_of(fr, grid: Grid, patience: float) -> np.ndarray | None:
+    try:
+        return imagery.naip(fr, grid, patience)
+    except net.Unavailable:
+        return None
+
+
 def gather(lat: float, lon: float, when: datetime, look: float | None = None, near: float = 512, mid: float = 4096, far: float = 32768, log=None,
            use_lidar: bool = True, own: list | None = None, chosen: bool = False) -> World:
     log = log or Log()
@@ -213,11 +220,13 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     survey = None
     if use_lidar and dem.in_us(lat, lon) and "own" not in dems[0].used:
         try:
-            for survey in lidar.surveys(fr)[:3]:
+            flown = lidar.surveys(fr)
+            for survey in flown[:3]:
+                broad = lidar.wide(flown, survey)
                 try:
                     with ThreadPoolExecutor(2) as ex:
                         a = ex.submit(lidar.fetch, survey, fr, near, 0.6, cx, cz)
-                        b = ex.submit(lidar.fetch, survey, fr, mid, 4.5, 0, 0, 14_000_000)
+                        b = ex.submit(lidar.fetch, broad, fr, mid, 4.5, 0, 0, 14_000_000)
                         P, Q = a.result(), b.result()
                 except net.Unavailable:
                     continue
@@ -228,8 +237,10 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         except net.Unavailable as e:
             log(f"no LiDAR ({e})")
     if scans[0] is not None:
-        w.credits["lidar"] = lidar.CREDIT
-        w.note("near terrain, roofs and trees", "surveyed", f"USGS LiDAR {survey.name}", f"{len(P):,} laser returns within {near:.0f} m, flown about {survey.year}")
+        w.credits["lidar"] = survey.credit
+        if broad is not survey:
+            w.credits["lidar round about"] = broad.credit
+        w.note("near terrain, roofs and trees", "surveyed", f"{'' if survey.held else 'USGS '}LiDAR {survey.name}", f"{len(P):,} laser returns within {near:.0f} m, flown about {survey.year}")
         for r, (g, s) in enumerate(zip(w.grids, scans)):
             # follow the scan where it measured, and settle its datum against the DEM
             off = np.median((s.ground - G[r])[s.measured]) if s.measured.any() else 0
@@ -277,6 +288,8 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         got = net.many(lambda j: overture.query(j[1], fr, j[2], idx), jobs, 6)
         w.data["near"] = {j[1]: g for j, g in zip(jobs, got) if j[0] == "near"}
         w.data["mid"] = {j[1]: g for j, g in zip(jobs, got) if j[0] == "mid"}
+        for scope in ("near", "mid"):
+            w.data[scope]["water"] = [f for f in w.data[scope]["water"] if water.seen(f)]
         w.credits["overture"] = overture.CREDIT
         w.data["peaks"] = _peaks(w, overture.query("land", fr, far, idx, ("peak", "volcano")))
         log(f"map: {len(w.data['near']['building'])} buildings near, {len(w.data['mid']['building'])} within {mid / 1000:.0f} km, {len(w.data['near']['segment'])} road pieces")
@@ -322,11 +335,17 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     aerial = round_ = None
     if dem.in_us(lat, lon):
         try:
-            aerial = imagery.naip(fr, Grid(near, 2048, cx, cz))
+            q = w.data["sheet"]["grid"]
+            # (where the land is steep or bare each bush, wash and ledge of a slope a mile off shows; the server takes its time over it)
+            aerial, slopes = net.many(lambda a: _picture_of(fr, *a), [(Grid(near, 2048, cx, cz), 20), (Grid(q.half, 3072, q.cx, q.cz), 60)], 2)
+            if slopes is not None:
+                w.data["aerial_sheet"] = np.round(slopes * 255).astype(np.uint8)
+                w.credits["naip"] = imagery.CREDIT["naip"]
+                w.note("far ground detail", "surveyed", "NAIP aerial imagery", "1.3 m")
             if aerial is not None:
                 w.credits["naip"] = imagery.CREDIT["naip"]
                 w.note("near ground detail", "surveyed", "NAIP aerial imagery", "0.6 m")
-            round_ = imagery.naip(fr, Grid(mid, 3072))
+            round_ = _picture_of(fr, Grid(mid, 3072), 40)
         except net.Unavailable:
             pass
     # a map draws a river between its banks; how much of that is stones at low water the infrared can tell, where no laser has. And
@@ -403,7 +422,7 @@ def _thawed(w: World, up: np.ndarray) -> np.ndarray:
 
 
 def _classes(w: World):
-    fine = Grid(w.grids[0].half, 2048, w.grids[0].cx, w.grids[0].cz)
+    fine = Grid(w.grids[0].half, 2 * w.grids[0].n, w.grids[0].cx, w.grids[0].cz)
     w.data["fine"] = fine
     K, C = [], []
     for r, g in enumerate(w.grids):
@@ -623,6 +642,13 @@ def _trees(w: World):
     def watered(T):
         return np.max([q.sample(a, T[:, 0], T[:, 1], 0) for q, a in wets], 0) if wets else np.zeros(len(T))
 
+    quarter = ndimage.gaussian_filter(built[1].astype(np.float32), 450 / g1.cell)
+
+    def settled(T):
+        """0 in open country to 1 among houses. A park in the middle of a city was planted too, and has the city's trees, not the wood that stood there before."""
+        x, z = T[:, 0], T[:, 1]
+        return np.clip(np.maximum(g1.sample(houses, x, z, 0) * 6, np.minimum(g1.sample(quarter, x, z, 0) * 9 - .5, .85)), 0, 1)
+
     usual = {}
 
     def kinds(T, r, seen):
@@ -638,7 +664,11 @@ def _trees(w: World):
                 usual[r] += [np.median(v), max(np.ptp(np.percentile(v, (10, 90))), .25 * np.median(v))]
             dark = np.clip(.5 + (usual[r][1] - v) / usual[r][2], 0, 1)
         up = trees.by_height(here, w.origin_elevation + w.height(T[:, 0], T[:, 1]))
-        return trees.species(T, up, watered(T), np.clip(g1.sample(houses, T[:, 0], T[:, 1], 0) * 6, 0, 1), dark, rng, seen)
+        street = None
+        if r == 0:
+            i, j = (np.clip(np.rint(v).astype(int), 0, g0.n - 1) for v in g0.rc(T[:, 0], T[:, 1]))
+            street = planted * (np.isin(w.data["classes"][0][::2, ::2][i, j], (surface.ASPHALT, surface.PAVING)) & (settled(T) > .3))[:, None]
+        return trees.species(T, up, watered(T), settled(T), dark, rng, seen, street)
 
     measured, far = 0, {}
     for r, g in enumerate((g0, g1)):
@@ -799,6 +829,10 @@ def _trees(w: World):
         ok = ~built[0][r, c] & ~np.isin(ground, (surface.ASPHALT, surface.PAVING, surface.BED, surface.SNOW, surface.PITCH))
         T = np.vstack([T, np.column_stack([U, k, np.zeros(len(U))])[ok]]).astype(np.float32)
         w.note("undergrowth", "invented", "", f"{int(ok.sum()):,} saplings and tall shrubs under the near trees, where no survey sees")
+    T = T[~falls.struck(w, T[:, 0], T[:, 1], T[:, 3])]
+    if not len(T):
+        w.data["trees"] = np.zeros((0, 12), np.float32)
+        return
     y = w.height(T[:, 0], T[:, 1])
     snow = np.zeros(len(T), bool)
     for r, g in reversed(list(enumerate(w.grids))):
@@ -827,7 +861,7 @@ def _trees(w: World):
         green = np.clip((q[:, 1] - np.maximum(q[:, 0], q[:, 2])) / 0.02, 0, 1)[:, None]
         q = np.clip(q, 0.01, 0.14)
         col[m] = col[m] * (1 - 0.65 * green) + q * 0.65 * green
-    cast, held, tally = library.cast(T[:, :4], T[:, 4].astype(int), here, w.origin_elevation + y, watered(T), np.clip(g1.sample(houses, T[:, 0], T[:, 1], 0) * 6, 0, 1), rng)
+    cast, held, tally = library.cast(T[:, :4], T[:, 4].astype(int), here, w.origin_elevation + y, watered(T), settled(T), rng)
     w.data["library"], w.data["tree_names"] = held, tally
     if tally:
         few = [f"{n} {s:.0%}" for n, s in list(tally.items())[:8] if s >= .02]
@@ -838,7 +872,9 @@ def _trees(w: World):
     free = ~built[0][r, c] & ~np.isin(w.data["classes"][0][::2, ::2][r, c], (surface.ASPHALT, surface.PAVING, surface.BED, surface.PITCH))
     keep = free | (np.arange(len(P)) < len(T)) | ~g0.contains(P[:, 0], P[:, 1])
     P, i = P[keep], i[keep]
-    lift = np.where(np.arange(len(P)) < len(T), 0, w.height(P[:, 0], P[:, 1]) - w.height(T[i, 0], T[i, 1]))
+    P = trees.elbow_room(P, T[i, 4].astype(int), T[i, 5] == 0)
+    P, i = P[P[:, 3] > 0], i[P[:, 3] > 0]
+    lift = w.height(P[:, 0], P[:, 1]) - w.height(T[i, 0], T[i, 1])
     w.data["trees"] = np.column_stack([P[:, 0], y[i] + lift, P[:, 1:], T[i, 4], col[i], T[i, 5], snow[i], cast[i]]).astype(np.float32)
 
 
@@ -1115,24 +1151,25 @@ def _covers(w: World):
     w.data["covers"][0] = cov
 
 
-def again(w: World, shore: dict) -> bool:
-    """The place once more from what was gathered, with its shore as a photo has it. Only for the first photo: later ones find it as it is."""
+def again(w: World, **as_seen) -> bool:
+    """The place once more from what was gathered, with its shore (`strand`) or its river (`channel`) as a photo has it. Only for the first
+    photo: later ones find it as it is."""
     if getattr(w, "_fresh", None) is None:
         return False
     d = pickle.loads(w._fresh)
-    for k in ("wall_files", "witness"):
+    for k in ("wall_files", "witness", "strand", "channel"):
         if k in w.data:
             d["data"][k] = w.data[k]
     w.__dict__.clear()
     w.__dict__.update(d)
-    w.data["strand"] = shore
+    w.data.update(as_seen)
     build(w)
     return True
 
 
 def build(w: World, log=None) -> World:
     log = log or Log()
-    fresh = pickle.dumps({k: v for k, v in w.__dict__.items() if k[0] != "_"}, 5) if not w.data.get("strand") else None
+    fresh = pickle.dumps({k: v for k, v in w.__dict__.items() if k[0] != "_"}, 5) if not (w.data.get("strand") or w.data.get("channel")) else None
     roads.settle(w, log)
     aboard = _afloat(w)
     for r, scope in ((0, "near"), (1, "mid")):
@@ -1148,7 +1185,8 @@ def build(w: World, log=None) -> World:
     _covers(w)
     quays.stand(w)
     coast.shape(w)
-    w._fresh = fresh if w.data["sea"].get(0) is not None else None  # one photo of the shore may ask for it all again (strand.py)
+    # one photo of the shore may ask for it all again (strand.py), and one of a river as it ran long ago (channel.py)
+    w._fresh = fresh if w.data["sea"].get(0) is not None or (w.when.year < datetime.now().year - 15 and w.data["near"].get("water")) else None
     _stubs(w)
     _standing(w)
     _squares(w)
@@ -1185,6 +1223,7 @@ def build(w: World, log=None) -> World:
     _classes(w)
     log("ground painted")
     column.find(w, log)
+    blocks.crags(w)
     relief.settle(w)
     w.data.pop("lay")
     if strata.lay(w):

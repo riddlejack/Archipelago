@@ -4,6 +4,7 @@ import {
   Fn, abs, attribute, cameraPosition, dFdx, dFdy, dot, exp2, float, floor, fract, int, length, log2, max, mix, normalize, oneMinus, positionWorld, pow, property, select, smoothstep, step, texture, transformNormalToView, varying, vec2, vec3, vec4,
 } from './nodes';
 import { solid } from './casters';
+import { RockLight, keeps } from './rock-light';
 import type { Source, WorldDoc } from './load';
 import type { Afar, ColumnDoc } from './afar';
 import type { CliffTile } from './cliff-sums';
@@ -141,13 +142,13 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
   const mat = solid(new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }));
   const { paint, nk, way, who } = skin;
   const S = seen ? d.stone! : null;
-  const pN = property('vec3', 'cN'), pR = property('float', 'cR'), pA = property('float', 'cA'), pL = property('float', 'cL');
+  const pN = property('vec3', 'cN'), pR = property('float', 'cR'), pA = property('float', 'cA'), pL = property('float', 'cL'), pW = property('vec3', 'cW'), pC = property('vec3', 'cC'), pO = property('vec3', 'cO'), pS = property('float', 'cS');
   mat.colorNode = Fn(() => {
     const p = vec3(skin.at).toVar(), n = normalize(nk.xyz).toVar(), dist = length(p.sub(cameraPosition)).toVar();
     // far off the mesh is coarser than the survey, which then says how the rock is cut up
     const open = float(1).toVar();
     if (finer) {
-      const known = finer.lay(p.xz, n, open, finer.within(p.xz).mul(smoothstep(250, 900, dist)).mul(0.8));
+      const known = finer.lay(p.xz, n, open, finer.within(p.xz).mul(smoothstep(250, 900, dist)).mul(d.blocks ? 0.15 : 0.8)); // (the faces of its blocks are the mesh's own)
       open.assign(known.sky);
       n.assign(known.n);
     }
@@ -196,6 +197,10 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
     }
     pN.assign(looks);
     pA.assign(hollow.mul(lies));
+    pS.assign(1);
+    pW.assign(G ? skin.gk.xyz : nk.xyz);
+    pC.assign(paint.rgb.mul(paint.rgb));
+    pO.assign(col);
     return vec4(col, 1);
   })();
   // a shadow map's cells grow with distance, as the steps of the rock do: ask a little way out from the face
@@ -205,7 +210,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
   mat.roughnessNode = pR;
   mat.aoNode = pA;
   mat.metalnessNode = float(0);
-  if (G && sun) mat.receivedShadowNode = ((shade: N) => shade.mul(pL)) as never;
+  keeps(mat, pS, () => new RockLight({ wall: pW, rock: pC, own: pO, open: pA, shade: pS, lit: pL }));
   return mat;
 }
 

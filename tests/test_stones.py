@@ -33,7 +33,7 @@ def test_whoever_scanned_it_is_thanked():
 
 
 def test_a_maps_words_find_their_kind():
-    for words, kind in {"Half Dome Granodiorite": "granite", "Port Campbell Limestone": "limestone", "Coconino Sandstone": "sandstone", "Tertiary basic extrusive rocks, basalt": "basalt", "Dachstein limestone": "karst", "mica schist": "slate", "Zumaia flysch": "slate"}.items():
+    for words, kind in {"Half Dome Granodiorite": "granite", "Port Campbell Limestone": "limestone", "Coconino Sandstone": "sandstone", "Tertiary basic extrusive rocks, basalt": "basalt", "Dachstein limestone": "karst", "mica schist": "slate", "Zumaia flysch": "turbidite"}.items():
         assert stones.named(words) == kind, words
     assert stones.named("open water") is None
 
@@ -58,6 +58,14 @@ def test_soft_limestone_lies_low_and_hard_limestone_stands_in_mountains(monkeypa
         w = place(-38.6656, 143.105, (.331, .294, .202), .4, [])
         w.grids, w.origin_elevation, w.ground = [grid], 5., [np.linspace(0, tall, 200)[None].repeat(200, 0)]
         assert stones.choose(w)[0] == kind
+
+
+def test_a_stair_of_flat_beds_is_not_karst(monkeypatch):
+    monkeypatch.setattr(rock, "named", lambda *a: [])
+    w = place(36.0591, -112.1093, (.30, .27, .22), 1., [])
+    assert stones.choose(w)[0] == "karst"
+    w.data["column"] = dict(beds=[1])
+    assert stones.choose(w)[0] != "karst"
 
 
 def test_a_wall_hardly_seen_has_its_rocks_colour(monkeypatch):

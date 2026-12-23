@@ -12,7 +12,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, bigwall, bridges, buildings, calm, cliffs, close, column, dress, facing, floor, folk, geo, lanes, library, life, paving, plants, relief, squeeze, stones, surface, tufts, unfold, upright, water
+from . import __version__, bigwall, bridges, buildings, calm, cliffs, close, column, dress, facing, floor, folk, geo, lanes, library, life, paving, plants, relief, squeeze, stones, surface, touches, tufts, unfold, upright, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -49,10 +49,10 @@ class Writer:
 
 def _colour(w: World, W: Writer, r: int) -> str:
     c = dress.dress(w.data["colours"][r], w.data["classes"][r], dress.tints(w.data.get("seen", {}), w.data.get("witness")))
-    if r == 1 and w.data.get("aerial_round") is not None:
-        c = surface.sharper(c, w.data["aerial_round"], w.grids[r].cell)
     if r == 1:
         c = column.paint(w, w.grids[1], w.ground[1], c, w.data["classes"][1])
+    if r == 1 and w.data.get("aerial_round") is not None:
+        c = surface.sharper(c, w.data["aerial_round"], w.grids[r].cell)
     if r < 2:
         c = surface.earthly(c, w.data["classes"][r])
     return W.image(f"colour{r}", srgb8(c), 90 if r != 1 else 84)
@@ -62,6 +62,11 @@ def growing(w: World, W: Writer, doc: dict) -> None:
     """Trees and low plants, without those a photo has shown are not there (unfold.py)."""
     T, tint = w.data["trees"], dress.tints(w.data.get("seen", {}), w.data.get("witness"))
     grown = len(T)
+    if any(m.get("kinds") for m in w.data.get("gone", {}).values()):
+        T = T.copy()
+        for m in w.data["gone"].values():
+            if q := m.get("kinds"):  # of the kind and in the light a photo has them (needles.py)
+                T[q["at"][:, None], [4, 5, 6, 7, 8, 11]] = q["look"]
     if grown and (more := [m["stood"] for m in w.data.get("gone", {}).values() if m.get("stood") is not None and m["stood"].shape[1] == T.shape[1]]):
         T = np.concatenate([T, *more])  # what an old photo saw standing
     if grown and (more := upright.hung(w)) is not None:
@@ -78,7 +83,7 @@ def growing(w: World, W: Writer, doc: dict) -> None:
         for m in w.data.get("gone", {}).values():
             if "share" in m:
                 size[:grown] = np.minimum(size[:grown], m["share"])
-        rec["a"] = np.column_stack([np.clip(T[:, 3] * size * 3, 1, 255), np.clip(T[:, 4] * unfold.slim(size) * 20, 1, 255), T[:, 5], rng.integers(0, 256, len(T))]).astype(np.uint8)
+        rec["a"] = np.column_stack([np.clip(T[:, 3] * size * 3, 1, 255), np.clip(T[:, 4] * unfold.slim(size, T[:, 3], T[:, 4]) * 20, 1, 255), T[:, 5], rng.integers(0, 256, len(T))]).astype(np.uint8)
         rec["c"][:, :3] = srgb8(T[:, 6:9] * tint.get("trees", 1))
         if T.shape[1] > 9:  # how far a far one stands from the next, metres, and 128 if snow lies under it
             rec["c"][:, 3] = np.clip(np.rint(T[:, 9]), 0, 127) + 128 * (T[:, 10] > 0)
@@ -198,6 +203,8 @@ def _street(w: World, s, c: str, over, q) -> dict:
         out["o"] = way
     if s.props.get("apart"):
         out["f"] = 1  # through open country, no town near
+    if any(f.props.get("class") in ("university", "college", "hospital") and f.geom.distance(shapely.Point(q[len(q) // 2, 0], q[len(q) // 2, 2])) < 12 for f in w.data["near"].get("land_use", [])):
+        out["u"] = 1  # on a campus the wires went under the ground long ago
     if section := (lanes.on_bridge(w, s) if over else None) or s.props.get("section"):
         out["x"] = section
     if over:
@@ -219,10 +226,14 @@ def _things(w: World) -> list:
     out = []
     g = w.grids[0]
     broad = shapely.union_all([q.buffer(.3) for q, t in stairs.things(w) if t["wide"] > 8])  # wide steps before a church: a post mapped to a few metres does not stand on them
+    told = [q for q in w.data.get("lamps") or [] if g.contains(q[0], q[1], 3)]
+    out += [["lamp", round(x, 2), round(float(w.height(x, z)[0]), 2), round(z, 2), how] for x, z, how in told]
     for f in w.data["near"].get("infrastructure", []):
         if broad.contains(f.geom):
             continue
         k = POINTS.get(f.props.get("class"))
+        if k == "lamp" and any(math.hypot(f.geom.centroid.x - x, f.geom.centroid.y - z) < 7 for x, z, _ in told):
+            continue  # the same one, put down by somebody who looked closer
         if k and f.geom.geom_type == "Point" and g.contains(f.geom.x, f.geom.y, 3):
             out.append([k, round(f.geom.x, 2), round(float(w.height(f.geom.x, f.geom.y)[0]), 2), round(f.geom.y, 2)])
     return out
@@ -310,6 +321,8 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
         doc["era"] = year
     doc["views"] = w.data.get("views") or []
     doc["stands"] = w.data.get("stands") or []
+    if (bays := w.data.get("bays")) is not None and len(bays := bays[bays[:, 3] != 0]):  # those that stood empty need nobody
+        doc["bays"] = [[round(float(x), 2), round(float(z), 2), round(float(a), 3), int(f)] for x, z, a, f in bays]
     doc["weather"] = w.data.get("weather")
     doc["air"] = w.data.get("air")
     doc["toward_sun"] = w.data.get("toward_sun")
@@ -347,6 +360,11 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
         doc["bridges"] = held
     doc["roads"], doc["traffic"] = asdict(lanes.look(w)), lanes.facts(w)
     doc["streets"], doc["things"], doc["labels"] = _streets(w), _things(w), _labels(w)
+    if told := w.fact("walk.lamps") if hasattr(w, "fact") else None:  # which lamps stand along the footpaths, where somebody has looked
+        doc["lamps"] = told.value
+    if told := touches.stories(w):
+        doc["stories"] = told
+        w.note("stories", "mapped", "whoever looked after this place", f"{len(told)} of them; each says in its touch where it was read")
     doc["peaks"] = [dict(name=p["name"], x=round(p["x"], 1), y=round(p["y"], 1), z=round(p["z"], 1), elevation=p.get("elevation")) for p in w.data["peaks"]]
     if w.data.get("screens"):
         doc["screens"] = [[round(float(v), 2) for v in q] for q in w.data["screens"]]

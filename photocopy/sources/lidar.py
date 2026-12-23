@@ -17,6 +17,7 @@ from pyproj import Transformer
 from .. import net
 from ..geo import Frame
 from ..raster import Grid, fill
+from . import indiana
 
 BOUNDARIES = "https://raw.githubusercontent.com/hobu/usgs-lidar/master/boundaries/resources.geojson"
 CREDIT = ("USGS 3D Elevation Program LiDAR point clouds (public domain)", "https://registry.opendata.aws/usgs-lidar/")
@@ -31,6 +32,8 @@ class Survey:
     url: str
     year: int
     density: float
+    credit: tuple = CREDIT
+    held: tuple | None = None  # where a state's own files lie, for those that are no octree
 
 
 def surveys(frame: Frame) -> list[Survey]:
@@ -49,7 +52,17 @@ def surveys(frame: Frame) -> list[Survey]:
         out.append(Survey(p["name"], p["url"], max(years, default=2008), p["count"] / max(area, 1)))
     # a sparse new flight is worth less than a dense one a few years older
     out.sort(key=lambda s: -(s.year + 6 * math.log2(max(min(s.density, 24), 0.2))))
+    try:
+        if q := indiana.find(frame.lat, frame.lon):
+            out.insert(0, Survey(q[0].split("/")[2], "", 2026, 24, indiana.CREDIT, q))
+    except net.Unavailable:
+        pass
     return out
+
+
+def wide(all_: list[Survey], survey: Survey) -> Survey:
+    """The survey to look farther afield with: an octree can be read coarsely, a state's files only whole."""
+    return next((s for s in all_ if s.held is None), survey) if survey.held else survey
 
 
 @dataclass
@@ -68,6 +81,10 @@ class Points:
 
 def fetch(survey: Survey, frame: Frame, half: float, spacing: float, cx: float = 0, cz: float = 0, budget: int = 60_000_000) -> Points:
     """Points within a square, down to the octree level whose spacing is at least as fine as asked."""
+    if survey.held:
+        if half > indiana.MOST:
+            raise net.Unavailable(f"{survey.name} is too fine for so wide a stretch")
+        return Points(*indiana.points(frame, *survey.held, half, cx, cz))
     base = survey.url.rsplit("/", 1)[0]
     ept = net.get_json(survey.url)
     crs = ept["srs"].get("wkt") or f"{ept['srs']['authority']}:{ept['srs']['horizontal']}"

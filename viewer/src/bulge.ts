@@ -15,6 +15,7 @@ export interface Broad { heights: Float32Array; /** those of the kind's other sq
 
 const HOPS = 12; // corners from an open edge that still feel it
 const SLANT = 0.6; // how far it may stand out for each metre from there
+const ROUNDS = 5, RISE = 0.45; // how often corners are eased against each other, and how much further out one may stand for each metre to the next
 /** The share of that it is given at so many metres from the edge: right under a brink a push outward goes nowhere but into the air, and whoever stands on top sees its back, a pale sail over the turf. */
 export const ease = (far: number) => smooth(0, 5, far);
 
@@ -80,7 +81,7 @@ function stands(b: Broad, { wave, billow, rag }: ReturnType<typeof greys>): (x: 
   const L = b.turns ? undefined : b.lie, M = b.metres;
   const face = (x: number, y: number, z: number, T: number[], B: number[], over: number, h: Read, h2: Read) => {
     if (L) {
-      const p = L[0] * T[0] + L[1] * T[1] + L[2] * T[2], q = L[0] * B[0] + L[1] * B[1] + L[2] * B[2], long = Math.hypot(p, q), k = smooth(0.05, 0.25, long), e = Math.max(long, 0.02);
+      const p = L[0] * T[0] + L[1] * T[1] + L[2] * T[2], q = L[0] * B[0] + L[1] * B[1] + L[2] * B[2], long = Math.hypot(p, q), k = smooth(0.02, 0.08, long), e = Math.max(long, 0.02);
       let u = (p / e) * k, v = (q / e) * k + 1 - k;
       const s = Math.hypot(u, v) || 1;
       u /= s; v /= s;
@@ -219,6 +220,24 @@ export function bulge({ tiles, broad: b, noise, falls }: BulgeAsk): (CliffTile &
       out[k] = Math.min(Math.max(0, high(x, y, z, nx, ny, nz, level) - foot) * b.depth * 0.8 * much, room);
     }
     for (let k = 0; k < n; k++) if (who[k] >= 0) shared[who[k]] = Math.min(shared[who[k]], out[k]);
+  }
+  // No corner stands out much further than the next one: where the slots and edges of the great step came through as walls of their own, the finer rock laid on them
+  // was bent round corners sharper than it could follow, and stood there as torn flakes
+  for (let hop = 0; hop < ROUNDS; hop++) {
+    for (const { P, I, who, out, n } of all) {
+      for (let k = 0; k < n; k++) if (who[k] >= 0) out[k] = shared[who[k]];
+      for (let i = 0; i < I.length; i += 6) {
+        const v = round(I, i);
+        for (let e = 0; e < 4; e++) {
+          const p = v[e], q = v[(e + 1) % 4];
+          if (out[p] === out[q]) continue;
+          const most = RISE * Math.hypot(P[p * 3] - P[q * 3], P[p * 3 + 1] - P[q * 3 + 1], P[p * 3 + 2] - P[q * 3 + 2]);
+          out[p] = Math.min(out[p], out[q] + most);
+          out[q] = Math.min(out[q], out[p] + most);
+        }
+      }
+      for (let k = 0; k < n; k++) if (who[k] >= 0) shared[who[k]] = Math.min(shared[who[k]], out[k]);
+    }
   }
   const done = all.map(({ g, P, n, who, far, out }) => {
     const G = g.gk!;

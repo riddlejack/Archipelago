@@ -1,0 +1,56 @@
+from datetime import datetime, timezone
+from types import SimpleNamespace as NS
+
+import numpy as np
+import shapely
+
+from photocopy import harbour
+
+
+class Grid:
+    n, cell, half, cx, cz = 256, 1.0, 128.0, 0.0, 0.0
+
+    def centres(self):
+        a = np.arange(256) - 127.5
+        return np.meshgrid(a, a)
+
+    def rc(self, x, z):
+        return np.asarray(z) + 127.5, np.asarray(x) + 127.5
+
+
+def cove(open_sea: bool):
+    """A basin 60 m wide with a town round it, or a straight shore."""
+    g = Grid()
+    x, z = g.centres()
+    wet = (np.abs(x) < 30) & (z > -40) & (z < 60) if not open_sea else z > 0
+    ground = np.where(wet, -4.0, 1.5).astype(np.float32)
+    dry = [shapely.box(a, b, a + 9, b + 9) for a in range(-110, 110, 14) for b in range(-110, 100, 14)]
+    houses = [NS(geom=q, props={}) for q in dry if not wet[max(int(q.bounds[1] + 115), 0):int(q.bounds[3] + 140), max(int(q.bounds[0] + 115), 0):int(q.bounds[2] + 140)].any()]
+    notes = []
+    return NS(data=dict(near=dict(building=houses, segment=[], land_use=[]), wet={0: wet}, water_sea=[wet]), grids=[g], ground=[ground], origin_elevation=0.0, when=datetime(2026, 5, 1, tzinfo=timezone.utc),
+              frame=NS(lat=44.1, lon=9.7), place={"country": "IT"}, note=lambda *a: notes.append(a)), wet
+
+
+def test_boats_lie_in_shelter_and_keep_clear(monkeypatch):
+    monkeypatch.setattr(harbour.facades, "region", lambda *a: "italy")
+    monkeypatch.setattr(harbour.surface, "rasterize", lambda shapes, g: np.any([shapely.contains_xy(q, *g.centres()) for q, _ in shapes], axis=0).astype(int))
+    w, wet = cove(False)
+    harbour.moor(w)
+    got = [b for b in w.data["boats"] if not b["ashore"]]
+    assert len(got) > 8
+    for b in got:
+        r, c = w.grids[0].rc(b["at"][0], b["at"][2])
+        assert wet[int(round(float(r))), int(round(float(c)))]
+    p = np.array([[b["at"][0], b["at"][2]] for b in got])
+    d = np.hypot(*(p[:, None] - p[None]).transpose(2, 0, 1)) + np.eye(len(p)) * 99
+    assert d.min() > 5
+    w, _ = cove(True)
+    harbour.moor(w)
+    assert not [b for b in w.data["boats"] if not b["ashore"]]
+
+
+def test_a_boat_floats_at_its_line():
+    for look in range(6):
+        k = harbour.boat(dict(at=(0.0, -3.0, 0.0), way=(1.0, 0.0), long=5.0, ashore=False, look=look, kind="south"))
+        y = np.asarray(k.P)[:, 1]
+        assert y.min() < -3.0 < y.max() < -1.0 and len(k.T) < 1500

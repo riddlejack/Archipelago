@@ -39,11 +39,14 @@ Python 3.11 or later and about 6 GB of free memory. No accounts, no keys, no gra
 - **Start from a place alone.** With no photo, it looks out from a hundred spots nearby, keeps the five with the best view, names what they face and opens at the first.
 - **See its real colours.** Most photos worth keeping have been edited. On their own spot they look as you left them; draw the photo off, step away or press C, and the edit comes off with it.
 - **Leave the people in.** Whoever was in the picture goes on standing there, cut out, in the real place.
-- **Ride through it.** Press R and you are on a bicycle, or on the scooter most people there ride, with the real hills under you and the traffic of that country round you. V shows you from behind, G lets it find its own way along the streets.
+- **Ride through it.** Press R and you are on a bicycle, or on the scooter most people there ride, with the real hills under you and the traffic of that country round you. V shows you from behind, G lets it find its own way along the streets. A phone on the bars shows the streets around you, the name of the one you are on and your speed.
 - **Ride on.** Come near the edge of one place while its neighbour is in the atlas, and you go over into the next without a stop.
 - **Hear it.** Press M: the cars that are there, that country's sirens, that region's birds at that hour, leaves, rain, sea, bells. None of it is a recording.
 - **Move the sun.** The light is the true light for that hour, day and spot. So are the moon and the dark.
 - **Let the day pass.** Press T and a whole day goes by in twenty-four minutes.
+- **Find stories.** Something true that happened on a corner is told when you come by, on foot or on wheels, and gold dots on the phone show where more are waiting. You and your agents write them, one line each, with where it was read.
+- **Run errands.** Press E and somebody a few streets away is waiting for flowers, soup or a forgotten key. The way there shows on your phone, along the real streets, and they wave from the kerb when you come. It works in every town.
+- **Film your ride.** Press J while riding and again to stop: the clip is saved with its sound, ready to share.
 - **Let it rain.** Press K: the streets darken, puddles gather where the ground is low, and every lamp and lit window stands in them upside down.
 - **Hold the shutter open.** Press L and fifteen seconds of the place go into one picture: water turns smooth and cars draw lines of light. A photo that was itself a long exposure is met with one just as long.
 - **Go back.** An old photo of a street takes down the towers built since, and one of a valley cuts its woods back to the height they had and plants again the ones that have gone. Black and white works too: the photo stays grey, the place has its colours.

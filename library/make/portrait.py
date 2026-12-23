@@ -91,7 +91,7 @@ def shots(path: str, out: str, views: list[str], px: int = int(os.environ.get('P
     leafy = P[np.linalg.norm(P[:, :2], axis=1) > R * .55]
     leafy = leafy[leafy[:, 1] < -R * .3] if (leafy[:, 1] < -R * .3).any() else leafy
     for v in views:
-        fine = float(os.environ.get("FINE", 2)) if v in ("twig", "crown") else 1  # needles are thinner than a pixel, and what takes the grain out would smear them together
+        fine = float(os.environ.get("FINE", 2)) if v != "whole" else 1  # needles are thinner than a pixel, and what takes the grain out would smear them together
         s.render.resolution_x = s.render.resolution_y = round(px * fine)
         s.cycles.samples = max(4, round(samples / 2)) if fine > 1 else samples
         cam.data.clip_start = .1

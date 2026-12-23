@@ -21,6 +21,8 @@ CUT = {
     "travertine": dict(skin="ashlar", families=["church", "civic"], regions=["IT", "VA"], both=True),
     "portland-stone": dict(skin="ashlar", families=["church", "civic", "office grid", "stone pier tower"], regions=["GB", "IE"], both=True),
     "limestone-ashlar": dict(skin="ashlar"),
+    "indiana-rock-face": dict(skin="ashlar", places=["US-IN"]),
+    "indiana-limestone": dict(skin="ashlar", places=["US-IN"]),
     "granite-ashlar": dict(skin="ashlar", families=["church", "civic", "stone pier tower"], regions=["US", "CA", "NO", "SE", "FI"], both=True),
     "rubble": dict(skin="rubble"),
     "dry-stone": dict(skin="drystone", regions=["GB", "IE", "NO"]),
@@ -86,7 +88,8 @@ def dress(w, doc: dict, out) -> int:
         year = fa.SINCE.get(family, OLD)
         roof = SKINS.get(int(F[i, 7])) or COVERS.get(int(F[i, 50]))
         for side, skin, share in ((0, SKINS.get(int(F[i, 3])), seen[i]), (1, roof, roofs[i] * .5)):
-            told = said.get(m["spans"][i][0], {}).get("laid") if side == 0 else None
+            told = said.get(m["spans"][i][0], {}).get("covered" if side else "laid")
+            told = told if told in kinds() and kinds()[told]["for"]["skin"] == skin else None
             tone = tuple(np.maximum(np.round(np.array(F[i, :3], float), 2), .01).tolist()) if side == 0 and skin in COLOURED else None
             fit = (told,) if told else suited(skin, family, cc, year, tone) if skin else ()
             want[side].append((skin, fit))

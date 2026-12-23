@@ -139,7 +139,7 @@ export function patches(doc: SnowDoc, p: N, seen: N, steep: N, stands: N, gully:
 /** How much scrub stands on open ground too far off for plants of their own, in shares of the squares below that have a bush: on scrub, on soil and
  *  gravel, on rock, on grass. */
 const SCRUBBY: Record<string, readonly [number, number, number, number]> = {
-  desert: [0.75, 0.55, 0.5, 0.35], mediterranean: [0.95, 0.45, 0.4, 0.2], steppe: [0.95, 0.2, 0.2, 0.25], alpine: [0.6, 0.12, 0.12, 0.05], heath: [0.7, 0.15, 0.1, 0.05], boreal: [0.7, 0.2, 0.15, 0.08],
+  desert: [0.95, 0.8, 0.6, 0.6], mediterranean: [0.95, 0.45, 0.4, 0.2], steppe: [0.95, 0.2, 0.2, 0.25], alpine: [0.6, 0.12, 0.12, 0.05], heath: [0.7, 0.15, 0.1, 0.05], boreal: [0.7, 0.2, 0.15, 0.08],
   temperate: [0.8, 0.2, 0.15, 0.05], tropic: [0.9, 0.4, 0.3, 0.1],
 };
 /** a square's side in metres, what of 5.2 m of a bush's breadth it has, its colour, and the share of the ground they cover where every square has one */
@@ -179,7 +179,7 @@ export function scrub(climate: string, sun: N, p: N, n: N, eye: N, foot: N, kind
     const fine = smoothstep(0.5, 0.12, foot.div(of.w)).mul(step(1e-3, best)).toVar();
     If(fine.greaterThan(0.01), () => {
       const at = of.xy.div(of.w).toVar(), tufts = texture(noiseTexture(), at.mul(vec2(0.42, 0.34)).add(of.z.mul(vec2(7.3, 3.1)))).toVar();
-      best.mulAssign(mix(float(1), smoothstep(0.0, 0.10, length(at).oneMinus().sub(tufts.g.sub(0.28).mul(0.9)).add(0.06)), fine));
+      best.mulAssign(mix(float(1), smoothstep(0.0, 0.10, length(at).oneMinus().sub(tufts.g.sub(0.28).mul(0.7)).add(0.12)), fine));
       lit.assign(mix(float(1), tufts.r.sub(0.5).mul(2.2).add(tufts.b.sub(0.5).mul(1.2)).add(at.y.mul(0.35)).add(1).clamp(0.25, 1.9), fine));
     });
     // from low down they stand one behind another, and hide the ground between them long before each can be told from the next

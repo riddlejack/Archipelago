@@ -130,6 +130,7 @@ export class Plants {
   /** the share of the low bushes that stand where nothing taller was measured */
   private sparse = 1;
   private tops: { x: number; z: number; cell: number; n: number; on: Uint8Array }[] = [];
+  private byHand: readonly (readonly number[])[] = [];
   private shown: readonly (readonly [number, number, number, number])[] = [];
   private dry = false;
   private stands: NonNullable<WorldDoc['stands']> = [];
@@ -189,6 +190,8 @@ export class Plants {
     const leaf = d.bushes.find((b) => b.form !== 'sage')?.leaf ?? [0.04, 0.07, 0.02];
     p.kind('litter', 12, [1, 1, 1], null, { per: { [FOREST]: 0.55 }, h: [0.75, 1.35], reach: 38, slope: 44, clear: 0.4 });
     p.kind('sapling', 14, leaf, null, { per: { [FOREST]: 0.035 }, h: [0.6, 2.6], reach: 120 });
+    p.byHand = (d.set?.at ?? []).map(([k, ...at]) => [k + p.kinds.length, ...at]);
+    d.set?.kinds.forEach((b, i) => p.kind(b.form, 311 + i * 23, b.colour ?? b.leaf, b.bloom ?? null, { per: {}, h: b.h, wide: b.colour ? undefined : b.wide, slope: 70, reach: 90, clear: 0 }, b.colour ? (b as Bloom) : undefined, undefined, true));
     if (d.garden && garden) {
       const side = Math.floor((p.ground.half * 2) / PLOT);
       p.planted = new Float32Array(garden);
@@ -329,10 +332,21 @@ export class Plants {
       const near = Math.min(...ways.map(tall)), fit = ways.filter((v) => tall(v) < near + 0.05);
       out[k].push(x, g.height(x, z) - 0.02 * h, z, h, spin, by, light, fit[Math.floor(Math.abs(spin) * 97) % fit.length], g.height(x + 0.5, z) - g.height(x - 0.5, z), g.height(x, z + 0.5) - g.height(x, z - 0.5));
     }
-    for (const [x, z, h, broad] of this.shown) {
-      if (Math.floor((x - g.x0) / PLOT) !== i || Math.floor((z - g.z0) / PLOT) !== j || g.classAt(x, z) < 0 || g.built(x, z) || g.nearWater(x, z) < 0.2) continue;
+    for (const q of this.shown) {
+      const [, , h, broad] = q;
+      let [x, z] = q;
+      if (Math.floor((x - g.x0) / PLOT) !== i || Math.floor((z - g.z0) / PLOT) !== j) continue;
+      // one that hangs over a drop has its foot in the turf behind the edge
+      for (let n = 0; n < 5 && g.slope(x, z) > 1.2; n++) {
+        const a = g.height(x + 0.3, z) - g.height(x - 0.3, z), b = g.height(x, z + 0.3) - g.height(x, z - 0.3), l = Math.hypot(a, b) || 1;
+        x += (a / l) * 0.2; z += (b / l) * 0.2;
+      }
+      if (g.classAt(x, z) < 0 || g.built(x, z) || g.nearWater(x, z) < 0.2) continue;
       const r = mulberry(Math.round(x * 100) * 7919 + Math.round(z * 100)), k = which(h, g.classAt(x, z), x, z, r());
       if (k >= 0) put(k, x, z, Math.min(h, this.kinds[k].h[1] * 1.45), r, broad, true);
+    }
+    for (const [k, x, z, h] of this.byHand) {
+      if (Math.floor((x - g.x0) / PLOT) === i && Math.floor((z - g.z0) / PLOT) === j) put(k, x, z, h, mulberry(Math.round(x * 100) * 7919 + Math.round(z * 100)), 0, true);
     }
     if (this.scanned) {
       // where the laser met something low, stand a bush that tall

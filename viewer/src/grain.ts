@@ -36,7 +36,8 @@ const GREAT = 5.3, FAR = 70; // from afar the greatest square is drawn so many t
 export interface Spot { p: N; n: N; g?: N; b?: N; p2?: N; n2?: N; /** which way the moved mesh truly stands, all its relief in it and smooth from corner to corner */ s2?: N; /** steps of `p2` to the next pixels, which cannot be asked for inside a branch */ d2?: [N, N];
   /** where it was before its big forms moved it (bulge.ts), which way it faced, and the steps to the next pixels there: the broadest size is read from
    *  there, the forms being its own. All that is finer lies on the wall as it now stands, or it would be pulled out long on their flanks */ was?: { p: N; g: N; dx: N; dy: N };
-  /** it lies on the wall and is no part of it: every size goes by how the face truly stands */ loose?: boolean }
+  /** it lies on the wall and is no part of it: every size goes by how the face truly stands */ loose?: boolean;
+  /** open ground, at any slant: dressed from a side that leans back with it, or the great sizes are combed out downhill */ ground?: boolean }
 
 /** One way of looking at a wall: `T` runs along the picture, `B` up it. */
 interface Side { w: N; T: N; B: N; uv: N }
@@ -100,8 +101,8 @@ export class Grain {
   private along(T: N, B: N): { T: N; B: N } {
     if (!this.lie || this.turns) return { T, B };
     const b = vec3(...this.lie), q = vec2(dot(b, T), dot(b, B)).toVar(), u = q.div(max(length(q), 0.02)).toVar();
-    // (a plane that is itself a bed shows none)
-    u.assign(normalize(mix(vec2(0, 1), u, smoothstep(0.05, 0.25, length(q)))));
+    // (a plane that is itself a bed shows none; one that is nearly so still has them the way they lie, or level stripes would cross a bare slab)
+    u.assign(normalize(mix(vec2(0, 1), u, smoothstep(0.02, 0.08, length(q)))));
     return { T: T.mul(u.y).sub(B.mul(u.x)).toVar(), B: T.mul(u.x).add(B.mul(u.y)).toVar() };
   }
 
@@ -146,18 +147,20 @@ export class Grain {
       stands = at.s2 ?? at.n2;
       // (in the sides of a deep pit a facet can stand far from what its corners say, and is dressed by itself: a chip shows less than a smear)
       const flat = normalize(cross(dx, dy)).toVar(), turn = dot(flat, stands).toVar();
-      stands = select(abs(turn).lessThan(0.86), flat.mul(select(turn.lessThan(0), float(-1), float(1))), stands).toVar();
+      stands = select(abs(turn).lessThan(0.6), flat.mul(select(turn.lessThan(0), float(-1), float(1))), stands).toVar();
       ledge = smoothstep(0.78, 0.6, abs(dot(stands, face))).toVar();
       grad.assign(at.n.sub(at.n2).mul(ledge));
     }
-    // (the great sizes go by how it stands from corner to corner, not by each triangle of it, or they lie in shards: but the triangle has the say in whether
-    // that is so at all. In a crease its corners look the same way and it does not, and a picture laid their way would be drawn out long)
-    const round = at.s2 ?? at.b, flat = normalize(cross(dx, dy)).toVar(), leant = float(0).toVar(), turned = vec3(face).toVar();
-    if (!at.loose) If(abs(dot(flat, face)).lessThan(0.7), () => {
-      leant.assign(1);
-      flat.mulAssign(select(dot(flat, round ?? stands).lessThan(0), float(-1), float(1)));
-      turned.assign(select(abs(dot(flat, round ?? stands)).greaterThan(0.7), round ?? stands, flat));
-    });
+    // The great sizes go by how it stands from corner to corner, not by each triangle of it, or they lie in shards: where that is far from how the wall was, the
+    // picture is laid its way, up to a ragged edge. But in a crease the corners look one way and the triangle between them another, and has the say
+    const round = at.s2 ?? at.b, leant = float(at.ground ? 1 : 0).toVar(), turned = vec3(face).toVar();
+    if (!at.loose && round) {
+      const rag = texture(noiseTexture(), vec2(p.x.add(p.y.mul(0.7)), p.z.sub(p.y)).div(1.9)).level(0).b.sub(0.5).mul(0.24).toVar();
+      If(abs(dot(round, face)).add(rag).lessThan(0.72), () => {
+        const flat = normalize(cross(dx, dy)).toVar();
+        If(abs(dot(flat, round)).greaterThan(0.5), () => { leant.assign(1); turned.assign(round); });
+      });
+    }
     face = turned;
     const last = this.steps.length - 1, fine = pick(this.sides(p, stands, true)), now = at.loose ? fine : pick(this.sides(p, face, leant)), here = [dx, dy];
     this.steps.forEach((s, i) => If(show[i].greaterThan(0.01), () => {
@@ -220,12 +223,12 @@ export class Grain {
     return { tint, grad, open, rough: float(this.rough).sub(smoothstep(1, 1.6, tint.g).mul(0.05)), lit: lit.mul(1 - THROWN).add(THROWN) };
   }
 
-  /** Where a corner of a mesh that faces `face` goes, its neighbours being `gap` metres off: moved by the ledges and blocks alone, which way the face looks there, softly
+  /** Where a corner of a mesh that faces `face` goes, its neighbours being `gap` metres off: moved along `way` by the ledges and blocks alone, which way the face looks there, softly
    *  (`n2`) and as it truly stands (`s2`), and how far the skin lifts it from that. Nothing that is coarser than what was measured (`known`), and `much` of it all. */
-  lift(p: N, n: N, face: N, foot: N, gap: N, known: N, much: N): { p2: N; n2: N; s2: N; skin: N } {
+  lift(p: N, n: N, face: N, way: N, slopes: N, foot: N, gap: N, known: N, much: N): { p2: N; n2: N; s2: N; skin: N } {
     const show = this.shows(foot).map((q) => q.toVar()), p2 = vec3(p).toVar(), n2 = vec3(n).toVar(), skin = float(0).toVar(), all = vec3(0).toVar();
     const last = this.steps.length - 1, U = normalize(select(abs(face.y).lessThan(0.9), vec3(face.z, 0, face.x.negate()), vec3(1, 0, 0))).toVar(), W = cross(face, U).toVar();
-    const wall = [vec3(0), U, W].map((q, i) => this.sides(i ? p.add(q.mul(gap)) : p, face));
+    const wall = [vec3(0), U, W].map((q, i) => this.sides(i ? p.add(q.mul(gap)) : p, face, slopes));
     this.steps.forEach((s, i) => i > 0 && If(show[i].greaterThan(0.01), () => {
       const g = vec3(0).toVar(), level = max(log2(max(gap.div(s.metres / 1024), 1)), 0).toVar(), coarse = log2(max(known.mul(2.5).div(s.metres / 1024), 1)).toVar();
       // how high it stands, dressed from these sides; `lean` asks for its slope as well
@@ -249,7 +252,7 @@ export class Grain {
         const h = high(wall[0], true);
         // as steep as corners so far apart can stand, where one bay goes over to the next as well as within it
         all.addAssign(U.mul(high(wall[1], false).sub(h)).add(W.mul(high(wall[2], false).sub(h))).div(gap).mul(by));
-        p2.addAssign(n.mul(h.mul(by)));
+        p2.addAssign(way.mul(h.mul(by)));
         n2.assign(normalize(n2.sub(g.sub(n.mul(dot(g, n))).mul(by).mul(select(known.greaterThan(0), float(0.3), float(1))))));
       } else skin.assign(high(this.sides(p2, n2, true), false).mul(by));
     }));

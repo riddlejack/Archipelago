@@ -216,7 +216,8 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> np.ndarray:
             words = [v for v in look.words if v in ("STOP", "ALTO", "PARE", "停", "止まれ", "SLOW")] or ["STOP"]
             if words[0] != "SLOW" and luck(q, 11) < (.55 if w.place.get("cc") == "US" else .45 if w.place.get("cc") in ("JP", "MX", "BR") else .15):
                 r = mine[-1 if keep * toward > 0 else 0]
-                _word(P, q, "止まれ" if w.place.get("cc") == "JP" else words[0], at + away * 2.2, (r[0] + r[1]) / 2, toward, .3 + .3 * q.age, min(2.0, (r[1] - r[0]) * .62))
+                word = "止まれ" if w.place.get("cc") == "JP" else words[0]
+                _word(P, q, word, at + away * (6.8 if word == "止まれ" else 3.9), (r[0] + r[1]) / 2, toward, .3 + .3 * q.age, min(2.0, (r[1] - r[0]) * .62))
 
     # ---- lines along the road
     for q in [*streets, *decks]:
@@ -474,13 +475,19 @@ def _word(P: Paint, q: Way, word, s, t, d, wear, wide) -> None:
     cell = min(wide / max(n, 2.2), .62) if not tall else 1.3
     high, stroke = 2.4 if not tall else 1.5, .11 if n > 1 else .15
     for i, ch in enumerate(word):
-        x0 = (-n * cell / 2 + i * cell + cell * .12) if not tall else -cell / 2
+        x0 = (-n * cell / 2 + i * cell + cell * .15) if not tall else -cell / 2
         y0 = i * 1.9 if tall else 0
         for line in GLYPHS[ch].split("|"):
             p = [tuple(map(float, v.split(","))) for v in line.split()]
             for (a, b), (c, e) in zip(p, p[1:]):
-                k = cell * (.76 if not tall else 1) / 4
-                P.put(q, s + d * (y0 + b / 6 * high), t + d * (x0 + a * k), s + d * (y0 + e / 6 * high), t + d * (x0 + c * k), stroke, "white", wear)
+                k = cell * (.7 if not tall else 1) / 4
+                v, u = np.array([y0 + b / 6 * high, x0 + a * k]), np.array([y0 + e / 6 * high, x0 + c * k])
+                l = math.dist(u, v)
+                v, u = v - (u - v) / l * stroke * .3, u + (u - v) / l * stroke * .3  # so that strokes meet at their corners
+                n_ = max(1, math.ceil(l / .5))  # in short pieces, which lie on the road as it bends
+                for f in range(n_):
+                    o, z = v + (u - v) * f / n_, v + (u - v) * (f + 1) / n_
+                    P.put(q, s + d * o[0], t + d * o[1], s + d * z[0], t + d * z[1], stroke, "white", wear, along=l * f / n_)
 
 
 def _bicycle(P: Paint, q: Way, s, t, d, wear) -> None:

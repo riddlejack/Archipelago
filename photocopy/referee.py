@@ -96,6 +96,8 @@ def look(new: bytes, path: str, now: bytes | None = None, base: bytes | None = N
         ask.append("there is an improved place on this spot already, under another name")
     if any("gathering" in t for t in news):
         ask.append("it tells of an event, which no picture can prove")
+    if any("story" in t for t in news):
+        ask.append("it tells a story, which somebody has to read and look up")
     return dict(state="draw", why=[], ask=ask, text=text, news=news, gone=gone, met=len(met), id=path[6:-11], path=path, first=ours is None)
 
 
@@ -117,7 +119,7 @@ def _targets(w, touches: list[dict]) -> list[dict]:
     out = []
     for i, t in enumerate(touches):
         k = earth.kind(t)
-        if k == "fact":
+        if k in ("fact", "story"):  # neither stands anywhere to be seen
             continue
         own = None
         if k == "road" and not earth.spots(t):
@@ -236,7 +238,7 @@ def stands(w, touches: list[dict], view: dict | None = None, most: int = VIEWS) 
     finally:
         w.data.pop("_painted")
     known = {q["touch"] for q in T}
-    outside = [i for i, t in enumerate(touches) if "fact" not in t and i not in known]
+    outside = [i for i, t in enumerate(touches) if "fact" not in t and "story" not in t and i not in known]
     of = lambda s, name: sum(v for k, v in s.items() if k == name or name.endswith(".family") and k.startswith(name.partition(".")[0] + "."))
     dim = [i for i, t in enumerate(touches) if "fact" in t and t["fact"].partition(".")[0] in ("house", "flats", "road") and t["fact"] != "house.plot" and max((of(s, t["fact"]) for s in shown), default=0) < .002]
     return out[:most], sorted([*left, *outside]), dim
@@ -309,7 +311,7 @@ def draw(job: dict, home: Path, out: Path, soft: bool = False, at_once: int = 2,
     lost = {k: json.loads((out / k / "left-out.json").read_text(encoding="utf-8")) for k in sides}
     left = [v for v in lost["after"] if v not in lost["before"]]  # what a neighbour's touches missed is not this sender's doing
     (out / "left-out.json").write_text(json.dumps(left, ensure_ascii=False, indent=1), encoding="utf-8")
-    doc = dict(id=job["id"], views=views, unseen=unseen, dim=dim, left_out=len(left), bytes=[_weight(out / k) for k in sides], seconds=[round(t) for t in took], photos=have, ground=ground(place["at"], home))
+    doc = dict(id=job["id"], of=hashlib.sha256(job["text"].encode()).hexdigest(), views=views, unseen=unseen, dim=dim, left_out=len(left), bytes=[_weight(out / k) for k in sides], seconds=[round(t) for t in took], photos=have, ground=ground(place["at"], home))
     (out / "drawn.json").write_text(json.dumps(doc, indent=1))
     return doc
 
@@ -403,7 +405,7 @@ def said(place: dict, news: list[dict]) -> list[str]:
     """Every word of a stranger's that somebody may read one day."""
     out = [place["name"]] + [s[k] for s in place.get("sources") or [] for k in ("for", "url") if k in s]
     for t in news:
-        out += [str(t[k]) for k in ("road", "thing", "gathering", "plant", "why") if k in t]
+        out += [str(t[k]) for k in ("road", "thing", "gathering", "plant", "story", "title", "why") if k in t]
     return list(dict.fromkeys(out))
 
 

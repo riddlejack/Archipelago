@@ -210,13 +210,13 @@ function bloom(b0: Bloom, seed: number): Plant {
     g.tube(path, thick, thick * 0.6, 4, stem, 0.7);
     if (b.form === 'thistle') {
       leaves(path, 13, 0.22, 0.13, 0.25);
-      thistleHead(top, up, 1, 0.8, 0.02);
-      for (let k = 0; k < 9; k++) { // branches lift their heads to about the same height, lower ones shorter of it
+      thistleHead(top, up, 1, r(), 0.02); // (the one at the top opens first, and is the first to be done)
+      for (let k = 0; k < 13; k++) { // branches lift their heads to about the same height, lower ones shorter of it
         const from = path[1 + (k % 3)].clone().lerp(path[2 + (k % 3)], r()), b2 = k * GOLDEN + 1, out = 0.10 + r() * 0.17, end = new V(from.x + Math.cos(b2) * out, Math.min(1, from.y + 0.24 + r() * 0.34), from.z + Math.sin(b2) * out), arm = bend(r, from, end, 3, 0.02);
-        g.group(0.03 + k * 0.05, from);
+        g.group(0.03 + k * 0.035, from);
         g.tube(arm, thick * 0.6, thick * 0.42, 3, stem, 0.7);
         leaves(arm, 3, 0.10, 0.12, 0.45);
-        thistleHead(end, end.clone().sub(arm[2]).normalize(), 0.6 + r() * 0.45, r(), 0.04 + k * 0.05);
+        thistleHead(end, end.clone().sub(arm[2]).normalize(), 0.6 + r() * 0.45, r(), 0.04 + k * 0.035);
       }
     } else if (b.form === 'spike') {
       leaves(path, 7, 0.26, 0.10, 0.4);

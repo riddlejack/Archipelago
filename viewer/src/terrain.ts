@@ -1,7 +1,7 @@
 // The ground: three rings of survey, near to horizon, drawn as patches that get finer toward the eye.
 import * as THREE from 'three/webgpu';
 import {
-  Discard, Fn, If, abs, atan, attribute, cameraPosition, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, int, ivec2, length, max, min, mix, mod, normalize, oneMinus, positionLocal, positionWorld,
+  Discard, Fn, If, abs, atan, attribute, cameraPosition, clamp, cos, cross, dFdx, dFdy, dot, exp2, float, floor, fract, int, ivec2, length, log2, max, min, mix, mod, normalize, oneMinus, positionLocal, positionWorld,
   property, select, sin, smoothstep, step, strewn, texture, textureLoad, transformNormalToView, uniformArray, vec2, vec3, vec4,
 } from './nodes';
 import type { Ring, Source, WorldDoc } from './load';
@@ -377,7 +377,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       const on = max(is(6), smoothstep(0.80, 0.68, n.y.add(at)).mul(oneMinus(wood)).mul(oneMinus(grown))).mul(oneMinus(laid)).toVar();
       If(on.greaterThan(0.02), () => {
         const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5)).toVar();
-        const r = grain.lay({ p, n }, dx, dy, foot, float(0), null);
+        const r = grain.lay({ p, n, ground: true }, dx, dy, foot, float(0), null);
         tint.assign(mix(tint, r.tint, on));
         rel.mulAssign(oneMinus(on));
         rough.assign(mix(rough, r.rough, on));
@@ -389,7 +389,18 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     const base = finer ? finer.colour(p.xz, seen) : seen;
     const col = (lying ? mix(mix(base, M.self.rgb, M.self.a), mix(base, O.self.rgb, O.self.a), k) : base).mul(tint).mul(big).toVar();
     // gravel is stone, whatever little grows in it that the picture from the air has mixed with it
-    col.assign(mix(col, vec3(1.06, 1, 0.90).mul(col.dot(vec3(0.3, 0.6, 0.1))), step(abs(here.sub(7)), 0.5).mul(near).mul(0.7)));
+    const stones = step(abs(here.sub(7)), 0.5).toVar();
+    col.assign(mix(col, vec3(1.01, 1, 0.985).mul(col.dot(vec3(0.3, 0.6, 0.1))), stones.mul(near).mul(0.7)));
+    // and past the last one drawn by itself they are still told apart, as light and dark no broader than a pixel or two. The eye looks
+    // along the ground, so a pixel is long and narrow: as wide as it is narrow is how fine they are, and three looks go down its length
+    const told = stones.mul(smoothstep(16, 45, dist)).mul(smoothstep(900, 350, dist)).toVar();
+    If(told.greaterThan(0.01), () => {
+      const flat = length(dx.xz).lessThan(length(dy.xz)), slim = select(flat, dx.xz, dy.xz), long = select(flat, dy.xz, dx.xz).toVar();
+      const wide = log2(clamp(length(slim).mul(1.1), 0.03, 1.2)).toVar(), whole = floor(wide).toVar();
+      const at = (l: N) => { const t = exp2(l).mul(256), look = (k: number) => texture(noiseTexture(), p.xz.add(long.mul(k)).div(t)).level(0).a; return look(-0.33).add(look(0)).add(look(0.33)).div(3).sub(0.5); };
+      const grain = mix(at(whole), at(whole.add(1)), fract(wide)).toVar();
+      col.mulAssign(min(grain, grain.mul(2.9)).add(0.04).mul(told).add(1)); // what shows is the dark between them, more than any bright stone
+    });
     if (marks) {
       const m = texture(marks, uv).mul(crisp ? smoothstep(120, 190, dist) : float(1)).toVar(); // near by it is laid as strips (paving.ts)
       const worn = smoothstep(0.25, 0.65, texture(noiseTexture(), p.xz.div(3.1)).b).mul(0.5).add(0.5);

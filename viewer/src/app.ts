@@ -195,6 +195,7 @@ export class App {
     this.pipeline.outputNode = vec4(this.photo.print((this.temporal ? this.temporal.picture(screenUV) : develop(p)).rgb).rgb, 1);
     this.resize();
     this.light();
+    if (this.q.has('hold') || this.q.has('still')) await this.screens.here; // a script waits for what the lit boards show
     this.ready = true;
   }
 
@@ -212,6 +213,8 @@ export class App {
 
   /** the moment the sky is set to, once somebody has moved the clock */
   ms = 0;
+  /** The sun alone, between one step of a passing day and the next. */
+  creep(ms: number): void { this.sky.turn(sun(this.doc.anchor.lat, this.doc.anchor.lon, ms)); }
   /** Move the clock. The sky is worked out at once; the light it throws round corners follows when the hand rests, or while the
    *  day passes by itself (`slowly`) every other second. */
   time(ms: number, exact = false, slowly = false): void {
@@ -436,8 +439,8 @@ export class App {
   /** A photo out of a window stands inside a house: draw what lies beyond its walls, until the camera has left them behind. */
   private lean(): void {
     const own = this.photo.current?.pose, c = this.camera;
-    // with the nose against a cliff its blocks stand nearer than anything else may; a depth kept the other way round loses nothing by it
-    const least = this.cliffs.near?.squares && this.renderer.reversedDepthBuffer ? NEAR / 5 : NEAR;
+    // in the saddle one's own hands and sleeves are nearer than that too; with the nose against a cliff its blocks stand nearer than anything else may; a depth kept the other way round loses nothing by it
+    const least = (this.cliffs.near?.squares || blind.value > 0) && this.renderer.reversedDepthBuffer ? NEAR / 5 : NEAR;
     const near = own?.clear ? Math.max(least, own.clear - Math.hypot(c.position.x - own.position[0], c.position.y - own.position[1], c.position.z - own.position[2])) : least;
     if (Math.abs(near - c.near) < 1e-3) return;
     c.near = near;
@@ -574,12 +577,28 @@ export class App {
     return out;
   }
 
+  /** Draw what the glass and metal of a street mirror, if it is due (probe.ts), and leave the world to be set right for the eye. */
+  private reflect(way: unknown, open: boolean): void {
+    const p = this.sky.street, c = this.camera.position, still = this.posing || open || this.q.has('still') || !this.open;
+    if (!p || way === undefined || this.q.get('probe') === 'off') return;
+    const high = this.doc.buildings ? c.y - this.terrain.height(c.x, c.z) : null, n = p.due(c, high, still, !!this.water.mirrors);
+    if (!n) return;
+    const also = this.camera.userData.also, whole = still || n > 1;
+    const look = whole ? (v: THREE.PerspectiveCamera): void => { this.terrain.update(v); this.trees.update(v); this.plants.update(v); this.rocks.update(v); } : null;
+    if (whole) for (const q of [this.bridges, this.paving]) q.behind(null);
+    this.scene.updateMatrixWorld();
+    this.shaders.again(() => p.draw(this.scene, c, n, this.sky.exposure, [this.sky.dome, this.sky.dark.stars, this.water.group, this.life.group, ...this.plants.grass, ...this.street.movers], look, way));
+    this.camera.userData.also = also;
+    if (whole) this.seen.land = -1;
+  }
+
   draw(): void {
     this.lean();
     const e = this.exposing;
     // the frame's own way of seeing materials is there once it has been drawn once
     const way = this.temporal ? (this.world as unknown as { _contextNodeCache: { context: unknown } | null })._contextNodeCache?.context : null;
     const full = this.q.get('mirror') === 'full'; // still water mirrors all of the world, and always, for comparing
+    this.reflect(way, !!e && e.n === 0);
     this.water.plan(this.camera, way !== undefined, !!e, full);
     if (e) this.clock = e.from + (e.seconds * e.n) / e.frames;
     else if (!this.q.has('hold') && !this.q.has('still') && !this.posing) this.clock = performance.now() / 1000 - this.lost;

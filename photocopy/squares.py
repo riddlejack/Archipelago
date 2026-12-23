@@ -56,6 +56,20 @@ def find(w, plan, kinds: dict, pick) -> list[tuple]:
     return keep
 
 
+def apart(some: list, taken: list) -> list:
+    """Outlines, each without what lies under `taken` or under one before it: two stones cannot lie in one place."""
+    out = []
+    whole = lambda g: g if g.is_valid else g.buffer(0)  # a strip along a tight bend crosses itself
+    some = [(whole(g), laid) for g, laid in some]
+    held = np.asarray([whole(g) for g in taken if not g.is_empty] + [g for g, _ in some], object)
+    tree, first = shapely.STRtree(held), len(held) - len(some)
+    for i, (g, laid) in enumerate(some):
+        hit = [k for k in tree.query(g, predicate="intersects") if k < first + i] if not g.is_empty else []
+        q = g.difference(shapely.union_all(held[hit])) if hit else g
+        out += [(p, laid) for p in getattr(q, "geoms", [q]) if p.geom_type == "Polygon" and p.area > .15]
+    return out
+
+
 FUEL = ("gas_station", "fueling_station", "truck_gas_station")
 
 

@@ -14,8 +14,8 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from scipy import ndimage
 
-from . import bigwall, column, panels, relief, stones, strata, surface, upright
-from .raster import Grid, fill
+from . import bigwall, blocks, column, panels, relief, stones, strata, surface, upright
+from .raster import Grid, closed, fill
 
 STEEP = (.85, 1.35)  # a slope is a face from here (40 degrees) and wholly one from here (53)
 STOOD = 9.0  # metres round the photographer that stay plain ground
@@ -319,7 +319,7 @@ def raw(w) -> np.ndarray | None:
         green = 2 * a[..., 1] - a[..., 0] - a[..., 2] > .1 * a.sum(-1)
         lum = ndimage.gaussian_filter(lum, 1 / g.cell)
         m = by & ((s > .4) & (lum > 1.08 * usual) & ~green | (s > .5) & (lum < .6 * usual) & ~green | (s > .9))  # pale, or in its own shade
-    m = ndimage.binary_closing(m, iterations=max(1, round(2 / g.cell))) & ~wet & (s > .3)
+    m = closed(m, max(1, round(2 / g.cell))) & ~wet & (s > .3)
     lab, n = ndimage.label(m, np.ones((3, 3)))
     if not n:
         return None
@@ -410,7 +410,7 @@ def find(w) -> None:
         leaf = leaf[0] if r == 0 else over_sheet(w, leaf[1])
         if leaf is not None:
             no |= (ndimage.gaussian_filter(leaf.astype(np.float32), 5 / g.cell) > .45) & (s < 2.4)
-        m = ndimage.binary_closing(m & ~no, iterations=1) & ~no
+        m = closed(m & ~no, 1) & ~no
         gap, n = ndimage.label(~m)  # a shelf in the middle of a face is part of it
         shelf = (np.bincount(gap.ravel()) * g.cell**2 < 500)[gap] & ~m & ~no
         m |= shelf
@@ -516,7 +516,7 @@ def _unit(a: np.ndarray) -> np.ndarray:
 
 
 # how much of a wall of each kind stands in courses, whatever the land behind it says: lava lies in flows, and lime and sand were laid down in beds
-COURSES = dict(basalt=.55, sandstone=.55, limestone=.5, karst=.3, tuff=.4, conglomerate=.35, chalk=.3)
+COURSES = dict(turbidite=.5, basalt=.55, sandstone=.55, limestone=.5, karst=.3, tuff=.4, conglomerate=.35, chalk=.3)
 
 
 class Rock:
@@ -1157,6 +1157,9 @@ def _steps(w, first: np.ndarray, x: np.ndarray, z: np.ndarray, far: np.ndarray, 
         if (area / v**2).sum() * 1.9 < MOST:
             break
         k *= 1.1
+    for q in w.data.get("rounds") or []:  # a stack stands against the sky, and each ledge of it is a step in its outline
+        near = np.hypot(x - q["x"], z - q["z"]) < q["reach"] + np.where(first, 24, 64) * 1.42
+        v = np.where(near, np.minimum(v, np.maximum(far * .0012, .5)), v)
     return v
 
 
@@ -1201,6 +1204,7 @@ def _leave(w, face: dict, land: Grid) -> None:
 def skin(w, log=None) -> None:
     """Mesh every face near enough to matter: `w.data["cliffs"]`, and the ground drawn back behind them, `w.data["under"]`."""
     w.data["cliffs"], w.data["under"], w._brink, w._green = [], {}, None, None
+    w.data.pop("blocks", None)
     face = w.data["cliff"]
     if not any(face[r].any() for r in SHEETS):
         return
@@ -1307,6 +1311,9 @@ def skin(w, log=None) -> None:
         return got
     with ThreadPoolExecutor(4) as ex:
         tiles = [q for q in ex.map(one, zip(jobs, v)) if q is not None]
+    if rock.stone is None:  # (what was photographed breaks as it does there)
+        tiles = blocks.set_out(tiles, rock.lie, None if rock.lie or rock.courses < .1 else rock.dip)
+        w.data["blocks"] = True
     if w.data.get("upright") and not w.data.get("column") and b >= .5:
         _follow(w, tiles)
     w.data["cliffs"] = [q for q in (_tucked(w, q) for q in tiles) if q is not None]
@@ -1332,7 +1339,7 @@ def _follow(w, tiles) -> None:
     k = int(44 / g.cell) | 1
     lo, hi = ndimage.minimum_filter(a, k), ndimage.maximum_filter(a, k)
     on = (flat > .7) & (top - a > .15) & (top - a < 6) & (hi - lo > 14) & (top - lo > .62 * (hi - lo)) & (top < hi + .5)
-    on = ndimage.binary_opening(ndimage.binary_closing(on, iterations=2) & np.isfinite(top), iterations=1)
+    on = ndimage.binary_opening(closed(on, 2) & np.isfinite(top), iterations=1)
     level = (w.data["cliff_steep"][0] < .05) & (a - lo > .62 * (hi - lo))
     lab, n = ndimage.label(on | level)  # only what the clifftop goes on into, not a ledge in the wall
     on &= np.isin(lab, np.unique(lab[level & ndimage.binary_dilation(on, iterations=2)]))
@@ -1447,5 +1454,5 @@ def pack(w, out) -> dict | None:
         stone["way"] = out.bin("c_way", np.vstack(way).T)
         if "walls" in stone:
             stone["walls"]["who"] = out.bin("c_who", np.vstack(who).T)
-    return dict(bedded=round(rock.bedded, 2), beds=out.bin("c_bed", rock.strip()), pile=PILE, dip=[round(q, 4) for q in rock.dip],
+    return dict(bedded=round(rock.bedded, 2), **(dict(blocks=True) if w.data.get("blocks") else {}), beds=out.bin("c_bed", rock.strip()), pile=PILE, dip=[round(q, 4) for q in rock.dip],
                 weak=[[round(float(v), 2) for v in q] for q in rock.weak], layers=[[round(float(a), 2), round(float(b), 2)] for a, b in zip(rock.top, rock.hard)], **(dict(lie=[round(q, 4) for q in rock.lie]) if rock.lie else {}), tiles=meta, position=out.bin("c_pos", split(P)), normal=out.bin("c_nor", np.vstack(nor).T), colour=paint(w, out), quads=out.bin("c_quad", I), **(dict(stone=stone) if stone else {}))

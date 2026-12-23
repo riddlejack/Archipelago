@@ -399,6 +399,18 @@ def test_a_bush_the_photo_shows_is_planted_and_a_wall_is_not():
     assert len(U.bushes(u | dict(land=near * 2), world)) == len(B)  # (a network that takes a near bank for a far one is no reason to clear it)
 
 
+def test_what_stands_on_a_lip_is_not_planted_on_the_slope_behind_it():
+    from types import SimpleNamespace
+
+    c = Camera(width=1000, height=750, pitch=-12, f=800)
+    ground = lambda x, z, what="top": np.where(np.asarray(z, float) > -7, 0.0, np.maximum(-12.0, (np.asarray(z, float) + 7) * .8))
+    near = np.zeros((750, 1000), np.float32)
+    (a, b), _ = c.project(np.array([[0, 0, -5.], [0, .8, -6.6]]))
+    near[int(b[1]):int(a[1]), 300:700] = .2  # a clump, from its foot to its twigs
+    B = U.bushes(dict(near=near, leafy=np.ones((750, 1000), np.float32), flat=np.zeros((750, 1000), bool), camera=c), SimpleNamespace(height=ground))
+    assert len(B) and B[:, 1].min() > -7.6
+
+
 def test_nothing_is_planted_that_hides_what_the_photo_shows():
     import base64
     from types import SimpleNamespace
@@ -417,3 +429,25 @@ def test_nothing_is_planted_that_hides_what_the_photo_shows():
     knee = np.frombuffer(base64.b64decode(leaves["tops"]), np.uint8).reshape(got["n"], got["n"])
     assert knee[int((-10 - got["z"]) / got["cell"]), int((1 - got["x"]) / got["cell"])] == round(U.KNEE * 20)
     assert at(3, -9.9) > 30 and at(0, 10) == 255  # as tall as it likes; and behind the photographer nobody knows
+
+
+def test_the_grass_cut_out_with_a_fence_stays_behind_and_the_rail_stands():
+    import cv2
+    from photocopy import unfold
+    from photocopy.camera import Camera
+    from types import SimpleNamespace
+    c = Camera(450, 300, y=1.7, f=350.0)
+    world = SimpleNamespace(height=lambda x, z, of=None: np.zeros(np.shape(x)))
+    q, alpha = np.zeros((300, 450), np.float32), np.zeros((600, 900), np.uint8)
+    image = np.full((600, 900, 3), (120, 110, 100), np.uint8)
+    leafy = np.zeros((300, 450), np.float32)
+    q[170:172, 50:400] = q[190:230, 50:400] = 1 / 8  # a rail, and the grass at the foot of the fence
+    q[40:230, 410:440] = 1 / 9  # a tall bush
+    leafy[165:235, 40:] = leafy[40:235, 405:] = 1
+    alpha[cv2.resize(q, (900, 600), interpolation=cv2.INTER_NEAREST) > 0] = 255
+    got = unfold._browsed(alpha, dict(camera=c, leafy=leafy, flat=np.zeros(q.shape, bool)), q, world, image)
+    assert (got[340:344, 100:800] > 0).all() and not got[376:464, 90:810].any() and (got[80:460, 824:876] > 0).all()
+    # seen through bars it is read as gate, but no wood is green
+    image[380:460, 100:800] = (120, 128, 70)
+    got = unfold._browsed(alpha, dict(camera=c, leafy=leafy * 0, flat=np.zeros(q.shape, bool)), q, world, image)
+    assert (got[340:344, 100:800] > 0).all() and not got[384:456, 110:790].any()

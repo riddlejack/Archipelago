@@ -17,7 +17,8 @@ from .surface import ASPHALT, BED, COBBLE, DECK, FIELD, FOREST, GRASS, GRAVEL, P
 
 KINDS = ("trees", "grasses", "shrubs", "flowers", "waterside")
 MOWN = 16  # the table's seventeenth row: grass that somebody cuts
-MOWN_USE = {"grass", "park", "garden", "lawn", "village_green", "cemetery", "grave_yard", "golf_course", "fairway", "recreation_ground", "playground"}
+MOWN_USE = {"grass", "park", "garden", "lawn", "village_green", "cemetery", "grave_yard", "golf_course", "fairway", "recreation_ground", "playground",
+            "university", "college", "school", "kindergarten", "hospital", "stadium", "track"}  # (and wherever somebody is paid to keep the grounds)
 
 # height m, blades (1 is a full sward), blade width mm, tussocks 0..1, bend, share in seed, share of dead straw, metres between rows
 #          hgt   full  mm   tuss  bend  seed  dry   rows
@@ -156,14 +157,14 @@ def shores(w, k: np.ndarray, c: np.ndarray) -> np.ndarray:
     lines = np.interp(level, np.arange(400), np.clip(rng.standard_normal(400), -1.6, 1.6)) * np.clip(.55 + .6 * up(_noise(shape, [int(18 * m), int(6 * m)], 33)), 0, 1.3)
     bar = np.clip(up(ndimage.gaussian_filter(stones.astype(np.float32), .7)) * 1.6 - .3, 0, 1) * (k != BED)
     F = up(feed)
-    grit = 1 + .10 * _noise(k.shape, [3, 1], 34)
+    grit = 1 + .06 * _noise(k.shape, [3, 1], 34)
     tone = np.clip(1 + .17 * lines, .6, 1.45) * np.clip(grit, .7, 1.4)
     silt = _step(.7, 1.3, lines)[..., None] * .55
     s = c * tone[..., None]
-    s = s * (1 - silt) + np.array([.225, .190, .138]) * silt
-    s = s * np.array([.97, 1., 1.06]) * (1 - .42 * np.exp(-up(over) / .16 - up(d) / 9))[..., None]
+    s = s * (1 - silt) + np.array([.225, .204, .170]) * silt
+    s = s * np.array([.97, 1., 1.06]) * (1 - .42 * np.exp(-up(over) / .06 - up(d) / 1.8))[..., None]
     # stones first, then scattered seedlings with the grit between them, and turf only at the very back
-    green = (_step(.74, 1.08, F + .16 * up(_noise(shape, [int(5 * m), 2], 35))) * .7)[..., None]
+    green = (_step(.58, 1.02, F + .16 * up(_noise(shape, [int(5 * m), 2], 35))) * .7)[..., None]
     s = s * (1 - green) + np.array([.100, .112, .052]) * np.clip(grit, .8, 1.25)[..., None] * green
     c = c * (1 - bar[..., None]) + s * bar[..., None]
     # and the grass behind it, wherever the river waters it, is brighter than ten-metre pixels can say
@@ -365,8 +366,12 @@ def ground(w) -> tuple[np.ndarray, int]:
     if cut:
         out[(rasterize(cut, g) > 0) & (out < 60)] = 254
     foot = [(p.buffer(.7), 1) for p, _, near in w.data.get("footprints", []) if near]
+    from . import things
+    foot += [(q.buffer(.7), 1) for q in things.solid(w, .2)]  # (the rim of a fountain looks to a laser like a hedge)
     if foot:
         out[rasterize(foot, g, all_touched=True) > 0] = 255
+    if walks := w.data.get("walks"):  # laid brick by brick, finer than the ground's classes know
+        out[rasterize([(q.buffer(.15), 1) for q in walks], g) > 0] = 255
     return out, n
 
 
@@ -502,6 +507,18 @@ def grow(w) -> None:
     w.note("grass, flowers and stones", "invented", "", "where each blade, bloom, bush, pebble, fallen twig and drift log stands, in the ground's measured colour")
 
 
+def by_hand(put: list[tuple], season: int) -> dict:
+    """Flowers and bushes that were each set in their place: their kinds, and for every one which of those it is, x, z and height."""
+    kinds = list(dict.fromkeys(q for q, *_ in put))
+    out = []
+    for q in kinds:
+        h = [v[3] for v in put if v[0] == q]
+        leaf, bloom = flora.dressed(q, season, 0)
+        look = _flowers([q], 0, season)[0] if q.flowers else bush(q.form, _calm(leaf), q.h, {}, q.wide, bloom, slope=60, name=q.name, latin=q.latin)
+        out.append(look | dict(h=(min(h), max(h) * 1.001), per={}))
+    return dict(kinds=out, at=[[kinds.index(q), round(x, 2), round(z, 2), round(h, 2)] for q, x, z, h in put])
+
+
 def pack(w, out) -> dict:
     """The bundle's `plants` field; `out` is the bundle's writer."""
     if "plants" not in w.data:
@@ -528,6 +545,8 @@ def pack(w, out) -> dict:
             for j in (-1, 0, 1):
                 low[r + i, c + j] = np.where(low[r + i, c + j] <= 250, 251, low[r + i, c + j])
         p["shown"] = [[round(float(v), 2) for v in q] for q in S]
+    if low_ones := [*(w.data.get("set") or []), *(q for m in w.data.get("gone", {}).values() for q in m.get("set") or [])]:  # and what somebody put by hand (touches.py)
+        p["set"] = by_hand(low_ones, p["season"])
     if tops := [m["ceiling"] for m in w.data.get("gone", {}).values() if m.get("ceiling")]:  # and no other bush hides what a photo shows
         p["ceiling"] = tops
     p["low"] = dict(file=out.bin("low", low), n=int(w.grids[0].n))

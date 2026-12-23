@@ -58,6 +58,7 @@ export class Marks {
       this.names.push({ e, at: new V(x, y, z), kind, weight, clear: 0, w: name.length * 6.6 + 14 });
     };
     for (const p of doc.peaks ?? []) add(p.name, 'peak', p.x, p.y, p.z, 3 + (p.elevation ?? 0) / 4000);
+    for (const s of doc.stories ?? []) if (s.title) add(s.title, 'spot', s.x, s.y + 2.2, s.z, 1.5);
     for (const l of doc.labels) if (!(doc.peaks ?? []).some((p) => p.name === l.name)) add(l.name, l.kind === 'building' ? 'building' : 'spot', l.x, l.y, l.z, l.kind === 'building' ? 2 : 1);
   }
 
