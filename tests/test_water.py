@@ -176,3 +176,41 @@ def test_a_reservoir_with_a_roof_on_it_shows_no_water():
     pond = lambda **tags: Feature(shapely.box(0, 0, 60, 60), dict(id="a", subtype="pond", source_tags=list(tags.items()) or None))
     assert not water.seen(pond(natural="water", covered="yes", water="reservoir")) and not water.seen(pond(location="underground"))
     assert water.seen(pond(natural="water", covered="no")) and water.seen(pond())
+
+
+def test_two_rings_of_a_river_meet_edge_to_edge(world, bundle):
+    import json
+    import shapely
+    from photocopy import squeeze
+    d = json.loads((bundle / "world.json").read_text(encoding="utf-8"))
+    q, r = d["water"], d["rings"][0]
+    read = lambda f, t: np.frombuffer(squeeze.unpack((bundle / f).read_bytes()), t).reshape(-1, 3)
+    T = read(q["position"], np.float32)[read(q["index"], np.uint32)][:, :, [0, 2]]
+    out = (np.maximum(abs(T[:, :, 0] - r["cx"]), abs(T[:, :, 1] - r["cz"])) > r["half"] + .05).any(1)  # what belongs to the outer rings
+    inside = np.maximum(abs(T[out][:, :, 0] - r["cx"]), abs(T[out][:, :, 1] - r["cz"])).min(1)
+    assert out.any() and not (inside < r["half"] - .05).any()
+
+
+def test_a_river_between_quays_lies_level_whatever_boats_the_survey_met_and_a_brook_still_falls():
+    rng = np.random.default_rng(2)
+    wet = np.zeros((300, 60), bool)
+    wet[:, 20:45] = True
+    along = np.arange(300)[:, None] * np.ones(60)
+    town = np.where(wet, -1.0 + .25 * np.repeat(rng.standard_normal(30), 10)[:, None], 3.0)
+    town[80:110, 20:45] += 2.5  # a barge from bank to bank, or a deck
+    lev, fx, fz = water._run(wet, town, 2.0)
+    assert np.ptp(lev[wet]) < .01 and -1.4 < lev[wet].mean() < -.7
+    lev, _, fz = water._run(wet, np.where(wet, .004 * 2 * along, 5.0) + .05 * rng.standard_normal(wet.shape), 2.0)
+    assert 1.8 < lev[290, 30] - lev[10, 30] < 2.8 and np.median(fz[wet]) < 0
+
+
+def test_a_river_runs_on_to_the_edge_of_its_ring():
+    from types import SimpleNamespace
+    from photocopy.raster import closed
+    hole = np.zeros((200, 200), bool)
+    hole[80:120] = True
+    seen = SimpleNamespace(measured=~hole)
+    lab, _ = water._dark(seen, hole.astype(int), np.zeros(hole.shape, np.float32), 1.0)
+    assert (lab[85:115] > 0).all()
+    hole[90:93, 50:53] = False  # and a gap is still closed
+    assert closed(hole, 2)[80:120].all() and not closed(hole, 2)[:80].any()

@@ -10,6 +10,7 @@ import math
 import re
 import traceback
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import shapely
@@ -188,7 +189,11 @@ class Ground:
 
 
 def ring(poly) -> list[float]:
-    """An outline in at most CORNERS corners, to a decimetre."""
+    """An outline in at most CORNERS corners, to a decimetre; of a shape in pieces (one cut by a street may come with stray lines), its largest."""
+    if poly.geom_type != "Polygon":
+        poly = max((q for q in shapely.get_parts(poly) if q.geom_type == "Polygon"), key=lambda q: q.area, default=None)
+    if poly is None or poly.is_empty:
+        return []
     e = shapely.Polygon(poly.exterior)
     for tol in (.4, .8, 1.5, 3, 5, 8, 13, 20, 35, 60):
         q = e.simplify(tol)
@@ -266,18 +271,22 @@ def tried(w, what: str, f, *a):
         return None
 
 
-def find(w, p, a, clock: dict, kin: list) -> list[dict]:
-    if not w.data.get("classes") or not w.grids:
-        return []
-    L = Ground(w)
-    S = Spots(L)
-    p.rng = np.random.default_rng(int(abs(p.lat) * 1e4) * 7 + int(abs(p.lon) * 1e4))
+def willing(p, a) -> tuple[float, float]:
+    """How many of those who would be out on the best of days are out at all in this weather, and how many of those who would sit about do."""
+    from .folk import ease, idle
     dry = float(np.interp(a.wet, [0, .15, .6, 2, 6], [1, .7, .35, .12, .04]))
     if a.snow and a.wet:
         dry = float(np.interp(a.wet, [0, .5, 2], [1, .7, .4]))
-    from .folk import ease, idle
-    p.out = float(ease(p, a).max()) * dry * float(np.interp(a.wind, [0, 9, 14, 20], [1, 1, .6, .2]))  # to be out at all
-    p.sit = float(idle(p, a).max()) * dry * float(np.interp(a.wind, [0, 5, 9, 14], [1, 1, .55, .1]))  # to sit about
+    return float(ease(p, a).max()) * dry * float(np.interp(a.wind, [0, 9, 14, 20], [1, 1, .6, .2])), float(idle(p, a).max()) * dry * float(np.interp(a.wind, [0, 5, 9, 14], [1, 1, .55, .1]))
+
+
+def find(w, p, a, clock: dict, kin: list, land: Ground | None = None) -> list[dict]:
+    if not w.data.get("classes") or not w.grids:
+        return []
+    L = land or Ground(w)
+    S = Spots(L)
+    p.rng = np.random.default_rng(int(abs(p.lat) * 1e4) * 7 + int(abs(p.lon) * 1e4))
+    p.out, p.sit = willing(p, a)
     p.off_work = (1.6 if p.rest else 1) * (1.25 if p.feast else 1)
     # people to a hectare of a good open place on a usual day: a village green to Hyde Park
     p.thick = float(np.interp(p.full, [0, .3, .6, 1], [.15, 1.2, 4, 11])) * float(np.interp(p.close, [0, .3, 1, 4], [.55, .8, 1, 1.7])) * (1.5 if p.part in ("south-asia", "east-asia", "africa", "south-east-asia") else 1)
@@ -288,6 +297,52 @@ def find(w, p, a, clock: dict, kin: list) -> list[dict]:
         tried(w, f.__name__, f, L, S, p, a, P)  # one odd outline on the map must not cost the rest
     p.throngs = tried(w, "gatherings", gatherings.find, w, L, p) or []
     return S.best()
+
+
+WARMTHS = (-10, 0, 10, 20, 30)  # what the warmest hour of a day feels like; viewer/src/folk.ts has the same
+
+
+def other_days(w, p, a, clock: dict, kin: list, spots: list[dict]) -> list[dict]:
+    """The same spots with how many each would have on a dry, calm day of every WARMTHS, at the time of year when that is usual (`by`), and after them those that only other days have:
+    nobody lies on a beach in January, but whoever turns the world to July should find them there."""
+    if not w.data.get("classes") or not w.grids:
+        return spots
+    m, land, said = a.month, Ground(w), list(w.receipt)
+    high = np.asarray(m["warm"]) + .5 * np.asarray(m["swing"])
+    out = [{**s, "by": [0.] * len(WARMTHS)} for s in spots]
+    where = [_middle(s) for s in out]
+    alike: dict[tuple, list[int]] = {}
+    for i, s in enumerate(out):
+        alike.setdefault(_sort(s), []).append(i)
+    for k, warmth in enumerate(WARMTHS):
+        near = [abs(high[i] - warmth) + .3 * min((i + 1 - p.month) % 12, (p.month - i - 1) % 12) for i in range(12)]
+        month = int(np.argmin(near)) + 1
+        white = warmth < 2 and bool(a.lies or m["warm"][month - 1] < 2)
+        then = SimpleNamespace(**{**vars(a), "feels": a.feels - a.feels.max() + warmth, "temp": a.temp - a.feels.max() + warmth, "warm": float(m["warm"][month - 1]), "wet": 0., "wind": min(a.wind, 4.), "sun": max(a.sun, .5), "snow": white, "lies": white})
+        found = tried(w, f"a day of {warmth} degrees", find, w, SimpleNamespace(**{**vars(p), "month": month, "throngs": [], "again": True}), then, clock, kin, land) or []
+        w.receipt[:] = said  # (what there is to say was said of the day itself)
+        had = set()
+        for s in found:
+            at = _middle(s)
+            near_by = [(float(np.hypot(*(where[i] - at))), i) for i in alike.get(_sort(s), []) if i not in had]
+            d, i = min(near_by, default=(1e9, -1))
+            if d > 25:
+                i = len(out)
+                out.append({**s, "n": 0, "by": [0.] * len(WARMTHS)})
+                where.append(at)
+                alike.setdefault(_sort(s), []).append(i)
+            had.add(i)
+            out[i]["by"][k] = s["n"]
+    more = sorted(out[len(spots):], key=lambda s: -max(s["by"]))
+    return out[:len(spots)] + more[:MOST // 2]
+
+
+def _sort(s: dict) -> tuple:
+    return tuple(s.get(k) for k in ("do", "hours", "kin", "wear", "sport", "name")) + ("at" in s,)
+
+
+def _middle(s: dict) -> np.ndarray:
+    return np.array(s["at"]).reshape(-1, 3)[:, :2].mean(0) if "at" in s else np.array(s.get("area") or s["line"]).reshape(-1, 2).mean(0)
 
 
 def places(L: Ground) -> dict[str, list]:
