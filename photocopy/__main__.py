@@ -413,6 +413,11 @@ def _clear(w, ident: str, up: dict | None, old: bool = False) -> bool:
     T = w.data["trees"]
     lost = unfold.gone(up, T, (w.data.get("scans") or [None])[0] is not None, old) if len(T) else np.zeros(0, bool)
     gone[ident] = dict(trees=lost, low=unfold.bare(up, w))
+    if old and len(T):  # the woods of its own day
+        share, lost = unfold.as_they_were(up, T, lost)
+        gone[ident].update(trees=lost, share=share)
+        if (n := int((share < .97).sum())):
+            print(f"  {n} trees no taller than they were then, {share[share < .97].mean():.0%} of today on average")
     print(f"  {int(lost.sum())} trees taken away where the photo sees past them")
     return True
 

@@ -245,7 +245,7 @@ def mountains(w, u: dict, image: np.ndarray, people: np.ndarray | None = None, n
         d = d.reshape(o.shape)
         rgb = cv2.remap(lin, X, R, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE).clip(1e-3, 1)
         good = known & (X > 1) & (R > 1) & (X < W - 2) & (R < H - 2) & (cv2.remap(clear.astype(np.float32), X, R, cv2.INTER_LINEAR) > .9)
-        good &= np.abs(np.log(cv2.remap(Z.astype(np.float32), (X + .5) * wd / W / k - .5, (R + .5) * h / H / k - .5, cv2.INTER_LINEAR) / np.maximum(d, 1))) < .06
+        good &= np.abs(np.log(np.maximum(cv2.remap(Z.astype(np.float32), (X + .5) * wd / W / k - .5, (R + .5) * h / H / k - .5, cv2.INTER_LINEAR), 1e-3) / np.maximum(d, 1))) < .06
         see = at[..., [0, 2]] - c.position[[0, 2]]
         across = np.abs((see * face[None]).sum(-1)) / np.maximum(np.hypot(see[..., 0], see[..., 1]), 1e-6)
         # a shelf, or a corner that is turned away, would be smeared over the wall

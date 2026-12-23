@@ -91,13 +91,13 @@
     {
      "metres": 9.18,
      "of": "Poly Haven, coastal_cliff_02",
-     "depth": 0.8371,
-     "level": 0.5079,
+     "depth": 0.8336,
+     "level": 0.5059,
      "files": {
       "colour": "limestone-wall.webp",
       "relief": "limestone-wall-relief.webp"
      },
-     "bytes": 755374
+     "bytes": 750182
     },
     {
      "metres": 1.8,
@@ -108,7 +108,7 @@
       "colour": "limestone-block.webp",
       "relief": "limestone-block-relief.webp"
      },
-     "bytes": 945870
+     "bytes": 945710
     },
     {
      "metres": 0.32,
@@ -119,7 +119,7 @@
       "colour": "limestone-skin.webp",
       "relief": "limestone-skin-relief.webp"
      },
-     "bytes": 534446
+     "bytes": 534478
     }
    ]
   },
@@ -214,13 +214,13 @@
     {
      "metres": 9.2,
      "of": "Poly Haven, marble_cliff_03",
-     "depth": 0.389,
-     "level": 0.555,
+     "depth": 0.3885,
+     "level": 0.5559,
      "files": {
       "colour": "sandstone-wall.webp",
       "relief": "sandstone-wall-relief.webp"
      },
-     "bytes": 588574
+     "bytes": 582440
     },
     {
      "metres": 1.83,
@@ -231,7 +231,7 @@
       "colour": "sandstone-block.webp",
       "relief": "sandstone-block-relief.webp"
      },
-     "bytes": 631496
+     "bytes": 631546
     },
     {
      "metres": 0.32,
@@ -242,7 +242,7 @@
       "colour": "sandstone-skin.webp",
       "relief": "sandstone-skin-relief.webp"
      },
-     "bytes": 436784
+     "bytes": 436486
     }
    ]
   },

@@ -109,7 +109,7 @@ export interface WorldDoc {
   /** c class, w width, n name, p x y z ..., o one way: 1 along the line, -1 against it */
   streets: { c: string; w: number; n: string | null; p: number[]; o?: -1 | 1; /** it runs over a bridge */ b?: 1 }[];
   /** the decks of bridges: x, y, z of the middle and half the width, station by station; and the two edges of the carriageway, metres to the right */
-  decks?: { p: number[]; road: [number, number] | null }[];
+  decks?: { p: number[]; road: [number, number] | null; /** for people only: cars go under it */ walk?: boolean; /** where on it one walks, if that is known: metres to the right */ foot?: [number, number] }[];
   things: [string, number, number, number][];
   labels: { name: string; kind: string; x: number; y: number; z: number }[];
   peaks?: { name: string; x: number; y: number; z: number; elevation: number | null }[];

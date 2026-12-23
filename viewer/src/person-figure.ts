@@ -60,7 +60,7 @@ export function overShoulder(f: Frame, heavy: number, more: number, p: THREE.Vec
 }
 
 /** Pictures of how cloth of a kind lies, one layer each: 0 is left for creases that repeat. */
-export const enum Fold { NONE, JEANS, KNEE, SLEEVE, ELBOW, TEE, SHIRT, ROBE, COAT, SKIRT, KNIT, VEIL, /** not a picture: a skirt's, twice round */ WIDE = 15 }
+export const enum Fold { NONE, JEANS, KNEE, SLEEVE, ELBOW, TEE, SHIRT, ROBE, COAT, SKIRT, KNIT, VEIL, JACKET, /** not a picture: a skirt's, twice round */ WIDE = 15 }
 export const FOLD_W = 256, FOLD_H = 512;
 /** Each after the other, four bytes a point, without the first layer. */
 export let folds: Uint8Array | null = null;
