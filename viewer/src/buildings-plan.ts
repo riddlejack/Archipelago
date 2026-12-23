@@ -26,11 +26,12 @@ export class Plan implements Built {
         const { min, max } = g.boundingBox;
         if (max.x < x0 || max.z < z0 || min.x > ring.cx + ring.half || min.z > ring.cz + ring.half) continue;
         const ix = g.index.array, P = g.attributes.position.array, K = g.attributes.nk.array;
-        for (let i = 0; i < ix.length; i += 3) if (K[ix[i] * 4 + 1] > 25) this.fill(P, ix[i] * 3, ix[i + 1] * 3, ix[i + 2] * 3, x0, z0);
+        for (let i = 0; i < ix.length; i += 3) if (K[ix[i] * 4 + 1] > 25 && K[ix[i] * 4 + 3] < 15) this.fill(P, ix[i] * 3, ix[i + 1] * 3, ix[i + 2] * 3, x0, z0);
       }
-      // a bridge is one can walk on, and under
+      // paving stones and planks (kinds from 15 on) are there to be walked on; so is a bridge, and under
       for (const { p } of decks) for (let i = 0; i + 7 < p.length; i += 4) {
-        const dx = p[i + 4] - p[i], dz = p[i + 6] - p[i + 2], l = Math.hypot(dx, dz) || 1, at = (e: 0 | 4, v: number): [number, number, number] => [p[i + e] - (dz / l) * v * (p[i + e + 3] + 1.5), 0, p[i + e + 2] + (dx / l) * v * (p[i + e + 3] + 1.5)];
+        const dx = p[i + 4] - p[i], dz = p[i + 6] - p[i + 2], l = Math.hypot(dx, dz) || 1, more = (e: 0 | 4): number => (e ? (i + 11 < p.length ? 0 : 1.5) : i ? 0 : -1.5) / l; // past its ends, through the walls it lands on
+        const at = (e: 0 | 4, v: number): [number, number, number] => [p[i + e] + dx * more(e) - (dz / l) * v * (p[i + e + 3] + 1.5), 0, p[i + e + 2] + dz * more(e) + (dx / l) * v * (p[i + e + 3] + 1.5)];
         const q = [...at(0, -1), ...at(4, -1), ...at(4, 1), ...at(0, 1)];
         this.fill(q, 0, 3, 6, x0, z0, 0);
         this.fill(q, 0, 6, 9, x0, z0, 0);

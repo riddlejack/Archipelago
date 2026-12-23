@@ -128,11 +128,12 @@ def _depth(arr):
         print(f"  the depth network could not be fetched, so the solver goes by edges alone: {e}")
 
 
-def _likely(arr):
+def _likely(arr, close=False):
     """What each part of the photo shows, or None without that network."""
     from . import parts
     try:
-        return parts.likely(arr, close=False)
+        v = None if close else parts.likely(arr, close=False)
+        return parts.likely(arr) if close or .04 < (v.argmax(-1) == parts.WATER).mean() else v  # a shore to go by is worth a closer look
     except Unavailable as e:
         print(f"  the network that names a photo's parts could not be fetched, so the solver goes without: {e}")
 
@@ -165,7 +166,7 @@ def _solve(w, path: Path, a):
     if not a.old and year < datetime.now().year - OLD:
         print(f"  taken in {year}: some of what the map shows may have been built since (as --old)")
         a = argparse.Namespace(**{**vars(a), "old": True})
-    who, ignore = None, mask(a.ignore)
+    who, ignore, likely = None, mask(a.ignore), None
     if not a.no_people:
         from . import people
         from .net import Unavailable
@@ -173,14 +174,17 @@ def _solve(w, path: Path, a):
             busy, who = people.find(arr)
             if who is not None and not a.people:
                 from . import unfold
-                who = people.whole(who, unfold.nearness(arr))
+                from .parts import PERSON
+                likely = _likely(arr, close=True)
+                who = people.whole(who, unfold.nearness(arr), None if likely is None else likely[..., PERSON])
             if a.people:
                 who = np.asarray(Image.open(a.people).convert("L").resize(im.size), np.float32) / 255
             ignore = (busy > 0.5) | (0 if ignore is None else ignore) | (0 if who is None else who > 0.5)
         except Unavailable as e:
             print(f"  people not looked for: {e}")
-    fit = solve.solve(w, arr, near=_depth(arr), likely=_likely(arr), at=at, vfov=vfov, fov_known=known, bearing=a.bearing if a.bearing is not None else s.bearing, accuracy=a.accuracy or min(max(s.accuracy_m or 8, 3), 60),
-                      eye=a.eye, sky=mask(a.sky), ignore=ignore, pins=pins, lens=a.lens, tilt=a.tilt, roll=a.roll, old=a.old)
+    likely = _likely(arr) if likely is None else likely
+    fit = solve.solve(w, arr, near=_depth(arr), likely=likely, at=at, vfov=vfov, fov_known=known, bearing=a.bearing if a.bearing is not None else s.bearing, accuracy=a.accuracy or min(max(s.accuracy_m or 8, 3), 60),
+                      eye=a.eye, sky=mask(a.sky), ignore=ignore, pins=pins, lens=a.lens, tilt=a.tilt, roll=a.roll, old=a.old, straightened=a.straightened)
     if getattr(a, "strict", False) and fit.confidence in ("low", "none"):
         print(f"{path.name}: does not line up, left out")
         return fit
@@ -189,6 +193,12 @@ def _solve(w, path: Path, a):
     from . import build, bundle, close
     nearer = fit.confidence not in ("low", "none") and close.follow(w, fit.camera.x, fit.camera.z)
     Image.fromarray(solve.overlay(fit)).save(out / f"check-{ident}.jpg", quality=88)
+    if fit.camera.kx or fit.camera.ky:  # from here on, what the lens saw
+        from .camera import unstraighten
+        fit.camera, turn = unstraighten(fit.camera)
+        arr, who, ignore, likely = turn(arr), *(None if v is None else turn(np.ascontiguousarray(v, np.float32), 1) for v in (who, ignore, likely))
+        ignore, im = None if ignore is None else ignore > .5, Image.fromarray(arr)
+        print("  the photo is shown as the lens saw it, with the straightening taken back")
     d = shots.embed(out, im, fit, ident, title=a.title, when=taken, credit=a.credit, licence=a.licence, url=a.url, old=a.old, shutter=a.shutter or s.shutter)
     if own := corners.clear(w, fit.camera):
         d["pose"]["clear"] = own
@@ -200,11 +210,12 @@ def _solve(w, path: Path, a):
     up = None
     if not a.flat and fit.confidence not in ("low", "none"):
         from . import unfold
+        from .parts import WATER
         from .net import Unavailable
         try:
             with Image.open(out / d["file"]) as flat:
                 pixels = np.asarray(flat.convert("RGB"))
-            up = unfold.unfold(w, replace(fit.camera, k1=0.0), pixels, people=who, eye=a.eye)
+            up = unfold.unfold(w, replace(fit.camera, k1=0.0), pixels, people=who, eye=a.eye, water=None if likely is None else likely[..., WATER])
         except Unavailable as e:
             print(f"  the photo stays flat: {e}")
 
@@ -228,6 +239,9 @@ def _solve(w, path: Path, a):
         sky.kind = a.clouds or sky.kind
         d["sky"] = sky.doc()
         print("  sky: too little of it to read, but the light is " + ("that of an overcast day" if sky.cover > 0.9 else "plain sun"))
+    elif sky is None and (sky := skies.scrap(straight, alt, above)) is not None:
+        d["sky"] = sky.doc()
+        print("  sky: a scrap of it, at dusk")
     elif sky is not None:
         night = sky.glow is not None
         sky.kind = a.clouds or sky.kind
@@ -261,6 +275,9 @@ def _solve(w, path: Path, a):
             doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
             save(w, out)
         chart = dress.learn(w, up, pixels, who, named, geo.sun(w.frame.lat, w.frame.lon, then))
+    if sky is not None and (red := skies.blush(sky, chart)) is not None:
+        d["sky"]["blush"] = red
+        print(f"  its clouds " + ("do not burn" if red < 0.15 else f"burn {100 * red:.0f}% as red as the last light can make them"))
     if fit.confidence not in ("low", "none") and _fronts(w, ident, fit, straight, up, above, who, then, a.old, chart):
         from . import bundle
         doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
@@ -288,11 +305,18 @@ def _solve(w, path: Path, a):
     if _clear(w, ident, up):
         bundle.growing(w, bundle.Writer(out), doc)
         save(w, out)
+    if up and up["near"] is not None and "people" in d and (lots := people.apart(who, up["free"], up["camera"], w.height, d["people"]["distance"])):
+        Image.fromarray(lots[0]).save(out / f"photo-{ident}-apart.png")
+        d["people"]["apart"] = dict(file=f"photo-{ident}-apart.png", distances=lots[1])
+        print("  they stand " + ", ".join(f"{v:g}" for v in lots[1]) + " m off")
     if up and up["near"] is not None:
         d["unfold"] = unfold.write(out / f"unfold-{ident}.gzb", up, w)
     if sky is not None and night:
         doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "aurora"] + [dict(part="aurora", how="inferred", source="your photo",
                           detail="the sky in the frame is its own; " + ("aurora as strong as in it is made up all round" if sky.glow else "it shows none, so there is none"))]
+    elif sky is not None and sky.cover is None:
+        doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "afterglow"] + [dict(part="afterglow", how="inferred", source="your photo",
+                          detail="the scrap of sky in the frame has no red in it, so no cloud burns" if d["sky"]["blush"] < 0.15 else "as red as the scrap of sky in the frame")]
     elif sky is not None and sky.cloud is None:
         doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "clouds"] + [dict(part="clouds", how="inferred", source="your photo",
                           detail="hardly any sky in the frame; " + ("no sun and shade on anything, so overcast" if sky.cover > 0.9 else "sun and shade on things, so the sun was out") + "; the clouds are made up")]
@@ -344,7 +368,10 @@ def _fronts(w, ident: str, fit, image, up: dict | None, above, people, then, old
     t = fronts.read(w, fit.camera, image, u, people, geo.sun(w.frame.lat, w.frame.lon, then)[:2], old, chart)
     for key, some in fronts.towers(w, u).items():
         t.setdefault(key, {})["towers"] = some
-    if not t and not had:
+    from . import buildings
+    eras, was = w.data.setdefault("eras", {}), buildings.era(w)
+    eras[ident] = then.year if old else 9999
+    if not t and not had and was == buildings.era(w):
         return False
     if t:
         every[ident] = t
@@ -523,6 +550,25 @@ def view(a):
     serve.run(Path(a.world), a.port)
 
 
+def still(a):
+    from . import still as st
+    if not (a.world / "world.json").is_file():
+        sys.exit(f"{a.world} is not a world")
+    views = a.view or ["photo" if json.loads((a.world / "world.json").read_text())["photos"] else "view=1"]
+    out = a.out or Path(f"{a.world.resolve().name}.jpg")
+    bad = 0
+    for i, got in enumerate(st.take(a.world, views, a.size, a.samples, soft=a.soft)):
+        f = out if len(views) == 1 else out.with_stem(f"{out.stem}-{i + 1}")
+        if isinstance(got, bytes):
+            f.write_bytes(got)
+            print(f"{f}  ({views[i]})")
+        else:
+            bad += 1
+            print(f"{views[i]}: {got}", file=sys.stderr)
+    if bad:
+        sys.exit(1)
+
+
 def show_folk(a):
     from . import folk, folk_show
     if a.world:
@@ -536,6 +582,25 @@ def show_folk(a):
     print(folk_show.told(q))
     if a.map:
         folk_show.picture(w, q).save(a.map)
+
+
+def show_library(a):
+    from . import library
+    rows = library.belongs(*a.at, a.elevation) if a.at else [dict(asset=k, exact=True, **{q: v[q] for q in ("name", "latin", "look", "h", "r", "size")}) for k, v in library.assets().items()]
+    if a.find:
+        like = a.find.lower()
+        rows = [r for r in rows if like in f"{r['name']} {r['latin']} {r['asset']} {' '.join(library.assets().get(r['asset'], {}).get('for', []))}".lower()]
+    if a.json:
+        print(json.dumps(rows, ensure_ascii=False, indent=1))
+    else:
+        for r in rows:
+            shares = "  ".join(f"{k} {r[k]:4.0%}" for k in ("land", "river", "town")) + "   " if a.at else f"{r['h']:3} m   "
+            print(f"{shares}{r['name']} ({r['latin']})" + ("" if r["exact"] else f", planted as {library.assets()[r['asset']]['name']}" if r["asset"] else ", grown from its outline"))
+    if a.glb:
+        a.glb.mkdir(parents=True, exist_ok=True)
+        for k in dict.fromkeys(r["asset"] for r in rows if r["asset"]):
+            n = library.glb(k, a.glb / f"{k}.glb", sprays=a.sprays)
+            print(f"{a.glb / k}.glb: {n:,} triangles", file=sys.stderr)
 
 
 def main(argv=None):
@@ -556,6 +621,7 @@ def main(argv=None):
         g.add_argument("--pin", action="append", help="'Name=x,y' or 'lat,lon[,height]=x,y' or 'skyline BEARING=x,y': a landmark and its pixel in the photo; repeat")
         g.add_argument("--sky", help="mask image, white where the photo is sky")
         g.add_argument("--ignore", help="mask image, white over people and other things that are not the place")
+        g.add_argument("--straightened", action="store_true", help="its perspective was straightened while editing (uprights made upright, a side pulled out): find by how much, and take it back")
         g.add_argument("--lens", action="store_true", help="also work out the lens's distortion")
         g.add_argument("--shutter", type=float, metavar="SECONDS", help="how long the shutter stood open, if the photo does not say: half a second or more is shown as it was, with streaks and smooth water")
         g.add_argument("--old", action="store_true", help="a historical photo: things may have changed")
@@ -620,12 +686,31 @@ def main(argv=None):
     q.add_argument("--port", type=int, default=4173)
     q.set_defaults(fn=view)
 
+    q = sub.add_parser("still", help="fine pictures of a world, saved to files with no window open")
+    q.add_argument("world", type=Path)
+    q.add_argument("--view", action="append", metavar="WORDS", help="where from: 'photo', 'photo=ID', 'view=2' or 'at=x,y,z,yaw,pitch,vfov', then how far aside: right= up= back= (metres), "
+                   "over= (metres above the ground), turn= down= vfov= (degrees), hour=, lay=1 (the photo on the place), colours=photo; repeat for more")
+    q.add_argument("--out", type=Path, metavar="FILE.jpg", help="more than one view: FILE-1.jpg, FILE-2.jpg ...")
+    q.add_argument("--size", type=lambda s: tuple(int(v) for v in s.split("x")), default=(1920, 1200), metavar="WxH")
+    q.add_argument("--samples", type=int, default=24, help="how many times each pixel is drawn")
+    q.add_argument("--soft", action="store_true", help="draw without a graphics card: slow, and the same picture")
+    q.set_defaults(fn=still)
+
     q = sub.add_parser("folk", help="who would be about in a place, what they do and where; of a built world, or of any place without building it")
     q.add_argument("world", nargs="?", type=Path)
     q.add_argument("--at", type=_place, metavar="LAT,LON")
     q.add_argument("--when", type=_when, help="local time, e.g. 2025-07-15T16:30")
     q.add_argument("--map", type=Path, metavar="PNG", help="also draw them on a plan of the place")
     q.set_defaults(fn=show_folk)
+
+    q = sub.add_parser("library", help="the finished trees that come with Photocopy: list them, ask what belongs in a place, or take one out for another program")
+    q.add_argument("at", nargs="?", type=_place, metavar="LAT,LON", help="what grows here, and what each is planted as")
+    q.add_argument("--elevation", type=float, default=0.0, metavar="M", help="how high the place lies; the woods change with height")
+    q.add_argument("--find", metavar="WORDS", help="only those whose name, Latin name or kin match")
+    q.add_argument("--json", action="store_true", help="for programs")
+    q.add_argument("--glb", type=Path, metavar="FOLDER", help="also write them there as .glb files, for Blender, Unity, Unreal, Godot or three.js")
+    q.add_argument("--sprays", type=int, help="thin the leaves of those files to so many cards a tree (at most 2800)")
+    q.set_defaults(fn=show_library)
 
     from . import export
     export.register(sub)

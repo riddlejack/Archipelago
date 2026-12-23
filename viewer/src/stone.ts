@@ -58,7 +58,7 @@ export function readWalls(S: StoneDoc, seen: THREE.Texture[], own: THREE.Texture
   const col = vec3(0).toVar(), tilt = vec3(0).toVar(), open = float(0).toVar();
   const gx = dFdx(p).toVar(), gy = dFdy(p).toVar(), up = float(S.top).sub(p.y).toVar();
   const add = (id: N, share: N) => {
-    const i = int(id), q = run.element(i).toVar(), b = box.element(i).toVar();
+    const i = int(id.add(0.5)), q = run.element(i).toVar(), b = box.element(i).toVar();
     const x = dot(p.xz, q.xy).sub(q.z).div(q.w).clamp(0.5, b.z.sub(0.5));
     const r = mod(up.abs().div(q.w), b.w.mul(2)).toVar(), y = min(r, b.w.mul(2).sub(r)).clamp(0.5, b.w.sub(0.5));
     const at = vec2(b.x.add(x).div(w), b.y.add(y).div(h)).toVar();

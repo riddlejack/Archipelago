@@ -11,7 +11,7 @@ import numpy as np
 from scipy import ndimage
 from shapely import box
 
-from . import flora, surface, water
+from . import flora, library, surface, water
 from .sources import ecoregions, natives
 from .surface import ASPHALT, BED, COBBLE, DECK, FIELD, FOREST, GRASS, GRAVEL, PAVING, PITCH, ROCK, ROOFTOP, SAND, SCRUB, SNOW, SOIL, rasterize
 
@@ -182,8 +182,10 @@ def _bushes(got: list, z: dict, season: int, cold: float) -> list[dict]:
     for q in got:
         leaf, bloom = flora.dressed(q, season, cold)
         bare = leaf == flora.TWIG and q.form in ("shrub", "broadshrub")
-        out.append(bush("twigs" if bare else q.form, _calm(leaf), q.h, many[q], q.wide, bloom, q.known.get("wet"), q.known.get("slope", 46), SETTLED if q.known.get("fed") else None,
-                        name=q.name, latin=q.latin))
+        own = None if bare else library.twigs(q.latin, q.form)
+        form = "twigs" if bare else library.brush()[own]["body"] if own else q.form
+        out.append(bush(form, _calm(leaf), q.h, many[q], q.wide, bloom, q.known.get("wet"), q.known.get("slope", 46), SETTLED if q.known.get("fed") else None,
+                        name=q.name, latin=q.latin, **(dict(brush=own) if own else {})))
     return out
 
 
@@ -350,8 +352,11 @@ def pack(w, out) -> dict:
     fine, n = w.data["classes"][0].shape[0], low.shape[0]
     for r, c, *_ in w.data.get("trodden", {}).values():  # nothing stands on a track the photo shows
         on = ~np.isin(w.data["classes"][0][r, c], (surface.GRASS, surface.SCRUB, surface.FIELD, surface.FOREST))
-        low[r[on] * n // fine, c[on] * n // fine] = 251
+        low[r[on] * n // fine, c[on] * n // fine] = 255
     p["low"] = dict(file=out.bin("low", low), n=int(w.grids[0].n))
     if water_runs(w):
         p["feed"] = dict(file=out.bin("feed", (np.clip(w.data["feed"], 0, 1) * 255).astype(np.uint8)), n=int(w.grids[0].n))
+    rows, size = library.lend_twigs([b["brush"] for b in p["bushes"] if b.get("brush")], out.out)
+    out.bytes += size
+    p["bushes"] = [b | dict(brush=rows[b["brush"]]) if b.get("brush") else b for b in p["bushes"]]
     return p

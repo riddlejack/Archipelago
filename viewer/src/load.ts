@@ -17,7 +17,8 @@ export interface Pose {
 }
 export interface PhotoDoc {
   /** the people in it, cut out, and how far from the camera they stood */
-  people?: { file: string; distance: number };
+  /** `apart`: a picture whose shade says which lot of people each pixel is nearest to, counted from 1, and how far off each lot stands */
+  people?: { file: string; distance: number; apart?: { file: string; distances: number[] } };
   /** one over the distance of each of its pixels (photocopy/unfold.py) */
   unfold?: { file: string; width: number; height: number; top: number };
   id?: string; file: string; thumb?: string; width: number; height: number; title?: string; pose: Pose; when?: string; credit?: string; licence?: string; url?: string;
@@ -29,12 +30,12 @@ export interface PhotoDoc {
   /** hardly any sky in the frame: what stands above the land is buildings or trees */
   skyless?: boolean;
   /** what its own sky held (photocopy/skies.py): the sort of cloud, how much of the sky, and a picture of it seen through the photo's own frame */
-  sky?: { kind: string; /** not told by night */ cover?: number; high?: number; /** by night, how strong the aurora was */ glow?: number; file?: string; /** the photo with nothing but sky in it */ paint?: string; /** what a metre of its air took of green light */ air?: number };
+  sky?: { kind: string; /** not told by night */ cover?: number; high?: number; /** by night, how strong the aurora was */ glow?: number; file?: string; /** the photo with nothing but sky in it */ paint?: string; /** what a metre of its air took of green light */ air?: number; /** at dusk, how red its clouds burned, 0..1 */ blush?: number };
 }
 /** What grows near the eye here (photocopy/plants.py says how it is chosen). Numbers by class are plants a square metre. */
 export interface PlantsDoc {
   kind: string; season: number; straw: number; scanned: boolean; sward: number[][];
-  bushes: { form: string; leaf: Rgb; h: [number, number]; per: Record<string, number>; wide: number; bloom: Rgb | null; wet: [number, number] | null; slope: number; fed?: [number, number] | null }[];
+  bushes: { form: string; leaf: Rgb; h: [number, number]; per: Record<string, number>; wide: number; bloom: Rgb | null; wet: [number, number] | null; slope: number; fed?: [number, number] | null; brush?: import('./plant-bush').BrushDoc }[];
   flowers: { form: string; colour: Rgb; eye: Rgb; size: number; h: [number, number]; per: Record<string, number>; months: [number, number] }[];
   edge: { reed: number; sedge: number; h: [number, number]; leaf: Rgb } | null;
   /** a byte a metre of the near ring: 0 nothing known, 1-250 a bush's height in cm, 254 cut grass, 255 built on */
@@ -44,13 +45,21 @@ export interface PlantsDoc {
 }
 type Rgb = [number, number, number];
 export interface ViewDoc { name: string; x: number; y: number; z: number; yaw: number; pitch: number }
+export interface TowardSun { az: number; km: number[]; low: number[]; mid: number[]; high: number[] }
+
 export interface WorldDoc {
   id: string; title: string | null; place: Record<string, string>;
   anchor: { lat: number; lon: number; elevation: number; precise: boolean };
   time: { utc: string; offset_h: number };
   sun: { alt: number; az: number }; moon: { alt: number; az: number; lit: number };
   weather: Record<string, number> | null;
+  /** the haze of that hour (photocopy/sources/air.py): see Air in atmosphere.ts */
+  air?: { near: number; depth: number; tint: [number, number, number]; white: [number, number, number] } | null;
+  /** at dusk and dawn: how much cloud lay along the way to the sun, 0..1, at so many km, layer by layer */
+  toward_sun?: TowardSun | null;
   /** who is about here and what they do */
+  /** the year it is to look like, where that is before 2000 */
+  era?: number;
   folk?: import('./folk').FolkDoc;
   /** how disturbed the Earth's magnetic field was, 0 to 9; what aurora follows */
   kp?: number | null;
@@ -65,8 +74,10 @@ export interface WorldDoc {
     /** what stands on the roofs (photocopy/rooftops.py) */
     items?: string;
   };
-  trees?: { file: string; count: number };
+  trees?: { file: string; count: number; library?: import('./tree-bank').BankDoc[] };
   cliffs?: import('./cliffs').CliffsDoc;
+  /** surfaces lent by the library (materials.ts): `steep` is the slope that the full swing of a tilt stands for */
+  materials?: { steep: number; list: import('./materials').Surface[] };
   reliefs?: import('./relief').ReliefDoc[];
   plants?: PlantsDoc;
   /** which animals live here, and how they look (photocopy/life.py) */

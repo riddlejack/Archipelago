@@ -12,7 +12,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, bridges, calm, cliffs, close, dress, folk, geo, life, paving, plants, relief, surface, upright, water
+from . import __version__, bridges, buildings, calm, cliffs, close, dress, folk, geo, library, life, paving, plants, relief, stones, surface, upright, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -49,7 +49,10 @@ class Writer:
 
 def _colour(w: World, W: Writer, r: int) -> str:
     c = relief.bands(w, w.data["colours"][r], w.ground[r], w.grids[r].cell) if r == 1 else w.data["colours"][r]
-    return W.image(f"colour{r}", srgb8(dress.dress(c, w.data["classes"][r], dress.tints(w.data.get("seen", {}), w.data.get("witness")))), 90)
+    c = dress.dress(c, w.data["classes"][r], dress.tints(w.data.get("seen", {}), w.data.get("witness")))
+    if r == 1 and w.data.get("aerial_round") is not None:
+        c = surface.sharper(c, w.data["aerial_round"], w.grids[r].cell)
+    return W.image(f"colour{r}", srgb8(c), 90 if r != 1 else 84)
 
 
 def growing(w: World, W: Writer, doc: dict) -> None:
@@ -66,12 +69,18 @@ def growing(w: World, W: Writer, doc: dict) -> None:
         rec["c"][:, :3] = srgb8(T[:, 6:9] * tint.get("trees", 1))
         if T.shape[1] > 9:  # how far a far one stands from the next, metres, and 128 if snow lies under it
             rec["c"][:, 3] = np.clip(np.rint(T[:, 9]), 0, 127) + 128 * (T[:, 10] > 0)
+        held = w.data.get("library", [])
+        if held and T.shape[1] > 11:  # finished trees out of the library; the viewer counts them from 64
+            rec["a"][:, 2] = np.where(T[:, 11] >= 0, 64 + T[:, 11], T[:, 5])
         for m in w.data.get("gone", {}).values():
             rec["a"][:grown][m["trees"], 0] = 0
         # nearest first, so a device with less to spend can stop early
         o = np.argsort(T[:, 0] ** 2 + T[:, 2] ** 2)
         o = o[rec["a"][o, 0] > 0]
         doc["trees"] = dict(file=W.bin("trees", rec[o]), count=len(o))
+        if held:
+            doc["trees"]["library"], size = library.lend(held, W.out)
+            W.bytes += size
     doc["plants"] = plants.pack(w, W)
     doc["flora"] = doc["plants"].pop("flora", None)  # the names, for people; the viewer grows from the rest
 
@@ -207,9 +216,12 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     doc["time"] = dict(utc=t.isoformat(), offset_h=t.astimezone(zone(w.frame.lat, w.frame.lon)).utcoffset().total_seconds() / 3600)
     doc["sun"], doc["moon"] = dict(alt=round(alt, 3), az=round(az, 3)), dict(alt=round(ma, 2), az=round(mz, 2), lit=round(lit, 3))
     doc["look"] = w.look
+    if (year := buildings.era(w)) < 2000:
+        doc["era"] = year
     doc["views"] = w.data.get("views") or []
     doc["stands"] = w.data.get("stands") or []
     doc["weather"] = w.data.get("weather")
+    doc["toward_sun"] = w.data.get("toward_sun")
     doc["kp"] = w.data.get("kp")
     doc["rings"], doc["reliefs"] = rings, relief.pack(w, W)
     doc["close"] = close.pack(w, W)
@@ -225,6 +237,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     rock = cliffs.pack(w, W)
     if rock:
         doc["cliffs"] = rock
+        W.bytes += stones.lend(w, doc, W.out)
     wm = water.pack(w, W)
     if wm:
         doc["water"] = wm

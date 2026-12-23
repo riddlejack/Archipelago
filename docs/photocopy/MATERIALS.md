@@ -1,0 +1,65 @@
+# From a mile off to a hand's breadth
+
+A place is measured at some sizes and not at others. A laser gives the shape of a mountain to a metre, a satellite its colour to
+ten, a visitor's photo its cracks to a few centimetres, and nobody has the grain of that one boulder. This page says who fills
+which size, so that scans, laser data, photos and the library make one surface and not four laid over one another.
+
+## Who decides what
+
+| what | decided by, the best one there is | never by |
+| --- | --- | --- |
+| shape down to the survey's own cell | a scan or photogrammetry, then LiDAR, then a coarse elevation model | the library |
+| colour, taken as the mean over some metres | the satellite and what many people's photos agree on (`dress.py`, `witness.py`) | the library, or one photo's edit |
+| stains, beds, cracks, down to a photo's own pixel | the photos of that wall (`strata.py`, scans) | the library, where a photo has it |
+| everything finer | the library, chosen by what the place is made of | |
+
+Two rules follow.
+
+1. **The library adds only what is finer than the measurement under it.** Every measured layer knows its own pixel in metres
+   (`px`). A library layer comes in below about four of those, with everything coarser taken out of it, so it never blurs or
+   doubles a real crack, and no tile shows from afar.
+2. **The library carries no colour of its own.** Its colour is a share of the usual one (half grey is as usual, so `2 x` in the
+   shader), and the place's measured colour is multiplied by it. One granite serves Yosemite and Mont Blanc.
+
+## An entry
+
+`photocopy/library/<kind>/<id>.*`, with one `<kind>.json` for the whole pack; `library.lend()` copies what a world uses into the
+world. For a surface (rock, bark, earth, plaster, brick):
+
+| field | meaning |
+| --- | --- |
+| `id`, `name` | |
+| `for` | patterns of what it stands for: rock types and ages, regions, species. A place always finds its nearest kin |
+| `metres` | how many metres one tile covers |
+| `colour` | the usual colour, linear; only used where nothing was measured |
+| `files.colour` | share of the usual colour, 8 bit, tiling |
+| `files.relief` | red and green the tilt, blue the height, tiling |
+| `depth` | metres from the lowest to the highest of that height |
+| `rough` | how rough, 0 to 1, or a fourth channel of the relief |
+| `source`, `licence` | if anything in it is not our own work. Our own or CC0 only |
+
+These are plain pictures in plain units, so the page, Blender, Unity and a `.glb` can all make their own material from them. A
+world lists what it holds under `materials`, by the same fields.
+
+## Nearer and nearer
+
+| distance | what draws it |
+| --- | --- |
+| past 300 m | shape, measured colour, beds and stains. No library |
+| 300 to 30 m | the photographed stone, or the library's coarsest tile where there is no photo |
+| 30 to 3 m | a tile of several metres, and real shape: ledges, blocks, loose stones |
+| 3 m to touching | a tile of about a metre or less, a pixel a millimetre or finer, with its own shadow in the cracks |
+
+- What counts is how much ground a pixel of the screen covers, not the distance: fade each step by that, and leave its texture
+  reads inside an `If`, so nobody pays for a grain they cannot see. The far view must cost what it did before.
+- At most 16 textures reach one material under WebGPU, and the ground's outer rings are at 16. New surfaces are further layers of
+  the arrays in `load.ts` (`Layers`), not further textures.
+- Shape near the eye comes from the finer square and from instances (`rocks.ts`), not from a finer mesh everywhere.
+- Never read every side and every size and blend them: choose one by its weight with `dice()` (`viewer/src/pick.ts`), and the picture
+  built up over frames is the blend. Rock went from six pairs of reads to one, and looks the same standing still and moving.
+- Say what the memory comes to. A world should lend no more than about 4 MB for each kind of thing, and unpack to under 200 MB.
+
+## How it is judged
+
+Next to a real close-up of the same kind of thing, at 300, 30, 3 and 0.3 m, unlit differences aside: could one tell which is the
+photo? And the same frame before and after: what did it cost, in triangles, texture reads and memory?

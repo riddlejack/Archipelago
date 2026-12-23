@@ -343,6 +343,7 @@ SPECIES = [
           coat="#2b2320", belly="#211b19", rump="#2b2320", neck="#2a2220", face="#26201e", leg="#241e1c", muzzle="#a39a90", mane="#201a18", tail="#1c1716", horn="#8d8474"),
 ]
 SHED = {"elk": (3, 4), "fork": (1, 4), "spike": (11, 3), "moose": (1, 4), "reindeer": (1, 3)}  # months (as the north has them) when antlers are off
+AIRBORNE = {"soar": 1, "dart": 4}  # at once, of one kind
 SLOTS = {"herd": 1, "crag": 1, "soar": 1, "flock": 2, "water": 1, "wade": 1, "ground": 1}
 
 
@@ -465,6 +466,10 @@ def choose(lat: float, lon: float, kind: str, month: int, sun: float, near: dict
             if s["plan"] == "bird":
                 d["air"] = air
                 d["rest"] = round(count * rest) if air else count
+                # a sky has a bird or two in it, and only a sea cliff has it full of them
+                aloft = min(count - d["rest"], (9 if near.get("sea", 0) > .1 else 4) if air == "loop" else AIRBORNE.get(air, 9))
+                if air:
+                    d["count"] = d["rest"] + aloft
                 if isinstance(s["dress"].get("female"), dict):
                     d["female"] = _dress(s["dress"]["female"])
             else:

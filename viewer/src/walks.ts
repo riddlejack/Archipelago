@@ -10,6 +10,10 @@ export interface Walk extends Path {
   busy: number;
   /** stretches that lie on a carriageway */
   over: { s0: number; s1: number; cross: Cross }[];
+  /** at each metre, how far to the left and to the right of its middle somebody can be before they are at a wall or in the road; less than nought on the side they must keep off */
+  room: [Float32Array, Float32Array];
+  /** the metres where there is no getting by a house or a pond */
+  walled: Set<number>;
   /** it runs over a bridge */
   deck: boolean;
 }
@@ -19,11 +23,13 @@ const FOOT = new Set(['footway', 'pedestrian', 'path', 'steps', 'living_street',
 const HALF: Record<string, number> = { footway: 0.75, pedestrian: 2.4, path: 0.45, steps: 0.7, living_street: 1.8, track: 0.9, bridleway: 0.6, pavement: 0.8 };
 const BESIDE = new Set(['primary', 'secondary', 'tertiary', 'residential', 'unclassified', 'living_street', 'trunk']);
 
+const NONE = new Float32Array(0);
+
 export class Walks {
   readonly walks: Walk[] = [];
   readonly corners: Corner[] = [];
 
-  constructor(doc: WorldDoc, roads: Roads, ground: Ground, readonly built: Built) {
+  constructor(doc: WorldDoc, roads: Roads, ground: Ground, readonly built: Built, private readonly wet: (x: number, z: number) => boolean = () => false) {
     const src = doc.streets.filter((s) => FOOT.has(s.c));
     const lines = src.map((s) => { const q: number[] = []; for (let i = 0; i < s.p.length; i += 3) q.push(s.p[i], s.p[i + 2]); return q; }), names = src.map((s) => s.c), up = src.map((s) => !!s.b), halves = new Map<number, number>();
 
@@ -123,13 +129,72 @@ export class Walks {
     this.corners = nodes.map((n) => ({ x: n.x, z: n.z, walks: [] }));
     for (const s of strands) {
       if (lengthOf(s.p) < 0.3) continue;
-      const c = names[s.from], path = pathOf(s.p, 1), w: Walk = { ...path, id: this.walks.length, a: s.a, b: s.b, c, half: halves.get(s.from) ?? HALF[c] ?? 0.7, busy: 0, over: [], deck: !!up[s.from] };
+      const c = names[s.from], path = pathOf(s.p, 1), w: Walk = { ...path, id: this.walks.length, a: s.a, b: s.b, c, half: halves.get(s.from) ?? HALF[c] ?? 0.7, busy: 0, over: [], deck: !!up[s.from], room: [NONE, NONE], walled: new Set() };
       this.walks.push(w);
       this.corners[s.a].walks.push(w);
       this.corners[s.b].walks.push(w);
       this.across(w, roads);
       this.life(w);
     }
+    this.squares(ground);
+    for (const w of this.walks) this.widen(w, ground);
+  }
+
+  /** A way that ends at a square goes on over it: from each such end to the others in sight, and to wherever else one can go from there. */
+  private squares(ground: Ground): void {
+    const ends = this.corners.map((c, i) => ({ c, i })).filter(({ c }) => c.walks.length === 1 && c.walks[0].c !== 'steps'), all = new Cells<number>(40), done = new Set<string>(), old = this.walks.length;
+    this.corners.forEach((c, i) => { if (c.walks.length) all.add(c.x, c.z, i); });
+    const open = (x: number, z: number): boolean => ground.classAt(x, z) === PAVING && !this.built.solid(x, z);
+    for (const { c, i } of ends) {
+      if (this.walks.length > old + 160) break;
+      // it must be wide open here, not a gap between two houses
+      let wide = 0;
+      for (let k = 0; k < 12; k++) if (open(c.x + Math.sin(k * 0.524) * 7, c.z + Math.cos(k * 0.524) * 7)) wide++;
+      if (wide < 7) continue;
+      const to: { j: number; d: number; a: number }[] = [];
+      all.near(c.x, c.z, 170, (j) => { const o = this.corners[j], d = Math.hypot(o.x - c.x, o.z - c.z); if (j !== i && d > 9 && d < 170) to.push({ j, d: d * (o.walks.length === 1 ? 0.45 : 1), a: Math.atan2(o.x - c.x, o.z - c.z) }); });
+      to.sort((p, q) => p.d - q.d || p.j - q.j);
+      const ways: number[] = [];
+      for (const t of to) {
+        if (ways.length > 3) break;
+        const o = this.corners[t.j], key = i < t.j ? `${i} ${t.j}` : `${t.j} ${i}`;
+        if (ways.some((a) => Math.cos(a - t.a) > 0.88) || done.has(key)) continue;
+        const n = Math.ceil(Math.hypot(o.x - c.x, o.z - c.z)), dx = (o.x - c.x) / n, dz = (o.z - c.z) / n, l = Math.hypot(dx, dz);
+        let ok = true;
+        for (let k = 1; k < n && ok; k++) ok = open(c.x + dx * k, c.z + dz * k) && (k < 3 || k > n - 3 || (open(c.x + dx * k + (dz / l) * 1.2, c.z + dz * k - (dx / l) * 1.2) && open(c.x + dx * k - (dz / l) * 1.2, c.z + dz * k + (dx / l) * 1.2)));
+        if (!ok) continue;
+        ways.push(t.a); done.add(key);
+        // nobody goes dead straight over a square
+        const off = (((i * 7919 + t.j * 104729) % 97) / 97 - 0.5) * 0.14 * n, mid: [number, number] = [(c.x + o.x) / 2 + (dz / l) * off, (c.z + o.z) / 2 - (dx / l) * off], bent = open(...mid) && open((mid[0] + c.x) / 2, (mid[1] + c.z) / 2) && open((mid[0] + o.x) / 2, (mid[1] + o.z) / 2);
+        const w: Walk = { ...pathOf(bent ? [c.x, c.z, ...mid, o.x, o.z] : [c.x, c.z, o.x, o.z], 1), id: this.walks.length, a: i, b: t.j, c: 'square', half: 2.6, busy: 0, over: [], deck: false, room: [NONE, NONE], walled: new Set() };
+        w.busy = Math.max(c.walks[0].busy, 1.6) * 0.8;
+        this.walks.push(w); c.walks.push(w); o.walks.push(w);
+      }
+    }
+  }
+
+  /** How much of its width there is. A street given over to walkers is used from wall to wall. */
+  private widen(w: Walk, ground: Ground): void {
+    const n = Math.ceil(w.len) + 1, most = w.c === 'pedestrian' || w.c === 'living_street' ? 7 : w.half + 0.3, at: At = { x: 0, z: 0, dx: 0, dz: 0 };
+    w.room = [new Float32Array(n), new Float32Array(n)];
+    if (w.deck) { w.room[0].fill(w.half); w.room[1].fill(w.half); return; } // what is under a bridge is in nobody's way on it
+    for (let i = 0; i < n; i++) {
+      along(w, Math.min(w.len, i), at);
+      const road = ground.classAt(at.x, at.z) === ASPHALT, bad = (o: number): boolean => { const u = at.x - at.dz * o, v = at.z + at.dx * o; return this.built.solid(u, v) || this.wet(u, v) || (!road && ground.classAt(u, v) === ASPHALT); };
+      // where a line on the map clips a house, round it
+      let mid = 0;
+      if (bad(0) || (bad(0.4) && bad(-0.4))) { mid = NaN; for (let o = 0.5; o < 3.1 && mid !== mid; o += 0.25) for (const e of [1, -1]) if (mid !== mid && !bad(o * e) && !bad((o + 0.4) * e) && !bad((o - 0.3) * e)) mid = o * e; }
+      if (mid !== mid) { if (this.built.solid(at.x, at.z) || this.wet(at.x, at.z)) w.walled.add(i); continue; }
+      for (const k of [0, 1]) {
+        const e = k ? 1 : -1;
+        let o = 0;
+        while (o < most && !bad(mid + (o + 0.5) * e)) o += 0.25;
+        w.room[k][i] = Math.min(o + mid * e, most);
+      }
+    }
+    if (most > w.half + 1 && n > 3) { const s = [...w.room[0]].map((v, i) => Math.min(v, w.room[1][i])).sort((p, q) => p - q); w.half = Math.max(Math.min(w.half, 1), Math.min(5, s[n >> 1] - 0.3)); }
+    // in and out of doorways and past corners by degrees
+    for (const k of [0, 1]) for (let i = 1; i < n; i++) { w.room[k][i] = Math.min(w.room[k][i], w.room[k][i - 1] + 0.6); const j = n - 1 - i; w.room[k][j] = Math.min(w.room[k][j], w.room[k][j + 1] + 0.6); }
   }
 
   private across(w: Walk, roads: Roads): void {

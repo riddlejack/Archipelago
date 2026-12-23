@@ -6,17 +6,20 @@ import { People, type PersonAt } from './people';
 import { loadKit } from './person-kit';
 import { Furniture } from './furniture';
 import { Plan } from './buildings-plan';
-import { Roads, hash } from './roads';
+import { PAVING, Roads, along, hash, type At } from './roads';
 import { Decks } from './decks';
+import { cycleOf } from './person-gait';
+import { smooth } from './doings-cast';
 import { Rows } from './scooters';
-import { Walks } from './walks';
+import { Walks, type Walk } from './walks';
 import { DT, Traffic, aloft, byHour, type Car } from './traffic';
-import { Walkers, type Walker } from './walkers';
+import { Walkers, type Stander, type Walker } from './walkers';
 import type { Buildings } from './facade';
 import type { WorldDoc } from './load';
 import type { Sky } from './sky';
 import type { Terrain } from './terrain';
 import type { Trees } from './trees';
+import { BED } from './plant-ground';
 import type { Water } from './water';
 import { Doings } from './doings';
 import { Site, kept } from './doings-site';
@@ -25,7 +28,11 @@ import { stoops } from './stoops';
 /** steps run before anything is seen, so that queues have formed and nobody starts from a standstill */
 const WARM = 150;
 /** how far cars and people are drawn, and how many at most */
-const CAR_REACH = 420, CARS = 120, FOOT_REACH = 260, FOOT = 560;
+const CAR_REACH = 420, CARS = 120, FOOT_REACH = 260, FOOT = 1000;
+/** everybody nearer than this is drawn; of those farther off, fewer the farther, when there are too many */
+const ALL = 45;
+/** walkers take their steps in two halves, one after the other */
+const HALF = DT / 2;
 
 export class Street {
   readonly group = new THREE.Group();
@@ -41,6 +48,7 @@ export class Street {
   private traffic!: Traffic;
   private walkers!: Walkers;
   private start: () => void = () => {};
+  private crew: () => void = () => {};
   /** what of it goes by too fast to be built up over frames; people stand about too much to be left as rough as that leaves them */
   get movers(): THREE.Object3D[] { return this.cars ? [this.cars.group] : []; }
   private terrain!: Terrain;
@@ -66,16 +74,19 @@ export class Street {
     if (!doc.streets.length && !doc.things.length && !doc.folk?.spots.length) return s;
     const heads = loadKit().catch((e: unknown) => { console.warn('nobody can be drawn:', e); return null; });
     const cc = (doc.place.cc ?? '').toUpperCase(), at = new Date(doc.time.utc), hour = at.getUTCHours() + at.getUTCMinutes() / 60 + doc.time.offset_h;
-    const plan = (s.plan = new Plan(doc.rings[0], buildings, doc.decks)), roads = new Roads(doc, plan), walks = new Walks(doc, roads, terrain, plan);
+    s.now = hour;
+    const plan = (s.plan = new Plan(doc.rings[0], buildings, doc.decks)), roads = new Roads(doc, plan), walks = new Walks(doc, roads, terrain, plan, (x, z) => water?.near0?.wet(x, z) ?? false);
     roads.lay();
     s.decks = roads.decks;
     const slots = roads.slots(terrain), rows = new Rows(cc, roads, terrain, plan), bikes = rows.taken(slots);
     s.start = () => {
       for (const c of roads.crosses) c.on = c.want = c.cars = c.patience = 0;
-      s.traffic = new Traffic(roads, plan, hour, (seed) => pickCar(cc, seed));
-      s.walkers = new Walkers(walks, roads, s.traffic, terrain, hour, doc.folk, kept(doc));
+      s.traffic = new Traffic(roads, plan, s.now, (seed) => pickCar(cc, seed));
+      s.crew();
       s.among();
     };
+    const off = kept(doc);
+    s.crew = () => { s.walkers = new Walkers(walks, roads, s.traffic, terrain, s.now, doc.folk, off); };
     s.start();
 
     if (s.traffic.cars.length || slots.length) {
@@ -115,7 +126,7 @@ export class Street {
     const f = (s.furniture = new Furniture(doc, { height: (x, z) => s.ground(x, z, true), classAt: (x, z) => terrain.classAt(x, z) }, sky, roads, walks, plan, trunks, slots, rows, bikes)), n = f.count;
     s.group.add(f.group);
     if (s.people) {
-      s.site = new Site(doc, terrain, plan, water, [...low, ...stoops(doc, buildings, terrain)], f.benches, roads, (x, z, r) => f.clear(x, z, r), lift);
+      s.site = new Site(doc, terrain, plan, water, [...low, ...stoops(doc, buildings, terrain)], f.benches, roads, (x, z, r) => f.clear(x, z, r), lift, s.decks);
       s.among();
     }
     if (doc.folk?.spots.length && s.people && s.site) {
@@ -137,13 +148,20 @@ export class Street {
     return d !== null && (up || d - g < 1.1) ? d : g + (foot ? this.lift(x, z) : 0);
   }
 
+  /** The map has some riverside paths a step out from the quay they run on, at the foot of its wall in the water. */
+  private astray(x: number, z: number): boolean {
+    const T = this.terrain, c = T.classAt(x, z);
+    return c === BED || (c === PAVING && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([i, j]) => T.classAt(x + i, z + j) === BED && T.height(x, z) < T.height(x + i, z + j) + 0.5));
+  }
+
   private site: Site | null = null;
   /** Those on the pavement keep clear of whoever has sat down there. */
   private among(): void {
     const g = this.site, w = this.walkers;
     if (!g) return;
-    w.round = g;
-    w.standing.splice(0, w.standing.length, ...w.standing.filter((p) => g.empty(p.x, p.z, 0.3)));
+    const about = this.doings?.all.filter((k) => k.party.band && k.party.find).map((k) => ({ k, x: 0, z: 0, r: k.party.band! })) ?? [];
+    w.round = { room: (x, z, r) => g.room(x, z, r), free: (x, z, r, steep) => g.free(x, z, r, steep), bands: (time) => about.filter((b) => { if (!b.k.here) return false; b.k.party.find!(time); b.x = b.k.party.x; b.z = b.k.party.z; return true; }) };
+    w.standing.splice(0, w.standing.length, ...w.standing.filter((p) => g.empty(p.x, p.z, 0.3) && !g.wet(p.x, p.z)));
   }
 
   /** Stand a car on the ground, on both its axles. */
@@ -156,29 +174,42 @@ export class Street {
     c.pitch = Math.atan2(h - k, 2 * b); // nose up
   }
 
-  /** Step the street up to a time. Going back, or far ahead, begins it again there. */
-  private reach(time: number): number {
-    let want = Math.ceil((time - this.t0) / DT);
-    if (!this.k || want < this.k - 1 || want > this.k + 300) {
-      if (this.k) this.start();
-      this.t0 = Math.floor(time / DT) * DT - WARM * DT;
+  /** Step the street up to a time. The same time finds the same street, whatever was asked for before: it begins at nought in
+   *  the first minutes, and later on, for a page left alone and come back to, at the last full minute. */
+  private reach(time: number): void {
+    const want = (): number => Math.ceil((time - this.t0) / HALF) + 1;
+    if (!this.k || want() < this.k - 1 || want() > this.k + 60 / HALF || (this.stale && (time === this.at || Math.abs(time - this.at) > 1))) {
+      if (this.k || this.stale) this.start();
+      this.t0 = (time < 180 ? 0 : Math.floor(time / 60) * 60) - WARM * DT;
       this.k = 0;
-      want = Math.ceil((time - this.t0) / DT);
+      this.stale = false;
     }
-    for (; this.k < want; this.k++) {
-      const t = this.t0 + (this.k + 1) * DT;
-      this.walkers.step(t);
-      this.traffic.step(t);
+    // while the clock is dragged about, whoever is out at both hours goes on from where they were
+    if (this.stale) { const was = this.walkers; this.crew(); this.walkers.follow(was); this.among(); this.stale = false; }
+    this.at = time;
+    for (const n = want(); this.k < n; this.k++) {
+      const t = this.t0 + (this.k + 1) * HALF, half = (this.k & 1) as 0 | 1;
+      this.walkers.step(t, half);
+      if (half) this.traffic.step(t);
     }
-    return Math.max(0, Math.min(1, 1 - (this.t0 + this.k * DT - time) / DT));
+  }
+  /** How far back from the last step of one half, or of the cars, a time is: 0 at it, 1 at the one before. */
+  private back(time: number, half: 0 | 1): number {
+    const last = this.k - 1 - ((this.k - 1 - half) & 1);
+    return Math.max(0, Math.min(1, (this.t0 + (last + 1) * HALF - time) / DT));
   }
 
   /** The hour by the clock there: who is out changes with it. */
   hour(ms: number): void {
-    const at = new Date(ms);
-    this.doings?.hour((at.getUTCHours() + at.getUTCMinutes() / 60 + this.offset + 24) % 24);
+    const at = new Date(ms), h = (at.getUTCHours() + at.getUTCMinutes() / 60 + this.offset + 24) % 24;
+    this.doings?.hour(h);
+    // the street is begun again for every quarter of an hour the clock is moved
+    if (Math.abs(((h - this.now + 36) % 24) - 12) >= 0.24) { this.now = h; this.stale = true; }
   }
+  private at = NaN;
   private offset = 0;
+  private now = 12;
+  private stale = false;
 
   /** No car is drawn nearer the eye than this: whoever took a photo from the road had it to themselves for a moment. */
   berth = 5;
@@ -187,8 +218,10 @@ export class Street {
     if (!this.furniture) return;
     this.furniture.update(camera, time, height);
     if (!this.cars && !this.people) return;
-    const e = camera.position, a = this.reach(time);
+    const e = camera.position;
+    this.reach(time);
     if (this.cars) {
+      const a = 1 - this.back(time, 1);
       this.nearest(this.traffic.cars.filter((c) => c.s > -1e5 && Math.hypot(c.x - e.x, c.z - e.z) > this.berth), e.x, e.z, CAR_REACH, CARS, this.shownCars, this.moving, (c: Car, o) => {
         o.x = c.ox + (c.x - c.ox) * a; o.z = c.oz + (c.z - c.oz) * a;
         o.yaw = c.oyaw + Math.atan2(Math.sin(c.yaw - c.oyaw), Math.cos(c.yaw - c.oyaw)) * a;
@@ -199,7 +232,7 @@ export class Street {
       this.cars.update(camera, time);
     }
     if (this.people) {
-      this.crowd(camera, a, time);
+      this.crowd(camera, time);
       this.people.set(this.shownPeople);
       this.people.update(camera, time);
     }
@@ -225,39 +258,80 @@ export class Street {
     near.forEach((n, i) => { const o = (pool[i] ??= make()); write(n.o as T, o); out.push(o); });
   }
 
+  private readonly tally = new Uint32Array(512);
+  /** How near somebody counts as being, when not everybody can be drawn: nobody close by is ever left out, and beyond that those with the least luck are first. */
+  private static rank(d: number, luck: number): number { return d < ALL ? 0 : ALL + (d - ALL) * luck; }
+
+  private readonly hills = new Map<number, Float32Array | null>();
+  /** How a walk climbs at each metre, or nothing where it is all but level. */
+  private hill(w: Walk): Float32Array | null {
+    let g = this.hills.get(w.id);
+    if (g === undefined) {
+      const n = Math.floor(w.len) + 1, h = new Float32Array(n), a: At = { x: 0, z: 0, dx: 0, dz: 0 };
+      for (let i = 0; i < n; i++) { along(w, i, a); h[i] = this.ground(a.x, a.z, w.deck); }
+      g = h.map((_, i) => { const p = Math.max(0, i - 2), q = Math.min(n - 1, i + 2); return (h[q] - h[p]) / Math.max(1, q - p); });
+      this.hills.set(w.id, g.some((v) => Math.abs(v) > 0.07) ? g : (g = null));
+    }
+    return g;
+  }
+  /** Walking up or down: feet that find the ground where it is, and a back that leans to it. */
+  private climb(o: PersonAt, g: number): void {
+    const s = this.people!.scale(o), k = smooth(0.06, 0.12, Math.abs(g)), way = g > 0.3 ? 'steep' : g > 0 ? 'up' : g < -0.29 ? 'drop' : 'down', still = 1 - smooth(0.1, 0.5, o.speed);
+    // one length of stride the whole way, a little short for the flat and a little long for the slope
+    o.pace = 1.3 * s; o.phase /= 0.94;
+    if (!k) return;
+    const turn = o.phase / (cycleOf(2) * s);
+    if (k > 0.5) { o.act = way; o.turn = turn; o.next = 'left'; o.nextTurn = 0; o.over = still; }
+    else { o.next = way; o.nextTurn = turn; o.over = k * (1 - still); }
+  }
   /** People go in ones, twos and small groups: two abreast where there is room, one behind the other where there is not. */
-  private crowd(camera: THREE.PerspectiveCamera, a: number, time: number): void {
-    const e = camera.position, out = this.shownPeople, pool = this.walking, near = this.near;
+  private crowd(camera: THREE.PerspectiveCamera, time: number): void {
+    const e = camera.position, out = this.shownPeople, pool = this.walking, near = this.near, all = this.tally, { rank } = Street;
     near.length = out.length = 0;
-    // those doing something first; whoever walks by has what is left
-    this.doings?.update(camera, time, out);
-    // in a crowd, those behind the camera's back are the first to be left out
-    const [bx, , bz] = camera.matrixWorld.elements.slice(8, 11);
-    const see = (w: { x: number; z: number }): void => {
-      const dx = w.x - e.x, dz = w.z - e.z, d = dx * dx + dz * dz;
-      if (d < FOOT_REACH ** 2) near.push({ d: d > 400 && dx * bx + dz * bz > 0 ? d * 9 : d, o: w });
+    all.fill(0);
+    const doing = this.doings?.about(camera, time) ?? [];
+    for (const k of doing) if (k.here) all[Math.min(511, Math.floor(rank(k.d, k.luck)))] += k.party.people.length;
+    // of those on their way, whoever is out of view and throws no shadow into it is not wanted
+    const M = camera.matrixWorld.elements, bx = -M[8], by = -M[9], bz = -M[10], n0 = Math.hypot(bx, bz), wide = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * Math.max(1, camera.aspect) * 1.1) + Math.asin(Math.min(1, Math.abs(by))), cos = wide > 1.5 || n0 < 0.5 ? -2 : Math.cos(wide) * n0;
+    const reach = (FOOT_REACH * Math.max(1, Math.tan((25 * Math.PI) / 180) / Math.tan((camera.fov * Math.PI) / 360))) ** 2, see = (w: { x: number; z: number }, size: number, luck: number): void => {
+      const dx = w.x - e.x, dz = w.z - e.z, q = dx * dx + dz * dz;
+      if (q > reach) return;
+      const d = Math.sqrt(q);
+      if (d > ALL && dx * bx + dz * bz < cos * d) return;
+      const r = rank(d, luck);
+      near.push({ d: r, o: w });
+      all[Math.min(511, Math.floor(r))] += size;
     };
-    this.walkers.list.forEach(see);
-    this.walkers.standing.forEach(see);
-    near.sort((p, q) => p.d - q.d);
-    let n0 = 0;
-    const put = (x: number, z: number, yaw: number, speed: number, phase: number, seed: number, pace: number, clan?: number, blood?: boolean, child?: boolean, female?: boolean, up = false): void => {
-      const o = (pool[n0++] ??= { x: 0, y: 0, z: 0, yaw: 0, speed: 0, phase: 0, seed: 0 }) as PersonAt;
-      o.x = x; o.y = this.ground(x, z, up); o.z = z; o.yaw = yaw; o.speed = speed; o.phase = phase; o.seed = seed % 1000; o.pace = pace; o.clan = clan; o.blood = blood; o.child = child; o.female = female;
+    for (const w of this.walkers.list) see(w, w.size, w.luck);
+    for (const w of this.walkers.standing) see(w, 1, w.luck);
+    let line = 0;
+    for (let n = 0; line < 512 && (n += all[line]) <= FOOT; line++);
+    this.doings?.show(camera, time, (k) => rank(k.d, k.luck) < line, out);
+    let used = 0;
+    const put = (x: number, z: number, yaw: number, speed: number, phase: number, seed: number, pace: number, clan?: number, blood?: boolean, child?: boolean, female?: boolean, up = false): PersonAt => {
+      const o = (pool[used++] ??= { x: 0, y: 0, z: 0, yaw: 0, speed: 0, phase: 0, seed: 0 }) as PersonAt;
+      o.act = undefined; o.over = 0;
+      o.x = x; o.y = this.ground(x, z, up); o.z = z; o.yaw = yaw; o.speed = speed; o.phase = phase; o.seed = seed; o.pace = pace; o.clan = clan; o.nth = undefined; o.blood = blood; o.child = child; o.female = female;
       out.push(o);
+      return o;
     };
+    const A = [1 - this.back(time, 0), 1 - this.back(time, 1)];
     for (const n of near) {
-      if (out.length > FOOT - 4) break;
+      if (n.d >= line) continue;
       const w = n.o as Walker;
-      if (!w.walk) { const s = n.o as { x: number; z: number; yaw: number; seed: number; up?: boolean }; put(s.x, s.z, s.yaw, 0, 0, s.seed, 1.3, undefined, undefined, undefined, undefined, s.up); continue; }
-      const x = w.ox + (w.x - w.ox) * a, z = w.oz + (w.z - w.oz) * a, yaw = w.oyaw + Math.atan2(Math.sin(w.yaw - w.oyaw), Math.cos(w.yaw - w.oyaw)) * a, came = w.came - w.v * DT * (1 - a);
-      const wide = w.walk.half > 0.55 ? 1 : 0.35, fx = Math.sin(yaw), fz = Math.cos(yaw);
+      if (!w.walk) { const s = n.o as Stander; if (s.up || !this.astray(s.x, s.z)) put(s.x, s.z, s.yaw, 0, 0, s.seed, 1.3, undefined, undefined, undefined, undefined, s.up); continue; }
+      const a = A[w.half], x = w.ox + (w.x - w.ox) * a, z = w.oz + (w.z - w.oz) * a, yaw = w.oyaw + Math.atan2(Math.sin(w.yaw - w.oyaw), Math.cos(w.yaw - w.oyaw)) * a, came = w.came - w.v * DT * (1 - a);
+      const hill = this.hill(w.walk), wide = w.walk.half > 0.55 ? 1 : 0.35, tail = w.otail + (w.tail - w.otail) * a, fx = Math.sin(tail), fz = Math.cos(tail);
       // some that go together are a family, the grown ones first; the rest are of an age
       const kids = w.size > 1 && hash(w.id, 95) < Math.min(0.55, this.young * 2.2) ? (w.size > 2 && hash(w.id, 96) < 0.6 ? 2 : 1) : 9;
       for (let i = 0; i < w.size; i++) {
         // side by side in pairs, the second pair a step behind
         const row = i >> 1, pair = w.size - row * 2 > 1, side = pair ? (i % 2 ? 0.33 : -0.33) * wide : 0, back = row * 0.95 + (pair && i % 2 ? (1 - wide) * 1.2 + hash(w.id, 93) * 0.22 : 0);
-        put(x - fz * side - fx * back, z + fx * side - fz * back, yaw, w.v, came + hash(w.id * 5 + i, 94) * 1.4, w.id * 7 + i * 131, w.pace, w.size > 1 ? w.id : undefined, kids < 9, i >= kids, kids < 9 && i < kids ? (kids > 1 ? i === 0 : hash(w.id, 97) < 0.7) : undefined, w.walk.deck);
+        const X = x - fz * side - fx * back, Z = z + fx * side - fz * back;
+        if (!w.walk.deck && this.astray(X, Z)) continue;
+        const o = put(X, Z, yaw, w.v, came + hash(w.id * 5 + i, 94) * 1.4, w.id * 7 + i * 131, w.pace, w.size > 1 ? w.id : undefined, kids < 9, i >= kids, kids < 9 && i < kids ? (kids > 1 ? i === 0 : hash(w.id, 97) < 0.7) : undefined, w.walk.deck);
+        o.nth = i;
+        if (hill) this.climb(o, hill[Math.max(0, Math.min(hill.length - 1, Math.round(w.s)))] * w.dir);
       }
     }
   }

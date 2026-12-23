@@ -370,7 +370,7 @@ def opening(M, a, d, u, w, y0, y1, arch=2, kind=IRON, frame=0.18, proud=0.10, o=
                         if l < 1e-4:
                             continue
                         nx, ny = dy / l * s, -dx / l * s
-                        M.face([P(*r[i], 0), P(*r[k], 0), P(*r[k], proud), P(*r[i], proud)], (d[0] * nx, ny, d[1] * nx), TRIM)
+                        M.face([P(*r[i], 0), P(*r[k], 0), P(*r[k], proud), P(*r[i], proud)][::s], (d[0] * nx, ny, d[1] * nx), TRIM)
         if sill:
             M.ledge(at(a, d, u - w / 2 - frame * 1.4, o), at(a, d, u + w / 2 + frame * 1.4, o), y0 - frame * 0.9, y0, proud * 1.7 + 0.03)
     for i in range(slats):

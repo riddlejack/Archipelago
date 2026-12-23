@@ -41,6 +41,45 @@ def at(lat: float, lon: float, t: datetime) -> tuple[dict, tuple[str, str]]:
             raise net.Unavailable(f"{first}; {second}") from second
 
 
+LAYERS = ("cloud_cover_low", "cloud_cover_mid", "cloud_cover_high")
+AWAY = (0, 60, 120, 200, 300, 420, 560)  # km: light that reddens a cloud from below has skimmed the ground a few hundred kilometres off
+
+
+def toward(lat: float, lon: float, az: float, t: datetime) -> dict:
+    """How much cloud lay along the way to a low sun at bearing `az`: {km, low, mid, high}, the covers from 0 to 1."""
+    t = t.astimezone(timezone.utc)
+    spots = [_off(lat, lon, az, km) for km in AWAY]
+    try:
+        day = t.strftime("%Y-%m-%d")
+        j = net.get_json(ARCHIVE, params=dict(latitude=",".join(f"{a:.3f}" for a, _ in spots), longitude=",".join(f"{b:.3f}" for _, b in spots),
+                                              start_date=day, end_date=day, hourly=",".join(LAYERS), timezone="UTC"))
+        rows = [[one["hourly"][k][t.hour] for one in j] for k in LAYERS]
+    except (net.Unavailable, KeyError, TypeError):
+        hour = _hour(t)
+        with ThreadPoolExecutor(12) as pool:
+            got = list(pool.map(lambda q: _cell(f"{ERA5}/{q[0]}/{hour}.0.0", _place(*q[1])), [(k, s) for k in ("low_cloud_cover", "medium_cloud_cover", "high_cloud_cover") for s in spots]))
+        rows = [[None if x is None else 100 * x for x in got[i:i + len(AWAY)]] for i in range(0, len(got), len(AWAY))]
+    if any(x is None for r in rows for x in r):
+        raise net.Unavailable("no record of the cloud toward the sun")
+    return dict(az=round(az, 1), km=list(AWAY)) | {k: [round(x / 100, 3) for x in r] for k, r in zip(("low", "mid", "high"), rows)}
+
+
+def _off(lat: float, lon: float, az: float, km: float) -> tuple[float, float]:
+    """The place so many kilometres away along a bearing."""
+    a, d, p = math.radians(az), km / 6371, math.radians(lat)
+    q = math.asin(math.sin(p) * math.cos(d) + math.cos(p) * math.sin(d) * math.cos(a))
+    far = lon + math.degrees(math.atan2(math.sin(a) * math.sin(d) * math.cos(p), math.cos(d) - math.sin(p) * math.sin(q)))
+    return math.degrees(q), (far + 180) % 360 - 180
+
+
+def _hour(t: datetime) -> int:
+    return int((t.replace(minute=0, second=0, microsecond=0) - datetime(1900, 1, 1, tzinfo=timezone.utc)).total_seconds() // 3600)
+
+
+def _place(lat: float, lon: float) -> int:
+    return min(max(round((90 - lat) * 4), 0), 720) * 1440 + round((lon % 360) * 4) % 1440
+
+
 def _open_meteo(lat: float, lon: float, t: datetime) -> dict:
     day = t.strftime("%Y-%m-%d")
     j = net.get_json(ARCHIVE, params=dict(latitude=round(lat, 3), longitude=round(lon, 3), start_date=day, end_date=day, hourly=HOURLY,
@@ -52,8 +91,7 @@ def _open_meteo(lat: float, lon: float, t: datetime) -> dict:
 
 
 def _era5(lat: float, lon: float, t: datetime) -> dict:
-    hour = int((t.replace(minute=0, second=0, microsecond=0) - datetime(1900, 1, 1, tzinfo=timezone.utc)).total_seconds() // 3600)
-    cell = min(max(round((90 - lat) * 4), 0), 720) * 1440 + round((lon % 360) * 4) % 1440
+    hour, cell = _hour(t), _place(lat, lon)
     names = ("2m_temperature", "2m_dewpoint_temperature", "total_precipitation", "snowfall", "snow_depth", "total_cloud_cover", "low_cloud_cover",
              "medium_cloud_cover", "high_cloud_cover", "10m_u_component_of_wind", "10m_v_component_of_wind")
     with ThreadPoolExecutor(len(names)) as pool:

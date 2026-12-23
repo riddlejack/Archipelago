@@ -22,6 +22,7 @@ from PIL import Image, ImageDraw
 
 from . import __version__
 from .geo import direction, drop
+from .trees import NAMES
 
 Image.MAX_IMAGE_PIXELS = None
 FAR = 160000.0
@@ -687,7 +688,10 @@ def add_trees(g: Glb, b: Bundle, root: int, eyes: np.ndarray, detail: float):
         return
     rec = np.frombuffer(gzip.decompress(b.files[t["file"]]), dtype=[("p", "<f4", 3), ("a", "u1", 4), ("c", "u1", 4)])
     pos, h, crown = rec["p"].astype(float), rec["a"][:, 0] / 3.0, rec["a"][:, 1] / 20.0
-    kind, spin = LIKE[np.minimum(rec["a"][:, 2], len(LIKE) - 1)], rec["a"][:, 3]
+    look = rec["a"][:, 2].astype(int)
+    for i, a in enumerate(t.get("library", [])):  # finished trees out of the library go by their outline here
+        look[look == 64 + i] = NAMES.index(a["look"])
+    kind, spin = LIKE[np.minimum(look, len(LIKE) - 1)], rec["a"][:, 3]
     c = rec["c"][:, :3] / 255.0
     lin = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
     # the pictures average well under white; lift the colour so that leaves come out as measured
