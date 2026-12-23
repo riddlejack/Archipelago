@@ -860,6 +860,9 @@ def bushes(u: dict, world, reach: float = 32.0) -> np.ndarray:
         v = G(a, b)
         firm = (np.hypot(G(a + e, b) - G(a - e, b), G(a, b + e) - G(a, b - e)) / (2 * e) < .7) & (v > y + .15)
         y, X0, Z0 = np.where(firm, v, y), np.where(firm, x + a, X0), np.where(firm, z + b, Z0)
+    # (where a bank has slumped it is all steep: they hold on there as well as they can)
+    own, held = G(0, 0), np.hypot(G(e, 0) - G(-e, 0), G(0, e) - G(0, -e)) / (2 * e) < 2
+    y = np.where((y < -1e8) & held, own, y)
     firm = y > -1e8
     i, j, x, z, y, X0, Z0 = (v[firm] for v in (i, j, x, z, y, X0, Z0))
     if not len(x):
@@ -871,6 +874,13 @@ def bushes(u: dict, world, reach: float = 32.0) -> np.ndarray:
         a = np.clip(px, 0, (w - 1, h - 1)).astype(int)
         go &= inside & on[a[:, 1], a[:, 0]]
         tall = np.where(go, up, tall)
+    # and the photo has leaves about its middle where it will really stand: close by, a step aside is half the frame
+    side = np.column_stack([-(Z0 - c.z), X0 - c.x]) / np.maximum(np.hypot(X0 - c.x, Z0 - c.z), .1)[:, None]
+    for way in (-.3, 0, .3):
+        px, d = c.project(np.column_stack([X0 + side[:, 0] * way * tall, y + .55 * tall, Z0 + side[:, 1] * way * tall]))
+        inside = (d > .3) & (px[:, 0] >= 0) & (px[:, 0] < w) & (px[:, 1] >= 0) & (px[:, 1] < h)
+        a = np.clip(px, 0, (w - 1, h - 1)).astype(int)
+        tall = np.where(inside & ~on[a[:, 1], a[:, 0]], 0, tall)
     H = np.zeros((n, n), np.float32)
     H[i, j] = np.where(tall < 2.45, np.minimum(tall, 1.35 * np.random.default_rng(7).uniform(.7, 1, len(tall))), 0)  # further up it is a tree, or something in front
     at = np.zeros((n, n), int)

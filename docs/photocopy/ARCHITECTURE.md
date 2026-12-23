@@ -107,6 +107,7 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `sources/climate.py` | what a month is like anywhere, from weather stations boiled down to `climate.npz`, and on how many days it rains, from rain gauges and a model where none is near (`viewer/tools/almanac/rain.py`); used when the hour's own weather is not known |
 | `dress.py` | what colour the photo saw each kind of ground, leaf and rock in, with the photo's edit worked out from the satellite's measured colours of all that is in view and taken off (`edit`, `left`); one rock colour for every cliff |
 | `witness.py` | the same question put to up to 24 openly licensed photos others took near by, none of them lined up: what they agree on is believed as far as they agree (`agree`). `--no-others` leaves it out |
+| `brink.py` | the lip of a river's cut bank where the photo has it: rivers move a bank by a hand or a metre a year, so near the lens the quarter-metre ground is pushed out until what the photo shows at its lower edge is there |
 | `snowline.py` | where snow lay on the mountains that day, read off the photo cell by cell, with a rule learnt from those cells for the slopes it does not see; the satellite's picture is of another year |
 | `stipple.py` | with `--old`: each bush on far open ground, picked out of the photo as a dark spot of the size a bush has at that distance, and planted there |
 | `sources/commons.py` | openly licensed photos near a place, for `nearby`: tried one by one, kept only if they line up |
