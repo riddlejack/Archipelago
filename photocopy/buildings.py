@@ -442,7 +442,8 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
         E.append((r, d / np.maximum(L, 1e-9)[:, None], L))
     E = tuple(np.concatenate([e[i] for e in E]) for i in range(3))
     info = j.edges if j.edges is not None and len(j.edges) == len(E[2]) else np.column_stack([np.full(len(E[2]), SIDE), np.full(len(E[2]), -1e9), np.full(len(E[2]), j.ground), np.full(len(E[2]), j.ground), np.zeros(len(E[2]))])
-    foot = j.base - 0.4 if not j.min_height else j.ground + j.min_height
+    # (on a slope as steep as a cliff the rock is drawn finer, and further back, than the ground that was measured under the house)
+    foot = j.base - 0.4 - min(max(j.ground - j.base - 2.0, 0.0), 6.0) if not j.min_height else j.ground + j.min_height
     if j.floor is not None and near:
         foot = j.floor - 0.32
     main = [b for b in blocks if not b.extra]
@@ -526,6 +527,8 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
         if j.plan and j.plan["top"] == "corner":
             victorian.turret(j, M, foot, j.ground + j.height)
         _above(j, M, blocks, main, rng)
+    elif not j.tags.get("deck"):
+        rooftops.afar(j, M, main)
 
 
 def faces(dx: float, dz: float) -> str:
@@ -569,8 +572,9 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
             told = j.tags.get("told") or {}
             at, on = told.get("landing"), told.get("escape")
             at = at.get(faces(*d)) if isinstance(at, dict) else at
+            at, over = (at[0], int(at[1]) - int(at[0]) + 1) if isinstance(at, list) else (at, 0)
             if not isinstance(on, dict) or on.get(faces(*d)):
-                dress += 32 * (1 + (free[len(free) // 2] if at is None else min(max(int(at), 0), n - 1)))
+                dress += 32 * (1 + (free[len(free) // 2] if at is None else min(max(int(at), 0), n - 1, 14))) + 512 * min(max(over, 0), 6)
     elif face in (BACK, SIDE) and n and f.balcony in (fa.LOGGIA, fa.SLAB, fa.TIMBER) and style["balcony"] and face == BACK:
         dress = style["balcony"]
     if f.ac and n and style["chance"][3] < 0.8:
@@ -1016,7 +1020,7 @@ def _footprints(w) -> list[tuple[dict, object, bool]]:
     for _, p, poly in far[:9000]:
         if p["id"] not in seen:
             seen.add(p["id"])
-            jobs.append((p | {"parts": sub} if (sub := split(p)) and skyline.worth(p, sub) else p, poly, False))
+            jobs.append((p | {"parts": sub} if (sub := split(p)) and (skyline.worth(p, sub) or skyline.tracks_between(p, sub)) else p, poly, False))
     return jobs
 
 
@@ -1375,7 +1379,7 @@ def raise_all(w, log) -> None:
             for i, s in enumerate(shops):
                 S[i, :4] = [*linear(s["colour"]), s["kind"]]
             mesh["rows"] = np.vstack([W, S])
-        mesh["shops"] = [dict(n=s["name"], k=s["kind"], c=s["colour"]) for s in shops]
+        mesh["shops"] = [dict(n=s["name"], k=s["kind"], c=s["colour"], **({"t": s["trade"]} if s["trade"] else {})) for s in shops]
         mesh["shop_row"] = first
         q = mesh["facts"][[not s[0].startswith(("terrace wall/", "garden wall/")) for s in mesh["spans"]], 36]
         n = len(q)
@@ -1427,7 +1431,7 @@ def _shops(w, jobs, close) -> list[dict]:
     for f in w.data["near"].get("place", []):
         k = fa.shop_kind(f.props.get("basic_category"))
         if k is not None and f.name and f.geom.geom_type == "Point" and (f.props.get("confidence") or 0) > 0.55 and f.props.get("operating_status") in (None, "open"):
-            places.append((f.props["confidence"], fa.spelled(f.name), k, f.geom))
+            places.append((f.props["confidence"], fa.spelled(f.name), k, f.geom, f.props.get("basic_category") or None))
     if not close:
         return []
     fronts, own = [], []
@@ -1449,7 +1453,7 @@ def _shops(w, jobs, close) -> list[dict]:
     taken: dict[int, list] = {}
     names, long_ago = set(), era(w) < 2012  # the map has today's shops; the trades last longer than their names
     english = (w.place.get("cc") or "") in ("US", "CA", "GB", "IE", "AU", "NZ")
-    for conf, name, kind, g in sorted(places, key=lambda t: -t[0]):
+    for conf, name, kind, g, trade in sorted(places, key=lambda t: -t[0]):
         i = tree.query_nearest(g, max_distance=22, all_matches=False)
         if not len(i) or name.lower() in names:
             continue
@@ -1459,42 +1463,42 @@ def _shops(w, jobs, close) -> list[dict]:
         if len(have) >= max(1, min(30, int(L / 4.2))):
             continue
         names.add(name.lower())
-        have.append((fronts[i].project(g), name, kind))
+        have.append((fronts[i].project(g), name, kind, trade))
     out = []
     for i, (job, _) in enumerate(own):  # shops that no map names
         f, rng = jobs[job].family, np.random.default_rng((jobs[job].seed, 7))
         if i not in taken and f.shops and fronts[i].length > 3 and rng.random() < f.shops:
-            taken[i] = [(fronts[i].length / 2, None, int(rng.choice([7, 7, 3, 4, 6, 0, 1])))]
+            taken[i] = [(fronts[i].length / 2, None, int(rng.choice([7, 7, 3, 4, 6, 0, 1])), None)]
     for i, have in taken.items():
         job, k = own[i]
         L = fronts[i].length
-        have.sort()
+        have.sort(key=lambda h: h[0])
         units = min(31, max(len(have), round(L / 6.0), 1))
         # a unit each, as near as can be to where the map puts them; the rest stay without a name
         slot = [None] * units
-        for u, name, kind in have:
+        for u, name, kind, trade in have:
             want = min(units - 1, max(0, int(u / L * units)))
             free = min((s for s in range(units) if slot[s] is None), key=lambda s: abs(s - want))
-            slot[free] = (name, kind)
+            slot[free] = (name, kind, trade)
         usual = have[0][2]
         a, b = np.array(fronts[i].coords[0]), np.array(fronts[i].coords[-1])
         looks = faces(b[0] - a[0], b[1] - a[1])
         rows = (jobs[job].tags.get("told") or {}).get("shops") or {}
         if said := rows.get(looks) or rows.get(""):  # somebody has looked
             from . import houses
-            slot = [(None if isinstance(s, str) else s[1], houses.trade(s if isinstance(s, str) else s[0]), s if isinstance(s, str) else s[0]) for s in said][:31]
+            slot = [(None if isinstance(s, str) else s[1], houses.trade(s if isinstance(s, str) else s[0]), None, s if isinstance(s, str) else s[0]) for s in said][:31]
             units = len(slot)
         for q, it in enumerate(slot):
-            name, kind, *sign = it or (None, usual)
+            name, kind, trade, *sign = it or (None, usual, None)
             if sign:
-                name = name or sign[0].upper()
+                name, trade = name or sign[0].upper(), sign[0]
             elif long_ago:
                 told = np.random.default_rng((jobs[job].seed, 11, q))
                 name = str(told.choice(fa.TRADES[kind])) if english and told.random() < .72 else None
             rng = np.random.default_rng(int(hashlib.sha1((name or f"{jobs[job].seed}.{q}").encode()).hexdigest()[:8], 16))
             jobs[job].shops.append((k, (q + 0.5) * L / units, len(out)))
             c = (fa.FASCIA[kind] if name else fa.PLAIN).split()
-            out.append(dict(name=name, kind=kind, colour=c[int(rng.integers(len(c)))]))
+            out.append(dict(name=name, kind=kind, colour=c[int(rng.integers(len(c)))], trade=trade))
             if name:  # where its door is and which way it looks, for whoever sits outside it
                 a, b = (np.array(fronts[i].interpolate(t).coords[0][:2]) for t in ((q + 0.5) * L / units, (q + 0.6) * L / units))
                 u = (b - a)[::-1] * (1, -1) / math.hypot(*(b - a))

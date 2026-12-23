@@ -2,7 +2,7 @@
 import type { Thing } from './world';
 import { plain } from './places';
 
-export interface Order { name: string; where: string; lat: number; lon: number; link: string; wrong: string; things: { thing: Thing; note: string }[]; /** people have worked on it before */ again: boolean }
+export interface Order { name: string; where: string; lat: number; lon: number; link: string; wrong: string; /** something true about the spot, to be told there */ story: string; things: { thing: Thing; note: string }[]; /** people have worked on it before */ again: boolean }
 
 const REPO = 'https://github.com/riddlejack/Archipelago';
 const at = (lat: number, lon: number, n = 5) => `${lat.toFixed(n)},${lon.toFixed(n)}`;
@@ -12,13 +12,17 @@ export function prompt(o: Order): string {
   const seen: string[] = [];
   if (wrong) seen.push(wrong);
   for (const { thing, note } of o.things) seen.push(`- At ${at(thing.lat, thing.lon, 6)}: ${note.trim() ? `${note.trim().slice(0, 600)} ` : 'Look at this one. '}(Now it is ${thing.long}.)`);
+  const story = o.story.trim().slice(0, 1200);
   return `Make this place better in Photocopy, an open source program that builds real places in 3D from open data.
 
 Place: ${[name, where].filter(Boolean).join(', ') || 'it has no name on the map'}
 Where: ${spot}
 See it as it is now: ${o.link}
 
-${seen.length ? `What I can tell you is wrong:\n${seen.join('\n')}\n` : 'I have not said what is wrong. Find out from photos.\n'}
+${seen.length ? `What I can tell you is wrong:\n${seen.join('\n')}\n` : 'I have not said what is wrong. Find out from photos.\n'}${story ? `
+A story about this spot, for people who walk by: ${story}
+Check that it is true, find where it can be read, and add it as a "story" touch. If you can't find a source, tell me and leave it out.
+` : ''}
 1. If you are not in the repository already: git clone ${REPO} photocopy && cd photocopy && pip install -e .
 2. Read skills/photocopy/SKILL.md, then skills/photocopy/PLACES.md, and follow them. PLACES.md says what may be changed, and which photos may be used.
 3. python -m photocopy place new ${spot}${name ? ` --name "${name}"` : ''}
