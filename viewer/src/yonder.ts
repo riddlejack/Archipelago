@@ -2,34 +2,14 @@
 // woods hide what lies behind them, and behind every pixel of it the line of sight is followed on down between them, over a few squares of ground: to the next crown, a ball, or the next
 // house, a box on a plot of its street. So they have edges, sunny and shaded sides and dark between them for the price of a few sums, however many there are.
 import { If, abs, dot, floor, float, fract, max, min, mix, normalize, select, sin, smoothstep, sqrt, step, texture, vec2, vec3, vec4 } from './nodes';
-import type { Ring } from './load';
+import { ROOFS } from './ground-sums';
 import { noiseTexture } from './noise';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
-/** metres over the ground at which the ring is drawn */
-const CROWNS = 11, ROOFS = 8;
-const FOREST = 2, PAVING = 4; // ground.ts
 const TREE = 8.4, PLOT = [11, 25] as const; // a tree's square; a house's plot along its street, and from one street to the next
 const hash = (c: N) => fract(sin(vec4(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)), dot(c, vec2(419.2, 371.9)), dot(c, vec2(57.3, 213.1)))).mul(43758.5));
-
-/** The ground `h` of a ring as it is drawn: where woods and houses stand it is their crowns and roofs, rising from where the nearer ring `inner` ends. */
-export function roofed(h: Float32Array, classes: Uint8Array, ring: Ring, inner: { cx: number; cz: number; half: number } | undefined): Float32Array {
-  const n = ring.height.n, m = ring.classes.n, k = m / n, out = h.slice();
-  const over = (i: number, j: number): number => {
-    const c = classes[Math.min(m - 1, Math.max(0, Math.floor((j + 0.5) * k))) * m + Math.min(m - 1, Math.max(0, Math.floor((i + 0.5) * k)))];
-    return c === FOREST ? CROWNS : c === PAVING ? ROOFS : 0;
-  };
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const up = over(i, j);
-    if (!up) continue;
-    const x = (i + 0.5) * ring.cell - ring.half + ring.cx, z = (j + 0.5) * ring.cell - ring.half + ring.cz;
-    const from = inner ? Math.max(Math.abs(x - inner.cx), Math.abs(z - inner.cz)) - inner.half : 200;
-    out[j * n + i] += up * Math.min(1, Math.max(0, from / 200));
-  }
-  return out;
-}
 
 /** What is seen at `p` of the ring's surface, whose normal is `n`, from `eye`: `wood` and `town` say how much of either stands there, `base` is the colour
  *  seen from above, `foot` how wide a pixel is there. Gives a colour, a normal and how much of the two is meant. */

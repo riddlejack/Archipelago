@@ -7,8 +7,9 @@ import {
 import { Vector3 } from 'three/webgpu';
 import { noiseTexture } from './noise';
 import { chance, dice } from './pick';
-import type { Broad } from './bulge';
-import { SIDE, type Surfaces } from './materials';
+import { PATCH, PIECE, type Broad } from './bulge';
+import type { Surfaces } from './materials';
+import { SIDE } from './surface-sums';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -16,10 +17,6 @@ type N = any;
 /** Metres from the eye at which the true relief of a wall is gone, and to which it is whole (near-face.ts). */
 export const REACH = 26, WHOLE = 9;
 
-/** How wide a patch of a rock without beds is, in squares. */
-export const PATCH = 0.8;
-/** and how long a piece of a band is, of one with beds */
-export const PIECE = 0.9;
 /** Three numbers from 0 to 1 for a pair of whole ones, the same on every machine (bulge.ts does it too): a sine is not. */
 const chaos = (k: N): N => {
   const p = fract(vec3(k.x, k.y, k.x).mul(vec3(0.1031, 0.103, 0.0973))).toVar();
@@ -226,7 +223,8 @@ export class Grain {
   }
 
   /** Its broadest step as numbers, for the wall's own shape (bulge.ts). */
-  broad(): Broad {
+  async broad(): Promise<Broad> {
+    await this.set.there;
     const s = this.steps[0], side = SIDE / 8, from = this.set.relief.image.data as unknown as Uint8Array, o = s.layer * SIDE * SIDE * 4, heights = new Float32Array(side * side);
     for (let j = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++) heights[(j >> 3) * side + (i >> 3)] += from[o + (j * SIDE + i) * 4 + 2] / (64 * 255);
     return { heights, side, metres: s.metres, depth: s.depth, turns: this.turns, ways: WAYS, lie: this.lie };

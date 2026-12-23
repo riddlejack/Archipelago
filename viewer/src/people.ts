@@ -2,12 +2,13 @@
 // are three textures made when the world opens; a crowd at one distance is one draw.
 import * as THREE from 'three/webgpu';
 import { renderGroup, uniform } from './nodes';
-import { ARMS, BONES, FRAMES, IDLES, IDLE_FRAMES, IDLE_SECONDS, TALL, bakePoses, cycleOf, type ArmStyle, type Doable, type IdleStyle } from './person-gait';
+import { ARMS, BONES, FRAMES, IDLES, IDLE_FRAMES, IDLE_SECONDS, TALL, cycleOf, layPoses, type ArmStyle, type Doable, type IdleStyle } from './person-gait';
 import { HANDS, NAMES, Set as Kind, Shapes } from './person-body';
 import type { Kit } from './person-kit';
 import { LOOK_TEXELS, anyplace, person, type Person, type Place, type Wish } from './person-dress';
 import { contactMaterial, personMaterial } from './person-look';
 import type { Cover, SpotDoc, Style } from './folk';
+import { aside, later } from './aside';
 import { PHONES } from './person-past';
 import type { Sky } from './sky';
 import { FOR_FIRST, FOR_SECOND, MOVE_THIRD, SunMaps } from './sun-maps';
@@ -65,10 +66,23 @@ const smooth = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
+let laid: Promise<Float32Array> | null = null;
+/** The poses are the same in every world: ask for them as soon as it is known that somebody lives in this one. */
+export function posesAhead(): void { laid ??= aside('bakePoses', undefined); }
+
+/** Every pose there is, worked out aside, as a picture and as its numbers. */
+function posed(): { texture: THREE.DataTexture; data: Float32Array } {
+  const { rows } = layPoses(), data = new Float32Array(rows * BONES * 8), texture = new THREE.DataTexture(data, BONES * 2, rows, THREE.RGBAFormat, THREE.FloatType);
+  posesAhead();
+  later(laid!.then((d) => { data.set(d); texture.needsUpdate = true; }));
+  laid = null;
+  return { texture, data };
+}
+
 export class People {
   readonly group = new THREE.Group();
   private list: PersonAt[] = [];
-  private readonly poses = bakePoses();
+  private readonly poses = { ...layPoses(), ...posed() };
   private readonly looks = new Float32Array(MOST * LOOK_TEXELS * 4);
   private readonly looksTex: THREE.DataTexture;
   private readonly known = new Map<string, Known>();

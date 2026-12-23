@@ -1,4 +1,5 @@
 // The photo itself, laid over the world: exact from where it was taken, and stuck to what it saw from anywhere else.
+import { depthOnly } from './casters';
 import { NEARBY } from './sun-maps';
 import { plain } from './palette';
 import * as THREE from 'three/webgpu';
@@ -253,7 +254,7 @@ export class PhotoLayer {
     const old = renderer.getRenderTarget();
     renderer.setRenderTarget(this.depth);
     renderer.clear();
-    renderer.render(scene, this.shot);
+    depthOnly(renderer, () => renderer.render(scene, this.shot));
     renderer.setRenderTarget(old);
   }
 

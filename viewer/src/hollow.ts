@@ -103,6 +103,9 @@ export class Hollow {
   /** What stands there has changed. */
   again(): void { for (let i = 0; i < COUNT * LEVELS.length; i++) this.stale.add(i); }
 
+  /** What it drew had things missing: all of it is wanted anew before the next picture. */
+  forget(): void { this.again(); this.drawn = 0; }
+
   /** Draw what is out of date; called while the sun's own maps are drawn, when every material is set to say only how deep it lies. `clear` is a sheet at the greatest depth. */
   draw(renderer: THREE.WebGPURenderer, scene: THREE.Scene, clear: THREE.Scene, flat: THREE.Camera): void {
     if (!this.stale.size || !this.amount.value) return;

@@ -10,7 +10,8 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { App } from './app';
 import { aim } from './photo';
-import { sprays } from './plant-sheet';
+import { settled } from './aside';
+import { sprays } from './plant-sprays';
 import { GROWN } from './trees';
 import { BANK } from './tree-bank';
 import type { WaterDoc } from './water';
@@ -334,6 +335,7 @@ export class Taker {
     if (grass) for (const part of ['colour', 'facts'] as const) { const t = (grass.mesh.material as THREE.Material).userData.tufts[part]; await post(`leaves?part=grass-${part}&width=${t.image.width}`, t.image.data as never); }
     if (!this.pieces.some((p) => p.way === 'leaf')) return;
     const { sheet, lean } = sprays();
+    await settled();
     for (const [part, t] of [['sheet', sheet], ['lean', lean]] as const) await post(`leaves?part=${part}&width=${t.image.width}`, t.image.data as never);
   }
 

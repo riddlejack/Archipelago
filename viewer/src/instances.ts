@@ -5,6 +5,7 @@ import {
   Fn, abs, atan, attribute, cameraPosition, cameraWorldMatrix, clamp, cos, cross, dot, float, floor, fract, int, ivec2, length, max, min, mix, mod, normalize, oneMinus, positionGeometry, renderGroup, select, sin,
   smoothstep, sqrt, step, texture, textureLoad, transformNormalToView, uniform, varying, vec2, vec3, vec4,
 } from './nodes';
+import { solid } from './casters';
 import { noiseTexture } from './noise';
 import { GLOW, type Prop } from './props';
 import type { Sky } from './sky';
@@ -53,6 +54,7 @@ export function propMaterial(g: Glow, glass = false): THREE.MeshStandardNodeMate
   m.normalNode = transformNormalToView(normalize(varying(turn(attribute('normal', 'vec3')))));
   const tint = varying(unpack(more.z)) as N, glow = stuff.z;
   m.colorNode = vec4(mix(paint, tint.mul(tint), step(GLOW.tint - 0.5, glow)), glass ? 0.22 : 1);
+  if (!glass) solid(m);
   m.roughnessNode = stuff.x;
   m.metalnessNode = stuff.y;
   if (glass) return m;
