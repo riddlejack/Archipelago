@@ -134,7 +134,9 @@ export class Shade {
         const s = texture(this.atlas.texture, uv).level(0).toVar();
         // the survey is coarse, so ground must stand well inside a shadow before it counts
         const w = s.y.mul(SOFT).add(cell.mul(0.22)).toVar();
-        lit.assign(oneMinus(smoothstep(w.mul(-0.2), w.mul(1.8), s.x.sub(p.y).sub(cell.mul(0.18))).mul(this.hills)));
+        // (and where the coarse survey lies above the fine one the ground does not stand in its own shade: what is that near is in the shadow maps)
+        const off = smoothstep(cell.mul(2), cell.mul(6), s.y);
+        lit.assign(oneMinus(smoothstep(w.mul(-0.2), w.mul(1.8), s.x.sub(p.y).sub(cell.mul(0.18))).mul(this.hills).mul(off)));
       }
       const L = this.toSun, up = this.low.floor.sub(p.y).toVar();
       const q = p.xz.add(L.xz.mul(max(up, 0).div(max(L.y, 0.05)))).sub(this.middle).toVar();
