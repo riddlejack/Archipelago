@@ -67,7 +67,7 @@ export function parking(roads: Roads, ground: Ground, pick: Pick): Slot[] {
       });
       // a bay has a kerb: where another carriageway goes on beside it there is none
       if (ok) { const o = roads.beside(p.x - p.dz * (edge + 1) * sign, p.z + p.dx * (edge + 1) * sign, 12); if (o && o.road !== r && o.road.rank > 0 && o.d < o.road.w / 2 - 0.4 && Math.abs(roads.level(o.road, o.s) - roads.level(r, m)) < 2.5) ok = false; }
-      const nose = slant && hash(id, 93) < 0.78 ? 1 : slant ? -1 : 1, against = !slant && hash(id, 94) < look.against ? -1 : 1;
+      const nose = slant && hash(id, 93) < 0.78 ? 1 : slant ? -1 : 1, against = !slant && !r.oneway && hash(id, 94) < look.against ? -1 : 1; // nobody can come to a one-way kerb from the wrong end
       // nose to the kerb: turned from the way the street runs by the slant, toward its side
       const yaw = Math.atan2(p.dx * go, p.dz * go) - sign * go * slant + (nose * against < 0 ? Math.PI : 0) + (hash(id, 92) - 0.5) * 0.045;
       const fx = Math.sin(yaw), fz = Math.cos(yaw);
