@@ -4,7 +4,8 @@ The world's 846 ecoregions (`sources/ecoregions.py`) are sorted into some hundre
 each with its grass, its trees (`flora_trees.py`) and its brush and flowers (`flora_plants.py`). Up a mountain one flora
 gives way to the next. A place gets a handful of them: what a botanist would name first, that stands on the ground there
 is, at that height, in that month. Nobody mapped single plants, so which one stands where is made up; that these kinds
-grow here is inferred. Where people have recorded what they saw (`sources/gbif.py`), that weighs more than any table.
+grow here is inferred. Each choice is checked against Kew's list of where every plant is native (`sources/natives.py`), which goes by
+states and countries: what Kew does not have here gives way to a native cousin or is left out. Where people have recorded what they saw (`sources/gbif.py`), that weighs more than any table.
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ from __future__ import annotations
 import functools
 import math
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from fnmatch import fnmatchcase
 
 import numpy as np
@@ -21,7 +22,7 @@ from .buildings import linear
 from .flora_plants import PLANTS
 from .flora_trees import TOWNS, TREES
 from .flora_where import EDGES, FLORAS, SWARDS
-from .sources import ecoregions
+from .sources import ecoregions, natives
 from .surface import FIELD, FOREST, GRASS, GRAVEL, ROCK, SAND, SCRUB, SOIL
 
 GROUND = {"S": SCRUB, "G": GRASS, "F": FOREST, "T": SOIL, "A": SAND, "R": ROCK, "V": GRAVEL, "C": FIELD, "M": 16}  # 16: plants.MOWN
@@ -81,6 +82,10 @@ class Tree:
     lat: tuple = (-90., 90.)
     lon: tuple = (-180., 180.)
 
+    @property
+    def planted(self) -> bool:
+        return self.name.startswith("planted ")
+
 
 @dataclass(frozen=True)
 class Place:
@@ -89,6 +94,25 @@ class Place:
     homes: tuple  # (flora, weight now) at the heights of this ecoregion
     lat: float
     lon: float
+    lands: tuple = ()  # the botanical countries here, by whose lists every plant is checked (`sources/natives.py`)
+
+    def status(self, latin: str) -> str:
+        return natives.status(latin, self.lands)
+
+    def ours(self, q):
+        """A plant or a tree as it grows here by the world's published flora: itself where it is native or was brought, else the cousin
+        that takes its place in this country, else None. What people planted stays as it is."""
+        if self.status(q.latin) != "absent" or getattr(q, "planted", False):
+            return q
+        near = self.named(q.name, q.latin)
+        return replace(q, **near) if near else None
+
+    def named(self, name: str, latin: str) -> dict | None:
+        """The same for a bare name."""
+        if self.status(latin) == "absent":
+            near = natives.cousin(latin, self.lands)
+            return dict(name=f"kin of {name}", latin=near) if near else None
+        return dict(name=name, latin=latin)
 
 
 def _rgb(s: str) -> tuple:
@@ -217,7 +241,7 @@ def at(lat: float, lon: float) -> Place:
         if below and far < 80:
             line = floras()[below[0][0]].treeline(lat)
             homes = below + [(n, (0.0, 1.0, line - 700, line - 300)) for n, _ in homes]
-    return Place(region, km, tuple(homes), lat, lon)
+    return Place(region, km, tuple(homes), lat, lon, natives.lands(round(lat, 2), round(lon, 2)))
 
 
 def zones(p: Place, elev: float) -> dict[str, float]:
@@ -294,7 +318,7 @@ def likely(p: Place, elev: float, season: int, there: dict, water: dict | None =
     water: `fresh`, `runs`, `sea` and `tide`, true where there is any. seen: see `choose`."""
     water, z, line = water or {}, zones(p, elev), treeline(p)
     kinds, genera, many = _seen(seen)
-    out = []
+    out, named = [], {_key(q.latin)[0] for q in catalogue() if z.keys() & q.floras.keys() and p.status(q.latin) != "absent"}
     for q in catalogue():
         k = q.known
         home = max((z[f] * w for f, w in q.floras.items() if f in z), default=0.0)
@@ -303,6 +327,12 @@ def likely(p: Place, elev: float, season: int, there: dict, water: dict | None =
             home = max(home, .5)
         if not home or q.flowers and not within(season, k["m"]):
             continue
+        mine = q if met >= 3 else p.ours(q)
+        if mine is not q:
+            if not mine or _key(mine.latin)[0] in named:  # the published flora has it nowhere near, or its genus is here in its own right
+                continue
+            q, home = mine, home * .6
+            named.add(_key(q.latin)[0])
         if any(not k[a][0] <= v <= k[a][1] for a, v in (("lat", p.lat), ("lon", p.lon)) if a in k and not (a == "lon" and k[a][0] > k[a][1])):
             continue
         if "lon" in k and k["lon"][0] > k["lon"][1] and not within(p.lon, k["lon"]):
@@ -400,9 +430,9 @@ def dressed(q: Plant, season: int, cold: float) -> tuple[tuple, tuple | None]:
     return leaf, k["bloom"][0] if "bloom" in k and within(season, k["bloom"][1]) else None
 
 
-def grass(z: dict, season: int) -> dict:
+def grass(z: dict, season: int, p: Place | None = None) -> dict:
     """The sward of a mix of floras in one month: rows for open ground and for scrub (`plants.SWARD` says what the numbers are),
-    how much of it is grey and how much new leaf, and the names of the grasses, the ruling one first."""
+    how much of it is grey and how much new leaf, and the names of the grasses, the ruling one first, as they are at `p`."""
     tops = [(f, w) for f, w in z.items() if w >= .3 * next(iter(z.values()))] or [("sahara", 1.0)]
     share: dict[str, float] = {}
     for f, w in tops:
@@ -415,7 +445,8 @@ def grass(z: dict, season: int) -> dict:
     for k in ("grass", "scrub"):
         out[k] = [float(v) for v in out[k]]
         out[k][6] = min(out[k][6] * cured, .95)
-    return dict(out, grey=float(out["grey"]), fresh=float(out["fresh"]), names=[dict(name=s["name"], latin=s["latin"]) for s, _ in S[:2]])
+    names = [q for q in (p.named(s["name"], s["latin"]) if p else dict(name=s["name"], latin=s["latin"]) for s, _ in S[:2]) if q]
+    return dict(out, grey=float(out["grey"]), fresh=float(out["fresh"]), names=names)
 
 
 def reeds(realm: str) -> list[dict]:
@@ -441,6 +472,9 @@ def trees(p: Place, elev: float) -> dict:
         tall += w / total * F.tall * near
         for part, T in (*woods()[f].items(), ("town", towns()[F.town])):
             T = [t for t in T if t.lat[0] <= p.lat <= t.lat[1] and t.lon[0] <= p.lon <= t.lon[1]] or T
+            if part != "town":  # in a town they are planted
+                native = [t for t in T if p.ours(t) is t]
+                T = native + [t for t in map(p.ours, T) if t and t not in native and _key(t.latin)[0] not in {_key(n.latin)[0] for n in native}]
             if not T:
                 continue
             fits = [_fit(elev - line if t.hung else elev, t.span, 120) if t.span else 1.0 for t in T]

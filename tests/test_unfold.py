@@ -90,3 +90,19 @@ def test_the_ground_takes_the_photos_hue(world, stood):
     kinds[0] = surface.SNOW
     out = dress.dress(c, kinds, t)
     assert np.allclose(out[0], 0.1) and not np.allclose(out[1:], 0.1)
+
+
+def test_an_edited_photo_does_not_repaint_the_place():
+    from photocopy import dress
+    # five things in view, each a little off what the satellite measured, then a photo editor pushes warm colours to orange and lifts everything
+    true = {1: (0.10, -0.35), 2: (0.02, -0.55), 3: (0.16, -0.30), 4: (0.05, -0.15), "trees": (-0.2, -0.6)}
+    push = lambda h: np.array([0.35, -0.30]) * np.exp(-((h[0] - 0.1) ** 2 + (h[1] + 0.35) ** 2) / 0.5)
+    own = {1: (0.03, 0.02), 2: (-0.02, 0.0), 3: (0.0, 0.03), 4: (0.12, -0.02), "trees": (0.0, 0.0)}
+    one = {k: (0.4, *(push(h) + own[k]), 9000, *h) for k, h in true.items()}
+    for k, h in true.items():
+        kept = dress.left(one, one[k][1:3], h, k)
+        assert np.abs(kept).max() < 0.13 and np.abs(kept).max() < 0.5 * np.abs(push(h)).max() + 0.02, (k, kept)
+    assert dress.left(one, one[4][1:3], true[4], 4)[0] > dress.left(one, one[2][1:3], true[2], 2)[0]  # what is truly redder stays redder
+    # the cliff beside them: its rock keeps its own colour too
+    rock = dict(light=0.2, hue=[float(x) for x in push((0.1, -0.3))], own=[0.1, -0.3], beds=None, n=20000)
+    assert np.abs(dress.left(one, rock["hue"], rock["own"], most=0.24)).max() < 0.12

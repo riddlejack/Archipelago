@@ -1,0 +1,144 @@
+// Where people can be: what is ground, wall, water or trunk, how high it stands, and which spots are kept clear because
+// somebody stood there and took a picture.
+import { ASPHALT, Cells, hash, type At, type Path, type Roads, along } from './roads';
+import type { Plan } from './buildings-plan';
+import type { WorldDoc } from './load';
+import type { Terrain } from './terrain';
+import type { Water } from './water';
+
+export interface Seat { x: number; y: number; z: number; yaw: number }
+type XZ = [number, number];
+
+export class Site {
+  private readonly taken = new Cells<{ x: number; z: number; r: number }>(8);
+  private readonly wetMap: { wet(x: number, z: number): boolean } | null;
+  private readonly eyes: { x: number; z: number; dx: number; dz: number; half: number }[];
+  readonly benches: Seat[];
+
+  constructor(readonly doc: WorldDoc, readonly terrain: Terrain, readonly plan: Plan, private readonly water: Water | null, trees: [x: number, z: number, r: number][], seats: Seat[], private readonly roads: Roads | null = null, private readonly clear: (x: number, z: number, r: number) => boolean = () => true, private readonly kerb: (x: number, z: number) => number = () => 0) {
+    this.wetMap = water?.near0 ?? null;
+    for (const [x, z, r] of trees) this.take(x, z, r);
+    this.benches = seats;
+    const sea = (doc.water as { sea?: { level: number; swell?: number } } | undefined)?.sea;
+    this.swash = sea ? sea.level + 0.12 + 1.5 * Math.min(1.15, 0.05 + (sea.swell ?? 0.3) * 0.62) : -Infinity;
+    this.eyes = doc.photos.map(({ pose: p }) => { const a = (p.yaw * Math.PI) / 180; return { x: p.position[0], z: p.position[2], dx: Math.sin(a), dz: -Math.cos(a), half: Math.atan(Math.tan((p.vfov * Math.PI) / 360) * 1.6) + 0.06 }; });
+  }
+
+  take(x: number, z: number, r: number): void { this.taken.add(x, z, { x, z, r }); }
+  /** Has anything been put here already? */
+  empty(x: number, z: number, r: number): boolean {
+    let ok = true;
+    this.taken.near(x, z, r + 3, (t) => { if ((t.x - x) ** 2 + (t.z - z) ** 2 < (r + t.r) ** 2) ok = false; });
+    return ok;
+  }
+  /** What feet stand on: the ground, or the pavement over it. */
+  height(x: number, z: number): number { return this.terrain.height(x, z) + this.kerb(x, z); }
+  /** How deep the water is, 0 on land. */
+  depth(x: number, z: number): number {
+    if (!this.wetMap?.wet(x, z)) return 0;
+    const y = this.water!.top(x, z);
+    return y === null ? 0 : Math.max(0, y - this.height(x, z));
+  }
+  wet(x: number, z: number): boolean { return this.wetMap?.wet(x, z) ?? false; }
+  private readonly swash: number;
+  /** Above where the waves run up the sand. */
+  dry(x: number, z: number): boolean { return this.height(x, z) > this.swash; }
+  /** The water's surface, still. */
+  top(x: number, z: number): number { return this.water?.top(x, z) ?? this.height(x, z); }
+  lift(x: number, z: number, time: number): number { return this.water?.lift(x, z, time) ?? 0; }
+  /** In front of where a photo was taken, or on the very spot. */
+  seen(x: number, z: number, r = 0): boolean {
+    for (const e of this.eyes) {
+      const u = x - e.x, v = z - e.z, d = Math.hypot(u, v);
+      if (d < 1.2 + r) return true;
+      if (d < 15 + r && Math.acos(Math.min(1, (u * e.dx + v * e.dz) / d)) < e.half + r / d) return true;
+    }
+    return false;
+  }
+  solid(x: number, z: number, r = 0.3): boolean {
+    const s = this.plan;
+    return s.solid(x, z) || s.solid(x + r, z) || s.solid(x - r, z) || s.solid(x, z + r) || s.solid(x, z - r);
+  }
+  /** The steepest the ground climbs here, a metre along. */
+  slope(x: number, z: number, e = 0.6): number { return Math.hypot(this.height(x + e, z) - this.height(x - e, z), this.height(x, z + e) - this.height(x, z - e)) / (2 * e); }
+  /** Dry ground with room to stand, lie or put something down. */
+  free(x: number, z: number, r = 0.35, steep = 0.45, road = false): boolean {
+    return !this.solid(x, z, r) && !this.wet(x, z) && (road || this.terrain.classAt(x, z) !== ASPHALT) && this.slope(x, z) < steep && !this.seen(x, z, r) && this.empty(x, z, r) && this.clear(x, z, r * 0.8);
+  }
+  /** Water at least so deep, clear of the banks. */
+  afloat(x: number, z: number, deep: number, most = 1e9): boolean {
+    const d = this.depth(x, z);
+    return d >= deep && d <= most && !this.solid(x, z) && !this.seen(x, z, 0.6);
+  }
+  /** How far out from the middle of the road here its edge is; 0 where there is none. */
+  verge(x: number, z: number): number { const b = this.roads?.beside(x, z, 3); return b && b.d < 1.6 ? b.road.w / 2 : 0; }
+  /** Which way the water is and how far, looking round as far as `reach`: radians, 0 faces +z. */
+  shore(x: number, z: number, reach: number): { yaw: number; d: number } | null {
+    for (let d = 1; d <= reach; d += d < 12 ? 1 : 4) {
+      let u = 0, v = 0;
+      for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; if (this.wet(x + Math.sin(a) * d, z + Math.cos(a) * d)) { u += Math.sin(a); v += Math.cos(a); } }
+      if (u || v) return { yaw: Math.atan2(u, v), d };
+    }
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------- areas
+
+/** An outline and what is in it. */
+export class Area {
+  readonly x0: number; readonly z0: number; readonly x1: number; readonly z1: number; readonly size: number;
+  /** its middle, its long way and how far it reaches along and across that */
+  readonly cx: number; readonly cz: number; readonly yaw: number; readonly long: number; readonly wide: number;
+  constructor(readonly p: number[]) {
+    let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity, s = 0;
+    const n = p.length / 2;
+    for (let i = 0; i < n; i++) {
+      const x = p[i * 2], z = p[i * 2 + 1], j = ((i + 1) % n) * 2;
+      a = Math.min(a, x); b = Math.min(b, z); c = Math.max(c, x); d = Math.max(d, z);
+      s += x * p[j + 1] - p[j] * z;
+    }
+    this.x0 = a; this.z0 = b; this.x1 = c; this.z1 = d; this.size = Math.abs(s) / 2;
+    // the least box round it
+    let best = Infinity, box = [0, 0, 0, 0, 0];
+    for (let i = 0; i < n; i++) {
+      const j = ((i + 1) % n) * 2, u = p[j] - p[i * 2], v = p[j + 1] - p[i * 2 + 1], l = Math.hypot(u, v);
+      if (l < 1e-6) continue;
+      const ux = u / l, uz = v / l;
+      let p0 = Infinity, p1 = -Infinity, q0 = Infinity, q1 = -Infinity;
+      for (let k = 0; k < n; k++) { const f = p[k * 2] * ux + p[k * 2 + 1] * uz, g = p[k * 2 + 1] * ux - p[k * 2] * uz; p0 = Math.min(p0, f); p1 = Math.max(p1, f); q0 = Math.min(q0, g); q1 = Math.max(q1, g); }
+      const w = p1 - p0, h = q1 - q0;
+      if (w * h < best) { best = w * h; const f = (p0 + p1) / 2, g = (q0 + q1) / 2; box = [f * ux - g * uz, f * uz + g * ux, w >= h ? Math.atan2(ux, uz) : Math.atan2(-uz, ux), Math.max(w, h), Math.min(w, h)]; }
+    }
+    [this.cx, this.cz, this.yaw, this.long, this.wide] = box;
+  }
+  has(x: number, z: number): boolean {
+    const p = this.p;
+    let odd = false;
+    for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if (p[i + 1] > z !== p[j + 1] > z && x < ((p[j] - p[i]) * (z - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) odd = !odd;
+    return odd;
+  }
+  /** Somewhere in it that will do, by luck; null after enough tries. */
+  find(seed: number, good: (x: number, z: number) => boolean, tries = 40): XZ | null {
+    for (let k = 0; k < tries; k++) {
+      const x = this.x0 + hash(seed, 400 + k * 2) * (this.x1 - this.x0), z = this.z0 + hash(seed, 401 + k * 2) * (this.z1 - this.z0);
+      if (this.has(x, z) && good(x, z)) return [x, z];
+    }
+    return null;
+  }
+}
+
+/** Where a spot is: its area, or points, or somewhere round its points. */
+export const facing = (dx: number, dz: number): number => Math.atan2(dx, dz);
+/** The pieces of a line where somebody on foot can go, longest first. */
+export function pieces(site: Site, p: Path, ok: (x: number, z: number) => boolean, least = 12): [number, number][] {
+  const out: [number, number][] = [], a: At = { x: 0, z: 0, dx: 0, dz: 0 };
+  let from = -1;
+  for (let s = 0; s <= p.len; s += 1) {
+    along(p, s, a);
+    const good = !site.seen(a.x, a.z, 0.8) && ok(a.x, a.z);
+    if (good && from < 0) from = s;
+    if ((!good || s + 1 > p.len) && from >= 0) { if (s - from >= least) out.push([from, good ? p.len : s - 1]); from = -1; }
+  }
+  return out.sort((u, v) => v[1] - v[0] - (u[1] - u[0]));
+}

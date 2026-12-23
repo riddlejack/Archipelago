@@ -189,7 +189,7 @@ def _solve(w, path: Path, a):
     from . import build, bundle, close
     nearer = fit.confidence not in ("low", "none") and close.follow(w, fit.camera.x, fit.camera.z)
     Image.fromarray(solve.overlay(fit)).save(out / f"check-{ident}.jpg", quality=88)
-    d = shots.embed(out, im, fit, ident, title=a.title, when=taken, credit=a.credit, licence=a.licence, url=a.url, old=a.old)
+    d = shots.embed(out, im, fit, ident, title=a.title, when=taken, credit=a.credit, licence=a.licence, url=a.url, old=a.old, shutter=a.shutter or s.shutter)
     if own := corners.clear(w, fit.camera):
         d["pose"]["clear"] = own
     if who is not None and not getattr(a, "strangers", False):
@@ -255,7 +255,8 @@ def _solve(w, path: Path, a):
     seen = w.data.setdefault("seen", {})
     had = seen.pop(ident, None)
     w.data.setdefault("seen_rock", {}).pop(ident, None)
-    if up and not a.old:
+    lit = geo.sun(w.frame.lat, w.frame.lon, then)[0] > -2  # later the lamps have coloured it
+    if up and not a.old and lit:
         from . import dress, surface
         from .net import Unavailable
         try:
@@ -477,6 +478,21 @@ def view(a):
     serve.run(Path(a.world), a.port)
 
 
+def show_folk(a):
+    from . import folk, folk_show
+    if a.world:
+        w = load(a.world)
+        w.when = _local(w.frame.lat, w.frame.lon, a.when) if a.when else w.when
+    elif a.at:
+        w = folk_show.glance(*a.at, _local(*a.at, a.when))
+    else:
+        sys.exit("give a world, or a place with --at")
+    q = folk.gather(w)
+    print(folk_show.told(q))
+    if a.map:
+        folk_show.picture(w, q).save(a.map)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="photocopy", description="Turn any photo into the real place in 3D.")
     p.add_argument("--version", action="version", version=__version__)
@@ -496,6 +512,7 @@ def main(argv=None):
         g.add_argument("--sky", help="mask image, white where the photo is sky")
         g.add_argument("--ignore", help="mask image, white over people and other things that are not the place")
         g.add_argument("--lens", action="store_true", help="also work out the lens's distortion")
+        g.add_argument("--shutter", type=float, metavar="SECONDS", help="how long the shutter stood open, if the photo does not say: half a second or more is shown as it was, with streaks and smooth water")
         g.add_argument("--old", action="store_true", help="a historical photo: things may have changed")
         g.add_argument("--clouds", choices=("heap", "sheet", "flock", "veil"), help="the sort in the photo, if the guess is wrong: heaped, layered, small high dapples, or thin ice only")
         g = q.add_argument_group("people in the photo, who go on standing in the place")
@@ -554,6 +571,13 @@ def main(argv=None):
     q.add_argument("world", type=Path)
     q.add_argument("--port", type=int, default=4173)
     q.set_defaults(fn=view)
+
+    q = sub.add_parser("folk", help="who would be about in a place, what they do and where; of a built world, or of any place without building it")
+    q.add_argument("world", nargs="?", type=Path)
+    q.add_argument("--at", type=_place, metavar="LAT,LON")
+    q.add_argument("--when", type=_when, help="local time, e.g. 2025-07-15T16:30")
+    q.add_argument("--map", type=Path, metavar="PNG", help="also draw them on a plan of the place")
+    q.set_defaults(fn=show_folk)
 
     from . import export
     export.register(sub)

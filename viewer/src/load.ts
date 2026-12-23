@@ -24,6 +24,8 @@ export interface PhotoDoc {
   fit?: { method: string; rms_px?: number; at_px?: number; median_px?: number; points?: number; confidence?: string };
   person?: { position: [number, number, number]; height: number; cutout?: string } | null;
   old?: boolean;
+  /** how long its shutter stood open, seconds, where that was long enough to blur what moves */
+  shutter?: number;
   /** hardly any sky in the frame: what stands above the land is buildings or trees */
   skyless?: boolean;
   /** what its own sky held (photocopy/skies.py): the sort of cloud, how much of the sky, and a picture of it seen through the photo's own frame */
@@ -48,6 +50,8 @@ export interface WorldDoc {
   time: { utc: string; offset_h: number };
   sun: { alt: number; az: number }; moon: { alt: number; az: number; lit: number };
   weather: Record<string, number> | null;
+  /** who is about here and what they do */
+  folk?: import('./folk').FolkDoc;
   /** how disturbed the Earth's magnetic field was, 0 to 9; what aurora follows */
   kp?: number | null;
   rings: Ring[]; marks?: string;

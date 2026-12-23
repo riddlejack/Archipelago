@@ -228,6 +228,8 @@ def shareable(world: Path, place: str = "coarse") -> tuple[dict, dict[str, bytes
             s["n"] = None
         for b in (doc.get("water") or {}).get("bodies") or []:
             b["name"] = None
+        for s in (doc.get("folk") or {}).get("spots") or []:
+            s.pop("name", None)
         for p in doc.get("photos") or []:
             for k in ("title", "url", "credit"):
                 p.pop(k, None)
