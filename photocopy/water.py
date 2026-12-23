@@ -840,6 +840,8 @@ def fill(w) -> None:
             if lip:
                 sl, near, _ = lip
                 deep[sl] = np.minimum(deep[sl], .25 + .07 * near)
+        if still.any() and town:  # a wall goes straight down into it: no shingle at its foot
+            deep = np.where(both & _spread(still.astype(np.uint8), wet).astype(bool), np.maximum(deep, 1.6), deep)
         w.data["wet_far"][r] = (np.where(both, d, 0).astype(np.float32), np.where(both, deep, 0).astype(np.float32))
         if bars is not None:  # a flat of stones lies hardly above the water, and rises from it unevenly
             low = _spread(lev, both) + .03 + np.minimum(dl, 14) * .03 + .05 * _rough(g, bars.shape).clip(-1, 2)

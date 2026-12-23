@@ -626,7 +626,7 @@ export class Furniture {
       if (r.rank < 1 || r.rank > 5 || r.deck || town < 0.05 || s1 - s0 < 12) continue;
       const put = (kind: string, make: () => P.Prop, s: number, e: number, out: number, room: number, turn = 0, more = {}): boolean => {
         const k = this.kerb(r, s, e, out);
-        if (!this.open(k.x, k.z, r) || !this.clear(k.x, k.z, room)) return false;
+        if (!this.open(k.x, k.z, r) || !this.clear(k.x, k.z, room) || Math.abs(this.ground.height(k.x, k.z) - this.roads.level(r, s)) > 1.2) return false;
         this.stock(kind, make).add(k.x, this.ground.height(k.x, k.z), k.z, k.yaw + turn, more);
         this.take(k.x, k.z, room);
         this.count.small++;

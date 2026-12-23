@@ -63,7 +63,7 @@ In order of how much each one changes, so begin at the top:
   {"is": "roof", "of": "slate", "colour": "#a8552f", "size": [5, 5], "at": [0, 11, 0], "tall": 2.5, "hip": 1}]}
 ```
 
-Metres, on axes of its own: right, up, and towards whoever looks at its front, which faces south until `turn` (clockwise). `instead` takes away what the map has standing there. The parts are block, prism, round, dome, column, roof, wall and bar; `python -c "import photocopy.things as t; print(t.__doc__)"` has every word of them. Take the outline and size from the map, count floors, arches and windows in photos, and get the outline seen against the sky right first: that is what one knows a building by. There are no letters or flags.
+Metres, on axes of its own: right, up, and towards whoever looks at its front, which faces south until `turn` (clockwise). `instead` takes away what the map has standing there. `"instead": "part"` is for the front of a great building whose outline on the map goes on behind it: only what the thing covers is cut from that outline, and the rest stays. The parts are block, prism, round, dome, column, roof, wall and bar; `python -c "import photocopy.things as t; print(t.__doc__)"` has every word of them. Take the outline and size from the map, count floors, arches and windows in photos, and get the outline seen against the sky right first: that is what one knows a building by. There are no letters or flags.
 
 ## What is turned back
 

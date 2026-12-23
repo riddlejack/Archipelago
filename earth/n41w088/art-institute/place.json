@@ -12,7 +12,7 @@
     {"url": "https://www.openstreetmap.org/copyright", "for": "where it stands, its outline and how it is turned"}
   ],
   "touches": [
-    {"thing": "The Art Institute's Michigan Avenue building", "at": "41.879561,-87.624208", "turn": 89.1, "instead": true, "why": "outline from the map, 99 m long; counted in photos: five doors under three arches, seven windows and blind arches a wing, five open arches to the south; heights off a photo square on. North side and back guessed", "parts": [
+    {"thing": "The Art Institute's Michigan Avenue building", "at": "41.879561,-87.624208", "turn": 89.1, "instead": "part", "why": "outline from the map, 99 m long; counted in photos: five doors under three arches, seven windows and blind arches a wing, five open arches to the south; heights off a photo square on. North side and back guessed", "parts": [
       {"is": "block", "of": "stone", "colour": "#a89b83", "size": [97.5, 17.1, 53.7], "at": [0, -0.5, -44.85], "stones": 0.6},
       {"is": "block", "of": "stone", "colour": "#a89b83", "size": [99.6, 2.4, 55.8], "at": [0, -0.4, -44.65], "stones": 0.7},
       {"is": "block", "of": "stone", "colour": "#c0b49c", "size": [99.8, 0.28, 56], "at": [0, 2, -44.65]},

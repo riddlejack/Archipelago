@@ -7,7 +7,7 @@
       {"is": "bar", "of": "metal", "colour": "#444444", "from": [0, 64, 0], "to": [0, 70, 0], "wide": 0.12}]}
 
 A thing has its own axes: metres to the right (x), up from the ground at `at` (y) and towards whoever looks at its front (z). With `turn`
-0 its front faces south; `turn` goes clockwise. "instead" takes away what the map has standing there. The parts (PARTS has every word):
+0 its front faces south; `turn` goes clockwise. "instead" takes away what the map has standing there ("part": only what lies under the thing). The parts (PARTS has every word):
 
     block   a box: `size` [across, up, deep], standing with the middle of its foot on `at` [x, y, z]; `top` 0.6 draws it in towards the top
     prism   any outline `line` [[x, z], ...] raised from `foot` by `tall`; `top` as for a block
@@ -550,7 +550,7 @@ def _spot(w, t: dict) -> tuple[float, float]:
 
 
 def grounds(w) -> list[tuple]:
-    """What each thing that stands instead of the map's own covers of the ground, and its middle."""
+    """What each thing that stands instead of the map's own covers of the ground, its middle, and whether it is only part of what stood there."""
     said_ = [t for t in said(w) if t.get("instead")]
     key = json.dumps(said_, sort_keys=True, default=str)
     if (kept := w.data.get("things_grounds")) and kept[0] == key:
@@ -562,20 +562,30 @@ def grounds(w) -> list[tuple]:
             M = moved(make(t["parts"]), float(t.get("turn", 0)), (x, 0, z))
         except (KeyError, TypeError, ValueError):
             continue  # `stand` says what is wrong with it
-        out.append((shapely.MultiPoint(_foot(M)).convex_hull.buffer(.5), shapely.Point(x, z)))
+        out.append((shapely.MultiPoint(_foot(M)).convex_hull.buffer(.5), shapely.Point(x, z), t["instead"] == "part"))
     w.data["things_grounds"] = key, out
     return out
 
 
 def covered(w, shape) -> bool:
     """Whether a thing stands in the place of this: a statue, a fountain or a pool of the map's."""
-    return any(hull.intersects(shape) and (hull.contains(shape.centroid) or hull.intersection(shape).area > .5 * shape.area > 0) for hull, _ in grounds(w))
+    return any(hull.intersects(shape) and (hull.contains(shape.centroid) or hull.intersection(shape).area > .5 * shape.area > 0) for hull, *_ in grounds(w))
+
+
+def cut(w, outline):
+    """An outline of the map's without what a thing stands in the place of a part of."""
+    for hull, _, part in grounds(w):
+        if part and hull.intersects(outline):
+            outline = outline.difference(hull)
+    return outline
 
 
 def instead(w) -> list[str]:
     """The keys of the houses that a thing stands in the place of: those it covers half of, or that it stands in the middle of."""
     out = []
-    for hull, middle in grounds(w):
+    for hull, middle, part in grounds(w):
+        if part:
+            continue
         for (p, *_), k in zip(w.data.get("footprints") or [], w.data.get("footprint_keys") or []):
             if p.intersects(hull) and (p.intersection(hull).area > .5 * p.area or p.contains(middle)):
                 out.append(k)

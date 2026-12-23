@@ -40,7 +40,7 @@ const LINES: Record<string, [colour: number, cars: number, stock: Stock]> = { br
 
 interface Spot { x: number; y: number; z: number }
 
-class Track {
+export class Track {
   readonly len: number;
   /** seconds from one end to the other, or once round */
   readonly lasts: number;
