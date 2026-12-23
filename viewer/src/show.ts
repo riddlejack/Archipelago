@@ -44,6 +44,7 @@ export class Show {
       asItWas: () => this.time(this.then(app.photo.current)),
       link: () => void this.link(),
       still: () => void this.still(),
+      truth: (on) => { const t = app.photo.truth, from = t.value; void this.animate(0.6, (k) => { t.value = from + ((on ? 1 : 0) - from) * k; }); },
       shutter: () => void this.expose(),
       film: () => void this.film(),
     }, url, back);
@@ -62,6 +63,7 @@ export class Show {
       else if (e.code === 'KeyP') this.ui.pressed('photo');
       else if (e.code === 'KeyU') this.ui.pressed('unfold');
       else if (e.code === 'KeyN') this.ui.pressed('names');
+      else if (e.code === 'KeyC') this.ui.pressed('truth');
       else if (e.code === 'KeyL') void this.expose();
       else if (e.code === 'KeyH') document.body.toggleAttribute('data-ui');
       else if (e.code === 'Space' && app.photo.current) { e.preventDefault(); if (this.comparing) void this.sweep(this.lampAt > 0.5 ? 0 : 1); else void this.open(app.photo.current); }
