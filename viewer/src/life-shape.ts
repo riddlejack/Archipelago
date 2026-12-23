@@ -244,6 +244,7 @@ const FORMS: Record<string, Beast> = {
   gopher: { ...MARMOT, len: 2.1, low: swell(HARE.low, .02), wide: HARE.wide.map(([t, v]) => [t, v * .78]), tail: { len: 1.0, r: .05, tip: .10, a: 178, droop: 4, brush: 1 }, rear: 60 },
   squirrel: { ...HARE, len: 1.75, low: swell(HARE.low, .05), wide: HARE.wide.map(([t, v]) => [t, v * .76]), head: { len: .46, jaw: .170, nose: .04, wide: .145, a: -14, snub: 1 }, ear: { len: .19, wide: .07, out: 24, up: 64 }, tail: { len: 1.62, r: .07, tip: .20, a: 158, droop: -84, brush: 1 }, stride: 1.7, rear: 40 },
   deer: DEER,
+  mule: { ...DEER, len: 1.02, neck: { ...DEER.neck, wide: [.096, .056], deep: [.172, .086] }, ear: { len: .275, wide: .056, out: 56, up: 24 }, tail: { len: .155, r: .017, tip: .020, a: -100, droop: 8 } },
   roe: { ...DEER, len: 1.0, top: swell(D0.top, bump(.25, .2, .025)), ear: { len: .18, wide: .040, out: 40, up: 40 }, tail: { len: .03, r: .02, tip: .01, a: -110, droop: 0 }, ...slim(.92) },
   reindeer: { ...DEER, len: 1.18, low: swell(D0.low, -.06), wide: D0.wide.map(([t, v]) => [t, v * 1.15]), neck: { f: .86, y: .79, len: .46, a: [14, 26], deep: [.175, .095], wide: [.09, .058], ruff: .07 }, head: { len: .36, jaw: .078, nose: .050, wide: .058, a: -32 },
     ear: { len: .11, wide: .032, out: 74, up: 6 }, fore: fore(1.18), hind: hind(1.18), hoof: 1.35 },
@@ -468,7 +469,7 @@ function paintBeast(f: Flesh, B: Beast, c: Dress, form: string, marks: string | 
       k = tone(k, belly, ease(marks === 'flank' ? .36 : .34, marks === 'flank' ? .28 : .10, v));
       k = tone(k, neck, ease(.80, .97, q) * ease(.1, .5, v));
       // the patch round the tail
-      k = tone(k, rump, ease(.115, .055, q) * ease(.12, .25, v) * ease(1.0, .9, v));
+      k = tone(k, rump, (form === 'mule' ? ease(.075, .030, q) : ease(.115, .055, q)) * ease(.12, .25, v) * ease(1.0, .9, v));
       if (form === 'pronghorn') k = tone(k, belly, ease(.55, .42, v) * ease(.22, .32, q) * ease(.82, .7, q));
       occ = mix(.42, 1, ease(-.9, .35, p.n.y)) * mix(.75, 1, ease(0, .3, v));
       mark = marks === 'stripe' ? stripeOnTrunk(q, p.p.y) : marks === 'flank' ? v : q;
@@ -476,7 +477,7 @@ function paintBeast(f: Flesh, B: Beast, c: Dress, form: string, marks: string | 
       k = tone(neck, face, form === 'monkey' ? 0 : ease(.80, 1.0, p.t) * .5);
       k = tone(k, coat, ease(.35, 0, p.t));
       if (p.v > .82 && (B.neck.mane ?? 0) > 0) k = mane;
-      if (p.v < -.55) k = tone(k, white, .9 * ease(.1, .3, p.t));
+      if (p.v < -.55) k = tone(k, white, .9 * (form === 'mule' || form === 'deer' ? ease(.58, .74, p.t) : ease(.1, .3, p.t))); // a deer's bib is at the top of its throat
       if (form === 'pronghorn' && p.v < 0 && (Math.abs(p.t - .45) < .1 || Math.abs(p.t - .8) < .08)) k = belly;
       occ = mix(.55, 1, ease(-1, .1, p.v));
       mark = p.t * B.neck.len * 11 + 40;
@@ -502,7 +503,7 @@ function paintBeast(f: Flesh, B: Beast, c: Dress, form: string, marks: string | 
       // the inside of a leg is paler, and in shade
       const inner = (p.side & 1 ? -1 : 1) * p.n.z;
       k = tone(k, belly, ease(.2, .9, inner) * ease(.25, .5, y) * .8);
-      if (hindleg) k = tone(k, rump, ease(-.55, -.9, p.n.x) * ease(high - .12, high + .02, y) * (woolly || kang ? 0 : .85));
+      if (hindleg) k = tone(k, rump, ease(-.55, -.9, p.n.x) * ease(high - .12, high + .02, y) * (woolly || kang || form === 'mule' ? 0 : .85));
       if (woolly) k = tone(k, coat, ease(.36, .44, y));
       if (paws) { if (p.t > .95) k = tone(k, dark, .35); } else if (!kang && p.t > .95) k = hoof; else if (!kang && p.t > .85) k = tone(k, hoof, .6);
       occ = mix(1, .38, ease(.1, .9, inner) * ease(.3, .55, y));

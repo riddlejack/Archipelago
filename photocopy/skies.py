@@ -303,14 +303,28 @@ def _air(rgb: np.ndarray, line: np.ndarray, cam: Camera, f) -> float | None:
     return float(np.median(-np.log(1 - 0.8 * veil) / D))  # a phone lifts its shadows, and no shade is quite black
 
 
-def _trust(sky: np.ndarray, mend=None) -> np.ndarray:
+def _trust(sky: np.ndarray, mend=None, far: float = 0.06) -> np.ndarray:
     """1 where there is sky and close by, less the further it had to be carried: a beam's width in, clouds of the same sort made up
     for the place look better than any smear."""
     d = cv2.distanceTransform((~sky).astype(np.uint8), cv2.DIST_L2, 5) / WIDE
     t = np.exp(-np.maximum(d - 0.016, 0) / 0.028)
-    if mend is not None:  # what was woven is as good as seen for a good way in
-        t = np.maximum(t, np.exp(-np.maximum(d - 0.06, 0) / 0.05) * cv2.GaussianBlur(mend[2].astype(np.float32), (0, 0), 0.004 * WIDE))
+    if mend is not None:  # what was woven is as good as seen for some way in
+        t = np.maximum(t, np.exp(-np.maximum(d - far, 0) / (0.8 * far)) * cv2.GaussianBlur(mend[2].astype(np.float32), (0, 0), 0.004 * WIDE))
     return t.astype(np.float32)
+
+
+def _tidy(cloud: np.ndarray, el: np.ndarray) -> np.ndarray:
+    """Fair-weather cloud without its crumbs. High up, what is so small and stands so alone may as well be a fly on a windscreen or the
+    remains of something that was painted out, and nobody misses it."""
+    H, W = cloud.shape
+    n, tag, stat, _ = cv2.connectedComponentsWithStats((cloud > 0.1).astype(np.uint8), connectivity=8)
+    top = np.zeros(n, np.float32)
+    np.maximum.at(top, tag.ravel(), el.ravel())
+    crumb = (stat[:, cv2.CC_STAT_AREA] < 0.0018 * H * W) & (top > 9)
+    crumb[0] = False
+    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))
+    faint = np.clip((cloud - 0.06) / 0.12, 0, 1)  # nor a pale patch that is only the shine of a pane of glass
+    return cloud * faint * (1 - cv2.GaussianBlur(cv2.dilate(crumb[tag].astype(np.float32), k), (0, 0), 1.5))
 
 
 def _sea(lum: np.ndarray, sky: np.ndarray) -> np.ndarray:
@@ -512,4 +526,6 @@ def read(rgb: np.ndarray, line: np.ndarray, cam: Camera, far: tuple[np.ndarray, 
         kind = "heap"
     else:
         kind = _sort(cloud * lum, sky, el, side)
+    if kind == "heap" and not dusk:  # the viewer has open sky of its own, so only clouds that were really seen need be brought
+        cloud, known = _tidy(cloud, el), _trust(sky, mend, 0.025)
     return Sky(kind, cover, high, cloud, light, known, _paint(rgb, sky, mend), ember=ember if dusk else None)

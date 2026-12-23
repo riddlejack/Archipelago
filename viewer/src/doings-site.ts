@@ -10,19 +10,26 @@ import type { Water } from './water';
 export interface Seat { x: number; y: number; z: number; yaw: number }
 type XZ = [number, number];
 
-/** What is kept clear for the photos: the first metres of what each one looks at, and the very spot it was taken from. */
-export function kept(doc: WorldDoc): (x: number, z: number, r?: number) => boolean {
-  const eyes = doc.photos.map(({ pose: p }) => { const a = (p.yaw * Math.PI) / 180; return { x: p.position[0], z: p.position[2], dx: Math.sin(a), dz: -Math.cos(a), half: Math.atan(Math.tan((p.vfov * Math.PI) / 360) * 1.6) + 0.06 }; });
-  return (x, z, r = 0) => eyes.some((e) => {
+/** How far somebody arriving sees before the first face: nearer than this a stranger fills the window. */
+const ELBOW = 9;
+type Clear = (x: number, z: number, r?: number) => boolean;
+/** The first `far` metres before each of these eyes, and the spot itself. */
+const before = (eyes: { x: number; z: number; yaw: number; half: number }[], far: number): Clear => {
+  const all = eyes.map((e) => ({ ...e, dx: Math.sin((e.yaw * Math.PI) / 180), dz: -Math.cos((e.yaw * Math.PI) / 180) }));
+  return (x, z, r = 0) => all.some((e) => {
     const u = x - e.x, v = z - e.z, d = Math.hypot(u, v);
-    return d < 1.2 + r || (d < 15 + r && Math.acos(Math.min(1, (u * e.dx + v * e.dz) / d)) < e.half + r / d);
+    return d < 1.2 + r || (d < far + r && Math.acos(Math.min(1, (u * e.dx + v * e.dz) / d)) < e.half + r / d);
   });
-}
+};
+/** What is kept clear for the photos: the first metres of what each one looks at, and the very spot it was taken from. */
+export const kept = (doc: WorldDoc): Clear => before(doc.photos.map(({ pose: p }) => ({ x: p.position[0], z: p.position[2], yaw: p.yaw, half: Math.atan(Math.tan((p.vfov * Math.PI) / 360) * 1.6) + 0.06 })), 15);
+/** With no photo, whoever comes is set down at the best of the place's own views (show.ts): nobody stands right before it, though people may well walk by. */
+export const arrival = (doc: WorldDoc): Clear => before(doc.photos.length ? [] : (doc.views ?? []).slice(0, 1).map((v) => ({ x: v.x, z: v.z, yaw: v.yaw, half: 0.8 })), ELBOW);
 
 export class Site {
   private readonly taken = new Cells<{ x: number; z: number; r: number }>(8);
   private readonly wetMap: { wet(x: number, z: number): boolean } | null;
-  /** In front of where a photo was taken, or on the very spot. */
+  /** In front of where a photo was taken or somebody arrives, or on the very spot. */
   readonly seen: (x: number, z: number, r?: number) => boolean;
   readonly benches: Seat[];
 
@@ -32,7 +39,8 @@ export class Site {
     this.benches = seats;
     const sea = (doc.water as { sea?: { level: number; swell?: number } } | undefined)?.sea;
     this.swash = sea ? sea.level + 0.12 + 1.5 * Math.min(1.15, 0.05 + (sea.swell ?? 0.3) * 0.62) : -Infinity;
-    this.seen = kept(doc);
+    const photo = kept(doc), first = arrival(doc);
+    this.seen = (x, z, r) => photo(x, z, r) || first(x, z, r);
   }
 
   take(x: number, z: number, r: number): void { this.taken.add(x, z, { x, z, r }); }

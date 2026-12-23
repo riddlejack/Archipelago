@@ -7,15 +7,17 @@
 //
 // How a texel is read: rgb * (paint where alpha is 1, white where it is 0). Three colours carry a meaning where alpha is 0:
 // blue is glass, white is a lamp's own light, and strong red is a tail lamp's.
-import * as THREE from 'three/webgpu';
-import type { Shape, Spec } from './cars-body';
-import { mulberry } from './noise';
+//
+// Nothing here knows three: a worker paints them (aside-jobs.ts), and cars-sheet.ts makes textures of what comes back.
+import { SPECS, Shape, type Spec } from './cars-shape';
+import { mulberry } from './random';
 
 type P2 = [number, number];
 
 /** A rectangle of the sheet and the metres it covers: across a0..a1, up b0..b1. */
 export interface Region { x: number; y: number; w: number; h: number; a0: number; a1: number; b0: number; b1: number }
-export interface Sheet { texture: THREE.DataTexture; side: Region; front: Region; rear: Region; top: Region }
+/** Where each side of a car lies on its sheet. */
+export interface Plan { side: Region; front: Region; rear: Region; top: Region }
 export const SHEET = { w: 2048, h: 1024 };
 
 const GLASS = '#0000ff', BLACK = '#0c0d0f', PLASTIC = '#25272a', CHROME = '#d4d8dc', LIGHT = '#ffffff';
@@ -88,23 +90,12 @@ class Ink {
     for (const g of [this.c, this.m]) g.restore();
   }
 
-  texture(): THREE.DataTexture {
+  pixels(): Uint8Array<ArrayBuffer> {
     const a = this.c.getImageData(0, 0, this.w, this.h).data, b = this.m.getImageData(0, 0, this.w, this.h).data, d = new Uint8Array(a.length);
     d.set(a);
     for (let i = 3; i < d.length; i += 4) d[i] = b[i - 3];
-    return sheetTexture(d, this.w, this.h);
+    return d;
   }
-}
-
-function sheetTexture(d: Uint8Array, w: number, h: number): THREE.DataTexture {
-  const t = new THREE.DataTexture(d, w, h, THREE.RGBAFormat, THREE.UnsignedByteType);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.magFilter = THREE.LinearFilter;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.generateMipmaps = true;
-  t.anisotropy = 8;
-  t.needsUpdate = true;
-  return t;
 }
 
 const box = (x0: number, y0: number, x1: number, y1: number, r = 0): Path2D => {
@@ -460,13 +451,20 @@ function paintTop(k: Ink, sh: Shape, rhd: boolean): void {
   if (c.deck > s.zRear + 0.2) both((e) => k.seam(path([c.deck - 0.02, e * (b1.x - 0.05)], [s.zRear + 0.1, e * s.rear.lid[0]])));
 }
 
-export function paintSheet(sh: Shape, rhd: boolean): Sheet {
-  const s = sh.spec, k = new Ink(SHEET.w, SHEET.h), top = s.bus ? 3.2 : s.cargo ? 2.65 : s.bed ? 2.0 : 1.85, end = s.bus ? 3.2 : s.cargo ? 2.65 : 1.4;
-  const side: Region = { x: 0, y: 0, w: 2048, h: 512, a0: s.zRear - 0.1, a1: s.zFront + 0.1, b0: 0.15, b1: top };
-  const front: Region = { x: 0, y: 512, w: 512, h: 512, a0: -0.01, a1: 1.5, b0: 0.15, b1: end }, rear: Region = { ...front, x: 512 };
-  const plan: Region = { x: 1024, y: 512, w: 1024, h: 512, a0: s.zRear - 0.1, a1: s.zFront + 0.1, b0: -1.3, b1: 1.3 };
-  for (const [r, f] of [[side, paintSide], [front, paintFront], [rear, paintRear], [plan, (q: Ink, h: Shape) => paintTop(q, h, rhd)]] as [Region, (k: Ink, sh: Shape) => void][]) { k.use(r); f(k, sh); }
-  return { texture: k.texture(), side, front, rear, top: plan };
+export function plan(s: Spec): Plan {
+  const top = s.bus ? 3.2 : s.cargo ? 2.65 : s.bed ? 2.0 : 1.85, end = s.bus ? 3.2 : s.cargo ? 2.65 : 1.4;
+  const front: Region = { x: 0, y: 512, w: 512, h: 512, a0: -0.01, a1: 1.5, b0: 0.15, b1: end };
+  return {
+    side: { x: 0, y: 0, w: 2048, h: 512, a0: s.zRear - 0.1, a1: s.zFront + 0.1, b0: 0.15, b1: top }, front, rear: { ...front, x: 512 },
+    top: { x: 1024, y: 512, w: 1024, h: 512, a0: s.zRear - 0.1, a1: s.zFront + 0.1, b0: -1.3, b1: 1.3 },
+  };
+}
+
+/** One kind's sheet, as pixels. `rhd`: driven on the left. */
+export function carSheet({ kind, rhd }: { kind: keyof typeof SPECS; rhd: boolean }): Uint8Array<ArrayBuffer> {
+  const sh = new Shape(SPECS[kind]), k = new Ink(SHEET.w, SHEET.h), at = plan(sh.spec);
+  for (const [r, f] of [[at.side, paintSide], [at.front, paintFront], [at.rear, paintRear], [at.top, (q: Ink, h: Shape) => paintTop(q, h, rhd)]] as [Region, (k: Ink, sh: Shape) => void][]) { k.use(r); f(k, sh); }
+  return k.pixels();
 }
 
 // ------------------------------------------------------------------------------------------------ plates, wheels, signs
@@ -477,7 +475,7 @@ export interface PlateStyle { w: number; h: number; front: string; rear: string;
 /** Shared by every kind of car: eight wheels, the same eight as smears of a fast turn, six pairs of plates, a roof sign. */
 export const TRIM_SHEET = { w: 1024, h: 1024, wheels: 512, smears: 64, plates: 384, sign: 64, pairs: 6 };
 
-export function trimSheet(style: PlateStyle): THREE.DataTexture {
+export function trimPixels(style: PlateStyle): Uint8Array<ArrayBuffer> {
   const { w: W, h: H } = TRIM_SHEET, g = new OffscreenCanvas(W, H).getContext('2d', { willReadFrequently: true })!, r = mulberry(5);
   g.fillStyle = '#0b0c0e';
   g.fillRect(0, 0, W, H);
@@ -510,8 +508,7 @@ export function trimSheet(style: PlateStyle): THREE.DataTexture {
   g.fillStyle = 'rgba(10,9,7,0.55)';
   for (let i = 0; i < 256; i += 4) g.fillRect(256 + i, 960, 1, 64);
   for (let i = 0; i < 64; i += 4) g.fillRect(256, 960 + i, 256, 1);
-  const d = new Uint8Array(g.getImageData(0, 0, W, H).data);
-  return sheetTexture(d, W, H);
+  return new Uint8Array(g.getImageData(0, 0, W, H).data);
 }
 
 function plate(g: OffscreenCanvasRenderingContext2D, x: number, y: number, s: PlateStyle, rear: boolean, n: number): void {

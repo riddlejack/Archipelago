@@ -7,11 +7,15 @@
 // changed (`stale`). In a frame where somebody is about so far off (`lively`), that map is laid down as it was and only
 // they are drawn over it. Where both are out of date but would still do, one is drawn in this frame and the other in the next.
 //
-// All four lie in one texture, because ground shaders have no room to bind another, and a part of a texture cannot be
-// cleared by itself: a sheet laid over it at the greatest depth does it, and one with the depths of a kept map lays that down.
+// All four are layers of one texture, because ground shaders have no room to bind another. They used to lie side by side in one
+// picture, and a chip that draws in tiles (Apple's, every phone's) fetches and puts back the whole picture for each pass that touches a
+// part of it: seven passes, 1.8 gigabytes a frame, more than all the rest together. A pass now touches the layer it draws, and what is
+// drawn whole is not fetched at all. Nor is the colour that three keeps beside the depth, which nobody looks at (`onlyDepth`).
 import * as THREE from 'three/webgpu';
 import { SunShadowNode } from 'three/addons/lights/SunShadowNode.js';
 import { If, float, int, ivec2, mix, normalWorld, positionGeometry, positionView, renderGroup, shadowPositionWorld, smoothstep, textureLoad, uniform, varying, vec2, vec4 } from './nodes';
+import type { Hollow } from './hollow';
+import { onlyDepth } from './casters';
 import { LIVE, MAPS, OVER, type SunMaps } from './sun-maps';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -52,7 +56,7 @@ class Kept {
   constructor(readonly i: number, size: number, reversed: boolean) {
     const d = new THREE.DepthTexture(size, size);
     d.minFilter = d.magFilter = THREE.NearestFilter;
-    this.to = new THREE.RenderTarget(size, size, { format: THREE.RedFormat, depthTexture: d });
+    this.to = onlyDepth(new THREE.RenderTarget(size, size, { format: THREE.RedFormat, depthTexture: d }));
     const uv = varying((positionGeometry as N).xy.mul(vec2(0.5, -0.5)).add(0.5)).mul(size);
     this.sheet.add(sheet((textureLoad as N)(d, ivec2(int(uv.x), int(uv.y)), int(0)).r, reversed));
   }
@@ -99,6 +103,8 @@ export class KeptSunShadow extends (SunShadowNode as unknown as new (light: THRE
   readonly kept: Kept[] = [];
   /** somebody moves in the third map, and in the fourth */
   readonly lively = [false, false];
+  /** the maps of what hides the sky, drawn in the same way and on the same occasion */
+  hollow: Hollow | null = null;
   private readonly clear = new THREE.Scene();
   private readonly flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
@@ -107,8 +113,19 @@ export class KeptSunShadow extends (SunShadowNode as unknown as new (light: THRE
    * every six metres at most. That is for the nearer of the two; in the other they are pictures, and it goes by its own step.
    */
   stale(step = false): void { for (const k of this.kept) if (!step || k.i === LIVE) k.stale = true; }
+  /** What they hold is not to be used at all: both are drawn again in the next frame. */
+  forget(): void { for (const k of this.kept) { k.made = false; k.stale = true; } }
   /** how many times they have been drawn, for checking */
   get drawn(): number[] { return this.kept.map((k) => k.drawn); }
+
+  setupRenderTarget(shadow: Maps, builder: N): N {
+    const w = shadow.mapSize.x, depthTexture = new THREE.DepthTexture(w, w, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, MAPS);
+    depthTexture.name = 'the sun\'s maps';
+    depthTexture.compareFunction = builder.renderer.reversedDepthBuffer ? THREE.GreaterEqualCompare : THREE.LessEqualCompare;
+    const shadowMap = onlyDepth(builder.createRenderTarget(w, w, { format: THREE.RedFormat, depth: MAPS, useArrayDepthTexture: true }) as THREE.RenderTarget);
+    shadowMap.depthTexture = depthTexture;
+    return { shadowMap, depthTexture };
+  }
 
   /** As three does it for its two maps, but that each is asked at its own distance off the surface (SunMaps.lifts). */
   _setupCascades(builder: N, filterFn: N): N {
@@ -121,7 +138,7 @@ export class KeptSunShadow extends (SunShadowNode as unknown as new (light: THRE
       const lift = (uniform as N)(0).setGroup(renderGroup).onRenderUpdate(() => shadow.lifts[i].value);
       If(deep.greaterThanEqual(c.x).and(deep.lessThan(c.y)), () => {
         const shadowCoord = (this as N).setupShadowCoord(builder, m.mul(vec4(at.add(n.mul(lift)), 1)));
-        const one = (this as N).setupShadowFilter(builder, { filterFn, shadowTexture: shadowMap.texture, depthTexture: shadowMap.depthTexture, shadowCoord, shadow: (this as N)._filterShadow, depthLayer: (this as N).depthLayer });
+        const one = (this as N).setupShadowFilter(builder, { filterFn, shadowTexture: shadowMap.texture, depthTexture: shadowMap.depthTexture, shadowCoord, shadow: (this as N)._filterShadow, depthLayer: int(i) });
         sun.assign(mix(one, sun, smoothstep(c.z, c.y, deep)));
       });
     }
@@ -142,22 +159,22 @@ export class KeptSunShadow extends (SunShadowNode as unknown as new (light: THRE
       const old = kept.map((k) => (k.stale || k.eye.distanceTo(camera.position) > STEP * shadow._cascadeData[k.i].y ? k.eye.distanceTo(camera.position) + (k.stale ? 1 : 0) + k.waited * 100 : -1)), most = Math.max(...old);
       if (most >= 0) { const one = old.indexOf(most); again[one] = true; kept.forEach((k, i) => { k.waited = i !== one && old[i] >= 0 ? k.waited + 1 : 0; }); }
     }
-    shadowMap.setSize(w * 2, w * 2);
-    (this as N)._atlasSize.set(w * 2, w * 2);
+    shadowMap.setSize(w, w, MAPS);
+    (this as N)._atlasSize.set(w, w);
     const name = scene.name;
     scene.name = 'Sun';
-    renderer.autoClear = false;
-    /** a map's place, its rows counted from the top */
-    const place = (i: number): [number, number] => [w * (i % 2), w * (1 - (i >> 1))];
-    const draw = (to: THREE.RenderTarget, [x, y]: [number, number], i: number) => {
+    /** `over`: what is there stays */
+    const draw = (to: THREE.RenderTarget, i: number, over = false) => {
       const v = shadow._viewports[i];
-      to.viewport.set(x + w * (v.x - (i % 2)), y + w * (1 - (v.y - (i >> 1)) - v.w), w * v.z, w * v.w);
+      to.viewport.set(w * v.x, w * (1 - v.y - v.w), w * v.z, w * v.w);
+      renderer.autoClear = !over;
       renderer.render(scene, shadow.getCamera(i));
     };
-    const lay = (what: THREE.Scene, x: number, y: number, wide: number) => {
+    const lay = (what: THREE.Scene) => {
       const how = renderer.getRenderObjectFunction();
       renderer.setRenderObjectFunction(null);
-      shadowMap.viewport.set(x, y, wide, w);
+      renderer.autoClear = true;
+      shadowMap.viewport.set(0, 0, w, w);
       renderer.render(what, this.flat);
       renderer.setRenderObjectFunction(how);
     };
@@ -170,21 +187,24 @@ export class KeptSunShadow extends (SunShadowNode as unknown as new (light: THRE
         k.made = true;
         k.drawn++;
         renderer.setRenderTarget(k.to);
-        renderer.clear();
-        draw(k.to, [0, 0], k.i);
-        renderer.setRenderTarget(shadowMap);
+        draw(k.to, k.i);
       } else k.restore(shadow);
-      if (again[j] || lively || k.were) lay(k.sheet, ...place(k.i), w);
+      renderer.setRenderTarget(shadowMap, k.i);
+      if (again[j] || lively || k.were) lay(k.sheet);
       if (lively) {
         c.layers.mask = 0;
         for (const l of OVER[j]) c.layers.enable(l);
-        draw(shadowMap, place(k.i), k.i);
+        draw(shadowMap, k.i, true);
         c.layers.mask = all;
       }
       k.were = lively;
     });
-    lay(this.clear, ...place(0), w * LIVE);
-    for (let i = 0; i < LIVE; i++) draw(shadowMap, place(i), i);
+    for (let i = 0; i < LIVE; i++) {
+      renderer.setRenderTarget(shadowMap, i);
+      draw(shadowMap, i);
+    }
+    renderer.autoClear = false;
+    this.hollow?.draw(renderer, scene, this.clear, this.flat);
     scene.name = name;
   }
 

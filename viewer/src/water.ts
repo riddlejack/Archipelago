@@ -16,6 +16,8 @@ import type { Sky } from './sky';
 import { Squares } from './squares';
 import { iceMaterial } from './water-ice';
 import { Mirror } from './mirror';
+import { oneCopy } from './screen-copy';
+import type { Horizon } from './horizon';
 import { FarShore, RIPPLE_HEIGHT, laceTile, rippleTile } from './water-waves';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -25,6 +27,8 @@ type N = any;
 const FALL = (1 - 0.13) / (2 * 6371008.8);
 /** One over the usual height of the ripple tile, so that 1 is a common crest. */
 const CREST = 1 / RIPPLE_HEIGHT;
+/** ?copies=all: the picture is copied for each that reads it, and all the water there is counts as one thing to see. For comparing. */
+const APART = new URLSearchParams(location.search).get('copies') === 'all', TAKEN = new URLSearchParams(location.search).has('take');
 const MW = 512, MH = 160, SWELLS = 6, G = 9.81;
 
 export interface WaterDoc {
@@ -58,7 +62,7 @@ export class Water {
   /** which water is the sea's, ring by ring: 1 for all, 0 for none, or null where `own` tells */
   private readonly owns: (number | null)[] = [];
   private own: Squares | null = null;
-  private readonly meshes: { mesh: THREE.Mesh; full: THREE.Material; plain: THREE.Material }[] = [];
+  private readonly meshes: { mesh: THREE.Mesh; full: THREE.Material; plain: THREE.Material; kind: Kind; box?: THREE.Box3; hidden?: boolean }[] = [];
   private seaMesh: THREE.Mesh | null = null;
   private falls: Falls | null = null;
   private current: Current | null = null;
@@ -156,6 +160,7 @@ export class Water {
     this.reversed.value = renderer.reversedDepthBuffer ? 1 : 0;
     // the copy must be of the frame's own kind of depth
     this.depth = viewportDepthTexture(screenUV, null, new THREE.DepthTexture(1, 1, renderer.reversedDepthBuffer ? THREE.FloatType : THREE.UnsignedIntType));
+    if (!APART) oneCopy(renderer, this.frame, this.depth);
   }
 
   static async load(src: Source, doc: WorldDoc, sky: Sky, renderer: THREE.WebGPURenderer): Promise<Water> {
@@ -196,7 +201,7 @@ export class Water {
         if (!idx.count) continue;
         const part = ice ? g.clone() : g;
         part.setIndex(idx);
-        w.add(part, { sea: false, back: A.xyz, takes: B.xyz, fetch: A.w, runs: B.w, ice: ice ? A.w : undefined });
+        w.lay(part, { sea: false, back: A.xyz, takes: B.xyz, fetch: A.w, runs: B.w, ice: ice ? A.w : undefined });
       }
     }
     if (d.sea) {
@@ -212,6 +217,37 @@ export class Water {
     return w;
   }
 
+  /** In parts, each some quarter as wide as it is far: with none of them in view, the picture need not be copied for any. */
+  private lay(g: THREE.BufferGeometry, k: Kind): void {
+    if (APART || TAKEN) { this.add(g, k); return; }
+    const P = g.getAttribute('position').array as Float32Array, I = g.index!.array as Uint32Array, parts = new Map<string, number[]>();
+    for (let t = 0; t < I.length; t += 3) {
+      const [a, b, c] = [I[t] * 3, I[t + 1] * 3, I[t + 2] * 3], x = (P[a] + P[b] + P[c]) / 3, z = (P[a + 2] + P[b + 2] + P[c + 2]) / 3, l = Math.max(0, Math.floor(Math.log2(Math.hypot(x, z) / 250))), wide = 125 * 2 ** l;
+      const key = `${l},${Math.floor(x / wide)},${Math.floor(z / wide)}`, q = parts.get(key);
+      if (q) q.push(I[t], I[t + 1], I[t + 2]); else parts.set(key, [I[t], I[t + 1], I[t + 2]]);
+    }
+    let one: THREE.Mesh | null = null;
+    for (const idx of parts.values()) {
+      const q = new THREE.BufferGeometry(), box = new THREE.Box3(), v = new THREE.Vector3();
+      for (const [n, a] of Object.entries(g.attributes)) q.setAttribute(n, a);
+      q.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
+      for (const i of idx) box.expandByPoint(v.fromArray(P, i * 3));
+      q.boundingBox = box.expandByScalar(2);
+      q.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+      if (!one) { one = this.add(q, k); this.meshes[this.meshes.length - 1].box = box; continue; }
+      const mesh = new THREE.Mesh(q, one.material);
+      mesh.renderOrder = one.renderOrder;
+      mesh.receiveShadow = one.receiveShadow;
+      this.meshes.push({ ...this.meshes[this.meshes.length - 1], mesh, box });
+      this.group.add(mesh);
+    }
+  }
+
+  /** Leave out the parts that the land hides. */
+  behind(land: Horizon): void {
+    for (const m of this.meshes) if (m.box) m.hidden = land.hides(m.box.min.x, m.box.min.z, m.box.max.x, m.box.max.z, m.box.max.y);
+  }
+
   private add(g: THREE.BufferGeometry, k: Kind): THREE.Mesh {
     const full = k.ice ? this.ice(k) : this.material(k), plain = new THREE.MeshBasicNodeMaterial();
     if (k.sea) plain.positionNode = this.seaAt(false).at;
@@ -223,7 +259,7 @@ export class Water {
     mesh.frustumCulled = !k.sea;
     mesh.renderOrder = k.ice ? 0 : 5;
     mesh.receiveShadow = !!k.ice;
-    this.meshes.push({ mesh, full, plain });
+    this.meshes.push({ mesh, full, plain, kind: k });
     this.group.add(mesh);
     return mesh;
   }
@@ -484,9 +520,14 @@ out.assign(vec3(e.at, 1));
     })();
   }
 
-  private material(K: Kind): THREE.NodeMaterial {
+  /** For take.ts: each water's surface with a material that says only how much foam lies on it, how bright that is, and how much air is in the water. */
+  froth(): { mesh: THREE.Mesh; sea: boolean; material: THREE.NodeMaterial }[] {
+    return this.meshes.filter((m) => !m.kind.ice).map(({ mesh, kind }) => ({ mesh, sea: kind.sea, material: this.material(kind, true) }));
+  }
+
+  private material(K: Kind, told = false): THREE.NodeMaterial {
     const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: true, side: THREE.DoubleSide });
-    if (K.sea) m.positionNode = this.seaAt(true).at;
+    if (K.sea && !told) m.positionNode = this.seaAt(true).at;
     const sky = this.sky;
     m.colorNode = Fn(() => {
       const P = positionWorld.toVar(), here = this.near(P.xz).toVar();
@@ -495,12 +536,13 @@ out.assign(vec3(e.at, 1));
       if (mine) If(mine.not(), () => { Discard(); });
       const toEye = cameraPosition.sub(P).toVar(), dist = length(toEye).toVar(), V = toEye.div(dist).toVar();
       const zW = cameraViewMatrix.mul(vec4(P, 1)).z.negate().toVar(), shore = this.shore(here.b).toVar();
+      if (!K.sea) If(P.y.sub(cameraPosition.y).greaterThan(3), () => { Discard(); }); // the river over a fall, seen from under it
       const U = length(this.wind).toVar(), W = this.wind.div(max(U, 0.01)).toVar();
 
       // ---- the surface's shape
       const slope = vec2(0).toVar(), rough = float(0).toVar(), white = float(0).toVar(), lift = float(0).toVar(), over = float(1).toVar(), wetSand = float(0).toVar(), froth = float(0.8).toVar(), milk = float(0).toVar();
       const put = (c: N) => { const v = c.toVar(); slope.addAssign(v.xy); rough.addAssign(v.z); return v; };
-      const broad = texture(noiseTexture(), P.xz.div(310).add(W.mul(this.clock).mul(0.002))).toVar(), wide = broad.r, bend = broad.rg.sub(0.5).mul(26).toVar(), /* no tile lies quite straight, so none can be counted */ gust = wide.mul(K.sea ? 1.1 : 0.7).add(K.sea ? 0.45 : 0.65).toVar();
+      const broad = texture(noiseTexture(), P.xz.div(310).add(W.mul(this.clock).mul(0.002))).toVar(), wide = broad.r, bend = texture(noiseTexture(), P.xz.div(1270)).rg.sub(0.5).mul(44).toVar(), /* no tile lies quite straight, so none can be counted; bent any quicker, waves run like marble */ gust = wide.mul(K.sea ? 1.1 : 0.7).add(K.sea ? 0.45 : 0.65).toVar();
       const wa = (this.sky.wind.value as THREE.Vector2), dir = Math.atan2(wa.y, wa.x);
       // Seen low, a pixel covers many waves one behind another, but the near ones hide the most of them: what shows is a few crests. So it is
       // averaged over no more than the share that shows, and water keeps its light and dark all the way out.
@@ -519,21 +561,25 @@ out.assign(vec3(e.at, 1));
           const d = flow.mul(f.sub(0.5)).mul(T).add(o);
           for (const [size, turn, a] of [[6.1, 0.4, 0.8], [2.3, 2.2, 0.8], [0.83, 4.1, 0.65]]) put(this.chop(P.xz, size, turn, d, quick.mul(a).mul(w), px));
         }
-        // still water takes what the wind gives it over its own length; a stream lies low between its banks, and a river broad enough for boats is open to it, and to their wash
-        const open = smoothstep(9, 42, shore).toVar(), F = max(K.fetch, 0.0001), blow = clamp(F.mul(3), 0, 1).sqrt().mul(mix(float(1), open.mul(0.8).add(0.15), K.runs)).mul(smoothstep(0.2, 9, shore).mul(0.75).add(0.25)).mul(gust).toVar();
+        // still water takes what the wind gives it over its own length; a stream lies low between its banks, and a river
+        // broad enough for boats feels half of it over the walls and roofs, and their wash
+        const open = smoothstep(9, 42, shore).toVar(), F = max(K.fetch, 0.0001), blow = clamp(F.mul(3), 0, 1).sqrt().mul(mix(float(1), open.mul(0.5).add(0.15), K.runs)).mul(smoothstep(0.2, 9, shore).mul(0.75).add(0.25)).mul(gust).toVar();
         const s = sqrt(max(U, K.runs.mul(open).mul(4)).mul(0.0021).add(0.0004)).mul(blow).toVar();
         // short waves that cross: the wind's longest, what walls and boats send back through them, and the small ones on their backs
         put(this.chop(P.xz.sub(bend), 23, dir - 0.5, W.mul(this.clock).mul(1.9), s.mul(clamp(F.mul(0.45), 0, 0.85)), px));
         put(this.chop(P.xz.add(bend), 9.7, dir + 0.35, W.mul(this.clock).mul(1.25), s.mul(clamp(F.mul(0.8), 0, 1)), px));
         put(this.chop(P.xz.sub(bend.mul(0.6)), 3.1, dir - 1.1, W.mul(this.clock).mul(0.71), s.mul(0.8), px));
-        put(this.chop(P.xz, 1.07, dir + 0.9, W.mul(this.clock).mul(0.42), s.mul(0.7), px));
+        put(this.chop(P.xz, 1.07, dir + 0.9, W.mul(this.clock).mul(0.42), s.mul(0.5), px));
+        put(this.chop(P.xz.add(3), 0.39, dir - 0.3, W.mul(this.clock).mul(0.27), s.mul(0.42), px));
         // the waves its bed raises, which stand where they are (current.ts), shaken a little by what is carried through them
         const wide1 = max(length(gx), length(gy)).toVar(), far = smoothstep(0.35, 1.1, wide1).toVar();
         const shake = boil.sub(0.5).mul(0.5).toVar(), room = smoothstep(0.1, 1.6, shore).toVar();
         if (this.current) {
           If(v.greaterThan(0.25).or(rapid.greaterThan(0.02)).and(far.lessThan(1)), () => {
             const at = this.current!.at(P.xz, (q: N) => this.near(q).xy.sub(0.502).mul(255 / 31), gx, gy, vec2(shake, shake.mul(0.6)), rapid.mul(boil.add(0.5)).min(1), felt, this.lace, this.clock).toVar();
-            const up = room.mul(oneMinus(far)).mul(shake.mul(0.7).add(1)).mul(felt.mul(0.65).add(0.35)).toVar();
+            // what lies deep raises no wave that short: the surface feels a stone by one over cosh(g h / v^2)
+            const h = this.viewZ(screenUV).sub(zW).max(0).mul(dist.div(zW)).mul(V.y.abs().max(0.03)).toVar(), kh = h.mul(9.81).div(v.mul(v).max(0.1)).min(8).toVar();
+            const up = room.mul(oneMinus(far)).mul(shake.mul(0.7).add(1)).mul(felt.mul(0.65).add(0.35)).mul(max(float(2).div(exp(kh).add(exp(kh.negate()))), 0.12)).toVar();
             slope.addAssign(at.xy.mul(up));
             rough.addAssign(at.z.mul(up).mul(up));
             white.assign(at.w.mul(mix(up.min(1), float(1), smoothstep(0.3, 0.8, rapid))).min(0.92));
@@ -552,7 +598,8 @@ out.assign(vec3(e.at, 1));
           slope.addAssign(w.k.mul(cos(ph)).mul(a).mul(oneMinus(gone)));
           rough.addAssign(a.mul(k).pow(2).mul(0.5).mul(gone));
         });
-        const shy = smoothstep(-0.05, 2.5, m.y), s = sqrt(U.mul(0.00105).add(0.0003)).mul(gust.mul(0.6).add(0.4)).mul(shy.mul(0.7).add(0.3)).toVar();
+        // a harbour ringed by walls and roofs feels less of the wind than the open sea does
+        const shy = smoothstep(-0.05, 2.5, m.y), s = sqrt(U.mul(0.00105).add(0.0003)).mul(smoothstep(4, 40, K.fetch).mul(0.28).add(0.72)).mul(gust.mul(0.6).add(0.4)).mul(shy.mul(0.7).add(0.3)).toVar();
         const h0 = put(this.chop(P.xz.add(bend), 83, dir + 0.1, W.mul(this.clock).mul(3.6), s.mul(0.72).mul(shy), px));
         const h1 = put(this.chop(P.xz.add(bend), 29, dir - 0.45, W.mul(this.clock).mul(2.1), s.mul(0.85).mul(shy), px));
         put(this.chop(P.xz.sub(bend.mul(0.8)), 10.3, dir + 0.5, W.mul(this.clock).mul(1.27), s, px));
@@ -572,7 +619,7 @@ out.assign(vec3(e.at, 1));
         // foam: sheets where a wave breaks, thinning to lace as it ages, and scattered caps where the wind is up
         // caps sit on the crests that stand highest, as many as the wind makes (Monahan and O'Muircheartaigh: 3.84e-6 U^3.41 of the sea)
         const crest = h0.w.mul(CREST * 0.62).add(h1.w.mul(CREST * 0.78)).add(wide.sub(0.5)), need = float(2.25).sub(U.div(11).log().mul(1.3)), seen1 = oneMinus(smoothstep(1.5, 6, wide1));
-        const cap = smoothstep(need.sub(0.35), need.add(0.75), crest).mul(0.85).mul(seen1).mul(shy).mul(step(3.5, U));
+        const cap = smoothstep(need.sub(0.35), need.add(0.75), crest).mul(0.7).mul(seen1).mul(shy).mul(smoothstep(4.5, 8, U)).mul(smoothstep(8, 60, K.fetch)); // and hardly any in a light wind or a fjord
 
         // where waves have been breaking the water is full of fine air, which turns it pale, and rags of foam drift about on it
         const surf = K.swell ? oneMinus(smoothstep(0.8, 2.3, m.y.div(m.z.mul(K.swell).max(0.05)))).mul(smoothstep(0.1, 0.6, m.z.mul(K.swell))).mul(smoothstep(0.1, 0.5, m.y)).toVar() : float(0);
@@ -592,6 +639,7 @@ out.assign(vec3(e.at, 1));
       }
       if (K.sea) white.addAssign(pow(U, 3.41).mul(3.84e-6).mul(0.8).mul(smoothstep(1.5, 6, length(dFdx(P.xz)).max(length(dFdy(P.xz))))));
       white.assign(white.clamp(0, 1));
+      if (told) return vec4(white, froth, milk, 1);
 
       // ---- what lies under: how much water is looked through, first straight, then where the light really comes from
       const straight = this.viewZ(screenUV).sub(zW).max(0).mul(dist.div(zW)).mul(V.y.abs().max(0.03)).toVar();
@@ -606,8 +654,10 @@ out.assign(vec3(e.at, 1));
       const down = sqrt(oneMinus(oneMinus(V.y.mul(V.y)).div(1.777))), sunDown = sqrt(oneMinus(oneMinus(sky.sunDir.y.mul(sky.sunDir.y)).div(1.777)));
       const path = min(deep, float(400)).toVar(), T = exp(K.takes.add(milk.mul(0.9)).negate().mul(path.div(down).add(path.div(sunDown).mul(0.75)))).toVar();
       const bed = this.frame.sample(bent).rgb.toVar();
-      // under a lake or a river everything soon wears a dark coat of algae and silt
-      if (!K.sea) bed.mulAssign(mix(float(1), 0.62, smoothstep(0.15, 1.6, deep)));
+      // what is wet is darker than it was dry, and under a lake or a river everything soon wears a coat of algae and silt
+      bed.mulAssign(K.sea ? mix(float(1), 0.8, smoothstep(0, 0.4, deep)) : mix(float(1), 0.5, smoothstep(0, 0.6, deep)));
+      // so a pale boulder does not shine up out of deep water
+      if (!K.sea) bed.assign(mix(bed, min(bed, sky.key.mul(max(sky.sunDir.y, 0)).add(sky.clear(vec3(0.01, 1, 0)).mul(2.2)).div(Math.PI).mul(vec3(0.060, 0.056, 0.036))), smoothstep(0.25, 1.4, deep).mul(0.8)));
       // light gathered by the ripples plays on a shallow bed
       const near = oneMinus(smoothstep(20, 70, dist)).toVar(), cg = { x: dFdx(P.xz).toVar(), y: dFdy(P.xz).toVar() };
       If(near.greaterThan(0).and(deep.lessThan(7)), () => {
@@ -644,7 +694,7 @@ out.assign(vec3(e.at, 1));
         Loop({ start: int(0), end: rays, type: 'int', name: 'k' }, ({ k }: N) => {
           const q = fract(j.mul(7.13).add(float(k).mul(0.618))).toVar(), u = float(k).add(j).div(float(rays)).mul(2).sub(1).toVar(); // -1..1, one ray to each third
           // the bell curve's own spread, near enough: u + 0.6 u^3 has the slopes' share of small and great
-          const d = select(loose, u.add(u.mul(u).mul(u).mul(0.6)).mul(sigma).mul(0.95), 0).toVar();
+          const d = u.add(u.mul(u).mul(u).mul(0.6)).mul(sigma).mul(0.95).toVar();
           const Rk = reflect(V.negate(), normalize(lean.add(vec3(to.x, 0, to.y).mul(d)))).toVar();
           Rk.y.assign(sqrt(Rk.y.mul(Rk.y).add(ease.mul(ease))));
           Rk.assign(normalize(Rk));
@@ -690,7 +740,7 @@ out.assign(vec3(e.at, 1));
   update(camera: THREE.PerspectiveCamera, plain = false): void {
     if (this.falls) { this.falls.group.visible = !plain; this.falls.update(this.hold ?? performance.now() / 1000); this.falls.phase.value = this.phase.value; }
     if (!this.meshes.length) return;
-    for (const m of this.meshes) m.mesh.material = plain ? m.plain : m.full;
+    for (const m of this.meshes) { m.mesh.material = plain ? m.plain : m.full; m.mesh.visible = plain || !m.hidden; }
     if (this.seaMesh) this.centre.value.set(camera.position.x, camera.position.z);
     if (plain) return;
     const t = this.hold ?? performance.now() / 1000, now = performance.now() / 1000;
@@ -725,7 +775,9 @@ out.assign(vec3(e.at, 1));
 
   /** The mirror's picture, just before the frame's own. */
   reflect(scene: THREE.Scene, height: number, sky: THREE.Object3D[], way: unknown): void {
+    this.falls?.mirror(true);
     this.glass.draw(scene, [...this.meshes.map((m) => m.mesh), ...sky], height, this.haze, way);
+    this.falls?.mirror(false);
   }
   private readonly haze = new THREE.Color(0, 0, 0);
 

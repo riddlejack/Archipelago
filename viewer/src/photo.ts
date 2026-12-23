@@ -1,4 +1,5 @@
 // The photo itself, laid over the world: exact from where it was taken, and stuck to what it saw from anywhere else.
+import { depthOnly } from './casters';
 import { NEARBY } from './sun-maps';
 import { plain } from './palette';
 import * as THREE from 'three/webgpu';
@@ -181,12 +182,12 @@ export class PhotoLayer {
   }
 
   private async unfolded(u: NonNullable<PhotoDoc['unfold']>, apart?: string): Promise<THREE.DataTexture> {
-    const b = new Uint8Array(await this.src.bin(u.file)), k = u.width * u.height, out = new Uint16Array(k * 4), q = new Float32Array(k), one = THREE.DataUtils.toHalfFloat(1), two = THREE.DataUtils.toHalfFloat(2);
+    const b = new Uint8Array(await this.src.bin(u.file)), k = u.width * u.height, out = new Uint16Array(k * 4), q = new Float32Array(k), one = THREE.DataUtils.toHalfFloat(1), two = THREE.DataUtils.toHalfFloat(2), log = THREE.DataUtils.toHalfFloat(3);
     for (let r = 0; r < u.height; r++) for (let c = 0, v = 0; c < u.width; c++) {
       const i = r * u.width + c;
       v = (v + (b[i] << 8) + b[k + i]) & 65535;
       out[i * 4] = THREE.DataUtils.toHalfFloat((q[i] = ((v >> 1) / 32767) * u.top));
-      out[i * 4 + 1] = v & 1 ? (b[2 * k + i] ? two : one) : 0;
+      out[i * 4 + 1] = v & 1 ? (b[2 * k + i] === 2 ? log : b[2 * k + i] ? two : one) : 0;
     }
     // a dashboard, a wall or somebody's sleeve cut off the bottom of the frame: how far down each column the photo goes
     const last = new Float32Array(u.width).fill(1);
@@ -253,7 +254,7 @@ export class PhotoLayer {
     const old = renderer.getRenderTarget();
     renderer.setRenderTarget(this.depth);
     renderer.clear();
-    renderer.render(scene, this.shot);
+    depthOnly(renderer, () => renderer.render(scene, this.shot));
     renderer.setRenderTarget(old);
   }
 
@@ -312,7 +313,8 @@ export class PhotoLayer {
         If(met.and(level.lessThan(0.5)), () => {
           const m = mix(s, next, clamp(v.x.add(v.y).mul(0.5).sub(k0).div(safe(k1.sub(k0))), 0, 1)).toVar(), w = a.add(run.mul(m)).toVar();
           found.assign(vec4(w.xy, w.w.div(max(w.z, 1e-6)), 1));
-          met.assign(max(texture(this.near, cell.add(0.5).div(this.fold.xy)).level(0).g, texture(this.cut, w.xy).level(0).r).greaterThan(EMPTY));
+          const g = texture(this.near, cell.add(0.5).div(this.fold.xy)).level(0).g.toVar();
+          met.assign(max(g, texture(this.cut, w.xy).level(0).r).greaterThan(EMPTY).and(g.lessThan(2.5))); // (a post that stands in the world is met there)
         });
         If(met, () => {
           If(level.lessThan(0.5), () => {
@@ -346,7 +348,12 @@ export class PhotoLayer {
       const by = smoothstep(-9, -3, this.sun).toVar(), real = max(max(this.truth, oneMinus(this.fade)), smoothstep(0.4, 14, this.moved)).mul(by).toVar();
       // at dusk what is bright and warm is a lamp, a lit window or a car gone by, and keeps its own colour
       const lamp = (c: N) => smoothstep(0.62, 0.85, c.r).mul(smoothstep(0.14, 0.34, c.r.sub(c.b))).mul(oneMinus(smoothstep(-1, 3, this.sun)));
-      const grown = (c: N, k: N) => c.add(this.undo.sample(c.mul(SCALE).add(SHIFT)).level(0).rgb.mul(k)).clamp(0, 1);
+      // (a wall in the blue shade of a sunrise must not come out violet: an edit taken off leaves no colour much stronger than it was)
+      const grown = (c: N, k: N) => {
+        const v = c.add(this.undo.sample(c.mul(SCALE).add(SHIFT)).level(0).rgb.mul(k)).clamp(0, 1).toVar(), l = vec3(v.dot(vec3(0.3, 0.6, 0.1)));
+        const span = (q: N) => max(max(q.r, q.g), q.b).sub(min(min(q.r, q.g), q.b));
+        return mix(l, v, min(span(c).mul(1.2).add(0.05).div(max(span(v), 1e-4)), 1));
+      };
       // (what a photo has in its deepest shade is mostly noise and tint, a violet hollow under every bush: there only the dark itself is kept)
       const bare = (c: N, k: N) => { const v = grown(c, k).toVar(), l = v.dot(vec3(0.3, 0.6, 0.1)); return mix(v, vec3(l), smoothstep(0.24, 0.08, l).mul(k).mul(0.85)); }, plainly = (c: N) => bare(c, real.mul(lamp(c).oneMinus()));
       const own = shown.toVar();
@@ -430,7 +437,7 @@ export class PhotoLayer {
         turn.mulAssign(mix(float(1), near, smoothstep(25, 45, length(p)).mul(oneMinus(lies))));
         // seen from above, a row of trees is no wall with trees painted on it
         turn.mulAssign(mix(oneMinus(smoothstep(0.1, 0.24, abs(this.rise).div(max(hit.z, 1)))), float(1), lies));
-        const known = texture(this.near, floor(hit.xy.mul(this.fold.xy)).add(0.5).div(this.fold.xy)).level(0).g.toVar(); // 1 ground or a house, which the world has; 2 a front the photo shows clean and whole
+        const known = texture(this.near, floor(hit.xy.mul(this.fold.xy)).add(0.5).div(this.fold.xy)).level(0).g.toVar(); // 1 ground or a house, which the world has; 2 a front the photo shows clean and whole; 3 a post or a rail, which stands in the world (sticks.ts)
         const ours = step(0.5, known).toVar(), wall = steep(hit.xy).toVar();
         // a house keeps such a front when the photo is put away, and no other has any of the photo then (far off, its distances are only written down to a metre or two)
         const front = step(1.5, known).mul(this.fronts).mul(oneMinus(smoothstep(0.7, 1.4, abs(hit.z.sub(z)).sub(z.mul(0.012))))).toVar(), grain = fine(hit.xy).toVar();
@@ -441,11 +448,11 @@ export class PhotoLayer {
         const stands = oneMinus(max(lies.mul(oneMinus(close)), ours)).mul(max(step(hit.z.mul(mix(float(1.12), float(0.8), close)), z), clear.mul(close))).mul(smoothstep(2.6, 3.4, hit.z)).mul(oneMinus(smoothstep(60, 90, hit.z)));
         // and the ground below its lens as far off as the photo still has a line or two for every quarter of a metre of it
         const drop = this.world.mul(vec4(0, 0, 0, 1)).y.sub(this.rise).sub(spot.y).toVar();
-        const lawn = ours.mul(lies).mul(oneMinus(wall)).mul(smoothstep(2, 4, this.focal.x.mul(this.wide).mul(max(drop, 0)).div(max(hit.z.mul(hit.z), 1)))).mul(away);
+        const lawn = ours.mul(lies).mul(oneMinus(wall)).mul(mix(float(1), texture(this.cut, hit.xy).level(0).b, this.sawing)).mul(smoothstep(2, 4, this.focal.x.mul(this.wide).mul(max(drop, 0)).div(max(hit.z.mul(hit.z), 1)))).mul(away);
         const cut = texture(this.cut, hit.xy).level(0).toVar();
         // what the frame has sawn through is whole only to somebody who stands where it was taken
-        // (and what it has cut at the side, to nobody who has put the photo away: a window wider than the photo looks past that edge)
-        const sawn = max(step(0.25, cut.g).mul(smoothstep(0.1, 0.28, this.moved.div(max(hit.z, 1)))), step(0.75, cut.g).mul(oneMinus(this.fade))).mul(this.sawing).mul(oneMinus(ours));
+        // (and with the photo put away it is left out even there: half a bush hangs over the river, a thistle has no foot. The place grows its own)
+        const sawn = step(0.25, cut.g).mul(max(smoothstep(0.1, 0.28, this.moved.div(max(hit.z, 1))), oneMinus(this.fade))).mul(this.sawing).mul(oneMinus(ours));
         const share = hit.w.mul(max(ours, smoothstep(EMPTY, 0.75, cut.r))).mul(oneMinus(sawn)).mul(turn).mul(first).mul(whole).mul(mix(max(max(stands, front), lawn), oneMinus(ours.mul(wall).mul(oneMinus(this.fronts))), away.mul(this.fade))).mul(mix(float(1), plenty, front)).mul(some).toVar();
         col.assign(mix(col, plainly(texture(this.picture, hit.xy).level(0).rgb).mul(this.dim), share));
         k.assign(max(k, share));

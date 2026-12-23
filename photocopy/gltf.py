@@ -10,6 +10,7 @@ farther off, each kept only while it would cover a pixel or two of the photo.
 
 from __future__ import annotations
 
+import copy
 import gzip
 import io
 import json
@@ -56,7 +57,7 @@ class Glb:
         kind = {"float32": 5126, "uint32": 5125, "uint16": 5123, "uint8": 5121}[a.dtype.name]
         d = dict(bufferView=self.view(a.tobytes(), 34963 if index else 34962), componentType=kind, count=len(a),
                  type="SCALAR" if a.ndim == 1 else f"VEC{a.shape[1]}")
-        if a.dtype == np.uint8:
+        if a.dtype == np.uint8 or a.dtype == np.uint16 and a.ndim == 2:
             d["normalized"] = True
         if a.dtype == np.float32 and a.ndim == 2 and a.shape[1] == 3:
             d["min"], d["max"] = a.min(0).tolist(), a.max(0).tolist()
@@ -121,7 +122,7 @@ class Glb:
     def write(self, out: Path):
         doc = {k: v for k, v in self.doc.items() if v != []}
         doc["buffers"] = [dict(byteLength=self.size)]
-        js = json.dumps(doc, separators=(",", ":"), ensure_ascii=False).encode()
+        js = json.dumps(doc, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode()
         js += b" " * (-len(js) % 4)
         out.parent.mkdir(parents=True, exist_ok=True)
         tmp = out.with_name(out.name + ".part")
@@ -229,7 +230,30 @@ def triangulate(E: np.ndarray, tol: float) -> np.ndarray:
     return np.concatenate(done)
 
 
-def ground(p: Patch, inner: Patch | None, eyes: np.ndarray, detail: float) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+def bed(p: Patch, laid: list[np.ndarray]) -> None:
+    """Sink the ground a little under what is laid on it, so that it comes through nowhere. `laid`: triangles, by corner."""
+    n, top = p.n, np.full(p.h.shape, np.inf, np.float32)
+    for P in laid:
+        q = P[(np.abs(P[..., 0] - p.cx).min(1) < p.half) & (np.abs(P[..., 2] - p.cz).min(1) < p.half)].astype(np.float32)
+        if not len(q):
+            continue
+        m = np.clip(np.ceil(np.abs(np.roll(q, 1, 1) - q).max((1, 2)) / (p.cell * .7)).astype(int), 1, 64)
+        for k in np.unique(m):  # points all over each triangle, closer together than the grid's own
+            i, j = np.meshgrid(np.arange(k + 1), np.arange(k + 1))
+            i, j = i[i + j <= k] / k, j[i + j <= k] / k
+            t = q[m == k]
+            s = (t[:, None, 0] * (1 - i - j)[None, :, None] + t[:, None, 1] * i[None, :, None] + t[:, None, 2] * j[None, :, None]).reshape(-1, 3)
+            u, v = np.floor((s[:, 0] - p.cx + p.half) / p.cell).astype(int), np.floor((s[:, 2] - p.cz + p.half) / p.cell).astype(int)
+            ok = (u >= 0) & (v >= 0) & (u < n) & (v < n)
+            np.minimum.at(top, (v[ok], u[ok]), s[ok, 1])
+    from scipy import ndimage
+    whole = ndimage.binary_erosion(np.isfinite(top), np.ones((3, 3)))
+    near = whole & (np.abs(top - p.h) < .6)
+    low = ndimage.minimum_filter(np.where(np.isfinite(top), top, 1e9), 3)
+    p.h = np.where(near, np.minimum(p.h, low - .05), p.h).astype(np.float32)
+
+
+def ground(p: Patch, inner: Patch | None, eyes: np.ndarray, detail: float, least: float = .05) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Positions, normals, picture coordinates and triangles of one ring, open where the next ring in covers it."""
     k = 1 << round(math.log2(p.n))
     t = np.linspace(-p.half, p.half, k + 1)
@@ -237,7 +261,7 @@ def ground(p: Patch, inner: Patch | None, eyes: np.ndarray, detail: float) -> tu
     H = p.at(X, Z).astype(np.float32)
     d = np.min([np.hypot(X - e[0], Z - e[2]) for e in eyes], 0)
     # worth a vertex: what an eye at a photo's spot could tell apart, and a few centimetres at its feet
-    w = (detail / np.maximum(0.0012 * d, 0.05)).astype(np.float32)
+    w = (detail / np.maximum(0.0012 * d, least)).astype(np.float32)
     if inner is not None:
         c = np.maximum(np.abs(X - inner.cx), np.abs(Z - inner.cz)) - inner.half
         w[c < -2 * p.cell] = 0
@@ -334,25 +358,207 @@ def paint(b: Bundle, half: float, cx: float, cz: float, n: int) -> Image.Image:
     return Image.fromarray(np.asarray(a, np.uint8) if a.dtype != np.uint8 else a)
 
 
-def add_ground(g: Glb, b: Bundle, root: int, eyes: np.ndarray, detail: float) -> list[Patch]:
+def squares(doc: dict, eye, size: int = 4096) -> list[dict]:
+    """The squares of ground the viewer is asked to paint from above: two at the camera's feet, then every ring."""
+    rings, out = doc["rings"], []
+    r0 = rings[0]
+    for half in (24.0, 128.0):
+        if r0["half"] > 2 * half:
+            cx, cz = (float(np.clip(round(v), c - r0["half"] + half + 8, c + r0["half"] - half - 8)) for v, c in ((eye[0], r0["cx"]), (eye[2], r0["cz"])))
+            out.append(dict(half=half, cx=cx, cz=cz, size=size))
+    return out + [dict(half=r["half"], cx=r["cx"], cz=r["cz"], size=size if i < 2 else size // 2) for i, r in enumerate(rings)]
+
+
+def add_ground(g: Glb, b: Bundle, root: int, eyes: np.ndarray, detail: float, taken=None) -> list[Patch]:
     patches = [Patch(b.heights(r["height"]), r["half"], r["cx"], r["cz"]) for r in b.doc["rings"]]
-    # a square of finer picture where the camera stands
-    n0, near = patches[0], None
-    if n0.half > 100:
+    n0, near = patches[0], []
+    close = b.doc.get("close")
+    fine = [Patch(b.heights(close["height"]), close["half"], close["cx"], close["cz"])] if close else []
+
+    def square(half, cx, cz, n):
+        t = np.linspace(-half, half, n + 1)[:-1] + half / n
+        x, z = np.meshgrid(t + cx, t + cz)
+        return Patch(height([*fine, n0, *patches[-1:]], x, z).astype(np.float32), half, cx, cz)
+    if taken:
+        near = [square(q["half"], q["cx"], q["cz"], 256 if q["half"] < 50 else 512) for q in taken.ground[: len(taken.ground) - len(patches)]]
+        laid = [p.place[p.triangles] for p in taken.pieces if p.name.startswith("Pavement")]
+        for p in [*near, n0]:
+            bed(p, laid)
+    elif n0.half > 100:  # a square of finer picture where the camera stands
         half = 64.0
         e = eyes[0]
-        cx, cz = (float(np.clip(round(v), c - n0.half + half + 8, c + n0.half - half - 8)) for v, c in ((e[0], n0.cx), (e[2], n0.cz)))
-        t = np.linspace(-half, half, 129)[:-1] + 0.5
-        near = Patch(n0.at(*np.meshgrid(t + cx, t + cz)).astype(np.float32), half, cx, cz)
-    todo = ([("Ground, at the camera", near, None, paint(b, near.half, near.cx, near.cz, 2048))] if near else []) \
-        + [("Ground, near", n0, near, paint(b, n0.half, n0.cx, n0.cz, 4096 if n0.half > 200 else 2048))]
-    for i, r in enumerate(b.doc["rings"][1:], 1):
-        todo.append((("Ground, middle", "Ground, far", "Ground, horizon")[min(i, 3) - 1], patches[i], patches[i - 1], b.image(r["colour"]).convert("RGB")))
-    for name, p, inner, im in todo:
-        P, N, UV, T = ground(p, inner, eyes, detail)
-        m = g.material(name, g.texture(im, name), rough=0.95)
+        near = [square(half, *(float(np.clip(round(v), c - n0.half + half + 8, c + n0.half - half - 8)) for v, c in ((e[0], n0.cx), (e[2], n0.cz))), 128)]
+    names = [("Ground, at the camera", "Ground, round the camera")[i] for i in range(len(near))] + [("Ground, near", "Ground, middle", "Ground, far", "Ground, horizon")[min(i, 3)] for i in range(len(patches))]
+    every = near + patches
+    for i, (name, p) in enumerate(zip(names, every)):
+        P, N, UV, T = ground(p, every[i - 1] if i else None, eyes, detail, .012 if taken else .05)
+        if taken:
+            # the picture of its slopes is finer than its triangles, so it alone says how the ground is turned
+            q = taken.ground[i]
+            N = np.tile(np.array([0, 1, 0], np.float32), (len(P), 1))
+            way = q["way"][..., :3].astype(np.float32) / 127.5 - 1
+            tilt = np.dstack([way[..., 0], -way[..., 2], np.maximum(way[..., 1], .05)])
+            tilt = np.rint(tilt / np.linalg.norm(tilt, axis=2, keepdims=True) * 127.5 + 127.5).astype(np.uint8)
+            m = g.material(name, g.texture(_seen(q["colour"]), name, quality=92), rough_texture=g.texture(Image.fromarray(q["stuff"][::2, ::2, :3]), f"{name}, shine", quality=85))
+            g.doc["materials"][m]["normalTexture"] = dict(index=g.texture(Image.fromarray(tilt), f"{name}, slopes", quality=92))
+        else:
+            im = paint(b, p.half, p.cx, p.cz, 2048 if i < len(near) or p.half <= 200 else 4096) if i <= len(near) else b.image(b.doc["rings"][i - len(near)]["colour"]).convert("RGB")
+            m = g.material(name, g.texture(im, name), rough=0.95)
         g.node(name, root, [g.primitive(T, m, POSITION=P, NORMAL=N, TEXCOORD_0=UV)])
-    return ([near] if near else []) + patches
+    return every
+
+
+# what the viewer hands over is a plain 2.2 power of light; pictures are read by a curve that differs a little in the dark
+_CURVE = np.rint(np.where((_v := (np.arange(256) / 255) ** 2.2) <= .0031308, _v * 12.92, 1.055 * _v ** (1 / 2.4) - .055) * 255).astype(np.uint8)
+
+
+def _seen(im: np.ndarray, holes: bool = False) -> Image.Image:
+    rgb = _CURVE[im[..., :3]]
+    return Image.fromarray(np.dstack([rgb, im[..., 3]]) if holes else rgb)
+
+
+# ------------------------------------------------------------------------------------------------ what the viewer's shaders made
+
+def _jpeg(im: Image.Image, quality: int = 90) -> bytes:
+    b = io.BytesIO()
+    im.save(b, "JPEG", quality=quality, subsampling=0)
+    return b.getvalue()
+
+
+def close_by(b: Bundle) -> list[dict]:
+    """The stone of a place's cliffs as the library has it (docs/photocopy/MATERIALS.md), for laying over them where one stands near: a share of
+    their colour, one for as usual once `most` is multiplied in, and a relief. A square of a metre or two, and one of a hand or two."""
+    kind = (b.doc.get("cliffs") or {}).get("kind")
+    it = next((q for q in (b.doc.get("materials") or {}).get("list", []) if q["id"] == kind), None)
+    out = []
+    for z in (it or {}).get("sizes", [])[1:]:
+        share = 4 * (np.asarray(b.image(z["files"]["colour"]).convert("RGB"), np.float32) / 255) ** 2
+        r = np.asarray(b.image(z["files"]["relief"]).convert("L"), np.float32) / 255
+        n = r.shape[1]
+        h = r[2 * n: 3 * n] * z["depth"] * n / z["metres"]  # three pictures one under another, the last the height
+        if len(h) != n:
+            continue
+        h[0], h[-1] = h[1], h[-2]  # where the pictures meet, one has run into the next
+        across, down = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / 2, (np.roll(h, -1, 0) - np.roll(h, 1, 0)) / 2
+        v = np.dstack([-across, down, np.ones_like(h)])
+        if z["metres"] < 1:  # so small a square comes round so often that a spot of colour in it would show
+            share = np.repeat(share.mean(2, keepdims=True), 3, 2)
+        most = float(np.percentile(share, 99.5))
+        out.append(dict(metres=z["metres"], most=round(most, 4), share=Image.fromarray(_shown(share / most)),
+                        relief=Image.fromarray(np.rint(v / np.linalg.norm(v, axis=2, keepdims=True) * 127.5 + 127.5).astype(np.uint8))))
+    return out
+
+
+def _shown(c: np.ndarray) -> np.ndarray:
+    c = np.clip(c, 0, 1)
+    return np.rint(np.where(c <= .0031308, c * 12.92, 1.055 * np.maximum(c, 1e-9) ** (1 / 2.4) - .055) * 255).astype(np.uint8)
+
+
+def _laid(P: np.ndarray, N: np.ndarray) -> np.ndarray:
+    """Every corner's place in metres on a picture laid on its face from the side it looks to most, for stone that repeats. Corners of one flat piece share a way."""
+    side = np.argmax(np.abs(N) * [1, 1.2, 1], 1)
+    s = np.where(np.take_along_axis(N, side[:, None], 1)[:, 0] < 0, -1, 1)
+    x, y, z = P.T
+    return np.column_stack([np.select([side == 0, side == 1], [-z * s, x], x * s), np.select([side == 1], [z * s], -y)]).astype(np.float32)
+
+
+def add_finished(g: Glb, taken, root: int, most: int, patches: list[Patch], stone: list[dict] = []):
+    """Walls, pavement, plants, railings, animals, people in the street: as take.py brought them over."""
+    from . import take
+    prims: dict[str, list] = {}
+    sheets: dict[int, int] = {}
+    near = [dict(metres=q["metres"], most=q["most"], share=g.view(_jpeg(q["share"])), relief=g.view(_jpeg(q["relief"]))) for q in stone]
+    rock: dict[int, int] = {}
+    for (name, page), (P, N, UV, T) in take.flat(taken).items():
+        if page not in sheets:
+            cut, k = taken.pages[page], f"Sheet {page + 1}"
+            pic = {q: taken.sheets[page, q] for q in ("colour", "bump", "stuff", "glow")}
+            m = g.material(k, g.texture(_seen(pic["colour"], cut), k, quality=92), rough_texture=g.texture(Image.fromarray(pic["stuff"][..., :3]), f"{k}, shine", quality=85), cut=cut, both=True)
+            g.doc["materials"][m]["normalTexture"] = dict(index=g.texture(Image.fromarray(pic["bump"]), f"{k}, relief", quality=90))
+            if pic["glow"][..., :3].max() > 40:
+                g.doc["materials"][m] |= dict(emissiveTexture=dict(index=g.texture(_seen(pic["glow"]), f"{k}, lights", quality=85)), emissiveFactor=[1, 1, 1])
+            sheets[page] = m
+        if near and name == "Rock faces":  # open_in_blender.py knows what to do with it; everyone else sees the sheet alone
+            if page not in rock:
+                g.doc["materials"].append(copy.deepcopy(g.doc["materials"][sheets[page]]) | dict(name=f"Rock {page + 1}", extras=dict(close=near)))
+                rock[page] = len(g.doc["materials"]) - 1
+            prims.setdefault(name, []).append(g.primitive(T, rock[page], POSITION=P, NORMAL=N, TEXCOORD_0=UV, TEXCOORD_1=_laid(P, N)))
+            continue
+        prims.setdefault(name, []).append(g.primitive(T, sheets[page], POSITION=P, NORMAL=N, TEXCOORD_0=UV))
+    if (grass := take.tufts(taken, most // 2)) is not None:
+        prims.setdefault("Plants", []).append(add_grass(g, taken.leaves, *grass))
+    if "sheet" in taken.leaves:
+        # light over the leaf's own colour, half of it the usual: brought up to a whole here, and the colour taken down
+        im, lean = taken.leaves["sheet"], taken.leaves["lean"]
+        lin = np.clip(im[..., :3] / 255 * 2 / BRIGHT, 0, 1)
+        picture = g.texture(Image.fromarray(np.dstack([np.rint(np.where(lin <= .0031308, lin * 12.92, 1.055 * np.maximum(lin, 1e-9) ** (1 / 2.4) - .055) * 255).astype(np.uint8), np.clip(im[..., 3] * 1.2, 0, 255).astype(np.uint8)])), "Sprays")
+        n = np.dstack([(lean[..., 0] / 127.5 - 1.004) * 1.15, -(lean[..., 1] / 127.5 - 1.004) * 1.15, np.ones(lean.shape[:2])])
+        n[lean[..., 2] == 0] = (0, 0, 1)
+        n = np.rint(n / np.linalg.norm(n, axis=2, keepdims=True) * 127.5 + 127.5).astype(np.uint8)
+        relief = g.texture(Image.fromarray(n), "Sprays, relief", quality=90)
+        for shut, (P, N, UV, C, T) in take.sprays(taken).items():
+            m = g.material("Leaves of brush, close" if shut else "Leaves of brush", picture, rough=.75, cut=not shut, both=True)
+            if not shut:
+                g.doc["materials"][m]["alphaCutoff"] = .4
+            g.doc["materials"][m]["normalTexture"] = dict(index=relief)
+            prims.setdefault("Plants", []).append(g.primitive(T, m, POSITION=P, NORMAL=N, TEXCOORD_0=UV, COLOR_0=(np.clip(np.column_stack([C * BRIGHT, np.ones(len(C))]), 0, 1) * 65535 + .5).astype(np.uint16)))
+    plain: dict = {}
+    for (name, stuff, lamp), (P, N, C, T) in take.painted(taken, most, lambda x, z: height(patches, x, z)).items():
+        if lamp:
+            c = np.clip(C.mean(0), 0, None)
+            m = g.material(f"{name}, lit", colour=(.05, .05, .05), rough=.5, both=True)
+            g.doc["materials"][m]["emissiveFactor"] = np.clip(c / max(float(c.max()), 1), 0, 1).round(4).tolist()
+            prims.setdefault(name, []).append(g.primitive(T, m, POSITION=P, NORMAL=N))
+            continue
+        if stuff not in plain:
+            rough, metal = take.STUFF[stuff]
+            plain[stuff] = g.material(("Painted, dull", "Painted, satin", "Painted, gloss", "Metal")[stuff], rough=rough, both=True)
+            g.doc["materials"][plain[stuff]]["pbrMetallicRoughness"]["metallicFactor"] = metal
+        C = np.column_stack([np.clip(C, 0, 1), np.ones(len(C))])
+        prims.setdefault(name, []).append(g.primitive(T, plain[stuff], POSITION=P, NORMAL=N, COLOR_0=np.rint(C * 65535).astype(np.uint16)))
+    for name, p in prims.items():
+        g.node(name, root, p)
+
+
+def add_grass(g: Glb, sheets: dict, P, N, on, green, straw, T) -> dict:
+    """Tufts of grass. In the viewer every blade in a picture is still green or withered by itself; here each picture is laid out four times,
+    from green to straw, in the colours grass has in this place, and a tuft wears the one nearest to it, tinted its own way."""
+    def step(a, b, x):
+        q = np.clip((x - a) / (b - a), 0, 1)
+        return q * q * (3 - 2 * q)
+    levels = np.array([.06, .33, .62, .92])
+    px = sheets["grass-colour"].shape[1]
+    pic, facts = (np.asarray(sheets[f"grass-{k}"]).reshape(-1, px, px, 4)[:, ::-1] for k in ("colour", "facts"))
+    which, dry = np.rint(on[:, 2]).astype(int), green[:, 3:]
+    used, which = np.unique(which, return_inverse=True)
+    G, S = (np.maximum(v[:, :3].mean(0), 1e-4) for v in (green, straw))
+    full = float(np.clip(straw[:, 3].mean(), 0, 1))
+    tint = (green[:, :3] * (1 - dry) + straw[:, :3] * dry) / (G * (1 - dry) + S * dry)
+    most = float(np.percentile(tint, 98))
+    small = 2 if px > 256 else 1
+    p, across = px // small, max(4, math.ceil(math.sqrt(len(used) * 4 / 4)) * 4)
+    down = -(-len(used) * 4 // across)
+    out = np.zeros((down * p, across * p, 4), np.uint8)
+    v = 1 - (np.arange(p)[:, None, None] + .5) / p
+    for i, u in enumerate(used):
+        a, f = (np.asarray(Image.fromarray(q[u]).resize((p, p), Image.BOX), np.float32) / 255 for q in (pic, facts))
+        own, leafy, turn = (a[..., :3] * 2) ** 2, step(.14, .26, f[..., 2:3]), np.clip((f[..., 2:3] - .3) / .7, 0, 1)
+        for j, some in enumerate(levels):
+            dead = step(-.03, .03, some - (1 - turn))
+            head = G * [1.6, 1.25, 1.5] * (1 - step(0, .45, some)) + S * [1, .92, .88] * step(0, .45, some)
+            pale = np.maximum(dead * .85, (1 - leafy) * .6)
+            c = (head * (1 - leafy) + (G * (1 - dead) + S * dead) * leafy) * (own * (1 - pale) + own @ np.array([[.3], [.6], [.1]]) * pale)
+            deep = step(.02, .62, v)  # its own leaves shade its foot
+            c = c * (1 + full * (deep * .62 - .45)) * (1 + .4 * full * (deep * .75 - .75))
+            k = i * 4 + j
+            out[k // across * p:(k // across + 1) * p, k % across * p:(k % across + 1) * p] = np.dstack([_shown(c * most), np.clip(a[..., 3] * 1.5 * 255, 0, 255).astype(np.uint8)])
+    # a tuft is of one picture and one age, or its corners would lie on different ones
+    k = which * 4 + np.abs(dry - levels).argmin(1)
+    UV = np.column_stack([(k % across + .004 + on[:, 0] * .992) / across, (k // across + 1 - .004 - on[:, 1] * .992) / down])
+    m = g.material("Leaves of grass", g.texture(Image.fromarray(out), "Grass"), rough=.8, cut=True, both=True)
+    g.doc["materials"][m]["alphaCutoff"] = .4
+    C = (np.clip(np.column_stack([tint / most, np.ones(len(tint))]), 0, 1) * 255 + .5).astype(np.uint8)
+    return g.primitive(T, m, POSITION=P.astype(np.float32), NORMAL=N.astype(np.float32), TEXCOORD_0=UV.astype(np.float32), COLOR_0=C)
 
 
 # ------------------------------------------------------------------------------------------------ cliffs
@@ -424,24 +630,134 @@ def add_cliffs(g: Glb, b: Bundle, root: int):
 
 # ------------------------------------------------------------------------------------------------ water
 
-def add_water(g: Glb, b: Bundle, root: int, patches: list[Patch]):
+def add_water(g: Glb, b: Bundle, root: int, patches: list[Patch], taken=None):
     w, prims = b.doc.get("water"), []
-    mat = None
-    if w or b.doc.get("ocean"):
-        mat = g.material("Water", colour=(0.012, 0.035, 0.042), rough=0.08)
-    if w:
-        prims.append(g.primitive(b.bin(w["index"], np.uint32), mat, POSITION=b.bin(w["position"], np.float32).reshape(-1, 3)))
-    if b.doc.get("ocean"):
-        # rings of quads that follow the Earth's curve
-        r = np.concatenate([[0], np.geomspace(60, patches[-1].half * 1.2, 40)])
-        a = np.linspace(0, 2 * np.pi, 97)[:-1]
-        P = np.array([(q * math.sin(t), b.doc["ocean"]["level"] - drop(q * q), -q * math.cos(t)) for q in r for t in a], np.float32)
-        i, j = np.meshgrid(np.arange(len(r) - 1), np.arange(96), indexing="ij")
-        o, p, q, s = i * 96 + j, i * 96 + (j + 1) % 96, (i + 1) * 96 + j, (i + 1) * 96 + (j + 1) % 96
-        T = np.concatenate([np.stack([o, s, q], -1).reshape(-1, 3), np.stack([o, p, s], -1).reshape(-1, 3)])
-        prims.append(g.primitive(_up(P, T), mat, POSITION=P))
-    if prims:
-        g.node("Water", root, prims)
+    if not w and not b.doc.get("ocean"):
+        return
+    WAVE = 10  # metres a turn of the picture coordinates, for a game's waves, where the water has no picture of its own
+    P = b.bin(w["position"], np.float32).reshape(-1, 3) if w and w.get("position") else np.zeros((0, 3), np.float32)
+    T = b.bin(w["index"], np.uint32).reshape(-1, 3) if len(P) else np.zeros((0, 3), np.uint32)
+    level = b.doc["ocean"]["level"] if b.doc.get("ocean") else None
+    seen = [q for q in taken.ground if "froth" in q] if taken else []
+    left = np.ones(len(T), bool)
+    for i, q in enumerate(seen):
+        # each triangle goes on the finest picture that holds all of it
+        mine = left & (np.maximum(np.abs(P[T, 0] - q["cx"]), np.abs(P[T, 2] - q["cz"])).max(1) <= q["half"])
+        left &= ~mine
+        parts = [(P, T[mine])] if mine.any() else []
+        if level is not None:
+            p, t = _open_sea(q, seen[i - 1] if i else None, level)
+            wet = _bilinear(patches[i], p[:, 0], p[:, 2]) < p[:, 1] + .6
+            if (t := t[wet[t].any(1)]).size:
+                parts.append((p, t))
+        if not parts:
+            continue
+        colour, rough = _water_picture(b, w or {}, q, patches[i], P, T, level, taken)
+        m = g.material(f"Water {i + 1}", g.texture(Image.fromarray(colour), f"Water {i + 1}", quality=90), rough_texture=g.texture(Image.fromarray(rough), f"Water {i + 1}, shine", quality=85))
+        for p, t in parts:
+            use, k = np.unique(t, return_inverse=True)
+            uv = (p[use][:, [0, 2]] - [q["cx"], q["cz"]]) / (2 * q["half"]) + .5
+            prims.append(g.primitive(k.reshape(-1, 3).astype(np.uint32), m, POSITION=p[use], **_level(use), TEXCOORD_0=uv.astype(np.float32)))
+    if left.any() or level is not None:
+        back = (w or {}).get("sea", {}).get("back") or (.012, .035, .042)
+        m = g.material("Water", colour=tuple(np.maximum(back, .002)), rough=0.08)
+        if left.any():
+            use, k = np.unique(T[left], return_inverse=True)
+            prims.append(g.primitive(k.reshape(-1, 3).astype(np.uint32), m, POSITION=P[use], **_level(use), TEXCOORD_0=P[use][:, [0, 2]] / WAVE))
+        if level is not None:
+            # rings of quads that follow the Earth's curve, or what is left of them past the last picture
+            if seen:
+                p, t = _open_sea(dict(half=seen[-1]["half"] * 1.3, cx=seen[-1]["cx"], cz=seen[-1]["cz"]), seen[-1], level)
+            else:
+                r = np.concatenate([[0], np.geomspace(60, patches[-1].half * 1.2, 40)])
+                a = np.linspace(0, 2 * np.pi, 97)[:-1]
+                p = np.array([(q * math.sin(t), level - drop(q * q), -q * math.cos(t)) for q in r for t in a], np.float32)
+                i, j = np.meshgrid(np.arange(len(r) - 1), np.arange(96), indexing="ij")
+                o, x, q, s = i * 96 + j, i * 96 + (j + 1) % 96, (i + 1) * 96 + j, (i + 1) * 96 + (j + 1) % 96
+                t = _up(p, np.concatenate([np.stack([o, s, q], -1).reshape(-1, 3), np.stack([o, x, s], -1).reshape(-1, 3)]))
+            prims.append(g.primitive(t.astype(np.uint32), m, POSITION=p, **_level(p), TEXCOORD_0=p[:, [0, 2]] / WAVE))
+    g.node("Water", root, prims)
+
+
+def _level(P) -> dict:
+    """Which way water faces and how pictures lie on it, for whoever lays waves on it."""
+    n = len(P)
+    return dict(NORMAL=np.tile(np.float32([0, 1, 0]), (n, 1)), TANGENT=np.tile(np.float32([1, 0, 0, 1]), (n, 1)))
+
+
+def _bilinear(p: Patch, x, z):
+    return p.at(np.asarray(x, float), np.asarray(z, float))
+
+
+def _open_sea(q: dict, inner: dict | None, level: float, n: int = 64) -> tuple[np.ndarray, np.ndarray]:
+    """A square of sea, open where a finer square lies in it."""
+    lines = []
+    for c in ("cx", "cz"):
+        t = np.linspace(q[c] - q["half"], q[c] + q["half"], n + 1)
+        if inner:
+            t = np.unique(np.concatenate([t, [inner[c] - inner["half"], inner[c] + inner["half"]]]))
+        lines.append(t)
+    x, z = lines
+    X, Z = np.meshgrid(x, z)
+    p = np.column_stack([X.ravel(), (level - drop(X**2 + Z**2)).ravel(), Z.ravel()]).astype(np.float32)
+    i, j = np.meshgrid(np.arange(len(x) - 1), np.arange(len(z) - 1))
+    if inner:
+        out = (np.abs((x[i] + x[i + 1]) / 2 - inner["cx"]) > inner["half"]) | (np.abs((z[j] + z[j + 1]) / 2 - inner["cz"]) > inner["half"])
+        i, j = i[out], j[out]
+    i, j = i.ravel(), j.ravel()
+    o = j * len(x) + i
+    t = np.concatenate([np.column_stack([o, o + len(x), o + len(x) + 1]), np.column_stack([o, o + len(x) + 1, o + 1])])
+    return p, t
+
+
+def _water_picture(b: Bundle, w: dict, q: dict, patch: Patch, P, T, level, taken) -> tuple[np.ndarray, np.ndarray]:
+    """What comes up out of the water, seen from above: its bed through so much of it, its own colour, and the foam that lies on it.
+    The mirror on top is the renderer's to add. Also how rough it is, as glTF wants that (green)."""
+    import cv2
+    n = len(q["froth"])
+    cell = 2 * q["half"] / n
+    froth = q["froth"].astype(np.float32) / 255
+    bed = cv2.resize(q["colour"][..., :3], (n, n), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
+    bed = bed**2.2
+    t = (np.arange(n, dtype=np.float32) + .5) * cell - q["half"]
+    X, Z = np.meshgrid(t + q["cx"], t + q["cz"])
+    top = np.full((n, n), level if level is not None else -1e4, np.float32)
+    if level is not None:
+        top -= drop(X**2 + Z**2).astype(np.float32)
+    # whose water it is: 0 the sea's
+    who = np.zeros((n, n), np.uint8)
+    bodies = w.get("bodies") or []
+    if len(T):
+        body = b.bin(w["body"], np.uint8)
+        near = np.nonzero((np.abs(P[T, 0].mean(1) - q["cx"]) < q["half"] * 1.1) & (np.abs(P[T, 2].mean(1) - q["cz"]) < q["half"] * 1.1))[0]
+        at = np.rint(((P[:, [0, 2]] - [q["cx"], q["cz"]]) + q["half"]) / cell * 16).astype(np.int64)
+        for k in near:
+            c = np.clip(at[T[k]], -(1 << 24), 1 << 24).astype(np.int32)
+            cv2.fillConvexPoly(top, c, float(P[T[k], 1].mean()), lineType=cv2.LINE_8, shift=4)
+            cv2.fillConvexPoly(who, c, int(min(body[T[k, 0]] + 1, 255)), lineType=cv2.LINE_8, shift=4)
+    sea = w.get("sea") or {}
+    kinds = [sea, *bodies][:256]
+    back = np.array([k.get("back") or (.012, .035, .042) for k in kinds], np.float32)[who]
+    takes = np.array([k.get("takes") or (.36, .07, .06) for k in kinds], np.float32)[who]
+    ice = np.array([-1 if k.get("ice") is None else k["ice"] for k in kinds], np.float32)[who]
+    u = (np.arange(n, dtype=np.float32) + .5) * patch.n / n - .5
+    H = cv2.remap(patch.h.astype(np.float32), *np.meshgrid(u, u), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    deep = np.maximum(top - H, 0)[..., None]
+    # light goes down slantwise and comes up slantwise to an eye that looks along the water
+    slant = [1 / math.sqrt(1 - (1 - s * s) / 1.777) for s in (.35, max(float(taken.way[1]), 0))]
+    white, bright, milk = (froth[..., i : i + 1] for i in range(3))
+    through = np.exp(-(takes + milk * .9) * deep * (slant[0] + .75 * slant[1]))
+    c = bed * through + (back * (1 - milk * .8) + np.array([.085, .19, .205], np.float32) * milk * .8) * (1 - through)
+    c = c * (1 - white) + bright * .8 * white
+    shine = .05 + .8 * white[..., 0]
+    if (ice >= 0).any():
+        f = ice[..., None]
+        c = np.where(f >= 0, np.array([.30, .38, .43]) * (1 - f) + np.array([.78, .81, .85]) * f, c)
+        shine = np.where(ice >= 0, .25 + .6 * ice, shine)
+    c = np.clip(np.where(c <= .0031308, c * 12.92, 1.055 * np.maximum(c, 1e-9) ** (1 / 2.4) - .055), 0, 1)
+    rough = np.zeros((n, n, 3), np.uint8)
+    rough[..., 1] = np.rint(np.clip(shine, 0, 1) * 255)
+    return np.rint(c * 255).astype(np.uint8), rough[::2, ::2]
 
 
 def _up(P, T):
@@ -494,19 +810,19 @@ def _facade(style: int) -> tuple[Image.Image, Image.Image]:
     return im, orm
 
 
-def add_bridges(g: Glb, b: Bundle, root: int):
-    """What carries the bridges, each member as a plain bar. Ropes and rails thinner than a hand are left out."""
+def add_bridges(g: Glb, b: Bundle, root: int, taken=None):
+    """What carries the bridges, each member as a plain bar. What is solid comes out of the viewer where there is one."""
     from . import kit
     B = b.doc.get("bridges")
     if not B:
         return
     m: dict = {}
-    if B.get("mesh"):
+    if B.get("mesh") and not (taken and any(p.name.startswith("Bridges") for p in taken.pieces)):
         q = B["mesh"]
         m |= dict(position=b.bin(q["position"], np.float32).reshape(-1, 3), index=b.bin(q["index"], np.uint32), colour=b.bin(q["colour"], np.uint8).reshape(-1, 3))
     if B.get("members"):
         m["members"] = b.bin(B["members"]["file"], np.float32).reshape(-1, kit.MEMBER)
-    P, T, C = kit.solid(m, .06)
+    P, T, C = kit.solid(m, .03 if taken else .06)
     if len(T):
         col = np.column_stack([np.clip(C, 0, 1), np.ones(len(C))])
         g.node("Bridges", root, [g.primitive(T.ravel(), g.material("Bridges", rough=0.75, both=True), POSITION=P.astype(np.float32), COLOR_0=(col * 255 + .5).astype(np.uint8))])
@@ -811,7 +1127,15 @@ def add_cameras(g: Glb, b: Bundle, root: int, card: bool):
             who = np.asarray(b.image(p["people"]["file"]).convert("RGBA")).copy()
             who[..., 3] = np.clip(who[..., 3].astype(int) * 2 - 255, 0, 255)  # half there is the paper round them, which only the viewer shows
             who[who[..., 3] == 0] = 0
-            hang(f"People {i}, cut out of the photo", float(p["people"]["distance"]), g.image(Image.fromarray(who), f"people-{i}"), cut=True)
+            lots, stood = None, [p["people"]["distance"]]
+            if p["people"].get("apart"):  # one holds the camera and the others stand behind: each at their own distance
+                lots = np.asarray(b.image(p["people"]["apart"]["file"]).convert("L").resize((who.shape[1], who.shape[0]), Image.NEAREST))
+                stood = p["people"]["apart"]["distances"]
+            for k, z in enumerate(stood, 1):
+                own = who if lots is None else np.where((lots == k)[..., None], who, 0).astype(np.uint8)
+                if own[..., 3].any():
+                    name = f"{i}" if len(stood) < 2 else f"{i}.{k}"
+                    hang(f"People {name}, cut out of the photo", float(z), g.image(Image.fromarray(own), f"people-{name}"), cut=True)
 
 
 def add_sun(g: Glb, b: Bundle, root: int):
@@ -842,33 +1166,118 @@ def add_names(g: Glb, b: Bundle, root: int):
             g.node(n, r, translation=[x, y, z])
 
 
-def build(doc: dict, files: dict[str, bytes], detail: float = 1.0, card: bool = False) -> Glb:
+def add_sky(g: Glb, taken) -> dict:
+    """The viewer's own sky as light, inside the file for whoever knows to look (open_in_blender.py does): a glTF has no place for one.
+    Below the horizon it holds what the ground throws back, so that it lights a scene from all sides as it is."""
+    import cv2
+    sky = taken.sky.copy()
+    n, w = len(sky), sky.shape[1]
+    lie = (np.arange(n) + .5) / n * np.pi
+    way = max(float(taken.way[1]), 0)
+    round_ = (sky[: n // 2] * (np.sin(lie) * np.cos(lie))[: n // 2, None, None]).sum((0, 1)) * (np.pi / n) * (2 * np.pi / w)
+    floor = ((taken.ground[-3]["colour"][::16, ::16, :3] / 255) ** 2.2).mean((0, 1)) * (round_ + taken.sun * way) / np.pi
+    t = np.clip((np.arange(n - n // 2) / (n * .03)), 0, 1)[:, None, None]
+    sky[n // 2:] = sky[n // 2 - 1] * (1 - t) + floor * t
+    raw = cv2.imencode(".hdr", np.ascontiguousarray(sky[..., ::-1], np.float32))[1]
+    return dict(sky=g.view(raw.tobytes()), exposure=(taken.exposure * SPEED * taken.balance).round(5).tolist(), sun=taken.sun.round(5).tolist(), way=taken.way.round(6).tolist(), **(dict(air=float(taken.air[0, 1]), haze=float(taken.air[1, 1]), thin=taken.thin, takes=np.asarray(taken.air).tolist()) if taken.air is not None else {}))
+
+
+def plain_light(g: Glb, doc: dict) -> dict:
+    """A clear sky and a sun for that hour, much simplified, where no browser could draw the viewer's own. As add_sky gives it."""
+    import cv2
+    s, night = doc["sun"], doc["sun"]["alt"] < -4
+    if night:
+        s = doc.get("moon") or s
+    alt = max(s["alt"], 1.0)
+    way = np.array(direction(alt, s["az"]))
+    clear = np.exp(-np.array([.05, .11, .26]) / max(math.sin(math.radians(alt)), .03))  # what the air leaves of its light
+    n = 256
+    up = np.cos((np.arange(n) + .5) / n * np.pi)[:, None]
+    round_ = (np.arange(2 * n) + .5) / (2 * n) * 2 * np.pi - np.pi  # north in the middle, east to its right
+    flat = np.sqrt(1 - up ** 2)
+    near = np.clip(flat * np.sin(round_) * way[0] + up * way[1] - flat * np.cos(round_) * way[2], 0, 1)[..., None]
+    low = np.exp(-np.maximum(up, 0) * 4)[..., None]
+    day = min(1, .25 + math.sin(math.radians(alt)) * 1.5)
+    sky = day * ((1 - low) * [.10, .22, .52] + low * [.52, .62, .74]) + (near ** 8 * .25 + near ** 200 * 1.5) * low ** .3 * clear
+    sun = 3.2 * clear
+    floor = .2 * (sun * way[1] + sky[: n // 2].mean((0, 1)) * np.pi) / np.pi
+    below = np.clip(-up / .05, 0, 1)[..., None]
+    sky = sky * (1 - below) + floor * below
+    dim = .01 if night else 1
+    raw = cv2.imencode(".hdr", np.ascontiguousarray((sky * dim)[..., ::-1], np.float32))[1]
+    return dict(sky=g.view(raw.tobytes()), exposure=[.8 / (.05 if night else 1)] * 3, sun=(sun * dim).round(5).tolist(), way=way.round(6).tolist())
+
+
+SPEED = 1.65  # viewer/src/tone.ts
+BRIGHT = 1.6  # how much lighter than its plant's own colour a leaf of the sheet may be
+
+
+def build(doc: dict, files: dict[str, bytes], detail: float = 1.0, card: bool = False, taken=None) -> Glb:
+    """`taken`: the finished look, out of the viewer (take.py). Without it everything is worked out again here, more simply."""
     b, g = Bundle(doc, files), Glb()
     credits = "; ".join(c["name"] for c in doc.get("credits") or [])
     g.doc["asset"]["copyright"] = credits
     keep = {k: doc[k] for k in ("title", "place", "anchor", "time", "sun", "moon", "weather", "credits", "receipt") if doc.get(k) is not None}
+    keep["light"] = add_sky(g, taken) if taken and taken.sky is not None else plain_light(g, doc)
     root = g.node(doc.get("title") or "Place", extras=dict(photocopy="world", **keep))
-    eyes = np.array([p["pose"]["position"] for p in doc.get("photos") or []] or [[0, 1.6, 0]], float)
-    patches = add_ground(g, b, root, eyes, detail)
-    add_cliffs(g, b, root)
-    add_water(g, b, root, patches)
-    add_buildings(g, b, root)
-    add_bridges(g, b, root)
-    add_trees(g, b, root, eyes, detail)
+    eyes = np.array([p["pose"]["position"] for p in doc.get("photos") or []] or [stand(doc)["position"] if taken else [0, 1.6, 0]], float)
+    patches = add_ground(g, b, root, eyes, detail, taken)
+    if not taken or not any(p.name == "Rock faces" for p in taken.pieces):
+        add_cliffs(g, b, root)
+    add_water(g, b, root, patches, taken)
+    if taken:
+        from . import grove
+        add_finished(g, taken, root, int(1_200_000 * detail), patches, close_by(b))
+        add_bridges(g, b, root, taken)
+        if taken.trees:
+            grove.add(g, taken.trees, root, eyes, detail)
+    else:
+        add_buildings(g, b, root)
+        add_bridges(g, b, root)
+        add_trees(g, b, root, eyes, detail)
     add_cameras(g, b, root, card)
     if not doc.get("photos"):  # somewhere to look from
-        lean = doc["rings"][0]
-        yaw = math.degrees(math.atan2(lean["cx"], -lean["cz"])) % 360 if (lean["cx"], lean["cz"]) != (0, 0) else 0
-        y = float(height(patches, 0, 0)[0]) + 1.7
+        s = stand(doc)
+        if s["position"][1] is None:
+            s["position"][1] = float(height(patches, s["position"][0], s["position"][2])[0]) + 1.7
         g.doc["cameras"].append(dict(name="Camera", type="perspective", perspective=dict(yfov=math.radians(50), aspectRatio=1.5, znear=0.1, zfar=FAR)))
-        g.node("Camera", root, camera=0, translation=[0, y, 0], rotation=turn(yaw, 2, 0), extras=dict(photocopy="camera", width=1500, height=1000, shift=[0, 0]))
+        g.node("Camera", root, camera=0, translation=s["position"], rotation=turn(s["yaw"], s["pitch"], 0), extras=dict(photocopy="camera", width=1500, height=1000, shift=[0, 0]))
     add_sun(g, b, root)
     add_names(g, b, root)
     return g
 
 
-def glb(world: Path, out: Path, place: str = "coarse", detail: float = 1.0, card: bool = False) -> Path:
+def stand(doc: dict) -> dict:
+    """Where to look from in a world without a photo: the first of the views the builder found, or the middle of it."""
+    if doc.get("views"):
+        v = doc["views"][0]
+        return dict(position=[float(v[k]) for k in "xyz"], yaw=float(v.get("yaw", 0)), pitch=float(v.get("pitch", 0)))
+    lean = doc["rings"][0]
+    yaw = math.degrees(math.atan2(lean["cx"], -lean["cz"])) % 360 if (lean["cx"], lean["cz"]) != (0, 0) else 0
+    return dict(position=[0.0, None, 0.0], yaw=yaw, pitch=2.0)
+
+
+def glb(world: Path, out: Path, place: str = "coarse", detail: float = 1.0, card: bool = False, look: bool = True) -> Path:
+    made(world, place, detail, card, look)[0].write(Path(out))
+    return Path(out)
+
+
+def made(world: Path, place: str = "coarse", detail: float = 1.0, card: bool = False, look: bool = True, walk: bool = False) -> tuple[Glb, dict, dict[str, bytes]]:
+    """The place, not written yet, with the world it was made from as it may be shared. `walk`: to go about in, not to look at from its spots."""
     from .export import shareable
-    out = Path(out)
-    build(*shareable(world, place), detail=detail, card=card).write(out)
-    return out
+    doc, files = shareable(world, place)
+    return build(doc, files, detail=detail, card=card, taken=finished(doc, files, detail, walk) if look else None), doc, files
+
+
+def finished(doc: dict, files: dict[str, bytes], detail: float = 1.0, walk: bool = False):
+    """The look of the place out of the viewer, or None, and why, where there is no browser to draw it."""
+    from . import take
+    s = doc["photos"][0]["pose"] if doc.get("photos") else stand(doc)
+    eye = list(s["position"])
+    if eye[1] is None:
+        eye[1] = float(height([Patch(Bundle(doc, files).heights(r["height"]), r["half"], r["cx"], r["cz"]) for r in doc["rings"]], eye[0], eye[2])[0]) + 1.7
+    try:
+        return take.take(doc, files, eye=eye, ground=squares(doc, eye, 4096 if detail >= .75 else 2048), sheets=max(1, round((9 if walk else 6) * min(detail, 2))), cuts=1, say=print)
+    except take.NoBrowser as e:
+        print(f"  {e}\n  so walls, plants and trees are made more simply")
+        return None

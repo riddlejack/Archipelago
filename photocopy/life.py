@@ -51,6 +51,7 @@ RANGE = {
     "common merganser": [(44, 71, -25, 160), (35, 70, -170, -52)],
     "mute swan": [(38, 62, -11, 60)],
     "elk": [(33, 60, -116.8, -100), (38.5, 50, -125, -121.6)],
+    "pronghorn": [(39.8, 45, -121.5, -111), (41, 53, -114, -99), (31, 42, -115, -99), (26, 32, -116, -104)],  # sagebrush and short grass, east of the Sierra and the Cascades
     "bighorn sheep": [(27, 60, -121, -102)],
     "moose": [(56, 71, 4, 180), (52, 58, 18, 180), (40, 72, -115.5, -104.5), (47.5, 72, -170, -52), (43, 48, -75, -60)],
     "reindeer": [(63.9, 66.2, -16.6, -13.2), (60, 71.3, 5, 180), (76, 81, 10, 34), (54, 84, -170, -26)],
@@ -275,8 +276,8 @@ SPECIES = [
           coat="#b0804c", belly="#efe9dc", rump="#f2eee3", neck="#a97b49", throat="#efe8da", face="#7d5a38", leg="#b99261", muzzle="#211b17", mane="#7d5631", tail="#c9a06a", horn="#201c19"),
     beast("bison", "bison", 1.72, "NA", "steppe", lat=(35, 62), lon=(-118, -96), group=(5, 8), rank=1.0, horns="cow",
           coat="#5e4128", belly="#3a2718", rump="#5a3e27", neck="#33221a", face="#221812", leg="#2a1d14", muzzle="#171311", mane="#3b2719", tail="#2a1c13", horn="#2f2a25"),
-    beast("mule deer", "deer", .98, "NA", "mediterranean desert steppe alpine temperate boreal", lat=(22, 60), lon=(-130, -101), group=(3, 6), rank=.8, male=dict(horns="fork", size=1.08), **{**FAWN, "coat": "#8f755a", "rump": "#ebe4d4"}),
-    beast("white-tailed deer", "deer", .92, "NA LA", "temperate boreal tropic mediterranean", lon=(-106, -34), needs="open|farm|wood", group=(2, 5), rank=.9, male=dict(horns="fork", size=1.08), **{**FAWN, "coat": "#a06f42"}),
+    beast("mule deer", "mule", .98, "NA", "mediterranean desert steppe alpine temperate boreal", lat=(22, 60), lon=(-130, -101), group=(3, 6), rank=.8, male=dict(horns="fork", size=1.08), **{**FAWN, "coat": "#8c6c4d", "neck": "#8b6e52", "face": "#94836f", "leg": "#94785a", "mane": "#7d6248", "throat": "#ddd5c6", "rump": "#e4dccb", "tail": "#e0d8c8", "tag": "#1c1815"}),
+    beast("white-tailed deer", "deer", .92, "NA LA", "temperate boreal tropic mediterranean", lon=(-106, -34), needs="open|farm|wood", group=(2, 5), rank=.9, male=dict(horns="fork", size=1.08), **{**FAWN, "coat": "#a06f42", "rump": "#b08d66", "throat": "#e2dac9"}),
     beast("reindeer", "reindeer", 1.08, "EU EA NA", "arctic boreal alpine", lat=(60, 90), group=(6, 11), rank=1.6, horns="reindeer",
           coat="#7a6654", belly="#cfc5b4", rump="#e9e4d8", neck="#c6bba8", face="#5b493b", leg="#4a3b30", muzzle="#3d322a", mane="#d9d1c0", tail="#ece8dd", horn="#8a7862"),
     beast("moose", "moose", 1.85, "NA EU EA", "boreal arctic", needs="river|lake|wood", lat=(46, 72), group=(1, 2), rank=.7, male=dict(horns="moose", size=1.05),
@@ -485,6 +486,8 @@ LATIN = {  # a genus alone stands for any of its kinds: this body and coat do fo
     "Muscovy duck": "Cairina moschata", "upland goose": "Chloephaga picta", "weka": "Gallirallus australis", "southern lapwing": "Vanellus chilensis", "ostrich": "Struthio", "moorhen": "Gallinula", "eider": "Somateria mollissima",
     "night heron": "Nycticorax", "snowy egret": "Egretta thula", "grey seal": "Halichoerus", "harbour seal": "Phoca vitulina", "sea lion": "Zalophus|Otaria|Neophoca|Phocarctos|Arctocephalus|Eumetopias"}
 TWO_COATS = {"ptarmigan", "black-headed gull", "mountain hare"}  # in the table twice, for summer and winter
+KEPT = {"sheep": "Ovis aries", "cow": "Bos taurus", "brown cow": "Bos taurus", "range cattle": "Bos taurus", "zebu cattle": "Bos taurus indicus|Bos indicus",
+        "horse": "Equus caballus|Equus ferus caballus", "steppe horse": "Equus caballus|Equus ferus caballus"}  # few write stock down, so a record speaks for a kind and none says nothing
 ENOUGH = dict(bird=400, beast=60)  # records of a class, past which a kind that nobody wrote down is taken not to be there
 
 
@@ -494,7 +497,7 @@ def lives(name: str, lat: float, lon: float) -> bool:
 
 def recorded(name: str, records: list) -> int:
     """How often a kind of ours was written down among gbif.Kind records."""
-    want = LATIN[name].split("|")
+    want = (LATIN.get(name) or KEPT[name]).split("|")
     return sum(r.count for r in records if any(r.name == q or r.name.startswith(q + " ") for q in want))
 
 
@@ -516,9 +519,12 @@ def choose(lat: float, lon: float, kind: str, month: int, sun: float, near: dict
         slots["flock"] = 2
     book = {plan: (records or {}).get(q) or [] for plan, q in (("bird", "birds"), ("beast", "mammals"))}
     book = {plan: rs if sum(r.count for r in rs) >= ENOUGH[plan] else [] for plan, rs in book.items()}
+    most = {plan: max((r.count for r in rs), default=0) for plan, rs in book.items()}
     pool: dict[str, list] = {}
     for s in SPECIES:
         met = recorded(s["name"], book[s["plan"]]) if s["name"] in LATIN else 0
+        if met < most[s["plan"]] * .004:  # a stray, or one from the far side of the mountains
+            met = 0
         if met and has(s["needs"]) and (within(season, s["months"]) or s["name"] not in TWO_COATS):
             r = s["rank"] ** .5 * (.3 + 1.7 * math.log1p(met) / math.log1p(max(met, *(q.count for q in book[s["plan"]])))) * (.9 + .2 * rng.random())
             if s["slot"] == "small" and near.get("town", 0) > .4 and "town" not in s["needs"] and s["form"] != "squirrel":
@@ -545,7 +551,11 @@ def choose(lat: float, lon: float, kind: str, month: int, sun: float, near: dict
             if built > (.45 if s["slot"] == "crag" else .12 if s["wild"] else .30):  # a village under a crag does not keep the goats off it
                 continue
             # stock where the land is worked, wild herds where it is not
-            r *= .35 + 1.6 * near.get("farm", 0) if not s["wild"] else 1.15 - .9 * min(1, near.get("farm", 0) * 2)
+            seen = min(1, math.log1p(recorded(s["name"], (records or {}).get("mammals") or [])) / math.log1p(12)) if s["name"] in KEPT else 0
+            r *= 1 + seen
+            if s["name"] == "sheep" and near.get("crag", 0) > .25 and kind != "alpine":  # rough hills are left to them; high meadows are for cows
+                r *= 1.3
+            r *= max(seen, .35 + 1.6 * near.get("farm", 0)) if not s["wild"] else 1.15 - .9 * min(1, near.get("farm", 0) * 2)
             r *= 1.4 if s["slot"] == "crag" and near.get("crag", 0) > .25 else 1
         if s["slot"] == "flock" and "sea" in s["needs"] and near.get("sea", 0) > .1:
             r *= 1.5
@@ -587,7 +597,7 @@ def choose(lat: float, lon: float, kind: str, month: int, sun: float, near: dict
                     d["female"] = _dress(s["dress"]["female"])
             else:
                 horns, male = s["horns"], s["male"]
-                off = lambda h: h in SHED and within(season, SHED[h]) and s["form"] in ("deer", "roe", "moose", "reindeer")
+                off = lambda h: h in SHED and within(season, SHED[h]) and s["form"] in ("deer", "mule", "roe", "moose", "reindeer")
                 if horns and not off(horns):
                     d["horns"] = horns
                 if male:

@@ -54,6 +54,8 @@ def _colour(w: World, W: Writer, r: int) -> str:
         c = surface.sharper(c, w.data["aerial_round"], w.grids[r].cell)
     if r == 1:
         c = column.paint(w, w.grids[1], w.ground[1], c, w.data["classes"][1])
+    if r < 2:
+        c = surface.earthly(c, w.data["classes"][r])
     return W.image(f"colour{r}", srgb8(c), 90 if r != 1 else 84)
 
 
@@ -69,7 +71,11 @@ def growing(w: World, W: Writer, doc: dict) -> None:
         rng = np.random.default_rng(3)
         rec = np.zeros(len(T), dtype=[("p", "<f4", 3), ("a", "u1", 4), ("c", "u1", 4)])
         rec["p"] = T[:, :3]
-        rec["a"] = np.column_stack([np.clip(T[:, 3] * 3, 1, 255), np.clip(T[:, 4] * 20, 1, 255), T[:, 5], rng.integers(0, 256, len(T))]).astype(np.uint8)
+        size = np.ones(len(T))  # an old photo may have seen them smaller
+        for m in w.data.get("gone", {}).values():
+            if "share" in m:
+                size[:grown] = np.minimum(size[:grown], m["share"])
+        rec["a"] = np.column_stack([np.clip(T[:, 3] * size * 3, 1, 255), np.clip(T[:, 4] * size ** .7 * 20, 1, 255), T[:, 5], rng.integers(0, 256, len(T))]).astype(np.uint8)
         rec["c"][:, :3] = srgb8(T[:, 6:9] * tint.get("trees", 1))
         if T.shape[1] > 9:  # how far a far one stands from the next, metres, and 128 if snow lies under it
             rec["c"][:, 3] = np.clip(np.rint(T[:, 9]), 0, 127) + 128 * (T[:, 10] > 0)
@@ -162,9 +168,13 @@ POINTS = {"street_lamp": "lamp", "bench": "bench", "traffic_signals": "signal", 
 
 
 def _things(w: World) -> list:
+    from . import stairs
     out = []
     g = w.grids[0]
+    broad = shapely.union_all([q.buffer(.3) for q, t in stairs.things(w) if t["wide"] > 8])  # wide steps before a church: a post mapped to a few metres does not stand on them
     for f in w.data["near"].get("infrastructure", []):
+        if broad.contains(f.geom):
+            continue
         k = POINTS.get(f.props.get("class"))
         if k and f.geom.geom_type == "Point" and g.contains(f.geom.x, f.geom.y, 3):
             out.append([k, round(f.geom.x, 2), round(float(w.height(f.geom.x, f.geom.y)[0]), 2), round(f.geom.y, 2)])

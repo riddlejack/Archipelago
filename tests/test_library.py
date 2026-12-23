@@ -15,7 +15,7 @@ ALL = library.assets()
 def test_every_entry_is_whole_and_small():
     head = json.loads((library.HOME / "index.json").read_text(encoding="utf-8"))
     assert head["licence"] == "CC0-1.0" and len(ALL) >= 70
-    assert {f.name for f in library.HOME.iterdir() if f.is_file()} == {"index.json"} | {f.name for k in ALL for f in library.files(k).values()}
+    assert {f.name for f in library.HOME.iterdir() if f.is_file()} == {"index.json", "carved.npz"} | {f.name for k in ALL for f in library.files(k).values()}
     for k, a in ALL.items():
         assert a["look"] in trees.NAMES, k
         assert sum(f.stat().st_size for f in library.files(k).values()) < 1_500_000, k

@@ -225,3 +225,48 @@ def test_a_gate_with_one_rail_out_of_the_picture_is_still_whole():
     q[150:, 130:134] = q[150:156, 110:150] = 1 / 5  # a thistle with its foot below the picture
     sawn = unfold.by_the_frame(q, q > 0)
     assert not sawn[:145, :280].any() and sawn[122, 296:].all() and sawn[152, 115:145].all()
+
+
+def test_an_old_photo_says_how_tall_the_trees_were():
+    """A wood before a river: the photo shows water over the lower half of what stands there today."""
+    from photocopy import unfold
+    from photocopy.camera import Camera
+    c = Camera(width=600, height=400, x=0, y=40, z=0, yaw=0, pitch=-4, f=600)
+    v, u_ = np.mgrid[:400, :600] + 0.5
+    R = c.rays(np.column_stack([u_.ravel(), v.ravel()]))
+    F = -c.rotation()[:, 2]
+    down = np.where(R[:, 1] < -1e-3, -40 / np.minimum(R[:, 1], -1e-3) * (R @ F), 1e5).reshape(400, 600)  # flat ground 40 m below, how far off
+    free = (1 / down).astype(np.float32)
+    trees = np.array([(x, 0, -300, 24, 3) for x in np.linspace(-60, 60, 13)], float)
+    px, d = c.project(np.array([(0, 10, -300.0)]))
+    wood = v > px[0, 1]  # then no taller than ten metres
+    free[wood] = 1 / 300
+    wet = ~wood & (R[:, 1] < -1e-3).reshape(400, 600)
+    share, lost = unfold.as_they_were(dict(camera=c, free=free, sure=wet, wet=wet), trees, np.zeros(13, bool))
+    assert not lost.any() and np.all(np.abs(share * 24 - 10) < 2.5)
+    assert unfold.as_they_were(dict(camera=c, free=free, sure=None), trees, np.zeros(13, bool))[0].min() == 1
+
+
+def test_a_wood_is_told_from_open_ground_by_its_streaks():
+    from scipy import ndimage
+
+    from photocopy.unfold import woods
+    rng = np.random.default_rng(2)
+    n = rng.standard_normal((400, 600))
+    tall, flat = ndimage.gaussian_filter(n, (6, 1.2)), ndimage.gaussian_filter(n, (1.2, 6))
+    im = np.where(np.arange(600)[None] < 300, tall / tall.std(), flat / flat.std())
+    got = woods(np.clip(110 + 35 * im, 0, 255).astype(np.uint8), (400, 600))
+    assert np.median(got[60:340, 40:260]) > .9 and np.median(got[60:340, 340:560]) < .1
+
+
+def test_a_small_thing_by_itself_stands_at_one_distance():
+    from photocopy import unfold
+    q, alpha = np.full((60, 200), 1 / 400, np.float32), np.zeros((120, 400), np.uint8)
+    alpha[40:60, 60:76] = 255
+    q[20:30, 30:38] = 1 / 12
+    q[29, 30:38] = 1 / 60  # its lower edge trails off
+    alpha[90:120] = 255  # the bank below is no small thing
+    q[45:60] = np.linspace(1 / 30, 1 / 8, 15)[:, None]
+    out = unfold.lone(q, alpha)
+    assert np.allclose(out[20:30, 30:38], 1 / 12)
+    assert np.allclose(out[45:60], q[45:60])
