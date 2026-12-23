@@ -44,6 +44,7 @@ Python 3.11 or later and about 6 GB of free memory. No accounts, no keys, no gra
 - **Hear it.** Press M: the cars that are there, that country's sirens, that region's birds at that hour, leaves, rain, sea, bells. None of it is a recording.
 - **Move the sun.** The light is the true light for that hour, day and spot. So are the moon and the dark.
 - **Let the day pass.** Press T and a whole day goes by in twenty-four minutes.
+- **Let it rain.** Press K: the streets darken, puddles gather where the ground is low, and every lamp and lit window stands in them upside down.
 - **Hold the shutter open.** Press L and fifteen seconds of the place go into one picture: water turns smooth and cars draw lines of light. A photo that was itself a long exposure is met with one just as long.
 - **Go back.** An old photo of a street takes down the towers built since, and one of a valley cuts its woods back to the height they had and plants again the ones that have gone. Black and white works too: the photo stays grey, the place has its colours.
 - **Read the names** of the peaks and towers in view.

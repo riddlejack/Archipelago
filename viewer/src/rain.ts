@@ -127,8 +127,8 @@ export class Rain {
           });
           // the road's own grain lies under the film and breaks the mirror, more the thinner the water; every frame throws anew and the frames are added up
           const seed = at.mul(vec2(1931.7, 1277.3)).add(fract(time.mul(7.13)).mul(91.7)), j1 = hash(seed).sub(0.5), j2 = hash(seed.add(19.19)).sub(0.5);
-          const rough = mix(float(0.085), float(0.006), pool);
-          const n = normalize(vec3(j1.mul(rough).add(ring.x.mul(0.10).mul(mix(0.25, 1, pool))), 1, j2.mul(rough).add(ring.y.mul(0.10).mul(mix(0.25, 1, pool))))).toVar();
+          const rough = mix(float(0.06), float(0.005), pool);
+          const n = normalize(vec3(j1.mul(rough).mul(0.45).add(ring.x.mul(0.10).mul(mix(0.25, 1, pool))), 1, j2.mul(rough).add(ring.y.mul(0.10).mul(mix(0.25, 1, pool))))).toVar();
           const r = reflect(look, n).toVar();
           r.y.assign(abs(r.y));
           const cosv = clamp(dot(look.negate(), n), 0, 1), fresnel = float(0.025).add(pow(float(1).sub(cosv), 5).mul(0.975));
@@ -146,7 +146,10 @@ export class Rain {
             const a = prev.toVar(), b = d.toVar();
             Loop(5, () => { const c = a.add(b).mul(0.5).toVar(), q = where(p.add(r.mul(c))).toVar(); If(metres(q.xy).lessThan(q.z.sub(0.02)), () => { b.assign(c); }).Else(() => { a.assign(c); }); });
             const q = where(p.add(r.mul(b))).toVar(), edge = min(min(q.x, float(1).sub(q.x)), min(q.y, float(1).sub(q.y)));
-            seen.assign(mix(seen, min(max(colour.sample(q.xy).rgb, 0), vec3(60)), smoothstep(0, 0.06, edge)));
+            // on a thin film each lamp is drawn out into a streak: a few looks up and down the picture for one
+            const tall = rough.mul(b.div(b.add(far))).mul(0.55), sum = vec3(0).toVar();
+            for (const k of [-1.0, -0.45, 0, 0.45, 1.0]) sum.addAssign(min(max(colour.sample(clamp(q.xy.add(vec2(0, tall.mul(k + 0.2).add(tall.mul(j1).mul(0.6)))), 0.001, 0.999)).rgb, 0), vec3(40)));
+            seen.assign(mix(seen, sum.div(5), smoothstep(0, 0.06, edge)));
           }).Else(() => {
             // nothing in the way: the sky, if it is in the picture there
             const q = where(p.add(r.mul(4000))).toVar();
