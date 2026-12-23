@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, replace
+from types import SimpleNamespace
 
 import numpy as np
 import shapely
@@ -714,18 +715,19 @@ def _paths(w) -> None:
         _grade(w, out, 1.3)
 
 
-def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: float = .15) -> None:
+def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: float = .15, most: float = 1.6) -> None:
     """Streets climb along their length and hardly at all across it, whatever a survey makes of the foot of the walls.
-    Each with how far from its middle it is level; `soft` metres further out the ground is its own again. `long`: how far a
-    rise is drawn out, in steps of 1.5 m; `own`: how much of what the survey has across it stays."""
+    Each with how far from its middle it is level, and maybe a line beside it that has its height; `soft` metres further out the ground is its own again. `long`: how far a
+    rise is drawn out, in steps of 1.5 m; `own`: how much of what the survey has across it stays; `most`: metres dug or filled."""
     at, up, broad = [], [], []
-    for s, reach in streets:
+    for s, reach, *beside in streets:
         n = max(3, round(s.geom.length / 1.5) + 1)
         p = shapely.get_coordinates(shapely.line_interpolate_point(s.geom, np.linspace(0, s.geom.length, n)))[:, :2]
         t = np.gradient(p, axis=0)
         t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
         side = np.stack([-t[:, 1], t[:, 0]], 1)
-        y = np.median([w.height(*(p + side * o).T) for o in (-1, 0, 1)], axis=0)
+        y = np.median([w.height(*(p + side * o).T) for o in (-1, 0, 1)], axis=0) if not beside else \
+            w.height(*shapely.get_coordinates(shapely.line_interpolate_point(beside[0], shapely.line_locate_point(beside[0], shapely.points(p)))).T)
         m = min(n - 1, round(long * 3.2))
         y = ndimage.gaussian_filter1d(np.pad(y, m, mode="reflect", reflect_type="odd"), long)[m:-m]  # its ends stay where the next street begins
         at.append(p), up.append(y), broad.append(np.full(n, reach))
@@ -744,8 +746,8 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
     t = np.clip((reach + soft - d[:, 0]) / soft, 0, 1)
     more = target - w.ground[0][near]
     keep = np.clip(more * own, -.15, .15)
-    level = np.clip((4 - np.abs(more)) / 2, 0, 1)  # farther off than that it is another street, or the river
-    w.ground[0][near] += (np.clip(more - keep, -1.6, 1.6) * t * t * (3 - 2 * t) * level).astype(w.ground[0].dtype)
+    level = np.clip((most * 2.5 - np.abs(more)) / 2, 0, 1)  # farther off than that it is another street, or the river
+    w.ground[0][near] += (np.clip(more - keep, -most, most) * t * t * (3 - 2 * t) * level).astype(w.ground[0].dtype)
     # and on out to the walls that line it, where a survey takes steps, stalls and the foot of a front for a bank of earth
     walls = [(q, 1) for f in w.data["near"].get("building", []) if not f.props.get("is_underground") for q in (f.geom.buffer(2.6).difference(f.geom.buffer(-2)),) if not q.is_empty]
     if not walls or soft < 2:
@@ -760,6 +762,23 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
     lift = np.zeros(w.ground[0].shape, np.float32)
     lift[foot] = (more - np.clip(more * .15, -.15, .15)) * t
     w.ground[0] += ndimage.gaussian_filter(lift, .8 / g.cell).astype(w.ground[0].dtype)
+
+
+def even(w, points: np.ndarray, runs: list) -> None:
+    """A sidewalk lies level with the foot of its own kerb, however broad it is: what a survey has there of the bank behind it begins at its far side."""
+    out = []
+    for r in runs:
+        k = points[r[0]:r[0] + r[1]].astype(float)
+        on = (k[:, 4] > .9) & (k[:, 10] > .05) & (k[:, 10] < LOW - .02)
+        for a, b in zip(*(np.flatnonzero(np.diff(np.concatenate([[0], on, [0]])) == q) for q in (1, -1))):
+            wide = np.minimum(k[a:b, 4], 5)
+            mid = shapely.LineString(k[a:b, :2] + k[a:b, 2:4] * wide[:, None] / 2) if b - a > 2 else None
+            if mid is not None and mid.length > 6:
+                out.append((SimpleNamespace(geom=mid), float(np.median(wide)) / 2 + .2, shapely.LineString(k[a:b, :2] - k[a:b, 2:4] * .4)))
+    fine = w.data.get("close")
+    if fine and out:  # the finer survey is of the bank too
+        fine["more"] = fine["more"] * (1 - ndimage.gaussian_filter(surface.rasterize([(q.geom.buffer(reach + .3), 1) for q, reach, _ in out], fine["grid"]).astype(np.float32), 1.5))
+    _grade(w, out, .9, 1.8, most=2.8)
 
 
 def sections(w, plan: Plan) -> None:
@@ -940,6 +959,7 @@ def lay(w) -> None:
     more, also = lanes(w, plan, len(points), shapely.union_all([g for g, _ in found]) if found else None)
     w.data["kerb_runs"] = runs = runs + also
     w.data["kerbs"] = joints(w, plan, np.concatenate([points, more]).astype(np.float32), runs)
+    even(w, w.data["kerbs"], runs)
     w.data.pop("squares", None)
     squares.lay(w, plan.houses, found, tint, h.high)
     join(w, [g for g, _ in found])

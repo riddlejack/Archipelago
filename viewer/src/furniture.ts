@@ -135,7 +135,10 @@ export class Furniture {
   open(x: number, z: number, road: Road | null = null): boolean {
     if (this.built.solid(x, z) || this.before(x, z)) return false;
     if (road && !road.deck && this.ground.under?.(x, z)) return false; // what belongs to the street below would come up through the bridge
-    if (this.up(x, z)) return true;
+    if (this.up(x, z)) { // but bricks and setts are road
+      const r = this.ground.lift!(x, z) < 0.095 ? this.roads.beside(x, z, 9) : null;
+      return !r || r.d > r.road.w / 2 - 0.6;
+    }
     if (this.ground.classAt(x, z) === BED) return false; // a street drawn past the water's edge
     // off the kerb is on the road, this one's or another's
     const r = this.roads.beside(x, z, 9), kerbed = this.kerbed(x, z);
@@ -164,7 +167,7 @@ export class Furniture {
     let edge = r.w / 2;
     // where the stones are laid, the first of them; the map's widths are only near it
     // the kerb, which stands higher than a street of bricks or setts does; it is known to half a metre, and is never nearer than it seems
-    if (this.ground.lift) find: for (const high of [0.075, 0.045]) for (let o = Math.max(1, r.w / 2 - 1.2); o < r.drawn / 2 + 3; o += 0.12) if (this.ground.lift(x - dz * o * side, z + dx * o * side) > high) { edge = o + 0.3; break find; }
+    if (this.ground.lift) find: for (const high of this.ground.lift(x, z) > 0.03 ? [this.ground.lift(x, z) + 0.035] : [0.075, 0.045]) for (let o = Math.max(1, r.w / 2 - 1.2); o < r.drawn / 2 + 3; o += 0.12) if (this.ground.lift(x - dz * o * side, z + dx * o * side) > high) { edge = o + 0.3; break find; }
     const off = Math.min(edge + out, real ? Math.max(r.walls, edge + 0.6) - 0.35 : 1e9);
     return { x: x - dz * off * side, z: z + dx * off * side, yaw: facing(dz * side, -dx * side) };
   }
