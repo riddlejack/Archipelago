@@ -16,7 +16,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, above, bridges, cliffs, close, coast, column, dossier, drywall, embank, falls, flora, fronts, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, solid, spans, stairs, strata, surface, touches, trees, upright, views, water
+from . import __version__, above, bridges, cliffs, close, coast, column, dossier, drywall, embank, falls, flora, fronts, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, shelf, solid, spans, stairs, strata, surface, touches, trees, upright, views, water
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -481,7 +481,9 @@ def _leaves(w: World, r: int) -> tuple[np.ndarray, np.ndarray]:
     k = k[::2, ::2] if r == 0 else k
     h = c.top.astype(np.float32) / (np.clip(c.cover, .35, 1) if r == 2 else 1)  # a far cell's height is its mean, gaps and all
     share = np.where(h > 2.5, c.cover, 0)
-    bare = np.isin(k, (surface.ASPHALT, surface.BED, surface.SAND, surface.PITCH) + (() if r else (surface.PAVING,)))
+    bare = np.isin(k, (surface.BED, surface.SAND, surface.PITCH))
+    # pale paving can pass for low leaves; a crown well above the traffic is a street tree's, and its trunk is put behind the kerb (kerbside.py)
+    bare |= np.isin(k, (surface.ASPHALT,) + (() if r else (surface.PAVING,))) & ~((h > 5) & (c.cover > .5))
     if cov is not None:
         cell = w.grids[r].cell
         green = ndimage.binary_dilation(np.isin(cov, (10, 20, 95)), iterations=max(1, int(round(12 / cell))))
@@ -1019,6 +1021,7 @@ def build(w: World, log=None) -> World:
     coast.shape(w)
     _stubs(w)
     _squares(w)
+    shelf.cut(w)
     falls.plunge(w)
     cliffs.sharpen(w)
     strata.bring(w, w.data.get("wall_files") or [])

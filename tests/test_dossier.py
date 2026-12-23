@@ -87,7 +87,7 @@ def test_sheet_brief_and_correction():
     w.data["touches"] = [dict(fact="house.wall", value={"plaster": 3, "brick": 1}, why="as the photo shows"), dict(fact="house.wall ", value="gold"), dict(fact="flats.wall", value="gold"), dict(road="Rua A", surface="stones", width=4), dict(road="Rua Z", surface="stones")]
     touches.correct(w)
     f = w.fact("house.wall")
-    assert f.how == "told" and f.shares == {"plaster": .75, "brick": .25}
+    assert f.how == "told" and {k: s for k, s in f.shares.items() if s} == {"plaster": .75, "brick": .25} and f.shares["stone"] == 0
     assert w.data["near"]["segment"][0].props["road_surface"][0]["value"] == "paving_stones" and "road_surface" not in w.data["near"]["segment"][1].props
     assert len(w.data["touches_wrong"]) == 3
 
