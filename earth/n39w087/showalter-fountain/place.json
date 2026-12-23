@@ -20,6 +20,7 @@
     {"url": "https://www.flickr.com/photos/ipeguy/2411521861", "for": "the figure from the south, by Jeff Hart"}
   ],
   "touches": [
+    {"patch": "39.168491,-86.519187", "line": [[0.0, 0.0], [7.2, 0.0], [8.1, -3.7], [9.5, -6.5], [11.5, -8.5], [15.3, -10.3], [15.3, -15.1], [24.0, -15.1], [24.0, -10.3], [27.8, -8.5], [29.8, -6.5], [31.2, -3.7], [32.1, 0.0], [39.3, 0.0], [39.3, 7.6], [32.1, 7.6], [31.2, 11.3], [29.8, 14.1], [27.8, 16.1], [24.0, 17.9], [24.0, 22.7], [15.3, 22.7], [15.3, 17.9], [11.5, 16.1], [9.5, 14.1], [8.1, 11.3], [7.2, 7.6], [0.0, 7.6]], "laid": "stone", "colour": "#898982", "why": "The plaza round the fountain is of irregular grey flagstones, a cross with an oval in it, traced in the state's 7.5 cm aerial photo of 2026; the map has thin paths there"},
     {"thing": "Showalter Fountain, Venus's arms and head", "at": "39.168455,-86.519044", "turn": 0, "instead": false, "why": "Goes with the figure: raised arms, hands at 2.6 to 3 m by the laser, head and hair from open photos, face and hair only suggested", "parts": [
       {"is": "round", "of": "metal", "colour": "#3d3029", "at": [7.23, 1.1], "line": [[0, 1.335], [0.092, 1.36], [0.16, 1.427], [0.185, 1.52], [0.16, 1.613], [0.093, 1.68], [0, 1.705]], "lobes": 3, "deep": 0},
       {"is": "round", "of": "metal", "colour": "#3d3029", "at": [7.23, 1.172], "line": [[0, 1.394], [0.085, 1.416], [0.148, 1.479], [0.17, 1.564], [0.148, 1.649], [0.085, 1.712], [0, 1.734]], "lobes": 3, "deep": 0},
