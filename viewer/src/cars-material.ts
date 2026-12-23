@@ -146,7 +146,7 @@ export function carMaterial(k: Shared, wheel = false, far = false): THREE.MeshPh
       metal.mulAssign(oneMinus(dirt));
     }
     // lamps stand overhead, and what comes in from the shops lies along a flank in patches
-    const pools = max(nW.y.mul(0.5).add(0.5), 0.06).mul(mix(texture(noiseTexture(), vec2(positionWorld.x.add(positionWorld.z).mul(0.055), positionWorld.y.mul(0.11).add(positionWorld.x.sub(positionWorld.z).mul(0.03)))).b.mul(0.8).add(0.6), float(1.1), max(nW.y, 0)));
+    const pools = max(nW.y.mul(0.58).add(0.40), 0.06).mul(mix(texture(noiseTexture(), vec2(positionWorld.x.add(positionWorld.z).mul(0.055), positionWorld.y.mul(0.11).add(positionWorld.x.sub(positionWorld.z).mul(0.03)))).b.mul(0.8).add(0.6), float(1.1), max(nW.y, 0)));
     pE.assign(glowing.mul(k.unit).add(col.mul(oneMinus(metal.mul(0.5))).mul(lampLight(positionWorld, p.y)).mul(pools).mul(more.w)));
     pR.assign(clamp(rough, 0.03, 1));
     pM.assign(metal);
