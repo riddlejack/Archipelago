@@ -446,7 +446,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       open.mulAssign(far.open);
     }
     if (wild && g.index === 2) {
-      const y = yonder(p, up, cameraPosition, wild.sun, min(length(dx), length(dy)), same(float(2)), same(float(4)), col);
+      const y = yonder(p, up, cameraPosition, wild.sun, min(length(dx), length(dy)), same(float(2)).mul(step(0.72, n.y)), same(float(4)).mul(step(0.8, n.y)), col); // (nothing so large stands on a rock face)
       col.assign(y.col);
       up.assign(y.n);
       open.mulAssign(y.open);
