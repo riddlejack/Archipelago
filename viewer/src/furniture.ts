@@ -7,11 +7,14 @@ import * as S from './roadside-shapes';
 import { Rows, motorcycle, scooter } from './scooters';
 import { Glow, Lid, Stock, halos, plates, propMaterial, wires, type Halo, type Plate, type Wire } from './instances';
 import { castLamps, lampPower, type Light } from './lamplight';
+import { fountainLights } from './fountains';
+import { boardLights } from './screens';
 import { ASPHALT, PAVING, Cells, along, hash, lampsAt, walkAt, type Arm, type At, type Built, type Ground, type Node, type Road, type Roads, type Signal, type Slot } from './roads';
 import { paint, sideOf, type Side } from './roadside-look';
 import { UMBRELLA, leaves, pole, poleLook, strings, type Can, type Line } from './roadside-poles';
 import { openRoad } from './roadside-open';
 import { Signs } from './roadside-signs';
+import { HALF, Iron, feet, sheets, type Foot, type Sheet } from './sidewalk-iron';
 import type { Walks } from './walks';
 import type { WorldDoc } from './load';
 import type { Sky } from './sky';
@@ -21,6 +24,8 @@ const GRATES = set('FR BE LU CH ES PT IT AR UY CL CN KR SG AE QA'), LONG = set('
 /** old towns, with lanes too narrow for posts: lamps on the walls, or on wires between the houses. The table of roads does not say */
 const OLD = set('GB IE FR DE NL BE LU ES PT IT CH AT DK SE NO FI IS PL CZ SK HU SI HR RS BA ME MK AL GR BG RO MD UA BY LT LV EE RU GE AM AZ TR CY MT MC AD SM VA LI XK MA TN DZ IL');
 const COBBLE = 12;
+/** what dirt gathers round the foot of, and how broad that is */
+const FOOT: [RegExp, number][] = [[/^lamp/, 0.17], [/^(pole|mast)/, 0.16], [/^(post|walk post|sign post|meter)/, 0.05], [/^(hydrant|bollard|bin)/, 0.16], [/^sacks/, 0.8], [/^(cabinet|cupboard)/, 0.3]];
 const EAST = set('JP KR TW');
 const WEST = set('US-CA US-WA US-OR US-HI US-NV US-AZ US-NM US-TX US-ID US-AK');
 /** diodes in most of their street lamps by now, whatever the table says of the country */
@@ -56,6 +61,7 @@ export class Furniture {
   private readonly glows: Halo[] = [];
   private readonly lines: Wire[] = [];
   private readonly covers: Plate[] = [];
+  private readonly sheets: Sheet[] = [];
   private readonly clocks: { g: Signal; phase: 0 | 1; width: number }[] = [];
   private readonly taken = new Cells<{ x: number; z: number; r: number; lamp: boolean }>(16);
   private readonly paths = new Cells<{ x: number; z: number; dx: number; dz: number; half: number }>(8);
@@ -96,7 +102,12 @@ export class Furniture {
     this.signs.build();
     if (this.lines.length) this.group.add(wires(this.lines, this.glow));
     if (this.covers.length) this.group.add(plates(this.covers, this.cc));
+    if (this.sheets.length) this.group.add(sheets(this.sheets));
+    const dirty: Foot[] = [];
+    for (const [kind, s] of this.stocks) { const r = FOOT.find(([k]) => k.test(kind))?.[1]; if (r) for (let i = 0; i < s.at.length; i += 4) dirty.push({ x: s.at[i], y: s.at[i + 1], z: s.at[i + 2], r, seed: hash(i, 91) }); }
+    if (dirty.length) this.group.add(feet(dirty));
     if (this.glows.length) { this.halo = halos(this.glows, this.glow); this.group.add(this.halo); }
+    this.lights.push(...boardLights(doc.screens), ...fountainLights(doc.fountains));
     if (this.lights.length) castLamps(this.lights, doc.rings[0]);
   }
 
@@ -541,12 +552,14 @@ export class Furniture {
   private poles(): void {
     const { side } = this, us = side.american, look = poleLook(side), east = EAST.has(this.cc), lampsOnPoles = !us && look.arms > 0 && (east || look.swags || !look.material.startsWith('wood')), ribs = UMBRELLA.has(this.cc);
     if (side.wires < 0.03) return;
+    const bright = this.doc.screens ?? [];
     const ends = new Map<string, number[]>(), wires1 = strings(side), high = leaves(side), row0 = (r: Road): number => (r.name ? [...r.name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7) : r.id);
     for (const r of this.roads.roads) {
       const m = along(r.line, r.line.len / 2, this.p), town = this.built.density(m.x, m.z), way: 1 | -1 = -m.dz * 0.53 + m.dx * 0.85 >= 0 ? 1 : -1, rural = town < 0.02 || r.open && this.dark(r, r.line.len / 2); // the same side the whole street long
       if (r.rank < 1 || r.deck || r.rank > (rural ? 5 : 3) || r.oneway && r.w > 9 || r.walls < 2.6 || rural && r.rank < 2) continue;
       // where the ground is worth most the wires went under it long ago; in the west of America later than in the east
       if (us && town > (WEST.has(this.rc) ? (r.rank > 2 ? 0.25 : 1) : 0.22)) continue;
+      if (bright.some((b) => Math.hypot(b[0] - m.x, b[2] - m.z) < 70 + r.line.len / 2)) continue; // nor has a square of lit boards any
       if (hash(row0(r), 661) > side.wires * (rural ? 0.75 : 1.15)) continue;
       const [s0, s1] = this.span(r, 1.6), L = s1 - s0, gap = rural ? 52 : east ? 30 : us ? 40 : 35;
       if (L < 3) continue;
@@ -627,6 +640,19 @@ export class Furniture {
       if (bags && r.rank < 5) for (const e of [1, -1]) for (let s = s0 + 2 + hash(r.id, 466 + e) * 12, i = 0; s < s1; s += 13 + hash(r.id * 11 + i, 468) * 22, i++) {
         const u = hash(r.id * 11 + i * 2 + e, 469), blue = u < 0.22;
         if (u < 0.72) put(blue ? 'sacks pale' : 'sacks', () => S.sacks(blue ? 0x9db0bb : 0x101113), s, e, 0.85, 0.85, hash(r.id * 11 + i, 470) * 0.6 - 0.3 + (i % 2 ? Math.PI : 0));
+      }
+      // what is let into the pavement: in New York hatches over cellars by the walls and the railway's gratings by the kerb, everywhere small lids over taps and cables
+      const lay = (kind: Iron, s: number, e: number, out: number, n: number): void => {
+        const [along_, across] = HALF[kind], k = this.kerb(r, s, e, out), g = this.ground, h = 0.7, fx = Math.sin(k.yaw), fz = Math.cos(k.yaw), high = this.ground.lift?.(k.x, k.z) ?? 0;
+        if (high < 0.05 || !this.clear(k.x, k.z, Math.max(along_, across) + 0.1)) return;
+        for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const x = k.x + fz * a * along_ * 1.1 + fx * b * across * 1.1, z = k.z - fx * a * along_ * 1.1 + fz * b * across * 1.1; if (Math.abs((g.lift?.(x, z) ?? 0) - high) > 0.05 || g.classAt(x, z) !== PAVING) return; }
+        this.sheets.push({ x: k.x, y: g.height(k.x, k.z), z: k.z, yaw: k.yaw, nx: (g.height(k.x - h, k.z) - g.height(k.x + h, k.z)) / (2 * h), nz: (g.height(k.x, k.z - h) - g.height(k.x, k.z + h)) / (2 * h), kind, seed: hash(r.id * 5 + n, 481) });
+        this.take(k.x, k.z, along_ * 0.8);
+      };
+      for (const e of [1, -1]) {
+        if (ny && shops > 0.1) for (let s = s0 + 5 + hash(r.id, 482 + e) * 18, i = 0; s < s1 - 4; s += 15 + hash(r.id * 7 + i, 484) * 24, i++) lay(Iron.hatch, s, e, 2.3, i * 2 + (e > 0 ? 1 : 0));
+        if (ny && r.w > 12 && hash(r.id, 485 + e) < 0.45) for (let s = s0 + 8 + hash(r.id, 487) * 20, i = 0; s < s1 - 12; s += 42 + hash(r.id * 3 + i, 488) * 40, i++) for (let q = 0; q < 3; q++) lay(Iron.vent, s + q * 3.08, e, 1.35, i * 3 + q);
+        for (let s = s0 + 2 + hash(r.id, 489 + e) * 9, i = 0; s < s1; s += (us ? 13 : 6) + hash(r.id * 9 + i, 491) * 14, i++) lay(hash(r.id * 9 + i, 492) < (us ? 0.6 : 0.25) ? Iron.valve : Iron.box, s, e, 0.55 + hash(r.id * 9 + i, 493) * 1.1, 900 + i);
       }
       if (hash(r.id, 471) < 0.02) for (let i = 0; i < 3; i++) put('cone', S.cone, s0 + 6 + i * 1.6 + hash(r.id, 472) * 10, 1, 0.35, 0.2);
     }

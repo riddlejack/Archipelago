@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Discard, Fn, If, abs, atan, attribute, cameraPosition, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, int, ivec2, length, max, min, mix, mod, normalize, oneMinus, positionLocal, positionWorld,
-  property, select, sin, smoothstep, step, texture, textureLoad, transformNormalToView, uniformArray, vec2, vec3, vec4,
+  property, select, sin, smoothstep, step, strewn, texture, textureLoad, transformNormalToView, uniformArray, vec2, vec3, vec4,
 } from './nodes';
 import type { Ring, Source, WorldDoc } from './load';
 import { noiseTexture } from './noise';
@@ -436,7 +436,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     }
     if (wild) {
       const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5));
-      const fell = scree(wild.sun, p, n, cameraPosition, foot, same(float(7)).mul(smoothstep(0.965, 0.92, n.y)).mul(smoothstep(40, 130, dist)));
+      const fell = scree(wild.sun, p, n, cameraPosition, foot, same(float(7)).mul(smoothstep(0.965, 0.92, n.y)).mul(smoothstep(40, 130, dist)).mul(strewn));
       col.mulAssign(fell.tint);
       up.assign(normalize(mix(up, fell.n, fell.on)));
       const green = smoothstep(0.82, 1.08, seen.g.div(max(seen.r, 0.004)));
@@ -491,7 +491,7 @@ export class Terrain {
   /** the ground close to the photographer, laid into the first ring */
   close: RingMesh | null = null;
   /** all of them, the finest first, with the finer sheets that lie between the rings (relief.ts) */
-  private readonly all: RingMesh[] = [];
+  readonly all: RingMesh[] = [];
   /** the land's own colour, all in all, for the light it throws back */
   readonly mean = new THREE.Color(0.16, 0.15, 0.12);
   private last = new THREE.Vector3(1e9, 0, 0);

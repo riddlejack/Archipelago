@@ -709,6 +709,9 @@ out.assign(vec3(e.at, 1));
       slope.mulAssign(cover.mul(0.85).add(0.15));
       const Nn = normalize(vec3(slope.x.negate(), 1, slope.y.negate())).toVar(), nView = cameraViewMatrix.mul(vec4(Nn.sub(vec3(0, 1, 0)), 0)).xy;
       const bent = screenUV.add(nView.mul(vec2(1, -1)).mul(clamp(straight, 0, 2.5)).mul(0.22).div(max(zW, 1).mul(0.6).add(0.6))).clamp(0.001, 0.999).toVar();
+      // ripples too fine to draw each bend it their own way: the deeper a stone lies the more its outline is shaken, and at the waterline it is whole
+      const jog = vec2(fract(interleavedGradientNoise(screenCoordinate.xy.add(17)).add(this.phase)), fract(interleavedGradientNoise(screenCoordinate.yx.add(5)).add(this.phase.mul(1.7)))).sub(0.5).mul(sqrt(rough.add(0.002))).mul(1.9);
+      bent.assign(bent.add(jog.mul(clamp(straight, 0, 2.5)).mul(0.22).div(max(zW, 1).mul(0.6).add(0.6))).clamp(0.001, 0.999));
       const zB = this.viewZ(bent).toVar();
       bent.assign(select(zB.lessThan(zW), screenUV, bent));
       const deep = select(zB.lessThan(zW), straight, zB.sub(zW).mul(dist.div(zW)).mul(V.y.abs().max(0.03))).toVar();
@@ -716,11 +719,11 @@ out.assign(vec3(e.at, 1));
       const path = min(deep, float(400)).toVar(), T = exp(K.takes.add(milk.mul(0.9)).negate().mul(path.div(down).add(path.div(sunDown).mul(0.75)))).toVar();
       const bed = this.frame.sample(bent).rgb.toVar();
       // what is wet is darker than it was dry, and under a lake or a river everything soon wears a coat of algae and silt
-      bed.mulAssign(K.sea ? mix(float(1), 0.8, smoothstep(0, 0.4, deep)) : mix(vec3(0.70, 0.62, 0.50), vec3(0.5), smoothstep(0, 0.6, deep)));
+      bed.mulAssign(K.sea ? mix(float(1), 0.8, smoothstep(0, 0.4, deep)) : mix(vec3(0.68, 0.62, 0.53), vec3(0.5), smoothstep(0, 0.6, deep)));
       // so a pale boulder does not shine up out of deep water
       if (!K.sea) bed.assign(mix(bed, min(bed, sky.key.mul(max(sky.sunDir.y, 0)).add(sky.clear(vec3(0.01, 1, 0)).mul(2.2)).div(Math.PI).mul(vec3(0.060, 0.056, 0.036))), smoothstep(0.25, 1.4, deep).mul(0.8)));
       // light gathered by the ripples plays on a shallow bed
-      const near = oneMinus(smoothstep(20, 70, dist)).toVar(), cg = { x: dFdx(P.xz).toVar(), y: dFdy(P.xz).toVar() };
+      const near = oneMinus(smoothstep(35, 110, dist)).toVar(), cg = { x: dFdx(P.xz).toVar(), y: dFdy(P.xz).toVar() };
       If(near.greaterThan(0).and(deep.lessThan(7)), () => {
       const play = (by: number, k: number) => texture(this.lace, P.xz.sub(V.xz.mul(deep.mul(0.7))).div(by).add(this.clock.mul(k))).grad(cg.x.div(by), cg.y.div(by)).r;
       const net = play(2.9, 0.021).min(play(-3.7, 0.017));
@@ -762,7 +765,9 @@ out.assign(vec3(e.at, 1));
           const q = fract(j.mul(7.13).add(float(k).mul(0.618))).toVar(), u = float(k).add(j).div(float(rays)).mul(2).sub(1).toVar(); // -1..1, one ray to each third
           // the bell curve's own spread, near enough: u + 0.6 u^3 has the slopes' share of small and great
           const d = u.add(u.mul(u).mul(u).mul(0.6)).mul(sigma).mul(0.95).toVar();
-          const Rk = reflect(V.negate(), normalize(lean.add(vec3(to.x, 0, to.y).mul(d)))).toVar();
+          // and they tip to either side as much, which shows from high up: a house's image has no straight sides there
+          const e = fract(q.mul(5.37).add(j.mul(3.1))).sub(0.5).mul(2).toVar(), side = e.add(e.mul(e).mul(e).mul(0.6)).mul(sigma).mul(0.95);
+          const Rk = reflect(V.negate(), normalize(lean.add(vec3(to.x, 0, to.y).mul(d)).add(vec3(to.y.negate(), 0, to.x).mul(side)))).toVar();
           Rk.y.assign(sqrt(Rk.y.mul(Rk.y).add(ease.mul(ease))));
           Rk.assign(normalize(Rk));
           const g = vec4(0).toVar();

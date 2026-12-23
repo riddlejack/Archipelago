@@ -27,7 +27,7 @@ def _world(t):
 def test_a_square_is_covered_once_and_runs_with_its_longest_front():
     t = _town()
     w, plan = _world(t), SimpleNamespace(asphalt=shapely.box(-50, 17, 50, 30), houses=t.houses, box=shapely.box(-100, -100, 100, 100))
-    found = squares.find(w, plan, {}, lambda x, z: 3)
+    found = squares.find(w, plan, {}, lambda place: 3)
     squares.lay(w, t.houses, found, lambda *_: (.1, .1, .1), .14)
     p, i = w.data["squares"]
     a, b, c = (p[i[k::3], :2].astype(float) for k in range(3))

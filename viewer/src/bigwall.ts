@@ -47,6 +47,8 @@ export class BigWall {
       t.flipY = false;
       t.needsUpdate = true;
     }
+    const px = Math.max(0.25, Math.max(d.width, d.height) / 4096);
+    w.size = [Math.round(d.width / px), Math.round(d.height / px)];
     w.hang(d, new Float32Array(line), new Uint16Array(off), made ? new Uint8Array(made) : null, rock(d, colour, turn, grain, sun, made ? afar : null));
     return w;
   }
@@ -108,6 +110,19 @@ export class BigWall {
     this.step = d.step;
   }
   private step = 1;
+
+  /** All of it at its finest, for painting it flat (take.ts), and how many pixels that takes: what was never measured is finer there than its own picture. */
+  whole(): { meshes: THREE.Mesh[]; size: [number, number] } {
+    const meshes = this.tiles.map((t) => {
+      const g = new THREE.BufferGeometry();
+      for (const [k, a] of Object.entries(t.geo.attributes)) g.setAttribute(k, a);
+      g.setIndex(t.geo.index);
+      g.setDrawRange(t.parts[0].start, t.parts[0].count);
+      return new THREE.Mesh(g, t.mesh.material);
+    });
+    return { meshes, size: this.size };
+  }
+  private size: [number, number] = [1, 1];
 
   /** Every tile as fine as shows from where the camera is. */
   update(camera: THREE.PerspectiveCamera, tall: number): void {

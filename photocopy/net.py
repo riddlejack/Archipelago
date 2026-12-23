@@ -18,7 +18,10 @@ USER_AGENT = "photocopy/1.0 (open-data world builder)"
 WIKIMEDIA_AGENT = "photocopy/1.0 (https://github.com/riddlejack/archipelago)"
 CACHE = Path(os.environ.get("PHOTOCOPY_CACHE", Path.home() / ".cache" / "photocopy"))
 
+PATIENCE = 90.0  # seconds one run waits, all told, for a host that keeps saying it is busy
+
 _local = threading.local()
+_waited: dict[str, float] = {}
 
 
 class Unavailable(RuntimeError):
@@ -63,10 +66,13 @@ def get(url: str, *, params: dict | None = None, cache: bool = True, timeout: fl
                 raise Unavailable(f"{r.status_code} from {url}")
             if r.status_code == 429:  # busy: wait as long as it asks, within reason
                 asks = r.headers.get("Retry-After") or ""
-                asks = float(asks) if asks.isdigit() else 5.0
+                asks, host = float(asks) if asks.isdigit() else 5.0, url.split("/")[2]
                 if asks > 90:
-                    raise Unavailable(f"{url.split('/')[2]} is busy and asks to be left alone for {asks / 60:.0f} minutes")
+                    raise Unavailable(f"{host} is busy and asks to be left alone for {asks / 60:.0f} minutes")
+                if _waited.get(host, 0) + asks > PATIENCE:
+                    raise Unavailable(f"429 from {host}, busy for too long")
                 if attempt < tries - 1:
+                    _waited[host] = _waited.get(host, 0) + asks
                     time.sleep(asks)
             if r.status_code == 429 or r.status_code >= 500:
                 raise requests.HTTPError(f"{r.status_code} from {url}")

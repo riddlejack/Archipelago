@@ -416,7 +416,7 @@ def _in_blender(glb: Path, *how: str):
         raise CannotExport("Blender stopped before it was done; what it said is above")
 
 
-def run(world: Path, out: Path | None = None, to: str | None = None, place: str = "coarse", detail: float = 1.0, card: bool = False, url: str | None = None, film: list[str] = []) -> list[Path]:
+def run(world: Path, out: Path | None = None, to: str | None = None, place: str = "coarse", detail: float = 1.0, card: bool = False, url: str | None = None, film: list[str] = [], spot: str | None = None) -> list[Path]:
     world = Path(world)
     to = to or ENDS.get(Path(out).suffix.lower() if out else "") or ("html" if (world / "world.json").is_file() and not out else "site")
     end = next((e for e, t in ENDS.items() if t == to), None)
@@ -426,9 +426,13 @@ def run(world: Path, out: Path | None = None, to: str | None = None, place: str 
     if to == "html":
         return [html(world, out, place)]
     from . import engines, gltf
+    try:
+        spot = gltf.here(spot) if spot else None
+    except ValueError:
+        raise CannotExport(f"--from {spot}? In the page, \"Link to this exact view\" copies a link: give that, or the numbers x,y,z,yaw,pitch,height behind its v=") from None
     out.parent.mkdir(parents=True, exist_ok=True)
     if to == "glb":
-        made = gltf.glb(world, out, place, detail=detail, card=card)
+        made = gltf.glb(world, out, place, detail=detail, card=card, spot=spot)
         helper = out.with_name("open_in_blender.py")
         shutil.copyfile(Path(__file__).with_name("open_in_blender.py"), helper)
         return [made, helper]
@@ -436,7 +440,7 @@ def run(world: Path, out: Path | None = None, to: str | None = None, place: str 
         import tempfile
         blender()  # better to hear that it is missing now than after ten minutes
         with tempfile.TemporaryDirectory() as d:
-            _in_blender(gltf.glb(world, Path(d) / f"{engines.slug(world.name)}.glb", place, detail=detail, card=card), "--save" if to == "blend" else "--film", str(out.resolve()), *film)
+            _in_blender(gltf.glb(world, Path(d) / f"{engines.slug(world.name)}.glb", place, detail=detail, card=card, spot=spot), "--save" if to == "blend" else "--film", str(out.resolve()), *film)
         frames = out.with_suffix("")
         return [out if out.exists() or not frames.is_dir() else frames]
     if to == "usd":
@@ -445,12 +449,12 @@ def run(world: Path, out: Path | None = None, to: str | None = None, place: str 
             usd.needed()
         except RuntimeError as e:
             raise CannotExport(str(e)) from e
-        return [usd.write(gltf.made(world, place, detail=detail, card=card)[0], out)]
+        return [usd.write(gltf.made(world, place, detail=detail, card=card, spot=spot)[0], out)]
     if to not in PROJECTS:
         raise CannotExport(f"to {to}? One of {', '.join(TO)}")
     if out.is_file():
         raise CannotExport(f"{out} is a file; a {to} project is a folder")
-    g, doc, files = gltf.made(world, place, detail=detail, walk=True)
+    g, doc, files = gltf.made(world, place, detail=detail, walk=True, spot=spot)
     if to == "unreal":  # which leaves out the colours at corners
         from .engines.plain import uncolour
         g = uncolour(g)
@@ -467,6 +471,7 @@ def register(sub):
     q.add_argument("--out", type=Path)
     q.add_argument("--place", choices=PLACE, default="coarse", help="coarse: latitude and longitude to about a kilometre (the default). exact: as built. hidden: no names either")
     q.add_argument("--detail", type=float, default=1.0, help="all but html and site: 2 for twice as fine a ground and more whole trees, 0.5 for half")
+    q.add_argument("--from", metavar="LINK", help="all but html and site: the spot to be finest at and to have a camera at, as the link that the page copies for a view (or x,y,z,yaw,pitch,height); else the photo's, or the first of the place's own")
     q.add_argument("--card", action="store_true", help="glb, blend and usd: hang the photo itself in front of its camera")
     q.add_argument("--url", help="site only: where it will be, so that links to it show the photo")
     for k, h in (("seconds", "how long the flight is (10)"), ("size", "how wide its picture is (the photo's shape, up to 1920)"), ("samples", "how clean (64)"), ("engine", "cycles, or eevee, which is faster and plainer")):
@@ -480,7 +485,7 @@ NEXT = {"blend": "open it in Blender: numpad 0 looks through the photo's camera,
 
 def _command(a):
     try:
-        made = run(a.world, a.out, a.to, a.place, a.detail, a.card, a.url, [x for k in ("seconds", "size", "samples", "engine") if getattr(a, k) for x in (f"--{k}", getattr(a, k))])
+        made = run(a.world, a.out, a.to, a.place, a.detail, a.card, a.url, [x for k in ("seconds", "size", "samples", "engine") if getattr(a, k) for x in (f"--{k}", getattr(a, k))], getattr(a, "from"))
     except CannotExport as e:
         sys.exit(str(e))
     size = sum(f.stat().st_size for f in made[0].rglob("*") if f.is_file()) if made[0].is_dir() else made[0].stat().st_size

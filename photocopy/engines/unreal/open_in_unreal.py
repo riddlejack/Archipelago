@@ -11,7 +11,7 @@ import os
 import unreal
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SOLID = ("ground", "buildings", "pavement", "rock_faces", "rock faces", "street", "rocks", "bridges", "posts")
+SOLID = ("ground", "buildings", "pavement", "rock_faces", "rock faces", "great_wall", "great wall", "street", "rocks", "bridges", "posts")
 
 
 def point(p, scale=100.0):
@@ -70,7 +70,7 @@ def main():
             if any(s in said for s in SOLID):
                 m.get_editor_property("body_setup").set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
                 unreal.EditorAssetLibrary.save_loaded_asset(m)
-            if any(s in said for s in ("buildings", "rock faces", "rock_faces")):
+            if any(s in said for s in ("buildings", "rock faces", "rock_faces", "great wall", "great_wall")):
                 n = meshes.get_nanite_settings(m)
                 n.enabled = True
                 meshes.set_nanite_settings(m, n)
