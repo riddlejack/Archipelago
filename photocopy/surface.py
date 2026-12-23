@@ -597,6 +597,29 @@ def colour(grid: Grid, k: np.ndarray, sat: np.ndarray | None, detail: np.ndarray
     return np.clip(base, 0.01, 0.92).astype(np.float32)
 
 
+def bare_edges(c: np.ndarray, k: np.ndarray, cell: float) -> np.ndarray:
+    """Where rock meets a wood or a meadow the satellite's squares hold some of both, and the rock there would come out mint or orange. It
+    is given the hue that the same rock has farther in, and keeps its own light."""
+    m = k == ROCK
+    if m.mean() < .002 or cell > 10:
+        return c
+    d = ndimage.distance_transform_edt(m).astype(np.float32) * cell
+    lum = c @ np.array([.3, .6, .1], np.float32)
+    inside = (d > 14).astype(np.float32)
+    if inside.sum() < 50:
+        return c
+    hue = c / np.maximum(lum, 1e-4)[..., None]
+    inside *= np.where(hue[..., 1] > 1.04 * hue[..., 0], .1, 1)  # moss has a say only where there is little else
+    usual = np.median(hue[inside > (.5 if (inside > .5).sum() > 50 else 0)], 0)
+    step = max(1, round(6 / cell))
+    s = 60 / (cell * step)
+    few = lambda v: ndimage.gaussian_filter((v * inside)[::step, ::step], s)
+    n = few(np.ones_like(lum)) + .02
+    near = np.stack([cv2.resize((few(hue[..., b]) + .02 * usual[b]) / n, k.shape[::-1], interpolation=cv2.INTER_LINEAR) for b in range(3)], -1)
+    t = (np.clip((20 - d) / 12, 0, 1) * m)[..., None]
+    return (c + (near * lum[..., None] - c) * t * .85).astype(np.float32)
+
+
 def _off_the_road(rgb: np.ndarray, k: np.ndarray, cell: float) -> np.ndarray:
     """The picture's road lies a step or two beside the map's, so that the verge would be grey: what grows there takes the colour
     of what grows a little farther off."""

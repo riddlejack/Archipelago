@@ -19,6 +19,7 @@ from pathlib import Path
 
 import numpy as np
 import shapely
+from shapely.affinity import translate
 
 from . import facades as fa
 
@@ -32,7 +33,8 @@ WORDS = {
     "wall": "colour, #rrggbb, as it is in plain daylight", "trim": "of the stone or iron round windows and doors", "sash": "of the window frames", "door": "of doors and shutters", "laid": "a wall material of the library, e.g. brick-buff-face",
     "cornice": "[how far it stands out, how tall], metres; 0 out: a bare strip of wall over the windows", "top": "colour of the cornice or that strip; a strip is brick where the colour is a brick's, render where it is a gray", "brackets": "true or false", "pediment": "arch: a round gable on the cornice",
     "blind": "every how many windows one is bricked up", "stripes": "string courses of darker brick: true", "belts": "darker courses at the feet and heads of the windows: true", "frieze": "metres of smooth band right over the top windows, in the trim's colour", "arched": "which floor has round heads, counted from the top", "band": "0 to 1, how strong the line between floors is",
-    "stairhead": "false: no box or tank stands on the roof", "escape": "a fire escape on the front: true or false, or true with its paint: black, rust or trim", "shop": "true or false", "stoop": "steps up to the door: true or false", "units": "0 to 1, windows with an air conditioner", "gone": "true: it does not stand there",
+    "stairhead": "false: no box or tank stands on the roof", "escape": "a fire escape on the front: true or false, or true with its paint: black, rust or trim", "landing": "which window, counted from 0 at the left, the fire escape's landings begin at", "shop": "true or false", "shops": "what the shops are, from left to right, each by its trade (DELI GROCERY, PHARMACY, BAR, SHOES ...) or as [trade, name on the sign]; for a corner house {\"north\": [...], \"west\": [...]}, by where each front looks", "stoop": "steps up to the door: true or false", "units": "0 to 1, windows with an air conditioner", "with": "the start of the key of the house next to it, when both are one building behind one front", "cross": "false: no cross on a church's spire", "moved": "[metres east, metres north] from where the map has it, half a metre or so",
+    "gone": "true: it does not stand there",
 }
 
 
@@ -51,6 +53,11 @@ def find(w, name: str) -> str | None:
     return w.data["footprint_keys"][i] if far and far[i] < 6 else None
 
 
+def trade(word: str) -> int | None:
+    """Which kind of shop follows this trade."""
+    return next((k for k, v in fa.TRADES.items() if word.upper() in v), None)
+
+
 def tell(w, said: list[dict], who: str = "told") -> list[str]:
     """Keep what is said of some houses, to go before what photo, map and region have. What could not be understood comes back, in words."""
     out, wrong = {}, []
@@ -63,6 +70,12 @@ def tell(w, said: list[dict], who: str = "told") -> list[str]:
         if (f := q.get("family")) and f not in fa.FAMILIES:
             wrong.append(f"{q['house']}: no family {f!r}; there are {', '.join(fa.FAMILIES)}")
             q = {k: v for k, v in q.items() if k != "family"}
+        rows = q["shops"] if isinstance(q.get("shops"), dict) else {"": q.get("shops") or []}
+        if odd := [s for row in rows.values() for s in row if trade(s if isinstance(s, str) else s[0]) is None]:
+            wrong.append(f"{q['house']}: no trade {odd[0]!r}; there are {', '.join(t for v in fa.TRADES.values() for t in v)}")
+            rows = {k: [s for s in row if s not in odd] for k, row in rows.items()}
+        if any(rows.values()):
+            q = {**q, "shops": rows}
         t = dict(told={k: v for k, v in q.items() if k in WORDS and k != "house"}, area=1e9)
         if q.get("gone"):
             t["gone"] = True
@@ -73,6 +86,31 @@ def tell(w, said: list[dict], who: str = "told") -> list[str]:
         out[key] = t
     w.data.setdefault("fronts", {})[who] = out
     return wrong
+
+
+def placed(found: list, said: dict) -> list:
+    """The outlines of a map, (tags, outline, ...), as somebody who has looked at the houses would draw them."""
+    out, told = [], lambda q: said.get(q[0]["id"], {}).get("told") or {}
+    taken = {}
+    for q in found:
+        if pre := told(q).get("with"):
+            taken |= {o[0]["id"]: q[0]["id"] for o in found if o[0]["id"].startswith(pre)}
+    for q in found:
+        t, (p, poly, *rest) = told(q), q
+        if p["id"] in taken and taken[p["id"]] != p["id"]:
+            continue
+        if more := [o[1] for o in found if taken.get(o[0]["id"]) == p["id"]]:
+            one = shapely.union_all([poly, *more]).buffer(.3, join_style="mitre").buffer(-.3, join_style="mitre")  # over the crack that maps leave between two houses
+            poly = one if one.geom_type == "Polygon" else poly
+        if m := t.get("moved"):
+            poly = translate(poly, m[0], -m[1])
+        if t.get("height") and p.get("parts") and (top := max((float(a.get("height") or 0) for a, _ in p["parts"]), default=0)) > 0:  # a mapped spire is a guess more often than its outline is
+            k = t["height"] / top
+            p = {**p, "height": t["height"], "parts": [({**a, **{h: float(a[h]) * k for h in ("height", "min_height", "roof_height") if a.get(h)}}, g) for a, g in p["parts"]]}
+        if t.get("cross") is False:
+            p = {**p, "crossless": True}
+        out.append((p, poly, *rest))
+    return out
 
 
 def dressed(t: dict | None, f: fa.Family) -> fa.Family:
@@ -92,6 +130,8 @@ def dressed(t: dict | None, f: fa.Family) -> fa.Family:
     for word, field in (("escape", "escape"), ("shop", "shops"), ("stoop", "stoop")):
         if word in q:
             n[field] = float(bool(q[word]))
+    if q.get("shops"):
+        n["shops"] = 1.0
     n["iron"] = PAINT.get(q.get("escape"), 0)
     if "window" in q:
         n.update(zip(("ww", "wh", "sill"), q["window"]))

@@ -1,6 +1,7 @@
 // What aside.ts can run in a worker, by name. Each is a function of the viewer's own: plain data in, plain data (typed arrays,
 // numbers, objects of them) out, and nothing else read from the page. Its file may not bring in three or the shaders, or every
 // worker would read all of them: keep the sums apart from what draws them (ground-sums.ts beside terrain.ts).
+import { airTables } from './atmosphere';
 import { bulge } from './bulge';
 import { cliffTiles } from './cliff-sums';
 import { ground } from './ground-sums';
@@ -11,9 +12,10 @@ import { sprayPixels } from './plant-sheet';
 import { cutLayers, surface } from './surface-sums';
 import { heap, pebbles } from './sward-sums';
 import { barkPixels, treeSheet, treeWood } from './tree-sums';
+import { soundOf } from './sound-bake';
 import { lacePixels, ripplePixels } from './wave-sums';
 
 export const JOBS = {
   ground, surface, cutLayers, cliffTiles, bulge, treeWood, treeSheet, barkPixels, sprayPixels, heap, pebbles, patternPixels, bakePoses,
-  noisePixels, bubblePixels, heapPixels, strandPixels, ripplePixels, lacePixels,
+  airTables, soundOf, noisePixels, bubblePixels, heapPixels, strandPixels, ripplePixels, lacePixels,
 };

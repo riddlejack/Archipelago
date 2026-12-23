@@ -18,7 +18,7 @@ export interface Pose {
   clear?: number;
 }
 /** a post, a pole or a rail that the photo shows, as a real one (photocopy/sticks.py): both ends, its thickness from one to the other, where its wood is */
-export interface Stick { a: [number, number, number]; b: [number, number, number]; r: number[]; row: number; long: number; past: number; rough: number }
+export interface Stick { a: [number, number, number]; b: [number, number, number]; r: number[]; bend?: number[]; row: number; long: number; past: number; rough: number }
 
 export interface PhotoDoc {
   /** the people in it, cut out, and how far from the camera they stood */
@@ -44,6 +44,8 @@ export interface PlantsDoc {
   kind: string; season: number; straw: number; scanned: boolean; sward: number[][];
   /** where the heights came from space and no laser: the share of the low bushes that stand where it shows nothing */
   sparse?: number;
+  /** bushes a photo shows, also where nothing taller than a knee would stand before a viewpoint: x, z, how tall, how broad */
+  shown?: [number, number, number, number][];
   /** leaves that lie on the ground (plant-leaves.ts) */
   fallen?: import('./plant-leaves').FallenDoc;
   /** the tufts its grass is drawn with, and which of them each row of `sward` wears (photocopy/tufts.py) */
@@ -134,7 +136,8 @@ export interface WorldDoc {
 }
 
 /** Files packed inside a single-file export, by name; empty when the world is a folder. */
-export const packed: Record<string, string> = (globalThis as { __PHOTOCOPY__?: Record<string, string> }).__PHOTOCOPY__ ?? {};
+export const packed: Record<string, string> = (globalThis as { __PHOTOCOPY__?: Record<string, string> }).__PHOTOCOPY__
+  ?? (new URLSearchParams(location.search).has('joined') ? (parent as unknown as { photocopyStage?: { giving: Record<string, string> | null } }).photocopyStage?.giving : null) ?? {}; // (or handed to a frame by stage.ts)
 
 export class Source {
   done = 0;

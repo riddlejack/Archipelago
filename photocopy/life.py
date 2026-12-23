@@ -270,7 +270,7 @@ SPECIES = [
          back="#1b1d22", belly="#f1f0ec", head="#17181c", wing="#1c1e23", tip="#1c1e23", tail="#1b1c20", bill="#33211c", leg="#c08a7a"),
 
     # ---- wild herds
-    beast("elk", "deer", 1.36, "NA", "steppe boreal alpine", lat=(33, 60), lon=(-125, -100), group=(6, 10), rank=1.4,
+    beast("elk", "elk", 1.36, "NA", "steppe boreal alpine", lat=(33, 60), lon=(-125, -100), group=(6, 10), rank=1.4,
           coat="#a88458", belly="#6d5138", rump="#dfcfab", neck="#66482f", face="#6a4d36", leg="#5c432f", muzzle="#211a16", mane="#4d3524", tail="#d8c6a0", horn="#6b5439", male=dict(horns="elk", size=1.13)),
     beast("pronghorn", "pronghorn", .90, "NA", "steppe desert", lat=(26, 53), lon=(-121, -99), group=(6, 10), rank=1.1, horns="prong",
           coat="#b0804c", belly="#efe9dc", rump="#f2eee3", neck="#a97b49", throat="#efe8da", face="#7d5a38", leg="#b99261", muzzle="#211b17", mane="#7d5631", tail="#c9a06a", horn="#201c19"),
@@ -282,7 +282,7 @@ SPECIES = [
           coat="#7a6654", belly="#cfc5b4", rump="#e9e4d8", neck="#c6bba8", face="#5b493b", leg="#4a3b30", muzzle="#3d322a", mane="#d9d1c0", tail="#ece8dd", horn="#8a7862"),
     beast("moose", "moose", 1.85, "NA EU EA", "boreal arctic", needs="river|lake|wood", lat=(46, 72), group=(1, 2), rank=.7, male=dict(horns="moose", size=1.05),
           coat="#4a3526", belly="#3f2d21", rump="#4a3728", neck="#443124", face="#59442f", leg="#8d7b66", muzzle="#4a3a2c", mane="#2c2019", tail="#3d2c20", horn="#8d7350"),
-    beast("red deer", "deer", 1.18, "EU EA NZ", "heath temperate boreal alpine", needs="open", group=(5, 9), rank=.8, lat=(36, 64), male=dict(horns="elk", size=1.1),
+    beast("red deer", "elk", 1.18, "EU EA NZ", "heath temperate boreal alpine", needs="open", group=(5, 9), rank=.8, lat=(36, 64), male=dict(horns="elk", size=1.1),
           coat="#8a5634", belly="#a88b68", rump="#d2ae7c", neck="#7d5335", face="#7a5a40", leg="#6d4a31", muzzle="#241c17", mane="#5c3d28", tail="#b98a58", horn="#6d5942"),
     beast("roe deer", "roe", .70, "EU EA", "temperate boreal mediterranean steppe", needs="farm|open|wood", group=(2, 4), rank=.7, lat=(37, 64), male=dict(horns="spike"),
           coat="#a5683a", belly="#c49a6d", rump="#eee4d0", neck="#a06a3e", face="#8a6243", leg="#a0703f", muzzle="#1d1816", mane="#99602f", tail="#eee4d0", horn="#5a4835"),
@@ -314,7 +314,7 @@ SPECIES = [
     beast("giraffe", "giraffe", 3.0, "AF", "tropic steppe", needs="open|wood", lat=(0, 26), lon=(13, 42), group=(1, 3), rank=.8, horns="knob", marks=dict(kind="mosaic", colour="#7a4b28"),
           coat="#d9c096", belly="#dfcba6", rump="#d9c096", neck="#d9c096", face="#c9ab7d", leg="#e0cfae", muzzle="#8a735a", mane="#7a4b28", tail="#241b16", horn="#3a2b20"),
     beast("chital", "deer", .92, "IN", "tropic temperate desert", needs="open|wood", group=(5, 9), rank=1.0, marks=dict(kind="spot", colour="#e9dfca"), male=dict(horns="fork", size=1.08), **{**FAWN, "coat": "#9d5f33"}),
-    beast("sambar", "deer", 1.2, "SE", "tropic temperate", needs="open|wood", group=(2, 5), rank=.8, male=dict(horns="fork", size=1.08), **{**FAWN, "coat": "#5c4532", "belly": "#7a634c", "rump": "#6d543c", "neck": "#4d3a2a"}),
+    beast("sambar", "elk", 1.2, "SE", "tropic temperate", needs="open|wood", group=(2, 5), rank=.8, male=dict(horns="fork", size=1.08), **{**FAWN, "coat": "#5c4532", "belly": "#7a634c", "rump": "#6d543c", "neck": "#4d3a2a"}),
     beast("sika deer", "deer", .85, "EA", "temperate boreal", lat=(22, 50), needs="open|wood", group=(3, 7), rank=.9, marks=dict(kind="spot", colour="#e6d9bf"), male=dict(horns="fork", size=1.1), **{**FAWN, "coat": "#93603a", "rump": "#efe9dc"}),
     beast("guanaco", "llama", 1.12, "LA", "steppe alpine desert", lat=(6, 56), needs="open", group=(5, 9), rank=1.5,
           coat="#b07c4c", belly="#eee6d6", rump="#c9a57c", neck="#b58554", face="#6d6058", leg="#d9bf98", muzzle="#4d443e", mane="#b58554", tail="#a87646", horn="#444444"),
@@ -414,7 +414,7 @@ SPECIES = [
     beast("grey squirrel", "squirrel", .105, "", needs="wood|open", on="grass", group=(2, 4), rank=1.4, slot="small", coat="#8a8176", belly="#dcd9d1", rump="#8a8074", neck="#8d8171", face="#8f7c64", leg="#94816a", muzzle="#33291f", tail="#a09a90"),
     beast("red squirrel", "squirrel", .09, "", needs="wood|open", on="grass", group=(1, 2), rank=1.4, slot="small", coat="#99512a", belly="#dcd4c6", rump="#99512a", neck="#9c542c", face="#a05a30", leg="#9f562c", muzzle="#33291f", tail="#8f4a26"),
     beast("Pallas's squirrel", "squirrel", .10, "", needs="wood|open", on="grass", group=(1, 3), rank=1.3, slot="small", coat="#75664a", belly="#94502f", rump="#75664a", neck="#77674b", face="#7d6b4e", leg="#6d5e44", muzzle="#33291f", tail="#7a6b50"),
-    beast("ground squirrel", "gopher", .10, "", needs="open|bare|crag", on="rock", group=(2, 5), rank=1.3, slot="small", coat="#94806a", belly="#d3c5ac", rump="#94806a", neck="#a39a8e", face="#94785a", leg="#b39c7c", muzzle="#33291f", tail="#8f7f6c"),
+    beast("ground squirrel", "gopher", .10, "", needs="open|bare|crag", on="rock", group=(1, 3), rank=1.3, slot="small", coat="#94806a", belly="#d3c5ac", rump="#94806a", neck="#a39a8e", face="#94785a", leg="#b39c7c", muzzle="#33291f", tail="#8f7f6c"),
     beast("rabbit", "rabbit", .17, "", needs="open|farm", on="grass", group=(4, 8), rank=1.3, slot="small", coat="#8b775d", belly="#d3cab9", rump="#8b775d", neck="#a07c55", face="#8d785c", leg="#9a8364", muzzle="#4a3b30", tail="#6d5c48", tag="#dfddd6"),
     beast("mountain hare", "hare", .26, "", needs="open|crag", on="rock", months=(4, 10), group=(1, 3), rank=1.4, slot="small", coat="#7d6c56", belly="#d0c9ba", rump="#8a7a64", neck="#826f57", face="#806a4f", leg="#94836a", muzzle="#3a2f28", tail="#dcd9d1"),
     beast("mountain hare", "hare", .26, "", needs="open|crag", on="rock", months=(11, 3), group=(1, 3), rank=1.4, slot="small", coat="#dedcd6", belly="#e0dfda", rump="#dedcd6", neck="#dcd9d2", face="#d8d4cb", leg="#dedcd6", muzzle="#5a4c42", tail="#e0dfda"),
@@ -579,6 +579,8 @@ def choose(lat: float, lon: float, kind: str, month: int, sun: float, near: dict
             names.add(s["name"]); forms.add(s["form"])
             lo, hi = s["group"]
             count = int(rng.integers(lo, hi + 1))
+            if s["wild"] and s["form"] in ("deer", "elk", "mule", "roe", "moose") and sun > 25 and 5 <= season <= 9:
+                count = math.ceil(count * .4)  # through a summer's day deer lie up in the trees; the few that don't are what one sees
             if s["on"] == "haul" and s.get("met"):  # where people come on a seal once in a while, one lies there and no colony
                 count = min(count, max(1, round(s["met"] / 5)))
             if night and s["plan"] == "bird":
@@ -599,7 +601,7 @@ def choose(lat: float, lon: float, kind: str, month: int, sun: float, near: dict
                     d["female"] = _dress(s["dress"]["female"])
             else:
                 horns, male = s["horns"], s["male"]
-                off = lambda h: h in SHED and within(season, SHED[h]) and s["form"] in ("deer", "mule", "roe", "moose", "reindeer")
+                off = lambda h: h in SHED and within(season, SHED[h]) and s["form"] in ("deer", "elk", "mule", "roe", "moose", "reindeer")
                 if horns and not off(horns):
                     d["horns"] = horns
                 if male:

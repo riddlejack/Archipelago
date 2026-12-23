@@ -50,6 +50,9 @@ export class Riders {
     for (const k in doc.traffic?.bodies ?? {}) if (doc.traffic!.bodies[k] > 0.004) { const t = Riders.thing(k); if (t) this.things.need(t); }
   }
 
+  /** Have it at hand before it is asked for. */
+  ready(kind: string): void { const t = Riders.thing(kind); if (t) this.things.need(t); }
+
   private static thing(kind: string): 'bicycle' | 'scooter' | 'motorcycle' | null { return PEDAL.has(kind) && kind !== 'cycle_rickshaw' ? 'bicycle' : kind === 'scooter' || kind === 'motorcycle' ? kind : null; }
 
   /** Somebody of that place who can sit astride. */

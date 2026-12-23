@@ -297,6 +297,58 @@ def banks(w, g: Grid, h: np.ndarray, scope: dict) -> np.ndarray:
     return out
 
 
+def raw(w) -> np.ndarray | None:
+    """Where a river is still eating into its bank, on the cells of the near ring: the earth lies there as steep as it can and nothing
+    has rooted in it. A picture from the air shows it paler than the plain above it; without one only what is steeper than earth can rest is taken."""
+    bank, wet, g, h = w.data.get("bank", {}).get(0), (w.data.get("wet") or {}).get(0), w.grids[0], w.ground[0]
+    if bank is None or wet is None or not (bank & ~wet).any():
+        return None
+    s = np.hypot(*np.gradient(ndimage.gaussian_filter(h, .8), g.cell))
+    by = ndimage.distance_transform_edt(~wet) * g.cell < 45
+    if w.data.get("sand", {}).get(0) is not None:
+        by &= ~w.data["sand"][0]
+    air = w.data.get("aerial")
+    if air is None:
+        m = by & (s > .8)
+    else:
+        n = air.shape[0] // g.n
+        a = np.clip(air[: g.n * n, : g.n * n, :3], 0, 1).astype(np.float32).reshape(g.n, n, g.n, n, 3).mean((1, 3)) ** 2.2
+        lum, dry = a @ np.array([.3, .6, .1], np.float32), (~wet).astype(np.float32)
+        k = int(90 / g.cell) | 1
+        usual = ndimage.uniform_filter(lum * dry, k) / np.maximum(ndimage.uniform_filter(dry, k), .05)
+        green = 2 * a[..., 1] - a[..., 0] - a[..., 2] > .1 * a.sum(-1)
+        lum = ndimage.gaussian_filter(lum, 1 / g.cell)
+        m = by & ((s > .4) & (lum > 1.08 * usual) & ~green | (s > .5) & (lum < .6 * usual) & ~green | (s > .9))  # pale, or in its own shade
+    m = ndimage.binary_closing(m, iterations=max(1, round(2 / g.cell))) & ~wet & (s > .3)
+    lab, n = ndimage.label(m, np.ones((3, 3)))
+    if not n:
+        return None
+    at = np.arange(1, n + 1)
+    tall = ndimage.maximum(h, lab, at) - ndimage.minimum(h, lab, at) > 1.5
+    m = np.r_[False, tall & (ndimage.sum(m, lab, at) * g.cell**2 > 40)][lab]
+    return m if m.any() else None
+
+
+def pale(w, c: np.ndarray) -> np.ndarray:
+    """The colours of the near ring with that bank as pale as the picture from the air has it. The satellite saw it in one square with the river
+    and the plain; the plain says what light the finer picture was taken in."""
+    torn, air, wet, g = w.data.get("raw"), w.data.get("aerial"), (w.data.get("wet") or {}).get(0), w.grids[0]
+    if torn is None or air is None:
+        return c
+    n = c.shape[0]
+    up = lambda m: np.kron(m, np.ones((n // g.n,) * 2, bool))
+    a = np.clip(air[np.ix_(np.arange(n) * air.shape[0] // n, np.arange(n) * air.shape[1] // n)][..., :3], 0, 1).astype(np.float32) ** 2.2
+    plain = up((True if wet is None else ~wet) & ~ndimage.binary_dilation(torn, iterations=int(6 / g.cell)) & ~w.data["bank"][0]).astype(np.float32)
+    if not plain.any():
+        return c
+    s, soft = 25 * n / (2 * g.half), ndimage.gaussian_filter(up(torn).astype(np.float32), 1.5)[..., None]
+    far = lambda v: np.stack([ndimage.gaussian_filter(v[..., b] * plain, s, truncate=3) for b in range(3)], -1)
+    want = np.clip(a * np.clip((far(c) + 1e-6) / (far(a) + 1e-6), .2, 3), .012, .6)
+    lum = np.array([.3, .6, .1], np.float32)
+    want *= np.clip(np.maximum(want @ lum, .8 * (c @ lum)) / np.maximum(want @ lum, 1e-4), 1, 2.5)[..., None]  # (its own shade is not its colour)
+    return (c + (want - c) * soft).astype(np.float32)
+
+
 def _sheer(s: np.ndarray, cell: float) -> np.ndarray:
     """Near something steeper than earth or scree can stand. They lie at forty-five degrees too, and are no cliff for it."""
     return ndimage.uniform_filter((s > 1.4).astype(np.float32), max(3, int(18 / cell) | 1)) > .1
@@ -362,6 +414,8 @@ def find(w) -> None:
             size = np.bincount(lab.ravel())
             size[0] = 0
             fit = size * g.cell**2 > (60 if r == 0 else 160)
+            if r == 0 and np.median(w.data["native"][0]) <= 1.2:  # a slab that leans well back is all there in a survey as fine as this, and lies better as ground
+                fit &= np.bincount(lab.ravel(), s.ravel()) > 1.45 * np.maximum(size, 1)
             if scanned.any():  # what goes on below a scanned wall is no small rock of its own
                 fit[np.unique(lab[ndimage.binary_dilation(scanned, iterations=2)])] = True
                 fit[0] = False
@@ -1060,7 +1114,7 @@ def _steps(w, first: np.ndarray, x: np.ndarray, z: np.ndarray, far: np.ndarray, 
 
 def _leave(w, face: dict, land: Grid) -> None:
     """Where the skin would be coarser than the survey is, the survey knows the mountain better, its ridges and its gullies: there it goes without, and
-    the ground of its own that is drawn there (relief.settle) wears the rock."""
+    the ground of its own that is drawn there (relief.settle) wears the rock. But of a wall that stands upright a map of heights knows nothing."""
     side, steep = 128.0, w.data["cliff_steep"]
     sums, at = [], []
     for r, wide in ((0, 48.0), (WIDE, side)):
@@ -1068,15 +1122,17 @@ def _leave(w, face: dict, land: Grid) -> None:
         k = int(round(wide / g.cell))
         n = g.n // k
         gy, gx = np.gradient(_smooth(w, r, 1), g.cell)
-        area = np.where(m, np.sqrt(1 + gx * gx + gy * gy), 0)[:n * k, :n * k].reshape(n, k, n, k).sum((1, 3)) * g.cell**2
+        add = lambda a: a[:n * k, :n * k].reshape(n, k, n, k).sum((1, 3)) * g.cell**2
+        area = add(np.where(m, np.sqrt(1 + gx * gx + gy * gy), 0))
+        lean = area / np.maximum(add(m.astype(np.float32)), 1e-6)
         j, i = np.nonzero(area > 0)
         x, z = g.cx - g.half + (i + .5) * wide, g.cz - g.half + (j + .5) * wide
-        sums.append(np.column_stack([np.full(len(i), r == 0), x, z, np.maximum(np.hypot(x, z) - wide * .7, 6), area[j, i]]))
+        sums.append(np.column_stack([np.full(len(i), r == 0), x, z, np.maximum(np.hypot(x, z) - wide * .7, 6), area[j, i], lean[j, i]]))
         at.append((j, i, k))
     q, (j, i, k) = np.concatenate(sums), at[1]
     gone = np.zeros(len(q), bool)
     reach = land.half * .93 - side / 2  # (at its own rim it settles into the ring under it)
-    far = (q[:, 0] == 0) & (np.abs(q[:, 1] - land.cx) < reach) & (np.abs(q[:, 2] - land.cz) < reach)
+    far = (q[:, 0] == 0) & ((q[:, 5] < 2.8) | bool(w.data.get("column"))) & (np.abs(q[:, 1] - land.cx) < reach) & (np.abs(q[:, 2] - land.cz) < reach)
     for _ in range(4):  # what is left out leaves more for the others
         on = ~gone
         v = np.zeros(len(q))
@@ -1124,7 +1180,7 @@ def skin(w, log=None) -> None:
     high = ndimage.gaussian_filter(ndimage.maximum_filter(np.clip((rise - 8) / 4, 0, 1).astype(np.float32), int(8 / g.cell) | 1), 2 / g.cell)
     w.data["cliff_steep"][WIDE] = (w.data["cliff_steep"][WIDE] * high).astype(np.float32)
     face[WIDE] = face[WIDE] & (high > .3)
-    if land := (w.data.get("lands") or {}).get("near"):
+    if (land := (w.data.get("lands") or {}).get("near")) and rock.stone is None:  # (what was photographed is known better than any survey from the air)
         _leave(w, face, land["grid"])
     # the middle ring's own cells are far wider than a face: keep it clear behind
     a, q = w.ground[1], w.data["sheet"]

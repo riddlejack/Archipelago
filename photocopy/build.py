@@ -271,7 +271,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     try:
         idx = overture.index()
         near_types = ["building", "building_part", "infrastructure", "land", "land_use", "water", "place", "segment"]
-        far_types = ["building", "water", "land_use", "segment"]
+        far_types = ["building", "building_part", "water", "land_use", "segment"]
         reach = max(near + math.hypot(cx, cz), near)
         jobs = [("near", t, reach) for t in near_types] + [("mid", t, mid) for t in far_types]
         got = net.many(lambda j: overture.query(j[1], fr, j[2], idx), jobs, 6)
@@ -451,6 +451,8 @@ def _classes(w: World):
                 k[brow == 1], k[brow == 2] = surface.SOIL, surface.SCRUB
         if r == 0 and (leaf := upright.leaves(w)) is not None:
             k[np.kron(leaf, np.ones((2, 2), bool)) & np.isin(k, (surface.SAND, surface.SOIL, surface.ROCK, surface.GRAVEL, surface.GRASS))] = surface.SCRUB
+        if (gone := w.data.get("behind", {}).get(r)) is not None:
+            k[np.kron(gone, np.ones((k.shape[0] // gone.shape[0],) * 2, bool))] = surface.ROCK
         if face is not None and r < 2:
             k = talus.lay(w, r, k, None if w.data["sats"][r] is None else surface.greenness(w.data["sats"][r], g.cell))
         wet = w.data.get("wet", {}).get(r)
@@ -459,6 +461,10 @@ def _classes(w: World):
         if r == 0:
             k[(k == surface.PAVING) & (slope > (1.1 if bank is not None else .5))] = surface.ROCK if bank is None else surface.SOIL  # nobody lays flagstones up a bank
             k = plants.openings(w, k)
+            if (torn := cliffs.raw(w)) is not None:
+                w.data["raw"] = torn
+                k[np.kron(torn, np.ones((2, 2), bool)) & np.isin(k, (surface.GRASS, surface.SCRUB, surface.FOREST, surface.FIELD, surface.ROCK))] = surface.SOIL
+                w.note("cut banks", "surveyed", "", f"{torn.sum() * g.cell**2:,.0f} m² of bank the river is cutting: bare earth, as steep as the survey has it")
         if sat is not None:  # snow lies where the satellite saw it in the photo's month
             s = sat
             snow = (s.min(-1) > 0.30) & (np.ptp(s, axis=-1) < 0.08) & (ground.repeat(2, 0).repeat(2, 1) if r == 0 else ground).__gt__(-1e9)
@@ -478,15 +484,18 @@ def _classes(w: World):
         if r == 0 and scan is not None:
             det = ndimage.zoom(scan.intensity, 2, order=1, grid_mode=True, mode="nearest")
         k = quays.pave(w, r, water.banks(w, r, k))
+        if r == 0 and w.data.get("raw") is not None:  # the stones of the shore end where the bank goes up
+            k[np.kron(w.data["raw"], np.ones((2, 2), bool)) & (k == surface.GRAVEL)] = surface.SOIL
         if r == 0:
+            k = water.turfed(w, k)
             k = paving.yards(w, k, grid)
         c = water.damp(w, r, k, surface.colour(grid, k, sat, det, w.data["aerial"] if r == 0 else None))
         if r == 0 and w.data.get("terraces") is not None:  # a dry stone wall is all joints: greyer and darker than the ground it holds up
             m = walls & (k == surface.ROCK)
-            c[m] = (c[m] * .3 + c[m].mean(1, keepdims=True) * .7) * .5
-        c = talus.paint(w, r, c, k)
+            c[m] = (c[m] * .3 + c[m].mean(1, keepdims=True) * .7) * .72
+        c = talus.paint(w, r, surface.bare_edges(c, k, grid.cell), k)
         if r == 0:
-            c = plants.shores(w, k, plants.floor(w, k, c))
+            c = plants.shores(w, k, plants.floor(w, k, cliffs.pale(w, c)))
         K.append(k)
         C.append(c)
     w.data["classes"], w.data["colours"] = K, C
@@ -1133,6 +1142,7 @@ def build(w: World, log=None) -> World:
     embank.lay(w)
     bridges.lay(w)
     cliffs.find(w)
+    water.cut_banks(w)
     drywall.lay(w)
     paving.lay(w)
     embank.sharp(w)

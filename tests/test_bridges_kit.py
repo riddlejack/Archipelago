@@ -233,7 +233,7 @@ def test_brooklyns_collars_hold_ropes():
     b = bridge(**facts("brooklyn bridge"))
     M, floor = built(b), 70 + b.more["prom"]
     ropes = np.array([[*q[:3], *q[4:7]] for q in M.members if q[8] == kit.ROPE], float)
-    small = np.array([np.mean([q[:3], q[4:7]], 0) for q in M.members if q[8] == kit.ROD and abs(q[3] - .15) < 1e-6 and np.hypot(*np.subtract(q[:3], q[4:7])[[0, 2]]) < .2 and abs(q[1] - floor) < .5], float)
+    small = np.array([np.mean([q[:3], q[4:7]], 0) for q in M.members if q[8] == kit.ROD and abs(q[3] - .17) < 1e-6 and np.hypot(*np.subtract(q[:3], q[4:7])[[0, 2]]) < .2 and abs(q[1] - floor) < .5], float)
     assert len(small) > 8
     d = ropes[:, 3:] - ropes[:, :3]
     for c in small:
@@ -288,3 +288,38 @@ def test_a_pier_mapped_as_land_keeps_its_ring():
     was = sum(abs(p[1] - 4.6) < .01 for p in built(b).P)
     b.more["on"][int(np.abs(b.s - towers[1]).argmin())] = False
     assert was > 0 and sum(abs(p[1] - 4.6) < .01 for p in built(b).P) == was
+
+
+def test_brooklyns_capitals_end_in_the_broadest_slab():
+    """Nothing but the flags and the rails stands above the slab, and no course of the tower reaches as far out."""
+    f = facts("brooklyn bridge")
+    M = built(bridge(L=f["main"] + 2 * f["side"], **f))
+    P, S = np.asarray(M.P, float), np.asarray(M.S)
+    P = P[np.isin(S, (kit.STONE, kit.ROCK)) & (P[:, 0] * .6 + P[:, 2] * .8 < f["side"] + f["main"] / 2)]  # one tower
+    s, high = P[:, 0] * .6 + P[:, 2] * .8, P[:, 1].max()
+    broad = lambda y0, y1: np.ptp(s[(P[:, 1] > y0) & (P[:, 1] < y1)])
+    assert broad(high - .3, high + .1) > broad(high - 3.5, high - .9) + 1
+    assert broad(high - .3, high + .1) > broad(80, high - 8)
+
+
+def test_the_golden_gate_has_its_handrail_and_its_barrier():
+    b = bridge(**facts("golden gate bridge"))
+    M = built(b)
+    m = np.array([[*q[:3], *q[4:7], q[3], q[8]] for q in M.members], float)
+    mid = (m[:, :3] + m[:, 3:6]) / 2
+    side, over = mid[:, 0] * -.8 + mid[:, 2] * .6, mid[:, 1] - 70
+    rail = (np.abs(np.abs(side) - 13.56) < .1) & (np.abs(over - 1.4) < .03) & (m[:, 7] == kit.BOX)
+    for e in (1, -1):
+        assert (rail & (side * e > 0)).sum() > 200
+    box = (np.abs(side) < .05) & (over > .05) & (over < .9) & (m[:, 7] == kit.BAR)
+    assert box.sum() > 5000 and np.linalg.norm(m[box, :3] - m[box, 3:6], axis=1).max() < 1.05
+
+
+def test_the_shrines_at_tower_bridges_arches_leave_the_way_open():
+    """Carved houses stand at the feet of the arches, beside the road and the pavements and not on them."""
+    b = bridge(L=326.0, half=9.0, piers=[125.0, 213.0], **facts("tower bridge"))
+    M = built(b, greats.tower_bridge)
+    P, S = np.asarray(M.P, float), np.asarray(M.S)
+    s, v, h = P[:, 0] * .6 + P[:, 2] * .8, P[:, 0] * -.8 + P[:, 2] * .6, P[:, 1] - 70
+    front = (S == kit.STONE) & (np.abs(s - 125) > 5.8) & (np.abs(s - 125) < 6.5) & (h > .8) & (h < 5) & (np.abs(v) < 8.3)  # standing out from the wall
+    assert front.sum() > 100 and np.abs(v[front]).min() > 6.5
