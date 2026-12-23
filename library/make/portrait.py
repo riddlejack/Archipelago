@@ -102,7 +102,12 @@ def shots(path: str, out: str, views: list[str], px: int = int(os.environ.get('P
             at = to + mathutils.Vector(look) * 1.7
         elif v == "trunk":
             cam.data.angle = math.radians(40)
+            foot = W[(W[:, 2] > .15) & (W[:, 2] < .6) & (np.linalg.norm(W[:, :2], axis=1) < R * .5)]
             low = W[(W[:, 2] > 1) & (W[:, 2] < 2) & (np.linalg.norm(W[:, :2], axis=1) < R * .6)]
+            if len(foot):  # the trunk, and not a low bough
+                mid = np.median(foot[:, :2], 0)
+                near = low[np.linalg.norm(low[:, :2] - mid, axis=1) < 1.8 * np.median(np.linalg.norm(foot[:, :2] - mid, axis=1)) + .1]
+                low = near if len(near) else foot
             r = np.median(np.linalg.norm(low[:, :2] - np.median(low[:, :2], 0), axis=1)) if len(low) else .3
             to = mathutils.Vector((*np.median(low[:, :2], 0), 1.6)) if len(low) else mathutils.Vector((0, 0, 1.6))
             at = to + mathutils.Vector((-.4, -1, .05)).normalized() * (r + 1.4 + r * 1.6)

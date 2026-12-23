@@ -51,3 +51,11 @@ def test_it_is_as_pale_as_seen_from_the_air():
     out = cliffs.pale(w, c)
     assert np.allclose(out[80:140, 212:220].mean() / .15, 1.5 ** 2.2, rtol=.1)
     assert np.allclose(out[:, 300:], .15)
+
+
+def test_a_dry_place_has_no_water_to_ask_about():
+    g, h, wet, air = _river()
+    c = np.full((512, 512, 3), .15, np.float32)
+    assert cliffs.pale(N(grids=[g], ground=[h], data=dict(wet={}, aerial=air)), c) is c
+    out = cliffs.pale(N(grids=[g], ground=[h], data=dict(bank={0: np.zeros_like(wet)}, wet={}, aerial=air, raw=np.zeros_like(wet))), c)
+    assert np.allclose(out, .15)
