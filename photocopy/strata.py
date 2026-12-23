@@ -865,8 +865,9 @@ def ledges(q: dict, round_: bool) -> np.ndarray:
     they are, and how deep is a guess. The viewer moves the wall by it, so that its beds cut its outline as well (hew.ts)."""
     import cv2
     px, mode = q["px"], ("nearest", "wrap" if round_ else "nearest")
-    a = ndimage.gaussian_filter(q["out"].astype(np.float32), (.22 / px, .9 / px), mode=mode)
-    a -= ndimage.gaussian_filter(a, (1.3 / px, 2.0 / px), mode=mode)
+    # (a bed runs on for metres: what is no longer than it is high is a stain or a pocket, and moved by it a wall is but lumpy)
+    a = ndimage.gaussian_filter(q["out"].astype(np.float32), (.22 / px, 2.4 / px), mode=mode)
+    a -= ndimage.gaussian_filter(a, (1.3 / px, 3.0 / px), mode=mode)
     a = np.clip(a * .26 / max(float(a.std()), 1e-4), -.9, .5)
     H, W = a.shape
     return np.clip(128.5 + 100 * cv2.resize(a, (max(2, round(W * px / LEDGE)), max(2, round(H * px / LEDGE))), interpolation=cv2.INTER_AREA), 0, 255).astype(np.uint8)

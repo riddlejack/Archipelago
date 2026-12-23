@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 import shapely
 
-from photocopy import paving, stairs
+from photocopy import surface, paving, stairs
 from photocopy.raster import Grid
 from photocopy.sources.overture import Feature
 
@@ -153,3 +153,16 @@ def test_a_street_is_cut_by_an_area_with_bits_hanging_on_it(monkeypatch):
     square = shapely.GeometryCollection([shapely.box(0, 0, 4, 4), shapely.LineString([(6, 0), (6, 4)])])
     line = shapely.LineString([(-2, 2), (9, 2)])
     assert paving._less(line, square).length == pytest.approx(7)
+
+
+def test_a_path_across_a_cliff_is_a_narrow_shelf():
+    path = road([(-80, -60), (-30, -60)], "pedestrian")
+    w = town("IT", [path])
+    x, z = w.grids[0].centres()
+    x, z = np.broadcast_arrays(x, z)
+    w.ground[0] = np.where((x < -15) & (z < -30), (-60 - z) * 1.0, 0).astype(np.float32)
+    paving.lay(w)
+    assert 1.6 <= surface.width_of(path) <= 2.8
+    e = np.linspace(-1, 1, 9)
+    h = np.stack([w.height(np.full(9, q), -60 + e) for q in (-65, -55, -45)])
+    assert np.ptp(h, axis=1).max() < .9  # where the slope had two metres
