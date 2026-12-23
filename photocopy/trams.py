@@ -74,6 +74,18 @@ def join(pieces: list[np.ndarray]) -> list[np.ndarray]:
     return out
 
 
+def bent(c: np.ndarray, sigma: float = 2.5) -> np.ndarray:
+    """The track as rails can lie: the map draws a bend with a few straight pieces, and steel has no corners. Its two ends stay where they are."""
+    line = shapely.LineString(c)
+    n = max(8, math.ceil(line.length))
+    p = np.array([line.interpolate(s).coords[0] for s in np.linspace(0, line.length, n + 1)])
+    step = line.length / n
+    k = min(math.ceil(3 * sigma / step), n)
+    round_ = np.exp(-.5 * (np.arange(-k, k + 1) * step / sigma) ** 2)
+    far = np.vstack([2 * p[0] - p[k:0:-1], p, 2 * p[-1] - p[-2:-k - 2:-1]])  # turned about each end, so that the ends hold
+    return np.stack([np.convolve(far[:, i], round_ / round_.sum(), "valid") for i in range(2)], 1)
+
+
 def _turned(runs: list[np.ndarray], left: bool) -> list[np.ndarray]:
     """Each run in the way its cars go. Lines are mostly drawn that way already; where another lies beside one, the side people drive on tells."""
     lines = [shapely.LineString(c) for c in runs]
@@ -111,7 +123,7 @@ def find(w) -> dict | None:
     sf = cc == "US" and "San Francisco" in (w.place.get("locality"), w.place.get("county"))
     tracks, cable = [], 0.0
     for c in runs:
-        line = shapely.LineString(c).simplify(.03)
+        line = shapely.LineString(bent(c)).simplify(.015)
         found = []
         for f in halts:
             on = f.geom if f.props["class"] == "stop_position" else f.geom.centroid

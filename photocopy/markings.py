@@ -33,15 +33,18 @@ GLYPHS = {
     "慢": ".7,6 .7,0|.1,4.8 .1,3.6|1.2,4.9 1.3,4|1.8,6 3.7,6 3.7,4.4 1.8,4.4 1.8,6|1.8,5.2 3.7,5.2|1.6,3.8 3.9,3.8 3.9,2.6 1.6,2.6 1.6,3.8|2.4,3.8 2.4,2.6|3.1,3.8 3.1,2.6|1.7,2 3.6,2 1.6,0|2,1.3 3.9,0",
 }
 
+EASE = 5.0  # metres before and after a corner of the map's line over which paint goes round it
+
 
 class Paint:
     def __init__(self):
         self.rows: list[tuple] = []
         self.studs: list[tuple] = []  # x, z, which way the road runs, colour
 
-    def put(self, q: Way, s0, t0, s1, t1, w0, colour, wear0=.3, wear1=None, w1=None, along=0.0) -> None:
+    def put(self, q: Way, s0, t0, s1, t1, w0, colour, wear0=.3, wear1=None, w1=None, along=0.0, eased=False) -> None:
         """One straight strip between two places of a street."""
-        (x0, z0), (x1, z1) = _spot(q, s0, t0), _spot(q, s1, t1)
+        spot = _eased if eased else _spot
+        (x0, z0), (x1, z1) = spot(q, s0, t0), spot(q, s1, t1)
         y0, y1 = (float(q.up(s0)), float(q.up(s1))) if q.bridge is not None else (GROUND, GROUND)
         self.rows.append((x0, z0, x1, z1, w0, w0 if w1 is None else w1, COLOURS.index(colour), wear0, wear0 if wear1 is None else wear1, y0, y1, along))
 
@@ -60,8 +63,11 @@ class Paint:
                     continue
                 n = max(1, math.ceil((d - c) / (3.0 if q.bridge is None and len(q.c) < 3 else 2.4)))
                 s = np.linspace(c, d, n + 1)
+                if q.bridge is None and len(bends := q.bends[(q.bends > c - EASE) & (q.bends < d + EASE)]):
+                    s = np.unique(np.round(np.concatenate([[c, d], s[1:-1], *(np.clip(b + np.linspace(-EASE, EASE, 9), c, d) for b in bends)]), 2))
+                    s = s[np.r_[True, np.diff(s) > .2]]
                 for e, f in zip(s, s[1:]):
-                    self.put(q, e, t, f, t, width, colour, wear, along=e - c)
+                    self.put(q, e, t, f, t, width, colour, wear, along=e - c, eased=True)
 
     def across(self, q: Way, s, t0, t1, width, colour, dash=None, base=.3) -> None:
         """A line over the road, more worn in the tracks of the wheels."""
@@ -77,6 +83,14 @@ class Paint:
 def _spot(q: Way, s, t):
     o, r = q.at(s, 0.0), q.at(s, 1.0)
     return o + (r - o) * t
+
+
+def _eased(q: Way, s, t):
+    """The same, where the map's line turns at a point and the paint goes round in a curve."""
+    if q.bridge is not None or not len(q.bends) or (near := np.abs(q.bends - s).min()) >= EASE:
+        return _spot(q, s, t)
+    d = min(EASE - near, s, q.length - s) * .5
+    return .5 * _spot(q, s, t) + .25 * _spot(q, s - d, t) + .25 * _spot(q, s + d, t) if d > .05 else _spot(q, s, t)
 
 
 def worn(q: Way, t: float, base=.3) -> float:

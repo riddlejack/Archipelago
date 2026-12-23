@@ -13,7 +13,7 @@ import { pack, placed, scatter, share, thin, type Ring, type Shared } from './pl
 type N = any;
 
 /** `file`: n by n squares over the near ring, the leaves' colour there (sRGB) and how much of the ground they hide */
-export interface FallenDoc { file: string; n: number }
+export interface FallenDoc { file: string; n: number; /** the share of it that lies in the month the world was made for */ much?: number }
 
 export const FALLEN: Ring = { size: 2, per: 360, rows: [], band: [-2, -1, 4.5, 7], face: 0 };
 /** a few steps off none can be seen to curl, and each is one flat piece */
@@ -57,12 +57,12 @@ export function leafMaterial(ring: Ring, S: Shared, map: THREE.DataTexture, x0: 
     const { xz, r, rank } = placed(ring), here = texture(map, xz.sub(vec2(x0, z0)).div(side)).level(0).toVar(), g = ground.groundNode(xz), row = int(ground.classNode(xz)).toVar();
     const root = vec3(xz.x, g.y, xz.y).toVar(), dist = length(S.eye.sub(root)), site = ground.siteNode(xz);
     // the wind has swept them together
-    const n = texture(noiseTexture(), xz.div(5.3)).level(0), heaps = mix(mix(float(0.22), float(2.3), smoothstep(0.38, 0.66, n.r.mul(0.6).add(n.g.mul(0.4)))), float(1.15), here.a.mul(1.2).min(0.8));
-    const shown = clamp(here.a.mul(heaps).mul(1.15).mul(share(ring, dist)).mul(step(0, site.water)).sub(rank).div(0.05), 0, 1).toVar();
+    const n = texture(noiseTexture(), xz.div(5.3)).level(0), heaps = mix(mix(float(0.22), float(2.3), smoothstep(0.38, 0.66, n.r.mul(0.6).add(n.g.mul(0.4)))), float(1.15), here.a.mul(S.lying).mul(1.2).min(0.8));
+    const shown = clamp(here.a.mul(S.lying).mul(heaps).mul(1.15).mul(share(ring, dist)).mul(step(0, site.water)).sub(rank).div(0.05), 0, 1).toVar();
     const size = mix(float(0.020), float(0.054), r.x.mul(r.x).mul(0.7).add(r.w.mul(r.w).mul(0.3))).mul(shown).mul(ring === STREWN ? mix(float(1.35), float(2), smoothstep(18, 60, dist)) : 1).toVar(), b = attribute('blade', 'vec3') as N;
     const a = r.w.mul(6.2832), c = cos(a), s = sin(a), up = g.up, across = normalize(cross(up, vec3(s, 0, c))).toVar(), along = normalize(cross(across, up)).toVar();
     // curled along the midrib and at the tip, and none lies quite flat
-    const old = smoothstep(0.42, 0.70, fract(r.z.mul(5.3).add(r.y))).toVar(), curl = r.z.mul(0.75).add(0.14).mul(old.mul(0.7).add(0.8)).toVar(), // (a brown one is dry, and rolled up)
+    const old = smoothstep(0.42, 0.70, fract(r.z.mul(5.3).add(r.y)).add(S.stale.mul(0.62))).toVar(), curl = r.z.mul(0.75).add(0.14).mul(old.mul(0.7).add(0.8)).toVar(), // (a brown one is dry, and rolled up)
       tip = r.y.sub(0.35).mul(0.5), lift = abs(b.x).mul(curl).mul(0.8).add(b.y.mul(b.y).mul(tip)).add(b.x.mul(r.x.sub(0.5)).mul(0.8)).add(b.y.mul(r.z.sub(0.5)).mul(0.7));
     // in grass they hang where the blades hold them
     const deep = textureLoad(S.table, ivec2(row, 0), int(0)).toVar(), high = deep.x.min(0.11).mul(step(0.4, deep.y)).mul(r.x.mul(0.85).add(0.05)).toVar(); // some lie on top, and some have gone down among them

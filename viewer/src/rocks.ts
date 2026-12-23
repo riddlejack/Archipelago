@@ -261,7 +261,7 @@ export class Rocks {
   /** How many of the most that ever lie here lie at xz, whether a river brought them or only rounded them, and how deep they sit. */
   private lies(x: number, z: number, tier: number): { much: number; worn: boolean; round: boolean; deep: number; fell: boolean; most: number } | null {
     const g = this.ground, c = g.classAt(x, z), y = g.height(x, z);
-    if (c < 0 || (tier === PEBBLES && c !== SAND) || g.built(x, z) || y < g.shoreline(x, z) - 1.4) return null;
+    if (c < 0 || c === ASPHALT || c === PAVING || (tier === PEBBLES && c !== SAND) || g.built(x, z) || y < g.shoreline(x, z) - 1.4) return null;
     const k = this.fall.cell(x, z), fell = k < 0 ? 0 : this.fall.thick[k], w = g.nearWater(x, z), slope = g.slope(x, z), salt = y - this.sea;
     const river = salt > 0.4 && (c === GRAVEL ? g.bar(x, z) : w < 45 && g.runs(x, z) > 0.12);
     if (w < 8 && this.paved(x, z)) return null; // between a town's quays the river has been cleared for boats

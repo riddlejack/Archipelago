@@ -172,6 +172,20 @@ def test_a_block_that_somebody_looked_at_has_the_lanes_and_the_parking_they_saw(
     assert not {"park", "angled"} & {q[2] for s in (square, on) for q in lanes.section(s, traffic_tables.traffic("US"), True, lambda n: .5)}
 
 
+def test_cars_drive_on_the_tracks_where_a_street_has_them():
+    s = street("secondary", 14)
+    s.props["tracks"] = True
+    x = lanes.section(s, traffic_tables.traffic("US", "US-CA", "San Francisco"), True, lambda n: .5)
+    assert [q[2] for q in x] == ["park", "cars", "cars", "park"]
+
+
+def test_breadth_that_no_lane_needs_is_parked_on():
+    t = traffic_tables.traffic("US", "US-CA", "San Francisco")
+    for c, wide in (("secondary", 13), ("tertiary", 13), ("tertiary", 17), ("secondary", 18)):
+        x = lanes.section(street(c, wide), t, True, lambda n: .9 if n == 1 else .5)
+        assert [x[0][2], x[-1][2]] == ["park", "park"] and sum(q[2] == "cars" for q in x) <= 4
+
+
 def test_kerbs_that_step_in_before_a_crossing_do_so_for_that_stretch_alone():
     street = SimpleNamespace(name="Main Street", geom=shapely.LineString([(0, 0), (100, 0)]), props={"subtype": "road", "class": "secondary", "level_rules": [dict(value=1, between=[.5, .9])]})
     roads = [street]

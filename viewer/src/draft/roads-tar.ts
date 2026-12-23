@@ -37,7 +37,7 @@ export function layTar(ways: Way[], tar: Field, field: Field, look: RoadLook, ha
   const at: number[] = [], index: number[] = [], lim = half - 6;
   let code = 0;
   const cols = (q: Way, k: number, x: number, z: number, s: number, t: number, j: number): number => {
-    const [a, b, use, way] = q.x[j], y = q.deck ? q.deck(s) + 0.012 : GROUND, edge = q.deck ? Math.min(t - q.x[0][0], q.x[q.x.length - 1][1] - t) : -field.read(x, z);
+    const [a, b, use, way] = q.x[j], y = q.deck ? q.deck(s) + 0.012 : GROUND, edge = q.deck ? Math.min(t - q.x[0][0], q.x[q.x.length - 1][1] - t) : -field.read(x, z) + (q.town && !q.kerbed ? 2 : 0); // (without a kerb to hide it the tar's edge lies on the ground, not under it: no silt, and the road's crown all the way)
     at.push(x, z, y, s, t, t - (a + b) / 2, (b - a) / 2, Math.min(9, Math.max(0, edge)), code >= 0 ? code : USE[use as keyof typeof USE] ?? 0, k, ahead(q, s, way));
     return at.length / C - 1;
   };

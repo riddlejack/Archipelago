@@ -23,7 +23,7 @@ const dot = (a: { dx: number; dz: number }, b: { dx: number; dz: number }): numb
 /** The arms of a junction without lights whose traffic waits, and whether everybody stops in turn. */
 export function givers(n: Node, priority: string): { arms: Arm[]; all: boolean } {
   const real = wide(n);
-  if (n.signal || real.length < 3) return { arms: [], all: false };
+  if (n.signal || n.byLights || real.length < 3) return { arms: [], all: false };
   const top = Math.max(...real.map((a) => a.road.rank)), into = real.filter((a) => a.road.lanes[a.end ? 0 : 1].length > 0), minor = into.filter((a) => a.road.rank < top);
   if (minor.length) return { arms: minor, all: false };
   if (priority === 'all_way_stop' && real.length > 2) return { arms: into, all: into.length > 1 };
