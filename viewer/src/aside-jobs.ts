@@ -10,6 +10,7 @@ import { bubblePixels, heapPixels, noisePixels, strandPixels } from './noise-sum
 import { patternPixels } from './pattern-sums';
 import { bakePoses } from './person-gait';
 import { sprayPixels } from './plant-sheet';
+import { turnedPicture } from './season-sums';
 import { unturn } from './squeeze-sums';
 import { cutLayers, surface } from './surface-sums';
 import { heap, pebbles } from './sward-sums';
@@ -21,5 +22,5 @@ import { lacePixels, ripplePixels } from './wave-sums';
 
 export const JOBS = {
   ground, surface, cutLayers, goodsPixels, cliffTiles, bulge, treeWood, treeSheet, barkPixels, sprayPixels, heap, pebbles, patternPixels, bakePoses,
-  airTables, soundOf, noisePixels, bubblePixels, heapPixels, strandPixels, ripplePixels, lacePixels, unturn, thrownOpen, thrownCast, treeField,
+  airTables, soundOf, noisePixels, bubblePixels, heapPixels, strandPixels, ripplePixels, lacePixels, unturn, thrownOpen, thrownCast, treeField, turnedPicture,
 };

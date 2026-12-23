@@ -41,7 +41,7 @@ world: `cd viewer && npx vite`, then a world of yours with `&treerow=64` in its 
 | `make/leaves.py` | leaves, needles, petals, and twigs set with them, as plain meshes. Leaves sit round a twig as they do in nature, a golden angle from one to the next, turn to the light and hang by their own weight, no two alike |
 | `make/bake.py` | Blender takes pictures of a twig from thirteen sides, and of single leaves: colour, the way each point faces, and what each point is |
 | `make/crowns.py` | whole trees. Shoots grow towards free air inside the outline the species has, and join into boughs and limbs; each is as thick as what it carries asks, sags by its own weight, and twigs stand on its last ends |
-| `make/bark.py` | barks: scans made ready, and eight that are drawn after photographs (run it with no folder to make only those) |
+| `make/bark.py` | barks: scans made ready, and those that are drawn after photographs (run it with no folder to make only those) |
 | `make/pack.py` | three specimens (from a field, from the edge of a wood, from inside one), two twigs and their leaves, squeezed into about a megabyte |
 | `make/portrait.py` | a finished `.glb` lit by the sun and the sky, for looking at |
 
@@ -58,7 +58,7 @@ What photos taught, and what is easy to get wrong:
 * A limb is not a smooth bow. Where a side branch leaves, the limb turns the other way (`elbow`), and several stems grow out of one foot.
 * A feathered leaf is mostly gaps. If its leaflets are as broad as the space between them, from three metres it is a paddle, and the crown is solid.
 * A flower is a handful of round petals with a deeper throat, not a ragged scrap; a fruit is a ball (`flower=dict(ball=True, ...)`).
-  `twigs` is the share of twigs in flower (half, unless you say), `girth` how stout a spike of flowers stands.
+  `twigs` is the share of twigs in flower (half, unless you say), `girth` how stout a spike of flowers stands. A trumpet's lobes begin at its rim (`mouth`), and it hangs its head (`nod`).
 * Twigs don't grow only at the ends. Short shoots stand along the limbs too (`shoots`), or the inside of the crown is bare poles.
 * A palm's frond is no picture. It bends in one arch under its own weight, and is made of as many short lengths as its leaflets ask, so that each leaflet hangs
   by itself with sky beside it (`frond`: `leaflets` to a side, each `leaflet` of the frond long, `twist`, `nuts`; `plumy`: leaflets in two planes, as on a royal palm). A fan is one
@@ -69,7 +69,7 @@ What photos taught, and what is easy to get wrong:
   A pine's tuft (`lie="tuft"`) is a star from its end, so close by it wears a third picture, square to its shoot.
 * A stone pine is known by the bare limbs that fan out of its fork: `spokes` (how many, how steep, how far out they stay bare).
 * A leaf is not paper. Its ribs leave the midrib at a slant and bend toward the tip (`rise`), the blade stands up a little between them (`pleat`: .007 is a
-  leaf, .032 is corrugated iron), and it shines (`gloss`). On beech, hornbeam and elm the leaves lie in two flat rows (`ranks`).
+  leaf, .032 is corrugated iron), its edge goes up and down (`wave`), and it shines (`gloss`). On beech, hornbeam and elm the leaves lie in two flat rows (`ranks`).
 * A trunk doesn't widen like a skirt. It goes over into separate roots, and a kapok's stand out as plates (the whole part of `flute`, in tenths).
 
 ## What a pack is
@@ -79,7 +79,8 @@ What photos taught, and what is easy to get wrong:
 * `<id>.webp`: a sheet for each of two twigs (with flowers and without, or two kinds), sixteen cells each: the twig from thirteen sides, then
   three single leaves, or two and a truss of flowers. The upper half is colour, as a share of the usual colour of that part (half grey is as usual),
   because the world has its own say in how green its trees are. The lower half is the outline. A palm's two twigs are a length of a live frond
-  and of a dead one (`dry` in the index), or whole fans.
+  and of a dead one (`dry` in the index), or whole fans. What hangs in a bow can't be one flat picture, so each of a palm's leaflets is three
+  pictures end to end, its foot, middle and tip (`still` in the head of the `.bin.gz`), and nothing sets them askew.
 * `<id>.n.webp`, half as large: red and green, the way each point faces; blue, what it is (76 twig, 158 leaf, 255 flower: far apart, because small pictures packed hard bleed into each other).
 * `<id>.bin.gz`: the specimens, and the leaves and wood of each twig, as whole numbers. `read` in `photocopy/library.py` and `unpack` in
   `viewer/src/tree-bank.ts` say what follows what.
@@ -139,6 +140,9 @@ python library/make/vehicles.py sedan bus      # a minute or two each; without a
 It needs `numpy scipy scikit-image manifold3d fast-simplification embreex`. A body is a list of landmarks (bonnet, screen, roof, waist, wheels) in
 `vehicles_cars.py` or `vehicles_work.py`; `vehicles_shape.py` turns them into one smooth solid, and `vehicles_kinds.py` cuts the doors, lamps,
 grille and windows out of it and builds the cabin inside. Four levels are kept, from about 35,000 triangles at arm's length to 800 down the street.
+`vehicles_classes.py` says how long, wide and high cars of each class are, how far apart their wheels and how big their tyres;
+`tests/test_vehicles.py` measures the finished files against it: tyres inside the wings, a few centimetres of gap in the arches, bumpers
+low enough and no wider than the body. A new design wants a row there.
 
 ## Shop windows
 

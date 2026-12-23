@@ -19,7 +19,9 @@ const CROWDS = [SAGE, SAGE2, SALT, HEATHER, GORSE, PINNA, BRACKEN, SMALL, HEATH,
 export const CLIPPED = SMALL + CROWD;
 /** Single flowers. One that stayed to stand for many would be a flower as large as a plate. */
 const SINGLE = [PETALS, WOOL, DAISY, BELLS, MOPHEAD, ROSE, FLORETS];
-const slots = new Map<number, number>();
+let slots = new Map<number, number>();
+/** Begin another sheet: what is grown from here on has its cells there, and what stands already keeps its own. */
+export const anew = (): void => { slots = new Map(); };
 /** Cells from here on are pictures out of the library (library/make/brush.py), and not drawn here. */
 const LIBRARY = 1000;
 const shelf: [ImageBitmap, number][] = [];

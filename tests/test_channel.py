@@ -1,5 +1,6 @@
 """A river as an old photo has it: found in the picture, carried to the map, and laid there."""
 
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
@@ -72,3 +73,31 @@ def test_no_river_nothing_to_say():
     w.data["water_wet"] = [np.zeros_like(wet), None]
     assert channel.read(w, u, image) is None
     assert channel.then(w, g, wet, wet * 1.0, w.ground[0]) is None
+
+
+def test_trees_before_the_river_are_no_bank():
+    w, g, wet = _place()
+    image, u, _ = _photo(-160, -100)
+    c = u["camera"] = replace(u["camera"], pitch=-6)  # so that the near bank lies under the frame
+    Y, X = np.mgrid[0:960, 0:1280]
+    R = c.rays(np.column_stack([X.ravel() + .5, Y.ravel() + .5]))
+    t = np.where(R[:, 1] < -.02, -HIGH / np.minimum(R[:, 1], -.02), np.inf)
+    z, depth = (R[:, 2] * t).reshape(X.shape), (t * (R @ -c.rotation()[:, 2])).reshape(X.shape)
+    rng = np.random.default_rng(0)
+    crowns = (Y > 780 + 60 * np.sin(X / 40.0)) & (np.abs(X - 640) < 420)  # they stand on the bank under the frame, and show against the water
+    river = (z < -100) & (z > -160) & ~crowns
+    v = np.where(river, 210 + rng.normal(0, 3, X.shape), 40 + rng.normal(0, 16, X.shape))
+    u["land"] = u["free"] = np.where(np.isfinite(depth), 1 / np.where(np.isfinite(depth), depth, 1), 0).astype(np.float32)
+    q = channel.read(w, u, np.repeat(np.clip(v, 0, 255).astype(np.uint8)[..., None], 3, 2))
+    assert (q["seen"] & crowns).sum() < .1 * crowns.sum()
+    assert not q["dry"].any()
+
+
+def test_an_islet_that_was_not_there_yet_goes_whole():
+    w, g, wet = _place()
+    image, u, _ = _photo(-160, -100)
+    x, z = np.broadcast_arrays(*g.centres())
+    islet = np.hypot(x, z + 130) < 4
+    w.data["water_wet"][0] = wet & ~islet
+    w.ground[0][islet] = -HIGH + .5
+    assert channel.read(w, u, image)["wet"][islet].all()

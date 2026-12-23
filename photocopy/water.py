@@ -1296,6 +1296,25 @@ def _eikonal(slow: np.ndarray, fixed: np.ndarray, value: np.ndarray, cell: float
     return u
 
 
+def _let_in(wet: np.ndarray, f: int, toward: float) -> tuple[np.ndarray, np.ndarray]:
+    """How high a swell that comes from `toward` (radians) still stands behind the land here, as a share of the open sea's, on cells `f` times
+    as broad: over the spread of ways it comes from, those that no land bars. With where those cells are water."""
+    n = wet.shape[0] // f
+    m = wet[:n * f, :n * f].reshape(n, f, n, f).mean((1, 3)) > .4
+    i, j = np.indices(m.shape)
+    e, total = np.zeros(m.shape), 0.
+    for off, p in ((0, 1), (18, .9), (-18, .9), (36, .65), (-36, .65), (55, .35), (-55, .35)):
+        b = toward + math.radians(off)
+        free = np.ones(m.shape, bool)
+        for s in np.unique(np.geomspace(1.5, n, 90).round(1)):
+            ii, jj = np.round(i + math.cos(b) * s).astype(int), np.round(j - math.sin(b) * s).astype(int)
+            ok = (ii >= 0) & (jj >= 0) & (ii < n) & (jj < n)
+            free &= ~ok | m[np.clip(ii, 0, n - 1), np.clip(jj, 0, n - 1)]
+        e += p * free
+        total += p
+    return m, np.sqrt(_spread(e, m) / total)
+
+
 def waves(w, sea: dict, out) -> list | None:
     """How the swell comes in: when each crest arrives (it slows over shoals and bends toward the shore, by the wave's
     own law over the bed we have), how much of the open sea's swell gets there, how deep it is, and sand or rock."""
@@ -1337,22 +1356,13 @@ def waves(w, sea: dict, out) -> list | None:
         times[r] = t
         if r == 1:
             # what the land lets through, over the spread of ways a swell comes from
-            f = 4
-            m = wet.reshape(g.n // f, f, g.n // f, f).mean((1, 3)) > .4
-            i, j = np.indices(m.shape)
-            e, total = np.zeros(m.shape), 0.
-            for off, p in ((0, 1), (18, .9), (-18, .9), (36, .65), (-36, .65), (55, .35), (-55, .35)):
-                b = a + math.radians(off)
-                free = np.ones(m.shape, bool)
-                for s in np.unique(np.geomspace(1.5, m.shape[0], 90).round(1)):
-                    ii, jj = np.round(i + math.cos(b) * s).astype(int), np.round(j - math.sin(b) * s).astype(int)
-                    ok = (ii >= 0) & (jj >= 0) & (ii < m.shape[0]) & (jj < m.shape[1])
-                    free &= ~ok | m[np.clip(ii, 0, m.shape[0] - 1), np.clip(jj, 0, m.shape[1] - 1)]
-                e += p * free
-                total += p
-            e = np.sqrt(_spread(e, m) / total)
+            m, e = _let_in(wet, 4, a)
             share = Grid(g.half, m.shape[0], g.cx, g.cz), ndimage.gaussian_filter(e, 1.5)
         got = share[0].sample(share[1], x, z) if share else np.full(wet.shape, .4)  # no way in for the swell that the wider ring can see
+        if r == 0:  # and what a harbour's wall or a cove's horns keep out, which are too small for the wider ring
+            f = max(1, round(4 / g.cell))
+            m, e = _let_in(wet, f, a)
+            got = np.minimum(got, Grid(g.half, m.shape[0], g.cx, g.cz).sample(ndimage.gaussian_filter(e, 1.5), x, z))
         # sand or rock: mapped, or read from how steep the land behind the edge is
         dl, near = ndimage.distance_transform_edt(~wet, return_indices=True)[0] * g.cell, None
         rise = np.where((dl > 0) & (dl < 4 * g.cell + 6), np.clip(-deep, 0, 40) / np.maximum(dl, g.cell), np.nan)

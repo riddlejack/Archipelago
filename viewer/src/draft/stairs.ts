@@ -25,8 +25,11 @@ export function stairs(all: Road[], plot: Plot, houses: Houses, draw: Quad, half
     const u = dice(r.name ?? '', Math.round(r.p[0] / 5), 'steps'), rise = Math.max(away < 240 ? 0.165 : 0.33, (0.21 * fall) / L), wide = Math.min(3.2, Math.max(1.3, r.w || 2)) / 2, side = [-1, 1].map((d) => { let w = wide; for (const f of [0.2, 0.5, 0.8]) { const [x, z] = line.at(L * f), a = line.way(L * f, 1), h = houses.room(x, z, -a[1] * d, a[0] * d, wide + 1); w = Math.min(w, h < Infinity ? h + 0.02 : wide); } return Math.max(0.5, w); });
     const tone = [0.3, 0.29, 0.27].map((v) => Math.round(Math.sqrt(v * (0.85 + 0.3 * u)) * 255)), at = (s: number, t: number, h: number): number[] => { const [x, z] = line.at(s, t); return [x, h, z]; };
     const low = Math.min(...y), step = (v: number): number => Math.floor((v - low) / rise + 1e-6), stuff = u < 0.6 ? STONE : CONCRETE;
+    // where the survey has a rock face the map's line is out by a few metres, or a ladder hangs there: no flight of steps goes up that
+    const per = n / L, sheer = (i: number): boolean => { const a = Math.max(0, Math.round(i - 1.5 * per)), b = Math.min(n, Math.round(i + 1.5 * per)); return Math.abs(y[b] - y[a]) > 1.35 * ((b - a) / per); };
     // `line.at(s, t)` lies t to the right; the foot of each tread is where the ground passes the next step
     for (let i = 0; i < n && laid < MOST;) {
+      if (sheer(i)) { i++; continue; }
       let j = i;
       const k = step(y[i]);
       while (j < n && step(y[j]) === k && (j - i) * (L / n) < 6) j++;
@@ -51,7 +54,7 @@ export function stairs(all: Road[], plot: Plot, houses: Houses, draw: Quad, half
       for (let i = 0; i < 4; i++) { const j = (i + 1) % 4, look = [0, 1, 2].map((v) => corner(p, i)[v] + corner(p, j)[v] - 2 * p[v]); box([corner(p, i), corner(p, j), corner(q, j), corner(q, i)], look, METAL, iron); }
     };
     let was: number[] | null = null;
-    for (let i = 0; i <= m; i++) { const q = Math.min(L - 0.02, (L * i) / m), p = at(q, t, top(q)); bar([p[0], p[1] - 1.1, p[2]], p, 0.018); if (was) bar(was, p, 0.022); was = p; }
+    for (let i = 0; i <= m; i++) { const q = Math.min(L - 0.02, (L * i) / m), p = at(q, t, top(q)); if (sheer(q * per)) { was = null; continue; } bar([p[0], p[1] - 1.1, p[2]], p, 0.018); if (was) bar(was, p, 0.022); was = p; }
   }
   return climbed;
 }
