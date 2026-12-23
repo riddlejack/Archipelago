@@ -684,9 +684,16 @@ def _brooklyn_deck(M, b, ends, panel, more):
     out, mid = b.more["planes"][0], b.more["planes"][1]
     lift = more["prom"]
     L = b.length
+    towers, round_ = S._main(b, .22, 1300)[:2], 13.0  # at each tower the walk parts and goes round the middle shaft
+    open_ = [(.5, towers[0] - round_), (towers[0] + round_, towers[1] - round_), (towers[1] + round_, L - .5)]
     for e in (1, -1):
         stiffen(M, b, .5, L - .5, e * out, -1.5, 3.3, panel, .27, "x", chord=(.42, .36), sort=K.OPEN)
-        s = stiffen(M, b, .5, L - .5, e * mid, -1.5, lift + .75, panel, .30, "x", chord=(.62, .34), sort=K.OPEN)
+        for a, z in open_:
+            stiffen(M, b, a, z, e * mid, -1.5, lift + .75, panel, .30, "x", chord=(.62, .34), sort=K.OPEN)
+        for t in towers:
+            stiffen(M, b, t - round_, t + round_, e * mid, -1.5, lift - .32, panel, .30, "x", chord=(.62, .34), sort=K.OPEN)
+    n = max(2, 2 * round((L - 1) / panel / 2))
+    s = np.linspace(.5, L - .5, n + 1)
     for i, q in enumerate(s):
         y = float(b.deck(q))
         l, r = b.at(q, -out - .3), b.at(q, out + .3)
@@ -714,8 +721,23 @@ def _brooklyn_deck(M, b, ends, panel, more):
     for i in range(n):  # boards laid across
         M.bar((l[i][0], y[i], l[i][1]), (r[i][0], y[i], r[i][1]), .188, .07, K.PLANK, TIMBER)
     for e in (1, -1):
-        S.panel(M, b, q, e * (w + .02), lift, lift + 1.15, K.RAIL, size=.13)
+        for a, z in open_:
+            S.panel(M, b, np.unique(np.r_[a, q[(q > a) & (q < z)], z]), e * (w + .02), lift, lift + 1.15, K.RAIL, size=.13)
         S.panel(M, b, q, lambda k: e * (b.wide(k) - .1), .15, 1.1, K.FENCE)
+    wide = 6.3
+    for t in towers:
+        for e in (1, -1):
+            for k in np.arange(t - round_, t + round_, .2):
+                at = Place(b, k)
+                M.bar(at(0, e * (w + .02), lift - .035), at(0, e * wide, lift - .035), .188, .07, K.PLANK, TIMBER)
+            for k in np.arange(t - round_, t + round_ + .1, 2 * round_ / 10):
+                at = Place(b, k)
+                M.bar(at(0, e * mid, lift - .25), at(0, e * wide, lift - .25), .16, .3, K.ROLLED)
+            for v in (wide, w + 1.8):
+                S.beam(M, b, np.linspace(t - round_, t + round_, 8), *sorted((e * v - .08, e * v + .08)), lift - .4, lift - .08, ACCENT)
+            ring = [Place(b, t - round_)(0, e * w, lift + .6), Place(b, t - round_)(0, e * wide, lift + .6), Place(b, t + round_)(0, e * wide, lift + .6), Place(b, t + round_)(0, e * w, lift + .6)]
+            for p, r in zip(ring, ring[1:]):
+                M.bar(p, r, .05, 1.15, K.RAIL, size=.13)
     # lamps in pairs on the cables' side
     for k in np.arange(ends[0] + 15, ends[1], 38.0):
         at = Place(b, k)
