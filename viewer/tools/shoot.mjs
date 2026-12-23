@@ -2,6 +2,7 @@
 //   cd viewer && npx vite --port 5199 &
 //   node tools/shoot.mjs --world ../worlds/bend --out /tmp/a.jpg --size 1280x720 --step "a.pose({position:[0,1.7,0],yaw:75,pitch:3,roll:0,vfov:50})" [--step ...]
 // Each step is a line of JavaScript run with the App as `a` (it may await); a still is taken after it. --gpu uses WebGPU.
+// --samples: how many frames, each a part of a pixel aside, go into a still.
 import { createRequire } from 'node:module';
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -10,7 +11,7 @@ import { execSync } from 'node:child_process';
 const require = createRequire(import.meta.url);
 let pw;
 try { pw = require('playwright'); } catch { pw = createRequire(`${execSync('npm root -g').toString().trim()}/`)('playwright'); }
-const args = process.argv.slice(2), opt = { size: '1280x720', port: '5199', out: 'shot.jpg', query: '', samples: 4 }, steps = [];
+const args = process.argv.slice(2), opt = { size: '1280x720', port: '5199', out: 'shot.jpg', query: '', samples: 6 }, steps = [];
 for (let i = 0; i < args.length; i++) {
   const k = args[i].replace(/^--/, '');
   if (k === 'gpu') opt.gpu = true;
