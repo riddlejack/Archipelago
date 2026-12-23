@@ -13,6 +13,7 @@ from . import parts, surface
 
 LUMA = np.array([.3, .6, .1], np.float32)
 REACH = 1500.0  # metres; past this it is the colour of the air
+RIM = 12  # metres under the brink that a cliff may be earth and rotten stone
 LEAST = 700  # pixels, of a photo about 770 high
 
 
@@ -106,9 +107,12 @@ def learn(w, u: dict, image: np.ndarray, people: np.ndarray | None = None, named
 
 def rock(w, u: dict, image: np.ndarray, people: np.ndarray | None = None) -> dict | None:
     """What colour the cliffs are in one unfolded photo, against the world's own: `hue`, red and blue beside green for all of the
-    rock, and `beds`, how each metre and a half of height differs from the rest, at heights `y`."""
+    rock, `beds`, how each metre and a half of height differs from the rest, at heights `y`, and `rim`, how the earth and rotten stone
+    in each metre under the brink do, from the top down."""
     import cv2
     from scipy import ndimage
+
+    from . import cliffs
     tiles = w.data.get("cliffs")
     if not tiles:
         return None
@@ -128,7 +132,7 @@ def rock(w, u: dict, image: np.ndarray, people: np.ndarray | None = None) -> dic
     see = c.position - P
     # steep, turned to the lens, nothing before it in the world or in the photo
     m = P[:, 1] > (4 - w.origin_elevation if w.data.get("ocean") else -np.inf)  # not the wet foot
-    m &= ok[j, i] & (d < front[j, i] * 1.04 + 1) & (N[:, 1] < .5) & ((N * see).sum(1) > .15 * np.linalg.norm(see, axis=1))
+    m &= ok[j, i] & (d < front[j, i] * 1.04 + 1) & (N[:, 1] < .85) & ((N * see).sum(1) > .15 * np.linalg.norm(see, axis=1))
     m &= land[j, i] * d < 1.15 + 6 / d
     if m.any():  # the network's distances are right but for one scale
         near = free[j, i] * d
@@ -136,14 +140,32 @@ def rock(w, u: dict, image: np.ndarray, people: np.ndarray | None = None) -> dic
     if m.sum() < 2 * LEAST:
         return None
     lin = linear(cv2.GaussianBlur(cv2.resize(image, (wd, h), interpolation=cv2.INTER_AREA), (0, 0), .8))[j[m], i[m]]
-    own, y = C[m], P[m, 1] + w.data["rock"].sway(*P[m].T)
+    own, y, down, flat = C[m], P[m, 1] + w.data["rock"].sway(*P[m].T), cliffs.under_brink(w, *P[m].T), N[m, 1]
     bare = (lin[:, 1] < lin[:, 0] * 1.06) & (lin.max(1) < .95) & (lin.max(1) > .01)  # leaves say nothing about the stone
     if bare.sum() < LEAST:
         return None
-    lin, own, y = lin[bare], own[bare], y[bare]
+    lin, own, y, down, flat = lin[bare], own[bare], y[bare], down[bare], flat[bare]
+    log = lambda a: np.log(np.maximum(a, 1e-3))
+    # the brink is no bed: it goes up and down with the land
+    wall, rim = (down > RIM) & (flat < .5), np.zeros((RIM, 3))
+    if wall.sum() < LEAST:
+        wall = flat < .5
+    else:
+        half = lambda v: np.median(log(v[(q := v @ LUMA) >= np.median(q)]), 0)  # the brighter half, out of the cracks
+        stone, n = half(lin[wall]), np.zeros(RIM)
+        for t in range(RIM):
+            v = lin[(down >= t) & (down < t + 1)]
+            n[t] = len(v)
+            if len(v) > 40:
+                rim[t] = (half(v) - stone) * n[t] / (n[t] + 60)
+        rim = ndimage.gaussian_filter1d(rim, .8, axis=0, mode="nearest")
+        if (n > 40).sum() < RIM / 2:
+            rim[:] = 0
+    if wall.sum() < LEAST:
+        return None
+    lin, own, y = lin[wall], own[wall], y[wall]
     L = lin @ LUMA
     lit = L > np.percentile(L, 70)  # walls stand in their own shade more than the ground does
-    log = lambda a: np.log(np.maximum(a, 1e-3))
     a, b = _parts(np.median(lin[lit], 0)), _parts(np.median(own, 0))
     k = np.floor(y / 1.5).astype(int)
     lo = k.min()
@@ -157,7 +179,7 @@ def rock(w, u: dict, image: np.ndarray, people: np.ndarray | None = None) -> dic
     known = n > 40
     beds[known] -= np.average(beds[known], axis=0, weights=np.sqrt(n[known]))
     sure = n / (n + 60.0)
-    return dict(light=float(a[0] - b[0]), hue=[float(a[1] - b[1]), float(a[2] - b[2])], y=((np.arange(len(n)) + lo + .5) * 1.5).tolist(), beds=(beds * sure[:, None]).tolist(), n=int(bare.sum()))
+    return dict(light=float(a[0] - b[0]), hue=[float(a[1] - b[1]), float(a[2] - b[2])], y=((np.arange(len(n)) + lo + .5) * 1.5).tolist(), beds=(beds * sure[:, None]).tolist(), rim=rim.tolist(), n=int(bare.sum()))
 
 
 def _shared(one: dict) -> float | None:
@@ -167,7 +189,7 @@ def _shared(one: dict) -> float | None:
 
 
 def rocks(seen: dict, ground: dict):
-    """What to multiply a cliff by, given heights, from every photo's reading of it and of the ground; None if none has seen one."""
+    """What to multiply a cliff by, given heights and metres under the brink, from every photo's reading of it and of the ground; None if none has seen one."""
     much = [v["light"] - _shared(ground[k]) for k, v in seen.items() if v and ground.get(k) and _shared(ground[k]) is not None]
     seen = [v for v in seen.values() if v]
     if not seen:
@@ -178,10 +200,14 @@ def rocks(seen: dict, ground: dict):
     m /= (m * LUMA).sum() / LUMA.sum()
     m *= np.exp(np.clip(.7 * np.mean(much), -.12, .55)) if much else 1  # dark may only be shade; bright can only be the stone
 
-    def at(y: np.ndarray) -> np.ndarray:
+    def at(y: np.ndarray, down: np.ndarray | None = None) -> np.ndarray:
         beds = sum(k * np.stack([np.interp(y, v["y"], np.array(v["beds"])[:, q], 0, 0) for q in range(3)], -1) for k, v in zip(n, seen)) / n.sum()
         light = (beds @ LUMA)[:, None]  # half of that may be shade
-        return m * np.exp(np.clip(beds - .55 * light, -.6, .45))
+        out = m * np.exp(np.clip(beds - .55 * light, -.6, .45))
+        if down is not None and any("rim" in v for v in seen):
+            rim = sum(k * np.stack([np.interp(down, np.arange(RIM) + .5, np.array(v["rim"])[:, q], right=0) for q in range(3)], -1) for k, v in zip(n, seen) if "rim" in v) / n.sum()
+            out = out * np.exp(np.clip(rim - .25 * (rim @ LUMA)[:, None], -1.3, .5))
+        return out
     return at
 
 

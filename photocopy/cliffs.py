@@ -788,7 +788,7 @@ def _stood(w, x: np.ndarray, z: np.ndarray, reach: float) -> np.ndarray:
 
 def skin(w, log=None) -> None:
     """Mesh every face near enough to matter: `w.data["cliffs"]`, and the ground drawn back behind them, `w.data["under"]`."""
-    w.data["cliffs"], w.data["under"] = [], {}
+    w.data["cliffs"], w.data["under"], w._brink = [], {}, None
     face = w.data["cliff"]
     if not any(face[r].any() for r in SHEETS):
         return
@@ -895,6 +895,15 @@ def _order(n: int, Q: np.ndarray) -> np.ndarray:
     return np.argsort(first)
 
 
+def under_brink(w, x, y, z) -> np.ndarray:
+    """How far below the edge of the land above it each point of a face lies."""
+    if getattr(w, "_brink", None) is None:
+        w._brink = {r: _most(ground(w, r), max(3, int(26 / grid(w, r).cell) | 1)) for r in SHEETS}
+    near = w.grids[0].contains(x, z, 2)
+    top = np.where(near, w.grids[0].sample(w._brink[0], x, z), grid(w, WIDE).sample(w._brink[WIDE], x, z))
+    return np.maximum(top - y, 0)
+
+
 def paint(w, out) -> str | None:
     """The colours of every point, with what the photos know of this rock in them."""
     from . import dress
@@ -906,7 +915,7 @@ def paint(w, out) -> str | None:
         o = _order(len(at), Q)
         if told is not None:
             stone = (np.clip((.9 - N[:, 1]) / .3, 0, 1) * np.clip((1.12 - C[:, 1] / np.maximum(C[:, 0], 1e-3)) / .1, 0, 1))[:, None]  # not what grows on it
-            C = np.clip(C * (1 + stone * (told(at[:, 1] + rock.sway(*at.T)) - 1)), .008, .85)
+            C = np.clip(C * (1 + stone * (told(at[:, 1] + rock.sway(*at.T), under_brink(w, *at.T)) - 1)), .008, .85)
         col.append(np.column_stack([srgb8(C[o]), np.rint(A[o] * 255).astype(np.uint8)]))
     return out.bin("c_col", np.vstack(col).T)
 
