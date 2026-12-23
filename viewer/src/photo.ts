@@ -1,4 +1,5 @@
 // The photo itself, laid over the world: exact from where it was taken, and stuck to what it saw from anywhere else.
+import { NEARBY } from './sun-maps';
 import { plain } from './palette';
 import * as THREE from 'three/webgpu';
 import { Break, Fn, If, Loop, abs, clamp, dot, exp2, float, floor, int, ivec2, length, normalize, max, min, mix, oneMinus, screenUV, smoothstep, step, texture, texture3D, textureLoad, uniform, vec2, vec3, vec4 } from './nodes';
@@ -238,6 +239,7 @@ export class PhotoLayer {
     this.depth.setSize(Math.round(d.width * k), Math.round(d.height * k));
     if (s[0] || s[1]) this.shot.setViewOffset(d.width, d.height, -s[0] * d.width, -s[1] * d.height, d.width, d.height);
     else this.shot.clearViewOffset();
+    this.shot.layers.enable(NEARBY); // bushes stand before what is behind them; who only passes by does not
     before(this.shot);
     const old = renderer.getRenderTarget();
     renderer.setRenderTarget(this.depth);
