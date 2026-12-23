@@ -636,7 +636,16 @@ def gone(u: dict, trees: np.ndarray, surveyed: bool, old: bool = False) -> np.nd
     return out
 
 
-def as_they_were(u: dict, trees: np.ndarray, lost: np.ndarray, reach: float = 2500.0) -> tuple[np.ndarray, np.ndarray]:
+def woods(image: np.ndarray, size: tuple[int, int]) -> np.ndarray:
+    """Which parts of a photo, black and white or not, look like standing trees: a wood seen from aside is all upright streaks of trunk and crown, and open
+    ground with bushes on it all level ones. 0 to 1, for a picture of `size` (height, width)."""
+    v = cv2.resize(image, (size[1], size[0]), interpolation=cv2.INTER_AREA).astype(np.float32)
+    v = cv2.GaussianBlur(np.log((v if v.ndim == 2 else v.mean(-1)) + 4), (0, 0), size[1] / 1000)
+    x, y = (cv2.GaussianBlur(cv2.Sobel(v, cv2.CV_32F, *way) ** 2, (0, 0), size[1] / 110) for way in ((1, 0), (0, 1)))
+    return np.clip((x / np.maximum(x + y, 1e-9) - .25) / .25, 0, 1)
+
+
+def as_they_were(u: dict, trees: np.ndarray, lost: np.ndarray, reach: float = 2500.0, image: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
     """How tall the trees of today stood in an old photo, as a share of what they have now, and which were not there at all. Where the photo shows
     the river, a road or bare ground behind the top of one, it was no taller than that; a wood hides most of its own trees, and those go by
     the ones around them that can be told."""
@@ -683,6 +692,14 @@ def as_they_were(u: dict, trees: np.ndarray, lost: np.ndarray, reach: float = 25
         guess = 1 - (1 - round_) * trust
         top = np.where(told, top, np.minimum(top, np.maximum(guess, .3)))
     share[far] = np.clip(top, 0, 1)
+    if image is not None:  # where today's trees stand on what was open then, a few saplings are all there was
+        px, d = c.project(T[:, :3] + np.array([[0, 1, 0]]) * .35 * T[:, 3:4])
+        on = (d > 1) & (px[:, 0] >= 0) & (px[:, 0] < w) & (px[:, 1] >= 0) & (px[:, 1] < h) & (away[far] > 100)
+        x, y = np.clip(px, 0, (w - 1, h - 1)).astype(int).T
+        on &= u["free"][y, x] * d < 1.35  # (and not hidden by something nearer)
+        thick = np.where(on, woods(image, (h, w))[y, x], 1)
+        luck = np.random.default_rng(5).random(len(far))
+        share[far] = np.where(thick < .35, np.where(luck < .12, .35, 0), share[far] * np.clip(.4 + thick, 0, 1))
     none = share < .22
     none[far] |= bare
     lost[far] = np.where(known | (away[far] > 60), none[far], lost[far])  # small, not gone
